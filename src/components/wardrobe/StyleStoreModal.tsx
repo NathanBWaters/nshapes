@@ -1039,6 +1039,7 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
               testID="style-store-hero-3d-stage"
               style={[
                 st.stageSpotlight,
+                st.stageSpotlight3D,
                 isWide
                   ? st.stageSpotlightWide
                   : isCompactLandscape
@@ -1048,10 +1049,6 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
                       : st.stageSpotlightMobile,
               ]}
             >
-              <View
-                style={isWide ? st.stageFloorHalo : st.stageFloorHaloCompact}
-                pointerEvents="none"
-              />
               <Style3DAxolotlPreview
                 characterId={activeCharId}
                 equipped={previewBare ? undefined : equipped}
@@ -2384,6 +2381,16 @@ const st = StyleSheet.create({
     paddingVertical: 6,
     position: 'relative',
     overflow: 'visible',
+  },
+  stageSpotlight3D: {
+    overflow: 'hidden',
+    backgroundColor: '#EFE4D2',
+    ...(Platform.OS === 'web'
+      ? ({
+          backgroundImage:
+            'radial-gradient(ellipse 76% 68% at 50% 42%, #FFFDF9 0%, #F5EBDA 54%, #E3D2B7 100%)',
+        } as object)
+      : {}),
   },
   stageSpotlightWide: {
     flex: 1,

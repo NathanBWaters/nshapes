@@ -45,7 +45,7 @@ export const THREE_D_TRACKS: readonly ThreeDTrackMeta[] = [
     id: 'track_a',
     label: 'Track A · Blender',
     shortLabel: 'Track A',
-    description: 'Headless Blender 5.3 + 2D-cel shader (14 clips · 23 faces · 10 eyes)',
+    description: 'Studio PBR · Soft shadows · 14 clips · 23 faces · 10 eyes',
     available: true,
   },
 ];
@@ -262,7 +262,7 @@ export const Style3DAxolotlPreview: React.FC<Style3DAxolotlPreviewProps> = ({
   useEffect(() => {
     showSocketsRef.current = showSockets;
     if (ctrlRef.current) {
-      ctrlRef.current.setStyle({ showSockets, backgroundHex: 'transparent', showGroundShadow: false });
+      ctrlRef.current.setStyle({ showSockets, backgroundHex: 'transparent', showGroundShadow: true });
       if (!activeRef.current) ctrlRef.current.renderOnce();
     }
   }, [showSockets]);
@@ -315,7 +315,7 @@ export const Style3DAxolotlPreview: React.FC<Style3DAxolotlPreviewProps> = ({
           {
             ...DEFAULT_TOON_STYLE,
             backgroundHex: 'transparent',
-            showGroundShadow: false,
+            showGroundShadow: true,
             showSockets: showSocketsRef.current,
           },
           characterIdRef.current,
@@ -392,7 +392,7 @@ export const Style3DAxolotlPreview: React.FC<Style3DAxolotlPreviewProps> = ({
         ctrl.setStyle({
           showSockets: showSocketsRef.current,
           backgroundHex: 'transparent',
-          showGroundShadow: false,
+          showGroundShadow: true,
         });
         ctrl.setEyeStyle(eyeStyleRef.current);
         ctrl.setEmotion(emotionRef.current);

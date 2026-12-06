@@ -21,6 +21,10 @@ import type {
 } from '@/rig/types';
 import { fetchGlbArrayBuffer, resolveCosmetic3DPackUrl } from '@/three/character3DAssets';
 import { getCharacter3DCosmeticFit, type Slot3DFit } from '@/three/character3DProfiles';
+import {
+  createCosmeticStudioMaterial,
+  type Character3DRenderMode,
+} from '@/three/studioPbrLighting';
 
 export type Cosmetic3DLoadout = Partial<
   Record<CosmeticSlot, CosmeticItemDef | string | null | undefined>
@@ -323,7 +327,7 @@ interface PropTrackState {
 
 interface MountedSlotHandle {
   nodes: THREE.Object3D[];
-  celMaterials: THREE.ShaderMaterial[];
+  celMaterials: THREE.Material[];
   outlineMaterials: THREE.ShaderMaterial[];
   outlineMeshes: THREE.Mesh[];
   spinNodes: THREE.Object3D[];
@@ -339,6 +343,7 @@ export interface CosmeticRigContext {
   outlinePx: number;
   showOutlines: boolean;
   wireframe: boolean;
+  renderMode?: Character3DRenderMode;
 }
 
 export class Cosmetic3DManager {
@@ -425,7 +430,11 @@ export class Cosmetic3DManager {
         omat.uniforms.uOutlineWidth.value = outlinePx * 0.86;
         omat.uniforms.uResolution.value.copy(drawSize);
       }
-      for (const cmat of h.celMaterials) cmat.wireframe = wireframe;
+      for (const cmat of h.celMaterials) {
+        if ('wireframe' in cmat) {
+          (cmat as THREE.MeshPhysicalMaterial | THREE.ShaderMaterial).wireframe = wireframe;
+        }
+      }
     }
   }
 
@@ -570,12 +579,13 @@ export class Cosmetic3DManager {
     fit?: Slot3DFit
   ): MountedSlotHandle | null {
     const clone = templateRoot.clone(true);
-    const celMaterials: THREE.ShaderMaterial[] = [];
+    const celMaterials: THREE.Material[] = [];
     const outlineMaterials: THREE.ShaderMaterial[] = [];
     const outlineMeshes: THREE.Mesh[] = [];
     const spinNodes: THREE.Object3D[] = [];
     const floatNodes: { node: THREE.Object3D; baseY: number }[] = [];
     const mountedRoots: THREE.Object3D[] = [];
+    const isStudio = (ctx.renderMode ?? 'studio') === 'studio';
 
     const inkHex = palette.stroke ?? '#361E1D';
     const hideBandanaStar =
@@ -610,56 +620,75 @@ export class Cosmetic3DManager {
       }
 
       const rawMat = mesh.material as THREE.Material | undefined;
-      const roleName = rawMat?.name || 'Mat_Primary';
+      const roleName = (rawMat?.name || 'Mat_Primary').replace(/\.\d+$/, '');
       const { hex, alpha, skipOutline } = resolveRoleColorAndAlpha(roleName, itemId, palette);
-      const tones = makeCelTones(hex);
       const isTransparent = alpha < 0.99;
 
-      const celMat = new THREE.ShaderMaterial({
-        vertexShader: COSMETIC_TOON_VERT,
-        fragmentShader: COSMETIC_TOON_FRAG,
-        transparent: isTransparent,
-        depthWrite: !isTransparent,
-        wireframe: ctx.wireframe,
-        uniforms: {
-          uBaseColor: { value: tones.base },
-          uShadowColor: { value: tones.shadow },
-          uLitColor: { value: tones.lit },
-          uLightDir: { value: LIGHT_DIR.clone() },
-          uAlpha: { value: alpha },
-        },
-      });
-      mesh.material = celMat;
-      mesh.frustumCulled = false;
-      mesh.renderOrder = isTransparent ? renderOrderBase + 2 : renderOrderBase;
-      celMaterials.push(celMat);
-
-      // Skip outline for tiny detail dots (outline_weight == 0 baked in alpha) or dark ink/lens fill
-      const weightAttr = mesh.geometry.attributes.aOutlineWeight;
-      let hasOutlineWeight = true;
-      if (weightAttr && weightAttr.count > 0 && weightAttr.getX(0) < 0.05) {
-        hasOutlineWeight = false;
-      }
-      if (!skipOutline && hasOutlineWeight) {
-        const outlineMat = new THREE.ShaderMaterial({
-          vertexShader: COSMETIC_OUTLINE_VERT,
-          fragmentShader: COSMETIC_OUTLINE_FRAG,
-          side: THREE.BackSide,
+      if (isStudio) {
+        const pbrMat = createCosmeticStudioMaterial({
+          roleName,
+          itemId,
+          hex,
+          alpha,
+          palette,
+          wireframe: ctx.wireframe,
+        });
+        mesh.material = pbrMat;
+        mesh.castShadow = !isTransparent;
+        mesh.receiveShadow = true;
+        mesh.frustumCulled = false;
+        mesh.renderOrder = isTransparent ? renderOrderBase + 2 : renderOrderBase;
+        celMaterials.push(pbrMat);
+      } else {
+        const tones = makeCelTones(hex);
+        const celMat = new THREE.ShaderMaterial({
+          vertexShader: COSMETIC_TOON_VERT,
+          fragmentShader: COSMETIC_TOON_FRAG,
+          transparent: isTransparent,
+          depthWrite: !isTransparent,
+          wireframe: ctx.wireframe,
           uniforms: {
-            uOutlineColor: { value: new THREE.Color(inkHex) },
-            uOutlineWidth: { value: ctx.outlinePx * 0.86 },
-            uResolution: { value: ctx.drawSize.clone() },
-            uDepthBias: { value: 0.00055 },
+            uBaseColor: { value: tones.base },
+            uShadowColor: { value: tones.shadow },
+            uLitColor: { value: tones.lit },
+            uLightDir: { value: LIGHT_DIR.clone() },
+            uAlpha: { value: alpha },
           },
         });
-        const outlineMesh = new THREE.Mesh(mesh.geometry, outlineMat);
-        outlineMesh.name = `${mesh.name}_Outline`;
-        outlineMesh.visible = ctx.showOutlines;
-        outlineMesh.frustumCulled = false;
-        outlineMesh.renderOrder = renderOrderBase - 1;
-        mesh.add(outlineMesh);
-        outlineMaterials.push(outlineMat);
-        outlineMeshes.push(outlineMesh);
+        mesh.material = celMat;
+        mesh.castShadow = false;
+        mesh.receiveShadow = false;
+        mesh.frustumCulled = false;
+        mesh.renderOrder = isTransparent ? renderOrderBase + 2 : renderOrderBase;
+        celMaterials.push(celMat);
+
+        // Skip outline for tiny detail dots (outline_weight == 0 baked in alpha) or dark ink/lens fill
+        const weightAttr = mesh.geometry.attributes.aOutlineWeight;
+        let hasOutlineWeight = true;
+        if (weightAttr && weightAttr.count > 0 && weightAttr.getX(0) < 0.05) {
+          hasOutlineWeight = false;
+        }
+        if (!skipOutline && hasOutlineWeight) {
+          const outlineMat = new THREE.ShaderMaterial({
+            vertexShader: COSMETIC_OUTLINE_VERT,
+            fragmentShader: COSMETIC_OUTLINE_FRAG,
+            side: THREE.BackSide,
+            uniforms: {
+              uOutlineColor: { value: new THREE.Color(inkHex) },
+              uOutlineWidth: { value: ctx.outlinePx * 0.86 },
+              uResolution: { value: ctx.drawSize.clone() },
+              uDepthBias: { value: 0.00055 },
+            },
+          });
+          const outlineMesh = new THREE.Mesh(mesh.geometry, outlineMat);
+          outlineMesh.name = `${mesh.name}_Outline`;
+          outlineMesh.visible = ctx.showOutlines;
+          outlineMesh.frustumCulled = false;
+          outlineMesh.renderOrder = renderOrderBase - 1;
+          mesh.add(outlineMesh);
+          outlineMaterials.push(outlineMat);
+          outlineMeshes.push(outlineMesh);
+        }
       }
     }
 

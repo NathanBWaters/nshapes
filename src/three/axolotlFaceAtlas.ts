@@ -69,14 +69,14 @@ function drawBlush(
   ctx.save();
   ctx.translate(cx, cy);
   ctx.scale(1, ry / rx);
-  const grad = ctx.createRadialGradient(0, 0, rx * 0.12, 0, 0, rx);
+  const grad = ctx.createRadialGradient(0, 0, rx * 0.06, 0, 0, rx * 1.12);
   grad.addColorStop(0, color);
-  grad.addColorStop(softRadius, color);
+  grad.addColorStop(softRadius * 0.56, color);
   grad.addColorStop(1, 'rgba(232, 119, 112, 0)');
-  ctx.globalAlpha = alpha;
+  ctx.globalAlpha = alpha * 0.88;
   ctx.fillStyle = grad;
   ctx.beginPath();
-  ctx.arc(0, 0, rx, 0, Math.PI * 2);
+  ctx.arc(0, 0, rx * 1.12, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
 }

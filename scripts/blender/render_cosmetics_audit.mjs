@@ -49,7 +49,10 @@ function transpileTs(absPath) {
     .replace(/from\s+['"]\.\/axolotlFaceAtlas['"]/g, "from './axolotlFaceAtlas.ts'")
     .replace(/from\s+['"]\.\/character3DProfiles['"]/g, "from './character3DProfiles.ts'")
     .replace(/from\s+['"]\.\/cosmetic3DManager['"]/g, "from './cosmetic3DManager.ts'")
+    .replace(/from\s+['"]\.\/webglResilience['"]/g, "from './webglResilience.ts'")
+    .replace(/from\s+['"]\.\/studioPbrLighting['"]/g, "from './studioPbrLighting.ts'")
     .replace(/from\s+['"]@\/three\/character3DProfiles['"]/g, "from '/src/three/character3DProfiles.ts'")
+    .replace(/from\s+['"]@\/three\/studioPbrLighting['"]/g, "from '/src/three/studioPbrLighting.ts'")
     .replace(/from\s+['"]@\/three\/character3DAssets['"]/g, "from '/mock/character3DAssets.js'")
     .replace(/from\s+['"]@\/rig\/cosmetics['"]/g, "from '/mock/cosmetics.js'");
 }
@@ -83,12 +86,18 @@ function startServer() {
     import { AxolotlToonController } from '/src/three/axolotlToonRenderer.ts';
     import { getCharacter3DProfile } from '/src/three/character3DProfiles.ts';
     const canvas = document.getElementById('c');
-    const ctrl = new AxolotlToonController(canvas, {
-      backgroundHex: '#F4ECDA',
-      outlinePx: 3.9,
-      showOutlines: true,
-      showGroundShadow: true,
-    });
+    const ctrl = new AxolotlToonController(
+      canvas,
+      {
+        backgroundHex: '#F4ECDA',
+        outlinePx: 3.9,
+        showOutlines: false,
+        showGroundShadow: true,
+        renderMode: 'studio',
+      },
+      'axolotl',
+      { preserveDrawingBuffer: true }
+    );
     ctrl.resize(240, 240, 1);
 
     let loadedChar = null;
@@ -128,6 +137,7 @@ function startServer() {
             prop: '/assets/3d/cosmetics-props.glb',
           };
           export async function resolveCosmetic3DPackUrl(slot) { return PACK_FILES[slot]; }
+          export async function fetchGlbArrayBuffer(u) { return (await fetch(u)).arrayBuffer(); }
         `);
         return;
       }

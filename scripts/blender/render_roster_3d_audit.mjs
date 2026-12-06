@@ -38,7 +38,10 @@ function transpileTs(absPath) {
     .replace(/from\s+['"]\.\/axolotlFaceAtlas['"]/g, "from './axolotlFaceAtlas.ts'")
     .replace(/from\s+['"]\.\/character3DProfiles['"]/g, "from './character3DProfiles.ts'")
     .replace(/from\s+['"]\.\/cosmetic3DManager['"]/g, "from './cosmetic3DManager.ts'")
+    .replace(/from\s+['"]\.\/webglResilience['"]/g, "from './webglResilience.ts'")
+    .replace(/from\s+['"]\.\/studioPbrLighting['"]/g, "from './studioPbrLighting.ts'")
     .replace(/from\s+['"]@\/three\/character3DProfiles['"]/g, "from '/src/three/character3DProfiles.ts'")
+    .replace(/from\s+['"]@\/three\/studioPbrLighting['"]/g, "from '/src/three/studioPbrLighting.ts'")
     .replace(/from\s+['"]@\/three\/character3DAssets['"]/g, "from '/mock/character3DAssets.js'")
     .replace(/from\s+['"]@\/rig\/cosmetics['"]/g, "from '/mock/cosmetics.js'");
 }
@@ -64,12 +67,18 @@ function startStaticServer() {
     import { AxolotlToonController } from '/src/three/axolotlToonRenderer.ts';
     import { getCharacter3DProfile } from '/src/three/character3DProfiles.ts';
     const canvas = document.getElementById('c');
-    const ctrl = new AxolotlToonController(canvas, {
-      backgroundHex: '#F4ECDA',
-      outlinePx: 4.1,
-      showOutlines: true,
-      showGroundShadow: true,
-    });
+    const ctrl = new AxolotlToonController(
+      canvas,
+      {
+        backgroundHex: '#F4ECDA',
+        outlinePx: 4.1,
+        showOutlines: false,
+        showGroundShadow: true,
+        renderMode: 'studio',
+      },
+      'axolotl',
+      { preserveDrawingBuffer: true }
+    );
     ctrl.resize(260, 260, 1);
     window.__LOAD_CHAR__ = async (charId, glbUrl) => {
       const prof = getCharacter3DProfile(charId);
@@ -93,7 +102,7 @@ function startStaticServer() {
       }
       if (urlPath === '/mock/character3DAssets.js') {
         res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8' });
-        res.end('export async function resolveCosmetic3DPackUrl() { return ""; }');
+        res.end('export async function resolveCosmetic3DPackUrl() { return ""; } export async function fetchGlbArrayBuffer(u) { return (await fetch(u)).arrayBuffer(); }');
         return;
       }
       const rel = urlPath.replace(/^\/+/, '');

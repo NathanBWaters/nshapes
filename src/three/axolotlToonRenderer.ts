@@ -43,6 +43,14 @@ import {
   fetchGlbArrayBuffer,
   type ResilientWebGLOptions,
 } from './webglResilience';
+import {
+  createCharacterStudioMaterial,
+  createStudioFaceMaterial,
+  createStudioLightingRig,
+  createWarmStudioEnvironment,
+  type Character3DRenderMode,
+  type StudioLightingRig,
+} from './studioPbrLighting';
 
 export {
   buildWebGL2ContextTiers,
@@ -52,6 +60,7 @@ export {
 } from './webglResilience';
 
 export type { Cosmetic3DColorOverrides, Cosmetic3DLoadout };
+export type { Character3DRenderMode };
 
 export type AxolotlCoreClipId =
   | 'neutral'
@@ -80,15 +89,18 @@ export interface ToonStyleConfig {
   showSockets: boolean;
   showGroundShadow: boolean;
   backgroundHex: string;
+  /** Rendering style: 'studio' (pristine Nintendo/Duolingo PBR + soft shadows) or legacy 'toon' (flat cel + ink hull). */
+  renderMode: Character3DRenderMode;
 }
 
 export const DEFAULT_TOON_STYLE: ToonStyleConfig = {
   outlinePx: 4.6,
-  showOutlines: true,
+  showOutlines: false,
   wireframe: false,
   showSockets: false,
-  showGroundShadow: false,
+  showGroundShadow: true,
   backgroundHex: '#F4ECDA',
+  renderMode: 'studio',
 };
 
 export interface AxolotlTelemetry {
@@ -748,7 +760,7 @@ export class AxolotlToonController {
   private activeClip: AxolotlClipId = 'neutral';
   private faceCache: AxolotlFaceTextureCache;
   private cosmetics = new Cosmetic3DManager();
-  private faceMaterial: THREE.MeshBasicMaterial | null = null;
+  private faceMaterial: THREE.MeshBasicMaterial | THREE.MeshStandardMaterial | null = null;
   private headMesh: THREE.SkinnedMesh | null = null;
   private faceMesh: THREE.SkinnedMesh | null = null;
 
@@ -758,8 +770,10 @@ export class AxolotlToonController {
   private gillRootBones: THREE.Bone[] = [];
   private outlineMeshes: THREE.SkinnedMesh[] = [];
   private outlineMaterials: THREE.ShaderMaterial[] = [];
-  private celMaterials: THREE.ShaderMaterial[] = [];
+  private celMaterials: THREE.Material[] = [];
   private groundShadow: THREE.Mesh;
+  private studioEnvTexture: THREE.Texture | null = null;
+  private studioRig: StudioLightingRig | null = null;
 
   private style: ToonStyleConfig;
   private manualCheekPuff: number | null = null;
@@ -828,7 +842,11 @@ export class AxolotlToonController {
       powerPreference: 'default',
     });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-    this.renderer.toneMapping = THREE.NoToneMapping;
+    const isStudio = this.style.renderMode === 'studio';
+    this.renderer.toneMapping = isStudio ? THREE.NeutralToneMapping : THREE.NoToneMapping;
+    this.renderer.toneMappingExposure = isStudio ? 1.02 : 1.0;
+    this.renderer.shadowMap.enabled = isStudio;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.maxAnisotropy = Math.max(
       1,
       Math.min(4, this.renderer.capabilities?.getMaxAnisotropy?.() || 1)
@@ -845,6 +863,25 @@ export class AxolotlToonController {
     this.rootGroup = new THREE.Group();
     this.scene.add(this.rootGroup);
 
+    if (isStudio) {
+      this.studioEnvTexture = createWarmStudioEnvironment(this.renderer);
+      if (this.studioEnvTexture) {
+        this.scene.environment = this.studioEnvTexture;
+        this.scene.environmentIntensity = 0.46;
+      }
+      this.studioRig = createStudioLightingRig(512);
+      // Lights stay fixed in world space so highlights glide naturally as the character spins!
+      this.scene.add(this.studioRig.keyLight);
+      this.scene.add(this.studioRig.fillLight);
+      this.scene.add(this.studioRig.rimLight);
+      this.scene.add(this.studioRig.hemiLight);
+      // Contact shadow + shadow-catching floor stay attached to rootGroup beneath the character's feet
+      this.studioRig.contactShadow.visible = this.style.showGroundShadow;
+      this.studioRig.shadowFloor.visible = this.style.showGroundShadow;
+      this.rootGroup.add(this.studioRig.contactShadow);
+      this.rootGroup.add(this.studioRig.shadowFloor);
+    }
+
     const shadowGeo = new THREE.CircleGeometry(0.46, 36);
     shadowGeo.rotateX(-Math.PI / 2);
     const shadowMat = new THREE.MeshBasicMaterial({
@@ -856,7 +893,7 @@ export class AxolotlToonController {
     this.groundShadow = new THREE.Mesh(shadowGeo, shadowMat);
     this.groundShadow.scale.set(1.0, 1.0, 0.60);
     this.groundShadow.position.set(0, 0.001, 0.0);
-    this.groundShadow.visible = this.style.showGroundShadow;
+    this.groundShadow.visible = !isStudio && this.style.showGroundShadow;
     this.rootGroup.add(this.groundShadow);
 
     this.faceCache = new AxolotlFaceTextureCache(this.profile.face, this.maxAnisotropy);
@@ -896,7 +933,12 @@ export class AxolotlToonController {
       this.activeModel = null;
     }
     this.celMaterials.forEach((m) => {
-      const mapTex = m.uniforms?.uMap?.value as THREE.Texture | null | undefined;
+      const shaderMat = m as THREE.ShaderMaterial;
+      const stdMat = m as THREE.MeshPhysicalMaterial;
+      const mapTex =
+        (shaderMat.uniforms?.uMap?.value as THREE.Texture | null | undefined) ??
+        stdMat.map ??
+        null;
       if (mapTex && mapTex !== this.fallbackWhiteTexture) mapTex.dispose();
       m.dispose();
     });
@@ -1026,18 +1068,23 @@ export class AxolotlToonController {
       totalTris += geo.index ? geo.index.count / 3 : geo.attributes.position.count / 3;
       sm.frustumCulled = false;
 
+      const isStudio = this.style.renderMode === 'studio';
       if (sm.name === 'Axolotl_FaceDecal' || sm.name === 'Char_FaceDecal') {
         this.faceMesh = sm;
-        const faceMat = new THREE.MeshBasicMaterial({
-          map: this.faceCache.get('neutral', this.activeEyeStyle),
-          transparent: true,
-          alphaTest: 0.02,
-          depthWrite: false,
-          polygonOffset: true,
-          polygonOffsetFactor: -3,
-          polygonOffsetUnits: -3,
-        });
+        const initFaceTex = this.faceCache.get('neutral', this.activeEyeStyle);
+        const faceMat = isStudio
+          ? createStudioFaceMaterial(initFaceTex)
+          : new THREE.MeshBasicMaterial({
+              map: initFaceTex,
+              transparent: true,
+              alphaTest: 0.02,
+              depthWrite: false,
+              polygonOffset: true,
+              polygonOffsetFactor: -3,
+              polygonOffsetUnits: -3,
+            });
         sm.material = faceMat;
+        sm.receiveShadow = isStudio;
         sm.renderOrder = 11;
         this.faceMaterial = faceMat;
         continue;
@@ -1055,6 +1102,22 @@ export class AxolotlToonController {
       if (diffuseMap) {
         diffuseMap.colorSpace = THREE.SRGBColorSpace;
         diffuseMap.anisotropy = this.maxAnisotropy;
+      }
+
+      if (isStudio) {
+        const pbrMat = createCharacterStudioMaterial({
+          characterId: this.profile.id,
+          meshName: sm.name,
+          baseHex: spec.base,
+          diffuseMap,
+          wireframe: this.style.wireframe,
+        });
+        sm.material = pbrMat;
+        sm.castShadow = true;
+        sm.receiveShadow = true;
+        sm.renderOrder = spec.renderOrder;
+        this.celMaterials.push(pbrMat);
+        continue;
       }
 
       const isArm = sm.name.startsWith('Axolotl_Arm_') || sm.name.startsWith('Char_Arm_');
@@ -1163,6 +1226,7 @@ export class AxolotlToonController {
       outlinePx: this.style.outlinePx,
       showOutlines: this.style.showOutlines,
       wireframe: this.style.wireframe,
+      renderMode: this.style.renderMode,
     });
     this.renderOnce();
 
@@ -1258,10 +1322,19 @@ export class AxolotlToonController {
   public setStyle(patch: Partial<ToonStyleConfig>): void {
     this.style = { ...this.style, ...patch };
     this.applyBackground();
-    this.groundShadow.visible = this.style.showGroundShadow;
-    for (const om of this.outlineMeshes) om.visible = this.style.showOutlines;
+    const isStudio = this.style.renderMode === 'studio';
+    this.groundShadow.visible = !isStudio && this.style.showGroundShadow;
+    if (this.studioRig) {
+      this.studioRig.contactShadow.visible = isStudio && this.style.showGroundShadow;
+      this.studioRig.shadowFloor.visible = isStudio && this.style.showGroundShadow;
+    }
+    for (const om of this.outlineMeshes) om.visible = !isStudio && this.style.showOutlines;
     for (const omat of this.outlineMaterials) omat.uniforms.uOutlineWidth.value = this.style.outlinePx;
-    for (const cmat of this.celMaterials) cmat.wireframe = this.style.wireframe;
+    for (const cmat of this.celMaterials) {
+      if ('wireframe' in cmat) {
+        (cmat as THREE.MeshPhysicalMaterial | THREE.ShaderMaterial).wireframe = this.style.wireframe;
+      }
+    }
     this.rootGroup.traverse((n) => {
       if (n.name.startsWith('__Gizmo_')) n.visible = this.style.showSockets;
     });
@@ -1564,6 +1637,9 @@ export class AxolotlToonController {
     const tex = this.faceCache.get(target, this.activeEyeStyle);
     if (this.faceMaterial.map !== tex) {
       this.faceMaterial.map = tex;
+      if ('emissiveMap' in this.faceMaterial) {
+        (this.faceMaterial as THREE.MeshStandardMaterial).emissiveMap = tex;
+      }
       this.faceMaterial.needsUpdate = true;
     }
   }
@@ -1574,6 +1650,10 @@ export class AxolotlToonController {
     this.cosmetics.dispose();
     this.faceCache.dispose();
     this.fallbackWhiteTexture.dispose();
+    this.studioEnvTexture?.dispose();
+    this.studioEnvTexture = null;
+    this.studioRig?.dispose();
+    this.studioRig = null;
     this.groundShadow.geometry.dispose();
     (this.groundShadow.material as THREE.Material).dispose();
     this.renderer.dispose();
