@@ -1,0 +1,2628 @@
+/**
+ * Starfall Summit — Commemorative Crew Group Photo Studio (`SummitGroupPhotoModal`).
+ *
+ * "Everyone Is Here" photobooth & 4:5 viral PNG studio card export:
+ *  - Renders all 1–4 crew members (`recap.crew`) live using real Mashimaro 16-bone
+ *    `FighterAvatar` rigs with equipped outfits (`loadoutOverride={member.wardrobe}`),
+ *    selectable poses (`GROUP_PHOTO_POSES`), mirror flip, squad presets
+ *    (`GROUP_PHOTO_SQUAD_PRESETS`), and 4 SVG-crafted studio backdrops
+ *    (`GROUP_PHOTO_BACKDROPS`).
+ *  - Captures the spotless live studio stage (selection ring automatically hidden)
+ *    to a crisp 1080×1350 PNG Blob via `captureElementPngBlob` paired with a
+ *    procedural camera-shutter audio beat and aperture flash (respecting
+ *    `useReducedMotion()`).
+ *  - Delivers via `shareImageBlob` (Web Share API files → desktop PNG download →
+ *    native Share fallback) with zero PostHog events and full battery guardrails.
+ */
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  useWindowDimensions,
+  View,
+} from 'react-native';
+import Animated, {
+  cancelAnimation,
+  useAnimatedStyle,
+  useSharedValue,
+  withRepeat,
+  withSequence,
+  withSpring,
+  withTiming,
+} from 'react-native-reanimated';
+import {
+  Circle,
+  Defs,
+  G,
+  Line,
+  LinearGradient,
+  Path,
+  Polygon,
+  RadialGradient,
+  Rect,
+  Stop,
+  Svg,
+} from 'react-native-svg';
+import { sfx } from '@/audio';
+import { chip } from '@/audio/chip';
+import { audioFlags } from '@/audio/settings';
+import { FighterAvatar } from '@/components/fighters';
+import Icon from '@/components/Icon';
+import { MotionModal } from '@/components/MotionModal';
+import { useAppActive } from '@/hooks/useAppActive';
+import { useReducedMotion } from '@/hooks/useReducedMotion';
+import { getEmoteById } from '@/rig/emotes';
+import { shareImageBlob } from '@/social/share';
+import { captureElementPngBlob } from '@/social/videoCapture';
+import { getIsAppActive } from '@/utils/appLifecycle';
+import { formatBigNumber } from '@/utils/bigNumber';
+import { COLORS, RADIUS } from '@/utils/colors';
+import { DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
+import { EASE, MODAL_MOTION, MS, SCALE, SPRING, STAYS, reducedMs } from '@/utils/motion';
+import { WEB_POINTER, WEB_TAP_CLEAN } from '@/utils/webStyle';
+import {
+  GROUP_PHOTO_BACKDROPS,
+  GROUP_PHOTO_POSES,
+  GROUP_PHOTO_SQUAD_PRESETS,
+  type GroupPhotoBackdropDef,
+  type GroupPhotoPoseDef,
+  type GroupPhotoSquadPresetDef,
+  type SummitCrewMemberRecap,
+  type SummitRecapBundle,
+} from '../engine/summitRecap';
+
+export interface SummitGroupPhotoModalProps {
+  visible: boolean;
+  recap: SummitRecapBundle;
+  onClose: () => void;
+  onBackToReel?: () => void;
+}
+
+interface MemberPoseState {
+  poseId: string;
+  emotePlayId: number;
+  flipped: boolean;
+}
+
+const EXPORT_PNG_WIDTH = 1080;
+const EXPORT_PNG_HEIGHT = 1350;
+
+const POSES_BY_ID: Readonly<Record<string, GroupPhotoPoseDef>> = Object.fromEntries(
+  GROUP_PHOTO_POSES.map(p => [p.id, p]),
+);
+
+const BACKDROPS_BY_ID: Readonly<Record<string, GroupPhotoBackdropDef>> = Object.fromEntries(
+  GROUP_PHOTO_BACKDROPS.map(b => [b.id, b]),
+);
+
+function resolveInitialPoseId(member: SummitCrewMemberRecap, index: number): string {
+  const exact = GROUP_PHOTO_POSES.find(
+    p => p.emoteId === member.suggestedEmoteId && p.emotion === member.suggestedEmotion,
+  );
+  if (exact) return exact.id;
+  const byEmote = GROUP_PHOTO_POSES.find(p => p.emoteId === member.suggestedEmoteId);
+  if (byEmote) return byEmote.id;
+  return GROUP_PHOTO_POSES[index % GROUP_PHOTO_POSES.length].id;
+}
+
+function buildInitialPoseMap(crew: readonly SummitCrewMemberRecap[]): Record<string, MemberPoseState> {
+  const map: Record<string, MemberPoseState> = {};
+  crew.forEach((member, idx) => {
+    map[member.id] = {
+      poseId: resolveInitialPoseId(member, idx),
+      emotePlayId: 1,
+      // For 3P/4P formations, gently angle outer teammates inward toward center for balanced composition
+      flipped: crew.length === 2 ? idx === 1 : crew.length >= 3 && idx === 2,
+    };
+  });
+  return map;
+}
+
+/** Synthesizes a tactile 2-blade mechanical camera shutter + warm Polaroid chime via `chip`. */
+function playCameraShutterSfx(): void {
+  if (!audioFlags.sfx || !getIsAppActive()) return;
+  if (!chip.ensure()) return;
+  const t = chip.now + 0.008;
+  // Blade 1 crisp aperture click
+  chip.noise({
+    at: t,
+    dur: 0.028,
+    vol: 0.4,
+    short: true,
+    filter: 3200,
+    type: 'highpass',
+    bus: 'sfx',
+    tier: 'A',
+    space: 'dry',
+  });
+  chip.tone({
+    voice: 'pulse1',
+    freq: 1180,
+    slideTo: 420,
+    at: t,
+    dur: 0.022,
+    vol: 0.22,
+    duty: 0.25,
+    bus: 'sfx',
+    tier: 'A',
+    space: 'dry',
+  });
+  // Blade 2 mechanical shutter close
+  chip.noise({
+    at: t + 0.044,
+    dur: 0.036,
+    vol: 0.32,
+    short: false,
+    filter: 1900,
+    sweepTo: 880,
+    bus: 'sfx',
+    tier: 'A',
+    space: 'dry',
+  });
+  // Warm "photo ready" 2-note chime
+  chip.tone({
+    voice: 'pulse2',
+    freq: 880,
+    at: t + 0.11,
+    dur: 0.11,
+    vol: 0.16,
+    duty: 0.5,
+    bus: 'sfx',
+    tier: 'B',
+    space: 'sfxRoom',
+  });
+  chip.tone({
+    voice: 'pulse1',
+    freq: 1318.5,
+    at: t + 0.15,
+    dur: 0.16,
+    vol: 0.18,
+    duty: 0.25,
+    bus: 'sfx',
+    tier: 'B',
+    space: 'sfxRoom',
+  });
+}
+
+function scheduleTwoFramePaint(
+  rafRef: React.MutableRefObject<number[]>,
+): Promise<void> {
+  return new Promise(resolve => {
+    if (Platform.OS === 'web' && typeof requestAnimationFrame === 'function') {
+      const id1 = requestAnimationFrame(() => {
+        const id2 = requestAnimationFrame(() => {
+          rafRef.current = rafRef.current.filter(id => id !== id1 && id !== id2);
+          resolve();
+        });
+        rafRef.current.push(id2);
+      });
+      rafRef.current.push(id1);
+    } else {
+      Promise.resolve().then(() => resolve());
+    }
+  });
+}
+
+function formatPhotoDateStamp(): string {
+  try {
+    return new Date().toISOString().slice(0, 10);
+  } catch {
+    return 'SUMMIT';
+  }
+}
+
+function buildPhotoShareMeta(recap: SummitRecapBundle): {
+  title: string;
+  text: string;
+  fileName: string;
+} {
+  const mvp = recap.crew.find(m => m.id === recap.mvpId) ?? recap.crew[0];
+  const squadTag = recap.isCoop ? `${recap.crew.length}P Co-Op` : 'Solo';
+  const ascentTag = recap.ascent > 0 ? `Ascension ${recap.ascent}` : 'Starfall Summit';
+  const title = `NShapes ${ascentTag} Group Photo`;
+  const crewLine = recap.crew.map(m => `${m.playerName} (${m.title})`).join(' · ');
+  const text = [
+    `${recap.headline} — NShapes ${ascentTag} (${squadTag}, Floor ${recap.floorsCleared}/${recap.totalFloors})`,
+    mvp ? `MVP: ${mvp.playerName} · ${mvp.title} (${mvp.greatestHitValue})` : '',
+    crewLine ? `Crew: ${crewLine}` : '',
+    `Seed #${recap.seed} · Total Damage ${formatBigNumber(recap.totalCrewDamage)}`,
+  ]
+    .filter(Boolean)
+    .join('\n');
+  const safeSeed = (recap.seed || 'summit').replace(/[^A-Za-z0-9_-]/g, '-');
+  return {
+    title,
+    text,
+    fileName: `nshapes-summit-photo-${safeSeed}.png`,
+  };
+}
+
+/** Rich SVG commemorative artwork for all 4 selectable `GROUP_PHOTO_BACKDROPS`. */
+const BackdropArtwork: React.FC<{ backdrop: GroupPhotoBackdropDef; seed: string }> = React.memo(
+  function BackdropArtwork({ backdrop, seed }) {
+    const gradId = `gp-bg-${backdrop.id}`;
+    const glowId = `gp-glow-${backdrop.id}`;
+
+    if (backdrop.frameStyle === 'polaroid') {
+      return (
+        <Svg
+          width="100%"
+          height="100%"
+          viewBox="0 0 400 500"
+          preserveAspectRatio="none"
+          style={StyleSheet.absoluteFill}
+        >
+          <Defs>
+            <LinearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
+              <Stop offset="0" stopColor={backdrop.bgColors[0]} />
+              <Stop offset="0.55" stopColor={backdrop.bgColors[1]} />
+              <Stop offset="1" stopColor={backdrop.bgColors[2]} />
+            </LinearGradient>
+            <RadialGradient id={glowId} cx="50%" cy="46%" r="55%">
+              <Stop offset="0" stopColor="#FFFDF7" stopOpacity="0.95" />
+              <Stop offset="0.7" stopColor="#F5E6CB" stopOpacity="0.65" />
+              <Stop offset="1" stopColor="#DFC7A0" stopOpacity="0.45" />
+            </RadialGradient>
+          </Defs>
+          {/* Warm tactile Polaroid outer cardstock */}
+          <Rect x="0" y="0" width="400" height="500" fill={`url(#${gradId})`} />
+          <Rect x="5" y="5" width="390" height="490" fill="none" stroke="#D6C4A8" strokeWidth="1.5" rx="8" />
+          {/* Inner instant-print photo window */}
+          <Rect
+            x="16"
+            y="18"
+            width="368"
+            height="386"
+            rx="10"
+            fill={`url(#${glowId})`}
+            stroke="#1C1917"
+            strokeWidth="2.5"
+          />
+          {/* Subtle hand-drawn studio horizon & sparkle doodles */}
+          <Path
+            d="M28 362 Q120 340 200 356 T372 348"
+            fill="none"
+            stroke="#D97706"
+            strokeWidth="2"
+            strokeOpacity="0.28"
+            strokeDasharray="6 6"
+          />
+          <Circle cx="46" cy="54" r="3" fill="#D97706" opacity="0.45" />
+          <Circle cx="354" cy="58" r="3.5" fill="#D97706" opacity="0.4" />
+          <Path d="M342 42 L345 50 L353 53 L345 56 L342 64 L339 56 L331 53 L339 50 Z" fill="#D97706" opacity="0.55" />
+          <Path d="M56 320 L58 326 L64 328 L58 330 L56 336 L54 330 L48 328 L54 326 Z" fill="#B45309" opacity="0.4" />
+          {/* Subtle bottom cardstock rule line */}
+          <Line x1="28" y1="418" x2="372" y2="418" stroke="#CBB696" strokeWidth="1.2" strokeDasharray="4 4" />
+        </Svg>
+      );
+    }
+
+    if (backdrop.frameStyle === 'arcade') {
+      return (
+        <Svg
+          width="100%"
+          height="100%"
+          viewBox="0 0 400 500"
+          preserveAspectRatio="none"
+          style={StyleSheet.absoluteFill}
+        >
+          <Defs>
+            <LinearGradient id={gradId} x1="0" y1="0" x2="1" y2="1">
+              <Stop offset="0" stopColor={backdrop.bgColors[0]} />
+              <Stop offset="0.55" stopColor={backdrop.bgColors[1]} />
+              <Stop offset="1" stopColor={backdrop.bgColors[2]} />
+            </LinearGradient>
+            <RadialGradient id={glowId} cx="50%" cy="50%" r="58%">
+              <Stop offset="0" stopColor="#FF4D6D" stopOpacity="0.34" />
+              <Stop offset="0.6" stopColor="#7C1D42" stopOpacity="0.14" />
+              <Stop offset="1" stopColor="#18122B" stopOpacity="0" />
+            </RadialGradient>
+          </Defs>
+          <Rect x="0" y="0" width="400" height="500" fill={`url(#${gradId})`} />
+          <Rect x="0" y="0" width="400" height="500" fill={`url(#${glowId})`} />
+          {/* Comic / Arcade diagonal speed-line rays */}
+          <G opacity="0.14" stroke="#FFFDF7" strokeWidth="2">
+            <Line x1="200" y1="255" x2="0" y2="40" />
+            <Line x1="200" y1="255" x2="80" y2="0" />
+            <Line x1="200" y1="255" x2="200" y2="0" />
+            <Line x1="200" y1="255" x2="320" y2="0" />
+            <Line x1="200" y1="255" x2="400" y2="40" />
+            <Line x1="200" y1="255" x2="400" y2="190" />
+            <Line x1="200" y1="255" x2="400" y2="360" />
+            <Line x1="200" y1="255" x2="340" y2="500" />
+            <Line x1="200" y1="255" x2="60" y2="500" />
+            <Line x1="200" y1="255" x2="0" y2="360" />
+            <Line x1="200" y1="255" x2="0" y2="190" />
+          </G>
+          {/* Bold tournament poster double frame + corner crop marks */}
+          <Rect x="10" y="10" width="380" height="480" rx="10" fill="none" stroke="#FF4D6D" strokeWidth="3" />
+          <Rect x="17" y="17" width="366" height="466" rx="6" fill="none" stroke="#FFE033" strokeWidth="1.2" strokeOpacity="0.6" />
+          {/* Editorial accent stripes */}
+          <Polygon points="0,425 400,408 400,420 0,437" fill="#FF4D6D" opacity="0.22" />
+          <Circle cx="362" cy="48" r="18" fill="#FF4D6D" opacity="0.24" />
+          <Circle cx="38" cy="446" r="12" fill="#FFE033" opacity="0.2" />
+        </Svg>
+      );
+    }
+
+    if (backdrop.frameStyle === 'starburst') {
+      const rays: React.ReactElement[] = [];
+      const rayCount = 16;
+      for (let i = 0; i < rayCount; i++) {
+        const a0 = (i * 2 * Math.PI) / rayCount;
+        const a1 = a0 + Math.PI / rayCount;
+        const r = 340;
+        const x1 = 200 + Math.cos(a0) * r;
+        const y1 = 250 + Math.sin(a0) * r;
+        const x2 = 200 + Math.cos(a1) * r;
+        const y2 = 250 + Math.sin(a1) * r;
+        rays.push(
+          <Polygon
+            key={`ray-${seed}-${i}`}
+            points={`200,250 ${x1.toFixed(1)},${y1.toFixed(1)} ${x2.toFixed(1)},${y2.toFixed(1)}`}
+            fill="#FFE033"
+            opacity="0.085"
+          />,
+        );
+      }
+      return (
+        <Svg
+          width="100%"
+          height="100%"
+          viewBox="0 0 400 500"
+          preserveAspectRatio="none"
+          style={StyleSheet.absoluteFill}
+        >
+          <Defs>
+            <LinearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
+              <Stop offset="0" stopColor={backdrop.bgColors[0]} />
+              <Stop offset="0.55" stopColor={backdrop.bgColors[1]} />
+              <Stop offset="1" stopColor={backdrop.bgColors[2]} />
+            </LinearGradient>
+            <RadialGradient id={glowId} cx="50%" cy="48%" r="48%">
+              <Stop offset="0" stopColor="#FFE033" stopOpacity="0.34" />
+              <Stop offset="0.55" stopColor="#F59E0B" stopOpacity="0.12" />
+              <Stop offset="1" stopColor="#09090B" stopOpacity="0" />
+            </RadialGradient>
+          </Defs>
+          <Rect x="0" y="0" width="400" height="500" fill={`url(#${gradId})`} />
+          <G>{rays}</G>
+          <Circle cx="200" cy="246" r="158" fill={`url(#${glowId})`} />
+          {/* Constellation ring & gold double crest frame */}
+          <Circle cx="200" cy="246" r="144" fill="none" stroke="#FFE033" strokeWidth="1" strokeOpacity="0.22" strokeDasharray="5 8" />
+          <Rect x="10" y="10" width="380" height="480" rx="12" fill="none" stroke="#FFE033" strokeWidth="2.2" strokeOpacity="0.72" />
+          <Rect x="16" y="16" width="368" height="468" rx="8" fill="none" stroke="#FFE033" strokeWidth="1" strokeOpacity="0.3" />
+          <Circle cx="36" cy="36" r="3" fill="#FFE033" opacity="0.8" />
+          <Circle cx="364" cy="36" r="3" fill="#FFE033" opacity="0.8" />
+          <Circle cx="36" cy="464" r="3" fill="#FFE033" opacity="0.8" />
+          <Circle cx="364" cy="464" r="3" fill="#FFE033" opacity="0.8" />
+        </Svg>
+      );
+    }
+
+    // Default: 'aurora' (starfall_aurora)
+    return (
+      <Svg
+        width="100%"
+        height="100%"
+        viewBox="0 0 400 500"
+        preserveAspectRatio="none"
+        style={StyleSheet.absoluteFill}
+      >
+        <Defs>
+          <LinearGradient id={gradId} x1="0" y1="0" x2="0.2" y2="1">
+            <Stop offset="0" stopColor={backdrop.bgColors[0]} />
+            <Stop offset="0.52" stopColor={backdrop.bgColors[1]} />
+            <Stop offset="1" stopColor={backdrop.bgColors[2]} />
+          </LinearGradient>
+          <RadialGradient id={glowId} cx="50%" cy="44%" r="52%">
+            <Stop offset="0" stopColor="#F5B800" stopOpacity="0.24" />
+            <Stop offset="0.55" stopColor="#14B8A6" stopOpacity="0.14" />
+            <Stop offset="1" stopColor="#0F172A" stopOpacity="0" />
+          </RadialGradient>
+        </Defs>
+        <Rect x="0" y="0" width="400" height="500" fill={`url(#${gradId})`} />
+        <Rect x="0" y="0" width="400" height="500" fill={`url(#${glowId})`} />
+        {/* Sweeping aurora ribbons */}
+        <Path
+          d="M-20 140 Q100 72 210 132 T420 96 L420 156 Q290 198 190 158 T-20 194 Z"
+          fill="#14B8A6"
+          opacity="0.2"
+        />
+        <Path
+          d="M-20 196 Q130 136 250 184 T420 148 L420 188 Q280 226 160 198 T-20 230 Z"
+          fill="#F5B800"
+          opacity="0.16"
+        />
+        {/* Falling stars & twinkling starfield */}
+        <Line x1="58" y1="42" x2="96" y2="74" stroke="#FEF08A" strokeWidth="1.8" strokeOpacity="0.7" />
+        <Circle cx="96" cy="74" r="2.5" fill="#FEF9C3" />
+        <Line x1="312" y1="34" x2="348" y2="62" stroke="#99F6E4" strokeWidth="1.5" strokeOpacity="0.65" />
+        <Circle cx="348" cy="62" r="2.2" fill="#CCFBF1" />
+        <Circle cx="44" cy="112" r="1.6" fill="#FEF9E7" opacity="0.75" />
+        <Circle cx="148" cy="48" r="1.8" fill="#FDE68A" opacity="0.8" />
+        <Circle cx="268" cy="62" r="1.5" fill="#FEF9E7" opacity="0.7" />
+        <Circle cx="356" cy="126" r="1.8" fill="#99F6E4" opacity="0.75" />
+        <Circle cx="82" cy="212" r="1.4" fill="#FEF9E7" opacity="0.55" />
+        <Circle cx="328" cy="204" r="1.5" fill="#FDE68A" opacity="0.6" />
+        {/* Starfall Summit mountain silhouette */}
+        <Polygon
+          points="0,418 76,348 134,384 202,318 274,376 336,340 400,404 400,500 0,500"
+          fill="#0B1220"
+          opacity="0.52"
+        />
+        {/* Crisp golden commemorative hairline frame */}
+        <Rect x="10" y="10" width="380" height="480" rx="12" fill="none" stroke="#F5B800" strokeWidth="1.8" strokeOpacity="0.65" />
+      </Svg>
+    );
+  },
+);
+
+interface CrewStageSlotProps {
+  member: SummitCrewMemberRecap;
+  pose: GroupPhotoPoseDef;
+  emotePlayId: number;
+  flipped: boolean;
+  avatarSize: number;
+  compact: boolean;
+  isSelected: boolean;
+  showSelectionRing: boolean;
+  won: boolean;
+  backdrop: GroupPhotoBackdropDef;
+  animate: boolean;
+  mvpGlowStyle?: object;
+  onSelect: (memberId: string) => void;
+}
+
+const CrewStageSlot: React.FC<CrewStageSlotProps> = React.memo(function CrewStageSlot({
+  member,
+  pose,
+  emotePlayId,
+  flipped,
+  avatarSize,
+  compact,
+  isSelected,
+  showSelectionRing,
+  won,
+  backdrop,
+  animate,
+  mvpGlowStyle,
+  onSelect,
+}) {
+  const isLightBackdrop = backdrop.frameStyle === 'polaroid';
+  const emoteDef = useMemo(() => getEmoteById(pose.emoteId), [pose.emoteId]);
+  const plateBg = isLightBackdrop ? 'rgba(28, 25, 23, 0.92)' : 'rgba(15, 23, 42, 0.86)';
+  const plateBorder = member.isMvp ? '#F5B800' : isLightBackdrop ? '#44403C' : 'rgba(255, 255, 255, 0.22)';
+
+  return (
+    <TouchableOpacity
+      testID={`summit-photo-member-${member.id}`}
+      activeOpacity={0.88}
+      onPress={() => onSelect(member.id)}
+      accessibilityRole="button"
+      accessibilityLabel={`Select ${member.playerName} (${member.fighter}) to change pose`}
+      accessibilityState={{ selected: isSelected }}
+      style={[
+        st.stageSlot,
+        compact ? st.stageSlotCompact : null,
+        showSelectionRing && st.stageSlotSelected,
+        WEB_POINTER,
+        WEB_TAP_CLEAN,
+      ]}
+    >
+      {/* Editing indicator pill (automatically hidden on PNG capture) */}
+      {showSelectionRing && (
+        <View style={st.editingPill} testID="summit-photo-selection-ring">
+          <Text style={st.editingPillText} numberOfLines={1}>
+            POSING
+          </Text>
+        </View>
+      )}
+
+      {/* Gleaming Golden MVP Crown & Ribbon Badge */}
+      {member.isMvp && (
+        <Animated.View style={[st.mvpCrownBadge, mvpGlowStyle]} testID="summit-photo-mvp-badge">
+          <Icon name="lorc/crown" size={compact ? 12 : 14} color="#1A1715" noShadow />
+          <Text style={[st.mvpCrownText, compact && st.mvpCrownTextCompact]} numberOfLines={1}>
+            MVP
+          </Text>
+        </Animated.View>
+      )}
+
+      {/* Live Mashimaro 16-bone Rig with equipped wardrobe & active pose */}
+      <View style={[st.avatarWrap, member.isMvp && st.avatarWrapMvp]}>
+        {member.isMvp && (
+          <View
+            pointerEvents="none"
+            style={[
+              st.mvpHaloDisc,
+              {
+                width: Math.round(avatarSize * 0.9),
+                height: Math.round(avatarSize * 0.9),
+                borderRadius: Math.round(avatarSize * 0.45),
+              },
+            ]}
+          />
+        )}
+        <View style={flipped ? st.flippedRig : undefined}>
+          <FighterAvatar
+            character={member.fighter}
+            size={avatarSize}
+            loadoutOverride={member.wardrobe}
+            closeup="full"
+            mood={won ? 'victory' : 'idle'}
+            emote={emoteDef}
+            emotePlayId={emotePlayId}
+            emotion={pose.emotion}
+            animate={animate}
+            testID={`summit-photo-rig-${member.id}`}
+          />
+        </View>
+      </View>
+
+      {/* Crisp Nameplate + Sandbox-VR Badass Title + Signature Stat Micro-Tag */}
+      <View style={[st.memberPlate, { backgroundColor: plateBg, borderColor: plateBorder }]}>
+        <View style={st.memberNameRow}>
+          <View style={[st.memberColorDot, { backgroundColor: member.color }]} />
+          <Text
+            style={[st.memberNameText, compact && st.memberNameTextCompact]}
+            numberOfLines={1}
+          >
+            {member.playerName}
+          </Text>
+        </View>
+        <View style={st.memberTitleRow}>
+          <Icon
+            name={member.titleBadgeIcon}
+            size={compact ? 10 : 11}
+            color={member.isMvp ? '#FFE033' : backdrop.accentColor}
+            noShadow
+          />
+          <Text
+            style={[
+              st.memberTitleText,
+              compact && st.memberTitleTextCompact,
+              { color: member.isMvp ? '#FFE033' : '#FDE68A' },
+            ]}
+            numberOfLines={1}
+          >
+            {member.title}
+          </Text>
+        </View>
+        <View style={st.memberStatPill}>
+          <Text style={[st.memberStatText, compact && st.memberStatTextCompact]} numberOfLines={1}>
+            {member.greatestHitValue}
+          </Text>
+        </View>
+      </View>
+    </TouchableOpacity>
+  );
+});
+
+export function SummitGroupPhotoModal({
+  visible,
+  recap,
+  onClose,
+  onBackToReel,
+}: SummitGroupPhotoModalProps): React.ReactElement | null {
+  const { width: winW, height: winH } = useWindowDimensions();
+  const appActive = useAppActive();
+  const reduced = useReducedMotion();
+
+  const crew = useMemo(() => recap.crew.slice(0, 4), [recap.crew]);
+  const crewKey = useMemo(() => `${recap.seed}:${crew.map(m => m.id).join(',')}`, [recap.seed, crew]);
+
+  const [selectedMemberId, setSelectedMemberId] = useState<string>(
+    () => recap.mvpId || crew[0]?.id || '',
+  );
+  const [poseMap, setPoseMap] = useState<Record<string, MemberPoseState>>(() =>
+    buildInitialPoseMap(crew),
+  );
+  const [activePresetId, setActivePresetId] = useState<string | null>(null);
+  const [backdropId, setBackdropId] = useState<string>(GROUP_PHOTO_BACKDROPS[0].id);
+
+  const [isCapturing, setIsCapturing] = useState(false);
+  const [photoReady, setPhotoReady] = useState(false);
+  const [capturedBlob, setCapturedBlob] = useState<Blob | null>(null);
+  const [shareNote, setShareNote] = useState<string | null>(null);
+  const [busyAction, setBusyAction] = useState<'share' | 'download' | null>(null);
+
+  const stageRef = useRef<View | null>(null);
+  const mountedRef = useRef(true);
+  const rafIdsRef = useRef<number[]>([]);
+  const crewRef = useRef(crew);
+  crewRef.current = crew;
+  const dateStamp = useMemo(() => formatPhotoDateStamp(), []);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      if (typeof cancelAnimationFrame === 'function') {
+        for (const id of rafIdsRef.current) {
+          cancelAnimationFrame(id);
+        }
+      }
+      rafIdsRef.current = [];
+    };
+  }, []);
+
+  // Reset studio state cleanly whenever the modal opens for a new climb
+  useEffect(() => {
+    if (!visible) return;
+    const activeCrew = crewRef.current;
+    setSelectedMemberId(recap.mvpId || activeCrew[0]?.id || '');
+    setPoseMap(buildInitialPoseMap(activeCrew));
+    setActivePresetId(null);
+    setIsCapturing(false);
+    setPhotoReady(false);
+    setCapturedBlob(null);
+    setShareNote(null);
+    setBusyAction(null);
+  }, [visible, crewKey, recap.mvpId]);
+
+  // Modal entrance + camera aperture flash + stage shutter recoil + ambient MVP glow
+  const sheetOp = useSharedValue(reduced ? 1 : 0);
+  const sheetScale = useSharedValue(reduced ? 1 : MODAL_MOTION.popInFromScale);
+  const flashOp = useSharedValue(0);
+  const stageRecoil = useSharedValue(1);
+  const mvpGlow = useSharedValue(1);
+
+  useEffect(() => {
+    if (!visible) return;
+    if (reduced) {
+      sheetOp.value = 0;
+      sheetScale.value = 1;
+      sheetOp.value = withTiming(1, {
+        duration: reducedMs(MODAL_MOTION.enterMs),
+        easing: EASE.ui,
+        ...STAYS,
+      });
+    } else {
+      sheetOp.value = 0;
+      sheetScale.value = MODAL_MOTION.popInFromScale;
+      sheetOp.value = withTiming(1, { duration: MODAL_MOTION.enterMs, easing: EASE.ui });
+      sheetScale.value = withSpring(1, SPRING.snappy);
+    }
+    return () => {
+      cancelAnimation(sheetOp);
+      cancelAnimation(sheetScale);
+    };
+  }, [visible, reduced, sheetOp, sheetScale]);
+
+  useEffect(() => {
+    if (visible && appActive && !reduced) {
+      mvpGlow.value = withRepeat(
+        withSequence(
+          withTiming(1, { duration: 1100, easing: EASE.drift }),
+          withTiming(0.76, { duration: 1100, easing: EASE.drift }),
+        ),
+        -1,
+        true,
+      );
+    } else {
+      cancelAnimation(mvpGlow);
+      mvpGlow.value = 1;
+    }
+    return () => {
+      cancelAnimation(mvpGlow);
+    };
+  }, [visible, appActive, reduced, mvpGlow]);
+
+  useEffect(() => {
+    return () => {
+      cancelAnimation(flashOp);
+      cancelAnimation(stageRecoil);
+    };
+  }, [flashOp, stageRecoil]);
+
+  const sheetAnimStyle = useAnimatedStyle(() => ({
+    opacity: sheetOp.value,
+    transform: [{ scale: sheetScale.value }],
+  }));
+
+  const flashAnimStyle = useAnimatedStyle(() => ({
+    opacity: flashOp.value,
+  }));
+
+  const stageRecoilStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: stageRecoil.value }],
+  }));
+
+  const mvpGlowStyle = useAnimatedStyle(() => ({
+    opacity: mvpGlow.value,
+  }));
+
+  const activeBackdrop = BACKDROPS_BY_ID[backdropId] ?? GROUP_PHOTO_BACKDROPS[0];
+  const effectiveSelectedId =
+    crew.some(m => m.id === selectedMemberId) ? selectedMemberId : (crew[0]?.id ?? '');
+  const selectedMember = crew.find(m => m.id === effectiveSelectedId) ?? crew[0];
+  const selectedPoseState: MemberPoseState = poseMap[effectiveSelectedId] ?? {
+    poseId: GROUP_PHOTO_POSES[0].id,
+    emotePlayId: 1,
+    flipped: false,
+  };
+
+  // Responsive layout math for 375x667 mobile AND desktop web
+  const isWideDesktop = winW >= 820;
+  const isCompactPhone = winW < 420 || winH < 720;
+  const stageWidth = useMemo(() => {
+    if (isWideDesktop) {
+      const byHeight = Math.floor((Math.max(420, winH - 140)) * 0.8);
+      return Math.max(280, Math.min(368, byHeight, Math.floor(winW * 0.42)));
+    }
+    const maxByWidth = Math.max(248, Math.min(344, winW - 36));
+    const maxByHeight = Math.max(236, Math.floor((winH - 270) * 0.8));
+    return Math.min(maxByWidth, Math.max(248, maxByHeight));
+  }, [isWideDesktop, winW, winH]);
+  const stageHeight = Math.round(stageWidth * 1.25);
+
+  const handleSelectMember = useCallback((memberId: string) => {
+    sfx('click');
+    setSelectedMemberId(memberId);
+  }, []);
+
+  const handleSelectPose = useCallback(
+    (poseId: string) => {
+      if (!effectiveSelectedId) return;
+      sfx('click');
+      setActivePresetId(null);
+      setPoseMap(prev => {
+        const cur = prev[effectiveSelectedId] ?? {
+          poseId: GROUP_PHOTO_POSES[0].id,
+          emotePlayId: 1,
+          flipped: false,
+        };
+        return {
+          ...prev,
+          [effectiveSelectedId]: {
+            ...cur,
+            poseId,
+            emotePlayId: cur.emotePlayId + 1,
+          },
+        };
+      });
+    },
+    [effectiveSelectedId],
+  );
+
+  const handleToggleFlip = useCallback(() => {
+    if (!effectiveSelectedId) return;
+    sfx('click');
+    setPoseMap(prev => {
+      const cur = prev[effectiveSelectedId] ?? {
+        poseId: GROUP_PHOTO_POSES[0].id,
+        emotePlayId: 1,
+        flipped: false,
+      };
+      return {
+        ...prev,
+        [effectiveSelectedId]: {
+          ...cur,
+          flipped: !cur.flipped,
+          emotePlayId: cur.emotePlayId + 1,
+        },
+      };
+    });
+  }, [effectiveSelectedId]);
+
+  const handleRandomize = useCallback(() => {
+    sfx('confirm');
+    setActivePresetId(null);
+    setPoseMap(prev => {
+      const next: Record<string, MemberPoseState> = {};
+      crew.forEach((member, idx) => {
+        const cur = prev[member.id];
+        const randIdx = Math.floor(Math.random() * GROUP_PHOTO_POSES.length);
+        const picked = GROUP_PHOTO_POSES[randIdx] ?? GROUP_PHOTO_POSES[idx % GROUP_PHOTO_POSES.length];
+        next[member.id] = {
+          poseId: picked.id,
+          emotePlayId: (cur?.emotePlayId ?? 1) + 1,
+          flipped: Math.random() < 0.4,
+        };
+      });
+      return next;
+    });
+  }, [crew]);
+
+  const handleApplyPreset = useCallback(
+    (preset: GroupPhotoSquadPresetDef) => {
+      sfx('confirm');
+      setActivePresetId(preset.id);
+      setPoseMap(prev => {
+        const next: Record<string, MemberPoseState> = {};
+        crew.forEach((member, idx) => {
+          const cur = prev[member.id];
+          const targetPoseId = preset.memberPoses[idx % preset.memberPoses.length] ?? GROUP_PHOTO_POSES[0].id;
+          next[member.id] = {
+            poseId: targetPoseId,
+            emotePlayId: (cur?.emotePlayId ?? 1) + 1,
+            flipped: crew.length === 2 ? idx === 1 : crew.length >= 3 && idx === 2,
+          };
+        });
+        return next;
+      });
+    },
+    [crew],
+  );
+
+  const handleSelectBackdrop = useCallback((id: string) => {
+    sfx('click');
+    setBackdropId(id);
+  }, []);
+
+  const handleSnapPhoto = useCallback(async () => {
+    if (isCapturing) return;
+    setIsCapturing(true);
+    setShareNote(null);
+    playCameraShutterSfx();
+
+    if (!reduced) {
+      cancelAnimation(flashOp);
+      flashOp.value = withSequence(
+        withTiming(0.92, { duration: Math.round(MS.feedback * 0.25), easing: EASE.enter }),
+        withTiming(0, { duration: MS.feedback, easing: EASE.exitSoft }),
+      );
+      cancelAnimation(stageRecoil);
+      stageRecoil.value = withSequence(
+        withTiming(SCALE.press, { duration: Math.round(MS.feedback * 0.4), easing: EASE.ui }),
+        withSpring(1, SPRING.snappy),
+      );
+    }
+
+    try {
+      // Wait for selection ring removal to commit before rasterizing the 1080x1350 PNG
+      await scheduleTwoFramePaint(rafIdsRef);
+      const stageEl = stageRef.current as unknown as HTMLElement | null;
+      const blob = stageEl
+        ? await captureElementPngBlob(stageEl, EXPORT_PNG_WIDTH, EXPORT_PNG_HEIGHT)
+        : null;
+      if (!mountedRef.current) return;
+      setCapturedBlob(blob);
+      setPhotoReady(true);
+      if (!blob) {
+        setShareNote('Photo framed! Tap Share to send your crew recap or screenshot this card.');
+      }
+    } catch {
+      if (!mountedRef.current) return;
+      setCapturedBlob(null);
+      setPhotoReady(true);
+      setShareNote('Photo framed! Tap Share to copy your Summit crew card.');
+    } finally {
+      if (mountedRef.current) {
+        setIsCapturing(false);
+      }
+    }
+  }, [isCapturing, reduced, flashOp, stageRecoil]);
+
+  const handleSharePhoto = useCallback(async () => {
+    if (busyAction) return;
+    sfx('click');
+    setBusyAction('share');
+    try {
+      const meta = buildPhotoShareMeta(recap);
+      const blobToShare =
+        capturedBlob ??
+        (typeof Blob !== 'undefined' ? new Blob([], { type: 'image/png' }) : ({} as Blob));
+      const outcome = await shareImageBlob(blobToShare, meta);
+      if (mountedRef.current) {
+        setShareNote(outcome.message);
+      }
+    } catch {
+      if (mountedRef.current) {
+        setShareNote('Could not share photo right now.');
+      }
+    } finally {
+      if (mountedRef.current) {
+        setBusyAction(null);
+      }
+    }
+  }, [busyAction, capturedBlob, recap]);
+
+  const handleDownloadPng = useCallback(async () => {
+    if (busyAction) return;
+    sfx('click');
+    setBusyAction('download');
+    try {
+      const meta = buildPhotoShareMeta(recap);
+      if (
+        Platform.OS === 'web' &&
+        capturedBlob &&
+        typeof document !== 'undefined' &&
+        typeof URL !== 'undefined' &&
+        typeof URL.createObjectURL === 'function'
+      ) {
+        const url = URL.createObjectURL(capturedBlob);
+        const anchor = document.createElement('a');
+        anchor.href = url;
+        anchor.download = meta.fileName;
+        anchor.rel = 'noopener';
+        anchor.style.display = 'none';
+        document.body?.appendChild(anchor);
+        anchor.click();
+        anchor.remove();
+        const revokeTimer = setTimeout(() => {
+          try {
+            URL.revokeObjectURL(url);
+          } catch {
+            // ignore revoke errors
+          }
+        }, 10_000);
+        if (typeof revokeTimer === 'object' && revokeTimer !== null && 'unref' in revokeTimer) {
+          (revokeTimer as { unref?: () => void }).unref?.();
+        }
+        if (mountedRef.current) {
+          setShareNote(`Saved ${meta.fileName}!`);
+        }
+        return;
+      }
+
+      const blobToShare =
+        capturedBlob ??
+        (typeof Blob !== 'undefined' ? new Blob([], { type: 'image/png' }) : ({} as Blob));
+      const outcome = await shareImageBlob(blobToShare, meta);
+      if (mountedRef.current) {
+        setShareNote(outcome.message);
+      }
+    } catch {
+      if (mountedRef.current) {
+        setShareNote('Could not save PNG right now.');
+      }
+    } finally {
+      if (mountedRef.current) {
+        setBusyAction(null);
+      }
+    }
+  }, [busyAction, capturedBlob, recap]);
+
+  const handleRetake = useCallback(() => {
+    sfx('back');
+    setPhotoReady(false);
+    setCapturedBlob(null);
+    setShareNote(null);
+  }, []);
+
+  if (!visible) return null;
+
+  const isLightBackdrop = activeBackdrop.frameStyle === 'polaroid';
+  const showSelectionRing = !isCapturing && !photoReady;
+  const rigAnimate = appActive && !reduced;
+
+  const getMemberPose = (member: SummitCrewMemberRecap, idx: number): {
+    pose: GroupPhotoPoseDef;
+    emotePlayId: number;
+    flipped: boolean;
+  } => {
+    const state = poseMap[member.id];
+    const poseId = state?.poseId ?? resolveInitialPoseId(member, idx);
+    const pose = POSES_BY_ID[poseId] ?? GROUP_PHOTO_POSES[0];
+    return {
+      pose,
+      emotePlayId: state?.emotePlayId ?? 1,
+      flipped: state?.flipped ?? false,
+    };
+  };
+
+  // Render balanced 1P / 2P / 3P / 4P crew formations
+  const renderCrewFormation = () => {
+    if (crew.length === 0) return null;
+
+    if (crew.length === 1) {
+      const m = crew[0];
+      const { pose, emotePlayId, flipped } = getMemberPose(m, 0);
+      const soloSize = Math.round(Math.min(164, Math.max(118, stageWidth * 0.44)));
+      return (
+        <View style={st.formationSolo}>
+          <View style={st.soloCrestFlank}>
+            <Icon
+              name={recap.won ? 'lorc/trophy' : 'lorc/mountaintop'}
+              size={22}
+              color={activeBackdrop.accentColor}
+              noShadow
+            />
+          </View>
+          <CrewStageSlot
+            member={m}
+            pose={pose}
+            emotePlayId={emotePlayId}
+            flipped={flipped}
+            avatarSize={soloSize}
+            compact={false}
+            isSelected={effectiveSelectedId === m.id}
+            showSelectionRing={showSelectionRing && effectiveSelectedId === m.id}
+            won={recap.won}
+            backdrop={activeBackdrop}
+            animate={rigAnimate}
+            mvpGlowStyle={mvpGlowStyle}
+            onSelect={handleSelectMember}
+          />
+          <View style={st.soloCrestFlank}>
+            <Icon
+              name="delapouite/falling-star"
+              size={22}
+              color={activeBackdrop.accentColor}
+              noShadow
+            />
+          </View>
+        </View>
+      );
+    }
+
+    if (crew.length === 2) {
+      const mvpSize = Math.round(Math.min(124, Math.max(92, stageWidth * 0.34)));
+      const allySize = Math.round(Math.min(112, Math.max(84, stageWidth * 0.3)));
+      return (
+        <View style={st.formationDuo}>
+          {crew.map((member, idx) => {
+            const { pose, emotePlayId, flipped } = getMemberPose(member, idx);
+            return (
+              <View
+                key={member.id}
+                style={[st.duoSlotWrap, member.isMvp ? st.foregroundLift : st.backgroundOffset]}
+              >
+                <CrewStageSlot
+                  member={member}
+                  pose={pose}
+                  emotePlayId={emotePlayId}
+                  flipped={flipped}
+                  avatarSize={member.isMvp ? mvpSize : allySize}
+                  compact={false}
+                  isSelected={effectiveSelectedId === member.id}
+                  showSelectionRing={showSelectionRing && effectiveSelectedId === member.id}
+                  won={recap.won}
+                  backdrop={activeBackdrop}
+                  animate={rigAnimate}
+                  mvpGlowStyle={member.isMvp ? mvpGlowStyle : undefined}
+                  onSelect={handleSelectMember}
+                />
+              </View>
+            );
+          })}
+        </View>
+      );
+    }
+
+    if (crew.length === 3) {
+      // Smash-style trio triangle: MVP heroically centered in foreground, allies flanking left & right
+      const trioOrder: { member: SummitCrewMemberRecap; origIdx: number; center: boolean }[] = [
+        { member: crew[1], origIdx: 1, center: false },
+        { member: crew[0], origIdx: 0, center: true },
+        { member: crew[2], origIdx: 2, center: false },
+      ];
+      const centerSize = Math.round(Math.min(112, Math.max(82, stageWidth * 0.31)));
+      const wingSize = Math.round(Math.min(96, Math.max(70, stageWidth * 0.255)));
+      return (
+        <View style={st.formationTrio}>
+          {trioOrder.map(({ member, origIdx, center }) => {
+            const { pose, emotePlayId, flipped } = getMemberPose(member, origIdx);
+            return (
+              <View
+                key={member.id}
+                style={[
+                  st.trioSlotWrap,
+                  center ? st.trioCenterSlot : st.trioWingSlot,
+                ]}
+              >
+                <CrewStageSlot
+                  member={member}
+                  pose={pose}
+                  emotePlayId={emotePlayId}
+                  flipped={flipped}
+                  avatarSize={center ? centerSize : wingSize}
+                  compact={!center || stageWidth < 310}
+                  isSelected={effectiveSelectedId === member.id}
+                  showSelectionRing={showSelectionRing && effectiveSelectedId === member.id}
+                  won={recap.won}
+                  backdrop={activeBackdrop}
+                  animate={rigAnimate}
+                  mvpGlowStyle={member.isMvp ? mvpGlowStyle : undefined}
+                  onSelect={handleSelectMember}
+                />
+              </View>
+            );
+          })}
+        </View>
+      );
+    }
+
+    // 4P Co-Op: staggered 2-row studio risers (back row: #3 & #4; front row: MVP & #2)
+    const backRow = [
+      { member: crew[2], origIdx: 2 },
+      { member: crew[3], origIdx: 3 },
+    ];
+    const frontRow = [
+      { member: crew[0], origIdx: 0 },
+      { member: crew[1], origIdx: 1 },
+    ];
+    const backSize = Math.round(Math.min(82, Math.max(62, stageWidth * 0.22)));
+    const frontMvpSize = Math.round(Math.min(94, Math.max(70, stageWidth * 0.255)));
+    const frontAllySize = Math.round(Math.min(86, Math.max(66, stageWidth * 0.235)));
+
+    return (
+      <View style={st.formationQuad}>
+        <View style={st.quadBackRow}>
+          {backRow.map(({ member, origIdx }) => {
+            const { pose, emotePlayId, flipped } = getMemberPose(member, origIdx);
+            return (
+              <CrewStageSlot
+                key={member.id}
+                member={member}
+                pose={pose}
+                emotePlayId={emotePlayId}
+                flipped={flipped}
+                avatarSize={backSize}
+                compact
+                isSelected={effectiveSelectedId === member.id}
+                showSelectionRing={showSelectionRing && effectiveSelectedId === member.id}
+                won={recap.won}
+                backdrop={activeBackdrop}
+                animate={rigAnimate}
+                onSelect={handleSelectMember}
+              />
+            );
+          })}
+        </View>
+        <View style={st.quadFrontRow}>
+          {frontRow.map(({ member, origIdx }) => {
+            const { pose, emotePlayId, flipped } = getMemberPose(member, origIdx);
+            return (
+              <CrewStageSlot
+                key={member.id}
+                member={member}
+                pose={pose}
+                emotePlayId={emotePlayId}
+                flipped={flipped}
+                avatarSize={member.isMvp ? frontMvpSize : frontAllySize}
+                compact
+                isSelected={effectiveSelectedId === member.id}
+                showSelectionRing={showSelectionRing && effectiveSelectedId === member.id}
+                won={recap.won}
+                backdrop={activeBackdrop}
+                animate={rigAnimate}
+                mvpGlowStyle={member.isMvp ? mvpGlowStyle : undefined}
+                onSelect={handleSelectMember}
+              />
+            );
+          })}
+        </View>
+      </View>
+    );
+  };
+
+  const ascentBadgeLabel =
+    recap.ascent > 0
+      ? `ASCENT ${recap.ascent} · FL ${recap.floorsCleared}/${recap.totalFloors}`
+      : `SUMMIT · FL ${recap.floorsCleared}/${recap.totalFloors}`;
+
+  const squadSummaryLabel = `${
+    recap.isCoop ? `${crew.length}P SQUAD` : 'SOLO CLIMB'
+  } · ${formatBigNumber(recap.totalCrewDamage)} DMG · ${recap.totalDurationLabel}`;
+
+  const stageSection = (
+    <View style={st.stageColumn}>
+      <Animated.View style={[st.stageOuterFrame, stageRecoilStyle]}>
+        {/* Live 4:5 Commemorative Studio Stage — captured verbatim at 1080x1350 */}
+        <View
+          ref={stageRef}
+          collapsable={false}
+          testID="summit-photo-stage"
+          style={[
+            st.stageCanvas,
+            {
+              width: stageWidth,
+              height: stageHeight,
+              backgroundColor: activeBackdrop.bgColors[0],
+            },
+          ]}
+        >
+          <BackdropArtwork backdrop={activeBackdrop} seed={recap.seed} />
+
+          {/* Stage Inner Content */}
+          <View
+            style={[
+              st.stageContent,
+              isLightBackdrop && st.stageContentPolaroid,
+            ]}
+          >
+            {/* Top Commemorative Framing Header */}
+            <View style={st.stageHeader}>
+              <View style={st.stageBadgeRow}>
+                <View
+                  style={[
+                    st.ascentBadge,
+                    { backgroundColor: activeBackdrop.badgeBg },
+                  ]}
+                >
+                  <Icon
+                    name={activeBackdrop.icon}
+                    size={11}
+                    color={activeBackdrop.badgeText}
+                    noShadow
+                  />
+                  <Text
+                    style={[st.ascentBadgeText, { color: activeBackdrop.badgeText }]}
+                    numberOfLines={1}
+                  >
+                    {ascentBadgeLabel}
+                  </Text>
+                </View>
+                <View
+                  style={[
+                    st.outcomePill,
+                    {
+                      borderColor: activeBackdrop.accentColor,
+                      backgroundColor: isLightBackdrop
+                        ? 'rgba(217, 119, 6, 0.14)'
+                        : 'rgba(15, 23, 42, 0.56)',
+                    },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      st.outcomePillText,
+                      { color: isLightBackdrop ? '#92400E' : activeBackdrop.accentColor },
+                    ]}
+                    numberOfLines={1}
+                  >
+                    {recap.won ? 'SUMMIT CROWNED' : 'SUMMIT RUN'}
+                  </Text>
+                </View>
+              </View>
+
+              <Text
+                style={[
+                  st.stageHeadline,
+                  isCompactPhone && st.stageHeadlineCompact,
+                  { color: activeBackdrop.textColor },
+                  !isLightBackdrop && st.stageHeadlineShadow,
+                ]}
+                numberOfLines={2}
+              >
+                {recap.headline}
+              </Text>
+            </View>
+
+            {/* Crew Stage Centerpiece */}
+            <View style={st.crewStageArea}>{renderCrewFormation()}</View>
+
+            {/* Bottom Commemorative Footer + Watermark */}
+            <View
+              style={[
+                st.stageFooter,
+                isLightBackdrop ? st.stageFooterPolaroid : st.stageFooterDark,
+              ]}
+            >
+              <Text
+                style={[st.squadSummaryText, { color: activeBackdrop.textColor }]}
+                numberOfLines={1}
+              >
+                {squadSummaryLabel}
+              </Text>
+              <View style={st.footerMetaRow}>
+                <Text
+                  style={[st.seedStampText, { color: activeBackdrop.subtextColor }]}
+                  numberOfLines={1}
+                >
+                  SEED #{recap.seed} · {dateStamp}
+                </Text>
+                <Text
+                  style={[
+                    st.watermarkText,
+                    { color: isLightBackdrop ? '#92400E' : activeBackdrop.accentColor },
+                  ]}
+                  numberOfLines={1}
+                >
+                  NSHAPES • STARFALL SUMMIT
+                </Text>
+              </View>
+            </View>
+          </View>
+        </View>
+
+        {/* White Camera Aperture Flash Overlay (strictly outside stageRef so PNG never washes out!) */}
+        <Animated.View
+          pointerEvents="none"
+          style={[st.flashOverlay, flashAnimStyle]}
+          testID="summit-photo-flash"
+        />
+      </Animated.View>
+    </View>
+  );
+
+  const controlsSection = (
+    <View style={[st.controlsPanel, isWideDesktop && st.controlsPanelWide]}>
+      {!photoReady ? (
+        <>
+          {/* Crew Member Focus Row + Flip / Randomize */}
+          <View style={st.controlSection}>
+            <View style={st.controlHeaderRow}>
+              <Text style={st.controlLabel} numberOfLines={1}>
+                {selectedMember
+                  ? `POSING: ${selectedMember.playerName.toUpperCase()}`
+                  : 'SELECT FIGHTER'}
+              </Text>
+              <View style={st.quickToolsRow}>
+                <TouchableOpacity
+                  testID="summit-photo-flip"
+                  onPress={handleToggleFlip}
+                  activeOpacity={0.82}
+                  style={[
+                    st.toolMiniBtn,
+                    selectedPoseState.flipped && st.toolMiniBtnActive,
+                    WEB_POINTER,
+                    WEB_TAP_CLEAN,
+                  ]}
+                  accessibilityRole="button"
+                  accessibilityLabel="Flip selected fighter horizontally"
+                >
+                  <Icon
+                    name="lorc/mirror-mirror"
+                    size={12}
+                    color={selectedPoseState.flipped ? '#1A1715' : '#FEF9E7'}
+                    noShadow
+                  />
+                  <Text
+                    style={[
+                      st.toolMiniBtnText,
+                      selectedPoseState.flipped && st.toolMiniBtnTextActive,
+                    ]}
+                    numberOfLines={1}
+                  >
+                    Flip
+                  </Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  testID="summit-photo-randomize"
+                  onPress={handleRandomize}
+                  activeOpacity={0.82}
+                  style={[st.toolMiniBtn, WEB_POINTER, WEB_TAP_CLEAN]}
+                  accessibilityRole="button"
+                  accessibilityLabel="Randomize all crew poses"
+                >
+                  <Icon name="delapouite/rolling-dices" size={12} color="#FFE033" noShadow />
+                  <Text style={st.toolMiniBtnText} numberOfLines={1}>
+                    Randomize
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+
+            {crew.length > 1 && (
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={st.chipStrip}
+              >
+                {crew.map(member => {
+                  const active = member.id === effectiveSelectedId;
+                  return (
+                    <TouchableOpacity
+                      key={member.id}
+                      testID={`summit-photo-select-${member.id}`}
+                      onPress={() => handleSelectMember(member.id)}
+                      activeOpacity={0.82}
+                      style={[
+                        st.crewPill,
+                        active && st.crewPillActive,
+                        WEB_POINTER,
+                        WEB_TAP_CLEAN,
+                      ]}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: active }}
+                    >
+                      <View style={[st.crewPillDot, { backgroundColor: member.color }]} />
+                      {member.isMvp && (
+                        <Icon
+                          name="lorc/crown"
+                          size={11}
+                          color={active ? '#1A1715' : '#FFE033'}
+                          noShadow
+                        />
+                      )}
+                      <Text
+                        style={[st.crewPillText, active && st.crewPillTextActive]}
+                        numberOfLines={1}
+                      >
+                        {member.playerName}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </ScrollView>
+            )}
+          </View>
+
+          {/* 8 Curated Poses */}
+          <View style={st.controlSection}>
+            <Text style={st.controlLabel} numberOfLines={1}>
+              POSE
+            </Text>
+            <View style={st.poseGrid}>
+              {GROUP_PHOTO_POSES.map(pose => {
+                const active = selectedPoseState.poseId === pose.id;
+                return (
+                  <TouchableOpacity
+                    key={pose.id}
+                    testID={`summit-photo-pose-${pose.id}`}
+                    onPress={() => handleSelectPose(pose.id)}
+                    activeOpacity={0.82}
+                    style={[
+                      st.poseChip,
+                      active && st.poseChipActive,
+                      WEB_POINTER,
+                      WEB_TAP_CLEAN,
+                    ]}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: active }}
+                  >
+                    <Icon
+                      name={pose.icon}
+                      size={13}
+                      color={active ? '#1A1715' : '#FFE033'}
+                      noShadow
+                    />
+                    <Text
+                      style={[st.poseChipText, active && st.poseChipTextActive]}
+                      numberOfLines={1}
+                    >
+                      {pose.label}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          </View>
+
+          {/* 5 Whole-Crew Squad Presets */}
+          <View style={st.controlSection}>
+            <Text style={st.controlLabel} numberOfLines={1}>
+              SQUAD PRESETS
+            </Text>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={st.chipStrip}
+            >
+              {GROUP_PHOTO_SQUAD_PRESETS.map(preset => {
+                const active = activePresetId === preset.id;
+                return (
+                  <TouchableOpacity
+                    key={preset.id}
+                    testID={`summit-photo-preset-${preset.id}`}
+                    onPress={() => handleApplyPreset(preset)}
+                    activeOpacity={0.82}
+                    style={[
+                      st.presetPill,
+                      active && st.presetPillActive,
+                      WEB_POINTER,
+                      WEB_TAP_CLEAN,
+                    ]}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: active }}
+                  >
+                    <Icon
+                      name={preset.icon}
+                      size={12}
+                      color={active ? '#1A1715' : '#99F6E4'}
+                      noShadow
+                    />
+                    <Text
+                      style={[st.presetPillText, active && st.presetPillTextActive]}
+                      numberOfLines={1}
+                    >
+                      {preset.label}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
+          </View>
+
+          {/* 4 Studio Backdrops */}
+          <View style={st.controlSection}>
+            <Text style={st.controlLabel} numberOfLines={1}>
+              BACKDROP & FRAME
+            </Text>
+            <View style={st.backdropRow}>
+              {GROUP_PHOTO_BACKDROPS.map(bg => {
+                const active = bg.id === activeBackdrop.id;
+                return (
+                  <TouchableOpacity
+                    key={bg.id}
+                    testID={`summit-photo-backdrop-${bg.id}`}
+                    onPress={() => handleSelectBackdrop(bg.id)}
+                    activeOpacity={0.82}
+                    style={[
+                      st.backdropCard,
+                      active && st.backdropCardActive,
+                      WEB_POINTER,
+                      WEB_TAP_CLEAN,
+                    ]}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: active }}
+                  >
+                    <View
+                      style={[
+                        st.backdropSwatch,
+                        {
+                          backgroundColor: bg.bgColors[0],
+                          borderColor: bg.accentColor,
+                        },
+                      ]}
+                    >
+                      <Icon name={bg.icon} size={11} color={bg.accentColor} noShadow />
+                    </View>
+                    <Text
+                      style={[st.backdropLabel, active && st.backdropLabelActive]}
+                      numberOfLines={1}
+                    >
+                      {bg.label}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          </View>
+        </>
+      ) : isWideDesktop ? (
+        /* Polaroid Confirmation Card inside controls pane on wide desktop */
+        <View style={st.readyCard} testID="summit-photo-ready-panel">
+          <View style={st.readyBadgeRow}>
+            <Icon name="delapouite/party-popper" size={18} color="#FFE033" noShadow />
+            <Text style={st.readyTitle} numberOfLines={1}>
+              Photo Ready!
+            </Text>
+          </View>
+          <Text style={st.readySub}>
+            4:5 Studio Polaroid snapped at 1080×1350 with zero HUD clutter — ready for X, Discord, or iMessage!
+          </Text>
+          {shareNote && (
+            <View style={st.shareNoteBox} testID="summit-photo-status-note">
+              <Text style={st.shareNoteText}>{shareNote}</Text>
+            </View>
+          )}
+        </View>
+      ) : null}
+    </View>
+  );
+
+  return (
+    <MotionModal
+      visible={visible}
+      interactive={visible}
+      transparent
+      onRequestClose={onClose}
+      statusBarTranslucent
+    >
+      <View style={st.backdropScrim} testID="summit-group-photo-modal">
+        <Pressable
+          style={StyleSheet.absoluteFill}
+          onPress={onClose}
+          accessibilityRole="button"
+          accessibilityLabel="Close Group Photo Studio"
+        />
+
+        <Animated.View
+          style={[
+            st.modalSheet,
+            isWideDesktop ? st.modalSheetWide : st.modalSheetCompact,
+            { maxHeight: Math.max(520, winH - 24) },
+            sheetAnimStyle,
+          ]}
+        >
+          {/* Compact Top Studio Header Bar */}
+          <View style={st.topHeader}>
+            <View style={st.topHeaderLeft}>
+              <View style={st.studioDot}>
+                <Icon name="delapouite/sparkles" size={14} color="#1A1715" noShadow />
+              </View>
+              <View style={st.topHeaderTitles}>
+                <Text style={st.topTitle} numberOfLines={1}>
+                  SUMMIT PHOTO STUDIO
+                </Text>
+                <Text style={st.topSub} numberOfLines={1}>
+                  Tap any fighter to pose · 4:5 Viral Print
+                </Text>
+              </View>
+            </View>
+
+            <View style={st.topHeaderActions}>
+              {onBackToReel && (
+                <TouchableOpacity
+                  testID="summit-photo-back-to-reel"
+                  onPress={() => {
+                    sfx('back');
+                    onBackToReel();
+                  }}
+                  activeOpacity={0.82}
+                  style={[st.reelPillBtn, WEB_POINTER, WEB_TAP_CLEAN]}
+                  accessibilityRole="button"
+                  accessibilityLabel="Back to Highlight Reel"
+                >
+                  <Icon name="delapouite/theater" size={13} color="#FEF9E7" noShadow />
+                  <Text style={st.reelPillText} numberOfLines={1}>
+                    Highlight Reel
+                  </Text>
+                </TouchableOpacity>
+              )}
+
+              <TouchableOpacity
+                testID="summit-photo-close"
+                onPress={() => {
+                  sfx('back');
+                  onClose();
+                }}
+                activeOpacity={0.82}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                style={[st.closeBtn, WEB_POINTER, WEB_TAP_CLEAN]}
+                accessibilityRole="button"
+                accessibilityLabel="Close Photo Studio"
+              >
+                <Icon name="lorc/cross-mark" size={14} color="#E7E0D5" noShadow />
+              </TouchableOpacity>
+            </View>
+          </View>
+
+          {/* Main Responsive Body (Scrollable so 375x667 never clips) */}
+          <ScrollView
+            style={st.bodyScroll}
+            contentContainerStyle={[
+              st.bodyContent,
+              isWideDesktop && st.bodyContentWide,
+            ]}
+            showsVerticalScrollIndicator={false}
+          >
+            {stageSection}
+            {controlsSection}
+          </ScrollView>
+
+          {/* Sticky Tactile Camera Shutter / Photo Ready Confirmation Bar */}
+          <View style={st.footerActionBar} testID="summit-photo-action-bar">
+            {!photoReady ? (
+              <TouchableOpacity
+                testID="summit-photo-snap"
+                disabled={isCapturing}
+                onPress={handleSnapPhoto}
+                activeOpacity={0.85}
+                style={[
+                  st.snapPrimaryBtn,
+                  isCapturing && st.btnDisabled,
+                  WEB_POINTER,
+                  WEB_TAP_CLEAN,
+                ]}
+                accessibilityRole="button"
+                accessibilityLabel="Snap Summit Group Photo"
+              >
+                <Icon name="delapouite/eye-target" size={18} color="#1A1715" noShadow />
+                <Text style={st.snapPrimaryText} numberOfLines={1}>
+                  {isCapturing ? 'Snapping 1080×1350…' : 'Snap Photo'}
+                </Text>
+              </TouchableOpacity>
+            ) : (
+              <View style={st.photoReadyFooter} testID="summit-photo-ready-bar">
+                {!isWideDesktop && (
+                  <View style={st.photoReadyBannerRow}>
+                    <Icon name="delapouite/party-popper" size={15} color="#FFE033" noShadow />
+                    <Text style={st.photoReadyBannerText} numberOfLines={1}>
+                      Photo Ready!
+                    </Text>
+                    {shareNote && (
+                      <Text
+                        style={st.photoReadyInlineNote}
+                        numberOfLines={1}
+                        testID="summit-photo-status-note"
+                      >
+                        · {shareNote}
+                      </Text>
+                    )}
+                  </View>
+                )}
+
+                <View style={st.photoReadyBtnRow}>
+                  <TouchableOpacity
+                    testID="summit-photo-share"
+                    disabled={busyAction !== null}
+                    onPress={handleSharePhoto}
+                    activeOpacity={0.85}
+                    style={[
+                      st.sharePrimaryBtn,
+                      busyAction !== null && st.btnDisabled,
+                      WEB_POINTER,
+                      WEB_TAP_CLEAN,
+                    ]}
+                    accessibilityRole="button"
+                    accessibilityLabel="Share Group Photo"
+                  >
+                    <Icon name="delapouite/post-stamp" size={15} color="#1A1715" noShadow />
+                    <Text style={st.sharePrimaryText} numberOfLines={1}>
+                      {busyAction === 'share' ? 'Sharing…' : 'Share Photo'}
+                    </Text>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    testID="summit-photo-download"
+                    disabled={busyAction !== null}
+                    onPress={handleDownloadPng}
+                    activeOpacity={0.85}
+                    style={[
+                      st.savePngBtn,
+                      busyAction !== null && st.btnDisabled,
+                      WEB_POINTER,
+                      WEB_TAP_CLEAN,
+                    ]}
+                    accessibilityRole="button"
+                    accessibilityLabel="Save Group Photo PNG"
+                  >
+                    <Icon name="delapouite/upgrade" size={14} color="#FFFFFF" noShadow />
+                    <Text style={st.savePngText} numberOfLines={1}>
+                      {busyAction === 'download' ? 'Saving…' : 'Save PNG'}
+                    </Text>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    testID="summit-photo-retake"
+                    onPress={handleRetake}
+                    activeOpacity={0.85}
+                    style={[st.retakeBtn, WEB_POINTER, WEB_TAP_CLEAN]}
+                    accessibilityRole="button"
+                    accessibilityLabel="Retake Group Photo"
+                  >
+                    <Icon name="lorc/cycle" size={14} color="#FEF9E7" noShadow />
+                    <Text style={st.retakeText} numberOfLines={1}>
+                      Retake
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            )}
+          </View>
+        </Animated.View>
+      </View>
+    </MotionModal>
+  );
+}
+
+export default SummitGroupPhotoModal;
+
+const st = StyleSheet.create({
+  backdropScrim: {
+    flex: 1,
+    backgroundColor: 'rgba(12, 10, 9, 0.82)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 10,
+  },
+  modalSheet: {
+    width: '100%',
+    backgroundColor: COLORS.walnutFrame,
+    borderRadius: RADIUS.sheet,
+    borderWidth: 2,
+    borderColor: COLORS.walnutBorder,
+    overflow: 'hidden',
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 14 },
+    shadowOpacity: 0.45,
+    shadowRadius: 24,
+    elevation: 16,
+  },
+  modalSheetCompact: {
+    maxWidth: 460,
+  },
+  modalSheetWide: {
+    maxWidth: 860,
+  },
+
+  // Top Header
+  topHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    backgroundColor: '#25201D',
+    borderBottomWidth: 1,
+    borderBottomColor: 'rgba(255, 253, 245, 0.1)',
+  },
+  topHeaderLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    flex: 1,
+    minWidth: 0,
+  },
+  studioDot: {
+    width: 28,
+    height: 28,
+    borderRadius: 9,
+    backgroundColor: COLORS.actionYellow,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  topHeaderTitles: {
+    flex: 1,
+    minWidth: 0,
+  },
+  topTitle: {
+    fontFamily: DISPLAY_FONT,
+    fontSize: 13,
+    fontWeight: '900',
+    color: '#FEF9E7',
+    letterSpacing: 0.8,
+  },
+  topSub: {
+    fontSize: 10.5,
+    fontWeight: '700',
+    color: '#A8A29E',
+  },
+  topHeaderActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  reelPillBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: '#3E3833',
+    borderWidth: 1,
+    borderColor: '#78716C',
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+  },
+  reelPillText: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#FEF9E7',
+    flexShrink: 1,
+  },
+  closeBtn: {
+    width: 28,
+    height: 28,
+    borderRadius: 999,
+    backgroundColor: 'rgba(255,255,255,0.08)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
+  // Body
+  bodyScroll: {
+    flexShrink: 1,
+  },
+  bodyContent: {
+    padding: 12,
+    gap: 12,
+    alignItems: 'center',
+  },
+  bodyContentWide: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'center',
+    gap: 18,
+    padding: 16,
+  },
+
+  // Studio Stage
+  stageColumn: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  stageOuterFrame: {
+    borderRadius: 14,
+    overflow: 'hidden',
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.42,
+    shadowRadius: 16,
+    elevation: 10,
+  },
+  stageCanvas: {
+    position: 'relative',
+    overflow: 'hidden',
+    borderRadius: 14,
+  },
+  stageContent: {
+    flex: 1,
+    paddingHorizontal: 14,
+    paddingTop: 14,
+    paddingBottom: 13,
+    justifyContent: 'space-between',
+  },
+  stageContentPolaroid: {
+    paddingHorizontal: 20,
+    paddingTop: 22,
+    paddingBottom: 14,
+  },
+  flashOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 14,
+  },
+
+  // Stage Header
+  stageHeader: {
+    alignItems: 'center',
+    gap: 5,
+  },
+  stageBadgeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    flexWrap: 'wrap',
+  },
+  ascentBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    borderRadius: 999,
+    paddingHorizontal: 9,
+    paddingVertical: 3,
+  },
+  ascentBadgeText: {
+    fontFamily: MONO_FONT,
+    fontSize: 9.5,
+    fontWeight: '900',
+    letterSpacing: 0.6,
+    flexShrink: 1,
+  },
+  outcomePill: {
+    borderRadius: 999,
+    borderWidth: 1,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+  },
+  outcomePillText: {
+    fontSize: 9,
+    fontWeight: '900',
+    letterSpacing: 0.8,
+    flexShrink: 1,
+  },
+  stageHeadline: {
+    fontFamily: DISPLAY_FONT,
+    fontSize: 18,
+    lineHeight: 21,
+    fontWeight: '900',
+    textAlign: 'center',
+    letterSpacing: 0.5,
+  },
+  stageHeadlineCompact: {
+    fontSize: 15.5,
+    lineHeight: 18.5,
+  },
+  stageHeadlineShadow: {
+    textShadowColor: 'rgba(0, 0, 0, 0.55)',
+    textShadowOffset: { width: 0, height: 2 },
+    textShadowRadius: 4,
+  },
+
+  // Crew Stage Formations
+  crewStageArea: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    width: '100%',
+    paddingVertical: 4,
+  },
+  formationSolo: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+    width: '100%',
+  },
+  soloCrestFlank: {
+    opacity: 0.82,
+    paddingBottom: 24,
+  },
+  formationDuo: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    justifyContent: 'center',
+    gap: 10,
+    width: '100%',
+  },
+  duoSlotWrap: {
+    flex: 1,
+    alignItems: 'center',
+  },
+  foregroundLift: {
+    zIndex: 4,
+    transform: [{ translateY: 6 }],
+  },
+  backgroundOffset: {
+    zIndex: 2,
+    transform: [{ translateY: -6 }],
+  },
+  formationTrio: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    justifyContent: 'center',
+    width: '100%',
+    gap: 2,
+  },
+  trioSlotWrap: {
+    flex: 1,
+    alignItems: 'center',
+  },
+  trioCenterSlot: {
+    zIndex: 5,
+    transform: [{ translateY: 8 }],
+  },
+  trioWingSlot: {
+    zIndex: 2,
+    transform: [{ translateY: -10 }],
+  },
+  formationQuad: {
+    width: '100%',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+  },
+  quadBackRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    justifyContent: 'space-evenly',
+    width: '100%',
+    zIndex: 2,
+  },
+  quadFrontRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    justifyContent: 'space-evenly',
+    width: '100%',
+    zIndex: 5,
+  },
+
+  // Individual Fighter Slot on Stage
+  stageSlot: {
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    paddingHorizontal: 4,
+    paddingVertical: 4,
+    borderRadius: 12,
+    borderWidth: 2,
+    borderColor: 'transparent',
+    position: 'relative',
+  },
+  stageSlotCompact: {
+    paddingHorizontal: 2,
+    paddingVertical: 2,
+  },
+  stageSlotSelected: {
+    borderColor: '#FFE033',
+    borderStyle: 'dashed',
+    backgroundColor: 'rgba(255, 224, 51, 0.1)',
+  },
+  editingPill: {
+    position: 'absolute',
+    top: -9,
+    right: 2,
+    zIndex: 12,
+    backgroundColor: '#FFE033',
+    borderRadius: 999,
+    paddingHorizontal: 6,
+    paddingVertical: 1,
+  },
+  editingPillText: {
+    fontSize: 8,
+    fontWeight: '900',
+    color: '#1A1715',
+    letterSpacing: 0.6,
+  },
+  mvpCrownBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    backgroundColor: '#FFE033',
+    borderWidth: 1.5,
+    borderColor: '#92400E',
+    borderRadius: 999,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    marginBottom: 2,
+    zIndex: 8,
+  },
+  mvpCrownText: {
+    fontSize: 9.5,
+    fontWeight: '900',
+    color: '#1A1715',
+    letterSpacing: 0.8,
+    flexShrink: 1,
+  },
+  mvpCrownTextCompact: {
+    fontSize: 8.5,
+  },
+  avatarWrap: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    position: 'relative',
+  },
+  avatarWrapMvp: {
+    zIndex: 4,
+  },
+  mvpHaloDisc: {
+    position: 'absolute',
+    backgroundColor: 'rgba(255, 224, 51, 0.16)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 224, 51, 0.42)',
+  },
+  flippedRig: {
+    transform: [{ scaleX: -1 }],
+  },
+
+  // Per-Fighter Nameplate + Badass Title + Signature Stat
+  memberPlate: {
+    alignItems: 'center',
+    borderRadius: 8,
+    borderWidth: 1,
+    paddingHorizontal: 6,
+    paddingVertical: 3,
+    marginTop: 2,
+    maxWidth: 136,
+    gap: 1,
+  },
+  memberNameRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+    maxWidth: '100%',
+  },
+  memberColorDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 999,
+    flexShrink: 0,
+  },
+  memberNameText: {
+    fontSize: 10.5,
+    fontWeight: '900',
+    color: '#FFFFFF',
+    flexShrink: 1,
+  },
+  memberNameTextCompact: {
+    fontSize: 9.5,
+  },
+  memberTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 3,
+    maxWidth: '100%',
+  },
+  memberTitleText: {
+    fontSize: 8.5,
+    fontWeight: '900',
+    letterSpacing: 0.4,
+    flexShrink: 1,
+  },
+  memberTitleTextCompact: {
+    fontSize: 7.5,
+  },
+  memberStatPill: {
+    backgroundColor: 'rgba(255, 255, 255, 0.12)',
+    borderRadius: 999,
+    paddingHorizontal: 6,
+    paddingVertical: 1,
+    marginTop: 1,
+  },
+  memberStatText: {
+    fontFamily: MONO_FONT,
+    fontSize: 8.5,
+    fontWeight: '800',
+    color: '#E2E8F0',
+    fontVariant: ['tabular-nums'],
+  },
+  memberStatTextCompact: {
+    fontSize: 7.5,
+  },
+
+  // Stage Footer
+  stageFooter: {
+    width: '100%',
+    borderRadius: 9,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    gap: 2,
+    alignItems: 'center',
+  },
+  stageFooterDark: {
+    backgroundColor: 'rgba(9, 9, 11, 0.62)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.14)',
+  },
+  stageFooterPolaroid: {
+    backgroundColor: 'transparent',
+    paddingTop: 10,
+    paddingBottom: 2,
+  },
+  squadSummaryText: {
+    fontFamily: MONO_FONT,
+    fontSize: 9.5,
+    fontWeight: '800',
+    letterSpacing: 0.4,
+    fontVariant: ['tabular-nums'],
+  },
+  footerMetaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    width: '100%',
+    gap: 8,
+  },
+  seedStampText: {
+    fontFamily: MONO_FONT,
+    fontSize: 8.5,
+    fontWeight: '700',
+    flexShrink: 1,
+  },
+  watermarkText: {
+    fontFamily: DISPLAY_FONT,
+    fontSize: 8.5,
+    fontWeight: '900',
+    letterSpacing: 0.9,
+    flexShrink: 1,
+  },
+
+  // Controls Panel
+  controlsPanel: {
+    width: '100%',
+    gap: 10,
+  },
+  controlsPanelWide: {
+    flex: 1,
+    minWidth: 300,
+    maxWidth: 420,
+    gap: 12,
+  },
+  controlSection: {
+    gap: 6,
+  },
+  controlHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  controlLabel: {
+    fontSize: 10.5,
+    fontWeight: '900',
+    color: '#D6D3D1',
+    letterSpacing: 0.9,
+    flexShrink: 1,
+  },
+  quickToolsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  toolMiniBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: COLORS.walnutSurface,
+    borderWidth: 1,
+    borderColor: COLORS.walnutBorder,
+    borderRadius: 999,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+  },
+  toolMiniBtnActive: {
+    backgroundColor: COLORS.actionYellow,
+    borderColor: COLORS.actionYellow,
+  },
+  toolMiniBtnText: {
+    fontSize: 10.5,
+    fontWeight: '800',
+    color: '#FEF9E7',
+    flexShrink: 1,
+  },
+  toolMiniBtnTextActive: {
+    color: '#1A1715',
+  },
+
+  // Crew Pills
+  chipStrip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingVertical: 1,
+  },
+  crewPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: COLORS.walnutSurface,
+    borderWidth: 1.5,
+    borderColor: COLORS.walnutBorder,
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+  },
+  crewPillActive: {
+    backgroundColor: COLORS.actionYellow,
+    borderColor: '#FEF08A',
+  },
+  crewPillDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 999,
+  },
+  crewPillText: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#FEF9E7',
+    flexShrink: 1,
+  },
+  crewPillTextActive: {
+    color: '#1A1715',
+  },
+
+  // Pose Grid (8 poses)
+  poseGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  poseChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: COLORS.walnutSurface,
+    borderWidth: 1.5,
+    borderColor: COLORS.walnutBorder,
+    borderRadius: 10,
+    paddingHorizontal: 9,
+    paddingVertical: 6,
+    minWidth: '23%',
+    flexGrow: 1,
+  },
+  poseChipActive: {
+    backgroundColor: COLORS.actionYellow,
+    borderColor: '#FEF08A',
+  },
+  poseChipText: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#F5F5F4',
+    flexShrink: 1,
+  },
+  poseChipTextActive: {
+    color: '#1A1715',
+  },
+
+  // Squad Presets
+  presetPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: '#243433',
+    borderWidth: 1.5,
+    borderColor: '#16AA98',
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+  },
+  presetPillActive: {
+    backgroundColor: '#16AA98',
+    borderColor: '#99F6E4',
+  },
+  presetPillText: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#CCFBF1',
+    flexShrink: 1,
+  },
+  presetPillTextActive: {
+    color: '#0B1F1D',
+  },
+
+  // Backdrops
+  backdropRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  backdropCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: COLORS.walnutSurface,
+    borderWidth: 1.5,
+    borderColor: COLORS.walnutBorder,
+    borderRadius: 10,
+    paddingHorizontal: 8,
+    paddingVertical: 6,
+    minWidth: '47%',
+    flexGrow: 1,
+  },
+  backdropCardActive: {
+    borderColor: COLORS.actionYellow,
+    backgroundColor: '#4A4139',
+  },
+  backdropSwatch: {
+    width: 22,
+    height: 22,
+    borderRadius: 6,
+    borderWidth: 1.5,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  backdropLabel: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#E7E5E4',
+    flexShrink: 1,
+  },
+  backdropLabelActive: {
+    color: COLORS.actionYellow,
+  },
+
+  // Photo Ready Panel (desktop companion box)
+  readyCard: {
+    backgroundColor: COLORS.walnutSurface,
+    borderRadius: 12,
+    borderWidth: 1.5,
+    borderColor: '#F5B800',
+    padding: 14,
+    gap: 8,
+  },
+  readyBadgeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+  },
+  readyTitle: {
+    fontFamily: DISPLAY_FONT,
+    fontSize: 16,
+    fontWeight: '900',
+    color: '#FFE033',
+    flexShrink: 1,
+  },
+  readySub: {
+    fontSize: 12,
+    lineHeight: 17,
+    fontWeight: '600',
+    color: '#E7E0D5',
+  },
+  shareNoteBox: {
+    backgroundColor: 'rgba(22, 170, 152, 0.2)',
+    borderWidth: 1,
+    borderColor: '#16AA98',
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+  },
+  shareNoteText: {
+    fontSize: 11.5,
+    fontWeight: '800',
+    color: '#99F6E4',
+  },
+
+  // Sticky Footer Camera Action Bar
+  footerActionBar: {
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    backgroundColor: '#25201D',
+    borderTopWidth: 1,
+    borderTopColor: 'rgba(255, 253, 245, 0.1)',
+  },
+  snapPrimaryBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    backgroundColor: COLORS.actionYellow,
+    borderRadius: 12,
+    borderWidth: 2,
+    borderColor: '#1A1715',
+    borderBottomWidth: 4,
+    paddingVertical: 11,
+    paddingHorizontal: 18,
+  },
+  snapPrimaryText: {
+    fontFamily: DISPLAY_FONT,
+    fontSize: 15,
+    fontWeight: '900',
+    color: '#1A1715',
+    letterSpacing: 0.4,
+    flexShrink: 1,
+  },
+  btnDisabled: {
+    opacity: 0.65,
+  },
+  photoReadyFooter: {
+    gap: 7,
+  },
+  photoReadyBannerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  photoReadyBannerText: {
+    fontFamily: DISPLAY_FONT,
+    fontSize: 13,
+    fontWeight: '900',
+    color: '#FFE033',
+    flexShrink: 1,
+  },
+  photoReadyInlineNote: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#99F6E4',
+    flexShrink: 1,
+  },
+  photoReadyBtnRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  sharePrimaryBtn: {
+    flex: 1.4,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    backgroundColor: COLORS.actionYellow,
+    borderRadius: 10,
+    borderWidth: 2,
+    borderColor: '#1A1715',
+    borderBottomWidth: 3.5,
+    paddingVertical: 9,
+    paddingHorizontal: 10,
+  },
+  sharePrimaryText: {
+    fontFamily: DISPLAY_FONT,
+    fontSize: 13,
+    fontWeight: '900',
+    color: '#1A1715',
+    flexShrink: 1,
+  },
+  savePngBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+    backgroundColor: COLORS.tealSurface,
+    borderRadius: 10,
+    borderWidth: 1.5,
+    borderColor: '#14B8A6',
+    borderBottomWidth: 3,
+    paddingVertical: 9,
+    paddingHorizontal: 8,
+  },
+  savePngText: {
+    fontSize: 12.5,
+    fontWeight: '900',
+    color: '#FFFFFF',
+    flexShrink: 1,
+  },
+  retakeBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+    backgroundColor: COLORS.walnutSurface,
+    borderRadius: 10,
+    borderWidth: 1.5,
+    borderColor: COLORS.walnutBorder,
+    paddingVertical: 9,
+    paddingHorizontal: 10,
+  },
+  retakeText: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: '#FEF9E7',
+    flexShrink: 1,
+  },
+});
