@@ -21,13 +21,13 @@ export const CHARACTER_3D_GLBS: Record<RigCharacterId, unknown> = {
   emperor_penguin: require('../../assets/3d/emperor-penguin-blender.glb'),
   corgi: require('../../assets/3d/corgi-blender.glb'),
   cairn_turtle: require('../../assets/3d/cairn-turtle-blender.glb'),
-  cinder_drake: require('../../assets/3d/cinder-drake-blender.glb'),
-  storm_jellyfish: require('../../assets/3d/storm-jellyfish-blender.glb'),
+  ember_tiger: require('../../assets/3d/ember-tiger-blender.glb'),
+  chill_capybara: require('../../assets/3d/chill-capybara-blender.glb'),
   bandit_raccoon: require('../../assets/3d/bandit-raccoon-blender.glb'),
-  mimic_octopus: require('../../assets/3d/mimic-octopus-blender.glb'),
-  prism_frog: require('../../assets/3d/prism-frog-blender.glb'),
+  crafty_platypus: require('../../assets/3d/crafty-platypus-blender.glb'),
+  plump_pig: require('../../assets/3d/plump-pig-blender.glb'),
   march_hare: require('../../assets/3d/march-hare-blender.glb'),
-  snap_viper: require('../../assets/3d/snap-viper-blender.glb'),
+  sleepy_sloth: require('../../assets/3d/sleepy-sloth-blender.glb'),
 };
 
 export const COSMETIC_3D_PACKS: Record<CosmeticSlot, unknown> = {

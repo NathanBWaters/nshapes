@@ -503,8 +503,8 @@ export const ARCHETYPE_SHELLS: readonly RedTeamShell[] = [
   },
   {
     id: 'drake-crucible-ember',
-    name: 'Cinder Drake Crucible',
-    fighter: 'Cinder Drake',
+    name: 'Ember Tiger Crucible',
+    fighter: 'Ember Tiger',
     archetype: 'White-Hot Ember / Burn / Fuse Harvest',
     charms: ['flint-spark', 'long-fuse', 'blast-powder', 'mending-charm'],
     equippedEvolutions: {
@@ -531,8 +531,8 @@ export const ARCHETYPE_SHELLS: readonly RedTeamShell[] = [
   },
   {
     id: 'frog-chromatic-ladder',
-    name: 'Prism Frog Chromatic',
-    fighter: 'Prism Frog',
+    name: 'Plump Pig Chromatic',
+    fighter: 'Plump Pig',
     archetype: 'Diff-Count Ladder / Prism / Album',
     charms: ['rainbow-charm', 'odd-one-out', 'collectors-album', 'field-stone'],
     equippedEvolutions: {
@@ -587,8 +587,8 @@ export const ARCHETYPE_SHELLS: readonly RedTeamShell[] = [
   },
   {
     id: 'octopus-three-shell',
-    name: 'Mimic Octopus Finale',
-    fighter: 'Mimic Octopus',
+    name: 'Crafty Platypus Finale',
+    fighter: 'Crafty Platypus',
     archetype: '3rd-Tap Focal ×2 / Veiled Shell / Marks',
     charms: ['fog-lantern', 'magnet', 'mirror-shard', 'echo-stone'],
     equippedEvolutions: {
@@ -615,8 +615,8 @@ export const ARCHETYPE_SHELLS: readonly RedTeamShell[] = [
   },
   {
     id: 'jellyfish-voltaic-storm',
-    name: 'Storm Jellyfish Supercell',
-    fighter: 'Storm Jellyfish',
+    name: 'Chill Capybara Supercell',
+    fighter: 'Chill Capybara',
     archetype: 'All-Bolt Storm / Extra Trait / Rally',
     charms: ['prismatic-ray', 'rally-horn', 'catalyst-prism', 'time-drop'],
     equippedEvolutions: {
@@ -643,8 +643,8 @@ export const ARCHETYPE_SHELLS: readonly RedTeamShell[] = [
   },
   {
     id: 'viper-coiled-fangs',
-    name: 'Snap Viper Ambush',
-    fighter: 'Snap Viper',
+    name: 'Sleepy Sloth Ambush',
+    fighter: 'Sleepy Sloth',
     archetype: 'Patient Coil / 3s Triple Fang Chain',
     charms: ['war-drum', 'amplifier-coil', 'snowball', 'time-drop'],
     equippedEvolutions: {
@@ -1135,12 +1135,12 @@ const FIGHTER_SIGNATURE_SYNERGIES: Readonly<Record<CharacterName, readonly Syner
   Corgi: ['field_size', 'holo', 'destruction'],
   Axolotl: ['hints', 'prism', 'holo'],
   'Cairn Turtle': ['sticky', 'marks', 'destruction'],
-  'Cinder Drake': ['burn', 'destruction', 'echoes'],
-  'Prism Frog': ['prism', 'shading', 'holo'],
+  'Ember Tiger': ['burn', 'destruction', 'echoes'],
+  'Plump Pig': ['prism', 'shading', 'holo'],
   'Bandit Raccoon': ['graces', 'coins', 'destruction'],
-  'Mimic Octopus': ['holo', 'marks', 'board_power'],
-  'Storm Jellyfish': ['shape_bolt', 'shading', 'prism'],
-  'Snap Viper': ['streaks', 'time', 'parries'],
+  'Crafty Platypus': ['holo', 'marks', 'board_power'],
+  'Chill Capybara': ['shape_bolt', 'shading', 'prism'],
+  'Sleepy Sloth': ['streaks', 'time', 'parries'],
   'March Hare': ['time', 'echoes', 'parries'],
 };
 

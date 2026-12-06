@@ -7,7 +7,7 @@ world `(0, 0.61, -0.34)`). Blender `+Y` = BACK away from torso, `+Z` = UP, `+X` 
 Optional child empty `FrontMount` is authored in Neck-mount local coordinates (`world (0, 0.715, 0.02)`)
 and reparented cleanly by `cosmetic3DManager.ts` so front clasps, backpack straps, jetpack harnesses,
 and front scarf wraps hug every character's front chest cleanly while back pieces shift outward
-automatically on `cairn_turtle` (shell) & `cinder_drake` (wings)!
+automatically on `cairn_turtle` (shell) via `CHARACTER_3D_COSMETIC_FITS`!
 """
 import math
 import os

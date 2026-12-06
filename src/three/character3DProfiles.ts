@@ -16,8 +16,14 @@ export interface Character3DFaceStyle {
   whiskers?: boolean;
   /** True when the species has a sculpted 3D beak mesh (`Char_Beak`) on `Char_Head`. */
   has3DBeak?: boolean;
+  /** True when the species has a protruding 3D oval snout (`Char_HeadDetail_Snout`) so mouths anchor cleanly below it. */
+  has3DSnout?: boolean;
+  /** True for Chill Capybara's iconic angled teardrop nostrils & serene vertical philtrum. */
+  capybaraSnout?: boolean;
   /** Optional subtle eye Y offset in 1024px face canvas space. */
   eyeOffsetY?: number;
+  /** Optional subtle mouth Y offset in 1024px face canvas space (e.g. Plump Pig smirk below 3D snout). */
+  mouthOffsetY?: number;
 }
 
 export interface Character3DMaterialTone {
@@ -205,47 +211,50 @@ export const CHARACTER_3D_PROFILES: Readonly<Record<RigCharacterId, Character3DP
     extra2: { base: '#838E96', shadow: '#5D6770', lit: '#A6B0B6', outline: INK },
   },
 
-  cinder_drake: {
-    id: 'cinder_drake',
-    name: 'Cinder Drake',
-    defaultEyeStyle: 'cozy_dots',
-    headGloss: 0.62,
-    zoomScale: 0.96,
+  ember_tiger: {
+    id: 'ember_tiger',
+    name: 'Ember Tiger',
+    defaultEyeStyle: 'diamond_gleam',
+    headGloss: 0.44,
     face: {
-      mouthKind: 'canine',
+      mouthKind: 'cat',
       cheekStyle: 'oval',
-      cheekColor: '#F5A598',
+      cheekColor: '#E4897B',
       darkEyeMask: false,
-      noseColor: null,
+      noseColor: '#DF938E',
+      whiskers: false,
     },
-    head: { base: '#E25D49', shadow: '#BC4131', lit: '#F3826E', outline: INK },
-    body: { base: '#E25D49', shadow: '#BC4131', lit: '#F3826E', outline: INK },
-    arm: { base: '#E25D49', shadow: '#BC4131', lit: '#F3826E', outline: INK },
-    ear: { base: '#D4A055', shadow: '#A87936', lit: '#F0C47C', outline: INK },
-    tail: { base: '#E25D49', shadow: '#BC4131', lit: '#F3826E', outline: INK },
-    extra: { base: '#D95340', shadow: '#AE3828', lit: '#F3826E', outline: INK, isGillOrTail: true },
-    extra2: { base: '#FFBF52', shadow: '#E87B32', lit: '#FFF09C', outline: '#5C2418', isGillOrTail: true },
+    head: { base: '#E49A52', shadow: '#C27636', lit: '#F3B674', outline: INK },
+    body: { base: '#E49A52', shadow: '#C27636', lit: '#F3B674', outline: INK },
+    arm: { base: '#E49A52', shadow: '#C27636', lit: '#F3B674', outline: INK },
+    ear: { base: '#E49A52', shadow: '#C27636', lit: '#F3B674', outline: INK },
+    tail: { base: '#E49A52', shadow: '#C27636', lit: '#F3B674', outline: INK },
+    extra: { base: '#E39790', shadow: '#C47770', lit: '#F6B5AE', outline: INK },
+    extra2: { base: '#FBF2DF', shadow: '#DFCEB0', lit: '#FFFDF8', outline: INK },
   },
 
-  storm_jellyfish: {
-    id: 'storm_jellyfish',
-    name: 'Storm Jellyfish',
-    defaultEyeStyle: 'cozy_dots',
-    headGloss: 0.96,
+  chill_capybara: {
+    id: 'chill_capybara',
+    name: 'Chill Capybara',
+    defaultEyeStyle: 'chill_lines',
+    headGloss: 0.42,
     face: {
-      mouthKind: 'axolotl_wave',
+      mouthKind: 'mammal',
       cheekStyle: 'oval',
-      cheekColor: '#F09AA8',
+      cheekColor: '#D98577',
       darkEyeMask: false,
       noseColor: null,
+      capybaraSnout: true,
+      eyeOffsetY: -18,
+      mouthOffsetY: 36,
     },
-    head: { base: '#6CC8F5', shadow: '#4BA2D6', lit: '#B3EAFF', outline: INK },
-    body: { base: '#6CC8F5', shadow: '#4BA2D6', lit: '#B3EAFF', outline: INK },
-    arm: { base: '#6CC8F5', shadow: '#4BA2D6', lit: '#B3EAFF', outline: INK },
-    ear: { base: '#7D8DF2', shadow: '#6271D8', lit: '#A8B6FF', outline: INK, isGillOrTail: true },
-    tail: { base: '#7D8DF2', shadow: '#6271D8', lit: '#A8B6FF', outline: INK, isGillOrTail: true },
-    extra: { base: '#7D8DF2', shadow: '#6271D8', lit: '#A8B6FF', outline: INK, isGillOrTail: true },
-    extra2: { base: '#FFE066', shadow: '#E0B434', lit: '#FFF5B8', outline: '#5C4212', isGillOrTail: true },
+    head: { base: '#A97449', shadow: '#85552F', lit: '#C48F62', outline: INK },
+    body: { base: '#A97449', shadow: '#85552F', lit: '#C48F62', outline: INK },
+    arm: { base: '#A97449', shadow: '#85552F', lit: '#C48F62', outline: INK },
+    ear: { base: '#A97449', shadow: '#85552F', lit: '#C48F62', outline: INK },
+    tail: { base: '#A97449', shadow: '#85552F', lit: '#C48F62', outline: INK },
+    extra: { base: '#DEC094', shadow: '#BE9D6D', lit: '#F0D9B5', outline: INK },
+    extra2: { base: '#8D5C37', shadow: '#6B4121', lit: '#A97449', outline: INK },
   },
 
   bandit_raccoon: {
@@ -269,46 +278,51 @@ export const CHARACTER_3D_PROFILES: Readonly<Record<RigCharacterId, Character3DP
     extra2: { base: '#F5EFE6', shadow: '#DCD1C1', lit: '#FFFDF8', outline: INK },
   },
 
-  mimic_octopus: {
-    id: 'mimic_octopus',
-    name: 'Mimic Octopus',
-    defaultEyeStyle: 'cozy_dots',
-    headGloss: 0.94,
+  crafty_platypus: {
+    id: 'crafty_platypus',
+    name: 'Crafty Platypus',
+    defaultEyeStyle: 'googly_wide',
+    headGloss: 0.56,
     face: {
-      mouthKind: 'axolotl_wave',
+      mouthKind: 'beak_short',
       cheekStyle: 'oval',
-      cheekColor: '#F5A29E',
+      cheekColor: '#E58C86',
       darkEyeMask: false,
       noseColor: null,
+      has3DBeak: true,
+      eyeOffsetY: -22,
     },
-    head: { base: '#E06C88', shadow: '#BC4B69', lit: '#F294AC', outline: INK },
-    body: { base: '#E06C88', shadow: '#BC4B69', lit: '#F294AC', outline: INK },
-    arm: { base: '#E06C88', shadow: '#BC4B69', lit: '#F294AC', outline: INK },
-    ear: { base: '#E06C88', shadow: '#BC4B69', lit: '#F294AC', outline: INK },
-    tail: { base: '#E06C88', shadow: '#BC4B69', lit: '#F294AC', outline: INK },
-    extra: { base: '#FCEAD9', shadow: '#E4C7AD', lit: '#FFF6ED', outline: INK },
-    extra2: { base: '#6A3256', shadow: '#4E223F', lit: '#8A4872', outline: INK },
+    head: { base: '#8796A0', shadow: '#697882', lit: '#A3B2BC', outline: INK },
+    body: { base: '#8796A0', shadow: '#697882', lit: '#A3B2BC', outline: INK },
+    arm: { base: '#8796A0', shadow: '#697882', lit: '#A3B2BC', outline: INK },
+    ear: { base: '#8796A0', shadow: '#697882', lit: '#A3B2BC', outline: INK },
+    tail: { base: '#5D6972', shadow: '#424C54', lit: '#74828C', outline: INK },
+    extra: { base: '#5D6972', shadow: '#424C54', lit: '#74828C', outline: INK },
+    extra2: { base: '#D7DFE4', shadow: '#B4C0C8', lit: '#EFF4F7', outline: INK },
   },
 
-  prism_frog: {
-    id: 'prism_frog',
-    name: 'Prism Frog',
-    defaultEyeStyle: 'cozy_dots',
-    headGloss: 0.96,
+  plump_pig: {
+    id: 'plump_pig',
+    name: 'Plump Pig',
+    defaultEyeStyle: 'googly_wide',
+    headGloss: 0.72,
     face: {
-      mouthKind: 'axolotl_wave',
+      mouthKind: 'mammal',
       cheekStyle: 'oval',
-      cheekColor: '#E68F88',
+      cheekColor: '#E4938C',
       darkEyeMask: false,
       noseColor: null,
+      has3DSnout: true,
+      eyeOffsetY: -26,
+      mouthOffsetY: 96,
     },
-    head: { base: '#66C9B8', shadow: '#7D96C9', lit: '#95E6D8', outline: INK },
-    body: { base: '#66C9B8', shadow: '#7D96C9', lit: '#95E6D8', outline: INK },
-    arm: { base: '#66C9B8', shadow: '#7D96C9', lit: '#95E6D8', outline: INK },
-    ear: { base: '#66C9B8', shadow: '#7D96C9', lit: '#95E6D8', outline: INK },
-    tail: { base: '#66C9B8', shadow: '#7D96C9', lit: '#95E6D8', outline: INK },
-    extra: { base: '#ECFAFF', shadow: '#C4B6F5', lit: '#FFFFFF', outline: INK },
-    extra2: { base: '#C4B6F5', shadow: '#9B8CE0', lit: '#E5DEFF', outline: INK },
+    head: { base: '#F4C5C6', shadow: '#DEA2A6', lit: '#FCE1E2', outline: INK },
+    body: { base: '#F4C5C6', shadow: '#DEA2A6', lit: '#FCE1E2', outline: INK },
+    arm: { base: '#F4C5C6', shadow: '#DEA2A6', lit: '#FCE1E2', outline: INK },
+    ear: { base: '#F4C5C6', shadow: '#DEA2A6', lit: '#FCE1E2', outline: INK },
+    tail: { base: '#F4C5C6', shadow: '#DEA2A6', lit: '#FCE1E2', outline: INK },
+    extra: { base: '#E99F9A', shadow: '#CE7E7A', lit: '#F7BEB9', outline: INK },
+    extra2: { base: '#926E68', shadow: '#74544F', lit: '#A9847D', outline: INK },
   },
 
   march_hare: {
@@ -333,25 +347,25 @@ export const CHARACTER_3D_PROFILES: Readonly<Record<RigCharacterId, Character3DP
     extra2: { base: '#5E3A24', shadow: '#442818', lit: '#805338', outline: INK },
   },
 
-  snap_viper: {
-    id: 'snap_viper',
-    name: 'Snap Viper',
+  sleepy_sloth: {
+    id: 'sleepy_sloth',
+    name: 'Sleepy Sloth',
     defaultEyeStyle: 'sleepy_lids',
-    headGloss: 0.72,
+    headGloss: 0.42,
     face: {
       mouthKind: 'canine',
       cheekStyle: 'oval',
-      cheekColor: '#EA968C',
+      cheekColor: '#E59B92',
       darkEyeMask: false,
-      noseColor: null,
+      noseColor: '#33251D',
     },
-    head: { base: '#5FB878', shadow: '#3F9157', lit: '#8BD69E', outline: INK },
-    body: { base: '#5FB878', shadow: '#3F9157', lit: '#8BD69E', outline: INK },
-    arm: { base: '#5FB878', shadow: '#3F9157', lit: '#8BD69E', outline: INK },
-    ear: { base: '#5FB878', shadow: '#3F9157', lit: '#8BD69E', outline: INK },
-    tail: { base: '#5FB878', shadow: '#3F9157', lit: '#8BD69E', outline: INK },
-    extra: { base: '#E6B84C', shadow: '#C29028', lit: '#F8D97F', outline: INK },
-    extra2: { base: '#FBF0C4', shadow: '#DFCA84', lit: '#FFF9DF', outline: INK },
+    head: { base: '#BC9E82', shadow: '#997C62', lit: '#D3B9A0', outline: INK },
+    body: { base: '#BC9E82', shadow: '#997C62', lit: '#D3B9A0', outline: INK },
+    arm: { base: '#BC9E82', shadow: '#997C62', lit: '#D3B9A0', outline: INK },
+    ear: { base: '#BC9E82', shadow: '#997C62', lit: '#D3B9A0', outline: INK },
+    tail: { base: '#BC9E82', shadow: '#997C62', lit: '#D3B9A0', outline: INK },
+    extra: { base: '#F5EDE0', shadow: '#DCD0BE', lit: '#FFFDF8', outline: INK },
+    extra2: { base: '#7A6352', shadow: '#5C493C', lit: '#967D6B', outline: INK },
   },
 };
 
@@ -432,19 +446,19 @@ export const CHARACTER_3D_COSMETIC_FITS: Readonly<Record<RigCharacterId, Charact
     outfit: { scale: [1.11, 1.02, 1.10] },
     cape: { offset: [0, 0.0, -0.268] },
   },
-  cinder_drake: {
-    hat: { offset: [0, -0.016, 0.044], scale: [0.87, 0.91, 0.90] },
-    eyewear: { offset: [0, -0.016, 0.014], scale: [1.05, 1.0, 1.0] },
-    neck: { offset: [0, -0.012, 0.012], scale: [1.07, 1.0, 1.06] },
-    outfit: { scale: [1.10, 1.02, 1.09] },
-    cape: { offset: [0, 0.0, -0.155] },
+  ember_tiger: {
+    hat: { offset: [0, -0.014, 0.036], scale: [0.90, 0.92, 0.92] },
+    eyewear: { offset: [0, -0.016, 0.010], scale: [1.07, 1.0, 1.0] },
+    neck: { offset: [0, -0.012, 0.012], scale: [1.08, 1.0, 1.06] },
+    outfit: { scale: [1.11, 1.02, 1.10] },
+    cape: { offset: [0, 0.0, -0.045] },
   },
-  storm_jellyfish: {
-    hat: { offset: [0, -0.048, 0.010], scale: [1.08, 0.98, 1.04] },
-    eyewear: { offset: [0, -0.016, 0.012], scale: [1.12, 1.0, 1.0] },
-    neck: { offset: [0, -0.050, 0.052], scale: [1.07, 1.0, 1.05] },
-    outfit: { scale: [1.10, 1.02, 1.09] },
-    cape: { offset: [0, 0.0, -0.055] },
+  chill_capybara: {
+    hat: { offset: [0, -0.012, 0.032], scale: [0.90, 0.92, 0.92] },
+    eyewear: { offset: [0, 0.008, 0.022], scale: [1.07, 1.0, 1.0] },
+    neck: { offset: [0, -0.012, 0.014], scale: [1.11, 1.0, 1.09] },
+    outfit: { scale: [1.15, 1.02, 1.13] },
+    cape: { offset: [0, 0.0, -0.056] },
   },
   bandit_raccoon: {
     hat: { offset: [0, -0.016, 0.038], scale: [0.89, 0.92, 0.90] },
@@ -453,19 +467,19 @@ export const CHARACTER_3D_COSMETIC_FITS: Readonly<Record<RigCharacterId, Charact
     outfit: { scale: [1.11, 1.02, 1.10] },
     cape: { offset: [0, 0.0, -0.042] },
   },
-  mimic_octopus: {
-    hat: { offset: [0, -0.006, 0.010], scale: [1.04, 1.0, 1.02] },
-    eyewear: { offset: [0, -0.016, 0.010], scale: [1.07, 1.0, 1.0] },
-    neck: { offset: [0, -0.012, 0.010], scale: [1.06, 1.0, 1.05] },
-    outfit: { scale: [1.10, 1.02, 1.09] },
-    cape: { offset: [0, 0.0, -0.040] },
-  },
-  prism_frog: {
-    hat: { offset: [0, -0.020, 0.056], scale: [0.86, 0.90, 0.88] },
-    eyewear: { offset: [0, -0.014, 0.010], scale: [1.08, 1.0, 1.0] },
-    neck: { offset: [0, -0.012, 0.012], scale: [1.08, 1.0, 1.06] },
+  crafty_platypus: {
+    hat: { offset: [0, 0.006, 0.010], scale: [0.98, 0.98, 0.98] },
+    eyewear: { offset: [0, 0.020, 0.028], scale: [1.04, 1.0, 1.0] },
+    neck: { offset: [0, -0.012, 0.012], scale: [1.09, 1.0, 1.07] },
     outfit: { scale: [1.12, 1.02, 1.10] },
-    cape: { offset: [0, 0.0, -0.058] },
+    cape: { offset: [0, 0.0, -0.046] },
+  },
+  plump_pig: {
+    hat: { offset: [0, -0.012, 0.038], scale: [0.88, 0.91, 0.90] },
+    eyewear: { offset: [0, 0.022, 0.034], scale: [1.08, 1.0, 1.0] },
+    neck: { offset: [0, -0.012, 0.014], scale: [1.11, 1.0, 1.09] },
+    outfit: { scale: [1.14, 1.02, 1.12] },
+    cape: { offset: [0, 0.0, -0.055] },
   },
   march_hare: {
     hat: { offset: [0, -0.004, 0.072], scale: [0.84, 0.90, 0.86] },
@@ -474,12 +488,12 @@ export const CHARACTER_3D_COSMETIC_FITS: Readonly<Record<RigCharacterId, Charact
     outfit: { scale: [1.12, 1.02, 1.10] },
     cape: { offset: [0, 0.0, -0.045] },
   },
-  snap_viper: {
-    hat: { offset: [0, -0.042, 0.014], scale: [1.04, 0.98, 1.02] },
-    eyewear: { offset: [0, -0.016, 0.010], scale: [1.09, 1.0, 1.0] },
-    neck: { offset: [0, -0.012, 0.012], scale: [1.07, 1.0, 1.06] },
-    outfit: { scale: [1.10, 1.02, 1.09] },
-    cape: { offset: [0, 0.0, -0.040] },
+  sleepy_sloth: {
+    hat: { offset: [0, -0.004, 0.010], scale: [1.01, 0.98, 1.00] },
+    eyewear: { offset: [0, -0.014, 0.010], scale: [1.06, 1.0, 1.0] },
+    neck: { offset: [0, -0.012, 0.014], scale: [1.10, 1.0, 1.08] },
+    outfit: { scale: [1.14, 1.02, 1.12] },
+    cape: { offset: [0, 0.0, -0.052] },
   },
 };
 

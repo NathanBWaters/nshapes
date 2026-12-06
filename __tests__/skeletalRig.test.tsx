@@ -291,12 +291,12 @@ describe('2D Vector Skeletal Rig System (Phase 2 Mochi Plush)', () => {
         'corgi',
         'axolotl',
         'cairn_turtle',
-        'cinder_drake',
-        'prism_frog',
+        'ember_tiger',
+        'plump_pig',
         'bandit_raccoon',
-        'mimic_octopus',
-        'storm_jellyfish',
-        'snap_viper',
+        'crafty_platypus',
+        'chill_capybara',
+        'sleepy_sloth',
         'march_hare',
       ]);
       expect(CHARACTERS.map((c) => c.id)).toEqual([...RIG_CHARACTER_IDS]);
@@ -311,7 +311,7 @@ describe('2D Vector Skeletal Rig System (Phase 2 Mochi Plush)', () => {
         expect(findCharacterAppearance(gameChar.name)?.id).toBe(rigId);
       }
 
-      // Legacy Badger -> Panda and Pelican -> Axolotl migration helpers
+      // Legacy Badger -> Panda, Pelican -> Axolotl, and 5-fighter asset swap migration helpers
       expect(resolveRigCharacterId('Badger')).toBe('panda');
       expect(resolveRigCharacterId('badger')).toBe('panda');
       expect(resolveRigCharacterId('Pelican')).toBe('axolotl');
@@ -322,6 +322,22 @@ describe('2D Vector Skeletal Rig System (Phase 2 Mochi Plush)', () => {
       expect(migrateLegacyCharacterName('Pelican')).toBe('Axolotl');
       expect(findCharacterAppearance('Badger')?.id).toBe('panda');
       expect(findCharacterAppearance('Pelican')?.id).toBe('axolotl');
+
+      expect(resolveRigCharacterId('Cinder Drake')).toBe('ember_tiger');
+      expect(resolveRigCharacterId('cinder_drake')).toBe('ember_tiger');
+      expect(resolveRigCharacterId('Prism Frog')).toBe('plump_pig');
+      expect(resolveRigCharacterId('prism_frog')).toBe('plump_pig');
+      expect(resolveRigCharacterId('Mimic Octopus')).toBe('crafty_platypus');
+      expect(resolveRigCharacterId('mimic_octopus')).toBe('crafty_platypus');
+      expect(resolveRigCharacterId('Storm Jellyfish')).toBe('chill_capybara');
+      expect(resolveRigCharacterId('storm_jellyfish')).toBe('chill_capybara');
+      expect(resolveRigCharacterId('Snap Viper')).toBe('sleepy_sloth');
+      expect(resolveRigCharacterId('snap_viper')).toBe('sleepy_sloth');
+      expect(migrateLegacyCharacterName('Cinder Drake')).toBe('Ember Tiger');
+      expect(migrateLegacyCharacterName('Prism Frog')).toBe('Plump Pig');
+      expect(migrateLegacyCharacterName('Mimic Octopus')).toBe('Crafty Platypus');
+      expect(migrateLegacyCharacterName('Storm Jellyfish')).toBe('Chill Capybara');
+      expect(migrateLegacyCharacterName('Snap Viper')).toBe('Sleepy Sloth');
 
       // Enemies and unknown names never match playable character rigs
       expect(resolveRigCharacterId('Dozy Bunny')).toBeNull();

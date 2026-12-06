@@ -224,12 +224,12 @@ describe('Skill trees', () => {
     Corgi: 'corgi',
     Axolotl: 'axolotl',
     'Cairn Turtle': 'turtle',
-    'Cinder Drake': 'drake',
-    'Prism Frog': 'frog',
+    'Ember Tiger': 'drake',
+    'Plump Pig': 'frog',
     'Bandit Raccoon': 'raccoon',
-    'Mimic Octopus': 'octopus',
-    'Storm Jellyfish': 'jellyfish',
-    'Snap Viper': 'viper',
+    'Crafty Platypus': 'octopus',
+    'Chill Capybara': 'jellyfish',
+    'Sleepy Sloth': 'viper',
     'March Hare': 'hare',
   };
 

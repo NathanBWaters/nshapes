@@ -116,12 +116,12 @@ const SLUGS: Record<CharacterName, string> = {
   Corgi: 'corgi',
   Axolotl: 'axolotl',
   'Cairn Turtle': 'turtle',
-  'Cinder Drake': 'drake',
-  'Prism Frog': 'frog',
+  'Ember Tiger': 'drake',
+  'Plump Pig': 'frog',
   'Bandit Raccoon': 'raccoon',
-  'Mimic Octopus': 'octopus',
-  'Storm Jellyfish': 'jellyfish',
-  'Snap Viper': 'viper',
+  'Crafty Platypus': 'octopus',
+  'Chill Capybara': 'jellyfish',
+  'Sleepy Sloth': 'viper',
   'March Hare': 'hare',
 };
 
@@ -138,11 +138,11 @@ describe('Curated 3-Fighter Rescue Tiers & Complexity Ordering', () => {
       'Panda',
       'Bandit Raccoon',
       'Axolotl',
-      'Cinder Drake',
-      'Prism Frog',
-      'Snap Viper',
-      'Mimic Octopus',
-      'Storm Jellyfish',
+      'Ember Tiger',
+      'Plump Pig',
+      'Sleepy Sloth',
+      'Crafty Platypus',
+      'Chill Capybara',
       'March Hare',
     ]);
     // Every non-starting fighter appears exactly once
@@ -202,7 +202,7 @@ describe('Curated 3-Fighter Rescue Tiers & Complexity Ordering', () => {
     expect(screen2.queryByTestId('rescue-option-Panda')).toBeNull();
     screen2.unmount();
 
-    // When only 2 friends remain (Storm Jellyfish & March Hare), shows those final 2 without "next key reveals more"
+    // When only 2 friends remain (Chill Capybara & March Hare), shows those final 2 without "next key reveals more"
     const saveFinal2: AdventureSave = {
       ...save1,
       unlockedFighters: ['Orange Tabby', ...FIGHTER_COMPLEXITY_ORDER.slice(0, 11)],
@@ -218,7 +218,7 @@ describe('Curated 3-Fighter Rescue Tiers & Complexity Ordering', () => {
         />
       )
     );
-    expect(screenFinal.getByTestId('rescue-option-Storm Jellyfish')).toBeTruthy();
+    expect(screenFinal.getByTestId('rescue-option-Chill Capybara')).toBeTruthy();
     expect(screenFinal.getByTestId('rescue-option-March Hare')).toBeTruthy();
     expect(screenFinal.getByText(/Pick 1 of your last 2 caged friends/i)).toBeTruthy();
     screenFinal.unmount();
@@ -455,21 +455,21 @@ describe('Fighter & Passive Copy Clarity (zero "set"/"sets" + concrete explanati
     }
   });
 
-  it('includes concrete inline explanations for Corgi, Snap Viper, Axolotl, Mimic Octopus, Storm Jellyfish, and March Hare', () => {
+  it('includes concrete inline explanations for Corgi, Sleepy Sloth, Axolotl, Crafty Platypus, Chill Capybara, and March Hare', () => {
     expect(getFighter('Corgi').blurb).toMatch(/\(\+5 bonus damage\)/i);
     expect(getPassive('fetch').text).toMatch(/\(\+5 bonus damage\)/i);
 
-    expect(getFighter('Snap Viper').blurb).toMatch(/9\.5s/i);
+    expect(getFighter('Sleepy Sloth').blurb).toMatch(/9\.5s/i);
     expect(getPassive('coiled_ambush').text).toMatch(/9\.5s/i);
 
     expect(getFighter('Axolotl').blurb).toMatch(/golden sweet spot/i);
     expect(getPassive('tidal_counter').text).toMatch(/golden sweet spot/i);
 
-    expect(getFighter('Mimic Octopus').blurb).toMatch(/2\.5s/i);
+    expect(getFighter('Crafty Platypus').blurb).toMatch(/2\.5s/i);
     expect(getPassive('three_shell_finale').text).toMatch(/2\.5s/i);
 
-    expect(getFighter('Storm Jellyfish').blurb).toMatch(/Shading/i);
-    expect(getFighter('Storm Jellyfish').blurb).toMatch(/Background Color/i);
+    expect(getFighter('Chill Capybara').blurb).toMatch(/Shading/i);
+    expect(getFighter('Chill Capybara').blurb).toMatch(/Background Color/i);
     expect(getPassive('voltaic_storm').text).toMatch(/Shading/i);
     expect(getPassive('voltaic_storm').text).toMatch(/Background Color/i);
 

@@ -124,12 +124,12 @@ export const FIGHTER_WANTED_TAGS: Readonly<Record<CharacterName, readonly Synerg
   'Emperor Penguin': ['prism', 'holo'],
   Axolotl: ['echoes', 'burn'],
   'Cairn Turtle': ['sticky', 'marks'],
-  'Cinder Drake': ['burn', 'destruction'],
-  'Prism Frog': ['prism', 'holo'],
+  'Ember Tiger': ['burn', 'destruction'],
+  'Plump Pig': ['prism', 'holo'],
   'Bandit Raccoon': ['graces', 'coins'],
-  'Mimic Octopus': ['holo', 'marks'],
-  'Storm Jellyfish': ['shape_bolt', 'shading'],
-  'Snap Viper': ['streaks', 'time'],
+  'Crafty Platypus': ['holo', 'marks'],
+  'Chill Capybara': ['shape_bolt', 'shading'],
+  'Sleepy Sloth': ['streaks', 'time'],
   'March Hare': ['time', 'echoes'],
 };
 

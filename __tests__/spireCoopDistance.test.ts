@@ -3,7 +3,7 @@
  *
  * Exercises two real `CoopClient` instances + two `useCoopSummit` controllers +
  * real `useCoopFightSync` + real `runReducer` through an entire 3-Act, 21-floor
- * Co-Op climb to Summit Victory (`Cinder Drake` + `Axolotl`), plus stale-server
+ * Co-Op climb to Summit Victory (`Ember Tiger` + `Axolotl`), plus stale-server
  * regression guards and unified roster/UI invariants on `SpireCoopLobby`.
  */
 import React, { useEffect, useRef, useState } from 'react';
@@ -830,15 +830,15 @@ describe('Starfall Summit Co-Op Full-Distance Integration & Unified Roster', () 
           localPlayer: {
             playerId: 'p1',
             role: 'host',
-            name: 'Cinder Drake',
-            fighter: 'Cinder Drake',
+            name: 'Ember Tiger',
+            fighter: 'Ember Tiger',
             ready: false,
             connected: true,
             hearts: 6,
             maxHearts: 6,
           },
           allyPlayer: null,
-          selectedFighter: 'Cinder Drake',
+          selectedFighter: 'Ember Tiger',
           ascension: 0,
           maxSelectableAsc: 1,
           canStartClimb: false,
@@ -865,11 +865,11 @@ describe('Starfall Summit Co-Op Full-Distance Integration & Unified Roster', () 
     // Starter kit stats, passives, and starter weapons render in Co-Op lobby too!
     const kit = screen.getByTestId('coop-fighter-kit');
     expect(kit).toBeTruthy();
-    const drakeKit = STARTER_KITS['Cinder Drake'];
-    expect(screen.getByText(`${drakeKit.maxHearts} HP`)).toBeTruthy();
-    expect(screen.getByText(`${drakeKit.startingCoins}¢`)).toBeTruthy();
-    expect(screen.getByText(`${drakeKit.startingHints} Hints`)).toBeTruthy();
-    expect(screen.getByText(`${drakeKit.startingGraces} Graces`)).toBeTruthy();
+    const tigerKit = STARTER_KITS['Ember Tiger'];
+    expect(screen.getByText(`${tigerKit.maxHearts} HP`)).toBeTruthy();
+    expect(screen.getByText(`${tigerKit.startingCoins}¢`)).toBeTruthy();
+    expect(screen.getByText(`${tigerKit.startingHints} Hints`)).toBeTruthy();
+    expect(screen.getByText(`${tigerKit.startingGraces} Graces`)).toBeTruthy();
     expect(screen.getByText('Flint Spark')).toBeTruthy();
   });
 
@@ -885,7 +885,7 @@ describe('Starfall Summit Co-Op Full-Distance Integration & Unified Roster', () 
         el(PlayerHarness, {
           server,
           playerId: 'p_host',
-          initialFighter: 'Cinder Drake',
+          initialFighter: 'Ember Tiger',
           onRegister: h => {
             host = h;
           },
@@ -922,13 +922,13 @@ describe('Starfall Summit Co-Op Full-Distance Integration & Unified Roster', () 
 
       // Switch through non-OG fighters and ready up
       await act(async () => {
-        host.getCoop().updateFighter('Cinder Drake');
+        host.getCoop().updateFighter('Ember Tiger');
         guest.getCoop().updateFighter('Axolotl');
         host.getCoop().toggleLobbyReady();
         guest.getCoop().toggleLobbyReady();
         await flush();
       });
-      expect(host.getCoop().localPlayer?.fighter).toBe('Cinder Drake');
+      expect(host.getCoop().localPlayer?.fighter).toBe('Ember Tiger');
       expect(guest.getCoop().localPlayer?.fighter).toBe('Axolotl');
       expect(host.getCoop().canStartClimb).toBe(true);
 
@@ -940,8 +940,8 @@ describe('Starfall Summit Co-Op Full-Distance Integration & Unified Roster', () 
 
     expect(host.getSpireRun()?.phase).toBe('map');
     expect(guest.getSpireRun()?.phase).toBe('map');
-    expect(host.getSpireRun()?.maxHearts).toBe(STARTER_KITS['Cinder Drake'].maxHearts);
-    expect(host.getSpireRun()?.hearts).toBe(STARTER_KITS['Cinder Drake'].maxHearts);
+    expect(host.getSpireRun()?.maxHearts).toBe(STARTER_KITS['Ember Tiger'].maxHearts);
+    expect(host.getSpireRun()?.hearts).toBe(STARTER_KITS['Ember Tiger'].maxHearts);
     expect(guest.getSpireRun()?.maxHearts).toBe(STARTER_KITS.Axolotl.maxHearts);
     expect(guest.getSpireRun()?.hearts).toBe(STARTER_KITS.Axolotl.maxHearts);
 

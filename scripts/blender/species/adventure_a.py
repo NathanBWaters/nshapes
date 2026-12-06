@@ -2,8 +2,8 @@
 """
 Batch 2 — Adventure Quartet A Playable Fighters in 3D (Track A · Blender 5.3 Studio Sculpt Pass):
   6. cairn_turtle     (Cairn Turtle — wide wrap-around 3D faceted granite carapace, 10 perimeter stone blocks & moss tufts)
-  7. cinder_drake     (Cinder Drake — ringed 3D dragon horns, nostrils, high two-tone scalloped wings, 2-layer tail flame)
-  8. storm_jellyfish  (Storm Jellyfish — fluted wide mushroom bell, multi-wave frill skirt, side frill ears, 3D star sparks)
+  7. ember_tiger      (Ember Tiger — sculpted cheek tufts, forehead 王 chevron & cheek stripes, teddy ears, striped curved tail)
+  8. chill_capybara   (Chill Capybara — boxy caramel pear-loaf silhouette, creamy-tan oval snout & belly, tiny corner ears)
   9. bandit_raccoon   (Bandit Raccoon — sculpted cheek tufts, 3D 3-tuft cream chest ruff, pink paw pads, sweeping ringed tail)
 """
 
@@ -16,13 +16,12 @@ from mathutils import Vector
 from mochi_3d_core import (
     add_ell,
     bake_smooth_normals_to_vcol,
-    build_curved_horns,
     build_mochi_body_and_arms,
     build_mochi_head,
     build_pointed_ears,
+    build_round_ears,
     build_sculpted_chest_ruff,
     build_sculpted_paw_pads,
-    build_sculpted_spark_stars,
     build_sculpted_tail,
     build_universal_14_animations,
     build_universal_armature,
@@ -184,317 +183,163 @@ def build_cairn_turtle(out_path):
         export_character_glb(out_path)
 
 
-def build_cinder_drake(out_path):
+def build_ember_tiger(out_path):
     clear_scene()
     u, v = make_uv_grid(512)
 
-    # Head texture: warm coral-crimson wyrmling + darker dorsal flecks + tiny snout nostrils!
-    hc = make_canvas(512, "#E25D49")
-    for cu, cv, r in [(0.50, 0.80, 0.024), (0.44, 0.74, 0.018), (0.56, 0.74, 0.018)]:
-        paint_mask(hc, ellipse_mask(u, v, cu, cv, r, r * 1.1, feather=0.14), "#AE3828")
-    head_tex = save_canvas_png(hc, "drake_head")
+    # Head texture: warm golden-amber tiger coat + creamy white eye patches & lower cheeks + bold espresso stripes!
+    hc = make_canvas(512, "#E49A52")
+    # Creamy white lower cheeks & muzzle apron (matching doc tiger!)
+    muzzle = ellipse_mask(u, v, 0.50, 0.27, 0.27, 0.21, feather=0.06)
+    paint_mask(hc, muzzle, "#FBF2DF")
+    # Twin creamy vertical oval eye patches framing both eyes cleanly
+    eye_l = ellipse_mask(u, v, 0.405, 0.565, 0.072, 0.135, rot_deg=+8.0, feather=0.05)
+    eye_r = ellipse_mask(u, v, 0.595, 0.565, 0.072, 0.135, rot_deg=-8.0, feather=0.05)
+    paint_mask(hc, np.maximum(eye_l, eye_r), "#FBF2DF")
+    # Soft warm toasted nose bridge pad right above pink nose
+    paint_mask(hc, ellipse_mask(u, v, 0.50, 0.455, 0.044, 0.040, feather=0.14), "#D58E50")
 
-    # Body texture: coral-crimson + warm ribbed cream dragon belly!
-    bc = make_canvas(512, "#E25D49")
-    belly = ellipse_mask(u, v, 0.50, 0.47, 0.21, 0.37, feather=0.04)
-    paint_mask(bc, belly, "#FDE7C8")
-    for cv in (0.26, 0.37, 0.48, 0.59, 0.70):
-        rib = belly * (1.0 - smoothstep(0.010, 0.018, np.abs(v - cv)))
-        paint_mask(bc, rib, "#DDB17D")
-    body_tex = save_canvas_png(bc, "drake_body")
+    # Signature espresso-brown forehead 王 chevron stripes + brow pips!
+    du = np.abs(u - 0.50)
+    bar_top = (du < 0.095) * (1.0 - smoothstep(0.014, 0.024, np.abs(v - (0.855 - 0.48 * du))))
+    bar_mid = (du < 0.082) * (1.0 - smoothstep(0.014, 0.024, np.abs(v - (0.785 - 0.56 * du))))
+    bar_ctr = (du < 0.014) * smoothstep(0.74, 0.77, v) * (1.0 - smoothstep(0.84, 0.87, v))
+    paint_mask(hc, np.maximum(np.maximum(bar_top, bar_mid), bar_ctr), "#3D271C")
+    # Twin diagonal brow slashes + round dot spots
+    for sgn in (-1.0, 1.0):
+        paint_mask(hc, ellipse_mask(u, v, 0.50 + sgn * 0.036, 0.695, 0.022, 0.011, rot_deg=sgn * -34.0, feather=0.08), "#3D271C")
+        paint_mask(hc, ellipse_mask(u, v, 0.50 + sgn * 0.072, 0.648, 0.012, 0.022, feather=0.08), "#3D271C")
+        # Bold curved espresso tiger cheek stripes wrapping outward across tufted cheeks!
+        for cv_c, cu_c, w_c in [(0.52, 0.295, 0.075), (0.42, 0.312, 0.068), (0.33, 0.345, 0.052)]:
+            cu_p = 0.50 + sgn * (0.50 - cu_c)
+            stripe = ellipse_mask(u, v, cu_p, cv_c, w_c, 0.018, rot_deg=sgn * 18.0, feather=0.06)
+            paint_mask(hc, stripe, "#3D271C")
+    # Rear crown stripes for crisp 360° back view!
+    du_back = np.minimum(u, 1.0 - u)
+    for cv_b in (0.76, 0.64, 0.52):
+        paint_mask(hc, (du_back < 0.14) * (1.0 - smoothstep(0.015, 0.026, np.abs(v - cv_b))), "#3D271C")
+    head_tex = save_canvas_png(hc, "tiger_head")
 
-    # Ringed golden-bronze horn texture (subtle light ridges + warm amber tip!)
-    uh, vh = make_uv_grid(256)
-    hnc = make_canvas(256, "#D4A055")
-    for cv in (0.22, 0.42, 0.62):
-        paint_mask(hnc, 1.0 - smoothstep(0.032, 0.055, np.abs(vh - cv)), "#9E7032")
-    paint_mask(hnc, smoothstep(0.70, 0.90, vh), "#F4D594")
-    horn_tex = save_canvas_png(hnc, "drake_horn")
+    # Body texture: warm golden-amber + creamy vanilla belly oval + bold espresso flank stripes + cream foot tips!
+    bc = make_canvas(512, "#E49A52")
+    belly = ellipse_mask(u, v, 0.50, 0.48, 0.21, 0.36, feather=0.05)
+    paint_mask(bc, belly, "#FBF2DF")
+    # Bold horizontal espresso tiger stripes wrapping around both flanks & back
+    for cv_s in (0.28, 0.44, 0.60, 0.74):
+        flank_mask = (1.0 - belly) * smoothstep(0.16, 0.24, np.abs(u - 0.50))
+        stripe = flank_mask * (1.0 - smoothstep(0.022, 0.036, np.abs(v - cv_s)))
+        paint_mask(bc, stripe, "#3D271C")
+    # Creamy white sitting tiger paws
+    paws = (1.0 - smoothstep(0.11, 0.16, v)) * (1.0 - smoothstep(0.24, 0.32, np.abs(u - 0.50)))
+    paint_mask(bc, paws, "#FBF2DF")
+    body_tex = save_canvas_png(bc, "tiger_body")
 
-    # Two-tone dragon wing texture: coral outer ridge + warm amber-gold inner webbing!
-    uw, vw = make_uv_grid(256)
-    wc = make_canvas(256, "#E25D49")
-    web = (1.0 - smoothstep(0.55, 0.72, vw)) * smoothstep(0.18, 0.34, uw)
-    paint_mask(wc, web, "#F6B352")
-    wing_tex = save_canvas_png(wc, "drake_wing")
+    # Arm texture: golden-amber with bold espresso wrist stripes dipping into creamy white tiger paws!
+    _, va = make_uv_grid(256)
+    ac = make_canvas(256, "#E49A52")
+    paint_mask(ac, 1.0 - smoothstep(0.045, 0.075, np.abs(va - 0.32)), "#3D271C")
+    paint_mask(ac, 1.0 - smoothstep(0.045, 0.075, np.abs(va - 0.54)), "#3D271C")
+    paint_mask(ac, smoothstep(0.70, 0.80, va), "#FBF2DF")
+    arm_tex = save_canvas_png(ac, "tiger_arm")
 
-    mat_head = make_toon_material("Mat_Head", "#E25D49", head_tex)
-    mat_body = make_toon_material("Mat_Body", "#E25D49", body_tex)
-    mat_arm = make_toon_material("Mat_Arm", "#E25D49")
-    mat_horn = make_toon_material("Mat_Horn", "#D4A055", horn_tex)
-    mat_wing = make_toon_material("Mat_Wing", "#E25D49", wing_tex)
-    mat_tail = make_toon_material("Mat_Tail", "#E25D49")
-    mat_flame = make_toon_material("Mat_Flame", "#FF9A3C")
-    mat_flame_core = make_toon_material("Mat_FlameCore", "#FFF4A8")
+    # Rounded tiger ears: golden-amber outer + creamy vanilla inner oval!
+    ue, ve = make_uv_grid(256)
+    ec = make_canvas(256, "#E49A52")
+    paint_mask(ec, ellipse_mask(ue, ve, 0.50, 0.48, 0.22, 0.26, feather=0.08), "#FBF2DF")
+    ear_tex = save_canvas_png(ec, "tiger_ear")
+
+    # Striped tiger tail: golden-amber with crisp dark-espresso rings & dark rounded tip!
+    ut, _ = make_uv_grid(256)
+    tc = make_canvas(256, "#E49A52")
+    for cu_t in (0.20, 0.38, 0.56, 0.74):
+        paint_mask(tc, 1.0 - smoothstep(0.044, 0.062, np.abs(ut - cu_t)), "#3D271C")
+    paint_mask(tc, smoothstep(0.86, 0.92, ut), "#3D271C")
+    tail_tex = save_canvas_png(tc, "tiger_tail")
+
+    mat_head = make_toon_material("Mat_Head", "#E49A52", head_tex)
+    mat_body = make_toon_material("Mat_Body", "#E49A52", body_tex)
+    mat_arm = make_toon_material("Mat_Arm", "#E49A52", arm_tex)
+    mat_ear = make_toon_material("Mat_Ear", "#E49A52", ear_tex)
+    mat_tail = make_toon_material("Mat_Tail", "#E49A52", tail_tex)
+    mat_pad = make_toon_material("Mat_PawPad", "#E39790")
     mat_face = make_toon_material("Mat_Face", "#FFFFFF")
 
-    head_obj, face_obj = build_mochi_head(mat_head, mat_face, {"width_scale": 1.05, "muzzle": 0.145})
-    body_obj, arm_l, arm_r, arm_joints = build_mochi_body_and_arms(
-        mat_body, mat_arm, {"belly_width": 1.09, "arm_style": "mitten", "foot_style": "stubby"}
+    head_obj, face_obj = build_mochi_head(
+        mat_head, mat_face, {"width_scale": 1.03, "height_scale": 1.03, "cheek_tuft": 0.036, "cheek_bulge": 0.095}
     )
-    ear_objs, ear_bones = build_curved_horns(mat_horn, root_x=0.25, root_z=1.31, length=0.34, rad_base=0.078, ringed=True)
-    tail_obj, tip_obj, tail_umap, tip_umap, tail_joints = build_sculpted_tail(mat_tail, style="drake_flame", mat_tip=mat_flame)
-
-    # Inner bright pale-yellow 3D teardrop flame core nestled inside outer orange tail flame!
-    tail_end = tail_joints[-1]
-    bm_fc = bmesh.new()
-    bmesh.ops.create_icosphere(bm_fc, subdivisions=2, radius=1.0)
-    for vert in bm_fc.verts:
-        vert.co = tail_end + Vector((vert.co.x * 0.056, vert.co.y * 0.064 + 0.015, vert.co.z * 0.088 + 0.03))
-    bmesh.ops.recalc_face_normals(bm_fc, faces=bm_fc.faces[:])
-    fc_mesh = bpy.data.meshes.new("Char_TailDetail_FlameCore_Mesh")
-    bm_fc.to_mesh(fc_mesh)
-    bm_fc.free()
-    flame_core_obj = bpy.data.objects.new("Char_TailDetail_FlameCore", fc_mesh)
-    bpy.context.scene.collection.objects.link(flame_core_obj)
-    flame_core_obj.data.materials.append(mat_flame_core)
-    bake_smooth_normals_to_vcol(flame_core_obj, weight_fn=lambda co: 0.0)
-    flame_core_umap = {i: 0.95 for i in range(len(flame_core_obj.data.vertices))}
-
-    # HERO 3D Sculpted High-Perched Two-Tone Scalloped Chibi Dragon Wings (visible cleanly in Front 0°!)
-    wing_objs = []
-    wing_bones = []
-    for side, tag in ((+1.0, "L"), (-1.0, "R")):
-        bm_w = bmesh.new()
-        uv_w = bm_w.loops.layers.uv.new("UVMap")
-        root = Vector((side * 0.24, 0.16, 0.625))
-        nu, nring = 22, 12
-        rings = []
-        vmap = {}
-        uvs = {}
-        for i in range(nu + 1):
-            u_w = i / nu
-            cx = root.x + side * (0.45 * u_w)
-            cy = root.y + 0.12 * (u_w ** 1.2)
-            cz = root.z + 0.16 * math.sin(u_w * math.pi * 0.85) + 0.09 * u_w
-            c = Vector((cx, cy, cz))
-            env = (min(1.0, u_w / 0.18) ** 0.55) * ((max(0.0, 1.0 - max(0.0, (u_w - 0.72) / 0.28))) ** 0.45)
-            h_top = (0.115 + 0.072 * math.sin(u_w * math.pi)) * env
-            scallop = 0.70 + 0.32 * abs(math.sin(u_w * 2.5 * math.pi))
-            h_bot = (0.165 * (1.0 - 0.24 * u_w) * scallop) * env
-            thick = 0.048 * env + 0.012
-            if i == 0 or i == nu:
-                vert = bm_w.verts.new(c)
-                rings.append([vert])
-                vmap[vert] = u_w
-                uvs[vert] = (u_w, 0.5)
-            else:
-                ring = []
-                for j in range(nring):
-                    ang = (j / nring) * 2.0 * math.pi
-                    ca, sa = math.cos(ang), math.sin(ang)
-                    dz = (h_top if sa >= 0 else h_bot) * sa
-                    dy = thick * ca
-                    vert = bm_w.verts.new(c + Vector((0.0, dy, dz)))
-                    ring.append(vert)
-                    vmap[vert] = u_w
-                    uvs[vert] = (u_w, 0.5 + 0.5 * sa)
-                rings.append(ring)
-        for j in range(nring):
-            jn = (j + 1) % nring
-            f = bm_w.faces.new((rings[0][0], rings[1][jn], rings[1][j]))
-            for lp in f.loops:
-                lp[uv_w].uv = uvs[lp.vert]
-        for i in range(1, nu - 1):
-            for j in range(nring):
-                jn = (j + 1) % nring
-                f = bm_w.faces.new((rings[i][j], rings[i][jn], rings[i + 1][jn], rings[i + 1][j]))
-                for lp in f.loops:
-                    lp[uv_w].uv = uvs[lp.vert]
-        for j in range(nring):
-            jn = (j + 1) % nring
-            f = bm_w.faces.new((rings[nu - 1][j], rings[nu - 1][jn], rings[nu][0]))
-            for lp in f.loops:
-                lp[uv_w].uv = uvs[lp.vert]
-        bm_w.verts.index_update()
-        bm_w.verts.ensure_lookup_table()
-        wmap = {vert.index: vmap[vert] for vert in bm_w.verts}
-        bmesh.ops.recalc_face_normals(bm_w, faces=bm_w.faces[:])
-        wmesh = bpy.data.meshes.new(f"Char_Extra_{tag}_Mesh")
-        bm_w.to_mesh(wmesh)
-        bm_w.free()
-        w_obj = bpy.data.objects.new("Char_Extra" if tag == "L" else "Char_Extra_R", wmesh)
-        bpy.context.scene.collection.objects.link(w_obj)
-        w_obj.data.materials.append(mat_wing)
-        bake_smooth_normals_to_vcol(w_obj, weight_fn=lambda co, r=root.copy(): max(0.0, min(1.0, ((co - r).length - 0.04) / 0.06)))
-        tip = root + Vector((side * 0.45, 0.12, 0.18))
-        wing_objs.append((w_obj, tag, wmap))
-        wing_bones.append({"tag": tag, "side": side, "root": root, "mid": root.lerp(tip, 0.5), "tip": tip})
+    body_obj, arm_l, arm_r, arm_joints = build_mochi_body_and_arms(
+        mat_body, mat_arm, {"belly_width": 1.11, "arm_style": "paw", "foot_style": "wide_paw"}
+    )
+    # Cute rounded teddy-tiger ears perched cleanly at crown corners
+    ear_objs, ear_bones = build_round_ears(
+        mat_ear, root_x=0.33, root_y=0.02, root_z=1.34, rad_x=0.132, rad_y=0.085, rad_z=0.132
+    )
+    tail_obj, tip_obj, tail_umap, tip_umap, tail_joints = build_sculpted_tail(mat_tail, style="cat_curved")
+    pad_obj = build_sculpted_paw_pads(mat_pad, body_obj)
 
     arm_obj = build_universal_armature(
         head_obj, face_obj, body_obj, arm_l, arm_r, arm_joints,
         ear_objs=ear_objs, ear_bones=ear_bones,
         tail_obj=tail_obj, tail_tip_obj=tip_obj, tail_umap=tail_umap, tip_umap=tip_umap, tail_joints=tail_joints,
-        wing_objs=wing_objs, wing_bones=wing_bones,
-        tail_details=[(flame_core_obj, flame_core_umap)],
+        body_details=[pad_obj],
     )
-    build_universal_14_animations(arm_obj, head_obj, face_obj, body_obj, {"tail_curl_deg": -54.0, "ear_bounce": 0.0, "wing_flap": 1.0})
+    build_universal_14_animations(arm_obj, head_obj, face_obj, body_obj, {"tail_curl_deg": -58.0, "ear_bounce": 0.55})
     if out_path:
         export_character_glb(out_path)
 
 
-def build_storm_jellyfish(out_path):
+def build_chill_capybara(out_path):
     clear_scene()
     u, v = make_uv_grid(512)
 
-    # Head texture: luminous sky-cyan bell dome + radial translucent bell ribs + pale aqua inner glow + electric gold pips!
-    hc = make_canvas(512, "#6CC8F5")
-    glow = ellipse_mask(u, v, 0.50, 0.68, 0.30, 0.28, feather=0.32)
-    paint_mask(hc, glow * 0.52, "#C2F0FF")
-    # Soft periwinkle meridian bell lines radiating down from crown (matches storm_jellyfish.png!)
-    for cu in (0.34, 0.66, 0.18, 0.82):
-        rib = (1.0 - smoothstep(0.008, 0.018, np.abs(u - cu))) * smoothstep(0.32, 0.88, v) * 0.55
-        paint_mask(hc, rib, "#8298F2")
-    # Crisp luminous pale rim sheen across bottom edge of bell
-    bell_rim = (1.0 - smoothstep(0.025, 0.055, np.abs(v - 0.16))) * 0.72
-    paint_mask(hc, bell_rim, "#E8FAFF")
-    for cu, cv, r in [(0.36, 0.68, 0.016), (0.64, 0.68, 0.016), (0.43, 0.80, 0.014), (0.57, 0.80, 0.014), (0.50, 0.86, 0.013)]:
-        paint_mask(hc, ellipse_mask(u, v, cu, cv, r, r * 1.1, feather=0.16), "#FFE066")
-    head_tex = save_canvas_png(hc, "jelly_head")
+    # Head texture: warm caramel-cinnamon capybara coat + iconic tall centered creamy-tan boxy muzzle patch!
+    hc = make_canvas(512, "#A97449")
+    snout_patch = ellipse_mask(u, v, 0.50, 0.415, 0.098, 0.225, feather=0.035)
+    paint_mask(hc, snout_patch, "#DEC094")
+    # Cozy warm roasted-chestnut chin crease along lower throat
+    paint_mask(hc, (1.0 - smoothstep(0.08, 0.16, v)) * 0.45, "#7B4D28")
+    head_tex = save_canvas_png(hc, "capybara_head")
 
-    # Body texture: sky-cyan with glowing luminous pearl-cyan core belly + periwinkle tentacle feet!
-    bc = make_canvas(512, "#6CC8F5")
-    belly = ellipse_mask(u, v, 0.50, 0.48, 0.23, 0.35, feather=0.20)
-    paint_mask(bc, belly, "#E4FAFF")
-    # Golden spark dot right in belly center
-    paint_mask(bc, ellipse_mask(u, v, 0.50, 0.48, 0.016, 0.022, feather=0.18), "#FFE066")
-    paint_mask(bc, 1.0 - smoothstep(0.14, 0.20, v), "#7D8DF2")
-    body_tex = save_canvas_png(bc, "jelly_body")
+    # Body texture: warm caramel-brown loaf + centered creamy-tan lower belly arch + subtle under-chin shadow!
+    bc = make_canvas(512, "#A97449")
+    belly = ellipse_mask(u, v, 0.50, 0.34, 0.132, 0.255, feather=0.04)
+    paint_mask(bc, belly, "#DEC094")
+    neck_shade = ellipse_mask(u, v, 0.50, 0.88, 0.22, 0.08, feather=0.16)
+    paint_mask(bc, neck_shade * 0.42, "#7C4E29")
+    body_tex = save_canvas_png(bc, "capybara_body")
 
-    # Scalloped mantle side-frill ear texture: periwinkle with pale aqua rim + golden tip sparkle!
-    _, ve = make_uv_grid(256)
-    ec = make_canvas(256, "#7D8DF2")
-    paint_mask(ec, smoothstep(0.74, 0.88, ve), "#A8B8FF")
-    paint_mask(ec, smoothstep(0.88, 0.96, ve), "#FFE066")
-    ear_tex = save_canvas_png(ec, "jelly_ribbon")
+    # Tiny rounded capybara ear texture: warm caramel outer + deep roasted-chestnut inner ear hollow!
+    ue, ve = make_uv_grid(256)
+    ec = make_canvas(256, "#A97449")
+    paint_mask(ec, ellipse_mask(ue, ve, 0.50, 0.48, 0.22, 0.24, feather=0.10), "#6B4121")
+    ear_tex = save_canvas_png(ec, "capybara_ear")
 
-    mat_head = make_toon_material("Mat_Head", "#6CC8F5", head_tex)
-    mat_body = make_toon_material("Mat_Body", "#6CC8F5", body_tex)
-    mat_arm = make_toon_material("Mat_Arm", "#6CC8F5")
-    mat_skirt = make_toon_material("Mat_BellSkirt", "#7D8DF2")
-    mat_ribbon = make_toon_material("Mat_Ribbon", "#7D8DF2", ear_tex)
-    mat_tail = make_toon_material("Mat_Tail", "#7D8DF2")
-    mat_spark = make_toon_material("Mat_Spark", "#FFE066")
+    mat_head = make_toon_material("Mat_Head", "#A97449", head_tex)
+    mat_body = make_toon_material("Mat_Body", "#A97449", body_tex)
+    mat_arm = make_toon_material("Mat_Arm", "#A97449")
+    mat_ear = make_toon_material("Mat_Ear", "#A97449", ear_tex)
+    mat_tail = make_toon_material("Mat_Tail", "#A97449")
     mat_face = make_toon_material("Mat_Face", "#FFFFFF")
 
-    # Iconic wide flattened fluted mushroom-dome jellyfish bell head!
+    # Iconic plump boxy-snouted calm pear-loaf capybara head!
     head_obj, face_obj = build_mochi_head(
-        mat_head, mat_face, {"width_scale": 1.15, "height_scale": 0.85, "crown_dome": 0.085, "jelly_bell": 1.0}
+        mat_head, mat_face, {"width_scale": 0.96, "height_scale": 1.07, "cheek_bulge": 0.058, "muzzle": 0.150}
     )
     body_obj, arm_l, arm_r, arm_joints = build_mochi_body_and_arms(
-        mat_body, mat_arm, {"belly_width": 1.09, "arm_style": "paw", "foot_style": "jelly_tentacles"}
+        mat_body, mat_arm, {"belly_width": 1.14, "arm_style": "mitten", "foot_style": "stubby"}
     )
-    tail_obj, tip_obj, tail_umap, tip_umap, tail_joints = build_sculpted_tail(mat_tail, style="jelly_ribbon", mat_tip=mat_spark)
-
-    # 3D Sculpted Multi-Wave Scalloped Periwinkle Bell-Skirt Collar (`Char_Extra`, bound to Head!)
-    bm_sk = bmesh.new()
-    n_seg, n_tube = 56, 10
-    rings = []
-    for i in range(n_seg):
-        ang = (i / n_seg) * 2.0 * math.pi
-        ca, sa = math.cos(ang), math.sin(ang)
-        scallop = 0.056 * math.sin(ang * 12.0)
-        rx = 0.595 + scallop
-        ry = 0.455 + scallop * 0.82
-        cz = 0.818 - 0.038 * math.cos(ang * 12.0)
-        c = Vector((rx * ca, -0.02 + ry * sa, cz))
-        rad_dir = Vector((ca, sa, -0.28)).normalized()
-        up_dir = Vector((0.0, 0.0, 1.0))
-        ring = []
-        for j in range(n_tube):
-            ta = (j / n_tube) * 2.0 * math.pi
-            p = c + rad_dir * (0.072 * math.cos(ta)) + up_dir * (0.058 * math.sin(ta))
-            ring.append(bm_sk.verts.new(p))
-        rings.append(ring)
-    for i in range(n_seg):
-        inext = (i + 1) % n_seg
-        for j in range(n_tube):
-            jnext = (j + 1) % n_tube
-            bm_sk.faces.new((rings[i][j], rings[inext][j], rings[inext][jnext], rings[i][jnext]))
-    bmesh.ops.recalc_face_normals(bm_sk, faces=bm_sk.faces[:])
-    sk_mesh = bpy.data.meshes.new("Char_Extra_Mesh")
-    bm_sk.to_mesh(sk_mesh)
-    bm_sk.free()
-    skirt_obj = bpy.data.objects.new("Char_Extra", sk_mesh)
-    bpy.context.scene.collection.objects.link(skirt_obj)
-    skirt_obj.data.materials.append(mat_skirt)
-    bake_smooth_normals_to_vcol(skirt_obj)
-
-    # Twin Plump Scalloped Wavy Side-Mantle Ear-Frills (`Char_Ear_L` / `Char_Ear_R` — matches storm_jellyfish.png!)
-    ear_objs = []
-    ear_bones = []
-    for side, tag in ((+1.0, "L"), (-1.0, "R")):
-        bm_r = bmesh.new()
-        uv_r = bm_r.loops.layers.uv.new("UVMap")
-        nu, nr = 22, 12
-        root = Vector((side * 0.54, 0.00, 0.86))
-        r_rings = []
-        vmap = {}
-        uvs = {}
-        for i in range(nu + 1):
-            t = i / nu
-            cx = root.x + side * (0.20 * t + 0.055 * math.sin(t * 2.2 * math.pi))
-            cy = root.y + 0.04 * t
-            cz = root.z - 0.28 * t + 0.045 * math.sin(t * 3.0 * math.pi)
-            c = Vector((cx, cy, cz))
-            frill_lobe = 1.0 + 0.34 * abs(math.sin(t * 2.5 * math.pi))
-            rad = 0.068 * (1.0 - 0.45 * t) * frill_lobe
-            if i == nu:
-                vert = bm_r.verts.new(c)
-                r_rings.append([vert])
-                vmap[vert] = t
-                uvs[vert] = (0.5, t)
-            else:
-                ring = []
-                for j in range(nr):
-                    ang = (j / nr) * 2.0 * math.pi
-                    p = c + Vector((rad * 1.25 * math.cos(ang), rad * 0.68 * math.sin(ang), 0.0))
-                    vert = bm_r.verts.new(p)
-                    ring.append(vert)
-                    vmap[vert] = t
-                    uvs[vert] = (j / nr, t)
-                r_rings.append(ring)
-        for i in range(nu - 1):
-            for j in range(nr):
-                jn = (j + 1) % nr
-                f = bm_r.faces.new((r_rings[i][j], r_rings[i][jn], r_rings[i + 1][jn], r_rings[i + 1][j]))
-                for lp in f.loops:
-                    lp[uv_r].uv = uvs[lp.vert]
-        for j in range(nr):
-            jn = (j + 1) % nr
-            f = bm_r.faces.new((r_rings[nu - 1][j], r_rings[nu - 1][jn], r_rings[nu][0]))
-            for lp in f.loops:
-                lp[uv_r].uv = uvs[lp.vert]
-        bm_r.verts.index_update()
-        bm_r.verts.ensure_lookup_table()
-        wmap = {vert.index: vmap[vert] for vert in bm_r.verts}
-        bmesh.ops.recalc_face_normals(bm_r, faces=bm_r.faces[:])
-        rmesh = bpy.data.meshes.new(f"Char_Ear_{tag}_Mesh")
-        bm_r.to_mesh(rmesh)
-        bm_r.free()
-        robj = bpy.data.objects.new(f"Char_Ear_{tag}", rmesh)
-        bpy.context.scene.collection.objects.link(robj)
-        robj.data.materials.append(mat_ribbon)
-        bake_smooth_normals_to_vcol(robj)
-        tip = Vector((root.x + side * 0.20, root.y + 0.04, root.z - 0.28))
-        ear_objs.append((robj, tag, wmap))
-        ear_bones.append({"tag": tag, "side": side, "root": root, "mid": root.lerp(tip, 0.5), "tip": tip})
-
-    # 3D Sculpted Golden 4-Point Sparkle Stars on outer cheeks!
-    spark_pts = []
-    for side in (+1.0, -1.0):
-        hit, loc, norm, _ = head_obj.closest_point_on_mesh(Vector((side * 0.45, -0.35, 0.99)))
-        if hit and norm.length > 1e-5:
-            spark_pts.append((loc + norm.normalized() * 0.012, norm))
-    spark_obj = build_sculpted_spark_stars(mat_spark, spark_pts, size=0.044, name="Char_HeadDetail_Sparks")
+    # Adorable tiny high-set rounded capybara ears!
+    ear_objs, ear_bones = build_round_ears(
+        mat_ear, root_x=0.285, root_y=0.04, root_z=1.375, rad_x=0.088, rad_y=0.068, rad_z=0.105
+    )
+    tail_obj, tip_obj, tail_umap, tip_umap, tail_joints = build_sculpted_tail(mat_tail, style="turtle_stub")
 
     arm_obj = build_universal_armature(
         head_obj, face_obj, body_obj, arm_l, arm_r, arm_joints,
         ear_objs=ear_objs, ear_bones=ear_bones,
         tail_obj=tail_obj, tail_tip_obj=tip_obj, tail_umap=tail_umap, tip_umap=tip_umap, tail_joints=tail_joints,
-        head_extras=[skirt_obj, spark_obj],
     )
-    build_universal_14_animations(arm_obj, head_obj, face_obj, body_obj, {"tail_curl_deg": -54.0, "ear_bounce": 1.35})
+    build_universal_14_animations(arm_obj, head_obj, face_obj, body_obj, {"tail_curl_deg": -20.0, "ear_bounce": 0.35})
     if out_path:
         export_character_glb(out_path)
 
@@ -577,7 +422,7 @@ def build_bandit_raccoon(out_path):
 
 BUILDERS = {
     "cairn_turtle": build_cairn_turtle,
-    "cinder_drake": build_cinder_drake,
-    "storm_jellyfish": build_storm_jellyfish,
+    "ember_tiger": build_ember_tiger,
+    "chill_capybara": build_chill_capybara,
     "bandit_raccoon": build_bandit_raccoon,
 }

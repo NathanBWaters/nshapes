@@ -56,18 +56,18 @@ SPECIES_CLOSEUP_META = {
     "emperor_penguin":  {"z": 0.96, "dist": 2.35, "label": "2-PART BEAK & EGG SILHOUETTE"},
     "corgi":            {"z": 1.12, "dist": 2.40, "label": "CHEEK FLUFF & CORGI EARS"},
     "cairn_turtle":     {"z": 0.56, "dist": 2.45, "label": "3D FACETED STONE CARAPACE"},
-    "cinder_drake":     {"z": 1.05, "dist": 2.45, "label": "RINGED HORNS & DRAGON WINGS"},
-    "storm_jellyfish":  {"z": 0.98, "dist": 2.40, "label": "FLUTED BELL & FRILL SKIRT"},
+    "ember_tiger":      {"z": 1.06, "dist": 2.38, "label": "CHEEK TUFTS, STRIPES & EARS"},
+    "chill_capybara":   {"z": 1.04, "dist": 2.40, "label": "BOXY SNOUT & TINY EARS"},
     "bandit_raccoon":   {"z": 0.92, "dist": 2.40, "label": "CHEEK TUFTS & 3D CHEST RUFF"},
-    "mimic_octopus":    {"z": 0.68, "dist": 2.60, "label": "DUMBO FINS & 3D SUCKER CUPS"},
-    "prism_frog":       {"z": 0.88, "dist": 2.55, "label": "EYE DOMES, GEM & PRISM BELLY"},
+    "crafty_platypus":  {"z": 0.94, "dist": 2.45, "label": "3D DUCKBILL & PADDLE TAIL"},
+    "plump_pig":        {"z": 1.02, "dist": 2.42, "label": "3D SNOUT, FLOPPY EARS & CURL"},
     "march_hare":       {"z": 1.16, "dist": 2.65, "label": "TALL EARS & 3D CHEST RUFF"},
-    "snap_viper":       {"z": 1.02, "dist": 2.45, "label": "COBRA HOOD, GEM & RATTLE"},
+    "sleepy_sloth":     {"z": 0.82, "dist": 2.55, "label": "FACE MASK & 3D SLOTH CLAWS"},
 }
 
 CLASSIC_SIX = ["axolotl", "orange_tabby", "sly_fox", "panda", "emperor_penguin", "corgi"]
-ADVENTURE_A = ["cairn_turtle", "cinder_drake", "storm_jellyfish", "bandit_raccoon"]
-ADVENTURE_B = ["mimic_octopus", "prism_frog", "march_hare", "snap_viper"]
+ADVENTURE_A = ["cairn_turtle", "ember_tiger", "chill_capybara", "bandit_raccoon"]
+ADVENTURE_B = ["crafty_platypus", "plump_pig", "march_hare", "sleepy_sloth"]
 ALL_14 = CLASSIC_SIX + ADVENTURE_A + ADVENTURE_B
 
 
@@ -432,13 +432,16 @@ def reconstruct_species(species_id, ref_glb_dir, ref_img_dir, out_glb_dir, out_b
         if o.parent is None:
             o.parent = ref_pivot
 
-    # Calibrated 2D Reference Image Plane standing cleanly on the far-left edge of `01_Reference`!
+    # Calibrated 2D Reference Image Plane standing cleanly on the left (`01_Reference`):
+    # When sculpting a brand-new species from a 2D Doc Reference (no prior 3D GLB), center the
+    # calibrated 2D Reference Image right at Ref_Pivot `(0, 0, 0.78)` so LEFT = Doc Art, RIGHT = 3D Sculpt!
+    has_ref_3d = len(ref_objs) > 0
     ref_plane = make_image_plane(
         f"Ref_2D_{species_id}",
         ref_img_path,
-        width=1.22,
-        height=1.22,
-        location=(-0.92, 0.10, 0.78),
+        width=1.42 if not has_ref_3d else 1.22,
+        height=1.42 if not has_ref_3d else 1.22,
+        location=(0.0, 0.0, 0.76) if not has_ref_3d else (-0.92, 0.10, 0.78),
         col=col_ref,
     )
     ref_plane.parent = ref_pivot
@@ -496,9 +499,9 @@ def reconstruct_species(species_id, ref_glb_dir, ref_img_dir, out_glb_dir, out_b
 
     def set_turn_yaw(deg):
         rad = math.radians(deg)
-        ref_pivot.rotation_euler = Euler((0.0, 0.0, rad), "XYZ")
+        ref_pivot.rotation_euler = Euler((0.0, 0.0, rad if has_ref_3d else 0.0), "XYZ")
         recon_pivot.rotation_euler = Euler((0.0, 0.0, rad), "XYZ")
-        ref_plane.hide_render = abs(deg) > 1.0
+        ref_plane.hide_render = (abs(deg) > 1.0) if has_ref_3d else False
         bpy.context.view_layer.update()
 
     tmp_dir = tempfile.mkdtemp(prefix=f"recon_{species_id}_")
@@ -518,7 +521,7 @@ def reconstruct_species(species_id, ref_glb_dir, ref_img_dir, out_glb_dir, out_b
         sc.render.resolution_x = orig_rx // 2
         sc.render.resolution_y = orig_ry
         set_turn_yaw(yaw_deg)
-        ref_plane.hide_render = True
+        ref_plane.hide_render = has_ref_3d
         bpy.context.view_layer.update()
         p_l = os.path.join(tmp_dir, f"{key}_L.png")
         p_r = os.path.join(tmp_dir, f"{key}_R.png")
@@ -569,7 +572,7 @@ def reconstruct_species(species_id, ref_glb_dir, ref_img_dir, out_glb_dir, out_b
     # --- ROW 2: Matching Multi-Angle Silhouette Check (Front / 3/4 / Side / Back, Gray Clay) ---
     aim_camera(cam, (0.0, -5.15, 0.88), (0.0, 0.0, 0.82), lens=62.0)
     set_turn_yaw(0.0)
-    ref_plane.hide_render = True
+    ref_plane.hide_render = has_ref_3d
     bpy.context.view_layer.update()
     snap("05_front_gray", "5. FRONT 0° (REF vs GRAY)")
 
@@ -586,8 +589,8 @@ def reconstruct_species(species_id, ref_glb_dir, ref_img_dir, out_glb_dir, out_b
     restore_local_colors()
     set_turn_yaw(0.0)
     ref_plane.hide_render = False
-    aim_camera(cam, (-0.18, -5.85, 0.88), (-0.18, 0.0, 0.82), lens=56.0)
-    snap("09_color_front", "9. LOCAL COLOR (2D+3D REF vs RECON)")
+    aim_camera(cam, (-0.18 if has_ref_3d else 0.0, -5.85 if has_ref_3d else -5.25, 0.88), (-0.18 if has_ref_3d else 0.0, 0.0, 0.82), lens=56.0 if has_ref_3d else 60.0)
+    snap("09_color_front", "9. LOCAL COLOR (REF vs RECON)")
 
     set_turn_yaw(35.0)
     aim_camera(cam, (0.0, -5.15, 0.88), (0.0, 0.0, 0.82), lens=62.0)
@@ -595,7 +598,7 @@ def reconstruct_species(species_id, ref_glb_dir, ref_img_dir, out_glb_dir, out_b
 
     # Same-frame Pose Check: CHEER peak (frame 31)
     set_turn_yaw(0.0)
-    ref_plane.hide_render = True
+    ref_plane.hide_render = has_ref_3d
     set_armature_clip_frame(ref_arm, "cheer", 31)
     set_armature_clip_frame(recon_arm, "cheer", 31)
     aim_camera(cam, (0.0, -5.35, 0.94), (0.0, 0.0, 0.88), lens=60.0)

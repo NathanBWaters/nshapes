@@ -81,6 +81,37 @@ function drawBlush(
   ctx.restore();
 }
 
+function drawCapybaraNostrils(ctx: CanvasRenderingContext2D, cx: number, cy: number) {
+  ctx.save();
+  ctx.fillStyle = INK;
+  // Two angled teardrop nostrils high on the creamy-tan capybara snout
+  ctx.save();
+  ctx.translate(cx - 56, cy - 86);
+  ctx.rotate(0.45);
+  ctx.beginPath();
+  ctx.ellipse(0, 0, 22, 13, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  ctx.save();
+  ctx.translate(cx + 56, cy - 86);
+  ctx.rotate(-0.45);
+  ctx.beginPath();
+  ctx.ellipse(0, 0, 22, 13, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  // Iconic serene vertical capybara philtrum descending into the calm mouth!
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 15;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(cx, cy - 52);
+  ctx.lineTo(cx, cy - 2);
+  ctx.stroke();
+  ctx.restore();
+}
+
 function drawSpeciesNose(
   ctx: CanvasRenderingContext2D,
   cx: number,
@@ -579,15 +610,53 @@ export function renderAxolotlFaceCanvas(
   const blushLx = 216;
   const blushRx = 808;
   const blushY = 296;
-  const mouthY = 300;
+  const mouthY = 300 + (faceStyle.mouthOffsetY ?? 0);
   const darkMask = faceStyle.darkEyeMask;
   const eyeInk = darkMask ? WHITE : INK;
   const chStyle = faceStyle.cheekStyle;
   const blushCol = faceStyle.cheekColor || BLUSH_BASE;
   const hasBeak = Boolean(faceStyle.has3DBeak);
+  const hasSnout = Boolean(faceStyle.has3DSnout);
+
+  const drawOpenMouth = (x: number, y: number, halfW: number, depth: number) => {
+    if (hasSnout) {
+      // Anchor compact cheerful mouth strictly below Plump Pig's 3D snout so it never clips the snout or bottom UV edge.
+      drawOpenGiggleMouth(ctx, x, Math.max(y, 388), Math.min(halfW, 92), Math.min(depth, 94));
+      return;
+    }
+    drawOpenGiggleMouth(ctx, x, y, halfW, depth);
+  };
 
   const drawClosedSmile = (x: number, y: number, halfW: number, amp: number, lw = 18) => {
     if (hasBeak) return;
+    if (hasSnout) {
+      // Adorable compact asymmetrical piggy grin tucked cleanly below the 3D oval snout!
+      ctx.save();
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = lw * 0.96;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      ctx.moveTo(x - halfW * 0.44, y + 6);
+      ctx.quadraticCurveTo(x + halfW * 0.14, y + amp * 1.15, x + halfW * 0.56, y - 14);
+      ctx.stroke();
+      ctx.restore();
+      return;
+    }
+    if (faceStyle.capybaraSnout) {
+      drawCapybaraNostrils(ctx, x, y);
+      ctx.save();
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = lw * 0.92;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(x - halfW * 0.54, y + 6);
+      ctx.quadraticCurveTo(x - halfW * 0.24, y + 18, x, y - 4);
+      ctx.quadraticCurveTo(x + halfW * 0.24, y + 18, x + halfW * 0.54, y + 6);
+      ctx.stroke();
+      ctx.restore();
+      return;
+    }
     if (faceStyle.mouthKind === 'cat' || faceStyle.mouthKind === 'canine' || faceStyle.mouthKind === 'panda_smile') {
       // Crisp cute Mashimaro `ω` / `w` mammal smile anchored directly below nose!
       ctx.save();
@@ -650,7 +719,7 @@ export function renderAxolotlFaceCanvas(
     ctx.lineTo(atkEyeRx - 60, eyeY - 24);
     ctx.stroke();
     if (!hasBeak) {
-      drawOpenGiggleMouth(ctx, cx - 10, mouthY - 48, 152, 260);
+      drawOpenMouth(cx - 10, mouthY - 48, 152, 260);
       drawSpeciesNose(ctx, cx - 10, mouthY - 70, faceStyle);
     }
   } else if (expression === 'cheer' || expression === 'ecstatic_joy') {
@@ -659,7 +728,7 @@ export function renderAxolotlFaceCanvas(
     drawChevronEye(ctx, eyeLx + 14, eyeY - 2, 1, 76, 46, 21, eyeInk);
     drawChevronEye(ctx, eyeRx - 14, eyeY - 2, -1, 76, 46, 21, eyeInk);
     if (!hasBeak) {
-      drawOpenGiggleMouth(ctx, cx, mouthY - 28, 136, 192);
+      drawOpenMouth(cx, mouthY - 28, 136, 192);
       drawSpeciesNose(ctx, cx, mouthY - 58, faceStyle);
     }
   } else if (expression === 'hurt' || expression === 'pain_wince') {
@@ -799,7 +868,7 @@ export function renderAxolotlFaceCanvas(
     ctx.lineTo(eyeRx - 68, eyeY - 40);
     ctx.stroke();
     if (!hasBeak) {
-      drawOpenGiggleMouth(ctx, cx, mouthY - 34, 134, 198);
+      drawOpenMouth(cx, mouthY - 34, 134, 198);
       drawSpeciesNose(ctx, cx, mouthY - 60, faceStyle);
     }
   } else if (expression === 'counter_parry') {
@@ -817,7 +886,7 @@ export function renderAxolotlFaceCanvas(
     ctx.lineTo(eyeRx - 68, eyeY - 56);
     ctx.stroke();
     if (!hasBeak) {
-      drawOpenGiggleMouth(ctx, cx, mouthY - 24, 124, 168);
+      drawOpenMouth(cx, mouthY - 24, 124, 168);
       drawSpeciesNose(ctx, cx, mouthY - 56, faceStyle);
     }
   } else if (expression === 'shield_block') {
@@ -946,7 +1015,7 @@ export function renderAxolotlFaceCanvas(
     drawStarShape(ctx, eyeLx + 8, eyeY - 2, 82, 36, GOLD_STAR, INK, 13);
     drawStarShape(ctx, eyeRx - 8, eyeY - 2, 82, 36, GOLD_STAR, INK, 13);
     if (!hasBeak) {
-      drawOpenGiggleMouth(ctx, cx, mouthY - 30, 146, 214);
+      drawOpenMouth(cx, mouthY - 30, 146, 214);
       drawSpeciesNose(ctx, cx, mouthY - 58, faceStyle);
     }
   } else if (expression === 'aha_hint') {
@@ -978,7 +1047,7 @@ export function renderAxolotlFaceCanvas(
     drawHappyArcEye(ctx, eyeLx + 12, eyeY + 2, 74, 54, 22, eyeInk);
     drawHappyArcEye(ctx, eyeRx - 12, eyeY + 2, 74, 54, 22, eyeInk);
     if (!hasBeak) {
-      drawOpenGiggleMouth(ctx, cx, mouthY - 22, 128, 172);
+      drawOpenMouth(cx, mouthY - 22, 128, 172);
       drawSpeciesNose(ctx, cx, mouthY - 56, faceStyle);
     }
     drawSparkle4(ctx, eyeLx - 94, eyeY - 76, 26, GOLD_STAR);

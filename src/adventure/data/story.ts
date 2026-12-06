@@ -73,12 +73,12 @@ export const STORY_CAPTIVE_FRIENDS: readonly CharacterName[] = [
 /** Later-campaign caged friends rescued via Golden Keys across Worlds 3–5 (`key-6..key-13`). */
 export const STORY_LATE_CAPTIVE_FRIENDS: readonly CharacterName[] = [
   'Cairn Turtle',
-  'Cinder Drake',
-  'Prism Frog',
+  'Ember Tiger',
+  'Plump Pig',
   'Bandit Raccoon',
-  'Mimic Octopus',
-  'Storm Jellyfish',
-  'Snap Viper',
+  'Crafty Platypus',
+  'Chill Capybara',
+  'Sleepy Sloth',
   'March Hare',
 ] as const;
 

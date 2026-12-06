@@ -689,10 +689,10 @@ describe('CoopRoom reconnect SNAPSHOT resilience & SQLite alarm cleanup', () => 
   it('supports all 14+ fighters and completes full 3-Act multi-battle runs without stale fight leaks or INVALID_PHASE Continue locks', async () => {
     const { code } = await createRoomViaHttp();
 
-    // Connect with a non-OG fighter via WS query string
-    const host = await connectClient(code, 'p_host', 'Drake', { fighter: 'Cinder Drake' });
+    // Connect with a non-OG fighter via WS query string (and verify legacy 'Cinder Drake' normalizes to 'Ember Tiger')
+    const host = await connectClient(code, 'p_host', 'Tiger', { fighter: 'Cinder Drake' });
     const hostSnap0 = await host.nextMessage('SNAPSHOT');
-    expect(hostSnap0.snapshot.players[0].fighter).toBe('Cinder Drake');
+    expect(hostSnap0.snapshot.players[0].fighter).toBe('Ember Tiger');
 
     // Connect with legacy alias -> normalized to Axolotl
     const guest = await connectClient(code, 'p_guest', 'Axi', { fighter: 'Pelican' });
@@ -715,13 +715,13 @@ describe('CoopRoom reconnect SNAPSHOT resilience & SQLite alarm cleanup', () => 
     );
     expect(futureSnap.type).toBe('SNAPSHOT');
 
-    // Set final pair (Cinder Drake + March Hare) and launch climb
-    host.send({ type: 'UPDATE_LOBBY', fighter: 'Cinder Drake', ready: true });
+    // Set final pair (Ember Tiger + March Hare) and launch climb
+    host.send({ type: 'UPDATE_LOBBY', fighter: 'Ember Tiger', ready: true });
     guest.send({ type: 'UPDATE_LOBBY', fighter: 'March Hare', ready: true });
     await host.waitFor(
       m =>
         m.type === 'SNAPSHOT' &&
-        m.snapshot.players[0]?.fighter === 'Cinder Drake' &&
+        m.snapshot.players[0]?.fighter === 'Ember Tiger' &&
         m.snapshot.players[1]?.fighter === 'March Hare' &&
         m.snapshot.players.every(p => p.ready),
     );

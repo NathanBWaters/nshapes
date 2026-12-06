@@ -15,12 +15,12 @@ export const CANONICAL_FIGHTER_LIST = [
   'Axolotl',
   'Panda',
   'Cairn Turtle',
-  'Cinder Drake',
-  'Prism Frog',
+  'Ember Tiger',
+  'Plump Pig',
   'Bandit Raccoon',
-  'Mimic Octopus',
-  'Storm Jellyfish',
-  'Snap Viper',
+  'Crafty Platypus',
+  'Chill Capybara',
+  'Sleepy Sloth',
   'March Hare',
 ] as const;
 
@@ -30,7 +30,20 @@ export type CanonicalFighterName = (typeof CANONICAL_FIGHTER_LIST)[number];
 export const LEGACY_FIGHTER_NAME_MAP: Readonly<Record<string, CanonicalFighterName>> = {
   Badger: 'Panda',
   Pelican: 'Axolotl',
+  'Cinder Drake': 'Ember Tiger',
+  'Prism Frog': 'Plump Pig',
+  'Mimic Octopus': 'Crafty Platypus',
+  'Storm Jellyfish': 'Chill Capybara',
+  'Snap Viper': 'Sleepy Sloth',
 };
+
+const LEGACY_FIGHTER_NAME_LOWER_MAP: Readonly<Record<string, CanonicalFighterName>> =
+  Object.fromEntries(
+    Object.entries(LEGACY_FIGHTER_NAME_MAP).map(([legacy, canonical]) => [
+      legacy.toLowerCase(),
+      canonical,
+    ])
+  );
 
 export const CANONICAL_FIGHTER_SET: ReadonlySet<string> = new Set(CANONICAL_FIGHTER_LIST);
 
@@ -41,8 +54,11 @@ export function isCanonicalFighterName(v: unknown): v is CanonicalFighterName {
 
 /**
  * Normalize a fighter name into a canonical `CanonicalFighterName`, handling
- * legacy aliases (`'Badger'` -> `'Panda'`, `'Pelican'` -> `'Axolotl'`) and
- * case-insensitive matches. Returns `undefined` if unrecognized.
+ * legacy aliases (`'Badger'` -> `'Panda'`, `'Pelican'` -> `'Axolotl'`,
+ * `'Cinder Drake'` -> `'Ember Tiger'`, `'Prism Frog'` -> `'Plump Pig'`,
+ * `'Mimic Octopus'` -> `'Crafty Platypus'`, `'Storm Jellyfish'` -> `'Chill Capybara'`,
+ * `'Snap Viper'` -> `'Sleepy Sloth'`) and case-insensitive matches.
+ * Returns `undefined` if unrecognized.
  */
 export function normalizeCanonicalFighterName(v: unknown): CanonicalFighterName | undefined {
   if (typeof v !== 'string') return undefined;
@@ -51,8 +67,7 @@ export function normalizeCanonicalFighterName(v: unknown): CanonicalFighterName 
   if (CANONICAL_FIGHTER_SET.has(trimmed)) return trimmed as CanonicalFighterName;
   if (trimmed in LEGACY_FIGHTER_NAME_MAP) return LEGACY_FIGHTER_NAME_MAP[trimmed];
   const lower = trimmed.toLowerCase();
-  if (lower === 'badger') return 'Panda';
-  if (lower === 'pelican') return 'Axolotl';
+  if (lower in LEGACY_FIGHTER_NAME_LOWER_MAP) return LEGACY_FIGHTER_NAME_LOWER_MAP[lower];
   for (const canonical of CANONICAL_FIGHTER_LIST) {
     if (canonical.toLowerCase() === lower) return canonical;
   }

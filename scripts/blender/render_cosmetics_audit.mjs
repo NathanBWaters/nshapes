@@ -281,14 +281,14 @@ async function main() {
     const stressCombos = [
       { charId: 'axolotl', eq: { hat: 'propeller_beanie', eyewear: 'heart_glasses', neck: 'star_bandana', outfit: 'cozy_hoodie', cape: 'fairy_wings', prop: 'lollipop' } },
       { charId: 'orange_tabby', eq: { hat: 'ribbed_knit_beanie', eyewear: 'cool_shades', neck: 'red_bell_collar', outfit: 'rainbow_sweater', cape: 'cozy_scarf_tails', prop: 'foam_finger' } },
-      { charId: 'panda', eq: { hat: 'explorer_cap', eyewear: 'scholar_glasses', neck: 'explorer_neckerchief', outfit: 'explorer_vest', cape: 'star_backpack', prop: 'champion_trophy' } },
       { charId: 'emperor_penguin', eq: { hat: 'tiny_top_hat', eyewear: 'monocle', neck: 'dapper_bowtie', outfit: 'dapper_tuxedo', cape: 'hero_cape', prop: 'magic_wand' } },
       { charId: 'cairn_turtle', eq: { hat: 'viking_helm', eyewear: 'pixel_shades', neck: 'striped_fringe_scarf', outfit: 'knight_tunic', cape: 'jet_pack', prop: 'champion_trophy' } },
-      { charId: 'cinder_drake', eq: { hat: 'royal_crown', eyewear: 'cyber_visor', neck: 'chunky_knit_muffler', outfit: 'pirate_vest', cape: 'hero_cape', prop: 'rubber_chicken' } },
+      { charId: 'ember_tiger', eq: { hat: 'royal_crown', eyewear: 'cool_shades', neck: 'striped_fringe_scarf', outfit: 'pirate_vest', cape: 'hero_cape', prop: 'rubber_chicken' } },
+      { charId: 'plump_pig', eq: { hat: 'frog_bucket_hat', eyewear: 'heart_glasses', neck: 'star_bandana', outfit: 'rainbow_sweater', cape: 'fairy_wings', prop: 'lollipop' } },
+      { charId: 'crafty_platypus', eq: { hat: 'tiny_green_fedora', eyewear: 'monocle', neck: 'dapper_bowtie', outfit: 'explorer_vest', cape: 'star_backpack', prop: 'magic_wand' } },
+      { charId: 'chill_capybara', eq: { hat: 'golden_halo', eyewear: 'cool_shades', neck: 'chunky_knit_muffler', outfit: 'cozy_hoodie', cape: 'angel_wings', prop: 'foam_finger' } },
+      { charId: 'sleepy_sloth', eq: { hat: 'ribbed_knit_beanie', eyewear: 'scholar_glasses', neck: 'striped_fringe_scarf', outfit: 'wizard_robe', cape: 'cozy_scarf_tails', prop: 'champion_trophy' } },
       { charId: 'march_hare', eq: { hat: 'wizard_hat', eyewear: 'starburst_shades', neck: 'star_bandana', outfit: 'wizard_robe', cape: 'angel_wings', prop: 'magic_wand' } },
-      { charId: 'prism_frog', eq: { hat: 'frog_bucket_hat', eyewear: 'cool_shades', neck: 'red_bell_collar', outfit: 'ninja_gi', cape: 'fairy_wings', prop: 'lollipop' } },
-      { charId: 'storm_jellyfish', eq: { hat: 'golden_halo', eyewear: 'cyber_visor', neck: 'dapper_bowtie', outfit: 'astronaut_suit', cape: 'jet_pack', prop: 'foam_finger' } },
-      { charId: 'bandit_raccoon', eq: { hat: 'cowboy_hat', eyewear: 'pixel_shades', neck: 'star_bandana', outfit: 'explorer_vest', cape: 'star_backpack', prop: 'rubber_chicken' } },
     ];
     {
       const tiles = [];

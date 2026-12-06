@@ -25,12 +25,12 @@ export const FIGHTER_VOICE_IDS: readonly FighterVoiceId[] = [
   'Corgi',
   'Axolotl',
   'Cairn Turtle',
-  'Cinder Drake',
-  'Prism Frog',
+  'Ember Tiger',
+  'Plump Pig',
   'Bandit Raccoon',
-  'Mimic Octopus',
-  'Storm Jellyfish',
-  'Snap Viper',
+  'Crafty Platypus',
+  'Chill Capybara',
+  'Sleepy Sloth',
   'March Hare',
 ];
 
@@ -103,18 +103,18 @@ export const FIGHTER_VOICE_META: Record<FighterVoiceId, FighterVoiceMeta> = {
     secondary: 'taiko',
     pan: -0.2,
   },
-  'Cinder Drake': {
-    id: 'Cinder Drake',
-    label: 'Cinder Drake',
-    summary: 'Fiery baby-dragon puff & ember crackle (brass + crackle)',
+  'Ember Tiger': {
+    id: 'Ember Tiger',
+    label: 'Ember Tiger',
+    summary: 'Warm tiger growl-puff & ember crackle (brass + crackle)',
     primaryInst: 'brass',
     secondary: 'crackle',
     pan: 0.22,
   },
-  'Prism Frog': {
-    id: 'Prism Frog',
-    label: 'Prism Frog',
-    summary: 'Crisp ascending chromatic ribbit-chime (kalimba + glock)',
+  'Plump Pig': {
+    id: 'Plump Pig',
+    label: 'Plump Pig',
+    summary: 'Bouncy rosy snort-chime (kalimba + glock)',
     primaryInst: 'kalimba',
     secondary: 'glock',
     pan: -0.24,
@@ -127,26 +127,26 @@ export const FIGHTER_VOICE_META: Record<FighterVoiceId, FighterVoiceMeta> = {
     secondary: 'pizz',
     pan: 0.25,
   },
-  'Mimic Octopus': {
-    id: 'Mimic Octopus',
-    label: 'Mimic Octopus',
-    summary: 'Slinky aquatic ink-glide & shell shimmer (theremin + harp)',
+  'Crafty Platypus': {
+    id: 'Crafty Platypus',
+    label: 'Crafty Platypus',
+    summary: 'Quirky bill-chatter & river shimmer (theremin + harp)',
     primaryInst: 'theremin',
     secondary: 'harp',
     pan: -0.21,
   },
-  'Storm Jellyfish': {
-    id: 'Storm Jellyfish',
-    label: 'Storm Jellyfish',
-    summary: 'Crackling voltaic arc & resonant chime (saw + bell)',
+  'Chill Capybara': {
+    id: 'Chill Capybara',
+    label: 'Chill Capybara',
+    summary: 'Serene electric hum & zen chime (saw + bell)',
     primaryInst: 'saw',
     secondary: 'bell',
     pan: 0.21,
   },
-  'Snap Viper': {
-    id: 'Snap Viper',
-    label: 'Snap Viper',
-    summary: 'Taut coiled fang-snap & strike (pluck + rim)',
+  'Sleepy Sloth': {
+    id: 'Sleepy Sloth',
+    label: 'Sleepy Sloth',
+    summary: 'Soft drowsy sigh & sudden claw snap (pluck + rim)',
     primaryInst: 'pluck',
     secondary: 'rim',
     pan: -0.23,
@@ -308,7 +308,7 @@ export const playFighterVoice = (
       note(pInst, stoneRoot, c.t + 0.008, 0.105, { ...opt, vol: 0.4 * g, slideTo: stoneTo });
       return true;
     }
-    case 'Cinder Drake': {
+    case 'Ember Tiger': {
       const puffStart = f(isHurt ? 2 : 0, 3);
       const puffEnd = isHurt ? (pack ? f(-3, 3) : semi(puffStart, -3)) : f(isCheer ? 7 : 4, 3);
       note(pInst, puffStart, c.t, 0.098, { ...opt, vol: 0.96 * g, slideTo: puffEnd });
@@ -336,7 +336,7 @@ export const playFighterVoice = (
       }
       return true;
     }
-    case 'Prism Frog': {
+    case 'Plump Pig': {
       const r1 = f(isHurt ? 4 : 0, 4);
       const r2 = f(isHurt ? (pack ? 2 : 1) : isCheer ? 7 : 4, 4);
       const sparkle = f(isHurt ? 0 : isCheer ? 9 : 7, 4);
@@ -357,7 +357,7 @@ export const playFighterVoice = (
       note(pInst, chitter, c.t + 0.04, 0.078, { ...opt, vol: 0.74 * g, slideTo: bendTo });
       return true;
     }
-    case 'Mimic Octopus': {
+    case 'Crafty Platypus': {
       const inkStart = f(isHurt ? 4 : 2, 4);
       const inkEnd = pack
         ? f(isHurt ? 0 : isCheer ? 9 : 4, 4)
@@ -367,7 +367,7 @@ export const playFighterVoice = (
       else note(sVoice, f(isHurt ? 0 : isCheer ? 7 : 4, 5), c.t + 0.028, 0.082, { ...opt, vol: 0.62 * g });
       return true;
     }
-    case 'Storm Jellyfish': {
+    case 'Chill Capybara': {
       const arcStart = f(isHurt ? 4 : 2, 4);
       const arcEnd = pack
         ? f(isHurt ? 0 : isCheer ? 7 : 4, 4)
@@ -377,7 +377,7 @@ export const playFighterVoice = (
       else note(sVoice, f(isHurt ? 0 : isCheer ? 9 : 7, 4), c.t + 0.034, 0.105, { ...opt, vol: 0.9 * g });
       return true;
     }
-    case 'Snap Viper': {
+    case 'Sleepy Sloth': {
       const fangStart = f(isCheer ? 7 : 4, 4);
       const fangEnd = pack
         ? f(isHurt ? 0 : isCheer ? 9 : 2, 4)

@@ -16,6 +16,10 @@ import Badger from '../../assets/icons/caro-asercion/badger.svg';
 import BarnOwl from '../../assets/icons/caro-asercion/barn-owl.svg';
 import Hedgehog from '../../assets/icons/caro-asercion/hedgehog.svg';
 import Sloth from '../../assets/icons/caro-asercion/sloth.svg';
+import TigerHead from '../../assets/icons/delapouite/tiger-head.svg';
+import PigFace from '../../assets/icons/lorc/pig-face.svg';
+import Platypus from '../../assets/icons/ui/platypus.svg';
+import Capybara from '../../assets/icons/caro-asercion/capybara.svg';
 
 import JumpingDog from '../../assets/icons/delapouite/jumping-dog.svg';
 import Jellyfish from '../../assets/icons/lorc/jellyfish.svg';
@@ -415,6 +419,10 @@ const ICON_REGISTRY = {
   'caro-asercion/barn-owl': BarnOwl,
   'caro-asercion/hedgehog': Hedgehog,
   'caro-asercion/sloth': Sloth,
+  'delapouite/tiger-head': TigerHead,
+  'lorc/pig-face': PigFace,
+  'ui/platypus': Platypus,
+  'caro-asercion/capybara': Capybara,
 
   'delapouite/jumping-dog': JumpingDog,
   'lorc/jellyfish': Jellyfish,

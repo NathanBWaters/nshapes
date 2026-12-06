@@ -279,12 +279,17 @@ describe('Free Wardrobe Store, Persistence, Legacy Migration & StyleStoreModal',
       expect(WardrobeStorage.get('Axolotl').favoriteEmoteId).toBeNull();
     });
 
-    it('migrates legacy persisted badger -> panda and pelican -> axolotl wardrobe loadouts cleanly', () => {
+    it('migrates legacy persisted badger -> panda, pelican -> axolotl, and swapped 5-fighter wardrobe loadouts cleanly', () => {
       storage.set(
         WARDROBE_STORAGE_KEY,
         JSON.stringify({
           badger: { hat: 'explorer_cap', neck: 'explorer_neckerchief', eyeStyle: 'star_eyes' },
           pelican: { eyewear: EYEWEAR[0].id, favoriteEmoteId: EMOTES[0].id },
+          cinder_drake: { hat: 'royal_crown' },
+          prism_frog: { neck: 'star_bandana' },
+          mimic_octopus: { hat: 'tiny_green_fedora' },
+          storm_jellyfish: { hat: 'golden_halo' },
+          snap_viper: { eyewear: 'scholar_glasses' },
         })
       );
 
@@ -294,6 +299,11 @@ describe('Free Wardrobe Store, Persistence, Legacy Migration & StyleStoreModal',
       expect(migrated.panda.eyeStyle).toBe('star_eyes');
       expect(migrated.axolotl.eyewear).toBe(EYEWEAR[0].id);
       expect(migrated.axolotl.favoriteEmoteId).toBe(EMOTES[0].id);
+      expect(migrated.ember_tiger.hat).toBe('royal_crown');
+      expect(migrated.plump_pig.neck).toBe('star_bandana');
+      expect(migrated.crafty_platypus.hat).toBe('tiny_green_fedora');
+      expect(migrated.chill_capybara.hat).toBe('golden_halo');
+      expect(migrated.sleepy_sloth.eyewear).toBe('scholar_glasses');
 
       // Canonical non-empty panda entry takes precedence over legacy badger entry
       storage.set(
@@ -560,10 +570,10 @@ describe('Free Wardrobe Store, Persistence, Legacy Migration & StyleStoreModal',
       expect(view.getByTestId('style-store-3d-axolotl')).toBeTruthy();
       expect(view.getByTestId('style-store-3d-anim-bar')).toBeTruthy();
 
-      // Switch fighters freely while in 3D mode (Orange Tabby -> Cinder Drake -> Panda -> Axolotl)
-      fireEvent.press(view.getByTestId('style-store-char-cinder_drake'));
+      // Switch fighters freely while in 3D mode (Orange Tabby -> Ember Tiger -> Panda -> Axolotl)
+      fireEvent.press(view.getByTestId('style-store-char-ember_tiger'));
       expect(view.getByTestId('style-store-3d-axolotl')).toBeTruthy();
-      expect(view.getByText(/3D Cinder Drake/)).toBeTruthy();
+      expect(view.getByText(/3D Ember Tiger/)).toBeTruthy();
 
       fireEvent.press(view.getByTestId('style-store-char-panda'));
       expect(view.getByTestId('style-store-3d-axolotl')).toBeTruthy();

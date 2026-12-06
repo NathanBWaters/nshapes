@@ -958,12 +958,12 @@ const SPECIES_CODE: Readonly<Record<RigCharacterId, number>> = {
   corgi: 4,
   axolotl: 5,
   cairn_turtle: 6,
-  cinder_drake: 7,
-  prism_frog: 8,
+  ember_tiger: 7,
+  plump_pig: 8,
   bandit_raccoon: 9,
-  mimic_octopus: 10,
-  storm_jellyfish: 11,
-  snap_viper: 12,
+  crafty_platypus: 10,
+  chill_capybara: 11,
+  sleepy_sloth: 12,
   march_hare: 13,
 };
 
@@ -2841,22 +2841,23 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
                   idleArmLRot = -14 * env;
                   idleArmRRot = 14 * env;
                 } else if (speciesCode === 7) {
-                  // Cinder Drake proud ember chest puff & wing flutter!
-                  idleBodySy = 1 + 0.08 * env;
-                  idleHeadPitch = -0.24 * env;
-                  idleMouthOpen = Math.max(0, Math.sin(u * Math.PI) * 0.55);
-                  idleArmLRot = 36 * env;
-                  idleArmRRot = -36 * env;
-                  idleEarLBonus -= 6 * env;
-                  idleEarRBonus += 6 * env;
+                  // Ember Tiger proud chest puff, ear perk & prowling stretch!
+                  idleBodySy = 1 + 0.06 * env;
+                  idleHeadPitch = -0.18 * env;
+                  idleMouthOpen = Math.max(0, Math.sin(u * Math.PI) * 0.42);
+                  idleArmLRot = 24 * env;
+                  idleArmRRot = -24 * env;
+                  idleEarLBonus -= 8 * env;
+                  idleEarRBonus += 8 * env;
                 } else if (speciesCode === 8) {
-                  // Prism Frog springy croak double-hop!
-                  const fHop = Math.abs(Math.sin(u * TAU));
-                  idleBodyTy = -3.8 * fHop;
-                  idleBodySy = 1 + (fHop - 0.35) * 0.12;
+                  // Plump Pig joyful piggy bounce & floppy-ear wiggle!
+                  const sHop = Math.sin(u * Math.PI);
+                  const hop = sHop * sHop;
+                  idleBodyTy = -2.2 * hop;
+                  idleBodySy = 1 + (hop - 0.35) * 0.1;
                   idleCheekLift = 1.4 * env;
-                  idleArmLRot = 34 * fHop;
-                  idleArmRRot = -34 * fHop;
+                  idleEarLBonus += Math.sin(u * TAU * 2) * 14 * env;
+                  idleEarRBonus -= Math.sin(u * TAU * 2 + 0.6) * 14 * env;
                 } else if (speciesCode === 9) {
                   // Bandit Raccoon sneaky heist glance & mischievous paw-rub!
                   idleHeadYaw = Math.sin(u * TAU) * 0.34;
@@ -2866,31 +2867,26 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
                   idleForeRRot = -24 * Math.sin(u * TAU * 2) * env;
                   idleEarLBonus += Math.sin(u * TAU * 2) * 14;
                 } else if (speciesCode === 10) {
-                  // Mimic Octopus three-shell sleight-of-hand tentacle flourish!
+                  // Crafty Platypus playful flipper paddle & curious head-tilt!
                   const wL = Math.sin(u * TAU * 2);
-                  const wR = Math.sin(u * TAU * 2 - 1.2);
-                  idleArmLRot = 38 * wL * env;
-                  idleForeLRot = -26 * wR * env;
-                  idleArmRRot = -38 * wR * env;
-                  idleForeRRot = 26 * wL * env;
-                  idleBodyYaw = Math.sin(u * TAU) * 0.25;
-                  idleEarLBonus += wL * 14 * env;
-                  idleEarRBonus -= wR * 14 * env;
+                  const wR = Math.sin(u * TAU * 2 - 1.1);
+                  idleArmLRot = 28 * wL * env;
+                  idleForeLRot = -20 * wR * env;
+                  idleArmRRot = -28 * wR * env;
+                  idleForeRRot = 20 * wL * env;
+                  idleHeadRot = Math.sin(u * TAU) * 5.2 * env;
                 } else if (speciesCode === 11) {
-                  // Storm Jellyfish bioluminescent bell hover-pulse!
-                  const pulse = Math.sin(u * TAU);
-                  idleBodyTy = -3.8 * env + pulse * 0.9;
-                  idleBodySy = 1 - pulse * 0.09 * env;
-                  idleEarLBonus += Math.sin(u * TAU * 2) * 15 * env;
-                  idleEarRBonus -= Math.sin(u * TAU * 2 - 0.9) * 15 * env;
-                  idleArmLRot = 28 * env;
-                  idleArmRRot = -28 * env;
+                  // Chill Capybara grounded serene deep breath & peaceful tiny-ear wiggle!
+                  idleBodySy = 1 + 0.045 * env;
+                  idleBodyRot = Math.sin(u * TAU) * 2.2 * env;
+                  idleEarLBonus += Math.sin(u * TAU * 2) * 8 * env;
+                  idleEarRBonus -= Math.sin(u * TAU * 2 + 0.5) * 8 * env;
                 } else if (speciesCode === 12) {
-                  // Snap Viper coiled ambush S-sway!
-                  idleBodySy = 1 - 0.07 * env;
-                  idleBodyTx = Math.sin(u * TAU * 1.5) * 2.2 * env;
-                  idleHeadRot = -Math.sin(u * TAU * 1.5) * 5.5 * env;
-                  idleHeadYaw = Math.sin(u * TAU) * 0.28;
+                  // Sleepy Sloth cozy drowsy nod & slow comfy sway!
+                  idleBodySy = 1 - 0.04 * env;
+                  idleHeadPitch = 0.24 * env;
+                  idleHeadRot = Math.sin(u * TAU) * 4.2 * env;
+                  idleBodyRot = Math.sin(u * TAU) * 2.0 * env;
                 } else if (speciesCode === 13) {
                   // March Hare 4/4 beat-pocket bounce & tall-ear conductor bob!
                   const beat = Math.abs(Math.sin(u * TAU * 1.5));
@@ -3083,44 +3079,43 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
             buf[3] /= shellBreath;
             buf[47] += Math.sin(wPhase * 0.8) * 5.5 * idleScale;
           } else if (speciesCode === 7) {
-            // Cinder Drake: lively crackling flame-tail flicker & feisty chest bob
-            buf[47] += (Math.sin(wPhase * 1.35) * 10.5 + Math.sin(2.6 * wPhase) * 5.0) * idleScale;
-            buf[1] += -Math.abs(Math.sin(bPhase)) * 0.65 * idleScale;
+            // Ember Tiger: proud prowling striped-tail swish & subtle ear perk
+            buf[47] += (Math.sin(wPhase * 1.25) * 11.5 + Math.sin(2.4 * wPhase) * 4.0) * idleScale;
+            buf[52] += Math.sin(bPhase * 1.3) * 3.5 * idleScale;
+            buf[57] -= Math.sin(bPhase * 1.3 + 0.7) * 3.5 * idleScale;
           } else if (speciesCode === 8) {
-            // Prism Frog: bouncy throat-sac squash & eager lilypad readiness
-            const croakSy = 1 + Math.sin(bPhase * 1.4) * 0.024 * idleScale;
-            buf[4] *= croakSy;
-            buf[3] /= croakSy;
-            buf[1] += -Math.abs(Math.sin(bPhase)) * 0.85 * idleScale;
+            // Plump Pig: cozy bouncy belly jiggle, floppy ear bob & curly tail boing
+            const pigSy = 1 + Math.sin(bPhase * 1.3) * 0.022 * idleScale;
+            buf[4] *= pigSy;
+            buf[3] /= pigSy;
+            buf[52] += Math.sin(bPhase * 1.5) * 5.5 * idleScale;
+            buf[57] -= Math.sin(bPhase * 1.5 + 0.4) * 5.5 * idleScale;
+            buf[47] += Math.sin(wPhase * 1.6) * 12.0 * idleScale;
           } else if (speciesCode === 9) {
             // Bandit Raccoon: bouncy ringed-tail swish & curious ear micro-twitches
             buf[47] += (Math.sin(wPhase * 1.25) * 11.0 + Math.sin(2 * wPhase - 0.6) * 5.5) * idleScale;
             buf[52] += Math.sin(bPhase * 1.6) * 4.5 * idleScale;
             buf[57] -= Math.sin(bPhase * 1.6 + 0.8) * 4.5 * idleScale;
           } else if (speciesCode === 10) {
-            // Mimic Octopus: fluid undulating mantle flaps & curling tentacle wave
-            const waveL = Math.sin(bPhase * 1.3);
-            const waveR = Math.sin(bPhase * 1.3 - 1.15);
-            buf[52] += waveL * 8.5 * idleScale;
-            buf[57] -= waveR * 8.5 * idleScale;
-            buf[17] += waveL * 6.5 * idleScale;
-            buf[27] -= waveR * 6.5 * idleScale;
-            buf[47] += Math.sin(wPhase * 1.2) * 11.5 * idleScale;
+            // Crafty Platypus: playful flipper sway & flat beaver-tail paddle
+            const waveL = Math.sin(bPhase * 1.25);
+            const waveR = Math.sin(bPhase * 1.25 - 1.0);
+            buf[17] += waveL * 5.0 * idleScale;
+            buf[27] -= waveR * 5.0 * idleScale;
+            buf[47] += Math.sin(wPhase * 1.15) * 10.5 * idleScale;
           } else if (speciesCode === 11) {
-            // Storm Jellyfish: weightless bell-propulsion hover & rippling frills
-            const jPulse = Math.sin(bPhase * 1.2);
-            const jSy = 1 - jPulse * 0.025 * idleScale;
-            buf[1] += (-1.3 + Math.sin(bPhase * 1.2 - 0.5) * 1.9) * idleScale;
-            buf[4] *= jSy;
-            buf[3] /= jSy;
-            buf[52] += Math.sin(bPhase * 1.4) * 10.0 * idleScale;
-            buf[57] -= Math.sin(bPhase * 1.4 - 1.0) * 10.0 * idleScale;
-            buf[47] += Math.sin(wPhase * 1.3) * 13.0 * idleScale;
+            // Chill Capybara: grounded ultra-serene zen breathing & tiny ear stillness
+            const zenSy = 1 + Math.sin(bPhase * 0.7) * 0.014 * idleScale;
+            buf[7] += swaySin * 1.1 * idleScale;
+            buf[4] *= zenSy;
+            buf[3] /= zenSy;
           } else if (speciesCode === 12) {
-            // Snap Viper: hypnotic coiled counter-sway & rapid amber-rattle buzz
-            buf[7] += Math.sin(bPhase * 1.1) * 2.4 * idleScale;
-            buf[12] -= Math.sin(bPhase * 1.1 - 0.4) * 2.8 * idleScale;
-            buf[47] += (Math.sin(wPhase * 2.6) * 12.5 + Math.sin(wPhase * 5.2) * 4.5) * idleScale;
+            // Sleepy Sloth: gentle slow drowsy sway & cozy breath settle
+            const slothSy = 1 + Math.sin(bPhase * 0.65) * 0.015 * idleScale;
+            buf[7] += Math.sin(bPhase * 0.7) * 1.6 * idleScale;
+            buf[12] += Math.sin(bPhase * 0.7 - 0.5) * 2.2 * idleScale;
+            buf[4] *= slothSy;
+            buf[3] /= slothSy;
           } else if (speciesCode === 13) {
             // March Hare: crisp 4/4 tempo ear bob & lively cotton-tail twitch
             const hBeat = Math.abs(Math.sin(bPhase * 1.25));

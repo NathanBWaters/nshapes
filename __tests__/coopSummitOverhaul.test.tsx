@@ -894,7 +894,7 @@ describe('6. Summit Progression, Economy & 1-Act Pacing Overhaul', () => {
   });
 
   it('grants Evolutions ONLY from Elites (never Skirmishes, Bosses, or Shops) and supports $150 Evolution Reroll', () => {
-    const base = grantSpireWeapon(grantSpireWeapon(createSpireRun('Cinder Drake', 0, 1111), 'war-drum', 2), 'snowball', 2);
+    const base = grantSpireWeapon(grantSpireWeapon(createSpireRun('Ember Tiger', 0, 1111), 'war-drum', 2), 'snowball', 2);
     const dummyWin = {
       ...createRun(getLevel('1-7'), createNewSave(), { seed: 5 }),
       status: 'won' as const,

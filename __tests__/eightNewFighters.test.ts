@@ -4,12 +4,12 @@
  *
  * Covers every combat mechanic, edge case, anti-soft-lock safeguard, and guardrail:
  *  1. Cairn Turtle    (`living_monument`)
- *  2. Cinder Drake    (`crucible_blaze`)
- *  3. Prism Frog      (`chromatic_ladder`)
+ *  2. Ember Tiger     (`crucible_blaze`)
+ *  3. Plump Pig       (`chromatic_ladder`)
  *  4. Bandit Raccoon  (`counterfeit_stamp`)
- *  5. Mimic Octopus   (`three_shell_finale`)
- *  6. Storm Jellyfish (`voltaic_storm`)
- *  7. Snap Viper      (`coiled_ambush`)
+ *  5. Crafty Platypus (`three_shell_finale`)
+ *  6. Chill Capybara  (`voltaic_storm`)
+ *  7. Sleepy Sloth    (`coiled_ambush`)
  *  8. March Hare      (`four_four_pocket`)
  *  9. Cross-system integrity: Map Keys (`key-6..key-13`), Save Migration,
  *     Co-Op allowlist, 14 Mashimaro Rigs (`validateCharacterSockets`), and
@@ -67,12 +67,12 @@ import {
 
 const NEW_EIGHT_FIGHTERS: readonly CharacterName[] = [
   'Cairn Turtle',
-  'Cinder Drake',
-  'Prism Frog',
+  'Ember Tiger',
+  'Plump Pig',
   'Bandit Raccoon',
-  'Mimic Octopus',
-  'Storm Jellyfish',
-  'Snap Viper',
+  'Crafty Platypus',
+  'Chill Capybara',
+  'Sleepy Sloth',
   'March Hare',
 ];
 
@@ -289,13 +289,13 @@ describe('1. Cairn Turtle (living_monument)', () => {
   });
 });
 
-// ─── 2. Cinder Drake ────────────────────────────────────────────────────────
+// ─── 2. Ember Tiger ─────────────────────────────────────────────────────────
 
-describe('2. Cinder Drake (crucible_blaze)', () => {
+describe('2. Ember Tiger (crucible_blaze)', () => {
   const T = PASSIVE_TUNING.crucible_blaze;
   const startDrake = (timed = true) =>
     startFight({
-      save: { selectedFighter: 'Cinder Drake' },
+      save: { selectedFighter: 'Ember Tiger' },
       level: testLevel({
         rules: timed ? { timer: 90, hearts: 5 } : { moves: 15, hearts: 5 },
       }),
@@ -415,13 +415,13 @@ describe('2. Cinder Drake (crucible_blaze)', () => {
   });
 });
 
-// ─── 3. Prism Frog ──────────────────────────────────────────────────────────
+// ─── 3. Plump Pig ───────────────────────────────────────────────────────────
 
-describe('3. Prism Frog (chromatic_ladder)', () => {
+describe('3. Plump Pig (chromatic_ladder)', () => {
   const T = PASSIVE_TUNING.chromatic_ladder;
   const startFrog = () =>
     startFight({
-      save: { selectedFighter: 'Prism Frog' },
+      save: { selectedFighter: 'Plump Pig' },
       level: testLevel({ rules: { timer: 90, hearts: 5 } }),
       features: ['hearts', 'gear'],
     });
@@ -609,13 +609,13 @@ describe('4. Bandit Raccoon (counterfeit_stamp)', () => {
   });
 });
 
-// ─── 5. Mimic Octopus ───────────────────────────────────────────────────────
+// ─── 5. Crafty Platypus ─────────────────────────────────────────────────────
 
-describe('5. Mimic Octopus (three_shell_finale)', () => {
+describe('5. Crafty Platypus (three_shell_finale)', () => {
   const T = PASSIVE_TUNING.three_shell_finale;
   const startOctopus = () =>
     startFight({
-      save: { selectedFighter: 'Mimic Octopus' },
+      save: { selectedFighter: 'Crafty Platypus' },
       level: testLevel({ rules: { timer: 90, hearts: 5 } }),
       features: ['hearts', 'gear', 'coins'],
     });
@@ -700,13 +700,13 @@ describe('5. Mimic Octopus (three_shell_finale)', () => {
   });
 });
 
-// ─── 6. Storm Jellyfish ─────────────────────────────────────────────────────
+// ─── 6. Chill Capybara ──────────────────────────────────────────────────────
 
-describe('6. Storm Jellyfish (voltaic_storm)', () => {
+describe('6. Chill Capybara (voltaic_storm)', () => {
   const T = PASSIVE_TUNING.voltaic_storm;
   const startJelly = (waves = 1) =>
     startFight({
-      save: { selectedFighter: 'Storm Jellyfish' },
+      save: { selectedFighter: 'Chill Capybara' },
       level: testLevel({
         foes:
           waves === 1
@@ -834,13 +834,13 @@ describe('6. Storm Jellyfish (voltaic_storm)', () => {
   });
 });
 
-// ─── 7. Snap Viper ──────────────────────────────────────────────────────────
+// ─── 7. Sleepy Sloth ────────────────────────────────────────────────────────
 
-describe('7. Snap Viper (coiled_ambush)', () => {
+describe('7. Sleepy Sloth (coiled_ambush)', () => {
   const T = PASSIVE_TUNING.coiled_ambush;
   const startViper = (waves = 1) =>
     startFight({
-      save: { selectedFighter: 'Snap Viper' },
+      save: { selectedFighter: 'Sleepy Sloth' },
       level: testLevel({
         foes:
           waves === 1
@@ -1040,7 +1040,22 @@ describe('9. 14-Fighter Cross-System Integrity (Map Keys, Migration, Co-Op, Rigs
     }
     expect(migrateCharacterName('Badger')).toBe('Panda');
     expect(migrateCharacterName('Pelican')).toBe('Axolotl');
-    expect(migrateFighterList(['Badger', ...NEW_EIGHT_FIGHTERS])).toEqual(['Panda', ...NEW_EIGHT_FIGHTERS]);
+    expect(migrateCharacterName('Cinder Drake')).toBe('Ember Tiger');
+    expect(migrateCharacterName('Prism Frog')).toBe('Plump Pig');
+    expect(migrateCharacterName('Mimic Octopus')).toBe('Crafty Platypus');
+    expect(migrateCharacterName('Storm Jellyfish')).toBe('Chill Capybara');
+    expect(migrateCharacterName('Snap Viper')).toBe('Sleepy Sloth');
+    expect(normalizeCoopFighterName('Cinder Drake')).toBe('Ember Tiger');
+    expect(normalizeCoopFighterName('Prism Frog')).toBe('Plump Pig');
+    expect(normalizeCoopFighterName('Mimic Octopus')).toBe('Crafty Platypus');
+    expect(normalizeCoopFighterName('Storm Jellyfish')).toBe('Chill Capybara');
+    expect(normalizeCoopFighterName('Snap Viper')).toBe('Sleepy Sloth');
+    expect(migrateFighterList(['Badger', 'Cinder Drake', 'Prism Frog', ...NEW_EIGHT_FIGHTERS])).toEqual([
+      'Panda',
+      'Ember Tiger',
+      'Plump Pig',
+      ...NEW_EIGHT_FIGHTERS.filter(n => n !== 'Ember Tiger' && n !== 'Plump Pig'),
+    ]);
     expect(migrateClaimedMapKeys({ 'key-6': 'Cairn Turtle', 'key-13': 'March Hare' })).toEqual({
       'key-6': 'Cairn Turtle',
       'key-13': 'March Hare',

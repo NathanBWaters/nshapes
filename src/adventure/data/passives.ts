@@ -606,10 +606,10 @@ export const SCALING_PASSIVES: Readonly<Record<ScalingPassiveId, ScalingPassiveD
     tuning: { step: 1.30, cap: 10.0, singleTaxMult: 0.85, maxExtraCairns: 2 },
   }),
 
-  // 8. Cinder Drake
+  // 8. Ember Tiger
   sp({
     id: 'drake_white_hot_furnace',
-    fighter: 'Cinder Drake',
+    fighter: 'Ember Tiger',
     slotIndex: 0,
     unlockStars: SCALING_PASSIVE_UNLOCK_STARS[0],
     name: 'Crucible Furnace',
@@ -623,7 +623,7 @@ export const SCALING_PASSIVES: Readonly<Record<ScalingPassiveId, ScalingPassiveD
   }),
   sp({
     id: 'drake_ash_phoenix',
-    fighter: 'Cinder Drake',
+    fighter: 'Ember Tiger',
     slotIndex: 1,
     unlockStars: SCALING_PASSIVE_UNLOCK_STARS[1],
     name: 'Ash Phoenix',
@@ -636,7 +636,7 @@ export const SCALING_PASSIVES: Readonly<Record<ScalingPassiveId, ScalingPassiveD
   }),
   sp({
     id: 'drake_solar_flare',
-    fighter: 'Cinder Drake',
+    fighter: 'Ember Tiger',
     slotIndex: 2,
     unlockStars: SCALING_PASSIVE_UNLOCK_STARS[2],
     name: 'Solar Conflagration',
@@ -648,10 +648,10 @@ export const SCALING_PASSIVES: Readonly<Record<ScalingPassiveId, ScalingPassiveD
     tuning: { step: 1.25, cap: 10.0, burnBlastStep: 0, burnBlastCap: 2.50 },
   }),
 
-  // 9. Prism Frog
+  // 9. Plump Pig
   sp({
     id: 'frog_harmonic_crescendo',
-    fighter: 'Prism Frog',
+    fighter: 'Plump Pig',
     slotIndex: 0,
     unlockStars: SCALING_PASSIVE_UNLOCK_STARS[0],
     name: 'Harmonic Crescendo',
@@ -665,7 +665,7 @@ export const SCALING_PASSIVES: Readonly<Record<ScalingPassiveId, ScalingPassiveD
   }),
   sp({
     id: 'frog_four_trait_virtuoso',
-    fighter: 'Prism Frog',
+    fighter: 'Plump Pig',
     slotIndex: 1,
     unlockStars: SCALING_PASSIVE_UNLOCK_STARS[1],
     name: 'Quadra Virtuoso',
@@ -678,7 +678,7 @@ export const SCALING_PASSIVES: Readonly<Record<ScalingPassiveId, ScalingPassiveD
   }),
   sp({
     id: 'frog_spectrum_cascade',
-    fighter: 'Prism Frog',
+    fighter: 'Plump Pig',
     slotIndex: 2,
     unlockStars: SCALING_PASSIVE_UNLOCK_STARS[2],
     name: 'Chromatic Echo',
@@ -731,10 +731,10 @@ export const SCALING_PASSIVES: Readonly<Record<ScalingPassiveId, ScalingPassiveD
     tuning: { step: 1.25, cap: 10.0, honestTaxMult: 0.75, markBountyStep: 0, markBountyCap: 2.10 },
   }),
 
-  // 11. Mimic Octopus
+  // 11. Crafty Platypus
   sp({
     id: 'octopus_grand_prestige',
-    fighter: 'Mimic Octopus',
+    fighter: 'Crafty Platypus',
     slotIndex: 0,
     unlockStars: SCALING_PASSIVE_UNLOCK_STARS[0],
     name: 'The Prestige',
@@ -748,7 +748,7 @@ export const SCALING_PASSIVES: Readonly<Record<ScalingPassiveId, ScalingPassiveD
   }),
   sp({
     id: 'octopus_ink_mirror',
-    fighter: 'Mimic Octopus',
+    fighter: 'Crafty Platypus',
     slotIndex: 1,
     unlockStars: SCALING_PASSIVE_UNLOCK_STARS[1],
     name: 'Chameleon Ink',
@@ -762,7 +762,7 @@ export const SCALING_PASSIVES: Readonly<Record<ScalingPassiveId, ScalingPassiveD
   }),
   sp({
     id: 'octopus_kraken_choreography',
-    fighter: 'Mimic Octopus',
+    fighter: 'Crafty Platypus',
     slotIndex: 2,
     unlockStars: SCALING_PASSIVE_UNLOCK_STARS[2],
     name: 'Eight-Arm Encore',
@@ -774,10 +774,10 @@ export const SCALING_PASSIVES: Readonly<Record<ScalingPassiveId, ScalingPassiveD
     tuning: { step: 1.20, cap: 10.0 },
   }),
 
-  // 12. Storm Jellyfish
+  // 12. Chill Capybara
   sp({
     id: 'jellyfish_eye_of_supercell',
-    fighter: 'Storm Jellyfish',
+    fighter: 'Chill Capybara',
     slotIndex: 0,
     unlockStars: SCALING_PASSIVE_UNLOCK_STARS[0],
     name: 'Supercell Overcharge',
@@ -791,7 +791,7 @@ export const SCALING_PASSIVES: Readonly<Record<ScalingPassiveId, ScalingPassiveD
   }),
   sp({
     id: 'jellyfish_voltaic_conduit',
-    fighter: 'Storm Jellyfish',
+    fighter: 'Chill Capybara',
     slotIndex: 1,
     unlockStars: SCALING_PASSIVE_UNLOCK_STARS[1],
     name: 'Arc Capacitor',
@@ -804,7 +804,7 @@ export const SCALING_PASSIVES: Readonly<Record<ScalingPassiveId, ScalingPassiveD
   }),
   sp({
     id: 'jellyfish_tempest_conductor',
-    fighter: 'Storm Jellyfish',
+    fighter: 'Chill Capybara',
     slotIndex: 2,
     unlockStars: SCALING_PASSIVE_UNLOCK_STARS[2],
     name: 'Monsoon Ascension',
@@ -816,10 +816,10 @@ export const SCALING_PASSIVES: Readonly<Record<ScalingPassiveId, ScalingPassiveD
     tuning: { step: 1.28, cap: 10.0, stormAddMs: 2000, stormAddCapMs: 8000, backlashHearts: 2 },
   }),
 
-  // 13. Snap Viper
+  // 13. Sleepy Sloth
   sp({
     id: 'viper_neurotoxin_fangs',
-    fighter: 'Snap Viper',
+    fighter: 'Sleepy Sloth',
     slotIndex: 0,
     unlockStars: SCALING_PASSIVE_UNLOCK_STARS[0],
     name: 'Venomous Escalation',
@@ -832,7 +832,7 @@ export const SCALING_PASSIVES: Readonly<Record<ScalingPassiveId, ScalingPassiveD
   }),
   sp({
     id: 'viper_serpent_parry',
-    fighter: 'Snap Viper',
+    fighter: 'Sleepy Sloth',
     slotIndex: 1,
     unlockStars: SCALING_PASSIVE_UNLOCK_STARS[1],
     name: 'Fang Counter',
@@ -845,7 +845,7 @@ export const SCALING_PASSIVES: Readonly<Record<ScalingPassiveId, ScalingPassiveD
   }),
   sp({
     id: 'viper_hydra_shedding',
-    fighter: 'Snap Viper',
+    fighter: 'Sleepy Sloth',
     slotIndex: 2,
     unlockStars: SCALING_PASSIVE_UNLOCK_STARS[2],
     name: 'Shedding Skin',

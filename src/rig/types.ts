@@ -16,12 +16,12 @@ export const RIG_CHARACTER_IDS = [
   'corgi',
   'axolotl',
   'cairn_turtle',
-  'cinder_drake',
-  'prism_frog',
+  'ember_tiger',
+  'plump_pig',
   'bandit_raccoon',
-  'mimic_octopus',
-  'storm_jellyfish',
-  'snap_viper',
+  'crafty_platypus',
+  'chill_capybara',
+  'sleepy_sloth',
   'march_hare',
 ] as const;
 
@@ -35,12 +35,12 @@ export type RigCharacterName =
   | 'Corgi'
   | 'Axolotl'
   | 'Cairn Turtle'
-  | 'Cinder Drake'
-  | 'Prism Frog'
+  | 'Ember Tiger'
+  | 'Plump Pig'
   | 'Bandit Raccoon'
-  | 'Mimic Octopus'
-  | 'Storm Jellyfish'
-  | 'Snap Viper'
+  | 'Crafty Platypus'
+  | 'Chill Capybara'
+  | 'Sleepy Sloth'
   | 'March Hare';
 
 export const CHARACTER_NAME_TO_RIG_ID: Readonly<Record<RigCharacterName, RigCharacterId>> = {
@@ -51,12 +51,12 @@ export const CHARACTER_NAME_TO_RIG_ID: Readonly<Record<RigCharacterName, RigChar
   Corgi: 'corgi',
   Axolotl: 'axolotl',
   'Cairn Turtle': 'cairn_turtle',
-  'Cinder Drake': 'cinder_drake',
-  'Prism Frog': 'prism_frog',
+  'Ember Tiger': 'ember_tiger',
+  'Plump Pig': 'plump_pig',
   'Bandit Raccoon': 'bandit_raccoon',
-  'Mimic Octopus': 'mimic_octopus',
-  'Storm Jellyfish': 'storm_jellyfish',
-  'Snap Viper': 'snap_viper',
+  'Crafty Platypus': 'crafty_platypus',
+  'Chill Capybara': 'chill_capybara',
+  'Sleepy Sloth': 'sleepy_sloth',
   'March Hare': 'march_hare',
 };
 
@@ -68,12 +68,12 @@ export const RIG_ID_TO_CHARACTER_NAME: Readonly<Record<RigCharacterId, RigCharac
   corgi: 'Corgi',
   axolotl: 'Axolotl',
   cairn_turtle: 'Cairn Turtle',
-  cinder_drake: 'Cinder Drake',
-  prism_frog: 'Prism Frog',
+  ember_tiger: 'Ember Tiger',
+  plump_pig: 'Plump Pig',
   bandit_raccoon: 'Bandit Raccoon',
-  mimic_octopus: 'Mimic Octopus',
-  storm_jellyfish: 'Storm Jellyfish',
-  snap_viper: 'Snap Viper',
+  crafty_platypus: 'Crafty Platypus',
+  chill_capybara: 'Chill Capybara',
+  sleepy_sloth: 'Sleepy Sloth',
   march_hare: 'March Hare',
 };
 
@@ -547,12 +547,12 @@ export type IdleQuirkKind =
   | 'corgi_double_bounce'
   | 'axolotl_gill_float'
   | 'turtle_shell_hunker'
-  | 'drake_ember_puff'
-  | 'frog_croak_hop'
+  | 'tiger_ember_prowl'
+  | 'pig_snout_wiggle'
   | 'raccoon_sneaky_sniff'
-  | 'octopus_tentacle_wave'
-  | 'jellyfish_bell_pulse'
-  | 'viper_coil_rattle'
+  | 'platypus_tail_paddle'
+  | 'capybara_zen_sway'
+  | 'sloth_cozy_doze'
   | 'hare_ear_beat_bob';
 
 /** Per-species retargeting multipliers so one shared animation library feels uniquely alive per animal! */

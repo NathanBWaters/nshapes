@@ -23,16 +23,23 @@ export const LEGACY_SKILL_NODE_PREFIX_MAP: Readonly<Record<string, string>> = {
   'pelican-': 'axolotl-',
 };
 
+const LEGACY_FIGHTER_NAME_LOWER: Readonly<Record<string, CharacterName>> = Object.fromEntries(
+  Object.entries(LEGACY_FIGHTER_NAME_MAP).map(([legacy, canonical]) => [
+    legacy.toLowerCase(),
+    canonical,
+  ])
+);
+
 /**
  * Normalize a fighter name from saved data, deep links, or wire payloads.
- * Maps `'Badger'` -> `'Panda'` and `'Pelican'` -> `'Axolotl'` (case-insensitively);
- * leaves any other string unchanged.
+ * Maps retired fighter names (Badger, Pelican, Cinder Drake, Prism Frog,
+ * Mimic Octopus, Storm Jellyfish, Snap Viper) case-insensitively to their
+ * canonical replacements; leaves any other string unchanged.
  */
 export const normalizeFighterName = (name: string): string => {
   if (name in LEGACY_FIGHTER_NAME_MAP) return LEGACY_FIGHTER_NAME_MAP[name];
   const lower = name.trim().toLowerCase();
-  if (lower === 'badger') return 'Panda';
-  if (lower === 'pelican') return 'Axolotl';
+  if (lower in LEGACY_FIGHTER_NAME_LOWER) return LEGACY_FIGHTER_NAME_LOWER[lower];
   return name;
 };
 
@@ -42,12 +49,12 @@ export const migrateCharacterName = (
   fallback: CharacterName = 'Orange Tabby'
 ): CharacterName => normalizeCanonicalFighterName(name) ?? fallback;
 
-/** True when a value is one of the retired fighter names (`'Badger'` or `'Pelican'`). */
+/** True when a value is one of the retired legacy fighter names. */
 export const isLegacyFighterName = (name: unknown): boolean => {
   if (typeof name !== 'string') return false;
   if (name in LEGACY_FIGHTER_NAME_MAP) return true;
   const lower = name.trim().toLowerCase();
-  return lower === 'badger' || lower === 'pelican';
+  return lower in LEGACY_FIGHTER_NAME_LOWER;
 };
 
 /** Migrate a legacy skill-tree node ID (`'badger-0-1'` -> `'panda-0-1'`, `'pelican-1-2'` -> `'axolotl-1-2'`). */

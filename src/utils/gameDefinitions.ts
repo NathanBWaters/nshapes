@@ -106,17 +106,17 @@ export const CHARACTERS: Character[] = [
     baseStats: {}
   },
   {
-    name: 'Cinder Drake',
-    description: 'Ember-eating dragon who devours live White-Hot flames right before they ash',
+    name: 'Ember Tiger',
+    description: 'Ember-stoking tiger who devours live White-Hot flames right before they ash',
     startingWeapons: ['Flint Spark', 'Echo Stone'],
-    icon: 'lorc/dragon-head',
+    icon: 'delapouite/tiger-head',
     baseStats: {}
   },
   {
-    name: 'Prism Frog',
-    description: 'Chromatic virtuoso leaping up ascending differing-trait rungs without ever repeating',
+    name: 'Plump Pig',
+    description: 'Chromatic virtuoso climbing ascending differing-trait rungs without ever repeating',
     startingWeapons: ['Crystal Orb', 'Chrono Shard'],
-    icon: 'lorc/frog',
+    icon: 'lorc/pig-face',
     baseStats: {}
   },
   {
@@ -127,24 +127,24 @@ export const CHARACTERS: Character[] = [
     baseStats: {}
   },
   {
-    name: 'Mimic Octopus',
+    name: 'Crafty Platypus',
     description: 'Three-shell illusionist who doubles the 3rd-tapped card and cashes in blind shells',
     startingWeapons: ['Echo Stone', "Fortune's Favor"],
-    icon: 'lorc/octopus',
+    icon: 'ui/platypus',
     baseStats: {}
   },
   {
-    name: 'Storm Jellyfish',
+    name: 'Chill Capybara',
     description: 'Voltaic stormcaller who escalates All-Bolt Sets into extra-trait lightning storms',
     startingWeapons: ['Prismatic Ray', 'Seeker Lens'],
-    icon: 'lorc/jellyfish',
+    icon: 'caro-asercion/capybara',
     baseStats: {}
   },
   {
-    name: 'Snap Viper',
-    description: 'Coiled ambush predator ramping patience into lethal 3-second fang chains',
+    name: 'Sleepy Sloth',
+    description: 'Coiled ambush napper ramping patience into rapid 3-second follow-up chains',
     startingWeapons: ['Time Drop', 'Chaos Shard'],
-    icon: 'lorc/snake',
+    icon: 'caro-asercion/sloth',
     baseStats: {}
   },
   {

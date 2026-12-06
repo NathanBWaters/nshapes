@@ -3,17 +3,17 @@ import type { CharacterAppearanceDef, RigCharacterId, RigCharacterName } from '.
 import { AXOLOTL } from './axolotl';
 import { BANDIT_RACCOON_RIG } from './banditRaccoon';
 import { CAIRN_TURTLE_RIG } from './cairnTurtle';
-import { CINDER_DRAKE_RIG } from './cinderDrake';
+import { CHILL_CAPYBARA_RIG } from './chillCapybara';
 import { CORGI } from './corgi';
+import { CRAFTY_PLATYPUS_RIG } from './craftyPlatypus';
+import { EMBER_TIGER_RIG } from './emberTiger';
 import { EMPEROR_PENGUIN } from './emperorPenguin';
 import { MARCH_HARE_RIG } from './marchHare';
-import { MIMIC_OCTOPUS_RIG } from './mimicOctopus';
 import { ORANGE_TABBY } from './orangeTabby';
 import { PANDA } from './panda';
-import { PRISM_FROG_RIG } from './prismFrog';
+import { PLUMP_PIG_RIG } from './plumpPig';
+import { SLEEPY_SLOTH_RIG } from './sleepySloth';
 import { SLY_FOX } from './slyFox';
-import { SNAP_VIPER_RIG } from './snapViper';
-import { STORM_JELLYFISH_RIG } from './stormJellyfish';
 
 export {
   AXOLOTL,
@@ -21,23 +21,23 @@ export {
   BANDIT_RACCOON_RIG as BANDIT_RACCOON,
   CAIRN_TURTLE_RIG,
   CAIRN_TURTLE_RIG as CAIRN_TURTLE,
-  CINDER_DRAKE_RIG,
-  CINDER_DRAKE_RIG as CINDER_DRAKE,
+  CHILL_CAPYBARA_RIG,
+  CHILL_CAPYBARA_RIG as CHILL_CAPYBARA,
   CORGI,
+  CRAFTY_PLATYPUS_RIG,
+  CRAFTY_PLATYPUS_RIG as CRAFTY_PLATYPUS,
+  EMBER_TIGER_RIG,
+  EMBER_TIGER_RIG as EMBER_TIGER,
   EMPEROR_PENGUIN,
   MARCH_HARE_RIG,
   MARCH_HARE_RIG as MARCH_HARE,
-  MIMIC_OCTOPUS_RIG,
-  MIMIC_OCTOPUS_RIG as MIMIC_OCTOPUS,
   ORANGE_TABBY,
   PANDA,
-  PRISM_FROG_RIG,
-  PRISM_FROG_RIG as PRISM_FROG,
+  PLUMP_PIG_RIG,
+  PLUMP_PIG_RIG as PLUMP_PIG,
+  SLEEPY_SLOTH_RIG,
+  SLEEPY_SLOTH_RIG as SLEEPY_SLOTH,
   SLY_FOX,
-  SNAP_VIPER_RIG,
-  SNAP_VIPER_RIG as SNAP_VIPER,
-  STORM_JELLYFISH_RIG,
-  STORM_JELLYFISH_RIG as STORM_JELLYFISH,
 };
 
 /**
@@ -52,12 +52,12 @@ export const CHARACTERS: readonly CharacterAppearanceDef[] = [
   CORGI,
   AXOLOTL,
   CAIRN_TURTLE_RIG,
-  CINDER_DRAKE_RIG,
-  PRISM_FROG_RIG,
+  EMBER_TIGER_RIG,
+  PLUMP_PIG_RIG,
   BANDIT_RACCOON_RIG,
-  MIMIC_OCTOPUS_RIG,
-  STORM_JELLYFISH_RIG,
-  SNAP_VIPER_RIG,
+  CRAFTY_PLATYPUS_RIG,
+  CHILL_CAPYBARA_RIG,
+  SLEEPY_SLOTH_RIG,
   MARCH_HARE_RIG,
 ] as const;
 
@@ -69,12 +69,12 @@ export const CHARACTERS_BY_ID: Readonly<Record<RigCharacterId, CharacterAppearan
   corgi: CORGI,
   axolotl: AXOLOTL,
   cairn_turtle: CAIRN_TURTLE_RIG,
-  cinder_drake: CINDER_DRAKE_RIG,
-  prism_frog: PRISM_FROG_RIG,
+  ember_tiger: EMBER_TIGER_RIG,
+  plump_pig: PLUMP_PIG_RIG,
   bandit_raccoon: BANDIT_RACCOON_RIG,
-  mimic_octopus: MIMIC_OCTOPUS_RIG,
-  storm_jellyfish: STORM_JELLYFISH_RIG,
-  snap_viper: SNAP_VIPER_RIG,
+  crafty_platypus: CRAFTY_PLATYPUS_RIG,
+  chill_capybara: CHILL_CAPYBARA_RIG,
+  sleepy_sloth: SLEEPY_SLOTH_RIG,
   march_hare: MARCH_HARE_RIG,
 };
 

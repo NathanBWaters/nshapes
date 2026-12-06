@@ -85,12 +85,12 @@ const SLUG: Record<CharacterName, string> = {
   Corgi: 'corgi',
   Axolotl: 'axolotl',
   'Cairn Turtle': 'turtle',
-  'Cinder Drake': 'drake',
-  'Prism Frog': 'frog',
+  'Ember Tiger': 'drake',
+  'Plump Pig': 'frog',
   'Bandit Raccoon': 'raccoon',
-  'Mimic Octopus': 'octopus',
-  'Storm Jellyfish': 'jellyfish',
-  'Snap Viper': 'viper',
+  'Crafty Platypus': 'octopus',
+  'Chill Capybara': 'jellyfish',
+  'Sleepy Sloth': 'viper',
   'March Hare': 'hare',
 };
 
@@ -1124,10 +1124,10 @@ const TREES: Record<CharacterName, TreeSpec> = {
     ],
   },
 
-  // Cinder Drake: spread dragon wings centered on Crucible Blaze (`[3,5]`).
+  // Ember Tiger: spread blaze web centered on Crucible Blaze (`[3,5]`).
   // 6 spokes fan into Burn/Orange, Echoes, Destruction/Hazards, Time/Streaks,
-  // Vitality/Shields, and Board-Power/Holo up to the sealed Supernova Wyrm apex.
-  'Cinder Drake': {
+  // Vitality/Shields, and Board-Power/Holo up to the sealed apex.
+  'Ember Tiger': {
     roots: [[3, 5]],
     nodes: {
       'b1-1': ['Hot Coals', 'lorc/campfire', 'White-Hot window lasts +1s longer and deals +5 extra damage.', { modifiers: { passiveTuning: { 'ember.whiteHotMs': 1000, 'ember.whiteHotFlat': 5 } } }, 1, [2, 4]],
@@ -1212,7 +1212,7 @@ const TREES: Record<CharacterName, TreeSpec> = {
         3,
         [1, 7],
       ],
-      'b5-3': ['Dragon Heart', 'lorc/shining-heart', 'Every 5th White-Hot heals 1 heart and adds +1 Max Heart (up to twice).', { rules: [{ trigger: T.emberDevoured(true), everyNth: 5, effects: [E.heal(1), E.emptyHeart(1, true, 2)], callout: 'Dragon Heart!' }] }, 4, [2, 9]],
+      'b5-3': ['Tiger Heart', 'lorc/shining-heart', 'Every 5th White-Hot heals 1 heart and adds +1 Max Heart (up to twice).', { rules: [{ trigger: T.emberDevoured(true), everyNth: 5, effects: [E.heal(1), E.emptyHeart(1, true, 2)], callout: 'Tiger Heart!' }] }, 4, [2, 9]],
       'b6-1': ['Forged Scales', 'lorc/anvil', 'Every devoured Ember match adds +2 temporary Card Power to board cards.', rule(T.emberDevoured(), [E.empower(2)]), 1, [4, 6]],
       'b6-2': ['Tempered Slot', 'lorc/anvil-impact', 'White-Hot devours stamp +1 permanent Board-Slot Power on a matched slot.', rule(T.emberDevoured(true), [E.empowerSlots(1, 'matched_one')], undefined, 'Tempered!'), 3, [5, 7]],
       'b6-3': ['Prismatic Ash', 'delapouite/sparkles', 'White-Hot devours have a 40% chance to turn 1 board card Holo.', rule(T.emberDevoured(true), [E.convert('holo', 1)], [C.chance(40)], 'Prismatic Ash!'), 4, [4, 9]],
@@ -1277,10 +1277,10 @@ const TREES: Record<CharacterName, TreeSpec> = {
     ],
   },
 
-  // Prism Frog: leaping chromatic diamond centered on Chromatic Ladder (`[3,5]`).
+  // Plump Pig: chromatic diamond centered on Chromatic Ladder (`[3,5]`).
   // 6 spokes branch into Prism, Shading/Holo, Number-Diff/Same, Time/Streaks,
   // Color/Shape Purity, and Marks/Hints up to the sealed Grand Symphony apex.
-  'Prism Frog': {
+  'Plump Pig': {
     roots: [[3, 5]],
     nodes: {
       'b1-1': ['High Note', 'delapouite/harp', 'Step 2 climbs deal +4 more damage; step 3 climbs deal +6 more damage.', { modifiers: { passiveTuning: { 'ladder.rung2Flat': 4, 'ladder.rung3Flat': 6 } } }, 1, [2, 4]],
@@ -1618,10 +1618,10 @@ const TREES: Record<CharacterName, TreeSpec> = {
     ],
   },
 
-  // Mimic Octopus: six-tentacle star centered on Three-Shell Finale (`[3,4]`).
+  // Crafty Platypus: six-spoke star centered on Three-Shell Finale (`[3,4]`).
   // 6 spokes branch into Holo/Prism, Echoes/Links, Hazards, Marks/Sticky,
-  // Board-Power/Coins, and Hints/Time up to the sealed Kraken Finale apex.
-  'Mimic Octopus': {
+  // Board-Power/Coins, and Hints/Time up to the sealed finale apex.
+  'Crafty Platypus': {
     roots: [[3, 4]],
     nodes: {
       'b1-1': [
@@ -1661,7 +1661,7 @@ const TREES: Record<CharacterName, TreeSpec> = {
       ],
       'b2-1': ['Phantom Arm', 'lorc/echo-ripples', 'Tapping a Blind Shell 3rd has a 40% chance to fire an Echo Match.', rule(T.blindShellMatched(true), [E.autoSet], [C.chance(40)], 'Phantom Arm!'), 1, [4, 3]],
       'b2-2': [
-        'Tentacle Tether',
+        'Flipper Tether',
         'lorc/linked-rings',
         'Blind Shell matches Link 2 cards; Echo Matches deal +10 bonus damage.',
         {
@@ -1805,10 +1805,10 @@ const TREES: Record<CharacterName, TreeSpec> = {
     ],
   },
 
-  // Storm Jellyfish: bioluminescent bell & trailing tentacles centered on Voltaic Storm (`[3,2]`).
+  // Chill Capybara: voltaic web centered on Voltaic Storm (`[3,2]`).
   // 6 spokes branch into Bolt/Shading, Prism/Holo, Shields/Vitality, Time,
-  // Links/Destruction, and Hints/Board-Wipe down to the sealed Cataclysm Medusa tip.
-  'Storm Jellyfish': {
+  // Links/Destruction, and Hints/Board-Wipe down to the sealed storm apex.
+  'Chill Capybara': {
     roots: [[3, 2]],
     nodes: {
       'b1-1': ['Static Filament', 'sbed/electric', '+15% Bolt odds outside a Storm; Tier 1 and Tier 2 Storms gain +5 and +8 damage.', { modifiers: { passiveTuning: { 'storm.boltBiasPct': 15, 'storm.tier1Flat': 5, 'storm.tier2Flat': 8 } } }, 1, [2, 3]],
@@ -1833,7 +1833,7 @@ const TREES: Record<CharacterName, TreeSpec> = {
       ],
       'b2-1': ['Prism Bell', 'lorc/rainbow-star', 'Rainbows during Storm deal +12 damage and turn 1 card Holo.', rule(T.rainbow, [E.damage(12), E.convert('holo', 1)], [C.stormTierAtLeast(1)], 'Prism Bell!'), 1, [4, 3]],
       'b2-2': [
-        'Glowing Tentacle',
+        'Storm Whisker',
         'delapouite/sparkles',
         'Holo matches satisfy Storm even if Hinted; Storm bonus cards deal +8.',
         {
@@ -1987,10 +1987,10 @@ const TREES: Record<CharacterName, TreeSpec> = {
     ],
   },
 
-  // Snap Viper: coiled serpent & twin fangs centered on Coiled Ambush (`[3,4]`).
+  // Sleepy Sloth: coiled ambush web centered on Coiled Ambush (`[3,4]`).
   // 6 spokes branch into Streaks, Parries, Time, Echoes, Destruction/Board-Wipe,
   // and Shields/Vitality/Max-Hearts up to the sealed Apex Strike apex.
-  'Snap Viper': {
+  'Sleepy Sloth': {
     roots: [[3, 4]],
     nodes: {
       'b1-1': [
@@ -2811,7 +2811,7 @@ export const FIGHTER_ARCHETYPES: Readonly<Record<CharacterName, readonly Fighter
       nodeKeys: ['glass-1', 'b1-1', 'b1-3', 'b6-1', 'b6-2', 'cap-1'],
     },
   ],
-  'Cinder Drake': [
+  'Ember Tiger': [
     {
       id: 'white-hot-burn',
       label: 'White-Hot Burn',
@@ -2845,7 +2845,7 @@ export const FIGHTER_ARCHETYPES: Readonly<Record<CharacterName, readonly Fighter
       nodeKeys: ['glass-1', 'b1-1', 'b4-2', 'b5-2', 'cap-1'],
     },
   ],
-  'Prism Frog': [
+  'Plump Pig': [
     {
       id: 'ladder-shading',
       label: 'Ladder & Shading',
@@ -2913,7 +2913,7 @@ export const FIGHTER_ARCHETYPES: Readonly<Record<CharacterName, readonly Fighter
       nodeKeys: ['glass-1', 'b1-1', 'b3-1', 'b3-2', 'b6-2', 'cap-1'],
     },
   ],
-  'Mimic Octopus': [
+  'Crafty Platypus': [
     {
       id: 'holo-echo',
       label: 'Holo & Echoes',
@@ -2947,7 +2947,7 @@ export const FIGHTER_ARCHETYPES: Readonly<Record<CharacterName, readonly Fighter
       nodeKeys: ['glass-1', 'b6-1', 'b6-2', 'x-1', 'x-3', 'cap-1'],
     },
   ],
-  'Storm Jellyfish': [
+  'Chill Capybara': [
     {
       id: 'supercell-bolts',
       label: 'Supercell Bolts',
@@ -2981,7 +2981,7 @@ export const FIGHTER_ARCHETYPES: Readonly<Record<CharacterName, readonly Fighter
       nodeKeys: ['glass-1', 'b1-1', 'b3-1', 'b4-1', 'x-1', 'cap-1'],
     },
   ],
-  'Snap Viper': [
+  'Sleepy Sloth': [
     {
       id: 'lethal-chain',
       label: 'Fang Chain & Parry',

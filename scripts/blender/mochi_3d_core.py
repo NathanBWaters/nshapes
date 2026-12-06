@@ -1094,6 +1094,225 @@ def build_sculpted_prism_belly(mat_prism, body_obj, name="Char_BodyDetail_Prism"
     return obj
 
 
+def build_floppy_pig_ears(mat_ear, root_x=0.29, root_y=0.02, root_z=1.37):
+    """Build plump, chunky 3D folded-forward triangular floppy pig ears matching the doc reference."""
+    ear_objs = []
+    ear_bones = []
+    for side, tag in ((+1.0, "L"), (-1.0, "R")):
+        bm = bmesh.new()
+        uv_layer = bm.loops.layers.uv.new("UVMap")
+        root = Vector((side * root_x, root_y, root_z))
+        # Plump thick triangular flap rising softly at crown corner, then folding forward & outward over temple!
+        nu, nring = 18, 14
+        rings = []
+        vmap = {}
+        uvs = {}
+        for i in range(nu + 1):
+            t = i / nu
+            cx = root.x + side * (0.24 * t + 0.03 * math.sin(t * math.pi))
+            cy = root.y - 0.195 * (max(0.0, t - 0.18) ** 1.25) * 1.35
+            cz = root.z + 0.105 * math.sin(min(1.0, t * 1.15) * math.pi * 0.65) - 0.195 * (max(0.0, t - 0.36) ** 1.30) * 1.55
+            c = Vector((cx, cy, cz))
+            w_env = (math.sin(min(1.0, t * 1.25) * math.pi * 0.5) ** 0.55) * (1.0 - 0.52 * (t ** 1.4))
+            if t > 0.86:
+                w_env *= math.sqrt(max(0.0, 1.0 - ((t - 0.86) / 0.14) ** 2))
+            hw = 0.155 * max(0.12, w_env)
+            ht = 0.088 * (0.55 + 0.45 * max(0.12, w_env))
+            if i == 0 or i == nu:
+                v = bm.verts.new(c)
+                rings.append([v])
+                vmap[v] = t
+                uvs[v] = (0.5, t)
+            else:
+                ring = []
+                for j in range(nring):
+                    ang = (j / nring) * 2.0 * math.pi
+                    ca, sa = math.cos(ang), math.sin(ang)
+                    p = c + Vector((side * (-0.025 * abs(sa)), hw * ca * 0.72, ht * sa))
+                    v = bm.verts.new(p)
+                    ring.append(v)
+                    vmap[v] = t
+                    uvs[v] = (0.5 + 0.5 * ca, t)
+                rings.append(ring)
+        for j in range(nring):
+            jn = (j + 1) % nring
+            f = bm.faces.new((rings[0][0], rings[1][jn], rings[1][j]))
+            for lp in f.loops:
+                lp[uv_layer].uv = uvs[lp.vert]
+        for i in range(1, nu - 1):
+            for j in range(nring):
+                jn = (j + 1) % nring
+                f = bm.faces.new((rings[i][j], rings[i][jn], rings[i + 1][jn], rings[i + 1][j]))
+                for lp in f.loops:
+                    lp[uv_layer].uv = uvs[lp.vert]
+        for j in range(nring):
+            jn = (j + 1) % nring
+            f = bm.faces.new((rings[nu - 1][j], rings[nu - 1][jn], rings[nu][0]))
+            for lp in f.loops:
+                lp[uv_layer].uv = uvs[lp.vert]
+        bm.verts.index_update()
+        bm.verts.ensure_lookup_table()
+        wmap = {v.index: vmap[v] for v in bm.verts}
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+        mesh = bpy.data.meshes.new(f"Char_Ear_{tag}_Mesh")
+        bm.to_mesh(mesh)
+        bm.free()
+        obj = bpy.data.objects.new(f"Char_Ear_{tag}", mesh)
+        bpy.context.scene.collection.objects.link(obj)
+        obj.data.materials.append(mat_ear)
+        bake_smooth_normals_to_vcol(obj, weight_fn=lambda co, r=root.copy(): max(0.0, min(1.0, ((co - r).length - 0.04) / 0.06)))
+        tip = Vector((root.x + side * 0.24, root.y - 0.19, root.z - 0.08))
+        mid = Vector((root.x + side * 0.13, root.y - 0.05, root.z + 0.07))
+        ear_objs.append((obj, tag, wmap))
+        ear_bones.append({"tag": tag, "side": side, "root": root, "mid": mid, "tip": tip})
+    return ear_objs, ear_bones
+
+
+def build_sculpted_pig_snout(mat_snout, mat_nostril, cz=1.015):
+    """Build iconic plump oval 3D piggy snout + sculpted vertical dark oval nostril pills."""
+    bm = bmesh.new()
+    bmesh.ops.create_cube(bm, size=2.0)
+    bmesh.ops.subdivide_edges(bm, edges=bm.edges[:], cuts=6, use_grid_fill=True)
+    center = Vector((0.0, -0.455, cz))
+    for v in bm.verts:
+        d = v.co.normalized()
+        # Slightly flattened front disc face for classic cartoon pig snout charm!
+        front_flat = 0.72 if d.y < 0.0 else 1.0
+        v.co = center + Vector((d.x * 0.145, d.y * 0.092 * front_flat, d.z * 0.092))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+    mesh = bpy.data.meshes.new("Char_HeadDetail_Snout_Mesh")
+    bm.to_mesh(mesh)
+    bm.free()
+    snout_obj = bpy.data.objects.new("Char_HeadDetail_Snout", mesh)
+    bpy.context.scene.collection.objects.link(snout_obj)
+    snout_obj.data.materials.append(mat_snout)
+    bake_smooth_normals_to_vcol(snout_obj)
+
+    bm_n = bmesh.new()
+    for sx in (-0.050, +0.050):
+        res = bmesh.ops.create_icosphere(bm_n, subdivisions=2, radius=1.0)
+        for v in res["verts"]:
+            v.co = Vector((sx + v.co.x * 0.020, -0.520 + v.co.y * 0.016, cz + 0.004 + v.co.z * 0.038))
+    bmesh.ops.recalc_face_normals(bm_n, faces=bm_n.faces[:])
+    n_mesh = bpy.data.meshes.new("Char_HeadDetail_Nostrils_Mesh")
+    bm_n.to_mesh(n_mesh)
+    bm_n.free()
+    nostril_obj = bpy.data.objects.new("Char_HeadDetail_Nostrils", n_mesh)
+    bpy.context.scene.collection.objects.link(nostril_obj)
+    nostril_obj.data.materials.append(mat_nostril)
+    bake_smooth_normals_to_vcol(nostril_obj, weight_fn=lambda co: 0.0)
+    return snout_obj, nostril_obj
+
+
+def build_sculpted_platypus_bill(mat_bill, mat_nostril, cz=0.985):
+    """Build iconic plump rounded-trapezoid slate duckbill (`Char_Beak`) + twin dark nostrils."""
+    bm = bmesh.new()
+    bmesh.ops.create_cube(bm, size=2.0)
+    bmesh.ops.subdivide_edges(bm, edges=bm.edges[:], cuts=7, use_grid_fill=True)
+    center = Vector((0.0, -0.465, cz))
+    for v in bm.verts:
+        d = v.co.normalized()
+        # Iconic cartoon platypus duckbill: plump rounded trapezoid sloping gently down & flaring wide at bottom lip!
+        front_t = max(0.0, min(1.0, (-d.y + 0.40) / 1.40))
+        lower_t = max(0.0, min(1.0, (-d.z + 0.50) / 1.50))
+        flare_x = 0.68 + 0.44 * lower_t + 0.18 * front_t
+        dip_z = -0.042 * (front_t ** 1.15)
+        v.co = center + Vector((d.x * 0.175 * flare_x, d.y * 0.172, d.z * 0.132 + dip_z))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+    mesh = bpy.data.meshes.new("Char_Beak_Mesh")
+    bm.to_mesh(mesh)
+    bm.free()
+    bill_obj = bpy.data.objects.new("Char_Beak", mesh)
+    bpy.context.scene.collection.objects.link(bill_obj)
+    bill_obj.data.materials.append(mat_bill)
+    bake_smooth_normals_to_vcol(bill_obj)
+
+    bm_n = bmesh.new()
+    for sx in (-0.052, +0.052):
+        res = bmesh.ops.create_icosphere(bm_n, subdivisions=2, radius=1.0)
+        for v in res["verts"]:
+            v.co = Vector((sx + v.co.x * 0.020, -0.618 + v.co.y * 0.015, cz - 0.036 + v.co.z * 0.014))
+    bmesh.ops.recalc_face_normals(bm_n, faces=bm_n.faces[:])
+    n_mesh = bpy.data.meshes.new("Char_HeadDetail_Nostrils_Mesh")
+    bm_n.to_mesh(n_mesh)
+    bm_n.free()
+    nostril_obj = bpy.data.objects.new("Char_HeadDetail_Nostrils", n_mesh)
+    bpy.context.scene.collection.objects.link(nostril_obj)
+    nostril_obj.data.materials.append(mat_nostril)
+    bake_smooth_normals_to_vcol(nostril_obj, weight_fn=lambda co: 0.0)
+    return bill_obj, nostril_obj
+
+
+def build_sculpted_sloth_claws(mat_claw, body_obj, arm_joints):
+    """Build 3 curved ivory-cream sloth claws on each hand (Arm_L/R) AND each sitting foot (Leg_L/R)."""
+    # 1. Foot claws (`Char_BodyDetail_FootClaws` -> strictly bound to Leg_L/Leg_R!)
+    bm_f = bmesh.new()
+    for side in (+1.0, -1.0):
+        for k, (x_off, y_off, z_off) in enumerate([(-0.046, -0.175, 0.038), (0.0, -0.195, 0.036), (+0.046, -0.178, 0.038)]):
+            base = Vector((side * (0.238 + x_off), y_off, z_off))
+            tip = base + Vector((-side * 0.030, -0.088, -0.012))
+            mid = base.lerp(tip, 0.5) + Vector((0.0, 0.0, 0.016))
+            # Tapered 3-ring curved claw cone
+            pts = [base, mid, tip]
+            rads = [0.022, 0.015, 0.002]
+            rings = []
+            for p, rad in zip(pts, rads):
+                ring = []
+                for j in range(8):
+                    ang = (j / 8.0) * 2.0 * math.pi
+                    ring.append(bm_f.verts.new(p + Vector((rad * math.cos(ang), 0.0, rad * math.sin(ang)))))
+                rings.append(ring)
+            for ri in range(len(rings) - 1):
+                for j in range(8):
+                    jn = (j + 1) % 8
+                    bm_f.faces.new((rings[ri][j], rings[ri][jn], rings[ri + 1][jn], rings[ri + 1][j]))
+            bm_f.faces.new(rings[0][::-1])
+            bm_f.faces.new(rings[-1])
+    bmesh.ops.recalc_face_normals(bm_f, faces=bm_f.faces[:])
+    f_mesh = bpy.data.meshes.new("Char_BodyDetail_FootClaws_Mesh")
+    bm_f.to_mesh(f_mesh)
+    bm_f.free()
+    foot_claws = bpy.data.objects.new("Char_BodyDetail_FootClaws", f_mesh)
+    bpy.context.scene.collection.objects.link(foot_claws)
+    foot_claws.data.materials.append(mat_claw)
+    bake_smooth_normals_to_vcol(foot_claws, weight_fn=lambda co: 0.72)
+
+    # 2. Hand claws (`Char_BodyDetail_ArmClaws` -> strictly bound to Arm_L/Arm_R!)
+    bm_a = bmesh.new()
+    for side, aname in ((+1.0, "Char_Arm_L"), (-1.0, "Char_Arm_R")):
+        _, wr = arm_joints[aname]
+        inward = Vector((-side * 0.82, -0.35, -0.45)).normalized()
+        up_axis = Vector((0.0, -0.25, 1.0)).normalized()
+        for k, dz in enumerate((-0.032, 0.0, +0.032)):
+            base = wr + Vector((-side * 0.020, -0.028, dz))
+            tip = base + inward * 0.095 + Vector((0.0, -0.015, -0.022))
+            mid = base.lerp(tip, 0.5) + Vector((0.0, -0.016, 0.008))
+            pts = [base, mid, tip]
+            rads = [0.018, 0.012, 0.002]
+            rings = []
+            for p, rad in zip(pts, rads):
+                ring = []
+                for j in range(8):
+                    ang = (j / 8.0) * 2.0 * math.pi
+                    ring.append(bm_a.verts.new(p + up_axis * (rad * math.cos(ang)) + Vector((0.0, rad * math.sin(ang), 0.0))))
+                rings.append(ring)
+            for ri in range(len(rings) - 1):
+                for j in range(8):
+                    jn = (j + 1) % 8
+                    bm_a.faces.new((rings[ri][j], rings[ri][jn], rings[ri + 1][jn], rings[ri + 1][j]))
+            bm_a.faces.new(rings[0][::-1])
+            bm_a.faces.new(rings[-1])
+    bmesh.ops.recalc_face_normals(bm_a, faces=bm_a.faces[:])
+    a_mesh = bpy.data.meshes.new("Char_BodyDetail_ArmClaws_Mesh")
+    bm_a.to_mesh(a_mesh)
+    bm_a.free()
+    arm_claws = bpy.data.objects.new("Char_BodyDetail_ArmClaws", a_mesh)
+    bpy.context.scene.collection.objects.link(arm_claws)
+    arm_claws.data.materials.append(mat_claw)
+    bake_smooth_normals_to_vcol(arm_claws, weight_fn=lambda co: 0.72)
+    return foot_claws, arm_claws
+
+
 def build_curved_horns(mat_horn, root_x=0.25, root_y=0.00, root_z=1.31, length=0.33, rad_base=0.076, ringed=True):
     """Curved tapered bronze wyrmling horns with optional sculpted 3D horizontal growth rings (Cinder Drake)."""
     ear_objs = []
@@ -1255,12 +1474,28 @@ def build_sculpted_tail(mat_tail, style="cat_curved", mat_tip=None):
         "jelly_ribbon":     dict(length=1.04, z_lift=0.26, r_base=0.086, r_mid=0.068, r_tip=0.038, fat_u=0.45),
         "octopus_tentacle": dict(length=1.02, z_lift=0.42, r_base=0.118, r_mid=0.092, r_tip=0.048, fat_u=0.35),
         "viper_rattle":     dict(length=0.94, z_lift=0.40, r_base=0.118, r_mid=0.080, r_tip=0.044, fat_u=0.32),
+        "pig_curly":        dict(length=0.72, z_lift=0.22, r_base=0.056, r_mid=0.044, r_tip=0.026, fat_u=0.35),
+        "beaver_paddle":    dict(length=0.92, z_lift=0.16, r_base=0.095, r_mid=0.145, r_tip=0.095, fat_u=0.62),
     }
     c_spec = cfg_map.get(style, cfg_map["cat_curved"])
     tlen = c_spec["length"]
 
     def spine_point(u):
         y = tail_root.y + tlen * (u - 0.08 * (u ** 2.6))
+        if style == "pig_curly":
+            # Springy 3D corkscrew piglet tail sweeping cleanly out to viewer's RIGHT (+X) so its curly loop reads in Front & 3/4!
+            theta = u * 2.55 * math.pi
+            coil_r = 0.118 * math.sin(min(1.0, u * 1.45) * math.pi * 0.5)
+            x = +0.58 * (u ** 0.72) + coil_r * math.cos(theta) * 0.45
+            y = tail_root.y + 0.24 * (1.0 - 0.35 * u) * u + coil_r * math.sin(theta) * 0.42
+            z = tail_root.z + 0.10 * u + coil_r * math.cos(theta)
+            return Vector((x, y, z))
+        if style == "beaver_paddle":
+            # Broad flattened platypus/beaver paddle tail curving boldly out to viewer's RIGHT (+X) so its cross-hatch reads in Front 0°!
+            x = +0.62 * (u ** 0.92)
+            y = tail_root.y + 0.48 * (u - 0.22 * (u ** 2.0))
+            z = tail_root.z + 0.34 * (u ** 1.35)
+            return Vector((x, y, z))
         if style == "octopus_tentacle":
             # Playful inward-curling spiral tentacle hook!
             z = tail_root.z - 0.03 * math.sin(u * math.pi) + c_spec["z_lift"] * (u ** 2.2)
@@ -1275,6 +1510,13 @@ def build_sculpted_tail(mat_tail, style="cat_curved", mat_tip=None):
         eps = 0.01
         p0, p1 = spine_point(max(0.0, u - eps)), spine_point(min(1.0, u + eps))
         tang = (p1 - p0).normalized()
+        if style in ("pig_curly", "beaver_paddle"):
+            ref_up = Vector((0.0, 0.0, 1.0))
+            if abs(tang.dot(ref_up)) > 0.92:
+                ref_up = Vector((0.0, 1.0, 0.0))
+            right = ref_up.cross(tang).normalized()
+            up = tang.cross(right).normalized()
+            return tang, right, up
         right = Vector((1.0, 0.0, 0.0))
         up = tang.cross(right).normalized()
         if up.z < 0:
@@ -1283,7 +1525,7 @@ def build_sculpted_tail(mat_tail, style="cat_curved", mat_tip=None):
 
     bm = bmesh.new()
     uv_layer = bm.loops.layers.uv.new("UVMap")
-    nu, nring = 32, 16
+    nu, nring = (48 if style == "pig_curly" else 32), 16
     rings = []
     u_map = {}
     uvs = {}
@@ -1296,8 +1538,13 @@ def build_sculpted_tail(mat_tail, style="cat_curved", mat_tip=None):
         r = c_spec["r_base"] * (1.0 - u) + c_spec["r_tip"] * u + max(0.0, c_spec["r_mid"] - 0.5 * (c_spec["r_base"] + c_spec["r_tip"])) * max(0.0, bell_mid)
         if u > 0.88:
             r *= math.sqrt(max(0.0, 1.0 - ((u - 0.88) / 0.12) ** 2))
-        rx = r * (0.65 if style == "jelly_ribbon" else 1.0)
-        rz = r * (1.10 if style == "fox_brush" else 1.0)
+        if style == "beaver_paddle":
+            # Broad oval paddle tilted to face viewer cleanly so cross-hatch grid pops in Front, 3/4 & Back!
+            rx = r * 0.48
+            rz = r * 1.72
+        else:
+            rx = r * (0.65 if style == "jelly_ribbon" else 1.0)
+            rz = r * (1.10 if style == "fox_brush" else 1.0)
         if i == 0 or i == nu:
             v = bm.verts.new(c)
             rings.append([v])
@@ -1544,9 +1791,18 @@ def build_universal_armature(
             if w / tot > 1e-4:
                 bvgs[bname].add([v.index], w / tot, "REPLACE")
 
-    # Transfer & refine smooth skin weights onto sculpted body details; bind foot paw-pads strictly to Leg_L/Leg_R!
+    # Transfer & refine smooth skin weights onto sculpted body details; bind foot/arm details strictly to Leg/Arm bones!
     for dobj in body_details:
-        if "Pads" in dobj.name or "Foot" in dobj.name:
+        if "ArmClaws" in dobj.name:
+            bind_object(dobj)
+            vg_l = dobj.vertex_groups.new(name="Arm_L")
+            vg_r = dobj.vertex_groups.new(name="Arm_R")
+            for v in dobj.data.vertices:
+                if v.co.x >= 0.0:
+                    vg_l.add([v.index], 1.0, "REPLACE")
+                else:
+                    vg_r.add([v.index], 1.0, "REPLACE")
+        elif "Pads" in dobj.name or "Foot" in dobj.name:
             bind_object(dobj)
             vg_l = dobj.vertex_groups.new(name="Leg_L")
             vg_r = dobj.vertex_groups.new(name="Leg_R")

@@ -205,15 +205,15 @@ describe('Golden Rescue Keys — data & progression', () => {
 
     save = claimMapKey(save, 'key-2', 'March Hare');
     save = claimMapKey(save, 'key-3', 'Emperor Penguin');
-    save = claimMapKey(save, 'key-4', 'Snap Viper');
+    save = claimMapKey(save, 'key-4', 'Sleepy Sloth');
     save = claimMapKey(save, 'key-5', 'Panda');
-    save = claimMapKey(save, 'key-6', 'Storm Jellyfish');
+    save = claimMapKey(save, 'key-6', 'Chill Capybara');
     save = claimMapKey(save, 'key-7', 'Corgi');
-    save = claimMapKey(save, 'key-8', 'Mimic Octopus');
+    save = claimMapKey(save, 'key-8', 'Crafty Platypus');
     save = claimMapKey(save, 'key-9', 'Sly Fox');
     save = claimMapKey(save, 'key-10', 'Bandit Raccoon');
-    save = claimMapKey(save, 'key-11', 'Prism Frog');
-    save = claimMapKey(save, 'key-12', 'Cinder Drake');
+    save = claimMapKey(save, 'key-11', 'Plump Pig');
+    save = claimMapKey(save, 'key-12', 'Ember Tiger');
     save = claimMapKey(save, 'key-13', 'Cairn Turtle');
 
     expect(save.unlockedFighters).toHaveLength(FIGHTERS.length);

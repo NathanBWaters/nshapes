@@ -35,8 +35,9 @@ def load_builders():
 
 BATCH_GROUPS = {
     "classic": ["orange_tabby", "sly_fox", "panda", "emperor_penguin", "corgi"],
-    "adventure_a": ["cairn_turtle", "cinder_drake", "storm_jellyfish", "bandit_raccoon"],
-    "adventure_b": ["mimic_octopus", "prism_frog", "march_hare", "snap_viper"],
+    "adventure_a": ["cairn_turtle", "ember_tiger", "chill_capybara", "bandit_raccoon"],
+    "adventure_b": ["crafty_platypus", "plump_pig", "march_hare", "sleepy_sloth"],
+    "swap5": ["ember_tiger", "plump_pig", "crafty_platypus", "chill_capybara", "sleepy_sloth"],
 }
 
 

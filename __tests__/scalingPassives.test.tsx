@@ -371,8 +371,8 @@ describe('Late-Term Scaling Passives — Engine Mechanics & Compounding Math', (
     expect(richLog?.set?.multItems?.some(m => m.label === 'Laundered Compound' && m.amount === 1.1)).toBe(true);
   });
 
-  it('Prism Frog Quadra Virtuoso triggers Shading cleanly on 2-trait boards without duplicating attributes', () => {
-    let s = startFighterRun('Prism Frog', 'frog_four_trait_virtuoso', '1-2'); // 2-trait board (color, shape)
+  it('Plump Pig Quadra Virtuoso triggers Shading cleanly on 2-trait boards without duplicating attributes', () => {
+    let s = startFighterRun('Plump Pig', 'frog_four_trait_virtuoso', '1-2'); // 2-trait board (color, shape)
     expect(s.attributes).not.toContain('shading');
     s = playMatchedSet(s);
     s = playMatchedSet(s);
@@ -442,13 +442,13 @@ describe('Late-Term Scaling Passives — Engine Mechanics & Compounding Math', (
     ).toBe(true);
   });
 
-  it('Mimic Octopus Eight-Arm Encore zeroes 1st & 2nd card bonus power and triggers Echo + compounds on 3rd-tap Sticky/Hazard', () => {
+  it('Crafty Platypus Eight-Arm Encore zeroes 1st & 2nd card bonus power and triggers Echo + compounds on 3rd-tap Sticky/Hazard', () => {
     const trio = validTrio('m', [
       { bonusPoints: 10 },
       { bonusPoints: 5 },
       { health: 2, bounty: 12 }, // Sticky card tapped 3rd!
     ]);
-    let s = startFighterRun('Mimic Octopus', 'octopus_kraken_choreography', '2-10');
+    let s = startFighterRun('Crafty Platypus', 'octopus_kraken_choreography', '2-10');
     s = { ...s, board: [...trio, ...s.board.slice(3)] };
     const after = playMatchedSet(s, trio);
     const firstSetLog = after.log.find(e => e.kind === 'set');
@@ -458,8 +458,8 @@ describe('Late-Term Scaling Passives — Engine Mechanics & Compounding Math', (
     expect(after.fightMetrics.echoes).toBeGreaterThanOrEqual(1);
   });
 
-  it('Cinder Drake Ash Phoenix starts wave with a safe Ash Dud (zero softlock) and compounds on clearing it', () => {
-    let s = startFighterRun('Cinder Drake', 'drake_ash_phoenix', '2-10');
+  it('Ember Tiger Ash Phoenix starts wave with a safe Ash Dud (zero softlock) and compounds on clearing it', () => {
+    let s = startFighterRun('Ember Tiger', 'drake_ash_phoenix', '2-10');
     expect(s.board.some(c => c.isDud && c.ashSetsLeft === 1)).toBe(true);
     expect(allSets(s.board, s.attributes).length).toBeGreaterThan(0);
     s = playMatchedSet(s);
@@ -467,8 +467,8 @@ describe('Late-Term Scaling Passives — Engine Mechanics & Compounding Math', (
     expect(s.passive.scalingMult).toBeCloseTo(1.1, 2);
   });
 
-  it('Snap Viper Fang Counter skips Coil slow on non-Parry stages and scales on Fang-3 Deathstrike', () => {
-    let s = startFighterRun('Snap Viper', 'viper_serpent_parry', '1-4');
+  it('Sleepy Sloth Fang Counter skips Coil slow on non-Parry stages and scales on Fang-3 Deathstrike', () => {
+    let s = startFighterRun('Sleepy Sloth', 'viper_serpent_parry', '1-4');
     expect(s.parry).toBeNull();
     s = playMatchedSet(s); // Fang 1
     s = playMatchedSet(s); // Fang 2
@@ -479,8 +479,8 @@ describe('Late-Term Scaling Passives — Engine Mechanics & Compounding Math', (
     expect(s.passive.viperCoilMult).toBeGreaterThanOrEqual(1.5);
   });
 
-  it('Storm Jellyfish Monsoon Ascension deals 2♥ on Backlash and compounds ×1.28 on clean Storm clear', () => {
-    let s = startFighterRun('Storm Jellyfish', 'jellyfish_tempest_conductor', '2-10');
+  it('Chill Capybara Monsoon Ascension deals 2♥ on Backlash and compounds ×1.28 on clean Storm clear', () => {
+    let s = startFighterRun('Chill Capybara', 'jellyfish_tempest_conductor', '2-10');
     const boltTrio = [
       makeCard('z1', 'squiggle', 'red', 1),
       makeCard('z2', 'squiggle', 'green', 2),

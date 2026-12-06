@@ -127,10 +127,8 @@ function buildDocReferenceLook(charId: RigCharacterId): {
   label: string;
 } {
   const hats = COSMETICS_BY_SLOT.hat ?? [];
-  const eyewear = COSMETICS_BY_SLOT.eyewear ?? [];
   const necks = COSMETICS_BY_SLOT.neck ?? [];
   const outfits = COSMETICS_BY_SLOT.outfit ?? [];
-  const capes = COSMETICS_BY_SLOT.cape ?? [];
 
   switch (charId) {
     case 'sly_fox': {
@@ -187,28 +185,22 @@ function buildDocReferenceLook(charId: RigCharacterId): {
         label: 'Wave 2 · Sprout & Muffler',
       };
     }
-    case 'cinder_drake': {
+    case 'ember_tiger': {
       const scarf = findCosmeticByKeywords(necks, ['striped_fringe_scarf', 'scarf']);
-      const cape = findCosmeticByKeywords(capes, ['hero_cape', 'cape']);
-      const crimson = findSwatchColor(scarf, ['cranberry', 'crimson']);
+      const cocoa = findSwatchColor(scarf, ['cocoa', 'brown', 'amber', 'cranberry']);
       return {
-        equipped: { neck: scarf, cape },
-        colorOverrides: crimson ? { neck: crimson } : {},
-        label: 'Wave 2 · Ember Scarf',
+        equipped: { neck: scarf },
+        colorOverrides: cocoa ? { neck: cocoa } : {},
+        label: 'Doc Tiger · Cozy Scarf',
       };
     }
-    case 'prism_frog': {
-      const shades = findCosmeticByKeywords(eyewear, ['starburst_shades', 'starburst']);
-      const sweater = findCosmeticByKeywords(outfits, ['rainbow_sweater', 'rainbow']);
-      const sky = findSwatchColor(shades, ['disco_sky', 'sky']);
-      const sherbet = findSwatchColor(sweater, ['pastel_sherbet', 'pastel']);
+    case 'plump_pig': {
+      const bandana = findCosmeticByKeywords(necks, ['star_bandana', 'bandana']);
+      const red = findSwatchColor(bandana, ['terracotta_red', 'red', 'crimson']);
       return {
-        equipped: { eyewear: shades, outfit: sweater },
-        colorOverrides: {
-          ...(sky ? { eyewear: sky } : {}),
-          ...(sherbet ? { outfit: sherbet } : {}),
-        },
-        label: 'Wave 2 · Prism Shades',
+        equipped: { neck: bandana },
+        colorOverrides: red ? { neck: red } : {},
+        label: 'Doc Pig · Red Bandana',
       };
     }
     case 'bandit_raccoon': {
@@ -225,34 +217,28 @@ function buildDocReferenceLook(charId: RigCharacterId): {
         label: 'Wave 2 · Bandit Fedora',
       };
     }
-    case 'mimic_octopus': {
-      const topHat = findCosmeticByKeywords(hats, ['tiny_top_hat', 'top_hat']);
-      const bowtie = findCosmeticByKeywords(necks, ['dapper_bowtie', 'bowtie']);
-      const plum = findSwatchColor(topHat, ['plum_magician', 'plum']);
+    case 'crafty_platypus': {
+      const fedora = findCosmeticByKeywords(hats, ['tiny_green_fedora', 'fedora']);
       return {
-        equipped: { hat: topHat, neck: bowtie },
-        colorOverrides: plum ? { hat: plum } : {},
-        label: 'Wave 2 · Stage Magician',
+        equipped: { hat: fedora },
+        colorOverrides: {},
+        label: 'Doc Platypus · Green Fedora',
       };
     }
-    case 'storm_jellyfish': {
-      const visor = findCosmeticByKeywords(eyewear, ['cyber_visor', 'visor']);
-      const halo = findCosmeticByKeywords(hats, ['golden_halo', 'halo']);
-      const misty = findSwatchColor(halo, ['misty_sky', 'sky']);
+    case 'chill_capybara': {
+      const sprout = findCosmeticByKeywords(hats, ['sprout_leaf', 'sprout', 'golden_halo']);
       return {
-        equipped: { hat: halo, eyewear: visor },
-        colorOverrides: misty ? { hat: misty } : {},
-        label: 'Wave 2 · Voltaic Visor',
+        equipped: { hat: sprout },
+        colorOverrides: {},
+        label: 'Doc Capybara · Zen Crown',
       };
     }
-    case 'snap_viper': {
-      const shades = findCosmeticByKeywords(eyewear, ['cool_shades', 'shades']);
-      const gi = findCosmeticByKeywords(outfits, ['ninja_gi', 'ninja']);
-      const jade = findSwatchColor(gi, ['jade_shinobi', 'jade']);
+    case 'sleepy_sloth': {
+      const nightcap = findCosmeticByKeywords(hats, ['sleepy_nightcap', 'nightcap', 'ribbed_knit_beanie']);
       return {
-        equipped: { eyewear: shades, outfit: gi },
-        colorOverrides: jade ? { outfit: jade } : {},
-        label: 'Wave 2 · Ambush Shades',
+        equipped: { hat: nightcap },
+        colorOverrides: {},
+        label: 'Doc Sloth · Sleepy Nightcap',
       };
     }
     case 'march_hare': {

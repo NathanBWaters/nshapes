@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "currentEraId": "E41",
-  "currentAppVersion": "0.1.282",
+  "currentEraId": "E42",
+  "currentAppVersion": "0.1.284",
   "eras": [
     {
       "id": "E0",
@@ -850,6 +850,22 @@
           "levels"
         ]
       }
+    },
+    {
+      "id": "E42",
+      "minVersion": "0.1.284",
+      "date": "2026-12-06",
+      "commit": "2062b20a",
+      "summary": "Asset swap: replace 5 Adventure fighters with Ember Tiger, Plump Pig, Crafty Platypus, Chill Capybara, and Sleepy Sloth (2D rigs + 3D models, zero mechanical changes)",
+      "scope": "mode",
+      "invalidated": {
+        "modes": [
+          "spire"
+        ],
+        "categories": [
+          "fighters"
+        ]
+      }
     }
   ],
   "fingerprints": {
@@ -882,10 +898,10 @@
       "src/utils/enemyEffects.ts": "7c67507f861aef71",
       "src/utils/enemyFactory.ts": "c88dd0a864aac082",
       "src/spire/data/ascensions.ts": "e41dfa087ef66cf1",
-      "src/spire/data/encounters.ts": "1f78eabb2075ef44",
+      "src/spire/data/encounters.ts": "5cf398de82183519",
       "src/spire/data/events.ts": "217b18e688ac2313",
       "src/spire/engine/bridge.ts": "08233002d99d4b6f",
-      "src/spire/engine/runState.ts": "5417b9673e0de440",
+      "src/spire/engine/runState.ts": "e368a492c9796d56",
       "src/spire/engine/mapGen.ts": "4df59021cbbda520"
     },
     "items": {
@@ -1137,17 +1153,17 @@
         "Axolotl": "b431349e8731eda2",
         "Bandit Raccoon": "02a96bb1ef3d2f40",
         "Cairn Turtle": "8814c4d325840626",
-        "Cinder Drake": "86ee64c4c8183fad",
+        "Chill Capybara": "0bf0e55d7e8fbe04",
         "Corgi": "c08fcbd8bdf99046",
+        "Crafty Platypus": "353e3625c7ab77f6",
+        "Ember Tiger": "86ee64c4c8183fad",
         "Emperor Penguin": "b1b3a079772b53bb",
         "March Hare": "9b9dbc4c7b328051",
-        "Mimic Octopus": "353e3625c7ab77f6",
         "Orange Tabby": "a392ba78a67a8c3f",
         "Panda": "fbd059523fd33a6f",
-        "Prism Frog": "487ee5d574faf963",
-        "Sly Fox": "374cf67698c78289",
-        "Snap Viper": "ef0c41b9999033c7",
-        "Storm Jellyfish": "0bf0e55d7e8fbe04"
+        "Plump Pig": "487ee5d574faf963",
+        "Sleepy Sloth": "ef0c41b9999033c7",
+        "Sly Fox": "374cf67698c78289"
       },
       "levels": {
         "1-1": "ed3a66903905ff73",

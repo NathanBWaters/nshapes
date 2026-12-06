@@ -106,8 +106,8 @@ export const STARTER_KITS: Record<CharacterName, FighterStarterKit> = {
     startingGraces: 2,
     tagline: 'Sticky Cairn architect — chisels living monoliths into shattering Piñata cascades.',
   },
-  'Cinder Drake': {
-    fighter: 'Cinder Drake',
+  'Ember Tiger': {
+    fighter: 'Ember Tiger',
     starterWeapon: 'flint-spark',
     maxHearts: 9,
     startingCoins: 205,
@@ -115,8 +115,8 @@ export const STARTER_KITS: Record<CharacterName, FighterStarterKit> = {
     startingGraces: 2,
     tagline: 'White-Hot Crucible engine — sparks scorching Flint Spark chain fire & Board-Slot Power.',
   },
-  'Prism Frog': {
-    fighter: 'Prism Frog',
+  'Plump Pig': {
+    fighter: 'Plump Pig',
     starterWeapon: 'odd-one-out',
     maxHearts: 7,
     startingCoins: 115,
@@ -133,8 +133,8 @@ export const STARTER_KITS: Record<CharacterName, FighterStarterKit> = {
     startingGraces: 2,
     tagline: 'Contraband Grace hustler — fires Grace Conduit lasers and turns near-misses into heist matches.',
   },
-  'Mimic Octopus': {
-    fighter: 'Mimic Octopus',
+  'Crafty Platypus': {
+    fighter: 'Crafty Platypus',
     starterWeapon: 'magnet',
     maxHearts: 6,
     startingCoins: 100,
@@ -142,8 +142,8 @@ export const STARTER_KITS: Record<CharacterName, FighterStarterKit> = {
     startingGraces: 2,
     tagline: 'Three-Shell blind magician — doubles 3rd-tap Magnet strikes and cashes in Veiled memory shells.',
   },
-  'Storm Jellyfish': {
-    fighter: 'Storm Jellyfish',
+  'Chill Capybara': {
+    fighter: 'Chill Capybara',
     starterWeapon: 'rally-horn',
     maxHearts: 9,
     startingCoins: 220,
@@ -151,14 +151,14 @@ export const STARTER_KITS: Record<CharacterName, FighterStarterKit> = {
     startingGraces: 2,
     tagline: 'Voltaic Stormcaller — All-Bolt matches ignite Rally Horn storms & extra board traits.',
   },
-  'Snap Viper': {
-    fighter: 'Snap Viper',
+  'Sleepy Sloth': {
+    fighter: 'Sleepy Sloth',
     starterWeapon: 'war-drum',
     maxHearts: 6,
     startingCoins: 90,
     startingHints: 2,
     startingGraces: 2,
-    tagline: 'Coiled ambush predator — charges patient strikes then chains rapid War Drum fangs.',
+    tagline: 'Coiled ambush napper — charges patient strikes then chains rapid War Drum follow-ups.',
   },
   'March Hare': {
     fighter: 'March Hare',

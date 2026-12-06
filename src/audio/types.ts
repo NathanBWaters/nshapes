@@ -71,12 +71,12 @@ export type FighterVoiceId =
   | 'Corgi'
   | 'Axolotl'
   | 'Cairn Turtle'
-  | 'Cinder Drake'
-  | 'Prism Frog'
+  | 'Ember Tiger'
+  | 'Plump Pig'
   | 'Bandit Raccoon'
-  | 'Mimic Octopus'
-  | 'Storm Jellyfish'
-  | 'Snap Viper'
+  | 'Crafty Platypus'
+  | 'Chill Capybara'
+  | 'Sleepy Sloth'
   | 'March Hare';
 
 export type FighterCallKind = 'cheer' | 'hurt' | 'signature';
