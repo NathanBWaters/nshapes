@@ -526,24 +526,26 @@ const WEAPON_SEED_ROWS: Record<string, WeaponSeedRow> = {
   'echo-chamber': ['flute', 6, '4-------....4...', 'A flute in a very large room.'],
 };
 
-/** ITU-R BS.1770 K-weighted LUFS calibrated sting gains across all 60 Armory weapons (-31.5 LUFS target). */
-const WEAPON_CALIBRATED_GAINS: Record<string, number> = {
-  'blast-powder': 0.45, 'rainbow-charm': 1.62, 'flint-spark': 1.65, 'prismatic-ray': 1.65,
-  'chaos-shard': 1.27, 'war-drum': 0.45, 'rally-horn': 0.82, pinata: 1.44,
-  'amplifier-coil': 1.65, magnet: 0.75, 'bounty-poster': 0.65, 'mirror-shard': 1.3,
-  'odd-one-out': 1.32, 'collectors-album': 1.54, snowball: 1.26, 'glass-sword': 1.02,
-  'devils-bargain': 0.85, tightrope: 0.68, understudy: 1.48, 'cursed-idol': 0.97,
-  'chain-gang': 1.11, 'thorn-bush': 1.65, rust: 0.71, 'tar-pit': 0.45,
-  decoy: 1.65, 'long-fuse': 1.65, 'ice-block': 1.45, 'greedy-chest': 1.31,
-  'hot-potato': 1.03, 'twin-seed': 1.21, 'fog-lantern': 0.84, 'field-stone': 1.65,
-  'growth-seed': 1.15, 'clarity-lens': 1.42, 'wild-card': 0.71, 'mending-charm': 1.23,
-  'life-vessel': 1.65, 'life-link': 1.11, 'soul-harvest': 0.74, 'revenge-linker': 1.49,
-  'second-chance': 1.3, 'fortune-token': 1.48, 'grace-conduit': 1.24, 'chaos-conduit': 1.44,
-  'seeker-lens': 1.65, 'crystal-orb': 1.14,
-  'fortunes-favor': 1.15, 'fortunes-blessing': 1.26,
-  'chrono-shard': 1.0, 'time-drop': 1.11, 'temporal-rift': 1.63, 'catalyst-prism': 1.22,
-  'encore-mask': 1.47, 'echo-stone': 1.65, 'chain-reaction': 1.65, 'cascade-core': 1.18,
-  connector: 1.27, 'web-weaver': 1.29, 'neural-network': 1.3, 'echo-chamber': 0.71,
+/**
+ * ITU-R BS.1770-4 stereo K-weighted LUFS calibrated sting gains across all 60 Armory weapons
+ * (jointly balanced across Classic [-27.2 LUFS] and all 5 Synthwave battle songs [-23.5 LUFS]).
+ */
+export const WEAPON_CALIBRATED_GAINS: Readonly<Record<string, number>> = {
+  'blast-powder': 0.52, 'rainbow-charm': 1.68, 'flint-spark': 1.64, 'prismatic-ray': 1.86,
+  'chaos-shard': 1.23, 'war-drum': 0.49, 'rally-horn': 0.9, pinata: 1.52,
+  'amplifier-coil': 1.95, magnet: 0.75, 'bounty-poster': 0.67, 'mirror-shard': 1.39,
+  'odd-one-out': 1.26, 'collectors-album': 1.63, snowball: 1.28, 'glass-sword': 1.04,
+  'devils-bargain': 0.96, tightrope: 0.74, understudy: 1.54, 'cursed-idol': 1.03,
+  'chain-gang': 1.22, 'thorn-bush': 1.45, rust: 0.82, 'tar-pit': 0.48,
+  decoy: 1.72, 'long-fuse': 1.88, 'ice-block': 1.49, 'greedy-chest': 1.34,
+  'hot-potato': 1.05, 'twin-seed': 1.19, 'fog-lantern': 0.92, 'field-stone': 1.95,
+  'growth-seed': 1.16, 'clarity-lens': 1.41, 'wild-card': 0.77, 'mending-charm': 1.35,
+  'life-vessel': 1.95, 'life-link': 1.29, 'soul-harvest': 0.79, 'revenge-linker': 1.54,
+  'second-chance': 1.44, 'fortune-token': 1.5, 'grace-conduit': 1.24, 'chaos-conduit': 1.41,
+  'seeker-lens': 1.55, 'crystal-orb': 1.17, 'fortunes-favor': 1.27, 'fortunes-blessing': 1.3,
+  'chrono-shard': 1.15, 'time-drop': 1.25, 'temporal-rift': 1.9, 'catalyst-prism': 1.33,
+  'encore-mask': 1.6, 'echo-stone': 1.44, 'chain-reaction': 1.93, 'cascade-core': 1.12,
+  connector: 1.14, 'web-weaver': 1.31, 'neural-network': 1.51, 'echo-chamber': 0.69,
 };
 
 const DEFAULT_WEAPONS: Record<string, WeaponVoiceConfig> = Object.fromEntries(
@@ -590,12 +592,36 @@ export const DEFAULT_IMMEDIATE_CUE_SET: ReadonlySet<CueName> = new Set<CueName>(
   'killCamRiser', 'killCamShatter',
 ]);
 
+/**
+ * ITU-R BS.1770-4 stereo K-weighted LUFS calibrated per-cue gains across all 82 combat & UI cues
+ * (strict monotonic tier hierarchy: Tier S -13.0 > Tier A -16.5 > Tier B -22.5 > Tier C -29.5 LUFS).
+ */
+export const CUE_CALIBRATED_GAINS: Readonly<Record<CueName, number>> = {
+  // Tier S (-13.0 LUFS)
+  slowMoDefeat: 0.53, foeDefeated: 0.98, perfectParry: 0.96, hurt: 0.94, foeStrike: 0.51,
+  parryWarn: 1.95, killCamRiser: 0.35, killCamShatter: 0.52,
+  // Tier A (-16.5 LUFS)
+  parry: 1.01, evoAlmost: 1.95, blast: 1.02, mistake: 1.63, levelUp: 1.63, star: 0.45,
+  rankSeal: 0.67, friendRescued: 0.83, bigHit: 0.46, wave: 0.42, toll: 1.54, trapSprung: 1.27, storyClimax: 0.9,
+  // Tier B (-22.5 LUFS)
+  heal: 1.37, graceSave: 1.41, coins: 1.95, foeRegen: 1.21, foeMove: 1.59, foeDud: 0.53, foeHide: 1.56,
+  foeFuse: 1.38, foeShuffle: 1.51, foeSteal: 1.22, foeGrowl: 1.77, fire: 1.95, hint: 1.68, timeGain: 1.18,
+  nineLives: 0.75, hotStreak: 1.87, grudge: 1.92, shield: 0.44, patience: 1.38, freeze: 1.42, redeal: 1.11,
+  scoop: 0.71, fetch: 1.63, phew: 1.02, ding: 1.95, laser: 1.69, ricochet: 1.64, doubled: 1.1, charged: 1.76,
+  warDrum: 0.25, clarity: 1.58, clarityEnd: 1.95, pinata: 1.95, pinataBreak: 1.16, link: 1.43, purity: 0.74,
+  rainbow: 1.09, boonGain: 0.84, catalyst: 0.84, evoCharge: 1.88, trapSet: 1.4, trapDefused: 1.64, burn: 0.86,
+  overkill: 1.11, streakLost: 1.95, sour: 1.46, register: 0.99, starSwoosh: 1.23, coinRoll: 0.88,
+  weaponGet: 1.72, multStep: 1.91, multSlam: 0.25, keyFound: 0.96,
+  // Tier C (-29.5 LUFS)
+  tap: 1.95, back: 1.83, armed: 1.95, twinkle: 1.59, evoProgress: 1.41, evoEnd: 1.71, reelSpin: 0.89, reelStop: 0.64,
+};
+
 const DEFAULT_CUES = Object.fromEntries(
   (Object.keys(DEFAULT_CUE_TIERS) as CueName[]).map((name) => [
     name,
     {
       enabled: true,
-      gain: 1,
+      gain: CUE_CALIBRATED_GAINS[name] ?? 1,
       tier: DEFAULT_CUE_TIERS[name],
       immediate: DEFAULT_IMMEDIATE_CUE_SET.has(name),
       space: 'default' as const,
@@ -681,11 +707,11 @@ export const DEFAULT_INSTRUMENT_PATCHES: Record<InstrumentId, Patch> = {
   marimba: { osc: 'sine', partials: [[4, 0.22]], fm: { ratio: 1, index: 0.7, decay: 0.03 }, a: 0.001, d: 0.28, s: 0, r: 0.05, vol: 0.27, space: 'room' },
   vibes: { osc: 'sine', fm: { ratio: 4, index: 0.45, decay: 0.3 }, vibrato: 0.004, a: 0.003, d: 1.3, s: 0, r: 0.2, vol: 0.2, space: 'hall' },
   steel: { osc: 'sine', partials: [[2, 0.35]], fm: { ratio: 2, index: 1.5, decay: 0.14 }, a: 0.002, d: 0.55, s: 0, r: 0.1, vol: 0.2, space: 'room' },
-  pluck: { osc: 'sawtooth', lp: { hz: 2.2, track: true, env: 5, decay: 0.12, q: 1.2 }, a: 0.002, d: 0.26, s: 0, r: 0.05, vol: 0.2, space: 'room' },
+  pluck: { osc: 'sawtooth', lp: { hz: 2.2, track: true, env: 5, decay: 0.12, q: 1.2 }, a: 0.002, d: 0.26, s: 0, r: 0.05, vol: 0.26, space: 'room' },
   harp: { osc: 'triangle', partials: [[2, 0.3], [3, 0.1]], a: 0.003, d: 0.9, s: 0, r: 0.2, vol: 0.24, space: 'hall' },
   pizz: { osc: 'triangle', partials: [[2, 0.2]], lp: { hz: 2600 }, a: 0.002, d: 0.16, s: 0, r: 0.04, vol: 0.28, space: 'room' },
-  banjo: { osc: 'pulse', duty: 0.25, lp: { hz: 3, track: true, env: 4, decay: 0.07 }, a: 0.001, d: 0.3, s: 0, r: 0.05, vol: 0.17, space: 'room' },
-  clav: { osc: 'pulse', duty: 0.125, lp: { hz: 4, track: true, env: 3, decay: 0.05, q: 2 }, a: 0.001, d: 0.15, s: 0, r: 0.03, vol: 0.18 },
+  banjo: { osc: 'pulse', duty: 0.25, lp: { hz: 3, track: true, env: 4, decay: 0.07 }, a: 0.001, d: 0.3, s: 0, r: 0.05, vol: 0.23, space: 'room' },
+  clav: { osc: 'pulse', duty: 0.125, lp: { hz: 4, track: true, env: 3, decay: 0.05, q: 2 }, a: 0.001, d: 0.15, s: 0, r: 0.03, vol: 0.28 },
   brass: { osc: 'sawtooth', detune: 9, lp: { hz: 2.5, track: true, env: 2.2, decay: 0.18 }, a: 0.03, d: 0.2, s: 0.75, r: 0.09, vol: 0.14, space: 'room' },
   brassStab: { osc: 'sawtooth', detune: 7, lp: { hz: 3.2, track: true, env: 2.8, decay: 0.09 }, a: 0.005, d: 0.14, s: 0.55, r: 0.06, vol: 0.16, space: 'sfxRoom' },
   horn: { osc: 'triangle', partials: [[2, 0.35], [3, 0.12]], lp: { hz: 1500 }, a: 0.05, d: 0.2, s: 0.8, r: 0.12, vol: 0.2, space: 'hall' },

@@ -848,13 +848,32 @@ export class SynthwaveConductor {
     const minStingLp = Math.min(Math.round(maxStingLp * 0.62), Math.round(style.baseLpHz * 1.1));
     const lpHz = Math.round(minStingLp + ((maxStingLp - minStingLp) * (lv - 1)) / 3);
 
-    // Compress Classic's wide 0.45..1.65 weapon gain calibration into a balanced 0.75..1.25 Synthwave range
-    const compressedGain =
-      gainScale < 0.45
-        ? (gainScale / 0.45) * 0.75
-        : Math.min(1.25, 0.75 + (Math.min(1.65, gainScale) - 0.45) * (0.5 / 1.2));
-    const registerComp = oct <= 3 ? 1.12 : oct >= 5 ? 0.86 : 1;
-    const vol = compressedGain * registerComp * Math.min(1.15, style.vol * 0.78) * songGain;
+    // Honor calibrated per-weapon gain directly (no compression undoing low-drum trims or quiet-pluck boosts),
+    // decouple SFX stings from music-bed songOverrides gain, and apply gentle warmth-LPF, articulation &
+    // substituted-timbre makeup so Lv 1..4 stings cut clearly above all 5 Synthwave battle songs (-16.4..-14.0 LUFS).
+    const calibratedGain = Math.max(0.25, Math.min(2.0, gainScale));
+    const registerComp = oct <= 3 ? 0.96 : 1.02;
+    const artComp =
+      style.articulation === 'staccato'
+        ? 1.18
+        : style.articulation === 'arp'
+          ? 1.06
+          : style.articulation === 'stab'
+            ? 1.04
+            : 0.95;
+    const lpComp = Math.min(1.22, Math.max(0.94, Math.pow(2400 / Math.max(1200, lpHz), 0.28)));
+    const styleNorm = 0.94 + (style.vol - 0.86) * 0.45;
+    // Compensate when short plucked chip/chipSoft voices swap into a song's sustained synth/flute timbre
+    const primaryPatch = getActiveInstrumentPatch(primaryInst);
+    const swapComp =
+      primaryInst !== v.inst
+        ? primaryPatch.s >= 0.5 && primaryPatch.vol >= 0.2 && primaryPatch.osc !== 'pulse'
+          ? 0.6
+          : primaryPatch.d >= 0.5 && primaryPatch.osc !== 'pulse'
+            ? 0.82
+            : 1.0
+        : 1;
+    const vol = calibratedGain * registerComp * artComp * lpComp * styleNorm * swapComp * 1.46;
     const f = (deg: number, o = oct) => foldFreq(degreeToFreq(mode, key, deg, o), foldHz);
     const activeVoicing =
       ctx.voicing && ctx.voicing.length > 0
@@ -885,13 +904,21 @@ export class SynthwaveConductor {
 
     // Lv 1: clean 2-note motif in the weapon's OWN distinctive instrument; Lv 2+: full motif
     const steps = lv === 1 ? motif.slice(0, 2) : motif;
-    const durScale = style.articulation === 'staccato' ? 2.1 : style.articulation === 'stab' ? 2.6 : 3.2;
+    const durScale = style.articulation === 'staccato' ? 2.25 : style.articulation === 'stab' ? 2.6 : 3.2;
 
+    let prevBaseDeg: number | null = null;
     steps.forEach((step, i) => {
       const at = t + i * g * 0.9;
-      const baseDeg = safeDeg(root + step);
+      let baseDeg = safeDeg(root + step);
+      // Avoid accidental unison collapse + phase cancellation when a distinct step snaps onto the previous note
+      if (i > 0 && prevBaseDeg !== null && step !== steps[i - 1] && baseDeg === prevBaseDeg) {
+        const preferUp = step > steps[i - 1];
+        const alt = safeDeg(root + step, preferUp);
+        baseDeg = alt !== prevBaseDeg ? alt : safeDeg(baseDeg + (preferUp ? 2 : -2), preferUp);
+      }
+      prevBaseDeg = baseDeg;
       note(primaryInst, f(baseDeg), at, g * durScale, {
-        vol: (0.48 + lv * 0.055) * vol,
+        vol: (0.64 + (lv - 1) * 0.05) * vol,
         pan: v.pan,
         bus: 'sfx',
         tier: 'B',
@@ -917,7 +944,7 @@ export class SynthwaveConductor {
       if (lv >= 3) {
         const harm = i % 2 === 0 ? 4 : 2;
         note(style.overdriveInst, f(safeDeg(baseDeg + harm, true)), at + 0.006, g * durScale * 0.95, {
-          vol: (lv >= 4 ? 0.44 : 0.36) * vol,
+          vol: (lv >= 4 ? 0.38 : 0.32) * vol,
           pan: -v.pan * 0.8,
           bus: 'sfx',
           tier: 'B',
@@ -930,7 +957,7 @@ export class SynthwaveConductor {
       // Lv 4+: full overdrive chordal shimmer + upper octave peak glint (explicitly filtered <= maxStingLp)
       if (lv >= 4 && i === steps.length - 1) {
         note(style.overdriveInst, f(safeDeg(baseDeg + 7, true)), at + g * 0.35, g * 4.2, {
-          vol: 0.4 * vol,
+          vol: 0.36 * vol,
           pan: v.pan * 0.5,
           bus: 'sfx',
           tier: 'B',
@@ -944,21 +971,23 @@ export class SynthwaveConductor {
     // Lv 3+: percussive song-matched accentDrum (or weapon's own drum), softened on velvet tracks (<= 3000 Hz)
     const isVelvetTrack = pack.sfxPalette.matchLpHz <= 3000;
     const resolveStingDrum = (d: DrumId): { id: DrumId; gainMult: number } => {
-      if (!isVelvetTrack) return { id: d, gainMult: 1 };
+      const heavyDrum = d === 'taiko' || d === 'timpani' || d === 'thud' || d === 'gatedSnare';
+      const baseMult = heavyDrum ? 0.84 : 1.0;
+      if (!isVelvetTrack) return { id: d, gainMult: baseMult };
       if (d === 'crackle' || d === 'shaker' || d === 'tamb' || d === 'sleigh' || d === 'chain') {
-        return { id: pack.sfxPalette.tapDrum, gainMult: 0.55 };
+        return { id: pack.sfxPalette.tapDrum, gainMult: 0.65 };
       }
-      return { id: d, gainMult: 1 };
+      return { id: d, gainMult: baseMult };
     };
     if (drumEnabled && lv >= 3) {
       const hitDrum: DrumId | undefined = style.accentDrum ?? v.drum;
       if (hitDrum) {
         const resolved = resolveStingDrum(hitDrum);
-        drum(resolved.id, t, (lv >= 4 ? 0.52 : 0.42) * compressedGain * resolved.gainMult, 'sfx', v.pan, false, 'B');
+        drum(resolved.id, t, (lv >= 4 ? 0.72 : 0.62) * calibratedGain * resolved.gainMult, 'sfx', v.pan, false, 'B');
       }
     } else if (drumEnabled && v.drum) {
       const resolved = resolveStingDrum(v.drum);
-      drum(resolved.id, t, 0.34 * compressedGain * resolved.gainMult, 'sfx', v.pan, false, 'B');
+      drum(resolved.id, t, 0.64 * calibratedGain * resolved.gainMult, 'sfx', v.pan, false, 'B');
     }
   }
 
