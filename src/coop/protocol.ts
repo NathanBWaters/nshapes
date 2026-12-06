@@ -139,6 +139,57 @@ export interface CoopShopGiftPayload {
   label?: string;
 }
 
+export const COOP_COSMETIC_SLOTS = ['hat', 'eyewear', 'neck', 'outfit', 'cape', 'prop'] as const;
+export type CoopCosmeticSlot = (typeof COOP_COSMETIC_SLOTS)[number];
+
+export const COOP_EYE_STYLE_IDS = [
+  'happy_arcs',
+  'chill_lines',
+  'diamond_gleam',
+  'googly_wide',
+  'star_eyes',
+  'spiral_swirl',
+  'plus_cross',
+  'sleepy_lids',
+  'target_rings',
+  'cozy_dots',
+] as const;
+
+export type CoopWardrobeEyeStyle = 'default' | (typeof COOP_EYE_STYLE_IDS)[number];
+
+/** Wire-safe cosmetic loadout structurally identical to `WardrobeLoadout` in `src/rig/types.ts`. */
+export interface CoopWardrobeLoadout {
+  hat?: string | null;
+  eyewear?: string | null;
+  neck?: string | null;
+  outfit?: string | null;
+  cape?: string | null;
+  prop?: string | null;
+  eyeStyle?: CoopWardrobeEyeStyle | null;
+  swatches?: Partial<Record<CoopCosmeticSlot, string>>;
+  favoriteEmoteId?: string | null;
+}
+
+/** Compact cumulative/per-fight combat highlights synced across Co-Op teammates for Recap & MVP awards. */
+export interface CoopPlayerHighlightStats {
+  biggestHit: number;
+  biggestHitSource?: string;
+  fastestSetMs?: number;
+  maxCombo: number;
+  maxCleanStreak: number;
+  parries: number;
+  perfectParries: number;
+  heals: number;
+  shields: number;
+  rainbows: number;
+  overkillDamage: number;
+  mistakes: number;
+  clutchWins: number;
+  evolutionsForged: number;
+  topWeaponName?: string;
+  elapsedMs?: number;
+}
+
 export interface CoopPlayerBuildState {
   fighter: CoopFighterName;
   act?: number;
@@ -168,6 +219,10 @@ export interface CoopPlayerBuildState {
   lockedNodeChallenges?: Record<string, unknown>;
   stats?: Record<string, unknown>;
   phaseState?: Record<string, unknown> | null;
+  /** Optional equipped cosmetic wardrobe synced so teammates render real outfits. */
+  wardrobe?: CoopWardrobeLoadout;
+  /** Optional cumulative highlight stats synced for Co-Op Summit Recap & MVP titles. */
+  highlights?: CoopPlayerHighlightStats;
 }
 
 export interface CoopDamageSourceSummary {
@@ -214,6 +269,10 @@ export interface CoopPlayerDamageBreakdown {
   weaponLevels?: Record<string, number>;
   equippedEvolutions?: Record<string, string>;
   unlockedEvolutions?: string[];
+  /** Optional cumulative/fight highlight stats for Summit Highlight Reel & MVP awards. */
+  highlights?: CoopPlayerHighlightStats;
+  /** Optional equipped wardrobe loadout synced alongside fight breakdown. */
+  wardrobe?: CoopWardrobeLoadout;
 }
 
 export interface CoopPlayerInfo {
@@ -234,6 +293,10 @@ export interface CoopPlayerInfo {
   phaseReady: boolean;
   /** Authoritative persisted Summit build & character state for seamless rejoin recovery. */
   build?: CoopPlayerBuildState | null;
+  /** Optional equipped cosmetic wardrobe synced for live Co-Op avatars & Group Photo Studio. */
+  wardrobe?: CoopWardrobeLoadout;
+  /** Optional cumulative highlight stats synced for Co-Op Summit Recap & MVP titles. */
+  highlights?: CoopPlayerHighlightStats;
 }
 
 export interface CoopDamageTimelinePoint {
@@ -322,6 +385,7 @@ export type CoopClientMessage =
       name: string;
       fighter?: CoopFighterName;
       sessionToken?: string;
+      wardrobe?: CoopWardrobeLoadout;
     }
   | {
       type: 'UPDATE_LOBBY';
@@ -331,6 +395,7 @@ export type CoopClientMessage =
       seed?: number;
       themePacks?: CoopThemePackId[];
       ready?: boolean;
+      wardrobe?: CoopWardrobeLoadout;
     }
   | {
       type: 'START_CLIMB';
@@ -803,6 +868,102 @@ function parseStringArray(raw: unknown, maxItems: number, maxLen = 64): string[]
   return out;
 }
 
+const EYE_STYLE_SET: ReadonlySet<string> = new Set(COOP_EYE_STYLE_IDS);
+
+export function parseWardrobeLoadout(raw: unknown): CoopWardrobeLoadout | undefined {
+  if (!isRecord(raw)) return undefined;
+  const out: CoopWardrobeLoadout = {};
+  let hasField = false;
+
+  for (const slot of COOP_COSMETIC_SLOTS) {
+    const val = raw[slot];
+    if (val === null) {
+      out[slot] = null;
+      hasField = true;
+    } else {
+      const cleaned = sanitizeString(val, 64);
+      if (cleaned) {
+        out[slot] = cleaned;
+        hasField = true;
+      }
+    }
+  }
+
+  if (typeof raw.eyeStyle === 'string') {
+    const trimmed = raw.eyeStyle.trim();
+    if (trimmed === 'default' || EYE_STYLE_SET.has(trimmed)) {
+      out.eyeStyle = trimmed as CoopWardrobeEyeStyle;
+      hasField = true;
+    }
+  } else if (raw.eyeStyle === null) {
+    out.eyeStyle = 'default';
+    hasField = true;
+  }
+
+  if (isRecord(raw.swatches)) {
+    const swatches: Partial<Record<CoopCosmeticSlot, string>> = {};
+    let swatchCount = 0;
+    for (const slot of COOP_COSMETIC_SLOTS) {
+      const sw = sanitizeString(raw.swatches[slot], 64);
+      if (sw && out[slot]) {
+        swatches[slot] = sw;
+        swatchCount += 1;
+      }
+    }
+    if (swatchCount > 0) {
+      out.swatches = swatches;
+      hasField = true;
+    }
+  }
+
+  if (raw.favoriteEmoteId === null) {
+    out.favoriteEmoteId = null;
+    hasField = true;
+  } else {
+    const emote = sanitizeString(raw.favoriteEmoteId, 64);
+    if (emote) {
+      out.favoriteEmoteId = emote;
+      hasField = true;
+    }
+  }
+
+  return hasField ? out : undefined;
+}
+
+function clampHighlightInt(v: unknown, max: number): number {
+  if (!isFiniteNumber(v)) return 0;
+  return Math.max(0, Math.min(max, Math.round(v)));
+}
+
+export function parsePlayerHighlightStats(raw: unknown): CoopPlayerHighlightStats | undefined {
+  if (!isRecord(raw)) return undefined;
+  const out: CoopPlayerHighlightStats = {
+    biggestHit: clampHighlightInt(raw.biggestHit, COOP_MAX_BOSS_HP),
+    maxCombo: clampHighlightInt(raw.maxCombo, 9999),
+    maxCleanStreak: clampHighlightInt(raw.maxCleanStreak, 9999),
+    parries: clampHighlightInt(raw.parries, 9999),
+    perfectParries: clampHighlightInt(raw.perfectParries, 9999),
+    heals: clampHighlightInt(raw.heals, 9999),
+    shields: clampHighlightInt(raw.shields, 9999),
+    rainbows: clampHighlightInt(raw.rainbows, 9999),
+    overkillDamage: clampHighlightInt(raw.overkillDamage, COOP_MAX_BOSS_HP),
+    mistakes: clampHighlightInt(raw.mistakes, 9999),
+    clutchWins: clampHighlightInt(raw.clutchWins, 999),
+    evolutionsForged: clampHighlightInt(raw.evolutionsForged, 999),
+  };
+  const biggestHitSource = sanitizeString(raw.biggestHitSource, 80);
+  if (biggestHitSource) out.biggestHitSource = biggestHitSource;
+  if (isFiniteNumber(raw.fastestSetMs) && raw.fastestSetMs > 0) {
+    out.fastestSetMs = Math.max(50, Math.min(600_000, Math.round(raw.fastestSetMs)));
+  }
+  const topWeaponName = sanitizeString(raw.topWeaponName, 80);
+  if (topWeaponName) out.topWeaponName = topWeaponName;
+  if (isFiniteNumber(raw.elapsedMs) && raw.elapsedMs >= 0) {
+    out.elapsedMs = Math.max(0, Math.min(86_400_000, Math.round(raw.elapsedMs)));
+  }
+  return out;
+}
+
 function parsePlayerBuildState(raw: unknown): CoopPlayerBuildState | null {
   if (!isRecord(raw)) return null;
   const fighter = parseWireFighterName(raw.fighter);
@@ -885,6 +1046,10 @@ function parsePlayerBuildState(raw: unknown): CoopPlayerBuildState | null {
       build.phaseState = raw.phaseState;
     }
   }
+  const wardrobe = parseWardrobeLoadout(raw.wardrobe);
+  if (wardrobe) build.wardrobe = wardrobe;
+  const highlights = parsePlayerHighlightStats(raw.highlights);
+  if (highlights) build.highlights = highlights;
   return build;
 }
 
@@ -982,6 +1147,8 @@ function parseDamageBreakdown(raw: unknown): CoopPlayerDamageBreakdown | null {
   const unlockedEvolutions = Array.isArray(raw.unlockedEvolutions)
     ? parseStringArray(raw.unlockedEvolutions, 240, 80)
     : undefined;
+  const highlights = parsePlayerHighlightStats(raw.highlights);
+  const wardrobe = parseWardrobeLoadout(raw.wardrobe);
 
   return {
     totalDamage: Math.max(0, Math.round(raw.totalDamage * 10) / 10),
@@ -994,6 +1161,8 @@ function parseDamageBreakdown(raw: unknown): CoopPlayerDamageBreakdown | null {
     ...(weaponLevels ? { weaponLevels } : {}),
     ...(equippedEvolutions ? { equippedEvolutions } : {}),
     ...(unlockedEvolutions ? { unlockedEvolutions } : {}),
+    ...(highlights ? { highlights } : {}),
+    ...(wardrobe ? { wardrobe } : {}),
   };
 }
 
@@ -1046,6 +1215,8 @@ export function parseClientMessage(raw: unknown): CoopClientMessage | null {
       if (joinFighter) msg.fighter = joinFighter;
       const sessionToken = sanitizeString(obj.sessionToken, 128);
       if (sessionToken) msg.sessionToken = sessionToken;
+      const joinWardrobe = parseWardrobeLoadout(obj.wardrobe);
+      if (joinWardrobe) msg.wardrobe = joinWardrobe;
       return msg;
     }
 
@@ -1066,6 +1237,8 @@ export function parseClientMessage(raw: unknown): CoopClientMessage | null {
         msg.themePacks = validPacks;
       }
       if (typeof obj.ready === 'boolean') msg.ready = obj.ready;
+      const lobbyWardrobe = parseWardrobeLoadout(obj.wardrobe);
+      if (lobbyWardrobe) msg.wardrobe = lobbyWardrobe;
       return msg;
     }
 

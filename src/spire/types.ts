@@ -23,6 +23,55 @@ import type { FightRecording } from '@/adventure/engine/replay';
 import type { WeaponBuilds } from '@/adventure/data/weaponStats';
 import type { SpireFloorDamageSnapshot, SpireSourceDamageEntry } from '@/adventure/engine/damageStory';
 import type { SummitDailyMutatorId } from '@/adventure/dailySeed';
+import type { CoopPlayerHighlightStats } from '@/coop/protocol';
+import type { WardrobeLoadout } from '@/rig/types';
+
+export interface SpireFloorHighlightRecord {
+  floor: number;
+  act: number;
+  enemyName: string;
+  isBoss: boolean;
+  isElite: boolean;
+  won: boolean;
+  damage: number;
+  biggestHit: number;
+  biggestHitSource: string;
+  fastestSetMs?: number;
+  maxCombo: number;
+  maxCleanStreak: number;
+  parries: number;
+  perfectParries: number;
+  heals: number;
+  shields: number;
+  rainbows: number;
+  evolutionsForged: number;
+  overkillDamage: number;
+  sets: number;
+  mistakes: number;
+  elapsedMs: number;
+  lowHpClutch: boolean;
+}
+
+export interface SpireClimbHighlights {
+  floors: SpireFloorHighlightRecord[];
+  biggestHit: number;
+  biggestHitFloor: number;
+  biggestHitEnemy: string;
+  biggestHitSource: string;
+  fastestSetMs?: number;
+  fastestSetFloor?: number;
+  maxCombo: number;
+  maxCleanStreak: number;
+  totalParries: number;
+  totalPerfectParries: number;
+  totalHeals: number;
+  totalShields: number;
+  totalRainbows: number;
+  totalOverkill: number;
+  totalMistakes: number;
+  clutchWins: number;
+  totalEvolutionsForged: number;
+}
 
 export type SpireNodeKind = 'skirmish' | 'elite' | 'shop' | 'campfire' | 'event' | 'treasure' | 'boss';
 
@@ -347,6 +396,8 @@ export interface SpireRun {
 
   // Summary / replay context
   stats: SpireRunStats;
+  /** Optional cross-floor highlight metrics accumulated for the Summit Highlight Reel & MVP Recap */
+  climbHighlights?: SpireClimbHighlights;
   /** Name of the foe that ended the run (on defeat) */
   defeatedBy?: string;
   /** True once the player has entered at least one fight with a specific Counter-Parry */
@@ -383,6 +434,10 @@ export interface SpireCoopPlayerView {
   hearts: number;
   maxHearts: number;
   caged?: boolean;
+  /** Equipped cosmetic wardrobe synced from this teammate */
+  wardrobe?: WardrobeLoadout;
+  /** Cumulative climb/fight highlight stats synced from this teammate */
+  highlights?: CoopPlayerHighlightStats;
 }
 
 export interface SpireCoopAllyVoteView {

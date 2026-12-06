@@ -30,7 +30,18 @@ import { normalizeCoopRoomCode } from '@/adventure/dailySeed';
 import { storage } from '@/utils/storage';
 import { CoopClient } from '@/coop/client';
 import { createRng, randomSeed } from '@/adventure/engine/rng';
+import type { WardrobeLoadout } from '@/rig/types';
+import {
+  hasCustomWardrobeStyle,
+  serializeLoadoutForCoop,
+  WardrobeStorage,
+} from '@/rig/wardrobeStore';
 import { FINAL_SUMMIT_ACT } from '../data/encounters';
+import {
+  extractFloorHighlight,
+  mergeClimbHighlights,
+  toCoopHighlightStats,
+} from '../engine/summitRecap';
 import {
   clampCoopPartySize,
   isCoopPartySize,
@@ -72,6 +83,7 @@ import type {
   CoopPlayerDamageSeries,
   SpireBattleChallenge,
   SpireCampfireState,
+  SpireClimbHighlights,
   SpireCoopCampfireConfig,
   SpireCoopConnectionState,
   SpireCoopMapVotes,
@@ -255,8 +267,20 @@ const isStoredRunStale = (
   return false;
 };
 
+const getLocalWardrobeSafe = (fighter: CharacterName): WardrobeLoadout | undefined => {
+  try {
+    const loadout = WardrobeStorage.get(fighter);
+    return hasCustomWardrobeStyle(loadout) ? loadout : undefined;
+  } catch {
+    return undefined;
+  }
+};
+
 /** Serialize a local Summit run's character, build, economy & sub-screen state for DO persistence. */
-export const serializeSpireBuildForCoop = (run: SpireRun): CoopPlayerBuildState => {
+export const serializeSpireBuildForCoop = (
+  run: SpireRun,
+  opts?: { wardrobe?: WardrobeLoadout; climbHighlights?: SpireClimbHighlights },
+): CoopPlayerBuildState => {
   let phaseState: Record<string, unknown> | null = null;
   if (run.phase === 'reward' && run.reward) {
     phaseState = { reward: run.reward };
@@ -269,6 +293,18 @@ export const serializeSpireBuildForCoop = (run: SpireRun): CoopPlayerBuildState 
   } else if (run.phase === 'treasure' && run.treasure) {
     phaseState = { treasure: run.treasure };
   }
+
+  const resolvedWardrobe = opts?.wardrobe ?? getLocalWardrobeSafe(run.fighter);
+  const activeHighlights = opts?.climbHighlights ?? run.climbHighlights;
+  const shouldIncludeHighlights = Boolean(
+    activeHighlights ||
+      run.stats.floorsCleared > 0 ||
+      run.stats.totalSets > 0 ||
+      run.stats.totalDamage > 0,
+  );
+  const highlights = shouldIncludeHighlights
+    ? toCoopHighlightStats(activeHighlights, run)
+    : undefined;
 
   return {
     fighter: run.fighter,
@@ -316,6 +352,8 @@ export const serializeSpireBuildForCoop = (run: SpireRun): CoopPlayerBuildState 
       ...(run.stats.lastFightTimerTotalSec !== undefined ? { lastFightTimerTotalSec: run.stats.lastFightTimerTotalSec } : {}),
     },
     ...(phaseState ? { phaseState } : {}),
+    ...(resolvedWardrobe ? { wardrobe: resolvedWardrobe } : {}),
+    ...(highlights ? { highlights } : {}),
   };
 };
 
@@ -385,6 +423,8 @@ const toPlayerView = (
   displayNames?: ReadonlyMap<string, string>
 ): SpireCoopPlayerView | null => {
   if (!p) return null;
+  const wardrobe = p.wardrobe ?? p.build?.wardrobe;
+  const highlights = p.highlights ?? p.build?.highlights;
   return {
     playerId: p.playerId,
     role: p.role,
@@ -395,6 +435,8 @@ const toPlayerView = (
     hearts: p.hearts,
     maxHearts: p.maxHearts,
     caged: p.caged,
+    ...(wardrobe ? { wardrobe } : {}),
+    ...(highlights ? { highlights } : {}),
   };
 };
 
@@ -855,6 +897,8 @@ export interface UseCoopSummitResult {
   lastFightComparison: CoopDamageComparison | null;
   climbComparison: CoopDamageComparison | null;
   lastFightBreakdowns: Readonly<Record<string, CoopPlayerDamageBreakdown>>;
+  /** Cumulative local climb highlights tracked across Co-Op floors for Summit Recap. */
+  climbHighlights?: SpireClimbHighlights;
 
   // Ready-to-pass UI props for Summit screens
   mapVotes: SpireCoopMapVotes | undefined;
@@ -915,6 +959,8 @@ export const useCoopSummit = ({
   const [lastFightBreakdowns, setLastFightBreakdowns] = useState<
     Record<string, CoopPlayerDamageBreakdown>
   >({});
+  const [climbHighlights, setClimbHighlights] = useState<SpireClimbHighlights | undefined>(undefined);
+  const climbHighlightsRef = useRef<SpireClimbHighlights | undefined>(undefined);
   const [sharedTimerSync, setSharedTimerSync] = useState<{
     remainingMs: number;
     receivedAtMs: number;
@@ -1098,6 +1144,8 @@ export const useCoopSummit = ({
             lastSyncedHeartsRef.current = null;
             lastSyncedBuildHashRef.current = null;
             climbLedgerRef.current = [];
+            climbHighlightsRef.current = undefined;
+            setClimbHighlights(undefined);
             setLastFightComparison(null);
             setClimbComparison(null);
             setLastFightBreakdowns({});
@@ -1602,6 +1650,8 @@ export const useCoopSummit = ({
         lastSyncedHeartsRef.current = null;
         lastSyncedBuildHashRef.current = null;
         climbLedgerRef.current = [];
+        climbHighlightsRef.current = undefined;
+        setClimbHighlights(undefined);
         setLastFightComparison(null);
         setClimbComparison(null);
         setLastFightBreakdowns({});
@@ -1806,7 +1856,9 @@ export const useCoopSummit = ({
     if (!isActiveClimb) {
       clearPersistentStoredSession(run.coopRoomCode);
     }
-    const build = serializeSpireBuildForCoop(run);
+    const build = serializeSpireBuildForCoop(run, {
+      climbHighlights: run.climbHighlights ?? climbHighlightsRef.current,
+    });
     const lockedNodeId =
       run.currentNodeId && run.activeEncounter?.challenges?.length
         ? run.currentNodeId
@@ -1929,6 +1981,8 @@ export const useCoopSummit = ({
     lastSyncedBuildHashRef.current = null;
     prevPhaseRef.current = null;
     climbLedgerRef.current = [];
+    climbHighlightsRef.current = undefined;
+    setClimbHighlights(undefined);
     setLastFightComparison(null);
     setClimbComparison(null);
     if (isCoopPartySize(runRef.current?.coopPartySize)) {
@@ -1938,7 +1992,12 @@ export const useCoopSummit = ({
 
   const updateFighter = useCallback((fighter: CharacterName) => {
     fighterRef.current = fighter;
-    clientRef.current?.updateLobby({ fighter, name: fighter });
+    const wardrobe = getLocalWardrobeSafe(fighter);
+    clientRef.current?.updateLobby({
+      fighter,
+      name: fighter,
+      ...(wardrobe ? { wardrobe } : {}),
+    });
   }, []);
 
   const updateAscension = useCallback((nextAsc: number) => {
@@ -2070,6 +2129,24 @@ export const useCoopSummit = ({
     const client = clientRef.current;
     const localId = client?.getPlayerId();
     const story = buildDamageStory(fightRun);
+    const enc = spireRun.activeEncounter;
+    const floorRec = extractFloorHighlight(fightRun, {
+      floor: spireRun.floor,
+      act: spireRun.act,
+      enemyName: enc?.name ?? fightRun.foeName ?? 'Foe',
+      isBoss: enc?.kind === 'boss',
+      isElite: enc?.kind === 'elite',
+      won: fightRun.status === 'won',
+    });
+    const mergedHighlights = mergeClimbHighlights(
+      spireRun.climbHighlights ?? climbHighlightsRef.current,
+      floorRec,
+    );
+    climbHighlightsRef.current = mergedHighlights;
+    setClimbHighlights(mergedHighlights);
+    const highlightStats = toCoopHighlightStats(mergedHighlights, spireRun);
+    const localWardrobe = getLocalWardrobeSafe(spireRun.fighter);
+
     const breakdown: CoopPlayerDamageBreakdown = {
       totalDamage: story.totalDamage,
       durationMs: story.durationMs,
@@ -2108,6 +2185,8 @@ export const useCoopSummit = ({
       weaponLevels: { ...spireRun.weaponLevels },
       ...(spireRun.equippedEvolutions ? { equippedEvolutions: { ...spireRun.equippedEvolutions } } : {}),
       ...(spireRun.unlockedEvolutions ? { unlockedEvolutions: [...spireRun.unlockedEvolutions] } : {}),
+      highlights: highlightStats,
+      ...(localWardrobe ? { wardrobe: localWardrobe } : {}),
     };
 
     if (localId) {
@@ -2558,18 +2637,23 @@ export const useCoopSummit = ({
           )
         : undefined;
 
-    const alliesList: CoopAllyStatus[] = alliesRaw.map(a => ({
-      playerId: a.playerId,
-      fighter: migrateCharacterName(a.fighter, 'Sly Fox'),
-      name: nameOf(a),
-      hearts: a.hearts,
-      maxHearts: a.maxHearts,
-      caged: Boolean(a.caged),
-      rescueProgress: a.rescueProgress,
-      rescueNeeded: a.rescueNeeded,
-      connected: Boolean(a.connected),
-      combo: a.combo,
-    }));
+    const alliesList: CoopAllyStatus[] = alliesRaw.map(a => {
+      const allyWardrobe = a.wardrobe ?? a.build?.wardrobe;
+      const wireWardrobe = allyWardrobe ? serializeLoadoutForCoop(allyWardrobe) : undefined;
+      return {
+        playerId: a.playerId,
+        fighter: migrateCharacterName(a.fighter, 'Sly Fox'),
+        name: nameOf(a),
+        hearts: a.hearts,
+        maxHearts: a.maxHearts,
+        caged: Boolean(a.caged),
+        rescueProgress: a.rescueProgress,
+        rescueNeeded: a.rescueNeeded,
+        connected: Boolean(a.connected),
+        combo: a.combo,
+        ...(wireWardrobe && Object.keys(wireWardrobe).length > 0 ? { wardrobe: wireWardrobe } : {}),
+      };
+    });
     const featuredAlly =
       alliesList.find(a => a.caged) ??
       [...alliesList].sort(
@@ -2721,6 +2805,7 @@ export const useCoopSummit = ({
     lastFightComparison,
     climbComparison,
     lastFightBreakdowns,
+    climbHighlights,
     mapVotes,
     shopConfig,
     campfireConfig,

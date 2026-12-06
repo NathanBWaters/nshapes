@@ -36,7 +36,14 @@ export interface ShareRunPayload {
 
 export interface ShareOutcome {
   ok: boolean;
-  channel: 'native_share' | 'web_share_file' | 'web_share' | 'clipboard' | 'cancelled' | 'failed';
+  channel:
+    | 'native_share'
+    | 'web_share_file'
+    | 'web_share'
+    | 'download'
+    | 'clipboard'
+    | 'cancelled'
+    | 'failed';
   message: string;
 }
 
@@ -244,5 +251,106 @@ export async function shareFriendInvite(params: {
     return copied
       ? { ok: true, channel: 'clipboard', message: `Copied invite link (${prettyCode})!` }
       : { ok: false, channel: 'failed', message: 'Could not share invite.' };
+  }
+}
+
+export interface ShareImageBlobOptions {
+  title: string;
+  text: string;
+  fileName: string;
+}
+
+/**
+ * Share or download a PNG image `Blob` (e.g. Summit Group Photo or Highlight Card).
+ *
+ * - Mobile Web / supported browsers: uses `navigator.share({ files: [file], title, text })`
+ *   when `navigator.canShare({ files: [file] })` is true.
+ * - Desktop Web fallback: triggers a clean `<a download>` PNG save.
+ * - Native (iOS / Android) fallback: opens the native `Share.share` sheet with title & text
+ *   (falling back to clipboard if unavailable).
+ */
+export async function shareImageBlob(
+  blob: Blob,
+  options: ShareImageBlobOptions,
+): Promise<ShareOutcome> {
+  const safeBase = options.fileName.trim().replace(/[^A-Za-z0-9._-]/g, '-') || 'nshapes-photo.png';
+  const safeFileName = safeBase.toLowerCase().endsWith('.png') ? safeBase : `${safeBase}.png`;
+
+  if (Platform.OS === 'web') {
+    const nav = typeof navigator !== 'undefined' ? navigator : undefined;
+    if (
+      nav &&
+      typeof nav.share === 'function' &&
+      typeof nav.canShare === 'function' &&
+      typeof File !== 'undefined'
+    ) {
+      try {
+        const file = new File([blob], safeFileName, { type: blob.type || 'image/png' });
+        if (nav.canShare({ files: [file] })) {
+          await nav.share({
+            files: [file],
+            title: options.title,
+            text: options.text,
+          });
+          return { ok: true, channel: 'web_share_file', message: 'Shared photo!' };
+        }
+      } catch (err) {
+        if (err instanceof Error && err.name === 'AbortError') {
+          return { ok: false, channel: 'cancelled', message: 'Share cancelled.' };
+        }
+      }
+    }
+
+    if (
+      typeof document !== 'undefined' &&
+      typeof URL !== 'undefined' &&
+      typeof URL.createObjectURL === 'function'
+    ) {
+      try {
+        const url = URL.createObjectURL(blob);
+        const anchor = document.createElement('a');
+        anchor.href = url;
+        anchor.download = safeFileName;
+        anchor.rel = 'noopener';
+        anchor.style.display = 'none';
+        document.body?.appendChild(anchor);
+        anchor.click();
+        anchor.remove();
+        const revokeTimer = setTimeout(() => {
+          try {
+            URL.revokeObjectURL(url);
+          } catch {
+            // ignore revoke errors
+          }
+        }, 10_000);
+        if (typeof revokeTimer === 'object' && revokeTimer !== null && 'unref' in revokeTimer) {
+          (revokeTimer as { unref?: () => void }).unref?.();
+        }
+        return { ok: true, channel: 'download', message: `Saved ${safeFileName}!` };
+      } catch {
+        // fall through to failed/clipboard
+      }
+    }
+
+    const copied = await copyToClipboard(options.text);
+    return copied
+      ? { ok: true, channel: 'clipboard', message: 'Copied caption to clipboard!' }
+      : { ok: false, channel: 'failed', message: 'Could not save or share photo.' };
+  }
+
+  try {
+    const res = await Share.share({
+      title: options.title,
+      message: options.text,
+    });
+    if (res.action === Share.dismissedAction) {
+      return { ok: false, channel: 'cancelled', message: 'Share cancelled.' };
+    }
+    return { ok: true, channel: 'native_share', message: 'Shared!' };
+  } catch {
+    const copied = await copyToClipboard(options.text);
+    return copied
+      ? { ok: true, channel: 'clipboard', message: 'Copied caption to clipboard!' }
+      : { ok: false, channel: 'failed', message: 'Could not share photo right now.' };
   }
 }

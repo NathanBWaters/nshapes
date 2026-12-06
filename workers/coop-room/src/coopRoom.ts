@@ -26,6 +26,7 @@ import {
   type CoopRoomSnapshot,
   type CoopServerMessage,
   type CoopThemePackId,
+  type CoopWardrobeLoadout,
 } from '../../../src/coop/protocol';
 
 export interface Env {
@@ -76,6 +77,7 @@ interface PlayerRow {
   phase_ready: number;
   joined_order: number;
   build_json: string | null;
+  wardrobe_json: string | null;
 }
 
 const BARRIER_PHASES: ReadonlySet<CoopPhase> = new Set([
@@ -173,7 +175,8 @@ export class CoopRoom extends DurableObject<Env> {
         voted_node_id TEXT,
         phase_ready INTEGER NOT NULL,
         joined_order INTEGER NOT NULL,
-        build_json TEXT
+        build_json TEXT,
+        wardrobe_json TEXT
       );
     `);
 
@@ -196,6 +199,9 @@ export class CoopRoom extends DurableObject<Env> {
     );
     if (!playerCols.has('build_json')) {
       this.ctx.storage.sql.exec(`ALTER TABLE players ADD COLUMN build_json TEXT`);
+    }
+    if (!playerCols.has('wardrobe_json')) {
+      this.ctx.storage.sql.exec(`ALTER TABLE players ADD COLUMN wardrobe_json TEXT`);
     }
   }
 
@@ -749,11 +755,13 @@ export class CoopRoom extends DurableObject<Env> {
     const nextFighter = inLobby
       ? (msg.fighter ?? (sender.fighter as CoopFighterName))
       : (sender.fighter as CoopFighterName);
+      const nextWardrobeJson = msg.wardrobe ? JSON.stringify(msg.wardrobe) : sender.wardrobe_json;
     this.ctx.storage.sql.exec(
-      `UPDATE players SET name = ?, fighter = ?, connected = 1, last_seen_at = ? WHERE player_id = ?`,
+      `UPDATE players SET name = ?, fighter = ?, connected = 1, last_seen_at = ?, wardrobe_json = ? WHERE player_id = ?`,
       nextName,
       nextFighter,
       now,
+      nextWardrobeJson,
       sender.player_id,
     );
     const seq = this.bumpRoomSeq(now);
@@ -790,13 +798,15 @@ export class CoopRoom extends DurableObject<Env> {
     const nextFighter = msg.fighter ?? (sender.fighter as CoopFighterName);
     const nextName = msg.name ?? sender.name;
     const nextReady = typeof msg.ready === 'boolean' ? (msg.ready ? 1 : 0) : sender.ready;
+    const nextWardrobeJson = msg.wardrobe ? JSON.stringify(msg.wardrobe) : sender.wardrobe_json;
 
     this.ctx.storage.sql.exec(
-      `UPDATE players SET fighter = ?, name = ?, ready = ?, last_seen_at = ? WHERE player_id = ?`,
+      `UPDATE players SET fighter = ?, name = ?, ready = ?, last_seen_at = ?, wardrobe_json = ? WHERE player_id = ?`,
       nextFighter,
       nextName,
       nextReady,
       now,
+      nextWardrobeJson,
       sender.player_id,
     );
 
@@ -1693,11 +1703,15 @@ export class CoopRoom extends DurableObject<Env> {
 
     const maxHearts = Math.max(1, Math.min(50, Math.round(storedBuild.maxHearts)));
     const hearts = Math.max(0, Math.min(maxHearts, Math.round(storedBuild.hearts)));
+    const nextWardrobeJson = storedBuild.wardrobe
+      ? JSON.stringify(storedBuild.wardrobe)
+      : sender.wardrobe_json;
 
     if (room.phase !== 'fight') {
       this.ctx.storage.sql.exec(
-        `UPDATE players SET build_json = ?, hearts = ?, max_hearts = ?, last_seen_at = ? WHERE player_id = ?`,
+        `UPDATE players SET build_json = ?, wardrobe_json = ?, hearts = ?, max_hearts = ?, last_seen_at = ? WHERE player_id = ?`,
         JSON.stringify(storedBuild),
+        nextWardrobeJson,
         hearts,
         maxHearts,
         now,
@@ -1705,8 +1719,9 @@ export class CoopRoom extends DurableObject<Env> {
       );
     } else {
       this.ctx.storage.sql.exec(
-        `UPDATE players SET build_json = ?, last_seen_at = ? WHERE player_id = ?`,
+        `UPDATE players SET build_json = ?, wardrobe_json = ?, last_seen_at = ? WHERE player_id = ?`,
         JSON.stringify(storedBuild),
+        nextWardrobeJson,
         now,
         sender.player_id,
       );
@@ -1740,6 +1755,14 @@ export class CoopRoom extends DurableObject<Env> {
       ...(fight.breakdownByPlayer ?? {}),
       [sender.player_id]: msg.breakdown,
     };
+    if (msg.breakdown.wardrobe) {
+      this.ctx.storage.sql.exec(
+        `UPDATE players SET wardrobe_json = ?, last_seen_at = ? WHERE player_id = ?`,
+        JSON.stringify(msg.breakdown.wardrobe),
+        now,
+        sender.player_id,
+      );
+    }
     this.saveFight(fight, now);
     const seq = this.bumpRoomSeq(now);
     this.broadcast({
@@ -1994,6 +2017,11 @@ export class CoopRoom extends DurableObject<Env> {
 
   private rowToPlayerInfo(row: PlayerRow): CoopPlayerInfo {
     const build = safeJsonParse<CoopPlayerBuildState | null>(row.build_json, null);
+    const wardrobe =
+      safeJsonParse<CoopWardrobeLoadout | null>(row.wardrobe_json, null) ??
+      build?.wardrobe ??
+      null;
+    const highlights = build?.highlights ?? undefined;
     return {
       playerId: row.player_id,
       role: row.role as CoopRole,
@@ -2011,6 +2039,8 @@ export class CoopRoom extends DurableObject<Env> {
       votedNodeId: row.voted_node_id,
       phaseReady: row.phase_ready === 1,
       ...(build ? { build } : {}),
+      ...(wardrobe ? { wardrobe } : {}),
+      ...(highlights ? { highlights } : {}),
     };
   }
 
