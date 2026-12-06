@@ -22,6 +22,9 @@ import { FighterAvatar } from '@/components/fighters';
 import { COLORS } from '@/utils/colors';
 import { MONO_FONT } from '@/utils/fonts';
 import { EASE, MS, OVERLAP, SCALE, SPRING, STAGGER } from '@/utils/motion';
+import { useCharacterLoadout } from '@/context/WardrobeContext';
+import { getEmoteById } from '@/rig/emotes';
+import type { WardrobeLoadout } from '@/rig/types';
 import { buildDamageStory, buildSpireRunDamageStory } from '@/adventure/engine/damageStory';
 import {
   BATTLE_RESULTS_BODY_STYLE,
@@ -38,13 +41,21 @@ import { MAX_ASCENSION } from '../data/ascensions';
 import { buildSpireWeaponBuilds, spireHeldWeapons } from '../engine/bridge';
 import { MAX_SUMMIT_WEAPONS } from '../engine/runState';
 import { computeSpireRating, formatSpireShareCard } from '../engine/share';
-import type { CoopPlayerDamageBreakdown } from '@/coop/protocol';
-import type { CoopDamageComparison, SpireLastFightSnapshot, SpireRun } from '../types';
+import { buildSummitRecap, type SummitCrewMemberRecap } from '../engine/summitRecap';
+import type { CoopPlayerDamageBreakdown, CoopPlayerInfo } from '@/coop/protocol';
+import type {
+  CoopDamageComparison,
+  SpireClimbHighlights,
+  SpireLastFightSnapshot,
+  SpireRun,
+} from '../types';
 import { SPIRE_MOTION_INSTANT, SpireCountUp, SpireStaggerItem } from './SpireMotion';
 import {
   CoopDamageComparisonCard,
   coopBreakdownToDamageStory,
 } from './CoopDamageComparisonCard';
+import { SummitHighlightReelModal } from './SummitHighlightReelModal';
+import { SummitGroupPhotoModal } from './SummitGroupPhotoModal';
 import { formatRemainingTime } from '@/utils/timeFormat';
 import { buildSummitShareUrl } from '@/adventure/dailySeed';
 import { useSocialProfile } from '@/social/profile';
@@ -80,6 +91,24 @@ interface Props {
   coopLastFightComparison?: CoopDamageComparison | null;
   coopBreakdowns?: Readonly<Record<string, CoopPlayerDamageBreakdown>>;
   coopLocalPlayerId?: string;
+  coopPlayers?: readonly CoopPlayerInfo[] | null;
+  climbHighlights?: SpireClimbHighlights;
+  localPlayerName?: string;
+  localWardrobe?: WardrobeLoadout;
+  /** Optional dev/preview shortcut to open straight into the Highlight Reel or Group Photo Studio. */
+  initialModal?: 'reel' | 'photo' | null;
+}
+
+function orderCrewForEndCrest(crew: readonly SummitCrewMemberRecap[]): SummitCrewMemberRecap[] {
+  if (crew.length <= 2) return [...crew];
+  const mvpIdx = crew.findIndex(m => m.isMvp);
+  if (mvpIdx < 0) return [...crew];
+  const mvp = crew[mvpIdx];
+  const others = crew.filter((_, i) => i !== mvpIdx);
+  if (crew.length === 3) {
+    return [others[0], mvp, others[1]];
+  }
+  return [others[0], mvp, others[1], others[2]];
 }
 
 const SpireEndScreen: React.FC<Props> = ({
@@ -103,6 +132,11 @@ const SpireEndScreen: React.FC<Props> = ({
   coopLastFightComparison = null,
   coopBreakdowns,
   coopLocalPlayerId,
+  coopPlayers = null,
+  climbHighlights,
+  localPlayerName,
+  localWardrobe,
+  initialModal = null,
 }) => {
   const reduced = useReducedMotion();
   const motionReduced = SPIRE_MOTION_INSTANT || reduced;
@@ -113,11 +147,26 @@ const SpireEndScreen: React.FC<Props> = ({
   const [shareNote, setShareNote] = useState<string | null>(null);
   const [highlightReelPlan, setHighlightReelPlan] = useState<HighlightReelPlan | null>(null);
   const [highlightReelAutoRecord, setHighlightReelAutoRecord] = useState(false);
+  const [showSummitReel, setShowSummitReel] = useState(initialModal === 'reel');
+  const [showGroupPhoto, setShowGroupPhoto] = useState(initialModal === 'photo');
   const [heroReactionId, setHeroReactionId] = useState(0);
   const canCaptureVideo = useMemo(() => isOnDeviceVideoCaptureSupported(), []);
   const selfProfile = useSocialProfile();
+  const defaultLocalWardrobe = useCharacterLoadout(run.fighter);
+  const resolvedLocalWardrobe = localWardrobe ?? defaultLocalWardrobe;
+  const resolvedLocalName = localPlayerName ?? selfProfile?.displayName;
   const [usernameModalOpen, setUsernameModalOpen] = useState(false);
   const [usernameNudgeDismissed, setUsernameNudgeDismissed] = useState(false);
+
+  useEffect(() => {
+    if (initialModal === 'reel') {
+      setShowGroupPhoto(false);
+      setShowSummitReel(true);
+    } else if (initialModal === 'photo') {
+      setShowSummitReel(false);
+      setShowGroupPhoto(true);
+    }
+  }, [initialModal]);
   const showClaimUsernamePill =
     Boolean(socialResult) && !selfProfile?.hasCustomName && !usernameNudgeDismissed;
   const selfTrace = useMemo(() => (lastFight ? extractPaceTrace(lastFight.run) : []), [lastFight]);
@@ -280,6 +329,43 @@ const SpireEndScreen: React.FC<Props> = ({
       : climbStory ?? finalFightStory ?? syncedLocalStory;
   const canToggleScope = !!(climbStory && finalFightStory && finalFightStory.totalDamage > 0 && (run.stats.floorLedger?.length ?? 0) > 1);
 
+  const recapRun = useMemo(
+    () =>
+      run.phase === (victory ? 'victory' : 'defeat')
+        ? run
+        : { ...run, phase: (victory ? 'victory' : 'defeat') as SpireRun['phase'] },
+    [run, victory],
+  );
+  const recap = useMemo(
+    () =>
+      buildSummitRecap({
+        run: recapRun,
+        localPlayerName: resolvedLocalName,
+        localWardrobe: resolvedLocalWardrobe,
+        climbHighlights: climbHighlights ?? run.climbHighlights,
+        coopComparison: coopClimbComparison ?? coopLastFightComparison,
+        coopBreakdowns: coopBreakdowns ? { ...coopBreakdowns } : null,
+        coopPlayers: coopPlayers ? [...coopPlayers] : null,
+      }),
+    [
+      recapRun,
+      resolvedLocalName,
+      resolvedLocalWardrobe,
+      climbHighlights,
+      run.climbHighlights,
+      coopClimbComparison,
+      coopLastFightComparison,
+      coopBreakdowns,
+      coopPlayers,
+    ],
+  );
+  const mvpMember = useMemo(
+    () => recap.crew.find(m => m.id === recap.mvpId) ?? recap.crew[0],
+    [recap],
+  );
+  const crestCrew = useMemo(() => orderCrewForEndCrest(recap.crew.slice(0, 4)), [recap.crew]);
+  const animateEndAvatars = !motionReduced && !showSummitReel && !showGroupPhoto;
+
   const handleSaveVideo = () => {
     sfx('click');
     const submitReq = buildSummitSubmitRequest({
@@ -345,6 +431,24 @@ const SpireEndScreen: React.FC<Props> = ({
             onClose={() => setUsernameModalOpen(false)}
             testID="spire-username-modal"
           />
+          <SummitHighlightReelModal
+            visible={showSummitReel}
+            recap={recap}
+            onClose={() => setShowSummitReel(false)}
+            onOpenGroupPhoto={() => {
+              setShowSummitReel(false);
+              setShowGroupPhoto(true);
+            }}
+          />
+          <SummitGroupPhotoModal
+            visible={showGroupPhoto}
+            recap={recap}
+            onClose={() => setShowGroupPhoto(false)}
+            onBackToReel={() => {
+              setShowGroupPhoto(false);
+              setShowSummitReel(true);
+            }}
+          />
         </>
       }
     >
@@ -362,25 +466,120 @@ const SpireEndScreen: React.FC<Props> = ({
               : `ACT ${run.act} · FLOOR ${run.floor}`
         }
         crestSlot={
-          <View style={st.endCrestRow}>
-            <Animated.View style={crestAnim} testID="spire-end-crest">
-              <Icon
-                name={victory ? 'lorc/crown' : 'lorc/daemon-skull'}
-                size={40}
-                color={victory ? COLORS.actionYellow : '#FCA5A5'}
-              />
-            </Animated.View>
-            <FighterAvatar
-              character={run.fighter}
-              size={68}
-              health={victory ? run.hearts : 0}
-              maxHealth={run.maxHearts}
-              mood={victory ? 'victory' : 'defeat'}
-              reaction={victory && heroReactionId > 0 ? { type: 'ecstatic', id: heroReactionId } : null}
-              framed
-              interactive
-            />
-          </View>
+          recap.isCoop && crestCrew.length >= 2 ? (
+            <View style={st.crewCrestRow} testID="spire-end-crew-crest">
+              {crestCrew.map(member => {
+                const isQuad = crestCrew.length >= 4;
+                const rigSize = victory
+                  ? member.isMvp
+                    ? isQuad
+                      ? 78
+                      : 92
+                    : isQuad
+                      ? 64
+                      : 76
+                  : member.isMvp
+                    ? isQuad
+                      ? 68
+                      : 78
+                    : isQuad
+                      ? 58
+                      : 66;
+                return (
+                  <View
+                    key={member.id}
+                    style={[st.crewCrestSlot, member.isMvp && st.crewCrestSlotMvp]}
+                  >
+                    {member.isMvp ? (
+                      <Animated.View
+                        style={[st.crewMvpCrownPill, !victory && st.crewDefeatCrownPill, crestAnim]}
+                        testID="spire-end-crest"
+                      >
+                        <Icon
+                          name={victory ? 'lorc/crown' : 'lorc/daemon-skull'}
+                          size={13}
+                          color={victory ? INK : '#FCA5A5'}
+                          noShadow
+                        />
+                        <Text
+                          style={[st.crewMvpCrownText, !victory && st.crewDefeatCrownText]}
+                          numberOfLines={1}
+                        >
+                          MVP
+                        </Text>
+                      </Animated.View>
+                    ) : (
+                      <View style={st.crewCrownSpacer} />
+                    )}
+                    <View style={[st.crewAvatarHalo, member.isMvp && victory && st.crewAvatarHaloMvp]}>
+                      <FighterAvatar
+                        character={member.fighter}
+                        size={rigSize}
+                        closeup="full"
+                        loadoutOverride={member.wardrobe}
+                        health={victory ? run.hearts : 0}
+                        maxHealth={run.maxHearts}
+                        mood={victory ? 'victory' : 'defeat'}
+                        emote={
+                          victory
+                            ? getEmoteById(member.isMvp ? 'victory_boogie' : member.suggestedEmoteId)
+                            : undefined
+                        }
+                        emotePlayId={victory ? Math.max(1, heroReactionId) : 0}
+                        emotion={
+                          victory
+                            ? member.isMvp
+                              ? 'victory_proud'
+                              : member.suggestedEmotion
+                            : undefined
+                        }
+                        animate={animateEndAvatars}
+                        interactive
+                      />
+                    </View>
+                    <View
+                      style={[
+                        st.crewNamePlate,
+                        member.isMvp && st.crewNamePlateMvp,
+                      ]}
+                    >
+                      <View style={[st.crewNameDot, { backgroundColor: member.color }]} />
+                      <Text style={st.crewNameText} numberOfLines={1}>
+                        {member.playerName}
+                      </Text>
+                    </View>
+                  </View>
+                );
+              })}
+            </View>
+          ) : (
+            <View style={st.soloCrestWrap} testID="spire-end-solo-crest">
+              <Animated.View style={[st.soloCrestEmblem, crestAnim]} testID="spire-end-crest">
+                <Icon
+                  name={victory ? 'lorc/crown' : 'lorc/daemon-skull'}
+                  size={victory ? 36 : 34}
+                  color={victory ? COLORS.actionYellow : '#FCA5A5'}
+                />
+              </Animated.View>
+              <View style={[st.soloHeroStage, victory && st.soloHeroStageVictory]}>
+                <FighterAvatar
+                  character={run.fighter}
+                  size={victory ? 114 : 88}
+                  closeup="full"
+                  loadoutOverride={mvpMember?.wardrobe ?? resolvedLocalWardrobe}
+                  health={victory ? run.hearts : 0}
+                  maxHealth={run.maxHearts}
+                  mood={victory ? 'victory' : 'defeat'}
+                  emote={victory ? getEmoteById('victory_boogie') : undefined}
+                  emotePlayId={victory ? Math.max(1, heroReactionId) : 0}
+                  emotion={victory ? 'victory_proud' : undefined}
+                  reaction={victory && heroReactionId > 0 ? { type: 'ecstatic', id: heroReactionId } : null}
+                  animate={animateEndAvatars}
+                  interactive
+                />
+              </View>
+            </View>
+          )
         }
         title={victory ? 'SUMMIT CONQUERED!' : 'CLIMB ENDED'}
         titleCompact
@@ -475,8 +674,129 @@ const SpireEndScreen: React.FC<Props> = ({
           />
         )}
 
+        {/* Crew Awards & MVP Spotlight Card + Highlight Reel & Crew Photo CTAs */}
+        <SpireStaggerItem index={0} count={5} baseDelayMs={MS.feedback} gapMs={STAGGER.item}>
+          <View
+            style={[st.mvpSpotlightCard, !victory && st.mvpSpotlightCardDefeat]}
+            testID="spire-end-mvp-card"
+          >
+            <View style={st.mvpHeaderRow}>
+              <View style={st.mvpCrownTag}>
+                <Icon name="lorc/crown" size={13} color={INK} noShadow />
+                <Text style={st.mvpCrownTagText} numberOfLines={1}>
+                  {recap.isCoop ? 'SUMMIT MVP' : 'CLIMB SPOTLIGHT'}
+                </Text>
+              </View>
+              {mvpMember && (
+                <View style={st.mvpTitleChip}>
+                  <Icon name={mvpMember.titleBadgeIcon} size={12} color={COLORS.actionYellow} noShadow />
+                  <Text style={st.mvpTitleChipText} numberOfLines={1}>
+                    {mvpMember.title}
+                  </Text>
+                </View>
+              )}
+            </View>
+
+            {mvpMember && (
+              <View style={st.mvpHeroCopy}>
+                <Text style={st.mvpNameHeading} numberOfLines={1}>
+                  {mvpMember.playerName}
+                  {mvpMember.playerName !== mvpMember.fighter ? ` · ${mvpMember.fighter}` : ''}
+                </Text>
+                <Text style={st.mvpReasonSub} numberOfLines={2}>
+                  {recap.mvpReason}
+                </Text>
+              </View>
+            )}
+
+            <View style={st.awardList}>
+              {recap.crew.map(member => (
+                <View
+                  key={member.id}
+                  testID={`spire-end-award-${member.id}`}
+                  style={[st.awardRow, member.isMvp && st.awardRowMvp]}
+                >
+                  <View style={[st.awardAccentRail, { backgroundColor: member.color }]} />
+                  <View style={st.awardIdentityCol}>
+                    <View style={st.awardNameLine}>
+                      <Text style={st.awardPlayerName} numberOfLines={1}>
+                        {member.playerName}
+                      </Text>
+                      {member.isMvp && recap.isCoop && (
+                        <View style={st.awardMiniMvp}>
+                          <Text style={st.awardMiniMvpText}>MVP</Text>
+                        </View>
+                      )}
+                    </View>
+                    <View style={st.awardTitleLine}>
+                      <Icon
+                        name={member.titleBadgeIcon}
+                        size={11}
+                        color={member.isMvp ? COLORS.actionYellow : member.color}
+                        noShadow
+                      />
+                      <Text
+                        style={[st.awardTitleText, member.isMvp && st.awardTitleTextMvp]}
+                        numberOfLines={1}
+                      >
+                        {member.title}
+                      </Text>
+                    </View>
+                  </View>
+                  <View style={st.awardHitCol}>
+                    <Text style={st.awardHitLabel} numberOfLines={1}>
+                      {member.greatestHitLabel}
+                    </Text>
+                    <Text style={st.awardHitValue} numberOfLines={1}>
+                      {member.greatestHitValue}
+                    </Text>
+                  </View>
+                </View>
+              ))}
+            </View>
+
+            <View style={st.recapCtaRow}>
+              <TouchableOpacity
+                testID="spire-open-highlight-reel"
+                onPress={() => {
+                  sfx('confirm');
+                  setShowGroupPhoto(false);
+                  setShowSummitReel(true);
+                }}
+                activeOpacity={0.85}
+                style={st.reelCtaBtn}
+                accessibilityRole="button"
+                accessibilityLabel="Watch Summit Highlight Reel"
+              >
+                <Icon name="delapouite/theater" size={16} color={INK} noShadow />
+                <Text style={st.reelCtaText} numberOfLines={1}>
+                  Highlight Reel
+                </Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                testID="spire-open-group-photo"
+                onPress={() => {
+                  sfx('confirm');
+                  setShowSummitReel(false);
+                  setShowGroupPhoto(true);
+                }}
+                activeOpacity={0.85}
+                style={st.photoCtaBtn}
+                accessibilityRole="button"
+                accessibilityLabel="Open Summit Crew Photo Studio"
+              >
+                <Icon name="delapouite/sparkles" size={16} color={COLORS.canvasWhite} noShadow />
+                <Text style={st.photoCtaText} numberOfLines={1}>
+                  Crew Photo
+                </Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </SpireStaggerItem>
+
         {/* Beat 3: Summit Rating & GPU Percentile Bar */}
-        <SpireStaggerItem index={0} count={4} baseDelayMs={MS.quick} gapMs={STAGGER.item}>
+        <SpireStaggerItem index={1} count={5} baseDelayMs={MS.quick} gapMs={STAGGER.item}>
           <View style={st.ratingCard} testID="spire-end-rating">
             <View style={st.ratingTop}>
               <View style={[st.tierPill, { backgroundColor: rating.tierColor }]}>
@@ -633,7 +953,7 @@ const SpireEndScreen: React.FC<Props> = ({
         ) : null}
 
         {/* Beat 4: Staggered Run Stats Grid with Count-Up */}
-        <SpireStaggerItem index={1} count={4} baseDelayMs={MS.move} gapMs={STAGGER.item}>
+        <SpireStaggerItem index={2} count={5} baseDelayMs={MS.move} gapMs={STAGGER.item}>
           <View style={st.statsCard}>
             <Text style={st.sec}>RUN SUMMARY · SEED #{run.seed}</Text>
             <View style={st.statGrid}>
@@ -673,7 +993,7 @@ const SpireEndScreen: React.FC<Props> = ({
         </SpireStaggerItem>
 
         {/* Spoiler-Free Share Card + Seed URL */}
-        <SpireStaggerItem index={2} count={4} baseDelayMs={MS.move} gapMs={STAGGER.item}>
+        <SpireStaggerItem index={3} count={5} baseDelayMs={MS.move} gapMs={STAGGER.item}>
           <View style={st.statsCard} testID="spire-end-share-card">
             <Text style={st.sec}>SPOILER-FREE SHARE CARD</Text>
             <Text style={st.sharePreview}>{shareCard}</Text>
@@ -700,7 +1020,7 @@ const SpireEndScreen: React.FC<Props> = ({
         )}
 
         {/* Beat 5: Action Buttons Settle Last */}
-        <SpireStaggerItem index={3} count={4} baseDelayMs={MS.move + STAGGER.item} gapMs={STAGGER.item}>
+        <SpireStaggerItem index={4} count={5} baseDelayMs={MS.move + STAGGER.item} gapMs={STAGGER.item}>
           <View style={st.actions}>
             {victory && onEnterEndless && (
               <Btn
@@ -762,12 +1082,319 @@ const Metric: React.FC<{
 );
 
 const st = StyleSheet.create({
-  endCrestRow: {
+  soloCrestWrap: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 2,
+    gap: 2,
+  },
+  soloCrestEmblem: {
+    marginBottom: -10,
+    zIndex: 2,
+  },
+  soloHeroStage: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 14,
+    paddingVertical: 6,
+    borderRadius: 999,
+    backgroundColor: 'rgba(255, 255, 255, 0.06)',
+    borderWidth: 1.5,
+    borderColor: 'rgba(255, 255, 255, 0.14)',
+  },
+  soloHeroStageVictory: {
+    backgroundColor: 'rgba(245, 184, 0, 0.14)',
+    borderWidth: 2,
+    borderColor: 'rgba(255, 224, 51, 0.65)',
+  },
+  crewCrestRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    justifyContent: 'center',
+    gap: 6,
+    marginTop: 4,
+    paddingHorizontal: 4,
+  },
+  crewCrestSlot: {
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    flexShrink: 1,
+    minWidth: 68,
+    maxWidth: 112,
+    gap: 2,
+  },
+  crewCrestSlotMvp: {
+    zIndex: 2,
+    marginHorizontal: 2,
+  },
+  crewMvpCrownPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    backgroundColor: COLORS.actionYellow,
+    borderRadius: 999,
+    borderWidth: 1.5,
+    borderColor: INK,
+    paddingHorizontal: 7,
+    paddingVertical: 1.5,
+    marginBottom: -4,
+    zIndex: 3,
+  },
+  crewDefeatCrownPill: {
+    backgroundColor: '#3B1E24',
+    borderColor: '#FCA5A5',
+  },
+  crewMvpCrownText: {
+    fontSize: 9.5,
+    fontWeight: '900',
+    color: INK,
+    letterSpacing: 0.7,
+    flexShrink: 1,
+  },
+  crewDefeatCrownText: {
+    color: '#FCA5A5',
+  },
+  crewCrownSpacer: {
+    height: 18,
+  },
+  crewAvatarHalo: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 999,
+    padding: 2,
+  },
+  crewAvatarHaloMvp: {
+    backgroundColor: 'rgba(245, 184, 0, 0.18)',
+    borderWidth: 1.5,
+    borderColor: 'rgba(255, 224, 51, 0.6)',
+  },
+  crewNamePlate: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: 'rgba(15, 23, 42, 0.78)',
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.2)',
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    maxWidth: '100%',
+  },
+  crewNamePlateMvp: {
+    borderColor: COLORS.actionYellow,
+    backgroundColor: 'rgba(26, 23, 21, 0.92)',
+  },
+  crewNameDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+  },
+  crewNameText: {
+    fontSize: 10,
+    fontWeight: '900',
+    color: COLORS.canvasWhite,
+    flexShrink: 1,
+  },
+  mvpSpotlightCard: {
+    backgroundColor: '#131A2C',
+    borderRadius: 14,
+    borderWidth: 2,
+    borderColor: '#F5B800',
+    padding: 12,
+    gap: 9,
+  },
+  mvpSpotlightCardDefeat: {
+    backgroundColor: '#1D181A',
+    borderColor: '#64748B',
+  },
+  mvpHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    flexWrap: 'wrap',
+  },
+  mvpCrownTag: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: COLORS.actionYellow,
+    borderRadius: 999,
+    borderWidth: 1.5,
+    borderColor: INK,
+    paddingHorizontal: 9,
+    paddingVertical: 3,
+  },
+  mvpCrownTagText: {
+    fontSize: 10,
+    fontWeight: '900',
+    color: INK,
+    letterSpacing: 0.9,
+    flexShrink: 1,
+  },
+  mvpTitleChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: 'rgba(245, 184, 0, 0.14)',
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 224, 51, 0.45)',
+    paddingHorizontal: 9,
+    paddingVertical: 3,
+    maxWidth: '64%',
+  },
+  mvpTitleChipText: {
+    fontSize: 10.5,
+    fontWeight: '900',
+    color: '#FFE033',
+    letterSpacing: 0.6,
+    flexShrink: 1,
+  },
+  mvpHeroCopy: {
+    gap: 2,
+  },
+  mvpNameHeading: {
+    fontSize: 16,
+    fontWeight: '900',
+    color: COLORS.canvasWhite,
+  },
+  mvpReasonSub: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#CBD5E1',
+    lineHeight: 16,
+  },
+  awardList: {
+    gap: 6,
+  },
+  awardRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(255, 255, 255, 0.06)',
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.1)',
+    overflow: 'hidden',
+    paddingVertical: 7,
+    paddingRight: 10,
+    paddingLeft: 0,
+    gap: 9,
+  },
+  awardRowMvp: {
+    backgroundColor: 'rgba(245, 184, 0, 0.12)',
+    borderColor: 'rgba(245, 184, 0, 0.45)',
+  },
+  awardAccentRail: {
+    width: 4,
+    alignSelf: 'stretch',
+  },
+  awardIdentityCol: {
+    flex: 1,
+    minWidth: 0,
+    gap: 2,
+  },
+  awardNameLine: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  awardPlayerName: {
+    fontSize: 12.5,
+    fontWeight: '900',
+    color: COLORS.canvasWhite,
+    flexShrink: 1,
+  },
+  awardMiniMvp: {
+    backgroundColor: COLORS.actionYellow,
+    borderRadius: 4,
+    paddingHorizontal: 4,
+    paddingVertical: 1,
+  },
+  awardMiniMvpText: {
+    fontSize: 8.5,
+    fontWeight: '900',
+    color: INK,
+    letterSpacing: 0.5,
+  },
+  awardTitleLine: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  awardTitleText: {
+    fontSize: 10.5,
+    fontWeight: '900',
+    color: '#E2E8F0',
+    letterSpacing: 0.4,
+    flexShrink: 1,
+  },
+  awardTitleTextMvp: {
+    color: '#FFE033',
+  },
+  awardHitCol: {
+    alignItems: 'flex-end',
+    flexShrink: 0,
+    maxWidth: '42%',
+  },
+  awardHitLabel: {
+    fontSize: 9,
+    fontWeight: '800',
+    color: '#94A3B8',
+    letterSpacing: 0.5,
+  },
+  awardHitValue: {
+    fontSize: 13.5,
+    fontWeight: '900',
+    color: COLORS.canvasWhite,
+    fontVariant: ['tabular-nums'],
+  },
+  recapCtaRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginTop: 2,
+  },
+  reelCtaBtn: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 12,
-    marginTop: 2,
+    gap: 6,
+    backgroundColor: COLORS.actionYellow,
+    borderRadius: 11,
+    borderWidth: 2,
+    borderBottomWidth: 4,
+    borderColor: INK,
+    paddingVertical: 10,
+    paddingHorizontal: 10,
+  },
+  reelCtaText: {
+    fontSize: 13,
+    fontWeight: '900',
+    color: INK,
+    letterSpacing: 0.2,
+    flexShrink: 1,
+  },
+  photoCtaBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    backgroundColor: COLORS.logicTeal,
+    borderRadius: 11,
+    borderWidth: 2,
+    borderBottomWidth: 4,
+    borderColor: INK,
+    paddingVertical: 10,
+    paddingHorizontal: 10,
+  },
+  photoCtaText: {
+    fontSize: 13,
+    fontWeight: '900',
+    color: COLORS.canvasWhite,
+    letterSpacing: 0.2,
+    flexShrink: 1,
   },
   ratingCard: { backgroundColor: '#1E293B', borderRadius: 14, padding: 14, gap: 6, alignItems: 'center' },
   ratingTop: { flexDirection: 'row', alignItems: 'center', gap: 8 },

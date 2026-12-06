@@ -21,6 +21,7 @@ import { useAndroidBackHandler } from '@/hooks/useAndroidBackHandler';
 import { useKeepAwake } from '@/hooks/useKeepAwake';
 import { loadAdventureSave, writeAdventureSave } from '@/adventure/save';
 import { WardrobeUnlockModal } from '@/components/wardrobe/WardrobeUnlockModal';
+import { useCharacterLoadout } from '@/context/WardrobeContext';
 import { evaluateSpireWardrobeUnlocks, type WardrobeAssetKey } from '@/rig/cosmeticUnlocks';
 import { WardrobeStorage } from '@/rig/wardrobeStore';
 import { getBiome } from '@/adventure/data/biomes';
@@ -102,6 +103,7 @@ import {
   syncSpireDiscoveriesToAdventure,
   writeSpireRun,
 } from '../save';
+import { extractFloorHighlight, mergeClimbHighlights } from '../engine/summitRecap';
 import type { SpireLastFightSnapshot, SpireMeta, SpireRun } from '../types';
 import SpireSetup from './SpireSetup';
 import SpireHeader from './SpireHeader';
@@ -245,6 +247,7 @@ const SpireMode: React.FC<Props> = ({
   const dismissSpotlight = spotlight?.dismissTransient;
 
   const run = coopRun ?? savedRun;
+  const localWardrobe = useCharacterLoadout(run?.fighter ?? coopFighter);
 
   // Keep spotlight speaker matched to active Summit fighter & clear stale spotlights on phase change
   useEffect(() => {
@@ -576,7 +579,17 @@ const SpireMode: React.FC<Props> = ({
     if (isCoopRun) {
       coop.submitFightBreakdown(effectiveFightRun, run);
     }
-    const next = completeSpireBattle(run, effectiveFightRun);
+    const nextBase = completeSpireBattle(run, effectiveFightRun);
+    const floorHighlight = extractFloorHighlight(effectiveFightRun, {
+      floor: run.floor,
+      act: run.act,
+      enemyName: run.activeEncounter.name ?? effectiveFightRun.foeName ?? 'Foe',
+      isBoss: run.activeEncounter.kind === 'boss',
+      isElite: run.activeEncounter.kind === 'elite',
+      won,
+    });
+    const climbHighlights = mergeClimbHighlights(nextBase.climbHighlights, floorHighlight);
+    const next: SpireRun = { ...nextBase, climbHighlights };
     const snapshot: SpireLastFightSnapshot = {
       run: effectiveFightRun,
       weapons: spireHeldWeapons(run),
@@ -866,16 +879,26 @@ const SpireMode: React.FC<Props> = ({
       />
     );
   } else if (run.phase === 'victory' || run.phase === 'defeat') {
+    const resolvedClimbHighlights =
+      isCoopPartySize(run.coopPartySize) &&
+      coop.climbHighlights &&
+      coop.climbHighlights.floors.length >= (run.climbHighlights?.floors.length ?? 0)
+        ? coop.climbHighlights
+        : run.climbHighlights;
     screenContent = (
       <SpireEndScreen
         run={run}
         victory={run.phase === 'victory'}
         newlyUnlockedAscension={newlyUnlockedAscension}
         lastFight={lastFight}
+        climbHighlights={resolvedClimbHighlights}
         coopClimbComparison={coop.climbComparison}
         coopLastFightComparison={coop.lastFightComparison}
         coopBreakdowns={coop.lastFightBreakdowns}
+        coopPlayers={coop.snapshot?.players ?? null}
         coopLocalPlayerId={coop.localPlayer?.playerId}
+        localPlayerName={coop.localPlayer?.name}
+        localWardrobe={localWardrobe}
         funRating={lastFightFeedback?.funRating ?? null}
         funTags={lastFightFeedback?.funTags}
         onRateFun={lastFightFeedback ? handleRateFun : undefined}

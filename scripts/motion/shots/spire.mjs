@@ -241,4 +241,38 @@ export default {
     trigger: (page, h) => h.tap('spire-reward-continue'),
     frames: 60,
   },
+
+  'spire-highlight-reel': {
+    id: 'spire-highlight-reel',
+    about: 'SummitHighlightReelModal (3P Co-Op): diagonal whip-wipe to Spotlight, dramatic MVP tension -> golden starburst crown reveal, and Crew Finale podium',
+    path: '/dev/summit?view=victory-coop-reel&seed=4242',
+    ready: (page, h) => h.until('summit-highlight-reel-modal'),
+    prepare: async (page, h) => {
+      await h.until('summit-reel-next');
+      await h.advance(350);
+    },
+    trigger: (page, h) => h.tap('summit-reel-next'),
+    actions: [
+      { at: 26, do: (page, h) => h.tap('summit-reel-jump-mvp') },
+      { at: 92, do: (page, h) => h.tap('summit-reel-jump-finale') },
+    ],
+    frames: 120,
+  },
+
+  'spire-group-photo': {
+    id: 'spire-group-photo',
+    about: 'SummitGroupPhotoModal (3P Co-Op): live rig pose switch, Polaroid Keepsake backdrop swap, and shutter aperture flash + Photo Ready confirmation',
+    path: '/dev/summit?view=victory-coop-photo&seed=4242',
+    ready: (page, h) => h.until('summit-group-photo-modal'),
+    prepare: async (page, h) => {
+      await h.until('summit-photo-snap');
+      await h.advance(400);
+    },
+    trigger: (page, h) => h.tap('summit-photo-pose-zoomies_spin'),
+    actions: [
+      { at: 24, do: (page, h) => h.tap('summit-photo-backdrop-polaroid_keepsake') },
+      { at: 48, do: (page, h) => h.tap('summit-photo-snap') },
+    ],
+    frames: 84,
+  },
 };
