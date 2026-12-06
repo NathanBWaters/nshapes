@@ -615,27 +615,52 @@ export default function DevSummit() {
   const hideFloatingSwitcher =
     params.view === 'victory-coop-reel' || params.view === 'victory-coop-photo';
 
-  const renderFloatingSwitcher = () => {
+  const renderDevTopBar = () => {
     if (hideFloatingSwitcher) return null;
     return (
       <View
-        style={[devSt.anchor, { top: Math.max(8, insets.top + 6) }]}
-        pointerEvents="box-none"
+        style={[devSt.topStripWrap, { paddingTop: Math.max(5, insets.top + 3) }]}
         testID="summit-dev-switcher"
       >
-        <TouchableOpacity
-          testID="summit-dev-switcher-toggle"
-          onPress={() => setDevMenuOpen(v => !v)}
-          style={[devSt.pill, devMenuOpen && devSt.pillOpen]}
-          activeOpacity={0.85}
-          accessibilityRole="button"
-          accessibilityLabel={devMenuOpen ? 'Close Summit dev switcher' : 'Open Summit dev switcher'}
-        >
-          <Icon name="lorc/gear-hammer" size={13} color={devMenuOpen ? INK : COLORS.actionYellow} noShadow />
-          <Text style={[devSt.pillText, devMenuOpen && devSt.pillTextOpen]}>
-            {devMenuOpen ? 'HIDE DEV' : 'SUMMIT DEV'}
-          </Text>
-        </TouchableOpacity>
+        <View style={devSt.topStripRow}>
+          <View style={devSt.topStripLeft}>
+            <Icon name="lorc/gear-hammer" size={12} color={COLORS.actionYellow} noShadow />
+            <Text style={devSt.topStripLabel} numberOfLines={1}>
+              {quickPreview?.kind === 'end'
+                ? `SUMMIT DEV · ${quickPreview.crewSize}P ${quickPreview.victory ? 'WIN' : 'LOSS'}`
+                : quickPreview?.kind === 'floor'
+                  ? `SUMMIT DEV · ${quickPreview.floorKind.toUpperCase()}`
+                  : 'SUMMIT DEV'}
+            </Text>
+          </View>
+          <View style={devSt.topStripActions}>
+            {quickPreview && (
+              <TouchableOpacity
+                testID="summit-dev-bar-live"
+                onPress={() => {
+                  setQuickPreview(null);
+                  setDevMenuOpen(false);
+                }}
+                style={devSt.miniChip}
+                activeOpacity={0.85}
+              >
+                <Text style={devSt.miniChipText}>Live</Text>
+              </TouchableOpacity>
+            )}
+            <TouchableOpacity
+              testID="summit-dev-switcher-toggle"
+              onPress={() => setDevMenuOpen(v => !v)}
+              style={[devSt.pill, devMenuOpen && devSt.pillOpen]}
+              activeOpacity={0.85}
+              accessibilityRole="button"
+              accessibilityLabel={devMenuOpen ? 'Close Summit dev switcher' : 'Open Summit dev switcher'}
+            >
+              <Text style={[devSt.pillText, devMenuOpen && devSt.pillTextOpen]}>
+                {devMenuOpen ? 'HIDE ▴' : 'QUICK JUMP ▾'}
+              </Text>
+            </TouchableOpacity>
+          </View>
+        </View>
 
         {devMenuOpen && (
           <View style={devSt.panel} testID="summit-dev-switcher-panel">
@@ -805,48 +830,52 @@ export default function DevSummit() {
 
   if (quickEndPreview && quickPreview?.kind === 'end') {
     return (
-      <View style={{ flex: 1 }}>
-        <SpireEndScreen
-          key={`quick-end-${quickPreview.key}`}
-          run={quickEndPreview.run}
-          victory={quickEndPreview.victory}
-          lastFight={null}
-          climbHighlights={quickEndPreview.climbHighlights}
-          coopClimbComparison={quickEndPreview.coopComparison}
-          coopBreakdowns={quickEndPreview.coopBreakdowns}
-          coopPlayers={quickEndPreview.coopPlayers}
-          coopLocalPlayerId={quickEndPreview.localPlayerId}
-          localPlayerName={quickEndPreview.localPlayerName}
-          localWardrobe={quickEndPreview.localWardrobe}
-          initialModal={quickPreview.initialModal ?? null}
-          onNewRun={() => setQuickPreview(null)}
-          onExitToMenu={() => router.replace('/')}
-        />
-        {renderFloatingSwitcher()}
+      <View style={devSt.pageRoot}>
+        {renderDevTopBar()}
+        <View style={devSt.stage}>
+          <SpireEndScreen
+            key={`quick-end-${quickPreview.key}`}
+            run={quickEndPreview.run}
+            victory={quickEndPreview.victory}
+            lastFight={null}
+            climbHighlights={quickEndPreview.climbHighlights}
+            coopClimbComparison={quickEndPreview.coopComparison}
+            coopBreakdowns={quickEndPreview.coopBreakdowns}
+            coopPlayers={quickEndPreview.coopPlayers}
+            coopLocalPlayerId={quickEndPreview.localPlayerId}
+            localPlayerName={quickEndPreview.localPlayerName}
+            localWardrobe={quickEndPreview.localWardrobe}
+            initialModal={quickPreview.initialModal ?? null}
+            onNewRun={() => setQuickPreview(null)}
+            onExitToMenu={() => router.replace('/')}
+          />
+        </View>
       </View>
     );
   }
 
   if (quickFloorPreview && quickPreview?.kind === 'floor') {
     return (
-      <View style={{ flex: 1 }}>
-        <SpireRewardScreen
-          key={`quick-floor-${quickPreview.key}`}
-          run={quickFloorPreview.run}
-          reward={quickFloorPreview.reward}
-          lastFight={null}
-          onClaimWeapon={() => {}}
-          onRerollWeapons={() => {}}
-          onSkipWeapon={() => {}}
-          onClaimSkill={() => {}}
-          onSkipSkill={() => {}}
-          onClaimEvolution={() => {}}
-          onSkipEvolution={() => {}}
-          onClaimPassive={() => {}}
-          onSkipPassive={() => {}}
-          onContinue={() => setQuickPreview(null)}
-        />
-        {renderFloatingSwitcher()}
+      <View style={devSt.pageRoot}>
+        {renderDevTopBar()}
+        <View style={devSt.stage}>
+          <SpireRewardScreen
+            key={`quick-floor-${quickPreview.key}`}
+            run={quickFloorPreview.run}
+            reward={quickFloorPreview.reward}
+            lastFight={null}
+            onClaimWeapon={() => {}}
+            onRerollWeapons={() => {}}
+            onSkipWeapon={() => {}}
+            onClaimSkill={() => {}}
+            onSkipSkill={() => {}}
+            onClaimEvolution={() => {}}
+            onSkipEvolution={() => {}}
+            onClaimPassive={() => {}}
+            onSkipPassive={() => {}}
+            onContinue={() => setQuickPreview(null)}
+          />
+        </View>
       </View>
     );
   }
@@ -859,23 +888,25 @@ export default function DevSummit() {
           ? 'photo'
           : null;
     return (
-      <View style={{ flex: 1 }}>
-        <SpireEndScreen
-          run={coopVictoryPreview.run}
-          victory
-          lastFight={null}
-          climbHighlights={coopVictoryPreview.climbHighlights}
-          coopClimbComparison={coopVictoryPreview.coopComparison}
-          coopBreakdowns={coopVictoryPreview.coopBreakdowns}
-          coopPlayers={coopVictoryPreview.coopPlayers}
-          coopLocalPlayerId="p1-maya"
-          localPlayerName="Maya"
-          localWardrobe={coopVictoryPreview.localWardrobe}
-          initialModal={initialModal}
-          onNewRun={() => router.replace('/dev/summit')}
-          onExitToMenu={() => router.replace('/')}
-        />
-        {renderFloatingSwitcher()}
+      <View style={devSt.pageRoot}>
+        {renderDevTopBar()}
+        <View style={devSt.stage}>
+          <SpireEndScreen
+            run={coopVictoryPreview.run}
+            victory
+            lastFight={null}
+            climbHighlights={coopVictoryPreview.climbHighlights}
+            coopClimbComparison={coopVictoryPreview.coopComparison}
+            coopBreakdowns={coopVictoryPreview.coopBreakdowns}
+            coopPlayers={coopVictoryPreview.coopPlayers}
+            coopLocalPlayerId="p1-maya"
+            localPlayerName="Maya"
+            localWardrobe={coopVictoryPreview.localWardrobe}
+            initialModal={initialModal}
+            onNewRun={() => router.replace('/dev/summit')}
+            onExitToMenu={() => router.replace('/')}
+          />
+        </View>
       </View>
     );
   }
@@ -944,24 +975,74 @@ export default function DevSummit() {
   }
 
   return (
-    <View style={{ flex: 1 }}>
-      <SpireMode
-        initialRun={initialRun}
-        autoPlayer={params.autoplay === 'true'}
-        onExit={() => router.replace('/')}
-      />
-      {renderFloatingSwitcher()}
+    <View style={devSt.pageRoot}>
+      {renderDevTopBar()}
+      <View style={devSt.stage}>
+        <SpireMode
+          initialRun={initialRun}
+          autoPlayer={params.autoplay === 'true'}
+          onExit={() => router.replace('/')}
+        />
+      </View>
     </View>
   );
 }
 
 const devSt = StyleSheet.create({
-  anchor: {
-    position: 'absolute',
-    right: 8,
-    zIndex: 220,
-    alignItems: 'flex-end',
-    maxWidth: 300,
+  pageRoot: {
+    flex: 1,
+    backgroundColor: '#0F172A',
+  },
+  stage: {
+    flex: 1,
+    minHeight: 0,
+  },
+  topStripWrap: {
+    position: 'relative',
+    zIndex: 240,
+    backgroundColor: '#0F172A',
+    borderBottomWidth: 1.5,
+    borderBottomColor: COLORS.actionYellow,
+    paddingHorizontal: 10,
+    paddingBottom: 5,
+  },
+  topStripRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  topStripLeft: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  topStripLabel: {
+    flexShrink: 1,
+    fontSize: 10.5,
+    fontWeight: '900',
+    letterSpacing: 0.9,
+    color: COLORS.actionYellow,
+  },
+  topStripActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  miniChip: {
+    backgroundColor: '#1E293B',
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: '#475569',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+  },
+  miniChipText: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: '#F1F5F9',
   },
   pill: {
     flexDirection: 'row',
@@ -972,7 +1053,7 @@ const devSt = StyleSheet.create({
     borderWidth: 1.5,
     borderColor: COLORS.actionYellow,
     paddingHorizontal: 10,
-    paddingVertical: 5,
+    paddingVertical: 4,
   },
   pillOpen: {
     backgroundColor: COLORS.actionYellow,
@@ -981,15 +1062,19 @@ const devSt = StyleSheet.create({
   pillText: {
     fontSize: 10.5,
     fontWeight: '900',
-    letterSpacing: 0.9,
+    letterSpacing: 0.8,
     color: COLORS.actionYellow,
   },
   pillTextOpen: {
     color: INK,
   },
   panel: {
-    marginTop: 6,
-    width: 284,
+    position: 'absolute',
+    top: '100%',
+    right: 8,
+    marginTop: 4,
+    width: 288,
+    zIndex: 250,
     backgroundColor: '#0F172A',
     borderRadius: 12,
     borderWidth: 2,

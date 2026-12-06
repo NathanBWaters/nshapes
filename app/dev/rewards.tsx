@@ -621,6 +621,56 @@ export default function DevRewardsStudio() {
       style={[st.root, isWideDesktop && st.rootWide]}
       testID="dev-rewards-studio"
     >
+      {/* Mobile (<860px): slim non-overlapping top studio bar in normal flex flow so card headers never collide */}
+      {!isWideDesktop && (
+        <View
+          style={[st.mobileTopBar, { paddingTop: Math.max(6, insets.top + 4) }]}
+          testID="rewards-floating-controls"
+        >
+          <TouchableOpacity
+            testID="rewards-top-back-hub"
+            onPress={() => router.push('/dev' as Href)}
+            style={st.mobileTopIconBtn}
+            activeOpacity={0.85}
+            accessibilityRole="button"
+            accessibilityLabel="Back to Dev Hub"
+          >
+            <Icon name="ui/back-arrow" size={13} color="#F8FAFC" noShadow />
+          </TouchableOpacity>
+          <Text style={st.mobileTopBadge} numberOfLines={1}>
+            {activeBadgeLabel}
+          </Text>
+          <TouchableOpacity
+            testID="rewards-quick-replay-pill"
+            onPress={handleReplay}
+            style={st.iconPill}
+            activeOpacity={0.85}
+            accessibilityRole="button"
+            accessibilityLabel="Replay current reward animation"
+          >
+            <Icon name="lorc/cycle" size={14} color={COLORS.actionYellow} noShadow />
+          </TouchableOpacity>
+          <TouchableOpacity
+            testID="rewards-menu-toggle"
+            onPress={() => setMenuOpen(v => !v)}
+            style={[st.menuPill, menuOpen && st.menuPillOpen]}
+            activeOpacity={0.85}
+            accessibilityRole="button"
+            accessibilityLabel={menuOpen ? 'Hide rewards studio menu' : 'Open rewards studio menu'}
+          >
+            <Icon
+              name="lorc/gear-hammer"
+              size={13}
+              color={menuOpen ? INK : COLORS.actionYellow}
+              noShadow
+            />
+            <Text style={[st.menuPillText, menuOpen && st.menuPillTextOpen]} numberOfLines={1}>
+              {menuOpen ? 'HIDE MENU' : 'MENU'}
+            </Text>
+          </TouchableOpacity>
+        </View>
+      )}
+
       {/* ─── LIVE PRODUCTION PREVIEW STAGE ─── */}
       <View style={st.stage} testID="rewards-studio-stage">
         {surface === 'adventure' && (
@@ -689,42 +739,44 @@ export default function DevRewardsStudio() {
           />
         )}
 
-        {/* Floating Top-Right Pill Bar (always unobtrusive, never traps the underlying screen) */}
-        <View
-          style={[st.floatingBar, { top: Math.max(8, insets.top + 6) }]}
-          pointerEvents="box-none"
-          testID="rewards-floating-controls"
-        >
-          <TouchableOpacity
-            testID="rewards-quick-replay-pill"
-            onPress={handleReplay}
-            style={st.iconPill}
-            activeOpacity={0.85}
-            accessibilityRole="button"
-            accessibilityLabel="Replay current reward animation"
+        {/* Desktop (>=860px): unobtrusive floating top-right pill bar in wide margin */}
+        {isWideDesktop && (
+          <View
+            style={[st.floatingBar, { top: Math.max(8, insets.top + 6) }]}
+            pointerEvents="box-none"
+            testID="rewards-floating-controls"
           >
-            <Icon name="lorc/cycle" size={14} color={COLORS.actionYellow} noShadow />
-          </TouchableOpacity>
+            <TouchableOpacity
+              testID="rewards-quick-replay-pill"
+              onPress={handleReplay}
+              style={st.iconPill}
+              activeOpacity={0.85}
+              accessibilityRole="button"
+              accessibilityLabel="Replay current reward animation"
+            >
+              <Icon name="lorc/cycle" size={14} color={COLORS.actionYellow} noShadow />
+            </TouchableOpacity>
 
-          <TouchableOpacity
-            testID="rewards-menu-toggle"
-            onPress={() => setMenuOpen(v => !v)}
-            style={[st.menuPill, menuOpen && st.menuPillOpen]}
-            activeOpacity={0.85}
-            accessibilityRole="button"
-            accessibilityLabel={menuOpen ? 'Hide rewards studio menu' : 'Open rewards studio menu'}
-          >
-            <Icon
-              name="lorc/gear-hammer"
-              size={14}
-              color={menuOpen ? INK : COLORS.actionYellow}
-              noShadow
-            />
-            <Text style={[st.menuPillText, menuOpen && st.menuPillTextOpen]} numberOfLines={1}>
-              {menuOpen ? 'HIDE MENU' : activeBadgeLabel}
-            </Text>
-          </TouchableOpacity>
-        </View>
+            <TouchableOpacity
+              testID="rewards-menu-toggle"
+              onPress={() => setMenuOpen(v => !v)}
+              style={[st.menuPill, menuOpen && st.menuPillOpen]}
+              activeOpacity={0.85}
+              accessibilityRole="button"
+              accessibilityLabel={menuOpen ? 'Hide rewards studio menu' : 'Open rewards studio menu'}
+            >
+              <Icon
+                name="lorc/gear-hammer"
+                size={14}
+                color={menuOpen ? INK : COLORS.actionYellow}
+                noShadow
+              />
+              <Text style={[st.menuPillText, menuOpen && st.menuPillTextOpen]} numberOfLines={1}>
+                {menuOpen ? 'HIDE MENU' : activeBadgeLabel}
+              </Text>
+            </TouchableOpacity>
+          </View>
+        )}
       </View>
 
       {/* ─── COLLAPSIBLE LITTLE MENU (Docked Right on Desktop, Bottom Tray on Mobile) ─── */}
@@ -815,6 +867,35 @@ const st = StyleSheet.create({
   },
   rootWide: {
     flexDirection: 'row',
+  },
+  mobileTopBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 10,
+    paddingBottom: 6,
+    backgroundColor: '#0F172A',
+    borderBottomWidth: 1.5,
+    borderBottomColor: COLORS.actionYellow,
+    zIndex: 190,
+  },
+  mobileTopIconBtn: {
+    width: 28,
+    height: 28,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#475569',
+    backgroundColor: '#1E293B',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  mobileTopBadge: {
+    flex: 1,
+    minWidth: 0,
+    fontSize: 11,
+    fontWeight: '900',
+    letterSpacing: 0.8,
+    color: COLORS.actionYellow,
   },
   stage: {
     flex: 1,

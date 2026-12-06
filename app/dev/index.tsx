@@ -202,7 +202,7 @@ export default function DevStudioHub() {
                 <Icon name={studio.icon} size={24} color={INK} />
               </View>
               <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-                <Text style={st.cardTitle} numberOfLines={1}>{studio.title}</Text>
+                <Text style={st.cardTitle} numberOfLines={2}>{studio.title}</Text>
                 <Text style={st.cardRoute} numberOfLines={1}>{studio.route.split('?')[0]}</Text>
               </View>
               <Text style={st.chevron}>›</Text>
