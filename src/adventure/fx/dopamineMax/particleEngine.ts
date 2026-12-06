@@ -23,12 +23,19 @@ import type {
 
 export const MAX_LIVE_PARTICLES = 260;
 export const MAX_EFFECT_TTL_MS = 820;
+export const ACT1_EXPLOSION_DELAY_MS = 85;
+export const HOMING_SCATTER_RATIO = 0.22;
+export const HOMING_FLIGHT_MIN_MS = 155;
+export const HOMING_FLIGHT_MAX_MS = 255;
+export const ENEMY_IMPACT_MAX_RADIUS_PX = 28;
+export const ENEMY_IMPACT_MAX_TTL_MS = 260;
 
 const MAX_LIVE_SIGNATURES = 36;
 const MAX_LIVE_TETHERS = 28;
 const MAX_LIVE_TRIADS = 8;
 const MAX_LIVE_SPEED_LINES = 6;
 const MAX_LIVE_PRISM_PULSES = 6;
+const MAX_LIVE_IMPACT_RINGS = 24;
 
 const DEFAULT_INK = '#161412';
 const DEFAULT_CORE = '#FFFDF5';
@@ -106,6 +113,48 @@ const easeOutBack = (t: number): number => {
 const rectCenter = (r: Rect): Point => ({ x: r.x + r.w * 0.5, y: r.y + r.h * 0.5 });
 const rectUnit = (r: Rect): number => Math.max(24, Math.min(r.w, r.h));
 
+export type LiveParticleKind = 'burst' | 'homing' | 'impact';
+
+interface EnemyImpactBurstSpec {
+  target: Point;
+  primaryShape: ParticleShape;
+  secondaryShape?: ParticleShape;
+  palette: readonly string[];
+  primaryColor: string;
+  secondaryColor: string;
+  coreColor: string;
+  inkColor: string;
+  gravity: number;
+  spinSpeed: number;
+  count: number;
+  maxRadius: number;
+  ttlMs: number;
+  seed: number;
+}
+
+export interface HomingFlightState {
+  origin: Point;
+  scatterApex: Point;
+  control: Point;
+  target: Point;
+  scatterRatio: number;
+  triggersImpactBurst: boolean;
+  impactSpec?: EnemyImpactBurstSpec;
+}
+
+export interface LiveEnemyImpactRing {
+  x: number;
+  y: number;
+  maxRadius: number;
+  primaryColor: string;
+  secondaryColor: string;
+  coreColor: string;
+  inkColor: string;
+  seed: number;
+  ageMs: number;
+  ttlMs: number;
+}
+
 export interface LiveParticle {
   shape: ParticleShape;
   x: number;
@@ -129,6 +178,8 @@ export interface LiveParticle {
   swirlCenterX: number;
   swirlCenterY: number;
   swirlPull: number;
+  kind?: LiveParticleKind;
+  homing?: HomingFlightState;
 }
 
 interface LiveSignature {
@@ -196,7 +247,7 @@ interface LivePrismPulse {
 
 interface PendingBurst {
   payload: DopamineBurstPayload;
-  remainingMs: number;
+  queuedDelayMs: number;
 }
 
 export interface EngineStats {
@@ -258,6 +309,49 @@ function quadPoint(p0: Point, p1: Point, p2: Point, t: number): Point {
   };
 }
 
+/**
+ * Evaluate a homing weapon particle at normalized progress `u` in `[0, 1]`:
+ * - `0..scatterRatio` (`0..22%`): outward scatter anticipation out of Act 2's card explosion.
+ * - `scatterRatio..1` (`22..100%`): accelerating quadratic Bézier arc slamming into the enemy.
+ */
+function sampleHomingCurve(
+  h: HomingFlightState,
+  uRaw: number,
+  ttlSec: number
+): { x: number; y: number; vx: number; vy: number } {
+  const u = clamp(uRaw, 0, 1);
+  const split = h.scatterRatio;
+  const safeTtlSec = Math.max(0.05, ttlSec);
+
+  if (u <= split) {
+    const s = split > 0 ? u / split : 1;
+    const eased = easeOutCubic(s);
+    const x = lerp(h.origin.x, h.scatterApex.x, eased);
+    const y = lerp(h.origin.y, h.scatterApex.y, eased);
+    const oneMinusS = 1 - s;
+    const derivFactor = (3 * oneMinusS * oneMinusS) / (Math.max(0.01, split) * safeTtlSec);
+    return {
+      x,
+      y,
+      vx: (h.scatterApex.x - h.origin.x) * derivFactor,
+      vy: (h.scatterApex.y - h.origin.y) * derivFactor,
+    };
+  }
+
+  const prog = (u - split) / Math.max(0.01, 1 - split);
+  const e = 0.25 * prog + 0.75 * prog * prog;
+  const pt = quadPoint(h.scatterApex, h.control, h.target, e);
+  const deDt = (0.25 + 1.5 * prog) / (Math.max(0.01, 1 - split) * safeTtlSec);
+  const dQx = 2 * (1 - e) * (h.control.x - h.scatterApex.x) + 2 * e * (h.target.x - h.control.x);
+  const dQy = 2 * (1 - e) * (h.control.y - h.scatterApex.y) + 2 * e * (h.target.y - h.control.y);
+  return {
+    x: pt.x,
+    y: pt.y,
+    vx: dQx * deDt,
+    vy: dQy * deDt,
+  };
+}
+
 /** Draw an N-point starburst centered at `(cx, cy)`. */
 function traceStarburst(
   ctx: CanvasRenderingContext2D,
@@ -289,13 +383,21 @@ export class DopamineParticleEngine {
   private triads: LiveTriadWeb[] = [];
   private speedLines: LiveSpeedLines[] = [];
   private prismPulses: LivePrismPulse[] = [];
+  private impactRings: LiveEnemyImpactRing[] = [];
 
   public enqueue(payload: DopamineBurstPayload): void {
-    const delay = Math.max(0, Number.isFinite(payload.delayMs) ? payload.delayMs : 0);
-    if (delay <= 0) {
+    const baseDelay = Math.max(0, Number.isFinite(payload.delayMs) ? payload.delayMs : 0);
+    const explosionDelay = Math.max(
+      0,
+      typeof payload.explosionDelayMs === 'number' && Number.isFinite(payload.explosionDelayMs)
+        ? payload.explosionDelayMs
+        : 0
+    );
+    const queuedDelayMs = Math.min(MAX_EFFECT_TTL_MS, baseDelay + explosionDelay);
+    if (queuedDelayMs <= 0) {
       this.spawnBurst(payload);
     } else {
-      this.pendingBursts.push({ payload, remainingMs: delay });
+      this.pendingBursts.push({ payload, queuedDelayMs });
     }
   }
 
@@ -307,18 +409,23 @@ export class DopamineParticleEngine {
     this.triads.length = 0;
     this.speedLines.length = 0;
     this.prismPulses.length = 0;
+    this.impactRings.length = 0;
+  }
+
+  private hasLiveVisuals(): boolean {
+    return (
+      this.particles.length > 0 ||
+      this.signatures.length > 0 ||
+      this.tethers.length > 0 ||
+      this.triads.length > 0 ||
+      this.speedLines.length > 0 ||
+      this.prismPulses.length > 0 ||
+      this.impactRings.length > 0
+    );
   }
 
   public isIdle(): boolean {
-    return (
-      this.pendingBursts.length === 0 &&
-      this.particles.length === 0 &&
-      this.signatures.length === 0 &&
-      this.tethers.length === 0 &&
-      this.triads.length === 0 &&
-      this.speedLines.length === 0 &&
-      this.prismPulses.length === 0
-    );
+    return this.pendingBursts.length === 0 && !this.hasLiveVisuals();
   }
 
   public getStats(): EngineStats {
@@ -337,18 +444,44 @@ export class DopamineParticleEngine {
     return this.particles;
   }
 
+  public getHomingParticles(): LiveParticle[] {
+    return this.particles.filter(p => p.kind === 'homing');
+  }
+
+  public getImpactParticles(): LiveParticle[] {
+    return this.particles.filter(p => p.kind === 'impact');
+  }
+
+  public getImpactRings(): readonly LiveEnemyImpactRing[] {
+    return this.impactRings;
+  }
+
   public step(rawDtMs: number): void {
     const dtMs = Number.isFinite(rawDtMs) ? Math.max(0, rawDtMs) : 0;
 
     // 1. Advance existing live entities
     if (dtMs > 0) {
       const dtSec = dtMs / 1000;
+      const pendingImpacts: EnemyImpactBurstSpec[] = [];
 
       for (let i = this.particles.length - 1; i >= 0; i--) {
         const p = this.particles[i];
         p.ageMs += dtMs;
         if (p.ageMs >= p.ttlMs) {
+          if (p.homing?.triggersImpactBurst && p.homing.impactSpec) {
+            pendingImpacts.push(p.homing.impactSpec);
+          }
           this.particles.splice(i, 1);
+          continue;
+        }
+        if (p.homing) {
+          const sample = sampleHomingCurve(p.homing, p.ageMs / p.ttlMs, p.ttlMs / 1000);
+          p.x = sample.x;
+          p.y = sample.y;
+          p.vx = sample.vx;
+          p.vy = sample.vy;
+          p.rotation += p.spin * dtSec;
+          p.phase += p.phaseSpeed * dtSec;
           continue;
         }
         // Optional swirl centripetal pull (e.g. magnet / abyss vortex)
@@ -376,14 +509,19 @@ export class DopamineParticleEngine {
       this.advanceTimedList(this.triads, dtMs);
       this.advanceTimedList(this.speedLines, dtMs);
       this.advanceTimedList(this.prismPulses, dtMs);
+      this.advanceTimedList(this.impactRings, dtMs);
+
+      for (let i = 0; i < pendingImpacts.length; i++) {
+        this.spawnEnemyImpactBurst(pendingImpacts[i]);
+      }
     }
 
     // 2. Drain pending delayed bursts whose timer has elapsed
     if (this.pendingBursts.length > 0) {
       for (let i = this.pendingBursts.length - 1; i >= 0; i--) {
         const item = this.pendingBursts[i];
-        item.remainingMs -= dtMs;
-        if (item.remainingMs <= 0) {
+        item.queuedDelayMs -= dtMs;
+        if (item.queuedDelayMs <= 0) {
           this.pendingBursts.splice(i, 1);
           this.spawnBurst(item.payload);
         }
@@ -539,6 +677,32 @@ export class DopamineParticleEngine {
 
     // 5. Spawn Weapon Particles per affected slot (respecting hard 260 cap)
     this.spawnParticles(effectiveRects, profile, isRainbow, intensity, payload.bigTier, rng);
+
+    // 6. Act 3: Weapon-Specific Homing Particle Volley → Enemy Contact Impact Burst
+    if (payload.homingTargetPoint) {
+      const homingOrigins: Rect[] =
+        effectiveRects.length > 0
+          ? effectiveRects
+          : payload.sourcePoint
+            ? [{ x: payload.sourcePoint.x - 24, y: payload.sourcePoint.y - 24, w: 48, h: 48 }]
+            : [];
+      const requestedCount =
+        typeof payload.homingCount === 'number' && Number.isFinite(payload.homingCount)
+          ? Math.round(payload.homingCount)
+          : clamp(7 + Math.min(2, payload.bigTier), 6, 9);
+      if (homingOrigins.length > 0 && requestedCount > 0) {
+        const count = clamp(requestedCount, 1, 12);
+        this.spawnHomingVolley(
+          homingOrigins,
+          payload.homingTargetPoint,
+          profile,
+          isRainbow,
+          payload.bigTier,
+          count,
+          (payload.seed ^ 0x6c8e9cf5) >>> 0
+        );
+      }
+    }
   }
 
   private spawnParticles(
@@ -620,14 +784,225 @@ export class DopamineParticleEngine {
           swirlCenterX: center.x,
           swirlCenterY: center.y,
           swirlPull: spec.pattern === 'swirl' ? 420 : 0,
+          kind: 'burst',
         });
       }
     }
 
-    // Hard 60fps cap: evict oldest particles first
-    if (this.particles.length > MAX_LIVE_PARTICLES) {
-      this.particles.splice(0, this.particles.length - MAX_LIVE_PARTICLES);
+    this.enforceParticleCap();
+  }
+
+  private enforceParticleCap(): void {
+    let excess = this.particles.length - MAX_LIVE_PARTICLES;
+    if (excess <= 0) return;
+    // Evict oldest board burst particles first so active homing volleys & enemy impacts stay sharp
+    for (let i = 0; i < this.particles.length && excess > 0; ) {
+      if (this.particles[i].kind !== 'homing' && this.particles[i].kind !== 'impact') {
+        this.particles.splice(i, 1);
+        excess -= 1;
+      } else {
+        i += 1;
+      }
     }
+    if (excess > 0) {
+      this.particles.splice(0, excess);
+    }
+  }
+
+  private spawnHomingVolley(
+    rects: readonly Rect[],
+    target: Point,
+    profile: WeaponVfxProfile,
+    isRainbow: boolean,
+    bigTier: number,
+    count: number,
+    seed: number
+  ): void {
+    const rng = createSeededRng(seed);
+    const spec = profile.particles;
+    const inkColor = profile.inkColor || DEFAULT_INK;
+    const coreColor = profile.coreColor || DEFAULT_CORE;
+    const palette: readonly string[] = isRainbow
+      ? RAINBOW_PALETTE
+      : spec.palette && spec.palette.length > 0
+        ? spec.palette
+        : [profile.primaryColor, profile.secondaryColor, coreColor];
+    const spinRange = spec.spinSpeed ?? 7.5;
+
+    const impactCount = clamp(7 + Math.min(3, bigTier), 6, 10);
+    const impactMaxRadius = clamp(21 + Math.min(2, bigTier) * 3, 18, ENEMY_IMPACT_MAX_RADIUS_PX);
+    const impactTtlMs = clamp(215 + Math.min(2, bigTier) * 18, 180, ENEMY_IMPACT_MAX_TTL_MS);
+
+    for (let i = 0; i < count; i++) {
+      const rect = rects[i % rects.length];
+      const center = rectCenter(rect);
+      const unit = rectUnit(rect);
+      const origin: Point = {
+        x: center.x + (rng() - 0.5) * rect.w * 0.28,
+        y: center.y + (rng() - 0.5) * rect.h * 0.28,
+      };
+
+      const toTargetAngle = Math.atan2(target.y - origin.y, target.x - origin.x);
+      const side = i % 2 === 0 ? 1 : -1;
+      // Scatter outward laterally (0..22% flight) before carving cleanly into the enemy
+      const scatterAngle = toTargetAngle + side * (0.85 + rng() * 1.45);
+      const scatterDist = lerp(24, 52, rng()) * clamp(unit / 78, 0.78, 1.2);
+      const scatterApex: Point = {
+        x: origin.x + Math.cos(scatterAngle) * scatterDist,
+        y: origin.y + Math.sin(scatterAngle) * scatterDist,
+      };
+
+      const dx = target.x - scatterApex.x;
+      const dy = target.y - scatterApex.y;
+      const dist = Math.hypot(dx, dy) || 1;
+      const nx = -dy / dist;
+      const ny = dx / dist;
+      const arcMag = clamp(dist * (0.14 + rng() * 0.14), 22, 86);
+      const control: Point = {
+        x: (scatterApex.x + target.x) * 0.5 + nx * side * arcMag + (scatterApex.x - origin.x) * 0.35,
+        y: (scatterApex.y + target.y) * 0.5 + ny * side * arcMag + (scatterApex.y - origin.y) * 0.35,
+      };
+
+      // Stagger volley flight across 155..255 ms (lead particle index 0 arrives first and triggers impact burst)
+      const frac = count > 1 ? i / (count - 1) : 0;
+      const flightMs =
+        i === 0
+          ? HOMING_FLIGHT_MIN_MS + Math.round(rng() * 12)
+          : clamp(
+              Math.round(lerp(HOMING_FLIGHT_MIN_MS + 16, HOMING_FLIGHT_MAX_MS, frac) + (rng() - 0.5) * 14),
+              HOMING_FLIGHT_MIN_MS,
+              HOMING_FLIGHT_MAX_MS
+            );
+
+      const useSecondary = Boolean(spec.secondary) && i % 3 === 2;
+      const shape: ParticleShape = useSecondary && spec.secondary ? spec.secondary : spec.primary;
+      const color = palette[Math.floor(rng() * palette.length) % palette.length];
+      const size = clamp(lerp(spec.sizeMin, spec.sizeMax, rng()) * 0.96, 5.5, 11.5);
+
+      const homing: HomingFlightState = {
+        origin,
+        scatterApex,
+        control,
+        target: { x: target.x, y: target.y },
+        scatterRatio: HOMING_SCATTER_RATIO,
+        triggersImpactBurst: i === 0,
+        ...(i === 0
+          ? {
+              impactSpec: {
+                target: { x: target.x, y: target.y },
+                primaryShape: spec.primary,
+                secondaryShape: spec.secondary,
+                palette,
+                primaryColor: profile.primaryColor,
+                secondaryColor: profile.secondaryColor,
+                coreColor,
+                inkColor,
+                gravity: spec.gravity,
+                spinSpeed: spinRange,
+                count: impactCount,
+                maxRadius: impactMaxRadius,
+                ttlMs: impactTtlMs,
+                seed: (seed ^ 0x94d049bb) >>> 0,
+              },
+            }
+          : {}),
+      };
+
+      const initial = sampleHomingCurve(homing, 0, flightMs / 1000);
+
+      this.particles.push({
+        shape,
+        x: initial.x,
+        y: initial.y,
+        vx: initial.vx,
+        vy: initial.vy,
+        gravity: 0,
+        drag: 1,
+        size,
+        rotation: rng() * Math.PI * 2,
+        spin: (rng() * 2 - 1) * spinRange,
+        phase: rng() * Math.PI * 2,
+        phaseSpeed: 10 + rng() * 10,
+        ageMs: 0,
+        ttlMs: flightMs,
+        color,
+        secondaryColor: profile.secondaryColor,
+        coreColor,
+        inkColor,
+        variant: Math.floor(rng() * 6),
+        swirlCenterX: origin.x,
+        swirlCenterY: origin.y,
+        swirlPull: 0,
+        kind: 'homing',
+        homing,
+      });
+    }
+
+    this.enforceParticleCap();
+  }
+
+  private spawnEnemyImpactBurst(spec: EnemyImpactBurstSpec): void {
+    const rng = createSeededRng(spec.seed);
+    const maxRadius = clamp(spec.maxRadius, 14, ENEMY_IMPACT_MAX_RADIUS_PX);
+    const ringTtlMs = clamp(spec.ttlMs, 140, ENEMY_IMPACT_MAX_TTL_MS);
+
+    // 1. Tiny crisp comic-ink impact ring strictly <= 28px radius and <= 260ms TTL
+    this.impactRings.push({
+      x: spec.target.x,
+      y: spec.target.y,
+      maxRadius,
+      primaryColor: spec.primaryColor,
+      secondaryColor: spec.secondaryColor,
+      coreColor: spec.coreColor,
+      inkColor: spec.inkColor,
+      seed: (spec.seed ^ 0x3c6ef372) >>> 0,
+      ageMs: 0,
+      ttlMs: ringTtlMs,
+    });
+    if (this.impactRings.length > MAX_LIVE_IMPACT_RINGS) {
+      this.impactRings.splice(0, this.impactRings.length - MAX_LIVE_IMPACT_RINGS);
+    }
+
+    // 2. Compact HUD-safe radial miniature weapon-specific particle burst (6..10 particles)
+    const count = clamp(spec.count, 6, 10);
+    const boundedGravity = clamp(spec.gravity * 0.25, -80, 140);
+    for (let i = 0; i < count; i++) {
+      const angle = (i / count) * Math.PI * 2 + (rng() - 0.5) * 0.36;
+      const speed = lerp(65, 145, rng());
+      const useSecondary = Boolean(spec.secondaryShape) && i % 3 === 2;
+      const shape: ParticleShape = useSecondary && spec.secondaryShape ? spec.secondaryShape : spec.primaryShape;
+      const color = spec.palette[Math.floor(rng() * spec.palette.length) % spec.palette.length];
+      const size = clamp(lerp(3.8, 7.2, rng()), 3.5, 7.5);
+      const ttlMs = clamp(Math.round(ringTtlMs * (0.76 + rng() * 0.24)), 140, ENEMY_IMPACT_MAX_TTL_MS);
+
+      this.particles.push({
+        shape,
+        x: spec.target.x + Math.cos(angle) * 3,
+        y: spec.target.y + Math.sin(angle) * 3,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
+        gravity: boundedGravity,
+        drag: 0.87,
+        size,
+        rotation: rng() * Math.PI * 2,
+        spin: (rng() * 2 - 1) * spec.spinSpeed,
+        phase: rng() * Math.PI * 2,
+        phaseSpeed: 10 + rng() * 8,
+        ageMs: 0,
+        ttlMs,
+        color,
+        secondaryColor: spec.secondaryColor,
+        coreColor: spec.coreColor,
+        inkColor: spec.inkColor,
+        variant: Math.floor(rng() * 6),
+        swirlCenterX: spec.target.x,
+        swirlCenterY: spec.target.y,
+        swirlPull: 0,
+        kind: 'impact',
+      });
+    }
+
+    this.enforceParticleCap();
   }
 
   private computeLaunch(
@@ -713,7 +1088,7 @@ export class DopamineParticleEngine {
 
   public render(ctx: CanvasRenderingContext2D, width: number, height: number): void {
     ctx.clearRect(0, 0, width, height);
-    if (this.isIdle()) return;
+    if (!this.hasLiveVisuals()) return;
 
     ctx.save();
     ctx.globalCompositeOperation = 'source-over';
@@ -743,9 +1118,18 @@ export class DopamineParticleEngine {
       this.drawSignature(ctx, this.signatures[i], width, height);
     }
 
-    // Layer 5: Crisp Ink-Outlined Vector Particles
+    // Layer 4.5: Act-3 HUD-Safe Enemy Contact Impact Rings (strictly <= 28px radius)
+    for (let i = 0; i < this.impactRings.length; i++) {
+      this.drawEnemyImpactRing(ctx, this.impactRings[i]);
+    }
+
+    // Layer 5: Crisp Ink-Outlined Vector Particles (plus curved comic homing trails)
     for (let i = 0; i < this.particles.length; i++) {
-      this.drawParticle(ctx, this.particles[i]);
+      const p = this.particles[i];
+      if (p.kind === 'homing' && p.homing) {
+        this.drawHomingTrail(ctx, p);
+      }
+      this.drawParticle(ctx, p);
     }
 
     ctx.restore();
@@ -2099,15 +2483,115 @@ export class DopamineParticleEngine {
     ctx.restore();
   }
 
+  // ─── Layer 4.5 & Homing Trails: Enemy Impact Rings & Curved Volley Streaks ──
+
+  private drawEnemyImpactRing(ctx: CanvasRenderingContext2D, ring: LiveEnemyImpactRing): void {
+    const t = clamp(ring.ageMs / ring.ttlMs, 0, 1);
+    if (t >= 1) return;
+
+    const maxR = Math.min(ENEMY_IMPACT_MAX_RADIUS_PX, ring.maxRadius);
+    const radius = lerp(4, maxR, easeOutExpo(t));
+    const alpha = t < 0.62 ? 1 : 1 - (t - 0.62) / 0.38;
+    if (alpha <= 0.01) return;
+
+    ctx.save();
+    ctx.globalAlpha = clamp(alpha, 0, 1);
+
+    // Phase A (0..0.34): crisp white-hot micro impact star strictly inside maxR
+    if (t < 0.34) {
+      const ft = t / 0.34;
+      const starOuter = lerp(maxR * 0.82, maxR * 0.28, ft);
+      const starInner = starOuter * 0.36;
+      ctx.save();
+      ctx.globalAlpha = clamp((1 - ft) * 0.95, 0, 1);
+      traceStarburst(ctx, ring.x, ring.y, 6, starOuter, starInner, (ring.seed % 10) * 0.31);
+      ctx.fillStyle = ring.coreColor;
+      ctx.fill();
+      ctx.strokeStyle = ring.inkColor;
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Phase B (0..1.0): compact double-inked expanding impact ring (strictly <= 28px radius)
+    const ringW = lerp(3.4, 1.3, t);
+    ctx.beginPath();
+    ctx.arc(ring.x, ring.y, radius, 0, Math.PI * 2);
+    ctx.strokeStyle = ring.inkColor;
+    ctx.lineWidth = ringW + 2.4;
+    ctx.stroke();
+
+    ctx.strokeStyle = ring.primaryColor;
+    ctx.lineWidth = ringW;
+    ctx.stroke();
+
+    // Inner specular highlight arc during punch
+    if (t < 0.55) {
+      ctx.beginPath();
+      ctx.arc(ring.x, ring.y, Math.max(2, radius - 1.2), -Math.PI * 0.8, -Math.PI * 0.15);
+      ctx.strokeStyle = ring.coreColor;
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+    }
+
+    ctx.restore();
+  }
+
+  private drawHomingTrail(ctx: CanvasRenderingContext2D, p: LiveParticle): void {
+    const h = p.homing;
+    if (!h) return;
+    const u = clamp(p.ageMs / p.ttlMs, 0, 1);
+    if (u <= 0.03 || u >= 1) return;
+
+    const ttlSec = p.ttlMs / 1000;
+    const mid = sampleHomingCurve(h, Math.max(0, u - 0.065), ttlSec);
+    const tail = sampleHomingCurve(h, Math.max(0, u - 0.14), ttlSec);
+    if (Math.hypot(p.x - tail.x, p.y - tail.y) < 3) return;
+
+    const strokeW = clamp(p.size * 0.52, 2.2, 5.2);
+
+    ctx.save();
+    ctx.globalAlpha = 0.92;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
+    ctx.beginPath();
+    ctx.moveTo(tail.x, tail.y);
+    ctx.quadraticCurveTo(mid.x, mid.y, p.x, p.y);
+    ctx.strokeStyle = p.inkColor;
+    ctx.lineWidth = strokeW + 2.4;
+    ctx.stroke();
+
+    ctx.strokeStyle = p.color;
+    ctx.lineWidth = strokeW;
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.moveTo(mid.x, mid.y);
+    ctx.lineTo(p.x, p.y);
+    ctx.strokeStyle = p.coreColor;
+    ctx.lineWidth = Math.max(1.1, strokeW * 0.42);
+    ctx.stroke();
+
+    ctx.restore();
+  }
+
   // ─── Layer 5: 24 Bespoke Sakurai Ink-Outlined Vector Particles ────────────
 
   private drawParticle(ctx: CanvasRenderingContext2D, p: LiveParticle): void {
     const t = clamp(p.ageMs / p.ttlMs, 0, 1);
     if (t >= 1) return;
 
-    // Pop in fast on frame 0..0.1, stay solid through 0.65, cleanly scale/fade out
-    const enter = t < 0.1 ? 0.55 + (t / 0.1) * 0.55 : 1;
-    const exit = t < 0.68 ? 1 : 1 - (t - 0.68) / 0.32;
+    const isHoming = p.kind === 'homing';
+    // Homing projectiles stay 100% solid right up to enemy contact; burst/impact fade cleanly at the tail
+    const enter = isHoming
+      ? t < 0.14
+        ? 0.7 + (t / 0.14) * 0.42
+        : 1.12 - ((t - 0.14) / 0.86) * 0.12
+      : t < 0.1
+        ? 0.55 + (t / 0.1) * 0.55
+        : 1;
+    const exit = isHoming ? 1 : t < 0.68 ? 1 : 1 - (t - 0.68) / 0.32;
     const alpha = clamp(exit, 0, 1);
     if (alpha <= 0.01) return;
 

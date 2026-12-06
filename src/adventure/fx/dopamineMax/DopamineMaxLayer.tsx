@@ -1,17 +1,19 @@
 /**
  * DopamineMaxLayer: single clean integration seam dropped inside `FxStage`.
  *
- * Translates live combat `fx.beats` into deterministic `DopamineBurstPayload`s
+ * Translates live combat `fx.beats` into deterministic 3-Act `DopamineBurstPayload`s
  * for `DopamineCanvas` (HiDPI Canvas2D on Web, SVG/Reanimated fallback on Native):
- * - Belt-to-Board causal weapon tethers (`weapon:<id>` -> affected cards)
- * - 18 Vampire Survivors board signatures tailored per weapon/passive/event
- * - 24 comic-inked particle geometries bursting from every affected slot
- * - Match Triad Resonance Web connecting the 3 matched SET cards
- * - Escalating Chain Fever speed-lines & chromatic rim pulses
- * - Instant return to calm (0% CPU) once the burst finishes.
- *
- * To remove Dopamine Max later: delete `src/adventure/fx/dopamineMax/` and remove
- * the single `<DopamineMaxLayer>` mount in `FxStage.tsx` plus the Settings toggle.
+ * - Act 1 (`0..85ms`): Identifies non-lead player weapon/item procs with icons via
+ *   `weaponStampBeatsOf(beats, anchors)` and delays Act 2 by `explosionDelayMs = 85`
+ *   so `<WeaponIconStamp>` reads clearly on the card before transforming into particles.
+ * - Act 2 (`t = 85ms`, or `0ms` on lead Set throws / foe moves): Belt-to-Board causal
+ *   tethers, 18 Vampire Survivors board signatures, Match Triad Resonance Web, Chain
+ *   Fever speed-lines, and 24 comic-inked particle geometries erupting from every slot.
+ * - Act 3 (`t = 85ms → 240..340ms → ~550ms`): Universal weapon-specific homing particle
+ *   volley arcing from EVERY player weapon/item/passive proc (including 0-damage & tier-0
+ *   utility/fire/echo/link/coin/time/buff/trick procs!) straight into the enemy's HUD-safe
+ *   contact edge, detonating a compact radial weapon-specific impact burst (`<= 28px`,
+ *   `<= 260ms`) and returning cleanly to calm (0% CPU).
  */
 import React, { useMemo, useRef } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -19,7 +21,10 @@ import type { Anchors } from '../anchors';
 import type { AnchorName, Beat, Point, Rect } from '../types';
 import { DopamineCanvas } from './DopamineCanvas';
 import { resolveBeatDopamineProfile } from './eventProfiles';
-import type { DopamineBurstPayload, WeaponVfxProfile } from './types';
+import { ACT1_EXPLOSION_DELAY_MS } from './particleEngine';
+import type { DopamineBurstPayload, IconName, WeaponVfxProfile } from './types';
+
+export { ACT1_EXPLOSION_DELAY_MS };
 
 export interface DopamineMaxLayerProps {
   beats: readonly Beat[];
@@ -28,6 +33,19 @@ export interface DopamineMaxLayerProps {
   height: number;
   active: boolean;
   reduced: boolean;
+}
+
+export interface WeaponStampBeat {
+  key: string;
+  beat: Beat;
+  profile: WeaponVfxProfile;
+  icon: IconName;
+  /** Resolved card slot rects matching Act 2's board burst 1:1. */
+  slotRects: Rect[];
+  /** Subset of `slotRects` without a breaking Ghost card (which renders its own icon stamp). */
+  nonGhostSlotRects: Rect[];
+  /** Synchronized Act 1 → Act 2 explosion delay (`85` ms). */
+  explosionDelayMs: number;
 }
 
 const UTILITY_EVENT_TYPES: ReadonlySet<string> = new Set([
@@ -42,7 +60,51 @@ const UTILITY_EVENT_TYPES: ReadonlySet<string> = new Set([
   'shield_gained',
 ]);
 
+/**
+ * Foe moves and negative/sour drawbacks that must NEVER send player homing
+ * volleys at the foe or wait on a player weapon icon stamp.
+ */
+export const FOE_OR_SOUR_EVENT_TYPES: ReadonlySet<string> = new Set([
+  'foe_strike',
+  'hurt',
+  'mistake',
+  'dud',
+  'face_down',
+  'countdown',
+  'bomb',
+  'triple',
+  'attr_shift',
+  'card_removed',
+  'shuffle',
+  'time_stolen',
+  'inactivity',
+  'regen',
+  'trap_placed',
+  'trap_sprung',
+  'parry_skipped',
+  'felony_bust',
+  'storm_backlash',
+  'viper_overextend',
+  'cairn_crumble',
+  'ember_ash',
+  'ladder_repeat',
+  'shell_snap',
+  'beat_miss',
+  'time_up',
+  'moves_out',
+]);
+
 const centerOf = (r: Rect): Point => ({ x: r.x + r.w / 2, y: r.y + r.h / 2 });
+
+/** HUD-safe enemy contact edge (keeps HP bar and enemy face unobstructed). */
+export const foeContactEdgeOf = (foeRect: Rect): Point => ({
+  x: foeRect.x + foeRect.w * 0.16,
+  y: foeRect.y + foeRect.h * 0.46,
+});
+
+/** True when a combat beat represents a foe action or negative/sour drawback. */
+export const isFoeOrSourBeat = (beat: Pick<Beat, 'event' | 'row' | 'sour'>): boolean =>
+  beat.sour || beat.row.to === 'board' || FOE_OR_SOUR_EVENT_TYPES.has(beat.event.type);
 
 /** Deterministic 32-bit FNV-1a hash so `motion:capture --twice` is byte-identical. */
 export const hashBeatSeed = (key: string): number => {
@@ -111,6 +173,201 @@ const syntheticCenterSlot = (board: Rect): Rect => {
   };
 };
 
+interface ResolvedBeatSlots {
+  launchSlots: Rect[];
+  slotRects: Rect[];
+  isFollowUpUtility: boolean;
+}
+
+const resolveBeatSlots = (
+  beat: Beat,
+  anchors: Anchors,
+  leadRects: readonly Rect[],
+  boardRect: Rect | null
+): ResolvedBeatSlots => {
+  const explicitSlots = resolveSlotRects(beat.slots, anchors);
+  const launchSlots = explicitSlots.length > 0 ? explicitSlots : resolveSlotRects(beat.launch, anchors);
+
+  const isFollowUpUtility =
+    !beat.lead &&
+    explicitSlots.length === 0 &&
+    !beat.ghosts.some(Boolean) &&
+    UTILITY_EVENT_TYPES.has(beat.event.type);
+
+  const rawFallbackSlots: Rect[] =
+    launchSlots.length > 0
+      ? launchSlots
+      : leadRects.length > 0
+        ? [...leadRects]
+        : boardRect
+          ? [syntheticCenterSlot(boardRect)]
+          : [];
+
+  // Keep follow-up resource payouts crisp and focal (1 hero slot) so newly dealt cards stay clear
+  const slotRects =
+    isFollowUpUtility && rawFallbackSlots.length > 1
+      ? [rawFallbackSlots[Math.floor(rawFallbackSlots.length / 2)]]
+      : rawFallbackSlots;
+
+  return { launchSlots, slotRects, isFollowUpUtility };
+};
+
+/**
+ * Identify every non-lead, non-foe player beat that carries a weapon/item/passive
+ * icon and resolve its card slot rects so Act-1 `<WeaponIconStamp>` mounts cleanly
+ * in exact sync with Act-2's `explosionDelayMs` (`85` ms).
+ */
+export const weaponStampBeatsOf = (
+  beats: readonly Beat[],
+  anchors: Anchors,
+  initialLeadRects: readonly Rect[] = []
+): WeaponStampBeat[] => {
+  const boardRect = anchors.rect('board');
+  let leadRects: readonly Rect[] = initialLeadRects;
+  const out: WeaponStampBeat[] = [];
+
+  for (let i = 0; i < beats.length; i++) {
+    const beat = beats[i];
+    if (beat.quiet || beat.row.ambient) continue;
+
+    const resolved = resolveBeatSlots(beat, anchors, leadRects, boardRect);
+    if (beat.lead && resolved.launchSlots.length > 0) {
+      leadRects = resolved.launchSlots;
+    }
+
+    if (beat.lead || isFoeOrSourBeat(beat)) continue;
+
+    const profile = profileForBeat(beat);
+    if (!profile.icon || resolved.slotRects.length === 0) continue;
+
+    const ghostSlotSet = new Set<number>();
+    for (let g = 0; g < beat.slots.length; g++) {
+      if (beat.ghosts[g]) ghostSlotSet.add(beat.slots[g]);
+    }
+
+    const nonGhostSlotRects: Rect[] = [];
+    if (ghostSlotSet.size === 0) {
+      nonGhostSlotRects.push(...resolved.slotRects);
+    } else {
+      for (let s = 0; s < beat.slots.length; s++) {
+        if (!ghostSlotSet.has(beat.slots[s])) {
+          const r = anchors.rect(`slot:${beat.slots[s]}`);
+          if (r) nonGhostSlotRects.push(r);
+        }
+      }
+    }
+
+    out.push({
+      key: beat.key,
+      beat,
+      profile,
+      icon: profile.icon,
+      slotRects: resolved.slotRects,
+      nonGhostSlotRects,
+      explosionDelayMs: ACT1_EXPLOSION_DELAY_MS,
+    });
+  }
+
+  return out;
+};
+
+/** Pure deterministic builder translating live `Beat`s into 3-Act `DopamineBurstPayload`s. */
+export const buildDopamineBursts = (
+  beats: readonly Beat[],
+  anchors: Anchors,
+  initialLeadRects: readonly Rect[] = []
+): { bursts: DopamineBurstPayload[]; lastLeadRects: Rect[] } => {
+  const boardRect = anchors.rect('board');
+  const foeRect = anchors.rect('foe');
+  const fighterRect = anchors.rect('fighter');
+  let leadRects: Rect[] = [...initialLeadRects];
+  const out: DopamineBurstPayload[] = [];
+
+  for (let i = 0; i < beats.length; i++) {
+    const beat = beats[i];
+    if (beat.quiet || beat.row.ambient) continue;
+
+    const profile = profileForBeat(beat);
+    const resolved = resolveBeatSlots(beat, anchors, leadRects, boardRect);
+
+    if (beat.lead && resolved.launchSlots.length > 0) {
+      leadRects = resolved.launchSlots;
+    }
+
+    const effectiveProfile: WeaponVfxProfile = resolved.isFollowUpUtility
+      ? {
+          ...profile,
+          intensity: Math.min(0.92, profile.intensity ?? 1),
+          particles: {
+            ...profile.particles,
+            ttlMs: Math.min(420, profile.particles.ttlMs),
+          },
+        }
+      : profile;
+
+    const sourceAnchor: AnchorName | null =
+      beat.source?.anchor ??
+      (beat.row.from && beat.row.from !== 'set' ? beat.row.from : null);
+    const sourceRect = sourceAnchor ? anchors.rect(sourceAnchor) : null;
+    const sourcePoint = sourceRect
+      ? centerOf(sourceRect)
+      : beat.lead && fighterRect
+        ? centerOf(fighterRect)
+        : null;
+
+    const targetRect =
+      beat.flies && beat.row.to && beat.row.to !== 'board'
+        ? anchors.rect(beat.row.to)
+        : null;
+    const targetPoint = targetRect ? centerOf(targetRect) : null;
+
+    const isRainbow =
+      beat.event.type === 'rainbow' ||
+      beat.event.type === 'purity_max' ||
+      Boolean(profile.rainbow);
+
+    const bigTier = beat.bigTier ?? beat.tier;
+    const foeOrSour = isFoeOrSourBeat(beat);
+
+    // Act 1 → Act 2 sync: 85 ms delay on non-lead player weapon procs with an icon
+    // so the card weapon stamp is clearly visible before transforming into particles.
+    const explosionDelayMs =
+      !beat.lead && !foeOrSour && Boolean(effectiveProfile.icon)
+        ? ACT1_EXPLOSION_DELAY_MS
+        : 0;
+
+    // Act 3 universal homing: EVERY player weapon/item/passive proc (damage === 0,
+    // tier === 0, utility, fire, echo, link, coins, time, buff, trick, passive, lead)
+    // launches weapon-specific homing particles to the foe's contact edge.
+    const homingTargetPoint = !foeOrSour && foeRect ? foeContactEdgeOf(foeRect) : null;
+    const homingCount = homingTargetPoint
+      ? resolved.isFollowUpUtility
+        ? 6
+        : Math.max(6, Math.min(9, 7 + Math.min(2, Math.max(0, bigTier))))
+      : undefined;
+
+    out.push({
+      id: beat.key,
+      profile: effectiveProfile,
+      sourcePoint,
+      slotRects: resolved.slotRects,
+      targetPoint,
+      boardRect,
+      step: beat.step,
+      bigTier,
+      isLeadSet: beat.lead,
+      isRainbow,
+      delayMs: 0,
+      explosionDelayMs,
+      homingTargetPoint,
+      homingCount,
+      seed: hashBeatSeed(beat.key),
+    });
+  }
+
+  return { bursts: out, lastLeadRects: leadRects };
+};
+
 export const DopamineMaxLayer: React.FC<DopamineMaxLayerProps> = ({
   beats,
   anchors,
@@ -126,136 +383,13 @@ export const DopamineMaxLayer: React.FC<DopamineMaxLayerProps> = ({
 
   const bursts = useMemo<DopamineBurstPayload[]>(() => {
     if (!active || reduced || beats.length === 0) return [];
-
-    const boardRect = anchors.rect('board');
-    const foeRect = anchors.rect('foe');
-    const fighterRect = anchors.rect('fighter');
-    const out: DopamineBurstPayload[] = [];
-
-    for (let i = 0; i < beats.length; i++) {
-      const beat = beats[i];
-      if (beat.quiet || beat.row.ambient) continue;
-
-      const profile = profileForBeat(beat);
-      const explicitSlots = resolveSlotRects(beat.slots, anchors);
-      const launchSlots = explicitSlots.length > 0 ? explicitSlots : resolveSlotRects(beat.launch, anchors);
-
-      if (beat.lead && launchSlots.length > 0) {
-        lastLeadRectsRef.current = launchSlots;
-      }
-
-      const isFollowUpUtility =
-        !beat.lead &&
-        explicitSlots.length === 0 &&
-        !beat.ghosts.some(Boolean) &&
-        UTILITY_EVENT_TYPES.has(beat.event.type);
-
-      const rawFallbackSlots =
-        launchSlots.length > 0
-          ? launchSlots
-          : lastLeadRectsRef.current.length > 0
-            ? lastLeadRectsRef.current
-            : boardRect
-              ? [syntheticCenterSlot(boardRect)]
-              : [];
-
-      // Keep follow-up resource payouts crisp and focal (1 hero slot + tighter TTL) so newly dealt cards stay clear
-      const fallbackSlots =
-        isFollowUpUtility && rawFallbackSlots.length > 1
-          ? [rawFallbackSlots[Math.floor(rawFallbackSlots.length / 2)]]
-          : rawFallbackSlots;
-
-      const effectiveProfile: WeaponVfxProfile = isFollowUpUtility
-        ? {
-            ...profile,
-            intensity: Math.min(0.92, profile.intensity ?? 1),
-            particles: {
-              ...profile.particles,
-              ttlMs: Math.min(420, profile.particles.ttlMs),
-            },
-          }
-        : profile;
-
-      const sourceAnchor: AnchorName | null =
-        beat.source?.anchor ??
-        (beat.row.from && beat.row.from !== 'set' ? beat.row.from : null);
-      const sourceRect = sourceAnchor ? anchors.rect(sourceAnchor) : null;
-      const sourcePoint = sourceRect
-        ? centerOf(sourceRect)
-        : beat.lead && fighterRect
-          ? centerOf(fighterRect)
-          : null;
-
-      const targetRect =
-        beat.flies && beat.row.to && beat.row.to !== 'board'
-          ? anchors.rect(beat.row.to)
-          : null;
-      const targetPoint = targetRect ? centerOf(targetRect) : null;
-
-      const isRainbow =
-        beat.event.type === 'rainbow' ||
-        beat.event.type === 'purity_max' ||
-        Boolean(profile.rainbow);
-
-      out.push({
-        id: beat.key,
-        profile: effectiveProfile,
-        sourcePoint,
-        slotRects: fallbackSlots,
-        targetPoint,
-        boardRect,
-        step: beat.step,
-        bigTier: beat.bigTier ?? beat.tier,
-        isLeadSet: beat.lead,
-        isRainbow,
-        delayMs: 0,
-        seed: hashBeatSeed(beat.key),
-      });
-
-      // When a damaging lead/big hit lands on the foe, fire a compact, HUD-safe radial shock burst at the foe's contact edge
-      // (never spans full HUD width or overlaps damage stickers / HP bar!)
-      if (beat.landed && beat.damage > 0 && foeRect && (beat.lead || beat.tier >= 1)) {
-        const contactX = foeRect.x + foeRect.w * 0.16;
-        const contactY = foeRect.y + foeRect.h * 0.46;
-        const compactSize = Math.max(30, Math.min(46, foeRect.w * 0.72));
-        const foeBurstRect: Rect = {
-          x: contactX - compactSize * 0.5,
-          y: contactY - compactSize * 0.5,
-          w: compactSize,
-          h: compactSize,
-        };
-        out.push({
-          id: `${beat.key}:land`,
-          profile: {
-            ...profile,
-            signature: isRainbow ? 'orbit-cross' : 'garlic-nova',
-            intensity: beat.lead ? 0.72 : 0.58,
-            particles: {
-              ...profile.particles,
-              pattern: 'radial',
-              count: Math.max(8, Math.min(14, Math.round(profile.particles.count * 0.55))),
-              speedMin: Math.min(140, profile.particles.speedMin),
-              speedMax: Math.min(240, profile.particles.speedMax),
-              sizeMin: Math.min(4.5, profile.particles.sizeMin),
-              sizeMax: Math.min(8.5, profile.particles.sizeMax),
-              ttlMs: Math.min(340, profile.particles.ttlMs),
-            },
-          },
-          sourcePoint: null,
-          slotRects: [foeBurstRect],
-          targetPoint: null,
-          boardRect: null,
-          step: 0,
-          bigTier: 0,
-          isLeadSet: false,
-          isRainbow,
-          delayMs: 0,
-          seed: hashBeatSeed(`${beat.key}:land`),
-        });
-      }
-    }
-
-    return out;
+    const { bursts: nextBursts, lastLeadRects } = buildDopamineBursts(
+      beats,
+      anchors,
+      lastLeadRectsRef.current
+    );
+    lastLeadRectsRef.current = lastLeadRects;
+    return nextBursts;
   }, [beats, anchors, active, reduced]);
 
   if (!active || reduced) return null;

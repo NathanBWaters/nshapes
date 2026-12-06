@@ -154,6 +154,24 @@ export interface DopamineBurstPayload {
   isLeadSet: boolean;
   isRainbow: boolean;
   delayMs: number;
+  /**
+   * Optional Act-1 → Act-2 handoff delay (ms) before board signature + explosion
+   * particles erupt so the Act-1 Weapon Icon Stamp reads clearly on the card first.
+   * Set to `85` ms on non-lead player weapon procs with `profile.icon`; `0` on
+   * foe/sour moves and lead Set throws.
+   */
+  explosionDelayMs?: number;
+  /**
+   * Act-3 enemy contact target (`{ x: foe.x + foe.w * 0.16, y: foe.y + foe.h * 0.46 }`)
+   * for every player weapon/item/passive proc. Null ONLY for foe/sour moves or when
+   * the `foe` anchor is absent.
+   */
+  homingTargetPoint?: Point | null;
+  /**
+   * Number of weapon-specific particles that break away from Act 2's card explosion
+   * and streak along curved Bézier arcs into `homingTargetPoint` (typically 6–10).
+   */
+  homingCount?: number;
   seed: number;
 }
 

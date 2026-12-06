@@ -3,7 +3,8 @@
  *
  * Battery & motion-capture guarantees:
  * - On-demand dormant rAF loop: never ticks when `engine.isIdle()` is true; clears
- *   the canvas and sleeps at 0% CPU until a new burst arrives.
+ *   the canvas and sleeps at 0% CPU until a new burst arrives (including queued
+ *   `explosionDelayMs` Act-1→Act-2 handoffs and Act-3 homing arrival impact bursts).
  * - Foreground-gated exclusively via `useAppActive()` (never raw `visibilitychange`).
  * - Always pairs `requestAnimationFrame` with `cancelAnimationFrame` on idle,
  *   background, disable, and unmount.

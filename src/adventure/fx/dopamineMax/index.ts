@@ -7,7 +7,20 @@
  */
 export { DopamineCanvas } from './DopamineCanvas';
 export { DopamineCardDestruction, type DopamineCardDestructionProps } from './DopamineCardDestruction';
-export { DopamineMaxLayer, extractBeatSourceIds, hashBeatSeed, profileForBeat, type DopamineMaxLayerProps } from './DopamineMaxLayer';
+export {
+  ACT1_EXPLOSION_DELAY_MS,
+  buildDopamineBursts,
+  DopamineMaxLayer,
+  extractBeatSourceIds,
+  FOE_OR_SOUR_EVENT_TYPES,
+  foeContactEdgeOf,
+  hashBeatSeed,
+  isFoeOrSourBeat,
+  profileForBeat,
+  weaponStampBeatsOf,
+  type DopamineMaxLayerProps,
+  type WeaponStampBeat,
+} from './DopamineMaxLayer';
 export {
   clampDestructionMs,
   DESTRUCTION_STYLE_SPECS,
@@ -25,9 +38,18 @@ export {
   BOARD_SIGNATURES,
   createSeededRng,
   DopamineParticleEngine,
+  ENEMY_IMPACT_MAX_RADIUS_PX,
+  ENEMY_IMPACT_MAX_TTL_MS,
+  HOMING_FLIGHT_MAX_MS,
+  HOMING_FLIGHT_MIN_MS,
+  HOMING_SCATTER_RATIO,
   MAX_EFFECT_TTL_MS,
   MAX_LIVE_PARTICLES,
   PARTICLE_SHAPES,
+  type HomingFlightState,
+  type LiveEnemyImpactRing,
+  type LiveParticle,
+  type LiveParticleKind,
 } from './particleEngine';
 export {
   CARD_DESTRUCTION_STYLES,
@@ -38,6 +60,8 @@ export {
   type DopamineCanvasProps,
   type ParticleBurstPattern,
   type ParticleShape,
+  type Point,
+  type Rect,
   type TetherStyle,
   type WeaponParticleSpec,
   type WeaponVfxProfile,
