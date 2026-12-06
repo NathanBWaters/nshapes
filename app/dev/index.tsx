@@ -61,6 +61,20 @@ export const DEV_STUDIOS: readonly StudioCard[] = [
     ],
   },
   {
+    id: 'rewards',
+    title: 'Victory, Rewards & Summit Studio',
+    route: '/dev/rewards',
+    icon: 'lorc/trophy',
+    blurb: 'Interactive 1-tap menu for Adventure Win/Rewards (1★–3★, outfits, fighter unlock), Summit Floor Drafts, 1P–4P End Screens, Highlight Reel & Crew Photo.',
+    presets: [
+      { label: '3★ Adventure', href: '/dev/rewards?tab=adventure&preset=star3', testID: 'dev-preset-rewards-adv' },
+      { label: 'Boss Floor Draft', href: '/dev/rewards?tab=floor&floor=boss', testID: 'dev-preset-rewards-boss' },
+      { label: '3P Summit Win', href: '/dev/rewards?tab=summit&crew=3', testID: 'dev-preset-rewards-3p' },
+      { label: 'Highlight Reel', href: '/dev/rewards?tab=summit&crew=3&modal=reel', testID: 'dev-preset-rewards-reel' },
+      { label: 'Crew Photo', href: '/dev/rewards?tab=summit&crew=3&modal=photo', testID: 'dev-preset-rewards-photo' },
+    ],
+  },
+  {
     id: 'fx',
     title: 'Effects & Slow-Mo Studio',
     route: '/dev/fx',

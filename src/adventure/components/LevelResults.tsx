@@ -16,6 +16,7 @@ import { formatRemainingTimeLeft } from '@/utils/timeFormat';
 import { storage } from '@/utils/storage';
 import { safeStorageRemove } from '@/utils/storageHelpers';
 import { band, sfx } from '@/audio';
+import type { WardrobeLoadout } from '@/rig/types';
 import type { AdventureSave, LevelDef, RunState } from '../types';
 import type { FightRecording } from '../engine/replay';
 import { isLevelUnlocked, type ResultApplication } from '../progress';
@@ -154,6 +155,8 @@ interface Props {
   onWatchRival?: (replayId: string) => void;
   onCopyRivalBuild?: () => void;
   onRematchRival?: () => void;
+  /** Optional dev/preview wardrobe override for the victorious hero medallion. */
+  heroLoadoutOverride?: WardrobeLoadout | null;
 }
 
 const LevelResults: React.FC<Props> = ({
@@ -187,6 +190,7 @@ const LevelResults: React.FC<Props> = ({
   onWatchRival,
   onCopyRivalBuild,
   onRematchRival,
+  heroLoadoutOverride,
 }) => {
   const colorblind = useColorblind();
   const [replayOpen, setReplayOpen] = useState(false);
@@ -653,6 +657,7 @@ const LevelResults: React.FC<Props> = ({
           won,
           cheer: won && cheer,
           stars,
+          loadoutOverride: heroLoadoutOverride,
           foe: { name: run.foeName, icon: run.foeIcon, tier: run.foe.tier },
           foeHp: run.foeHp,
           foeMaxHp: run.foeMaxHp,

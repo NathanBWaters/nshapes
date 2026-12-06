@@ -66,6 +66,7 @@ import {
 } from '@/adventure/components/SharedCards';
 import { Btn, INK, TONE } from '@/adventure/components/ui';
 import { band, sfx } from '@/audio';
+import type { WardrobeLoadout } from '@/rig/types';
 import type { Weapon } from '@/types';
 import { SpotlightTarget } from '@/spotlight';
 import { useAutoSpotlight } from '../hooks/useAutoSpotlight';
@@ -128,6 +129,8 @@ interface Props {
   coopComparison?: CoopDamageComparison | null;
   coopBreakdowns?: Readonly<Record<string, CoopPlayerDamageBreakdown>>;
   coopLocalPlayerId?: string;
+  /** Optional dev/preview wardrobe override for the victorious hero medallion. */
+  heroLoadoutOverride?: WardrobeLoadout | null;
   onContinue: () => void;
 }
 
@@ -163,6 +166,7 @@ const SpireRewardScreen: React.FC<Props> = ({
   coopComparison,
   coopBreakdowns,
   coopLocalPlayerId,
+  heroLoadoutOverride,
   onContinue,
 }) => {
   const reduced = useReducedMotion();
@@ -666,6 +670,7 @@ const SpireRewardScreen: React.FC<Props> = ({
                 won: true,
                 cheer: true,
                 stars: reward.isActBoss ? 3 : 2,
+                loadoutOverride: heroLoadoutOverride,
                 foe: heroFoe,
                 foeHp: lastFight?.run.foeHp,
                 foeMaxHp: lastFight?.run.foeMaxHp,

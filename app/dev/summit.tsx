@@ -1,11 +1,16 @@
-import React, { useEffect, useMemo } from 'react';
-import { View } from 'react-native';
-import { useLocalSearchParams, router } from 'expo-router';
+import React, { useEffect, useMemo, useState } from 'react';
+import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { useLocalSearchParams, router, type Href } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { CharacterName } from '@/types';
+import Icon from '@/components/Icon';
+import { COLORS } from '@/utils/colors';
+import { INK } from '@/adventure/components/ui';
 import { SpotlightStorage, useSpotlightOptional } from '@/spotlight';
 import { FIGHTERS } from '@/adventure/data/fighters';
 import SpireMode from '@/spire/components/SpireMode';
 import SpireEndScreen from '@/spire/components/SpireEndScreen';
+import SpireRewardScreen from '@/spire/components/SpireRewardScreen';
 import { normalizeFighterName } from '@/utils/fighterMigration';
 import { SPIRE_WEAPON_POOL } from '@/spire/data/encounters';
 import { generateActMap } from '@/spire/engine/mapGen';
@@ -13,6 +18,12 @@ import { createSpireRun, MAX_SUMMIT_WEAPONS, selectSpireNode, startSpireEncounte
 import type { CoopPlayerDamageBreakdown, CoopPlayerInfo } from '@/coop/protocol';
 import type { WardrobeLoadout } from '@/rig/types';
 import type { CoopDamageComparison, SpireClimbHighlights, SpireNodeKind, SpireRun } from '@/spire/types';
+import {
+  buildSummitEndPreview,
+  buildSummitFloorRewardPreview,
+  type SummitCrewSize,
+  type SummitFloorKind,
+} from '@/dev/rewardsStudioData';
 
 function buildDevCoopVictoryPreview(seed: number, ascension: number): {
   run: SpireRun;
@@ -566,10 +577,279 @@ export default function DevSummit() {
     params.view === 'victory-coop-reel' ||
     params.view === 'victory-coop-photo';
 
+  const insets = useSafeAreaInsets();
+  const [devMenuOpen, setDevMenuOpen] = useState(false);
+  const [quickPreview, setQuickPreview] = useState<
+    | null
+    | { kind: 'end'; victory: boolean; crewSize: SummitCrewSize; initialModal?: 'reel' | 'photo' | null; key: number }
+    | { kind: 'floor'; floorKind: SummitFloorKind; key: number }
+  >(null);
+
   const coopVictoryPreview = useMemo(
     () => (isCoopVictoryView ? buildDevCoopVictoryPreview(seed, ascension) : null),
     [isCoopVictoryView, seed, ascension],
   );
+
+  const quickEndPreview = useMemo(
+    () =>
+      quickPreview?.kind === 'end'
+        ? buildSummitEndPreview({
+            victory: quickPreview.victory,
+            crewSize: quickPreview.crewSize,
+            fighter,
+            seed,
+            ascension,
+          })
+        : null,
+    [quickPreview, fighter, seed, ascension],
+  );
+
+  const quickFloorPreview = useMemo(
+    () =>
+      quickPreview?.kind === 'floor'
+        ? buildSummitFloorRewardPreview({ kind: quickPreview.floorKind, fighter, seed })
+        : null,
+    [quickPreview, fighter, seed],
+  );
+
+  const hideFloatingSwitcher =
+    params.view === 'victory-coop-reel' || params.view === 'victory-coop-photo';
+
+  const renderFloatingSwitcher = () => {
+    if (hideFloatingSwitcher) return null;
+    return (
+      <View
+        style={[devSt.anchor, { top: Math.max(8, insets.top + 6) }]}
+        pointerEvents="box-none"
+        testID="summit-dev-switcher"
+      >
+        <TouchableOpacity
+          testID="summit-dev-switcher-toggle"
+          onPress={() => setDevMenuOpen(v => !v)}
+          style={[devSt.pill, devMenuOpen && devSt.pillOpen]}
+          activeOpacity={0.85}
+          accessibilityRole="button"
+          accessibilityLabel={devMenuOpen ? 'Close Summit dev switcher' : 'Open Summit dev switcher'}
+        >
+          <Icon name="lorc/gear-hammer" size={13} color={devMenuOpen ? INK : COLORS.actionYellow} noShadow />
+          <Text style={[devSt.pillText, devMenuOpen && devSt.pillTextOpen]}>
+            {devMenuOpen ? 'HIDE DEV' : 'SUMMIT DEV'}
+          </Text>
+        </TouchableOpacity>
+
+        {devMenuOpen && (
+          <View style={devSt.panel} testID="summit-dev-switcher-panel">
+            <View style={devSt.panelHead}>
+              <Text style={devSt.panelTitle}>SUMMIT QUICK JUMP</Text>
+              <TouchableOpacity onPress={() => setDevMenuOpen(false)} style={devSt.closeBtn}>
+                <Text style={devSt.closeText}>✕</Text>
+              </TouchableOpacity>
+            </View>
+            <View style={devSt.panelBody}>
+              <Text style={devSt.section}>VICTORY &amp; DEFEAT (1P–4P)</Text>
+              <View style={devSt.chipRow}>
+                {([1, 2, 3, 4] as const).map(sz => (
+                  <TouchableOpacity
+                    key={sz}
+                    testID={`summit-dev-win-${sz}p`}
+                    style={[
+                      devSt.chip,
+                      quickPreview?.kind === 'end' && quickPreview.victory && quickPreview.crewSize === sz && devSt.chipOn,
+                    ]}
+                    onPress={() => {
+                      setQuickPreview(prev => ({
+                        kind: 'end',
+                        victory: true,
+                        crewSize: sz,
+                        initialModal: null,
+                        key: (prev?.key ?? 0) + 1,
+                      }));
+                      setDevMenuOpen(false);
+                    }}
+                  >
+                    <Text
+                      style={[
+                        devSt.chipText,
+                        quickPreview?.kind === 'end' && quickPreview.victory && quickPreview.crewSize === sz && devSt.chipTextOn,
+                      ]}
+                    >
+                      {sz === 1 ? 'Solo 1P' : `${sz}P Win`}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+                <TouchableOpacity
+                  testID="summit-dev-defeat"
+                  style={[
+                    devSt.chip,
+                    quickPreview?.kind === 'end' && !quickPreview.victory && devSt.chipOn,
+                  ]}
+                  onPress={() => {
+                    setQuickPreview(prev => ({
+                      kind: 'end',
+                      victory: false,
+                      crewSize: prev?.kind === 'end' ? prev.crewSize : 3,
+                      initialModal: null,
+                      key: (prev?.key ?? 0) + 1,
+                    }));
+                    setDevMenuOpen(false);
+                  }}
+                >
+                  <Text
+                    style={[
+                      devSt.chipText,
+                      quickPreview?.kind === 'end' && !quickPreview.victory && devSt.chipTextOn,
+                    ]}
+                  >
+                    Defeat
+                  </Text>
+                </TouchableOpacity>
+              </View>
+
+              <Text style={devSt.section}>HIGHLIGHT REEL &amp; CREW PHOTO</Text>
+              <View style={devSt.chipRow}>
+                <TouchableOpacity
+                  testID="summit-dev-open-reel"
+                  style={[devSt.chip, devSt.chipPrimary]}
+                  onPress={() => {
+                    setQuickPreview(prev => ({
+                      kind: 'end',
+                      victory: true,
+                      crewSize: prev?.kind === 'end' ? prev.crewSize : 3,
+                      initialModal: 'reel',
+                      key: (prev?.key ?? 0) + 1,
+                    }));
+                    setDevMenuOpen(false);
+                  }}
+                >
+                  <Text style={devSt.chipTextOn}>Highlight Reel</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  testID="summit-dev-open-photo"
+                  style={[devSt.chip, devSt.chipPrimary]}
+                  onPress={() => {
+                    setQuickPreview(prev => ({
+                      kind: 'end',
+                      victory: true,
+                      crewSize: prev?.kind === 'end' ? prev.crewSize : 3,
+                      initialModal: 'photo',
+                      key: (prev?.key ?? 0) + 1,
+                    }));
+                    setDevMenuOpen(false);
+                  }}
+                >
+                  <Text style={devSt.chipTextOn}>Crew Photo</Text>
+                </TouchableOpacity>
+              </View>
+
+              <Text style={devSt.section}>FLOOR REWARD SCREENS</Text>
+              <View style={devSt.chipRow}>
+                {(['skirmish', 'elite', 'boss'] as const).map(fk => (
+                  <TouchableOpacity
+                    key={fk}
+                    testID={`summit-dev-floor-${fk}`}
+                    style={[
+                      devSt.chip,
+                      quickPreview?.kind === 'floor' && quickPreview.floorKind === fk && devSt.chipOn,
+                    ]}
+                    onPress={() => {
+                      setQuickPreview(prev => ({
+                        kind: 'floor',
+                        floorKind: fk,
+                        key: (prev?.key ?? 0) + 1,
+                      }));
+                      setDevMenuOpen(false);
+                    }}
+                  >
+                    <Text
+                      style={[
+                        devSt.chipText,
+                        quickPreview?.kind === 'floor' && quickPreview.floorKind === fk && devSt.chipTextOn,
+                      ]}
+                    >
+                      {fk === 'boss' ? 'Act Boss' : fk === 'elite' ? 'Elite' : 'Skirmish'}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+
+              <View style={devSt.chipRow}>
+                {quickPreview && (
+                  <TouchableOpacity
+                    testID="summit-dev-back-live"
+                    style={devSt.chip}
+                    onPress={() => {
+                      setQuickPreview(null);
+                      setDevMenuOpen(false);
+                    }}
+                  >
+                    <Text style={devSt.chipText}>← Live Climb</Text>
+                  </TouchableOpacity>
+                )}
+                <TouchableOpacity
+                  testID="summit-dev-open-rewards-studio"
+                  style={[devSt.chip, devSt.chipPrimary]}
+                  onPress={() => {
+                    setDevMenuOpen(false);
+                    router.push('/dev/rewards' as Href);
+                  }}
+                >
+                  <Text style={devSt.chipTextOn}>Full Rewards Studio →</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          </View>
+        )}
+      </View>
+    );
+  };
+
+  if (quickEndPreview && quickPreview?.kind === 'end') {
+    return (
+      <View style={{ flex: 1 }}>
+        <SpireEndScreen
+          key={`quick-end-${quickPreview.key}`}
+          run={quickEndPreview.run}
+          victory={quickEndPreview.victory}
+          lastFight={null}
+          climbHighlights={quickEndPreview.climbHighlights}
+          coopClimbComparison={quickEndPreview.coopComparison}
+          coopBreakdowns={quickEndPreview.coopBreakdowns}
+          coopPlayers={quickEndPreview.coopPlayers}
+          coopLocalPlayerId={quickEndPreview.localPlayerId}
+          localPlayerName={quickEndPreview.localPlayerName}
+          localWardrobe={quickEndPreview.localWardrobe}
+          initialModal={quickPreview.initialModal ?? null}
+          onNewRun={() => setQuickPreview(null)}
+          onExitToMenu={() => router.replace('/')}
+        />
+        {renderFloatingSwitcher()}
+      </View>
+    );
+  }
+
+  if (quickFloorPreview && quickPreview?.kind === 'floor') {
+    return (
+      <View style={{ flex: 1 }}>
+        <SpireRewardScreen
+          key={`quick-floor-${quickPreview.key}`}
+          run={quickFloorPreview.run}
+          reward={quickFloorPreview.reward}
+          lastFight={null}
+          onClaimWeapon={() => {}}
+          onRerollWeapons={() => {}}
+          onSkipWeapon={() => {}}
+          onClaimSkill={() => {}}
+          onSkipSkill={() => {}}
+          onClaimEvolution={() => {}}
+          onSkipEvolution={() => {}}
+          onClaimPassive={() => {}}
+          onSkipPassive={() => {}}
+          onContinue={() => setQuickPreview(null)}
+        />
+        {renderFloatingSwitcher()}
+      </View>
+    );
+  }
 
   if (coopVictoryPreview) {
     const initialModal =
@@ -595,6 +875,7 @@ export default function DevSummit() {
           onNewRun={() => router.replace('/dev/summit')}
           onExitToMenu={() => router.replace('/')}
         />
+        {renderFloatingSwitcher()}
       </View>
     );
   }
@@ -669,6 +950,117 @@ export default function DevSummit() {
         autoPlayer={params.autoplay === 'true'}
         onExit={() => router.replace('/')}
       />
+      {renderFloatingSwitcher()}
     </View>
   );
 }
+
+const devSt = StyleSheet.create({
+  anchor: {
+    position: 'absolute',
+    right: 8,
+    zIndex: 220,
+    alignItems: 'flex-end',
+    maxWidth: 300,
+  },
+  pill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#1E293B',
+    borderRadius: 999,
+    borderWidth: 1.5,
+    borderColor: COLORS.actionYellow,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+  },
+  pillOpen: {
+    backgroundColor: COLORS.actionYellow,
+    borderColor: INK,
+  },
+  pillText: {
+    fontSize: 10.5,
+    fontWeight: '900',
+    letterSpacing: 0.9,
+    color: COLORS.actionYellow,
+  },
+  pillTextOpen: {
+    color: INK,
+  },
+  panel: {
+    marginTop: 6,
+    width: 284,
+    backgroundColor: '#0F172A',
+    borderRadius: 12,
+    borderWidth: 2,
+    borderColor: COLORS.actionYellow,
+    overflow: 'hidden',
+  },
+  panelHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    backgroundColor: '#1E293B',
+    borderBottomWidth: 1,
+    borderBottomColor: '#334155',
+  },
+  panelTitle: {
+    fontSize: 10.5,
+    fontWeight: '900',
+    letterSpacing: 1.1,
+    color: COLORS.actionYellow,
+  },
+  closeBtn: {
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+  },
+  closeText: {
+    color: '#F8FAFC',
+    fontWeight: '900',
+    fontSize: 12,
+  },
+  panelBody: {
+    padding: 9,
+    gap: 7,
+  },
+  section: {
+    fontSize: 9.5,
+    fontWeight: '900',
+    letterSpacing: 1,
+    color: '#94A3B8',
+    marginTop: 2,
+  },
+  chipRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 5,
+  },
+  chip: {
+    backgroundColor: '#1E293B',
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: '#475569',
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+  },
+  chipOn: {
+    backgroundColor: '#38BDF8',
+    borderColor: '#0284C7',
+  },
+  chipPrimary: {
+    backgroundColor: COLORS.actionYellow,
+    borderColor: INK,
+  },
+  chipText: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#F1F5F9',
+  },
+  chipTextOn: {
+    fontSize: 11,
+    fontWeight: '900',
+    color: INK,
+  },
+});

@@ -28,6 +28,7 @@ import { band, sfx } from '@/audio';
 import { useCharacterLoadout } from '@/context/WardrobeContext';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { getEmoteById } from '@/rig/emotes';
+import type { WardrobeLoadout } from '@/rig/types';
 import type { CharacterName } from '@/types';
 import { COLORS } from '@/utils/colors';
 import { MS } from '@/utils/motion';
@@ -191,6 +192,8 @@ export interface HeroMatchupProps {
   cheer?: boolean;
   stars?: number;
   fighterTestID?: string;
+  /** Optional frozen/dev wardrobe override (falls back to active WardrobeContext loadout when omitted). */
+  loadoutOverride?: WardrobeLoadout | null;
   foe: Parameters<typeof EnemyAvatar>[0]['enemy'];
   foeHp?: number;
   foeMaxHp?: number;
@@ -244,7 +247,8 @@ export const BattleResultsHeroBand: React.FC<BattleResultsHeroBandProps> = ({
   children,
 }) => {
   const osReducedMotion = useReducedMotion();
-  const heroLoadout = useCharacterLoadout(matchup?.fighter ?? null);
+  const savedHeroLoadout = useCharacterLoadout(matchup?.fighter ?? null);
+  const heroLoadout = matchup?.loadoutOverride ?? savedHeroLoadout;
   const [tapBounceCount, setTapBounceCount] = useState(0);
 
   const heroStars = matchup?.stars ?? sunburstStars;
@@ -361,6 +365,7 @@ export const BattleResultsHeroBand: React.FC<BattleResultsHeroBandProps> = ({
                             }
                           : null
                       }
+                      loadoutOverride={matchup.loadoutOverride ?? undefined}
                       closeup="full"
                       framed={false}
                       interactive={false}
@@ -397,6 +402,7 @@ export const BattleResultsHeroBand: React.FC<BattleResultsHeroBandProps> = ({
                       ? { type: (matchup.stars ?? 0) >= 3 ? 'ecstatic' : 'joy', id: 1 }
                       : null
                   }
+                  loadoutOverride={matchup.loadoutOverride ?? undefined}
                   framed
                   interactive
                 />

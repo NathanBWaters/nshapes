@@ -512,6 +512,7 @@ export default function FxStudio() {
             <Chip label={flashPref ? 'Flash on' : 'Flash off'} on={flashPref} onPress={() => ScreenFlashStorage.set(!flashPref)} testID="fx-toggle-flash" />
             <Chip label="Reset HP" onPress={() => setHp(STUDIO_MAX_HP)} testID="fx-reset-hp" />
             <Chip label="Grade Visual & Sound FX →" on onPress={() => router.push('/fx-feedback' as Href)} testID="fx-open-grading-deck" />
+            <Chip label="Rewards & Summit Studio →" on onPress={() => router.push('/dev/rewards' as Href)} testID="fx-open-rewards-studio" />
           </View>
           <View style={st.wrap}>
             <Text style={st.heading}>Belt Evolution HUD State</Text>

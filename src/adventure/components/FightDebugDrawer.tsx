@@ -291,6 +291,51 @@ const FightDebugDrawer: React.FC<FightDebugDrawerProps> = ({
             {jsonStatus && (
               <Text style={st.statusText} testID="debug-json-status">{jsonStatus}</Text>
             )}
+
+            {/* 5. Quick Dev Studio Links */}
+            <Text style={st.section}>DEV STUDIOS</Text>
+            <View style={st.chipRow}>
+              <Chip
+                testID="debug-open-rewards-studio"
+                label="Rewards & Summit"
+                primary
+                onPress={() => {
+                  setOpen(false);
+                  try {
+                    const mod = require('expo-router') as { router?: { push?: (path: string) => void } };
+                    mod?.router?.push?.('/dev/rewards');
+                  } catch {
+                    // Ignore outside Expo Router host
+                  }
+                }}
+              />
+              <Chip
+                testID="debug-open-fx-studio"
+                label="Weapon FX"
+                onPress={() => {
+                  setOpen(false);
+                  try {
+                    const mod = require('expo-router') as { router?: { push?: (path: string) => void } };
+                    mod?.router?.push?.('/dev/fx');
+                  } catch {
+                    // Ignore outside Expo Router host
+                  }
+                }}
+              />
+              <Chip
+                testID="debug-open-dev-hub"
+                label="Dev Hub"
+                onPress={() => {
+                  setOpen(false);
+                  try {
+                    const mod = require('expo-router') as { router?: { push?: (path: string) => void } };
+                    mod?.router?.push?.('/dev');
+                  } catch {
+                    // Ignore outside Expo Router host
+                  }
+                }}
+              />
+            </View>
           </ScrollView>
         </View>
       )}
