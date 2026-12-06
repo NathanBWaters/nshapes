@@ -85,6 +85,17 @@ export default {
   },
   'results-quick': fromMount('results-quick', 'perfect', 'results-payout in seconds (/dev/results, 1-1 ★★★ on a maxed save): same frames from the mount'),
   'results-two': fromMount('results-two', 'two', 'The results of a ★★ win (/dev/results): two stars land, the third goal is missed'),
+  'results-hero-tap': {
+    id: 'results-hero-tap',
+    about: 'Post-settle interactive tap on the Victory Spotlight Hero Medallion: Disney anticipation hop + golden halo burst + vocal cheer',
+    path: resultsPath('perfect'),
+    ready: (page, h) => h.until('results-hero-spotlight-btn'),
+    prepare: async (page, h) => {
+      await h.advance(2200);
+    },
+    trigger: (page, h) => h.tap('results-hero-spotlight-btn'),
+    frames: 64,
+  },
   'unlock-open': fromMount('unlock-open', 'fighter', 'A first ★★★ on 1-5: the stars land, then the unlock reveal opens over the results', { frames: 150 }),
   'unlock-reveal': {
     id: 'unlock-reveal',

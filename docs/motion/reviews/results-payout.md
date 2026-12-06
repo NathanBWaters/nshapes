@@ -151,3 +151,33 @@ Eliminate the "buried flat coin receipt" problem by staging **Beat 1 Stars Slam 
   - Caught in frames: (1) Hero Coin Vault showed `+0¢` from `f0–f55` before `coinRoll`; (2) on small payouts (`19¢`), the vault bell fired on `f79` while coins were still airborne on `f87–f103`; (3) `Biggest hit` and `Damage/min` were duplicated below the Star Breakdown.
 - **Round 2 (`results-quick/r2`, `reduced`, `compare-before-vs-r2.png`):** `9 / 9 / 9 / 9 / 9 / 10 / 9`
   - Vault waits dimmed (`opacity 0.45`, `···`) until `coinRoll` fires on `f60`, dynamically aligns coin stagger + flight (`coinFlightMs = 200..340 ms`) to `rollDurationMs` so the final coins drop in right on the `f79` shockwave ring + closing ka-ching bell, and deduplicated secondary stats into a single clean row 100% above the pinned footer on 390×844. Zero machine hints; `reduced` renders finished totals immediately on `f0`.
+
+---
+
+## Victory Spotlight & Live Mashimaro Celebration Upgrade
+
+### Goal & Reference
+Replace the cramped equal-weight `66 px vs 52 px` side-by-side VS row on Adventure victories with an unmistakable **Depth-Staged Victory Spotlight**: a `122 px` circular golden-laurel medallion showcasing the full uncropped 16-bone Mashimaro rig + equipped wardrobe outfit (`closeup="full"`, `framed={false}`, `overflow: 'visible'`), dwarfing the receded, tilted (`+8°`) `44 px` defeated enemy badge in the background (`~1/3` hero diameter, crisp `K.O.!` pill). Pair the victory climax with a Disney anticipation hop (`HeroSpotlightHop`: crouch squash → leap stretch → apex hang → cushioned settle + golden halo shockwave & anidoodle star sparks), live celebratory Mashimaro emotes (`favoriteEmoteId` when celebratory, else `victory_boogie` 3★ / `bouncy_vibe` 2★ / `hero_bow` 1★), frame-locked vocal cheer (`band.fighterCall`), full-bleed `VictorySunburst` with golden spotlight halo bloom & one-shot specular sheen, tactile paper-cutout confetti scaled across `1★` (6) / `2★` (10) / `3★` (16), and post-settle interactive hero taps (`results-hero-tap`).
+
+### Three Variants Considered
+1. **Full-bleed unframed pedestal (`180 px`):** Rejected — threatens vertical clearance above `results-next` on `375×667` mobile and loses NShapes' crisp comic-ink badge framing.
+2. **Depth-Staged `122 px` Golden-Laurel Circular Medallion + Dwarfed `44 px` Background Foe + Disney Anticipation Hop & Continuous Emote (Chosen):** Nearly `3×` hero-to-foe visual dominance, tall hats/ears/capes break past the circular rim cleanly (`overflow: 'visible'`), zero horizontal overflow on `375 px`, and keeps `reelCompact` & defeat VS layouts untouched.
+3. **Split Two-Tier Podium (Hero left, Title right):** Rejected — breaks symmetry with the arched 3-star trophy pedestal below.
+
+### Rounds & Scores (Response / Readability / Motion / Staging / Rhythm / Identity / Sync)
+- **Baseline (`results-quick/before --twice`, `results-two/before` against Victory Spotlight goal):** `8 / 8 / 7 / 5 / 7 / 6 / 8`
+  - Hero trapped in a small `66 px` square box next to `VS` and a `52 px` foe (`1.27×` ratio); `360×240` sunburst clipped into a visible flat bottom edge below the stars (`f120`); zero confetti on 1★/2★ wins; no continuous celebratory emote or anticipation hop.
+- **Round 1 (`results-quick/r1`, `results-two/r1`, `compare-before-vs-r1.png`):** `9 / 7 / 8 / 8 / 8 / 9 / 9`
+  - Built circular `122 px` Golden-Laurel Hero Medallion (`118 px` unframed full rig), dwarfed `44 px` receded background foe with `K.O.!`, full-bleed `520×420` `VictorySunburst` + radial spotlight halo bloom + one-shot specular sheen, 1★/2★/3★ scaled papercraft confetti ribbons & anidoodle star sparks, `HeroSpotlightHop`, celebratory Mashimaro emote wiring, and frame-locked `band.fighterCall(fighter, 'cheer')` (`f53.3` on 3★, `f32` on 2★). Zero machine hints.
+  - Caught in frames: (1) on `f060` apex (`leapY: -20 px`), top of medallion overlapped `"BATTLE 1 RESULTS"` banner text; (2) dark `#362B2A` foe circle at `0.62` opacity made Dozy Bunny murky against the dark onyx backdrop; (3) climax hop lacked radial hero-rim star sparks.
+- **Round 2 (`results-quick/r2`, `results-two/r2`, `results-quick/reduced`, `sheet-f48-f68.png`):** `9 / 8 / 9 / 9 / 9 / 10 / 9`
+  - Switched dwarfed background foe disc to muted warm parchment `#D6CEC4` (`opacity: 0.66`, `right: 2`) so foe silhouette & dizzy KO stars read cleanly while remaining unmistakably receded; added 4-point anidoodle hero-rim spark burst on leap launch; verified `--reduced` renders complete finished spotlight on `f0` with `0` tracked movers.
+  - Caught in `f060`: `-11 px` leap + `1.12` stretch still barely kissed the bottom `2 px` of `"RESULTS"`.
+- **Round 3 (`results-quick/r3`, `results-hero-tap/r3`, `compare-before-vs-r3.png`):** `10 / 9 / 9 / 10 / 9 / 10 / 9`
+  - Calibrated `HeroSpotlightHop` leap to `-7 / -5 px` (`sy: 1.08`, `sx: 0.92`) + `marginTop: 8`: zero pixels touch `"BATTLE 1 RESULTS · VS DOZY BUNNY"` even on peak apex `f060`; zero machine hints on `results-quick/r3`; `results-hero-tap/r3` verified `f1` (`16 ms`) visual response + `f0.3` vocal cheer + crouch (`f5`) → leap & halo burst (`f9`) → settle (`f19`).
+
+### Final Numbers (Victory Spotlight)
+- Hero Spotlight Medallion: `122×122 px` (`borderRadius: 61`, `148×132` SVG `GoldenLaurelHalo`, `118 px` unframed `FighterAvatar` `closeup="full"`, `overflow: 'visible'`)
+- Dwarfed Background Foe: `44×44 px` circular muted parchment badge (`36 px` unframed `EnemyAvatar`, `opacity: 0.66`, `rotate: '+8deg'`, `K.O.!` badge `-6deg`) — `~3.28×` hero-to-foe avatar ratio
+- `HeroSpotlightHop`: crouch `64 ms` (`EASE.anticipate`, `ty:+5, sx:1.12, sy:0.88`) → leap `144 ms` (`EASE.enter`, `ty:-7/-5, sx:0.92, sy:1.08`) → apex hang `48 ms` (`EASE.drift`) → cushion `112 ms` (`EASE.impact`, `ty:+3, sx:1.08, sy:0.92`) → `SPRING.playful` settle + halo ring `MS.move + 110`
+- Scaled papercraft confetti: `1★` = 6, `2★` = 10, `3★` = 16 ribbons/diamonds/4-point sparks; `VictorySunburst` `520×420` (14 rays, `r=340`) + `240×240` radial golden halo bloom + `MS.hero` one-shot diagonal sheen sweep; zero infinite Reanimated loops.

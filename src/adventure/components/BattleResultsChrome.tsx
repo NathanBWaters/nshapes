@@ -7,7 +7,7 @@
  * outcome checklist, stat tiles, and sticky bottom footer so styling changes
  * apply identically across both modes.
  */
-import React, { useContext } from 'react';
+import React, { useContext, useMemo, useState } from 'react';
 import {
   Pressable,
   ScrollView,
@@ -19,15 +19,20 @@ import {
   type ViewStyle,
 } from 'react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
+import { Svg, Circle, Path, G } from 'react-native-svg';
 import Icon, { type IconName } from '@/components/Icon';
 import { AnimatedInkCheck } from '@/components/InkStrokeDraw';
 import { EnemyAvatar } from '@/components/enemies';
 import { FighterAvatar } from '@/components/fighters';
-import { sfx } from '@/audio';
+import { band, sfx } from '@/audio';
+import { useCharacterLoadout } from '@/context/WardrobeContext';
+import { useReducedMotion } from '@/hooks/useReducedMotion';
+import { getEmoteById } from '@/rig/emotes';
 import type { CharacterName } from '@/types';
 import { COLORS } from '@/utils/colors';
 import { MS } from '@/utils/motion';
 import {
+  HeroSpotlightHop,
   ResultsCard,
   ScoreTilePop,
   TickAt,
@@ -35,6 +40,70 @@ import {
   VictorySunburst,
 } from './ResultsMotion';
 import { INK } from './ui';
+
+/** Built-in Mashimaro emotes suitable for a victorious Hero Spotlight celebration. */
+export const CELEBRATORY_EMOTE_IDS: ReadonlySet<string> = new Set([
+  'victory_boogie',
+  'happy_zoomies_spin',
+  'hero_bow',
+  'muscle_flex',
+  'cool_shades_flex',
+  'bouncy_vibe',
+]);
+
+/**
+ * Picks the victorious fighter's celebration emote:
+ * honors `favoriteEmoteId` when celebratory, else scales by star rank
+ * (`victory_boogie` on 3★, `bouncy_vibe` on 2★, `hero_bow` on 1★).
+ */
+export function resolveVictoryEmoteId(
+  favoriteEmoteId: string | null | undefined,
+  stars: number
+): string {
+  if (favoriteEmoteId && CELEBRATORY_EMOTE_IDS.has(favoriteEmoteId)) {
+    return favoriteEmoteId;
+  }
+  if (stars >= 3) return 'victory_boogie';
+  if (stars === 2) return 'bouncy_vibe';
+  return 'hero_bow';
+}
+
+/** Tactile comic-inked golden laurel wreath + spotlight halo ring behind the Hero Medallion. */
+const GoldenLaurelHalo: React.FC<{ perfect: boolean }> = ({ perfect }) => (
+  <Svg
+    width={148}
+    height={132}
+    viewBox="0 0 148 132"
+    style={st.laurelSvg}
+    pointerEvents="none"
+  >
+    {/* Subtle luminous outer halo ring */}
+    <Circle
+      cx={74}
+      cy={66}
+      r={64}
+      fill="none"
+      stroke={perfect ? '#FFE033' : '#F5B800'}
+      strokeWidth={perfect ? 2.5 : 1.8}
+      strokeDasharray="6 5"
+      opacity={perfect ? 0.72 : 0.45}
+    />
+    {/* Left golden laurel sprig */}
+    <G fill="#F5B800" stroke="#1A1715" strokeWidth={1.7} strokeLinejoin="round">
+      <Path d="M16 92 C7 82, 8 68, 17 72 C22 75, 22 86, 16 92 Z" />
+      <Path d="M10 74 C3 62, 7 48, 16 54 C21 58, 18 69, 10 74 Z" fill="#FFE033" />
+      <Path d="M12 54 C8 40, 15 28, 23 36 C26 40, 21 51, 12 54 Z" />
+      <Path d="M22 36 C21 23, 30 15, 36 24 C38 29, 31 37, 22 36 Z" fill="#FFE033" />
+    </G>
+    {/* Right golden laurel sprig (mirrored) */}
+    <G fill="#F5B800" stroke="#1A1715" strokeWidth={1.7} strokeLinejoin="round">
+      <Path d="M132 92 C141 82, 140 68, 131 72 C126 75, 126 86, 132 92 Z" />
+      <Path d="M138 74 C145 62, 141 48, 132 54 C127 58, 130 69, 138 74 Z" fill="#FFE033" />
+      <Path d="M136 54 C140 40, 133 28, 125 36 C122 40, 127 51, 136 54 Z" />
+      <Path d="M126 36 C127 23, 118 15, 112 24 C110 29, 117 37, 126 36 Z" fill="#FFE033" />
+    </G>
+  </Svg>
+);
 
 const NO_INSETS = { top: 0, bottom: 0, left: 0, right: 0 };
 
@@ -130,6 +199,10 @@ export interface HeroMatchupProps {
   koTagText?: string;
   foeTestID?: string;
   seal?: { label: string; accent?: 'gold' | 'teal' | 'coral'; at: number } | null;
+  /** True once the intro choreography has settled (switches hero tap from skip to extra joy hop). */
+  introSettled?: boolean;
+  /** Optional callback fired when the player taps the victorious hero post-settle for extra cheer. */
+  onHeroCelebrateTap?: () => void;
 }
 
 export interface BattleResultsHeroBandProps {
@@ -170,6 +243,37 @@ export const BattleResultsHeroBand: React.FC<BattleResultsHeroBandProps> = ({
   onPress,
   children,
 }) => {
+  const osReducedMotion = useReducedMotion();
+  const heroLoadout = useCharacterLoadout(matchup?.fighter ?? null);
+  const [tapBounceCount, setTapBounceCount] = useState(0);
+
+  const heroStars = matchup?.stars ?? sunburstStars;
+  const isVictorySpotlight = Boolean(matchup && won && !reelCompact);
+  const isIntroSettled = matchup?.introSettled ?? (Boolean(matchup?.cheer) || reduced);
+
+  const celebrationEmote = useMemo(() => {
+    if (!isVictorySpotlight) return null;
+    // Every 3rd post-settle tap surprises the player with a joyful 360° zoomie spin!
+    if (tapBounceCount > 0 && tapBounceCount % 3 === 0) {
+      return getEmoteById('happy_zoomies_spin');
+    }
+    const emoteId = resolveVictoryEmoteId(heroLoadout.favoriteEmoteId, heroStars);
+    return getEmoteById(emoteId);
+  }, [isVictorySpotlight, heroLoadout.favoriteEmoteId, heroStars, tapBounceCount]);
+
+  const handleHeroSpotlightPress = () => {
+    if (!matchup) return;
+    if (!isIntroSettled && onPress) {
+      onPress();
+      return;
+    }
+    setTapBounceCount(c => c + 1);
+    if (typeof band?.fighterCall === 'function') {
+      band.fighterCall(matchup.fighter, 'cheer', { bypassCooldown: true });
+    }
+    matchup.onHeroCelebrateTap?.();
+  };
+
   const inner = (
     <>
       <View style={[st.heroBgClip, !won && st.heroBgDefeat]} pointerEvents="none">
@@ -189,58 +293,148 @@ export const BattleResultsHeroBand: React.FC<BattleResultsHeroBandProps> = ({
       {crestSlot}
 
       {matchup ? (
-        <View style={[st.matchupRow, reelCompact && st.matchupRowCompact]}>
-          <View style={st.playerCol}>
-            <View style={[st.championRing, won && sunburstStars > 0 && st.championRingGold]}>
-              <FighterAvatar
-                testID={matchup.fighterTestID ?? 'results-fighter-avatar'}
-                character={matchup.fighter}
-                size={reelCompact ? 50 : 66}
-                health={matchup.health}
-                maxHealth={matchup.maxHealth}
-                mood={won ? 'victory' : 'defeat'}
-                reaction={
-                  won && matchup.cheer
-                    ? { type: (matchup.stars ?? 0) >= 3 ? 'ecstatic' : 'joy', id: 1 }
-                    : null
-                }
-                framed
-                interactive
-              />
-            </View>
-            {matchup.seal ? (
-              <View style={st.playerSealWrap} testID="results-player-seal">
-                <VictorySeal
-                  label={matchup.seal.label}
-                  accent={matchup.seal.accent}
-                  at={matchup.seal.at}
-                  reduced={reduced}
+        isVictorySpotlight ? (
+          <View style={st.spotlightStage} testID="results-victory-spotlight">
+            {/* Background depth layer: dwarfed, receded defeated enemy (~1/3 hero size) for Sakurai contrast */}
+            <View style={st.spotlightFoeAnchor}>
+              <View style={st.spotlightFoeBadge}>
+                <EnemyAvatar
+                  testID={matchup.foeTestID ?? 'results-enemy-avatar'}
+                  enemy={matchup.foe}
+                  size={36}
+                  hp={matchup.foeHp}
+                  maxHp={matchup.foeMaxHp}
+                  mood={matchup.foeMood ?? (matchup.foeKnockedOut ? 'cornered' : 'idle')}
+                  reaction={null}
+                  framed={false}
+                  interactive
                 />
               </View>
-            ) : null}
-          </View>
-          <Text style={st.vsBadge}>VS</Text>
-          <View style={st.foeWrap}>
-            <View style={won && matchup.foeKnockedOut ? st.foeBeaten : undefined}>
-              <EnemyAvatar
-                testID={matchup.foeTestID ?? 'results-enemy-avatar'}
-                enemy={matchup.foe}
-                size={reelCompact ? 42 : 52}
-                hp={matchup.foeHp}
-                maxHp={matchup.foeMaxHp}
-                mood={matchup.foeMood ?? (won && matchup.foeKnockedOut ? 'cornered' : won ? 'idle' : 'victory')}
-                reaction={!won ? { type: 'taunt', id: 1 } : null}
-                framed
-                interactive
-              />
+              {matchup.foeKnockedOut && (
+                <View testID="results-ko-tag" style={st.spotlightKoTag}>
+                  <Text style={st.spotlightKoTagText} numberOfLines={1}>
+                    {matchup.koTagText ?? 'K.O.!'}
+                  </Text>
+                </View>
+              )}
             </View>
-            {won && matchup.foeKnockedOut && (
-              <View testID="results-ko-tag" style={st.koTag}>
-                <Text style={st.koTagText}>{matchup.koTagText ?? 'Knocked Out!'}</Text>
-              </View>
-            )}
+
+            {/* Foreground depth layer: oversized 122px circular Champion Medallion with uncropped Mashimaro rig + outfit */}
+            <View style={st.spotlightHeroCol}>
+              <HeroSpotlightHop
+                active={Boolean(matchup.cheer)}
+                reduced={reduced}
+                tapTrigger={tapBounceCount}
+                stars={heroStars}
+              >
+                <Pressable
+                  testID="results-hero-spotlight-btn"
+                  onPress={handleHeroSpotlightPress}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${matchup.fighter} victory celebration`}
+                  style={st.medallionPressable}
+                >
+                  <GoldenLaurelHalo perfect={heroStars >= 3} />
+                  <View
+                    style={[
+                      st.medallionDisc,
+                      heroStars >= 3 && st.medallionDiscPerfect,
+                    ]}
+                    pointerEvents="none"
+                  />
+                  <View style={st.medallionRigWrap}>
+                    <FighterAvatar
+                      testID={matchup.fighterTestID ?? 'results-fighter-avatar'}
+                      character={matchup.fighter}
+                      size={118}
+                      health={matchup.health}
+                      maxHealth={matchup.maxHealth}
+                      mood="victory"
+                      emotion={heroStars >= 3 ? 'ecstatic_joy' : 'victory_proud'}
+                      emote={matchup.cheer && !osReducedMotion ? celebrationEmote : null}
+                      emotePlayId={1 + tapBounceCount}
+                      reaction={
+                        matchup.cheer && !osReducedMotion
+                          ? {
+                              type: heroStars >= 3 || tapBounceCount > 0 ? 'ecstatic' : 'joy',
+                              id: 1 + tapBounceCount,
+                            }
+                          : null
+                      }
+                      closeup="full"
+                      framed={false}
+                      interactive={false}
+                    />
+                  </View>
+                </Pressable>
+              </HeroSpotlightHop>
+
+              {matchup.seal ? (
+                <View style={st.spotlightSealWrap} testID="results-player-seal">
+                  <VictorySeal
+                    label={matchup.seal.label}
+                    accent={matchup.seal.accent}
+                    at={matchup.seal.at}
+                    reduced={reduced}
+                  />
+                </View>
+              ) : null}
+            </View>
           </View>
-        </View>
+        ) : (
+          <View style={[st.matchupRow, reelCompact && st.matchupRowCompact]}>
+            <View style={st.playerCol}>
+              <View style={[st.championRing, won && sunburstStars > 0 && st.championRingGold]}>
+                <FighterAvatar
+                  testID={matchup.fighterTestID ?? 'results-fighter-avatar'}
+                  character={matchup.fighter}
+                  size={reelCompact ? 50 : 66}
+                  health={matchup.health}
+                  maxHealth={matchup.maxHealth}
+                  mood={won ? 'victory' : 'defeat'}
+                  reaction={
+                    won && matchup.cheer
+                      ? { type: (matchup.stars ?? 0) >= 3 ? 'ecstatic' : 'joy', id: 1 }
+                      : null
+                  }
+                  framed
+                  interactive
+                />
+              </View>
+              {matchup.seal ? (
+                <View style={st.playerSealWrap} testID="results-player-seal">
+                  <VictorySeal
+                    label={matchup.seal.label}
+                    accent={matchup.seal.accent}
+                    at={matchup.seal.at}
+                    reduced={reduced}
+                  />
+                </View>
+              ) : null}
+            </View>
+            <Text style={st.vsBadge}>VS</Text>
+            <View style={st.foeWrap}>
+              <View style={won && matchup.foeKnockedOut ? st.foeBeaten : undefined}>
+                <EnemyAvatar
+                  testID={matchup.foeTestID ?? 'results-enemy-avatar'}
+                  enemy={matchup.foe}
+                  size={reelCompact ? 42 : 52}
+                  hp={matchup.foeHp}
+                  maxHp={matchup.foeMaxHp}
+                  mood={matchup.foeMood ?? (won && matchup.foeKnockedOut ? 'cornered' : won ? 'idle' : 'victory')}
+                  reaction={!won ? { type: 'taunt', id: 1 } : null}
+                  framed
+                  interactive
+                />
+              </View>
+              {won && matchup.foeKnockedOut && (
+                <View testID="results-ko-tag" style={st.koTag}>
+                  <Text style={st.koTagText}>{matchup.koTagText ?? 'Knocked Out!'}</Text>
+                </View>
+              )}
+            </View>
+          </View>
+        )
       ) : null}
 
       <Text
@@ -598,11 +792,11 @@ const st = StyleSheet.create({
   },
   heroBand: {
     position: 'relative',
-    paddingTop: 8,
-    paddingBottom: 8,
+    paddingTop: 7,
+    paddingBottom: 7,
     paddingHorizontal: 11,
     alignItems: 'center',
-    gap: 4,
+    gap: 3,
     overflow: 'visible',
   },
   heroBandCompact: {
@@ -659,6 +853,107 @@ const st = StyleSheet.create({
     color: '#FFF7E0',
     flexShrink: 1,
     fontVariant: ['tabular-nums'],
+  },
+  spotlightStage: {
+    position: 'relative',
+    width: 248,
+    minHeight: 130,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 8,
+    marginBottom: 1,
+    overflow: 'visible',
+  },
+  spotlightHeroCol: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 3,
+    overflow: 'visible',
+  },
+  medallionPressable: {
+    position: 'relative',
+    width: 122,
+    height: 122,
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'visible',
+  },
+  laurelSvg: {
+    position: 'absolute',
+    top: -5,
+    left: -13,
+  },
+  medallionDisc: {
+    position: 'absolute',
+    width: 122,
+    height: 122,
+    borderRadius: 61,
+    backgroundColor: '#FFF8E3',
+    borderWidth: 3.5,
+    borderColor: INK,
+    shadowColor: '#F5B800',
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0.45,
+    shadowRadius: 10,
+    elevation: 5,
+  },
+  medallionDiscPerfect: {
+    backgroundColor: '#FFFDF0',
+    borderColor: '#F5B800',
+    shadowColor: '#FFE033',
+    shadowOpacity: 0.65,
+    shadowRadius: 14,
+  },
+  medallionRigWrap: {
+    width: 118,
+    height: 118,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: -6,
+    overflow: 'visible',
+  },
+  spotlightSealWrap: {
+    marginTop: -12,
+    zIndex: 5,
+  },
+  spotlightFoeAnchor: {
+    position: 'absolute',
+    right: 2,
+    top: 14,
+    zIndex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  spotlightFoeBadge: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: '#D6CEC4',
+    borderWidth: 2,
+    borderColor: INK,
+    alignItems: 'center',
+    justifyContent: 'center',
+    opacity: 0.66,
+    transform: [{ rotate: '8deg' }],
+    overflow: 'visible',
+  },
+  spotlightKoTag: {
+    position: 'absolute',
+    bottom: -7,
+    alignSelf: 'center',
+    backgroundColor: COLORS.impactRed,
+    borderWidth: 1.5,
+    borderColor: INK,
+    borderRadius: 5,
+    paddingHorizontal: 5,
+    paddingVertical: 1,
+    transform: [{ rotate: '-6deg' }],
+  },
+  spotlightKoTagText: {
+    color: COLORS.canvasWhite,
+    fontSize: 8.5,
+    fontWeight: '900',
+    letterSpacing: 0.4,
   },
   matchupRow: {
     flexDirection: 'row',

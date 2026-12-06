@@ -31,7 +31,7 @@ import Animated, {
   withDelay,
   withSpring,
 } from 'react-native-reanimated';
-import { Svg, Path, Polygon, Circle } from 'react-native-svg';
+import { Svg, Path, Polygon, Circle, Defs, RadialGradient, Stop } from 'react-native-svg';
 import { COLORS } from '@/utils/colors';
 import { MONO_FONT } from '@/utils/fonts';
 import { EASE, exitMs, MS, SCALE, SPRING, SQUASH, STAGGER, staggerDelay, STAYS } from '@/utils/motion';
@@ -212,38 +212,58 @@ export const TrophyStarSvg: React.FC<{ size: number; filled: boolean; darkSocket
 /** Deterministic radial impact rays shooting out on a star's stamp frame */
 const IMPACT_RAYS = [0, 60, 120, 180, 240, 300] as const;
 
-/** Celebratory geometric confetti flecks erupting on a 3-star climax */
-const CLIMAX_FLECKS = [
-  { dx: -112, dy: -46, color: COLORS.actionYellow, size: 8, rot: -140, delay: 0 },
-  { dx: -84, dy: -74, color: '#16AA98', size: 7, rot: 120, delay: 16 },
-  { dx: -44, dy: -88, color: '#FFFDF5', size: 6, rot: -95, delay: 24 },
-  { dx: 0, dy: -94, color: '#F5B800', size: 9, rot: 160, delay: 8 },
-  { dx: 46, dy: -84, color: '#F0483E', size: 7, rot: -130, delay: 18 },
-  { dx: 86, dy: -70, color: COLORS.actionYellow, size: 8, rot: 135, delay: 10 },
-  { dx: 114, dy: -42, color: '#16AA98', size: 7, rot: -115, delay: 22 },
-  { dx: -96, dy: -12, color: '#F0483E', size: 6, rot: 90, delay: 28 },
-  { dx: 98, dy: -10, color: '#FFFDF5', size: 6, rot: -105, delay: 30 },
-  { dx: 24, dy: -66, color: '#FFE84D', size: 7, rot: 110, delay: 14 },
-] as const;
-
-const ClimaxFleck: React.FC<{
+/**
+ * Celebratory tactile paper-cutout ribbons, diamonds & anidoodle star sparks
+ * erupting on every Adventure victory, scaled across 1★ (6), 2★ (10), and 3★ (16).
+ */
+interface VictoryFleckSpec {
   dx: number;
   dy: number;
   color: string;
   size: number;
   rot: number;
+  delay: number;
+  kind: 'ribbon' | 'diamond' | 'spark';
+  minStars: 1 | 2 | 3;
+}
+
+const VICTORY_FLECKS: readonly VictoryFleckSpec[] = [
+  // 1★ core celebratory burst (6 tactile pieces)
+  { dx: -96, dy: -48, color: COLORS.actionYellow, size: 10, rot: -150, delay: 0, kind: 'ribbon', minStars: 1 },
+  { dx: -52, dy: -82, color: '#16AA98', size: 9, rot: 125, delay: 16, kind: 'diamond', minStars: 1 },
+  { dx: 0, dy: -96, color: '#FFFDF5', size: 11, rot: 160, delay: 8, kind: 'spark', minStars: 1 },
+  { dx: 54, dy: -80, color: '#F0483E', size: 10, rot: -135, delay: 14, kind: 'ribbon', minStars: 1 },
+  { dx: 98, dy: -46, color: '#F5B800', size: 9, rot: 140, delay: 20, kind: 'diamond', minStars: 1 },
+  { dx: 24, dy: -68, color: '#FFE84D', size: 10, rot: -110, delay: 10, kind: 'spark', minStars: 1 },
+  // 2★ expanded burst (+4 pieces = 10)
+  { dx: -118, dy: -20, color: '#F0483E', size: 9, rot: 115, delay: 22, kind: 'ribbon', minStars: 2 },
+  { dx: 120, dy: -18, color: '#16AA98', size: 9, rot: -120, delay: 24, kind: 'ribbon', minStars: 2 },
+  { dx: -76, dy: -74, color: '#FFFDF5', size: 10, rot: -95, delay: 12, kind: 'spark', minStars: 2 },
+  { dx: 78, dy: -72, color: COLORS.actionYellow, size: 10, rot: 130, delay: 18, kind: 'spark', minStars: 2 },
+  // 3★ grand climax confetti shower (+6 pieces = 16)
+  { dx: -132, dy: -56, color: '#F5B800', size: 11, rot: -175, delay: 6, kind: 'ribbon', minStars: 3 },
+  { dx: 134, dy: -54, color: COLORS.actionYellow, size: 11, rot: 170, delay: 8, kind: 'ribbon', minStars: 3 },
+  { dx: -32, dy: -98, color: '#F0483E', size: 9, rot: 145, delay: 26, kind: 'diamond', minStars: 3 },
+  { dx: 36, dy: -96, color: '#16AA98', size: 9, rot: -155, delay: 28, kind: 'diamond', minStars: 3 },
+  { dx: -104, dy: -6, color: '#FFE84D', size: 9, rot: 105, delay: 30, kind: 'spark', minStars: 3 },
+  { dx: 106, dy: -6, color: '#FFFDF5', size: 9, rot: -105, delay: 32, kind: 'spark', minStars: 3 },
+] as const;
+
+const ClimaxFleck: React.FC<{
+  spec: VictoryFleckSpec;
   landAt: number;
-}> = ({ dx, dy, color, size, rot, landAt }) => {
+}> = ({ spec, landAt }) => {
+  const { dx, dy, color, size, rot, kind } = spec;
   const p = useSharedValue(0);
   const op = useSharedValue(0);
 
   useEffect(() => {
-    p.value = withDelay(landAt, withTiming(1, { duration: 540, easing: EASE.enter }));
+    p.value = withDelay(landAt, withTiming(1, { duration: 600, easing: EASE.enter }));
     op.value = withDelay(
       landAt,
       withSequence(
         withTiming(1, { duration: 32, easing: EASE.ui }),
-        withDelay(260, withTiming(0, { duration: 250, easing: EASE.exitSoft }))
+        withDelay(310, withTiming(0, { duration: 260, easing: EASE.exitSoft }))
       )
     );
     return () => {
@@ -254,25 +274,50 @@ const ClimaxFleck: React.FC<{
 
   const anim = useAnimatedStyle(() => {
     const t = p.value;
-    // Parabolic gravity lift & settle arc
-    const gravity = t * t * 34;
+    // Parabolic gravity lift & settle arc with gentle horizontal paper flutter
+    const gravity = t * t * 40;
+    const flutter = kind === 'ribbon' ? Math.sin(t * Math.PI * 2.5) * 6 : 0;
     return {
       opacity: op.value,
       transform: [
-        { translateX: dx * t },
+        { translateX: dx * t + flutter },
         { translateY: dy * t + gravity },
         { rotate: `${rot * t}deg` },
-        { scale: 0.6 + (1 - t) * 0.55 },
+        { scale: 0.65 + (1 - t) * 0.5 },
       ],
     };
   });
 
+  if (kind === 'spark') {
+    const d = size + 3;
+    return (
+      <Animated.View pointerEvents="none" style={[st.fleckSpark, anim]}>
+        <Svg width={d} height={d} viewBox="0 0 24 24">
+          <Path
+            d="M12 1 L14.8 9.2 L23 12 L14.8 14.8 L12 23 L9.2 14.8 L1 12 L9.2 9.2 Z"
+            fill={color}
+            stroke="#1A1715"
+            strokeWidth="2.2"
+            strokeLinejoin="round"
+          />
+        </Svg>
+      </Animated.View>
+    );
+  }
+
+  const width = kind === 'ribbon' ? size * 1.45 : size * 0.88;
+  const height = kind === 'ribbon' ? size * 0.56 : size * 0.88;
   return (
     <Animated.View
       pointerEvents="none"
       style={[
         st.fleck,
-        { width: size, height: size * 0.68, backgroundColor: color, borderRadius: 2 },
+        {
+          width,
+          height,
+          backgroundColor: color,
+          borderRadius: kind === 'ribbon' ? 3 : 2,
+        },
         anim,
       ]}
     />
@@ -476,24 +521,17 @@ export const ResultStars: React.FC<{
   max?: number;
   darkSocket?: boolean;
 }> = ({ stars, size = 66, reduced, max = 3, darkSocket = true }) => {
-  const isPerfect = stars >= max && !reduced;
-  const climaxAt = starLandMs(max - 1);
+  const showBurst = stars > 0 && !reduced;
+  const climaxAt = stars > 0 ? starLandMs(Math.min(stars, max) - 1) : 0;
+  const activeFlecks = showBurst ? VICTORY_FLECKS.filter(f => f.minStars <= stars) : [];
 
   return (
     <View style={st.starsStage} testID="results-stars">
-      {/* 3-star grand climax confetti burst originating behind the center trophy star */}
-      {isPerfect && (
+      {/* Tactile papercraft confetti ribbons & anidoodle star burst scaled across 1★, 2★, and 3★ */}
+      {showBurst && activeFlecks.length > 0 && (
         <View style={st.fleckOrigin} pointerEvents="none">
-          {CLIMAX_FLECKS.map((f, idx) => (
-            <ClimaxFleck
-              key={idx}
-              dx={f.dx}
-              dy={f.dy}
-              color={f.color}
-              size={f.size}
-              rot={f.rot}
-              landAt={climaxAt + f.delay}
-            />
+          {activeFlecks.map((f, idx) => (
+            <ClimaxFleck key={idx} spec={f} landAt={climaxAt + f.delay} />
           ))}
         </View>
       )}
@@ -520,70 +558,280 @@ export const ResultStars: React.FC<{
 };
 
 /**
- * Subtle ceremonial golden sunburst behind the Victory Header stars.
- * Static at rest (zero infinite loop!); pulses once on a 3-star stamp climax.
+ * Ceremonial full-bleed golden sunburst + spotlight halo bloom + one-shot specular
+ * sheen sweep behind the Victory Spotlight stage.
+ * Zero infinite loops (battery-safe); blooms crisply on the final star stamp and
+ * renders warm and settled on frame 0 under Reduced Motion.
  */
 export const VictorySunburst: React.FC<{ stars: number; reduced: boolean }> = ({ stars, reduced }) => {
+  const targetOp = stars >= 3 ? 0.30 : stars === 2 ? 0.21 : 0.15;
   const pulse = useSharedValue(reduced ? 1 : 0.88);
-  const op = useSharedValue(reduced ? (stars >= 3 ? 0.22 : 0.12) : 0.08);
+  const op = useSharedValue(reduced ? targetOp : 0.09);
+  const haloScale = useSharedValue(reduced ? 1 : 0.78);
+  const haloOp = useSharedValue(reduced ? (stars >= 3 ? 0.44 : 0.28) : 0.14);
+  const sheenX = useSharedValue(reduced ? 360 : -260);
+  const sheenOp = useSharedValue(0);
 
   useEffect(() => {
     if (reduced || stars <= 0) {
       cancelAnimation(pulse);
       cancelAnimation(op);
+      cancelAnimation(haloScale);
+      cancelAnimation(haloOp);
+      cancelAnimation(sheenX);
+      cancelAnimation(sheenOp);
       if (reduced) {
         pulse.value = 1;
-        op.value = stars >= 3 ? 0.22 : 0.12;
+        op.value = targetOp;
+        haloScale.value = 1;
+        haloOp.value = stars >= 3 ? 0.44 : 0.28;
+        sheenX.value = 360;
+        sheenOp.value = 0;
       }
       return () => {
         cancelAnimation(pulse);
         cancelAnimation(op);
+        cancelAnimation(haloScale);
+        cancelAnimation(haloOp);
+        cancelAnimation(sheenX);
+        cancelAnimation(sheenOp);
       };
     }
     const last = starLandMs(stars - 1);
-    const targetOp = stars >= 3 ? 0.28 : 0.14;
     op.value = withDelay(
       last,
       withSequence(
-        withTiming(stars >= 3 ? 0.34 : 0.18, { duration: MS.quick, easing: EASE.enter }),
+        withTiming(stars >= 3 ? 0.38 : 0.26, { duration: MS.quick, easing: EASE.enter }),
         withTiming(targetOp, { duration: MS.panel, easing: EASE.ui })
       )
     );
     pulse.value = withDelay(
       last,
       withSequence(
-        withTiming(stars >= 3 ? 1.15 : 1.05, { duration: MS.quick, easing: EASE.enter }),
+        withTiming(stars >= 3 ? 1.14 : 1.07, { duration: MS.quick, easing: EASE.enter }),
         withSpring(1, SPRING.settle)
+      )
+    );
+    haloScale.value = withDelay(
+      last,
+      withSequence(
+        withTiming(stars >= 3 ? 1.22 : 1.12, { duration: MS.quick, easing: EASE.enter }),
+        withSpring(1, SPRING.settle)
+      )
+    );
+    haloOp.value = withDelay(
+      last,
+      withSequence(
+        withTiming(stars >= 3 ? 0.56 : 0.38, { duration: MS.quick, easing: EASE.enter }),
+        withTiming(stars >= 3 ? 0.44 : 0.28, { duration: MS.panel, easing: EASE.ui })
+      )
+    );
+    // One-shot specular sheen sweep across the victory stage on the climax frame
+    sheenX.value = -260;
+    sheenOp.value = 0;
+    sheenX.value = withDelay(
+      last + 32,
+      withTiming(300, { duration: MS.hero, easing: EASE.enterSoft })
+    );
+    sheenOp.value = withDelay(
+      last + 32,
+      withSequence(
+        withTiming(stars >= 3 ? 0.32 : 0.22, { duration: 110, easing: EASE.ui }),
+        withDelay(240, withTiming(0, { duration: 320, easing: EASE.exitSoft }))
       )
     );
     return () => {
       cancelAnimation(pulse);
       cancelAnimation(op);
+      cancelAnimation(haloScale);
+      cancelAnimation(haloOp);
+      cancelAnimation(sheenX);
+      cancelAnimation(sheenOp);
     };
-  }, [stars, reduced, pulse, op]);
+  }, [stars, reduced, targetOp, pulse, op, haloScale, haloOp, sheenX, sheenOp]);
 
   const anim = useAnimatedStyle(() => ({
     opacity: op.value,
     transform: [{ scale: pulse.value }],
   }));
 
+  const haloAnim = useAnimatedStyle(() => ({
+    opacity: haloOp.value,
+    transform: [{ scale: haloScale.value }],
+  }));
+
+  const sheenAnim = useAnimatedStyle(() => ({
+    opacity: sheenOp.value,
+    transform: [{ translateX: sheenX.value }, { rotate: '22deg' }],
+  }));
+
   return (
-    <Animated.View pointerEvents="none" style={[st.sunburstWrap, anim]}>
-      <Svg width={360} height={240} viewBox="0 0 360 240">
-        {Array.from({ length: 12 }).map((_, i) => {
-          const a0 = ((i * 30 - 6) * Math.PI) / 180;
-          const a1 = ((i * 30 + 6) * Math.PI) / 180;
-          const cx = 180;
-          const cy = 128;
-          const r = 210;
-          const x1 = cx + Math.cos(a0) * r;
-          const y1 = cy + Math.sin(a0) * r;
-          const x2 = cx + Math.cos(a1) * r;
-          const y2 = cy + Math.sin(a1) * r;
-          return <Polygon key={i} points={`${cx},${cy} ${x1},${y1} ${x2},${y2}`} fill="#FFE033" />;
-        })}
-      </Svg>
-    </Animated.View>
+    <>
+      <Animated.View pointerEvents="none" style={[st.sunburstWrap, anim]}>
+        <Svg width={520} height={420} viewBox="0 0 520 420">
+          {Array.from({ length: 14 }).map((_, i) => {
+            const step = 360 / 14;
+            const a0 = ((i * step - 5.2) * Math.PI) / 180;
+            const a1 = ((i * step + 5.2) * Math.PI) / 180;
+            const cx = 260;
+            const cy = 112;
+            const r = 340;
+            const x1 = cx + Math.cos(a0) * r;
+            const y1 = cy + Math.sin(a0) * r;
+            const x2 = cx + Math.cos(a1) * r;
+            const y2 = cy + Math.sin(a1) * r;
+            return (
+              <Polygon
+                key={i}
+                points={`${cx},${cy} ${x1},${y1} ${x2},${y2}`}
+                fill={i % 2 === 0 ? '#FFE033' : '#F5B800'}
+              />
+            );
+          })}
+        </Svg>
+      </Animated.View>
+      {/* Golden spotlight halo bloom centered behind the Hero Medallion */}
+      <Animated.View pointerEvents="none" style={[st.spotlightHaloWrap, haloAnim]}>
+        <Svg width={240} height={240} viewBox="0 0 240 240">
+          <Defs>
+            <RadialGradient id="heroSpotlightBloom" cx="50%" cy="50%" r="50%">
+              <Stop offset="0%" stopColor="#FFF066" stopOpacity="0.95" />
+              <Stop offset="48%" stopColor="#F5B800" stopOpacity="0.52" />
+              <Stop offset="100%" stopColor="#F5B800" stopOpacity="0" />
+            </RadialGradient>
+          </Defs>
+          <Circle cx="120" cy="120" r="118" fill="url(#heroSpotlightBloom)" />
+        </Svg>
+      </Animated.View>
+      {/* Crisp one-shot diagonal specular sheen sweep on climax */}
+      {!reduced && <Animated.View pointerEvents="none" style={[st.sheenBand, sheenAnim]} />}
+    </>
+  );
+};
+
+/**
+ * Disney anticipation hop + golden halo shockwave for the victorious Hero Spotlight:
+ *   crouch squash (64 ms) → leap stretch (144 ms) → apex hang (48 ms) →
+ *   cushioned impact squash → playful spring settle.
+ * Fires once when `active` flips true (climax beat) and replays on every post-settle
+ * hero tap (`tapTrigger`). Pure GPU transform/opacity; frame-0 settled under `reduced`.
+ */
+export const HeroSpotlightHop: React.FC<{
+  active: boolean;
+  reduced: boolean;
+  tapTrigger?: number;
+  stars?: number;
+  style?: StyleProp<ViewStyle>;
+  children: React.ReactNode;
+}> = ({ active, reduced, tapTrigger = 0, stars = 3, style, children }) => {
+  const ty = useSharedValue(0);
+  const sx = useSharedValue(1);
+  const sy = useSharedValue(1);
+  const ring = useSharedValue(0);
+  const didInitialHopRef = useRef(false);
+  const prevTapRef = useRef(tapTrigger);
+
+  useEffect(() => {
+    if (reduced) {
+      cancelAnimation(ty);
+      cancelAnimation(sx);
+      cancelAnimation(sy);
+      cancelAnimation(ring);
+      ty.value = 0;
+      sx.value = 1;
+      sy.value = 1;
+      ring.value = 0;
+      didInitialHopRef.current = active;
+      prevTapRef.current = tapTrigger;
+      return () => {
+        cancelAnimation(ty);
+        cancelAnimation(sx);
+        cancelAnimation(sy);
+        cancelAnimation(ring);
+      };
+    }
+
+    const isTapBounce = tapTrigger > prevTapRef.current;
+    prevTapRef.current = tapTrigger;
+    const isClimaxLaunch = active && !didInitialHopRef.current;
+    if (active) didInitialHopRef.current = true;
+
+    if (!isClimaxLaunch && !isTapBounce) {
+      return () => {
+        cancelAnimation(ty);
+        cancelAnimation(sx);
+        cancelAnimation(sy);
+        cancelAnimation(ring);
+      };
+    }
+
+    const leapY = stars >= 3 || isTapBounce ? -7 : -5;
+    // 1. Crouch squash → 2. Leap stretch → 3. Apex hang → 4. Landing squash → 5. Playful settle
+    ty.value = withSequence(
+      withTiming(5, { duration: 64, easing: EASE.anticipate }),
+      withTiming(leapY, { duration: 144, easing: EASE.enter }),
+      withTiming(leapY - 0.5, { duration: 48, easing: EASE.drift }),
+      withTiming(3, { duration: 112, easing: EASE.impact }),
+      withSpring(0, SPRING.playful)
+    );
+    sx.value = withSequence(
+      withTiming(1.12, { duration: 64, easing: EASE.anticipate }),
+      withTiming(0.92, { duration: 144, easing: EASE.enter }),
+      withTiming(0.97, { duration: 48, easing: EASE.drift }),
+      withTiming(1.08, { duration: 112, easing: EASE.impact }),
+      withSpring(1, SPRING.playful)
+    );
+    sy.value = withSequence(
+      withTiming(0.88, { duration: 64, easing: EASE.anticipate }),
+      withTiming(1.08, { duration: 144, easing: EASE.enter }),
+      withTiming(1.03, { duration: 48, easing: EASE.drift }),
+      withTiming(0.92, { duration: 112, easing: EASE.impact }),
+      withSpring(1, SPRING.playful)
+    );
+    // Golden halo ring radiates out on leap launch frame
+    ring.value = 0;
+    ring.value = withDelay(64, withTiming(1, { duration: MS.move + 110, easing: EASE.enter }));
+
+    return () => {
+      cancelAnimation(ty);
+      cancelAnimation(sx);
+      cancelAnimation(sy);
+      cancelAnimation(ring);
+    };
+  }, [active, reduced, tapTrigger, stars, ty, sx, sy, ring]);
+
+  const bodyStyle = useAnimatedStyle(() => ({
+    transform: [{ translateY: ty.value }, { scaleX: sx.value }, { scaleY: sy.value }],
+  }));
+
+  const ringStyle = useAnimatedStyle(() => ({
+    opacity: ring.value <= 0 || ring.value >= 1 ? 0 : 0.92 * (1 - ring.value),
+    transform: [{ scale: 0.94 + ring.value * 0.62 }],
+  }));
+
+  const sparkBurstStyle = useAnimatedStyle(() => ({
+    opacity: ring.value <= 0 || ring.value >= 0.9 ? 0 : 1 - ring.value / 0.9,
+    transform: [{ scale: 0.72 + ring.value * 0.58 }],
+  }));
+
+  return (
+    <View style={[st.heroHopWrap, style]}>
+      {!reduced && (
+        <>
+          <Animated.View pointerEvents="none" style={[st.heroHaloRing, ringStyle]} />
+          <Animated.View pointerEvents="none" style={[st.heroSparkBurst, sparkBurstStyle]}>
+            <Svg width={186} height={186} viewBox="0 0 186 186">
+              <Path d="M22 36 L26 46 L36 50 L26 54 L22 64 L18 54 L8 50 L18 46 Z" fill="#FFE033" stroke="#1A1715" strokeWidth="1.8" />
+              <Path d="M164 32 L167 41 L176 44 L167 47 L164 56 L161 47 L152 44 L161 41 Z" fill="#FFFDF5" stroke="#1A1715" strokeWidth="1.8" />
+              <Path d="M18 118 L21 125 L28 128 L21 131 L18 138 L15 131 L8 128 L15 125 Z" fill="#16AA98" stroke="#1A1715" strokeWidth="1.6" />
+              <Path d="M168 112 L171 119 L178 122 L171 125 L168 132 L165 125 L158 122 L165 119 Z" fill="#F5B800" stroke="#1A1715" strokeWidth="1.6" />
+              <Circle cx="93" cy="12" r="4" fill="#FFE033" stroke="#1A1715" strokeWidth="1.6" />
+            </Svg>
+          </Animated.View>
+        </>
+      )}
+      <Animated.View style={[st.heroHopBody, bodyStyle]}>{children}</Animated.View>
+    </View>
   );
 };
 
@@ -615,8 +863,8 @@ export const VictorySeal: React.FC<{
     s.value = withDelay(
       at,
       withSequence(
-        withTiming(0.94, { duration: MS.feedback, easing: EASE.impact }),
-        withSpring(1, SPRING.snappy)
+        withTiming(0.92, { duration: MS.feedback, easing: EASE.impact }),
+        withSpring(1, SPRING.playful)
       )
     );
     return () => {
@@ -1020,7 +1268,7 @@ const st = StyleSheet.create({
   starsStage: {
     alignItems: 'center',
     justifyContent: 'center',
-    paddingTop: 10,
+    paddingTop: 5,
     paddingBottom: 2,
     overflow: 'visible',
   },
@@ -1066,13 +1314,57 @@ const st = StyleSheet.create({
   },
   fleck: {
     position: 'absolute',
-    borderWidth: 1,
+    borderWidth: 1.2,
     borderColor: '#1A1715',
+  },
+  fleckSpark: {
+    position: 'absolute',
   },
   sunburstWrap: {
     position: 'absolute',
-    top: -12,
+    top: -18,
     alignSelf: 'center',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  spotlightHaloWrap: {
+    position: 'absolute',
+    top: -22,
+    alignSelf: 'center',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sheenBand: {
+    position: 'absolute',
+    top: -40,
+    bottom: -40,
+    width: 68,
+    backgroundColor: '#FFF5B8',
+    alignSelf: 'center',
+  },
+  heroHopWrap: {
+    position: 'relative',
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'visible',
+  },
+  heroHopBody: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'visible',
+  },
+  heroHaloRing: {
+    position: 'absolute',
+    width: 124,
+    height: 124,
+    borderRadius: 62,
+    borderWidth: 3.5,
+    borderColor: '#FFE033',
+  },
+  heroSparkBurst: {
+    position: 'absolute',
+    width: 186,
+    height: 186,
     alignItems: 'center',
     justifyContent: 'center',
   },

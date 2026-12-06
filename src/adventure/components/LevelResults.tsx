@@ -372,7 +372,12 @@ const LevelResults: React.FC<Props> = ({
       return;
     }
     if (!unlocksRevealed) return;
-    const t = setTimeout(() => setCheer(true), firstRevealed.current ? starLandMs(stars - 1) + FIGHTER_CHEER_LAG_MS : revealPayoutMs(handoffRows));
+    const t = setTimeout(() => {
+      setCheer(true);
+      if (won && typeof band?.fighterCall === 'function') {
+        band.fighterCall(run.fighter, 'cheer', { bypassCooldown: true });
+      }
+    }, firstRevealed.current ? starLandMs(stars - 1) + FIGHTER_CHEER_LAG_MS : revealPayoutMs(handoffRows));
     return () => clearTimeout(t);
   }, [unlocksRevealed, reduced, cheer]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -654,6 +659,7 @@ const LevelResults: React.FC<Props> = ({
           foeKnockedOut: knockedOut && !practice,
           foeMood: practice ? 'idle' : won && knockedOut ? 'cornered' : won ? 'idle' : 'victory',
           seal: rankSeal ? { label: rankSeal.label, accent: rankSeal.accent, at: sealLandMs(stars) } : null,
+          introSettled: cheer || reduced,
         }}
         title={title}
         titleTestID="results-title"
@@ -662,7 +668,7 @@ const LevelResults: React.FC<Props> = ({
           if (!skipAnim) setSkipAnim(true);
         }}
       >
-        {!practice && <ResultStars stars={stars} size={52} reduced={reduced} darkSocket />}
+        {!practice && <ResultStars stars={stars} size={48} reduced={reduced} darkSocket />}
 
         {!practice && stars >= 3 && (
           <FadeAt at={missesShownMs(stars)} reduced={reduced}>
