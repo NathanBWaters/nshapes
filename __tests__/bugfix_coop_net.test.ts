@@ -20,7 +20,6 @@ import {
   warmDomAssetCache,
 } from '@/social/videoCapture';
 import RivalComparisonCard from '@/social/components/RivalComparisonCard';
-import LevelLeaderboardPreview from '@/social/components/LevelLeaderboardPreview';
 import LeaderboardModal from '@/social/components/LeaderboardModal';
 import SharedReplayLandingModal from '@/social/components/SharedReplayLandingModal';
 import SpectatorReplayModal from '@/social/components/SpectatorReplayModal';
@@ -636,7 +635,7 @@ describe('BUGFIX coop-net: Social client, copyBuild, moderation, protocol & vide
     }
   });
 
-  it('BUG-NET-14 & BUG-NET-15: LevelLeaderboardPreview clears stale entries on scope change and masks profane names across Social UI & Highlight Reel', async () => {
+  it('BUG-NET-14 & BUG-NET-15: LeaderboardModal clears stale entries on scope change and masks profane names across Social UI & Highlight Reel', async () => {
     // 1. RivalComparisonCard masks profane displayName on Watch button
     const rival = makeLeaderboardEntry({ displayName: 'fuckface' });
     const rivalView = render(
@@ -661,11 +660,38 @@ describe('BUGFIX coop-net: Social client, copyBuild, moderation, protocol & vide
     const reel = buildHighlightReelFromSocialReplay(makeSocialReplay({ displayName: 'shithead' }));
     expect(reel.displayName).toBe('Trail Critter');
 
-    // 3. LevelLeaderboardPreview clears stale entries when scope changes & sanitizes challenge accessibilityLabel
+    // 3. LeaderboardModal clears stale entries when scope changes & sanitizes challenge accessibilityLabel
     const origFetch = global.fetch;
     let resolveScope2: ((res: Response) => void) | null = null;
     (global as unknown as { fetch: typeof fetch }).fetch = jest.fn((input: RequestInfo | URL) => {
       const url = String(input);
+      if (url.includes('/social/profile')) {
+        return Promise.resolve({
+          ok: true,
+          status: 201,
+          text: async () =>
+            JSON.stringify({
+              created: true,
+              profile: {
+                playerId: 'p-me',
+                displayName: 'Me',
+                hasCustomName: true,
+                fighter: 'Orange Tabby',
+                friendCode: 'ME1234',
+                createdAt: 1,
+                updatedAt: 1,
+                token: 'tok-me',
+              },
+            }),
+        } as Response);
+      }
+      if (url.includes('/social/friends')) {
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          text: async () => JSON.stringify({ friends: [] }),
+        } as Response);
+      }
       if (url.includes('adventure%3A1-1')) {
         return Promise.resolve({
           ok: true,
@@ -688,25 +714,29 @@ describe('BUGFIX coop-net: Social client, copyBuild, moderation, protocol & vide
 
     try {
       const { getByText, findByTestId, queryByTestId, rerender } = render(
-        React.createElement(LevelLeaderboardPreview, {
-          scope: 'adventure:1-1',
-          defaultExpanded: true,
+        React.createElement(LeaderboardModal, {
+          visible: true,
+          initialScope: 'adventure:1-1',
+          initialView: 'global',
           onChallengeEntry: jest.fn(),
+          onClose: jest.fn(),
         }),
       );
-      const challengeBtn = await findByTestId('level-leaderboard-preview-challenge-1');
+      const challengeBtn = await findByTestId('leaderboard-challenge-1');
       expect(challengeBtn.props.accessibilityLabel).toBe('Challenge Trail Critter');
 
       // Change scope -> stale row from 1-1 must disappear immediately while 1-2 loads
       rerender(
-        React.createElement(LevelLeaderboardPreview, {
-          scope: 'adventure:1-2',
-          defaultExpanded: true,
+        React.createElement(LeaderboardModal, {
+          visible: true,
+          initialScope: 'adventure:1-2',
+          initialView: 'global',
           onChallengeEntry: jest.fn(),
+          onClose: jest.fn(),
         }),
       );
-      expect(queryByTestId('level-leaderboard-preview-row-1')).toBeNull();
-      expect(getByText(/Loading high scores/i)).toBeTruthy();
+      expect(queryByTestId('leaderboard-row-1')).toBeNull();
+      expect(getByText(/Loading scores/i)).toBeTruthy();
       expect(resolveScope2).not.toBeNull();
     } finally {
       (global as unknown as { fetch: typeof fetch }).fetch = origFetch;

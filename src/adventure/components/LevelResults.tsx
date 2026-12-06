@@ -44,7 +44,7 @@ import {
 } from './BattleResultsChrome';
 import { COIN_TICK_MS, coinRollAmount, coinRollTicks, coinStartMs, FadeAt, FIGHTER_CHEER_LAG_MS, missesShownMs, ResultStars, revealPayoutMs, rowTurnMs, sealLandMs, TurnOver } from './ResultsMotion';
 import { buildAdventureShareUrl } from '../dailySeed';
-import { SocialProfileStorage } from '@/social/profile';
+import { useSocialProfile } from '@/social/profile';
 import { buildAdventureSubmitRequest, extractPaceTrace } from '@/social/pace';
 import { formatClearTime, type SubmitRunResponse } from '@/social/protocol';
 import { shareRunResult } from '@/social/share';
@@ -52,6 +52,7 @@ import { isOnDeviceVideoCaptureSupported } from '@/social/videoCapture';
 import { buildHighlightReelFromFight, type HighlightReelPlan } from '@/social/highlightReel';
 import HighlightReelModal from '@/social/components/HighlightReelModal';
 import RivalComparisonCard from '@/social/components/RivalComparisonCard';
+import UsernameModal from '@/social/components/UsernameModal';
 import { Silhouette, UnlockableAvatar, describeRewardUnlocks, describeUnlock } from './rewards';
 import type { FunRating, FunTag } from '@/analytics/fightEvent';
 import RoundFunPrompt from '@/components/RoundFunPrompt';
@@ -296,7 +297,14 @@ const LevelResults: React.FC<Props> = ({
 
   const clearMs = Math.max(100, Math.round(run.elapsedMs));
   const selfTrace = useMemo(() => extractPaceTrace(run), [run]);
-  const selfProfile = useMemo(() => SocialProfileStorage.load(), []);
+  const selfProfile = useSocialProfile();
+  const [usernameModalOpen, setUsernameModalOpen] = useState(false);
+  const [usernameNudgeDismissed, setUsernameNudgeDismissed] = useState(false);
+  const showClaimUsernamePill =
+    !practice &&
+    Boolean(socialResult) &&
+    !selfProfile?.hasCustomName &&
+    !usernameNudgeDismissed;
   const scoreRevealDelayMs = useMemo(() => {
     if (reduced || practice) return 0;
     const base = showBank
@@ -611,6 +619,14 @@ const LevelResults: React.FC<Props> = ({
               onClose={() => setHighlightReelPlan(null)}
             />
           )}
+          <UsernameModal
+            visible={usernameModalOpen}
+            fighter={run.fighter}
+            title="Claim Your Username"
+            serverBaseUrl={socialServerBaseUrl}
+            onClose={() => setUsernameModalOpen(false)}
+            testID="results-username-modal"
+          />
         </>
       }
     >
@@ -686,6 +702,48 @@ const LevelResults: React.FC<Props> = ({
       </BattleResultsHeroBand>
 
       <View style={BATTLE_RESULTS_BODY_STYLE}>
+          {/* Gentle, dismissible Username onboarding pill when score posts under a default name */}
+          {showClaimUsernamePill && (
+            <View style={st.claimUsernameCard} testID="results-claim-username-pill">
+              <Icon name="delapouite/scroll-quill" size={16} color="#92400E" noShadow />
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text style={st.claimUsernameTitle} numberOfLines={1}>
+                  Put your name on the leaderboard
+                </Text>
+                <Text style={st.claimUsernameSub} numberOfLines={1}>
+                  Currently posted as {selfProfile?.displayName ?? 'Trail Critter'}
+                </Text>
+              </View>
+              <TouchableOpacity
+                testID="results-set-username-btn"
+                onPress={() => {
+                  sfx('click');
+                  setUsernameModalOpen(true);
+                }}
+                hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
+                style={st.claimUsernameBtn}
+                activeOpacity={0.85}
+                accessibilityRole="button"
+                accessibilityLabel="Set your leaderboard username"
+              >
+                <Text style={st.claimUsernameBtnText}>Set Name</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                testID="results-dismiss-username-btn"
+                onPress={() => {
+                  sfx('click');
+                  setUsernameNudgeDismissed(true);
+                }}
+                hitSlop={{ top: 10, bottom: 10, left: 8, right: 8 }}
+                style={st.claimUsernameDismiss}
+                accessibilityRole="button"
+                accessibilityLabel="Dismiss username suggestion"
+              >
+                <Icon name="lorc/cross-mark" size={13} color="#78716C" noShadow />
+              </TouchableOpacity>
+            </View>
+          )}
+
           {/* Post-Fight "You vs. Friend" Head-to-Head Card */}
           {socialResult?.rival && !practice && (
             <RivalComparisonCard
@@ -1230,6 +1288,37 @@ const st = StyleSheet.create({
   pathFoundText: { color: COLORS.canvasWhite, fontWeight: '700', fontSize: 13 },
   shards: { fontSize: 12, fontWeight: '800', color: '#E9DFD2', opacity: 0.9, marginTop: -2, fontVariant: ['tabular-nums'] },
   heroScoreBlock: { alignSelf: 'stretch', gap: 5, marginTop: 3 },
+  claimUsernameCard: {
+    alignSelf: 'stretch',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: '#FFFBEB',
+    borderRadius: 11,
+    borderWidth: 1.5,
+    borderBottomWidth: 3,
+    borderColor: '#D97706',
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+  },
+  claimUsernameTitle: { fontSize: 12.5, fontWeight: '900', color: INK },
+  claimUsernameSub: { fontSize: 11, fontWeight: '700', color: '#78350F' },
+  claimUsernameBtn: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+    borderWidth: 1.5,
+    borderBottomWidth: 2.5,
+    borderColor: INK,
+    backgroundColor: COLORS.actionYellow,
+  },
+  claimUsernameBtnText: { fontSize: 11.5, fontWeight: '900', color: INK },
+  claimUsernameDismiss: {
+    width: 24,
+    height: 24,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   footerRow: { flexDirection: 'row', gap: 7, alignSelf: 'stretch', maxWidth: 440, width: '100%' },
   nextBtn: { alignSelf: 'stretch', maxWidth: 440, width: '100%', flexDirection: 'row', alignItems: 'center', gap: 9, backgroundColor: COLORS.actionYellow, borderWidth: 2, borderBottomWidth: 4, borderColor: INK, borderRadius: 11, paddingVertical: 6.5, paddingHorizontal: 10 },
   nextFoe: { width: 38, height: 38, borderRadius: 19, borderWidth: 1.5, borderColor: INK, backgroundColor: COLORS.canvasWhite, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },

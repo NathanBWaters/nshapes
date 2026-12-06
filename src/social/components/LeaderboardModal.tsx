@@ -1,13 +1,16 @@
 /**
  * Global & Friends Leaderboards + Friends Manager Modal (`LeaderboardModal`).
  *
- * Features:
- *  - Global vs. Friends tabs (with warm Invite-a-Friend empty state when 0 friends!)
- *  - Scope switcher: Adventure per-level, Daily Starfall Summit, Standard Starfall Summit
- *  - 3 Competitive Metrics: Damage/Min, Fastest Win, Biggest Hit
- *  - Build Strip on every entry (tappable via single `WeaponExplainer.tsx`)
- *  - 1-Click Watch Replay (Live Visual Spectator), Copy Build (with missing items/unlock hints), & Challenge
- *  - Zero-login Display Name editor + 6-char Friend Code + 1-tap Invite Link + Add Friend Code
+ * Tactile Tabletop Storybook overhaul:
+ *  - Smart default tab: Friends when the player has friends, Global otherwise
+ *  - Reactive global profile (`useSocialProfile`) + cache-invalidation refresh
+ *  - Warm username onboarding prompt when still on an auto-generated name,
+ *    plus 1-tap inline edit via shared `UsernameModal`
+ *  - Frozen run appearance portraits (`resolveFrozenWardrobe`) so historical
+ *    entries never leak the viewer's own local cosmetics
+ *  - Distinct Gold/Silver/Bronze podium badges, collision-safe `#XXX` tags,
+ *    dedicated `YOU` pill + inline quick-edit, tappable `WeaponExplainer` strip,
+ *    unified Watch Replay trigger, and Apple Guideline 1.2 moderation controls
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -30,6 +33,7 @@ import { MotionModal } from '@/components/MotionModal';
 import { useModalMotion } from '@/components/ScreenTransition';
 import { COLORS } from '@/utils/colors';
 import { copyToClipboard } from '@/utils/clipboard';
+import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
 import { sfx } from '@/audio';
 import { formatBattleTitle } from '@/adventure/battleLabels';
 import { getArmoryWeapon } from '@/adventure/data/armory';
@@ -46,22 +50,23 @@ import {
   fetchSocialReplay,
   pairSocialFriend,
   removeSocialFriend,
-  updateSocialProfile,
+  subscribeSocialInvalidation,
 } from '../client';
 import { applyCopiedBuild, type CopyBuildResult } from '../copyBuild';
 import {
   BlockedSocialPlayersStorage,
   buildLeaderboardReportUrl,
-  safeDisplayNameForViewer,
   type BlockedSocialPlayer,
 } from '../moderation';
-import { SocialProfileStorage } from '../profile';
+import { SocialProfileStorage, useSocialProfile } from '../profile';
 import {
+  EMPTY_FROZEN_WARDROBE,
   SOCIAL_METRICS,
   SOCIAL_METRIC_LABELS,
   adventureLeaderboardScope,
   formatClearTime,
   formatFriendCodeDisplay,
+  resolveFrozenWardrobe,
   summitDailyLeaderboardScope,
   summitStandardLeaderboardScope,
   type SocialAudience,
@@ -72,6 +77,12 @@ import {
   type SocialReplayResponse,
 } from '../protocol';
 import { shareFriendInvite } from '../share';
+import {
+  findCollidingDisplayNames,
+  formatDisambiguatedName,
+  safeDisplayNameForViewer,
+} from '../username';
+import UsernameModal from './UsernameModal';
 
 interface Props {
   visible: boolean;
@@ -97,10 +108,26 @@ interface Props {
 
 const ALL_ADVENTURE_LEVELS = MAIN_LEVELS;
 
+function resolveSmartInitialView(explicitView?: SocialAudience): SocialAudience {
+  if (explicitView) return explicitView;
+  try {
+    return SocialProfileStorage.loadFriends().length > 0 ? 'friends' : 'global';
+  } catch {
+    return 'global';
+  }
+}
+
+function podiumStyleForRank(rank: number) {
+  if (rank === 1) return st.rankBadgeGold;
+  if (rank === 2) return st.rankBadgeSilver;
+  if (rank === 3) return st.rankBadgeBronze;
+  return null;
+}
+
 const LeaderboardModal: React.FC<Props> = ({
   visible,
   initialScope,
-  initialView = 'friends',
+  initialView,
   initialMetric = 'dpm',
   scopeLocked = false,
   adventureSave,
@@ -115,10 +142,13 @@ const LeaderboardModal: React.FC<Props> = ({
   const todayUtc = useMemo(() => getTodayUtcDate(), []);
   const defaultScope = initialScope || adventureLeaderboardScope('1-1');
 
+  const liveProfile = useSocialProfile();
+  const [bootProfile, setBootProfile] = useState<SocialProfileWithToken | null>(null);
+  const profile = liveProfile ?? bootProfile;
+
   const [scope, setScope] = useState<string>(defaultScope);
-  const [view, setView] = useState<SocialAudience>(initialView);
+  const [view, setView] = useState<SocialAudience>(() => resolveSmartInitialView(initialView));
   const [metric, setMetric] = useState<SocialMetric>(initialMetric);
-  const [profile, setProfile] = useState<SocialProfileWithToken | null>(() => SocialProfileStorage.load());
   const [friends, setFriends] = useState<SocialFriendEntry[]>(() => SocialProfileStorage.loadFriends());
   const [entries, setEntries] = useState<SocialLeaderboardEntry[]>([]);
   const [selfEntry, setSelfEntry] = useState<SocialLeaderboardEntry | null>(null);
@@ -130,14 +160,14 @@ const LeaderboardModal: React.FC<Props> = ({
   const [inspectedWeapon, setInspectedWeapon] = useState<{ weapon: Weapon; level: number; evoId?: string } | null>(null);
   const [friendsDrawerOpen, setFriendsDrawerOpen] = useState(false);
   const [friendCodeInput, setFriendCodeInput] = useState('');
-  const [editingName, setEditingName] = useState(false);
-  const [nameInput, setNameInput] = useState(profile?.displayName ?? '');
+  const [usernameModalOpen, setUsernameModalOpen] = useState(false);
   const [loadingReplayId, setLoadingReplayId] = useState<string | null>(null);
   const [blockedPlayers, setBlockedPlayers] = useState<BlockedSocialPlayer[]>(() =>
     BlockedSocialPlayersStorage.load(),
   );
   const [moderationTarget, setModerationTarget] = useState<SocialLeaderboardEntry | null>(null);
   const loadReqIdRef = useRef(0);
+  const lastLoadedQueryKeyRef = useRef<string | null>(null);
 
   useEffect(() => BlockedSocialPlayersStorage.subscribe(setBlockedPlayers), []);
 
@@ -146,11 +176,12 @@ const LeaderboardModal: React.FC<Props> = ({
     () => entries.filter(e => e.isSelf || !blockedIdSet.has(e.playerId)),
     [entries, blockedIdSet],
   );
+  const collidingNames = useMemo(() => findCollidingDisplayNames(visibleEntries), [visibleEntries]);
 
   useEffect(() => {
     if (!visible) return;
     if (initialScope) setScope(initialScope);
-    setView(initialView);
+    setView(resolveSmartInitialView(initialView));
     setMetric(initialMetric);
   }, [visible, initialScope, initialView, initialMetric]);
 
@@ -161,8 +192,7 @@ const LeaderboardModal: React.FC<Props> = ({
     (async () => {
       const p = await ensureSocialProfile(adventureSave?.selectedFighter ?? 'Orange Tabby', undefined, { serverBaseUrl });
       if (cancelled || !p) return;
-      setProfile(p);
-      setNameInput(p.displayName);
+      setBootProfile(p);
       const fRes = await fetchSocialFriends({ serverBaseUrl });
       if (!cancelled && fRes.ok) {
         setFriends(fRes.friends);
@@ -176,6 +206,12 @@ const LeaderboardModal: React.FC<Props> = ({
 
   const loadBoard = useCallback(async () => {
     const reqId = ++loadReqIdRef.current;
+    const queryKey = `${scope}|${metric}|${view}`;
+    if (lastLoadedQueryKeyRef.current !== queryKey) {
+      lastLoadedQueryKeyRef.current = queryKey;
+      setEntries([]);
+      setSelfEntry(null);
+    }
     setLoading(true);
     setErrorText(null);
     const res = await fetchSocialLeaderboard({ scope, metric, view, limit: 30 }, { serverBaseUrl });
@@ -195,22 +231,42 @@ const LeaderboardModal: React.FC<Props> = ({
     void loadBoard();
   }, [visible, loadBoard]);
 
-  const handleSaveName = useCallback(async () => {
-    const res = await updateSocialProfile(
-      nameInput,
-      adventureSave?.selectedFighter ?? profile?.fighter ?? 'Orange Tabby',
-      { serverBaseUrl },
-    );
-    if (res.ok) {
-      sfx('confirm');
-      setProfile(res.profile);
-      setEditingName(false);
-      setStatusBanner(`Name updated to ${res.profile.displayName}!`);
+  // Auto-refresh mounted leaderboard whenever username/friends/runs invalidate caches
+  useEffect(() => {
+    if (!visible || typeof subscribeSocialInvalidation !== 'function') return;
+    return subscribeSocialInvalidation(() => {
       void loadBoard();
-    } else {
-      setStatusBanner(res.error);
-    }
-  }, [nameInput, adventureSave?.selectedFighter, profile?.fighter, serverBaseUrl, loadBoard]);
+    });
+  }, [visible, loadBoard]);
+
+  // Keep visible self row & sticky selfBar immediately synced with live profile displayName
+  const resolvedVisibleEntries = useMemo(() => {
+    if (!profile) return visibleEntries;
+    return visibleEntries.map(entry =>
+      entry.isSelf || entry.playerId === profile.playerId
+        ? { ...entry, displayName: profile.displayName, isSelf: true }
+        : entry,
+    );
+  }, [visibleEntries, profile]);
+
+  const resolvedSelfEntry = useMemo(() => {
+    if (!selfEntry) return null;
+    if (!profile) return selfEntry;
+    return { ...selfEntry, displayName: profile.displayName, isSelf: true };
+  }, [selfEntry, profile]);
+
+  const handleUsernameSaved = useCallback(
+    (saved: SocialProfileWithToken, synced: boolean) => {
+      setBootProfile(saved);
+      setStatusBanner(
+        synced
+          ? `Username updated to ${saved.displayName} across all leaderboards!`
+          : `Username set to ${saved.displayName} — will sync once back online.`,
+      );
+      void loadBoard();
+    },
+    [loadBoard],
+  );
 
   const handleAddFriend = useCallback(async () => {
     if (!friendCodeInput.trim()) return;
@@ -260,7 +316,7 @@ const LeaderboardModal: React.FC<Props> = ({
       setStatusBanner('Connect online to generate your Friend Invite Link.');
       return;
     }
-    setProfile(p);
+    setBootProfile(p);
     const out = await shareFriendInvite({ displayName: p.displayName, friendCode: p.friendCode });
     setStatusBanner(out.message);
   }, [profile, adventureSave?.selectedFighter, serverBaseUrl]);
@@ -410,8 +466,18 @@ const LeaderboardModal: React.FC<Props> = ({
     return `${entry.stats.dpm.toLocaleString('en-US')}`;
   };
 
+  const selfFighter = (profile?.fighter ?? adventureSave?.selectedFighter ?? 'Orange Tabby') as CharacterName;
+  const hasCustomName = Boolean(profile?.hasCustomName);
+  const selfNameSafe = profile ? safeDisplayNameForViewer(profile.displayName) : 'Setting up profile…';
+
   return (
-    <MotionModal visible={rendered} interactive={!closing} transparent onRequestClose={onClose} testID={testID}>
+    <MotionModal
+      visible={rendered}
+      interactive={!closing}
+      transparent
+      onRequestClose={usernameModalOpen ? undefined : onClose}
+      testID={testID}
+    >
       <View
         style={[
           st.backdrop,
@@ -426,9 +492,11 @@ const LeaderboardModal: React.FC<Props> = ({
       >
         <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, st.backdropScrim, backdropStyle]} />
         <Animated.View style={[st.sheet, panelStyle]}>
-          {/* Header */}
+          {/* Tactile Gold Header */}
           <View style={st.header}>
-            <Icon name="lorc/trophy" size={20} color={INK} />
+            <View style={st.headerTrophyBadge}>
+              <Icon name="lorc/trophy" size={18} color="#92400E" noShadow />
+            </View>
             <View style={{ flex: 1, minWidth: 0 }}>
               <Text style={st.eyebrow} numberOfLines={1}>
                 {scopeLocked ? lockedScopeMeta.eyebrow : 'ALL MODES & LEVELS'}
@@ -443,80 +511,126 @@ const LeaderboardModal: React.FC<Props> = ({
                 sfx('click');
                 setFriendsDrawerOpen(o => !o);
               }}
+              hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
               style={[st.headerPill, friendsDrawerOpen && st.headerPillActive]}
               activeOpacity={0.85}
+              accessibilityRole="button"
+              accessibilityLabel={`Friends list (${friendCount})`}
             >
-              <Icon name="lorc/two-shadows" size={14} color={friendsDrawerOpen ? COLORS.canvasWhite : INK} />
-              <Text style={[st.headerPillText, friendsDrawerOpen && { color: COLORS.canvasWhite }]}>
+              <Icon name="lorc/two-shadows" size={14} color={friendsDrawerOpen ? COLORS.canvasWhite : INK} noShadow />
+              <Text style={[st.headerPillText, friendsDrawerOpen && st.headerPillTextActive]}>
                 Friends ({friendCount})
               </Text>
             </TouchableOpacity>
-            <TouchableOpacity testID="leaderboard-close" onPress={onClose} style={st.closeBtn} accessibilityRole="button">
-              <Icon name="lorc/cross-mark" size={16} color={INK} />
+            <TouchableOpacity
+              testID="leaderboard-close"
+              onPress={() => {
+                sfx('click');
+                onClose();
+              }}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              style={st.closeBtn}
+              accessibilityRole="button"
+              accessibilityLabel="Close leaderboards"
+            >
+              <Icon name="lorc/cross-mark" size={15} color={INK} noShadow />
             </TouchableOpacity>
           </View>
 
-          <Animated.View style={[{ flex: 1 }, contentStyle]}>
-            {/* Zero-Login Identity Bar */}
-            <View style={st.profileBar}>
-              {editingName ? (
-                <View style={st.nameEditRow}>
-                  <TextInput
-                    testID="social-name-input"
-                    value={nameInput}
-                    onChangeText={setNameInput}
-                    maxLength={24}
-                    placeholder="Display name"
-                    style={st.input}
-                    autoFocus
-                    onSubmitEditing={handleSaveName}
-                  />
-                  <TouchableOpacity testID="social-name-save" onPress={handleSaveName} style={st.smallGoldBtn}>
-                    <Text style={st.smallBtnText}>Save</Text>
-                  </TouchableOpacity>
-                </View>
-              ) : (
+          <Animated.View style={[{ flex: 1, minHeight: 0 }, contentStyle]}>
+            {/* Slim Profile & Username Onboarding / Quick-Edit Bar */}
+            {!hasCustomName ? (
+              <View style={st.usernamePromptBar} testID="leaderboard-username-prompt">
                 <TouchableOpacity
                   testID="social-name-edit-trigger"
                   onPress={() => {
                     sfx('click');
-                    setNameInput(profile?.displayName ?? '');
-                    setEditingName(true);
+                    setUsernameModalOpen(true);
+                  }}
+                  style={st.promptIdentityBtn}
+                  activeOpacity={0.85}
+                  hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
+                  accessibilityRole="button"
+                  accessibilityLabel="Set your custom leaderboard username"
+                >
+                  <FighterAvatar
+                    character={selfFighter}
+                    size={30}
+                    framed
+                    animate={false}
+                    closeup="face"
+                  />
+                  <View style={st.promptTextCol}>
+                    <Text style={st.promptHeadline} numberOfLines={1}>
+                      Playing as {selfNameSafe}
+                    </Text>
+                    <Text style={st.promptSub} numberOfLines={1}>
+                      Set a username for all your scores
+                    </Text>
+                  </View>
+                  <View style={st.setNameChip}>
+                    <Icon name="delapouite/scroll-quill" size={13} color={INK} noShadow />
+                    <Text style={st.setNameChipText}>Set Name</Text>
+                  </View>
+                </TouchableOpacity>
+              </View>
+            ) : (
+              <View style={st.profileBar}>
+                <TouchableOpacity
+                  testID="social-name-edit-trigger"
+                  onPress={() => {
+                    sfx('click');
+                    setUsernameModalOpen(true);
                   }}
                   style={st.profileIdentity}
                   activeOpacity={0.8}
+                  hitSlop={{ top: 8, bottom: 8, left: 4, right: 6 }}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Edit username ${selfNameSafe}`}
                 >
                   <FighterAvatar
-                    character={(profile?.fighter ?? adventureSave?.selectedFighter ?? 'Orange Tabby') as CharacterName}
-                    size={26}
+                    character={selfFighter}
+                    size={30}
                     framed
                     animate={false}
+                    closeup="face"
                   />
                   <Text style={st.profileName} numberOfLines={1}>
-                    {profile?.displayName ?? 'Setting up profile…'}
+                    {selfNameSafe}
                   </Text>
-                  <Text style={st.editHint}>Edit</Text>
+                  <View style={st.editPill}>
+                    <Icon name="delapouite/scroll-quill" size={12} color={COLORS.tealSurface} noShadow />
+                    <Text style={st.editHint}>Edit</Text>
+                  </View>
                 </TouchableOpacity>
-              )}
 
-              {profile && (
-                <TouchableOpacity
-                  testID="social-invite-top"
-                  onPress={handleInviteFriend}
-                  style={st.codeChip}
-                  activeOpacity={0.85}
-                >
-                  <Text style={st.codeChipLabel}>CODE {formatFriendCodeDisplay(profile.friendCode)}</Text>
-                  <Icon name="lorc/star-swirl" size={12} color={INK} />
-                </TouchableOpacity>
-              )}
-            </View>
+                {profile && (
+                  <TouchableOpacity
+                    testID="social-invite-top"
+                    onPress={handleInviteFriend}
+                    style={st.codeChip}
+                    activeOpacity={0.85}
+                    hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Share friend code ${formatFriendCodeDisplay(profile.friendCode)}`}
+                  >
+                    <Text style={st.codeChipLabel}>CODE {formatFriendCodeDisplay(profile.friendCode)}</Text>
+                    <Icon name="lorc/star-swirl" size={12} color={INK} noShadow />
+                  </TouchableOpacity>
+                )}
+              </View>
+            )}
 
             {statusBanner && (
               <View style={st.banner} testID="leaderboard-status-banner">
                 <Text style={st.bannerText}>{statusBanner}</Text>
-                <TouchableOpacity onPress={() => setStatusBanner(null)}>
-                  <Icon name="lorc/cross-mark" size={13} color={INK} />
+                <TouchableOpacity
+                  onPress={() => setStatusBanner(null)}
+                  hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                  accessibilityRole="button"
+                  accessibilityLabel="Dismiss notice"
+                >
+                  <Icon name="lorc/cross-mark" size={14} color={INK} noShadow />
                 </TouchableOpacity>
               </View>
             )}
@@ -524,37 +638,78 @@ const LeaderboardModal: React.FC<Props> = ({
             {/* Collapsible Friends Manager Drawer */}
             {friendsDrawerOpen && (
               <View style={st.friendsDrawer} testID="friends-manager-drawer">
+                {profile && !hasCustomName && (
+                  <View style={st.drawerCodeRow}>
+                    <Text style={st.drawerCodeText}>
+                      Your Friend Code: <Text style={st.drawerCodeMono}>{formatFriendCodeDisplay(profile.friendCode)}</Text>
+                    </Text>
+                    <TouchableOpacity
+                      testID="social-invite-top"
+                      onPress={handleInviteFriend}
+                      style={st.codeChip}
+                      activeOpacity={0.85}
+                    >
+                      <Icon name="lorc/star-swirl" size={12} color={INK} noShadow />
+                      <Text style={st.codeChipLabel}>Share</Text>
+                    </TouchableOpacity>
+                  </View>
+                )}
+
                 <View style={st.addFriendRow}>
                   <TextInput
                     testID="friend-code-input"
                     value={friendCodeInput}
                     onChangeText={setFriendCodeInput}
                     placeholder="Friend Code (e.g. FOX-942)"
+                    placeholderTextColor="#9A9186"
                     autoCapitalize="characters"
                     maxLength={8}
                     style={[st.input, { flex: 1 }]}
                     onSubmitEditing={handleAddFriend}
                   />
-                  <TouchableOpacity testID="friend-code-add" onPress={handleAddFriend} style={st.smallGoldBtn}>
+                  <TouchableOpacity
+                    testID="friend-code-add"
+                    onPress={handleAddFriend}
+                    style={st.smallGoldBtn}
+                    hitSlop={{ top: 6, bottom: 6, left: 2, right: 2 }}
+                  >
                     <Text style={st.smallBtnText}>Add</Text>
                   </TouchableOpacity>
-                  <TouchableOpacity testID="friend-invite-share" onPress={handleInviteFriend} style={st.smallTealBtn}>
+                  <TouchableOpacity
+                    testID="friend-invite-share"
+                    onPress={handleInviteFriend}
+                    style={st.smallTealBtn}
+                    hitSlop={{ top: 6, bottom: 6, left: 2, right: 2 }}
+                  >
                     <Text style={[st.smallBtnText, { color: COLORS.canvasWhite }]}>Invite</Text>
                   </TouchableOpacity>
                 </View>
 
                 {friends.length === 0 ? (
                   <Text style={st.friendsEmptyNote}>
-                    No friends added yet—send your invite link so you and your friends/partner can race scores together!
+                    No friends added yet — send your invite link so you and your friends can race scores together!
                   </Text>
                 ) : (
-                  <ScrollView style={{ maxHeight: 120 }} contentContainerStyle={{ gap: 6 }}>
+                  <ScrollView style={{ maxHeight: 132 }} contentContainerStyle={{ gap: 6 }}>
                     {friends.map(f => (
                       <View key={f.playerId} style={st.friendRow}>
-                        <FighterAvatar character={f.fighter as CharacterName} size={24} framed animate={false} />
-                        <Text style={st.friendName} numberOfLines={1}>{safeDisplayNameForViewer(f.displayName)}</Text>
+                        <FighterAvatar
+                          character={f.fighter as CharacterName}
+                          size={28}
+                          framed
+                          animate={false}
+                          closeup="face"
+                          loadoutOverride={f.wardrobe ?? EMPTY_FROZEN_WARDROBE}
+                        />
+                        <Text style={st.friendName} numberOfLines={1}>
+                          {safeDisplayNameForViewer(f.displayName)}
+                        </Text>
                         <Text style={st.friendCodeTag}>{formatFriendCodeDisplay(f.friendCode)}</Text>
-                        <TouchableOpacity onPress={() => handleRemoveFriend(f)} style={st.removeBtn}>
+                        <TouchableOpacity
+                          onPress={() => handleRemoveFriend(f)}
+                          style={st.removeBtn}
+                          hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
+                        >
                           <Text style={st.removeBtnText}>Remove</Text>
                         </TouchableOpacity>
                       </View>
@@ -572,6 +727,7 @@ const LeaderboardModal: React.FC<Props> = ({
                           testID={`unblock-player-${bp.playerId}`}
                           onPress={() => handleUnblockPlayer(bp)}
                           style={st.removeBtn}
+                          hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
                         >
                           <Text style={st.removeBtnText}>Restore</Text>
                         </TouchableOpacity>
@@ -603,8 +759,11 @@ const LeaderboardModal: React.FC<Props> = ({
                       setScope(adventureLeaderboardScope(activeAdventureLevelId));
                     }}
                     style={[st.scopeBtn, scopeMode === 'adventure' && st.scopeBtnOn]}
+                    hitSlop={{ top: 4, bottom: 4, left: 2, right: 2 }}
                   >
-                    <Text style={[st.scopeText, scopeMode === 'adventure' && st.scopeTextOn]}>Adventure</Text>
+                    <Text style={[st.scopeText, scopeMode === 'adventure' && st.scopeTextOn]} numberOfLines={1}>
+                      Adventure
+                    </Text>
                   </TouchableOpacity>
                   <TouchableOpacity
                     testID="scope-tab-daily-summit"
@@ -613,8 +772,11 @@ const LeaderboardModal: React.FC<Props> = ({
                       setScope(summitDailyLeaderboardScope(todayUtc));
                     }}
                     style={[st.scopeBtn, scopeMode === 'daily_summit' && st.scopeBtnOn]}
+                    hitSlop={{ top: 4, bottom: 4, left: 2, right: 2 }}
                   >
-                    <Text style={[st.scopeText, scopeMode === 'daily_summit' && st.scopeTextOn]}>Daily Summit</Text>
+                    <Text style={[st.scopeText, scopeMode === 'daily_summit' && st.scopeTextOn]} numberOfLines={1}>
+                      Daily Summit
+                    </Text>
                   </TouchableOpacity>
                   <TouchableOpacity
                     testID="scope-tab-summit"
@@ -623,12 +785,15 @@ const LeaderboardModal: React.FC<Props> = ({
                       setScope(summitStandardLeaderboardScope());
                     }}
                     style={[st.scopeBtn, scopeMode === 'summit' && st.scopeBtnOn]}
+                    hitSlop={{ top: 4, bottom: 4, left: 2, right: 2 }}
                   >
-                    <Text style={[st.scopeText, scopeMode === 'summit' && st.scopeTextOn]}>Starfall Summit</Text>
+                    <Text style={[st.scopeText, scopeMode === 'summit' && st.scopeTextOn]} numberOfLines={1}>
+                      Starfall Summit
+                    </Text>
                   </TouchableOpacity>
                 </View>
 
-                {/* Quick Adventure Level Picker Strip (pins the active level first if beyond 1-5) */}
+                {/* Quick Adventure Level Picker Strip (pins active level first if beyond 1-5) */}
                 {scopeMode === 'adventure' && (
                   <ScrollView
                     horizontal
@@ -656,6 +821,7 @@ const LeaderboardModal: React.FC<Props> = ({
                               setScope(adventureLeaderboardScope(lvl.id));
                             }}
                             style={[st.levelChip, selected && st.levelChipOn]}
+                            hitSlop={{ top: 6, bottom: 6, left: 2, right: 2 }}
                           >
                             <Text style={[st.levelChipText, selected && st.levelChipTextOn]}>{lvl.id}</Text>
                           </TouchableOpacity>
@@ -667,7 +833,7 @@ const LeaderboardModal: React.FC<Props> = ({
               </>
             )}
 
-            {/* Audience Tabs (Friends / Global) + 3 Metric Pills */}
+            {/* Audience Tabs (Friends / Global) + 3 Metric Pills — wraps cleanly on 320px */}
             <View style={st.filterRow}>
               <View style={st.segmented}>
                 {(['friends', 'global'] as const).map(tab => (
@@ -679,6 +845,9 @@ const LeaderboardModal: React.FC<Props> = ({
                       setView(tab);
                     }}
                     style={[st.segBtn, view === tab && st.segBtnOn]}
+                    hitSlop={{ top: 6, bottom: 6, left: 2, right: 2 }}
+                    accessibilityRole="tab"
+                    accessibilityState={{ selected: view === tab }}
                   >
                     <Text style={[st.segText, view === tab && st.segTextOn]}>
                       {tab === 'friends' ? `Friends${friendCount > 0 ? ` (${friendCount})` : ''}` : 'Global'}
@@ -697,6 +866,9 @@ const LeaderboardModal: React.FC<Props> = ({
                       setMetric(m);
                     }}
                     style={[st.metricPill, metric === m && st.metricPillOn]}
+                    hitSlop={{ top: 6, bottom: 6, left: 2, right: 2 }}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: metric === m }}
                   >
                     <Text style={[st.metricText, metric === m && st.metricTextOn]}>
                       {SOCIAL_METRIC_LABELS[m].short}
@@ -708,7 +880,7 @@ const LeaderboardModal: React.FC<Props> = ({
 
             {/* Leaderboard Body */}
             <ScrollView style={{ flex: 1 }} contentContainerStyle={st.listContent}>
-              {loading ? (
+              {loading && resolvedVisibleEntries.length === 0 ? (
                 <View style={st.centerState}>
                   <ActivityIndicator size="small" color={INK} />
                   <Text style={st.stateText}>Loading scores…</Text>
@@ -723,12 +895,12 @@ const LeaderboardModal: React.FC<Props> = ({
                 </View>
               ) : view === 'friends' && friendCount === 0 ? (
                 <View style={st.emptyFriendsCard} testID="leaderboard-empty-friends">
-                  <Icon name="lorc/two-shadows" size={34} color={COLORS.logicTeal} />
+                  <Icon name="lorc/two-shadows" size={34} color={COLORS.tealSurface} noShadow />
                   <Text style={st.emptyFriendsTitle}>
                     {scopeLocked ? lockedScopeMeta.emptyFriendsTitle : 'Challenge your friends!'}
                   </Text>
                   <Text style={st.emptyFriendsBody}>
-                    Send NShapes to your friends or partner to see how well they do—compare DPM, Fastest Wins, Biggest Hits, and watch each other's replays.
+                    Send NShapes to your friends or partner to compare DPM, Fastest Wins, Biggest Hits, and watch each other’s replays.
                   </Text>
                   <TouchableOpacity
                     testID="empty-friends-invite-btn"
@@ -736,7 +908,7 @@ const LeaderboardModal: React.FC<Props> = ({
                     style={st.inviteHeroBtn}
                     activeOpacity={0.85}
                   >
-                    <Icon name="lorc/star-swirl" size={16} color={INK} />
+                    <Icon name="lorc/star-swirl" size={16} color={INK} noShadow />
                     <Text style={st.inviteHeroText}>Send NShapes to Friends</Text>
                   </TouchableOpacity>
                   <View style={st.emptyCodeRow}>
@@ -744,6 +916,7 @@ const LeaderboardModal: React.FC<Props> = ({
                       value={friendCodeInput}
                       onChangeText={setFriendCodeInput}
                       placeholder="Have a friend's code? (FOX-942)"
+                      placeholderTextColor="#9A9186"
                       autoCapitalize="characters"
                       maxLength={8}
                       style={[st.input, { flex: 1 }]}
@@ -753,10 +926,22 @@ const LeaderboardModal: React.FC<Props> = ({
                       <Text style={[st.smallBtnText, { color: COLORS.canvasWhite }]}>Add</Text>
                     </TouchableOpacity>
                   </View>
+                  <TouchableOpacity
+                    testID="empty-friends-view-global"
+                    onPress={() => {
+                      sfx('click');
+                      setView('global');
+                    }}
+                    style={st.browseGlobalBtn}
+                    activeOpacity={0.85}
+                  >
+                    <Icon name="lorc/trophy" size={13} color={COLORS.tealSurface} noShadow />
+                    <Text style={st.browseGlobalText}>Browse Global Leaderboard</Text>
+                  </TouchableOpacity>
                 </View>
-              ) : visibleEntries.length === 0 ? (
+              ) : resolvedVisibleEntries.length === 0 ? (
                 <View style={st.centerState} testID="leaderboard-empty">
-                  <Icon name="lorc/trophy" size={30} color="#78716C" />
+                  <Icon name="lorc/trophy" size={32} color="#78716C" noShadow />
                   <Text style={st.stateTitle}>
                     {scopeLocked ? lockedScopeMeta.emptyTitle : 'No scores posted yet'}
                   </Text>
@@ -765,47 +950,108 @@ const LeaderboardModal: React.FC<Props> = ({
                   </Text>
                 </View>
               ) : (
-                visibleEntries.map(entry => {
-                  const isTop3 = entry.rank <= 3;
+                resolvedVisibleEntries.map(entry => {
                   const safeName = safeDisplayNameForViewer(entry.displayName);
+                  const displayNameLabel = formatDisambiguatedName(
+                    safeName,
+                    entry.friendCode,
+                    collidingNames.has(safeName.toLowerCase()),
+                  );
+                  const clampedStars =
+                    entry.mode === 'adventure'
+                      ? Math.max(0, Math.min(3, Math.round(entry.stats.stars || 0)))
+                      : 0;
+                  const frozenWardrobe = resolveFrozenWardrobe(entry.appearance);
+                  const podiumStyle = podiumStyleForRank(entry.rank);
+                  const weapons = entry.build?.weapons ?? [];
+                  const skillCount = entry.build?.skillNodes?.length ?? 0;
+
                   return (
                     <View
                       key={`${entry.replayId}-${entry.rank}`}
                       testID={`leaderboard-row-${entry.rank}`}
-                      style={[st.entryCard, entry.isSelf && st.entryCardSelf]}
+                      style={[
+                        st.entryCard,
+                        entry.rank === 1 && st.entryCardFirst,
+                        entry.isSelf && st.entryCardSelf,
+                      ]}
                     >
                       <View style={st.entryTop}>
-                        <View style={[st.rankBadge, isTop3 && st.rankBadgeTop]}>
+                        {/* Distinct Podium Rank Medallion */}
+                        <View style={[st.rankBadge, podiumStyle]}>
+                          {entry.rank === 1 && (
+                            <Icon name="lorc/crown" size={11} color="#78350F" noShadow />
+                          )}
                           <Text style={st.rankText}>#{entry.rank}</Text>
                         </View>
-                        <FighterAvatar character={entry.fighter as CharacterName} size={34} framed animate={false} />
-                        <View style={{ flex: 1, minWidth: 0 }}>
+
+                        {/* Frozen Run Appearance Avatar (never leaks viewer cosmetics!) */}
+                        <FighterAvatar
+                          character={entry.fighter as CharacterName}
+                          size={40}
+                          framed
+                          animate={false}
+                          closeup="face"
+                          loadoutOverride={frozenWardrobe}
+                        />
+
+                        {/* Player Username + Dedicated YOU Pill + Secondary Stats */}
+                        <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
                           <View style={st.entryNameRow}>
                             <Text style={st.entryName} numberOfLines={1}>
-                              {safeName}
-                              {entry.isSelf ? ' (You)' : ''}
+                              {displayNameLabel}
                             </Text>
-                            {entry.mode === 'adventure' && entry.stats.stars > 0 && (
-                              <Text style={st.starsSmall}>
-                                {'★'.repeat(Math.max(0, Math.min(3, Math.round(entry.stats.stars))))}
-                              </Text>
+                            {entry.isSelf && (
+                              <View style={st.youPill} testID="leaderboard-self-badge">
+                                <Text style={st.youPillText}>YOU</Text>
+                              </View>
+                            )}
+                            {entry.isSelf && (
+                              <TouchableOpacity
+                                testID="leaderboard-self-edit-name"
+                                onPress={() => {
+                                  sfx('click');
+                                  setUsernameModalOpen(true);
+                                }}
+                                hitSlop={{ top: 10, bottom: 10, left: 8, right: 8 }}
+                                style={st.inlineEditBtn}
+                                accessibilityRole="button"
+                                accessibilityLabel="Edit your username"
+                              >
+                                <Icon name="delapouite/scroll-quill" size={12} color={COLORS.tealSurface} noShadow />
+                              </TouchableOpacity>
+                            )}
+                            {clampedStars > 0 && (
+                              <View style={st.starsRow} accessibilityLabel={`${clampedStars} stars`}>
+                                {Array.from({ length: clampedStars }).map((_, starIdx) => (
+                                  <Icon
+                                    key={starIdx}
+                                    name="lorc/flat-star"
+                                    size={11}
+                                    color="#D97706"
+                                    noShadow
+                                  />
+                                ))}
+                              </View>
                             )}
                           </View>
                           <Text style={st.entrySub} numberOfLines={1}>
-                            {entry.fighter} · DPM {entry.stats.dpm.toLocaleString('en-US')} · Hit {entry.stats.biggestHit.toLocaleString('en-US')}
+                            {entry.fighter} · {entry.stats.dpm.toLocaleString('en-US')} DPM · {entry.stats.biggestHit.toLocaleString('en-US')} hit
                             {entry.stats.victory ? ` · ${formatClearTime(entry.stats.clearMs)}` : ''}
                           </Text>
                         </View>
+
+                        {/* Primary Metric Readout */}
                         <View style={st.scoreBox}>
                           <Text style={st.scoreVal}>{formatMetricValue(entry)}</Text>
                           <Text style={st.scoreUnit}>{SOCIAL_METRIC_LABELS[metric].short}</Text>
                         </View>
                       </View>
 
-                      {/* Player Build Strip (weapons tappable -> WeaponExplainer) */}
-                      {entry.build.weapons.length > 0 && (
+                      {/* Player Build Strip (weapons tappable -> single WeaponExplainer.tsx) */}
+                      {weapons.length > 0 && (
                         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={st.buildStrip}>
-                          {entry.build.weapons.map((bw, idx) => {
+                          {weapons.map((bw, idx) => {
                             const weapon = getArmoryWeapon(bw.id);
                             if (!weapon) return null;
                             return (
@@ -816,38 +1062,60 @@ const LeaderboardModal: React.FC<Props> = ({
                                   sfx('click');
                                   setInspectedWeapon({ weapon, level: bw.level, evoId: bw.evolutionId });
                                 }}
+                                hitSlop={{ top: 6, bottom: 6, left: 2, right: 2 }}
                                 activeOpacity={0.8}
+                                accessibilityRole="button"
+                                accessibilityLabel={`Inspect ${weapon.name}`}
                               >
                                 <WeaponAvatar weapon={weapon} size={18} />
                                 <Text style={st.weaponBadgeText} numberOfLines={1}>
                                   {weapon.name}
                                   {bw.level > 1 ? ` L${bw.level}` : ''}
                                 </Text>
-                                {bw.evolutionId && <Icon name="delapouite/sparkles" size={11} color="#7C3AED" />}
+                                {bw.evolutionId && (
+                                  <Icon name="delapouite/sparkles" size={11} color="#7C3AED" noShadow />
+                                )}
                               </TouchableOpacity>
                             );
                           })}
-                          {(entry.build.skillNodes?.length ?? 0) > 0 && (
+                          {skillCount > 0 && (
                             <View style={st.skillCountPill}>
-                              <Icon name="lorc/flat-star" size={11} color={INK} />
-                              <Text style={st.skillCountText}>{entry.build.skillNodes.length} skills</Text>
+                              <Icon name="lorc/flat-star" size={11} color={INK} noShadow />
+                              <Text style={st.skillCountText}>{skillCount} skills</Text>
                             </View>
                           )}
                         </ScrollView>
                       )}
 
-                      {/* 1-Click Actions: Watch · Copy Build · Challenge */}
+                      {/* Unified 1-Tap Actions: Watch Replay & Clip · Copy Build · Challenge · Moderate */}
                       <View style={st.entryActions}>
                         {onWatchReplay && (
                           <TouchableOpacity
                             testID={`leaderboard-watch-${entry.rank}`}
                             disabled={!entry.hasRecording || loadingReplayId === entry.replayId}
                             onPress={() => handleWatchEntry(entry)}
-                            style={[st.rowBtn, (!entry.hasRecording || loadingReplayId === entry.replayId) && { opacity: 0.45 }]}
+                            style={[
+                              st.rowBtn,
+                              entry.hasRecording && st.rowBtnTeal,
+                              (!entry.hasRecording || loadingReplayId === entry.replayId) && st.rowBtnDisabled,
+                            ]}
+                            hitSlop={{ top: 4, bottom: 4, left: 2, right: 2 }}
                             activeOpacity={0.85}
+                            accessibilityRole="button"
+                            accessibilityLabel={`Watch ${safeName}'s replay and highlight clip`}
                           >
-                            <Icon name="delapouite/eye-target" size={13} color={INK} />
-                            <Text style={st.rowBtnText}>
+                            <Icon
+                              name="delapouite/eye-target"
+                              size={14}
+                              color={entry.hasRecording ? COLORS.canvasWhite : INK}
+                              noShadow
+                            />
+                            <Text
+                              style={[
+                                st.rowBtnText,
+                                entry.hasRecording && st.rowBtnTextLight,
+                              ]}
+                            >
                               {loadingReplayId === entry.replayId ? 'Loading…' : 'Watch'}
                             </Text>
                           </TouchableOpacity>
@@ -857,9 +1125,12 @@ const LeaderboardModal: React.FC<Props> = ({
                             testID={`leaderboard-copy-${entry.rank}`}
                             onPress={() => handleCopyBuild(entry)}
                             style={st.rowBtn}
+                            hitSlop={{ top: 4, bottom: 4, left: 2, right: 2 }}
                             activeOpacity={0.85}
+                            accessibilityRole="button"
+                            accessibilityLabel={`Copy ${safeName}'s build`}
                           >
-                            <Icon name="lorc/belt-buckles" size={13} color={INK} />
+                            <Icon name="lorc/belt-buckles" size={13} color={INK} noShadow />
                             <Text style={st.rowBtnText}>Copy Build</Text>
                           </TouchableOpacity>
                         )}
@@ -871,9 +1142,12 @@ const LeaderboardModal: React.FC<Props> = ({
                               onChallengeEntry(entry);
                             }}
                             style={[st.rowBtn, st.rowBtnGold]}
+                            hitSlop={{ top: 4, bottom: 4, left: 2, right: 2 }}
                             activeOpacity={0.85}
+                            accessibilityRole="button"
+                            accessibilityLabel={`Challenge ${safeName}`}
                           >
-                            <Icon name="lorc/crossed-swords" size={13} color={INK} />
+                            <Icon name="lorc/crossed-swords" size={13} color={INK} noShadow />
                             <Text style={st.rowBtnText}>Challenge</Text>
                           </TouchableOpacity>
                         )}
@@ -885,11 +1159,12 @@ const LeaderboardModal: React.FC<Props> = ({
                               setModerationTarget(entry);
                             }}
                             style={st.moderateBtn}
+                            hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
                             activeOpacity={0.85}
                             accessibilityRole="button"
                             accessibilityLabel={`Hide or report ${safeName}`}
                           >
-                            <Icon name="lorc/laser-warning" size={13} color="#78716C" noShadow />
+                            <Icon name="lorc/laser-warning" size={14} color="#78716C" noShadow />
                           </TouchableOpacity>
                         )}
                       </View>
@@ -900,16 +1175,55 @@ const LeaderboardModal: React.FC<Props> = ({
             </ScrollView>
 
             {/* Sticky Self-Rank Bar when ranked below visible slice */}
-            {selfEntry && !entries.some(e => e.playerId === selfEntry.playerId) && (
-              <View style={st.selfBar}>
-                <Text style={st.selfBarText}>
-                  Your Rank: #{selfEntry.rank} · {formatMetricValue(selfEntry)} {SOCIAL_METRIC_LABELS[metric].short}
-                </Text>
-              </View>
-            )}
+            {resolvedSelfEntry &&
+              !resolvedVisibleEntries.some(e => e.playerId === resolvedSelfEntry.playerId) && (
+                <View style={st.selfBar} testID="leaderboard-self-bar">
+                  <FighterAvatar
+                    character={resolvedSelfEntry.fighter as CharacterName}
+                    size={28}
+                    framed
+                    animate={false}
+                    closeup="face"
+                    loadoutOverride={resolveFrozenWardrobe(resolvedSelfEntry.appearance)}
+                  />
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <Text style={st.selfBarName} numberOfLines={1}>
+                      #{resolvedSelfEntry.rank} · {safeDisplayNameForViewer(resolvedSelfEntry.displayName)}
+                    </Text>
+                    <Text style={st.selfBarStat} numberOfLines={1}>
+                      {formatMetricValue(resolvedSelfEntry)} {SOCIAL_METRIC_LABELS[metric].short}
+                    </Text>
+                  </View>
+                  <TouchableOpacity
+                    testID="leaderboard-self-edit-name"
+                    onPress={() => {
+                      sfx('click');
+                      setUsernameModalOpen(true);
+                    }}
+                    style={st.selfBarEditBtn}
+                    hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
+                    activeOpacity={0.85}
+                    accessibilityRole="button"
+                    accessibilityLabel="Edit your username"
+                  >
+                    <Icon name="delapouite/scroll-quill" size={13} color={INK} noShadow />
+                    <Text style={st.selfBarEditText}>Edit Name</Text>
+                  </TouchableOpacity>
+                </View>
+              )}
           </Animated.View>
         </Animated.View>
       </View>
+
+      {/* Shared Global Username Onboarding & Edit Modal */}
+      <UsernameModal
+        visible={usernameModalOpen}
+        fighter={selfFighter}
+        serverBaseUrl={serverBaseUrl}
+        onSaved={handleUsernameSaved}
+        onClose={() => setUsernameModalOpen(false)}
+        testID="leaderboard-username-modal"
+      />
 
       {/* Copy Build Feedback Modal (shows exact missing items/skills + unlock hints) */}
       {copyResultModal && (
@@ -935,7 +1249,7 @@ const LeaderboardModal: React.FC<Props> = ({
                     </Text>
                     {copyResultModal.missing.map((m, idx) => (
                       <View key={`${m.kind}-${m.id}-${idx}`} style={st.missingRow}>
-                        <Icon name="lorc/padlock" size={14} color={COLORS.impactRed} />
+                        <Icon name="lorc/padlock" size={14} color={COLORS.redSurface} noShadow />
                         <View style={{ flex: 1 }}>
                           <Text style={st.missingLabel}>{m.label}</Text>
                           <Text style={st.missingReason}>{m.reason}</Text>
@@ -1071,9 +1385,9 @@ const st = StyleSheet.create({
   },
   sheet: {
     width: '100%',
-    maxWidth: 480,
+    maxWidth: 488,
     height: '90%',
-    maxHeight: 740,
+    maxHeight: 760,
     backgroundColor: COLORS.paperBeige,
     borderRadius: 18,
     borderWidth: 3,
@@ -1091,15 +1405,27 @@ const st = StyleSheet.create({
     borderBottomWidth: 2,
     borderColor: INK,
   },
+  headerTrophyBadge: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    borderWidth: 2,
+    borderColor: INK,
+    backgroundColor: COLORS.ivoryCard,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   eyebrow: {
-    fontSize: 9,
-    fontWeight: '900',
-    letterSpacing: 1,
+    fontFamily: BODY_FONT,
+    fontSize: 11,
+    fontWeight: '800',
+    letterSpacing: 0.8,
     color: INK,
-    opacity: 0.72,
+    opacity: 0.78,
   },
   title: {
-    fontSize: 16,
+    fontFamily: DISPLAY_FONT,
+    fontSize: 17,
     fontWeight: '900',
     color: INK,
   },
@@ -1107,30 +1433,83 @@ const st = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    paddingHorizontal: 9,
+    minHeight: 34,
+    paddingHorizontal: 10,
     paddingVertical: 5,
     borderRadius: 999,
     borderWidth: 1.5,
+    borderBottomWidth: 3,
     borderColor: INK,
     backgroundColor: COLORS.canvasWhite,
   },
   headerPillActive: {
-    backgroundColor: COLORS.logicTeal,
+    backgroundColor: COLORS.tealSurface,
   },
   headerPillText: {
-    fontSize: 11,
+    fontFamily: BODY_FONT,
+    fontSize: 11.5,
     fontWeight: '900',
     color: INK,
   },
+  headerPillTextActive: {
+    color: COLORS.canvasWhite,
+  },
   closeBtn: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
+    width: 34,
+    height: 34,
+    borderRadius: 17,
     borderWidth: 2,
     borderColor: INK,
     backgroundColor: COLORS.canvasWhite,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  usernamePromptBar: {
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    backgroundColor: '#FFFBEB',
+    borderBottomWidth: 1.5,
+    borderColor: '#E5C453',
+  },
+  promptIdentityBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    minHeight: 38,
+  },
+  promptTextCol: {
+    flex: 1,
+    minWidth: 0,
+  },
+  promptHeadline: {
+    fontFamily: BODY_FONT,
+    fontSize: 12.5,
+    fontWeight: '900',
+    color: INK,
+  },
+  promptSub: {
+    fontFamily: BODY_FONT,
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#78350F',
+  },
+  setNameChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 9,
+    borderWidth: 1.5,
+    borderBottomWidth: 3,
+    borderColor: INK,
+    backgroundColor: COLORS.actionYellow,
+  },
+  setNameChipText: {
+    fontFamily: BODY_FONT,
+    fontSize: 11.5,
+    fontWeight: '900',
+    color: INK,
   },
   profileBar: {
     flexDirection: 'row',
@@ -1139,7 +1518,7 @@ const st = StyleSheet.create({
     gap: 8,
     paddingHorizontal: 10,
     paddingVertical: 7,
-    backgroundColor: COLORS.canvasWhite,
+    backgroundColor: COLORS.ivoryCard,
     borderBottomWidth: 1.5,
     borderColor: '#DDD6CA',
   },
@@ -1147,38 +1526,33 @@ const st = StyleSheet.create({
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: 7,
     minWidth: 0,
+    minHeight: 34,
   },
   profileName: {
-    fontSize: 12.5,
+    fontFamily: BODY_FONT,
+    fontSize: 13.5,
     fontWeight: '900',
     color: INK,
     flexShrink: 1,
   },
-  editHint: {
-    fontSize: 10.5,
-    fontWeight: '800',
-    color: COLORS.logicTeal,
-    textDecorationLine: 'underline',
-  },
-  nameEditRow: {
-    flex: 1,
+  editPill: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-  },
-  input: {
-    backgroundColor: COLORS.canvasWhite,
+    gap: 3,
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+    borderRadius: 999,
     borderWidth: 1.5,
-    borderColor: INK,
-    borderRadius: 8,
-    paddingHorizontal: 9,
-    paddingVertical: 5,
-    fontSize: 12.5,
-    fontWeight: '700',
-    color: INK,
-    minWidth: 110,
+    borderColor: '#99F6E4',
+    backgroundColor: '#F0FDFA',
+  },
+  editHint: {
+    fontFamily: BODY_FONT,
+    fontSize: 11,
+    fontWeight: '900',
+    color: COLORS.tealSurface,
   },
   codeChip: {
     flexDirection: 'row',
@@ -1186,15 +1560,18 @@ const st = StyleSheet.create({
     gap: 4,
     backgroundColor: '#FEF3C7',
     borderWidth: 1.5,
+    borderBottomWidth: 2.5,
     borderColor: INK,
     borderRadius: 8,
     paddingHorizontal: 8,
-    paddingVertical: 4,
+    paddingVertical: 5,
   },
   codeChipLabel: {
-    fontSize: 10.5,
+    fontFamily: MONO_FONT,
+    fontSize: 11,
     fontWeight: '900',
     color: INK,
+    fontVariant: ['tabular-nums'],
   },
   banner: {
     flexDirection: 'row',
@@ -1202,67 +1579,104 @@ const st = StyleSheet.create({
     justifyContent: 'space-between',
     gap: 8,
     paddingHorizontal: 12,
-    paddingVertical: 6,
+    paddingVertical: 7,
     backgroundColor: '#CCFBF1',
     borderBottomWidth: 1.5,
     borderColor: INK,
   },
   bannerText: {
     flex: 1,
-    fontSize: 11.5,
+    fontFamily: BODY_FONT,
+    fontSize: 12,
     fontWeight: '800',
     color: INK,
   },
   friendsDrawer: {
     padding: 10,
     gap: 8,
-    backgroundColor: '#FFFDF5',
+    backgroundColor: COLORS.ivoryCard,
     borderBottomWidth: 2,
     borderColor: INK,
+  },
+  drawerCodeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  drawerCodeText: {
+    fontFamily: BODY_FONT,
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#57534E',
+  },
+  drawerCodeMono: {
+    fontFamily: MONO_FONT,
+    fontWeight: '900',
+    color: INK,
   },
   addFriendRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
   },
+  input: {
+    minHeight: 38,
+    backgroundColor: COLORS.canvasWhite,
+    borderWidth: 1.5,
+    borderColor: INK,
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    fontFamily: BODY_FONT,
+    fontSize: 13,
+    fontWeight: '700',
+    color: INK,
+    minWidth: 110,
+  },
   friendsEmptyNote: {
-    fontSize: 11.5,
+    fontFamily: BODY_FONT,
+    fontSize: 12,
     color: '#57534E',
-    lineHeight: 16,
+    lineHeight: 17,
   },
   friendRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 7,
+    gap: 8,
     paddingHorizontal: 8,
-    paddingVertical: 5,
+    paddingVertical: 6,
     backgroundColor: COLORS.paperBeige,
-    borderRadius: 8,
-    borderWidth: 1,
+    borderRadius: 9,
+    borderWidth: 1.5,
     borderColor: '#D6CFC5',
   },
   friendName: {
     flex: 1,
-    fontSize: 12,
+    fontFamily: BODY_FONT,
+    fontSize: 12.5,
     fontWeight: '800',
     color: INK,
   },
   friendCodeTag: {
-    fontSize: 10.5,
+    fontFamily: MONO_FONT,
+    fontSize: 11,
     fontWeight: '800',
     color: '#57534E',
+    fontVariant: ['tabular-nums'],
   },
   removeBtn: {
-    paddingHorizontal: 7,
-    paddingVertical: 3,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
     borderRadius: 6,
-    borderWidth: 1,
-    borderColor: COLORS.impactRed,
+    borderWidth: 1.5,
+    borderColor: COLORS.redSurface,
   },
   removeBtnText: {
-    fontSize: 10,
+    fontFamily: BODY_FONT,
+    fontSize: 11,
     fontWeight: '800',
-    color: COLORS.impactRed,
+    color: COLORS.redSurface,
   },
   lockedScopeBanner: {
     flexDirection: 'row',
@@ -1280,20 +1694,22 @@ const st = StyleSheet.create({
   lockedScopeText: {
     flex: 1,
     minWidth: 0,
-    fontSize: 12,
+    fontFamily: BODY_FONT,
+    fontSize: 12.5,
     fontWeight: '900',
     color: INK,
   },
   lockedScopeBadge: {
-    paddingHorizontal: 7,
-    paddingVertical: 2,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
     borderRadius: 999,
     backgroundColor: INK,
   },
   lockedScopeBadgeText: {
-    fontSize: 9,
+    fontFamily: BODY_FONT,
+    fontSize: 11,
     fontWeight: '900',
-    letterSpacing: 0.7,
+    letterSpacing: 0.5,
     color: COLORS.actionYellow,
   },
   scopeRow: {
@@ -1304,18 +1720,23 @@ const st = StyleSheet.create({
   },
   scopeBtn: {
     flex: 1,
+    minHeight: 34,
+    paddingHorizontal: 6,
     paddingVertical: 6,
     borderRadius: 8,
     borderWidth: 1.5,
+    borderBottomWidth: 3,
     borderColor: INK,
     backgroundColor: COLORS.canvasWhite,
     alignItems: 'center',
+    justifyContent: 'center',
   },
   scopeBtnOn: {
     backgroundColor: INK,
   },
   scopeText: {
-    fontSize: 11,
+    fontFamily: BODY_FONT,
+    fontSize: 11.5,
     fontWeight: '900',
     color: INK,
   },
@@ -1323,7 +1744,7 @@ const st = StyleSheet.create({
     color: COLORS.actionYellow,
   },
   levelStrip: {
-    maxHeight: 36,
+    maxHeight: 38,
     marginTop: 6,
   },
   levelStripContent: {
@@ -1332,21 +1753,25 @@ const st = StyleSheet.create({
     alignItems: 'center',
   },
   levelChip: {
-    paddingHorizontal: 9,
+    minHeight: 30,
+    paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 999,
     borderWidth: 1.5,
     borderColor: '#B8B0A4',
     backgroundColor: COLORS.canvasWhite,
+    justifyContent: 'center',
   },
   levelChipOn: {
     borderColor: INK,
     backgroundColor: COLORS.actionYellow,
   },
   levelChipText: {
-    fontSize: 11,
+    fontFamily: MONO_FONT,
+    fontSize: 11.5,
     fontWeight: '800',
     color: '#57534E',
+    fontVariant: ['tabular-nums'],
   },
   levelChipTextOn: {
     color: INK,
@@ -1354,6 +1779,7 @@ const st = StyleSheet.create({
   },
   filterRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 6,
@@ -1369,14 +1795,17 @@ const st = StyleSheet.create({
     backgroundColor: COLORS.canvasWhite,
   },
   segBtn: {
+    minHeight: 32,
     paddingHorizontal: 10,
     paddingVertical: 5,
+    justifyContent: 'center',
   },
   segBtnOn: {
-    backgroundColor: COLORS.logicTeal,
+    backgroundColor: COLORS.tealSurface,
   },
   segText: {
-    fontSize: 11,
+    fontFamily: BODY_FONT,
+    fontSize: 11.5,
     fontWeight: '900',
     color: INK,
   },
@@ -1385,21 +1814,25 @@ const st = StyleSheet.create({
   },
   metricRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: 4,
   },
   metricPill: {
+    minHeight: 32,
     paddingHorizontal: 8,
     paddingVertical: 5,
     borderRadius: 8,
     borderWidth: 1.5,
     borderColor: INK,
     backgroundColor: COLORS.canvasWhite,
+    justifyContent: 'center',
   },
   metricPillOn: {
     backgroundColor: COLORS.actionYellow,
   },
   metricText: {
-    fontSize: 10.5,
+    fontFamily: BODY_FONT,
+    fontSize: 11,
     fontWeight: '900',
     color: INK,
   },
@@ -1417,17 +1850,20 @@ const st = StyleSheet.create({
     gap: 8,
   },
   stateTitle: {
-    fontSize: 14.5,
+    fontFamily: DISPLAY_FONT,
+    fontSize: 15,
     fontWeight: '900',
     color: INK,
   },
   stateText: {
-    fontSize: 12,
+    fontFamily: BODY_FONT,
+    fontSize: 12.5,
     color: '#57534E',
     textAlign: 'center',
+    lineHeight: 18,
   },
   emptyFriendsCard: {
-    backgroundColor: COLORS.canvasWhite,
+    backgroundColor: COLORS.ivoryCard,
     borderRadius: 14,
     borderWidth: 2,
     borderBottomWidth: 4,
@@ -1438,17 +1874,21 @@ const st = StyleSheet.create({
     marginTop: 6,
   },
   emptyFriendsTitle: {
+    fontFamily: DISPLAY_FONT,
     fontSize: 17,
     fontWeight: '900',
     color: INK,
+    textAlign: 'center',
   },
   emptyFriendsBody: {
-    fontSize: 12.5,
+    fontFamily: BODY_FONT,
+    fontSize: 13,
     color: '#57534E',
     textAlign: 'center',
-    lineHeight: 18,
+    lineHeight: 19,
   },
   inviteHeroBtn: {
+    minHeight: 44,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -1463,6 +1903,7 @@ const st = StyleSheet.create({
     alignSelf: 'stretch',
   },
   inviteHeroText: {
+    fontFamily: BODY_FONT,
     fontSize: 13.5,
     fontWeight: '900',
     color: INK,
@@ -1473,41 +1914,71 @@ const st = StyleSheet.create({
     alignSelf: 'stretch',
     marginTop: 2,
   },
+  browseGlobalBtn: {
+    minHeight: 38,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    borderRadius: 999,
+    borderWidth: 1.5,
+    borderColor: COLORS.tealSurface,
+    backgroundColor: '#F0FDFA',
+  },
+  browseGlobalText: {
+    fontFamily: BODY_FONT,
+    fontSize: 12,
+    fontWeight: '900',
+    color: COLORS.tealSurface,
+  },
   smallGoldBtn: {
-    paddingHorizontal: 11,
+    minHeight: 38,
+    paddingHorizontal: 12,
     paddingVertical: 7,
     borderRadius: 8,
     borderWidth: 1.5,
     borderBottomWidth: 3,
     borderColor: INK,
     backgroundColor: COLORS.actionYellow,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   smallTealBtn: {
-    paddingHorizontal: 11,
+    minHeight: 38,
+    paddingHorizontal: 12,
     paddingVertical: 7,
     borderRadius: 8,
     borderWidth: 1.5,
     borderBottomWidth: 3,
     borderColor: INK,
-    backgroundColor: COLORS.logicTeal,
+    backgroundColor: COLORS.tealSurface,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   smallBtnText: {
-    fontSize: 11.5,
+    fontFamily: BODY_FONT,
+    fontSize: 12,
     fontWeight: '900',
     color: INK,
   },
   entryCard: {
     backgroundColor: COLORS.canvasWhite,
-    borderRadius: 12,
+    borderRadius: 13,
     borderWidth: 2,
     borderBottomWidth: 4,
     borderColor: INK,
-    padding: 9,
-    gap: 7,
+    padding: 10,
+    gap: 8,
+  },
+  entryCardFirst: {
+    backgroundColor: '#FFFDF5',
+    borderColor: INK,
   },
   entryCardSelf: {
-    backgroundColor: '#FFFBEB',
-    borderColor: '#B45309',
+    backgroundColor: '#F0FDFA',
+    borderColor: COLORS.tealSurface,
   },
   entryTop: {
     flexDirection: 'row',
@@ -1515,54 +1986,99 @@ const st = StyleSheet.create({
     gap: 8,
   },
   rankBadge: {
-    minWidth: 30,
-    height: 26,
+    minWidth: 34,
+    minHeight: 28,
     borderRadius: 8,
     borderWidth: 1.5,
+    borderBottomWidth: 2.5,
     borderColor: INK,
     backgroundColor: COLORS.paperBeige,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 4,
+    paddingHorizontal: 5,
+    paddingVertical: 2,
+    gap: 1,
   },
-  rankBadgeTop: {
+  rankBadgeGold: {
     backgroundColor: COLORS.actionYellow,
   },
+  rankBadgeSilver: {
+    backgroundColor: '#E2E8F0',
+  },
+  rankBadgeBronze: {
+    backgroundColor: '#FDBA74',
+  },
   rankText: {
+    fontFamily: MONO_FONT,
     fontSize: 11.5,
     fontWeight: '900',
     color: INK,
+    fontVariant: ['tabular-nums'],
   },
   entryNameRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
+    minWidth: 0,
   },
   entryName: {
-    fontSize: 13,
+    fontFamily: BODY_FONT,
+    fontSize: 13.5,
     fontWeight: '900',
     color: INK,
     flexShrink: 1,
   },
-  starsSmall: {
+  youPill: {
+    paddingHorizontal: 6,
+    paddingVertical: 1.5,
+    borderRadius: 999,
+    backgroundColor: COLORS.tealSurface,
+    borderWidth: 1.25,
+    borderColor: INK,
+  },
+  youPillText: {
+    fontFamily: BODY_FONT,
     fontSize: 11,
-    color: '#D97706',
+    fontWeight: '900',
+    color: COLORS.canvasWhite,
+    letterSpacing: 0.4,
+  },
+  inlineEditBtn: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    borderWidth: 1.25,
+    borderColor: COLORS.tealSurface,
+    backgroundColor: COLORS.canvasWhite,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  starsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 1,
   },
   entrySub: {
-    fontSize: 10.5,
+    fontFamily: BODY_FONT,
+    fontSize: 11.5,
     fontWeight: '700',
     color: '#57534E',
+    fontVariant: ['tabular-nums'],
   },
   scoreBox: {
     alignItems: 'flex-end',
+    flexShrink: 0,
   },
   scoreVal: {
+    fontFamily: MONO_FONT,
     fontSize: 16,
     fontWeight: '900',
     color: INK,
+    fontVariant: ['tabular-nums'],
   },
   scoreUnit: {
-    fontSize: 9,
+    fontFamily: BODY_FONT,
+    fontSize: 11,
     fontWeight: '900',
     color: '#78716C',
     textTransform: 'uppercase',
@@ -1576,9 +2092,10 @@ const st = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    paddingHorizontal: 6,
+    minHeight: 28,
+    paddingHorizontal: 7,
     paddingVertical: 3,
-    borderRadius: 7,
+    borderRadius: 8,
     borderWidth: 1.25,
     borderColor: '#C4BCB0',
     backgroundColor: COLORS.paperBeige,
@@ -1588,58 +2105,74 @@ const st = StyleSheet.create({
     backgroundColor: '#F5F3FF',
   },
   weaponBadgeText: {
-    fontSize: 10,
+    fontFamily: BODY_FONT,
+    fontSize: 11,
     fontWeight: '800',
     color: INK,
-    maxWidth: 92,
+    maxWidth: 108,
   },
   skillCountPill: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 3,
-    paddingHorizontal: 6,
+    minHeight: 28,
+    paddingHorizontal: 7,
     paddingVertical: 3,
-    borderRadius: 7,
+    borderRadius: 8,
     backgroundColor: '#FEF3C7',
-    borderWidth: 1,
+    borderWidth: 1.25,
     borderColor: '#D97706',
   },
   skillCountText: {
-    fontSize: 10,
+    fontFamily: BODY_FONT,
+    fontSize: 11,
     fontWeight: '900',
     color: INK,
   },
   entryActions: {
     flexDirection: 'row',
+    alignItems: 'center',
     gap: 6,
   },
   rowBtn: {
     flex: 1,
+    minHeight: 36,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 4,
+    gap: 5,
+    paddingHorizontal: 8,
     paddingVertical: 6,
-    borderRadius: 8,
+    borderRadius: 9,
     borderWidth: 1.5,
     borderBottomWidth: 3,
     borderColor: INK,
     backgroundColor: COLORS.paperBeige,
   },
+  rowBtnTeal: {
+    backgroundColor: COLORS.tealSurface,
+  },
   rowBtnGold: {
     backgroundColor: COLORS.actionYellow,
   },
+  rowBtnDisabled: {
+    opacity: 0.45,
+  },
   rowBtnText: {
-    fontSize: 11,
+    fontFamily: BODY_FONT,
+    fontSize: 11.5,
     fontWeight: '900',
     color: INK,
   },
+  rowBtnTextLight: {
+    color: COLORS.canvasWhite,
+  },
   moderateBtn: {
-    width: 34,
+    width: 36,
+    height: 36,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 6,
-    borderRadius: 8,
+    borderRadius: 9,
     borderWidth: 1.5,
     borderColor: '#D6CFC4',
     backgroundColor: COLORS.paperBeige,
@@ -1652,7 +2185,8 @@ const st = StyleSheet.create({
     gap: 4,
   },
   blockedHeading: {
-    fontSize: 10,
+    fontFamily: BODY_FONT,
+    fontSize: 11,
     fontWeight: '900',
     letterSpacing: 0.7,
     color: '#78716C',
@@ -1662,10 +2196,11 @@ const st = StyleSheet.create({
     marginTop: 4,
   },
   reportDangerBtn: {
-    backgroundColor: COLORS.impactRed,
+    backgroundColor: COLORS.redSurface,
     borderColor: INK,
   },
   cancelModerationBtn: {
+    minHeight: 44,
     alignItems: 'center',
     justifyContent: 'center',
     paddingVertical: 9,
@@ -1675,17 +2210,45 @@ const st = StyleSheet.create({
     backgroundColor: COLORS.paperBeige,
   },
   selfBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
     paddingHorizontal: 12,
     paddingVertical: 8,
-    backgroundColor: '#1C1917',
+    backgroundColor: COLORS.walnutFrame,
     borderTopWidth: 2,
     borderColor: INK,
-    alignItems: 'center',
   },
-  selfBarText: {
-    fontSize: 12,
+  selfBarName: {
+    fontFamily: BODY_FONT,
+    fontSize: 12.5,
     fontWeight: '900',
+    color: COLORS.canvasWhite,
+  },
+  selfBarStat: {
+    fontFamily: MONO_FONT,
+    fontSize: 11.5,
+    fontWeight: '800',
     color: COLORS.actionYellow,
+    fontVariant: ['tabular-nums'],
+  },
+  selfBarEditBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+    borderWidth: 1.5,
+    borderBottomWidth: 3,
+    borderColor: INK,
+    backgroundColor: COLORS.actionYellow,
+  },
+  selfBarEditText: {
+    fontFamily: BODY_FONT,
+    fontSize: 11.5,
+    fontWeight: '900',
+    color: INK,
   },
   subOverlay: {
     flex: 1,
@@ -1698,7 +2261,7 @@ const st = StyleSheet.create({
     width: '100%',
     maxWidth: 400,
     maxHeight: '90%',
-    backgroundColor: COLORS.canvasWhite,
+    backgroundColor: COLORS.ivoryCard,
     borderRadius: 16,
     borderWidth: 3,
     borderColor: INK,
@@ -1711,16 +2274,18 @@ const st = StyleSheet.create({
     minHeight: 0,
   },
   subTitle: {
-    fontSize: 15,
+    fontFamily: DISPLAY_FONT,
+    fontSize: 16,
     fontWeight: '900',
     color: INK,
     textAlign: 'center',
   },
   subEyebrow: {
-    fontSize: 10,
+    fontFamily: BODY_FONT,
+    fontSize: 11,
     fontWeight: '900',
-    letterSpacing: 1,
-    color: COLORS.impactRed,
+    letterSpacing: 0.9,
+    color: COLORS.redSurface,
   },
   missingRow: {
     flexDirection: 'row',
@@ -1729,16 +2294,18 @@ const st = StyleSheet.create({
     padding: 8,
     borderRadius: 8,
     backgroundColor: '#FEF2F2',
-    borderWidth: 1,
+    borderWidth: 1.5,
     borderColor: '#FECACA',
   },
   missingLabel: {
-    fontSize: 12,
+    fontFamily: BODY_FONT,
+    fontSize: 12.5,
     fontWeight: '900',
     color: INK,
   },
   missingReason: {
-    fontSize: 11,
+    fontFamily: BODY_FONT,
+    fontSize: 11.5,
     color: '#57534E',
   },
 });

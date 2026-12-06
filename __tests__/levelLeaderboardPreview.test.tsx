@@ -1,13 +1,16 @@
 import React from 'react';
 import { fireEvent, render, waitFor } from '@testing-library/react-native';
-import LevelLeaderboardPreview from '@/social/components/LevelLeaderboardPreview';
 import LeaderboardModal from '@/social/components/LeaderboardModal';
+import UsernameModal from '@/social/components/UsernameModal';
+import RivalComparisonCard from '@/social/components/RivalComparisonCard';
 import LevelPreview from '@/adventure/components/LevelPreview';
 import SpireSetup from '@/spire/components/SpireSetup';
 import { createNewSave } from '@/adventure/progress';
 import { getLevel, PRACTICE_LEVELS } from '@/adventure/data/levels';
 import { loadSpireMeta } from '@/spire/save';
-import { fetchSocialLeaderboard } from '@/social/client';
+import { EMPTY_FROZEN_WARDROBE, type FrozenAppearanceSnapshot } from '@/social/protocol';
+import { fetchSocialLeaderboard, updateSocialUsername } from '@/social/client';
+import { SocialProfileStorage } from '@/social/profile';
 
 jest.mock('react-native-svg', () => ({
   __esModule: true,
@@ -43,10 +46,21 @@ jest.mock('@/components/Icon', () => {
   };
 });
 
+const capturedFighterAvatars: { character: string; loadoutOverride?: unknown }[] = [];
+
 jest.mock('@/components/fighters', () => {
   const { Text: RNText } = require('react-native');
   return {
-    FighterAvatar: ({ character }: { character: string }) => <RNText>{character}</RNText>,
+    FighterAvatar: ({
+      character,
+      loadoutOverride,
+    }: {
+      character: string;
+      loadoutOverride?: unknown;
+    }) => {
+      capturedFighterAvatars.push({ character, loadoutOverride });
+      return <RNText>{character}</RNText>;
+    },
   };
 });
 
@@ -64,17 +78,51 @@ jest.mock('@/components/weapons', () => {
   };
 });
 
+const FROZEN_FOX_APPEARANCE: FrozenAppearanceSnapshot = {
+  v: 1,
+  fighter: 'Sly Fox',
+  wardrobe: {
+    hat: 'explorer_cap',
+    eyewear: null,
+    neck: 'explorer_neckerchief',
+    outfit: null,
+    cape: null,
+    prop: null,
+    eyeStyle: 'star_eyes',
+    swatches: { hat: 'moss_green' },
+    favoriteEmoteId: null,
+  },
+};
+
 jest.mock('@/social/client', () => ({
   ensureSocialProfile: jest.fn(async () => ({
     playerId: 'self-1',
-    displayName: 'TestCat',
+    displayName: 'Swift Tabby',
+    hasCustomName: false,
     fighter: 'Orange Tabby',
     friendCode: 'CAT123',
+    createdAt: 1,
+    updatedAt: 1,
     token: 'tok',
   })),
   fetchSocialFriends: jest.fn(async () => ({ ok: true, friends: [] })),
   fetchSocialReplay: jest.fn(async () => ({ ok: false, error: 'none' })),
   updateSocialProfile: jest.fn(async () => ({ ok: false, error: 'none' })),
+  updateSocialUsername: jest.fn(async (name: string) => ({
+    ok: true,
+    synced: true,
+    profile: {
+      playerId: 'self-1',
+      displayName: name,
+      hasCustomName: true,
+      fighter: 'Orange Tabby',
+      friendCode: 'CAT123',
+      createdAt: 1,
+      updatedAt: 2,
+      token: 'tok',
+    },
+  })),
+  subscribeSocialInvalidation: jest.fn(() => () => {}),
   pairSocialFriend: jest.fn(async () => ({ ok: false, error: 'none' })),
   removeSocialFriend: jest.fn(async () => ({ ok: true })),
   fetchSocialLeaderboard: jest.fn(async ({ scope, metric, view }: { scope: string; metric: string; view: string }) => ({
@@ -95,6 +143,7 @@ jest.mock('@/social/client', () => ({
                 displayName: 'SpeedFox',
                 fighter: 'Sly Fox',
                 friendCode: 'FOX111',
+                appearance: FROZEN_FOX_APPEARANCE,
                 seed: 777,
                 hasRecording: true,
                 stats: {
@@ -115,10 +164,41 @@ jest.mock('@/social/client', () => ({
                 paceTrace: [{ tMs: 0, foeHpPct: 1, dmg: 0 }],
                 createdAt: 1730000000000,
               },
+              {
+                rank: 2,
+                replayId: 'SELF002',
+                scope,
+                mode: scope.startsWith('summit') ? 'summit' : 'adventure',
+                playerId: 'self-1',
+                displayName: 'Swift Tabby',
+                fighter: 'Orange Tabby',
+                friendCode: 'CAT123',
+                appearance: null,
+                seed: 778,
+                hasRecording: true,
+                isSelf: true,
+                stats: {
+                  dpm: 420,
+                  clearMs: 31000,
+                  biggestHit: 70,
+                  totalDamage: 180,
+                  matches: 8,
+                  mistakes: 0,
+                  stars: 2,
+                  victory: true,
+                },
+                build: {
+                  fighter: 'Orange Tabby',
+                  weapons: [],
+                  skillNodes: [],
+                },
+                paceTrace: [{ tMs: 0, foeHpPct: 1, dmg: 0 }],
+                createdAt: 1730000000001,
+              },
             ]
           : [],
       selfEntry: null,
-      totalCount: view === 'global' ? 1 : 0,
+      totalCount: view === 'global' ? 2 : 0,
       friendCount: 0,
     },
   })),
@@ -126,66 +206,17 @@ jest.mock('@/social/client', () => ({
 
 const noop = () => {};
 
-describe('Inline pre-battle high scores (LevelLeaderboardPreview, LevelPreview & SpireSetup)', () => {
+describe('Clean pre-battle trophy chrome, LeaderboardModal overhaul & UsernameModal', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    capturedFighterAvatars.length = 0;
+    SocialProfileStorage.clear();
   });
 
-  it('displays top scores, toggles metrics/audience, and triggers Watch, Challenge & Full Board callbacks', async () => {
-    const onOpenFull = jest.fn();
-    const onWatch = jest.fn();
-    const onChallenge = jest.fn();
-
-    const view = render(
-      <LevelLeaderboardPreview
-        scope="adventure:1-2"
-        title="HIGH SCORES · 1-2"
-        onOpenFullLeaderboard={onOpenFull}
-        onWatchReplayId={onWatch}
-        onChallengeEntry={onChallenge}
-        testID="test-lb"
-      />,
-    );
-
-    // Collapsed by default so High Scores don't clutter pre-battle screens until clicked
-    expect(view.queryByText('SpeedFox')).toBeNull();
-    expect(fetchSocialLeaderboard).not.toHaveBeenCalled();
-
-    fireEvent.press(view.getByTestId('test-lb-toggle'));
-
-    // Defaults to Global when 0 cached friends so top scores show immediately on expand
-    await waitFor(() => {
-      expect(view.getByText('SpeedFox')).toBeTruthy();
-      expect(view.getByText('540 DPM')).toBeTruthy();
-    });
-
-    fireEvent.press(view.getByTestId('test-lb-watch-1'));
-    expect(onWatch).toHaveBeenCalledWith('TOP0001');
-
-    fireEvent.press(view.getByTestId('test-lb-challenge-1'));
-    expect(onChallenge).toHaveBeenCalledTimes(1);
-
-    // Switch metric to Fastest Win
-    fireEvent.press(view.getByTestId('test-lb-metric-fastest'));
-    await waitFor(() => {
-      expect(view.getByText('0:24.5')).toBeTruthy();
-    });
-
-    // Open full board preserving exact scope/view/metric
-    fireEvent.press(view.getByTestId('test-lb-open-full'));
-    expect(onOpenFull).toHaveBeenCalledWith('adventure:1-2', 'global', 'fastest');
-
-    // Switch to Friends tab shows empty invite CTA
-    fireEvent.press(view.getByTestId('test-lb-view-friends'));
-    await waitFor(() => {
-      expect(view.getByTestId('test-lb-invite-friends')).toBeTruthy();
-    });
-  });
-
-  it('embeds header Scores button and inline High Scores card inside Adventure LevelPreview once Map & Camp unlock (and hides pre-1-3 and on sandbox)', async () => {
+  it('tucks leaderboards strictly behind header trophy button inside Adventure LevelPreview (zero inline card clutter)', () => {
     const onOpenLeaderboard = jest.fn();
     const level = getLevel('1-2')!;
-    // Pre-1-3 players do not see Scores / inline HIGH SCORES yet
+    // Pre-1-3 players do not see Scores trigger yet
     const preCampView = render(
       <LevelPreview
         level={level}
@@ -217,14 +248,9 @@ describe('Inline pre-battle high scores (LevelLeaderboardPreview, LevelPreview &
     );
 
     expect(view.getByTestId('preview-leaderboard-btn')).toBeTruthy();
-    expect(view.getByTestId('preview-leaderboard-card')).toBeTruthy();
-    // Hidden by default until clicked
-    expect(view.queryByText('SpeedFox')).toBeNull();
-
-    fireEvent.press(view.getByTestId('preview-leaderboard-card-toggle'));
-    await waitFor(() => {
-      expect(view.getByText('SpeedFox')).toBeTruthy();
-    });
+    // Inline preview block is gone — pre-battle screen stays uncluttered
+    expect(view.queryByTestId('preview-leaderboard-card')).toBeNull();
+    expect(fetchSocialLeaderboard).not.toHaveBeenCalled();
 
     fireEvent.press(view.getByTestId('preview-leaderboard-btn'));
     expect(onOpenLeaderboard).toHaveBeenCalledWith('adventure:1-2', undefined, undefined, { lockScope: true });
@@ -247,7 +273,7 @@ describe('Inline pre-battle high scores (LevelLeaderboardPreview, LevelPreview &
     expect(sandbox.queryByTestId('preview-leaderboard-card')).toBeNull();
   });
 
-  it('embeds Ranks button and inline Summit High Scores card inside SpireSetup for Standard and Daily climbs', async () => {
+  it('tucks Summit leaderboards strictly behind topBar Ranks trophy pill inside SpireSetup for Standard and Daily climbs', () => {
     const onOpenLeaderboard = jest.fn();
     const view = render(
       <SpireSetup
@@ -263,28 +289,129 @@ describe('Inline pre-battle high scores (LevelLeaderboardPreview, LevelPreview &
     );
 
     expect(view.getByTestId('spire-setup-leaderboard-btn')).toBeTruthy();
-    expect(view.getByTestId('spire-setup-leaderboard-card')).toBeTruthy();
+    expect(view.queryByTestId('spire-setup-leaderboard-card')).toBeNull();
     expect(fetchSocialLeaderboard).not.toHaveBeenCalled();
-
-    fireEvent.press(view.getByTestId('spire-setup-leaderboard-card-toggle'));
-    await waitFor(() => {
-      expect(fetchSocialLeaderboard).toHaveBeenCalledWith(
-        expect.objectContaining({ scope: 'summit:standard' }),
-        expect.anything(),
-      );
-    });
 
     fireEvent.press(view.getByTestId('spire-setup-leaderboard-btn'));
     expect(onOpenLeaderboard).toHaveBeenCalledWith('summit:standard', undefined, undefined, { lockScope: true });
 
-    // Switch to Daily Climb tab and verify scope updates to today's Daily Summit
+    // Switch to Daily Climb tab and verify trophy button targets today's Daily Summit scope
     fireEvent.press(view.getByTestId('spire-tab-daily'));
+    fireEvent.press(view.getByTestId('spire-setup-leaderboard-btn'));
+    expect(onOpenLeaderboard).toHaveBeenCalledWith('summit:daily:2026-12-01', undefined, undefined, { lockScope: true });
+  });
+
+  it('defaults LeaderboardModal to Global when 0 friends, renders frozen avatars, YOU pill, and opens UsernameModal', async () => {
+    const view = render(
+      <LeaderboardModal
+        visible
+        initialScope="adventure:1-2"
+        scopeLocked
+        onClose={noop}
+      />,
+    );
+
     await waitFor(() => {
-      expect(fetchSocialLeaderboard).toHaveBeenCalledWith(
-        expect.objectContaining({ scope: 'summit:daily:2026-12-01' }),
-        expect.anything(),
-      );
+      expect(view.getByText('SpeedFox')).toBeTruthy();
+      expect(view.getByTestId('leaderboard-self-badge')).toBeTruthy();
+      expect(view.getByTestId('leaderboard-username-prompt')).toBeTruthy();
     });
+
+    // Frozen wardrobe snapshot passed for rank 1, explicit EMPTY_FROZEN_WARDROBE for legacy null row
+    const foxAvatar = capturedFighterAvatars.find(a => a.character === 'Sly Fox');
+    expect(foxAvatar?.loadoutOverride).toEqual(FROZEN_FOX_APPEARANCE.wardrobe);
+
+    const legacySelfRowAvatar = capturedFighterAvatars.find(
+      a => a.character === 'Orange Tabby' && a.loadoutOverride !== undefined,
+    );
+    expect(legacySelfRowAvatar?.loadoutOverride).toEqual(EMPTY_FROZEN_WARDROBE);
+
+    // Tapping inline edit on self row opens UsernameModal
+    fireEvent.press(view.getByTestId('leaderboard-self-edit-name'));
+    await waitFor(() => {
+      expect(view.getByTestId('leaderboard-username-modal')).toBeTruthy();
+    });
+  });
+
+  it('validates and saves usernames in UsernameModal and passes frozen wardrobe in RivalComparisonCard', async () => {
+    const onSaved = jest.fn();
+    const onClose = jest.fn();
+    const modal = render(
+      <UsernameModal visible fighter="Sly Fox" onSaved={onSaved} onClose={onClose} />,
+    );
+
+    // Profane input shows inline error and blocks submission
+    fireEvent.changeText(modal.getByTestId('username-modal-input'), 'fuckface');
+    expect(modal.getByTestId('username-modal-error')).toBeTruthy();
+    fireEvent.press(modal.getByTestId('username-modal-save'));
+    expect(updateSocialUsername).not.toHaveBeenCalled();
+
+    // Valid username saves cleanly and closes
+    fireEvent.changeText(modal.getByTestId('username-modal-input'), 'StarFox99');
+    expect(modal.queryByTestId('username-modal-error')).toBeNull();
+    fireEvent.press(modal.getByTestId('username-modal-save'));
+    await waitFor(() => {
+      expect(updateSocialUsername).toHaveBeenCalledWith(
+        'StarFox99',
+        expect.objectContaining({ fighter: 'Sly Fox' }),
+      );
+      expect(onSaved).toHaveBeenCalledTimes(1);
+      expect(onClose).toHaveBeenCalledTimes(1);
+    });
+    modal.unmount();
+
+    // RivalComparisonCard forwards rival frozen appearance wardrobe to FighterAvatar
+    capturedFighterAvatars.length = 0;
+    render(
+      <RivalComparisonCard
+        selfFighter="Orange Tabby"
+        selfStats={{
+          dpm: 500,
+          clearMs: 26000,
+          biggestHit: 80,
+          totalDamage: 200,
+          matches: 9,
+          mistakes: 0,
+          stars: 3,
+          victory: true,
+        }}
+        selfTrace={[]}
+        rival={{
+          entry: {
+            rank: 1,
+            replayId: 'TOP0001',
+            scope: 'adventure:1-2',
+            mode: 'adventure',
+            playerId: 'p-1',
+            displayName: 'SpeedFox',
+            fighter: 'Sly Fox',
+            friendCode: 'FOX111',
+            appearance: FROZEN_FOX_APPEARANCE,
+            seed: 777,
+            hasRecording: true,
+            stats: {
+              dpm: 540,
+              clearMs: 24500,
+              biggestHit: 92,
+              totalDamage: 220,
+              matches: 10,
+              mistakes: 0,
+              stars: 3,
+              victory: true,
+            },
+            build: { fighter: 'Sly Fox', weapons: [], skillNodes: [] },
+            paceTrace: [],
+            createdAt: 1730000000000,
+          },
+          relation: 'ahead',
+          dpmDelta: -40,
+          clearMsDelta: 1500,
+          biggestHitDelta: -12,
+        }}
+      />,
+    );
+    const rivalAvatar = capturedFighterAvatars.find(a => a.character === 'Sly Fox');
+    expect(rivalAvatar?.loadoutOverride).toEqual(FROZEN_FOX_APPEARANCE.wardrobe);
   });
 
   it('locks LeaderboardModal strictly to that level when scopeLocked=true, and shows full multi-mode browser when scopeLocked=false', async () => {

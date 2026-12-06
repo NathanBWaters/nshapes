@@ -42,7 +42,6 @@ import {
 } from './SpireMotion';
 import { SpireFighterPicker } from './SpireFighterPicker';
 import SpireCoopLobby, { type SpireCoopLobbyProps } from './SpireCoopLobby';
-import LevelLeaderboardPreview from '@/social/components/LevelLeaderboardPreview';
 import {
   summitDailyLeaderboardScope,
   summitStandardLeaderboardScope,
@@ -91,10 +90,7 @@ const SpireSetup: React.FC<SpireSetupProps> = ({
   initialDailyDate,
   initialCoopCode,
   coopLobbyProps,
-  socialServerBaseUrl,
   onOpenLeaderboard,
-  onWatchReplayId,
-  onChallengeEntry,
   onStartNew,
   onResume,
   onAbandonActive,
@@ -248,11 +244,15 @@ const SpireSetup: React.FC<SpireSetupProps> = ({
               );
             }}
             style={st.trophyPillBtn}
-            hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
+            hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
             accessibilityRole="button"
-            accessibilityLabel="Open Starfall Summit Leaderboard"
+            accessibilityLabel={
+              tab === 'daily'
+                ? 'Open Daily Starfall Summit Leaderboard'
+                : 'Open Starfall Summit Leaderboard'
+            }
           >
-            <Icon name="lorc/trophy" size={14} color={TONE.coin} noShadow />
+            <Icon name="lorc/trophy" size={15} color="#92400E" noShadow />
             <Text style={st.trophyText}>Ranks</Text>
           </SpireTactilePressable>
         ) : (
@@ -611,26 +611,6 @@ const SpireSetup: React.FC<SpireSetupProps> = ({
             </View>
           )}
         </SpireCrossfadeSwap>
-
-        {/* Inline Starfall Summit High Scores right before launching a climb */}
-        {onOpenLeaderboard && (
-          <LevelLeaderboardPreview
-            dark
-            scope={
-              tab === 'daily'
-                ? summitDailyLeaderboardScope(dailyConfig.dateKey)
-                : summitStandardLeaderboardScope()
-            }
-            title={tab === 'daily' ? `DAILY HIGH SCORES · ${dailyConfig.dateKey}` : 'SUMMIT HIGH SCORES'}
-            serverBaseUrl={socialServerBaseUrl}
-            onOpenFullLeaderboard={(scope, view, metric) =>
-              onOpenLeaderboard(scope, view, metric, { lockScope: true })
-            }
-            onWatchReplayId={onWatchReplayId}
-            onChallengeEntry={onChallengeEntry}
-            testID="spire-setup-leaderboard-card"
-          />
-        )}
         </>
         )}
       </ScrollView>
@@ -707,12 +687,13 @@ const st = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    backgroundColor: COLORS.paperBeige,
-    borderWidth: 1.5,
-    borderBottomWidth: 2.5,
-    borderColor: '#B8AEA2',
+    minHeight: 34,
+    backgroundColor: '#FEF3C7',
+    borderWidth: 2,
+    borderBottomWidth: 3,
+    borderColor: INK,
     borderRadius: 999,
-    paddingHorizontal: 10,
+    paddingHorizontal: 11,
     paddingVertical: 5,
   },
   trophyText: { fontSize: 12, fontWeight: '900', color: INK, fontVariant: ['tabular-nums'] },

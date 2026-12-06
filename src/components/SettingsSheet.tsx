@@ -88,6 +88,8 @@ import { MotionModal } from './MotionModal';
 import { useModalMotion } from './ScreenTransition';
 import { SongSwitcherPill } from './SongSwitcherPill';
 import { AudioStudioSheet } from './audio-studio';
+import { useSocialProfile } from '@/social/profile';
+import UsernameModal from '@/social/components/UsernameModal';
 
 const snapVolumeStep = (val: number, step = 0.05): number => {
   const clamped = Math.max(0, Math.min(1, val));
@@ -569,6 +571,8 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
   };
 
   const code = playerCode();
+  const socialProfile = useSocialProfile();
+  const [showUsernameModal, setShowUsernameModal] = useState(false);
   const { openFeedbackDeck, openFxFeedbackDeck } = useItemFeedback();
   const feedbackStore = useFeedbackStore();
   const addressedFeedbackCount = Object.values(feedbackStore.entriesByKey).filter(
@@ -609,7 +613,7 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
     sheet: true,
   });
 
-  if (!rendered && !showKeybindings && !showAudioStudio) return null;
+  if (!rendered && !showKeybindings && !showAudioStudio && !showUsernameModal) return null;
 
   return (
     <>
@@ -617,7 +621,7 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
         visible={rendered}
         interactive={!closing}
         transparent
-        onRequestClose={showKeybindings || showAudioStudio ? undefined : onClose}
+        onRequestClose={showKeybindings || showAudioStudio || showUsernameModal ? undefined : onClose}
       >
         <View
           style={[
@@ -1462,6 +1466,39 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
                 </TouchableOpacity>
               </View>
 
+              <View style={styles.settingRow} testID="options-username-row">
+                <View style={[styles.settingLabel, { flex: 1 }]}>
+                  <Icon name="delapouite/scroll-quill" size={20} color={COLORS.slateCharcoal} noShadow />
+                  <View style={styles.labelCol}>
+                    <View style={styles.usernameTitleRow}>
+                      <Text style={styles.settingText}>Player Username</Text>
+                      {!socialProfile?.hasCustomName && (
+                        <View style={styles.usernameDefaultBadge}>
+                          <Text style={styles.usernameDefaultBadgeText}>Default</Text>
+                        </View>
+                      )}
+                    </View>
+                    <Text style={styles.settingSubtext} testID="options-username-value" numberOfLines={1}>
+                      {socialProfile?.displayName ?? 'Not set yet'}
+                    </Text>
+                  </View>
+                </View>
+                <TouchableOpacity
+                  testID="options-edit-username"
+                  accessibilityRole="button"
+                  accessibilityLabel="Edit Player Username"
+                  style={[styles.toggleButton, styles.toggleButtonOn]}
+                  onPress={() => {
+                    triggerHaptic('light');
+                    setShowUsernameModal(true);
+                  }}
+                >
+                  <Text style={[styles.toggleButtonText, styles.toggleTextOn]}>
+                    {socialProfile?.hasCustomName ? 'EDIT' : 'SET'}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+
               <View style={styles.settingRow}>
                 <View style={styles.labelCol}>
                   <Text style={styles.settingText}>Player ID</Text>
@@ -1601,6 +1638,11 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
 
       <KeybindingSheet visible={showKeybindings} onClose={() => setShowKeybindings(false)} />
       <AudioStudioSheet visible={showAudioStudio} onClose={() => setShowAudioStudio(false)} />
+      <UsernameModal
+        visible={showUsernameModal}
+        onClose={() => setShowUsernameModal(false)}
+        testID="options-username-modal"
+      />
     </>
   );
 };
@@ -2321,6 +2363,25 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '700',
     color: COLORS.tealSurface,
+  },
+  usernameTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    flexWrap: 'wrap',
+  },
+  usernameDefaultBadge: {
+    paddingHorizontal: 6,
+    paddingVertical: 1,
+    borderRadius: 999,
+    backgroundColor: '#FEF3C7',
+    borderWidth: 1,
+    borderColor: '#D97706',
+  },
+  usernameDefaultBadgeText: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#92400E',
   },
   playerCodeText: {
     fontSize: 12,

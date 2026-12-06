@@ -146,15 +146,20 @@ test.describe('Set-Parrying, Multiplier Ignition, Kill-Cam & Starfall Summit E2E
     await expect(page.getByTestId('spire-setup')).toContainText('STARFALL SUMMIT');
     await expect(page.getByTestId('spire-setup')).not.toContainText(/spire/i);
     await expect(page.getByTestId('spire-setup-leaderboard-btn')).toBeVisible();
-    await expect(page.getByTestId('spire-setup-leaderboard-card')).toBeVisible();
+    await expect(page.getByTestId('spire-setup-leaderboard-card')).toHaveCount(0);
     await expect(page.getByTestId('spire-start-climb')).toBeVisible();
     await expect(page.getByTestId('spire-start-climb')).toContainText('Begin Summit Climb');
     await page.waitForTimeout(300);
     await assertAllTextVisible(page, 'Summit Setup via Main Menu (375x667)');
     await maybeShot(page, '02-spire-setup-375');
-    await page.getByTestId('spire-setup-leaderboard-card').scrollIntoViewIfNeeded();
+    // Trophy button opens locked Starfall Summit leaderboard cleanly
+    await page.getByTestId('spire-setup-leaderboard-btn').click();
+    await expect(page.getByTestId('leaderboard-modal-title')).toContainText('Starfall Summit', { timeout: 10000 });
+    await expect(page.getByTestId('leaderboard-locked-scope-banner')).toBeVisible();
     await page.waitForTimeout(250);
     await maybeShot(page, '02b-spire-setup-leaderboard-375');
+    await page.getByTestId('leaderboard-close').click();
+    await expect(page.getByTestId('spire-setup')).toBeVisible({ timeout: 10000 });
     await page.getByTestId('spire-fighter-Panda').scrollIntoViewIfNeeded();
 
     // Switch fighter & verify static 1-weapon Level 2 starter kit updates cleanly (no upfront scaling passive picker!)
@@ -186,11 +191,10 @@ test.describe('Set-Parrying, Multiplier Ignition, Kill-Cam & Starfall Summit E2E
     await page.getByTestId('map-play-next').click();
 
     await expect(page.getByTestId('preview-leaderboard-btn')).toBeVisible({ timeout: 10000 });
-    await expect(page.getByTestId('preview-leaderboard-card')).toBeVisible({ timeout: 10000 });
+    await expect(page.getByTestId('preview-leaderboard-card')).toHaveCount(0);
     await expect(page.getByTestId('preview-parry')).toBeVisible({ timeout: 10000 });
-    await page.getByTestId('preview-leaderboard-card').scrollIntoViewIfNeeded();
     await page.waitForTimeout(350);
-    await assertAllTextVisible(page, 'Adventure 2-4 Preview with Inline Leaderboard & ParryPreviewCard (375x667)');
+    await assertAllTextVisible(page, 'Adventure 2-4 Preview with Clean Header Trophy & ParryPreviewCard (375x667)');
     await maybeShot(page, '03-adventure-parry-preview-375');
 
     // Open focused per-level Leaderboard modal straight from level intro (NO generic mode/level switchers!)

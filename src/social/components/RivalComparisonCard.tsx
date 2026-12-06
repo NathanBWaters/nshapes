@@ -13,8 +13,10 @@ import { FighterAvatar } from '@/components/fighters';
 import { COLORS } from '@/utils/colors';
 import { INK } from '@/adventure/components/ui';
 import { safeDisplayNameForViewer } from '../moderation';
+import { useSocialProfile } from '../profile';
 import {
   formatClearTime,
+  resolveFrozenWardrobe,
   type PaceTracePoint,
   type SocialRivalSummary,
   type SocialRunStats,
@@ -53,7 +55,7 @@ function traceToPath(trace: readonly PaceTracePoint[], maxT: number): string {
 }
 
 const RivalComparisonCard: React.FC<Props> = ({
-  selfName = 'You',
+  selfName,
   selfFighter,
   selfStats,
   selfTrace,
@@ -63,8 +65,11 @@ const RivalComparisonCard: React.FC<Props> = ({
   onRematchRival,
   testID = 'rival-comparison-card',
 }) => {
+  const liveProfile = useSocialProfile();
+  const effectiveSelfName = selfName ?? liveProfile?.displayName ?? 'You';
   const { entry, relation } = rival;
   const rivalDisplayName = safeDisplayNameForViewer(entry.displayName);
+  const rivalWardrobe = useMemo(() => resolveFrozenWardrobe(entry.appearance), [entry.appearance]);
   const rivalTrace = useMemo(() => entry.paceTrace ?? [], [entry.paceTrace]);
   const wonHeadToHead =
     (selfStats.victory && !entry.stats.victory) ||
@@ -116,8 +121,8 @@ const RivalComparisonCard: React.FC<Props> = ({
       {/* Dual Avatars + Stat Comparison */}
       <View style={st.matchup}>
         <View style={st.side}>
-          <FighterAvatar character={selfFighter} size={34} framed animate={false} />
-          <Text style={st.playerName} numberOfLines={1}>{selfName}</Text>
+          <FighterAvatar character={selfFighter} size={36} framed animate={false} closeup="face" />
+          <Text style={st.playerName} numberOfLines={1}>{effectiveSelfName}</Text>
         </View>
         <View style={st.deltas}>
           <DeltaRow
@@ -140,7 +145,14 @@ const RivalComparisonCard: React.FC<Props> = ({
           />
         </View>
         <View style={st.side}>
-          <FighterAvatar character={entry.fighter as CharacterName} size={34} framed animate={false} />
+          <FighterAvatar
+            character={entry.fighter as CharacterName}
+            size={36}
+            framed
+            animate={false}
+            closeup="face"
+            loadoutOverride={rivalWardrobe}
+          />
           <Text style={st.playerName} numberOfLines={1}>{rivalDisplayName}</Text>
         </View>
       </View>
@@ -153,7 +165,7 @@ const RivalComparisonCard: React.FC<Props> = ({
             <View style={st.legendItems}>
               <View style={st.legendDotRow}>
                 <View style={[st.dot, { backgroundColor: COLORS.logicTeal }]} />
-                <Text style={st.legendLabel}>{selfName}</Text>
+                <Text style={st.legendLabel}>{effectiveSelfName}</Text>
               </View>
               <View style={st.legendDotRow}>
                 <View style={[st.dot, { backgroundColor: COLORS.impactOrange }]} />

@@ -111,7 +111,6 @@ import {
 import { Silhouette, UnlockableAvatar, describeRewardUnlocks } from './rewards';
 import { formatBattleShort, formatVsFoe } from '../battleLabels';
 import { SpotlightTarget, useSpotlightOptional } from '@/spotlight';
-import LevelLeaderboardPreview from '@/social/components/LevelLeaderboardPreview';
 import { FocusedWeaponBar } from './armory/FocusedWeaponBar';
 import { SynergyFilterBar } from './armory/SynergyFilterBar';
 import { TactileSpringPressable, WeaponBeltBanners } from './armory/WeaponBeltStrip';
@@ -333,10 +332,7 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
   onReorderCharm,
   onTestLoadout,
   localBestDpm = null,
-  socialServerBaseUrl,
   onOpenLeaderboard,
-  onWatchReplayId,
-  onChallengeEntry,
   initialTab = 'briefing',
   foeCue,
   closing,
@@ -722,12 +718,16 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
           onOpenLeaderboard(adventureLeaderboardScope(level.id), undefined, undefined, { lockScope: true });
         }}
         style={[st.scoresBtn, isShortLandscape && st.scoresBtnCompact]}
-        hitSlop={{ top: 5, bottom: 5, left: 5, right: 5 }}
+        hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
         activeOpacity={0.85}
         accessibilityRole="button"
-        accessibilityLabel={`View high scores for ${level.id}`}
+        accessibilityLabel={
+          typeof localBestDpm === 'number' && localBestDpm > 0
+            ? `View high scores for ${level.id}, your best ${localBestDpm.toLocaleString('en-US')} DPM`
+            : `View high scores for ${level.id}`
+        }
       >
-        <Icon name="lorc/trophy" size={isShortLandscape ? 14 : 16} color="#92400E" noShadow />
+        <Icon name="lorc/trophy" size={isShortLandscape ? 15 : 17} color="#92400E" noShadow />
       </TouchableOpacity>
     ) : null;
 
@@ -968,22 +968,6 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
                 );
               })}
             </View>
-
-            {/* Inline High Scores for this exact level right before launching into battle */}
-            {!practice && mapAndCampOpen && onOpenLeaderboard && (
-              <LevelLeaderboardPreview
-                scope={adventureLeaderboardScope(level.id)}
-                title={`HIGH SCORES · ${level.id}`}
-                localBestDpm={localBestDpm}
-                serverBaseUrl={socialServerBaseUrl}
-                onOpenFullLeaderboard={(scope, view, metric) =>
-                  onOpenLeaderboard(scope, view, metric, { lockScope: true })
-                }
-                onWatchReplayId={onWatchReplayId}
-                onChallengeEntry={onChallengeEntry}
-                testID="preview-leaderboard-card"
-              />
-            )}
 
             {/* Friendly Tailwind — warm, zero-shame relief after 2+ consecutive losses */}
             {tailwindOffered && (
@@ -1580,16 +1564,17 @@ const st = StyleSheet.create({
   sheet: { width: '100%', maxWidth: 520, maxHeight: '94%', backgroundColor: COLORS.canvasWhite, borderTopLeftRadius: 18, borderTopRightRadius: 18, borderWidth: 3, borderColor: INK, overflow: 'hidden' },
   sheetCompactLandscape: { maxWidth: 640, maxHeight: '96%' },
   scoresBtn: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    borderWidth: 1.5,
-    borderColor: '#C5BCB0',
-    backgroundColor: 'rgba(255, 253, 247, 0.92)',
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    borderWidth: 2,
+    borderBottomWidth: 3,
+    borderColor: INK,
+    backgroundColor: '#FEF3C7',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  scoresBtnCompact: { width: 30, height: 30, borderRadius: 15 },
+  scoresBtnCompact: { width: 32, height: 32, borderRadius: 16 },
   close: { width: 34, height: 34, borderRadius: 17, borderWidth: 1.5, borderColor: INK, backgroundColor: COLORS.canvasWhite, alignItems: 'center', justifyContent: 'center' },
   closeCompact: { width: 30, height: 30, borderRadius: 15 },
   closeText: { fontSize: 14, fontWeight: '900', color: INK },

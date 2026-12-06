@@ -47,7 +47,7 @@ import {
 } from './CoopDamageComparisonCard';
 import { formatRemainingTime } from '@/utils/timeFormat';
 import { buildSummitShareUrl } from '@/adventure/dailySeed';
-import { SocialProfileStorage } from '@/social/profile';
+import { useSocialProfile } from '@/social/profile';
 import { buildSummitSubmitRequest, extractPaceTrace } from '@/social/pace';
 import type { SubmitRunResponse } from '@/social/protocol';
 import { shareRunResult } from '@/social/share';
@@ -55,6 +55,7 @@ import { isOnDeviceVideoCaptureSupported } from '@/social/videoCapture';
 import { buildHighlightReelFromFight, type HighlightReelPlan } from '@/social/highlightReel';
 import HighlightReelModal from '@/social/components/HighlightReelModal';
 import RivalComparisonCard from '@/social/components/RivalComparisonCard';
+import UsernameModal from '@/social/components/UsernameModal';
 import { copyToClipboard } from '@/utils/clipboard';
 
 interface Props {
@@ -114,7 +115,11 @@ const SpireEndScreen: React.FC<Props> = ({
   const [highlightReelAutoRecord, setHighlightReelAutoRecord] = useState(false);
   const [heroReactionId, setHeroReactionId] = useState(0);
   const canCaptureVideo = useMemo(() => isOnDeviceVideoCaptureSupported(), []);
-  const selfProfile = useMemo(() => SocialProfileStorage.load(), []);
+  const selfProfile = useSocialProfile();
+  const [usernameModalOpen, setUsernameModalOpen] = useState(false);
+  const [usernameNudgeDismissed, setUsernameNudgeDismissed] = useState(false);
+  const showClaimUsernamePill =
+    Boolean(socialResult) && !selfProfile?.hasCustomName && !usernameNudgeDismissed;
   const selfTrace = useMemo(() => (lastFight ? extractPaceTrace(lastFight.run) : []), [lastFight]);
   const held = spireHeldWeapons(run);
   const builds = useMemo(() => buildSpireWeaponBuilds(run), [run]);
@@ -332,6 +337,14 @@ const SpireEndScreen: React.FC<Props> = ({
               onClose={() => setHighlightReelPlan(null)}
             />
           )}
+          <UsernameModal
+            visible={usernameModalOpen}
+            fighter={run.fighter}
+            title="Claim Your Username"
+            serverBaseUrl={socialServerBaseUrl}
+            onClose={() => setUsernameModalOpen(false)}
+            testID="spire-username-modal"
+          />
         </>
       }
     >
@@ -395,6 +408,47 @@ const SpireEndScreen: React.FC<Props> = ({
       </BattleResultsHeroBand>
 
       <View style={BATTLE_RESULTS_BODY_STYLE}>
+        {/* Gentle, dismissible Username onboarding pill when score posts under a default name */}
+        {showClaimUsernamePill && (
+          <View style={st.claimUsernameCard} testID="spire-claim-username-pill">
+            <Icon name="delapouite/scroll-quill" size={16} color="#92400E" noShadow />
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text style={st.claimUsernameTitle} numberOfLines={1}>
+                Put your name on the leaderboard
+              </Text>
+              <Text style={st.claimUsernameSub} numberOfLines={1}>
+                Currently posted as {selfProfile?.displayName ?? 'Trail Critter'}
+              </Text>
+            </View>
+            <TouchableOpacity
+              testID="spire-set-username-btn"
+              onPress={() => {
+                sfx('click');
+                setUsernameModalOpen(true);
+              }}
+              hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
+              style={st.claimUsernameBtn}
+              activeOpacity={0.85}
+              accessibilityRole="button"
+              accessibilityLabel="Set your leaderboard username"
+            >
+              <Text style={st.claimUsernameBtnText}>Set Name</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              testID="spire-dismiss-username-btn"
+              onPress={() => {
+                sfx('click');
+                setUsernameNudgeDismissed(true);
+              }}
+              hitSlop={{ top: 10, bottom: 10, left: 8, right: 8 }}
+              style={st.claimUsernameDismiss}
+              accessibilityRole="button"
+              accessibilityLabel="Dismiss username suggestion"
+            >
+              <Icon name="lorc/cross-mark" size={13} color="#78716C" noShadow />
+            </TouchableOpacity>
+          </View>
+        )}
 
         {/* Post-Climb "You vs. Friend" Head-to-Head Card */}
         {socialResult?.rival && (
@@ -811,6 +865,37 @@ const st = StyleSheet.create({
     fontSize: 11.5,
     lineHeight: 16,
     color: TONE.spent,
+  },
+  claimUsernameCard: {
+    alignSelf: 'stretch',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: '#FFFBEB',
+    borderRadius: 11,
+    borderWidth: 1.5,
+    borderBottomWidth: 3,
+    borderColor: '#D97706',
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+  },
+  claimUsernameTitle: { fontSize: 12.5, fontWeight: '900', color: INK },
+  claimUsernameSub: { fontSize: 11, fontWeight: '700', color: '#78350F' },
+  claimUsernameBtn: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+    borderWidth: 1.5,
+    borderBottomWidth: 2.5,
+    borderColor: INK,
+    backgroundColor: COLORS.actionYellow,
+  },
+  claimUsernameBtnText: { fontSize: 11.5, fontWeight: '900', color: INK },
+  claimUsernameDismiss: {
+    width: 24,
+    height: 24,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   actions: { gap: 8 },
 });
