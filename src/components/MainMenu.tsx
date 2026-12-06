@@ -12,7 +12,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { COLORS, RADIUS, concentricRadius } from '@/utils/colors';
 import { WEB_POINTER, WEB_TEXT_BALANCE, WEB_TEXT_PRETTY } from '@/utils/webStyle';
-import { MONO_FONT } from '@/utils/fonts';
+import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
 import { DISCORD_URL } from '@/utils/storeUrls';
 import { triggerHaptic } from '@/utils/haptics';
 import { playSound } from '@/utils/sounds';
@@ -505,21 +505,21 @@ const MainMenu: React.FC<MainMenuProps> = ({
         return {
           hasPlayed: true,
           title: 'Starfall Summit',
-          subtitle: `Roguelike Climb · Best Fl ${meta.bestFloor} · ${meta.victories} Win${meta.victories === 1 ? '' : 's'}`,
+          subtitle: `Best Floor ${meta.bestFloor} · ${meta.victories} Win${meta.victories === 1 ? '' : 's'}`,
           badge: meta.highestAscensionUnlocked > 0 ? `A${meta.highestAscensionUnlocked}` : 'ROGUELIKE',
         };
       }
       return {
         hasPlayed: false,
         title: 'Starfall Summit',
-        subtitle: 'Climb where the star fell · 3-Act Roguelike & Endless',
+        subtitle: '3-Act Roguelike & Endless Climb',
         badge: 'ROGUELIKE',
       };
     } catch {
       return {
         hasPlayed: false,
         title: 'Starfall Summit',
-        subtitle: 'Climb where the star fell · 3-Act Roguelike & Endless',
+        subtitle: '3-Act Roguelike & Endless Climb',
         badge: 'ROGUELIKE',
       };
     }
@@ -686,7 +686,7 @@ const MainMenu: React.FC<MainMenuProps> = ({
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
       >
-        {/* Top Utility Bar: Ranks + Guide (returning saves) + Free Style Store + Settings */}
+        {/* Single-Row Top Perimeter Bar: compact icon-first controls (>=44x44 hit area, zero wrap on 320-390px) */}
         <View style={styles.topUtilityBar}>
           <View style={styles.utilityLeftGroup}>
             {onSelectLeaderboard && (
@@ -697,33 +697,33 @@ const MainMenu: React.FC<MainMenuProps> = ({
                   playSound('click');
                   onSelectLeaderboard();
                 }}
+                hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
                 accessibilityRole="button"
                 accessibilityLabel="Open Leaderboards and Friends"
                 style={({ pressed }) => [
-                  styles.utilityPill,
-                  styles.ranksUtilityPill,
+                  styles.utilityIconBtn,
+                  styles.ranksUtilityBtn,
                   pressed && styles.menuButtonPressed,
                   WEB_POINTER,
                 ]}
               >
-                <Icon name="lorc/trophy" size={15} color={COLORS.slateCharcoal} noShadow />
-                <Text style={styles.utilityPillText}>Ranks</Text>
+                <Icon name="lorc/trophy" size={18} color={COLORS.slateCharcoal} noShadow />
               </Pressable>
             )}
             {!adventure.isFresh && (
               <Pressable
                 testID="menu-dojo-link"
                 onPress={handleOpenDojo}
+                hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
                 accessibilityRole="link"
                 accessibilityLabel="Open NShapes Guide"
                 style={({ pressed }) => [
-                  styles.utilityPill,
+                  styles.utilityIconBtn,
                   pressed && styles.menuButtonPressed,
                   WEB_POINTER,
                 ]}
               >
-                <Icon name="lorc/open-book" size={15} color={COLORS.slateCharcoal} noShadow />
-                <Text style={styles.utilityPillText}>Guide</Text>
+                <Icon name="lorc/open-book" size={18} color={COLORS.slateCharcoal} noShadow />
               </Pressable>
             )}
           </View>
@@ -736,22 +736,22 @@ const MainMenu: React.FC<MainMenuProps> = ({
                 playSound('click');
                 openStyleStore(mascotCharacter.name);
               }}
+              hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
               accessibilityRole="button"
               accessibilityLabel={`Open Free Style Store for ${mascotCharacter.name}`}
               style={({ pressed }) => [
-                styles.utilityPill,
-                styles.styleUtilityPill,
+                styles.utilityIconBtn,
+                styles.styleUtilityBtn,
                 pressed && styles.menuButtonPressed,
                 WEB_POINTER,
               ]}
             >
-              <Icon name="delapouite/jester-hat" size={16} color={COLORS.slateCharcoal} noShadow />
-              <Text style={styles.utilityPillText}>Style</Text>
-              <View style={styles.freeMicroBadge}>
-                <Text style={styles.freeMicroBadgeText}>
-                  {mascotEquippedCount > 0 ? `${mascotEquippedCount}` : 'FREE'}
-                </Text>
-              </View>
+              <Icon name="delapouite/jester-hat" size={18} color={COLORS.slateCharcoal} noShadow />
+              {mascotEquippedCount > 0 && (
+                <View style={styles.styleCountDot}>
+                  <Text style={styles.styleCountDotText}>{mascotEquippedCount}</Text>
+                </View>
+              )}
             </Pressable>
 
             <Pressable
@@ -760,18 +760,17 @@ const MainMenu: React.FC<MainMenuProps> = ({
                 playSound('click');
                 onSelectOptions();
               }}
+              hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
               accessibilityRole="button"
               accessibilityLabel="Options"
               testID="menu-options"
               style={({ pressed }) => [
-                styles.utilityPill,
-                styles.settingsUtilityPill,
+                styles.utilityIconBtn,
                 pressed && styles.menuButtonPressed,
                 WEB_POINTER,
               ]}
             >
-              <Icon name="lorc/gear-hammer" size={17} color={COLORS.slateCharcoal} noShadow />
-              <Text style={styles.utilityPillText}>Settings</Text>
+              <Icon name="lorc/gear-hammer" size={18} color={COLORS.slateCharcoal} noShadow />
             </Pressable>
           </View>
         </View>
@@ -887,9 +886,10 @@ const MainMenu: React.FC<MainMenuProps> = ({
                   WEB_POINTER,
                 ]}
               >
-                <View style={styles.heroVsCrest}>
-                  <Icon name="lorc/crossed-swords" size={18} color={COLORS.actionYellow} noShadow />
-                  <Text style={styles.heroStageTag}>{formatBattleShort(adventure.frontierLevel.id)}</Text>
+                <View style={styles.heroVsCenter}>
+                  <View style={styles.heroVsCrest}>
+                    <Icon name="lorc/crossed-swords" size={18} color={COLORS.slateCharcoal} noShadow />
+                  </View>
                 </View>
 
                 <View style={styles.heroFoeBadge} testID="menu-frontier-foe">
@@ -921,21 +921,18 @@ const MainMenu: React.FC<MainMenuProps> = ({
             >
               <View style={styles.heroTitleRow}>
                 <Text style={[styles.heroTitle, WEB_TEXT_BALANCE]}>{adventure.title}</Text>
-                {adventure.isFresh ? (
-                  <View style={styles.heroBadge}>
-                    <Text style={styles.heroBadgeText}>ADVENTURE</Text>
-                  </View>
-                ) : (
-                  <View style={styles.heroStarPill} testID="menu-star-count">
-                    <Icon name="lorc/flat-star" size={13} color={COLORS.actionYellow} noShadow />
-                    <Text style={styles.heroStarPillText}>{adventure.stars}</Text>
-                  </View>
-                )}
-                {keyboardActive && Platform.OS === 'web' && (
-                  <View style={styles.keycapBadge} testID="menu-enter-keycap">
-                    <Text style={styles.keycapBadgeText}>ENTER</Text>
-                  </View>
-                )}
+                <View style={styles.heroTitlePills}>
+                  {adventure.isFresh && (
+                    <View style={styles.heroBadge}>
+                      <Text style={styles.heroBadgeText}>ADVENTURE</Text>
+                    </View>
+                  )}
+                  {keyboardActive && Platform.OS === 'web' && (
+                    <View style={styles.keycapBadge} testID="menu-enter-keycap">
+                      <Text style={styles.keycapBadgeText}>ENTER</Text>
+                    </View>
+                  )}
+                </View>
               </View>
               <Text style={[styles.heroSubtitle, WEB_TEXT_PRETTY]}>{adventure.subtitle}</Text>
             </Pressable>
@@ -974,36 +971,15 @@ const MainMenu: React.FC<MainMenuProps> = ({
                 variant="freeplay"
                 icon="lorc/archery-target"
                 title="Free Play"
-                subtitle="Relaxed practice · No clock, no hearts · Menu anytime"
+                subtitle="Relaxed matching · Daily 3-min"
               />
             </View>
           </Animated.View>
         </View>
 
-        {/* Restrained Footer: Discord + quiet Guide link (fresh saves) + Version */}
+        {/* Quiet Footer: subtle Discord & Guide links + Version (Ranks lives cleanly in top bar) */}
         <View style={styles.bottomSection}>
           <View style={styles.footerActionRow}>
-            {onSelectLeaderboard && (
-              <Pressable
-                testID="menu-leaderboard"
-                onPress={() => {
-                  triggerHaptic('light');
-                  playSound('click');
-                  onSelectLeaderboard();
-                }}
-                style={({ pressed }) => [
-                  styles.leaderboardButtonSmall,
-                  pressed && styles.menuButtonPressed,
-                  WEB_POINTER,
-                ]}
-                accessibilityLabel="Leaderboards and Friends"
-                accessibilityRole="button"
-              >
-                <Icon name="lorc/trophy" size={14} color={COLORS.slateCharcoal} noShadow />
-                <Text style={styles.leaderboardTitleSmall}>Leaderboards</Text>
-              </Pressable>
-            )}
-
             <Pressable
               onPress={() => {
                 triggerHaptic('light');
@@ -1012,37 +988,43 @@ const MainMenu: React.FC<MainMenuProps> = ({
                   /* ignore */
                 });
               }}
+              hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
               style={({ pressed }) => [
-                styles.discordButtonSmall,
-                pressed && styles.discordButtonPressed,
+                styles.quietFooterLink,
+                pressed && { opacity: 0.65 },
                 WEB_POINTER,
               ]}
               accessibilityLabel="Join Discord"
               accessibilityRole="link"
             >
-              <Icon name="discord-symbol" size={14} color={COLORS.canvasWhite} noShadow />
-              <Text style={styles.discordTitleSmall}>Discord</Text>
+              <View style={styles.discordDot}>
+                <Icon name="discord-symbol" size={11} color={COLORS.canvasWhite} noShadow />
+              </View>
+              <Text style={styles.quietDiscordText}>Discord</Text>
             </Pressable>
 
             {adventure.isFresh && (
-              <Pressable
-                testID="menu-dojo-link"
-                onPress={handleOpenDojo}
-                accessibilityRole="link"
-                accessibilityLabel="Open NShapes Guide"
-                style={({ pressed }) => [
-                  styles.quietGuideLink,
-                  pressed && { opacity: 0.7 },
-                  WEB_POINTER,
-                ]}
-              >
-                <Icon name="lorc/open-book" size={13} color={COLORS.slateCharcoal} noShadow />
-                <Text style={styles.quietGuideText}>Guide</Text>
-              </Pressable>
+              <>
+                <Text style={styles.footerDot}>·</Text>
+                <Pressable
+                  testID="menu-dojo-link"
+                  onPress={handleOpenDojo}
+                  hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                  accessibilityRole="link"
+                  accessibilityLabel="Open NShapes Guide"
+                  style={({ pressed }) => [
+                    styles.quietFooterLink,
+                    pressed && { opacity: 0.65 },
+                    WEB_POINTER,
+                  ]}
+                >
+                  <Icon name="lorc/open-book" size={13} color={COLORS.slateCharcoal} noShadow />
+                  <Text style={styles.quietGuideText}>Guide</Text>
+                </Pressable>
+              </>
             )}
-          </View>
 
-          <View style={styles.footer}>
+            <Text style={styles.footerDot}>·</Text>
             <Text style={styles.footerText}>v{version}</Text>
           </View>
         </View>
@@ -1062,74 +1044,68 @@ const styles = StyleSheet.create({
   content: {
     flexGrow: 1,
     justifyContent: 'space-between',
-    paddingVertical: 12,
-    paddingHorizontal: 14,
-    gap: 10,
+    paddingVertical: 14,
+    paddingHorizontal: 16,
+    gap: 14,
   },
   topUtilityBar: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
+    flexWrap: 'nowrap',
     justifyContent: 'space-between',
     alignItems: 'center',
     width: '100%',
     maxWidth: 520,
     alignSelf: 'center',
-    gap: 6,
+    gap: 8,
   },
   utilityLeftGroup: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
+    flexWrap: 'nowrap',
     alignItems: 'center',
-    gap: 5,
+    gap: 8,
   },
   utilityRightGroup: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
+    flexWrap: 'nowrap',
     alignItems: 'center',
-    gap: 5,
+    gap: 8,
   },
-  utilityPill: {
-    minHeight: 44,
-    minWidth: 44,
-    flexDirection: 'row',
+  utilityIconBtn: {
+    position: 'relative',
+    width: 40,
+    height: 40,
+    borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 4,
-    paddingHorizontal: 8,
-    paddingVertical: 7,
-    borderRadius: 999,
-    backgroundColor: COLORS.canvasWhite,
+    backgroundColor: COLORS.ivoryCard,
     borderWidth: 1.5,
     borderBottomWidth: 3,
-    borderColor: COLORS.slateCharcoal,
+    borderColor: 'rgba(56, 56, 56, 0.28)',
   },
-  ranksUtilityPill: {
-    backgroundColor: '#FFF3C4',
+  ranksUtilityBtn: {
+    backgroundColor: '#FFF8DF',
   },
-  styleUtilityPill: {
-    backgroundColor: COLORS.actionYellow,
+  styleUtilityBtn: {
+    backgroundColor: '#FFF6D6',
   },
-  freeMicroBadge: {
+  styleCountDot: {
+    position: 'absolute',
+    top: -4,
+    right: -4,
+    minWidth: 16,
+    height: 16,
+    borderRadius: 8,
+    paddingHorizontal: 4,
     backgroundColor: COLORS.deepOnyx,
-    borderRadius: 999,
-    paddingHorizontal: 5,
-    paddingVertical: 1.5,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  freeMicroBadgeText: {
-    fontSize: 9,
+  styleCountDotText: {
+    fontSize: 9.5,
     fontWeight: '900',
-    letterSpacing: 0.5,
+    fontFamily: MONO_FONT,
+    fontVariant: ['tabular-nums'],
     color: COLORS.actionYellow,
-  },
-  settingsUtilityPill: {
-    backgroundColor: '#FFFDF7',
-  },
-  utilityPillText: {
-    fontSize: 11.5,
-    fontWeight: '800',
-    color: COLORS.slateCharcoal,
-    letterSpacing: 0.3,
-    textTransform: 'uppercase',
   },
   titleSection: {
     alignItems: 'center',
@@ -1139,18 +1115,20 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   title: {
+    fontFamily: DISPLAY_FONT,
     fontSize: 38,
-    fontWeight: '800',
+    fontWeight: '900',
     color: COLORS.slateCharcoal,
-    letterSpacing: 3.5,
+    letterSpacing: 3.2,
     textTransform: 'uppercase',
   },
   pitch: {
-    fontSize: 12.5,
-    lineHeight: 17.5,
+    fontFamily: BODY_FONT,
+    fontSize: 13,
+    lineHeight: 18,
     fontWeight: '600',
     color: COLORS.slateCharcoal,
-    opacity: 0.84,
+    opacity: 0.78,
     textAlign: 'center',
     paddingHorizontal: 6,
   },
@@ -1228,8 +1206,8 @@ const styles = StyleSheet.create({
     minHeight: 144,
     backgroundColor: COLORS.actionYellow,
     borderRadius: RADIUS.sheet,
-    borderWidth: 3,
-    borderBottomWidth: 7,
+    borderWidth: 2.5,
+    borderBottomWidth: 6,
     borderColor: COLORS.slateCharcoal,
     padding: 12,
     gap: 10,
@@ -1238,12 +1216,10 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: '#FFFDF7',
+    backgroundColor: COLORS.ivoryCard,
     borderRadius: concentricRadius(RADIUS.sheet, 12),
-    borderWidth: 2,
-    borderColor: COLORS.slateCharcoal,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
     gap: 10,
   },
   heroStageRight: {
@@ -1266,47 +1242,50 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  heroVsCrest: {
-    flexDirection: 'row',
+  heroVsCenter: {
+    flex: 1,
     alignItems: 'center',
-    gap: 5,
-    backgroundColor: COLORS.deepOnyx,
-    borderRadius: 999,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
+    justifyContent: 'center',
   },
-  heroStageTag: {
-    fontSize: 11,
-    fontWeight: '900',
-    fontFamily: MONO_FONT,
-    fontVariant: ['tabular-nums'],
-    color: COLORS.canvasWhite,
-    letterSpacing: 0.6,
+  heroVsCrest: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: COLORS.paperBeige,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   heroFoeBadge: {
     alignItems: 'center',
     justifyContent: 'center',
   },
   heroBody: {
-    gap: 4,
-    paddingHorizontal: 2,
-    paddingVertical: 4,
-    minHeight: 54,
+    gap: 2,
+    paddingHorizontal: 4,
+    paddingVertical: 2,
+    minHeight: 50,
     justifyContent: 'center',
   },
   heroTitleRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'space-between',
     flexWrap: 'wrap',
     gap: 8,
   },
+  heroTitlePills: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
   heroTitle: {
+    fontFamily: DISPLAY_FONT,
     flexShrink: 1,
     fontSize: 24,
     fontWeight: '900',
     color: COLORS.deepOnyx,
     textTransform: 'uppercase',
-    letterSpacing: 1.2,
+    letterSpacing: 1.1,
   },
   heroBadge: {
     backgroundColor: COLORS.deepOnyx,
@@ -1318,22 +1297,6 @@ const styles = StyleSheet.create({
     fontSize: 10,
     fontWeight: '900',
     letterSpacing: 0.9,
-    color: COLORS.actionYellow,
-  },
-  heroStarPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    backgroundColor: COLORS.deepOnyx,
-    borderRadius: 999,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-  },
-  heroStarPillText: {
-    fontSize: 11,
-    fontWeight: '900',
-    fontFamily: MONO_FONT,
-    fontVariant: ['tabular-nums'],
     color: COLORS.actionYellow,
   },
   keycapBadge: {
@@ -1352,28 +1315,30 @@ const styles = StyleSheet.create({
     color: COLORS.deepOnyx,
   },
   heroSubtitle: {
+    fontFamily: BODY_FONT,
     fontSize: 13.5,
     lineHeight: 18,
     fontWeight: '700',
     color: COLORS.slateCharcoal,
+    opacity: 0.88,
   },
   secondaryShelf: {
-    gap: 8,
+    gap: 10,
   },
   expandedModesStack: {
-    gap: 8,
+    gap: 10,
   },
   menuButton: {
     minHeight: 62,
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: COLORS.canvasWhite,
+    backgroundColor: COLORS.ivoryCard,
     borderRadius: RADIUS.module,
-    borderWidth: 2,
-    borderBottomWidth: 4,
-    borderColor: COLORS.slateCharcoal,
-    padding: 10,
-    gap: 11,
+    borderWidth: 1.5,
+    borderBottomWidth: 3,
+    borderColor: 'rgba(56, 56, 56, 0.28)',
+    padding: 12,
+    gap: 12,
     overflow: 'hidden',
   },
   menuButtonPressed: {
@@ -1382,30 +1347,28 @@ const styles = StyleSheet.create({
   },
   spireButton: {
     backgroundColor: COLORS.tealSurface,
-    borderColor: COLORS.slateCharcoal,
+    borderColor: '#0A5852',
   },
   spireIconContainer: {
-    borderColor: 'rgba(255, 255, 255, 0.35)',
+    backgroundColor: 'rgba(255, 255, 255, 0.16)',
   },
   prismButton: {
     backgroundColor: '#163A36',
-    borderColor: '#D4A73A',
+    borderColor: '#2B5B55',
   },
   prismIconContainer: {
-    borderColor: '#FFDE00',
+    backgroundColor: '#1E4C46',
   },
   freeplayButton: {
-    backgroundColor: COLORS.canvasWhite,
+    backgroundColor: COLORS.ivoryCard,
   },
   buttonIconContainer: {
-    width: 42,
-    height: 42,
-    borderRadius: concentricRadius(RADIUS.module, 10),
+    width: 40,
+    height: 40,
+    borderRadius: concentricRadius(RADIUS.module, 12),
     backgroundColor: COLORS.paperBeige,
     justifyContent: 'center',
     alignItems: 'center',
-    borderWidth: 1.5,
-    borderColor: COLORS.slateCharcoal,
   },
   buttonTextContainer: {
     flex: 1,
@@ -1419,11 +1382,12 @@ const styles = StyleSheet.create({
     marginBottom: 2,
   },
   menuButtonText: {
-    fontSize: 16,
+    fontFamily: DISPLAY_FONT,
+    fontSize: 15.5,
     fontWeight: '800',
     color: COLORS.slateCharcoal,
     textTransform: 'uppercase',
-    letterSpacing: 0.7,
+    letterSpacing: 0.6,
     flexShrink: 1,
   },
   menuBadge: {
@@ -1433,21 +1397,22 @@ const styles = StyleSheet.create({
     paddingVertical: 2,
   },
   menuBadgeText: {
+    fontFamily: MONO_FONT,
     fontSize: 10,
     fontWeight: '900',
-    letterSpacing: 0.7,
+    letterSpacing: 0.6,
     color: COLORS.actionYellow,
   },
   menuButtonSubtext: {
-    fontSize: 12,
+    fontFamily: BODY_FONT,
+    fontSize: 12.5,
     fontWeight: '500',
     color: COLORS.slateCharcoal,
     flexShrink: 1,
   },
   bottomSection: {
     alignItems: 'center',
-    gap: 4,
-    paddingTop: 4,
+    paddingTop: 2,
   },
   footerActionRow: {
     flexDirection: 'row',
@@ -1455,79 +1420,52 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     maxWidth: '100%',
-    gap: 8,
+    gap: 10,
   },
-  quietGuideLink: {
-    minHeight: 44,
+  quietFooterLink: {
+    minHeight: 36,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 4,
-    paddingHorizontal: 8,
-    paddingVertical: 8,
+    gap: 5,
+    paddingHorizontal: 6,
+    paddingVertical: 6,
+  },
+  discordDot: {
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    backgroundColor: '#5865F2',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  quietDiscordText: {
+    fontFamily: BODY_FONT,
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#4F5BD5',
   },
   quietGuideText: {
+    fontFamily: BODY_FONT,
     fontSize: 12,
     fontWeight: '700',
     color: COLORS.slateCharcoal,
     opacity: 0.72,
-    textDecorationLine: 'underline',
   },
-  discordButtonSmall: {
-    minHeight: 44,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    alignSelf: 'center',
-    backgroundColor: '#5865F2',
-    borderRadius: RADIUS.button,
-    borderWidth: 1.5,
-    borderColor: COLORS.slateCharcoal,
-    paddingVertical: 8,
-    paddingHorizontal: 11,
-    gap: 5,
-  },
-  discordButtonPressed: {
-    backgroundColor: '#4752C4',
-  },
-  discordTitleSmall: {
-    fontSize: 11.5,
+  footerDot: {
+    fontSize: 12,
     fontWeight: '700',
-    color: COLORS.canvasWhite,
-    letterSpacing: 0.4,
-    textTransform: 'uppercase',
-  },
-  leaderboardButtonSmall: {
-    minHeight: 44,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: COLORS.actionYellow,
-    borderRadius: RADIUS.button,
-    borderWidth: 1.5,
-    borderBottomWidth: 3,
-    borderColor: COLORS.slateCharcoal,
-    paddingVertical: 8,
-    paddingHorizontal: 11,
-    gap: 5,
-  },
-  leaderboardTitleSmall: {
-    fontSize: 11.5,
-    fontWeight: '900',
     color: COLORS.slateCharcoal,
-    letterSpacing: 0.4,
-    textTransform: 'uppercase',
-  },
-  footer: {
-    alignItems: 'center',
-    paddingTop: 2,
+    opacity: 0.32,
   },
   footerText: {
+    fontFamily: MONO_FONT,
+    fontVariant: ['tabular-nums'],
     fontSize: 11,
-    fontWeight: '500',
+    fontWeight: '600',
     color: COLORS.slateCharcoal,
-    opacity: 0.55,
-    letterSpacing: 1,
+    opacity: 0.52,
+    letterSpacing: 0.6,
   },
 });
 

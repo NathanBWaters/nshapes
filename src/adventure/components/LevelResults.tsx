@@ -42,7 +42,7 @@ import {
   BattleStatTile,
   BattleStatsRow,
 } from './BattleResultsChrome';
-import { COIN_TICK_MS, coinRollAmount, coinRollTicks, coinStartMs, FadeAt, FIGHTER_CHEER_LAG_MS, HeroCoinVault, missesShownMs, ResultStars, revealPayoutMs, rowTurnMs, sealLandMs, TurnOver } from './ResultsMotion';
+import { COIN_TICK_MS, coinRollAmount, coinRollTicks, coinStartMs, FadeAt, FIGHTER_CHEER_LAG_MS, missesShownMs, ResultStars, revealPayoutMs, rowTurnMs, sealLandMs, TurnOver } from './ResultsMotion';
 import { buildAdventureShareUrl } from '../dailySeed';
 import { SocialProfileStorage } from '@/social/profile';
 import { buildAdventureSubmitRequest, extractPaceTrace } from '@/social/pace';
@@ -284,17 +284,7 @@ const LevelResults: React.FC<Props> = ({
     }
     onRetry();
   }, [showFirstSub3RetryNudge, onRetry]);
-  const coinsCount = showBank && !practice && !reduced;
   const rollAmount = coinRollAmount(totalCoins);
-  const coinBreakdownText = useMemo(() => {
-    const parts: string[] = [];
-    if (result.granted.length > 0) {
-      parts.push(result.granted.map(g => `${'★'.repeat(g.star)} +${g.reward.coins}`).join(' · '));
-    }
-    if (result.coinsBanked > 0) parts.push(`Drops +${result.coinsBanked}`);
-    if (result.bountyCoins > 0) parts.push(`Bounties +${result.bountyCoins}`);
-    return parts.join(' · ');
-  }, [result.granted, result.coinsBanked, result.bountyCoins]);
 
   const clearMs = Math.max(100, Math.round(run.elapsedMs));
   const selfTrace = useMemo(() => extractPaceTrace(run), [run]);
@@ -356,19 +346,17 @@ const LevelResults: React.FC<Props> = ({
   const [cheer, setCheer] = useState(reduced || stars === 0);
   const firstRevealed = React.useRef(unlocksRevealed);
   useEffect(() => {
-    if (cheer || coinsCount || !unlocksRevealed) return;
+    if (cheer || !unlocksRevealed) return;
     const t = setTimeout(() => setCheer(true), firstRevealed.current ? starLandMs(stars - 1) + FIGHTER_CHEER_LAG_MS : revealPayoutMs(handoffRows));
     return () => clearTimeout(t);
   }, [unlocksRevealed]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const rollTicks = coinRollTicks(rollAmount);
-  const [paying, setPaying] = useState(false);
   const revealedAtStart = React.useRef(unlocksRevealed);
   useEffect(() => {
     if (!showBank || !unlocksRevealed || practice || reduced) return;
     const t = setTimeout(() => {
       band.cue('coinRoll', { amount: rollAmount });
-      setPaying(true);
     }, revealedAtStart.current ? coinStartMs(stars) : revealPayoutMs(handoffRows));
     return () => clearTimeout(t);
   }, [unlocksRevealed]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -453,6 +441,17 @@ const LevelResults: React.FC<Props> = ({
 
   const scoreTiles = useMemo(
     () => [
+      ...(showBank
+        ? [
+            {
+              key: 'coins',
+              testID: 'results-bank',
+              label: 'COINS',
+              value: `+${totalCoins.toLocaleString('en-US')}¢`,
+              hot: true,
+            },
+          ]
+        : []),
       {
         key: 'dpm',
         testID: 'results-dpm',
@@ -478,7 +477,7 @@ const LevelResults: React.FC<Props> = ({
         hot: run.biggestHit >= 25,
       },
     ],
-    [dpm, newBest, bestDpm, clearMs, run.timeLeft, run.biggestHit]
+    [showBank, totalCoins, dpm, newBest, bestDpm, clearMs, run.timeLeft, run.biggestHit]
   );
 
   const starBreakdownRows = useMemo(
@@ -488,6 +487,9 @@ const LevelResults: React.FC<Props> = ({
         : explainStarBreakdown(level, run, stars).map(row => {
             const starLandAt = starLandMs(row.star - 1);
             const lands = row.earned && row.star <= stars ? starLandAt : missesShownMs(stars);
+            // Earned rows use crisp checkmark circles (zero "✓ Cleared!" / "✓ Knocked out!" noise);
+            // missed rows show only a concise progress fraction (e.g. "0/1") or crisp ✕ icon so goal text never truncates.
+            const missedFrac = !row.earned ? (row.reason.match(/\b(\d+\/\d+)\b/)?.[1] ?? '') : '';
             return {
               key: String(row.star),
               testID: `results-star-row-${row.star}`,
@@ -503,7 +505,7 @@ const LevelResults: React.FC<Props> = ({
                 </View>
               ),
               text: row.goal,
-              badgeText: row.reason,
+              badgeText: missedFrac,
               badgeAnimateAtMs: lands,
               checkTestID: `results-star-check-${row.star}`,
               checkDelayMs: row.star <= stars ? starLandAt : missesShownMs(stars),
@@ -524,17 +526,19 @@ const LevelResults: React.FC<Props> = ({
           accessibilityLabel={`Next: ${formatBattleShort(nextLevel.id)}, ${formatVsFoe(nextFoe.name)}`}
         >
           <View style={st.nextFoe}>
-            <EnemyAvatar enemy={nextFoe} size={40} mood="menacing" lightweight />
+            <EnemyAvatar enemy={nextFoe} size={34} mood="menacing" lightweight />
           </View>
           <View style={{ flex: 1, minWidth: 0 }}>
             <Text style={st.nextLabel} numberOfLines={2}>
               NEXT: {formatBattleShort(nextLevel.id)} · {formatVsFoe(nextFoe.name)}
             </Text>
-            <Text style={st.nextSub} numberOfLines={1}>
-              {nextIsNew ? `New: ${getMechanic(nextLevel.introduces).title}` : `Tap to start ${formatBattleShort(nextLevel.id)}`}
-            </Text>
+            {nextIsNew && (
+              <Text style={st.nextSub} numberOfLines={1}>
+                New: {getMechanic(nextLevel.introduces).title}
+              </Text>
+            )}
           </View>
-          <Icon name="lorc/crossed-swords" size={20} color={INK} />
+          <Icon name="lorc/crossed-swords" size={19} color={INK} />
         </TouchableOpacity>
       ) : (
         <Btn testID="results-retry" label={practice ? 'Practice again' : won ? 'Play again' : 'Try again'} onPress={handleRetryPress} />
@@ -548,11 +552,7 @@ const LevelResults: React.FC<Props> = ({
             variant="secondary"
             icon="lorc/cycle"
             onPress={handleRetryPress}
-            style={
-              stars > 0 && stars < 3
-                ? { flex: 1, ...st.retrySub3Highlight }
-                : { flex: 1 }
-            }
+            style={{ flex: 1 }}
           />
         )}
         {mapUnlocked && (
@@ -629,32 +629,17 @@ const LevelResults: React.FC<Props> = ({
           if (!skipAnim) setSkipAnim(true);
         }}
       >
-        {!practice && <ResultStars stars={stars} size={65} reduced={reduced} darkSocket />}
+        {!practice && <ResultStars stars={stars} size={52} reduced={reduced} darkSocket />}
 
-        {!practice && (
+        {!practice && stars >= 3 && (
           <FadeAt at={missesShownMs(stars)} reduced={reduced}>
             <Text style={st.shards} testID="results-shards">
-              {stars >= 3 ? 'All 3 Stars won!' : stars > 0 ? `${stars} of 3 Stars won` : 'No Stars this time'}
+              All 3 Stars won!
             </Text>
           </FadeAt>
         )}
 
-        {/* Beat 2: Prominent Hero Coin Fountain & Vault directly in the victory showcase */}
-        {showBank && (
-          <View style={st.heroBankWrap} testID="results-bank">
-            <HeroCoinVault
-              total={totalCoins}
-              stars={stars}
-              running={paying}
-              ticks={rollTicks}
-              reduced={reduced || practice}
-              breakdownText={coinBreakdownText}
-              onBell={() => setCheer(true)}
-            />
-          </View>
-        )}
-
-        {/* Beat 3: Competitive Score Strip (Damage / min · Time · Big Hit) + Share / Video / Leaderboard (hidden on 1-1 intro) */}
+        {/* Unified 4-metric Score Strip (+Coins · Damage / min · Time · Big Hit) + quiet Share / Video / Leaderboard */}
         {showHeroScoreStrip && (
           <View style={st.heroScoreBlock} testID="results-hero-score">
             <BattleResultsScoreStrip
@@ -1059,24 +1044,19 @@ const LevelResults: React.FC<Props> = ({
 };
 
 const st = StyleSheet.create({
-  breakdownStarsWrap: { minWidth: 56, flexShrink: 0 },
-  breakdownStars: { fontSize: 13, fontWeight: '900', letterSpacing: 1 },
+  breakdownStarsWrap: { minWidth: 42, flexShrink: 0 },
+  breakdownStars: { fontSize: 12, fontWeight: '900', letterSpacing: 0.5 },
   breakdownStarsOn: { color: '#E0A800' },
   breakdownStarsOff: { color: '#B8B0A4' },
-  retrySub3Highlight: {
-    backgroundColor: '#FEF3C7',
-    borderColor: '#D97706',
-  },
   retryNudgeCard: {
     alignSelf: 'stretch',
-    backgroundColor: '#FFFBEB',
-    borderRadius: 11,
-    borderWidth: 2,
-    borderBottomWidth: 4,
-    borderColor: '#D97706',
-    paddingHorizontal: 11,
-    paddingVertical: 10,
-    gap: 8,
+    backgroundColor: '#FAF6EE',
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#E5D5B5',
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    gap: 6,
   },
   retryNudgeTop: {
     flexDirection: 'row',
@@ -1084,35 +1064,34 @@ const st = StyleSheet.create({
     gap: 8,
   },
   retryNudgeTitle: {
-    fontSize: 13,
+    fontSize: 12.5,
     fontWeight: '900',
     color: INK,
   },
   retryNudgeBody: {
     fontSize: 11.5,
     fontWeight: '700',
-    color: '#78350F',
+    color: '#57534E',
     lineHeight: 16,
-    marginTop: 2,
+    marginTop: 1,
   },
   retryNudgeCta: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
-    backgroundColor: COLORS.actionYellow,
+    backgroundColor: COLORS.canvasWhite,
     borderRadius: 8,
-    borderWidth: 2,
-    borderBottomWidth: 3,
-    borderColor: INK,
-    paddingVertical: 7,
+    borderWidth: 1.5,
+    borderColor: '#C5BCB0',
+    paddingVertical: 6.5,
     paddingHorizontal: 12,
   },
   retryNudgeCtaText: {
-    fontSize: 12.5,
+    fontSize: 12,
     fontWeight: '900',
     color: INK,
-    letterSpacing: 0.4,
+    letterSpacing: 0.3,
   },
   claimRewardsBanner: {
     alignSelf: 'stretch',
@@ -1232,13 +1211,12 @@ const st = StyleSheet.create({
   pathFoundTitle: { color: COLORS.actionYellow, fontWeight: '900', letterSpacing: 2, fontSize: 11 },
   pathFoundText: { color: COLORS.canvasWhite, fontWeight: '700', fontSize: 13 },
   shards: { fontSize: 12, fontWeight: '800', color: '#E9DFD2', opacity: 0.9, marginTop: -2, fontVariant: ['tabular-nums'] },
-  heroBankWrap: { alignSelf: 'stretch', marginTop: 2 },
-  heroScoreBlock: { alignSelf: 'stretch', gap: 6, marginTop: 4 },
-  footerRow: { flexDirection: 'row', gap: 8, alignSelf: 'stretch', maxWidth: 440, width: '100%' },
-  nextBtn: { alignSelf: 'stretch', maxWidth: 440, width: '100%', flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: COLORS.actionYellow, borderWidth: 2, borderBottomWidth: 5, borderColor: INK, borderRadius: 12, paddingVertical: 7, paddingHorizontal: 10 },
-  nextFoe: { width: 46, height: 46, borderRadius: 23, borderWidth: 2, borderColor: INK, backgroundColor: COLORS.canvasWhite, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
-  nextLabel: { flexShrink: 1, fontWeight: '900', fontSize: 16, letterSpacing: 0.5, color: INK, textTransform: 'uppercase' },
-  nextSub: { flexShrink: 1, fontSize: 12, fontWeight: '700', color: INK },
+  heroScoreBlock: { alignSelf: 'stretch', gap: 5, marginTop: 3 },
+  footerRow: { flexDirection: 'row', gap: 7, alignSelf: 'stretch', maxWidth: 440, width: '100%' },
+  nextBtn: { alignSelf: 'stretch', maxWidth: 440, width: '100%', flexDirection: 'row', alignItems: 'center', gap: 9, backgroundColor: COLORS.actionYellow, borderWidth: 2, borderBottomWidth: 4, borderColor: INK, borderRadius: 11, paddingVertical: 6.5, paddingHorizontal: 10 },
+  nextFoe: { width: 38, height: 38, borderRadius: 19, borderWidth: 1.5, borderColor: INK, backgroundColor: COLORS.canvasWhite, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  nextLabel: { flexShrink: 1, fontWeight: '900', fontSize: 14.5, letterSpacing: 0.4, color: INK, textTransform: 'uppercase' },
+  nextSub: { flexShrink: 1, fontSize: 11.5, fontWeight: '700', color: INK, opacity: 0.85 },
 });
 
 export default LevelResults;

@@ -18,9 +18,10 @@
  * Also exports `<PauseAudioPills>` (`pause-toggle-music`, `pause-toggle-sfx`,
  * `pause-toggle-haptics`, `"All Settings"`) for 1-line drop-in inside AdventureRun Pause & Camp.
  */
-import React, { useCallback, useContext, useEffect, useState } from 'react';
+import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Linking,
+  PanResponder,
   Platform,
   ScrollView,
   StyleSheet,
@@ -28,6 +29,7 @@ import {
   TextInput,
   TouchableOpacity,
   View,
+  type LayoutChangeEvent,
 } from 'react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import type { Card as CardType } from '@/types';
@@ -40,7 +42,6 @@ import { KEY_PRIORITY, useKeyboardNav } from '@/hooks/useKeyboardNav';
 import { setMusicEnabled, setSfxOverride, unlockAudio } from '@/audio';
 import {
   AudioConfigStore,
-  FACTORY_AUDIO_CONFIG,
   SONG_CATALOG,
   SONG_IDS,
   useAudioConfig,
@@ -85,7 +86,122 @@ import KeybindingSheet from './KeybindingSheet';
 import { MotionModal } from './MotionModal';
 import { useModalMotion } from './ScreenTransition';
 import { SongSwitcherPill } from './SongSwitcherPill';
-import { AudioSlider, AudioStudioSheet } from './audio-studio';
+import { AudioStudioSheet } from './audio-studio';
+
+const snapVolumeStep = (val: number, step = 0.05): number => {
+  const clamped = Math.max(0, Math.min(1, val));
+  const snapped = Math.round(clamped / step) * step;
+  return Number(Math.max(0, Math.min(1, snapped)).toFixed(2));
+};
+
+const SettingsVolumeRow: React.FC<{
+  label: string;
+  value: number;
+  disabled?: boolean;
+  onChange: (val: number) => void;
+  testID: string;
+}> = ({ label, value, disabled = false, onChange, testID }) => {
+  const trackWidthRef = useRef(180);
+  const trackXRef = useRef(0);
+  const trackViewRef = useRef<View>(null);
+  const ratio = Math.max(0, Math.min(1, value));
+  const pctText = `${Math.round(ratio * 100)}%`;
+
+  const commitRatio = useCallback(
+    (r: number) => {
+      if (disabled) return;
+      const next = snapVolumeStep(r);
+      if (Math.abs(next - value) > 1e-6) onChange(next);
+    },
+    [disabled, onChange, value]
+  );
+
+  const panResponder = useMemo(
+    () =>
+      PanResponder.create({
+        onStartShouldSetPanResponder: () => !disabled,
+        onMoveShouldSetPanResponder: () => !disabled,
+        onPanResponderGrant: (evt) => {
+          const { locationX, pageX } = evt.nativeEvent;
+          if (trackViewRef.current && typeof trackViewRef.current.measureInWindow === 'function') {
+            trackViewRef.current.measureInWindow((x, _y, w) => {
+              if (w > 0) {
+                trackXRef.current = x;
+                trackWidthRef.current = w;
+                commitRatio((pageX - x) / w);
+              } else {
+                commitRatio(locationX / Math.max(1, trackWidthRef.current));
+              }
+            });
+          } else {
+            commitRatio(locationX / Math.max(1, trackWidthRef.current));
+          }
+        },
+        onPanResponderMove: (evt) => {
+          const w = Math.max(1, trackWidthRef.current);
+          commitRatio((evt.nativeEvent.pageX - trackXRef.current) / w);
+        },
+      }),
+    [commitRatio, disabled]
+  );
+
+  const handleLayout = (e: LayoutChangeEvent) => {
+    trackWidthRef.current = Math.max(1, e.nativeEvent.layout.width);
+  };
+
+  return (
+    <View style={[styles.slimVolRow, disabled && styles.slimVolDisabled]} testID={testID}>
+      <Text style={styles.slimVolLabel} numberOfLines={1}>
+        {label}
+      </Text>
+      <TouchableOpacity
+        testID={`${testID}-dec`}
+        onPress={() => !disabled && onChange(snapVolumeStep(value - 0.05))}
+        disabled={disabled}
+        hitSlop={{ top: 9, bottom: 9, left: 6, right: 6 }}
+        style={styles.slimNudgeBtn}
+        accessibilityRole="button"
+        accessibilityLabel={`Decrease ${label} Volume`}
+      >
+        <Text style={styles.slimNudgeText}>−</Text>
+      </TouchableOpacity>
+
+      <View
+        ref={trackViewRef}
+        onLayout={handleLayout}
+        style={styles.slimTrackTouch}
+        accessibilityRole="adjustable"
+        accessibilityLabel={`${label} Volume`}
+        accessibilityValue={{ min: 0, max: 100, now: Math.round(ratio * 100), text: pctText }}
+        {...panResponder.panHandlers}
+      >
+        <View style={styles.slimTrackRail}>
+          <View style={[styles.slimTrackFill, { width: `${Math.round(ratio * 1000) / 10}%` }]} />
+        </View>
+        <View
+          pointerEvents="none"
+          style={[styles.slimThumb, { left: `${Math.round(ratio * 1000) / 10}%` }]}
+        />
+      </View>
+
+      <TouchableOpacity
+        testID={`${testID}-inc`}
+        onPress={() => !disabled && onChange(snapVolumeStep(value + 0.05))}
+        disabled={disabled}
+        hitSlop={{ top: 9, bottom: 9, left: 6, right: 6 }}
+        style={styles.slimNudgeBtn}
+        accessibilityRole="button"
+        accessibilityLabel={`Increase ${label} Volume`}
+      >
+        <Text style={styles.slimNudgeText}>+</Text>
+      </TouchableOpacity>
+
+      <Text testID={`${testID}-value`} style={styles.slimVolValue}>
+        {pctText}
+      </Text>
+    </View>
+  );
+};
 
 /** True whenever `react-native-svg` default export is a valid React element type (always true at runtime; guards legacy Jest mocks). */
 const CAN_RENDER_LIVE_SVG_CARD =
@@ -498,153 +614,141 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
               bounces={false}
             >
               {/* ─── Audio & Touch ─── */}
-              <Text style={styles.groupHeading}>AUDIO &amp; TOUCH</Text>
+              <Text style={[styles.groupHeading, styles.groupHeadingFirst]}>AUDIO &amp; TOUCH</Text>
 
-              <View style={styles.settingRow}>
-                <View style={styles.settingLabel}>
-                  <Icon name="delapouite/harp" size={20} color={COLORS.slateCharcoal} noShadow />
-                  <Text style={styles.settingText}>Music</Text>
-                </View>
+              <View style={styles.quickToggleGrid}>
                 <TouchableOpacity
                   testID="options-music-toggle"
+                  hitSlop={{ top: 4, bottom: 4, left: 2, right: 2 }}
                   accessibilityRole="button"
                   accessibilityState={{ checked: musicEnabled }}
+                  accessibilityLabel={`Music ${musicEnabled ? 'on' : 'off'}`}
                   style={[
-                    styles.toggleButton,
+                    styles.quickToggleChip,
                     musicEnabled ? styles.toggleButtonOn : styles.toggleButtonOff,
                   ]}
                   onPress={handleToggleMusic}
                 >
+                  <Icon
+                    name="delapouite/harp"
+                    size={15}
+                    color={musicEnabled ? COLORS.canvasWhite : COLORS.slateCharcoal}
+                    noShadow
+                  />
                   <Text
                     style={[
-                      styles.toggleButtonText,
+                      styles.quickToggleLabel,
                       musicEnabled ? styles.toggleTextOn : styles.toggleTextOff,
                     ]}
+                    numberOfLines={1}
                   >
-                    {musicEnabled ? 'ON' : 'OFF'}
+                    Music
                   </Text>
                 </TouchableOpacity>
-              </View>
 
-              <View style={styles.settingRow}>
-                <View style={styles.settingLabel}>
-                  <Icon name="delapouite/sound-on" size={20} color={COLORS.slateCharcoal} noShadow />
-                  <Text style={styles.settingText}>Sound Effects</Text>
-                </View>
                 <TouchableOpacity
                   testID="options-sfx-toggle"
+                  hitSlop={{ top: 4, bottom: 4, left: 2, right: 2 }}
                   accessibilityRole="button"
                   accessibilityState={{ checked: soundEnabled }}
+                  accessibilityLabel={`Sound Effects ${soundEnabled ? 'on' : 'off'}`}
                   style={[
-                    styles.toggleButton,
+                    styles.quickToggleChip,
                     soundEnabled ? styles.toggleButtonOn : styles.toggleButtonOff,
                   ]}
                   onPress={handleToggleSfx}
                 >
+                  <Icon
+                    name="delapouite/sound-on"
+                    size={15}
+                    color={soundEnabled ? COLORS.canvasWhite : COLORS.slateCharcoal}
+                    noShadow
+                  />
                   <Text
                     style={[
-                      styles.toggleButtonText,
+                      styles.quickToggleLabel,
                       soundEnabled ? styles.toggleTextOn : styles.toggleTextOff,
                     ]}
+                    numberOfLines={1}
                   >
-                    {soundEnabled ? 'ON' : 'OFF'}
+                    SFX
                   </Text>
                 </TouchableOpacity>
-              </View>
 
-              <View style={styles.settingRow}>
-                <View style={styles.settingLabel}>
-                  <Icon name="lorc/echo-ripples" size={20} color={COLORS.slateCharcoal} noShadow />
-                  <View style={styles.labelCol}>
-                    <Text style={styles.settingText}>Haptics</Text>
-                    <Text style={styles.settingSubtext}>Impact vibration on supported devices</Text>
-                  </View>
-                </View>
                 <TouchableOpacity
                   testID="options-haptics-toggle"
+                  hitSlop={{ top: 4, bottom: 4, left: 2, right: 2 }}
                   accessibilityRole="button"
                   accessibilityState={{ checked: hapticsEnabled }}
+                  accessibilityLabel={`Haptics ${hapticsEnabled ? 'on' : 'off'}`}
                   style={[
-                    styles.toggleButton,
+                    styles.quickToggleChip,
                     hapticsEnabled ? styles.toggleButtonOn : styles.toggleButtonOff,
                   ]}
                   onPress={handleToggleHaptics}
                 >
+                  <Icon
+                    name="lorc/echo-ripples"
+                    size={15}
+                    color={hapticsEnabled ? COLORS.canvasWhite : COLORS.slateCharcoal}
+                    noShadow
+                  />
                   <Text
                     style={[
-                      styles.toggleButtonText,
+                      styles.quickToggleLabel,
                       hapticsEnabled ? styles.toggleTextOn : styles.toggleTextOff,
                     ]}
+                    numberOfLines={1}
                   >
-                    {hapticsEnabled ? 'ON' : 'OFF'}
+                    Haptics
                   </Text>
                 </TouchableOpacity>
               </View>
 
-              {/* Inline Player Volume Sliders */}
-              <View style={styles.volumeBox} testID="options-volume-sliders">
-                <AudioSlider
+              {/* Slim borderless Volume Sliders */}
+              <View style={styles.volumeSection} testID="options-volume-sliders">
+                <SettingsVolumeRow
                   testID="options-vol-master"
-                  compact
-                  label="Master Volume"
+                  label="Master"
                   value={audioSnap.draft.volumes.master}
-                  min={0}
-                  max={1}
-                  step={0.05}
-                  defaultValue={FACTORY_AUDIO_CONFIG.volumes.master}
-                  format={(v) => `${Math.round(v * 100)}%`}
                   onChange={(v) => AudioConfigStore.setVolume('master', v, { persist: true })}
                 />
-                <AudioSlider
+                <SettingsVolumeRow
                   testID="options-vol-music"
-                  compact
-                  label="Music Volume"
+                  label="Music"
                   value={audioSnap.draft.volumes.music}
-                  min={0}
-                  max={1}
-                  step={0.05}
                   disabled={!musicEnabled}
-                  defaultValue={FACTORY_AUDIO_CONFIG.volumes.music}
-                  format={(v) => `${Math.round(v * 100)}%`}
                   onChange={(v) => AudioConfigStore.setVolume('music', v, { persist: true })}
                 />
-                <AudioSlider
+                <SettingsVolumeRow
                   testID="options-vol-sfx"
-                  compact
-                  label="Sound Effects Volume"
+                  label="SFX"
                   value={audioSnap.draft.volumes.sfx}
-                  min={0}
-                  max={1}
-                  step={0.05}
                   disabled={!soundEnabled}
-                  defaultValue={FACTORY_AUDIO_CONFIG.volumes.sfx}
-                  format={(v) => `${Math.round(v * 100)}%`}
                   onChange={(v) => AudioConfigStore.setVolume('sfx', v, { persist: true })}
                 />
-                <AudioSlider
+                <SettingsVolumeRow
                   testID="options-vol-ambience"
-                  compact
-                  label="Ambience Volume"
+                  label="Ambience"
                   value={audioSnap.draft.volumes.ambience}
-                  min={0}
-                  max={1}
-                  step={0.05}
                   disabled={!musicEnabled && !soundEnabled}
-                  defaultValue={FACTORY_AUDIO_CONFIG.volumes.ambience}
-                  format={(v) => `${Math.round(v * 100)}%`}
                   onChange={(v) => AudioConfigStore.setVolume('ambience', v, { persist: true })}
                 />
               </View>
 
-              {/* Soundtrack Selector & Synthwave Groove Toggles */}
-              <View style={styles.soundtrackBox} testID="settings-soundtrack-section">
+              {/* Compact Horizontal Soundtrack Strip */}
+              <View style={styles.soundtrackSection} testID="settings-soundtrack-section">
                 <View style={styles.soundtrackHeader}>
-                  <Icon name="delapouite/harp" size={16} color={COLORS.slateCharcoal} noShadow />
+                  <Icon name="delapouite/harp" size={14} color={COLORS.slateCharcoal} noShadow />
                   <Text style={styles.soundtrackHeading} numberOfLines={1}>
                     SOUNDTRACK
                   </Text>
                 </View>
-                <View style={styles.soundtrackList}>
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={styles.soundtrackChipRow}
+                >
                   {SONG_IDS.map((id) => {
                     const meta = SONG_CATALOG[id];
                     const selected = audioSnap.draft.soundtrack.activeSong === id;
@@ -656,133 +760,41 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
                         accessibilityState={{ selected }}
                         accessibilityLabel={`${meta.title}, ${meta.bpm} BPM, ${meta.genre}`}
                         onPress={() => handleSelectSong(id)}
-                        style={[styles.songRow, selected && styles.songRowSelected]}
+                        style={[styles.songChip, selected && styles.songChipSelected]}
                       >
-                        <View style={[styles.songDot, { backgroundColor: meta.accentHex }]} />
-                        <View style={styles.songInfoCol}>
-                          <Text style={styles.songRowTitle} numberOfLines={1}>
-                            {meta.title}
-                          </Text>
-                          <Text style={styles.songRowMeta} numberOfLines={1}>
-                            {`${meta.bpm} BPM · ${meta.genre}`}
-                          </Text>
-                        </View>
-                        {selected ? (
-                          <View style={styles.songCheckBadge}>
-                            <Icon name="lorc/checked-shield" size={14} color={COLORS.canvasWhite} noShadow />
-                          </View>
-                        ) : null}
+                        <View
+                          style={[
+                            styles.songDot,
+                            { backgroundColor: meta.accentHex },
+                            selected && styles.songDotSelected,
+                          ]}
+                        />
+                        <Text
+                          style={[styles.songChipTitle, selected && styles.songChipTitleSelected]}
+                          numberOfLines={1}
+                        >
+                          {meta.title}
+                        </Text>
                       </TouchableOpacity>
                     );
                   })}
-                </View>
+                </ScrollView>
               </View>
 
-              <View style={styles.settingRow}>
-                <View style={styles.settingLabel}>
-                  <Icon name="skoll/sound-waves" size={20} color={COLORS.slateCharcoal} noShadow />
-                  <View style={styles.labelCol}>
-                    <Text style={styles.settingText}>Dynamic Pitch Shifts</Text>
-                    <Text style={styles.settingSubtext}>
-                      Lift song key during intense streaks &amp; evolutions
-                    </Text>
-                  </View>
-                </View>
-                <TouchableOpacity
-                  testID="settings-toggle-pitch-shift"
-                  accessibilityRole="switch"
-                  accessibilityState={{ checked: audioSnap.draft.soundtrack.dynamicPitchShift }}
-                  style={[
-                    styles.toggleButton,
-                    audioSnap.draft.soundtrack.dynamicPitchShift
-                      ? styles.toggleButtonOn
-                      : styles.toggleButtonOff,
-                  ]}
-                  onPress={handleTogglePitchShift}
-                >
-                  <Text
-                    style={[
-                      styles.toggleButtonText,
-                      audioSnap.draft.soundtrack.dynamicPitchShift
-                        ? styles.toggleTextOn
-                        : styles.toggleTextOff,
-                    ]}
-                  >
-                    {audioSnap.draft.soundtrack.dynamicPitchShift ? 'ON' : 'OFF'}
-                  </Text>
-                </TouchableOpacity>
-              </View>
-
-              <View style={styles.settingRow}>
-                <View style={styles.settingLabel}>
-                  <Icon name="delapouite/drum" size={20} color={COLORS.slateCharcoal} noShadow />
-                  <View style={styles.labelCol}>
-                    <Text style={styles.settingText}>Overworld Light Snare</Text>
-                    <Text style={styles.settingSubtext}>
-                      Soft brush snare on beats 2 &amp; 4 in calm screens
-                    </Text>
-                  </View>
-                </View>
-                <TouchableOpacity
-                  testID="settings-toggle-overworld-snare"
-                  accessibilityRole="switch"
-                  accessibilityState={{ checked: audioSnap.draft.soundtrack.overworldLightSnare }}
-                  style={[
-                    styles.toggleButton,
-                    audioSnap.draft.soundtrack.overworldLightSnare
-                      ? styles.toggleButtonOn
-                      : styles.toggleButtonOff,
-                  ]}
-                  onPress={handleToggleOverworldSnare}
-                >
-                  <Text
-                    style={[
-                      styles.toggleButtonText,
-                      audioSnap.draft.soundtrack.overworldLightSnare
-                        ? styles.toggleTextOn
-                        : styles.toggleTextOff,
-                    ]}
-                  >
-                    {audioSnap.draft.soundtrack.overworldLightSnare ? 'ON' : 'OFF'}
-                  </Text>
-                </TouchableOpacity>
-              </View>
-
-              <View style={styles.settingRow}>
-                <View style={styles.settingLabel}>
-                  <Icon name="skoll/sound-waves" size={20} color={COLORS.slateCharcoal} noShadow />
-                  <View style={styles.labelCol}>
-                    <Text style={styles.settingText}>Audio Studio &amp; Mixer</Text>
-                    <Text style={styles.settingSubtext}>
-                      {audioSnap.modifiedSections.length > 0
-                        ? `${audioSnap.modifiedSections.length} customized section${audioSnap.modifiedSections.length === 1 ? '' : 's'} · tune every sound, weapon, track & JSON`
-                        : 'Tune volumes, EQ, worlds, weapons, statuses, synths & JSON'}
-                    </Text>
-                  </View>
-                </View>
-                <TouchableOpacity
-                  testID="options-audio-studio"
-                  accessibilityRole="button"
-                  style={[styles.toggleButton, styles.studioLaunchButton]}
-                  onPress={() => setShowAudioStudio(true)}
-                >
-                  <Text style={styles.studioLaunchText}>MIXER</Text>
-                </TouchableOpacity>
-              </View>
-
-              {/* ─── Visual Comfort & Motion ─── */}
+              {/* ─── Visual Comfort & Accessibility (surfaced above the fold!) ─── */}
+              <View style={styles.sectionDivider} />
               <Text style={styles.groupHeading}>VISUAL COMFORT</Text>
 
               <View style={styles.settingRow}>
                 <View style={styles.settingLabel}>
-                  <Icon name="delapouite/sparkles" size={20} color={COLORS.slateCharcoal} noShadow />
+                  <Icon name="delapouite/sparkles" size={18} color={COLORS.slateCharcoal} noShadow />
                   <View style={styles.labelCol}>
                     <Text style={styles.settingText}>Fight Effects</Text>
-                    <Text style={styles.settingSubtext}>
-                      {osReducedMotion
-                        ? 'OS Reduced Motion detected — calm visuals stay active'
-                        : 'Combat bursts, card throws & animated flourishes'}
-                    </Text>
+                    {osReducedMotion && (
+                      <Text style={styles.settingSubtext}>
+                        OS Reduced Motion detected — calm visuals stay active
+                      </Text>
+                    )}
                   </View>
                 </View>
                 <TouchableOpacity
@@ -806,71 +818,70 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
                 </TouchableOpacity>
               </View>
 
-              <View style={styles.settingRow}>
-                <View style={styles.settingLabel}>
-                  <Icon name="lorc/big-wave" size={20} color={COLORS.slateCharcoal} noShadow />
-                  <View style={styles.labelCol}>
-                    <Text style={styles.settingText}>Screen Shake</Text>
-                    <Text style={styles.settingSubtext}>Camera punch on big hits &amp; parries</Text>
-                  </View>
-                </View>
+              <View style={styles.comfortChipsRow}>
                 <TouchableOpacity
                   testID="options-shake-toggle"
+                  hitSlop={{ top: 5, bottom: 5, left: 2, right: 2 }}
                   accessibilityRole="button"
                   accessibilityState={{ checked: shakeEnabled }}
+                  accessibilityLabel={`Screen Shake ${shakeEnabled ? 'on' : 'off'}`}
                   style={[
-                    styles.toggleButton,
+                    styles.comfortHalfChip,
                     shakeEnabled ? styles.toggleButtonOn : styles.toggleButtonOff,
                   ]}
                   onPress={handleToggleShake}
                 >
+                  <Icon
+                    name="lorc/big-wave"
+                    size={15}
+                    color={shakeEnabled ? COLORS.canvasWhite : COLORS.slateCharcoal}
+                    noShadow
+                  />
                   <Text
                     style={[
-                      styles.toggleButtonText,
+                      styles.quickToggleLabel,
                       shakeEnabled ? styles.toggleTextOn : styles.toggleTextOff,
                     ]}
+                    numberOfLines={1}
                   >
-                    {shakeEnabled ? 'ON' : 'OFF'}
+                    Shake {shakeEnabled ? 'ON' : 'OFF'}
                   </Text>
                 </TouchableOpacity>
-              </View>
 
-              <View style={styles.settingRow}>
-                <View style={styles.settingLabel}>
-                  <Icon name="lorc/sun" size={20} color={COLORS.slateCharcoal} noShadow />
-                  <View style={styles.labelCol}>
-                    <Text style={styles.settingText}>Screen Flash</Text>
-                    <Text style={styles.settingSubtext}>Brief impact &amp; evolution edge flashes</Text>
-                  </View>
-                </View>
                 <TouchableOpacity
                   testID="options-flash-toggle"
+                  hitSlop={{ top: 5, bottom: 5, left: 2, right: 2 }}
                   accessibilityRole="button"
                   accessibilityState={{ checked: flashEnabled }}
+                  accessibilityLabel={`Screen Flash ${flashEnabled ? 'on' : 'off'}`}
                   style={[
-                    styles.toggleButton,
+                    styles.comfortHalfChip,
                     flashEnabled ? styles.toggleButtonOn : styles.toggleButtonOff,
                   ]}
                   onPress={handleToggleFlash}
                 >
+                  <Icon
+                    name="lorc/sun"
+                    size={15}
+                    color={flashEnabled ? COLORS.canvasWhite : COLORS.slateCharcoal}
+                    noShadow
+                  />
                   <Text
                     style={[
-                      styles.toggleButtonText,
+                      styles.quickToggleLabel,
                       flashEnabled ? styles.toggleTextOn : styles.toggleTextOff,
                     ]}
+                    numberOfLines={1}
                   >
-                    {flashEnabled ? 'ON' : 'OFF'}
+                    Flash {flashEnabled ? 'ON' : 'OFF'}
                   </Text>
                 </TouchableOpacity>
               </View>
 
-              {/* ─── Readability & Colorblind Live Preview ─── */}
-              <Text style={styles.groupHeading}>READABILITY &amp; ACCESSIBILITY</Text>
-
               <View style={styles.colorblindBlock}>
                 <View style={styles.settingRowNoBorder}>
                   <View style={styles.settingLabel}>
-                    <Icon name="lorc/spectacles" size={20} color={COLORS.slateCharcoal} noShadow />
+                    <Icon name="lorc/spectacles" size={18} color={COLORS.slateCharcoal} noShadow />
                     <View style={styles.labelCol}>
                       <Text style={styles.settingText}>Colorblind Mode</Text>
                       <Text style={styles.settingSubtext}>
@@ -948,7 +959,7 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
 
               <View style={styles.settingRow}>
                 <View style={styles.settingLabel}>
-                  <Icon name="lorc/open-book" size={20} color={COLORS.slateCharcoal} noShadow />
+                  <Icon name="lorc/open-book" size={18} color={COLORS.slateCharcoal} noShadow />
                   <View style={styles.labelCol}>
                     <Text style={styles.settingText}>Text Size</Text>
                     <Text
@@ -999,6 +1010,101 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
                     </Text>
                   </TouchableOpacity>
                 </View>
+              </View>
+
+              {/* ─── Advanced Audio & Mixer ─── */}
+              <Text style={styles.groupHeading}>AUDIO MIXER</Text>
+
+              <View style={styles.settingRow}>
+                <View style={styles.settingLabel}>
+                  <Icon name="skoll/sound-waves" size={18} color={COLORS.slateCharcoal} noShadow />
+                  <View style={styles.labelCol}>
+                    <Text style={styles.settingText}>Dynamic Pitch Shifts</Text>
+                    <Text style={styles.settingSubtext}>
+                      Lift key during hot streaks &amp; evolutions
+                    </Text>
+                  </View>
+                </View>
+                <TouchableOpacity
+                  testID="settings-toggle-pitch-shift"
+                  accessibilityRole="switch"
+                  accessibilityState={{ checked: audioSnap.draft.soundtrack.dynamicPitchShift }}
+                  style={[
+                    styles.toggleButton,
+                    audioSnap.draft.soundtrack.dynamicPitchShift
+                      ? styles.toggleButtonOn
+                      : styles.toggleButtonOff,
+                  ]}
+                  onPress={handleTogglePitchShift}
+                >
+                  <Text
+                    style={[
+                      styles.toggleButtonText,
+                      audioSnap.draft.soundtrack.dynamicPitchShift
+                        ? styles.toggleTextOn
+                        : styles.toggleTextOff,
+                    ]}
+                  >
+                    {audioSnap.draft.soundtrack.dynamicPitchShift ? 'ON' : 'OFF'}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+
+              <View style={styles.settingRow}>
+                <View style={styles.settingLabel}>
+                  <Icon name="delapouite/drum" size={18} color={COLORS.slateCharcoal} noShadow />
+                  <View style={styles.labelCol}>
+                    <Text style={styles.settingText}>Overworld Light Snare</Text>
+                    <Text style={styles.settingSubtext}>
+                      Soft brush snare on calm screens
+                    </Text>
+                  </View>
+                </View>
+                <TouchableOpacity
+                  testID="settings-toggle-overworld-snare"
+                  accessibilityRole="switch"
+                  accessibilityState={{ checked: audioSnap.draft.soundtrack.overworldLightSnare }}
+                  style={[
+                    styles.toggleButton,
+                    audioSnap.draft.soundtrack.overworldLightSnare
+                      ? styles.toggleButtonOn
+                      : styles.toggleButtonOff,
+                  ]}
+                  onPress={handleToggleOverworldSnare}
+                >
+                  <Text
+                    style={[
+                      styles.toggleButtonText,
+                      audioSnap.draft.soundtrack.overworldLightSnare
+                        ? styles.toggleTextOn
+                        : styles.toggleTextOff,
+                    ]}
+                  >
+                    {audioSnap.draft.soundtrack.overworldLightSnare ? 'ON' : 'OFF'}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+
+              <View style={styles.settingRow}>
+                <View style={styles.settingLabel}>
+                  <Icon name="skoll/sound-waves" size={18} color={COLORS.slateCharcoal} noShadow />
+                  <View style={styles.labelCol}>
+                    <Text style={styles.settingText}>Audio Studio &amp; Mixer</Text>
+                    <Text style={styles.settingSubtext}>
+                      {audioSnap.modifiedSections.length > 0
+                        ? `${audioSnap.modifiedSections.length} customized section${audioSnap.modifiedSections.length === 1 ? '' : 's'}`
+                        : 'EQ, synths, tracks & JSON export'}
+                    </Text>
+                  </View>
+                </View>
+                <TouchableOpacity
+                  testID="options-audio-studio"
+                  accessibilityRole="button"
+                  style={[styles.toggleButton, styles.studioLaunchButton]}
+                  onPress={() => setShowAudioStudio(true)}
+                >
+                  <Text style={styles.studioLaunchText}>MIXER</Text>
+                </TouchableOpacity>
               </View>
 
               {/* ─── Controls & Walkthrough ─── */}
@@ -1683,10 +1789,11 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   headerText: {
+    fontFamily: DISPLAY_FONT,
     flexShrink: 1,
     color: COLORS.canvasWhite,
     fontSize: 17,
-    fontWeight: '800',
+    fontWeight: '900',
     letterSpacing: 1,
   },
   closeButton: {
@@ -1702,127 +1809,214 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
   },
   groupHeading: {
+    fontFamily: DISPLAY_FONT,
     fontSize: 11,
     fontWeight: '900',
     letterSpacing: 1.1,
     color: COLORS.tealSurface,
-    marginTop: 10,
-    marginBottom: 4,
+    marginTop: 9,
+    marginBottom: 5,
+  },
+  groupHeadingFirst: {
+    marginTop: 0,
+  },
+  sectionDivider: {
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: 'rgba(56, 56, 56, 0.14)',
+    marginTop: 7,
+  },
+  quickToggleGrid: {
+    flexDirection: 'row',
+    gap: 8,
+    marginBottom: 6,
+  },
+  quickToggleChip: {
+    flex: 1,
+    minHeight: 36,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    borderRadius: 10,
+    paddingHorizontal: 8,
+    paddingVertical: 6,
+  },
+  quickToggleLabel: {
+    flexShrink: 1,
+    fontFamily: BODY_FONT,
+    fontSize: 12.5,
+    fontWeight: '800',
+  },
+  volumeSection: {
+    paddingVertical: 1,
+    gap: 2,
+  },
+  slimVolRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    height: 26,
+  },
+  slimVolDisabled: {
+    opacity: 0.42,
+  },
+  slimVolLabel: {
+    width: 64,
+    fontFamily: BODY_FONT,
+    fontSize: 12,
+    fontWeight: '700',
+    color: COLORS.slateCharcoal,
+  },
+  slimNudgeBtn: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: COLORS.paperBeige,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  slimNudgeText: {
+    fontFamily: MONO_FONT,
+    fontSize: 13,
+    fontWeight: '900',
+    color: COLORS.slateCharcoal,
+    lineHeight: 15,
+  },
+  slimTrackTouch: {
+    flex: 1,
+    height: 28,
+    justifyContent: 'center',
+    position: 'relative',
+  },
+  slimTrackRail: {
+    height: 5,
+    borderRadius: 3,
+    backgroundColor: '#E6DFD5',
+    overflow: 'hidden',
+  },
+  slimTrackFill: {
+    height: '100%',
+    backgroundColor: COLORS.tealSurface,
+    borderRadius: 3,
+  },
+  slimThumb: {
+    position: 'absolute',
+    width: 14,
+    height: 14,
+    marginLeft: -7,
+    borderRadius: 7,
+    backgroundColor: COLORS.canvasWhite,
+    borderWidth: 2,
+    borderColor: COLORS.tealSurface,
+  },
+  slimVolValue: {
+    width: 38,
+    textAlign: 'right',
+    fontFamily: MONO_FONT,
+    fontVariant: ['tabular-nums'],
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: COLORS.slateCharcoal,
+  },
+  soundtrackSection: {
+    marginTop: 6,
+    gap: 4,
+  },
+  soundtrackHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  soundtrackHeading: {
+    flexShrink: 1,
+    fontFamily: DISPLAY_FONT,
+    fontSize: 11,
+    fontWeight: '900',
+    letterSpacing: 0.9,
+    color: COLORS.slateCharcoal,
+    opacity: 0.72,
+  },
+  soundtrackChipRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingVertical: 1,
+  },
+  songChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    minHeight: 32,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+    backgroundColor: COLORS.paperBeige,
+  },
+  songChipSelected: {
+    backgroundColor: COLORS.tealSurface,
+  },
+  songDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    flexShrink: 0,
+  },
+  songDotSelected: {
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.8)',
+  },
+  songChipTitle: {
+    flexShrink: 1,
+    fontFamily: BODY_FONT,
+    fontSize: 12,
+    fontWeight: '800',
+    color: COLORS.deepOnyx,
+  },
+  songChipTitleSelected: {
+    color: COLORS.canvasWhite,
+  },
+  comfortChipsRow: {
+    flexDirection: 'row',
+    gap: 8,
+    paddingVertical: 5,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: 'rgba(56, 56, 56, 0.12)',
+  },
+  comfortHalfChip: {
+    flex: 1,
+    minHeight: 34,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
   },
   settingRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     gap: 10,
-    paddingVertical: 8,
-    borderBottomWidth: 1,
-    borderBottomColor: COLORS.paperBeige,
+    paddingVertical: 5,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: 'rgba(56, 56, 56, 0.12)',
   },
   settingRowNoBorder: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     gap: 10,
-    paddingVertical: 6,
-  },
-  volumeBox: {
-    backgroundColor: COLORS.paperBeige,
-    borderRadius: 10,
-    borderWidth: 1.5,
-    borderColor: '#D4CCC0',
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    marginVertical: 4,
-    gap: 2,
-  },
-  soundtrackBox: {
-    backgroundColor: COLORS.paperBeige,
-    borderRadius: 10,
-    borderWidth: 1.5,
-    borderColor: '#D4CCC0',
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-    marginVertical: 4,
-    gap: 6,
-  },
-  soundtrackHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  soundtrackHeading: {
-    flexShrink: 1,
-    fontFamily: DISPLAY_FONT,
-    fontSize: 11.5,
-    fontWeight: '900',
-    letterSpacing: 0.9,
-    color: COLORS.slateCharcoal,
-  },
-  soundtrackList: {
-    gap: 5,
-  },
-  songRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    minHeight: 44,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 8,
-    backgroundColor: COLORS.canvasWhite,
-    borderWidth: 1.5,
-    borderColor: '#D4CCC0',
-  },
-  songRowSelected: {
-    backgroundColor: '#F0FDFA',
-    borderColor: COLORS.tealSurface,
-    borderWidth: 2,
-  },
-  songDot: {
-    width: 10,
-    height: 10,
-    borderRadius: 5,
-    borderWidth: 1,
-    borderColor: COLORS.slateCharcoal,
-    flexShrink: 0,
-  },
-  songInfoCol: {
-    flex: 1,
-    minWidth: 0,
-  },
-  songRowTitle: {
-    flexShrink: 1,
-    fontFamily: BODY_FONT,
-    fontSize: 13.5,
-    fontWeight: '800',
-    color: COLORS.deepOnyx,
-  },
-  songRowMeta: {
-    flexShrink: 1,
-    fontFamily: MONO_FONT,
-    fontVariant: ['tabular-nums'],
-    fontSize: 10.5,
-    fontWeight: '700',
-    color: '#6B655D',
-    marginTop: 1,
-  },
-  songCheckBadge: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    backgroundColor: COLORS.tealSurface,
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexShrink: 0,
+    paddingVertical: 4,
   },
   studioLaunchButton: {
-    backgroundColor: COLORS.actionYellow,
-    borderColor: COLORS.slateCharcoal,
+    backgroundColor: COLORS.paperBeige,
   },
   studioLaunchText: {
+    fontFamily: BODY_FONT,
     fontSize: 12,
-    fontWeight: '900',
-    letterSpacing: 0.6,
+    fontWeight: '800',
+    letterSpacing: 0.5,
     color: COLORS.slateCharcoal,
   },
   settingLabel: {
@@ -1837,30 +2031,31 @@ const styles = StyleSheet.create({
     minWidth: 0,
   },
   settingText: {
+    fontFamily: BODY_FONT,
     flexShrink: 1,
-    fontSize: 14.5,
+    fontSize: 14,
     fontWeight: '700',
     color: COLORS.deepOnyx,
   },
   settingSubtext: {
+    fontFamily: BODY_FONT,
     flexShrink: 1,
     fontSize: 11,
     fontWeight: '500',
     color: COLORS.slateCharcoal,
-    marginTop: 2,
+    opacity: 0.78,
+    marginTop: 1,
   },
   colorblindBlock: {
-    paddingVertical: 4,
-    borderBottomWidth: 1,
-    borderBottomColor: COLORS.paperBeige,
-    gap: 8,
+    paddingVertical: 6,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: 'rgba(56, 56, 56, 0.12)',
+    gap: 6,
   },
   previewStrip: {
     backgroundColor: COLORS.paperBeige,
     borderRadius: 10,
-    borderWidth: 1.5,
-    borderColor: '#D9D2C7',
-    padding: 8,
+    padding: 6,
   },
   previewCardsRow: {
     flexDirection: 'row',
@@ -1870,16 +2065,16 @@ const styles = StyleSheet.create({
     flex: 1,
     minWidth: 0,
     alignItems: 'center',
-    gap: 4,
+    gap: 2,
   },
   previewCardFrame: {
     width: '100%',
-    height: 76,
+    height: 50,
   },
   previewFallbackCard: {
     flex: 1,
     borderRadius: RADIUS.module,
-    borderWidth: 2,
+    borderWidth: 1.5,
     borderColor: COLORS.slateCharcoal,
     alignItems: 'center',
     justifyContent: 'center',
@@ -1895,11 +2090,12 @@ const styles = StyleSheet.create({
     fontWeight: '900',
   },
   previewFallbackDot: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
+    width: 20,
+    height: 20,
+    borderRadius: 10,
   },
   previewCaption: {
+    fontFamily: BODY_FONT,
     fontSize: 11,
     fontWeight: '700',
     color: COLORS.slateCharcoal,
@@ -1907,34 +2103,35 @@ const styles = StyleSheet.create({
   },
   segmentedGroup: {
     flexDirection: 'row',
-    gap: 6,
+    backgroundColor: COLORS.paperBeige,
+    borderRadius: 10,
+    padding: 3,
+    gap: 3,
   },
   segmentBtn: {
-    minWidth: 64,
-    minHeight: 44,
+    minWidth: 60,
+    minHeight: 36,
     paddingHorizontal: 10,
-    borderRadius: RADIUS.button,
+    borderRadius: 8,
     justifyContent: 'center',
     alignItems: 'center',
-    borderWidth: 1.5,
-    borderColor: COLORS.slateCharcoal,
   },
   segmentBtnOn: {
     backgroundColor: COLORS.tealSurface,
-    borderColor: COLORS.tealSurface,
   },
   segmentBtnOff: {
-    backgroundColor: COLORS.paperBeige,
+    backgroundColor: 'transparent',
   },
   segmentText: {
+    fontFamily: BODY_FONT,
     fontSize: 12,
     fontWeight: '800',
   },
   toggleButton: {
-    paddingHorizontal: 16,
-    minHeight: 44,
-    minWidth: 72,
-    borderRadius: RADIUS.button,
+    paddingHorizontal: 14,
+    minHeight: 38,
+    minWidth: 64,
+    borderRadius: 10,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1945,17 +2142,17 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.paperBeige,
   },
   actionOutlineButton: {
-    backgroundColor: COLORS.canvasWhite,
-    borderWidth: 1.5,
-    borderColor: COLORS.slateCharcoal,
+    backgroundColor: COLORS.paperBeige,
   },
   actionOutlineText: {
-    fontSize: 13,
+    fontFamily: BODY_FONT,
+    fontSize: 12.5,
     fontWeight: '800',
     color: COLORS.deepOnyx,
   },
   toggleButtonText: {
-    fontSize: 13,
+    fontFamily: BODY_FONT,
+    fontSize: 12.5,
     fontWeight: '800',
   },
   toggleTextOn: {
@@ -1967,8 +2164,6 @@ const styles = StyleSheet.create({
   backupBox: {
     backgroundColor: COLORS.paperBeige,
     borderRadius: 10,
-    borderWidth: 1.5,
-    borderColor: '#D9D2C7',
     padding: 10,
     gap: 8,
     marginBottom: 6,
@@ -2139,10 +2334,11 @@ const styles = StyleSheet.create({
   },
   doneButton: {
     backgroundColor: COLORS.actionYellow,
-    margin: 14,
-    marginTop: 0,
-    minHeight: 48,
-    borderRadius: RADIUS.button,
+    marginHorizontal: 16,
+    marginBottom: 14,
+    marginTop: 4,
+    minHeight: 46,
+    borderRadius: RADIUS.module,
     borderWidth: 2,
     borderBottomWidth: 4,
     borderColor: COLORS.slateCharcoal,
@@ -2150,10 +2346,11 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   doneButtonText: {
+    fontFamily: DISPLAY_FONT,
     color: COLORS.deepOnyx,
-    fontSize: 16,
-    fontWeight: '800',
-    letterSpacing: 0.6,
+    fontSize: 15,
+    fontWeight: '900',
+    letterSpacing: 0.8,
   },
 });
 

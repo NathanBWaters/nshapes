@@ -237,8 +237,9 @@ const AdventureMode: React.FC<Props> = ({
   const screenRef = useRef(screen);
   screenRef.current = screen;
   const insets = useContext(SafeAreaInsetsContext) ?? NO_INSETS;
-  const { height: winH } = useWindowDimensions();
+  const { width: winW, height: winH } = useWindowDimensions();
   const isShortLandscape = winH > 0 && winH < 500;
+  const isCompactMapControls = winW < 640 || isShortLandscape;
   const reducedMotion = useReducedMotion();
 
   // Single overlay state machine + monotonic navEpochRef guarding all delayed callbacks
@@ -1240,88 +1241,117 @@ const AdventureMode: React.FC<Props> = ({
           onOpenSummit();
         } : undefined}
       />
-      {/* Non-overlapping Soundtrack, Leaderboard & Settings triggers on Adventure Map (compact horizontal row in short landscape) */}
+      {/* Quiet perimeter Soundtrack, Leaderboard & Settings controls on Adventure Map (Play Next stays the sole yellow CTA) */}
       {screen.kind === 'map' && overlay.kind === 'none' && (
-        <>
+        isCompactMapControls ? (
           <View
             pointerEvents="box-none"
             style={[
-              st.songSwitcherFabWrap,
-              isShortLandscape
-                ? {
-                    left: Math.max(10, insets.left + 8),
-                    bottom: Math.max(insets.bottom, 6) + 64,
-                    maxWidth: 168,
-                  }
-                : {
-                    left: Math.max(12, insets.left + 8),
-                    bottom: 92 + insets.bottom,
-                    maxWidth: 196,
-                  },
+              st.mapUtilityRow,
+              {
+                right: Math.max(12, insets.right + 8),
+                bottom: isShortLandscape
+                  ? Math.max(insets.bottom, 6) + 64
+                  : 88 + insets.bottom,
+              },
             ]}
           >
-            <SongSwitcherPill compact testID="map-song-switcher" />
+            <TouchableOpacity
+              testID="adventure-leaderboard-trigger"
+              accessibilityRole="button"
+              accessibilityLabel="Leaderboards and Friends"
+              hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
+              activeOpacity={0.85}
+              onPress={() => {
+                sfx('click');
+                socialFallback.openLeaderboard(
+                  adventureLeaderboardScope(getFrontierLevel(save).id),
+                  undefined,
+                  undefined,
+                  { lockScope: false },
+                );
+              }}
+              style={st.mapUtilityBtn}
+            >
+              <Icon name="lorc/trophy" size={17} color="#92400E" noShadow />
+            </TouchableOpacity>
+            <SongSwitcherPill iconOnly testID="map-song-switcher" />
+            <TouchableOpacity
+              testID="adventure-settings-trigger"
+              accessibilityRole="button"
+              accessibilityLabel="Settings"
+              hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
+              activeOpacity={0.85}
+              onPress={() => {
+                sfx('click');
+                setOverlay({ kind: 'settings' });
+              }}
+              style={st.mapUtilityBtn}
+            >
+              <Icon name="lorc/gear-hammer" size={17} color={COLORS.slateCharcoal} noShadow />
+            </TouchableOpacity>
           </View>
-          <TouchableOpacity
-            testID="adventure-leaderboard-trigger"
-            accessibilityRole="button"
-            accessibilityLabel="Leaderboards and Friends"
-            activeOpacity={0.85}
-            onPress={() => {
-              sfx('click');
-              socialFallback.openLeaderboard(
-                adventureLeaderboardScope(getFrontierLevel(save).id),
-                undefined,
-                undefined,
-                { lockScope: false },
-              );
-            }}
-            style={[
-              st.leaderboardFab,
-              isShortLandscape
-                ? {
-                    width: 38,
-                    height: 38,
-                    borderRadius: 19,
-                    right: Math.max(10, insets.right + 8) + 44,
-                    bottom: Math.max(insets.bottom, 6) + 64,
-                  }
-                : {
-                    right: Math.max(12, insets.right + 8),
-                    bottom: 146 + insets.bottom,
-                  },
-            ]}
-          >
-            <Icon name="lorc/trophy" size={isShortLandscape ? 17 : 20} color={COLORS.slateCharcoal} noShadow />
-          </TouchableOpacity>
-          <TouchableOpacity
-            testID="adventure-settings-trigger"
-            accessibilityRole="button"
-            accessibilityLabel="Settings"
-            activeOpacity={0.85}
-            onPress={() => {
-              sfx('click');
-              setOverlay({ kind: 'settings' });
-            }}
-            style={[
-              st.settingsFab,
-              isShortLandscape
-                ? {
-                    width: 38,
-                    height: 38,
-                    borderRadius: 19,
-                    right: Math.max(10, insets.right + 8),
-                    bottom: Math.max(insets.bottom, 6) + 64,
-                  }
-                : {
-                    right: Math.max(12, insets.right + 8),
-                    bottom: 92 + insets.bottom,
-                  },
-            ]}
-          >
-            <Icon name="lorc/gear-hammer" size={isShortLandscape ? 17 : 20} color={COLORS.slateCharcoal} noShadow />
-          </TouchableOpacity>
-        </>
+        ) : (
+          <>
+            <View
+              pointerEvents="box-none"
+              style={[
+                st.songSwitcherFabWrap,
+                {
+                  left: Math.max(12, insets.left + 8),
+                  bottom: 92 + insets.bottom,
+                  maxWidth: 196,
+                },
+              ]}
+            >
+              <SongSwitcherPill compact testID="map-song-switcher" />
+            </View>
+            <View
+              pointerEvents="box-none"
+              style={[
+                st.mapUtilityRow,
+                {
+                  right: Math.max(12, insets.right + 8),
+                  bottom: 92 + insets.bottom,
+                },
+              ]}
+            >
+              <TouchableOpacity
+                testID="adventure-leaderboard-trigger"
+                accessibilityRole="button"
+                accessibilityLabel="Leaderboards and Friends"
+                hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
+                activeOpacity={0.85}
+                onPress={() => {
+                  sfx('click');
+                  socialFallback.openLeaderboard(
+                    adventureLeaderboardScope(getFrontierLevel(save).id),
+                    undefined,
+                    undefined,
+                    { lockScope: false },
+                  );
+                }}
+                style={st.mapUtilityBtn}
+              >
+                <Icon name="lorc/trophy" size={18} color="#92400E" noShadow />
+              </TouchableOpacity>
+              <TouchableOpacity
+                testID="adventure-settings-trigger"
+                accessibilityRole="button"
+                accessibilityLabel="Settings"
+                hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
+                activeOpacity={0.85}
+                onPress={() => {
+                  sfx('click');
+                  setOverlay({ kind: 'settings' });
+                }}
+                style={st.mapUtilityBtn}
+              >
+                <Icon name="lorc/gear-hammer" size={18} color={COLORS.slateCharcoal} noShadow />
+              </TouchableOpacity>
+            </View>
+          </>
+        )
       )}
       <SettingsSheet
         visible={overlay.kind === 'settings'}
@@ -1380,35 +1410,23 @@ const st = StyleSheet.create({
     maxWidth: 196,
     zIndex: 40,
   },
-  leaderboardFab: {
+  mapUtilityRow: {
     position: 'absolute',
-    right: 12,
-    bottom: 146,
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: COLORS.actionYellow,
-    borderWidth: 2,
-    borderBottomWidth: 4,
-    borderColor: COLORS.slateCharcoal,
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
+    gap: 8,
     zIndex: 40,
   },
-  settingsFab: {
-    position: 'absolute',
-    right: 12,
-    bottom: 92,
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: COLORS.canvasWhite,
-    borderWidth: 2,
-    borderBottomWidth: 4,
+  mapUtilityBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: 'rgba(255, 253, 247, 0.94)',
+    borderWidth: 1.5,
+    borderBottomWidth: 2.5,
     borderColor: COLORS.slateCharcoal,
     alignItems: 'center',
     justifyContent: 'center',
-    zIndex: 40,
   },
 });
 

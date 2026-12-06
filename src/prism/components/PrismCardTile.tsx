@@ -36,6 +36,10 @@ export interface PrismCardTileProps {
   compact?: boolean;
   /** Mobile board density: crisp ~72px card height so 4 rows fit above the fold on 375×667. */
   dense?: boolean;
+  /** Optional portrait height expansion so 3×3 boards own the center felt canvas on tall phones. */
+  minHeightOverride?: number;
+  /** Enlarge card shape icons proportionally when spacious portrait cards are rendered. */
+  spaciousShapes?: boolean;
   onPress?: () => void;
   testID?: string;
   // Optional board indicators (non-breaking additions beyond shared contract)
@@ -170,6 +174,8 @@ const PrismCardTile: React.FC<PrismCardTileProps> = memo(function PrismCardTile(
   highlightTarget = false,
   compact = false,
   dense = false,
+  minHeightOverride,
+  spaciousShapes = false,
   onPress,
   testID,
   isMagnetMarked = false,
@@ -244,8 +250,8 @@ const PrismCardTile: React.FC<PrismCardTileProps> = memo(function PrismCardTile(
     : `${wild ? 'Wild' : `${card.number} ${formatColorName(card.color)} ${formatShapeName(card.shape, card.number !== 1)}`}${effectiveEdition !== 'none' ? `, ${edMeta.label}` : ''}${debuffed ? ', debuffed' : ''}${selected ? ', selected' : ''}`;
 
   // Exact 24:30 aspect slots sized cleanly for 320px iPhone SE without clipping (76px <= 79.3px)
-  const shapeWidth = compact ? 15 : dense ? 20 : 22;
-  const shapeHeight = compact ? 19 : dense ? 25 : 28;
+  const shapeWidth = compact ? 15 : dense ? 20 : spaciousShapes ? 26 : 22;
+  const shapeHeight = compact ? 19 : dense ? 25 : spaciousShapes ? 33 : 28;
 
   return (
     <Animated.View style={[styles.outerWrap, animStyle]}>
@@ -266,6 +272,8 @@ const PrismCardTile: React.FC<PrismCardTileProps> = memo(function PrismCardTile(
         style={[
           styles.card,
           compact ? styles.cardCompact : dense ? styles.cardDense : styles.cardNormal,
+          spaciousShapes && styles.cardSpacious,
+          minHeightOverride !== undefined && { minHeight: minHeightOverride },
           {
             backgroundColor: hidden ? PRISM_THEME.feltElevated : surface.bg,
             borderColor,
@@ -456,6 +464,11 @@ const styles = StyleSheet.create({
     minHeight: 82,
     paddingHorizontal: 6,
     paddingVertical: 10,
+  },
+  cardSpacious: {
+    borderRadius: 14,
+    paddingHorizontal: 6,
+    paddingVertical: 12,
   },
   cardDense: {
     minHeight: 72,

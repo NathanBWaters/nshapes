@@ -140,6 +140,10 @@ export interface WeaponExplainerProps {
   upgradeToLevel?: number;
   /** Suppresses built-in long-press feedback (used inside the Feedback Deck itself). */
   disableFeedbackLongPress?: boolean;
+  /** Hide the "Triggers automatically when you match" boilerplate caption (e.g., Camp Armory inspector). */
+  hideAutoNote?: boolean;
+  /** Strip the outer card frame/border when embedded inside an already-framed bottom sheet or modal. */
+  flat?: boolean;
   style?: StyleProp<ViewStyle>;
   testID?: string;
 }
@@ -234,6 +238,8 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
   evolutionScrollRef,
   upgradeToLevel,
   disableFeedbackLongPress = false,
+  hideAutoNote = false,
+  flat = false,
   style,
   testID,
 }) => {
@@ -377,7 +383,7 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
       };
 
   return (
-    <View style={[st.card, style]} testID={testID ?? `weapon-explainer-${weapon.id}`}>
+    <View style={[st.card, flat && st.cardFlat, style]} testID={testID ?? `weapon-explainer-${weapon.id}`}>
       <TouchableOpacity
         onPress={() => setOpen(o => !o)}
         onLongPress={handleWeaponFeedback}
@@ -429,7 +435,7 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
             >
               {displayDescription}
             </Text>
-            {guide.kind !== 'always' && (
+            {guide.kind !== 'always' && !hideAutoNote && (
               <Text style={st.autoNote} testID={`weapon-explainer-auto-${weapon.id}`}>
                 Triggers automatically when you match
               </Text>
@@ -449,7 +455,7 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
             >
               {displayDescription}
             </Text>
-            {guide.kind !== 'always' && (
+            {guide.kind !== 'always' && !hideAutoNote && (
               <Text style={st.autoNote} testID={`weapon-explainer-auto-${weapon.id}`}>
                 Triggers automatically when you match
               </Text>
@@ -1381,6 +1387,14 @@ const st = StyleSheet.create({
     padding: 12,
     gap: 8,
   },
+  cardFlat: {
+    backgroundColor: 'transparent',
+    borderRadius: 0,
+    borderWidth: 0,
+    borderBottomWidth: 0,
+    padding: 0,
+    gap: 8,
+  },
   head: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   autoNote: { fontSize: 11.5, fontWeight: '700', color: '#0F766E', marginTop: -3 },
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
@@ -1430,14 +1444,14 @@ const st = StyleSheet.create({
     alignItems: 'center',
     gap: 3.5,
     borderRadius: 999,
-    borderWidth: 1.5,
+    borderWidth: 1,
     paddingHorizontal: 7,
-    paddingVertical: 2.5,
+    paddingVertical: 2,
   },
   synergyChipAnti: { borderStyle: 'dashed' },
-  synergyChipMatch: { borderWidth: 2 },
+  synergyChipMatch: { borderWidth: 1.5 },
   synergyChipFilterMatch: { borderWidth: 2 },
-  synergyChipTappable: { borderBottomWidth: 2.5 },
+  synergyChipTappable: { borderBottomWidth: 2 },
   synergyGlyph: { fontSize: 11, fontWeight: '900' },
   synergyChipLabel: { flexShrink: 1, fontSize: 11, fontWeight: '800' },
   synergyRoleMicro: { fontSize: 11, fontWeight: '900', color: '#B45309', letterSpacing: 0.2 },
@@ -1516,37 +1530,37 @@ const st = StyleSheet.create({
   evoOptionList: { gap: 8 },
   evoMainContent: { gap: 6 },
   evoCard: {
-    backgroundColor: COLORS.canvasWhite,
+    backgroundColor: '#FAF7F2',
     borderRadius: 10,
-    borderWidth: 1.5,
-    borderColor: '#C5BCB0',
-    padding: 10,
-    gap: 7,
+    borderWidth: 1,
+    borderColor: '#DDD5C9',
+    padding: 9,
+    gap: 6,
   },
   evoCardActive: {
     backgroundColor: '#FFFBEB',
     borderColor: INK,
     borderWidth: 2,
-    borderBottomWidth: 4,
+    borderBottomWidth: 3,
   },
   evoCardHighlighted: {
     borderColor: COLORS.logicTeal,
-    borderWidth: 2.5,
+    borderWidth: 2,
     backgroundColor: '#F0FDFA',
   },
   evoCardLocked: {
     backgroundColor: COLORS.paperBeige,
-    borderColor: '#B8B0A4',
+    borderColor: '#C8BFB2',
     borderStyle: 'dashed',
   },
   evoCardTop: { flexDirection: 'row', alignItems: 'flex-start', gap: 7 },
   evoIconBox: {
-    width: 30,
-    height: 30,
-    borderRadius: 8,
-    borderWidth: 1.5,
-    borderColor: INK,
-    backgroundColor: '#F3E8FF',
+    width: 28,
+    height: 28,
+    borderRadius: 7,
+    borderWidth: 0,
+    borderColor: 'transparent',
+    backgroundColor: '#EFE7FA',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1567,26 +1581,18 @@ const st = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 3,
-    backgroundColor: '#FEE2E2',
-    borderRadius: 999,
-    borderWidth: 1,
-    borderColor: '#DC2626',
-    paddingHorizontal: 6.5,
-    paddingVertical: 1.5,
+    paddingHorizontal: 2,
+    paddingVertical: 1,
   },
-  evoOneShotText: { fontSize: 11, fontWeight: '900', color: '#991B1B', letterSpacing: 0.2 },
+  evoOneShotText: { fontSize: 11, fontWeight: '800', color: '#991B1B', letterSpacing: 0.1 },
   evoPermPill: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 3,
-    backgroundColor: '#F3E8FF',
-    borderRadius: 999,
-    borderWidth: 1,
-    borderColor: '#C4B5FD',
-    paddingHorizontal: 6.5,
-    paddingVertical: 1.5,
+    paddingHorizontal: 2,
+    paddingVertical: 1,
   },
-  evoPermText: { fontSize: 11, fontWeight: '800', color: '#5B21B6', letterSpacing: 0.1 },
+  evoPermText: { fontSize: 11, fontWeight: '700', color: '#5B21B6', letterSpacing: 0.1 },
   evoMetaRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 1 },
   evoCond: { flex: 1, flexShrink: 1, fontSize: 12, fontWeight: '800', color: '#4C1D95' },
   evoTextMuted: { color: '#78716C' },

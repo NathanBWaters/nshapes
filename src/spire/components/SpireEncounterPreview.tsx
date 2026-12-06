@@ -37,8 +37,8 @@ import {
   ShadingSurgeNotice,
   SkillNodeRow,
 } from '@/adventure/components/SharedCards';
-import { Btn, CoinPill, INK, Skulls } from '@/adventure/components/ui';
-import { SpotlightHelpButton, SpotlightTarget } from '@/spotlight';
+import { Btn, INK, Skulls, TONE } from '@/adventure/components/ui';
+import { SpotlightTarget } from '@/spotlight';
 import { useAutoSpotlight } from '../hooks/useAutoSpotlight';
 import { scaleFoeHpForParty, spireEquippedEvolutions, spireHeldWeapons } from '../engine/bridge';
 import { MAX_SUMMIT_WEAPONS } from '../engine/runState';
@@ -165,17 +165,10 @@ const SpireEncounterPreview: React.FC<Props> = ({
           }
           foeMood={encounter.kind === 'boss' ? 'enraged' : 'menacing'}
           foeLightweight
-          hpBadgeText={`${foe.name}: ${displayFoeHp.toLocaleString()} HP`}
+          hpBadgeText={`${displayFoeHp.toLocaleString()} HP`}
           hpTestID="spire-preview-hp"
           metaExtra={<Skulls n={encounter.difficulty} />}
           taunt={isShortLandscape ? null : foeTaunt}
-          headerRight={
-            <SpotlightHelpButton
-              tourId="spire_encounter_preview"
-              compact
-              testID="spire-preview-help-btn"
-            />
-          }
           compactLandscape={isShortLandscape}
         />
 
@@ -226,7 +219,7 @@ const SpireEncounterPreview: React.FC<Props> = ({
               <BattleRulesStrip
                 primaryIcon="lorc/stopwatch"
                 primaryText={formatRemainingTime(encounter.timer)}
-                heartsText={`Your Hearts: ${run.hearts}/${run.maxHearts} (carry over)`}
+                heartsText={`${run.hearts}/${run.maxHearts} carry over`}
                 attributes={SUMMIT_ATTRIBUTES}
               />
 
@@ -250,37 +243,45 @@ const SpireEncounterPreview: React.FC<Props> = ({
               )}
               {encounter.shadingSurge && <ShadingSurgeNotice />}
 
-              <BattleGoalsHeader title="VICTORY SPOILS" />
-              <View style={st.lootRow}>
-                <CoinPill coins={encounter.coinReward} />
-                <View style={st.lootPill}>
-                  <Text style={st.lootPillText}>Weapon Draft</Text>
+              <View style={st.spoilsSection}>
+                <BattleGoalsHeader title="VICTORY SPOILS" />
+                <View style={st.lootStrip}>
+                  <View style={st.lootItem}>
+                    <Icon name="lorc/crown-coin" size={14} color={TONE.coinBright} noShadow />
+                    <Text style={st.lootCoinText}>{encounter.coinReward}¢</Text>
+                  </View>
+                  <Text style={st.lootDot}>·</Text>
+                  <Text style={st.lootText}>Weapon Draft</Text>
+                  {offersPassiveDraft && (
+                    <>
+                      <Text style={st.lootDot}>·</Text>
+                      <Text style={st.lootText}>Skill Draft</Text>
+                    </>
+                  )}
+                  {encounter.kind === 'elite' && (
+                    <>
+                      <Text style={st.lootDot}>·</Text>
+                      <View style={st.evoLootInline} testID="spire-preview-elite-evo">
+                        <Icon name="lorc/crystal-shine" size={12} color="#6D28D9" noShadow />
+                        <Text style={st.evoLootText}>Evolution (1 of 3)</Text>
+                      </View>
+                    </>
+                  )}
+                  {encounter.kind === 'boss' && run.act === 2 && !run.scalingPassive && (
+                    <>
+                      <Text style={st.lootDot}>·</Text>
+                      <View style={st.evoLootInline} testID="spire-preview-act2-boss-passive">
+                        <Icon name="lorc/crown" size={12} color="#6D28D9" noShadow />
+                        <Text style={st.evoLootText}>Boss Passive (1 of 3)</Text>
+                      </View>
+                    </>
+                  )}
                 </View>
-                {offersPassiveDraft && (
-                  <View style={st.lootPill}>
-                    <Text style={st.lootPillText}>Passive Skill Draft</Text>
-                  </View>
-                )}
-                {encounter.kind === 'elite' && (
-                  <View style={st.evoLootPill} testID="spire-preview-elite-evo">
-                    <Icon name="lorc/crystal-shine" size={12} color="#6D28D9" noShadow />
-                    <Text style={st.evoLootText}>Evolution Draft (Pick 1 of 3)</Text>
-                  </View>
-                )}
-                {encounter.kind === 'boss' && run.act === 2 && !run.scalingPassive && (
-                  <View style={st.evoLootPill} testID="spire-preview-act2-boss-passive">
-                    <Icon name="lorc/crown" size={12} color="#6D28D9" noShadow />
-                    <Text style={st.evoLootText}>Boss Passive (Pick 1 of 3)</Text>
-                  </View>
-                )}
               </View>
 
               {challenges.length > 0 && (
                 <View style={st.challengesBox} testID="spire-preview-challenges">
-                  <BattleGoalsHeader
-                    title="BONUS CHALLENGES"
-                    hint="Complete in fight for extra rewards"
-                  />
+                  <BattleGoalsHeader title="BONUS CHALLENGES" />
                   {challenges.map(ch => (
                     <BattleGoalCard
                       key={ch.id}
@@ -300,7 +301,7 @@ const SpireEncounterPreview: React.FC<Props> = ({
               <BattleLoadoutSummaryCard
                 fighter={run.fighter}
                 scalingPassive={run.scalingPassive}
-                subtitle={hasUnderstudy ? 'Tap Weapon Belt to inspect or reorder' : 'Tap Weapon Belt to inspect gear'}
+                subtitle={hasUnderstudy ? 'Tap to inspect or reorder' : 'Tap to inspect gear'}
                 onOpenLoadout={() => setTab('gear')}
                 slots={summarySlots}
                 synergies={beltSynergies}
@@ -317,6 +318,7 @@ const SpireEncounterPreview: React.FC<Props> = ({
               <FighterPassivesList
                 fighter={run.fighter}
                 scalingPassive={run.scalingPassive}
+                style={st.passivesFlat}
               />
 
               <SpireBeltBar
@@ -324,7 +326,7 @@ const SpireEncounterPreview: React.FC<Props> = ({
                 unlockedEvolutionIds={run.unlockedEvolutions}
                 onReorder={onReorderWeapon}
                 onSelectEvolution={onSelectEvolution}
-                title={hasUnderstudy ? 'MY BELT · TAP TO INSPECT OR REORDER' : 'MY BELT · TAP TO INSPECT'}
+                title={hasUnderstudy ? 'MY BELT · REORDER' : 'MY BELT'}
                 testIDPrefix="spire-preview-belt"
               />
 
@@ -343,7 +345,7 @@ const SpireEncounterPreview: React.FC<Props> = ({
                 testID="spire-preview-inspect-build"
                 small
                 variant="secondary"
-                label="Open Full Build & Evolution Guide"
+                label="Full Build & Evolutions"
                 onPress={() => {
                   sfx('click');
                   onInspectBuild();
@@ -387,11 +389,12 @@ const SpireEncounterPreview: React.FC<Props> = ({
               testID="spire-preview-back"
               small={isShortLandscape}
               variant="secondary"
-              label="Back to Map"
+              label="Back"
               onPress={() => {
                 sfx('click');
                 onBack();
               }}
+              style={{ flex: 3 }}
             />
           )}
           <Btn
@@ -408,7 +411,7 @@ const SpireEncounterPreview: React.FC<Props> = ({
               sfx('confirm');
               onFight();
             }}
-            style={{ flex: 1 }}
+            style={{ flex: onBack && !coopReady ? 7 : 1 }}
           />
         </BattleBriefingFooter>
       </View>
@@ -426,52 +429,49 @@ const st = StyleSheet.create({
     overflow: 'hidden',
   },
   sheetFramed: {
-    borderLeftWidth: 3,
-    borderRightWidth: 3,
+    borderLeftWidth: 2,
+    borderRightWidth: 2,
     borderColor: INK,
   },
   sheetCompactLandscape: { maxWidth: 640 },
   firstCounterCallout: {
     backgroundColor: '#FFFBEB',
-    borderRadius: 8,
-    borderWidth: 1.5,
-    borderColor: '#D97706',
-    paddingHorizontal: 9,
-    paddingVertical: 6,
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
   },
-  firstCounterText: { fontSize: 11.5, fontWeight: '800', color: '#92400E', lineHeight: 16 },
-  lootRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 },
-  lootPill: {
-    backgroundColor: COLORS.paperBeige,
-    borderRadius: 6,
-    borderWidth: 1.5,
-    borderColor: INK,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-  },
-  lootPillText: { fontSize: 11.5, fontWeight: '800', color: INK },
-  evoLootPill: {
+  firstCounterText: { fontSize: 12, fontWeight: '800', color: '#92400E', lineHeight: 16 },
+  spoilsSection: { gap: 6 },
+  lootStrip: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
-    gap: 4,
-    backgroundColor: '#F5F3FF',
-    borderRadius: 6,
-    borderWidth: 1.5,
-    borderColor: '#7C3AED',
-    paddingHorizontal: 8,
-    paddingVertical: 4,
+    gap: 6,
+    backgroundColor: COLORS.paperBeige,
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
   },
-  evoLootText: { fontSize: 11.5, fontWeight: '900', color: '#5B21B6' },
+  lootItem: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  lootCoinText: { fontSize: 12.5, fontWeight: '900', color: INK, fontVariant: ['tabular-nums'] },
+  lootDot: { fontSize: 12, fontWeight: '900', color: '#B8AEA2' },
+  lootText: { fontSize: 12, fontWeight: '800', color: INK },
+  evoLootInline: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  evoLootText: { fontSize: 12, fontWeight: '900', color: '#5B21B6' },
   challengesBox: { gap: 6 },
   challengeRewardPill: {
+    flexShrink: 1,
     backgroundColor: '#CCFBF1',
     borderRadius: 6,
-    borderWidth: 1,
-    borderColor: '#0F766E',
     paddingHorizontal: 7,
     paddingVertical: 3,
   },
-  challengeRewardText: { fontSize: 10, fontWeight: '900', color: '#115E59' },
+  challengeRewardText: { fontSize: 11, fontWeight: '900', color: '#115E59' },
+  passivesFlat: {
+    backgroundColor: COLORS.paperBeige,
+    borderWidth: 0,
+    borderRadius: 10,
+  },
   coopReadyStrip: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -479,8 +479,6 @@ const st = StyleSheet.create({
     gap: 6,
     backgroundColor: '#CCFBF1',
     borderRadius: 8,
-    borderWidth: 1.5,
-    borderColor: '#0F766E',
     paddingHorizontal: 10,
     paddingVertical: 5,
   },

@@ -395,7 +395,24 @@ const PrismPlayScreen: React.FC<PrismPlayScreenProps> = ({
   const webCursor = Platform.OS === 'web' ? ({ cursor: 'pointer' } as const) : undefined;
   const showDesktopHotkeys = Platform.OS === 'web' && width >= 900;
   const cardCompact = isShortLandscape && (height < 405 || rows.length >= 4);
-  const cardDense = !cardCompact && (isShortLandscape || (!isTallDesktop && rows.length >= 4));
+  const cardDense = !cardCompact && (isShortLandscape || (!isTallDesktop && rows.length >= 4 && height < 760));
+
+  // Generously size 3×3 portrait cards so the board owns >= 60% of the evening felt canvas
+  // without clipping on 375×667 or 320×568.
+  const isTallPortrait = !isSplitLayout && height >= 760;
+  const isMediumPortrait = !isSplitLayout && height >= 640 && height < 760;
+  const portraitCardMinHeight = !isSplitLayout
+    ? rows.length <= 3
+      ? isTallPortrait
+        ? 132
+        : isMediumPortrait
+          ? 100
+          : undefined
+      : isTallPortrait
+        ? 92
+        : undefined
+    : undefined;
+  const spaciousShapes = isTallPortrait && rows.length <= 3 && width >= 360;
 
   const renderHeaderToggles = (compactHeader: boolean, spreadRow = false) => (
     <View
@@ -409,6 +426,7 @@ const PrismPlayScreen: React.FC<PrismPlayScreenProps> = ({
         testID="prism-toggle-blueprint"
         accessibilityRole="button"
         accessibilityLabel={`Blueprint Assist ${blueprintAssist ? 'on' : 'off'}`}
+        hitSlop={4}
         onPress={onToggleBlueprint}
         style={[
           styles.headerToggleBtn,
@@ -421,7 +439,7 @@ const PrismPlayScreen: React.FC<PrismPlayScreenProps> = ({
         <Icon
           name="lorc/light-bulb"
           size={compactHeader ? 12 : 14}
-          color={blueprintAssist ? '#121212' : PRISM_THEME.textMuted}
+          color={blueprintAssist ? PRISM_THEME.gold : PRISM_THEME.textMuted}
           noShadow
         />
         <Text
@@ -439,6 +457,7 @@ const PrismPlayScreen: React.FC<PrismPlayScreenProps> = ({
         testID="prism-toggle-colorblind"
         accessibilityRole="button"
         accessibilityLabel={`Colorblind mode ${colorblind ? 'on' : 'off'}`}
+        hitSlop={4}
         onPress={onToggleColorblind}
         style={[
           styles.headerToggleBtn,
@@ -451,7 +470,7 @@ const PrismPlayScreen: React.FC<PrismPlayScreenProps> = ({
         <Icon
           name="lorc/third-eye"
           size={compactHeader ? 12 : 14}
-          color={colorblind ? '#121212' : PRISM_THEME.textMuted}
+          color={colorblind ? PRISM_THEME.gold : PRISM_THEME.textMuted}
           noShadow
         />
         <Text
@@ -466,12 +485,12 @@ const PrismPlayScreen: React.FC<PrismPlayScreenProps> = ({
         testID="prism-toggle-audio"
         accessibilityRole="button"
         accessibilityLabel={`Audio ${audioState}`}
+        hitSlop={4}
         onPress={onCycleAudio}
         style={[
           styles.headerToggleBtn,
           compactHeader && styles.headerToggleBtnMobile,
           spreadRow && styles.headerToggleBtnSpread,
-          audioState !== 'muted' && styles.headerToggleBtnWarm,
           webCursor,
         ]}
       >
@@ -481,7 +500,13 @@ const PrismPlayScreen: React.FC<PrismPlayScreenProps> = ({
           color={audioState === 'muted' ? PRISM_THEME.textMuted : PRISM_THEME.gold}
           noShadow
         />
-        <Text style={styles.headerToggleText} numberOfLines={1}>
+        <Text
+          style={[
+            styles.headerToggleText,
+            audioState !== 'muted' && styles.headerToggleTextWarm,
+          ]}
+          numberOfLines={1}
+        >
           {AUDIO_LABELS[audioState]}
         </Text>
       </TouchableOpacity>
@@ -490,6 +515,7 @@ const PrismPlayScreen: React.FC<PrismPlayScreenProps> = ({
         testID="prism-pause"
         accessibilityRole="button"
         accessibilityLabel="Pause menu"
+        hitSlop={4}
         onPress={() => {
           playPrismSfx('click');
           onOpenPauseMenu();
@@ -518,7 +544,8 @@ const PrismPlayScreen: React.FC<PrismPlayScreenProps> = ({
     <View
       style={[
         styles.boardGrid,
-        !isTallDesktop && styles.boardGridMobile,
+        !isTallDesktop && !isTallPortrait && styles.boardGridMobile,
+        isTallPortrait && styles.boardGridTallPortrait,
         isShortLandscape && styles.boardGridShortLandscape,
       ]}
     >
@@ -527,7 +554,8 @@ const PrismPlayScreen: React.FC<PrismPlayScreenProps> = ({
           key={rIdx}
           style={[
             styles.boardRow,
-            !isTallDesktop && styles.boardRowMobile,
+            !isTallDesktop && !isTallPortrait && styles.boardRowMobile,
+            isTallPortrait && styles.boardRowTallPortrait,
             isShortLandscape && styles.boardRowShortLandscape,
           ]}
         >
@@ -555,6 +583,8 @@ const PrismPlayScreen: React.FC<PrismPlayScreenProps> = ({
                   highlightTarget={isSpellTarget}
                   compact={cardCompact}
                   dense={cardDense}
+                  minHeightOverride={portraitCardMinHeight}
+                  spaciousShapes={spaciousShapes}
                   animateDeal={run.handsPlayedThisBlind > 0 || run.discardsUsedThisBlind > 0}
                   isMagnetMarked={magnetMarkedIds.has(card.id)}
                   isMirrorSlot={mirrorSlotSet.has(boardIdx)}
@@ -752,7 +782,7 @@ const PrismPlayScreen: React.FC<PrismPlayScreenProps> = ({
             </View>
           )}
 
-          {/* Utility Header Row(s): Deck/Hands + Quick Toggles */}
+          {/* Utility Header Row(s): Quiet borderless translucent perimeter chips */}
           <View
             style={[
               styles.utilityBar,
@@ -771,6 +801,7 @@ const PrismPlayScreen: React.FC<PrismPlayScreenProps> = ({
                   testID="prism-open-deck"
                   accessibilityRole="button"
                   accessibilityLabel={`Open Deck viewer, ${run.drawPile.length} cards in draw pile`}
+                  hitSlop={4}
                   onPress={() => {
                     playPrismSfx('click');
                     setDeckModalTab('deck');
@@ -791,6 +822,7 @@ const PrismPlayScreen: React.FC<PrismPlayScreenProps> = ({
                   testID="prism-open-hands"
                   accessibilityRole="button"
                   accessibilityLabel="Open Pattern Hands reference"
+                  hitSlop={4}
                   onPress={() => {
                     playPrismSfx('click');
                     setDeckModalTab('hands');
@@ -869,12 +901,13 @@ const PrismPlayScreen: React.FC<PrismPlayScreenProps> = ({
           )}
         </ScrollView>
 
-        {/* Pane 2: Main Felt Stage (JokerBelt + Toast + Board + SpellPocket + pinned ActionBar) */}
+        {/* Pane 2: Main Felt Stage (JokerBelt + Toast + Centered Board + SpellPocket + pinned ActionBar) */}
         <View style={styles.stagePane}>
           <ScrollView
             style={styles.stageScroll}
             contentContainerStyle={[
               styles.stageScrollContent,
+              !isSplitLayout && styles.stageScrollContentPortrait,
               isTallDesktop && styles.stageScrollContentDesktop,
               isShortLandscape && styles.stageScrollContentCompact,
             ]}
@@ -893,7 +926,13 @@ const PrismPlayScreen: React.FC<PrismPlayScreenProps> = ({
 
             {renderToastBanner()}
 
-            <View style={[styles.boardStage, isSplitLayout && styles.boardStageCenter]}>
+            <View
+              style={[
+                styles.boardStage,
+                !isSplitLayout && styles.boardStagePortraitCenter,
+                isSplitLayout && styles.boardStageCenter,
+              ]}
+            >
               {renderBoardGrid()}
             </View>
 
@@ -914,7 +953,7 @@ const PrismPlayScreen: React.FC<PrismPlayScreenProps> = ({
               styles.actionFooter,
               !isSplitLayout && [
                 styles.mobileActionFooter,
-                { paddingBottom: Math.max(8, insets.bottom) },
+                { paddingBottom: Math.max(10, insets.bottom) },
               ],
               isShortLandscape && styles.shortLandscapeActionFooter,
               isTallDesktop && styles.desktopActionFooter,
@@ -995,11 +1034,11 @@ const styles = StyleSheet.create({
   shortLandscapeDeckBtn: {
     flex: 1,
     justifyContent: 'center',
-    minHeight: 30,
+    minHeight: 28,
   },
   mobileScoreBannerWrap: {
-    paddingHorizontal: 8,
-    paddingTop: 5,
+    paddingHorizontal: 10,
+    paddingTop: 2,
   },
   railBrandBar: {
     flexDirection: 'row',
@@ -1008,8 +1047,6 @@ const styles = StyleSheet.create({
     gap: 8,
     backgroundColor: PRISM_THEME.feltSurface,
     borderRadius: 12,
-    borderWidth: 1.5,
-    borderColor: PRISM_THEME.goldDark,
     paddingHorizontal: 12,
     paddingVertical: 8,
   },
@@ -1028,8 +1065,6 @@ const styles = StyleSheet.create({
   },
   seedBadge: {
     backgroundColor: PRISM_THEME.feltDeep,
-    borderWidth: 1,
-    borderColor: PRISM_THEME.feltBorder,
     borderRadius: 6,
     paddingHorizontal: 7,
     paddingVertical: 2,
@@ -1043,12 +1078,12 @@ const styles = StyleSheet.create({
   togglesRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: 5,
   },
   togglesRowCompact: {
     flex: 1,
     justifyContent: 'flex-end',
-    gap: 3,
+    gap: 4,
   },
   togglesRowSpread: {
     width: '100%',
@@ -1061,41 +1096,40 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 3,
-    minHeight: 38,
-    paddingHorizontal: 7,
+    minWidth: 30,
+    minHeight: 34,
+    paddingHorizontal: 8,
     borderRadius: 8,
-    backgroundColor: PRISM_THEME.feltSurface,
-    borderWidth: 1,
-    borderColor: PRISM_THEME.feltBorder,
+    backgroundColor: 'rgba(255, 253, 247, 0.05)',
   },
   headerToggleBtnMobile: {
-    minHeight: 32,
-    paddingHorizontal: 5,
-    gap: 2,
+    minWidth: 30,
+    minHeight: 30,
+    paddingHorizontal: 6,
+    gap: 3,
     borderRadius: 7,
     flexShrink: 1,
   },
   headerToggleBtnSpread: {
     flex: 1,
-    minHeight: 30,
+    minHeight: 28,
     paddingHorizontal: 4,
   },
   headerToggleBtnActive: {
-    backgroundColor: PRISM_THEME.gold,
-    borderColor: PRISM_THEME.brassLight,
-  },
-  headerToggleBtnWarm: {
-    borderColor: PRISM_THEME.goldDark,
+    backgroundColor: 'rgba(255, 222, 0, 0.18)',
   },
   headerToggleText: {
     fontSize: 11,
     fontWeight: '800',
-    color: PRISM_THEME.textPrimary,
+    color: PRISM_THEME.textMuted,
     flexShrink: 1,
   },
   headerToggleTextActive: {
-    color: '#121212',
+    color: PRISM_THEME.gold,
     fontWeight: '900',
+  },
+  headerToggleTextWarm: {
+    color: PRISM_THEME.textPrimary,
   },
   modalBtnRow: {
     flexDirection: 'row',
@@ -1103,11 +1137,9 @@ const styles = StyleSheet.create({
   },
   secondaryModalBtn: {
     flex: 1,
-    minHeight: 44,
+    minHeight: 42,
     borderRadius: 10,
     backgroundColor: PRISM_THEME.feltElevated,
-    borderWidth: 1.5,
-    borderColor: PRISM_THEME.feltBorder,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -1122,14 +1154,12 @@ const styles = StyleSheet.create({
   hotkeyLegend: {
     backgroundColor: PRISM_THEME.feltDeep,
     borderRadius: 10,
-    borderWidth: 1,
-    borderColor: 'rgba(44, 89, 75, 0.7)',
     paddingHorizontal: 10,
     paddingVertical: 8,
     gap: 3,
   },
   hotkeyLegendTitle: {
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: '900',
     color: PRISM_THEME.gold,
     letterSpacing: 0.9,
@@ -1149,9 +1179,16 @@ const styles = StyleSheet.create({
     minHeight: 0,
   },
   stageScrollContent: {
-    paddingHorizontal: 8,
-    paddingVertical: 5,
-    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    gap: 6,
+  },
+  stageScrollContentPortrait: {
+    flexGrow: 1,
+    justifyContent: 'space-between',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    gap: 8,
   },
   stageScrollContentDesktop: {
     flexGrow: 1,
@@ -1172,6 +1209,10 @@ const styles = StyleSheet.create({
   boardStage: {
     width: '100%',
   },
+  boardStagePortraitCenter: {
+    flex: 1,
+    justifyContent: 'center',
+  },
   boardStageCenter: {
     maxWidth: 740,
     alignSelf: 'center',
@@ -1182,7 +1223,10 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   boardGridMobile: {
-    gap: 5,
+    gap: 7,
+  },
+  boardGridTallPortrait: {
+    gap: 10,
   },
   boardGridShortLandscape: {
     gap: 4,
@@ -1193,7 +1237,10 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   boardRowMobile: {
-    gap: 6,
+    gap: 7,
+  },
+  boardRowTallPortrait: {
+    gap: 10,
   },
   boardRowShortLandscape: {
     gap: 5,
@@ -1206,8 +1253,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 8,
     backgroundColor: '#1E3C30',
-    borderWidth: 1.5,
-    borderColor: PRISM_THEME.goldDark,
     borderRadius: 10,
     paddingHorizontal: 12,
     paddingVertical: 7,
@@ -1241,7 +1286,7 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
   },
   actionBarMobile: {
-    gap: 7,
+    gap: 8,
   },
   actionBarShortLandscape: {
     gap: 6,
@@ -1257,7 +1302,7 @@ const styles = StyleSheet.create({
     minHeight: 48,
     borderRadius: 12,
     backgroundColor: PRISM_THEME.feltElevated,
-    borderWidth: 2,
+    borderWidth: 1.5,
     borderColor: PRISM_THEME.feltBorder,
     flexDirection: 'row',
     alignItems: 'center',
@@ -1267,6 +1312,7 @@ const styles = StyleSheet.create({
   },
   playBtnArmed: {
     backgroundColor: PRISM_THEME.gold,
+    borderWidth: 2,
     borderColor: PRISM_THEME.brassLight,
     borderBottomWidth: 4,
     borderBottomColor: PRISM_THEME.goldDark,
@@ -1294,7 +1340,7 @@ const styles = StyleSheet.create({
     minHeight: 48,
     borderRadius: 12,
     backgroundColor: '#B91C1C',
-    borderWidth: 2,
+    borderWidth: 1.5,
     borderColor: '#F87171',
     borderBottomWidth: 4,
     borderBottomColor: '#7F1D1D',
@@ -1318,7 +1364,7 @@ const styles = StyleSheet.create({
     minHeight: 48,
     borderRadius: 12,
     backgroundColor: PRISM_THEME.feltElevated,
-    borderWidth: 1.5,
+    borderWidth: 1,
     borderColor: PRISM_THEME.feltBorder,
     alignItems: 'center',
     justifyContent: 'center',
@@ -1339,7 +1385,7 @@ const styles = StyleSheet.create({
     opacity: 0.42,
     backgroundColor: PRISM_THEME.feltSurface,
     borderColor: PRISM_THEME.feltBorder,
-    borderBottomWidth: 2,
+    borderBottomWidth: 1.5,
   },
   btnTextDisabled: {
     color: PRISM_THEME.textMuted,
@@ -1349,29 +1395,26 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     flexWrap: 'nowrap',
-    gap: 3,
-    paddingHorizontal: 6,
-    paddingVertical: 4,
-    backgroundColor: PRISM_THEME.feltDeep,
-    borderBottomWidth: 1,
-    borderBottomColor: PRISM_THEME.feltBorder,
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingTop: 4,
+    paddingBottom: 4,
   },
   mobileHeaderLeft: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 3,
+    gap: 4,
     flexShrink: 1,
   },
   mobileDeckBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 2,
-    minHeight: 32,
-    paddingHorizontal: 5,
+    gap: 3,
+    minWidth: 30,
+    minHeight: 30,
+    paddingHorizontal: 7,
     borderRadius: 7,
-    backgroundColor: PRISM_THEME.feltSurface,
-    borderWidth: 1,
-    borderColor: PRISM_THEME.feltBorder,
+    backgroundColor: 'rgba(255, 253, 247, 0.05)',
     flexShrink: 1,
   },
   mobileDeckBtnText: {
@@ -1381,11 +1424,11 @@ const styles = StyleSheet.create({
     flexShrink: 1,
   },
   mobileActionFooter: {
-    paddingHorizontal: 8,
-    paddingTop: 6,
+    paddingHorizontal: 12,
+    paddingTop: 8,
     backgroundColor: PRISM_THEME.feltDeep,
-    borderTopWidth: 1.5,
-    borderTopColor: PRISM_THEME.feltBorder,
+    borderTopWidth: 1,
+    borderTopColor: 'rgba(56, 94, 86, 0.5)',
   },
 });
 

@@ -24,26 +24,35 @@ import { getSkillNode } from '../data/skillTrees';
 import type { SynergyBeltLink } from '../ui/synergyMeta';
 import { INK, TONE } from './ui';
 
-/** Displays a fighter's innate passive(s) and optional active late-game Passive in the shared paper-beige inset card. */
+/** Displays a fighter's innate passive(s) and optional active late-game Passive in a clean list (optionally frameless inside a parent card). */
 export const FighterPassivesList: React.FC<{
   fighter: CharacterName;
   scalingPassive?: ScalingPassiveId | null;
   compact?: boolean;
+  /** Strip the inner bordered beige box to avoid cards-in-cards inside parent fighter cards. */
+  frameless?: boolean;
   /** Optional prefix for per-passive row testIDs (e.g. "camp-passive" → "camp-passive-nine_lives") */
   itemTestIdPrefix?: string;
   testID?: string;
   style?: StyleProp<ViewStyle>;
-}> = ({ fighter, scalingPassive, compact = false, itemTestIdPrefix, testID, style }) => {
+}> = ({ fighter, scalingPassive, compact = false, frameless = false, itemTestIdPrefix, testID, style }) => {
   const { openItemFeedback } = useItemFeedback();
   const def = getFighter(fighter);
   const stance = getScalingPassive(scalingPassive);
   return (
-    <View testID={testID} style={[st.passivesBox, compact && st.passivesBoxCompact, style]}>
+    <View
+      testID={testID}
+      style={[
+        frameless ? st.passivesFrameless : st.passivesBox,
+        compact && (frameless ? st.passivesFramelessCompact : st.passivesBoxCompact),
+        style,
+      ]}
+    >
       {def.passives.map(pid => {
         const p = getPassive(pid);
         return (
           <View key={pid} testID={itemTestIdPrefix ? `${itemTestIdPrefix}-${pid}` : undefined} style={st.passiveLine}>
-            <Icon name={p.icon} size={compact ? 14 : 16} color={INK} />
+            <Icon name={p.icon} size={compact ? 14 : 15} color={INK} />
             <View style={{ flex: 1, minWidth: 0 }}>
               <Text style={st.passiveName}>{p.name}</Text>
               <Text style={st.passiveText}>{p.text}</Text>
@@ -62,7 +71,7 @@ export const FighterPassivesList: React.FC<{
           activeOpacity={0.9}
           style={[st.passiveLine, st.scalingPassiveRow]}
         >
-          <Icon name={stance.icon} size={compact ? 14 : 16} color={stance.accent ?? '#7C3AED'} />
+          <Icon name={stance.icon} size={compact ? 14 : 15} color={stance.accent ?? '#7C3AED'} />
           <View style={{ flex: 1, minWidth: 0 }}>
             <View style={st.scalingNameRow}>
               <Text style={st.passiveName}>{stance.name}</Text>
@@ -239,23 +248,29 @@ export const WeaponEvolutionRow: React.FC<{
 export const SynergySummaryChips: React.FC<{
   links: readonly SynergyBeltLink[];
   emptyText?: string;
+  /** Compact frameless inline variant for dark walnut belt headers (no heavy borders). */
+  inline?: boolean;
   testID?: string;
   style?: StyleProp<ViewStyle>;
-}> = ({ links, emptyText, testID, style }) => {
+}> = ({ links, emptyText, inline = false, testID, style }) => {
   if (links.length === 0) {
     return emptyText ? (
       <Text style={st.cardDesc} testID={testID}>{emptyText}</Text>
     ) : null;
   }
   return (
-    <View testID={testID} style={[st.synergyRow, style]}>
+    <View testID={testID} style={[st.synergyRow, inline && st.synergyRowInline, style]}>
       {links.map(link => (
         <View
           key={link.attr}
-          style={[st.synergyBadge, { backgroundColor: link.meta.paleBg, borderColor: link.meta.color }]}
+          style={
+            inline
+              ? [st.synergyInlinePill, { backgroundColor: link.meta.paleBg }]
+              : [st.synergyBadge, { backgroundColor: link.meta.paleBg, borderColor: link.meta.color }]
+          }
         >
-          <Icon name={link.meta.icon} size={12} color={link.meta.color} noShadow />
-          <Text style={st.synergyBadgeText} numberOfLines={1}>
+          <Icon name={link.meta.icon} size={inline ? 11 : 12} color={link.meta.color} noShadow />
+          <Text style={inline ? st.synergyInlineText : st.synergyBadgeText} numberOfLines={1}>
             {link.meta.label} ×{link.count}
           </Text>
         </View>
@@ -531,6 +546,8 @@ const st = StyleSheet.create({
   bold: { fontWeight: '900' },
   passivesBox: { backgroundColor: COLORS.paperBeige, borderRadius: 8, borderWidth: 1.5, borderColor: '#D6CFC4', padding: 8, gap: 6 },
   passivesBoxCompact: { padding: 8, gap: 5 },
+  passivesFrameless: { borderTopWidth: 1, borderTopColor: '#EAE3D8', paddingTop: 8, gap: 6 },
+  passivesFramelessCompact: { borderTopWidth: 1, borderTopColor: '#EAE3D8', paddingTop: 6, gap: 5 },
   passiveLine: { flexDirection: 'row', alignItems: 'flex-start', gap: 6 },
   scalingPassiveRow: { borderTopWidth: 1, borderTopColor: '#D6CFC4', paddingTop: 6, marginTop: 2 },
   scalingNameRow: { flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' },
@@ -565,6 +582,7 @@ const st = StyleSheet.create({
   evoChipName: { flexShrink: 1, fontSize: 11.5, fontWeight: '900', color: INK },
   evoChipSub: { flexShrink: 1, fontSize: 11, fontWeight: '700', color: '#5B21B6' },
   synergyRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 5 },
+  synergyRowInline: { gap: 4, alignItems: 'center' },
   synergyBadge: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -575,6 +593,15 @@ const st = StyleSheet.create({
     paddingVertical: 3,
   },
   synergyBadgeText: { flexShrink: 1, fontSize: 11, fontWeight: '900', color: INK },
+  synergyInlinePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    borderRadius: 999,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+  },
+  synergyInlineText: { flexShrink: 1, fontSize: 11, fontWeight: '800', color: INK },
 
   abilityBox: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#FFF3F2', borderWidth: 1.5, borderColor: '#F5C2BE', borderRadius: 8, padding: 8 },
   abilityText: { flex: 1, fontSize: 12, color: INK, lineHeight: 17 },

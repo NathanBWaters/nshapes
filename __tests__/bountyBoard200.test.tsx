@@ -154,7 +154,8 @@ describe('BountyBoard (200 Weapon-Linked Progression Web UI)', () => {
     const view = render(wrap(<BountyBoard save={save} onClose={noop} />));
 
     expect(view.getByTestId('bounty-total-count')).toHaveTextContent(`1/${BOUNTIES.length}`);
-    expect(view.getByTestId('bounty-search')).toBeTruthy();
+    expect(view.getByTestId('bounty-search-toggle')).toBeTruthy();
+    expect(view.queryByTestId('bounty-search')).toBeNull();
     expect(view.getByTestId('bounty-filter-open')).toHaveTextContent(`OPEN (${openCount})`);
     expect(view.getByTestId('bounty-filter-equipped')).toHaveTextContent(`EQUIPPED (${equippedCount})`);
     expect(view.getByTestId('bounty-filter-weapons')).toBeTruthy();
@@ -182,7 +183,8 @@ describe('BountyBoard (200 Weapon-Linked Progression Web UI)', () => {
 
     const view = render(wrap(<BountyBoard save={save} onClose={noop} />));
 
-    // Search filters by bounty / weapon name and hides hero rail while searching
+    // Search toggle opens the search bar, filters by bounty / weapon name, and hides hero rail while searching
+    fireEvent.press(view.getByTestId('bounty-search-toggle'));
     fireEvent.changeText(view.getByTestId('bounty-search'), flintBounties[0].name);
     expect(view.queryByTestId('bounty-hero-rail')).toBeNull();
     expect(view.getByTestId(`bounty-card-${flintBounties[0].id}`)).toBeTruthy();
@@ -259,6 +261,7 @@ describe('BountyBoard (200 Weapon-Linked Progression Web UI)', () => {
         />
       )
     );
+    fireEvent.press(viewFull.getByTestId('bounty-search-toggle'));
     fireEvent.changeText(viewFull.getByTestId('bounty-search'), TIME_B1.name);
     fireEvent.press(viewFull.getByTestId(`bounty-equip-${TIME_B1.id}`));
     expect(viewFull.getByTestId(`bounty-swap-${TIME_B1.id}`)).toBeTruthy();

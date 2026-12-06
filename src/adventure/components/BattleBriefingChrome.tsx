@@ -56,21 +56,16 @@ export const formatBattleAttributes = (attrs: readonly AttributeName[]): string 
 
 export const BATTLE_BRIEFING_STYLES = StyleSheet.create({
   bodyScroll: { flexShrink: 1, minHeight: 0 },
-  body: { padding: 16, gap: 12 },
+  body: { paddingHorizontal: 14, paddingVertical: 12, gap: 10 },
   bodyCompactLandscape: { padding: 10, gap: 8 },
-  section: { fontWeight: '900', letterSpacing: 2, fontSize: 12, color: INK, marginTop: 4 },
+  section: { fontWeight: '900', letterSpacing: 1.5, fontSize: 11.5, color: INK, opacity: 0.78, marginTop: 2 },
   bubble: {
     alignSelf: 'flex-start',
-    backgroundColor: COLORS.canvasWhite,
-    borderWidth: 2,
-    borderColor: INK,
-    borderRadius: 10,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    marginLeft: 20,
+    backgroundColor: 'transparent',
+    paddingVertical: 1,
   },
-  bubbleInline: { marginLeft: 0, alignSelf: 'stretch' },
-  bubbleText: { fontStyle: 'italic', color: INK, fontSize: 13 },
+  bubbleInline: { alignSelf: 'stretch' },
+  bubbleText: { fontStyle: 'italic', color: INK, opacity: 0.78, fontSize: 12.5, lineHeight: 17 },
 });
 
 export interface BattleBriefingHeaderProps {
@@ -92,7 +87,25 @@ export interface BattleBriefingHeaderProps {
   taunt?: string | null;
   headerRight?: React.ReactNode;
   compactLandscape?: boolean;
+  /** Ultra-slim 1-row header (e.g. when viewing Loadout / Gear tab so belt sits above the fold). */
+  compact?: boolean;
 }
+
+const cleanHpBadgeText = (raw: string | null | undefined, foeName: string): string | null => {
+  if (!raw) return null;
+  // Strip redundant foe name repetition (e.g. "Cinder Toad: 483 HP" or "Masked Bandit's HP: 473" -> "483 HP")
+  const trimmed = raw.trim();
+  const colonPrefix = `${foeName}:`;
+  if (trimmed.startsWith(colonPrefix)) {
+    return trimmed.slice(colonPrefix.length).trim();
+  }
+  const possessivePrefix = `${foeName}'s HP:`;
+  if (trimmed.startsWith(possessivePrefix)) {
+    const num = trimmed.slice(possessivePrefix.length).trim();
+    return /HP$/i.test(num) ? num : `${num} HP`;
+  }
+  return trimmed;
+};
 
 export const BattleBriefingHeader: React.FC<BattleBriefingHeaderProps> = ({
   biomeSky,
@@ -113,19 +126,22 @@ export const BattleBriefingHeader: React.FC<BattleBriefingHeaderProps> = ({
   taunt,
   headerRight,
   compactLandscape = false,
+  compact = false,
 }) => {
   const textScale = useTextScale();
   const reaction = foeCue > 0 ? { type: 'entrance' as const, id: foeCue } : null;
+  const slimMode = compactLandscape || compact;
+  const displayHp = cleanHpBadgeText(hpBadgeText, foe.name);
 
   return (
     <View
       style={[
         st.header,
-        compactLandscape && st.headerCompactLandscape,
+        slimMode && st.headerCompactLandscape,
         { backgroundColor: biomeSky },
       ]}
     >
-      {compactLandscape ? (
+      {slimMode ? (
         <View style={st.compactHeaderRow}>
           <View
             style={[
@@ -138,14 +154,14 @@ export const BattleBriefingHeader: React.FC<BattleBriefingHeaderProps> = ({
             <EnemyAvatar
               testID={enemyTestID}
               enemy={foe}
-              size={34}
+              size={32}
               mood={foeMood}
               reaction={reaction}
               lightweight={foeLightweight}
               interactive
             />
           </View>
-          <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+          <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
             <View style={st.compactTitleLine}>
               <Text style={[st.levelIdCompact, { color: biomeInk }]} numberOfLines={1}>
                 {eyebrow}
@@ -155,11 +171,11 @@ export const BattleBriefingHeader: React.FC<BattleBriefingHeaderProps> = ({
               </Text>
             </View>
             <View style={st.metaRow}>
-              {hpBadgeText ? (
+              {displayHp ? (
                 <View style={[st.enemyHpBadge, st.enemyHpBadgeCompact]} testID={hpTestID}>
-                  <Icon name="lorc/crossed-swords" size={12} color="#991B1B" />
+                  <Icon name="lorc/crossed-swords" size={11} color="#991B1B" />
                   <Text style={st.enemyHpTextCompact} numberOfLines={1}>
-                    {hpBadgeText}
+                    {displayHp}
                   </Text>
                 </View>
               ) : subtitleTag ? (
@@ -177,12 +193,6 @@ export const BattleBriefingHeader: React.FC<BattleBriefingHeaderProps> = ({
         </View>
       ) : (
         <>
-          <View style={st.topEyebrowRow}>
-            <Text style={[st.levelId, { color: biomeInk }]} numberOfLines={1}>
-              {eyebrow}
-            </Text>
-            {headerRight && <View style={st.headerRightRow}>{headerRight}</View>}
-          </View>
           <View style={st.foeRow}>
             <View
               style={[
@@ -195,25 +205,31 @@ export const BattleBriefingHeader: React.FC<BattleBriefingHeaderProps> = ({
               <EnemyAvatar
                 testID={enemyTestID}
                 enemy={foe}
-                size={foeTone === 'boss' ? 88 : 80}
+                size={foeTone === 'boss' ? 58 : 52}
                 mood={foeMood}
                 reaction={reaction}
                 lightweight={foeLightweight}
                 interactive
               />
             </View>
-            <View style={{ flex: 1, minWidth: 0, gap: 5 }}>
-              <Text style={[st.levelName, { fontSize: scaleText(24, textScale) }]}>
+            <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
+              <View style={st.topEyebrowRow}>
+                <Text style={[st.levelId, { color: biomeInk }]} numberOfLines={1}>
+                  {eyebrow}
+                </Text>
+                {headerRight && <View style={st.headerRightRow}>{headerRight}</View>}
+              </View>
+              <Text style={[st.levelName, { fontSize: scaleText(19, textScale) }]} numberOfLines={1}>
                 {title}
               </Text>
               <View style={st.metaRow}>
-                {hpBadgeText ? (
+                {displayHp ? (
                   <View style={st.enemyHpBadge} testID={hpTestID}>
-                    <Icon name="lorc/crossed-swords" size={14} color="#991B1B" />
-                    <Text style={st.enemyHpText}>{hpBadgeText}</Text>
+                    <Icon name="lorc/crossed-swords" size={12} color="#991B1B" />
+                    <Text style={st.enemyHpText} numberOfLines={1}>{displayHp}</Text>
                   </View>
                 ) : subtitleTag ? (
-                  <Text style={subtitleStyle === 'practice' ? st.practiceTag : st.foeName}>
+                  <Text style={subtitleStyle === 'practice' ? st.practiceTag : st.foeName} numberOfLines={1}>
                     {subtitleTag}
                   </Text>
                 ) : null}
@@ -222,11 +238,12 @@ export const BattleBriefingHeader: React.FC<BattleBriefingHeaderProps> = ({
             </View>
           </View>
           {taunt ? (
-            <View style={BATTLE_BRIEFING_STYLES.bubble}>
-              <Text style={[BATTLE_BRIEFING_STYLES.bubbleText, { fontSize: scaleText(13, textScale) }]}>
-                “{taunt}”
-              </Text>
-            </View>
+            <Text
+              style={[BATTLE_BRIEFING_STYLES.bubbleText, { fontSize: scaleText(12, textScale) }]}
+              numberOfLines={2}
+            >
+              “{taunt}”
+            </Text>
           ) : null}
         </>
       )}
@@ -347,14 +364,24 @@ export function BattleBriefingTabs<T extends string>({
   );
 }
 
+const condenseHeartsLabel = (raw: string): string => {
+  const cleaned = raw
+    .replace(/^Your Hearts:\s*/i, '')
+    .replace(/\s*\([^)]*\)\s*/g, '')
+    .trim();
+  if (/refill automatically/i.test(cleaned)) return 'Refill';
+  if (/can't lose/i.test(cleaned)) return '∞';
+  return cleaned || raw;
+};
+
 export const BattleRulePill: React.FC<{
   icon?: IconName;
   customIcon?: React.ReactNode;
   text: string;
 }> = ({ icon, customIcon, text }) => (
   <View style={st.rule}>
-    {customIcon ?? (icon ? <Icon name={icon} size={18} color={INK} /> : null)}
-    <Text style={st.ruleText}>{text}</Text>
+    {customIcon ?? (icon ? <Icon name={icon} size={14} color={INK} /> : null)}
+    <Text style={st.ruleText} numberOfLines={1}>{text}</Text>
   </View>
 );
 
@@ -365,23 +392,36 @@ export const BattleRulesStrip: React.FC<{
   attributes: readonly AttributeName[];
   extraPills?: React.ReactNode;
   testID?: string;
-}> = ({ primaryIcon, primaryText, heartsText, attributes, extraPills, testID }) => (
-  <View style={st.rules} testID={testID}>
-    <BattleRulePill icon={primaryIcon} text={primaryText} />
-    <BattleRulePill customIcon={<Heart size={16} />} text={heartsText} />
-    <BattleRulePill
-      customIcon={
+}> = ({ primaryIcon, primaryText, heartsText, attributes, extraPills, testID }) => {
+  const shortHearts = condenseHeartsLabel(heartsText);
+  return (
+    <View
+      style={st.rules}
+      testID={testID}
+      accessibilityLabel={`${primaryText}, ${heartsText}, ${formatBattleAttributes(attributes)}`}
+    >
+      <View style={st.ruleItem}>
+        <Icon name={primaryIcon} size={14} color={INK} noShadow />
+        <Text style={st.ruleText} numberOfLines={1}>{primaryText}</Text>
+      </View>
+      <Text style={st.ruleDot}>·</Text>
+      <View style={st.ruleItem}>
+        <Heart size={13} />
+        <Text style={st.ruleText} numberOfLines={1}>{shortHearts}</Text>
+      </View>
+      <Text style={st.ruleDot}>·</Text>
+      <View style={st.ruleItem}>
         <View style={st.attrIconRow}>
           {attributes.map(a => (
-            <Icon key={a} name={BATTLE_ATTR_ICONS[a]} size={14} color={INK} />
+            <Icon key={a} name={BATTLE_ATTR_ICONS[a]} size={12} color={INK} noShadow />
           ))}
         </View>
-      }
-      text={formatBattleAttributes(attributes)}
-    />
-    {extraPills}
-  </View>
-);
+        <Text style={st.ruleText} numberOfLines={1}>{`${attributes.length} traits`}</Text>
+      </View>
+      {extraPills}
+    </View>
+  );
+};
 
 export const BattleGoalsHeader: React.FC<{
   title: string;
@@ -572,10 +612,11 @@ export const BattleBriefingFooter: React.FC<{
 
 const st = StyleSheet.create({
   header: {
-    padding: 16,
-    gap: 10,
-    borderBottomWidth: 2,
-    borderBottomColor: INK,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    gap: 6,
+    borderBottomWidth: 1.5,
+    borderBottomColor: '#DCD5CB',
   },
   headerCompactLandscape: { paddingHorizontal: 12, paddingVertical: 6, gap: 0 },
   topEyebrowRow: {
@@ -594,30 +635,31 @@ const st = StyleSheet.create({
   levelId: {
     flex: 1,
     flexShrink: 1,
-    marginRight: 6,
+    marginRight: 4,
     fontWeight: '900',
-    letterSpacing: 1.5,
-    fontSize: 12,
+    letterSpacing: 1.2,
+    fontSize: 11,
   },
-  levelIdCompact: { fontWeight: '900', letterSpacing: 1, fontSize: 10.5, flexShrink: 1 },
+  levelIdCompact: { fontWeight: '900', letterSpacing: 0.8, fontSize: 11, flexShrink: 1 },
   levelNameCompact: { flex: 1, flexShrink: 1, fontSize: 15, fontWeight: '900', color: INK },
-  headerRightRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  foeRow: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  headerRightRow: { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 0 },
+  foeRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   foePortrait: {
-    width: 98,
-    height: 98,
-    borderRadius: 49,
-    borderWidth: 3,
-    borderBottomWidth: 6,
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    borderWidth: 2.5,
+    borderBottomWidth: 4,
     borderColor: INK,
     backgroundColor: COLORS.canvasWhite,
     alignItems: 'center',
     justifyContent: 'center',
+    flexShrink: 0,
   },
   foePortraitCompact: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
+    width: 38,
+    height: 38,
+    borderRadius: 19,
     borderWidth: 2,
     borderBottomWidth: 3,
     borderColor: INK,
@@ -627,9 +669,9 @@ const st = StyleSheet.create({
     flexShrink: 0,
   },
   foeBoss: {
-    width: 108,
-    height: 108,
-    borderRadius: 54,
+    width: 70,
+    height: 70,
+    borderRadius: 35,
     backgroundColor: COLORS.actionYellow,
   },
   foeBossCompact: { backgroundColor: COLORS.actionYellow },
@@ -640,17 +682,16 @@ const st = StyleSheet.create({
     alignSelf: 'flex-start',
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
-    backgroundColor: '#FEE2E2',
-    borderWidth: 1.5,
-    borderColor: '#DC2626',
+    gap: 4,
+    backgroundColor: 'rgba(254, 226, 226, 0.9)',
     borderRadius: 999,
-    paddingHorizontal: 10,
-    paddingVertical: 3,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
   },
-  enemyHpBadgeCompact: { paddingHorizontal: 7, paddingVertical: 1.5, gap: 4 },
+  enemyHpBadgeCompact: { paddingHorizontal: 6, paddingVertical: 1, gap: 3 },
   enemyHpText: {
-    fontSize: 13,
+    flexShrink: 1,
+    fontSize: 12,
     fontWeight: '900',
     color: '#991B1B',
     fontVariant: ['tabular-nums'],
@@ -665,12 +706,12 @@ const st = StyleSheet.create({
   practiceTag: {
     fontSize: 11,
     fontWeight: '900',
-    letterSpacing: 0.8,
+    letterSpacing: 0.6,
     color: INK,
     opacity: 0.8,
   },
-  levelName: { fontSize: 24, fontWeight: '900', color: INK },
-  foeName: { fontSize: 14, fontWeight: '700', color: INK, opacity: 0.8 },
+  levelName: { fontSize: 19, fontWeight: '900', color: INK },
+  foeName: { fontSize: 13, fontWeight: '700', color: INK, opacity: 0.8 },
 
   tabBar: {
     position: 'relative',
@@ -744,19 +785,39 @@ const st = StyleSheet.create({
   },
   tabBtnTextInactive: { color: '#57534E', fontWeight: '800' },
 
-  rules: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
+  rules: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-around',
+    flexWrap: 'wrap',
+    gap: 6,
+    backgroundColor: COLORS.paperBeige,
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+  },
+  ruleItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    flexShrink: 1,
+  },
+  ruleDot: {
+    fontSize: 12,
+    fontWeight: '900',
+    color: INK,
+    opacity: 0.35,
+  },
   rule: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
     backgroundColor: COLORS.paperBeige,
-    paddingHorizontal: 8,
-    paddingVertical: 5,
+    paddingHorizontal: 7,
+    paddingVertical: 3,
     borderRadius: 6,
-    borderWidth: 1.5,
-    borderColor: INK,
   },
-  ruleText: { fontWeight: '800', fontSize: 13, color: INK },
+  ruleText: { flexShrink: 1, fontWeight: '800', fontSize: 12, color: INK, fontVariant: ['tabular-nums'] },
   attrIconRow: { flexDirection: 'row', gap: 1 },
 
   rewardsHeader: {
@@ -765,29 +826,30 @@ const st = StyleSheet.create({
     justifyContent: 'space-between',
     flexWrap: 'wrap',
     gap: 6,
-    marginTop: 4,
+    marginTop: 2,
   },
-  cumulativeHint: { fontSize: 11.5, fontWeight: '700', color: '#0F766E' },
+  cumulativeHint: { fontSize: 11, fontWeight: '700', color: '#0F766E' },
   goal: {
-    gap: 6,
-    padding: 10,
-    borderRadius: 8,
-    borderWidth: 1.5,
-    borderColor: INK,
-    backgroundColor: COLORS.canvasWhite,
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderRadius: 9,
+    borderWidth: 1,
+    borderColor: '#E2DBD0',
+    backgroundColor: COLORS.ivoryCard,
   },
-  goalDone: { backgroundColor: '#F4F1EC', borderColor: TONE.spentEdge },
+  goalDone: { backgroundColor: '#F4F1EC', borderColor: '#E5DFD5' },
   goalTop: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  goalText: { fontWeight: '800', color: INK, fontSize: 14 },
-  goalTextDone: { opacity: 0.6 },
+  goalText: { fontWeight: '800', color: INK, fontSize: 13.5 },
+  goalTextDone: { opacity: 0.58 },
   goalSubtext: { fontSize: 11, fontWeight: '700', color: '#0F766E' },
   goalRewards: { flexDirection: 'row', gap: 6, flexWrap: 'wrap' },
 
   summaryCard: {
     backgroundColor: COLORS.paperBeige,
     borderRadius: 12,
-    borderWidth: 2,
-    borderColor: INK,
+    borderWidth: 1,
+    borderColor: '#DCD5CB',
     padding: 10,
     gap: 8,
   },
@@ -795,14 +857,14 @@ const st = StyleSheet.create({
   summaryTitle: { fontSize: 14, fontWeight: '900', color: INK, flexShrink: 1 },
   summaryHint: { fontSize: 11, fontWeight: '700', color: INK, opacity: 0.65, flexShrink: 1 },
   summaryCta: {
-    backgroundColor: COLORS.actionYellow,
-    borderRadius: 7,
+    backgroundColor: COLORS.canvasWhite,
+    borderRadius: 8,
     borderWidth: 1.5,
-    borderColor: INK,
+    borderColor: '#C5BCB0',
     paddingHorizontal: 9,
     paddingVertical: 5,
   },
-  summaryCtaText: { fontSize: 11, fontWeight: '900', color: INK, letterSpacing: 0.8 },
+  summaryCtaText: { fontSize: 11, fontWeight: '900', color: INK, letterSpacing: 0.4 },
   summaryPassives: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   summaryPassiveChip: {
     flexDirection: 'row',
@@ -843,10 +905,11 @@ const st = StyleSheet.create({
   slotEmpty: { color: TONE.spent, fontWeight: '900', fontSize: 18 },
 
   footer: {
-    padding: 14,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
     gap: 8,
-    borderTopWidth: 2,
-    borderTopColor: INK,
+    borderTopWidth: 1,
+    borderTopColor: '#DCD5CB',
     backgroundColor: COLORS.paperBeige,
   },
   footerCompactLandscape: { paddingHorizontal: 12, paddingVertical: 7 },

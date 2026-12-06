@@ -255,7 +255,7 @@ describe('[GP-21] & [UI-20] Loadout Presets, Auto-Equip, Slot Reorder, Camp & Le
     expect(synergyOnly.every(w => w.id !== 'blast-powder')).toBe(true);
   });
 
-  it('Camp renders Next Goal, TEST LOADOUT, search/filter/presets, Understudy warning, and belt reorder', () => {
+  it('Camp renders Hub tiles, TEST LOADOUT, progressive search/filter/presets trays, Understudy warning, and belt reorder', () => {
     let save = {
       ...createMaxedSave(),
       charms: ['understudy', 'blast-powder'],
@@ -268,7 +268,8 @@ describe('[GP-21] & [UI-20] Loadout Presets, Auto-Equip, Slot Reorder, Camp & Le
     const hub = render(
       wrap(<Camp save={save} onChange={onChange} onClose={() => {}} onTestLoadout={onTestLoadout} />)
     );
-    expect(hub.getByTestId('camp-next-goal')).toBeTruthy();
+    expect(hub.getByTestId('camp-tab-fighters')).toBeTruthy();
+    expect(hub.getByTestId('camp-open-settings')).toBeTruthy();
     fireEvent.press(hub.getByTestId('camp-test-loadout'));
     expect(onTestLoadout).toHaveBeenCalledTimes(1);
     hub.unmount();
@@ -302,7 +303,8 @@ describe('[GP-21] & [UI-20] Loadout Presets, Auto-Equip, Slot Reorder, Camp & Le
     );
     expect(armoryView.getByTestId('camp-understudy-link')).toBeTruthy();
 
-    // Save preset 0 and trigger Auto-Equip + Undo
+    // Expand Presets tray to save preset 0, then trigger Auto-Equip + Undo
+    fireEvent.press(armoryView.getByTestId('camp-armory-presets-toggle'));
     fireEvent.press(armoryView.getByTestId('camp-preset-save-0'));
     expect(loadLoadoutPresets()[0]?.charms).toEqual(['blast-powder', 'understudy']);
 
@@ -310,7 +312,8 @@ describe('[GP-21] & [UI-20] Loadout Presets, Auto-Equip, Slot Reorder, Camp & Le
     expect(armoryView.getByTestId('camp-auto-equip-undo')).toBeTruthy();
     fireEvent.press(armoryView.getByTestId('camp-auto-equip-undo'));
 
-    // Search narrows the 64-weapon list cleanly
+    // Expand Search tray and narrow the weapon list cleanly
+    fireEvent.press(armoryView.getByTestId('camp-armory-search-toggle'));
     fireEvent.changeText(armoryView.getByTestId('camp-armory-search'), 'magnet');
     expect(armoryView.getByTestId('camp-armory-magnet')).toBeTruthy();
     expect(armoryView.queryByTestId('camp-armory-blast-powder')).toBeNull();

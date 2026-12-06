@@ -1,9 +1,8 @@
 /**
  * Prism Deck — Balatro-Style Shop Between Blinds.
  *
- * Displays last Blind payout breakdown, reorderable/sellable Charm Belt,
- * Held Spells strip, 3 Charms (with live SYNERGY! telegraphing), 2 Star Charts,
- * 2-3 Spells, 1 Ante Voucher, Reroll, Deck/Hands viewer, and Next Blind CTA.
+ * Compact Brotato-style horizontal shop rows, collapsed empty inventory summary strip
+ * (~200px recovered above the fold), slim payout bar, and single-line sticky footer.
  */
 import React, { useContext, useMemo, useState } from 'react';
 import {
@@ -18,6 +17,7 @@ import {
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import Icon from '@/components/Icon';
 import { WeaponArtwork } from '@/components/weapons/WeaponArtwork';
+import { MONO_FONT } from '@/utils/fonts';
 import {
   CHARM_BY_ID,
   PATTERN_HAND_BY_ID,
@@ -98,20 +98,33 @@ const PrismShop: React.FC<PrismShopProps> = ({
   const canReroll = run.gold >= shop.rerollCost;
   const isAfterBoss = run.blindIndex >= 2;
   const payout = run.lastBlindPayout;
+  const inventoryEmpty = run.charms.length === 0 && run.spells.length === 0;
+  const webPointer = Platform.OS === 'web' ? ({ cursor: 'pointer' } as never) : undefined;
 
   return (
-    <View style={[styles.root, { paddingTop: insets.top, paddingBottom: Math.max(8, insets.bottom) }]}>
-      {/* Top Shop Header */}
+    <View
+      style={[
+        styles.root,
+        {
+          paddingTop: insets.top,
+          paddingLeft: insets.left,
+          paddingRight: insets.right,
+        },
+      ]}
+    >
+      {/* Crisp Single-Row Top Shop Header */}
       <View style={styles.headerBar}>
         <View style={styles.headerLeft}>
-          <Icon name="lorc/cash" size={20} color={PRISM_THEME.gold} />
-          <View>
-            <Text style={styles.shopTitle}>PRISM SHOP</Text>
-            <Text style={styles.shopSub}>
-              {run.isEndless ? `Endless Ante ${run.ante}` : `Ante ${run.ante} / ${VICTORY_ANTE}`}
-              {shop.discountedFromTag ? ' · 50% OFF COUPON' : ''}
-            </Text>
-          </View>
+          <Icon name="lorc/cash" size={18} color={PRISM_THEME.gold} noShadow />
+          <Text style={styles.shopTitle}>PRISM SHOP</Text>
+          <Text style={styles.shopSub}>
+            {run.isEndless ? `Endless A${run.ante}` : `Ante ${run.ante}/${VICTORY_ANTE}`}
+          </Text>
+          {shop.discountedFromTag && (
+            <View style={styles.discountChip}>
+              <Text style={styles.discountChipText}>50% OFF</Text>
+            </View>
+          )}
         </View>
 
         <View style={styles.headerRight}>
@@ -120,18 +133,16 @@ const PrismShop: React.FC<PrismShopProps> = ({
           </View>
           <Pressable
             testID="prism-shop-pause"
+            accessibilityRole="button"
+            accessibilityLabel="Pause Menu"
+            hitSlop={6}
             onPress={() => {
               playPrismSfx('click');
               onOpenPause();
             }}
-            accessibilityLabel="Pause Menu"
-            style={({ pressed }) => [
-              styles.pauseBtn,
-              pressed && styles.pressed,
-              Platform.OS === 'web' && { cursor: 'pointer' as never },
-            ]}
+            style={({ pressed }) => [styles.pauseBtn, pressed && styles.pressed, webPointer]}
           >
-            <Icon name="lorc/gear-hammer" size={18} color={PRISM_THEME.textPrimary} />
+            <Icon name="lorc/gear-hammer" size={17} color={PRISM_THEME.textPrimary} noShadow />
           </Pressable>
         </View>
       </View>
@@ -142,79 +153,93 @@ const PrismShop: React.FC<PrismShopProps> = ({
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.innerWrap}>
-          {/* Last Blind Payout Breakdown */}
+          {/* Slim Payout Receipt */}
           {payout && (
             <View style={styles.payoutBar} testID="prism-shop-payout">
-              <Text style={styles.payoutLabel}>LAST BLIND PAYOUT</Text>
-              <View style={styles.payoutChips}>
-                <Text style={styles.payoutItem}>Base +${payout.blindReward}</Text>
-                <Text style={styles.payoutSep}>·</Text>
-                <Text style={styles.payoutItem}>Unused Hands +${payout.unusedHandsGold}</Text>
-                <Text style={styles.payoutSep}>·</Text>
-                <Text style={styles.payoutItem}>Interest +${payout.interestGold}</Text>
-                {payout.charmBonusGold > 0 && (
-                  <>
-                    <Text style={styles.payoutSep}>·</Text>
-                    <Text style={styles.payoutItem}>Charms +${payout.charmBonusGold}</Text>
-                  </>
-                )}
-                {payout.investmentTagGold > 0 && (
-                  <>
-                    <Text style={styles.payoutSep}>·</Text>
-                    <Text style={styles.payoutItem}>Investment +${payout.investmentTagGold}</Text>
-                  </>
-                )}
-                <Text style={styles.payoutSep}>=</Text>
-                <Text style={styles.payoutTotal}>+${payout.totalGold}</Text>
-              </View>
+              <Text style={styles.payoutItem}>Base +${payout.blindReward}</Text>
+              <Text style={styles.payoutSep}>·</Text>
+              <Text style={styles.payoutItem}>Unused Hands +${payout.unusedHandsGold}</Text>
+              <Text style={styles.payoutSep}>·</Text>
+              <Text style={styles.payoutItem}>Interest +${payout.interestGold}</Text>
+              {payout.charmBonusGold > 0 && (
+                <>
+                  <Text style={styles.payoutSep}>·</Text>
+                  <Text style={styles.payoutItem}>Charms +${payout.charmBonusGold}</Text>
+                </>
+              )}
+              {payout.investmentTagGold > 0 && (
+                <>
+                  <Text style={styles.payoutSep}>·</Text>
+                  <Text style={styles.payoutItem}>Investment +${payout.investmentTagGold}</Text>
+                </>
+              )}
+              <Text style={styles.payoutSep}>=</Text>
+              <Text style={styles.payoutTotal}>+${payout.totalGold}</Text>
             </View>
           )}
 
-          {/* Owned Charm Belt (reorder & sell directly in shop) */}
-          <PrismJokerBelt
-            run={run}
-            canReorder
-            canSell
-            onReorder={onReorderCharm}
-            onSell={onSellCharm}
-          />
+          {/* Inventory Summary: collapses empty Charms + Spells into ONE slim 34px strip */}
+          {inventoryEmpty ? (
+            <View style={styles.emptyInventoryStrip}>
+              <View style={styles.emptyInvGroup}>
+                <Icon name="lorc/belt-buckles" size={13} color={PRISM_THEME.textMuted} noShadow />
+                <Text style={styles.emptyInvText}>Charms 0/{run.maxCharms}</Text>
+              </View>
+              <Text style={styles.emptyInvSep}>·</Text>
+              <View style={styles.emptyInvGroup}>
+                <Icon name="lorc/crystal-wand" size={13} color={PRISM_THEME.textMuted} noShadow />
+                <Text style={styles.emptyInvText}>Spells 0/{run.maxSpells}</Text>
+              </View>
+            </View>
+          ) : (
+            <View style={styles.ownedInventoryWrap}>
+              {run.charms.length > 0 && (
+                <PrismJokerBelt
+                  run={run}
+                  canReorder
+                  canSell
+                  onReorder={onReorderCharm}
+                  onSell={onSellCharm}
+                  compact={!isWide}
+                />
+              )}
 
-          {/* Held Spells Strip */}
-          <View style={styles.heldSpellsBar}>
-            <Text style={styles.heldSpellsLabel}>
-              SPELL POCKET ({run.spells.length}/{run.maxSpells})
-            </Text>
-            <View style={styles.heldSpellsRow}>
-              {run.spells.length === 0 ? (
-                <Text style={styles.heldEmptyText}>No Spells held — buy below to bend your deck.</Text>
-              ) : (
-                run.spells.map(sp => {
-                  const def = SPELL_BY_ID[sp.spellId];
-                  return (
-                    <View key={sp.instanceId} style={styles.heldSpellChip}>
-                      <Icon name={def.icon} size={14} color={def.accentColor} />
-                      <Text style={styles.heldSpellText}>{def.name}</Text>
-                    </View>
-                  );
-                })
+              {run.spells.length > 0 && (
+                <View style={styles.heldSpellsBar}>
+                  <Icon name="lorc/crystal-wand" size={13} color={PRISM_THEME.utilityTeal} noShadow />
+                  <Text style={styles.heldSpellsLabel}>
+                    SPELLS {run.spells.length}/{run.maxSpells}
+                  </Text>
+                  <View style={styles.heldSpellsRow}>
+                    {run.spells.map(sp => {
+                      const def = SPELL_BY_ID[sp.spellId];
+                      return (
+                        <View key={sp.instanceId} style={styles.heldSpellChip}>
+                          <Icon name={def.icon} size={13} color={def.accentColor} noShadow />
+                          <Text style={styles.heldSpellText}>{def.name}</Text>
+                        </View>
+                      );
+                    })}
+                  </View>
+                </View>
               )}
             </View>
-          </View>
+          )}
 
           {/* Toast */}
           {run.lastToast && (
             <View style={styles.toastStrip}>
-              <Icon name="delapouite/sparkles" size={14} color={PRISM_THEME.gold} />
+              <Icon name="delapouite/sparkles" size={14} color={PRISM_THEME.gold} noShadow />
               <Text style={styles.toastText}>{run.lastToast}</Text>
             </View>
           )}
 
-          {/* SHELF 1: CHARMS (3 slots) */}
+          {/* SHELF 1: CHARMS (Compact Brotato-style horizontal rows on mobile; 3-col on wide) */}
           <View style={styles.shelfSection}>
             <View style={styles.shelfHeaderRow}>
               <Text style={styles.shelfTitle}>CHARMS</Text>
               <Text style={styles.shelfSub}>
-                Belt {run.charms.length}/{run.maxCharms} · Triggers left-to-right
+                Belt {run.charms.length}/{run.maxCharms} · Triggers L → R
               </Text>
             </View>
             <View style={[styles.shelfGrid, isWide && styles.shelfGrid3Col]}>
@@ -235,6 +260,13 @@ const PrismShop: React.FC<PrismShopProps> = ({
                 const canAfford = run.gold >= offer.price;
                 const disabled = offer.sold || charmBeltFull || !canAfford;
                 const rColor = roleColor(def.role);
+                const priceLabel = offer.sold
+                  ? 'SOLD'
+                  : charmBeltFull
+                    ? 'Full'
+                    : offer.price === 0 || offer.freeFromTag
+                      ? 'FREE!'
+                      : `$${offer.price}`;
 
                 return (
                   <Pressable
@@ -249,79 +281,74 @@ const PrismShop: React.FC<PrismShopProps> = ({
                       onBuyCharm(idx);
                     }}
                     style={({ pressed }) => [
-                      styles.offerCard,
-                      isWide && styles.offerCard3Col,
+                      styles.charmOfferCard,
+                      isWide && styles.charmOfferCardWide,
                       completedSynergy && !offer.sold && styles.synergyOfferCard,
                       offer.sold && styles.offerCardSold,
                       !offer.sold && disabled && styles.offerCardUnaffordable,
                       pressed && !disabled && styles.pressed,
-                      Platform.OS === 'web' && !disabled && { cursor: 'pointer' as never },
+                      !disabled && webPointer,
                     ]}
                   >
-                    {/* Glowing SYNERGY! Pill */}
+                    {/* Glowing SYNERGY! strip when paired with an owned charm */}
                     {completedSynergy && !offer.sold && (
                       <View style={styles.synergyBanner} testID={`prism-shop-synergy-${idx}`}>
-                        <Icon name={completedSynergy.icon} size={14} color={PRISM_THEME.feltBg} />
+                        <Icon name={completedSynergy.icon} size={13} color={PRISM_THEME.feltBg} noShadow />
                         <Text style={styles.synergyBannerText}>
-                          SYNERGY! {completedSynergy.name}
+                          SYNERGY! {completedSynergy.name} — {completedSynergy.description}
                         </Text>
                       </View>
                     )}
 
-                    <View style={styles.offerTopRow}>
-                      <View style={[styles.artworkBox, { borderColor: def.accentColor }]}>
+                    <View style={[styles.charmBodyRow, isWide && styles.charmBodyColWide]}>
+                      <View style={styles.artworkTile}>
                         {def.artworkWeaponId ? (
                           <WeaponArtwork name={def.artworkWeaponId} rarity={ARTWORK_RARITY[def.rarity]} />
                         ) : (
-                          <Icon name={def.icon} size={28} color={def.accentColor} />
+                          <Icon name={def.icon} size={24} color={def.accentColor} noShadow />
                         )}
                       </View>
 
-                      <View style={styles.offerTitleWrap}>
-                        <Text style={styles.offerName}>{def.name}</Text>
-                        <View style={styles.badgeRow}>
-                          <View style={[styles.rolePill, { borderColor: rColor }]}>
-                            <Text style={[styles.rolePillText, { color: rColor }]}>
+                      <View style={styles.charmMetaCol}>
+                        <View style={styles.charmTitleLine}>
+                          <Text style={styles.offerName} numberOfLines={1}>
+                            {def.name}
+                          </Text>
+                          <View style={[styles.roleTag, { backgroundColor: 'rgba(11, 31, 28, 0.7)' }]}>
+                            <Text style={[styles.roleTagText, { color: rColor }]}>
                               {ROLE_LABELS[def.role]}
                             </Text>
                           </View>
                           <Text style={styles.rarityText}>{RARITY_LABELS[def.rarity]}</Text>
                         </View>
+
+                        <Text style={styles.offerDescCompact}>
+                          {def.description}
+                        </Text>
+
+                        {potentialSynergy && potentialPartnerId && !offer.sold && (
+                          <Text style={styles.synergyHintText} numberOfLines={1}>
+                            Pairs with {CHARM_BY_ID[potentialPartnerId]?.name ?? potentialPartnerId}
+                          </Text>
+                        )}
                       </View>
-                    </View>
 
-                    <Text style={styles.offerDesc}>{def.description}</Text>
-
-                    {completedSynergy && !offer.sold && (
-                      <Text style={styles.synergyBonusNote}>{completedSynergy.description}</Text>
-                    )}
-                    {potentialSynergy && potentialPartnerId && !offer.sold && (
-                      <Text style={styles.synergyHintText}>
-                        Pairs with {CHARM_BY_ID[potentialPartnerId]?.name ?? potentialPartnerId}
-                      </Text>
-                    )}
-
-                    <View style={styles.buyRow}>
                       <View
                         style={[
-                          styles.priceBtn,
+                          styles.priceTagPill,
+                          isWide && styles.priceTagWide,
                           offer.sold && styles.priceBtnSold,
                           !offer.sold && !disabled && styles.priceBtnBuyable,
                         ]}
                       >
                         <Text
                           style={[
-                            styles.priceBtnText,
+                            styles.priceTagText,
                             !offer.sold && !disabled && styles.priceBtnTextBuyable,
                           ]}
+                          numberOfLines={1}
                         >
-                          {offer.sold
-                            ? 'SOLD'
-                            : charmBeltFull
-                              ? 'Belt Full'
-                              : offer.price === 0 || offer.freeFromTag
-                                ? 'FREE!'
-                                : `Buy · $${offer.price}`}
+                          {priceLabel}
                         </Text>
                       </View>
                     </View>
@@ -365,15 +392,17 @@ const PrismShop: React.FC<PrismShopProps> = ({
                         offer.sold && styles.offerCardSold,
                         !offer.sold && disabled && styles.offerCardUnaffordable,
                         pressed && !disabled && styles.pressed,
-                        Platform.OS === 'web' && !disabled && { cursor: 'pointer' as never },
+                        !disabled && webPointer,
                       ]}
                     >
-                      <View style={[styles.smallIconBox, { borderColor: hand.accentColor }]}>
-                        <Icon name="delapouite/falling-star" size={22} color={hand.accentColor} />
+                      <View style={styles.smallIconTile}>
+                        <Icon name="delapouite/falling-star" size={20} color={hand.accentColor} noShadow />
                       </View>
                       <View style={styles.compactMid}>
                         <View style={styles.compactTitleRow}>
-                          <Text style={styles.offerName}>{hand.name}</Text>
+                          <Text style={styles.offerName} numberOfLines={1}>
+                            {hand.name}
+                          </Text>
                           <Text style={styles.levelJumpText}>
                             Lv.{curLv} → Lv.{nextLv}
                           </Text>
@@ -381,7 +410,7 @@ const PrismShop: React.FC<PrismShopProps> = ({
                         <Text style={styles.statJumpText}>
                           {curStats.chips}×{curStats.mult} →{' '}
                           <Text style={styles.statJumpHighlight}>
-                            {nextStats.chips} Chips × {nextStats.mult} Mult
+                            {nextStats.chips}C × {nextStats.mult}M
                           </Text>
                         </Text>
                       </View>
@@ -436,18 +465,22 @@ const PrismShop: React.FC<PrismShopProps> = ({
                         offer.sold && styles.offerCardSold,
                         !offer.sold && disabled && styles.offerCardUnaffordable,
                         pressed && !disabled && styles.pressed,
-                        Platform.OS === 'web' && !disabled && { cursor: 'pointer' as never },
+                        !disabled && webPointer,
                       ]}
                     >
-                      <View style={[styles.smallIconBox, { borderColor: def.accentColor }]}>
-                        <Icon name={def.icon} size={22} color={def.accentColor} />
+                      <View style={styles.smallIconTile}>
+                        <Icon name={def.icon} size={20} color={def.accentColor} noShadow />
                       </View>
                       <View style={styles.compactMid}>
                         <View style={styles.compactTitleRow}>
-                          <Text style={styles.offerName}>{def.name}</Text>
+                          <Text style={styles.offerName} numberOfLines={1}>
+                            {def.name}
+                          </Text>
                           <Text style={styles.spellShortText}>{def.shortLabel}</Text>
                         </View>
-                        <Text style={styles.offerDescCompact}>{def.description}</Text>
+                        <Text style={styles.offerDescCompact}>
+                          {def.description}
+                        </Text>
                       </View>
                       <View
                         style={[
@@ -464,7 +497,7 @@ const PrismShop: React.FC<PrismShopProps> = ({
                           {offer.sold
                             ? 'SOLD'
                             : spellPocketFull
-                              ? 'Pocket Full'
+                              ? 'Full'
                               : `$${offer.price}`}
                         </Text>
                       </View>
@@ -501,20 +534,22 @@ const PrismShop: React.FC<PrismShopProps> = ({
                       shop.voucher?.sold && styles.offerCardSold,
                       !shop.voucher?.sold && disabled && styles.offerCardUnaffordable,
                       pressed && !disabled && styles.pressed,
-                      Platform.OS === 'web' && !disabled && { cursor: 'pointer' as never },
+                      !disabled && webPointer,
                     ]}
                   >
-                    <View style={[styles.smallIconBox, { borderColor: vDef.accentColor }]}>
-                      <Icon name={vDef.icon} size={24} color={vDef.accentColor} />
+                    <View style={styles.smallIconTile}>
+                      <Icon name={vDef.icon} size={22} color={vDef.accentColor} noShadow />
                     </View>
                     <View style={styles.compactMid}>
                       <View style={styles.compactTitleRow}>
-                        <Text style={styles.offerName}>{vDef.name}</Text>
-                        <View style={styles.permBadge}>
-                          <Text style={styles.permBadgeText}>PERMANENT</Text>
-                        </View>
+                        <Text style={styles.offerName} numberOfLines={1}>
+                          {vDef.name}
+                        </Text>
+                        <Text style={styles.permInlineLabel}>PERMANENT</Text>
                       </View>
-                      <Text style={styles.offerDescCompact}>{vDef.description}</Text>
+                      <Text style={styles.offerDescCompact}>
+                        {vDef.description}
+                      </Text>
                     </View>
                     <View
                       style={[
@@ -536,9 +571,9 @@ const PrismShop: React.FC<PrismShopProps> = ({
               })()
             ) : (
               <View style={styles.voucherClaimedCard} testID="prism-shop-voucher">
-                <Icon name="lorc/checked-shield" size={18} color={PRISM_THEME.econGreen} />
+                <Icon name="lorc/checked-shield" size={16} color={PRISM_THEME.econGreen} noShadow />
                 <Text style={styles.voucherClaimedText}>
-                  This Ante&apos;s Voucher has already been claimed!
+                  This Ante&apos;s Voucher has been claimed.
                 </Text>
               </View>
             )}
@@ -546,10 +581,17 @@ const PrismShop: React.FC<PrismShopProps> = ({
         </View>
       </ScrollView>
 
-      {/* Footer Action Bar */}
-      <View style={styles.footerBar}>
+      {/* Crisp Single-Line Sticky Footer Action Bar */}
+      <View
+        style={[
+          styles.footerBar,
+          { paddingBottom: Math.max(10, insets.bottom) },
+        ]}
+      >
         <Pressable
           testID="prism-shop-reroll"
+          accessibilityRole="button"
+          accessibilityState={{ disabled: !canReroll }}
           disabled={!canReroll}
           onPress={() => {
             if (!canReroll) return;
@@ -560,43 +602,42 @@ const PrismShop: React.FC<PrismShopProps> = ({
             styles.rerollBtn,
             !canReroll && styles.btnDisabled,
             pressed && canReroll && styles.pressed,
-            Platform.OS === 'web' && canReroll && { cursor: 'pointer' as never },
+            canReroll && webPointer,
           ]}
         >
-          <Icon name="lorc/cycle" size={16} color={PRISM_THEME.chipsBlue} />
-          <Text style={styles.rerollBtnText}>Reroll (${shop.rerollCost})</Text>
+          <Icon name="lorc/cycle" size={15} color={PRISM_THEME.chipsBlue} noShadow />
+          <Text style={styles.rerollBtnText} numberOfLines={1}>
+            Reroll ${shop.rerollCost}
+          </Text>
         </Pressable>
 
         <Pressable
           testID="prism-shop-deck"
+          accessibilityRole="button"
+          accessibilityLabel="Open Deck and Pattern Hands viewer"
           onPress={() => {
             playPrismSfx('click');
             setDeckModalOpen(true);
           }}
-          style={({ pressed }) => [
-            styles.deckBtn,
-            pressed && styles.pressed,
-            Platform.OS === 'web' && { cursor: 'pointer' as never },
-          ]}
+          style={({ pressed }) => [styles.deckBtn, pressed && styles.pressed, webPointer]}
         >
-          <Icon name="delapouite/stack" size={16} color={PRISM_THEME.textPrimary} />
-          <Text style={styles.deckBtnText}>Deck / Hands</Text>
+          <Icon name="delapouite/stack" size={15} color={PRISM_THEME.textPrimary} noShadow />
+          <Text style={styles.deckBtnText} numberOfLines={1}>
+            Deck
+          </Text>
         </Pressable>
 
         <Pressable
           testID="prism-shop-leave"
+          accessibilityRole="button"
           onPress={() => {
             playPrismSfx('click');
             onLeaveShop();
           }}
-          style={({ pressed }) => [
-            styles.leaveBtn,
-            pressed && styles.pressed,
-            Platform.OS === 'web' && { cursor: 'pointer' as never },
-          ]}
+          style={({ pressed }) => [styles.leaveBtn, pressed && styles.pressed, webPointer]}
         >
-          <Text style={styles.leaveBtnText}>
-            {isAfterBoss ? `Next Ante (${run.ante + 1}) →` : 'Next Blind →'}
+          <Text style={styles.leaveBtnText} numberOfLines={1}>
+            {isAfterBoss ? `Next Ante ${run.ante + 1} →` : 'Next Blind →'}
           </Text>
         </Pressable>
       </View>
@@ -621,52 +662,67 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 14,
-    paddingVertical: 10,
-    backgroundColor: PRISM_THEME.feltSurface,
-    borderBottomWidth: 1,
-    borderBottomColor: PRISM_THEME.feltBorder,
+    paddingVertical: 8,
+    minHeight: 50,
+    backgroundColor: PRISM_THEME.feltDeep,
+    gap: 8,
   },
   headerLeft: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    gap: 7,
+    flex: 1,
+    minWidth: 0,
   },
   shopTitle: {
-    fontSize: 16,
+    fontSize: 14,
     fontWeight: '900',
-    letterSpacing: 1.2,
+    letterSpacing: 1,
     color: PRISM_THEME.gold,
   },
   shopSub: {
     fontSize: 11,
     fontWeight: '700',
     color: PRISM_THEME.textMuted,
+    fontFamily: MONO_FONT,
+    fontVariant: ['tabular-nums'],
+    flexShrink: 1,
+  },
+  discountChip: {
+    backgroundColor: 'rgba(52, 211, 153, 0.2)',
+    borderRadius: 5,
+    paddingHorizontal: 6,
+    paddingVertical: 1.5,
+  },
+  discountChipText: {
+    fontSize: 11,
+    fontWeight: '900',
+    color: PRISM_THEME.econGreen,
   },
   headerRight: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
+    flexShrink: 0,
   },
   goldPill: {
-    paddingHorizontal: 14,
-    paddingVertical: 6,
-    borderRadius: 10,
-    backgroundColor: 'rgba(242, 201, 76, 0.18)',
-    borderWidth: 1.5,
-    borderColor: PRISM_THEME.gold,
+    paddingHorizontal: 11,
+    paddingVertical: 5,
+    borderRadius: 9,
+    backgroundColor: 'rgba(255, 222, 0, 0.14)',
   },
   goldPillText: {
-    fontSize: 16,
+    fontSize: 15,
     fontWeight: '900',
     color: PRISM_THEME.gold,
+    fontFamily: MONO_FONT,
+    fontVariant: ['tabular-nums'],
   },
   pauseBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 10,
-    backgroundColor: PRISM_THEME.feltElevated,
-    borderWidth: 1,
-    borderColor: PRISM_THEME.feltBorder,
+    width: 36,
+    height: 36,
+    borderRadius: 9,
+    backgroundColor: 'rgba(255, 253, 247, 0.06)',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -674,88 +730,108 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   scrollContent: {
-    padding: 14,
+    paddingHorizontal: 14,
+    paddingTop: 10,
+    paddingBottom: 20,
     alignItems: 'center',
-    paddingBottom: 24,
   },
   innerWrap: {
     width: '100%',
-    maxWidth: 1040,
-    gap: 12,
+    maxWidth: 1020,
+    gap: 10,
   },
   payoutBar: {
-    backgroundColor: PRISM_THEME.feltSurface,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: PRISM_THEME.goldDark,
-    paddingHorizontal: 12,
-    paddingVertical: 9,
-    gap: 4,
-  },
-  payoutLabel: {
-    fontSize: 11,
-    fontWeight: '800',
-    letterSpacing: 1,
-    color: PRISM_THEME.textMuted,
-  },
-  payoutChips: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     alignItems: 'center',
-    gap: 6,
+    gap: 5,
+    backgroundColor: 'rgba(255, 222, 0, 0.08)',
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
   },
   payoutItem: {
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: '700',
-    color: PRISM_THEME.textPrimary,
+    color: PRISM_THEME.textMuted,
+    fontFamily: MONO_FONT,
+    fontVariant: ['tabular-nums'],
   },
   payoutSep: {
-    fontSize: 12,
-    color: PRISM_THEME.textMuted,
+    fontSize: 11,
+    color: 'rgba(178, 200, 192, 0.5)',
   },
   payoutTotal: {
-    fontSize: 14,
+    fontSize: 12,
     fontWeight: '900',
     color: PRISM_THEME.gold,
+    fontFamily: MONO_FONT,
+    fontVariant: ['tabular-nums'],
+  },
+  emptyInventoryStrip: {
+    minHeight: 32,
+    borderRadius: 9,
+    backgroundColor: 'rgba(11, 31, 28, 0.55)',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+  },
+  emptyInvGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  emptyInvText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: PRISM_THEME.textMuted,
+    fontFamily: MONO_FONT,
+    fontVariant: ['tabular-nums'],
+  },
+  emptyInvSep: {
+    fontSize: 12,
+    color: 'rgba(178, 200, 192, 0.4)',
+  },
+  ownedInventoryWrap: {
+    gap: 8,
   },
   heldSpellsBar: {
-    backgroundColor: PRISM_THEME.feltSurface,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: PRISM_THEME.feltBorder,
-    paddingHorizontal: 12,
-    paddingVertical: 9,
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
     gap: 6,
+    backgroundColor: PRISM_THEME.feltSurface,
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
   },
   heldSpellsLabel: {
     fontSize: 11,
     fontWeight: '800',
-    letterSpacing: 0.9,
-    color: PRISM_THEME.textMuted,
+    letterSpacing: 0.7,
+    color: PRISM_THEME.utilityTeal,
+    fontFamily: MONO_FONT,
   },
   heldSpellsRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     alignItems: 'center',
-    gap: 8,
-  },
-  heldEmptyText: {
-    fontSize: 12,
-    color: PRISM_THEME.textMuted,
+    gap: 6,
   },
   heldSpellChip: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 8,
-    backgroundColor: PRISM_THEME.feltElevated,
-    borderWidth: 1,
-    borderColor: PRISM_THEME.feltBorder,
+    gap: 5,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 7,
+    backgroundColor: PRISM_THEME.feltDeep,
   },
   heldSpellText: {
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: '800',
     color: PRISM_THEME.textPrimary,
   },
@@ -763,12 +839,10 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 10,
-    backgroundColor: 'rgba(242, 201, 76, 0.14)',
-    borderWidth: 1,
-    borderColor: PRISM_THEME.goldDark,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: 9,
+    backgroundColor: 'rgba(255, 222, 0, 0.12)',
   },
   toastText: {
     flex: 1,
@@ -777,17 +851,16 @@ const styles = StyleSheet.create({
     color: PRISM_THEME.textPrimary,
   },
   shelfSection: {
-    gap: 8,
+    gap: 7,
   },
   shelfHeaderRow: {
     flexDirection: 'row',
     alignItems: 'baseline',
     justifyContent: 'space-between',
-    flexWrap: 'wrap',
     gap: 6,
   },
   shelfTitle: {
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: '900',
     letterSpacing: 1.1,
     color: PRISM_THEME.gold,
@@ -797,30 +870,33 @@ const styles = StyleSheet.create({
     color: PRISM_THEME.textMuted,
   },
   shelfGrid: {
-    gap: 10,
+    gap: 8,
   },
   shelfGrid3Col: {
     flexDirection: 'row',
     alignItems: 'stretch',
   },
-  offerCard: {
+  charmOfferCard: {
     backgroundColor: PRISM_THEME.feltSurface,
-    borderRadius: 14,
-    borderWidth: 1.5,
-    borderColor: PRISM_THEME.feltBorder,
-    padding: 12,
-    gap: 8,
+    borderRadius: 13,
+    borderWidth: 1,
+    borderColor: 'rgba(56, 94, 86, 0.65)',
+    borderBottomWidth: 3,
+    borderBottomColor: PRISM_THEME.feltDeep,
+    padding: 10,
+    gap: 7,
   },
-  offerCard3Col: {
+  charmOfferCardWide: {
     flex: 1,
   },
   synergyOfferCard: {
-    borderWidth: 2,
+    borderWidth: 1.5,
     borderColor: PRISM_THEME.gold,
     backgroundColor: PRISM_THEME.feltElevated,
   },
   offerCardSold: {
-    opacity: 0.45,
+    opacity: 0.42,
+    borderBottomWidth: 1,
   },
   offerCardUnaffordable: {
     opacity: 0.72,
@@ -829,57 +905,60 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    alignSelf: 'flex-start',
     backgroundColor: PRISM_THEME.gold,
     borderRadius: 6,
     paddingHorizontal: 8,
     paddingVertical: 3,
   },
   synergyBannerText: {
+    flex: 1,
     fontSize: 11,
     fontWeight: '900',
     color: PRISM_THEME.feltBg,
-    letterSpacing: 0.4,
   },
-  offerTopRow: {
+  charmBodyRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
   },
-  artworkBox: {
-    width: 48,
-    height: 48,
+  charmBodyColWide: {
+    flexDirection: 'column',
+    alignItems: 'stretch',
+    flex: 1,
+  },
+  artworkTile: {
+    width: 44,
+    height: 44,
     borderRadius: 10,
-    borderWidth: 1.5,
-    backgroundColor: PRISM_THEME.feltBg,
+    backgroundColor: PRISM_THEME.feltDeep,
     padding: 4,
     alignItems: 'center',
     justifyContent: 'center',
+    flexShrink: 0,
   },
-  offerTitleWrap: {
+  charmMetaCol: {
     flex: 1,
     minWidth: 0,
-    gap: 3,
+    gap: 2,
   },
-  offerName: {
-    fontSize: 14,
-    fontWeight: '900',
-    color: PRISM_THEME.textPrimary,
-  },
-  badgeRow: {
+  charmTitleLine: {
     flexDirection: 'row',
     alignItems: 'center',
     flexWrap: 'wrap',
     gap: 6,
   },
-  rolePill: {
-    borderRadius: 6,
-    borderWidth: 1,
-    paddingHorizontal: 6,
-    paddingVertical: 1,
-    backgroundColor: PRISM_THEME.feltBg,
+  offerName: {
+    fontSize: 14,
+    fontWeight: '900',
+    color: PRISM_THEME.textPrimary,
+    flexShrink: 1,
   },
-  rolePillText: {
+  roleTag: {
+    borderRadius: 5,
+    paddingHorizontal: 5,
+    paddingVertical: 1,
+  },
+  roleTagText: {
     fontSize: 11,
     fontWeight: '800',
   },
@@ -888,53 +967,13 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: PRISM_THEME.textMuted,
   },
-  offerDesc: {
-    fontSize: 12,
-    lineHeight: 17,
-    color: PRISM_THEME.textMuted,
-  },
-  synergyBonusNote: {
-    fontSize: 11,
-    lineHeight: 16,
-    fontWeight: '700',
-    color: PRISM_THEME.gold,
-  },
   synergyHintText: {
     fontSize: 11,
     color: PRISM_THEME.xMultPurple,
     fontWeight: '700',
   },
-  buyRow: {
-    marginTop: 'auto',
-    paddingTop: 4,
-  },
-  priceBtn: {
-    minHeight: 40,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: PRISM_THEME.feltBorder,
-    backgroundColor: PRISM_THEME.feltBg,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 12,
-  },
-  priceBtnBuyable: {
-    backgroundColor: PRISM_THEME.gold,
-    borderColor: '#FFF3C4',
-  },
-  priceBtnSold: {
-    backgroundColor: PRISM_THEME.feltBg,
-  },
-  priceBtnText: {
-    fontSize: 13,
-    fontWeight: '900',
-    color: PRISM_THEME.textMuted,
-  },
-  priceBtnTextBuyable: {
-    color: PRISM_THEME.feltBg,
-  },
   splitRow: {
-    gap: 12,
+    gap: 10,
   },
   splitRowWide: {
     flexDirection: 'row',
@@ -951,19 +990,21 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 10,
     backgroundColor: PRISM_THEME.feltSurface,
-    borderRadius: 12,
-    borderWidth: 1.5,
-    borderColor: PRISM_THEME.feltBorder,
+    borderRadius: 13,
+    borderWidth: 1,
+    borderColor: 'rgba(56, 94, 86, 0.65)',
+    borderBottomWidth: 3,
+    borderBottomColor: PRISM_THEME.feltDeep,
     padding: 10,
   },
-  smallIconBox: {
-    width: 42,
-    height: 42,
+  smallIconTile: {
+    width: 40,
+    height: 40,
     borderRadius: 10,
-    borderWidth: 1.5,
-    backgroundColor: PRISM_THEME.feltBg,
+    backgroundColor: PRISM_THEME.feltDeep,
     alignItems: 'center',
     justifyContent: 'center',
+    flexShrink: 0,
   },
   compactMid: {
     flex: 1,
@@ -977,13 +1018,17 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   levelJumpText: {
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: '900',
     color: PRISM_THEME.chipsBlue,
+    fontFamily: MONO_FONT,
+    fontVariant: ['tabular-nums'],
   },
   statJumpText: {
     fontSize: 12,
     color: PRISM_THEME.textMuted,
+    fontFamily: MONO_FONT,
+    fontVariant: ['tabular-nums'],
   },
   statJumpHighlight: {
     color: PRISM_THEME.textPrimary,
@@ -995,57 +1040,70 @@ const styles = StyleSheet.create({
     color: PRISM_THEME.econGreen,
   },
   offerDescCompact: {
-    fontSize: 11,
+    fontSize: 12,
     lineHeight: 16,
     color: PRISM_THEME.textMuted,
   },
   priceTagPill: {
-    minWidth: 62,
+    minWidth: 56,
     minHeight: 38,
     paddingHorizontal: 10,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: PRISM_THEME.feltBorder,
-    backgroundColor: PRISM_THEME.feltBg,
+    borderRadius: 9,
+    backgroundColor: PRISM_THEME.feltDeep,
     alignItems: 'center',
     justifyContent: 'center',
+    flexShrink: 0,
+  },
+  priceTagWide: {
+    marginTop: 'auto',
+    width: '100%',
+  },
+  priceBtnBuyable: {
+    backgroundColor: 'rgba(255, 222, 0, 0.14)',
+    borderWidth: 1.5,
+    borderColor: PRISM_THEME.gold,
+    borderBottomWidth: 3,
+    borderBottomColor: PRISM_THEME.goldDark,
+  },
+  priceBtnSold: {
+    backgroundColor: PRISM_THEME.feltDeep,
   },
   priceTagText: {
-    fontSize: 12,
+    fontSize: 13,
     fontWeight: '900',
     color: PRISM_THEME.textMuted,
+    fontFamily: MONO_FONT,
+    fontVariant: ['tabular-nums'],
     textAlign: 'center',
+  },
+  priceBtnTextBuyable: {
+    color: PRISM_THEME.gold,
   },
   voucherCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
+    gap: 10,
     backgroundColor: PRISM_THEME.feltElevated,
-    borderRadius: 14,
+    borderRadius: 13,
     borderWidth: 1.5,
-    borderColor: PRISM_THEME.xMultPurple,
-    padding: 12,
+    borderColor: 'rgba(192, 132, 252, 0.65)',
+    borderBottomWidth: 3,
+    borderBottomColor: PRISM_THEME.feltDeep,
+    padding: 10,
   },
-  permBadge: {
-    backgroundColor: 'rgba(192, 132, 252, 0.22)',
-    borderRadius: 6,
-    paddingHorizontal: 6,
-    paddingVertical: 1,
-  },
-  permBadgeText: {
+  permInlineLabel: {
     fontSize: 11,
     fontWeight: '900',
     color: PRISM_THEME.xMultPurple,
+    letterSpacing: 0.4,
   },
   voucherClaimedCard: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    padding: 12,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: PRISM_THEME.feltBorder,
-    backgroundColor: PRISM_THEME.feltSurface,
+    padding: 10,
+    borderRadius: 11,
+    backgroundColor: 'rgba(11, 31, 28, 0.5)',
   },
   voucherClaimedText: {
     fontSize: 12,
@@ -1056,68 +1114,78 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    backgroundColor: PRISM_THEME.feltSurface,
+    paddingHorizontal: 12,
+    paddingTop: 10,
+    backgroundColor: PRISM_THEME.feltDeep,
     borderTopWidth: 1,
-    borderTopColor: PRISM_THEME.feltBorder,
+    borderTopColor: 'rgba(56, 94, 86, 0.5)',
   },
   rerollBtn: {
     minHeight: 46,
-    paddingHorizontal: 12,
-    borderRadius: 12,
-    borderWidth: 1.5,
-    borderColor: PRISM_THEME.chipsBlue,
-    backgroundColor: PRISM_THEME.feltElevated,
+    paddingHorizontal: 11,
+    borderRadius: 11,
+    borderWidth: 1,
+    borderColor: 'rgba(56, 189, 248, 0.55)',
+    borderBottomWidth: 3,
+    borderBottomColor: '#0C344D',
+    backgroundColor: PRISM_THEME.feltSurface,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
+    gap: 5,
+    flexShrink: 0,
   },
   rerollBtnText: {
-    fontSize: 13,
+    fontSize: 12,
     fontWeight: '800',
     color: PRISM_THEME.chipsBlue,
+    fontFamily: MONO_FONT,
+    fontVariant: ['tabular-nums'],
   },
   deckBtn: {
     minHeight: 46,
-    paddingHorizontal: 12,
-    borderRadius: 12,
-    borderWidth: 1.5,
+    paddingHorizontal: 11,
+    borderRadius: 11,
+    backgroundColor: PRISM_THEME.feltSurface,
+    borderWidth: 1,
     borderColor: PRISM_THEME.feltBorder,
-    backgroundColor: PRISM_THEME.feltElevated,
+    borderBottomWidth: 3,
+    borderBottomColor: PRISM_THEME.feltBg,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
+    gap: 5,
+    flexShrink: 0,
   },
   deckBtnText: {
-    fontSize: 13,
+    fontSize: 12,
     fontWeight: '800',
     color: PRISM_THEME.textPrimary,
   },
   leaveBtn: {
     flex: 1,
     minHeight: 46,
-    borderRadius: 12,
+    borderRadius: 11,
     backgroundColor: PRISM_THEME.gold,
     borderWidth: 2,
     borderColor: '#FFF3C4',
+    borderBottomWidth: 4,
+    borderBottomColor: PRISM_THEME.goldDark,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 14,
+    paddingHorizontal: 12,
   },
   leaveBtnText: {
-    fontSize: 15,
+    fontSize: 14,
     fontWeight: '900',
     color: PRISM_THEME.feltBg,
   },
   btnDisabled: {
-    opacity: 0.45,
+    opacity: 0.42,
   },
   pressed: {
-    opacity: 0.85,
-    transform: [{ scale: 0.985 }],
+    opacity: 0.88,
+    transform: [{ scale: 0.97 }],
   },
 });
 

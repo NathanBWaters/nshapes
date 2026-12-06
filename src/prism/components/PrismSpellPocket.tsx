@@ -1,6 +1,7 @@
 import React from 'react';
 import { Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import Icon from '@/components/Icon';
+import { MONO_FONT } from '@/utils/fonts';
 import {
   COLOR_LABELS,
   PRISM_COLORS as CARD_COLOR_LIST,
@@ -46,6 +47,24 @@ const PrismSpellPocket: React.FC<PrismSpellPocketProps> = ({
   const activeDef = activeOwned ? SPELL_BY_ID[activeOwned.spellId] : null;
   const emptySlots = Math.max(0, run.maxSpells - run.spells.length);
   const webCursor = Platform.OS === 'web' ? ({ cursor: 'pointer' } as const) : undefined;
+
+  // Ultra-slim borderless dot bar on compact mobile when 0 spells held (no placeholder box)
+  if (compact && run.spells.length === 0 && !activeDef) {
+    return (
+      <View style={styles.compactEmptyStrip}>
+        <View style={styles.pocketLabelWrap}>
+          <Icon name="lorc/crystal-wand" size={12} color={PRISM_THEME.textMuted} noShadow />
+          <Text style={styles.emptyTitle}>SPELLS</Text>
+          <Text style={styles.emptyCount}>0/{run.maxSpells}</Text>
+        </View>
+        <View style={styles.emptyDotsRow}>
+          {Array.from({ length: run.maxSpells }).map((_, idx) => (
+            <View key={`spell-dot-${idx}`} style={styles.emptySlotDot} />
+          ))}
+        </View>
+      </View>
+    );
+  }
 
   return (
     <View style={[styles.container, compact && styles.containerCompact]}>
@@ -156,85 +175,72 @@ const PrismSpellPocket: React.FC<PrismSpellPocketProps> = ({
         </View>
       )}
 
-      {/* Compact Empty Bar on mobile so empty Spell slots never steal board height */}
-      {compact && run.spells.length === 0 && !activeDef ? (
-        <View style={styles.compactEmptyBar}>
-          <View style={styles.pocketLabelWrap}>
-            <Icon name="lorc/crystal-wand" size={13} color={PRISM_THEME.utilityTeal} noShadow />
-            <Text style={styles.pocketLabel}>
-              SPELLS 0/{run.maxSpells}
-            </Text>
-          </View>
-          <Text style={styles.compactEmptyHint}>Buy Spells in Shop</Text>
+      {/* Spell Slots Row */}
+      <View style={styles.pocketRow}>
+        <View style={styles.pocketLabelWrap}>
+          <Icon name="lorc/crystal-wand" size={13} color={PRISM_THEME.utilityTeal} noShadow />
+          <Text style={styles.pocketLabel}>
+            SPELLS {run.spells.length}/{run.maxSpells}
+          </Text>
         </View>
-      ) : (
-        /* Spell Slots Row */
-        <View style={styles.pocketRow}>
-          <View style={styles.pocketLabelWrap}>
-            <Icon name="lorc/crystal-wand" size={14} color={PRISM_THEME.utilityTeal} noShadow />
-            <Text style={styles.pocketLabel}>
-              SPELLS {run.spells.length}/{run.maxSpells}
-            </Text>
-          </View>
 
-          <View style={styles.slotsRow}>
-            {run.spells.map((owned, idx) => {
-              const def = SPELL_BY_ID[owned.spellId];
-              if (!def) return null;
-              const isActive = activeSpellIndex === idx;
-              return (
-                <TouchableOpacity
-                  key={owned.instanceId}
-                  testID={`prism-spell-${idx}`}
-                  accessibilityRole="button"
-                  accessibilityLabel={`${def.name}: ${def.shortLabel}`}
-                  accessibilityState={{ selected: isActive }}
-                  activeOpacity={0.85}
-                  onPress={() => {
-                    playPrismSfx('click');
-                    if (isActive) {
-                      onCancel();
-                    } else {
-                      onSelectSpell(idx);
-                    }
-                  }}
-                  style={[
-                    styles.spellBtn,
-                    compact && styles.spellBtnCompact,
-                    { borderColor: isActive ? PRISM_THEME.gold : def.accentColor },
-                    isActive && styles.spellBtnActive,
-                    webCursor,
-                  ]}
-                >
-                  <Icon
-                    name={def.icon}
-                    size={compact ? 14 : 16}
-                    color={isActive ? PRISM_THEME.gold : def.accentColor}
-                    noShadow
-                  />
-                  <View style={styles.spellCopy}>
-                    <Text style={styles.spellName} numberOfLines={1}>
-                      {def.name}
+        <View style={styles.slotsRow}>
+          {run.spells.map((owned, idx) => {
+            const def = SPELL_BY_ID[owned.spellId];
+            if (!def) return null;
+            const isActive = activeSpellIndex === idx;
+            return (
+              <TouchableOpacity
+                key={owned.instanceId}
+                testID={`prism-spell-${idx}`}
+                accessibilityRole="button"
+                accessibilityLabel={`${def.name}: ${def.shortLabel}`}
+                accessibilityState={{ selected: isActive }}
+                activeOpacity={0.85}
+                onPress={() => {
+                  playPrismSfx('click');
+                  if (isActive) {
+                    onCancel();
+                  } else {
+                    onSelectSpell(idx);
+                  }
+                }}
+                style={[
+                  styles.spellBtn,
+                  compact && styles.spellBtnCompact,
+                  { borderColor: isActive ? PRISM_THEME.gold : def.accentColor },
+                  isActive && styles.spellBtnActive,
+                  webCursor,
+                ]}
+              >
+                <Icon
+                  name={def.icon}
+                  size={compact ? 14 : 16}
+                  color={isActive ? PRISM_THEME.gold : def.accentColor}
+                  noShadow
+                />
+                <View style={styles.spellCopy}>
+                  <Text style={styles.spellName} numberOfLines={1}>
+                    {def.name}
+                  </Text>
+                  {!compact && (
+                    <Text style={styles.spellSub} numberOfLines={1}>
+                      {def.shortLabel}
                     </Text>
-                    {!compact && (
-                      <Text style={styles.spellSub} numberOfLines={1}>
-                        {def.shortLabel}
-                      </Text>
-                    )}
-                  </View>
-                </TouchableOpacity>
-              );
-            })}
-
-            {!compact &&
-              Array.from({ length: emptySlots }).map((_, idx) => (
-                <View key={`empty-spell-${idx}`} style={styles.emptySpellSlot}>
-                  <Text style={styles.emptySpellText}>Empty Spell</Text>
+                  )}
                 </View>
-              ))}
-          </View>
+              </TouchableOpacity>
+            );
+          })}
+
+          {!compact &&
+            Array.from({ length: emptySlots }).map((_, idx) => (
+              <View key={`empty-spell-${idx}`} style={styles.emptySpellSlot}>
+                <Text style={styles.emptySpellText}>Empty Spell</Text>
+              </View>
+            ))}
         </View>
-      )}
+      </View>
     </View>
   );
 };
@@ -243,8 +249,8 @@ const styles = StyleSheet.create({
   container: {
     backgroundColor: PRISM_THEME.feltSurface,
     borderRadius: 12,
-    borderWidth: 1.5,
-    borderColor: PRISM_THEME.feltBorder,
+    borderWidth: 1,
+    borderColor: 'rgba(56, 94, 86, 0.55)',
     paddingHorizontal: 10,
     paddingVertical: 7,
     gap: 8,
@@ -255,22 +261,43 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     gap: 5,
   },
-  compactEmptyBar: {
+  compactEmptyStrip: {
+    minHeight: 22,
+    paddingHorizontal: 4,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    minHeight: 22,
+    gap: 8,
   },
-  compactEmptyHint: {
+  emptyTitle: {
     fontSize: 11,
-    fontWeight: '600',
+    fontWeight: '800',
     color: PRISM_THEME.textMuted,
+    letterSpacing: 0.9,
+  },
+  emptyCount: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: 'rgba(178, 200, 192, 0.72)',
+    fontFamily: MONO_FONT,
+    fontVariant: ['tabular-nums'],
+  },
+  emptyDotsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  emptySlotDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: 'rgba(45, 212, 191, 0.14)',
+    borderWidth: 1,
+    borderColor: 'rgba(45, 212, 191, 0.35)',
   },
   targetBanner: {
     backgroundColor: '#0E332B',
-    borderRadius: 10,
-    borderWidth: 1.5,
-    borderColor: PRISM_THEME.utilityTeal,
+    borderRadius: 9,
     padding: 8,
     gap: 8,
   },
@@ -291,8 +318,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     borderRadius: 8,
     backgroundColor: PRISM_THEME.feltElevated,
-    borderWidth: 1,
-    borderColor: PRISM_THEME.feltBorder,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -348,6 +373,8 @@ const styles = StyleSheet.create({
     fontWeight: '900',
     color: PRISM_THEME.utilityTeal,
     letterSpacing: 0.8,
+    fontFamily: MONO_FONT,
+    fontVariant: ['tabular-nums'],
   },
   slotsRow: {
     flex: 1,
@@ -394,10 +421,10 @@ const styles = StyleSheet.create({
     flex: 1,
     minHeight: 44,
     borderRadius: 9,
-    borderWidth: 1.5,
+    borderWidth: 1,
     borderStyle: 'dashed',
-    borderColor: 'rgba(44, 89, 75, 0.7)',
-    backgroundColor: 'rgba(7, 22, 17, 0.35)',
+    borderColor: 'rgba(44, 89, 75, 0.55)',
+    backgroundColor: 'rgba(7, 22, 17, 0.25)',
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 8,
@@ -405,7 +432,7 @@ const styles = StyleSheet.create({
   emptySpellText: {
     fontSize: 11,
     fontWeight: '700',
-    color: 'rgba(159, 184, 174, 0.45)',
+    color: 'rgba(159, 184, 174, 0.42)',
   },
 });
 

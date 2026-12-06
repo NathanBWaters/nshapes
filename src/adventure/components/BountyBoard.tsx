@@ -49,7 +49,7 @@ const TABS: readonly { id: BountyTab; label: string }[] = [
   { id: 'open', label: 'Open' },
   { id: 'equipped', label: 'Equipped' },
   { id: 'weapons', label: 'Weapons' },
-  { id: 'evos', label: 'Evolutions' },
+  { id: 'evos', label: 'Evos' },
   { id: 'by_weapon', label: 'By Weapon' },
   { id: 'done', label: 'Done' },
 ];
@@ -101,6 +101,7 @@ const BountyBoard: React.FC<BountyBoardProps> = ({
   const reduced = useReducedMotion();
   const [tab, setTab] = useState<BountyTab>('open');
   const [query, setQuery] = useState('');
+  const [searchOpen, setSearchOpen] = useState(false);
   const [expandedWeapons, setExpandedWeapons] = useState<Record<string, boolean>>({});
   const [swappingKey, setSwappingKey] = useState<string | null>(null);
   const [hiddenOpen, setHiddenOpen] = useState(false);
@@ -109,6 +110,11 @@ const BountyBoard: React.FC<BountyBoardProps> = ({
   const spotlight = useSpotlightOptional();
   const triggerTour = spotlight?.triggerTour;
   const dismissTransient = spotlight?.dismissTransient;
+  const showBountyHelp = Boolean(
+    spotlight &&
+      !spotlight.persisted.disabledAll &&
+      !spotlight.persisted.seenIds.includes('adv_bounty_board')
+  );
 
   useEffect(() => {
     if (!triggerTour) return;
@@ -458,69 +464,107 @@ const BountyBoard: React.FC<BountyBoardProps> = ({
     <View style={[st.root, { paddingTop: insets.top }]}>
       {/* Layer 1: Sticky Command Bar */}
       <View style={st.top}>
-        <TouchableOpacity onPress={() => { sfx('back'); onClose(); }} style={st.back} accessibilityLabel={backLabel}>
+        <TouchableOpacity
+          onPress={() => { sfx('back'); onClose(); }}
+          hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+          style={st.back}
+          accessibilityLabel={backLabel}
+        >
           <Icon name="ui/back-arrow" size={18} color={INK} noShadow />
         </TouchableOpacity>
         <Icon name="lorc/trophy" size={18} color="#D97706" />
         <Text style={st.title} numberOfLines={1}>BOUNTIES</Text>
         <Text style={st.count} testID="bounty-total-count" numberOfLines={1}>{completedCount}/{BOUNTIES.length}</Text>
         <View style={{ flex: 1 }} />
-        <SpotlightHelpButton tourId="adv_bounty_board" compact testID="bounty-help-btn" />
+        {showBountyHelp && (
+          <SpotlightHelpButton tourId="adv_bounty_board" compact testID="bounty-help-btn" />
+        )}
         <CoinPill coins={save.coins} compact />
       </View>
 
       {(ownedOpenBounties.length >= 8 || completedCount >= 8 || query.length > 0 || tab !== 'open') && (
       <View style={st.commandBar}>
-        <View style={st.searchRow}>
-          <Icon name="lorc/magnifying-glass" size={14} color={TONE.spent} />
-          <TextInput
-            testID="bounty-search"
-            value={query}
-            onChangeText={setQuery}
-            placeholder="Search weapon, evolution, or goal..."
-            placeholderTextColor="#8B8174"
-            style={st.searchInput}
-            returnKeyType="search"
-            autoCorrect={false}
-          />
-          {query.length > 0 && (
-            <TouchableOpacity
-              testID="bounty-search-clear"
-              onPress={() => { sfx('click'); setQuery(''); }}
-              style={st.searchClear}
-              accessibilityRole="button"
-              accessibilityLabel="Clear search"
-            >
-              <Icon name="lorc/cross-mark" size={12} color={INK} />
-            </TouchableOpacity>
-          )}
+        <View style={st.filterBarRow}>
+          <View style={st.tabsFlex}>
+            <SpotlightTarget id="bounty:tabs">
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={st.tabsRow}
+              >
+                {TABS.map(t => {
+                  const active = tab === t.id;
+                  return (
+                    <TouchableOpacity
+                      key={t.id}
+                      testID={`bounty-filter-${t.id}`}
+                      onPress={() => { sfx('click'); setTab(t.id); }}
+                      style={[st.filterBtn, active && st.filterBtnOn]}
+                      accessibilityRole="tab"
+                      accessibilityState={{ selected: active }}
+                    >
+                      <Text style={[st.filterText, active && st.filterTextOn]} numberOfLines={1}>
+                        {t.label.toUpperCase()} ({tabCounts[t.id]})
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </ScrollView>
+            </SpotlightTarget>
+          </View>
+          <TouchableOpacity
+            testID="bounty-search-toggle"
+            onPress={() => {
+              sfx('click');
+              setSearchOpen(prev => {
+                if (prev && query.length > 0) setQuery('');
+                return !prev;
+              });
+            }}
+            hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+            style={[st.searchToggleBtn, (searchOpen || query.length > 0) && st.searchToggleBtnOn]}
+            activeOpacity={0.85}
+            accessibilityRole="button"
+            accessibilityLabel={searchOpen ? 'Close bounty search' : 'Search bounties'}
+            accessibilityState={{ expanded: searchOpen || query.length > 0 }}
+          >
+            <Icon
+              name="lorc/magnifying-glass"
+              size={15}
+              color={searchOpen || query.length > 0 ? INK : TONE.onDusk}
+              noShadow
+            />
+          </TouchableOpacity>
         </View>
 
-        <SpotlightTarget id="bounty:tabs">
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={st.tabsRow}
-        >
-          {TABS.map(t => {
-            const active = tab === t.id;
-            return (
+        {(searchOpen || query.length > 0) && (
+          <View style={st.searchRow}>
+            <Icon name="lorc/magnifying-glass" size={14} color={TONE.spent} noShadow />
+            <TextInput
+              testID="bounty-search"
+              value={query}
+              onChangeText={setQuery}
+              placeholder="Search weapon, evolution, or goal..."
+              placeholderTextColor="#8B8174"
+              style={st.searchInput}
+              returnKeyType="search"
+              autoCorrect={false}
+              autoFocus={searchOpen && query.length === 0}
+            />
+            {query.length > 0 && (
               <TouchableOpacity
-                key={t.id}
-                testID={`bounty-filter-${t.id}`}
-                onPress={() => { sfx('click'); setTab(t.id); }}
-                style={[st.filterBtn, active && st.filterBtnOn]}
-                accessibilityRole="tab"
-                accessibilityState={{ selected: active }}
+                testID="bounty-search-clear"
+                onPress={() => { sfx('click'); setQuery(''); }}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                style={st.searchClear}
+                accessibilityRole="button"
+                accessibilityLabel="Clear search"
               >
-                <Text style={[st.filterText, active && { color: INK }]}>
-                  {t.label.toUpperCase()} ({tabCounts[t.id]})
-                </Text>
+                <Icon name="lorc/cross-mark" size={12} color={INK} noShadow />
               </TouchableOpacity>
-            );
-          })}
-        </ScrollView>
-        </SpotlightTarget>
+            )}
+          </View>
+        )}
       </View>
       )}
 
@@ -571,17 +615,18 @@ const BountyBoard: React.FC<BountyBoardProps> = ({
                     </View>
                   </View>
                   {onBelt ? (
-                    <View style={st.onBeltPill}>
-                      <Text style={st.onBeltText}>ON BELT ✓</Text>
+                    <View style={st.onBeltMark} accessibilityLabel="Equipped on belt">
+                      <Text style={st.onBeltText}>✓</Text>
                     </View>
                   ) : (onEquipWeapon || onSwapWeapon) ? (
                     <TouchableOpacity
                       onPress={() => handleEquipTap(`grp-${item.weaponId}`, item.weaponId)}
+                      hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
                       style={st.equipBtn}
                       activeOpacity={0.82}
                       accessibilityRole="button"
                     >
-                      <Text style={st.equipBtnText}>EQUIP</Text>
+                      <Text style={st.equipBtnText}>Equip</Text>
                     </TouchableOpacity>
                   ) : null}
                   <Text style={st.groupCaret}>{isExpanded ? '▲' : '▼'}</Text>
@@ -674,24 +719,46 @@ const st = StyleSheet.create({
   title: { fontWeight: '900', letterSpacing: 0.6, color: INK, fontSize: 14.5, flexShrink: 1 },
   count: { fontWeight: '900', fontSize: 12, color: TONE.spent, fontVariant: ['tabular-nums'], flexShrink: 1 },
   commandBar: {
-    paddingHorizontal: 10,
-    paddingTop: 8,
-    paddingBottom: 6,
-    gap: 7,
+    paddingHorizontal: 14,
+    paddingTop: 10,
+    paddingBottom: 4,
+    gap: 8,
     maxWidth: 560,
     width: '100%',
     alignSelf: 'center',
+  },
+  filterBarRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  tabsFlex: { flex: 1, minWidth: 0 },
+  searchToggleBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: 'rgba(255,255,255,0.08)',
+    borderWidth: 1,
+    borderColor: 'rgba(233, 223, 210, 0.25)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  searchToggleBtnOn: {
+    backgroundColor: COLORS.actionYellow,
+    borderColor: INK,
+    borderWidth: 1.5,
   },
   searchRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 7,
-    height: 36,
+    height: 38,
     backgroundColor: COLORS.canvasWhite,
-    borderRadius: 8,
+    borderRadius: 10,
     borderWidth: 2,
     borderColor: INK,
-    paddingHorizontal: 9,
+    paddingHorizontal: 10,
   },
   searchInput: {
     flex: 1,
@@ -701,50 +768,54 @@ const st = StyleSheet.create({
     paddingVertical: 0,
   },
   searchClear: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
+    width: 24,
+    height: 24,
+    borderRadius: 12,
     backgroundColor: COLORS.paperBeige,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  tabsRow: { flexDirection: 'row', gap: 5, paddingBottom: 2 },
+  tabsRow: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingRight: 10 },
   filterBtn: {
     paddingHorizontal: 10,
     paddingVertical: 6,
-    borderRadius: 6,
-    borderWidth: 2,
-    borderColor: COLORS.walnutBorder,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: 'rgba(233, 223, 210, 0.28)',
+    backgroundColor: 'rgba(255,255,255,0.06)',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  filterBtnOn: { backgroundColor: COLORS.actionYellow, borderColor: INK },
-  filterText: { fontSize: 10, fontWeight: '900', letterSpacing: 0.8, color: TONE.onDusk },
-  body: { padding: 12, gap: 10, maxWidth: 560, width: '100%', alignSelf: 'center' },
+  filterBtnOn: { backgroundColor: COLORS.actionYellow, borderColor: INK, borderWidth: 1.5 },
+  filterText: { fontSize: 11, fontWeight: '800', letterSpacing: 0.4, color: TONE.onDusk, flexShrink: 1 },
+  filterTextOn: { color: INK, fontWeight: '900' },
+  body: { paddingHorizontal: 14, paddingTop: 8, gap: 10, maxWidth: 560, width: '100%', alignSelf: 'center' },
   heroRail: {
-    gap: 8,
-    marginBottom: 6,
-    padding: 9,
-    borderRadius: 12,
-    backgroundColor: 'rgba(245, 184, 0, 0.12)',
-    borderWidth: 1.5,
-    borderColor: 'rgba(245, 184, 0, 0.45)',
+    gap: 10,
+    marginBottom: 8,
   },
-  heroRailHead: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  heroRailTitle: { fontSize: 10.5, fontWeight: '900', letterSpacing: 1.4, color: COLORS.actionYellow },
+  heroRailHead: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 2 },
+  heroRailTitle: { fontSize: 11, fontWeight: '900', letterSpacing: 1.3, color: COLORS.actionYellow },
   focusedRailHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   focusedClearBtn: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
+    width: 24,
+    height: 24,
+    borderRadius: 12,
     backgroundColor: 'rgba(255,255,255,0.12)',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  onBeltPill: { backgroundColor: '#CCFBF1', borderRadius: 4, borderWidth: 1, borderColor: COLORS.tealSurface, paddingHorizontal: 6, paddingVertical: 2 },
-  onBeltText: { fontSize: 9, fontWeight: '900', color: '#0F766E', letterSpacing: 0.5 },
-  equipBtn: { backgroundColor: COLORS.actionYellow, borderRadius: 5, borderWidth: 1.5, borderColor: INK, paddingHorizontal: 7, paddingVertical: 2 },
-  equipBtnText: { fontSize: 9.5, fontWeight: '900', color: INK, letterSpacing: 0.5 },
+  onBeltMark: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    backgroundColor: '#E6F8F4',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  onBeltText: { fontSize: 13, fontWeight: '900', color: '#0F766E' },
+  equipBtn: { backgroundColor: COLORS.actionYellow, borderRadius: 7, borderWidth: 1.5, borderBottomWidth: 3, borderColor: INK, paddingHorizontal: 9, paddingVertical: 4 },
+  equipBtnText: { fontSize: 11, fontWeight: '900', color: INK },
   swapStrip: {
     backgroundColor: '#FFFBEB',
     borderRadius: 8,

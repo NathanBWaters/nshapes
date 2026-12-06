@@ -1,6 +1,6 @@
-import { MONO_FONT } from '@/utils/fonts';
 import React from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
+import { BODY_FONT, MONO_FONT } from '@/utils/fonts';
 import { Character, PlayerStats } from '@/types';
 import { COLORS, RADIUS } from '@/utils/colors';
 import { FighterAmbientMood } from '@/utils/fighterAnimations';
@@ -19,12 +19,16 @@ interface FreePlayHeaderProps {
   onHintPress: () => void;
   onClearHint: () => void;
   matchCount: number;
+  /** Live zen session streak shown inline beside Matches on the single 48px row. */
+  streak?: number;
+  /** Optional testID for the inline zen stats group (e.g. `freeplay-zen-strip`). */
+  statsTestID?: string;
   onExit: () => void;
   funRating?: FunRating | null;
   onRateFun?: (rating: FunRating | null) => void;
 }
 
-/** The minimal Free Play HUD: no round, timer or score target. */
+/** Single-row 48px perimeter Free Play HUD: [←] [Avatar] Matches 0 · Streak 0  [💡 0]. */
 const FreePlayHeader: React.FC<FreePlayHeaderProps> = ({
   character,
   playerStats,
@@ -35,186 +39,183 @@ const FreePlayHeader: React.FC<FreePlayHeaderProps> = ({
   onHintPress,
   onClearHint,
   matchCount,
+  streak,
+  statsTestID,
   onExit,
   funRating = null,
   onRateFun,
 }) => (
-                <View style={styles.header}>
-      <View style={styles.statsRow}>
-        <TouchableOpacity
-          testID="freeplay-menu-btn"
-          style={styles.exitButton}
-          onPress={onExit}
-          accessibilityRole="button"
-          accessibilityLabel="Back to Main Menu"
-        >
-          <Icon name="ui/back-arrow" size={16} color={COLORS.deepOnyx} noShadow />
-          <Text style={styles.exitButtonText}>Menu</Text>
-        </TouchableOpacity>
+  <View style={styles.header}>
+    <View style={styles.statsRow}>
+      <TouchableOpacity
+        testID="freeplay-menu-btn"
+        style={styles.exitButton}
+        onPress={onExit}
+        hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+        accessibilityRole="button"
+        accessibilityLabel="Back to Main Menu"
+      >
+        <Icon name="ui/back-arrow" size={16} color={COLORS.deepOnyx} noShadow />
+      </TouchableOpacity>
 
-        {/* Free Play fighter portrait */}
-        <FighterAvatar
-          character={character}
-          size={34}
-          health={3}
-          maxHealth={3}
-          mood={fighterMood}
-          reaction={fighterReaction}
-          streak={fighterStreak}
-          framed
-          interactive
-          testID="freeplay-fighter-avatar"
-        />
+      <FighterAvatar
+        character={character}
+        size={32}
+        health={3}
+        maxHealth={3}
+        mood={fighterMood}
+        reaction={fighterReaction}
+        streak={fighterStreak}
+        framed
+        interactive
+        testID="freeplay-fighter-avatar"
+      />
 
-        <View style={styles.modeBadge}>
-          <Text style={styles.modeBadgeText}>Free Play</Text>
-        </View>
-
-        <TouchableOpacity
-          testID="freeplay-hint-btn"
-          style={[
-            styles.hintButton,
-            playerStats.hints > 0 ? styles.hintButtonEnabled : styles.hintButtonDisabled,
-            hasActiveHint && styles.hintButtonActive,
-          ]}
-          onPress={hasActiveHint ? onClearHint : onHintPress}
-          disabled={playerStats.hints <= 0 && !hasActiveHint}
-          accessibilityRole="button"
-          accessibilityLabel={hasActiveHint ? 'Hide hint' : `Hint, ${playerStats.hints} left`}
-        >
-          <Icon name="lorc/light-bulb" size={14} color={COLORS.slateCharcoal} noShadow />
-          <Text style={styles.hintCount}>
-            {hasActiveHint ? 'Hide' : `Hint (${playerStats.hints})`}
-          </Text>
-        </TouchableOpacity>
-
-        <View style={styles.statItem}>
-          <Text style={styles.matchLabel}>Matches</Text>
-          <Text style={styles.statValue}>{matchCount}</Text>
-        </View>
-
-        {matchCount > 0 && onRateFun && (
-          <View style={styles.funGroup}>
-            <TouchableOpacity
-              testID="freeplay-fun-up"
-              accessibilityRole="button"
-              accessibilityLabel="Rate Free Play round as fun"
-              accessibilityState={{ selected: funRating === 'up' }}
-              onPress={() => onRateFun(funRating === 'up' ? null : 'up')}
-              style={[styles.funBtn, funRating === 'up' && styles.funBtnUp]}
-            >
-              <Icon
-                name="delapouite/thumb-up"
-                size={14}
-                color={funRating === 'up' ? COLORS.canvasWhite : COLORS.slateCharcoal}
-                noShadow
-              />
-            </TouchableOpacity>
-            <TouchableOpacity
-              testID="freeplay-fun-down"
-              accessibilityRole="button"
-              accessibilityLabel="Rate Free Play round as not fun"
-              accessibilityState={{ selected: funRating === 'down' }}
-              onPress={() => onRateFun(funRating === 'down' ? null : 'down')}
-              style={[styles.funBtn, funRating === 'down' && styles.funBtnDown]}
-            >
-              <Icon
-                name="delapouite/thumb-down"
-                size={14}
-                color={funRating === 'down' ? COLORS.canvasWhite : COLORS.slateCharcoal}
-                noShadow
-              />
-            </TouchableOpacity>
-          </View>
-        )}
+      <View style={styles.inlineMetrics} testID={statsTestID}>
+        <Text style={styles.metricLine} numberOfLines={1}>
+          <Text style={styles.metricLabel}>Matches </Text>
+          <Text style={styles.metricNum}>{matchCount}</Text>
+          {streak !== undefined && (
+            <>
+              <Text style={styles.metricSep}> · </Text>
+              <Text style={styles.metricLabel}>Streak </Text>
+              <Text style={styles.metricNum}>{streak}</Text>
+            </>
+          )}
+        </Text>
       </View>
+
+      {matchCount > 0 && onRateFun && (
+        <View style={styles.funGroup}>
+          <TouchableOpacity
+            testID="freeplay-fun-up"
+            accessibilityRole="button"
+            accessibilityLabel="Rate Free Play round as fun"
+            accessibilityState={{ selected: funRating === 'up' }}
+            hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
+            onPress={() => onRateFun(funRating === 'up' ? null : 'up')}
+            style={[styles.funBtn, funRating === 'up' && styles.funBtnUp]}
+          >
+            <Icon
+              name="delapouite/thumb-up"
+              size={13}
+              color={funRating === 'up' ? COLORS.canvasWhite : COLORS.slateCharcoal}
+              noShadow
+            />
+          </TouchableOpacity>
+          <TouchableOpacity
+            testID="freeplay-fun-down"
+            accessibilityRole="button"
+            accessibilityLabel="Rate Free Play round as not fun"
+            accessibilityState={{ selected: funRating === 'down' }}
+            hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
+            onPress={() => onRateFun(funRating === 'down' ? null : 'down')}
+            style={[styles.funBtn, funRating === 'down' && styles.funBtnDown]}
+          >
+            <Icon
+              name="delapouite/thumb-down"
+              size={13}
+              color={funRating === 'down' ? COLORS.canvasWhite : COLORS.slateCharcoal}
+              noShadow
+            />
+          </TouchableOpacity>
+        </View>
+      )}
+
+      <TouchableOpacity
+        testID="freeplay-hint-btn"
+        style={[
+          styles.hintButton,
+          playerStats.hints > 0 ? styles.hintButtonEnabled : styles.hintButtonDisabled,
+          hasActiveHint && styles.hintButtonActive,
+        ]}
+        hitSlop={{ top: 5, bottom: 5, left: 5, right: 5 }}
+        onPress={hasActiveHint ? onClearHint : onHintPress}
+        disabled={playerStats.hints <= 0 && !hasActiveHint}
+        accessibilityRole="button"
+        accessibilityLabel={hasActiveHint ? 'Hide hint' : `Hint, ${playerStats.hints} left`}
+      >
+        <Icon name="lorc/light-bulb" size={14} color={COLORS.slateCharcoal} noShadow />
+        <Text style={styles.hintCount}>
+          {hasActiveHint ? 'Hide' : `${playerStats.hints}`}
+        </Text>
+      </TouchableOpacity>
     </View>
+  </View>
 );
 
 const styles = StyleSheet.create({
   header: {
-    backgroundColor: COLORS.canvasWhite,
-    borderBottomWidth: 1,
-    borderBottomColor: COLORS.slateCharcoal,
-    paddingHorizontal: 8,
-    paddingVertical: 8,
+    backgroundColor: COLORS.ivoryCard,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: 'rgba(56, 56, 56, 0.18)',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    minHeight: 48,
+    justifyContent: 'center',
   },
   statsRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    flexWrap: 'nowrap',
     gap: 8,
-    flexWrap: 'wrap',
   },
   exitButton: {
-    flexDirection: 'row',
+    width: 34,
+    height: 34,
     alignItems: 'center',
-    gap: 5,
-    backgroundColor: COLORS.canvasWhite,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    minHeight: 38,
-    borderRadius: RADIUS.button,
-    borderWidth: 2,
-    borderBottomWidth: 3,
-    borderColor: COLORS.slateCharcoal,
-  },
-  exitButtonText: {
-    color: COLORS.deepOnyx,
-    fontWeight: '800',
-    fontSize: 13,
-    letterSpacing: 0.4,
-  },
-  modeBadge: {
-    backgroundColor: COLORS.logicTeal,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: RADIUS.button,
-    borderWidth: 1,
-    borderColor: COLORS.slateCharcoal,
-  },
-  modeBadgeText: {
-    color: COLORS.canvasWhite,
-    fontWeight: '700',
-    fontSize: 12,
-    textTransform: 'uppercase',
-  },
-  statItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    justifyContent: 'center',
     backgroundColor: COLORS.paperBeige,
-    paddingHorizontal: 8,
-    paddingVertical: 6,
-    borderRadius: RADIUS.button,
-    gap: 4,
-    borderWidth: 1,
-    borderColor: COLORS.slateCharcoal,
+    borderRadius: 9,
+    flexShrink: 0,
   },
-  statValue: {
+  inlineMetrics: {
+    flex: 1,
+    minWidth: 0,
+    justifyContent: 'center',
+  },
+  metricLine: {
+    fontFamily: BODY_FONT,
+    fontSize: 12.5,
     color: COLORS.slateCharcoal,
+  },
+  metricLabel: {
+    fontFamily: BODY_FONT,
     fontSize: 12,
     fontWeight: '600',
-    fontFamily: MONO_FONT,
-  },
-  matchLabel: {
     color: COLORS.slateCharcoal,
-    fontSize: 10,
-    fontWeight: '600',
-    marginRight: 2,
+    opacity: 0.72,
+  },
+  metricNum: {
+    fontFamily: MONO_FONT,
+    fontVariant: ['tabular-nums'],
+    fontSize: 13,
+    fontWeight: '900',
+    color: COLORS.deepOnyx,
+  },
+  metricSep: {
+    fontFamily: BODY_FONT,
+    fontSize: 12,
+    fontWeight: '700',
+    color: COLORS.slateCharcoal,
+    opacity: 0.35,
   },
   hintButton: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
     paddingHorizontal: 10,
-    paddingVertical: 6,
-    minHeight: 36,
+    height: 34,
+    minWidth: 44,
     borderRadius: RADIUS.button,
     gap: 4,
-    borderWidth: 1.5,
-    borderBottomWidth: 3,
-    borderColor: COLORS.slateCharcoal,
+    flexShrink: 0,
   },
   hintButtonEnabled: {
     backgroundColor: COLORS.actionYellow,
+    borderWidth: 1.5,
+    borderBottomWidth: 3,
+    borderColor: COLORS.slateCharcoal,
   },
   hintButtonDisabled: {
     backgroundColor: COLORS.paperBeige,
@@ -222,32 +223,36 @@ const styles = StyleSheet.create({
   },
   hintButtonActive: {
     backgroundColor: COLORS.impactOrange,
+    borderWidth: 1.5,
+    borderBottomWidth: 3,
+    borderColor: COLORS.slateCharcoal,
   },
   hintCount: {
-    fontSize: 12,
-    fontWeight: '800',
+    fontFamily: MONO_FONT,
+    fontVariant: ['tabular-nums'],
+    fontSize: 12.5,
+    fontWeight: '900',
     color: COLORS.slateCharcoal,
   },
   funGroup: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
+    flexShrink: 0,
   },
   funBtn: {
-    width: 30,
+    width: 28,
     height: 28,
-    borderRadius: RADIUS.button,
-    borderWidth: 1,
-    borderColor: COLORS.slateCharcoal,
+    borderRadius: 8,
     backgroundColor: COLORS.paperBeige,
     alignItems: 'center',
     justifyContent: 'center',
   },
   funBtnUp: {
-    backgroundColor: COLORS.logicTeal,
+    backgroundColor: COLORS.tealSurface,
   },
   funBtnDown: {
-    backgroundColor: COLORS.impactOrange,
+    backgroundColor: COLORS.orangeSurface,
   },
 });
 

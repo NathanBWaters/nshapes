@@ -285,8 +285,10 @@ describe('SpireShop pre-upgrade preview & post-upgrade celebration', () => {
     // No celebration card yet
     expect(view.queryByTestId('spire-shop-upgrade-celebration')).toBeNull();
 
-    // Inspected WeaponExplainer also shows upgrade preview
+    // Tapping the ware opens the on-tap WeaponExplainer detail sheet with upgrade preview
+    fireEvent.press(view.getByTestId('spire-shop-offer-0'));
     expect(view.getByTestId('weapon-explainer-upgrade-blast-powder')).toBeTruthy();
+    fireEvent.press(view.getByTestId('spire-shop-inspect-close'));
 
     // Buy the duplicate weapon upgrade
     fireEvent.press(view.getByTestId('spire-shop-weapon-0'));

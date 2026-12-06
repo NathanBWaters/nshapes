@@ -698,6 +698,8 @@ describe('Adventure Mode full-game E2E', () => {
     if (save.bountiesUnlocked) {
       openCampSection(screen, 'bounties');
       expect(screen.getByTestId('bounty-filter-open')).toBeTruthy();
+      expect(screen.getByTestId('bounty-search-toggle')).toBeTruthy();
+      fireEvent.press(screen.getByTestId('bounty-search-toggle'));
       expect(screen.getByTestId('bounty-search')).toBeTruthy();
       fireEvent.press(screen.getByLabelText('Back to camp'));
     }

@@ -734,6 +734,7 @@ describe('Camp', () => {
     expect(view.getByText(`0/${BOUNTIES.length} completed`)).toBeTruthy();
     fireEvent.press(tile);
     expect(view.getByTestId('bounty-filter-open')).toBeTruthy();
+    fireEvent.press(view.getByTestId('bounty-search-toggle'));
     expect(view.getByTestId('bounty-search')).toBeTruthy();
     const generalBounty = BOUNTIES.find(b => !b.requiresWeapon)!;
     expect(view.getAllByText(generalBounty.name).length).toBeGreaterThanOrEqual(1);
@@ -820,6 +821,7 @@ describe('Camp', () => {
 
     // 1. With 0 unlocked evolutions: filtering by `marks` hides blast-powder (cluster-charge is locked)
     const lockedView = campOf(lockedSave, [], { initialTab: 'armory' });
+    fireEvent.press(lockedView.getByTestId('camp-armory-filter-toggle'));
     fireEvent.press(lockedView.getByTestId('camp-synergy-group-marks'));
     expect(lockedView.queryByTestId('camp-armory-blast-powder')).toBeNull();
 
@@ -842,6 +844,7 @@ describe('Camp', () => {
       equippedEvolutions: { 'blast-powder': 'blast-powder:cluster-charge' },
     };
     const unlockedView = campOf(unlockedSave, [], { initialTab: 'armory' });
+    fireEvent.press(unlockedView.getByTestId('camp-armory-filter-toggle'));
     fireEvent.press(unlockedView.getByTestId('camp-synergy-group-marks'));
     expect(unlockedView.getByTestId('camp-armory-blast-powder')).toBeTruthy();
     expect(unlockedView.getByTestId('camp-armory-evo-match-blast-powder')).toBeTruthy();
@@ -935,16 +938,17 @@ describe('Camp', () => {
     expect(view.queryByTestId('history-more')).toBeNull();
   });
 
-  it('holds a Settings launcher (no mislabeled Sound toggle) and the effects switch', () => {
+  it('holds a Settings gear launcher in the header (no mislabeled Sound toggle) whose sheet toggles effects', () => {
     const changed = jest.fn();
     const save = createNewSave();
     const view = campOf(save, [], { onChange: changed });
-    // The old "Sound: on/off" toggle only flipped save.musicOn; Settings owns Music/SFX/Haptics now
+    // The old "Sound: on/off" toggle only flipped save.musicOn; Settings owns Music/SFX/Haptics/Effects now
     expect(view.queryByTestId('camp-toggle-sound')).toBeNull();
     expect(view.queryByText(/^Sound: (on|off)$/)).toBeNull();
     expect(view.getByTestId('camp-open-settings')).toBeTruthy();
-    expect(view.getByText('Settings')).toBeTruthy();
-    fireEvent.press(view.getByTestId('camp-toggle-effects'));
+    expect(view.getByLabelText('Settings')).toBeTruthy();
+    fireEvent.press(view.getByTestId('camp-open-settings'));
+    fireEvent.press(view.getByTestId('options-effects-toggle'));
     expect(changed).toHaveBeenLastCalledWith({ ...save, effectsOn: false });
   });
 });

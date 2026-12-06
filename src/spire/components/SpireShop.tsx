@@ -5,8 +5,9 @@
  * `WeaponOfferRow` / `UpgradeOfferRow` / `WeaponChip` so
  * shopping shares every data spec and UI primitive with Adventure Mode.
  */
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useContext, useEffect, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import Animated, {
   cancelAnimation,
   useAnimatedStyle,
@@ -36,9 +37,9 @@ import {
   WeaponOfferRow,
   type OfferBadge,
 } from '@/adventure/components/SharedCards';
-import { Btn, Eyebrow, Heart, INK, TONE } from '@/adventure/components/ui';
+import { Btn, Heart, INK, TONE } from '@/adventure/components/ui';
 import { band, sfx } from '@/audio';
-import { SpotlightHelpButton, SpotlightTarget } from '@/spotlight';
+import { SpotlightTarget } from '@/spotlight';
 import { useAutoSpotlight } from '../hooks/useAutoSpotlight';
 import {
   buildSpireWeaponBuilds,
@@ -57,13 +58,15 @@ import SpireBeltBar from './SpireBeltBar';
 import SpireSwapPicker from './SpireSwapPicker';
 import {
   SPIRE_MOTION_INSTANT,
-  SpireCountUp,
   SpireCrossfadeSwap,
   SpireInlineDrawer,
+  SpireModalShell,
   SpireStaggerItem,
   SpireStatPop,
   SpireTactilePressable,
 } from './SpireMotion';
+
+const NO_INSETS = { top: 0, bottom: 0, left: 0, right: 0 };
 
 interface Props {
   run: SpireRun;
@@ -96,7 +99,8 @@ const SpireShop: React.FC<Props> = ({
   onLeave,
   coopShop,
 }) => {
-  const [inspectWeaponId, setInspectWeaponId] = useState<string | null>(shop.weapons[0]?.weaponId ?? null);
+  const insets = useContext(SafeAreaInsetsContext) ?? NO_INSETS;
+  const [inspectWeaponId, setInspectWeaponId] = useState<string | null>(null);
   const [pickingForge, setPickingForge] = useState(false);
   const [swapIdx, setSwapIdx] = useState<number | null>(null);
   const [giftMode, setGiftMode] = useState(false);
@@ -174,8 +178,8 @@ const SpireShop: React.FC<Props> = ({
   }, [pickingForge, shop.forged, forgeable.length, run.coins, shop.forgeCost]);
 
   useEffect(() => {
-    setInspectWeaponId(shop.weapons.find(w => !w.sold)?.weaponId ?? shop.weapons[0]?.weaponId ?? null);
-  }, [shop.rerolls]); // eslint-disable-line react-hooks/exhaustive-deps
+    setInspectWeaponId(null);
+  }, [shop.rerolls]);
 
   const priceBtn = (opts: { testID: string; disabled: boolean; label: string; onPress: () => void }) => {
     if (opts.label === 'SOLD' || opts.label === 'USED' || opts.label === 'DONE') {
@@ -229,99 +233,108 @@ const SpireShop: React.FC<Props> = ({
     dismissOnUnmount: true,
   });
 
+  const healFull = run.hearts >= run.maxHearts;
+  const healDisabled = shop.healed || healFull || run.coins < shop.healCost;
+  const healBtnLabel = shop.healed
+    ? 'Healed'
+    : healFull
+      ? 'Full ♥'
+      : `+${shop.healAmount} · ${shop.healCost}¢`;
+
   return (
     <View style={st.root} testID="spire-shop">
       <ScrollView ref={shopScrollRef} contentContainerStyle={st.body}>
-        <SpireStaggerItem index={0} count={1} distance={14} hero style={st.headerCard}>
-          <View style={st.headerRow}>
-            <View style={{ flex: 1, minWidth: 0 }}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                <Eyebrow text="STARFALL BAZAAR" color={COLORS.actionYellow} />
-                <SpotlightHelpButton tourId="spire_shop_intro" compact dark testID="spire-shop-help-btn" />
-              </View>
-              <Text style={st.title}>Merchant’s Tent</Text>
-              <Text style={st.sub}>
-                Lock up to {MAX_SHOP_LOCKS} wares to carry across rerolls &amp; your next Shop!
-              </Text>
-            </View>
-            <SpireStatPop value={run.coins}>
-              <View style={st.shopCoinPill}>
-                <Icon name="lorc/crown-coin" size={16} color={TONE.coinBright} />
-                <SpireCountUp target={run.coins} animateChanges ticks={6} style={st.shopCoinText} />
-              </View>
-            </SpireStatPop>
-          </View>
-          {lockedCount > 0 && (
-            <SpireStatPop value={lockedCount}>
-              <View style={st.lockSummary} testID="spire-shop-lock-count">
-                <Icon name="lorc/padlock" size={12} color="#1D4ED8" />
-                <Text style={st.lockSummaryText}>
-                  Locked {lockedCount}/{MAX_SHOP_LOCKS} — held across rerolls &amp; next Merchant visit
-                </Text>
-              </View>
-            </SpireStatPop>
-          )}
-          {coopShop && (
-            <>
-              <SpireTactilePressable
-                testID="spire-shop-gift-toggle"
-                small
-                accessibilityRole="button"
-                accessibilityState={{ selected: giftMode }}
-                onPress={() => {
-                  sfx('click');
-                  setSwapIdx(null);
-                  setGiftMode(prev => !prev);
-                }}
-                style={[st.giftToggleBar, giftMode && st.giftToggleBarActive]}
-              >
-                {targetAllyFighter && (
-                  <FighterAvatar character={targetAllyFighter} size={22} animate={false} />
-                )}
-                <Icon
-                  name="delapouite/present"
-                  size={14}
-                  color={giftMode ? COLORS.canvasWhite : '#0F766E'}
-                  noShadow
-                />
-                <Text style={[st.giftToggleText, giftMode && st.giftToggleTextActive]}>
-                  {giftMode
-                    ? `GIFT MODE ON · Weapons send to ${targetAllyName}!`
-                    : `Gift to ${targetAllyName} (tap to gift weapons)`}
-                </Text>
-              </SpireTactilePressable>
-
-              {coopAllies.length > 1 && (
-                <View style={st.giftTargetsRow} testID="spire-shop-gift-targets">
-                  <Text style={st.giftTargetsLabel}>GIFT TARGET:</Text>
-                  {coopAllies.map(ally => {
-                    const active = ally.playerId === targetAllyId;
-                    return (
-                      <SpireTactilePressable
-                        key={ally.playerId}
-                        testID={`spire-shop-gift-target-${ally.playerId}`}
-                        small
-                        onPress={() => {
-                          sfx('click');
-                          setSelectedAllyId(ally.playerId);
-                        }}
-                        style={[st.giftTargetPill, active && st.giftTargetPillActive]}
-                      >
-                        <FighterAvatar character={ally.fighter} size={18} animate={false} />
-                        <Text
-                          style={[st.giftTargetText, active && st.giftTargetTextActive]}
-                          numberOfLines={1}
-                        >
-                          {`${ally.name.split(' ')[0]} · ${ally.hearts}/${ally.maxHearts}♥`}
-                        </Text>
-                      </SpireTactilePressable>
-                    );
-                  })}
+        {/* Crisp single-line Merchant Header Strip (coins already live in SpireHeader!) */}
+        <View style={st.headerStrip}>
+          <View style={st.headerTitleGroup}>
+            <Text style={st.title} numberOfLines={1}>Merchant’s Tent</Text>
+            {lockedCount > 0 && (
+              <SpireStatPop value={lockedCount}>
+                <View style={st.lockSummary} testID="spire-shop-lock-count">
+                  <Icon name="lorc/padlock" size={11} color="#93C5FD" noShadow />
+                  <Text style={st.lockSummaryText}>{`${lockedCount}/${MAX_SHOP_LOCKS}`}</Text>
                 </View>
+              </SpireStatPop>
+            )}
+          </View>
+          <SpireTactilePressable
+            testID="spire-shop-reroll"
+            small
+            disabled={run.coins < shop.rerollCost}
+            hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
+            onPress={() => {
+              band.cue('reelSpin');
+              setSwapIdx(null);
+              if (lastUpgraded?.source === 'wares') setLastUpgraded(null);
+              onReroll();
+            }}
+            style={[st.rerollBtn, run.coins < shop.rerollCost && { opacity: 0.45 }]}
+          >
+            <Icon name="lorc/cycle" size={13} color={INK} noShadow />
+            <Text style={st.rerollText}>Reroll {shop.rerollCost}¢</Text>
+          </SpireTactilePressable>
+        </View>
+
+        {coopShop && (
+          <View style={st.coopGiftWrap}>
+            <SpireTactilePressable
+              testID="spire-shop-gift-toggle"
+              small
+              accessibilityRole="button"
+              accessibilityState={{ selected: giftMode }}
+              onPress={() => {
+                sfx('click');
+                setSwapIdx(null);
+                setGiftMode(prev => !prev);
+              }}
+              style={[st.giftToggleBar, giftMode && st.giftToggleBarActive]}
+            >
+              {targetAllyFighter && (
+                <FighterAvatar character={targetAllyFighter} size={20} animate={false} />
               )}
-            </>
-          )}
-        </SpireStaggerItem>
+              <Icon
+                name="delapouite/present"
+                size={14}
+                color={giftMode ? COLORS.canvasWhite : '#0F766E'}
+                noShadow
+              />
+              <Text style={[st.giftToggleText, giftMode && st.giftToggleTextActive]} numberOfLines={1}>
+                {giftMode
+                  ? `GIFT MODE ON · Sends to ${targetAllyName}`
+                  : `Gift to ${targetAllyName}`}
+              </Text>
+            </SpireTactilePressable>
+
+            {coopAllies.length > 1 && (
+              <View style={st.giftTargetsRow} testID="spire-shop-gift-targets">
+                <Text style={st.giftTargetsLabel}>TARGET:</Text>
+                {coopAllies.map(ally => {
+                  const active = ally.playerId === targetAllyId;
+                  return (
+                    <SpireTactilePressable
+                      key={ally.playerId}
+                      testID={`spire-shop-gift-target-${ally.playerId}`}
+                      small
+                      onPress={() => {
+                        sfx('click');
+                        setSelectedAllyId(ally.playerId);
+                      }}
+                      style={[st.giftTargetPill, active && st.giftTargetPillActive]}
+                    >
+                      <FighterAvatar character={ally.fighter} size={18} animate={false} />
+                      <Text
+                        style={[st.giftTargetText, active && st.giftTargetTextActive]}
+                        numberOfLines={1}
+                      >
+                        {`${ally.name.split(' ')[0]} · ${ally.hearts}/${ally.maxHearts}♥`}
+                      </Text>
+                    </SpireTactilePressable>
+                  );
+                })}
+              </View>
+            )}
+          </View>
+        )}
 
         {/* Weapons Shelf */}
         <SpireStaggerItem index={0} count={3} baseDelayMs={OVERLAP.secondaryMs} gapMs={STAGGER.item}>
@@ -337,27 +350,13 @@ const SpireShop: React.FC<Props> = ({
                   </View>
                 )}
               </View>
-              <SpireTactilePressable
-                testID="spire-shop-reroll"
-                small
-                disabled={run.coins < shop.rerollCost}
-                onPress={() => {
-                  band.cue('reelSpin');
-                  setSwapIdx(null);
-                  if (lastUpgraded?.source === 'wares') setLastUpgraded(null);
-                  onReroll();
-                }}
-                style={[st.rerollBtn, run.coins < shop.rerollCost && { opacity: 0.4 }]}
-              >
-                <Icon name="lorc/cycle" size={13} color={INK} />
-                <Text style={st.rerollText}>Reroll {shop.rerollCost}¢</Text>
-              </SpireTactilePressable>
+              <Text style={st.tapHint}>Tap item for details</Text>
             </View>
-            <Text style={st.shelfHint}>
-              {giftingWeapons
-                ? `Tap Gift to send any weapon directly to ${targetAllyName}.`
-                : 'Buy new weapons or upgrade held belt gear (max Level 5).'}
-            </Text>
+            {giftingWeapons && (
+              <Text style={st.shelfHint}>
+                {`Tap Gift to send any weapon directly to ${targetAllyName}.`}
+              </Text>
+            )}
 
             {lastUpgraded?.source === 'wares' && (() => {
               const upgradedBase = armoryBaseWeapon(lastUpgraded.weaponId);
@@ -401,17 +400,6 @@ const SpireShop: React.FC<Props> = ({
                   } else if (isUpgrade && heldLv !== undefined) {
                     badges.push({ icon: 'delapouite/upgrade', text: `Level ${heldLv} → ${targetLv}`, bg: '#D97706' });
                   }
-                  if (synergyAttrs.length > 0) {
-                    const top = getSynergyAttrMeta(synergyAttrs[0]);
-                    badges.push({
-                      icon: top.icon,
-                      text:
-                        synergyAttrs.length > 1
-                          ? `SYNERGY: ${top.label.toUpperCase()} +${synergyAttrs.length - 1}`
-                          : `SYNERGY: ${top.label.toUpperCase()}`,
-                      bg: top.color,
-                    });
-                  }
                   if (clashes.length > 0) {
                     badges.push({
                       icon: 'lorc/laser-warning',
@@ -438,8 +426,9 @@ const SpireShop: React.FC<Props> = ({
                     <SpireStaggerItem key={`${offer.weaponId}-${i}`} index={i} count={shop.weapons.length} gapMs={STAGGER.card} distance={8}>
                       <SpotlightTarget id="spire:shop-weapons" enabled={i === 0} scrollRef={shopScrollRef}>
                       <SpireStatPop value={offer.sold ? 'sold' : offer.locked ? 'locked' : 'open'}>
-                        <View style={{ gap: 5 }}>
+                        <View style={{ gap: 4 }}>
                           <WeaponOfferRow
+                            testID={`spire-shop-offer-${i}`}
                             weapon={w}
                             level={offer.level}
                             badges={
@@ -451,6 +440,7 @@ const SpireShop: React.FC<Props> = ({
                             dimmed={offer.sold}
                             triggerKey={flourishMap[fKey]}
                             onPress={() => {
+                              if (offer.sold) return;
                               sfx('click');
                               setInspectWeaponId(offer.weaponId);
                               bumpFlourish(fKey);
@@ -482,7 +472,6 @@ const SpireShop: React.FC<Props> = ({
                                     }
                                     if (needsSwap) {
                                       sfx('click');
-                                      setInspectWeaponId(offer.weaponId);
                                       setSwapIdx(prev => (prev === i ? null : i));
                                       return;
                                     }
@@ -535,25 +524,21 @@ const SpireShop: React.FC<Props> = ({
                               }}
                             />
                           )}
-                          {synergyAttrs.length > 0 && (
-                            <View style={st.synergyStrip} testID={`spire-shop-synergy-${i}`}>
-                              <Text style={st.synergyPrefix}>LINKS WITH BELT:</Text>
-                              {synergyAttrs.slice(0, 3).map(attr => {
-                                const meta = getSynergyAttrMeta(attr);
-                                return (
-                                  <View
-                                    key={attr}
-                                    style={[st.synergyPill, { backgroundColor: meta.paleBg, borderColor: meta.color }]}
-                                  >
-                                    <Icon name={meta.icon} size={11} color={meta.color} noShadow />
-                                    <Text style={st.synergyPillText} numberOfLines={1}>
-                                      {meta.label}
-                                    </Text>
-                                  </View>
-                                );
-                              })}
-                            </View>
-                          )}
+                          {synergyAttrs.length > 0 && (() => {
+                            const primary = getSynergyAttrMeta(synergyAttrs[0]);
+                            const labelList = synergyAttrs
+                              .slice(0, 3)
+                              .map(attr => getSynergyAttrMeta(attr).label)
+                              .join(' · ');
+                            return (
+                              <View style={st.synergyStrip} testID={`spire-shop-synergy-${i}`}>
+                                <Icon name={primary.icon} size={11} color={primary.color} noShadow />
+                                <Text style={[st.synergyText, { color: primary.color }]} numberOfLines={1}>
+                                  {`Synergy: ${labelList}`}
+                                </Text>
+                              </View>
+                            );
+                          })()}
                           {clashes.length > 0 && (
                             <View style={st.clashBox} testID={`spire-shop-clash-${i}`}>
                               {clashes.map(c => (
@@ -574,32 +559,13 @@ const SpireShop: React.FC<Props> = ({
                 })}
               </View>
             </SpireCrossfadeSwap>
-
-            {inspectedWeapon && inspectedOffer && !inspectedOffer.sold && (
-              <SpireCrossfadeSwap swapKey={`${inspectedOffer.weaponId}-${inspectedBuild.level}-${inspectedUpgradeToLevel ?? 'none'}`}>
-                <WeaponExplainer
-                  weapon={inspectedWeapon}
-                  build={inspectedBuild}
-                  upgradeToLevel={inspectedUpgradeToLevel}
-                  evolutionMode="preview"
-                  unlockedEvolutionIds={run.unlockedEvolutions}
-                  allEvolutionsUnlocked={run.unlockedEvolutions === undefined}
-                  evolutionUnlockContext="summit"
-                  beltSynergyIds={beltSynergyAttrSet(run.weapons, inspectedOffer.weaponId)}
-                  evolutionLabTier={run.upgrades?.evolution_lab ?? 0}
-                />
-              </SpireCrossfadeSwap>
-            )}
           </View>
         </SpireStaggerItem>
 
-        {/* Workshop Upgrades & Services */}
+        {/* Workshop Upgrades & Forge */}
         <SpireStaggerItem index={1} count={3} baseDelayMs={OVERLAP.secondaryMs} gapMs={STAGGER.item}>
           <View style={st.card}>
-            <Text style={st.secTitle}>RUN UPGRADES & SERVICES</Text>
-            <Text style={st.shelfHint}>
-              Permanent run buffs, Trail Tonic heals, and one Forge (+1 Level) synced live with your belt.
-            </Text>
+            <Text style={st.secTitle}>UPGRADES &amp; FORGE</Text>
             <View style={{ gap: 8 }}>
               {shop.upgrades.map((u, i) => {
                 const def = getUpgrade(u.upgradeId);
@@ -648,27 +614,6 @@ const SpireShop: React.FC<Props> = ({
                 );
               })}
 
-              {/* Restorative Heal */}
-              <SpireStatPop value={shop.healed ? 'used' : run.hearts}>
-                <View style={[st.serviceRow, (shop.healed || run.hearts >= run.maxHearts) && { opacity: 0.5 }]}>
-                  <View style={st.serviceLeft}>
-                    <View style={[st.iconBox, { backgroundColor: '#FEF2F2' }]}><Heart size={20} /></View>
-                    <View style={{ flex: 1, minWidth: 0 }}>
-                      <Text style={st.itemName}>Trail Tonic (+{shop.healAmount} ♥)</Text>
-                      <Text style={st.itemDesc}>
-                        {run.hearts >= run.maxHearts ? 'Already at full Hearts.' : `Current: ${run.hearts}/${run.maxHearts} ♥`}
-                      </Text>
-                    </View>
-                  </View>
-                  {priceBtn({
-                    testID: 'spire-shop-heal',
-                    disabled: shop.healed || run.hearts >= run.maxHearts || run.coins < shop.healCost,
-                    label: shop.healed ? 'USED' : `${shop.healCost}¢`,
-                    onPress: () => { band.cue('heal'); onBuyHeal(); },
-                  })}
-                </View>
-              </SpireStatPop>
-
               {/* Co-Op Gift Heal to Ally */}
               {coopShop && (
                 <SpireStatPop value={coopShop.giftedHeal ? 'gifted' : targetAllyHearts}>
@@ -680,7 +625,7 @@ const SpireShop: React.FC<Props> = ({
                     ]}
                   >
                     <View style={st.serviceLeft}>
-                      <View style={[st.iconBox, { backgroundColor: '#CCFBF1', borderColor: '#0F766E' }]}>
+                      <View style={[st.iconBox, { backgroundColor: '#CCFBF1' }]}>
                         <Icon name="delapouite/present" size={20} color="#0F766E" noShadow />
                       </View>
                       <View style={{ flex: 1, minWidth: 0 }}>
@@ -721,7 +666,7 @@ const SpireShop: React.FC<Props> = ({
                 <UpgradeOfferRow
                   icon="lorc/anvil"
                   name="Forge Weapon (+1 Level)"
-                  description="Permanently empower any held weapon for this run."
+                  description="Empower any held weapon for this run."
                   dimmed={shop.forged || forgeable.length === 0}
                   right={priceBtn({
                     testID: 'spire-shop-forge-toggle',
@@ -735,7 +680,7 @@ const SpireShop: React.FC<Props> = ({
 
               <SpireInlineDrawer visible={pickingForge && !shop.forged} style={st.forgePicker}>
                 <View style={{ gap: 8 }}>
-                  <Text style={st.secTitle}>PICK WEAPON TO UPGRADE (+1 LEVEL)</Text>
+                  <Text style={st.secTitle}>PICK WEAPON TO FORGE (+1 LEVEL)</Text>
                   <View style={{ gap: 8 }}>
                     {forgeable.map(w => {
                       const lv = builds[w.id]?.level ?? 1;
@@ -822,7 +767,7 @@ const SpireShop: React.FC<Props> = ({
               onSellWeapon
                 ? run.weapons.includes('understudy')
                   ? 'MY BELT · REORDER OR SELL (50%)'
-                  : 'MY BELT · INSPECT OR SELL (50%)'
+                  : 'MY BELT · SELL (50%)'
                 : run.weapons.includes('understudy')
                   ? 'MY BELT · REORDER'
                   : 'MY BELT'
@@ -830,7 +775,10 @@ const SpireShop: React.FC<Props> = ({
             testIDPrefix="spire-shop-belt"
           />
         )}
+      </ScrollView>
 
+      {/* Slim Sticky Bottom Dock: Quick Trail Tonic Heal + Dominant Leave Shop CTA */}
+      <View style={[st.bottomDock, { paddingBottom: Math.max(insets.bottom, 10) }]}>
         {coopShop && (coopShop.localReady || coopShop.allyReady) && (
           <View style={st.coopReadyStrip} testID="spire-shop-coop-status">
             <Icon
@@ -842,29 +790,85 @@ const SpireShop: React.FC<Props> = ({
             <Text style={st.coopReadyText}>{coopWaitText}</Text>
           </View>
         )}
+        <View style={st.dockRow}>
+          <SpireTactilePressable
+            testID="spire-shop-heal"
+            small
+            disabled={healDisabled}
+            onPress={() => { band.cue('heal'); onBuyHeal(); }}
+            accessibilityRole="button"
+            accessibilityLabel={`Trail Tonic: heal +${shop.healAmount} hearts (${run.hearts}/${run.maxHearts}) for ${shop.healCost} coins`}
+            style={[st.healDockBtn, healDisabled && st.healDockBtnDisabled]}
+          >
+            <Heart size={15} />
+            <Text style={st.healDockText} numberOfLines={1}>{healBtnLabel}</Text>
+          </SpireTactilePressable>
 
-        <Btn
-          testID="spire-shop-leave"
-          label={
-            coopShop
-              ? coopShop.localReady && !coopShop.allyReady
-                ? `Waiting for ${coopShop.allyName}…`
-                : coopShop.allyReady
-                  ? 'Ready — Continue Together!'
-                  : 'Ready to Leave Shop'
-              : 'Leave Shop & Continue'
-          }
-          icon={
-            coopShop
-              ? coopShop.localReady && !coopShop.allyReady
-                ? 'lorc/hourglass'
-                : 'lorc/checked-shield'
-              : 'lorc/mountaintop'
-          }
-          disabled={Boolean(coopShop && coopShop.localReady && !coopShop.allyReady)}
-          onPress={() => { sfx('confirm'); onLeave(); }}
-        />
-      </ScrollView>
+          <Btn
+            testID="spire-shop-leave"
+            label={
+              coopShop
+                ? coopShop.localReady && !coopShop.allyReady
+                  ? `Waiting for ${coopShop.allyName}…`
+                  : coopShop.allyReady
+                    ? 'Continue Together'
+                    : 'Ready to Leave'
+                : 'Leave Shop'
+            }
+            icon={
+              coopShop
+                ? coopShop.localReady && !coopShop.allyReady
+                  ? 'lorc/hourglass'
+                  : 'lorc/checked-shield'
+                : 'lorc/mountaintop'
+            }
+            disabled={Boolean(coopShop && coopShop.localReady && !coopShop.allyReady)}
+            onPress={() => { sfx('confirm'); onLeave(); }}
+            style={{ flex: 1 }}
+          />
+        </View>
+      </View>
+
+      {/* On-Tap Weapon Detail Sheet (strictly reuses WeaponExplainer.tsx!) */}
+      <SpireModalShell
+        visible={Boolean(inspectedWeapon && inspectedOffer && !inspectedOffer.sold)}
+        onClose={() => setInspectWeaponId(null)}
+        backdropLabel="Close weapon details"
+        overlayStyle={st.modalOverlay}
+        sheetStyle={st.detailSheet}
+        overlayTestID="spire-shop-inspect-modal"
+        footer={
+          <View style={st.detailFooter}>
+            <Btn
+              testID="spire-shop-inspect-close"
+              small
+              variant="secondary"
+              label="Done"
+              onPress={() => {
+                sfx('click');
+                setInspectWeaponId(null);
+              }}
+            />
+          </View>
+        }
+      >
+        {inspectedWeapon && inspectedOffer && !inspectedOffer.sold && (
+          <ScrollView contentContainerStyle={st.detailBody}>
+            <WeaponExplainer
+              weapon={inspectedWeapon}
+              build={inspectedBuild}
+              upgradeToLevel={inspectedUpgradeToLevel}
+              defaultOpen
+              evolutionMode="preview"
+              unlockedEvolutionIds={run.unlockedEvolutions}
+              allEvolutionsUnlocked={run.unlockedEvolutions === undefined}
+              evolutionUnlockContext="summit"
+              beltSynergyIds={beltSynergyAttrSet(run.weapons, inspectedOffer.weaponId)}
+              evolutionLabTier={run.upgrades?.evolution_lab ?? 0}
+            />
+          </ScrollView>
+        )}
+      </SpireModalShell>
     </View>
   );
 };
@@ -916,70 +920,133 @@ const SoldStampPill: React.FC<{ testID: string; label: string }> = ({ testID, la
 
 const st = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#2B2118' },
-  body: { padding: 14, gap: 12, maxWidth: 520, width: '100%', alignSelf: 'center', paddingBottom: 32 },
-  headerCard: { backgroundColor: COLORS.canvasWhite, borderRadius: 14, borderWidth: 3, borderBottomWidth: 6, borderColor: INK, padding: 14 },
-  headerRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  shopCoinPill: {
+  body: { padding: 14, gap: 12, maxWidth: 520, width: '100%', alignSelf: 'center', paddingBottom: 24 },
+  headerStrip: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
-    backgroundColor: COLORS.canvasWhite,
-    borderColor: INK,
-    borderWidth: 2,
-    borderRadius: 999,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    minWidth: 64,
+    justifyContent: 'space-between',
+    gap: 10,
+    paddingHorizontal: 2,
   },
-  shopCoinText: { fontFamily: MONO_FONT, fontWeight: '900', color: INK, fontSize: 14, fontVariant: ['tabular-nums'] },
-  upgradeSlot: { minHeight: 82, justifyContent: 'center' },
+  headerTitleGroup: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  title: { flexShrink: 1, fontSize: 19, fontWeight: '900', color: COLORS.ivoryCard },
+  coopGiftWrap: { gap: 6 },
+  upgradeSlot: { minHeight: 74, justifyContent: 'center' },
   soldStamp: {
     backgroundColor: '#FEF3C7',
     borderRadius: 7,
-    borderWidth: 2,
+    borderWidth: 1.5,
     borderColor: '#B45309',
     paddingHorizontal: 9,
     paddingVertical: 5,
-    minWidth: 58,
+    minWidth: 56,
     alignItems: 'center',
   },
-  soldStampText: { fontSize: 11, fontWeight: '900', color: '#92400E', letterSpacing: 0.8 },
-  title: { fontSize: 21, fontWeight: '900', color: INK, marginTop: 2 },
-  sub: { fontSize: 12, color: TONE.spent },
-  card: { backgroundColor: COLORS.canvasWhite, borderRadius: 12, borderWidth: 2.5, borderBottomWidth: 5, borderColor: INK, padding: 12, gap: 10 },
-  secHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 },
+  soldStampText: { fontSize: 11, fontWeight: '900', color: '#92400E', letterSpacing: 0.7 },
+  card: {
+    backgroundColor: COLORS.canvasWhite,
+    borderRadius: 14,
+    borderWidth: 1.5,
+    borderBottomWidth: 3,
+    borderColor: INK,
+    padding: 12,
+    gap: 10,
+  },
+  secHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 },
   secTitleRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6, flexShrink: 1, minWidth: 0 },
   secTitle: { flexShrink: 1, fontSize: 11, fontWeight: '900', letterSpacing: 1.2, color: TONE.spent },
-  shelfHint: { fontSize: 11, fontWeight: '600', color: TONE.spent, lineHeight: 15, marginTop: -4 },
-  fullPill: { backgroundColor: '#FEF3C7', borderRadius: 4, borderWidth: 1, borderColor: '#D97706', paddingHorizontal: 5, paddingVertical: 1 },
-  fullPillText: { fontSize: 9, fontWeight: '900', letterSpacing: 0.5, color: '#92400E' },
-  rerollBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: COLORS.paperBeige, borderRadius: 6, borderWidth: 1.5, borderColor: INK, paddingHorizontal: 8, paddingVertical: 4 },
-  rerollText: { fontSize: 11, fontWeight: '800', color: INK },
-  serviceRow: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: COLORS.paperBeige, borderRadius: 10, borderWidth: 2, borderColor: '#D6CFC4', padding: 8 },
+  tapHint: { fontSize: 11, fontWeight: '700', color: TONE.spent },
+  shelfHint: { fontSize: 11.5, fontWeight: '700', color: '#0F766E', lineHeight: 15, marginTop: -4 },
+  fullPill: { backgroundColor: '#FEF3C7', borderRadius: 5, paddingHorizontal: 6, paddingVertical: 1.5 },
+  fullPillText: { fontSize: 10, fontWeight: '900', letterSpacing: 0.5, color: '#92400E' },
+  rerollBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: COLORS.paperBeige,
+    borderRadius: 9,
+    borderWidth: 1.5,
+    borderBottomWidth: 3,
+    borderColor: INK,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+  },
+  rerollText: { fontFamily: MONO_FONT, fontSize: 11.5, fontWeight: '900', color: INK, fontVariant: ['tabular-nums'] },
+  serviceRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: COLORS.paperBeige,
+    borderRadius: 10,
+    padding: 9,
+  },
   serviceLeft: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 8 },
-  iconBox: { width: 42, height: 42, borderRadius: 8, borderWidth: 1.5, borderColor: INK, backgroundColor: COLORS.canvasWhite, alignItems: 'center', justifyContent: 'center' },
+  iconBox: { width: 40, height: 40, borderRadius: 8, backgroundColor: COLORS.canvasWhite, alignItems: 'center', justifyContent: 'center' },
   itemName: { flexShrink: 1, fontSize: 13.5, fontWeight: '900', color: INK },
   itemDesc: { fontSize: 12, color: INK, opacity: 0.85, lineHeight: 16 },
-  buyBtn: { backgroundColor: COLORS.actionYellow, borderRadius: 8, borderWidth: 2, borderBottomWidth: 4, borderColor: INK, paddingHorizontal: 10, paddingVertical: 7, minWidth: 58, alignItems: 'center' },
-  buyBtnDisabled: { backgroundColor: '#E5E0D8', opacity: 0.55 },
-  buyBtnText: { fontSize: 12, fontWeight: '900', color: INK, fontVariant: ['tabular-nums'] },
+  buyBtn: {
+    backgroundColor: '#FEF3C7',
+    borderRadius: 8,
+    borderWidth: 1.5,
+    borderBottomWidth: 3,
+    borderColor: '#B45309',
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    minWidth: 56,
+    alignItems: 'center',
+  },
+  buyBtnDisabled: { backgroundColor: '#E5E0D8', borderColor: '#B8B0A4', opacity: 0.55 },
+  buyBtnText: { fontFamily: MONO_FONT, fontSize: 12, fontWeight: '900', color: INK, fontVariant: ['tabular-nums'] },
   offerActions: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  lockBtn: { width: 32, height: 32, borderRadius: 8, borderWidth: 2, borderColor: INK, backgroundColor: COLORS.canvasWhite, alignItems: 'center', justifyContent: 'center' },
+  lockBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 8,
+    borderWidth: 1.5,
+    borderColor: '#B8AEA2',
+    backgroundColor: COLORS.canvasWhite,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   lockBtnActive: { backgroundColor: '#2563EB', borderColor: '#1E3A8A' },
-  lockSummary: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 8, backgroundColor: '#EFF6FF', borderRadius: 8, borderWidth: 1.5, borderColor: '#2563EB', paddingHorizontal: 8, paddingVertical: 5 },
-  lockSummaryText: { flex: 1, fontSize: 11, fontWeight: '800', color: '#1D4ED8' },
-  synergyStrip: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 5, paddingLeft: 4 },
-  synergyPrefix: { fontSize: 9.5, fontWeight: '900', letterSpacing: 0.7, color: TONE.upside },
-  synergyPill: { flexDirection: 'row', alignItems: 'center', gap: 4, borderRadius: 999, borderWidth: 1.5, paddingHorizontal: 7, paddingVertical: 2 },
-  synergyPillText: { flexShrink: 1, fontSize: 10, fontWeight: '900', color: INK },
-  clashBox: { backgroundColor: '#FFFBEB', borderRadius: 8, borderWidth: 1.5, borderColor: '#D97706', paddingHorizontal: 9, paddingVertical: 6, gap: 2 },
+  lockSummary: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: 'rgba(37, 99, 235, 0.25)',
+    borderRadius: 999,
+    paddingHorizontal: 7,
+    paddingVertical: 2.5,
+  },
+  lockSummaryText: { fontSize: 11, fontWeight: '900', color: '#DBEAFE', fontVariant: ['tabular-nums'] },
+  synergyStrip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingLeft: 6,
+    paddingVertical: 1,
+  },
+  synergyText: { flexShrink: 1, fontSize: 11, fontWeight: '800' },
+  clashBox: {
+    backgroundColor: '#FFFBEB',
+    borderRadius: 8,
+    paddingHorizontal: 9,
+    paddingVertical: 6,
+    gap: 2,
+  },
   clashText: { fontSize: 11.5, fontWeight: '800', color: '#92400E', lineHeight: 16 },
-  forgePicker: { backgroundColor: '#FFFBEB', borderRadius: 10, borderWidth: 2, borderColor: '#D97706', padding: 10, gap: 8 },
+  forgePicker: { backgroundColor: '#FFFBEB', borderRadius: 10, padding: 10, gap: 8 },
   forgeOptionCard: {
     backgroundColor: COLORS.canvasWhite,
     borderRadius: 10,
-    borderWidth: 2,
-    borderBottomWidth: 4,
+    borderWidth: 1.5,
+    borderBottomWidth: 3,
     borderColor: INK,
     padding: 9,
     gap: 7,
@@ -996,32 +1063,133 @@ const st = StyleSheet.create({
     fontVariant: ['tabular-nums'],
   },
   forgeCostPill: {
-    backgroundColor: COLORS.actionYellow,
+    backgroundColor: '#FEF3C7',
     borderRadius: 7,
     borderWidth: 1.5,
-    borderColor: INK,
+    borderColor: '#B45309',
     paddingHorizontal: 9,
     paddingVertical: 5,
   },
   forgeCostPillText: {
+    fontFamily: MONO_FONT,
     fontSize: 11.5,
     fontWeight: '900',
     color: INK,
     fontVariant: ['tabular-nums'],
   },
-  giftToggleBar: { flexDirection: 'row', alignItems: 'center', gap: 7, marginTop: 8, backgroundColor: '#F0FDFA', borderRadius: 9, borderWidth: 2, borderColor: '#0F766E', paddingHorizontal: 10, paddingVertical: 7 },
+  giftToggleBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    backgroundColor: '#F0FDFA',
+    borderRadius: 10,
+    borderWidth: 1.5,
+    borderColor: '#0F766E',
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+  },
   giftToggleBarActive: { backgroundColor: '#0F766E', borderColor: INK },
-  giftToggleText: { flex: 1, fontSize: 11.5, fontWeight: '900', color: '#0F766E' },
+  giftToggleText: { flex: 1, fontSize: 12, fontWeight: '900', color: '#0F766E' },
   giftToggleTextActive: { color: COLORS.canvasWhite },
-  giftTargetsRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6, marginTop: 6 },
-  giftTargetsLabel: { fontSize: 9.5, fontWeight: '900', letterSpacing: 0.7, color: '#0F766E' },
-  giftTargetPill: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: COLORS.paperBeige, borderRadius: 999, borderWidth: 1.5, borderColor: '#0F766E', paddingHorizontal: 7, paddingVertical: 3 },
+  giftTargetsRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 },
+  giftTargetsLabel: { fontSize: 10.5, fontWeight: '900', letterSpacing: 0.7, color: '#99F6E4' },
+  giftTargetPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: COLORS.paperBeige,
+    borderRadius: 999,
+    borderWidth: 1.5,
+    borderColor: '#0F766E',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+  },
   giftTargetPillActive: { backgroundColor: '#0F766E', borderColor: INK },
-  giftTargetText: { flexShrink: 1, fontSize: 10.5, fontWeight: '900', color: '#0F766E', fontVariant: ['tabular-nums'] },
+  giftTargetText: { flexShrink: 1, fontSize: 11, fontWeight: '900', color: '#0F766E', fontVariant: ['tabular-nums'] },
   giftTargetTextActive: { color: COLORS.canvasWhite },
-  giftServiceRow: { backgroundColor: '#F0FDFA', borderColor: '#0F766E' },
-  coopReadyStrip: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: '#CCFBF1', borderRadius: 8, borderWidth: 1.5, borderColor: '#0F766E', paddingHorizontal: 10, paddingVertical: 6 },
+  giftServiceRow: { backgroundColor: '#F0FDFA' },
+  bottomDock: {
+    backgroundColor: '#362A20',
+    borderTopWidth: 2,
+    borderTopColor: INK,
+    paddingHorizontal: 14,
+    paddingTop: 10,
+    gap: 8,
+  },
+  dockRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    maxWidth: 520,
+    width: '100%',
+    alignSelf: 'center',
+  },
+  healDockBtn: {
+    minHeight: 46,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+    backgroundColor: '#FEF2F2',
+    borderRadius: 10,
+    borderWidth: 2,
+    borderBottomWidth: 4,
+    borderColor: '#DC2626',
+    paddingHorizontal: 11,
+    paddingVertical: 8,
+  },
+  healDockBtnDisabled: {
+    backgroundColor: '#E5E0D8',
+    borderColor: '#B8B0A4',
+    opacity: 0.65,
+  },
+  healDockText: {
+    flexShrink: 1,
+    fontFamily: MONO_FONT,
+    fontSize: 12,
+    fontWeight: '900',
+    color: INK,
+    fontVariant: ['tabular-nums'],
+  },
+  coopReadyStrip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    backgroundColor: '#CCFBF1',
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    maxWidth: 520,
+    width: '100%',
+    alignSelf: 'center',
+  },
   coopReadyText: { fontSize: 11.5, fontWeight: '900', color: '#115E59' },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(18,18,18,0.65)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 14,
+  },
+  detailSheet: {
+    width: '100%',
+    maxWidth: 460,
+    maxHeight: '85%',
+    backgroundColor: COLORS.canvasWhite,
+    borderRadius: 16,
+    borderWidth: 2,
+    borderBottomWidth: 5,
+    borderColor: INK,
+    overflow: 'hidden',
+  },
+  detailBody: { padding: 12 },
+  detailFooter: {
+    padding: 12,
+    borderTopWidth: 1.5,
+    borderTopColor: '#E5DFD5',
+    backgroundColor: COLORS.paperBeige,
+  },
 });
 
 export default SpireShop;

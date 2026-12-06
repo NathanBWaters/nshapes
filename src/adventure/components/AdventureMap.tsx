@@ -37,7 +37,7 @@ import { companionMapGreeting } from '../coach';
 import { BiomeScenery } from './BiomeScenery';
 import CompanionBubble from './CompanionBubble';
 import { GoldenKeyArt } from './RescueArt';
-import { Bob, CoinPill, INK, StarRow, TONE } from './ui';
+import { Bob, INK, StarRow, TONE } from './ui';
 import { formatBattleShort, formatNodeBadge, formatVsFoe } from '../battleLabels';
 import { SpotlightHelpButton, SpotlightTarget, useSpotlightOptional } from '@/spotlight';
 
@@ -255,6 +255,9 @@ const AdventureMap: React.FC<Props> = ({
   const firstReadyKey = readyKeys[0] ?? null;
   const hasLockedFriends = lockedFighters(save).length > 0;
   const walkingKey = walkingKeyId ? mapKeys.find(k => k.keyDef.id === walkingKeyId) ?? null : null;
+  const completedLevelCount = Object.keys(save.stars).length;
+  const isReturningCampaign = completedLevelCount > 4;
+  const showGuideBanner = !isReturningCampaign || firstReadyKey !== null;
   const guideMessage = companionMapGreeting(save, frontier, stars, showSkillNudge);
 
   // Secret paths the map is showing for the first time, and when each one arrives
@@ -369,40 +372,56 @@ const AdventureMap: React.FC<Props> = ({
 
   return (
     <View style={[s.root, { paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right }]}>
-      {/* Only where you are and what you have: everything else lives at Camp */}
+      {/* Perimeter top bar: icon-only escape + understated title + frameless resource readouts */}
       <View style={[s.topBar, isNarrow && s.topBarNarrow, isShortLandscape && s.topBarCompact]} testID="map-top-bar">
-        <TouchableOpacity onPress={onExit} style={[s.menuBtn, isNarrow && s.menuBtnNarrow]} activeOpacity={0.85} accessibilityRole="button" accessibilityLabel="Back to menu" testID="map-back-menu">
+        <TouchableOpacity
+          onPress={onExit}
+          hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
+          style={s.menuBtn}
+          activeOpacity={0.85}
+          accessibilityRole="button"
+          accessibilityLabel="Back to menu"
+          testID="map-back-menu"
+        >
           <Icon name="ui/back-arrow" size={18} color={INK} noShadow />
-          <Text style={s.menuBtnText}>Menu</Text>
         </TouchableOpacity>
         <Text style={[s.title, isNarrow && s.titleNarrow]} numberOfLines={1}>ADVENTURE</Text>
-        <SpotlightHelpButton tourId="adv_map_intro" compact testID="map-help-btn" />
-        <SpotlightTarget id="map:stars">
-          <View style={[s.starPill, isNarrow && s.starPillNarrow]} testID="map-stars" accessibilityLabel={`${stars} of ${maxStars()} stars`}>
-            <Text style={s.starGlyph}>★</Text>
-            <Text style={s.starCount}>{stars}</Text>
-          </View>
-        </SpotlightTarget>
-        {save.coinsUnlocked && <CoinPill coins={save.coins} compact={isNarrow} />}
+        {!isReturningCampaign && <SpotlightHelpButton tourId="adv_map_intro" compact testID="map-help-btn" />}
+        <View style={s.resourceCluster}>
+          <SpotlightTarget id="map:stars">
+            <View style={s.resourceItem} testID="map-stars" accessibilityLabel={`${stars} of ${maxStars()} stars`}>
+              <Text style={s.starGlyph}>★</Text>
+              <Text style={s.resourceCount}>{stars}</Text>
+            </View>
+          </SpotlightTarget>
+          {save.coinsUnlocked && (
+            <View style={s.resourceItem} accessibilityLabel={`${save.coins.toLocaleString()} coins`}>
+              <Icon name="lorc/crown-coin" size={16} color="#D97706" noShadow />
+              <Text style={s.resourceCount}>{save.coins.toLocaleString()}</Text>
+            </View>
+          )}
+        </View>
       </View>
 
-      <View style={[s.guideBanner, isShortLandscape && s.guideBannerCompact]}>
-        <CompanionBubble
-          testID="map-guide-banner"
-          character={fighter.name}
-          text={guideMessage}
-          mood={firstReadyKey || stars === 0 ? 'victory' : 'curious'}
-          animate={isLive}
-          avatarSize={38}
-          onPress={() =>
-            firstReadyKey
-              ? handleOpenMapKey(firstReadyKey.id)
-              : showSkillNudge
-                ? onOpenCamp()
-                : onSelectLevel(frontier)
-          }
-        />
-      </View>
+      {showGuideBanner && (
+        <View style={[s.guideBanner, isShortLandscape && s.guideBannerCompact]}>
+          <CompanionBubble
+            testID="map-guide-banner"
+            character={fighter.name}
+            text={guideMessage}
+            mood={firstReadyKey || stars === 0 ? 'victory' : 'curious'}
+            animate={isLive}
+            avatarSize={38}
+            onPress={() =>
+              firstReadyKey
+                ? handleOpenMapKey(firstReadyKey.id)
+                : showSkillNudge
+                  ? onOpenCamp()
+                  : onSelectLevel(frontier)
+            }
+          />
+        </View>
+      )}
 
       <ScrollView
         ref={scrollRef}
@@ -877,14 +896,14 @@ const MapKeyNode: React.FC<{
       <View
         testID={`map-key-${keyDef.id}`}
         accessibilityLabel={`Golden Key redeemed: freed ${rescuedFighter}`}
-        style={[s.keyWrap, { left: x - 54, top: y - 22 }]}
+        style={[s.keyWrap, { left: x - 54, top: y - 18 }]}
         pointerEvents="none"
       >
         <View style={s.keyClaimed}>
-          <FighterAvatar character={rescuedFighter} size={26} mood="victory" animate={false} />
-        </View>
-        <View style={s.keyClaimedTag}>
-          <Text style={s.keyClaimedText}>FREED</Text>
+          <FighterAvatar character={rescuedFighter} size={24} mood="victory" animate={false} />
+          <View style={s.keyClaimedDot}>
+            <Text style={s.keyClaimedDotCheck}>✓</Text>
+          </View>
         </View>
       </View>
     );
@@ -1091,7 +1110,7 @@ const MapNode: React.FC<{
           {formatNodeBadge(level.id)}
         </Text>
       </View>
-      {isNew && (
+      {isNew && arriveAtMs === undefined && (
         <View style={[s.newTag, hasKey && s.newTagWithKey]} pointerEvents="none">
           <Icon name={mech.icon} size={11} color={INK} />
           <Text style={s.newTagText}>NEW</Text>
@@ -1127,42 +1146,39 @@ const s = StyleSheet.create({
   topBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    backgroundColor: COLORS.canvasWhite,
-    borderBottomWidth: 2,
-    borderBottomColor: INK,
+    gap: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    backgroundColor: COLORS.ivoryCard,
+    borderBottomWidth: 1,
+    borderBottomColor: '#DCD5CB',
     zIndex: 10,
   },
-  topBarNarrow: { gap: 5, paddingHorizontal: 8 },
+  topBarNarrow: { gap: 8, paddingHorizontal: 12 },
   topBarCompact: { paddingVertical: 5 },
-  starPill: { flexDirection: 'row', alignItems: 'center', gap: 3, backgroundColor: COLORS.canvasWhite, borderColor: INK, borderWidth: 2, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3 },
-  starPillNarrow: { paddingHorizontal: 7, paddingVertical: 2 },
-  starGlyph: { color: '#E0A800', fontSize: 15 },
-  starCount: { fontWeight: '800', color: INK, fontSize: 14, fontVariant: ['tabular-nums'] },
+  resourceCluster: { flexDirection: 'row', alignItems: 'center', gap: 12, flexShrink: 0 },
+  resourceItem: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  starGlyph: { color: '#E0A800', fontSize: 16 },
+  resourceCount: { fontWeight: '900', color: INK, fontSize: 14, fontVariant: ['tabular-nums'] },
   menuBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    minHeight: 36,
+    width: 36,
+    height: 36,
     borderRadius: 18,
-    borderWidth: 2,
-    borderBottomWidth: 3,
+    borderWidth: 1.5,
+    borderBottomWidth: 2.5,
     borderColor: INK,
-    paddingHorizontal: 10,
     backgroundColor: COLORS.paperBeige,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  menuBtnNarrow: { gap: 3, paddingHorizontal: 8 },
-  menuBtnText: { fontWeight: '900', fontSize: 13, color: INK },
   // The title gives way first on a narrow screen, so the stars and coins are never cut off
-  title: { flex: 1, fontWeight: '900', letterSpacing: 2, color: INK, fontSize: 16 },
-  titleNarrow: { fontSize: 13, letterSpacing: 0.6 },
+  title: { flex: 1, fontWeight: '900', letterSpacing: 1.6, color: INK, fontSize: 15, opacity: 0.88 },
+  titleNarrow: { fontSize: 13.5, letterSpacing: 1 },
   guideBanner: {
     width: '100%',
     backgroundColor: '#FFFBEB',
-    borderBottomWidth: 2,
-    borderBottomColor: INK,
+    borderBottomWidth: 1,
+    borderBottomColor: '#E5DCCB',
     paddingHorizontal: 12,
     paddingVertical: 8,
     overflow: 'hidden',
@@ -1179,8 +1195,8 @@ const s = StyleSheet.create({
   lockBadge: { position: 'absolute', bottom: -4, right: -4, backgroundColor: COLORS.canvasWhite, borderRadius: 10, borderWidth: 1.5, borderColor: '#B8B0A4', padding: 2 },
   lootTag: { position: 'absolute', bottom: -6, left: -8, backgroundColor: COLORS.actionYellow, borderRadius: 9, borderWidth: 1.5, borderColor: INK, paddingHorizontal: 3, paddingVertical: 2 },
   bannerWrap: { position: 'absolute', bottom: 18, left: 0, right: 0, alignItems: 'center' },
-  banner: { backgroundColor: COLORS.canvasWhite, borderWidth: 2, borderBottomWidth: 4, borderRadius: 8, paddingHorizontal: 18, paddingVertical: 8, alignItems: 'center', gap: 2 },
-  bannerTitle: { fontWeight: '900', letterSpacing: 2, fontSize: 16 },
+  banner: { backgroundColor: 'rgba(255, 253, 247, 0.92)', borderWidth: 1.5, borderRadius: 10, paddingHorizontal: 16, paddingVertical: 7, alignItems: 'center', gap: 2 },
+  bannerTitle: { fontWeight: '900', letterSpacing: 1.8, fontSize: 15 },
   bannerSub: { fontSize: 12, fontWeight: '600', opacity: 0.8 },
   gate: { flexDirection: 'row', alignItems: 'center', gap: 6, maxWidth: '92%', backgroundColor: INK, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 4, marginTop: 4 },
   gateText: { flexShrink: 1, color: COLORS.canvasWhite, fontWeight: '800', fontSize: 11, fontVariant: ['tabular-nums'] },
@@ -1195,8 +1211,8 @@ const s = StyleSheet.create({
   dash: { position: 'absolute', width: 8, height: 5, borderRadius: 2.5 },
   arrival: { width: '100%', alignItems: 'center' },
   arrivalRing: { position: 'absolute', borderWidth: 4, borderColor: COLORS.actionYellow },
-  secretTag: { position: 'absolute', top: -30, backgroundColor: COLORS.deepOnyx, borderRadius: 4, paddingHorizontal: 6, paddingVertical: 2 },
-  secretTagText: { color: COLORS.actionYellow, fontSize: 10, fontWeight: '900', letterSpacing: 1 },
+  secretTag: { marginTop: 2, backgroundColor: COLORS.actionYellow, borderWidth: 1.5, borderColor: INK, borderRadius: 999, paddingHorizontal: 7, paddingVertical: 1.5 },
+  secretTagText: { color: INK, fontSize: 9, fontWeight: '900', letterSpacing: 0.8 },
   skull: { position: 'absolute', top: -10, right: -6, backgroundColor: COLORS.canvasWhite, borderRadius: 11, borderWidth: 2, borderColor: INK, padding: 1 },
   nodeFrontier: { borderColor: COLORS.deepOnyx, shadowColor: '#000', shadowOpacity: 0.25, shadowRadius: 8, shadowOffset: { width: 0, height: 4 } },
   nodeHasKey: { borderColor: '#D97706', shadowColor: '#F59E0B', shadowOpacity: 0.35, shadowRadius: 8, shadowOffset: { width: 0, height: 3 } },
@@ -1218,20 +1234,20 @@ const s = StyleSheet.create({
   keyReadyText: { color: COLORS.actionYellow, fontSize: 9, fontWeight: '900', letterSpacing: 0.9 },
   keyLockedTag: { marginTop: 2, backgroundColor: 'rgba(255,255,255,0.85)', borderRadius: 999, borderWidth: 1, borderColor: '#B8B0A4', paddingHorizontal: 6, paddingVertical: 1 },
   keyLockedText: { color: '#7D766D', fontSize: 8, fontWeight: '900', letterSpacing: 1 },
-  keyClaimed: { width: 42, height: 42, borderRadius: 21, backgroundColor: TONE.coinPale, borderWidth: 2.5, borderBottomWidth: 4, borderColor: INK, alignItems: 'center', justifyContent: 'center' },
-  keyClaimedTag: { marginTop: 2, backgroundColor: COLORS.logicTeal, borderRadius: 999, borderWidth: 1.5, borderColor: INK, paddingHorizontal: 6, paddingVertical: 1 },
-  keyClaimedText: { color: COLORS.canvasWhite, fontSize: 8, fontWeight: '900', letterSpacing: 0.9 },
+  keyClaimed: { width: 36, height: 36, borderRadius: 18, backgroundColor: TONE.coinPale, borderWidth: 2, borderBottomWidth: 3, borderColor: INK, alignItems: 'center', justifyContent: 'center', position: 'relative' },
+  keyClaimedDot: { position: 'absolute', bottom: -3, right: -3, width: 16, height: 16, borderRadius: 8, backgroundColor: COLORS.logicTeal, borderWidth: 1.5, borderColor: COLORS.canvasWhite, alignItems: 'center', justifyContent: 'center' },
+  keyClaimedDotCheck: { color: COLORS.canvasWhite, fontSize: 9.5, fontWeight: '900', lineHeight: 11 },
   keyWalker: { position: 'absolute', width: 40, height: 40, borderRadius: 20, backgroundColor: COLORS.canvasWhite, borderWidth: 2.5, borderColor: INK, alignItems: 'center', justifyContent: 'center', zIndex: 8 },
   dock: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 10,
-    paddingTop: 10,
-    backgroundColor: COLORS.canvasWhite,
-    borderTopWidth: 2,
-    borderTopColor: INK,
-    gap: 6,
+    paddingHorizontal: 12,
+    paddingTop: 9,
+    backgroundColor: COLORS.ivoryCard,
+    borderTopWidth: 1,
+    borderTopColor: '#DCD5CB',
+    gap: 8,
     overflow: 'hidden',
     ...(Platform.OS === 'web' ? ({ contain: 'layout style' } as ViewStyle) : null),
   },

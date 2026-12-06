@@ -40,8 +40,8 @@ const NO_INSETS = { top: 0, bottom: 0, left: 0, right: 0 };
 
 export const BATTLE_RESULTS_BODY_STYLE: ViewStyle = {
   paddingHorizontal: 12,
-  paddingVertical: 10,
-  gap: 8,
+  paddingVertical: 8,
+  gap: 7,
   alignItems: 'stretch',
 };
 
@@ -104,7 +104,7 @@ export const BattleResultsShell: React.FC<BattleResultsShellProps> = ({
       {footer ? (
         <View
           testID={footerTestID}
-          style={[st.footer, { paddingBottom: Math.max(insets.bottom, 12) }]}
+          style={[st.footer, { paddingBottom: Math.max(insets.bottom, 10) }]}
         >
           <View style={[st.footerInner, { maxWidth: cardMaxWidth }]}>{footer}</View>
         </View>
@@ -195,7 +195,7 @@ export const BattleResultsHeroBand: React.FC<BattleResultsHeroBandProps> = ({
               <FighterAvatar
                 testID={matchup.fighterTestID ?? 'results-fighter-avatar'}
                 character={matchup.fighter}
-                size={reelCompact ? 50 : 78}
+                size={reelCompact ? 50 : 66}
                 health={matchup.health}
                 maxHealth={matchup.maxHealth}
                 mood={won ? 'victory' : 'defeat'}
@@ -225,7 +225,7 @@ export const BattleResultsHeroBand: React.FC<BattleResultsHeroBandProps> = ({
               <EnemyAvatar
                 testID={matchup.foeTestID ?? 'results-enemy-avatar'}
                 enemy={matchup.foe}
-                size={reelCompact ? 42 : 60}
+                size={reelCompact ? 42 : 52}
                 hp={matchup.foeHp}
                 maxHp={matchup.foeMaxHp}
                 mood={matchup.foeMood ?? (won && matchup.foeKnockedOut ? 'cornered' : won ? 'idle' : 'victory')}
@@ -355,12 +355,12 @@ export const BattleResultsSocialBar: React.FC<{
         <TouchableOpacity
           testID={testIDs?.share}
           onPress={onShare}
-          style={[st.heroActionPill, st.heroActionPillGold]}
+          style={st.heroActionPill}
           activeOpacity={0.85}
           accessibilityRole="button"
         >
-          <Icon name="lorc/star-swirl" size={13} color={INK} />
-          <Text style={st.heroActionText}>{shareLabel}</Text>
+          <Icon name="lorc/star-swirl" size={13} color="#FFFDF5" />
+          <Text style={st.heroActionTextLight}>{shareLabel}</Text>
         </TouchableOpacity>
       )}
       {onSaveVideo && (
@@ -467,7 +467,8 @@ export const BattleOutcomeChecklist: React.FC<{
         </View>
       )}
       {rows.map(row => {
-        const badgeContent = (
+        const hasBadgeText = row.badgeText.trim().length > 0;
+        const badgeContent = hasBadgeText ? (
           <View style={[st.breakdownBadge, row.completed ? st.breakdownBadgeOk : st.breakdownBadgeMiss]}>
             {row.completed ? (
               <View style={st.breakdownBadgeCheckRow}>
@@ -476,17 +477,29 @@ export const BattleOutcomeChecklist: React.FC<{
                   size={13}
                   color="#FFFFFF"
                   strokeWidth={3}
-                  delayMs={row.checkDelayMs ?? 0}
+                  delayMs={row.badgeAnimateAtMs !== undefined ? 0 : (row.checkDelayMs ?? 0)}
                   durationMs={MS.quick}
                   reduced={reduced}
                 />
-                <Text style={[st.breakdownBadgeText, st.breakdownBadgeTextOk]}>{row.badgeText}</Text>
+                <Text style={[st.breakdownBadgeText, st.breakdownBadgeTextOk]}>
+                  {row.badgeText}
+                </Text>
               </View>
             ) : (
               <Text style={[st.breakdownBadgeText, st.breakdownBadgeTextMiss]}>
                 {`✗ ${row.badgeText}`}
               </Text>
             )}
+          </View>
+        ) : row.completed ? (
+          <View style={st.breakdownIconOk}>
+            <Text testID={row.checkTestID} style={st.breakdownIconOkText}>
+              ✓
+            </Text>
+          </View>
+        ) : (
+          <View style={st.breakdownIconMiss}>
+            <Text style={st.breakdownIconMissText}>✕</Text>
           </View>
         );
         return (
@@ -571,25 +584,25 @@ const st = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 12,
-    paddingVertical: 8,
+    paddingVertical: 6,
   },
   card: {
     width: '100%',
     backgroundColor: COLORS.canvasWhite,
-    borderRadius: 18,
-    borderWidth: 3,
-    borderBottomWidth: 7,
+    borderRadius: 16,
+    borderWidth: 2,
+    borderBottomWidth: 5,
     borderColor: INK,
     alignItems: 'stretch',
     overflow: 'visible',
   },
   heroBand: {
     position: 'relative',
-    paddingTop: 10,
-    paddingBottom: 10,
-    paddingHorizontal: 12,
+    paddingTop: 8,
+    paddingBottom: 8,
+    paddingHorizontal: 11,
     alignItems: 'center',
-    gap: 5,
+    gap: 4,
     overflow: 'visible',
   },
   heroBandCompact: {
@@ -632,17 +645,17 @@ const st = StyleSheet.create({
   levelPill: {
     flexShrink: 1,
     minWidth: 0,
-    backgroundColor: 'rgba(255, 253, 245, 0.14)',
-    borderWidth: 1.5,
-    borderColor: 'rgba(245, 184, 0, 0.6)',
+    backgroundColor: 'rgba(255, 253, 245, 0.1)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 253, 245, 0.2)',
     borderRadius: 999,
-    paddingHorizontal: 12,
-    paddingVertical: 3.5,
+    paddingHorizontal: 10,
+    paddingVertical: 2.5,
   },
   levelId: {
     fontWeight: '900',
-    letterSpacing: 1.2,
-    fontSize: 11.5,
+    letterSpacing: 1,
+    fontSize: 11,
     color: '#FFF7E0',
     flexShrink: 1,
     fontVariant: ['tabular-nums'],
@@ -651,8 +664,8 @@ const st = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 14,
-    marginTop: 4,
+    gap: 12,
+    marginTop: 2,
   },
   matchupRowCompact: {
     gap: 10,
@@ -699,15 +712,15 @@ const st = StyleSheet.create({
   },
   title: {
     fontWeight: '900',
-    fontSize: 28,
-    letterSpacing: 2.2,
+    fontSize: 25,
+    letterSpacing: 2,
     color: COLORS.actionYellow,
     textShadowColor: '#0B0908',
     textShadowRadius: 3,
     textAlign: 'center',
     marginTop: 0,
   },
-  titleCompact: { fontSize: 22, letterSpacing: 1.5 },
+  titleCompact: { fontSize: 20, letterSpacing: 1.3 },
   titleDefeat: { color: '#FF7B73' },
   heroSubtitle: {
     fontSize: 12.5,
@@ -717,30 +730,31 @@ const st = StyleSheet.create({
     lineHeight: 17,
   },
 
-  heroScoreRow: { flexDirection: 'row', gap: 6, alignSelf: 'stretch' },
+  heroScoreRow: { flexDirection: 'row', gap: 5, alignSelf: 'stretch' },
   heroScoreTile: {
     flex: 1,
+    minWidth: 0,
     alignItems: 'center',
-    backgroundColor: 'rgba(255, 253, 245, 0.1)',
-    borderRadius: 9,
-    borderWidth: 1.5,
-    borderColor: 'rgba(255, 253, 245, 0.22)',
-    paddingVertical: 5,
-    paddingHorizontal: 4,
+    backgroundColor: 'rgba(255, 253, 245, 0.08)',
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 253, 245, 0.16)',
+    paddingVertical: 4.5,
+    paddingHorizontal: 3,
   },
   heroScoreTileHot: {
-    backgroundColor: 'rgba(245, 184, 0, 0.18)',
-    borderColor: '#F5B800',
+    backgroundColor: 'rgba(245, 184, 0, 0.14)',
+    borderColor: 'rgba(245, 184, 0, 0.55)',
   },
-  heroScoreLbl: { fontSize: 8.5, fontWeight: '900', letterSpacing: 0.9, color: '#D6CFC5' },
+  heroScoreLbl: { fontSize: 8.5, fontWeight: '800', letterSpacing: 0.5, color: '#D6CFC5' },
   heroScoreVal: {
-    fontSize: 15,
+    fontSize: 14,
     fontWeight: '900',
     color: '#FFFDF5',
     fontVariant: ['tabular-nums'],
   },
   heroScoreValHot: { color: '#FFE033' },
-  heroScoreTag: { fontSize: 8, fontWeight: '900', color: '#FFE033', letterSpacing: 0.6 },
+  heroScoreTag: { fontSize: 8, fontWeight: '900', color: '#FFE033', letterSpacing: 0.5 },
   heroScoreBest: {
     fontSize: 8,
     fontWeight: '800',
@@ -760,19 +774,17 @@ const st = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 5,
-    paddingVertical: 6.5,
-    paddingHorizontal: 8,
+    paddingVertical: 5.5,
+    paddingHorizontal: 7,
     borderRadius: 8,
-    borderWidth: 1.5,
-    borderColor: 'rgba(255, 253, 245, 0.35)',
-    backgroundColor: 'rgba(255, 253, 245, 0.12)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 253, 245, 0.22)',
+    backgroundColor: 'rgba(255, 253, 245, 0.09)',
   },
-  heroActionPillGold: { backgroundColor: COLORS.actionYellow, borderColor: INK },
-  heroActionText: { fontSize: 11.5, fontWeight: '900', color: INK },
   heroActionTextLight: {
     fontSize: 11,
-    fontWeight: '900',
-    color: '#FFFDF5',
+    fontWeight: '800',
+    color: '#F5EFE6',
     fontVariant: ['tabular-nums'],
   },
   shareNote: { fontSize: 11, fontWeight: '800', color: '#A7F3D0', textAlign: 'center' },
@@ -780,11 +792,6 @@ const st = StyleSheet.create({
   breakdownBox: {
     alignSelf: 'stretch',
     gap: 5,
-    backgroundColor: '#FAF7F0',
-    borderRadius: 10,
-    borderWidth: 1.5,
-    borderColor: INK,
-    padding: 8,
   },
   checklistHeader: {
     flexDirection: 'row',
@@ -831,25 +838,22 @@ const st = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     minWidth: 0,
-    gap: 7,
-    paddingVertical: 5,
-    paddingHorizontal: 8,
-    borderRadius: 8,
-    borderWidth: 1.5,
-    borderLeftWidth: 4,
+    gap: 8,
+    paddingVertical: 6,
+    paddingHorizontal: 9,
+    borderRadius: 9,
+    borderWidth: 1,
   },
   breakdownRowEarned: {
     backgroundColor: '#ECFDF5',
-    borderColor: '#0F766E',
-    borderLeftColor: '#0F766E',
+    borderColor: '#A7F3D0',
   },
   breakdownRowMissed: {
-    backgroundColor: '#F5F0EB',
-    borderColor: '#D6CFC4',
-    borderLeftColor: '#DC2626',
+    backgroundColor: '#F7F4EE',
+    borderColor: '#E5DFD5',
   },
   breakdownGoal: {
-    fontSize: 12,
+    fontSize: 12.5,
     fontWeight: '800',
     color: INK,
     fontVariant: ['tabular-nums'],
@@ -859,22 +863,22 @@ const st = StyleSheet.create({
     fontWeight: '700',
   },
   breakdownSubtext: {
-    fontSize: 10.5,
+    fontSize: 11,
     fontWeight: '700',
     color: '#57534E',
     marginTop: 1,
   },
-  breakdownBadgeWrap: { flexShrink: 1, maxWidth: '52%' },
-  breakdownBadge: { borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2 },
-  breakdownBadgeCheckRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  breakdownBadgeWrap: { flexShrink: 1, maxWidth: '46%' },
+  breakdownBadge: { borderRadius: 12, paddingHorizontal: 8, paddingVertical: 3 },
+  breakdownBadgeCheckRow: { flexDirection: 'row', alignItems: 'center', gap: 4, flexShrink: 1 },
   breakdownBadgeOk: {
     backgroundColor: '#0F766E',
-    paddingHorizontal: 9,
+    paddingHorizontal: 8,
     paddingVertical: 3,
   },
   breakdownBadgeMiss: {
     backgroundColor: '#FEE2E2',
-    borderWidth: 1.5,
+    borderWidth: 1,
     borderColor: '#DC2626',
   },
   breakdownBadgeText: {
@@ -885,6 +889,36 @@ const st = StyleSheet.create({
   },
   breakdownBadgeTextOk: { color: '#FFFFFF' },
   breakdownBadgeTextMiss: { color: '#991B1B' },
+  breakdownIconOk: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: '#0F766E',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  breakdownIconOkText: {
+    fontSize: 13,
+    fontWeight: '900',
+    color: '#FFFFFF',
+    lineHeight: 15,
+  },
+  breakdownIconMiss: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: '#FEE2E2',
+    borderWidth: 1,
+    borderColor: '#DC2626',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  breakdownIconMissText: {
+    fontSize: 11,
+    fontWeight: '900',
+    color: '#991B1B',
+    lineHeight: 13,
+  },
 
   statsRow: { flexDirection: 'row', gap: 6, alignSelf: 'stretch' },
   stat: {
@@ -907,15 +941,15 @@ const st = StyleSheet.create({
 
   footer: {
     backgroundColor: COLORS.canvasWhite,
-    borderTopWidth: 2,
-    borderTopColor: INK,
+    borderTopWidth: 1.5,
+    borderTopColor: '#D6CFC4',
     paddingHorizontal: 14,
-    paddingTop: 10,
+    paddingTop: 8,
     alignItems: 'center',
   },
   footerInner: {
     width: '100%',
-    gap: 8,
+    gap: 7,
     alignItems: 'stretch',
   },
 });

@@ -23,6 +23,8 @@ export interface FocusedWeaponBarProps {
   /** Render the Camp-style "Belt Full" badge button on the swap header row. */
   showFullBadgeBtn?: boolean;
   beltFullNoteTestId?: string;
+  /** Strip the outer card border when rendered inside an already-framed bottom sheet. */
+  flat?: boolean;
 }
 
 /**
@@ -42,11 +44,12 @@ export const FocusedWeaponBar: React.FC<FocusedWeaponBarProps> = ({
   onReorderSlot,
   showFullBadgeBtn = false,
   beltFullNoteTestId,
+  flat = false,
 }) => {
   const beltFull = charms.length >= slots;
 
   return (
-    <View style={st.actionBar} testID={`${testIdPrefix}-weapon-action-bar`}>
+    <View style={[st.actionBar, flat && st.actionBarFlat]} testID={`${testIdPrefix}-weapon-action-bar`}>
       {focusedIsEquipped ? (
         <View style={st.actionRow}>
           <View style={st.statusGroup}>
@@ -167,6 +170,16 @@ const st = StyleSheet.create({
     borderColor: INK,
     paddingHorizontal: 10,
     paddingVertical: 8,
+  },
+  actionBarFlat: {
+    backgroundColor: 'transparent',
+    borderRadius: 0,
+    borderWidth: 0,
+    borderBottomWidth: 1,
+    borderBottomColor: '#E6E0D7',
+    paddingHorizontal: 0,
+    paddingTop: 0,
+    paddingBottom: 8,
   },
   actionRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
   statusGroup: { flexDirection: 'row', alignItems: 'center', gap: 8 },

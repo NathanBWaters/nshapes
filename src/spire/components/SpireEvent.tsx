@@ -14,7 +14,7 @@ import { getSynergyAttrMeta } from '@/adventure/ui/synergyMeta';
 import { SkillNodeRow, WeaponOfferRow, type OfferBadge } from '@/adventure/components/SharedCards';
 import { Btn, DARK, Eyebrow, INK, TONE } from '@/adventure/components/ui';
 import { band, sfx } from '@/audio';
-import { SpotlightHelpButton, SpotlightTarget } from '@/spotlight';
+import { SpotlightTarget } from '@/spotlight';
 import { useAutoSpotlight } from '../hooks/useAutoSpotlight';
 import { formatSpireEventDisplay, formatSpireEventOutcomeText } from '../data/displayCopy';
 import { getSpireEvent } from '../data/events';
@@ -80,9 +80,6 @@ const SpireEvent: React.FC<Props> = ({
               <Eyebrow text="MYSTERY ENCOUNTER" color={COLORS.actionYellow} />
               <Text style={st.title}>{def.title}</Text>
             </View>
-            {!eventState.resolved && (
-              <SpotlightHelpButton tourId="spire_mystery_event" compact dark testID="spire-event-help-btn" />
-            )}
           </View>
           <Text style={st.storyText}>{def.story}</Text>
         </SpireStaggerItem>
@@ -330,23 +327,23 @@ const SpireEvent: React.FC<Props> = ({
 const st = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#2B2118' },
   body: { padding: 14, gap: 12, maxWidth: 500, width: '100%', alignSelf: 'center', paddingBottom: 32 },
-  storyCard: { backgroundColor: DARK.panel, borderRadius: 14, borderWidth: 2.5, borderColor: COLORS.actionYellow, padding: 14, gap: 10 },
+  storyCard: { backgroundColor: DARK.panel, borderRadius: 14, borderWidth: 1.5, borderColor: 'rgba(255, 222, 0, 0.45)', padding: 14, gap: 10 },
   storyHead: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  iconBadge: { width: 48, height: 48, borderRadius: 10, borderWidth: 2, borderColor: COLORS.canvasWhite, alignItems: 'center', justifyContent: 'center' },
+  iconBadge: { width: 46, height: 46, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
   title: { fontSize: 19, fontWeight: '900', color: DARK.text },
   storyText: { fontSize: 14, lineHeight: 20, color: DARK.text, opacity: 0.92 },
   optList: { gap: 10 },
-  optCard: { backgroundColor: COLORS.canvasWhite, borderRadius: 12, borderWidth: 2.5, borderBottomWidth: 5, borderColor: INK, padding: 12, gap: 4 },
+  optCard: { backgroundColor: COLORS.canvasWhite, borderRadius: 14, borderWidth: 2, borderBottomWidth: 4, borderColor: INK, padding: 13, gap: 4 },
   optBold: { borderColor: '#D97706', backgroundColor: '#FFFBEB' },
   optSafe: { borderColor: TONE.upside, backgroundColor: '#F0FDFA' },
   optHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 },
   optLabel: { fontSize: 15, fontWeight: '900', color: INK },
   optDetail: { fontSize: 12, lineHeight: 17, color: INK, opacity: 0.85 },
-  lockTag: { fontSize: 10, fontWeight: '900', color: '#B91C1C', backgroundColor: '#FEE2E2', borderRadius: 4, paddingHorizontal: 6, paddingVertical: 1 },
-  outcomeCard: { backgroundColor: COLORS.canvasWhite, borderRadius: 14, borderWidth: 3, borderBottomWidth: 6, borderColor: INK, padding: 14, gap: 10 },
+  lockTag: { fontSize: 11, fontWeight: '900', color: '#B91C1C', backgroundColor: '#FEE2E2', borderRadius: 5, paddingHorizontal: 6, paddingVertical: 1.5 },
+  outcomeCard: { backgroundColor: COLORS.canvasWhite, borderRadius: 14, borderWidth: 2, borderBottomWidth: 4, borderColor: INK, padding: 14, gap: 10 },
   outcomeTitle: { fontSize: 19, fontWeight: '900', color: INK, textAlign: 'center' },
-  outcomeText: { fontSize: 13, lineHeight: 19, color: INK, textAlign: 'center' },
-  coopReadyStrip: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: '#CCFBF1', borderRadius: 8, borderWidth: 1.5, borderColor: '#0F766E', paddingHorizontal: 10, paddingVertical: 6 },
+  outcomeText: { fontSize: 13.5, lineHeight: 19, color: INK, textAlign: 'center' },
+  coopReadyStrip: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: '#CCFBF1', borderRadius: 8, paddingHorizontal: 10, paddingVertical: 6 },
   coopReadyText: { fontSize: 11.5, fontWeight: '900', color: '#115E59' },
 });
 

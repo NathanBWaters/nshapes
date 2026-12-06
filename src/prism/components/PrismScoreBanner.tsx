@@ -7,6 +7,7 @@ import Animated, {
   withSpring,
 } from 'react-native-reanimated';
 import Icon from '@/components/Icon';
+import { MONO_FONT } from '@/utils/fonts';
 import { SPRING } from '@/utils/motion';
 import { BOSS_BLIND_BY_ID } from '../data/blinds';
 import { PATTERN_HAND_BY_ID } from '../data/cards';
@@ -79,15 +80,15 @@ const PrismScoreBanner: React.FC<PrismScoreBannerProps> = ({
       setShowIgnition(true);
 
       igniteScale.value = withSequence(
-        withSpring(1.06, SPRING.playful),
+        withSpring(1.04, SPRING.playful),
         withSpring(1, SPRING.snappy)
       );
       handsPopScale.value = withSequence(
-        withSpring(1.22, SPRING.playful),
+        withSpring(1.18, SPRING.playful),
         withSpring(1, SPRING.snappy)
       );
       hitBadgeScale.value = withSequence(
-        withSpring(1.24, SPRING.playful),
+        withSpring(1.2, SPRING.playful),
         withSpring(1, SPRING.snappy)
       );
 
@@ -138,7 +139,7 @@ const PrismScoreBanner: React.FC<PrismScoreBannerProps> = ({
   const blindLabel = bossDef ? bossDef.name : (currentOffer?.name ?? 'Small Blind');
   const patternDef = preview.patternHand ? PATTERN_HAND_BY_ID[preview.patternHand] : null;
 
-  // Decide which score equation mode to display inside the Balatro [CHIPS] x [MULT] box
+  // Decide which score equation mode to display inside the Balatro Chips × Mult tray
   const showingValidPreview = preview.isValidSet;
   const showingInvalidDiag = preview.selectedCount === 3 && !preview.isValidSet;
   const showingBlueprint = preview.selectedCount === 2 && blueprintAssist && Boolean(preview.blueprintNeed);
@@ -231,7 +232,7 @@ const PrismScoreBanner: React.FC<PrismScoreBannerProps> = ({
         return (
           <View
             key={`${step.kind}-${idx}`}
-            style={[compact ? styles.stepChipCompact : styles.stepChip, { borderColor: accent }]}
+            style={[compact ? styles.stepChipCompact : styles.stepChip]}
           >
             <Text style={compact ? styles.stepLabelCompact : styles.stepLabel} numberOfLines={1}>
               {step.label}
@@ -250,12 +251,13 @@ const PrismScoreBanner: React.FC<PrismScoreBannerProps> = ({
     </ScrollView>
   ) : null;
 
+  // Flat borderless stats row separated by subtle vertical hairlines (zero nested boxes)
   const statsStrip = (
     <View style={compact ? styles.compactStatsBar : styles.statsRow}>
       <Animated.View
         style={[
           compact ? styles.compactStatItem : styles.statWell,
-          run.handsLeft <= 1 && (compact ? styles.compactStatUrgent : styles.statWellUrgent),
+          run.handsLeft <= 1 && styles.statUrgentBg,
           handsPopStyle,
         ]}
       >
@@ -271,6 +273,8 @@ const PrismScoreBanner: React.FC<PrismScoreBannerProps> = ({
         </Text>
       </Animated.View>
 
+      <View style={styles.statDivider} />
+
       <View style={compact ? styles.compactStatItem : styles.statWell}>
         <Text style={compact ? styles.compactStatLabel : styles.statLabel}>DISCARDS</Text>
         <Text
@@ -283,6 +287,8 @@ const PrismScoreBanner: React.FC<PrismScoreBannerProps> = ({
           {run.discardsLeft}
         </Text>
       </View>
+
+      <View style={styles.statDivider} />
 
       <View style={compact ? styles.compactStatItem : styles.statWell}>
         <Text style={compact ? styles.compactStatLabel : styles.statLabel}>GOLD</Text>
@@ -374,9 +380,7 @@ const PrismScoreBanner: React.FC<PrismScoreBannerProps> = ({
                       {preview.patternHandName}
                     </Text>
                   </View>
-                  <View style={styles.levelBadgeCompact}>
-                    <Text style={styles.levelBadgeText}>Lv.{preview.patternHandLevel}</Text>
-                  </View>
+                  <Text style={styles.levelInlineText}>Lv.{preview.patternHandLevel}</Text>
                   {preview.estimatedGold !== 0 && (
                     <Text style={styles.goldDeltaInline}>
                       {preview.estimatedGold > 0
@@ -394,7 +398,7 @@ const PrismScoreBanner: React.FC<PrismScoreBannerProps> = ({
                 <View testID="prism-score-receipt" style={styles.compactReceiptRow}>
                   <View style={[styles.handNamePillCompact, { backgroundColor: PRISM_THEME.goldDark }]}>
                     <Text style={styles.handNameTextCompact} numberOfLines={1}>
-                      {lastResult.patternHandName}
+                      LAST: {lastResult.patternHandName}
                     </Text>
                   </View>
                   {receiptStepsScroll}
@@ -402,19 +406,19 @@ const PrismScoreBanner: React.FC<PrismScoreBannerProps> = ({
               )}
 
               <View style={styles.compactMathRow}>
-                <View style={styles.chipsPillCompact}>
+                <View style={styles.chipsWashCompact}>
                   <Text style={styles.chipsValueCompact} numberOfLines={1}>
                     {formatScore(displayedChips)}
                   </Text>
                 </View>
                 <Text style={styles.timesGlyphCompact}>×</Text>
-                <View style={styles.multPillCompact}>
+                <View style={styles.multWashCompact}>
                   <Text style={styles.multValueCompact} numberOfLines={1}>
                     {formatMult(displayedMult)}
                   </Text>
                 </View>
                 <Text style={styles.equalsGlyphCompact}>=</Text>
-                <View style={styles.totalPillCompact}>
+                <View style={styles.totalWashCompact}>
                   <Text
                     style={[
                       styles.totalValueCompact,
@@ -506,17 +510,13 @@ const PrismScoreBanner: React.FC<PrismScoreBannerProps> = ({
                 {preview.patternHandName}
               </Text>
             </View>
-            <View style={styles.levelBadge}>
-              <Text style={styles.levelBadgeText}>Lv.{preview.patternHandLevel}</Text>
-            </View>
+            <Text style={styles.levelInlineText}>Lv.{preview.patternHandLevel}</Text>
             {preview.estimatedGold !== 0 && (
-              <View style={styles.goldDeltaPill}>
-                <Text style={styles.goldDeltaText}>
-                  {preview.estimatedGold > 0
-                    ? `+$${preview.estimatedGold}`
-                    : `-$${Math.abs(preview.estimatedGold)}`}
-                </Text>
-              </View>
+              <Text style={styles.goldDeltaInline}>
+                {preview.estimatedGold > 0
+                  ? `+$${preview.estimatedGold}`
+                  : `-$${Math.abs(preview.estimatedGold)}`}
+              </Text>
             )}
             {preview.shatterRiskCardIds.length > 0 && (
               <View style={styles.shatterRiskPill}>
@@ -562,9 +562,7 @@ const PrismScoreBanner: React.FC<PrismScoreBannerProps> = ({
                   LAST: {lastResult.patternHandName}
                 </Text>
               </View>
-              <View style={styles.levelBadge}>
-                <Text style={styles.levelBadgeText}>Lv.{lastResult.patternHandLevel}</Text>
-              </View>
+              <Text style={styles.levelInlineText}>Lv.{lastResult.patternHandLevel}</Text>
               <Text style={styles.receiptTotalTag}>+{formatScore(lastResult.finalScore)}!</Text>
             </View>
 
@@ -624,10 +622,10 @@ const PrismScoreBanner: React.FC<PrismScoreBannerProps> = ({
         {!showingValidPreview && !showingInvalidDiag && !showingBlueprint && !showingReceipt && (
           <Text style={styles.idlePrompt}>
             {preview.selectedCount === 0
-              ? 'Pick 3 cards where Color, Shape & Number are each all-same or all-different'
+              ? 'Pick 3 cards: each trait all-same or all-different'
               : preview.selectedCount === 1
-                ? '1/3 selected — pick 2 more cards to complete a Set'
-                : '2/3 selected — pick 1 more card (turn on Blueprint for live hint)'}
+                ? '1/3 selected — pick 2 more cards'
+                : '2/3 selected — pick 1 more card'}
           </Text>
         )}
       </Animated.View>
@@ -641,16 +639,16 @@ const styles = StyleSheet.create({
   container: {
     backgroundColor: PRISM_THEME.feltSurface,
     borderRadius: 14,
-    borderWidth: 1.5,
-    borderColor: PRISM_THEME.feltBorder,
+    borderWidth: 1,
+    borderColor: 'rgba(56, 94, 86, 0.5)',
     padding: 12,
     gap: 10,
   },
   containerCompact: {
-    paddingHorizontal: 8,
-    paddingVertical: 6,
-    gap: 5,
-    borderRadius: 11,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    gap: 6,
+    borderRadius: 12,
   },
   compactTopRow: {
     flexDirection: 'row',
@@ -673,11 +671,15 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '900',
     color: PRISM_THEME.textPrimary,
+    fontFamily: MONO_FONT,
+    fontVariant: ['tabular-nums'],
   },
   compactScoreTarget: {
     fontSize: 11,
     fontWeight: '700',
     color: PRISM_THEME.textMuted,
+    fontFamily: MONO_FONT,
+    fontVariant: ['tabular-nums'],
   },
   clearsBadgeCompact: {
     flexDirection: 'row',
@@ -689,11 +691,9 @@ const styles = StyleSheet.create({
     paddingVertical: 2,
   },
   progressTrackCompact: {
-    height: 6,
+    height: 5,
     borderRadius: 999,
     backgroundColor: PRISM_THEME.feltDeep,
-    borderWidth: 1,
-    borderColor: PRISM_THEME.feltBorder,
     overflow: 'hidden',
     position: 'relative',
   },
@@ -702,8 +702,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 5,
     backgroundColor: PRISM_THEME.bossBg,
-    borderWidth: 1,
-    borderColor: PRISM_THEME.bossBorder,
     borderRadius: 6,
     paddingHorizontal: 7,
     paddingVertical: 3,
@@ -711,9 +709,7 @@ const styles = StyleSheet.create({
   equationBoxCompact: {
     backgroundColor: PRISM_THEME.feltDeep,
     borderRadius: 9,
-    borderWidth: 1,
-    borderColor: PRISM_THEME.feltBorder,
-    paddingHorizontal: 7,
+    paddingHorizontal: 6,
     paddingVertical: 4,
   },
   compactEqWrap: {
@@ -722,7 +718,7 @@ const styles = StyleSheet.create({
   compactHandRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
+    gap: 6,
     flexWrap: 'wrap',
   },
   handNamePillCompact: {
@@ -737,18 +733,19 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     flexShrink: 1,
   },
-  levelBadgeCompact: {
-    backgroundColor: PRISM_THEME.feltElevated,
-    borderWidth: 1,
-    borderColor: PRISM_THEME.goldDark,
-    borderRadius: 5,
-    paddingHorizontal: 5,
-    paddingVertical: 1,
+  levelInlineText: {
+    fontSize: 11,
+    fontWeight: '900',
+    color: PRISM_THEME.gold,
+    fontFamily: MONO_FONT,
+    fontVariant: ['tabular-nums'],
   },
   goldDeltaInline: {
     fontSize: 11,
     fontWeight: '900',
     color: PRISM_THEME.econGreen,
+    fontFamily: MONO_FONT,
+    fontVariant: ['tabular-nums'],
   },
   shatterRiskInline: {
     fontSize: 11,
@@ -765,21 +762,22 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 3,
     backgroundColor: PRISM_THEME.feltSurface,
-    borderWidth: 1,
     borderRadius: 5,
-    paddingHorizontal: 5,
-    paddingVertical: 1.5,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
     maxWidth: 150,
   },
   stepLabelCompact: {
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: '700',
     color: PRISM_THEME.textPrimary,
     flexShrink: 1,
   },
   stepDeltaCompact: {
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: '900',
+    fontFamily: MONO_FONT,
+    fontVariant: ['tabular-nums'],
   },
   compactMathRow: {
     flexDirection: 'row',
@@ -787,50 +785,50 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: 4,
   },
-  chipsPillCompact: {
+  chipsWashCompact: {
     flex: 1,
-    backgroundColor: PRISM_THEME.chipsBg,
-    borderWidth: 1,
-    borderColor: PRISM_THEME.chipsBlue,
+    backgroundColor: 'rgba(56, 189, 248, 0.14)',
     borderRadius: 6,
-    paddingVertical: 2,
-    paddingHorizontal: 5,
+    paddingVertical: 3,
+    paddingHorizontal: 6,
     alignItems: 'center',
   },
-  multPillCompact: {
+  multWashCompact: {
     flex: 1,
-    backgroundColor: PRISM_THEME.multBg,
-    borderWidth: 1,
-    borderColor: PRISM_THEME.multRed,
+    backgroundColor: 'rgba(244, 63, 94, 0.15)',
     borderRadius: 6,
-    paddingVertical: 2,
-    paddingHorizontal: 5,
+    paddingVertical: 3,
+    paddingHorizontal: 6,
     alignItems: 'center',
   },
-  totalPillCompact: {
+  totalWashCompact: {
     flex: 1.15,
-    backgroundColor: 'rgba(242, 201, 76, 0.14)',
-    borderWidth: 1,
-    borderColor: PRISM_THEME.goldDark,
+    backgroundColor: 'rgba(255, 222, 0, 0.12)',
     borderRadius: 6,
-    paddingVertical: 2,
-    paddingHorizontal: 5,
+    paddingVertical: 3,
+    paddingHorizontal: 6,
     alignItems: 'center',
   },
   chipsValueCompact: {
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: '900',
     color: PRISM_THEME.chipsBlue,
+    fontFamily: MONO_FONT,
+    fontVariant: ['tabular-nums'],
   },
   multValueCompact: {
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: '900',
     color: PRISM_THEME.multRed,
+    fontFamily: MONO_FONT,
+    fontVariant: ['tabular-nums'],
   },
   totalValueCompact: {
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: '900',
     color: PRISM_THEME.gold,
+    fontFamily: MONO_FONT,
+    fontVariant: ['tabular-nums'],
   },
   timesGlyphCompact: {
     fontSize: 13,
@@ -848,8 +846,7 @@ const styles = StyleSheet.create({
   diagPillCompact: {
     flex: 1,
     borderRadius: 6,
-    borderWidth: 1,
-    paddingVertical: 2.5,
+    paddingVertical: 3,
     paddingHorizontal: 4,
     alignItems: 'center',
   },
@@ -868,7 +865,7 @@ const styles = StyleSheet.create({
   compactStatsBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
+    paddingVertical: 2,
   },
   compactStatItem: {
     flex: 1,
@@ -876,26 +873,29 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 5,
-    backgroundColor: PRISM_THEME.feltDeep,
-    borderRadius: 7,
-    borderWidth: 1,
-    borderColor: PRISM_THEME.feltBorder,
-    paddingVertical: 3,
-    paddingHorizontal: 6,
+    borderRadius: 6,
+    paddingVertical: 2,
+    paddingHorizontal: 4,
   },
-  compactStatUrgent: {
-    borderColor: PRISM_THEME.danger,
-    backgroundColor: '#2C1219',
+  statDivider: {
+    width: 1,
+    height: 16,
+    backgroundColor: 'rgba(56, 94, 86, 0.5)',
+  },
+  statUrgentBg: {
+    backgroundColor: 'rgba(220, 38, 38, 0.22)',
   },
   compactStatLabel: {
-    fontSize: 10,
-    fontWeight: '800',
+    fontSize: 11,
+    fontWeight: '700',
     color: PRISM_THEME.textMuted,
-    letterSpacing: 0.4,
+    letterSpacing: 0.3,
   },
   compactStatValue: {
     fontSize: 13,
     fontWeight: '900',
+    fontFamily: MONO_FONT,
+    fontVariant: ['tabular-nums'],
   },
   blindHeader: {
     flexDirection: 'row',
@@ -913,6 +913,8 @@ const styles = StyleSheet.create({
     fontWeight: '900',
     color: '#121212',
     letterSpacing: 0.6,
+    fontFamily: MONO_FONT,
+    fontVariant: ['tabular-nums'],
   },
   blindTitleWrap: {
     flex: 1,
@@ -931,8 +933,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 6,
     backgroundColor: PRISM_THEME.bossBg,
-    borderWidth: 1,
-    borderColor: PRISM_THEME.bossBorder,
     borderRadius: 8,
     paddingHorizontal: 9,
     paddingVertical: 6,
@@ -960,25 +960,31 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   scoreCaption: {
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: '800',
     color: PRISM_THEME.textMuted,
-    letterSpacing: 0.9,
+    letterSpacing: 0.8,
   },
   scoreValue: {
     fontSize: 17,
     fontWeight: '900',
     color: PRISM_THEME.textPrimary,
+    fontFamily: MONO_FONT,
+    fontVariant: ['tabular-nums'],
   },
   scoreTarget: {
     fontSize: 13,
     fontWeight: '700',
     color: PRISM_THEME.textMuted,
+    fontFamily: MONO_FONT,
+    fontVariant: ['tabular-nums'],
   },
   remainingText: {
     fontSize: 11,
     fontWeight: '700',
     color: PRISM_THEME.textMuted,
+    fontFamily: MONO_FONT,
+    fontVariant: ['tabular-nums'],
   },
   clearsBadge: {
     flexDirection: 'row',
@@ -996,11 +1002,9 @@ const styles = StyleSheet.create({
     letterSpacing: 0.4,
   },
   progressTrack: {
-    height: 10,
+    height: 8,
     borderRadius: 999,
     backgroundColor: PRISM_THEME.feltDeep,
-    borderWidth: 1,
-    borderColor: PRISM_THEME.feltBorder,
     overflow: 'hidden',
     position: 'relative',
   },
@@ -1018,22 +1022,17 @@ const styles = StyleSheet.create({
   },
   equationBox: {
     backgroundColor: PRISM_THEME.feltDeep,
-    borderRadius: 12,
-    borderWidth: 1.5,
-    borderColor: PRISM_THEME.feltBorder,
+    borderRadius: 11,
     padding: 9,
     gap: 7,
   },
   equationBoxArmed: {
-    borderColor: PRISM_THEME.chipsBlue,
-    backgroundColor: '#0A2229',
+    backgroundColor: '#0A242D',
   },
   equationBoxClear: {
-    borderColor: PRISM_THEME.gold,
-    backgroundColor: '#1B2816',
+    backgroundColor: '#1B2C18',
   },
   equationBoxInvalid: {
-    borderColor: PRISM_THEME.danger,
     backgroundColor: '#2B1218',
   },
   handBannerRow: {
@@ -1053,30 +1052,6 @@ const styles = StyleSheet.create({
     fontWeight: '900',
     color: '#FFFFFF',
     flexShrink: 1,
-  },
-  levelBadge: {
-    backgroundColor: PRISM_THEME.feltElevated,
-    borderWidth: 1,
-    borderColor: PRISM_THEME.goldDark,
-    borderRadius: 6,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-  },
-  levelBadgeText: {
-    fontSize: 11,
-    fontWeight: '900',
-    color: PRISM_THEME.gold,
-  },
-  goldDeltaPill: {
-    backgroundColor: PRISM_THEME.econBg,
-    borderRadius: 6,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-  },
-  goldDeltaText: {
-    fontSize: 11,
-    fontWeight: '900',
-    color: PRISM_THEME.econGreen,
   },
   shatterRiskPill: {
     flexDirection: 'row',
@@ -1100,36 +1075,30 @@ const styles = StyleSheet.create({
   },
   chipsBox: {
     flex: 1,
-    backgroundColor: PRISM_THEME.chipsBg,
-    borderWidth: 1.5,
-    borderColor: PRISM_THEME.chipsBlue,
-    borderRadius: 9,
-    paddingVertical: 5,
+    backgroundColor: 'rgba(56, 189, 248, 0.14)',
+    borderRadius: 8,
+    paddingVertical: 6,
     paddingHorizontal: 6,
     alignItems: 'center',
   },
   multBox: {
     flex: 1,
-    backgroundColor: PRISM_THEME.multBg,
-    borderWidth: 1.5,
-    borderColor: PRISM_THEME.multRed,
-    borderRadius: 9,
-    paddingVertical: 5,
+    backgroundColor: 'rgba(244, 63, 94, 0.15)',
+    borderRadius: 8,
+    paddingVertical: 6,
     paddingHorizontal: 6,
     alignItems: 'center',
   },
   totalBox: {
     flex: 1.15,
-    backgroundColor: 'rgba(242, 201, 76, 0.12)',
-    borderWidth: 1.5,
-    borderColor: PRISM_THEME.goldDark,
-    borderRadius: 9,
-    paddingVertical: 5,
+    backgroundColor: 'rgba(255, 222, 0, 0.12)',
+    borderRadius: 8,
+    paddingVertical: 6,
     paddingHorizontal: 6,
     alignItems: 'center',
   },
   mathMicroLabel: {
-    fontSize: 9,
+    fontSize: 10,
     fontWeight: '800',
     color: PRISM_THEME.textMuted,
     letterSpacing: 0.7,
@@ -1138,22 +1107,28 @@ const styles = StyleSheet.create({
     fontSize: 17,
     fontWeight: '900',
     color: PRISM_THEME.chipsBlue,
+    fontFamily: MONO_FONT,
+    fontVariant: ['tabular-nums'],
   },
   multValue: {
     fontSize: 17,
     fontWeight: '900',
     color: PRISM_THEME.multRed,
+    fontFamily: MONO_FONT,
+    fontVariant: ['tabular-nums'],
   },
   totalValue: {
     fontSize: 17,
     fontWeight: '900',
     color: PRISM_THEME.gold,
+    fontFamily: MONO_FONT,
+    fontVariant: ['tabular-nums'],
   },
   totalValueClear: {
     color: PRISM_THEME.brassLight,
   },
   timesGlyph: {
-    fontSize: 18,
+    fontSize: 17,
     fontWeight: '900',
     color: PRISM_THEME.multRed,
   },
@@ -1173,18 +1148,15 @@ const styles = StyleSheet.create({
   diagPill: {
     flex: 1,
     borderRadius: 7,
-    borderWidth: 1.5,
     paddingVertical: 5,
     paddingHorizontal: 6,
     alignItems: 'center',
   },
   diagPillOk: {
-    backgroundColor: 'rgba(52, 211, 153, 0.14)',
-    borderColor: PRISM_THEME.econGreen,
+    backgroundColor: 'rgba(52, 211, 153, 0.16)',
   },
   diagPillBad: {
-    backgroundColor: 'rgba(239, 68, 68, 0.18)',
-    borderColor: PRISM_THEME.danger,
+    backgroundColor: 'rgba(239, 68, 68, 0.2)',
   },
   diagPillText: {
     fontSize: 11,
@@ -1230,6 +1202,8 @@ const styles = StyleSheet.create({
     fontWeight: '900',
     color: PRISM_THEME.gold,
     marginLeft: 'auto',
+    fontFamily: MONO_FONT,
+    fontVariant: ['tabular-nums'],
   },
   receiptStepsRow: {
     flexDirection: 'row',
@@ -1242,7 +1216,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 4,
     backgroundColor: PRISM_THEME.feltSurface,
-    borderWidth: 1,
     borderRadius: 6,
     paddingHorizontal: 7,
     paddingVertical: 3,
@@ -1257,6 +1230,8 @@ const styles = StyleSheet.create({
   stepDelta: {
     fontSize: 11,
     fontWeight: '900',
+    fontFamily: MONO_FONT,
+    fontVariant: ['tabular-nums'],
   },
   stepTotalChip: {
     backgroundColor: PRISM_THEME.gold,
@@ -1268,6 +1243,8 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: '900',
     color: '#121212',
+    fontFamily: MONO_FONT,
+    fontVariant: ['tabular-nums'],
   },
   idlePrompt: {
     fontSize: 11,
@@ -1277,32 +1254,30 @@ const styles = StyleSheet.create({
   },
   statsRow: {
     flexDirection: 'row',
-    alignItems: 'stretch',
-    gap: 8,
+    alignItems: 'center',
+    backgroundColor: PRISM_THEME.feltDeep,
+    borderRadius: 10,
+    paddingVertical: 6,
+    paddingHorizontal: 4,
   },
   statWell: {
     flex: 1,
-    backgroundColor: PRISM_THEME.feltDeep,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: PRISM_THEME.feltBorder,
-    paddingVertical: 6,
-    paddingHorizontal: 8,
+    borderRadius: 8,
+    paddingVertical: 2,
+    paddingHorizontal: 6,
     alignItems: 'center',
   },
-  statWellUrgent: {
-    borderColor: PRISM_THEME.danger,
-    backgroundColor: '#2C1219',
-  },
   statLabel: {
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: '800',
     color: PRISM_THEME.textMuted,
-    letterSpacing: 0.8,
+    letterSpacing: 0.7,
   },
   statValue: {
     fontSize: 18,
     fontWeight: '900',
+    fontFamily: MONO_FONT,
+    fontVariant: ['tabular-nums'],
   },
   compactScoreRight: {
     flexDirection: 'row',
@@ -1316,16 +1291,12 @@ const styles = StyleSheet.create({
   lastHitBadge: {
     backgroundColor: 'rgba(52, 211, 153, 0.2)',
     borderRadius: 6,
-    borderWidth: 1,
-    borderColor: PRISM_THEME.econGreen,
     paddingHorizontal: 7,
     paddingVertical: 2,
   },
   lastHitBadgeCompact: {
     backgroundColor: 'rgba(52, 211, 153, 0.22)',
     borderRadius: 5,
-    borderWidth: 1,
-    borderColor: PRISM_THEME.econGreen,
     paddingHorizontal: 5,
     paddingVertical: 1,
   },
@@ -1333,6 +1304,7 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: '900',
     color: PRISM_THEME.econGreen,
+    fontFamily: MONO_FONT,
     fontVariant: ['tabular-nums'],
   },
 });

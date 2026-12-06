@@ -443,11 +443,8 @@ const styles = StyleSheet.create({
   emptyWrap: {
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 10,
-    borderWidth: 1.5,
-    borderStyle: 'dashed',
-    borderColor: '#CBD5E1',
-    backgroundColor: 'rgba(244, 239, 234, 0.7)',
+    borderRadius: 999,
+    backgroundColor: 'rgba(56, 56, 56, 0.06)',
   },
 });
 

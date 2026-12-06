@@ -103,8 +103,13 @@ const BountyCard: React.FC<BountyCardProps> = ({
   const rewardEvoParent = rewardEvo ? getArmoryWeapon(rewardEvo.weaponId) : undefined;
 
   const canEquipCta = Boolean(!done && b.requiresWeapon && reqWeaponOwned && !isOnBelt && onEquipPress);
-  const scopeLabel = b.scope === 'single_fight' ? 'IN ONE BATTLE' : 'OVER TIME';
   const barLabel = b.scope === 'single_fight' && !done && cur > 0 ? `Best ${cur} / ${b.target}` : `${cur} / ${b.target}`;
+  const evoRewardLabel = rewardEvo
+    ? rewardEvoParent && rewardEvo.weaponId !== b.requiresWeapon
+      ? `${rewardEvoParent.name}: ${rewardEvo.name}`
+      : rewardEvo.name
+    : null;
+  const hasPrimaryReward = Boolean((rewardW && !embedded) || evoRewardLabel);
 
   return (
     <View
@@ -118,50 +123,54 @@ const BountyCard: React.FC<BountyCardProps> = ({
         style,
       ]}
     >
-      {/* Top Requirement Bridge: WITH <Weapon> + [ON BELT ✓] / [EQUIP] / [LOCKED WEAPON] */}
-      <View style={st.bridgeRow}>
+      {/* Row 1: Single Weapon/Trophy Avatar + Title & 1-line Goal + Equip / On-Belt Status */}
+      <View style={st.head}>
         {reqW ? (
-          <View style={st.reqLeft}>
-            <WeaponAvatar weapon={reqW} size={20} />
-            <Text style={st.reqText} numberOfLines={1}>
-              WITH: {reqW.name.toUpperCase()}
-            </Text>
+          <View style={[st.avatarWrap, embedded && st.avatarWrapEmbedded]}>
+            <WeaponAvatar weapon={reqW} size={embedded ? 28 : 34} />
           </View>
         ) : (
-          <View style={st.reqLeft}>
-            <Icon name="lorc/trophy" size={14} color="#B45309" />
-            <Text style={st.reqText} numberOfLines={1}>
-              GENERAL BOUNTY
-            </Text>
+          <View style={[st.iconBox, embedded && st.iconBoxEmbedded, done && st.iconBoxDone]}>
+            <Icon name={b.icon} size={embedded ? 16 : 20} color={INK} noShadow />
           </View>
         )}
 
-        <View style={st.bridgeRight}>
-          <View style={st.scopePill}>
-            <Text style={st.scopeText}>{scopeLabel}</Text>
+        <View style={st.mainCol}>
+          <View style={st.nameRow}>
+            <Text style={[st.name, embedded && st.nameEmbedded]} numberOfLines={1}>{b.name}</Text>
+            {done && (
+              <Text style={st.claimedText}>CLAIMED ✓</Text>
+            )}
           </View>
-          {!done && b.requiresWeapon && isOnBelt && (
-            <View style={st.onBeltPill}>
-              <Text style={st.onBeltText}>ON BELT ✓</Text>
-            </View>
-          )}
-          {!done && b.requiresWeapon && !reqWeaponOwned && (
-            <View style={st.needWeaponPill}>
-              <Icon name="lorc/padlock" size={9} color="#92400E" noShadow />
-              <Text style={st.needWeaponText}>NEED WEAPON</Text>
-            </View>
-          )}
+          <Text style={st.desc}>{b.description}</Text>
+        </View>
+
+        <View style={st.actionCol}>
           {canEquipCta && b.requiresWeapon && (
             <TouchableOpacity
               testID={`bounty-equip-${b.id}`}
               onPress={onEquipPress}
-              style={st.equipBtn}
+              hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
+              style={[st.equipBtn, isSwapping && st.equipBtnCancel]}
               activeOpacity={0.82}
               accessibilityRole="button"
               accessibilityLabel={`Equip ${reqW?.name ?? b.requiresWeapon}`}
             >
-              <Text style={st.equipBtnText}>{isSwapping ? 'CANCEL' : 'EQUIP'}</Text>
+              <Text style={st.equipBtnText}>{isSwapping ? 'Cancel' : 'Equip'}</Text>
             </TouchableOpacity>
+          )}
+          {!done && b.requiresWeapon && isOnBelt && (
+            <View
+              style={st.onBeltMark}
+              accessibilityLabel={`${reqW?.name ?? 'Weapon'} equipped on belt`}
+            >
+              <Text style={st.onBeltText}>✓</Text>
+            </View>
+          )}
+          {!done && b.requiresWeapon && !reqWeaponOwned && (
+            <View style={st.lockedMark} accessibilityLabel={`Unlock ${reqW?.name ?? 'weapon'} first`}>
+              <Icon name="lorc/padlock" size={14} color="#92400E" noShadow />
+            </View>
           )}
         </View>
       </View>
@@ -205,80 +214,59 @@ const BountyCard: React.FC<BountyCardProps> = ({
         </View>
       )}
 
-      {/* Objective Head */}
-      <View style={st.head}>
-        <View style={[st.iconBox, embedded && st.iconBoxEmbedded, done && { backgroundColor: COLORS.actionYellow }]}>
-          <Icon name={b.icon} size={embedded ? 18 : 22} color={INK} />
-        </View>
-        <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-          <View style={st.nameRow}>
-            <Text style={[st.name, embedded && st.nameEmbedded]} numberOfLines={1}>{b.name}</Text>
-            {done ? (
-              <View style={st.claimedTag}>
-                <Text style={st.claimedText}>CLAIMED ✓</Text>
-              </View>
-            ) : b.tier > 0 ? (
-              <View style={st.tierTag}>
-                <Text style={st.tierText}>Tier {b.tier}</Text>
-              </View>
-            ) : null}
-          </View>
-          <Text style={st.desc}>{b.description}</Text>
-        </View>
-      </View>
+      {/* Row 2: Slim borderless progress bar + frameless inline reward summary */}
+      <View style={st.rowTwo}>
+        <BountyProgressBar
+          ratio={pct}
+          color={done ? COLORS.logicTeal : COLORS.actionYellow}
+          label={barLabel}
+          reduced={reduced}
+        />
 
-      <BountyProgressBar
-        ratio={pct}
-        color={done ? COLORS.logicTeal : COLORS.actionYellow}
-        label={barLabel}
-        reduced={reduced}
-      />
-
-      {/* Footer: Rewards + optional Bounty Board jump action */}
-      <View style={st.rewardsRow}>
-        {rewardW && !embedded && (
-          <View style={[st.rewardStrip, st.rewardStripWeapon, done && st.chipDone]}>
-            <WeaponAvatar weapon={rewardW} size={20} />
-            <Text style={[st.rewardStripText, done && { color: TONE.spent }]} numberOfLines={1}>
-              {rewardWOwned ? `Level Up: ${rewardW.name}` : `Unlocks Weapon: ${rewardW.name}`}
-            </Text>
+        <View style={st.rewardsRow}>
+          {rewardW && !embedded && (
+            <View style={st.rewardInline}>
+              <WeaponAvatar weapon={rewardW} size={15} />
+              <Text style={[st.rewardInlineWeapon, done && st.rewardInlineDone]} numberOfLines={1}>
+                {rewardWOwned ? `Lv Up: ${rewardW.name}` : rewardW.name}
+              </Text>
+            </View>
+          )}
+          {evoRewardLabel && (
+            <View style={st.rewardInline}>
+              <Icon name="lorc/crystal-shine" size={11} color={done ? TONE.spent : '#6D28D9'} noShadow />
+              <Text style={[st.rewardInlineEvo, done && st.rewardInlineDone]} numberOfLines={1}>
+                {evoRewardLabel}
+              </Text>
+            </View>
+          )}
+          {hasPrimaryReward && <Text style={st.rewardDot}>·</Text>}
+          <View style={st.rewardInline}>
+            <Icon name="lorc/crown-coin" size={11} color={done ? TONE.spent : TONE.coin} noShadow />
+            <Text style={[st.coinText, done && st.rewardInlineDone]}>+{b.reward.coins}¢</Text>
           </View>
-        )}
-        {rewardEvo && (
-          <View style={[st.rewardStrip, st.rewardStripEvo, done && st.chipDone]}>
-            {rewardEvoParent && <WeaponAvatar weapon={rewardEvoParent} size={20} />}
-            <Icon name="lorc/crystal-shine" size={12} color={done ? TONE.spent : '#6D28D9'} />
-            <Text style={[st.rewardStripTextEvo, done && { color: TONE.spent }]} numberOfLines={1}>
-              {rewardEvoParent ? `${rewardEvoParent.name}: ${rewardEvo.name}` : rewardEvo.name}
+          {embedded && bountiesNotYetOpen && !done && (
+            <Text style={st.boardLockedNote} numberOfLines={1}>
+              · Unlocks on 1-10
             </Text>
-          </View>
-        )}
-        <View style={[st.coinChip, done && st.chipDone]}>
-          <Icon name="lorc/crown-coin" size={12} color={done ? TONE.spent : TONE.coin} />
-          <Text style={[st.coinText, done && { color: TONE.spent }]}>+{b.reward.coins}¢</Text>
+          )}
+          {onJumpToBounty && (
+            <TouchableOpacity
+              testID={jumpTestID ?? `bounty-jump-${b.id}`}
+              onPress={() => {
+                sfx('click');
+                onJumpToBounty();
+              }}
+              hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
+              activeOpacity={0.85}
+              accessibilityRole="button"
+              accessibilityLabel={`View ${b.name} on Bounty Board`}
+              style={st.jumpLink}
+            >
+              <Text style={st.jumpLinkText} numberOfLines={1}>Bounty Board ›</Text>
+            </TouchableOpacity>
+          )}
         </View>
-        {embedded && bountiesNotYetOpen && !done && (
-          <Text style={st.boardLockedNote} numberOfLines={1}>
-            Bounty Board unlocks on 1-10
-          </Text>
-        )}
-        {onJumpToBounty && (
-          <TouchableOpacity
-            testID={jumpTestID ?? `bounty-jump-${b.id}`}
-            onPress={() => {
-              sfx('click');
-              onJumpToBounty();
-            }}
-            activeOpacity={0.85}
-            accessibilityRole="button"
-            accessibilityLabel={`View ${b.name} on Bounty Board`}
-            style={st.jumpPill}
-          >
-            <Icon name="lorc/trophy" size={11} color="#92400E" noShadow />
-            <Text style={st.jumpPillText} numberOfLines={1}>Bounty Board</Text>
-            <Text style={st.jumpArrow}>›</Text>
-          </TouchableOpacity>
-        )}
       </View>
     </View>
   );
@@ -318,77 +306,104 @@ const st = StyleSheet.create({
   card: {
     backgroundColor: COLORS.canvasWhite,
     borderRadius: 12,
-    borderWidth: 2.5,
-    borderBottomWidth: 5,
+    borderWidth: 2,
+    borderBottomWidth: 4,
     borderColor: INK,
-    padding: 11,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
     gap: 8,
   },
   cardEmbedded: {
     borderRadius: 9,
-    borderWidth: 1.5,
-    borderBottomWidth: 3,
-    borderColor: '#B8B0A4',
+    borderWidth: 1,
+    borderBottomWidth: 2,
+    borderColor: '#D6CFC4',
     backgroundColor: COLORS.canvasWhite,
-    padding: 9,
-    gap: 7,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    gap: 6,
   },
   cardHero: { backgroundColor: '#FFFDF5', borderColor: '#B45309' },
   cardFocused: { backgroundColor: '#FFFBEB', borderColor: COLORS.actionYellow, borderWidth: 3 },
   cardDone: { backgroundColor: '#F4F1EC', borderColor: '#ABA397' },
-  bridgeRow: {
-    flexDirection: 'row',
+  head: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  avatarWrap: {
+    width: 38,
+    height: 38,
+    borderRadius: 9,
+    backgroundColor: COLORS.paperBeige,
     alignItems: 'center',
-    justifyContent: 'space-between',
-    flexWrap: 'wrap',
-    gap: 6,
-    paddingBottom: 6,
-    borderBottomWidth: 1,
-    borderBottomColor: '#E6DFD5',
-    minWidth: 0,
+    justifyContent: 'center',
+    flexShrink: 0,
   },
-  reqLeft: { flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1, minWidth: 110 },
-  reqText: { flexShrink: 1, fontSize: 10.5, fontWeight: '900', letterSpacing: 0.7, color: INK },
-  bridgeRight: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 4, flexShrink: 1 },
-  scopePill: { backgroundColor: COLORS.paperBeige, borderRadius: 4, paddingHorizontal: 5, paddingVertical: 2 },
-  scopeText: { fontSize: 8.5, fontWeight: '900', color: TONE.spent, letterSpacing: 0.5 },
-  onBeltPill: { backgroundColor: '#CCFBF1', borderRadius: 4, borderWidth: 1, borderColor: COLORS.tealSurface, paddingHorizontal: 6, paddingVertical: 2 },
-  onBeltText: { fontSize: 9, fontWeight: '900', color: '#0F766E', letterSpacing: 0.5 },
-  needWeaponPill: {
-    flexDirection: 'row',
+  avatarWrapEmbedded: { width: 32, height: 32, borderRadius: 7 },
+  iconBox: {
+    width: 38,
+    height: 38,
+    borderRadius: 9,
+    backgroundColor: COLORS.paperBeige,
     alignItems: 'center',
-    gap: 3,
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  iconBoxEmbedded: { width: 32, height: 32, borderRadius: 7 },
+  iconBoxDone: { backgroundColor: COLORS.actionYellow },
+  mainCol: { flex: 1, minWidth: 0, gap: 2 },
+  actionCol: { alignItems: 'flex-end', justifyContent: 'center', flexShrink: 0 },
+  nameRow: { flexDirection: 'row', alignItems: 'center', gap: 6, minWidth: 0 },
+  name: { flexShrink: 1, fontWeight: '900', fontSize: 14, color: INK },
+  nameEmbedded: { fontSize: 13 },
+  desc: { fontSize: 12, color: INK, opacity: 0.78, lineHeight: 16 },
+  claimedText: { fontSize: 11, fontWeight: '900', color: '#0F766E', letterSpacing: 0.4, flexShrink: 0 },
+  onBeltMark: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: '#E6F8F4',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  onBeltText: { fontSize: 14, fontWeight: '900', color: '#0F766E' },
+  lockedMark: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
     backgroundColor: '#FEF3C7',
-    borderRadius: 4,
-    borderWidth: 1,
-    borderColor: '#D97706',
-    paddingHorizontal: 5,
-    paddingVertical: 2,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  needWeaponText: { fontSize: 8.5, fontWeight: '900', color: '#92400E', letterSpacing: 0.4 },
-  equipBtn: { backgroundColor: COLORS.actionYellow, borderRadius: 5, borderWidth: 1.5, borderColor: INK, paddingHorizontal: 7, paddingVertical: 2 },
-  equipBtnText: { fontSize: 9.5, fontWeight: '900', color: INK, letterSpacing: 0.5 },
+  equipBtn: {
+    backgroundColor: COLORS.actionYellow,
+    borderRadius: 8,
+    borderWidth: 2,
+    borderBottomWidth: 3,
+    borderColor: INK,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    minHeight: 30,
+    justifyContent: 'center',
+  },
+  equipBtnCancel: { backgroundColor: COLORS.paperBeige },
+  equipBtnText: { fontSize: 11.5, fontWeight: '900', color: INK },
   prereqBox: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    backgroundColor: '#FFFBEB',
+    backgroundColor: '#FEF9E7',
     borderRadius: 7,
-    borderWidth: 1,
-    borderColor: '#F59E0B',
     paddingHorizontal: 8,
     paddingVertical: 5,
   },
-  prereqText: { flex: 1, flexShrink: 1, fontSize: 11, fontWeight: '800', color: '#92400E', lineHeight: 15 },
+  prereqText: { flex: 1, flexShrink: 1, fontSize: 11, fontWeight: '700', color: '#92400E', lineHeight: 15 },
   swapStrip: {
     backgroundColor: '#FFFBEB',
     borderRadius: 8,
-    borderWidth: 1.5,
-    borderColor: '#D97706',
-    padding: 7,
-    gap: 5,
+    borderWidth: 1,
+    borderColor: '#E5B75B',
+    padding: 8,
+    gap: 6,
   },
-  swapPrompt: { fontSize: 10.5, fontWeight: '900', color: '#92400E' },
+  swapPrompt: { fontSize: 11, fontWeight: '900', color: '#92400E' },
   swapBtns: { flexDirection: 'row', flexWrap: 'wrap', gap: 5 },
   swapChip: {
     flexDirection: 'row',
@@ -403,54 +418,26 @@ const st = StyleSheet.create({
     maxWidth: '100%',
   },
   swapChipText: { flexShrink: 1, fontSize: 11, fontWeight: '800', color: INK },
-  head: { flexDirection: 'row', alignItems: 'center', gap: 9 },
-  iconBox: { width: 40, height: 40, borderRadius: 9, borderWidth: 2, borderColor: INK, backgroundColor: COLORS.paperBeige, alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
-  iconBoxEmbedded: { width: 34, height: 34, borderRadius: 8, borderWidth: 1.5 },
-  nameRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6, minWidth: 0 },
-  name: { flex: 1, flexShrink: 1, fontWeight: '900', fontSize: 14.5, color: INK },
-  nameEmbedded: { fontSize: 13.5 },
-  desc: { fontSize: 12, color: INK, opacity: 0.82 },
-  claimedTag: { backgroundColor: COLORS.logicTeal, borderRadius: 4, paddingHorizontal: 6, paddingVertical: 2, flexShrink: 0 },
-  claimedText: { fontSize: 9, fontWeight: '900', color: COLORS.canvasWhite, letterSpacing: 0.8 },
-  tierTag: { backgroundColor: COLORS.deepOnyx, borderRadius: 4, paddingHorizontal: 5, paddingVertical: 2, flexShrink: 0 },
-  tierText: { fontSize: 9, fontWeight: '900', color: COLORS.actionYellow, letterSpacing: 0.6 },
-  barTrack: { height: 18, borderRadius: 5, borderWidth: 1.5, borderColor: INK, backgroundColor: COLORS.paperBeige, overflow: 'hidden', justifyContent: 'center' },
+  rowTwo: { gap: 6 },
+  barTrack: {
+    height: 16,
+    borderRadius: 8,
+    backgroundColor: '#EAE3D7',
+    overflow: 'hidden',
+    justifyContent: 'center',
+  },
   barFill: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, transformOrigin: 'left center' },
   barText: { textAlign: 'center', fontSize: 11, fontWeight: '900', color: INK, fontVariant: ['tabular-nums'] },
-  rewardsRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 },
-  rewardStrip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    borderRadius: 999,
-    borderWidth: 1.5,
-    paddingLeft: 5,
-    paddingRight: 9,
-    paddingVertical: 2,
-    maxWidth: '100%',
-  },
-  rewardStripWeapon: { backgroundColor: '#FEF9C3', borderColor: '#D97706' },
-  rewardStripEvo: { backgroundColor: '#F3E8FF', borderColor: '#7C3AED' },
-  rewardStripText: { flexShrink: 1, fontSize: 11, fontWeight: '900', color: '#92400E' },
-  rewardStripTextEvo: { flexShrink: 1, fontSize: 11, fontWeight: '900', color: '#5B21B6' },
-  coinChip: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: TONE.coinPale, borderRadius: 999, borderWidth: 1.5, borderColor: TONE.coin, paddingHorizontal: 8, paddingVertical: 2 },
-  coinText: { fontSize: 11.5, fontWeight: '900', color: '#7A5600', fontVariant: ['tabular-nums'] },
-  chipDone: { backgroundColor: '#EAE5DD', borderColor: TONE.spentEdge },
-  boardLockedNote: { flexShrink: 1, fontSize: 10.5, fontWeight: '700', color: TONE.spent },
-  jumpPill: {
-    marginLeft: 'auto',
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    backgroundColor: '#FEF3C7',
-    borderRadius: 999,
-    borderWidth: 1.5,
-    borderColor: '#D97706',
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-  },
-  jumpPillText: { flexShrink: 1, fontSize: 10.5, fontWeight: '900', color: '#92400E' },
-  jumpArrow: { fontSize: 13, fontWeight: '900', color: '#92400E', lineHeight: 14 },
+  rewardsRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 5 },
+  rewardInline: { flexDirection: 'row', alignItems: 'center', gap: 4, maxWidth: '100%' },
+  rewardInlineWeapon: { flexShrink: 1, fontSize: 11.5, fontWeight: '800', color: '#92400E' },
+  rewardInlineEvo: { flexShrink: 1, fontSize: 11.5, fontWeight: '800', color: '#5B21B6' },
+  rewardInlineDone: { color: TONE.spent },
+  rewardDot: { fontSize: 11.5, fontWeight: '900', color: '#A8A29E' },
+  coinText: { fontSize: 11.5, fontWeight: '800', color: '#8A6100', fontVariant: ['tabular-nums'] },
+  boardLockedNote: { flexShrink: 1, fontSize: 11, fontWeight: '700', color: TONE.spent },
+  jumpLink: { marginLeft: 'auto', paddingHorizontal: 4, paddingVertical: 2 },
+  jumpLinkText: { flexShrink: 1, fontSize: 11.5, fontWeight: '900', color: '#92400E' },
 });
 
 export default BountyCard;

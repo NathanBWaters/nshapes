@@ -26,7 +26,7 @@ import { reachableNodeIds } from '../engine/mapGen';
 import type { SpireCoopMapVotes, SpireNode, SpireNodeKind, SpireRun } from '../types';
 import SpireBeltBar from './SpireBeltBar';
 import { SpireModalShell, SpireStaggerItem, SpireTactilePressable } from './SpireMotion';
-import { SpotlightHelpButton, useSpotlightTarget } from '@/spotlight';
+import { useSpotlightTarget } from '@/spotlight';
 import { useAutoSpotlight } from '../hooks/useAutoSpotlight';
 
 interface Props {
@@ -117,20 +117,16 @@ const SpireMap: React.FC<Props> = ({ run, onSelectNode, onReorderWeapon, onSelec
 
   return (
     <View style={[st.root, { backgroundColor: biome.colors.sky }]} testID="spire-map">
-      <SpireStaggerItem key={`act-banner-${map.act}`} index={0} count={1} distance={12} hero>
+      <SpireStaggerItem key={`act-banner-${map.act}`} index={0} count={1} distance={10} hero>
         <View style={st.actBanner}>
-          <View style={{ flex: 1, minWidth: 0 }}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-              <Eyebrow text={run.endless ? `ENDLESS ACT ${map.act}` : 'STARFALL SUMMIT'} color={run.endless ? COLORS.impactOrange : COLORS.actionYellow} />
-              <SpotlightHelpButton tourId="spire_map_intro" compact dark testID="spire-map-help-btn" />
-            </View>
-            <Text style={st.actTitle} numberOfLines={1}>{map.title}</Text>
-            <Text style={st.actSub} numberOfLines={2}>{map.subtitle}</Text>
-          </View>
+          <Text style={st.actTitle} numberOfLines={1}>
+            {run.endless ? `Endless Act ${map.act} · ${biome.name}` : `Act ${map.act} · ${biome.name}`}
+          </Text>
           {bossFoe && bossEncounter && (
             <SpireTactilePressable
               testID="spire-map-boss-preview"
               small
+              hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
               onPress={() => {
                 sfx('click');
                 setBossModalOpen(true);
@@ -139,12 +135,9 @@ const SpireMap: React.FC<Props> = ({ run, onSelectNode, onReorderWeapon, onSelec
               accessibilityLabel={`Inspect Act ${map.act} Boss: ${bossFoe.name}`}
               style={st.bossPreview}
             >
-              <EnemyAvatar enemy={bossFoe} size={40} mood="enraged" lightweight />
+              <EnemyAvatar enemy={bossFoe} size={24} mood="enraged" lightweight />
               <Text style={st.bossPreviewText} numberOfLines={1}>{bossFoe.name}</Text>
-              <View style={st.bossInspectPill}>
-                <Icon name="lorc/magnifying-glass" size={9} color={INK} />
-                <Text style={st.bossInspectText}>BOSS</Text>
-              </View>
+              <Icon name="lorc/magnifying-glass" size={11} color="#92400E" noShadow />
             </SpireTactilePressable>
           )}
         </View>
@@ -276,16 +269,6 @@ const SpireMap: React.FC<Props> = ({ run, onSelectNode, onReorderWeapon, onSelec
               />
             );
           })}
-        </View>
-
-        {/* Legend */}
-        <View style={st.legend}>
-          {(['skirmish', 'elite', 'shop', 'campfire', 'event', 'treasure'] as SpireNodeKind[]).map(k => (
-            <View key={k} style={st.legendItem}>
-              <Icon name={NODE_STYLE[k].icon} size={13} color={NODE_STYLE[k].fg} />
-              <Text style={st.legendText}>{NODE_STYLE[k].label}</Text>
-            </View>
-          ))}
         </View>
 
         {onReorderWeapon && run.weapons.includes('understudy') && (
@@ -493,16 +476,46 @@ const MapNodeButton: React.FC<{
 
 const st = StyleSheet.create({
   root: { flex: 1 },
-  actBanner: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: COLORS.canvasWhite, borderBottomWidth: 2, borderBottomColor: INK, paddingHorizontal: 12, paddingVertical: 8 },
-  actTitle: { fontSize: 16, fontWeight: '900', color: INK, marginTop: 2 },
-  actSub: { fontSize: 11, color: TONE.spent, lineHeight: 15 },
-  bossPreview: { alignItems: 'center', backgroundColor: '#FFFBEB', borderRadius: 10, borderWidth: 2, borderBottomWidth: 4, borderColor: INK, paddingHorizontal: 8, paddingVertical: 4, maxWidth: 104 },
-  bossPreviewText: { fontSize: 9, fontWeight: '900', color: INK, marginTop: 2 },
-  bossInspectPill: { flexDirection: 'row', alignItems: 'center', gap: 3, marginTop: 2, backgroundColor: COLORS.actionYellow, borderRadius: 4, borderWidth: 1, borderColor: INK, paddingHorizontal: 4, paddingVertical: 1 },
-  bossInspectText: { fontSize: 7.5, fontWeight: '900', color: INK, letterSpacing: 0.4 },
-  scrollContent: { paddingHorizontal: 10, paddingTop: 10, paddingBottom: 28, alignItems: 'center', width: '100%' },
-  prompt: { fontSize: 12, fontWeight: '900', color: INK, backgroundColor: 'rgba(255,255,255,0.85)', paddingHorizontal: 12, paddingVertical: 4, borderRadius: 999, borderWidth: 1.5, borderColor: INK, overflow: 'hidden' },
-  coopPromptChip: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: 'rgba(255,255,255,0.94)', paddingHorizontal: 12, paddingVertical: 5, borderRadius: 999, borderWidth: 2, borderColor: INK },
+  actBanner: {
+    height: 44,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    backgroundColor: COLORS.canvasWhite,
+    borderBottomWidth: 1.5,
+    borderBottomColor: '#D6CFC4',
+    paddingHorizontal: 12,
+  },
+  actTitle: { flex: 1, minWidth: 0, fontSize: 13.5, fontWeight: '900', color: INK, fontVariant: ['tabular-nums'] },
+  bossPreview: {
+    flexShrink: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: '#FFFBEB',
+    borderRadius: 999,
+    borderWidth: 1.5,
+    borderBottomWidth: 2.5,
+    borderColor: '#B45309',
+    paddingLeft: 5,
+    paddingRight: 9,
+    paddingVertical: 3,
+    maxWidth: 148,
+  },
+  bossPreviewText: { flexShrink: 1, fontSize: 11.5, fontWeight: '900', color: INK },
+  scrollContent: { paddingHorizontal: 10, paddingTop: 10, paddingBottom: 24, alignItems: 'center', width: '100%' },
+  prompt: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: INK,
+    backgroundColor: 'rgba(255,253,247,0.78)',
+    paddingHorizontal: 12,
+    paddingVertical: 4,
+    borderRadius: 999,
+    overflow: 'hidden',
+  },
+  coopPromptChip: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: 'rgba(255,255,255,0.94)', paddingHorizontal: 12, paddingVertical: 5, borderRadius: 999, borderWidth: 1.5, borderColor: INK },
   coopPromptWaiting: { backgroundColor: '#CCFBF1', borderColor: '#0F766E' },
   coopPromptMismatch: { backgroundColor: '#FEF3C7', borderColor: '#D97706' },
   coopPromptText: { fontSize: 11.5, fontWeight: '900', color: INK },
@@ -513,25 +526,22 @@ const st = StyleSheet.create({
   canvas: { width: '100%', maxWidth: 480, position: 'relative', marginTop: 6 },
   node: { borderRadius: 12, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6, gap: 2 },
   nodeTop: { flexDirection: 'row', alignItems: 'center', gap: 3 },
-  nodeLabel: { fontSize: 10, fontWeight: '900', textAlign: 'center', width: '100%' },
+  nodeLabel: { fontSize: 11, fontWeight: '900', textAlign: 'center', width: '100%' },
   doneCheck: { fontSize: 11, fontWeight: '900', color: TONE.upside },
   goBadge: { position: 'absolute', top: -8, right: -6, backgroundColor: COLORS.actionYellow, borderWidth: 1.5, borderColor: INK, borderRadius: 4, paddingHorizontal: 4, paddingVertical: 1 },
-  goText: { fontSize: 8, fontWeight: '900', color: INK },
-  legend: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8, marginTop: 8, backgroundColor: 'rgba(255,255,255,0.88)', borderRadius: 10, borderWidth: 1.5, borderColor: INK, padding: 8, maxWidth: 460 },
-  legendItem: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  legendText: { fontSize: 10, fontWeight: '800', color: INK },
+  goText: { fontSize: 8.5, fontWeight: '900', color: INK },
   beltWrap: { width: '100%', maxWidth: 460, marginTop: 10 },
   modalOverlay: { flex: 1, backgroundColor: 'rgba(18,18,18,0.65)', justifyContent: 'center', alignItems: 'center', padding: 14 },
-  bossSheet: { width: '100%', maxWidth: 460, maxHeight: '88%', backgroundColor: COLORS.canvasWhite, borderRadius: 14, borderWidth: 3, borderBottomWidth: 6, borderColor: INK, overflow: 'hidden' },
-  bossSheetHeader: { backgroundColor: '#FEF3C7', borderBottomWidth: 2, borderBottomColor: INK, padding: 12, gap: 8 },
+  bossSheet: { width: '100%', maxWidth: 460, maxHeight: '88%', backgroundColor: COLORS.canvasWhite, borderRadius: 14, borderWidth: 2, borderBottomWidth: 5, borderColor: INK, overflow: 'hidden' },
+  bossSheetHeader: { backgroundColor: '#FEF3C7', borderBottomWidth: 1.5, borderBottomColor: '#E5D5A3', padding: 12, gap: 8 },
   bossHeaderTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   bossHeaderRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  bossPortrait: { width: 74, height: 74, borderRadius: 12, borderWidth: 2.5, borderColor: '#B45309', backgroundColor: '#FFFBEB', alignItems: 'center', justifyContent: 'center' },
+  bossPortrait: { width: 68, height: 68, borderRadius: 12, borderWidth: 2, borderColor: '#B45309', backgroundColor: '#FFFBEB', alignItems: 'center', justifyContent: 'center' },
   bossSheetTitle: { fontSize: 19, fontWeight: '900', color: INK },
   bossHpLine: { fontSize: 12.5, fontWeight: '800', color: '#991B1B', fontVariant: ['tabular-nums'] },
-  bossTaunt: { fontSize: 11.5, fontStyle: 'italic', fontWeight: '700', color: INK, opacity: 0.85 },
+  bossTaunt: { fontSize: 12, fontStyle: 'italic', fontWeight: '700', color: INK, opacity: 0.85 },
   bossSheetBody: { padding: 12, gap: 10 },
-  bossSheetFooter: { padding: 12, borderTopWidth: 2, borderTopColor: INK, backgroundColor: COLORS.paperBeige },
+  bossSheetFooter: { padding: 12, borderTopWidth: 1.5, borderTopColor: '#E5DFD5', backgroundColor: COLORS.paperBeige },
 });
 
 export default SpireMap;

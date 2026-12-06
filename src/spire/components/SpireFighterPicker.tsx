@@ -6,8 +6,8 @@
  * base stats (Hearts, Coins, Hints, Graces), signature passives, and
  * Lv 2 starter weapons always appear identically across modes.
  */
-import React, { useEffect, useRef, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, {
   cancelAnimation,
   useAnimatedStyle,
@@ -86,7 +86,7 @@ export const SpireFighterTile: React.FC<SpireFighterTileProps> = ({
     transform: [{ translateY: liftY.value }, { scale: popScale.value }],
   }));
 
-  const avatarSize = compact ? 36 : 42;
+  const avatarSize = compact ? 28 : 32;
 
   return (
     <Animated.View style={[compact ? st.tileSlotCompact : st.tileSlot, hopStyle]}>
@@ -116,7 +116,11 @@ export const SpireFighterTile: React.FC<SpireFighterTileProps> = ({
             animate={selected}
           />
         </SpireLightweightBreath>
-        <Text style={[st.tileName, compact && st.tileNameCompact, selected && st.tileNameSel]} numberOfLines={1}>
+        <Text
+          style={[st.tileName, compact && st.tileNameCompact, selected && st.tileNameSel]}
+          numberOfLines={2}
+          ellipsizeMode="tail"
+        >
           {name}
         </Text>
       </SpireTactilePressable>
@@ -141,37 +145,39 @@ export const SpireFighterKitCard: React.FC<SpireFighterKitCardProps> = ({
 
   return (
     <SpireCrossfadeSwap swapKey={fighter} fast minOpacity={0.22} style={st.kitCard} testID={testID}>
-      <View style={{ gap: 8 }}>
+      <View style={st.kitInner}>
         <View style={st.kitTop}>
-          <Text style={st.kitTitle}>{fighter}</Text>
+          <Text style={st.kitTitle} numberOfLines={1}>{fighter}</Text>
           <View style={st.kitStats}>
-            <View style={st.statPill} accessibilityLabel={`${kit.maxHearts} Max Hearts`}>
+            <View style={st.statItem} accessibilityLabel={`${kit.maxHearts} Max Hearts`}>
               <Heart size={12} />
               <Text style={st.kitStatText}>{kit.maxHearts} HP</Text>
             </View>
-            <View style={st.statPill} accessibilityLabel={`${kit.startingCoins} Starting Coins`}>
+            <Text style={st.statDot}>·</Text>
+            <View style={st.statItem} accessibilityLabel={`${kit.startingCoins} Starting Coins`}>
               <Icon name="lorc/crown-coin" size={12} color={TONE.coinBright} noShadow />
               <Text style={st.kitStatText}>{kit.startingCoins}¢</Text>
             </View>
-            <View style={st.statPill} accessibilityLabel={`${kit.startingHints} Starting Hints`}>
+            <Text style={st.statDot}>·</Text>
+            <View style={st.statItem} accessibilityLabel={`${kit.startingHints} Starting Hints`}>
               <Icon name="lorc/light-bulb" size={12} color="#B45309" noShadow />
               <Text style={st.kitStatText}>{kit.startingHints} Hints</Text>
             </View>
-            <View style={st.statPill} accessibilityLabel={`${kit.startingGraces} Starting Graces`}>
+            <Text style={st.statDot}>·</Text>
+            <View style={st.statItem} accessibilityLabel={`${kit.startingGraces} Starting Graces`}>
               <Icon name="lorc/clover" size={12} color={COLORS.tealSurface} noShadow />
               <Text style={st.kitStatText}>{kit.startingGraces} Graces</Text>
             </View>
           </View>
         </View>
-        <Text style={st.kitBlurb}>{kit.tagline}</Text>
 
-        <FighterPassivesList fighter={fighter} compact />
+        <FighterPassivesList fighter={fighter} compact style={st.passivesFlat} />
 
-        <Text style={st.subSection}>STARTER WEAPON (LEVEL 2)</Text>
-        <View style={st.starterRow}>
+        <View style={st.starterSection}>
+          <Text style={st.subSection}>STARTER WEAPON (LEVEL 2)</Text>
           {w1 ? (
-            <View key={w1.id} style={st.starterChip}>
-              <WeaponAvatar weapon={w1} size={24} />
+            <View key={w1.id} style={st.starterStrip}>
+              <WeaponAvatar weapon={w1} size={26} />
               <View style={{ flex: 1, minWidth: 0 }}>
                 <Text style={st.starterName} numberOfLines={1}>{w1.name}</Text>
                 <Text style={st.starterDesc} numberOfLines={2}>{w1.shortDescription}</Text>
@@ -179,11 +185,12 @@ export const SpireFighterKitCard: React.FC<SpireFighterKitCardProps> = ({
             </View>
           ) : null}
         </View>
+
         {showSummitBonus && (
           <View style={st.summitBonusRow} testID="spire-setup-evo-bonus">
             <Icon name="lorc/crystal-shine" size={13} color={TONE.evoReady} noShadow />
             <Text style={st.summitBonusText}>
-              Elite victories let you awaken 1 of 3 Weapon Evolutions for your belt · Evolution Lab Tier 1 (+2s duration) active.
+              Elites awaken 1 of 3 Weapon Evolutions · Lab Tier 1 (+2s) active
             </Text>
           </View>
         )}
@@ -205,7 +212,7 @@ export interface SpireFighterPickerProps {
   gridWrapper?: (grid: React.ReactNode) => React.ReactNode;
 }
 
-/** Unified 14-fighter roster grid + live Starter Kit & Stats preview card. */
+/** Unified 14-fighter compact 2-row horizontal rail + live Starter Kit & Stats preview card. */
 export const SpireFighterPicker: React.FC<SpireFighterPickerProps> = ({
   selectedFighter,
   onSelectFighter,
@@ -221,22 +228,30 @@ export const SpireFighterPicker: React.FC<SpireFighterPickerProps> = ({
   const [selectReactionSeq, setSelectReactionSeq] = useState(0);
   const selectSeqRef = useRef(0);
 
-  const fighterRows: (typeof FIGHTERS[number] | null)[][] = [];
-  for (let i = 0; i < FIGHTERS.length; i += 3) {
-    const row: (typeof FIGHTERS[number] | null)[] = FIGHTERS.slice(i, i + 3);
-    while (row.length < 3) row.push(null);
-    fighterRows.push(row);
-  }
+  // Pair fighters into 2-row columns so the first 6–8 fighters show immediately
+  // and the full 14-climber roster stays ~148px tall instead of 480px.
+  const fighterColumns = useMemo(() => {
+    const cols: (typeof FIGHTERS[number] | null)[][] = [];
+    for (let i = 0; i < FIGHTERS.length; i += 2) {
+      cols.push([FIGHTERS[i] ?? null, FIGHTERS[i + 1] ?? null]);
+    }
+    return cols;
+  }, []);
 
   const grid = (
-    <View style={[st.fighterGrid, compactTiles && st.fighterGridCompact]}>
-      {fighterRows.map((row, rowIdx) => (
-        <View key={`row-${rowIdx}`} style={[st.fighterRow, compactTiles && st.fighterGridCompact]}>
-          {row.map((f, colIdx) => {
+    <ScrollView
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      style={st.railScroll}
+      contentContainerStyle={[st.railContent, compactTiles && st.railContentCompact]}
+    >
+      {fighterColumns.map((col, colIdx) => (
+        <View key={`col-${colIdx}`} style={[st.railCol, compactTiles && st.railColCompact]}>
+          {col.map((f, rowIdx) => {
             if (!f) {
               return (
                 <View
-                  key={`spacer-${rowIdx}-${colIdx}`}
+                  key={`spacer-${colIdx}-${rowIdx}`}
                   style={compactTiles ? st.tileSlotCompact : st.tileSlot}
                 />
               );
@@ -262,7 +277,7 @@ export const SpireFighterPicker: React.FC<SpireFighterPickerProps> = ({
           })}
         </View>
       ))}
-    </View>
+    </ScrollView>
   );
 
   const wrappedGrid = gridWrapper ? gridWrapper(grid) : grid;
@@ -270,7 +285,10 @@ export const SpireFighterPicker: React.FC<SpireFighterPickerProps> = ({
   if (darkFrame) {
     return (
       <View style={st.darkFrame}>
-        <Text style={st.darkTitle}>{title}</Text>
+        <View style={st.titleBar}>
+          <Text style={st.darkTitle}>{title}</Text>
+          <Text style={st.swipeHint}>{`${FIGHTERS.length} · Swipe →`}</Text>
+        </View>
         {wrappedGrid}
         <SpireFighterKitCard
           fighter={selectedFighter}
@@ -283,7 +301,10 @@ export const SpireFighterPicker: React.FC<SpireFighterPickerProps> = ({
 
   return (
     <View style={st.plainWrap}>
-      <Text style={st.section}>{title}</Text>
+      <View style={st.titleBar}>
+        <Text style={st.section}>{title}</Text>
+        <Text style={st.swipeHint}>{`${FIGHTERS.length} · Swipe →`}</Text>
+      </View>
       {wrappedGrid}
       <SpireFighterKitCard
         fighter={selectedFighter}
@@ -295,59 +316,77 @@ export const SpireFighterPicker: React.FC<SpireFighterPickerProps> = ({
 };
 
 const st = StyleSheet.create({
-  plainWrap: { gap: 12 },
+  plainWrap: { gap: 8 },
   darkFrame: {
-    backgroundColor: '#3A2D21',
-    borderRadius: 12,
-    borderWidth: 2,
-    borderColor: '#6B5A49',
-    padding: 10,
+    backgroundColor: '#362A20',
+    borderRadius: 14,
+    borderWidth: 1.5,
+    borderColor: '#5B4B3C',
+    padding: 12,
     gap: 10,
   },
-  darkTitle: { fontSize: 10.5, fontWeight: '900', letterSpacing: 1.4, color: COLORS.actionYellow },
-  section: { fontSize: 11, fontWeight: '900', letterSpacing: 1.8, color: COLORS.actionYellow, marginTop: 2 },
-  fighterGrid: { gap: 8 },
-  fighterRow: { flexDirection: 'row', gap: 8 },
-  fighterGridCompact: { gap: 6 },
-  tileSlot: { flex: 1, minWidth: 0 },
-  tileSlotCompact: { flex: 1, minWidth: 0 },
+  titleBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  darkTitle: { fontSize: 11, fontWeight: '900', letterSpacing: 1.4, color: COLORS.actionYellow },
+  section: { fontSize: 11, fontWeight: '900', letterSpacing: 1.5, color: COLORS.actionYellow },
+  swipeHint: { fontSize: 11, fontWeight: '700', color: TONE.onDusk, opacity: 0.72, fontVariant: ['tabular-nums'] },
+  railScroll: { width: '100%' },
+  railContent: { flexDirection: 'row', gap: 7, paddingVertical: 2, paddingRight: 4 },
+  railContentCompact: { gap: 6 },
+  railCol: { gap: 7 },
+  railColCompact: { gap: 6 },
+  tileSlot: { width: 108 },
+  tileSlotCompact: { width: 102 },
   tileBtn: {
     position: 'relative',
     width: '100%',
-    minHeight: 84,
+    height: 74,
     justifyContent: 'center',
     alignItems: 'center',
-    gap: 4,
-    backgroundColor: '#3A2D21',
+    gap: 2,
+    backgroundColor: '#382C21',
     borderRadius: 10,
-    borderWidth: 2,
-    borderBottomWidth: 4,
-    borderColor: '#6B5A49',
-    paddingVertical: 8,
+    borderWidth: 1.5,
+    borderBottomWidth: 3,
+    borderColor: '#5E4E3F',
+    paddingVertical: 4,
     paddingHorizontal: 3,
   },
   tileBtnCompact: {
     backgroundColor: '#2B2118',
     borderRadius: 9,
     borderBottomWidth: 2,
-    minHeight: 74,
-    gap: 3,
-    paddingVertical: 6,
+    height: 68,
+    gap: 2,
+    paddingVertical: 3,
+    paddingHorizontal: 3,
   },
   tileBtnSel: {
     backgroundColor: COLORS.canvasWhite,
     borderColor: COLORS.actionYellow,
-    borderWidth: 3,
-    borderBottomWidth: 5,
+    borderWidth: 2.5,
+    borderBottomWidth: 4,
   },
-  tileName: { fontSize: 10.5, fontWeight: '900', color: TONE.onDusk, textAlign: 'center' },
-  tileNameCompact: { fontSize: 10 },
+  tileName: {
+    fontSize: 11,
+    fontWeight: '800',
+    lineHeight: 12.5,
+    letterSpacing: -0.15,
+    color: TONE.onDusk,
+    textAlign: 'center',
+    width: '100%',
+  },
+  tileNameCompact: { fontSize: 11, lineHeight: 12.5 },
   tileNameSel: { color: INK },
   winPill: {
     position: 'absolute',
-    top: 4,
-    right: 4,
-    backgroundColor: 'rgba(22, 20, 18, 0.72)',
+    top: 3,
+    right: 3,
+    backgroundColor: 'rgba(22, 20, 18, 0.78)',
     borderRadius: 999,
     paddingHorizontal: 5,
     paddingVertical: 1,
@@ -355,64 +394,57 @@ const st = StyleSheet.create({
   },
   winPillSel: {
     backgroundColor: '#FEF3C7',
-    borderWidth: 1,
-    borderColor: '#D97706',
   },
-  winBadge: { fontSize: 9, fontWeight: '900', color: COLORS.actionYellow, fontVariant: ['tabular-nums'] },
+  winBadge: { fontSize: 9.5, fontWeight: '900', color: COLORS.actionYellow, fontVariant: ['tabular-nums'] },
   winBadgeSel: { color: '#92400E' },
   kitCard: {
     backgroundColor: COLORS.canvasWhite,
-    borderRadius: 12,
-    borderWidth: 2.5,
-    borderBottomWidth: 5,
+    borderRadius: 14,
+    borderWidth: 2,
+    borderBottomWidth: 4,
     borderColor: INK,
     padding: 12,
-    gap: 8,
   },
-  kitTop: { gap: 6 },
+  kitInner: { gap: 8 },
+  kitTop: { gap: 4 },
   kitTitle: { fontSize: 17, fontWeight: '900', color: INK },
-  kitStats: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 },
-  statPill: {
+  kitStats: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 5 },
+  statItem: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
-    backgroundColor: COLORS.paperBeige,
-    borderRadius: 999,
-    borderWidth: 1.5,
-    borderColor: '#D6CFC4',
-    paddingHorizontal: 7,
-    paddingVertical: 2,
+    gap: 3,
   },
-  kitStatText: { fontSize: 11.5, fontWeight: '900', color: INK, fontVariant: ['tabular-nums'] },
-  kitBlurb: { fontSize: 12, lineHeight: 17, color: INK, opacity: 0.85 },
-  subSection: { fontSize: 10, fontWeight: '900', letterSpacing: 1.1, color: TONE.spent, marginTop: 2 },
-  starterRow: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
-  starterChip: {
-    flex: 1,
-    minWidth: 132,
+  statDot: { fontSize: 11, fontWeight: '900', color: '#B8AEA2' },
+  kitStatText: { fontSize: 12, fontWeight: '800', color: INK, fontVariant: ['tabular-nums'] },
+  passivesFlat: {
+    backgroundColor: COLORS.paperBeige,
+    borderWidth: 0,
+    borderRadius: 8,
+    padding: 8,
+  },
+  starterSection: { gap: 4 },
+  subSection: { fontSize: 11, fontWeight: '900', letterSpacing: 1, color: TONE.spent },
+  starterStrip: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 7,
+    gap: 8,
     backgroundColor: COLORS.paperBeige,
     borderRadius: 8,
-    borderWidth: 1.5,
-    borderColor: INK,
-    padding: 7,
+    paddingHorizontal: 9,
+    paddingVertical: 7,
   },
-  starterName: { fontSize: 12, fontWeight: '900', color: INK },
-  starterDesc: { fontSize: 10, color: INK, opacity: 0.8, lineHeight: 13 },
+  starterName: { fontSize: 13, fontWeight: '900', color: INK },
+  starterDesc: { fontSize: 11.5, color: INK, opacity: 0.82, lineHeight: 15 },
   summitBonusRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
     backgroundColor: '#F5F3FF',
     borderRadius: 8,
-    borderWidth: 1.5,
-    borderColor: '#C4B5FD',
     paddingHorizontal: 8,
-    paddingVertical: 6,
+    paddingVertical: 5,
   },
-  summitBonusText: { flex: 1, fontSize: 10.5, fontWeight: '800', color: '#4C1D95', lineHeight: 14 },
+  summitBonusText: { flex: 1, fontSize: 11, fontWeight: '700', color: '#4C1D95', lineHeight: 15 },
 });
 
 export default SpireFighterPicker;

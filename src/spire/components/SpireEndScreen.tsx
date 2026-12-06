@@ -576,7 +576,7 @@ const SpireEndScreen: React.FC<Props> = ({
             <Btn
               testID="spire-end-copy-share"
               small
-              variant={copiedShare ? 'secondary' : 'primary'}
+              variant="secondary"
               label={copiedShare ? 'Copied Share Card ✓' : 'Copy Share Card & Seed Link'}
               icon="lorc/scroll-unfurled"
               onPress={handleCopyShare}
@@ -665,44 +665,44 @@ const st = StyleSheet.create({
     gap: 12,
     marginTop: 2,
   },
-  ratingCard: { backgroundColor: '#1E293B', borderRadius: 14, borderWidth: 2, borderColor: INK, padding: 14, gap: 6, alignItems: 'center' },
+  ratingCard: { backgroundColor: '#1E293B', borderRadius: 14, padding: 14, gap: 6, alignItems: 'center' },
   ratingTop: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   tierPill: { borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3 },
-  tierPillText: { fontSize: 10, fontWeight: '900', color: COLORS.canvasWhite, letterSpacing: 1 },
-  dailyTag: { fontSize: 10, fontWeight: '900', color: COLORS.actionYellow, letterSpacing: 0.8 },
+  tierPillText: { fontSize: 10.5, fontWeight: '900', color: COLORS.canvasWhite, letterSpacing: 0.9 },
+  dailyTag: { fontSize: 10.5, fontWeight: '900', color: COLORS.actionYellow, letterSpacing: 0.7 },
   ratingValue: { fontSize: 22, fontWeight: '900', color: COLORS.canvasWhite, fontVariant: ['tabular-nums'] },
   ratingPercentile: { fontSize: 13, fontWeight: '800', color: '#99F6E4' },
   ratingTrack: { width: '100%', height: 7, borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.16)', overflow: 'hidden', marginTop: 2 },
   ratingFill: { width: '100%', height: '100%', backgroundColor: COLORS.actionYellow, borderRadius: 999 },
   breakdownRow: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 5, marginTop: 3 },
-  breakdownChip: { fontSize: 10, fontWeight: '800', color: '#E2E8F0', backgroundColor: 'rgba(255,255,255,0.1)', borderRadius: 999, paddingHorizontal: 7, paddingVertical: 2, fontVariant: ['tabular-nums'] },
-  sharePreview: { backgroundColor: COLORS.canvasWhite, borderRadius: 8, borderWidth: 1.5, borderColor: '#D6CFC4', padding: 10, fontSize: 11, lineHeight: 16, color: INK, fontFamily: MONO_FONT },
-  statsCard: { backgroundColor: COLORS.paperBeige, borderRadius: 12, borderWidth: 2, borderColor: INK, padding: 12, gap: 10 },
-  sec: { fontSize: 10, fontWeight: '900', letterSpacing: 1.2, color: TONE.spent },
+  breakdownChip: { fontSize: 11, fontWeight: '800', color: '#E2E8F0', backgroundColor: 'rgba(255,255,255,0.1)', borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2, fontVariant: ['tabular-nums'] },
+  sharePreview: { backgroundColor: COLORS.canvasWhite, borderRadius: 8, padding: 10, fontSize: 11, lineHeight: 16, color: INK, fontFamily: MONO_FONT },
+  statsCard: { backgroundColor: COLORS.paperBeige, borderRadius: 12, padding: 12, gap: 10 },
+  sec: { fontSize: 11, fontWeight: '900', letterSpacing: 1.1, color: TONE.spent },
   statGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  metric: { width: '30%', flexGrow: 1, minWidth: 92, backgroundColor: COLORS.canvasWhite, borderRadius: 8, borderWidth: 1.5, borderColor: '#D6CFC4', paddingVertical: 8, paddingHorizontal: 6, alignItems: 'center' },
+  metric: { width: '30%', flexGrow: 1, minWidth: 92, backgroundColor: COLORS.canvasWhite, borderRadius: 8, paddingVertical: 8, paddingHorizontal: 6, alignItems: 'center' },
   metricVal: { fontSize: 15, fontWeight: '900', color: INK, fontVariant: ['tabular-nums'] },
-  metricLabel: { fontSize: 10, fontWeight: '800', color: TONE.spent },
+  metricLabel: { fontSize: 11, fontWeight: '800', color: TONE.spent },
   gearWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   scopeToggle: {
     flexDirection: 'row',
     backgroundColor: COLORS.paperBeige,
     borderRadius: 999,
-    borderWidth: 1.5,
-    borderColor: INK,
+    borderWidth: 1,
+    borderColor: '#C9C2B8',
     padding: 1.5,
     gap: 2,
   },
   scopeBtn: {
     borderRadius: 999,
-    paddingHorizontal: 7,
-    paddingVertical: 2,
+    paddingHorizontal: 8,
+    paddingVertical: 2.5,
   },
   scopeBtnActive: {
     backgroundColor: INK,
   },
   scopeBtnText: {
-    fontSize: 9.5,
+    fontSize: 10.5,
     fontWeight: '900',
     color: INK,
   },

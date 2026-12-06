@@ -482,7 +482,7 @@ export const PassiveChip: React.FC<{
       onPress={guardPress ? NOOP : onPress}
       onLongPress={guardPress ? onPress : undefined}
       delayLongPress={250}
-      hitSlop={hitSlopFor(compactIdle ? 24 : 44, 24, noBottomBleed)}
+      hitSlop={hitSlopFor(compactIdle ? 22 : 44, 22, noBottomBleed)}
       disabled={!onPress}
       activeOpacity={guardPress ? 1 : 0.75}
       accessibilityRole={onPress ? 'button' : undefined}
@@ -564,16 +564,26 @@ const st = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 3,
-    minHeight: 24,
-    paddingHorizontal: 6,
-    paddingVertical: 1.5,
+    minHeight: 22,
+    paddingHorizontal: 5.5,
+    paddingVertical: 1,
     borderRadius: 999,
     borderWidth: 1.5,
-    borderColor: INK,
-    backgroundColor: COLORS.canvasWhite,
+    borderColor: '#6B655D',
+    backgroundColor: 'rgba(255, 253, 245, 0.94)',
     flexShrink: 1,
   },
-  passiveIdlePip: { width: 24, height: 24, paddingHorizontal: 0, justifyContent: 'center', opacity: 0.45, flexShrink: 0 },
+  passiveIdlePip: {
+    width: 22,
+    height: 22,
+    paddingHorizontal: 0,
+    justifyContent: 'center',
+    opacity: 0.65,
+    borderWidth: 1,
+    borderColor: '#B8B0A4',
+    backgroundColor: 'rgba(255, 253, 245, 0.88)',
+    flexShrink: 0,
+  },
   passiveToneLit: { backgroundColor: '#FFF1C7', borderColor: INK },
   passiveToneHot: { backgroundColor: '#FEF08A', borderColor: '#B45309' },
   passiveToneSafe: { backgroundColor: '#D1FAE5', borderColor: '#047857' },

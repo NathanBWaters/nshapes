@@ -36,7 +36,7 @@ import { cardBgPatternMeta, cardColorLabel, useColorblind } from '@/utils/cardCo
 import { formatShapeName } from '@/utils/cardVisuals';
 import { COLORS, RADIUS } from '@/utils/colors';
 import { formatRemainingTimeLeft } from '@/utils/timeFormat';
-import { MONO_FONT } from '@/utils/fonts';
+import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
 import { FreePlayRecordsStorage, type FreePlayRecords } from '@/utils/freePlayStorage';
 import { ATTRIBUTE_SCALING } from '@/utils/gameConfig';
 import { calculatePlayerTotalStats, initializePlayer } from '@/utils/gameDefinitions';
@@ -785,13 +785,13 @@ const FreePlayMode: React.FC<FreePlayModeProps> = ({
         >
           {hasZenStats && (
             <View style={styles.zenBestsRow} testID="freeplay-zen-bests">
-              <Text style={styles.zenBestText}>
-                Relaxed Bests · Streak {records.zen.bestStreak}
+              <Text style={styles.zenBestText} numberOfLines={1}>
+                Best Streak {records.zen.bestStreak}
                 {records.zen.totalSets >= 10 && records.zen.fastestTenSetMs !== null
-                  ? ` · 10-Match Best ${formatSprintTime(records.zen.fastestTenSetMs)}`
+                  ? ` · 10-Set ${formatSprintTime(records.zen.fastestTenSetMs)}`
                   : ''}
                 {' · '}
-                {records.zen.totalSets} {records.zen.totalSets === 1 ? 'Match' : 'Matches'}
+                {records.zen.totalSets} Total
               </Text>
             </View>
           )}
@@ -812,19 +812,16 @@ const FreePlayMode: React.FC<FreePlayModeProps> = ({
             ]}
           >
             <View style={styles.dailyIconBox}>
-              <Icon name="lorc/stopwatch" size={24} color={COLORS.deepOnyx} noShadow />
+              <Icon name="lorc/stopwatch" size={20} color={COLORS.canvasWhite} noShadow />
             </View>
             <View style={styles.dailyTextWrap}>
-              <View style={styles.dailyTitleRow}>
-                <Text style={styles.dailyTitle}>Daily 3-Min Score Attack</Text>
-                <View style={styles.dailyDatePill}>
-                  <Text style={styles.dailyDatePillText}>{dailyDateKey}</Text>
-                </View>
-              </View>
-              <Text style={styles.dailySub} numberOfLines={2}>
+              <Text style={styles.dailyTitle} numberOfLines={1}>
+                Daily 3-Min
+              </Text>
+              <Text style={styles.dailySub} numberOfLines={1}>
                 {todayEntry
-                  ? `Today's Best: ${todayEntry.bestSets} Matches (${todayEntry.bestSetsPerMin}/min) · Streak ${records.dailyStreak}d`
-                  : 'Same cards for everyone today · Bronze / Silver / Gold / Starfall medals'}
+                  ? `Best ${todayEntry.bestSets} (${todayEntry.bestSetsPerMin}/m) · ${records.dailyStreak}d streak`
+                  : `${dailyDateKey} · Same deck daily`}
               </Text>
             </View>
             <View style={styles.dailyPlayBtn}>
@@ -1007,12 +1004,14 @@ const FreePlayMode: React.FC<FreePlayModeProps> = ({
         onHintPress={() => setHintTrigger(t => t + 1)}
         onClearHint={() => setClearHintTrigger(t => t + 1)}
         matchCount={state.foundCombinations.length}
+        streak={subMode === 'zen' ? sessionStreak : undefined}
+        statsTestID={subMode === 'zen' ? 'freeplay-zen-strip' : undefined}
         onExit={handleExit}
         funRating={funRating}
         onRateFun={setFunRating}
       />
 
-      {subMode === 'daily' && liveDailyEval ? (
+      {subMode === 'daily' && liveDailyEval && (
         <View style={styles.dailyHudBar} testID="freeplay-daily-hud">
           <View
             style={[
@@ -1030,26 +1029,16 @@ const FreePlayMode: React.FC<FreePlayModeProps> = ({
             {liveDailyEval.medalEmoji} {liveDailyEval.medalLabel}
           </Text>
           <Text style={styles.hudChip}>{liveDailyEval.setsPerMin}/min</Text>
-          <Text style={styles.hudChip}>Daily {dailyDateKey}</Text>
           <TouchableOpacity
             testID="freeplay-daily-finish-now"
             onPress={finalizeDailyRun}
+            hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
             style={styles.finishNowBtn}
             accessibilityRole="button"
             accessibilityLabel="Finish Daily Score Attack early"
           >
             <Text style={styles.finishNowText}>Finish</Text>
           </TouchableOpacity>
-        </View>
-      ) : (
-        <View style={styles.zenStrip} testID="freeplay-zen-strip">
-          <Text style={styles.zenStripText}>
-            Relaxed · Streak {sessionStreak} (Best {records.zen.bestStreak})
-            {records.zen.totalSets >= 10 && records.zen.fastestTenSetMs !== null
-              ? ` · 10-Match Best ${formatSprintTime(records.zen.fastestTenSetMs)}`
-              : ''}
-            {' · '}Total {records.zen.totalSets}
-          </Text>
         </View>
       )}
 
@@ -1099,10 +1088,10 @@ const styles = StyleSheet.create({
     minHeight: 0,
   },
   dailyDock: {
-    backgroundColor: COLORS.canvasWhite,
-    borderTopWidth: 2,
-    borderTopColor: COLORS.slateCharcoal,
-    paddingHorizontal: 14,
+    backgroundColor: COLORS.ivoryCard,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: 'rgba(56, 56, 56, 0.16)',
+    paddingHorizontal: 16,
     paddingTop: 10,
     gap: 8,
     alignItems: 'center',
@@ -1110,19 +1099,17 @@ const styles = StyleSheet.create({
   zenBestsRow: {
     width: '100%',
     maxWidth: 540,
-    backgroundColor: COLORS.paperBeige,
-    borderRadius: RADIUS.button,
-    borderWidth: 1.5,
-    borderColor: COLORS.slateCharcoal,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
+    paddingHorizontal: 4,
+    paddingVertical: 1,
   },
   zenBestText: {
     fontSize: 11,
-    fontWeight: '800',
+    fontWeight: '700',
     color: COLORS.slateCharcoal,
+    opacity: 0.72,
     textAlign: 'center',
     fontFamily: MONO_FONT,
+    fontVariant: ['tabular-nums'],
   },
   dailyCard: {
     width: '100%',
@@ -1130,11 +1117,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    backgroundColor: COLORS.actionYellow,
+    backgroundColor: COLORS.tealSurface,
     borderRadius: RADIUS.module,
-    borderWidth: 2.5,
-    borderBottomWidth: 5,
-    borderColor: COLORS.slateCharcoal,
+    borderWidth: 1.5,
+    borderBottomWidth: 3,
+    borderColor: '#0A5852',
     paddingHorizontal: 12,
     paddingVertical: 10,
   },
@@ -1143,83 +1130,63 @@ const styles = StyleSheet.create({
     opacity: 0.92,
   },
   dailyIconBox: {
-    width: 42,
-    height: 42,
-    borderRadius: 10,
-    borderWidth: 2,
-    borderColor: COLORS.slateCharcoal,
-    backgroundColor: COLORS.canvasWhite,
+    width: 38,
+    height: 38,
+    borderRadius: 9,
+    backgroundColor: 'rgba(255, 255, 255, 0.16)',
     alignItems: 'center',
     justifyContent: 'center',
   },
   dailyTextWrap: {
     flex: 1,
     minWidth: 0,
-    gap: 3,
-  },
-  dailyTitleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flexWrap: 'wrap',
-    gap: 6,
+    gap: 2,
   },
   dailyTitle: {
-    fontSize: 13.5,
+    fontFamily: DISPLAY_FONT,
+    fontSize: 14.5,
     fontWeight: '900',
-    color: COLORS.deepOnyx,
+    color: COLORS.canvasWhite,
     textTransform: 'uppercase',
-    letterSpacing: 0.4,
-  },
-  dailyDatePill: {
-    backgroundColor: COLORS.deepOnyx,
-    borderRadius: 4,
-    paddingHorizontal: 5,
-    paddingVertical: 1.5,
-  },
-  dailyDatePillText: {
-    fontSize: 9.5,
-    fontWeight: '900',
-    color: COLORS.actionYellow,
-    fontFamily: MONO_FONT,
+    letterSpacing: 0.5,
   },
   dailySub: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: COLORS.deepOnyx,
-    opacity: 0.85,
-    lineHeight: 15,
+    fontFamily: BODY_FONT,
+    fontSize: 11.5,
+    fontWeight: '600',
+    color: COLORS.canvasWhite,
+    opacity: 0.86,
   },
   dailyPlayBtn: {
-    backgroundColor: COLORS.deepOnyx,
-    borderRadius: RADIUS.button,
+    backgroundColor: COLORS.actionYellow,
+    borderRadius: 8,
     paddingHorizontal: 10,
     paddingVertical: 7,
   },
   dailyPlayBtnText: {
-    fontSize: 11.5,
+    fontSize: 12,
     fontWeight: '900',
-    color: COLORS.actionYellow,
+    color: COLORS.deepOnyx,
     fontFamily: MONO_FONT,
+    fontVariant: ['tabular-nums'],
   },
   dailyHudBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    flexWrap: 'wrap',
+    flexWrap: 'nowrap',
     gap: 8,
     backgroundColor: '#FFFBEB',
-    borderBottomWidth: 1.5,
-    borderBottomColor: COLORS.slateCharcoal,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: 'rgba(56, 56, 56, 0.16)',
     paddingHorizontal: 10,
-    paddingVertical: 6,
+    paddingVertical: 5,
   },
   timerPill: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: COLORS.logicTeal,
+    backgroundColor: COLORS.tealSurface,
     borderRadius: 999,
-    borderWidth: 1.5,
-    borderColor: COLORS.slateCharcoal,
     paddingHorizontal: 9,
     paddingVertical: 3,
   },
@@ -1234,41 +1201,28 @@ const styles = StyleSheet.create({
     fontSize: 12.5,
     fontWeight: '900',
     fontFamily: MONO_FONT,
+    fontVariant: ['tabular-nums'],
   },
   hudChip: {
     fontSize: 11.5,
     fontWeight: '800',
     color: COLORS.slateCharcoal,
     fontFamily: MONO_FONT,
+    fontVariant: ['tabular-nums'],
   },
   finishNowBtn: {
     marginLeft: 'auto',
-    backgroundColor: COLORS.canvasWhite,
-    borderRadius: RADIUS.button,
-    borderWidth: 1.5,
-    borderColor: COLORS.slateCharcoal,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
+    backgroundColor: COLORS.paperBeige,
+    borderRadius: 8,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
   },
   finishNowText: {
-    fontSize: 10.5,
-    fontWeight: '900',
-    color: COLORS.slateCharcoal,
-    textTransform: 'uppercase',
-  },
-  zenStrip: {
-    backgroundColor: COLORS.paperBeige,
-    borderBottomWidth: 1,
-    borderBottomColor: COLORS.slateCharcoal,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-  },
-  zenStripText: {
+    fontFamily: BODY_FONT,
     fontSize: 11,
     fontWeight: '800',
     color: COLORS.slateCharcoal,
-    textAlign: 'center',
-    fontFamily: MONO_FONT,
+    textTransform: 'uppercase',
   },
   boardContainer: {
     flex: 1,

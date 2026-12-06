@@ -24,7 +24,6 @@ import { WeaponAvatar } from '@/components/weapons';
 import RoundFunPrompt from '@/components/RoundFunPrompt';
 import type { FunRating, FunTag } from '@/analytics/fightEvent';
 import { COLORS } from '@/utils/colors';
-import { MONO_FONT } from '@/utils/fonts';
 import { useColorblind } from '@/utils/cardColors';
 import { SCALE, SPRING } from '@/utils/motion';
 import { formatRemainingTimeLeft } from '@/utils/timeFormat';
@@ -67,7 +66,7 @@ import {
 import { Btn, INK, TONE } from '@/adventure/components/ui';
 import { band, sfx } from '@/audio';
 import type { Weapon } from '@/types';
-import { SpotlightHelpButton, SpotlightTarget } from '@/spotlight';
+import { SpotlightTarget } from '@/spotlight';
 import { useAutoSpotlight } from '../hooks/useAutoSpotlight';
 import { FINAL_SUMMIT_ACT } from '../data/encounters';
 import {
@@ -98,9 +97,7 @@ import SpireBeltBar from './SpireBeltBar';
 import SpireSwapPicker from './SpireSwapPicker';
 import {
   SPIRE_MOTION_INSTANT,
-  SpireCountUp,
   SpireCrossfadeSwap,
-  SpireStatPop,
   SpireTactilePressable,
 } from './SpireMotion';
 
@@ -477,13 +474,9 @@ const SpireRewardScreen: React.FC<Props> = ({
       label: 'BIG HIT',
       value: String(reward.biggestHit),
       hot: reward.biggestHit >= 25,
-      subLabel:
-        reward.parries > 0
-          ? `${reward.parries} ${reward.parries === 1 ? 'parry' : 'parries'}${reward.parryBonusCoins > 0 ? ` (+${reward.parryBonusCoins}¢)` : ''}`
-          : undefined,
     });
     return tiles;
-  }, [reward.coinsEarned, reward.dpm, reward.biggestHit, reward.parries, reward.parryBonusCoins, timeLeftSec]);
+  }, [reward.coinsEarned, reward.dpm, reward.biggestHit, timeLeftSec]);
 
   const challengeRows = useMemo<OutcomeChecklistRow[]>(
     () =>
@@ -494,13 +487,11 @@ const SpireRewardScreen: React.FC<Props> = ({
         leading: <OutcomeStatusDot completed={ch.completed} />,
         text: ch.text,
         subtext: ch.completed
-          ? ch.inspiredBy
-            ? `Completed · ${ch.inspiredBy}`
-            : 'Completed'
-          : ch.detail
-            ? `${ch.detail} · Missed ${ch.rewardLabel}`
-            : `Missed ${ch.rewardLabel}`,
-        badgeText: ch.completed ? ch.rewardLabel : 'MISSED',
+          ? (ch.inspiredBy || undefined)
+          : (ch.detail || undefined),
+        badgeText: ch.completed
+          ? (ch.rewardLabel === 'Upgraded Weapon Draft' ? 'Upgraded Draft' : ch.rewardLabel)
+          : 'MISSED',
       })),
     [reward.challengeResults]
   );
@@ -665,17 +656,6 @@ const SpireRewardScreen: React.FC<Props> = ({
               ? 'ELITE VICTORY'
               : 'BATTLE VICTORY'
         }
-        bannerRight={
-          <>
-            <SpotlightHelpButton tourId="spire_reward_draft" compact dark testID="spire-reward-help-btn" />
-            <SpireStatPop value={run.coins}>
-              <View style={st.coinCountPill} testID="spire-reward-coins">
-                <Icon name="lorc/crown-coin" size={16} color={TONE.coinBright} />
-                <SpireCountUp target={run.coins} animateChanges ticks={6} style={st.coinCountText} />
-              </View>
-            </SpireStatPop>
-          </>
-        }
         matchup={
           stage === 'results'
             ? {
@@ -696,7 +676,11 @@ const SpireRewardScreen: React.FC<Props> = ({
         title={`${reward.foeName} Defeated`}
         titleCompact={reward.foeName.length > 10}
       >
-        <BattleResultsScoreStrip tiles={scoreTiles} reduced={motionReduced} />
+        <BattleResultsScoreStrip
+          testID="spire-reward-coins"
+          tiles={scoreTiles}
+          reduced={motionReduced}
+        />
 
         {/* Brotato-style Page Stepper when > 1 stage exists */}
         {stages.length > 1 && (
@@ -901,17 +885,6 @@ const SpireRewardScreen: React.FC<Props> = ({
                           bg: '#D97706',
                         });
                       }
-                      if (synergyAttrs.length > 0) {
-                        const top = getSynergyAttrMeta(synergyAttrs[0]);
-                        badges.push({
-                          icon: top.icon,
-                          text:
-                            synergyAttrs.length > 1
-                              ? `SYNERGY: ${top.label.toUpperCase()} +${synergyAttrs.length - 1}`
-                              : `SYNERGY: ${top.label.toUpperCase()}`,
-                          bg: top.color,
-                        });
-                      }
                       if (clashes.length > 0) {
                         badges.push({
                           icon: 'lorc/laser-warning',
@@ -977,26 +950,21 @@ const SpireRewardScreen: React.FC<Props> = ({
                             />
                           )}
 
-                          {synergyAttrs.length > 0 && (
-                            <View style={st.synergyStrip} testID={`spire-draft-synergy-${i}`}>
-                              <Text style={st.synergyPrefix}>BELT LINK:</Text>
-                              {synergyAttrs.map(attr => {
-                                const meta = getSynergyAttrMeta(attr);
-                                return (
-                                  <View
-                                    key={attr}
-                                    style={[
-                                      st.synergyPill,
-                                      { backgroundColor: meta.paleBg, borderColor: meta.color },
-                                    ]}
-                                  >
-                                    <Icon name={meta.icon} size={11} color={meta.color} noShadow />
-                                    <Text style={st.synergyPillText}>{meta.label}</Text>
-                                  </View>
-                                );
-                              })}
-                            </View>
-                          )}
+                          {synergyAttrs.length > 0 && (() => {
+                            const primary = getSynergyAttrMeta(synergyAttrs[0]);
+                            const labelList = synergyAttrs
+                              .slice(0, 3)
+                              .map(attr => getSynergyAttrMeta(attr).label)
+                              .join(' · ');
+                            return (
+                              <View style={st.synergyStrip} testID={`spire-draft-synergy-${i}`}>
+                                <Icon name={primary.icon} size={11} color={primary.color} noShadow />
+                                <Text style={[st.synergyText, { color: primary.color }]} numberOfLines={1}>
+                                  {`Synergy: ${labelList}`}
+                                </Text>
+                              </View>
+                            );
+                          })()}
 
                           {clashes.length > 0 && (
                             <View style={st.clashBox} testID={`spire-draft-clash-${i}`}>
@@ -1139,7 +1107,7 @@ const SpireRewardScreen: React.FC<Props> = ({
               )}
             </View>
             <Text style={st.evoSub}>
-              Elite spoils! Awaken one Evolution on your belt — or pay {EVOLUTION_REROLL_COST}¢ to reroll for new options.
+              Awaken 1 Evolution on your belt — or reroll for {EVOLUTION_REROLL_COST}¢.
             </Text>
             {reward.evolutionClaimed ? (
               <View style={st.claimedStrip} testID="spire-evo-claimed-banner">
@@ -1210,7 +1178,7 @@ const SpireRewardScreen: React.FC<Props> = ({
           <View style={st.sectionCard} testID="spire-boss-passive-draft">
             <Text style={st.secTitle}>ACT 2 BOSS REWARD · PICK 1 PASSIVE</Text>
             <Text style={st.evoSub}>
-              Choose one powerful passive tailored to your {run.fighter} build for Act 3 &amp; Endless. You can only hold one!
+              Pick 1 passive for your {run.fighter} build (Act 3 &amp; Endless).
             </Text>
             {reward.passiveClaimed ? (
               <View style={st.claimedStrip} testID="spire-boss-passive-claimed-banner">
@@ -1339,24 +1307,6 @@ const ClaimedWeaponBanner: React.FC<{ name: string | null }> = ({ name }) => {
 };
 
 const st = StyleSheet.create({
-  coinCountPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    backgroundColor: 'rgba(255, 253, 245, 0.14)',
-    borderColor: 'rgba(245, 184, 0, 0.65)',
-    borderWidth: 1.5,
-    borderRadius: 999,
-    paddingHorizontal: 9,
-    paddingVertical: 3,
-  },
-  coinCountText: {
-    fontFamily: MONO_FONT,
-    fontWeight: '900',
-    fontSize: 13,
-    color: '#FFE033',
-    fontVariant: ['tabular-nums'],
-  },
   stageTabsRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -1367,10 +1317,10 @@ const st = StyleSheet.create({
   },
   stagePill: {
     borderRadius: 999,
-    borderWidth: 1.5,
-    borderColor: 'rgba(255, 253, 245, 0.3)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 253, 245, 0.25)',
     backgroundColor: 'rgba(255, 253, 245, 0.1)',
-    paddingHorizontal: 9,
+    paddingHorizontal: 10,
     paddingVertical: 4,
   },
   stagePillActive: {
@@ -1378,14 +1328,12 @@ const st = StyleSheet.create({
     borderColor: INK,
   },
   stagePillDone: { backgroundColor: '#CCFBF1', borderColor: '#0F766E' },
-  stagePillText: { fontSize: 10.5, fontWeight: '900', color: '#E9DFD2' },
+  stagePillText: { fontSize: 11, fontWeight: '900', color: '#E9DFD2' },
   stagePillTextActive: { color: INK },
   stagePillTextDone: { color: '#0F766E' },
   sectionCard: {
     backgroundColor: COLORS.paperBeige,
     borderRadius: 12,
-    borderWidth: 2,
-    borderColor: INK,
     padding: 12,
     gap: 10,
   },
@@ -1413,34 +1361,33 @@ const st = StyleSheet.create({
   },
   fullPill: {
     backgroundColor: '#FEF3C7',
-    borderRadius: 4,
-    borderWidth: 1,
-    borderColor: '#D97706',
-    paddingHorizontal: 5,
-    paddingVertical: 1,
+    borderRadius: 5,
+    paddingHorizontal: 6,
+    paddingVertical: 1.5,
   },
-  fullPillText: { fontSize: 9, fontWeight: '900', letterSpacing: 0.5, color: '#92400E' },
+  fullPillText: { fontSize: 10, fontWeight: '900', letterSpacing: 0.5, color: '#92400E' },
   rerollBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: COLORS.paperBeige,
-    borderRadius: 6,
+    backgroundColor: COLORS.canvasWhite,
+    borderRadius: 8,
     borderWidth: 1.5,
+    borderBottomWidth: 2.5,
     borderColor: INK,
     paddingHorizontal: 9,
     paddingVertical: 5,
   },
   freeRerollBtn: {
     backgroundColor: '#FEF3C7',
-    borderColor: '#D97706',
+    borderColor: '#B45309',
   },
-  rerollText: { fontSize: 11, fontWeight: '900', color: INK },
+  rerollText: { fontSize: 11.5, fontWeight: '900', color: INK, fontVariant: ['tabular-nums'] },
   pickBtn: {
     backgroundColor: COLORS.actionYellow,
     borderRadius: 8,
-    borderWidth: 2,
-    borderBottomWidth: 4,
+    borderWidth: 1.5,
+    borderBottomWidth: 3.5,
     borderColor: INK,
     paddingHorizontal: 11,
     paddingVertical: 7,
@@ -1448,23 +1395,21 @@ const st = StyleSheet.create({
     alignItems: 'center',
   },
   pickBtnText: { fontSize: 12, fontWeight: '900', color: INK },
-  synergyStrip: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 5, paddingLeft: 4 },
-  synergyPrefix: { fontSize: 9.5, fontWeight: '900', letterSpacing: 0.7, color: TONE.upside },
+  synergyStrip: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingLeft: 6, paddingVertical: 1 },
+  synergyText: { flexShrink: 1, fontSize: 11, fontWeight: '800' },
   synergyPill: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
     borderRadius: 999,
-    borderWidth: 1.5,
+    borderWidth: 1,
     paddingHorizontal: 7,
     paddingVertical: 2,
   },
-  synergyPillText: { fontSize: 10, fontWeight: '900', color: INK },
+  synergyPillText: { fontSize: 10.5, fontWeight: '800', color: INK },
   clashBox: {
     backgroundColor: '#FFFBEB',
     borderRadius: 8,
-    borderWidth: 1.5,
-    borderColor: '#D97706',
     paddingHorizontal: 9,
     paddingVertical: 6,
     gap: 2,
@@ -1475,9 +1420,7 @@ const st = StyleSheet.create({
     alignItems: 'center',
     gap: 7,
     backgroundColor: '#CCFBF1',
-    borderRadius: 8,
-    borderWidth: 1.5,
-    borderColor: '#0F766E',
+    borderRadius: 10,
     paddingHorizontal: 10,
     paddingVertical: 8,
   },
@@ -1487,8 +1430,6 @@ const st = StyleSheet.create({
     gap: 8,
     backgroundColor: '#CCFBF1',
     borderRadius: 10,
-    borderWidth: 2,
-    borderColor: '#0F766E',
     paddingHorizontal: 12,
     paddingVertical: 10,
   },
@@ -1496,39 +1437,37 @@ const st = StyleSheet.create({
   evoSub: { fontSize: 12, color: TONE.spent, lineHeight: 16 },
   evoCard: {
     backgroundColor: '#F5F3FF',
-    borderRadius: 10,
-    borderWidth: 2,
-    borderBottomWidth: 4,
+    borderRadius: 12,
+    borderWidth: 1.5,
+    borderBottomWidth: 3.5,
     borderColor: '#6D28D9',
     padding: 10,
     gap: 5,
   },
   evoCardHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   evoCardTitle: { fontSize: 14, fontWeight: '900', color: INK },
-  evoCardParent: { fontSize: 11, fontWeight: '800', color: '#5B21B6' },
+  evoCardParent: { fontSize: 11.5, fontWeight: '800', color: '#5B21B6' },
   awakenPill: {
     backgroundColor: '#6D28D9',
-    borderRadius: 6,
+    borderRadius: 7,
     paddingHorizontal: 10,
     paddingVertical: 5,
   },
   awakenPillText: { fontSize: 11.5, fontWeight: '900', color: COLORS.canvasWhite },
-  evoCardCond: { fontSize: 11, fontWeight: '800', color: '#4C1D95' },
-  evoCardTagline: { fontSize: 11.5, color: INK, opacity: 0.88, lineHeight: 16 },
+  evoCardCond: { fontSize: 11.5, fontWeight: '800', color: '#4C1D95' },
+  evoCardTagline: { fontSize: 12, color: INK, opacity: 0.88, lineHeight: 16 },
   passiveChoiceCard: {
     backgroundColor: '#FFFDF8',
     borderRadius: 12,
-    borderWidth: 2,
-    borderBottomWidth: 4,
+    borderWidth: 1.5,
+    borderBottomWidth: 3.5,
     padding: 10,
     gap: 6,
   },
   passiveChoiceIcon: {
     width: 32,
     height: 32,
-    borderRadius: 9,
-    borderWidth: 1.5,
-    borderColor: INK,
+    borderRadius: 8,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1539,7 +1478,7 @@ const st = StyleSheet.create({
     gap: 4,
   },
   passiveMatchNote: {
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: '900',
     color: TONE.upside,
   },
@@ -1550,8 +1489,6 @@ const st = StyleSheet.create({
     gap: 6,
     backgroundColor: '#CCFBF1',
     borderRadius: 8,
-    borderWidth: 1.5,
-    borderColor: '#0F766E',
     paddingHorizontal: 10,
     paddingVertical: 6,
   },
@@ -1559,7 +1496,7 @@ const st = StyleSheet.create({
   confirmSkipBox: {
     backgroundColor: '#FFFBEB',
     borderRadius: 10,
-    borderWidth: 2,
+    borderWidth: 1.5,
     borderColor: '#D97706',
     padding: 10,
     gap: 8,

@@ -176,7 +176,7 @@ const SpireHeader: React.FC<Props> = ({
               accessibilityLabel={`Inspect Summit gear (${run.weapons.length} of ${MAX_SUMMIT_WEAPONS})`}
               accessibilityRole="button"
             >
-              <Icon name="lorc/gems" size={ultraNarrow ? 12 : 14} color={INK} />
+              <Icon name="lorc/gems" size={ultraNarrow ? 12 : 14} color={COLORS.actionYellow} noShadow />
               <Text style={[st.buildText, compact && st.buildTextCompact]}>
                 {gearLabel}
               </Text>
@@ -238,11 +238,11 @@ const st = StyleSheet.create({
     flexShrink: 0,
   },
   backBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    borderWidth: 2,
-    borderColor: INK,
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    borderWidth: 1.5,
+    borderColor: '#C9C2B8',
     backgroundColor: COLORS.paperBeige,
     alignItems: 'center',
     justifyContent: 'center',
@@ -264,26 +264,28 @@ const st = StyleSheet.create({
   },
   actText: {
     flexShrink: 1,
-    fontSize: 11,
+    fontSize: 11.5,
     fontWeight: '900',
     color: INK,
-    letterSpacing: 0.4,
+    letterSpacing: 0.3,
+    fontVariant: ['tabular-nums'],
   },
   actTextCompact: {
-    fontSize: 10.5,
+    fontSize: 11,
     letterSpacing: 0.2,
   },
   ascPill: {
     flexShrink: 0,
-    backgroundColor: COLORS.deepOnyx,
+    backgroundColor: '#2B2118',
     borderRadius: 4,
     paddingHorizontal: 4,
     paddingVertical: 1,
   },
   ascText: {
-    fontSize: 9,
+    fontSize: 9.5,
     fontWeight: '900',
     color: COLORS.actionYellow,
+    fontVariant: ['tabular-nums'],
   },
   dailyPill: {
     backgroundColor: '#7C3AED',
@@ -292,7 +294,7 @@ const st = StyleSheet.create({
     paddingVertical: 1,
   },
   dailyText: {
-    fontSize: 8.5,
+    fontSize: 9,
     fontWeight: '900',
     color: COLORS.canvasWhite,
     letterSpacing: 0.4,
@@ -341,16 +343,14 @@ const st = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 3,
-    backgroundColor: COLORS.canvasWhite,
-    borderColor: INK,
-    borderWidth: 2,
+    backgroundColor: COLORS.paperBeige,
     borderRadius: 999,
     paddingHorizontal: 7,
-    paddingVertical: 3,
+    paddingVertical: 3.5,
   },
   coinPillCompact: {
-    paddingHorizontal: 5,
-    paddingVertical: 2.5,
+    paddingHorizontal: 6,
+    paddingVertical: 3,
   },
   coinText: {
     fontFamily: MONO_FONT,
@@ -363,11 +363,11 @@ const st = StyleSheet.create({
     fontSize: 11,
   },
   audioBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    borderWidth: 2,
-    borderColor: INK,
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    borderWidth: 1.5,
+    borderColor: '#C9C2B8',
     backgroundColor: COLORS.paperBeige,
     alignItems: 'center',
     justifyContent: 'center',
@@ -383,35 +383,35 @@ const st = StyleSheet.create({
   },
   muteSlash: {
     position: 'absolute',
-    width: 22,
+    width: 20,
     height: 2.5,
     borderRadius: 2,
     backgroundColor: COLORS.impactRed,
     transform: [{ rotate: '-45deg' }],
   },
   buildBtn: {
-    minHeight: 36,
+    minHeight: 34,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: COLORS.actionYellow,
-    borderWidth: 2,
-    borderBottomWidth: 3,
+    backgroundColor: '#2B2118',
+    borderWidth: 1.5,
+    borderBottomWidth: 2.5,
     borderColor: INK,
     borderRadius: 999,
-    paddingHorizontal: 8,
+    paddingHorizontal: 9,
     paddingVertical: 4,
   },
   buildBtnCompact: {
     minHeight: 32,
-    gap: 3,
-    paddingHorizontal: 7,
+    gap: 3.5,
+    paddingHorizontal: 8,
     paddingVertical: 3,
   },
   buildText: {
     fontSize: 12,
     fontWeight: '900',
-    color: INK,
+    color: COLORS.ivoryCard,
     fontVariant: ['tabular-nums'],
   },
   buildTextCompact: {

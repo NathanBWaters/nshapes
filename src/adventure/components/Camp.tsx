@@ -21,7 +21,6 @@ import Animated, {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Icon, { type IconName } from '@/components/Icon';
 import { useScreenTransition } from '@/components/ScreenTransition';
-import { FightEffectsStorage } from '@/utils/fxSettingsStorage';
 import { SettingsSheet } from '@/components/SettingsSheet';
 import { FighterAvatar } from '@/components/fighters';
 import { FighterBuildAura, deriveBuildTheme } from '@/components/fighters/FighterBuildAura';
@@ -53,7 +52,7 @@ import { ACTIVE_TREE_CAP } from '../data/skillTrees';
 import { readyMapKeys } from '../data/mapKeys';
 import { MAX_TUNING_TIER, MAX_WEAPON_LEVEL, TUNING_MULTIPLIERS, formatStat, weaponStatLines } from '../data/weaponStats';
 import { UNDERSTUDY_ID } from '../data/adventureWeapons';
-import { charmWeapons, getArmoryWeapon, weaponLevelSuffix } from '../data/armory';
+import { getArmoryWeapon } from '../data/armory';
 import { WEAPON_ROLES, weaponRole } from '../data/weaponRoles';
 import { unlockHint } from '../data/rewards';
 import { CageBarsSvg, CagePadlockSvg, GoldenKeyArt } from './RescueArt';
@@ -128,9 +127,7 @@ import {
 } from './armory/DeclarativeBeltReorder';
 import WeaponExplainer from './WeaponExplainer';
 import BountyBoard from './BountyBoard';
-import CompanionBubble from './CompanionBubble';
 import { FighterPassivesList, SynergySummaryChips } from './SharedCards';
-import { companionVoice } from '../coach';
 import { Btn, CoinPill, INK, PopIn, TONE } from './ui';
 import { SpotlightHelpButton, SpotlightTarget, useSpotlightOptional } from '@/spotlight';
 import { useWardrobe } from '@/context/WardrobeContext';
@@ -187,6 +184,15 @@ const NO_BATTLES: readonly BattleRecord[] = [];
 /** The player's Armory, in the order it was won. */
 const armoryWeapons = (save: AdventureSave): Weapon[] =>
   save.armory.map(id => getArmoryWeapon(id)).filter((w): w is Weapon => !!w);
+
+/** Extract a punchy 2–3 word archetype tag from a fighter's blurb prefix (e.g. "Scrappy Brawler"). */
+const fighterArchetypeTag = (blurb: string): string => {
+  const raw = blurb.split(':')[0]?.trim() ?? '';
+  return raw
+    .split(/\s+/)
+    .map(word => (word ? word[0].toUpperCase() + word.slice(1) : ''))
+    .join(' ');
+};
 
 /** Workshop items that change the loadout itself, listed first. */
 const LOADOUT_UPGRADES = ['charm_belt', 'evolution_lab'];
@@ -253,6 +259,7 @@ const Camp: React.FC<Props> = ({
   const [autoUndo, setAutoUndo] = useState<{ prevSave: AdventureSave; summary: string } | null>(null);
   const [presets, setPresets] = useState<(LoadoutPreset | null)[]>(() => loadLoadoutPresets());
   const [presetNotice, setPresetNotice] = useState<string | null>(null);
+  const [armoryTray, setArmoryTray] = useState<'presets' | 'filter' | 'search' | null>(null);
   const reactionSeq = useRef(0);
   const lastArmoryTapRef = useRef<{ id: string; at: number } | null>(null);
   const campScrollRef = useRef<ScrollView | null>(null);
@@ -260,8 +267,8 @@ const Camp: React.FC<Props> = ({
   const spotlight = useSpotlightOptional();
   const triggerTour = spotlight?.triggerTour;
   const seenSpotlightIds = spotlight?.persisted.seenIds;
+  const spotlightsDisabled = Boolean(spotlight?.persisted.disabledAll);
   const hasAnyUnlockedEvo = (save.unlockedWeaponEvolutions?.length ?? 0) > 0;
-  const workshopTourPending = Boolean(seenSpotlightIds && !seenSpotlightIds.includes('adv_workshop_upgrades'));
 
   useEffect(() => {
     if (!triggerTour || treeFighter) return;
@@ -372,6 +379,7 @@ const Camp: React.FC<Props> = ({
       setSlotsFullNote(null);
       setSelectedSlot(null);
       setLockedSlotTip(null);
+      setArmoryTray(null);
       if (next === 'armory') {
         setSortAnchorCharms(equippedCharms(save));
         lastArmoryTapRef.current = null;
@@ -450,6 +458,7 @@ const Camp: React.FC<Props> = ({
     setSelectedSynergies([attr]);
     setQuickFilter('all');
     setSearchQuery('');
+    setArmoryTray('filter');
     refreshSortOrder();
     campScrollRef.current?.scrollTo({ y: 0, animated: !reducedMotion });
   };
@@ -468,26 +477,11 @@ const Camp: React.FC<Props> = ({
   const understudyIdx = charms.indexOf(UNDERSTUDY_ID);
   const understudyTarget = understudyIdx > 0 ? getArmoryWeapon(charms[understudyIdx - 1], builds) : null;
 
-  /** Concise 1-line "Next goal" callout on the Camp hub. */
-  const nextGoal = useMemo(() => {
-    if (readyMapKeys(save).length > 0) {
-      return 'Next goal: Tap the Golden Key on the map to rescue a new fighter!';
-    }
-    const freeStars = availableStars(save, save.selectedFighter);
-    if (freeStars > 0) {
-      return `Next goal: Spend ${freeStars}★ on ${save.selectedFighter}'s Skill Tree.`;
-    }
-    if (charms.length < Math.min(slots, save.armory.length)) {
-      return `Next goal: Fill your open weapon belt slot (${charms.length}/${slots} equipped).`;
-    }
-    if (save.workshopUnlocked && totalRefundable === 0 && save.coins >= 60) {
-      return `Next goal: Spend ${save.coins}¢ in the Workshop (100% refundable anytime).`;
-    }
-    if (returnLevel) {
-      return `Next goal: Tune your build and jump back into ${returnLevel.id} ${returnLevel.name}.`;
-    }
-    return 'Next goal: Build Synergy belts and complete Weapon Bounties to unlock Evolutions!';
-  }, [save, charms.length, slots, totalRefundable, returnLevel]);
+  const activeFilterCount =
+    (quickFilter !== 'all' ? 1 : 0) +
+    selectedSynergies.length +
+    (sortMode !== 'shelves' ? 1 : 0);
+  const savedPresetsCount = presets.filter(Boolean).length;
 
   const handleSlotTap = (idx: number) => {
     const id = charms[idx];
@@ -616,9 +610,9 @@ const Camp: React.FC<Props> = ({
     return (
       <PopIn key={u.id} delay={staggerDelay(staggerIndex, Math.max(1, totalWorkshopCards), STAGGER.card)} style={st.upgrade}>
         <View testID={`camp-upgrade-${u.id}`} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
-          <View style={st.portrait}><Icon name={u.icon} size={30} color={INK} /></View>
-          <View style={{ flex: 1, gap: 2 }}>
-            <Text style={st.fighterName}>{u.id === 'charm_belt' ? 'Weapon Belt' : u.name}</Text>
+          <View style={st.upgradeIconBox}><Icon name={u.icon} size={24} color={INK} noShadow /></View>
+          <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+            <Text style={st.fighterName} numberOfLines={1}>{u.id === 'charm_belt' ? 'Weapon Belt' : u.name}</Text>
             <Text style={st.fighterBlurb}>{tier > 0 ? `Now: ${u.description(tier)}` : u.description(1)}</Text>
             {tier > 0 && cost !== null && <Text style={st.nextTier}>Next: {u.description(tier + 1)}</Text>}
             <View style={{ flexDirection: 'row', gap: 3, marginTop: 2 }}>
@@ -666,12 +660,11 @@ const Camp: React.FC<Props> = ({
     const equipped = slot >= 0;
     const isViewing = armoryFocus === w.id;
     const wLevel = weaponLevel(save, w.id);
-    const shown = equipped ? charmWeapons(charms, builds)[slot] : getArmoryWeapon(w.id, builds);
     const unlockedEvoCount = unlockedEvolutionsForWeapon(save, w.id).length;
     const matchedEvoCount = filterMatchByWeapon.get(w.id)?.matchingEvoIds.size ?? 0;
     const isSpotlightArmoryWeapon = w.id === firstArmoryWeaponId;
     return (
-      <PopIn key={w.id} delay={staggerDelay(idx, Math.max(1, count), STAGGER.card)}>
+      <PopIn key={w.id} delay={staggerDelay(idx, Math.max(1, count), STAGGER.card)} style={st.armoryTileWrap}>
         <SpotlightTarget id="armory:first-weapon" enabled={isSpotlightArmoryWeapon} scrollRef={campScrollRef}>
         <TouchableOpacity
           testID={`camp-armory-${w.id}`}
@@ -714,10 +707,10 @@ const Camp: React.FC<Props> = ({
               <Text style={st.armoryEquippedBadgeText}>✓ {slot + 1}</Text>
             </View>
           )}
-          <WeaponAvatar weapon={w} size={36} triggerKey={armoryTapCounts[w.id]} />
-          <Text style={st.armoryName} numberOfLines={1}>{w.name}{weaponLevelSuffix(wLevel)}</Text>
+          <WeaponAvatar weapon={w} size={34} triggerKey={armoryTapCounts[w.id]} />
+          <Text style={st.armoryName} numberOfLines={1}>{w.name}</Text>
           <View style={st.tileMetaRow}>
-            <Text style={[st.armoryRarity, { color: TONE.spent }]}>{equipped ? `slot ${slot + 1}` : `Level ${wLevel}`}</Text>
+            <Text style={st.armoryLevelText} numberOfLines={1}>Lv {wLevel}</Text>
             {unlockedEvoCount > 0 && (
               <View
                 style={st.evoPips}
@@ -733,15 +726,12 @@ const Camp: React.FC<Props> = ({
             <View style={st.evoFilterTileBadge} testID={`camp-armory-evo-match-${w.id}`}>
               <Icon name="lorc/crystal-shine" size={9} color={COLORS.canvasWhite} noShadow />
               <Text style={st.evoFilterTileText} numberOfLines={1}>
-                {matchedEvoCount === 1 ? 'Evo Match' : `${matchedEvoCount} Evo Matches`}
+                {matchedEvoCount === 1 ? 'Evo' : `${matchedEvoCount} Evos`}
               </Text>
             </View>
           )}
-          <Text style={st.armoryDesc} numberOfLines={3}>{shown?.shortDescription}</Text>
           {isViewing && (
-            <View style={[st.armoryViewingPill, equipped && st.armoryViewingPillEquipped]} testID={`camp-armory-viewing-${w.id}`}>
-              <Text style={[st.armoryViewingPillText, equipped && st.armoryViewingPillTextEquipped]}>VIEWING</Text>
-            </View>
+            <View style={st.armoryViewingDot} testID={`camp-armory-viewing-${w.id}`} />
           )}
         </TouchableOpacity>
         </SpotlightTarget>
@@ -758,20 +748,20 @@ const Camp: React.FC<Props> = ({
         const canSpendSel = unspentSel > 0 && spentSel < ACTIVE_TREE_CAP;
         return {
           sub: canSpendSel
-            ? `${save.selectedFighter} · ★ ${unspentSel} unspent — tap to upgrade skills!`
-            : `${save.selectedFighter} · ${spentSel}/${ACTIVE_TREE_CAP}★ skills equipped`,
+            ? `${unspentSel}★ to spend`
+            : `${save.selectedFighter} · ${spentSel}★`,
           badge: hasUnspentStars(save),
         };
       }
       case 'armory':
         return {
-          sub: save.armory.length === 0 ? 'No weapons yet. Some stars unlock one.' : `${charms.length}/${slots} weapons equipped · ${save.armory.length} unlocked`,
+          sub: save.armory.length === 0 ? 'No weapons yet' : `${charms.length}/${slots} belt · ${save.armory.length} owned`,
           badge: charms.length < Math.min(slots, save.armory.length),
         };
       case 'workshop':
         return save.workshopUnlocked
           ? {
-              sub: totalRefundable > 0 ? `Upgrades and weapon tuning · ${totalRefundable}¢ invested` : 'Upgrades and weapon tuning',
+              sub: totalRefundable > 0 ? `${totalRefundable}¢ invested` : `${slots}/6 belt slots`,
               badge: totalRefundable === 0 && save.coins >= 60,
             }
           : { sub: `${unlockHint({ kind: 'feature', id: 'workshop' }, save) ?? 'Keep playing'} to open`, locked: true };
@@ -823,90 +813,129 @@ const Camp: React.FC<Props> = ({
 
   const section = SECTIONS.find(x => x.id === tab);
   const practiceUnlocked = (save.stars['1-4'] ?? 0) >= 1 || save.seenMechanics.includes('practice');
-  const showTestLoadoutBtn = Boolean(onTestLoadout) && practiceUnlocked && (tab === null || LOADOUT_TABS.has(tab));
+  const showTestLoadoutBtn = Boolean(onTestLoadout) && practiceUnlocked && !treeFighter && (tab === null || LOADOUT_TABS.has(tab));
   const sectionRows = SECTIONS.map(x => ({ ...x, status: statusOf(x.id) }));
-  const unlockedSections = sectionRows.filter(x => !x.status.locked);
-  const lockedSections = sectionRows.filter(x => x.status.locked);
+  const activeTourId =
+    tab === 'armory'
+      ? 'adv_armory_and_evolutions'
+      : tab === 'workshop'
+        ? 'adv_workshop_upgrades'
+        : tab === null
+          ? 'adv_camp_hub'
+          : null;
+  const showTourHelpBtn = Boolean(
+    activeTourId &&
+      !treeFighter &&
+      !spotlightsDisabled &&
+      seenSpotlightIds &&
+      !seenSpotlightIds.includes(activeTourId)
+  );
+  const wornCosmeticsCount = countEquippedCosmetics(getLoadout(save.selectedFighter));
 
   return (
     <View style={[st.root, { paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right }]}>
     <Animated.View style={[{ flex: 1 }, viewTransition.style]} pointerEvents={viewTransition.leaving ? 'none' : 'auto'}>
-      <View style={st.top}>
-        <TouchableOpacity
-          onPress={() => { sfx('back'); if (tab) open(null); else onClose(); }}
-          style={st.back}
-          accessibilityLabel={tab ? 'Back to camp' : 'Back to map'}
-        >
-          <Icon name="ui/back-arrow" size={18} color={INK} noShadow />
-        </TouchableOpacity>
-        {!showTestLoadoutBtn && (
-          <Icon name={section?.icon ?? 'lorc/campfire'} size={20} color={section ? INK : COLORS.impactOrange} />
-        )}
-        <Text style={st.title} numberOfLines={1}>{(section?.title ?? 'Camp').toUpperCase()}</Text>
-        {showTestLoadoutBtn && (
+      {tab === 'fighters' && treeFighter ? (
+        <View style={st.top}>
           <TouchableOpacity
-            testID="camp-test-loadout"
-            onPress={() => { sfx('confirm'); onTestLoadout?.(tab); }}
-            style={st.testLoadoutBtn}
-            activeOpacity={0.85}
-            accessibilityRole="button"
-            accessibilityLabel="Practice in Training Arena"
+            testID="skill-tree-back"
+            onPress={() => { sfx('back'); closeSkillTree(); }}
+            hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+            style={st.back}
+            accessibilityLabel="Back to fighters"
           >
-            <Icon name="lorc/target-dummy" size={13} color={INK} />
-            <Text style={st.testLoadoutText} numberOfLines={1}>Practice</Text>
+            <Icon name="ui/back-arrow" size={18} color={INK} noShadow />
           </TouchableOpacity>
-        )}
-        {/* Only show ? tour replay on screens that actually own a Spotlight tour */}
-        {!treeFighter && tab !== 'fighters' && tab !== 'history' && (
-          <SpotlightHelpButton
-            tourId={
-              tab === 'armory'
-                ? 'adv_armory_and_evolutions'
-                : tab === 'workshop'
-                  ? 'adv_workshop_upgrades'
-                  : 'adv_camp_hub'
-            }
-            compact
-            testID="camp-help-btn"
-          />
-        )}
-        {tab === 'fighters' || !save.coinsUnlocked ? (
-          <StarPool save={save} testID="camp-stars" />
-        ) : (
-          <SpotlightTarget id="workshop:coins" enabled={tab === 'workshop'}>
-            <CoinPill coins={save.coins} />
+          <FighterAvatar character={treeFighter} size={32} mood="anticipation" framed animate={false} />
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text style={st.treeHeadName} numberOfLines={1}>{treeFighter}</Text>
+            <Text style={st.treeHeadSub} numberOfLines={1}>
+              {fighterStarsSpent(save, treeFighter)}/{ACTIVE_TREE_CAP}★ spent
+            </Text>
+          </View>
+          <SpotlightTarget id="skill:stars">
+            <View testID="camp-stars">
+              <StarPool save={save} fighter={treeFighter} testID="skill-tree-stars" />
+            </View>
           </SpotlightTarget>
-        )}
-      </View>
+        </View>
+      ) : (
+        <View style={st.top}>
+          <TouchableOpacity
+            onPress={() => { sfx('back'); if (tab) open(null); else onClose(); }}
+            hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+            style={st.back}
+            accessibilityLabel={tab ? 'Back to camp' : 'Back to map'}
+          >
+            <Icon name="ui/back-arrow" size={18} color={INK} noShadow />
+          </TouchableOpacity>
+          <Text style={st.title} numberOfLines={1}>{(section?.title ?? 'Camp').toUpperCase()}</Text>
+          {showTestLoadoutBtn && (
+            <TouchableOpacity
+              testID="camp-test-loadout"
+              onPress={() => { sfx('confirm'); onTestLoadout?.(tab); }}
+              hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
+              style={st.testLoadoutBtn}
+              activeOpacity={0.85}
+              accessibilityRole="button"
+              accessibilityLabel="Practice in Training Arena"
+            >
+              <Icon name="lorc/target-dummy" size={13} color={INK} noShadow />
+              <Text style={st.testLoadoutText} numberOfLines={1}>Practice</Text>
+            </TouchableOpacity>
+          )}
+          {showTourHelpBtn && activeTourId && (
+            <SpotlightHelpButton
+              tourId={activeTourId}
+              compact
+              testID="camp-help-btn"
+            />
+          )}
+          {tab === null && (
+            <TouchableOpacity
+              testID="camp-open-settings"
+              onPress={() => { sfx('click'); setSettingsOpen(true); }}
+              style={st.headerSettingsBtn}
+              activeOpacity={0.85}
+              accessibilityRole="button"
+              accessibilityLabel="Settings"
+            >
+              <Icon name="lorc/gear-hammer" size={19} color={INK} noShadow />
+            </TouchableOpacity>
+          )}
+          {tab === 'fighters' || !save.coinsUnlocked ? (
+            <StarPool save={save} testID="camp-stars" />
+          ) : (
+            <SpotlightTarget id="workshop:coins" enabled={tab === 'workshop'}>
+              <CoinPill coins={save.coins} compact />
+            </SpotlightTarget>
+          )}
+        </View>
+      )}
 
       {totalRefundable > 0 && tab === 'workshop' && save.workshopUnlocked && (
         <View style={st.refundBanner}>
-          <View style={{ flex: 1 }}>
-            <Text style={st.refundBannerTitle}>Free Refunds Anytime</Text>
-            <Text style={st.refundBannerSub}>Experiment freely — get every spent coin back anytime.</Text>
-          </View>
+          <Text style={st.refundBannerTitle} numberOfLines={1}>100% Refunds Anytime</Text>
           <TouchableOpacity
             testID="camp-refund-all"
             onPress={() => { sfx('coin'); onChange(refundAllCamp(save)); }}
             style={st.refundAllBtn}
             activeOpacity={0.85}
           >
-            <Icon name="lorc/recycle" size={15} color={INK} />
+            <Icon name="lorc/recycle" size={14} color={INK} noShadow />
             <Text style={st.refundAllText}>Refund All (+{totalRefundable}¢)</Text>
           </TouchableOpacity>
         </View>
       )}
 
-      <ScrollView ref={campScrollRef} contentContainerStyle={[st.body, { paddingBottom: insets.bottom + 24 }]}>
+      <ScrollView
+        ref={campScrollRef}
+        style={{ flex: 1 }}
+        contentContainerStyle={[st.body, { paddingBottom: insets.bottom + 24 }]}
+      >
         {tab === null && (
-          <>
-            {/* Subtle 1-line "Next goal" callout on Camp hub */}
-            <View style={st.nextGoalBanner} testID="camp-next-goal">
-              <Icon name="lorc/compass" size={16} color={COLORS.actionYellow} />
-              <Text style={st.nextGoalText} numberOfLines={2}>{nextGoal}</Text>
-            </View>
-
-            {unlockedSections.map((x, idx) => {
+          <View style={st.hubGrid}>
+            {sectionRows.slice(0, 4).map((x, idx) => {
               const tabTargetId =
                 x.id === 'fighters'
                   ? 'camp:tab-fighters'
@@ -914,13 +943,11 @@ const Camp: React.FC<Props> = ({
                     ? 'camp:tab-armory'
                     : x.id === 'workshop'
                       ? 'camp:tab-workshop'
-                      : x.id === 'bounties'
-                        ? 'camp:tab-bounties'
-                        : null;
+                      : 'camp:tab-bounties';
               return (
-                <PopIn key={x.id} delay={staggerDelay(idx, unlockedSections.length, STAGGER.card)}>
+                <PopIn key={x.id} delay={staggerDelay(idx, 6, STAGGER.card)} style={st.hubTileWrap}>
                   <SpotlightTarget id={tabTargetId} scrollRef={campScrollRef}>
-                    <CampMenuRow
+                    <CampMenuTile
                       id={x.id}
                       title={x.title}
                       icon={x.icon}
@@ -928,7 +955,7 @@ const Camp: React.FC<Props> = ({
                       reduced={reducedMotion}
                       onPress={() => {
                         sfx('click');
-                        if (tabTargetId) spotlight?.notifyTargetActivated(tabTargetId);
+                        spotlight?.notifyTargetActivated(tabTargetId);
                         open(x.id);
                       }}
                     />
@@ -937,98 +964,62 @@ const Camp: React.FC<Props> = ({
               );
             })}
 
-            <TactileSpringPressable
-              testID="camp-open-style-store"
-              onPress={() => {
-                sfx('confirm');
-                openStyleStore(save.selectedFighter);
-              }}
-              pressScale={BTN_PRESS.scale}
-              pressTranslateY={BTN_PRESS.smallTranslateY}
-              accessibilityRole="button"
-              accessibilityLabel={`Open Free Style Store for ${save.selectedFighter}`}
-              style={[st.menuRow, st.styleStoreRow]}
-            >
-              <View style={[st.menuIcon, st.styleStoreIcon]}>
-                <Icon name="delapouite/jester-hat" size={28} color={INK} />
-              </View>
-              <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-                <View style={st.styleTitleRow}>
-                  <Text style={st.menuTitle}>Style Store</Text>
-                  <View style={st.freePill}>
-                    <Text style={st.freePillText}>FREE</Text>
-                  </View>
+            <PopIn delay={staggerDelay(4, 6, STAGGER.card)} style={st.hubTileWrap}>
+              <TactileSpringPressable
+                testID="camp-open-style-store"
+                onPress={() => {
+                  sfx('confirm');
+                  openStyleStore(save.selectedFighter);
+                }}
+                pressScale={BTN_PRESS.scale}
+                pressTranslateY={BTN_PRESS.smallTranslateY}
+                accessibilityRole="button"
+                accessibilityLabel={`Open Style Store for ${save.selectedFighter}`}
+                style={[st.hubTile, st.styleStoreTile]}
+              >
+                <View style={[st.hubIconPlate, st.styleStoreIconPlate]}>
+                  <Icon name="delapouite/jester-hat" size={24} color={INK} noShadow />
                 </View>
-                <Text style={st.menuSub} numberOfLines={2}>
-                  Hats, shades, outfits, capes &amp; emotes for all 14 fighters
+                <Text style={st.hubTitle} numberOfLines={1}>Style</Text>
+                <Text style={st.hubSub} numberOfLines={2}>
+                  {wornCosmeticsCount > 0 ? `${wornCosmeticsCount} worn` : 'Outfits & emotes'}
                 </Text>
-              </View>
-              <Text style={st.menuChevron}>›</Text>
-            </TactileSpringPressable>
+              </TactileSpringPressable>
+            </PopIn>
 
-            {lockedSections.length > 0 && (
-              <View style={st.lockedFooter}>
-                <Text style={st.lockedFooterTitle}>UNLOCKS AS YOU PLAY</Text>
-                {lockedSections.map(x => (
-                  <CampMenuRow
-                    key={x.id}
-                    id={x.id}
-                    title={x.title}
-                    icon={x.icon}
-                    status={x.status}
-                    reduced={reducedMotion}
-                    onPress={() => { sfx('click'); open(x.id); }}
-                  />
-                ))}
-              </View>
-            )}
-
-            <Text style={st.sectionLabel}>QUICK SETTINGS</Text>
-            <View style={st.settings}>
-              <Btn
-                testID="camp-open-settings"
-                small
-                variant="secondary"
-                icon="lorc/gear-hammer"
-                label="Settings"
-                onPress={() => { sfx('click'); setSettingsOpen(true); }}
-                style={st.settingsBtn}
-              />
-              {/* A device that asks for reduced motion keeps effects off */}
-              {!reducedMotion && (
-                <Btn
-                  testID="camp-toggle-effects"
-                  small
-                  variant="secondary"
-                  icon="lorc/bright-explosion"
-                  label={save.effectsOn ? 'Effects: on' : 'Effects: off'}
+            {sectionRows.slice(4).map(x => (
+              <PopIn key={x.id} delay={staggerDelay(5, 6, STAGGER.card)} style={st.hubTileWrap}>
+                <CampMenuTile
+                  id={x.id}
+                  title={x.title}
+                  icon={x.icon}
+                  status={x.status}
+                  reduced={reducedMotion}
                   onPress={() => {
                     sfx('click');
-                    const next = !save.effectsOn;
-                    FightEffectsStorage.set(next);
-                    onChange({ ...save, effectsOn: next });
+                    open(x.id);
                   }}
-                  style={{ flex: 1 }}
                 />
-              )}
-            </View>
-            {!reducedMotion && (
-              <Text style={st.blurb}>
-                {save.effectsOn ? 'Effects on: the fight clock waits while they play.' : 'Effects off: numbers only, and the clock never waits.'}
-              </Text>
-            )}
-          </>
+              </PopIn>
+            ))}
+          </View>
         )}
 
         {tab === 'history' && <BattleHistory history={history} save={save} onRateBattle={onRateBattle} />}
 
         {tab === 'fighters' && treeFighter && (
-          <SkillTree save={save} fighter={treeFighter} onChange={onChange} onBack={closeSkillTree} scrollRef={campScrollRef} />
+          <SkillTree
+            save={save}
+            fighter={treeFighter}
+            onChange={onChange}
+            onBack={closeSkillTree}
+            scrollRef={campScrollRef}
+            hideHeader
+          />
         )}
 
         {tab === 'fighters' && !treeFighter && (
           <>
-            <Text style={st.blurb}>Every fighter has signature passives that change how you match. Spend stars in their skill trees up to each fighter’s Skill Limit (65% of tree capacity), with paired Big Upgrades to choose between. Every fighter gets their own pool of your earned stars, and refunds are 100% free anytime.</Text>
             {readyMapKeys(save).length > 0 && (
               <TouchableOpacity
                 testID="camp-key-ready-banner"
@@ -1039,7 +1030,7 @@ const Camp: React.FC<Props> = ({
                 <GoldenKeyArt size={26} />
                 <View style={{ flex: 1 }}>
                   <Text style={st.keyReadyTitle}>Golden Key Ready on the Map!</Text>
-                  <Text style={st.keyReadySub}>Head back to the map and tap the Golden Key to pick 1 of 3 caged friends to free.</Text>
+                  <Text style={st.keyReadySub}>Tap the Golden Key on the map to free a caged friend.</Text>
                 </View>
               </TouchableOpacity>
             )}
@@ -1105,7 +1096,7 @@ const Camp: React.FC<Props> = ({
                         </View>
                       )}
                       <TouchableOpacity
-                        style={{ flex: 1 }}
+                        style={{ flex: 1, minWidth: 0 }}
                         activeOpacity={unlocked ? 0.9 : 1}
                         disabled={!unlocked}
                         onLongPress={() => {
@@ -1115,16 +1106,13 @@ const Camp: React.FC<Props> = ({
                         delayLongPress={900}
                         testID={`camp-fighter-feedback-${f.name}`}
                       >
-                        <View style={st.fighterNameRow}>
-                          <Text style={st.fighterName}>{unlocked ? f.name : 'Caged Friend'}</Text>
-                          {canSpendStars && (
-                            <View style={st.starNudgePill} testID={`camp-fighter-star-nudge-${f.name}`}>
-                              <Text style={st.starNudgeText}>★ {unspent} TO SPEND</Text>
-                            </View>
-                          )}
-                        </View>
-                        <Text style={st.fighterBlurb}>
-                          {unlocked ? f.blurb : `${unlockHint({ kind: 'fighter', id: f.name }, save) ?? 'Find a Golden Key on the map to free this friend.'}`}
+                        <Text style={st.fighterName} numberOfLines={1}>
+                          {unlocked ? f.name : 'Caged Friend'}
+                        </Text>
+                        <Text style={unlocked ? st.fighterTag : st.fighterBlurb} numberOfLines={unlocked ? 1 : 2}>
+                          {unlocked
+                            ? fighterArchetypeTag(f.blurb)
+                            : `${unlockHint({ kind: 'fighter', id: f.name }, save) ?? 'Find a Golden Key on the map to free this friend.'}`}
                         </Text>
                       </TouchableOpacity>
                       {!unlocked && (
@@ -1152,6 +1140,7 @@ const Camp: React.FC<Props> = ({
                           fighter={f.name}
                           scalingPassive={activeScalingPassiveFor(save, f.name)}
                           itemTestIdPrefix="camp-passive"
+                          frameless
                         />
                         <View style={st.fighterActionRow}>
                           <TouchableOpacity
@@ -1166,19 +1155,15 @@ const Camp: React.FC<Props> = ({
                                 : `Open ${f.name} Skill Tree`
                             }
                           >
-                            <Icon name="lorc/tree-branch" size={16} color={INK} />
-                            <Text style={st.treeBtnText}>Skill tree</Text>
-                            <Text style={[st.treeBtnSub, canSpendStars && st.treeBtnSubHot]} numberOfLines={1}>
-                              {canSpendStars
-                                ? spent === 0
-                                  ? `Tap to spend ${unspent}★!`
-                                  : `${unspent}★ ready · ${spent}★ spent`
-                                : `${unspent}★ left${spent > 0 ? ` · ${spent}★ spent` : ''}`}
-                            </Text>
-                            {canSpendStars && (
+                            <Icon name="lorc/tree-branch" size={16} color={INK} noShadow />
+                            <Text style={st.treeBtnText} numberOfLines={1}>Skill Tree</Text>
+                            <View style={{ flex: 1 }} />
+                            {canSpendStars ? (
                               <View style={st.treeBtnBadge} testID={`camp-tree-badge-${f.name}`}>
                                 <Text style={st.treeBtnBadgeText}>+{unspent}★</Text>
                               </View>
+                            ) : (
+                              <Text style={st.treeBtnSpent}>{spent}★</Text>
                             )}
                           </TouchableOpacity>
                           <TouchableOpacity
@@ -1187,17 +1172,10 @@ const Camp: React.FC<Props> = ({
                             style={st.styleBtn}
                             activeOpacity={0.85}
                             accessibilityRole="button"
-                            accessibilityLabel={`Open Free Style Store for ${f.name}`}
+                            accessibilityLabel={`Open Style Store for ${f.name}`}
                           >
-                            <Icon name="delapouite/jester-hat" size={16} color={INK} />
+                            <Icon name="delapouite/jester-hat" size={16} color={INK} noShadow />
                             <Text style={st.styleBtnText}>Style</Text>
-                            <View style={st.freePill}>
-                              <Text style={st.freePillText}>
-                                {countEquippedCosmetics(getLoadout(f.name)) > 0
-                                  ? `${countEquippedCosmetics(getLoadout(f.name))}`
-                                  : 'FREE'}
-                              </Text>
-                            </View>
                           </TouchableOpacity>
                         </View>
                       </>
@@ -1212,47 +1190,34 @@ const Camp: React.FC<Props> = ({
         {tab === 'workshop' && (
           !save.workshopUnlocked ? (
             <View testID="camp-workshop-locked" style={st.lockedWorkshop}>
-              <View style={st.portrait}><Icon name="lorc/padlock" size={30} color={INK} /></View>
+              <View style={st.upgradeIconBox}><Icon name="lorc/padlock" size={26} color={INK} noShadow /></View>
               <Text style={st.fighterName}>Workshop Locked</Text>
               <Text style={[st.fighterBlurb, { textAlign: 'center' }]}>
-                {unlockHint({ kind: 'feature', id: 'workshop' }, save)} to unlock the ability to upgrade your unlocked mechanics and tune your Armory weapons!
+                {unlockHint({ kind: 'feature', id: 'workshop' }, save)} to unlock upgrades and weapon tuning.
               </Text>
             </View>
           ) : (
             <>
-              {totalRefundable === 0 && save.coins >= 60 && !workshopTourPending && (
-                <CompanionBubble
-                  testID="camp-workshop-welcome"
-                  character={save.selectedFighter}
-                  mood="victory"
-                  text={`${companionVoice(save.selectedFighter).cheer} Spend coins on upgrades or weapon tuning — every coin refunds 100% anytime!`}
-                />
-              )}
-              <Text style={st.blurb}>
-                Upgrade your weapon belt, any mechanic you have met, and tune your Armory weapons. Refundable at 100% value anytime.
-              </Text>
-
-              {loadoutUpgrades.length > 0 && (
-                <>
-                  <Text style={st.sectionLabel}>WEAPON BELT &amp; SLOTS</Text>
-                  <Text style={st.slotLine}>
-                    Weapon slots {slots}/6 (World 1 &amp; World 2 Bosses + 1 Workshop)
-                  </Text>
-                  {loadoutUpgrades.map((u, idx) => renderUpgrade(u, idx))}
-                </>
+              {totalRefundable === 0 && (
+                <Text style={st.workshopRefundCaption}>100% coin refunds anytime</Text>
               )}
 
-              <Text style={st.sectionLabel}>MECHANIC UPGRADES</Text>
-              {mechanicUpgrades.length === 0 ? (
-                <Text style={st.blurb}>Play further in the campaign to unlock mechanics to upgrade.</Text>
+              <View style={st.sectionHeadRow}>
+                <Text style={st.sectionLabel}>UPGRADES</Text>
+                <Text style={st.sectionMeta}>{slots}/6 slots</Text>
+              </View>
+              {loadoutUpgrades.length + mechanicUpgrades.length === 0 ? (
+                <Text style={st.blurb}>Play further in the campaign to unlock upgrades.</Text>
               ) : (
-                mechanicUpgrades.map((u, idx) => renderUpgrade(u, loadoutUpgrades.length + idx))
+                [...loadoutUpgrades, ...mechanicUpgrades].map((u, idx) => renderUpgrade(u, idx))
               )}
 
-              <Text style={st.sectionLabel}>WEAPON TUNING</Text>
-              <Text style={st.blurb}>
-                Weapons level up when you find them again in the world (repeat star and bounty rewards): every number gets a flat boost. Tuning multiplies one number on top.
-              </Text>
+              <View style={st.sectionHeadRow}>
+                <Text style={st.sectionLabel}>WEAPON TUNING</Text>
+                {save.armory.length > 0 && (
+                  <Text style={st.sectionMeta}>{save.armory.length} weapons</Text>
+                )}
+              </View>
               {save.armory.length === 0 ? (
                 <Text style={st.blurb}>Unlock weapons in your Armory to tune them here.</Text>
               ) : (
@@ -1274,11 +1239,11 @@ const Camp: React.FC<Props> = ({
                         scrollRef={campScrollRef}
                       >
                       <View testID={`camp-weapon-upgrade-${base.id}`} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                        <View style={st.portrait}>
-                          <WeaponAvatar weapon={w} size={34} interactive />
+                        <View style={st.upgradeIconBox}>
+                          <WeaponAvatar weapon={w} size={32} interactive />
                         </View>
-                        <View style={{ flex: 1, gap: 2 }}>
-                          <Text style={st.fighterName}>{w.name} · Level {level}</Text>
+                        <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+                          <Text style={st.fighterName} numberOfLines={1}>{w.name} · Lv {level}</Text>
                           <View style={{ flexDirection: 'row', gap: 3 }} accessibilityLabel={`Level ${level} of ${MAX_WEAPON_LEVEL}`}>
                             {Array.from({ length: MAX_WEAPON_LEVEL }).map((_, i) => (
                               <AnimatedPip
@@ -1289,11 +1254,6 @@ const Camp: React.FC<Props> = ({
                               />
                             ))}
                           </View>
-                          <Text style={st.fighterBlurb}>
-                            {level < inWorld
-                              ? `${inWorld - level} more ${inWorld - level === 1 ? 'copy' : 'copies'} to find in the world`
-                              : 'Every copy in the world found'}
-                          </Text>
                         </View>
                         {spent > 0 && (
                           <TouchableOpacity
@@ -1311,7 +1271,7 @@ const Camp: React.FC<Props> = ({
                         const cost = tuningCost(save, base.id, line.key);
                         return (
                           <View key={line.key} style={st.tuneRow} testID={`camp-tune-row-${base.id}-${line.key}`}>
-                            <View style={{ flex: 1 }}>
+                            <View style={{ flex: 1, minWidth: 0 }}>
                               <Text style={st.tuneLabel}>{line.label}</Text>
                               <Text style={st.tuneValue}>
                                 {formatStat(line.unit, line.value)}
@@ -1354,11 +1314,7 @@ const Camp: React.FC<Props> = ({
 
         {tab === 'armory' && (
           <>
-            <Text style={st.blurb}>
-              Tap a weapon to inspect, then Equip — or double-tap to quick-equip. Tap belt slots to inspect or reorder (◀ / ▶).
-            </Text>
-
-            {/* Interactive reorderable Weapon Belt + W1 / W2 / SHOP locked milestone ghost slots */}
+            {/* Interactive reorderable Weapon Belt + inline 6/6 & frameless Belt Synergy */}
             <SpotlightTarget id="armory:belt" scrollRef={campScrollRef}>
             <View testID="camp-belt-zone" style={{ gap: 6 }}>
             <Animated.View style={[st.slotRow, slotsShakeStyle]} testID="camp-charm-slots">
@@ -1473,24 +1429,25 @@ const Camp: React.FC<Props> = ({
                   </View>
                 );
               })}
-              <Text style={st.slotCount}>{charms.length}/{slots}</Text>
             </Animated.View>
+
+            {/* Compact frameless Belt count + inline Synergy chips */}
+            <View style={st.beltMetaRow}>
+              <Text style={st.slotCount}>{charms.length}/{slots}</Text>
+              {beltSynergyLinks.length > 0 && (
+                <SpotlightTarget id="armory:synergy" scrollRef={campScrollRef}>
+                  <View testID="camp-belt-synergy">
+                    <SynergySummaryChips links={beltSynergyLinks} inline />
+                  </View>
+                </SpotlightTarget>
+              )}
+            </View>
 
             <WeaponBeltBanners
               testIdPrefix="camp"
               lockedSlotTip={lockedSlotTip}
               workshopUnlocked={Boolean(save.workshopUnlocked)}
               onOpenWorkshop={() => open('workshop')}
-              beltSynergySlot={
-                beltSynergyLinks.length > 0 ? (
-                  <SpotlightTarget id="armory:synergy" scrollRef={campScrollRef}>
-                    <View style={st.beltSynergyBar} testID="camp-belt-synergy">
-                      <Text style={st.beltSynergyEyebrow}>BELT SYNERGY</Text>
-                      <SynergySummaryChips links={beltSynergyLinks} />
-                    </View>
-                  </SpotlightTarget>
-                ) : undefined
-              }
               understudyIdx={understudyIdx}
               understudyTargetName={understudyTarget?.name}
               previewUnderstudyText={previewUnderstudyText}
@@ -1512,24 +1469,108 @@ const Camp: React.FC<Props> = ({
             </View>
             </SpotlightTarget>
 
-            {/* Auto-Equip + 3 Named Loadout Presets (progressive disclosure: once inventory exceeds belt slots) */}
-            {save.armory.length > slots && (
-              <View style={st.loadoutTools}>
-                <View style={st.toolRow}>
-                  <TouchableOpacity
-                    testID="camp-auto-equip"
-                    onPress={handleAutoEquip}
-                    style={st.autoEquipBtn}
-                    activeOpacity={0.85}
-                    accessibilityRole="button"
-                    accessibilityLabel={returnLevel ? `Auto-Equip for ${returnLevel.name}` : 'Auto-Equip best weapon belt'}
-                  >
-                    <Icon name="delapouite/sparkles" size={15} color={INK} />
-                    <Text style={st.autoEquipText} numberOfLines={1}>
-                      {returnLevel ? `Auto-Equip for ${returnLevel.name}` : 'Auto-Equip Best'}
-                    </Text>
-                  </TouchableOpacity>
-                  {autoUndo && (
+            {/* ONE Slim Compact Armory Toolbar: [Auto-Equip] [Presets ▾] [Filter ▾] [🔍] */}
+            {(save.armory.length > slots || save.armory.length >= 6) && (
+              <View style={st.toolbarSection}>
+                <View style={st.armoryToolbar}>
+                  {save.armory.length > slots && (
+                    <TouchableOpacity
+                      testID="camp-auto-equip"
+                      onPress={handleAutoEquip}
+                      style={st.autoEquipChip}
+                      activeOpacity={0.85}
+                      accessibilityRole="button"
+                      accessibilityLabel={returnLevel ? `Auto-Equip for ${returnLevel.name}` : 'Auto-Equip best weapon belt'}
+                    >
+                      <Icon name="delapouite/sparkles" size={13} color={INK} noShadow />
+                      <Text style={st.autoEquipChipText} numberOfLines={1}>Auto-Equip</Text>
+                    </TouchableOpacity>
+                  )}
+
+                  {save.armory.length > slots && (
+                    <TouchableOpacity
+                      testID="camp-armory-presets-toggle"
+                      onPress={() => {
+                        sfx('click');
+                        setArmoryTray(cur => (cur === 'presets' ? null : 'presets'));
+                      }}
+                      style={[st.toolbarBtn, armoryTray === 'presets' && st.toolbarBtnOn]}
+                      activeOpacity={0.85}
+                      accessibilityRole="button"
+                      accessibilityState={{ expanded: armoryTray === 'presets' }}
+                    >
+                      <Text style={[st.toolbarBtnText, armoryTray === 'presets' && st.toolbarBtnTextOn]} numberOfLines={1}>
+                        Presets{savedPresetsCount > 0 ? ` (${savedPresetsCount})` : ''} {armoryTray === 'presets' ? '▴' : '▾'}
+                      </Text>
+                    </TouchableOpacity>
+                  )}
+
+                  {save.armory.length >= 6 && (
+                    <TouchableOpacity
+                      testID="camp-armory-filter-toggle"
+                      onPress={() => {
+                        sfx('click');
+                        setArmoryTray(cur => (cur === 'filter' ? null : 'filter'));
+                      }}
+                      style={[
+                        st.toolbarBtn,
+                        (armoryTray === 'filter' || activeFilterCount > 0) && st.toolbarBtnOn,
+                      ]}
+                      activeOpacity={0.85}
+                      accessibilityRole="button"
+                      accessibilityState={{ expanded: armoryTray === 'filter' }}
+                    >
+                      <Text
+                        style={[
+                          st.toolbarBtnText,
+                          (armoryTray === 'filter' || activeFilterCount > 0) && st.toolbarBtnTextOn,
+                        ]}
+                        numberOfLines={1}
+                      >
+                        Filter{activeFilterCount > 0 ? ` (${activeFilterCount})` : ''} {armoryTray === 'filter' ? '▴' : '▾'}
+                      </Text>
+                    </TouchableOpacity>
+                  )}
+
+                  {save.armory.length >= 6 && (
+                    <TouchableOpacity
+                      testID="camp-armory-search-toggle"
+                      onPress={() => {
+                        sfx('click');
+                        setArmoryTray(cur => {
+                          if (cur === 'search') {
+                            if (searchQuery.length > 0) {
+                              setSearchQuery('');
+                              refreshSortOrder();
+                            }
+                            return null;
+                          }
+                          return 'search';
+                        });
+                      }}
+                      hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                      style={[
+                        st.toolbarSearchBtn,
+                        (armoryTray === 'search' || searchQuery.length > 0) && st.toolbarBtnOn,
+                      ]}
+                      activeOpacity={0.85}
+                      accessibilityRole="button"
+                      accessibilityLabel="Search Armory weapons"
+                      accessibilityState={{ expanded: armoryTray === 'search' }}
+                    >
+                      <Icon
+                        name="lorc/magnifying-glass"
+                        size={14}
+                        color={armoryTray === 'search' || searchQuery.length > 0 ? INK : TONE.onDusk}
+                        noShadow
+                      />
+                    </TouchableOpacity>
+                  )}
+                </View>
+
+                {autoUndo && (
+                  <View style={st.undoStrip}>
+                    <Text style={st.toolNote} numberOfLines={1}>{autoUndo.summary}</Text>
                     <TouchableOpacity
                       testID="camp-auto-equip-undo"
                       onPress={() => {
@@ -1543,153 +1584,157 @@ const Camp: React.FC<Props> = ({
                     >
                       <Text style={st.undoText}>Undo</Text>
                     </TouchableOpacity>
-                  )}
-                </View>
-                {autoUndo && <Text style={st.toolNote}>{autoUndo.summary}</Text>}
+                  </View>
+                )}
 
-                {/* 3 saved Weapon Belt Presets */}
-                <View style={st.presetRow} testID="camp-presets">
-                  {([0, 1, 2] as const).map(idx => {
-                    const p = presets[idx];
-                    const defaultName = DEFAULT_PRESET_NAMES[idx];
-                    return (
-                      <View key={idx} style={st.presetSlot}>
-                        <TouchableOpacity
-                          testID={`camp-preset-load-${idx}`}
-                          onPress={() => handleLoadPreset(idx)}
-                          style={[st.presetLoadBtn, p && st.presetLoadBtnSaved]}
-                          activeOpacity={0.85}
+                {armoryTray === 'presets' && save.armory.length > slots && (
+                  <View style={st.trayCard}>
+                    <View style={st.presetRow} testID="camp-presets">
+                      {([0, 1, 2] as const).map(idx => {
+                        const p = presets[idx];
+                        const defaultName = DEFAULT_PRESET_NAMES[idx];
+                        return (
+                          <View key={idx} style={st.presetSlot}>
+                            <TouchableOpacity
+                              testID={`camp-preset-load-${idx}`}
+                              onPress={() => handleLoadPreset(idx)}
+                              style={[st.presetLoadBtn, p && st.presetLoadBtnSaved]}
+                              activeOpacity={0.85}
+                              accessibilityRole="button"
+                              accessibilityLabel={p ? `Load ${p.name} preset (${p.charms.length} weapons)` : `Save current build to ${defaultName}`}
+                            >
+                              <Text style={[st.presetName, p && { color: INK }]} numberOfLines={1}>{p?.name ?? defaultName}</Text>
+                              <Text style={st.presetMeta} numberOfLines={1}>{p ? `${p.charms.length} eq` : 'Empty'}</Text>
+                            </TouchableOpacity>
+                            <TouchableOpacity
+                              testID={`camp-preset-save-${idx}`}
+                              onPress={() => handleSavePreset(idx)}
+                              style={st.presetSaveBtn}
+                              activeOpacity={0.85}
+                              accessibilityLabel={`Save current build to ${defaultName}`}
+                            >
+                              <Text style={st.presetSaveText}>Save</Text>
+                            </TouchableOpacity>
+                          </View>
+                        );
+                      })}
+                    </View>
+                    {presetNotice && <Text style={st.toolNote}>{presetNotice}</Text>}
+                  </View>
+                )}
+
+                {armoryTray === 'search' && save.armory.length >= 6 && (
+                  <View style={st.searchTray}>
+                    <Icon name="lorc/magnifying-glass" size={14} color={TONE.spent} noShadow />
+                    <TextInput
+                      testID="camp-armory-search"
+                      value={searchQuery}
+                      onChangeText={text => {
+                        setSearchQuery(text);
+                        refreshSortOrder();
+                      }}
+                      placeholder="Search weapons by name or effect..."
+                      placeholderTextColor="rgba(56,56,56,0.5)"
+                      style={st.searchInput}
+                      accessibilityLabel="Search Armory weapons"
+                      autoFocus
+                    />
+                    {searchQuery.length > 0 && (
+                      <TouchableOpacity
+                        onPress={() => {
+                          setSearchQuery('');
+                          refreshSortOrder();
+                        }}
+                        accessibilityLabel="Clear search"
+                      >
+                        <Text style={st.clearText}>✕</Text>
+                      </TouchableOpacity>
+                    )}
+                  </View>
+                )}
+
+                {armoryTray === 'filter' && save.armory.length >= 6 && (
+                  <View style={st.filterPanel} testID="camp-armory-filters">
+                    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={st.chipStrip}>
+                      {QUICK_FILTERS.filter(f => f.id !== 'hasEvo' || (save.unlockedWeaponEvolutions?.length ?? 0) >= 1).map(f => (
+                        <TactileSpringPressable
+                          key={f.id}
+                          testID={`camp-filter-${f.id}`}
+                          pressScale={BTN_PRESS.scale}
                           accessibilityRole="button"
-                          accessibilityLabel={p ? `Load ${p.name} preset (${p.charms.length} weapons)` : `Save current build to ${defaultName}`}
+                          accessibilityState={{ selected: quickFilter === f.id }}
+                          onPress={() => {
+                            sfx('click');
+                            setQuickFilter(f.id);
+                            refreshSortOrder();
+                          }}
+                          style={[st.filterChip, quickFilter === f.id && st.filterChipOn]}
                         >
-                          <Text style={st.presetName} numberOfLines={1}>{p?.name ?? defaultName}</Text>
-                          <Text style={st.presetMeta} numberOfLines={1}>{p ? `${p.charms.length} weapons` : 'Empty'}</Text>
-                        </TouchableOpacity>
-                        <TouchableOpacity
-                          testID={`camp-preset-save-${idx}`}
-                          onPress={() => handleSavePreset(idx)}
-                          style={st.presetSaveBtn}
-                          activeOpacity={0.85}
-                          accessibilityLabel={`Save current build to ${defaultName}`}
+                          {f.icon && <Icon name={f.icon} size={11} color={INK} noShadow />}
+                          <Text style={[st.filterChipText, quickFilter === f.id && st.filterChipTextOn]}>{f.label}</Text>
+                        </TactileSpringPressable>
+                      ))}
+                      <View style={st.chipDivider} />
+                      {SORT_MODES.map(m => (
+                        <TactileSpringPressable
+                          key={m.id}
+                          testID={`camp-sort-${m.id}`}
+                          pressScale={BTN_PRESS.scale}
+                          accessibilityRole="button"
+                          accessibilityState={{ selected: sortMode === m.id }}
+                          onPress={() => {
+                            sfx('click');
+                            setSortMode(m.id);
+                            refreshSortOrder();
+                          }}
+                          style={[st.sortChip, sortMode === m.id && st.sortChipOn]}
                         >
-                          <Text style={st.presetSaveText}>Save</Text>
-                        </TouchableOpacity>
-                      </View>
-                    );
-                  })}
-                </View>
-                {presetNotice && <Text style={st.toolNote}>{presetNotice}</Text>}
-              </View>
-            )}
+                          <Text style={[st.sortChipText, sortMode === m.id && st.sortChipTextOn]}>{m.label}</Text>
+                        </TactileSpringPressable>
+                      ))}
+                      {sortOrderStale && (
+                        <TactileSpringPressable
+                          testID="camp-resort"
+                          pressScale={BTN_PRESS.scale}
+                          accessibilityRole="button"
+                          onPress={() => {
+                            sfx('click');
+                            refreshSortOrder();
+                          }}
+                          style={st.resortChip}
+                        >
+                          <Icon name="lorc/cycle" size={11} color={COLORS.canvasWhite} noShadow />
+                          <Text style={st.resortChipText}>Re-sort</Text>
+                        </TactileSpringPressable>
+                      )}
+                    </ScrollView>
 
-            {/* Sticky Filter, Search & Sort Strip (progressive disclosure: once player owns 6+ weapons) */}
-            {save.armory.length >= 6 && (
-              <View style={st.filterPanel} testID="camp-armory-filters">
-                <View style={st.searchRow}>
-                  <Icon name="lorc/magnifying-glass" size={15} color={INK} />
-                  <TextInput
-                    testID="camp-armory-search"
-                    value={searchQuery}
-                    onChangeText={text => {
-                      setSearchQuery(text);
-                      refreshSortOrder();
-                    }}
-                    placeholder="Search weapons by name or effect..."
-                    placeholderTextColor="rgba(56,56,56,0.5)"
-                    style={st.searchInput}
-                    accessibilityLabel="Search Armory weapons"
-                  />
-                  {searchQuery.length > 0 && (
-                    <TouchableOpacity
-                      onPress={() => {
-                        setSearchQuery('');
+                    <SynergyFilterBar
+                      testIdPrefix="camp"
+                      selectedSynergies={selectedSynergies}
+                      expandedTraitGroups={expandedTraitGroups}
+                      synergyMatchMode={synergyMatchMode}
+                      resultCount={filteredArmory.length}
+                      onToggleGroup={groupId => {
+                        setSelectedSynergies(prev => toggleSynergyFilterGroup(prev, groupId));
                         refreshSortOrder();
                       }}
-                      accessibilityLabel="Clear search"
-                    >
-                      <Text style={st.clearText}>✕</Text>
-                    </TouchableOpacity>
-                  )}
-                </View>
-
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={st.chipStrip}>
-                  {QUICK_FILTERS.filter(f => f.id !== 'hasEvo' || (save.unlockedWeaponEvolutions?.length ?? 0) >= 1).map(f => (
-                    <TactileSpringPressable
-                      key={f.id}
-                      testID={`camp-filter-${f.id}`}
-                      pressScale={BTN_PRESS.scale}
-                      accessibilityRole="button"
-                      accessibilityState={{ selected: quickFilter === f.id }}
-                      onPress={() => {
-                        sfx('click');
-                        setQuickFilter(f.id);
+                      onSelectGroupAll={groupId => {
+                        setSelectedSynergies(prev => selectSynergyGroupAll(prev, groupId));
                         refreshSortOrder();
                       }}
-                      style={[st.filterChip, quickFilter === f.id && st.filterChipOn]}
-                    >
-                      {f.icon && <Icon name={f.icon} size={11} color={INK} noShadow />}
-                      <Text style={[st.filterChipText, quickFilter === f.id && st.filterChipTextOn]}>{f.label}</Text>
-                    </TactileSpringPressable>
-                  ))}
-                  <View style={st.chipDivider} />
-                  {SORT_MODES.map(m => (
-                    <TactileSpringPressable
-                      key={m.id}
-                      testID={`camp-sort-${m.id}`}
-                      pressScale={BTN_PRESS.scale}
-                      accessibilityRole="button"
-                      accessibilityState={{ selected: sortMode === m.id }}
-                      onPress={() => {
-                        sfx('click');
-                        setSortMode(m.id);
+                      onToggleSubAttr={attr => {
+                        setSelectedSynergies(prev => toggleSynergySubAttr(prev, attr));
                         refreshSortOrder();
                       }}
-                      style={[st.sortChip, sortMode === m.id && st.sortChipOn]}
-                    >
-                      <Text style={[st.sortChipText, sortMode === m.id && st.sortChipTextOn]}>{m.label}</Text>
-                    </TactileSpringPressable>
-                  ))}
-                  {sortOrderStale && (
-                    <TactileSpringPressable
-                      testID="camp-resort"
-                      pressScale={BTN_PRESS.scale}
-                      accessibilityRole="button"
-                      onPress={() => {
-                        sfx('click');
+                      onChangeMatchMode={setSynergyMatchMode}
+                      onClear={() => {
+                        setSelectedSynergies([]);
                         refreshSortOrder();
                       }}
-                      style={st.resortChip}
-                    >
-                      <Icon name="lorc/cycle" size={11} color={COLORS.canvasWhite} noShadow />
-                      <Text style={st.resortChipText}>Re-sort</Text>
-                    </TactileSpringPressable>
-                  )}
-                </ScrollView>
-
-                <SynergyFilterBar
-                  testIdPrefix="camp"
-                  selectedSynergies={selectedSynergies}
-                  expandedTraitGroups={expandedTraitGroups}
-                  synergyMatchMode={synergyMatchMode}
-                  resultCount={filteredArmory.length}
-                  onToggleGroup={groupId => {
-                    setSelectedSynergies(prev => toggleSynergyFilterGroup(prev, groupId));
-                    refreshSortOrder();
-                  }}
-                  onSelectGroupAll={groupId => {
-                    setSelectedSynergies(prev => selectSynergyGroupAll(prev, groupId));
-                    refreshSortOrder();
-                  }}
-                  onToggleSubAttr={attr => {
-                    setSelectedSynergies(prev => toggleSynergySubAttr(prev, attr));
-                    refreshSortOrder();
-                  }}
-                  onChangeMatchMode={setSynergyMatchMode}
-                  onClear={() => {
-                    setSelectedSynergies([]);
-                    refreshSortOrder();
-                  }}
-                />
+                    />
+                  </View>
+                )}
               </View>
             )}
 
@@ -1728,10 +1773,7 @@ const Camp: React.FC<Props> = ({
                 if (shelf.length === 0) return null;
                 return (
                   <View key={role.id} testID={`camp-armory-shelf-${role.id}`} style={st.shelf}>
-                    <View style={st.shelfHead}>
-                      <Text style={st.shelfTitle}>{role.label}</Text>
-                      <Text style={st.shelfBlurb}>{role.blurb}</Text>
-                    </View>
+                    <Text style={st.shelfTitle}>{role.label}</Text>
                     <View style={st.armory}>{shelf.map((w, idx) => renderArmoryTile(w, idx, shelf.length))}</View>
                   </View>
                 );
@@ -1741,24 +1783,31 @@ const Camp: React.FC<Props> = ({
                 {filteredArmory.map((w, idx) => renderArmoryTile(w, idx, filteredArmory.length))}
               </View>
             )}
-            <Text style={st.blurb}>More weapons are out there…</Text>
           </>
         )}
       </ScrollView>
 
-      {/* The weapon tapped last, explained with an explicit Equip / Unequip / Swap bar right above it. */}
+      {/* Slide-up bottom-sheet inspector when tapping any weapon (closed by default so grid fills screen!) */}
       {tab === 'armory' && armoryFocus && (() => {
         const w = getArmoryWeapon(armoryFocus, builds);
         if (!w) return null;
         const focusSlotIdx = charms.indexOf(armoryFocus);
         const focusEquipped = focusSlotIdx >= 0;
-        const beltFull = charms.length >= slots;
         return (
-          <View style={[st.dock, { paddingBottom: insets.bottom + 8 }]} testID="camp-armory-guide">
-            <TouchableOpacity onPress={() => setArmoryFocus(null)} style={st.dockClose} accessibilityLabel="Hide weapon details">
-              <Text style={st.dockCloseText}>✕</Text>
-            </TouchableOpacity>
-            <ScrollView ref={dockScrollRef} style={{ maxHeight: 380 }} contentContainerStyle={[st.dockBody, { gap: 6 }]}>
+          <View style={[st.dock, { paddingBottom: Math.max(insets.bottom, 8) }]} testID="camp-armory-guide">
+            <View style={st.dockTopChrome}>
+              <View style={st.dockHandle} />
+              <TouchableOpacity
+                onPress={() => setArmoryFocus(null)}
+                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                style={st.dockClose}
+                accessibilityRole="button"
+                accessibilityLabel="Hide weapon details"
+              >
+                <Text style={st.dockCloseText}>✕</Text>
+              </TouchableOpacity>
+            </View>
+            <ScrollView ref={dockScrollRef} style={st.dockScroll} contentContainerStyle={st.dockBody}>
               <FocusedWeaponBar
                 testIdPrefix="camp"
                 weapon={w}
@@ -1770,6 +1819,7 @@ const Camp: React.FC<Props> = ({
                 onToggleEquip={handleToggleEquipArmory}
                 onSwapIntoSlot={handleSwapIntoSlot}
                 showFullBadgeBtn
+                flat
               />
               <SpotlightTarget
                 id="armory:evolutions"
@@ -1780,7 +1830,6 @@ const Camp: React.FC<Props> = ({
                   key={armoryFocus}
                   weapon={w}
                   build={builds[armoryFocus]}
-                  badge={focusEquipped ? `Slot ${focusSlotIdx + 1}` : beltFull ? 'Belt full' : 'Preview'}
                   evolutionMode={hasAnyUnlockedEvo ? 'select' : 'none'}
                   showEvolutionsWhenClosed={hasAnyUnlockedEvo}
                   equippedEvolutionId={equippedEvolutionOf(save, armoryFocus)}
@@ -1804,6 +1853,8 @@ const Camp: React.FC<Props> = ({
                       : undefined
                   }
                   defaultOpen={false}
+                  hideAutoNote={save.armory.length > 1}
+                  flat
                 />
               </SpotlightTarget>
             </ScrollView>
@@ -1840,8 +1891,8 @@ const Camp: React.FC<Props> = ({
   );
 };
 
-/** Tactile Camp hub menu row with `BTN_PRESS` push-down & rebound. */
-const CampMenuRow: React.FC<{
+/** Tactile Camp hub 2-column tile with `BTN_PRESS` push-down & rebound. */
+const CampMenuTile: React.FC<{
   id: CampTab;
   title: string;
   icon: IconName;
@@ -1853,7 +1904,7 @@ const CampMenuRow: React.FC<{
   useEffect(() => () => cancelAnimation(pressed), [pressed]);
   const animStyle = useAnimatedStyle(() =>
     reduced
-      ? { opacity: status.locked ? 0.8 : 1 - pressed.value * (1 - BTN_PRESS.reducedOpacity) }
+      ? { opacity: status.locked ? 0.78 : 1 - pressed.value * (1 - BTN_PRESS.reducedOpacity) }
       : {
           transform: [
             { translateY: pressed.value * BTN_PRESS.smallTranslateY },
@@ -1878,17 +1929,14 @@ const CampMenuRow: React.FC<{
       accessibilityRole="button"
       accessibilityLabel={`${title}: ${status.sub}`}
       accessibilityState={{ disabled: !!status.locked }}
-      style={[st.menuRow, status.locked && st.menuRowLocked, animStyle]}
+      style={[st.hubTile, status.locked && st.hubTileLocked, animStyle]}
     >
-      <View style={[st.menuIcon, status.locked && st.menuIconLocked]}>
-        <Icon name={status.locked ? 'lorc/padlock' : icon} size={status.locked ? 18 : 28} color={status.locked ? TONE.onDusk : INK} />
+      <View style={[st.hubIconPlate, status.locked && st.hubIconPlateLocked]}>
+        <Icon name={status.locked ? 'lorc/padlock' : icon} size={status.locked ? 20 : 24} color={status.locked ? TONE.onDusk : INK} noShadow />
         {status.badge && <View style={st.menuBadge} testID={`camp-badge-${id}`} />}
       </View>
-      <View style={{ flex: 1, gap: 2 }}>
-        <Text style={[st.menuTitle, status.locked && st.menuTitleLocked]}>{title}</Text>
-        <Text style={[st.menuSub, status.locked && st.menuSubLocked]} numberOfLines={2}>{status.sub}</Text>
-      </View>
-      {!status.locked && <Text style={st.menuChevron}>›</Text>}
+      <Text style={[st.hubTitle, status.locked && st.hubTitleLocked]} numberOfLines={1}>{title}</Text>
+      <Text style={[st.hubSub, status.locked && st.hubSubLocked]} numberOfLines={2}>{status.sub}</Text>
     </AnimatedPressable>
   );
 };
@@ -1982,215 +2030,186 @@ const AnimatedBeltSlot: React.FC<{ weaponId: string | null; reduced: boolean; ch
 
 const st = StyleSheet.create({
   root: { flex: 1, backgroundColor: COLORS.walnutFrame, overflow: 'hidden' },
-  top: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10, paddingVertical: 8, backgroundColor: COLORS.ivoryCard, borderBottomWidth: 2, borderBottomColor: INK },
+  top: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 6, minHeight: 52, backgroundColor: COLORS.ivoryCard, borderBottomWidth: 2, borderBottomColor: INK },
   back: { width: 32, height: 32, borderRadius: 16, borderWidth: 2, borderColor: INK, alignItems: 'center', justifyContent: 'center', backgroundColor: COLORS.paperBeige },
-  title: { flex: 1, minWidth: 0, fontWeight: '900', letterSpacing: 0.6, color: INK, fontSize: 14.5, flexShrink: 1 },
-  testLoadoutBtn: { flexDirection: 'row', alignItems: 'center', gap: 3, backgroundColor: COLORS.actionYellow, borderRadius: 8, borderWidth: 2, borderBottomWidth: 3, borderColor: INK, paddingHorizontal: 6, paddingVertical: 4, minHeight: 30 },
-  testLoadoutText: { flexShrink: 1, fontSize: 10.5, fontWeight: '900', letterSpacing: 0.3, color: INK },
-  nextGoalBanner: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: COLORS.walnutSurface, borderRadius: 10, borderWidth: 1.5, borderColor: COLORS.walnutBorder, paddingHorizontal: 10, paddingVertical: 8 },
-  nextGoalText: { flex: 1, flexShrink: 1, fontSize: 12, fontWeight: '700', color: COLORS.actionYellow, lineHeight: 16, fontVariant: ['tabular-nums'] },
-  menuRow: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: COLORS.ivoryCard, borderRadius: 12, borderWidth: 2.5, borderBottomWidth: 5, borderColor: INK, paddingVertical: 10, paddingHorizontal: 12 },
-  menuRowLocked: { backgroundColor: COLORS.walnutSurface, borderWidth: 1, borderBottomWidth: 1, borderColor: COLORS.walnutBorder, paddingVertical: 8, paddingHorizontal: 10, gap: 10, opacity: 0.78 },
-  menuIcon: { width: 50, height: 50, borderRadius: 10, borderWidth: 2, borderColor: INK, backgroundColor: COLORS.paperBeige, alignItems: 'center', justifyContent: 'center' },
-  menuIconLocked: { width: 34, height: 34, borderRadius: 8, borderWidth: 1, borderColor: COLORS.walnutBorder, backgroundColor: 'rgba(244, 240, 232, 0.08)' },
-  menuBadge: { position: 'absolute', top: -5, right: -5, width: 14, height: 14, borderRadius: 7, backgroundColor: COLORS.impactRed, borderWidth: 2, borderColor: COLORS.canvasWhite },
-  menuTitle: { fontWeight: '900', fontSize: 17, color: INK, letterSpacing: 1, textTransform: 'uppercase' },
-  menuTitleLocked: { fontSize: 13, color: TONE.onDusk, letterSpacing: 0.8 },
-  menuSub: { fontSize: 12, color: INK, opacity: 0.8, fontVariant: ['tabular-nums'] },
-  menuSubLocked: { fontSize: 11, color: TONE.onDusk, opacity: 0.72, fontVariant: ['tabular-nums'] },
-  menuChevron: { fontSize: 26, fontWeight: '900', color: INK, opacity: 0.5 },
-  lockedFooter: { gap: 6, marginTop: 4 },
-  lockedFooterTitle: { color: TONE.onDusk, opacity: 0.7, fontWeight: '800', fontSize: 10.5, letterSpacing: 1.5, marginTop: 4 },
-  settings: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  settingsBtn: { flex: 1, minHeight: 44, minWidth: 44 },
-  dock: { borderTopWidth: 2, borderTopColor: INK, backgroundColor: COLORS.walnutSurface, paddingTop: 8 },
-  dockBody: { paddingHorizontal: 12, maxWidth: 560, width: '100%', alignSelf: 'center' },
-  dockClose: { position: 'absolute', top: -14, right: 12, zIndex: 2, width: 28, height: 28, borderRadius: 14, borderWidth: 2, borderColor: INK, backgroundColor: COLORS.canvasWhite, alignItems: 'center', justifyContent: 'center' },
+  title: { flex: 1, minWidth: 0, fontWeight: '900', letterSpacing: 0.6, color: INK, fontSize: 15, flexShrink: 1 },
+  treeHeadName: { fontWeight: '900', fontSize: 15, color: INK, flexShrink: 1 },
+  treeHeadSub: { fontSize: 11, fontWeight: '700', color: INK, opacity: 0.65, fontVariant: ['tabular-nums'], flexShrink: 1 },
+  testLoadoutBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: COLORS.paperBeige, borderRadius: 8, borderWidth: 1.5, borderColor: '#C5BCB0', paddingHorizontal: 8, paddingVertical: 5, minHeight: 30 },
+  testLoadoutText: { flexShrink: 1, fontSize: 11, fontWeight: '800', color: INK },
+  headerSettingsBtn: { minWidth: 44, minHeight: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  hubGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 12, paddingTop: 4 },
+  hubTileWrap: { width: '47.8%' },
+  hubTile: { backgroundColor: COLORS.ivoryCard, borderRadius: 14, borderWidth: 2, borderBottomWidth: 4, borderColor: INK, padding: 14, gap: 6, minHeight: 126, justifyContent: 'flex-start' },
+  hubTileLocked: { backgroundColor: COLORS.walnutSurface, borderWidth: 1, borderBottomWidth: 1, borderColor: COLORS.walnutBorder, opacity: 0.78 },
+  styleStoreTile: { backgroundColor: '#FFFDF0' },
+  hubIconPlate: { width: 42, height: 42, borderRadius: 10, backgroundColor: COLORS.paperBeige, alignItems: 'center', justifyContent: 'center', marginBottom: 2 },
+  hubIconPlateLocked: { backgroundColor: 'rgba(244, 240, 232, 0.08)' },
+  styleStoreIconPlate: { backgroundColor: COLORS.actionYellow },
+  menuBadge: { position: 'absolute', top: -4, right: -4, width: 12, height: 12, borderRadius: 6, backgroundColor: COLORS.impactRed, borderWidth: 2, borderColor: COLORS.canvasWhite },
+  hubTitle: { fontWeight: '900', fontSize: 16, color: INK, letterSpacing: 0.3, flexShrink: 1 },
+  hubTitleLocked: { color: TONE.onDusk },
+  hubSub: { fontSize: 12, color: INK, opacity: 0.75, lineHeight: 16, fontVariant: ['tabular-nums'], flexShrink: 1 },
+  hubSubLocked: { color: TONE.onDusk, opacity: 0.7 },
+  dock: {
+    borderTopLeftRadius: 18,
+    borderTopRightRadius: 18,
+    borderTopWidth: 2.5,
+    borderColor: INK,
+    backgroundColor: COLORS.canvasWhite,
+    paddingTop: 6,
+    maxHeight: '50%',
+  },
+  dockTopChrome: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 14,
+    paddingBottom: 4,
+    minHeight: 26,
+  },
+  dockHandle: { width: 36, height: 4, borderRadius: 2, backgroundColor: '#D6CFC4' },
+  dockClose: {
+    position: 'absolute',
+    right: 12,
+    top: -2,
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: COLORS.paperBeige,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   dockCloseText: { fontWeight: '900', color: INK, fontSize: 12 },
-  body: { padding: 12, gap: 10, maxWidth: 560, width: '100%', alignSelf: 'center' },
+  dockScroll: { maxHeight: 356 },
+  dockBody: { paddingHorizontal: 14, paddingBottom: 10, gap: 8, maxWidth: 560, width: '100%', alignSelf: 'center' },
+  body: { paddingHorizontal: 14, paddingTop: 10, gap: 10, maxWidth: 560, width: '100%', alignSelf: 'center' },
   blurb: { color: TONE.onDusk, fontSize: 13, textAlign: 'center', marginVertical: 4 },
-  fighter: { backgroundColor: COLORS.canvasWhite, borderRadius: 12, borderWidth: 2.5, borderBottomWidth: 5, borderColor: INK, padding: 12, gap: 8 },
+  workshopRefundCaption: { color: TONE.onDusk, opacity: 0.72, fontSize: 11.5, fontWeight: '700', textAlign: 'center' },
+  sectionHeadRow: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginTop: 6, marginBottom: 2 },
+  sectionMeta: { color: TONE.onDusk, opacity: 0.75, fontSize: 11.5, fontWeight: '800', fontVariant: ['tabular-nums'] },
+  fighter: { backgroundColor: COLORS.canvasWhite, borderRadius: 14, borderWidth: 2, borderBottomWidth: 4, borderColor: INK, padding: 14, gap: 8 },
   fighterLocked: { backgroundColor: '#EDE6DA', borderColor: '#6B6054' },
   fighterHead: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  fighterNameRow: { flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' },
   cagedThumb: { width: 56, height: 56, borderRadius: 12, backgroundColor: '#D6CEC2', borderWidth: 2, borderColor: INK, alignItems: 'center', justifyContent: 'center', overflow: 'hidden', position: 'relative' },
   cagedLock: { position: 'absolute', bottom: 1, right: 2 },
   cagedTag: { backgroundColor: '#6B6054', borderRadius: 4, paddingHorizontal: 6, paddingVertical: 2 },
-  cagedTagText: { color: COLORS.canvasWhite, fontWeight: '900', fontSize: 9.5, letterSpacing: 0.9 },
-  starNudgePill: { backgroundColor: COLORS.impactRed, borderRadius: 999, borderWidth: 1.5, borderColor: INK, paddingHorizontal: 7, paddingVertical: 1.5 },
-  starNudgeText: { color: COLORS.canvasWhite, fontWeight: '900', fontSize: 9.5, letterSpacing: 0.5, fontVariant: ['tabular-nums'] },
-  portrait: { width: 54, height: 54, borderRadius: 27, borderWidth: 2, borderColor: INK, backgroundColor: COLORS.paperBeige, alignItems: 'center', justifyContent: 'center' },
-  fighterName: { fontWeight: '900', fontSize: 16, color: INK, fontVariant: ['tabular-nums'] },
-  fighterBlurb: { fontSize: 12, color: INK, opacity: 0.8 },
-  usingTag: { backgroundColor: INK, borderRadius: 4, paddingHorizontal: 6, paddingVertical: 2 },
-  usingText: { color: COLORS.canvasWhite, fontWeight: '900', fontSize: 10, letterSpacing: 1 },
-  passives: { gap: 6 },
-  passive: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: COLORS.paperBeige, borderRadius: 8, padding: 8 },
-  passiveName: { fontWeight: '900', fontSize: 13, color: INK },
-  passiveText: { fontSize: 12, color: INK, opacity: 0.85 },
-  treeBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: COLORS.actionYellow, borderRadius: 8, borderWidth: 2, borderBottomWidth: 4, borderColor: INK, paddingHorizontal: 10, paddingVertical: 8 },
-  treeBtnHot: { backgroundColor: '#FFE14D', borderColor: INK, borderWidth: 2.5, borderBottomWidth: 5 },
-  treeBtnText: { fontWeight: '900', fontSize: 13, color: INK, letterSpacing: 1, textTransform: 'uppercase' },
-  treeBtnSub: { flex: 1, textAlign: 'right', fontSize: 11, fontWeight: '700', color: INK, opacity: 0.75, fontVariant: ['tabular-nums'] },
-  treeBtnSubHot: { opacity: 1, fontWeight: '900', color: '#7C2D12' },
-  treeBtnBadge: { backgroundColor: COLORS.impactRed, borderRadius: 999, borderWidth: 1.5, borderColor: INK, paddingHorizontal: 6, paddingVertical: 1 },
-  treeBtnBadgeText: { color: COLORS.canvasWhite, fontWeight: '900', fontSize: 10, fontVariant: ['tabular-nums'] },
-  fighterActionRow: { flexDirection: 'row', alignItems: 'stretch', gap: 8, flexWrap: 'wrap' },
-  styleBtn: { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: COLORS.ivoryCard, borderRadius: 8, borderWidth: 2, borderBottomWidth: 4, borderColor: INK, paddingHorizontal: 10, paddingVertical: 8 },
-  styleBtnText: { fontWeight: '900', fontSize: 12.5, color: INK, letterSpacing: 0.6, textTransform: 'uppercase' },
-  styleStoreRow: { backgroundColor: '#FFFBEB', borderColor: INK },
-  styleStoreIcon: { backgroundColor: COLORS.actionYellow },
-  styleTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' },
-  freePill: { backgroundColor: COLORS.deepOnyx, borderRadius: 999, paddingHorizontal: 6, paddingVertical: 1.5 },
-  freePillText: { fontSize: 9.5, fontWeight: '900', letterSpacing: 0.6, color: COLORS.actionYellow, fontVariant: ['tabular-nums'] },
+  cagedTagText: { color: COLORS.canvasWhite, fontWeight: '900', fontSize: 11, letterSpacing: 0.6 },
+  upgradeIconBox: { width: 44, height: 44, borderRadius: 10, backgroundColor: COLORS.paperBeige, alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
+  fighterName: { fontWeight: '900', fontSize: 16, color: INK, fontVariant: ['tabular-nums'], flexShrink: 1 },
+  fighterTag: { fontSize: 12, fontWeight: '800', color: '#0F766E', flexShrink: 1 },
+  fighterBlurb: { fontSize: 12, color: INK, opacity: 0.78, lineHeight: 16 },
+  usingTag: { backgroundColor: INK, borderRadius: 6, paddingHorizontal: 8, paddingVertical: 3 },
+  usingText: { color: COLORS.canvasWhite, fontWeight: '900', fontSize: 11, letterSpacing: 0.8 },
+  treeBtn: { flexDirection: 'row', alignItems: 'center', gap: 7, backgroundColor: COLORS.actionYellow, borderRadius: 10, borderWidth: 2, borderBottomWidth: 4, borderColor: INK, paddingHorizontal: 12, paddingVertical: 9, minHeight: 42 },
+  treeBtnHot: { backgroundColor: COLORS.actionYellow },
+  treeBtnText: { fontWeight: '900', fontSize: 13.5, color: INK, flexShrink: 1 },
+  treeBtnSpent: { fontSize: 12, fontWeight: '800', color: INK, opacity: 0.72, fontVariant: ['tabular-nums'] },
+  treeBtnBadge: { backgroundColor: COLORS.impactRed, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2 },
+  treeBtnBadgeText: { color: COLORS.canvasWhite, fontWeight: '900', fontSize: 11, fontVariant: ['tabular-nums'] },
+  fighterActionRow: { flexDirection: 'row', alignItems: 'stretch', gap: 8 },
+  styleBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: COLORS.ivoryCard, borderRadius: 10, borderWidth: 2, borderBottomWidth: 4, borderColor: INK, paddingHorizontal: 12, paddingVertical: 9, minHeight: 42 },
+  styleBtnText: { fontWeight: '900', fontSize: 13, color: INK },
   maxed: { fontWeight: '900', color: COLORS.logicTeal, letterSpacing: 1, fontSize: 12 },
   nextTier: { fontSize: 11, color: TONE.upside, fontWeight: '700' },
-  slotLine: { color: TONE.onDusk, fontSize: 12, fontWeight: '700', fontVariant: ['tabular-nums'] },
-  slotRow: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'center', gap: 6, flexWrap: 'wrap' },
-  slot: { width: 42, height: 42, borderRadius: 8, borderWidth: 2, borderStyle: 'dashed', borderColor: COLORS.walnutBorder, alignItems: 'center', justifyContent: 'center', position: 'relative' },
+  slotRow: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'center', gap: 7, flexWrap: 'wrap' },
+  slot: { width: 42, height: 42, borderRadius: 9, borderWidth: 2, borderStyle: 'dashed', borderColor: COLORS.walnutBorder, alignItems: 'center', justifyContent: 'center', position: 'relative' },
   slotSelected: { borderColor: COLORS.actionYellow, borderWidth: 3, backgroundColor: '#FFFBEB' },
   slotLockedGhost: { backgroundColor: 'rgba(244, 240, 232, 0.14)', borderColor: '#8E877D', gap: 1 },
   slotLockedGhostActive: { borderColor: COLORS.actionYellow, backgroundColor: 'rgba(255, 215, 0, 0.18)' },
-  slotLockedLabel: { fontSize: 8.5, fontWeight: '900', color: '#D6D0C4', letterSpacing: 0.4 },
+  slotLockedLabel: { fontSize: 9, fontWeight: '900', color: '#D6D0C4', letterSpacing: 0.4 },
   slotEvoDot: { position: 'absolute', top: -4, right: -4, width: 15, height: 15, borderRadius: 7.5, backgroundColor: '#F3E8FF', borderWidth: 1.5, borderColor: INK, alignItems: 'center', justifyContent: 'center' },
-  slotMilestoneTip: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#FFFBEB', borderRadius: 8, borderWidth: 1.5, borderColor: '#D97706', paddingHorizontal: 10, paddingVertical: 6 },
-  slotMilestoneText: { flex: 1, flexShrink: 1, fontSize: 11.5, fontWeight: '800', color: INK },
-  slotMilestoneBtn: { backgroundColor: COLORS.actionYellow, borderRadius: 6, borderWidth: 1.5, borderColor: INK, paddingHorizontal: 8, paddingVertical: 4 },
-  slotMilestoneBtnText: { fontSize: 11, fontWeight: '900', color: INK },
-  beltSynergyBar: { backgroundColor: COLORS.walnutSurface, borderRadius: 8, borderWidth: 1, borderColor: COLORS.walnutBorder, paddingHorizontal: 8, paddingVertical: 6, gap: 4 },
-  beltSynergyEyebrow: { fontSize: 11, fontWeight: '900', letterSpacing: 1.2, color: COLORS.actionYellow },
-  tileMetaRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  evoPips: { flexDirection: 'row', alignItems: 'center', gap: 2 },
-  evoPipDot: { width: 5.5, height: 5.5, borderRadius: 2.75, backgroundColor: '#DDD6CA', borderWidth: 1, borderColor: '#A8A29E' },
-  evoPipDotOn: { backgroundColor: '#7C3AED', borderColor: INK },
-  evoFilterTileBadge: { flexDirection: 'row', alignItems: 'center', gap: 3, borderRadius: 999, borderWidth: 1, borderColor: INK, backgroundColor: COLORS.logicTeal, paddingHorizontal: 6, paddingVertical: 1, maxWidth: '100%' },
-  evoFilterTileText: { flexShrink: 1, fontSize: 11, fontWeight: '900', color: COLORS.canvasWhite },
+  beltMetaRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap', gap: 8 },
   slotEmpty: { color: COLORS.walnutBorder, fontWeight: '900', fontSize: 18 },
-  slotCount: { color: TONE.onDusk, fontWeight: '900', marginLeft: 4, marginTop: 12, fontVariant: ['tabular-nums'] },
+  slotCount: { color: TONE.onDusk, fontWeight: '900', fontSize: 12, fontVariant: ['tabular-nums'] },
   nudgeRow: { flexDirection: 'row', gap: 3, marginTop: 2 },
   nudgeBtn: { backgroundColor: COLORS.actionYellow, borderRadius: 4, borderWidth: 1.5, borderColor: INK, paddingHorizontal: 5, paddingVertical: 1 },
   nudgeBtnDisabled: { opacity: 0.35 },
   nudgeText: { fontSize: 10, fontWeight: '900', color: INK },
-  understudyWarn: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#FEF3C7', borderRadius: 8, borderWidth: 1.5, borderColor: '#D97706', paddingHorizontal: 10, paddingVertical: 6 },
-  understudyWarnText: { flex: 1, flexShrink: 1, fontSize: 11.5, fontWeight: '800', color: '#92400E' },
-  understudyLink: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#CCFBF1', borderRadius: 8, borderWidth: 1.5, borderColor: '#0F766E', paddingHorizontal: 10, paddingVertical: 5 },
-  understudyLinkText: { flex: 1, flexShrink: 1, fontSize: 11.5, fontWeight: '800', color: '#0F766E' },
-  loadoutTools: { backgroundColor: COLORS.walnutSurface, borderRadius: 10, borderWidth: 1.5, borderColor: COLORS.walnutBorder, padding: 8, gap: 6 },
-  toolRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  autoEquipBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: COLORS.actionYellow, borderRadius: 8, borderWidth: 2, borderBottomWidth: 3, borderColor: INK, paddingHorizontal: 10, paddingVertical: 7 },
-  autoEquipText: { flexShrink: 1, fontSize: 12, fontWeight: '900', color: INK },
-  undoBtn: { backgroundColor: COLORS.ivoryCard, borderRadius: 8, borderWidth: 2, borderColor: INK, paddingHorizontal: 10, paddingVertical: 7 },
-  undoText: { fontSize: 12, fontWeight: '900', color: INK },
-  toolNote: { fontSize: 11, fontWeight: '700', color: COLORS.actionYellow, textAlign: 'center' },
+  toolbarSection: { gap: 6 },
+  armoryToolbar: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  autoEquipChip: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, backgroundColor: COLORS.actionYellow, borderRadius: 9, borderWidth: 2, borderBottomWidth: 3, borderColor: INK, paddingHorizontal: 10, paddingVertical: 7, minHeight: 36 },
+  autoEquipChipText: { flexShrink: 1, fontSize: 12, fontWeight: '900', color: INK },
+  toolbarBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.08)', borderRadius: 9, borderWidth: 1, borderColor: 'rgba(233, 223, 210, 0.28)', paddingHorizontal: 10, paddingVertical: 7, minHeight: 36 },
+  toolbarBtnOn: { backgroundColor: COLORS.ivoryCard, borderColor: INK, borderWidth: 1.5 },
+  toolbarBtnText: { fontSize: 11.5, fontWeight: '800', color: TONE.onDusk, flexShrink: 1 },
+  toolbarBtnTextOn: { color: INK, fontWeight: '900' },
+  toolbarSearchBtn: { width: 36, height: 36, borderRadius: 9, backgroundColor: 'rgba(255,255,255,0.08)', borderWidth: 1, borderColor: 'rgba(233, 223, 210, 0.28)', alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
+  undoStrip: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingHorizontal: 4 },
+  undoBtn: { backgroundColor: COLORS.ivoryCard, borderRadius: 7, borderWidth: 1.5, borderColor: INK, paddingHorizontal: 10, paddingVertical: 4 },
+  undoText: { fontSize: 11.5, fontWeight: '900', color: INK },
+  toolNote: { flex: 1, flexShrink: 1, fontSize: 11.5, fontWeight: '700', color: COLORS.actionYellow },
+  trayCard: { backgroundColor: COLORS.walnutSurface, borderRadius: 10, borderWidth: 1, borderColor: COLORS.walnutBorder, padding: 8, gap: 6 },
   presetRow: { flexDirection: 'row', gap: 6 },
   presetSlot: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 3 },
-  presetLoadBtn: { flex: 1, backgroundColor: COLORS.walnutFrame, borderRadius: 7, borderWidth: 1.5, borderColor: COLORS.walnutBorder, paddingHorizontal: 6, paddingVertical: 5 },
+  presetLoadBtn: { flex: 1, backgroundColor: COLORS.walnutFrame, borderRadius: 7, borderWidth: 1, borderColor: COLORS.walnutBorder, paddingHorizontal: 6, paddingVertical: 5 },
   presetLoadBtnSaved: { backgroundColor: COLORS.ivoryCard, borderColor: INK },
   presetName: { fontSize: 11, fontWeight: '900', color: COLORS.actionYellow },
-  presetMeta: { fontSize: 9.5, fontWeight: '700', color: '#9CA3AF', fontVariant: ['tabular-nums'] },
+  presetMeta: { fontSize: 11, fontWeight: '700', color: '#9CA3AF', fontVariant: ['tabular-nums'] },
   presetSaveBtn: { backgroundColor: COLORS.paperBeige, borderRadius: 6, borderWidth: 1.5, borderColor: INK, paddingHorizontal: 6, paddingVertical: 6 },
-  presetSaveText: { fontSize: 10, fontWeight: '900', color: INK },
-  filterPanel: { backgroundColor: COLORS.ivoryCard, borderRadius: 10, borderWidth: 2, borderColor: INK, padding: 8, gap: 6 },
-  searchRow: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: COLORS.paperBeige, borderRadius: 8, borderWidth: 1.5, borderColor: '#C5BCB0', paddingHorizontal: 8, paddingVertical: 4 },
+  presetSaveText: { fontSize: 11, fontWeight: '900', color: INK },
+  searchTray: { flexDirection: 'row', alignItems: 'center', gap: 7, backgroundColor: COLORS.canvasWhite, borderRadius: 10, borderWidth: 2, borderColor: INK, paddingHorizontal: 10, paddingVertical: 5 },
+  filterPanel: { backgroundColor: COLORS.ivoryCard, borderRadius: 10, borderWidth: 1.5, borderColor: INK, padding: 8, gap: 6 },
   searchInput: { flex: 1, fontSize: 13, fontWeight: '600', color: INK, paddingVertical: 3 },
   clearText: { fontSize: 13, fontWeight: '900', color: INK, paddingHorizontal: 4 },
   chipStrip: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   chipDivider: { width: 1.5, height: 18, backgroundColor: '#D8D0C4', marginHorizontal: 2 },
   filterChip: { flexDirection: 'row', alignItems: 'center', gap: 3, paddingHorizontal: 9, paddingVertical: 4, borderRadius: 999, borderWidth: 1.5, borderColor: INK, backgroundColor: COLORS.paperBeige },
-  fusesBadge: { flexDirection: 'row', alignItems: 'center', gap: 2 },
   filterChipOn: { backgroundColor: COLORS.actionYellow },
   filterChipText: { fontSize: 11, fontWeight: '800', color: INK },
   filterChipTextOn: { fontWeight: '900', color: INK },
   sortChip: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, borderWidth: 1.5, borderColor: '#B8B0A4', backgroundColor: COLORS.canvasWhite },
   sortChipOn: { backgroundColor: COLORS.logicTeal, borderColor: INK },
-  sortChipText: { fontSize: 10.5, fontWeight: '800', color: INK },
+  sortChipText: { fontSize: 11, fontWeight: '800', color: INK },
   sortChipTextOn: { color: COLORS.canvasWhite },
   resortChip: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 999, borderWidth: 1.5, borderColor: INK, backgroundColor: COLORS.tealSurface },
   resortChipText: { fontSize: 11, fontWeight: '900', color: COLORS.canvasWhite },
-  synergyFilterChip: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 999, borderWidth: 1.5, borderColor: '#C5BCB0', backgroundColor: '#FAF7F2' },
-  synergyFilterChipOn: { borderWidth: 2, borderBottomWidth: 3 },
-  synergyFilterChipText: { flexShrink: 1, fontSize: 11, fontWeight: '800', color: INK },
-  synergyFilterChipTextOn: { fontWeight: '900', color: INK },
-  synergyChevron: { fontSize: 11, fontWeight: '900', color: '#78716C' },
-  synergySubRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 5, backgroundColor: COLORS.paperBeige, borderRadius: 8, borderWidth: 1, borderColor: '#D6CFC4', paddingHorizontal: 7, paddingVertical: 5 },
-  synergySubLabel: { fontSize: 11, fontWeight: '900', color: '#57534E', letterSpacing: 0.4, textTransform: 'uppercase' },
-  synergySubChip: { flexDirection: 'row', alignItems: 'center', gap: 3.5, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, borderWidth: 1.5, borderColor: '#C5BCB0', backgroundColor: COLORS.canvasWhite },
-  synergySubChipOn: { borderWidth: 2, borderBottomWidth: 2.5 },
-  synergySubChipAllOn: { backgroundColor: INK, borderColor: INK },
-  synergySubChipText: { fontSize: 11, fontWeight: '800', color: INK },
-  synergySubChipTextOn: { fontWeight: '900', color: INK },
-  synergySubChipTextAllOn: { fontWeight: '900', color: COLORS.canvasWhite },
-  synergyControlsRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6, paddingTop: 2 },
-  synergyControlsCount: { fontSize: 11, fontWeight: '900', color: '#0F766E', marginRight: 'auto' },
-  matchModeToggle: { flexDirection: 'row', alignItems: 'center', borderRadius: 8, borderWidth: 1.5, borderColor: INK, overflow: 'hidden', backgroundColor: COLORS.paperBeige },
-  matchModeBtn: { paddingHorizontal: 8, paddingVertical: 3 },
-  matchModeBtnOn: { backgroundColor: COLORS.logicTeal },
-  matchModeText: { fontSize: 11, fontWeight: '800', color: INK },
-  matchModeTextOn: { color: COLORS.canvasWhite, fontWeight: '900' },
-  synergyClearChip: { paddingHorizontal: 8, paddingVertical: 3.5, borderRadius: 999, borderWidth: 1.5, borderColor: '#B91C1C', backgroundColor: '#FEE2E2' },
-  synergyClearText: { fontSize: 11, fontWeight: '900', color: '#991B1B' },
   emptyFilterWrap: { alignItems: 'center', gap: 8, paddingVertical: 8 },
   emptyResetBtn: { backgroundColor: COLORS.actionYellow, borderRadius: 8, borderWidth: 2, borderBottomWidth: 3, borderColor: INK, paddingHorizontal: 12, paddingVertical: 6 },
   emptyResetText: { fontSize: 12, fontWeight: '900', color: INK },
   fullNote: { color: COLORS.actionYellow, fontSize: 12, fontWeight: '700', textAlign: 'center' },
-  upgrade: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: COLORS.canvasWhite, borderRadius: 12, borderWidth: 2.5, borderBottomWidth: 5, borderColor: INK, padding: 12 },
-  lockedWorkshop: { alignItems: 'center', gap: 8, backgroundColor: COLORS.canvasWhite, borderRadius: 12, borderWidth: 2.5, borderBottomWidth: 5, borderColor: INK, padding: 20, marginTop: 8 },
-  sectionLabel: { color: COLORS.actionYellow, fontWeight: '900', fontSize: 11, letterSpacing: 2, marginTop: 8, marginBottom: 2 },
+  upgrade: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: COLORS.canvasWhite, borderRadius: 12, borderWidth: 2, borderBottomWidth: 4, borderColor: INK, padding: 12 },
+  lockedWorkshop: { alignItems: 'center', gap: 8, backgroundColor: COLORS.canvasWhite, borderRadius: 12, borderWidth: 2, borderBottomWidth: 4, borderColor: INK, padding: 20, marginTop: 8 },
+  sectionLabel: { color: COLORS.actionYellow, fontWeight: '900', fontSize: 11, letterSpacing: 1.8 },
   tierPip: { width: 18, height: 6, borderRadius: 2, backgroundColor: '#E2DBD0' },
   tierPipOn: { backgroundColor: COLORS.logicTeal },
-  armory: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'center' },
-  shelf: { gap: 6, marginTop: 14 },
-  shelfHead: { alignItems: 'center', gap: 1 },
-  shelfTitle: { fontSize: 14, fontWeight: '900', letterSpacing: 1.5, textTransform: 'uppercase', color: COLORS.actionYellow },
-  shelfBlurb: { fontSize: 11, color: TONE.onDusk, opacity: 0.85, textAlign: 'center' },
-  slotWrap: { alignItems: 'center', gap: 1, minHeight: 74, zIndex: 0 },
+  armory: { flexDirection: 'row', flexWrap: 'wrap', gap: 7, justifyContent: 'flex-start' },
+  armoryTileWrap: { width: '31.4%' },
+  shelf: { gap: 6, marginTop: 4 },
+  shelfTitle: { fontSize: 11, fontWeight: '900', letterSpacing: 1.5, textTransform: 'uppercase', color: COLORS.actionYellow, paddingHorizontal: 2 },
+  slotWrap: { alignItems: 'center', gap: 1, zIndex: 0 },
   slotWrapTarget: { zIndex: 10 },
   slotWrapDragging: { zIndex: 20, elevation: 12 },
-  slotNo: { fontSize: 9, fontWeight: '900', color: TONE.onDusk, opacity: 0.8, fontVariant: ['tabular-nums'] },
-  armoryItem: { width: 148, backgroundColor: COLORS.canvasWhite, borderRadius: 10, borderWidth: 2.5, borderColor: TONE.spentEdge, paddingHorizontal: 6, paddingVertical: 8, alignItems: 'center', gap: 2, position: 'relative' },
-  armoryItemEquipped: { backgroundColor: '#FEF3C7', borderColor: INK },
-  armoryItemViewing: { backgroundColor: COLORS.canvasWhite, borderColor: '#0F766E', borderWidth: 3, borderBottomWidth: 5 },
-  armoryItemViewingEquipped: { backgroundColor: COLORS.actionYellow, borderColor: INK, borderWidth: 3, borderBottomWidth: 5 },
-  armoryEquippedBadge: { position: 'absolute', top: -6, right: -4, backgroundColor: '#0F766E', borderRadius: 999, borderWidth: 1.5, borderColor: INK, paddingHorizontal: 6, paddingVertical: 1, zIndex: 2 },
-  armoryEquippedBadgeText: { fontSize: 11, fontWeight: '900', color: COLORS.canvasWhite, letterSpacing: 0.2, fontVariant: ['tabular-nums'] },
-  armoryViewingPill: { marginTop: 2, backgroundColor: '#0F766E', borderRadius: 999, paddingHorizontal: 7, paddingVertical: 1 },
-  armoryViewingPillEquipped: { backgroundColor: INK },
-  armoryViewingPillText: { fontSize: 11, fontWeight: '900', color: COLORS.canvasWhite, letterSpacing: 0.4 },
-  armoryViewingPillTextEquipped: { color: COLORS.actionYellow },
-  dockActionBar: { backgroundColor: COLORS.paperBeige, borderRadius: 10, borderWidth: 2, borderColor: INK, paddingHorizontal: 10, paddingVertical: 7 },
-  dockActionRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' },
-  dockActionStatus: { flex: 1, minWidth: 0, fontSize: 12, fontWeight: '800', color: INK, opacity: 0.82 },
-  dockEquippedPill: { backgroundColor: '#0F766E', borderRadius: 999, borderWidth: 1.5, borderColor: INK, paddingHorizontal: 9, paddingVertical: 3 },
-  dockEquippedPillText: { fontSize: 11, fontWeight: '900', color: COLORS.canvasWhite, letterSpacing: 0.5 },
-  dockEquipBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, minHeight: 36, backgroundColor: COLORS.actionYellow, borderRadius: 8, borderWidth: 2, borderBottomWidth: 4, borderColor: INK, paddingHorizontal: 14, paddingVertical: 5 },
-  dockEquipText: { fontSize: 13, fontWeight: '900', color: INK, letterSpacing: 0.5 },
-  dockUnequipBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', minHeight: 36, backgroundColor: COLORS.canvasWhite, borderRadius: 8, borderWidth: 2, borderBottomWidth: 3, borderColor: '#B91C1C', paddingHorizontal: 12, paddingVertical: 5 },
-  dockUnequipText: { fontSize: 12, fontWeight: '900', color: '#B91C1C' },
-  dockSwapWrap: { gap: 6 },
-  dockSwapTitle: { flex: 1, minWidth: 0, fontSize: 11.5, fontWeight: '800', color: '#92400E', lineHeight: 15 },
-  dockFullBadgeBtn: { backgroundColor: '#FEF3C7', borderRadius: 6, borderWidth: 1.5, borderColor: '#D97706', paddingHorizontal: 8, paddingVertical: 3 },
-  dockFullBadgeText: { fontSize: 11, fontWeight: '900', color: '#92400E' },
-  dockSwapChipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  dockSwapChip: { flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 32, maxWidth: '100%', backgroundColor: COLORS.canvasWhite, borderRadius: 8, borderWidth: 1.5, borderBottomWidth: 3, borderColor: INK, paddingHorizontal: 8, paddingVertical: 4 },
-  dockSwapChipText: { flexShrink: 1, fontSize: 11, fontWeight: '800', color: INK },
-  armoryName: { fontWeight: '900', fontSize: 12.5, color: INK, textAlign: 'center', width: '100%', fontVariant: ['tabular-nums'] },
+  slotNo: { fontSize: 10, fontWeight: '800', color: TONE.onDusk, opacity: 0.72, fontVariant: ['tabular-nums'] },
+  armoryItem: { width: '100%', backgroundColor: COLORS.canvasWhite, borderRadius: 11, borderWidth: 2, borderBottomWidth: 3, borderColor: '#D6CFC4', paddingHorizontal: 6, paddingVertical: 9, alignItems: 'center', gap: 3, position: 'relative' },
+  armoryItemEquipped: { backgroundColor: '#FFF9D6', borderColor: INK },
+  armoryItemViewing: { backgroundColor: COLORS.canvasWhite, borderColor: '#0F766E', borderWidth: 2.5, borderBottomWidth: 4 },
+  armoryItemViewingEquipped: { backgroundColor: COLORS.actionYellow, borderColor: INK, borderWidth: 2.5, borderBottomWidth: 4 },
+  armoryEquippedBadge: { position: 'absolute', top: -6, right: -4, backgroundColor: '#0F766E', borderRadius: 999, paddingHorizontal: 6, paddingVertical: 1, zIndex: 2 },
+  armoryEquippedBadgeText: { fontSize: 11, fontWeight: '900', color: COLORS.canvasWhite, fontVariant: ['tabular-nums'] },
+  armoryViewingDot: { position: 'absolute', top: 6, left: 6, width: 7, height: 7, borderRadius: 3.5, backgroundColor: '#0F766E' },
+  armoryName: { fontWeight: '900', fontSize: 11.5, color: INK, textAlign: 'center', width: '100%', flexShrink: 1 },
+  tileMetaRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4 },
+  armoryLevelText: { fontSize: 11, fontWeight: '700', color: TONE.spent, fontVariant: ['tabular-nums'], flexShrink: 1 },
+  evoPips: { flexDirection: 'row', alignItems: 'center', gap: 2 },
+  evoPipDot: { width: 5.5, height: 5.5, borderRadius: 2.75, backgroundColor: '#DDD6CA' },
+  evoPipDotOn: { backgroundColor: '#7C3AED' },
+  evoFilterTileBadge: { flexDirection: 'row', alignItems: 'center', gap: 2.5, borderRadius: 999, backgroundColor: COLORS.logicTeal, paddingHorizontal: 6, paddingVertical: 1, maxWidth: '100%' },
+  evoFilterTileText: { flexShrink: 1, fontSize: 11, fontWeight: '900', color: COLORS.canvasWhite },
   tuneRow: { flexDirection: 'row', alignItems: 'center', gap: 8, borderTopWidth: 1, borderTopColor: '#E2DBCF', paddingTop: 6, marginTop: 6 },
-  tuneLabel: { fontSize: 11, fontWeight: '800', color: INK },
+  tuneLabel: { fontSize: 11.5, fontWeight: '800', color: INK },
   tuneValue: { fontSize: 14, fontWeight: '900', color: INK, fontVariant: ['tabular-nums'] },
-  tuneMath: { fontSize: 10, fontWeight: '700', color: TONE.spent, fontVariant: ['tabular-nums'] },
+  tuneMath: { fontSize: 11, fontWeight: '700', color: TONE.spent, fontVariant: ['tabular-nums'] },
   tunePip: { width: 8, height: 5, borderRadius: 2, backgroundColor: '#D8D0C4' },
   tierPipAbsent: { opacity: 0.25 },
-  armoryRarity: { fontSize: 9, fontWeight: '900', letterSpacing: 1, textTransform: 'uppercase', fontVariant: ['tabular-nums'] },
-  armoryDesc: { fontSize: 10, color: INK, textAlign: 'center', opacity: 0.8 },
-  refundBanner: { flexDirection: 'row', alignItems: 'center', gap: 10, marginHorizontal: 12, marginBottom: 2, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10, borderWidth: 2, borderColor: INK, backgroundColor: TONE.coinPale, maxWidth: 536, alignSelf: 'center', width: '94%' },
-  refundBannerTitle: { fontWeight: '900', fontSize: 13, color: INK },
-  refundBannerSub: { fontSize: 11, color: INK, opacity: 0.8 },
-  refundAllBtn: { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: COLORS.canvasWhite, borderRadius: 8, borderWidth: 2, borderBottomWidth: 3, borderColor: INK, paddingHorizontal: 10, paddingVertical: 6 },
+  refundBanner: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginHorizontal: 14, marginTop: 8, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 10, backgroundColor: TONE.coinPale, maxWidth: 532, alignSelf: 'center', width: '94%' },
+  refundBannerTitle: { fontWeight: '900', fontSize: 12.5, color: INK, flexShrink: 1 },
+  refundAllBtn: { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: COLORS.canvasWhite, borderRadius: 8, borderWidth: 1.5, borderBottomWidth: 3, borderColor: INK, paddingHorizontal: 10, paddingVertical: 5 },
   refundAllText: { fontWeight: '900', fontSize: 12, color: INK, fontVariant: ['tabular-nums'] },
   refundChip: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: COLORS.canvasWhite, borderRadius: 6, borderWidth: 1.5, borderColor: INK, paddingHorizontal: 7, paddingVertical: 4 },
   refundChipText: { fontSize: 11, fontWeight: '800', color: INK, fontVariant: ['tabular-nums'] },
   returnBar: { padding: 12, backgroundColor: COLORS.paperBeige, borderTopWidth: 2, borderTopColor: INK },
-  keyReadyBanner: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: TONE.coinPale, borderRadius: 12, borderWidth: 2.5, borderBottomWidth: 5, borderColor: INK, padding: 12 },
+  keyReadyBanner: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: TONE.coinPale, borderRadius: 12, borderWidth: 2, borderBottomWidth: 4, borderColor: INK, padding: 12 },
   keyReadyTitle: { fontWeight: '900', fontSize: 14, color: INK },
   keyReadySub: { fontSize: 12, fontWeight: '600', color: INK, opacity: 0.85 },
 });

@@ -7,7 +7,7 @@
  * climber, rotating Daily Mutator spotlight, and streak tracking).
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Icon from '@/components/Icon';
 import { copyToClipboard } from '@/utils/clipboard';
@@ -30,7 +30,7 @@ import { MAX_ASCENSION } from '../data/ascensions';
 import { dailyMutatorModifiers } from '../data/dailyModifiers';
 import { formatAscensionDescription } from '../data/displayCopy';
 import { STARTER_KITS } from '../data/encounters';
-import { SpotlightHelpButton, SpotlightTarget } from '@/spotlight';
+import { SpotlightTarget } from '@/spotlight';
 import { useAutoSpotlight } from '../hooks/useAutoSpotlight';
 import { MAX_SUMMIT_WEAPONS, type CreateSpireRunOptions } from '../engine/runState';
 import type { SpireMeta, SpireRun } from '../types';
@@ -189,6 +189,33 @@ const SpireSetup: React.FC<SpireSetupProps> = ({
     dismissWhenDisabled: !showSetupHelp,
   });
 
+  const selectSoloStandard = () => {
+    if (climbMode === 'solo' && tab === 'standard') return;
+    sfx('click');
+    setClimbMode('solo');
+    setTab('standard');
+  };
+
+  const selectDaily = () => {
+    if (climbMode === 'solo' && tab === 'daily') return;
+    sfx('click');
+    setClimbMode('solo');
+    setTab('daily');
+  };
+
+  const selectCoop = () => {
+    if (climbMode === 'coop') return;
+    sfx('click');
+    setClimbMode('coop');
+    if (!coopLobbyProps?.roomCode) {
+      coopLobbyProps?.onSelectFighter(fighter);
+    }
+  };
+
+  const isSoloStandard = climbMode === 'solo' && tab === 'standard';
+  const isDaily = climbMode === 'solo' && tab === 'daily';
+  const isCoop = climbMode === 'coop';
+
   return (
     <View style={[st.root, { paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right }]} testID="spire-setup">
       <View style={st.topBar}>
@@ -197,17 +224,14 @@ const SpireSetup: React.FC<SpireSetupProps> = ({
           small
           onPress={() => { sfx('click'); spotlight?.dismissTransient(); onExit(); }}
           style={st.backBtn}
+          hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
           accessibilityLabel="Back to main menu"
         >
           <Icon name="ui/back-arrow" size={18} color={INK} noShadow />
         </SpireTactilePressable>
         <View style={{ flex: 1, minWidth: 0 }}>
           <Text style={st.headerTitle} numberOfLines={1}>STARFALL SUMMIT</Text>
-          <Text style={st.headerSub} numberOfLines={1}>Summit &amp; Endless Climb</Text>
         </View>
-        {showSetupHelp && (
-          <SpotlightHelpButton tourId="spire_setup_intro" compact testID="spire-setup-help-btn" />
-        )}
         {onOpenLeaderboard ? (
           <SpireTactilePressable
             testID="spire-setup-leaderboard-btn"
@@ -224,50 +248,67 @@ const SpireSetup: React.FC<SpireSetupProps> = ({
               );
             }}
             style={st.trophyPillBtn}
+            hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
             accessibilityRole="button"
             accessibilityLabel="Open Starfall Summit Leaderboard"
           >
-            <Icon name="lorc/trophy" size={14} color={INK} noShadow />
+            <Icon name="lorc/trophy" size={14} color={TONE.coin} noShadow />
             <Text style={st.trophyText}>Ranks</Text>
           </SpireTactilePressable>
         ) : (
           <View style={st.trophyPill}>
-            <Icon name="lorc/trophy" size={14} color={TONE.coin} />
+            <Icon name="lorc/trophy" size={14} color={TONE.coin} noShadow />
             <Text style={st.trophyText}>{meta.victories}</Text>
           </View>
         )}
       </View>
 
       <ScrollView ref={setupScrollRef} contentContainerStyle={st.body}>
-        {/* Party Mode Segmented Toggle: Solo Climb | 2P Co-Op Duo */}
+        {/* Unified 3-Way Segmented Mode Toggle: Solo | Daily | Co-Op */}
         <View style={st.partyToggleRow} testID="spire-party-toggle">
+          <Pressable
+            testID="spire-tab-standard"
+            onPress={selectSoloStandard}
+            style={st.segmentWrap}
+          >
+            <SpireTactilePressable
+              testID="spire-mode-solo"
+              small
+              accessibilityRole="button"
+              accessibilityState={{ selected: isSoloStandard }}
+              onPress={selectSoloStandard}
+              style={[st.partyBtn, isSoloStandard && st.partyBtnActive]}
+            >
+              <Icon name="lorc/mountaintop" size={14} color={isSoloStandard ? INK : TONE.onDusk} noShadow />
+              <Text style={[st.partyText, isSoloStandard && st.partyTextActive]} numberOfLines={1}>Solo</Text>
+            </SpireTactilePressable>
+          </Pressable>
           <SpireTactilePressable
-            testID="spire-mode-solo"
+            testID="spire-tab-daily"
             small
             accessibilityRole="button"
-            accessibilityState={{ selected: climbMode === 'solo' }}
-            onPress={() => { sfx('click'); setClimbMode('solo'); }}
-            style={[st.partyBtn, climbMode === 'solo' && st.partyBtnActive]}
+            accessibilityState={{ selected: isDaily }}
+            onPress={selectDaily}
+            style={[st.partyBtn, isDaily && st.partyBtnActive]}
           >
-            <Icon name="lorc/mountaintop" size={15} color={climbMode === 'solo' ? INK : TONE.onDusk} />
-            <Text style={[st.partyText, climbMode === 'solo' && st.partyTextActive]}>SOLO CLIMB</Text>
+            <Icon name="lorc/rainbow-star" size={14} color={isDaily ? INK : COLORS.actionYellow} noShadow />
+            <Text style={[st.partyText, isDaily && st.partyTextActive]} numberOfLines={1}>Daily</Text>
+            {dailyClearedToday && (
+              <View style={st.clearedDot}>
+                <Text style={st.clearedDotText}>✓</Text>
+              </View>
+            )}
           </SpireTactilePressable>
           <SpireTactilePressable
             testID="spire-mode-coop"
             small
             accessibilityRole="button"
-            accessibilityState={{ selected: climbMode === 'coop' }}
-            onPress={() => {
-              sfx('click');
-              setClimbMode('coop');
-              if (!coopLobbyProps?.roomCode) {
-                coopLobbyProps?.onSelectFighter(fighter);
-              }
-            }}
-            style={[st.partyBtn, climbMode === 'coop' && st.partyBtnCoopActive]}
+            accessibilityState={{ selected: isCoop }}
+            onPress={selectCoop}
+            style={[st.partyBtn, isCoop && st.partyBtnCoopActive]}
           >
-            <Icon name="lorc/two-shadows" size={15} color={climbMode === 'coop' ? COLORS.canvasWhite : COLORS.actionYellow} />
-            <Text style={[st.partyText, climbMode === 'coop' && st.partyTextCoopActive]}>CO-OP (2–4P)</Text>
+            <Icon name="lorc/two-shadows" size={14} color={isCoop ? COLORS.canvasWhite : COLORS.actionYellow} noShadow />
+            <Text style={[st.partyText, isCoop && st.partyTextCoopActive]} numberOfLines={1}>Co-Op</Text>
           </SpireTactilePressable>
         </View>
 
@@ -306,7 +347,7 @@ const SpireSetup: React.FC<SpireSetupProps> = ({
         {/* Shared Seed Deep-Link Banner */}
         {hasSharedLaunch && (
           <View style={st.sharedBanner} testID="spire-shared-banner">
-            <Icon name="delapouite/sparkles" size={15} color={COLORS.deepOnyx} />
+            <Icon name="delapouite/sparkles" size={15} color={COLORS.deepOnyx} noShadow />
             <Text style={st.sharedBannerText}>
               {tab === 'daily'
                 ? `Loaded Daily Summit · ${dailyConfig.dateKey}`
@@ -331,7 +372,7 @@ const SpireSetup: React.FC<SpireSetupProps> = ({
                   {activeRun.fighter} · {activeRun.endless ? `Endless Act ${activeRun.act}` : `Act ${activeRun.act}`} · Floor {activeRun.floor}
                 </Text>
                 <Text style={st.resumeSub}>
-                  ♥ {activeRun.hearts}/{activeRun.maxHearts} · {activeRun.coins}¢ · {activeRun.weapons.length}/{MAX_SUMMIT_WEAPONS} weapons · Ascension {activeRun.ascension}
+                  ♥ {activeRun.hearts}/{activeRun.maxHearts} · {activeRun.coins}¢ · {activeRun.weapons.length}/{MAX_SUMMIT_WEAPONS} weapons · Asc {activeRun.ascension}
                 </Text>
               </View>
             </View>
@@ -372,37 +413,6 @@ const SpireSetup: React.FC<SpireSetupProps> = ({
           </PopIn>
         )}
 
-        {/* Mode Switcher: Standard Climb | Daily Climb */}
-        <View style={st.tabRow}>
-          <SpireTactilePressable
-            testID="spire-tab-standard"
-            small
-            accessibilityRole="button"
-            accessibilityState={{ selected: tab === 'standard' }}
-            onPress={() => { sfx('click'); setTab('standard'); }}
-            style={[st.tabBtn, tab === 'standard' && st.tabBtnActive]}
-          >
-            <Icon name="lorc/mountaintop" size={15} color={tab === 'standard' ? INK : TONE.onDusk} />
-            <Text style={[st.tabText, tab === 'standard' && st.tabTextActive]}>STANDARD CLIMB</Text>
-          </SpireTactilePressable>
-          <SpireTactilePressable
-            testID="spire-tab-daily"
-            small
-            accessibilityRole="button"
-            accessibilityState={{ selected: tab === 'daily' }}
-            onPress={() => { sfx('click'); setTab('daily'); }}
-            style={[st.tabBtn, tab === 'daily' && st.tabBtnActive]}
-          >
-            <Icon name="lorc/rainbow-star" size={15} color={tab === 'daily' ? INK : COLORS.actionYellow} />
-            <Text style={[st.tabText, tab === 'daily' && st.tabTextActive]}>DAILY CLIMB</Text>
-            {dailyClearedToday && (
-              <View style={st.clearedDot}>
-                <Text style={st.clearedDotText}>✓</Text>
-              </View>
-            )}
-          </SpireTactilePressable>
-        </View>
-
         <SpireCrossfadeSwap swapKey={tab}>
           {tab === 'standard' ? (
             <View style={{ gap: 12 }}>
@@ -425,35 +435,38 @@ const SpireSetup: React.FC<SpireSetupProps> = ({
                 )}
               />
 
-              {/* Ascension Selector */}
-              <Text style={st.section}>ASCENSION LEVEL</Text>
+              {/* Compact Ascension Selector */}
               <View style={st.ascCard}>
                 <View style={st.ascRow}>
                   <SpireTactilePressable
                     testID="spire-asc-down"
                     small
                     disabled={ascension <= 0}
+                    hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
                     onPress={() => { sfx('click'); setAscension(a => Math.max(0, a - 1)); }}
                     style={[st.stepBtn, ascension <= 0 && { opacity: 0.35 }]}
+                    accessibilityLabel="Decrease ascension level"
                   >
                     <Text style={st.stepText}>−</Text>
                   </SpireTactilePressable>
-                  <View style={{ flex: 1, alignItems: 'center' }}>
+                  <View style={{ flex: 1, alignItems: 'center', minWidth: 0 }}>
                     <SpireStatPop value={ascension}>
                       <Text testID="spire-asc-value" style={st.ascTitle}>
                         ASCENSION {ascension}
                       </Text>
                     </SpireStatPop>
-                    <Text style={st.ascUnlockHint}>
-                      Unlocked up to Ascension {maxSelectableAsc} · Tiers stack cumulatively
+                    <Text style={st.ascUnlockHint} numberOfLines={1}>
+                      Unlocked up to A{maxSelectableAsc} · Tiers stack
                     </Text>
                   </View>
                   <SpireTactilePressable
                     testID="spire-asc-up"
                     small
                     disabled={ascension >= maxSelectableAsc}
+                    hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
                     onPress={() => { sfx('click'); setAscension(a => Math.min(maxSelectableAsc, a + 1)); }}
                     style={[st.stepBtn, ascension >= maxSelectableAsc && { opacity: 0.35 }]}
+                    accessibilityLabel="Increase ascension level"
                   >
                     <Text style={st.stepText}>+</Text>
                   </SpireTactilePressable>
@@ -465,7 +478,7 @@ const SpireSetup: React.FC<SpireSetupProps> = ({
                     </Text>
                     {ascension > 1 && (
                       <Text style={st.ascStackNote} testID="spire-asc-stack-note">
-                        Cumulative: Ascensions 1–{ascension} all stack together.
+                        Ascensions 1–{ascension} all stack together.
                       </Text>
                     )}
                   </View>
@@ -508,7 +521,7 @@ const SpireSetup: React.FC<SpireSetupProps> = ({
                         onPress={handleCopySeedLink}
                         style={st.rerollSeedBtn}
                       >
-                        <Icon name="lorc/scroll-unfurled" size={13} color={INK} />
+                        <Icon name="lorc/scroll-unfurled" size={13} color={INK} noShadow />
                         <Text style={st.rerollSeedText}>{copiedLink ? 'Link Copied ✓' : 'Share Seed'}</Text>
                       </SpireTactilePressable>
                       <SpireTactilePressable
@@ -517,7 +530,7 @@ const SpireSetup: React.FC<SpireSetupProps> = ({
                         onPress={() => { sfx('click'); setSeed(randomSeed()); }}
                         style={st.rerollSeedBtn}
                       >
-                        <Icon name="lorc/cycle" size={13} color={INK} />
+                        <Icon name="lorc/cycle" size={13} color={INK} noShadow />
                         <Text style={st.rerollSeedText}>New Seed</Text>
                       </SpireTactilePressable>
                     </View>
@@ -533,26 +546,23 @@ const SpireSetup: React.FC<SpireSetupProps> = ({
                   <View style={st.dailyDateBadge}>
                     <Text style={st.dailyDateText}>{dailyConfig.dateKey}</Text>
                   </View>
-                  <View style={[st.dailyStatusBadge, dailyClearedToday && st.dailyStatusCleared]}>
-                    <Text style={[st.dailyStatusText, dailyClearedToday && st.dailyStatusTextCleared]}>
-                      {dailyClearedToday ? 'CLEARED TODAY ✓' : 'UNPLAYED TODAY'}
-                    </Text>
-                  </View>
+                  <Text style={[st.dailyStatusText, dailyClearedToday && st.dailyStatusTextCleared]}>
+                    {dailyClearedToday ? 'CLEARED TODAY ✓' : `Seed #${dailyConfig.seed} · A0`}
+                  </Text>
                 </View>
 
                 <Text style={st.dailyHeadline}>Same Cards for Everyone Today</Text>
-                <Text style={st.dailySeedSub}>Daily Seed #{dailyConfig.seed} · Ascension 0</Text>
 
                 {/* Daily Mutator Spotlight */}
                 <View
-                  style={[st.mutatorBox, { borderColor: dailyConfig.mutator.accentColor }]}
+                  style={st.mutatorBox}
                   testID="spire-daily-mutator"
                 >
-                  <View style={[st.mutatorIcon, { borderColor: dailyConfig.mutator.accentColor }]}>
-                    <Icon name={dailyConfig.mutator.icon} size={24} color={dailyConfig.mutator.accentColor} />
+                  <View style={[st.mutatorIcon, { backgroundColor: `${dailyConfig.mutator.accentColor}1A` }]}>
+                    <Icon name={dailyConfig.mutator.icon} size={22} color={dailyConfig.mutator.accentColor} noShadow />
                   </View>
                   <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-                    <Text style={st.mutatorEyebrow}>TODAY&apos;S DAILY MUTATOR</Text>
+                    <Text style={st.mutatorEyebrow}>TODAY&apos;S MUTATOR</Text>
                     <Text style={st.mutatorName}>{dailyConfig.mutator.name}</Text>
                     <Text style={st.mutatorDesc}>{dailyConfig.mutator.description}</Text>
                   </View>
@@ -560,50 +570,40 @@ const SpireSetup: React.FC<SpireSetupProps> = ({
 
                 {/* Daily Fighter Showcase */}
                 <View style={st.dailyFighterBox}>
-                  <FighterAvatar character={dailyConfig.fighter} size={46} mood="anticipation" framed />
+                  <FighterAvatar character={dailyConfig.fighter} size={44} mood="anticipation" framed />
                   <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
                     <View style={st.kitTop}>
-                      <Text style={st.mutatorEyebrow}>TODAY&apos;S FEATURED CLIMBER</Text>
+                      <Text style={st.kitTitle} numberOfLines={1}>{dailyConfig.fighter}</Text>
                       <View style={st.kitStats} testID="spire-daily-fighter-stats">
                         <Heart size={12} />
                         <Text style={st.kitStatText}>{dailyStartHearts}</Text>
-                        <Icon name="lorc/crown-coin" size={12} color={TONE.coinBright} />
+                        <Icon name="lorc/crown-coin" size={12} color={TONE.coinBright} noShadow />
                         <Text style={st.kitStatText}>{dailyStartCoins}¢</Text>
                       </View>
                     </View>
-                    <Text style={st.kitTitle}>{dailyConfig.fighter}</Text>
-                    <Text style={st.kitBlurb}>{kit.tagline}</Text>
+                    <Text style={st.kitBlurb} numberOfLines={2}>{kit.tagline}</Text>
                   </View>
                 </View>
 
-                <FighterPassivesList fighter={dailyConfig.fighter} compact />
+                <FighterPassivesList fighter={dailyConfig.fighter} compact style={st.dailyFlatSection} />
 
-                <View style={st.starterRow}>
-                  {w1 ? (
-                    <View key={w1.id} style={st.starterChip}>
-                      <WeaponAvatar weapon={w1} size={24} />
-                      <View style={{ flex: 1, minWidth: 0 }}>
-                        <Text style={st.starterName} numberOfLines={1}>{w1.name}</Text>
-                        <Text style={st.starterDesc} numberOfLines={2}>{w1.shortDescription}</Text>
-                      </View>
+                {w1 ? (
+                  <View style={st.starterChip}>
+                    <WeaponAvatar weapon={w1} size={26} />
+                    <View style={{ flex: 1, minWidth: 0 }}>
+                      <Text style={st.starterName} numberOfLines={1}>{w1.name}</Text>
+                      <Text style={st.starterDesc} numberOfLines={2}>{w1.shortDescription}</Text>
                     </View>
-                  ) : null}
-                </View>
-
-                <View style={st.summitBonusRow}>
-                  <Icon name="lorc/crystal-shine" size={13} color={TONE.evoReady} noShadow />
-                  <Text style={st.summitBonusText}>
-                    Elite victories awaken 1 of 3 Weapon Evolutions · Evolution Lab Tier 1 (+2s duration) active.
-                  </Text>
-                </View>
+                  </View>
+                ) : null}
 
                 {/* Daily Streak & Records */}
                 <View style={st.statsStrip}>
                   <StatBox label="STREAK" value={String(meta.dailyStreak ?? 0)} />
-                  <StatBox label="BEST STREAK" value={String(meta.bestDailyStreak ?? 0)} />
+                  <StatBox label="BEST" value={String(meta.bestDailyStreak ?? 0)} />
                   <StatBox label="CLEARS" value={String(meta.completedDailyDates?.length ?? 0)} />
                   <StatBox
-                    label="TODAY BEST"
+                    label="TODAY"
                     value={dailyBestToday > 0 ? dailyBestToday.toLocaleString() : '—'}
                   />
                 </View>
@@ -673,87 +673,236 @@ const StatBox: React.FC<{ label: string; value: string }> = ({ label, value }) =
 
 const st = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#2B2118' },
-  topBar: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingVertical: 10, backgroundColor: COLORS.canvasWhite, borderBottomWidth: 2, borderBottomColor: INK },
-  backBtn: { width: 36, height: 36, borderRadius: 18, borderWidth: 2, borderColor: INK, backgroundColor: COLORS.paperBeige, alignItems: 'center', justifyContent: 'center' },
-  headerTitle: { fontSize: 16, fontWeight: '900', color: INK, letterSpacing: 0.8 },
-  headerSub: { fontSize: 11, fontWeight: '700', color: TONE.spent },
-  trophyPill: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: TONE.coinPale, borderWidth: 2, borderColor: INK, borderRadius: 999, paddingHorizontal: 9, paddingVertical: 4 },
-  trophyPillBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: COLORS.actionYellow, borderWidth: 2, borderBottomWidth: 3, borderColor: INK, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 5 },
+  topBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    backgroundColor: COLORS.canvasWhite,
+    borderBottomWidth: 2,
+    borderBottomColor: INK,
+  },
+  backBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    borderWidth: 1.5,
+    borderColor: '#C9C2B8',
+    backgroundColor: COLORS.paperBeige,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  headerTitle: { fontSize: 16, fontWeight: '900', color: INK, letterSpacing: 0.9 },
+  trophyPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: COLORS.paperBeige,
+    borderRadius: 999,
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+  },
+  trophyPillBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: COLORS.paperBeige,
+    borderWidth: 1.5,
+    borderBottomWidth: 2.5,
+    borderColor: '#B8AEA2',
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+  },
   trophyText: { fontSize: 12, fontWeight: '900', color: INK, fontVariant: ['tabular-nums'] },
-  body: { padding: 14, gap: 12, maxWidth: 540, width: '100%', alignSelf: 'center' },
-  sharedBanner: { flexDirection: 'row', alignItems: 'center', gap: 7, backgroundColor: COLORS.actionYellow, borderRadius: 9, borderWidth: 2, borderColor: INK, paddingHorizontal: 10, paddingVertical: 7 },
-  sharedBannerText: { flex: 1, fontSize: 11.5, fontWeight: '900', color: INK },
-  resumeCard: { backgroundColor: COLORS.canvasWhite, borderRadius: 12, borderWidth: 3, borderBottomWidth: 6, borderColor: INK, padding: 12, gap: 10 },
+  body: { padding: 14, gap: 12, maxWidth: 540, width: '100%', alignSelf: 'center', paddingBottom: 24 },
+  sharedBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    backgroundColor: COLORS.actionYellow,
+    borderRadius: 10,
+    borderWidth: 1.5,
+    borderColor: INK,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+  },
+  sharedBannerText: { flex: 1, fontSize: 12, fontWeight: '900', color: INK },
+  resumeCard: {
+    backgroundColor: COLORS.canvasWhite,
+    borderRadius: 14,
+    borderWidth: 2,
+    borderBottomWidth: 4,
+    borderColor: INK,
+    padding: 12,
+    gap: 10,
+  },
   resumeHead: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   resumeTitle: { fontSize: 15, fontWeight: '900', color: INK, marginTop: 2 },
-  resumeSub: { fontSize: 12, fontWeight: '700', color: TONE.spent },
+  resumeSub: { fontSize: 12, fontWeight: '700', color: TONE.spent, fontVariant: ['tabular-nums'] },
   resumeBtns: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   confirmDangerBtn: { flex: 1, backgroundColor: '#B91C1C', borderColor: '#7F1D1D' },
-  partyToggleRow: { flexDirection: 'row', gap: 8, backgroundColor: '#231A13', padding: 4, borderRadius: 12, borderWidth: 2, borderColor: '#6B5A49' },
-  partyBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, borderRadius: 8, paddingVertical: 8, paddingHorizontal: 8 },
-  partyBtnActive: { backgroundColor: COLORS.canvasWhite, borderWidth: 2, borderBottomWidth: 3, borderColor: INK },
-  partyBtnCoopActive: { backgroundColor: '#0F766E', borderWidth: 2, borderBottomWidth: 3, borderColor: INK },
-  partyText: { fontSize: 11.5, fontWeight: '900', color: TONE.onDusk, letterSpacing: 0.7 },
+  partyToggleRow: {
+    flexDirection: 'row',
+    gap: 4,
+    backgroundColor: '#201710',
+    padding: 4,
+    borderRadius: 12,
+    borderWidth: 1.5,
+    borderColor: '#564739',
+  },
+  segmentWrap: { flex: 1 },
+  partyBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+    borderRadius: 8,
+    paddingVertical: 8,
+    paddingHorizontal: 6,
+    minHeight: 36,
+  },
+  partyBtnActive: {
+    backgroundColor: COLORS.canvasWhite,
+    borderWidth: 1.5,
+    borderBottomWidth: 3,
+    borderColor: INK,
+  },
+  partyBtnCoopActive: {
+    backgroundColor: '#0F766E',
+    borderWidth: 1.5,
+    borderBottomWidth: 3,
+    borderColor: INK,
+  },
+  partyText: { flexShrink: 1, fontSize: 12, fontWeight: '900', color: TONE.onDusk, letterSpacing: 0.4 },
   partyTextActive: { color: INK },
   partyTextCoopActive: { color: COLORS.canvasWhite },
-  tabRow: { flexDirection: 'row', gap: 8 },
-  tabBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: '#3A2D21', borderRadius: 10, borderWidth: 2, borderColor: '#6B5A49', paddingVertical: 9, paddingHorizontal: 8 },
-  tabBtnActive: { backgroundColor: COLORS.actionYellow, borderColor: INK, borderBottomWidth: 4 },
-  tabText: { fontSize: 11.5, fontWeight: '900', color: TONE.onDusk, letterSpacing: 0.7 },
-  tabTextActive: { color: INK },
-  clearedDot: { width: 16, height: 16, borderRadius: 8, backgroundColor: '#0F766E', alignItems: 'center', justifyContent: 'center' },
-  clearedDotText: { fontSize: 10, fontWeight: '900', color: COLORS.canvasWhite },
-  section: { fontSize: 11, fontWeight: '900', letterSpacing: 1.8, color: COLORS.actionYellow, marginTop: 2 },
-  footer: { paddingHorizontal: 14, paddingTop: 10, backgroundColor: '#3A2D21', borderTopWidth: 2, borderTopColor: INK },
+  clearedDot: {
+    width: 15,
+    height: 15,
+    borderRadius: 8,
+    backgroundColor: '#0F766E',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  clearedDotText: { fontSize: 9.5, fontWeight: '900', color: COLORS.canvasWhite },
+  footer: {
+    paddingHorizontal: 16,
+    paddingTop: 10,
+    backgroundColor: '#362A20',
+    borderTopWidth: 2,
+    borderTopColor: INK,
+  },
   kitTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  kitTitle: { fontSize: 17, fontWeight: '900', color: INK },
+  kitTitle: { flexShrink: 1, fontSize: 16, fontWeight: '900', color: INK },
   kitStats: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  kitStatText: { fontSize: 13, fontWeight: '900', color: INK, marginRight: 4, fontVariant: ['tabular-nums'] },
-  kitBlurb: { fontSize: 12, lineHeight: 17, color: INK, opacity: 0.85 },
-  starterRow: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
-  starterChip: { flex: 1, minWidth: 132, flexDirection: 'row', alignItems: 'center', gap: 7, backgroundColor: COLORS.paperBeige, borderRadius: 8, borderWidth: 1.5, borderColor: INK, padding: 7 },
-  starterName: { fontSize: 12, fontWeight: '900', color: INK },
-  starterDesc: { fontSize: 10, color: INK, opacity: 0.8, lineHeight: 13 },
-  summitBonusRow: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#F5F3FF', borderRadius: 8, borderWidth: 1.5, borderColor: '#C4B5FD', paddingHorizontal: 8, paddingVertical: 6 },
-  summitBonusText: { flex: 1, fontSize: 10.5, fontWeight: '800', color: '#4C1D95', lineHeight: 14 },
-  ascCard: { backgroundColor: COLORS.canvasWhite, borderRadius: 12, borderWidth: 2.5, borderBottomWidth: 5, borderColor: INK, padding: 12, gap: 8 },
+  kitStatText: { fontSize: 12.5, fontWeight: '900', color: INK, marginRight: 4, fontVariant: ['tabular-nums'] },
+  kitBlurb: { fontSize: 12, lineHeight: 16, color: INK, opacity: 0.82 },
+  dailyFlatSection: { backgroundColor: COLORS.paperBeige, borderWidth: 0, borderRadius: 8 },
+  starterChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: COLORS.paperBeige,
+    borderRadius: 8,
+    paddingHorizontal: 9,
+    paddingVertical: 7,
+  },
+  starterName: { fontSize: 12.5, fontWeight: '900', color: INK },
+  starterDesc: { fontSize: 11.5, color: INK, opacity: 0.8, lineHeight: 15 },
+  ascCard: {
+    backgroundColor: COLORS.canvasWhite,
+    borderRadius: 14,
+    borderWidth: 2,
+    borderBottomWidth: 4,
+    borderColor: INK,
+    padding: 12,
+    gap: 8,
+  },
   ascRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  stepBtn: { width: 38, height: 38, borderRadius: 8, borderWidth: 2, borderBottomWidth: 4, borderColor: INK, backgroundColor: COLORS.actionYellow, alignItems: 'center', justifyContent: 'center' },
-  stepText: { fontSize: 22, fontWeight: '900', color: INK, lineHeight: 24 },
-  ascTitle: { fontSize: 16, fontWeight: '900', color: INK, letterSpacing: 1, fontVariant: ['tabular-nums'] },
-  ascUnlockHint: { fontSize: 10, fontWeight: '700', color: TONE.spent, textAlign: 'center' },
-  ascDescWrap: { backgroundColor: TONE.coinPale, borderRadius: 6, borderWidth: 1.5, borderColor: '#E5D5A3', padding: 7, gap: 3 },
+  stepBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 8,
+    borderWidth: 1.5,
+    borderBottomWidth: 3,
+    borderColor: INK,
+    backgroundColor: COLORS.paperBeige,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  stepText: { fontSize: 20, fontWeight: '900', color: INK, lineHeight: 22 },
+  ascTitle: { fontSize: 15, fontWeight: '900', color: INK, letterSpacing: 0.8, fontVariant: ['tabular-nums'] },
+  ascUnlockHint: { fontSize: 11, fontWeight: '700', color: TONE.spent, textAlign: 'center', fontVariant: ['tabular-nums'] },
+  ascDescWrap: { backgroundColor: COLORS.paperBeige, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 6, gap: 2 },
   ascDesc: { fontSize: 12, fontWeight: '700', color: INK, textAlign: 'center' },
-  ascStackNote: { fontSize: 10.5, fontWeight: '800', color: '#92400E', textAlign: 'center' },
+  ascStackNote: { fontSize: 11, fontWeight: '800', color: '#92400E', textAlign: 'center' },
   statsStrip: { flexDirection: 'row', gap: 6 },
-  statBox: { flex: 1, backgroundColor: '#3A2D21', borderRadius: 8, borderWidth: 1.5, borderColor: '#6B5A49', paddingVertical: 8, alignItems: 'center' },
+  statBox: { flex: 1, backgroundColor: '#382C21', borderRadius: 10, paddingVertical: 8, paddingHorizontal: 4, alignItems: 'center', gap: 2 },
   statVal: { fontSize: 15, fontWeight: '900', color: COLORS.actionYellow, fontVariant: ['tabular-nums'] },
-  statLabel: { fontSize: 9, fontWeight: '800', color: TONE.onDusk, letterSpacing: 0.8 },
+  statLabel: { fontSize: 10.5, fontWeight: '800', color: TONE.onDusk, opacity: 0.82, letterSpacing: 0.5 },
   seedWrap: { gap: 6 },
-  seedToggle: { alignSelf: 'center', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 6, borderWidth: 1, borderColor: '#6B5A49', backgroundColor: '#3A2D21' },
-  seedToggleText: { fontSize: 11, fontWeight: '800', color: TONE.onDusk, opacity: 0.9 },
+  seedToggle: { alignSelf: 'center', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8, backgroundColor: '#382C21' },
+  seedToggleText: { fontSize: 11.5, fontWeight: '800', color: TONE.onDusk, opacity: 0.9 },
   seedRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, paddingHorizontal: 4 },
-  seedText: { fontSize: 11, fontWeight: '700', color: TONE.onDusk, opacity: 0.85, fontVariant: ['tabular-nums'] },
+  seedText: { fontSize: 11.5, fontWeight: '700', color: TONE.onDusk, opacity: 0.88, fontVariant: ['tabular-nums'] },
   seedActions: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  rerollSeedBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: COLORS.paperBeige, borderRadius: 6, borderWidth: 1.5, borderColor: INK, paddingHorizontal: 8, paddingVertical: 4 },
-  rerollSeedText: { fontSize: 11, fontWeight: '800', color: INK },
+  rerollSeedBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: COLORS.paperBeige,
+    borderRadius: 7,
+    borderWidth: 1.5,
+    borderColor: INK,
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+  },
+  rerollSeedText: { fontSize: 11.5, fontWeight: '800', color: INK },
   dailyStack: { gap: 12 },
-  dailyHeroCard: { backgroundColor: COLORS.canvasWhite, borderRadius: 14, borderWidth: 3, borderBottomWidth: 6, borderColor: INK, padding: 14, gap: 10 },
+  dailyHeroCard: {
+    backgroundColor: COLORS.canvasWhite,
+    borderRadius: 14,
+    borderWidth: 2,
+    borderBottomWidth: 4,
+    borderColor: INK,
+    padding: 14,
+    gap: 10,
+  },
   dailyTopRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   dailyDateBadge: { backgroundColor: INK, borderRadius: 6, paddingHorizontal: 8, paddingVertical: 3 },
   dailyDateText: { fontSize: 11, fontWeight: '900', color: COLORS.actionYellow, fontVariant: ['tabular-nums'] },
-  dailyStatusBadge: { backgroundColor: COLORS.paperBeige, borderRadius: 6, borderWidth: 1.5, borderColor: INK, paddingHorizontal: 8, paddingVertical: 3 },
-  dailyStatusCleared: { backgroundColor: '#0F766E', borderColor: '#0F766E' },
-  dailyStatusText: { fontSize: 10, fontWeight: '900', color: INK, letterSpacing: 0.6 },
-  dailyStatusTextCleared: { color: COLORS.canvasWhite },
+  dailyStatusText: { fontSize: 11, fontWeight: '800', color: TONE.spent, fontVariant: ['tabular-nums'] },
+  dailyStatusTextCleared: { color: '#0F766E', fontWeight: '900' },
   dailyHeadline: { fontSize: 17, fontWeight: '900', color: INK },
-  dailySeedSub: { fontSize: 11.5, fontWeight: '700', color: TONE.spent, fontVariant: ['tabular-nums'] },
-  mutatorBox: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: '#FFFBEB', borderRadius: 10, borderWidth: 2, padding: 10 },
-  mutatorIcon: { width: 42, height: 42, borderRadius: 10, borderWidth: 2, backgroundColor: COLORS.canvasWhite, alignItems: 'center', justifyContent: 'center' },
-  mutatorEyebrow: { fontSize: 9.5, fontWeight: '900', letterSpacing: 1.1, color: TONE.spent },
+  mutatorBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: '#FFFBEB',
+    borderRadius: 10,
+    padding: 10,
+  },
+  mutatorIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  mutatorEyebrow: { fontSize: 10.5, fontWeight: '900', letterSpacing: 1, color: TONE.spent },
   mutatorName: { fontSize: 15, fontWeight: '900', color: INK },
-  mutatorDesc: { fontSize: 11.5, fontWeight: '700', color: INK, opacity: 0.85, lineHeight: 16 },
-  dailyFighterBox: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: COLORS.paperBeige, borderRadius: 10, borderWidth: 1.5, borderColor: '#D6CFC4', padding: 10 },
+  mutatorDesc: { fontSize: 12, fontWeight: '700', color: INK, opacity: 0.85, lineHeight: 16 },
+  dailyFighterBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: COLORS.paperBeige,
+    borderRadius: 10,
+    padding: 10,
+  },
 });
 
 export default SpireSetup;

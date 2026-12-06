@@ -36,6 +36,8 @@ import { useModalMotion } from './ScreenTransition';
 export interface SongSwitcherPillProps {
   /** Omit BPM badge and tighten padding for narrow mobile headers & floating docks. */
   compact?: boolean;
+  /** Render as a sleek circular icon-only music button with accent dot for mobile map docks. */
+  iconOnly?: boolean;
   /** Optional testID for the trigger pill button (defaults to `'song-switcher-pill'`). */
   testID?: string;
   /** Optional container style override for positioning inside headers or pause rows. */
@@ -156,7 +158,6 @@ const SongSwitcherModal: React.FC<{
                     onPress={() => handleSelectSong(id)}
                     style={[st.songCard, selected && st.songCardSelected]}
                   >
-                    <View style={[st.accentBar, { backgroundColor: song.accentHex }]} />
                     <View style={st.songCardBody}>
                       <View style={st.songTopRow}>
                         <View style={st.songTitleGroup}>
@@ -271,6 +272,7 @@ const SongSwitcherModal: React.FC<{
 
 export const SongSwitcherPill: React.FC<SongSwitcherPillProps> = ({
   compact = false,
+  iconOnly = false,
   testID = 'song-switcher-pill',
   style,
 }) => {
@@ -296,35 +298,55 @@ export const SongSwitcherPill: React.FC<SongSwitcherPillProps> = ({
 
   return (
     <>
-      <TouchableOpacity
-        testID={testID}
-        onPress={handleOpen}
-        activeOpacity={0.82}
-        accessibilityRole="button"
-        accessibilityLabel={`Soundtrack: ${meta.title}, ${meta.bpm} BPM. Tap to switch song.`}
-        style={[st.pill, compact && st.pillCompact, style]}
-      >
-        <View style={[st.pillDot, { backgroundColor: meta.accentHex }]} />
-        <Icon
-          name="delapouite/sound-on"
-          size={compact ? 14 : 15}
-          color={COLORS.slateCharcoal}
-          noShadow
-        />
-        <Text
-          style={[st.pillTitle, compact && st.pillTitleCompact]}
-          numberOfLines={1}
+      {iconOnly ? (
+        <TouchableOpacity
+          testID={testID}
+          onPress={handleOpen}
+          activeOpacity={0.82}
+          hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
+          accessibilityRole="button"
+          accessibilityLabel={`Soundtrack: ${meta.title}, ${meta.bpm} BPM. Tap to switch song.`}
+          style={[st.iconCircleBtn, style]}
         >
-          {meta.title}
-        </Text>
-        {!compact ? (
-          <View style={st.bpmBadge}>
-            <Text style={st.bpmText} numberOfLines={1}>
-              {meta.bpm} BPM
-            </Text>
-          </View>
-        ) : null}
-      </TouchableOpacity>
+          <Icon
+            name="delapouite/sound-on"
+            size={17}
+            color={COLORS.slateCharcoal}
+            noShadow
+          />
+          <View style={[st.iconOnlyDot, { backgroundColor: meta.accentHex }]} />
+        </TouchableOpacity>
+      ) : (
+        <TouchableOpacity
+          testID={testID}
+          onPress={handleOpen}
+          activeOpacity={0.82}
+          accessibilityRole="button"
+          accessibilityLabel={`Soundtrack: ${meta.title}, ${meta.bpm} BPM. Tap to switch song.`}
+          style={[st.pill, compact && st.pillCompact, style]}
+        >
+          <View style={[st.pillDot, { backgroundColor: meta.accentHex }]} />
+          <Icon
+            name="delapouite/sound-on"
+            size={compact ? 14 : 15}
+            color={COLORS.slateCharcoal}
+            noShadow
+          />
+          <Text
+            style={[st.pillTitle, compact && st.pillTitleCompact]}
+            numberOfLines={1}
+          >
+            {meta.title}
+          </Text>
+          {!compact ? (
+            <View style={st.bpmBadge}>
+              <Text style={st.bpmText} numberOfLines={1}>
+                {meta.bpm} BPM
+              </Text>
+            </View>
+          ) : null}
+        </TouchableOpacity>
+      )}
 
       {modalMounted ? <SongSwitcherModal visible={open} onClose={handleClose} /> : null}
     </>
@@ -349,11 +371,34 @@ const st = StyleSheet.create({
     borderColor: COLORS.slateCharcoal,
   },
   pillCompact: {
-    minHeight: 38,
+    minHeight: 36,
     gap: 5,
     paddingHorizontal: 9,
     paddingVertical: 5,
-    borderBottomWidth: 3,
+    borderWidth: 1.5,
+    borderBottomWidth: 2.5,
+  },
+  iconCircleBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: 'rgba(255, 253, 247, 0.94)',
+    borderWidth: 1.5,
+    borderBottomWidth: 2.5,
+    borderColor: COLORS.slateCharcoal,
+    alignItems: 'center',
+    justifyContent: 'center',
+    position: 'relative',
+  },
+  iconOnlyDot: {
+    position: 'absolute',
+    top: 4,
+    right: 4,
+    width: 7,
+    height: 7,
+    borderRadius: 3.5,
+    borderWidth: 1,
+    borderColor: COLORS.slateCharcoal,
   },
   pillDot: {
     width: 9,

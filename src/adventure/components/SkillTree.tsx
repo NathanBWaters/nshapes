@@ -31,7 +31,6 @@ import { BTN_PRESS, EASE, MS, OVERLAP, SCALE, SPRING, STAYS } from '@/utils/moti
 import { sfx } from '@/audio';
 import type { CharacterName } from '@/types';
 import type { AdventureSave, PassiveDef, SkillNode, TreePos } from '../types';
-import { getFighter } from '../data/fighters';
 import { getPassive } from '../data/passives';
 import {
   ACTIVE_TREE_CAP,
@@ -56,8 +55,7 @@ import {
   totalStarsEarned,
   type NodeStatus,
 } from '../progress';
-import { companionVoice } from '../coach';
-import CompanionBubble, { LivingBreath } from './CompanionBubble';
+import { LivingBreath } from './CompanionBubble';
 import { Btn, INK, TONE } from './ui';
 import { SpotlightHelpButton, SpotlightPortalHost, SpotlightTarget, useSpotlightOptional, useSpotlightTarget } from '@/spotlight';
 
@@ -77,6 +75,8 @@ interface Props {
   onBack: () => void;
   /** Parent Camp ScrollView ref so Spotlight targets auto-scroll into view on narrow phones */
   scrollRef?: React.RefObject<ScrollView | null>;
+  /** Omit SkillTree's own header when Camp renders a single unified top bar above the ScrollView. */
+  hideHeader?: boolean;
 }
 
 type TreeNodeStatus = NodeStatus | 'atCapacity' | 'exclusive';
@@ -113,24 +113,25 @@ export const StarPool: React.FC<{ save: AdventureSave; fighter?: CharacterName; 
 const geometry = (width: number, rows: number) => {
   const cell = width / COLS;
   const node = Math.min(46, Math.round(cell * 0.72));
-  const root = Math.round(node * 1.3);
+  const root = Math.round(node * 1.24);
   const rowH = Math.max(cell, node + 24);
-  const center = (p: TreePos) => ({ x: (p.col + 0.5) * cell, y: p.row * rowH + root / 2 + 6 });
-  return { cell, node, root, rowH, center, height: (rows - 1) * rowH + root + 24 };
+  const center = (p: TreePos) => ({ x: (p.col + 0.5) * cell, y: p.row * rowH + root / 2 + 8 });
+  return { cell, node, root, rowH, center, height: (rows - 1) * rowH + root + 36 };
 };
 
-const SkillTree: React.FC<Props> = ({ save, fighter, onChange, onBack, scrollRef }) => {
+const SkillTree: React.FC<Props> = ({ save, fighter, onChange, onBack, scrollRef, hideHeader = false }) => {
   const reduced = useReducedMotion();
-  const def = getFighter(fighter);
   const nodes = skillTreeOf(fighter);
   const roots = skillTreeRoots(fighter);
   const [width, setWidth] = useState(DEFAULT_WIDTH);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedPassiveId, setSelectedPassiveId] = useState<string | null>(null);
   const [lastBuy, setLastBuy] = useState<{ nodeId: string; seq: number } | null>(null);
   const [activeArchetypeId, setActiveArchetypeId] = useState<string | null>(null);
   useEffect(() => {
     setActiveArchetypeId(null);
     setSelectedId(null);
+    setSelectedPassiveId(null);
     setLastBuy(null);
   }, [fighter]);
   const archetypes = useMemo(() => archetypesOf(fighter), [fighter]);
@@ -214,6 +215,10 @@ const SkillTree: React.FC<Props> = ({ save, fighter, onChange, onBack, scrollRef
     : [];
 
   const detailNode = selected ?? lastSelectedRef.current;
+  const selectedPassive = selectedPassiveId ? getPassive(selectedPassiveId as typeof roots[number]['passive']) : null;
+  const lastPassiveRef = useRef<PassiveDef | null>(selectedPassive);
+  if (selectedPassive) lastPassiveRef.current = selectedPassive;
+  const detailPassive = selectedPassive ?? lastPassiveRef.current;
   const spotlight = useSpotlightOptional();
   const triggerTour = spotlight?.triggerTour;
   const dismissTransient = spotlight?.dismissTransient;
@@ -252,26 +257,32 @@ const SkillTree: React.FC<Props> = ({ save, fighter, onChange, onBack, scrollRef
 
   return (
     <View style={st.root} testID={`skill-tree-${fighter}`}>
-      <View style={st.head}>
-        <TouchableOpacity testID="skill-tree-back" onPress={() => { sfx('back'); onBack(); }} style={st.back} accessibilityLabel="Back to fighters">
-          <Icon name="ui/back-arrow" size={18} color={INK} noShadow />
-        </TouchableOpacity>
-        <LivingBreath seedKey={`skill-head-${fighter}`} size={42}>
-          <FighterAvatar character={fighter} size={42} mood="anticipation" framed animate={false} />
-        </LivingBreath>
-        <View style={{ flex: 1 }}>
-          <Text style={st.title}>{fighter}</Text>
-          <Text style={st.sub}>Skill tree · {spentHere}★ spent here</Text>
+      {!hideHeader && (
+        <View style={st.head}>
+          <TouchableOpacity testID="skill-tree-back" onPress={() => { sfx('back'); onBack(); }} style={st.back} accessibilityLabel="Back to fighters">
+            <Icon name="ui/back-arrow" size={18} color={INK} noShadow />
+          </TouchableOpacity>
+          <LivingBreath seedKey={`skill-head-${fighter}`} size={36}>
+            <FighterAvatar character={fighter} size={36} mood="anticipation" framed animate={false} />
+          </LivingBreath>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text style={st.title} numberOfLines={1}>{fighter}</Text>
+            <Text style={st.sub} numberOfLines={1}>{spentHere}/{ACTIVE_TREE_CAP}★ spent</Text>
+          </View>
+          {skillTourPending && (
+            <SpotlightHelpButton tourId="adv_skill_tree_walkthrough" compact testID="skill-tree-help-btn" />
+          )}
+          <SpotlightTarget id="skill:stars">
+            <StarPool save={save} fighter={fighter} testID="skill-tree-stars" />
+          </SpotlightTarget>
         </View>
-        <SpotlightHelpButton tourId="adv_skill_tree_walkthrough" compact testID="skill-tree-help-btn" />
-        <SpotlightTarget id="skill:stars">
-          <StarPool save={save} fighter={fighter} testID="skill-tree-stars" />
-        </SpotlightTarget>
-      </View>
+      )}
 
       {spentHere > 0 && (
         <View style={st.respecStrip}>
-          <Text style={st.respecHint}>Free refunds anytime — experiment with any build!</Text>
+          <Text style={st.respecHint} numberOfLines={1}>
+            {spentHere}/{ACTIVE_TREE_CAP}★ spent · free refunds
+          </Text>
           <TouchableOpacity
             testID="skill-respec-top"
             onPress={() => {
@@ -285,17 +296,12 @@ const SkillTree: React.FC<Props> = ({ save, fighter, onChange, onBack, scrollRef
             accessibilityRole="button"
             accessibilityLabel={`Free Respec: refund all ${spentHere} stars on ${fighter}`}
           >
-            <Icon name="lorc/recycle" size={13} color={INK} />
-            <Text style={st.respecTopText}>Free Respec (+{spentHere}★)</Text>
+            <Icon name="lorc/recycle" size={12} color={INK} noShadow />
+            <Text style={st.respecTopText}>Respec +{spentHere}★</Text>
           </TouchableOpacity>
         </View>
       )}
 
-      <View style={[st.passives, def.passives.length === 1 && st.passivesSingle]}>
-        {def.passives.map(id => (
-          <PassiveCard key={id} passive={getPassive(id)} single={def.passives.length === 1} />
-        ))}
-      </View>
       {spentHere >= Math.ceil(ACTIVE_TREE_CAP * 0.5) && (
         <View style={st.capacityBox} testID="skill-tree-capacity">
           <View style={st.capacityHead}>
@@ -305,36 +311,9 @@ const SkillTree: React.FC<Props> = ({ save, fighter, onChange, onBack, scrollRef
           <CapacityBar ratio={capRatio} atCap={spentHere >= ACTIVE_TREE_CAP} reduced={reduced} />
         </View>
       )}
-      {spentHere === 0 && availableStars(save, fighter) > 0 && !skillTourPending && (
-        <View style={{ paddingHorizontal: 14, paddingTop: 8 }}>
-          <CompanionBubble
-            testID="skill-tree-welcome"
-            character={fighter}
-            mood="victory"
-            text={`${companionVoice(fighter).cheer} Tap any glowing node next to ${roots.length === 1 ? 'the yellow passive' : 'a yellow passive'} to power me up! Free refunds anytime.`}
-          />
-        </View>
-      )}
-      <Text style={st.blurb}>
-        {roots.length === 1
-          ? `Grow out from your passive (the big yellow node): any node linked to one you own can be bought, up to the ${ACTIVE_TREE_CAP}★ Skill Limit (pick 1 from each paired Big Upgrade). Refunds are 100% free anytime.`
-          : `Grow out from either passive (the big yellow nodes): any node linked to one you own can be bought, up to the ${ACTIVE_TREE_CAP}★ Skill Limit (pick 1 from each paired Big Upgrade). Refunds are 100% free anytime.`}
-      </Text>
 
       {archetypes.length > 0 && (
         <View style={st.archWrap} testID="skill-archetypes">
-          <View style={st.archHeadRow}>
-            <Text style={st.archEyebrow}>BUILD PATHS — TAP TO HIGHLIGHT</Text>
-            {activeArchetype && (
-              <TouchableOpacity
-                testID="skill-archetype-clear"
-                onPress={() => { sfx('click'); setActiveArchetypeId(null); }}
-                style={st.archClearBtn}
-              >
-                <Text style={st.archClearText}>Show all</Text>
-              </TouchableOpacity>
-            )}
-          </View>
           <View style={st.archRow}>
             {archetypes.map(a => {
               const on = a.id === activeArchetypeId;
@@ -352,12 +331,12 @@ const SkillTree: React.FC<Props> = ({ save, fighter, onChange, onBack, scrollRef
                   accessibilityState={{ selected: on }}
                   style={[
                     st.archPill,
-                    { borderColor: on ? a.color : '#6B5E52' },
+                    { borderColor: on ? a.color : 'rgba(233, 223, 210, 0.28)' },
                     on && { backgroundColor: a.color },
                   ]}
                 >
                   <View style={[st.archDot, { backgroundColor: on ? COLORS.canvasWhite : a.color }]} />
-                  <Text style={[st.archPillText, on && st.archPillTextOn]}>{a.label}</Text>
+                  <Text style={[st.archPillText, on && st.archPillTextOn]} numberOfLines={1}>{a.label}</Text>
                   {ownedInArch > 0 && (
                     <Text style={[st.archPillCount, on && st.archPillTextOn]}>
                       {ownedInArch}/{a.nodeIds.length}
@@ -366,14 +345,26 @@ const SkillTree: React.FC<Props> = ({ save, fighter, onChange, onBack, scrollRef
                 </TouchableOpacity>
               );
             })}
+            {activeArchetype && (
+              <TouchableOpacity
+                testID="skill-archetype-clear"
+                onPress={() => { sfx('click'); setActiveArchetypeId(null); }}
+                style={st.archClearBtn}
+              >
+                <Text style={st.archClearText}>All</Text>
+              </TouchableOpacity>
+            )}
           </View>
           {activeArchetype && (
             <View
               testID="skill-archetype-summary"
-              style={[st.archSummary, { borderLeftColor: activeArchetype.color }]}
+              style={st.archSummary}
             >
-              <Text style={st.archSummaryTitle}>{activeArchetype.label}</Text>
-              <Text style={st.archSummaryText}>{activeArchetype.summary}</Text>
+              <View style={[st.archSummaryDot, { backgroundColor: activeArchetype.color }]} />
+              <Text style={st.archSummaryText}>
+                <Text style={st.archSummaryTitle}>{activeArchetype.label}: </Text>
+                {activeArchetype.summary}
+              </Text>
             </View>
           )}
         </View>
@@ -435,14 +426,31 @@ const SkillTree: React.FC<Props> = ({ save, fighter, onChange, onBack, scrollRef
         {roots.map(({ passive, pos }) => {
           const p = getPassive(passive);
           const c = g.center(pos);
+          const labelW = Math.max(g.root + 40, 96);
           return (
             <View
               key={passive}
-              testID={`skill-root-${passive}`}
-              accessibilityLabel={`${p.name}, passive, free`}
-              style={[st.rootNode, { width: g.root, height: g.root, borderRadius: g.root / 2, left: c.x - g.root / 2, top: c.y - g.root / 2 }]}
+              style={[st.rootWrap, { left: c.x - labelW / 2, top: c.y - g.root / 2, width: labelW }]}
             >
-              <Icon name={p.icon} size={Math.round(g.root * 0.5)} color={INK} />
+              <TouchableOpacity
+                testID={`skill-root-${passive}`}
+                onPress={() => {
+                  sfx('click');
+                  setSelectedId(null);
+                  setSelectedPassiveId(passive);
+                }}
+                activeOpacity={0.85}
+                accessibilityRole="button"
+                accessibilityLabel={`${p.name}, passive, free. Tap to read`}
+                style={[st.rootNode, { width: g.root, height: g.root, borderRadius: g.root / 2 }]}
+              >
+                <Icon name={p.icon} size={Math.round(g.root * 0.5)} color={INK} />
+              </TouchableOpacity>
+              <View style={st.rootLabelPill} pointerEvents="none">
+                <Text testID={`skill-passive-${passive}`} style={st.rootLabel} numberOfLines={1}>
+                  {p.name}
+                </Text>
+              </View>
             </View>
           );
         })}
@@ -523,6 +531,13 @@ const SkillTree: React.FC<Props> = ({ save, fighter, onChange, onBack, scrollRef
             setSelectedId(null);
           }}
           onClose={() => setSelectedId(null)}
+        />
+      )}
+      {detailPassive && (
+        <PassiveDetail
+          visible={Boolean(selectedPassive)}
+          passive={detailPassive}
+          onClose={() => setSelectedPassiveId(null)}
         />
       )}
     </View>
@@ -640,16 +655,55 @@ const AnimatedLinkBeam: React.FC<{
   );
 };
 
-const PassiveCard: React.FC<{ passive: PassiveDef; single?: boolean }> = ({ passive, single }) => (
-  <View style={[st.passive, single && st.passiveSingle]} testID={`skill-passive-${passive.id}`}>
-    <View style={st.passiveHead}>
-      <View style={st.passiveIcon}><Icon name={passive.icon} size={16} color={INK} /></View>
-      <Text style={st.passiveName} numberOfLines={1}>{passive.name}</Text>
-    </View>
-    <Text style={[st.passiveText, single && st.passiveTextSingle]} numberOfLines={single ? 5 : 4}>{passive.text}</Text>
-    <Text style={st.passiveTag}>PASSIVE · FREE</Text>
-  </View>
-);
+const PassiveDetail: React.FC<{
+  visible: boolean;
+  passive: PassiveDef;
+  onClose: () => void;
+}> = ({ visible, passive, onClose }) => {
+  const insets = useContext(SafeAreaInsetsContext) ?? NO_INSETS;
+  const { rendered, closing, backdropStyle, panelStyle, contentStyle } = useModalMotion(visible, {
+    travelY: 36,
+    sheet: true,
+  });
+  if (!rendered) return null;
+
+  return (
+    <MotionModal visible={rendered} interactive={!closing} transparent onRequestClose={onClose}>
+      <View
+        style={[
+          st.sheetWrap,
+          {
+            paddingTop: Math.max(12, insets.top + 8),
+            paddingBottom: Math.max(12, insets.bottom + 8),
+            paddingLeft: Math.max(12, insets.left),
+            paddingRight: Math.max(12, insets.right),
+          },
+        ]}
+        pointerEvents={closing ? 'none' : 'auto'}
+      >
+        <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, st.sheetBackdrop, backdropStyle]} />
+        <TouchableOpacity style={StyleSheet.absoluteFill} disabled={closing} onPress={onClose} accessibilityLabel="Close passive details" />
+        <Animated.View style={[st.detail, panelStyle]} testID="skill-passive-detail">
+          <Animated.View style={[st.detailBodyWrap, contentStyle]}>
+            <View style={st.detailHead}>
+              <View style={[st.passiveIcon, { backgroundColor: COLORS.actionYellow }]}>
+                <Icon name={passive.icon} size={18} color={INK} />
+              </View>
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text style={st.detailName} numberOfLines={1}>{passive.name}</Text>
+                <Text style={st.detailMeta}>Innate passive · Always active</Text>
+              </View>
+              <TouchableOpacity onPress={onClose} style={st.back} accessibilityLabel="Close passive details">
+                <Text style={{ fontWeight: '900', color: INK }}>✕</Text>
+              </TouchableOpacity>
+            </View>
+            <Text style={st.detailText}>{passive.text}</Text>
+          </Animated.View>
+        </Animated.View>
+      </View>
+    </MotionModal>
+  );
+};
 
 const Legend: React.FC<{ color: string; label: string; diamond?: boolean }> = ({ color, label, diamond }) => (
   <View style={st.legendItem}>
@@ -957,27 +1011,17 @@ const NodeDetail: React.FC<{
 };
 
 const st = StyleSheet.create({
-  root: { gap: 10 },
-  head: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: COLORS.canvasWhite, borderRadius: 12, borderWidth: 2.5, borderBottomWidth: 5, borderColor: INK, padding: 10 },
+  root: { gap: 8 },
+  head: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: COLORS.ivoryCard, borderRadius: 10, borderBottomWidth: 2, borderColor: INK, paddingHorizontal: 10, paddingVertical: 8 },
   back: { width: 32, height: 32, borderRadius: 16, borderWidth: 2, borderColor: INK, alignItems: 'center', justifyContent: 'center', backgroundColor: COLORS.paperBeige },
-  title: { fontWeight: '900', fontSize: 16, color: INK },
-  sub: { fontFamily: MONO_FONT, fontSize: 11, fontWeight: '700', color: INK, opacity: 0.7, fontVariant: ['tabular-nums'] },
-  blurb: { color: TONE.onDusk, fontSize: 12, textAlign: 'center' },
+  title: { fontWeight: '900', fontSize: 15, color: INK, flexShrink: 1 },
+  sub: { fontFamily: MONO_FONT, fontSize: 11, fontWeight: '700', color: INK, opacity: 0.65, fontVariant: ['tabular-nums'] },
   pool: { flexDirection: 'row', alignItems: 'baseline', gap: 2, backgroundColor: COLORS.deepOnyx, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },
   poolGlyph: { color: STAR, fontSize: 15, fontWeight: '900' },
   poolText: { fontFamily: MONO_FONT, color: COLORS.canvasWhite, fontWeight: '900', fontSize: 15, fontVariant: ['tabular-nums'] },
   poolSub: { fontFamily: MONO_FONT, color: '#B9B1A5', fontWeight: '700', fontSize: 11, fontVariant: ['tabular-nums'] },
-  passives: { flexDirection: 'row', gap: 8 },
-  passivesSingle: { justifyContent: 'center' },
-  passive: { flex: 1, backgroundColor: COLORS.actionYellow, borderRadius: 12, borderWidth: 2.5, borderBottomWidth: 5, borderColor: INK, padding: 8, gap: 3 },
-  passiveSingle: { maxWidth: 460, alignSelf: 'center', width: '100%', paddingHorizontal: 12, paddingVertical: 10, gap: 4 },
-  passiveHead: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   passiveIcon: { width: 30, height: 30, borderRadius: 15, borderWidth: 2, borderColor: INK, backgroundColor: COLORS.canvasWhite, alignItems: 'center', justifyContent: 'center' },
-  passiveName: { flex: 1, fontWeight: '900', fontSize: 13, color: INK },
-  passiveText: { fontSize: 10, color: INK },
-  passiveTextSingle: { fontSize: 11.5, lineHeight: 16 },
-  passiveTag: { fontSize: 8, fontWeight: '900', letterSpacing: 1.5, color: INK, opacity: 0.7 },
-  map: { width: '100%', backgroundColor: '#3A2F27', borderRadius: 14, borderWidth: 2.5, borderColor: INK, overflow: 'hidden' },
+  map: { width: '100%', backgroundColor: '#3A2F27', borderRadius: 14, borderWidth: 2, borderColor: INK, overflow: 'hidden' },
   linkBeamWrap: {
     position: 'absolute',
   },
@@ -986,7 +1030,10 @@ const st = StyleSheet.create({
     borderWidth: 3.5,
     borderColor: COLORS.actionYellow,
   },
-  rootNode: { position: 'absolute', backgroundColor: COLORS.actionYellow, borderWidth: 2.5, borderColor: INK, alignItems: 'center', justifyContent: 'center' },
+  rootWrap: { position: 'absolute', alignItems: 'center', gap: 1.5, zIndex: 2 },
+  rootNode: { backgroundColor: COLORS.actionYellow, borderWidth: 2.5, borderColor: INK, alignItems: 'center', justifyContent: 'center' },
+  rootLabelPill: { backgroundColor: '#241F1C', borderRadius: 6, paddingHorizontal: 6, paddingVertical: 1, maxWidth: '100%' },
+  rootLabel: { fontSize: 11, lineHeight: 13, fontWeight: '900', color: COLORS.actionYellow, textAlign: 'center', flexShrink: 1 },
   nodeWrap: { position: 'absolute', alignItems: 'center' },
   node: { alignItems: 'center', justifyContent: 'center', backgroundColor: COLORS.paperBeige, borderWidth: 2, borderColor: TONE.lockedEdge },
   nodeOwned: { backgroundColor: COLORS.logicTeal, borderColor: COLORS.canvasWhite },
@@ -997,24 +1044,23 @@ const st = StyleSheet.create({
   nodeGlassBuyable: { backgroundColor: '#991B1B', borderColor: COLORS.actionYellow, borderWidth: 3.5 },
   nodeGlassOwned: { backgroundColor: '#B91C1C', borderColor: '#FDE047', borderWidth: 3.5 },
   nodeSelected: { borderColor: COLORS.canvasWhite, borderWidth: 4 },
-  respecStrip: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, backgroundColor: '#312821', borderRadius: 10, borderWidth: 1.5, borderColor: '#6B5E52', paddingHorizontal: 10, paddingVertical: 6 },
-  respecHint: { flex: 1, fontSize: 11, fontWeight: '700', color: '#E9DFD2' },
+  respecStrip: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingHorizontal: 2 },
+  respecHint: { flex: 1, flexShrink: 1, fontSize: 11.5, fontWeight: '700', color: '#D6CBC0', fontVariant: ['tabular-nums'] },
   respecTopBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: COLORS.paperBeige, borderRadius: 8, borderWidth: 1.5, borderBottomWidth: 3, borderColor: INK, paddingHorizontal: 9, paddingVertical: 4 },
   respecTopText: { fontSize: 11, fontWeight: '900', color: INK, fontVariant: ['tabular-nums'] },
-  archWrap: { backgroundColor: '#312821', borderRadius: 12, borderWidth: 1.5, borderColor: '#6B5E52', padding: 9, gap: 6 },
-  archHeadRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  archEyebrow: { fontSize: 10, fontWeight: '900', letterSpacing: 1.1, color: COLORS.actionYellow },
-  archClearBtn: { backgroundColor: '#4A3E35', borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2 },
-  archClearText: { fontSize: 10, fontWeight: '800', color: COLORS.canvasWhite },
-  archRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  archPill: { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: '#251E19', borderRadius: 999, borderWidth: 1.5, paddingHorizontal: 9, paddingVertical: 4 },
+  archWrap: { gap: 6 },
+  archClearBtn: { backgroundColor: 'rgba(255,255,255,0.12)', borderRadius: 999, paddingHorizontal: 8, paddingVertical: 4 },
+  archClearText: { fontSize: 11, fontWeight: '800', color: COLORS.canvasWhite },
+  archRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: 6 },
+  archPill: { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: 'rgba(255,255,255,0.06)', borderRadius: 999, borderWidth: 1, paddingHorizontal: 10, paddingVertical: 5 },
   archDot: { width: 7, height: 7, borderRadius: 3.5 },
-  archPillText: { fontSize: 11, fontWeight: '800', color: '#F3ECE2' },
+  archPillText: { fontSize: 11.5, fontWeight: '800', color: '#F3ECE2', flexShrink: 1 },
   archPillTextOn: { color: COLORS.canvasWhite, fontWeight: '900' },
-  archPillCount: { fontFamily: MONO_FONT, fontSize: 10, fontWeight: '800', color: '#D6CBC0', fontVariant: ['tabular-nums'] },
-  archSummary: { backgroundColor: '#251E19', borderRadius: 8, borderLeftWidth: 4, paddingHorizontal: 9, paddingVertical: 6, gap: 2 },
+  archPillCount: { fontFamily: MONO_FONT, fontSize: 11, fontWeight: '800', color: '#D6CBC0', fontVariant: ['tabular-nums'] },
+  archSummary: { flexDirection: 'row', alignItems: 'flex-start', gap: 7, backgroundColor: 'rgba(255,255,255,0.07)', borderRadius: 8, paddingHorizontal: 10, paddingVertical: 7 },
+  archSummaryDot: { width: 7, height: 7, borderRadius: 3.5, marginTop: 4, flexShrink: 0 },
   archSummaryTitle: { fontSize: 11.5, fontWeight: '900', color: COLORS.canvasWhite },
-  archSummaryText: { fontSize: 11, fontWeight: '600', color: '#E9DFD2', lineHeight: 15 },
+  archSummaryText: { flex: 1, flexShrink: 1, fontSize: 11.5, fontWeight: '600', color: '#E9DFD2', lineHeight: 16 },
   detailArchRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 5 },
   detailArchPill: { flexDirection: 'row', alignItems: 'center', gap: 4, borderRadius: 999, borderWidth: 1.5, backgroundColor: COLORS.paperBeige, paddingHorizontal: 7, paddingVertical: 2 },
   detailArchText: { fontSize: 10.5, fontWeight: '800', color: INK },

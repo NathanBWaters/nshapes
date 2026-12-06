@@ -289,11 +289,12 @@ describe('Seam 2 — Pause audio pills in AdventureRun & the Camp Settings launc
     expect(view.queryByTestId('settings-sheet')).toBeNull();
   });
 
-  it('Camp mirrors its quick Effects switch into FightEffectsStorage', () => {
+  it('Camp mirrors Fight Effects toggles from its header Settings sheet into FightEffectsStorage', () => {
     const save = createNewSave();
     const onChange = jest.fn();
     const view = render(wrap(<Camp save={save} history={[]} onChange={onChange} onClose={noop} />));
-    fireEvent.press(view.getByTestId('camp-toggle-effects'));
+    fireEvent.press(view.getByTestId('camp-open-settings'));
+    fireEvent.press(view.getByTestId('options-effects-toggle'));
     expect(FightEffectsStorage.get()).toBe(false);
     expect(onChange).toHaveBeenLastCalledWith({ ...save, effectsOn: false });
   });

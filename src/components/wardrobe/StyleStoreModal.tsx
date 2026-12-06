@@ -42,7 +42,7 @@ import { sfx } from '@/audio';
 import { triggerHaptic } from '@/utils/haptics';
 import { COLORS, RADIUS } from '@/utils/colors';
 import { WEB_POINTER } from '@/utils/webStyle';
-import { DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
+import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
 import { EASE, MS, SPRING } from '@/utils/motion';
 import {
   EMOTION_LIST,
@@ -235,7 +235,7 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
   const [reaction, setReaction] = useState<RigReactionEvent | null>(null);
   const [preferNeutralEyes, setPreferNeutralEyes] = useState(false);
   const [previewBare, setPreviewBare] = useState(false);
-  const [stageCaption, setStageCaption] = useState<string>('Tap fighter to react!');
+  const [stageCaption, setStageCaption] = useState<string>('');
 
   // Style-menu-only 2D / 3D playground state (isolated strictly to StyleStoreModal; never persisted to gameplay)
   const [renderMode, setRenderMode] = useState<'2d' | '3d'>('2d');
@@ -275,7 +275,7 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
       setThreeDPitch(0);
       setThreeDAutoSpin(false);
       setThreeDShowSockets(false);
-      setStageCaption('100% free — tap to try on!');
+      setStageCaption('');
     }
   }, [visible, initialCharacter, storeCharacter]);
 
@@ -318,7 +318,7 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
     if (captionTimerRef.current) clearTimeout(captionTimerRef.current);
     captionTimerRef.current = setTimeout(() => {
       captionTimerRef.current = null;
-      setStageCaption('Tap fighter to react!');
+      setStageCaption('');
     }, 2400);
   }, []);
 
@@ -736,6 +736,8 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
   const heroEmotion: RigEmotionId | null =
     selectedEmotion ?? (preferNeutralEyes && !activeEmote ? 'neutral' : null);
   const is3DMode = supports3DPreview && renderMode === '3d';
+  const showQuickEmotionBar =
+    is3DMode || activeTab === 'emotions' || (viewportW >= 600 && !isCompactLandscape);
   const active3DTrackMeta = THREE_D_TRACKS.find((t) => t.id === threeDTrack) ?? THREE_D_TRACKS[0];
   const threeDViewportSize = isWide ? 236 : isCompactLandscape ? 88 : isUltraNarrow ? 88 : 104;
 
@@ -1133,43 +1135,48 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
           <View style={isWide ? st.wideStageControls : st.mobileStageSide}>
             {!isWide && (
               <View style={st.stageHeaderRow}>
-                <Text style={st.stageCharNameCompact} numberOfLines={1}>
-                  {activeCharacter.name}
-                </Text>
-                <View style={st.stageWornPill}>
-                  <Text style={st.stageWornText}>
-                    {equippedCount}/{totalSlots} WORN
+                <View style={st.stageTitleCol}>
+                  <Text style={st.stageCharNameCompact} numberOfLines={1}>
+                    {activeCharacter.name}
+                  </Text>
+                  <Text style={st.stageWornInline} numberOfLines={1}>
+                    {`${equippedCount}/${totalSlots} WORN`}
                   </Text>
                 </View>
+                {modeTogglePill}
               </View>
             )}
 
-            <View style={isWide ? st.captionRow : st.mobileModeRow}>
-              {!isWide && modeTogglePill}
-              <Text
-                style={isWide ? st.captionText : st.captionTextCompact}
-                numberOfLines={isWide || isCompactLandscape ? 1 : 2}
-              >
-                {!is3DMode && selectedEmotion
-                  ? `Face: ${EMOTION_META[selectedEmotion].label}`
-                  : stageCaption}
-              </Text>
-              {isWide && !is3DMode && activeEmote && (
-                <TouchableOpacity
-                  testID="style-store-stop-emote"
-                  onPress={handleStopEmote}
-                  style={st.stopEmoteChip}
-                >
-                  <Text style={st.stopEmoteText}>Stop Emote</Text>
-                </TouchableOpacity>
-              )}
-            </View>
+            {((!is3DMode && selectedEmotion) || stageCaption.length > 0 || (isWide && !is3DMode && activeEmote)) && (
+              <View style={st.captionRow}>
+                {((!is3DMode && selectedEmotion) || stageCaption.length > 0) && (
+                  <Text
+                    style={isWide ? st.captionText : st.captionTextCompact}
+                    numberOfLines={1}
+                  >
+                    {!is3DMode && selectedEmotion
+                      ? `Face: ${EMOTION_META[selectedEmotion].label}`
+                      : stageCaption}
+                  </Text>
+                )}
+                {isWide && !is3DMode && activeEmote && (
+                  <TouchableOpacity
+                    testID="style-store-stop-emote"
+                    onPress={handleStopEmote}
+                    style={st.stopEmoteChip}
+                  >
+                    <Text style={st.stopEmoteText}>Stop Emote</Text>
+                  </TouchableOpacity>
+                )}
+              </View>
+            )}
 
             <View style={isWide ? st.actionRow : st.actionRowCompact}>
               <TouchableOpacity
                 testID="style-store-surprise"
                 onPress={handleSurpriseMe}
                 activeOpacity={0.85}
+                hitSlop={{ top: 5, bottom: 5, left: 4, right: 4 }}
                 accessibilityRole="button"
                 accessibilityLabel={`Surprise outfit for ${activeCharacter.name}`}
                 style={[
@@ -1180,7 +1187,7 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
               >
                 <Icon
                   name="delapouite/rolling-dices"
-                  size={isWide ? 16 : 14}
+                  size={isWide ? 16 : 15}
                   color={INK}
                   noShadow
                 />
@@ -1188,7 +1195,7 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
                   style={isWide ? st.surpriseBtnText : st.surpriseBtnTextCompact}
                   numberOfLines={1}
                 >
-                  {isWide ? 'Surprise Me!' : isUltraNarrow ? 'Mix!' : 'Surprise!'}
+                  {isWide ? 'Surprise Me!' : 'Surprise'}
                 </Text>
               </TouchableOpacity>
 
@@ -1197,17 +1204,17 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
                 onPress={handleReset}
                 disabled={resetDisabled}
                 activeOpacity={0.85}
+                hitSlop={{ top: 5, bottom: 5, left: 5, right: 5 }}
                 accessibilityRole="button"
                 accessibilityLabel={`Reset ${activeCharacter.name} cosmetics`}
                 style={[
-                  st.resetBtn,
-                  !isWide && st.resetBtnCompact,
-                  !isWide && isUltraNarrow && st.compactBtnNarrow,
+                  st.resetIconBtn,
+                  isWide && st.resetBtnWide,
                   resetDisabled && st.resetBtnDisabled,
                 ]}
               >
-                <Icon name="lorc/recycle" size={isWide ? 15 : 14} color={INK} noShadow />
-                <Text style={isWide ? st.resetBtnText : st.resetBtnTextCompact}>Reset</Text>
+                <Icon name="lorc/recycle" size={16} color={INK} noShadow />
+                {isWide && <Text style={st.resetBtnText}>Reset</Text>}
               </TouchableOpacity>
             </View>
 
@@ -1223,42 +1230,44 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
           </View>
         </View>
 
-        <View style={isWide ? st.quickEmotionWrap : st.quickEmotionWrapCompact}>
-          {isWide && (
-            <View style={st.stripLabelRow}>
-              <Text style={st.quickEmotionLabel}>
-                {is3DMode
-                  ? `3D ANIMATIONS · ${active3DTrackMeta.label.toUpperCase()}`
-                  : 'LIVE EMOTIONS'}
-              </Text>
-              {is3DMode && THREE_D_TRACKS.length > 1 && (
-                <View style={st.trackSwitchRow}>
-                  {THREE_D_TRACKS.map((tr) => (
-                    <TouchableOpacity
-                      key={tr.id}
-                      testID={`style-store-3d-track-${tr.id}`}
-                      onPress={() => {
-                        sfx('click');
-                        setThreeDTrack(tr.id);
-                      }}
-                      style={[st.trackMiniChip, threeDTrack === tr.id && st.trackMiniChipActive]}
-                    >
-                      <Text
-                        style={[
-                          st.trackMiniText,
-                          threeDTrack === tr.id && st.trackMiniTextActive,
-                        ]}
+        {showQuickEmotionBar && (
+          <View style={isWide ? st.quickEmotionWrap : st.quickEmotionWrapCompact}>
+            {isWide && (
+              <View style={st.stripLabelRow}>
+                <Text style={st.quickEmotionLabel}>
+                  {is3DMode
+                    ? `3D ANIMATIONS · ${active3DTrackMeta.label.toUpperCase()}`
+                    : 'LIVE EMOTIONS'}
+                </Text>
+                {is3DMode && THREE_D_TRACKS.length > 1 && (
+                  <View style={st.trackSwitchRow}>
+                    {THREE_D_TRACKS.map((tr) => (
+                      <TouchableOpacity
+                        key={tr.id}
+                        testID={`style-store-3d-track-${tr.id}`}
+                        onPress={() => {
+                          sfx('click');
+                          setThreeDTrack(tr.id);
+                        }}
+                        style={[st.trackMiniChip, threeDTrack === tr.id && st.trackMiniChipActive]}
                       >
-                        {tr.shortLabel}
-                      </Text>
-                    </TouchableOpacity>
-                  ))}
-                </View>
-              )}
-            </View>
-          )}
-          {is3DMode ? threeDAnimationStrip : quickEmotionStrip}
-        </View>
+                        <Text
+                          style={[
+                            st.trackMiniText,
+                            threeDTrack === tr.id && st.trackMiniTextActive,
+                          ]}
+                        >
+                          {tr.shortLabel}
+                        </Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                )}
+              </View>
+            )}
+            {is3DMode ? threeDAnimationStrip : quickEmotionStrip}
+          </View>
+        )}
       </View>
     </ScrollView>
   );
@@ -1323,30 +1332,24 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
 
   const catalogPanel = (
     <View style={[st.catalogCol, isWide && st.catalogColWide]}>
-      {/* Clean 2-Group Navigation Hierarchy: OUTFIT (6 wearable slots) + STYLE (Eyes / Emotes / Faces) */}
-      <View
-        style={[st.tabHierarchyWrap, !isWide && st.tabHierarchyWrapCompact]}
+      {/* Single-Row Horizontally Scrollable Category Tab Strip */}
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        style={st.tabBarScroll}
+        contentContainerStyle={st.tabBarRow}
         testID="style-store-tabs"
       >
-        <View style={st.tabGroupRow} testID="style-store-group-outfit">
-          <View style={st.tabGroupBadge}>
-            <Text style={st.tabGroupBadgeText}>OUTFIT</Text>
-          </View>
-          <View style={[st.tabStrip, !isWide && st.tabStripCompact]}>
-            {OUTFIT_TABS.map(renderCategoryTab)}
-          </View>
+        <View style={st.tabGroupInline} testID="style-store-group-outfit">
+          {OUTFIT_TABS.map(renderCategoryTab)}
         </View>
-        <View style={st.tabGroupRow} testID="style-store-group-style">
-          <View style={[st.tabGroupBadge, st.tabGroupBadgeStyle]}>
-            <Text style={[st.tabGroupBadgeText, st.tabGroupBadgeTextStyle]}>STYLE</Text>
-          </View>
-          <View style={[st.tabStrip, !isWide && st.tabStripCompact]}>
-            {STYLE_TABS.map(renderCategoryTab)}
-          </View>
+        <View style={st.tabGroupSep} />
+        <View style={st.tabGroupInline} testID="style-store-group-style">
+          {STYLE_TABS.map(renderCategoryTab)}
         </View>
-      </View>
+      </ScrollView>
 
-      {/* Free Deduplicated Colorway Swatch Picker when equipped cosmetic supports multiple distinct colors */}
+      {/* Sleek Circular Color Swatch Dots (zero long text-pill chrome) */}
       {isCosmeticSlotTab &&
         activeSlotEquippedItem &&
         activeSlotSwatchOptions.length > 1 && (
@@ -1354,9 +1357,7 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
             style={[st.swatchBar, !isWide && st.swatchBarCompact]}
             testID="style-store-swatch-bar"
           >
-            <Text style={st.swatchBarLabel}>
-              {isWide ? `COLORS · ${activeSlotEquippedItem.name.toUpperCase()}` : 'COLOR'}
-            </Text>
+            <Text style={st.swatchBarLabel}>COLOR</Text>
             <ScrollView
               horizontal
               showsHorizontalScrollIndicator={false}
@@ -1372,12 +1373,15 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
                     key={opt.key}
                     testID={`style-store-swatch-${opt.key}`}
                     onPress={() => handleSelectSwatch(activeTab, opt.value, opt.name)}
-                    style={[st.swatchChip, isSwOn && st.swatchChipActive]}
+                    hitSlop={{ top: 10, bottom: 10, left: 6, right: 6 }}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: isSwOn }}
+                    accessibilityLabel={`${opt.name} color`}
+                    style={[st.swatchDotBtn, isSwOn && st.swatchDotBtnActive]}
                   >
                     <View
-                      style={[st.swatchDot, { backgroundColor: opt.colors.primary }]}
+                      style={[st.swatchCircle, { backgroundColor: opt.colors.primary }]}
                     />
-                    <Text style={st.swatchChipText}>{opt.name}</Text>
                   </TouchableOpacity>
                 );
               })}
@@ -1399,6 +1403,7 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
               onPress={() => handleEquipItem(activeTab, null)}
               activeOpacity={0.85}
               accessibilityRole="button"
+              accessibilityState={{ selected: !activeLoadout?.[activeTab] }}
               accessibilityLabel={`Remove ${activeTab}`}
               style={[
                 st.itemCard,
@@ -1407,8 +1412,13 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
                 !activeLoadout?.[activeTab] && st.itemCardEquipped,
               ]}
             >
+              {!activeLoadout?.[activeTab] && (
+                <View style={st.wornCornerCheck}>
+                  <Icon name="lorc/checked-shield" size={11} color={COLORS.canvasWhite} noShadow />
+                </View>
+              )}
               <CosmeticThumb item={null} slot={activeTab} size={thumbSize} />
-              <Text style={st.itemName} numberOfLines={1}>
+              <Text style={[st.itemName, !isWide && st.itemNameCompact]} numberOfLines={1}>
                 None
               </Text>
               {isWide && (
@@ -1416,21 +1426,6 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
                   Natural look
                 </Text>
               )}
-              <View
-                style={[
-                  st.pricePill,
-                  !activeLoadout?.[activeTab] && st.equippedPill,
-                ]}
-              >
-                <Text
-                  style={[
-                    st.pricePillText,
-                    !activeLoadout?.[activeTab] && st.equippedPillText,
-                  ]}
-                >
-                  {!activeLoadout?.[activeTab] ? '✓ ACTIVE' : 'CLEAR'}
-                </Text>
-              </View>
             </TouchableOpacity>
 
             {/* Cosmetics for this slot (NEW unlocked first, then unlocked, then locked with earn hints) */}
@@ -1470,6 +1465,11 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
                       <Text style={st.newCornerBadgeText}>NEW</Text>
                     </View>
                   )}
+                  {isEquipped && !isNew && (
+                    <View style={st.wornCornerCheck}>
+                      <Icon name="lorc/checked-shield" size={11} color={COLORS.canvasWhite} noShadow />
+                    </View>
+                  )}
                   <View style={!unlocked ? st.lockedThumbWrap : undefined}>
                     <CosmeticThumb
                       item={item}
@@ -1489,16 +1489,10 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
                       {unlocked ? item.tagline : formatWardrobeUnlockHint(source)}
                     </Text>
                   )}
-                  {unlocked ? (
-                    <View style={[st.pricePill, isNew && !isEquipped && st.newStatusPill, isEquipped && st.equippedPill]}>
-                      <Text style={[st.pricePillText, isNew && !isEquipped && st.newStatusPillText, isEquipped && st.equippedPillText]}>
-                        {isEquipped ? '✓ WORN' : isNew ? 'TRY NEW' : 'EQUIP'}
-                      </Text>
-                    </View>
-                  ) : (
-                    <View style={st.lockedPill} testID={`style-store-locked-${item.id}`}>
-                      <Icon name="lorc/padlock" size={9} color="#FDE68A" noShadow />
-                      <Text style={st.lockedPillText} numberOfLines={1}>
+                  {!unlocked && (
+                    <View style={st.lockedCaptionRow} testID={`style-store-locked-${item.id}`}>
+                      <Icon name="lorc/padlock" size={10} color="#78716C" noShadow />
+                      <Text style={st.lockedCaptionText} numberOfLines={1}>
                         {shortHint}
                       </Text>
                     </View>
@@ -1527,6 +1521,11 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
                 activeEyeStyle === 'default' && st.itemCardEquipped,
               ]}
             >
+              {activeEyeStyle === 'default' && (
+                <View style={st.wornCornerCheck}>
+                  <Icon name="lorc/checked-shield" size={11} color={COLORS.canvasWhite} noShadow />
+                </View>
+              )}
               <View style={[st.eyeThumbFrame, { width: eyeThumbSize, height: eyeThumbSize }]}>
                 <View style={st.eyeThumbZoom}>
                   <SkeletalRigRenderer
@@ -1541,7 +1540,7 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
                   />
                 </View>
               </View>
-              <Text style={st.itemName} numberOfLines={1}>
+              <Text style={[st.itemName, !isWide && st.itemNameCompact]} numberOfLines={1}>
                 Default
               </Text>
               {isWide && (
@@ -1549,21 +1548,6 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
                   Signature: {signatureEyeName}
                 </Text>
               )}
-              <View
-                style={[
-                  st.pricePill,
-                  activeEyeStyle === 'default' && st.equippedPill,
-                ]}
-              >
-                <Text
-                  style={[
-                    st.pricePillText,
-                    activeEyeStyle === 'default' && st.equippedPillText,
-                  ]}
-                >
-                  {activeEyeStyle === 'default' ? '✓ ACTIVE' : 'FREE'}
-                </Text>
-              </View>
             </TouchableOpacity>
 
             {/* Mashimaro / Mochi Eye Styles (NEW unlocked first, then unlocked, then locked with earn hints) */}
@@ -1600,6 +1584,11 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
                       <Text style={st.newCornerBadgeText}>NEW</Text>
                     </View>
                   )}
+                  {isSelected && !isNew && (
+                    <View style={st.wornCornerCheck}>
+                      <Icon name="lorc/checked-shield" size={11} color={COLORS.canvasWhite} noShadow />
+                    </View>
+                  )}
                   <View style={[st.eyeThumbFrame, { width: eyeThumbSize, height: eyeThumbSize }, !unlocked && st.lockedThumbWrap]}>
                     <View style={st.eyeThumbZoom}>
                       <SkeletalRigRenderer
@@ -1625,16 +1614,10 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
                       {unlocked ? eye.tagline : formatWardrobeUnlockHint(source)}
                     </Text>
                   )}
-                  {unlocked ? (
-                    <View style={[st.pricePill, isNew && !isSelected && st.newStatusPill, isSelected && st.equippedPill]}>
-                      <Text style={[st.pricePillText, isNew && !isSelected && st.newStatusPillText, isSelected && st.equippedPillText]}>
-                        {isSelected ? '✓ WORN' : isNew ? 'TRY NEW' : 'EQUIP'}
-                      </Text>
-                    </View>
-                  ) : (
-                    <View style={st.lockedPill} testID={`style-store-locked-eye-${eye.id}`}>
-                      <Icon name="lorc/padlock" size={9} color="#FDE68A" noShadow />
-                      <Text style={st.lockedPillText} numberOfLines={1}>
+                  {!unlocked && (
+                    <View style={st.lockedCaptionRow} testID={`style-store-locked-eye-${eye.id}`}>
+                      <Icon name="lorc/padlock" size={10} color="#78716C" noShadow />
+                      <Text style={st.lockedCaptionText} numberOfLines={1}>
                         {shortHint}
                       </Text>
                     </View>
@@ -1677,7 +1660,7 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
                     style={st.emoteCardMain}
                   >
                     <View style={[st.emoteIconBox, isPlaying && st.emoteIconBoxPlaying, !unlocked && st.lockedThumbWrap]}>
-                      <Icon name={unlocked ? emote.icon : 'lorc/padlock'} size={22} color={INK} noShadow />
+                      <Icon name={unlocked ? emote.icon : 'lorc/padlock'} size={20} color={INK} noShadow />
                     </View>
                     <View style={st.emoteTextCol}>
                       <View style={st.emoteTitleRow}>
@@ -1689,16 +1672,15 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
                             <Text style={st.inlineNewPillText}>NEW</Text>
                           </View>
                         )}
-                        {unlocked ? (
-                          <View style={[st.pricePill, isPlaying && st.equippedPill]}>
-                            <Text style={[st.pricePillText, isPlaying && st.equippedPillText]}>
-                              {isPlaying ? 'PLAYING' : 'PLAY'}
-                            </Text>
+                        {unlocked && isPlaying && (
+                          <View style={st.playingTag}>
+                            <Text style={st.playingTagText}>PLAYING</Text>
                           </View>
-                        ) : (
-                          <View style={st.lockedPill} testID={`style-store-locked-emote-${emote.id}`}>
-                            <Icon name="lorc/padlock" size={9} color="#FDE68A" noShadow />
-                            <Text style={st.lockedPillText} numberOfLines={1}>
+                        )}
+                        {!unlocked && (
+                          <View style={st.lockedCaptionRow} testID={`style-store-locked-emote-${emote.id}`}>
+                            <Icon name="lorc/padlock" size={10} color="#78716C" noShadow />
+                            <Text style={st.lockedCaptionText} numberOfLines={1}>
                               {shortHint}
                             </Text>
                           </View>
@@ -1712,6 +1694,7 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
                   <TouchableOpacity
                     testID={`style-store-emote-fav-${emote.id}`}
                     onPress={() => handleToggleFavoriteEmote(emote)}
+                    hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
                     accessibilityRole="button"
                     accessibilityLabel={isFav ? `Unpin ${emote.name}` : `Pin ${emote.name}`}
                     style={[st.favBtn, isFav && st.favBtnOn, !unlocked && st.lockedThumbWrap]}
@@ -1731,7 +1714,11 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
 
         {activeTab === 'emotions' && (
           <View style={st.emotionTabWrap} testID="style-store-grid-emotions">
-            <View style={st.emotionFilterRow}>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={st.emotionFilterRow}
+            >
               {(['all', 'combat', 'feedback', 'celebration', 'ambient', 'playful'] as const).map(
                 (cat) => {
                   const isOn = emotionFilter === cat;
@@ -1751,7 +1738,7 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
                   );
                 }
               )}
-            </View>
+            </ScrollView>
 
             <View style={st.emotionGrid}>
               {filteredEmotions.map((meta) => {
@@ -1778,6 +1765,11 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
                       isOn && st.emotionCardActive,
                     ]}
                   >
+                    {isOn && (
+                      <View style={st.wornCornerCheck}>
+                        <Icon name="lorc/checked-shield" size={11} color={COLORS.canvasWhite} noShadow />
+                      </View>
+                    )}
                     <View style={st.emotionCardTop}>
                       <View
                         style={[st.emotionDot, { backgroundColor: meta.accentColor }]}
@@ -1789,11 +1781,6 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
                     <Text style={st.emotionCardTrigger} numberOfLines={2}>
                       {meta.gameplayTrigger}
                     </Text>
-                    <View style={[st.pricePill, isOn && st.equippedPill]}>
-                      <Text style={[st.pricePillText, isOn && st.equippedPillText]}>
-                        {isOn ? 'PREVIEWING' : 'FREE'}
-                      </Text>
-                    </View>
                   </TouchableOpacity>
                 );
               })}
@@ -1840,7 +1827,7 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
                 : { maxWidth: 560, height: Math.min(availSheetH, 860) },
           ]}
         >
-          {/* Storybook Store Header */}
+          {/* Single-Line Storybook Header: [icon] STYLE + 100% FREE + 76/76 + × */}
           <View
             style={[
               st.header,
@@ -1848,55 +1835,42 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
               isCompactLandscape && st.headerCompactLandscape,
             ]}
           >
-            <View style={[st.headerIconBox, !isWide && st.headerIconBoxCompact]}>
-              <Icon name="delapouite/jester-hat" size={isWide ? 22 : 18} color={INK} noShadow />
-            </View>
-            <View style={st.headerTitleCol}>
-              <View style={st.headerTitleRow}>
-                <Text style={[st.headerTitle, !isWide && st.headerTitleCompact]}>
-                  STYLE STORE
-                </Text>
-                <View style={st.freeBannerPill} testID="style-store-free-banner">
-                  <Text style={st.freeBannerText}>100% FREE</Text>
-                </View>
-                <View style={st.unlockCountPill} testID="style-store-unlock-count">
-                  <Text style={st.unlockCountText}>
-                    {`${unlockedCount}/${ALL_WARDROBE_ASSET_KEYS.length}`}
-                  </Text>
-                </View>
-                {unseenCount > 0 && (
-                  <TouchableOpacity
-                    testID="style-store-new-banner"
-                    onPress={() => {
-                      sfx('click');
-                      const firstNewTab = STORE_TABS.find((t) => (newCountByTab[t.id] ?? 0) > 0);
-                      if (firstNewTab) {
-                        setActiveTab(firstNewTab.id);
-                        if (firstNewTab.id === 'eyes') {
-                          setSelectedEmotion(null);
-                          setActiveEmote(null);
-                          setReaction(null);
-                          setPreferNeutralEyes(true);
-                        } else {
-                          setPreferNeutralEyes(false);
-                        }
+            <Icon name="delapouite/jester-hat" size={isWide ? 22 : 18} color={INK} noShadow />
+            <View style={st.headerTitleRow}>
+              <Text style={[st.headerTitle, !isWide && st.headerTitleCompact]}>
+                STYLE
+              </Text>
+              <Text style={st.freeHeaderMeta} testID="style-store-free-banner">
+                100% FREE
+              </Text>
+              <Text style={st.unlockCountText} testID="style-store-unlock-count">
+                {`${unlockedCount}/${ALL_WARDROBE_ASSET_KEYS.length}`}
+              </Text>
+              {unseenCount > 0 && (
+                <TouchableOpacity
+                  testID="style-store-new-banner"
+                  onPress={() => {
+                    sfx('click');
+                    const firstNewTab = STORE_TABS.find((t) => (newCountByTab[t.id] ?? 0) > 0);
+                    if (firstNewTab) {
+                      setActiveTab(firstNewTab.id);
+                      if (firstNewTab.id === 'eyes') {
+                        setSelectedEmotion(null);
+                        setActiveEmote(null);
+                        setReaction(null);
+                        setPreferNeutralEyes(true);
+                      } else {
+                        setPreferNeutralEyes(false);
                       }
-                    }}
-                    activeOpacity={0.85}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Jump to ${unseenCount} newly unlocked items`}
-                    style={st.headerNewPill}
-                  >
-                    <Text style={st.headerNewPillText}>{`${unseenCount} NEW`}</Text>
-                  </TouchableOpacity>
-                )}
-              </View>
-              {!isCompactLandscape && (
-                <Text style={st.headerSubtitle}>
-                  {isWide
-                    ? `Unlock looks across Adventure, Starfall Summit & Free Play — 100% free for all ${CHARACTERS.length} critters`
-                    : `Earn looks across every mode — 100% free`}
-                </Text>
+                    }
+                  }}
+                  activeOpacity={0.85}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Jump to ${unseenCount} newly unlocked items`}
+                  style={st.headerNewPill}
+                >
+                  <Text style={st.headerNewPillText}>{`${unseenCount} NEW`}</Text>
+                </TouchableOpacity>
               )}
             </View>
             <TouchableOpacity
@@ -1905,7 +1879,7 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
                 sfx('back');
                 onClose();
               }}
-              hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
               activeOpacity={0.85}
               accessibilityRole="button"
               accessibilityLabel="Close Style Store"
@@ -2014,7 +1988,7 @@ const st = StyleSheet.create({
     width: '100%',
     backgroundColor: COLORS.walnutFrame,
     borderRadius: RADIUS.sheet,
-    borderWidth: 3,
+    borderWidth: 2,
     borderColor: INK,
     overflow: 'hidden',
   },
@@ -2023,92 +1997,58 @@ const st = StyleSheet.create({
     alignItems: 'center',
     gap: 10,
     backgroundColor: COLORS.actionYellow,
-    borderBottomWidth: 2.5,
-    borderBottomColor: INK,
-    paddingHorizontal: 12,
+    paddingHorizontal: 14,
     paddingVertical: 10,
   },
   headerCompact: {
     gap: 8,
-    paddingHorizontal: 10,
-    paddingVertical: 7,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
   },
   headerCompactLandscape: {
-    paddingVertical: 4,
-    paddingHorizontal: 10,
-  },
-  headerIconBox: {
-    width: 38,
-    height: 38,
-    borderRadius: 10,
-    backgroundColor: COLORS.ivoryCard,
-    borderWidth: 2,
-    borderColor: INK,
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexShrink: 0,
-  },
-  headerIconBoxCompact: {
-    width: 32,
-    height: 32,
-    borderRadius: 8,
-  },
-  headerTitleCol: {
-    flex: 1,
-    minWidth: 0,
-    gap: 1,
+    paddingVertical: 5,
+    paddingHorizontal: 12,
   },
   headerTitleRow: {
+    flex: 1,
+    minWidth: 0,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    flexWrap: 'wrap',
+    gap: 8,
+    flexWrap: 'nowrap',
   },
   headerTitle: {
     fontFamily: DISPLAY_FONT,
-    fontSize: 18,
+    fontSize: 17,
     fontWeight: '900',
     letterSpacing: 1.1,
     color: INK,
   },
   headerTitleCompact: {
     fontSize: 15.5,
-    letterSpacing: 0.8,
+    letterSpacing: 0.9,
   },
-  freeBannerPill: {
-    backgroundColor: INK,
-    borderRadius: 999,
-    paddingHorizontal: 7,
-    paddingVertical: 2,
-  },
-  freeBannerText: {
-    fontSize: 9.5,
-    fontWeight: '900',
-    letterSpacing: 0.8,
-    color: COLORS.actionYellow,
-  },
-  headerSubtitle: {
-    fontSize: 11,
-    fontWeight: '700',
+  freeHeaderMeta: {
+    fontFamily: BODY_FONT,
+    fontSize: 10.5,
+    fontWeight: '800',
+    letterSpacing: 0.5,
     color: INK,
-    opacity: 0.84,
+    opacity: 0.68,
   },
   closeBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: COLORS.ivoryCard,
-    borderWidth: 2,
-    borderBottomWidth: 3.5,
-    borderColor: INK,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: 'rgba(18, 18, 18, 0.12)',
     alignItems: 'center',
     justifyContent: 'center',
     flexShrink: 0,
   },
   closeBtnCompact: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
   },
   wideCharBarWrap: {
     flexDirection: 'row',
@@ -2141,8 +2081,6 @@ const st = StyleSheet.create({
     height: 32,
     borderRadius: 14,
     backgroundColor: COLORS.walnutSurface,
-    borderWidth: 1.5,
-    borderColor: COLORS.walnutBorder,
     alignItems: 'center',
     justifyContent: 'center',
     flexShrink: 0,
@@ -2172,8 +2110,8 @@ const st = StyleSheet.create({
   mobileBody: {
     flex: 1,
     flexDirection: 'column',
-    gap: 6,
-    padding: 8,
+    gap: 8,
+    padding: 10,
     minHeight: 0,
   },
   heroCol: {
@@ -2181,7 +2119,7 @@ const st = StyleSheet.create({
     flexShrink: 0,
   },
   heroColContent: {
-    gap: 6,
+    gap: 8,
   },
   heroColWide: {
     width: 384,
@@ -2210,7 +2148,7 @@ const st = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    paddingVertical: 2,
+    paddingVertical: 1,
   },
   charPill: {
     flexDirection: 'row',
@@ -2219,17 +2157,15 @@ const st = StyleSheet.create({
     gap: 5,
     backgroundColor: COLORS.walnutSurface,
     borderRadius: 999,
-    borderWidth: 1.5,
-    borderColor: COLORS.walnutBorder,
     paddingLeft: 4,
-    paddingRight: 9,
+    paddingRight: 10,
     paddingVertical: 3,
   },
   charPillCompact: {
     paddingLeft: 3,
-    paddingRight: 7,
-    paddingVertical: 2,
-    gap: 4,
+    paddingRight: 9,
+    paddingVertical: 3,
+    gap: 5,
   },
   charPillWide: {
     paddingLeft: 5,
@@ -2239,21 +2175,18 @@ const st = StyleSheet.create({
   },
   charPillSelected: {
     backgroundColor: COLORS.actionYellow,
-    borderColor: INK,
-    borderWidth: 2,
   },
   charPortraitRing: {
     backgroundColor: COLORS.ivoryCard,
-    borderWidth: 1.5,
-    borderColor: INK,
     overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
   },
   charPortraitRingSelected: {
-    borderWidth: 2,
+    backgroundColor: COLORS.canvasWhite,
   },
   charPillName: {
+    fontFamily: BODY_FONT,
     flexShrink: 1,
     fontSize: 11.5,
     fontWeight: '800',
@@ -2276,21 +2209,17 @@ const st = StyleSheet.create({
     paddingHorizontal: 4,
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: INK,
   },
   charWornDotText: {
     fontSize: 9.5,
     fontWeight: '900',
     fontFamily: MONO_FONT,
+    fontVariant: ['tabular-nums'],
     color: COLORS.canvasWhite,
   },
   stageCard: {
     backgroundColor: COLORS.ivoryCard,
     borderRadius: RADIUS.module,
-    borderWidth: 2.5,
-    borderBottomWidth: 5,
-    borderColor: INK,
     padding: 10,
     gap: 8,
   },
@@ -2299,9 +2228,8 @@ const st = StyleSheet.create({
     justifyContent: 'space-between',
   },
   stageCardCompact: {
-    padding: 7,
-    gap: 5,
-    borderBottomWidth: 4,
+    padding: 8,
+    gap: 6,
   },
   stageCardCompactLandscape: {
     padding: 6,
@@ -2318,12 +2246,12 @@ const st = StyleSheet.create({
   mobileStageTop: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 10,
   },
   mobileStageSide: {
     flex: 1,
     minWidth: 0,
-    gap: 4,
+    gap: 6,
   },
   stageHeaderRow: {
     flexDirection: 'row',
@@ -2334,21 +2262,32 @@ const st = StyleSheet.create({
   stageTitleCol: {
     flex: 1,
     minWidth: 0,
+    gap: 1,
   },
   stageCharName: {
+    fontFamily: DISPLAY_FONT,
     flexShrink: 1,
     fontSize: 16,
     fontWeight: '900',
     color: INK,
   },
   stageCharNameCompact: {
-    flex: 1,
+    fontFamily: DISPLAY_FONT,
     flexShrink: 1,
-    fontSize: 14.5,
+    fontSize: 15,
     fontWeight: '900',
     color: INK,
   },
+  stageWornInline: {
+    fontFamily: MONO_FONT,
+    fontVariant: ['tabular-nums'],
+    fontSize: 10.5,
+    fontWeight: '700',
+    color: INK,
+    opacity: 0.55,
+  },
   stageCharTag: {
+    fontFamily: BODY_FONT,
     flexShrink: 1,
     fontSize: 11,
     fontWeight: '600',
@@ -2358,26 +2297,23 @@ const st = StyleSheet.create({
   stageWornPill: {
     backgroundColor: COLORS.paperBeige,
     borderRadius: 999,
-    borderWidth: 1.5,
-    borderColor: INK,
-    paddingHorizontal: 7,
+    paddingHorizontal: 8,
     paddingVertical: 2,
     flexShrink: 0,
   },
   stageWornText: {
-    fontSize: 10,
-    fontWeight: '900',
+    fontSize: 10.5,
+    fontWeight: '800',
     fontFamily: MONO_FONT,
     fontVariant: ['tabular-nums'],
     color: INK,
+    opacity: 0.72,
   },
   stageSpotlight: {
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: '#F3E9D8',
-    borderRadius: 11,
-    borderWidth: 1.5,
-    borderColor: '#D6C8B4',
+    borderRadius: 10,
     paddingVertical: 6,
     position: 'relative',
     overflow: 'visible',
@@ -2479,108 +2415,100 @@ const st = StyleSheet.create({
     justifyContent: 'center',
     gap: 6,
     backgroundColor: COLORS.actionYellow,
-    borderRadius: 8,
-    borderWidth: 2,
-    borderBottomWidth: 4,
+    borderRadius: 9,
+    borderWidth: 1.5,
+    borderBottomWidth: 3,
     borderColor: INK,
     paddingHorizontal: 10,
     paddingVertical: 6,
   },
   surpriseBtnCompact: {
-    minHeight: 32,
+    minHeight: 36,
     borderBottomWidth: 3,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    gap: 5,
   },
   surpriseBtnText: {
+    fontFamily: BODY_FONT,
     flexShrink: 1,
     fontSize: 12.5,
     fontWeight: '900',
-    letterSpacing: 0.4,
+    letterSpacing: 0.3,
     color: INK,
   },
   surpriseBtnTextCompact: {
+    fontFamily: BODY_FONT,
     flexShrink: 1,
-    fontSize: 11.5,
-    fontWeight: '900',
-    color: INK,
-  },
-  resetBtn: {
-    minHeight: 38,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 5,
-    backgroundColor: COLORS.canvasWhite,
-    borderRadius: 8,
-    borderWidth: 2,
-    borderBottomWidth: 4,
-    borderColor: INK,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-  },
-  resetBtnCompact: {
-    minHeight: 32,
-    borderBottomWidth: 3,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    gap: 4,
-  },
-  compactBtnNarrow: {
-    paddingHorizontal: 6,
-    gap: 3,
-  },
-  resetBtnDisabled: {
-    opacity: 0.45,
-  },
-  resetBtnText: {
     fontSize: 12,
     fontWeight: '900',
     color: INK,
   },
-  resetBtnTextCompact: {
-    fontSize: 11,
-    fontWeight: '900',
+  resetIconBtn: {
+    width: 36,
+    height: 36,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+    backgroundColor: COLORS.paperBeige,
+    borderRadius: 9,
+  },
+  resetBtnWide: {
+    width: undefined,
+    minHeight: 38,
+    paddingHorizontal: 12,
+  },
+  compactBtnNarrow: {
+    paddingHorizontal: 8,
+    gap: 4,
+  },
+  resetBtnDisabled: {
+    opacity: 0.4,
+  },
+  resetBtnText: {
+    fontFamily: BODY_FONT,
+    fontSize: 12,
+    fontWeight: '800',
     color: INK,
   },
   quickEmotionWrap: {
     gap: 4,
-    borderTopWidth: 1,
-    borderTopColor: '#E5DDD1',
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: 'rgba(56, 56, 56, 0.14)',
     paddingTop: 6,
   },
   quickEmotionWrapCompact: {
-    borderTopWidth: 1,
-    borderTopColor: '#E5DDD1',
-    paddingTop: 4,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: 'rgba(56, 56, 56, 0.14)',
+    paddingTop: 5,
   },
   quickEmotionScroll: {
     flexGrow: 0,
     flexShrink: 0,
   },
   quickEmotionLabel: {
+    fontFamily: DISPLAY_FONT,
     flexShrink: 1,
     fontSize: 10,
     fontWeight: '900',
-    letterSpacing: 1.1,
+    letterSpacing: 1,
     color: INK,
-    opacity: 0.68,
+    opacity: 0.6,
   },
   autoEmotionChip: {
-    paddingHorizontal: 8,
-    paddingVertical: 3.5,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
     borderRadius: 999,
-    borderWidth: 1.5,
-    borderColor: INK,
     backgroundColor: COLORS.paperBeige,
   },
   autoEmotionChipActive: {
     backgroundColor: INK,
   },
   autoEmotionText: {
-    fontSize: 10.5,
-    fontWeight: '900',
+    fontFamily: BODY_FONT,
+    fontSize: 11,
+    fontWeight: '800',
     color: INK,
   },
   autoEmotionTextActive: {
@@ -2593,20 +2521,18 @@ const st = StyleSheet.create({
     paddingVertical: 1,
   },
   quickEmoChip: {
-    paddingHorizontal: 8,
-    paddingVertical: 3.5,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
     borderRadius: 999,
-    borderWidth: 1.5,
-    borderColor: '#C9C1B6',
     backgroundColor: COLORS.paperBeige,
   },
   quickEmoChipActive: {
     backgroundColor: COLORS.tealSurface,
-    borderColor: INK,
   },
   quickEmoText: {
-    fontSize: 10.5,
-    fontWeight: '800',
+    fontFamily: BODY_FONT,
+    fontSize: 11,
+    fontWeight: '700',
     color: INK,
   },
   quickEmoTextActive: {
@@ -2615,71 +2541,44 @@ const st = StyleSheet.create({
   catalogCol: {
     flex: 1,
     minHeight: 0,
-    gap: 6,
+    gap: 8,
   },
   catalogColWide: {
     flex: 1,
     gap: 8,
   },
-  tabHierarchyWrap: {
-    gap: 5,
+  tabBarScroll: {
+    flexGrow: 0,
     flexShrink: 0,
   },
-  tabHierarchyWrapCompact: {
-    gap: 4,
-  },
-  tabGroupRow: {
+  tabBarRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    flexWrap: 'wrap',
+    paddingVertical: 1,
   },
-  tabGroupBadge: {
-    backgroundColor: 'rgba(255, 224, 102, 0.14)',
-    borderRadius: 6,
-    borderWidth: 1,
-    borderColor: 'rgba(255, 224, 102, 0.34)',
-    paddingHorizontal: 6,
-    paddingVertical: 3,
-    minWidth: 46,
-    alignItems: 'center',
-  },
-  tabGroupBadgeStyle: {
-    backgroundColor: 'rgba(94, 234, 212, 0.14)',
-    borderColor: 'rgba(94, 234, 212, 0.38)',
-  },
-  tabGroupBadgeText: {
-    fontSize: 9,
-    fontWeight: '900',
-    letterSpacing: 0.7,
-    color: COLORS.actionYellow,
-  },
-  tabGroupBadgeTextStyle: {
-    color: '#5EEAD4',
-  },
-  tabStrip: {
+  tabGroupInline: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
     alignItems: 'center',
-    gap: 4,
-    flex: 1,
-    minWidth: 0,
+    gap: 5,
   },
-  tabStripCompact: {
-    gap: 4,
+  tabGroupSep: {
+    width: 1,
+    height: 18,
+    backgroundColor: 'rgba(255, 253, 247, 0.22)',
+    marginHorizontal: 2,
   },
   tabNewPill: {
     minWidth: 15,
     height: 15,
     borderRadius: 8,
     backgroundColor: '#DC2626',
-    borderWidth: 1,
-    borderColor: '#FEF2F2',
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 3,
   },
   tabNewPillText: {
+    fontFamily: MONO_FONT,
     fontSize: 9,
     fontWeight: '900',
     color: '#FFFFFF',
@@ -2687,30 +2586,28 @@ const st = StyleSheet.create({
   headerNewPill: {
     backgroundColor: '#DC2626',
     borderRadius: 999,
-    borderWidth: 1.5,
-    borderColor: INK,
-    paddingHorizontal: 8,
+    paddingHorizontal: 7,
     paddingVertical: 2,
   },
   headerNewPillText: {
+    fontFamily: MONO_FONT,
     fontSize: 10,
     fontWeight: '900',
-    letterSpacing: 0.5,
+    letterSpacing: 0.4,
     color: '#FFFFFF',
   },
   itemCardNew: {
+    borderWidth: 2,
     borderColor: '#D97706',
     backgroundColor: '#FFFBEB',
   },
   newCornerBadge: {
     position: 'absolute',
-    top: 4,
-    right: 4,
+    top: 5,
+    right: 5,
     zIndex: 4,
     backgroundColor: '#DC2626',
     borderRadius: 999,
-    borderWidth: 1,
-    borderColor: INK,
     paddingHorizontal: 5,
     paddingVertical: 1.5,
   },
@@ -2720,11 +2617,21 @@ const st = StyleSheet.create({
     letterSpacing: 0.5,
     color: '#FFFFFF',
   },
+  wornCornerCheck: {
+    position: 'absolute',
+    top: 5,
+    right: 5,
+    zIndex: 4,
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    backgroundColor: COLORS.tealSurface,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   inlineNewPill: {
     backgroundColor: '#DC2626',
     borderRadius: 999,
-    borderWidth: 1,
-    borderColor: INK,
     paddingHorizontal: 6,
     paddingVertical: 1.5,
   },
@@ -2734,125 +2641,116 @@ const st = StyleSheet.create({
     letterSpacing: 0.5,
     color: '#FFFFFF',
   },
-  newStatusPill: {
-    backgroundColor: '#FEF3C7',
-    borderColor: '#D97706',
+  playingTag: {
+    backgroundColor: COLORS.tealSurface,
+    borderRadius: 999,
+    paddingHorizontal: 6,
+    paddingVertical: 1.5,
   },
-  newStatusPillText: {
-    color: '#92400E',
+  playingTagText: {
+    fontFamily: MONO_FONT,
+    fontSize: 9,
+    fontWeight: '900',
+    letterSpacing: 0.5,
+    color: COLORS.canvasWhite,
   },
   itemNameCompact: {
-    fontSize: 10.5,
-    lineHeight: 13,
+    fontSize: 11,
+    lineHeight: 14,
   },
   tabBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 3.5,
-    minHeight: 32,
+    gap: 5,
+    minHeight: 34,
     backgroundColor: COLORS.walnutSurface,
-    borderRadius: 8,
-    borderWidth: 1.5,
-    borderBottomWidth: 3,
-    borderColor: COLORS.walnutBorder,
-    paddingHorizontal: 6.5,
-    paddingVertical: 4,
+    borderRadius: 999,
+    paddingHorizontal: 11,
+    paddingVertical: 6,
   },
   tabBtnCompact: {
-    minHeight: 28,
-    borderRadius: 7,
-    borderBottomWidth: 2.5,
-    paddingHorizontal: 6.5,
-    paddingVertical: 3.5,
-    gap: 3,
+    minHeight: 32,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    gap: 4,
   },
   tabBtnUltraNarrow: {
-    paddingHorizontal: 5.5,
-    gap: 2.5,
+    paddingHorizontal: 8,
+    gap: 3,
   },
   tabBtnActive: {
     backgroundColor: COLORS.actionYellow,
-    borderColor: INK,
   },
   tabBtnText: {
-    fontSize: 11.5,
+    fontFamily: BODY_FONT,
+    fontSize: 12,
     fontWeight: '800',
     color: COLORS.ivoryCard,
   },
   tabBtnTextCompact: {
-    fontSize: 10.5,
+    fontSize: 11.5,
   },
   tabBtnTextActive: {
     color: INK,
     fontWeight: '900',
   },
   tabEquippedDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
+    width: 5,
+    height: 5,
+    borderRadius: 2.5,
     backgroundColor: COLORS.logicTeal,
-    borderWidth: 1,
-    borderColor: INK,
   },
   swatchBar: {
-    backgroundColor: COLORS.walnutSurface,
-    borderRadius: 10,
-    borderWidth: 1.5,
-    borderColor: COLORS.walnutBorder,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    gap: 5,
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 4,
+    paddingVertical: 2,
+    gap: 8,
     flexShrink: 0,
   },
   swatchBarCompact: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 8,
-    paddingVertical: 5,
-    gap: 6,
+    paddingHorizontal: 2,
+    paddingVertical: 2,
+    gap: 8,
   },
   swatchScroll: {
     flex: 1,
     minWidth: 0,
   },
   swatchBarLabel: {
+    fontFamily: DISPLAY_FONT,
     flexShrink: 0,
-    fontSize: 9.5,
+    fontSize: 10,
     fontWeight: '900',
     letterSpacing: 0.8,
-    color: COLORS.actionYellow,
+    color: COLORS.ivoryCard,
+    opacity: 0.65,
   },
   swatchRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
+    gap: 8,
+    paddingVertical: 2,
   },
-  swatchChip: {
-    flexDirection: 'row',
+  swatchDotBtn: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
     alignItems: 'center',
-    gap: 4,
-    backgroundColor: COLORS.ivoryCard,
-    borderRadius: 999,
-    borderWidth: 1.5,
-    borderColor: INK,
-    paddingHorizontal: 7,
-    paddingVertical: 3,
+    justifyContent: 'center',
+    padding: 2,
   },
-  swatchChipActive: {
-    backgroundColor: COLORS.actionYellow,
+  swatchDotBtnActive: {
+    backgroundColor: 'rgba(255, 222, 0, 0.25)',
     borderWidth: 2,
+    borderColor: COLORS.actionYellow,
   },
-  swatchDot: {
-    width: 11,
-    height: 11,
-    borderRadius: 5.5,
-    borderWidth: 1.5,
-    borderColor: INK,
-  },
-  swatchChipText: {
-    fontSize: 10.5,
-    fontWeight: '800',
-    color: INK,
+  swatchCircle: {
+    width: 18,
+    height: 18,
+    borderRadius: 9,
   },
   gridScroll: {
     flex: 1,
@@ -2864,78 +2762,61 @@ const st = StyleSheet.create({
   itemGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 7,
+    gap: 8,
   },
   itemCard: {
     position: 'relative',
     backgroundColor: COLORS.ivoryCard,
-    borderRadius: 11,
-    borderWidth: 2,
-    borderBottomWidth: 4,
-    borderColor: INK,
-    padding: 8,
+    borderRadius: 12,
+    paddingVertical: 10,
+    paddingHorizontal: 8,
     alignItems: 'center',
-    gap: 4,
+    gap: 5,
   },
   itemCardCompact: {
-    padding: 6,
-    gap: 3,
-    borderBottomWidth: 3.5,
+    paddingVertical: 9,
+    paddingHorizontal: 6,
+    gap: 4,
   },
   itemCardEquipped: {
-    backgroundColor: '#FFFBEB',
-    borderColor: COLORS.tealSurface,
+    backgroundColor: '#FFFDF0',
+    borderColor: COLORS.logicTeal,
     borderWidth: 2.5,
   },
   itemCardLocked: {
-    backgroundColor: '#EFECE6',
-    borderColor: '#A8A29E',
+    backgroundColor: '#E5DFD5',
   },
   lockedThumbWrap: {
-    opacity: 0.45,
+    opacity: 0.42,
   },
   itemNameLocked: {
     color: '#57534E',
   },
-  lockedPill: {
+  lockedCaptionRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 3,
-    backgroundColor: '#44403C',
-    borderRadius: 999,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    marginTop: 1,
     maxWidth: '100%',
   },
-  lockedPillText: {
+  lockedCaptionText: {
+    fontFamily: BODY_FONT,
     flexShrink: 1,
-    fontSize: 8.5,
-    fontWeight: '900',
-    letterSpacing: 0.3,
-    color: '#FDE68A',
-  },
-  unlockCountPill: {
-    backgroundColor: '#FFFBEB',
-    borderRadius: 999,
-    borderWidth: 1.5,
-    borderColor: INK,
-    paddingHorizontal: 7,
-    paddingVertical: 2,
+    fontSize: 9.5,
+    fontWeight: '700',
+    color: '#78716C',
   },
   unlockCountText: {
     fontFamily: MONO_FONT,
-    fontSize: 10,
-    fontWeight: '900',
+    fontSize: 11.5,
+    fontWeight: '800',
     color: INK,
+    opacity: 0.72,
     fontVariant: ['tabular-nums'],
   },
   eyeThumbFrame: {
     borderRadius: 10,
     backgroundColor: '#F3E9D8',
-    borderWidth: 1.5,
-    borderColor: '#D6C8B4',
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
@@ -2944,56 +2825,37 @@ const st = StyleSheet.create({
     transform: [{ scale: 1.22 }, { translateY: 2 }],
   },
   itemName: {
+    fontFamily: BODY_FONT,
     fontSize: 11.5,
-    fontWeight: '900',
+    fontWeight: '800',
     color: INK,
     textAlign: 'center',
     width: '100%',
   },
   itemTagline: {
+    fontFamily: BODY_FONT,
     fontSize: 10.5,
     lineHeight: 13.5,
     color: INK,
-    opacity: 0.75,
+    opacity: 0.72,
     textAlign: 'center',
     minHeight: 27,
   },
-  pricePill: {
-    backgroundColor: INK,
-    borderRadius: 999,
-    paddingHorizontal: 7,
-    paddingVertical: 2,
-    marginTop: 1,
-  },
-  pricePillText: {
-    fontSize: 9,
-    fontWeight: '900',
-    letterSpacing: 0.8,
-    color: COLORS.actionYellow,
-  },
-  equippedPill: {
-    backgroundColor: COLORS.tealSurface,
-  },
-  equippedPillText: {
-    color: COLORS.canvasWhite,
-  },
   emoteList: {
-    gap: 7,
+    gap: 8,
   },
   emoteCard: {
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: COLORS.ivoryCard,
-    borderRadius: 11,
-    borderWidth: 2,
-    borderBottomWidth: 4,
-    borderColor: INK,
-    padding: 8,
-    gap: 8,
+    borderRadius: 12,
+    padding: 10,
+    gap: 10,
   },
   emoteCardPlaying: {
-    backgroundColor: '#FFFBEB',
-    borderColor: COLORS.tealSurface,
+    backgroundColor: '#FFFDF0',
+    borderWidth: 2,
+    borderColor: COLORS.logicTeal,
   },
   emoteCardMain: {
     flex: 1,
@@ -3003,12 +2865,10 @@ const st = StyleSheet.create({
     gap: 10,
   },
   emoteIconBox: {
-    width: 40,
-    height: 40,
+    width: 38,
+    height: 38,
     borderRadius: 10,
     backgroundColor: COLORS.paperBeige,
-    borderWidth: 1.5,
-    borderColor: INK,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -3027,51 +2887,48 @@ const st = StyleSheet.create({
     flexWrap: 'wrap',
   },
   emoteName: {
+    fontFamily: BODY_FONT,
     flexShrink: 1,
     fontSize: 13,
-    fontWeight: '900',
+    fontWeight: '800',
     color: INK,
   },
   emoteTagline: {
+    fontFamily: BODY_FONT,
     fontSize: 11,
     color: INK,
-    opacity: 0.78,
+    opacity: 0.72,
   },
   favBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
     backgroundColor: COLORS.paperBeige,
-    borderWidth: 1.5,
-    borderColor: '#C9C1B6',
     alignItems: 'center',
     justifyContent: 'center',
   },
   favBtnOn: {
     backgroundColor: INK,
-    borderColor: INK,
   },
   emotionTabWrap: {
     gap: 8,
   },
   emotionFilterRow: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 5,
+    alignItems: 'center',
+    gap: 6,
   },
   filterPill: {
-    paddingHorizontal: 8.5,
-    paddingVertical: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
     borderRadius: 999,
-    borderWidth: 1.5,
-    borderColor: COLORS.walnutBorder,
     backgroundColor: COLORS.walnutSurface,
   },
   filterPillOn: {
     backgroundColor: COLORS.actionYellow,
-    borderColor: INK,
   },
   filterPillText: {
+    fontFamily: BODY_FONT,
     fontSize: 11,
     fontWeight: '800',
     color: COLORS.ivoryCard,
@@ -3083,21 +2940,20 @@ const st = StyleSheet.create({
   emotionGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 7,
+    gap: 8,
   },
   emotionCard: {
+    position: 'relative',
     backgroundColor: COLORS.ivoryCard,
-    borderRadius: 10,
-    borderWidth: 2,
-    borderBottomWidth: 4,
-    borderColor: INK,
-    padding: 8,
+    borderRadius: 12,
+    padding: 10,
     gap: 4,
     alignItems: 'flex-start',
   },
   emotionCardActive: {
-    backgroundColor: '#FFFBEB',
-    borderColor: COLORS.tealSurface,
+    backgroundColor: '#FFFDF0',
+    borderWidth: 2,
+    borderColor: COLORS.logicTeal,
   },
   emotionCardTop: {
     flexDirection: 'row',
@@ -3106,25 +2962,25 @@ const st = StyleSheet.create({
     width: '100%',
   },
   emotionDot: {
-    width: 9,
-    height: 9,
-    borderRadius: 4.5,
-    borderWidth: 1,
-    borderColor: INK,
+    width: 8,
+    height: 8,
+    borderRadius: 4,
     flexShrink: 0,
   },
   emotionCardName: {
+    fontFamily: BODY_FONT,
     flex: 1,
     flexShrink: 1,
     fontSize: 12,
-    fontWeight: '900',
+    fontWeight: '800',
     color: INK,
   },
   emotionCardTrigger: {
+    fontFamily: BODY_FONT,
     fontSize: 10.5,
     lineHeight: 14,
     color: INK,
-    opacity: 0.78,
+    opacity: 0.72,
   },
   stageHeaderRight: {
     flexDirection: 'row',
@@ -3137,14 +2993,12 @@ const st = StyleSheet.create({
     alignItems: 'center',
     backgroundColor: COLORS.paperBeige,
     borderRadius: 999,
-    borderWidth: 1.5,
-    borderColor: INK,
     padding: 2,
     flexShrink: 0,
   },
   modeToggleBtn: {
     paddingHorizontal: 8,
-    paddingVertical: 2,
+    paddingVertical: 3,
     borderRadius: 999,
   },
   modeToggleBtnActive: {
@@ -3154,18 +3008,13 @@ const st = StyleSheet.create({
     backgroundColor: COLORS.tealSurface,
   },
   modeToggleText: {
-    fontSize: 10,
+    fontSize: 10.5,
     fontWeight: '900',
     fontFamily: MONO_FONT,
     color: INK,
   },
   modeToggleTextActive: {
     color: COLORS.canvasWhite,
-  },
-  mobileModeRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
   },
   orbitCornerPill: {
     position: 'absolute',
@@ -3196,10 +3045,8 @@ const st = StyleSheet.create({
   trackMiniChip: {
     backgroundColor: COLORS.paperBeige,
     borderRadius: 999,
-    borderWidth: 1,
-    borderColor: INK,
-    paddingHorizontal: 6,
-    paddingVertical: 1,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
   },
   trackMiniChipActive: {
     backgroundColor: COLORS.tealSurface,
@@ -3214,7 +3061,6 @@ const st = StyleSheet.create({
   },
   threeDClipChipActive: {
     backgroundColor: '#DA6D78',
-    borderColor: INK,
   },
 });
 

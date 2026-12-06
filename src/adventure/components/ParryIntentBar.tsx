@@ -270,12 +270,10 @@ const ParryIntentBar: React.FC<Props> = ({
 
   const label = compact
     ? staggered
-      ? `STAGGER +${PARRY_RULES.staggerFlatBonus} ×${PARRY_RULES.staggerDamageMult} · ${secsText}`
+      ? `STAGGER ×${PARRY_RULES.staggerDamageMult} · ${secsText}`
       : perfect
-        ? `★ PERFECT! ${meta.shortLabel} · ${secsText}`
-        : windup
-          ? `${meta.shortLabel} · ${secsText}`
-          : `${meta.shortLabel} · ${secsText}`
+        ? `★ PERFECT · ${secsText}`
+        : `${meta.shortLabel} · ${secsText}`
     : fullLabel;
 
   const iconName = staggered ? 'lorc/shield-reflect' : perfect ? 'lorc/sword-clash' : parry.spec.icon;
@@ -337,7 +335,7 @@ const ParryIntentBar: React.FC<Props> = ({
         <Animated.View
           pointerEvents="none"
           testID="parry-bar-phase-flash"
-          style={[st.phaseFlash, { backgroundColor: flashColor }, flashAnimStyle]}
+          style={[st.phaseFlash, compact && st.radiusCompact, { backgroundColor: flashColor }, flashAnimStyle]}
         />
         {(perfect || staggered) && (
           <Animated.View
@@ -345,6 +343,7 @@ const ParryIntentBar: React.FC<Props> = ({
             testID="parry-bar-pulse-ring"
             style={[
               st.pulseRing,
+              compact && st.radiusCompact,
               perfect ? st.pulseRingPerfect : st.pulseRingStaggered,
               rimStyle,
             ]}
@@ -381,11 +380,11 @@ const st = StyleSheet.create({
     minWidth: 0,
   },
   wrapCompact: {
-    flex: 1.45,
+    flex: 1,
     minWidth: 0,
   },
   bar: {
-    height: 25,
+    height: 26,
     borderRadius: 999,
     borderWidth: 1.5,
     borderColor: '#C9C2B8',
@@ -398,7 +397,12 @@ const st = StyleSheet.create({
     gap: 4,
   },
   barCompact: {
+    height: 29,
+    borderRadius: 8,
     paddingHorizontal: 6,
+  },
+  radiusCompact: {
+    borderRadius: 8,
   },
   barWindup: {
     borderColor: '#B91C1C',
@@ -480,13 +484,13 @@ const st = StyleSheet.create({
   },
   text: {
     flexShrink: 1,
-    fontSize: 10.5,
+    fontSize: 11,
     fontWeight: '800',
     color: '#57534E',
     fontVariant: ['tabular-nums'],
   },
   textCompact: {
-    fontSize: 10,
+    fontSize: 11,
   },
   textWindup: {
     fontWeight: '900',

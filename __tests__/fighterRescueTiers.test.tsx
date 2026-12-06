@@ -235,11 +235,10 @@ describe('Camp Roster Silhouettes, Star Nudges, and Armory Fixes', () => {
     };
     const view = render(wrap(<Camp save={save} onChange={() => {}} onClose={() => {}} initialTab="fighters" />));
 
-    // Orange Tabby is unlocked with 6 unspent stars -> prominent star nudge & tree badge!
+    // Orange Tabby is unlocked with 6 unspent stars -> clean single Skill Tree star badge without duplicate pills or truncation!
     expect(view.getByTestId('camp-fighter-avatar-Orange Tabby')).toBeTruthy();
-    expect(view.getByTestId('camp-fighter-star-nudge-Orange Tabby')).toBeTruthy();
-    expect(view.getByTestId('camp-tree-badge-Orange Tabby')).toBeTruthy();
-    expect(view.getByText(/Tap to spend 6★!/i)).toBeTruthy();
+    expect(view.getByTestId('camp-tree-badge-Orange Tabby')).toHaveTextContent('+6★');
+    expect(view.getByTestId('camp-open-tree-Orange Tabby').props.accessibilityLabel).toMatch(/6 unspent stars/i);
 
     // Locked fighters render caged silhouettes (NOT `camp-fighter-avatar-*` which stays unlocked-only)
     expect(view.getByTestId('camp-fighter-caged-Sly Fox')).toBeTruthy();

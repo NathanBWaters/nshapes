@@ -31,7 +31,7 @@ import {
 import { SkillNodeRow, WeaponOfferRow } from '@/adventure/components/SharedCards';
 import { Btn, DARK, Eyebrow, INK, TONE } from '@/adventure/components/ui';
 import { band, sfx } from '@/audio';
-import { SpotlightHelpButton, SpotlightTarget } from '@/spotlight';
+import { SpotlightTarget } from '@/spotlight';
 import { useAutoSpotlight } from '../hooks/useAutoSpotlight';
 import { buildSpireWeaponBuilds, spireEquippedEvolutions, spireHeldWeapons } from '../engine/bridge';
 import type { SpireCampfireState, SpireCoopCampfireConfig, SpireRun } from '../types';
@@ -159,13 +159,8 @@ const SpireCampfire: React.FC<Props> = ({
               mood={campfire.resolved ? 'victory' : actedMood}
               reaction={reaction}
             />
-            <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                <Eyebrow text="CAMPFIRE" color="#FED7AA" />
-                {!campfire.resolved && subMode === 'main' && (
-                  <SpotlightHelpButton tourId="spire_campfire_intro" compact dark testID="spire-campfire-help-btn" />
-                )}
-              </View>
+            <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+              <Eyebrow text="CAMPFIRE" color="#FED7AA" />
               <Text style={st.title}>Crackling Embers</Text>
               <Text style={st.sub}>Take one action before ascending the Summit.</Text>
             </View>
@@ -532,33 +527,33 @@ const SpireCampfire: React.FC<Props> = ({
 const st = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#2B2118' },
   body: { padding: 14, gap: 12, maxWidth: 500, width: '100%', alignSelf: 'center', paddingBottom: 32 },
-  heroCard: { backgroundColor: DARK.panel, borderRadius: 14, borderWidth: 2.5, borderColor: '#F97316', padding: 14 },
+  heroCard: { backgroundColor: DARK.panel, borderRadius: 14, borderWidth: 1.5, borderColor: 'rgba(249, 115, 22, 0.55)', padding: 14 },
   heroRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   fireStage: { width: 46, height: 46, alignItems: 'center', justifyContent: 'center' },
   fireRing: { position: 'absolute', width: 56, height: 56, alignItems: 'center', justifyContent: 'center' },
-  actionStage: { minHeight: 274 },
-  title: { fontSize: 20, fontWeight: '900', color: DARK.text },
+  actionStage: { minHeight: 260 },
+  title: { fontSize: 19, fontWeight: '900', color: DARK.text },
   sub: { fontSize: 12, color: DARK.muted },
   options: { gap: 10 },
-  optCard: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: COLORS.canvasWhite, borderRadius: 12, borderWidth: 3, borderBottomWidth: 6, padding: 12 },
-  optIcon: { width: 48, height: 48, borderRadius: 10, borderWidth: 1.5, borderColor: INK, alignItems: 'center', justifyContent: 'center' },
-  optTitle: { fontSize: 17, fontWeight: '900', color: INK },
+  optCard: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: COLORS.canvasWhite, borderRadius: 14, borderWidth: 2, borderBottomWidth: 4, padding: 12 },
+  optIcon: { width: 46, height: 46, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  optTitle: { fontSize: 16.5, fontWeight: '900', color: INK },
   optDesc: { fontSize: 12, color: INK, opacity: 0.85, lineHeight: 17 },
-  outcomeCard: { minHeight: 274, justifyContent: 'center', backgroundColor: COLORS.canvasWhite, borderRadius: 14, borderWidth: 3, borderBottomWidth: 6, borderColor: INK, padding: 18, gap: 12 },
-  outcomeBadge: { width: 52, height: 52, borderRadius: 26, backgroundColor: '#FFEDD5', borderWidth: 2, borderColor: '#EA580C', alignItems: 'center', justifyContent: 'center', alignSelf: 'center' },
+  outcomeCard: { minHeight: 260, justifyContent: 'center', backgroundColor: COLORS.canvasWhite, borderRadius: 14, borderWidth: 2, borderBottomWidth: 4, borderColor: INK, padding: 18, gap: 12 },
+  outcomeBadge: { width: 52, height: 52, borderRadius: 26, backgroundColor: '#FFEDD5', alignItems: 'center', justifyContent: 'center', alignSelf: 'center' },
   outcomeTitle: { fontSize: 20, fontWeight: '900', color: INK, textAlign: 'center' },
   outcomeText: { fontSize: 14, color: INK, textAlign: 'center', lineHeight: 20 },
-  subCard: { backgroundColor: COLORS.canvasWhite, borderRadius: 12, borderWidth: 2.5, borderBottomWidth: 5, borderColor: INK, padding: 12, gap: 10 },
+  subCard: { backgroundColor: COLORS.canvasWhite, borderRadius: 14, borderWidth: 1.5, borderBottomWidth: 3, borderColor: INK, padding: 12, gap: 10 },
   secTitle: { fontSize: 11, fontWeight: '900', letterSpacing: 1.2, color: TONE.spent },
   allyFireWrap: { alignItems: 'center', gap: 2 },
-  allyFireHearts: { fontSize: 10.5, fontWeight: '900', color: '#FED7AA', fontVariant: ['tabular-nums'] },
+  allyFireHearts: { fontSize: 11, fontWeight: '900', color: '#FED7AA', fontVariant: ['tabular-nums'] },
   duoOptCard: { borderColor: '#0F766E', backgroundColor: '#F0FDFA' },
-  targetPickerCard: { backgroundColor: '#F0FDFA', borderRadius: 10, borderWidth: 1.5, borderColor: '#0F766E', padding: 9, gap: 6 },
-  targetPickerLabel: { fontSize: 9.5, fontWeight: '900', letterSpacing: 0.7, color: '#0F766E' },
+  targetPickerCard: { backgroundColor: '#F0FDFA', borderRadius: 10, padding: 10, gap: 6 },
+  targetPickerLabel: { fontSize: 10.5, fontWeight: '900', letterSpacing: 0.7, color: '#0F766E' },
   targetPickerRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  targetPill: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: COLORS.canvasWhite, borderRadius: 999, borderWidth: 1.5, borderColor: '#0F766E', paddingHorizontal: 8, paddingVertical: 3 },
+  targetPill: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: COLORS.canvasWhite, borderRadius: 999, borderWidth: 1.5, borderColor: '#0F766E', paddingHorizontal: 8, paddingVertical: 4 },
   targetPillActive: { backgroundColor: '#0F766E', borderColor: INK },
-  targetPillText: { flexShrink: 1, fontSize: 10.5, fontWeight: '900', color: '#0F766E', fontVariant: ['tabular-nums'] },
+  targetPillText: { flexShrink: 1, fontSize: 11, fontWeight: '900', color: '#0F766E', fontVariant: ['tabular-nums'] },
   targetPillTextActive: { color: COLORS.canvasWhite },
   coopWaitNote: { fontSize: 12, fontWeight: '900', color: '#0F766E', textAlign: 'center' },
 });

@@ -29,8 +29,8 @@ import type { AdventureSave, LevelDef, MechanicDef, SynergyAttrId } from '../typ
 import { getBiome } from '../data/biomes';
 import { foeDisplay, levelFoe } from '../data/foes';
 import { getMechanic } from '../data/mechanics';
-import { FIGHTERS, getFighter } from '../data/fighters';
-import { getPassive } from '../data/passives';
+import { getFighter, FIGHTERS } from '../data/fighters';
+import { getPassive, getScalingPassive } from '../data/passives';
 import { UNDERSTUDY_ID } from '../data/adventureWeapons';
 import { getArmoryWeapon, weaponLevelSuffix } from '../data/armory';
 import { isMapKeyClaimed, mapKeyOnLevel } from '../data/mapKeys';
@@ -54,7 +54,6 @@ import { isFighterTrial, starRewards } from '../data/rewards';
 import ParryPreviewCard from './ParryPreviewCard';
 import {
   FighterPassivesList,
-  FoeAbilityCard,
   HazardNotices,
   ShadingSurgeNotice,
   SynergySummaryChips,
@@ -97,7 +96,6 @@ import {
 import { buildBeltSlotDescriptors, type BeltSlotDescriptor } from '../ui/evolutionViewModel';
 import { assistStepsFor, companionVoice, resolvePracticeLevel, shouldShowPassiveHud } from '../coach';
 import CompanionBubble from './CompanionBubble';
-import { DemoView } from './MechanicIntro';
 import { Btn, INK, StarRow, TONE } from './ui';
 import {
   BATTLE_BRIEFING_STYLES,
@@ -110,7 +108,7 @@ import {
   BattleRulesStrip,
 } from './BattleBriefingChrome';
 import { Silhouette, UnlockableAvatar, describeRewardUnlocks } from './rewards';
-import { formatBattleShort, formatBattleTitle, formatVsFoe } from '../battleLabels';
+import { formatBattleShort, formatVsFoe } from '../battleLabels';
 import { SpotlightTarget, useSpotlightOptional } from '@/spotlight';
 import LevelLeaderboardPreview from '@/social/components/LevelLeaderboardPreview';
 import { FocusedWeaponBar } from './armory/FocusedWeaponBar';
@@ -355,6 +353,7 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
   const [localTailwind, setLocalTailwind] = useState<boolean>(Boolean(save.tailwindActive));
   const [localWager, setLocalWager] = useState<CauldronWagerTier>(save.cauldronWager ?? 0);
   const [selectedSlot, setSelectedSlot] = useState<number | null>(null);
+  const [abilitiesExpanded, setAbilitiesExpanded] = useState(false);
   const [selectedSynergies, setSelectedSynergies] = useState<SynergyFilterToken[]>([]);
   const [synergyMatchMode, setSynergyMatchMode] = useState<SynergyMatchMode>('all');
   const lastCharmTapRef = useRef<{ id: string; at: number } | null>(null);
@@ -363,6 +362,7 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
   useEffect(() => {
     setActiveTab(initialTab);
     setSelectedSlot(null);
+    setAbilitiesExpanded(false);
     setLockedSlotTip(null);
     setSelectedSynergies([]);
     setSynergyMatchMode('all');
@@ -716,12 +716,12 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
           onOpenLeaderboard(adventureLeaderboardScope(level.id), undefined, undefined, { lockScope: true });
         }}
         style={[st.scoresBtn, isShortLandscape && st.scoresBtnCompact]}
+        hitSlop={{ top: 5, bottom: 5, left: 5, right: 5 }}
         activeOpacity={0.85}
         accessibilityRole="button"
         accessibilityLabel={`View high scores for ${level.id}`}
       >
-        <Icon name="lorc/trophy" size={isShortLandscape ? 13 : 14} color={INK} noShadow />
-        <Text style={st.scoresBtnText}>Scores</Text>
+        <Icon name="lorc/trophy" size={isShortLandscape ? 14 : 16} color="#92400E" noShadow />
       </TouchableOpacity>
     ) : null;
 
@@ -738,33 +738,30 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
     </TouchableOpacity>
   );
 
+  const isLoadoutTab = effectiveTab === 'loadout';
+
   return (
     <>
       <BattleBriefingHeader
         biomeSky={biome.colors.sky}
         biomeInk={biome.colors.ink}
-        eyebrow={`${formatBattleTitle(level.id).toUpperCase()}${level.isBoss ? ' · BOSS' : ''}`}
+        eyebrow={`${level.id}${level.isBoss ? ' · BOSS' : ''}`}
         title={level.foes.length > 1 ? `vs ${level.foes.length} Waves` : formatVsFoe(foe.name, practice)}
         foe={foe}
         foeTone={level.isBoss ? 'boss' : level.branchOf && !practice ? 'elite' : practice ? 'practice' : 'normal'}
         foeMood={level.isBoss ? 'enraged' : practice ? 'idle' : 'menacing'}
         foeCue={foeCue}
-        hpBadgeText={
-          !practice && !accuracy
-            ? level.foes.length > 1
-              ? `Total Enemy HP: ${totalHp}`
-              : `${foe.name}'s HP: ${totalHp}`
-            : null
-        }
+        hpBadgeText={!practice && !accuracy ? `${totalHp.toLocaleString('en-US')} HP` : null}
         subtitleTag={practice ? 'NO STARS · NO CLOCK · NO PRESSURE' : accuracy ? biome.name : null}
         subtitleStyle={practice ? 'practice' : 'muted'}
-        taunt={isShortLandscape ? null : foeTaunt}
+        taunt={isShortLandscape || isLoadoutTab ? null : foeTaunt}
         headerRight={
           <>
             {headerScoresBtn}
             {headerCloseBtn}
           </>
         }
+        compact={isLoadoutTab}
         compactLandscape={isShortLandscape}
       />
 
@@ -844,9 +841,21 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
               attributes={effectiveAttributes}
             />
 
-            {level.foes.map((f, i) => (
-              <FoeAbilityCard key={i} foe={foeDisplay(f)} />
-            ))}
+            {level.foes.map((f, i) => {
+              const fd = foeDisplay(f);
+              if (!fd.ability) return null;
+              return (
+                <View key={i} style={st.foePassiveRow}>
+                  <Icon name="lorc/crossed-swords" size={14} color="#991B1B" noShadow />
+                  <Text style={st.foePassiveText}>
+                    <Text style={st.foePassiveLabel}>
+                      {level.foes.length > 1 ? `${fd.name}: ` : 'Foe Passive: '}
+                    </Text>
+                    {fd.ability}
+                  </Text>
+                </View>
+              );
+            })}
 
             {(() => {
               const parrySpec = resolveParrySpec(level, level.foes[level.foes.length - 1]);
@@ -1089,7 +1098,7 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
             {(save.unlockedFighters.length > 1 || save.seenMechanics.includes('skill_tree') || Object.keys(save.skillNodes).length > 0) && (
               <>
                 <Text style={st.section}>FIGHTER</Text>
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingBottom: 4, paddingTop: 6 }}>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingBottom: 2, paddingTop: 4 }}>
                   {FIGHTERS.filter(f => save.unlockedFighters.includes(f.name)).map(f => {
                     const selected = f.name === save.selectedFighter;
                     const rec = level.recommended?.includes(f.name);
@@ -1106,14 +1115,14 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
                       >
                         <FighterAvatar
                           character={f.name}
-                          size={54}
+                          size={42}
                           mood={selected ? 'anticipation' : 'idle'}
                           reaction={selected ? { type: 'entrance', id: 1 } : null}
                           animate={selected}
                         />
                         <Text style={st.fighterName} numberOfLines={1}>{f.name}</Text>
                         <View style={st.passiveIcons}>
-                          {f.passives.map(id => <Icon key={id} name={getPassive(id).icon} size={13} color={INK} />)}
+                          {f.passives.map(id => <Icon key={id} name={getPassive(id).icon} size={12} color={INK} />)}
                           {spent > 0 && <Text style={st.fighterLvl}>{spent}★</Text>}
                         </View>
                         {rec && <View style={st.rec}><Text style={st.recText}>STRONG</Text></View>}
@@ -1124,30 +1133,54 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
               </>
             )}
 
-            {showPassives && (
-              <>
-                <Text style={st.section}>
-                  ABILITIES <Text style={st.sectionHint}>always on for {fighter.name}</Text>
-                </Text>
-                <FighterPassivesList
-                  fighter={fighter.name}
-                  scalingPassive={activeScalingPassiveFor(save, fighter.name)}
-                  testID="preview-passives"
-                />
-              </>
-            )}
+            {showPassives && (() => {
+              const activeStance = getScalingPassive(activeScalingPassiveFor(save, fighter.name));
+              const passiveSummary = [
+                ...fighter.passives.map(id => getPassive(id).name),
+                ...(activeStance ? [activeStance.name] : []),
+              ].join(' · ');
+              return (
+                <View style={st.abilitiesWrap} testID="preview-passives">
+                  <TouchableOpacity
+                    testID="preview-passives-toggle"
+                    onPress={() => {
+                      sfx('click');
+                      setAbilitiesExpanded(v => !v);
+                    }}
+                    activeOpacity={0.75}
+                    accessibilityRole="button"
+                    accessibilityState={{ expanded: abilitiesExpanded }}
+                    accessibilityLabel={`${fighter.name} abilities: ${passiveSummary}`}
+                    style={st.abilitiesSummaryRow}
+                  >
+                    <View style={st.abilitiesSummaryLeft}>
+                      {fighter.passives.map(id => (
+                        <Icon key={id} name={getPassive(id).icon} size={13} color={INK} noShadow />
+                      ))}
+                      <Text style={st.abilitiesSummaryText} numberOfLines={1}>
+                        {passiveSummary}
+                      </Text>
+                    </View>
+                    <Text style={st.abilitiesSummaryCaret}>
+                      {abilitiesExpanded ? 'Hide ▴' : 'Details ▾'}
+                    </Text>
+                  </TouchableOpacity>
+                  {abilitiesExpanded && (
+                    <FighterPassivesList
+                      fighter={fighter.name}
+                      scalingPassive={activeScalingPassiveFor(save, fighter.name)}
+                      compact
+                    />
+                  )}
+                </View>
+              );
+            })()}
 
             {save.armory.length > 0 && (
               <>
-                <View style={st.beltInfoBanner} testID="preview-belt-info">
-                  <Text style={st.beltInfoText}>
-                    You keep every weapon you unlock! Pick up to {slots} to bring into battle — they trigger automatically when you match.
-                  </Text>
-                </View>
-
                 <View style={st.beltHeaderRow}>
                   <Text style={[st.section, { marginTop: 0 }]}>
-                    WEAPON BELT <Text style={st.sectionHint}>{charms.length}/{slots} equipped</Text>
+                    WEAPON BELT <Text style={st.sectionHint}>{charms.length}/{slots}</Text>
                   </Text>
                 </View>
 
@@ -1242,7 +1275,7 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
                       ? `${filteredCarouselWeapons.length} of ${armoryWeapons.length} weapon${armoryWeapons.length === 1 ? '' : 's'} match`
                       : `${armoryWeapons.length} weapon${armoryWeapons.length === 1 ? '' : 's'} unlocked`}
                   </Text>
-                  <Text style={st.carouselHint} numberOfLines={1}>Tap to view details · 2× tap to equip</Text>
+                  <Text style={st.carouselHint} numberOfLines={1}>Tap to view · 2× tap to equip</Text>
                 </View>
 
                 {save.armory.length >= 6 && (
@@ -1303,7 +1336,7 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
                       >
                         {isEquipped && (
                           <View style={st.equippedBadge} testID={`charm-equipped-${id}`}>
-                            <Text style={st.equippedBadgeText}>Equipped ✓</Text>
+                            <Text style={st.equippedBadgeText}>✓</Text>
                           </View>
                         )}
                         <WeaponAvatar weapon={w} size={34} triggerKey={charmTapCounts[id]} />
@@ -1324,9 +1357,7 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
                           </View>
                         ) : null}
                         {isViewing && (
-                          <View style={st.viewingPill} testID={`charm-viewing-${id}`}>
-                            <Text style={st.viewingPillText}>DETAILS</Text>
-                          </View>
+                          <View style={st.viewingBar} testID={`charm-viewing-${id}`} />
                         )}
                       </TactileSpringPressable>
                     );
@@ -1355,7 +1386,6 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
                         key={singleFocusedWeapon.id}
                         weapon={singleFocusedWeapon}
                         build={builds[singleFocusedWeapon.id]}
-                        badge={focusedIsEquipped ? 'Equipped ✓' : charmsFull ? 'Belt full' : 'Preview'}
                         evolutionMode={evolutionsOn ? 'select' : 'none'}
                         showEvolutionsWhenClosed
                         equippedEvolutionId={equippedEvolutionOf(save, singleFocusedWeapon.id)}
@@ -1449,10 +1479,10 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
                 label="Practice"
                 icon="lorc/target-dummy"
                 onPress={onTestLoadout}
-                style={{ flex: 0.9 }}
+                style={{ flex: 1 }}
               />
             )}
-            <SpotlightTarget id="preview:play-btn" style={{ flex: 1.3 }}>
+            <SpotlightTarget id="preview:play-btn" style={{ flex: 2.3 }}>
               <Btn
                 testID="preview-play"
                 small={isShortLandscape}
@@ -1473,41 +1503,38 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
 
 const LessonCard: React.FC<{ mech: MechanicDef; isNew: boolean; onMore: () => void; onOpenCamp?: Props['onOpenCamp'] }> = ({ mech, isNew, onMore, onOpenCamp }) => (
   <View testID="preview-lesson" style={[st.lesson, isNew && st.lessonNew]}>
-    {isNew && (
-      <View pointerEvents="none" testID="preview-lesson-new-tag" style={st.lessonCornerWrap}>
-        <View style={st.lessonCornerCrease} />
-        <View style={st.lessonCornerTag}>
-          <Text style={st.lessonCornerText}>NEW</Text>
-        </View>
-      </View>
-    )}
-    <View style={[st.lessonHead, isNew && st.lessonHeadNew]}>
+    <View style={st.lessonRow}>
       <View style={[st.lessonIcon, isNew && st.lessonIconNew]}>
-        <Icon name={mech.icon} size={20} color={INK} />
+        <Icon name={mech.icon} size={18} color={INK} noShadow />
       </View>
-      <View style={{ flex: 1, minWidth: 0 }}>
-        <Text style={st.lessonEyebrow}>{isNew ? 'NEW RULE' : 'TIP'}</Text>
-        <Text style={st.lessonTitle}>{mech.title}</Text>
+      <View style={st.lessonBody}>
+        <View style={st.lessonTitleRow}>
+          {isNew && (
+            <View testID="preview-lesson-new-tag" style={st.lessonNewPill}>
+              <Text style={st.lessonNewPillText}>NEW</Text>
+            </View>
+          )}
+          <Text style={st.lessonTitle} numberOfLines={1}>{mech.title}</Text>
+        </View>
+        <Text style={st.lessonText}>{mech.tagline}</Text>
       </View>
-    </View>
-    <Text style={st.lessonText}>{mech.tagline}</Text>
-    {isNew && mech.demo && <DemoView demo={mech.demo} light compact />}
-    <View style={st.lessonFooter}>
-      {mech.camp && onOpenCamp && (
-        <Btn testID="preview-lesson-camp" small variant="secondary" icon="lorc/campfire" label={mech.camp.label} onPress={() => onOpenCamp(mech.camp!.tab)} />
-      )}
       <TouchableOpacity
         testID="preview-lesson-more"
         onPress={onMore}
         activeOpacity={0.75}
-        hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+        hitSlop={{ top: 10, bottom: 10, left: 8, right: 8 }}
         accessibilityRole="button"
         accessibilityLabel={`Read full guide for ${mech.title}`}
         style={st.lessonMoreBtn}
       >
-        <Text style={st.lessonMore}>Read details ›</Text>
+        <Text style={st.lessonMore}>More ›</Text>
       </TouchableOpacity>
     </View>
+    {mech.camp && onOpenCamp && (
+      <View style={st.lessonFooter}>
+        <Btn testID="preview-lesson-camp" small variant="secondary" icon="lorc/campfire" label={mech.camp.label} onPress={() => onOpenCamp(mech.camp!.tab)} />
+      </View>
+    )}
   </View>
 );
 
@@ -1518,22 +1545,45 @@ const st = StyleSheet.create({
   sheet: { width: '100%', maxWidth: 520, maxHeight: '94%', backgroundColor: COLORS.canvasWhite, borderTopLeftRadius: 18, borderTopRightRadius: 18, borderWidth: 3, borderColor: INK, overflow: 'hidden' },
   sheetCompactLandscape: { maxWidth: 640, maxHeight: '96%' },
   scoresBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    borderWidth: 1.5,
+    borderColor: '#C5BCB0',
+    backgroundColor: 'rgba(255, 253, 247, 0.92)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  scoresBtnCompact: { width: 30, height: 30, borderRadius: 15 },
+  close: { width: 34, height: 34, borderRadius: 17, borderWidth: 1.5, borderColor: INK, backgroundColor: COLORS.canvasWhite, alignItems: 'center', justifyContent: 'center' },
+  closeCompact: { width: 30, height: 30, borderRadius: 15 },
+  closeText: { fontSize: 14, fontWeight: '900', color: INK },
+  foePassiveRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
-    height: 36,
+    gap: 8,
+    backgroundColor: '#FEF2F2',
+    borderRadius: 9,
     paddingHorizontal: 10,
-    borderRadius: 18,
-    borderWidth: 2,
-    borderBottomWidth: 3,
-    borderColor: INK,
-    backgroundColor: COLORS.actionYellow,
+    paddingVertical: 7,
   },
-  scoresBtnCompact: { height: 30, paddingHorizontal: 8, borderRadius: 15 },
-  scoresBtnText: { fontSize: 11.5, fontWeight: '900', color: INK, letterSpacing: 0.4 },
-  close: { width: 36, height: 36, borderRadius: 18, borderWidth: 2, borderColor: INK, backgroundColor: COLORS.canvasWhite, alignItems: 'center', justifyContent: 'center' },
-  closeCompact: { width: 30, height: 30, borderRadius: 15 },
-  closeText: { fontSize: 15, fontWeight: '900', color: INK },
+  foePassiveText: { flex: 1, flexShrink: 1, fontSize: 12.5, lineHeight: 17, fontWeight: '600', color: INK },
+  foePassiveLabel: { fontWeight: '900', color: '#991B1B' },
+  abilitiesWrap: { gap: 6 },
+  abilitiesSummaryRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    backgroundColor: COLORS.paperBeige,
+    borderRadius: 9,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    minHeight: 36,
+  },
+  abilitiesSummaryLeft: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 6 },
+  abilitiesSummaryText: { flexShrink: 1, fontSize: 12, fontWeight: '800', color: INK },
+  abilitiesSummaryCaret: { fontSize: 11.5, fontWeight: '800', color: '#0F766E', flexShrink: 0 },
   keyStakesBanner: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#FEF3C7', borderRadius: 10, borderWidth: 2, borderColor: '#D97706', paddingHorizontal: 10, paddingVertical: 8 },
   keyStakesText: { flex: 1, fontSize: 12.5, fontWeight: '900', color: '#92400E', lineHeight: 17 },
   practiceBox: { gap: 4, backgroundColor: '#FBF3D6', borderRadius: 8, padding: 10, borderWidth: 1.5, borderColor: '#8A6420' },
@@ -1608,61 +1658,24 @@ const st = StyleSheet.create({
   emptyCarouselText: { fontSize: 12, fontWeight: '700', color: INK, textAlign: 'center' },
   evoMatchCarouselTag: { flexDirection: 'row', alignItems: 'center', gap: 3, borderRadius: 999, borderWidth: 1, borderColor: INK, backgroundColor: COLORS.logicTeal, paddingHorizontal: 5.5, paddingVertical: 1, maxWidth: '100%' },
   evoMatchCarouselText: { flexShrink: 1, fontSize: 11, fontWeight: '900', color: COLORS.canvasWhite },
-  lesson: { gap: 8, padding: 11, borderRadius: 10, borderWidth: 1.5, borderColor: '#D6CFC4', backgroundColor: '#F9F6EF' },
+  lesson: { gap: 6, paddingHorizontal: 10, paddingVertical: 8, borderRadius: 10, backgroundColor: '#F4EFEA' },
   lessonNew: {
-    position: 'relative',
-    overflow: 'hidden',
-    borderWidth: 2,
-    borderBottomWidth: 4,
-    borderColor: '#B45309',
-    backgroundColor: '#FFFDF5',
-    shadowColor: INK,
-    shadowOpacity: 0.14,
-    shadowRadius: 5,
-    shadowOffset: { width: 0, height: 3 },
-    elevation: 3,
+    borderWidth: 1.5,
+    borderColor: '#D97706',
+    backgroundColor: '#FFFBEB',
   },
-  lessonCornerWrap: {
-    position: 'absolute',
-    top: 0,
-    right: 0,
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    zIndex: 2,
-  },
-  lessonCornerCrease: {
-    width: 0,
-    height: 0,
-    borderTopWidth: 7,
-    borderTopColor: 'transparent',
-    borderRightWidth: 7,
-    borderRightColor: '#B45309',
-  },
-  lessonCornerTag: {
-    backgroundColor: COLORS.actionYellow,
-    borderLeftWidth: 2,
-    borderBottomWidth: 2,
-    borderColor: INK,
-    borderBottomLeftRadius: 8,
-    paddingHorizontal: 9,
-    paddingVertical: 3,
-  },
-  lessonCornerText: {
-    fontSize: 10,
-    fontWeight: '900',
-    letterSpacing: 0.9,
-    color: INK,
-  },
-  lessonHead: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  lessonHeadNew: { paddingRight: 52 },
-  lessonIcon: { width: 36, height: 36, borderRadius: 9, borderWidth: 1.5, borderColor: '#C5BCB0', backgroundColor: COLORS.canvasWhite, alignItems: 'center', justifyContent: 'center' },
-  lessonIconNew: { backgroundColor: '#FEF3C7', borderColor: '#D97706' },
-  lessonEyebrow: { fontSize: 11, fontWeight: '900', letterSpacing: 1.2, color: '#9A5B00' },
-  lessonTitle: { flexShrink: 1, fontSize: 16, fontWeight: '900', color: INK },
-  lessonFooter: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' },
-  lessonMoreBtn: { paddingVertical: 2 },
-  lessonMore: { fontSize: 12, fontWeight: '800', color: '#0F766E', textDecorationLine: 'underline' },
-  lessonText: { flexShrink: 1, fontSize: 14, lineHeight: 19, fontWeight: '600', color: INK },
+  lessonRow: { flexDirection: 'row', alignItems: 'center', gap: 9 },
+  lessonIcon: { width: 32, height: 32, borderRadius: 8, backgroundColor: COLORS.canvasWhite, alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
+  lessonIconNew: { backgroundColor: '#FEF3C7' },
+  lessonBody: { flex: 1, minWidth: 0, gap: 1 },
+  lessonTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  lessonNewPill: { backgroundColor: COLORS.actionYellow, borderRadius: 4, paddingHorizontal: 5, paddingVertical: 1 },
+  lessonNewPillText: { fontSize: 11, fontWeight: '900', color: INK, letterSpacing: 0.4 },
+  lessonTitle: { flexShrink: 1, fontSize: 13.5, fontWeight: '900', color: INK },
+  lessonFooter: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
+  lessonMoreBtn: { paddingVertical: 4, paddingLeft: 4, flexShrink: 0 },
+  lessonMore: { fontSize: 12, fontWeight: '800', color: '#0F766E' },
+  lessonText: { flexShrink: 1, fontSize: 12, lineHeight: 16, fontWeight: '600', color: INK, opacity: 0.85 },
   bringing: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8 },
   bringingLabel: { fontWeight: '900', letterSpacing: 2, fontSize: 11, color: INK, opacity: 0.7 },
   bringingItem: { flexDirection: 'row', alignItems: 'center', gap: 4, minWidth: 0, maxWidth: '100%', backgroundColor: COLORS.paperBeige, borderRadius: 999, borderWidth: 1.5, borderColor: INK, paddingLeft: 4, paddingRight: 9, paddingVertical: 2 },
@@ -1677,20 +1690,19 @@ const st = StyleSheet.create({
   section: { fontWeight: '900', letterSpacing: 2, fontSize: 12, color: INK, marginTop: 4 },
   sectionHint: { fontWeight: '600', letterSpacing: 0, fontSize: 11, opacity: 0.7 },
   note: { fontSize: 12, color: INK, opacity: 0.7 },
-  fighter: { width: 112, alignItems: 'center', padding: 8, borderRadius: 10, borderWidth: 2, borderColor: TONE.spentEdge, backgroundColor: COLORS.paperBeige, gap: 2 },
-  fighterSel: { borderColor: INK, backgroundColor: COLORS.actionYellow, borderBottomWidth: 4 },
+  fighter: { width: 104, alignItems: 'center', paddingHorizontal: 5, paddingVertical: 6, borderRadius: 10, borderWidth: 1.5, borderColor: '#D6CFC4', backgroundColor: COLORS.paperBeige, gap: 2 },
+  fighterSel: { borderColor: INK, borderWidth: 2, backgroundColor: COLORS.actionYellow, borderBottomWidth: 3.5 },
   fighterName: { fontSize: 11, fontWeight: '800', color: INK },
   fighterLvl: { fontSize: 11, fontWeight: '700', color: INK, opacity: 0.75, fontVariant: ['tabular-nums'] },
-  rec: { position: 'absolute', top: -6, right: -4, backgroundColor: COLORS.tealSurface, borderRadius: 4, paddingHorizontal: 5, paddingVertical: 1, borderWidth: 1, borderColor: INK },
-  recText: { fontSize: 11, fontWeight: '900', color: COLORS.canvasWhite, letterSpacing: 0.6 },
-  charm: { width: 112, alignItems: 'center', padding: 8, borderRadius: 10, borderWidth: 2, borderColor: '#C5BCB0', backgroundColor: COLORS.paperBeige, gap: 3, position: 'relative' },
+  rec: { position: 'absolute', top: -6, right: -4, backgroundColor: COLORS.tealSurface, borderRadius: 4, paddingHorizontal: 4, paddingVertical: 1, borderWidth: 1, borderColor: INK },
+  recText: { fontSize: 11, fontWeight: '900', color: COLORS.canvasWhite, letterSpacing: 0.4 },
+  charm: { width: 96, alignItems: 'center', paddingHorizontal: 6, paddingVertical: 7, borderRadius: 10, borderWidth: 1.5, borderColor: '#D6CFC4', backgroundColor: COLORS.paperBeige, gap: 3, position: 'relative' },
   charmSel: { backgroundColor: COLORS.actionYellow, borderColor: INK, borderBottomWidth: 4 },
   charmEquipped: { backgroundColor: '#ECFDF5', borderColor: '#0F766E', borderWidth: 2 },
-  charmViewing: { borderColor: INK, borderWidth: 3 },
-  equippedBadge: { position: 'absolute', top: -7, right: -4, backgroundColor: '#0F766E', borderRadius: 999, borderWidth: 1.5, borderColor: INK, paddingHorizontal: 6, paddingVertical: 1, zIndex: 2 },
-  equippedBadgeText: { fontSize: 11, fontWeight: '900', color: COLORS.canvasWhite, letterSpacing: 0.2 },
-  viewingPill: { marginTop: 2, backgroundColor: INK, borderRadius: 999, paddingHorizontal: 7, paddingVertical: 1.5 },
-  viewingPillText: { fontSize: 11, fontWeight: '900', color: COLORS.canvasWhite, letterSpacing: 0.5 },
+  charmViewing: { borderColor: INK, borderWidth: 2.5 },
+  equippedBadge: { position: 'absolute', top: -5, right: -5, width: 18, height: 18, borderRadius: 9, backgroundColor: '#0F766E', alignItems: 'center', justifyContent: 'center', zIndex: 2 },
+  equippedBadgeText: { fontSize: 11, fontWeight: '900', color: COLORS.canvasWhite, lineHeight: 13 },
+  viewingBar: { marginTop: 2, width: 24, height: 3, borderRadius: 1.5, backgroundColor: INK },
   focusedWeaponShell: { gap: 6 },
   weaponActionBar: { backgroundColor: COLORS.paperBeige, borderRadius: 10, borderWidth: 2, borderColor: INK, paddingHorizontal: 10, paddingVertical: 8 },
   actionBarRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' },
@@ -1717,8 +1729,8 @@ const st = StyleSheet.create({
   slot: { width: 42, height: 42, borderRadius: 8, borderWidth: 2, borderStyle: 'dashed', borderColor: TONE.spentEdge, alignItems: 'center', justifyContent: 'center', backgroundColor: COLORS.paperBeige, position: 'relative' },
   slotLockedGhost: { backgroundColor: '#EFEAE2', borderColor: '#B8B0A4', gap: 1 },
   slotLockedGhostActive: { borderColor: '#D97706', backgroundColor: '#FFFBEB' },
-  slotLockedLabel: { fontSize: 8.5, fontWeight: '900', color: '#78716C', letterSpacing: 0.3 },
-  slotLockedLabelSmall: { fontSize: 7.5, fontWeight: '900', color: '#78716C' },
+  slotLockedLabel: { fontSize: 11, fontWeight: '900', color: '#78716C', letterSpacing: 0.2 },
+  slotLockedLabelSmall: { fontSize: 11, fontWeight: '900', color: '#78716C' },
   slotEvoDot: { position: 'absolute', top: -4, right: -4, width: 14, height: 14, borderRadius: 7, backgroundColor: '#F3E8FF', borderWidth: 1.5, borderColor: INK, alignItems: 'center', justifyContent: 'center' },
   slotMilestoneTip: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#FFFBEB', borderRadius: 8, borderWidth: 1.5, borderColor: '#D97706', paddingHorizontal: 9, paddingVertical: 6 },
   slotMilestoneText: { flex: 1, flexShrink: 1, fontSize: 11, fontWeight: '800', color: INK },

@@ -1,8 +1,17 @@
 import React, { useCallback, useEffect, useMemo } from 'react';
-import { View, Text, Pressable, ScrollView, StyleSheet, Platform } from 'react-native';
+import {
+  View,
+  Text,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Platform,
+  useWindowDimensions,
+} from 'react-native';
 import { PopIn } from '@/adventure/components/ui';
 import { usePWASafeAreaInsets } from '@/hooks/usePWASafeAreaInsets';
 import { COLORS, RADIUS } from '@/utils/colors';
+import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
 import { WEB_POINTER } from '@/utils/webStyle';
 import { FreePlayDifficultyStorage } from '@/utils/freePlayStorage';
 import { triggerHaptic } from '@/utils/haptics';
@@ -16,20 +25,25 @@ interface DifficultySelectionProps {
   onExitGame?: () => void;
 }
 
-const DIFFICULTIES: readonly FreePlayDifficulty[] = ['easy', 'medium', 'hard', 'omega'];
+const DIFFICULTY_ROWS: readonly (readonly FreePlayDifficulty[])[] = [
+  ['easy', 'medium'],
+  ['hard', 'omega'],
+];
 
 const DIFFICULTY_INFO: Record<
   FreePlayDifficulty,
   { label: string; description: string; traits: string; icon: IconName }
 > = {
-  easy: { label: 'Easy', description: 'Shapes & Colors', traits: 'Best place to start', icon: 'lorc/feather' },
-  medium: { label: 'Medium', description: '+ Numbers (1, 2, 3)', traits: 'Shapes · Colors · Numbers', icon: 'lorc/archery-target' },
-  hard: { label: 'Hard', description: '+ Shading', traits: 'Solid, striped, or outlined', icon: 'lorc/diamond-hard' },
-  omega: { label: 'Omega', description: '+ Card Colors', traits: 'White, mist, or dark cards', icon: 'lorc/brain' },
+  easy: { label: 'Easy', description: 'Shapes & Colors', traits: '2 traits', icon: 'lorc/feather' },
+  medium: { label: 'Medium', description: '+ Numbers', traits: '3 traits', icon: 'lorc/archery-target' },
+  hard: { label: 'Hard', description: '+ Shading', traits: '4 traits', icon: 'lorc/diamond-hard' },
+  omega: { label: 'Omega', description: '+ Card Colors', traits: '5 traits', icon: 'lorc/brain' },
 };
 
 const DifficultySelection: React.FC<DifficultySelectionProps> = ({ onStart, onExitGame }) => {
   const insets = usePWASafeAreaInsets();
+  const { width: windowWidth } = useWindowDimensions();
+  const showKeyboardHint = Platform.OS === 'web' && windowWidth >= 640;
   const lastPlayed = useMemo(() => FreePlayDifficultyStorage.get(), []);
   const highlightedDifficulty = useMemo(
     () => lastPlayed ?? FreePlayDifficultyStorage.getDefault(),
@@ -73,6 +87,7 @@ const DifficultySelection: React.FC<DifficultySelectionProps> = ({ onStart, onEx
               playSound('click');
               onExitGame();
             }}
+            hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
             accessibilityRole="button"
             accessibilityLabel="Back to Main Menu"
             testID="difficulty-back"
@@ -83,7 +98,6 @@ const DifficultySelection: React.FC<DifficultySelectionProps> = ({ onStart, onEx
             ]}
           >
             <Icon name="ui/back-arrow" size={18} color={COLORS.deepOnyx} noShadow />
-            <Text style={styles.backButtonText}>Menu</Text>
           </Pressable>
         ) : (
           <View style={styles.headerSpacer} />
@@ -96,103 +110,115 @@ const DifficultySelection: React.FC<DifficultySelectionProps> = ({ onStart, onEx
 
       <ScrollView
         style={styles.scroll}
-        contentContainerStyle={[styles.content, { paddingBottom: 24 + insets.bottom }]}
+        contentContainerStyle={[styles.content, { paddingBottom: 18 + insets.bottom }]}
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.headerSection}>
           <Text style={styles.title}>Tap to Play</Text>
-          <Text style={styles.subtitle}>Pick which card features to match — starts right away</Text>
+          <Text style={styles.subtitle}>Pick a board — starts right away</Text>
         </View>
 
         <View style={styles.difficultyGrid}>
-          {DIFFICULTIES.map((difficulty, idx) => {
-            const info = DIFFICULTY_INFO[difficulty];
-            const isHighlighted = highlightedDifficulty === difficulty;
-            const badgeLabel =
-              lastPlayed === difficulty
-                ? 'LAST PLAYED'
-                : !lastPlayed && isHighlighted
-                  ? 'RECOMMENDED'
-                  : null;
+          {DIFFICULTY_ROWS.map((row, rowIdx) => (
+            <View key={row.join('-')} style={styles.difficultyRow}>
+              {row.map((difficulty, colIdx) => {
+                const idx = rowIdx * 2 + colIdx;
+                const info = DIFFICULTY_INFO[difficulty];
+                const isHighlighted = highlightedDifficulty === difficulty;
+                const badgeLabel =
+                  lastPlayed === difficulty
+                    ? 'LAST PLAYED'
+                    : !lastPlayed && isHighlighted
+                      ? 'RECOMMENDED'
+                      : null;
 
-            return (
-              <PopIn
-                key={difficulty}
-                delay={staggerDelay(idx, DIFFICULTIES.length, STAGGER.card)}
-                style={styles.difficultyCell}
-              >
-                <Pressable
-                  testID={`freeplay-difficulty-${difficulty}`}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Start Free Play on ${info.label}: ${info.description}`}
-                  onPress={() => launchDifficulty(difficulty)}
-                  style={({ pressed }) => [
-                    styles.difficultyCard,
-                    isHighlighted && styles.difficultyCardHighlighted,
-                    pressed && styles.cardPressed,
-                    WEB_POINTER,
-                  ]}
-                >
-                  {badgeLabel && (
-                    <View
-                      testID={`freeplay-badge-${difficulty}`}
-                      style={[
-                        styles.pillBadge,
-                        isHighlighted ? styles.pillBadgeHighlighted : styles.pillBadgeDefault,
+                return (
+                  <PopIn
+                    key={difficulty}
+                    delay={staggerDelay(idx, 4, STAGGER.card)}
+                    style={styles.difficultyCell}
+                  >
+                    <Pressable
+                      testID={`freeplay-difficulty-${difficulty}`}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Start Free Play on ${info.label}: ${info.description}`}
+                      onPress={() => launchDifficulty(difficulty)}
+                      style={({ pressed }) => [
+                        styles.difficultyCard,
+                        isHighlighted && styles.difficultyCardHighlighted,
+                        pressed && styles.cardPressed,
+                        WEB_POINTER,
                       ]}
                     >
-                      <Text
+                      {badgeLabel && (
+                        <View
+                          testID={`freeplay-badge-${difficulty}`}
+                          style={[
+                            styles.cornerBadge,
+                            isHighlighted ? styles.cornerBadgeHighlighted : styles.cornerBadgeDefault,
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              styles.cornerBadgeText,
+                              isHighlighted && styles.cornerBadgeTextHighlighted,
+                            ]}
+                          >
+                            {badgeLabel}
+                          </Text>
+                        </View>
+                      )}
+
+                      <View
                         style={[
-                          styles.pillBadgeText,
-                          isHighlighted && styles.pillBadgeTextHighlighted,
+                          styles.difficultyIconContainer,
+                          isHighlighted && styles.difficultyIconHighlighted,
                         ]}
                       >
-                        {badgeLabel}
+                        <Icon name={info.icon} size={30} color={COLORS.slateCharcoal} noShadow />
+                      </View>
+
+                      <Text
+                        style={[
+                          styles.difficultyLabel,
+                          isHighlighted && styles.difficultyLabelHighlighted,
+                        ]}
+                      >
+                        {info.label}
                       </Text>
-                    </View>
-                  )}
 
-                  <View style={styles.difficultyIconContainer}>
-                    <Icon name={info.icon} size={34} color={COLORS.slateCharcoal} />
-                  </View>
+                      <Text
+                        style={[
+                          styles.difficultyFeatures,
+                          isHighlighted && styles.difficultyLabelHighlighted,
+                        ]}
+                        numberOfLines={1}
+                      >
+                        {info.description}
+                      </Text>
 
-                  <Text
-                    style={[
-                      styles.difficultyLabel,
-                      isHighlighted && styles.difficultyLabelHighlighted,
-                    ]}
-                  >
-                    {info.label}
-                  </Text>
-
-                  <Text
-                    style={[
-                      styles.difficultyFeatures,
-                      isHighlighted && styles.difficultyLabelHighlighted,
-                    ]}
-                  >
-                    {info.description}
-                  </Text>
-
-                  <Text
-                    style={[
-                      styles.difficultyTraits,
-                      isHighlighted && styles.difficultyTraitsHighlighted,
-                    ]}
-                  >
-                    {info.traits}
-                  </Text>
-                </Pressable>
-              </PopIn>
-            );
-          })}
+                      <Text
+                        style={[
+                          styles.difficultyTraits,
+                          isHighlighted && styles.difficultyTraitsHighlighted,
+                        ]}
+                        numberOfLines={1}
+                      >
+                        {info.traits}
+                      </Text>
+                    </Pressable>
+                  </PopIn>
+                );
+              })}
+            </View>
+          ))}
         </View>
 
         <View style={styles.infoSection} testID="freeplay-rule-reminder">
           <Text style={styles.infoText}>
             Match 3 cards: each feature must be ALL THE SAME or ALL DIFFERENT — never 2 alike and 1 odd! No clock, no hearts.
           </Text>
-          {Platform.OS === 'web' && (
+          {showKeyboardHint && (
             <Text style={styles.keyboardHint}>
               Press Enter or Space to jump straight into {DIFFICULTY_INFO[highlightedDifficulty].label}.
             </Text>
@@ -209,44 +235,35 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.paperBeige,
   },
   eyebrow: {
-    minHeight: 54,
-    backgroundColor: COLORS.logicTeal,
+    minHeight: 48,
+    backgroundColor: COLORS.tealSurface,
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     paddingHorizontal: 12,
     paddingVertical: 6,
-    borderBottomWidth: 2,
-    borderBottomColor: COLORS.slateCharcoal,
   },
   backButton: {
-    flexDirection: 'row',
+    width: 36,
+    height: 36,
     alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: RADIUS.button,
-    backgroundColor: COLORS.canvasWhite,
-    borderWidth: 2,
+    justifyContent: 'center',
+    borderRadius: 10,
+    backgroundColor: COLORS.ivoryCard,
+    borderWidth: 1.5,
     borderBottomWidth: 3,
     borderColor: COLORS.slateCharcoal,
-    minHeight: 40,
-  },
-  backButtonText: {
-    color: COLORS.deepOnyx,
-    fontWeight: '800',
-    fontSize: 13,
-    letterSpacing: 0.4,
   },
   headerSpacer: {
-    width: 82,
+    width: 36,
   },
   eyebrowText: {
+    fontFamily: DISPLAY_FONT,
     color: COLORS.canvasWhite,
-    fontWeight: '700',
-    fontSize: 14,
+    fontWeight: '900',
+    fontSize: 14.5,
     textTransform: 'uppercase',
-    letterSpacing: 2,
+    letterSpacing: 1.8,
     flexShrink: 1,
     textAlign: 'center',
   },
@@ -255,8 +272,9 @@ const styles = StyleSheet.create({
   },
   content: {
     flexGrow: 1,
-    padding: 18,
-    gap: 18,
+    paddingHorizontal: 16,
+    paddingTop: 16,
+    gap: 16,
     justifyContent: 'center',
     maxWidth: 540,
     width: '100%',
@@ -264,84 +282,102 @@ const styles = StyleSheet.create({
   },
   headerSection: {
     alignItems: 'center',
-    gap: 4,
+    gap: 3,
   },
   title: {
-    fontSize: 28,
-    fontWeight: '800',
+    fontFamily: DISPLAY_FONT,
+    fontSize: 26,
+    fontWeight: '900',
     color: COLORS.slateCharcoal,
     textTransform: 'uppercase',
-    letterSpacing: 1.5,
+    letterSpacing: 1.2,
     textAlign: 'center',
   },
   subtitle: {
+    fontFamily: BODY_FONT,
     fontSize: 13,
-    fontWeight: '500',
+    fontWeight: '600',
     color: COLORS.slateCharcoal,
-    opacity: 0.78,
+    opacity: 0.72,
     textAlign: 'center',
     flexShrink: 1,
   },
   difficultyGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
     gap: 12,
-    justifyContent: 'center',
+  },
+  difficultyRow: {
+    flexDirection: 'row',
+    alignItems: 'stretch',
+    gap: 12,
   },
   difficultyCell: {
-    width: '47%',
-    minWidth: 136,
+    flex: 1,
+    minWidth: 0,
   },
   difficultyCard: {
+    position: 'relative',
+    flex: 1,
     width: '100%',
-    backgroundColor: COLORS.canvasWhite,
+    backgroundColor: COLORS.ivoryCard,
     borderRadius: RADIUS.module,
-    borderWidth: 2,
-    borderColor: COLORS.slateCharcoal,
-    paddingVertical: 18,
+    borderWidth: 1.5,
+    borderBottomWidth: 3,
+    borderColor: 'rgba(56, 56, 56, 0.24)',
+    paddingTop: 26,
+    paddingBottom: 16,
     paddingHorizontal: 12,
     alignItems: 'center',
-    gap: 8,
+    justifyContent: 'center',
+    gap: 6,
   },
   difficultyCardHighlighted: {
     backgroundColor: COLORS.actionYellow,
-    borderWidth: 3,
+    borderWidth: 2.5,
+    borderBottomWidth: 5,
+    borderColor: COLORS.slateCharcoal,
   },
   cardPressed: {
     transform: [{ scale: SCALE.press }],
     opacity: 0.92,
   },
-  pillBadge: {
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 4,
+  cornerBadge: {
+    position: 'absolute',
+    top: 8,
+    right: 8,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 5,
   },
-  pillBadgeDefault: {
+  cornerBadgeDefault: {
     backgroundColor: COLORS.paperBeige,
   },
-  pillBadgeHighlighted: {
+  cornerBadgeHighlighted: {
     backgroundColor: COLORS.deepOnyx,
   },
-  pillBadgeText: {
-    fontSize: 9,
+  cornerBadgeText: {
+    fontFamily: MONO_FONT,
+    fontSize: 8.5,
     fontWeight: '900',
-    letterSpacing: 0.9,
+    letterSpacing: 0.6,
     color: COLORS.slateCharcoal,
   },
-  pillBadgeTextHighlighted: {
+  cornerBadgeTextHighlighted: {
     color: COLORS.actionYellow,
   },
   difficultyIconContainer: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
+    width: 52,
+    height: 52,
+    borderRadius: 26,
     backgroundColor: COLORS.paperBeige,
     justifyContent: 'center',
     alignItems: 'center',
-    borderWidth: 1.5,
-    borderColor: COLORS.slateCharcoal,
+    marginBottom: 2,
+  },
+  difficultyIconHighlighted: {
+    backgroundColor: 'rgba(255, 253, 247, 0.85)',
   },
   difficultyLabel: {
+    fontFamily: DISPLAY_FONT,
     fontSize: 15,
     fontWeight: '900',
     color: COLORS.slateCharcoal,
@@ -351,8 +387,9 @@ const styles = StyleSheet.create({
     flexShrink: 1,
   },
   difficultyFeatures: {
+    fontFamily: BODY_FONT,
     fontSize: 13,
-    fontWeight: '800',
+    fontWeight: '700',
     color: COLORS.slateCharcoal,
     textAlign: 'center',
     flexShrink: 1,
@@ -361,38 +398,40 @@ const styles = StyleSheet.create({
     color: COLORS.deepOnyx,
   },
   difficultyTraits: {
-    fontSize: 11.5,
-    fontWeight: '500',
+    fontFamily: MONO_FONT,
+    fontVariant: ['tabular-nums'],
+    fontSize: 11,
+    fontWeight: '700',
     color: COLORS.slateCharcoal,
-    opacity: 0.75,
+    opacity: 0.58,
     textAlign: 'center',
     flexShrink: 1,
   },
   difficultyTraitsHighlighted: {
     color: COLORS.deepOnyx,
-    opacity: 0.85,
+    opacity: 0.72,
   },
   infoSection: {
-    backgroundColor: COLORS.canvasWhite,
-    borderRadius: RADIUS.module,
-    borderWidth: 1.5,
-    borderColor: COLORS.slateCharcoal,
-    padding: 14,
-    gap: 6,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    gap: 4,
   },
   infoText: {
-    fontSize: 13,
+    fontFamily: BODY_FONT,
+    fontSize: 11.5,
     fontWeight: '500',
     color: COLORS.slateCharcoal,
+    opacity: 0.72,
     textAlign: 'center',
-    lineHeight: 19,
+    lineHeight: 16.5,
     flexShrink: 1,
   },
   keyboardHint: {
-    fontSize: 11.5,
+    fontFamily: BODY_FONT,
+    fontSize: 11,
     fontWeight: '600',
     color: COLORS.slateCharcoal,
-    opacity: 0.7,
+    opacity: 0.56,
     textAlign: 'center',
     flexShrink: 1,
   },

@@ -273,7 +273,7 @@ describe('Wave 3 Integration: Labs, Aura, Screen Music, Summit & Haptics', () =>
       jest.advanceTimersByTime(400);
     });
     fireEvent.press(view.getByTestId('camp-tab-armory'));
-    expect(view.getByTestId('camp-armory-search')).toBeTruthy();
+    expect(view.getByTestId('camp-armory-search-toggle')).toBeTruthy();
 
     fireEvent.press(view.getByTestId('camp-test-loadout'));
     act(() => {
@@ -287,7 +287,7 @@ describe('Wave 3 Integration: Labs, Aura, Screen Music, Summit & Haptics', () =>
       jest.advanceTimersByTime(400);
     });
     // Back directly on Camp's Armory tab — no map detour!
-    expect(view.getByTestId('camp-armory-search')).toBeTruthy();
+    expect(view.getByTestId('camp-armory-search-toggle')).toBeTruthy();
 
     // 2. From LevelPreview -> Test Loadout -> Back to Preview returns straight to the exact LevelPreview!
     fireEvent.press(view.getByLabelText('Back to camp'));
