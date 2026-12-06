@@ -59,7 +59,7 @@ export function usePWASafeAreaInsets() {
     let right = Math.max(insetRight, envInsets.right);
 
     // Check for iOS standalone mode (PWA added to home screen)
-    const isIOSStandalone = (window.navigator as any).standalone === true;
+    const isIOSStandalone = (window.navigator as { standalone?: boolean } | undefined)?.standalone === true;
     // Check for Android/Chrome PWA mode
     const isAndroidPWA = Boolean(window.matchMedia?.('(display-mode: standalone)').matches);
     const isPWA = isIOSStandalone || isAndroidPWA;
