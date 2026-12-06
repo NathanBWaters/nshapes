@@ -9,13 +9,16 @@
  */
 import type { CharacterName, Weapon } from '@/types';
 import type { IconName } from '@/components/Icon';
-import { getLevel } from '@/adventure/data/levels';
+import type { WardrobeLoadout } from '@/rig/types';
 import type { WeaponBuilds } from '@/adventure/data/weaponStats';
 import {
   buildDamageStory,
   type DamageStory,
 } from '@/adventure/engine/damageStory';
 import {
+  buildReplayTimeline,
+  extractFrozenWardrobe,
+  parseSocialReplayBundle,
   replayMoveSnapshots,
   synthesizeHighlightSnapshot,
   type FightRecording,
@@ -24,7 +27,6 @@ import {
 import { fightReplayOf } from '@/adventure/history';
 import type { AdventureSave, FightLogEntry, LevelDef, RunState } from '@/adventure/types';
 import { formatBattleTitle } from '@/adventure/battleLabels';
-import { hydrateReplaySaveSnapshot } from './pace';
 import { safeDisplayNameForViewer } from './moderation';
 import type {
   SocialBuildSnapshot,
@@ -33,6 +35,15 @@ import type {
 } from './protocol';
 
 export type HighlightRole = 'top_cool' | 'peak_hit' | 'clincher';
+export type HighlightMarkerKind = 'peak' | 'evo' | 'clincher' | 'combo';
+
+export interface HighlightMarker {
+  moveIndex: number;
+  badge: string;
+  kind: HighlightMarkerKind;
+  damage: number;
+  atMs?: number;
+}
 
 export interface SelectedHighlight {
   /** 0-based index into `run.log` */
@@ -76,7 +87,11 @@ export interface HighlightReelPlan {
   unlockedEvolutionIds?: readonly string[];
   allEvolutionsUnlocked?: boolean;
   clips: HighlightReelClip[];
+  /** Clickable timeline markers (Peak / Evo / Clincher / Combo) for unified Full-Fight scrubbers. */
+  markers: HighlightMarker[];
   damageStory: DamageStory | null;
+  /** Optional frozen wardrobe loadout captured with this run (`null` = explicit bare rig; `undefined` = local). */
+  loadout?: WardrobeLoadout | null;
 }
 
 const HIGHLIGHT_CASCADE_TYPES = new Set([
@@ -85,6 +100,8 @@ const HIGHLIGHT_CASCADE_TYPES = new Set([
   'ricochet',
   'board_wipe',
   'links_snapped',
+  'link_burst',
+  'echo',
   'pinata_break',
   'hot_streak_hit',
   'grudge_release',
@@ -92,13 +109,15 @@ const HIGHLIGHT_CASCADE_TYPES = new Set([
 
 /**
  * Score how visually & mechanically exciting a single logged Set match is:
- * high damage leads, boosted by Evolution awakenings, Counter-Parries, Shading
- * Surges, Rainbow Sets, deep triggered weapon cascades, and combos.
+ * high damage leads, boosted by Evolution awakenings, Counter-Parries (including
+ * Perfect Parries), Shading Surges, Rainbow Sets, deep triggered weapon cascades
+ * (including Link Bursts & Echoes), and combos.
  */
 export function scoreMatchCoolness(entry: FightLogEntry): {
   score: number;
   hasEvo: boolean;
   hasParry: boolean;
+  hasPerfectParry: boolean;
   hasSurge: boolean;
   hasRainbow: boolean;
   cascadeCount: number;
@@ -106,23 +125,33 @@ export function scoreMatchCoolness(entry: FightLogEntry): {
   const dmg = Math.max(0, entry.damage);
   const triggeredDmg = Math.max(0, dmg - Math.max(0, entry.setDamage));
   const hasEvo = entry.lines.some(l => l.type === 'evolution_start');
-  const hasParry = entry.lines.some(l => l.type === 'parry');
+  const hasPerfectParry = entry.lines.some(l => l.type === 'perfect_parry');
+  const hasParry = hasPerfectParry || entry.lines.some(l => l.type === 'parry');
   const hasSurge = (entry.set?.surgeMultiplier ?? 1) > 1;
   const hasRainbow = Boolean(entry.set?.rainbow);
-  const cascadeCount = entry.lines.filter(l => HIGHLIGHT_CASCADE_TYPES.has(l.type) && (l.amount ?? 0) > 0).length;
+  const cascadeCount = entry.lines.filter(
+    l =>
+      HIGHLIGHT_CASCADE_TYPES.has(l.type) &&
+      ((l.amount ?? 0) > 0 || l.type === 'link_burst' || l.type === 'echo'),
+  ).length;
   const combo = entry.set?.combo ?? 0;
 
   let mult = 1;
   if (hasEvo) mult += 0.45;
-  if (hasParry) mult += 0.35;
+  if (hasPerfectParry) mult += 0.48;
+  else if (hasParry) mult += 0.35;
   if (hasSurge) mult += 0.25;
   if (hasRainbow) mult += 0.18;
   if (cascadeCount >= 2) mult += Math.min(0.35, cascadeCount * 0.1);
   if (combo >= 3) mult += Math.min(0.2, (combo - 2) * 0.05);
 
   const triggeredRatioBoost = dmg > 0 ? Math.min(0.25, (triggeredDmg / dmg) * 0.3) : 0;
-  const score = Math.round(dmg * (mult + triggeredRatioBoost) + (hasEvo ? 25 : 0) + (hasParry ? 18 : 0));
-  return { score, hasEvo, hasParry, hasSurge, hasRainbow, cascadeCount };
+  const score = Math.round(
+    dmg * (mult + triggeredRatioBoost) +
+      (hasEvo ? 25 : 0) +
+      (hasPerfectParry ? 28 : hasParry ? 18 : 0),
+  );
+  return { score, hasEvo, hasParry, hasPerfectParry, hasSurge, hasRainbow, cascadeCount };
 }
 
 /**
@@ -186,6 +215,9 @@ export function selectHighlightMoments(
     if (c.meta.hasEvo) {
       return { role: 'top_cool', badge: 'EVOLUTION', speed: 0.82, holdMs: 1500 };
     }
+    if (c.meta.hasPerfectParry) {
+      return { role: 'top_cool', badge: 'PERFECT PARRY', speed: 0.78, holdMs: 1520 };
+    }
     if (c.meta.hasParry) {
       return { role: 'top_cool', badge: 'CLUTCH PARRY', speed: 0.82, holdMs: 1450 };
     }
@@ -235,6 +267,34 @@ export function selectHighlightMoments(
   return out;
 }
 
+function markerKindOfHighlight(h: SelectedHighlight, entry?: FightLogEntry): HighlightMarkerKind {
+  if (h.role === 'clincher') return 'clincher';
+  if (h.role === 'peak_hit') return 'peak';
+  if (h.badge === 'EVOLUTION' || entry?.lines.some(l => l.type === 'evolution_start')) return 'evo';
+  return 'combo';
+}
+
+/**
+ * Derive clickable timeline scrubber markers (`Peak`, `Evo`, `Clincher`, `Combo`)
+ * from a fight log using the exact same curation logic as the Highlight Reel.
+ */
+export function extractHighlightMarkers(
+  log: readonly FightLogEntry[],
+  options: { maxTopMatches?: number } = {},
+): HighlightMarker[] {
+  const selected = selectHighlightMoments(log, options);
+  return selected.map(h => {
+    const entry = log[h.moveIndex];
+    return {
+      moveIndex: h.moveIndex,
+      badge: h.badge,
+      kind: markerKindOfHighlight(h, entry),
+      damage: h.damage,
+      ...(entry ? { atMs: entry.t } : {}),
+    };
+  });
+}
+
 export interface BuildFightHighlightReelInput {
   displayName: string;
   mode: 'adventure' | 'summit';
@@ -243,6 +303,10 @@ export interface BuildFightHighlightReelInput {
   /** Pre-fight AdventureSave snapshot for bit-for-bit deterministic board replay */
   startSave?: AdventureSave | null;
   recording?: FightRecording | null;
+  /** Optional precomputed snapshots from single-pass `buildReplayTimeline` (skips replaying twice). */
+  precomputedSnapshots?: Map<number, MoveSnapshot> | null;
+  /** Optional frozen cosmetic loadout captured with this run (`null` = explicit bare rig). */
+  loadout?: WardrobeLoadout | null;
   replayId?: string | null;
   stars: number;
   won: boolean;
@@ -269,6 +333,8 @@ export function buildHighlightReelFromFight(input: BuildFightHighlightReelInput)
     run,
     startSave,
     recording,
+    precomputedSnapshots,
+    loadout,
     replayId,
     stars,
     won,
@@ -281,11 +347,21 @@ export function buildHighlightReelFromFight(input: BuildFightHighlightReelInput)
 
   const log = run?.log ?? [];
   const selected = selectHighlightMoments(log, { maxTopMatches: 5 });
+  const markers: HighlightMarker[] = selected.map(h => {
+    const entry = log[h.moveIndex];
+    return {
+      moveIndex: h.moveIndex,
+      badge: h.badge,
+      kind: markerKindOfHighlight(h, entry),
+      damage: h.damage,
+      ...(entry ? { atMs: entry.t } : {}),
+    };
+  });
 
-  let exactSnapshots = new Map<number, MoveSnapshot>();
+  let exactSnapshots = precomputedSnapshots ?? new Map<number, MoveSnapshot>();
   let finalReplayedRun: RunState | null = run ?? null;
 
-  if (recording && level && startSave && selected.length > 0) {
+  if (!precomputedSnapshots && recording && level && startSave && selected.length > 0) {
     try {
       const batch = replayMoveSnapshots(
         level,
@@ -316,11 +392,12 @@ export function buildHighlightReelFromFight(input: BuildFightHighlightReelInput)
       }
     }
     if (snap) {
+      const enrichedSnap = loadout !== undefined && snap.loadout === undefined ? { ...snap, loadout } : snap;
       clips.push({
         ...item,
         clipNumber: clips.length + 1,
         totalClips: 0, // backfilled below
-        snapshot: snap,
+        snapshot: enrichedSnap,
       });
     }
   }
@@ -370,70 +447,53 @@ export function buildHighlightReelFromFight(input: BuildFightHighlightReelInput)
     unlockedEvolutionIds,
     allEvolutionsUnlocked: allEvolutionsUnlocked ?? mode === 'summit',
     clips,
+    markers,
     damageStory,
+    ...(loadout !== undefined ? { loadout } : {}),
   };
 }
 
 /**
  * Reconstruct a full `HighlightReelPlan` directly from a Leaderboard or Shared
- * `SocialReplayResponse` so Spectator Highlight Reels reuse the exact same
- * real React gameplay stage + animated graphs + build summary!
+ * `SocialReplayResponse` in a SINGLE deterministic replay pass (`buildReplayTimeline`).
  */
 export function buildHighlightReelFromSocialReplay(replay: SocialReplayResponse): HighlightReelPlan {
-  let rec: FightRecording | null = null;
-  if (replay.replayBundle?.recordingJson) {
-    try {
-      const parsed = JSON.parse(replay.replayBundle.recordingJson) as FightRecording;
-      if (parsed && Array.isArray(parsed.actions)) rec = parsed;
-    } catch {
-      rec = null;
-    }
-  }
-
-  let level: LevelDef | null = null;
-  if (replay.replayBundle?.levelSnapshotJson) {
-    try {
-      level = JSON.parse(replay.replayBundle.levelSnapshotJson) as LevelDef;
-    } catch {
-      level = null;
-    }
-  }
-  if (!level && replay.mode === 'adventure') {
-    const levelId = replay.build.levelId ?? replay.scope.replace(/^adventure:/, '');
-    try {
-      level = getLevel(levelId);
-    } catch {
-      level = null;
-    }
-  }
-
-  let saveObj: Record<string, unknown> | null = null;
-  if (replay.replayBundle?.saveSnapshotJson) {
-    try {
-      saveObj = JSON.parse(replay.replayBundle.saveSnapshotJson) as Record<string, unknown>;
-    } catch {
-      saveObj = null;
-    }
-  }
-  const startSave = hydrateReplaySaveSnapshot(saveObj);
+  const parsed = parseSocialReplayBundle(replay);
+  const frozenWardrobe =
+    parsed?.frozenWardrobe ??
+    extractFrozenWardrobe(
+      (replay as unknown as { appearance?: unknown; wardrobe?: unknown }).appearance,
+      (replay as unknown as { appearance?: unknown; wardrobe?: unknown }).wardrobe,
+      (replay.build as unknown as { appearance?: unknown; wardrobe?: unknown; loadout?: unknown })?.appearance,
+      (replay.build as unknown as { appearance?: unknown; wardrobe?: unknown; loadout?: unknown })?.wardrobe,
+      (replay.build as unknown as { appearance?: unknown; wardrobe?: unknown; loadout?: unknown })?.loadout,
+    );
 
   let finalRun: RunState | null = null;
-  if (rec && level) {
+  let precomputedSnapshots: Map<number, MoveSnapshot> | null = null;
+  if (parsed) {
     try {
-      const batch = replayMoveSnapshots(level, startSave, rec, []);
-      finalRun = batch.finalState;
+      const timeline = buildReplayTimeline(parsed.level, parsed.save, parsed.recording, {
+        loadout: frozenWardrobe,
+      });
+      finalRun = timeline.finalState;
+      precomputedSnapshots = timeline.snapshotsByMoveIndex;
     } catch {
       finalRun = null;
+      precomputedSnapshots = null;
     }
   }
 
   return buildHighlightReelFromFight({
     displayName: safeDisplayNameForViewer(replay.displayName),
     mode: replay.mode,
-    level,
+    level: parsed?.level ?? null,
     run: finalRun,
-    startSave,
-    recording: rec,
+    startSave: parsed?.save ?? null,
+    recording: parsed?.recording ?? null,
+    precomputedSnapshots,
+    // Social replays explicitly pass `null` when no frozen wardrobe was recorded so local wardrobe never leaks
+    loadout: frozenWardrobe,
     replayId: replay.replayId,
     stars: replay.stats.stars,
     won: replay.stats.victory,

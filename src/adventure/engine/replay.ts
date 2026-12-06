@@ -14,10 +14,20 @@
  * Each kept action carries the fight clock when it was sent (`at`, ms).
  */
 import type { IconName } from '@/components/Icon';
-import type { Card, CharacterName, Weapon } from '@/types';
+import type { BoardConnection, Card, CharacterName, Weapon } from '@/types';
+import type { EnemyInstance, RoundStats } from '@/types/enemy';
+import { DEFAULT_PLAYER_STATS } from '@/utils/gameDefinitions';
+import { normalizeLoadout } from '@/rig/wardrobeStore';
+import type { WardrobeLoadout } from '@/rig/types';
 import type { FightReplayData } from '../history';
+import { getLevel } from '../data/levels';
 import { resolveRunReliefOptions } from '../data/relief';
-import type { AdventureSave, FightLogEntry, LevelDef, RunEvent, RunState, SetFollowUpItem, SetIgnition } from '../types';
+import { createInitialFightMetrics } from '../data/synergy';
+import { createEmptySynergyCounters } from '../data/synergyIds';
+import { createNewSave } from '../progress';
+import type { AdventureSave, BiomeId, FightLogEntry, LevelDef, RunEvent, RunState, SetFollowUpItem, SetIgnition } from '../types';
+import { initGear } from './gear';
+import { restingPassiveState } from './passives';
 import { createRun, runReducer, type RunAction } from './run';
 
 /** Bump when the recording format changes (not when the engine does: `appVersion` covers that). */
@@ -79,19 +89,21 @@ const squeeze = (v: unknown, s: Where, places: Map<string, string>): unknown => 
 };
 
 /** Undo squeeze against the replay's own state. */
-const inflate = (v: unknown, s: Where): unknown => {
+export const inflateAction = (v: unknown, s: Where): unknown => {
   if (typeof v === 'string') return v.startsWith('@') ? cardAt(s, v.slice(1))?.id ?? v : v;
-  if (Array.isArray(v)) return v.map(x => inflate(x, s));
+  if (Array.isArray(v)) return v.map(x => inflateAction(x, s));
   if (typeof v === 'object' && v !== null) {
     const o = v as Record<string, unknown>;
     if (typeof o.$c === 'string') return cardAt(s, o.$c);
     const out: Record<string, unknown> = {};
-    for (const [k, x] of Object.entries(o)) if (k !== '$id') out[k] = inflate(x, s);
+    for (const [k, x] of Object.entries(o)) if (k !== '$id') out[k] = inflateAction(x, s);
     if (typeof o.$id === 'string') out.id = cardAt(s, o.$id)?.id ?? o.$id;
     return out;
   }
   return v;
 };
+
+const inflate = inflateAction;
 
 /** Offer/pick/buy ledger captured alongside the fight recording for balance telemetry. */
 export interface FightChoices {
@@ -188,10 +200,22 @@ export interface MoveSnapshot {
   foeMaxHp: number;
   heartsBefore?: number | null;
   maxHearts?: number | null;
+  /** Active board card links right before this move fired. */
+  connections?: BoardConnection[];
+  /** Permanent Board-Slot Power values right before this move fired. */
+  slotBonus?: number[];
+  /** Active Shading Surge state right before this move fired. */
+  surge?: RunState['surge'];
+  /** Equipped weapon evolution map for accurate MultiplierIgnition / WeaponExplainer previews. */
+  equippedEvolutions?: Record<string, string>;
+  /** Unlocked weapon evolutions list for accurate preview rendering. */
+  unlockedWeaponEvolutions?: string[];
+  /** Optional frozen cosmetic loadout captured when this run was recorded. */
+  loadout?: WardrobeLoadout | null;
 }
 
 /** Attach real `Card` objects from `board` onto emitted events so `FxStage` throws authentic Cards (never red placeholder dots). */
-const attachEventCards = (events: readonly RunEvent[], board: readonly Card[]): RunEvent[] =>
+export const attachEventCards = (events: readonly RunEvent[], board: readonly Card[]): RunEvent[] =>
   events.map(ev => {
     if (ev.cards && ev.cards.length > 0) return ev;
     if (!ev.slots || ev.slots.length === 0) return ev;
@@ -224,6 +248,11 @@ const snapshotOfStep = (
   foeMaxHp: after.foeMaxHp,
   heartsBefore: before.hearts,
   maxHearts: after.maxHearts,
+  connections: [...before.connections],
+  slotBonus: before.slotBonus ? [...before.slotBonus] : undefined,
+  surge: before.surge,
+  equippedEvolutions: { ...after.equippedEvolutions },
+  unlockedWeaponEvolutions: [...after.unlockedWeaponEvolutions],
 });
 
 /**
@@ -446,3 +475,580 @@ export const synthesizeHighlightSnapshot = (
     foeMaxHp: entry.foeMaxHp,
   };
 };
+
+// ─── Single Canonical Replay Timeline & Social Bundle Hydration ─────────────
+
+export interface ReplayTimelineFrame {
+  stepIndex: number;
+  atMs: number;
+  /** Exact board right before this step's action fired (aligns with `newEvents` slots/cards). */
+  boardBefore: Card[];
+  /** Exact board right after this step's action resolved. */
+  boardAfter: Card[];
+  state: RunState;
+  newEvents: RunEvent[];
+  isSetAction: boolean;
+  /** 0-based index into `run.log` if this step appended a log entry, else null. */
+  logIndex: number | null;
+  /** Damage dealt on this step (from the newly appended log entry, or 0). */
+  damage: number;
+}
+
+export interface ReplayTimeline {
+  frames: ReplayTimelineFrame[];
+  finalState: RunState;
+  peakFrameIndex: number;
+  totalMs: number;
+  biomeId: BiomeId;
+  snapshotsByMoveIndex: Map<number, MoveSnapshot>;
+}
+
+/**
+ * Single-pass canonical replay: steps through a deterministic `FightRecording`
+ * ONCE and emits BOTH the full continuous `frames` timeline (with `boardBefore`,
+ * `boardAfter`, and card-attached `newEvents`) AND exact `snapshotsByMoveIndex`
+ * for every logged move, plus `finalState`, `peakFrameIndex`, and `totalMs`.
+ */
+export const buildReplayTimeline = (
+  level: LevelDef,
+  save: AdventureSave,
+  rec: FightRecording,
+  options?: { tickCoalesceMs?: number; loadout?: WardrobeLoadout | null },
+): ReplayTimeline => {
+  const tickCoalesceMs = Math.max(50, options?.tickCoalesceMs ?? 400);
+  const loadout = options?.loadout;
+  const relief = resolveRunReliefOptions(level, save);
+  let state = createRun(level, save, { seed: rec.seed, relief });
+
+  const snapshotsByMoveIndex = new Map<number, MoveSnapshot>();
+  const attachLoadout = (snap: MoveSnapshot): MoveSnapshot =>
+    loadout !== undefined ? { ...snap, loadout } : snap;
+
+  if (state.log.length > 0) {
+    snapshotsByMoveIndex.set(
+      0,
+      attachLoadout({
+        moveIndex: 0,
+        entry: state.log[0],
+        boardBefore: [...state.board],
+        boardAfter: [...state.board],
+        events: attachEventCards([...state.events], state.board),
+        ignition: state.lastSetIgnition,
+        weapons: [...state.weapons],
+        weaponEvolutions: [...state.weaponEvolutions],
+        fighter: state.fighter,
+        foeName: state.foeName,
+        foeIcon: state.foeIcon,
+        foeTier: state.foe.tier,
+        biomeId: level.biome,
+        foeHpBefore: state.foeHp,
+        foeHpAfter: state.foeHp,
+        foeMaxHp: state.foeMaxHp,
+        heartsBefore: state.hearts,
+        maxHearts: state.maxHearts,
+        connections: [...state.connections],
+        slotBonus: state.slotBonus ? [...state.slotBonus] : undefined,
+        surge: state.surge,
+        equippedEvolutions: { ...state.equippedEvolutions },
+        unlockedWeaponEvolutions: [...state.unlockedWeaponEvolutions],
+      }),
+    );
+  }
+
+  const frames: ReplayTimelineFrame[] = [
+    {
+      stepIndex: 0,
+      atMs: 0,
+      boardBefore: [...state.board],
+      boardAfter: [...state.board],
+      state,
+      newEvents: [],
+      isSetAction: false,
+      logIndex: state.log.length > 0 ? 0 : null,
+      damage: 0,
+    },
+  ];
+
+  let peakDmg = -1;
+  let peakFrameIndex = 0;
+
+  const recordSnapshots = (
+    before: RunState,
+    after: RunState,
+    prevLogLen: number,
+    prevEventSeq: number,
+  ) => {
+    for (let idx = prevLogLen; idx < after.log.length; idx++) {
+      if (!snapshotsByMoveIndex.has(idx)) {
+        snapshotsByMoveIndex.set(
+          idx,
+          attachLoadout(snapshotOfStep(idx, before, after, prevEventSeq, level.biome)),
+        );
+      }
+    }
+  };
+
+  for (const entry of rec.actions) {
+    if (!entry || typeof entry !== 'object') continue;
+
+    if ('type' in entry && entry.type === 'TICK') {
+      const ticks = Math.max(0, Math.min(2000, Math.round(Number(entry.n) || 0)));
+      const tickMs = Math.max(0, Math.min(60_000, Number(entry.ms) || 0));
+      let batchBoardBefore = state.board;
+      const batchEvents: RunEvent[] = [];
+      let batchLogIdx: number | null = null;
+      let batchDmg = 0;
+
+      for (let i = 0; i < ticks; i++) {
+        const before = state;
+        const prevSeq = before.eventSeq;
+        const prevLogLen = before.log.length;
+        state = runReducer(before, { type: 'TICK', ms: tickMs });
+        const stepEvs = attachEventCards(
+          state.events.filter(ev => ev.id > prevSeq),
+          before.board,
+        );
+        if (stepEvs.length > 0 && batchEvents.length === 0) {
+          batchBoardBefore = before.board;
+        }
+        if (stepEvs.length > 0) {
+          batchEvents.push(...stepEvs);
+        }
+        if (state.log.length > prevLogLen) {
+          recordSnapshots(before, state, prevLogLen, prevEventSeqOr(prevSeq));
+          batchLogIdx = state.log.length - 1;
+          for (let li = prevLogLen; li < state.log.length; li++) {
+            batchDmg += Math.max(0, state.log[li].damage);
+          }
+        }
+      }
+
+      const lastFrame = frames[frames.length - 1];
+      if (
+        batchEvents.length > 0 ||
+        batchLogIdx !== null ||
+        state.elapsedMs - lastFrame.atMs >= tickCoalesceMs
+      ) {
+        const frameIdx = frames.length;
+        frames.push({
+          stepIndex: frameIdx,
+          atMs: state.elapsedMs,
+          boardBefore: [...batchBoardBefore],
+          boardAfter: [...state.board],
+          state,
+          newEvents: batchEvents,
+          isSetAction: false,
+          logIndex: batchLogIdx,
+          damage: batchDmg,
+        });
+        if (batchDmg > peakDmg) {
+          peakDmg = batchDmg;
+          peakFrameIndex = frameIdx;
+        }
+      }
+      continue;
+    }
+
+    if ('a' in entry) {
+      const before = state;
+      const prevSeq = before.eventSeq;
+      const prevLogLen = before.log.length;
+      const inflated = inflateAction(entry.a, before) as RunAction;
+      state = runReducer(before, inflated);
+      const evs = attachEventCards(
+        state.events.filter(ev => ev.id > prevSeq),
+        before.board,
+      );
+      if (state.log.length > prevLogLen) {
+        recordSnapshots(before, state, prevLogLen, prevSeq);
+      }
+      const isSetAction = inflated.type === 'MATCH' || state.log.length > prevLogLen;
+      const latestLogIdx = state.log.length > prevLogLen ? state.log.length - 1 : null;
+      const latestLog = latestLogIdx !== null ? state.log[latestLogIdx] : null;
+      const stepDamage = latestLog ? Math.max(0, latestLog.damage) : 0;
+      const frameIdx = frames.length;
+      frames.push({
+        stepIndex: frameIdx,
+        atMs: Math.max(Number(entry.at) || 0, state.elapsedMs),
+        boardBefore: [...before.board],
+        boardAfter: [...state.board],
+        state,
+        newEvents: evs,
+        isSetAction,
+        logIndex: latestLogIdx,
+        damage: stepDamage,
+      });
+      if (latestLog && latestLog.damage > peakDmg) {
+        peakDmg = latestLog.damage;
+        peakFrameIndex = frameIdx;
+      }
+    }
+  }
+
+  const totalMs = Math.max(1000, frames[frames.length - 1]?.atMs ?? state.elapsedMs);
+  return {
+    frames,
+    finalState: state,
+    peakFrameIndex,
+    totalMs,
+    biomeId: level.biome,
+    snapshotsByMoveIndex,
+  };
+};
+
+const prevEventSeqOr = (seq: number): number => seq;
+
+/** Loose structural input accepted by `parseSocialReplayBundle` (stays compatible across protocol versions). */
+export interface SocialReplayBundleInput {
+  scope?: string;
+  mode?: string;
+  build?: {
+    levelId?: string;
+    appearance?: unknown;
+    wardrobe?: unknown;
+    loadout?: unknown;
+  } | null;
+  appearance?: unknown;
+  wardrobe?: unknown;
+  replayBundle?: {
+    recordingJson?: string;
+    saveSnapshotJson?: string;
+    levelSnapshotJson?: string;
+  } | null;
+}
+
+export interface ParsedSocialReplayBundle {
+  recording: FightRecording;
+  level: LevelDef;
+  save: AdventureSave;
+  rawSaveSnapshot: Record<string, unknown> | null;
+  /** Frozen wardrobe snapshot from the submitted run if present, else `null`. */
+  frozenWardrobe: WardrobeLoadout | null;
+}
+
+const WARDROBE_HINT_KEYS = [
+  'hat',
+  'eyewear',
+  'neck',
+  'outfit',
+  'cape',
+  'prop',
+  'eyeStyle',
+  'swatches',
+  'favoriteEmoteId',
+] as const;
+
+function looksLikeWardrobeRecord(raw: unknown): raw is Record<string, unknown> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return false;
+  const obj = raw as Record<string, unknown>;
+  return WARDROBE_HINT_KEYS.some(k => k in obj);
+}
+
+/**
+ * Safely extract a frozen `WardrobeLoadout` from an appearance/build/save payload
+ * regardless of whether cosmetics are nested under `.wardrobe`, `.loadout`,
+ * `.appearance`, or stored directly on the object. Returns `null` when absent.
+ */
+export function extractFrozenWardrobe(
+  ...candidates: unknown[]
+): WardrobeLoadout | null {
+  for (const raw of candidates) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) continue;
+    const obj = raw as Record<string, unknown>;
+    if (looksLikeWardrobeRecord(obj.wardrobe)) return normalizeLoadout(obj.wardrobe);
+    if (looksLikeWardrobeRecord(obj.loadout)) return normalizeLoadout(obj.loadout);
+    if (looksLikeWardrobeRecord(obj.cosmetics)) return normalizeLoadout(obj.cosmetics);
+    if (looksLikeWardrobeRecord(obj.appearance)) return normalizeLoadout(obj.appearance);
+    if (obj.appearance && typeof obj.appearance === 'object' && !Array.isArray(obj.appearance)) {
+      const nested = extractFrozenWardrobe(obj.appearance);
+      if (nested) return nested;
+    }
+    if (looksLikeWardrobeRecord(obj)) return normalizeLoadout(obj);
+  }
+  return null;
+}
+
+/**
+ * Parse a `SocialReplayResponse` (or compatible bundle) into its verified
+ * `FightRecording`, `LevelDef`, hydrated `AdventureSave`, and optional frozen
+ * `WardrobeLoadout` in one canonical place.
+ */
+export function parseSocialReplayBundle(
+  replay: SocialReplayBundleInput | null | undefined,
+): ParsedSocialReplayBundle | null {
+  const bundle = replay?.replayBundle;
+  if (!replay || !bundle?.recordingJson) return null;
+
+  let recording: FightRecording;
+  try {
+    const parsed = JSON.parse(bundle.recordingJson) as FightRecording;
+    if (!parsed || !Array.isArray(parsed.actions)) return null;
+    recording = parsed;
+  } catch {
+    return null;
+  }
+
+  let level: LevelDef | null = null;
+  if (bundle.levelSnapshotJson) {
+    try {
+      const parsed = JSON.parse(bundle.levelSnapshotJson) as LevelDef;
+      if (parsed && typeof parsed === 'object' && Array.isArray(parsed.foes)) {
+        level = parsed;
+      }
+    } catch {
+      level = null;
+    }
+  }
+  if (!level) {
+    const levelId = replay.build?.levelId ?? (replay.scope ? replay.scope.replace(/^adventure:/, '') : '');
+    if (levelId) {
+      try {
+        level = getLevel(levelId);
+      } catch {
+        level = null;
+      }
+    }
+  }
+  if (!level) return null;
+
+  let rawSaveSnapshot: Record<string, unknown> | null = null;
+  if (bundle.saveSnapshotJson) {
+    try {
+      const parsed = JSON.parse(bundle.saveSnapshotJson) as unknown;
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        rawSaveSnapshot = parsed as Record<string, unknown>;
+      }
+    } catch {
+      rawSaveSnapshot = null;
+    }
+  }
+
+  const baseSave = createNewSave();
+  const save: AdventureSave = rawSaveSnapshot
+    ? { ...baseSave, ...(rawSaveSnapshot as Partial<AdventureSave>) }
+    : baseSave;
+
+  const frozenWardrobe = extractFrozenWardrobe(
+    replay.appearance,
+    replay.wardrobe,
+    replay.build?.appearance,
+    replay.build?.wardrobe,
+    replay.build?.loadout,
+    rawSaveSnapshot?.frozenWardrobe,
+    rawSaveSnapshot?.wardrobe,
+    rawSaveSnapshot?.loadout,
+    rawSaveSnapshot?.appearance,
+  );
+
+  return {
+    recording,
+    level,
+    save,
+    rawSaveSnapshot,
+    frozenWardrobe,
+  };
+}
+
+function createPreviewEnemy(snapshot: MoveSnapshot): EnemyInstance {
+  return {
+    name: snapshot.foeName,
+    icon: snapshot.foeIcon,
+    tier: snapshot.foeTier ?? 1,
+    description: '',
+    defeatConditionText: '',
+    onRoundStart: () => ({ cardModifications: [], events: [] }),
+    onTick: () => ({
+      scoreDelta: 0,
+      healthDelta: 0,
+      timeDelta: 0,
+      cardsToRemove: [],
+      cardModifications: [],
+      cardsToFlip: [],
+      events: [],
+      instantDeath: false,
+    }),
+    onValidMatch: () => ({
+      timeDelta: 0,
+      pointsMultiplier: 1,
+      cardsToRemove: [],
+      cardsToFlip: [],
+      events: [],
+    }),
+    onInvalidMatch: () => ({
+      timeDelta: 0,
+      pointsMultiplier: 1,
+      cardsToRemove: [],
+      cardsToFlip: [],
+      events: [],
+    }),
+    onCardDraw: card => card,
+    checkDefeatCondition: () => false,
+    onRoundEnd: () => {},
+    getUIModifiers: () => ({}),
+    getStatModifiers: () => ({}),
+  };
+}
+
+function createPreviewRoundStats(boardLen: number): RoundStats {
+  return {
+    totalMatches: 0,
+    currentStreak: 0,
+    maxStreak: 0,
+    invalidMatches: 0,
+    matchTimes: [],
+    timeRemaining: 0,
+    cardsRemaining: boardLen,
+    tripleCardsCleared: 0,
+    faceDownCardsMatched: 0,
+    bombsDefused: 0,
+    countdownCardsMatched: 0,
+    shapesMatched: new Set(),
+    colorsMatched: new Set(),
+    colorMatchCounts: new Map(),
+    allDifferentMatches: 0,
+    allSameColorMatches: 0,
+    squiggleMatches: 0,
+    gracesUsed: 0,
+    hintsUsed: 0,
+    hintsRemaining: 0,
+    gracesRemaining: 0,
+    damageReceived: 0,
+    weaponEffectsTriggered: new Set(),
+    currentScore: 0,
+    targetScore: 0,
+    timeGainTriggersThisRound: 0,
+    timeGainTriggerCapBonus: 0,
+    consecutiveInvalidMatches: 0,
+    prismaticPerfectionTriggered: false,
+    tabulaRasaTriggered: false,
+  };
+}
+
+/**
+ * Build a complete, strongly-typed preview `RunState` from a `MoveSnapshot`
+ * (using the real `createEmptySynergyCounters()`, `createInitialFightMetrics()`,
+ * `initGear()`, and `restingPassiveState()`) for `MultiplierIgnition`,
+ * `BattleReplayStage`, and `HighlightStageModal` — zero `as unknown as RunState` stubs.
+ */
+export function buildPreviewRunState(
+  snapshot: MoveSnapshot,
+  overrides?: {
+    equippedEvolutions?: Record<string, string>;
+    unlockedWeaponEvolutions?: readonly string[];
+    level?: LevelDef;
+  },
+): RunState {
+  const boardSize = Math.max(1, snapshot.boardBefore.length);
+  const zeroSynergy = createEmptySynergyCounters();
+  const metrics = createInitialFightMetrics(boardSize);
+  const baseLevel = getLevel('1-1');
+  const fallbackLevel: LevelDef = overrides?.level ?? {
+    ...baseLevel,
+    id: 'preview',
+    name: snapshot.foeName,
+    biome: snapshot.biomeId ?? baseLevel.biome,
+    rules: { ...baseLevel.rules, boardSize },
+  };
+  const hearts = snapshot.heartsBefore ?? snapshot.entry.hearts;
+  const maxHearts = snapshot.maxHearts ?? snapshot.entry.hearts;
+
+  return {
+    level: fallbackLevel,
+    fighter: snapshot.fighter,
+    features: new Set(),
+    rng: 1,
+    attributes: fallbackLevel.rules.attributes,
+    deck: [],
+    board: [...snapshot.boardBefore],
+    connections: snapshot.connections ? [...snapshot.connections] : [],
+    slotBonus: snapshot.slotBonus ? [...snapshot.slotBonus] : undefined,
+    stats: { ...DEFAULT_PLAYER_STATS },
+    baseChances: {},
+    weapons: [...snapshot.weapons],
+    hearts,
+    maxHearts,
+    shields: 0,
+    waveShields: 0,
+    wave: snapshot.entry.wave,
+    foe: createPreviewEnemy(snapshot),
+    foeName: snapshot.foeName,
+    foeIcon: snapshot.foeIcon,
+    foeHp: snapshot.foeHpBefore,
+    foeMaxHp: Math.max(1, snapshot.foeMaxHp),
+    totalDamage: snapshot.entry.damage,
+    biggestHit: snapshot.entry.damage,
+    matches: 0,
+    manualMatches: 0,
+    mistakes: 0,
+    cleanStreak: 0,
+    maxCleanStreak: 0,
+    movesLeft: null,
+    timeLeft: null,
+    timeCap: null,
+    timeBank: null,
+    gear: initGear(),
+    growth: {},
+    synergy: zeroSynergy,
+    synergyPeak: { ...zeroSynergy },
+    fightBaseDamageBonus: 0,
+    growthMemo: { lastSetColor: null, lastHintAtMs: null },
+    manualHintCardIds: [],
+    elapsedMs: snapshot.entry.t,
+    lastMatchAtMs: snapshot.entry.t,
+    realElapsedMs: snapshot.entry.t,
+    lastMatchRealMs: snapshot.entry.t,
+    replacing: [],
+    coins: 0,
+    status: snapshot.foeHpAfter <= 0 ? 'won' : 'playing',
+    endReason: snapshot.foeHpAfter <= 0 ? 'defeated' : null,
+    challengeMet: false,
+    roundStats: createPreviewRoundStats(boardSize),
+    events: [...snapshot.events],
+    eventSeq: snapshot.events.length,
+    log: [snapshot.entry],
+    bonusDamagePerMatch: 0,
+    coinBonusPercent: 0,
+    armory: [],
+    weaponBuilds: {},
+    passives: [],
+    passive: restingPassiveState(),
+    skillNodes: [],
+    ruleState: {},
+    doubleNext: 0,
+    nextSetMultiplier: 1,
+    frozenMs: 0,
+    simplified: null,
+    surge: snapshot.surge ?? null,
+    combo: snapshot.entry.set?.combo ?? 0,
+    maxCombo: snapshot.entry.set?.combo ?? 0,
+    setsThisWave: 0,
+    overkillDamage: 0,
+    purityChain: 0,
+    lastDiffCount: snapshot.entry.set?.diffTraits ?? 0,
+    maxPurityChain: 0,
+    purityChainsTriggered: 0,
+    threeStepPuritiesTriggered: 0,
+    equippedEvolutions: {
+      ...(snapshot.equippedEvolutions ?? {}),
+      ...(overrides?.equippedEvolutions ?? {}),
+    },
+    unlockedWeaponEvolutions: [
+      ...(overrides?.unlockedWeaponEvolutions ?? snapshot.unlockedWeaponEvolutions ?? []),
+    ],
+    weaponEvolutions: snapshot.weaponEvolutions ? [...snapshot.weaponEvolutions] : [],
+    evolutionsTriggered: 0,
+    evolutionLabTier: 0,
+    forgedEvolutions: [],
+    timeBombIds: [],
+    hazardRefills: { timeBombs: 0, snares: 0 },
+    colorSets: { red: 0, green: 0, purple: 0 },
+    trapsDefused: 0,
+    explosionsTriggered: 0,
+    bonusCardsMatched: 0,
+    fightMetrics: metrics,
+    parry: null,
+    parriesLanded: 0,
+    perfectParriesLanded: 0,
+    lastSetIgnition: snapshot.ignition,
+  };
+}

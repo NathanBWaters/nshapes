@@ -6,12 +6,20 @@ import { createRun, runReducer } from '@/adventure/engine/run';
 import { FightRecorder } from '@/adventure/engine/replay';
 import { allSets } from '@/adventure/engine/sets';
 import type { FightLogEntry } from '@/adventure/types';
-import { buildAdventureSubmitRequest } from '@/social/pace';
+import { buildAdventureSubmitRequest, extractReplaySaveSnapshot } from '@/social/pace';
 import {
   buildHighlightReelFromFight,
+  buildHighlightReelFromSocialReplay,
+  extractHighlightMarkers,
+  scoreMatchCoolness,
   selectHighlightMoments,
 } from '@/social/highlightReel';
 import HighlightReelModal from '@/social/components/HighlightReelModal';
+import BattleReplayStage from '@/adventure/components/BattleReplayStage';
+import HighlightStageModal from '@/adventure/components/HighlightStageModal';
+import { fxClock } from '@/adventure/fx/clock';
+import { useAnchors, useFightFx } from '@/adventure/fx';
+import type { SocialReplayResponse } from '@/social/protocol';
 
 jest.mock('react-native-svg', () => ({
   __esModule: true,
@@ -48,10 +56,14 @@ jest.mock('@/components/Icon', () => {
   };
 });
 
+const mockFighterAvatar = jest.fn();
 jest.mock('@/components/fighters', () => {
   const { Text: RNText } = require('react-native');
   return {
-    FighterAvatar: ({ character }: { character: string }) => <RNText>{character}</RNText>,
+    FighterAvatar: (props: { character: string; loadoutOverride?: unknown }) => {
+      mockFighterAvatar(props);
+      return <RNText>{props.character}</RNText>;
+    },
   };
 });
 
@@ -66,6 +78,15 @@ jest.mock('@/components/weapons', () => {
   const { Text: RNText } = require('react-native');
   return {
     WeaponAvatar: ({ weapon }: { weapon: { name: string } }) => <RNText>{weapon.name}</RNText>,
+  };
+});
+
+const mockPlaySounds = jest.fn((..._args: unknown[]) => 0);
+jest.mock('@/audio/fightAudio', () => {
+  const actual = jest.requireActual('@/audio/fightAudio');
+  return {
+    ...actual,
+    playSounds: (...args: unknown[]) => mockPlaySounds(...args),
   };
 });
 
@@ -244,5 +265,182 @@ describe('Highlight Reel Curation & Unified Real-React HighlightReelModal', () =
     expect(view.getByTestId('highlight-reel-damage-story-rows')).toBeTruthy();
 
     view.unmount();
+  });
+
+  it('recognizes perfect_parry, link_burst, and echo in scoreMatchCoolness and exports timeline markers', () => {
+    const perfectParryEntry = makeSetEntry(1, 55, 500, {
+      lines: [{ type: 'perfect_parry', amount: 20, text: 'Perfect!' }],
+    });
+    const regularParryEntry = makeSetEntry(2, 55, 445, {
+      lines: [{ type: 'parry', amount: 15, text: 'Counter!' }],
+    });
+    const linkEchoEntry = makeSetEntry(3, 70, 375, {
+      lines: [{ type: 'link_burst' }, { type: 'echo' }],
+    });
+    const evoEntry = makeSetEntry(4, 65, 310, {
+      lines: [{ type: 'evolution_start', text: 'Awakened!' }],
+    });
+    const koEntry = makeSetEntry(5, 120, 0);
+
+    const ppScore = scoreMatchCoolness(perfectParryEntry);
+    const pScore = scoreMatchCoolness(regularParryEntry);
+    const leScore = scoreMatchCoolness(linkEchoEntry);
+
+    expect(ppScore.hasPerfectParry).toBe(true);
+    expect(ppScore.hasParry).toBe(true);
+    expect(ppScore.score).toBeGreaterThan(pScore.score);
+    expect(leScore.cascadeCount).toBe(2);
+
+    const log = [perfectParryEntry, regularParryEntry, linkEchoEntry, evoEntry, koEntry];
+    const markers = extractHighlightMarkers(log);
+    expect(markers.length).toBeGreaterThanOrEqual(4);
+    expect(markers.some(m => m.badge === 'PERFECT PARRY')).toBe(true);
+    expect(markers.some(m => m.badge === 'MEGA CASCADE')).toBe(true);
+    expect(markers.some(m => m.kind === 'evo')).toBe(true);
+    expect(markers[markers.length - 1].kind).toBe('clincher');
+  });
+
+  it('buildHighlightReelFromSocialReplay replays in a single pass and prevents local wardrobe leakage when loadout is absent', () => {
+    const level = getLevel('1-2');
+    const save = createMaxedSave();
+    const seed = 777;
+    const recorder = new FightRecorder(seed);
+    let run = createRun(level, save, { seed });
+    for (let step = 0; step < 6 && run.status === 'playing'; step++) {
+      const found = allSets(run.board, run.attributes)[0];
+      if (!found) break;
+      const action = { type: 'MATCH' as const, cards: found };
+      recorder.record(action, run);
+      run = runReducer(run, action);
+    }
+    const submitReq = buildAdventureSubmitRequest({
+      level,
+      run,
+      save,
+      stars: 3,
+      recording: recorder.toJSON(),
+    });
+    const socialReplay: SocialReplayResponse = {
+      replayId: 'SOC1234',
+      scope: `adventure:${level.id}`,
+      mode: 'adventure',
+      playerId: 'p-1',
+      displayName: 'RivalCat',
+      fighter: save.selectedFighter,
+      friendCode: 'CAT123',
+      seed,
+      stats: submitReq.stats,
+      build: submitReq.build,
+      paceTrace: submitReq.paceTrace,
+      createdAt: 1730000000000,
+      replayBundle: {
+        recordingJson: JSON.stringify(recorder.toJSON()),
+        saveSnapshotJson: JSON.stringify(extractReplaySaveSnapshot(save)),
+      },
+    };
+
+    const plan = buildHighlightReelFromSocialReplay(socialReplay);
+    expect(plan.clips.length).toBeGreaterThanOrEqual(1);
+    expect(plan.markers.length).toBe(plan.clips.length);
+    // Explicitly null when no frozen wardrobe was saved so viewer's local wardrobe never leaks
+    expect(plan.loadout).toBeNull();
+    expect(plan.clips[0].snapshot.loadout).toBeNull();
+  });
+
+  it('BattleReplayStage renders StageBackdrop, BuildAura, links, and explicit empty WardrobeLoadout when loadoutOverride is null', () => {
+    mockFighterAvatar.mockClear();
+    const level = getLevel('1-2');
+    const save = createMaxedSave();
+    const run = createRun(level, save, { seed: 55 });
+
+    const Host: React.FC = () => {
+      const anchors = useAnchors();
+      const fx = useFightFx({ anchors, reduced: true });
+      return (
+        <BattleReplayStage
+          anchors={anchors}
+          fx={fx}
+          fighter={run.fighter}
+          loadoutOverride={null}
+          foeName={run.foeName}
+          foeIcon={run.foeIcon}
+          biomeId={level.biome}
+          foeHpBefore={run.foeMaxHp}
+          foeHpAfter={Math.max(0, run.foeMaxHp - 20)}
+          foeMaxHp={run.foeMaxHp}
+          weapons={run.weapons}
+          boardCards={run.board}
+          connections={[{ id: 'link-0', positionA: 0, positionB: 4, createdAt: 0 }]}
+          slotBonus={[5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]}
+          surgeActive
+          animateAvatars
+          reducedMotion
+        />
+      );
+    };
+
+    const view = render(<Host />);
+    expect(view.getByTestId('run-stage-backdrop')).toBeTruthy();
+    expect(view.getByTestId('board-slot-overlay')).toBeTruthy();
+    expect(view.getByTestId('surge-glow')).toBeTruthy();
+    // FighterAvatar received an explicit empty WardrobeLoadout object (NOT null/undefined!)
+    expect(mockFighterAvatar).toHaveBeenCalled();
+    const lastCallProps = mockFighterAvatar.mock.calls[mockFighterAvatar.mock.calls.length - 1][0];
+    expect(lastCallProps.loadoutOverride).toBeTruthy();
+    expect(lastCallProps.loadoutOverride.hat).toBeNull();
+    expect(lastCallProps.loadoutOverride.eyeStyle).toBe('default');
+    view.unmount();
+  });
+
+  it('HighlightStageModal plays live combat audio via useReplayStageController and restores fxClock.slow on unmount', () => {
+    jest.useFakeTimers();
+    mockPlaySounds.mockClear();
+    const prevSlow = fxClock.slow;
+
+    const level = getLevel('1-2');
+    const save = createMaxedSave();
+    const seed = 909;
+    const recorder = new FightRecorder(seed);
+    let run = createRun(level, save, { seed });
+    const found = allSets(run.board, run.attributes)[0];
+    if (found) {
+      const action = { type: 'MATCH' as const, cards: found };
+      recorder.record(action, run);
+      run = runReducer(run, action);
+    }
+    const submitReq = buildAdventureSubmitRequest({
+      level,
+      run,
+      save,
+      stars: 3,
+      recording: recorder.toJSON(),
+    });
+    const plan = buildHighlightReelFromFight({
+      displayName: 'AudioTest',
+      mode: 'adventure',
+      level,
+      run,
+      startSave: save,
+      recording: recorder.toJSON(),
+      stars: 3,
+      won: true,
+      stats: submitReq.stats,
+      build: submitReq.build,
+    });
+
+    const view = render(
+      <HighlightStageModal
+        visible
+        snapshot={plan.clips[0].snapshot}
+        onClose={jest.fn()}
+      />,
+    );
+
+    jest.advanceTimersByTime(120);
+    expect(mockPlaySounds).toHaveBeenCalled();
+
+    view.unmount();
+    expect(fxClock.slow).toBe(prevSlow);
+    jest.useRealTimers();
   });
 });
