@@ -24,7 +24,26 @@ import {
 } from '@/adventure/data/weaponEvolutions';
 import { weaponRole, WEAPON_ROLES } from '@/adventure/data/weaponRoles';
 import type { FighterDef, ScalingPassiveDef, SynergyAttrId, WeaponEvolutionDef } from '@/adventure/types';
-import { feedbackItemKey, type FeedbackTargetType } from './protocol';
+import {
+  feedbackItemKey,
+  isFxFeedbackTargetType,
+  type FeedbackTargetType,
+} from './protocol';
+import {
+  getFxFeedbackCatalog,
+  getFxFeedbackCatalogByType,
+  lookupFxFeedbackItem,
+  type FxFeedbackCatalogItem,
+  type FxShowcaseSpec,
+} from './fxCatalog';
+
+export {
+  getFxFeedbackCatalog,
+  getFxFeedbackCatalogByType,
+  lookupFxFeedbackItem,
+  type FxFeedbackCatalogItem,
+  type FxShowcaseSpec,
+};
 
 export interface FeedbackCatalogItem {
   key: string;
@@ -45,6 +64,7 @@ export interface FeedbackCatalogItem {
   evolution?: WeaponEvolutionDef;
   scalingPassive?: ScalingPassiveDef;
   fighter?: FighterDef;
+  fxSpec?: FxShowcaseSpec;
 }
 
 const roleLabel = (weaponId: string): string =>
@@ -183,6 +203,9 @@ export function getFeedbackCatalog(): readonly FeedbackCatalogItem[] {
 }
 
 export function getFeedbackCatalogByType(targetType: FeedbackTargetType): FeedbackCatalogItem[] {
+  if (isFxFeedbackTargetType(targetType)) {
+    return getFxFeedbackCatalogByType(targetType);
+  }
   return getFeedbackCatalog().filter(item => item.targetType === targetType);
 }
 
@@ -190,6 +213,9 @@ export function lookupFeedbackItem(
   targetType: FeedbackTargetType,
   targetId: string,
 ): FeedbackCatalogItem | undefined {
+  if (isFxFeedbackTargetType(targetType)) {
+    return lookupFxFeedbackItem(targetType, targetId);
+  }
   getFeedbackCatalog();
   return cachedByKey?.get(feedbackItemKey(targetType, targetId));
 }

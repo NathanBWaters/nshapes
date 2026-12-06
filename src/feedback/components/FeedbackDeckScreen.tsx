@@ -30,9 +30,10 @@ import {
   type FeedbackCatalogItem,
 } from '../catalog';
 import {
-  type FeedbackTargetType,
+  isFxFeedbackTargetType,
   type FeedbackVerdict,
   type ItemFeedbackEntry,
+  type ItemFeedbackTargetType,
 } from '../protocol';
 import {
   setFeedbackAuthorName,
@@ -46,7 +47,7 @@ type FilterId = 'unreviewed' | 'needs_work' | 'delete' | 'addressed' | 'love' | 
 type ViewMode = 'deck' | 'list';
 
 interface TabSpec {
-  id: FeedbackTargetType;
+  id: ItemFeedbackTargetType;
   label: string;
   icon: IconName;
 }
@@ -98,15 +99,17 @@ function entryMatchesFilter(entry: ItemFeedbackEntry | undefined, filter: Filter
 }
 
 export interface FeedbackDeckScreenProps {
-  initialType?: FeedbackTargetType;
+  initialType?: ItemFeedbackTargetType;
   initialItemId?: string;
   onClose?: () => void;
+  onSwitchToFx?: () => void;
 }
 
 export const FeedbackDeckScreen: React.FC<FeedbackDeckScreenProps> = ({
   initialType = 'weapon',
   initialItemId,
   onClose,
+  onSwitchToFx,
 }) => {
   const insets = useSafeAreaInsets();
   const store = useFeedbackStore();
@@ -114,7 +117,7 @@ export const FeedbackDeckScreen: React.FC<FeedbackDeckScreenProps> = ({
   const deckScrollRef = useRef<ScrollView | null>(null);
   const sectionYRef = useRef<Record<string, number>>({});
 
-  const [activeTab, setActiveTab] = useState<FeedbackTargetType>(initialType);
+  const [activeTab, setActiveTab] = useState<ItemFeedbackTargetType>(initialType);
   const [filter, setFilter] = useState<FilterId>(initialItemId ? 'all' : 'unreviewed');
   const [search, setSearch] = useState('');
   const [viewMode, setViewMode] = useState<ViewMode>('deck');
@@ -155,13 +158,14 @@ export const FeedbackDeckScreen: React.FC<FeedbackDeckScreenProps> = ({
   }, [allItems]);
 
   const tabCounts = useMemo(() => {
-    const totals: Record<FeedbackTargetType, { total: number; reviewed: number }> = {
+    const totals: Record<ItemFeedbackTargetType, { total: number; reviewed: number }> = {
       weapon: { total: 0, reviewed: 0 },
       evolution: { total: 0, reviewed: 0 },
       passive: { total: 0, reviewed: 0 },
       fighter: { total: 0, reviewed: 0 },
     };
     for (const item of allItems) {
+      if (isFxFeedbackTargetType(item.targetType)) continue;
       totals[item.targetType].total += 1;
       if (store.entriesByKey[item.key]) {
         totals[item.targetType].reviewed += 1;
@@ -177,7 +181,9 @@ export const FeedbackDeckScreen: React.FC<FeedbackDeckScreenProps> = ({
   );
   const addressedCount = useMemo(
     () =>
-      Object.values(store.entriesByKey).filter(entry => entry?.status === 'addressed').length,
+      Object.values(store.entriesByKey).filter(
+        entry => entry?.status === 'addressed' && !isFxFeedbackTargetType(entry.targetType),
+      ).length,
     [store.entriesByKey],
   );
 
@@ -309,6 +315,21 @@ export const FeedbackDeckScreen: React.FC<FeedbackDeckScreenProps> = ({
                 : ' · Synced'}
           </Text>
         </View>
+
+        {onSwitchToFx ? (
+          <TouchableOpacity
+            testID="feedback-deck-switch-fx"
+            accessibilityRole="button"
+            onPress={() => {
+              sfx('click');
+              onSwitchToFx();
+            }}
+            style={st.fxSwitchPill}
+          >
+            <Icon name="lorc/bright-explosion" size={13} color={COLORS.deepOnyx} noShadow />
+            <Text style={st.fxSwitchText} numberOfLines={1}>Visual FX</Text>
+          </TouchableOpacity>
+        ) : null}
 
         {/* Editable Reviewer Name Pill */}
         {editingName ? (
@@ -800,6 +821,23 @@ const st = StyleSheet.create({
     fontSize: 11.5,
     fontWeight: '700',
     color: '#6E6257',
+  },
+  fxSwitchPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 9,
+    paddingVertical: 6,
+    borderRadius: 999,
+    borderWidth: 1.5,
+    borderColor: COLORS.slateCharcoal,
+    backgroundColor: COLORS.actionYellow,
+  },
+  fxSwitchText: {
+    fontSize: 11.5,
+    fontWeight: '900',
+    color: COLORS.deepOnyx,
+    flexShrink: 1,
   },
   authorPill: {
     maxWidth: 132,

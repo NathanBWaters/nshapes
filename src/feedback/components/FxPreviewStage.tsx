@@ -1,0 +1,844 @@
+/**
+ * Live Looping Visual FX Stage for the Visualization Grading Deck.
+ *
+ * Mounts the exact live fight VFX pipeline (`FxStage`, `DopamineMaxLayer`,
+ * `DopamineCardDestruction`, `GearBelt`, `FighterAvatar`, `EnemyAvatar`,
+ * `useFightFx`, `useCombatShake`, `ChiaroscuroFlash`) inside a compact card and
+ * auto-loops the selected weapon or board/event visualization with a crisp
+ * calm-at-rest rhythm between loops so you can inspect both peak hype and settle.
+ */
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import Animated from 'react-native-reanimated';
+import Card from '@/components/Card';
+import Icon from '@/components/Icon';
+import { EnemyAvatar } from '@/components/enemies';
+import { FighterAvatar } from '@/components/fighters';
+import { useAppActive } from '@/hooks/useAppActive';
+import { useCombatShake } from '@/hooks/useCombatShake';
+import { useEnemyConductor } from '@/hooks/useEnemyConductor';
+import { useFighterConductor } from '@/hooks/useFighterConductor';
+import { registerInterval } from '@/utils/perfWatchdog';
+import type { Card as CardType, Weapon } from '@/types';
+import { COLORS, RADIUS } from '@/utils/colors';
+import { getArmoryWeapon } from '@/adventure/data/armory';
+import { PASSIVES } from '@/adventure/data/passives';
+import { ChiaroscuroFlash } from '@/adventure/components/RunFx';
+import type { RunEvent, RunEventType } from '@/adventure/types';
+import {
+  Anchor,
+  AnchorsProvider,
+  FxStage,
+  GearBelt,
+  fxClock,
+  scriptFor,
+  useAnchors,
+  useFightFx,
+} from '@/adventure/fx';
+import { combatShakeKindOf, hitKindOf } from '@/adventure/fx/catalog';
+import type { Beat } from '@/adventure/fx/types';
+import type { FxFeedbackCatalogItem } from '../fxCatalog';
+
+const INK = COLORS.slateCharcoal;
+const PREVIEW_MAX_HP = 180;
+const SPEEDS = [1, 2, 4] as const;
+
+const HYPER_CASCADE_WEAPON_IDS = [
+  'blast-powder',
+  'prismatic-ray',
+  'chaos-shard',
+  'flint-spark',
+  'mending-charm',
+  'fortunes-favor',
+] as const;
+
+const SHAPES = ['diamond', 'oval', 'squiggle'] as const;
+const CARD_COLORS = ['red', 'green', 'purple'] as const;
+const SHADINGS = ['solid', 'striped', 'open'] as const;
+
+const PREVIEW_BOARD: readonly CardType[] = Array.from({ length: 12 }, (_, i) => ({
+  id: `fx-grade-${i}`,
+  shape: SHAPES[i % 3],
+  color: CARD_COLORS[Math.floor(i / 3) % 3],
+  number: ((i % 3) + 1) as CardType['number'],
+  shading: SHADINGS[(i + Math.floor(i / 3)) % 3],
+  selected: false,
+}));
+
+let nextEventId = 1;
+
+function makePreviewEvent(
+  type: RunEventType,
+  opts: {
+    slots?: readonly number[];
+    amount?: number;
+    text?: string;
+    source?: string;
+    destroyCards?: boolean;
+  } = {},
+): RunEvent {
+  const slots = opts.slots && opts.slots.length > 0 ? [...opts.slots] : undefined;
+  return {
+    id: nextEventId++,
+    type,
+    ...(opts.amount !== undefined ? { amount: opts.amount } : {}),
+    ...(opts.text !== undefined ? { text: opts.text } : {}),
+    ...(opts.source !== undefined ? { source: opts.source } : {}),
+    ...(slots ? { slots } : {}),
+    ...(slots && opts.destroyCards ? { cards: slots.map(i => PREVIEW_BOARD[i]) } : {}),
+  };
+}
+
+function buildShowcaseEvents(
+  item: FxFeedbackCatalogItem,
+  chainWithSet: boolean,
+): RunEvent[] {
+  const { fxSpec } = item;
+
+  if (fxSpec.cascadeKey === 'hyper-cascade') {
+    return [
+      makePreviewEvent('rainbow', { amount: 54, slots: [0, 4, 8], destroyCards: true }),
+      makePreviewEvent('blast', { amount: 24, text: '3', slots: [1, 3, 7], source: 'w0:blast-powder#0', destroyCards: true }),
+      makePreviewEvent('laser', { amount: 22, text: '3', slots: [3, 4, 5], source: 'w1:prismatic-ray#0', destroyCards: true }),
+      makePreviewEvent('ricochet', { amount: 18, text: '3', slots: [2, 6, 11], source: 'w2:chaos-shard#0', destroyCards: true }),
+      makePreviewEvent('fire', { amount: 2, slots: [5, 9], source: 'w3:flint-spark#0', destroyCards: true }),
+      makePreviewEvent('pinata_break', { amount: 34, slots: [10], source: 'weapon:pinata', destroyCards: true }),
+      makePreviewEvent('coins', { amount: 18, slots: [0, 4, 8], source: 'w5:fortunes-favor#0' }),
+      makePreviewEvent('heal', { amount: 2, slots: [4], source: 'w4:mending-charm#0' }),
+    ];
+  }
+
+  if (fxSpec.cascadeKey === 'fire-cascade') {
+    return [
+      makePreviewEvent('hit', { amount: 14, slots: [0, 4, 8], destroyCards: true }),
+      makePreviewEvent('fire', { amount: 2, slots: [5, 9], source: 'weapon:flint-spark', destroyCards: true }),
+      makePreviewEvent('hit', { amount: 10, text: 'Burn', slots: [5, 9], source: 'weapon:flint-spark' }),
+      makePreviewEvent('fire', { amount: 2, slots: [6, 10], source: 'weapon:flint-spark', destroyCards: true }),
+      makePreviewEvent('hit', { amount: 10, text: 'Burn', slots: [6, 10], source: 'weapon:flint-spark' }),
+    ];
+  }
+
+  if (fxSpec.kind === 'weapon' && fxSpec.weaponId) {
+    const weaponBeat = makePreviewEvent(fxSpec.eventType, {
+      amount: fxSpec.amount ?? 24,
+      text: fxSpec.eventText ?? item.name,
+      slots: fxSpec.slots,
+      source: `weapon:${fxSpec.weaponId}`,
+      destroyCards: true,
+    });
+    if (chainWithSet) {
+      // Pick 3 non-overlapping lead Set slots when possible so the player sees the Set triad -> weapon proc flow cleanly
+      const used = new Set(fxSpec.slots);
+      const leadSlots: number[] = [];
+      for (let i = 0; i < 12 && leadSlots.length < 3; i++) {
+        if (!used.has(i)) leadSlots.push(i);
+      }
+      const setBeat = makePreviewEvent('hit', {
+        amount: 14,
+        slots: leadSlots.length === 3 ? leadSlots : [0, 4, 8],
+        destroyCards: true,
+      });
+      return [setBeat, weaponBeat];
+    }
+    return [weaponBeat];
+  }
+
+  const source = fxSpec.weaponId
+    ? `weapon:${fxSpec.weaponId}`
+    : fxSpec.passiveId
+      ? `passive:${fxSpec.passiveId}`
+      : undefined;
+
+  return [
+    makePreviewEvent(fxSpec.eventType, {
+      amount: fxSpec.amount,
+      text: fxSpec.eventText,
+      slots: fxSpec.slots,
+      source,
+      destroyCards: Boolean(fxSpec.destroyCards),
+    }),
+  ];
+}
+
+export interface FxPreviewStageProps {
+  item: FxFeedbackCatalogItem;
+}
+
+export const FxPreviewStage: React.FC<FxPreviewStageProps> = ({ item }) => {
+  const appActive = useAppActive();
+  const anchors = useAnchors();
+  const [stage, setStage] = useState({ w: 0, h: 0 });
+  const [hp, setHp] = useState(PREVIEW_MAX_HP);
+  const [flashTrigger, setFlashTrigger] = useState(0);
+  const [looping, setLooping] = useState(true);
+  const [speed, setSpeed] = useState<(typeof SPEEDS)[number]>(1);
+  const [dopaminePreview, setDopaminePreview] = useState(true);
+  const [chainWithSet, setChainWithSet] = useState(false);
+  const [loopTick, setLoopTick] = useState(0);
+
+  const stageReady = stage.w > 0 && stage.h > 0;
+
+  const { shakeStyle, triggerCombatShake } = useCombatShake({
+    enabled: true,
+    reduced: false,
+    stageW: stage.w || 360,
+  });
+
+  const enemyConductor = useEnemyConductor({
+    enemyName: 'Sparring Dummy',
+    hp,
+    maxHp: PREVIEW_MAX_HP,
+  });
+
+  const fighterConductor = useFighterConductor({
+    health: 3,
+    maxHealth: 4,
+  });
+
+  // Always restore real-time fxClock when leaving the grading screen
+  useEffect(() => {
+    fxClock.slow = speed;
+  }, [speed]);
+
+  useEffect(() => () => {
+    fxClock.slow = 1;
+  }, []);
+
+  const handleLand = useCallback(
+    (beat: Beat) => {
+      if (beat.damage > 0) {
+        setHp(cur => {
+          const next = cur - beat.damage;
+          return next <= 0 ? PREVIEW_MAX_HP : next;
+        });
+      }
+      if (!beat.quiet) {
+        const shakeKind = combatShakeKindOf(beat.event.type, beat.tier);
+        if (shakeKind) triggerCombatShake(shakeKind, stage.w || 360);
+        if (beat.tier >= 3 || beat.event.type === 'perfect_parry') {
+          setFlashTrigger(t => t + 1);
+        }
+        const foeAct = beat.row.enemy;
+        if (foeAct === 'criticalHit') {
+          enemyConductor.triggerReaction('crit_pain', {
+            hitTier: beat.tier,
+            hitKind: hitKindOf(beat.event.type),
+            moveKind: beat.event.type,
+          });
+        } else if (foeAct === 'hit') {
+          enemyConductor.triggerReaction('pain', {
+            hitTier: beat.tier,
+            hitKind: hitKindOf(beat.event.type),
+            moveKind: beat.event.type,
+          });
+        } else if (foeAct === 'attack') {
+          enemyConductor.triggerReaction('attack');
+        } else if (foeAct === 'gloat') {
+          enemyConductor.triggerReaction('taunt');
+        } else if (foeAct === 'regen') {
+          enemyConductor.triggerReaction('regen');
+        } else if (foeAct === 'entrance') {
+          enemyConductor.triggerReaction('entrance');
+        }
+
+        const fAct = beat.row.fighter;
+        if (fAct === 'pain') fighterConductor.triggerMistake();
+        else if (fAct === 'heal') fighterConductor.triggerMatch({ didHeal: true });
+        else if (fAct === 'powerup') fighterConductor.triggerPowerup();
+        else if (fAct === 'ecstatic') fighterConductor.triggerMatch({ isMegaMatch: true });
+      }
+    },
+    [triggerCombatShake, stage.w, enemyConductor, fighterConductor],
+  );
+
+  const fx = useFightFx({ anchors, reduced: false, onLand: handleLand });
+
+  // Mount the exact weapon(s) on the live GearBelt so Belt-to-Board causal tethers originate from the true weapon chip!
+  const stageWeapons = useMemo<Weapon[]>(() => {
+    if (item.fxSpec.cascadeKey === 'hyper-cascade') {
+      return HYPER_CASCADE_WEAPON_IDS
+        .map(id => getArmoryWeapon(id))
+        .filter((w): w is Weapon => Boolean(w));
+    }
+    const targetWeaponId = item.fxSpec.weaponId;
+    if (targetWeaponId) {
+      const primary = getArmoryWeapon(targetWeaponId);
+      if (primary) return [primary];
+    }
+    const fallback = getArmoryWeapon('blast-powder');
+    return fallback ? [fallback] : [];
+  }, [item.fxSpec.cascadeKey, item.fxSpec.weaponId]);
+
+  const activePassive = item.fxSpec.passiveId ? PASSIVES[item.fxSpec.passiveId] : undefined;
+
+  const fireOnce = useCallback(() => {
+    anchors.measure();
+    const events = buildShowcaseEvents(item, chainWithSet);
+    const script = scriptFor(events, {
+      weapons: stageWeapons,
+      reduced: false,
+      forceBanner: true,
+    });
+    fx.play(script);
+    setLoopTick(c => c + 1);
+  }, [anchors, item, chainWithSet, stageWeapons, fx]);
+
+  const fireRef = useRef(fireOnce);
+  fireRef.current = fireOnce;
+
+  // Reset HP and play immediately whenever switching to a new weapon/FX or changing preview mode
+  useEffect(() => {
+    setHp(PREVIEW_MAX_HP);
+    if (!appActive || !stageReady) return;
+    const t = setTimeout(() => {
+      fireRef.current();
+    }, 160);
+    return () => clearTimeout(t);
+  }, [item.key, chainWithSet, dopaminePreview, appActive, stageReady]);
+
+  // Rhythmic auto-loop with clean calm-at-rest gap between bursts
+  const baseIntervalMs = item.fxSpec.cascadeKey ? 2350 : chainWithSet ? 2100 : 1750;
+  const loopIntervalMs = Math.round(baseIntervalMs * (speed === 1 ? 1 : speed === 2 ? 1.55 : 2.35));
+  const isRunning = appActive && looping && stageReady;
+
+  useEffect(() => {
+    if (!isRunning) return;
+    const stopTrack = registerInterval('FxPreviewStage.loop');
+    const iv = setInterval(() => {
+      fireRef.current();
+    }, loopIntervalMs);
+    return () => {
+      clearInterval(iv);
+      stopTrack();
+    };
+  }, [isRunning, loopIntervalMs, item.key, chainWithSet]);
+
+  const shownHp = Math.max(0, Math.min(PREVIEW_MAX_HP, hp));
+  const hpPct = PREVIEW_MAX_HP > 0 ? shownHp / PREVIEW_MAX_HP : 1;
+  const profile = item.fxSpec.profile;
+  const p = profile.particles;
+  const particleLabel = p.secondary ? `${p.primary} + ${p.secondary}` : p.primary;
+
+  return (
+    <View style={st.outerCard} testID={`fx-preview-card-${item.targetType}-${item.targetId}`}>
+      <AnchorsProvider value={anchors} quiet={false}>
+        <Animated.View
+          testID="fx-preview-stage"
+          style={[st.stageBox, shakeStyle]}
+          onLayout={e => {
+            const { width, height } = e.nativeEvent.layout;
+            if (width > 0 && height > 0) {
+              setStage(prev => (prev.w === width && prev.h === height ? prev : { w: width, h: height }));
+            }
+          }}
+        >
+          <View ref={anchors.rootRef} collapsable={false} pointerEvents="none" style={StyleSheet.absoluteFill} />
+
+          {/* Compact Stand-In Fight HUD */}
+          <View style={st.hud}>
+            <View style={st.hudRow}>
+              <Anchor name="fighter">
+                <FighterAvatar
+                  character="Orange Tabby"
+                  size={36}
+                  mood={fighterConductor.mood}
+                  reaction={fighterConductor.reaction}
+                  streak={fighterConductor.streak}
+                  animate={appActive}
+                  quiet={false}
+                  framed
+                />
+              </Anchor>
+              <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
+                <View style={st.hudTopLine}>
+                  <Text style={st.stageTitle} numberOfLines={1}>
+                    {item.name}
+                  </Text>
+                  <View
+                    style={[st.loopPill, isRunning ? st.loopPillLive : st.loopPillPaused]}
+                    testID="fx-preview-loop-status"
+                  >
+                    <Text style={[st.loopPillText, isRunning ? st.loopPillTextLive : st.loopPillTextPaused]}>
+                      {isRunning ? `LOOP #${Math.max(1, loopTick)}` : 'PAUSED'}
+                    </Text>
+                  </View>
+                </View>
+                <View style={st.hpTrack}>
+                  <View style={[st.hpFill, { transform: [{ scaleX: Math.max(0.001, hpPct) }] }]} />
+                </View>
+                <View style={st.miniStatsRow}>
+                  <Anchor name="hearts">
+                    <View style={st.miniChip}><Text style={st.miniChipText}>♥ 3/4</Text></View>
+                  </Anchor>
+                  <Anchor name="clock">
+                    <View style={[st.miniChip, fx.busy && st.miniChipHeld]}>
+                      <Text style={st.miniChipText}>{fx.busy ? 'FX' : '60s'}</Text>
+                    </View>
+                  </Anchor>
+                  <Anchor name="coins">
+                    <View style={st.miniChip}><Text style={st.miniChipText}>120¢</Text></View>
+                  </Anchor>
+                  <Anchor name="hint">
+                    <View style={[st.miniChip, { backgroundColor: COLORS.actionYellow }]}>
+                      <Text style={st.miniChipText}>3</Text>
+                    </View>
+                  </Anchor>
+                  {activePassive ? (
+                    <Anchor name={`passive:${activePassive.id}`}>
+                      <View style={[st.miniChip, { backgroundColor: '#EDE9FE', borderColor: '#6D28D9' }]}>
+                        <Icon name={activePassive.icon} size={11} color="#6D28D9" noShadow />
+                        <Text style={[st.miniChipText, { color: '#5B21B6' }]}>{activePassive.name}</Text>
+                      </View>
+                    </Anchor>
+                  ) : null}
+                </View>
+              </View>
+              <Anchor name="foe">
+                <View style={st.foePortrait}>
+                  <EnemyAvatar
+                    enemy={{ name: 'Sparring Dummy', icon: 'lorc/daemon-skull', tier: 1 }}
+                    size={36}
+                    hp={shownHp}
+                    maxHp={PREVIEW_MAX_HP}
+                    mood={enemyConductor.mood}
+                    reaction={enemyConductor.reaction}
+                    hitTier={enemyConductor.reaction?.hitTier}
+                    hitKind={enemyConductor.reaction?.hitKind}
+                    hideImpactStars
+                    animate={appActive}
+                    quiet={false}
+                  />
+                </View>
+              </Anchor>
+            </View>
+
+            {/* Live GearBelt hosting the active weapon so causal tethers fire from the real belt slot */}
+            {stageWeapons.length > 0 ? (
+              <GearBelt
+                weapons={stageWeapons}
+                active={!fx.busy}
+                effects
+                reduced={false}
+                width={stage.w || 340}
+                onInspect={() => {}}
+              />
+            ) : null}
+          </View>
+
+          {/* Compact 4x3 Card Board */}
+          <View ref={anchors.ref('board')} collapsable={false} style={st.board}>
+            {[0, 1, 2, 3].map(r => (
+              <View key={r} style={st.cardRow}>
+                {[0, 1, 2].map(c => {
+                  const idx = r * 3 + c;
+                  return (
+                    <View
+                      key={idx}
+                      ref={anchors.ref(`slot:${idx}`)}
+                      collapsable={false}
+                      onLayout={anchors.measure}
+                      style={st.slot}
+                    >
+                      <Card card={PREVIEW_BOARD[idx]} onClick={() => {}} disabled />
+                    </View>
+                  );
+                })}
+              </View>
+            ))}
+          </View>
+
+          <FxStage
+            fx={fx}
+            anchors={anchors}
+            size={stage}
+            effects
+            dopamineMax={dopaminePreview}
+            suppressKoBanner={false}
+          />
+          <ChiaroscuroFlash
+            trigger={flashTrigger}
+            enabled
+            stageW={stage.w || 360}
+            testID="fx-preview-chiaroscuro"
+          />
+        </Animated.View>
+      </AnchorsProvider>
+
+      {/* Loop & Slow-Mo Controls Bar */}
+      <View style={st.controlsBar}>
+        <TouchableOpacity
+          testID="fx-preview-loop-toggle"
+          accessibilityRole="button"
+          onPress={() => setLooping(v => !v)}
+          activeOpacity={0.8}
+          style={[st.ctrlBtn, looping ? st.ctrlBtnActive : null]}
+        >
+          <Text style={[st.ctrlBtnText, looping ? st.ctrlBtnTextActive : null]}>
+            {looping ? '⏸ Pause' : '▶ Loop'}
+          </Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          testID="fx-preview-replay"
+          accessibilityRole="button"
+          onPress={() => fireRef.current()}
+          activeOpacity={0.8}
+          style={st.ctrlBtn}
+        >
+          <Text style={st.ctrlBtnText}>↻ Replay</Text>
+        </TouchableOpacity>
+
+        <View style={st.speedGroup}>
+          {SPEEDS.map(s => {
+            const on = speed === s;
+            return (
+              <TouchableOpacity
+                key={s}
+                testID={`fx-preview-speed-${s}`}
+                accessibilityRole="button"
+                onPress={() => setSpeed(s)}
+                activeOpacity={0.8}
+                style={[st.speedPill, on && st.speedPillOn]}
+              >
+                <Text style={[st.speedText, on && st.speedTextOn]}>
+                  {s === 1 ? '1×' : `${s}× slow`}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+
+        <TouchableOpacity
+          testID="fx-preview-dopamine-toggle"
+          accessibilityRole="button"
+          onPress={() => setDopaminePreview(v => !v)}
+          activeOpacity={0.8}
+          style={[st.ctrlBtn, dopaminePreview ? st.ctrlBtnDopamine : null]}
+        >
+          <Text style={[st.ctrlBtnText, dopaminePreview ? st.ctrlBtnDopamineText : null]}>
+            {dopaminePreview ? 'Dopamine ON' : 'Classic OFF'}
+          </Text>
+        </TouchableOpacity>
+
+        {item.targetType === 'weapon_fx' ? (
+          <TouchableOpacity
+            testID="fx-preview-chain-toggle"
+            accessibilityRole="button"
+            onPress={() => setChainWithSet(v => !v)}
+            activeOpacity={0.8}
+            style={[st.ctrlBtn, chainWithSet ? st.ctrlBtnActive : null]}
+          >
+            <Text style={[st.ctrlBtnText, chainWithSet ? st.ctrlBtnTextActive : null]}>
+              {chainWithSet ? 'Set + Weapon' : 'Solo Weapon'}
+            </Text>
+          </TouchableOpacity>
+        ) : null}
+      </View>
+
+      {/* VFX Recipe Identity Strip (exact ingredients stored in DB snapshot) */}
+      <View style={st.recipeBox} testID="fx-preview-recipe">
+        <View style={st.recipeHead}>
+          <View style={st.recipeHeadLeft}>
+            <Icon name={item.icon} size={16} color={INK} noShadow />
+            <Text style={st.recipeCategory} numberOfLines={1}>
+              {item.fxSpec.category}
+            </Text>
+          </View>
+          <View style={st.swatches}>
+            {[profile.primaryColor, profile.secondaryColor, profile.coreColor, profile.inkColor].map(
+              (hex, idx) => (
+                <View key={`${hex}-${idx}`} style={[st.swatch, { backgroundColor: hex }]} />
+              ),
+            )}
+          </View>
+        </View>
+        <Text style={st.recipeDesc}>{item.copyText}</Text>
+        <View style={st.recipePills}>
+          <View style={st.recipePill}>
+            <Text style={st.recipePillLabel}>Break:</Text>
+            <Text style={st.recipePillVal}>{profile.destruction}</Text>
+          </View>
+          <View style={st.recipePill}>
+            <Text style={st.recipePillLabel}>Sig:</Text>
+            <Text style={st.recipePillVal}>{profile.signature}</Text>
+          </View>
+          <View style={st.recipePill}>
+            <Text style={st.recipePillLabel}>Tether:</Text>
+            <Text style={st.recipePillVal}>{profile.tether}</Text>
+          </View>
+          <View style={st.recipePill}>
+            <Text style={st.recipePillLabel}>Particles:</Text>
+            <Text style={st.recipePillVal}>
+              {p.count}× {particleLabel} ({p.pattern} · {p.ttlMs}ms)
+            </Text>
+          </View>
+        </View>
+      </View>
+    </View>
+  );
+};
+
+const st = StyleSheet.create({
+  outerCard: {
+    backgroundColor: COLORS.canvasWhite,
+    borderRadius: RADIUS.module,
+    borderWidth: 2,
+    borderColor: INK,
+    overflow: 'hidden',
+  },
+  stageBox: {
+    width: '100%',
+    backgroundColor: '#E8F3E4',
+    overflow: 'hidden',
+  },
+  hud: {
+    backgroundColor: COLORS.canvasWhite,
+    borderBottomWidth: 2,
+    borderColor: INK,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    gap: 5,
+  },
+  hudRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  hudTopLine: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 6,
+  },
+  stageTitle: {
+    flex: 1,
+    flexShrink: 1,
+    fontSize: 13.5,
+    fontWeight: '900',
+    color: COLORS.deepOnyx,
+  },
+  loopPill: {
+    paddingHorizontal: 7,
+    paddingVertical: 1.5,
+    borderRadius: 999,
+    borderWidth: 1.5,
+  },
+  loopPillLive: {
+    backgroundColor: '#CCFBF1',
+    borderColor: COLORS.tealSurface,
+  },
+  loopPillPaused: {
+    backgroundColor: '#FEF3C7',
+    borderColor: '#B45309',
+  },
+  loopPillText: {
+    fontSize: 9.5,
+    fontWeight: '900',
+    letterSpacing: 0.4,
+    fontVariant: ['tabular-nums'],
+  },
+  loopPillTextLive: {
+    color: '#0F766E',
+  },
+  loopPillTextPaused: {
+    color: '#92400E',
+  },
+  hpTrack: {
+    height: 10,
+    borderRadius: 4,
+    borderWidth: 1.5,
+    borderColor: INK,
+    backgroundColor: '#F1E9E0',
+    overflow: 'hidden',
+  },
+  hpFill: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    top: 0,
+    bottom: 0,
+    backgroundColor: COLORS.impactRed,
+    transformOrigin: 'left center',
+  },
+  miniStatsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 4,
+  },
+  miniChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    paddingHorizontal: 6,
+    paddingVertical: 1.5,
+    borderRadius: 999,
+    borderWidth: 1.5,
+    borderColor: INK,
+    backgroundColor: COLORS.canvasWhite,
+  },
+  miniChipHeld: {
+    backgroundColor: '#D4F4EE',
+    borderColor: COLORS.logicTeal,
+  },
+  miniChipText: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: INK,
+  },
+  foePortrait: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    borderWidth: 2.5,
+    borderColor: INK,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: COLORS.canvasWhite,
+  },
+  board: {
+    paddingVertical: 5,
+    paddingHorizontal: 42,
+    gap: 4,
+    width: '100%',
+    maxWidth: 360,
+    alignSelf: 'center',
+  },
+  cardRow: {
+    flexDirection: 'row',
+    gap: 4,
+  },
+  slot: {
+    flex: 1,
+    aspectRatio: 1.32,
+  },
+  controlsBar: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    backgroundColor: COLORS.ivoryCard,
+    borderTopWidth: 2,
+    borderBottomWidth: 1.5,
+    borderColor: INK,
+  },
+  ctrlBtn: {
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    borderRadius: 8,
+    borderWidth: 1.5,
+    borderColor: INK,
+    backgroundColor: COLORS.canvasWhite,
+  },
+  ctrlBtnActive: {
+    backgroundColor: COLORS.actionYellow,
+  },
+  ctrlBtnText: {
+    fontSize: 11.5,
+    fontWeight: '800',
+    color: INK,
+  },
+  ctrlBtnTextActive: {
+    color: COLORS.deepOnyx,
+  },
+  ctrlBtnDopamine: {
+    backgroundColor: '#F5F3FF',
+    borderColor: '#6D28D9',
+  },
+  ctrlBtnDopamineText: {
+    color: '#5B21B6',
+  },
+  speedGroup: {
+    flexDirection: 'row',
+    borderRadius: 8,
+    borderWidth: 1.5,
+    borderColor: INK,
+    overflow: 'hidden',
+    backgroundColor: COLORS.canvasWhite,
+  },
+  speedPill: {
+    paddingHorizontal: 7,
+    paddingVertical: 5,
+  },
+  speedPillOn: {
+    backgroundColor: COLORS.deepOnyx,
+  },
+  speedText: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: INK,
+  },
+  speedTextOn: {
+    color: COLORS.canvasWhite,
+  },
+  recipeBox: {
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    gap: 4,
+    backgroundColor: COLORS.canvasWhite,
+  },
+  recipeHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  recipeHeadLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    flex: 1,
+    minWidth: 0,
+  },
+  recipeCategory: {
+    fontSize: 12,
+    fontWeight: '900',
+    color: COLORS.deepOnyx,
+    flexShrink: 1,
+  },
+  swatches: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  swatch: {
+    width: 14,
+    height: 14,
+    borderRadius: 7,
+    borderWidth: 1.5,
+    borderColor: INK,
+  },
+  recipeDesc: {
+    fontSize: 12.5,
+    lineHeight: 17,
+    color: '#5C544B',
+  },
+  recipePills: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 5,
+  },
+  recipePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+    borderRadius: 999,
+    backgroundColor: COLORS.paperBeige,
+    borderWidth: 1,
+    borderColor: '#D6CEC4',
+  },
+  recipePillLabel: {
+    fontSize: 10.5,
+    fontWeight: '800',
+    color: '#6E6257',
+  },
+  recipePillVal: {
+    fontSize: 10.5,
+    fontWeight: '700',
+    color: COLORS.deepOnyx,
+  },
+});

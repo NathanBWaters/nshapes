@@ -569,15 +569,23 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
   };
 
   const code = playerCode();
-  const { openFeedbackDeck } = useItemFeedback();
+  const { openFeedbackDeck, openFxFeedbackDeck } = useItemFeedback();
   const feedbackStore = useFeedbackStore();
   const addressedFeedbackCount = Object.values(feedbackStore.entriesByKey).filter(
-    entry => entry.status === 'addressed',
+    entry => entry.status === 'addressed' && entry.targetType !== 'weapon_fx' && entry.targetType !== 'board_fx',
+  ).length;
+  const addressedFxFeedbackCount = Object.values(feedbackStore.entriesByKey).filter(
+    entry => entry.status === 'addressed' && (entry.targetType === 'weapon_fx' || entry.targetType === 'board_fx'),
   ).length;
 
   const handleOpenFeedback = () => {
     onClose();
     openFeedbackDeck();
+  };
+
+  const handleOpenFxFeedback = () => {
+    onClose();
+    openFxFeedbackDeck();
   };
 
   const handleCopyCode = async () => {
@@ -1390,6 +1398,29 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
                   accessibilityLabel="Open Feedback Deck"
                   style={[styles.toggleButton, styles.toggleButtonOn]}
                   onPress={handleOpenFeedback}
+                >
+                  <Text style={[styles.toggleButtonText, styles.toggleTextOn]}>OPEN</Text>
+                </TouchableOpacity>
+              </View>
+
+              <View style={styles.settingRow}>
+                <View style={[styles.settingLabel, { flex: 1 }]}>
+                  <Icon name="lorc/bright-explosion" size={20} color="#D97706" noShadow />
+                  <View style={styles.labelCol}>
+                    <Text style={styles.settingText}>Visual FX Feedback</Text>
+                    <Text style={styles.settingSubtext}>
+                      {addressedFxFeedbackCount > 0
+                        ? `${addressedFxFeedbackCount} visuals updated — tap to inspect!`
+                        : 'Grade looping weapon & board animations'}
+                    </Text>
+                  </View>
+                </View>
+                <TouchableOpacity
+                  testID="options-fx-feedback-open"
+                  accessibilityRole="button"
+                  accessibilityLabel="Open Visual FX Grading Deck"
+                  style={[styles.toggleButton, styles.toggleButtonOn]}
+                  onPress={handleOpenFxFeedback}
                 >
                   <Text style={[styles.toggleButtonText, styles.toggleTextOn]}>OPEN</Text>
                 </TouchableOpacity>

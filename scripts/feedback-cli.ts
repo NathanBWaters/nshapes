@@ -1,8 +1,8 @@
 /**
- * NShapes Item Feedback CLI — Pull & Resolve feedback stored in SocialHub SQLite.
+ * NShapes Item & Visual FX Feedback CLI — Pull & Resolve feedback stored in SocialHub SQLite.
  *
  * Usage:
- *   npm run feedback:pull -- [--status open|addressed|archived|all] [--type weapon|evolution|passive|fighter] [--verdict delete|needs_work|love|ok] [--author Nathan] [--era E39] [--json] [--write] [--server URL]
+ *   npm run feedback:pull -- [--status open|addressed|archived|all] [--type weapon|evolution|passive|fighter|weapon_fx|board_fx] [--fx] [--verdict delete|needs_work|love|ok] [--author Nathan] [--era E39] [--json] [--write] [--server URL]
  *   npm run feedback:resolve -- --id <feedbackId> --version <0.1.X> --reply "<what changed>" [--status addressed|archived|open] [--server URL]
  */
 import fs from 'fs';
@@ -11,6 +11,7 @@ import { DEFAULT_PROD_COOP_SERVER } from '../src/coop/config';
 import { getCurrentCopySnapshot } from '../src/feedback/catalog';
 import {
   FEEDBACK_TAG_BY_ID,
+  isFxFeedbackTargetType,
   type FeedbackVerdict,
   type ItemFeedbackEntry,
   type ListItemFeedbackResponse,
@@ -75,6 +76,8 @@ const TARGET_TYPE_LABEL: Record<string, string> = {
   evolution: 'Evolution',
   passive: 'Passive',
   fighter: 'Base Fighter',
+  weapon_fx: 'Weapon FX',
+  board_fx: 'Board FX',
 };
 
 function formatMarkdownDigest(data: ListItemFeedbackResponse, serverUrl: string): string {
@@ -141,11 +144,12 @@ function formatMarkdownDigest(data: ListItemFeedbackResponse, serverUrl: string)
       ].filter(Boolean);
       if (parts.length > 0) lines.push(`- **Live Fight Context:** ${parts.join(' · ')}`);
     }
+    const snapshotLabel = isFxFeedbackTargetType(e.targetType) ? 'VFX Recipe' : 'Copy';
     if (e.copySnapshot) {
-      lines.push(`- **Copy Seen${copyChanged ? ' [CHANGED IN REPO]' : ''}:** ${e.copySnapshot}`);
+      lines.push(`- **${snapshotLabel} Seen${copyChanged ? ' [CHANGED IN REPO]' : ''}:** ${e.copySnapshot}`);
     }
     if (copyChanged && currentCopy) {
-      lines.push(`- **Current Repo Copy:** ${currentCopy}`);
+      lines.push(`- **Current Repo ${snapshotLabel}:** ${currentCopy}`);
     }
     if (e.agentReply) {
       lines.push(
@@ -190,7 +194,14 @@ async function runPull(flags: Record<string, string | boolean>): Promise<void> {
     const errText = await res.text().catch(() => '');
     throw new Error(`GET ${url} failed (${res.status}): ${errText}`);
   }
-  const data = (await res.json()) as ListItemFeedbackResponse;
+  const rawData = (await res.json()) as ListItemFeedbackResponse;
+  const data: ListItemFeedbackResponse = flags.fx
+    ? {
+        entries: rawData.entries.filter(e => isFxFeedbackTargetType(e.targetType)),
+        aggregates: rawData.aggregates.filter(a => isFxFeedbackTargetType(a.targetType)),
+        totalCount: rawData.entries.filter(e => isFxFeedbackTargetType(e.targetType)).length,
+      }
+    : rawData;
 
   if (flags.json) {
     console.log(JSON.stringify(data, null, 2));

@@ -17,6 +17,7 @@ import {
   FEEDBACK_MAX_NOTE_LENGTH,
   FEEDBACK_TAG_BY_ID,
   FEEDBACK_TAGS,
+  isFxFeedbackTargetType,
   type FeedbackFightContext,
   type FeedbackLedgerEntry,
   type FeedbackTagId,
@@ -75,8 +76,10 @@ const VERDICT_OPTIONS: readonly VerdictOption[] = [
   },
 ];
 
-const ISSUE_TAGS = FEEDBACK_TAGS.filter(t => t.group !== 'love');
-const LOVE_TAGS = FEEDBACK_TAGS.filter(t => t.group === 'love');
+const ITEM_ISSUE_TAGS = FEEDBACK_TAGS.filter(t => t.scope === 'item' && t.group !== 'love');
+const ITEM_LOVE_TAGS = FEEDBACK_TAGS.filter(t => t.scope === 'item' && t.group === 'love');
+const FX_ISSUE_TAGS = FEEDBACK_TAGS.filter(t => t.scope === 'fx' && t.group === 'fx_issue');
+const FX_LOVE_TAGS = FEEDBACK_TAGS.filter(t => t.scope === 'fx' && t.group === 'fx_love');
 
 export interface FeedbackComposerProps {
   targetType: FeedbackTargetType;
@@ -107,6 +110,9 @@ export const FeedbackComposer: React.FC<FeedbackComposerProps> = ({
   compact = false,
 }) => {
   const isAddressed = existing?.status === 'addressed';
+  const isFxTarget = isFxFeedbackTargetType(targetType);
+  const issueTags = isFxTarget ? FX_ISSUE_TAGS : ITEM_ISSUE_TAGS;
+  const loveTags = isFxTarget ? FX_LOVE_TAGS : ITEM_LOVE_TAGS;
 
   // When an item has been addressed, the resolved feedback moves into the Change Ledger above
   // and the composer starts fresh so you can leave follow-up notes on the updated item!
@@ -200,7 +206,7 @@ export const FeedbackComposer: React.FC<FeedbackComposerProps> = ({
     if (!canSave) return;
     const inferredVerdict: FeedbackVerdict =
       verdict ??
-      (tags.some(t => LOVE_TAGS.some(l => l.id === t)) && !tags.some(t => ISSUE_TAGS.some(i => i.id === t))
+      (tags.some(t => loveTags.some(l => l.id === t)) && !tags.some(t => issueTags.some(i => i.id === t))
         ? 'love'
         : 'needs_work');
 
@@ -429,9 +435,11 @@ export const FeedbackComposer: React.FC<FeedbackComposerProps> = ({
       </View>
 
       {/* Common Feedback Tag Chips */}
-      <Text style={st.sectionLabel}>QUICK TAGS (OPTIONAL)</Text>
+      <Text style={st.sectionLabel}>
+        {isFxTarget ? 'WHAT NEEDS WORK (OPTIONAL)' : 'QUICK TAGS (OPTIONAL)'}
+      </Text>
       <View style={st.chipGrid}>
-        {ISSUE_TAGS.map(tag => {
+        {issueTags.map(tag => {
           const active = tags.includes(tag.id);
           return (
             <TouchableOpacity
@@ -453,7 +461,7 @@ export const FeedbackComposer: React.FC<FeedbackComposerProps> = ({
 
       <Text style={[st.sectionLabel, { marginTop: 4 }]}>WHAT&apos;S WORKING</Text>
       <View style={st.chipGrid}>
-        {LOVE_TAGS.map(tag => {
+        {loveTags.map(tag => {
           const active = tags.includes(tag.id);
           return (
             <TouchableOpacity
@@ -488,8 +496,12 @@ export const FeedbackComposer: React.FC<FeedbackComposerProps> = ({
         }}
         placeholder={
           isAddressed
-            ? 'How does the updated version feel? Dictate or type follow-up notes...'
-            : 'Type or voice-dictate what you like, dislike, or want changed...'
+            ? isFxTarget
+              ? 'How does the updated animation look now? Dictate or type follow-up notes...'
+              : 'How does the updated version feel? Dictate or type follow-up notes...'
+            : isFxTarget
+              ? 'Type or voice-dictate what to tweak (card break, particles, speed, color, punch)...'
+              : 'Type or voice-dictate what you like, dislike, or want changed...'
         }
         placeholderTextColor="#8B8177"
         multiline

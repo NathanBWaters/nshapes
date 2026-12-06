@@ -1,13 +1,31 @@
 /**
- * Pure Leaf Protocol for Item Feedback (Weapons, Evolutions, Passives & Fighters).
+ * Pure Leaf Protocol for Item & Visual FX Feedback
+ * (Weapons, Evolutions, Passives, Fighters, Weapon FX & Board/Event FX).
  *
  * Shared cleanly across the Expo app (`src/feedback/*`), the Cloudflare Worker
  * (`workers/coop-room/src/socialHub.ts`), and the Node CLI (`scripts/feedback-cli.ts`)
  * with zero React Native or DOM dependencies.
  */
 
-export const FEEDBACK_TARGET_TYPES = ['weapon', 'evolution', 'passive', 'fighter'] as const;
+export const FEEDBACK_TARGET_TYPES = [
+  'weapon',
+  'evolution',
+  'passive',
+  'fighter',
+  'weapon_fx',
+  'board_fx',
+] as const;
 export type FeedbackTargetType = (typeof FEEDBACK_TARGET_TYPES)[number];
+
+export const ITEM_FEEDBACK_TARGET_TYPES = ['weapon', 'evolution', 'passive', 'fighter'] as const;
+export type ItemFeedbackTargetType = (typeof ITEM_FEEDBACK_TARGET_TYPES)[number];
+
+export const FX_FEEDBACK_TARGET_TYPES = ['weapon_fx', 'board_fx'] as const;
+export type FxFeedbackTargetType = (typeof FX_FEEDBACK_TARGET_TYPES)[number];
+
+export function isFxFeedbackTargetType(raw: unknown): raw is FxFeedbackTargetType {
+  return raw === 'weapon_fx' || raw === 'board_fx';
+}
 
 export const FEEDBACK_VERDICTS = ['love', 'ok', 'needs_work', 'delete'] as const;
 export type FeedbackVerdict = (typeof FEEDBACK_VERDICTS)[number];
@@ -16,53 +34,87 @@ export const FEEDBACK_STATUSES = ['open', 'addressed', 'archived'] as const;
 export type FeedbackStatus = (typeof FEEDBACK_STATUSES)[number];
 
 export const FEEDBACK_TAG_IDS = [
-  // Clarity & Identity
+  // Clarity & Identity (Items)
   'hard_to_read',
   'too_many_effects',
   'boring_generic',
   'not_unique',
-  // Gameplay, Scaling & Balance
+  // Gameplay, Scaling & Balance (Items)
   'too_weak',
   'too_strong',
   'weak_scaling',
   'hard_to_trigger',
   'needs_tradeoff',
   'bug_or_mismatch',
-  // Positive signals (so the agent learns what you LOVE too)
+  // Positive signals (Items)
   'great_fantasy',
   'fun_build_around',
   'awesome_tradeoff',
   'clear_first_read',
+  // Visual FX & Animation Issues (Weapon FX & Board/Event FX)
+  'fx_too_subtle',
+  'fx_too_busy',
+  'fx_too_slow',
+  'fx_too_fast',
+  'fx_lingers',
+  'fx_wrong_vibe',
+  'fx_unclear_cause',
+  'fx_generic_particles',
+  'fx_weak_card_break',
+  'fx_colors_clash',
+  // Visual FX Positive Signals
+  'fx_awesome_destruction',
+  'fx_great_particles',
+  'fx_super_readable',
+  'fx_hype_juice',
 ] as const;
 export type FeedbackTagId = (typeof FEEDBACK_TAG_IDS)[number];
 
-export type FeedbackTagGroup = 'clarity' | 'balance' | 'love';
+export type FeedbackTagGroup = 'clarity' | 'balance' | 'love' | 'fx_issue' | 'fx_love';
+export type FeedbackTagScope = 'item' | 'fx';
 
 export interface FeedbackTagMeta {
   id: FeedbackTagId;
   label: string;
   shortLabel: string;
   group: FeedbackTagGroup;
+  scope: FeedbackTagScope;
 }
 
 export const FEEDBACK_TAGS: readonly FeedbackTagMeta[] = [
   // Clarity & Identity
-  { id: 'hard_to_read', label: 'Hard to read', shortLabel: 'Hard to read', group: 'clarity' },
-  { id: 'too_many_effects', label: 'Too many things', shortLabel: 'Too many things', group: 'clarity' },
-  { id: 'boring_generic', label: 'Boring / generic', shortLabel: 'Boring', group: 'clarity' },
-  { id: 'not_unique', label: 'Not unique', shortLabel: 'Not unique', group: 'clarity' },
+  { id: 'hard_to_read', label: 'Hard to read', shortLabel: 'Hard to read', group: 'clarity', scope: 'item' },
+  { id: 'too_many_effects', label: 'Too many things', shortLabel: 'Too many things', group: 'clarity', scope: 'item' },
+  { id: 'boring_generic', label: 'Boring / generic', shortLabel: 'Boring', group: 'clarity', scope: 'item' },
+  { id: 'not_unique', label: 'Not unique', shortLabel: 'Not unique', group: 'clarity', scope: 'item' },
   // Gameplay & Scaling
-  { id: 'too_weak', label: 'Too weak', shortLabel: 'Too weak', group: 'balance' },
-  { id: 'too_strong', label: 'Too strong', shortLabel: 'Too strong', group: 'balance' },
-  { id: 'weak_scaling', label: 'Flat scaling', shortLabel: 'Flat scaling', group: 'balance' },
-  { id: 'hard_to_trigger', label: 'Too hard to trigger', shortLabel: 'Hard trigger', group: 'balance' },
-  { id: 'needs_tradeoff', label: 'Needs tradeoff', shortLabel: 'Needs tradeoff', group: 'balance' },
-  { id: 'bug_or_mismatch', label: 'Feels buggy / wrong', shortLabel: 'Bug / mismatch', group: 'balance' },
+  { id: 'too_weak', label: 'Too weak', shortLabel: 'Too weak', group: 'balance', scope: 'item' },
+  { id: 'too_strong', label: 'Too strong', shortLabel: 'Too strong', group: 'balance', scope: 'item' },
+  { id: 'weak_scaling', label: 'Flat scaling', shortLabel: 'Flat scaling', group: 'balance', scope: 'item' },
+  { id: 'hard_to_trigger', label: 'Too hard to trigger', shortLabel: 'Hard trigger', group: 'balance', scope: 'item' },
+  { id: 'needs_tradeoff', label: 'Needs tradeoff', shortLabel: 'Needs tradeoff', group: 'balance', scope: 'item' },
+  { id: 'bug_or_mismatch', label: 'Feels buggy / wrong', shortLabel: 'Bug / mismatch', group: 'balance', scope: 'item' },
   // Positive taste signals
-  { id: 'great_fantasy', label: 'Great fantasy', shortLabel: 'Great fantasy', group: 'love' },
-  { id: 'fun_build_around', label: 'Fun build-around', shortLabel: 'Build-around', group: 'love' },
-  { id: 'awesome_tradeoff', label: 'Awesome tradeoff', shortLabel: 'Great tradeoff', group: 'love' },
-  { id: 'clear_first_read', label: 'Clear on 1st read', shortLabel: 'Clear 1st read', group: 'love' },
+  { id: 'great_fantasy', label: 'Great fantasy', shortLabel: 'Great fantasy', group: 'love', scope: 'item' },
+  { id: 'fun_build_around', label: 'Fun build-around', shortLabel: 'Build-around', group: 'love', scope: 'item' },
+  { id: 'awesome_tradeoff', label: 'Awesome tradeoff', shortLabel: 'Great tradeoff', group: 'love', scope: 'item' },
+  { id: 'clear_first_read', label: 'Clear on 1st read', shortLabel: 'Clear 1st read', group: 'love', scope: 'item' },
+  // Visual FX Issues
+  { id: 'fx_too_subtle', label: 'Too subtle / weak', shortLabel: 'Too subtle', group: 'fx_issue', scope: 'fx' },
+  { id: 'fx_too_busy', label: 'Too noisy / cluttered', shortLabel: 'Too noisy', group: 'fx_issue', scope: 'fx' },
+  { id: 'fx_too_slow', label: 'Too slow / drags', shortLabel: 'Too slow', group: 'fx_issue', scope: 'fx' },
+  { id: 'fx_too_fast', label: 'Too fast to read', shortLabel: 'Too fast', group: 'fx_issue', scope: 'fx' },
+  { id: 'fx_lingers', label: 'Lingers / not calm after', shortLabel: 'Lingers', group: 'fx_issue', scope: 'fx' },
+  { id: 'fx_wrong_vibe', label: "Doesn't match weapon theme", shortLabel: 'Wrong vibe', group: 'fx_issue', scope: 'fx' },
+  { id: 'fx_unclear_cause', label: "Can't tell what caused it", shortLabel: 'Unclear cause', group: 'fx_issue', scope: 'fx' },
+  { id: 'fx_generic_particles', label: 'Particles look generic', shortLabel: 'Generic particles', group: 'fx_issue', scope: 'fx' },
+  { id: 'fx_weak_card_break', label: 'Card break feels flat', shortLabel: 'Flat card break', group: 'fx_issue', scope: 'fx' },
+  { id: 'fx_colors_clash', label: 'Colors clash / muddy', shortLabel: 'Colors clash', group: 'fx_issue', scope: 'fx' },
+  // Visual FX Positive Signals
+  { id: 'fx_awesome_destruction', label: 'Awesome card destruction', shortLabel: 'Great card break', group: 'fx_love', scope: 'fx' },
+  { id: 'fx_great_particles', label: 'Awesome particles', shortLabel: 'Great particles', group: 'fx_love', scope: 'fx' },
+  { id: 'fx_super_readable', label: 'Super clear & readable', shortLabel: 'Clear narrative', group: 'fx_love', scope: 'fx' },
+  { id: 'fx_hype_juice', label: 'Peak dopamine / hype!', shortLabel: 'Peak dopamine', group: 'fx_love', scope: 'fx' },
 ] as const;
 
 export const FEEDBACK_TAG_BY_ID: Readonly<Record<FeedbackTagId, FeedbackTagMeta>> = Object.fromEntries(

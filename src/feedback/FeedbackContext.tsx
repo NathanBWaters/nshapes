@@ -8,22 +8,30 @@
  */
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { MotionModal } from '@/components/MotionModal';
-import type { FeedbackTargetType } from './protocol';
+import {
+  isFxFeedbackTargetType,
+  type FeedbackTargetType,
+  type FxFeedbackTargetType,
+  type ItemFeedbackTargetType,
+} from './protocol';
 import { lookupFeedbackItem } from './catalog';
 import { startFeedbackSyncLifecycle } from './store';
 import { FeedbackDeckScreen } from './components/FeedbackDeckScreen';
+import { FxFeedbackDeckScreen } from './components/FxFeedbackDeckScreen';
 import {
   ItemFeedbackModal,
   type ItemFeedbackTargetRequest,
 } from './components/ItemFeedbackModal';
 
 export interface FeedbackContextValue {
-  /** True whenever either the Quick Feedback Modal or Feedback Deck is open (auto-pauses active fights). */
+  /** True whenever any Feedback Modal or Grading Deck is open (auto-pauses active fights). */
   isFeedbackOpen: boolean;
   /** Open the Quick Feedback Modal pre-targeted at any weapon, evolution, passive, or fighter. */
   openItemFeedback: (req: ItemFeedbackTargetRequest) => void;
-  /** Open the full Feedback Deck modal (optionally focused on a specific tab/item). */
+  /** Open the full Item Feedback Deck modal (or Visual FX Deck if given an FX targetType). */
   openFeedbackDeck: (initialType?: FeedbackTargetType, initialItemId?: string) => void;
+  /** Open the full looping Visual FX Grading Deck modal (60 Weapon FX + 43 Board/Event FX). */
+  openFxFeedbackDeck: (initialType?: FxFeedbackTargetType, initialItemId?: string) => void;
   /** Close any open feedback modal. */
   closeFeedback: () => void;
 }
@@ -32,6 +40,7 @@ const NOOP_CONTEXT: FeedbackContextValue = {
   isFeedbackOpen: false,
   openItemFeedback: () => {},
   openFeedbackDeck: () => {},
+  openFxFeedbackDeck: () => {},
   closeFeedback: () => {},
 };
 
@@ -41,7 +50,12 @@ export const FeedbackProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const [quickRequest, setQuickRequest] = useState<ItemFeedbackTargetRequest | null>(null);
   const [deckState, setDeckState] = useState<{
     open: boolean;
-    initialType?: FeedbackTargetType;
+    initialType?: ItemFeedbackTargetType;
+    initialItemId?: string;
+  }>({ open: false });
+  const [fxDeckState, setFxDeckState] = useState<{
+    open: boolean;
+    initialType?: FxFeedbackTargetType;
     initialItemId?: string;
   }>({ open: false });
 
@@ -52,30 +66,47 @@ export const FeedbackProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     // would set isFeedbackOpen=true (freezing active fights) while ItemFeedbackModal renders null!
     if (!lookupFeedbackItem(req.targetType, req.targetId)) return;
     setDeckState({ open: false });
+    setFxDeckState({ open: false });
     setQuickRequest(req);
   }, []);
 
-  const openFeedbackDeck = useCallback(
-    (initialType?: FeedbackTargetType, initialItemId?: string) => {
+  const openFxFeedbackDeck = useCallback(
+    (initialType?: FxFeedbackTargetType, initialItemId?: string) => {
       setQuickRequest(null);
-      setDeckState({ open: true, initialType, initialItemId });
+      setDeckState({ open: false });
+      setFxDeckState({ open: true, initialType, initialItemId });
     },
     [],
+  );
+
+  const openFeedbackDeck = useCallback(
+    (initialType?: FeedbackTargetType, initialItemId?: string) => {
+      if (isFxFeedbackTargetType(initialType)) {
+        openFxFeedbackDeck(initialType, initialItemId);
+        return;
+      }
+      setQuickRequest(null);
+      setFxDeckState({ open: false });
+      setDeckState({ open: true, initialType, initialItemId });
+    },
+    [openFxFeedbackDeck],
   );
 
   const closeFeedback = useCallback(() => {
     setQuickRequest(null);
     setDeckState({ open: false });
+    setFxDeckState({ open: false });
   }, []);
 
   const value = useMemo<FeedbackContextValue>(
     () => ({
-      isFeedbackOpen: Boolean(quickRequest) || deckState.open,
+      isFeedbackOpen: Boolean(quickRequest) || deckState.open || fxDeckState.open,
       openItemFeedback,
       openFeedbackDeck,
+      openFxFeedbackDeck,
       closeFeedback,
     }),
-    [quickRequest, deckState.open, openItemFeedback, openFeedbackDeck, closeFeedback],
+    [quickRequest, deckState.open, fxDeckState.open, openItemFeedback, openFeedbackDeck, openFxFeedbackDeck, closeFeedback],
   );
 
   return (
@@ -96,7 +127,22 @@ export const FeedbackProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         <FeedbackDeckScreen
           initialType={deckState.initialType}
           initialItemId={deckState.initialItemId}
+          onSwitchToFx={() => openFxFeedbackDeck('weapon_fx')}
           onClose={() => setDeckState({ open: false })}
+        />
+      </MotionModal>
+      <MotionModal
+        visible={fxDeckState.open}
+        interactive={fxDeckState.open}
+        transparent={false}
+        onRequestClose={() => setFxDeckState({ open: false })}
+        testID="fx-feedback-deck-modal"
+      >
+        <FxFeedbackDeckScreen
+          initialType={fxDeckState.initialType}
+          initialItemId={fxDeckState.initialItemId}
+          onSwitchToItems={() => openFeedbackDeck('weapon')}
+          onClose={() => setFxDeckState({ open: false })}
         />
       </MotionModal>
     </FeedbackContext.Provider>

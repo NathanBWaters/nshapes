@@ -205,4 +205,89 @@ describe('SocialHub Worker — Item Feedback (Weapons, Evolutions, Passives & Fi
     ).json()) as ListMyFeedbackResponse;
     expect(momMine.entries).toHaveLength(0);
   });
+
+  it('stores, filters, aggregates, and resolves weapon_fx and board_fx visual feedback with VFX tags and Change Ledger', async () => {
+    const nathan = await createProfile('NathanVFX', 'Sly Fox');
+
+    // 1. Submit Weapon FX visualization feedback with VFX-specific quick tags
+    const weaponFxRes = await SELF.fetch('https://social.test/feedback', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${nathan.token}`,
+      },
+      body: JSON.stringify({
+        targetType: 'weapon_fx',
+        targetId: 'ice-block',
+        targetName: 'Ice Block',
+        parentId: 'ice-block',
+        authorName: 'Nathan',
+        verdict: 'needs_work',
+        tags: ['fx_too_subtle', 'fx_weak_card_break', 'fx_great_particles'],
+        note: 'Make the frost shatter cracks bigger and add punchier crystalline flash on break.',
+        copySnapshot: 'Ice Block (Control) | Break: frost-shatter | Sig: frost-nova | Tether: beam',
+        appVersion: '0.1.293',
+        balanceEra: 'E44',
+      }),
+    });
+    expect(weaponFxRes.status).toBe(201);
+    const createdWeaponFx = (await weaponFxRes.json()) as { entry: ItemFeedbackEntry; created: boolean };
+    expect(createdWeaponFx.created).toBe(true);
+    expect(createdWeaponFx.entry.targetType).toBe('weapon_fx');
+    expect(createdWeaponFx.entry.tags).toEqual(['fx_too_subtle', 'fx_weak_card_break', 'fx_great_particles']);
+
+    // 2. Submit Board FX visualization feedback independently
+    const boardFxRes = await SELF.fetch('https://social.test/feedback', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${nathan.token}`,
+      },
+      body: JSON.stringify({
+        targetType: 'board_fx',
+        targetId: 'hyper-cascade',
+        targetName: 'Hyper-Cascade (8-Weapon Chain)',
+        authorName: 'Nathan',
+        verdict: 'love',
+        tags: ['fx_hype_juice', 'fx_super_readable'],
+        note: 'This cascade looks incredible on Twitch!',
+        copySnapshot: 'Core Cascades: Hyper-Cascade | Break: prism-vaporise | Sig: prism-beam',
+        appVersion: '0.1.293',
+        balanceEra: 'E44',
+      }),
+    });
+    expect(boardFxRes.status).toBe(201);
+
+    // 3. Filter strictly by targetType=weapon_fx and targetType=board_fx
+    const weaponFxList = (await (
+      await SELF.fetch('https://social.test/feedback?targetType=weapon_fx&status=open')
+    ).json()) as ListItemFeedbackResponse;
+    expect(weaponFxList.entries).toHaveLength(1);
+    expect(weaponFxList.entries[0].targetId).toBe('ice-block');
+    expect(weaponFxList.aggregates[0].needsWork).toBe(1);
+    expect(weaponFxList.aggregates[0].topTags).toContain('fx_weak_card_break');
+
+    const boardFxList = (await (
+      await SELF.fetch('https://social.test/feedback?targetType=board_fx&status=open')
+    ).json()) as ListItemFeedbackResponse;
+    expect(boardFxList.entries).toHaveLength(1);
+    expect(boardFxList.entries[0].targetId).toBe('hyper-cascade');
+    expect(boardFxList.aggregates[0].love).toBe(1);
+
+    // 4. Resolve Weapon FX via admin PATCH -> writes permanent Change Ledger round
+    const resolveRes = await SELF.fetch(`https://social.test/feedback/${createdWeaponFx.entry.id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', 'X-Admin-Key': TEST_ADMIN_KEY },
+      body: JSON.stringify({
+        status: 'addressed',
+        agentReply: 'Increased frost-shatter fracture lines 1.4x and boosted crystalline flash contrast.',
+        resolvedInVersion: '0.1.294',
+      }),
+    });
+    expect(resolveRes.status).toBe(200);
+    const resolved = (await resolveRes.json()) as { entry: ItemFeedbackEntry };
+    expect(resolved.entry.status).toBe('addressed');
+    expect(resolved.entry.history).toHaveLength(1);
+    expect(resolved.entry.history?.[0].agentReply).toContain('frost-shatter');
+  });
 });
