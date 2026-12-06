@@ -10,7 +10,8 @@ export const SOCIAL_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 export const SOCIAL_FRIEND_CODE_LENGTH = 6;
 export const SOCIAL_REPLAY_ID_LENGTH = 7;
 export const SOCIAL_MAX_DISPLAY_NAME_LEN = 24;
-export const SOCIAL_MAX_RECORDING_BYTES = 96 * 1024; // 96 KB generous cap for long multi-wave fights
+export const SOCIAL_MAX_RECORDING_BYTES = 192 * 1024; // 192 KB generous cap for long multi-wave fights
+export const SOCIAL_MAX_APPEARANCE_BYTES = 16 * 1024; // 16 KB cap for frozen appearance snapshots
 export const SOCIAL_MAX_PACE_POINTS = 64;
 export const SOCIAL_MAX_LEADERBOARD_LIMIT = 50;
 
@@ -84,10 +85,99 @@ export interface SocialReplayBundle {
   levelSnapshotJson?: string;
 }
 
+// ─── Frozen Appearance & Wardrobe Snapshot Contracts ────────────────────────
+
+export const FROZEN_COSMETIC_SLOTS = [
+  'hat',
+  'eyewear',
+  'neck',
+  'outfit',
+  'cape',
+  'prop',
+] as const;
+
+export type FrozenCosmeticSlot = (typeof FROZEN_COSMETIC_SLOTS)[number];
+
+export const FROZEN_EYE_STYLE_IDS = [
+  'happy_arcs',
+  'chill_lines',
+  'diamond_gleam',
+  'googly_wide',
+  'star_eyes',
+  'spiral_swirl',
+  'plus_cross',
+  'sleepy_lids',
+  'target_rings',
+  'cozy_dots',
+] as const;
+
+export type FrozenEyeStyleId = (typeof FROZEN_EYE_STYLE_IDS)[number];
+export type FrozenEyeStyleSelection = 'default' | FrozenEyeStyleId;
+
+const FROZEN_EYE_STYLE_SET: ReadonlySet<string> = new Set(FROZEN_EYE_STYLE_IDS);
+
+/**
+ * Pure structural mirror of `WardrobeLoadout` (zero RN/rig imports) so both
+ * Worker and Client can freeze/serialize/validate cosmetics 1:1 and pass
+ * `appearance.wardrobe` directly to `<FighterAvatar loadoutOverride={...} />`.
+ */
+export interface FrozenWardrobeSnapshot {
+  hat: string | null;
+  eyewear: string | null;
+  neck: string | null;
+  outfit: string | null;
+  cape: string | null;
+  prop: string | null;
+  eyeStyle: FrozenEyeStyleSelection;
+  swatches: Partial<Record<FrozenCosmeticSlot, string>>;
+  favoriteEmoteId: string | null;
+}
+
+/**
+ * Explicit empty wardrobe passed as `loadoutOverride` for legacy leaderboard/replay
+ * rows that predate frozen appearance snapshots, so the viewer's own local wardrobe
+ * NEVER leaks onto other players' portraits.
+ */
+export const EMPTY_FROZEN_WARDROBE: Readonly<FrozenWardrobeSnapshot> = Object.freeze({
+  hat: null,
+  eyewear: null,
+  neck: null,
+  outfit: null,
+  cape: null,
+  prop: null,
+  eyeStyle: 'default',
+  swatches: Object.freeze({}),
+  favoriteEmoteId: null,
+});
+
+export interface FrozenWeaponSnapshot {
+  id: string;
+  name: string;
+  icon?: string;
+  level: number;
+  evolutionId?: string;
+  evolutionName?: string;
+}
+
+export interface FrozenAppearanceSnapshot {
+  v: 1;
+  fighter: string;
+  rigId?: string;
+  wardrobe: FrozenWardrobeSnapshot;
+  weaponSnapshots?: FrozenWeaponSnapshot[];
+  foeName?: string;
+  foeIcon?: string;
+  appVersion?: string;
+}
+
 export interface SocialProfile {
   playerId: string;
   displayName: string;
+  /** True once the player explicitly chose a custom username; false while on auto-generated name. */
+  hasCustomName?: boolean;
   fighter: string;
+  /** Optional current default wardrobe for Friends list avatars. */
+  wardrobe?: FrozenWardrobeSnapshot | null;
   friendCode: string;
   createdAt: number;
   updatedAt: number;
@@ -100,26 +190,38 @@ export interface SocialProfileWithToken extends SocialProfile {
 export interface SocialFriendEntry {
   playerId: string;
   displayName: string;
+  hasCustomName?: boolean;
   fighter: string;
+  wardrobe?: FrozenWardrobeSnapshot | null;
   friendCode: string;
   pairedAt: number;
 }
 
-export interface SocialLeaderboardEntry {
-  rank: number;
+/** Canonical run metadata shared 1:1 between Leaderboard rows and Shared Replays. */
+export interface SocialRunSummary {
   replayId: string;
   scope: string;
   mode: SocialRunMode;
   playerId: string;
   displayName: string;
-  fighter: string;
+  hasCustomName?: boolean;
   friendCode: string;
+  fighter: string;
+  /** Frozen art/cosmetics snapshot from submission time (`null` on legacy rows). */
+  appearance?: FrozenAppearanceSnapshot | null;
   seed: number;
   stats: SocialRunStats;
   build: SocialBuildSnapshot;
   paceTrace: PaceTracePoint[];
-  hasRecording: boolean;
+  hasRecording?: boolean;
   createdAt: number;
+  appVersion?: string;
+  balanceEra?: string;
+}
+
+export interface SocialLeaderboardEntry extends SocialRunSummary {
+  rank: number;
+  hasRecording: boolean;
   isSelf?: boolean;
   isFriend?: boolean;
 }
@@ -132,20 +234,8 @@ export interface SocialRivalSummary {
   biggestHitDelta: number;
 }
 
-export interface SocialReplayResponse {
-  replayId: string;
-  scope: string;
-  mode: SocialRunMode;
-  playerId: string;
-  displayName: string;
-  fighter: string;
-  friendCode: string;
-  seed: number;
-  stats: SocialRunStats;
-  build: SocialBuildSnapshot;
-  paceTrace: PaceTracePoint[];
+export interface SocialReplayResponse extends SocialRunSummary {
   replayBundle: SocialReplayBundle | null;
-  createdAt: number;
 }
 
 // ─── HTTP Request / Response Contracts ──────────────────────────────────────
@@ -154,6 +244,14 @@ export interface UpsertProfileRequest {
   playerId?: string;
   displayName: string;
   fighter: string;
+  hasCustomName?: boolean;
+  wardrobe?: FrozenWardrobeSnapshot | null;
+}
+
+export interface PatchProfileRequest {
+  displayName?: string;
+  fighter?: string;
+  wardrobe?: FrozenWardrobeSnapshot | null;
 }
 
 export interface PairFriendRequest {
@@ -174,7 +272,15 @@ export interface SubmitRunRequest {
   paceTrace: PaceTracePoint[];
   replayBundle?: SocialReplayBundle | null;
   challengedReplayId?: string;
+  /** Frozen fighter cosmetics + weapon display metadata at submission time. */
+  appearance?: FrozenAppearanceSnapshot | null;
+  /** Deterministic per-run client ID for idempotent retries. */
+  clientRunId?: string;
+  appVersion?: string;
+  balanceEra?: string;
 }
+
+export type SocialSubmitRunRequest = SubmitRunRequest;
 
 export interface SubmitRunResponse {
   replayId: string;
@@ -227,6 +333,114 @@ export function sanitizeDisplayName(raw?: string | null): string {
     .trim()
     .slice(0, SOCIAL_MAX_DISPLAY_NAME_LEN);
   return cleaned || 'Trail Critter';
+}
+
+function cleanAssetId(raw: unknown, maxLen = 64): string | null {
+  if (typeof raw !== 'string') return null;
+  const cleaned = raw.replace(/[\u0000-\u001F\u007F]/g, '').trim();
+  return cleaned.length > 0 && cleaned.length <= maxLen ? cleaned : null;
+}
+
+function cleanShortText(raw: unknown, maxLen: number): string | undefined {
+  if (typeof raw !== 'string') return undefined;
+  const cleaned = raw.replace(/[\u0000-\u001F\u007F]/g, '').replace(/\s+/g, ' ').trim();
+  return cleaned.length > 0 ? cleaned.slice(0, maxLen) : undefined;
+}
+
+/** Pure sanitizer producing a safe `FrozenWardrobeSnapshot` usable in both Worker & Client. */
+export function sanitizeFrozenWardrobe(raw: unknown): FrozenWardrobeSnapshot {
+  const base: FrozenWardrobeSnapshot = {
+    hat: null,
+    eyewear: null,
+    neck: null,
+    outfit: null,
+    cape: null,
+    prop: null,
+    eyeStyle: 'default',
+    swatches: {},
+    favoriteEmoteId: null,
+  };
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return base;
+  const obj = raw as Record<string, unknown>;
+  for (const slot of FROZEN_COSMETIC_SLOTS) {
+    base[slot] = cleanAssetId(obj[slot]);
+  }
+  const rawEye = cleanAssetId(obj.eyeStyle, 32);
+  base.eyeStyle =
+    rawEye && FROZEN_EYE_STYLE_SET.has(rawEye) ? (rawEye as FrozenEyeStyleId) : 'default';
+
+  const rawSwatches = obj.swatches;
+  if (rawSwatches && typeof rawSwatches === 'object' && !Array.isArray(rawSwatches)) {
+    const swatches: Partial<Record<FrozenCosmeticSlot, string>> = {};
+    for (const slot of FROZEN_COSMETIC_SLOTS) {
+      const sw = cleanAssetId((rawSwatches as Record<string, unknown>)[slot]);
+      if (sw && base[slot]) swatches[slot] = sw;
+    }
+    base.swatches = swatches;
+  }
+  base.favoriteEmoteId = cleanAssetId(obj.favoriteEmoteId);
+  return base;
+}
+
+/** Pure sanitizer for a frozen run appearance snapshot (`null` if missing/invalid). */
+export function sanitizeFrozenAppearance(
+  raw: unknown,
+  fallbackFighter = 'Orange Tabby',
+): FrozenAppearanceSnapshot | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const obj = raw as Record<string, unknown>;
+  const fighter = cleanShortText(obj.fighter, 32) ?? fallbackFighter;
+  const rigId = cleanAssetId(obj.rigId, 40) ?? undefined;
+  const wardrobe = sanitizeFrozenWardrobe(obj.wardrobe);
+
+  let weaponSnapshots: FrozenWeaponSnapshot[] | undefined;
+  if (Array.isArray(obj.weaponSnapshots)) {
+    const cleanedWeapons: FrozenWeaponSnapshot[] = [];
+    for (const item of obj.weaponSnapshots.slice(0, 12)) {
+      if (!item || typeof item !== 'object') continue;
+      const w = item as Record<string, unknown>;
+      const id = cleanAssetId(w.id, 48);
+      if (!id) continue;
+      const name = cleanShortText(w.name, 48) ?? id;
+      const icon = cleanAssetId(w.icon, 64) ?? undefined;
+      const rawLevel = Math.round(Number(w.level) || 1);
+      const level = Math.max(1, Math.min(10, rawLevel));
+      const evolutionId = cleanAssetId(w.evolutionId, 80) ?? undefined;
+      const evolutionName = cleanShortText(w.evolutionName, 64);
+      cleanedWeapons.push({
+        id,
+        name,
+        ...(icon ? { icon } : {}),
+        level,
+        ...(evolutionId ? { evolutionId } : {}),
+        ...(evolutionName ? { evolutionName } : {}),
+      });
+    }
+    if (cleanedWeapons.length > 0) weaponSnapshots = cleanedWeapons;
+  }
+
+  const foeName = cleanShortText(obj.foeName, 48);
+  const foeIcon = cleanAssetId(obj.foeIcon, 64) ?? undefined;
+  const appVersion = cleanShortText(obj.appVersion, 24);
+
+  return {
+    v: 1,
+    fighter,
+    ...(rigId ? { rigId } : {}),
+    wardrobe,
+    ...(weaponSnapshots ? { weaponSnapshots } : {}),
+    ...(foeName ? { foeName } : {}),
+    ...(foeIcon ? { foeIcon } : {}),
+    ...(appVersion ? { appVersion } : {}),
+  };
+}
+
+/** Resolve a frozen wardrobe safely: returns explicit `EMPTY_FROZEN_WARDROBE` if missing so viewer wardrobe never leaks. */
+export function resolveFrozenWardrobe(
+  appearance?: FrozenAppearanceSnapshot | null,
+): FrozenWardrobeSnapshot {
+  if (!appearance?.wardrobe) return EMPTY_FROZEN_WARDROBE as FrozenWardrobeSnapshot;
+  return appearance.wardrobe;
 }
 
 export function isValidSocialMetric(raw?: string | null): raw is SocialMetric {

@@ -1,6 +1,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import {
   SOCIAL_FRIEND_CODE_LENGTH,
+  SOCIAL_MAX_APPEARANCE_BYTES,
   SOCIAL_MAX_LEADERBOARD_LIMIT,
   SOCIAL_MAX_RECORDING_BYTES,
   SOCIAL_REPLAY_ID_LENGTH,
@@ -11,10 +12,15 @@ import {
   normalizeFriendCode,
   normalizeReplayId,
   sanitizeDisplayName,
+  sanitizeFrozenAppearance,
+  sanitizeFrozenWardrobe,
   sanitizePaceTrace,
+  type FrozenAppearanceSnapshot,
+  type FrozenWardrobeSnapshot,
   type LeaderboardResponse,
   type PaceTracePoint,
   type PairFriendResponse,
+  type PatchProfileRequest,
   type SocialAudience,
   type SocialBuildSnapshot,
   type SocialFriendEntry,
@@ -31,6 +37,11 @@ import {
   type SubmitRunResponse,
   type UpsertProfileRequest,
 } from '../../../src/social/protocol';
+import {
+  safeDisplayNameForViewer,
+  validateUsername,
+  type UsernameInvalidReason,
+} from '../../../src/social/username';
 import type { CoopRoom } from './coopRoom';
 import {
   FEEDBACK_MAX_NOTE_LENGTH,
@@ -71,7 +82,9 @@ interface ProfileRow {
   player_id: string;
   token_hash: string;
   display_name: string;
+  has_custom_name: number;
   fighter: string;
+  wardrobe_json: string | null;
   friend_code: string;
   created_at: number;
   updated_at: number;
@@ -81,7 +94,9 @@ interface FriendJoinRow {
   [key: string]: SqlStorageValue;
   player_id: string;
   display_name: string;
+  has_custom_name: number;
   fighter: string;
+  wardrobe_json: string | null;
   friend_code: string;
   paired_at: number;
 }
@@ -93,6 +108,7 @@ interface RunJoinRow {
   mode: string;
   player_id: string;
   display_name: string;
+  has_custom_name: number;
   player_fighter: string;
   friend_code: string;
   seed: number;
@@ -109,6 +125,9 @@ interface RunJoinRow {
   ascension: number | null;
   build_json: string;
   pace_trace_json: string;
+  appearance_json: string | null;
+  app_version: string | null;
+  balance_era: string | null;
   has_recording: number;
   created_at: number;
 }
@@ -323,6 +342,36 @@ function sanitizeStats(raw: SocialRunStats | undefined): SocialRunStats {
   };
 }
 
+function parseStoredWardrobe(raw: string | null | undefined): FrozenWardrobeSnapshot | null {
+  if (!raw) return null;
+  const parsed = safeParse<unknown>(raw, null);
+  if (!parsed || typeof parsed !== 'object') return null;
+  return sanitizeFrozenWardrobe(parsed);
+}
+
+function parseStoredAppearance(
+  raw: string | null | undefined,
+  fallbackFighter: string,
+): FrozenAppearanceSnapshot | null {
+  if (!raw) return null;
+  const parsed = safeParse<unknown>(raw, null);
+  return sanitizeFrozenAppearance(parsed, fallbackFighter);
+}
+
+function rowToProfile(row: ProfileRow): SocialProfile {
+  const wardrobe = parseStoredWardrobe(row.wardrobe_json);
+  return {
+    playerId: row.player_id,
+    displayName: safeDisplayNameForViewer(row.display_name),
+    hasCustomName: row.has_custom_name === 1,
+    fighter: row.fighter,
+    ...(wardrobe ? { wardrobe } : {}),
+    friendCode: row.friend_code,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
 function rowToLeaderboardEntry(
   row: RunJoinRow,
   rank: number,
@@ -335,14 +384,18 @@ function rowToLeaderboardEntry(
     skillNodes: [],
   });
   const paceTrace = safeParse<PaceTracePoint[]>(row.pace_trace_json, []);
+  const fighter = build.fighter || row.player_fighter || 'Orange Tabby';
+  const appearance = parseStoredAppearance(row.appearance_json, fighter);
   return {
     rank,
     replayId: row.replay_id,
     scope: row.scope,
     mode: row.mode === 'summit' ? 'summit' : 'adventure',
     playerId: row.player_id,
-    displayName: row.display_name,
-    fighter: build.fighter || row.player_fighter || 'Orange Tabby',
+    displayName: safeDisplayNameForViewer(row.display_name),
+    hasCustomName: row.has_custom_name === 1,
+    fighter,
+    appearance,
     friendCode: row.friend_code,
     seed: row.seed,
     stats: {
@@ -362,17 +415,45 @@ function rowToLeaderboardEntry(
     paceTrace,
     hasRecording: row.has_recording === 1,
     createdAt: row.created_at,
+    ...(row.app_version ? { appVersion: row.app_version } : {}),
+    ...(row.balance_era ? { balanceEra: row.balance_era } : {}),
     isSelf: viewerId !== null && row.player_id === viewerId,
     isFriend: viewerId !== null && friendSet.has(row.player_id),
   };
 }
 
+const RENAME_RATE_LIMIT_MAX = 12;
+const RENAME_RATE_LIMIT_WINDOW_MS = 10 * 60 * 1000;
+
 export class SocialHub extends DurableObject<SocialEnv> {
+  private renameHistory = new Map<string, number[]>();
+
   constructor(ctx: DurableObjectState, env: SocialEnv) {
     super(ctx, env);
     ctx.blockConcurrencyWhile(async () => {
       this.initSchema();
     });
+  }
+
+  private ensureColumn(table: string, column: string, columnDef: string): void {
+    const cols = this.ctx.storage.sql
+      .exec<{ name: string }>(`PRAGMA table_info(${table})`)
+      .toArray();
+    if (!cols.some(c => c.name === column)) {
+      this.ctx.storage.sql.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${columnDef}`);
+    }
+  }
+
+  private checkRenameRateLimit(playerId: string, now: number): boolean {
+    const cutoff = now - RENAME_RATE_LIMIT_WINDOW_MS;
+    const prev = (this.renameHistory.get(playerId) ?? []).filter(t => t > cutoff);
+    if (prev.length >= RENAME_RATE_LIMIT_MAX) {
+      this.renameHistory.set(playerId, prev);
+      return false;
+    }
+    prev.push(now);
+    this.renameHistory.set(playerId, prev);
+    return true;
   }
 
   private initSchema(): void {
@@ -381,7 +462,9 @@ export class SocialHub extends DurableObject<SocialEnv> {
         player_id TEXT PRIMARY KEY,
         token_hash TEXT NOT NULL,
         display_name TEXT NOT NULL,
+        has_custom_name INTEGER NOT NULL DEFAULT 0,
         fighter TEXT NOT NULL,
+        wardrobe_json TEXT,
         friend_code TEXT NOT NULL UNIQUE,
         created_at INTEGER NOT NULL,
         updated_at INTEGER NOT NULL
@@ -416,6 +499,10 @@ export class SocialHub extends DurableObject<SocialEnv> {
         ascension INTEGER,
         build_json TEXT NOT NULL,
         pace_trace_json TEXT NOT NULL,
+        appearance_json TEXT,
+        client_run_id TEXT,
+        app_version TEXT,
+        balance_era TEXT,
         replay_bundle_json TEXT,
         has_recording INTEGER NOT NULL,
         created_at INTEGER NOT NULL
@@ -473,6 +560,19 @@ export class SocialHub extends DurableObject<SocialEnv> {
       );
       CREATE INDEX IF NOT EXISTS idx_feedback_history_feedback ON item_feedback_history(feedback_id, round_num ASC);
       CREATE INDEX IF NOT EXISTS idx_feedback_history_target ON item_feedback_history(target_type, target_id, resolved_at DESC);
+    `);
+
+    // Idempotent column & index migrations for live DO SQLite instances predating these columns
+    this.ensureColumn('profiles', 'has_custom_name', 'INTEGER NOT NULL DEFAULT 0');
+    this.ensureColumn('profiles', 'wardrobe_json', 'TEXT');
+    this.ensureColumn('runs', 'appearance_json', 'TEXT');
+    this.ensureColumn('runs', 'client_run_id', 'TEXT');
+    this.ensureColumn('runs', 'app_version', 'TEXT');
+    this.ensureColumn('runs', 'balance_era', 'TEXT');
+
+    this.ctx.storage.sql.exec(`
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_profiles_token_hash ON profiles(token_hash);
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_runs_player_client ON runs(player_id, client_run_id) WHERE client_run_id IS NOT NULL;
     `);
   }
 
@@ -555,6 +655,7 @@ export class SocialHub extends DurableObject<SocialEnv> {
           r.mode,
           r.player_id,
           p.display_name,
+          p.has_custom_name,
           p.fighter AS player_fighter,
           p.friend_code,
           r.seed,
@@ -571,6 +672,9 @@ export class SocialHub extends DurableObject<SocialEnv> {
           r.ascension,
           r.build_json,
           r.pace_trace_json,
+          r.appearance_json,
+          r.app_version,
+          r.balance_era,
           r.has_recording,
           r.created_at,
           ROW_NUMBER() OVER (PARTITION BY r.player_id ORDER BY ${orderClause}) AS rn
@@ -590,33 +694,86 @@ export class SocialHub extends DurableObject<SocialEnv> {
   // RPC Methods
   // -------------------------------------------------------------------------
 
+  async getProfile(
+    bearerToken?: string | null,
+  ): Promise<{ ok: true; profile: SocialProfile } | { ok: false; status: number; error: string }> {
+    const authed = await this.authenticate(bearerToken);
+    if (!authed) return { ok: false, status: 401, error: 'Unauthorized' };
+    return { ok: true, profile: rowToProfile(authed) };
+  }
+
   async upsertProfile(
     req: UpsertProfileRequest,
     bearerToken?: string | null,
-  ): Promise<{ ok: true; profile: SocialProfileWithToken | SocialProfile; created: boolean } | { ok: false; status: number; error: string }> {
-    const displayName = sanitizeDisplayName(req.displayName);
+  ): Promise<
+    | { ok: true; profile: SocialProfileWithToken | SocialProfile; created: boolean }
+    | { ok: false; status: number; error: string; reason?: UsernameInvalidReason }
+  > {
     const fighter =
       typeof req.fighter === 'string' && req.fighter.trim()
         ? req.fighter.trim().slice(0, 32)
         : 'Orange Tabby';
     const now = Date.now();
 
-    const authed = await this.authenticate(bearerToken);
+    const hasTokenHeader = typeof bearerToken === 'string' && bearerToken.trim().length > 0;
+    const authed = hasTokenHeader ? await this.authenticate(bearerToken) : null;
+    if (hasTokenHeader && !authed) {
+      return { ok: false, status: 401, error: 'Invalid or expired session token.' };
+    }
+
     if (authed) {
+      let nextName = authed.display_name;
+      let nextHasCustom = authed.has_custom_name === 1;
+      const requestedRaw = typeof req.displayName === 'string' ? req.displayName : '';
+      const wantsCustom = req.hasCustomName === true || requestedRaw.trim() !== authed.display_name;
+
+      if (wantsCustom) {
+        const validation = validateUsername(requestedRaw);
+        if (!validation.ok) {
+          return { ok: false, status: 400, error: validation.message, reason: validation.reason };
+        }
+        if (
+          validation.normalized !== authed.display_name &&
+          !this.checkRenameRateLimit(authed.player_id, now)
+        ) {
+          return {
+            ok: false,
+            status: 429,
+            error: 'Too many username changes. Please wait a few minutes.',
+          };
+        }
+        nextName = validation.normalized;
+        nextHasCustom = true;
+      }
+
+      const nextWardrobeJson =
+        req.wardrobe !== undefined
+          ? req.wardrobe
+            ? JSON.stringify(sanitizeFrozenWardrobe(req.wardrobe))
+            : null
+          : authed.wardrobe_json;
+
       this.ctx.storage.sql.exec(
-        `UPDATE profiles SET display_name = ?, fighter = ?, updated_at = ? WHERE player_id = ?`,
-        displayName,
+        `UPDATE profiles
+         SET display_name = ?, has_custom_name = ?, fighter = ?, wardrobe_json = ?, updated_at = ?
+         WHERE player_id = ?`,
+        nextName,
+        nextHasCustom ? 1 : 0,
         fighter,
+        nextWardrobeJson,
         now,
         authed.player_id,
       );
+      const wardrobe = parseStoredWardrobe(nextWardrobeJson);
       return {
         ok: true,
         created: false,
         profile: {
           playerId: authed.player_id,
-          displayName,
+          displayName: nextName,
+          hasCustomName: nextHasCustom,
           fighter,
+          ...(wardrobe ? { wardrobe } : {}),
           friendCode: authed.friend_code,
           createdAt: authed.created_at,
           updatedAt: now,
@@ -624,18 +781,38 @@ export class SocialHub extends DurableObject<SocialEnv> {
       };
     }
 
+    let initialName: string;
+    let initialHasCustom = false;
+    if (req.hasCustomName === true) {
+      const validation = validateUsername(typeof req.displayName === 'string' ? req.displayName : '');
+      if (!validation.ok) {
+        return { ok: false, status: 400, error: validation.message, reason: validation.reason };
+      }
+      initialName = validation.normalized;
+      initialHasCustom = true;
+    } else {
+      initialName = safeDisplayNameForViewer(sanitizeDisplayName(req.displayName));
+    }
+
+    const wardrobeObj = req.wardrobe ? sanitizeFrozenWardrobe(req.wardrobe) : null;
+    const wardrobeJson = wardrobeObj ? JSON.stringify(wardrobeObj) : null;
+
     const playerId = generateId();
     const token = `${generateId()}_${generateId()}`;
     const tokenHash = await sha256Hex(token);
     const friendCode = this.allocateUniqueFriendCode();
 
     this.ctx.storage.sql.exec(
-      `INSERT INTO profiles (player_id, token_hash, display_name, fighter, friend_code, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO profiles (
+        player_id, token_hash, display_name, has_custom_name, fighter, wardrobe_json,
+        friend_code, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       playerId,
       tokenHash,
-      displayName,
+      initialName,
+      initialHasCustom ? 1 : 0,
       fighter,
+      wardrobeJson,
       friendCode,
       now,
       now,
@@ -646,12 +823,87 @@ export class SocialHub extends DurableObject<SocialEnv> {
       created: true,
       profile: {
         playerId,
-        displayName,
+        displayName: initialName,
+        hasCustomName: initialHasCustom,
         fighter,
+        ...(wardrobeObj ? { wardrobe: wardrobeObj } : {}),
         friendCode,
         createdAt: now,
         updatedAt: now,
         token,
+      },
+    };
+  }
+
+  async patchProfile(
+    req: PatchProfileRequest,
+    bearerToken?: string | null,
+  ): Promise<
+    | { ok: true; profile: SocialProfile }
+    | { ok: false; status: number; error: string; reason?: UsernameInvalidReason }
+  > {
+    const authed = await this.authenticate(bearerToken);
+    if (!authed) return { ok: false, status: 401, error: 'Unauthorized' };
+
+    const now = Date.now();
+    let nextName = authed.display_name;
+    let nextHasCustom = authed.has_custom_name === 1;
+
+    if (req.displayName !== undefined) {
+      const validation = validateUsername(req.displayName);
+      if (!validation.ok) {
+        return { ok: false, status: 400, error: validation.message, reason: validation.reason };
+      }
+      if (
+        validation.normalized !== authed.display_name &&
+        !this.checkRenameRateLimit(authed.player_id, now)
+      ) {
+        return {
+          ok: false,
+          status: 429,
+          error: 'Too many username changes. Please wait a few minutes.',
+        };
+      }
+      nextName = validation.normalized;
+      nextHasCustom = true;
+    }
+
+    const nextFighter =
+      typeof req.fighter === 'string' && req.fighter.trim()
+        ? req.fighter.trim().slice(0, 32)
+        : authed.fighter;
+
+    const nextWardrobeJson =
+      req.wardrobe !== undefined
+        ? req.wardrobe
+          ? JSON.stringify(sanitizeFrozenWardrobe(req.wardrobe))
+          : null
+        : authed.wardrobe_json;
+
+    this.ctx.storage.sql.exec(
+      `UPDATE profiles
+       SET display_name = ?, has_custom_name = ?, fighter = ?, wardrobe_json = ?, updated_at = ?
+       WHERE player_id = ?`,
+      nextName,
+      nextHasCustom ? 1 : 0,
+      nextFighter,
+      nextWardrobeJson,
+      now,
+      authed.player_id,
+    );
+
+    const wardrobe = parseStoredWardrobe(nextWardrobeJson);
+    return {
+      ok: true,
+      profile: {
+        playerId: authed.player_id,
+        displayName: nextName,
+        hasCustomName: nextHasCustom,
+        fighter: nextFighter,
+        ...(wardrobe ? { wardrobe } : {}),
+        friendCode: authed.friend_code,
+        createdAt: authed.created_at,
+        updatedAt: now,
       },
     };
   }
@@ -664,7 +916,7 @@ export class SocialHub extends DurableObject<SocialEnv> {
 
     const rows = this.ctx.storage.sql
       .exec<FriendJoinRow>(
-        `SELECT p.player_id, p.display_name, p.fighter, p.friend_code, f.paired_at
+        `SELECT p.player_id, p.display_name, p.has_custom_name, p.fighter, p.wardrobe_json, p.friend_code, f.paired_at
          FROM friendships f
          INNER JOIN profiles p ON p.player_id = CASE WHEN f.player_a = ? THEN f.player_b ELSE f.player_a END
          WHERE f.player_a = ? OR f.player_b = ?
@@ -677,13 +929,18 @@ export class SocialHub extends DurableObject<SocialEnv> {
 
     return {
       ok: true,
-      friends: rows.map(r => ({
-        playerId: r.player_id,
-        displayName: r.display_name,
-        fighter: r.fighter,
-        friendCode: r.friend_code,
-        pairedAt: r.paired_at,
-      })),
+      friends: rows.map(r => {
+        const wardrobe = parseStoredWardrobe(r.wardrobe_json);
+        return {
+          playerId: r.player_id,
+          displayName: safeDisplayNameForViewer(r.display_name),
+          hasCustomName: r.has_custom_name === 1,
+          fighter: r.fighter,
+          ...(wardrobe ? { wardrobe } : {}),
+          friendCode: r.friend_code,
+          pairedAt: r.paired_at,
+        };
+      }),
     };
   }
 
@@ -726,14 +983,17 @@ export class SocialHub extends DurableObject<SocialEnv> {
       );
     }
 
+    const targetWardrobe = parseStoredWardrobe(target.wardrobe_json);
     return {
       ok: true,
       data: {
         alreadyFriends,
         friend: {
           playerId: target.player_id,
-          displayName: target.display_name,
+          displayName: safeDisplayNameForViewer(target.display_name),
+          hasCustomName: target.has_custom_name === 1,
           fighter: target.fighter,
+          ...(targetWardrobe ? { wardrobe: targetWardrobe } : {}),
           friendCode: target.friend_code,
           pairedAt: now,
         },
@@ -762,7 +1022,9 @@ export class SocialHub extends DurableObject<SocialEnv> {
   async submitRun(
     req: SubmitRunRequest,
     bearerToken?: string | null,
-  ): Promise<{ ok: true; data: SubmitRunResponse } | { ok: false; status: number; error: string }> {
+  ): Promise<
+    { ok: true; data: SubmitRunResponse; deduped?: boolean } | { ok: false; status: number; error: string }
+  > {
     const authed = await this.authenticate(bearerToken);
     if (!authed) return { ok: false, status: 401, error: 'Unauthorized' };
 
@@ -776,62 +1038,124 @@ export class SocialHub extends DurableObject<SocialEnv> {
     const build = sanitizeBuild(req.build);
     const paceTrace = sanitizePaceTrace(req.paceTrace);
 
-    let replayBundleJson: string | null = null;
-    let hasRecording = 0;
-    if (
-      req.replayBundle &&
-      typeof req.replayBundle === 'object' &&
-      typeof req.replayBundle.recordingJson === 'string' &&
-      req.replayBundle.recordingJson.length > 0
-    ) {
-      const sanitizedBundle: SocialReplayBundle = {
-        recordingJson: req.replayBundle.recordingJson,
-        ...(typeof req.replayBundle.saveSnapshotJson === 'string'
-          ? { saveSnapshotJson: req.replayBundle.saveSnapshotJson }
-          : {}),
-        ...(typeof req.replayBundle.levelSnapshotJson === 'string'
-          ? { levelSnapshotJson: req.replayBundle.levelSnapshotJson }
-          : {}),
-      };
-      const serialized = JSON.stringify(sanitizedBundle);
-      if (serialized.length <= SOCIAL_MAX_RECORDING_BYTES) {
-        replayBundleJson = serialized;
-        hasRecording = 1;
+    const clientRunId =
+      typeof req.clientRunId === 'string' && req.clientRunId.trim().length > 0
+        ? req.clientRunId.trim().slice(0, 80)
+        : null;
+
+    let replayId: string;
+    let deduped = false;
+
+    if (clientRunId) {
+      const existing = this.ctx.storage.sql
+        .exec<{ replay_id: string }>(
+          `SELECT replay_id FROM runs WHERE player_id = ? AND client_run_id = ? LIMIT 1`,
+          authed.player_id,
+          clientRunId,
+        )
+        .toArray()[0];
+      if (existing) {
+        replayId = existing.replay_id;
+        deduped = true;
+      } else {
+        replayId = this.allocateUniqueReplayId();
       }
+    } else {
+      replayId = this.allocateUniqueReplayId();
     }
 
-    const replayId = this.allocateUniqueReplayId();
-    const now = Date.now();
+    if (!deduped) {
+      let replayBundleJson: string | null = null;
+      let hasRecording = 0;
+      if (
+        req.replayBundle &&
+        typeof req.replayBundle === 'object' &&
+        typeof req.replayBundle.recordingJson === 'string' &&
+        req.replayBundle.recordingJson.length > 0
+      ) {
+        const sanitizedBundle: SocialReplayBundle = {
+          recordingJson: req.replayBundle.recordingJson,
+          ...(typeof req.replayBundle.saveSnapshotJson === 'string'
+            ? { saveSnapshotJson: req.replayBundle.saveSnapshotJson }
+            : {}),
+          ...(typeof req.replayBundle.levelSnapshotJson === 'string'
+            ? { levelSnapshotJson: req.replayBundle.levelSnapshotJson }
+            : {}),
+        };
+        const serialized = JSON.stringify(sanitizedBundle);
+        if (serialized.length <= SOCIAL_MAX_RECORDING_BYTES) {
+          replayBundleJson = serialized;
+          hasRecording = 1;
+        }
+      }
 
-    this.ctx.storage.sql.exec(
-      `INSERT INTO runs (
-        replay_id, scope, mode, player_id, seed,
-        dpm, clear_ms, biggest_hit, total_damage, matches, mistakes, stars, victory,
-        floors_cleared, act, ascension,
-        build_json, pace_trace_json, replay_bundle_json, has_recording, created_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      replayId,
-      scope,
-      mode,
-      authed.player_id,
-      seed,
-      stats.dpm,
-      stats.clearMs,
-      stats.biggestHit,
-      stats.totalDamage,
-      stats.matches,
-      stats.mistakes,
-      stats.stars,
-      stats.victory ? 1 : 0,
-      stats.floorsCleared ?? null,
-      stats.act ?? null,
-      stats.ascension ?? null,
-      JSON.stringify(build),
-      JSON.stringify(paceTrace),
-      replayBundleJson,
-      hasRecording,
-      now,
-    );
+      let appearanceJson: string | null = null;
+      const cleanAppearance = sanitizeFrozenAppearance(req.appearance, build.fighter);
+      if (cleanAppearance) {
+        const serializedAppearance = JSON.stringify(cleanAppearance);
+        if (serializedAppearance.length <= SOCIAL_MAX_APPEARANCE_BYTES) {
+          appearanceJson = serializedAppearance;
+        } else {
+          // Strip weapon metadata first so frozen wardrobe cosmetics still fit comfortably
+          const compact: FrozenAppearanceSnapshot = {
+            v: 1,
+            fighter: cleanAppearance.fighter,
+            ...(cleanAppearance.rigId ? { rigId: cleanAppearance.rigId } : {}),
+            wardrobe: cleanAppearance.wardrobe,
+          };
+          const compactSerialized = JSON.stringify(compact);
+          if (compactSerialized.length <= SOCIAL_MAX_APPEARANCE_BYTES) {
+            appearanceJson = compactSerialized;
+          }
+        }
+      }
+
+      const appVersion =
+        typeof req.appVersion === 'string' && req.appVersion.trim()
+          ? req.appVersion.trim().slice(0, 24)
+          : null;
+      const balanceEra =
+        typeof req.balanceEra === 'string' && req.balanceEra.trim()
+          ? req.balanceEra.trim().slice(0, 24)
+          : null;
+
+      const now = Date.now();
+
+      this.ctx.storage.sql.exec(
+        `INSERT INTO runs (
+          replay_id, scope, mode, player_id, seed,
+          dpm, clear_ms, biggest_hit, total_damage, matches, mistakes, stars, victory,
+          floors_cleared, act, ascension,
+          build_json, pace_trace_json, appearance_json, client_run_id, app_version, balance_era,
+          replay_bundle_json, has_recording, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        replayId,
+        scope,
+        mode,
+        authed.player_id,
+        seed,
+        stats.dpm,
+        stats.clearMs,
+        stats.biggestHit,
+        stats.totalDamage,
+        stats.matches,
+        stats.mistakes,
+        stats.stars,
+        stats.victory ? 1 : 0,
+        stats.floorsCleared ?? null,
+        stats.act ?? null,
+        stats.ascension ?? null,
+        JSON.stringify(build),
+        JSON.stringify(paceTrace),
+        appearanceJson,
+        clientRunId,
+        appVersion,
+        balanceEra,
+        replayBundleJson,
+        hasRecording,
+        now,
+      );
+    }
 
     const friendSet = this.getFriendIdSet(authed.player_id);
     const friendFilter = [authed.player_id, ...friendSet];
@@ -855,7 +1179,7 @@ export class SocialHub extends DurableObject<SocialEnv> {
     if (challengedId) {
       const cRows = this.ctx.storage.sql
         .exec<RunJoinRow>(
-          `SELECT r.*, p.display_name, p.fighter AS player_fighter, p.friend_code
+          `SELECT r.*, p.display_name, p.has_custom_name, p.fighter AS player_fighter, p.friend_code
            FROM runs r INNER JOIN profiles p ON p.player_id = r.player_id
            WHERE r.replay_id = ? LIMIT 1`,
           challengedId,
@@ -900,6 +1224,7 @@ export class SocialHub extends DurableObject<SocialEnv> {
 
     return {
       ok: true,
+      deduped,
       data: {
         replayId,
         scope,
@@ -998,7 +1323,7 @@ export class SocialHub extends DurableObject<SocialEnv> {
 
     const rows = this.ctx.storage.sql
       .exec<RunReplayJoinRow>(
-        `SELECT r.*, p.display_name, p.fighter AS player_fighter, p.friend_code
+        `SELECT r.*, p.display_name, p.has_custom_name, p.fighter AS player_fighter, p.friend_code
          FROM runs r
          INNER JOIN profiles p ON p.player_id = r.player_id
          WHERE r.replay_id = ?
@@ -1016,6 +1341,8 @@ export class SocialHub extends DurableObject<SocialEnv> {
     });
     const paceTrace = safeParse<PaceTracePoint[]>(row.pace_trace_json, []);
     const replayBundle = safeParse<SocialReplayBundle | null>(row.replay_bundle_json ?? null, null);
+    const fighter = build.fighter || row.player_fighter || 'Orange Tabby';
+    const appearance = parseStoredAppearance(row.appearance_json, fighter);
 
     return {
       ok: true,
@@ -1024,8 +1351,10 @@ export class SocialHub extends DurableObject<SocialEnv> {
         scope: row.scope,
         mode: row.mode === 'summit' ? 'summit' : 'adventure',
         playerId: row.player_id,
-        displayName: row.display_name,
-        fighter: build.fighter || row.player_fighter || 'Orange Tabby',
+        displayName: safeDisplayNameForViewer(row.display_name),
+        hasCustomName: row.has_custom_name === 1,
+        fighter,
+        appearance,
         friendCode: row.friend_code,
         seed: row.seed,
         stats: {
@@ -1043,8 +1372,11 @@ export class SocialHub extends DurableObject<SocialEnv> {
         },
         build,
         paceTrace,
+        hasRecording: row.has_recording === 1,
         replayBundle,
         createdAt: row.created_at,
+        ...(row.app_version ? { appVersion: row.app_version } : {}),
+        ...(row.balance_era ? { balanceEra: row.balance_era } : {}),
       },
     };
   }

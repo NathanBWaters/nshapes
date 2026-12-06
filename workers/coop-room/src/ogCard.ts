@@ -1,4 +1,5 @@
 import { formatClearTime, type SocialReplayResponse } from '../../../src/social/protocol';
+import { safeDisplayNameForViewer } from '../../../src/social/username';
 
 const DEFAULT_APP_URL = 'https://nathanbwaters.github.io/nshapes';
 
@@ -30,7 +31,8 @@ function formatModeHeadline(replay: SocialReplayResponse): string {
  */
 export function renderReplayOgSvg(replay: SocialReplayResponse): string {
   const headline = escXml(formatModeHeadline(replay));
-  const player = escXml(replay.displayName);
+  const safeName = safeDisplayNameForViewer(replay.displayName);
+  const player = escXml(safeName);
   const fighter = escXml(replay.fighter);
   const foe = escXml(replay.build.foeName ? `vs ${replay.build.foeName}` : replay.stats.victory ? 'VICTORY' : 'RUN REPLAY');
   const stars =
@@ -123,7 +125,8 @@ export function renderReplayShareHtml(
   const cleanApp = appBaseUrl.replace(/\/+$/, '');
   const targetUrl = `${cleanApp}/?replay=${encodeURIComponent(replay.replayId)}`;
   const ogImg = `${workerOrigin.replace(/\/+$/, '')}/og/${encodeURIComponent(replay.replayId)}`;
-  const title = `${replay.displayName} · ${formatModeHeadline(replay)} · ${replay.stats.dpm.toLocaleString('en-US')} DPM`;
+  const safeName = safeDisplayNameForViewer(replay.displayName);
+  const title = `${safeName} · ${formatModeHeadline(replay)} · ${replay.stats.dpm.toLocaleString('en-US')} DPM`;
   const desc = `${replay.fighter} · Biggest Hit ${replay.stats.biggestHit.toLocaleString('en-US')} · Time ${formatClearTime(replay.stats.clearMs)} — Watch the replay, copy the build, or challenge this exact seed!`;
 
   return `<!doctype html>
@@ -151,7 +154,7 @@ export function renderReplayShareHtml(
 </head>
 <body>
   <div class="card">
-    <h1>${escXml(replay.displayName)}'s NShapes Run</h1>
+    <h1>${escXml(safeName)}'s NShapes Run</h1>
     <p>${escXml(desc)}</p>
     <a class="btn" href="${escXml(targetUrl)}">Open Replay &amp; Challenge →</a>
   </div>

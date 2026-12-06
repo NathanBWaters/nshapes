@@ -1,13 +1,17 @@
-import { SELF } from 'cloudflare:test';
+import { env } from 'cloudflare:workers';
+import { SELF, runInDurableObject } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
 import type {
+  FrozenAppearanceSnapshot,
   LeaderboardResponse,
   PairFriendResponse,
   SocialFriendEntry,
+  SocialProfile,
   SocialProfileWithToken,
   SocialReplayResponse,
   SubmitRunResponse,
 } from '../../../src/social/protocol';
+import type { SocialHub } from '../src/socialHub';
 
 async function createProfile(displayName: string, fighter = 'Orange Tabby'): Promise<SocialProfileWithToken> {
   const res = await SELF.fetch('https://social.test/social/profile', {
@@ -259,8 +263,239 @@ describe('SocialHub Worker — Profiles, Mutual Friends, 3-Metric Leaderboards, 
     const shareHtmlRes = await SELF.fetch(`https://social.test/r/${aliceSub.replayId}`);
     expect(shareHtmlRes.status).toBe(200);
     expect(shareHtmlRes.headers.get('Content-Type')).toContain('text/html');
+    expect(shareHtmlRes.headers.get('Cache-Control')).toContain('max-age=60');
     const html = await shareHtmlRes.text();
     expect(html).toContain(`?replay=${aliceSub.replayId}`);
     expect(html).toContain(`/og/${aliceSub.replayId}`);
+  });
+
+  it('enforces GET/PATCH /social/profile auth, server username validation, global rename propagation, frozen appearance snapshots, and clientRunId idempotency', async () => {
+    const scope = 'adventure:2-3';
+    // 1. Auto-generated profile has hasCustomName=false
+    const player = await createProfile('Swift Tabby', 'Orange Tabby');
+    expect(player.hasCustomName).toBe(false);
+
+    // 2. GET /social/profile requires valid Bearer token
+    const unauthGet = await SELF.fetch('https://social.test/social/profile');
+    expect(unauthGet.status).toBe(401);
+    const badTokenGet = await SELF.fetch('https://social.test/social/profile', {
+      headers: { Authorization: 'Bearer totally_invalid_token_12345' },
+    });
+    expect(badTokenGet.status).toBe(401);
+
+    const okGet = await SELF.fetch('https://social.test/social/profile', {
+      headers: { Authorization: `Bearer ${player.token}` },
+    });
+    expect(okGet.status).toBe(200);
+    const getBody = (await okGet.json()) as { profile: SocialProfile };
+    expect(getBody.profile.playerId).toBe(player.playerId);
+    expect(getBody.profile.hasCustomName).toBe(false);
+
+    // 3. POST /social/profile with INVALID Bearer token MUST return 401 (never silently mint a second account!)
+    const badUpsert = await SELF.fetch('https://social.test/social/profile', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: 'Bearer bogus_token_never_mint',
+      },
+      body: JSON.stringify({ displayName: 'NewName', fighter: 'Orange Tabby' }),
+    });
+    expect(badUpsert.status).toBe(401);
+
+    // 4. Submit a run with frozen appearance snapshot & clientRunId
+    const frozenAppearance: FrozenAppearanceSnapshot = {
+      v: 1,
+      fighter: 'Orange Tabby',
+      rigId: 'orange_tabby',
+      wardrobe: {
+        hat: 'wizard_hat',
+        eyewear: 'round_glasses',
+        neck: 'scarf_red',
+        outfit: null,
+        cape: 'star_cape',
+        prop: null,
+        eyeStyle: 'star_eyes',
+        swatches: { hat: 'midnight' },
+        favoriteEmoteId: 'cheer',
+      },
+      weaponSnapshots: [
+        {
+          id: 'blast-powder',
+          name: 'Blast Powder',
+          icon: 'lorc/powder',
+          level: 3,
+          evolutionId: 'blast-powder:cluster-charge',
+          evolutionName: 'Cluster Charge',
+        },
+      ],
+      foeName: 'Moss Golem',
+      foeIcon: 'lorc/golem-head',
+      appVersion: '0.1.294',
+    };
+
+    const runPayload = {
+      scope,
+      mode: 'adventure',
+      seed: 424242,
+      clientRunId: 'adv:2-3:424242:31000:900:10',
+      appVersion: '0.1.294',
+      balanceEra: 'era-2026-12',
+      stats: {
+        dpm: 1450,
+        clearMs: 31000,
+        biggestHit: 240,
+        totalDamage: 900,
+        matches: 10,
+        mistakes: 0,
+        stars: 3,
+        victory: true,
+      },
+      build: {
+        fighter: 'Orange Tabby',
+        weapons: [{ id: 'blast-powder', level: 3, evolutionId: 'blast-powder:cluster-charge' }],
+        skillNodes: ['tabby-1'],
+        levelId: '2-3',
+        levelName: 'Moss Bridge',
+        foeName: 'Moss Golem',
+        stars: 3,
+      },
+      appearance: frozenAppearance,
+      paceTrace: [
+        { tMs: 0, foeHpPct: 1, dmg: 0 },
+        { tMs: 31000, foeHpPct: 0, dmg: 900 },
+      ],
+      replayBundle: {
+        recordingJson: JSON.stringify({ format: 1, seed: 424242, actions: [] }),
+        saveSnapshotJson: JSON.stringify({
+          selectedFighter: 'Orange Tabby',
+          frozenWardrobe: frozenAppearance.wardrobe,
+        }),
+      },
+    };
+
+    const sub1 = await SELF.fetch('https://social.test/social/runs', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${player.token}`,
+      },
+      body: JSON.stringify(runPayload),
+    });
+    expect(sub1.status).toBe(201);
+    const sub1Data = (await sub1.json()) as SubmitRunResponse;
+
+    // Duplicate retry with identical clientRunId returns exact same replayId (idempotent!)
+    const subDup = await SELF.fetch('https://social.test/social/runs', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${player.token}`,
+      },
+      body: JSON.stringify(runPayload),
+    });
+    expect(subDup.status).toBe(200);
+    const subDupData = (await subDup.json()) as SubmitRunResponse;
+    expect(subDupData.replayId).toBe(sub1Data.replayId);
+
+    // 5. Server-side username validation on PATCH /social/profile
+    for (const [badName, expectedReason] of [
+      ['A', 'too_short'],
+      ['ThisUsernameIsWayTooLongForMobile', 'too_long'],
+      ['https://evil.com', 'url_or_email'],
+      ['admin', 'reserved'],
+      ['NShapes Official', 'reserved'],
+      ['SuperFuck99', 'profanity'],
+      ['Bad\u202EBiDi', 'invalid_chars'],
+    ] as const) {
+      const badPatch = await SELF.fetch('https://social.test/social/profile', {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${player.token}`,
+        },
+        body: JSON.stringify({ displayName: badName }),
+      });
+      expect(badPatch.status).toBe(400);
+      const errBody = (await badPatch.json()) as { error: string; reason?: string };
+      expect(errBody.reason).toBe(expectedReason);
+    }
+
+    // 6. Valid PATCH /social/profile updates username AND profile wardrobe (while historical run appearance stays FROZEN!)
+    const goodPatch = await SELF.fetch('https://social.test/social/profile', {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${player.token}`,
+      },
+      body: JSON.stringify({
+        displayName: '  Nathan   W.  ',
+        fighter: 'Sly Fox',
+        wardrobe: {
+          hat: 'pirate_hat',
+          eyewear: null,
+          neck: null,
+          outfit: null,
+          cape: null,
+          prop: null,
+          eyeStyle: 'chill_lines',
+          swatches: {},
+          favoriteEmoteId: null,
+        },
+      }),
+    });
+    expect(goodPatch.status).toBe(200);
+    const patched = (await goodPatch.json()) as { profile: SocialProfile };
+    expect(patched.profile.displayName).toBe('Nathan W.');
+    expect(patched.profile.hasCustomName).toBe(true);
+    expect(patched.profile.fighter).toBe('Sly Fox');
+    expect(patched.profile.wardrobe?.hat).toBe('pirate_hat');
+
+    // 7. Past leaderboard entry, replay, and OG card ALL reflect the new username globally,
+    //    AND preserve the FROZEN Orange Tabby + wizard_hat appearance from submission time!
+    const lbRes = await SELF.fetch(
+      `https://social.test/social/leaderboard?scope=${scope}&metric=dpm&view=global`,
+      { headers: { Authorization: `Bearer ${player.token}` } },
+    );
+    expect(lbRes.status).toBe(200);
+    const lb = (await lbRes.json()) as LeaderboardResponse;
+    expect(lb.entries).toHaveLength(1);
+    expect(lb.entries[0].displayName).toBe('Nathan W.');
+    expect(lb.entries[0].hasCustomName).toBe(true);
+    expect(lb.entries[0].fighter).toBe('Orange Tabby');
+    expect(lb.entries[0].appearance?.wardrobe.hat).toBe('wizard_hat');
+    expect(lb.entries[0].appearance?.wardrobe.eyeStyle).toBe('star_eyes');
+    expect(lb.entries[0].appearance?.weaponSnapshots?.[0]?.evolutionName).toBe('Cluster Charge');
+
+    const repRes = await SELF.fetch(`https://social.test/social/replay/${sub1Data.replayId}`);
+    expect(repRes.status).toBe(200);
+    const rep = (await repRes.json()) as SocialReplayResponse;
+    expect(rep.displayName).toBe('Nathan W.');
+    expect(rep.hasCustomName).toBe(true);
+    expect(rep.hasRecording).toBe(true);
+    expect(rep.appearance?.wardrobe.hat).toBe('wizard_hat');
+
+    const ogRes = await SELF.fetch(`https://social.test/og/${sub1Data.replayId}`);
+    expect(ogRes.status).toBe(200);
+    expect(ogRes.headers.get('Cache-Control')).toContain('max-age=60');
+    const ogSvg = await ogRes.text();
+    expect(ogSvg).toContain('Nathan W.');
+
+    // 8. Legacy rows without appearance_json return appearance: null (never crash)
+    const hubStub = env.SOCIAL_HUB.getByName('global-v1');
+    await runInDurableObject(hubStub, async (_instance: SocialHub, state) => {
+      state.storage.sql.exec(
+        `INSERT INTO runs (
+          replay_id, scope, mode, player_id, seed,
+          dpm, clear_ms, biggest_hit, total_damage, matches, mistakes, stars, victory,
+          build_json, pace_trace_json, has_recording, created_at
+        ) VALUES ('LEG1234', 'adventure:3-1', 'adventure', ?, 1, 500, 40000, 50, 300, 5, 0, 2, 1, '{"fighter":"Panda","weapons":[],"skillNodes":[]}', '[]', 0, 1700000000000)`,
+        player.playerId,
+      );
+    });
+    const legRes = await SELF.fetch('https://social.test/social/replay/LEG1234');
+    expect(legRes.status).toBe(200);
+    const leg = (await legRes.json()) as SocialReplayResponse;
+    expect(leg.displayName).toBe('Nathan W.');
+    expect(leg.appearance).toBeNull();
   });
 });

@@ -1,23 +1,101 @@
 /**
- * Builders extracting compact Social Build Snapshots, Enemy-HP Pace Traces,
- * and minimal deterministic Replay Save Snapshots from Adventure & Summit runs.
+ * Builders extracting compact Social Build Snapshots, Frozen Appearance Snapshots,
+ * Enemy-HP Pace Traces, and minimal deterministic Replay Save Snapshots from
+ * Adventure & Summit runs.
  */
+import { version as APP_VERSION } from '../../package.json';
+import { CURRENT_BALANCE_ERA_ID } from '@/analytics/balanceEras';
+import { getArmoryWeapon } from '@/adventure/data/armory';
+import { getWeaponEvolution } from '@/adventure/data/evolutions';
 import type { AdventureSave, LevelDef, RunState } from '@/adventure/types';
 import { damagePerMinute } from '@/adventure/history';
 import type { FightRecording } from '@/adventure/engine/replay';
 import { createNewSave } from '@/adventure/progress';
+import { resolveRigCharacterId } from '@/rig/mannequin';
+import type { WardrobeLoadout } from '@/rig/types';
+import { WardrobeStorage } from '@/rig/wardrobeStore';
 import type { SpireLastFightSnapshot, SpireRun } from '@/spire/types';
 import {
+  EMPTY_FROZEN_WARDROBE,
   adventureLeaderboardScope,
+  sanitizeFrozenAppearance,
+  sanitizeFrozenWardrobe,
   sanitizePaceTrace,
   summitDailyLeaderboardScope,
   summitStandardLeaderboardScope,
+  type FrozenAppearanceSnapshot,
+  type FrozenWardrobeSnapshot,
+  type FrozenWeaponSnapshot,
   type PaceTracePoint,
   type SocialBuildSnapshot,
   type SocialReplayBundle,
   type SocialRunStats,
+  type SocialWeaponBuildEntry,
   type SubmitRunRequest,
 } from './protocol';
+
+/** Safely read the current equipped wardrobe loadout for a fighter without crashing in headless tests. */
+function readCurrentFighterWardrobe(fighter: string): FrozenWardrobeSnapshot {
+  try {
+    return sanitizeFrozenWardrobe(WardrobeStorage.get(fighter));
+  } catch {
+    return { ...EMPTY_FROZEN_WARDROBE, swatches: {} };
+  }
+}
+
+/**
+ * Captures an immutable appearance snapshot (fighter, rigId, equipped cosmetics/swatches/eyes,
+ * weapon names/icons/evolutions, foe visuals, and app version) at fight completion so future
+ * wardrobe edits or asset updates NEVER mutate historical leaderboard entries or shared replays.
+ */
+export function buildFrozenAppearanceSnapshot(params: {
+  fighter: string;
+  weapons: readonly SocialWeaponBuildEntry[];
+  wardrobe?: WardrobeLoadout | FrozenWardrobeSnapshot | null;
+  foeName?: string;
+  foeIcon?: string;
+  appVersion?: string;
+}): FrozenAppearanceSnapshot {
+  const wardrobe = params.wardrobe
+    ? sanitizeFrozenWardrobe(params.wardrobe)
+    : readCurrentFighterWardrobe(params.fighter);
+  const rigId = resolveRigCharacterId(params.fighter) ?? undefined;
+  const weaponSnapshots: FrozenWeaponSnapshot[] = [];
+  for (const w of params.weapons.slice(0, 12)) {
+    const def = getArmoryWeapon(w.id);
+    const evo = w.evolutionId ? getWeaponEvolution(w.evolutionId) : undefined;
+    weaponSnapshots.push({
+      id: w.id,
+      name: def?.name ?? w.id,
+      ...(def?.icon ? { icon: def.icon } : {}),
+      level: w.level,
+      ...(w.evolutionId ? { evolutionId: w.evolutionId } : {}),
+      ...(evo?.name ? { evolutionName: evo.name } : {}),
+    });
+  }
+
+  return (
+    sanitizeFrozenAppearance(
+      {
+        v: 1,
+        fighter: params.fighter,
+        ...(rigId ? { rigId } : {}),
+        wardrobe,
+        ...(weaponSnapshots.length > 0 ? { weaponSnapshots } : {}),
+        ...(params.foeName ? { foeName: params.foeName } : {}),
+        ...(params.foeIcon ? { foeIcon: params.foeIcon } : {}),
+        appVersion: params.appVersion ?? APP_VERSION,
+      },
+      params.fighter,
+    ) ?? {
+      v: 1,
+      fighter: params.fighter,
+      ...(rigId ? { rigId } : {}),
+      wardrobe,
+      appVersion: params.appVersion ?? APP_VERSION,
+    }
+  );
+}
 
 /** Extract compact enemy-HP% + cumulative damage trace from a completed fight. */
 export function extractPaceTrace(run: RunState): PaceTracePoint[] {
@@ -40,8 +118,15 @@ export function extractPaceTrace(run: RunState): PaceTracePoint[] {
   return sanitizePaceTrace(points);
 }
 
-/** Strip an `AdventureSave` down to the exact build fields needed for deterministic `createRun` / `replayFight`. */
-export function extractReplaySaveSnapshot(save: AdventureSave): Record<string, unknown> {
+/**
+ * Strip an `AdventureSave` down to the exact build fields needed for deterministic
+ * `createRun` / `replayFight`, optionally embedding the frozen cosmetic wardrobe
+ * worn during the fight.
+ */
+export function extractReplaySaveSnapshot(
+  save: AdventureSave,
+  frozenWardrobe?: FrozenWardrobeSnapshot | null,
+): Record<string, unknown> {
   return {
     selectedFighter: save.selectedFighter,
     unlockedFighters: save.unlockedFighters,
@@ -61,7 +146,18 @@ export function extractReplaySaveSnapshot(save: AdventureSave): Record<string, u
     ...(save.consecutiveLosses && Object.keys(save.consecutiveLosses).length > 0
       ? { consecutiveLosses: { ...save.consecutiveLosses } }
       : {}),
+    ...(frozenWardrobe ? { frozenWardrobe } : {}),
   };
+}
+
+/** Extract an embedded frozen wardrobe from a parsed `saveSnapshotJson` object, if present. */
+export function extractFrozenWardrobeFromSaveSnapshot(
+  snapshot?: Record<string, unknown> | null,
+): FrozenWardrobeSnapshot | null {
+  if (!snapshot || typeof snapshot !== 'object') return null;
+  const raw = (snapshot as { frozenWardrobe?: unknown }).frozenWardrobe;
+  if (!raw || typeof raw !== 'object') return null;
+  return sanitizeFrozenWardrobe(raw);
 }
 
 /** Rehydrate a minimal save snapshot into a complete `AdventureSave` safe for `replayFight`. */
@@ -81,11 +177,14 @@ export function buildAdventureSubmitRequest(params: {
   stars: number;
   recording?: FightRecording | null;
   challengedReplayId?: string;
+  wardrobe?: WardrobeLoadout | FrozenWardrobeSnapshot | null;
+  clientRunId?: string;
 }): SubmitRunRequest {
-  const { level, run, save, stars, recording, challengedReplayId } = params;
+  const { level, run, save, stars, recording, challengedReplayId, wardrobe } = params;
   const dpm = Math.round(damagePerMinute(run));
   const clearMs = Math.max(100, Math.round(run.elapsedMs));
   const victory = stars > 0;
+  const seed = recording?.seed ?? run.rng;
   const weapons = run.weapons.map(w => ({
     id: w.id,
     level: run.weaponBuilds?.[w.id]?.level ?? 1,
@@ -104,6 +203,15 @@ export function buildAdventureSubmitRequest(params: {
     stars,
   };
 
+  const appearance = buildFrozenAppearanceSnapshot({
+    fighter: run.fighter,
+    weapons,
+    wardrobe,
+    foeName: run.foeName,
+    foeIcon: run.foeIcon,
+    appVersion: APP_VERSION,
+  });
+
   const stats: SocialRunStats = {
     dpm,
     clearMs,
@@ -119,18 +227,26 @@ export function buildAdventureSubmitRequest(params: {
   if (recording) {
     replayBundle = {
       recordingJson: JSON.stringify(recording),
-      saveSnapshotJson: JSON.stringify(extractReplaySaveSnapshot(save)),
+      saveSnapshotJson: JSON.stringify(extractReplaySaveSnapshot(save, appearance.wardrobe)),
     };
   }
+
+  const clientRunId =
+    params.clientRunId ??
+    `adv:${level.id}:${seed}:${clearMs}:${Math.round(run.totalDamage)}:${run.matches}`;
 
   return {
     scope: adventureLeaderboardScope(level.id),
     mode: 'adventure',
-    seed: recording?.seed ?? run.rng,
+    seed,
     stats,
     build,
+    appearance,
     paceTrace: extractPaceTrace(run),
     replayBundle,
+    clientRunId,
+    appVersion: APP_VERSION,
+    balanceEra: CURRENT_BALANCE_ERA_ID,
     ...(challengedReplayId ? { challengedReplayId } : {}),
   };
 }
@@ -140,8 +256,10 @@ export function buildSummitSubmitRequest(params: {
   victory: boolean;
   lastFight: SpireLastFightSnapshot | null;
   challengedReplayId?: string;
+  wardrobe?: WardrobeLoadout | FrozenWardrobeSnapshot | null;
+  clientRunId?: string;
 }): SubmitRunRequest {
-  const { spireRun, victory, lastFight, challengedReplayId } = params;
+  const { spireRun, victory, lastFight, challengedReplayId, wardrobe } = params;
   const scope =
     spireRun.isDaily && spireRun.dailyDate
       ? summitDailyLeaderboardScope(spireRun.dailyDate)
@@ -179,6 +297,15 @@ export function buildSummitSubmitRequest(params: {
     ...(lastRunState?.foeIcon ? { foeIcon: lastRunState.foeIcon } : {}),
   };
 
+  const appearance = buildFrozenAppearanceSnapshot({
+    fighter: spireRun.fighter,
+    weapons,
+    wardrobe,
+    foeName: lastRunState?.foeName,
+    foeIcon: lastRunState?.foeIcon,
+    appVersion: APP_VERSION,
+  });
+
   const stats: SocialRunStats = {
     dpm,
     clearMs,
@@ -198,7 +325,11 @@ export function buildSummitSubmitRequest(params: {
     replayBundle = {
       recordingJson: JSON.stringify(lastFight.recording),
       ...(lastFight.saveSnapshot
-        ? { saveSnapshotJson: JSON.stringify(extractReplaySaveSnapshot(lastFight.saveSnapshot)) }
+        ? {
+            saveSnapshotJson: JSON.stringify(
+              extractReplaySaveSnapshot(lastFight.saveSnapshot, appearance.wardrobe),
+            ),
+          }
         : {}),
       ...(lastFight.level
         ? { levelSnapshotJson: JSON.stringify(lastFight.level) }
@@ -206,14 +337,21 @@ export function buildSummitSubmitRequest(params: {
     };
   }
 
+  const clientRunId =
+    params.clientRunId ?? `sum:${scope}:${spireRun.id}:${victory ? 'win' : 'loss'}`;
+
   return {
     scope,
     mode: 'summit',
     seed: spireRun.seed,
     stats,
     build,
+    appearance,
     paceTrace,
     replayBundle,
+    clientRunId,
+    appVersion: APP_VERSION,
+    balanceEra: CURRENT_BALANCE_ERA_ID,
     ...(challengedReplayId ? { challengedReplayId } : {}),
   };
 }

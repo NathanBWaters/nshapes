@@ -3,6 +3,7 @@ import { SELF, runInDurableObject } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
 import type {
   CoopClientMessage,
+  CoopRoomSnapshot,
   CoopServerMessage,
 } from '../../../src/coop/protocol';
 import type {
@@ -32,6 +33,10 @@ interface TestWsClient {
     timeoutMs?: number,
   ): Promise<CoopServerMessage>;
   close(): void;
+}
+
+async function getSnap(stub: DurableObjectStub<CoopRoom>): Promise<CoopRoomSnapshot | null> {
+  return (await stub.getRoomSnapshot()) as unknown as CoopRoomSnapshot | null;
 }
 
 async function createRoomViaHttp(): Promise<{ code: string; wsPath: string }> {
@@ -174,7 +179,7 @@ describe('CoopRoom & Worker regression fixes', () => {
     await new Promise(resolve => setTimeout(resolve, 40));
 
     const stub = env.COOP_ROOM.getByName(code);
-    const snap = await stub.getRoomSnapshot();
+    const snap = await getSnap(stub);
     expect(snap?.fight).toBeTruthy();
     expect(snap!.fight!.serverNow).toBeGreaterThan(snap!.fight!.startedAt);
     expect(snap!.fight!.timerUpdatedAt).toBe(snap!.fight!.serverNow);
@@ -204,7 +209,7 @@ describe('CoopRoom & Worker regression fixes', () => {
 
     const reinit = await stub.initRoom(code);
     expect(reinit.initialized).toBe(true);
-    const snap = await stub.getRoomSnapshot();
+    const snap = await getSnap(stub);
     expect(snap?.phase).toBe('lobby');
     expect(snap?.ascension).toBe(0);
     expect(snap?.act).toBe(1);
@@ -293,7 +298,7 @@ describe('CoopRoom & Worker regression fixes', () => {
     });
     const stub = env.COOP_ROOM.getByName(code);
     await new Promise(resolve => setTimeout(resolve, 25));
-    const snapHighHp = await stub.getRoomSnapshot();
+    const snapHighHp = await getSnap(stub);
     const hostInfo = snapHighHp?.players.find(p => p.playerId === 'p_host');
     expect(hostInfo?.maxHearts).toBe(42);
     expect(hostInfo?.hearts).toBe(38);

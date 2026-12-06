@@ -5,6 +5,7 @@ import {
 } from '../../../src/coop/protocol';
 import type {
   PairFriendRequest,
+  PatchProfileRequest,
   SubmitRunRequest,
   UpsertProfileRequest,
 } from '../../../src/social/protocol';
@@ -121,12 +122,36 @@ export default {
       const socialHub = env.SOCIAL_HUB.getByName(SOCIAL_HUB_INSTANCE_NAME);
       const token = extractBearerToken(request);
 
+      if (request.method === 'GET' && path === '/social/profile') {
+        const res = await socialHub.getProfile(token);
+        if (!res.ok) return jsonResponse({ error: res.error }, res.status);
+        return jsonResponse({ profile: res.profile });
+      }
+
       if (request.method === 'POST' && path === '/social/profile') {
         const body = await parseJsonBody<UpsertProfileRequest>(request);
         if (!body) return jsonResponse({ error: 'Invalid JSON body.' }, 400);
         const res = await socialHub.upsertProfile(body, token);
-        if (!res.ok) return jsonResponse({ error: res.error }, res.status);
+        if (!res.ok) {
+          return jsonResponse(
+            { error: res.error, ...(res.reason ? { reason: res.reason } : {}) },
+            res.status,
+          );
+        }
         return jsonResponse({ profile: res.profile, created: res.created }, res.created ? 201 : 200);
+      }
+
+      if (request.method === 'PATCH' && path === '/social/profile') {
+        const body = await parseJsonBody<PatchProfileRequest>(request);
+        if (!body) return jsonResponse({ error: 'Invalid JSON body.' }, 400);
+        const res = await socialHub.patchProfile(body, token);
+        if (!res.ok) {
+          return jsonResponse(
+            { error: res.error, ...(res.reason ? { reason: res.reason } : {}) },
+            res.status,
+          );
+        }
+        return jsonResponse({ profile: res.profile });
       }
 
       if (request.method === 'GET' && path === '/social/friends') {
@@ -159,7 +184,7 @@ export default {
         if (!body) return jsonResponse({ error: 'Invalid JSON body.' }, 400);
         const res = await socialHub.submitRun(body, token);
         if (!res.ok) return jsonResponse({ error: res.error }, res.status);
-        return jsonResponse(res.data, 201);
+        return jsonResponse(res.data, res.deduped ? 200 : 201);
       }
 
       if (request.method === 'GET' && path === '/social/leaderboard') {
@@ -254,7 +279,7 @@ export default {
             status: 200,
             headers: {
               'Content-Type': 'image/svg+xml; charset=utf-8',
-              'Cache-Control': 'public, max-age=3600',
+              'Cache-Control': 'public, max-age=60',
             },
           }),
         );
@@ -271,7 +296,7 @@ export default {
             status: 200,
             headers: {
               'Content-Type': 'text/html; charset=utf-8',
-              'Cache-Control': 'public, max-age=300',
+              'Cache-Control': 'public, max-age=60',
             },
           }),
         );

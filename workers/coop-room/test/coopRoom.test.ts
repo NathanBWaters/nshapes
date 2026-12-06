@@ -12,6 +12,7 @@ import {
   COOP_REVIVE_HEARTS,
   isStrictRoomCode,
   type CoopClientMessage,
+  type CoopRoomSnapshot,
   type CoopServerMessage,
 } from '../../../src/coop/protocol';
 import type { CoopRoom } from '../src/coopRoom';
@@ -30,6 +31,10 @@ interface TestWsClient {
     timeoutMs?: number,
   ): Promise<CoopServerMessage>;
   close(): void;
+}
+
+async function getSnap(stub: DurableObjectStub<CoopRoom>): Promise<CoopRoomSnapshot | null> {
+  return (await stub.getRoomSnapshot()) as unknown as CoopRoomSnapshot | null;
 }
 
 async function createRoomViaHttp(): Promise<{ code: string; wsPath: string }> {
@@ -217,7 +222,7 @@ describe('Cloudflare Worker HTTP routes & room creation', () => {
     expect(created.wsPath).toBe(`/room/${created.code}/ws`);
 
     const stub = env.COOP_ROOM.getByName(created.code);
-    const snap = await stub.getRoomSnapshot();
+    const snap = await getSnap(stub);
     expect(snap?.code).toBe(created.code);
     expect(snap?.phase).toBe('lobby');
   });
@@ -317,7 +322,7 @@ describe('CoopRoom lobby, join limits, map voting, and phase barriers', () => {
       m => m.type === 'ERROR' && m.code === 'INVALID_PHASE',
     );
     expect(lockedErr.type).toBe('ERROR');
-    const lockedSnap = await env.COOP_ROOM.getByName(code).getRoomSnapshot();
+    const lockedSnap = await getSnap(env.COOP_ROOM.getByName(code));
     expect(lockedSnap?.phase).toBe('preview');
     expect(lockedSnap?.currentNodeId).toBe('r1-c0');
 
@@ -371,7 +376,7 @@ describe('CoopRoom authoritative combat, cross-parry, fairness stall, synergy, G
     );
     expect(ended.type).toBe('FIGHT_ENDED');
     const stub = env.COOP_ROOM.getByName(code);
-    const snap = await stub.getRoomSnapshot();
+    const snap = await getSnap(stub);
     expect(snap?.fight?.endedAt).toBeGreaterThan(0);
     expect(snap?.fight?.damageTimeline?.length).toBeGreaterThanOrEqual(2);
 
@@ -424,7 +429,7 @@ describe('CoopRoom authoritative combat, cross-parry, fairness stall, synergy, G
     }
 
     const stub = env.COOP_ROOM.getByName(code);
-    const snap = await stub.getRoomSnapshot();
+    const snap = await getSnap(stub);
     expect(snap?.fight?.parryByPlayer?.p_host).toBe('windup');
     expect(snap?.fight?.parryByPlayer?.p_guest).toBe('staggered');
 
@@ -465,7 +470,7 @@ describe('CoopRoom authoritative combat, cross-parry, fairness stall, synergy, G
     await guest.waitFor(m => m.type === 'PARRY_SYNC' && m.parryPhase === 'staggered');
 
     const stub = env.COOP_ROOM.getByName(code);
-    const midSnap = await stub.getRoomSnapshot();
+    const midSnap = await getSnap(stub);
     const guestMid = midSnap?.players.find(p => p.playerId === 'p_guest');
     expect(guestMid?.caged).toBe(true);
     expect(guestMid?.hearts).toBe(0);
@@ -483,7 +488,7 @@ describe('CoopRoom authoritative combat, cross-parry, fairness stall, synergy, G
     expect(COOP_REVIVE_HEARTS).toBe(1);
     await host.waitFor(m => m.type === 'FIGHT_ENDED' && m.outcome === 'victory' && m.nextPhase === 'reward');
 
-    const postWinSnap = await stub.getRoomSnapshot();
+    const postWinSnap = await getSnap(stub);
     const guestAfterWin = postWinSnap?.players.find(p => p.playerId === 'p_guest');
     expect(guestAfterWin?.caged).toBe(false);
     expect(guestAfterWin?.hearts).toBe(1);
@@ -611,7 +616,7 @@ describe('CoopRoom reconnect SNAPSHOT resilience & SQLite alarm cleanup', () => 
     // Running alarm while sockets are connected preserves room state and reschedules
     const ranWhileActive = await runDurableObjectAlarm(stub);
     expect(ranWhileActive).toBe(true);
-    expect((await stub.getRoomSnapshot())?.fight?.bossHp).toBe(280);
+    expect((await getSnap(stub))?.fight?.bossHp).toBe(280);
 
     // Close all sockets -> wait briefly for close handlers -> run inactivity alarm -> room wiped cleanly
     host.close();
@@ -620,7 +625,7 @@ describe('CoopRoom reconnect SNAPSHOT resilience & SQLite alarm cleanup', () => 
 
     const ranAfterIdle = await runDurableObjectAlarm(stub);
     expect(ranAfterIdle).toBe(true);
-    expect(await stub.getRoomSnapshot()).toBeNull();
+    expect(await getSnap(stub)).toBeNull();
   });
 
   it('handles ping/pong heartbeat, fight timeout defeat, and host-confirmed map vote + cancel preview', async () => {
@@ -662,7 +667,7 @@ describe('CoopRoom reconnect SNAPSHOT resilience & SQLite alarm cleanup', () => 
     host.send({ type: 'CANCEL_PREVIEW' });
     const previewLocked = await host.waitFor(m => m.type === 'ERROR' && m.code === 'INVALID_PHASE');
     expect(previewLocked.type).toBe('ERROR');
-    expect((await env.COOP_ROOM.getByName(code).getRoomSnapshot())?.phase).toBe('preview');
+    expect((await getSnap(env.COOP_ROOM.getByName(code)))?.phase).toBe('preview');
 
     // Both ready in preview -> advances to fight, then direct fight + timeout defeat
     host.send({ type: 'PHASE_READY', ready: true });
@@ -683,7 +688,7 @@ describe('CoopRoom reconnect SNAPSHOT resilience & SQLite alarm cleanup', () => 
     host.send({ type: 'FIGHT_TIMEOUT' });
     const timeSync = await host.waitFor(m => m.type === 'TIME_SYNC' && m.timerRemainingMs > 0);
     expect(timeSync.type).toBe('TIME_SYNC');
-    expect((await env.COOP_ROOM.getByName(code).getRoomSnapshot())?.phase).toBe('fight');
+    expect((await getSnap(env.COOP_ROOM.getByName(code)))?.phase).toBe('fight');
 
     // Once remaining timer reaches 0 via TIME_DELTA, server authoritatively ends the fight as timeout defeat
     host.send({ type: 'TIME_DELTA', deltaSec: -20 });
@@ -781,7 +786,7 @@ describe('CoopRoom reconnect SNAPSHOT resilience & SQLite alarm cleanup', () => 
 
       // Delayed duplicate START_FIGHT after KO must NOT revert room back to 'fight'
       guest.send({ type: 'START_FIGHT', fightId: `f-${act}-${floor}`, nodeId, foeName: `Foe ${act}-${floor}`, bossMaxHp });
-      const postDup = await stub.getRoomSnapshot();
+      const postDup = await getSnap(stub);
       expect(postDup?.phase).toBe('reward');
 
       // Continue barrier out of reward
@@ -827,7 +832,7 @@ describe('CoopRoom reconnect SNAPSHOT resilience & SQLite alarm cleanup', () => 
     await visitNonCombatNode('a1-r5-c1', 'shop', 6);
     await playCombatNode('a1-r6-c1', 'boss', 1380, 1, 7, 'map', 2);
 
-    const act2Snap = await stub.getRoomSnapshot();
+    const act2Snap = await getSnap(stub);
     expect(act2Snap?.act).toBe(2);
     expect(act2Snap?.currentNodeId).toBeNull();
     expect(act2Snap?.fight).toBeNull();
@@ -837,7 +842,7 @@ describe('CoopRoom reconnect SNAPSHOT resilience & SQLite alarm cleanup', () => 
     await visitNonCombatNode('a2-r3-c0', 'treasure', 9);
     await playCombatNode('a2-r6-c1', 'boss', 2940, 2, 10, 'map', 3);
 
-    const act3Snap = await stub.getRoomSnapshot();
+    const act3Snap = await getSnap(stub);
     expect(act3Snap?.act).toBe(3);
     expect(act3Snap?.currentNodeId).toBeNull();
     expect(act3Snap?.fight).toBeNull();
@@ -846,7 +851,7 @@ describe('CoopRoom reconnect SNAPSHOT resilience & SQLite alarm cleanup', () => 
     await playCombatNode('a3-r0-c0', 'skirmish', 1960, 3, 11, 'map', 3);
     await playCombatNode('a3-r6-c1', 'boss', 5163, 3, 12, 'victory', 3);
 
-    const finalSnap = await stub.getRoomSnapshot();
+    const finalSnap = await getSnap(stub);
     expect(finalSnap?.phase).toBe('victory');
     expect(allErrors()).toEqual([]);
 
@@ -923,7 +928,7 @@ describe('CoopRoom reconnect SNAPSHOT resilience & SQLite alarm cleanup', () => 
     p3.send({ type: 'PARRY_REPORT', kind: 'parry', staggerMs: 4000 });
     await p3ParryP;
     const stub4 = env.COOP_ROOM.getByName(code);
-    const snap4Mid = await stub4.getRoomSnapshot();
+    const snap4Mid = await getSnap(stub4);
     expect(snap4Mid?.phase).toBe('fight');
     expect(snap4Mid?.players.find(p => p.playerId === 'p2')?.caged).toBe(true);
 
@@ -993,7 +998,7 @@ describe('CoopRoom reconnect SNAPSHOT resilience & SQLite alarm cleanup', () => 
     p2.send({ type: 'PARRY_REPORT', kind: 'windup_expired', durationMs: 8000 });
     const stub = env.COOP_ROOM.getByName(code);
     await new Promise(resolve => setTimeout(resolve, 30));
-    const snap = await stub.getRoomSnapshot();
+    const snap = await getSnap(stub);
     expect(snap?.fight?.parryByPlayer?.p4).toBe('staggered');
     expect(snap?.fight?.parryByPlayer?.p2).toBe('calm');
 
@@ -1033,7 +1038,7 @@ describe('CoopRoom reconnect SNAPSHOT resilience & SQLite alarm cleanup', () => 
     p2.send({ type: 'PLAYER_HEART_UPDATE', hearts: 0, maxHearts: 5 });
     await p1.waitFor(m => m.type === 'PLAYER_PRESENCE' && m.player.playerId === 'p2' && m.player.caged);
     const stub = env.COOP_ROOM.getByName(code);
-    expect((await stub.getRoomSnapshot())?.phase).toBe('fight');
+    expect((await getSnap(stub))?.phase).toBe('fight');
 
     // Rejoin p3 & finish fight cleanly into reward barrier
     const p3b = await connectClient(code, 'p3', 'Penguin', { fighter: 'Emperor Penguin' });
@@ -1221,7 +1226,7 @@ describe('CoopRoom reconnect SNAPSHOT resilience & SQLite alarm cleanup', () => 
       lockedChallenges: [{ id: 'rerolled', label: 'Easier reroll' }],
     });
     const stub = env.COOP_ROOM.getByName(code);
-    const afterAttempt = await stub.getRoomSnapshot();
+    const afterAttempt = await getSnap(stub);
     expect(afterAttempt?.lockedNodeChallenges?.['p_ash:a1-r5-c1']).toEqual(originalChallenges);
 
     // Ash clicks Ready after rejoining -> Jared clicks Ready -> cleanly advances to map!
@@ -1256,7 +1261,7 @@ describe('CoopRoom reconnect SNAPSHOT resilience & SQLite alarm cleanup', () => 
     );
     expect(reconciled.type).toBe('SNAPSHOT');
 
-    const snap = await env.COOP_ROOM.getByName(code).getRoomSnapshot();
+    const snap = await getSnap(env.COOP_ROOM.getByName(code));
     expect(snap?.phase).toBe('reward');
     expect(snap?.fight?.outcome).toBe('victory');
     expect(snap?.phaseReady.p_host).toBeFalsy();
@@ -1300,7 +1305,7 @@ describe('CoopRoom reconnect SNAPSHOT resilience & SQLite alarm cleanup', () => 
     });
     const errMsg = await intruder.waitFor(m => m.type === 'ERROR' && m.code === 'INVALID_PHASE');
     expect(errMsg.type).toBe('ERROR');
-    const snapAfterIntruder = await env.COOP_ROOM.getByName(code).getRoomSnapshot();
+    const snapAfterIntruder = await getSnap(env.COOP_ROOM.getByName(code));
     expect(snapAfterIntruder?.players).toHaveLength(2);
     intruder.close();
 
@@ -1365,7 +1370,7 @@ describe('CoopRoom reconnect SNAPSHOT resilience & SQLite alarm cleanup', () => 
     // Bug #7: PARRY_REPORT alone MUST NOT increment synergy.parries; SYNERGY_DELTA is single source!
     p1.send({ type: 'PARRY_REPORT', kind: 'parry' });
     await p2.waitFor(m => m.type === 'PARRY_SYNC' && m.fromPlayerId === 'p1' && m.kind === 'parry');
-    const afterParryOnly = await env.COOP_ROOM.getByName(code).getRoomSnapshot();
+    const afterParryOnly = await getSnap(env.COOP_ROOM.getByName(code));
     expect(afterParryOnly?.fight?.totalParries).toBe(1);
     expect(afterParryOnly?.fight?.synergy.parries).toBe(0);
     p1.send({ type: 'SYNERGY_DELTA', deltas: { parries: 1 } });
@@ -1398,7 +1403,7 @@ describe('CoopRoom reconnect SNAPSHOT resilience & SQLite alarm cleanup', () => 
         m.snapshot.fight?.outcome === 'victory',
     );
     expect(reconciledWin.type).toBe('SNAPSHOT');
-    expect((await env.COOP_ROOM.getByName(code).getRoomSnapshot())?.phase).toBe('reward');
+    expect((await getSnap(env.COOP_ROOM.getByName(code)))?.phase).toBe('reward');
 
     p1.close();
     p2.close();
