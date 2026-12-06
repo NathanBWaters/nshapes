@@ -26,6 +26,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { Svg, Circle, G, Line, Path, Polygon, Rect as SvgRect } from 'react-native-svg';
 import Card from '@/components/Card';
+import type { IconName } from '@/components/Icon';
 import type { Card as CardType } from '@/types';
 import { RADIUS } from '@/utils/colors';
 import { ACCESSIBLE, EASE } from '@/utils/motion';
@@ -39,10 +40,20 @@ import {
   type DestructionOverlayKind,
   type DestructionStyleSpec,
 } from './destructionStyles';
+import { WeaponIconStamp } from './WeaponIconStamp';
 
 const DEFAULT_INK = '#161412';
 const WHITE_HOT = '#FFFDF5';
 const noop = () => {};
+
+/**
+ * Normalized share of `DopamineCardDestruction` spent in Act 1 anticipation tremble
+ * while `<WeaponIconStamp>` pops in & holds clearly on the card before transforming
+ * into the physical break & particle explosion across `0.34..1.0`.
+ */
+export const ICON_STAMP_BREAK_SHIFT_T = 0.34;
+/** Target duration (ms) of the embedded Act 1 `<WeaponIconStamp>` inside card destruction. */
+export const CARD_ICON_STAMP_MS = 85;
 
 export interface DopamineCardDestructionProps {
   rect: Rect;
@@ -52,6 +63,8 @@ export interface DopamineCardDestructionProps {
   secondaryColor: string;
   coreColor: string;
   inkColor?: string;
+  /** Optional weapon icon stamped over the card in Act 1 before physical destruction erupts. */
+  icon?: IconName;
   ms: number;
   broken: boolean;
   reduced?: boolean;
@@ -94,6 +107,53 @@ const easeOutBack = (u: number): number => {
   const c = clamp01(u) - 1;
   const s = 1.70158;
   return 1 + c * c * ((s + 1) * c + s);
+};
+
+/**
+ * Maps raw destruction progress `raw ∈ [0..1]` into shifted Act 2 break progress
+ * `t ∈ [0..1]` so Act 1 (`0..shiftStartT`) holds intact while `<WeaponIconStamp>`
+ * stamps onto the card, then Act 2 violently breaks across `shiftStartT..1.0`.
+ */
+export const mapBreakProgress = (raw: number, shiftStartT: number): number => {
+  'worklet';
+  if (shiftStartT <= 0) return clamp01(raw);
+  if (raw <= shiftStartT) return 0;
+  return clamp01((raw - shiftStartT) / (1 - shiftStartT));
+};
+
+export const evalAnticipationTrembleX = (raw: number, shiftStartT: number): number => {
+  'worklet';
+  if (shiftStartT <= 0 || raw <= 0 || raw >= shiftStartT) return 0;
+  const u = raw / shiftStartT;
+  return Math.sin(u * Math.PI * 4) * 3.2 * (1 - 0.15 * u);
+};
+
+export const evalAnticipationTrembleY = (raw: number, shiftStartT: number): number => {
+  'worklet';
+  if (shiftStartT <= 0 || raw <= 0 || raw >= shiftStartT) return 0;
+  const u = raw / shiftStartT;
+  return Math.sin(u * Math.PI * 2) * 1.4;
+};
+
+export const evalAnticipationScaleX = (raw: number, shiftStartT: number): number => {
+  'worklet';
+  if (shiftStartT <= 0 || raw <= 0 || raw >= shiftStartT) return 1;
+  const u = raw / shiftStartT;
+  return 1 + 0.045 * Math.sin(u * Math.PI);
+};
+
+export const evalAnticipationScaleY = (raw: number, shiftStartT: number): number => {
+  'worklet';
+  if (shiftStartT <= 0 || raw <= 0 || raw >= shiftStartT) return 1;
+  const u = raw / shiftStartT;
+  return 1 - 0.035 * Math.sin(u * Math.PI);
+};
+
+export const evalAnticipationRotateDeg = (raw: number, shiftStartT: number): number => {
+  'worklet';
+  if (shiftStartT <= 0 || raw <= 0 || raw >= shiftStartT) return 0;
+  const u = raw / shiftStartT;
+  return Math.sin(u * Math.PI * 4) * 2.4;
 };
 
 /* -------------------------------------------------------------------------- */
@@ -531,6 +591,7 @@ const ReducedDestruction: React.FC<{
 
 const SplitHalvesDestruction: React.FC<{
   p: SharedValue<number>;
+  shiftStartT: number;
   spec: DestructionStyleSpec;
   ghostCard: CardType;
   w: number;
@@ -539,7 +600,7 @@ const SplitHalvesDestruction: React.FC<{
   secondaryColor: string;
   coreColor: string;
   inkColor: string;
-}> = ({ p, spec, ghostCard, w, h, primaryColor, secondaryColor, coreColor, inkColor }) => {
+}> = ({ p, shiftStartT, spec, ghostCard, w, h, primaryColor, secondaryColor, coreColor, inkColor }) => {
   const cx = w / 2;
   const cy = h / 2;
   const radius = Math.ceil(Math.hypot(w, h) / 2) + 4;
@@ -568,7 +629,7 @@ const SplitHalvesDestruction: React.FC<{
   const halfASignY = -1;
 
   const halfAStyle = useAnimatedStyle(() => {
-    const t = p.value;
+    const t = mapBreakProgress(p.value, shiftStartT);
     const opacity = t <= fadeStart ? 1 : lerp(1, 0, easeInCubic(ramp(t, fadeStart, 1)));
     if (isPinata && t < splitStart) {
       // Disney balloon squash-inflate anticipation before splitting!
@@ -601,7 +662,7 @@ const SplitHalvesDestruction: React.FC<{
   });
 
   const halfBStyle = useAnimatedStyle(() => {
-    const t = p.value;
+    const t = mapBreakProgress(p.value, shiftStartT);
     const opacity = t <= fadeStart ? 1 : lerp(1, 0, easeInCubic(ramp(t, fadeStart, 1)));
     if (isPinata && t < splitStart) {
       const u = easeOutCubic(ramp(t, 0, splitStart));
@@ -633,7 +694,13 @@ const SplitHalvesDestruction: React.FC<{
   });
 
   const overlayStyle = useAnimatedStyle(() => {
-    const t = p.value;
+    const t = mapBreakProgress(p.value, shiftStartT);
+    if (shiftStartT > 0 && t <= 0) {
+      return {
+        opacity: 0,
+        transform: [{ scale: ovStart }],
+      };
+    }
     if (isPinata) {
       // Candy burst pops at the exact end of balloon swell
       const popU = easeOutBack(ramp(t, splitStart - 0.04, 0.72));
@@ -733,6 +800,7 @@ const SplitHalvesDestruction: React.FC<{
 
 const QuadShatterDestruction: React.FC<{
   p: SharedValue<number>;
+  shiftStartT: number;
   spec: DestructionStyleSpec;
   ghostCard: CardType;
   w: number;
@@ -741,7 +809,7 @@ const QuadShatterDestruction: React.FC<{
   secondaryColor: string;
   coreColor: string;
   inkColor: string;
-}> = ({ p, spec, ghostCard, w, h, primaryColor, secondaryColor, coreColor, inkColor }) => {
+}> = ({ p, shiftStartT, spec, ghostCard, w, h, primaryColor, secondaryColor, coreColor, inkColor }) => {
   const hw = w / 2;
   const hh = h / 2;
   const splitStart = spec.timings.splitStartT;
@@ -758,7 +826,7 @@ const QuadShatterDestruction: React.FC<{
   const isFrost = spec.id === 'frost-shatter';
 
   const q0Style = useAnimatedStyle(() => {
-    const t = p.value;
+    const t = mapBreakProgress(p.value, shiftStartT);
     const opacity = t <= fadeStart ? 1 : lerp(1, 0, easeInCubic(ramp(t, fadeStart, 1)));
     const u = easeOutCubic(ramp(t, splitStart, 1));
     const scale = t < splitStart ? lerp(1, antS, ramp(t, 0, splitStart)) : lerp(antS, endS, u);
@@ -769,7 +837,7 @@ const QuadShatterDestruction: React.FC<{
   });
 
   const q1Style = useAnimatedStyle(() => {
-    const t = p.value;
+    const t = mapBreakProgress(p.value, shiftStartT);
     const opacity = t <= fadeStart ? 1 : lerp(1, 0, easeInCubic(ramp(t, fadeStart, 1)));
     const u = easeOutCubic(ramp(t, splitStart, 1));
     const scale = t < splitStart ? lerp(1, antS, ramp(t, 0, splitStart)) : lerp(antS, endS, u);
@@ -780,7 +848,7 @@ const QuadShatterDestruction: React.FC<{
   });
 
   const q2Style = useAnimatedStyle(() => {
-    const t = p.value;
+    const t = mapBreakProgress(p.value, shiftStartT);
     const opacity = t <= fadeStart ? 1 : lerp(1, 0, easeInCubic(ramp(t, fadeStart, 1)));
     const u = easeOutCubic(ramp(t, splitStart, 1));
     const scale = t < splitStart ? lerp(1, antS, ramp(t, 0, splitStart)) : lerp(antS, endS, u);
@@ -791,7 +859,7 @@ const QuadShatterDestruction: React.FC<{
   });
 
   const q3Style = useAnimatedStyle(() => {
-    const t = p.value;
+    const t = mapBreakProgress(p.value, shiftStartT);
     const opacity = t <= fadeStart ? 1 : lerp(1, 0, easeInCubic(ramp(t, fadeStart, 1)));
     const u = easeOutCubic(ramp(t, splitStart, 1));
     const scale = t < splitStart ? lerp(1, antS, ramp(t, 0, splitStart)) : lerp(antS, endS, u);
@@ -801,8 +869,18 @@ const QuadShatterDestruction: React.FC<{
     };
   });
 
+  const tintActiveStyle = useAnimatedStyle(() => ({
+    opacity: shiftStartT > 0 && p.value <= shiftStartT ? 0 : 1,
+  }));
+
   const overlayStyle = useAnimatedStyle(() => {
-    const t = p.value;
+    const t = mapBreakProgress(p.value, shiftStartT);
+    if (shiftStartT > 0 && t <= 0) {
+      return {
+        opacity: 0,
+        transform: [{ scale: ovStart }, { rotate: '0deg' }],
+      };
+    }
     const u = easeOutCubic(ramp(t, 0, 0.72));
     const opacity = t <= overlayFade ? 1 : lerp(1, 0, easeInCubic(ramp(t, overlayFade, 0.96)));
     return {
@@ -824,7 +902,7 @@ const QuadShatterDestruction: React.FC<{
         <View pointerEvents="none" style={{ position: 'absolute', left: 0, top: 0, width: w, height: h }}>
           <Card card={ghostCard} onClick={noop} disabled={false} effects={false} isPaused />
         </View>
-        <View pointerEvents="none" style={[st.absFill, { backgroundColor: shardTint }]} />
+        <Animated.View pointerEvents="none" style={[st.absFill, { backgroundColor: shardTint }, tintActiveStyle]} />
       </Animated.View>
 
       {/* TR Quadrant */}
@@ -835,7 +913,7 @@ const QuadShatterDestruction: React.FC<{
         <View pointerEvents="none" style={{ position: 'absolute', left: -hw, top: 0, width: w, height: h }}>
           <Card card={ghostCard} onClick={noop} disabled={false} effects={false} isPaused />
         </View>
-        <View pointerEvents="none" style={[st.absFill, { backgroundColor: shardTint }]} />
+        <Animated.View pointerEvents="none" style={[st.absFill, { backgroundColor: shardTint }, tintActiveStyle]} />
       </Animated.View>
 
       {/* BL Quadrant */}
@@ -846,7 +924,7 @@ const QuadShatterDestruction: React.FC<{
         <View pointerEvents="none" style={{ position: 'absolute', left: 0, top: -hh, width: w, height: h }}>
           <Card card={ghostCard} onClick={noop} disabled={false} effects={false} isPaused />
         </View>
-        <View pointerEvents="none" style={[st.absFill, { backgroundColor: shardTint }]} />
+        <Animated.View pointerEvents="none" style={[st.absFill, { backgroundColor: shardTint }, tintActiveStyle]} />
       </Animated.View>
 
       {/* BR Quadrant */}
@@ -857,7 +935,7 @@ const QuadShatterDestruction: React.FC<{
         <View pointerEvents="none" style={{ position: 'absolute', left: -hw, top: -hh, width: w, height: h }}>
           <Card card={ghostCard} onClick={noop} disabled={false} effects={false} isPaused />
         </View>
-        <View pointerEvents="none" style={[st.absFill, { backgroundColor: shardTint }]} />
+        <Animated.View pointerEvents="none" style={[st.absFill, { backgroundColor: shardTint }, tintActiveStyle]} />
       </Animated.View>
 
       {/* Radial fracture star (`shatter-blast`) or hexagonal ice crystal web (`frost-shatter`) */}
@@ -882,6 +960,7 @@ const QuadShatterDestruction: React.FC<{
 
 const ScanlineBandsDestruction: React.FC<{
   p: SharedValue<number>;
+  shiftStartT: number;
   spec: DestructionStyleSpec;
   ghostCard: CardType;
   w: number;
@@ -890,7 +969,7 @@ const ScanlineBandsDestruction: React.FC<{
   secondaryColor: string;
   coreColor: string;
   inkColor: string;
-}> = ({ p, spec, ghostCard, w, h, primaryColor, secondaryColor, coreColor, inkColor }) => {
+}> = ({ p, shiftStartT, spec, ghostCard, w, h, primaryColor, secondaryColor, coreColor, inkColor }) => {
   const h0 = Math.floor(h / 3);
   const h1 = Math.floor(h / 3);
   const h2 = Math.max(1, h - h0 - h1);
@@ -902,7 +981,7 @@ const ScanlineBandsDestruction: React.FC<{
   const overlayFade = spec.timings.overlayFadeT;
 
   const wrapperStyle = useAnimatedStyle(() => {
-    const t = p.value;
+    const t = mapBreakProgress(p.value, shiftStartT);
     const u = easeInCubic(t);
     const opacity = t <= fadeStart ? 1 : lerp(1, 0, ramp(t, fadeStart, 1));
     return {
@@ -915,22 +994,32 @@ const ScanlineBandsDestruction: React.FC<{
   });
 
   const band0Style = useAnimatedStyle(() => {
-    const u = easeOutCubic(p.value);
+    const u = easeOutCubic(mapBreakProgress(p.value, shiftStartT));
     return { transform: [{ translateX: b0 * u }] };
   });
 
   const band1Style = useAnimatedStyle(() => {
-    const u = easeOutCubic(p.value);
+    const u = easeOutCubic(mapBreakProgress(p.value, shiftStartT));
     return { transform: [{ translateX: b1 * u }] };
   });
 
   const band2Style = useAnimatedStyle(() => {
-    const u = easeOutCubic(p.value);
+    const u = easeOutCubic(mapBreakProgress(p.value, shiftStartT));
     return { transform: [{ translateX: b2 * u }] };
   });
 
+  const bandTintStyle = useAnimatedStyle(() => ({
+    opacity: shiftStartT > 0 && p.value <= shiftStartT ? 0 : 1,
+  }));
+
   const laserStyle = useAnimatedStyle(() => {
-    const t = p.value;
+    const t = mapBreakProgress(p.value, shiftStartT);
+    if (shiftStartT > 0 && t <= 0) {
+      return {
+        opacity: 0,
+        transform: [{ scaleX: 0.85 }, { scaleY: 1.15 }],
+      };
+    }
     const opacity = t <= overlayFade ? 1 : lerp(1, 0, easeInCubic(ramp(t, overlayFade, 1)));
     return {
       opacity,
@@ -949,7 +1038,7 @@ const ScanlineBandsDestruction: React.FC<{
           <View pointerEvents="none" style={{ position: 'absolute', left: 0, top: 0, width: w, height: h }}>
             <Card card={ghostCard} onClick={noop} disabled={false} effects={false} isPaused />
           </View>
-          <View pointerEvents="none" style={[st.absFill, { backgroundColor: 'rgba(34, 211, 238, 0.36)' }]} />
+          <Animated.View pointerEvents="none" style={[st.absFill, { backgroundColor: 'rgba(34, 211, 238, 0.36)' }, bandTintStyle]} />
         </Animated.View>
 
         {/* Band 1: White-hot chromatic center slice */}
@@ -957,7 +1046,7 @@ const ScanlineBandsDestruction: React.FC<{
           <View pointerEvents="none" style={{ position: 'absolute', left: 0, top: -h0, width: w, height: h }}>
             <Card card={ghostCard} onClick={noop} disabled={false} effects={false} isPaused />
           </View>
-          <View pointerEvents="none" style={[st.absFill, { backgroundColor: 'rgba(255, 253, 245, 0.48)' }]} />
+          <Animated.View pointerEvents="none" style={[st.absFill, { backgroundColor: 'rgba(255, 253, 245, 0.48)' }, bandTintStyle]} />
         </Animated.View>
 
         {/* Band 2: Magenta RGB chromatic slice */}
@@ -965,7 +1054,7 @@ const ScanlineBandsDestruction: React.FC<{
           <View pointerEvents="none" style={{ position: 'absolute', left: 0, top: -(h0 + h1), width: w, height: h }}>
             <Card card={ghostCard} onClick={noop} disabled={false} effects={false} isPaused />
           </View>
-          <View pointerEvents="none" style={[st.absFill, { backgroundColor: 'rgba(244, 114, 182, 0.36)' }]} />
+          <Animated.View pointerEvents="none" style={[st.absFill, { backgroundColor: 'rgba(244, 114, 182, 0.36)' }, bandTintStyle]} />
         </Animated.View>
       </Animated.View>
 
@@ -991,6 +1080,7 @@ const ScanlineBandsDestruction: React.FC<{
 
 const CoinMintDestruction: React.FC<{
   p: SharedValue<number>;
+  shiftStartT: number;
   spec: DestructionStyleSpec;
   ghostCard: CardType;
   w: number;
@@ -999,14 +1089,14 @@ const CoinMintDestruction: React.FC<{
   secondaryColor: string;
   coreColor: string;
   inkColor: string;
-}> = ({ p, spec, ghostCard, w, h, primaryColor, secondaryColor, coreColor, inkColor }) => {
+}> = ({ p, shiftStartT, spec, ghostCard, w, h, primaryColor, secondaryColor, coreColor, inkColor }) => {
   const flipCross = spec.timings.impactEndT; // 0.28
   const peakT = spec.timings.peakT; // 0.62
   const fadeStart = spec.timings.fadeStartT; // 0.76
   const liftY = spec.motion.endTranslateY; // -20
 
   const cardFlipStyle = useAnimatedStyle(() => {
-    const t = p.value;
+    const t = mapBreakProgress(p.value, shiftStartT);
     // Card flips edge-on from scaleX=1 -> 0.08 across [0..flipCross], then swaps to coin face
     const u = ramp(t, 0, flipCross);
     const sx = lerp(1, 0.08, u);
@@ -1019,7 +1109,7 @@ const CoinMintDestruction: React.FC<{
   });
 
   const coinFaceStyle = useAnimatedStyle(() => {
-    const t = p.value;
+    const t = mapBreakProgress(p.value, shiftStartT);
     if (t < flipCross) {
       return { opacity: 0, transform: [{ translateY: 0 }, { scaleX: 0.08 }, { scaleY: 1 }] };
     }
@@ -1045,7 +1135,8 @@ const CoinMintDestruction: React.FC<{
   });
 
   const goldSheenStyle = useAnimatedStyle(() => {
-    const t = p.value;
+    const t = mapBreakProgress(p.value, shiftStartT);
+    if (shiftStartT > 0 && t <= 0) return { opacity: 0 };
     const opacity = t < flipCross ? lerp(0.1, 0.85, ramp(t, 0, flipCross)) : 0;
     return { opacity };
   });
@@ -1082,6 +1173,7 @@ const CoinMintDestruction: React.FC<{
 
 const EchoRippleDestruction: React.FC<{
   p: SharedValue<number>;
+  shiftStartT: number;
   spec: DestructionStyleSpec;
   ghostCard: CardType;
   w: number;
@@ -1090,12 +1182,12 @@ const EchoRippleDestruction: React.FC<{
   secondaryColor: string;
   coreColor: string;
   inkColor: string;
-}> = ({ p, spec, ghostCard, w, h, primaryColor, secondaryColor, coreColor, inkColor }) => {
+}> = ({ p, shiftStartT, spec, ghostCard, w, h, primaryColor, secondaryColor, coreColor, inkColor }) => {
   const ghost1Max = spec.motion.peakScaleX; // 1.42
   const ghost2Max = spec.motion.peakScaleY; // 1.65
 
   const coreStyle = useAnimatedStyle(() => {
-    const t = p.value;
+    const t = mapBreakProgress(p.value, shiftStartT);
     const opacity = t <= 0.45 ? 1 : lerp(1, 0, easeInCubic(ramp(t, 0.45, 0.86)));
     const scale =
       t <= 0.22
@@ -1108,7 +1200,7 @@ const EchoRippleDestruction: React.FC<{
   });
 
   const echo1Style = useAnimatedStyle(() => {
-    const t = p.value;
+    const t = mapBreakProgress(p.value, shiftStartT);
     const u = easeOutCubic(ramp(t, 0.04, 0.88));
     const opacity =
       t < 0.04
@@ -1123,7 +1215,7 @@ const EchoRippleDestruction: React.FC<{
   });
 
   const echo2Style = useAnimatedStyle(() => {
-    const t = p.value;
+    const t = mapBreakProgress(p.value, shiftStartT);
     const u = easeOutCubic(ramp(t, 0.18, 1));
     const opacity =
       t < 0.18
@@ -1138,7 +1230,10 @@ const EchoRippleDestruction: React.FC<{
   });
 
   const ringStyle = useAnimatedStyle(() => {
-    const t = p.value;
+    const t = mapBreakProgress(p.value, shiftStartT);
+    if (shiftStartT > 0 && t <= 0) {
+      return { opacity: 0, transform: [{ scale: 0.76 }] };
+    }
     const u = easeOutCubic(t);
     const opacity = t <= 0.5 ? lerp(0.85, 1, ramp(t, 0, 0.3)) : lerp(1, 0, ramp(t, 0.5, 1));
     return {
@@ -1195,6 +1290,7 @@ const EchoRippleDestruction: React.FC<{
 
 const SingleBodyDestruction: React.FC<{
   p: SharedValue<number>;
+  shiftStartT: number;
   spec: DestructionStyleSpec;
   ghostCard: CardType;
   w: number;
@@ -1203,7 +1299,7 @@ const SingleBodyDestruction: React.FC<{
   secondaryColor: string;
   coreColor: string;
   inkColor: string;
-}> = ({ p, spec, ghostCard, w, h, primaryColor, secondaryColor, coreColor, inkColor }) => {
+}> = ({ p, shiftStartT, spec, ghostCard, w, h, primaryColor, secondaryColor, coreColor, inkColor }) => {
   const id = spec.id;
   const impactEnd = spec.timings.impactEndT;
   const peakT = spec.timings.peakT;
@@ -1223,7 +1319,7 @@ const SingleBodyDestruction: React.FC<{
   const ovRot = spec.motion.overlayRotateDeg;
 
   const bodyStyle = useAnimatedStyle(() => {
-    const t = p.value;
+    const t = mapBreakProgress(p.value, shiftStartT);
     const opacity = t <= fadeStart ? 1 : lerp(1, 0, easeInCubic(ramp(t, fadeStart, 1)));
 
     if (id === 'sonic-bass') {
@@ -1409,7 +1505,8 @@ const SingleBodyDestruction: React.FC<{
 
   // Scorch / abyss / bloom / energy wash over the card surface
   const washStyle = useAnimatedStyle(() => {
-    const t = p.value;
+    const t = mapBreakProgress(p.value, shiftStartT);
+    if (shiftStartT > 0 && t <= 0) return { opacity: 0 };
     if (id === 'inferno-char') {
       // Scorching orange-gold-black char wash intensifies as the card curls upward
       const op = t <= 0.55 ? lerp(0.18, 0.78, ramp(t, 0, 0.55)) : lerp(0.78, 0, ramp(t, 0.55, 1));
@@ -1424,7 +1521,13 @@ const SingleBodyDestruction: React.FC<{
   });
 
   const overlayStyle = useAnimatedStyle(() => {
-    const t = p.value;
+    const t = mapBreakProgress(p.value, shiftStartT);
+    if (shiftStartT > 0 && t <= 0) {
+      return {
+        opacity: 0,
+        transform: [{ translateY: 0 }, { scale: ovStart }, { rotate: '0deg' }],
+      };
+    }
     const u = easeOutCubic(t);
     const opacity = t <= overlayFade ? lerp(0.88, 1, ramp(t, 0, 0.2)) : lerp(1, 0, easeInCubic(ramp(t, overlayFade, 1)));
     const translateY = id === 'inferno-char' ? lerp(8, -18, u) : id === 'botanical-bloom' ? lerp(0, -10, u) : 0;
@@ -1484,6 +1587,7 @@ export const DopamineCardDestruction: React.FC<DopamineCardDestructionProps> = (
   secondaryColor,
   coreColor,
   inkColor = DEFAULT_INK,
+  icon,
   ms,
   broken,
   reduced,
@@ -1499,6 +1603,12 @@ export const DopamineCardDestruction: React.FC<DopamineCardDestructionProps> = (
   const durationMs = isReduced
     ? Math.min(clampDestructionMs(ms, allowThrowCeiling), ACCESSIBLE.fadeMs)
     : clampDestructionMs(ms, allowThrowCeiling);
+
+  // When a weapon `icon` is provided, hold physical break across `0..0.34` (~54 ms on 160 ms)
+  // while the card trembles in anticipation under `<WeaponIconStamp>` (`0..85 ms`), then erupt!
+  const hasIconMorph = Boolean(icon) && !isReduced;
+  const shiftStartT = hasIconMorph ? ICON_STAMP_BREAK_SHIFT_T : 0;
+  const stampMs = Math.min(CARD_ICON_STAMP_MS, Math.max(40, Math.round(durationMs * 0.56)));
 
   const p = useSharedValue(0);
 
@@ -1517,6 +1627,19 @@ export const DopamineCardDestruction: React.FC<DopamineCardDestructionProps> = (
     return () => cancelAnimation(p);
   }, [broken, durationMs, isReduced, p]);
 
+  const anticipationStyle = useAnimatedStyle(() => {
+    const raw = p.value;
+    return {
+      transform: [
+        { translateX: evalAnticipationTrembleX(raw, shiftStartT) },
+        { translateY: evalAnticipationTrembleY(raw, shiftStartT) },
+        { scaleX: evalAnticipationScaleX(raw, shiftStartT) },
+        { scaleY: evalAnticipationScaleY(raw, shiftStartT) },
+        { rotate: `${evalAnticipationRotateDeg(raw, shiftStartT)}deg` },
+      ],
+    };
+  });
+
   const ghostCard = useMemo<CardType>(
     () => ({ ...card, selected: false, isHint: false, onFire: false }),
     [card],
@@ -1534,77 +1657,102 @@ export const DopamineCardDestruction: React.FC<DopamineCardDestructionProps> = (
         </View>
       ) : isReduced ? (
         <ReducedDestruction p={p} ghostCard={ghostCard} w={w} h={h} flashColor={spec.flashColor} />
-      ) : spec.mode === 'split-halves' ? (
-        <SplitHalvesDestruction
-          p={p}
-          spec={spec}
-          ghostCard={ghostCard}
-          w={w}
-          h={h}
-          primaryColor={primaryColor}
-          secondaryColor={secondaryColor}
-          coreColor={coreColor}
-          inkColor={inkColor}
-        />
-      ) : spec.mode === 'quad-shatter' ? (
-        <QuadShatterDestruction
-          p={p}
-          spec={spec}
-          ghostCard={ghostCard}
-          w={w}
-          h={h}
-          primaryColor={primaryColor}
-          secondaryColor={secondaryColor}
-          coreColor={coreColor}
-          inkColor={inkColor}
-        />
-      ) : spec.mode === 'scanline-bands' ? (
-        <ScanlineBandsDestruction
-          p={p}
-          spec={spec}
-          ghostCard={ghostCard}
-          w={w}
-          h={h}
-          primaryColor={primaryColor}
-          secondaryColor={secondaryColor}
-          coreColor={coreColor}
-          inkColor={inkColor}
-        />
-      ) : spec.id === 'coin-mint' ? (
-        <CoinMintDestruction
-          p={p}
-          spec={spec}
-          ghostCard={ghostCard}
-          w={w}
-          h={h}
-          primaryColor={primaryColor}
-          secondaryColor={secondaryColor}
-          coreColor={coreColor}
-          inkColor={inkColor}
-        />
-      ) : spec.id === 'echo-ripple' ? (
-        <EchoRippleDestruction
-          p={p}
-          spec={spec}
-          ghostCard={ghostCard}
-          w={w}
-          h={h}
-          primaryColor={primaryColor}
-          secondaryColor={secondaryColor}
-          coreColor={coreColor}
-          inkColor={inkColor}
-        />
       ) : (
-        <SingleBodyDestruction
-          p={p}
-          spec={spec}
-          ghostCard={ghostCard}
-          w={w}
-          h={h}
+        <Animated.View pointerEvents="none" style={[st.absFill, anticipationStyle]}>
+          {spec.mode === 'split-halves' ? (
+            <SplitHalvesDestruction
+              p={p}
+              shiftStartT={shiftStartT}
+              spec={spec}
+              ghostCard={ghostCard}
+              w={w}
+              h={h}
+              primaryColor={primaryColor}
+              secondaryColor={secondaryColor}
+              coreColor={coreColor}
+              inkColor={inkColor}
+            />
+          ) : spec.mode === 'quad-shatter' ? (
+            <QuadShatterDestruction
+              p={p}
+              shiftStartT={shiftStartT}
+              spec={spec}
+              ghostCard={ghostCard}
+              w={w}
+              h={h}
+              primaryColor={primaryColor}
+              secondaryColor={secondaryColor}
+              coreColor={coreColor}
+              inkColor={inkColor}
+            />
+          ) : spec.mode === 'scanline-bands' ? (
+            <ScanlineBandsDestruction
+              p={p}
+              shiftStartT={shiftStartT}
+              spec={spec}
+              ghostCard={ghostCard}
+              w={w}
+              h={h}
+              primaryColor={primaryColor}
+              secondaryColor={secondaryColor}
+              coreColor={coreColor}
+              inkColor={inkColor}
+            />
+          ) : spec.id === 'coin-mint' ? (
+            <CoinMintDestruction
+              p={p}
+              shiftStartT={shiftStartT}
+              spec={spec}
+              ghostCard={ghostCard}
+              w={w}
+              h={h}
+              primaryColor={primaryColor}
+              secondaryColor={secondaryColor}
+              coreColor={coreColor}
+              inkColor={inkColor}
+            />
+          ) : spec.id === 'echo-ripple' ? (
+            <EchoRippleDestruction
+              p={p}
+              shiftStartT={shiftStartT}
+              spec={spec}
+              ghostCard={ghostCard}
+              w={w}
+              h={h}
+              primaryColor={primaryColor}
+              secondaryColor={secondaryColor}
+              coreColor={coreColor}
+              inkColor={inkColor}
+            />
+          ) : (
+            <SingleBodyDestruction
+              p={p}
+              shiftStartT={shiftStartT}
+              spec={spec}
+              ghostCard={ghostCard}
+              w={w}
+              h={h}
+              primaryColor={primaryColor}
+              secondaryColor={secondaryColor}
+              coreColor={coreColor}
+              inkColor={inkColor}
+            />
+          )}
+        </Animated.View>
+      )}
+
+      {broken && icon && (
+        <WeaponIconStamp
+          rect={{ x: 0, y: 0, w, h }}
+          icon={icon}
           primaryColor={primaryColor}
           secondaryColor={secondaryColor}
           coreColor={coreColor}
           inkColor={inkColor}
+          ms={stampMs}
+          delayMs={0}
+          reduced={isReduced}
+          testID="weapon-icon-stamp"
         />
       )}
     </View>

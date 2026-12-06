@@ -1584,6 +1584,7 @@ export const Ghost: React.FC<{
           secondaryColor={dopamineProfile.secondaryColor}
           coreColor={dopamineProfile.coreColor}
           inkColor={dopamineProfile.inkColor}
+          icon={dopamineProfile.icon}
           ms={totalDuration}
           broken={broken}
           reduced={Boolean(reduced)}
