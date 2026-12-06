@@ -13,7 +13,7 @@ import { useDopamineMaxEnabled } from '@/utils/fxSettingsStorage';
 import { MS } from '@/utils/motion';
 import type { Anchors } from './anchors';
 import { BIG_HIT_ACCENT, FX_COLOR } from './catalog';
-import { DopamineMaxLayer } from './dopamineMax';
+import { DopamineMaxLayer, isFoeOrSourBeat } from './dopamineMax';
 import type { AnchorName, Beat, HitTier, Point, Rect } from './types';
 import type { FightFx } from './useFightFx';
 import {
@@ -277,7 +277,8 @@ const BeatView: React.FC<{ beat: Beat; anchors: Anchors; size: Size; hideWeaponN
         </>
       )}
 
-      {end && !thrown && starts.map((from, i) => (
+      {/* Under Dopamine Max, foe-bound weapon beats fire weapon-specific Canvas2D homing particle volleys instead of generic round DOM dots */}
+      {end && !thrown && !(dopamineActive && row.to === 'foe' && !isFoeOrSourBeat(beat)) && starts.map((from, i) => (
         <Comet
           key={`${beat.key}-o${i}`}
           from={from}
@@ -303,12 +304,15 @@ const BeatView: React.FC<{ beat: Beat; anchors: Anchors; size: Size; hideWeaponN
               testID="fx-lead-starburst"
             />
           )}
-          <Ring
-            at={end}
-            size={36 + beat.tier * 14 + (beat.lead ? 22 : 0)}
-            color={bigAccent.ringColor ?? color}
-            width={beat.lead ? 4 : 3}
-          />
+          {/* Under Dopamine Max, Act 3's weapon-colored Canvas2D enemy impact burst owns non-lead foe hits on arrival */}
+          {!(dopamineActive && row.to === 'foe' && !beat.lead && !isFoeOrSourBeat(beat)) && (
+            <Ring
+              at={end}
+              size={36 + beat.tier * 14 + (beat.lead ? 22 : 0)}
+              color={bigAccent.ringColor ?? color}
+              width={beat.lead ? 4 : 3}
+            />
+          )}
           {/* Parallel double shockwave for ULTRA (500+) & STARFALL/COSMIC (5K+) hits — 0 ms added to FX_BUDGET */}
           {beat.lead && beat.damage > 0 && bigTier >= 4 && bigAccent.outerRingColor && (
             <Ring
@@ -320,7 +324,7 @@ const BeatView: React.FC<{ beat: Beat; anchors: Anchors; size: Size; hideWeaponN
               testID="fx-big-tier-ring"
             />
           )}
-          {beat.damage > 0 && (
+          {beat.damage > 0 && !(dopamineActive && row.to === 'foe' && !beat.lead && !isFoeOrSourBeat(beat)) && (
             <Ticks at={impactAt} size={48 + beat.tier * 14 + (beat.lead ? 22 : 0)} color={bigAccent.ringColor ?? color} tier={beat.tier} />
           )}
         </>

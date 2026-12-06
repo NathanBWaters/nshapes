@@ -6,7 +6,19 @@
  * `visuals.tsx` and the `DopamineMaxStorage` toggle cleanly removes the mode.
  */
 export { DopamineCanvas } from './DopamineCanvas';
-export { DopamineCardDestruction, type DopamineCardDestructionProps } from './DopamineCardDestruction';
+export {
+  CARD_ICON_STAMP_MS,
+  DopamineCardDestruction,
+  ICON_STAMP_BREAK_SHIFT_T,
+  mapBreakProgress,
+  type DopamineCardDestructionProps,
+} from './DopamineCardDestruction';
+export {
+  ACT1_ICON_STAMP_MS,
+  WEAPON_ICON_STAMP_PHASES,
+  WeaponIconStamp,
+  type WeaponIconStampProps,
+} from './WeaponIconStamp';
 export {
   ACT1_EXPLOSION_DELAY_MS,
   buildDopamineBursts,

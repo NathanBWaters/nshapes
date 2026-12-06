@@ -52,6 +52,14 @@ jest.mock('react-native-svg', () => ({
   Stop: 'Stop',
 }));
 
+jest.mock('@/components/Icon', () => {
+  const mockReact = require('react');
+  const { Text: RNText } = require('react-native');
+  return function MockIcon({ name }: { name: string }) {
+    return mockReact.createElement(RNText, null, name);
+  };
+});
+
 interface MockCanvasCtx {
   ctx: CanvasRenderingContext2D;
   calls: Record<string, number>;
@@ -646,6 +654,7 @@ describe('Act 1 -> Act 2 -> Act 3 Dopamine Max Enemy Homing & Impact Bursts', ()
       })
     );
     expect(playerView.getAllByTestId('dopamine-native-homing-impact')).toHaveLength(2);
+    expect(playerView.getAllByTestId('dopamine-weapon-icon-stamp')).toHaveLength(2);
 
     const foeBeats = beatsOf([
       { id: 3, type: 'foe_strike', text: 'Claw', amount: 1 },
@@ -663,5 +672,50 @@ describe('Act 1 -> Act 2 -> Act 3 Dopamine Max Enemy Homing & Impact Bursts', ()
       })
     );
     expect(foeView.queryByTestId('dopamine-native-homing-impact')).toBeNull();
+    expect(foeView.queryByTestId('dopamine-weapon-icon-stamp')).toBeNull();
+  });
+
+  it('keeps flat sibling keys for WeaponIconStamp so pruning earlier beats never remounts surviving stamps', () => {
+    const anchors = makeAnchors();
+    const beats = beatsOf(
+      [
+        { id: 1, type: 'coins', amount: 12, slots: [0, 4], source: 'weapon:fortunes-favor' },
+        { id: 2, type: 'heal', amount: 2, slots: [8], source: 'weapon:mending-charm' },
+      ],
+      [
+        { id: 'fortunes-favor', name: "Fortune's Favor" },
+        { id: 'mending-charm', name: 'Mending Charm' },
+      ]
+    );
+
+    const view = render(
+      React.createElement(DopamineMaxLayer, {
+        beats,
+        anchors,
+        width: 375,
+        height: 700,
+        active: true,
+        reduced: false,
+      })
+    );
+    const beforeStamps = view.getAllByTestId('dopamine-weapon-icon-stamp');
+    expect(beforeStamps).toHaveLength(3);
+    const mendingNodeBefore = beforeStamps[2];
+
+    // Prune the first beat (simulating useFightFx retiring an earlier cascade step)
+    view.rerender(
+      React.createElement(DopamineMaxLayer, {
+        beats: [beats[1]],
+        anchors,
+        width: 375,
+        height: 700,
+        active: true,
+        reduced: false,
+      })
+    );
+    const afterStamps = view.getAllByTestId('dopamine-weapon-icon-stamp');
+    expect(afterStamps).toHaveLength(1);
+    // Flat sibling keys keep the exact mounted Fiber instance intact (zero zombie replay)
+    expect(afterStamps[0]).toBe(mendingNodeBefore);
   });
 });

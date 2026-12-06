@@ -23,6 +23,7 @@ import { DopamineCanvas } from './DopamineCanvas';
 import { resolveBeatDopamineProfile } from './eventProfiles';
 import { ACT1_EXPLOSION_DELAY_MS } from './particleEngine';
 import type { DopamineBurstPayload, IconName, WeaponVfxProfile } from './types';
+import { ACT1_ICON_STAMP_MS, WeaponIconStamp } from './WeaponIconStamp';
 
 export { ACT1_EXPLOSION_DELAY_MS };
 
@@ -381,15 +382,22 @@ export const DopamineMaxLayer: React.FC<DopamineMaxLayerProps> = ({
   // erupt vividly on those exact matched cards!
   const lastLeadRectsRef = useRef<Rect[]>([]);
 
-  const bursts = useMemo<DopamineBurstPayload[]>(() => {
-    if (!active || reduced || beats.length === 0) return [];
+  const { bursts, stampBeats } = useMemo<{
+    bursts: DopamineBurstPayload[];
+    stampBeats: WeaponStampBeat[];
+  }>(() => {
+    if (!active || reduced || beats.length === 0) {
+      return { bursts: [], stampBeats: [] };
+    }
+    const prevLeadRects = lastLeadRectsRef.current;
     const { bursts: nextBursts, lastLeadRects } = buildDopamineBursts(
       beats,
       anchors,
-      lastLeadRectsRef.current
+      prevLeadRects
     );
+    const nextStampBeats = weaponStampBeatsOf(beats, anchors, prevLeadRects);
     lastLeadRectsRef.current = lastLeadRects;
-    return nextBursts;
+    return { bursts: nextBursts, stampBeats: nextStampBeats };
   }, [beats, anchors, active, reduced]);
 
   if (!active || reduced) return null;
@@ -403,6 +411,23 @@ export const DopamineMaxLayer: React.FC<DopamineMaxLayerProps> = ({
         active={active}
         reduced={reduced}
       />
+      {stampBeats.flatMap(stamp =>
+        stamp.nonGhostSlotRects.map((rect, idx) => (
+          <WeaponIconStamp
+            key={`stamp-${stamp.key}-${idx}`}
+            rect={rect}
+            icon={stamp.icon}
+            primaryColor={stamp.profile.primaryColor}
+            secondaryColor={stamp.profile.secondaryColor}
+            coreColor={stamp.profile.coreColor}
+            inkColor={stamp.profile.inkColor}
+            ms={ACT1_ICON_STAMP_MS}
+            delayMs={0}
+            reduced={reduced}
+            testID="dopamine-weapon-icon-stamp"
+          />
+        ))
+      )}
     </View>
   );
 };
