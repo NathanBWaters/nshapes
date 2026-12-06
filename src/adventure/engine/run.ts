@@ -40,7 +40,7 @@ import type {
 } from '../types';
 import type { Effect, WeaponTriggerKind } from '../rules/types';
 import { createRng } from './rng';
-import { seedProcAccumulator } from './entropy';
+import { rollEntropyProc, seedProcAccumulator, shouldUseEntropy } from './entropy';
 import {
   allSets,
   canMatchLockedCurse,
@@ -75,7 +75,7 @@ import {
   chanceStatsOf, clearCardLocks, COLLATERAL_DAMAGE, consumeShieldHit, dealDamage, destroyCards, drawCard, emit,
   empowerBoard, enqueue, ensureBoardHasSet, ensureSlotBonus, ensureSlotBonusBySource, finish, foeMultiplier, GRID_COLS, growBoard, heal, hurt,
   igniteCardSlots, isCardEmber, isShadingActiveNow, MAX_ECHOES_PER_ACTION, MAX_SHIELDS, mods, newLinkSlots, notifyEvoEvent, notifyScalingPassiveEvent,
-  passiveTuningOf, pruneConnections, recordDestroyedLink, recycle, refill, reflashVeiledShells, refreshSources, returnToDeck, rollBridges, setSynergy,
+  passiveTuningOf, pruneSimplifiedAttributes, recordDestroyedLink, recycle, refill, reflashVeiledShells, refreshSources, removeBoardSlots, returnToDeck, rollBridges, setSynergy,
   syncEnemyCounters, syncLiveSynergy, syncTraps, toDeckCard, totalShields, touchable, updateCards,
   MAX_BOARD, MAX_BURNS_PER_ACTION, type AutoSetOptions, type Draft, type FightHooks, type ScalingPassiveEventType, type SetDamageFold, TIME_HEADROOM,
   CLOCK_SLOW_CAP_PCT,
@@ -928,19 +928,6 @@ const applyMatch = (
       });
     }
   }
-  if (d.gear.snowball > 0 && (d.fightScaling?.snowballStepBonus ?? 0) > 0) {
-    const amt = Math.round(d.gear.snowball * d.fightScaling!.snowballStepBonus! * 10) / 10;
-    if (amt > 0) {
-      fightScalingSetFlat += amt;
-      flatItems.push({
-        label: 'Snowball Scaling',
-        amount: amt,
-        note: `${d.gear.snowball} Snowball stacks`,
-        sourceRef: 'weapon:snowball',
-        scalingTier: 'scaling',
-      });
-    }
-  }
   if (!graceUsed && numberMode === 'same' && (d.fightScaling?.sameNumberDamageBonus ?? 0) > 0) {
     const amt = d.fightScaling!.sameNumberDamageBonus!;
     fightScalingSetFlat += amt;
@@ -1650,6 +1637,8 @@ const applyMatch = (
   // Destruction synergy & Soul Harvest bridge for direct connected cards (weapon blasts/lasers/ricochets go via destroyCards)
   const directCollateralCount = Math.max(0, primaryCards.length - matched.length);
   if (directCollateralCount > 0) {
+    d._turnCardsDestroyed += directCollateralCount;
+    notifyScalingPassiveEvent(d, 'cardsDestroyed', directCollateralCount);
     bumpSynergy(d, 'destruction', directCollateralCount);
     for (let k = 0; k < directCollateralCount; k++) {
       for (const bw of rollBridges(d, 'onDestruction')) {
@@ -1722,10 +1711,7 @@ const applyMatch = (
     const rm = new Set(enemyResult.cardsToRemove);
     const keep = new Set(primaryCards.map(c => c.id));
     const keepMask = d.board.map(c => !rm.has(c.id) || keep.has(c.id));
-    d.board = d.board.filter((_, i) => keepMask[i]);
-    if (d.slotBonus) d.slotBonus = d.slotBonus.filter((_, i) => keepMask[i]);
-    if (d.slotBonusBySource) d.slotBonusBySource = d.slotBonusBySource.filter((_, i) => keepMask[i]);
-    pruneConnections(d);
+    removeBoardSlots(d, keepMask);
     syncLiveSynergy(d);
     emit(d, 'card_removed');
   }
@@ -1881,6 +1867,7 @@ const replaceCards = (d: Draft, ids: Set<string>, ended: boolean): number[] => {
     d._lastTriggerSlot = i;
     if (hasBounty && c.bounty) {
       notifyEvoEvent(d, { on: 'resource', action: 'pinata_broken' });
+      notifyScalingPassiveEvent(d, 'pinataBroken', 1);
       if (paidSet.has(c.id)) {
         emit(d, 'pinata_break', undefined, undefined, { slots: [i] });
       } else {
@@ -2073,10 +2060,12 @@ const autoSet = (d: Draft, sourceOrOpts?: string | AutoSetOptions): boolean => {
     const set = selectEchoSet(d, sets, priority);
     const setSlots = set.map(c => d.board.findIndex(b => b.id === c.id)).filter(i => i >= 0);
 
-    // Full-Trigger Parity: roll board weapons for this Echo Set (using Tight Stage right-neighbor copies if active!)
+    // Full-Trigger Parity: pass full `d.board` so 3-column grid geometry and `d.connections` indices stay aligned,
+    // then strip any cards already leaving in `d.replacing` from returned collateral.
+    const preEchoReplacing = new Set(d.replacing);
     const combatLoadout = effectiveCombatLoadout(d);
     const resolved = resolveMatch({
-      board: availableBoard,
+      board: d.board,
       selected: set,
       playerStats: { ...combatLoadout.stats, echoChance: 0 },
       weapons: combatLoadout.weapons,
@@ -2091,7 +2080,14 @@ const autoSet = (d: Draft, sourceOrOpts?: string | AutoSetOptions): boolean => {
       d.procAccum = resolved.weaponEffects.nextProcAccum;
     }
 
-    const echoFx = { ...resolved.weaponEffects, fireCards: [...resolved.weaponEffects.fireCards] };
+    const notReplacing = (c: Card) => !preEchoReplacing.has(c.id);
+    const echoFx = {
+      ...resolved.weaponEffects,
+      explosiveCards: resolved.weaponEffects.explosiveCards.filter(notReplacing),
+      laserCards: resolved.weaponEffects.laserCards.filter(notReplacing),
+      ricochetCards: resolved.weaponEffects.ricochetCards.filter(notReplacing),
+      fireCards: resolved.weaponEffects.fireCards.filter(notReplacing),
+    };
 
     // Cascade Core (`onEcho → fireCard`): roll directly inside canonical autoSet BEFORE Vent the Core!
     if (combatLoadout.weapons.some(w => w.specialEffect === 'bridge')) {
@@ -2130,8 +2126,15 @@ const autoSet = (d: Draft, sourceOrOpts?: string | AutoSetOptions): boolean => {
       }
     }
 
-    const allCards = resolved.cards;
-    const allRewards = resolved.rewards;
+    const allCards: Card[] = [];
+    const allRewards: CardReward[] = [];
+    for (let idx = 0; idx < resolved.cards.length; idx++) {
+      const c = resolved.cards[idx];
+      if (!preEchoReplacing.has(c.id)) {
+        allCards.push(c);
+        if (resolved.rewards[idx]) allRewards.push(resolved.rewards[idx]);
+      }
+    }
     emit(d, 'echo', undefined, String(set.length), { slots: setSlots });
     const echoTel = applyMatch(d, allCards, allRewards, echoFx, {
       auto: true,
@@ -2289,6 +2292,7 @@ const burnPendingCards = (d: Draft, onlyCardId?: string): number => {
         d.pinatasMatched = (d.pinatasMatched ?? 0) + 1;
       }
       notifyEvoEvent(d, { on: 'resource', action: 'pinata_broken' });
+      notifyScalingPassiveEvent(d, 'pinataBroken', 1);
       emit(d, 'pinata_break', dealDamage(d, c.bounty! * bMult * foeMultiplier(d)), undefined, { slots: [slot] });
     }
   }
@@ -2928,7 +2932,17 @@ const runManualMatchPipeline = (
       );
     }
     effEchoChance = Math.min(100, Math.max(0, effEchoChance));
-    if (effEchoChance > 0 && d._weaponRng.next() * 100 < effEchoChance) {
+    let echoTriggered = false;
+    if (effEchoChance > 0) {
+      if (d.procAccum && shouldUseEntropy(effEchoChance)) {
+        const rolled = rollEntropyProc(d.procAccum, 'echo', effEchoChance, d._weaponRng.next);
+        d.procAccum = rolled.nextState;
+        echoTriggered = rolled.triggered;
+      } else {
+        echoTriggered = d._weaponRng.next() * 100 < effEchoChance;
+      }
+    }
+    if (echoTriggered) {
       const fired = autoSet(d, { source: 'weapon:echo-stone', priority: echoMods.echoPriority });
       if (fired) {
         anyEchoFired = true;
@@ -3017,7 +3031,9 @@ export const runReducer = (state: RunState, action: RunAction): RunState => {
       const isGraceSave =
         Boolean(action.graceUsed) || Boolean(action.rewards?.some(r => r.effectType === 'grace'));
       if (isGraceSave) {
-        if (d.passives.includes('counterfeit_stamp') && (d.passive.stampReady || d.stats.graces > 0)) {
+        const canStamp = d.passives.includes('counterfeit_stamp') && d.passive.stampReady;
+        if (d.stats.graces <= 0 && !canStamp) return state;
+        if (d.passives.includes('counterfeit_stamp')) {
           loggedAction = { type: 'MATCH', cards: action.cards };
           executeContrabandMatch(d, action.cards, before);
         } else {
@@ -3252,10 +3268,7 @@ export const runReducer = (state: RunState, action: RunAction): RunState => {
         const rm = new Set(res.cardsToRemove);
         const picked = new Set(action.cards.map(c => c.id));
         const keepMask = d.board.map(c => !rm.has(c.id) || picked.has(c.id));
-        d.board = d.board.filter((_, i) => keepMask[i]);
-        if (d.slotBonus) d.slotBonus = d.slotBonus.filter((_, i) => keepMask[i]);
-        if (d.slotBonusBySource) d.slotBonusBySource = d.slotBonusBySource.filter((_, i) => keepMask[i]);
-        pruneConnections(d);
+        removeBoardSlots(d, keepMask);
         syncLiveSynergy(d);
         emit(d, 'card_removed');
       }
@@ -3391,11 +3404,14 @@ export const runReducer = (state: RunState, action: RunAction): RunState => {
       d.evoCounters = { ...(d.evoCounters ?? {}), tightropeStreak: 0 };
       if (d.shadingOverrideUntilMs !== undefined) {
         d.shadingOverrideUntilMs = undefined;
-        if (!d.surge?.active) {
-          d.attributes = [...d.level.rules.attributes];
-          if (!d.attributes.includes('shading')) {
-            d.board = d.board.map(c => (c.shading === 'solid' ? c : { ...c, shading: 'solid' }));
-          }
+        const keepShading =
+          Boolean(d.surge?.active) ||
+          d.level.rules.attributes.includes('shading') ||
+          (d.passive.stormAddedAttrs ?? []).includes('shading');
+        if (!keepShading) {
+          d.attributes = d.attributes.filter(a => a !== 'shading');
+          d.board = d.board.map(c => (c.shading === 'solid' ? c : { ...c, shading: 'solid' }));
+          pruneSimplifiedAttributes(d, ['shading']);
         }
       }
       ensureSlotBonus(d);
@@ -3931,10 +3947,7 @@ const tickClock = (d: Draft, ms: number) => {
   if (tick.cardsToRemove.length) {
     const rm = new Set(tick.cardsToRemove);
     const keepMask = d.board.map(c => !rm.has(c.id));
-    d.board = d.board.filter((_, i) => keepMask[i]);
-    if (d.slotBonus) d.slotBonus = d.slotBonus.filter((_, i) => keepMask[i]);
-    if (d.slotBonusBySource) d.slotBonusBySource = d.slotBonusBySource.filter((_, i) => keepMask[i]);
-    pruneConnections(d);
+    removeBoardSlots(d, keepMask);
     syncLiveSynergy(d);
     if (!tick.events.some(e => e.type === 'card_removed')) emit(d, 'card_removed');
   }

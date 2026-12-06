@@ -11,7 +11,7 @@
  * `Skip`. Every animation runs once (nothing loops), uses `src/utils/motion.ts`
  * tokens on GPU transform/opacity only, and reduced motion starts settled.
  */
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View, useWindowDimensions } from 'react-native';
 import Animated, {
   cancelAnimation,
@@ -101,6 +101,12 @@ const StoryIntro: React.FC<Props> = ({ fighter, onDone }) => {
   const [paused, setPaused] = useState(false);
   const [heroSelectedIds, setHeroSelectedIds] = useState<string[]>([]);
   const [heroSetCompleted, setHeroSetCompleted] = useState(false);
+  const doneFiredRef = useRef(false);
+  const finishOnce = useCallback(() => {
+    if (doneFiredRef.current) return;
+    doneFiredRef.current = true;
+    onDone();
+  }, [onDone]);
   const beat = beats[i];
   const last = i === beats.length - 1;
 
@@ -111,27 +117,26 @@ const StoryIntro: React.FC<Props> = ({ fighter, onDone }) => {
 
   useEffect(() => {
     if (!heroSetCompleted || paused) return;
-    const t = setTimeout(() => onDone(), BEAT_HERO_COMPLETE_MS);
+    const t = setTimeout(() => finishOnce(), BEAT_HERO_COMPLETE_MS);
     return () => clearTimeout(t);
-  }, [heroSetCompleted, paused, onDone]);
+  }, [heroSetCompleted, paused, finishOnce]);
 
   const toggleHeroCard = useCallback((id: string) => {
     if (heroSetCompleted || paused) return;
-    setHeroSelectedIds(prev => {
-      if (prev.includes(id)) {
-        sfx('click');
-        return prev.filter(x => x !== id);
-      }
-      const nextIds = [...prev, id];
-      if (nextIds.length >= HERO_PREVIEW_CARDS.length) {
-        sfx('match');
-        setHeroSetCompleted(true);
-      } else {
-        sfx('click');
-      }
-      return nextIds;
-    });
-  }, [heroSetCompleted, paused]);
+    if (heroSelectedIds.includes(id)) {
+      sfx('click');
+      setHeroSelectedIds(prev => prev.filter(x => x !== id));
+      return;
+    }
+    const nextIds = [...heroSelectedIds, id];
+    setHeroSelectedIds(nextIds);
+    if (nextIds.length >= HERO_PREVIEW_CARDS.length) {
+      sfx('match');
+      setHeroSetCompleted(true);
+    } else {
+      sfx('click');
+    }
+  }, [heroSelectedIds, heroSetCompleted, paused]);
 
   // Dusk story music on mount, brightening to Ionian on Beat 3 Hero reveal
   useEffect(() => {
@@ -168,13 +173,14 @@ const StoryIntro: React.FC<Props> = ({ fighter, onDone }) => {
   const next = useCallback(() => {
     setPaused(false);
     if (last) {
+      if (doneFiredRef.current) return;
       sfx('confirm');
-      onDone();
+      finishOnce();
     } else {
       sfx('click');
       setI(cur => cur + 1);
     }
-  }, [last, onDone]);
+  }, [last, finishOnce]);
 
   const handleBodyPress = useCallback(() => {
     if (paused) {
@@ -191,9 +197,10 @@ const StoryIntro: React.FC<Props> = ({ fighter, onDone }) => {
   }, [paused, beatSettled, next]);
 
   const handleSkip = useCallback(() => {
+    if (doneFiredRef.current) return;
     sfx('click');
-    onDone();
-  }, [onDone]);
+    finishOnce();
+  }, [finishOnce]);
 
   const togglePause = useCallback(() => {
     sfx('click');
@@ -204,6 +211,7 @@ const StoryIntro: React.FC<Props> = ({ fighter, onDone }) => {
   useEffect(() => {
     if (Platform.OS !== 'web' || typeof window === 'undefined') return;
     const onKeyDown = (e: KeyboardEvent) => {
+      if (e.repeat) return;
       if (e.key === 'Escape') {
         e.preventDefault();
         togglePause();

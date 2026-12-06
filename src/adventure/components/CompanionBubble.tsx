@@ -255,7 +255,7 @@ const CompanionBubble: React.FC<Props> = ({
       textY.value = 0;
       textO.value = 0;
       textO.value = withTiming(1, { duration: reducedMs(MS.feedback), easing: EASE.ui, ...STAYS });
-      return;
+      return () => cancelAnimation(textO);
     }
 
     textO.value = 0;

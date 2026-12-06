@@ -419,7 +419,7 @@ export const PositionShuffleEffect: EffectBehavior = {
  */
 export const ExtraCardRemovalOnMatchEffect: EffectBehavior = {
   onValidMatch: (
-    _cards: Card[],
+    matchedCards: Card[],
     board: Card[],
     _internalState: Record<string, unknown>,
     config: unknown,
@@ -427,14 +427,17 @@ export const ExtraCardRemovalOnMatchEffect: EffectBehavior = {
   ): Partial<EnemyMatchResult> => {
     const { count, minBoardSize } = config as { count: number; minBoardSize: number };
 
+    // Exclude already-matched cards and duds so the extra removal is never wasted on cards already leaving
+    const matchedIds = new Set(matchedCards.map((c) => c.id));
+    const validCards = board.filter((c) => !c.isDud && !matchedIds.has(c.id));
+
     // Don't remove if we'd go below minimum
     const maxToRemove = Math.max(0, board.length - minBoardSize);
-    const actualRemove = Math.min(count, maxToRemove);
+    const actualRemove = Math.min(count, maxToRemove, validCards.length);
 
     if (actualRemove <= 0) return {};
 
-    // Pick random cards to remove (not duds) via unbiased Fisher-Yates shuffle
-    const validCards = board.filter((c) => !c.isDud);
+    // Pick random cards to remove via unbiased Fisher-Yates shuffle
     const shuffled = shuffleWithRng(validCards, rng);
     const toRemove = shuffled.slice(0, actualRemove);
 
@@ -607,11 +610,15 @@ export const BombEffect: EffectBehavior = {
         });
       }
 
-      // Explode when timer reaches 0
-      if (bombTimers[cardId] <= 0 && board.length > minBoardSize) {
-        cardsToRemove.push(cardId);
-        events.push({ type: 'bomb_exploded', cardId });
-        delete bombTimers[cardId];
+      // Explode when timer reaches 0 (account for bombs already exploding this tick so minBoardSize holds)
+      if (bombTimers[cardId] <= 0) {
+        if (board.length - cardsToRemove.length > minBoardSize) {
+          cardsToRemove.push(cardId);
+          events.push({ type: 'bomb_exploded', cardId });
+          delete bombTimers[cardId];
+        } else {
+          bombTimers[cardId] = 0;
+        }
       }
     }
 
@@ -625,7 +632,7 @@ export const BombEffect: EffectBehavior = {
     const bombTimers = (internalState.bombTimers as Record<string, number>) || {};
     const showBombCards = Object.entries(bombTimers).map(([cardId, timer]) => ({
       cardId,
-      timeRemaining: timer,
+      timeRemaining: Math.max(0, timer),
     }));
     return showBombCards.length > 0 ? { showBombCards } : {};
   },
@@ -646,11 +653,17 @@ export const CountdownEffect: EffectBehavior = {
 
     // Pick a random card for countdown
     const validCards = board.filter((c) => !c.isDud && !c.isFaceDown);
-    if (validCards.length === 0) return {};
+    if (validCards.length === 0) {
+      internalState.countdownCardId = undefined;
+      internalState.countdownTimer = undefined;
+      internalState.countdownNeedsTarget = true;
+      return {};
+    }
 
     const target = validCards[Math.floor(nextRandom(rng) * validCards.length)];
     internalState.countdownCardId = target.id;
     internalState.countdownTimer = countdownMs;
+    internalState.countdownNeedsTarget = false;
 
     return {
       cardModifications: [
@@ -673,7 +686,24 @@ export const CountdownEffect: EffectBehavior = {
     const { countdownMs } = config as { countdownMs: number };
     const countdownCardId = internalState.countdownCardId as string | undefined;
 
-    if (!countdownCardId) return {};
+    if (!countdownCardId) {
+      if (!internalState.countdownNeedsTarget) return {};
+      const validCards = board.filter((c) => !c.isDud && !c.isFaceDown && !c.hasCountdown);
+      if (validCards.length === 0) return {};
+      const newTarget = validCards[Math.floor(nextRandom(rng) * validCards.length)];
+      internalState.countdownCardId = newTarget.id;
+      internalState.countdownTimer = countdownMs;
+      internalState.countdownNeedsTarget = false;
+      return {
+        cardModifications: [
+          {
+            cardId: newTarget.id,
+            changes: { hasCountdown: true, countdownTimer: countdownMs },
+          },
+        ],
+        events: [],
+      };
+    }
 
     // Check if countdown card still exists
     const countdownCard = board.find((c) => c.id === countdownCardId);
@@ -682,12 +712,15 @@ export const CountdownEffect: EffectBehavior = {
       const validCards = board.filter((c) => !c.isDud && !c.isFaceDown && !c.hasCountdown);
       if (validCards.length === 0) {
         internalState.countdownCardId = undefined;
+        internalState.countdownTimer = undefined;
+        internalState.countdownNeedsTarget = true;
         return {};
       }
 
       const newTarget = validCards[Math.floor(nextRandom(rng) * validCards.length)];
       internalState.countdownCardId = newTarget.id;
       internalState.countdownTimer = countdownMs;
+      internalState.countdownNeedsTarget = false;
 
       return {
         cardModifications: [
@@ -701,7 +734,7 @@ export const CountdownEffect: EffectBehavior = {
     }
 
     // Decrement timer
-    let timer = (internalState.countdownTimer as number) || countdownMs;
+    let timer = (internalState.countdownTimer as number | undefined) ?? countdownMs;
     timer -= deltaMs;
     internalState.countdownTimer = timer;
 
@@ -736,12 +769,15 @@ export const CountdownEffect: EffectBehavior = {
         const newTarget = validCards[Math.floor(nextRandom(rng) * validCards.length)];
         internalState.countdownCardId = newTarget.id;
         internalState.countdownTimer = countdownMs;
+        internalState.countdownNeedsTarget = false;
         cardModifications.push({
           cardId: newTarget.id,
           changes: { hasCountdown: true, countdownTimer: countdownMs },
         });
       } else {
         internalState.countdownCardId = undefined;
+        internalState.countdownTimer = undefined;
+        internalState.countdownNeedsTarget = true;
       }
 
       return {
@@ -858,11 +894,16 @@ export function composeEffects(
     defeatConditionText: base.defeatConditionText ?? dummy.defeatConditionText,
 
     onRoundStart: (board: Card[], rng?: () => number): EnemyStartResult => {
-      // Reset internal state
+      // Reset internal state across rounds
       internalState.timeSinceMatch = 0;
       internalState.timeSinceRemoval = 0;
       internalState.timeSinceAttributeChange = 0;
       internalState.timeSinceShuffle = 0;
+      internalState.bombTimers = {};
+      internalState.countdownCardId = undefined;
+      internalState.countdownTimer = undefined;
+      internalState.countdownNeedsTarget = false;
+      internalState.tripleCards = {};
 
       const result: EnemyStartResult = {
         cardModifications: [],
@@ -974,6 +1015,13 @@ export function composeEffects(
       // Reset state
       internalState.timeSinceMatch = 0;
       internalState.timeSinceRemoval = 0;
+      internalState.timeSinceAttributeChange = 0;
+      internalState.timeSinceShuffle = 0;
+      internalState.bombTimers = {};
+      internalState.countdownCardId = undefined;
+      internalState.countdownTimer = undefined;
+      internalState.countdownNeedsTarget = false;
+      internalState.tripleCards = {};
     },
 
     getUIModifiers: (): EnemyUIModifiers => {
@@ -982,15 +1030,22 @@ export function composeEffects(
       for (const { behavior, config } of effects) {
         if (behavior.getUIModifiers) {
           const effectMods = behavior.getUIModifiers(internalState, config);
-          // Save weapon counters before Object.assign overwrites them
-          const existingCounters = modifiers.weaponCounters ?? [];
-          const newCounters = effectMods.weaponCounters ?? [];
-
-          Object.assign(modifiers, effectMods);
-
-          // Merge weapon counters arrays after assign
-          if (existingCounters.length > 0 || newCounters.length > 0) {
-            modifiers.weaponCounters = [...existingCounters, ...newCounters];
+          // Merge defined keys without letting undefined properties overwrite earlier flags,
+          // and concatenate array modifiers instead of clobbering them.
+          for (const [key, value] of Object.entries(effectMods) as [
+            keyof EnemyUIModifiers,
+            EnemyUIModifiers[keyof EnemyUIModifiers],
+          ][]) {
+            if (value === undefined) continue;
+            if (key === 'weaponCounters' && Array.isArray(value)) {
+              modifiers.weaponCounters = [...(modifiers.weaponCounters ?? []), ...(value as NonNullable<EnemyUIModifiers['weaponCounters']>)];
+            } else if (key === 'showBombCards' && Array.isArray(value)) {
+              modifiers.showBombCards = [...(modifiers.showBombCards ?? []), ...(value as NonNullable<EnemyUIModifiers['showBombCards']>)];
+            } else if (key === 'showCountdownCards' && Array.isArray(value)) {
+              modifiers.showCountdownCards = [...(modifiers.showCountdownCards ?? []), ...(value as NonNullable<EnemyUIModifiers['showCountdownCards']>)];
+            } else {
+              (modifiers as Record<string, unknown>)[key] = value;
+            }
           }
         }
       }

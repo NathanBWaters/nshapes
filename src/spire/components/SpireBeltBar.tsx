@@ -224,24 +224,28 @@ const SpireBeltBar: React.FC<Props> = ({
         })}
       </View>
 
-      {inspected && (
-        <PopIn key={inspected.id}>
-          <WeaponExplainer
-            weapon={inspected}
-            build={builds[inspected.id]}
-            defaultOpen
-            evolutionMode={onSelectEvolution ? 'select' : 'preview'}
-            unlockedEvolutionIds={unlockedEvolutionIds ?? run.unlockedEvolutions}
-            allEvolutionsUnlocked={(unlockedEvolutionIds ?? run.unlockedEvolutions) === undefined}
-            evolutionUnlockContext="summit"
-            showEvolutionsWhenClosed
-            equippedEvolutionId={equippedEvos[inspected.id]}
-            beltSynergyIds={beltSynergyAttrSet(run.weapons, inspected.id)}
-            evolutionLabTier={labTier}
-            onSelectEvolution={onSelectEvolution}
-          />
-        </PopIn>
-      )}
+      {inspected && (() => {
+        const effectiveUnlockedIds =
+          unlockedEvolutionIds !== undefined ? unlockedEvolutionIds : run.unlockedEvolutions;
+        return (
+          <PopIn key={inspected.id}>
+            <WeaponExplainer
+              weapon={inspected}
+              build={builds[inspected.id]}
+              defaultOpen
+              evolutionMode={onSelectEvolution ? 'select' : 'preview'}
+              unlockedEvolutionIds={effectiveUnlockedIds}
+              allEvolutionsUnlocked={effectiveUnlockedIds === undefined}
+              evolutionUnlockContext="summit"
+              showEvolutionsWhenClosed
+              equippedEvolutionId={equippedEvos[inspected.id]}
+              beltSynergyIds={beltSynergyAttrSet(run.weapons, inspected.id)}
+              evolutionLabTier={labTier}
+              onSelectEvolution={onSelectEvolution}
+            />
+          </PopIn>
+        );
+      })()}
     </View>
   );
 };

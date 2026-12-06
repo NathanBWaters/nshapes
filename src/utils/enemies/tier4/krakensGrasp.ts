@@ -74,10 +74,10 @@ const TentacleLockEffect: EffectBehavior = {
     if ((internalState.tentacleMs as number) >= TENTACLE_INTERVAL_MS) {
       internalState.tentacleMs = 0;
       const valid = board.filter(c => !c.isDud && !c.isFaceDown && !c.hasCountdown);
-      const lockedType = LOCKABLE_WEAPONS[Math.floor(nextRandom(rng) * LOCKABLE_WEAPONS.length)];
-      internalState.lockedWeapon = lockedType;
       if (valid.length > 0) {
+        const lockedType = LOCKABLE_WEAPONS[Math.floor(nextRandom(rng) * LOCKABLE_WEAPONS.length)];
         const target = valid[Math.floor(nextRandom(rng) * valid.length)];
+        internalState.lockedWeapon = lockedType;
         internalState.tentacleCardId = target.id;
         internalState.tentacleTimerMs = TENTACLE_TIMER_MS;
         return {

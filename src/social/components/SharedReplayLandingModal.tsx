@@ -49,12 +49,22 @@ const SharedReplayLandingModal: React.FC<Props> = ({
   );
   if (!rendered || !replay) return null;
 
+  const build: Partial<SocialReplayResponse['build']> =
+    replay.build && typeof replay.build === 'object' ? replay.build : {};
+  const stats: Partial<SocialReplayResponse['stats']> =
+    replay.stats && typeof replay.stats === 'object' ? replay.stats : {};
+  const weapons = Array.isArray(build.weapons) ? build.weapons : [];
+  const safeDpm = typeof stats.dpm === 'number' && Number.isFinite(stats.dpm) ? stats.dpm : 0;
+  const safeBiggestHit =
+    typeof stats.biggestHit === 'number' && Number.isFinite(stats.biggestHit) ? stats.biggestHit : 0;
+  const safeClearMs = typeof stats.clearMs === 'number' ? stats.clearMs : 0;
+
   const titleLine =
     replay.mode === 'summit'
-      ? replay.build.dailyDate
-        ? `Daily Summit · ${replay.build.dailyDate}`
+      ? build.dailyDate
+        ? `Daily Summit · ${build.dailyDate}`
         : 'Starfall Summit Run'
-      : `Adventure ${replay.build.levelId ?? ''} ${replay.build.levelName ?? ''}`.trim();
+      : `Adventure ${build.levelId ?? ''} ${build.levelName ?? ''}`.trim();
 
   return (
     <MotionModal visible={rendered} interactive={!closing} transparent onRequestClose={onClose} testID="shared-replay-landing">
@@ -80,20 +90,23 @@ const SharedReplayLandingModal: React.FC<Props> = ({
               </TouchableOpacity>
             </View>
             <View style={st.playerRow}>
-              <FighterAvatar character={replay.fighter as CharacterName} size={52} framed />
+              <FighterAvatar character={(replay.fighter || 'Orange Tabby') as CharacterName} size={52} framed />
               <View style={{ flex: 1 }}>
                 <Text style={st.playerName}>{safeDisplayNameForViewer(replay.displayName)}</Text>
                 <Text style={st.playerSub}>
-                  {replay.fighter}
-                  {replay.build.foeName ? ` · vs ${replay.build.foeName}` : ''}
+                  {replay.fighter || 'Orange Tabby'}
+                  {build.foeName ? ` · vs ${build.foeName}` : ''}
                 </Text>
               </View>
-              {replay.mode === 'adventure' && (
-                <Text style={st.stars}>
-                  {'★'.repeat(replay.stats.stars)}
-                  {'☆'.repeat(Math.max(0, 3 - replay.stats.stars))}
-                </Text>
-              )}
+              {replay.mode === 'adventure' && (() => {
+                const clampedStars = Math.max(0, Math.min(3, Math.round(Number(stats.stars) || 0)));
+                return (
+                  <Text style={st.stars}>
+                    {'★'.repeat(clampedStars)}
+                    {'☆'.repeat(3 - clampedStars)}
+                  </Text>
+                );
+              })()}
             </View>
           </View>
 
@@ -101,22 +114,23 @@ const SharedReplayLandingModal: React.FC<Props> = ({
             <ScrollView style={st.bodyScroll} contentContainerStyle={st.body} bounces={false}>
             <View style={st.statsRow}>
               <View style={st.statTile}>
-                <Text style={st.statVal}>{replay.stats.dpm.toLocaleString('en-US')}</Text>
+                <Text style={st.statVal}>{safeDpm.toLocaleString('en-US')}</Text>
                 <Text style={st.statLbl}>DPM</Text>
               </View>
               <View style={st.statTile}>
-                <Text style={[st.statVal, { color: COLORS.logicTeal }]}>{formatClearTime(replay.stats.clearMs)}</Text>
+                <Text style={[st.statVal, { color: COLORS.logicTeal }]}>{formatClearTime(safeClearMs)}</Text>
                 <Text style={st.statLbl}>TIME</Text>
               </View>
               <View style={st.statTile}>
-                <Text style={[st.statVal, { color: COLORS.impactRed }]}>{replay.stats.biggestHit.toLocaleString('en-US')}</Text>
+                <Text style={[st.statVal, { color: COLORS.impactRed }]}>{safeBiggestHit.toLocaleString('en-US')}</Text>
                 <Text style={st.statLbl}>BIG HIT</Text>
               </View>
             </View>
 
-            {replay.build.weapons.length > 0 && (
+            {weapons.length > 0 && (
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={st.weapons}>
-                {replay.build.weapons.map((bw, idx) => {
+                {weapons.map((bw, idx) => {
+                  if (!bw || typeof bw.id !== 'string') return null;
                   const w = getArmoryWeapon(bw.id);
                   if (!w) return null;
                   return (

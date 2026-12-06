@@ -101,7 +101,7 @@ const getTopEntry = (): StackEntry | null => {
 
 const dispatchKeyDown = (event: KeyboardEvent): void => {
   if (Platform.OS !== 'web') return;
-  if (event.metaKey || event.ctrlKey || event.altKey) return;
+  if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
 
   const top = getTopEntry();
   if (!top) return;
@@ -117,8 +117,10 @@ const dispatchKeyDown = (event: KeyboardEvent): void => {
   const normalized = normalizeKey(rawKey);
   if (!normalized) return;
 
+  const isRepeat = Boolean(event.repeat);
+
   // 1. Raw capture mode (e.g. KeybindingSheet listening for a new binding)
-  if (opts.onRawKey) {
+  if (!isRepeat && opts.onRawKey) {
     const consumed = opts.onRawKey(normalized, event);
     if (consumed !== false) {
       event.preventDefault();
@@ -129,25 +131,26 @@ const dispatchKeyDown = (event: KeyboardEvent): void => {
 
   const bindings = KeybindingsStorage.get(opts.profileId ?? 'default');
 
-  // 2. Semantic action matching (checked in clear priority order; supports duplicate bindings)
+  // 2. Semantic action matching (checked in clear priority order; supports duplicate bindings).
+  // One-shot actions ignore key-repeat so holding S/Enter/card-keys cannot drain Hearts or skip screens.
   let handled = false;
 
-  if (opts.onCancel && matchesAction(normalized, 'cancel', bindings)) {
+  if (!isRepeat && opts.onCancel && matchesAction(normalized, 'cancel', bindings)) {
     opts.onCancel();
     handled = true;
-  } else if (opts.onConfirm && matchesAction(normalized, 'confirm', bindings)) {
+  } else if (!isRepeat && opts.onConfirm && matchesAction(normalized, 'confirm', bindings)) {
     opts.onConfirm();
     handled = true;
-  } else if (opts.onRetry && matchesAction(normalized, 'retry', bindings)) {
+  } else if (!isRepeat && opts.onRetry && matchesAction(normalized, 'retry', bindings)) {
     opts.onRetry();
     handled = true;
-  } else if (opts.onHint && matchesAction(normalized, 'hint', bindings)) {
+  } else if (!isRepeat && opts.onHint && matchesAction(normalized, 'hint', bindings)) {
     opts.onHint();
     handled = true;
-  } else if (opts.onSacrifice && matchesAction(normalized, 'sacrifice', bindings)) {
+  } else if (!isRepeat && opts.onSacrifice && matchesAction(normalized, 'sacrifice', bindings)) {
     opts.onSacrifice();
     handled = true;
-  } else if (opts.onClear && matchesAction(normalized, 'clear', bindings)) {
+  } else if (!isRepeat && opts.onClear && matchesAction(normalized, 'clear', bindings)) {
     opts.onClear();
     handled = true;
   } else if (opts.onNavigate) {
@@ -166,7 +169,7 @@ const dispatchKeyDown = (event: KeyboardEvent): void => {
     }
   }
 
-  if (!handled && opts.onCardSlot) {
+  if (!handled && !isRepeat && opts.onCardSlot) {
     const idx = cardIndexForKey(normalized, bindings);
     if (idx !== null) {
       opts.onCardSlot(idx);

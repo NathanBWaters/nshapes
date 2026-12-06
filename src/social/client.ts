@@ -95,6 +95,11 @@ async function requestJson<T>(
   }
 }
 
+const inFlightProfileByFetch = new WeakMap<
+  typeof fetch,
+  Map<string, Promise<SocialProfileWithToken | null>>
+>();
+
 /** Ensure the local device has a zero-login SocialHub profile; creates one transparently if missing. */
 export async function ensureSocialProfile(
   fighter: string = 'Orange Tabby',
@@ -104,18 +109,41 @@ export async function ensureSocialProfile(
   const existing = SocialProfileStorage.load();
   if (existing) return existing;
 
-  const displayName = sanitizeDisplayName(preferredName ?? generateDefaultDisplayName());
-  const res = await requestJson<{ profile: SocialProfileWithToken; created: boolean }>(
-    '/social/profile',
-    {
-      method: 'POST',
-      body: JSON.stringify({ displayName, fighter }),
-    },
-    options,
-  );
-  if (!res.ok || !res.data.profile?.token) return null;
-  SocialProfileStorage.save(res.data.profile);
-  return res.data.profile;
+  const fetchKey = options.fetchImpl ?? (typeof fetch === 'function' ? fetch : null);
+  const baseKey = resolveSocialHttpBaseUrl(options.serverBaseUrl);
+  if (fetchKey) {
+    const existingPending = inFlightProfileByFetch.get(fetchKey)?.get(baseKey);
+    if (existingPending) return existingPending;
+  }
+
+  const run = (async (): Promise<SocialProfileWithToken | null> => {
+    const displayName = sanitizeDisplayName(preferredName ?? generateDefaultDisplayName());
+    const res = await requestJson<{ profile: SocialProfileWithToken; created: boolean }>(
+      '/social/profile',
+      {
+        method: 'POST',
+        body: JSON.stringify({ displayName, fighter }),
+      },
+      options,
+    );
+    if (!res.ok || !res.data.profile?.token) return null;
+    SocialProfileStorage.save(res.data.profile);
+    return res.data.profile;
+  })();
+
+  if (fetchKey) {
+    let byBase = inFlightProfileByFetch.get(fetchKey);
+    if (!byBase) {
+      byBase = new Map();
+      inFlightProfileByFetch.set(fetchKey, byBase);
+    }
+    byBase.set(baseKey, run);
+    run.finally(() => {
+      if (byBase?.get(baseKey) === run) byBase.delete(baseKey);
+    });
+  }
+
+  return run;
 }
 
 /** Update the player's display name or fighter badge (creating a profile first if needed). */
@@ -279,5 +307,19 @@ export async function fetchSocialReplay(
     options,
   );
   if (!res.ok) return { ok: false, error: res.error };
-  return { ok: true, data: res.data };
+  const data = res.data as Partial<SocialReplayResponse> | null | undefined;
+  if (
+    !data ||
+    typeof data !== 'object' ||
+    typeof data.replayId !== 'string' ||
+    (data.mode !== 'adventure' && data.mode !== 'summit') ||
+    typeof data.fighter !== 'string' ||
+    !data.stats ||
+    typeof data.stats !== 'object' ||
+    !data.build ||
+    typeof data.build !== 'object'
+  ) {
+    return { ok: false, error: 'Replay payload is unavailable or malformed.' };
+  }
+  return { ok: true, data: data as SocialReplayResponse };
 }

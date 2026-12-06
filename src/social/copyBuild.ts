@@ -112,14 +112,16 @@ export function applyCopiedBuild(save: AdventureSave, build: SocialBuildSnapshot
     appliedCount += 1;
   }
 
-  // Only overwrite equipped charms if the target build had at least one weapon entry
-  if ((build.weapons ?? []).length > 0) {
+  // Only overwrite equipped charms when at least one requested weapon is owned (never wipe belt to empty)
+  if (ownedToEquip.length > 0) {
     next = { ...next, charms: ownedToEquip };
   }
 
-  // 3. Per-Weapon Evolutions
+  // 3. Per-Weapon Evolutions (deduplicated by weapon + evolutionId)
+  const seenEvoWeaponIds = new Set<string>();
   for (const entry of build.weapons ?? []) {
-    if (!entry?.evolutionId) continue;
+    if (!entry?.id || !entry.evolutionId || seenEvoWeaponIds.has(entry.id)) continue;
+    seenEvoWeaponIds.add(entry.id);
     const evo = getWeaponEvolution(entry.evolutionId);
     if (!evo) continue;
     totalRequested += 1;
@@ -148,12 +150,16 @@ export function applyCopiedBuild(save: AdventureSave, build: SocialBuildSnapshot
   }
 
   // 4. Fighter Skill Tree Nodes (only respec & apply when target fighter is unlocked)
-  const targetSkillIds = (build.skillNodes ?? [])
-    .map(migrateSkillNodeId)
-    .filter(id => {
-      const node = SKILL_BY_ID.get(id);
-      return Boolean(node && (!requestedFighter || node.fighter === requestedFighter));
-    });
+  const targetSkillIds = Array.from(
+    new Set(
+      (build.skillNodes ?? [])
+        .map(migrateSkillNodeId)
+        .filter(id => {
+          const node = SKILL_BY_ID.get(id);
+          return Boolean(node && (!requestedFighter || node.fighter === requestedFighter));
+        }),
+    ),
+  );
 
   if (targetSkillIds.length > 0) {
     totalRequested += targetSkillIds.length;
@@ -169,6 +175,7 @@ export function applyCopiedBuild(save: AdventureSave, build: SocialBuildSnapshot
       }
     } else {
       // Clear current nodes for this fighter (respec is free) and purchase requested nodes in graph order
+      const originalSkillNodes = next.skillNodes;
       const prevSkillNodes = { ...next.skillNodes };
       delete prevSkillNodes[requestedFighter];
       next = { ...next, skillNodes: prevSkillNodes };
@@ -187,6 +194,11 @@ export function applyCopiedBuild(save: AdventureSave, build: SocialBuildSnapshot
             madeProgress = true;
           }
         }
+      }
+
+      // If zero requested skills could be unlocked/purchased, restore the player's previous tree
+      if (appliedSkills.length === 0) {
+        next = { ...next, skillNodes: originalSkillNodes };
       }
 
       for (const id of remaining) {

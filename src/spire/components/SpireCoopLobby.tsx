@@ -479,7 +479,7 @@ const SpireCoopLobby: React.FC<SpireCoopLobbyProps> = ({
 
             {!isHost && (
               <Text style={st.guestHint}>
-                {canStartClimb
+                {localReady && allAlliesReady && partySize >= 2
                   ? `All ${partySize} climbers ready! Waiting for Host to launch…`
                   : localReady && !allAlliesReady
                     ? 'Waiting for allies to ready up…'

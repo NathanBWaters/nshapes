@@ -20,6 +20,7 @@ import type { CharacterName } from '@/types';
 import type { RunState, ScalingPassiveId } from '@/adventure/types';
 import { scalingPassivesForFighter } from '@/adventure/data/passives';
 import { buildDamageStory } from '@/adventure/engine/damageStory';
+import { getArmoryWeapon } from '@/adventure/data/armory';
 import type {
   CoopCombatTimeSyncCallbacks,
   CoopCombatTimeSyncState,
@@ -474,7 +475,13 @@ export const reconstructCoopRunFromSnapshot = (
       act: snapshot.act,
       maxHearts,
       hearts: build ? Math.min(maxHearts, next.hearts) : maxHearts,
-      map: generateActMap(snapshot.act, snapshot.seed, snapshot.ascension),
+      map: generateActMap(
+        snapshot.act,
+        snapshot.seed,
+        snapshot.ascension,
+        next.seenEvents,
+        next.seenEnemies
+      ),
     };
   }
 
@@ -499,7 +506,12 @@ export const reconstructCoopRunFromSnapshot = (
         };
         next = {
           ...selectSpireNode(directBase, targetNode.id),
-          map: next.map,
+          map: {
+            ...next.map,
+            nodes: next.map.nodes.map(n =>
+              n.id === targetNode.id ? { ...n, visited: true } : n
+            ),
+          },
           floor: Math.max(1, snapshot.floor),
         };
       }
@@ -662,7 +674,7 @@ export const reconstructCoopRunFromSnapshot = (
     : build
       ? Math.max(0, Math.min(resolvedMaxHearts, localPlayer.hearts ?? build.hearts))
       : isMidClimb
-        ? Math.max(0, Math.min(resolvedMaxHearts, localPlayer.hearts || next.hearts))
+        ? Math.max(0, Math.min(resolvedMaxHearts, localPlayer.hearts ?? next.hearts))
         : next.hearts;
 
   return clampSpireRunHearts({
@@ -894,7 +906,8 @@ export const useCoopSummit = ({
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [roomCode, setRoomCode] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [giftedShopHealFloor, setGiftedShopHealFloor] = useState<number | null>(null);
+  const [giftedShopHealKey, setGiftedShopHealKey] = useState<string | null>(null);
+  const giftedShopHealKeyRef = useRef<string | null>(null);
   const [giftCharge, setGiftCharge] = useState<number>(0);
   const [inboundEvents, setInboundEvents] = useState<CoopInboundEvent[]>([]);
   const [lastFightComparison, setLastFightComparison] = useState<CoopDamageComparison | null>(null);
@@ -1909,6 +1922,8 @@ export const useCoopSummit = ({
     setGiftCharge(0);
     setSharedTimerSync(null);
     setLastFightBreakdowns({});
+    giftedShopHealKeyRef.current = null;
+    setGiftedShopHealKey(null);
     lastStartedFightNodeRef.current = null;
     lastSyncedHeartsRef.current = null;
     lastSyncedBuildHashRef.current = null;
@@ -2301,7 +2316,7 @@ export const useCoopSummit = ({
 
   const shopConfig = useMemo<SpireCoopShopConfig | undefined>(() => {
     if (!isCoopClimbActive || !run || run.phase !== 'shop' || !run.shop || !allyRaw) return undefined;
-    const shopFloor = run.floor;
+    const shopFloorKey = `${run.id}:${run.floor}`;
     const resolveTarget = (targetPlayerId?: string) =>
       (targetPlayerId ? alliesRaw.find(a => a.playerId === targetPlayerId) : undefined) ?? allyRaw;
     return {
@@ -2316,16 +2331,19 @@ export const useCoopSummit = ({
       allAlliesReady: allAlliesPhaseReady,
       giftHealCost: run.shop.healCost,
       giftHealAmount: COOP_SHOP_GIFT_HEAL_AMOUNT,
-      giftedHeal: giftedShopHealFloor === shopFloor,
+      giftedHeal: giftedShopHealKey === shopFloorKey,
       localReady: localPhaseReady,
       allyReady: allAlliesPhaseReady,
       onGiftHealToAlly: (targetPlayerId?: string) => {
         const cur = runRef.current;
         if (!cur) return;
+        const curKey = `${cur.id}:${cur.floor}`;
+        if (giftedShopHealKeyRef.current === curKey) return;
         const recipient = resolveTarget(targetPlayerId);
         const res = applyCoopShopGiftHeal(cur);
         if (!res) return;
-        setGiftedShopHealFloor(cur.floor);
+        giftedShopHealKeyRef.current = curKey;
+        setGiftedShopHealKey(curKey);
         applyCoopRun(res.run);
         clientRef.current?.sendGift('shop_gift', {
           targetPlayerId: recipient.playerId,
@@ -2343,6 +2361,7 @@ export const useCoopSummit = ({
         const recipient = resolveTarget(targetPlayerId);
         const res = applyCoopShopGiftWeapon(cur, offerIndex);
         if (!res) return;
+        const weaponName = getArmoryWeapon(res.weaponId)?.name ?? res.weaponId;
         applyCoopRun(res.run);
         clientRef.current?.sendGift('shop_gift', {
           targetPlayerId: recipient.playerId,
@@ -2350,10 +2369,10 @@ export const useCoopSummit = ({
             giftType: 'weapon',
             weaponId: res.weaponId,
             weaponLevel: res.level,
-            label: res.weaponId,
+            label: weaponName,
           },
         });
-        showNotice(`Gifted a weapon to ${nameOf(recipient)}!`);
+        showNotice(`Gifted ${weaponName} to ${nameOf(recipient)}!`);
       },
     };
   }, [
@@ -2365,7 +2384,7 @@ export const useCoopSummit = ({
     waitingNameLabel,
     readyPlayersCount,
     totalPlayersCount,
-    giftedShopHealFloor,
+    giftedShopHealKey,
     localPhaseReady,
     allAlliesPhaseReady,
     applyCoopRun,

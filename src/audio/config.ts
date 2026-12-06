@@ -251,7 +251,7 @@ const sanitizeDrum = (v: unknown, fb: DrumConfig): DrumConfig => {
     fmRatio: num(v.fmRatio, fb.fmRatio, 0, 16),
     fmIndex: num(v.fmIndex, fb.fmIndex, 0, 12),
     fmDecay: num(v.fmDecay, fb.fmDecay, 0.005, 2),
-    space: v.space === 'default' ? 'default' : pickOne(v.space, VALID_SPACES, fb.space === 'default' ? 'dry' : fb.space),
+    space: v.space === 'default' ? 'default' : pickOne(v.space, VALID_SPACES, fb.space),
   };
 };
 
@@ -753,6 +753,20 @@ export const withOfflineAudioConfig = async <T>(
   }
 };
 
+/**
+ * Synchronous counterpart to `withOfflineAudioConfig`: ensures the global config
+ * override is restored BEFORE any async `OfflineAudioContext.startRendering()` await.
+ */
+export const withOfflineAudioConfigSync = <T>(cfg: AudioConfig, fn: () => T): T => {
+  const prev = offlineOverrideConfig;
+  offlineOverrideConfig = cfg;
+  try {
+    return fn();
+  } finally {
+    offlineOverrideConfig = prev;
+  }
+};
+
 export const getDraftAudioConfig = (): AudioConfig => draftConfig;
 export const getSavedAudioConfig = (): AudioConfig => savedConfig;
 export const isComparingFactory = (): boolean => comparingFactory;
@@ -836,6 +850,7 @@ export const setAudioVolume = (
   value: number,
   opts: { persist?: boolean } = {}
 ): void => {
+  if (!Number.isFinite(value)) return;
   const clamped = Math.round(Math.max(0, Math.min(1, value)) * 100) / 100;
   draftConfig = deepClone(draftConfig);
   draftConfig.volumes[key] = clamped;

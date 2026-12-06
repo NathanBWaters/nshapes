@@ -53,8 +53,11 @@ export interface Anchors {
 
 const windowRect = (node: Measurable, cb: (r: Rect) => void) => {
   if (Platform.OS === 'web' && typeof node.getBoundingClientRect === 'function') {
+    if ('isConnected' in node && !(node as { isConnected?: boolean }).isConnected) return;
     const b = node.getBoundingClientRect();
-    cb({ x: b.left, y: b.top, w: b.width, h: b.height });
+    if (Number.isFinite(b.left) && Number.isFinite(b.top) && b.width > 0 && b.height > 0) {
+      cb({ x: b.left, y: b.top, w: b.width, h: b.height });
+    }
     return;
   }
   node.measureInWindow?.((x, y, w, h) => {

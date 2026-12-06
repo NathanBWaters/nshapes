@@ -515,10 +515,12 @@ const BountyBoard: React.FC<BountyBoardProps> = ({
             testID="bounty-search-toggle"
             onPress={() => {
               sfx('click');
-              setSearchOpen(prev => {
-                if (prev && query.length > 0) setQuery('');
-                return !prev;
-              });
+              if (searchOpen) {
+                if (query.length > 0) setQuery('');
+                setSearchOpen(false);
+              } else {
+                setSearchOpen(true);
+              }
             }}
             hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
             style={[st.searchToggleBtn, (searchOpen || query.length > 0) && st.searchToggleBtnOn]}

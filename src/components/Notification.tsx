@@ -59,6 +59,7 @@ const Notification: React.FC<NotificationProps> = ({
     }, duration);
 
     return () => {
+      done = true;
       clearTimeout(timer);
       if (fallbackTimer) clearTimeout(fallbackTimer);
       cancelAnimation(opacity);

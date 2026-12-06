@@ -561,12 +561,25 @@ export function computeEyewearFit(
   eyes: EyeSocket,
   options: EyewearFitOptions = {}
 ): EyewearFitMetrics {
-  const desiredW = options.lensWidth ?? 11.4;
-  const desiredH = options.lensHeight ?? 8.0;
-  const bridgeOffsetRatio = options.bridgeOffsetRatio ?? -0.18;
-  const templeOffsetRatio = options.templeOffsetRatio ?? -0.14;
+  const desiredW =
+    options.lensWidth !== undefined && Number.isFinite(options.lensWidth) && options.lensWidth > 0
+      ? options.lensWidth
+      : 11.4;
+  const desiredH =
+    options.lensHeight !== undefined && Number.isFinite(options.lensHeight) && options.lensHeight > 0
+      ? options.lensHeight
+      : 8.0;
+  const bridgeOffsetRatio =
+    options.bridgeOffsetRatio !== undefined && Number.isFinite(options.bridgeOffsetRatio)
+      ? options.bridgeOffsetRatio
+      : -0.18;
+  const templeOffsetRatio =
+    options.templeOffsetRatio !== undefined && Number.isFinite(options.templeOffsetRatio)
+      ? options.templeOffsetRatio
+      : -0.14;
 
-  const safeSpan = Math.max(10, eyes.eyeSpan);
+  const rawSpan = Number.isFinite(eyes.eyeSpan) ? eyes.eyeSpan : 10;
+  const safeSpan = Math.max(10, rawSpan);
   const lensWidth = round2(Math.min(desiredW, safeSpan * 0.84));
   const aspectScale = lensWidth / desiredW;
   const lensHeight = round2(desiredH * aspectScale);
@@ -948,7 +961,8 @@ function sampleScalarTrack(
 }
 
 export function sampleEmotePose(emote: EmoteDef, progress01: number): SampledEmoteState {
-  const t = emote.loop ? ((progress01 % 1) + 1) % 1 : clamp(progress01, 0, 1);
+  const safeProgress = Number.isFinite(progress01) ? progress01 : 0;
+  const t = emote.loop ? ((safeProgress % 1) + 1) % 1 : clamp(safeProgress, 0, 1);
   const kfs = emote.keyframes;
   let activeEmotion = emote.defaultEmotion;
   let pawL: PawGestureId = 'rest';

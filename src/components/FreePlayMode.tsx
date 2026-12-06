@@ -133,9 +133,11 @@ const formatClock = (seconds: number): string => {
 export const formatSprintTime = (ms: number | null): string => {
   if (ms === null || !Number.isFinite(ms) || ms <= 0) return '—';
   const secs = ms / 1000;
-  if (secs < 60) return `${secs.toFixed(1)}s`;
-  const m = Math.floor(secs / 60);
-  const rem = (secs % 60).toFixed(0).padStart(2, '0');
+  // Guard rounding boundary so 59.99s displays as "1:00" instead of "60.0s"
+  if (Math.round(secs * 10) < 600) return `${secs.toFixed(1)}s`;
+  const totalSec = Math.round(secs);
+  const m = Math.floor(totalSec / 60);
+  const rem = String(totalSec % 60).padStart(2, '0');
   return `${m}:${rem}`;
 };
 
@@ -259,12 +261,25 @@ const FreePlayMode: React.FC<FreePlayModeProps> = ({
   } | null>(null);
   const sprintStartRef = useRef<number>(Date.now());
   const dailyRngRef = useRef<Rng | null>(null);
-  const replaceTimersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const replaceTimersRef = useRef<Set<ReturnType<typeof setTimeout>>>(new Set());
   const dailyFinishedRef = useRef(false);
+  const boardDeckRef = useRef<{ board: Card[]; deck: Card[]; activeAttributes: AttributeName[] }>({
+    board: state.board,
+    deck: state.deck,
+    activeAttributes: state.activeAttributes,
+  });
+
+  useEffect(() => {
+    boardDeckRef.current = {
+      board: state.board,
+      deck: state.deck,
+      activeAttributes: state.activeAttributes,
+    };
+  }, [state.board, state.deck, state.activeAttributes]);
 
   const clearPendingTimers = useCallback(() => {
     replaceTimersRef.current.forEach(clearTimeout);
-    replaceTimersRef.current = [];
+    replaceTimersRef.current.clear();
   }, []);
 
   useEffect(() => clearPendingTimers, [clearPendingTimers]);
@@ -333,6 +348,7 @@ const FreePlayMode: React.FC<FreePlayModeProps> = ({
       const stats = calculatePlayerTotalStats(player);
       const rawDeal = dealBoardAndDeck(activeAttributes, stats.fieldSize, 1);
       const { board, deck } = ensureSolvableBoard(rawDeal.board, rawDeal.deck, activeAttributes);
+      boardDeckRef.current = { board, deck, activeAttributes };
 
       setState(
         createInitialGameState({
@@ -382,6 +398,7 @@ const FreePlayMode: React.FC<FreePlayModeProps> = ({
         seed
       );
       dailyRngRef.current = rng;
+      boardDeckRef.current = { board, deck, activeAttributes };
 
       setState(
         createInitialGameState({
@@ -501,9 +518,9 @@ const FreePlayMode: React.FC<FreePlayModeProps> = ({
     state.player.weapons,
   ]);
 
-  // Battery-guarded 1s countdown clock for Daily 3-Minute Score Attack
+  // Battery-guarded 1s countdown clock for Daily 3-Minute Score Attack (also pauses during unlock celebration modal)
   useEffect(() => {
-    if (subMode !== 'daily' || dailyResults !== null || !appActive) return;
+    if (subMode !== 'daily' || dailyResults !== null || !appActive || Boolean(pendingWardrobeUnlocks)) return;
     const unregister = registerInterval('freeplay-daily-clock');
     const id = setInterval(() => {
       setDailySecondsLeft(prev => (prev <= 1 ? 0 : prev - 1));
@@ -512,7 +529,7 @@ const FreePlayMode: React.FC<FreePlayModeProps> = ({
       clearInterval(id);
       unregister();
     };
-  }, [subMode, dailyResults, appActive]);
+  }, [subMode, dailyResults, appActive, pendingWardrobeUnlocks]);
 
   useEffect(() => {
     if (subMode === 'daily' && dailyResults === null && dailySecondsLeft <= 0) {
@@ -561,7 +578,9 @@ const FreePlayMode: React.FC<FreePlayModeProps> = ({
   }, [clearPendingTimers]);
 
   useAndroidBackHandler(() => {
-    if (dailyResults) {
+    if (pendingWardrobeUnlocks) {
+      setPendingWardrobeUnlocks(null);
+    } else if (dailyResults) {
       returnToHub();
     } else if (difficulty !== null) {
       handleExit();
@@ -572,58 +591,56 @@ const FreePlayMode: React.FC<FreePlayModeProps> = ({
   });
 
   const replaceMatchedCards = useCallback((cardsToReplace: Card[]) => {
-    let dealtCount = 0;
     const activeRng = dailyRngRef.current;
+    const { board: currentBoard, deck: currentDeck, activeAttributes } = boardDeckRef.current;
+    const remainingDeck = [...currentDeck];
+    const replaceIds = new Set(cardsToReplace.map(c => c.id));
+    const remainingBoardCards = currentBoard.filter(c => !replaceIds.has(c.id));
+    const newCards: Card[] = [];
 
-    setState(prevState => {
-      const remainingDeck = [...prevState.deck];
-      const replaceIds = new Set(cardsToReplace.map(c => c.id));
-      const remainingBoardCards = prevState.board.filter(c => !replaceIds.has(c.id));
-      const newCards: Card[] = [];
-
-      for (let i = 0; i < cardsToReplace.length; i++) {
-        if (remainingDeck.length === 0) {
-          const freshDeck = createDeck(prevState.activeAttributes);
-          const orderedRefill = activeRng ? activeRng.shuffle(freshDeck) : freshDeck;
-          for (const card of orderedRefill) {
-            if (
-              !remainingDeck.some(c => sameCardAttributes(c, card)) &&
-              !remainingBoardCards.some(c => sameCardAttributes(c, card)) &&
-              !newCards.some(c => sameCardAttributes(c, card))
-            ) {
-              remainingDeck.push(card);
-            }
-          }
-        }
-        if (remainingDeck.length > 0) {
-          if (activeRng) {
-            // Deterministic FIFO draw from pre-shuffled Daily deck
-            const drawn = remainingDeck.shift()!;
-            newCards.push({ ...drawn, selected: false });
-          } else {
-            const randomIndex = Math.floor(Math.random() * remainingDeck.length);
-            newCards.push({ ...remainingDeck[randomIndex], selected: false });
-            remainingDeck.splice(randomIndex, 1);
+    for (let i = 0; i < cardsToReplace.length; i++) {
+      if (remainingDeck.length === 0) {
+        const freshDeck = createDeck(activeAttributes);
+        const orderedRefill = activeRng ? activeRng.shuffle(freshDeck) : freshDeck;
+        for (const card of orderedRefill) {
+          if (
+            !remainingDeck.some(c => sameCardAttributes(c, card)) &&
+            !remainingBoardCards.some(c => sameCardAttributes(c, card)) &&
+            !newCards.some(c => sameCardAttributes(c, card))
+          ) {
+            remainingDeck.push(card);
           }
         }
       }
-
-      dealtCount = newCards.length;
-      const updatedBoard = [...prevState.board];
-      let nextIdx = 0;
-      for (let idx = 0; idx < updatedBoard.length; idx++) {
-        if (replaceIds.has(updatedBoard[idx].id) && nextIdx < newCards.length) {
-          updatedBoard[idx] = newCards[nextIdx++];
+      if (remainingDeck.length > 0) {
+        if (activeRng) {
+          // Deterministic FIFO draw from pre-shuffled Daily deck (outside React updater so StrictMode never double-draws)
+          const drawn = remainingDeck.shift()!;
+          newCards.push({ ...drawn, selected: false });
+        } else {
+          const randomIndex = Math.floor(Math.random() * remainingDeck.length);
+          newCards.push({ ...remainingDeck[randomIndex], selected: false });
+          remainingDeck.splice(randomIndex, 1);
         }
       }
+    }
 
-      const ensured = ensureSolvableBoard(updatedBoard, remainingDeck, prevState.activeAttributes);
-      return {
-        ...prevState,
-        board: ensured.board,
-        deck: ensured.deck,
-      };
-    });
+    const dealtCount = newCards.length;
+    const updatedBoard = [...currentBoard];
+    let nextIdx = 0;
+    for (let idx = 0; idx < updatedBoard.length; idx++) {
+      if (replaceIds.has(updatedBoard[idx].id) && nextIdx < newCards.length) {
+        updatedBoard[idx] = newCards[nextIdx++];
+      }
+    }
+
+    const ensured = ensureSolvableBoard(updatedBoard, remainingDeck, activeAttributes);
+    boardDeckRef.current = { board: ensured.board, deck: ensured.deck, activeAttributes };
+    setState(prevState => ({
+      ...prevState,
+      board: ensured.board,
+      deck: ensured.deck,
+    }));
 
     if (dealtCount > 0) {
       playCardDealing(dealtCount, 30);
@@ -718,9 +735,10 @@ const FreePlayMode: React.FC<FreePlayModeProps> = ({
       });
 
       const timer = setTimeout(() => {
+        replaceTimersRef.current.delete(timer);
         replaceMatchedCards(cards);
       }, subMode === 'daily' ? 450 : 1500);
-      replaceTimersRef.current.push(timer);
+      replaceTimersRef.current.add(timer);
     },
     [fighter, replaceMatchedCards, sessionStreak, state.foundCombinations.length, subMode]
   );
@@ -757,10 +775,15 @@ const FreePlayMode: React.FC<FreePlayModeProps> = ({
 
   const handleCopyDailyShare = useCallback(async () => {
     if (!dailyResults) return;
-    await copyToClipboard(dailyResults.shareCard);
-    triggerHaptic('light');
-    playSound('click');
-    setCopiedShare(true);
+    const copied = await copyToClipboard(dailyResults.shareCard);
+    if (copied) {
+      triggerHaptic('light');
+      playSound('click');
+      setCopiedShare(true);
+    } else {
+      setCopiedShare(false);
+      setNotification({ message: 'Unable to copy share card on this device.', type: 'warning' });
+    }
   }, [dailyResults]);
 
   // ── 1. Launch Hub (1-Tap Zen DifficultySelection + Daily 3-Min Score Attack Dock) ──

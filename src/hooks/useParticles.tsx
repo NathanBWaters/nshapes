@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useEffect, useRef } from 'react';
+import React, { useCallback, useEffect, useRef, useSyncExternalStore } from 'react';
 import { View, StyleSheet } from 'react-native';
 import Animated, {
   cancelAnimation,
@@ -114,7 +114,22 @@ function ParticleComponent({ particle }: ParticleComponentProps) {
       cancelAnimation(opacity);
       cancelAnimation(scale);
     };
-  }, []);
+  }, [
+    opacity,
+    particle.maxLifetime,
+    particle.rotation,
+    particle.rotationSpeed,
+    particle.scale,
+    particle.type,
+    particle.vx,
+    particle.vy,
+    particle.x,
+    particle.y,
+    rotate,
+    scale,
+    translateX,
+    translateY,
+  ]);
 
   const animatedStyle = useAnimatedStyle(() => ({
     position: 'absolute',
@@ -149,10 +164,43 @@ function ParticleComponent({ particle }: ParticleComponentProps) {
   return <Animated.View style={[animatedStyle, getParticleStyle()]} />;
 }
 
+function ParticlesLayer({
+  subscribe,
+  getSnapshot,
+}: {
+  subscribe: (listener: () => void) => () => void;
+  getSnapshot: () => Particle[];
+}) {
+  const particles = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+  return (
+    <View style={StyleSheet.absoluteFill} pointerEvents="none">
+      {particles.map((particle) => (
+        <ParticleComponent key={particle.id} particle={particle} />
+      ))}
+    </View>
+  );
+}
+
 export function useParticles() {
   const reducedMotion = useReducedMotion();
-  const [particles, setParticles] = useState<Particle[]>([]);
-  const cleanupTimeouts = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const storeRef = useRef<{ particles: Particle[]; listeners: Set<() => void> }>({
+    particles: [],
+    listeners: new Set(),
+  });
+  const cleanupTimeouts = useRef<Set<ReturnType<typeof setTimeout>>>(new Set());
+
+  const emit = useCallback(() => {
+    storeRef.current.listeners.forEach((listener) => listener());
+  }, []);
+
+  const subscribe = useCallback((listener: () => void) => {
+    storeRef.current.listeners.add(listener);
+    return () => {
+      storeRef.current.listeners.delete(listener);
+    };
+  }, []);
+
+  const getSnapshot = useCallback(() => storeRef.current.particles, []);
 
   const spawnParticles = useCallback(
     (count: number, origin: ParticleOrigin, type: ParticleType) => {
@@ -162,34 +210,36 @@ export function useParticles() {
         newParticles.push(generateParticle(origin, type, i));
       }
 
-      setParticles((prev) => [...prev, ...newParticles]);
+      storeRef.current.particles = [...storeRef.current.particles, ...newParticles];
+      emit();
 
-      // Schedule cleanup for each particle
+      // Schedule cleanup for each particle and prune fired handles from the Set
       newParticles.forEach((particle) => {
         const timeout = setTimeout(() => {
-          setParticles((prev) => prev.filter((p) => p.id !== particle.id));
+          cleanupTimeouts.current.delete(timeout);
+          storeRef.current.particles = storeRef.current.particles.filter(
+            (p) => p.id !== particle.id
+          );
+          emit();
         }, particle.maxLifetime + 100);
-        cleanupTimeouts.current.push(timeout);
+        cleanupTimeouts.current.add(timeout);
       });
     },
-    [reducedMotion]
+    [reducedMotion, emit]
   );
 
   useEffect(() => {
+    const timeouts = cleanupTimeouts.current;
     return () => {
-      cleanupTimeouts.current.forEach(clearTimeout);
+      timeouts.forEach(clearTimeout);
+      timeouts.clear();
     };
   }, []);
 
+  // Stable component identity: never remounts active ParticleComponents when particles spawn or expire
   const ParticlesComponent = useCallback(
-    () => (
-      <View style={StyleSheet.absoluteFill} pointerEvents="none">
-        {particles.map((particle) => (
-          <ParticleComponent key={particle.id} particle={particle} />
-        ))}
-      </View>
-    ),
-    [particles]
+    () => <ParticlesLayer subscribe={subscribe} getSnapshot={getSnapshot} />,
+    [subscribe, getSnapshot]
   );
 
   return {

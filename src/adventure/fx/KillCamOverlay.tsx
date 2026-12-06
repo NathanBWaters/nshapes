@@ -262,6 +262,7 @@ const KillCamOverlay: React.FC<Props> = ({
   const riserKey = useRef<string | null>(null);
   const skippedRef = useRef(false);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const waitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const onSkipRef = useRef(onSkip);
   onSkipRef.current = onSkip;
   const onImpactRef = useRef(onImpact);
@@ -287,10 +288,18 @@ const KillCamOverlay: React.FC<Props> = ({
   // Trigger strictly on a decisive fight victory (never on mid-wave trash kills)
   const triggerKey = victory ? `win:${ignition?.id ?? 0}` : null;
 
+  const clearWaitTimer = useCallback(() => {
+    if (waitTimerRef.current !== null) {
+      clearTimeout(waitTimerRef.current);
+      waitTimerRef.current = null;
+    }
+  }, []);
+
   const clearAllTimers = useCallback(() => {
+    clearWaitTimer();
     timers.current.forEach(clearTimeout);
     timers.current = [];
-  }, []);
+  }, [clearWaitTimer]);
 
   const cancelAllAnims = useCallback(() => {
     cancelAnimation(noirOp);
@@ -334,6 +343,8 @@ const KillCamOverlay: React.FC<Props> = ({
   // Reset per-fight refs when victory clears (e.g. instant retry / new fight)
   useEffect(() => {
     if (!victory) {
+      clearAllTimers();
+      cancelAllAnims();
       firedKey.current = null;
       riserKey.current = null;
       skippedRef.current = false;
@@ -341,7 +352,7 @@ const KillCamOverlay: React.FC<Props> = ({
       setShowSkipHint(false);
       setActiveKey(null);
     }
-  }, [victory]);
+  }, [victory, clearAllTimers, cancelAllAnims]);
 
   // Fire Wave 3's Kill-Cam anticipation riser as soon as lethal cards launch in full cinema
   useEffect(() => {
@@ -358,7 +369,7 @@ const KillCamOverlay: React.FC<Props> = ({
     if (!triggerKey || firedKey.current === triggerKey) return;
 
     const waitingForLand = triggerNow === false && !isQuiet && Boolean(ignition?.lethal);
-    clearAllTimers();
+    clearWaitTimer();
 
     const dmg = ignition ? Math.round(ignition.turnDamage ?? ignition.math.hit) : 0;
     const resolvedDamageReceived = damageReceived ?? (flawless ? 0 : 1);
@@ -381,6 +392,7 @@ const KillCamOverlay: React.FC<Props> = ({
 
     const start = () => {
       if (firedKey.current === triggerKey) return;
+      clearAllTimers();
       firedKey.current = triggerKey;
       skippedRef.current = false;
 
@@ -529,15 +541,24 @@ const KillCamOverlay: React.FC<Props> = ({
 
     if (waitingForLand) {
       // Safety fallback if a lethal blow has no flying beat
-      timers.current.push(setTimeout(start, fxMs(impactDelayMs + 150)));
+      waitTimerRef.current = setTimeout(() => {
+        waitTimerRef.current = null;
+        start();
+      }, fxMs(impactDelayMs + 150));
     } else if (triggerNow === undefined && ignition?.lethal && fxMs(impactDelayMs) > 0) {
-      timers.current.push(setTimeout(start, fxMs(impactDelayMs)));
+      waitTimerRef.current = setTimeout(() => {
+        waitTimerRef.current = null;
+        start();
+      }, fxMs(impactDelayMs));
     } else {
       start();
     }
 
     return () => {
-      clearAllTimers();
+      // Only clear the pre-start wait timer on triggerNow/triggerKey churn; once `start()` has
+      // fired for this `triggerKey`, its skip-guard and completion timers stay owned until
+      // unmount, `!victory`, `handleSkip()`, or a brand-new `triggerKey`.
+      clearWaitTimer();
     };
   }, [triggerKey, triggerNow]); // eslint-disable-line react-hooks/exhaustive-deps
 

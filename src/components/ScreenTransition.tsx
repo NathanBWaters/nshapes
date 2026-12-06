@@ -222,6 +222,7 @@ export function useModalMotion(
 
   const exitTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const wasVisible = useRef(visible);
+  const exitingRef = useRef(false);
 
   const clearExitTimer = useCallback(() => {
     if (exitTimer.current !== null) {
@@ -245,6 +246,7 @@ export function useModalMotion(
 
     if (visible) {
       wasVisible.current = true;
+      exitingRef.current = false;
       setRendered(true);
       setClosingState(false);
 
@@ -298,10 +300,12 @@ export function useModalMotion(
       return;
     }
 
-    if (!wasVisible.current) return;
+    if (!wasVisible.current && !exitingRef.current) return;
     wasVisible.current = false;
+    exitingRef.current = true;
 
     if (instant) {
+      exitingRef.current = false;
       backdropO.value = 0;
       panelO.value = 0;
       contentO.value = 0;
@@ -316,7 +320,9 @@ export function useModalMotion(
     const totalOutMs = reduced ? reducedMs(exitDur) : exitDur + leadMs;
 
     const finish = () => {
+      exitTimer.current = null;
       if (wasVisible.current) return;
+      exitingRef.current = false;
       setRendered(false);
       setClosingState(false);
     };

@@ -25,7 +25,7 @@ import {
   SONG_CATALOG,
   SONG_IDS,
   useAudioConfig,
-  withOfflineAudioConfig,
+  withOfflineAudioConfigSync,
 } from './config';
 import type { FightMood } from './director';
 import { FIGHTER_VOICE_IDS, FIGHTER_VOICE_META, type FighterCallKind, type FighterVoiceId } from './fighterVoices';
@@ -111,7 +111,7 @@ let unlockedLiveCtx: AudioContext | null = null;
 export const unlockAudio = () => {
   if (!getIsAppActive()) return;
   if (!audioFlags.music && !audioFlags.sfx) return;
-  if (!chip.ensure()) return;
+  if (!chip.ensure(true)) return;
   const ctx = chip.liveContext;
   if (!ctx) return;
   // Web Audio is "ambient" on iOS by default, so the ring/silent switch mutes
@@ -258,8 +258,8 @@ export const sfx = (name: SfxName) => {
   if (!chip.ensure()) return;
   const now = nowOverride ?? chip.now;
   // de-dupe very rapid repeats (e.g. 3 coin events from one match)
-  const last = lastPlayed[name] ?? -1;
-  if (now - last < 0.035) return;
+  const last = lastPlayed[name];
+  if (last !== undefined && now >= last && now - last < 0.035) return;
   lastPlayed[name] = now;
   const t = now + 0.012;
   const T = (freq: number, at: number, dur: number, o: Partial<Parameters<typeof chip.tone>[0]> = {}) =>
@@ -505,13 +505,16 @@ export const renderOffline = async (opts: {
   // estimate length using the active (or requested) song's BPM
   let seconds = 0.5;
   for (const p of opts.plan ?? []) {
-    const bpm = pack ? pack.meta.bpm * bpmScale : ARRANGEMENTS[p.arrangement].bpm;
+    const arr = ARRANGEMENTS[p.arrangement] ?? ARRANGEMENTS.map;
+    const bpm = pack ? pack.meta.bpm * bpmScale : arr.bpm;
     seconds += (p.bars * 16 * 60) / bpm / 4;
   }
   seconds += (opts.script?.seconds ?? 0) + (opts.script ? 2.5 : 0);
   seconds += (opts.sfxReel?.length ?? 0) * 0.7 + 0.5;
 
-  const runRender = async (): Promise<AudioBuffer> => {
+  // Schedule synchronously while restoring chip, audioFlags, and offlineOverrideConfig
+  // BEFORE awaiting startRendering() so live ticks/mute toggles never race with offline bounces.
+  const scheduleOffline = (): OfflineAudioContext => {
     const ctx = new W.OfflineAudioContext!(opts.channels ?? 1, Math.ceil(seconds * sr), sr);
     const restore = chip.useContext(ctx);
     const was = { ...audioFlags };
@@ -525,29 +528,35 @@ export const renderOffline = async (opts: {
         withNow(t, () => sfx(name));
         t += 0.7;
       }
-      return await (ctx as OfflineAudioContext).startRendering();
+      return ctx as OfflineAudioContext;
     } finally {
       Object.assign(audioFlags, was);
       restore();
     }
   };
 
+  let offlineCtx: OfflineAudioContext;
   if (opts.song !== undefined && opts.song !== cfg.soundtrack.activeSong) {
     const overrideCfg = deepClone(cfg);
     overrideCfg.soundtrack.activeSong = opts.song;
-    return withOfflineAudioConfig(overrideCfg, runRender);
+    offlineCtx = withOfflineAudioConfigSync(overrideCfg, scheduleOffline);
+  } else {
+    offlineCtx = scheduleOffline();
   }
-  return runRender();
+  return offlineCtx.startRendering();
 };
 
 let nowOverride: number | null = null;
 const withNow = (t: number, fn: () => void) => {
+  const prevNow = nowOverride;
+  const prevLastPlayed = lastPlayed;
   nowOverride = t;
   lastPlayed = {};
   try {
     band.atTime(t, fn);
   } finally {
-    nowOverride = null;
+    nowOverride = prevNow;
+    lastPlayed = prevLastPlayed;
   }
 };
 

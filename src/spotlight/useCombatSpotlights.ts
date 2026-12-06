@@ -44,21 +44,28 @@ export const isSnareCard = (c: Card): boolean => Boolean(c.snare);
 
 /**
  * Enemy hazard cards (Bombs, Countdowns, Duds, Enemy Face-Down, Enemy Armor).
- * Excludes friendly Piñata (`bounty > 0`), friendly Tar Pit (`tar`), friendly Flint Spark `onFire`,
+ * Excludes friendly Piñata (`bounty > 0`), friendly Tar Pit (`tar`), friendly Cairn Turtle statues
+ * (`cairnTier`), friendly Ember Tiger Ash Duds (`ashSetsLeft`/`ashUntil`), friendly Flint Spark `onFire`,
  * friendly Fog Lantern (`isFaceDown` with `fogFlipAt !== undefined`),
  * friendly Thorn Bush (`thornAt !== undefined`), and Snares (which have
  * their own dedicated `combat_snare_card` tour).
  */
+const isEnemyDud = (c: Card): boolean =>
+  Boolean(c.isDud && c.ashSetsLeft === undefined && c.ashUntil === undefined);
+
+const isEnemyArmor = (c: Card): boolean =>
+  Boolean(c.health !== undefined && c.health > 1 && c.cairnTier === undefined);
+
 export const isHazardCard = (c: Card): boolean =>
   Boolean(
     !c.snare &&
       !(c.bounty !== undefined && c.bounty > 0) &&
       c.tar === undefined &&
-      (c.isDud ||
+      (isEnemyDud(c) ||
         c.hasBomb ||
         c.hasCountdown ||
         (c.isFaceDown && c.fogFlipAt === undefined) ||
-        (c.health !== undefined && c.health > 1))
+        isEnemyArmor(c))
   );
 
 export type BoardHazardKind = 'face_down' | 'bomb' | 'armor' | 'dud';
@@ -67,9 +74,9 @@ export type BoardHazardKind = 'face_down' | 'bomb' | 'armor' | 'dud';
 export const hazardKindOfCard = (c: Card): BoardHazardKind | null => {
   if (!isHazardCard(c)) return null;
   if (c.hasBomb || c.hasCountdown) return 'bomb';
-  if (c.isDud) return 'dud';
+  if (isEnemyDud(c)) return 'dud';
   if (c.isFaceDown && c.fogFlipAt === undefined) return 'face_down';
-  if (c.health !== undefined && c.health > 1) return 'armor';
+  if (isEnemyArmor(c)) return 'armor';
   return null;
 };
 

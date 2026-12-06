@@ -62,6 +62,14 @@ export interface ParsedPrismUrlParams {
   deckId?: StarterDeckId;
 }
 
+const safeDecodeQueryPart = (raw: string): string => {
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return raw;
+  }
+};
+
 /** Parse `?mode=prism&seed=...&daily=...&deck=...` from a full URL or query string. */
 export const parsePrismUrlParams = (urlOrSearch: string): ParsedPrismUrlParams | null => {
   if (!urlOrSearch || typeof urlOrSearch !== 'string') return null;
@@ -75,8 +83,8 @@ export const parsePrismUrlParams = (urlOrSearch: string): ParsedPrismUrlParams |
   for (const part of query.split('&')) {
     if (!part) continue;
     const eq = part.indexOf('=');
-    const k = eq >= 0 ? decodeURIComponent(part.slice(0, eq)) : decodeURIComponent(part);
-    const v = eq >= 0 ? decodeURIComponent(part.slice(eq + 1)) : '';
+    const k = eq >= 0 ? safeDecodeQueryPart(part.slice(0, eq)) : safeDecodeQueryPart(part);
+    const v = eq >= 0 ? safeDecodeQueryPart(part.slice(eq + 1)) : '';
     map.set(k.toLowerCase(), v);
   }
 

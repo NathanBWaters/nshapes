@@ -5,7 +5,7 @@
  */
 import React, { useEffect, useState } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import { ambience, unlockAudio, type AmbienceBiome, type AmbienceKind } from '@/audio';
+import { unlockAudio, type AmbienceBiome, type AmbienceKind } from '@/audio';
 import { chip, noteToFreq, type Duty, type Patch, type Space } from '@/audio/chip';
 import {
   AudioConfigStore,
@@ -365,7 +365,13 @@ export const SynthTab: React.FC<SynthTabProps> = ({ cfg, activeAmbience, onToggl
                 max={instPatch.lp.track ? 12 : 16000}
                 step={instPatch.lp.track ? 0.1 : 50}
                 unit={instPatch.lp.track ? '×' : ' Hz'}
-                defaultValue={instDef.lp?.hz}
+                defaultValue={
+                  instDef.lp && Boolean(instDef.lp.track) === Boolean(instPatch.lp.track)
+                    ? instDef.lp.hz
+                    : instPatch.lp.track
+                      ? 3
+                      : 2400
+                }
                 onChange={(v) => patchInst((p) => { if (p.lp) p.lp.hz = v; })}
               />
               <AudioSlider
@@ -737,9 +743,8 @@ export const SynthTab: React.FC<SynthTabProps> = ({ cfg, activeAmbience, onToggl
               onPress={() => {
                 setSelectedAmb(k);
                 const matchBiome = AMB_BIOMES.find((b) => cfg.ambience.biomeMap[b] === k);
-                if (matchBiome) {
-                  unlockAudio();
-                  ambience.setBiome(matchBiome);
+                if (matchBiome && activeAmbience !== matchBiome) {
+                  onToggleAmbience(matchBiome);
                 }
               }}
             />

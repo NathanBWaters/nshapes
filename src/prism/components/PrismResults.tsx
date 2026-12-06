@@ -107,8 +107,9 @@ const PrismResults: React.FC<PrismResultsProps> = ({
         };
 
   const handleCopyShare = async () => {
-    await copyToClipboard(shareText);
-    playPrismSfx('buy');
+    const ok = await copyToClipboard(shareText);
+    playPrismSfx(ok ? 'buy' : 'invalid');
+    if (!ok) return;
     setCopied(true);
     if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
     copyTimerRef.current = setTimeout(() => setCopied(false), 3200);

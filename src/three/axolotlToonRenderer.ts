@@ -759,6 +759,12 @@ export class AxolotlToonController {
   private outlineMaterials: THREE.ShaderMaterial[] = [];
   private celMaterials: THREE.ShaderMaterial[] = [];
   private groundShadow: THREE.Mesh;
+  private emotionOverlayBackup = new Map<
+    THREE.Bone,
+    { pos: THREE.Vector3; quat: THREE.Quaternion; scale: THREE.Vector3 }
+  >();
+  private tailOverlayApplied = false;
+  private cheekPuffOverridden = false;
 
   private style: ToonStyleConfig;
   private manualCheekPuff: number | null = null;
@@ -895,8 +901,34 @@ export class AxolotlToonController {
     this.faceCache.setFaceStyle(next.face);
   }
 
+  private disposeMaterialWithUnusedMaps(
+    mat: THREE.Material,
+    keptTextures: ReadonlySet<THREE.Texture>
+  ): void {
+    const std = mat as THREE.MeshStandardMaterial;
+    const maps = [
+      std.map,
+      std.normalMap,
+      std.roughnessMap,
+      std.metalnessMap,
+      std.emissiveMap,
+      std.aoMap,
+      std.alphaMap,
+    ];
+    for (const tex of maps) {
+      if (tex && tex !== this.fallbackWhiteTexture && !keptTextures.has(tex)) {
+        tex.dispose();
+      }
+    }
+    mat.dispose();
+  }
+
   private clearActiveModel(): void {
     this.cosmetics.unbindRig();
+    this.restoreProceduralOverlays();
+    this.emotionOverlayBackup.clear();
+    this.tailOverlayApplied = false;
+    this.cheekPuffOverridden = false;
     if (this.mixer) {
       this.mixer.stopAllAction();
       this.mixer = null;
@@ -904,9 +936,15 @@ export class AxolotlToonController {
     this.actions.clear();
     if (this.activeModel) {
       this.rootGroup.remove(this.activeModel);
+      const disposedSkeletons = new Set<THREE.Skeleton>();
       this.activeModel.traverse((node) => {
         const mesh = node as THREE.Mesh;
         if (mesh.geometry) mesh.geometry.dispose();
+        const sm = node as THREE.SkinnedMesh;
+        if (sm.isSkinnedMesh && sm.skeleton && !disposedSkeletons.has(sm.skeleton)) {
+          disposedSkeletons.add(sm.skeleton);
+          sm.skeleton.dispose();
+        }
         if (node.name.startsWith('__Gizmo_') && mesh.material) {
           const mat = mesh.material;
           if (Array.isArray(mat)) {
@@ -943,16 +981,22 @@ export class AxolotlToonController {
     this.tailDragVel = 0;
   }
 
-  public resize(width: number, height: number, dpr = Math.min(window.devicePixelRatio || 1, 2)): void {
+  public resize(
+    width: number,
+    height: number,
+    dpr = typeof window !== 'undefined' ? Math.min(window.devicePixelRatio || 1, 2) : 1
+  ): void {
     if (this.disposed) return;
+    if (!Number.isFinite(width) || width <= 0 || !Number.isFinite(height) || height <= 0) return;
+    const safeDpr = Number.isFinite(dpr) && dpr > 0 ? Math.min(dpr, 2) : 1;
     const w = Math.max(1, Math.floor(width));
     const h = Math.max(1, Math.floor(height));
-    this.renderer.setPixelRatio(dpr);
+    this.renderer.setPixelRatio(safeDpr);
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
 
-    const resVec = new THREE.Vector2(w * dpr, h * dpr);
+    const resVec = new THREE.Vector2(w * safeDpr, h * safeDpr);
     for (const om of this.outlineMaterials) {
       om.uniforms.uResolution.value.copy(resVec);
     }
@@ -982,14 +1026,23 @@ export class AxolotlToonController {
     );
 
     if (this.disposed || seq !== this.loadSeq) {
+      const emptyKept = new Set<THREE.Texture>();
+      const disposedSkeletons = new Set<THREE.Skeleton>();
+      const disposedMats = new Set<THREE.Material>();
       gltf.scene.traverse((node) => {
         const mesh = node as THREE.Mesh;
         if (mesh.geometry) mesh.geometry.dispose();
+        const sm = node as THREE.SkinnedMesh;
+        if (sm.isSkinnedMesh && sm.skeleton && !disposedSkeletons.has(sm.skeleton)) {
+          disposedSkeletons.add(sm.skeleton);
+          sm.skeleton.dispose();
+        }
         const mats = Array.isArray(mesh.material) ? mesh.material : mesh.material ? [mesh.material] : [];
         for (const mat of mats) {
-          const std = mat as THREE.MeshStandardMaterial;
-          std.map?.dispose();
-          mat.dispose();
+          if (!disposedMats.has(mat)) {
+            disposedMats.add(mat);
+            this.disposeMaterialWithUnusedMaps(mat, emptyKept);
+          }
         }
       });
       return this.telemetry;
@@ -1047,8 +1100,16 @@ export class AxolotlToonController {
     this.tailBones.sort((a, b) => a.name.localeCompare(b.name));
     this.tailBaseQuats = this.tailBones.map((b) => b.quaternion.clone());
 
-    const displacedOrigMats = new Set<THREE.Material>();
-    const retainedMaps = new Set<THREE.Texture>();
+    const replacedGltfMaterials = new Set<THREE.Material>();
+    const keptGltfTextures = new Set<THREE.Texture>();
+    const collectReplacedMaterial = (mat: THREE.Material | THREE.Material[] | undefined) => {
+      if (!mat) return;
+      if (Array.isArray(mat)) {
+        for (const m of mat) replacedGltfMaterials.add(m);
+      } else {
+        replacedGltfMaterials.add(mat);
+      }
+    };
 
     for (const sm of meshesToProcess) {
       const geo = sm.geometry;
@@ -1056,15 +1117,8 @@ export class AxolotlToonController {
       totalTris += geo.index ? geo.index.count / 3 : geo.attributes.position.count / 3;
       sm.frustumCulled = false;
 
-      const origMats = Array.isArray(sm.material)
-        ? sm.material
-        : sm.material
-          ? [sm.material]
-          : [];
-      for (const m of origMats) {
-        displacedOrigMats.add(m);
-      }
       if (sm.name === 'Axolotl_FaceDecal' || sm.name === 'Char_FaceDecal') {
+        collectReplacedMaterial(sm.material);
         this.faceMesh = sm;
         const initFaceTex = this.faceCache.get('neutral', this.activeEyeStyle);
         const faceMat = new THREE.MeshBasicMaterial({
@@ -1088,11 +1142,17 @@ export class AxolotlToonController {
 
       attachSmoothNormalAndWeight(geo);
       ensureGeometryHasUv(geo);
+      const origMats = Array.isArray(sm.material)
+        ? sm.material
+        : sm.material
+          ? [sm.material]
+          : [];
+      collectReplacedMaterial(sm.material);
       const origMat = origMats[0] as THREE.MeshStandardMaterial | undefined;
       const diffuseMap = origMat && origMat.map ? origMat.map : null;
       const spec = resolvePartSpec(sm.name, this.profile, origMat?.color ?? null);
       if (diffuseMap) {
-        retainedMaps.add(diffuseMap);
+        keptGltfTextures.add(diffuseMap);
         diffuseMap.colorSpace = THREE.SRGBColorSpace;
         diffuseMap.anisotropy = this.maxAnisotropy;
       }
@@ -1178,16 +1238,9 @@ export class AxolotlToonController {
       this.outlineMaterials.push(outlineMat);
     }
 
-    // Dispose original GLB MeshStandardMaterials replaced by toon/face shaders (preserving retained diffuseMaps)
-    for (const orig of displacedOrigMats) {
-      const std = orig as THREE.MeshStandardMaterial;
-      if (std.map && !retainedMaps.has(std.map)) std.map.dispose();
-      std.normalMap?.dispose();
-      std.roughnessMap?.dispose();
-      std.metalnessMap?.dispose();
-      std.emissiveMap?.dispose();
-      std.aoMap?.dispose();
-      orig.dispose();
+    // Dispose original GLTF-parsed materials (and unused maps) that were replaced by cel/face materials
+    for (const origMat of replacedGltfMaterials) {
+      this.disposeMaterialWithUnusedMaps(origMat, keptGltfTextures);
     }
 
     this.activeModel = model;
@@ -1235,7 +1288,10 @@ export class AxolotlToonController {
   }
 
   public setEmotion(emotion: RigEmotionId | null): void {
+    this.restoreProceduralOverlays();
     this.activeEmotion = emotion;
+    this.applyEmotionBodyOverlay();
+    this.syncMorphOverrides();
     this.applyActiveExpression(this.getNormalizedTime());
   }
 
@@ -1272,17 +1328,21 @@ export class AxolotlToonController {
   }
 
   public setOrbit(yawDeg: number, pitchDeg = 0, zoom = 1.0): void {
-    const dYaw = shortestAngleDeltaDeg(this.lastOrbitYawDeg, yawDeg);
-    this.lastOrbitYawDeg = yawDeg;
+    const safeYaw = Number.isFinite(yawDeg) ? yawDeg : this.lastOrbitYawDeg;
+    const safePitch = Number.isFinite(pitchDeg) ? pitchDeg : THREE.MathUtils.radToDeg(this.pitchRad);
+    const safeZoom = Number.isFinite(zoom) && zoom > 0 ? zoom : 1.0;
+
+    const dYaw = shortestAngleDeltaDeg(this.lastOrbitYawDeg, safeYaw);
+    this.lastOrbitYawDeg = safeYaw;
     if (!this.autoTailTrail && Math.abs(dYaw) > 0.05 && Math.abs(dYaw) < 55) {
       // Silky water-drag lag impulse opposite spin direction (clamped cleanly to +-16°, ZERO teleport!)
       this.tailDragDeg = Math.max(-16, Math.min(16, this.tailDragDeg - dYaw * 0.24));
     }
 
-    this.yawRad = THREE.MathUtils.degToRad(yawDeg);
-    this.pitchRad = THREE.MathUtils.degToRad(pitchDeg);
+    this.yawRad = THREE.MathUtils.degToRad(safeYaw);
+    this.pitchRad = THREE.MathUtils.degToRad(safePitch);
     const scaleZoom = this.profile.zoomScale ?? 1.0;
-    this.zoom = Math.max(0.5, Math.min(2.2, zoom * scaleZoom));
+    this.zoom = Math.max(0.5, Math.min(2.2, safeZoom * scaleZoom));
     this.rootGroup.rotation.set(this.pitchRad, this.yawRad, 0);
     this.camera.position.set(0, 0.77, 6.74 / this.zoom);
     this.camera.lookAt(0, 0.76, 0);
@@ -1329,10 +1389,16 @@ export class AxolotlToonController {
   }
 
   public playClip(clipId: AxolotlClipId, fadeSec = 0.16): void {
-    const next = this.actions.get(clipId) ?? this.actions.get('idle') ?? this.actions.get('neutral');
+    const resolvedClip: AxolotlClipId = this.actions.has(clipId)
+      ? clipId
+      : this.actions.has('idle')
+        ? 'idle'
+        : 'neutral';
+    const next = this.actions.get(resolvedClip);
     if (!next) return;
+    this.restoreProceduralOverlays();
     const prev = this.actions.get(this.activeClip);
-    this.activeClip = this.actions.has(clipId) ? clipId : 'idle';
+    this.activeClip = resolvedClip;
 
     if (prev && prev !== next) {
       if (fadeSec > 0) {
@@ -1350,6 +1416,7 @@ export class AxolotlToonController {
 
   public seekClipNormalized(clipId: AxolotlClipId, normT: number): void {
     if (!this.mixer) return;
+    this.restoreProceduralOverlays();
     const resolvedClip: AxolotlClipId = this.actions.has(clipId) ? clipId : 'neutral';
     for (const [id, act] of this.actions.entries()) {
       if (id === resolvedClip) {
@@ -1383,15 +1450,16 @@ export class AxolotlToonController {
 
   public update(deltaSec: number): void {
     if (this.disposed || this.contextLost) return;
-    this.elapsedSec += deltaSec;
+    const safeDt = Number.isFinite(deltaSec) && deltaSec >= 0 ? deltaSec : 0;
+    this.elapsedSec += safeDt;
 
     // Critically damped water-drag spring settle for interactive 360° orbit tail sway
     if (Math.abs(this.tailDragDeg) > 0.01 || Math.abs(this.tailDragVel) > 0.01) {
       const k = 42.0;
       const damp = 13.0;
       const acc = -k * this.tailDragDeg - damp * this.tailDragVel;
-      this.tailDragVel += acc * deltaSec;
-      this.tailDragDeg += this.tailDragVel * deltaSec;
+      this.tailDragVel += acc * safeDt;
+      this.tailDragDeg += this.tailDragVel * safeDt;
       if (Math.abs(this.tailDragDeg) < 0.02 && Math.abs(this.tailDragVel) < 0.02) {
         this.tailDragDeg = 0;
         this.tailDragVel = 0;
@@ -1399,7 +1467,10 @@ export class AxolotlToonController {
     }
 
     if (this.mixer) {
-      this.mixer.update(deltaSec);
+      // Restore pre-overlay bone & tail transforms BEFORE mixer.update so unkeyframed clips
+      // (such as `neutral`) never compound multiplicative scales/rotations across frames!
+      this.restoreProceduralOverlays();
+      this.mixer.update(safeDt);
       this.applyEmotionBodyOverlay();
       this.captureTailBasePose();
       const normT = this.getNormalizedTime();
@@ -1407,8 +1478,35 @@ export class AxolotlToonController {
       this.syncMorphOverrides();
       this.applyActiveExpression(normT);
     }
-    this.cosmetics.update(deltaSec);
+    this.cosmetics.update(safeDt);
     this.renderOnce();
+  }
+
+  private backupBoneForOverlay(bone: THREE.Bone): void {
+    if (!this.emotionOverlayBackup.has(bone)) {
+      this.emotionOverlayBackup.set(bone, {
+        pos: bone.position.clone(),
+        quat: bone.quaternion.clone(),
+        scale: bone.scale.clone(),
+      });
+    }
+  }
+
+  private restoreProceduralOverlays(): void {
+    if (this.emotionOverlayBackup.size > 0) {
+      for (const [bone, saved] of this.emotionOverlayBackup.entries()) {
+        bone.position.copy(saved.pos);
+        bone.quaternion.copy(saved.quat);
+        bone.scale.copy(saved.scale);
+      }
+      this.emotionOverlayBackup.clear();
+    }
+    if (this.tailOverlayApplied && this.tailBones.length >= 4 && this.tailBaseQuats.length >= 4) {
+      for (let i = 0; i < 4; i++) {
+        this.tailBones[i].quaternion.copy(this.tailBaseQuats[i]);
+      }
+      this.tailOverlayApplied = false;
+    }
   }
 
   private captureTailBasePose(): void {
@@ -1429,6 +1527,7 @@ export class AxolotlToonController {
 
     const head = this.bonesByName.get('Head');
     if (head && (att.headPitchDeg || att.headRollDeg || att.headYawDeg)) {
+      this.backupBoneForOverlay(head);
       this.tmpEuler.set(
         THREE.MathUtils.degToRad(att.headPitchDeg ?? 0),
         THREE.MathUtils.degToRad(att.headYawDeg ?? 0),
@@ -1440,14 +1539,16 @@ export class AxolotlToonController {
 
     const spine = this.bonesByName.get('Spine');
     if (spine && att.spineRollDeg) {
+      this.backupBoneForOverlay(spine);
       this.tmpEuler.set(0, 0, THREE.MathUtils.degToRad(att.spineRollDeg));
       this.tmpQuat.setFromEuler(this.tmpEuler);
       spine.quaternion.multiply(this.tmpQuat);
     }
 
     const rootBone = this.bonesByName.get('Root') ?? this.bonesByName.get('Pelvis');
-    if (rootBone) {
-      if (att.squashY) {
+    if (rootBone && (att.squashY || att.shiver)) {
+      this.backupBoneForOverlay(rootBone);
+      if (att.squashY && att.squashY > 0) {
         const inv = 1 / Math.sqrt(att.squashY);
         rootBone.scale.x *= inv;
         rootBone.scale.y *= att.squashY;
@@ -1461,6 +1562,7 @@ export class AxolotlToonController {
     if (att.gillLiftDeg) {
       const liftRad = THREE.MathUtils.degToRad(att.gillLiftDeg);
       for (const gb of this.gillRootBones) {
+        this.backupBoneForOverlay(gb);
         const sign = gb.name.includes('_L') ? 1 : -1;
         this.tmpEuler.set(0, 0, sign * liftRad);
         this.tmpQuat.setFromEuler(this.tmpEuler);
@@ -1515,7 +1617,10 @@ export class AxolotlToonController {
       perBoneAngles = [d * 0.45, d * 0.30, d * 0.17, d * 0.08];
     }
 
-    if (!perBoneAngles) return;
+    if (!perBoneAngles) {
+      this.tailOverlayApplied = false;
+      return;
+    }
 
     // Always rotate around the character's OWN local up axis (rootGroup up) -> immune to pitchRad!
     this.rootGroup.updateMatrixWorld(true);
@@ -1532,6 +1637,7 @@ export class AxolotlToonController {
       bone.quaternion.premultiply(this.tmpQuat);
       bone.updateMatrixWorld(true);
     }
+    this.tailOverlayApplied = true;
   }
 
   private syncMorphOverrides(): void {
@@ -1541,11 +1647,20 @@ export class AxolotlToonController {
         : null;
     const effectivePuff = this.manualCheekPuff !== null ? this.manualCheekPuff : emotionPuff;
     if (effectivePuff !== null) {
+      this.cheekPuffOverridden = true;
       if (this.headMesh?.morphTargetInfluences) {
         this.headMesh.morphTargetInfluences[0] = effectivePuff;
       }
       if (this.faceMesh?.morphTargetInfluences) {
         this.faceMesh.morphTargetInfluences[0] = effectivePuff;
+      }
+    } else if (this.cheekPuffOverridden) {
+      this.cheekPuffOverridden = false;
+      if (this.headMesh?.morphTargetInfluences) {
+        this.headMesh.morphTargetInfluences[0] = 0;
+      }
+      if (this.faceMesh?.morphTargetInfluences) {
+        this.faceMesh.morphTargetInfluences[0] = 0;
       }
     }
     for (const om of this.outlineMeshes) {

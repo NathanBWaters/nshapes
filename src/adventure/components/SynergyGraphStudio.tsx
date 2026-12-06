@@ -6,7 +6,7 @@
  * and `auditSynergyGraph()` — zero frozen snapshots or stale counts.
  */
 import React, { useMemo, useState } from 'react';
-import { ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import Svg, { Circle, Line, Text as SvgText } from 'react-native-svg';
 import Icon from '@/components/Icon';
 import { COLORS } from '@/utils/colors';
@@ -245,76 +245,101 @@ export default function SynergyGraphStudio({ onBack }: Props) {
                 {activeNodeMeta.label} to its {activeScore.connectedNodes.length} neighbor nodes.
               </Text>
               <View style={st.svgWrap}>
-                <Svg width={GRAPH_SIZE} height={GRAPH_SIZE} viewBox={`0 0 ${GRAPH_SIZE} ${GRAPH_SIZE}`}>
-                  {/* Subtle background edges */}
-                  {audit.edges.map(edge => {
-                    const isFocused = edge.a === selectedNode || edge.b === selectedNode;
-                    if (!isFocused && edge.weight < 3) return null;
-                    const isPairSelected =
-                      pairedNode !== null &&
-                      ((edge.a === selectedNode && edge.b === pairedNode) ||
-                        (edge.b === selectedNode && edge.a === pairedNode));
-                    const p1 = nodePositions[edge.a];
-                    const p2 = nodePositions[edge.b];
+                <View style={{ width: GRAPH_SIZE, height: GRAPH_SIZE, position: 'relative' }}>
+                  <Svg width={GRAPH_SIZE} height={GRAPH_SIZE} viewBox={`0 0 ${GRAPH_SIZE} ${GRAPH_SIZE}`}>
+                    {/* Subtle background edges */}
+                    {audit.edges.map(edge => {
+                      const isFocused = edge.a === selectedNode || edge.b === selectedNode;
+                      if (!isFocused && edge.weight < 3) return null;
+                      const isPairSelected =
+                        pairedNode !== null &&
+                        ((edge.a === selectedNode && edge.b === pairedNode) ||
+                          (edge.b === selectedNode && edge.a === pairedNode));
+                      const p1 = nodePositions[edge.a];
+                      const p2 = nodePositions[edge.b];
+                      return (
+                        <Line
+                          key={`${edge.a}-${edge.b}`}
+                          x1={p1.x}
+                          y1={p1.y}
+                          x2={p2.x}
+                          y2={p2.y}
+                          stroke={isPairSelected ? '#DC2626' : isFocused ? activeNodeMeta.color : '#C9BFA9'}
+                          strokeOpacity={isPairSelected ? 0.95 : isFocused ? 0.65 : 0.18}
+                          strokeWidth={isPairSelected ? 3.5 : isFocused ? Math.min(3, 1 + edge.weight * 0.35) : 0.8}
+                        />
+                      );
+                    })}
+
+                    {/* 30 Nodes */}
+                    {SYNERGY_ATTR_IDS.map((id, idx) => {
+                      const meta = SYNERGY_ATTR_META[id];
+                      const pos = nodePositions[id];
+                      const isSel = id === selectedNode;
+                      const isPair = id === pairedNode;
+                      const isNeighbor = activeScore.connectedNodes.includes(id);
+                      const isTrait = idx >= CORE_NODE_COUNT;
+                      const r = isSel ? 11 : isPair ? 9.5 : isNeighbor ? 7.5 : 5.5;
+                      return (
+                        <React.Fragment key={id}>
+                          <Circle
+                            cx={pos.x}
+                            cy={pos.y}
+                            r={r}
+                            fill={isSel || isPair || isNeighbor ? meta.color : '#E7E0D3'}
+                            stroke={isSel ? INK : isPair ? '#DC2626' : isTrait ? '#6D28D9' : '#FFFFFF'}
+                            strokeWidth={isSel ? 2.5 : isPair ? 2 : 1.2}
+                          />
+                          {(isSel || isPair) && (
+                            <SvgText
+                              x={pos.lx}
+                              y={pos.ly + 4}
+                              fontSize={11}
+                              fontWeight="bold"
+                              fill={INK}
+                              textAnchor="middle"
+                            >
+                              {meta.label}
+                            </SvgText>
+                          )}
+                        </React.Fragment>
+                      );
+                    })}
+                  </Svg>
+                  {/* Native/Web-safe Pressable hit targets overlaid on SVG nodes (avoids React 19 responder errors on SVG primitives) */}
+                  {SYNERGY_ATTR_IDS.map(id => {
+                    const meta = SYNERGY_ATTR_META[id];
+                    const pos = nodePositions[id];
+                    const isNeighbor = activeScore.connectedNodes.includes(id);
+                    const hitR = 16;
                     return (
-                      <Line
-                        key={`${edge.a}-${edge.b}`}
-                        x1={p1.x}
-                        y1={p1.y}
-                        x2={p2.x}
-                        y2={p2.y}
-                        stroke={isPairSelected ? '#DC2626' : isFocused ? activeNodeMeta.color : '#C9BFA9'}
-                        strokeOpacity={isPairSelected ? 0.95 : isFocused ? 0.65 : 0.18}
-                        strokeWidth={isPairSelected ? 3.5 : isFocused ? Math.min(3, 1 + edge.weight * 0.35) : 0.8}
+                      <Pressable
+                        key={`hit-${id}`}
+                        testID={`synergy-node-${id}`}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Select ${meta.label} synergy node`}
+                        onPress={() => {
+                          if (id === selectedNode) {
+                            setPairedNode(null);
+                          } else if (isNeighbor && pairedNode !== id) {
+                            setPairedNode(id);
+                          } else {
+                            setSelectedNode(id);
+                            setPairedNode(null);
+                          }
+                        }}
+                        style={{
+                          position: 'absolute',
+                          left: pos.x - hitR,
+                          top: pos.y - hitR,
+                          width: hitR * 2,
+                          height: hitR * 2,
+                          borderRadius: hitR,
+                        }}
                       />
                     );
                   })}
-
-                  {/* 30 Nodes */}
-                  {SYNERGY_ATTR_IDS.map((id, idx) => {
-                    const meta = SYNERGY_ATTR_META[id];
-                    const pos = nodePositions[id];
-                    const isSel = id === selectedNode;
-                    const isPair = id === pairedNode;
-                    const isNeighbor = activeScore.connectedNodes.includes(id);
-                    const isTrait = idx >= CORE_NODE_COUNT;
-                    const r = isSel ? 11 : isPair ? 9.5 : isNeighbor ? 7.5 : 5.5;
-                    return (
-                      <React.Fragment key={id}>
-                        <Circle
-                          cx={pos.x}
-                          cy={pos.y}
-                          r={r}
-                          fill={isSel || isPair || isNeighbor ? meta.color : '#E7E0D3'}
-                          stroke={isSel ? INK : isPair ? '#DC2626' : isTrait ? '#6D28D9' : '#FFFFFF'}
-                          strokeWidth={isSel ? 2.5 : isPair ? 2 : 1.2}
-                          onPress={() => {
-                            if (id === selectedNode) {
-                              setPairedNode(null);
-                            } else if (isNeighbor && pairedNode !== id) {
-                              setPairedNode(id);
-                            } else {
-                              setSelectedNode(id);
-                              setPairedNode(null);
-                            }
-                          }}
-                        />
-                        {(isSel || isPair) && (
-                          <SvgText
-                            x={pos.lx}
-                            y={pos.ly + 4}
-                            fontSize={11}
-                            fontWeight="bold"
-                            fill={INK}
-                            textAnchor="middle"
-                          >
-                            {meta.label}
-                          </SvgText>
-                        )}
-                      </React.Fragment>
-                    );
-                  })}
-                </Svg>
+                </View>
               </View>
 
               {/* Node Selector Strip */}

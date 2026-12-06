@@ -1148,8 +1148,8 @@ export const Tag: React.FC<{ at: Point; text: string; maxX: number }> = ({ at, t
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const width = Math.min(maxX - 8, text.length * 6.4 + 14);
-  const left = Math.max(4, Math.min(maxX - width - 4, at.x - width / 2));
+  const width = Math.max(0, Math.min(maxX - 8, text.length * 6.4 + 14));
+  const left = Math.max(4, Math.min(Math.max(4, maxX - width - 4), at.x - width / 2));
   const style = useAnimatedStyle(() => ({
     opacity: enterOp.value * (1 - leaveOp.value),
     transform: [

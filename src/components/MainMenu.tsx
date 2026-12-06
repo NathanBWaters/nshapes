@@ -68,6 +68,18 @@ const START_HERE_QUIPS: readonly string[] = [
 
 const DOJO_WEB_PATH = '/dojo/index.html';
 const DOJO_PUBLIC_URL = 'https://nathanbwaters.github.io/nshapes/dojo/index.html';
+
+/** Resolve Dojo URL respecting GitHub Pages `/nshapes/` subpath deployments on Web. */
+export const resolveDojoUrl = (pathname?: string): string => {
+  if (Platform.OS !== 'web') return DOJO_PUBLIC_URL;
+  const path =
+    pathname ??
+    (typeof window !== 'undefined' && window.location ? window.location.pathname : '');
+  if (path === '/nshapes' || path.startsWith('/nshapes/')) {
+    return '/nshapes/dojo/index.html';
+  }
+  return DOJO_WEB_PATH;
+};
 const NO_INSETS = { top: 0, bottom: 0, left: 0, right: 0 };
 
 interface MainMenuProps {
@@ -661,7 +673,7 @@ const MainMenu: React.FC<MainMenuProps> = ({
   const handleOpenDojo = () => {
     triggerHaptic('light');
     playSound('click');
-    const url = Platform.OS === 'web' ? DOJO_WEB_PATH : DOJO_PUBLIC_URL;
+    const url = resolveDojoUrl();
     void Linking.openURL(url).catch(() => {
       /* ignore if browser handler unavailable */
     });

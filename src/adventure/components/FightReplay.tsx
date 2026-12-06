@@ -427,10 +427,17 @@ const FightReplay: React.FC<Props> = ({ run, replay, recording, save, unlockedEv
   const scrollRef = useRef<ScrollView>(null);
   const inspectorY = useRef(0);
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const mountedRef = useRef(true);
+  const visibleRef = useRef(visible);
+  visibleRef.current = visible;
   const [copied, setCopied] = useState(false);
 
   useEffect(() => () => {
-    if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    mountedRef.current = false;
+    if (copyTimerRef.current) {
+      clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = null;
+    }
   }, []);
 
   const biggest = useMemo(() => log.reduce((best, e, i) => (e.damage > (log[best]?.damage ?? -1) ? i : best), log.length - 1), [log]);
@@ -614,9 +621,13 @@ const FightReplay: React.FC<Props> = ({ run, replay, recording, save, unlockedEv
     if (!data) return;
     const payload = buildFightDebugJson(data, heldWeapons, save);
     if (await copyToClipboard(JSON.stringify(payload, null, 1))) {
+      if (!mountedRef.current || !visibleRef.current) return;
       setCopied(true);
       if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
-      copyTimerRef.current = setTimeout(() => setCopied(false), 1500);
+      copyTimerRef.current = setTimeout(() => {
+        copyTimerRef.current = null;
+        if (mountedRef.current) setCopied(false);
+      }, 1500);
     }
   };
 
@@ -868,7 +879,7 @@ const FightReplay: React.FC<Props> = ({ run, replay, recording, save, unlockedEv
 
                 <ScrollView horizontal showsHorizontalScrollIndicator={plotW > availPlotW} style={{ flex: 1 }}>
                   <View style={{ position: 'relative', width: plotW, height: totalH }}>
-                  <Svg width={plotW} height={totalH} testID="replay-chart" pointerEvents="none">
+                    <Svg width={plotW} height={totalH} testID="replay-chart" pointerEvents="none">
                     {/* Active Surge / Evolution column tints */}
                     {columnBand.map((b, i) => {
                       if (!b.surge && !b.evo) return null;
@@ -1034,24 +1045,24 @@ const FightReplay: React.FC<Props> = ({ run, replay, recording, save, unlockedEv
                       </>
                     )}
 
-                  </Svg>
-                  {/* Native Pressable hit overlays avoid spreading RN responder handlers onto SVG DOM nodes on Web */}
-                  {log.map((e, i) => (
-                    <Pressable
-                      key={`h${i}`}
-                      testID={`replay-bar-${i}`}
-                      accessibilityRole="button"
-                      accessibilityLabel={`${shortMoveLabel(e, setNos[i])}, ${e.damage} damage`}
-                      onPress={() => select(i)}
-                      style={{
-                        position: 'absolute',
-                        left: xs[i] - slotW / 2,
-                        top: 0,
-                        width: slotW,
-                        height: totalH,
-                      }}
-                    />
-                  ))}
+                    </Svg>
+                    {/* Native Pressable hit overlays avoid spreading RN responder handlers onto SVG DOM nodes on Web */}
+                    {log.map((e, i) => (
+                      <Pressable
+                        key={`h${i}`}
+                        testID={`replay-bar-${i}`}
+                        accessibilityRole="button"
+                        accessibilityLabel={`${shortMoveLabel(e, setNos[i])}, ${e.damage} damage`}
+                        onPress={() => select(i)}
+                        style={{
+                          position: 'absolute',
+                          left: xs[i] - slotW / 2,
+                          top: 0,
+                          width: slotW,
+                          height: totalH,
+                        }}
+                      />
+                    ))}
                   </View>
                 </ScrollView>
               </View>

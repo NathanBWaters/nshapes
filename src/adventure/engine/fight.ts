@@ -375,6 +375,8 @@ export interface Draft extends RunState {
   _lastBurnedSlots: number[];
   _lastHitSlots: number[];
   _lastDrainedHoloSlots: number[];
+  /** Holo slots crossed by the most recent laser (preserved across recycle for `laserHitHolo` → `drainHolo`) */
+  _laserHitHoloSlots: number[];
   _lastDestroyedLinkSlots: number[];
   _lastEventSlots: number[];
   _lastTriggerSlot: number | null;
@@ -526,6 +528,7 @@ export const begin = (s: RunState, hooks: FightHooks): Draft => ({
   _lastBurnedSlots: [],
   _lastHitSlots: [],
   _lastDrainedHoloSlots: [],
+  _laserHitHoloSlots: [],
   _lastDestroyedLinkSlots: [],
   _lastEventSlots: [],
   _lastTriggerSlot: null,
@@ -550,7 +553,7 @@ export const finish = (d: Draft, prev?: RunState): RunState => {
     _rng, _foeRng, _weaponRng, _queue, _chain, _firings, _overheals, _mods, _rules,
     _setCtx, _setMultiplier, _setFold, _turnCardsDestroyed, _turnCardsBurned, _burnsThisAction,
     _wipesThisAction, _echoesThisAction, _riftEchoedThisAction, _echoDepth, _turnRuleFirings, _turnWeaponsTriggered,
-    _lastAreaSlots, _lastGrownSlots, _lastBurnedSlots, _lastHitSlots, _lastDrainedHoloSlots,
+    _lastAreaSlots, _lastGrownSlots, _lastBurnedSlots, _lastHitSlots, _lastDrainedHoloSlots, _laserHitHoloSlots,
     _lastDestroyedLinkSlots, _lastEventSlots, _lastTriggerSlot, _lastLaserAxis, _oldMagnetSlot, _newMagnetSlot,
     _pendingStrikeSpec, _noRiftRetrigger,
     _turnTricksPaid, _hooks, _clock,
@@ -1495,7 +1498,7 @@ const placeTargetedCard = (
   for (const attr of d.attributes) {
     if (target[attr] !== undefined) card = withAttribute(card, attr, target[attr]!);
   }
-  if (d.surge && !d.surge.active) {
+  if (!d.attributes.includes('shading')) {
     card = { ...card, shading: ATTRIBUTE_VALUES.shading[0] };
   }
   card = {
@@ -2554,7 +2557,10 @@ export const destroyCards = (
         }
         if (compactSpec) {
           const missing = Math.max(0, 12 - d.board.length);
-          bouncePct = Math.min(compactSpec.maxPct, bouncePct + missing * compactSpec.pctPerMissingSlot);
+          if (missing > 0) {
+            const cap = Math.max(circleSpec?.maxPct ?? 0, compactSpec.maxPct);
+            bouncePct = Math.min(cap, bouncePct + missing * compactSpec.pctPerMissingSlot);
+          }
         }
         if (bouncePct > 0 && d._rng.next() * 100 < bouncePct) {
           const pool = d.board
@@ -2713,6 +2719,7 @@ export const destroyCards = (
   if (laserHoloSlots.length > 0) {
     d._lastTriggerSlot = laserHoloSlots[0];
     d._lastDrainedHoloSlots = laserHoloSlots;
+    d._laserHitHoloSlots = laserHoloSlots;
     enqueue(d, 'laserHitHolo');
   }
   if (kind === 'explosion' && gone.length > 0 && d.features.has('graces')) {
@@ -2823,6 +2830,17 @@ export const igniteCardSlots = (
     const nextMults = { ...(d.burnMults ?? {}) };
     for (const i of chosen) nextMults[d.board[i].id] = burnMult;
     d.burnMults = nextMults;
+  } else if (d.burnMults && Object.keys(d.burnMults).length > 0) {
+    let changed = false;
+    const nextMults = { ...d.burnMults };
+    for (const i of chosen) {
+      const id = d.board[i].id;
+      if (id in nextMults) {
+        delete nextMults[id];
+        changed = true;
+      }
+    }
+    if (changed) d.burnMults = nextMults;
   }
   const igniter = sourceOverride ?? currentProvenanceSource(d, 'weapon:flint-spark');
   const nextIgnitedBy = { ...(d.burnIgnitedBy ?? {}) };
@@ -2916,19 +2934,15 @@ export const shrinkBoard = (d: Draft, count: number, damagePerPruned = 0): numbe
   const newLen = d.board.length - removable;
   const removed = d.board.slice(newLen);
   const removedSlots = removed.map((_, i) => newLen + i);
-  const removedIds = new Set(removed.map(c => c.id));
+  const keepMask = d.board.map((_, i) => i < newLen);
 
   returnToDeck(d, removed);
-  d.board = d.board.slice(0, newLen);
-  if (d.slotBonus) d.slotBonus = d.slotBonus.slice(0, newLen);
-  if (d.slotBonusBySource) d.slotBonusBySource = d.slotBonusBySource.slice(0, newLen);
-  if (d.replacing.length > 0) d.replacing = d.replacing.filter(id => !removedIds.has(id));
-  if (d.timeBombIds.length > 0) d.timeBombIds = d.timeBombIds.filter(id => !removedIds.has(id));
-  pruneConnections(d);
+  removeBoardSlots(d, keepMask);
 
   if (!hasAnySet(d.board, d.attributes) && d.board.length >= 3) {
     const fixed = [...d.board];
-    ensureBoardHasSet(d, fixed, fixed.map((_, i) => i), { skipFoeDrawEffects: true });
+    const eligible = fixed.map((c, i) => (d.replacing.includes(c.id) ? -1 : i)).filter(i => i >= 0);
+    ensureBoardHasSet(d, fixed, eligible.length > 0 ? eligible : fixed.map((_, i) => i), { skipFoeDrawEffects: true });
     d.board = fixed;
   }
 
@@ -3249,6 +3263,7 @@ export const wipeBoard = (d: Draft, opts?: { noCoinRefund?: boolean; includeLock
         d.pinatasMatched = (d.pinatasMatched ?? 0) + 1;
       }
       notifyEvoEvent(d, { on: 'resource', action: 'pinata_broken' });
+      notifyScalingPassiveEvent(d, 'pinataBroken', 1);
       emit(d, 'pinata_break', dealDamage(d, c.bounty! * d._setMultiplier * foeMultiplier(d)), undefined, { slots: [slot] });
     }
     if ((c.cairnTier ?? 0) > 0) {
@@ -3261,6 +3276,7 @@ export const wipeBoard = (d: Draft, opts?: { noCoinRefund?: boolean; includeLock
     if (m.chestWipeDoubleAndRespawn && c.chest !== undefined && c.chest > 0) {
       const chestDmg = dealDamage(d, c.chest * 2 * d._setMultiplier * foeMultiplier(d));
       emit(d, 'hit', chestDmg, 'Wipe Treasure!', { slots: [slot] });
+      notifyScalingPassiveEvent(d, 'chestOpened', 1);
       enqueue(d, 'trick', undefined, 'chest');
     }
   }
@@ -3377,6 +3393,7 @@ export const simplify = (d: Draft, ms: number) => {
         const also = { attribute: second, value: d._rng.pick(ATTRIBUTE_VALUES[second] as readonly (string | number)[]) };
         d.simplified = { ...d.simplified, also };
         d.board = d.board.map(c => withAttribute(c, also.attribute, also.value));
+        reflashVeiledShells(d, 1500);
         emit(d, 'simplified', d.simplified.remainingMs, `${d.simplified.attribute} and ${also.attribute}`);
       }
     }
@@ -3452,6 +3469,86 @@ export const pruneConnections = (d: Draft) => {
       if (c.positionA >= n || c.positionB >= n) recordDestroyedLink(d, c);
     }
     d.connections = d.connections.filter(c => c.positionA < n && c.positionB < n);
+  }
+};
+
+/**
+ * Remove board slots where `keepMask[i]` is false while keeping slot-indexed state
+ * (`slotBonus`, `slotBonusBySource`, `connections`, `replacing`, `timeBombIds`,
+ * `burnMults`, `burnIgnitedBy`, `tarRow`, and traps) consistent with the shifted indices.
+ */
+export const removeBoardSlots = (d: Draft, keepMask: readonly boolean[]) => {
+  const oldToNew: number[] = [];
+  const removedIds = new Set<string>();
+  let nextIdx = 0;
+  for (let i = 0; i < d.board.length; i++) {
+    if (keepMask[i]) {
+      oldToNew[i] = nextIdx++;
+    } else {
+      oldToNew[i] = -1;
+      removedIds.add(d.board[i].id);
+    }
+  }
+  if (removedIds.size === 0) return;
+
+  d.board = d.board.filter((_, i) => keepMask[i]);
+  if (d.slotBonus) d.slotBonus = d.slotBonus.filter((_, i) => keepMask[i]);
+  if (d.slotBonusBySource) d.slotBonusBySource = d.slotBonusBySource.filter((_, i) => keepMask[i]);
+  if (d.replacing.length > 0) d.replacing = d.replacing.filter(id => !removedIds.has(id));
+  if (d.timeBombIds.length > 0) d.timeBombIds = d.timeBombIds.filter(id => !removedIds.has(id));
+  if (d.burnMults && Object.keys(d.burnMults).length > 0) {
+    const nextMults: Record<string, number> = {};
+    for (const [k, v] of Object.entries(d.burnMults)) {
+      if (!removedIds.has(k)) nextMults[k] = v;
+    }
+    d.burnMults = nextMults;
+  }
+  if (d.burnIgnitedBy && Object.keys(d.burnIgnitedBy).length > 0) {
+    const nextIgn: Record<string, string> = {};
+    for (const [k, v] of Object.entries(d.burnIgnitedBy)) {
+      if (!removedIds.has(k)) nextIgn[k] = v;
+    }
+    d.burnIgnitedBy = nextIgn;
+  }
+  if (d.connections.length > 0) {
+    const remapped: BoardConnection[] = [];
+    for (const conn of d.connections) {
+      const a = oldToNew[conn.positionA] ?? -1;
+      const b = oldToNew[conn.positionB] ?? -1;
+      if (a < 0 || b < 0) {
+        recordDestroyedLink(d, conn);
+      } else {
+        remapped.push(a === conn.positionA && b === conn.positionB ? conn : { ...conn, positionA: a, positionB: b });
+      }
+    }
+    d.connections = remapped;
+  }
+  const rows = Math.max(1, Math.ceil(d.board.length / GRID_COLS));
+  if (d.gear.tarRow !== null && d.gear.tarRow >= rows) {
+    d.gear.tarRow = Math.max(0, rows - 1);
+  }
+  syncTraps(d);
+};
+
+/** Remove any Clarity Lens simplification targeting attributes that just left `d.attributes` (including Double Clarity `also`). */
+export const pruneSimplifiedAttributes = (d: Draft, removedAttrs: readonly AttributeName[]) => {
+  if (!d.simplified || removedAttrs.length === 0) return;
+  const primaryRemoved = removedAttrs.includes(d.simplified.attribute);
+  const alsoRemoved = d.simplified.also ? removedAttrs.includes(d.simplified.also.attribute) : false;
+  if (!primaryRemoved && !alsoRemoved) return;
+  if (primaryRemoved) {
+    if (d.simplified.also && !alsoRemoved) {
+      d.simplified = {
+        attribute: d.simplified.also.attribute,
+        value: d.simplified.also.value,
+        remainingMs: d.simplified.remainingMs,
+      };
+    } else {
+      d.simplified = null;
+    }
+  } else if (alsoRemoved) {
+    const { also: _dropped, ...rest } = d.simplified;
+    d.simplified = rest;
   }
 };
 

@@ -1,4 +1,4 @@
-import React, { memo, useEffect, useId, useMemo, useRef, useState } from 'react';
+import React, { memo, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Platform, StyleSheet, View, type ViewStyle } from 'react-native';
 import Animated, {
   type SharedValue,
@@ -402,7 +402,7 @@ function renderShapeList(
             points={buildStarPoints(s.cx, s.cy, s.outer, s.inner, s.tips ?? 5)}
             fill={fill}
             stroke={stroke}
-            strokeWidth={s.strokeWidth ?? 1.6}
+            strokeWidth={sw ?? 1.6}
             strokeLinejoin="round"
             opacity={opacity}
             transform={s.transform}
@@ -415,7 +415,7 @@ function renderShapeList(
             d={`M ${s.cx} ${s.cy - s.r} Q ${s.cx} ${s.cy} ${s.cx + s.r} ${s.cy} Q ${s.cx} ${s.cy} ${s.cx} ${s.cy + s.r} Q ${s.cx} ${s.cy} ${s.cx - s.r} ${s.cy} Q ${s.cx} ${s.cy} ${s.cx} ${s.cy - s.r} Z`}
             fill={fill}
             stroke={stroke}
-            strokeWidth={s.strokeWidth ?? 1.4}
+            strokeWidth={sw ?? 1.4}
             strokeLinejoin="round"
             opacity={opacity}
             transform={s.transform}
@@ -1039,6 +1039,41 @@ function getInitialEmotePaw(emote: EmoteDef | null | undefined, side: 'pawL' | '
  * - **Duolingo 6×6 Combinatorial Idle Scheduler** + smooth additive combat reactions + single-authority 2nd-order damped springs!
  * - **Battery-Safe Guardrails:** Single `useGuardedFrameCallback` per full rig (zero allocations), zero frame loops in `lightweight` mode, gated on `useAppActive() && !useReducedMotion()`, full `cancelAnimation` cleanup.
  */
+function getInitialReactionPaw(
+  type: RigReactionType | null | undefined,
+  side: 'pawL' | 'pawR'
+): PawGestureId {
+  switch (type) {
+    case 'throw':
+    case 'pain':
+    case 'joy':
+    case 'ecstatic':
+    case 'dizzy_joy':
+    case 'powerup':
+    case 'entrance':
+      return 'wave';
+    case 'parry':
+    case 'perfect_parry':
+      return side === 'pawL' ? 'guard' : 'fist';
+    case 'block':
+      return 'guard';
+    case 'mistake':
+      return 'cheek';
+    case 'heal':
+    case 'pet':
+      return 'clap';
+    case 'cool':
+    case 'confident':
+      return side === 'pawL' ? 'rest' : 'point';
+    case 'relief':
+    case 'hint':
+    case 'silly':
+      return side === 'pawL' ? 'rest' : type === 'hint' ? 'point' : 'wave';
+    default:
+      return 'rest';
+  }
+}
+
 export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
   function SkeletalRigRenderer({
     character,
@@ -1129,21 +1164,49 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
       [character, eyeStyle]
     );
 
-    const [activeReaction, setActiveReaction] = useState<RigReactionType | null>(
+    const [activeReaction, setActiveReactionState] = useState<RigReactionType | null>(
       reaction?.type ?? null
     );
+    const activeReactionRef = useRef<RigReactionType | null>(activeReaction);
+    const setActiveReaction = useCallback((next: RigReactionType | null) => {
+      if (activeReactionRef.current === next) return;
+      activeReactionRef.current = next;
+      setActiveReactionState(next);
+    }, []);
     const reactionTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-    const lastReactionIdRef = useRef<number | null>(reaction ? reaction.id : null);
+    // Start at `null` so mount-time `reaction` props still run the reaction effect and schedule
+    // their hold-release timer instead of staying permanently stuck on `activeReaction`.
+    const lastReactionIdRef = useRef<number | null>(null);
 
     const [emoteEmotion, setEmoteEmotion] = useState<RigEmotionId | null>(() =>
       getInitialEmoteEmotion(emote)
     );
-    const [activePawL, setActivePawL] = useState<PawGestureId>(() =>
-      getInitialEmotePaw(emote, 'pawL')
+    const [activePawL, setActivePawLState] = useState<PawGestureId>(() =>
+      emote
+        ? getInitialEmotePaw(emote, 'pawL')
+        : reaction && animate && !quiet && !reducedMotion
+          ? getInitialReactionPaw(reaction.type, 'pawL')
+          : 'rest'
     );
-    const [activePawR, setActivePawR] = useState<PawGestureId>(() =>
-      getInitialEmotePaw(emote, 'pawR')
+    const activePawLRef = useRef<PawGestureId>(activePawL);
+    const setActivePawL = useCallback((next: PawGestureId) => {
+      if (activePawLRef.current === next) return;
+      activePawLRef.current = next;
+      setActivePawLState(next);
+    }, []);
+    const [activePawR, setActivePawRState] = useState<PawGestureId>(() =>
+      emote
+        ? getInitialEmotePaw(emote, 'pawR')
+        : reaction && animate && !quiet && !reducedMotion
+          ? getInitialReactionPaw(reaction.type, 'pawR')
+          : 'rest'
     );
+    const activePawRRef = useRef<PawGestureId>(activePawR);
+    const setActivePawR = useCallback((next: PawGestureId) => {
+      if (activePawRRef.current === next) return;
+      activePawRRef.current = next;
+      setActivePawRState(next);
+    }, []);
 
     const shouldRunLiveLoop =
       animate &&
@@ -2207,6 +2270,9 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
       headPitchReact,
       bodyYawReact,
       eyewearPeekReact,
+      setActiveReaction,
+      setActivePawL,
+      setActivePawR,
     ]);
 
     // Strict background / reducedMotion animation cleanup
@@ -2271,12 +2337,6 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
         bodyYawReact.value = 0;
         eyewearPeekReact.value = 0;
       }
-      return () => {
-        if (reactionTimerRef.current) {
-          clearTimeout(reactionTimerRef.current);
-          reactionTimerRef.current = null;
-        }
-      };
     }, [
       appActive,
       reducedMotion,
@@ -2309,20 +2369,53 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
       headPitchReact,
       bodyYawReact,
       eyewearPeekReact,
+      setActiveReaction,
+      setActivePawL,
+      setActivePawR,
     ]);
+
+    // Clear reaction timer ONLY on unmount (not when `appActive`/`reducedMotion` toggles)
+    // so an in-flight reaction expression never becomes permanently stranded.
+    useEffect(() => {
+      return () => {
+        if (reactionTimerRef.current) {
+          clearTimeout(reactionTimerRef.current);
+          reactionTimerRef.current = null;
+        }
+      };
+    }, []);
 
     const compiledEmote = useMemo(() => compileEmoteForWorklet(emote), [emote]);
     const compiledEmoteSV = useSharedValue<CompiledEmote | null>(compiledEmote);
     const emoteElapsedMsSV = useSharedValue<number>(0);
 
+    const prevEmoteRef = useRef<EmoteDef | null | undefined>(emote);
+    const prevEmotePlayIdRef = useRef<number>(emotePlayId);
     useEffect(() => {
       compiledEmoteSV.value = compiledEmote;
       emoteElapsedMsSV.value = 0;
       simBuf.value[41] = -1;
-      setEmoteEmotion(getInitialEmoteEmotion(emote));
-      setActivePawL(getInitialEmotePaw(emote, 'pawL'));
-      setActivePawR(getInitialEmotePaw(emote, 'pawR'));
-    }, [compiledEmote, emote, emotePlayId, compiledEmoteSV, emoteElapsedMsSV, simBuf]);
+      const emoteChanged =
+        prevEmoteRef.current !== emote || prevEmotePlayIdRef.current !== emotePlayId;
+      prevEmoteRef.current = emote;
+      prevEmotePlayIdRef.current = emotePlayId;
+      // Only reset emote emotion/paws when an emote is active or transitioning off an emote —
+      // never overwrite a mount-time reaction's paw gesture when `emote` is absent.
+      if (emote || emoteChanged) {
+        setEmoteEmotion(getInitialEmoteEmotion(emote));
+        setActivePawL(getInitialEmotePaw(emote, 'pawL'));
+        setActivePawR(getInitialEmotePaw(emote, 'pawR'));
+      }
+    }, [
+      compiledEmote,
+      emote,
+      emotePlayId,
+      compiledEmoteSV,
+      emoteElapsedMsSV,
+      simBuf,
+      setActivePawL,
+      setActivePawR,
+    ]);
 
     // Sync discrete emote emotion & Klei paw-gesture swaps (scaled cleanly by safeTimeScale!)
     useEffect(() => {
@@ -2363,7 +2456,7 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
         cancelled = true;
         for (const t of timers) clearTimeout(t);
       };
-    }, [emote, emotePlayId, shouldRunLiveLoop, safeTimeScale]);
+    }, [emote, emotePlayId, shouldRunLiveLoop, safeTimeScale, setActivePawL, setActivePawR]);
 
     const breathHz = (1000 / Math.max(800, character.motion.breathCycleMs)) * personality.tempoScale;
     const tailHz = (1000 / Math.max(500, character.motion.tailCycleMs)) * personality.tempoScale;

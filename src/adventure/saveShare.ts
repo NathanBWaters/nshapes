@@ -95,7 +95,13 @@ export const decodeFullSaveBackup = (rawCode: string): DecodeFullSaveResult => {
     if (!spireMeta) {
       return { ok: false, error: 'Backup code contains invalid Starfall Summit career data.' };
     }
-    const spireRun = parsed.spireRun ? hydrateSpireRun(parsed.spireRun) : null;
+    let spireRun: SpireRun | null = null;
+    if (parsed.spireRun !== null && parsed.spireRun !== undefined) {
+      spireRun = hydrateSpireRun(parsed.spireRun);
+      if (!spireRun) {
+        return { ok: false, error: 'Backup code contains an invalid Starfall Summit climb.' };
+      }
+    }
     return { ok: true, adventure, spireMeta, spireRun };
   } catch {
     return { ok: false, error: 'Backup code JSON could not be parsed.' };

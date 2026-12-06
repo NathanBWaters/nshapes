@@ -589,12 +589,13 @@ const AdventureMode: React.FC<Props> = ({
         setPendingResultUnlocks(null);
         setUnlocksRevealed(true);
         if (triggerEnding) {
-          timers.current.push(
-            setTimeout(() => {
-              if (navEpochRef.current !== epoch) return;
-              setOverlay({ kind: 'ending' });
-            }, starsLandedMs(stars) + 1200)
-          );
+          const t = setTimeout(() => {
+            unlockRevealTimerRef.current = null;
+            if (navEpochRef.current !== epoch) return;
+            setOverlay({ kind: 'ending' });
+          }, starsLandedMs(stars) + 1200);
+          unlockRevealTimerRef.current = t;
+          timers.current.push(t);
         }
       }
     });
@@ -685,7 +686,7 @@ const AdventureMode: React.FC<Props> = ({
     });
     remember(record);
     stageAdventureFight(level, run, record, tape, { fightId, afterSave: result.save });
-    return { result, bestDpm, fightId, recordAt: at };
+    return { result, bestDpm, fightId, recordAt: at, recording: tape.recording, startSave: tape.save };
   }, [setSave, remember]);
 
   /** Commit staged defeat telemetry and return fresh save/relief for `<250ms` in-place retry. */
@@ -959,7 +960,10 @@ const AdventureMode: React.FC<Props> = ({
         onCoachMarkSeen={id => setSave(s => markCoachMarkSeen(s, id))}
         onDefeatRecorded={(run, tape) => handleDefeatRecorded(level, run, tape)}
         onShowDefeatBreakdown={(run, recorded) => {
-          showResults(level, run, 0, recorded.result, recorded.bestDpm, recorded.fightId, recorded.recordAt);
+          showResults(level, run, 0, recorded.result, recorded.bestDpm, recorded.fightId, recorded.recordAt, {
+            recording: recorded.recording,
+            startSave: recorded.startSave,
+          });
         }}
         onDefeatRetryStart={() => handleDefeatRetryStart(level)}
         onDefeatCamp={tab => {
@@ -1244,7 +1248,7 @@ const AdventureMode: React.FC<Props> = ({
             let returnLevelId: string | undefined;
             if (screen.kind === 'results') {
               const lvl = getLevel(screen.levelId);
-              const nxt = MAIN_LEVELS[mainIndexOf(lvl) + 1] ?? null;
+              const nxt = nextLevelAfter(lvl);
               returnLevelId = nxt && isLevelUnlocked(save, nxt) ? nxt.id : screen.levelId;
             }
             setScreen({ kind: 'camp', tab: 'armory', returnLevelId });
@@ -1264,7 +1268,7 @@ const AdventureMode: React.FC<Props> = ({
               let returnLevelId: string | undefined;
               if (screen.kind === 'results') {
                 const lvl = getLevel(screen.levelId);
-                const nxt = MAIN_LEVELS[mainIndexOf(lvl) + 1] ?? null;
+                const nxt = nextLevelAfter(lvl);
                 returnLevelId = nxt && isLevelUnlocked(save, nxt) ? nxt.id : screen.levelId;
               }
               setScreen(screenFor(open.destination, returnLevelId));

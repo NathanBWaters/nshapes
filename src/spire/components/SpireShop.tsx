@@ -170,7 +170,10 @@ const SpireShop: React.FC<Props> = ({
 
   const held = spireHeldWeapons(run);
   const builds = buildSpireWeaponBuilds(run);
-  const forgeable = held.filter(w => (run.weaponLevels[w.id] ?? 1) < MAX_WEAPON_LEVEL);
+  // Lv 1..4 upgrade +1 Level; maxed Lv 5 weapons Starforge (+1 uncapped Mastery ★ stack)
+  const forgeable = held;
+  const allMaxedForStarforge =
+    held.length > 0 && held.every(w => (run.weaponLevels[w.id] ?? 1) >= MAX_WEAPON_LEVEL);
   const lockedCount = countShopLocks(shop);
 
   useEffect(() => {
@@ -452,7 +455,7 @@ const SpireShop: React.FC<Props> = ({
                                 {lockBtn({
                                   testID: `spire-shop-lock-weapon-${i}`,
                                   locked: offer.locked,
-                                  sold: offer.sold,
+                                  sold: offer.sold || isMaxed,
                                   onPress: () => onToggleLock?.('weapon', i),
                                 })}
                                 {priceBtn({
@@ -670,8 +673,12 @@ const SpireShop: React.FC<Props> = ({
               <SpireStatPop value={shop.forged ? 'done' : 'ready'}>
                 <UpgradeOfferRow
                   icon="lorc/anvil"
-                  name="Forge Weapon (+1 Level)"
-                  description="Empower any held weapon for this run."
+                  name={allMaxedForStarforge ? 'Starforge Weapon (+1 ★ Mastery)' : 'Forge Weapon (+1 Level)'}
+                  description={
+                    allMaxedForStarforge
+                      ? 'Starforge any maxed Lv 5 weapon (+1 Mastery ★: ×1.25 scaling rate).'
+                      : 'Empower any held weapon (+1 Level, or Starforge ★ past Lv 5).'
+                  }
                   dimmed={shop.forged || forgeable.length === 0}
                   right={priceBtn({
                     testID: 'spire-shop-forge-toggle',
@@ -685,26 +692,36 @@ const SpireShop: React.FC<Props> = ({
 
               <SpireInlineDrawer visible={pickingForge && !shop.forged} style={st.forgePicker}>
                 <View style={{ gap: 8 }}>
-                  <Text style={st.secTitle}>PICK WEAPON TO FORGE (+1 LEVEL)</Text>
+                  <Text style={st.secTitle}>
+                    {allMaxedForStarforge ? 'PICK WEAPON TO STARFORGE (+1 ★ MASTERY)' : 'PICK WEAPON TO FORGE (+1 LEVEL / ★)'}
+                  </Text>
                   <View style={{ gap: 8 }}>
                     {forgeable.map(w => {
                       const lv = builds[w.id]?.level ?? 1;
+                      const isStarforge = lv >= MAX_WEAPON_LEVEL;
+                      const curStacks = run.weaponStarforge?.[w.id] ?? 0;
+                      const nextStacks = curStacks + 1;
+                      const nextRate = Math.round(Math.pow(1.25, nextStacks) * 100) / 100;
                       const nextLv = Math.min(MAX_WEAPON_LEVEL, lv + 1);
                       const baseW = armoryBaseWeapon(w.id) ?? w;
                       return (
                         <SpireTactilePressable
-                          key={`${w.id}-${lv}`}
+                          key={`${w.id}-${lv}-${curStacks}`}
                           testID={`spire-shop-forge-${w.id}`}
                           onPress={() => {
                             band.cue('levelUp');
                             band.fire(w.id, 4);
-                            setLastUpgraded({
-                              weaponId: w.id,
-                              fromLevel: lv,
-                              toLevel: nextLv,
-                              source: 'forge',
-                              seq: ++upgradeSeqRef.current,
-                            });
+                            if (!isStarforge) {
+                              setLastUpgraded({
+                                weaponId: w.id,
+                                fromLevel: lv,
+                                toLevel: nextLv,
+                                source: 'forge',
+                                seq: ++upgradeSeqRef.current,
+                              });
+                            } else {
+                              setLastUpgraded(null);
+                            }
                             onForgeWeapon(w.id);
                             setPickingForge(false);
                           }}
@@ -714,19 +731,27 @@ const SpireShop: React.FC<Props> = ({
                             <WeaponAvatar weapon={w} size={32} />
                             <View style={{ flex: 1, minWidth: 0 }}>
                               <Text style={st.itemName} numberOfLines={1}>{w.name}</Text>
-                              <Text style={st.forgeLevelLabel}>{`Level ${lv} → Level ${nextLv}`}</Text>
+                              <Text style={st.forgeLevelLabel}>
+                                {isStarforge
+                                  ? `Lv ${MAX_WEAPON_LEVEL} · Starforge ★${curStacks} → ★${nextStacks} (×${nextRate} scaling)`
+                                  : `Level ${lv} → Level ${nextLv}`}
+                              </Text>
                             </View>
                             <View style={st.forgeCostPill}>
-                              <Text style={st.forgeCostPillText}>{`Forge ${shop.forgeCost}¢`}</Text>
+                              <Text style={st.forgeCostPillText}>
+                                {`${isStarforge ? 'Starforge' : 'Forge'} ${shop.forgeCost}¢`}
+                              </Text>
                             </View>
                           </View>
-                          <WeaponUpgradePreviewStrip
-                            weapon={baseW}
-                            fromLevel={lv}
-                            toLevel={nextLv}
-                            compact
-                            testID={`spire-shop-forge-preview-${w.id}`}
-                          />
+                          {!isStarforge && (
+                            <WeaponUpgradePreviewStrip
+                              weapon={baseW}
+                              fromLevel={lv}
+                              toLevel={nextLv}
+                              compact
+                              testID={`spire-shop-forge-preview-${w.id}`}
+                            />
+                          )}
                         </SpireTactilePressable>
                       );
                     })}

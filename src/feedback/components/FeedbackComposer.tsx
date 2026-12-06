@@ -2,7 +2,7 @@
  * Shared one-thumb Feedback Composer used by both the in-game Quick Feedback
  * Modal and the full Settings -> Feedback Review Deck.
  */
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   StyleSheet,
   Text,
@@ -117,31 +117,79 @@ export const FeedbackComposer: React.FC<FeedbackComposerProps> = ({
   const [note, setNote] = useState<string>(isAddressed ? '' : (existing?.note ?? ''));
   const [justSaved, setJustSaved] = useState(false);
 
-  // Reset local draft whenever switching to a different item (or fresh server update / resolution)
+  const itemKey = `${targetType}:${targetId}`;
+  const prevItemKeyRef = useRef(itemKey);
+  const prevStatusRef = useRef(existing?.status);
+  const isDirtyRef = useRef(false);
+  const lastSavedUpdatedAtRef = useRef<number | null>(null);
+  const existingTagsKey = existing?.tags ? existing.tags.join(',') : '';
+
+  // Reset local draft when switching items, when resolved on server, or when clean and synced externally
   useEffect(() => {
+    const itemChanged = prevItemKeyRef.current !== itemKey;
+    const statusChangedToAddressed =
+      existing?.status === 'addressed' && prevStatusRef.current !== 'addressed';
+    prevItemKeyRef.current = itemKey;
+    prevStatusRef.current = existing?.status;
+
+    if (itemChanged) {
+      const addressed = existing?.status === 'addressed';
+      isDirtyRef.current = false;
+      lastSavedUpdatedAtRef.current = null;
+      setVerdict(addressed ? null : (existing?.verdict ?? null));
+      setTags(addressed ? [] : (existing?.tags ?? []));
+      setNote(addressed ? '' : (existing?.note ?? ''));
+      setJustSaved(false);
+      return;
+    }
+
+    // Preserve the "Saved ✓" badge right after this composer saved locally
+    if (
+      lastSavedUpdatedAtRef.current !== null &&
+      existing?.updatedAt === lastSavedUpdatedAtRef.current
+    ) {
+      return;
+    }
+
+    if (statusChangedToAddressed) {
+      isDirtyRef.current = false;
+      lastSavedUpdatedAtRef.current = null;
+      setVerdict(null);
+      setTags([]);
+      setNote('');
+      setJustSaved(false);
+      return;
+    }
+
+    // Never wipe an in-progress user draft when a background server sync resolves
+    if (isDirtyRef.current) return;
+
     const addressed = existing?.status === 'addressed';
     setVerdict(addressed ? null : (existing?.verdict ?? null));
     setTags(addressed ? [] : (existing?.tags ?? []));
     setNote(addressed ? '' : (existing?.note ?? ''));
-    setJustSaved(false);
   }, [
-    targetType,
-    targetId,
+    itemKey,
     existing?.status,
     existing?.updatedAt,
     existing?.verdict,
-    existing?.tags,
+    existingTagsKey,
     existing?.note,
+    existing?.tags,
   ]);
 
   const toggleTag = (tagId: FeedbackTagId) => {
     sfx('click');
+    isDirtyRef.current = true;
+    lastSavedUpdatedAtRef.current = null;
     setJustSaved(false);
     setTags(prev => (prev.includes(tagId) ? prev.filter(t => t !== tagId) : [...prev, tagId]));
   };
 
   const selectVerdict = (v: FeedbackVerdict) => {
     sfx('click');
+    isDirtyRef.current = true;
+    lastSavedUpdatedAtRef.current = null;
     setJustSaved(false);
     setVerdict(v);
   };
@@ -165,6 +213,8 @@ export const FeedbackComposer: React.FC<FeedbackComposerProps> = ({
       fightContext,
     });
     sfx('confirm');
+    isDirtyRef.current = false;
+    lastSavedUpdatedAtRef.current = saved.updatedAt;
     setVerdict(saved.verdict);
     setJustSaved(true);
     onSaved?.(saved);
@@ -175,6 +225,8 @@ export const FeedbackComposer: React.FC<FeedbackComposerProps> = ({
 
   const handleClear = () => {
     sfx('click');
+    isDirtyRef.current = false;
+    lastSavedUpdatedAtRef.current = null;
     clearItemFeedback(targetType, targetId);
     setVerdict(null);
     setTags([]);
@@ -429,6 +481,8 @@ export const FeedbackComposer: React.FC<FeedbackComposerProps> = ({
         testID="feedback-note-input"
         value={note}
         onChangeText={val => {
+          isDirtyRef.current = true;
+          lastSavedUpdatedAtRef.current = null;
           setJustSaved(false);
           setNote(val);
         }}

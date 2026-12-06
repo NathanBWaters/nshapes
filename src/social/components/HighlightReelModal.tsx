@@ -45,6 +45,7 @@ import { DEFAULT_PLAYER_STATS } from '@/utils/gameDefinitions';
 import { EASE, MS } from '@/utils/motion';
 import { band, sfx } from '@/audio';
 import { getArmoryWeapon } from '@/adventure/data/armory';
+import { createEmptySynergyCounters } from '@/coop/protocol';
 import { restingPassiveState } from '@/adventure/engine/passives';
 import {
   AnchorsProvider,
@@ -338,23 +339,7 @@ const HighlightReelModal: React.FC<HighlightReelModalProps> = ({
   const previewRun = useMemo(() => {
     if (!activeClip) return undefined;
     const snap = activeClip.snapshot;
-    const zeroSynergy = {
-      field_size: 0,
-      destruction: 0,
-      marks: 0,
-      coins: 0,
-      burn: 0,
-      links: 0,
-      holo: 0,
-      graces: 0,
-      hints: 0,
-      vitality: 0,
-      streaks: 0,
-      hazards: 0,
-      parries: 0,
-      prism: 0,
-      echoes: 0,
-    };
+    const zeroSynergy = createEmptySynergyCounters();
     return {
       board: snap.boardBefore,
       connections: [],
@@ -686,14 +671,16 @@ const HighlightReelModal: React.FC<HighlightReelModalProps> = ({
             {plan.clips.length > 0 && (
               <TouchableOpacity
                 testID="highlight-reel-tab-highlights"
+                disabled={recording}
                 onPress={() => {
+                  if (recording) return;
                   sfx('click');
                   clearTimers();
                   setAct('highlights');
                   setClipIdx(0);
                   setPlayNonce(n => n + 1);
                 }}
-                style={[st.ctrlPill, act === 'highlights' && st.ctrlPillActive]}
+                style={[st.ctrlPill, act === 'highlights' && st.ctrlPillActive, recording && { opacity: 0.5 }]}
                 activeOpacity={0.85}
               >
                 <Icon name="lorc/bright-explosion" size={13} color={act === 'highlights' ? COLORS.canvasWhite : INK} />
@@ -704,14 +691,16 @@ const HighlightReelModal: React.FC<HighlightReelModalProps> = ({
             )}
             <TouchableOpacity
               testID="highlight-reel-tab-summary"
+              disabled={recording}
               onPress={() => {
+                if (recording) return;
                 sfx('click');
                 clearTimers();
                 fxClock.slow = 1;
                 setAct('summary');
                 setPlayNonce(n => n + 1);
               }}
-              style={[st.ctrlPill, act === 'summary' && st.ctrlPillActive]}
+              style={[st.ctrlPill, act === 'summary' && st.ctrlPillActive, recording && { opacity: 0.5 }]}
               activeOpacity={0.85}
             >
               <Icon name="delapouite/chart" size={13} color={act === 'summary' ? COLORS.canvasWhite : INK} />

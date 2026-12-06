@@ -127,6 +127,8 @@ export interface SpireShopWeaponOffer {
   onSale?: boolean;
   sold?: boolean;
   locked?: boolean;
+  /** True when rolled at discounted upgrade pricing for a currently held weapon. */
+  isUpgradeOffer?: boolean;
 }
 
 /** References a canonical Adventure `UPGRADES` entry by id (zero duplicate name/icon/copy). */

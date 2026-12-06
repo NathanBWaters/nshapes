@@ -74,6 +74,14 @@ export const AudioSlider: React.FC<AudioSliderProps> = ({
   const trackWidthRef = useRef(200);
   const trackXRef = useRef(0);
   const trackViewRef = useRef<View>(null);
+  const valueRef = useRef(value);
+  valueRef.current = value;
+  const onChangeRef = useRef(onChange);
+  onChangeRef.current = onChange;
+  const disabledRef = useRef(disabled);
+  disabledRef.current = disabled;
+  const boundsRef = useRef({ min, max, step });
+  boundsRef.current = { min, max, step };
   const [editing, setEditing] = useState(false);
   const [textVal, setTextVal] = useState('');
 
@@ -84,14 +92,15 @@ export const AudioSlider: React.FC<AudioSliderProps> = ({
     ? format(value)
     : `${step >= 1 ? Math.round(value) : Number(value.toFixed(step < 0.01 ? 3 : 2))}${unit}`;
 
-  const commitFromRatio = useCallback(
-    (r: number) => {
-      if (disabled) return;
-      const next = snapStep(min + Math.max(0, Math.min(1, r)) * (max - min), min, max, step);
-      if (Math.abs(next - value) > 1e-6) onChange(next);
-    },
-    [disabled, min, max, step, value, onChange]
-  );
+  const commitFromRatio = useCallback((r: number) => {
+    if (disabledRef.current) return;
+    const { min: lo, max: hi, step: stp } = boundsRef.current;
+    const next = snapStep(lo + Math.max(0, Math.min(1, r)) * (hi - lo), lo, hi, stp);
+    if (Math.abs(next - valueRef.current) > 1e-6) {
+      valueRef.current = next;
+      onChangeRef.current(next);
+    }
+  }, []);
 
   const commitFromPageX = useCallback(
     (pageX: number) => {
@@ -101,13 +110,16 @@ export const AudioSlider: React.FC<AudioSliderProps> = ({
     [commitFromRatio]
   );
 
+  // Stable PanResponder (never torn down mid-drag when `value` updates)
   const panResponder = useMemo(
     () =>
       PanResponder.create({
-        onStartShouldSetPanResponder: () => !disabled,
-        onMoveShouldSetPanResponder: () => !disabled,
+        onStartShouldSetPanResponder: () => !disabledRef.current,
+        onMoveShouldSetPanResponder: () => !disabledRef.current,
         onPanResponderGrant: (evt) => {
           const { locationX, pageX } = evt.nativeEvent;
+          // Establish immediate origin fallback in case measureInWindow resolves asynchronously
+          trackXRef.current = pageX - locationX;
           if (trackViewRef.current && typeof trackViewRef.current.measureInWindow === 'function') {
             trackViewRef.current.measureInWindow((x, _y, w) => {
               if (w > 0) {
@@ -126,11 +138,19 @@ export const AudioSlider: React.FC<AudioSliderProps> = ({
           commitFromPageX(evt.nativeEvent.pageX);
         },
       }),
-    [disabled, commitFromRatio, commitFromPageX]
+    [commitFromRatio, commitFromPageX]
   );
 
   const handleTrackLayout = (e: LayoutChangeEvent) => {
     trackWidthRef.current = Math.max(1, e.nativeEvent.layout.width);
+    if (trackViewRef.current && typeof trackViewRef.current.measureInWindow === 'function') {
+      trackViewRef.current.measureInWindow((x, _y, w) => {
+        if (w > 0) {
+          trackXRef.current = x;
+          trackWidthRef.current = w;
+        }
+      });
+    }
   };
 
   const nudge = (dir: -1 | 1) => {
@@ -523,7 +543,6 @@ export const StepGrid16: React.FC<StepGrid16Props> = ({
         onChangeText={handleText}
         autoCapitalize="none"
         autoCorrect={false}
-        maxLength={16}
         style={st.rawPatternInput}
         accessibilityLabel={`${label} raw 16-step pattern`}
       />

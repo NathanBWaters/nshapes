@@ -5,7 +5,6 @@ import Animated, {
   cancelAnimation,
   interpolate,
   useAnimatedStyle,
-  useReducedMotion,
   useSharedValue,
   withTiming,
 } from 'react-native-reanimated';
@@ -18,6 +17,7 @@ import {
 } from '@/components/creatures/useEffectsDriver';
 import { STROKE, StarBurst } from '@/components/illustration/primitives';
 import { useAppActive } from '@/hooks/useAppActive';
+import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { COLORS } from '@/utils/colors';
 import {
   ACCESSIBLE,

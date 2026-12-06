@@ -206,7 +206,7 @@ const RivalComparisonCard: React.FC<Props> = ({
             accessibilityRole="button"
           >
             <Icon name="delapouite/eye-target" size={14} color={INK} />
-            <Text style={st.actionText}>Watch {entry.displayName}</Text>
+            <Text style={st.actionText}>Watch {rivalDisplayName}</Text>
           </TouchableOpacity>
         )}
         {onCopyRivalBuild && (

@@ -508,6 +508,13 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
     onDone();
   };
 
+  const finishAndNavigate = (action: () => void) => {
+    if (doneFired.current || exiting) return;
+    setExiting(true);
+    finishDone();
+    action();
+  };
+
   const goNext = (next: number) => {
     if (advancedTo.current === next) return;
     advancedTo.current = next;
@@ -636,18 +643,15 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
       return;
     }
     if (slotUnlock && last && onOpenArmory) {
-      onDone();
-      onOpenArmory();
+      finishAndNavigate(onOpenArmory);
       return;
     }
     if (feature && openFeature) {
-      onDone();
-      onOpenFeature?.(feature.id);
+      finishAndNavigate(() => onOpenFeature?.(feature.id));
       return;
     }
     if (path && last && onShowPath) {
-      onDone();
-      onShowPath(path.id);
+      finishAndNavigate(() => onShowPath(path.id));
       return;
     }
     advance();
@@ -1133,8 +1137,7 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
                 testID="unlock-primary"
                 onPress={() => {
                   sfx('confirm');
-                  onDone();
-                  onOpenArmory();
+                  finishAndNavigate(onOpenArmory);
                 }}
                 style={st.cta}
                 activeOpacity={0.85}
@@ -1158,8 +1161,7 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
                 testID="unlock-primary"
                 onPress={() => {
                   sfx('confirm');
-                  onDone();
-                  onOpenFeature?.(feature.id);
+                  finishAndNavigate(() => onOpenFeature?.(feature.id));
                 }}
                 style={st.cta}
                 activeOpacity={0.85}
@@ -1181,7 +1183,7 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
             <>
               <TouchableOpacity
                 testID="unlock-primary"
-                onPress={() => { sfx('confirm'); onDone(); onShowPath(path.id); }}
+                onPress={() => { sfx('confirm'); finishAndNavigate(() => onShowPath(path.id)); }}
                 style={st.cta}
                 activeOpacity={0.85}
               >

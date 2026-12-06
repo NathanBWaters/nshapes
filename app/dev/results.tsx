@@ -4,7 +4,7 @@ import { useLocalSearchParams, router } from 'expo-router';
 import AdventureMode from '@/adventure/AdventureMode';
 import { createMaxedSave, createNewSave, createSaveBefore } from '@/adventure/progress';
 import { BOUNTIES } from '@/adventure/data/bounties';
-import { getLevel } from '@/adventure/data/levels';
+import { getLevel, LEVELS } from '@/adventure/data/levels';
 import { simulateRun, BOTS } from '@/adventure/engine/bot';
 import type { AdventureSave, RunState } from '@/adventure/types';
 
@@ -56,10 +56,13 @@ const wonRun = (levelId: string, save: AdventureSave, stars: number, seed: numbe
 export default function DevResults() {
   const params = useLocalSearchParams<{ case?: string; level?: string; stars?: string; save?: string; seed?: string }>();
   const preset = CASES[params.case ?? ''] ?? (params.level ? null : CASES.perfect);
-  const levelId = params.level ?? preset?.level ?? '1-1';
-  const stars = Math.max(0, Math.min(3, Number(params.stars ?? preset?.stars ?? 3)));
+  const rawLevelId = params.level ?? preset?.level ?? '1-1';
+  const levelId = LEVELS.some(l => l.id === rawLevelId) ? rawLevelId : '1-1';
+  const rawStars = params.stars !== undefined && params.stars.trim() !== '' ? Number(params.stars) : Number(preset?.stars ?? 3);
+  const stars = Number.isFinite(rawStars) ? Math.max(0, Math.min(3, Math.trunc(rawStars))) : 3;
   const saveKind = params.save ?? preset?.save ?? 'before';
-  const seed = Number(params.seed ?? 7);
+  const rawSeed = params.seed !== undefined && params.seed.trim() !== '' ? Number(params.seed) : 7;
+  const seed = Number.isFinite(rawSeed) ? rawSeed : 7;
   const { save, devResult } = useMemo(() => {
     const s = saveFor(saveKind, levelId);
     return { save: s, devResult: { levelId, run: wonRun(levelId, s, stars, seed), stars } };

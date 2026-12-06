@@ -74,7 +74,7 @@ export const WEAPON_GUIDE: Record<string, WeaponGuide> = {
   understudy: { kind: 'always', tip: 'Put it directly to the right of your best weapon to copy its stats and rules at the higher of both levels. Does nothing in the first slot.' },
 
   // ── Board gambles ─────────────────────────────────────────────────────────
-  'cursed-idol': { kind: 'gamble', tip: 'A cursed card is locked for 10 seconds. Once lifted, it turns into a Marked reward card (triggering all Mark synergies) — build your biggest match around it for heavy base damage and a multiplier.', look: { icon: 'lorc/cursed-star', color: '#DC2626', text: 'A purple wash and star while locked; once lifted, a crimson ×2 Mark chip.' }, calls: ['Curse'] },
+  'cursed-idol': { kind: 'gamble', tip: 'A cursed card is locked for 10 seconds. Once lifted, it turns into a Marked reward card (triggering all Mark synergies) — build your biggest match around it for heavy base damage and a multiplier.', look: { icon: 'lorc/cursed-star', color: '#DC2626', text: 'A purple wash and star while locked; once lifted, a crimson ×1.35 Mark chip.' }, calls: ['Curse'] },
   'chain-gang': { kind: 'gamble', tip: 'The two chained cards are Linked together and always part of a real match. Find the third card — matching only one leaves it Sticky on the board.', look: { icon: 'lorc/crossed-chains', color: '#475569', text: 'Chains and Link rings on two cards.' }, calls: ['Chain Gang'] },
   'thorn-bush': { kind: 'gamble', tip: 'A thorn card is on a timer. Drop what you are doing and clear it: the bonus is good and the penalty is a heart.', look: { icon: 'lorc/thorny-vine', color: '#15803D', text: 'A green vine in the corner of a card.' }, calls: ['Thorns'] },
   rust: { kind: 'gamble', tip: 'Old cards get weaker, then the oldest one turns golden. Leave one card alone on purpose and cash it in.', look: { icon: 'delapouite/rusty-sword', color: '#B45309', text: 'A rusty sword with how much damage the card has lost.' } },
@@ -129,13 +129,14 @@ export const WEAPON_GUIDE: Record<string, WeaponGuide> = {
 
 const UNKNOWN: WeaponGuide = { kind: 'always', tip: '' };
 
-export const hasWeaponGuide = (id: string): boolean => id in WEAPON_GUIDE;
+export const hasWeaponGuide = (id: string): boolean => Object.prototype.hasOwnProperty.call(WEAPON_GUIDE, id);
 /** The guide row of a weapon. Never throws: a weapon with no row gets an empty one (and fails the test). */
-export const weaponGuide = (id: string): WeaponGuide => WEAPON_GUIDE[id] ?? UNKNOWN;
+export const weaponGuide = (id: string): WeaponGuide =>
+  Object.prototype.hasOwnProperty.call(WEAPON_GUIDE, id) ? WEAPON_GUIDE[id] : UNKNOWN;
 
 /** Which held weapon an event with no rule behind it belongs to (callouts first, then event kinds). */
 export const ownerOfEvent = (type: RunEventType, text: string | undefined, held: readonly string[]): string | null => {
-  if (text) for (const id of held) if (WEAPON_GUIDE[id]?.calls?.some(c => text.startsWith(c))) return id;
-  for (const id of held) if (WEAPON_GUIDE[id]?.events?.includes(type)) return id;
+  if (text) for (const id of held) if (weaponGuide(id).calls?.some(c => text.startsWith(c))) return id;
+  for (const id of held) if (weaponGuide(id).events?.includes(type)) return id;
   return null;
 };

@@ -85,17 +85,26 @@ const passes = (d: Draft, test: WeaponGrowthSetTest | undefined, ev: Extract<Gro
     case 'unhintedHoard': return !ev.hinted && d.stats.hints >= 3;
     case 'rainbow': return ev.rainbow;
     case 'hinted': return ev.hinted;
-    case 'oneTwoThree': return new Set(ev.cards.map(c => c.number)).size === 3;
+    case 'oneTwoThree': {
+      if (!d.attributes.includes('number') || ev.cards.length < 3) return false;
+      const concrete = ev.cards.filter(c => !c.isWild);
+      return new Set(concrete.map(c => c.number)).size === concrete.length;
+    }
     case 'corners': {
       const corners = cornerSlots(d.board.length);
       return ev.slots.filter(i => corners.includes(i)).length >= 2;
     }
     case 'sameColorAgain': {
-      const color = ev.cards[0]?.color;
-      return !!color && ev.cards.every(c => c.color === color) && d.growthMemo.lastSetColor === color;
+      const concrete = ev.cards.filter(c => !c.isWild);
+      if (concrete.length === 0) return d.growthMemo.lastSetColor !== null;
+      const color = concrete[0].color;
+      return concrete.every(c => c.color === color) && d.growthMemo.lastSetColor === color;
     }
-    case 'allDiffColor':
-      return isRainbowMatch(ev.cards as Card[], d.attributes);
+    case 'allDiffColor': {
+      if (ev.cards.length < 3) return false;
+      const concrete = ev.cards.filter(c => !c.isWild);
+      return new Set(concrete.map(c => c.color)).size === concrete.length;
+    }
     case 'allCircle':
       return ev.cards.length === 3 && ev.cards.every(c => c.isWild || c.shape === 'oval');
   }
@@ -236,10 +245,16 @@ export const noteGrowth = (d: Draft, ev: GrowthEvent) => {
 
   if (ev.on === 'hintUsed') d.growthMemo = { ...d.growthMemo, lastHintAtMs: d.elapsedMs };
   if (ev.on === 'set') {
-    const color = ev.cards[0]?.color;
+    const concrete = ev.cards.filter(c => !c.isWild);
+    const color =
+      concrete.length === 0
+        ? d.growthMemo.lastSetColor
+        : concrete.every(c => c.color === concrete[0].color)
+          ? concrete[0].color
+          : null;
     d.growthMemo = {
       ...d.growthMemo,
-      lastSetColor: color && ev.cards.every(c => c.color === color) ? color : null,
+      lastSetColor: color,
       // Clear sticky manual-hint timer immediately once a hinted Set is consumed
       ...(ev.hinted ? { lastHintAtMs: null } : {}),
     };
@@ -300,8 +315,9 @@ export const handleGrowthSignal = (d: Draft, ev: GrowthSignal) => {
 export const setWouldGrow = (s: RunState, cards: readonly Card[], attributes: readonly AttributeName[]): boolean => {
   const slots = cards.map(c => s.board.findIndex(b => b.id === c.id));
   const corners = cornerSlots(s.board.length);
-  const color = cards[0]?.color;
-  const oneColor = !!color && cards.every(c => c.color === color);
+  const concrete = cards.filter(c => !c.isWild);
+  const color = concrete[0]?.color;
+  const oneColor = concrete.length === 0 || concrete.every(c => c.color === color);
   return s.weapons.some(w =>
     (WEAPON_GROWTH[w.id] ?? []).some((def, i) => {
       if (def.watch.on !== 'set' || !def.watch.test) return false;
@@ -309,11 +325,17 @@ export const setWouldGrow = (s: RunState, cards: readonly Card[], attributes: re
       if (def.max !== undefined && (track?.stacks ?? 0) >= def.max) return false;
       switch (def.watch.test) {
         case 'corners': return slots.filter(x => corners.includes(x)).length >= 2;
-        case 'oneTwoThree': return new Set(cards.map(c => c.number)).size === 3;
-        case 'sameColorAgain': return oneColor && (s.growthMemo.lastSetColor === null || s.growthMemo.lastSetColor === color);
-        case 'rainbow':
+        case 'oneTwoThree':
+          return (
+            attributes.includes('number') &&
+            cards.length >= 3 &&
+            new Set(concrete.map(c => c.number)).size === concrete.length
+          );
+        case 'sameColorAgain':
+          return oneColor && (s.growthMemo.lastSetColor === null || !color || s.growthMemo.lastSetColor === color);
+        case 'rainbow': return isRainbowMatch(cards as Card[], attributes);
         case 'allDiffColor':
-          return isRainbowMatch(cards as Card[], attributes);
+          return cards.length >= 3 && new Set(concrete.map(c => c.color)).size === concrete.length;
         case 'allCircle':
           return cards.length === 3 && cards.every(c => c.isWild || c.shape === 'oval');
         default: return false;

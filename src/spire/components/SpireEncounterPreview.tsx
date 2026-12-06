@@ -40,7 +40,7 @@ import {
 import { Btn, INK, Skulls, TONE } from '@/adventure/components/ui';
 import { SpotlightTarget } from '@/spotlight';
 import { useAutoSpotlight } from '../hooks/useAutoSpotlight';
-import { scaleFoeHpForParty, spireEquippedEvolutions, spireHeldWeapons } from '../engine/bridge';
+import { scaleFoeHpForParty, spireEncounterLoadout, spireEquippedEvolutions, spireHeldWeapons } from '../engine/bridge';
 import { MAX_SUMMIT_WEAPONS, shouldOfferScalingPassiveDraft } from '../engine/runState';
 import type { SpireCoopReadyBarrier, SpireEncounter, SpireRun } from '../types';
 import SpireBeltBar from './SpireBeltBar';
@@ -87,6 +87,8 @@ const SpireEncounterPreview: React.FC<Props> = ({
   const foe = foeDisplay(foeDef);
   const foeTaunt = foeDef.taunt;
   const displayFoeHp = scaleFoeHpForParty(foeDef.hp, run.coopPartySize ?? 1);
+  const loadout = useMemo(() => spireEncounterLoadout(run, encounter), [run, encounter]);
+  const isFinalCampaignBoss = encounter.kind === 'boss' && run.act === 1 && !run.endless;
   const heldWeapons = useMemo(() => spireHeldWeapons(run), [run]);
   const beltSynergies = useMemo(() => summarizeBeltSynergies(run.weapons), [run.weapons]);
   const armedEvoCount = useMemo(
@@ -218,7 +220,7 @@ const SpireEncounterPreview: React.FC<Props> = ({
 
               <BattleRulesStrip
                 primaryIcon="lorc/stopwatch"
-                primaryText={formatRemainingTime(encounter.timer)}
+                primaryText={formatRemainingTime(loadout.timer ?? encounter.timer)}
                 heartsText={`${run.hearts}/${run.maxHearts} carry over`}
                 attributes={SUMMIT_ATTRIBUTES}
               />
@@ -250,12 +252,21 @@ const SpireEncounterPreview: React.FC<Props> = ({
                     <Icon name="lorc/crown-coin" size={14} color={TONE.coinBright} noShadow />
                     <Text style={st.lootCoinText}>{encounter.coinReward}¢</Text>
                   </View>
-                  <Text style={st.lootDot}>·</Text>
-                  <Text style={st.lootText}>Weapon Draft</Text>
-                  {offersPassiveDraft && (
+                  {isFinalCampaignBoss ? (
                     <>
                       <Text style={st.lootDot}>·</Text>
-                      <Text style={st.lootText}>Skill Draft</Text>
+                      <Text style={st.lootText}>Summit Victory</Text>
+                    </>
+                  ) : (
+                    <>
+                      <Text style={st.lootDot}>·</Text>
+                      <Text style={st.lootText}>Weapon Draft</Text>
+                      {offersPassiveDraft && (
+                        <>
+                          <Text style={st.lootDot}>·</Text>
+                          <Text style={st.lootText}>Skill Draft</Text>
+                        </>
+                      )}
                     </>
                   )}
                   {encounter.kind === 'elite' && (

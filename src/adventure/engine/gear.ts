@@ -379,23 +379,25 @@ export const gearSetBonus = (
     bumpSynergy(d, 'hazards', 1);
     paid(d, 'ice');
   }
-  const chest = set.matched.find(c => c.chest !== undefined);
-  if (chest) {
-    const pts = chest.chest ?? 0;
+  const chests = set.matched.filter(c => c.chest !== undefined);
+  if (chests.length > 0) {
     const baseChestFloor = Math.max(0, chestFloor(d) - (d.growthStatDeltas?.['greedy-chest']?.start ?? 0));
-    add(
-      pts,
-      'Greedy Chest!',
-      'chest',
-      `chest saved +${pts} bonus damage`,
-      'weapon:greedy-chest',
-      undefined,
-      1,
-      Math.max(0, pts - baseChestFloor)
-    );
-    if (m.chestCompactMode && pts < m.chestCompactMode.biteThreshold) {
-      emit(d, 'rule', m.chestCompactMode.biteHearts, 'Mimic bite!');
-      hurt(d, m.chestCompactMode.biteHearts);
+    for (const chest of chests) {
+      const pts = chest.chest ?? 0;
+      add(
+        pts,
+        'Greedy Chest!',
+        'chest',
+        `chest saved +${pts} bonus damage`,
+        'weapon:greedy-chest',
+        undefined,
+        1,
+        Math.max(0, pts - baseChestFloor)
+      );
+      if (m.chestCompactMode && pts < m.chestCompactMode.biteThreshold) {
+        emit(d, 'rule', m.chestCompactMode.biteHearts, 'Mimic bite!');
+        hurt(d, m.chestCompactMode.biteHearts);
+      }
     }
   }
   if (on(m.potatoDamage) && set.matched.some(c => c.hot)) {
@@ -640,16 +642,18 @@ export const afterSetGear = (d: Draft, set: GearSet) => {
     const hotHits = set.matched.filter(c => c.fuseHot).length;
     if (hotHits > 0) igniteCards(d, hotHits * 2, d._setMultiplier);
   }
-  const openedChest = set.matched.find(c => c.chest !== undefined);
-  if (openedChest) {
+  const openedChests = set.matched.filter(c => c.chest !== undefined);
+  if (openedChests.length > 0) {
     const floor = chestFloor(d);
     const step = Math.max(
       1,
       m.chestCompactMode && d.board.length < 12 ? m.chestCompactMode.growthPerSet : (m.chestGrowth ?? 5)
     );
-    const setsGrown = Math.max(0, Math.floor(((openedChest.chest ?? floor) - floor) / step));
-    addCoins(d, 2 + setsGrown);
-    if (setsGrown >= 3) feat(d, 'fatChest');
+    for (const openedChest of openedChests) {
+      const setsGrown = Math.max(0, Math.floor(((openedChest.chest ?? floor) - floor) / step));
+      addCoins(d, 2 + setsGrown);
+      if (setsGrown >= 3) feat(d, 'fatChest');
+    }
   }
   if (on(m.bountyDamage) && g.bounty) {
     const wanted = set.matched.filter(c => isCardWanted(c, g.bounty)).length;
@@ -783,8 +787,11 @@ export const tickGear = (d: Draft) => {
 
   // Cursed Idol: a curse that runs out leaves a boosted doubler card, or moves to a neighbour
   const pinkHexActive = Boolean(m.curseFlipPink);
-  for (const id of d.board.filter(c => c.cursedUntil !== undefined && d.elapsedMs >= c.cursedUntil).map(c => c.id)) {
+  for (const id of d.board
+    .filter((c, i) => c.cursedUntil !== undefined && d.elapsedMs >= c.cursedUntil && touchable(d, i))
+    .map(c => c.id)) {
     const i = d.board.findIndex(c => c.id === id);
+    if (i < 0 || !touchable(d, i)) continue;
     const next = getAdjacentIndices(i, d.board.length).filter(j => touchable(d, j) && isSelectable(d.board[j]) && !d.board[j].doubler);
     const spreads = next.length > 0 && d._rng.next() < 0.5;
     updateCards(d, [i], c => {
@@ -795,8 +802,10 @@ export const tickGear = (d: Draft) => {
     emit(d, 'rule', undefined, spreads ? 'The curse spreads' : `Curse lifted: ×${TRICK_RULES.curseMultiplier} card`, { slots: [i] });
   }
 
-  // Thorn Bush: thorns left too long bite
-  const thorns = d.board.map((c, i) => (c.thornAt !== undefined && d.elapsedMs >= c.thornAt ? i : -1)).filter(i => i >= 0);
+  // Thorn Bush: thorns left too long bite (skip cards already matched / leaving in d.replacing)
+  const thorns = d.board
+    .map((c, i) => (c.thornAt !== undefined && d.elapsedMs >= c.thornAt && touchable(d, i) ? i : -1))
+    .filter(i => i >= 0);
   if (thorns.length) {
     updateCards(d, thorns, c => {
       const { thornAt: _t, ...rest } = c;
@@ -1046,18 +1055,30 @@ export const advanceTricks = (d: Draft, ms: number) => {
     });
   }
 
-  // 4. Ice Block: chip frozen counter toward thaw
+  // 4. Ice Block: chip frozen counter toward thaw (honoring iceDamageBonus & Frozen Echo Bank)
   const iceIdx = d.board.map((c, i) => ((c.frozen ?? 0) > 0 ? i : -1)).filter(i => i >= 0);
   if (iceIdx.length) {
+    const effIceDmg = Math.round((m.frozenDamage ?? 0) + (d.fightScaling?.iceDamageBonus ?? 0));
     let thawed = 0;
     updateCards(d, iceIdx, c => {
       const frozen = (c.frozen ?? 0) - steps;
       if (frozen > 0) return { ...c, frozen };
       thawed += 1;
       const { frozen: _f, locked: _l, ...rest } = c;
-      return { ...rest, thawed: true, holo: true, bonusPoints: (c.bonusPoints ?? 0) + Math.round(m.frozenDamage ?? 0) };
+      return { ...rest, thawed: true, holo: true, bonusPoints: (c.bonusPoints ?? 0) + effIceDmg };
     });
-    if (thawed > 0) syncLiveSynergy(d);
+    if (thawed > 0) {
+      syncLiveSynergy(d);
+      if (m.suppressEchoesWhileFrozen && (d.bankedEchoes ?? 0) > 0) {
+        const releaseCount = Math.min(d.bankedEchoes ?? 0, m.suppressEchoesWhileFrozen.maxBank);
+        const nextBank = Math.max(0, (d.bankedEchoes ?? 0) - releaseCount);
+        d.bankedEchoes = nextBank;
+        d.evoCounters = { ...(d.evoCounters ?? {}), bankedEchoes: nextBank };
+        for (let k = 0; k < releaseCount; k++) {
+          d._hooks.autoSet(d, { bypassBank: true, source: 'weapon:ice-block' });
+        }
+      }
+    }
   }
 
   // 5. Rust: age rusting cards toward golden transformation
@@ -1080,11 +1101,15 @@ export const advanceTricks = (d: Draft, ms: number) => {
     }
   }
 
-  // 6. Greedy Chest: grow live chests by chestGrowth * steps
-  if (on(m.chestGrowth)) {
+  // 6. Greedy Chest: grow live chests by effective growth rate * steps (honoring chestCompactMode)
+  const chestGrowthAmt =
+    m.chestCompactMode && d.board.length < 12
+      ? m.chestCompactMode.growthPerSet
+      : (m.chestGrowth ?? 0);
+  if (chestGrowthAmt > 0) {
     const chestIdx = d.board.map((c, i) => (c.chest !== undefined && touchable(d, i) ? i : -1)).filter(i => i >= 0);
     if (chestIdx.length) {
-      updateCards(d, chestIdx, c => ({ ...c, chest: (c.chest ?? 0) + m.chestGrowth! * steps }));
+      updateCards(d, chestIdx, c => ({ ...c, chest: (c.chest ?? 0) + chestGrowthAmt * steps }));
     }
   }
 };

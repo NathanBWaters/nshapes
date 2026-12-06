@@ -936,7 +936,9 @@ export class SocialHub extends DurableObject<SocialEnv> {
     const scope = params.scope.trim();
     const metric: SocialMetric = isValidSocialMetric(params.metric) ? params.metric : 'dpm';
     const view: SocialAudience = isValidSocialAudience(params.view) ? params.view : 'global';
-    const limit = clampInt(params.limit ?? 25, 1, SOCIAL_MAX_LEADERBOARD_LIMIT);
+    const rawLimit =
+      typeof params.limit === 'number' && Number.isFinite(params.limit) ? params.limit : 25;
+    const limit = clampInt(rawLimit, 1, SOCIAL_MAX_LEADERBOARD_LIMIT);
 
     const authed = await this.authenticate(bearerToken);
     const viewerId = authed?.player_id ?? null;
@@ -1182,7 +1184,9 @@ export class SocialHub extends DurableObject<SocialEnv> {
       return { ok: false, status: 401, error: 'Provide a social bearer token or valid playerCode.' };
     }
 
-    const targetName = sanitizeFeedbackText(body.targetName, 80) || targetId;
+    const cleanedCode = sanitizeFeedbackPlayerCode(body.playerCode);
+    const rawTargetName = sanitizeFeedbackText(body.targetName, 80);
+    const targetName = rawTargetName || targetId;
     const parentId = sanitizeFeedbackTargetId(body.parentId);
     const authorName = sanitizeFeedbackAuthorName(body.authorName, identity.defaultAuthorName);
     const tags = sanitizeFeedbackTags(body.tags);
@@ -1194,7 +1198,7 @@ export class SocialHub extends DurableObject<SocialEnv> {
     const fightContextJson = fightContext ? JSON.stringify(fightContext) : null;
     const now = Date.now();
 
-    const existing = this.ctx.storage.sql
+    let existing = this.ctx.storage.sql
       .exec<ItemFeedbackRow>(
         `SELECT * FROM item_feedback WHERE player_id = ? AND target_type = ? AND target_id = ? LIMIT 1`,
         identity.playerId,
@@ -1202,6 +1206,21 @@ export class SocialHub extends DurableObject<SocialEnv> {
         targetId,
       )
       .toArray()[0];
+
+    // If an authenticated user previously submitted feedback before minting a social profile
+    // (stored under `code:<playerCode>`), adopt and update that row instead of creating a duplicate.
+    let migratingFromCode = false;
+    if (!existing && cleanedCode.length >= 4 && !identity.playerId.startsWith('code:')) {
+      existing = this.ctx.storage.sql
+        .exec<ItemFeedbackRow>(
+          `SELECT * FROM item_feedback WHERE player_id = ? AND target_type = ? AND target_id = ? LIMIT 1`,
+          `code:${cleanedCode}`,
+          body.targetType,
+          targetId,
+        )
+        .toArray()[0];
+      if (existing) migratingFromCode = true;
+    }
 
     if (existing) {
       // Safeguard: if an older addressed row predated the ledger table, preserve it before starting a new round
@@ -1218,10 +1237,11 @@ export class SocialHub extends DurableObject<SocialEnv> {
         }
       }
 
-      const wasAddressed = existing.status === 'addressed';
+      const wasClosed = existing.status !== 'open';
       this.ctx.storage.sql.exec(
         `UPDATE item_feedback
-         SET target_name = ?,
+         SET player_id = ?,
+             target_name = ?,
              parent_id = ?,
              player_code = ?,
              author_name = ?,
@@ -1237,8 +1257,9 @@ export class SocialHub extends DurableObject<SocialEnv> {
              resolved_in_version = ?,
              updated_at = ?
          WHERE id = ?`,
-        targetName,
-        parentId,
+        identity.playerId,
+        rawTargetName || existing.target_name || targetId,
+        parentId || existing.parent_id,
         identity.playerCode,
         authorName,
         body.verdict,
@@ -1248,11 +1269,18 @@ export class SocialHub extends DurableObject<SocialEnv> {
         appVersion || existing.app_version,
         balanceEra || existing.balance_era,
         fightContextJson,
-        wasAddressed ? null : existing.agent_reply,
-        wasAddressed ? null : existing.resolved_in_version,
+        wasClosed ? null : existing.agent_reply,
+        wasClosed ? null : existing.resolved_in_version,
         now,
         existing.id,
       );
+      if (migratingFromCode) {
+        this.ctx.storage.sql.exec(
+          `UPDATE item_feedback_history SET player_id = ? WHERE feedback_id = ?`,
+          identity.playerId,
+          existing.id,
+        );
+      }
       const updated = this.ctx.storage.sql
         .exec<ItemFeedbackRow>(`SELECT * FROM item_feedback WHERE id = ? LIMIT 1`, existing.id)
         .toArray()[0];
@@ -1379,6 +1407,7 @@ export class SocialHub extends DurableObject<SocialEnv> {
             .toArray();
 
     for (const row of existing) {
+      this.ctx.storage.sql.exec(`DELETE FROM item_feedback_history WHERE feedback_id = ?`, row.id);
       this.ctx.storage.sql.exec(`DELETE FROM item_feedback WHERE id = ?`, row.id);
     }
     return { ok: true, removed: existing.length > 0 };
@@ -1429,7 +1458,9 @@ export class SocialHub extends DurableObject<SocialEnv> {
     }
 
     const where = clauses.length > 0 ? `WHERE ${clauses.join(' AND ')}` : '';
-    const limit = clampInt(params.limit ?? 500, 1, 1000);
+    const rawLimit =
+      typeof params.limit === 'number' && Number.isFinite(params.limit) ? params.limit : 500;
+    const limit = clampInt(rawLimit, 1, 1000);
     const rows = this.ctx.storage.sql
       .exec<ItemFeedbackRow>(
         `SELECT * FROM item_feedback ${where} ORDER BY updated_at DESC LIMIT ?`,

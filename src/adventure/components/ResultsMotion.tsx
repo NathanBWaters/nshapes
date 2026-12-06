@@ -19,7 +19,7 @@
  * Pure GPU `transform` and `opacity`; zero infinite loops (battery-friendly).
  * Under Reduced Motion every piece renders crisply finished on frame 0.
  */
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { View, Text, StyleSheet, StyleProp, ViewStyle } from 'react-native';
 import Animated, {
   cancelAnimation,
@@ -959,9 +959,22 @@ export const CountingCoinPill: React.FC<{ total: number; running: boolean; ticks
  */
 export const TurnOver: React.FC<{ shown: boolean; delay: number; reduced: boolean; style?: StyleProp<ViewStyle>; testID?: string; face: (shown: boolean) => React.ReactNode }> = ({ shown, delay, reduced, style, testID, face }) => {
   const [side, setSide] = useState(shown);
+  const wasReducedRef = useRef(reduced);
   const turn = useSharedValue(1);
   const o = useSharedValue(1);
   useEffect(() => {
+    // If `reduced` flips false -> true mid-turn (e.g. tap-to-skip), snap immediately so the row
+    // is never stranded at scaleX=0 or stuck on the silhouette side.
+    if (reduced && !wasReducedRef.current) {
+      wasReducedRef.current = true;
+      cancelAnimation(turn);
+      cancelAnimation(o);
+      turn.value = 1;
+      o.value = 1;
+      if (side !== shown) setSide(shown);
+      return;
+    }
+    wasReducedRef.current = reduced;
     if (shown === side) return;
     const keep = STAYS.reduceMotion;
     if (reduced) {
@@ -994,7 +1007,7 @@ export const TurnOver: React.FC<{ shown: boolean; delay: number; reduced: boolea
       cancelAnimation(turn);
       cancelAnimation(o);
     };
-  }, [shown]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [shown, reduced]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => {
     cancelAnimation(turn);
     cancelAnimation(o);

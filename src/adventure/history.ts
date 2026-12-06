@@ -490,8 +490,8 @@ export const buildReplayWeapons = (
     const effectiveBuilds = builds ?? (resolved.tier > 0 ? { [resolved.id]: { level: resolved.tier + 1, tuning: {} } } : undefined);
     const w = getArmoryWeapon(resolved.id, effectiveBuilds, grown);
     if (!w) continue;
-    const prevResolved = i > 0 ? resolveLegacyWeapon(ids[i - 1]) : null;
-    out.push(resolved.id === UNDERSTUDY_ID ? understudyOf(w, prevResolved?.id, effectiveBuilds) : w);
+    const leftId = out.length > 0 ? out[out.length - 1].id : undefined;
+    out.push(resolved.id === UNDERSTUDY_ID ? understudyOf(w, leftId, effectiveBuilds) : w);
   }
   return out;
 };
@@ -593,12 +593,15 @@ export interface HistorySummary {
   totalDamage: number;
 }
 
+const safeNonNeg = (n: unknown): number =>
+  typeof n === 'number' && Number.isFinite(n) ? Math.max(0, n) : 0;
+
 export const summarize = (history: readonly BattleRecord[]): HistorySummary => ({
   battles: history.length,
   wins: history.filter(b => b.outcome === 'won').length,
-  bestDpm: history.reduce((best, b) => (b.outcome === 'left' ? best : Math.max(best, b.dpm)), 0),
-  biggestHit: history.reduce((best, b) => Math.max(best, b.biggestHit), 0),
-  totalDamage: history.reduce((sum, b) => sum + b.damage, 0),
+  bestDpm: history.reduce((best, b) => (b.outcome === 'left' ? best : Math.max(best, safeNonNeg(b.dpm))), 0),
+  biggestHit: history.reduce((best, b) => Math.max(best, safeNonNeg(b.biggestHit)), 0),
+  totalDamage: history.reduce((sum, b) => sum + safeNonNeg(b.damage), 0),
 });
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -606,6 +609,7 @@ const two = (n: number) => String(n).padStart(2, '0');
 
 /** "Today 14:05", "Yesterday 09:30", "12 Nov" (with the year once it is not this one). */
 export const formatWhen = (at: number, now: number): string => {
+  if (!Number.isFinite(at) || !Number.isFinite(now)) return '—';
   const d = new Date(at);
   const today = new Date(now);
   const dayOf = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
@@ -619,22 +623,27 @@ export const formatWhen = (at: number, now: number): string => {
 
 /** "1:05" */
 export const formatDuration = (ms: number): string => {
-  const s = Math.round(ms / 1000);
+  const s = Number.isFinite(ms) ? Math.max(0, Math.round(ms / 1000)) : 0;
   return `${Math.floor(s / 60)}:${two(s % 60)}`;
 };
+
+const VALID_OUTCOMES: ReadonlySet<string> = new Set<BattleOutcome>(['won', 'survived', 'lost', 'practice', 'left']);
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
 const isFightLogEntryLike = (v: unknown): boolean =>
-  isObj(v) && typeof v.t === 'number' && typeof v.kind === 'string' && typeof v.damage === 'number' && Array.isArray(v.lines);
+  isObj(v) && typeof v.t === 'number' && Number.isFinite(v.t) && typeof v.kind === 'string' && typeof v.damage === 'number' && Number.isFinite(v.damage) && Array.isArray(v.lines);
 
 export const isFightReplayData = (v: unknown): v is FightReplayData => {
   if (!isObj(v)) return false;
   return (
     typeof v.levelId === 'string' && typeof v.foeName === 'string' && typeof v.fighter === 'string' &&
-    typeof v.totalDamage === 'number' && typeof v.elapsedMs === 'number' &&
-    typeof v.matches === 'number' && typeof v.mistakes === 'number' &&
-    Array.isArray(v.weapons) && isObj(v.weaponBuilds) && Array.isArray(v.skillNodes) &&
+    typeof v.totalDamage === 'number' && Number.isFinite(v.totalDamage) &&
+    typeof v.elapsedMs === 'number' && Number.isFinite(v.elapsedMs) &&
+    typeof v.matches === 'number' && Number.isFinite(v.matches) &&
+    typeof v.mistakes === 'number' && Number.isFinite(v.mistakes) &&
+    Array.isArray(v.weapons) && v.weapons.every(w => typeof w === 'string') &&
+    isObj(v.weaponBuilds) && Array.isArray(v.skillNodes) &&
     Array.isArray(v.log) && v.log.every(isFightLogEntryLike)
   );
 };
@@ -642,9 +651,14 @@ export const isFightReplayData = (v: unknown): v is FightReplayData => {
 const isCoreRecord = (v: unknown): v is BattleRecord => {
   if (!isObj(v)) return false;
   return (
-    typeof v.at === 'number' && typeof v.levelId === 'string' && typeof v.levelName === 'string' &&
-    typeof v.fighter === 'string' && typeof v.outcome === 'string' && typeof v.damage === 'number' &&
-    typeof v.dpm === 'number' && typeof v.durationMs === 'number' && Array.isArray(v.weapons)
+    typeof v.at === 'number' && Number.isFinite(v.at) &&
+    typeof v.levelId === 'string' && typeof v.levelName === 'string' &&
+    typeof v.fighter === 'string' &&
+    typeof v.outcome === 'string' && VALID_OUTCOMES.has(v.outcome) &&
+    typeof v.damage === 'number' && Number.isFinite(v.damage) &&
+    typeof v.dpm === 'number' && Number.isFinite(v.dpm) &&
+    typeof v.durationMs === 'number' && Number.isFinite(v.durationMs) &&
+    Array.isArray(v.weapons)
   );
 };
 
@@ -671,7 +685,18 @@ export const sanitizeBattleRecord = (v: unknown): BattleRecord | null => {
   const rec = v as BattleRecord;
   let clean: BattleRecord = {
     ...rec,
+    foe: typeof rec.foe === 'string' ? rec.foe : '',
     fighter: normalizeFighterName(rec.fighter) as CharacterName,
+    stars: Math.min(3, Math.floor(safeNonNeg(rec.stars))),
+    damage: safeNonNeg(rec.damage),
+    dpm: safeNonNeg(rec.dpm),
+    biggestHit: safeNonNeg(rec.biggestHit),
+    sets: Math.floor(safeNonNeg(rec.sets)),
+    mistakes: Math.floor(safeNonNeg(rec.mistakes)),
+    durationMs: safeNonNeg(rec.durationMs),
+    coins: Math.floor(safeNonNeg(rec.coins)),
+    evolutions: Math.floor(safeNonNeg(rec.evolutions)),
+    weapons: rec.weapons.filter((w): w is string => typeof w === 'string' && w.length > 0),
   };
   if (rec.replay !== undefined) {
     if (!isFightReplayData(rec.replay)) {

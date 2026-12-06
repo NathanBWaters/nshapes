@@ -42,8 +42,8 @@ const KEYS = {
 } as const;
 
 type PendingMutation =
-  | { kind: 'upsert'; key: string; payload: SubmitItemFeedbackRequest; queuedAt: number }
-  | { kind: 'delete'; key: string; targetType: FeedbackTargetType; targetId: string; queuedAt: number };
+  | { kind: 'upsert'; key: string; payload: SubmitItemFeedbackRequest; queuedAt: number; seq?: number }
+  | { kind: 'delete'; key: string; targetType: FeedbackTargetType; targetId: string; queuedAt: number; seq?: number };
 
 export interface FeedbackStoreSnapshot {
   entriesByKey: Readonly<Record<string, ItemFeedbackEntry>>;
@@ -63,6 +63,10 @@ let lastSyncedAt: number | null = null;
 let loaded = false;
 let lifecycleUnsub: (() => void) | null = null;
 let cachedSnapshot: FeedbackStoreSnapshot | null = null;
+let mutationSeq = 0;
+let inFlightFlush: Promise<number> | null = null;
+let reflushRequested = false;
+let reflushOpts: SocialClientOptions | undefined;
 const listeners = new Set<Listener>();
 
 function emit(): void {
@@ -82,8 +86,29 @@ function ensureLoaded(): void {
   try {
     const rawEntries = storage.getString(KEYS.entries);
     if (rawEntries) {
-      const parsed = JSON.parse(rawEntries) as Record<string, ItemFeedbackEntry>;
-      if (parsed && typeof parsed === 'object') entriesMap = parsed;
+      const parsed = JSON.parse(rawEntries) as unknown;
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        const clean: Record<string, ItemFeedbackEntry> = {};
+        for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
+          if (
+            v &&
+            typeof v === 'object' &&
+            !Array.isArray(v) &&
+            typeof (v as ItemFeedbackEntry).targetType === 'string' &&
+            typeof (v as ItemFeedbackEntry).targetId === 'string' &&
+            typeof (v as ItemFeedbackEntry).verdict === 'string' &&
+            typeof (v as ItemFeedbackEntry).status === 'string'
+          ) {
+            const entry = v as ItemFeedbackEntry;
+            clean[k] = {
+              ...entry,
+              tags: Array.isArray(entry.tags) ? entry.tags : [],
+              note: typeof entry.note === 'string' ? entry.note : '',
+            };
+          }
+        }
+        entriesMap = clean;
+      }
     }
   } catch {
     entriesMap = {};
@@ -91,8 +116,24 @@ function ensureLoaded(): void {
   try {
     const rawPending = storage.getString(KEYS.pending);
     if (rawPending) {
-      const parsed = JSON.parse(rawPending) as Record<string, PendingMutation>;
-      if (parsed && typeof parsed === 'object') pendingMap = parsed;
+      const parsed = JSON.parse(rawPending) as unknown;
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        const clean: Record<string, PendingMutation> = {};
+        for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
+          if (
+            v &&
+            typeof v === 'object' &&
+            !Array.isArray(v) &&
+            ((v as PendingMutation).kind === 'upsert' || (v as PendingMutation).kind === 'delete') &&
+            typeof (v as PendingMutation).key === 'string' &&
+            typeof (v as PendingMutation).queuedAt === 'number' &&
+            Number.isFinite((v as PendingMutation).queuedAt)
+          ) {
+            clean[k] = v as PendingMutation;
+          }
+        }
+        pendingMap = clean;
+      }
     }
   } catch {
     pendingMap = {};
@@ -271,7 +312,7 @@ export function saveItemFeedback(
   };
 
   entriesMap = { ...entriesMap, [key]: localEntry };
-  pendingMap = { ...pendingMap, [key]: { kind: 'upsert', key, payload, queuedAt: now } };
+  pendingMap = { ...pendingMap, [key]: { kind: 'upsert', key, payload, queuedAt: now, seq: ++mutationSeq } };
   persistEntries();
   persistPending();
   emit();
@@ -292,7 +333,7 @@ export function clearItemFeedback(
   entriesMap = nextEntries;
   pendingMap = {
     ...pendingMap,
-    [key]: { kind: 'delete', key, targetType, targetId, queuedAt: Date.now() },
+    [key]: { kind: 'delete', key, targetType, targetId, queuedAt: Date.now(), seq: ++mutationSeq },
   };
   persistEntries();
   persistPending();
@@ -301,22 +342,25 @@ export function clearItemFeedback(
   void flushPendingFeedback(opts);
 }
 
-export async function flushPendingFeedback(opts?: SocialClientOptions): Promise<number> {
-  ensureLoaded();
+function isSamePendingMutation(current: PendingMutation | undefined, target: PendingMutation): boolean {
+  if (!current) return false;
+  return current.kind === target.kind && current.queuedAt === target.queuedAt && current.seq === target.seq;
+}
+
+async function runFlushPass(opts?: SocialClientOptions): Promise<number> {
   const items = Object.values(pendingMap);
   if (items.length === 0) return 0;
 
   let flushed = 0;
   for (const mut of items) {
     // Skip if overwritten by a newer local mutation while in flight
-    const currentQueuedAt = pendingMap[mut.key]?.queuedAt;
-    if (currentQueuedAt !== mut.queuedAt) continue;
+    if (!isSamePendingMutation(pendingMap[mut.key], mut)) continue;
 
     if (mut.kind === 'upsert') {
       const res = await submitItemFeedbackRemote(mut.payload, opts);
       if (res?.entry) {
         flushed += 1;
-        if (pendingMap[mut.key]?.queuedAt === mut.queuedAt) {
+        if (isSamePendingMutation(pendingMap[mut.key], mut)) {
           const nextPending = { ...pendingMap };
           delete nextPending[mut.key];
           pendingMap = nextPending;
@@ -327,7 +371,7 @@ export async function flushPendingFeedback(opts?: SocialClientOptions): Promise<
       const ok = await deleteMyFeedbackRemote(mut.targetType, mut.targetId, opts);
       if (ok) {
         flushed += 1;
-        if (pendingMap[mut.key]?.queuedAt === mut.queuedAt) {
+        if (isSamePendingMutation(pendingMap[mut.key], mut)) {
           const nextPending = { ...pendingMap };
           delete nextPending[mut.key];
           pendingMap = nextPending;
@@ -343,6 +387,38 @@ export async function flushPendingFeedback(opts?: SocialClientOptions): Promise<
     emit();
   }
   return flushed;
+}
+
+export async function flushPendingFeedback(opts?: SocialClientOptions): Promise<number> {
+  ensureLoaded();
+  if (inFlightFlush) {
+    reflushRequested = true;
+    if (opts) reflushOpts = opts;
+    return inFlightFlush;
+  }
+
+  const run = (async () => {
+    let totalFlushed = 0;
+    let currentOpts = opts;
+    try {
+      while (true) {
+        reflushRequested = false;
+        const count = await runFlushPass(currentOpts);
+        totalFlushed += count;
+        if (!reflushRequested) break;
+        currentOpts = reflushOpts ?? currentOpts;
+        reflushOpts = undefined;
+      }
+      return totalFlushed;
+    } finally {
+      inFlightFlush = null;
+      reflushRequested = false;
+      reflushOpts = undefined;
+    }
+  })();
+
+  inFlightFlush = run;
+  return run;
 }
 
 export async function syncMyFeedbackFromServer(opts?: SocialClientOptions): Promise<boolean> {
@@ -401,4 +477,8 @@ export function __resetFeedbackStoreForTests(): void {
   lastSyncedAt = null;
   loaded = false;
   cachedSnapshot = null;
+  mutationSeq = 0;
+  inFlightFlush = null;
+  reflushRequested = false;
+  reflushOpts = undefined;
 }

@@ -460,6 +460,7 @@ export const scoreSet = (
   const i0 = selectedIndices[0];
   const i1 = selectedIndices[1];
   const i2 = selectedIndices[2];
+  if (i0 === i1 || i1 === i2 || i0 === i2) return null;
   const c0 = run.board[i0];
   const c1 = run.board[i1];
   const c2 = run.board[i2];

@@ -25,6 +25,7 @@ import { fightReplayOf } from '@/adventure/history';
 import type { AdventureSave, FightLogEntry, LevelDef, RunState } from '@/adventure/types';
 import { formatBattleTitle } from '@/adventure/battleLabels';
 import { hydrateReplaySaveSnapshot } from './pace';
+import { safeDisplayNameForViewer } from './moderation';
 import type {
   SocialBuildSnapshot,
   SocialReplayResponse,
@@ -427,7 +428,7 @@ export function buildHighlightReelFromSocialReplay(replay: SocialReplayResponse)
   }
 
   return buildHighlightReelFromFight({
-    displayName: replay.displayName,
+    displayName: safeDisplayNameForViewer(replay.displayName),
     mode: replay.mode,
     level,
     run: finalRun,

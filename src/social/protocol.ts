@@ -284,9 +284,12 @@ export function sanitizePaceTrace(points?: readonly PaceTracePoint[] | null): Pa
   const valid: PaceTracePoint[] = [];
   for (const pt of points) {
     if (!pt || typeof pt !== 'object') continue;
-    const tMs = Math.max(0, Math.round(Number(pt.tMs) || 0));
-    const foeHpPct = Math.max(0, Math.min(1, Number(pt.foeHpPct) || 0));
-    const dmg = Math.max(0, Math.round(Number(pt.dmg) || 0));
+    const rawT = Number(pt.tMs);
+    const rawHp = Number(pt.foeHpPct);
+    const rawDmg = Number(pt.dmg);
+    const tMs = Number.isFinite(rawT) ? Math.max(0, Math.round(rawT)) : 0;
+    const foeHpPct = Number.isFinite(rawHp) ? Math.max(0, Math.min(1, rawHp)) : 0;
+    const dmg = Number.isFinite(rawDmg) ? Math.max(0, Math.round(rawDmg)) : 0;
     valid.push({ tMs, foeHpPct: Math.round(foeHpPct * 1000) / 1000, dmg });
   }
   valid.sort((a, b) => a.tMs - b.tMs);
@@ -303,7 +306,7 @@ export function sanitizePaceTrace(points?: readonly PaceTracePoint[] | null): Pa
 
 /** Format milliseconds as a crisp leaderboard timer (`0:34.2` or `1:42.8`). */
 export function formatClearTime(ms: number): string {
-  const safeMs = Math.max(0, Math.round(ms));
+  const safeMs = Number.isFinite(ms) ? Math.max(0, Math.round(ms)) : 0;
   const totalTenths = Math.round(safeMs / 100);
   const tenths = totalTenths % 10;
   const totalSec = Math.floor(totalTenths / 10);

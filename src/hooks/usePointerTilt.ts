@@ -93,9 +93,11 @@ export function usePointerTilt(options: UsePointerTiltOptions = {}): UsePointerT
   }, [enabled, rx, ry, lift, sheenX]);
 
   const updateFromEvent = useCallback(
-    (e: WebPointerEventLike) => {
+    (e: WebPointerEventLike, snapLift: boolean = true) => {
       if (!enabled) return;
-      lift.value = -liftPx;
+      if (snapLift) {
+        lift.value = -liftPx;
+      }
       const rect = e?.currentTarget?.getBoundingClientRect?.();
       if (!rect || rect.width <= 0 || rect.height <= 0) return;
       const clientX = e.clientX ?? e.nativeEvent?.clientX ?? e.nativeEvent?.pageX;
@@ -115,7 +117,7 @@ export function usePointerTilt(options: UsePointerTiltOptions = {}): UsePointerT
     (e: WebPointerEventLike) => {
       if (!enabled) return;
       lift.value = withSpring(-liftPx, SPRING.snappy);
-      updateFromEvent(e);
+      updateFromEvent(e, false);
     },
     [enabled, lift, liftPx, updateFromEvent]
   );

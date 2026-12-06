@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "currentEraId": "E43",
-  "currentAppVersion": "0.1.288",
+  "currentEraId": "E44",
+  "currentAppVersion": "0.1.291",
   "eras": [
     {
       "id": "E0",
@@ -887,42 +887,63 @@
           "levels"
         ]
       }
+    },
+    {
+      "id": "E44",
+      "minVersion": "0.1.291",
+      "date": "2026-12-06",
+      "commit": "64ecb15b",
+      "summary": "Fix 180 bugs across Adventure, Spire, Prism, Co-op, Core, Audio & Rigs",
+      "scope": "global",
+      "invalidated": {
+        "global": true,
+        "modes": [
+          "adventure",
+          "spire"
+        ],
+        "categories": [
+          "weapons",
+          "evolutions",
+          "fighters",
+          "levels"
+        ]
+      }
     }
   ],
   "fingerprints": {
     "engineFiles": {
       "virtual:globalConstants": "347c4af8bd8049df",
-      "src/adventure/engine/run.ts": "48265faf5d3cdabe",
-      "src/adventure/engine/fight.ts": "2f602f44f13ea8f8",
-      "src/adventure/engine/gear.ts": "d59a50201edc8c2a",
-      "src/adventure/engine/evolutions.ts": "583b80e60b6e12d9",
-      "src/adventure/engine/growth.ts": "4dd09278fe7b9e35",
+      "src/adventure/engine/run.ts": "ba3fb592170b2cbb",
+      "src/adventure/engine/fight.ts": "b8f699112c958b03",
+      "src/adventure/engine/gear.ts": "d3d44723c173b92a",
+      "src/adventure/engine/evolutions.ts": "e7decb12d69e4a8f",
+      "src/adventure/engine/growth.ts": "8d781677e1433f8f",
       "src/adventure/engine/hazards.ts": "c7375a01e4f273ca",
-      "src/adventure/engine/parry.ts": "5dbd59da8437464e",
-      "src/adventure/engine/passives.ts": "2da58da677308a2e",
+      "src/adventure/engine/parry.ts": "c2130ff7b0dbc296",
+      "src/adventure/engine/passives.ts": "fd42daa2c2c5bc27",
       "src/adventure/engine/sets.ts": "2defaa712c409d5e",
       "src/adventure/engine/sources.ts": "54a1a34ffa36f049",
       "src/adventure/engine/dealer.ts": "8891c498f5d93724",
-      "src/adventure/engine/surge.ts": "cb2b47ff8b42265e",
-      "src/adventure/rules/engine.ts": "9fa58c92d433cb0e",
+      "src/adventure/engine/surge.ts": "8f7d4336d30f57d8",
+      "src/adventure/rules/engine.ts": "cad2ad69e9ba32e7",
       "src/adventure/loadout.ts": "371dba4bc56cf1e2",
-      "src/adventure/weaponLevels.ts": "b1a5122e5aad8a58",
+      "src/adventure/weaponLevels.ts": "c6f8f1e231e7b346",
       "src/adventure/data/rules.ts": "500db6f405fda01c",
-      "src/adventure/data/parry.ts": "7adda3d725b076c9",
+      "src/adventure/data/parry.ts": "a6bc4758487226cc",
       "src/adventure/data/weaponStats.ts": "d543f6d368dc1766",
       "src/adventure/data/upgrades.ts": "126ae885fafb767b",
-      "src/adventure/data/armory.ts": "1a1f1f91e5b848ad",
+      "src/adventure/data/armory.ts": "54487ccae2bbe692",
       "src/adventure/data/foes.ts": "e1f825a496add8dd",
-      "src/utils/weaponEffects.ts": "96977f618b077f76",
-      "src/utils/matchResolution.ts": "000207de0da605cb",
-      "src/utils/gameConfig.ts": "25dc33180f1baad0",
-      "src/utils/enemyEffects.ts": "7c67507f861aef71",
+      "src/utils/weaponEffects.ts": "61b6b182d7b4e606",
+      "src/utils/matchResolution.ts": "0cc995d45d53ea89",
+      "src/utils/gameConfig.ts": "030726b45fa2665b",
+      "src/utils/enemyEffects.ts": "34b2fc43b88e0c3f",
       "src/utils/enemyFactory.ts": "c88dd0a864aac082",
       "src/spire/data/ascensions.ts": "e41dfa087ef66cf1",
       "src/spire/data/encounters.ts": "5cf398de82183519",
       "src/spire/data/events.ts": "217b18e688ac2313",
       "src/spire/engine/bridge.ts": "08233002d99d4b6f",
-      "src/spire/engine/runState.ts": "d66b5da7339901fb",
+      "src/spire/engine/runState.ts": "179f44f8dbd81b92",
       "src/spire/engine/mapGen.ts": "217402b6d6a9cfdd"
     },
     "items": {

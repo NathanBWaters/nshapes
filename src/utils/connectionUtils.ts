@@ -5,10 +5,10 @@ export const arePositionsConnected = (
   posA: number,
   posB: number
 ): boolean => {
-  const minPos = Math.min(posA, posB);
-  const maxPos = Math.max(posA, posB);
   return connections.some(
-    conn => conn.positionA === minPos && conn.positionB === maxPos
+    conn =>
+      (conn.positionA === posA && conn.positionB === posB) ||
+      (conn.positionA === posB && conn.positionB === posA)
   );
 };
 

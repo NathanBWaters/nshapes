@@ -121,7 +121,10 @@ const SpireCampfire: React.FC<Props> = ({
   const builds = buildSpireWeaponBuilds(run);
   const equippedEvos = spireEquippedEvolutions(run);
   const labTier = run.upgrades?.evolution_lab ?? 0;
-  const forgeable = held.filter(w => (run.weaponLevels[w.id] ?? 1) < MAX_WEAPON_LEVEL);
+  // Lv 1..4 upgrade +1 Level; maxed Lv 5 weapons Starforge (+1 uncapped Mastery ★ stack)
+  const forgeable = held;
+  const allMaxedForStarforge =
+    held.length > 0 && held.every(w => (run.weaponLevels[w.id] ?? 1) >= MAX_WEAPON_LEVEL);
   const availSkills = campfire.skillOptions.filter(id => !run.skillNodes.includes(id));
   const focusedWeapon = forgeable.find(w => w.id === focusedForgeId) ?? forgeable[0] ?? null;
 
@@ -292,8 +295,12 @@ const SpireCampfire: React.FC<Props> = ({
                     <Icon name="lorc/anvil" size={26} color="#B45309" />
                   </View>
                   <View style={{ flex: 1, minWidth: 0 }}>
-                    <Text style={st.optTitle}>Forge</Text>
-                    <Text style={st.optDesc}>Upgrade any held weapon by +1 Level for the rest of this run.</Text>
+                    <Text style={st.optTitle}>{allMaxedForStarforge ? 'Starforge' : 'Forge'}</Text>
+                    <Text style={st.optDesc}>
+                      {allMaxedForStarforge
+                        ? 'Starforge any Lv 5 weapon (+1 Mastery ★: ×1.25 scaling rate).'
+                        : 'Upgrade any held weapon (+1 Level, or Starforge ★ past Lv 5).'}
+                    </Text>
                   </View>
                 </SpireTactilePressable>
                 </SpotlightTarget>
@@ -403,9 +410,13 @@ const SpireCampfire: React.FC<Props> = ({
                         <Icon name="lorc/anvil" size={26} color="#7C3AED" />
                       </View>
                       <View style={{ flex: 1, minWidth: 0 }}>
-                        <Text style={st.optTitle}>Duo Forge ({targetAllyName})</Text>
+                        <Text style={st.optTitle}>
+                          {allMaxedForStarforge ? `Duo Starforge (${targetAllyName})` : `Duo Forge (${targetAllyName})`}
+                        </Text>
                         <Text style={st.optDesc}>
-                          Upgrade 1 weapon +1 Level AND send a forge spark to empower {targetAllyName}&apos;s belt!
+                          {allMaxedForStarforge
+                            ? `Starforge 1 Lv 5 weapon (+1 ★ Mastery) AND send a forge spark to empower ${targetAllyName}'s belt!`
+                            : `Upgrade 1 weapon (+1 Level, or Starforge ★ past Lv 5) AND send a forge spark to empower ${targetAllyName}'s belt!`}
                         </Text>
                       </View>
                     </SpireTactilePressable>
@@ -417,12 +428,18 @@ const SpireCampfire: React.FC<Props> = ({
             <View style={st.subCard}>
               <Text style={st.secTitle}>
                 {subMode === 'duo_forge'
-                  ? `DUO FORGE (+1 LEVEL + SPARK TO ${targetAllyName.toUpperCase()})`
-                  : 'CHOOSE A WEAPON TO FORGE (+1 LEVEL)'}
+                  ? `DUO FORGE (+1 LEVEL / ★ + SPARK TO ${targetAllyName.toUpperCase()})`
+                  : allMaxedForStarforge
+                    ? 'CHOOSE A WEAPON TO STARFORGE (+1 ★ MASTERY)'
+                    : 'CHOOSE A WEAPON TO FORGE (+1 LEVEL / ★)'}
               </Text>
               <View style={{ gap: 8 }}>
                 {forgeable.map((w, i) => {
                   const lv = builds[w.id]?.level ?? 1;
+                  const isStarforge = lv >= MAX_WEAPON_LEVEL;
+                  const curStacks = run.weaponStarforge?.[w.id] ?? 0;
+                  const nextStacks = curStacks + 1;
+                  const nextRate = Math.round(Math.pow(1.25, nextStacks) * 100) / 100;
                   const nextLv = Math.min(MAX_WEAPON_LEVEL, lv + 1);
                   const isDuo = subMode === 'duo_forge';
                   const baseW = armoryBaseWeapon(w.id) ?? w;
@@ -432,25 +449,33 @@ const SpireCampfire: React.FC<Props> = ({
                         <WeaponOfferRow
                           weapon={w}
                           level={lv}
-                          subtitle={`Level ${lv} → Level ${nextLv}`}
+                          subtitle={
+                            isStarforge
+                              ? `Lv ${MAX_WEAPON_LEVEL} · Starforge ★${curStacks} → ★${nextStacks} (×${nextRate} scaling)`
+                              : `Level ${lv} → Level ${nextLv}`
+                          }
                           focused={focusedWeapon?.id === w.id}
                           onPress={() => setFocusedForgeId(w.id)}
                           right={
                             <Btn
                               testID={isDuo ? `spire-campfire-duo-forge-${w.id}` : `spire-campfire-forge-${w.id}`}
                               small
-                              label={isDuo ? 'Duo Forge' : 'Forge'}
+                              label={isDuo ? 'Duo Forge' : isStarforge ? 'Starforge' : 'Forge'}
                               onPress={() => {
                                 band.cue('levelUp');
                                 setActedMood('victory');
                                 setReaction({ type: 'powerup', id: ++reactionSeqRef.current });
                                 pulseFire();
-                                setForgedUpgrade({
-                                  weaponId: w.id,
-                                  fromLevel: lv,
-                                  toLevel: nextLv,
-                                  isDuo,
-                                });
+                                if (!isStarforge) {
+                                  setForgedUpgrade({
+                                    weaponId: w.id,
+                                    fromLevel: lv,
+                                    toLevel: nextLv,
+                                    isDuo,
+                                  });
+                                } else {
+                                  setForgedUpgrade(null);
+                                }
                                 if (isDuo && coopCampfire) {
                                   if (targetAllyId !== undefined) {
                                     coopCampfire.onDuoForge(w.id, targetAllyId);
@@ -464,13 +489,15 @@ const SpireCampfire: React.FC<Props> = ({
                             />
                           }
                         />
-                        <WeaponUpgradePreviewStrip
-                          weapon={baseW}
-                          fromLevel={lv}
-                          toLevel={nextLv}
-                          compact
-                          testID={`spire-campfire-forge-preview-${w.id}`}
-                        />
+                        {!isStarforge && (
+                          <WeaponUpgradePreviewStrip
+                            weapon={baseW}
+                            fromLevel={lv}
+                            toLevel={nextLv}
+                            compact
+                            testID={`spire-campfire-forge-preview-${w.id}`}
+                          />
+                        )}
                       </View>
                     </SpireStaggerItem>
                   );
@@ -480,10 +507,11 @@ const SpireCampfire: React.FC<Props> = ({
                 <WeaponExplainer
                   weapon={focusedWeapon}
                   build={builds[focusedWeapon.id]}
-                  upgradeToLevel={Math.min(
-                    MAX_WEAPON_LEVEL,
-                    (builds[focusedWeapon.id]?.level ?? 1) + 1
-                  )}
+                  upgradeToLevel={
+                    (builds[focusedWeapon.id]?.level ?? 1) < MAX_WEAPON_LEVEL
+                      ? Math.min(MAX_WEAPON_LEVEL, (builds[focusedWeapon.id]?.level ?? 1) + 1)
+                      : undefined
+                  }
                   evolutionMode="preview"
                   unlockedEvolutionIds={run.unlockedEvolutions}
                   allEvolutionsUnlocked={run.unlockedEvolutions === undefined}

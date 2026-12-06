@@ -40,6 +40,7 @@ const getStorage = (): StorageLike | null => {
 type TextSizeListener = (mode: TextSizeMode) => void;
 const listeners = new Set<TextSizeListener>();
 let memoryFallback: TextSizeMode = 'normal';
+let writeFailed = false;
 
 const normalizeMode = (raw: string | undefined): TextSizeMode =>
   raw === 'large' ? 'large' : 'normal';
@@ -59,7 +60,12 @@ export const TextSizeStorage = {
   get: (): TextSizeMode => {
     const store = getStorage();
     if (store?.getString) {
-      return normalizeMode(store.getString(TEXT_SIZE_STORAGE_KEY));
+      if (writeFailed) return memoryFallback;
+      try {
+        return normalizeMode(store.getString(TEXT_SIZE_STORAGE_KEY));
+      } catch {
+        return memoryFallback;
+      }
     }
     return memoryFallback;
   },
@@ -69,7 +75,12 @@ export const TextSizeStorage = {
     memoryFallback = next;
     const store = getStorage();
     if (store?.set) {
-      store.set(TEXT_SIZE_STORAGE_KEY, next);
+      try {
+        store.set(TEXT_SIZE_STORAGE_KEY, next);
+        writeFailed = false;
+      } catch {
+        writeFailed = true;
+      }
     }
     notify(next);
   },

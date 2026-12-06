@@ -175,6 +175,16 @@ async function resolveAssetToDataUrl(
   }
 }
 
+function resolveRelativeAssetKey(rawUrl: string): string | null {
+  if (!rawUrl || rawUrl.startsWith('data:') || rawUrl.startsWith('#')) return null;
+  if (typeof document === 'undefined' || !document.baseURI) return null;
+  try {
+    return new URL(rawUrl, document.baseURI).href;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Pre-warm `assetCache` for every `<img>` and CSS `background-image: url(...)`
  * currently mounted inside `root` (including React Native Web `<Image>` sprites
@@ -185,14 +195,24 @@ export async function warmDomAssetCache(
   assetCache: Map<string, string>,
 ): Promise<void> {
   const urls = new Set<string>();
+  const aliases = new Map<string, string[]>();
   const liveImgMap = new Map<string, HTMLImageElement>();
+
+  const registerAlias = (canonicalUrl: string, rawAttr: string) => {
+    if (!rawAttr || rawAttr === canonicalUrl || rawAttr.startsWith('data:')) return;
+    const list = aliases.get(canonicalUrl) ?? [];
+    if (!list.includes(rawAttr)) list.push(rawAttr);
+    aliases.set(canonicalUrl, list);
+  };
 
   const imgs = root.querySelectorAll('img');
   imgs.forEach(img => {
-    const src = img.currentSrc || img.getAttribute('src') || '';
+    const rawAttr = img.getAttribute('src') || '';
+    const src = img.currentSrc || rawAttr;
     if (src && !src.startsWith('data:')) {
       urls.add(src);
       liveImgMap.set(src, img);
+      registerAlias(src, rawAttr);
     }
   });
 
@@ -211,16 +231,38 @@ export async function warmDomAssetCache(
   });
 
   if (urls.size === 0) return;
-  await Promise.all([...urls].map(u => resolveAssetToDataUrl(u, assetCache, liveImgMap)));
+  await Promise.all(
+    [...urls].map(async u => {
+      const resolved = await resolveAssetToDataUrl(u, assetCache, liveImgMap);
+      const rawAliases = aliases.get(u);
+      if (rawAliases && rawAliases.length > 0) {
+        const cachedValue = resolved ?? '';
+        for (const alias of rawAliases) {
+          assetCache.set(alias, cachedValue);
+        }
+      }
+    }),
+  );
 }
 
 /** Replace external `<img>` and inline `background-image: url(...)` in a cloned DOM tree using `assetCache`. */
 function applyCachedAssetsToClone(clone: HTMLElement, assetCache: Map<string, string>): void {
+  const lookupCached = (rawUrl: string): string | undefined => {
+    const direct = assetCache.get(rawUrl);
+    if (direct) return direct;
+    const abs = resolveRelativeAssetKey(rawUrl);
+    if (abs) {
+      const byAbs = assetCache.get(abs);
+      if (byAbs) return byAbs;
+    }
+    return undefined;
+  };
+
   const imgs = clone.querySelectorAll('img');
   imgs.forEach(img => {
     const src = img.getAttribute('src') || '';
     if (!src || src.startsWith('data:')) return;
-    const cached = assetCache.get(src);
+    const cached = lookupCached(src);
     if (cached) {
       img.setAttribute('src', cached);
     } else {
@@ -235,7 +277,7 @@ function applyCachedAssetsToClone(clone: HTMLElement, assetCache: Map<string, st
     const replaced = bg.replace(CSS_URL_RE, (full, _quote, rawUrl: string) => {
       const u = rawUrl.trim();
       if (!u || u.startsWith('data:') || u.startsWith('#')) return full;
-      const cached = assetCache.get(u);
+      const cached = lookupCached(u);
       return cached ? `url("${cached}")` : 'none';
     });
     node.style.backgroundImage = replaced;
@@ -476,8 +518,18 @@ export function startLiveElementVideoRecording(
     if (ev.data && ev.data.size > 0) chunks.push(ev.data);
   };
 
+  let resolveStop!: (blob: Blob) => void;
+  let stopSettled = false;
+  const finishStop = () => {
+    if (stopSettled) return;
+    stopSettled = true;
+    resolveStop(new Blob(chunks, { type: mimeType }));
+  };
+
   const stopPromise = new Promise<Blob>(resolve => {
-    recorder.onstop = () => resolve(new Blob(chunks, { type: mimeType }));
+    resolveStop = resolve;
+    recorder.onstop = finishStop;
+    recorder.onerror = finishStop;
   });
 
   const cachedCss = collectDocumentStyleCss();
@@ -515,10 +567,21 @@ export function startLiveElementVideoRecording(
       });
   };
 
-  recorder.start(150);
+  try {
+    recorder.start(150);
+  } catch {
+    videoStream.getTracks().forEach(t => t.stop());
+    audioTap?.disconnect();
+    return null;
+  }
   scheduleNext();
 
-  const cleanupStreams = () => {
+  const stopTracks = () => {
+    videoStream.getTracks().forEach(t => t.stop());
+    audioTap?.disconnect();
+  };
+
+  const stopRecorder = () => {
     active = false;
     if (pendingTimer) {
       clearTimeout(pendingTimer);
@@ -528,11 +591,11 @@ export function startLiveElementVideoRecording(
       try {
         recorder.stop();
       } catch {
-        // ignore stop error
+        finishStop();
       }
+    } else {
+      finishStop();
     }
-    videoStream.getTracks().forEach(t => t.stop());
-    audioTap?.disconnect();
   };
 
   return {
@@ -540,7 +603,8 @@ export function startLiveElementVideoRecording(
     cancel: () => {
       if (finalized) return;
       finalized = true;
-      cleanupStreams();
+      stopRecorder();
+      stopTracks();
     },
     stopAndExport: async (): Promise<HighlightVideoResult> => {
       if (finalized) {
@@ -573,8 +637,9 @@ export function startLiveElementVideoRecording(
         ).catch(() => false);
         if (ok) framesCaptured += 1;
       }
-      cleanupStreams();
+      stopRecorder();
       const blob = await stopPromise;
+      stopTracks();
       if (blob.size === 0) {
         return {
           ok: false,

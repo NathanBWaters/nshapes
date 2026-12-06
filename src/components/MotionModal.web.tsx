@@ -12,8 +12,10 @@
  * exiting subtree (beating RN Web's `Pressable` `box-none > *` rule) so clicks
  * pass straight through to the underlying screen on frame 0 of exit.
  */
-import React, { useEffect, useId, useRef, useState } from 'react';
+import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { MotionModalProps } from './MotionModal';
+
+const useIsomorphicLayoutEffect = typeof document !== 'undefined' ? useLayoutEffect : useEffect;
 
 export type { MotionModalProps };
 
@@ -45,15 +47,13 @@ const MotionModalPortal: React.FC<MotionModalProps> = ({
   const onRequestCloseRef = useRef(onRequestClose);
   onRequestCloseRef.current = onRequestClose;
   const [hostEl] = useState<HTMLDivElement | null>(() => {
-    if (typeof document === 'undefined' || !document.body) return null;
-    ensureExitStyles();
-    const el = document.createElement('div');
-    document.body.appendChild(el);
-    return el;
+    if (typeof document === 'undefined') return null;
+    return document.createElement('div');
   });
 
-  useEffect(() => {
+  useIsomorphicLayoutEffect(() => {
     if (!hostEl || typeof document === 'undefined' || !document.body) return;
+    ensureExitStyles();
     if (!hostEl.parentNode) {
       document.body.appendChild(hostEl);
     }

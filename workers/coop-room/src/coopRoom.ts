@@ -225,8 +225,8 @@ export class CoopRoom extends DurableObject<Env> {
       this.ctx.storage.sql.exec(
         `INSERT INTO room_state (
           id, code, phase, seed, ascension, theme_packs, act, floor,
-          current_node_id, created_at, updated_at, seq, fight_json
-        ) VALUES (1, ?, 'lobby', ?, 0, '[]', 1, 1, NULL, ?, ?, 1, NULL)`,
+          current_node_id, created_at, updated_at, seq, fight_json, node_challenges_json
+        ) VALUES (1, ?, 'lobby', ?, 0, '[]', 1, 1, NULL, ?, ?, 1, NULL, '{}')`,
         code,
         generateSeed(),
         now,
@@ -234,8 +234,14 @@ export class CoopRoom extends DurableObject<Env> {
       );
     } else {
       this.ctx.storage.sql.exec(
-        `UPDATE room_state SET code = ?, updated_at = ? WHERE id = 1`,
+        `UPDATE room_state
+         SET code = ?, phase = 'lobby', seed = ?, ascension = 0, theme_packs = '[]',
+             act = 1, floor = 1, current_node_id = NULL, created_at = ?, updated_at = ?,
+             seq = 1, fight_json = NULL, node_challenges_json = '{}'
+         WHERE id = 1`,
         code,
+        generateSeed(),
+        now,
         now,
       );
     }
@@ -266,7 +272,15 @@ export class CoopRoom extends DurableObject<Env> {
 
     const url = new URL(request.url);
     const match = /^\/room\/([^/]+)\/ws\/?$/i.exec(url.pathname);
-    const code = normalizeRoomCode(match ? decodeURIComponent(match[1]) : url.searchParams.get('code'));
+    let rawCode: string | null = url.searchParams.get('code');
+    if (match) {
+      try {
+        rawCode = decodeURIComponent(match[1]);
+      } catch {
+        return Response.json({ error: 'Invalid room code.' }, { status: 400 });
+      }
+    }
+    const code = normalizeRoomCode(rawCode);
     if (!code) {
       return Response.json({ error: 'Invalid room code.' }, { status: 400 });
     }
@@ -1677,7 +1691,7 @@ export class CoopRoom extends DurableObject<Env> {
           : (sender.fighter as CoopFighterName),
     };
 
-    const maxHearts = Math.max(1, Math.min(30, Math.round(storedBuild.maxHearts)));
+    const maxHearts = Math.max(1, Math.min(50, Math.round(storedBuild.maxHearts)));
     const hearts = Math.max(0, Math.min(maxHearts, Math.round(storedBuild.hearts)));
 
     if (room.phase !== 'fight') {
@@ -1784,9 +1798,8 @@ export class CoopRoom extends DurableObject<Env> {
       const nextHearts = Math.min(target.max_hearts, target.hearts + healAmount);
       if (nextHearts !== target.hearts) {
         this.ctx.storage.sql.exec(
-          `UPDATE players SET hearts = ?, last_seen_at = ? WHERE player_id = ?`,
+          `UPDATE players SET hearts = ? WHERE player_id = ?`,
           nextHearts,
-          now,
           target.player_id,
         );
         healedTarget = true;
@@ -1843,7 +1856,9 @@ export class CoopRoom extends DurableObject<Env> {
     const nextFloor = typeof msg.floor === 'number' ? msg.floor : room.floor;
     const nextNodeId =
       msg.currentNodeId !== undefined ? msg.currentNodeId : room.current_node_id;
-    const resetFight = msg.phase === 'fight' ? room.fight_json : null;
+    const preserveFight =
+      msg.phase === 'fight' || msg.phase === 'victory' || msg.phase === 'defeat';
+    const resetFight = preserveFight ? room.fight_json : null;
 
     this.ctx.storage.sql.exec(
       `UPDATE room_state
@@ -1862,7 +1877,7 @@ export class CoopRoom extends DurableObject<Env> {
         `UPDATE room_state SET node_challenges_json = '{}' WHERE id = 1`,
       );
       this.ctx.storage.sql.exec(
-        `UPDATE players SET ready = 0, phase_ready = 0, voted_node_id = NULL, caged = 0, rescue_progress = 0, build_json = NULL`,
+        `UPDATE players SET ready = 0, phase_ready = 0, voted_node_id = NULL, caged = 0, rescue_progress = 0, hearts = max_hearts, combo = 0, build_json = NULL`,
       );
     } else {
       this.ctx.storage.sql.exec(`UPDATE players SET phase_ready = 0, voted_node_id = NULL`);
@@ -2006,6 +2021,7 @@ export class CoopRoom extends DurableObject<Env> {
       ? {
           ...rawFight,
           timerRemainingMs: this.computeLiveFightTimerMs(rawFight, now),
+          timerUpdatedAt: now,
           serverNow: now,
         }
       : null;

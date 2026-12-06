@@ -2,7 +2,7 @@
  * Tab 1: Mixer, Bus Volumes, 4 SFX Priority Tiers, 10 Music Layer Stems,
  * Master Bus EQ/Limiter/Soft-Clipper, Reverb/Echo Space, Ducking, and Offline Mix Check.
  */
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import {
   AUTO_BALANCE_PROFILE_IDS,
@@ -94,6 +94,14 @@ export const MixerTab: React.FC<MixerTabProps> = ({ cfg }) => {
   const [abRunning, setAbRunning] = useState(false);
   const [abProgress, setAbProgress] = useState<AutoBalanceProgress | null>(null);
   const [abReport, setAbReport] = useState<string | null>(null);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const handleRunAutoBalance = async () => {
     setAbRunning(true);
@@ -104,8 +112,11 @@ export const MixerTab: React.FC<MixerTabProps> = ({ cfg }) => {
         profile: abProfile,
         scope: abScope,
         baseConfig: AudioConfigStore.getDraft(),
-        onProgress: (p) => setAbProgress(p),
+        onProgress: (p) => {
+          if (mountedRef.current) setAbProgress(p);
+        },
       });
+      if (!mountedRef.current) return;
       if (!res.ok) {
         setAbReport(res.error ?? 'Auto-balance failed.');
         return;
@@ -113,11 +124,14 @@ export const MixerTab: React.FC<MixerTabProps> = ({ cfg }) => {
       AudioConfigStore.replace(res.config);
       setAbReport(res.summaryText);
     } catch (err) {
+      if (!mountedRef.current) return;
       const msg = err instanceof Error ? err.message : 'Auto-balance failed.';
       setAbReport(`Auto-balance error: ${msg}`);
     } finally {
-      setAbRunning(false);
-      setAbProgress(null);
+      if (mountedRef.current) {
+        setAbRunning(false);
+        setAbProgress(null);
+      }
     }
   };
 
@@ -189,6 +203,7 @@ export const MixerTab: React.FC<MixerTabProps> = ({ cfg }) => {
           ],
         },
       });
+      if (!mountedRef.current) return;
       if (!buf) {
         setReport('OfflineAudioContext unavailable on this runtime.');
         return;
@@ -220,8 +235,14 @@ export const MixerTab: React.FC<MixerTabProps> = ({ cfg }) => {
         `Stereo Peak ${stereoPeak.toFixed(3)} (${toDb(stereoPeak)} dB) · Mono Peak ${monoPeak.toFixed(3)} (${toDb(monoPeak)} dB)\n` +
           `Broadband RMS ${rms.toFixed(3)} (${toDb(rms)} dB) · Phone 300–5kHz RMS ${phoneRms.toFixed(3)} (${toDb(phoneRms)} dB) · ${buf.duration.toFixed(1)}s · ${clipState}`
       );
+    } catch (err) {
+      if (!mountedRef.current) return;
+      const msg = err instanceof Error ? err.message : 'Mix health check failed.';
+      setReport(`Health check error: ${msg}`);
     } finally {
-      setChecking(false);
+      if (mountedRef.current) {
+        setChecking(false);
+      }
     }
   };
 

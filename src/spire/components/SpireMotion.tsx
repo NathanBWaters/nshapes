@@ -644,10 +644,12 @@ export const SpireCrossfadeSwap: React.FC<{
   minOpacity?: number;
   /** Uses snappy `exitMs(MS.feedback)` (78ms) instead of `exitMs(MS.quick)` (104ms) for rapid selector swaps. */
   fast?: boolean;
+  /** Override synchronous test-mode bypass (defaults to `SPIRE_MOTION_INSTANT`). */
+  instant?: boolean;
   style?: StyleProp<ViewStyle>;
   testID?: string;
   children: React.ReactNode;
-}> = ({ swapKey, minOpacity = 0, fast = false, style, testID, children }) => {
+}> = ({ swapKey, minOpacity = 0, fast = false, instant = SPIRE_MOTION_INSTANT, style, testID, children }) => {
   const reduced = useReducedMotion();
   const [shownKey, setShownKey] = useState(swapKey);
   const [shownChildren, setShownChildren] = useState(children);
@@ -666,8 +668,22 @@ export const SpireCrossfadeSwap: React.FC<{
   }, [swapKey, shownKey, children]);
 
   useEffect(() => {
-    if (swapKey === shownKey) return;
-    if (SPIRE_MOTION_INSTANT) {
+    if (swapKey === shownKey) {
+      if (timerRef.current) {
+        clearTimeout(timerRef.current);
+        timerRef.current = null;
+        const restoreDur = reduced ? reducedMs(MS.quick) : MS.quick;
+        y.value = withTiming(0, { duration: restoreDur, easing: EASE.enter });
+        s.value = withTiming(1, { duration: restoreDur, easing: EASE.enter });
+        o.value = withTiming(1, { duration: Math.round(restoreDur * 0.8), easing: EASE.ui, ...STAYS });
+      }
+      return;
+    }
+    if (instant) {
+      if (timerRef.current) {
+        clearTimeout(timerRef.current);
+        timerRef.current = null;
+      }
       setShownKey(swapKey);
       setShownChildren(latestChildrenRef.current);
       o.value = 1;
@@ -690,6 +706,7 @@ export const SpireCrossfadeSwap: React.FC<{
     o.value = withTiming(floorOp, { duration: outDur, easing: EASE.ui, ...STAYS });
 
     timerRef.current = setTimeout(() => {
+      timerRef.current = null;
       setShownKey(swapKey);
       setShownChildren(latestChildrenRef.current);
       if (reduced) {
@@ -704,7 +721,7 @@ export const SpireCrossfadeSwap: React.FC<{
         o.value = withTiming(1, { duration: Math.round(inDur * 0.8), easing: EASE.ui, ...STAYS });
       }
     }, outDur + 16);
-  }, [swapKey, shownKey, reduced, fast, minOpacity, o, y, s]);
+  }, [swapKey, shownKey, reduced, fast, instant, minOpacity, o, y, s]);
 
   useEffect(
     () => () => {

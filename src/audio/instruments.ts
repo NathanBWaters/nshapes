@@ -172,13 +172,13 @@ const playFmSine = (
 export const impactPunch = (
   at: number,
   vol = 1,
-  opts: { durMs?: number; bus?: Bus; pan?: number; tier?: SfxTier; soft?: boolean } = {}
+  opts: { durMs?: number; bus?: Bus; pan?: number; tier?: SfxTier; soft?: boolean; space?: Space } = {}
 ) => {
   const dc = getActiveAudioConfig().drums.voices.impactPunch;
   if (!dc.enabled || dc.gain <= 0) return;
   const durScale = dc.toneDecay / 0.048;
   const durSec = Math.max(0.02, Math.min(0.25, ((opts.durMs ?? 48) / 1000) * durScale));
-  const space = dc.space === 'default' ? 'dry' : dc.space;
+  const space = opts.space ?? (dc.space === 'default' ? 'dry' : dc.space);
   chip.play(
     { ...PUNCH_BODY, d: durSec, vol: dc.toneVol },
     {
@@ -221,7 +221,8 @@ const hitWithConfig = (id: DrumId): Hit => (at, v, bus, pan, soft, tier, space) 
       return;
     }
     case 'impactPunch': {
-      impactPunch(at, v, { durMs: dc.toneDecay * 1000, bus, pan, soft, tier });
+      // Base 48 ms scales linearly by `dc.toneDecay / 0.048` inside `impactPunch` (avoid squaring `toneDecay`)
+      impactPunch(at, v, { bus, pan, soft, tier, space: sp ?? 'dry' });
       return;
     }
     case 'kick':

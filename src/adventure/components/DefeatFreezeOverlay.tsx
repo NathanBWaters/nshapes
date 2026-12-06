@@ -116,8 +116,12 @@ const DefeatFreezeOverlay: React.FC<Props> = ({
   const onCompleteRef = useRef(onComplete);
   onCompleteRef.current = onComplete;
 
+  const fatalAnchor = fatal?.anchor;
+  const fatalTag = fatal?.tag;
+  const fatalIcon = fatal?.icon;
+
   useEffect(() => {
-    if (!active || !fatal) {
+    if (!active || !fatalAnchor) {
       cancelAnimation(backdropOp);
       cancelAnimation(ringScale);
       cancelAnimation(ringOp);
@@ -146,7 +150,7 @@ const DefeatFreezeOverlay: React.FC<Props> = ({
       cancelAnimation(ringScale);
       cancelAnimation(ringOp);
     };
-  }, [active, fatal, isQuiet, durationMs, backdropOp, ringScale, ringOp]);
+  }, [active, fatalAnchor, fatalTag, fatalIcon, isQuiet, durationMs, backdropOp, ringScale, ringOp]);
 
   const backdropStyle = useAnimatedStyle(() => ({
     opacity: backdropOp.value,

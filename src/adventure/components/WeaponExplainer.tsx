@@ -1230,11 +1230,14 @@ const LiveEvolutionCard: React.FC<{
         ? Math.max(0, Math.min(1, ocProg / ocTarget))
         : isOneShot
           ? 1
-          : Math.max(0, Math.min(1, live.activeRemainingMs / live.activeDurationMs))
+          : Math.max(0, Math.min(1, live.activeRemainingMs / Math.max(1, live.activeDurationMs)))
       : live.phase === 'cooldown'
         ? Math.max(0, Math.min(1, live.cooldownRemainingMs / 3000))
-        : Math.max(0, Math.min(1, live.progress / live.target));
-  const secsLeft = Math.ceil((live.phase === 'active' ? live.activeRemainingMs : live.cooldownRemainingMs) / 1000);
+        : Math.max(0, Math.min(1, live.progress / Math.max(1, live.target)));
+  const secsLeft = Math.max(
+    0,
+    Math.ceil((live.phase === 'active' ? live.activeRemainingMs : live.cooldownRemainingMs) / 1000)
+  );
 
   const badgeText =
     live.phase === 'active'

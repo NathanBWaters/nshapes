@@ -21,6 +21,7 @@ import { COLORS } from '@/utils/colors';
 import { MONO_FONT } from '@/utils/fonts';
 import { EASE, MS, OVERLAP, PHASE, SPRING, SQUASH_TIER, STAGGER, STAYS, reducedMs } from '@/utils/motion';
 import { getArmoryWeapon } from '@/adventure/data/armory';
+import { MAX_WEAPON_LEVEL } from '@/adventure/data/weaponStats';
 import { beltSynergyAttrSet, getSynergyAttrMeta } from '@/adventure/ui/synergyMeta';
 import WeaponExplainer from '@/adventure/components/WeaponExplainer';
 import { WeaponOfferRow, type OfferBadge } from '@/adventure/components/SharedCards';
@@ -141,8 +142,13 @@ const SpireTreasure: React.FC<Props> = ({ run, treasure, coopReady, onClaim, onL
   const synergyAttrs = isUpgrade ? [] : spireWeaponSynergyOverlap(run, treasure.weaponOffer.weaponId);
   const clashes = isUpgrade ? [] : clashesWithBelt(run.weapons, treasure.weaponOffer.weaponId);
   const badges: OfferBadge[] = [];
-  if (isUpgrade) {
-    badges.push({ icon: 'delapouite/upgrade', text: `LV ${heldLv} → ${treasure.weaponOffer.level}`, bg: '#D97706' });
+  if (isUpgrade && heldLv !== undefined) {
+    const nextLv = Math.min(MAX_WEAPON_LEVEL, Math.max(heldLv + 1, treasure.weaponOffer.level));
+    badges.push(
+      heldLv >= MAX_WEAPON_LEVEL
+        ? { text: `MAXED (Lv ${MAX_WEAPON_LEVEL})`, bg: '#6B7280' }
+        : { icon: 'delapouite/upgrade', text: `LV ${heldLv} → ${nextLv}`, bg: '#D97706' }
+    );
   }
   if (synergyAttrs.length > 0) {
     const top = getSynergyAttrMeta(synergyAttrs[0]);

@@ -144,13 +144,13 @@ export function buildSmoothNormalArrays(
       let ny = swizzleBlenderZUp ? bz : by;
       let nz = swizzleBlenderZUp ? -by : bz;
       let len = Math.hypot(nx, ny, nz);
-      if (len < 1e-4 && normAttr) {
+      if (!(len > 1e-4) && normAttr) {
         nx = normAttr.getX(i);
         ny = normAttr.getY(i);
         nz = normAttr.getZ(i);
         len = Math.hypot(nx, ny, nz);
       }
-      if (len < 1e-4) {
+      if (!(len > 1e-4)) {
         smoothArr[i * 3] = 0;
         smoothArr[i * 3 + 1] = 1;
         smoothArr[i * 3 + 2] = 0;
@@ -159,7 +159,8 @@ export function buildSmoothNormalArrays(
         smoothArr[i * 3 + 1] = ny / len;
         smoothArr[i * 3 + 2] = nz / len;
       }
-      const w = hasAlpha ? colorAttr.getW!(i) : 1.0;
+      const rawW = hasAlpha ? colorAttr.getW!(i) : 1.0;
+      const w = Number.isFinite(rawW) ? rawW : 1.0;
       weightArr[i] = w;
       if (w > maxWeight) maxWeight = w;
     }

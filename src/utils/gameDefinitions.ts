@@ -803,9 +803,10 @@ export const getRandomShopWeapon = (playerWeapons?: Weapon[], round: number = 5,
   if (playerWeapons) {
     weaponsOfRarity = weaponsOfRarity.filter(w => canObtainWeapon(w, playerWeapons));
 
-    // If all weapons of this rarity are at max, fall back to unfiltered
+    // If all weapons of this rarity are at max, fall back to obtainable weapons from any rarity first
     if (weaponsOfRarity.length === 0) {
-      weaponsOfRarity = WEAPONS.filter(w => w.rarity === rarity);
+      const anyObtainable = WEAPONS.filter(w => canObtainWeapon(w, playerWeapons));
+      weaponsOfRarity = anyObtainable.length > 0 ? anyObtainable : WEAPONS.filter(w => w.rarity === rarity);
     }
   }
 

@@ -60,14 +60,16 @@ export function isCanonicalFighterName(v: unknown): v is CanonicalFighterName {
  * `'Snap Viper'` -> `'Sleepy Sloth'`) and case-insensitive matches.
  * Returns `undefined` if unrecognized.
  */
+const hasOwn = (obj: object, key: string): boolean => Object.prototype.hasOwnProperty.call(obj, key);
+
 export function normalizeCanonicalFighterName(v: unknown): CanonicalFighterName | undefined {
   if (typeof v !== 'string') return undefined;
   const trimmed = v.trim();
   if (!trimmed) return undefined;
   if (CANONICAL_FIGHTER_SET.has(trimmed)) return trimmed as CanonicalFighterName;
-  if (trimmed in LEGACY_FIGHTER_NAME_MAP) return LEGACY_FIGHTER_NAME_MAP[trimmed];
+  if (hasOwn(LEGACY_FIGHTER_NAME_MAP, trimmed)) return LEGACY_FIGHTER_NAME_MAP[trimmed];
   const lower = trimmed.toLowerCase();
-  if (lower in LEGACY_FIGHTER_NAME_LOWER_MAP) return LEGACY_FIGHTER_NAME_LOWER_MAP[lower];
+  if (hasOwn(LEGACY_FIGHTER_NAME_LOWER_MAP, lower)) return LEGACY_FIGHTER_NAME_LOWER_MAP[lower];
   for (const canonical of CANONICAL_FIGHTER_LIST) {
     if (canonical.toLowerCase() === lower) return canonical;
   }

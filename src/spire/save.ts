@@ -22,6 +22,7 @@ import type { SpireMeta, SpireRun } from './types';
 // Legacy MMKV key names preserved for backwards compatibility with existing Starfall Summit saves
 const RUN_KEY = 'spire_v1_run';
 const META_KEY = 'spire_v1_meta';
+const RECORDED_RUNS_KEY = 'spire_v1_recorded_runs';
 const META_BACKUP_KEY = 'spire_v1_meta_unreadable';
 const META_IMPORT_BACKUP_KEY = 'spire_v1_meta_pre_import';
 const RUN_IMPORT_BACKUP_KEY = 'spire_v1_run_pre_import';
@@ -282,8 +283,34 @@ export const backupSpireStorageBeforeOverwrite = (): void => {
   }
 };
 
+const loadRecordedOutcomeKeys = (): string[] => {
+  try {
+    const raw = storage.getString(RECORDED_RUNS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : [];
+  } catch {
+    return [];
+  }
+};
+
+const saveRecordedOutcomeKey = (key: string): void => {
+  try {
+    const prev = loadRecordedOutcomeKeys();
+    if (prev.includes(key)) return;
+    const next = [...prev.slice(-63), key];
+    storage.set(RECORDED_RUNS_KEY, JSON.stringify(next));
+  } catch {
+    // non-fatal
+  }
+};
+
 export const recordSpireRunEnd = (run: SpireRun, victory: boolean): SpireMeta => {
   const prev = loadSpireMeta();
+  const outcomeKey = `${run.id}:${victory ? 'win' : run.endless ? 'endless_loss' : 'loss'}`;
+  if (run.id && loadRecordedOutcomeKeys().includes(outcomeKey)) {
+    return prev;
+  }
   const nextWins = { ...prev.fighterWins };
   if (victory) nextWins[run.fighter] = (nextWins[run.fighter] ?? 0) + 1;
 
@@ -341,6 +368,7 @@ export const recordSpireRunEnd = (run: SpireRun, victory: boolean): SpireMeta =>
     dailyBestRatings,
   };
   writeSpireMeta(next);
+  if (run.id) saveRecordedOutcomeKey(outcomeKey);
   return next;
 };
 
@@ -358,6 +386,7 @@ export const resetSpireStorage = (): void => {
   try {
     storage.remove(RUN_KEY);
     storage.remove(META_KEY);
+    storage.remove(RECORDED_RUNS_KEY);
   } catch {
     // storage unavailable
   }

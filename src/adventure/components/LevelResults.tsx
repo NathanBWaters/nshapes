@@ -225,6 +225,9 @@ const LevelResults: React.FC<Props> = ({
   const rankSeal = callout.rankSeal;
 
   const reduced = useReducedMotion() || skipAnim;
+  const mountedRef = React.useRef(true);
+  useEffect(() => () => { mountedRef.current = false; }, []);
+  const starAudioSettledRef = React.useRef(false);
   const revealedFirst = React.useRef(unlocksRevealed);
 
   // Resume calm overworld music gently after band.finale(won)'s hall tail settles, and hand off seamlessly on unmount
@@ -242,9 +245,13 @@ const LevelResults: React.FC<Props> = ({
   }, []);
   useEffect(() => {
     if (reduced) {
-      if (stars > 0) {
+      // On initial OS reduced-motion mount, play one crisp star cue; on tap-to-skip, simply cancel lingering timers.
+      if (!skipAnim && !starAudioSettledRef.current && stars > 0) {
+        starAudioSettledRef.current = true;
         band.cue('star', { amount: stars });
         void triggerStarStampHaptic(stars - 1);
+      } else {
+        starAudioSettledRef.current = true;
       }
       return;
     }
@@ -255,6 +262,7 @@ const LevelResults: React.FC<Props> = ({
         setTimeout(() => {
           band.cue('star', { amount: i });
           void triggerStarStampHaptic(i - 1);
+          if (i === stars) starAudioSettledRef.current = true;
         }, starLandMs(i - 1))
       );
     }
@@ -267,7 +275,7 @@ const LevelResults: React.FC<Props> = ({
       );
     }
     return () => ts.forEach(clearTimeout);
-  }, [stars]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [stars, reduced, skipAnim]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const isFirstTimeNoGear = Boolean(level.rules.noGear) && (startSave?.stars[level.id] ?? 0) === 0;
   const totalCoins = result.starCoins + result.coinsBanked + result.bountyCoins;
@@ -305,16 +313,20 @@ const LevelResults: React.FC<Props> = ({
       save: result.save,
       stars,
     });
-    const out = await shareRunResult({
-      displayName: selfProfile?.displayName ?? 'Player',
-      mode: 'adventure',
-      replayId: socialResult?.replayId ?? null,
-      fallbackUrl: buildAdventureShareUrl({ levelId: level.id, seed: run.rng }),
-      stats: submitReq.stats,
-      build: submitReq.build,
-      serverBaseUrl: socialServerBaseUrl,
-    });
-    setShareNote(out.message);
+    try {
+      const out = await shareRunResult({
+        displayName: selfProfile?.displayName ?? 'Player',
+        mode: 'adventure',
+        replayId: socialResult?.replayId ?? null,
+        fallbackUrl: buildAdventureShareUrl({ levelId: level.id, seed: run.rng }),
+        stats: submitReq.stats,
+        build: submitReq.build,
+        serverBaseUrl: socialServerBaseUrl,
+      });
+      if (mountedRef.current) setShareNote(out.message);
+    } catch {
+      if (mountedRef.current) setShareNote('Could not share right now.');
+    }
   }, [level, run, result.save, stars, selfProfile?.displayName, socialResult?.replayId, socialServerBaseUrl]);
 
   const handleSaveVideo = useCallback(() => {
@@ -346,10 +358,15 @@ const LevelResults: React.FC<Props> = ({
   const [cheer, setCheer] = useState(reduced || stars === 0);
   const firstRevealed = React.useRef(unlocksRevealed);
   useEffect(() => {
-    if (cheer || !unlocksRevealed) return;
+    if (cheer) return;
+    if (reduced) {
+      setCheer(true);
+      return;
+    }
+    if (!unlocksRevealed) return;
     const t = setTimeout(() => setCheer(true), firstRevealed.current ? starLandMs(stars - 1) + FIGHTER_CHEER_LAG_MS : revealPayoutMs(handoffRows));
     return () => clearTimeout(t);
-  }, [unlocksRevealed]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [unlocksRevealed, reduced, cheer]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const rollTicks = coinRollTicks(rollAmount);
   const revealedAtStart = React.useRef(unlocksRevealed);
@@ -359,7 +376,7 @@ const LevelResults: React.FC<Props> = ({
       band.cue('coinRoll', { amount: rollAmount });
     }, revealedAtStart.current ? coinStartMs(stars) : revealPayoutMs(handoffRows));
     return () => clearTimeout(t);
-  }, [unlocksRevealed]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [unlocksRevealed, reduced, showBank, practice]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const diagnostic = useMemo(
     () => (practice ? null : diagnoseResultTip(level, run, stars, result.save, colorblind)),

@@ -57,9 +57,9 @@ export function useAutoPlayer({
   const findAndSelectSet = useCallback(() => {
     if (isSelectingRef.current) return;
 
-    // Get available cards (exclude matched, dud, and face-down cards)
+    // Get available cards (exclude matched, dud, face-down, and locked cards)
     const availableCards = cards.filter(
-      card => !matchedCardIds.includes(card.id) && !card.isDud && !card.isFaceDown
+      card => !matchedCardIds.includes(card.id) && !card.isDud && !card.isFaceDown && !card.locked
     );
 
     if (availableCards.length < 3) return;

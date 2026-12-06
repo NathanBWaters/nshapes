@@ -14,6 +14,7 @@ import {
   hasSpireOneHpLock,
   MAX_SUMMIT_WEAPONS,
   reconcileShopOffersWithRun,
+  starforgeSpireWeapon,
   upgradeSpireWeapon,
 } from './runState';
 import type { SpireRun } from '../types';
@@ -219,18 +220,36 @@ export const applyCoopCampfireHealAlly = (
   };
 };
 
-/** Resolve a Co-Op Campfire "Duo Forge" action (upgrades one local weapon +1 Lv and sends a forge spark to ally). */
+/** Resolve a Co-Op Campfire "Duo Forge" action (upgrades one local weapon +1 Lv, or Starforges Lv 5 ★, and sends a forge spark to ally). */
 export const applyCoopCampfireDuoForge = (
   run: SpireRun,
   weaponId: string,
   allyName: string
-): { run: SpireRun; weaponId: string; newLevel: number } | null => {
+): { run: SpireRun; weaponId: string; newLevel: number; starforgeStacks?: number } | null => {
   if (run.phase !== 'campfire' || !run.campfire || run.campfire.resolved) return null;
   const cur = run.weaponLevels[weaponId];
-  if (cur === undefined || cur >= MAX_WEAPON_LEVEL) return null;
+  if (cur === undefined) return null;
+  const wName = getArmoryWeapon(weaponId)?.name ?? weaponId;
+  if (cur >= MAX_WEAPON_LEVEL) {
+    const next = starforgeSpireWeapon(run, weaponId, 1);
+    const stacks = next.weaponStarforge?.[weaponId] ?? 1;
+    const rate = Math.round(Math.pow(1.25, stacks) * 100) / 100;
+    return {
+      run: {
+        ...next,
+        campfire: {
+          ...run.campfire,
+          resolved: true,
+          outcomeText: `Duo Starforged ${wName} to Mastery ★${stacks} (×${rate} scaling rate) & sent a forge spark to ${allyName}!`,
+        },
+      },
+      weaponId,
+      newLevel: MAX_WEAPON_LEVEL,
+      starforgeStacks: stacks,
+    };
+  }
   const next = upgradeSpireWeapon(run, weaponId, 1);
   const newLevel = next.weaponLevels[weaponId] ?? cur + 1;
-  const wName = getArmoryWeapon(weaponId)?.name ?? weaponId;
   return {
     run: {
       ...next,

@@ -10,7 +10,7 @@ import { ATTRIBUTE_VALUES } from '@/utils/gameUtils';
 import { SURGE_RULES } from '../data/rules';
 import type { SurgeState } from '../types';
 import { allSets, hasAnySet, isSelectable } from './sets';
-import { bumpSynergy, emit, reflashVeiledShells, type Draft } from './fight';
+import { bumpSynergy, emit, pruneSimplifiedAttributes, reflashVeiledShells, type Draft } from './fight';
 
 const SOLID = ATTRIBUTE_VALUES.shading[0];
 
@@ -29,7 +29,8 @@ export const shadeBoard = (d: Draft) => {
     d.board = base.map(c => ({ ...c, shading: d._rng.pick(ATTRIBUTE_VALUES.shading) }));
     if (hasAnySet(d.board, d.attributes)) return;
   }
-  const sets = allSets(base.filter(isSelectable), d.level.rules.attributes);
+  const baseAttrs = d.attributes.filter(a => a !== 'shading');
+  const sets = allSets(base.filter(isSelectable), baseAttrs.length > 0 ? baseAttrs : d.level.rules.attributes);
   if (sets.length === 0) return;
   const ids = new Set(d._rng.pick(sets).map(c => c.id));
   const shading = d._rng.pick(ATTRIBUTE_VALUES.shading);
@@ -57,7 +58,7 @@ const endSurge = (d: Draft, surge: SurgeState) => {
     if (!d.level.rules.attributes.includes('shading')) {
       d.attributes = d.attributes.filter(a => a !== 'shading');
       d.board = d.board.map(c => (c.shading === SOLID ? c : { ...c, shading: SOLID }));
-      if (d.simplified?.attribute === 'shading') d.simplified = null;
+      pruneSimplifiedAttributes(d, ['shading']);
       reflashVeiledShells(d, 1500);
     }
   }
@@ -109,7 +110,7 @@ export const quenchShading = (d: Draft): boolean => {
     d.attributes = d.attributes.filter(a => a !== 'shading');
   }
   d.board = d.board.map(c => (c.shading === SOLID ? c : { ...c, shading: SOLID }));
-  if (d.simplified?.attribute === 'shading') d.simplified = null;
+  pruneSimplifiedAttributes(d, ['shading']);
   reflashVeiledShells(d, 1500);
   d.fightMetrics.shadingQuenched += 1;
   bumpSynergy(d, 'shading', 1);
@@ -138,7 +139,7 @@ export const tickSurge = (d: Draft, ms: number) => {
     ) {
       d.attributes = d.attributes.filter(a => a !== 'shading');
       d.board = d.board.map(c => (c.shading === SOLID ? c : { ...c, shading: SOLID }));
-      if (d.simplified?.attribute === 'shading') d.simplified = null;
+      pruneSimplifiedAttributes(d, ['shading']);
       reflashVeiledShells(d, 1500);
       emit(d, 'surge_end');
     }

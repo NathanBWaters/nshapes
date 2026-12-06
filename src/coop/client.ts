@@ -314,17 +314,22 @@ export class CoopClient {
 
     const normalized = normalizeRoomCode(code);
     if (!normalized) {
+      this.intentionalClose = true;
+      this.pendingReconnectOnResume = false;
+      this.clearReconnectTimer();
+      this.teardownSocket(1000, 'invalid_room_code');
       this.setStatus('error', 'Invalid 4-character room code');
       this.emitError('ROOM_NOT_FOUND', 'Room code must be 4 letters or numbers.');
       return;
     }
 
+    const prevPlayerId = this.playerId;
     if (opts?.playerId) this.playerId = opts.playerId.trim() || this.playerId;
     if (opts?.name) this.playerName = opts.name.trim() || this.playerName;
     if (opts?.fighter) this.fighter = opts.fighter;
     if (opts?.sessionToken) this.sessionToken = opts.sessionToken;
 
-    if (this.roomCode !== normalized) {
+    if (this.roomCode !== normalized || this.playerId !== prevPlayerId) {
       this.sessionToken = opts?.sessionToken ?? null;
       this.snapshot = null;
     }
@@ -946,6 +951,7 @@ export class CoopClient {
   }
 
   private teardownSocket(code: number, reason: string): void {
+    this.stopHeartbeat();
     const socket = this.ws;
     this.ws = null;
     if (!socket) return;

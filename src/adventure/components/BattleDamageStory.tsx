@@ -17,9 +17,10 @@
  * Zero infinite loops, zero layout-property (`width`/`height`) animations, full
  * Reduced Motion support.
  */
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import Animated, {
+  cancelAnimation,
   Easing,
   type SharedValue,
   useAnimatedStyle,
@@ -138,6 +139,7 @@ const PeakBurst: React.FC<{ x: number; y: number; color: string; delayMs: number
   useEffect(() => {
     p.value = 0;
     p.value = withDelay(delayMs, withTiming(1, { duration: MS.move + 120, easing: EASE.enter }));
+    return () => cancelAnimation(p);
   }, [delayMs, p]);
 
   const ringStyle = useAnimatedStyle(() => ({
@@ -262,6 +264,8 @@ const BattleDamageStory: React.FC<Props> = ({
   testID = 'battle-damage-story',
 }) => {
   const [expanded, setExpanded] = useState(defaultExpanded || reelMode);
+  const chartUid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
+  const gradIdFor = (id: string) => `grad-${chartUid}-${id.replace(/[^a-zA-Z0-9_-]/g, '_')}`;
   const [chartWidth, setChartWidth] = useState(318);
   const chartH = reelMode ? 124 : CHART_H;
   const plotH = chartH - PAD_T - PAD_B;
@@ -284,7 +288,12 @@ const BattleDamageStory: React.FC<Props> = ({
     timers.current = [];
   }, []);
 
-  useEffect(() => () => clearTimers(), [clearTimers]);
+  useEffect(() => () => {
+    clearTimers();
+    cancelAnimation(sweep);
+    cancelAnimation(playheadOp);
+    cancelAnimation(mvpScale);
+  }, [clearTimers, sweep, playheadOp, mvpScale]);
 
   // Compute SVG stacked area + crisp multi-line paths deterministically from `story`
   const chartData = useMemo(() => {
@@ -474,16 +483,31 @@ const BattleDamageStory: React.FC<Props> = ({
 
   // Auto-play once when active (and re-sync cleanly when switching story mode, e.g. Climb vs Final Fight)
   useEffect(() => {
+    clearTimers();
     autoPlayed.current = false;
     setSelectedId(null);
     setShowAll(false);
-  }, [story]);
+    setLiveCallout(null);
+    setLiveTotal(story.totalDamage);
+  }, [story, clearTimers]);
 
   useEffect(() => {
-    if (!active || !expanded || autoPlayed.current) return;
+    if (!active || !expanded) {
+      clearTimers();
+      cancelAnimation(sweep);
+      cancelAnimation(playheadOp);
+      cancelAnimation(mvpScale);
+      playheadOp.value = 0;
+      mvpScale.value = 1;
+      if (autoPlayed.current || reduced) sweep.value = 1;
+      setLiveCallout(null);
+      setLiveTotal(story.totalDamage);
+      return;
+    }
+    if (autoPlayed.current) return;
     autoPlayed.current = true;
     runCrescendo(defaultExpanded ? startDelayMs : 0, true);
-  }, [active, expanded, defaultExpanded, startDelayMs, runCrescendo]);
+  }, [active, expanded, defaultExpanded, startDelayMs, runCrescendo, clearTimers, sweep, playheadOp, mvpScale, reduced, story.totalDamage]);
 
   const curtainStyle = useAnimatedStyle(() => ({
     opacity: sweep.value >= 0.999 ? 0 : 1,
@@ -599,7 +623,7 @@ const BattleDamageStory: React.FC<Props> = ({
         <Svg width={chartWidth} height={chartH} pointerEvents="none">
           <Defs>
             {chartData.areas.map(a => (
-              <LinearGradient key={a.id} id={`grad-${a.id}`} x1="0" y1="0" x2="0" y2="1">
+              <LinearGradient key={a.id} id={gradIdFor(a.id)} x1="0" y1="0" x2="0" y2="1">
                 <Stop offset="0" stopColor={a.color} stopOpacity="0.45" />
                 <Stop offset="1" stopColor={a.color} stopOpacity="0.06" />
               </LinearGradient>
@@ -640,7 +664,7 @@ const BattleDamageStory: React.FC<Props> = ({
             const dimmed = selectedId !== null && selectedId !== a.id;
             return (
               <React.Fragment key={a.id}>
-                <Path d={a.areaPath} fill={`url(#grad-${a.id})`} opacity={dimmed ? 0.14 : 1} />
+                <Path d={a.areaPath} fill={`url(#${gradIdFor(a.id)})`} opacity={dimmed ? 0.14 : 1} />
                 <Path
                   d={a.topPath}
                   fill="none"
@@ -784,6 +808,7 @@ const BattleDamageStory: React.FC<Props> = ({
                 activeOpacity={0.8}
                 onPress={() => {
                   sfx('click');
+                  onInteract?.();
                   setSelectedId(cur => (cur === src.id ? null : src.id));
                 }}
                 style={[st.row, isSelected && st.rowSelected, isSlotPower && st.rowSlotPower]}
@@ -911,6 +936,7 @@ const BattleDamageStory: React.FC<Props> = ({
             testID={`${testID}-show-all`}
             onPress={() => {
               sfx('click');
+              onInteract?.();
               setShowAll(true);
             }}
             style={st.moreBtn}

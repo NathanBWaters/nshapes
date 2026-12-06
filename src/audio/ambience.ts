@@ -170,7 +170,7 @@ class BiomeAmbience {
     }
     if (!chip.ctx || !chip.ambienceBus) return;
     // Never start continuous looping ambient beds during offline bounce renders
-    if (chip.liveContext && chip.ctx !== chip.liveContext) return;
+    if (chip.isOffline || (chip.liveContext && chip.ctx !== chip.liveContext)) return;
     // Wait until a suspended live AudioContext finishes resuming before starting a fresh bed
     if (chip.liveContext && chip.ctx === chip.liveContext && chip.liveContext.state !== 'running') {
       return;
@@ -289,10 +289,11 @@ class BiomeAmbience {
       lfo.connect(lfoDepth).connect(outGain.gain);
 
       bed.connect(filter).connect(outGain).connect(dest);
-      bed.start(ctx.currentTime);
-      lfo.start(ctx.currentTime);
-      sources.push(bed, lfo);
       nodes.push(bed, filter, outGain, lfo, lfoDepth);
+      bed.start(ctx.currentTime);
+      sources.push(bed);
+      lfo.start(ctx.currentTime);
+      sources.push(lfo);
 
       let crackleFilter: BiquadFilterNode | undefined;
       let crackleGain: GainNode | undefined;
@@ -306,10 +307,10 @@ class BiomeAmbience {
         crackleFilter.Q.value = 1.6;
         crackleGain = ctx.createGain();
         crackleGain.gain.value = 'crackleGain' in spec ? spec.crackleGain : 0.45;
+        nodes.push(crackleSrc, crackleFilter, crackleGain);
         crackleSrc.connect(crackleFilter).connect(crackleGain).connect(dest);
         crackleSrc.start(ctx.currentTime);
         sources.push(crackleSrc);
-        nodes.push(crackleSrc, crackleFilter, crackleGain);
       }
 
       this.active = {
@@ -326,6 +327,21 @@ class BiomeAmbience {
         nodes,
       };
     } catch {
+      // Stop and disconnect any partially constructed/started local sources & nodes
+      for (const s of sources) {
+        try {
+          s.stop();
+        } catch {
+          /* ignore */
+        }
+      }
+      for (const n of nodes) {
+        try {
+          n.disconnect();
+        } catch {
+          /* ignore */
+        }
+      }
       this.teardown();
     }
   }

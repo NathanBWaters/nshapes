@@ -6,11 +6,13 @@ import { isValidWardrobeAssetKey, type WardrobeAssetKey } from '@/rig/cosmeticUn
 import type { AdventureSave, ScalingPassiveId } from './types';
 import { getBounty, LEGACY_BOUNTY_ID_MAP } from './data/bounties';
 import { isScalingPassiveForFighter } from './data/passives';
+import { LEGACY_EVOLUTION_ID_MAP, normalizeLegacyEvolutionId } from './data/evolutions';
+import { UPGRADES } from './data/upgrades';
 import { getWeaponEvolution, isWeaponEvolutionId } from './data/weaponEvolutions';
 import { createNewSave, pathsSeenBeforeSecrets, reconcileUnlocks } from './progress';
 import type { CauldronWagerTier } from './data/relief';
 import { getArmoryWeapon, resolveLegacyWeapon } from './data/armory';
-import { MAX_TUNING_TIER, TUNING_COSTS, weaponStatLines } from './data/weaponStats';
+import { MAX_TUNING_TIER, MAX_WEAPON_LEVEL, TUNING_COSTS, weaponStatLines } from './data/weaponStats';
 import { HISTORY_LIMIT, sanitizeBattleRecord, trimReplays, withBattle, withBattleFeedback, type BattleRecord } from './history';
 import type { FunRating, FunTag } from '@/analytics/fightEvent';
 
@@ -44,19 +46,19 @@ const withDefaults = (defaults: unknown, stored: unknown): unknown => {
     for (const k of Object.keys(defaults)) out[k] = withDefaults(defaults[k], stored[k]);
     return out;
   }
+  if (typeof defaults === 'number') {
+    return typeof stored === 'number' && Number.isFinite(stored) ? stored : defaults;
+  }
+  if (typeof defaults === 'boolean') {
+    return typeof stored === 'boolean' ? stored : defaults;
+  }
+  if (typeof defaults === 'string') {
+    return typeof stored === 'string' ? stored : defaults;
+  }
   return stored;
 };
 
-/** Canonical alias map for any legacy or draft per-weapon evolution slugs. */
-const LEGACY_EVOLUTION_ID_MAP: Readonly<Record<string, string>> = {
-  'ice-block:glacial-refill': 'ice-block:glacier-clock',
-  'ice-block:steam-shatter': 'ice-block:cryo-prism',
-  'ice-block:frozen-echo-bank': 'ice-block:absolute-zero',
-  'greedy-chest:gilded-expansion': 'greedy-chest:treasure-hunt',
-  'greedy-chest:wipe-treasure': 'greedy-chest:kings-vault',
-};
-
-const normalizeEvoId = (id: string): string => LEGACY_EVOLUTION_ID_MAP[id] ?? id;
+const normalizeEvoId = normalizeLegacyEvolutionId;
 
 /** Obsolete synergy-UI or legacy draft keys stripped cleanly on save hydration. */
 const LEGACY_SYNERGY_KEYS = [
@@ -82,14 +84,18 @@ const hasLegacyEvolutionOrSynergyData = (stored: Record<string, unknown>): boole
   if (LEGACY_SYNERGY_KEYS.some(k => k in stored)) return true;
   if (
     Array.isArray(stored.unlockedWeaponEvolutions) &&
-    stored.unlockedWeaponEvolutions.some(id => typeof id === 'string' && (id in LEGACY_EVOLUTION_ID_MAP || !isWeaponEvolutionId(id)))
+    stored.unlockedWeaponEvolutions.some(
+      id =>
+        typeof id === 'string' &&
+        (Object.prototype.hasOwnProperty.call(LEGACY_EVOLUTION_ID_MAP, id) || !isWeaponEvolutionId(id))
+    )
   ) {
     return true;
   }
   if (isRecord(stored.equippedEvolutions)) {
     for (const [wId, evoId] of Object.entries(stored.equippedEvolutions)) {
       if (typeof evoId !== 'string') return true;
-      if (evoId in LEGACY_EVOLUTION_ID_MAP) return true;
+      if (Object.prototype.hasOwnProperty.call(LEGACY_EVOLUTION_ID_MAP, evoId)) return true;
       const def = getWeaponEvolution(evoId);
       if (!def || def.weaponId !== wId) return true;
     }
@@ -139,7 +145,9 @@ const hasLegacyFighterData = (stored: Record<string, unknown>): boolean => {
   }
   if (
     Array.isArray(stored.seenCoachMarks) &&
-    stored.seenCoachMarks.some(k => k === 'passives_Badger' || k === 'passives_Pelican')
+    stored.seenCoachMarks.some(
+      k => typeof k === 'string' && k.startsWith('passives_') && isLegacyFighterName(k.slice('passives_'.length))
+    )
   ) {
     return true;
   }
@@ -162,11 +170,16 @@ const needsMigration = (stored: Record<string, unknown>): boolean =>
   (isRecord(stored.upgrades) && typeof stored.upgrades.tarot_deck === 'number' && stored.upgrades.tarot_deck > 0) ||
   hasLegacyWeapon(stored.armory) ||
   hasLegacyWeapon(stored.charms) ||
+  hasLegacyWeapon(stored.weaponTuning) ||
   (isRecord(stored.weaponUpgrades) && Object.keys(stored.weaponUpgrades).length > 0) ||
   hasRemovedWeaponTuning(stored.weaponTuning) ||
   (isRecord(stored.upgrades) && typeof stored.upgrades.charm_belt === 'number' && stored.upgrades.charm_belt > 1) ||
   (Array.isArray(stored.completedBounties) &&
-    stored.completedBounties.some(id => typeof id === 'string' && (id in LEGACY_BOUNTY_ID_MAP || !getBounty(id)))) ||
+    stored.completedBounties.some(
+      id =>
+        typeof id === 'string' &&
+        (Object.prototype.hasOwnProperty.call(LEGACY_BOUNTY_ID_MAP, id) || !getBounty(id))
+    )) ||
   hasLegacyFighterData(stored) ||
   hasLegacyEvolutionOrSynergyData(stored) ||
   (!stored.legacyEvoMigrated &&
@@ -270,6 +283,7 @@ const pruneRemovedWeaponTuning = (
     for (const [statKey, val] of Object.entries(statMap)) {
       if (typeof val !== 'number' || !Number.isFinite(val) || val <= 0) continue;
       const tier = Math.min(MAX_TUNING_TIER, Math.floor(val));
+      if (tier <= 0) continue;
       if (validKeys.has(statKey)) {
         kept[statKey] = tier;
       } else {
@@ -291,6 +305,50 @@ const sanitizeActiveScalingPassives = (
     const fighter = migrateCharacterName(k);
     if (fighter && isScalingPassiveForFighter(fighter, v)) {
       out[fighter] = v;
+    }
+  }
+  return out;
+};
+
+const UPGRADE_MAX_TIER: Readonly<Record<string, number>> = Object.fromEntries(
+  UPGRADES.map(u => [u.id, u.costs.length])
+);
+
+const sanitizeNonNegInt = (v: unknown): number =>
+  typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.floor(v) : 0;
+
+const sanitizeStarsRecord = (raw: unknown): Record<string, number> => {
+  if (!isRecord(raw)) return {};
+  const out: Record<string, number> = {};
+  for (const [levelId, val] of Object.entries(raw)) {
+    if (typeof val === 'number' && Number.isFinite(val) && val >= 0) {
+      const clamped = Math.min(3, Math.floor(val));
+      if (clamped > 0) out[levelId] = clamped;
+    }
+  }
+  return out;
+};
+
+const sanitizeNonNegIntRecord = (raw: unknown, maxVal?: number): Record<string, number> => {
+  if (!isRecord(raw)) return {};
+  const out: Record<string, number> = {};
+  for (const [k, val] of Object.entries(raw)) {
+    if (typeof val === 'number' && Number.isFinite(val) && val > 0) {
+      const floored = Math.floor(val);
+      if (floored > 0) out[k] = maxVal !== undefined ? Math.min(maxVal, floored) : floored;
+    }
+  }
+  return out;
+};
+
+const sanitizeUpgradesRecord = (raw: unknown): Record<string, number> => {
+  if (!isRecord(raw)) return {};
+  const out: Record<string, number> = {};
+  for (const [id, val] of Object.entries(raw)) {
+    if (!Object.prototype.hasOwnProperty.call(UPGRADE_MAX_TIER, id)) continue;
+    if (typeof val === 'number' && Number.isFinite(val) && val > 0) {
+      const tier = Math.min(UPGRADE_MAX_TIER[id], Math.floor(val));
+      if (tier > 0) out[id] = tier;
     }
   }
   return out;
@@ -319,7 +377,29 @@ export const hydrateAdventureSave = (parsed: unknown): AdventureSave | null => {
   const normalized: Record<string, unknown> = ver === 1 ? { ...parsed } : { ...parsed, version: 1 };
   // Drop obsolete legacy synergy UI/draft keys before hydration
   for (const key of LEGACY_SYNERGY_KEYS) delete normalized[key];
-  // Pre-sanitize evolution & bounty lists/records so malformed entries never crash reconcileUnlocks
+  // For forward-compatible `version > 1` saves, a future schema may unlock fighters via new fields
+  // unknown to v1: preserve a valid canonical `selectedFighter` in-memory during downgrade hydration.
+  if (ver > 1 && typeof normalized.selectedFighter === 'string' && normalized.selectedFighter.length > 0) {
+    const baseUnlocked = Array.isArray(normalized.unlockedFighters)
+      ? normalized.unlockedFighters.filter((x): x is string => typeof x === 'string' && x.length > 0)
+      : [...createNewSave().unlockedFighters];
+    if (!baseUnlocked.includes(normalized.selectedFighter)) {
+      normalized.unlockedFighters = [...baseUnlocked, normalized.selectedFighter];
+    }
+  }
+  // Pre-sanitize core numeric & list fields so corrupted entries never poison reconcileUnlocks
+  if ('stars' in normalized) normalized.stars = sanitizeStarsRecord(normalized.stars);
+  if ('plays' in normalized) normalized.plays = sanitizeNonNegIntRecord(normalized.plays);
+  if ('coins' in normalized) normalized.coins = sanitizeNonNegInt(normalized.coins);
+  if ('lifetimeCoins' in normalized) normalized.lifetimeCoins = sanitizeNonNegInt(normalized.lifetimeCoins);
+  if ('legacyWeaponTiers' in normalized) {
+    normalized.legacyWeaponTiers = sanitizeNonNegIntRecord(normalized.legacyWeaponTiers, MAX_WEAPON_LEVEL - 1);
+  }
+  if ('armory' in normalized) normalized.armory = sanitizeStringList(normalized.armory);
+  if ('charms' in normalized) normalized.charms = sanitizeStringList(normalized.charms);
+  if ('seenMechanics' in normalized) normalized.seenMechanics = sanitizeStringList(normalized.seenMechanics);
+  if ('seenCoachMarks' in normalized) normalized.seenCoachMarks = sanitizeStringList(normalized.seenCoachMarks);
+  if ('revealedPaths' in normalized) normalized.revealedPaths = sanitizeStringList(normalized.revealedPaths);
   if ('equippedEvolutions' in normalized) {
     normalized.equippedEvolutions = sanitizeStringRecord(normalized.equippedEvolutions, normalizeEvoId);
   }
@@ -344,16 +424,21 @@ export const hydrateAdventureSave = (parsed: unknown): AdventureSave | null => {
   if (!Array.isArray(parsed.revealedPaths)) save = { ...save, revealedPaths: pathsSeenBeforeSecrets(save) };
   // Prune any Workshop tuning keys removed in weapon reworks and refund their coins
   const { weaponTuning, refundCoins } = pruneRemovedWeaponTuning(save.weaponTuning);
-  // Sanitize persisted evolution, bounty, and relief/wager fields defensively
-  const parriesLanded =
-    typeof save.bountyStats?.parriesLanded === 'number' &&
-    Number.isFinite(save.bountyStats.parriesLanded) &&
-    save.bountyStats.parriesLanded > 0
-      ? Math.floor(save.bountyStats.parriesLanded)
-      : 0;
+  // Sanitize persisted numeric, evolution, bounty, and relief/wager fields defensively
+  const rawStats = save.bountyStats;
+  const cleanFighterWins: Partial<Record<CharacterName, number>> = {};
+  for (const [f, wins] of Object.entries(rawStats?.fighterWins ?? {})) {
+    const cleanWins = sanitizeNonNegInt(wins);
+    if (cleanWins > 0) cleanFighterWins[f as CharacterName] = cleanWins;
+  }
   save = {
     ...save,
-    coins: save.coins + refundCoins,
+    coins: sanitizeNonNegInt(save.coins) + refundCoins,
+    lifetimeCoins: sanitizeNonNegInt(save.lifetimeCoins),
+    stars: sanitizeStarsRecord(save.stars),
+    plays: sanitizeNonNegIntRecord(save.plays),
+    upgrades: sanitizeUpgradesRecord(save.upgrades),
+    legacyWeaponTiers: sanitizeNonNegIntRecord(save.legacyWeaponTiers, MAX_WEAPON_LEVEL - 1),
     weaponTuning,
     equippedEvolutions: sanitizeEquippedEvolutions(save.equippedEvolutions),
     unlockedWeaponEvolutions: sanitizeValidEvolutionList(save.unlockedWeaponEvolutions),
@@ -361,15 +446,22 @@ export const hydrateAdventureSave = (parsed: unknown): AdventureSave | null => {
     discoveredEvolutions: sanitizeValidEvolutionList(save.discoveredEvolutions),
     bountyProgress: sanitizeBountyProgress(save.bountyProgress),
     bountyStats: {
-      ...save.bountyStats,
-      parriesLanded,
+      totalSets: sanitizeNonNegInt(rawStats?.totalSets),
+      rainbowSets: sanitizeNonNegInt(rawStats?.rainbowSets),
+      purityChains: sanitizeNonNegInt(rawStats?.purityChains),
+      threeStepPurities: sanitizeNonNegInt(rawStats?.threeStepPurities),
+      flawlessTimedWins: sanitizeNonNegInt(rawStats?.flawlessTimedWins),
+      maxOverkill: sanitizeNonNegInt(rawStats?.maxOverkill),
+      evolutionsForged: sanitizeNonNegInt(rawStats?.evolutionsForged),
+      destructiveFights: sanitizeNonNegInt(rawStats?.destructiveFights),
+      trapsDefused: sanitizeNonNegInt(rawStats?.trapsDefused),
+      biggestHit: sanitizeNonNegInt(rawStats?.biggestHit),
+      parriesLanded: sanitizeNonNegInt(rawStats?.parriesLanded),
+      fighterWins: cleanFighterWins,
     },
     legacyEvoMigrated: Boolean(save.legacyEvoMigrated),
     consecutiveLosses: sanitizeConsecutiveLosses(save.consecutiveLosses),
-    hiddenPurse:
-      typeof save.hiddenPurse === 'number' && Number.isFinite(save.hiddenPurse) && save.hiddenPurse > 0
-        ? Math.floor(save.hiddenPurse)
-        : 0,
+    hiddenPurse: sanitizeNonNegInt(save.hiddenPurse),
     cauldronWager: sanitizeCauldronWager(save.cauldronWager),
     tailwindActive: Boolean(save.tailwindActive),
     bestFoeHpPct: sanitizeBestFoeHpPct(save.bestFoeHpPct),
@@ -459,7 +551,8 @@ export const mergeDiscoveredEvolutions = (ids: readonly string[]): AdventureSave
         const existing = Array.isArray(parsed.discoveredEvolutions)
           ? parsed.discoveredEvolutions.filter((x): x is string => typeof x === 'string')
           : [];
-        const added = unique.filter(id => !existing.includes(id));
+        const validUnique = [...new Set(unique.map(normalizeEvoId).filter(isWeaponEvolutionId))];
+        const added = validUnique.filter(id => !existing.includes(id));
         if (added.length > 0) {
           storage.set(KEY, JSON.stringify({ ...parsed, discoveredEvolutions: [...existing, ...added] }));
         }
@@ -503,8 +596,9 @@ const writeHistoryList = (next: BattleRecord[]): BattleRecord[] => {
     // Tight storage quota (e.g. web localStorage): shed older full logs before dropping entries
     for (const keep of [10, 0]) {
       try {
-        storage.set(HISTORY_KEY, JSON.stringify(trimReplays(next, keep)));
-        return next;
+        const trimmed = trimReplays(next, keep);
+        storage.set(HISTORY_KEY, JSON.stringify(trimmed));
+        return trimmed;
       } catch {
         // try keeping even fewer replays
       }

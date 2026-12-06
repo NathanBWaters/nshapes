@@ -295,7 +295,10 @@ const resolveWeaponName = (id: string): string => {
   return resolved;
 };
 
-const toDayKey = (ms: number): string => new Date(ms).toISOString().slice(0, 10);
+const toDayKey = (ms: number): string => {
+  const safe = Number.isFinite(ms) ? ms : 0;
+  return new Date(safe).toISOString().slice(0, 10);
+};
 
 const isWinOutcome = (outcome: BattleOutcome): boolean => outcome === 'won' || outcome === 'survived';
 const isDecidedOutcome = (outcome: BattleOutcome): boolean =>
@@ -405,7 +408,7 @@ export const normalizePostHogLikeEvent = (raw: Record<string, unknown>): Normali
           ? p.appVersion
           : null;
   const appVersion =
-    rawVersion && semverToNumeric(rawVersion) !== null ? rawVersion.replace(/^v/, '').trim() : null;
+    rawVersion && semverToNumeric(rawVersion) !== null ? rawVersion.trim().replace(/^v/, '') : null;
   const balanceEra =
     typeof p.balance_era === 'string' && p.balance_era.trim() !== ''
       ? p.balance_era.trim()
@@ -470,8 +473,8 @@ export const normalizePostHogLikeEvent = (raw: Record<string, unknown>): Normali
     triggeredDamageShare: num(p.triggered_damage_share, 0),
     medianFindMs: optNum(p.median_find_ms),
     maxDroughtMs: num(p.max_drought_ms, num(p.duration_ms, 0)),
-    closeCall: Boolean(p.close_call),
-    diedWithHints: Boolean(p.died_with_hints),
+    closeCall: asBool(p.close_call ?? p.closeCall),
+    diedWithHints: asBool(p.died_with_hints ?? p.diedWithHints),
     weapons: normalizeWeaponIds(asStringArray(p.weapons)),
     weaponsOffered: normalizeWeaponBag(asStringArray(p.weapons_offered)),
     weaponsPicked: normalizeWeaponBag(asStringArray(p.weapons_picked)),
@@ -568,7 +571,10 @@ export const parseAnalyticsImportJson = (rawText: string): { rows: NormalizedFig
   if (list.length === 0) return { rows: [], error: 'No fight_ended events found in JSON.' };
 
   const byFightId = new Map<string, NormalizedFightRow>();
-  const lateRatings = new Map<string, { funRating: FunRating; funTags: FunTag[] }>();
+  const lateRatings = new Map<
+    string,
+    { timestampMs: number; funRating: FunRating; funTags: FunTag[]; hasExplicitTags: boolean }
+  >();
 
   for (const item of list) {
     if (!item || typeof item !== 'object') continue;
@@ -579,11 +585,32 @@ export const parseAnalyticsImportJson = (rawText: string): { rows: NormalizedFig
         obj.properties && typeof obj.properties === 'object' && !Array.isArray(obj.properties)
           ? (obj.properties as Record<string, unknown>)
           : obj;
-      const fid = typeof props.fight_id === 'string' ? props.fight_id : null;
-      const rating = props.fun_rating === 'up' || props.fun_rating === 'down' ? props.fun_rating : null;
+      const fid =
+        typeof props.fight_id === 'string'
+          ? props.fight_id
+          : typeof props.fightId === 'string'
+            ? props.fightId
+            : null;
+      const rawRating = props.fun_rating ?? props.funRating;
+      const rating = rawRating === 'up' || rawRating === 'down' ? rawRating : null;
       if (fid && rating) {
-        const tags = asStringArray(props.fun_tags).filter((t): t is FunTag => VALID_TAGS.has(t));
-        lateRatings.set(fid, { funRating: rating, funTags: tags });
+        const tsParsed =
+          typeof obj.timestamp === 'string'
+            ? Date.parse(obj.timestamp)
+            : typeof props.timestampMs === 'number'
+              ? props.timestampMs
+              : typeof obj.timestamp === 'number'
+                ? obj.timestamp
+                : 0;
+        const timestampMs = Number.isFinite(tsParsed) ? tsParsed : 0;
+        const hasExplicitTags = props.fun_tags !== undefined || props.funTags !== undefined;
+        const tags = asStringArray(props.fun_tags ?? props.funTags).filter((t): t is FunTag =>
+          VALID_TAGS.has(t),
+        );
+        const prev = lateRatings.get(fid);
+        if (!prev || timestampMs >= prev.timestampMs) {
+          lateRatings.set(fid, { timestampMs, funRating: rating, funTags: tags, hasExplicitTags });
+        }
       }
       continue;
     }
@@ -612,7 +639,9 @@ export const parseAnalyticsImportJson = (rawText: string): { rows: NormalizedFig
     const existing = byFightId.get(fid);
     if (!existing) continue;
     existing.funRating = late.funRating;
-    if (late.funTags.length > 0) existing.funTags = late.funTags;
+    if (late.hasExplicitTags || late.funTags.length > 0) {
+      existing.funTags = late.funTags;
+    }
   }
 
   const rows = Array.from(byFightId.values()).sort((a, b) => a.timestampMs - b.timestampMs);

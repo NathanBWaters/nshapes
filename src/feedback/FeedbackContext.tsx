@@ -9,6 +9,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { MotionModal } from '@/components/MotionModal';
 import type { FeedbackTargetType } from './protocol';
+import { lookupFeedbackItem } from './catalog';
 import { startFeedbackSyncLifecycle } from './store';
 import { FeedbackDeckScreen } from './components/FeedbackDeckScreen';
 import {
@@ -47,6 +48,9 @@ export const FeedbackProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   useEffect(() => startFeedbackSyncLifecycle(), []);
 
   const openItemFeedback = useCallback((req: ItemFeedbackTargetRequest) => {
+    // Guard against unknown/unmigrated targets: setting quickRequest without a catalog item
+    // would set isFeedbackOpen=true (freezing active fights) while ItemFeedbackModal renders null!
+    if (!lookupFeedbackItem(req.targetType, req.targetId)) return;
     setDeckState({ open: false });
     setQuickRequest(req);
   }, []);

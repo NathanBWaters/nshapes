@@ -37,7 +37,8 @@ import { MECHANICS } from './data/mechanics';
 import { ASSIST_RULES, SURGE_RULES } from './data/rules';
 import { getArmoryWeapon } from './data/armory';
 import { evolutionConditionShort, getWeaponEvolution } from './data/evolutions';
-import { availableStars, COACH_KEYS, hasUnspentStars } from './progress';
+import { ACTIVE_TREE_CAP, skillTreeOf } from './data/skillTrees';
+import { availableStars, canBuyNode, COACH_KEYS, fighterStarsSpent, hasUnspentStars } from './progress';
 
 /** One trait's check across the cards in question (the fight shows them in a strip above the board: TraitChecks.tsx). */
 export interface TraitCheckPill {
@@ -383,9 +384,30 @@ export const predictThirdCard = (
 ): { pills: TraitCheckPill[]; neededSummary: string; existsOnBoard: boolean; cardId: string | null; identicalPair: boolean } | null => {
   if (pair.length !== 2) return null;
   const [a, b] = pair;
+  const ordered = inReadingOrder(attributes);
+  const others = (boardCards ?? []).filter(c => c.id !== a.id && c.id !== b.id);
+
+  // Wildcards match ANY two other cards, so selecting one makes any remaining card a valid 3rd card
+  if (a.isWild || b.isWild) {
+    const pills: TraitCheckPill[] = ordered.map(attr => ({
+      attr,
+      status: 'hint',
+      label: `${ATTR_TITLE[attr]}: any (Wildcard)`,
+      detail: 'any (Wild)',
+      brief: 'Wild',
+    }));
+    const found = others.find(c => isSelectable(c)) ?? others[0] ?? null;
+    return {
+      pills,
+      neededSummary: 'any card (Wildcard!)',
+      existsOnBoard: boardCards === undefined ? true : !!found,
+      cardId: found?.id ?? null,
+      identicalPair: false,
+    };
+  }
+
   const needed: Partial<Record<AttributeName, string | number>> = {};
   const pills: TraitCheckPill[] = [];
-  const ordered = inReadingOrder(attributes);
   const identicalPair = ordered.every(attr => attrValueOf(a, attr) === attrValueOf(b, attr));
 
   for (const attr of ordered) {
@@ -416,8 +438,7 @@ export const predictThirdCard = (
   const core = words.join(' ') || 'matching card';
   const neededSummary = num ? `${num} ${core}` : /^[aeiou]/i.test(core) ? `an ${core}` : `a ${core}`;
 
-  const others = (boardCards ?? []).filter(c => c.id !== a.id && c.id !== b.id);
-  const found = others.find(c => ordered.every(attr => attrValueOf(c, attr) === needed[attr]));
+  const found = others.find(c => c.isWild || ordered.every(attr => attrValueOf(c, attr) === needed[attr]));
   return { pills, neededSummary, existsOnBoard: boardCards === undefined ? true : !!found, cardId: found?.id ?? null, identicalPair };
 };
 
@@ -883,15 +904,11 @@ export const computeLiveGuidance = (
       // Where an early 2-feature level's ★★★ asks for a kind of Set, the first card of one is lit as a head start
       const wantsKind = ['colorSets', 'shapeSets', 'sameColorSets', 'diffNumberSets', 'allDiffSets', 'rainbows', 'pinatas'].includes(run.level.challenge.kind);
       const earlyAutoGlow = !assistCapped && run.level.biome === 'meadow' && run.level.rules.attributes.length <= 2;
-      const openingMessage =
-        run.level.id === '1-3'
-          ? 'All Unique Match: 3 different shapes AND 3 different colors!'
-          : line;
       return {
         glowIds: wantsKind && target && earlyAutoGlow ? [target[0].id] : [],
         dimIds: [],
         dimOpacity: 1,
-        message: openingMessage,
+        message: line,
         mood: 'curious',
         kind: 'opening',
       };
@@ -1108,21 +1125,26 @@ export const diagnoseResultTip = (
       (save.stars['1-7'] ?? 0) >= 1 ||
       Object.keys(save.skillNodes).length > 0;
     if (treeUnlocked && hasUnspentStars(save)) {
-      const selAvail = availableStars(save, save.selectedFighter);
-      const targetFighter =
-        selAvail > 0
-          ? save.selectedFighter
-          : (save.unlockedFighters.find(f => availableStars(save, f) > 0) ?? save.selectedFighter);
-      const avail = availableStars(save, targetFighter);
-      if (avail > 0) {
-        return {
-          text: `You have ${avail}★ ready for ${targetFighter}’s Skill Tree at Camp!`,
-          quickAction: {
-            label: `Open ${targetFighter}’s Tree`,
-            kind: 'open_tree',
-            payload: targetFighter,
-          },
-        };
+      const hasBuyable = (f: CharacterName): boolean =>
+        skillTreeOf(f).some(n => canBuyNode(save, n.id));
+      const targetFighter = hasBuyable(save.selectedFighter)
+        ? save.selectedFighter
+        : save.unlockedFighters.find(hasBuyable);
+      if (targetFighter) {
+        const spendable = Math.min(
+          availableStars(save, targetFighter),
+          Math.max(0, ACTIVE_TREE_CAP - fighterStarsSpent(save, targetFighter))
+        );
+        if (spendable > 0) {
+          return {
+            text: `You have ${spendable}★ ready for ${targetFighter}’s Skill Tree at Camp!`,
+            quickAction: {
+              label: `Open ${targetFighter}’s Tree`,
+              kind: 'open_tree',
+              payload: targetFighter,
+            },
+          };
+        }
       }
     }
 

@@ -78,6 +78,17 @@ export const useCoopFightSync = ({
   conductor,
 }: UseCoopFightSyncOptions) => {
   const [localGiftSets, setLocalGiftSets] = useState(0);
+  const localGiftSetsRef = useRef(0);
+  const giftAwaitingExternalResetRef = useRef(false);
+  const endedRef = useRef(ended);
+  endedRef.current = ended;
+
+  useEffect(() => {
+    const cap = Math.max(1, coopSession?.state.giftChargeMax ?? COOP_GIFT_CHARGE_MAX);
+    if (coopSession?.state.giftCharge === undefined || coopSession.state.giftCharge < cap) {
+      giftAwaitingExternalResetRef.current = false;
+    }
+  }, [coopSession?.state.giftCharge, coopSession?.state.giftChargeMax]);
   const [allyReaction, setAllyReaction] = useState<FighterAvatarReactionEvent | null>(null);
   const [allyReactionPlayerId, setAllyReactionPlayerId] = useState<string | null>(null);
   const [coopToast, setCoopToast] = useState<string | null>(null);
@@ -188,7 +199,11 @@ export const useCoopFightSync = ({
     if (matchDelta > 0) {
       lastReportedMatchesRef.current = run.matches;
       const cap = coopSession.state.giftChargeMax ?? COOP_GIFT_CHARGE_MAX;
-      setLocalGiftSets(c => Math.min(cap, c + matchDelta));
+      setLocalGiftSets(c => {
+        const next = Math.min(cap, c + matchDelta);
+        localGiftSetsRef.current = next;
+        return next;
+      });
     }
     if (dmgDelta > 0) {
       lastReportedDmgRef.current += dmgDelta;
@@ -276,10 +291,19 @@ export const useCoopFightSync = ({
     if (!coopSession) return;
     const cs = coopSession.state;
 
+    // Pre-scan unseen events in this render batch so multi-ally `ally_hit` pulses reconcile
+    // `unackedLocalDmgRef` against the total batch ally damage once instead of over-subtracting per event.
+    const unseenEvents = cs.inboundEvents.filter(ev => !seenInboundEventIdsRef.current.has(ev.id));
+    let batchAllyDmg = 0;
+    for (const ev of unseenEvents) {
+      if (ev.kind === 'ally_hit') {
+        batchAllyDmg += Math.max(1, Math.round(ev.amount));
+      }
+    }
+    let reconciledBatchHp = false;
     let syncedBossInPulse = false;
     let rescuedLocalInPulse = false;
-    for (const ev of cs.inboundEvents) {
-      if (seenInboundEventIdsRef.current.has(ev.id)) continue;
+    for (const ev of unseenEvents) {
       seenInboundEventIdsRef.current.add(ev.id);
       if (seenInboundEventIdsRef.current.size > 240) {
         const first = seenInboundEventIdsRef.current.values().next().value;
@@ -290,12 +314,15 @@ export const useCoopFightSync = ({
         const who = shortCoopName(ev.allyName ?? cs.allyName);
         const dmg = Math.max(1, Math.round(ev.amount));
         syncedBossInPulse = true;
-        const prevServerHp = lastSyncedBossHpRef.current;
-        const serverDrop = prevServerHp !== null ? Math.max(0, prevServerHp - cs.sharedBossHp) : 0;
-        const localAck = Math.max(0, serverDrop - dmg);
-        unackedLocalDmgRef.current = Math.max(0, unackedLocalDmgRef.current - localAck);
-        lastSyncedBossHpRef.current = cs.sharedBossHp;
-        lastSyncedBossMaxHpRef.current = cs.sharedBossMaxHp;
+        if (!reconciledBatchHp) {
+          reconciledBatchHp = true;
+          const prevServerHp = lastSyncedBossHpRef.current;
+          const serverDrop = prevServerHp !== null ? Math.max(0, prevServerHp - cs.sharedBossHp) : 0;
+          const localAck = Math.max(0, serverDrop - batchAllyDmg);
+          unackedLocalDmgRef.current = Math.max(0, unackedLocalDmgRef.current - localAck);
+          lastSyncedBossHpRef.current = cs.sharedBossHp;
+          lastSyncedBossMaxHpRef.current = cs.sharedBossMaxHp;
+        }
         const reconciledHp =
           cs.sharedBossHp === 0 ? 0 : Math.max(1, cs.sharedBossHp - unackedLocalDmgRef.current);
         onClearTaunting();
@@ -488,6 +515,24 @@ export const useCoopFightSync = ({
     (gift: CoopCombatGiftKind, targetPlayerId?: string) => {
       const cs = coopSessionRef.current;
       if (!cs) return;
+      if (endedRef.current || cs.state.sharedOutcome !== 'playing' || runRef.current.caged) return;
+      const cap = Math.max(1, cs.state.giftChargeMax ?? COOP_GIFT_CHARGE_MAX);
+      const usesExternalCharge = cs.state.giftCharge !== undefined;
+      if (usesExternalCharge && giftAwaitingExternalResetRef.current) return;
+      const effectiveCharge = usesExternalCharge ? cs.state.giftCharge! : localGiftSetsRef.current;
+      if (effectiveCharge < cap) return;
+      // Reject sending to an explicitly ineligible (caged or offline) ally, or when no eligible ally exists
+      if (cs.state.allies && cs.state.allies.length > 0) {
+        const eligibleAllies = cs.state.allies.filter(a => a.connected && !a.caged);
+        if (eligibleAllies.length === 0) return;
+        if (targetPlayerId && !eligibleAllies.some(a => a.playerId === targetPlayerId)) return;
+      } else if (!cs.state.allyConnected || cs.state.allyCaged) {
+        return;
+      }
+      if (usesExternalCharge) {
+        giftAwaitingExternalResetRef.current = true;
+      }
+      localGiftSetsRef.current = 0;
       setLocalGiftSets(0);
       sfx('click');
       conductor.triggerPowerup();
@@ -506,7 +551,7 @@ export const useCoopFightSync = ({
             : `Cleansed ${who}'s board!`
       );
     },
-    [conductor, showCoopCallout]
+    [conductor, showCoopCallout, runRef]
   );
 
   const handleCageCheer = useCallback((emote: string) => {

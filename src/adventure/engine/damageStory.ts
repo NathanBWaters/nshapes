@@ -507,7 +507,7 @@ const attributeEntry = (
       if (hasSetMath && (l.type === 'rule' || l.type === 'hot_streak_hit' || l.type === 'grudge_release' || l.type === 'patience' || l.type === 'trap_defused')) {
         continue;
       }
-      const isDmg = DAMAGE_LINE_TYPES.has(l.type) || (l.type === 'rule' && !isMultRuleLine(l)) || l.type === 'fire';
+      const isDmg = DAMAGE_LINE_TYPES.has(l.type) || (l.type === 'rule' && !isMultRuleLine(l));
       if (!isDmg) continue;
       const meta = resolveDamageSourceMeta({ sourceRef: l.sourceRef, label: l.source ?? l.text, line: l, held });
       if (!metaMap.has(meta.id)) metaMap.set(meta.id, meta);

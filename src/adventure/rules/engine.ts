@@ -45,8 +45,8 @@ import {
   goldenBlastAdjacent, passHotPotato, resetAlbum, rollBounty, shatterGlassIntentional,
   shatterRustedCards, spawnChests, sproutThorns, tarRows, unlockAllCurses,
 } from '../engine/gear';
+import { applyParryWindowBonus } from '../engine/parry';
 import { quenchShading, triggerShading } from '../engine/surge';
-import { syncActiveParryWindow } from '../engine/parry';
 import {
   addComboSteps, addHareHarmony, advanceBigScoop, chiselAllCairns, extendActiveStorm,
   extendActiveViperChain, freezeAllEmbers, isCardSpecialForMimic, isCardWhiteHotEmber,
@@ -658,6 +658,9 @@ export const drain = (d: Draft) => {
     if (d.burnMults && Object.keys(d.burnMults).length > 0) {
       d.burnMults = {};
     }
+    if (d.burnIgnitedBy && Object.keys(d.burnIgnitedBy).length > 0) {
+      d.burnIgnitedBy = {};
+    }
   }
   d._lastEndedStormTier = 0;
 };
@@ -872,19 +875,23 @@ export const runWeaponEffect = (d: Draft, e: Effect, ruleKey?: string): boolean 
       return true;
     }
     case 'ricochet': destroyCards(d, areaIndices(d, { shape: 'random', count: e.count }), 'ricochet'); return true;
-    case 'ignite': igniteCards(d, e.count, d._setCtx?.nonFoeMult ?? d._setMultiplier, e.target ?? 'random'); return true;
+    case 'ignite': return igniteCards(d, e.count, d._setCtx?.nonFoeMult ?? d._setMultiplier, e.target ?? 'random') > 0;
     case 'autoSet':
       return Boolean(d._hooks.autoSet(d, { source: ruleKey, priority: e.priority, noRiftRetrigger: e.noRiftRetrigger }));
     case 'heal': {
+      let healCapKey: string | null = null;
+      let used = 0;
       if (e.maxPerEvo !== undefined) {
         const evoMatch = /^evo:([^#]+)/.exec(ruleKey ?? '');
-        const healCapKey = evoMatch ? `__evoHeal:${evoMatch[1]}` : `__evoHeal:${ruleKey ?? 'heal'}`;
-        const used = d.ruleState[healCapKey]?.evoFirings ?? 0;
+        healCapKey = evoMatch ? `__evoHeal:${evoMatch[1]}` : `__evoHeal:${ruleKey ?? 'heal'}`;
+        used = d.ruleState[healCapKey]?.evoFirings ?? 0;
         if (used >= e.maxPerEvo) return false;
+      }
+      const healed = heal(d, e.amount);
+      if (healed && healCapKey !== null) {
         d.ruleState[healCapKey] = { ...d.ruleState[healCapKey], evoFirings: used + 1 };
       }
-      heal(d, e.amount);
-      return true;
+      return healed;
     }
     case 'coins': {
       const times = e.per ? scaleCount(d, e.per) : 1;
@@ -895,9 +902,17 @@ export const runWeaponEffect = (d: Draft, e: Effect, ruleKey?: string): boolean 
       addCoins(d, Math.round(total));
       return true;
     }
-    case 'time': addTime(d, e.seconds, { noRiftRetrigger: e.noRiftRetrigger }); return true;
-    case 'hint': addHints(d, e.amount); return true;
-    case 'grace': addGraces(d, e.amount); return true;
+    case 'time': return addTime(d, e.seconds, { noRiftRetrigger: e.noRiftRetrigger }) > 0;
+    case 'hint': {
+      const before = d.stats.hints;
+      addHints(d, e.amount);
+      return d.stats.hints > before;
+    }
+    case 'grace': {
+      const before = d.stats.graces;
+      addGraces(d, e.amount);
+      return d.stats.graces > before;
+    }
     case 'growBoard': return growBoard(d, e.count) > 0;
     default: return true;
   }
@@ -1053,7 +1068,16 @@ const runEffect = (
       if (kind === 'echo') {
         if (didTrigger) ran = true;
       } else {
-        if ((kind !== 'growth' && kind !== 'heal' && kind !== 'coin') || didTrigger) {
+        if (
+          (kind !== 'growth' &&
+            kind !== 'heal' &&
+            kind !== 'coin' &&
+            kind !== 'fire' &&
+            kind !== 'time' &&
+            kind !== 'hint' &&
+            kind !== 'grace') ||
+          didTrigger
+        ) {
           enqueue(d, 'weapon', kind, undefined, noRift ? { noRiftRetrigger: true } : undefined);
         }
         if (didTrigger) ran = true;
@@ -1067,7 +1091,11 @@ const runEffect = (
 
   switch (e.do) {
     case 'damage': {
-      const times = e.per ? scaleCount(d, e.per, ownerWeaponId) : 1;
+      const times = e.evoCounterKey
+        ? (d.evoCounters?.[e.evoCounterKey] ?? 0)
+        : e.per
+          ? scaleCount(d, e.per, ownerWeaponId)
+          : 1;
       if (times <= 0 || e.amount <= 0) return { didWork: false, foldedBase: 0 };
       let baseAmt = e.amount;
       let rallyScalingExtra = 0;
@@ -1124,8 +1152,11 @@ const runEffect = (
       if (totalShields(d) < want) return { didWork: false, foldedBase: 0 };
       const spent = forfeitShields(d, want);
       if (spent <= 0) return { didWork: false, foldedBase: 0 };
-      for (const inner of e.thenEffects ?? []) runEffect(d, inner, label, foldMeta, ownerWeaponId, isHighFreq, ruleKey);
-      return { didWork: true, foldedBase: 0 };
+      let folded = 0;
+      for (const inner of e.thenEffects ?? []) {
+        folded += runEffect(d, inner, label, foldMeta, ownerWeaponId, isHighFreq, ruleKey).foldedBase;
+      }
+      return { didWork: true, foldedBase: folded };
     }
     case 'spendTime': {
       if (e.seconds <= 0) return { didWork: false, foldedBase: 0 };
@@ -1138,8 +1169,11 @@ const runEffect = (
         d.movesLeft = Math.max(1, d.movesLeft - 1);
       }
       bumpSynergy(d, 'time', Math.max(1, Math.round(e.seconds)));
-      for (const inner of e.thenEffects ?? []) runEffect(d, inner, label, foldMeta, ownerWeaponId, isHighFreq, ruleKey);
-      return { didWork: true, foldedBase: 0 };
+      let folded = 0;
+      for (const inner of e.thenEffects ?? []) {
+        folded += runEffect(d, inner, label, foldMeta, ownerWeaponId, isHighFreq, ruleKey).foldedBase;
+      }
+      return { didWork: true, foldedBase: folded };
     }
     case 'cleanse': cleanseBoard(d); return { didWork: true, foldedBase: 0 };
     case 'empowerBoard': empowerBoard(d, e.amount); return { didWork: true, foldedBase: 0 };
@@ -1310,9 +1344,27 @@ const runEffect = (
     case 'quenchFires': {
       const burning = d.board.map((c, i) => (c.onFire ? i : -1)).filter(i => i >= 0);
       if (burning.length > 0) {
+        const quenchedIds = new Set(burning.map(i => d.board[i].id));
         updateCards(d, burning, c => ({ ...c, onFire: false, fireStartTime: undefined }));
-        for (const inner of e.thenEffects ?? []) runEffect(d, inner, label, foldMeta, ownerWeaponId, isHighFreq, ruleKey);
-        return { didWork: true, foldedBase: 0 };
+        if (d.burnMults && Object.keys(d.burnMults).length > 0) {
+          const nextMults: Record<string, number> = {};
+          for (const [k, v] of Object.entries(d.burnMults)) {
+            if (!quenchedIds.has(k)) nextMults[k] = v;
+          }
+          d.burnMults = nextMults;
+        }
+        if (d.burnIgnitedBy && Object.keys(d.burnIgnitedBy).length > 0) {
+          const nextIgn: Record<string, string> = {};
+          for (const [k, v] of Object.entries(d.burnIgnitedBy)) {
+            if (!quenchedIds.has(k)) nextIgn[k] = v;
+          }
+          d.burnIgnitedBy = nextIgn;
+        }
+        let folded = 0;
+        for (const inner of e.thenEffects ?? []) {
+          folded += runEffect(d, inner, label, foldMeta, ownerWeaponId, isHighFreq, ruleKey).foldedBase;
+        }
+        return { didWork: true, foldedBase: folded };
       }
       // Arm quench for the next Fire ignition (e.g. Time Drop Patient Dew)
       d.ruleState.__quenchNextFire = { fired: true };
@@ -1345,21 +1397,28 @@ const runEffect = (
       return { didWork: true, foldedBase: 0 };
     }
     case 'drainHolo': {
-      // Allow draining Holo cards just hit by a laser (`_lastDrainedHoloSlots`) even if they entered `replacing`
-      const recentHoloSlots = d._lastDrainedHoloSlots.filter(
-        s => s >= 0 && s < d.board.length && Boolean(d.board[s]?.holo)
-      );
+      // Laser-hit Holo slots (`_laserHitHoloSlots`) were already recycled by `destroyCards` on normal lasers,
+      // or remain Holo under `dullLasers`/armored hits — consume them first when refracting a laser!
+      const laserHoloSlots = e.firePerpLaser
+        ? d._laserHitHoloSlots.filter(s => s >= 0 && s < d.board.length)
+        : [];
       const liveHoloSlots = d.board
         .map((c, i) => (touchableIdx(d, i) && c.holo ? i : -1))
         .filter(i => i >= 0);
-      const chosen =
-        e.count === 'all'
-          ? liveHoloSlots
-          : recentHoloSlots.length > 0
-            ? recentHoloSlots.slice(0, e.count)
-            : d._rng.shuffle(liveHoloSlots).slice(0, e.count);
+      let chosen: number[];
+      if (e.count === 'all') {
+        chosen = liveHoloSlots;
+      } else if (laserHoloSlots.length > 0) {
+        chosen = laserHoloSlots.slice(0, e.count);
+        d._laserHitHoloSlots = laserHoloSlots.slice(e.count);
+      } else {
+        chosen = d._rng.shuffle(liveHoloSlots).slice(0, e.count);
+      }
       if (chosen.length === 0) return { didWork: false, foldedBase: 0 };
-      updateCards(d, chosen, c => ({ ...c, holo: false }));
+      const stillHolo = chosen.filter(s => Boolean(d.board[s]?.holo));
+      if (stillHolo.length > 0) {
+        updateCards(d, stillHolo, c => ({ ...c, holo: false }));
+      }
       d._lastDrainedHoloSlots = chosen;
       d._lastEventSlots = chosen;
       d._lastTriggerSlot = chosen[0];
@@ -1391,8 +1450,11 @@ const runEffect = (
         destroyCards(d, perpSlots, 'laser', { laserAxis: perpAxis });
         enqueue(d, 'weapon', 'laser');
       }
-      for (const inner of e.thenEffects ?? []) runEffect(d, inner, label, foldMeta, ownerWeaponId, isHighFreq, ruleKey);
-      return { didWork: true, foldedBase: 0 };
+      let folded = 0;
+      for (const inner of e.thenEffects ?? []) {
+        folded += runEffect(d, inner, label, foldMeta, ownerWeaponId, isHighFreq, ruleKey).foldedBase;
+      }
+      return { didWork: true, foldedBase: folded };
     }
     case 'spendCoins': {
       if (e.amount <= 0) return { didWork: false, foldedBase: 0 };
@@ -1402,8 +1464,11 @@ const runEffect = (
       d.coins -= spent;
       d.fightMetrics.coinsSpent += spent;
       emit(d, 'coins_spent', spent);
-      for (const inner of e.thenEffects ?? []) runEffect(d, inner, label, foldMeta, ownerWeaponId, isHighFreq, ruleKey);
-      return { didWork: true, foldedBase: 0 };
+      let folded = 0;
+      for (const inner of e.thenEffects ?? []) {
+        folded += runEffect(d, inner, label, foldMeta, ownerWeaponId, isHighFreq, ruleKey).foldedBase;
+      }
+      return { didWork: true, foldedBase: folded };
     }
     case 'forfeitGrace': {
       const held = d.stats.graces;
@@ -1536,8 +1601,7 @@ const runEffect = (
       d.ruleState.__upgradeNextParryPerfect = { fired: true };
       return { didWork: true, foldedBase: 0 };
     case 'widenParryWindow':
-      d.nextParryWindowBonusPct = (d.nextParryWindowBonusPct ?? 0) + e.pct;
-      syncActiveParryWindow(d);
+      applyParryWindowBonus(d, e.pct);
       return { didWork: true, foldedBase: 0 };
     case 'extendStagger': {
       if (d.parry?.phase !== 'staggered' || e.ms <= 0) return { didWork: false, foldedBase: 0 };

@@ -127,7 +127,7 @@ export const parryCounterMeta = (req: ParryRequirement, colorblind?: boolean): C
       return {
         shortLabel: `${req.count} TRAITS SAME`,
         label: `${req.count} Traits the Same`,
-        explain: `Make a match where exactly ${req.count} active traits are the same (only 1 trait differs).`,
+        explain: `Make a match where exactly ${req.count} active traits are the same and the rest differ.`,
         color: '#2563EB',
         icon: 'lorc/checked-shield',
       };

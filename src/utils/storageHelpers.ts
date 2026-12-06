@@ -52,6 +52,7 @@ export const createBoolPref = (
 ): BoolPrefStore => {
   const listeners = new Set<BoolPrefListener>();
   let memoryValue: boolean | undefined;
+  let writeFailed = false;
 
   const fallbackDefault = () => (typeof defaultValue === 'function' ? defaultValue() : defaultValue);
 
@@ -66,17 +67,41 @@ export const createBoolPref = (
   };
 
   return {
-    hasValue: () => (hasMmkv(store, 'boolean') ? store!.getBoolean!(key) !== undefined : memoryValue !== undefined),
+    hasValue: () => {
+      if (hasMmkv(store, 'boolean')) {
+        try {
+          if (store!.getBoolean!(key) !== undefined) return true;
+          return writeFailed && memoryValue !== undefined;
+        } catch {
+          return memoryValue !== undefined;
+        }
+      }
+      return memoryValue !== undefined;
+    },
     get: () => {
       if (hasMmkv(store, 'boolean')) {
-        return store!.getBoolean!(key) ?? fallbackDefault();
+        try {
+          const persisted = store!.getBoolean!(key);
+          if (persisted !== undefined) {
+            return writeFailed && memoryValue !== undefined ? memoryValue : persisted;
+          }
+          return writeFailed && memoryValue !== undefined ? memoryValue : fallbackDefault();
+        } catch {
+          return memoryValue ?? fallbackDefault();
+        }
       }
       return memoryValue ?? fallbackDefault();
     },
     set: (enabled: boolean) => {
       memoryValue = enabled;
       if (hasMmkv(store, 'boolean')) {
-        store!.set!(key, enabled);
+        try {
+          store!.set!(key, enabled);
+          writeFailed = false;
+        } catch {
+          // Storage quota exceeded or private-browsing SecurityError: preserve in-memory state
+          writeFailed = true;
+        }
       }
       notify(enabled);
       onAfterSet?.(enabled);

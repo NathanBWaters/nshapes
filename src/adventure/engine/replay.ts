@@ -423,7 +423,13 @@ export const synthesizeHighlightSnapshot = (
       }
     : null;
 
-  const prevHp = moveIndex > 0 ? data.log[moveIndex - 1].foeHp : entry.foeMaxHp;
+  const prevEntry = moveIndex > 0 ? data.log[moveIndex - 1] : null;
+  const crossedWave =
+    !prevEntry ||
+    prevEntry.wave !== entry.wave ||
+    prevEntry.foeHp <= 0 ||
+    prevEntry.foeMaxHp !== entry.foeMaxHp;
+  const prevHp = crossedWave ? entry.foeMaxHp : prevEntry.foeHp;
   return {
     moveIndex,
     entry,

@@ -107,10 +107,16 @@ export const AudioStudio: React.FC<AudioStudioProps> = ({
   const [activeAmbience, setActiveAmbience] = useState<AmbienceBiome | null>(null);
   const [telemetry, setTelemetry] = useState(readLiveTelemetry);
 
-  const prevAudioRef = useRef<{ music: boolean; arrangement: string | null; auditioned: boolean }>({
+  const prevAudioRef = useRef<{
+    music: boolean;
+    arrangement: string | null;
+    auditioned: boolean;
+    ambienceAuditioned: boolean;
+  }>({
     music: audioFlags.music,
     arrangement: band.current,
     auditioned: false,
+    ambienceAuditioned: false,
   });
 
   useEffect(() => {
@@ -118,6 +124,7 @@ export const AudioStudio: React.FC<AudioStudioProps> = ({
       music: audioFlags.music,
       arrangement: band.current,
       auditioned: false,
+      ambienceAuditioned: false,
     };
     if (standalone) {
       setMusicEnabled(true);
@@ -140,6 +147,12 @@ export const AudioStudio: React.FC<AudioStudioProps> = ({
           band.stop();
         }
         setSfxOverride(null);
+      } else if (prevAudioRef.current.ambienceAuditioned) {
+        if (prevAudioRef.current.arrangement) {
+          ambience.setBiome(prevAudioRef.current.arrangement);
+        } else {
+          ambience.stop();
+        }
       }
     };
   }, [standalone]);
@@ -244,6 +257,7 @@ export const AudioStudio: React.FC<AudioStudioProps> = ({
 
   const toggleAmbience = useCallback((biome: AmbienceBiome | null) => {
     unlockAudio();
+    prevAudioRef.current.ambienceAuditioned = true;
     if (!biome || activeAmbience === biome) {
       ambience.stop();
       setActiveAmbience(null);

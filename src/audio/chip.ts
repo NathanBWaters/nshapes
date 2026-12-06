@@ -272,6 +272,7 @@ export class Chip {
   private voices: TrackedVoice[] = [];
   private dyingVoices: DyingVoice[] = [];
   private dyingTimer: ReturnType<typeof setTimeout> | null = null;
+  private gestureUnlocked = false;
   private sidechainPrimed = false;
   private lastMusicDuckAt = -Infinity;
   private lastMusicDuckEnd = -Infinity;
@@ -299,6 +300,14 @@ export class Chip {
   /** The real (speaker) context, if created. */
   get liveContext(): AudioContext | null {
     return this.live;
+  }
+
+  /** True while pointed at an OfflineAudioContext for headless bounce renders. */
+  get isOffline(): boolean {
+    return Boolean(
+      this.ctx &&
+        typeof (this.ctx as { startRendering?: unknown }).startRendering === 'function'
+    );
   }
 
   get available(): boolean {
@@ -396,18 +405,49 @@ export class Chip {
     };
   }
 
+  private canActivateWebAudio(): boolean {
+    if (Platform.OS !== 'web') return true;
+    if (this.gestureUnlocked) return true;
+    const ua =
+      typeof navigator !== 'undefined'
+        ? (navigator as unknown as { userActivation?: { hasBeenActive?: boolean } }).userActivation
+        : undefined;
+    if (ua && ua.hasBeenActive === false) return false;
+    return true;
+  }
+
   /** Create the context lazily (must happen after a user gesture on the web). */
-  ensure(): boolean {
+  ensure(fromUserGesture = false): boolean {
+    if (fromUserGesture) this.gestureUnlocked = true;
     // Offline rendering swaps `ctx` temporarily via `useContext` — never block or resume hardware audio.
     if (this.ctx && this.ctx !== this.live) return true;
     if (!getIsAppActive()) return false;
+    // On Web before the first user gesture, avoid constructing AudioContext or spamming resume()
+    // (which logs autoplay warnings and queues voices onto a frozen currentTime === 0 clock).
+    if (!fromUserGesture && !this.canActivateWebAudio()) return false;
     if (this.ctx) {
-      // iOS reports 'interrupted' after calls/app switches, not just 'suspended'
-      if (this.live && this.live.state !== 'running' && this.live.state !== 'closed') {
-        if (Platform.OS !== 'web') configureNativeSession(true);
-        void Promise.resolve(this.live.resume()).catch(() => undefined);
+      if (this.live && this.live.state === 'closed') {
+        // Recover cleanly from a closed AudioContext instead of scheduling onto a dead context forever
+        this.live = null;
+        this.ctx = null;
+        this.pulseWaves = new Map();
+        this.waveVoice = null;
+        this.noiseLong = null;
+        this.noiseShort = null;
+      } else {
+        // iOS reports 'interrupted' after calls/app switches, not just 'suspended'
+        if (this.live && this.live.state !== 'running') {
+          if (Platform.OS !== 'web') configureNativeSession(true);
+          if (fromUserGesture || this.canActivateWebAudio()) {
+            void Promise.resolve(this.live.resume()).catch(() => undefined);
+          }
+          // On Web, do not queue live voices onto a suspended context (they burst simultaneously on first click)
+          if (Platform.OS === 'web' && !fromUserGesture && this.live.state === 'suspended') {
+            return false;
+          }
+        }
+        return true;
       }
-      return true;
     }
     const Ctor = getAudioContextCtor();
     if (!Ctor) return false;
@@ -423,6 +463,9 @@ export class Chip {
       }
       this.live = ctx;
       this.wire(ctx);
+      if (Platform.OS === 'web' && !fromUserGesture && ctx.state === 'suspended') {
+        return false;
+      }
       return true;
     } catch {
       this.ctx = null;
@@ -1570,35 +1613,47 @@ export class Chip {
     decay?: number; // 0..1, how much the envelope falls over the note
   }) {
     const ctx = this.ctx;
-    if (!ctx || !opts.freq) return;
+    if (
+      !ctx ||
+      !Number.isFinite(opts.freq) ||
+      opts.freq <= 0 ||
+      !Number.isFinite(opts.dur) ||
+      opts.dur <= 0
+    ) {
+      return;
+    }
+    const dur = Math.max(0.004, opts.dur);
     const sfxTier = opts.bus === 'sfx' ? (opts.tier ?? 'B') : undefined;
     const space = resolveSpace(opts.bus, opts.space, undefined, sfxTier);
     const bus = this.input(opts.bus, space, sfxTier);
     if (!bus) return;
     const at = this.safeAt(opts.at);
     const priority: VoicePriority = opts.priority ?? (sfxTier ? SFX_TIER_PRIORITY[sfxTier] : opts.soft ? 0 : 1);
-    const slot = this.reserveVoice(at, at + opts.dur, priority, opts.soft, sfxTier, opts.bus);
+    const slot = this.reserveVoice(at, at + dur, priority, opts.soft, sfxTier, opts.bus);
     if (!slot) return;
     const osc = ctx.createOscillator();
     const wave = opts.voice === 'wave' ? this.waveVoice : this.pulseWaves.get(opts.duty ?? 0.5);
     if (wave) osc.setPeriodicWave(wave);
     const maxOscHz = getActiveAudioConfig().buses.maxOscFreqHz;
-    const freq = Math.min(opts.freq, maxOscHz);
+    const freq = Math.min(maxOscHz, Math.max(20, opts.freq));
     osc.frequency.setValueAtTime(freq, at);
-    if (opts.slideTo) osc.frequency.exponentialRampToValueAtTime(Math.min(maxOscHz, Math.max(20, opts.slideTo)), at + opts.dur);
+    if (opts.slideTo !== undefined && Number.isFinite(opts.slideTo) && opts.slideTo > 0) {
+      osc.frequency.exponentialRampToValueAtTime(Math.min(maxOscHz, Math.max(20, opts.slideTo)), at + dur);
+    }
     const sources: AudioScheduledSourceNode[] = [osc];
-    if (opts.vibrato) {
+    if (opts.vibrato && Number.isFinite(opts.vibrato) && opts.vibrato > 0) {
       const lfo = ctx.createOscillator();
       const lfoGain = ctx.createGain();
       lfo.frequency.value = 5.5;
       lfoGain.gain.value = freq * opts.vibrato;
       lfo.connect(lfoGain).connect(osc.frequency);
-      lfo.start(at + Math.min(0.12, opts.dur / 2));
-      lfo.stop(at + opts.dur + 0.05);
+      lfo.start(at + Math.min(0.12, dur / 2));
+      lfo.stop(at + dur + 0.05);
       sources.push(lfo);
     }
     const g = ctx.createGain();
-    let v = (opts.vol ?? 0.5) * (opts.voice === 'wave' ? 0.9 : 0.35);
+    const rawVol = opts.vol !== undefined && Number.isFinite(opts.vol) ? Math.max(0, opts.vol) : 0.5;
+    let v = rawVol * (opts.voice === 'wave' ? 0.9 : 0.35);
     const isMusicPulse = opts.bus !== 'sfx' && (opts.voice === 'pulse1' || opts.voice === 'pulse2');
     const mb = getActiveAudioConfig().musicBalance;
     if (isMusicPulse && mb.chipLeadTame > 0) {
@@ -1607,11 +1662,13 @@ export class Chip {
       const regComp = 1 / (1 + mb.chipLeadTame * 0.45 * octAboveA4);
       v *= regComp;
     }
-    const decay = opts.decay ?? 0.35;
+    const decay = opts.decay !== undefined && Number.isFinite(opts.decay) ? Math.max(0, Math.min(1, opts.decay)) : 0.35;
+    const attackEnd = Math.min(0.005, dur * 0.35);
+    const sustainEnd = Math.max(attackEnd + 0.001, Math.min(dur * 0.85, dur - 0.001));
     g.gain.setValueAtTime(0.0001, at);
-    g.gain.linearRampToValueAtTime(v, at + 0.005);
-    g.gain.linearRampToValueAtTime(v * (1 - decay), at + Math.max(0.01, opts.dur * 0.85));
-    g.gain.linearRampToValueAtTime(0.0001, at + opts.dur);
+    g.gain.linearRampToValueAtTime(Math.max(0.0001, v), at + attackEnd);
+    g.gain.linearRampToValueAtTime(Math.max(0.0001, v * (1 - decay)), at + sustainEnd);
+    g.gain.linearRampToValueAtTime(0.0001, at + dur);
     if (isMusicPulse && mb.chipLeadLpfHz < 16000) {
       const leadLp = ctx.createBiquadFilter();
       leadLp.type = 'lowpass';
@@ -1623,7 +1680,7 @@ export class Chip {
     }
     const outNode = this.out(ctx, g, bus, opts.pan);
     osc.start(at);
-    osc.stop(at + opts.dur + 0.02);
+    osc.stop(at + dur + 0.02);
     slot.gain = g;
     slot.outNode = outNode;
     slot.sources = sources;
@@ -1667,24 +1724,26 @@ export class Chip {
     }
   ) {
     const ctx = this.ctx;
-    if (!ctx || !o.freq || !isFinite(o.freq)) return;
+    if (!ctx || !Number.isFinite(o.freq) || o.freq <= 0 || !Number.isFinite(o.dur) || o.dur <= 0) return;
+    const safeDur = Math.max(0.004, o.dur);
     const sfxTier = o.bus === 'sfx' ? (o.tier ?? 'B') : undefined;
     const space = resolveSpace(o.bus, o.space, p.space, sfxTier);
     const dest = this.input(o.bus, space, sfxTier, o.sidechain);
     if (!dest) return;
     const at = this.safeAt(o.at);
     const maxOscHz = getActiveAudioConfig().buses.maxOscFreqHz;
-    const freq = Math.min(o.freq, maxOscHz);
+    const freq = Math.min(maxOscHz, Math.max(20, o.freq));
     const plucked = p.s === 0;
     // honor o.dur for plucked (s === 0) notes so short taps/coins end crisply without smearing chains
-    const decay = plucked ? (o.dur > 0 ? Math.min(p.d, o.dur) : p.d) : p.d;
-    const hold = plucked ? decay : Math.max(p.a, o.dur);
+    const decay = plucked ? Math.min(p.d, safeDur) : p.d;
+    const hold = plucked ? decay : Math.max(p.a, safeDur);
     const releaseAt = at + hold;
     const end = plucked ? at + p.a + decay * 1.15 + 0.025 : releaseAt + p.r + 0.03;
     const priority: VoicePriority = o.priority ?? (sfxTier ? SFX_TIER_PRIORITY[sfxTier] : o.soft ? 0 : 1);
     const slot = this.reserveVoice(at, end, priority, o.soft, sfxTier, o.bus);
     if (!slot) return;
-    const peak = Math.max(0.0001, (o.vol ?? 1) * p.vol);
+    const volScale = o.vol !== undefined && Number.isFinite(o.vol) ? Math.max(0, o.vol) : 1;
+    const peak = Math.max(0.0001, volScale * p.vol);
 
     const g = ctx.createGain();
     g.gain.setValueAtTime(0.0001, at);
@@ -1729,14 +1788,20 @@ export class Chip {
         if (wave) osc.setPeriodicWave(wave);
       } else osc.type = p.osc;
       const fineDetune = detune + (o.detuneCents ?? 0);
-      if (o.slideFrom && o.slideFrom > 20 && Math.abs(o.slideFrom - freq) > 0.5) {
-        const startF = Math.max(20, (o.slideFrom * f) / freq);
+      if (o.slideFrom !== undefined && Number.isFinite(o.slideFrom) && o.slideFrom > 20 && Math.abs(o.slideFrom - freq) > 0.5) {
+        const startF = Math.min(maxOscHz, Math.max(20, (o.slideFrom * f) / freq));
+        const slideDur = o.slideDur !== undefined && Number.isFinite(o.slideDur) ? o.slideDur : 0.055;
         osc.frequency.setValueAtTime(startF, at);
-        osc.frequency.exponentialRampToValueAtTime(Math.max(20, f), at + Math.max(0.015, o.slideDur ?? 0.055));
+        osc.frequency.exponentialRampToValueAtTime(Math.max(20, f), at + Math.max(0.015, slideDur));
       } else {
         osc.frequency.setValueAtTime(f, at);
       }
-      if (o.slideTo) osc.frequency.exponentialRampToValueAtTime(Math.max(20, (o.slideTo * f) / freq), at + Math.max(0.015, o.dur));
+      if (o.slideTo !== undefined && Number.isFinite(o.slideTo) && o.slideTo > 0) {
+        osc.frequency.exponentialRampToValueAtTime(
+          Math.min(maxOscHz, Math.max(20, (o.slideTo * f) / freq)),
+          at + Math.max(0.015, safeDur)
+        );
+      }
       if (fineDetune) osc.detune.value = fineDetune;
       if (gain === 1) osc.connect(oscTarget);
       else {
@@ -1814,6 +1879,8 @@ export class Chip {
     soft?: boolean;
   }) {
     const ctx = this.ctx;
+    if (!Number.isFinite(opts.dur) || opts.dur <= 0) return;
+    const dur = Math.max(0.004, opts.dur);
     const buf = opts.short ? this.noiseShort : this.noiseLong;
     const sfxTier = opts.bus === 'sfx' ? (opts.tier ?? 'B') : undefined;
     const space = resolveSpace(opts.bus, opts.space, undefined, sfxTier);
@@ -1821,30 +1888,39 @@ export class Chip {
     if (!ctx || !buf || !bus) return;
     const at = this.safeAt(opts.at);
     const priority: VoicePriority = opts.priority ?? (sfxTier ? SFX_TIER_PRIORITY[sfxTier] : opts.soft ? 0 : 1);
-    const slot = this.reserveVoice(at, at + opts.dur, priority, opts.soft, sfxTier, opts.bus);
+    const slot = this.reserveVoice(at, at + dur, priority, opts.soft, sfxTier, opts.bus);
     if (!slot) return;
     const src = ctx.createBufferSource();
     src.buffer = buf;
     src.loop = true;
     const f = ctx.createBiquadFilter();
     f.type = opts.type ?? 'bandpass';
-    f.frequency.setValueAtTime(Math.max(20, opts.filter ?? 3000), at);
-    if (opts.sweepTo) f.frequency.exponentialRampToValueAtTime(Math.max(20, opts.sweepTo), at + opts.dur);
+    const filterHz =
+      opts.filter !== undefined && Number.isFinite(opts.filter) && opts.filter > 0 ? opts.filter : 3000;
+    f.frequency.setValueAtTime(Math.max(20, Math.min(20000, filterHz)), at);
+    if (opts.sweepTo !== undefined && Number.isFinite(opts.sweepTo) && opts.sweepTo > 0) {
+      f.frequency.exponentialRampToValueAtTime(Math.max(20, Math.min(20000, opts.sweepTo)), at + dur);
+    }
     f.Q.value = 0.7;
     const g = ctx.createGain();
-    const v = Math.max(0.0001, (opts.vol ?? 0.4) * 0.5);
-    if (opts.attack) {
+    const rawVol = opts.vol !== undefined && Number.isFinite(opts.vol) ? Math.max(0, opts.vol) : 0.4;
+    const v = Math.max(0.0001, rawVol * 0.5);
+    const attack =
+      opts.attack !== undefined && Number.isFinite(opts.attack) && opts.attack > 0
+        ? Math.min(opts.attack, dur * 0.95)
+        : 0;
+    if (attack > 0) {
       g.gain.setValueAtTime(0.0001, at);
-      g.gain.exponentialRampToValueAtTime(v, at + Math.min(opts.attack, opts.dur * 0.95));
-      g.gain.setTargetAtTime(0.0001, at + Math.min(opts.attack, opts.dur * 0.95), 0.02);
+      g.gain.exponentialRampToValueAtTime(v, at + attack);
+      g.gain.setTargetAtTime(0.0001, at + attack, 0.02);
     } else {
       g.gain.setValueAtTime(v, at);
-      g.gain.exponentialRampToValueAtTime(0.0001, at + opts.dur);
+      g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
     }
     src.connect(f).connect(g);
     const outNode = this.out(ctx, g, bus, opts.pan);
     src.start(at, Math.random() * 0.5);
-    src.stop(at + opts.dur + 0.02);
+    src.stop(at + dur + 0.02);
     slot.gain = g;
     slot.outNode = outNode;
     slot.sources = [src];

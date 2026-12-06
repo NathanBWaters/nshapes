@@ -38,6 +38,7 @@ export const formatBigNumber = (value: number, opts?: FormatBigNumberOptions): s
   if (abs < compactFrom) {
     const scale = Math.pow(10, decimals);
     const rounded = Math.round(abs * scale) / scale;
+    if (rounded === 0) return '0';
     if (rounded >= compactFrom) {
       return formatBigNumber((value < 0 ? -1 : 1) * rounded, opts);
     }
@@ -79,8 +80,8 @@ export const formatMultiplier = (mult: number): string => {
   if (!Number.isFinite(mult)) return '×1';
   const abs = Math.abs(mult);
   const sign = mult < 0 ? '-' : '';
-  if (abs >= 1000) {
-    return `${sign}×${formatBigNumber(abs, { compactFrom: 1000 })}`;
+  if (abs >= 999.5) {
+    return `${sign}×${formatBigNumber(Math.round(abs), { compactFrom: 1000 })}`;
   }
   if (abs >= 100) {
     return `${sign}×${Math.round(abs)}`;
@@ -90,6 +91,7 @@ export const formatMultiplier = (mult: number): string => {
     return `${sign}×${Number.isInteger(rounded) ? rounded : rounded.toFixed(1)}`;
   }
   const rounded = Math.round(abs * 100) / 100;
+  if (rounded === 0) return '×0';
   if (Number.isInteger(rounded)) return `${sign}×${rounded}`;
   const oneDec = Math.round(abs * 10) / 10;
   if (Math.abs(rounded - oneDec) < 0.001) return `${sign}×${oneDec.toFixed(1)}`;

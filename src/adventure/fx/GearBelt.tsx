@@ -211,7 +211,16 @@ const BeltItem: React.FC<BeltItemProps> = ({
   useEffect(() => {
     if (timerRef.current) clearTimeout(timerRef.current);
     timerRef.current = null;
-    if (!badge || !ignitionId) return;
+    if (!badge || !ignitionId) {
+      cancelAnimation(badgeOp);
+      cancelAnimation(badgeScale);
+      cancelAnimation(badgeY);
+      badgeOp.value = 0;
+      badgeY.value = 0;
+      badgeScale.value = 1;
+      setShownBadge(null);
+      return;
+    }
 
     setShownBadge(badge);
     if (motionOn) {

@@ -55,8 +55,10 @@ export const HIDDEN_PURSE_MAX_COINS = 10;
 
 /** Compute how many coins a pre-1-8 defeat quietly tucks into the hidden purse (5–10¢). */
 export const computeHiddenPurseDeposit = (matchesMade: number, foeHpPctRemaining: number): number => {
-  const progressRatio = Math.max(0, Math.min(1, 1 - foeHpPctRemaining));
-  const effort = Math.min(1, Math.max(0, matchesMade / 8));
+  const safeHpPct = Number.isFinite(foeHpPctRemaining) ? foeHpPctRemaining : 1;
+  const safeMatches = Number.isFinite(matchesMade) ? matchesMade : 0;
+  const progressRatio = Math.max(0, Math.min(1, 1 - safeHpPct));
+  const effort = Math.min(1, Math.max(0, safeMatches / 8));
   const blended = Math.max(progressRatio, effort * 0.6);
   return Math.round(
     HIDDEN_PURSE_MIN_COINS + blended * (HIDDEN_PURSE_MAX_COINS - HIDDEN_PURSE_MIN_COINS)
@@ -215,31 +217,38 @@ export const settleCauldronWager = (
   /** Net stake gain/loss (+stake on KO, 0 on 1★ survival, -stake on 0★ defeat) */
   stakeDelta: number;
 } => {
+  const safeRunCoins = Number.isFinite(runCoins) ? Math.max(0, Math.floor(runCoins)) : 0;
+  const safeAvailCoins = Number.isFinite(availableCoins) ? Math.max(0, Math.floor(availableCoins)) : 0;
+  const safeStars = Number.isFinite(stars) ? Math.max(0, Math.min(3, Math.floor(stars))) : 0;
   const wager = getCauldronWager(tier);
   if (wager.tier === 0) {
-    return { adjustedRunCoins: runCoins, stakeDelta: 0 };
+    return { adjustedRunCoins: safeRunCoins, stakeDelta: 0 };
   }
-  if (stars >= 2) {
+  if (safeStars >= 2) {
     return {
-      adjustedRunCoins: Math.round(runCoins * wager.coinMultiplier),
+      adjustedRunCoins: Math.round(safeRunCoins * wager.coinMultiplier),
       stakeDelta: wager.stakeCoins,
     };
   }
-  if (stars === 1) {
-    return { adjustedRunCoins: runCoins, stakeDelta: 0 };
+  if (safeStars === 1) {
+    return { adjustedRunCoins: safeRunCoins, stakeDelta: 0 };
   }
+  const loss = Math.min(safeAvailCoins, wager.stakeCoins);
   return {
-    adjustedRunCoins: runCoins,
-    stakeDelta: -Math.min(Math.max(0, availableCoins), wager.stakeCoins),
+    adjustedRunCoins: safeRunCoins,
+    stakeDelta: loss > 0 ? -loss : 0,
   };
 };
 
 /** Compute coins retained when retreating partway through a fight (50% once ≥5 Sets matched). */
 export const computeRetreatCoins = (matchesMade: number, earnedRunCoins: number, coinsUnlocked: boolean): number => {
-  if (!coinsUnlocked || matchesMade < RETREAT_COIN_MIN_SETS || earnedRunCoins <= 0) return 0;
+  if (!coinsUnlocked || !Number.isFinite(matchesMade) || !Number.isFinite(earnedRunCoins)) return 0;
+  if (matchesMade < RETREAT_COIN_MIN_SETS || earnedRunCoins <= 0) return 0;
   return Math.floor(earnedRunCoins * RETREAT_COIN_RETENTION);
 };
 
 /** Apply Friendly Tailwind star cap cleanly without lowering an already-earned higher star rating. */
-export const applyTailwindStarCap = (rawStars: number, tailwindActive: boolean): number =>
-  tailwindActive ? Math.min(rawStars, TAILWIND_STAR_CAP) : rawStars;
+export const applyTailwindStarCap = (rawStars: number, tailwindActive: boolean): number => {
+  const clamped = Number.isFinite(rawStars) ? Math.max(0, Math.min(3, Math.floor(rawStars))) : 0;
+  return tailwindActive ? Math.min(clamped, TAILWIND_STAR_CAP) : clamped;
+};

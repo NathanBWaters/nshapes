@@ -265,6 +265,8 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
   const captionTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const wideCharScrollRef = useRef<ScrollView | null>(null);
   const wideCharScrollXRef = useRef(0);
+  const wideCharContentWRef = useRef(0);
+  const wideCharViewWRef = useRef(0);
 
   // Sync initial character strictly on `visible` false -> true transition so in-modal
   // character switching NEVER snaps back when `initialCharacter` is passed statically!
@@ -466,6 +468,9 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
       setActiveEmote(null);
       setSelectedEmotion(null);
       setPreviewBare(false);
+      if (renderMode === '3d') {
+        setThreeDClip('idle');
+      }
       if (activeTab === 'eyes') {
         setReaction(null);
         setPreferNeutralEyes(true);
@@ -717,8 +722,15 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
     if (rolledEmote) {
       setActiveEmote(rolledEmote);
       setEmotePlayId((n) => n + 1);
+      if (renderMode === '3d') {
+        const clipId: AxolotlClipId = isThreeDEmoteClipId(rolledEmote.id) ? rolledEmote.id : 'cheer';
+        setThreeDClip(clipId);
+      }
     } else {
       setActiveEmote(null);
+      if (renderMode === '3d') {
+        setThreeDClip('idle');
+      }
     }
     triggerReaction('ecstatic');
     pulseStagePop();
@@ -726,6 +738,7 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
   }, [
     activeCharId,
     activeCharacter.name,
+    renderMode,
     isCosmeticUnlocked,
     isEmoteUnlocked,
     isEyeStyleUnlocked,
@@ -743,9 +756,12 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
     resetCharacter(activeCharId);
     setActiveEmote(null);
     setSelectedEmotion(null);
+    if (renderMode === '3d') {
+      setThreeDClip('idle');
+    }
     triggerReaction('relief');
     flashCaption(`Reset ${activeCharacter.name} to natural look`);
-  }, [activeCharId, activeCharacter.name, resetCharacter, triggerReaction, flashCaption]);
+  }, [activeCharId, activeCharacter.name, renderMode, resetCharacter, triggerReaction, flashCaption]);
 
   if (!visible) return null;
 
@@ -756,13 +772,13 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
   const gridCardWidth = isWide ? '31.5%' : isUltraNarrow ? '47.5%' : '31.2%';
   const charPortraitSize = isWide ? 34 : 26;
   const totalSlots = COSMETIC_SLOTS.length;
-  const resetDisabled = !hasCustomStyle && !activeEmote && !selectedEmotion;
+  const is3DMode = supports3DPreview && renderMode === '3d';
+  const resetDisabled = !hasCustomStyle && !activeEmote && !selectedEmotion && !(is3DMode && threeDClip !== 'idle');
   const signatureEyeName = EYE_STYLES_BY_ID[activeCharacter.defaultEyeStyle]?.name ?? 'Signature';
   // On the Eyes tab (or right after picking an eye style), force `'neutral'` so any lingering
   // equip/preview reaction never hides the chosen eyeStyle behind temporary stars or scowls!
   const heroEmotion: RigEmotionId | null =
     selectedEmotion ?? (preferNeutralEyes && !activeEmote ? 'neutral' : null);
-  const is3DMode = supports3DPreview && renderMode === '3d';
   const showQuickEmotionBar =
     is3DMode || activeTab === 'emotions' || (viewportW >= 600 && !isCompactLandscape);
   const active3DTrackMeta = THREE_D_TRACKS.find((t) => t.id === threeDTrack) ?? THREE_D_TRACKS[0];
@@ -1973,6 +1989,12 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
                 ref={wideCharScrollRef}
                 horizontal
                 showsHorizontalScrollIndicator={Platform.OS === 'web'}
+                onLayout={e => {
+                  wideCharViewWRef.current = e.nativeEvent.layout.width;
+                }}
+                onContentSizeChange={w => {
+                  wideCharContentWRef.current = w;
+                }}
                 onScroll={e => {
                   wideCharScrollXRef.current = e.nativeEvent.contentOffset.x;
                 }}
@@ -1990,7 +2012,11 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
                   testID="style-store-char-scroll-right"
                   onPress={() => {
                     sfx('click');
-                    const nextX = wideCharScrollXRef.current + 280;
+                    const maxScroll = Math.max(0, wideCharContentWRef.current - wideCharViewWRef.current);
+                    const nextX =
+                      wideCharContentWRef.current > 0 && wideCharViewWRef.current > 0
+                        ? Math.min(maxScroll, wideCharScrollXRef.current + 280)
+                        : wideCharScrollXRef.current + 280;
                     wideCharScrollXRef.current = nextX;
                     wideCharScrollRef.current?.scrollTo({ x: nextX, animated: !reducedMotion });
                   }}

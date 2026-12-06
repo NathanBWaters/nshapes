@@ -1403,6 +1403,8 @@ const MultiplierIgnition: React.FC<Props> = ({
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
   const slamFnRef = useRef<(() => void) | null>(null);
   const prevLandSeqRef = useRef<number | undefined>(landSeq);
+  const impactMsRef = useRef(impactMs);
+  impactMsRef.current = impactMs;
 
   const baseScale = useSharedValue(1);
   const multScale = useSharedValue(1);
@@ -1450,7 +1452,7 @@ const MultiplierIgnition: React.FC<Props> = ({
     popValue(baseScale);
 
     // Distribute intermediate steps across 0..(impactMs - 32) scaled by fxMs so nothing finishes early
-    const plannedImpact = Math.max(80, impactMs);
+    const plannedImpact = Math.max(80, impactMsRef.current);
     const windowMs = Math.max(40, plannedImpact - 32);
     const extraStepCount = breakdown.steps.length - 1;
     let lastStepDelay = 0;
@@ -1507,7 +1509,7 @@ const MultiplierIgnition: React.FC<Props> = ({
       cancelAnimation(bonusScale);
       cancelAnimation(totalScale);
     };
-  }, [ignition, breakdown, animate, impactMs, baseScale, multScale, bonusScale, totalScale]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [ignition?.id, breakdown, animate, baseScale, multScale, bonusScale, totalScale]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Trigger final TOTAL slam on the exact frame AdventureRun's lead beat lands
   useEffect(() => {

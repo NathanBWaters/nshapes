@@ -2,7 +2,7 @@
  * Tab 2: Live Fight & Status Simulator (audition-only live mood toggles & stress scenarios),
  * Permanent Gameplay Status & Alert Controls (`config.statuses`), and Adaptive Director Curves (`config.director`).
  */
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { band, unlockAudio, type DuelStatus } from '@/audio';
 import { WEAPON_EVOLUTIONS } from '@/adventure/data/evolutions';
@@ -63,6 +63,14 @@ export const StageTab: React.FC<StageTabProps> = ({
   onStop,
 }) => {
   const mix = liveMix ?? band.currentMix;
+  const killCamTimersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
+
+  useEffect(() => {
+    return () => {
+      for (const id of killCamTimersRef.current) clearTimeout(id);
+      killCamTimersRef.current = [];
+    };
+  }, []);
   const activeSongId = cfg.soundtrack.activeSong;
   const activeSongMeta = SONG_CATALOG[activeSongId] ?? SONG_CATALOG['cloudline-drift'];
   const effectivePhase: BattlePhase =
@@ -286,10 +294,13 @@ export const StageTab: React.FC<StageTabProps> = ({
             label="Kill-Cam 3-Beat Arc"
             accent="red"
             onPress={() => {
+              for (const id of killCamTimersRef.current) clearTimeout(id);
+              killCamTimersRef.current = [];
               unlockAudio();
               band.playKillCamRiser();
-              setTimeout(() => band.slowMoDefeat({ boss: true }), 260);
-              setTimeout(() => band.playKillCamShatter(), 308);
+              const t1 = setTimeout(() => band.slowMoDefeat({ boss: true }), 260);
+              const t2 = setTimeout(() => band.playKillCamShatter(), 308);
+              killCamTimersRef.current = [t1, t2];
             }}
           />
         </View>

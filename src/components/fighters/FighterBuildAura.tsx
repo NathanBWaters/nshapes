@@ -98,6 +98,7 @@ export const FighterBuildAura: React.FC<FighterBuildAuraProps> = ({
   const reducedMotion = useReducedMotion();
   const appActive = useAppActive();
   const shouldAnimate = Boolean(theme) && !reducedMotion && !quiet && appActive;
+  const shouldSpin = shouldAnimate && Boolean(theme?.evolved);
 
   const pulse = useSharedValue(0);
   const spin = useSharedValue(0);
@@ -105,9 +106,7 @@ export const FighterBuildAura: React.FC<FighterBuildAuraProps> = ({
   useEffect(() => {
     if (!shouldAnimate) {
       cancelAnimation(pulse);
-      cancelAnimation(spin);
       pulse.value = 0;
-      spin.value = 0;
       return;
     }
     // Symmetric `EASE.drift` ping-pong guarantees C0+C1 zero-slope continuity at both ends
@@ -116,16 +115,26 @@ export const FighterBuildAura: React.FC<FighterBuildAuraProps> = ({
       -1,
       true
     );
+    return () => {
+      cancelAnimation(pulse);
+    };
+  }, [shouldAnimate, pulse]);
+
+  useEffect(() => {
+    if (!shouldSpin) {
+      cancelAnimation(spin);
+      spin.value = 0;
+      return;
+    }
     spin.value = withRepeat(
       withTiming(360, { duration: AURA_ORBIT_MS, easing: EASE.linear }),
       -1,
       false
     );
     return () => {
-      cancelAnimation(pulse);
       cancelAnimation(spin);
     };
-  }, [shouldAnimate, pulse, spin]);
+  }, [shouldSpin, spin]);
 
   // Organic storybook halo breath: gentle luminance & subtle scale strictly within fighter bounds
   const pulseStyle = useAnimatedStyle(() => ({

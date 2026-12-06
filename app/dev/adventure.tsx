@@ -67,7 +67,10 @@ export default function DevAdventure() {
     : undefined;
 
   const devLevelId = params.level && LEVELS.some(l => l.id === params.level) ? params.level : undefined;
-  const devSeed = params.seed !== undefined && Number.isFinite(Number(params.seed)) ? Number(params.seed) : undefined;
+  const devSeed =
+    params.seed !== undefined && params.seed.trim() !== '' && Number.isFinite(Number(params.seed))
+      ? Number(params.seed)
+      : undefined;
 
   if (initialSave && (params.weapons !== undefined || params.fighter)) {
     const next: AdventureSave = { ...initialSave };

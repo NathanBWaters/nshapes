@@ -121,10 +121,21 @@ export const SocialProfileStorage = {
       if (!raw) return [];
       const parsed = JSON.parse(raw);
       return Array.isArray(parsed)
-        ? (parsed as SocialFriendEntry[]).map(f => ({
-            ...f,
-            fighter: typeof f?.fighter === 'string' && f.fighter ? normalizeFighterName(f.fighter) : 'Orange Tabby',
-          }))
+        ? (parsed as unknown[])
+            .filter(
+              (f): f is SocialFriendEntry =>
+                Boolean(
+                  f &&
+                    typeof f === 'object' &&
+                    typeof (f as SocialFriendEntry).playerId === 'string' &&
+                    (f as SocialFriendEntry).playerId.length > 0 &&
+                    typeof (f as SocialFriendEntry).displayName === 'string',
+                ),
+            )
+            .map(f => ({
+              ...f,
+              fighter: typeof f.fighter === 'string' && f.fighter ? normalizeFighterName(f.fighter) : 'Orange Tabby',
+            }))
         : [];
     } catch {
       return [];

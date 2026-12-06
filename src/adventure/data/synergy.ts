@@ -471,9 +471,9 @@ export const expandFilterGroups = (
 ): SynergyAttrId[] => {
   const out = new Set<SynergyAttrId>();
   for (const item of selection) {
-    if (item in SYNERGY_FILTER_GROUP_MAP) {
+    if (Object.prototype.hasOwnProperty.call(SYNERGY_FILTER_GROUP_MAP, item)) {
       for (const a of SYNERGY_FILTER_GROUP_MAP[item as SynergyFilterGroupId].attrs) out.add(a);
-    } else if (item in SYNERGY_ATTR_META) {
+    } else if (Object.prototype.hasOwnProperty.call(SYNERGY_ATTR_META, item)) {
       out.add(item as SynergyAttrId);
     }
   }
@@ -726,7 +726,7 @@ export const matchWeaponToSynergyFilter = (
     return { matches: true, baseMatches: true, matchingEvoIds: [] };
   }
   const requiredBuckets: readonly SynergyAttrId[][] = selectedFilters.map(token =>
-    token in SYNERGY_FILTER_GROUP_MAP
+    Object.prototype.hasOwnProperty.call(SYNERGY_FILTER_GROUP_MAP, token)
       ? [...SYNERGY_FILTER_GROUP_MAP[token as SynergyFilterGroupId].attrs]
       : [token as SynergyAttrId]
   );

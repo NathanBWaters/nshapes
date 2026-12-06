@@ -514,12 +514,11 @@ export function useCreatureMotion<Mood extends string, Reaction extends string>(
 
     if (!animate) {
       spriteTempoSV.value = spriteTempo;
-      // Reduced-motion / backgrounded / static mode: halt pending reaction release timers,
-      // settle directly into the resting pose, and cancel impulse channels
-      if (reactionTimerRef.current) {
-        clearTimeout(reactionTimerRef.current);
-        reactionTimerRef.current = null;
-      }
+      // Reduced-motion / backgrounded / skeletal-rig mode: halt pending motion lead/finish timers,
+      // settle directly into the resting pose, and cancel impulse channels.
+      // IMPORTANT: NEVER cancel `reactionTimerRef` here — `playReaction()` intentionally schedules
+      // `reactionTimerRef` even when `!animate` to release `activeReaction` after `holdMs`, and
+      // reaction-specific gaze updates re-trigger this effect on the very next render!
       if (reactionLeadTimerRef.current) {
         clearTimeout(reactionLeadTimerRef.current);
         reactionLeadTimerRef.current = null;

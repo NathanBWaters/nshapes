@@ -105,25 +105,39 @@ const SettingsVolumeRow: React.FC<{
   const trackWidthRef = useRef(180);
   const trackXRef = useRef(0);
   const trackViewRef = useRef<View>(null);
+  const valueRef = useRef(value);
+  const disabledRef = useRef(disabled);
+  const onChangeRef = useRef(onChange);
+  useEffect(() => {
+    valueRef.current = value;
+    disabledRef.current = disabled;
+    onChangeRef.current = onChange;
+  }, [value, disabled, onChange]);
+
   const ratio = Math.max(0, Math.min(1, value));
   const pctText = `${Math.round(ratio * 100)}%`;
 
-  const commitRatio = useCallback(
-    (r: number) => {
-      if (disabled) return;
-      const next = snapVolumeStep(r);
-      if (Math.abs(next - value) > 1e-6) onChange(next);
-    },
-    [disabled, onChange, value]
-  );
+  const commitRatio = useCallback((r: number) => {
+    if (disabledRef.current) return;
+    const next = snapVolumeStep(r);
+    if (Math.abs(next - valueRef.current) > 1e-6) {
+      valueRef.current = next;
+      onChangeRef.current(next);
+    }
+  }, []);
 
   const panResponder = useMemo(
     () =>
       PanResponder.create({
-        onStartShouldSetPanResponder: () => !disabled,
-        onMoveShouldSetPanResponder: () => !disabled,
+        onStartShouldSetPanResponder: () => !disabledRef.current,
+        onMoveShouldSetPanResponder: () => !disabledRef.current,
         onPanResponderGrant: (evt) => {
           const { locationX, pageX } = evt.nativeEvent;
+          // Seed trackXRef synchronously from pageX - locationX so drags before measureInWindow
+          // resolves never divide against trackXRef=0 and jump to 100%.
+          if (Number.isFinite(pageX) && Number.isFinite(locationX)) {
+            trackXRef.current = pageX - locationX;
+          }
           if (trackViewRef.current && typeof trackViewRef.current.measureInWindow === 'function') {
             trackViewRef.current.measureInWindow((x, _y, w) => {
               if (w > 0) {
@@ -143,7 +157,7 @@ const SettingsVolumeRow: React.FC<{
           commitRatio((evt.nativeEvent.pageX - trackXRef.current) / w);
         },
       }),
-    [commitRatio, disabled]
+    [commitRatio]
   );
 
   const handleLayout = (e: LayoutChangeEvent) => {
@@ -390,6 +404,7 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
     setRestoreSuccess(false);
     setConfirmingReset(false);
     setResetDone(false);
+    setGuidesResetDone(false);
     setLinkNotice(null);
   }, [visible]);
 
@@ -584,7 +599,7 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
         visible={rendered}
         interactive={!closing}
         transparent
-        onRequestClose={onClose}
+        onRequestClose={showKeybindings || showAudioStudio ? undefined : onClose}
       >
         <View
           style={[

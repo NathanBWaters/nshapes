@@ -49,7 +49,9 @@ export const weaponLevel = (save: AdventureSave, id: string): number => {
   const steps = isBountyExclusiveWeapon(id)
     ? bountyExclusiveLevelSteps(save, id)
     : Math.max(0, rewardsEarned(save, id) - 1);
-  return Math.min(MAX_WEAPON_LEVEL, 1 + Math.max(steps, save.legacyWeaponTiers?.[id] ?? 0));
+  const rawFloor = save.legacyWeaponTiers?.[id];
+  const floor = typeof rawFloor === 'number' && Number.isFinite(rawFloor) && rawFloor > 0 ? Math.floor(rawFloor) : 0;
+  return Math.min(MAX_WEAPON_LEVEL, 1 + Math.max(steps, floor));
 };
 
 /** How many levels for this weapon exist in the world (5 for Bounty-Exclusive weapons; star/bounty count otherwise). */
@@ -76,8 +78,10 @@ export const weaponBuilds = (save: AdventureSave): WeaponBuilds =>
 export const tuningCost = (save: AdventureSave, id: string, key: string): number | null => {
   const w = getArmoryWeapon(id);
   const line = w && weaponStatLines(w, weaponBuild(save, id)).find(l => l.key === key);
-  if (!line || !line.tunable || line.tier >= MAX_TUNING_TIER) return null;
-  return TUNING_COSTS[line.tier];
+  if (!line || !line.tunable || !Number.isFinite(line.tier)) return null;
+  const tier = Math.max(0, Math.floor(line.tier));
+  if (tier >= MAX_TUNING_TIER) return null;
+  return TUNING_COSTS[tier] ?? null;
 };
 
 export const canTune = (save: AdventureSave, id: string, key: string): boolean => {
@@ -98,10 +102,10 @@ export const buyTuning = (save: AdventureSave, id: string, key: string): Adventu
 
 /** Coins put into tuning this weapon. */
 export const tuningSpent = (save: AdventureSave, id: string): number =>
-  Object.values(weaponTuning(save, id)).reduce(
-    (sum, tier) => sum + TUNING_COSTS.slice(0, Math.max(0, Math.min(MAX_TUNING_TIER, tier))).reduce((a, b) => a + b, 0),
-    0
-  );
+  Object.values(weaponTuning(save, id)).reduce((sum, tier) => {
+    const cleanTier = typeof tier === 'number' && Number.isFinite(tier) ? Math.max(0, Math.min(MAX_TUNING_TIER, Math.floor(tier))) : 0;
+    return sum + TUNING_COSTS.slice(0, cleanTier).reduce((a, b) => a + b, 0);
+  }, 0);
 
 /** Give back every coin spent tuning this weapon. */
 export const refundTuning = (save: AdventureSave, id: string): AdventureSave => {

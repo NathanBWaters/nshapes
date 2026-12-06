@@ -32,17 +32,20 @@ import type {
   VoucherId,
 } from '../types';
 import {
+  COLOR_LABELS,
   PATTERN_HANDS,
   PATTERN_HAND_BY_ID,
   PRISM_COLORS,
   PRISM_NUMBERS,
   PRISM_SHAPES,
+  SHAPE_LABELS,
   createInitialHandLevels,
   createStandardDeck,
   cycleColor,
   cycleNumber,
   cycleShape,
   hasCardEdition,
+  isCardWild,
 } from '../data/cards';
 import {
   CHARMS,
@@ -440,7 +443,13 @@ const drawCardsIntoSlots = (
   drawPile: readonly PrismCard[],
   discardPile: readonly PrismCard[],
   rngState: number
-): { board: PrismCard[]; drawPile: PrismCard[]; discardPile: PrismCard[]; rngState: number } => {
+): {
+  board: PrismCard[];
+  drawPile: PrismCard[];
+  discardPile: PrismCard[];
+  rngState: number;
+  removedSlots: number[];
+} => {
   const nextBoard = [...board];
   let nextDraw = [...drawPile];
   let nextDiscard = [...discardPile];
@@ -473,7 +482,31 @@ const drawCardsIntoSlots = (
     drawPile: nextDraw,
     discardPile: nextDiscard,
     rngState: state,
+    removedSlots: emptySlots,
   };
+};
+
+/** Remap stored board indices (e.g. `lastSetIndices`) when vacated slots are compacted out. */
+const remapIndicesAfterRemoval = (
+  indices: readonly number[],
+  removedSlots: readonly number[],
+  boardLen: number
+): number[] => {
+  if (indices.length === 0) return [];
+  const removed = new Set(removedSlots);
+  const out: number[] = [];
+  for (const idx of indices) {
+    if (removed.has(idx)) continue;
+    let shift = 0;
+    for (const r of removed) {
+      if (r < idx) shift += 1;
+    }
+    const nextIdx = idx - shift;
+    if (nextIdx >= 0 && nextIdx < boardLen && !out.includes(nextIdx)) {
+      out.push(nextIdx);
+    }
+  }
+  return out;
 };
 
 const refreshMagnetMark = (
@@ -513,12 +546,14 @@ export const selectBlind = (run: PrismRun): PrismRun => {
   let drawPile = shuf.items.slice(boardSize);
   let discardPile: PrismCard[] = [];
 
-  // Wild Weaver: stamp board[0] as tempWild for this Blind (unless eclipsed in slot 0)
+  // Wild Weaver: stamp the first non-Wild board card as tempWild for this Blind (unless eclipsed in slot 0)
   const hasActiveWildWeaver = run.charms.some((c, idx) =>
     c.charmId === 'wild-card' && !(bossId === 'the_eclipse' && idx === 0)
   );
   if (hasActiveWildWeaver && board.length > 0) {
-    board = board.map((c, idx) => (idx === 0 ? { ...c, tempWild: true } : c));
+    const firstNonWildIdx = board.findIndex(c => !isCardWild(c));
+    const targetIdx = firstNonWildIdx >= 0 ? firstNonWildIdx : 0;
+    board = board.map((c, idx) => (idx === targetIdx ? { ...c, tempWild: true } : c));
   }
 
   // Guarantee at least 1 valid Set on board
@@ -928,14 +963,20 @@ const computeBlindPayout = (run: PrismRun, handsRemaining: number, clearedKind: 
 /** Commit the 3 selected cards as a played Set, scoring left-to-right and advancing state. */
 export const playSelectedSet = (run: PrismRun): PrismRun => {
   if (run.phase !== 'playing') return run;
-  if (run.selectedIndices.length !== 3) {
-    return { ...run, lastToast: 'Select 3 cards to play a Set.' };
+  if (run.handsLeft <= 0) {
+    return { ...run, lastToast: 'No Hands left this Blind.' };
+  }
+  const uniqueSelected = Array.from(new Set(run.selectedIndices)).filter(
+    i => Number.isInteger(i) && i >= 0 && i < run.board.length
+  );
+  if (uniqueSelected.length !== 3 || uniqueSelected.length !== run.selectedIndices.length) {
+    return { ...run, lastToast: 'Select 3 distinct cards to play a Set.' };
   }
 
-  const selectedCards = run.selectedIndices.map(i => run.board[i]).filter(Boolean);
+  const selectedCards = uniqueSelected.map(i => run.board[i]).filter(Boolean);
   if (selectedCards.length !== 3) return run;
 
-  const check = evaluateSet(selectedCards, run.selectedIndices, run.boardCols);
+  const check = evaluateSet(selectedCards, uniqueSelected, run.boardCols);
   if (!check.isValid) {
     return {
       ...run,
@@ -943,7 +984,7 @@ export const playSelectedSet = (run: PrismRun): PrismRun => {
     };
   }
 
-  const result = scoreSet(run, run.selectedIndices, { preview: false });
+  const result = scoreSet(run, uniqueSelected, { preview: false });
   if (!result) return run;
 
   let state = result.nextRngState;
@@ -1135,7 +1176,7 @@ export const playSelectedSet = (run: PrismRun): PrismRun => {
     drawPile: safe.drawPile,
     discardPile: safe.discardPile,
     selectedIndices: [],
-    lastSetIndices: [...run.selectedIndices],
+    lastSetIndices: remapIndicesAfterRemoval(uniqueSelected, refilled.removedSlots, safe.board.length),
     lastPlayedHandThisBlind: result.patternHand,
     lastScoreBreakdown: result,
     lastToast: safe.toast ?? shatterToast,
@@ -1147,11 +1188,14 @@ export const playSelectedSet = (run: PrismRun): PrismRun => {
 export const discardSelected = (run: PrismRun): PrismRun => {
   if (run.phase !== 'playing') return run;
   if (run.discardsLeft <= 0) return { ...run, lastToast: 'No Discards left this Blind.' };
-  if (run.selectedIndices.length === 0 || run.selectedIndices.length > 3) {
+  const uniqueSelected = Array.from(new Set(run.selectedIndices)).filter(
+    i => Number.isInteger(i) && i >= 0 && i < run.board.length
+  );
+  if (uniqueSelected.length === 0 || uniqueSelected.length > 3) {
     return { ...run, lastToast: 'Select 1 to 3 cards to discard.' };
   }
 
-  const discardedCards = run.selectedIndices
+  const discardedCards = uniqueSelected
     .map(i => run.board[i])
     .filter(Boolean)
     .map(c => (c.tempWild ? { ...c, tempWild: undefined } : c));
@@ -1160,7 +1204,7 @@ export const discardSelected = (run: PrismRun): PrismRun => {
   let state = run.rngState;
   const refilled = drawCardsIntoSlots(
     run.board,
-    run.selectedIndices,
+    uniqueSelected,
     run.drawPile,
     nextDiscardPile,
     state
@@ -1170,9 +1214,9 @@ export const discardSelected = (run: PrismRun): PrismRun => {
   const safe = ensurePlayableBoard(refilled.board, refilled.drawPile, refilled.discardPile, state);
   state = safe.rngState;
 
-  // Snowball loses 4 Mult (min 0) on Discard; Golden Abacus grants +$1
-  let nextCharms = run.charms.map(c =>
-    c.charmId === 'snowball'
+  // Snowball loses 4 Mult (min 0) on Discard (unless eclipsed in slot 0); Golden Abacus grants +$1
+  let nextCharms = run.charms.map((c, idx) =>
+    c.charmId === 'snowball' && !(run.activeBossId === 'the_eclipse' && idx === 0)
       ? { ...c, state: { ...c.state, counter: Math.max(0, c.state.counter - 4) } }
       : c
   );
@@ -1186,6 +1230,12 @@ export const discardSelected = (run: PrismRun): PrismRun => {
     ? 1
     : 0;
 
+  const nextLastSetIndices = remapIndicesAfterRemoval(
+    run.lastSetIndices,
+    refilled.removedSlots,
+    safe.board.length
+  );
+
   return {
     ...run,
     rngState: state,
@@ -1197,6 +1247,7 @@ export const discardSelected = (run: PrismRun): PrismRun => {
     drawPile: safe.drawPile,
     discardPile: safe.discardPile,
     selectedIndices: [],
+    lastSetIndices: nextLastSetIndices,
     lastToast: safe.toast ?? (abacusBonus > 0 ? 'Discarded (+$1 Abacus)' : null),
     stats: {
       ...run.stats,
@@ -1243,6 +1294,7 @@ export const castSpell = (
   let nextBoard = run.board.map(c => ({ ...c }));
   let nextDraw = [...run.drawPile];
   let nextDiscard = [...run.discardPile];
+  let removedSlots: number[] = [];
   let toast = `Cast ${spellDef.name}!`;
 
   const syncDeckCard = (updated: PrismCard) => {
@@ -1265,7 +1317,7 @@ export const castSpell = (
       const updated = { ...target, color: nextColor };
       nextBoard[boardSlot] = updated;
       syncDeckCard(updated);
-      toast = `Repainted card to ${nextColor.toUpperCase()}!`;
+      toast = `Repainted card to ${COLOR_LABELS[nextColor]}!`;
       break;
     }
 
@@ -1281,7 +1333,7 @@ export const castSpell = (
       const updated = { ...target, shape: nextShape };
       nextBoard[boardSlot] = updated;
       syncDeckCard(updated);
-      toast = `Reshaped card to ${nextShape.toUpperCase()}!`;
+      toast = `Reshaped card to ${SHAPE_LABELS[nextShape]}!`;
       break;
     }
 
@@ -1328,12 +1380,16 @@ export const castSpell = (
       nextBoard = refilled.board;
       nextDraw = refilled.drawPile;
       nextDiscard = refilled.discardPile;
+      removedSlots = refilled.removedSlots;
       state = refilled.rngState;
       toast = `Pruned card permanently (${nextDeck.length} cards left).`;
       break;
     }
 
     case 'wild-stamp': {
+      if (target.edition === 'wild') {
+        return { ...run, lastToast: 'Card is already permanently WILD — pick a different card.' };
+      }
       const updated: PrismCard = { ...target, edition: 'wild' };
       nextBoard[boardSlot] = updated;
       syncDeckCard(updated);
@@ -1342,6 +1398,9 @@ export const castSpell = (
     }
 
     case 'glass-stamp': {
+      if (target.edition === 'glass') {
+        return { ...run, lastToast: 'Card is already GLASS — pick a different card.' };
+      }
       const updated: PrismCard = { ...target, edition: 'glass' };
       nextBoard[boardSlot] = updated;
       syncDeckCard(updated);
@@ -1350,6 +1409,9 @@ export const castSpell = (
     }
 
     case 'gild': {
+      if (target.edition === 'gold') {
+        return { ...run, lastToast: 'Card is already GOLD — pick a different card.' };
+      }
       const updated: PrismCard = { ...target, edition: 'gold' };
       nextBoard[boardSlot] = updated;
       syncDeckCard(updated);
@@ -1381,6 +1443,7 @@ export const castSpell = (
     charms: mag.charms,
     spells: nextSpells,
     selectedIndices: ownedSpell.spellId === 'prune' || safe.adjusted ? [] : run.selectedIndices,
+    lastSetIndices: remapIndicesAfterRemoval(run.lastSetIndices, removedSlots, nextBoard.length),
     lastToast: safe.toast ?? toast,
     stats: {
       ...run.stats,

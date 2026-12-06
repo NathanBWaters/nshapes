@@ -127,68 +127,75 @@ function buildSpectatorTimeline(replay: SocialReplayResponse): {
   }
   const save = hydrateReplaySaveSnapshot(saveSnapshot);
 
-  let state = createRun(level, save, {
-    seed: rec.seed,
-    relief: resolveRunReliefOptions(level, save),
-  });
-  const frames: TimelineFrame[] = [
-    {
-      stepIndex: 0,
-      atMs: 0,
-      state,
-      newEvents: [],
-      isSetAction: false,
-    },
-  ];
+  try {
+    let state = createRun(level, save, {
+      seed: rec.seed,
+      relief: resolveRunReliefOptions(level, save),
+    });
+    const frames: TimelineFrame[] = [
+      {
+        stepIndex: 0,
+        atMs: 0,
+        state,
+        newEvents: [],
+        isSetAction: false,
+      },
+    ];
 
-  // Step through recorded actions, coalescing consecutive TICKs cleanly so playback stays crisp
-  let peakDmg = -1;
-  let peakFrameIndex = 0;
+    // Step through recorded actions, coalescing consecutive TICKs cleanly so playback stays crisp
+    let peakDmg = -1;
+    let peakFrameIndex = 0;
 
-  for (const entry of rec.actions as RecordedAction[]) {
-    if ('type' in entry && entry.type === 'TICK') {
-      const prevSeq = state.eventSeq;
-      for (let i = 0; i < entry.n; i++) {
-        state = runReducer(state, { type: 'TICK', ms: entry.ms });
+    for (const entry of rec.actions as RecordedAction[]) {
+      if (!entry || typeof entry !== 'object') continue;
+      if ('type' in entry && entry.type === 'TICK') {
+        const prevSeq = state.eventSeq;
+        const ticks = Math.max(0, Math.min(2000, Math.round(Number(entry.n) || 0)));
+        const tickMs = Math.max(0, Math.min(60_000, Number(entry.ms) || 0));
+        for (let i = 0; i < ticks; i++) {
+          state = runReducer(state, { type: 'TICK', ms: tickMs });
+        }
+        const evs = state.events.filter(ev => ev.id > prevSeq);
+        if (evs.length > 0 || state.elapsedMs - frames[frames.length - 1].atMs >= 400) {
+          frames.push({
+            stepIndex: frames.length,
+            atMs: state.elapsedMs,
+            state,
+            newEvents: evs,
+            isSetAction: false,
+          });
+        }
+        continue;
       }
-      const evs = state.events.filter(ev => ev.id > prevSeq);
-      if (evs.length > 0 || state.elapsedMs - frames[frames.length - 1].atMs >= 400) {
+
+      if ('a' in entry) {
+        const prevSeq = state.eventSeq;
+        const prevLogLen = state.log.length;
+        const inflated = inflateAction(entry.a, state) as RunAction;
+        state = runReducer(state, inflated);
+        const evs = state.events.filter(ev => ev.id > prevSeq);
+        const isSetAction = inflated.type === 'MATCH' || state.log.length > prevLogLen;
+        const latestLog = state.log.length > prevLogLen ? state.log[state.log.length - 1] : null;
+        const frameIdx = frames.length;
         frames.push({
-          stepIndex: frames.length,
-          atMs: state.elapsedMs,
+          stepIndex: frameIdx,
+          atMs: Math.max(Number(entry.at) || 0, state.elapsedMs),
           state,
           newEvents: evs,
-          isSetAction: false,
+          isSetAction,
         });
+        if (latestLog && latestLog.damage > peakDmg) {
+          peakDmg = latestLog.damage;
+          peakFrameIndex = frameIdx;
+        }
       }
-      continue;
     }
 
-    if ('a' in entry) {
-      const prevSeq = state.eventSeq;
-      const prevLogLen = state.log.length;
-      const inflated = inflateAction(entry.a, state) as RunAction;
-      state = runReducer(state, inflated);
-      const evs = state.events.filter(ev => ev.id > prevSeq);
-      const isSetAction = inflated.type === 'MATCH' || state.log.length > prevLogLen;
-      const latestLog = state.log.length > prevLogLen ? state.log[state.log.length - 1] : null;
-      const frameIdx = frames.length;
-      frames.push({
-        stepIndex: frameIdx,
-        atMs: Math.max(entry.at, state.elapsedMs),
-        state,
-        newEvents: evs,
-        isSetAction,
-      });
-      if (latestLog && latestLog.damage > peakDmg) {
-        peakDmg = latestLog.damage;
-        peakFrameIndex = frameIdx;
-      }
-    }
+    const totalMs = Math.max(1000, frames[frames.length - 1]?.atMs ?? state.elapsedMs);
+    return { frames, peakFrameIndex, totalMs, biomeId: level.biome };
+  } catch {
+    return null;
   }
-
-  const totalMs = Math.max(1000, frames[frames.length - 1]?.atMs ?? state.elapsedMs);
-  return { frames, peakFrameIndex, totalMs, biomeId: level.biome };
 }
 
 interface Props {
@@ -226,6 +233,7 @@ const SpectatorReplayModal: React.FC<Props> = ({
   const [playing, setPlaying] = useState(true);
   const [speed, setSpeed] = useState<SpectatorSpeed>(1);
   const [frameIdx, setFrameIdx] = useState(0);
+  const frameIdxRef = useRef(0);
   const [inspectedWeapon, setInspectedWeapon] = useState<Weapon | null>(null);
   const savedSlowRef = useRef<number | null>(null);
   const clockMsRef = useRef(0);
@@ -237,6 +245,7 @@ const SpectatorReplayModal: React.FC<Props> = ({
   // Reset when a new replay opens
   useEffect(() => {
     if (!visible || !timeline) return;
+    frameIdxRef.current = 0;
     setFrameIdx(0);
     clockMsRef.current = 0;
     setPlaying(true);
@@ -281,28 +290,28 @@ const SpectatorReplayModal: React.FC<Props> = ({
     const STEP_MS = 50;
     const id = setInterval(() => {
       clockMsRef.current += STEP_MS * speed;
-      setFrameIdx(prev => {
-        if (prev >= timeline.frames.length - 1) {
-          setPlaying(false);
-          return prev;
+      const prev = Math.min(frameIdxRef.current, Math.max(0, timeline.frames.length - 1));
+      if (prev >= timeline.frames.length - 1) {
+        setPlaying(false);
+        return;
+      }
+      let next = prev;
+      while (
+        next + 1 < timeline.frames.length &&
+        timeline.frames[next + 1].atMs <= clockMsRef.current
+      ) {
+        next += 1;
+        // Stop on player set beats so every Set's visual cascade plays visibly
+        if (timeline.frames[next].isSetAction) {
+          clockMsRef.current = timeline.frames[next].atMs;
+          break;
         }
-        let next = prev;
-        while (
-          next + 1 < timeline.frames.length &&
-          timeline.frames[next + 1].atMs <= clockMsRef.current
-        ) {
-          next += 1;
-          // Stop on player set beats so every Set's visual cascade plays visibly
-          if (timeline.frames[next].isSetAction) {
-            clockMsRef.current = timeline.frames[next].atMs;
-            break;
-          }
-        }
-        if (next !== prev) {
-          triggerFrameFx(timeline.frames[next]);
-        }
-        return next;
-      });
+      }
+      if (next !== prev) {
+        frameIdxRef.current = next;
+        setFrameIdx(next);
+        triggerFrameFx(timeline.frames[next]);
+      }
     }, STEP_MS);
     const unregister = registerInterval('SpectatorReplayModal.playback');
     return () => {
@@ -314,6 +323,7 @@ const SpectatorReplayModal: React.FC<Props> = ({
   const handleRestart = useCallback(() => {
     sfx('click');
     clockMsRef.current = 0;
+    frameIdxRef.current = 0;
     setFrameIdx(0);
     setPlaying(true);
   }, []);
@@ -324,6 +334,7 @@ const SpectatorReplayModal: React.FC<Props> = ({
     const target = timeline.frames[timeline.peakFrameIndex];
     if (!target) return;
     clockMsRef.current = target.atMs;
+    frameIdxRef.current = timeline.peakFrameIndex;
     setFrameIdx(timeline.peakFrameIndex);
     triggerFrameFx(target);
     setPlaying(true);
@@ -336,13 +347,19 @@ const SpectatorReplayModal: React.FC<Props> = ({
 
   if (!rendered || !replay) return null;
 
-  const currentFrame = timeline?.frames[frameIdx] ?? null;
-  const prevFrame = frameIdx > 0 ? timeline?.frames[frameIdx - 1] ?? null : null;
+  const clampedFrameIdx = timeline
+    ? Math.max(0, Math.min(frameIdx, timeline.frames.length - 1))
+    : 0;
+  const currentFrame = timeline?.frames[clampedFrameIdx] ?? null;
+  const prevFrame = clampedFrameIdx > 0 ? timeline?.frames[clampedFrameIdx - 1] ?? null : null;
   const runState = currentFrame?.state ?? null;
   const foeMaxHp = Math.max(1, runState?.foeMaxHp ?? 1);
   const foeHp = Math.max(0, runState?.foeHp ?? 0);
   const foeHpBefore = Math.max(foeHp, prevFrame?.state.foeHp ?? foeHp);
-  const progressPct = timeline ? Math.min(100, Math.round((currentFrame!.atMs / timeline.totalMs) * 100)) : 0;
+  const progressPct =
+    timeline && currentFrame
+      ? Math.min(100, Math.round((currentFrame.atMs / timeline.totalMs) * 100))
+      : 0;
 
   return (
     <MotionModal visible={rendered} interactive={!closing} transparent onRequestClose={onClose} testID={testID}>

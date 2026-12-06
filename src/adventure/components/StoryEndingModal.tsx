@@ -139,21 +139,38 @@ const StoryEndingModal: React.FC<Props> = ({ visible, save, onDone, onOpenSummit
       ? Math.round(Math.max(256, Math.min(352, winH * 0.42)))
       : stageH;
 
+  const doneFiredRef = React.useRef(false);
+  useEffect(() => {
+    if (visible) doneFiredRef.current = false;
+  }, [visible]);
+
+  const finishOnce = useCallback(
+    (after?: () => void) => {
+      if (doneFiredRef.current || modal.closing) return;
+      doneFiredRef.current = true;
+      onDone();
+      after?.();
+    },
+    [modal.closing, onDone]
+  );
+
   const advance = useCallback(() => {
     setPaused(false);
     if (last) {
+      if (doneFiredRef.current || modal.closing) return;
       sfx('confirm');
-      onDone();
+      finishOnce();
     } else {
       sfx('click');
       setI(cur => Math.min(STORY_ENDING_BEATS.length - 1, cur + 1));
     }
-  }, [last, onDone]);
+  }, [last, modal.closing, finishOnce]);
 
   const handleSkip = useCallback(() => {
+    if (doneFiredRef.current || modal.closing) return;
     sfx('click');
-    onDone();
-  }, [onDone]);
+    finishOnce();
+  }, [modal.closing, finishOnce]);
 
   const togglePause = useCallback(() => {
     sfx('click');
@@ -293,9 +310,9 @@ const StoryEndingModal: React.FC<Props> = ({ visible, save, onDone, onOpenSummit
             <TouchableOpacity
               testID="ending-summit"
               onPress={() => {
+                if (doneFiredRef.current || modal.closing) return;
                 sfx('confirm');
-                onDone();
-                onOpenSummit();
+                finishOnce(onOpenSummit);
               }}
               style={st.summitBtn}
               activeOpacity={0.85}
@@ -337,7 +354,11 @@ const StarRestoredScene: React.FC<{ width: number; height: number; reduced: bool
       hydraOpacity.value = 0.28;
       starOpacity.value = withTiming(1, { duration: reducedMs(MS.move), easing: EASE.ui, ...STAYS });
       starScale.value = 1;
-      return;
+      return () => {
+        cancelAnimation(hydraOpacity);
+        cancelAnimation(starOpacity);
+        cancelAnimation(starScale);
+      };
     }
     hydraOpacity.value = withTiming(0.28, { duration: MS.hero, easing: EASE.exitSoft });
     starOpacity.value = withDelay(MS.quick, withTiming(1, { duration: MS.move, easing: EASE.ui, ...STAYS }), STAYS.reduceMotion);
@@ -476,7 +497,10 @@ const ReunionScene: React.FC<{
     if (reduced) {
       plateO.value = withTiming(1, { duration: reducedMs(MS.move), easing: EASE.ui, ...STAYS });
       plateS.value = 1;
-      return;
+      return () => {
+        cancelAnimation(plateO);
+        cancelAnimation(plateS);
+      };
     }
     plateO.value = withTiming(1, { duration: MS.move, easing: EASE.ui, ...STAYS });
     plateS.value = withTiming(1, { duration: MS.panel, easing: EASE.enterSoft });

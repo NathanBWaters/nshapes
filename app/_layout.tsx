@@ -1,6 +1,6 @@
 import "../global.css";
 import { useEffect } from "react";
-import { Platform } from "react-native";
+import { Platform, View } from "react-native";
 import { Stack } from "expo-router";
 import Head from "expo-router/head";
 import { StatusBar } from "expo-status-bar";
@@ -66,6 +66,12 @@ export default function RootLayout() {
     };
   }, []);
 
+  // Expo Router static web export renders HTML in Node where localStorage/MMKV
+  // does not exist and Expo Web mounts client-side via createRoot (non-hydrating).
+  // Render SEO <Head> metadata + a warm background shell during SSR so static HTML
+  // never flashes wrong fresh-save UI or dead non-interactive buttons before JS boots.
+  const isWebSsr = Platform.OS === "web" && typeof window === "undefined";
+
   return (
     <SafeAreaProvider>
       {Platform.OS === "web" && (
@@ -73,22 +79,26 @@ export default function RootLayout() {
           <title>NShapes — Pattern-Matching Roguelike</title>
         </Head>
       )}
-      <AppErrorBoundary>
-        <WardrobeProvider hasGlobalHost>
-          <FeedbackProvider>
-            <SpotlightAppProvider>
-              <Stack
-                screenOptions={{
-                  headerShown: false,
-                  title: "NShapes — Pattern-Matching Roguelike",
-                }}
-              />
-              <StatusBar style="dark" />
-              <StyleStoreHost />
-            </SpotlightAppProvider>
-          </FeedbackProvider>
-        </WardrobeProvider>
-      </AppErrorBoundary>
+      {isWebSsr ? (
+        <View style={{ flex: 1, backgroundColor: "#FDF6EC" }} />
+      ) : (
+        <AppErrorBoundary>
+          <WardrobeProvider hasGlobalHost>
+            <FeedbackProvider>
+              <SpotlightAppProvider>
+                <Stack
+                  screenOptions={{
+                    headerShown: false,
+                    title: "NShapes — Pattern-Matching Roguelike",
+                  }}
+                />
+                <StatusBar style="dark" />
+                <StyleStoreHost />
+              </SpotlightAppProvider>
+            </FeedbackProvider>
+          </WardrobeProvider>
+        </AppErrorBoundary>
+      )}
     </SafeAreaProvider>
   );
 }

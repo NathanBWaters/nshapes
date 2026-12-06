@@ -512,7 +512,7 @@ function EnjoymentTab({
                   {tag.polarity === 'up' ? '👍' : '👎'} {tag.label}
                 </Text>
                 <Text style={styles.rowMeta}>
-                  {tag.count} ({tag.sharePct.toFixed(1)}%)
+                  {tag.count} ({(tag.sharePct * 100).toFixed(1)}%)
                 </Text>
               </View>
               <View style={styles.barTrack}>
@@ -520,7 +520,7 @@ function EnjoymentTab({
                   style={[
                     styles.barFill,
                     {
-                      width: `${Math.min(100, Math.max(4, tag.sharePct))}%`,
+                      width: `${Math.min(100, Math.max(4, tag.sharePct * 100))}%`,
                       backgroundColor:
                         tag.polarity === 'up' ? COLORS.logicTeal : COLORS.impactRed,
                     },
@@ -661,6 +661,7 @@ export default function AnalyticsDashboard({
     if (audit.droppedByEnv > 0) parts.push(`${audit.droppedByEnv} dev/non-prod`);
     if (audit.droppedByMode > 0) parts.push(`${audit.droppedByMode} other mode`);
     if (audit.droppedByPractice > 0) parts.push(`${audit.droppedByPractice} practice`);
+    if (audit.droppedByTailwind > 0) parts.push(`${audit.droppedByTailwind} tailwind`);
     if (audit.droppedByBug > 0) parts.push(`${audit.droppedByBug} bug-tagged`);
     if (audit.droppedByShort > 0) parts.push(`${audit.droppedByShort} short`);
     if (audit.droppedByCoached > 0) parts.push(`${audit.droppedByCoached} tutorial/coached`);
@@ -979,6 +980,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     flexWrap: 'wrap',
     gap: 10,
+    flexShrink: 1,
+    minWidth: 0,
+    maxWidth: '100%',
   },
   backBtn: {
     flexDirection: 'row',
@@ -998,21 +1002,27 @@ const styles = StyleSheet.create({
   },
   titleBlock: {
     gap: 2,
+    flexShrink: 1,
+    minWidth: 0,
+    maxWidth: '100%',
   },
   titleRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    flexWrap: 'wrap',
     gap: 7,
   },
   pageTitle: {
     fontSize: 18,
     fontWeight: '900',
     color: COLORS.slateCharcoal,
+    flexShrink: 1,
   },
   pageSub: {
     fontSize: 11,
     color: '#6E685F',
     fontWeight: '600',
+    flexShrink: 1,
   },
   headerActions: {
     flexDirection: 'row',

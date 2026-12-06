@@ -139,7 +139,16 @@ const overchargeTargetFor = (d: Draft, def: WeaponEvolutionDef, currentTier: num
     }
   }
   const scaled = Math.round((base + stepAdd) * otherScale);
-  return Math.max(2, scaled - labReduction - modReduction);
+  const rawTarget = Math.max(2, scaled - labReduction - modReduction);
+  // A trait only has 3 distinct values (`trait_cycle`), and a single Set only has 3 cards (`inSingleSet`) —
+  // cap Ascension targets at 3 so permanent evolutions never soft-lock past Tier 2.
+  if (
+    def.condition.kind === 'trait_cycle' ||
+    (def.condition.kind === 'special_cards_matched' && def.condition.inSingleSet)
+  ) {
+    return Math.min(3, rawTarget);
+  }
+  return rawTarget;
 };
 
 const isAlmostReady = (progress: number, target: number): boolean =>
@@ -736,10 +745,18 @@ export const setAdvancesChargingEvo = (
       if (cond.shape === 'all_diff') return allDiffShape;
       return sameShape && (cond.shape === 'any_same' || setShape === cond.shape);
     case 'number_set':
+      if (!s.attributes.includes('number')) return false;
       return cond.mode === 'same'
         ? sameNum && (cond.value === undefined || concrete[0]?.number === cond.value)
         : diffNum;
     case 'exact_diff_traits': {
+      if (
+        (cond.onlyDiffAttr && !s.attributes.includes(cond.onlyDiffAttr)) ||
+        (cond.onlySameAttr && !s.attributes.includes(cond.onlySameAttr)) ||
+        cond.diffCount > s.attributes.length
+      ) {
+        return false;
+      }
       if (diffCount !== cond.diffCount) return false;
       if (cond.onlyDiffAttr) {
         const diffs = differingAttributes(set as Card[], s.attributes);
@@ -755,6 +772,7 @@ export const setAdvancesChargingEvo = (
     case 'rainbow_set':
       return isRb;
     case 'trait_cycle': {
+      if (!s.attributes.includes(cond.attr)) return false;
       const seen = tracker.seenCycleValues ?? [];
       const v =
         cond.attr === 'color'
@@ -883,8 +901,11 @@ export const evaluateWeaponEvolutionsOnSet = (d: Draft, tel: SetEvalTelemetry) =
           const seen = [...(t.seenCycleValues ?? [])];
           if (!seen.includes(val)) {
             seen.push(val);
-            d.weaponEvolutions[i] = { ...t, seenCycleValues: seen };
-            updateTrackerProgress(d, i, Math.max(curProg + step, seen.length), def);
+            const nextProg = Math.max(curProg + step, seen.length);
+            // If all 3 distinct trait values were seen before reaching `curTarget`, wrap `seen` so progress never stalls
+            const wrappedSeen = seen.length >= 3 && nextProg < curTarget ? [] : seen;
+            d.weaponEvolutions[i] = { ...t, seenCycleValues: wrappedSeen };
+            updateTrackerProgress(d, i, nextProg, def);
           }
         }
         break;

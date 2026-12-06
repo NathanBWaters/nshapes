@@ -9,7 +9,7 @@
  *  - 1-Click Watch Replay (Live Visual Spectator), Copy Build (with missing items/unlock hints), & Challenge
  *  - Zero-login Display Name editor + 6-char Friend Code + 1-tap Invite Link + Add Friend Code
  */
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Linking,
@@ -137,6 +137,7 @@ const LeaderboardModal: React.FC<Props> = ({
     BlockedSocialPlayersStorage.load(),
   );
   const [moderationTarget, setModerationTarget] = useState<SocialLeaderboardEntry | null>(null);
+  const loadReqIdRef = useRef(0);
 
   useEffect(() => BlockedSocialPlayersStorage.subscribe(setBlockedPlayers), []);
 
@@ -174,9 +175,11 @@ const LeaderboardModal: React.FC<Props> = ({
   }, [visible, adventureSave?.selectedFighter, serverBaseUrl]);
 
   const loadBoard = useCallback(async () => {
+    const reqId = ++loadReqIdRef.current;
     setLoading(true);
     setErrorText(null);
     const res = await fetchSocialLeaderboard({ scope, metric, view, limit: 30 }, { serverBaseUrl });
+    if (reqId !== loadReqIdRef.current) return;
     setLoading(false);
     if (!res.ok) {
       setErrorText(res.error);
@@ -219,10 +222,11 @@ const LeaderboardModal: React.FC<Props> = ({
     if (res.ok) {
       sfx('confirm');
       setFriendCodeInput('');
+      const safeFriendName = safeDisplayNameForViewer(res.data.friend.displayName);
       setStatusBanner(
         res.data.alreadyFriends
-          ? `Already friends with ${res.data.friend.displayName}!`
-          : `Added ${res.data.friend.displayName} as a friend!`,
+          ? `Already friends with ${safeFriendName}!`
+          : `Added ${safeFriendName} as a friend!`,
       );
       const fRes = await fetchSocialFriends({ serverBaseUrl });
       if (fRes.ok) {
@@ -242,7 +246,7 @@ const LeaderboardModal: React.FC<Props> = ({
       if (res.ok) {
         setFriends(prev => prev.filter(f => f.playerId !== friend.playerId));
         setFriendCount(c => Math.max(0, c - 1));
-        setStatusBanner(`Removed ${friend.displayName}.`);
+        setStatusBanner(`Removed ${safeDisplayNameForViewer(friend.displayName)}.`);
         void loadBoard();
       }
     },
@@ -782,7 +786,9 @@ const LeaderboardModal: React.FC<Props> = ({
                               {entry.isSelf ? ' (You)' : ''}
                             </Text>
                             {entry.mode === 'adventure' && entry.stats.stars > 0 && (
-                              <Text style={st.starsSmall}>{'★'.repeat(entry.stats.stars)}</Text>
+                              <Text style={st.starsSmall}>
+                                {'★'.repeat(Math.max(0, Math.min(3, Math.round(entry.stats.stars))))}
+                              </Text>
                             )}
                           </View>
                           <Text style={st.entrySub} numberOfLines={1}>
@@ -1036,7 +1042,9 @@ const LeaderboardModal: React.FC<Props> = ({
                   build={{ level: inspectedWeapon.level, tuning: {} }}
                   evolutionMode="preview"
                   equippedEvolutionId={inspectedWeapon.evoId ?? null}
-                  evolutionUnlockContext={scope.startsWith('spire') ? 'summit' : 'adventure'}
+                  evolutionUnlockContext={
+                    scope.startsWith('summit:') || scope.startsWith('spire') ? 'summit' : 'adventure'
+                  }
                   defaultOpen
                 />
               </ScrollView>

@@ -44,7 +44,7 @@ export function useBurnTimer({
   onCompleteRef.current = onComplete;
 
   useEffect(() => {
-    if (!isOnFire || !fireStartTime) {
+    if (!isOnFire || fireStartTime === undefined) {
       cancelAnimation(burnProgress);
       burnProgress.value = 0;
       accumulatedTimeRef.current = 0;

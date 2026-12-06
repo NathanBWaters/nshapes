@@ -2702,17 +2702,49 @@ export const buildPostHogBalanceBreakdown = (
   const replayFights = opts.replayFights ?? true;
 
   // 1. Fold fight_rated and dedup by fight_id (mirroring posthogRules.ts)
-  const ratedMap = new Map<string, { funRating: 'up' | 'down' | null; funTags: string[] }>();
+  const ratedMap = new Map<
+    string,
+    { timestampMs: number; funRating: 'up' | 'down' | null; funTags: string[]; hasExplicitTags: boolean }
+  >();
   const fightEvents: Record<string, unknown>[] = [];
 
+  const parseRawTs = (flat: Record<string, unknown>): number => {
+    const parsed =
+      typeof flat.timestamp === 'string'
+        ? Date.parse(flat.timestamp)
+        : typeof flat.timestampMs === 'number'
+          ? flat.timestampMs
+          : typeof flat.timestamp === 'number'
+            ? flat.timestamp
+            : 0;
+    return Number.isFinite(parsed) ? parsed : 0;
+  };
+
   for (const raw of rawEvents) {
+    if (!raw || typeof raw !== 'object') continue;
     const flat = flattenEventProps(raw);
     const eventName = typeof flat.event === 'string' ? flat.event : 'fight_ended';
     if (eventName === 'fight_rated') {
-      const fid = typeof flat.fight_id === 'string' ? flat.fight_id : '';
+      const fid =
+        typeof flat.fight_id === 'string'
+          ? flat.fight_id
+          : typeof flat.fightId === 'string'
+            ? flat.fightId
+            : '';
       if (!fid) continue;
-      const fr = flat.fun_rating === 'up' || flat.fun_rating === 'down' ? flat.fun_rating : null;
-      ratedMap.set(fid, { funRating: fr, funTags: asStringArray(flat.fun_tags) });
+      const rawFr = flat.fun_rating ?? flat.funRating;
+      const fr = rawFr === 'up' || rawFr === 'down' ? rawFr : null;
+      const timestampMs = parseRawTs(flat);
+      const hasExplicitTags = flat.fun_tags !== undefined || flat.funTags !== undefined;
+      const prev = ratedMap.get(fid);
+      if (!prev || timestampMs >= prev.timestampMs) {
+        ratedMap.set(fid, {
+          timestampMs,
+          funRating: fr,
+          funTags: asStringArray(flat.fun_tags ?? flat.funTags),
+          hasExplicitTags,
+        });
+      }
       continue;
     }
     if (eventName === 'fight_ended') {
@@ -2720,8 +2752,15 @@ export const buildPostHogBalanceBreakdown = (
     }
   }
 
-  const seenIds = new Set<string>();
-  const dedupedRaw: Record<string, unknown>[] = [];
+  const dedupedByFightId = new Map<
+    string,
+    {
+      raw: Record<string, unknown>;
+      timestampMs: number;
+      fallbackFunRating: 'up' | 'down' | null;
+      fallbackFunTags: string[];
+    }
+  >();
   let ratedFolds = 0;
 
   for (const raw of fightEvents) {
@@ -2729,15 +2768,44 @@ export const buildPostHogBalanceBreakdown = (
     const fightId =
       typeof flat.fight_id === 'string' && flat.fight_id.length > 0
         ? flat.fight_id
-        : `${flat.timestamp ?? ''}-${flat.distinct_id ?? ''}-${dedupedRaw.length}`;
-    if (seenIds.has(fightId)) {
-      continue;
+        : `${flat.timestamp ?? ''}-${flat.distinct_id ?? ''}-${dedupedByFightId.size}`;
+    const timestampMs = parseRawTs(flat);
+    const rawFr = flat.fun_rating ?? flat.funRating;
+    const funRating = rawFr === 'up' || rawFr === 'down' ? rawFr : null;
+    const funTags = asStringArray(flat.fun_tags ?? flat.funTags);
+
+    const prev = dedupedByFightId.get(fightId);
+    if (prev) {
+      const useIncoming = timestampMs >= prev.timestampMs;
+      const newerRaw = useIncoming ? raw : prev.raw;
+      const newerTs = useIncoming ? timestampMs : prev.timestampMs;
+      const mergedFunRating = useIncoming
+        ? funRating ?? prev.fallbackFunRating
+        : prev.fallbackFunRating ?? funRating;
+      const mergedFunTags = useIncoming
+        ? funTags.length > 0
+          ? funTags
+          : prev.fallbackFunTags
+        : prev.fallbackFunTags.length > 0
+          ? prev.fallbackFunTags
+          : funTags;
+      dedupedByFightId.set(fightId, {
+        raw: newerRaw,
+        timestampMs: newerTs,
+        fallbackFunRating: mergedFunRating,
+        fallbackFunTags: mergedFunTags,
+      });
+    } else {
+      if (ratedMap.has(fightId)) ratedFolds += 1;
+      dedupedByFightId.set(fightId, {
+        raw,
+        timestampMs,
+        fallbackFunRating: funRating,
+        fallbackFunTags: funTags,
+      });
     }
-    seenIds.add(fightId);
-    const folded = ratedMap.get(fightId);
-    if (folded) ratedFolds += 1;
-    dedupedRaw.push(raw);
   }
+  const dedupedRaw = Array.from(dedupedByFightId.values());
 
   // Anonymize distinct_id -> deterministic P01, P02... (or saved player_code)
   const playerAliasMap = new Map<string, string>();
@@ -2758,7 +2826,8 @@ export const buildPostHogBalanceBreakdown = (
   const rawRecordingsByFightId = new Map<string, FightRecording | null>();
   const rows: BreakdownFightRow[] = [];
 
-  for (const raw of dedupedRaw) {
+  for (const dedupEntry of dedupedRaw) {
+    const { raw, fallbackFunRating, fallbackFunTags } = dedupEntry;
     const flat = flattenEventProps(raw);
     const env = typeof flat.env === 'string' && flat.env.length > 0 ? flat.env : 'unknown';
     if (env === 'prod') prodFights += 1;
@@ -2773,7 +2842,7 @@ export const buildPostHogBalanceBreakdown = (
 
     const appVersion =
       typeof flat.app_version === 'string' && flat.app_version.trim().length > 0
-        ? flat.app_version.trim()
+        ? flat.app_version.trim().replace(/^v/, '')
         : null;
     const explicitEra =
       typeof flat.balance_era === 'string' && flat.balance_era.trim().length > 0
@@ -2791,11 +2860,16 @@ export const buildPostHogBalanceBreakdown = (
     const distinctId = typeof flat.distinct_id === 'string' ? flat.distinct_id : 'anon';
     const playerCode = aliasFor(distinctId, flat.player_code);
     const timestampIso = typeof flat.timestamp === 'string' ? flat.timestamp : '';
-    const timestampMs = timestampIso ? Date.parse(timestampIso) : 0;
+    const parsedTs = timestampIso ? Date.parse(timestampIso) : 0;
+    const timestampMs = Number.isFinite(parsedTs) ? parsedTs : 0;
 
     const folded = ratedMap.get(fightId);
-    const rawFun = folded?.funRating ?? (flat.fun_rating === 'up' || flat.fun_rating === 'down' ? flat.fun_rating : null);
-    const funTags = folded?.funTags.length ? folded.funTags : asStringArray(flat.fun_tags);
+    const rawFun = folded?.funRating ?? fallbackFunRating;
+    const funTags = folded
+      ? folded.hasExplicitTags || folded.funTags.length > 0
+        ? folded.funTags
+        : fallbackFunTags
+      : fallbackFunTags;
 
     const outcome = normalizeOutcome(flat.outcome);
     const durationMs = asNum(flat.duration_ms, 0);

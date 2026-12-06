@@ -208,17 +208,22 @@ export const recordPrismRunEnd = (run: PrismRun, victoryOverride?: boolean): Pri
   if (run.isDaily && run.dailyDate) {
     const prevBest = dailyBestScores[run.dailyDate] ?? 0;
     dailyBestScores[run.dailyDate] = Math.max(prevBest, run.stats.totalScore);
-    if (!completedDailyDates.includes(run.dailyDate)) {
+    if (wonAnte8 && !run.abandoned && !completedDailyDates.includes(run.dailyDate)) {
       completedDailyDates.push(run.dailyDate);
       completedDailyDates.sort();
       if (!lastDailyCompletedDate) {
         dailyStreak = 1;
+        lastDailyCompletedDate = run.dailyDate;
       } else {
         const diff = diffCalendarDays(lastDailyCompletedDate, run.dailyDate);
-        if (diff === 1) dailyStreak += 1;
-        else if (diff > 1) dailyStreak = 1;
+        if (diff === 1) {
+          dailyStreak += 1;
+          lastDailyCompletedDate = run.dailyDate;
+        } else if (diff > 1) {
+          dailyStreak = 1;
+          lastDailyCompletedDate = run.dailyDate;
+        }
       }
-      lastDailyCompletedDate = run.dailyDate;
       bestDailyStreak = Math.max(bestDailyStreak, dailyStreak);
     }
   }

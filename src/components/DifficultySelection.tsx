@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo } from 'react';
+import React, { useCallback, useMemo } from 'react';
 import {
   View,
   Text,
@@ -9,6 +9,7 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { PopIn } from '@/adventure/components/ui';
+import { KEY_PRIORITY, useKeyboardNav } from '@/hooks/useKeyboardNav';
 import { usePWASafeAreaInsets } from '@/hooks/usePWASafeAreaInsets';
 import { COLORS, RADIUS } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
@@ -60,22 +61,11 @@ const DifficultySelection: React.FC<DifficultySelectionProps> = ({ onStart, onEx
     [onStart]
   );
 
-  useEffect(() => {
-    if (Platform.OS !== 'web' || typeof window === 'undefined') return;
-
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Enter' || e.key === ' ') {
-        e.preventDefault();
-        launchDifficulty(highlightedDifficulty);
-      } else if (e.key === 'Escape' && onExitGame) {
-        e.preventDefault();
-        onExitGame();
-      }
-    };
-
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [highlightedDifficulty, launchDifficulty, onExitGame]);
+  useKeyboardNav({
+    priority: KEY_PRIORITY.SCREEN,
+    onConfirm: () => launchDifficulty(highlightedDifficulty),
+    onCancel: onExitGame,
+  });
 
   return (
     <View style={styles.container} testID="difficulty-selection">

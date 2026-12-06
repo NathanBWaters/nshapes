@@ -6,7 +6,7 @@
  * plump mochi mannequin socket so hats, sunglasses, neckwear, outfits, capes, and props
  * read clearly at 44–68px card sizes with zero raster assets.
  */
-import React, { memo, useMemo } from 'react';
+import React, { memo, useId, useMemo } from 'react';
 import { StyleSheet, View } from 'react-native';
 import {
   Circle,
@@ -291,6 +291,8 @@ export const CosmeticThumb: React.FC<CosmeticThumbProps> = memo(function Cosmeti
   testID,
 }) {
   const effectiveColors = colors ?? item?.defaultColors;
+  const rawUid = useId();
+  const safeUid = rawUid.replace(/[^a-zA-Z0-9_-]/g, '');
 
   const { nodes, grads, viewBox } = useMemo(() => {
     if (!item || !effectiveColors) {
@@ -298,7 +300,7 @@ export const CosmeticThumb: React.FC<CosmeticThumbProps> = memo(function Cosmeti
     }
     const collectedGrads: GradEntry[] = [];
     const layers: React.ReactNode[] = [];
-    const safePrefix = item.id.replace(/[^a-zA-Z0-9_-]/g, '');
+    const safePrefix = `${item.id.replace(/[^a-zA-Z0-9_-]/g, '')}-${safeUid}`;
 
     if (item.renderBack) {
       const shapes = item.renderBack(sockets, effectiveColors, characterId);
@@ -365,7 +367,7 @@ export const CosmeticThumb: React.FC<CosmeticThumbProps> = memo(function Cosmeti
       grads: collectedGrads,
       viewBox: getItemViewBox(item),
     };
-  }, [item, effectiveColors, sockets, characterId]);
+  }, [item, effectiveColors, sockets, characterId, safeUid]);
 
   if (!item) {
     return (

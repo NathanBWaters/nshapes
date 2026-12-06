@@ -31,6 +31,7 @@ export interface DailyMutatorModifiers {
   parryBonusCoins: number;
   extraEvolutionDurationMs: number;
   extraEvolutionChargeBonus: number;
+  evolutionLabBonus: number;
   startingCoinsDelta: number;
   startingGracesDelta: number;
   startingHintsDelta: number;
@@ -47,6 +48,7 @@ const DEFAULT_MODS: DailyMutatorModifiers = {
   parryBonusCoins: 0,
   extraEvolutionDurationMs: 0,
   extraEvolutionChargeBonus: 0,
+  evolutionLabBonus: 0,
   startingCoinsDelta: 0,
   startingGracesDelta: 0,
   startingHintsDelta: 0,
@@ -61,6 +63,7 @@ export const dailyMutatorModifiers = (id?: SummitDailyMutatorId | null): DailyMu
         ...DEFAULT_MODS,
         extraEvolutionDurationMs: 6000,
         extraEvolutionChargeBonus: 0,
+        evolutionLabBonus: 1,
       };
     case 'double_elites':
       return {

@@ -342,8 +342,13 @@ export const countSet1Evos = (state: RunState): number => {
  *       + 0.20 * (timeLeftShare + heartsLeftShare) / 2
  */
 export const computeClearScore = (state: RunState, level: LevelDef): EncounterRunMetrics => {
-  const foeMaxHp = Math.max(1, state.foeMaxHp);
-  const damageRatio = Math.min(1.5, Math.max(0, state.totalDamage) / foeMaxHp);
+  const waveDefHp = level.foes[state.wave]?.hp ?? 0;
+  const hpScale = waveDefHp > 0 && state.foeMaxHp > 0 ? state.foeMaxHp / waveDefHp : 1;
+  const totalEncounterHp =
+    level.foes.length > 1
+      ? Math.max(1, Math.round(level.foes.reduce((sum, f) => sum + f.hp, 0) * hpScale))
+      : Math.max(1, state.foeMaxHp);
+  const damageRatio = Math.min(1.5, Math.max(0, state.totalDamage) / totalEncounterHp);
   const winRate = state.status === 'won' && state.foeHp <= 0 ? 1 : 0;
   const survivalRate = state.endReason === 'hearts' ? 0 : 1;
 
@@ -1438,7 +1443,7 @@ export const runGauntlet = (opts: GauntletOptions = {}): GauntletReport => {
     encounters: t.subEncounters.map(sub => ({
       id: sub.id,
       enemy: sub.enemyName,
-      hp: sub.level.foes[0]?.hp ?? 0,
+      hp: sub.level.foes.reduce((sum, f) => sum + f.hp, 0),
       ...(sub.ascension !== undefined ? { ascension: sub.ascension } : {}),
     })),
     weaponLevel: t.weaponLevel,

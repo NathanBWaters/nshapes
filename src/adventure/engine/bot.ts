@@ -178,7 +178,7 @@ const botBeatPocketMs = (s: RunState, pt?: Readonly<Record<string, number>>): { 
  *     charging weapon evolution objectives, Trick, Gamble, Piñata, Link, Surge,
  *     Rainbow & Growth payoffs.
  */
-const chooseSet = (s: RunState, sets: Card[][], bot: BotProfile, rng: Rng, m: Modifiers): Card[] => {
+export const chooseSet = (s: RunState, sets: Card[][], bot: BotProfile, rng: Rng, m: Modifiers): Card[] => {
   const care = bot.searchCare ?? (bot.huntsRainbows ? 0.6 : 0.3);
   const focus = bot.parryFocus ?? (bot.name === 'expert' ? 0.96 : bot.huntsRainbows ? 0.85 : 0.6);
   const { defusers, snared, bombs } = trapCards(s);
@@ -232,7 +232,11 @@ const chooseSet = (s: RunState, sets: Card[][], bot: BotProfile, rng: Rng, m: Mo
         );
         return ch ? prefer(set => set.every(c => c.isWild || c.shape === ch.shape), focus) : null;
       }
-      case 'sameColorSets': return prefer(set => set.every(c => c.color === set[0].color), focus);
+      case 'sameColorSets':
+        return prefer(set => {
+          const concrete = set.filter(c => !c.isWild);
+          return concrete.length <= 1 || concrete.every(c => c.color === concrete[0].color);
+        }, focus);
       case 'diffNumberSets':
         return prefer(set => {
           const concrete = set.filter(c => !c.isWild);
@@ -335,7 +339,7 @@ const chooseSet = (s: RunState, sets: Card[][], bot: BotProfile, rng: Rng, m: Mo
       if (c.marked) score += 8;
       if (c.doubler) score += 16 * surgeMult;
       if ((c.bounty ?? 0) > 0) {
-        score += c.health === 1 ? 16 * surgeMult : 8;
+        score += !isCardSticky(c) ? 16 * surgeMult : 8;
       }
       if (c.rusted) score += 15 * surgeMult;
       else if ((c.rust ?? 0) > 0) score -= 5;

@@ -9,6 +9,8 @@
 import type { CharacterName } from '@/types';
 import { migrateCharacterName } from '@/utils/fighterMigration';
 import { storage } from '@/utils/storage';
+import { resolveLegacyWeapon } from './data/armory';
+import { normalizeLegacyEvolutionId } from './data/evolutions';
 import {
   autoBuildLoadout,
   charmSlotsOf,
@@ -64,13 +66,18 @@ export interface LoadoutPreset {
 
 const emptyPresetSlots = (): (LoadoutPreset | null)[] => [null, null, null];
 
+const isValidPresetSlot = (slot: number): slot is 0 | 1 | 2 =>
+  Number.isInteger(slot) && slot >= 0 && slot < PRESET_SLOT_COUNT;
+
 const sanitizeEquippedEvos = (raw: unknown): Record<string, string> | undefined => {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return undefined;
   const out: Record<string, string> = {};
   let count = 0;
   for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
     if (typeof k === 'string' && k.length > 0 && typeof v === 'string' && v.length > 0) {
-      out[k] = v;
+      const resolvedWeapon = resolveLegacyWeapon(k);
+      if (!resolvedWeapon) continue;
+      out[resolvedWeapon.id] = normalizeLegacyEvolutionId(v);
       count++;
     }
   }
@@ -130,6 +137,7 @@ export const saveLoadoutPreset = (
   name?: string
 ): (LoadoutPreset | null)[] => {
   const next = loadLoadoutPresets();
+  if (!isValidPresetSlot(slot)) return next;
   const resolvedName = (name ?? next[slot]?.name ?? DEFAULT_PRESET_NAMES[slot]).trim() || DEFAULT_PRESET_NAMES[slot];
   const charms = [...fightCharms(save)];
   const equippedEvolutions: Record<string, string> = {};
@@ -153,6 +161,7 @@ export const saveLoadoutPreset = (
 
 export const clearLoadoutPreset = (slot: 0 | 1 | 2): (LoadoutPreset | null)[] => {
   const next = loadLoadoutPresets();
+  if (!isValidPresetSlot(slot)) return next;
   next[slot] = null;
   writePresets(next);
   return next;
@@ -167,17 +176,23 @@ export const applyLoadoutPreset = (save: AdventureSave, preset: LoadoutPreset): 
   const maxCharms = charmSlotsOf(save);
   const ownedSet = new Set(save.armory);
   const charms: string[] = [];
-  for (const id of preset.charms) {
-    if (ownedSet.has(id) && !charms.includes(id) && charms.length < maxCharms) {
-      charms.push(id);
+  for (const rawId of preset.charms) {
+    if (typeof rawId !== 'string' || !rawId) continue;
+    const resolved = resolveLegacyWeapon(rawId);
+    if (resolved && ownedSet.has(resolved.id) && !charms.includes(resolved.id) && charms.length < maxCharms) {
+      charms.push(resolved.id);
     }
   }
   // Merge valid unlocked per-weapon evolutions from preset without clobbering unrelated weapons
   const unlockedEvos = new Set<string>(save.unlockedWeaponEvolutions ?? []);
   const equippedEvolutions: Record<string, string> = { ...(save.equippedEvolutions ?? {}) };
   if (preset.equippedEvolutions) {
-    for (const [weaponId, evoId] of Object.entries(preset.equippedEvolutions)) {
-      if (ownedSet.has(weaponId) && unlockedEvos.has(evoId) && evoId.startsWith(`${weaponId}:`)) {
+    for (const [rawWeaponId, rawEvoId] of Object.entries(preset.equippedEvolutions)) {
+      if (typeof rawEvoId !== 'string' || !rawEvoId) continue;
+      const resolvedWeapon = resolveLegacyWeapon(rawWeaponId);
+      const weaponId = resolvedWeapon?.id;
+      const evoId = normalizeLegacyEvolutionId(rawEvoId);
+      if (weaponId && ownedSet.has(weaponId) && unlockedEvos.has(evoId) && evoId.startsWith(`${weaponId}:`)) {
         equippedEvolutions[weaponId] = evoId;
       }
     }
@@ -198,6 +213,8 @@ export const reorderCharmSlots = (
 ): AdventureSave => {
   const charms = [...fightCharms(save)];
   if (
+    !Number.isInteger(fromIndex) ||
+    !Number.isInteger(toIndex) ||
     fromIndex < 0 ||
     toIndex < 0 ||
     fromIndex >= charms.length ||

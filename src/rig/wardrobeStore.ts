@@ -572,13 +572,14 @@ export function randomizeLoadoutForCharacter(
     }
   }
 
-  // Playfully swap eye style ~45% of the time; otherwise keep signature species eyes
+  // Playfully swap eye style ~45% of the time; otherwise keep signature species eyes.
+  // When an explicit `catalog.eyeStyles` allowlist is provided (even `[]`), never leak locked eyes.
   if (rng() < 0.45) {
     const eyePool =
-      catalog.eyeStyles && catalog.eyeStyles.length > 0
+      catalog.eyeStyles !== undefined
         ? catalog.eyeStyles.map((e) => e.id)
         : EYE_STYLE_IDS;
-    loadout.eyeStyle = pick(eyePool) ?? 'default';
+    loadout.eyeStyle = eyePool.length > 0 ? (pick(eyePool) ?? 'default') : 'default';
   } else {
     loadout.eyeStyle = 'default';
   }

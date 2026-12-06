@@ -643,7 +643,13 @@ export const buildShopState = (
     }
     const heldLv = run.weaponLevels[lw.weaponId];
     if (heldLv !== undefined && heldLv >= MAX_WEAPON_LEVEL) continue;
-    if (heldLv === undefined && lw.level > 1) {
+    const isStaleUpgrade =
+      heldLv === undefined &&
+      lw.level > 1 &&
+      (lw.isUpgradeOffer === true ||
+        (lw.isUpgradeOffer === undefined &&
+          lw.price < standaloneWeaponShopPrice(lw.weaponId, lw.level, priceScale, lw.onSale)));
+    if (isStaleUpgrade) {
       // Weapon is no longer held (e.g. locked an upgrade offer, then sold the weapon):
       // reset to a standalone Lv 1 offer so it cannot grant a cheap high-level rebuy.
       keptWeapons.push({
@@ -652,6 +658,7 @@ export const buildShopState = (
         price: standaloneWeaponShopPrice(lw.weaponId, 1, priceScale, lw.onSale),
         sold: false,
         locked: true,
+        isUpgradeOffer: false,
       });
     } else {
       const level = heldLv !== undefined ? Math.min(MAX_WEAPON_LEVEL, Math.max(lw.level, heldLv + 1)) : lw.level;
@@ -699,6 +706,7 @@ export const buildShopState = (
       onSale,
       sold: false,
       locked: false,
+      isUpgradeOffer: isUpgrade,
     };
   });
   const weapons = [...keptWeapons, ...freshWeapons];
@@ -768,7 +776,7 @@ export const createSpireRun = (
   const scalingPassive = options?.scalingPassive;
 
   const upgrades: Record<string, number> = {
-    evolution_lab: 1, // Starfall Summit starts with Evolution Lab active (accelerates Evolution Overcharge)
+    evolution_lab: Math.min(maxSpireUpgradeTier('evolution_lab'), 1 + dailyMod.evolutionLabBonus), // Starfall Summit starts with Evolution Lab active (accelerates Evolution Overcharge)
     ...(dailyMod.heavyHitterBonus > 0 ? { heavy_hitter: dailyMod.heavyHitterBonus } : {}),
   };
 
@@ -1268,34 +1276,40 @@ export const claimRewardWeapon = (run: SpireRun, index: number, replaceWeaponId?
   const next = acquireSpireWeapon(run, pick.weaponId, pick.level, replaceWeaponId);
   if (!next) return run;
   // Refresh evolution options whenever:
-  // (a) swapping out a weapon (`replaceWeaponId`) invalidated any currently offered evolution, OR
+  // (a) swapping out a weapon (`replaceWeaponId`) orphaned an existing offered evolution, OR
   // (b) on Elites, < 3 evolutions were available before drafting a new weapon.
-  const currentEvos = run.reward.evolutionOptions ?? [];
-  const invalidatedEvo = currentEvos.some(eid => {
-    const def = getWeaponEvolution(eid);
-    return !def || !next.weapons.includes(def.weaponId);
-  });
-  if (
-    !run.reward.evolutionClaimed &&
-    (invalidatedEvo || (run.reward.nodeKind === 'elite' && currentEvos.length < 3))
-  ) {
-    return withRng(
-      { ...next, reward: { ...run.reward, weaponClaimed: true } },
-      rng => {
-        const refreshedEvos = rollEvolutionOptions(next, rng, 3);
-        return {
-          run: {
-            ...next,
-            reward: {
-              ...run.reward!,
-              weaponClaimed: true,
-              evolutionOptions: refreshedEvos,
-              evolutionClaimed: refreshedEvos.length === 0,
+  if (!run.reward.evolutionClaimed) {
+    const existingEvos = run.reward.evolutionOptions ?? [];
+    const stillValidEvos = existingEvos.filter(id => {
+      const def = getWeaponEvolution(id);
+      return Boolean(def && next.weapons.includes(def.weaponId) && !(next.unlockedEvolutions ?? []).includes(id));
+    });
+    const hadOrphaned = stillValidEvos.length < existingEvos.length;
+    if (hadOrphaned || (run.reward.nodeKind === 'elite' && existingEvos.length < 3)) {
+      return withRng(
+        { ...next, reward: { ...run.reward, weaponClaimed: true } },
+        rng => {
+          const freshPool = rollEvolutionOptions(next, rng, 3);
+          const merged = hadOrphaned
+            ? [
+                ...stillValidEvos,
+                ...freshPool.filter(id => !stillValidEvos.includes(id)),
+              ].slice(0, 3)
+            : freshPool;
+          return {
+            run: {
+              ...next,
+              reward: {
+                ...run.reward!,
+                weaponClaimed: true,
+                evolutionOptions: merged,
+                evolutionClaimed: merged.length === 0,
+              },
             },
-          },
-        };
-      }
-    );
+          };
+        }
+      );
+    }
   }
   return { ...next, reward: { ...run.reward, weaponClaimed: true } };
 };
@@ -1512,11 +1526,17 @@ export const reconcileShopOffersWithRun = (run: SpireRun): SpireRun => {
       const nextLv = Math.min(MAX_WEAPON_LEVEL, Math.max(w.level, heldLv + 1));
       return nextLv === w.level ? w : { ...w, level: nextLv };
     }
-    if (w.level > 1) {
+    if (
+      w.level > 1 &&
+      (w.isUpgradeOffer === true ||
+        (w.isUpgradeOffer === undefined &&
+          w.price < standaloneWeaponShopPrice(w.weaponId, w.level, priceScale, w.onSale)))
+    ) {
       return {
         ...w,
         level: 1,
         locked: false,
+        isUpgradeOffer: false,
         price: standaloneWeaponShopPrice(w.weaponId, 1, priceScale, w.onSale),
       };
     }
@@ -1563,6 +1583,7 @@ export const shopBuyWeapon = (run: SpireRun, index: number, replaceWeaponId?: st
             ...w,
             level: 1,
             locked: false,
+            isUpgradeOffer: false,
             price: standaloneWeaponShopPrice(w.weaponId, 1, priceScale, w.onSale),
           };
         }
@@ -1611,6 +1632,8 @@ export const shopToggleLock = (
   if (kind === 'weapon') {
     const item = shop.weapons[index];
     if (!item || item.sold) return run;
+    const heldLv = run.weaponLevels[item.weaponId];
+    if (!item.locked && heldLv !== undefined && heldLv >= MAX_WEAPON_LEVEL) return run;
     if (!item.locked && lockedCount >= MAX_SHOP_LOCKS) return run;
     return {
       ...run,
@@ -1662,6 +1685,7 @@ export const shopSellWeapon = (run: SpireRun, weaponId: string): SpireRun => {
               ...w,
               level: 1,
               locked: false,
+              isUpgradeOffer: false,
               price: standaloneWeaponShopPrice(w.weaponId, 1, priceScale, w.onSale),
             }
           : w
@@ -1883,6 +1907,7 @@ export const chooseEventOption = (run: SpireRun, optionId: string): SpireRun => 
   if (!opt) return run;
   if (opt.minCoins && run.coins < opt.minCoins) return run;
   if (opt.minHearts && run.hearts < opt.minHearts) return run;
+  if (opt.needsWeapon && run.weapons.length === 0) return run;
 
   return withRng(run, rng => {
     let next: SpireRun = {
@@ -2374,16 +2399,40 @@ export const resolveEventPendingSkill = (run: SpireRun, nodeId: string): SpireRu
 
 export const resolveEventPendingForge = (run: SpireRun, weaponId: string): SpireRun => {
   if (run.phase !== 'event' || !run.event?.pendingForge) return run;
+  const curLv = run.weaponLevels[weaponId];
+  if (curLv === undefined) return run;
   const delta = run.event.pendingForgeDelta ?? 2;
-  const next = upgradeSpireWeapon(run, weaponId, delta);
   const wName = getArmoryWeapon(weaponId)?.name ?? weaponId;
+  if (curLv >= MAX_WEAPON_LEVEL) {
+    const next = starforgeSpireWeapon(run, weaponId, delta);
+    const stacks = next.weaponStarforge?.[weaponId] ?? delta;
+    return {
+      ...next,
+      event: {
+        ...run.event,
+        pendingForge: undefined,
+        pendingForgeDelta: undefined,
+        outcomeText: `Starforged ${wName} to Mastery ★${stacks} (×${Math.round(Math.pow(1.25, stacks) * 100) / 100} scaling rate)!`,
+      },
+    };
+  }
+  const lvGain = Math.min(delta, MAX_WEAPON_LEVEL - curLv);
+  const overflow = delta - lvGain;
+  let next = upgradeSpireWeapon(run, weaponId, lvGain);
+  if (overflow > 0) {
+    next = starforgeSpireWeapon(next, weaponId, overflow);
+  }
+  const outcomeText =
+    overflow > 0
+      ? `Overclocked ${wName} to Level ${MAX_WEAPON_LEVEL} + Mastery ★${next.weaponStarforge?.[weaponId] ?? overflow}!`
+      : `${delta >= 2 ? 'Overclocked' : 'Tempered'} ${wName} to Level ${next.weaponLevels[weaponId]}!`;
   return {
     ...next,
     event: {
       ...run.event,
       pendingForge: undefined,
       pendingForgeDelta: undefined,
-      outcomeText: `${delta >= 2 ? 'Overclocked' : 'Tempered'} ${wName} to Level ${next.weaponLevels[weaponId]}!`,
+      outcomeText,
     },
   };
 };

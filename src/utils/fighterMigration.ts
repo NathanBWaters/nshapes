@@ -36,10 +36,12 @@ const LEGACY_FIGHTER_NAME_LOWER: Readonly<Record<string, CharacterName>> = Objec
  * Mimic Octopus, Storm Jellyfish, Snap Viper) case-insensitively to their
  * canonical replacements; leaves any other string unchanged.
  */
+const hasOwn = (obj: object, key: string): boolean => Object.prototype.hasOwnProperty.call(obj, key);
+
 export const normalizeFighterName = (name: string): string => {
-  if (name in LEGACY_FIGHTER_NAME_MAP) return LEGACY_FIGHTER_NAME_MAP[name];
+  if (hasOwn(LEGACY_FIGHTER_NAME_MAP, name)) return LEGACY_FIGHTER_NAME_MAP[name];
   const lower = name.trim().toLowerCase();
-  if (lower in LEGACY_FIGHTER_NAME_LOWER) return LEGACY_FIGHTER_NAME_LOWER[lower];
+  if (hasOwn(LEGACY_FIGHTER_NAME_LOWER, lower)) return LEGACY_FIGHTER_NAME_LOWER[lower];
   return name;
 };
 
@@ -52,9 +54,9 @@ export const migrateCharacterName = (
 /** True when a value is one of the retired legacy fighter names. */
 export const isLegacyFighterName = (name: unknown): boolean => {
   if (typeof name !== 'string') return false;
-  if (name in LEGACY_FIGHTER_NAME_MAP) return true;
+  if (hasOwn(LEGACY_FIGHTER_NAME_MAP, name)) return true;
   const lower = name.trim().toLowerCase();
-  return lower in LEGACY_FIGHTER_NAME_LOWER;
+  return hasOwn(LEGACY_FIGHTER_NAME_LOWER, lower);
 };
 
 /** Migrate a legacy skill-tree node ID (`'badger-0-1'` -> `'panda-0-1'`, `'pelican-1-2'` -> `'axolotl-1-2'`). */
@@ -150,8 +152,16 @@ export const migrateClaimedMapKeys = (
 
 /** Migrate `seenCoachMarks` keys such as `'passives_Badger'` -> `'passives_Panda'`. */
 export const migrateCoachMarkKey = (key: string): string => {
-  if (key === 'passives_Badger') return 'passives_Panda';
-  if (key === 'passives_Pelican') return 'passives_Axolotl';
+  if (key.startsWith('passives_')) {
+    const rawFighter = key.slice('passives_'.length);
+    if (hasOwn(LEGACY_FIGHTER_NAME_MAP, rawFighter)) {
+      return `passives_${LEGACY_FIGHTER_NAME_MAP[rawFighter]}`;
+    }
+    const lower = rawFighter.trim().toLowerCase();
+    if (hasOwn(LEGACY_FIGHTER_NAME_LOWER, lower)) {
+      return `passives_${LEGACY_FIGHTER_NAME_LOWER[lower]}`;
+    }
+  }
   return key;
 };
 

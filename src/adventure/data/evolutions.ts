@@ -37,6 +37,19 @@ export {
   isWeaponEvolutionId,
 };
 
+/** Canonical alias map for any legacy or draft per-weapon evolution slugs. */
+export const LEGACY_EVOLUTION_ID_MAP: Readonly<Record<string, string>> = {
+  'ice-block:glacial-refill': 'ice-block:glacier-clock',
+  'ice-block:steam-shatter': 'ice-block:cryo-prism',
+  'ice-block:frozen-echo-bank': 'ice-block:absolute-zero',
+  'greedy-chest:gilded-expansion': 'greedy-chest:treasure-hunt',
+  'greedy-chest:wipe-treasure': 'greedy-chest:kings-vault',
+};
+
+/** Resolve any legacy/draft evolution slug to its canonical ID (prototype-safe). */
+export const normalizeLegacyEvolutionId = (id: string): string =>
+  Object.prototype.hasOwnProperty.call(LEGACY_EVOLUTION_ID_MAP, id) ? LEGACY_EVOLUTION_ID_MAP[id] : id;
+
 /**
  * Resolve the active evolution definition for `weaponId` given an equipped map and
  * optional unlocked list. In Adventure Mode, only unlocked evolutions may arm;
@@ -54,7 +67,10 @@ export const resolvedEquippedEvolution = (
     def.weaponId === weaponId &&
     (!unlockedSet || (opts?.allowExplicitWhenEmptyUnlocked && unlockedSet.size === 0) || unlockedSet.has(def.id));
 
-  const pickedId = equipped?.[weaponId];
+  const pickedId =
+    equipped && Object.prototype.hasOwnProperty.call(equipped, weaponId)
+      ? equipped[weaponId]
+      : undefined;
   if (pickedId) {
     const picked = WEAPON_EVOLUTION_MAP.get(pickedId);
     if (isAllowed(picked)) return picked;

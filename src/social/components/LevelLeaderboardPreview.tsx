@@ -90,6 +90,7 @@ const LevelLeaderboardPreview: React.FC<LevelLeaderboardPreviewProps> = ({
   useEffect(() => {
     if (!expanded) return;
     let cancelled = false;
+    setEntries([]);
     setLoading(true);
     setOffline(false);
 
@@ -315,7 +316,7 @@ const LevelLeaderboardPreview: React.FC<LevelLeaderboardPreviewProps> = ({
                     style={[st.miniBtn, st.miniBtnGold]}
                     activeOpacity={0.85}
                     accessibilityRole="button"
-                    accessibilityLabel={`Challenge ${entry.displayName}`}
+                    accessibilityLabel={`Challenge ${safeName}`}
                   >
                     <Icon name="lorc/crossed-swords" size={12} color={INK} noShadow />
                   </TouchableOpacity>

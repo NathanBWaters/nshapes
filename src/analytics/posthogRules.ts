@@ -307,7 +307,10 @@ export const filterFightEvents = (
 
   // Pass 1: Separate `fight_ended` (deduping by fight_id) and retrospective `fight_rated`
   const byFightId = new Map<string, ValidatedFightRecord>();
-  const lateRatings = new Map<string, { timestampMs: number; funRating: 'up' | 'down'; funTags: string[] }>();
+  const lateRatings = new Map<
+    string,
+    { timestampMs: number; funRating: 'up' | 'down'; funTags: string[]; hasExplicitTags: boolean }
+  >();
 
   for (let i = 0; i < rawEvents.length; i++) {
     const raw = rawEvents[i];
@@ -327,11 +330,18 @@ export const filterFightEvents = (
 
     if (eventName === 'fight_rated') {
       const fid = typeof p.fight_id === 'string' ? p.fight_id : typeof p.fightId === 'string' ? p.fightId : null;
-      const rating = p.fun_rating === 'up' || p.fun_rating === 'down' ? p.fun_rating : null;
+      const rawRating = p.fun_rating ?? p.funRating;
+      const rating = rawRating === 'up' || rawRating === 'down' ? rawRating : null;
       if (fid && rating) {
+        const hasExplicitTags = p.fun_tags !== undefined || p.funTags !== undefined;
         const prev = lateRatings.get(fid);
         if (!prev || timestampMs >= prev.timestampMs) {
-          lateRatings.set(fid, { timestampMs, funRating: rating, funTags: asStringArray(p.fun_tags) });
+          lateRatings.set(fid, {
+            timestampMs,
+            funRating: rating,
+            funTags: asStringArray(p.fun_tags ?? p.funTags),
+            hasExplicitTags,
+          });
         }
       }
       continue;
@@ -366,7 +376,7 @@ export const filterFightEvents = (
           : typeof p.appVersion === 'string'
             ? p.appVersion
             : null;
-    const appVersion = rawVersion && semverToNumeric(rawVersion) !== null ? rawVersion.replace(/^v/, '').trim() : null;
+    const appVersion = rawVersion && semverToNumeric(rawVersion) !== null ? rawVersion.trim().replace(/^v/, '') : null;
     const era = getEraForVersion(appVersion, eras);
 
     const env = typeof p.env === 'string' && p.env.trim() !== '' ? p.env.trim().toLowerCase() : 'unknown';
@@ -468,7 +478,7 @@ export const filterFightEvents = (
     const rec = byFightId.get(fid);
     if (!rec) continue;
     rec.funRating = rating.funRating;
-    if (rating.funTags.length > 0) rec.funTags = rating.funTags;
+    if (rating.hasExplicitTags || rating.funTags.length > 0) rec.funTags = rating.funTags;
     audit.ratedFolds += 1;
   }
 

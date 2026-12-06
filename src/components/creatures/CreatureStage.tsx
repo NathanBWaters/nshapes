@@ -172,44 +172,106 @@ export const CreatureStage: React.FC<CreatureStageProps> = ({
 
       {shadow && (
         <>
-          {/* Soft directional outer penumbra shifted slightly right away from upper-left light */}
-          <Animated.View
-            pointerEvents="none"
-            testID={`${shadow.testID}-penumbra`}
-            style={[
-              styles.groundShadow,
-              webWillChange,
-              {
-                width: outerShadowWidth,
-                height: outerShadowHeight,
-                borderRadius: outerShadowHeight,
-                bottom: Math.max(1, Math.round(size * 0.048)),
-                marginLeft: Math.round(size * 0.03),
-                backgroundColor: tierCfg.haloAlpha,
-              },
-              shadow.penumbraStyle ?? shadow.style,
-              hasDirectCoupling && penumbraLiftStyle,
-            ]}
-          />
+          {/* Soft directional outer penumbra shifted slightly right away from upper-left light.
+              When direct lift coupling is active, nest the lift layer so `shadow.style` transform/opacity
+              and `penumbraLiftStyle` compose instead of overwriting each other. */}
+          {hasDirectCoupling ? (
+            <Animated.View
+              pointerEvents="none"
+              testID={`${shadow.testID}-penumbra`}
+              style={[
+                styles.groundShadow,
+                webWillChange,
+                {
+                  width: outerShadowWidth,
+                  height: outerShadowHeight,
+                  borderRadius: outerShadowHeight,
+                  bottom: Math.max(1, Math.round(size * 0.048)),
+                  marginLeft: Math.round(size * 0.03),
+                },
+                shadow.penumbraStyle ?? shadow.style,
+              ]}
+            >
+              <Animated.View
+                pointerEvents="none"
+                style={[
+                  StyleSheet.absoluteFill,
+                  {
+                    borderRadius: outerShadowHeight,
+                    backgroundColor: tierCfg.haloAlpha,
+                  },
+                  penumbraLiftStyle,
+                ]}
+              />
+            </Animated.View>
+          ) : (
+            <Animated.View
+              pointerEvents="none"
+              testID={`${shadow.testID}-penumbra`}
+              style={[
+                styles.groundShadow,
+                webWillChange,
+                {
+                  width: outerShadowWidth,
+                  height: outerShadowHeight,
+                  borderRadius: outerShadowHeight,
+                  bottom: Math.max(1, Math.round(size * 0.048)),
+                  marginLeft: Math.round(size * 0.03),
+                  backgroundColor: tierCfg.haloAlpha,
+                },
+                shadow.penumbraStyle ?? shadow.style,
+              ]}
+            />
+          )}
           {/* Crisp core contact shadow anchoring paws/feet to the ground plane */}
-          <Animated.View
-            pointerEvents="none"
-            testID={shadow.testID}
-            style={[
-              styles.groundShadow,
-              webWillChange,
-              {
-                width: shadowWidth,
-                height: shadowHeight,
-                borderRadius: shadowHeight,
-                bottom: Math.max(2, Math.round(size * 0.062)),
-                marginLeft: Math.round(size * 0.018),
-                backgroundColor: tierCfg.coreAlpha,
-              },
-              shadow.style,
-              hasDirectCoupling && coreLiftStyle,
-            ]}
-          />
+          {hasDirectCoupling ? (
+            <Animated.View
+              pointerEvents="none"
+              testID={shadow.testID}
+              style={[
+                styles.groundShadow,
+                webWillChange,
+                {
+                  width: shadowWidth,
+                  height: shadowHeight,
+                  borderRadius: shadowHeight,
+                  bottom: Math.max(2, Math.round(size * 0.062)),
+                  marginLeft: Math.round(size * 0.018),
+                },
+                shadow.style,
+              ]}
+            >
+              <Animated.View
+                pointerEvents="none"
+                style={[
+                  StyleSheet.absoluteFill,
+                  {
+                    borderRadius: shadowHeight,
+                    backgroundColor: tierCfg.coreAlpha,
+                  },
+                  coreLiftStyle,
+                ]}
+              />
+            </Animated.View>
+          ) : (
+            <Animated.View
+              pointerEvents="none"
+              testID={shadow.testID}
+              style={[
+                styles.groundShadow,
+                webWillChange,
+                {
+                  width: shadowWidth,
+                  height: shadowHeight,
+                  borderRadius: shadowHeight,
+                  bottom: Math.max(2, Math.round(size * 0.062)),
+                  marginLeft: Math.round(size * 0.018),
+                  backgroundColor: tierCfg.coreAlpha,
+                },
+                shadow.style,
+              ]}
+            />
+          )}
         </>
       )}
 

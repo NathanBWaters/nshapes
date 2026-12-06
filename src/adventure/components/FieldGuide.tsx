@@ -146,9 +146,11 @@ const FieldGuide: React.FC<Props> = ({ save, onClose, onReplayWalkthrough, onJum
   }
   const known = entries.filter(e => e.known).length;
   const totalEvoCount = WEAPON_EVOLUTIONS.length;
-  const unlockedEvoCount = unlockedEvoSet.size;
+  const unlockedEvoCount = WEAPON_EVOLUTIONS.filter(d => unlockedEvoSet.has(d.id)).length;
   const lockedEvoCount = Math.max(0, totalEvoCount - unlockedEvoCount);
-  const discoveredEvoCount = discoveredEvoSet.size;
+  const discoveredEvoCount = WEAPON_EVOLUTIONS.filter(
+    d => unlockedEvoSet.has(d.id) && discoveredEvoSet.has(d.id)
+  ).length;
   const galleryFoes = collectGalleryFoes(save);
   const discoveredCritters = save.unlockedFighters.length + galleryFoes.filter(f => f.defeated).length;
   const totalCritters = FIGHTERS.length + galleryFoes.length;

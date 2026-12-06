@@ -159,6 +159,7 @@ const Lesson: React.FC<LessonProps> = ({ steps, speaker = 'Orange Tabby', onDone
   const [i, setI] = useState(0);
   const [answer, setAnswer] = useState<boolean | null>(null);
   const stepDirRef = useRef<1 | -1>(1);
+  const doneFiredRef = useRef(false);
   const lastStepsRef = useRef<LessonStep[] | null>(steps);
   if (steps) lastStepsRef.current = steps;
 
@@ -177,6 +178,7 @@ const Lesson: React.FC<LessonProps> = ({ steps, speaker = 'Orange Tabby', onDone
 
   useEffect(() => {
     if (!steps) return;
+    doneFiredRef.current = false;
     stepDirRef.current = 1;
     setI(0);
     setAnswer(null);
@@ -226,32 +228,42 @@ const Lesson: React.FC<LessonProps> = ({ steps, speaker = 'Orange Tabby', onDone
     [step, correctAnswer]
   );
 
+  const finishOnce = useCallback(() => {
+    if (doneFiredRef.current || closing) return;
+    doneFiredRef.current = true;
+    onDone();
+  }, [closing, onDone]);
+
   const last = Boolean(activeSteps && i === activeSteps.length - 1);
   const next = useCallback(() => {
+    if (closing || doneFiredRef.current) return;
     sfx('click');
-    if (last) onDone();
+    if (last) finishOnce();
     else {
       stepDirRef.current = 1;
       setAnswer(null);
       setI(cur => cur + 1);
     }
-  }, [last, onDone]);
+  }, [closing, last, finishOnce]);
 
   const back = useCallback(() => {
+    if (closing || doneFiredRef.current) return;
     sfx('back');
     stepDirRef.current = -1;
     setAnswer(null);
     setI(cur => Math.max(0, cur - 1));
-  }, []);
+  }, [closing]);
 
   const skipAll = useCallback(() => {
+    if (closing || doneFiredRef.current) return;
     sfx('click');
-    onDone();
-  }, [onDone]);
+    finishOnce();
+  }, [closing, finishOnce]);
 
   useEffect(() => {
-    if (!steps || !step || Platform.OS !== 'web' || typeof window === 'undefined') return;
+    if (!steps || !step || closing || Platform.OS !== 'web' || typeof window === 'undefined') return;
     const onKeyDown = (e: KeyboardEvent) => {
+      if (e.repeat) return;
       if (e.key === 'Escape') {
         e.preventDefault();
         skipAll();
@@ -262,7 +274,7 @@ const Lesson: React.FC<LessonProps> = ({ steps, speaker = 'Orange Tabby', onDone
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [steps, step, answer, next, skipAll]);
+  }, [steps, step, closing, answer, next, skipAll]);
 
   if (!rendered || !activeSteps || !step) return null;
 

@@ -100,7 +100,7 @@ const PrismPlayScreen: React.FC<PrismPlayScreenProps> = ({
   const [deckModalTab, setDeckModalTab] = useState<'deck' | 'hands' | null>(null);
   const [activeSpellIndex, setActiveSpellIndex] = useState<number | null>(null);
   const [pendingSpellCardId, setPendingSpellCardId] = useState<string | null>(null);
-  const [dismissedToast, setDismissedToast] = useState<string | null>(null);
+  const [dismissedToastRun, setDismissedToastRun] = useState<PrismRun | null>(null);
 
   // Clear spell targeting if spell slot vanished or board changed out from under it
   const safeSpellIndex =
@@ -115,13 +115,6 @@ const PrismPlayScreen: React.FC<PrismPlayScreenProps> = ({
     if (!pendingSpellCardId || !activeSpellDef?.supportsValueChoice) return null;
     return run.board.find(c => c.id === pendingSpellCardId) ?? null;
   }, [pendingSpellCardId, activeSpellDef, run.board]);
-
-  // Reset dismissed toast whenever run produces a fresh toast string
-  useEffect(() => {
-    if (run.lastToast !== dismissedToast) {
-      setDismissedToast(null);
-    }
-  }, [run.lastToast, dismissedToast]);
 
   const preview = useMemo(() => previewSelection(run), [run]);
 
@@ -184,9 +177,12 @@ const PrismPlayScreen: React.FC<PrismPlayScreenProps> = ({
     (value: PrismColor | PrismShape | PrismNumber) => {
       if (safeSpellIndex === null || !pendingSpellCardId) return;
       const next = castSpell(run, safeSpellIndex, pendingSpellCardId, value);
-      playPrismSfx('spell');
-      setActiveSpellIndex(null);
-      setPendingSpellCardId(null);
+      const succeeded = next.stats.spellsUsed > run.stats.spellsUsed;
+      playPrismSfx(succeeded ? 'spell' : 'invalid');
+      if (succeeded) {
+        setActiveSpellIndex(null);
+        setPendingSpellCardId(null);
+      }
       onDispatch(next);
     },
     [run, safeSpellIndex, pendingSpellCardId, onDispatch]
@@ -205,9 +201,12 @@ const PrismPlayScreen: React.FC<PrismPlayScreenProps> = ({
           return;
         }
         const next = castSpell(run, safeSpellIndex, card.id);
-        playPrismSfx('spell');
-        setActiveSpellIndex(null);
-        setPendingSpellCardId(null);
+        const succeeded = next.stats.spellsUsed > run.stats.spellsUsed;
+        playPrismSfx(succeeded ? 'spell' : 'invalid');
+        if (succeeded) {
+          setActiveSpellIndex(null);
+          setPendingSpellCardId(null);
+        }
         onDispatch(next);
         return;
       }
@@ -380,7 +379,7 @@ const PrismPlayScreen: React.FC<PrismPlayScreenProps> = ({
   const canClear = isInteractive && (run.selectedIndices.length > 0 || safeSpellIndex !== null);
 
   const visibleToast =
-    run.lastToast && run.lastToast !== dismissedToast ? run.lastToast : null;
+    run.lastToast && dismissedToastRun !== run ? run.lastToast : null;
 
   const cols = Math.max(1, run.boardCols || 3);
   const rows: number[][] = [];
@@ -716,7 +715,7 @@ const PrismPlayScreen: React.FC<PrismPlayScreenProps> = ({
       <TouchableOpacity
         testID="prism-toast"
         activeOpacity={0.9}
-        onPress={() => setDismissedToast(visibleToast)}
+        onPress={() => setDismissedToastRun(run)}
         style={styles.toastBanner}
       >
         <Icon name="delapouite/sparkles" size={14} color={PRISM_THEME.gold} noShadow />

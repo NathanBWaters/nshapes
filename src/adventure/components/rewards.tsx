@@ -83,7 +83,18 @@ export const describeUnlockable = (u: Unlockable): UnlockableDisplay => {
       const parentWeapon = evo ? getArmoryWeapon(evo.weaponId) : undefined;
       const name = evo?.name ?? 'Evolution';
       const lifecycle = evo ? resolveEvolutionLifecycle(evo) : 'permanent';
-      const kindWord = lifecycle === 'one_shot' ? 'one-shot evolution' : 'permanent evolution';
+      const sec = evo ? Math.round(evo.durationMs / 1000) : 18;
+      const tease = parentWeapon
+        ? lifecycle === 'permanent'
+          ? `A permanent evolution awakens for ${parentWeapon.name}!`
+          : lifecycle === 'one_shot'
+            ? `A one-shot finisher evolution awakens for ${parentWeapon.name}!`
+            : `A ${sec}s timed evolution awakens for ${parentWeapon.name}!`
+        : lifecycle === 'permanent'
+          ? 'A permanent weapon evolution is ready to awaken!'
+          : lifecycle === 'one_shot'
+            ? 'A one-shot weapon evolution is ready to awaken!'
+            : 'A timed weapon evolution is ready to awaken!';
       return {
         kind: u.kind,
         name,
@@ -92,9 +103,7 @@ export const describeUnlockable = (u: Unlockable): UnlockableDisplay => {
         bountySecret: parentWeapon ? `${parentWeapon.name} Evo: ${name}` : `Evo: ${name}`,
         icon: evo?.icon ?? 'lorc/crystal-shine',
         headline: 'New evolution unlocked!',
-        tease: parentWeapon
-          ? `A ${kindWord} awakens for ${parentWeapon.name}!`
-          : `A ${kindWord} is ready to awaken!`,
+        tease,
         badge: parentWeapon ? `${parentWeapon.name.toUpperCase()} EVOLUTION` : 'WEAPON EVOLUTION',
         accent: evo?.accent ?? '#7C3AED',
         evolutionWeapon: parentWeapon,

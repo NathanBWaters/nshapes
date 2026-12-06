@@ -99,6 +99,8 @@ const FriendRescueModal: React.FC<Props> = ({ keyDef, save, onRescue, onUseFight
   const [selected, setSelected] = useState<CharacterName | null>(null);
   const [cagedList, setCagedList] = useState<FighterDef[]>([]);
   const [totalLockedCount, setTotalLockedCount] = useState(0);
+  const rescuedRef = useRef(false);
+  const closeFiredRef = useRef(false);
   const lastKeyDefRef = useRef<MapKeyDef | null>(keyDef);
   if (keyDef) lastKeyDefRef.current = keyDef;
 
@@ -106,6 +108,8 @@ const FriendRescueModal: React.FC<Props> = ({ keyDef, save, onRescue, onUseFight
   const openKeyId = keyDef?.id ?? null;
   useEffect(() => {
     if (!openKeyId) return;
+    rescuedRef.current = false;
+    closeFiredRef.current = false;
     const orderedLocked = sortLockedFightersByComplexity(lockedFighters(save));
     const offered = orderedLocked.slice(0, RESCUE_OFFER_LIMIT);
     setTotalLockedCount(orderedLocked.length);
@@ -125,6 +129,8 @@ const FriendRescueModal: React.FC<Props> = ({ keyDef, save, onRescue, onUseFight
   // Clear local snapshot once exit transition finishes unmounting
   useEffect(() => {
     if (!rendered && !openKeyId) {
+      rescuedRef.current = false;
+      closeFiredRef.current = false;
       setRescued(null);
       setSelected(null);
       setCagedList([]);
@@ -140,14 +146,22 @@ const FriendRescueModal: React.FC<Props> = ({ keyDef, save, onRescue, onUseFight
   const chosenFighter = selected ? getFighter(selected) : cagedList[0];
 
   const handleConfirmRescue = () => {
-    if (!chosenFighter || closing) return;
+    if (!chosenFighter || closing || rescuedRef.current) return;
+    rescuedRef.current = true;
     sfx('confirm');
     onRescue(activeKeyDef.id, chosenFighter.name);
     setRescued(chosenFighter.name);
   };
 
+  const handleCloseOnce = (deferred: boolean, afterAction?: () => void) => {
+    if (closing || closeFiredRef.current) return;
+    closeFiredRef.current = true;
+    afterAction?.();
+    onClose(deferred);
+  };
+
   return (
-    <MotionModal visible={rendered} interactive={!closing} transparent onRequestClose={() => onClose(!rescued)}>
+    <MotionModal visible={rendered} interactive={!closing} transparent onRequestClose={() => handleCloseOnce(!rescued)}>
       <View
         testID="friend-rescue-modal"
         pointerEvents={closing ? 'none' : 'auto'}
@@ -165,13 +179,13 @@ const FriendRescueModal: React.FC<Props> = ({ keyDef, save, onRescue, onUseFight
                 location={activeKeyDef.location}
                 reduced={reduced}
                 onUse={() => {
-                  sfx('confirm');
-                  onUseFighter(rescued);
-                  onClose(false);
+                  handleCloseOnce(false, () => {
+                    sfx('confirm');
+                    onUseFighter(rescued);
+                  });
                 }}
                 onKeep={() => {
-                  sfx('click');
-                  onClose(false);
+                  handleCloseOnce(false, () => sfx('click'));
                 }}
               />
             ) : (
@@ -187,8 +201,7 @@ const FriendRescueModal: React.FC<Props> = ({ keyDef, save, onRescue, onUseFight
                 }}
                 onConfirm={handleConfirmRescue}
                 onLater={() => {
-                  sfx('click');
-                  onClose(true);
+                  handleCloseOnce(true, () => sfx('click'));
                 }}
               />
             )}
@@ -509,7 +522,12 @@ const RescueCelebration: React.FC<{
       d1O.value = withDelay(OVERLAP.uiContentMs, withTiming(1, { duration: fadeDur, easing: EASE.ui, ...STAYS }), STAYS.reduceMotion);
       d2O.value = withDelay(OVERLAP.tertiaryMs, withTiming(1, { duration: fadeDur, easing: EASE.ui, ...STAYS }), STAYS.reduceMotion);
       band.cue('friendRescued');
-      return;
+      return () => {
+        cancelAnimation(heroO);
+        cancelAnimation(d0O);
+        cancelAnimation(d1O);
+        cancelAnimation(d2O);
+      };
     }
 
     // 1. Key glides along a subtle curved arc up into brass padlock (0 → KEY_SLIDE_MS)

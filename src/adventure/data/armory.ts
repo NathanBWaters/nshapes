@@ -87,13 +87,16 @@ export const understudyOf = (understudy: Weapon, leftId: string | undefined, bui
 };
 
 /** The weapons these charm ids bring into a fight, in slot order (an Understudy copies the charm to its left). */
-export const charmWeapons = (ids: readonly string[], builds?: WeaponBuilds): Weapon[] =>
-  ids
-    .map((id, i) => {
-      const w = getArmoryWeapon(id, builds);
-      return w && id === UNDERSTUDY_ID ? understudyOf(w, ids[i - 1], builds) : w;
-    })
-    .filter((w): w is Weapon => !!w);
+export const charmWeapons = (ids: readonly string[], builds?: WeaponBuilds): Weapon[] => {
+  const out: Weapon[] = [];
+  for (const id of ids) {
+    const w = getArmoryWeapon(id, builds);
+    if (!w) continue;
+    const leftId = out.length > 0 ? out[out.length - 1].id : undefined;
+    out.push(id === UNDERSTUDY_ID ? understudyOf(w, leftId, builds) : w);
+  }
+  return out;
+};
 
 /**
  * Extra right-neighbor weapon copies synthesized while `understudy:dress-rehearsal`
@@ -127,8 +130,8 @@ export const weaponRuleSource = (w: Weapon): RuleSource => {
  * removed. Current ids map to themselves at tier 0.
  */
 export const resolveLegacyWeapon = (id: string): { id: string; tier: number } | null => {
-  if (id in LEGACY_WEAPON_IDS) return LEGACY_WEAPON_IDS[id];
-  if (id in LEGACY_ADVENTURE_WEAPON_IDS) return LEGACY_ADVENTURE_WEAPON_IDS[id];
+  if (Object.prototype.hasOwnProperty.call(LEGACY_WEAPON_IDS, id)) return LEGACY_WEAPON_IDS[id];
+  if (Object.prototype.hasOwnProperty.call(LEGACY_ADVENTURE_WEAPON_IDS, id)) return LEGACY_ADVENTURE_WEAPON_IDS[id];
   return { id, tier: 0 };
 };
 

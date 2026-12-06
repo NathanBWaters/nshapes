@@ -42,6 +42,7 @@ import {
 import type { CharacterName, Weapon } from '@/types';
 import { band, sfx } from '@/audio';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
+import { FightEffectsStorage } from '@/utils/fxSettingsStorage';
 import { useItemFeedback } from '@/feedback/FeedbackContext';
 import type { AdventureSave, LevelDef, SynergyAttrId, UpgradeDef } from '../types';
 import { BOUNTIES, isBountyUnlocked } from '../data/bounties';
@@ -257,7 +258,11 @@ const Camp: React.FC<Props> = ({
   /** Frozen belt snapshot so inspecting or equipping never shuffles tiles out from under you */
   const [sortAnchorCharms, setSortAnchorCharms] = useState<string[]>(() => equippedCharms(save));
   const [selectedSlot, setSelectedSlot] = useState<number | null>(null);
-  const [autoUndo, setAutoUndo] = useState<{ prevSave: AdventureSave; summary: string } | null>(null);
+  const [autoUndo, setAutoUndo] = useState<{
+    prevCharms: readonly string[];
+    prevEquippedEvolutions: Record<string, string>;
+    summary: string;
+  } | null>(null);
   const [presets, setPresets] = useState<(LoadoutPreset | null)[]>(() => loadLoadoutPresets());
   const [presetNotice, setPresetNotice] = useState<string | null>(null);
   const [armoryTray, setArmoryTray] = useState<'presets' | 'filter' | 'search' | null>(null);
@@ -518,6 +523,7 @@ const Camp: React.FC<Props> = ({
     }
     setSlotsFullNote(null);
     setSelectedSlot(null);
+    setAutoUndo(null);
     onChange(toggleCharm(save, weaponId));
   };
 
@@ -534,6 +540,7 @@ const Camp: React.FC<Props> = ({
     setSlotsFullNote(null);
     setSelectedSlot(slotIdx);
     setArmoryFocus(newWeaponId);
+    setAutoUndo(null);
     onChange({ ...save, charms: nextCharms });
   };
 
@@ -541,6 +548,7 @@ const Camp: React.FC<Props> = ({
     (from: number, to: number) => {
       if (to < 0 || to >= charms.length || from === to) return;
       sfx('click');
+      setAutoUndo(null);
       onChange(reorderCharmSlots(save, from, to));
       setSelectedSlot(to);
     },
@@ -565,10 +573,11 @@ const Camp: React.FC<Props> = ({
   );
 
   const handleAutoEquip = () => {
-    const prevSave = save;
+    const prevCharms = [...charms];
+    const prevEquippedEvolutions = { ...(save.equippedEvolutions ?? {}) };
     const result = autoBuildLoadout(save, returnLevel);
     sfx('confirm');
-    setAutoUndo({ prevSave, summary: result.summary });
+    setAutoUndo({ prevCharms, prevEquippedEvolutions, summary: result.summary });
     setSelectedSlot(null);
     refreshSortOrder(result.save.charms);
     onChange(result.save);
@@ -588,6 +597,7 @@ const Camp: React.FC<Props> = ({
       return;
     }
     sfx('confirm');
+    setAutoUndo(null);
     const nextSave = applyLoadoutPreset(save, p);
     refreshSortOrder(nextSave.charms);
     onChange(nextSave);
@@ -1548,16 +1558,15 @@ const Camp: React.FC<Props> = ({
                       testID="camp-armory-search-toggle"
                       onPress={() => {
                         sfx('click');
-                        setArmoryTray(cur => {
-                          if (cur === 'search') {
-                            if (searchQuery.length > 0) {
-                              setSearchQuery('');
-                              refreshSortOrder();
-                            }
-                            return null;
+                        if (armoryTray === 'search') {
+                          if (searchQuery.length > 0) {
+                            setSearchQuery('');
+                            refreshSortOrder();
                           }
-                          return 'search';
-                        });
+                          setArmoryTray(null);
+                        } else {
+                          setArmoryTray('search');
+                        }
                       }}
                       hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
                       style={[
@@ -1586,8 +1595,15 @@ const Camp: React.FC<Props> = ({
                       testID="camp-auto-equip-undo"
                       onPress={() => {
                         sfx('back');
-                        refreshSortOrder(autoUndo.prevSave.charms);
-                        onChange(autoUndo.prevSave);
+                        const restoredCharms = autoUndo.prevCharms
+                          .filter(id => save.armory.includes(id))
+                          .slice(0, slots);
+                        refreshSortOrder(restoredCharms);
+                        onChange({
+                          ...save,
+                          charms: restoredCharms,
+                          equippedEvolutions: { ...autoUndo.prevEquippedEvolutions },
+                        });
                         setAutoUndo(null);
                       }}
                       style={st.undoBtn}
@@ -1853,7 +1869,10 @@ const Camp: React.FC<Props> = ({
                   onPressSynergyTag={save.armory.length >= 6 ? handlePressSynergyTag : undefined}
                   evolutionLabTier={save.upgrades.evolution_lab ?? 0}
                   saveContext={save}
-                  onSelectEvolution={(weaponId, evoId) => onChange(equipWeaponEvolution(save, weaponId, evoId))}
+                  onSelectEvolution={(weaponId, evoId) => {
+                    setAutoUndo(null);
+                    onChange(equipWeaponEvolution(save, weaponId, evoId));
+                  }}
                   onJumpToBounty={
                     save.bountiesUnlocked
                       ? bountyId => {
@@ -1890,7 +1909,11 @@ const Camp: React.FC<Props> = ({
         onClose={() => setSettingsOpen(false)}
         showReset={false}
         effectsOn={save.effectsOn}
-        onToggleEffects={() => onChange({ ...save, effectsOn: !save.effectsOn })}
+        onToggleEffects={() => {
+          const next = !save.effectsOn;
+          FightEffectsStorage.set(next);
+          onChange({ ...save, effectsOn: next });
+        }}
         onMusicChange={enabled => {
           if (save.musicOn !== enabled) onChange({ ...save, musicOn: enabled });
         }}

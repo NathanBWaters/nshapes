@@ -9,7 +9,7 @@ import type { AttributeName, Card, Shape } from '@/types';
 import { ATTRIBUTE_VALUES } from '@/utils/gameUtils';
 import { getAdjacentIndices } from '@/utils/weaponEffects';
 import { comboWindowFor, getScalingPassive } from '../data/passives';
-import type { FightLogMathItem, PassiveId, PassiveState, ScalingPassiveId } from '../types';
+import type { FightLogMathItem, PassiveId, PassiveState, RunState, ScalingPassiveId } from '../types';
 import { BASE_RULES } from '../data/rules';
 import {
   addCoins,
@@ -31,7 +31,9 @@ import {
   isCardEmber,
   kindleEmberSlots,
   mods,
+  passiveTuningOf,
   powerCardBonusFor,
+  pruneSimplifiedAttributes,
   recycle,
   redeal,
   reflashVeiledShells,
@@ -629,7 +631,8 @@ export const chiselAllCairns = (d: Draft, amount: number, resetErosion = false):
 /** Cinder Drake: true when an Ember is currently in its White-Hot window. */
 export const isCardWhiteHotEmber = (c: Card, d: Pick<Draft, 'elapsedMs' | 'passives' | 'skillNodes' | 'weapons' | 'weaponEvolutions' | 'growth' | 'board' | 'blankEvolutionRules'>): boolean => {
   if (c.emberUntil !== undefined) {
-    const whMs = Math.max(1000, tuning(d as Draft, 'ember.whiteHotMs') || 2500);
+    const raw = '_mods' in d ? tuning(d as Draft, 'ember.whiteHotMs') : passiveTuningOf(d as RunState, 'ember.whiteHotMs');
+    const whMs = Math.max(1000, raw || 2500);
     return c.emberUntil - d.elapsedMs <= whMs;
   }
   return c.emberSetsLeft === 1;
@@ -891,11 +894,12 @@ export const endStorm = (d: Draft, opts: { backlash: boolean; silent?: boolean }
         if (toRemove.includes('background') && next.background !== 'white') {
           next = { ...next, background: 'white' };
         }
+        if (toRemove.includes('number') && next.number !== 1) {
+          next = { ...next, number: 1 };
+        }
         return next;
       });
-      if (d.simplified && toRemove.includes(d.simplified.attribute)) {
-        d.simplified = null;
-      }
+      pruneSimplifiedAttributes(d, toRemove);
       reflashVeiledShells(d, 1500);
     }
   }
@@ -1932,9 +1936,19 @@ export const evaluateNewPassivesOnSet = (d: Draft, inp: PassiveSetEvalInput): Pa
     const krakenThirdTrigger = !inp.auto && krakenActive && Boolean(thirdCard && (isCardSticky(thirdCard) || isCardHazard(thirdCard)));
 
     // Shell Cracker (b4-2) or Eight-Arm Encore: tapping a Sticky card 3rd cracks/breaks it immediately
+    const m = mods(d);
     if (!inp.auto && thirdCard && isCardSticky(thirdCard) && (tuning(d, 'mimic.focalInstaCrack') > 0 || krakenActive)) {
       const s3 = d.board.findIndex(b => b.id === thirdCard.id);
-      if (s3 >= 0) updateCards(d, [s3], c => ({ ...c, health: undefined, wasSticky: true }));
+      const snowHoloCrack = Boolean(m.stickyProtectsSnowball);
+      if (s3 >= 0) {
+        updateCards(d, [s3], c => ({
+          ...c,
+          health: undefined,
+          wasSticky: true,
+          ...(c.tar === 1 ? { tar: 2 as const } : {}),
+          ...(snowHoloCrack ? { holo: true } : {}),
+        }));
+      }
     }
 
     if (!inp.auto) {
@@ -1955,17 +1969,17 @@ export const evaluateNewPassivesOnSet = (d: Draft, inp: PassiveSetEvalInput): Pa
         }
       }
 
-      const m = mods(d);
       const bountySnap = d.gear.bounty;
       let focalFlatExtra = 0;
       for (const fc of focalCards) {
+        const liveFc = d.board.find(b => b.id === fc.id) ?? fc;
         if ((fc.bonusPoints ?? 0) > 0) focalFlatExtra += fc.bonusPoints! * focalScale;
-        if (fc.holo) {
+        if (liveFc.holo) {
           focalFlatExtra += (BASE_RULES.holoCardBonus ?? 4) * focalScale;
           holoMultExtra += (BASE_RULES.holoCardMult ?? 0.2) * focalScale;
         }
         if ((fc.bonusMoney ?? 0) > 0) bonusCoins += Math.round(fc.bonusMoney! * focalScale);
-        if ((fc.bounty ?? 0) > 0 && !isCardSticky(fc)) focalFlatExtra += fc.bounty! * focalScale;
+        if ((liveFc.bounty ?? 0) > 0 && !isCardSticky(liveFc)) focalFlatExtra += liveFc.bounty! * focalScale;
         if ((fc.chest ?? 0) > 0) focalFlatExtra += fc.chest! * focalScale;
         if (fc.magnet && (m.magnetDamage ?? 0) > 0) {
           focalFlatExtra += ((m.magnetDamage ?? 0) + (d.fightScaling?.magnetDamageBonus ?? 0)) * focalScale;

@@ -5,12 +5,14 @@
  */
 import type { CharacterName } from '@/types';
 import {
+  isLegacyFighterName,
   migrateCharacterName,
   migrateClaimedMapKeys,
   migrateCoachMarkList,
   migrateFighterList,
   migrateFighterNumberRecord,
   migrateSkillNodesRecord,
+  normalizeFighterName,
 } from '@/utils/fighterMigration';
 import type {
   AdventureSave,
@@ -178,14 +180,9 @@ const findNode = (id: string): SkillNode | undefined => NODES_BY_ID.get(id);
 export const availableStars = (save: AdventureSave, fighter: CharacterName): number =>
   totalStarsEarned(save) - fighterStarsSpent(save, fighter);
 
-/** Some unlocked fighter has a buyable skill node fitting within both available stars and ACTIVE_TREE_CAP. */
+/** Some unlocked fighter actually has a buyable skill node right now (within both available stars and ACTIVE_TREE_CAP). */
 export const hasUnspentStars = (save: AdventureSave): boolean =>
-  save.unlockedFighters.some(f => {
-    const spent = fighterStarsSpent(save, f);
-    const budget = Math.min(availableStars(save, f), Math.max(0, ACTIVE_TREE_CAP - spent));
-    if (budget <= 0) return false;
-    return skillTreeOf(f).some(n => nodeStatus(save, n.id) === 'buyable' && n.cost <= budget);
-  });
+  save.unlockedFighters.some(f => skillTreeOf(f).some(n => canBuyNode(save, n.id)));
 
 export const ownedNodes = (save: AdventureSave, fighter: CharacterName): string[] => save.skillNodes[fighter] ?? [];
 
@@ -250,7 +247,11 @@ export const nodeStatus = (save: AdventureSave, nodeId: string): NodeStatus => {
   return availableStars(save, node.fighter) >= node.cost ? 'buyable' : 'needsStars';
 };
 
-export const canBuyNode = (save: AdventureSave, nodeId: string): boolean => nodeStatus(save, nodeId) === 'buyable';
+export const canBuyNode = (save: AdventureSave, nodeId: string): boolean => {
+  if (nodeStatus(save, nodeId) !== 'buyable') return false;
+  const node = findNode(nodeId)!;
+  return fighterStarsSpent(save, node.fighter) + node.cost <= ACTIVE_TREE_CAP;
+};
 
 export const buyNode = (save: AdventureSave, nodeId: string): AdventureSave => {
   if (!canBuyNode(save, nodeId)) return save;
@@ -305,12 +306,15 @@ const normalizeSkillNodes = (save: AdventureSave): AdventureSave => {
   for (const [fighter, ids] of Object.entries(migrated)) {
     const owned = new Set(ids.filter(id => findNode(id)?.fighter === fighter));
     const connected = connectedFromRoots(owned);
-    const keep: string[] = [];
+    const afterExclusive: string[] = [];
     for (const id of owned) {
       if (!connected.has(id)) continue;
-      if (exclusiveConflictFor(keep, id)) continue;
-      keep.push(id);
+      if (exclusiveConflictFor(afterExclusive, id)) continue;
+      afterExclusive.push(id);
     }
+    // Re-check root connectivity after exclusive pruning so nodes that only connected via a pruned node are dropped
+    const stillConnected = connectedFromRoots(new Set(afterExclusive));
+    const keep = afterExclusive.filter(id => stillConnected.has(id));
     const spent = keep.reduce((sum, id) => sum + (findNode(id)?.cost ?? 0), 0);
     if (keep.length > 0 && spent <= totalStarsEarned(save)) skillNodes[fighter] = keep;
   }
@@ -439,7 +443,9 @@ export const legacyFighterRefund = (fighterLevels: Record<string, number> | unde
 
 /** The rarity an old weapon id had, which set its old Workshop level prices. */
 const legacyRarityOf = (id: string) =>
-  LEGACY_WEAPON_RARITY[id] ?? WEAPONS.find(w => w.id === id)?.rarity ?? 'common';
+  (Object.prototype.hasOwnProperty.call(LEGACY_WEAPON_RARITY, id) ? LEGACY_WEAPON_RARITY[id] : undefined) ??
+  WEAPONS.find(w => w.id === id)?.rarity ??
+  'common';
 
 /**
  * Weapons from older saves:
@@ -471,10 +477,26 @@ export const migrateWeaponIds = (save: AdventureSave): AdventureSave => {
   }
   const weaponTuning: Record<string, Record<string, number>> = {};
   for (const [old, tuning] of Object.entries(save.weaponTuning ?? {})) {
+    if (!tuning || typeof tuning !== 'object' || Array.isArray(tuning)) continue;
     const to = resolveLegacyWeapon(old);
     if (to) {
-      weaponTuning[to.id] = { ...(weaponTuning[to.id] ?? {}), ...tuning };
-    } else if (tuning && typeof tuning === 'object') {
+      const target = weaponTuning[to.id] ?? {};
+      for (const [statKey, rawVal] of Object.entries(tuning)) {
+        if (typeof rawVal !== 'number' || !Number.isFinite(rawVal) || rawVal <= 0) continue;
+        const tier = Math.min(MAX_TUNING_TIER, Math.floor(rawVal));
+        if (tier <= 0) continue;
+        const existing = target[statKey] ?? 0;
+        if (existing > 0) {
+          // Two legacy weapons merged into one with overlapping tuning: keep the higher tier and refund the lower tier
+          const dropped = Math.min(existing, tier);
+          refund += TUNING_COSTS.slice(0, dropped).reduce((a, b) => a + b, 0);
+          target[statKey] = Math.max(existing, tier);
+        } else {
+          target[statKey] = tier;
+        }
+      }
+      if (Object.keys(target).length > 0) weaponTuning[to.id] = target;
+    } else {
       for (const val of Object.values(tuning)) {
         if (typeof val === 'number' && Number.isFinite(val) && val > 0) {
           const tier = Math.min(MAX_TUNING_TIER, Math.floor(val));
@@ -490,8 +512,26 @@ export const migrateWeaponIds = (save: AdventureSave): AdventureSave => {
 const migrateCompletedBounties = (completed: readonly string[] | undefined): string[] => {
   const out: string[] = [];
   for (const id of completed ?? []) {
-    const mapped = LEGACY_BOUNTY_ID_MAP[id] ?? id;
+    if (typeof id !== 'string' || !id) continue;
+    const mapped = Object.prototype.hasOwnProperty.call(LEGACY_BOUNTY_ID_MAP, id) ? LEGACY_BOUNTY_ID_MAP[id] : id;
     if (getBounty(mapped) && !out.includes(mapped)) out.push(mapped);
+  }
+  return out;
+};
+
+/** Normalize `passives_<legacyFighter>` coach marks across all retired fighter names (deduped). */
+const normalizeCoachMarks = (keys: readonly string[] | undefined): string[] => {
+  const migrated = migrateCoachMarkList(keys);
+  const out: string[] = [];
+  for (const k of migrated) {
+    let nextKey = k;
+    if (k.startsWith('passives_')) {
+      const fName = k.slice('passives_'.length);
+      if (isLegacyFighterName(fName)) {
+        nextKey = `passives_${normalizeFighterName(fName)}`;
+      }
+    }
+    if (!out.includes(nextKey)) out.push(nextKey);
   }
   return out;
 };
@@ -530,7 +570,7 @@ export const migrateSave = (save: AdventureSave): AdventureSave => {
     unlockedFighters: unlockedFighters.length > 0 ? unlockedFighters : [...STARTING_FIGHTERS],
     skillNodes: migrateSkillNodesRecord(save.skillNodes),
     claimedMapKeys: migrateClaimedMapKeys(save.claimedMapKeys),
-    seenCoachMarks: migrateCoachMarkList(save.seenCoachMarks),
+    seenCoachMarks: normalizeCoachMarks(save.seenCoachMarks),
     charms: save.charms ?? [],
     equippedEvolutions: save.equippedEvolutions ?? {},
     unlockedWeaponEvolutions: save.unlockedWeaponEvolutions ?? [],
@@ -850,7 +890,9 @@ export const applyLevelResult = (
 ): ResultApplication => {
   if (level.rules.sandbox) return applyPracticeResult(save, level, run);
   const before = save;
-  const previousStars = save.stars[level.id] ?? 0;
+  const rawPrevStars = save.stars[level.id] ?? 0;
+  const previousStars = Number.isFinite(rawPrevStars) ? Math.max(0, Math.min(3, Math.floor(rawPrevStars))) : 0;
+  const safeRunCoins = Number.isFinite(runCoins) ? Math.max(0, Math.floor(runCoins)) : 0;
 
   // Resolve Friendly Tailwind & Starfall Cauldron wager state for this attempt
   const tailwindActive = Boolean(
@@ -864,7 +906,7 @@ export const applyLevelResult = (
         (isCauldronAvailable(level, save) && canAffordCauldronWager(save, save.cauldronWager ?? 0)
           ? (save.cauldronWager ?? 0)
           : 0));
-  const { adjustedRunCoins, stakeDelta } = settleCauldronWager(wagerTier, effectiveStars, runCoins, save.coins);
+  const { adjustedRunCoins, stakeDelta } = settleCauldronWager(wagerTier, effectiveStars, safeRunCoins, save.coins);
 
   // Update consecutive loss counter (resets on any >=★ clear; increments on 0★ defeat)
   const nextConsecutiveLosses: Record<string, number> = { ...(save.consecutiveLosses ?? {}) };
@@ -922,6 +964,7 @@ export const applyLevelResult = (
   const rewards = starRewards(level);
   for (let s = previousStars + 1; s <= effectiveStars; s++) {
     const reward = rewards[s - 1];
+    if (!reward) continue;
     // The star counts before its reward is paid, so a weapon it names again is a free level
     const earnedBefore = next;
     next = { ...next, stars: { ...next.stars, [level.id]: s } };
@@ -1113,6 +1156,16 @@ export const reconcileUnlocks = (save: AdventureSave): AdventureSave => {
     const cleared = !!f.clearLevel && (next.stars[f.clearLevel] ?? 0) >= 1;
     if (!next[f.saveFlag] && (cleared || USED_BEFORE_FLAG[f.id](next))) next = unlockFeature(next, f.id);
   }
+  // If Coin Drops are now unlocked (e.g. via stars or feature backfill), burst any trapped pre-1-8 hidden purse coins
+  if (next.coinsUnlocked && typeof next.hiddenPurse === 'number' && Number.isFinite(next.hiddenPurse) && next.hiddenPurse > 0) {
+    const burst = Math.floor(next.hiddenPurse);
+    next = {
+      ...next,
+      coins: next.coins + burst,
+      lifetimeCoins: next.lifetimeCoins + burst,
+      hiddenPurse: 0,
+    };
+  }
   for (const id of next.completedBounties) {
     const b = getBounty(id);
     if (b) regrant(b.reward);
@@ -1125,10 +1178,16 @@ export const reconcileUnlocks = (save: AdventureSave): AdventureSave => {
   // Legacy save backfill: non-starting fighters already unlocked before Golden Keys
   // were introduced count against the earliest unclaimed map keys so players keep
   // every friend they earned and still have one key per remaining locked friend.
-  const claimedMapKeys: Record<string, CharacterName> = { ...(next.claimedMapKeys ?? {}) };
+  const validFighterNames = new Set<CharacterName>(FIGHTERS.map(f => f.name));
+  const claimedMapKeys: Record<string, CharacterName> = {};
+  for (const [keyId, fighter] of Object.entries(next.claimedMapKeys ?? {})) {
+    if (getMapKey(keyId) && validFighterNames.has(fighter)) {
+      claimedMapKeys[keyId] = fighter;
+    }
+  }
   const recordedFighters = new Set<CharacterName>(Object.values(claimedMapKeys));
   const unrecordedUnlocked = next.unlockedFighters.filter(
-    f => !STARTING_FIGHTERS.includes(f) && !recordedFighters.has(f)
+    f => validFighterNames.has(f) && !STARTING_FIGHTERS.includes(f) && !recordedFighters.has(f)
   );
   if (unrecordedUnlocked.length > 0) {
     for (const fighter of unrecordedUnlocked) {
@@ -1138,16 +1197,25 @@ export const reconcileUnlocks = (save: AdventureSave): AdventureSave => {
       if (slot) claimedMapKeys[slot.id] = fighter;
     }
   }
-  const unlockedFighters = [...next.unlockedFighters];
-  for (const fighter of Object.values(claimedMapKeys)) {
-    if (!unlockedFighters.includes(fighter) && FIGHTERS.some(f => f.name === fighter)) {
+  const unlockedFighters: CharacterName[] = [];
+  for (const fighter of next.unlockedFighters) {
+    if (validFighterNames.has(fighter) && !unlockedFighters.includes(fighter)) {
       unlockedFighters.push(fighter);
     }
   }
+  for (const fighter of Object.values(claimedMapKeys)) {
+    if (!unlockedFighters.includes(fighter) && validFighterNames.has(fighter)) {
+      unlockedFighters.push(fighter);
+    }
+  }
+  if (unlockedFighters.length === 0) unlockedFighters.push(...STARTING_FIGHTERS);
+  const selectedFighter = unlockedFighters.includes(next.selectedFighter)
+    ? next.selectedFighter
+    : unlockedFighters[0];
 
   // Filter armory to valid weapons first
   const validArmory = next.armory.filter(id => !!getArmoryWeapon(id));
-  next = { ...next, unlockedFighters, claimedMapKeys, armory: validArmory };
+  next = { ...next, selectedFighter, unlockedFighters, claimedMapKeys, armory: validArmory };
 
   // One-time idempotent veteran goodwill credit for legacy pair evolutions
   if (!next.legacyEvoMigrated) {

@@ -233,9 +233,9 @@ const GameBoard: React.FC<GameBoardProps> = ({
 
   // Pending 80 ms Set-confirmation timer handle so a rapid 4th tap flushes cleanly instead of colliding
   const pendingConfirmRef = useRef<{ timer: ReturnType<typeof setTimeout>; cards: CardType[] } | null>(null);
-  const invalidDeselectTimersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const invalidDeselectTimersRef = useRef<Set<ReturnType<typeof setTimeout>>>(new Set());
   const invalidTrioIdsRef = useRef<Set<string> | null>(null);
-  const rewardTimersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const rewardTimersRef = useRef<Set<ReturnType<typeof setTimeout>>>(new Set());
 
   // Synchronous mirror refs so rapid sequential / two-thumb taps within the same React batch
   // never read stale closure state and overwrite/drop earlier taps.
@@ -317,26 +317,41 @@ const GameBoard: React.FC<GameBoardProps> = ({
     seenCardIdsRef.current = new Set(cards.map(c => c.id));
   }, [cards]);
 
-  // When the board changes, prune departed or newly unselectable (face-down/locked/dud) cards while preserving valid selections
+  // When the board changes, refresh selected card snapshots from live `cards`, prune departed or newly
+  // unselectable (face-down/locked/dud) cards, and keep pending confirmation & hints aligned with live state.
   useEffect(() => {
     const liveById = new Map(cards.map(c => [c.id, c]));
-    const canStaySelected = (id: string): boolean => {
-      const live = liveById.get(id);
-      if (!live) return false;
-      return allowSelectClogged || isCardSelectable(live, allowLockedCurseMatch);
-    };
+    const canKeep = (c: CardType): boolean => allowSelectClogged || isCardSelectable(c, allowLockedCurseMatch);
     const canConfirmCard = (id: string): boolean => {
       const live = liveById.get(id);
       return Boolean(live && isCardSelectable(live, allowLockedCurseMatch));
     };
 
-    if (pendingConfirmRef.current && !pendingConfirmRef.current.cards.every(c => canConfirmCard(c.id))) {
-      clearTimeout(pendingConfirmRef.current.timer);
-      pendingConfirmRef.current = null;
+    if (pendingConfirmRef.current) {
+      const refreshedPending = pendingConfirmRef.current.cards
+        .map(c => liveById.get(c.id))
+        .filter((c): c is CardType => c !== undefined && isCardSelectable(c, allowLockedCurseMatch));
+      if (refreshedPending.length !== 3) {
+        clearTimeout(pendingConfirmRef.current.timer);
+        pendingConfirmRef.current = null;
+      } else {
+        pendingConfirmRef.current = { ...pendingConfirmRef.current, cards: refreshedPending };
+      }
     }
     setSelectedCardsSync(prev => {
-      const next = prev.filter(c => canStaySelected(c.id));
-      return next.length === prev.length ? prev : next;
+      if (prev.length === 0) return prev;
+      let changed = false;
+      const next: CardType[] = [];
+      for (const oldCard of prev) {
+        const live = liveById.get(oldCard.id);
+        if (!live || !canKeep(live)) {
+          changed = true;
+          continue;
+        }
+        if (live !== oldCard) changed = true;
+        next.push(live);
+      }
+      return changed ? next : prev;
     });
     setMatchedCardIdsSync(prev => {
       if (prev.length === 0) return prev;
@@ -356,6 +371,7 @@ const GameBoard: React.FC<GameBoardProps> = ({
   // Cancel any pending 80ms match commit or lingering invalid-trio state whenever player input locks
   // (fight ended, clock expired, caged, halted, cut-in, or modal opened).
   useEffect(() => {
+    isPlayerTurnRef.current = isPlayerTurn;
     if (isPlayerTurn) return;
     let clearIds: Set<string> | null = null;
     if (pendingConfirmRef.current) {
@@ -368,9 +384,9 @@ const GameBoard: React.FC<GameBoardProps> = ({
       invalidTrioIdsRef.current = null;
       clearIds = clearIds ? new Set([...clearIds, ...invalidIds]) : invalidIds;
     }
-    if (invalidDeselectTimersRef.current.length > 0) {
+    if (invalidDeselectTimersRef.current.size > 0) {
       invalidDeselectTimersRef.current.forEach(clearTimeout);
-      invalidDeselectTimersRef.current = [];
+      invalidDeselectTimersRef.current.clear();
     }
     if (clearIds && clearIds.size > 0) {
       const idsToDrop = clearIds;
@@ -382,6 +398,8 @@ const GameBoard: React.FC<GameBoardProps> = ({
   }, [isPlayerTurn, setSelectedCardsSync]);
 
   useEffect(() => {
+    const invalidTimers = invalidDeselectTimersRef.current;
+    const rewardTimers = rewardTimersRef.current;
     return () => {
       if (pendingConfirmRef.current) {
         clearTimeout(pendingConfirmRef.current.timer);
@@ -395,10 +413,10 @@ const GameBoard: React.FC<GameBoardProps> = ({
         clearTimeout(graceTimerRef.current);
         graceTimerRef.current = null;
       }
-      invalidDeselectTimersRef.current.forEach(clearTimeout);
-      invalidDeselectTimersRef.current = [];
-      rewardTimersRef.current.forEach(clearTimeout);
-      rewardTimersRef.current = [];
+      invalidTimers.forEach(clearTimeout);
+      invalidTimers.clear();
+      rewardTimers.forEach(clearTimeout);
+      rewardTimers.clear();
     };
   }, []);
 
@@ -439,9 +457,10 @@ const GameBoard: React.FC<GameBoardProps> = ({
 
     // Clear this card's reward after 1.5s (independent of other cards)
     const burnRewardTimer = setTimeout(() => {
+      rewardTimersRef.current.delete(burnRewardTimer);
       setRevealingRewardsSync(prev => prev.filter(r => r.matchId !== burnMatchId));
     }, REWARD_REVEAL_MS);
-    rewardTimersRef.current.push(burnRewardTimer);
+    rewardTimersRef.current.add(burnRewardTimer);
   }, [setMatchedCardIdsSync, setRevealingRewardsSync]);
 
   // Find a hint (a valid set on the board)
@@ -502,7 +521,25 @@ const GameBoard: React.FC<GameBoardProps> = ({
    * a 4th tap on an invalid trio never pre-selects behind a mismatch shake/modal
    * and a 4th tap on a valid match never selects a card destroyed by collateral.
    */
-  const commitThreeCards = (trio: CardType[]): { valid: boolean; consumedIds: Set<string> } => {
+  const commitThreeCards = (rawTrio: CardType[]): { valid: boolean; consumedIds: Set<string> } => {
+    if (!isPlayerTurnRef.current) return { valid: false, consumedIds: new Set() };
+    // Always re-resolve against live `cards` so in-place mutations (e.g. Shifting Chameleon trait change,
+    // newly locked/dud/face-down cards) are never judged against stale snapshots.
+    const liveById = new Map(cardsRef.current.map(c => [c.id, c]));
+    const trio = rawTrio
+      .map(c => liveById.get(c.id))
+      .filter((c): c is CardType => c !== undefined && isCardSelectable(c, allowLockedCurseMatchRef.current));
+    if (trio.length !== 3) {
+      setSelectedCardsSync(prev =>
+        prev
+          .map(c => liveById.get(c.id))
+          .filter(
+            (c): c is CardType =>
+              c !== undefined && (allowSelectCloggedRef.current || isCardSelectable(c, allowLockedCurseMatchRef.current))
+          )
+      );
+      return { valid: false, consumedIds: new Set() };
+    }
     const trioIds = new Set(trio.map(c => c.id));
     // A selection that is exactly one attribute off still counts if a grace (or Bandit Raccoon's Forgery Stamp) can cover it
     const validation = isValidCombination(trio, activeAttributes);
@@ -575,9 +612,10 @@ const GameBoard: React.FC<GameBoardProps> = ({
       onMatch(affectedCards, rewards, weaponEffects, { hinted });
 
       const rewardTimer = setTimeout(() => {
+        rewardTimersRef.current.delete(rewardTimer);
         setRevealingRewardsSync(prev => prev.filter(r => r.matchId !== matchId));
       }, REWARD_REVEAL_MS);
-      rewardTimersRef.current.push(rewardTimer);
+      rewardTimersRef.current.add(rewardTimer);
       return { valid: true, consumedIds: new Set(removedIds) };
     }
 
@@ -590,16 +628,28 @@ const GameBoard: React.FC<GameBoardProps> = ({
     onInvalidSelection(trio);
 
     const deselectTimer = setTimeout(() => {
+      invalidDeselectTimersRef.current.delete(deselectTimer);
       if (invalidTrioIdsRef.current === trioIds) {
         invalidTrioIdsRef.current = null;
       }
       setSelectedCardsSync(prev => prev.filter(c => !trioIds.has(c.id)));
     }, 380);
-    invalidDeselectTimersRef.current.push(deselectTimer);
+    invalidDeselectTimersRef.current.add(deselectTimer);
     return { valid: false, consumedIds: new Set() };
   };
   const commitThreeCardsRef = useRef(commitThreeCards);
   commitThreeCardsRef.current = commitThreeCards;
+
+  const clearInvalidTrioState = () => {
+    invalidTrioIdsRef.current = null;
+    invalidDeselectTimersRef.current.forEach(clearTimeout);
+    invalidDeselectTimersRef.current.clear();
+    if (missTimerRef.current) {
+      clearTimeout(missTimerRef.current);
+      missTimerRef.current = null;
+    }
+    setMissedCardIds([]);
+  };
 
   const handleCardClick = (clickedCard: CardType) => {
     // Always resolve against raw `cards` prop so cosmetic UI decorations (e.g. `tutorialGlowCardIds` visual glow)
@@ -646,14 +696,7 @@ const GameBoard: React.FC<GameBoardProps> = ({
 
     // Fast tap during a lingering invalid trio's 380 ms shake: clear the wrong trio immediately and start fresh!
     if (invalidTrioIdsRef.current) {
-      invalidTrioIdsRef.current = null;
-      invalidDeselectTimersRef.current.forEach(clearTimeout);
-      invalidDeselectTimersRef.current = [];
-      if (missTimerRef.current) {
-        clearTimeout(missTimerRef.current);
-        missTimerRef.current = null;
-      }
-      setMissedCardIds([]);
+      clearInvalidTrioState();
       playSelect(1);
       setSelectedCardsSync([card]);
       return;
@@ -689,23 +732,6 @@ const GameBoard: React.FC<GameBoardProps> = ({
       const timer = setTimeout(() => {
         if (pendingConfirmRef.current?.timer === timer) {
           pendingConfirmRef.current = null;
-        }
-        if (!isPlayerTurnRef.current) return;
-        const liveById = new Map(cardsRef.current.map(c => [c.id, c]));
-        const stillSelectable = trio.every(c => {
-          const live = liveById.get(c.id);
-          return Boolean(live && isCardSelectable(live, allowLockedCurseMatchRef.current));
-        });
-        if (!stillSelectable) {
-          setSelectedCardsSync(prev =>
-            prev.filter(c => {
-              const live = liveById.get(c.id);
-              return Boolean(
-                live && (allowSelectCloggedRef.current || isCardSelectable(live, allowLockedCurseMatchRef.current))
-              );
-            })
-          );
-          return;
         }
         commitThreeCardsRef.current(trio);
       }, CARD_MOTION.confirmMs);

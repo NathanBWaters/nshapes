@@ -51,13 +51,23 @@ interface Props {
 export const ItemFeedbackModal: React.FC<Props> = ({ request, onClose, onOpenDeck }) => {
   const insets = useSafeAreaInsets();
   const store = useFeedbackStore();
-  const [selectedType, setSelectedType] = useState<FeedbackTargetType>(request?.targetType ?? 'weapon');
-  const [selectedId, setSelectedId] = useState<string>(request?.targetId ?? '');
+  const [overrideTarget, setOverrideTarget] = useState<{
+    forRequest: ItemFeedbackTargetRequest;
+    targetType: FeedbackTargetType;
+    targetId: string;
+  } | null>(null);
+
+  const selectedType: FeedbackTargetType =
+    request && overrideTarget?.forRequest === request
+      ? overrideTarget.targetType
+      : (request?.targetType ?? 'weapon');
+  const selectedId: string =
+    request && overrideTarget?.forRequest === request
+      ? overrideTarget.targetId
+      : (request?.targetId ?? '');
 
   useEffect(() => {
     if (!request) return;
-    setSelectedType(request.targetType);
-    setSelectedId(request.targetId);
     void syncMyFeedbackFromServer();
   }, [request]);
 
@@ -67,9 +77,16 @@ export const ItemFeedbackModal: React.FC<Props> = ({ request, onClose, onOpenDec
   }, [request]);
 
   const activeItem = useMemo(
-    () => lookupFeedbackItem(selectedType, selectedId),
-    [selectedType, selectedId],
+    () => (request ? lookupFeedbackItem(selectedType, selectedId) : undefined),
+    [request, selectedType, selectedId],
   );
+
+  // Defensive escape hatch: if rendered directly with an unknown target, close immediately instead of trapping caller state
+  useEffect(() => {
+    if (request && !activeItem) {
+      onClose();
+    }
+  }, [request, activeItem, onClose]);
 
   if (!request || !activeItem) return null;
 
@@ -158,8 +175,11 @@ export const ItemFeedbackModal: React.FC<Props> = ({ request, onClose, onOpenDec
                     testID={`item-feedback-switch-${rel.targetType}-${rel.targetId}`}
                     onPress={() => {
                       sfx('click');
-                      setSelectedType(rel.targetType);
-                      setSelectedId(rel.targetId);
+                      setOverrideTarget({
+                        forRequest: request,
+                        targetType: rel.targetType,
+                        targetId: rel.targetId,
+                      });
                     }}
                     activeOpacity={0.8}
                     style={[st.switchPill, isSelected && st.switchPillActive]}

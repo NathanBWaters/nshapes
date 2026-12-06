@@ -129,6 +129,16 @@ export const FeedbackDeckScreen: React.FC<FeedbackDeckScreenProps> = ({
   }, []);
 
   useEffect(() => {
+    setActiveTab(initialType);
+    if (initialItemId) {
+      setFilter('all');
+      setFocusedKey(`${initialType}:${initialItemId}`);
+    } else {
+      setFocusedKey(null);
+    }
+  }, [initialType, initialItemId]);
+
+  useEffect(() => {
     setNameDraft(store.authorName);
   }, [store.authorName]);
 
@@ -167,7 +177,7 @@ export const FeedbackDeckScreen: React.FC<FeedbackDeckScreenProps> = ({
   );
   const addressedCount = useMemo(
     () =>
-      Object.values(store.entriesByKey).filter(entry => entry.status === 'addressed').length,
+      Object.values(store.entriesByKey).filter(entry => entry?.status === 'addressed').length,
     [store.entriesByKey],
   );
 

@@ -412,7 +412,7 @@ const buildPersonProps = (profile: PlayerAnalyticsProfile) => {
       first_seen_date: profile.firstSeenDate,
       first_app_version: profile.firstAppVersion,
       install_platform: Platform.OS,
-      initial_mode: profile.initialMode ?? 'unknown',
+      ...(profile.initialMode ? { initial_mode: profile.initialMode } : {}),
     },
     $set: {
       player_code: playerCode(),
@@ -454,7 +454,18 @@ export const touchSession = (
   if (raw) {
     try {
       const parsed = JSON.parse(raw) as Partial<SessionInfo>;
-      if (parsed && typeof parsed.sessionId === 'string' && typeof parsed.lastActivityAtMs === 'number') {
+      if (
+        parsed &&
+        typeof parsed.sessionId === 'string' &&
+        typeof parsed.lastActivityAtMs === 'number' &&
+        Number.isFinite(parsed.lastActivityAtMs) &&
+        typeof parsed.startedAtMs === 'number' &&
+        Number.isFinite(parsed.startedAtMs) &&
+        typeof parsed.sessionNumber === 'number' &&
+        Number.isFinite(parsed.sessionNumber) &&
+        typeof parsed.fightIndex === 'number' &&
+        Number.isFinite(parsed.fightIndex)
+      ) {
         current = parsed as SessionInfo;
       }
     } catch {
@@ -569,6 +580,7 @@ export const flush = (): Promise<void> => {
   if (flushing) return flushing;
   const batch = readQueue();
   if (batch.length === 0) return Promise.resolve();
+  let shouldDrainRemaining = false;
   flushing = fetch(`${POSTHOG_HOST}/batch/`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -577,18 +589,28 @@ export const flush = (): Promise<void> => {
     ...(Platform.OS === 'web' ? { keepalive: JSON.stringify(batch).length < 60_000 } : {}),
   })
     .then(res => {
-      if (!res.ok && res.status < 500) {
+      const retryable = !res.ok && (res.status >= 500 || res.status === 429 || res.status === 408);
+      if (retryable) return;
+      if (!res.ok) {
         if (__DEV__) console.warn('[analytics] batch rejected', res.status);
-      } else if (!res.ok) return;
+      }
       // Sent (or permanently rejected): drop exactly what was sent, keep anything queued meanwhile
       const sent = new Set(batch.map(e => e.uuid));
-      writeQueue(readQueue().filter(e => !sent.has(e.uuid)));
+      const remaining = readQueue().filter(e => !sent.has(e.uuid));
+      writeQueue(remaining);
+      if (remaining.length > 0) {
+        shouldDrainRemaining = true;
+      }
     })
     .catch(() => {
       // Offline: it stays queued for the next flush
     })
-    .finally(() => {
+    .then(() => {
       flushing = null;
+      if (shouldDrainRemaining) {
+        return flush();
+      }
+      return undefined;
     });
   return flushing;
 };
@@ -835,7 +857,8 @@ export const startAnalytics = () => {
       touchSession();
       void flush();
     } else {
-      commitStagedEvent('app_backgrounded', true);
+      const committed = commitStagedEvent('app_backgrounded', true);
+      if (!committed) void flush();
     }
   });
 };

@@ -214,10 +214,14 @@ export const BACKGROUND_COLORS = {
 
 /** Get active attributes for a given run round (see ADVENTURE_DIFFICULTY_PROGRESSIONS for where this applies) */
 export const getActiveAttributesForRound = (round: number, difficulty: AdventureDifficulty = 'medium'): AttributeName[] => {
-  const progression = ADVENTURE_DIFFICULTY_PROGRESSIONS[difficulty].find(
-    p => (p.rounds as readonly number[]).includes(round)
-  );
-  return progression ? [...progression.attributes] : ['shape', 'color'];
+  const tiers = ADVENTURE_DIFFICULTY_PROGRESSIONS[difficulty];
+  const progression = tiers.find(p => (p.rounds as readonly number[]).includes(round));
+  if (progression) return [...progression.attributes];
+  // Rounds beyond the final table entry (Endless / round > 10) stay at the difficulty's max tier
+  if (round > 10 && tiers.length > 0) {
+    return [...tiers[tiers.length - 1].attributes];
+  }
+  return ['shape', 'color'];
 };
 
 /** Get board size for a given number of active attributes */

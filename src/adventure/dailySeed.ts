@@ -23,11 +23,15 @@ export const SUMMIT_FLOORS_PER_ACT = 9;
 
 // ─── UTC Calendar & Deterministic Seed Helpers ──────────────────────────────
 
+const safeFinite = (v: number | undefined, fallback = 0): number =>
+  typeof v === 'number' && Number.isFinite(v) ? v : fallback;
+
 /** Format a Date (default: today UTC) as `YYYY-MM-DD`. */
 export const getTodayUtcDate = (now: Date = new Date()): string => {
-  const y = now.getUTCFullYear();
-  const m = String(now.getUTCMonth() + 1).padStart(2, '0');
-  const d = String(now.getUTCDate()).padStart(2, '0');
+  const dt = now instanceof Date && !Number.isNaN(now.getTime()) ? now : new Date();
+  const y = dt.getUTCFullYear();
+  const m = String(dt.getUTCMonth() + 1).padStart(2, '0');
+  const d = String(dt.getUTCDate()).padStart(2, '0');
   return `${y}-${m}-${d}`;
 };
 
@@ -108,8 +112,8 @@ export const SUMMIT_DAILY_MUTATORS: readonly SummitDailyMutator[] = [
   {
     id: 'catalyst_surge',
     name: 'Evolution Surge',
-    tagline: 'Weapon evolutions burn brighter and last longer.',
-    description: '+6s duration on all Weapon Evolutions across the climb.',
+    tagline: 'Weapon evolutions power up faster across the entire climb.',
+    description: 'Start with +1 Evolution Lab tier — permanent evolutions need 1 fewer step to power up again (minimum 2).',
     icon: 'lorc/crystal-shine',
     accentColor: '#7C3AED',
   },
@@ -160,7 +164,7 @@ const MUTATOR_BY_ID: Record<SummitDailyMutatorId, SummitDailyMutator> = Object.f
 ) as Record<SummitDailyMutatorId, SummitDailyMutator>;
 
 export const getSummitDailyMutator = (id: SummitDailyMutatorId): SummitDailyMutator =>
-  MUTATOR_BY_ID[id] ?? SUMMIT_DAILY_MUTATORS[0];
+  Object.prototype.hasOwnProperty.call(MUTATOR_BY_ID, id) ? MUTATOR_BY_ID[id] : SUMMIT_DAILY_MUTATORS[0];
 
 const FIGHTER_ROTATION: readonly CharacterName[] = FIGHTERS.map(f => f.name);
 
@@ -258,10 +262,10 @@ export const evaluateFreePlayDaily = (input: {
   elapsedSec?: number;
   bestStreak?: number;
 }): FreePlayDailyEvaluation => {
-  const sets = Math.max(0, Math.floor(input.sets));
-  const mistakes = Math.max(0, Math.floor(input.mistakes));
-  const elapsedSec = Math.max(1, input.elapsedSec ?? FREE_PLAY_DAILY_DURATION_SEC);
-  const bestStreak = Math.max(0, Math.floor(input.bestStreak ?? 0));
+  const sets = Math.max(0, Math.floor(safeFinite(input.sets)));
+  const mistakes = Math.max(0, Math.floor(safeFinite(input.mistakes)));
+  const elapsedSec = Math.max(1, safeFinite(input.elapsedSec, FREE_PLAY_DAILY_DURATION_SEC));
+  const bestStreak = Math.max(0, Math.floor(safeFinite(input.bestStreak)));
   const setsPerMin = Number(((sets / elapsedSec) * 60).toFixed(1));
 
   let earned: (typeof FREE_PLAY_MEDAL_THRESHOLDS)[number] | null = null;
@@ -343,13 +347,14 @@ export interface SummitRatingBreakdown {
 }
 
 export const computeSummitRating = (input: SummitRatingInput): SummitRatingBreakdown => {
-  const floors = Math.max(0, Math.floor(input.floorsCleared));
-  const endlessActs = input.endless && input.act >= 2 ? input.act - 1 : 0;
+  const floors = Math.max(0, Math.floor(safeFinite(input.floorsCleared)));
+  const act = Math.max(1, Math.floor(safeFinite(input.act, 1)));
+  const endlessActs = input.endless && act >= 2 ? act - 1 : 0;
   const floorPoints = floors * 70 + (input.victory ? 450 : 0) + endlessActs * 320;
-  const dpmPoints = Math.min(1200, Math.round(Math.sqrt(Math.max(0, input.peakDpm)) * 18));
-  const parryPoints = Math.max(0, input.parries) * 18 + Math.max(0, input.perfectParries) * 45;
-  const evolutionPoints = Math.max(0, input.evolutionsForged) * 35;
-  const ascensionMultiplier = Number((1 + Math.max(0, input.ascension) * 0.08).toFixed(2));
+  const dpmPoints = Math.min(1200, Math.round(Math.sqrt(Math.max(0, safeFinite(input.peakDpm))) * 18));
+  const parryPoints = Math.max(0, safeFinite(input.parries)) * 18 + Math.max(0, safeFinite(input.perfectParries)) * 45;
+  const evolutionPoints = Math.max(0, safeFinite(input.evolutionsForged)) * 35;
+  const ascensionMultiplier = Number((1 + Math.max(0, safeFinite(input.ascension)) * 0.08).toFixed(2));
   const baseTotal = floorPoints + dpmPoints + parryPoints + evolutionPoints;
   const rating = Math.max(100, Math.round(baseTotal * ascensionMultiplier));
 
@@ -479,9 +484,13 @@ export interface ParsedShareUrlParams {
 }
 
 const matchFighterName = (raw?: string): CharacterName | undefined => {
-  if (!raw) return undefined;
-  const normalized = normalizeFighterName(raw.trim()).toLowerCase();
-  return FIGHTER_ROTATION.find(name => name.toLowerCase() === normalized);
+  if (!raw || typeof raw !== 'string') return undefined;
+  const trimmed = raw.trim();
+  if (!trimmed) return undefined;
+  const normalized = normalizeFighterName(trimmed);
+  if (typeof normalized !== 'string') return undefined;
+  const lower = normalized.toLowerCase();
+  return FIGHTER_ROTATION.find(name => name.toLowerCase() === lower);
 };
 
 const safeDecodeParam = (raw: string): string => {
@@ -503,12 +512,15 @@ export const parseShareUrlParams = (urlOrSearch: string): ParsedShareUrlParams =
   if (!query) return {};
 
   const map = new Map<string, string>();
+  const valuelessFlags = new Set<string>();
   for (const part of query.split('&')) {
     if (!part) continue;
     const eq = part.indexOf('=');
-    const k = eq >= 0 ? safeDecodeParam(part.slice(0, eq)) : safeDecodeParam(part);
+    const k = (eq >= 0 ? safeDecodeParam(part.slice(0, eq)) : safeDecodeParam(part)).toLowerCase();
     const v = eq >= 0 ? safeDecodeParam(part.slice(eq + 1)) : '';
-    map.set(k.toLowerCase(), v);
+    map.set(k, v);
+    if (eq < 0) valuelessFlags.add(k);
+    else valuelessFlags.delete(k);
   }
 
   const rawMode = map.get('mode')?.toLowerCase();
@@ -527,7 +539,7 @@ export const parseShareUrlParams = (urlOrSearch: string): ParsedShareUrlParams =
   const seedNumeric = parseNumericSeed(seedRaw);
 
   const rawDaily = map.get('daily')?.trim();
-  const daily = Boolean(rawDaily && rawDaily !== '0' && rawDaily.toLowerCase() !== 'false');
+  const daily = valuelessFlags.has('daily') || Boolean(rawDaily && rawDaily !== '0' && rawDaily.toLowerCase() !== 'false');
   const dailyDate = rawDaily && isValidDateKey(rawDaily) ? rawDaily : undefined;
 
   const levelId = map.get('level')?.trim() || undefined;
@@ -636,16 +648,21 @@ export const formatSummitShareCard = (input: {
       ? `Daily ${input.dailyDate}${input.dailyMutatorName ? ` (${input.dailyMutatorName})` : ''}`
       : `Seed #${input.seed}${input.ascension > 0 ? ` · A${input.ascension}` : ''}`;
 
+  const safeAct = Math.max(1, Math.floor(safeFinite(input.act, 1)));
+  const safeFloor = Math.max(1, Math.floor(safeFinite(input.floor, 1)));
+  const safeFloorsCleared = Math.max(0, Math.floor(safeFinite(input.floorsCleared)));
+  const safeBiggestHit = Math.max(0, Math.round(safeFinite(input.biggestHit)));
+
   const outcome = input.victory
     ? input.endless
-      ? `Endless Act ${input.act} ✨`
+      ? `Endless Act ${safeAct} ✨`
       : 'Summit Conquered 👑'
-    : `Act ${input.act} · Floor ${input.floor}`;
+    : `Act ${safeAct} · Floor ${safeFloor}`;
 
-  const actsToRender = Math.max(1, Math.min(input.act, 4));
+  const actsToRender = Math.max(1, Math.min(safeAct, 4));
   const actRows: string[] = [];
   for (let a = 1; a <= actsToRender; a++) {
-    actRows.push(renderActEmojiTrack(a, input.floorsCleared, input.victory, input.act));
+    actRows.push(renderActEmojiTrack(a, safeFloorsCleared, input.victory, safeAct));
   }
 
   const url = buildSummitShareUrl({
@@ -658,7 +675,7 @@ export const formatSummitShareCard = (input: {
 
   return [
     `Starfall Summit ✦ ${headerTag}`,
-    `${input.fighter} · ${outcome} · Best Hit ${Math.round(input.biggestHit).toLocaleString('en-US')}`,
+    `${input.fighter} · ${outcome} · Best Hit ${safeBiggestHit.toLocaleString('en-US')}`,
     ...actRows,
     rating.framingLine,
     url,
@@ -674,7 +691,9 @@ export const formatAdventureShareCard = (input: {
   seed: number;
   baseUrl?: string;
 }): string => {
-  const clampedStars = Math.max(0, Math.min(3, Math.floor(input.stars)));
+  const clampedStars = Math.max(0, Math.min(3, Math.floor(safeFinite(input.stars))));
+  const safeBiggestHit = Math.max(0, Math.round(safeFinite(input.biggestHit)));
+  const safeDpm = Math.max(0, Math.round(safeFinite(input.dpm)));
   const starStr = '★'.repeat(clampedStars) + '☆'.repeat(3 - clampedStars);
   const url = buildAdventureShareUrl({
     levelId: input.levelId,
@@ -683,7 +702,7 @@ export const formatAdventureShareCard = (input: {
   });
   return [
     `NShapes Adventure · ${input.levelId} ${input.levelName} · ${starStr}`,
-    `Best Hit ${Math.round(input.biggestHit).toLocaleString('en-US')} · DPM ${Math.round(input.dpm).toLocaleString('en-US')} · Seed #${input.seed}`,
+    `Best Hit ${safeBiggestHit.toLocaleString('en-US')} · DPM ${safeDpm.toLocaleString('en-US')} · Seed #${input.seed}`,
     url,
   ].join('\n');
 };

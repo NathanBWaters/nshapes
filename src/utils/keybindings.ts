@@ -463,16 +463,23 @@ export const getDuplicateKeyMap = (
   return dupes;
 };
 
+const writeFailedProfiles = new Set<string>();
+
 export const KeybindingsStorage = {
   get: (profileId = 'default'): KeybindingsMap => {
     const key = storageKeyForProfile(profileId);
     if (hasMmkv(storage, 'string')) {
-      const raw = storage.getString(key);
-      if (!raw) return cloneKeybindings(DEFAULT_KEYBINDINGS);
+      if (writeFailedProfiles.has(profileId)) {
+        const mem = memoryFallbackByProfile.get(profileId);
+        if (mem) return cloneKeybindings(mem);
+      }
       try {
+        const raw = storage.getString(key);
+        if (!raw) return cloneKeybindings(DEFAULT_KEYBINDINGS);
         return hydrateKeybindings(JSON.parse(raw));
       } catch {
-        return cloneKeybindings(DEFAULT_KEYBINDINGS);
+        const mem = memoryFallbackByProfile.get(profileId);
+        return mem ? cloneKeybindings(mem) : cloneKeybindings(DEFAULT_KEYBINDINGS);
       }
     }
     const mem = memoryFallbackByProfile.get(profileId);
@@ -483,7 +490,12 @@ export const KeybindingsStorage = {
     const clean = hydrateKeybindings(map);
     memoryFallbackByProfile.set(profileId, clean);
     if (hasMmkv(storage, 'string')) {
-      storage.set(storageKeyForProfile(profileId), JSON.stringify(clean));
+      try {
+        storage.set(storageKeyForProfile(profileId), JSON.stringify(clean));
+        writeFailedProfiles.delete(profileId);
+      } catch {
+        writeFailedProfiles.add(profileId);
+      }
     }
     notifyProfileListeners(profileId, clean);
     return cloneKeybindings(clean);

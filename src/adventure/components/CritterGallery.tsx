@@ -280,9 +280,9 @@ const StudioView: React.FC = () => {
 
   return (
     <View style={styles.container}>
-      <View style={styles.eyebrow}>
+      <View testID="studio-eyebrow" style={styles.eyebrow}>
         <Text style={styles.eyebrowText} numberOfLines={1}>ANIMATION & RELIC STUDIO</Text>
-        <View style={styles.eyebrowRight}>
+        <View testID="studio-eyebrow-right" style={styles.eyebrowRight}>
           {tab === 'fighters' && (
             <TouchableOpacity
               testID="studio-open-style-store"
@@ -1071,15 +1071,18 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.paperBeige,
   },
   eyebrow: {
-    height: 48,
+    minHeight: 48,
     backgroundColor: COLORS.actionYellow,
     borderBottomWidth: 2,
     borderBottomColor: COLORS.slateCharcoal,
-    paddingHorizontal: 16,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 8,
+    rowGap: 6,
+    columnGap: 8,
   },
   eyebrowText: {
     flexShrink: 1,
@@ -1090,8 +1093,12 @@ const styles = StyleSheet.create({
   },
   eyebrowRight: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
+    flexShrink: 1,
+    maxWidth: '100%',
     alignItems: 'center',
-    gap: 8,
+    rowGap: 6,
+    columnGap: 6,
   },
   tabRow: {
     flexDirection: 'row',

@@ -685,13 +685,15 @@ export const processWeaponEffects = (
             ...result.fireCards.map(c => c.id),
           ]);
           const candidates = board.filter(c => !c.onFire && !busyIds.has(c.id));
+          let addedCount = 0;
           for (let i = 0; i < count && candidates.length > 0; i++) {
             const pickIdx = Math.floor(nextRandom(rng) * candidates.length);
             const [picked] = candidates.splice(pickIdx, 1);
             busyIds.add(picked.id);
             result.fireCards.push(picked);
+            addedCount += 1;
           }
-          if (result.fireCards.length > 0) {
+          if (addedCount > 0) {
             result.notifications.push(`${b.weaponName}: Fire!`);
           }
         }

@@ -1401,7 +1401,7 @@ const TREES: Record<CharacterName, TreeSpec> = {
       'cap-1': [
         'Grand Symphony',
         'lorc/pig-face',
-        'Going down in differences (3, 2, 1) also climbs (+12 & ×1.35); step 3+ fires Echo!',
+        'Going down in differences (3, 2, 1) also climbs (+8 & ×1.25); step 3+ fires Echo!',
         {
           modifiers: { passiveTuning: { 'ladder.reverseOctave': 1 } },
           rules: [on(T.ladderClimb(3), [E.autoSet], undefined, 'Symphony!')],

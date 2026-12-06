@@ -34,6 +34,7 @@ import Animated, {
 import Icon, { type IconName } from '@/components/Icon';
 import { WeaponAvatar } from '@/components/weapons';
 import { useAppActive } from '@/hooks/useAppActive';
+import { KEY_PRIORITY, useKeyboardNav } from '@/hooks/useKeyboardNav';
 import type { Weapon } from '@/types';
 import { useColorblind } from '@/utils/cardColors';
 import { COLORS } from '@/utils/colors';
@@ -583,8 +584,15 @@ export const EvolutionCutIn: React.FC<EvolutionCutInProps> = ({
     return () => clearTimeout(t);
   }, [autoDismissMs, clampedIdx, handleTap]);
 
+  useKeyboardNav({
+    enabled: Boolean(current),
+    priority: KEY_PRIORITY.OVERLAY,
+    onConfirm: handleTap,
+    onCancel: handleTap,
+  });
+
   const span = Math.ceil(Math.hypot(size.w, size.h) * 1.1);
-  const contentWidth = Math.min(size.w - 28, 480);
+  const contentWidth = Math.max(0, Math.min(size.w - 28, 480));
 
   const dimStyle = useAnimatedStyle(() => ({
     opacity: 0.66 * Math.min(1, slash.value * 2) * reducedIn.value * (1 - out.value),

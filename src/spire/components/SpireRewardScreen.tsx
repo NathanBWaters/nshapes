@@ -33,6 +33,7 @@ import {
   evolutionConditionText,
   getWeaponEvolution,
 } from '@/adventure/data/evolutions';
+import { evolutionLifecycle } from '@/adventure/engine/evolutions';
 import { foeDisplay } from '@/adventure/data/foes';
 import { getScalingPassive } from '@/adventure/data/passives';
 import { getSkillNode } from '@/adventure/data/skillTrees';
@@ -1117,7 +1118,16 @@ const SpireRewardScreen: React.FC<Props> = ({
             ) : (
               <View style={{ gap: 8 }}>
                 {evolutionChoices.map(({ def, parentWeapon }, i) => {
-                  const secs = Math.round((def.durationMs + Math.max(0, labTier) * 2000) / 1000);
+                  const lifecycle = evolutionLifecycle(def);
+                  const secs = Math.round(
+                    (def.durationMs + Math.max(0, labTier) * 2000 + Math.max(0, run.extraEvolutionDurationMs ?? 0)) / 1000
+                  );
+                  const lifecycleLabel =
+                    lifecycle === 'one_shot'
+                      ? 'Burst'
+                      : lifecycle === 'permanent'
+                        ? 'Permanent'
+                        : `${secs}s Overdrive`;
                   return (
                     <SpireTactilePressable
                       key={def.id}
@@ -1141,7 +1151,7 @@ const SpireRewardScreen: React.FC<Props> = ({
                             {def.name}
                           </Text>
                           <Text style={st.evoCardParent} numberOfLines={1}>
-                            {parentWeapon?.name ?? def.weaponId} · {def.oneShot ? 'Burst' : `${secs}s Overdrive`}
+                            {parentWeapon?.name ?? def.weaponId} · {lifecycleLabel}
                           </Text>
                         </View>
                         <View style={st.awakenPill}>

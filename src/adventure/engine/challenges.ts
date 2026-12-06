@@ -184,8 +184,8 @@ export const explainStarBreakdown = (level: LevelDef, run: RunState, stars: numb
     const s = run.roundStats;
     const count = challengeCount(run, ch);
     if (met && defeated) {
-      if (count !== null && 'n' in ch) return `${count}/${ch.n} done!`;
       if (ch.kind === 'bigHit') return `Best hit ${run.biggestHit}!`;
+      if (count !== null && 'n' in ch) return `${count}/${ch.n} done!`;
       if (ch.kind === 'noMistakes') return '0 mistakes!';
       if (ch.kind === 'fullHearts') return 'No Hearts lost!';
       if (ch.kind === 'timeLeft' && run.timeLeft !== null) return `${formatRemainingTimeLeft(run.timeLeft)}!`;
@@ -255,8 +255,8 @@ export const explainStarBreakdown = (level: LevelDef, run: RunState, stars: numb
 
   let star3Reason = 'Complete!';
   if (stars >= 3) {
-    if (count !== null && 'n' in c) star3Reason = `${count}/${c.n} done!`;
-    else if (c.kind === 'bigHit') star3Reason = `Best hit ${run.biggestHit}!`;
+    if (c.kind === 'bigHit') star3Reason = `Best hit ${run.biggestHit}!`;
+    else if (count !== null && 'n' in c) star3Reason = `${count}/${c.n} done!`;
     else if (c.kind === 'noMistakes') star3Reason = '0 mistakes!';
     else if (c.kind === 'fullHearts') star3Reason = 'No Hearts lost!';
     else if (c.kind === 'timeLeft' && run.timeLeft !== null) star3Reason = `${formatRemainingTimeLeft(run.timeLeft)}!`;

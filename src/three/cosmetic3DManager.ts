@@ -365,7 +365,7 @@ export class Cosmetic3DManager {
     this.clearAllMounted();
     this.rigCtx = ctx;
     this.captureRestArmL(ctx);
-    void this.syncAll().catch(() => {});
+    void this.syncAll().catch(() => undefined);
   }
 
   public unbindRig(): void {
@@ -418,7 +418,7 @@ export class Cosmetic3DManager {
     this.equipped = nextEq;
     this.colorOverrides = nextCol;
     void this.syncAll()
-      .catch(() => {})
+      .catch(() => undefined)
       .finally(() => {
         if (!this.disposed) onApplied?.();
       });

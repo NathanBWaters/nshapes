@@ -1,4 +1,4 @@
-import React, { createContext, memo, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import React, { createContext, memo, useCallback, useContext, useEffect, useId, useRef, useState } from 'react';
 import { View, Text, StyleSheet, Pressable } from 'react-native';
 import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
 import Svg, { Circle, Defs, Line, Path, Pattern, Polygon, Rect } from 'react-native-svg';
@@ -30,6 +30,7 @@ import { useAppActive } from '@/hooks/useAppActive';
 import { useBurnTimer } from '@/hooks/useBurnTimer';
 import { usePointerTilt } from '@/hooks/usePointerTilt';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
+import { TRICK_RULES } from '@/adventure/data/rules';
 import {
   isCardSticky,
   primaryMarkFlavor,
@@ -624,7 +625,7 @@ const markChipMeta = (flavor: MarkFlavor, card: CardType): { icon: IconName; lab
     case 'wanted':
       return { icon: 'delapouite/wanted-reward' };
     case 'doubler':
-      return { icon: 'lorc/cursed-star', label: '×2' };
+      return { icon: 'lorc/cursed-star', label: `×${TRICK_RULES.curseMultiplier}` };
     case 'mark':
     default:
       return { icon: 'lorc/archery-target' };
@@ -657,6 +658,24 @@ const Card: React.FC<CardProps> = ({
   onPeekShell,
 }) => {
   const { shape, color, number, shading, selected, isHint, isDud, isFaceDown, hasCountdown, countdownTimer, hasBomb, bombTimer } = card;
+  // Enemy effects store countdownTimer in milliseconds (15000 -> 100 -> 0) while Adventure bombs store seconds.
+  // Remember when this card's timer started in ms (> 120) so the final 120ms stay in ms instead of jumping to "100s".
+  const [msCountdownCardId, setMsCountdownCardId] = useState<string | null>(null);
+  const [msBombCardId, setMsBombCardId] = useState<string | null>(null);
+  useEffect(() => {
+    if (hasCountdown && countdownTimer !== undefined && countdownTimer > 120) {
+      setMsCountdownCardId(card.id);
+    } else if (!hasCountdown) {
+      setMsCountdownCardId(prev => (prev === card.id ? null : prev));
+    }
+  }, [hasCountdown, countdownTimer, card.id]);
+  useEffect(() => {
+    if (hasBomb && bombTimer !== undefined && bombTimer > 120) {
+      setMsBombCardId(card.id);
+    } else if (!hasBomb) {
+      setMsBombCardId(prev => (prev === card.id ? null : prev));
+    }
+  }, [hasBomb, bombTimer, card.id]);
   const boardOverlay = useContext(CardBoardContext);
   const colorblind = useColorblind();
   const reducedMotion = useReducedMotion();
@@ -920,7 +939,8 @@ const Card: React.FC<CardProps> = ({
     // Priority 1: Active Bomb / Countdown / Timed Gambles
     if (hasBomb) {
       const rawTimer = bombTimer ?? 10;
-      const timer = rawTimer > 120 ? rawTimer / 1000 : rawTimer;
+      const isMs = rawTimer > 120 || msBombCardId === card.id;
+      const timer = Math.max(0, isMs ? rawTimer / 1000 : rawTimer);
       const isUrgent = timer <= 5;
       chips.push({
         key: 'bomb',
@@ -941,7 +961,8 @@ const Card: React.FC<CardProps> = ({
     }
 
     if (hasCountdown && countdownTimer !== undefined) {
-      const displaySec = countdownTimer > 120 ? countdownTimer / 1000 : countdownTimer;
+      const isMs = countdownTimer > 120 || msCountdownCardId === card.id;
+      const displaySec = Math.max(0, isMs ? countdownTimer / 1000 : countdownTimer);
       const isUrgent = displaySec <= 5;
       chips.push({
         key: 'countdown',
@@ -1486,8 +1507,9 @@ const getFill = (color: string, shading: string, patternId: string, background?:
 
 // Slot 'oval' → Circle (smooth symmetric convex archetype)
 const Oval: React.FC<ShapeProps> = memo(function Oval({ color, shading, background }) {
+  const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const strokeColor = getShapeColor(color, background);
-  const patternId = `stripes-circle-${color}-${background || 'white'}`;
+  const patternId = `stripes-circle-${color}-${background || 'white'}-${uid}`;
   const { cx, cy, r } = CARD_SHAPE_GEOMETRY.circle;
   return (
     <Svg
@@ -1511,8 +1533,9 @@ const Oval: React.FC<ShapeProps> = memo(function Oval({ color, shading, backgrou
 
 // Slot 'diamond' → Triangle (sharp straight-edge convex archetype)
 const Diamond: React.FC<ShapeProps> = memo(function Diamond({ color, shading, background }) {
+  const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const strokeColor = getShapeColor(color, background);
-  const patternId = `stripes-triangle-${color}-${background || 'white'}`;
+  const patternId = `stripes-triangle-${color}-${background || 'white'}-${uid}`;
   return (
     <Svg
       width="100%"
@@ -1535,8 +1558,9 @@ const Diamond: React.FC<ShapeProps> = memo(function Diamond({ color, shading, ba
 
 // Slot 'squiggle' → Pointed 6-vertex Bolt (angled zigzag silhouette, crisp hatch/open interior, zero clip)
 const Squiggle: React.FC<ShapeProps> = memo(function Squiggle({ color, shading, background }) {
+  const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const strokeColor = getShapeColor(color, background);
-  const patternId = `stripes-bolt-${color}-${background || 'white'}`;
+  const patternId = `stripes-bolt-${color}-${background || 'white'}-${uid}`;
   return (
     <Svg
       width="100%"

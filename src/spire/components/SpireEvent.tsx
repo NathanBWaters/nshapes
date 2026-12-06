@@ -62,13 +62,14 @@ const SpireEvent: React.FC<Props> = ({
   const oneHpLocked = hasSpireOneHpLock(run);
   const isCoopEvent = Boolean(coopReady || isCoopPartySize(run.coopPartySize));
   const beltFull = run.weapons.length >= MAX_SUMMIT_WEAPONS;
-  const forgeable = held.filter(w => (run.weaponLevels[w.id] ?? 1) < MAX_WEAPON_LEVEL);
+  // Maxed Lv 5 weapons can still be Starforged (+Mastery ★) so pendingForge never soft-locks
+  const forgeable = held;
   const availSkills = (eventState.pendingSkillOptions ?? []).filter(id => !run.skillNodes.includes(id));
 
   const hasPendingSubPick =
     (eventState.pendingWeaponOptions?.length ?? 0) > 0 ||
     availSkills.length > 0 ||
-    !!eventState.pendingForge;
+    (!!eventState.pendingForge && forgeable.length > 0);
 
   return (
     <View style={st.root} testID="spire-event">
@@ -177,7 +178,14 @@ const SpireEvent: React.FC<Props> = ({
                     const synergyAttrs = isUpgrade ? [] : spireWeaponSynergyOverlap(run, o.weaponId);
                     const clashes = isUpgrade ? [] : clashesWithBelt(run.weapons, o.weaponId);
                     const badges: OfferBadge[] = [];
-                    if (isUpgrade) badges.push({ icon: 'delapouite/upgrade', text: `LV ${heldLv} → ${o.level}`, bg: '#D97706' });
+                    if (isUpgrade && heldLv !== undefined) {
+                      const nextLv = Math.min(MAX_WEAPON_LEVEL, Math.max(heldLv + 1, o.level));
+                      badges.push(
+                        heldLv >= MAX_WEAPON_LEVEL
+                          ? { text: `MAXED (Lv ${MAX_WEAPON_LEVEL})`, bg: '#6B7280' }
+                          : { icon: 'delapouite/upgrade', text: `LV ${heldLv} → ${nextLv}`, bg: '#D97706' }
+                      );
+                    }
                     if (synergyAttrs.length > 0) {
                       const top = getSynergyAttrMeta(synergyAttrs[0]);
                       badges.push({
@@ -272,19 +280,28 @@ const SpireEvent: React.FC<Props> = ({
                 </View>
               )}
 
-              {/* Inline Forge (+1 or +2 Levels) */}
-              {eventState.pendingForge && (
+              {/* Inline Forge (+1/+2 Levels, or Starforge ★ past Lv 5) */}
+              {eventState.pendingForge && forgeable.length > 0 && (
                 <View style={{ gap: 8 }}>
                   {forgeable.map((w, i) => {
                     const lv = run.weaponLevels[w.id] ?? 1;
                     const delta = eventState.pendingForgeDelta ?? 2;
+                    const curStacks = run.weaponStarforge?.[w.id] ?? 0;
+                    const lvGain = Math.min(delta, Math.max(0, MAX_WEAPON_LEVEL - lv));
+                    const overflow = delta - lvGain;
+                    const subtitle =
+                      lv >= MAX_WEAPON_LEVEL
+                        ? `Lv ${MAX_WEAPON_LEVEL} · Starforge ★${curStacks} → ★${curStacks + delta}`
+                        : overflow > 0
+                          ? `Level ${lv} → Level ${MAX_WEAPON_LEVEL} + ★${curStacks + overflow}`
+                          : `Level ${lv} → Level ${lv + lvGain}`;
                     return (
                       <SpireStaggerItem key={w.id} index={i} count={forgeable.length} gapMs={STAGGER.card} distance={8}>
                         <WeaponOfferRow
                           testID={`spire-event-forge-${w.id}`}
                           weapon={w}
                           level={lv}
-                          subtitle={`Level ${lv} → ${Math.min(MAX_WEAPON_LEVEL, lv + delta)}`}
+                          subtitle={subtitle}
                           focused
                           onPress={() => { band.cue('levelUp'); onPickForge(w.id); }}
                         />

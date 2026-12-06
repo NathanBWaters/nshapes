@@ -350,7 +350,10 @@ const SpireMode: React.FC<Props> = ({
       return true;
     }
     if (!run || run.phase === 'map' || run.phase === 'victory' || run.phase === 'defeat') {
-      screenTx.go(() => setInSetup(true), 'descend');
+      screenTx.go(() => {
+        if (run?.phase === 'defeat' && !coopRun) setSavedRun(null);
+        setInSetup(true);
+      }, 'descend');
       return true;
     }
     if (run.phase === 'preview') {
@@ -820,6 +823,8 @@ const SpireMode: React.FC<Props> = ({
           const next = retreatSpireBattle(run, fightRun.foeName);
           screenTx.go(() => {
             if (next.phase === 'defeat') {
+              setLastFight(null);
+              setLastFightFeedback(null);
               recordRunEndOnce(next, false);
               writeSpireRun(null);
               setSavedRun(next);

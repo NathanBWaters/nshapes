@@ -95,19 +95,22 @@ const CoopAllyHud: React.FC<CoopAllyHudProps> = ({
   const isSquad = Boolean(allies && allies.length > 1);
   const [selectedTargetId, setSelectedTargetId] = useState<string | null>(null);
 
-  const defaultTarget = useMemo(() => {
-    if (!allies || allies.length === 0) return null;
-    const uncaged = allies.filter(a => !a.caged && a.connected);
-    const pool = uncaged.length > 0 ? uncaged : allies;
-    return [...pool].sort(
-      (a, b) => a.hearts / Math.max(1, a.maxHearts) - b.hearts / Math.max(1, b.maxHearts)
-    )[0];
+  const eligibleSquadAllies = useMemo(() => {
+    if (!allies || allies.length === 0) return [];
+    return allies.filter(a => !a.caged && a.connected);
   }, [allies]);
 
+  const defaultTarget = useMemo(() => {
+    if (eligibleSquadAllies.length === 0) return null;
+    return [...eligibleSquadAllies].sort(
+      (a, b) => a.hearts / Math.max(1, a.maxHearts) - b.hearts / Math.max(1, b.maxHearts)
+    )[0];
+  }, [eligibleSquadAllies]);
+
   const selectedAlly = useMemo(() => {
-    if (!allies || allies.length === 0) return null;
-    return allies.find(a => a.playerId === selectedTargetId) ?? defaultTarget ?? allies[0];
-  }, [allies, selectedTargetId, defaultTarget]);
+    if (eligibleSquadAllies.length === 0) return null;
+    return eligibleSquadAllies.find(a => a.playerId === selectedTargetId) ?? defaultTarget;
+  }, [eligibleSquadAllies, selectedTargetId, defaultTarget]);
 
   const anyCaged = isSquad ? Boolean(allies?.some(a => a.caged)) : allyCaged;
   const squadGiftTargetId = selectedAlly?.playerId;
@@ -123,8 +126,9 @@ const CoopAllyHud: React.FC<CoopAllyHudProps> = ({
   const safeGiftMax = Math.max(1, giftChargeMax);
   const safeGiftCharge = Math.max(0, Math.min(safeGiftMax, giftCharge));
   const activeTargetConnected = isSquad
-    ? Boolean(allies?.some(a => a.connected))
-    : allyConnected;
+    ? Boolean(selectedAlly)
+    : allyConnected && !allyCaged;
+  const anyAllyConnected = isSquad ? Boolean(allies?.some(a => a.connected)) : allyConnected;
   const giftReady =
     Boolean(onSendGift) &&
     !giftsDisabled &&
@@ -176,7 +180,7 @@ const CoopAllyHud: React.FC<CoopAllyHudProps> = ({
     return (
       <View
         testID="coop-ally-hud"
-        style={[st.squadWrap, !activeTargetConnected && st.wrapOffline]}
+        style={[st.squadWrap, !anyAllyConnected && st.wrapOffline]}
         accessibilityLabel={`${allies.length} party allies`}
       >
         <View style={[st.squadRow, isFourPlayer && st.squadRowTight]}>
@@ -197,18 +201,21 @@ const CoopAllyHud: React.FC<CoopAllyHudProps> = ({
               allyReaction && (allyReactionPlayerId ? allyReactionPlayerId === a.playerId : idx === 0)
                 ? allyReaction
                 : null;
+            const isEligibleTarget = a.connected && !a.caged;
             return (
               <TouchableOpacity
                 key={a.playerId}
                 testID={`coop-ally-card-${a.playerId}`}
-                activeOpacity={0.8}
-                onPress={() => setSelectedTargetId(a.playerId)}
+                activeOpacity={isEligibleTarget ? 0.8 : 1}
+                disabled={!isEligibleTarget}
+                onPress={() => isEligibleTarget && setSelectedTargetId(a.playerId)}
                 style={[
                   st.squadMember,
                   isSelected && giftReady && st.squadMemberSelected,
                   !a.connected && st.wrapOffline,
                 ]}
                 accessibilityRole="button"
+                accessibilityState={{ disabled: !isEligibleTarget, selected: isSelected }}
                 accessibilityLabel={`${a.name}, ${a.caged ? 'knocked out, win fight to revive at 1 heart' : `${aHearts} of ${aMax} hearts`}`}
               >
                 <View style={st.avatarWrap}>

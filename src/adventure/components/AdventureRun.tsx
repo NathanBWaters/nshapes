@@ -88,6 +88,7 @@ import {
   checksOfSet,
   computeLiveGuidance,
   describeSingleCardTraits,
+  evaluateTripleTraits,
   evoAlmostOnboardingCallout,
   explainInvalidPick,
   fightRemarks,
@@ -162,6 +163,8 @@ export interface RecordedDefeat {
   bestDpm: number | null;
   fightId: string;
   recordAt: number;
+  recording?: FightTape['recording'];
+  startSave?: AdventureSave;
 }
 
 /** How long the checks of the Set just made stay up (they also go as soon as the next card is picked) */
@@ -1043,6 +1046,17 @@ const AdventureRun: React.FC<Props> = ({
     }
   }, [ended, fxCutIn, fxDismissCutIn]);
   useEffect(() => {
+    // Clear any open in-fight modals when the fight ends (e.g., remote Co-Op outcome or fatal invalid pick)
+    if (!ended) return;
+    setPaused(false);
+    setInspect(null);
+    setHudInspect(null);
+    setSettingsOpen(false);
+    firstMismatchCardsRef.current = null;
+    setFirstMismatchCards(null);
+    setTips([]);
+  }, [ended]);
+  useEffect(() => {
     // The last cascade plays out first; hand off right as KillCam finishes or trigger 300 ms DefeatFreezeOverlay!
     if (!ended || fx.busy || finishedFiredRef.current) return;
     const won = isVictoryRun(runRef.current);
@@ -1105,7 +1119,7 @@ const AdventureRun: React.FC<Props> = ({
       const nextRun = createRun(nextLevel, nextSave, {
         seed: nextSeed,
         ...(nextFeatures ? { features: nextFeatures } : {}),
-        ...(runOverrides ? { overrides: runOverrides } : {}),
+        ...(effectiveOverrides ? { overrides: effectiveOverrides } : {}),
         ...(nextRelief ? { relief: nextRelief } : {}),
       });
       timeouts.current.forEach(clearTimeout);
@@ -1118,6 +1132,12 @@ const AdventureRun: React.FC<Props> = ({
         clearTimeout(finaleTimerRef.current);
         finaleTimerRef.current = null;
       }
+      fx.reset?.();
+      cancelCombatShake();
+      cancelAnimation(victoryZoom);
+      cancelAnimation(victoryPanY);
+      victoryZoom.value = 1;
+      victoryPanY.value = 0;
       recorder.current = new FightRecorder(nextSeed);
       lastEventId.current = 0;
       endedAtRef.current = null;
@@ -1126,6 +1146,7 @@ const AdventureRun: React.FC<Props> = ({
       finaleFiredRef.current = false;
       finishedFiredRef.current = false;
       pendingDamageRef.current = 0;
+      prevSurgeActiveRef.current = false;
       saidRemarks.current.clear();
       saidFoeBarks.current.clear();
       timeTotal.current = nextRun.timeLeft;
@@ -1137,11 +1158,22 @@ const AdventureRun: React.FC<Props> = ({
       setDefeatFreezeActive(false);
       setLethalLanded(false);
       setLeadLandSeq(0);
+      setLeadImpactMs(FX_TIMING.flightMs);
+      setMegaFlash(0);
       setIsRetry(true);
       setAttemptKey(k => k + 1);
       setOpening(false);
       setTaunting(false);
       setPaused(false);
+      setInspect(null);
+      setHudInspect(null);
+      setSettingsOpen(false);
+      setEvolutionHint(false);
+      setCoachDismissed(false);
+      firstMismatchCardsRef.current = null;
+      setFirstMismatchCards(null);
+      setTips([]);
+      setBoardCue(null);
       setMistakeNote(null);
       setMistakeCards(null);
       firstMismatchCardsRef.current = null;
@@ -1157,17 +1189,17 @@ const AdventureRun: React.FC<Props> = ({
       band.enterFight(moodNow(nextRun, false));
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [onDefeatRetryStart, save, activeRelief, level, featuresOverride, runOverrides]
+    [onDefeatRetryStart, save, activeRelief, level, featuresOverride, effectiveOverrides, fx, cancelCombatShake, victoryZoom, victoryPanY]
   );
 
   // Auto-advance waves with a non-blocking banner instead of an intermission modal
   const autoWaveIntermission = run.status === 'intermission' && !fx.busy;
   useEffect(() => {
-    if (!autoWaveIntermission || paused) return;
+    if (!autoWaveIntermission || halted || !appActive) return;
     band.cue('wave');
     const t = setTimeout(() => dispatch({ type: 'NEXT_WAVE' }), AUTO_WAVE_MS);
     return () => clearTimeout(t);
-  }, [autoWaveIntermission, paused, dispatch]);
+  }, [autoWaveIntermission, halted, appActive, dispatch]);
 
   const markSurgeGuidedProgress = useCallback(() => {
     if (!seenCoach.current.has(COACH_KEYS.surgeGuided1)) {
@@ -1278,6 +1310,7 @@ const AdventureRun: React.FC<Props> = ({
     // pause and show the 3 tapped cards + per-trait ✓/✗ breakdown instead of silently replacing them!
     const shouldPauseFirstMismatch =
       !isRunEnded &&
+      runRef.current.status === 'playing' &&
       cards.length === 3 &&
       !autoPlayer &&
       !isCoop &&
@@ -1296,11 +1329,12 @@ const AdventureRun: React.FC<Props> = ({
   }, [dispatch, triggerMatch, triggerMistake, triggerEnemyReaction, later, autoPlayer, isCoop, practice, onCoachMarkSeen]);
 
   const dismissFirstMismatch = useCallback(() => {
-    const current = firstMismatchCardsRef.current;
+    const prev = firstMismatchCardsRef.current;
+    if (!prev) return;
     firstMismatchCardsRef.current = null;
     setFirstMismatchCards(null);
-    if (current && current.length > 0) {
-      const ids = current.map(c => c.id);
+    if (prev.length > 0 && runRef.current.status === 'playing') {
+      const ids = prev.map(c => c.id);
       later(() => dispatch({ type: 'REPLACE', ids }), 60);
     }
   }, [dispatch, later]);
@@ -1314,7 +1348,14 @@ const AdventureRun: React.FC<Props> = ({
     [dispatch]
   );
   const handleUseHint = useCallback(() => {
-    if (runRef.current.manualHintCardIds.length > 0 || runRef.current.stats.hints <= 0) return;
+    if (
+      runRef.current.status !== 'playing' ||
+      runRef.current.caged ||
+      runRef.current.manualHintCardIds.length > 0 ||
+      runRef.current.stats.hints <= 0
+    ) {
+      return;
+    }
     triggerHint();
     dispatch({ type: 'USE_HINT' });
     band.cue('hint');
@@ -1625,6 +1666,13 @@ const AdventureRun: React.FC<Props> = ({
     dispatch({ type: 'SACRIFICE', cardIds: boardSelectedCards.map(c => c.id) });
   }, [canSacrifice, dispatch, triggerMistake, boardSelectedCards]);
 
+  const canUseHint =
+    playing &&
+    !run.caged &&
+    !fx.cutIn &&
+    run.stats.hints > 0 &&
+    !ui.disableManualHint &&
+    run.manualHintCardIds.length === 0;
   // Desktop web keyboard controls on the shared z-priority stack:
   // SettingsSheet (MODAL, mounted last) > Pause / HUD inspectors (MODAL) > board (SCREEN).
   // Board keys never fire beneath Pause, inspectors, tips, cut-ins, wave intermission or defeat.
@@ -1645,7 +1693,7 @@ const AdventureRun: React.FC<Props> = ({
     onCancel: () => setPaused(true),
     onHint: run.features.has('hints')
       ? () => {
-          if (playing && run.stats.hints > 0 && !ui.disableManualHint && run.manualHintCardIds.length === 0) {
+          if (canUseHint) {
             setHintTrigger(t => t + 1);
           }
         }
@@ -1656,6 +1704,30 @@ const AdventureRun: React.FC<Props> = ({
     onCardSlot: index => {
       if (!playing || fx.cutIn || index >= run.board.length) return;
       setKeyCardSlot(prev => ({ index, seq: (prev?.seq ?? 0) + 1 }));
+    },
+  });
+  useKeyboardNav({
+    enabled: Boolean(firstMismatchCards),
+    priority: KEY_PRIORITY.MODAL,
+    onConfirm: () => {
+      sfx('click');
+      dismissFirstMismatch();
+    },
+    onCancel: () => {
+      sfx('click');
+      dismissFirstMismatch();
+    },
+  });
+  useKeyboardNav({
+    enabled: Boolean(tip) && !ended && !paused && !firstMismatchCards,
+    priority: KEY_PRIORITY.MODAL,
+    onConfirm: () => {
+      sfx('click');
+      setTips(q => q.slice(1));
+    },
+    onCancel: () => {
+      sfx('click');
+      setTips(q => q.slice(1));
     },
   });
   useKeyboardNav({
@@ -2833,10 +2905,12 @@ const AdventureRun: React.FC<Props> = ({
                     <Anchor name="hint">
                       <TouchableOpacity
                         testID="run-hint"
-                        onPress={() => run.stats.hints > 0 && !ui.disableManualHint && run.manualHintCardIds.length === 0 && setHintTrigger(t => t + 1)}
+                        disabled={!canUseHint}
+                        onPress={() => canUseHint && setHintTrigger(t => t + 1)}
                         hitSlop={hitSlopFor(44, 30, true)}
-                        style={[st.hintBtn, (run.stats.hints <= 0 || ui.disableManualHint || run.manualHintCardIds.length > 0) && { opacity: 0.4 }]}
+                        style={[st.hintBtn, !canUseHint && { opacity: 0.4 }]}
                         accessibilityRole="button"
+                        accessibilityState={{ disabled: !canUseHint }}
                         accessibilityLabel="Use hint"
                       >
                         <Icon name="lorc/light-bulb" size={14} color={INK} />
@@ -3219,10 +3293,12 @@ const AdventureRun: React.FC<Props> = ({
                     <Anchor name="hint">
                       <TouchableOpacity
                         testID="run-hint"
-                        onPress={() => run.stats.hints > 0 && !ui.disableManualHint && run.manualHintCardIds.length === 0 && setHintTrigger(t => t + 1)}
+                        disabled={!canUseHint}
+                        onPress={() => canUseHint && setHintTrigger(t => t + 1)}
                         hitSlop={hitSlopFor(44, 30, false)}
-                        style={[st.hintBtn, (run.stats.hints <= 0 || ui.disableManualHint || run.manualHintCardIds.length > 0) && { opacity: 0.4 }]}
+                        style={[st.hintBtn, !canUseHint && { opacity: 0.4 }]}
                         accessibilityRole="button"
+                        accessibilityState={{ disabled: !canUseHint }}
                         accessibilityLabel="Use hint"
                       >
                         <Icon name="lorc/light-bulb" size={14} color={INK} />
@@ -3912,7 +3988,7 @@ const AdventureRun: React.FC<Props> = ({
                 </View>
                 <TraitChecks
                   attributes={run.attributes}
-                  checks={checksOfSet(firstMismatchCards, run.attributes, colorblind)}
+                  checks={evaluateTripleTraits(firstMismatchCards, run.attributes, colorblind)}
                   added={traitAddedBy(level)}
                 />
                 <Text style={st.mismatchExplain} testID="first-mismatch-explain">
@@ -4143,7 +4219,6 @@ const ChallengeStrip: React.FC<{
   const secText = secondaryGoal?.text ?? '';
   const secMet = secondaryGoal?.met ?? false;
   const secFailed = secondaryGoal?.failed ?? false;
-
   useEffect(() => {
     // (not on the way in: only when the words or completion status change during the fight)
     if (first.current) {
@@ -4299,11 +4374,15 @@ const CompactChallengePill: React.FC<{
   const reducedMotion = useReducedMotion();
   const pop = useSharedValue(1);
   const first = useRef(true);
+  const prevMet = useRef(met);
   useEffect(() => {
     if (first.current) {
       first.current = false;
+      prevMet.current = met;
       return;
     }
+    const newlyMet = !prevMet.current && met;
+    prevMet.current = met;
     if (failed) return;
     if (!reducedMotion) {
       cancelAnimation(pop);
@@ -4316,7 +4395,7 @@ const CompactChallengePill: React.FC<{
         settle
       );
     }
-    if (met) band.cue('star', { amount: 3 });
+    if (newlyMet) band.cue('star', { amount: 3 });
     return () => cancelAnimation(pop);
   }, [text, met, failed, reducedMotion, pop]);
   const style = useAnimatedStyle(() => ({ transform: [{ scale: pop.value }] }));

@@ -619,7 +619,13 @@ export const Style3DAxolotlPreview: React.FC<Style3DAxolotlPreviewProps> = ({
     (e: React.PointerEvent<HTMLCanvasElement>) => {
       if (e.pointerType === 'touch') return;
       beginDrag(e.clientX, e.clientY, null);
-      e.currentTarget.setPointerCapture(e.pointerId);
+      if (typeof e.currentTarget.setPointerCapture === 'function') {
+        try {
+          e.currentTarget.setPointerCapture(e.pointerId);
+        } catch {
+          // Synthetic / detached pointer events may reject capture cleanly
+        }
+      }
     },
     [beginDrag]
   );
@@ -635,8 +641,14 @@ export const Style3DAxolotlPreview: React.FC<Style3DAxolotlPreviewProps> = ({
   const onPointerUp = useCallback(
     (e: React.PointerEvent<HTMLCanvasElement>) => {
       if (e.pointerType === 'touch') return;
-      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
-        e.currentTarget.releasePointerCapture(e.pointerId);
+      if (typeof e.currentTarget.hasPointerCapture === 'function') {
+        try {
+          if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+            e.currentTarget.releasePointerCapture(e.pointerId);
+          }
+        } catch {
+          // Ignore synthetic pointer release mismatch
+        }
       }
       endDrag();
     },

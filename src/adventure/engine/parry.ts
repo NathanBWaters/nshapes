@@ -98,6 +98,16 @@ export const effectivePerfectWindowMs = (d: Draft, spec: ParrySpec): number => {
 };
 
 /**
+ * Queue a `widenParryWindow` bonus and, if a foe wind-up is already in progress,
+ * immediately expand its stamped `[perfectStartPct, perfectEndPct]` sweet-spot.
+ */
+export const applyParryWindowBonus = (d: Draft, pct: number): void => {
+  if (pct <= 0) return;
+  d.nextParryWindowBonusPct = (d.nextParryWindowBonusPct ?? 0) + pct;
+  syncActiveParryWindow(d);
+};
+
+/**
  * Deterministically pick where this enemy attack's golden Perfect Parry sweet-spot sits
  * along the wind-up bar: centered closer to the middle (~38%–72%) and varied on every
  * attack without mutating card-deal RNG so seeded replays stay 100% deterministic.
@@ -220,7 +230,9 @@ export const applyUnparriedStrike = (d: Draft, spec: ParrySpec): void => {
     return;
   }
   if (spec.penalty === 'glancing') {
-    if (d.hearts !== null && d.hearts > 1) hurt(d, spec.penaltyAmount ?? 1);
+    if (d.hearts !== null && d.hearts > 1) {
+      hurt(d, Math.min(spec.penaltyAmount ?? 1, d.hearts - 1));
+    }
     return;
   }
   if (d.hearts !== null) hurt(d, spec.penaltyAmount ?? 1);
@@ -398,6 +410,8 @@ export const resolveParryOnSet = (
       phase: 'staggered',
       msLeft: staggerMs,
       durationMs: staggerMs,
+      perfectStartPct: undefined,
+      perfectEndPct: undefined,
       warned: false,
       stallsUsed: 0,
       parries: p.parries + 1,
@@ -410,9 +424,12 @@ export const resolveParryOnSet = (
       phase: 'calm',
       msLeft: cd,
       durationMs: cd,
+      perfectStartPct: undefined,
+      perfectEndPct: undefined,
       warned: false,
       stallsUsed: 0,
       parries: p.parries + 1,
+      perfectParries: p.perfectParries + (perfect ? 1 : 0),
     };
   }
 

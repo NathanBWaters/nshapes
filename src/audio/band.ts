@@ -166,6 +166,7 @@ class Band {
   private lastSlowMoDefeatAt = -Infinity;
   private lastFighterCallAt = new Map<string, number>();
   private storyHeroMode = false;
+  private freePlayMode = false;
   /** Expedition 33 slow-mo time-dilation factor (1 = normal, <1 = tempo + pitch dragging down into hit-stop) */
   private slowMo = 1;
   private slowMoTimer: ReturnType<typeof setTimeout> | null = null;
@@ -313,13 +314,27 @@ class Band {
 
   /** Execute `fn` with a temporary clock override (used by offline SFX reels in index.ts). */
   atTime(t: number, fn: () => void): void {
-    const prev = this.clockOverride;
+    const prevClock = this.clockOverride;
+    const prevLastCueAt = this.lastCueAt;
+    const prevLastFighterCallAt = this.lastFighterCallAt;
+    const prevHeavy = this.lastHeavyPayoutAt;
+    const prevKo = this.lastKoImpactAt;
+    const prevSlowMo = this.lastSlowMoDefeatAt;
     this.clockOverride = t;
     this.lastCueAt = {};
+    this.lastFighterCallAt = new Map();
+    this.lastHeavyPayoutAt = -Infinity;
+    this.lastKoImpactAt = -Infinity;
+    this.lastSlowMoDefeatAt = -Infinity;
     try {
       fn();
     } finally {
-      this.clockOverride = prev;
+      this.clockOverride = prevClock;
+      this.lastCueAt = prevLastCueAt;
+      this.lastFighterCallAt = prevLastFighterCallAt;
+      this.lastHeavyPayoutAt = prevHeavy;
+      this.lastKoImpactAt = prevKo;
+      this.lastSlowMoDefeatAt = prevSlowMo;
     }
   }
 
@@ -350,7 +365,7 @@ class Band {
    * plays through on the native audio thread with zero dropout or skipped beats.
    */
   cushion(horizonSec = 3.2) {
-    if (!this.timer || !this.arr || !chip.ctx) return;
+    if (!this.timer || !this.arr || !chip.ctx || chip.isOffline) return;
     if (this.mood) return; // Keep active battle scheduling responsive
     if (chip.liveContext && chip.ctx === chip.liveContext && (!getIsAppActive() || chip.liveContext.state !== 'running')) {
       return;
@@ -364,13 +379,24 @@ class Band {
     while (this.nextTime < target) this.advance();
   }
 
+  private restingMixForCurrent(name: string): Mix {
+    if (name === 'title' && this.freePlayMode) {
+      return { ...restingMix('title'), level: 0.65, filterHz: 4200, lounge: true, battlePhase: 'overworld' };
+    }
+    if (name === 'story' && this.storyHeroMode) {
+      return { ...restingMix('story'), mode: 'ionian', leadMode: 'ionian', level: 0.92, battlePhase: 'overworld' };
+    }
+    return this.applyLoadoutPreviewToMix(restingMix(name));
+  }
+
   play(name: string) {
     this.cancelRelease();
     const known = ARRANGEMENTS[name] ? name : 'map';
     this.current = known;
     this.clearSlowMo();
+    if (known !== 'title') this.freePlayMode = false;
     if (known !== 'story') this.storyHeroMode = false;
-    if (!this.mood) this.mix = this.applyLoadoutPreviewToMix(restingMix(known));
+    if (!this.mood) this.mix = this.restingMixForCurrent(known);
     if (!audioFlags.music) {
       // Even when Music is OFF, keep quiet biome ambience alive if SFX is ON
       if (audioFlags.sfx && chip.ensure()) ambience.setBiome(known);
@@ -441,18 +467,21 @@ class Band {
     this.loadoutPreview = null;
     if (screen === 'freeplay') {
       this.storyHeroMode = false;
+      this.freePlayMode = true;
       this.play('title');
-      this.mix = { ...restingMix('title'), level: 0.65, filterHz: 4200, lounge: true, battlePhase: 'overworld' };
+      this.mix = this.restingMixForCurrent('title');
       this.applyMixToChip(0.45);
       return;
     }
     if (screen === 'storyHero') {
+      this.freePlayMode = false;
       this.storyHeroMode = true;
       this.play('story');
-      this.mix = { ...restingMix('story'), mode: 'ionian', leadMode: 'ionian', level: 0.92, battlePhase: 'overworld' };
+      this.mix = this.restingMixForCurrent('story');
       this.applyMixToChip(0.45);
       return;
     }
+    this.freePlayMode = false;
     this.storyHeroMode = false;
     this.play(screen);
   }
@@ -479,6 +508,7 @@ class Band {
     this.loadoutPreview = null;
     this.rememberedWeapons = [];
     this.storyHeroMode = false;
+    this.freePlayMode = false;
     this.introStepsLeft = 0;
     this.lastKoImpactAt = -Infinity;
     this.lastSlowMoDefeatAt = -Infinity;
@@ -559,7 +589,7 @@ class Band {
     if (this.mood) {
       this.mix = direct(this.mood, id => themeOf(id));
     } else if (this.current) {
-      this.mix = this.applyLoadoutPreviewToMix(restingMix(this.current));
+      this.mix = this.restingMixForCurrent(this.current);
     } else if (this.previewPhase) {
       this.mix = { ...this.mix, battlePhase: this.previewPhase };
     }
@@ -578,7 +608,7 @@ class Band {
   }
 
   private schedule() {
-    if (!chip.ctx || !this.arr) return;
+    if (!chip.ctx || !this.arr || chip.isOffline) return;
     if (chip.liveContext && chip.ctx === chip.liveContext && (!getIsAppActive() || chip.liveContext.state !== 'running')) {
       return;
     }
@@ -680,7 +710,7 @@ class Band {
       this.introStepsLeft = 0;
       this.synthwave.reset();
       if (this.mood) this.mix = direct(this.mood, id => themeOf(id));
-      else if (this.current) this.mix = this.applyLoadoutPreviewToMix(restingMix(this.current));
+      else if (this.current) this.mix = this.restingMixForCurrent(this.current);
       else if (this.previewPhase) this.mix = { ...this.mix, battlePhase: this.previewPhase };
       const swappedPack = getSongPack(this.playingSong);
       if (swappedPack) {
@@ -907,11 +937,12 @@ class Band {
     const cooldownMs = fcfg.cooldownMs;
     const c = this.cueCtx(0, true, 0, 'B');
     if (!c) return false;
-    const prevSec = this.lastFighterCallAt.get(fighter) ?? -Infinity;
-    if (!opts.bypassCooldown && c.t - prevSec < cooldownMs / 1000) return false;
+    const key = fighter.trim().toLowerCase();
+    const prevSec = this.lastFighterCallAt.get(key) ?? -Infinity;
+    if (!opts.bypassCooldown && c.t >= prevSec && c.t - prevSec < cooldownMs / 1000) return false;
     const played = playFighterVoice(fighter, kind, c);
     if (played) {
-      this.lastFighterCallAt.set(fighter, c.t);
+      this.lastFighterCallAt.set(key, c.t);
       logCue(`fighter:${fighter}:${kind}`, c.t, this.now);
     }
     return played;
@@ -1939,11 +1970,14 @@ class Band {
     this.applied = { filterHz: 320, level: 0.32, echo: this.applied.echo };
     const emphasis = opts.perfectParry ? 2 : opts.boss ? 1 : 0;
     this.cue('slowMoDefeat', { amount: emphasis });
-    this.slowMoTimer = setTimeout(() => {
-      this.slowMoTimer = null;
-      // Halt the slowed combat bed at the trough of time-freeze so only the hall resonance lingers
-      this.halt();
-    }, 420);
+    // Never arm a real wall-clock timer to halt live playback during headless offline renders
+    if (this.clockOverride === null && !chip.isOffline) {
+      this.slowMoTimer = setTimeout(() => {
+        this.slowMoTimer = null;
+        // Halt the slowed combat bed at the trough of time-freeze so only the hall resonance lingers
+        this.halt();
+      }, 420);
+    }
   }
 
   /** The fight is over (Tier S ceremonial hall opt-in): the band stops on a cadence (won) or falls apart (lost). */
@@ -2031,6 +2065,7 @@ class Band {
       step: this.step,
       bpm: this.bpm,
       spot: [...this.spot],
+      soloWeaponId: this.soloWeaponId,
       turn: this.turn,
       introStepsLeft: this.introStepsLeft,
       applied: { ...this.applied },
@@ -2039,7 +2074,16 @@ class Band {
       playingSong: this.playingSong,
       pendingSong: this.pendingSong,
       previewPhase: this.previewPhase,
+      loadoutPreview: this.loadoutPreview,
       rememberedWeapons: [...this.rememberedWeapons],
+      lastCueAt: { ...this.lastCueAt },
+      lastFighterCallAt: new Map(this.lastFighterCallAt),
+      lastHeavyPayoutAt: this.lastHeavyPayoutAt,
+      lastKoImpactAt: this.lastKoImpactAt,
+      lastSlowMoDefeatAt: this.lastSlowMoDefeatAt,
+      storyHeroMode: this.storyHeroMode,
+      freePlayMode: this.freePlayMode,
+      slowMo: this.slowMo,
       synthwave: this.synthwave.snapshot(),
     };
   }
@@ -2054,6 +2098,7 @@ class Band {
     this.step = prev.step;
     this.bpm = prev.bpm;
     this.spot = prev.spot;
+    this.soloWeaponId = prev.soloWeaponId;
     this.turn = prev.turn;
     this.introStepsLeft = prev.introStepsLeft;
     this.applied = prev.applied;
@@ -2062,7 +2107,16 @@ class Band {
     this.playingSong = prev.playingSong;
     this.pendingSong = prev.pendingSong;
     this.previewPhase = prev.previewPhase;
+    this.loadoutPreview = prev.loadoutPreview;
     this.rememberedWeapons = prev.rememberedWeapons;
+    this.lastCueAt = prev.lastCueAt;
+    this.lastFighterCallAt = prev.lastFighterCallAt;
+    this.lastHeavyPayoutAt = prev.lastHeavyPayoutAt;
+    this.lastKoImpactAt = prev.lastKoImpactAt;
+    this.lastSlowMoDefeatAt = prev.lastSlowMoDefeatAt;
+    this.storyHeroMode = prev.storyHeroMode;
+    this.freePlayMode = prev.freePlayMode;
+    this.slowMo = prev.slowMo;
     this.synthwave.restore(prev.synthwave);
   }
 
@@ -2074,9 +2128,19 @@ class Band {
     this.introStepsLeft = 0;
     this.mood = null;
     this.previewPhase = null;
+    this.loadoutPreview = null;
+    this.soloWeaponId = null;
     this.rememberedWeapons = [];
     this.spot = [];
     this.heat = new Map();
+    this.lastCueAt = {};
+    this.lastFighterCallAt = new Map();
+    this.lastHeavyPayoutAt = -Infinity;
+    this.lastKoImpactAt = -Infinity;
+    this.lastSlowMoDefeatAt = -Infinity;
+    this.storyHeroMode = false;
+    this.freePlayMode = false;
+    this.slowMo = 1;
     this.playingSong = getActiveAudioConfig().soundtrack.activeSong;
     this.pendingSong = null;
     this.synthwave.reset();
@@ -2086,7 +2150,7 @@ class Band {
         this.setArrangement(part.arrangement);
         if (!this.mood) this.mix = restingMix(part.arrangement);
         this.snapEnv(this.mix);
-        this.bpm = this.arr ? this.targetBpm(this.arr) : ARRANGEMENTS[part.arrangement].bpm * this.mix.tempo;
+        this.bpm = this.arr ? this.targetBpm(this.arr) : (ARRANGEMENTS[part.arrangement] ?? ARRANGEMENTS.map).bpm * this.mix.tempo;
         for (let i = 0; i < part.bars * 16; i++) this.advance();
       }
       endTime = this.nextTime;
@@ -2109,9 +2173,19 @@ class Band {
     this.introStepsLeft = 0;
     this.mood = null;
     this.previewPhase = null;
+    this.loadoutPreview = null;
+    this.soloWeaponId = null;
     this.rememberedWeapons = [];
     this.spot = [];
     this.heat = new Map();
+    this.lastCueAt = {};
+    this.lastFighterCallAt = new Map();
+    this.lastHeavyPayoutAt = -Infinity;
+    this.lastKoImpactAt = -Infinity;
+    this.lastSlowMoDefeatAt = -Infinity;
+    this.storyHeroMode = false;
+    this.freePlayMode = false;
+    this.slowMo = 1;
     this.playingSong = getActiveAudioConfig().soundtrack.activeSong;
     this.pendingSong = null;
     this.synthwave.reset();

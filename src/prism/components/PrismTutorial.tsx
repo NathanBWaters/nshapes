@@ -668,7 +668,7 @@ const PrismTutorial: React.FC<PrismTutorialProps> = ({ onComplete }) => {
                   Platform.OS === 'web' && selected.length === 3 && { cursor: 'pointer' as never },
                 ]}
               >
-                <Text style={styles.playBtnText}>
+                <Text style={[styles.playBtnText, evaluation?.isValid && styles.playBtnTextReady]}>
                   {selected.length < 3
                     ? `Select ${3 - selected.length} More`
                     : evaluation?.isValid
@@ -1202,6 +1202,9 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: '900',
     letterSpacing: 0.6,
+    color: PRISM_THEME.textPrimary,
+  },
+  playBtnTextReady: {
     color: PRISM_THEME.feltBg,
   },
   primaryBtn: {

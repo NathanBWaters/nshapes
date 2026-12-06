@@ -79,6 +79,14 @@ async function handleCreateRoom(env: Env): Promise<Response> {
   return jsonResponse({ error: 'Unable to allocate unique room code.' }, 503);
 }
 
+function safeDecodeUriComponent(raw: string): string | null {
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return null;
+  }
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     if (request.method === 'OPTIONS') {
@@ -100,7 +108,8 @@ export default {
 
       const wsMatch = /^\/room\/([^/]+)\/ws$/i.exec(path);
       if (request.method === 'GET' && wsMatch) {
-        const code = normalizeRoomCode(decodeURIComponent(wsMatch[1]));
+        const decodedCode = safeDecodeUriComponent(wsMatch[1]);
+        const code = decodedCode ? normalizeRoomCode(decodedCode) : null;
         if (!code) {
           return jsonResponse({ error: 'Invalid 4-character room code.' }, 400);
         }
@@ -138,7 +147,8 @@ export default {
 
       const delFriendMatch = /^\/social\/friends\/([^/]+)$/i.exec(path);
       if (request.method === 'DELETE' && delFriendMatch) {
-        const friendId = decodeURIComponent(delFriendMatch[1]);
+        const friendId = safeDecodeUriComponent(delFriendMatch[1]);
+        if (!friendId) return jsonResponse({ error: 'Invalid friendId encoding.' }, 400);
         const res = await socialHub.removeFriend(friendId, token);
         if (!res.ok) return jsonResponse({ error: res.error }, res.status);
         return jsonResponse({ removed: res.removed });
@@ -157,7 +167,8 @@ export default {
         const metric = url.searchParams.get('metric');
         const view = url.searchParams.get('view');
         const rawLimit = url.searchParams.get('limit');
-        const limit = rawLimit ? Number.parseInt(rawLimit, 10) : undefined;
+        const parsedLimit = rawLimit ? Number.parseInt(rawLimit, 10) : undefined;
+        const limit = Number.isFinite(parsedLimit) ? parsedLimit : undefined;
         const res = await socialHub.getLeaderboard({ scope, metric, view, limit }, token);
         if (!res.ok) return jsonResponse({ error: res.error }, res.status);
         return jsonResponse(res.data);
@@ -165,7 +176,8 @@ export default {
 
       const replayMatch = /^\/social\/replay\/([^/]+)$/i.exec(path);
       if (request.method === 'GET' && replayMatch) {
-        const replayId = decodeURIComponent(replayMatch[1]);
+        const replayId = safeDecodeUriComponent(replayMatch[1]);
+        if (!replayId) return jsonResponse({ error: 'Invalid replayId encoding.' }, 400);
         const res = await socialHub.getReplay(replayId);
         if (!res.ok) return jsonResponse({ error: res.error }, res.status);
         return jsonResponse(res.data);
@@ -207,7 +219,8 @@ export default {
 
       const patchFeedbackMatch = /^\/feedback\/([^/]+)$/i.exec(path);
       if (request.method === 'PATCH' && patchFeedbackMatch) {
-        const id = decodeURIComponent(patchFeedbackMatch[1]);
+        const id = safeDecodeUriComponent(patchFeedbackMatch[1]);
+        if (!id) return jsonResponse({ error: 'Invalid feedback id encoding.' }, 400);
         const body = await parseJsonBody<ResolveItemFeedbackRequest>(request);
         if (!body) return jsonResponse({ error: 'Invalid JSON body.' }, 400);
         const adminKey = request.headers.get('X-Admin-Key') || token;
@@ -218,8 +231,11 @@ export default {
 
       const delFeedbackMatch = /^\/feedback\/([^/]+)\/(.+)$/i.exec(path);
       if (request.method === 'DELETE' && delFeedbackMatch) {
-        const targetType = decodeURIComponent(delFeedbackMatch[1]);
-        const targetId = decodeURIComponent(delFeedbackMatch[2]);
+        const targetType = safeDecodeUriComponent(delFeedbackMatch[1]);
+        const targetId = safeDecodeUriComponent(delFeedbackMatch[2]);
+        if (!targetType || !targetId) {
+          return jsonResponse({ error: 'Invalid feedback target encoding.' }, 400);
+        }
         const playerCode = url.searchParams.get('playerCode');
         const res = await socialHub.deleteMyFeedback(targetType, targetId, token, playerCode);
         if (!res.ok) return jsonResponse({ error: res.error }, res.status);
@@ -229,7 +245,8 @@ export default {
       // ─── Dynamic Social Open Graph Card & Share Landing Redirect ──────────
       const ogMatch = /^\/og\/([^/]+)$/i.exec(path);
       if (request.method === 'GET' && ogMatch) {
-        const replayId = decodeURIComponent(ogMatch[1]);
+        const replayId = safeDecodeUriComponent(ogMatch[1]);
+        if (!replayId) return jsonResponse({ error: 'Invalid replayId encoding.' }, 400);
         const res = await socialHub.getReplay(replayId);
         if (!res.ok) return jsonResponse({ error: res.error }, res.status);
         return withCors(
@@ -245,7 +262,8 @@ export default {
 
       const shareMatch = /^\/r\/([^/]+)$/i.exec(path);
       if (request.method === 'GET' && shareMatch) {
-        const replayId = decodeURIComponent(shareMatch[1]);
+        const replayId = safeDecodeUriComponent(shareMatch[1]);
+        if (!replayId) return jsonResponse({ error: 'Invalid replayId encoding.' }, 400);
         const res = await socialHub.getReplay(replayId);
         if (!res.ok) return jsonResponse({ error: res.error }, res.status);
         return withCors(

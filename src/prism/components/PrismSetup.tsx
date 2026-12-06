@@ -216,8 +216,10 @@ const PrismSetup: React.FC<PrismSetupProps> = ({
     const code = exportedCode || exportPrismBackupCode(true);
     setExportedCode(code);
     const copied = await copyToClipboard(code);
-    playPrismSfx(copied ? 'buy' : 'click');
-    setCopiedBackup(true);
+    playPrismSfx(copied ? 'buy' : 'invalid');
+    if (copied) {
+      setCopiedBackup(true);
+    }
   };
 
   const handleRestoreBackup = () => {
@@ -241,6 +243,11 @@ const PrismSetup: React.FC<PrismSetupProps> = ({
       message: `Restored! ${res.meta.victories} wins, Best Ante ${res.meta.bestAnte}, ${res.meta.unlockedDecks.length}/5 decks${res.run ? ' + active run' : ''}.`,
     });
     setRestoreInput('');
+    setExportedCode(exportPrismBackupCode(true));
+    setCopiedBackup(false);
+    if (!effectiveUnlockAll && !isDeckUnlocked(selectedDeck, res.meta)) {
+      setSelectedDeck('classic_prism');
+    }
     onBackupRestored(res.meta, res.run);
   };
 

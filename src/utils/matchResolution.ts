@@ -112,12 +112,16 @@ export const resolveMatch = (input: ResolveMatchParams): MatchResolution => {
   const connectedCards: Card[] = [];
   const reservedEchoIds = new Set(weaponEffects.autoMatchedSets.flat().map(c => c.id));
   const selectedIds = new Set(selected.map(c => c.id));
-  const collectLinks = (sourceCards: readonly Card[], excludeIds: Set<string>) => {
+  const collectLinks = (
+    sourceCards: readonly Card[],
+    excludeIds: Set<string>,
+    matchedGroupIds: ReadonlySet<string>
+  ) => {
     if (connections.length === 0) return;
     const destroyed = new Set<number>();
     for (const card of sourceCards) {
       // A Chained card matched alone stays on board (Sticky); do not pull its shackled partner as destroyed
-      if (card.shackle && !selectedIds.has(card.shackle)) continue;
+      if (card.shackle && !matchedGroupIds.has(card.shackle)) continue;
       const idx = board.findIndex(c => c.id === card.id);
       if (idx !== -1) destroyed.add(idx);
     }
@@ -137,13 +141,16 @@ export const resolveMatch = (input: ResolveMatchParams): MatchResolution => {
     }
   };
   const primaryExclude = new Set<string>([...cards.map(c => c.id), ...reservedEchoIds]);
-  collectLinks(cards, primaryExclude);
+  collectLinks(cards, primaryExclude, selectedIds);
 
   // Echo: each auto-matched Set scores like a picked Set, rolls its own weapon effects (never another echo),
-  // preserves fireCards/bonusCoins, and breaks linked partners!
+  // preserves fireCards/bonusCoins, respects per-round timeGainTriggerCap, and breaks linked partners!
   const alreadyHitIds = new Set<string>(cards.map(c => c.id));
+  let timeGainTriggersSoFar =
+    (input.timeGainContext?.triggersThisRound ?? 0) + (weaponEffects.timeGainTriggered ? 1 : 0);
   for (let ei = 0; ei < weaponEffects.autoMatchedSets.length; ei++) {
     const echoSet = weaponEffects.autoMatchedSets[ei];
+    const echoSetIds = new Set(echoSet.map(c => c.id));
     const futureEchoIds = new Set(weaponEffects.autoMatchedSets.slice(ei + 1).flat().map(c => c.id));
     const echoAdded: Card[] = [];
     for (const c of echoSet) {
@@ -157,7 +164,26 @@ export const resolveMatch = (input: ResolveMatchParams): MatchResolution => {
         money: MATCH_REWARDS.baseMoney + (c.bonusMoney ?? 0),
       });
     }
-    const echoEffects = processWeaponEffects(board, echoSet, playerStats, weapons, activeAttributes, true, undefined, false, rng, curProcAccum);
+    const echoTimeGainContext = input.timeGainContext
+      ? { triggersThisRound: timeGainTriggersSoFar, effectiveCap: input.timeGainContext.effectiveCap }
+      : undefined;
+    const echoEffects = processWeaponEffects(
+      board,
+      echoSet,
+      playerStats,
+      weapons,
+      activeAttributes,
+      true,
+      echoTimeGainContext,
+      false,
+      rng,
+      curProcAccum,
+      Boolean(skipEchoRoll)
+    );
+    if (echoEffects.timeGainTriggered) {
+      timeGainTriggersSoFar += 1;
+      weaponEffects.timeGainTriggered = true;
+    }
     if (echoEffects.nextProcAccum !== undefined) curProcAccum = echoEffects.nextProcAccum;
     const addEcho = (c: Card, effectType: CollateralEffect) => {
       if (alreadyHitIds.has(c.id) || futureEchoIds.has(c.id)) return;
@@ -176,7 +202,7 @@ export const resolveMatch = (input: ResolveMatchParams): MatchResolution => {
 
     // Break linked partners of echoed Sets & their collateral too!
     const linkExclude = new Set<string>([...alreadyHitIds, ...futureEchoIds]);
-    collectLinks(echoAdded, linkExclude);
+    collectLinks(echoAdded, linkExclude, echoSetIds);
     for (const cc of connectedCards) alreadyHitIds.add(cc.id);
 
     weaponEffects.bonusHealing += echoEffects.bonusHealing;

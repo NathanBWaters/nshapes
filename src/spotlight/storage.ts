@@ -54,13 +54,17 @@ const emit = (next: SpotlightPersistedState): void => {
   });
 };
 
+let writeFailed = false;
+
 const write = (next: SpotlightPersistedState): SpotlightPersistedState => {
   memoryFallback = next;
   if (hasMmkv(storage, 'string')) {
     try {
       storage.set(SPOTLIGHT_STORAGE_KEY, JSON.stringify(next));
+      writeFailed = false;
     } catch {
-      // storage unavailable (private mode etc.)
+      // storage unavailable (quota exceeded / private mode): serve from memoryFallback
+      writeFailed = true;
     }
   }
   emit(next);
@@ -69,6 +73,7 @@ const write = (next: SpotlightPersistedState): SpotlightPersistedState => {
 
 const read = (): SpotlightPersistedState => {
   if (hasMmkv(storage, 'string')) {
+    if (writeFailed) return memoryFallback;
     try {
       const raw = storage.getString(SPOTLIGHT_STORAGE_KEY);
       if (!raw) return defaultState();
@@ -76,7 +81,7 @@ const read = (): SpotlightPersistedState => {
       memoryFallback = parsed;
       return parsed;
     } catch {
-      return defaultState();
+      return memoryFallback;
     }
   }
   return memoryFallback;

@@ -17,7 +17,7 @@ import {
   AudioConfigStore,
   deepClone,
   FACTORY_AUDIO_CONFIG,
-  withOfflineAudioConfig,
+  withOfflineAudioConfigSync,
   type AudioConfig,
   type MusicBalanceConfig,
   type MusicLayerKey,
@@ -488,21 +488,22 @@ const renderProbe = async (
   const OfflineCtor = getOfflineCtor();
   if (!OfflineCtor) return null;
 
-  return withOfflineAudioConfig(probeCfg, async () => {
-    const ctx = new OfflineCtor(1, Math.max(1024, Math.ceil((seconds + 0.35) * sr)), sr);
-    const restore = chip.useContext(ctx);
+  const ctx = withOfflineAudioConfigSync(probeCfg, () => {
+    const offlineCtx = new OfflineCtor(1, Math.max(1024, Math.ceil((seconds + 0.35) * sr)), sr);
+    const restore = chip.useContext(offlineCtx);
     const was = { ...audioFlags };
     audioFlags.music = true;
     audioFlags.sfx = true;
     try {
       schedule(band);
-      const rendered = await ctx.startRendering();
-      return extractChannels(rendered);
+      return offlineCtx;
     } finally {
       Object.assign(audioFlags, was);
       restore();
     }
   });
+  const rendered = await ctx.startRendering();
+  return extractChannels(rendered);
 };
 
 const makeUnityClone = (cfg: AudioConfig): AudioConfig => {

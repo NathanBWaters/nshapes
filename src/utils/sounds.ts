@@ -1,3 +1,4 @@
+import { Platform } from 'react-native';
 import { getIsAppActive } from './appLifecycle';
 import { SettingsStorage, SoundStorage } from './storage';
 import { sfx, band, audioSupported, setSfxEnabled, unlockAudio, type SfxName } from '@/audio';
@@ -81,7 +82,17 @@ export const playSelect = (selectedCount: number): void => {
 };
 
 export const initAudio = async (): Promise<void> => {
-  if (!isChipReady() || !audioEnabled || !getIsAppActive()) return;
+  // Always unlock the shared AudioContext even when SFX is muted so Music still plays on iOS/Web.
+  if (!isChipReady() || !getIsAppActive()) return;
+  // On Web, avoid eagerly constructing/resuming AudioContext from mount effects before a user gesture
+  // (installGestureUnlock in src/audio/index.ts unlocks cleanly on the first real interaction).
+  if (Platform.OS === 'web') {
+    const ua =
+      typeof navigator !== 'undefined'
+        ? (navigator as unknown as { userActivation?: { hasBeenActive?: boolean } }).userActivation
+        : undefined;
+    if (ua && ua.hasBeenActive === false) return;
+  }
   if (typeof unlockAudio === 'function') {
     unlockAudio();
   }

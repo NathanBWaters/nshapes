@@ -13,6 +13,8 @@ import { useAppActive } from './useAppActive';
 interface WakeLockSentinelLike {
   released?: boolean;
   release: () => Promise<void>;
+  addEventListener?: (type: 'release', listener: () => void, options?: { once?: boolean }) => void;
+  removeEventListener?: (type: 'release', listener: () => void) => void;
 }
 
 interface NavigatorWithWakeLock {
@@ -36,6 +38,7 @@ export function useKeepAwake(active: boolean = true, tag: string = 'nshapes-game
 
     if (Platform.OS === 'web') {
       let sentinel: WakeLockSentinelLike | null = null;
+      let releaseCleanup: (() => void) | null = null;
       let retryAttached = false;
 
       const detachRetry = () => {
@@ -45,8 +48,15 @@ export function useKeepAwake(active: boolean = true, tag: string = 'nshapes-game
         window.removeEventListener('keydown', handleUserRetry);
       };
 
+      const detachReleaseListener = () => {
+        if (releaseCleanup) {
+          releaseCleanup();
+          releaseCleanup = null;
+        }
+      };
+
       const requestWebWakeLock = async () => {
-        if (cancelled || sentinel) return;
+        if (cancelled || (sentinel && !sentinel.released)) return;
         const nav = (typeof navigator !== 'undefined' ? navigator : null) as NavigatorWithWakeLock | null;
         const requestFn = nav?.wakeLock?.request;
         if (typeof requestFn !== 'function') return;
@@ -56,8 +66,18 @@ export function useKeepAwake(active: boolean = true, tag: string = 'nshapes-game
             void acquired?.release?.().catch(() => {});
             return;
           }
+          detachReleaseListener();
           sentinel = acquired;
           detachRetry();
+          if (typeof acquired.addEventListener === 'function') {
+            const onReleased = () => {
+              if (sentinel === acquired) sentinel = null;
+              releaseCleanup = null;
+              if (!cancelled) void requestWebWakeLock();
+            };
+            acquired.addEventListener('release', onReleased, { once: true });
+            releaseCleanup = () => acquired.removeEventListener?.('release', onReleased);
+          }
         } catch {
           if (!cancelled && !retryAttached && typeof window !== 'undefined') {
             retryAttached = true;
@@ -76,6 +96,7 @@ export function useKeepAwake(active: boolean = true, tag: string = 'nshapes-game
       return () => {
         cancelled = true;
         detachRetry();
+        detachReleaseListener();
         const activeSentinel = sentinel;
         sentinel = null;
         if (activeSentinel && typeof activeSentinel.release === 'function') {
