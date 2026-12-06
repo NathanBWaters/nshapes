@@ -40,11 +40,15 @@ export const getActiveMelody = (key: keyof MelodiesConfig): string[] => {
   return tokens;
 };
 
-/** Resolve live arrangement parameters from AudioConfig (falling back to factory ARRANGEMENTS). */
+const arrangementCache = new WeakMap<object, Arrangement & { enabled: boolean }>();
+
+/** Resolve live arrangement parameters from AudioConfig (cached per config object for zero per-step allocations). */
 export const getActiveArrangement = (name: string): Arrangement & { enabled: boolean } => {
   const cfgArr = getActiveAudioConfig().arrangements[name];
   if (cfgArr) {
-    return {
+    const hit = arrangementCache.get(cfgArr);
+    if (hit) return hit;
+    const built: Arrangement & { enabled: boolean } = {
       enabled: cfgArr.enabled,
       bpm: cfgArr.bpm,
       leadDuty: cfgArr.leadDuty,
@@ -60,6 +64,8 @@ export const getActiveArrangement = (name: string): Arrangement & { enabled: boo
       sectionB: cfgArr.sectionB,
       style: cfgArr.style,
     };
+    arrangementCache.set(cfgArr, built);
+    return built;
   }
   const base = ARRANGEMENTS[name] ?? ARRANGEMENTS.map;
   return { ...base, enabled: true };

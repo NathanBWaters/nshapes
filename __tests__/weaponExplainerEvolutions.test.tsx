@@ -410,7 +410,7 @@ describe('WeaponExplainer — 1-of-3 Evolutions, Synergy Tags & Live Tracker', (
       />
     );
     const summary = String(growthView.getByTestId('weapon-explainer-growth-active-thorn-bush').props.children);
-    expect(summary).toContain('Sets hit 1.64× harder');
+    expect(summary).toContain('Matches hit 1.64× harder');
     expect(summary).not.toMatch(/\bmult\b|gentler after|\bstacks?\b/i);
     growthView.unmount();
   });

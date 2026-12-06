@@ -233,11 +233,11 @@ describe('Mobile Store Readiness', () => {
       expect(getCardShapeColor('purple', 'charcoal')).toBe('#E6459E');
     });
 
-    it('formats Parry counter labels with Set, Orange/Blue/Pink, and Circles/Triangles/Bolts', () => {
-      expect(formatParryCounterMeta({ kind: 'any' }).shortLabel).toBe('ANY SET');
+    it('formats Parry counter labels with Match, Orange/Blue/Pink, and Circles/Triangles/Bolts', () => {
+      expect(formatParryCounterMeta({ kind: 'any' }).shortLabel).toBe('ANY MATCH');
       expect(formatParryCounterMeta({ kind: 'color', color: 'red' })).toMatchObject({
         shortLabel: 'ALL ORANGE',
-        label: 'All Orange Set',
+        label: 'All Orange Match',
         color: '#DF5A00',
       });
       expect(formatParryCounterMeta({ kind: 'color', color: 'green' }).shortLabel).toBe('ALL BLUE');

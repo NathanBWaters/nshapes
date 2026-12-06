@@ -190,6 +190,15 @@ export interface MoveSnapshot {
   maxHearts?: number | null;
 }
 
+/** Attach real `Card` objects from `board` onto emitted events so `FxStage` throws authentic Cards (never red placeholder dots). */
+const attachEventCards = (events: readonly RunEvent[], board: readonly Card[]): RunEvent[] =>
+  events.map(ev => {
+    if (ev.cards && ev.cards.length > 0) return ev;
+    if (!ev.slots || ev.slots.length === 0) return ev;
+    const cards = ev.slots.map(idx => board[idx]).filter((c): c is Card => Boolean(c));
+    return cards.length > 0 ? { ...ev, cards } : ev;
+  });
+
 const snapshotOfStep = (
   moveIndex: number,
   before: RunState,
@@ -201,7 +210,7 @@ const snapshotOfStep = (
   entry: after.log[moveIndex],
   boardBefore: [...before.board],
   boardAfter: [...after.board],
-  events: after.events.filter(ev => ev.id > prevEventSeq),
+  events: attachEventCards(after.events.filter(ev => ev.id > prevEventSeq), before.board),
   ignition: after.lastSetIgnition,
   weapons: [...after.weapons],
   weaponEvolutions: [...after.weaponEvolutions],
@@ -323,7 +332,8 @@ export const synthesizeHighlightSnapshot = (
   const entry = data.log[moveIndex];
   if (!entry) return null;
 
-  const board: Card[] = Array.from({ length: 12 }, (_, i) => ({
+  const boardCount = Math.max(6, Math.min(15, data.boardSize ?? 12));
+  const board: Card[] = Array.from({ length: boardCount }, (_, i) => ({
     id: `hl-${moveIndex}-${i}`,
     shape: FALLBACK_SHAPES[i % 3],
     color: FALLBACK_COLORS[Math.floor(i / 3) % 3],
@@ -332,7 +342,7 @@ export const synthesizeHighlightSnapshot = (
     selected: false,
   }));
 
-  const setSlots = [0, 4, 8];
+  const setSlots = boardCount >= 9 ? [0, 4, 8] : [0, 2, 4];
   if (entry.cards && entry.cards.length > 0) {
     entry.cards.slice(0, 3).forEach((c, i) => {
       const slot = setSlots[i] ?? i;

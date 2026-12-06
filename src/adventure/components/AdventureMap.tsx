@@ -32,7 +32,7 @@ import { levelFoe } from '../data/foes';
 import { getMechanic } from '../data/mechanics';
 import { getFighter } from '../data/fighters';
 import { starRewards, unlockablesOf } from '../data/rewards';
-import { freshPaths, hasUnspentStars, getFrontierLevel, getLockReason, isMechanicKnown, maxStars, openPaths, refundableCoins, totalStars, isBiomeOpen } from '../progress';
+import { freshPaths, hasUnspentStars, getFrontierLevel, getLockReason, isMapAndCampUnlocked, isMechanicKnown, maxStars, openPaths, refundableCoins, totalStars, isBiomeOpen } from '../progress';
 import { companionMapGreeting } from '../coach';
 import { BiomeScenery } from './BiomeScenery';
 import CompanionBubble from './CompanionBubble';
@@ -47,34 +47,26 @@ const ELITE = '#5B2333';
 /** Practice paths: straw, not blood */
 const PRACTICE = '#8A6420';
 const ROW = 112;
-/** Extra road breathing room between two main nodes that carry a Golden Rescue Key */
-const KEY_EXTRA_ROW = 98;
 /** Vertical step between branches that chain off one another */
 const BRANCH_STEP = 92;
 const BANNER = 132;
-const TOP_PAD = 24;
+const BOTTOM_PAD = 24;
+const PEAK_PAD = 64;
+/** Horizontal offset anchoring a Golden Rescue Key onto its battle node's flank */
+const NODE_KEY_OFFSET_X = 42;
+const NODE_KEY_OFFSET_Y = -6;
 
 /** A side path is drawn as dashes this far apart (the SVG trail and the arriving one share it) */
 const DASH_STEP = 12;
 /** A fresh path waits for the map to scroll to it, then lays one dash at a time, then its node pops */
 const ARRIVE = { startMs: 700, dashMs: 55, popMs: 380, tagMs: 2000, betweenMs: 500 } as const;
-/** Walking the fighter bubble from `afterLevel` onto a newly reached Golden Key */
+/** Walking the fighter bubble from the defeated battle node onto its Golden Rescue Key */
 const KEY_WALK_MS = 420;
 
 interface Point { x: number; y: number }
 interface NodePos { level: LevelDef; x: number; y: number; parent?: Point }
-interface KeyPos { keyDef: MapKeyDef; x: number; y: number; from: Point }
+interface KeyPos { keyDef: MapKeyDef; x: number; y: number; from: Point; side: 1 | -1 }
 interface BannerPos { biomeIndex: number; y: number; height: number }
-
-/** Exact point on the `pathFor` cubic Bezier segment `a → b` at parameter `t` in [0, 1]. */
-const cubicBezierAt = (a: Point, b: Point, t: number): Point => {
-  const my = (a.y + b.y) / 2;
-  const mt = 1 - t;
-  return {
-    x: mt * mt * mt * a.x + 3 * mt * mt * t * a.x + 3 * mt * t * t * b.x + t * t * t * b.x,
-    y: mt * mt * mt * a.y + 3 * mt * mt * t * my + 3 * mt * t * t * my + t * t * t * b.y,
-  };
-};
 
 const pathColor = (level: LevelDef): string => (level.rules.sandbox ? PRACTICE : ELITE);
 
@@ -99,27 +91,37 @@ const branchChain = (level: LevelDef, isOpen: (l: LevelDef) => boolean): LevelDe
   ...branchesOf(level.id).filter(isOpen).flatMap(b => branchChain(b, isOpen)),
 ];
 
-/** Only open side paths take up room: a hidden one leaves no gap to give it away. */
-const layout = (width: number, isOpen: (l: LevelDef) => boolean) => {
-  const nodes: NodePos[] = [];
-  const branches: NodePos[] = [];
-  const banners: BannerPos[] = [];
-  let y = TOP_PAD;
+/**
+ * Bottom-to-top Adventure Map layout:
+ * - Level 1-1 starts at the BOTTOM of Sunny Meadow and players climb UPWARDS
+ *   toward Starfall Summit (5-5) at the peak!
+ * - Each biome's `BannerPos` keeps `y` at the TOP of its vertical band so
+ *   `BiomeScenery` renders sky-to-ground upright, while its entrance title
+ *   banner sits at the bottom threshold right below that biome's first battle.
+ * - Golden Rescue Keys anchor directly ON their battle nodes (never floating on
+ *   an empty road) so those battles visibly carry rescue stakes!
+ * - Only open side paths take up room: a hidden one leaves no gap to give it away.
+ */
+export const computeMapLayout = (width: number, isOpen: (l: LevelDef) => boolean) => {
+  const rawNodes: { level: LevelDef; x: number; climb: number }[] = [];
+  const rawBranches: { level: LevelDef; x: number; climb: number; parent: { x: number; climb: number } }[] = [];
+  const rawBands: { biomeIndex: number; startClimb: number }[] = [];
+  let climb = BOTTOM_PAD;
   let lastBiome = '';
   const amp = Math.min(120, width * 0.28);
   MAIN_LEVELS.forEach((level, i) => {
     if (level.biome !== lastBiome) {
       const bi = BIOMES.findIndex(b => b.id === level.biome);
-      banners.push({ biomeIndex: bi, y, height: 0 });
-      y += BANNER;
+      rawBands.push({ biomeIndex: bi, startClimb: rawBands.length === 0 ? 0 : climb });
+      climb += BANNER;
       lastBiome = level.biome;
     }
     const x = width / 2 + Math.sin(i * 0.95) * amp;
-    const cy = y + ROW / 2;
-    nodes.push({ level, x, y: cy });
+    const cyClimb = climb + ROW / 2;
+    rawNodes.push({ level, x, climb: cyClimb });
     // Elite side paths branch off sideways, toward whichever side has room; a
     // second branch off the same level takes the other side. Chained branches
-    // step down their side path.
+    // step upward along the climb.
     let longest = 1;
     branchesOf(level.id).filter(isOpen).forEach((b, k) => {
       const roomy = x < width / 2 ? 1 : -1;
@@ -128,29 +130,51 @@ const layout = (width: number, isOpen: (l: LevelDef) => boolean) => {
       const chain = branchChain(b, isOpen);
       longest = Math.max(longest, chain.length);
       chain.forEach((c, depth) => {
-        const parent = depth === 0 ? { x, y: cy } : { x: bx, y: cy + 6 + (depth - 1) * BRANCH_STEP };
-        branches.push({ level: c, x: bx, y: cy + 6 + depth * BRANCH_STEP, parent });
+        const parent = depth === 0 ? { x, climb: cyClimb } : { x: bx, climb: cyClimb + 6 + (depth - 1) * BRANCH_STEP };
+        rawBranches.push({ level: c, x: bx, climb: cyClimb + 6 + depth * BRANCH_STEP, parent });
       });
     });
-    const extraKeySpace = mapKeyAfter(level.id) ? KEY_EXTRA_ROW : 0;
-    y += ROW + extraKeySpace + (longest - 1) * BRANCH_STEP;
+    climb += ROW + (longest - 1) * BRANCH_STEP;
   });
-  // Place each Golden Rescue Key directly along the cubic Bezier road between its two nodes
+
+  const height = climb + PEAK_PAD;
+  const toY = (c: number) => height - c;
+
+  const nodes: NodePos[] = rawNodes.map(n => ({ level: n.level, x: n.x, y: toY(n.climb) }));
+  const branches: NodePos[] = rawBranches.map(b => ({
+    level: b.level,
+    x: b.x,
+    y: toY(b.climb),
+    parent: { x: b.parent.x, y: toY(b.parent.climb) },
+  }));
+
+  // Anchor each Golden Rescue Key directly ON its battle node's flank (auto-flips side near edges)
   const nodeById = new Map(nodes.map(n => [n.level.id, n]));
   const mapKeys: KeyPos[] = [];
   for (const keyDef of MAP_KEYS) {
-    const a = nodeById.get(keyDef.afterLevel);
-    const b = nodeById.get(keyDef.beforeLevel);
-    if (!a || !b) continue;
-    const pt = cubicBezierAt(a, b, 0.50);
-    mapKeys.push({ keyDef, x: pt.x, y: pt.y, from: { x: a.x, y: a.y } });
+    const battleNode = nodeById.get(keyDef.afterLevel);
+    if (!battleNode) continue;
+    const side: 1 | -1 = battleNode.x + NODE_KEY_OFFSET_X + 54 <= width ? 1 : -1;
+    mapKeys.push({
+      keyDef,
+      x: battleNode.x + side * NODE_KEY_OFFSET_X,
+      y: battleNode.y + NODE_KEY_OFFSET_Y,
+      from: { x: battleNode.x, y: battleNode.y },
+      side,
+    });
   }
-  // biome band heights
-  banners.forEach((b, i) => {
-    const end = i + 1 < banners.length ? banners[i + 1].y : y + 40;
-    b.height = end - b.y;
+
+  // Upright biome bands: `y` is the TOP of each band so BiomeScenery stays sky-to-ground upright
+  const banners: BannerPos[] = rawBands.map((band, idx) => {
+    const endClimb = idx + 1 < rawBands.length ? rawBands[idx + 1].startClimb : height;
+    return {
+      biomeIndex: band.biomeIndex,
+      y: toY(endClimb),
+      height: endClimb - band.startClimb,
+    };
   });
-  return { nodes, branches, mapKeys, banners, height: y + 60 };
+
+  return { nodes, branches, mapKeys, banners, height };
 };
 
 const pathFor = (nodes: NodePos[]): string => {
@@ -218,13 +242,13 @@ const AdventureMap: React.FC<Props> = ({
   const openKey = openPaths(save).map(l => l.id).join(',');
   const { nodes, branches, mapKeys, banners, height } = useMemo(() => {
     const open = new Set(openKey.split(','));
-    return layout(width, l => open.has(l.id));
+    return computeMapLayout(width, l => open.has(l.id));
   }, [width, openKey]);
   const frontier = getFrontierLevel(save);
   const scrollRef = useRef<ScrollView>(null);
   const stars = totalStars(save);
   const fighter = getFighter(save.selectedFighter);
-  const campUnlocked = save.coinsUnlocked || save.armory.length > 0 || save.unlockedFighters.length > 1;
+  const campUnlocked = isMapAndCampUnlocked(save);
   const skillTreeKnown = isMechanicKnown(save, 'skill_tree') || Object.keys(save.skillNodes).length > 0;
   const showSkillNudge = skillTreeKnown && hasUnspentStars(save) && Object.keys(save.skillNodes).length === 0;
   const readyKeys = readyMapKeys(save);
@@ -262,11 +286,20 @@ const AdventureMap: React.FC<Props> = ({
     return () => timers.forEach(clearTimeout);
   }, [arrivals, reducedMotion]);
 
-  // Scroll synchronously on first layout (zero 120ms teleport jump!) and smoothly when target shifts afterward
+  // Scroll synchronously on first layout (zero 120ms teleport jump!) and smoothly when target shifts afterward.
+  // Biased slightly toward the lower half of the viewport so the upward climb ahead stays visible above the player!
   const focusId = [...arrivals.keys()][0] ?? highlightLevelId ?? frontier.id;
   const targetY = useMemo(
     () => walkingKey?.y ?? [...nodes, ...branches].find(n => n.level.id === focusId)?.y,
     [walkingKey, nodes, branches, focusId]
+  );
+  const scrollYFor = useCallback(
+    (y: number) => {
+      const viewportH = Math.max(240, winH - 220);
+      const desired = y - viewportH * 0.55;
+      return Math.max(0, Math.min(Math.max(0, height - viewportH), desired));
+    },
+    [winH, height]
   );
   const focusTargetKey = `${focusId}:${walkingKey?.keyDef.id ?? ''}`;
   const didInitialScrollRef = useRef(false);
@@ -276,8 +309,8 @@ const AdventureMap: React.FC<Props> = ({
     if (didInitialScrollRef.current || targetY === undefined) return;
     didInitialScrollRef.current = true;
     lastFocusKeyRef.current = focusTargetKey;
-    scrollRef.current?.scrollTo({ y: Math.max(0, targetY - 260), animated: false });
-  }, [targetY, focusTargetKey]);
+    scrollRef.current?.scrollTo({ y: scrollYFor(targetY), animated: false });
+  }, [targetY, focusTargetKey, scrollYFor]);
 
   useEffect(() => {
     if (targetY === undefined) return;
@@ -285,13 +318,13 @@ const AdventureMap: React.FC<Props> = ({
       // Fallback for test environments where onContentSizeChange does not fire
       didInitialScrollRef.current = true;
       lastFocusKeyRef.current = focusTargetKey;
-      scrollRef.current?.scrollTo({ y: Math.max(0, targetY - 260), animated: false });
+      scrollRef.current?.scrollTo({ y: scrollYFor(targetY), animated: false });
       return;
     }
     if (lastFocusKeyRef.current === focusTargetKey) return;
     lastFocusKeyRef.current = focusTargetKey;
-    scrollRef.current?.scrollTo({ y: Math.max(0, targetY - 260), animated: !reducedMotion });
-  }, [targetY, focusTargetKey, reducedMotion]);
+    scrollRef.current?.scrollTo({ y: scrollYFor(targetY), animated: !reducedMotion });
+  }, [targetY, focusTargetKey, reducedMotion, scrollYFor]);
 
   // Tactile press feedback for the bottom Play Next CTA
   const playPressed = useSharedValue(0);
@@ -312,19 +345,19 @@ const AdventureMap: React.FC<Props> = ({
   const spotlight = useSpotlightOptional();
   const triggerTour = spotlight?.triggerTour;
   const seenSpotlightIds = spotlight?.persisted.seenIds;
+  const spotlightActive = Boolean(spotlight?.isActive);
   const isNarrow = winW < 420;
   const isShortLandscape = winH > 0 && winH < 500;
 
-  // Smart-gated Adventure Map spotlights (works with Reduce Motion too — gate on active && appActive, not isLive!)
+  // Smart-gated post-1-3 Adventure Map spotlight chain: `adv_map_intro` -> `adv_camp_nudge` -> Camp Hub -> Workshop!
   useEffect(() => {
-    if (!triggerTour || !seenSpotlightIds || !active || !appActive || stars < 1 || walkingKey) return;
+    if (!triggerTour || !seenSpotlightIds || spotlightActive || !active || !appActive || stars < 1 || walkingKey || !campUnlocked) return;
     const t = setTimeout(() => {
       if (!seenSpotlightIds.includes('adv_map_intro')) {
         triggerTour('adv_map_intro', { speaker: fighter.name });
         return;
       }
       if (
-        campUnlocked &&
         (hasUnspentStars(save) || save.armory.length > 0 || save.workshopUnlocked) &&
         !seenSpotlightIds.includes('adv_camp_nudge')
       ) {
@@ -332,7 +365,7 @@ const AdventureMap: React.FC<Props> = ({
       }
     }, 340);
     return () => clearTimeout(t);
-  }, [triggerTour, seenSpotlightIds, active, appActive, stars, walkingKey, campUnlocked, save, fighter.name]);
+  }, [triggerTour, seenSpotlightIds, spotlightActive, active, appActive, stars, walkingKey, campUnlocked, save, fighter.name]);
 
   return (
     <View style={[s.root, { paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right }]}>
@@ -492,7 +525,38 @@ const AdventureMap: React.FC<Props> = ({
             );
           })}
 
-          {/* Golden Rescue Keys sitting directly along the road between main nodes */}
+          {/* Main battle nodes */}
+          {nodes.map(n => {
+            const lock = getLockReason(save, n.level);
+            const locked = lock !== null;
+            const nodeStars = save.stars[n.level.id] ?? 0;
+            const practice = !!n.level.rules.sandbox;
+            const hidesLoot =
+              !practice &&
+              starRewards(n.level).some((reward, i) => i >= nodeStars && unlockablesOf(reward).length > 0);
+            const keyOnNode = mapKeyAfter(n.level.id);
+            const keyActiveOnNode = Boolean(keyOnNode && !isMapKeyClaimed(save, keyOnNode));
+            return (
+              <MapNode
+                key={n.level.id}
+                node={n}
+                stars={nodeStars}
+                locked={locked}
+                comingUp={lock?.kind === 'previous'}
+                isNew={!locked && !save.seenMechanics.includes(n.level.introduces)}
+                hidesLoot={hidesLoot}
+                hasKey={keyActiveOnNode}
+                isFrontier={n.level.id === frontier.id}
+                hideAvatar={Boolean(walkingKey)}
+                isLive={isLive}
+                onSelectLevel={handleSelectNode}
+                fighterName={fighter.name}
+                still={reducedMotion}
+              />
+            );
+          })}
+
+          {/* Golden Rescue Keys anchored directly ON their battle nodes */}
           {mapKeys.map(kp => (
             <MapKeyNode
               key={kp.keyDef.id}
@@ -506,33 +570,6 @@ const AdventureMap: React.FC<Props> = ({
               onPress={handleOpenMapKey}
             />
           ))}
-
-          {nodes.map(n => {
-            const lock = getLockReason(save, n.level);
-            const locked = lock !== null;
-            const nodeStars = save.stars[n.level.id] ?? 0;
-            const practice = !!n.level.rules.sandbox;
-            const hidesLoot =
-              !practice &&
-              starRewards(n.level).some((reward, i) => i >= nodeStars && unlockablesOf(reward).length > 0);
-            return (
-              <MapNode
-                key={n.level.id}
-                node={n}
-                stars={nodeStars}
-                locked={locked}
-                comingUp={lock?.kind === 'previous'}
-                isNew={!locked && !save.seenMechanics.includes(n.level.introduces)}
-                hidesLoot={hidesLoot}
-                isFrontier={n.level.id === frontier.id}
-                hideAvatar={Boolean(walkingKey)}
-                isLive={isLive}
-                onSelectLevel={handleSelectNode}
-                fighterName={fighter.name}
-                still={reducedMotion}
-              />
-            );
-          })}
 
           {/* Fighter walking along the road right onto a newly reached Golden Key */}
           {walkingKey && (
@@ -605,7 +642,7 @@ const AdventureMap: React.FC<Props> = ({
               badge={
                 campUnlocked && (
                   (skillTreeKnown && hasUnspentStars(save)) ||
-                  (save.workshopUnlocked && refundableCoins(save) === 0 && save.coins >= 60) ||
+                  (save.workshopUnlocked && refundableCoins(save) === 0 && save.coins >= 200) ||
                   (save.bountiesUnlocked && BOUNTIES.some(b => isBountyUnlocked(save, b) && !save.completedBounties.includes(b.id) && b.progress(save) / b.target >= 0.75))
                 )
               }
@@ -866,13 +903,13 @@ const MapKeyNode: React.FC<{
         activeOpacity={0.85}
         accessibilityRole="button"
         accessibilityState={{ disabled: true }}
-        accessibilityLabel={`Golden Key ahead — clear ${keyDef.afterLevel} to unlock a friend`}
+        accessibilityLabel={`Golden Key on ${keyDef.afterLevel} — beat this battle to unlock a friend`}
         style={[s.keyCircle, s.keyCircleLocked]}
       >
         <GoldenKeyArt size={24} dimmed />
       </TouchableOpacity>
       <View style={s.keyLockedTag} pointerEvents="none">
-        <Text style={s.keyLockedText}>FRIEND KEY</Text>
+        <Text style={s.keyLockedText}>WIN KEY</Text>
       </View>
     </View>
   );
@@ -956,6 +993,7 @@ const MapNode: React.FC<{
   comingUp: boolean;
   isNew: boolean;
   hidesLoot: boolean;
+  hasKey?: boolean;
   isFrontier: boolean;
   hideAvatar?: boolean;
   isLive: boolean;
@@ -972,6 +1010,7 @@ const MapNode: React.FC<{
   comingUp,
   isNew,
   hidesLoot,
+  hasKey,
   isFrontier,
   hideAvatar,
   isLive,
@@ -1000,6 +1039,7 @@ const MapNode: React.FC<{
         s.node,
         { width: size, height: size, borderRadius: size / 2 },
         locked ? s.nodeLocked : practice ? s.nodePractice : elite ? s.nodeElite : stars === 3 ? s.nodePerfect : stars > 0 ? s.nodeDone : s.nodeOpen,
+        hasKey && s.nodeHasKey,
         isFrontier && s.nodeFrontier,
       ]}
     >
@@ -1052,7 +1092,7 @@ const MapNode: React.FC<{
         </Text>
       </View>
       {isNew && (
-        <View style={s.newTag} pointerEvents="none">
+        <View style={[s.newTag, hasKey && s.newTagWithKey]} pointerEvents="none">
           <Icon name={mech.icon} size={11} color={INK} />
           <Text style={s.newTagText}>NEW</Text>
         </View>
@@ -1138,7 +1178,7 @@ const s = StyleSheet.create({
   comingUp: { opacity: 0.38 },
   lockBadge: { position: 'absolute', bottom: -4, right: -4, backgroundColor: COLORS.canvasWhite, borderRadius: 10, borderWidth: 1.5, borderColor: '#B8B0A4', padding: 2 },
   lootTag: { position: 'absolute', bottom: -6, left: -8, backgroundColor: COLORS.actionYellow, borderRadius: 9, borderWidth: 1.5, borderColor: INK, paddingHorizontal: 3, paddingVertical: 2 },
-  bannerWrap: { alignItems: 'center', paddingTop: 22 },
+  bannerWrap: { position: 'absolute', bottom: 18, left: 0, right: 0, alignItems: 'center' },
   banner: { backgroundColor: COLORS.canvasWhite, borderWidth: 2, borderBottomWidth: 4, borderRadius: 8, paddingHorizontal: 18, paddingVertical: 8, alignItems: 'center', gap: 2 },
   bannerTitle: { fontWeight: '900', letterSpacing: 2, fontSize: 16 },
   bannerSub: { fontSize: 12, fontWeight: '600', opacity: 0.8 },
@@ -1159,10 +1199,12 @@ const s = StyleSheet.create({
   secretTagText: { color: COLORS.actionYellow, fontSize: 10, fontWeight: '900', letterSpacing: 1 },
   skull: { position: 'absolute', top: -10, right: -6, backgroundColor: COLORS.canvasWhite, borderRadius: 11, borderWidth: 2, borderColor: INK, padding: 1 },
   nodeFrontier: { borderColor: COLORS.deepOnyx, shadowColor: '#000', shadowOpacity: 0.25, shadowRadius: 8, shadowOffset: { width: 0, height: 4 } },
+  nodeHasKey: { borderColor: '#D97706', shadowColor: '#F59E0B', shadowOpacity: 0.35, shadowRadius: 8, shadowOffset: { width: 0, height: 3 } },
   crown: { position: 'absolute', top: -14, backgroundColor: COLORS.canvasWhite, borderRadius: 12, borderWidth: 2, borderColor: INK, padding: 1 },
   nodeMeta: { alignItems: 'center', marginTop: 2, gap: 1 },
   nodeLabel: { fontWeight: '900', color: INK, fontSize: 12, letterSpacing: 1, fontVariant: ['tabular-nums'] },
   newTag: { position: 'absolute', top: -4, right: 6, flexDirection: 'row', alignItems: 'center', gap: 2, backgroundColor: COLORS.actionYellow, borderWidth: 1.5, borderColor: INK, borderRadius: 4, paddingHorizontal: 4, paddingVertical: 1 },
+  newTagWithKey: { right: undefined, left: 6 },
   newTagText: { fontSize: 9, fontWeight: '900', color: INK, letterSpacing: 1 },
   avatar: { position: 'absolute', left: -12, top: -2 },
   avatarBubble: { width: 46, height: 46, borderRadius: 23, backgroundColor: COLORS.canvasWhite, borderWidth: 2.5, borderColor: INK, alignItems: 'center', justifyContent: 'center' },

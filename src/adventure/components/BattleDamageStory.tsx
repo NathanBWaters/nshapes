@@ -98,7 +98,7 @@ const KIND_TAG: Record<DamageSourceKind, string> = {
   passive: 'PASSIVE',
   skill: 'SKILL',
   evolution: 'EVOLUTION',
-  set: 'SETS',
+  set: 'MATCHES',
   bonus: 'BONUS',
 };
 
@@ -226,6 +226,8 @@ interface Props {
   reelMode?: boolean;
   /** Optional callback fired right after the 2.7s animated graph crescendo lands */
   onCrescendoComplete?: () => void;
+  /** Optional callback fired when the user interacts with Damage Breakdown (toggle/inspect/replay) */
+  onInteract?: () => void;
   /** Optional compact top toggle slot (e.g. "Full Climb" vs "Final Fight" on SpireEndScreen) */
   headerRight?: React.ReactNode;
   /** Optional permanent Board-Slot Power state snapshot (`run.slotBonus`) for breakdown callout */
@@ -248,6 +250,7 @@ const BattleDamageStory: React.FC<Props> = ({
   defaultExpanded = false,
   reelMode = false,
   onCrescendoComplete,
+  onInteract,
   headerRight,
   slotBonus,
   testID = 'battle-damage-story',
@@ -520,6 +523,7 @@ const BattleDamageStory: React.FC<Props> = ({
         disabled={reelMode}
         onPress={() => {
           sfx('click');
+          onInteract?.();
           setExpanded(v => !v);
         }}
         activeOpacity={0.8}

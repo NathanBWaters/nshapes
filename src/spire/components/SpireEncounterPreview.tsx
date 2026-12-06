@@ -50,7 +50,7 @@ const SUMMIT_ATTRIBUTES = ['shape', 'color', 'number'] as const;
 const formatCounterSetPhrase = (shortLabel: string): string => {
   const trimmed = shortLabel.trim();
   const article = /^[aeiou]/i.test(trimmed) ? 'an' : 'a';
-  return `${article} ${trimmed} Set`;
+  return `${article} ${trimmed} match`;
 };
 
 interface Props {
@@ -132,9 +132,12 @@ const SpireEncounterPreview: React.FC<Props> = ({
 
   const fightDisabled = Boolean(coopReady && coopReady.localReady && !coopReady.allyReady);
 
+  const hasUnderstudy = run.weapons.includes('understudy');
   const eyebrow =
     encounter.kind === 'boss'
-      ? `ACT ${run.act} BOSS`
+      ? run.endless
+        ? `ENDLESS ACT ${run.act} BOSS`
+        : 'FINAL SUMMIT BOSS'
       : encounter.kind === 'elite'
         ? 'ELITE ENCOUNTER'
         : `FLOOR ${run.floor} · ${biome.name.toUpperCase()}`;
@@ -297,7 +300,7 @@ const SpireEncounterPreview: React.FC<Props> = ({
               <BattleLoadoutSummaryCard
                 fighter={run.fighter}
                 scalingPassive={run.scalingPassive}
-                subtitle="Tap Weapon Belt to inspect or reorder"
+                subtitle={hasUnderstudy ? 'Tap Weapon Belt to inspect or reorder' : 'Tap Weapon Belt to inspect gear'}
                 onOpenLoadout={() => setTab('gear')}
                 slots={summarySlots}
                 synergies={beltSynergies}
@@ -321,7 +324,7 @@ const SpireEncounterPreview: React.FC<Props> = ({
                 unlockedEvolutionIds={run.unlockedEvolutions}
                 onReorder={onReorderWeapon}
                 onSelectEvolution={onSelectEvolution}
-                title="MY BELT · TAP TO INSPECT OR REORDER"
+                title={hasUnderstudy ? 'MY BELT · TAP TO INSPECT OR REORDER' : 'MY BELT · TAP TO INSPECT'}
                 testIDPrefix="spire-preview-belt"
               />
 
@@ -378,7 +381,8 @@ const SpireEncounterPreview: React.FC<Props> = ({
             ) : undefined
           }
         >
-          {onBack && (
+          {/* Lock exiting Before Battle in Co-Op once the party has agreed to enter */}
+          {onBack && !coopReady && (
             <Btn
               testID="spire-preview-back"
               small={isShortLandscape}

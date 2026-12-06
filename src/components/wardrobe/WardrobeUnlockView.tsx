@@ -39,6 +39,8 @@ import {
   CHARACTERS_BY_ID,
   SkeletalRigRenderer,
   describeWardrobeAsset,
+  getCosmeticById,
+  getCosmeticSwatchOptions,
   resolveCosmeticColors,
   resolveRigCharacterId,
   type CosmeticSlot,
@@ -48,6 +50,7 @@ import {
   type RigReactionEvent,
   type WardrobeAssetDisplay,
   type WardrobeAssetKey,
+  type WardrobeLoadout,
 } from '@/rig';
 import { resolveLoadoutForRenderer } from '@/rig/wardrobeStore';
 import { DARK, INK } from '@/adventure/components/ui';
@@ -107,13 +110,61 @@ export const WardrobeUnlockView: React.FC<WardrobeUnlockViewProps> = ({
     return out;
   }, [assetKeys]);
 
+  // Detect same-slot pair reveals (e.g. Levels 1-1..1-5 giving 2 Hats / 2 Shades / 2 Outfits)
+  const isSameSlotChoice = useMemo(() => {
+    if (items.length < 2) return false;
+    const buckets = new Set(
+      items.map((item) => (item.kind === 'cosmetic' ? `slot:${item.slot}` : item.kind))
+    );
+    return buckets.size === 1;
+  }, [items]);
+
+  const hasEyeUnlock = useMemo(() => items.some((it) => it.kind === 'eye'), [items]);
+
+  // Snapshot the character's pre-reveal loadout so trying on a new item (e.g. Perched Tangerine)
+  // and unequipping it restores what the player was already wearing (e.g. Sprout Leaf + its swatch)!
+  const [initialSnapshot, setInitialSnapshot] = useState<{
+    rigId: RigCharacterId;
+    loadout: WardrobeLoadout;
+  }>(() => ({
+    rigId,
+    loadout: {
+      ...loadout,
+      swatches: { ...(loadout.swatches ?? {}) },
+    },
+  }));
+  useEffect(() => {
+    if (initialSnapshot.rigId !== rigId) {
+      setInitialSnapshot({
+        rigId,
+        loadout: {
+          ...loadout,
+          swatches: { ...(loadout.swatches ?? {}) },
+        },
+      });
+    }
+  }, [initialSnapshot.rigId, rigId, loadout]);
+
   const [activeEmote, setActiveEmote] = useState<EmoteDef | null>(null);
   const [emotePlayId, setEmotePlayId] = useState(0);
   const [reaction, setReaction] = useState<RigReactionEvent | null>(null);
+  // Keep open neutral eyes whenever an eye style (like Cozy Dots!) is being unlocked or equipped
+  // so closed smiling victory arcs never hide the selected eye style.
+  const [inspectingEyes, setInspectingEyes] = useState<boolean>(() =>
+    items.some((it) => it.kind === 'eye')
+  );
+  useEffect(() => {
+    if (hasEyeUnlock) {
+      setInspectingEyes(true);
+    }
+  }, [hasEyeUnlock]);
+
   const [caption, setCaption] = useState<string>(
-    items.length > 1
-      ? `Tap any item to try it on ${charDef.name}!`
-      : `Tap below to equip on ${charDef.name}!`
+    isSameSlotChoice
+      ? `Two ${items[0]?.categoryLabel.toLowerCase() ?? 'style'} choices unlocked — tap to try on ${charDef.name}!`
+      : items.length > 1
+        ? `Tap any item to try it on ${charDef.name}!`
+        : `Tap below to equip on ${charDef.name}!`
   );
   const reactionSeqRef = useRef(0);
 
@@ -170,6 +221,23 @@ export const WardrobeUnlockView: React.FC<WardrobeUnlockViewProps> = ({
     return true;
   }, [items, isItemEquipped]);
 
+  const revealedIdsBySlot = useMemo(() => {
+    const map = new Map<CosmeticSlot, Set<string>>();
+    for (const it of items) {
+      if (it.kind === 'cosmetic' && it.slot) {
+        const set = map.get(it.slot) ?? new Set<string>();
+        set.add(it.id);
+        map.set(it.slot, set);
+      }
+    }
+    return map;
+  }, [items]);
+
+  const revealedEyeIds = useMemo(
+    () => new Set(items.filter((it) => it.kind === 'eye').map((it) => it.id)),
+    [items]
+  );
+
   const handleToggleItem = useCallback(
     (item: WardrobeAssetDisplay) => {
       triggerHaptic('light');
@@ -178,37 +246,60 @@ export const WardrobeUnlockView: React.FC<WardrobeUnlockViewProps> = ({
       if (item.kind === 'cosmetic' && item.slot) {
         if (worn) {
           sfx('deselect');
-          equipCosmetic(rigId, item.slot, null);
-          setCaption(`Took off ${item.name}`);
+          const preLoadout = initialSnapshot.rigId === rigId ? initialSnapshot.loadout : null;
+          const prevItemId = preLoadout?.[item.slot] ?? null;
+          const prevSwatchId = preLoadout?.swatches?.[item.slot] ?? null;
+          const slotRevealed = revealedIdsBySlot.get(item.slot);
+          if (prevItemId && prevItemId !== item.id && !slotRevealed?.has(prevItemId)) {
+            equipCosmetic(rigId, item.slot, prevItemId, prevSwatchId);
+            const prevDef = getCosmeticById(prevItemId);
+            setCaption(`Restored ${prevDef?.name ?? 'previous look'} on ${charDef.name}`);
+          } else {
+            equipCosmetic(rigId, item.slot, null);
+            setCaption(`Took off ${item.name}`);
+          }
           return;
         }
         sfx('confirm');
         setActiveEmote(null);
         equipCosmetic(rigId, item.slot, item.id);
         pulseStage();
-        triggerReaction(item.slot === 'eyewear' ? 'cool' : 'powerup');
+        if (!inspectingEyes) {
+          triggerReaction(item.slot === 'eyewear' ? 'cool' : 'powerup');
+        }
         setCaption(`Wearing ${item.name} on ${charDef.name}!`);
         return;
       }
 
       if (item.kind === 'eye') {
+        setInspectingEyes(true);
+        setActiveEmote(null);
+        setReaction(null);
         if (worn) {
           sfx('deselect');
-          setEyeStyle(rigId, 'default');
-          setCaption(`Restored ${charDef.name}'s default eyes`);
+          const preLoadout = initialSnapshot.rigId === rigId ? initialSnapshot.loadout : null;
+          const prevEye = preLoadout?.eyeStyle ?? 'default';
+          if (prevEye && prevEye !== item.id && !revealedEyeIds.has(prevEye)) {
+            setEyeStyle(rigId, prevEye);
+            setCaption(`Restored ${charDef.name}'s previous eyes`);
+          } else {
+            setEyeStyle(rigId, 'default');
+            setCaption(`Restored ${charDef.name}'s default eyes`);
+          }
           return;
         }
         sfx('confirm');
-        setActiveEmote(null);
         setEyeStyle(rigId, item.id as EyeStyleId);
         pulseStage();
-        triggerReaction('joy');
+        // Do NOT trigger closed-eye `'joy'` reaction here so the newly selected eye style
+        // (e.g. Cozy Dots) is immediately visible on the character preview above!
         setCaption(`${item.name} eyes equipped on ${charDef.name}!`);
         return;
       }
 
       if (item.kind === 'emote' && item.emote) {
         sfx('confirm');
+        setInspectingEyes(false);
         setActiveEmote(item.emote);
         setEmotePlayId(n => n + 1);
         setFavoriteEmote(rigId, item.emote.id);
@@ -219,10 +310,14 @@ export const WardrobeUnlockView: React.FC<WardrobeUnlockViewProps> = ({
     [
       isItemEquipped,
       rigId,
+      initialSnapshot,
+      revealedIdsBySlot,
+      revealedEyeIds,
       equipCosmetic,
       setEyeStyle,
       setFavoriteEmote,
       pulseStage,
+      inspectingEyes,
       triggerReaction,
       charDef.name,
     ]
@@ -233,19 +328,26 @@ export const WardrobeUnlockView: React.FC<WardrobeUnlockViewProps> = ({
     triggerHaptic('medium');
     sfx('confirm');
     let latestEmote: EmoteDef | null = null;
+    let equippedEye = false;
     for (const item of items) {
       if (item.kind === 'cosmetic' && item.slot) {
         equipCosmetic(rigId, item.slot, item.id);
       } else if (item.kind === 'eye') {
         setEyeStyle(rigId, item.id as EyeStyleId);
+        equippedEye = true;
       } else if (item.kind === 'emote' && item.emote) {
         setFavoriteEmote(rigId, item.emote.id);
         latestEmote = item.emote;
       }
     }
     if (latestEmote) {
+      setInspectingEyes(false);
       setActiveEmote(latestEmote);
       setEmotePlayId(n => n + 1);
+    } else if (equippedEye) {
+      // Keep neutral open eyes so newly equipped eye styles stay clearly visible!
+      setInspectingEyes(true);
+      setReaction(null);
     } else {
       triggerReaction('ecstatic');
     }
@@ -290,7 +392,7 @@ export const WardrobeUnlockView: React.FC<WardrobeUnlockViewProps> = ({
               {`Wearing on ${charDef.name}`}
             </Text>
           </View>
-          {items.length > 1 && (
+          {items.length > 1 && !isSameSlotChoice && (
             <TouchableOpacity
               testID="wardrobe-unlock-equip-all"
               onPress={handleEquipAll}
@@ -310,6 +412,13 @@ export const WardrobeUnlockView: React.FC<WardrobeUnlockViewProps> = ({
               </Text>
             </TouchableOpacity>
           )}
+          {isSameSlotChoice && (
+            <View style={st.choiceBadge} testID="wardrobe-unlock-same-slot-badge">
+              <Text style={st.choiceBadgeText}>
+                {allEquipped ? 'Picked ✓' : `Pick 1 ${items[0]?.categoryLabel ?? 'Style'}`}
+              </Text>
+            </View>
+          )}
         </View>
 
         <Pressable
@@ -317,7 +426,7 @@ export const WardrobeUnlockView: React.FC<WardrobeUnlockViewProps> = ({
           onPress={() => {
             sfx('click');
             pulseStage();
-            triggerReaction('joy');
+            triggerReaction(inspectingEyes ? 'confident' : 'joy');
           }}
           accessibilityRole="button"
           accessibilityLabel={`Preview ${charDef.name} wearing unlocked items`}
@@ -332,7 +441,9 @@ export const WardrobeUnlockView: React.FC<WardrobeUnlockViewProps> = ({
               emote={activeEmote}
               emotePlayId={emotePlayId}
               reaction={reaction}
-              mood="victory"
+              emotion={inspectingEyes ? 'neutral' : undefined}
+              blinkStageOverride={inspectingEyes ? 0 : undefined}
+              mood="idle"
               size={heroSize}
               animate={!IS_TEST_ENV && appActive && !reduced}
             />
@@ -357,7 +468,8 @@ export const WardrobeUnlockView: React.FC<WardrobeUnlockViewProps> = ({
             item.cosmetic && worn
               ? resolveCosmeticColors(item.cosmetic, activeSwatchId)
               : item.cosmetic?.defaultColors;
-          const hasSwatches = Boolean(item.cosmetic?.swatches && item.cosmetic.swatches.length > 0);
+          const swatchOptions = item.cosmetic ? getCosmeticSwatchOptions(item.cosmetic) : [];
+          const hasSwatches = swatchOptions.length > 1;
 
           return (
             <View
@@ -430,32 +542,28 @@ export const WardrobeUnlockView: React.FC<WardrobeUnlockViewProps> = ({
                 </Text>
               </TouchableOpacity>
 
-              {/* Inline colorway swatches when a multi-color wearable is equipped */}
+              {/* Inline deduplicated colorway swatches when a multi-color wearable is equipped */}
               {worn && item.cosmetic && item.slot && hasSwatches && (
                 <View style={st.swatchRow} testID={`wardrobe-unlock-swatches-${item.id}`}>
-                  <TouchableOpacity
-                    onPress={() => handlePickSwatch(item.slot!, null, 'Classic')}
-                    accessibilityRole="button"
-                    accessibilityLabel={`${item.name} Classic colorway`}
-                    style={[
-                      st.swatchDot,
-                      { backgroundColor: item.cosmetic.defaultColors.primary },
-                      !activeSwatchId && st.swatchDotActive,
-                    ]}
-                  />
-                  {item.cosmetic.swatches!.map((sw) => (
-                    <TouchableOpacity
-                      key={sw.id}
-                      onPress={() => handlePickSwatch(item.slot!, sw.id, sw.name)}
-                      accessibilityRole="button"
-                      accessibilityLabel={`${item.name} ${sw.name} colorway`}
-                      style={[
-                        st.swatchDot,
-                        { backgroundColor: sw.colors.primary },
-                        activeSwatchId === sw.id && st.swatchDotActive,
-                      ]}
-                    />
-                  ))}
+                  {swatchOptions.map((opt) => {
+                    const isSelected = opt.isDefault
+                      ? !activeSwatchId || activeSwatchId === opt.aliasSwatchId
+                      : activeSwatchId === opt.value;
+                    return (
+                      <TouchableOpacity
+                        key={opt.key}
+                        testID={`wardrobe-unlock-swatch-${item.id}-${opt.key}`}
+                        onPress={() => handlePickSwatch(item.slot!, opt.value, opt.name)}
+                        accessibilityRole="button"
+                        accessibilityLabel={`${item.name} ${opt.name} colorway`}
+                        style={[
+                          st.swatchDot,
+                          { backgroundColor: opt.colors.primary },
+                          isSelected && st.swatchDotActive,
+                        ]}
+                      />
+                    );
+                  })}
                 </View>
               )}
             </View>
@@ -521,6 +629,22 @@ const st = StyleSheet.create({
     borderColor: INK,
     paddingHorizontal: 11,
     paddingVertical: 5,
+  },
+  choiceBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(255, 224, 102, 0.16)',
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: DARK.goldEdge(0.55),
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+  },
+  choiceBadgeText: {
+    color: GOLD,
+    fontSize: 11,
+    fontWeight: '900',
+    letterSpacing: 0.3,
   },
   equipAllBtnDone: {
     backgroundColor: '#0F766E',

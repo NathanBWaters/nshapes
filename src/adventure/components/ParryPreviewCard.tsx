@@ -35,7 +35,7 @@ const ParryPreviewCard: React.FC<Props> = ({ spec, compact = false, isNew = fals
       {isNew && (
         <View testID="parry-new-badge" style={st.newBanner}>
           <Text style={st.newBannerText}>
-            NEW: {isSpecific ? 'Counter-Parry — match the counter rule to Stagger!' : 'Set-Parry — match ANY Set while charging up!'}
+            NEW: {isSpecific ? 'Counter-Parry — match the counter rule to block & Stagger!' : 'Parry — make ANY match while charging up to block!'}
           </Text>
         </View>
       )}
@@ -45,7 +45,7 @@ const ParryPreviewCard: React.FC<Props> = ({ spec, compact = false, isNew = fals
         </View>
         <View style={{ flex: 1, minWidth: 0 }}>
           <View style={st.eyebrowRow}>
-            <Text style={st.eyebrow}>{isSpecific ? 'COUNTER-PARRY' : 'SET-PARRY'}</Text>
+            <Text style={st.eyebrow}>{isSpecific ? 'COUNTER-PARRY' : 'MATCH PARRY'}</Text>
             <Text style={st.penalty}>{parryPenaltyText(spec.penalty, spec.penaltyAmount).replace('non-lethal', "won't defeat you")}</Text>
           </View>
           <Text style={st.title} numberOfLines={1}>
@@ -61,7 +61,9 @@ const ParryPreviewCard: React.FC<Props> = ({ spec, compact = false, isNew = fals
         </View>
         <View style={st.perfectPill}>
           <Icon name="lorc/shield-reflect" size={12} color="#92400E" />
-          <Text style={st.perfectText}>Last {perfectSec}s = PERFECT (+{PARRY_RULES.staggerFlatBonus} &amp; ×{PARRY_RULES.staggerDamageMult} Stagger)</Text>
+          <Text style={st.perfectText}>
+            Gold Zone ({perfectSec}s) = PERFECT · Staggered = +{PARRY_RULES.staggerFlatBonus} &amp; ×{PARRY_RULES.staggerDamageMult} follow-up dmg!
+          </Text>
         </View>
       </View>
 
@@ -150,6 +152,7 @@ const st = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
+    maxWidth: '100%',
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 999,
@@ -159,14 +162,16 @@ const st = StyleSheet.create({
     fontSize: 11,
     fontWeight: '900',
     letterSpacing: 0.4,
+    flexShrink: 1,
   },
   perfectPill: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
+    maxWidth: '100%',
     paddingHorizontal: 7,
     paddingVertical: 3,
-    borderRadius: 999,
+    borderRadius: 10,
     backgroundColor: TONE.coinPale,
     borderWidth: 1.5,
     borderColor: '#D97706',
@@ -175,6 +180,7 @@ const st = StyleSheet.create({
     fontSize: 10,
     fontWeight: '800',
     color: '#92400E',
+    flexShrink: 1,
   },
   desc: {
     fontSize: 12,

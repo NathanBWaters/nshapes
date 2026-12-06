@@ -188,7 +188,7 @@ describe('loadout', () => {
     // ×1.5 on tunable slam at level 5 (22 * 1.5 = 33)
     expect(drum(5, { slam: 4 })).toEqual([16000, 4, 33]);
     expect(getArmoryWeapon('war-drum', { 'war-drum': { level: 3, tuning: {} } })!.shortDescription)
-      .toBe('3 Sets in 15s: +16 damage & +3 Card Power');
+      .toBe('3 matches in 15s: +16 damage & +3 Card Power');
   });
 
   it('every adventure weapon has numbers that grow with level and wording built from them', () => {

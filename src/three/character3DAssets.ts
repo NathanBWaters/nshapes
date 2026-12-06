@@ -7,6 +7,9 @@
  */
 import { Asset } from 'expo-asset';
 import type { CosmeticSlot, RigCharacterId } from '@/rig/types';
+import { resolveWebRelativeUrl } from './webglResilience';
+
+export { fetchGlbArrayBuffer } from './webglResilience';
 
 export type ThreeDTrackId = 'track_a';
 
@@ -36,19 +39,24 @@ export const COSMETIC_3D_PACKS: Record<CosmeticSlot, unknown> = {
   prop: require('../../assets/3d/cosmetics-props.glb'),
 };
 
-async function resolveAssetModuleUrl(mod: unknown): Promise<string> {
-  if (typeof mod === 'string') return mod;
+export async function resolveAssetModuleUrl(mod: unknown): Promise<string> {
+  const unwrapped =
+    mod && typeof mod === 'object' && 'default' in mod
+      ? (mod as { default: unknown }).default
+      : mod;
+
+  if (typeof unwrapped === 'string') return resolveWebRelativeUrl(unwrapped);
   if (
-    mod &&
-    typeof mod === 'object' &&
-    'uri' in mod &&
-    typeof (mod as { uri?: unknown }).uri === 'string'
+    unwrapped &&
+    typeof unwrapped === 'object' &&
+    'uri' in unwrapped &&
+    typeof (unwrapped as { uri?: unknown }).uri === 'string'
   ) {
-    return (mod as { uri: string }).uri;
+    return resolveWebRelativeUrl((unwrapped as { uri: string }).uri);
   }
-  const asset = Asset.fromModule(mod as number);
+  const asset = Asset.fromModule(unwrapped as number);
   await asset.downloadAsync();
-  return asset.localUri ?? asset.uri;
+  return resolveWebRelativeUrl(asset.localUri ?? asset.uri);
 }
 
 export async function resolveCharacter3DGlbUrl(

@@ -33,6 +33,8 @@ export interface LevelLeaderboardPreviewProps {
   title?: string;
   /** Dark twilight palette for Starfall Summit Setup; light storybook parchment by default. */
   dark?: boolean;
+  /** Keep High Scores collapsed into a compact clickable header until tapped (default: false). */
+  defaultExpanded?: boolean;
   /** Optional local best DPM shown when online leaderboard has no runs yet or offline. */
   localBestDpm?: number | null;
   serverBaseUrl?: string | null;
@@ -48,6 +50,7 @@ const LevelLeaderboardPreview: React.FC<LevelLeaderboardPreviewProps> = ({
   scope,
   title = 'HIGH SCORES',
   dark = false,
+  defaultExpanded = false,
   localBestDpm = null,
   serverBaseUrl,
   onOpenFullLeaderboard,
@@ -64,6 +67,7 @@ const LevelLeaderboardPreview: React.FC<LevelLeaderboardPreviewProps> = ({
     }
   }, []);
 
+  const [expanded, setExpanded] = useState<boolean>(defaultExpanded);
   const [view, setView] = useState<SocialAudience>(initialAudience);
   const [metric, setMetric] = useState<SocialMetric>('dpm');
   const [entries, setEntries] = useState<SocialLeaderboardEntry[]>([]);
@@ -72,6 +76,7 @@ const LevelLeaderboardPreview: React.FC<LevelLeaderboardPreviewProps> = ({
   const [offline, setOffline] = useState<boolean>(false);
 
   useEffect(() => {
+    if (!expanded) return;
     let cancelled = false;
     setLoading(true);
     setOffline(false);
@@ -95,7 +100,7 @@ const LevelLeaderboardPreview: React.FC<LevelLeaderboardPreviewProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [scope, metric, view, serverBaseUrl]);
+  }, [expanded, scope, metric, view, serverBaseUrl]);
 
   const formatMetricVal = (entry: SocialLeaderboardEntry): string => {
     if (metric === 'fastest') return formatClearTime(entry.stats.clearMs);
@@ -104,16 +109,37 @@ const LevelLeaderboardPreview: React.FC<LevelLeaderboardPreviewProps> = ({
   };
 
   return (
-    <View style={[st.card, dark && st.cardDark]} testID={testID}>
-      {/* Header: Trophy + Title + See All button */}
+    <View style={[st.card, !expanded && st.cardCollapsed, dark && st.cardDark]} testID={testID}>
+      {/* Header: Clickable Trophy + Title + Expand/Collapse toggle (plus Full Board when expanded) */}
       <View style={st.headRow}>
-        <View style={st.headLeft}>
+        <TouchableOpacity
+          testID={`${testID}-toggle`}
+          onPress={() => {
+            sfx('click');
+            setExpanded(cur => !cur);
+          }}
+          style={st.headToggle}
+          activeOpacity={0.8}
+          accessibilityRole="button"
+          accessibilityState={{ expanded }}
+          accessibilityLabel={expanded ? `Hide ${title}` : `Show ${title}`}
+        >
           <Icon name="lorc/trophy" size={15} color={dark ? COLORS.actionYellow : '#B45309'} noShadow />
           <Text style={[st.title, dark && st.titleDark]} numberOfLines={1}>
             {title}
           </Text>
-        </View>
-        {onOpenFullLeaderboard && (
+          {!expanded && typeof localBestDpm === 'number' && localBestDpm > 0 && (
+            <Text style={[st.collapsedBest, dark && st.collapsedBestDark]} numberOfLines={1}>
+              · Best {localBestDpm.toLocaleString('en-US')}
+            </Text>
+          )}
+          <View style={[st.togglePill, dark && st.togglePillDark]}>
+            <Text style={[st.togglePillText, dark && st.togglePillTextDark]}>
+              {expanded ? 'Hide ▴' : 'Show ▾'}
+            </Text>
+          </View>
+        </TouchableOpacity>
+        {expanded && onOpenFullLeaderboard && (
           <TouchableOpacity
             testID={`${testID}-open-full`}
             onPress={() => {
@@ -130,7 +156,9 @@ const LevelLeaderboardPreview: React.FC<LevelLeaderboardPreviewProps> = ({
         )}
       </View>
 
-      {/* Audience (Friends | Global) + 3 Metrics (DPM | Fastest | Big Hit) */}
+      {expanded && (
+        <>
+          {/* Audience (Friends | Global) + 3 Metrics (DPM | Fastest | Big Hit) */}
       <View style={st.controlsRow}>
         <View style={[st.segmented, dark && st.segmentedDark]}>
           {(['friends', 'global'] as const).map(tab => {
@@ -330,6 +358,8 @@ const LevelLeaderboardPreview: React.FC<LevelLeaderboardPreviewProps> = ({
           </View>
         </View>
       )}
+        </>
+      )}
     </View>
   );
 };
@@ -344,6 +374,12 @@ const st = StyleSheet.create({
     padding: 10,
     gap: 8,
   },
+  cardCollapsed: {
+    paddingVertical: 7,
+    paddingHorizontal: 10,
+    borderBottomWidth: 2,
+    gap: 0,
+  },
   cardDark: {
     backgroundColor: 'rgba(22, 18, 32, 0.85)',
     borderColor: 'rgba(255, 224, 51, 0.45)',
@@ -354,12 +390,44 @@ const st = StyleSheet.create({
     justifyContent: 'space-between',
     gap: 8,
   },
-  headLeft: {
+  headToggle: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    flexShrink: 1,
     minWidth: 0,
+    paddingVertical: 1,
+  },
+  collapsedBest: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#645E55',
+    fontVariant: ['tabular-nums'],
+    flexShrink: 1,
+  },
+  collapsedBestDark: {
+    color: 'rgba(255,255,255,0.72)',
+  },
+  togglePill: {
+    marginLeft: 'auto',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 999,
+    borderWidth: 1.5,
+    borderColor: 'rgba(24,24,24,0.28)',
+    backgroundColor: '#F3ECE0',
+  },
+  togglePillDark: {
+    backgroundColor: 'rgba(255,255,255,0.1)',
+    borderColor: 'rgba(255,255,255,0.22)',
+  },
+  togglePillText: {
+    fontSize: 10.5,
+    fontWeight: '900',
+    color: INK,
+  },
+  togglePillTextDark: {
+    color: COLORS.actionYellow,
   },
   title: {
     fontSize: 11,

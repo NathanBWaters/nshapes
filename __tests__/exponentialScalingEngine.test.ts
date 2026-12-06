@@ -260,7 +260,7 @@ describe('Exponential Scaling & Big Number Engine Foundation', () => {
     eRun = runReducer(eRun, { type: 'MATCH', cards: eRun.board.slice(0, 3), resolveWeapons: true });
     // Manual Set: 6 × 2 (compoundingMult) = 12. Echo Set: 6 × 2 × 2 (echoDamageMult) = 24 -> total 36!
     const echoEntry = eRun.log[eRun.log.length - 1];
-    const echoLine = echoEntry.lines.find(l => l.text === 'Echo Set');
+    const echoLine = echoEntry.lines.find(l => l.text === 'Echo Match');
     expect(echoLine?.amount).toBe(24);
     expect(eHp0 - eRun.foeHp).toBe(36);
     expect(eRun.fightMetrics.echoes).toBe(1);

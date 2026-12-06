@@ -241,9 +241,9 @@ describe('the explainer card', () => {
     expect(desc).toContain('+23 base damage');
     expect(desc).not.toContain('+48 base damage');
     expect(replayView.getByTestId('weapon-explainer-scaling-thorn-bush')).toBeTruthy();
-    expect(replayView.getByText(/Every Thorn cleared in time: Thorn clears deal \+5 more damage and all Sets hit 15% harder/i)).toBeTruthy();
+    expect(replayView.getByText(/Every Thorn cleared in time: Thorn clears deal \+5 more damage and all matches hit 15% harder/i)).toBeTruthy();
     expect(replayView.getByTestId('weapon-explainer-growth-active-thorn-bush').props.children).toBe(
-      'End of fight: 5 times (+25 Thorn damage · Sets hit 1.64× harder)'
+      'End of fight: 5 times (+25 Thorn damage · Matches hit 1.64× harder)'
     );
     expect(replayView.getByText('THIS MATCH')).toBeTruthy();
     expect(replayView.queryByText('THIS FIGHT')).toBeNull();
@@ -260,7 +260,7 @@ describe('the explainer card', () => {
     );
     expect(String(liveView.getByTestId('weapon-explainer-what-thorn-bush').props.children)).toContain('+23 base damage');
     expect(liveView.getByTestId('weapon-explainer-growth-active-thorn-bush').props.children).toBe(
-      'Now: 3 times (+15 Thorn damage · Sets hit 1.52× harder)'
+      'Now: 3 times (+15 Thorn damage · Matches hit 1.52× harder)'
     );
     liveView.unmount();
   });
@@ -298,9 +298,9 @@ describe('what each weapon did in a fight', () => {
     expect(gearStatText({ fired: 6, damage: 48 }, 240, 'other')).toBe('Fired 6 times · 48 damage (20% of the fight).');
     expect(gearStatText({ fired: 1, damage: 0 }, 240, 'other')).toBe('Fired 1 time.');
     expect(gearStatText(undefined, 240, 'other')).toBe('Did not fire this fight.');
-    expect(gearStatText(undefined, 240, 'always')).toBe('Always on: its bonus is inside your Set hits.');
+    expect(gearStatText(undefined, 240, 'always')).toBe('Always on: its bonus is inside your match hits.');
     expect(fightSummary({ totalDamage: 200, ms: 92000, sets: 14, mistakes: 1, setDamage: 120, best: { name: 'Blast Powder', damage: 40 } }))
-      .toBe('You dealt 200 damage in 1:32, with 14 Sets and 1 mistake. 60% came from your Sets and 40% from what they set off. Blast Powder did the most: 40 damage.');
+      .toBe('You dealt 200 damage in 1:32, with 14 matches and 1 mistake. 60% came from your matches and 40% from what they triggered. Blast Powder did the most: 40 damage.');
   });
 
   it('replay lines name the weapon behind a blast so it can be opened and explained', () => {

@@ -18,11 +18,12 @@ import type {
   SpireEncounter,
   SpireRun,
 } from '../types';
+import { FINAL_SUMMIT_ACT } from '../data/encounters';
 import { buildSpireWeaponBuilds, spireEquippedEvolutions } from './bridge';
 
 const CHALLENGE_LABEL_OVERRIDES: Partial<Record<ChallengeDef['kind'], string>> = {
   fullHearts: "Don't lose a Heart",
-  noMistakes: 'Win with 0 wrong Sets',
+  noMistakes: 'Win with 0 wrong matches',
 };
 
 const formatSpireChallengeText = (def: ChallengeDef, foeName: string): string => {
@@ -125,10 +126,13 @@ const buildWeaponInspiredCandidates = (
     pushUnique({ kind: 'defuseTraps', n: 2 }, `Vs ${encounter.name}`);
   }
 
-  // Universal pattern fallbacks so every build gets fitting options
+  // Universal pattern fallbacks so every build gets varied options without back-to-back repeats
   pushUnique({ kind: 'allDiffSets', n: 2 }, 'Pattern Mastery');
   pushUnique({ kind: 'diffNumberSets', n: 3 }, 'Pattern Mastery');
   pushUnique({ kind: 'sameColorSets', n: 2 }, 'Pattern Mastery');
+  pushUnique({ kind: 'purityChain', n: 2 }, 'Pattern Mastery');
+  pushUnique({ kind: 'bigHit', n: run.act >= 2 ? 60 : 35 }, 'Power Surge');
+  pushUnique({ kind: 'rainbows', n: 2 }, 'Color Mastery');
 
   return candidates;
 };
@@ -157,21 +161,25 @@ const rewardForSlot = (
  * Deterministically roll 2 dynamic combat challenges for a Starfall Summit encounter:
  *  - #1 Build/Weapon-inspired challenge (reflects held belt weapons & encounter hazards)
  *  - #2 Tactical mastery challenge (no Heart loss, 0 mistakes, remaining time, etc.)
- * Returns `[]` on Act 3 Final Boss (no post-victory upgrades on campaign clear).
+ * Never rolls any challenge kind used in the immediately preceding battle (`run.lastChallengeKinds`).
+ * Returns `[]` on the Final Summit Boss (no post-victory upgrades on campaign clear).
  */
 export const generateSpireChallenges = (
   run: Pick<
     SpireRun,
     'weapons' | 'act' | 'hearts' | 'maxHearts' | 'endless' | 'stats' | 'unlockedEvolutions' | 'equippedEvolutions'
-  > & { weaponLevels?: SpireRun['weaponLevels'] },
+  > & { weaponLevels?: SpireRun['weaponLevels']; lastChallengeKinds?: readonly string[] },
   encounter: SpireEncounter,
   rng: Rng
 ): SpireBattleChallenge[] => {
-  if (encounter.kind === 'boss' && run.act === 3 && !run.endless) {
+  if (encounter.kind === 'boss' && run.act === FINAL_SUMMIT_ACT && !run.endless) {
     return [];
   }
 
-  const weaponPool = buildWeaponInspiredCandidates(run, encounter);
+  const recentKinds = new Set<string>(run.lastChallengeKinds ?? []);
+  const fullWeaponPool = buildWeaponInspiredCandidates(run, encounter);
+  const freshWeaponPool = fullWeaponPool.filter(c => !recentKinds.has(c.challenge.kind));
+  const weaponPool = freshWeaponPool.length > 0 ? freshWeaponPool : fullWeaponPool;
   const firstPick = weaponPool[0]
     ? weaponPool[Math.floor(rng.next() * Math.min(3, weaponPool.length))]
     : { challenge: { kind: 'allDiffSets', n: 2 } as ChallengeDef, inspiredBy: 'Pattern Mastery' };
@@ -180,13 +188,20 @@ export const generateSpireChallenges = (
     { challenge: { kind: 'fullHearts' }, inspiredBy: 'Clean Defense' },
     { challenge: { kind: 'noMistakes' }, inspiredBy: 'Precision Play' },
     {
-      challenge: { kind: 'timeLeft', n: Math.max(12, Math.round(encounter.timer * 0.25)) },
+      challenge: { kind: 'timeLeft', n: Math.max(15, Math.round(encounter.timer * 0.2)) },
       inspiredBy: 'Speed Clear',
     },
     { challenge: { kind: 'noGrace' }, inspiredBy: 'Pure Mastery' },
     { challenge: { kind: 'streak', n: run.act >= 2 ? 5 : 4 }, inspiredBy: 'Hot Streak' },
+    { challenge: { kind: 'hintsLeft', n: 1 }, inspiredBy: 'Sharp Eyes' },
   ];
-  const masteryPool = masteryRaw.filter(c => c.challenge.kind !== firstPick.challenge.kind);
+  const freshMastery = masteryRaw.filter(
+    c => c.challenge.kind !== firstPick.challenge.kind && !recentKinds.has(c.challenge.kind)
+  );
+  const masteryPool =
+    freshMastery.length > 0
+      ? freshMastery
+      : masteryRaw.filter(c => c.challenge.kind !== firstPick.challenge.kind);
 
   const secondPick =
     rng.pick(masteryPool) ?? ({ challenge: { kind: 'fullHearts' }, inspiredBy: 'Clean Defense' } as CandidateChallenge);

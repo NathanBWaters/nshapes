@@ -88,7 +88,7 @@ const explainFreePlayInvalid = (
   const validation = isValidCombination(cards, activeAttributes);
   const bad = validation.invalidAttributes as AttributeName[];
   if (cards.length !== 3 || bad.length === 0) {
-    return 'Not a Set — each feature must be all the same or all different';
+    return 'Not a match — each feature must be all the same or all different';
   }
   if (bad.length >= 2) {
     const names = bad.map(a => FP_ATTR_LABELS[a]).join(' & ');
@@ -686,16 +686,16 @@ const FreePlayMode: React.FC<FreePlayModeProps> = ({
           playSound('confirm');
           const sprintSuffix =
             tenSetElapsedMs !== null
-              ? ` · 10-Set Sprint ${formatSprintTime(tenSetElapsedMs)}${newFastestTen ? ' (NEW BEST!)' : ''}`
+              ? ` · 10-Match Sprint ${formatSprintTime(tenSetElapsedMs)}${newFastestTen ? ' (NEW BEST!)' : ''}`
               : '';
           setNotification({
-            message: `${nextSessionSets} Sets Found!${sprintSuffix}`,
+            message: `${nextSessionSets} Matches Found!${sprintSuffix}`,
             type: 'success',
           });
         } else if (newFastestTen && tenSetElapsedMs !== null) {
           playSound('confirm');
           setNotification({
-            message: `New Fastest 10-Set Sprint: ${formatSprintTime(tenSetElapsedMs)}!`,
+            message: `New Fastest 10-Match Sprint: ${formatSprintTime(tenSetElapsedMs)}!`,
             type: 'success',
           });
         }
@@ -788,10 +788,10 @@ const FreePlayMode: React.FC<FreePlayModeProps> = ({
               <Text style={styles.zenBestText}>
                 Relaxed Bests · Streak {records.zen.bestStreak}
                 {records.zen.totalSets >= 10 && records.zen.fastestTenSetMs !== null
-                  ? ` · 10-Set Best ${formatSprintTime(records.zen.fastestTenSetMs)}`
+                  ? ` · 10-Match Best ${formatSprintTime(records.zen.fastestTenSetMs)}`
                   : ''}
                 {' · '}
-                {records.zen.totalSets} {records.zen.totalSets === 1 ? 'Set' : 'Sets'}
+                {records.zen.totalSets} {records.zen.totalSets === 1 ? 'Match' : 'Matches'}
               </Text>
             </View>
           )}
@@ -823,7 +823,7 @@ const FreePlayMode: React.FC<FreePlayModeProps> = ({
               </View>
               <Text style={styles.dailySub} numberOfLines={2}>
                 {todayEntry
-                  ? `Today's Best: ${todayEntry.bestSets} Sets (${todayEntry.bestSetsPerMin}/min) · Streak ${records.dailyStreak}d`
+                  ? `Today's Best: ${todayEntry.bestSets} Matches (${todayEntry.bestSetsPerMin}/min) · Streak ${records.dailyStreak}d`
                   : 'Same cards for everyone today · Bronze / Silver / Gold / Starfall medals'}
               </Text>
             </View>
@@ -875,10 +875,10 @@ const FreePlayMode: React.FC<FreePlayModeProps> = ({
               </Text>
             </View>
             <Text style={styles.resultsBigSets}>
-              {evaluation.sets} {evaluation.sets === 1 ? 'Set' : 'Sets'} Found
+              {evaluation.sets} {evaluation.sets === 1 ? 'Match' : 'Matches'} Found
             </Text>
             <Text style={styles.resultsPace}>
-              {evaluation.setsPerMin} Sets/min · {evaluation.mistakes}{' '}
+              {evaluation.setsPerMin} Matches/min · {evaluation.mistakes}{' '}
               {evaluation.mistakes === 1 ? 'Mistake' : 'Mistakes'} · Best Streak {evaluation.bestStreak}
             </Text>
             <Text testID="freeplay-daily-time-left" style={styles.resultsTimeLeft}>
@@ -886,7 +886,7 @@ const FreePlayMode: React.FC<FreePlayModeProps> = ({
             </Text>
             {evaluation.nextMedalLabel && (
               <Text style={styles.nextMedalHint}>
-                {evaluation.setsToNextMedal} more {evaluation.setsToNextMedal === 1 ? 'Set' : 'Sets'} to reach{' '}
+                {evaluation.setsToNextMedal} more {evaluation.setsToNextMedal === 1 ? 'Match' : 'Matches'} to reach{' '}
                 {evaluation.nextMedalLabel}!
               </Text>
             )}
@@ -1041,7 +1041,7 @@ const FreePlayMode: React.FC<FreePlayModeProps> = ({
           <Text style={styles.zenStripText}>
             Relaxed · Streak {sessionStreak} (Best {records.zen.bestStreak})
             {records.zen.totalSets >= 10 && records.zen.fastestTenSetMs !== null
-              ? ` · 10-Set Best ${formatSprintTime(records.zen.fastestTenSetMs)}`
+              ? ` · 10-Match Best ${formatSprintTime(records.zen.fastestTenSetMs)}`
               : ''}
             {' · '}Total {records.zen.totalSets}
           </Text>

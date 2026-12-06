@@ -20,12 +20,20 @@ import {
 } from '@/spotlight';
 import { isCardMarked } from '@/adventure/engine/cardPredicates';
 import {
+  hazardKindOfCard,
+  hazardTourIdForKind,
   isHazardCard,
   isSnareCard,
   isSpecialBonusCard,
   pickRelevantCombatTour,
   unionTargetRects,
+  useCombatSpotlights,
 } from '@/spotlight/useCombatSpotlights';
+import { getLevel } from '@/adventure/data/levels';
+import { createRun } from '@/adventure/engine/run';
+import { createNewSave, createSaveBefore } from '@/adventure/progress';
+import type { Anchors } from '@/adventure/fx/anchors';
+import type { LevelDef, RunState } from '@/adventure/types';
 import type { Card } from '@/types';
 
 jest.mock('@/components/Icon', () => {
@@ -94,17 +102,18 @@ describe('Spotlight Coach System', () => {
           if (step.icon) {
             expect(VALID_ICONS.has(step.icon)).toBe(true);
           }
-          // Canonical terminology & accuracy guardrails across all 38 tours
+          // Canonical terminology & accuracy guardrails across all tours (never "Set"/"Sets" for a match!)
           const copy = `${step.badge ?? ''} ${step.title} ${step.body}`;
           expect(copy).not.toMatch(/\b(Trio|Stun|Stunned|Charm|click|woodland|lightning)\b/i);
+          expect(copy).not.toMatch(/\bSets?\b/);
           expect(copy).not.toContain('×2.5');
           expect(copy).not.toContain('green Synergy');
         }
       }
     });
 
-    it('covers all 36 Adventure, Roguelike, Combat, Skills, Evolutions, Upgrades, Counter Bar, and Marked Cards topics', () => {
-      expect(SPOTLIGHT_CATALOG).toHaveLength(36);
+    it('covers all 40 Adventure, Roguelike, Combat, Per-Hazard, Skills, Evolutions, Upgrades, Counter Bar, and Marked Cards topics', () => {
+      expect(SPOTLIGHT_CATALOG).toHaveLength(40);
       const ids = new Set(SPOTLIGHT_CATALOG.map(t => t.id));
       expect(ids.has('combat_midfight_shop')).toBe(false);
       expect(ids.has('combat_midfight_levelup')).toBe(false);
@@ -121,6 +130,10 @@ describe('Spotlight Coach System', () => {
         'combat_evolution_charging',
         'combat_evolution_ignited',
         'combat_shading_surge',
+        'combat_hazard_face_down',
+        'combat_hazard_bomb',
+        'combat_hazard_armor',
+        'combat_hazard_dud',
         'combat_hazards_board',
         'combat_inactivity_bar',
         'combat_hints',
@@ -148,6 +161,19 @@ describe('Spotlight Coach System', () => {
       ]) {
         expect(ids.has(required)).toBe(true);
       }
+
+      // 1-1 concretely teaches Geo Match, Rainbow Match, and All Unique Match!
+      const firstBattle = SPOTLIGHT_CATALOG.find(t => t.id === 'combat_first_battle')!;
+      const boardBody = firstBattle.steps.find(s => s.stepId === 'board')!.body;
+      expect(boardBody).toContain('Geo Match');
+      expect(boardBody).toContain('Rainbow Match');
+      expect(boardBody).toContain('All Unique Match');
+
+      // 1-4 Face-Down hazard tour ONLY describes Face-Down cards (never Bombs, Countdowns, Armor, or Duds!)
+      const faceDownTour = SPOTLIGHT_CATALOG.find(t => t.id === 'combat_hazard_face_down')!;
+      const faceDownCopy = `${faceDownTour.steps[0].title} ${faceDownTour.steps[0].body}`;
+      expect(faceDownCopy).toMatch(/face-down/i);
+      expect(faceDownCopy).not.toMatch(/Bomb|Countdown|Armor|Dud/i);
     });
 
     it('keeps spire_reward_draft non-trapping, spire:first-node rounded, and bounty-tabs non-floating', () => {
@@ -169,7 +195,7 @@ describe('Spotlight Coach System', () => {
       expect(cauldronTour.steps[0].body).toContain('2×');
 
       const hintsTour = SPOTLIGHT_CATALOG.find(t => t.id === 'combat_hints')!;
-      expect(hintsTour.steps[0].body).toContain('full 3-card Set');
+      expect(hintsTour.steps[0].body).toContain('full 3-card match');
 
       const hazardsTour = SPOTLIGHT_CATALOG.find(t => t.id === 'combat_hazards_board')!;
       expect(hazardsTour.steps[0].body).toContain('Duds');
@@ -199,12 +225,29 @@ describe('Spotlight Coach System', () => {
       expect(isHazardCard({ ...baseCard, isFaceDown: true, fogFlipAt: 8_000 })).toBe(false);
       expect(isHazardCard({ ...baseCard, thornAt: 12_000 })).toBe(false);
 
-      // Enemy hazards (Bomb, Countdown, Dud, Enemy Face-Down, Enemy Armor) ARE classified as hazards
+      // Enemy hazards (Bomb, Countdown, Dud, Enemy Face-Down, Enemy Armor) ARE classified as hazards AND mapped to single-hazard tours
       expect(isHazardCard({ ...baseCard, hasBomb: true })).toBe(true);
+      expect(hazardKindOfCard({ ...baseCard, hasBomb: true })).toBe('bomb');
+      expect(hazardTourIdForKind('bomb')).toBe('combat_hazard_bomb');
+
       expect(isHazardCard({ ...baseCard, hasCountdown: true })).toBe(true);
+      expect(hazardKindOfCard({ ...baseCard, hasCountdown: true })).toBe('bomb');
+
       expect(isHazardCard({ ...baseCard, isDud: true })).toBe(true);
+      expect(hazardKindOfCard({ ...baseCard, isDud: true })).toBe('dud');
+      expect(hazardTourIdForKind('dud')).toBe('combat_hazard_dud');
+
       expect(isHazardCard({ ...baseCard, isFaceDown: true })).toBe(true);
+      expect(hazardKindOfCard({ ...baseCard, isFaceDown: true })).toBe('face_down');
+      expect(hazardTourIdForKind('face_down')).toBe('combat_hazard_face_down');
+
       expect(isHazardCard({ ...baseCard, health: 3 })).toBe(true);
+      expect(hazardKindOfCard({ ...baseCard, health: 3 })).toBe('armor');
+      expect(hazardTourIdForKind('armor')).toBe('combat_hazard_armor');
+
+      expect(
+        pickRelevantCombatTour({ parryPhase: 'calm', hasHazard: true, hazardKind: 'face_down' })
+      ).toBe('combat_hazard_face_down');
 
       // Special bonus cards (Holo, WILD, +5 Power, +3¢ Gold) exclude marked/snare/hazard
       expect(isSpecialBonusCard({ ...baseCard, holo: true })).toBe(true);
@@ -492,6 +535,157 @@ describe('Spotlight Coach System', () => {
         api.resetAllGuides();
       });
       expect(SpotlightStorage.isDisabled()).toBe(false);
+    });
+
+    it('excludes run.replacing slots, skips special/equation spotlights on 1-1, and fires ONLY combat_hazard_face_down on 1-4', async () => {
+      const mockAnchors: Anchors = {
+        ref: () => () => undefined,
+        rootRef: () => undefined,
+        rect: (name: string) => ({ x: 10, y: name.startsWith('slot:') ? 320 : 120, w: 80, h: 100 }),
+        measure: jest.fn(),
+        bump: jest.fn(),
+        onBump: () => () => undefined,
+      };
+      const stageOriginRef = {
+        current: {
+          measureInWindow: (cb: (x: number, y: number, w: number, h: number) => void) => cb(0, 0, 375, 667),
+        } as unknown as View,
+      };
+
+      const Probe: React.FC<{ run: RunState; level: LevelDef; onApi?: (c: SpotlightContextValue) => void }> = ({
+        run,
+        level,
+        onApi,
+      }) => {
+        const ctx = useSpotlight();
+        useEffect(() => {
+          onApi?.(ctx);
+        }, [ctx, onApi]);
+        useCombatSpotlights({
+          run,
+          level,
+          anchors: mockAnchors,
+          stageOriginRef,
+          isCoop: false,
+          practice: false,
+          ended: false,
+          opening: false,
+          fxBusy: false,
+          blockedByModal: false,
+          showPassivesHud: false,
+          showDamageHud: true,
+        });
+        return null;
+      };
+
+      const stripSpecials = (c: Card): Card => ({
+        ...c,
+        bonusMoney: undefined,
+        bonusPoints: undefined,
+        holo: undefined,
+        isWild: undefined,
+        bounty: undefined,
+        marked: undefined,
+        snare: undefined,
+        isFaceDown: undefined,
+        isDud: undefined,
+        hasBomb: undefined,
+        hasCountdown: undefined,
+        health: undefined,
+      });
+
+      // 1. On 1-1: even if a Gold card and lastSetIgnition are present, neither combat_special_cards nor combat_score_equation fires!
+      SpotlightStorage.markSeen('combat_first_battle');
+      const lvl11 = getLevel('1-1');
+      const run11Base = createRun(lvl11, createNewSave(), { seed: 11 });
+      const run11: RunState = {
+        ...run11Base,
+        matches: 1,
+        board: run11Base.board.map((c, idx) => (idx === 0 ? { ...stripSpecials(c), bonusMoney: 3 } : stripSpecials(c))),
+        lastSetIgnition: {
+          id: 1,
+          math: {
+            cards: 6,
+            collateral: {},
+            flatBonus: 0,
+            multiplier: 1,
+            rainbow: false,
+            extra: 0,
+            hit: 6,
+            diffTraits: 1,
+            graceUsed: false,
+            sinceLastMs: 1000,
+            combo: 0,
+          },
+          lethal: false,
+          isBossOrElite: false,
+          foeName: 'Dozy Bunny',
+        },
+      };
+      let api!: SpotlightContextValue;
+      const u11 = render(
+        <SafeAreaProvider initialMetrics={SAFE_METRICS}>
+          <SpotlightAppProvider>
+            <Probe run={run11} level={lvl11} onApi={c => { api = c; }} />
+          </SpotlightAppProvider>
+        </SafeAreaProvider>
+      );
+      await waitFor(() => {
+        expect(api.isActive).toBe(false);
+      });
+      expect(SpotlightStorage.hasSeen('combat_special_cards')).toBe(false);
+      expect(SpotlightStorage.hasSeen('combat_score_equation')).toBe(false);
+      u11.unmount();
+
+      // 2. On 1-4: a special bonus card inside `run.replacing` must NOT trigger `combat_special_cards`!
+      SpotlightStorage.resetAll();
+      SpotlightStorage.markSeen('combat_hearts_and_goals');
+      SpotlightStorage.markSeen('combat_weapon_belt');
+      SpotlightStorage.markSeen('combat_marked_cards');
+      SpotlightStorage.markSeen('combat_score_equation');
+      const lvl14 = getLevel('1-4');
+      const run14Base = createRun(lvl14, createSaveBefore('1-4'), { seed: 14 });
+      const cleanBoard14 = run14Base.board.map(stripSpecials);
+      const replacingCardId = cleanBoard14[0].id;
+      const run14Replacing: RunState = {
+        ...run14Base,
+        matches: 1,
+        replacing: [replacingCardId],
+        board: cleanBoard14.map((c, idx) => (idx === 0 ? { ...c, bonusMoney: 3 } : c)),
+      };
+      const uRep = render(
+        <SafeAreaProvider initialMetrics={SAFE_METRICS}>
+          <SpotlightAppProvider>
+            <Probe run={run14Replacing} level={lvl14} onApi={c => { api = c; }} />
+          </SpotlightAppProvider>
+        </SafeAreaProvider>
+      );
+      await waitFor(() => {
+        expect(api.isActive).toBe(false);
+      });
+      expect(SpotlightStorage.hasSeen('combat_special_cards')).toBe(false);
+      uRep.unmount();
+
+      // 3. On 1-4: an active enemy Face-Down card fires ONLY `combat_hazard_face_down` (NEVER `combat_hazards_board`)!
+      const run14FaceDown: RunState = {
+        ...run14Base,
+        matches: 3,
+        replacing: [],
+        board: cleanBoard14.map((c, idx) => (idx === 2 ? { ...c, isFaceDown: true } : c)),
+      };
+      const uFd = render(
+        <SafeAreaProvider initialMetrics={SAFE_METRICS}>
+          <SpotlightAppProvider>
+            <Probe run={run14FaceDown} level={lvl14} onApi={c => { api = c; }} />
+          </SpotlightAppProvider>
+        </SafeAreaProvider>
+      );
+      await waitFor(() => {
+        expect(uFd.getByText('Face-Down Card!')).toBeTruthy();
+      });
+      expect(uFd.queryByText(/Bomb|Armor|Dud/i)).toBeNull();
+      expect(SpotlightStorage.hasSeen('combat_hazards_board')).toBe(false);
+      uFd.unmount();
     });
   });
 });

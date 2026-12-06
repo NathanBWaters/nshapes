@@ -193,7 +193,7 @@ export const resolveDamageSourceCopy = (opts: {
       categoryLabel: 'HOLO',
       categoryColor: CATEGORY_COLORS.holo,
       subtitle: subtitle ?? 'Holo Card Bonus',
-      what: `Each Holo card matched adds +${BASE_RULES.holoCardBonus} base damage and +${holoPct}% additive Set multiplier (×1.2 / ×1.4 / ×1.6 for 1 / 2 / 3 Holo cards).`,
+      what: `Each Holo card matched adds +${BASE_RULES.holoCardBonus} base damage and +${holoPct}% additive match multiplier (×1.2 / ×1.4 / ×1.6 for 1 / 2 / 3 Holo cards).`,
       details: [
         {
           icon: 'delapouite/sparkles',
@@ -319,24 +319,24 @@ export const resolveDamageSourceCopy = (opts: {
     const perfectWin = (PARRY_RULES.perfectWindowMs / 1000).toFixed(1).replace(/\.0$/, '');
     const perfectStagger = Math.round(PARRY_RULES.perfectStaggerMs / 1000);
     return {
-      title: name ?? 'Set-Parry Counter',
+      title: name ?? 'Parry Counter',
       icon: icon ?? 'lorc/sword-clash',
       categoryLabel: 'PARRY',
       categoryColor: CATEGORY_COLORS.parry,
       subtitle: subtitle ?? 'Combat Mechanic',
-      what: `Matching the foe's telegraphed Counter-Set interrupts their attack, adds +${PARRY_RULES.counterParryFlat} base & ×${PARRY_RULES.counterParryMult} (or +${PARRY_RULES.perfectParryFlat} & ×${PARRY_RULES.perfectParryMult} in the golden Perfect Parry window), and Staggers the foe (+${PARRY_RULES.staggerFlatBonus} & ×${PARRY_RULES.staggerDamageMult}).`,
+      what: `Matching the foe's telegraphed Counter Match interrupts their attack, adds +${PARRY_RULES.counterParryFlat} base & ×${PARRY_RULES.counterParryMult} (or +${PARRY_RULES.perfectParryFlat} & ×${PARRY_RULES.perfectParryMult} in the golden Perfect Parry window), and Staggers the foe (+${PARRY_RULES.staggerFlatBonus} & ×${PARRY_RULES.staggerDamageMult}).`,
       details: [
         {
           icon: 'lorc/stopwatch',
           title: 'Perfect Parry',
           color: '#B45309',
-          text: `Land the Counter-Set inside the final ${perfectWin}s golden window for +${PARRY_RULES.perfectParryFlat} base, ×${PARRY_RULES.perfectParryMult}, +${PARRY_RULES.perfectParryCoins}¢, and an ${perfectStagger}s Stagger.`,
+          text: `Land the Counter Match inside the final ${perfectWin}s golden window for +${PARRY_RULES.perfectParryFlat} base, ×${PARRY_RULES.perfectParryMult}, +${PARRY_RULES.perfectParryCoins}¢, and an ${perfectStagger}s Stagger.`,
         },
         {
           icon: 'lorc/sword-clash',
           title: 'Stagger window',
           color: CATEGORY_COLORS.parry,
-          text: `While Staggered, follow-up Sets gain +${PARRY_RULES.staggerFlatBonus} base & ×${PARRY_RULES.staggerDamageMult} and stack cleanly with Rainbow, Evolutions, Holo, and Shading Surge.`,
+          text: `While Staggered, follow-up matches gain +${PARRY_RULES.staggerFlatBonus} base & ×${PARRY_RULES.staggerDamageMult} and stack cleanly with Rainbow, Evolutions, Holo, and Shading Surge.`,
         },
       ],
     };
@@ -352,13 +352,13 @@ export const resolveDamageSourceCopy = (opts: {
       categoryLabel: 'SURGE',
       categoryColor: CATEGORY_COLORS.surge,
       subtitle: subtitle ?? 'Combat Mechanic',
-      what: `Every ${calmSec} seconds, Shading Surge adds a 4th trait (shading) for ${surgeSec} seconds, granting +${SURGE_RULES.flatBonus} flat base damage and ×${SURGE_RULES.multiplier} on every Set.`,
+      what: `Every ${calmSec} seconds, Shading Surge adds a 4th trait (shading) for ${surgeSec} seconds, granting +${SURGE_RULES.flatBonus} flat base damage and ×${SURGE_RULES.multiplier} on every match.`,
       details: [
         {
           icon: 'lorc/light-bulb',
           title: 'How to play it',
           color: CATEGORY_COLORS.surge,
-          text: `Watch for the ${warnSec}-second heads-up warning. Stack a Rainbow Set, Holo card, Parry, or active Weapon Evolution inside Shading Surge for massive spikes.`,
+          text: `Watch for the ${warnSec}-second heads-up warning. Stack a Rainbow Match, Holo card, Parry, or active Weapon Evolution inside Shading Surge for massive spikes.`,
         },
       ],
     };
@@ -366,18 +366,18 @@ export const resolveDamageSourceCopy = (opts: {
 
   if (sourceId === 'bonus:rainbow') {
     return {
-      title: name ?? 'Rainbow Strike',
+      title: name ?? 'Rainbow Match',
       icon: icon ?? 'lorc/rainbow-star',
       categoryLabel: 'BONUS',
       categoryColor: '#7C3AED',
       subtitle: subtitle ?? 'Combat Mechanic',
-      what: 'Sets where all 3 cards differ in every active trait (different shape, color, number, etc.) trigger Rainbow bonuses, Prism synergy, and multipliers.',
+      what: 'Matches where all 3 cards have different colors trigger Rainbow bonuses, Prism synergy, and multipliers.',
       details: [
         {
           icon: 'lorc/light-bulb',
           title: 'How to spot it',
           color: '#7C3AED',
-          text: 'Pick three cards that share nothing in common. Pairs strongly with Rainbow Charm, Catalyst Prism, and Clarity Lens.',
+          text: 'Pick three cards with three different colors. Pairs strongly with Rainbow Charm, Catalyst Prism, and Clarity Lens.',
         },
       ],
     };
@@ -390,13 +390,13 @@ export const resolveDamageSourceCopy = (opts: {
       categoryLabel: 'BONUS',
       categoryColor: CATEGORY_COLORS.passive,
       subtitle: subtitle ?? 'Combat Mechanic',
-      what: 'Escalating across diversity tiers (1-diff → 2-diff → Rainbow) builds a Purity streak that folds escalating flat base damage into your Set before multipliers.',
+      what: 'Escalating across diversity tiers (1 different trait → 2 different → All Unique) builds a Purity streak that folds escalating flat base damage into your match before multipliers.',
       details: [
         {
           icon: 'lorc/light-bulb',
           title: 'How to chain it',
           color: CATEGORY_COLORS.passive,
-          text: 'Step up your Set diversity in consecutive moves so the escalating base damage gets multiplied by Rainbow, Holo, Evolutions, Parry, and Shading Surge.',
+          text: 'Step up your match diversity in consecutive moves so the escalating base damage gets multiplied by Rainbow, Holo, Evolutions, Parry, and Shading Surge.',
         },
       ],
     };
@@ -424,18 +424,18 @@ export const resolveDamageSourceCopy = (opts: {
   if (sourceId === 'set:cards') {
     const perCard = BASE_RULES.cardBasePoints;
     return {
-      title: name ?? 'Matched Sets',
+      title: name ?? 'Matched Cards',
       icon: icon ?? 'lorc/crossed-swords',
-      categoryLabel: 'SETS',
+      categoryLabel: 'MATCHES',
       categoryColor: CATEGORY_COLORS.sets,
       subtitle: subtitle ?? 'Core Damage',
-      what: `Base damage from every valid 3-card Set you matched (${perCard} per card = ${perCard * 3} per Set), summed with card bonuses, Synergy hooks, and flat bonuses before multipliers apply.`,
+      what: `Base damage from every valid 3-card match you made (${perCard} per card = ${perCard * 3} per match), summed with card bonuses, Synergy hooks, and flat bonuses before multipliers apply.`,
       details: [
         {
           icon: 'lorc/light-bulb',
-          title: 'How Set math works',
+          title: 'How match math works',
           color: CATEGORY_COLORS.sets,
-          text: `Every matched card starts at ${perCard} base damage (${perCard * 3} per Set). Power cards, Holo cards, Synergy hooks, and active Evolutions stack into this base before Set multipliers fire.`,
+          text: `Every matched card starts at ${perCard} base damage (${perCard * 3} per match). Power cards, Holo cards, Synergy hooks, and active Evolutions stack into this base before match multipliers fire.`,
         },
       ],
     };
@@ -443,18 +443,18 @@ export const resolveDamageSourceCopy = (opts: {
 
   if (sourceId === 'set:card_bonus') {
     return {
-      title: name ?? 'Charged & Holo Cards',
+      title: name ?? 'Power & Holo Cards',
       icon: icon ?? 'lorc/flat-star',
       categoryLabel: 'CARDS',
       categoryColor: CATEGORY_COLORS.cardBonus,
       subtitle: subtitle ?? 'Board Card Bonus',
-      what: `Extra base damage stored on Power cards (+${BASE_RULES.powerCardBonus}), Holo cards (+${BASE_RULES.holoCardBonus} & ×1.2), War Drum charges, and Gamble bonus cards — added into your Set before multipliers.`,
+      what: `Extra base damage stored on Power cards (+${BASE_RULES.powerCardBonus}), Holo cards (+${BASE_RULES.holoCardBonus} & ×1.2), War Drum boosts, and bonus cards — added into your match before multipliers.`,
       details: [
         {
           icon: 'lorc/light-bulb',
           title: 'Why it hits hard',
           color: CATEGORY_COLORS.cardBonus,
-          text: 'Bonus damage printed on a card counts as base Set damage, so Holo, Active Evolutions, Rainbow, Parry, and Shading Surge multipliers amplify it directly.',
+          text: 'Bonus damage printed on a card counts as base match damage, so Holo, Active Evolutions, Rainbow, Parry, and Shading Surge multipliers amplify it directly.',
         },
       ],
     };
@@ -468,13 +468,13 @@ export const resolveDamageSourceCopy = (opts: {
       categoryLabel: 'BONUS',
       categoryColor: CATEGORY_COLORS.cardBonus,
       subtitle: subtitle ?? 'Board Effect',
-      what: 'Burning cards scorch the foe over time as they smolder and break, feeding Burn synergy and inheriting active Set multipliers.',
+      what: 'Burning cards scorch the foe over time as they smolder and break, feeding Burn synergy and inheriting active match multipliers.',
       details: [
         {
           icon: 'lorc/light-bulb',
           title: 'Tip',
           color: CATEGORY_COLORS.cardBonus,
-          text: 'Let burning cards finish on their own while you match fresh Sets — they pay out damage automatically and fuel Burn Synergy hooks.',
+          text: 'Let burning cards finish on their own while you make fresh matches — they pay out damage automatically and fuel Burn Synergy hooks.',
         },
       ],
     };
@@ -487,13 +487,13 @@ export const resolveDamageSourceCopy = (opts: {
       categoryLabel: 'BONUS',
       categoryColor: CATEGORY_COLORS.parry,
       subtitle: subtitle ?? 'Board Effect',
-      what: "Explosions shatter neighboring cards around your matched Set, folding every destroyed card's base damage into your hit and feeding Blast synergy.",
+      what: "Explosions shatter neighboring cards around your match, folding every destroyed card's base damage into your hit and feeding Blast synergy.",
       details: [
         {
           icon: 'lorc/light-bulb',
           title: 'Tip',
           color: CATEGORY_COLORS.parry,
-          text: 'Sets near the center of the board touch more neighboring cards and produce bigger blasts.',
+          text: 'Matches near the center of the board touch more neighboring cards and produce bigger blasts.',
         },
       ],
     };
@@ -575,7 +575,7 @@ export const resolveDamageSourceCopy = (opts: {
       categoryLabel: 'BONUS',
       categoryColor: CATEGORY_COLORS.bonus,
       subtitle: subtitle ?? 'Combat Effect',
-      what: 'Follow-up damage triggered immediately after your Sets by active combat rules, board effects, and item procs.',
+      what: 'Follow-up damage triggered immediately after your matches by active combat rules, board effects, and item procs.',
       details: [],
     };
   }
@@ -588,13 +588,13 @@ export const resolveDamageSourceCopy = (opts: {
       categoryLabel: 'SLOT POWER',
       categoryColor: '#B45309',
       subtitle: subtitle ?? 'Permanent Board Slot Bonus',
-      what: 'Permanent base damage forged directly onto specific board positions. Unlike temporary Card Power, Board-Slot Power persists across card refills all fight long and gets multiplied by every Set multiplier.',
+      what: 'Permanent base damage forged directly onto specific board positions. Unlike temporary Card Power, Board-Slot Power persists across card refills all fight long and gets multiplied by every match multiplier.',
       details: [
         {
           icon: 'lorc/anvil-impact',
           title: 'How to grow it',
           color: '#B45309',
-          text: 'Match Sets across glowing forged slots repeatedly to cash in their permanent bonus every time new cards deal into them.',
+          text: 'Make matches across glowing forged slots repeatedly to cash in their permanent bonus every time new cards deal into them.',
         },
       ],
     };
@@ -607,7 +607,7 @@ export const resolveDamageSourceCopy = (opts: {
       categoryLabel: 'BONUS',
       categoryColor: CATEGORY_COLORS.cardBonus,
       subtitle: subtitle ?? 'Fight-Long Scaling',
-      what: 'Permanent flat base damage forged into your Sets for the remainder of this battle. Stacks into BASE before multipliers apply.',
+      what: 'Permanent flat base damage forged into your matches for the remainder of this battle. Stacks into BASE before multipliers apply.',
       details: [],
     };
   }
@@ -619,7 +619,7 @@ export const resolveDamageSourceCopy = (opts: {
       categoryLabel: 'BONUS',
       categoryColor: CATEGORY_COLORS.skill,
       subtitle: subtitle ?? 'Untimed Conversion',
-      what: 'On untimed levels, bonus time effects convert cleanly into flat base damage on your next Set so Time weapons stay strong everywhere.',
+      what: 'On untimed levels, bonus time effects convert cleanly into flat base damage on your next match so Time weapons stay strong everywhere.',
       details: [],
     };
   }
@@ -631,7 +631,7 @@ export const resolveDamageSourceCopy = (opts: {
       categoryLabel: 'BONUS',
       categoryColor: CATEGORY_COLORS.skill,
       subtitle: subtitle ?? 'Untimed Conversion',
-      what: 'On untimed levels, clock-slow modifiers convert into bonus base damage (+10% per 10% slow) folded into your Set before multipliers.',
+      what: 'On untimed levels, clock-slow modifiers convert into bonus base damage (+10% per 10% slow) folded into your match before multipliers.',
       details: [],
     };
   }
@@ -650,36 +650,36 @@ export const resolveDamageSourceCopy = (opts: {
 
   if (sourceId === 'bonus:flat') {
     return {
-      title: name ?? 'Set Bonuses',
+      title: name ?? 'Match Bonuses',
       icon: icon ?? 'lorc/spark-spirit',
       categoryLabel: 'BONUS',
       categoryColor: CATEGORY_COLORS.bonus,
       subtitle: subtitle ?? 'Combat Bonus',
-      what: 'Flat bonus damage added directly into your Sets before Set multipliers apply.',
+      what: 'Flat bonus damage added directly into your matches before match multipliers apply.',
       details: [],
     };
   }
 
   if (sourceId === 'bonus:mult') {
     return {
-      title: name ?? 'Set Multipliers',
+      title: name ?? 'Match Multipliers',
       icon: icon ?? 'lorc/power-lightning',
       categoryLabel: 'BONUS',
       categoryColor: '#7C3AED',
       subtitle: subtitle ?? 'Combat Multiplier',
-      what: 'Combined multiplier bonuses (Holo, Active Evolutions, Rainbow, Parry, Shading Surge) that amplify your matched cards and flat Set damage together.',
+      what: 'Combined multiplier bonuses (Holo, Active Evolutions, Rainbow, Parry, Shading Surge) that amplify your matched cards and flat match damage together.',
       details: [],
     };
   }
 
   if (sourceId === 'bonus:next_set_boost') {
     return {
-      title: name ?? 'Next-Set Boost',
+      title: name ?? 'Next-Match Boost',
       icon: icon ?? 'lorc/power-lightning',
       categoryLabel: 'BONUS',
       categoryColor: '#7C3AED',
       subtitle: subtitle ?? 'Saved Multiplier',
-      what: 'A stored next-Set multiplier charged up by an earlier skill, weapon, or Evolution trigger and cashed in on your next Set.',
+      what: 'A stored next-match multiplier charged up by an earlier skill, weapon, or Evolution trigger and cashed in on your next match.',
       details: [],
     };
   }
@@ -705,7 +705,7 @@ export const resolveDamageSourceCopy = (opts: {
         : kind === 'passive'
           ? { label: 'PASSIVE', color: CATEGORY_COLORS.passive, sub: 'Fighter Passive' }
           : kind === 'set'
-            ? { label: 'SETS', color: CATEGORY_COLORS.sets, sub: 'Core Damage' }
+            ? { label: 'MATCHES', color: CATEGORY_COLORS.sets, sub: 'Core Damage' }
             : { label: 'BONUS', color: CATEGORY_COLORS.bonus, sub: 'Combat Mechanic' };
 
   return {
@@ -714,7 +714,7 @@ export const resolveDamageSourceCopy = (opts: {
     categoryLabel: fallbackCategory.label,
     categoryColor: fallbackCategory.color,
     subtitle: subtitle ?? fallbackCategory.sub,
-    what: description ?? 'Bonus damage contributed during combat alongside your matched Sets and gear.',
+    what: description ?? 'Bonus damage contributed during combat alongside your matches and gear.',
     details: [],
   };
 };

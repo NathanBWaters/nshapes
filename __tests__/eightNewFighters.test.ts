@@ -565,7 +565,7 @@ describe('4. Bandit Raccoon (counterfeit_stamp)', () => {
     expect(hpBeforeStamp - s.foeHp).toBeGreaterThanOrEqual(Math.floor((6 + contraFlat) * contraMult));
     const contraLog = lastSetEntry(s)!;
     expect(contraLog.kind).toBe('set');
-    expect(contraLog.set?.flatItems?.some(f => f.label === 'Contraband Set' && f.amount === contraFlat)).toBe(true);
+    expect(contraLog.set?.flatItems?.some(f => f.label === 'Contraband Match' && f.amount === contraFlat)).toBe(true);
     expect(
       contraLog.set?.multItems?.some(
         m => m.label === 'Counterfeit Stamp' && Math.abs(m.amount - contraMult) < 0.001
@@ -1079,8 +1079,8 @@ describe('9. 14-Fighter Cross-System Integrity (Map Keys, Migration, Co-Op, Rigs
       const nodes = skillTreeOf(fighter);
       const roots = skillTreeRoots(fighter);
       expect(roots).toHaveLength(1);
-      // 24 core nodes + 3 mutually-exclusive late-tree passives (scale-1..3) = 27
-      expect(nodes).toHaveLength(27);
+      // 24 core nodes + 3 mutually-exclusive late-tree passives (scale-1..3) + 1 additive 1-HP Glass Cannon keystone = 28
+      expect(nodes).toHaveLength(28);
       expect(nodes.filter(n => n.scalingPassiveId)).toHaveLength(3);
       expect(nodes.reduce((sum, n) => sum + n.cost, 0)).toBe(TREE_BUDGET);
       expect(ACTIVE_TREE_CAP).toBe(Math.round(TREE_BUDGET * 0.65));

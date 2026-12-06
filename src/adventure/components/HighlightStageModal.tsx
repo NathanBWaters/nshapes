@@ -35,6 +35,12 @@ interface Props {
   visible: boolean;
   snapshot: MoveSnapshot | null;
   onClose: () => void;
+  /** Optional highlight stepping across match highlights inside Detailed Game View */
+  stepLabel?: string;
+  canPrev?: boolean;
+  canNext?: boolean;
+  onPrev?: () => void;
+  onNext?: () => void;
   testID?: string;
 }
 
@@ -42,6 +48,11 @@ const HighlightStageModal: React.FC<Props> = ({
   visible,
   snapshot,
   onClose,
+  stepLabel,
+  canPrev = false,
+  canNext = false,
+  onPrev,
+  onNext,
   testID = 'highlight-stage-modal',
 }) => {
   const insets = useSafeAreaInsets();
@@ -50,12 +61,17 @@ const HighlightStageModal: React.FC<Props> = ({
   const [speed, setSpeed] = useState<HighlightSpeed>(0.5);
   const [playNonce, setPlayNonce] = useState(0);
   const savedSlowRef = useRef<number | null>(null);
+  const speedRef = useRef<HighlightSpeed>(speed);
+  speedRef.current = speed;
 
   const fx = useFightFx({ anchors, reduced: reducedMotion });
+  // Destructure stable callbacks so playing FX (which updates `fx.beats`/`fx.ghosts`) NEVER re-triggers auto-play in an infinite loop!
+  const { play: playFx, reset: resetFx } = fx;
 
   // Sync fxClock.slow while modal is open and strictly restore on close/unmount
   useEffect(() => {
     if (!visible) {
+      resetFx?.();
       if (savedSlowRef.current !== null) {
         fxClock.slow = savedSlowRef.current;
         savedSlowRef.current = null;
@@ -72,27 +88,34 @@ const HighlightStageModal: React.FC<Props> = ({
         savedSlowRef.current = null;
       }
     };
-  }, [visible, speed, reducedMotion]);
+  }, [visible, speed, reducedMotion, resetFx]);
 
-  const triggerPlayback = useCallback(() => {
-    if (!snapshot) return;
-    fxClock.slow = reducedMotion ? 1 : speed === 0.5 ? 2 : 1;
-    const script = scriptFor(snapshot.events, {
-      weapons: snapshot.weapons,
-      reduced: reducedMotion,
-    });
-    fx.play(script);
-    setPlayNonce(n => n + 1);
-  }, [snapshot, speed, reducedMotion, fx]);
+  const playOnce = useCallback(
+    (overrideSpeed?: HighlightSpeed) => {
+      if (!snapshot) return;
+      const activeSpeed = overrideSpeed ?? speedRef.current;
+      resetFx?.();
+      fxClock.slow = reducedMotion ? 1 : activeSpeed === 0.5 ? 2 : 1;
+      const script = scriptFor(snapshot.events, {
+        weapons: snapshot.weapons,
+        reduced: reducedMotion,
+      });
+      playFx(script);
+      setPlayNonce(n => n + 1);
+    },
+    [snapshot, reducedMotion, playFx, resetFx]
+  );
 
-  // Auto-play once when opened with a snapshot
+  // Auto-play ONCE when opened or when stepping to a new snapshot (never looping!)
   useEffect(() => {
     if (!visible || !snapshot) return;
     const t = setTimeout(() => {
-      triggerPlayback();
-    }, 60);
-    return () => clearTimeout(t);
-  }, [visible, snapshot, triggerPlayback]);
+      playOnce();
+    }, 80);
+    return () => {
+      clearTimeout(t);
+    };
+  }, [visible, snapshot, playOnce]);
 
   const activeIgnition = useMemo(() => {
     if (!snapshot?.ignition) return null;
@@ -176,6 +199,13 @@ const HighlightStageModal: React.FC<Props> = ({
     { travelY: 28 }
   );
 
+  const selectedSlots = useMemo(() => {
+    const lead = activeSnapshot?.events.find(
+      ev => (ev.type === 'hit' || ev.type === 'rainbow' || ev.type === 'surge_hit') && ev.slots && ev.slots.length > 0
+    );
+    return lead?.slots;
+  }, [activeSnapshot]);
+
   if (!rendered || !activeSnapshot) return null;
 
   return (
@@ -199,7 +229,9 @@ const HighlightStageModal: React.FC<Props> = ({
             <View style={st.header}>
               <Icon name="lorc/bright-explosion" size={18} color={COLORS.impactOrange} />
               <View style={{ flex: 1, minWidth: 0 }}>
-                <Text style={st.eyebrow}>HIGHLIGHT REPLAY · {reducedMotion ? 'STATIC' : `${speed}×`}</Text>
+                <Text style={st.eyebrow}>
+                  HIGHLIGHT REPLAY{stepLabel ? ` · ${stepLabel}` : ''} · {reducedMotion ? 'STATIC' : `${speed}×`}
+                </Text>
                 <Text style={st.title} numberOfLines={1}>
                   {activeSnapshot.entry.damage} dmg vs {activeSnapshot.foeName}
                 </Text>
@@ -232,6 +264,7 @@ const HighlightStageModal: React.FC<Props> = ({
                 weapons={activeSnapshot.weapons}
                 weaponEvolutions={activeSnapshot.weaponEvolutions}
                 boardCards={activeSnapshot.boardBefore}
+                selectedSlots={selectedSlots}
                 ignition={activeIgnition}
                 previewRun={previewRun}
                 cardsPaused
@@ -240,27 +273,56 @@ const HighlightStageModal: React.FC<Props> = ({
               />
             </ScrollView>
 
-            {/* Controls: 0.5× / 1× toggle + Replay */}
+            {/* Controls: Prev/Next highlight stepping + 0.5×/1× toggle + Replay */}
             <View style={st.controls}>
+              {(onPrev || onNext) && (
+                <View style={st.stepRow}>
+                  <TouchableOpacity
+                    testID="highlight-prev"
+                    onPress={onPrev}
+                    disabled={!canPrev}
+                    style={[st.stepBtn, !canPrev && st.stepBtnDisabled]}
+                    activeOpacity={0.85}
+                    accessibilityRole="button"
+                    accessibilityLabel="Previous highlight"
+                  >
+                    <Text style={st.stepBtnText}>◀ Prev</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    testID="highlight-next"
+                    onPress={onNext}
+                    disabled={!canNext}
+                    style={[st.stepBtn, !canNext && st.stepBtnDisabled]}
+                    activeOpacity={0.85}
+                    accessibilityRole="button"
+                    accessibilityLabel="Next highlight"
+                  >
+                    <Text style={st.stepBtnText}>Next ▶</Text>
+                  </TouchableOpacity>
+                </View>
+              )}
               <View style={st.speedRow}>
                 {([0.5, 1] as const).map(s => (
                   <TouchableOpacity
                     key={s}
                     testID={`highlight-speed-${s}`}
-                    onPress={() => setSpeed(s)}
+                    onPress={() => {
+                      setSpeed(s);
+                      playOnce(s);
+                    }}
                     style={[st.speedPill, speed === s && st.speedPillOn]}
                     activeOpacity={0.85}
                     accessibilityState={{ selected: speed === s }}
                   >
                     <Text style={[st.speedText, speed === s && st.speedTextOn]}>
-                      {s === 0.5 ? '0.5× Slow-Mo' : '1× Real-Time'}
+                      {s === 0.5 ? '0.5×' : '1×'}
                     </Text>
                   </TouchableOpacity>
                 ))}
               </View>
               <TouchableOpacity
                 testID="highlight-replay"
-                onPress={triggerPlayback}
+                onPress={() => playOnce()}
                 style={st.replayBtn}
                 activeOpacity={0.85}
                 accessibilityRole="button"
@@ -415,6 +477,7 @@ const st = StyleSheet.create({
   },
   controls: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 8,
@@ -422,6 +485,26 @@ const st = StyleSheet.create({
     backgroundColor: COLORS.paperBeige,
     borderTopWidth: 2,
     borderTopColor: INK,
+  },
+  stepRow: {
+    flexDirection: 'row',
+    gap: 5,
+  },
+  stepBtn: {
+    paddingHorizontal: 9,
+    paddingVertical: 6,
+    borderRadius: 8,
+    borderWidth: 1.5,
+    borderColor: INK,
+    backgroundColor: COLORS.canvasWhite,
+  },
+  stepBtnDisabled: {
+    opacity: 0.35,
+  },
+  stepBtnText: {
+    fontSize: 11.5,
+    fontWeight: '900',
+    color: INK,
   },
   speedRow: {
     flexDirection: 'row',

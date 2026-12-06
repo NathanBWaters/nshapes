@@ -1,10 +1,11 @@
 import React from 'react';
-import { render, fireEvent, act } from '@testing-library/react-native';
+import { render, fireEvent, act, within } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import AdventureMode from '@/adventure/AdventureMode';
 import LevelResults from '@/adventure/components/LevelResults';
 import { MAIN_LEVELS, PRACTICE_LEVELS, getLevel } from '@/adventure/data/levels';
-import { applyLevelResult, createMaxedSave, createNewSave, createSaveBefore, equipCharm } from '@/adventure/progress';
+import { applyLevelResult, createMaxedSave, createNewSave, createSaveBefore, equipCharm, isMapAndCampUnlocked } from '@/adventure/progress';
+import { getFeaturesForLevel, isBareTutorialRun, startingLoadout } from '@/adventure/loadout';
 import { baseCardReward, createRun, runReducer, computeStars } from '@/adventure/engine/run';
 import { explainStarBreakdown } from '@/adventure/engine/challenges';
 import {
@@ -176,7 +177,7 @@ describe('Adventure first minutes: show, then say', () => {
     expect(explainInvalidPick(badNumber, ['shape', 'color', 'number'], 'Corgi')).toBe('Almost! Number was two 2s + one 3.');
 
     const badBoth = [makeCard('a', 'oval', 'red'), makeCard('b', 'oval', 'red'), makeCard('c', 'diamond', 'green')];
-    expect(explainInvalidPick(badBoth, ['shape', 'color'])).toBe('Not a Set: Color and Shape were 2 alike + 1 odd.');
+    expect(explainInvalidPick(badBoth, ['shape', 'color'])).toBe('Not a match: Color and Shape were 2 alike + 1 odd.');
   });
 
   it('every line the companion says in a fight fits a speech bubble', () => {
@@ -237,7 +238,7 @@ describe('Adventure first minutes: show, then say', () => {
     const first = lit(step1);
     const landing = runReducer(run, { type: 'MATCH', cards: first, rewards: first.map(baseCardReward) });
     const praise = computeLiveGuidance(landing)!;
-    expect(praise.message).toBe('That is a Set! Every match deals damage!');
+    expect(praise.message).toBe('That is a match! Every match deals damage!');
     expect(praise.glowIds).toHaveLength(0);
     run = runReducer(landing, { type: 'REPLACE', ids: first.map(c => c.id) });
 
@@ -256,7 +257,7 @@ describe('Adventure first minutes: show, then say', () => {
     // Step 3: still no automatic highlight immediately; encourages all-different Sets too
     const step3 = computeLiveGuidance(run)!;
     expect(step3.glowIds).toHaveLength(0);
-    expect(step3.message).toBe('Nice! All different shapes & colors works too — find another!');
+    expect(step3.message).toBe('All Unique Match (all different) works too — find another!');
     run = score(run, allSets(run.board, run.attributes)[0]);
 
     // Step 4: their turn with cheers
@@ -282,7 +283,7 @@ describe('Adventure first minutes: show, then say', () => {
 
     // The last Set: cheering
     run = score(run, triple);
-    expect(computeLiveGuidance(run)!.message).toBe('Purr-fect! One more Set wins it!');
+    expect(computeLiveGuidance(run)!.message).toBe('Purr-fect! One more match wins it!');
   });
 
   it('helps beginners on 1-1..1-4 (15s on 1-1, max 2 assists on 1-4) and stops automatic stuck-hints from 1-5 onward', () => {
@@ -363,13 +364,13 @@ describe('Adventure first minutes: show, then say', () => {
   });
 
   it('says so when the end is in sight, and makes a near miss a reason to try again', () => {
-    const level = getLevel('1-2');
-    const save = createSaveBefore('1-2');
+    const level = getLevel('1-3');
+    const save = createSaveBefore('1-3');
     let run = createRun(level, save, { seed: 5 });
     run = score(run, allSets(run.board, run.attributes)[0]);
 
     // One plain Set from a knockout
-    expect(computeLiveGuidance({ ...run, foeHp: 3 }, { seenIntro: true })!.message).toBe('Purr-fect! One more Set does it!');
+    expect(computeLiveGuidance({ ...run, foeHp: 3 }, { seenIntro: true })!.message).toBe('Purr-fect! One more match does it!');
     // The last move, with the foe still standing
     const last = computeLiveGuidance({ ...run, foeHp: 12, movesLeft: 1 }, { seenIntro: true })!;
     expect(last.message).toBe('Last move. Make it count!');
@@ -422,22 +423,48 @@ describe('Adventure first minutes: show, then say', () => {
     const save = createNewSave();
     const lvl12 = getLevel('1-2');
     const base12 = createRun(lvl12, save, { seed: 7 });
-    const run12 = {
+    const run12OneStar = {
       ...base12,
       status: 'won' as const,
       endReason: 'defeated' as const,
       challengeMet: false,
       foeHp: 0,
       colorSets: { ...base12.colorSets, red: 1 },
+      pinatasMatched: 0,
     };
-    const stars12 = computeStars(run12);
-    expect(stars12).toBe(2);
-    expect(companionResultsLine(lvl12, run12, stars12, false)).toBe(companionVoice('Orange Tabby').win2);
+    const stars12One = computeStars(run12OneStar);
+    expect(stars12One).toBe(1);
 
-    const rows12 = explainStarBreakdown(lvl12, run12, stars12);
-    expect(rows12[0]).toMatchObject({ star: 1, earned: true, reason: 'Cleared!' });
-    expect(rows12[1]).toMatchObject({ star: 2, earned: true, reason: 'Knocked out!' });
-    expect(rows12[2]).toMatchObject({ star: 3, earned: false, reason: '1/2 all-orange Sets' });
+    const rows12One = explainStarBreakdown(lvl12, run12OneStar, stars12One);
+    expect(rows12One[0]).toMatchObject({ star: 1, earned: true, reason: 'Knocked out!' });
+    expect(rows12One[1]).toMatchObject({ star: 2, earned: false, reason: '1/2 all-orange matches' });
+    expect(rows12One[2]).toMatchObject({ star: 3, earned: false, reason: '0/2 Piñatas' });
+
+    const run12TwoStar = {
+      ...run12OneStar,
+      colorSets: { ...base12.colorSets, red: 2 },
+    };
+    const stars12Two = computeStars(run12TwoStar);
+    expect(stars12Two).toBe(2);
+    expect(companionResultsLine(lvl12, run12TwoStar, stars12Two, false)).toBe(companionVoice('Orange Tabby').win2);
+
+    const lvl13 = getLevel('1-3');
+    const base13 = createRun(lvl13, save, { seed: 7 });
+    const run13 = {
+      ...base13,
+      status: 'won' as const,
+      endReason: 'defeated' as const,
+      challengeMet: false,
+      foeHp: 0,
+      roundStats: { ...base13.roundStats, allDifferentMatches: 1 },
+    };
+    const stars13 = computeStars(run13);
+    expect(stars13).toBe(2);
+    expect(companionResultsLine(lvl13, run13, stars13, false)).toBe(companionVoice('Orange Tabby').win2);
+    const rows13 = explainStarBreakdown(lvl13, run13, stars13);
+    expect(rows13[0]).toMatchObject({ star: 1, earned: true, reason: 'Cleared!' });
+    expect(rows13[1]).toMatchObject({ star: 2, earned: true, reason: 'Knocked out!' });
+    expect(rows13[2]).toMatchObject({ star: 3, earned: false, reason: '1/2 All Unique Matches' });
 
     const lvl17 = getLevel('1-7');
     const run17 = {
@@ -467,9 +494,11 @@ describe('Adventure first minutes: show, then say', () => {
     expect(rowsLoss[2]).toMatchObject({ star: 3, earned: false, reason: 'Best hit 3 (need 12+)' });
   });
 
-  it('shows damage numbers from 1-1 onward and passives once the game has introduced them', () => {
+  it('hides equation chrome on first-time bare 1-1, then shows damage numbers and passives as introduced', () => {
     const save = createNewSave();
-    expect(shouldShowDamageNumbers(getLevel('1-1'), save)).toBe(true);
+    expect(shouldShowDamageNumbers(getLevel('1-1'), save)).toBe(false);
+    expect(shouldShowDamageNumbers(getLevel('1-1'), { ...save, stars: { '1-1': 1 } })).toBe(true);
+    expect(shouldShowDamageNumbers(getLevel('1-2'), save)).toBe(true);
     expect(shouldShowDamageNumbers(getLevel('1-3'), save)).toBe(true);
     expect(shouldShowDamageNumbers(getLevel('1-4'), save)).toBe(true);
     expect(shouldShowDamageNumbers(getLevel('1-7'), save)).toBe(true);
@@ -596,30 +625,103 @@ describe('Adventure first minutes: the screens', () => {
   it('keeps gear management off the preview until the player has choices to make (>3 weapons or extra fighters)', () => {
     const noop = () => {};
     const props = { onClose: noop, onPlay: noop, onSelectFighter: noop, onSelectCharm: noop, onShowMechanic: noop };
-    // 1-2: one weapon, nothing to choose. It simply comes along.
+    // 1-2: 2 weapons (Blast Powder + Piñata from 1-1), nothing to choose yet — calm auto-equipped strip.
     const early = render(wrap(<LevelPreview {...props} level={getLevel('1-2')} save={createSaveBefore('1-2')} />));
     expect(early.getByTestId('preview-bringing')).toBeTruthy();
     expect(early.queryByTestId('preview-charm-slots')).toBeNull();
     expect(early.queryByTestId('preview-tab-loadout')).toBeNull();
     expect(early.queryByTestId('preview-passives')).toBeNull();
     early.unmount();
-    // 1-4: 3 weapons fill all 3 slots automatically — still calm auto-equipped strip, no Weapon Belt tab clutter yet
-    const threeWeapons = render(wrap(<LevelPreview {...props} level={getLevel('1-4')} save={createSaveBefore('1-4')} />));
+    // 1-3: 3 weapons (Blast Powder + Piñata + Prismatic Ray) fill all 3 slots automatically — still calm auto-equipped strip
+    const threeWeapons = render(wrap(<LevelPreview {...props} level={getLevel('1-3')} save={createSaveBefore('1-3')} />));
     expect(threeWeapons.getByTestId('preview-bringing')).toBeTruthy();
     expect(threeWeapons.queryByTestId('preview-tab-loadout')).toBeNull();
     threeWeapons.unmount();
-    // 1-5: 4th weapon (Mending Charm from 1-4) unlocks real choices — Weapon Belt tab, slots, and passives appear
+    // 1-4 (introduces Weapon Belt!): 4th weapon (Chaos Shard from 1-3) unlocks real choices — Weapon Belt tab & slots appear!
+    const fourWeapons = render(wrap(<LevelPreview {...props} level={getLevel('1-4')} save={createSaveBefore('1-4')} />));
+    expect(fourWeapons.getByTestId('preview-tab-loadout')).toBeTruthy();
+    expect(fourWeapons.getByTestId('preview-charm-slots')).toBeTruthy();
+    fourWeapons.unmount();
+    // 1-5: Weapon Belt tab, slots, and passives appear
     const later = render(wrap(<LevelPreview {...props} level={getLevel('1-5')} save={createSaveBefore('1-5')} />));
     expect(later.getByTestId('preview-tab-loadout')).toBeTruthy();
     expect(later.getByTestId('preview-charm-slots')).toBeTruthy();
     expect(later.getByTestId('preview-passives')).toBeTruthy();
   });
 
+  it('grants Blast Powder + Piñata on 1-1, disables gear/coins on first 1-1, restores gear on 1-1 replay, and cleans up LevelPreview pills', () => {
+    const lvl11 = getLevel('1-1');
+    const fresh = createNewSave();
+    expect(fresh.coinsUnlocked).toBe(false);
+    expect(isMapAndCampUnlocked(fresh)).toBe(false);
+
+    // First-time 1-1: bare tutorial — no gear, no coins (even if coinsUnlocked were forced true)
+    expect(isBareTutorialRun(lvl11, fresh)).toBe(true);
+    const bareFeatures = getFeaturesForLevel(lvl11, { ...fresh, coinsUnlocked: true });
+    expect(bareFeatures.has('gear')).toBe(false);
+    expect(bareFeatures.has('coins')).toBe(false);
+    expect(bareFeatures.has('evolutions')).toBe(false);
+
+    // Clearing 1-1 ★1 grants BOTH Blast Powder and Piñata and auto-equips both!
+    const after11 = applyLevelResult(fresh, lvl11, 1, 0).save;
+    expect(after11.armory).toEqual(expect.arrayContaining(['blast-powder', 'pinata']));
+    expect(after11.charms).toEqual(expect.arrayContaining(['blast-powder', 'pinata']));
+    expect(isMapAndCampUnlocked(after11)).toBe(false);
+
+    // Going back to replay 1-1 after clearing it keeps ALL equipped weapons, passives, and skills!
+    expect(isBareTutorialRun(lvl11, after11)).toBe(false);
+    const replayLoadout = startingLoadout(lvl11, after11);
+    expect(replayLoadout.features.has('gear')).toBe(true);
+    expect(replayLoadout.weapons.map(w => w.id)).toEqual(expect.arrayContaining(['blast-powder', 'pinata']));
+    expect(replayLoadout.passives.length).toBeGreaterThan(0);
+
+    // Level 1-2 unlocks Prismatic Ray (not Rainbow Charm); 1-5 unlocks Rainbow Charm; every 1-1..1-9 unlocks a brand-new weapon!
+    expect(getLevel('1-2').rewards.star2.weapons).toEqual(['prismatic-ray']);
+    expect(getLevel('1-5').rewards.star2.weapons).toEqual(['rainbow-charm']);
+    const seen = new Set<string>();
+    for (const id of ['1-1', '1-2', '1-3', '1-4', '1-5', '1-6', '1-7', '1-8', '1-9']) {
+      const levelWeapons = starRewards(getLevel(id)).flatMap(r => r.weapons ?? []);
+      const brandNew = levelWeapons.filter(w => !seen.has(w));
+      expect(brandNew.length).toBeGreaterThanOrEqual(1);
+      for (const w of levelWeapons) seen.add(w);
+    }
+
+    // LevelPreview Loadout tab removes Hunt/Luck pills, removes unequipped Echoes pill under Echo Stone, and hides Evolutions before unlocked
+    const saveWithCoilAndEcho = {
+      ...createSaveBefore('1-5'),
+      armory: ['blast-powder', 'pinata', 'amplifier-coil', 'echo-stone'],
+      charms: ['blast-powder', 'pinata', 'amplifier-coil'],
+      unlockedWeaponEvolutions: [],
+    };
+    const noop = () => {};
+    const preview = render(
+      wrap(
+        <LevelPreview
+          level={getLevel('1-5')}
+          save={saveWithCoilAndEcho}
+          onClose={noop}
+          onPlay={noop}
+          onSelectFighter={noop}
+          onSelectCharm={noop}
+          onShowMechanic={noop}
+        />
+      )
+    );
+    fireEvent.press(preview.getByTestId('preview-tab-loadout'));
+    expect(preview.queryByTestId('preview-synergy-echo-stone')).toBeNull();
+    // Weapon carousel tiles no longer render "HUNT" / "LUCK" kindDot badges
+    expect(within(preview.getByTestId('charm-blast-powder')).queryByText('LUCK')).toBeNull();
+    expect(within(preview.getByTestId('charm-pinata')).queryByText('HUNT')).toBeNull();
+    expect(within(preview.getByTestId('charm-echo-stone')).queryByText('Echoes')).toBeNull();
+    expect(preview.queryByText(/EVOLUTIONS/i)).toBeNull();
+    preview.unmount();
+  });
+
   it('the fight shows its ★★★ goal as a strip that tracks progress', () => {
     const screen = render(wrap(<AdventureMode initialSave={createSaveBefore('1-2')} onExit={() => {}} />));
     fireEvent.press(screen.getByTestId('map-node-1-2'));
     fireEvent.press(screen.getByTestId('preview-play'));
-    expect(screen.getByTestId('run-challenge').props.accessibilityLabel).toMatch(/^Three star goal: Make 2 all-orange Sets/);
+    expect(screen.getByTestId('run-challenge').props.accessibilityLabel).toMatch(/^Three star goal: Make 2 all-orange matches/);
     // (1-1 scores accuracy instead: no goal strip there)
     screen.unmount();
     mockKvStore.clear();

@@ -9,6 +9,7 @@ import React from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useAppActive } from '@/hooks/useAppActive';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
+import { MS } from '@/utils/motion';
 import type { Anchors } from './anchors';
 import { BIG_HIT_ACCENT, FX_COLOR } from './catalog';
 import type { AnchorName, Beat, HitTier, Point, Rect } from './types';
@@ -187,7 +188,13 @@ const BeatView: React.FC<{ beat: Beat; anchors: Anchors; size: Size; hideWeaponN
 
   return (
     <>
-      {row.sweep && board && <Sweep rect={board} kind={row.sweep} />}
+      {row.sweep && board && (
+        <Sweep
+          rect={board}
+          kind={row.sweep}
+          ms={beat.event.type === 'parry' || beat.event.type === 'perfect_parry' ? MS.quick : undefined}
+        />
+      )}
 
       {places.map((r, i) => {
         const hasGhosts = beat.ghosts.some(Boolean);

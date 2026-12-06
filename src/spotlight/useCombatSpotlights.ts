@@ -61,6 +61,32 @@ export const isHazardCard = (c: Card): boolean =>
         (c.health !== undefined && c.health > 1))
   );
 
+export type BoardHazardKind = 'face_down' | 'bomb' | 'armor' | 'dud';
+
+/** Classify which specific enemy hazard is on a board card (so spotlights only describe what's actually on screen). */
+export const hazardKindOfCard = (c: Card): BoardHazardKind | null => {
+  if (!isHazardCard(c)) return null;
+  if (c.hasBomb || c.hasCountdown) return 'bomb';
+  if (c.isDud) return 'dud';
+  if (c.isFaceDown && c.fogFlipAt === undefined) return 'face_down';
+  if (c.health !== undefined && c.health > 1) return 'armor';
+  return null;
+};
+
+/** Map a live board hazard kind to its dedicated single-hazard spotlight tour ID. */
+export const hazardTourIdForKind = (kind: BoardHazardKind): string => {
+  switch (kind) {
+    case 'face_down':
+      return 'combat_hazard_face_down';
+    case 'bomb':
+      return 'combat_hazard_bomb';
+    case 'armor':
+      return 'combat_hazard_armor';
+    case 'dud':
+      return 'combat_hazard_dud';
+  }
+};
+
 export const isSpecialBonusCard = (c: Card, bounty?: BountyState | null): boolean =>
   Boolean(
     !isCardMarked(c, bounty) &&
@@ -101,6 +127,8 @@ export interface RelevantCombatTourContext {
   hasEvolvedWeapon?: boolean;
   hasSnare?: boolean;
   hasHazard?: boolean;
+  /** Specific hazard kind currently on screen (if known), so the guide explains only that hazard */
+  hazardKind?: BoardHazardKind | null;
   hasMarked?: boolean;
   hasWeapons?: boolean;
 }
@@ -115,7 +143,9 @@ export const pickRelevantCombatTour = (ctx: RelevantCombatTourContext): string =
   if (ctx.surgeActive) return 'combat_shading_surge';
   if (ctx.hasEvolvedWeapon) return 'combat_evolution_ignited';
   if (ctx.hasSnare) return 'combat_snare_card';
-  if (ctx.hasHazard) return 'combat_hazards_board';
+  if (ctx.hasHazard) {
+    return ctx.hazardKind ? hazardTourIdForKind(ctx.hazardKind) : 'combat_hazards_board';
+  }
   if (ctx.hasMarked) return 'combat_marked_cards';
   if (ctx.hasWeapons) return 'combat_weapon_belt';
   return 'combat_first_battle';
@@ -237,23 +267,29 @@ export function useCombatSpotlights({
     [anchors, stageOriginRef]
   );
 
-  // Locate live dynamic board slots & weapon slots
+  // Locate live dynamic board slots & weapon slots (strictly excluding cards currently in `run.replacing`
+  // so a spotlight NEVER locks onto a slot whose card is being swapped out!)
   const bounty = run.gear.bounty;
+  const replacingSet = useMemo(() => new Set(run.replacing), [run.replacing]);
   const markedSlotIdx = useMemo(
-    () => run.board.findIndex(c => isCardMarked(c, bounty)),
-    [run.board, bounty]
+    () => run.board.findIndex(c => !replacingSet.has(c.id) && isCardMarked(c, bounty)),
+    [run.board, bounty, replacingSet]
   );
   const snareSlotIdx = useMemo(
-    () => run.board.findIndex(c => isSnareCard(c)),
-    [run.board]
+    () => run.board.findIndex(c => !replacingSet.has(c.id) && isSnareCard(c)),
+    [run.board, replacingSet]
   );
   const hazardSlotIdx = useMemo(
-    () => run.board.findIndex(c => isHazardCard(c)),
-    [run.board]
+    () => run.board.findIndex(c => !replacingSet.has(c.id) && isHazardCard(c)),
+    [run.board, replacingSet]
+  );
+  const activeHazardKind = useMemo(
+    () => (hazardSlotIdx >= 0 ? hazardKindOfCard(run.board[hazardSlotIdx]) : null),
+    [run.board, hazardSlotIdx]
   );
   const specialSlotIdx = useMemo(
-    () => run.board.findIndex(c => isSpecialBonusCard(c, bounty)),
-    [run.board, bounty]
+    () => run.board.findIndex(c => !replacingSet.has(c.id) && isSpecialBonusCard(c, bounty)),
+    [run.board, bounty, replacingSet]
   );
 
   const firstWeaponId = run.weapons[0]?.id ?? null;
@@ -384,9 +420,12 @@ export function useCombatSpotlights({
       if (triggerTour('combat_shading_surge', { speaker: run.fighter })) return;
     }
 
-    // 6. Enemy Hazard card (Bomb / Countdown / Armored / Dud / Enemy Face-Down) landed!
-    if (hazardSlotIdx >= 0 && !seen('combat_hazards_board')) {
-      if (triggerTour('combat_hazards_board', { speaker: run.fighter })) return;
+    // 6. Enemy Hazard card landed — fire ONLY the tour matching the specific hazard on the board!
+    if (hazardSlotIdx >= 0) {
+      const hazardTourId = activeHazardKind ? hazardTourIdForKind(activeHazardKind) : 'combat_hazards_board';
+      if (!seen(hazardTourId)) {
+        if (triggerTour(hazardTourId, { speaker: run.fighter })) return;
+      }
     }
 
     // 7. Enemy Impatience / Rush bar active on restless foes (Boar, Bear, World Eater, Porcupine)
@@ -423,8 +462,15 @@ export function useCombatSpotlights({
       if (fireHudIntro('combat_weapon_belt')) return;
     }
 
-    // 11. Score Equation Bar (once at least 1 Set has populated BASE × MULT = TOTAL!)
-    if (showDamageHud && run.matches >= 1 && Boolean(run.lastSetIgnition) && !seen('combat_score_equation')) {
+    // 11. Score Equation Bar (skip on 1-1 / bare noGear tutorial so first battle stays focused on matching!)
+    const skipEarlyBonuses = isFirstLevel || !run.features.has('gear');
+    if (
+      !skipEarlyBonuses &&
+      showDamageHud &&
+      run.matches >= 1 &&
+      Boolean(run.lastSetIgnition) &&
+      !seen('combat_score_equation')
+    ) {
       if (fireHudIntro('combat_score_equation')) return;
     }
 
@@ -433,8 +479,8 @@ export function useCombatSpotlights({
       if (fireHudIntro('combat_evolution_charging')) return;
     }
 
-    // 13. Special bonus card (Holo / Gold / Wild / Power) appeared
-    if (specialSlotIdx >= 0 && !seen('combat_special_cards')) {
+    // 13. Special bonus card (Holo / Gold / Wild / Power) appeared — skip on 1-1 / bare noGear tutorial!
+    if (!skipEarlyBonuses && specialSlotIdx >= 0 && !seen('combat_special_cards')) {
       if (fireHudIntro('combat_special_cards')) return;
     }
 
@@ -482,6 +528,7 @@ export function useCombatSpotlights({
     snareSlotIdx,
     markedSlotIdx,
     hazardSlotIdx,
+    activeHazardKind,
     specialSlotIdx,
     passiveIds.length,
   ]);
@@ -495,6 +542,7 @@ export function useCombatSpotlights({
       hasEvolvedWeapon: Boolean(evolvedWeaponId),
       hasSnare: snareSlotIdx >= 0,
       hasHazard: hazardSlotIdx >= 0,
+      hazardKind: activeHazardKind,
       hasMarked: markedSlotIdx >= 0,
       hasWeapons: run.weapons.length > 0,
     });
@@ -509,6 +557,7 @@ export function useCombatSpotlights({
     evolvedWeaponId,
     snareSlotIdx,
     hazardSlotIdx,
+    activeHazardKind,
     markedSlotIdx,
   ]);
 

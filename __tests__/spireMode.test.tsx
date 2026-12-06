@@ -135,50 +135,48 @@ jest.mock('@/components/weapons', () => {
 });
 
 describe('Starfall Summit — Map DAG, Events & Shared Engine Bridge', () => {
-  it('generates clean, deterministic, fully connected 7-row Act maps for Acts 1..4', () => {
+  it('generates clean, deterministic, fully connected 9-row Act maps for Acts 1..4', () => {
     for (const act of [1, 2, 3, 4]) {
       const m1 = generateActMap(act, 12345, 0);
       const m2 = generateActMap(act, 12345, 0);
       expect(m1).toEqual(m2);
-      expect(m1.rows).toBe(7);
+      expect(m1.rows).toBe(9);
 
       const boss = m1.nodes.find(n => n.kind === 'boss');
       expect(boss).toBeDefined();
-      expect(boss?.row).toBe(6);
+      expect(boss?.row).toBe(8);
       expect(boss?.encounter?.parry).toBeDefined();
 
-      // Every row 0..5 node has at least one valid outgoing edge, and all row 5 nodes reach the Boss
+      // Every row 0..7 node has at least one valid outgoing edge, and all row 7 nodes reach the Boss
       const ids = new Set(m1.nodes.map(n => n.id));
       for (const n of m1.nodes) {
-        if (n.row < 6) {
+        if (n.row < 8) {
           expect(n.next.length).toBeGreaterThanOrEqual(1);
           for (const target of n.next) expect(ids.has(target)).toBe(true);
         }
-        if (n.row === 5) expect(n.next).toEqual([boss!.id]);
+        if (n.row === 7) expect(n.next).toEqual([boss!.id]);
       }
       expect(reachableNodeIds(m1, null)).toHaveLength(3);
     }
   });
 
-  it('every fighter has a valid Level 2 starter kit starting with 0 evolutions until Elite drafts unlock them across the 180-evolution pool', () => {
+  it('every fighter has a valid single Level 2 damaging starter kit starting with 0 evolutions until Elite drafts unlock them across the 180-evolution pool', () => {
     expect(ALL_EVOLUTION_IDS).toHaveLength(180);
     expect(WEAPON_EVOLUTIONS).toHaveLength(180);
     for (const f of FIGHTERS) {
       const kit = STARTER_KITS[f.name];
       expect(kit).toBeDefined();
       expect(SPIRE_WEAPON_POOL).toContain(kit.starterWeapon);
-      expect(SPIRE_WEAPON_POOL).toContain(kit.bonusWeapon);
       const run = createSpireRun(f.name, 0, 1001);
+      expect(run.weapons).toEqual([kit.starterWeapon]);
       expect(run.weaponLevels[kit.starterWeapon]).toBe(2);
-      expect(run.weaponLevels[kit.bonusWeapon]).toBe(2);
       // Fresh climbs earn evolutions from Elites rather than starting with them armed
       expect(run.unlockedEvolutions).toEqual([]);
       expect(spireEquippedEvolutions(run)).toEqual({});
       // Legacy runs (unlockedEvolutions === undefined) fall back cleanly
       const legacyEvos = spireEquippedEvolutions({ ...run, unlockedEvolutions: undefined });
-      expect(Object.keys(legacyEvos)).toHaveLength(2);
+      expect(Object.keys(legacyEvos)).toHaveLength(1);
       expect(legacyEvos[kit.starterWeapon]).toBeTruthy();
-      expect(legacyEvos[kit.bonusWeapon]).toBeTruthy();
     }
   });
 
@@ -205,7 +203,7 @@ describe('Starfall Summit — Map DAG, Events & Shared Engine Bridge', () => {
       features: new Set(SPIRE_FIGHT_FEATURES),
       overrides,
     });
-    expect(sim.state.weaponEvolutions.length).toBeGreaterThanOrEqual(2);
+    expect(sim.state.weaponEvolutions.length).toBeGreaterThanOrEqual(1);
     expect(sim.state.totalDamage).toBeGreaterThan(0);
 
     // First Skirmish win grants an early Fighter Skill Node draft and records forgedEvolutions cleanly
@@ -383,7 +381,8 @@ describe('Starfall Summit — Map DAG, Events & Shared Engine Bridge', () => {
     expect(run.shop!.weapons.some(w => w.weaponId === lockedW0 && w.locked)).toBe(true);
     expect(run.shop!.upgrades.some(u => u.upgradeId === lockedU0 && u.locked)).toBe(true);
 
-    // Sell a held weapon (50% refund); cannot sell last weapon
+    // Sell a held weapon (50% refund); cannot sell last weapon (grant a 2nd weapon first since climbers start with 1)
+    run = grantSpireWeapon(run, 'war-drum', 2);
     const sellTarget = run.weapons[1];
     const expectedRefund = spireWeaponSellValue(sellTarget, run.weaponLevels[sellTarget] ?? 1);
     const coinsBeforeSell = run.coins;
@@ -507,17 +506,17 @@ describe('Starfall Summit — Map DAG, Events & Shared Engine Bridge', () => {
     expect(campfireForge(campBase, run.weapons[0]).weaponLevels[run.weapons[0]]).toBe(beforeLv + 1);
     expect(campfireMeditate(campBase, 'panda-0-1').skillNodes).toContain('panda-0-1');
 
-    // Treasure
-    const treasBase = { ...run, phase: 'treasure' as const, treasure: { coins: 80, weaponOffer: { weaponId: 'blast-powder', level: 2 }, claimed: false } };
+    // Treasure (2x Vault gold bonus!)
+    const treasBase = { ...run, phase: 'treasure' as const, treasure: { coins: 160, weaponOffer: { weaponId: 'blast-powder', level: 2 }, claimed: false } };
     const afterTreas = claimTreasure(treasBase, 'coins');
-    expect(afterTreas.coins).toBe(run.coins + 160);
+    expect(afterTreas.coins).toBe(run.coins + 320);
     expect(afterTreas.treasure?.claimed).toBe(true);
 
-    // Endless transition
-    const winState = { ...run, act: 3, phase: 'victory' as const };
+    // Endless transition (from streamlined 1-Act Summit victory into Endless Act 2!)
+    const winState = { ...run, act: 1, phase: 'victory' as const };
     const endless = enterEndlessSpire(winState);
     expect(endless.endless).toBe(true);
-    expect(endless.act).toBe(4);
+    expect(endless.act).toBe(2);
     expect(endless.phase).toBe('map');
   });
 
@@ -1462,11 +1461,11 @@ describe('Starfall Summit — Shared UI Components Render Cleanly & Zero-"Spire"
     );
     assertNoSpireText('SpireTreasure', treasView.toJSON());
 
-    // 9. SpireRewardScreen (Act 3 Boss victory button)
+    // 9. SpireRewardScreen (Final Summit Boss victory button)
     const rewardView = render(
       <SafeAreaProvider initialMetrics={safeMetrics}>
         <SpireRewardScreen
-          run={{ ...baseRun, act: 3 }}
+          run={{ ...baseRun, act: 1, endless: false }}
           reward={{
             nodeKind: 'boss',
             foeName: 'The Hydra',
@@ -1476,11 +1475,11 @@ describe('Starfall Summit — Shared UI Components Render Cleanly & Zero-"Spire"
             biggestHit: 120,
             parries: 2,
             perfectParries: 1,
-            weaponOptions: [{ weaponId: 'war-drum', level: 3 }],
-            weaponClaimed: false,
+            weaponOptions: [],
+            weaponClaimed: true,
             weaponRerolled: false,
-            skillOptions: ['tabby-0-1'],
-            skillClaimed: false,
+            skillOptions: [],
+            skillClaimed: true,
             isActBoss: true,
           }}
           lastFight={null}
@@ -1493,7 +1492,7 @@ describe('Starfall Summit — Shared UI Components Render Cleanly & Zero-"Spire"
         />
       </SafeAreaProvider>
     );
-    expect(assertNoSpireText('SpireRewardScreen (Act 3 Boss)', rewardView.toJSON())).toContain('Claim Summit Victory!');
+    expect(assertNoSpireText('SpireRewardScreen (Final Summit Boss)', rewardView.toJSON())).toContain('Claim Summit Victory!');
 
     // 10. SpireEndScreen (Victory & Defeat with undefined defeatedBy)
     const winView = render(
@@ -1966,7 +1965,9 @@ describe('[GP-25] & [TP-19] Parry Ramp, Brotato Draft Weighting, Amber Clash Pil
     expect(brotatoRelatedPoolChance(14)).toBe(0.15);
 
     const validSummitIds = new Set(SPIRE_WEAPON_POOL);
-    const baseRun = createSpireRun('Emperor Penguin', 0, 2026);
+    const starterRun = createSpireRun('Emperor Penguin', 0, 2026);
+    // Equip a 2-weapon belt (mid-climb state) so strongly belt-related weapons (overlap + role >= 2) are tested
+    const baseRun = grantSpireWeapon(starterRun, 'prismatic-ray', 2);
     const floor6Run = { ...baseRun, floor: 6 };
     const unheld = [...validSummitIds].filter(id => !baseRun.weapons.includes(id));
 
@@ -2452,10 +2453,10 @@ describe('Starfall Summit — Disney-12 Motion Primitives & Tactile Choreography
     );
     const previewText = collectText(previewView.toJSON());
     expect(previewText).toContain(`${Math.round(rawHp * 2).toLocaleString()} HP`);
-    expect(previewText).toContain('an ALL ORANGE Set');
+    expect(previewText).toContain('an ALL ORANGE match');
     expect(previewText).toContain('Stagger');
     expect(previewText).not.toContain('Stun');
-    expect(previewText).toContain('My Gear (2/6)');
+    expect(previewText).toContain('My Gear (1/6)');
 
     // 4. SpireEndScreen NEVER shows Ascension 21, and suppresses unlock banner on Daily / lower-Ascension replays
     const a20Win = render(
@@ -2521,9 +2522,9 @@ describe('Starfall Summit — Disney-12 Motion Primitives & Tactile Choreography
       />
     );
     const lobbyText = collectText(guestLobby.toJSON());
-    expect(lobbyText).toContain('2× / 3× / 4× foe HP scaling');
+    expect(lobbyText).toContain('Shared boss HP & battle timer, 2× / 3× / 4× scaling');
     expect(lobbyText).toContain('2P Party · 2× Foe HP');
-    expect(lobbyText).toContain('Every 3 Sets charges a partner gift');
+    expect(lobbyText).toContain('Every 3 matches charges a partner gift');
     expect(lobbyText).toContain('return at 1 ♥');
     expect(lobbyText).toContain('Elites and Bosses gain another +15% HP.');
 
@@ -2531,12 +2532,12 @@ describe('Starfall Summit — Disney-12 Motion Primitives & Tactile Choreography
     const anvil = formatSpireEventDisplay(SPIRE_EVENTS.find(e => e.id === 'cursed_anvil')!);
     expect(anvil.story).toContain('supercharge a weapon');
     expect(anvil.story).not.toContain('charm');
-    expect(anvil.options.find(o => o.id === 'salvage')?.detail).toBe('Gain +2 base damage on every Set.');
+    expect(anvil.options.find(o => o.id === 'salvage')?.detail).toBe('Gain +2 base damage on every match.');
 
     const obelisk = formatSpireEventDisplay(SPIRE_EVENTS.find(e => e.id === 'prism_obelisk')!);
     expect(obelisk.story).toContain('orange, blue, and pink');
     expect(formatSpireEventOutcomeText('bounty_camp', 'Sharpened form! +2 flat damage on every Set.')).toBe(
-      'Sharpened form! +4 base damage on every Set.'
+      'Sharpened form! +4 base damage on every match.'
     );
     expect(formatSpireEventOutcomeText('wandering_alchemist', 'Overdrive tonic! +5s evolution duration!')).toContain(
       'Weapon Evolutions last +5s longer!'

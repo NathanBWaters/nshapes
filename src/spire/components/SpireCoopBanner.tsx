@@ -25,6 +25,8 @@ export interface SpireCoopBannerProps {
   allyPhaseReady?: boolean;
   phaseReadyByPlayer?: Readonly<Record<string, boolean>>;
   notice?: string | null;
+  errorMessage?: string | null;
+  onReconnect?: () => void;
   canContinueWithoutOffline?: boolean;
   onContinueWithoutOffline?: () => void;
 }
@@ -37,6 +39,8 @@ const SpireCoopBanner: React.FC<SpireCoopBannerProps> = ({
   allyPhaseReady = false,
   phaseReadyByPlayer,
   notice,
+  errorMessage,
+  onReconnect,
   canContinueWithoutOffline = false,
   onContinueWithoutOffline,
 }) => {
@@ -166,20 +170,42 @@ const SpireCoopBanner: React.FC<SpireCoopBannerProps> = ({
 
       {showReconnectBar && (
         <View
-          style={[st.reconnectBar, showOfflineContinue && st.reconnectBarSpread]}
+          style={[
+            st.reconnectBar,
+            (showOfflineContinue || (localDisconnected && Boolean(onReconnect))) &&
+              st.reconnectBarSpread,
+          ]}
           testID="coop-reconnecting-banner"
         >
           <Icon name="lorc/laser-warning" size={12} color="#9A3412" noShadow />
           <Text
-            style={[st.reconnectText, showOfflineContinue && { flex: 1, minWidth: 0 }]}
+            style={[
+              st.reconnectText,
+              (showOfflineContinue || (localDisconnected && Boolean(onReconnect))) && {
+                flex: 1,
+                minWidth: 0,
+              },
+            ]}
             numberOfLines={1}
           >
             {localDisconnected
-              ? 'Reconnecting to Co-Op Room…'
+              ? errorMessage || 'Reconnecting to Co-Op Room…'
               : disconnectedAllies.length > 1
                 ? `${disconnectedAllies.length} allies disconnected — waiting…`
                 : `${disconnectedAlly?.name ?? 'Ally'} disconnected — waiting…`}
           </Text>
+          {localDisconnected && onReconnect && (
+            <TouchableOpacity
+              testID="coop-reconnect-btn"
+              onPress={onReconnect}
+              activeOpacity={0.8}
+              style={st.continueOfflineBtn}
+              accessibilityRole="button"
+              accessibilityLabel="Reconnect to Co-Op room"
+            >
+              <Text style={st.continueOfflineText}>Reconnect</Text>
+            </TouchableOpacity>
+          )}
           {showOfflineContinue && (
             <TouchableOpacity
               testID="coop-continue-offline-btn"
@@ -194,6 +220,15 @@ const SpireCoopBanner: React.FC<SpireCoopBannerProps> = ({
           )}
         </View>
       )}
+
+      {!showReconnectBar && errorMessage ? (
+        <View style={st.reconnectBar} testID="coop-banner-error">
+          <Icon name="lorc/laser-warning" size={12} color="#9A3412" noShadow />
+          <Text style={st.reconnectText} numberOfLines={2}>
+            {errorMessage}
+          </Text>
+        </View>
+      ) : null}
 
       {notice ? (
         <View style={st.noticeBar} testID="coop-banner-notice">

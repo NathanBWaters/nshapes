@@ -533,7 +533,7 @@ export const EYEWEAR: readonly CosmeticItemDef[] = [
     id: 'scholar_glasses',
     name: 'Scholar Glasses',
     slot: 'eyewear',
-    tagline: 'Spots 5-attribute Sets over a warm cup of tea.',
+    tagline: 'Spots 5-attribute matches over a warm cup of tea.',
     category: 'Classics',
     icon: 'lorc/open-book',
     free: true,
@@ -741,7 +741,7 @@ export const EYEWEAR: readonly CosmeticItemDef[] = [
     id: 'monocle',
     name: 'Monocle',
     slot: 'eyewear',
-    tagline: 'Indubitably a valid Set, my good critter.',
+    tagline: 'Indubitably a valid match, my good critter.',
     category: 'Dapper',
     icon: 'lorc/magnifying-glass',
     free: true,
@@ -822,6 +822,228 @@ export const EYEWEAR: readonly CosmeticItemDef[] = [
         lensHeight: 12.6,
       });
       return buildLensGlintLayer(fit, colors.accent, false);
+    },
+  },
+
+  /* 8. SUNBEAM SHADES (1-4 Sunny Gecko Inspired Eyewear) ------------------- */
+  {
+    id: 'sunbeam_shades',
+    name: 'Sunbeam Shades',
+    slot: 'eyewear',
+    tagline: 'Flared golden sun-ray frames borrowed from Sunny Gecko.',
+    category: 'Critter Inspired',
+    icon: 'lorc/sun',
+    free: true,
+    physics: 'rigid',
+    previewEmotion: 'cool_shades',
+    defaultColors: {
+      primary: '#E4A63A', // Warm sunlit marigold-gold flared frame
+      secondary: '#B85C3A', // Toasted amber-sunset tinted lenses
+      accent: MOCHI_HIGHLIGHT, // Crisp cream glint sheen
+      stroke: INK,
+    },
+    swatches: [
+      {
+        id: 'sunny_amber',
+        name: 'Sunny Amber',
+        colors: { primary: '#E4A63A', secondary: '#B85C3A', accent: MOCHI_HIGHLIGHT, stroke: INK },
+      },
+      {
+        id: 'gecko_lime',
+        name: 'Gecko Sage',
+        colors: { primary: '#78A358', secondary: '#36543A', accent: '#F7E7A6', stroke: INK },
+      },
+      {
+        id: 'sunset_coral',
+        name: 'Sunset Coral',
+        colors: { primary: '#CA6452', secondary: '#4C2B32', accent: '#F8E3B4', stroke: INK },
+      },
+      {
+        id: 'sky_mirage',
+        name: 'Desert Sky',
+        colors: { primary: '#6398B6', secondary: '#2E465C', accent: MOCHI_HIGHLIGHT, stroke: INK },
+      },
+    ],
+    renderFront: (sockets, colors) => {
+      const raisedEyes = { ...sockets.eyes, y: sockets.eyes.y - 1.3 };
+      const fit = computeEyewearFit(raisedEyes, {
+        lensWidth: 12.8,
+        lensHeight: 8.6,
+        bridgeOffsetRatio: -0.18,
+        templeOffsetRatio: -0.22,
+      });
+      const ink = colors.stroke ?? INK;
+      const { leftCenter: lc, rightCenter: rc, lensWidth: lw, lensHeight: lh } = fit;
+      const hw = lw / 2;
+      const hh = lh / 2;
+      const wingLens = (cx: number, cy: number, side: -1 | 1): string => {
+        const innerX = r2(cx - side * hw * 0.88);
+        const outerX = r2(cx + side * (hw * 1.18));
+        const topY = r2(cy - hh * 0.96);
+        const outerTopY = r2(cy - hh * 1.24);
+        const botY = r2(cy + hh * 0.96);
+        return `M ${innerX} ${r2(topY + 1.0)} Q ${r2(cx)} ${r2(topY - 0.6)} ${outerX} ${outerTopY} Q ${r2(cx + side * hw * 1.02)} ${r2(cy + hh * 0.68)} ${r2(cx)} ${botY} Q ${r2(cx - side * hw * 0.86)} ${r2(cy + hh * 0.82)} ${innerX} ${r2(topY + 1.0)} Z`;
+      };
+
+      return eyeGroup(fit, [
+        lensShadow(lc.x, lc.y + hh + 0.8, hw * 0.78),
+        lensShadow(rc.x, rc.y + hh + 0.8, hw * 0.78),
+        ...symmetricTempleArms(fit, colors.primary, 2.0, ink),
+        // Little sunburst brow-ray crests flaring off outer corners!
+        {
+          kind: 'path',
+          d: `M ${r2(lc.x - hw * 1.05)} ${r2(lc.y - hh * 1.05)} L ${r2(lc.x - hw * 1.42)} ${r2(lc.y - hh * 1.42)} M ${r2(rc.x + hw * 1.05)} ${r2(rc.y - hh * 1.05)} L ${r2(rc.x + hw * 1.42)} ${r2(rc.y - hh * 1.42)}`,
+          fill: 'none',
+          stroke: ink,
+          strokeWidth: 3.1,
+          lineCap: 'round',
+        },
+        {
+          kind: 'path',
+          d: `M ${r2(lc.x - hw * 1.05)} ${r2(lc.y - hh * 1.05)} L ${r2(lc.x - hw * 1.42)} ${r2(lc.y - hh * 1.42)} M ${r2(rc.x + hw * 1.05)} ${r2(rc.y - hh * 1.05)} L ${r2(rc.x + hw * 1.42)} ${r2(rc.y - hh * 1.42)}`,
+          fill: 'none',
+          stroke: colors.primary,
+          strokeWidth: 1.5,
+          lineCap: 'round',
+        },
+        {
+          kind: 'path',
+          d: `M ${fit.bridgeStartX} ${fit.bridgeY} Q ${fit.centerX} ${r2(fit.bridgeY - 1.6)} ${fit.bridgeEndX} ${fit.bridgeY}`,
+          fill: 'none',
+          stroke: ink,
+          strokeWidth: 3.1,
+        },
+        {
+          kind: 'path',
+          d: `M ${fit.bridgeStartX} ${fit.bridgeY} Q ${fit.centerX} ${r2(fit.bridgeY - 1.6)} ${fit.bridgeEndX} ${fit.bridgeY}`,
+          fill: 'none',
+          stroke: colors.primary,
+          strokeWidth: 1.7,
+        },
+        { kind: 'path', d: wingLens(lc.x, lc.y, -1), fill: colors.secondary, opacity: 0.9, stroke: colors.primary, strokeWidth: 2.4 },
+        { kind: 'path', d: wingLens(rc.x, rc.y, 1), fill: colors.secondary, opacity: 0.9, stroke: colors.primary, strokeWidth: 2.4 },
+        { kind: 'path', d: wingLens(lc.x, lc.y, -1), fill: 'none', stroke: ink, strokeWidth: SW_FINE },
+        { kind: 'path', d: wingLens(rc.x, rc.y, 1), fill: 'none', stroke: ink, strokeWidth: SW_FINE },
+        { kind: 'circle', cx: r2(lc.x - hw * 0.72), cy: r2(lc.y - hh * 0.65), r: 0.85, fill: colors.accent, skipInSilhouette: true },
+        { kind: 'circle', cx: r2(rc.x + hw * 0.72), cy: r2(rc.y - hh * 0.65), r: 0.85, fill: colors.accent, skipInSilhouette: true },
+      ]);
+    },
+    animatedMode: 'lens_glint',
+    animatedAnchor: (sockets) => ({ x: sockets.eyes.x, y: r2(sockets.eyes.y + 0.8) }),
+    renderAnimated: (sockets, colors) => {
+      const fit = computeEyewearFit(sockets.eyes, {
+        lensWidth: 12.8,
+        lensHeight: 8.6,
+        bridgeOffsetRatio: -0.18,
+        templeOffsetRatio: -0.22,
+      });
+      return buildLensGlintLayer(fit, colors.accent);
+    },
+  },
+
+  /* 9. GECKO GOGGLES (1-4 Sunny Gecko Inspired Explorer Goggles) ----------- */
+  {
+    id: 'gecko_goggles',
+    name: 'Gecko Goggles',
+    slot: 'eyewear',
+    tagline: 'Big round sunlit brass goggles built for spotting sneaky flips.',
+    category: 'Critter Inspired',
+    icon: 'lorc/spectacle-lenses',
+    free: true,
+    physics: 'rigid',
+    previewEmotion: 'aha_hint',
+    defaultColors: {
+      primary: '#C78E45', // Warm sunlit brass goggle rims
+      secondary: '#9AD2A2', // Clear translucent gecko-meadow tint (eyes shine right through!)
+      accent: '#7D5134', // Stitched leather strap & rivets
+      stroke: INK,
+    },
+    swatches: [
+      {
+        id: 'brass_meadow',
+        name: 'Brass Meadow',
+        colors: { primary: '#C78E45', secondary: '#9AD2A2', accent: '#7D5134', stroke: INK },
+      },
+      {
+        id: 'copper_canyon',
+        name: 'Copper Sun',
+        colors: { primary: '#BA6748', secondary: '#F2CC82', accent: '#5A3B2E', stroke: INK },
+      },
+      {
+        id: 'sage_scout',
+        name: 'Sage Scout',
+        colors: { primary: '#5E8E7C', secondary: '#B6DFEA', accent: '#3F5D52', stroke: INK },
+      },
+      {
+        id: 'berry_pilot',
+        name: 'Berry Pilot',
+        colors: { primary: '#A85D70', secondary: '#F4C6CE', accent: '#6B3B48', stroke: INK },
+      },
+    ],
+    renderFront: (sockets, colors) => {
+      const fit = computeEyewearFit(sockets.eyes, {
+        lensWidth: 12.2,
+        lensHeight: 12.2,
+        bridgeOffsetRatio: 0,
+        templeOffsetRatio: 0,
+      });
+      const ink = colors.stroke ?? INK;
+      const { leftCenter: lc, rightCenter: rc } = fit;
+      const rad = r2(fit.lensWidth * 0.5);
+
+      return eyeGroup(fit, [
+        lensShadow(lc.x, lc.y + rad + 0.6, rad * 0.76),
+        lensShadow(rc.x, rc.y + rad + 0.6, rad * 0.76),
+        // Chunky leather side straps clamped neatly inside cheeks
+        ...symmetricTempleArms(fit, colors.accent, 2.7, ink),
+        // Thick riveted bridge strap
+        {
+          kind: 'rect',
+          x: r2(fit.bridgeStartX - 0.5),
+          y: r2(fit.bridgeY - 1.6),
+          width: r2(Math.max(2.6, fit.bridgeEndX - fit.bridgeStartX + 1.0)),
+          height: 3.2,
+          rx: 1.2,
+          fill: colors.accent,
+          stroke: ink,
+          strokeWidth: 1.3,
+        },
+        // Outer dark ink brass housings + translucent sunlit lenses (eyes stay 100% visible!)
+        { kind: 'circle', cx: lc.x, cy: lc.y, r: r2(rad + 1.15), fill: colors.primary, stroke: ink, strokeWidth: 1.8 },
+        { kind: 'circle', cx: rc.x, cy: rc.y, r: r2(rad + 1.15), fill: colors.primary, stroke: ink, strokeWidth: 1.8 },
+        { kind: 'circle', cx: lc.x, cy: lc.y, r: r2(rad - 0.75), fill: colors.secondary, opacity: 0.36, stroke: ink, strokeWidth: 1.25 },
+        { kind: 'circle', cx: rc.x, cy: rc.y, r: r2(rad - 0.75), fill: colors.secondary, opacity: 0.36, stroke: ink, strokeWidth: 1.25 },
+        // Crisp brass corner rivets & curved glass shine arcs
+        { kind: 'circle', cx: r2(lc.x - rad - 0.1), cy: r2(lc.y), r: 0.9, fill: MOCHI_HIGHLIGHT, stroke: ink, strokeWidth: 0.8, skipInSilhouette: true },
+        { kind: 'circle', cx: r2(rc.x + rad + 0.1), cy: r2(rc.y), r: 0.9, fill: MOCHI_HIGHLIGHT, stroke: ink, strokeWidth: 0.8, skipInSilhouette: true },
+        {
+          kind: 'path',
+          d: `M ${r2(lc.x - rad * 0.52)} ${r2(lc.y - rad * 0.24)} A ${r2(rad * 0.58)} ${r2(rad * 0.58)} 0 0 1 ${r2(lc.x - rad * 0.06)} ${r2(lc.y - rad * 0.56)}`,
+          fill: 'none',
+          stroke: MOCHI_HIGHLIGHT,
+          strokeWidth: 1.45,
+          opacity: 0.82,
+          skipInSilhouette: true,
+        },
+        {
+          kind: 'path',
+          d: `M ${r2(rc.x - rad * 0.52)} ${r2(rc.y - rad * 0.24)} A ${r2(rad * 0.58)} ${r2(rad * 0.58)} 0 0 1 ${r2(rc.x - rad * 0.06)} ${r2(rc.y - rad * 0.56)}`,
+          fill: 'none',
+          stroke: MOCHI_HIGHLIGHT,
+          strokeWidth: 1.45,
+          opacity: 0.82,
+          skipInSilhouette: true,
+        },
+      ]);
+    },
+    animatedMode: 'lens_glint',
+    animatedAnchor: (sockets) => ({ x: sockets.eyes.x, y: r2(sockets.eyes.y + 1.1) }),
+    renderAnimated: (sockets) => {
+      const fit = computeEyewearFit(sockets.eyes, {
+        lensWidth: 12.2,
+        lensHeight: 12.2,
+      });
+      return buildLensGlintLayer(fit, MOCHI_HIGHLIGHT);
     },
   },
 ];

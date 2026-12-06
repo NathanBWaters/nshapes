@@ -172,11 +172,14 @@ describe('Wave 4C [FX-20]: Frame-1 Pressable onPressIn tactile press & immediate
 
       fireEvent(pressable, 'pressIn');
       expect(mockHaptics.selectionAsync).toHaveBeenCalledTimes(1);
-      expect(onClick).not.toHaveBeenCalled();
+      // Finger-down selection registers immediately so rapid 3-card taps never drop
+      expect(onClick).toHaveBeenCalledTimes(1);
+      expect(onClick).toHaveBeenCalledWith(card);
 
+      // Trailing pressOut + press from the same tap must NOT double-trigger onClick
       fireEvent(pressable, 'pressOut');
       fireEvent.press(pressable);
-      expect(onClick).toHaveBeenCalledWith(card);
+      expect(onClick).toHaveBeenCalledTimes(1);
 
       // Disabled cards must NOT fire finger-down haptic
       (mockHaptics.selectionAsync as jest.Mock).mockClear();

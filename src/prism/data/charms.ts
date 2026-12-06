@@ -23,8 +23,8 @@ export const CHARMS: readonly CharmDef[] = [
     cost: 7,
     icon: 'lorc/rainbow-star',
     artworkWeaponId: 'Rainbow Charm',
-    description: '×2 Mult on True Rainbow or Prismatic Crown Sets.',
-    flavorText: 'Three of nothing alike — every trait singing its own note.',
+    description: '×2 Mult on Rainbow or Prismatic Crown matches.',
+    flavorText: 'Three different colors — every hue singing its own note.',
     accentColor: '#9333EA',
   },
   {
@@ -35,8 +35,8 @@ export const CHARMS: readonly CharmDef[] = [
     cost: 5,
     icon: 'lorc/magnet',
     artworkWeaponId: 'Magnet',
-    description: 'Marks 1 card on board; Sets including the Marked card gain +14 Mult.',
-    flavorText: 'It always points at one card. Build your Set through it.',
+    description: 'Marks 1 card on board; matches including the Marked card gain +14 Mult.',
+    flavorText: 'It always points at one card. Build your match through it.',
     accentColor: '#DC2626',
   },
   {
@@ -59,7 +59,7 @@ export const CHARMS: readonly CharmDef[] = [
     cost: 5,
     icon: 'delapouite/puzzle',
     artworkWeaponId: 'Odd One Out',
-    description: '+18 Mult on Color Run, Shape Run, or Number Run Sets.',
+    description: '+18 Mult on Color Run, Shape Run, or Number Run matches.',
     flavorText: 'Nearly identical. Almost.',
     accentColor: '#0284C7',
   },
@@ -71,7 +71,7 @@ export const CHARMS: readonly CharmDef[] = [
     cost: 6,
     icon: 'lorc/snowman',
     artworkWeaponId: 'Snowball',
-    description: 'Gains +2 Mult permanently per Set played; loses 4 Mult (min 0) when you Discard.',
+    description: 'Gains +2 Mult permanently per match played; loses 4 Mult (min 0) when you Discard.',
     flavorText: 'Small at the crest. Unstoppable at the bottom.',
     accentColor: '#38BDF8',
   },
@@ -119,7 +119,7 @@ export const CHARMS: readonly CharmDef[] = [
     cost: 8,
     icon: 'lorc/shard-sword',
     artworkWeaponId: 'Glass Sword',
-    description: '×2.5 Mult on every Set — shatters for the Blind if you play a Simple Triad (True Rainbow reforges).',
+    description: '×2.5 Mult on every match — shatters for the Blind if you play a Simple Triad (True Rainbow reforges).',
     flavorText: 'The sharpest edge in the shop, if your hands stay bold.',
     accentColor: '#06B6D4',
   },
@@ -143,7 +143,7 @@ export const CHARMS: readonly CharmDef[] = [
     cost: 5,
     icon: 'lorc/mirror-mirror',
     artworkWeaponId: 'Mirror Shard',
-    description: '+65 Chips when your Set reuses at least 1 slot from your previous Set this Blind.',
+    description: '+65 Chips when your match reuses at least 1 slot from your previous match this Blind.',
     flavorText: 'Look where you just struck — something new stands there.',
     accentColor: '#0EA5E9',
   },
@@ -155,7 +155,7 @@ export const CHARMS: readonly CharmDef[] = [
     cost: 7,
     icon: 'delapouite/tightrope',
     artworkWeaponId: 'Tightrope',
-    description: '×2.25 Mult on Adjacency Chain and Prismatic Crown Sets.',
+    description: '×2.25 Mult on Adjacency Chain and Prismatic Crown matches.',
     flavorText: 'Keep every card touching and never look down.',
     accentColor: '#EA580C',
   },
@@ -179,7 +179,7 @@ export const CHARMS: readonly CharmDef[] = [
     cost: 5,
     icon: 'lorc/crown-coin',
     artworkWeaponId: "Fortune's Favor",
-    description: 'Earn +$2 Gold per Set (+$4 on True Rainbow or Prismatic Crown).',
+    description: 'Earn +$2 Gold per match (+$4 on True Rainbow or Prismatic Crown).',
     flavorText: 'Lady Luck tips generously for bold patterns.',
     accentColor: '#CA8A04',
   },
@@ -191,7 +191,7 @@ export const CHARMS: readonly CharmDef[] = [
     cost: 6,
     icon: 'lorc/field',
     artworkWeaponId: 'Field Stone',
-    description: '+3 Board Cards (max 15) and +25 Chips on every Set.',
+    description: '+3 Board Cards (max 15) and +25 Chips on every match.',
     flavorText: 'More room on the table means wilder patterns.',
     accentColor: '#15803D',
   },
@@ -249,7 +249,7 @@ export const CHARMS: readonly CharmDef[] = [
     rarity: 'common',
     cost: 5,
     icon: 'delapouite/metronome',
-    description: '+40 Chips for every 3-shape card in your scored Set.',
+    description: '+40 Chips for every 3-shape card in your scored match.',
     flavorText: 'One chime for each symbol on the card.',
     accentColor: '#3B82F6',
   },
@@ -260,7 +260,7 @@ export const CHARMS: readonly CharmDef[] = [
     rarity: 'common',
     cost: 5,
     icon: 'lorc/meditation',
-    description: '+6 Mult for every 1-shape card in your scored Set.',
+    description: '+6 Mult for every 1-shape card in your scored match.',
     flavorText: 'Less ink. More impact.',
     accentColor: '#64748B',
   },
@@ -348,7 +348,7 @@ export const CHARMS: readonly CharmDef[] = [
     rarity: 'uncommon',
     cost: 6,
     icon: 'delapouite/stamper',
-    description: '+25 Chips and +8 Mult for every Edition card in your scored Set.',
+    description: '+25 Chips and +8 Mult for every Edition card in your scored match.',
     flavorText: 'Freshly stamped shine makes every combo pop.',
     accentColor: '#EC4899',
   },
@@ -381,7 +381,7 @@ export const CHARMS: readonly CharmDef[] = [
     rarity: 'rare',
     cost: 10,
     icon: 'lorc/star-swirl',
-    description: 'Grants ×(1 + 0.25 × Edition cards in your full deck) Mult on every Set.',
+    description: 'Grants ×(1 + 0.25 × Edition cards in your full deck) Mult on every match.',
     flavorText: 'Every gilded, glass, and foil card bends the knee.',
     accentColor: '#A855F7',
   },
@@ -418,7 +418,7 @@ export const SYNERGY_PAIRS: readonly SynergyPairDef[] = [
     charmA: 'greedy-chest',
     charmB: 'fortunes-favor',
     icon: 'willdabeast/gold-bar',
-    description: '+$2 Gold per Set and +1 Mult for every $5 Gold you currently hold.',
+    description: '+$2 Gold per match and +1 Mult for every $5 Gold you currently hold.',
     accentColor: '#D97706',
   },
   {
@@ -436,7 +436,7 @@ export const SYNERGY_PAIRS: readonly SynergyPairDef[] = [
     charmA: 'tightrope',
     charmB: 'mirror-shard',
     icon: 'lorc/linked-rings',
-    description: '+75 Chips and +15 Mult whenever your Set is adjacent OR reuses a previous Set slot.',
+    description: '+75 Chips and +15 Mult whenever your match is adjacent OR reuses a previous match slot.',
     accentColor: '#EA580C',
   },
   {
@@ -445,7 +445,7 @@ export const SYNERGY_PAIRS: readonly SynergyPairDef[] = [
     charmA: 'sculptors-chisel',
     charmB: 'edition-forge',
     icon: 'lorc/gear-hammer',
-    description: '×1.6 Mult whenever your Set has an Edition card OR your deck has fewer than 27 cards.',
+    description: '×1.6 Mult whenever your match has an Edition card OR your deck has fewer than 27 cards.',
     accentColor: '#EC4899',
   },
 ];
@@ -546,7 +546,7 @@ export const getCharmStatusLabel = (charm: OwnedCharm, run: PrismRun): string =>
     case 'greedy-chest':
       return `Currently +${run.gold * 2} Chips`;
     case 'mirror-shard':
-      return run.lastSetIndices.length > 0 ? 'Reuse slot → +65C' : 'After 1st Set';
+      return run.lastSetIndices.length > 0 ? 'Reuse slot → +65C' : 'After 1st Match';
     case 'tightrope':
       return 'Adjacent → ×2.25';
     case 'rally-horn': {
@@ -555,7 +555,7 @@ export const getCharmStatusLabel = (charm: OwnedCharm, run: PrismRun): string =>
       return armed ? 'Armed! (+16M)' : 'Wait for Last Hand';
     }
     case 'fortunes-favor':
-      return '+$2 / Set';
+      return '+$2 / Match';
     case 'field-stone':
       return '+3 Cards, +25C';
     case 'wild-card':

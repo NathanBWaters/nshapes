@@ -70,3 +70,65 @@ export function resolveCosmeticColors(
   const match = item.swatches.find((s) => s.id === swatchId);
   return match ? match.colors : item.defaultColors;
 }
+
+export interface CosmeticSwatchOption {
+  /** Persisted swatch value (`null` selects `defaultColors`). */
+  value: string | null;
+  /** Optional swatch ID that maps to the exact same colors as `defaultColors` (for active-state matching). */
+  aliasSwatchId?: string;
+  /** Stable testID suffix (`'default'` for the default pill, else swatch `id`). */
+  key: string;
+  name: string;
+  colors: CosmeticColorSet;
+  isDefault: boolean;
+}
+
+function sameColorSet(a: CosmeticColorSet, b: CosmeticColorSet): boolean {
+  return (
+    a.primary.trim().toLowerCase() === b.primary.trim().toLowerCase() &&
+    a.secondary.trim().toLowerCase() === b.secondary.trim().toLowerCase() &&
+    a.accent.trim().toLowerCase() === b.accent.trim().toLowerCase()
+  );
+}
+
+/**
+ * Returns deduplicated, visually distinct colorway options for any cosmetic item.
+ *
+ * When a cosmetic's first swatch repeats `defaultColors` (e.g. Sprout Leaf's `Garden Sage`),
+ * it is merged into the single default colorway pill instead of rendering two identical swatches.
+ */
+export function getCosmeticSwatchOptions(
+  item: CosmeticItemDef
+): readonly CosmeticSwatchOption[] {
+  const swatches = item.swatches ?? [];
+  if (swatches.length === 0) return [];
+
+  const matchingDefault = swatches.find((sw) => sameColorSet(sw.colors, item.defaultColors));
+  const options: CosmeticSwatchOption[] = [
+    {
+      value: null,
+      aliasSwatchId: matchingDefault?.id,
+      key: 'default',
+      name: matchingDefault?.name ?? 'Classic',
+      colors: item.defaultColors,
+      isDefault: true,
+    },
+  ];
+
+  const seenColors: CosmeticColorSet[] = [item.defaultColors];
+  for (const sw of swatches) {
+    if (seenColors.some((existing) => sameColorSet(existing, sw.colors))) {
+      continue;
+    }
+    seenColors.push(sw.colors);
+    options.push({
+      value: sw.id,
+      key: sw.id,
+      name: sw.name,
+      colors: sw.colors,
+      isDefault: false,
+    });
+  }
+
+  return options;
+}

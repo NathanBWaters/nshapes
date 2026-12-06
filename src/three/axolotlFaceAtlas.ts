@@ -10,6 +10,8 @@
 import * as THREE from 'three';
 import type { EyeStyleId, RigEmotionId } from '@/rig/types';
 import type { Character3DFaceStyle } from './character3DProfiles';
+import { drawRoundedRect } from './webglResilience';
+export { drawRoundedRect } from './webglResilience';
 
 export type AxolotlExpressionId =
   | RigEmotionId
@@ -718,11 +720,11 @@ export function renderAxolotlFaceCanvas(
     ctx.lineJoin = 'round';
     ctx.lineCap = 'round';
     ctx.beginPath();
-    ctx.roundRect(eyeLx - 108, eyeY - 64, 214, 128, [22, 22, 62, 54]);
+    drawRoundedRect(ctx, eyeLx - 108, eyeY - 64, 214, 128, [22, 22, 62, 54]);
     ctx.fill();
     ctx.stroke();
     ctx.beginPath();
-    ctx.roundRect(eyeRx - 106, eyeY - 64, 214, 128, [22, 22, 54, 62]);
+    drawRoundedRect(ctx, eyeRx - 106, eyeY - 64, 214, 128, [22, 22, 54, 62]);
     ctx.fill();
     ctx.stroke();
     ctx.lineWidth = 20;
@@ -828,7 +830,7 @@ export function renderAxolotlFaceCanvas(
       ctx.strokeStyle = INK;
       ctx.lineWidth = 17;
       ctx.beginPath();
-      ctx.roundRect(cx - 86, mouthY - 22, 172, 56, 26);
+      drawRoundedRect(ctx, cx - 86, mouthY - 22, 172, 56, 26);
       ctx.fill();
       ctx.stroke();
       ctx.beginPath();
@@ -1034,9 +1036,15 @@ export function renderAxolotlFaceCanvas(
 export class AxolotlFaceTextureCache {
   private cache = new Map<string, THREE.CanvasTexture>();
   private faceStyle: Character3DFaceStyle;
+  private maxAnisotropy: number;
 
-  constructor(faceStyle: Character3DFaceStyle = DEFAULT_FACE_STYLE) {
+  constructor(faceStyle: Character3DFaceStyle = DEFAULT_FACE_STYLE, maxAnisotropy = 4) {
     this.faceStyle = faceStyle;
+    this.maxAnisotropy = Math.max(1, Math.min(4, maxAnisotropy));
+  }
+
+  public setMaxAnisotropy(maxAnisotropy: number): void {
+    this.maxAnisotropy = Math.max(1, Math.min(4, maxAnisotropy || 1));
   }
 
   public setFaceStyle(faceStyle: Character3DFaceStyle): void {
@@ -1056,7 +1064,7 @@ export class AxolotlFaceTextureCache {
     const tex = new THREE.CanvasTexture(canvas);
     tex.flipY = true;
     tex.colorSpace = THREE.SRGBColorSpace;
-    tex.anisotropy = 4;
+    tex.anisotropy = this.maxAnisotropy;
     tex.needsUpdate = true;
     this.cache.set(key, tex);
     return tex;

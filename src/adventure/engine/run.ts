@@ -41,7 +41,19 @@ import type {
 import type { Effect, WeaponTriggerKind } from '../rules/types';
 import { createRng } from './rng';
 import { seedProcAccumulator } from './entropy';
-import { allSets, canMatchLockedCurse, countDifferentAttributes, differingAttributes, hasAnySet, isRainbow, isSelectable } from './sets';
+import {
+  allSets,
+  canMatchLockedCurse,
+  countDifferentAttributes,
+  differingAttributes,
+  hasAnySet,
+  isAllUniqueMatch,
+  isAscendingMatch,
+  isGeoMatch,
+  isRainbowMatch,
+  isSelectable,
+  primaryMatchLabel,
+} from './sets';
 import { boardVariety, buildDeck, deckCopies, kindsOfSet } from './dealer';
 import { applyWeaponToStats, fighterPassives, resolveWholeStats, startingLoadout, type LoadoutOptions } from '../loadout';
 import { getArmoryWeapon, understudyOf, understudyRightCopies } from '../data/armory';
@@ -56,7 +68,7 @@ import { createFoe } from '../data/foes';
 import { BASE_RULES, TRICK_RULES } from '../data/rules';
 import { PASSIVES } from '../data/passives';
 import { PARRY_RULES } from '../data/parry';
-import { challengeProgress } from './challenges';
+import { challengeProgress, evaluateChallenge } from './challenges';
 import { applyUnparriedStrike, initParryState, resolveParryOnSet, tickParry } from './parry';
 import {
   addCoins, addConnection, addGraces, addHints, addRandomConnections, addTime, areaIndices, begin, bumpSynergy,
@@ -291,16 +303,17 @@ const resolve = (d: Draft) => {
       return;
     }
   }
+  const mustDefeatForGoal = d.level.starRule?.kind === 'goals';
   if (d.movesLeft !== null && d.movesLeft <= 0) {
     onFoeOrStageEndPassives(d);
-    d.status = 'won';
+    d.status = mustDefeatForGoal ? 'lost' : 'won';
     d.endReason = 'survived';
     emit(d, 'moves_out');
     return;
   }
   if (d.timeLeft !== null && d.timeLeft <= 0) {
     onFoeOrStageEndPassives(d);
-    d.status = 'won';
+    d.status = mustDefeatForGoal ? 'lost' : 'won';
     d.endReason = 'survived';
     emit(d, 'time_up');
     return;
@@ -467,8 +480,12 @@ const applyMatch = (
   const diffCount = !graceUsed ? countDifferentAttributes(matched, d.attributes) : 0;
   const rainbow =
     !graceUsed &&
-    (isRainbow(matched, d.attributes, simplifiedAttrs) ||
+    (isRainbowMatch(matched, d.attributes, simplifiedAttrs) ||
       (Boolean(mods(d).wildCountsAsRainbow) && matched.some(c => c.isWild)));
+  const allUnique = !graceUsed && isAllUniqueMatch(matched, d.attributes, simplifiedAttrs);
+  const geoMatch = !graceUsed && isGeoMatch(matched, d.attributes, simplifiedAttrs);
+  const ascendingMatch = !graceUsed && isAscendingMatch(matched, d.attributes, simplifiedAttrs);
+  const matchType = !graceUsed ? (primaryMatchLabel(matched, d.attributes, simplifiedAttrs) ?? undefined) : undefined;
   const sinceLastMs = d.elapsedMs - d.lastMatchAtMs;
   const sinceLastRealMs = d.realElapsedMs - d.lastMatchRealMs;
 
@@ -501,7 +518,7 @@ const applyMatch = (
     currentTarRows.length > 0 &&
     matchedSlots.length === 3 &&
     matchedSlots.every(s => currentTarRows.includes(Math.floor(s / GRID_COLS)));
-  const pinatasInSet = matched.filter(c => (c.bounty ?? 0) > 0).length;
+  const pinatasInSet = matched.filter(c => (c.bounty ?? 0) > 0 && !(c.cairnTier && c.cairnTier > 0)).length;
   const lockedCurseMatched = matched.some(c => Boolean(c.locked && c.cursedUntil !== undefined));
   const fogWithin4s = matched.some(c => {
     const flippedAt = d.ruleState[`__fogFlipped:${c.id}`]?.times?.[0];
@@ -525,6 +542,9 @@ const applyMatch = (
   const setCtx = {
     diffCount,
     rainbow,
+    allUnique,
+    geoMatch,
+    ascendingMatch,
     sinceLastMs,
     sinceLastRealMs,
     firstOfWave: d.setsThisWave === 0,
@@ -575,8 +595,8 @@ const applyMatch = (
   if (holoInSet > 0) d.fightMetrics.holoCards += holoInSet;
   syncLiveSynergy(d);
   if (markedInSet > 0) bumpSynergy(d, 'marks', markedInSet);
-  if (rainbow) bumpSynergy(d, 'prism', 2);
-  else if (!graceUsed && diffCount >= 4) bumpSynergy(d, 'prism', 1);
+  if (allUnique) bumpSynergy(d, 'prism', 2);
+  else if (rainbow || (!graceUsed && diffCount >= 4)) bumpSynergy(d, 'prism', 1);
   if (hinted) bumpSynergy(d, 'hints', 1);
   // 10 Granular Card Trait Synergy Nodes
   if (sameColor && setColor === 'red') bumpSynergy(d, 'color_orange', 1);
@@ -793,18 +813,18 @@ const applyMatch = (
     flatItems.push({
       label: 'Piñata',
       amount: pinataBounty,
-      note: breakingPinataIds.length === 1 ? 'piñata broken in this Set' : `${breakingPinataIds.length} piñatas broken`,
+      note: breakingPinataIds.length === 1 ? 'piñata broken in this match' : `${breakingPinataIds.length} piñatas broken`,
       sourceRef: 'weapon:pinata',
     });
   }
 
   if (purity.damage !== 0) {
-    flatItems.push({ label: 'Purity chain', amount: purity.damage, note: `${purity.chain}-Set Purity streak` });
+    flatItems.push({ label: 'Purity chain', amount: purity.damage, note: `${purity.chain}-match Purity streak` });
   }
   if (traps.items.length > 0) {
     flatItems.push(...traps.items);
   } else if (traps.bonus !== 0) {
-    flatItems.push({ label: 'Traps cleared', amount: traps.bonus, note: 'cleared hazard cards in this Set' });
+    flatItems.push({ label: 'Traps cleared', amount: traps.bonus, note: 'cleared hazard cards in this match' });
   }
 
   const sources = liveSources({
@@ -1075,7 +1095,7 @@ const applyMatch = (
   const unclampedFlat = preSlowFlat + untimedSlowBonus;
   const flat = Math.max(0, unclampedFlat);
   if (unclampedFlat < 0) {
-    flatItems.push({ label: 'Minimum damage floor', amount: -unclampedFlat, note: 'Set damage cannot drop below 0' });
+    flatItems.push({ label: 'Minimum damage floor', amount: -unclampedFlat, note: 'Match damage cannot drop below 0' });
   }
 
   const rainbowBaseMult = rainbow ? Math.max(0.1, 1 + (m.rainbowMultiplierBonus ?? 0)) : 1;
@@ -1113,7 +1133,7 @@ const applyMatch = (
       multItems.push({
         label: info.label,
         amount: Math.round(factor * 1000) / 1000,
-        note: runningRainbow === 1 ? 'all traits different' : `+${bonus}× on Rainbow Sets`,
+        note: runningRainbow === 1 ? 'all different colors' : `+${bonus}× on Rainbow Matches`,
         ...(info.sourceRef ? { sourceRef: info.sourceRef } : {}),
         scalingTier: key.startsWith('scaling_passive:') ? 'scaling' : 'base',
         ...(srcEvoId ? { causedByEvoId: srcEvoId } : {}),
@@ -1227,7 +1247,7 @@ const applyMatch = (
       multItems.push({
         label: 'Slow Start',
         amount: Math.round(earlyPenaltyMult * 1000) / 1000,
-        note: `Sets 1–${m.earlySetMultPenalty.untilSet} drawback`,
+        note: `Matches 1–${m.earlySetMultPenalty.untilSet} drawback`,
         scalingTier: 'base',
       });
     }
@@ -1267,7 +1287,7 @@ const applyMatch = (
     multItems.push({
       label: 'Echo Amplification',
       amount: Math.round(echoScaleMult * 1000) / 1000,
-      note: 'Echo Set scaling multiplier',
+      note: 'Echo Match scaling multiplier',
       sourceRef: opts.echoSource ?? 'weapon:echo-stone',
       scalingTier: 'scaling',
     });
@@ -1289,7 +1309,7 @@ const applyMatch = (
   }
 
   if (enemyMult !== 1) multItems.push({ label: enemyMult > 1 ? `${d.foeName} Weakness` : d.foeName, amount: enemyMult, note: enemyMult < 1 ? 'foe resistance' : 'foe vulnerability', scalingTier: 'base' });
-  if (preTricksSetMult !== 1) multItems.push({ label: hotStreak.mult > 1 ? 'Hot Streak' : 'Next-Set boost', amount: preTricksSetMult, note: hotStreak.mult > 1 ? 'max Combo passive' : 'saved multiplier', scalingTier: 'base' });
+  if (preTricksSetMult !== 1) multItems.push({ label: hotStreak.mult > 1 ? 'Hot Streak' : 'Next-Match boost', amount: preTricksSetMult, note: hotStreak.mult > 1 ? 'max Combo passive' : 'saved multiplier', scalingTier: 'base' });
 
   const staggerMult = parryRes.wasStaggered ? PARRY_RULES.staggerDamageMult : 1;
   const parryMult = parryRes.multiplier;
@@ -1357,7 +1377,7 @@ const applyMatch = (
 
   if (opts.auto) {
     const line = d._lines[d._lines.length - 1];
-    line.text = 'Echo Set';
+    line.text = 'Echo Match';
     if (opts.echoSource) {
       line.source = opts.echoSource;
       const ev = d.events[d.events.length - 1];
@@ -1507,6 +1527,7 @@ const applyMatch = (
       multiplier: totalMult,
       ...(multItems.length > 0 ? { multItems } : {}),
       rainbow: rainbowBoosted,
+      ...(matchType ? { matchType } : {}),
       extra: 0,
       hit,
       diffTraits: diffCount,
@@ -1550,9 +1571,14 @@ const applyMatch = (
     s.colorsMatched.add(c.color);
     s.colorMatchCounts.set(c.color, (s.colorMatchCounts.get(c.color) ?? 0) + 1);
   }
-  if (!graceUsed && rainbow) {
+  if (!graceUsed && allUnique) {
     s.allDifferentMatches += 1;
+  }
+  if (!graceUsed && rainbow) {
     d.fightMetrics.rainbows += 1;
+  }
+  if (pinatasInSet > 0) {
+    d.pinatasMatched = (d.pinatasMatched ?? 0) + pinatasInSet;
   }
   if (sameColor && setColor) {
     s.allSameColorMatches += 1;
@@ -2368,8 +2394,13 @@ export const createRun = (level: LevelDef, save: AdventureSave, opts: CreateRunO
   const features = loadout.features;
   const gear = features.has('gear');
   const { stats, weapons, maxHearts: rawMaxHearts, timer: rawTimer, bonusDamagePerMatch, coinBonusPercent } = loadout;
+  const lockOneHp = gear && (loadout.modifiers.passiveTuning?.['glass.lockOneHp'] ?? 0) > 0;
   const maxHearts =
-    rawMaxHearts !== null ? Math.max(1, rawMaxHearts + (relief?.extraHearts ?? 0)) : null;
+    rawMaxHearts !== null
+      ? lockOneHp
+        ? 1
+        : Math.max(1, rawMaxHearts + (relief?.extraHearts ?? 0))
+      : null;
   const timer =
     rawTimer !== null && relief?.timerScale && relief.timerScale !== 1
       ? Math.max(10, Math.round(rawTimer * relief.timerScale))
@@ -2547,6 +2578,7 @@ export const createRun = (level: LevelDef, save: AdventureSave, opts: CreateRunO
     trapsDefused: 0,
     explosionsTriggered: 0,
     bonusCardsMatched: 0,
+    pinatasMatched: 0,
     fightMetrics: initialMetrics,
     parry: initParryState(level, level.foes[0], relief?.parryWindupScale ?? 1),
     parriesLanded: 0,
@@ -3765,6 +3797,14 @@ export const runReducer = (state: RunState, action: RunAction): RunState => {
       );
       break;
     }
+
+    case 'COOP_SYNC_TIME': {
+      if (!d.isCoop || d.status !== 'playing') return state;
+      d._clock = true;
+      d.timeLeft = Math.max(0, action.timeLeft);
+      if (action.timeCap !== undefined) d.timeCap = action.timeCap;
+      break;
+    }
   }
 
   syncTraps(d);
@@ -3854,10 +3894,14 @@ export const computeStars = (s: RunState): number => {
         : s.mistakes <= rule.twoStarMax
           ? 2
           : 1
-      : s.endReason === 'survived'
-        ? 1
-        : s.challengeMet
-          ? 3
-          : 2;
+      : rule?.kind === 'goals'
+        ? s.endReason === 'defeated'
+          ? 1 + (evaluateChallenge(s, rule.star2).met ? 1 : 0) + (evaluateChallenge(s, rule.star3).met ? 1 : 0)
+          : 0
+        : s.endReason === 'survived'
+          ? 1
+          : s.challengeMet
+            ? 3
+            : 2;
   return s.relief?.starCap !== undefined ? Math.min(s.relief.starCap, raw) : raw;
 };

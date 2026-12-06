@@ -24,6 +24,7 @@ import {
   type FightEventKind,
   type GrowthSignal,
 } from './fight';
+import { isRainbowMatch } from './sets';
 
 type RuntimeGrowthDef = Omit<GrowthDef, 'watch' | 'proc'> & Partial<WeaponGrowthDef> & { watch: WeaponGrowthWatch };
 
@@ -310,7 +311,7 @@ export const setWouldGrow = (s: RunState, cards: readonly Card[], attributes: re
         case 'corners': return slots.filter(x => corners.includes(x)).length >= 2;
         case 'oneTwoThree': return new Set(cards.map(c => c.number)).size === 3;
         case 'sameColorAgain': return oneColor && (s.growthMemo.lastSetColor === null || s.growthMemo.lastSetColor === color);
-        case 'rainbow': return attributes.every(a => new Set(cards.map(c => valueOf(c, a))).size === 3);
+        case 'rainbow': return isRainbowMatch(cards as Card[], attributes);
         default: return false;
       }
     })

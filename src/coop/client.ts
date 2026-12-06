@@ -31,6 +31,8 @@ import {
   type CoopGiftKind,
   type CoopNodeKind,
   type CoopPhase,
+  type CoopPlayerBuildState,
+  type CoopPlayerDamageBreakdown,
   type CoopPlayerInfo,
   type CoopRoomSnapshot,
   type CoopServerMessage,
@@ -335,6 +337,20 @@ export class CoopClient {
     this.openSocket(false);
   }
 
+  /** Immediately trigger a reconnect (or refresh snapshot if already open). */
+  reconnectNow(): void {
+    if (this.disposed || !this.roomCode) return;
+    if (this.ws && this.ws.readyState === WS_OPEN) {
+      this.requestSnapshot();
+      return;
+    }
+    this.intentionalClose = false;
+    this.pendingReconnectOnResume = false;
+    this.reconnectAttempts = 0;
+    this.clearReconnectTimer();
+    this.openSocket(true);
+  }
+
   /** Cleanly close the active WebSocket connection without disposing subscriptions. */
   disconnect(): void {
     this.intentionalClose = true;
@@ -432,6 +448,26 @@ export class CoopClient {
 
   reportFightTimeout(): boolean {
     return this.send({ type: 'FIGHT_TIMEOUT' });
+  }
+
+  sendTimeDelta(deltaSec: number): boolean {
+    if (!Number.isFinite(deltaSec) || deltaSec === 0) return false;
+    return this.send({ type: 'TIME_DELTA', deltaSec });
+  }
+
+  syncPlayerState(
+    build: CoopPlayerBuildState,
+    opts?: { lockedNodeId?: string; lockedChallenges?: unknown },
+  ): boolean {
+    return this.send({
+      type: 'SYNC_PLAYER_STATE',
+      build,
+      ...(opts?.lockedNodeId ? { lockedNodeId: opts.lockedNodeId, lockedChallenges: opts.lockedChallenges } : {}),
+    });
+  }
+
+  submitFightBreakdown(fightId: string, breakdown: CoopPlayerDamageBreakdown): boolean {
+    return this.send({ type: 'SUBMIT_FIGHT_BREAKDOWN', fightId, breakdown });
   }
 
   sendGift(
@@ -551,6 +587,11 @@ export class CoopClient {
     if (msg.type === 'SNAPSHOT') {
       this.playerId = msg.yourPlayerId;
       this.sessionToken = msg.sessionToken;
+      const local = msg.snapshot.players.find(p => p.playerId === msg.yourPlayerId);
+      if (local) {
+        this.fighter = local.fighter;
+        this.playerName = local.name;
+      }
       this.applySnapshot(msg.snapshot);
     } else if (msg.type === 'ERROR') {
       this.emitError(msg.code, msg.message);
@@ -633,7 +674,7 @@ export class CoopClient {
           floor: msg.floor,
           currentNodeId: msg.act > cur.act ? null : cur.currentNodeId,
           phaseReady: {},
-          fight: null,
+          fight: msg.toPhase === 'victory' || msg.toPhase === 'defeat' ? cur.fight : null,
           players: cur.players.map(p => ({ ...p, phaseReady: false })),
           seq: Math.max(cur.seq, msg.seq),
         });
@@ -693,7 +734,38 @@ export class CoopClient {
               fairnessStalled: msg.fairnessStalled,
               parryStallsUsed: msg.parryStallsUsed,
               boardHasCounter: msg.boardHasCounter,
+              ...(msg.parryByPlayer ? { parryByPlayer: msg.parryByPlayer } : {}),
               totalParries: msg.totalParries,
+            },
+            seq: Math.max(cur.seq, msg.seq),
+          });
+        }
+        break;
+      case 'TIME_SYNC':
+        if (cur.fight) {
+          this.applySnapshot({
+            ...cur,
+            fight: {
+              ...cur.fight,
+              timerRemainingMs: msg.timerRemainingMs,
+              timerSec: msg.timerSec,
+              timerUpdatedAt: msg.serverNow,
+              serverNow: msg.serverNow,
+            },
+            seq: Math.max(cur.seq, msg.seq),
+          });
+        }
+        break;
+      case 'FIGHT_BREAKDOWN_UPDATED':
+        if (cur.fight && cur.fight.fightId === msg.fightId) {
+          this.applySnapshot({
+            ...cur,
+            fight: {
+              ...cur.fight,
+              breakdownByPlayer: {
+                ...(cur.fight.breakdownByPlayer ?? {}),
+                [msg.playerId]: msg.breakdown,
+              },
             },
             seq: Math.max(cur.seq, msg.seq),
           });

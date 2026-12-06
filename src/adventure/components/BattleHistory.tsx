@@ -9,6 +9,7 @@ import Svg, { Line, Path, Rect, Text as SvgText } from 'react-native-svg';
 import Icon from '@/components/Icon';
 import RoundFunPrompt from '@/components/RoundFunPrompt';
 import { WeaponAvatar } from '@/components/weapons';
+import { useReducedMotion } from '@/hooks/useReducedMotion';
 import type { FunRating, FunTag } from '@/analytics/fightEvent';
 import { COLORS } from '@/utils/colors';
 import { sfx } from '@/audio';
@@ -23,6 +24,8 @@ import {
   type BattleRecord,
   type FightReplayData,
 } from '../history';
+import { buildDamageStoryFromReplay } from '../engine/damageStory';
+import BattleDamageStory from './BattleDamageStory';
 import FightReplay, { DamageSplitBar, REPLAY_SERIES, barPath, niceMax, splitLogDamage } from './FightReplay';
 import WeaponExplainer from './WeaponExplainer';
 import { beltSynergyAttrSet } from '../ui/synergyMeta';
@@ -69,6 +72,7 @@ interface Props {
 
 const BattleHistory: React.FC<Props> = ({ history, save, now, onRateBattle }) => {
   const { width } = useWindowDimensions();
+  const reducedMotion = useReducedMotion();
   const [shown, setShown] = useState(PAGE);
   const [open, setOpen] = useState<string | null>(null);
   const [replay, setReplay] = useState<FightReplayData | null>(null);
@@ -277,7 +281,7 @@ const BattleHistory: React.FC<Props> = ({ history, save, now, onRateBattle }) =>
                   {(b.peakBaseDamage ?? 0) > 0 && (
                     <Fact testID="history-peak-base" label="Best Base Hit" value={`${Math.round(b.peakBaseDamage!)}`} />
                   )}
-                  <Fact label="Sets" value={`${b.sets}`} />
+                  <Fact label="Matches" value={`${b.sets}`} />
                   <Fact label="Mistakes" value={`${b.mistakes}`} />
                   <Fact label="Fight clock" value={formatDuration(b.durationMs)} />
                   {b.coins > 0 && <Fact label="Coins" value={`+${b.coins}`} />}
@@ -285,6 +289,22 @@ const BattleHistory: React.FC<Props> = ({ history, save, now, onRateBattle }) =>
                     <Fact testID="history-evos" label="Evolutions" value={`${b.evosTriggered ?? b.evolutions}`} />
                   )}
                 </View>
+
+                {b.replay && b.replay.totalDamage > 0 && (
+                  <BattleDamageStory
+                    story={buildDamageStoryFromReplay(b.replay)}
+                    weaponBuilds={b.replay.weaponBuilds}
+                    equippedEvolutions={b.replay.equippedEvolutions}
+                    unlockedEvolutionIds={save?.unlockedWeaponEvolutions}
+                    evolutionUnlockContext={b.levelId.startsWith('spire-') ? 'summit' : 'adventure'}
+                    defaultExpanded
+                    startDelayMs={80}
+                    active={expanded}
+                    reduced={reducedMotion}
+                    muted
+                    testID="history-damage-story"
+                  />
+                )}
 
                 {damageSplit && b.replay && b.replay.totalDamage > 0 && (
                   <DamageSplitBar
@@ -313,7 +333,7 @@ const BattleHistory: React.FC<Props> = ({ history, save, now, onRateBattle }) =>
                 {hasReplay ? (
                   <Btn
                     testID="history-replay"
-                    label="What happened? See the fight"
+                    label="Detailed Game View"
                     icon="lorc/magnifying-glass"
                     small
                     onPress={() => { sfx('click'); setReplay(b.replay!); }}
@@ -325,7 +345,7 @@ const BattleHistory: React.FC<Props> = ({ history, save, now, onRateBattle }) =>
                         <WeaponExplainer
                           key={w.id}
                           weapon={w}
-                          evolutionMode="preview"
+                          evolutionMode={(save?.unlockedWeaponEvolutions?.length ?? 0) > 0 ? 'preview' : 'none'}
                           equippedEvolutionId={b.equippedEvolutions?.[w.id] ?? null}
                           unlockedEvolutionIds={save?.unlockedWeaponEvolutions}
                           evolutionUnlockContext={b.levelId.startsWith('spire-') ? 'summit' : 'adventure'}

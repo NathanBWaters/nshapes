@@ -1060,6 +1060,8 @@ export const evaluateWeaponEvolutionsOnEvent = (d: Draft, ev: EvoHookEvent) => {
     }
 
     if (ev.on === 'trick') {
+      // Echo Parity: match evaluateWeaponEvolutionsOnSet — only the 1st Echo per manual turn charges trick evolutions
+      if (d._echoDepth > 0 && d._echoesThisAction > 1) continue;
       if (cond.kind === 'trick_payout') {
         if (cond.trick === 'any' || cond.trick === ev.kind) {
           updateTrackerProgress(d, i, curProg + step, def);

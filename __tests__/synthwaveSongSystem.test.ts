@@ -6,7 +6,7 @@ import { WEAPON_EVOLUTIONS } from '@/adventure/data/evolutions';
 import { createMaxedSave } from '@/adventure/progress';
 import { ambience } from '@/audio/ambience';
 import { band, chordConsonantLadderDegree } from '@/audio/band';
-import { chip, SOFT_CLIP_CEILING } from '@/audio/chip';
+import { chip, Chip, SOFT_CLIP_CEILING } from '@/audio/chip';
 import { sfx } from '@/audio';
 import {
   AudioConfigStore,
@@ -21,6 +21,7 @@ import { moodOf, soundsFor } from '@/audio/fightAudio';
 import { FIGHTER_VOICE_IDS } from '@/audio/fighterVoices';
 import * as instrumentsMod from '@/audio/instruments';
 import { DRUM_IDS, INSTRUMENT_IDS } from '@/audio/instruments';
+import { getActiveArrangement } from '@/audio/songs';
 import {
   classifyWeaponRole,
   getSongPack,
@@ -251,8 +252,12 @@ describe('5-Song Adaptive Synthwave Music System', () => {
             ok: true,
           });
         }
-        expect(pack.drumPatterns.overworldKick).toBe('k...............');
+        expect(pack.drumPatterns.overworldKick).toBe('....k.......k...');
         expect(pack.drumPatterns.overworldLightSnare).toBe('....b.......b...');
+        // Overworld bass stays OFF Beat 1 (steps 0..3 silent) and sits gently on Beats 2 & 4 (steps 4 & 12)
+        expect(pack.bassPatterns.overworld.slice(0, 4)).toBe('....');
+        expect(pack.bassPatterns.overworld[4]).not.toBe('.');
+        expect(pack.bassPatterns.overworld[12]).not.toBe('.');
 
         // Intro kicks strictly on beats 1 & 3 (steps 0 and 8)
         const introKickSteps = [...pack.drumPatterns.intro]
@@ -326,7 +331,7 @@ describe('5-Song Adaptive Synthwave Music System', () => {
   // ── 2. 3-Stage Percussion & Groove ────────────────────────────────────────
 
   describe('3-Stage Percussion & Groove', () => {
-    it('overworld plays strictly Beat 1 synthKick (step 0) + Beat 2 & 4 brushSnare (steps 4 & 12) when overworldLightSnare is true, and zero brushSnare when false', () => {
+    it('overworld plays gentle Beats 2 & 4 synthKick (steps 4 & 12, zero Beat 1 kick) + Beats 2 & 4 brushSnare when overworldLightSnare is true, and zero brushSnare when false', () => {
       for (const songId of SYNTHWAVE_SONG_IDS) {
         AudioConfigStore.setActiveSong(songId);
         AudioConfigStore.setOverworldLightSnare(true);
@@ -349,7 +354,7 @@ describe('5-Song Adaptive Synthwave Music System', () => {
 
         const kicks = drumHitsOn.filter((h) => h.id === 'synthKick').map((h) => h.s16);
         const brushes = drumHitsOn.filter((h) => h.id === 'brushSnare').map((h) => h.s16);
-        expect({ songId, kicks }).toEqual({ songId, kicks: [0] });
+        expect({ songId, kicks }).toEqual({ songId, kicks: [4, 12] });
         expect({ songId, brushes }).toEqual({ songId, brushes: [4, 12] });
 
         // Toggle overworldLightSnare OFF -> zero brushSnare!
@@ -359,7 +364,7 @@ describe('5-Song Adaptive Synthwave Music System', () => {
           currentS16 = s16;
           conductor.playStep({ pack, step: s16, t: 1 + s16 * sd, sd, mix: owMix, env, slowMo: 1, heat: new Map(), soloWeaponId: null });
         }
-        expect(drumHitsOn.filter((h) => h.id === 'synthKick').map((h) => h.s16)).toEqual([0]);
+        expect(drumHitsOn.filter((h) => h.id === 'synthKick').map((h) => h.s16)).toEqual([4, 12]);
         expect(drumHitsOn.filter((h) => h.id === 'brushSnare')).toEqual([]);
         drumSpy.mockRestore();
       }
@@ -1709,6 +1714,339 @@ describe('5-Song Adaptive Synthwave Music System', () => {
         expect(rampedToZero).toBe(true);
       } finally {
         ambience.stop();
+        restore();
+      }
+    });
+  });
+
+  // ── 14. Overworld Menu Music Overhaul (Beats 2 & 4 Bass + Light Instrument Phrasing) ──
+
+  describe('Overworld menu music overhaul (Beats 2 & 4 bass, light instrument phrasing & breathing)', () => {
+    it('keeps overworld bass strictly off Beat 1 (steps 0..3) and gently on Beats 2 & 4 (steps 4 & 12) across all 5 synthwave songs', () => {
+      for (const songId of SYNTHWAVE_SONG_IDS) {
+        AudioConfigStore.setActiveSong(songId);
+        AudioConfigStore.update((d) => {
+          d.musicLayers.layers.pad.enabled = false;
+          d.musicLayers.layers.arp.enabled = false;
+          d.musicLayers.layers.drums.enabled = false;
+          d.musicLayers.layers.weaponRiffs.enabled = false;
+        });
+
+        const bassSteps: { s16: number; sidechain: boolean; vol: number }[] = [];
+        let curS16 = 0;
+        const playSpy = jest.spyOn(chip, 'play').mockImplementation((_patch, opts) => {
+          bassSteps.push({ s16: curS16, sidechain: Boolean(opts.sidechain), vol: opts.vol ?? 1 });
+        });
+
+        const conductor = new SynthwaveConductor();
+        const pack = SONG_PACKS[songId];
+        const sd = 60 / pack.meta.bpm / 4;
+        const owMix = restingMix('map');
+        const env = { intensity: owMix.intensity, lead: 1, arp: 0, counter: 0, drums: owMix.drums };
+        for (let bar = 0; bar < 4; bar++) {
+          for (let s16 = 0; s16 < 16; s16++) {
+            curS16 = s16;
+            conductor.playStep({
+              pack,
+              step: bar * 16 + s16,
+              t: 1 + (bar * 16 + s16) * sd,
+              sd,
+              mix: owMix,
+              env,
+              slowMo: 1,
+              heat: new Map(),
+              soloWeaponId: null,
+            });
+          }
+        }
+
+        // Zero bass hits anywhere in Beat 1 (steps 0..3)
+        expect(bassSteps.filter((b) => b.s16 < 4)).toEqual([]);
+        // Bass lands gently on Beats 2 & 4 (steps 4 & 12) and never self-sidechains
+        expect(bassSteps.some((b) => b.s16 === 4)).toBe(true);
+        expect(bassSteps.some((b) => b.s16 === 12)).toBe(true);
+        expect(bassSteps.every((b) => b.sidechain === false)).toBe(true);
+        playSpy.mockRestore();
+        resetAudioConfigForTests();
+      }
+    });
+
+    it('plays light, breathing instrument droplets across 48-bar phrases that adapt to equipped weapons and include silent breathing bars', () => {
+      AudioConfigStore.setActiveSong('cloudline-drift');
+      AudioConfigStore.update((d) => {
+        d.musicLayers.layers.pad.enabled = false;
+        d.musicLayers.layers.bass.enabled = false;
+        d.musicLayers.layers.subBass.enabled = false;
+        d.musicLayers.layers.drums.enabled = false;
+      });
+
+      const pack = SONG_PACKS['cloudline-drift'];
+      const sd = 60 / pack.meta.bpm / 4;
+      const runDroplets = (bars: number, menuWeapons?: string[]) => {
+        const events: { bar: number; s16: number; freq: number; lpHz: number; osc: string; a: number; vol: number }[] = [];
+        let curBar = 0;
+        let curS16 = 0;
+        const playSpy = jest.spyOn(chip, 'play').mockImplementation((patch, opts) => {
+          events.push({
+            bar: curBar,
+            s16: curS16,
+            freq: opts.freq,
+            lpHz: opts.lpHz ?? 0,
+            osc: patch.osc,
+            a: patch.a,
+            vol: patch.vol,
+          });
+        });
+        const conductor = new SynthwaveConductor();
+        const owMix = restingMix('map');
+        const env = { intensity: owMix.intensity, lead: 1, arp: 0, counter: 0, drums: owMix.drums };
+        for (let b = 0; b < bars; b++) {
+          curBar = b;
+          for (let s16 = 0; s16 < 16; s16++) {
+            curS16 = s16;
+            conductor.playStep({
+              pack,
+              step: b * 16 + s16,
+              t: 1 + (b * 16 + s16) * sd,
+              sd,
+              mix: owMix,
+              menuWeapons,
+              env,
+              slowMo: 1,
+              heat: new Map(),
+              soloWeaponId: null,
+            });
+          }
+        }
+        playSpy.mockRestore();
+        return events;
+      };
+
+      // 1. No weapons equipped -> falls back to active song's gentle palette across 48 bars with silent breathing bars 7 & 15
+      const fallbackEvents = runDroplets(48);
+      expect(fallbackEvents.length).toBeGreaterThan(30);
+      expect(fallbackEvents.every((e) => e.freq <= 2400 && e.lpHz <= 2200)).toBe(true);
+      // Breathing bars 7 & 15 (and 23, 31, 39, 47) are completely silent so the loop breathes
+      expect(fallbackEvents.filter((e) => e.bar % 16 === 7 || e.bar % 16 === 15)).toEqual([]);
+      // Cycle 0 (bars 0..15) and Cycle 1 (bars 16..31) vary rhythm/pitch so phrases don't repeat identically every 16 bars
+      const cycle0Sig = fallbackEvents.filter((e) => e.bar < 16).map((e) => `${e.bar}:${e.s16}:${Math.round(e.freq)}`).join('|');
+      const cycle1Sig = fallbackEvents.filter((e) => e.bar >= 16 && e.bar < 32).map((e) => `${e.bar - 16}:${e.s16}:${Math.round(e.freq)}`).join('|');
+      expect(cycle1Sig).not.toBe(cycle0Sig);
+
+      // 2. Equipped weapon instruments color the light overworld notes distinctly per weapon
+      const brassEvents = runDroplets(8, ['blast-powder']);
+      const bellEvents = runDroplets(8, ['mending-charm']);
+      const brassPatch = instrumentsMod.getActiveInstrumentPatch(
+        resolveWeaponInstrument(WEAPON_VOICES['blast-powder'].inst, pack.weaponStyles[classifyWeaponRole('blast-powder')])
+      );
+      const bellPatch = instrumentsMod.getActiveInstrumentPatch(
+        resolveWeaponInstrument(WEAPON_VOICES['mending-charm'].inst, pack.weaponStyles[classifyWeaponRole('mending-charm')])
+      );
+      expect(brassEvents.length).toBeGreaterThan(6);
+      expect(bellEvents.length).toBeGreaterThan(6);
+      expect(brassEvents.every((e) => e.osc === brassPatch.osc && e.a === brassPatch.a && e.vol === brassPatch.vol)).toBe(true);
+      expect(bellEvents.every((e) => e.osc === bellPatch.osc && e.a === bellPatch.a && e.vol === bellPatch.vol)).toBe(true);
+      expect(brassEvents.every((e) => e.freq <= 2400 && e.lpHz <= 2200)).toBe(true);
+
+      // 3. Band remembers the player's equipped weapons after leaving Before Battle preview without mutating currentMix.weapons
+      band.playScreenMusic('map');
+      band.setLoadoutPreview({ phase: 'intro', weapons: ['mending-charm'] });
+      band.setLoadoutPreview(null);
+      expect(band.battlePhase).toBe('overworld');
+      expect(band.currentMix.weapons).toEqual([]);
+      const remembered = (band as unknown as { rememberedWeapons: string[] }).rememberedWeapons;
+      expect(remembered).toEqual(['mending-charm']);
+      band.stop();
+      expect((band as unknown as { rememberedWeapons: string[] }).rememberedWeapons).toEqual([]);
+    });
+  });
+
+  // ── 15. Choppy Gameplay Music Prevention (Latency, Disconnects, Budgeting & Recovery) ──
+
+  describe('Choppy gameplay music prevention (balanced latency, live voice disconnect, overlap budgeting & recovery)', () => {
+    it('opens live AudioContext with latencyHint: "balanced" and disconnects finished live voice nodes on pruneFinishedVoices()', () => {
+      const ctorOpts: unknown[] = [];
+      const createdOutNodes: { disconnect: jest.Mock }[] = [];
+      let liveCtxRef: (ReturnType<typeof makeMockAudioContext> & { currentTime: number }) | null = null;
+
+      const FakeAudioContext = jest.fn((opts?: unknown) => {
+        ctorOpts.push(opts);
+        const ctx = makeMockAudioContext(44100) as ReturnType<typeof makeMockAudioContext> & {
+          currentTime: number;
+          suspend?: jest.Mock;
+          resume?: jest.Mock;
+        };
+        ctx.currentTime = 1.0;
+        ctx.suspend = jest.fn(() => Promise.resolve());
+        ctx.resume = jest.fn(() => Promise.resolve());
+        const origCreateGain = ctx.createGain as jest.Mock;
+        ctx.createGain = jest.fn(() => {
+          const g = origCreateGain();
+          createdOutNodes.push(g);
+          return g;
+        });
+        liveCtxRef = ctx;
+        return ctx;
+      });
+
+      const win = globalThis as unknown as { window?: { AudioContext?: unknown } };
+      const hadWindow = 'window' in win;
+      const prevWindow = win.window;
+      const prevCtor = prevWindow?.AudioContext;
+      win.window = { ...(prevWindow ?? {}), AudioContext: FakeAudioContext };
+
+      const isolatedChip = new Chip();
+      try {
+        expect(isolatedChip.ensure()).toBe(true);
+        expect(ctorOpts[0]).toEqual({ latencyHint: 'balanced' });
+
+        // Schedule 80 short combat notes on the live context
+        const patch = instrumentsMod.getActiveInstrumentPatch('kalimba');
+        const beforeNodes = createdOutNodes.length;
+        for (let i = 0; i < 80; i++) {
+          isolatedChip.play(patch, { freq: 330 + (i % 7) * 40, at: 1.02 + i * 0.01, dur: 0.08, bus: 'sfx', tier: 'B' });
+        }
+        const voiceNodes = createdOutNodes.slice(beforeNodes);
+        expect(voiceNodes.length).toBeGreaterThanOrEqual(80);
+
+        // Advance time past all finished notes and prune
+        liveCtxRef!.currentTime = 4.0;
+        isolatedChip.pruneFinishedVoices();
+        expect(isolatedChip.activeVoices).toBe(0);
+        // Every finished voice's terminal GainNode was explicitly disconnected to keep native AudioGraphs lean
+        const disconnectedCount = voiceNodes.filter((n) => n.disconnect.mock.calls.length > 0).length;
+        expect(disconnectedCount).toBeGreaterThanOrEqual(80);
+      } finally {
+        isolatedChip.suspend();
+        if (hadWindow) {
+          if (prevWindow) prevWindow.AudioContext = prevCtor;
+          win.window = prevWindow;
+        } else {
+          delete win.window;
+        }
+      }
+    });
+
+    it('uses overlap-aware voice budgeting so immediate SFX bursts never steal future lookahead music notes or sustained pads first', () => {
+      const mockCtx = makeMockAudioContext(44100) as unknown as AudioContext & { currentTime: number };
+      mockCtx.currentTime = 2.0;
+      const restore = chip.useContext(mockCtx);
+      try {
+        const padPatch = instrumentsMod.getActiveInstrumentPatch('junoPad');
+        const pluckPatch = instrumentsMod.getActiveInstrumentPatch('kalimba');
+
+        // Schedule 4 sustained pads right now + 12 future lookahead music notes across [2.25..2.85]
+        for (let i = 0; i < 4; i++) {
+          chip.play(padPatch, { freq: 220 + i * 55, at: 2.0, dur: 2.0, bus: 'music', soft: true });
+        }
+        for (let i = 0; i < 12; i++) {
+          chip.play(pluckPatch, { freq: 440 + i * 20, at: 2.25 + i * 0.05, dur: 0.15, bus: 'music' });
+        }
+
+        const internalVoices = () =>
+          (chip as unknown as { voices: { at: number; end: number; bus?: string }[] }).voices;
+        const futureMusicBefore = internalVoices().filter((v) => v.bus === 'music' && v.at >= 2.25).length;
+        expect(futureMusicBefore).toBe(12);
+
+        // Now blast 62 simultaneous short Tier B SFX at t = 2.02 (exceeding maxVoices=56 at t=2.02)
+        for (let i = 0; i < 62; i++) {
+          chip.play(pluckPatch, { freq: 500 + (i % 8) * 30, at: 2.02, dur: 0.12, bus: 'sfx', tier: 'B' });
+        }
+
+        // All 12 future lookahead music notes remain untouched (zero future notes stolen!)
+        const futureMusicAfter = internalVoices().filter((v) => v.bus === 'music' && v.at >= 2.25).length;
+        expect(futureMusicAfter).toBe(12);
+        // Sustained music pads (dur > 0.85) are protected behind short voices when stealing
+        const padsRemaining = internalVoices().filter((v) => v.bus === 'music' && v.end - v.at > 0.85).length;
+        expect(padsRemaining).toBe(4);
+      } finally {
+        restore();
+      }
+    });
+
+    it('uses cancelAndHoldAtTime smoothly on sidechainPump & coalesces shallower combat ducks inside an active deeper duck', () => {
+      const mockCtx = makeMockAudioContext(44100) as unknown as AudioContext & { currentTime: number };
+      mockCtx.currentTime = 3.0;
+      const origCreateGain = mockCtx.createGain as jest.Mock;
+      const holdCalls: number[] = [];
+      mockCtx.createGain = jest.fn(() => {
+        const g = origCreateGain();
+        g.gain.cancelAndHoldAtTime = jest.fn((t: number) => {
+          holdCalls.push(t);
+        });
+        return g;
+      });
+      const restore = chip.useContext(mockCtx);
+      try {
+        // First sidechain pump primes cleanly with setValueAtTime(1, preAt), second relies on cancelAndHoldAtTime
+        const scBus = (chip as unknown as { sidechainBus: { gain: { setValueAtTime: jest.Mock } } }).sidechainBus;
+        chip.sidechainPump(3.1, 0.5, 0.18);
+        expect(scBus.gain.setValueAtTime).toHaveBeenCalledTimes(1);
+        chip.sidechainPump(3.6, 0.5, 0.18);
+        expect(scBus.gain.setValueAtTime).toHaveBeenCalledTimes(1);
+        expect(holdCalls.length).toBeGreaterThanOrEqual(2);
+
+        // Deep Tier S duck at t=3.20 followed immediately by shallower Tier A duck at t=3.24 -> shallower duck coalesced!
+        const duckGain = (chip as unknown as { duckGain: { gain: { setTargetAtTime: jest.Mock } } }).duckGain;
+        duckGain.gain.setTargetAtTime.mockClear();
+        chip.duck(0.6, 3.2, 0.5);
+        expect(duckGain.gain.setTargetAtTime).toHaveBeenCalledTimes(2);
+        chip.duck(0.22, 3.24, 0.3);
+        expect(duckGain.gain.setTargetAtTime).toHaveBeenCalledTimes(2);
+        // Stronger duck later or after window still applies cleanly
+        chip.duck(0.4, 4.0, 0.4);
+        expect(duckGain.gain.setTargetAtTime).toHaveBeenCalledTimes(4);
+      } finally {
+        restore();
+      }
+    });
+
+    it('buffers >= 0.5s combat lookahead, restores a catch-up pad after skipping s16===0, caches getActiveArrangement(), and avoids filter spam on steady ticks', () => {
+      // 1. WeakMap-cached getActiveArrangement returns identical object reference across steps
+      const arr1 = getActiveArrangement('meadow');
+      const arr2 = getActiveArrangement('meadow');
+      expect(arr1).toBe(arr2);
+
+      // 2. Combat lookahead >= 0.5s + catch-up pad when stall skips across a bar boundary
+      AudioConfigStore.setActiveSong('cloudline-drift');
+      const mockCtx = makeMockAudioContext(44100) as unknown as AudioContext & { currentTime: number };
+      mockCtx.currentTime = 1.0;
+      const restore = chip.useContext(mockCtx);
+      const filterSpy = jest.spyOn(chip, 'setMusicFilter');
+      const catchupSpy = jest.spyOn(
+        (band as unknown as { synthwave: SynthwaveConductor }).synthwave,
+        'playCatchupPad'
+      );
+      try {
+        band.stop();
+        const combatMood = makeMood({ battlePhase: 'battle', arrangement: 'meadow', combo: 2, foeHp: 0.7 });
+        band.enterFight(combatMood);
+        const internal = band as unknown as {
+          step: number;
+          nextTime: number;
+          stepDur: () => number;
+          schedule: () => void;
+        };
+        expect(internal.nextTime - mockCtx.currentTime).toBeGreaterThanOrEqual(0.5);
+
+        // Steady 250ms TICK mood updates with tiny filter drift should NOT spam chip.setMusicFilter
+        filterSpy.mockClear();
+        for (let i = 0; i < 8; i++) {
+          band.setMood({ ...combatMood, timeLeft: 0.85 - i * 0.005 });
+        }
+        expect(filterSpy.mock.calls.length).toBeLessThanOrEqual(1);
+
+        // Simulate a main-thread stall that skips cleanly past the next bar's s16 === 0 downbeat
+        const sd = internal.stepDur();
+        const stepsToNextBarMid = (16 - (internal.step % 16)) + 5;
+        mockCtx.currentTime = internal.nextTime + stepsToNextBarMid * sd;
+        catchupSpy.mockClear();
+        internal.schedule();
+        expect(catchupSpy).toHaveBeenCalledTimes(1);
+      } finally {
+        band.stop();
+        filterSpy.mockRestore();
+        catchupSpy.mockRestore();
         restore();
       }
     });

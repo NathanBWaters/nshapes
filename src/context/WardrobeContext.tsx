@@ -45,6 +45,16 @@ export interface WardrobeContextValue {
   loadouts: CharacterWardrobeMap;
   /** Set of all unlocked wardrobe asset keys (always includes starter pack) */
   unlockedAssets: ReadonlySet<WardrobeAssetKey>;
+  /** Set of newly unlocked non-starter asset keys not yet inspected/equipped in Style Store */
+  unseenAssets: ReadonlySet<WardrobeAssetKey>;
+  /** Number of newly unlocked unseen wardrobe assets */
+  unseenCount: number;
+  /** True when an unlocked wardrobe asset key still has an active NEW badge */
+  isAssetNew: (key: WardrobeAssetKey) => boolean;
+  /** Clear the NEW badge for a single wardrobe asset key */
+  markAssetSeen: (key: WardrobeAssetKey) => void;
+  /** Clear the NEW badge for multiple wardrobe asset keys */
+  markAssetsSeen: (keys: readonly WardrobeAssetKey[]) => void;
   /** True when a wardrobe asset key is unlocked */
   isAssetUnlocked: (key: WardrobeAssetKey) => boolean;
   /** True when a wearable cosmetic ID is unlocked */
@@ -116,9 +126,16 @@ export interface WardrobeContextValue {
 
 const EMPTY_LOADOUT = createEmptyLoadout();
 
+const EMPTY_UNSEEN_SET: ReadonlySet<WardrobeAssetKey> = new Set();
+
 const FALLBACK_CONTEXT: WardrobeContextValue = {
   loadouts: createDefaultWardrobeMap(),
   unlockedAssets: STARTER_WARDROBE_ASSET_SET as ReadonlySet<WardrobeAssetKey>,
+  unseenAssets: EMPTY_UNSEEN_SET,
+  unseenCount: 0,
+  isAssetNew: (key) => WardrobeStorage.isAssetNew(key),
+  markAssetSeen: (key) => WardrobeStorage.markAssetSeen(key),
+  markAssetsSeen: (keys) => WardrobeStorage.markAssetsSeen(keys),
   isAssetUnlocked: (key) => WardrobeStorage.isAssetUnlocked(key),
   isCosmeticUnlocked: (id) => WardrobeStorage.isCosmeticUnlocked(id),
   isEyeStyleUnlocked: (eye) => WardrobeStorage.isEyeStyleUnlocked(eye),
@@ -180,6 +197,9 @@ export const WardrobeProvider: React.FC<WardrobeProviderProps> = ({
   const [unlockedAssets, setUnlockedAssets] = useState<ReadonlySet<WardrobeAssetKey>>(() =>
     WardrobeStorage.getUnlockedAssets()
   );
+  const [unseenAssets, setUnseenAssets] = useState<ReadonlySet<WardrobeAssetKey>>(() =>
+    WardrobeStorage.getUnseenAssets()
+  );
   const [isStoreOpen, setIsStoreOpen] = useState(false);
   const [storeCharacter, setStoreCharacterState] = useState<RigCharacterId>('orange_tabby');
 
@@ -190,10 +210,27 @@ export const WardrobeProvider: React.FC<WardrobeProviderProps> = ({
     const unsubUnlocks = WardrobeStorage.subscribeUnlocks((next) => {
       setUnlockedAssets(next);
     });
+    const unsubUnseen = WardrobeStorage.subscribeUnseen((next) => {
+      setUnseenAssets(next);
+    });
     return () => {
       unsubLoadouts();
       unsubUnlocks();
+      unsubUnseen();
     };
+  }, []);
+
+  const isAssetNew = useCallback(
+    (key: WardrobeAssetKey): boolean => unseenAssets.has(key),
+    [unseenAssets]
+  );
+
+  const markAssetSeen = useCallback((key: WardrobeAssetKey) => {
+    WardrobeStorage.markAssetSeen(key);
+  }, []);
+
+  const markAssetsSeen = useCallback((keys: readonly WardrobeAssetKey[]) => {
+    WardrobeStorage.markAssetsSeen(keys);
   }, []);
 
   const isAssetUnlocked = useCallback(
@@ -353,6 +390,11 @@ export const WardrobeProvider: React.FC<WardrobeProviderProps> = ({
     () => ({
       loadouts,
       unlockedAssets,
+      unseenAssets,
+      unseenCount: unseenAssets.size,
+      isAssetNew,
+      markAssetSeen,
+      markAssetsSeen,
       isAssetUnlocked,
       isCosmeticUnlocked,
       isEyeStyleUnlocked,
@@ -378,6 +420,10 @@ export const WardrobeProvider: React.FC<WardrobeProviderProps> = ({
     [
       loadouts,
       unlockedAssets,
+      unseenAssets,
+      isAssetNew,
+      markAssetSeen,
+      markAssetsSeen,
       isAssetUnlocked,
       isCosmeticUnlocked,
       isEyeStyleUnlocked,

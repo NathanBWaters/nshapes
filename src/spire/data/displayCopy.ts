@@ -16,7 +16,7 @@ export const formatAscensionDescription = (level: number): string => {
   if (clamped === 10) return 'Start with 25 fewer Coins.';
   if (clamped === 13) return 'Elites and Bosses gain another +15% HP.';
   if (clamped === 20) {
-    return 'STARFALL APEX — final gauntlet (+12% Elite & Boss HP & faster Parries).';
+    return 'STARFALL APEX — final gauntlet (+15% Elite & Boss HP & faster Parries).';
   }
   return ASCENSION_DESCRIPTIONS[clamped] ?? ASCENSION_DESCRIPTIONS[0];
 };
@@ -32,14 +32,14 @@ const EVENT_COPY_OVERRIDES: Readonly<Record<string, EventCopyOverride>> = {
       'Sparks leap off an abandoned star-iron anvil. One hammer blow could supercharge a weapon—if you endure the recoil.',
     options: {
       salvage: {
-        detail: 'Gain +2 base damage on every Set.',
+        detail: 'Gain +2 base damage on every match.',
       },
     },
   },
   wandering_alchemist: {
     options: {
       elixir: {
-        detail: 'Lose 1 ♥ → Draft a Level 2 weapon & gain +2 base damage on every Set.',
+        detail: 'Lose 1 ♥ → Draft a Level 2 weapon & gain +2 base damage on every match.',
       },
       catalyst: {
         detail: '+5s Evolution duration across the climb.',
@@ -63,7 +63,7 @@ const EVENT_COPY_OVERRIDES: Readonly<Record<string, EventCopyOverride>> = {
   bounty_camp: {
     options: {
       spar: {
-        detail: '+4 base damage on every Set.',
+        detail: '+4 base damage on every match.',
       },
     },
   },
@@ -72,7 +72,7 @@ const EVENT_COPY_OVERRIDES: Readonly<Record<string, EventCopyOverride>> = {
       'Beams of orange, blue, and pink light split through a towering crystal obelisk, echoing with the rhythm of Shading Surge.',
     options: {
       prism_shard: {
-        detail: 'Gain +4 base damage on every Set & +3s Evolution duration.',
+        detail: 'Gain +4 base damage on every match & +3s Evolution duration.',
       },
     },
   },
@@ -86,7 +86,7 @@ const EVENT_COPY_OVERRIDES: Readonly<Record<string, EventCopyOverride>> = {
   echoing_cavern: {
     options: {
       strike: {
-        detail: 'Gain +2 base damage on every Set.',
+        detail: 'Gain +2 base damage on every match.',
       },
     },
   },
@@ -120,11 +120,13 @@ export const formatSpireEventOutcomeText = (
   let text = rawText;
   switch (eventId) {
     case 'cursed_anvil':
-      text = text.replace('+1 flat damage on every Set!', '+2 base damage on every Set!');
+      text = text
+        .replace('+1 flat damage on every match!', '+2 base damage on every match!')
+        .replace('+1 flat damage on every Set!', '+2 base damage on every match!');
       break;
     case 'wandering_alchemist':
       text = text
-        .replace('+2 Heavy Hitter base damage', '+2 base damage on every Set')
+        .replace('+2 Heavy Hitter base damage', '+2 base damage on every match')
         .replace('+5s evolution duration!', 'Weapon Evolutions last +5s longer!');
       break;
     case 'gamblers_dice':
@@ -134,15 +136,19 @@ export const formatSpireEventOutcomeText = (
       text = text.replace('+6s evolution duration!', 'Weapon Evolutions last +6s longer!');
       break;
     case 'bounty_camp':
-      text = text.replace('+2 flat damage on every Set.', '+4 base damage on every Set.');
+      text = text
+        .replace('+2 flat damage on every match.', '+4 base damage on every match.')
+        .replace('+2 flat damage on every Set.', '+4 base damage on every match.');
       break;
     case 'shady_peddler':
       text = text.replace('rare gold coins', 'rare Coins');
       break;
     case 'prism_obelisk':
       text = text
-        .replace('+2 flat Set damage instead!', '+4 base damage on every Set instead!')
-        .replace('+2 flat Set damage & +3s evolution duration.', '+4 base damage on every Set & +3s Evolution duration.');
+        .replace('+2 flat match damage instead!', '+4 base damage on every match instead!')
+        .replace('+2 flat Set damage instead!', '+4 base damage on every match instead!')
+        .replace('+2 flat match damage & +3s evolution duration.', '+4 base damage on every match & +3s Evolution duration.')
+        .replace('+2 flat Set damage & +3s evolution duration.', '+4 base damage on every match & +3s Evolution duration.');
       break;
     case 'starlight_forge':
       text = text.replace(
@@ -151,7 +157,9 @@ export const formatSpireEventOutcomeText = (
       );
       break;
     case 'echoing_cavern':
-      text = text.replace('+1 flat damage on every Set.', '+2 base damage on every Set.');
+      text = text
+        .replace('+1 flat damage on every match.', '+2 base damage on every match.')
+        .replace('+1 flat damage on every Set.', '+2 base damage on every match.');
       break;
     default:
       break;

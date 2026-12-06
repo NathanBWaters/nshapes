@@ -183,15 +183,20 @@ class BiomeAmbience {
       this.active.kind === kind &&
       this.active.hasCrackle === Boolean(prof.crackle)
     ) {
-      // Update live AudioParams smoothly without tearing down the looping bed
-      this.active.filter.type = prof.filterType;
-      this.active.filter.frequency.value = prof.filterHz;
-      this.active.filter.Q.value = prof.filterQ;
-      this.active.outGain.gain.value = prof.gain;
-      this.active.lfo.frequency.value = prof.lfoHz;
-      this.active.lfoDepth.gain.value = prof.gain * prof.lfoDepth;
-      if (this.active.crackleFilter) this.active.crackleFilter.frequency.value = prof.crackleHz;
-      if (this.active.crackleGain) this.active.crackleGain.gain.value = prof.crackleGain;
+      // Update live AudioParams only when changed to avoid biquad filter resets on repeated gesture syncs
+      if (this.active.filter.type !== prof.filterType) this.active.filter.type = prof.filterType;
+      if (this.active.filter.frequency.value !== prof.filterHz) this.active.filter.frequency.value = prof.filterHz;
+      if (this.active.filter.Q.value !== prof.filterQ) this.active.filter.Q.value = prof.filterQ;
+      if (this.active.outGain.gain.value !== prof.gain) this.active.outGain.gain.value = prof.gain;
+      if (this.active.lfo.frequency.value !== prof.lfoHz) this.active.lfo.frequency.value = prof.lfoHz;
+      const targetLfoDepth = prof.gain * prof.lfoDepth;
+      if (this.active.lfoDepth.gain.value !== targetLfoDepth) this.active.lfoDepth.gain.value = targetLfoDepth;
+      if (this.active.crackleFilter && this.active.crackleFilter.frequency.value !== prof.crackleHz) {
+        this.active.crackleFilter.frequency.value = prof.crackleHz;
+      }
+      if (this.active.crackleGain && this.active.crackleGain.gain.value !== prof.crackleGain) {
+        this.active.crackleGain.gain.value = prof.crackleGain;
+      }
       return;
     }
     this.teardown();

@@ -686,6 +686,158 @@ export const NECKWEAR: readonly CosmeticItemDef[] = [
       ]);
     },
   },
+
+  /* 7. RED CLOVER BOW (1-2 Red Clover / Prickle Meadow Neckwear) ----------- */
+  {
+    id: 'clover_leaf_collar',
+    name: 'Red Clover Bow',
+    slot: 'neck',
+    tagline: 'Lucky meadow clover blossom pinned to a stitched leafy collar.',
+    category: 'Critter Inspired',
+    icon: 'lorc/clover',
+    free: true,
+    physics: 'bouncy',
+    previewEmotion: 'heal_bliss',
+    defaultColors: {
+      primary: '#C2564A', // Warm Red Clover crimson petals
+      secondary: '#5F8F5C', // Meadow sage leaf collar & sprigs
+      accent: '#EFC959', // Sunlit honey pollen center
+      stroke: INK,
+    },
+    swatches: [
+      {
+        id: 'red_clover',
+        name: 'Red Clover',
+        colors: { primary: '#C2564A', secondary: '#5F8F5C', accent: '#EFC959', stroke: INK },
+      },
+      {
+        id: 'lucky_emerald',
+        name: 'Four-Leaf Mint',
+        colors: { primary: '#5E9664', secondary: '#3E6B47', accent: '#F4DF8E', stroke: INK },
+      },
+      {
+        id: 'buttercup_bloom',
+        name: 'Honey Buttercup',
+        colors: { primary: '#E4B54A', secondary: '#6A925F', accent: '#FFFBF2', stroke: INK },
+      },
+      {
+        id: 'plum_meadow',
+        name: 'Heather Plum',
+        colors: { primary: '#8F6396', secondary: '#5C8266', accent: '#F2DC92', stroke: INK },
+      },
+    ],
+    renderFront: (sockets, colors) => {
+      const ink = colors.stroke ?? INK;
+      return neckGroup(sockets, [
+        castShadow('M -15.0 1.4 Q 0 6.8 15.0 1.4 Q 0 4.8 -15.0 1.4 Z', 0.18),
+        // Fitted meadow ribbon collar hugging neck seam
+        {
+          kind: 'path',
+          d: 'M -15.8 -1.8 C -8.6 1.8, 8.6 1.8, 15.8 -1.8 L 15.0 1.6 C 8.0 5.0, -8.0 5.0, -15.0 1.6 Z',
+          gradient: makeTone(colors.secondary, 0.18, 0.2),
+          stroke: ink,
+          strokeWidth: 2.0,
+        },
+        // Two tiny fluttering meadow leaf sprigs flanking the clover blossom
+        {
+          kind: 'path',
+          d: 'M -4.2 3.2 C -9.6 2.8, -12.4 5.8, -9.8 8.4 C -7.0 8.6, -4.6 6.2, -4.2 3.2 Z',
+          gradient: makeTone(colors.secondary, 0.2, 0.18),
+          stroke: ink,
+          strokeWidth: 1.7,
+        },
+        {
+          kind: 'path',
+          d: 'M 4.2 3.2 C 9.6 2.8, 12.4 5.8, 9.8 8.4 C 7.0 8.6, 4.6 6.2, 4.2 3.2 Z',
+          gradient: makeTone(colors.secondary, 0.2, 0.18),
+          stroke: ink,
+          strokeWidth: 1.7,
+        },
+        // Four plump symmetrical Red Clover blossom petals centered under chin!
+        { kind: 'ellipse', cx: -3.2, cy: 2.0, rx: 3.5, ry: 2.6, transform: 'rotate(-24 -3.2 2.0)', gradient: makeTone(colors.primary, 0.22, 0.18), stroke: ink, strokeWidth: 1.7 },
+        { kind: 'ellipse', cx: 3.2, cy: 2.0, rx: 3.5, ry: 2.6, transform: 'rotate(24 3.2 2.0)', gradient: makeTone(colors.primary, 0.22, 0.18), stroke: ink, strokeWidth: 1.7 },
+        { kind: 'ellipse', cx: -2.6, cy: 6.2, rx: 3.2, ry: 2.4, transform: 'rotate(28 -2.6 6.2)', gradient: makeTone(colors.primary, 0.14, 0.22), stroke: ink, strokeWidth: 1.7 },
+        { kind: 'ellipse', cx: 2.6, cy: 6.2, rx: 3.2, ry: 2.4, transform: 'rotate(-28 2.6 6.2)', gradient: makeTone(colors.primary, 0.14, 0.22), stroke: ink, strokeWidth: 1.7 },
+        // Gleaming golden clover center knot
+        { kind: 'circle', cx: 0, cy: 4.1, r: 2.1, radialGradient: makePlushOrb(colors.accent, 0.36, 0.18), stroke: ink, strokeWidth: 1.3 },
+      ]);
+    },
+  },
+
+  /* 8. PRICKLE KNIT SCARF (1-2 Prickle Hedgehog Inspired Neckwear) --------- */
+  {
+    id: 'prickle_quill_scarf',
+    name: 'Prickle Knit Scarf',
+    slot: 'neck',
+    tagline: 'Cozy chestnut-quill quilted scarf inspired by Prickle.',
+    category: 'Critter Inspired',
+    icon: 'caro-asercion/hedgehog',
+    free: true,
+    physics: 'flowing',
+    previewEmotion: 'confident',
+    defaultColors: {
+      primary: '#8B5E42', // Warm hedgehog chestnut wool
+      secondary: '#F5EBDC', // Cream speckled quill stitch tips
+      accent: '#C96A52', // Red clover yarn pin
+      stroke: INK,
+    },
+    swatches: [
+      {
+        id: 'chestnut_quill',
+        name: 'Chestnut Quill',
+        colors: { primary: '#8B5E42', secondary: '#F5EBDC', accent: '#C96A52', stroke: INK },
+      },
+      {
+        id: 'silver_hedge',
+        name: 'Silver Hedge',
+        colors: { primary: '#6F7784', secondary: '#F5EFE6', accent: '#E9C358', stroke: INK },
+      },
+      {
+        id: 'pine_bristle',
+        name: 'Pine Bristle',
+        colors: { primary: '#4E7A61', secondary: '#F6EEDB', accent: '#DF8B4E', stroke: INK },
+      },
+      {
+        id: 'autumn_rust',
+        name: 'Autumn Rust',
+        colors: { primary: '#B35D43', secondary: '#FBF3E4', accent: '#75A27B', stroke: INK },
+      },
+    ],
+    renderFront: (sockets, colors) => {
+      const ink = colors.stroke ?? INK;
+      return neckGroup(sockets, [
+        castShadow('M -16.8 2.4 C -9.6 8.4, 9.6 8.4, 16.8 2.4 C 9.4 6.6, -9.4 6.6, -16.8 2.4 Z', 0.2),
+        // Playful hedgehog-quill spiky scalloped scarf wrap hugging neck cleanly!
+        {
+          kind: 'path',
+          d: 'M -17.6 -2.2 C -10.2 2.0, 10.2 2.0, 17.6 -2.2 L 18.2 2.2 L 13.8 5.8 L 10.2 3.8 L 6.4 7.4 L 2.8 4.8 L 0 8.2 L -2.8 4.8 L -6.4 7.4 L -10.2 3.8 L -13.8 5.8 L -18.2 2.2 Z',
+          gradient: makeTone(colors.primary, 0.16, 0.22),
+          stroke: ink,
+          strokeWidth: SW,
+        },
+        // Cute cream hedgehog-quill chevron stripe markings on each scalloped point
+        {
+          kind: 'path',
+          d: 'M -14.8 1.6 L -13.6 4.2 M -7.6 3.0 L -6.4 5.8 M 0 3.6 L 0 6.6 M 7.6 3.0 L 6.4 5.8 M 14.8 1.6 L 13.6 4.2',
+          fill: 'none',
+          stroke: colors.secondary,
+          strokeWidth: 1.7,
+          lineCap: 'round',
+          skipInSilhouette: true,
+        },
+        // Soft tucked cream pom-tassel accent on viewer's right cheek edge
+        {
+          kind: 'path',
+          d: 'M 10.6 2.8 L 15.8 3.6 L 14.4 10.6 L 9.2 9.6 Z',
+          gradient: makeTone(darken(colors.primary, 0.12), 0.12, 0.22),
+          stroke: ink,
+          strokeWidth: 1.9,
+        },
+        { kind: 'line', x1: 10.0, y1: 7.4, x2: 14.4, y2: 8.2, stroke: colors.secondary, strokeWidth: 1.6, skipInSilhouette: true },
+        { kind: 'circle', cx: 12.2, cy: 3.4, r: 1.8, radialGradient: makePlushOrb(colors.accent, 0.3, 0.2), stroke: ink, strokeWidth: 1.1 },
+      ]);
+    },
+  },
 ];
 
 export const NECKWEAR_BY_ID: Readonly<Record<string, CosmeticItemDef>> = Object.fromEntries(

@@ -59,6 +59,44 @@ import FightReplay from './FightReplay';
 import { resolveVictoryCallout } from '../victoryCallout';
 import { formatBattleShort, formatVsFoe } from '../battleLabels';
 
+const RETRY_NUDGE_STORAGE_KEY = 'nshapes:first_sub3_retry_nudge_seen';
+let retryNudgeSeenMem = false;
+
+const isRetryNudgeSeen = (): boolean => {
+  if (retryNudgeSeenMem) return true;
+  try {
+    if (typeof localStorage !== 'undefined' && localStorage.getItem(RETRY_NUDGE_STORAGE_KEY) === '1') {
+      retryNudgeSeenMem = true;
+      return true;
+    }
+  } catch {
+    // Ignore restricted storage environments
+  }
+  return false;
+};
+
+const markRetryNudgeSeen = (): void => {
+  retryNudgeSeenMem = true;
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(RETRY_NUDGE_STORAGE_KEY, '1');
+    }
+  } catch {
+    // Ignore restricted storage environments
+  }
+};
+
+export const resetRetryNudgeForTest = (): void => {
+  retryNudgeSeenMem = false;
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.removeItem(RETRY_NUDGE_STORAGE_KEY);
+    }
+  } catch {
+    // Ignore
+  }
+};
+
 interface Props {
   level: LevelDef;
   run: RunState;
@@ -71,6 +109,15 @@ interface Props {
   bestDpm?: number | null;
   /** False until the unlock reveal has played, so rewards stay secret */
   unlocksRevealed: boolean;
+  /** Called when the player interacts with Damage Breakdown / Detailed View / scrolling so tutorials/unlocks never yank them away */
+  onUserInspecting?: () => void;
+  /** Number of newly earned unlocks waiting to be opened on the player's own schedule */
+  pendingUnlocksCount?: number;
+  /** Open the pending unlocks modal when the player taps the non-intrusive Claim Rewards pill */
+  onOpenUnlocks?: () => void;
+  /** Optional campaign onboarding gates for Map & Camp footer buttons (default true) */
+  mapUnlocked?: boolean;
+  campUnlocked?: boolean;
   nextLevel: LevelDef | null;
   nextUnlocked: boolean;
   funRating?: FunRating | null;
@@ -101,6 +148,11 @@ const LevelResults: React.FC<Props> = ({
   startSave = null,
   bestDpm = null,
   unlocksRevealed,
+  onUserInspecting,
+  pendingUnlocksCount = 0,
+  onOpenUnlocks,
+  mapUnlocked = true,
+  campUnlocked = true,
   nextLevel,
   nextUnlocked,
   funRating = null,
@@ -201,8 +253,21 @@ const LevelResults: React.FC<Props> = ({
     return () => ts.forEach(clearTimeout);
   }, [stars]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const isFirstTimeNoGear = Boolean(level.rules.noGear) && (startSave?.stars[level.id] ?? 0) === 0;
   const totalCoins = result.starCoins + result.coinsBanked + result.bountyCoins;
-  const showBank = (result.save.coinsUnlocked || result.starCoins > 0) && totalCoins > 0;
+  // Strictly gate Coins vault on coinsUnlocked so Coins never appear before unlocked!
+  const showBank = Boolean(result.save.coinsUnlocked) && totalCoins > 0 && !isFirstTimeNoGear;
+  const showHeroScoreStrip = !isFirstTimeNoGear;
+  const [showFirstSub3RetryNudge, setShowFirstSub3RetryNudge] = useState(
+    () => won && !practice && stars > 0 && stars < 3 && !isRetryNudgeSeen()
+  );
+  const handleRetryPress = useCallback(() => {
+    if (showFirstSub3RetryNudge) {
+      markRetryNudgeSeen();
+      setShowFirstSub3RetryNudge(false);
+    }
+    onRetry();
+  }, [showFirstSub3RetryNudge, onRetry]);
   const coinsCount = showBank && !practice && !reduced;
   const rollAmount = coinRollAmount(totalCoins);
   const coinBreakdownText = useMemo(() => {
@@ -347,9 +412,14 @@ const LevelResults: React.FC<Props> = ({
   }, [result.save, practice, run.weapons]);
 
   const showNumbers = shouldShowDamageNumbers(level, result.save);
+  const hasAnyEvoUnlocked =
+    (result.save.unlockedWeaponEvolutions?.length ?? 0) > 0 ||
+    run.evolutionsTriggered > 0 ||
+    run.weaponEvolutions.length > 0;
   const peakBase = Math.round(run.fightMetrics?.maxBaseDamage ?? 0);
   const damageStory = useMemo(() => buildDamageStory(run), [run]);
   const showDamageStory =
+    !isFirstTimeNoGear &&
     damageStory.totalDamage > 0 &&
     (showNumbers || practice || run.weapons.length > 0 || damageStory.sources.length >= 2);
   const storyStartDelayMs = revealedAtStart.current
@@ -451,14 +521,30 @@ const LevelResults: React.FC<Props> = ({
           <Icon name="lorc/crossed-swords" size={20} color={INK} />
         </TouchableOpacity>
       ) : (
-        <Btn testID="results-retry" label={practice ? 'Practice again' : won ? 'Play again' : 'Try again'} onPress={onRetry} />
+        <Btn testID="results-retry" label={practice ? 'Practice again' : won ? 'Play again' : 'Try again'} onPress={handleRetryPress} />
       )}
       <View style={st.footerRow}>
         {canGoOn && (
-          <Btn testID="results-retry" small label={stars >= 3 ? 'Replay' : 'Retry'} variant="secondary" onPress={onRetry} style={{ flex: 1 }} />
+          <Btn
+            testID="results-retry"
+            small
+            label={stars >= 3 ? 'Replay' : 'Try Again'}
+            variant="secondary"
+            icon="lorc/cycle"
+            onPress={handleRetryPress}
+            style={
+              stars > 0 && stars < 3
+                ? { flex: 1, ...st.retrySub3Highlight }
+                : { flex: 1 }
+            }
+          />
         )}
-        <Btn testID="results-map" small label="Map" variant="secondary" icon="lorc/field" onPress={onMap} style={{ flex: 1 }} />
-        <Btn testID="results-camp" small label="Camp" variant="secondary" icon="lorc/campfire" onPress={() => onCamp()} style={{ flex: 1 }} />
+        {mapUnlocked && (
+          <Btn testID="results-map" small label="Map" variant="secondary" icon="lorc/field" onPress={onMap} style={{ flex: 1 }} />
+        )}
+        {campUnlocked && (
+          <Btn testID="results-camp" small label="Camp" variant="secondary" icon="lorc/campfire" onPress={() => onCamp()} style={{ flex: 1 }} />
+        )}
       </View>
     </>
   );
@@ -469,6 +555,7 @@ const LevelResults: React.FC<Props> = ({
       cardMaxWidth={440}
       reduced={reduced}
       stampStars={won && !practice ? stars : 0}
+      onScrollBeginDrag={onUserInspecting}
       footer={footerNode}
       footerTestID="results-actions"
       afterCard={
@@ -551,31 +638,33 @@ const LevelResults: React.FC<Props> = ({
           </View>
         )}
 
-        {/* Beat 3: Competitive Score Strip (Damage / min · Time · Big Hit) + Share / Video / Leaderboard */}
-        <View style={st.heroScoreBlock} testID="results-hero-score">
-          <BattleResultsScoreStrip
-            tiles={scoreTiles}
-            delayStartMs={scoreRevealDelayMs}
-            reduced={reduced}
-          />
-
-          {!practice && (
-            <BattleResultsSocialBar
-              onShare={handleShareRun}
-              onSaveVideo={handleSaveVideo}
-              videoLabel={canCaptureVideo ? 'Save Clip' : 'Highlight Reel'}
-              onOpenLeaderboard={onOpenLeaderboard}
-              leaderboardLabel={socialResult?.ranks.friends.dpm ? `Friends #${socialResult.ranks.friends.dpm}` : 'Leaderboard'}
-              shareNote={shareNote}
-              testIDs={{
-                share: 'results-share-btn',
-                video: 'results-save-video-btn',
-                leaderboard: 'results-leaderboard-btn',
-                shareNote: 'results-share-note',
-              }}
+        {/* Beat 3: Competitive Score Strip (Damage / min · Time · Big Hit) + Share / Video / Leaderboard (hidden on 1-1 intro) */}
+        {showHeroScoreStrip && (
+          <View style={st.heroScoreBlock} testID="results-hero-score">
+            <BattleResultsScoreStrip
+              tiles={scoreTiles}
+              delayStartMs={scoreRevealDelayMs}
+              reduced={reduced}
             />
-          )}
-        </View>
+
+            {!practice && (
+              <BattleResultsSocialBar
+                onShare={handleShareRun}
+                onSaveVideo={handleSaveVideo}
+                videoLabel={canCaptureVideo ? 'Save Clip' : 'Highlight Reel'}
+                onOpenLeaderboard={onOpenLeaderboard}
+                leaderboardLabel={socialResult?.ranks.friends.dpm ? `Friends #${socialResult.ranks.friends.dpm}` : 'Leaderboard'}
+                shareNote={shareNote}
+                testIDs={{
+                  share: 'results-share-btn',
+                  video: 'results-save-video-btn',
+                  leaderboard: 'results-leaderboard-btn',
+                  shareNote: 'results-share-note',
+                }}
+              />
+            )}
+          </View>
+        )}
       </BattleResultsHeroBand>
 
       <View style={BATTLE_RESULTS_BODY_STYLE}>
@@ -637,11 +726,83 @@ const LevelResults: React.FC<Props> = ({
             />
           )}
 
+          {/* Non-intrusive Claim Rewards pill when unlock auto-open was paused so the player can inspect recap in peace */}
+          {pendingUnlocksCount > 0 && onOpenUnlocks && (
+            <TouchableOpacity
+              testID="results-claim-rewards"
+              onPress={() => {
+                sfx('confirm');
+                onOpenUnlocks();
+              }}
+              style={st.claimRewardsBanner}
+              activeOpacity={0.85}
+              accessibilityRole="button"
+              accessibilityLabel={`Open ${pendingUnlocksCount} new ${pendingUnlocksCount === 1 ? 'reward' : 'rewards'}`}
+            >
+              <Icon name="delapouite/party-popper" size={18} color={INK} />
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text style={st.claimRewardsTitle} numberOfLines={1}>
+                  {pendingUnlocksCount} NEW {pendingUnlocksCount === 1 ? 'REWARD' : 'REWARDS'} READY!
+                </Text>
+                <Text style={st.claimRewardsSub} numberOfLines={1}>
+                  Tap whenever you’re ready to open — take your time reading your recap!
+                </Text>
+              </View>
+              <View style={st.claimRewardsBtn}>
+                <Text style={st.claimRewardsBtnText}>Open</Text>
+              </View>
+            </TouchableOpacity>
+          )}
+
           {!practice && (
             <BattleOutcomeChecklist
               rows={starBreakdownRows}
               reduced={reduced}
               testID="results-star-breakdown"
+            />
+          )}
+
+          {/* First-time <3-star friendly Retry nudge so new players immediately know retries are free */}
+          {showFirstSub3RetryNudge && (
+            <View style={st.retryNudgeCard} testID="results-retry-nudge">
+              <View style={st.retryNudgeTop}>
+                <Icon name="lorc/flat-star" size={18} color="#D97706" />
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <Text style={st.retryNudgeTitle}>Want all 3 Stars? You can retry anytime!</Text>
+                  <Text style={st.retryNudgeBody}>
+                    Retries are free and your best stars are always kept. Try again to grab the missing goal!
+                  </Text>
+                </View>
+              </View>
+              <TouchableOpacity
+                testID="results-retry-nudge-btn"
+                onPress={() => {
+                  sfx('confirm');
+                  handleRetryPress();
+                }}
+                style={st.retryNudgeCta}
+                activeOpacity={0.85}
+                accessibilityRole="button"
+                accessibilityLabel="Try again for 3 stars"
+              >
+                <Icon name="lorc/cycle" size={14} color={INK} noShadow />
+                <Text style={st.retryNudgeCtaText}>Try Again for 3 ★</Text>
+              </TouchableOpacity>
+            </View>
+          )}
+
+          {/* Prominent Damage Breakdown graph — expanded by default right below Star Breakdown */}
+          {showDamageStory && (
+            <BattleDamageStory
+              story={damageStory}
+              weaponBuilds={run.weaponBuilds}
+              equippedEvolutions={run.equippedEvolutions}
+              unlockedEvolutionIds={result.save.unlockedWeaponEvolutions}
+              defaultExpanded
+              startDelayMs={storyStartDelayMs}
+              active
+              reduced={reduced}
+              onInteract={onUserInspecting}
             />
           )}
 
@@ -717,7 +878,7 @@ const LevelResults: React.FC<Props> = ({
           ))}
 
           {/* Compact Secondary Combat Stats Row (non-duplicated with Hero Score Strip) */}
-          {(showNumbers || practice || run.evolutionsTriggered > 0 || run.weaponEvolutions.length > 0) && (
+          {(showNumbers || practice || (hasAnyEvoUnlocked && run.evolutionsTriggered > 0)) && (
             <BattleStatsRow>
               {showNumbers && <BattleStatTile testID="results-total-damage" icon="lorc/crossed-swords" label="Total dmg" value={`${run.totalDamage}`} />}
               {(showNumbers || practice) && <BattleStatTile testID="results-sets" icon="lorc/checked-shield" label="Matches" value={`${run.matches}`} />}
@@ -726,9 +887,9 @@ const LevelResults: React.FC<Props> = ({
                 <BattleStatTile testID="results-peak-base" icon="lorc/fist" label="Base hit" value={`${peakBase}`} hot={peakBase >= 20} />
               )}
               {practice && run.matches > 0 && (
-                <BattleStatTile testID="results-per-set" icon="lorc/target-dummy" label="Per Set" value={`${Math.round(run.totalDamage / run.matches)}`} />
+                <BattleStatTile testID="results-per-set" icon="lorc/target-dummy" label="Per Match" value={`${Math.round(run.totalDamage / run.matches)}`} />
               )}
-              {(run.evolutionsTriggered > 0 || run.weaponEvolutions.length > 0) && (
+              {hasAnyEvoUnlocked && (run.evolutionsTriggered > 0 || run.weaponEvolutions.length > 0) && (
                 <BattleStatTile
                   testID="results-evolutions"
                   icon="lorc/crystal-shine"
@@ -738,18 +899,6 @@ const LevelResults: React.FC<Props> = ({
                 />
               )}
             </BattleStatsRow>
-          )}
-
-          {showDamageStory && (
-            <BattleDamageStory
-              story={damageStory}
-              weaponBuilds={run.weaponBuilds}
-              equippedEvolutions={run.equippedEvolutions}
-              unlockedEvolutionIds={result.save.unlockedWeaponEvolutions}
-              startDelayMs={storyStartDelayMs}
-              active={unlocksRevealed}
-              reduced={reduced}
-            />
           )}
 
           {result.completedBounties.length > 0 && (
@@ -871,11 +1020,15 @@ const LevelResults: React.FC<Props> = ({
           {run.log.length > 1 && (practice || mainIndexOf(level) >= mainIndexOf(getLevel('1-4'))) && (
             <Btn
               testID="results-replay"
-              label="What happened? See the fight"
+              label="Detailed Game View"
               variant="secondary"
               icon="lorc/magnifying-glass"
               small
-              onPress={() => { onReplayOpened?.(); setReplayOpen(true); }}
+              onPress={() => {
+                onUserInspecting?.();
+                onReplayOpened?.();
+                setReplayOpen(true);
+              }}
               style={{ alignSelf: 'stretch' }}
             />
           )}
@@ -894,6 +1047,93 @@ const st = StyleSheet.create({
   breakdownStars: { fontSize: 13, fontWeight: '900', letterSpacing: 1 },
   breakdownStarsOn: { color: '#E0A800' },
   breakdownStarsOff: { color: '#B8B0A4' },
+  retrySub3Highlight: {
+    backgroundColor: '#FEF3C7',
+    borderColor: '#D97706',
+  },
+  retryNudgeCard: {
+    alignSelf: 'stretch',
+    backgroundColor: '#FFFBEB',
+    borderRadius: 11,
+    borderWidth: 2,
+    borderBottomWidth: 4,
+    borderColor: '#D97706',
+    paddingHorizontal: 11,
+    paddingVertical: 10,
+    gap: 8,
+  },
+  retryNudgeTop: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
+  },
+  retryNudgeTitle: {
+    fontSize: 13,
+    fontWeight: '900',
+    color: INK,
+  },
+  retryNudgeBody: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: '#78350F',
+    lineHeight: 16,
+    marginTop: 2,
+  },
+  retryNudgeCta: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    backgroundColor: COLORS.actionYellow,
+    borderRadius: 8,
+    borderWidth: 2,
+    borderBottomWidth: 3,
+    borderColor: INK,
+    paddingVertical: 7,
+    paddingHorizontal: 12,
+  },
+  retryNudgeCtaText: {
+    fontSize: 12.5,
+    fontWeight: '900',
+    color: INK,
+    letterSpacing: 0.4,
+  },
+  claimRewardsBanner: {
+    alignSelf: 'stretch',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: COLORS.actionYellow,
+    borderRadius: 10,
+    borderWidth: 2,
+    borderBottomWidth: 4,
+    borderColor: INK,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+  },
+  claimRewardsTitle: {
+    fontWeight: '900',
+    fontSize: 12,
+    letterSpacing: 0.6,
+    color: INK,
+  },
+  claimRewardsSub: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: INK,
+    opacity: 0.84,
+  },
+  claimRewardsBtn: {
+    backgroundColor: COLORS.deepOnyx,
+    borderRadius: 7,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+  },
+  claimRewardsBtnText: {
+    color: COLORS.actionYellow,
+    fontSize: 11.5,
+    fontWeight: '900',
+  },
   slotBanner: {
     alignSelf: 'stretch',
     flexDirection: 'row',

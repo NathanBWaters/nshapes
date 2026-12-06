@@ -120,16 +120,96 @@ export const differingAttributes = (cards: Card[], attrs: AttributeName[]): Attr
   return attrs.filter(a => new Set(cards.map(c => valueOf(c, a))).size === 3);
 };
 
+/** Canonical named match types surfaced across HUD, challenges, replays, and guides. */
+export type CanonicalMatchType = 'all_unique' | 'rainbow' | 'geo' | 'ascending';
+
+export const MATCH_TYPE_LABELS: Record<CanonicalMatchType, string> = {
+  all_unique: 'All Unique Match',
+  rainbow: 'Rainbow Match',
+  geo: 'Geo Match',
+  ascending: 'Ascending Match',
+};
+
 /**
- * A Rainbow: three cards that differ in every active attribute.
- * When Clarity Lens (`simplified`) unifies one or more traits, evaluate across
- * the remaining non-simplified active traits so Clarity enables Rainbows.
+ * Rainbow Match: three cards with all different colors (that's all!).
+ * Matches player intuition and powers Rainbow Strike, Rainbow Charm, and Catalyst Prism.
  */
-export const isRainbow = (
+export const isRainbowMatch = (
   cards: Card[],
-  attrs: AttributeName[],
+  attrs?: readonly AttributeName[],
   simplified?: readonly AttributeName[]
 ): boolean => {
-  const effective = simplified?.length ? attrs.filter(a => !simplified.includes(a)) : attrs;
+  if (cards.length !== 3) return false;
+  if (attrs && !attrs.includes('color')) return false;
+  if (simplified?.includes('color')) return false;
+  return countDifferentAttributes(cards, ['color']) === 1;
+};
+
+/**
+ * Canonical Rainbow helper (all different colors).
+ * Kept as `isRainbow` for backwards compatibility with callers across engine/bot/tests.
+ */
+export const isRainbow = isRainbowMatch;
+
+/**
+ * All Unique Match: three cards that differ in every active trait
+ * (all different colors & shapes on 2-trait boards; all different colors, shapes & numbers once numbers appear).
+ * When Clarity Lens (`simplified`) unifies one or more traits, evaluate across the remaining non-simplified active traits.
+ */
+export const isAllUniqueMatch = (
+  cards: Card[],
+  attrs: readonly AttributeName[],
+  simplified?: readonly AttributeName[]
+): boolean => {
+  const effective = simplified?.length ? attrs.filter(a => !simplified.includes(a)) : [...attrs];
   return cards.length === 3 && effective.length > 0 && countDifferentAttributes(cards, effective) === effective.length;
+};
+
+/** Geo Match: three cards with all different shapes. */
+export const isGeoMatch = (
+  cards: Card[],
+  attrs?: readonly AttributeName[],
+  simplified?: readonly AttributeName[]
+): boolean => {
+  if (cards.length !== 3) return false;
+  if (attrs && !attrs.includes('shape')) return false;
+  if (simplified?.includes('shape')) return false;
+  return countDifferentAttributes(cards, ['shape']) === 1;
+};
+
+/** Ascending Match: three cards with all different numbers (1-2-3). Only active when `'number'` is on the board. */
+export const isAscendingMatch = (
+  cards: Card[],
+  attrs: readonly AttributeName[],
+  simplified?: readonly AttributeName[]
+): boolean => {
+  if (cards.length !== 3) return false;
+  if (!attrs.includes('number') || simplified?.includes('number')) return false;
+  return countDifferentAttributes(cards, ['number']) === 1;
+};
+
+/** Every canonical match type earned by these three cards, ordered from most specific to single-trait. */
+export const matchTypesOf = (
+  cards: Card[],
+  attrs: readonly AttributeName[],
+  simplified?: readonly AttributeName[]
+): CanonicalMatchType[] => {
+  if (cards.length !== 3) return [];
+  const effective = simplified?.length ? attrs.filter(a => !simplified.includes(a)) : attrs;
+  const out: CanonicalMatchType[] = [];
+  if (effective.length >= 2 && isAllUniqueMatch(cards, attrs, simplified)) out.push('all_unique');
+  if (isRainbowMatch(cards, attrs, simplified)) out.push('rainbow');
+  if (isGeoMatch(cards, attrs, simplified)) out.push('geo');
+  if (isAscendingMatch(cards, attrs, simplified)) out.push('ascending');
+  return out;
+};
+
+/** Highest-priority canonical display name for a valid match, or null when all active traits are identical. */
+export const primaryMatchLabel = (
+  cards: Card[],
+  attrs: readonly AttributeName[],
+  simplified?: readonly AttributeName[]
+): string | null => {
+  const first = matchTypesOf(cards, attrs, simplified)[0];
+  return first ? MATCH_TYPE_LABELS[first] : null;
 };

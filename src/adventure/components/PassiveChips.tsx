@@ -141,10 +141,12 @@ export const HareBeatChip: React.FC<{
         ? st.passiveToneWarn
         : st.passiveToneLit;
   const pipColor =
-    zone === 'ON BEAT' ? '#059669' : zone === 'DRAG' ? '#DC2626' : '#D97706';
+    zone === 'ON BEAT' ? '#047857' : zone === 'DRAG' ? '#DC2626' : '#D97706';
   const textColor =
-    zone === 'ON BEAT' ? '#065F46' : zone === 'DRAG' ? '#991B1B' : INK;
-  const label = `${zone} · H${p.hareHarmony}/${maxStacks}`;
+    zone === 'ON BEAT' ? '#064E3B' : zone === 'DRAG' ? '#991B1B' : '#78350F';
+  const zoneLabel = zone === 'ON BEAT' ? 'ON BEAT!' : zone === 'RUSH' ? 'RUSHING' : 'DRAGGING';
+  const label = `${zoneLabel} · H${p.hareHarmony}/${maxStacks}`;
+  const needleLeftPct = Math.max(2, Math.min(98, Math.round(progress * 100)));
 
   return (
     <TouchableOpacity
@@ -152,28 +154,42 @@ export const HareBeatChip: React.FC<{
       onPress={guardPress ? NOOP : onPress}
       onLongPress={guardPress ? onPress : undefined}
       delayLongPress={250}
-      hitSlop={hitSlopFor(92, 24, noBottomBleed)}
+      hitSlop={hitSlopFor(160, 34, noBottomBleed)}
       disabled={!onPress}
       activeOpacity={guardPress ? 1 : 0.75}
       accessibilityRole={onPress ? 'button' : undefined}
       accessibilityState={{ expanded: true }}
       style={[st.stat, st.hareBeatChip, chipStyle]}
-      accessibilityLabel={`${def.name}: ${zone}, Harmony ${p.hareHarmony} of ${maxStacks}${p.hareFermataShield ? ', Fermata shield ready' : ''}`}
+      accessibilityLabel={`${def.name}: ${zoneLabel}, Harmony ${p.hareHarmony} of ${maxStacks}${p.hareFermataShield ? ', Fermata shield ready' : ''}`}
     >
       <Animated.View
         testID="run-hare-beat-pip"
         style={[st.hareBeatPip, { backgroundColor: pipColor }, beatPipStyle]}
       />
-      <Icon name={def.icon} size={13} color={textColor} />
+      <Icon name={def.icon} size={15} color={textColor} />
       <View style={st.hareBeatCol}>
-        <Text style={[st.statText, { fontSize: scaleText(11, textScale), color: textColor }]} numberOfLines={1}>
-          {label}
-        </Text>
-        <View style={st.harePocketTrack} pointerEvents="none">
+        <View style={st.hareBeatHeaderRow}>
+          <Text style={[st.hareBeatLabel, { fontSize: scaleText(11.5, textScale), color: textColor }]} numberOfLines={1}>
+            {label}
+          </Text>
+          {p.hareFermataShield && (
+            <Icon name="lorc/checked-shield" size={12} color="#0F766E" noShadow />
+          )}
+        </View>
+        <View testID="run-hare-beat-track" style={st.harePocketTrack} pointerEvents="none">
+          {/* Left amber RUSH zone + Center vivid green ON BEAT sweet spot + Right crimson DRAG zone */}
+          <View style={[st.hareRushZone, { width: `${pocketStartPct}%` }]} />
           <View
+            testID="run-hare-beat-pocket"
             style={[
               st.harePocketZone,
               { left: `${pocketStartPct}%`, width: `${pocketWidthPct}%` },
+            ]}
+          />
+          <View
+            style={[
+              st.hareDragZone,
+              { left: `${Math.min(100, pocketStartPct + pocketWidthPct)}%` },
             ]}
           />
           <View
@@ -182,11 +198,10 @@ export const HareBeatChip: React.FC<{
               { backgroundColor: pipColor, transform: [{ scaleX: progress }] },
             ]}
           />
+          {/* High-contrast playhead marker bar */}
+          <View style={[st.hareNeedle, { left: `${needleLeftPct}%` }]} />
         </View>
       </View>
-      {p.hareFermataShield && (
-        <Icon name="lorc/checked-shield" size={11} color="#0F766E" noShadow />
-      )}
     </TouchableOpacity>
   );
 };
@@ -422,17 +437,17 @@ export const PassiveChip: React.FC<{
       } else {
         const secs = (Math.max(0, p.viperChainMsLeft) / 1000).toFixed(1);
         if (step === 1) {
-          label = `SET 2 NOW! ${secs}s`;
+          label = `MATCH 2 NOW! ${secs}s`;
           lit = true;
           tone = 'danger';
         } else if (step === 2) {
           const m3 = Math.round((passiveTuningOf(run, 'viper.thirdStrikeMult') || 2.0) * 10) / 10;
-          label = `SET 3: ${m3}× · ${secs}s`;
+          label = `MATCH 3: ${m3}× · ${secs}s`;
           lit = true;
           tone = 'hot';
         } else {
           const m4 = Math.round((passiveTuningOf(run, 'viper.fourthStrikeMult') || 2.5) * 10) / 10;
-          label = `SET 4: ${m4}× · ${secs}s`;
+          label = `MATCH 4: ${m4}× · ${secs}s`;
           lit = true;
           tone = 'hot';
         }
@@ -565,11 +580,71 @@ const st = StyleSheet.create({
   passiveToneWarn: { backgroundColor: '#FEE2E2', borderColor: '#DC2626' },
   passiveToneDanger: { backgroundColor: COLORS.redSurface, borderColor: '#7F1D1D' },
   scalingToneLit: { backgroundColor: '#FFFBEB' },
-  hareBeatChip: { gap: 4, paddingHorizontal: 7, paddingVertical: 2 },
-  hareBeatPip: { width: 7, height: 7, borderRadius: 3.5, flexShrink: 0 },
-  hareBeatCol: { flexShrink: 1, minWidth: 0, gap: 1.5 },
-  harePocketTrack: { height: 3.5, borderRadius: 2, backgroundColor: 'rgba(18, 18, 18, 0.14)', overflow: 'hidden', position: 'relative' },
-  harePocketZone: { position: 'absolute', top: 0, bottom: 0, backgroundColor: 'rgba(5, 150, 105, 0.36)' },
-  harePocketFill: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, borderRadius: 2, transformOrigin: 'left center' },
+  hareBeatChip: {
+    gap: 6,
+    minHeight: 34,
+    minWidth: 162,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 12,
+    borderWidth: 2,
+    borderBottomWidth: 3,
+  },
+  hareBeatPip: { width: 9, height: 9, borderRadius: 4.5, borderWidth: 1, borderColor: INK, flexShrink: 0 },
+  hareBeatCol: { flex: 1, flexShrink: 1, minWidth: 112, gap: 3 },
+  hareBeatHeaderRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 4 },
+  hareBeatLabel: { flexShrink: 1, fontWeight: '900', letterSpacing: 0.35, fontVariant: ['tabular-nums'] },
+  harePocketTrack: {
+    height: 10,
+    borderRadius: 5,
+    borderWidth: 1.5,
+    borderColor: INK,
+    backgroundColor: '#F3F4F6',
+    overflow: 'hidden',
+    position: 'relative',
+  },
+  hareRushZone: {
+    position: 'absolute',
+    left: 0,
+    top: 0,
+    bottom: 0,
+    backgroundColor: 'rgba(245, 158, 11, 0.28)',
+  },
+  harePocketZone: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    backgroundColor: 'rgba(16, 185, 129, 0.48)',
+    borderLeftWidth: 2,
+    borderRightWidth: 2,
+    borderColor: '#065F46',
+  },
+  hareDragZone: {
+    position: 'absolute',
+    right: 0,
+    top: 0,
+    bottom: 0,
+    backgroundColor: 'rgba(220, 38, 38, 0.24)',
+  },
+  harePocketFill: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    top: 0,
+    bottom: 0,
+    opacity: 0.42,
+    transformOrigin: 'left center',
+  },
+  hareNeedle: {
+    position: 'absolute',
+    top: -1,
+    bottom: -1,
+    width: 4,
+    marginLeft: -2,
+    borderRadius: 2,
+    backgroundColor: INK,
+    borderWidth: 1,
+    borderColor: COLORS.canvasWhite,
+  },
   statText: { flexShrink: 1, fontWeight: '900', color: INK, fontSize: 11, fontVariant: ['tabular-nums'] },
 });

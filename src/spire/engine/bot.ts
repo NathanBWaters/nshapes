@@ -13,6 +13,7 @@ import { MAX_WEAPON_LEVEL } from '@/adventure/data/weaponStats';
 import { weaponRole, type WeaponRole } from '@/adventure/data/weaponRoles';
 import { getScalingPassive } from '@/adventure/data/passives';
 import { beltSynergyOverlap, weaponSynergyAttrs } from '@/adventure/data/synergy';
+import { FINAL_SUMMIT_ACT } from '../data/encounters';
 import { getSpireEvent } from '../data/events';
 import { reachableNodeIds } from './mapGen';
 import {
@@ -65,6 +66,19 @@ import {
 } from './runState';
 import type { SpireRun } from '../types';
 
+export interface SpireBattleSample {
+  floor: number;
+  act: number;
+  kind: 'skirmish' | 'elite' | 'boss';
+  foeName: string;
+  hp: number;
+  timer: number;
+  matches: number;
+  durationSec: number;
+  won: boolean;
+  weaponsCount: number;
+}
+
 export interface SpireSimResult {
   run: SpireRun;
   wonAct1: boolean;
@@ -73,6 +87,7 @@ export interface SpireSimResult {
   wonAct4: boolean;
   finalAct: number;
   finalFloor: number;
+  battles: SpireBattleSample[];
 }
 
 const ENGINE_ROLES: ReadonlySet<WeaponRole> = new Set(['damage', 'tricks', 'gambles', 'chains']);
@@ -222,18 +237,26 @@ export const simulateSpireClimb = (o: {
   playEndless?: boolean;
   maxAct?: number;
 }): SpireSimResult => {
-  const { fighter, ascension, seed, bot, playEndless = false, maxAct = playEndless ? 4 : 3 } = o;
+  const {
+    fighter,
+    ascension,
+    seed,
+    bot,
+    playEndless = false,
+    maxAct = playEndless ? 2 : FINAL_SUMMIT_ACT,
+  } = o;
   const decisionRng = createRng((seed ^ 0x7f4a7c15) >>> 0);
   let run = createSpireRun(fighter, ascension, seed);
   let wonAct1 = false;
   let wonAct2 = false;
   let wonAct3 = false;
   let wonAct4 = false;
+  const battles: SpireBattleSample[] = [];
 
   for (let guard = 0; guard < 140; guard++) {
     if (run.phase === 'defeat') break;
     if (run.phase === 'victory') {
-      wonAct3 = true;
+      wonAct1 = true;
       if (!playEndless || run.act >= maxAct) break;
       run = enterEndlessSpire(run);
       continue;
@@ -272,7 +295,23 @@ export const simulateSpireClimb = (o: {
         overrides,
       });
       const wasBossAct = run.activeEncounter.kind === 'boss' ? run.act : 0;
+      const encSnapshot = run.activeEncounter;
+      const floorSnapshot = run.floor;
+      const actSnapshot = run.act;
+      const weaponsCount = run.weapons.length;
       run = completeSpireBattle(run, sim.state);
+      battles.push({
+        floor: floorSnapshot,
+        act: actSnapshot,
+        kind: encSnapshot.kind,
+        foeName: encSnapshot.name,
+        hp: level.foes[0]?.hp ?? 0,
+        timer: level.rules.timer ?? encSnapshot.timer,
+        matches: sim.state.matches,
+        durationSec: Math.round((sim.state.realElapsedMs / 1000) * 10) / 10,
+        won: run.phase === 'reward',
+        weaponsCount,
+      });
       if (run.phase === 'reward' && wasBossAct > 0) {
         if (wasBossAct === 1) wonAct1 = true;
         if (wasBossAct === 2) wonAct2 = true;
@@ -497,5 +536,6 @@ export const simulateSpireClimb = (o: {
     wonAct4,
     finalAct: run.act,
     finalFloor: run.floor,
+    battles,
   };
 };

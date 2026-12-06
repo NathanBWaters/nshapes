@@ -6,18 +6,65 @@
  * total damage, Set counts, and cumulative pacing curves head-to-head.
  */
 import React, { useMemo } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import Svg, { Circle, Line, Path, Polyline, Text as SvgText } from 'react-native-svg';
-import Icon from '@/components/Icon';
+import Icon, { type IconName } from '@/components/Icon';
 import { FighterAvatar } from '@/components/fighters';
+import type { DamageStory } from '@/adventure/engine/damageStory';
+import type { CoopPlayerDamageBreakdown } from '@/coop/protocol';
 import { INK, TONE } from '@/adventure/components/ui';
 import { COLORS } from '@/utils/colors';
 import { MONO_FONT } from '@/utils/fonts';
+import { sfx } from '@/audio';
 import type { CoopDamageComparison } from '../types';
+
+/** Convert a wire-synced `CoopPlayerDamageBreakdown` into a `DamageStory` for `<BattleDamageStory />`. */
+export const coopBreakdownToDamageStory = (bd: CoopPlayerDamageBreakdown): DamageStory => {
+  const sources = bd.sources.map(s => ({
+    id: s.id,
+    name: s.name,
+    kind: s.kind,
+    ...(s.weaponId ? { weaponId: s.weaponId } : {}),
+    icon: (s.icon || 'lorc/sparkles') as IconName,
+    color: s.color,
+    totalDamage: s.totalDamage,
+    share: s.share,
+    hits: s.hits,
+    biggestHit: s.biggestHit,
+    cumulative: s.cumulative,
+  }));
+  return {
+    totalDamage: bd.totalDamage,
+    durationMs: bd.durationMs,
+    xAxisMode: bd.xAxisMode,
+    sources,
+    chartSources: sources.slice(0, 5),
+    points: bd.points.map(pt => ({
+      tMs: pt.tMs,
+      label: pt.label,
+      totalCumulative: pt.totalCumulative,
+      stepDamage: pt.stepDamage,
+      peakSourceId: pt.peakSourceId,
+      ...(pt.callout ? { callout: pt.callout } : {}),
+    })),
+    headline: bd.headline,
+    crescendoBeats: bd.crescendoBeats.map(b => ({
+      progress: b.progress,
+      pointIndex: b.pointIndex,
+      sourceId: b.sourceId,
+      ...(b.weaponId ? { weaponId: b.weaponId } : {}),
+      color: b.color,
+      damage: b.damage,
+      label: b.label,
+    })),
+  };
+};
 
 export interface CoopDamageComparisonCardProps {
   comparison: CoopDamageComparison;
   title?: string;
+  selectedPlayerId?: string | null;
+  onSelectPlayer?: (playerId: string) => void;
   testID?: string;
 }
 
@@ -41,6 +88,8 @@ const fmtCompact = (n: number): string => {
 export const CoopDamageComparisonCard: React.FC<CoopDamageComparisonCardProps> = ({
   comparison,
   title,
+  selectedPlayerId = null,
+  onSelectPlayer,
   testID = 'coop-damage-comparison',
 }) => {
   const players = comparison.players;
@@ -181,33 +230,33 @@ export const CoopDamageComparisonCard: React.FC<CoopDamageComparisonCardProps> =
         </View>
       </View>
 
-      {/* Side-by-side player summary cards (2–4 players) */}
+      {/* Side-by-side player summary cards (2–4 players; tap any player to inspect their breakdown) */}
+      {onSelectPlayer && (
+        <Text style={st.inspectHint}>Tap any climber to view their Damage Breakdown</Text>
+      )}
       <View style={st.playersRow}>
         {players.slice(0, 4).map((p, idx) => {
           const share = shares[idx] ?? 0;
           const allySlot = allyIdxMap.get(p.playerId) ?? 0;
+          const isSelected = Boolean(onSelectPlayer && selectedPlayerId === p.playerId);
           const isLeader =
             totalCombined > 0 &&
             players.every(other => p.totalDamage >= other.totalDamage) &&
             players.some(other => other.playerId !== p.playerId && p.totalDamage > other.totalDamage);
-
-          return (
-            <View
-              key={p.playerId}
-              testID={
-                p.isLocal
-                  ? 'coop-damage-player-local'
-                  : allySlot === 0
-                    ? 'coop-damage-player-ally'
-                    : `coop-damage-player-ally-${allySlot}`
-              }
-              style={[
-                st.playerBox,
-                players.length > 2 && st.playerBoxGrid,
-                { borderColor: p.color },
-                isLeader && st.playerBoxLeader,
-              ]}
-            >
+          const cardTestId = p.isLocal
+            ? 'coop-damage-player-local'
+            : allySlot === 0
+              ? 'coop-damage-player-ally'
+              : `coop-damage-player-ally-${allySlot}`;
+          const cardStyle = [
+            st.playerBox,
+            players.length > 2 && st.playerBoxGrid,
+            { borderColor: isSelected ? INK : p.color },
+            isLeader && st.playerBoxLeader,
+            isSelected && st.playerBoxSelected,
+          ];
+          const inner = (
+            <>
               <View style={st.playerTop}>
                 <FighterAvatar character={p.fighter} size={34} animate={false} />
                 <View style={{ flex: 1, minWidth: 0 }}>
@@ -227,9 +276,40 @@ export const CoopDamageComparisonCard: React.FC<CoopDamageComparisonCardProps> =
                   {Math.round(p.totalDamage).toLocaleString()} DMG
                 </Text>
                 <Text style={st.metaLine}>
-                  {share}% share · {p.sets} {p.sets === 1 ? 'Set' : 'Sets'}
+                  {share}% share · {p.sets} {p.sets === 1 ? 'match' : 'matches'}
                 </Text>
+                {onSelectPlayer && (
+                  <Text style={[st.selectBadge, isSelected && st.selectBadgeActive]}>
+                    {isSelected ? 'Viewing Breakdown ✓' : 'View Breakdown →'}
+                  </Text>
+                )}
               </View>
+            </>
+          );
+
+          if (onSelectPlayer) {
+            return (
+              <TouchableOpacity
+                key={p.playerId}
+                testID={cardTestId}
+                activeOpacity={0.8}
+                accessibilityRole="button"
+                accessibilityState={{ selected: isSelected }}
+                accessibilityLabel={`Inspect ${p.name}'s Damage Breakdown`}
+                onPress={() => {
+                  sfx('click');
+                  onSelectPlayer(p.playerId);
+                }}
+                style={cardStyle}
+              >
+                {inner}
+              </TouchableOpacity>
+            );
+          }
+
+          return (
+            <View key={p.playerId} testID={cardTestId} style={cardStyle}>
+              {inner}
             </View>
           );
         })}
@@ -419,6 +499,26 @@ const st = StyleSheet.create({
   },
   playerBoxLeader: {
     backgroundColor: '#FFFBEB',
+  },
+  playerBoxSelected: {
+    borderWidth: 2.5,
+    borderBottomWidth: 4,
+    backgroundColor: '#FEF9C3',
+  },
+  inspectHint: {
+    fontSize: 10.5,
+    fontWeight: '800',
+    color: TONE.spent,
+    marginTop: -4,
+  },
+  selectBadge: {
+    fontSize: 9.5,
+    fontWeight: '900',
+    color: '#0F766E',
+    marginTop: 2,
+  },
+  selectBadgeActive: {
+    color: INK,
   },
   playerTop: {
     flexDirection: 'row',

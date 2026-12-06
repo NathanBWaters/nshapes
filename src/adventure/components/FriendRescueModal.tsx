@@ -57,7 +57,7 @@ import {
 } from '@/utils/motion';
 import type { CharacterName } from '@/types';
 import type { AdventureSave, FighterDef } from '../types';
-import { getFighter } from '../data/fighters';
+import { FIGHTER_RESCUE_BADGES, getFighter, sortLockedFightersByComplexity } from '../data/fighters';
 import { lockedFighters, type MapKeyDef } from '../data/mapKeys';
 import { companionVoice } from '../coach';
 import CompanionBubble, { LivingBreath } from './CompanionBubble';
@@ -66,6 +66,9 @@ import { FighterPassivesList } from './SharedCards';
 import { DARK, INK, PopIn } from './ui';
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
+
+/** Curated rescue batch size: show only 3 complexity-ordered caged friends at a time. */
+export const RESCUE_OFFER_LIMIT = 3;
 
 const NO_INSETS = { top: 0, bottom: 0, left: 0, right: 0 };
 
@@ -95,6 +98,7 @@ const FriendRescueModal: React.FC<Props> = ({ keyDef, save, onRescue, onUseFight
   const [rescued, setRescued] = useState<CharacterName | null>(null);
   const [selected, setSelected] = useState<CharacterName | null>(null);
   const [cagedList, setCagedList] = useState<FighterDef[]>([]);
+  const [totalLockedCount, setTotalLockedCount] = useState(0);
   const lastKeyDefRef = useRef<MapKeyDef | null>(keyDef);
   if (keyDef) lastKeyDefRef.current = keyDef;
 
@@ -102,10 +106,12 @@ const FriendRescueModal: React.FC<Props> = ({ keyDef, save, onRescue, onUseFight
   const openKeyId = keyDef?.id ?? null;
   useEffect(() => {
     if (!openKeyId) return;
-    const caged = lockedFighters(save);
-    setCagedList(caged);
+    const orderedLocked = sortLockedFightersByComplexity(lockedFighters(save));
+    const offered = orderedLocked.slice(0, RESCUE_OFFER_LIMIT);
+    setTotalLockedCount(orderedLocked.length);
+    setCagedList(offered);
     setRescued(null);
-    setSelected(caged[0]?.name ?? null);
+    setSelected(offered[0]?.name ?? null);
     // Snapshot locked list on open so claiming a friend doesn't yank the UI out from under Phase 2
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [openKeyId]);
@@ -122,6 +128,7 @@ const FriendRescueModal: React.FC<Props> = ({ keyDef, save, onRescue, onUseFight
       setRescued(null);
       setSelected(null);
       setCagedList([]);
+      setTotalLockedCount(0);
     }
   }, [rendered, openKeyId]);
 
@@ -171,6 +178,7 @@ const FriendRescueModal: React.FC<Props> = ({ keyDef, save, onRescue, onUseFight
               <RescuePicker
                 keyDef={activeKeyDef}
                 caged={cagedList}
+                totalLockedCount={totalLockedCount}
                 selected={chosenFighter?.name ?? null}
                 reduced={reduced}
                 onSelect={name => {
@@ -314,6 +322,11 @@ const RescuePickerCard: React.FC<{
           <View style={st.cardInfo}>
             <View style={st.cardNameRow}>
               <Text style={st.cardName}>{f.name}</Text>
+              {FIGHTER_RESCUE_BADGES[f.name] && (
+                <View style={st.rolePill}>
+                  <Text style={st.rolePillText}>{FIGHTER_RESCUE_BADGES[f.name]}</Text>
+                </View>
+              )}
               {isSelected && (
                 <View style={st.selectedPill}>
                   <Text style={st.selectedPillText}>PICKED</Text>
@@ -339,12 +352,13 @@ const RescuePickerCard: React.FC<{
 const RescuePicker: React.FC<{
   keyDef: MapKeyDef;
   caged: FighterDef[];
+  totalLockedCount: number;
   selected: CharacterName | null;
   reduced: boolean;
   onSelect: (name: CharacterName) => void;
   onConfirm: () => void;
   onLater: () => void;
-}> = ({ keyDef, caged, selected, reduced, onSelect, onConfirm, onLater }) => {
+}> = ({ keyDef, caged, totalLockedCount, selected, reduced, onSelect, onConfirm, onLater }) => {
   const chosen = caged.find(f => f.name === selected) ?? caged[0];
 
   // Web keyboard controls for Friend Rescue picker (Arrow cycle, Enter/Space confirm, Esc defer)
@@ -376,7 +390,9 @@ const RescuePicker: React.FC<{
         <Text style={st.subtitle}>
           {caged.length === 1
             ? 'Your last caged friend is waiting—unlock their cage!'
-            : `Pick any of your ${caged.length} caged friends to rescue right now.`}
+            : totalLockedCount > caged.length
+              ? `Pick 1 of these ${caged.length} friends to free now — your next Golden Key reveals more (${totalLockedCount - caged.length} more still caged).`
+              : `Pick 1 of your last ${caged.length} caged friends to rescue right now.`}
         </Text>
       </View>
 
@@ -887,6 +903,20 @@ const st = StyleSheet.create({
     color: INK,
     fontSize: 16,
     fontWeight: '900',
+  },
+  rolePill: {
+    backgroundColor: COLORS.paperBeige,
+    borderRadius: 4,
+    borderWidth: 1,
+    borderColor: '#C5BCB0',
+    paddingHorizontal: 5,
+    paddingVertical: 1,
+  },
+  rolePillText: {
+    color: '#57534E',
+    fontSize: 9.5,
+    fontWeight: '800',
+    letterSpacing: 0.3,
   },
   selectedPill: {
     backgroundColor: DARK.gold,

@@ -49,13 +49,14 @@ import { BOUNTIES, isBountyUnlocked } from '../data/bounties';
 import { summarize, type BattleRecord } from '../history';
 import type { FunRating, FunTag } from '@/analytics/fightEvent';
 import { FIGHTERS } from '../data/fighters';
+import { ACTIVE_TREE_CAP } from '../data/skillTrees';
 import { readyMapKeys } from '../data/mapKeys';
 import { MAX_TUNING_TIER, MAX_WEAPON_LEVEL, TUNING_MULTIPLIERS, formatStat, weaponStatLines } from '../data/weaponStats';
 import { UNDERSTUDY_ID } from '../data/adventureWeapons';
 import { charmWeapons, getArmoryWeapon, weaponLevelSuffix } from '../data/armory';
 import { WEAPON_ROLES, weaponRole } from '../data/weaponRoles';
 import { unlockHint } from '../data/rewards';
-import { GoldenKeyArt } from './RescueArt';
+import { CageBarsSvg, CagePadlockSvg, GoldenKeyArt } from './RescueArt';
 import {
   availableStars,
   fighterStarsSpent,
@@ -108,12 +109,10 @@ import {
 import {
   SYNERGY_FILTER_GROUPS,
   expandFilterGroups,
-  getSynergyAttrMeta,
 } from '../ui/synergyMeta';
 import {
   activeScalingPassiveFor,
   beltSynergyAttrSetWithOrder,
-  beltSynergyOverlapWithOrder,
   summarizeBeltSynergiesWithOrder,
 } from '../loadout';
 import { buildBeltSlotDescriptors, type BeltSlotDescriptor } from '../ui/evolutionViewModel';
@@ -668,8 +667,6 @@ const Camp: React.FC<Props> = ({
     const isViewing = armoryFocus === w.id;
     const wLevel = weaponLevel(save, w.id);
     const shown = equipped ? charmWeapons(charms, builds)[slot] : getArmoryWeapon(w.id, builds);
-    const overlap = !equipped && charms.length > 0 ? beltSynergyOverlapWithOrder(w.id, charms) : [];
-    const topOverlapMeta = overlap.length > 0 ? getSynergyAttrMeta(overlap[0]) : null;
     const unlockedEvoCount = unlockedEvolutionsForWeapon(save, w.id).length;
     const matchedEvoCount = filterMatchByWeapon.get(w.id)?.matchingEvoIds.size ?? 0;
     const isSpotlightArmoryWeapon = w.id === firstArmoryWeaponId;
@@ -732,21 +729,14 @@ const Camp: React.FC<Props> = ({
               </View>
             )}
           </View>
-          {matchedEvoCount > 0 ? (
+          {matchedEvoCount > 0 && (
             <View style={st.evoFilterTileBadge} testID={`camp-armory-evo-match-${w.id}`}>
               <Icon name="lorc/crystal-shine" size={9} color={COLORS.canvasWhite} noShadow />
               <Text style={st.evoFilterTileText} numberOfLines={1}>
                 {matchedEvoCount === 1 ? 'Evo Match' : `${matchedEvoCount} Evo Matches`}
               </Text>
             </View>
-          ) : topOverlapMeta ? (
-            <View style={[st.synergyMatchBadge, { backgroundColor: topOverlapMeta.paleBg, borderColor: topOverlapMeta.color }]}>
-              <Icon name={topOverlapMeta.icon} size={9} color={topOverlapMeta.color} noShadow />
-              <Text style={st.synergyMatchText} numberOfLines={1}>
-                {overlap.length > 1 ? `${topOverlapMeta.label} +${overlap.length - 1}` : topOverlapMeta.label}
-              </Text>
-            </View>
-          ) : null}
+          )}
           <Text style={st.armoryDesc} numberOfLines={3}>{shown?.shortDescription}</Text>
           {isViewing && (
             <View style={[st.armoryViewingPill, equipped && st.armoryViewingPillEquipped]} testID={`camp-armory-viewing-${w.id}`}>
@@ -762,8 +752,17 @@ const Camp: React.FC<Props> = ({
   const battles = summarize(history);
   const statusOf = (id: CampTab): SectionStatus => {
     switch (id) {
-      case 'fighters':
-        return { sub: `${save.selectedFighter} · ${availableStars(save, save.selectedFighter)}★ to spend on skills`, badge: hasUnspentStars(save) };
+      case 'fighters': {
+        const unspentSel = availableStars(save, save.selectedFighter);
+        const spentSel = fighterStarsSpent(save, save.selectedFighter);
+        const canSpendSel = unspentSel > 0 && spentSel < ACTIVE_TREE_CAP;
+        return {
+          sub: canSpendSel
+            ? `${save.selectedFighter} · ★ ${unspentSel} unspent — tap to upgrade skills!`
+            : `${save.selectedFighter} · ${spentSel}/${ACTIVE_TREE_CAP}★ skills equipped`,
+          badge: hasUnspentStars(save),
+        };
+      }
       case 'armory':
         return {
           sub: save.armory.length === 0 ? 'No weapons yet. Some stars unlock one.' : `${charms.length}/${slots} weapons equipped · ${save.armory.length} unlocked`,
@@ -961,7 +960,7 @@ const Camp: React.FC<Props> = ({
                   </View>
                 </View>
                 <Text style={st.menuSub} numberOfLines={2}>
-                  Hats, shades, outfits, capes &amp; emotes for all 6 fighters
+                  Hats, shades, outfits, capes &amp; emotes for all 14 fighters
                 </Text>
               </View>
               <Text style={st.menuChevron}>›</Text>
@@ -1029,7 +1028,7 @@ const Camp: React.FC<Props> = ({
 
         {tab === 'fighters' && !treeFighter && (
           <>
-            <Text style={st.blurb}>Every fighter plays by two passives. Spend stars in their skill trees up to each fighter’s Skill Limit (65% of tree capacity), with paired Big Upgrades to choose between. Every fighter gets their own pool of your earned stars, and refunds are 100% free anytime.</Text>
+            <Text style={st.blurb}>Every fighter has signature passives that change how you match. Spend stars in their skill trees up to each fighter’s Skill Limit (65% of tree capacity), with paired Big Upgrades to choose between. Every fighter gets their own pool of your earned stars, and refunds are 100% free anytime.</Text>
             {readyMapKeys(save).length > 0 && (
               <TouchableOpacity
                 testID="camp-key-ready-banner"
@@ -1040,7 +1039,7 @@ const Camp: React.FC<Props> = ({
                 <GoldenKeyArt size={26} />
                 <View style={{ flex: 1 }}>
                   <Text style={st.keyReadyTitle}>Golden Key Ready on the Map!</Text>
-                  <Text style={st.keyReadySub}>Head back to the map and tap the Golden Key to free any caged friend.</Text>
+                  <Text style={st.keyReadySub}>Head back to the map and tap the Golden Key to pick 1 of 3 caged friends to free.</Text>
                 </View>
               </TouchableOpacity>
             )}
@@ -1048,11 +1047,17 @@ const Camp: React.FC<Props> = ({
               const unlocked = save.unlockedFighters.includes(f.name);
               const selected = save.selectedFighter === f.name;
               const spent = fighterStarsSpent(save, f.name);
+              const unspent = availableStars(save, f.name);
+              const canSpendStars = unlocked && unspent > 0 && spent < ACTIVE_TREE_CAP;
               return (
                 <PopIn
                   key={f.name}
                   delay={staggerDelay(fIdx, FIGHTERS.length, STAGGER.card)}
-                  style={[st.fighter, !unlocked && { opacity: 0.55 }, selected && { borderColor: COLORS.deepOnyx, backgroundColor: TONE.selected }]}
+                  style={[
+                    st.fighter,
+                    !unlocked && st.fighterLocked,
+                    selected && { borderColor: COLORS.deepOnyx, backgroundColor: TONE.selected },
+                  ]}
                 >
                   <View testID={`camp-fighter-${f.name}`} style={{ gap: 8 }}>
                     <View style={st.fighterHead}>
@@ -1078,7 +1083,26 @@ const Camp: React.FC<Props> = ({
                           />
                         </View>
                       ) : (
-                        <View style={st.portrait}><Icon name="lorc/padlock" size={30} color={INK} /></View>
+                        <View
+                          testID={`camp-fighter-caged-${f.name}`}
+                          style={st.cagedThumb}
+                          accessibilityLabel="Locked friend silhouette inside a cage"
+                        >
+                          <FighterAvatar
+                            testID={`camp-fighter-silhouette-${f.name}`}
+                            character={f.name}
+                            size={46}
+                            mood="urgent"
+                            animate={false}
+                            silhouette
+                          />
+                          <View style={StyleSheet.absoluteFill} pointerEvents="none">
+                            <CageBarsSvg width={56} height={56} side="full" />
+                          </View>
+                          <View style={st.cagedLock} pointerEvents="none">
+                            <CagePadlockSvg size={16} />
+                          </View>
+                        </View>
                       )}
                       <TouchableOpacity
                         style={{ flex: 1 }}
@@ -1091,11 +1115,23 @@ const Camp: React.FC<Props> = ({
                         delayLongPress={900}
                         testID={`camp-fighter-feedback-${f.name}`}
                       >
-                        <Text style={st.fighterName}>{unlocked ? f.name : 'Caged Friend'}</Text>
+                        <View style={st.fighterNameRow}>
+                          <Text style={st.fighterName}>{unlocked ? f.name : 'Caged Friend'}</Text>
+                          {canSpendStars && (
+                            <View style={st.starNudgePill} testID={`camp-fighter-star-nudge-${f.name}`}>
+                              <Text style={st.starNudgeText}>★ {unspent} TO SPEND</Text>
+                            </View>
+                          )}
+                        </View>
                         <Text style={st.fighterBlurb}>
                           {unlocked ? f.blurb : `${unlockHint({ kind: 'fighter', id: f.name }, save) ?? 'Find a Golden Key on the map to free this friend.'}`}
                         </Text>
                       </TouchableOpacity>
+                      {!unlocked && (
+                        <View style={st.cagedTag}>
+                          <Text style={st.cagedTagText}>CAGED</Text>
+                        </View>
+                      )}
                       {unlocked && !selected && (
                         <Btn
                           small
@@ -1121,12 +1157,29 @@ const Camp: React.FC<Props> = ({
                           <TouchableOpacity
                             testID={`camp-open-tree-${f.name}`}
                             onPress={() => { sfx('confirm'); fireFighterReaction(f.name, 'powerup'); openSkillTree(f.name); }}
-                            style={[st.treeBtn, { flex: 1 }]}
+                            style={[st.treeBtn, canSpendStars && st.treeBtnHot, { flex: 1 }]}
                             activeOpacity={0.85}
+                            accessibilityRole="button"
+                            accessibilityLabel={
+                              canSpendStars
+                                ? `Open ${f.name} Skill Tree — ${unspent} unspent stars available`
+                                : `Open ${f.name} Skill Tree`
+                            }
                           >
                             <Icon name="lorc/tree-branch" size={16} color={INK} />
                             <Text style={st.treeBtnText}>Skill tree</Text>
-                            <Text style={st.treeBtnSub}>{`${availableStars(save, f.name)}★ left`}{spent > 0 ? ` · ${spent}★ spent` : ''}</Text>
+                            <Text style={[st.treeBtnSub, canSpendStars && st.treeBtnSubHot]} numberOfLines={1}>
+                              {canSpendStars
+                                ? spent === 0
+                                  ? `Tap to spend ${unspent}★!`
+                                  : `${unspent}★ ready · ${spent}★ spent`
+                                : `${unspent}★ left${spent > 0 ? ` · ${spent}★ spent` : ''}`}
+                            </Text>
+                            {canSpendStars && (
+                              <View style={st.treeBtnBadge} testID={`camp-tree-badge-${f.name}`}>
+                                <Text style={st.treeBtnBadgeText}>+{unspent}★</Text>
+                              </View>
+                            )}
                           </TouchableOpacity>
                           <TouchableOpacity
                             testID={`camp-style-${f.name}`}
@@ -1728,8 +1781,8 @@ const Camp: React.FC<Props> = ({
                   weapon={w}
                   build={builds[armoryFocus]}
                   badge={focusEquipped ? `Slot ${focusSlotIdx + 1}` : beltFull ? 'Belt full' : 'Preview'}
-                  evolutionMode="select"
-                  showEvolutionsWhenClosed
+                  evolutionMode={hasAnyUnlockedEvo ? 'select' : 'none'}
+                  showEvolutionsWhenClosed={hasAnyUnlockedEvo}
                   equippedEvolutionId={equippedEvolutionOf(save, armoryFocus)}
                   unlockedEvolutionIds={unlockedEvolutionsForWeapon(save, armoryFocus)}
                   beltSynergyIds={beltSynergyAttrSetWithOrder(charms, armoryFocus)}
@@ -1957,7 +2010,15 @@ const st = StyleSheet.create({
   body: { padding: 12, gap: 10, maxWidth: 560, width: '100%', alignSelf: 'center' },
   blurb: { color: TONE.onDusk, fontSize: 13, textAlign: 'center', marginVertical: 4 },
   fighter: { backgroundColor: COLORS.canvasWhite, borderRadius: 12, borderWidth: 2.5, borderBottomWidth: 5, borderColor: INK, padding: 12, gap: 8 },
+  fighterLocked: { backgroundColor: '#EDE6DA', borderColor: '#6B6054' },
   fighterHead: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  fighterNameRow: { flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' },
+  cagedThumb: { width: 56, height: 56, borderRadius: 12, backgroundColor: '#D6CEC2', borderWidth: 2, borderColor: INK, alignItems: 'center', justifyContent: 'center', overflow: 'hidden', position: 'relative' },
+  cagedLock: { position: 'absolute', bottom: 1, right: 2 },
+  cagedTag: { backgroundColor: '#6B6054', borderRadius: 4, paddingHorizontal: 6, paddingVertical: 2 },
+  cagedTagText: { color: COLORS.canvasWhite, fontWeight: '900', fontSize: 9.5, letterSpacing: 0.9 },
+  starNudgePill: { backgroundColor: COLORS.impactRed, borderRadius: 999, borderWidth: 1.5, borderColor: INK, paddingHorizontal: 7, paddingVertical: 1.5 },
+  starNudgeText: { color: COLORS.canvasWhite, fontWeight: '900', fontSize: 9.5, letterSpacing: 0.5, fontVariant: ['tabular-nums'] },
   portrait: { width: 54, height: 54, borderRadius: 27, borderWidth: 2, borderColor: INK, backgroundColor: COLORS.paperBeige, alignItems: 'center', justifyContent: 'center' },
   fighterName: { fontWeight: '900', fontSize: 16, color: INK, fontVariant: ['tabular-nums'] },
   fighterBlurb: { fontSize: 12, color: INK, opacity: 0.8 },
@@ -1968,8 +2029,12 @@ const st = StyleSheet.create({
   passiveName: { fontWeight: '900', fontSize: 13, color: INK },
   passiveText: { fontSize: 12, color: INK, opacity: 0.85 },
   treeBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: COLORS.actionYellow, borderRadius: 8, borderWidth: 2, borderBottomWidth: 4, borderColor: INK, paddingHorizontal: 10, paddingVertical: 8 },
+  treeBtnHot: { backgroundColor: '#FFE14D', borderColor: INK, borderWidth: 2.5, borderBottomWidth: 5 },
   treeBtnText: { fontWeight: '900', fontSize: 13, color: INK, letterSpacing: 1, textTransform: 'uppercase' },
   treeBtnSub: { flex: 1, textAlign: 'right', fontSize: 11, fontWeight: '700', color: INK, opacity: 0.75, fontVariant: ['tabular-nums'] },
+  treeBtnSubHot: { opacity: 1, fontWeight: '900', color: '#7C2D12' },
+  treeBtnBadge: { backgroundColor: COLORS.impactRed, borderRadius: 999, borderWidth: 1.5, borderColor: INK, paddingHorizontal: 6, paddingVertical: 1 },
+  treeBtnBadgeText: { color: COLORS.canvasWhite, fontWeight: '900', fontSize: 10, fontVariant: ['tabular-nums'] },
   fighterActionRow: { flexDirection: 'row', alignItems: 'stretch', gap: 8, flexWrap: 'wrap' },
   styleBtn: { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: COLORS.ivoryCard, borderRadius: 8, borderWidth: 2, borderBottomWidth: 4, borderColor: INK, paddingHorizontal: 10, paddingVertical: 8 },
   styleBtnText: { fontWeight: '900', fontSize: 12.5, color: INK, letterSpacing: 0.6, textTransform: 'uppercase' },
@@ -1998,8 +2063,6 @@ const st = StyleSheet.create({
   evoPips: { flexDirection: 'row', alignItems: 'center', gap: 2 },
   evoPipDot: { width: 5.5, height: 5.5, borderRadius: 2.75, backgroundColor: '#DDD6CA', borderWidth: 1, borderColor: '#A8A29E' },
   evoPipDotOn: { backgroundColor: '#7C3AED', borderColor: INK },
-  synergyMatchBadge: { flexDirection: 'row', alignItems: 'center', gap: 3, borderRadius: 999, borderWidth: 1, paddingHorizontal: 6, paddingVertical: 1, maxWidth: '100%' },
-  synergyMatchText: { flexShrink: 1, fontSize: 11, fontWeight: '900', color: INK },
   evoFilterTileBadge: { flexDirection: 'row', alignItems: 'center', gap: 3, borderRadius: 999, borderWidth: 1, borderColor: INK, backgroundColor: COLORS.logicTeal, paddingHorizontal: 6, paddingVertical: 1, maxWidth: '100%' },
   evoFilterTileText: { flexShrink: 1, fontSize: 11, fontWeight: '900', color: COLORS.canvasWhite },
   slotEmpty: { color: COLORS.walnutBorder, fontWeight: '900', fontSize: 18 },

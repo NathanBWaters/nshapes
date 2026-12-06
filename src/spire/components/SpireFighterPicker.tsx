@@ -138,7 +138,6 @@ export const SpireFighterKitCard: React.FC<SpireFighterKitCardProps> = ({
 }) => {
   const kit = STARTER_KITS[fighter];
   const w1 = getArmoryWeapon(kit.starterWeapon, { [kit.starterWeapon]: { level: 2, tuning: {} } });
-  const w2 = getArmoryWeapon(kit.bonusWeapon, { [kit.bonusWeapon]: { level: 2, tuning: {} } });
 
   return (
     <SpireCrossfadeSwap swapKey={fighter} fast minOpacity={0.22} style={st.kitCard} testID={testID}>
@@ -168,19 +167,17 @@ export const SpireFighterKitCard: React.FC<SpireFighterKitCardProps> = ({
 
         <FighterPassivesList fighter={fighter} compact />
 
-        <Text style={st.subSection}>STARTER WEAPONS (LEVEL 2)</Text>
+        <Text style={st.subSection}>STARTER WEAPON (LEVEL 2)</Text>
         <View style={st.starterRow}>
-          {[w1, w2].map(w =>
-            w ? (
-              <View key={w.id} style={st.starterChip}>
-                <WeaponAvatar weapon={w} size={24} />
-                <View style={{ flex: 1, minWidth: 0 }}>
-                  <Text style={st.starterName} numberOfLines={1}>{w.name}</Text>
-                  <Text style={st.starterDesc} numberOfLines={2}>{w.shortDescription}</Text>
-                </View>
+          {w1 ? (
+            <View key={w1.id} style={st.starterChip}>
+              <WeaponAvatar weapon={w1} size={24} />
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text style={st.starterName} numberOfLines={1}>{w1.name}</Text>
+                <Text style={st.starterDesc} numberOfLines={2}>{w1.shortDescription}</Text>
               </View>
-            ) : null
-          )}
+            </View>
+          ) : null}
         </View>
         {showSummitBonus && (
           <View style={st.summitBonusRow} testID="spire-setup-evo-bonus">

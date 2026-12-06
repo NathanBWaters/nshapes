@@ -75,7 +75,7 @@ export const PROPS: readonly CosmeticItemDef[] = [
     id: 'foam_finger',
     name: 'Foam Finger',
     slot: 'prop',
-    tagline: 'Certified #1 cozy Set-finding champion!',
+    tagline: 'Certified #1 cozy match-finding champion!',
     category: 'Fan Gear',
     icon: 'delapouite/hand-ok',
     free: true,
@@ -106,30 +106,82 @@ export const PROPS: readonly CosmeticItemDef[] = [
     ],
     renderFront: (sockets, colors) => {
       const ink = colors.stroke ?? INK;
+      // Plump iconic Mashimaro slip-on stadium `#1` mitt centered cleanly over wrist `(0, 0)`
+      // so the character's right paw slides right inside the cuff with zero wrist kink!
       return propGroup(sockets, [
         {
           kind: 'group',
-          transform: 'rotate(0)',
+          transform: 'translate(0 1.4)',
           children: [
+            // Soft outer thumb tucked cleanly on inner-left palm
             {
               kind: 'path',
-              d: 'M -5.8 3.0 L -6.2 -7.6 C -6.2 -10.6, -3.8 -11.6, -3.5 -9.8 L -3.5 -22.5 C -3.5 -25.4, 1.7 -25.4, 1.7 -22.5 L 1.7 -10.8 C 3.4 -11.4, 4.8 -10.4, 4.8 -8.6 C 6.6 -8.8, 7.8 -7.8, 7.5 -5.8 C 9.0 -5.4, 9.4 -3.2, 8.0 -1.6 L 6.8 3.0 Z',
-              gradient: makeTone(colors.primary),
+              d: 'M -6.4 -5.0 C -10.2 -6.2, -10.4 -1.4, -6.2 -0.6 Z',
+              gradient: makeTone(colors.primary, 0.14, 0.24),
+              stroke: ink,
+              strokeWidth: 2.1,
+            },
+            // Plump rounded stadium mitt body + bold pointing index finger + 3 neatly curled fingers
+            {
+              kind: 'path',
+              d: 'M -6.6 1.6 L -7.0 -8.2 C -7.0 -11.0, -4.4 -12.0, -3.4 -10.6 L -3.4 -21.8 C -3.4 -25.2, 2.2 -25.2, 2.2 -21.8 L 2.2 -11.4 C 4.2 -12.0, 5.8 -10.8, 5.8 -8.8 C 7.6 -8.8, 8.8 -7.4, 8.4 -5.4 C 9.8 -4.8, 9.8 -2.2, 8.0 -0.8 L 7.0 1.6 Z',
+              gradient: makeTone(colors.primary, 0.2, 0.2),
               stroke: ink,
               strokeWidth: SW,
             },
+            // Clean knuckle fold crease lines separating curled fingers
             {
               kind: 'path',
-              d: 'M -5.8 -5.2 C -8.8 -4.8, -9.2 -1.2, -5.8 -0.4',
-              gradient: makeTone(colors.primary),
+              d: 'M 2.2 -10.0 L 2.2 -6.4 M 5.2 -8.4 L 5.0 -5.4',
+              fill: 'none',
               stroke: ink,
-              strokeWidth: 2.0,
+              strokeWidth: SW_INNER,
+              lineCap: 'round',
+              skipInSilhouette: true,
             },
-            { kind: 'path', d: 'M 1.7 -9.4 L 1.7 -6.0 M 4.4 -8.2 L 4.2 -5.4', fill: 'none', stroke: ink, strokeWidth: SW_INNER, skipInSilhouette: true },
-            { kind: 'path', d: 'M -3.8 -5.4 L -2.0 -5.4 M -4.0 -3.4 L -2.2 -3.4 M -3.3 -6.5 L -3.6 -2.2 M -2.2 -6.5 L -2.5 -2.2', fill: 'none', stroke: colors.secondary, strokeWidth: SW_FINE, skipInSilhouette: true },
-            { kind: 'path', d: 'M 0.5 -5.8 L 2.0 -6.8 L 2.0 -1.5 M 0.6 -1.5 L 3.5 -1.5', fill: 'none', stroke: colors.secondary, strokeWidth: 1.7, skipInSilhouette: true },
-            { kind: 'rect', x: -6.2, y: 1.6, width: 13.4, height: 3.0, rx: 1.3, gradient: makeTone(colors.accent, 0.22, 0.18), stroke: ink, strokeWidth: 1.8 },
-            { kind: 'path', d: 'M -1.8 -21.2 L -1.8 -13.0', fill: 'none', stroke: lighten(colors.primary, 0.34), strokeWidth: 1.4, lineCap: 'round', opacity: 0.72, skipInSilhouette: true },
+            // Bold, unmistakably legible cream `#1` emblem centered across the plush palm!
+            {
+              kind: 'path',
+              d: 'M -4.4 -6.6 L -1.8 -6.6 M -4.7 -4.2 L -2.1 -4.2 M -3.6 -7.8 L -4.1 -3.0 M -2.4 -7.8 L -2.9 -3.0',
+              fill: 'none',
+              stroke: colors.secondary,
+              strokeWidth: 1.35,
+              lineCap: 'round',
+              skipInSilhouette: true,
+            },
+            {
+              kind: 'path',
+              d: 'M 0.8 -6.6 L 2.7 -7.8 L 2.7 -2.2 M 0.8 -2.2 L 4.5 -2.2',
+              fill: 'none',
+              stroke: colors.secondary,
+              strokeWidth: 1.9,
+              lineCap: 'round',
+              lineJoin: 'round',
+              skipInSilhouette: true,
+            },
+            // Cozy snug mustard wristband cuff hugging over the character's wrist
+            {
+              kind: 'rect',
+              x: -7.2,
+              y: -0.2,
+              width: 14.8,
+              height: 3.4,
+              rx: 1.6,
+              gradient: makeTone(colors.accent, 0.24, 0.18),
+              stroke: ink,
+              strokeWidth: 1.9,
+            },
+            // Crisp sunlit highlight pill along the pointing finger
+            {
+              kind: 'path',
+              d: 'M -1.4 -21.2 L -1.4 -13.0',
+              fill: 'none',
+              stroke: lighten(colors.primary, 0.36),
+              strokeWidth: 1.5,
+              lineCap: 'round',
+              opacity: 0.78,
+              skipInSilhouette: true,
+            },
           ],
         },
       ]);

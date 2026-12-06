@@ -38,9 +38,13 @@ import { MAX_ASCENSION } from '../data/ascensions';
 import { buildSpireWeaponBuilds, spireHeldWeapons } from '../engine/bridge';
 import { MAX_SUMMIT_WEAPONS } from '../engine/runState';
 import { computeSpireRating, formatSpireShareCard } from '../engine/share';
+import type { CoopPlayerDamageBreakdown } from '@/coop/protocol';
 import type { CoopDamageComparison, SpireLastFightSnapshot, SpireRun } from '../types';
 import { SPIRE_MOTION_INSTANT, SpireCountUp, SpireStaggerItem } from './SpireMotion';
-import { CoopDamageComparisonCard } from './CoopDamageComparisonCard';
+import {
+  CoopDamageComparisonCard,
+  coopBreakdownToDamageStory,
+} from './CoopDamageComparisonCard';
 import { formatRemainingTime } from '@/utils/timeFormat';
 import { buildSummitShareUrl } from '@/adventure/dailySeed';
 import { SocialProfileStorage } from '@/social/profile';
@@ -73,6 +77,8 @@ interface Props {
   onRematchRival?: () => void;
   coopClimbComparison?: CoopDamageComparison | null;
   coopLastFightComparison?: CoopDamageComparison | null;
+  coopBreakdowns?: Readonly<Record<string, CoopPlayerDamageBreakdown>>;
+  coopLocalPlayerId?: string;
 }
 
 const SpireEndScreen: React.FC<Props> = ({
@@ -94,11 +100,14 @@ const SpireEndScreen: React.FC<Props> = ({
   onRematchRival,
   coopClimbComparison = null,
   coopLastFightComparison = null,
+  coopBreakdowns,
+  coopLocalPlayerId,
 }) => {
   const reduced = useReducedMotion();
   const motionReduced = SPIRE_MOTION_INSTANT || reduced;
   const [replayOpen, setReplayOpen] = useState(false);
   const [storyScope, setStoryScope] = useState<'climb' | 'final'>('climb');
+  const [selectedCoopPlayerId, setSelectedCoopPlayerId] = useState<string | null>(null);
   const [copiedShare, setCopiedShare] = useState(false);
   const [shareNote, setShareNote] = useState<string | null>(null);
   const [highlightReelPlan, setHighlightReelPlan] = useState<HighlightReelPlan | null>(null);
@@ -222,10 +231,48 @@ const SpireEndScreen: React.FC<Props> = ({
     [run.stats.sourceDamage, run.stats.floorLedger]
   );
   const finalFightStory = useMemo(() => (lastFight ? buildDamageStory(lastFight.run) : null), [lastFight]);
+  const activeComparison =
+    storyScope === 'final' && coopLastFightComparison
+      ? coopLastFightComparison
+      : (coopClimbComparison ?? coopLastFightComparison);
+  const localComparisonPlayer = useMemo(
+    () =>
+      activeComparison?.players.find(p =>
+        coopLocalPlayerId ? p.playerId === coopLocalPlayerId : p.isLocal
+      ) ?? null,
+    [activeComparison, coopLocalPlayerId]
+  );
+  const activeSelectedPlayerId =
+    selectedCoopPlayerId ?? localComparisonPlayer?.playerId ?? null;
+  const selectedCoopPlayer = useMemo(
+    () =>
+      activeSelectedPlayerId
+        ? activeComparison?.players.find(p => p.playerId === activeSelectedPlayerId) ?? null
+        : null,
+    [activeComparison, activeSelectedPlayerId]
+  );
+  const viewingAllyBreakdown = Boolean(selectedCoopPlayer && !selectedCoopPlayer.isLocal);
+  const selectedAllyRawBreakdown =
+    viewingAllyBreakdown && selectedCoopPlayer
+      ? coopBreakdowns?.[selectedCoopPlayer.playerId] ?? null
+      : null;
+  const selectedAllyStory = useMemo(
+    () =>
+      selectedAllyRawBreakdown ? coopBreakdownToDamageStory(selectedAllyRawBreakdown) : null,
+    [selectedAllyRawBreakdown]
+  );
+  const selectedAllyBuilds = useMemo(() => {
+    if (!selectedAllyRawBreakdown?.weaponLevels) return undefined;
+    return buildSpireWeaponBuilds({ weaponLevels: selectedAllyRawBreakdown.weaponLevels });
+  }, [selectedAllyRawBreakdown]);
+  const syncedLocalStory = useMemo(() => {
+    const raw = localComparisonPlayer && coopBreakdowns?.[localComparisonPlayer.playerId];
+    return raw ? coopBreakdownToDamageStory(raw) : null;
+  }, [localComparisonPlayer, coopBreakdowns]);
   const activeStory =
     storyScope === 'final' && finalFightStory && finalFightStory.totalDamage > 0
       ? finalFightStory
-      : climbStory ?? finalFightStory;
+      : climbStory ?? finalFightStory ?? syncedLocalStory;
   const canToggleScope = !!(climbStory && finalFightStory && finalFightStory.totalDamage > 0 && (run.stats.floorLedger?.length ?? 0) > 1);
 
   const handleSaveVideo = () => {
@@ -416,18 +463,35 @@ const SpireEndScreen: React.FC<Props> = ({
         </SpireStaggerItem>
 
         {/* Side-by-side Co-Op Duo Damage Comparison */}
-        {(coopClimbComparison || coopLastFightComparison) && (
+        {activeComparison && (
           <CoopDamageComparisonCard
-            comparison={
-              storyScope === 'final' && coopLastFightComparison
-                ? coopLastFightComparison
-                : (coopClimbComparison ?? coopLastFightComparison)!
+            comparison={activeComparison}
+            selectedPlayerId={activeSelectedPlayerId}
+            onSelectPlayer={
+              coopBreakdowns && Object.keys(coopBreakdowns).length > 0
+                ? setSelectedCoopPlayerId
+                : undefined
             }
           />
         )}
 
-        {/* Cumulative Damage Story (Full Climb + optional Final Fight toggle) */}
-        {activeStory && activeStory.totalDamage > 0 && (
+        {/* Cumulative Damage Story (Full Climb + optional Final Fight toggle, or selected teammate's breakdown) */}
+        {viewingAllyBreakdown && selectedCoopPlayer && selectedAllyStory ? (
+          <BattleDamageStory
+            key={`ally-end-bd-${selectedCoopPlayer.playerId}`}
+            story={selectedAllyStory}
+            title={`${selectedCoopPlayer.name.toUpperCase()}'S FINAL FIGHT DAMAGE`}
+            weaponBuilds={selectedAllyBuilds}
+            equippedEvolutions={selectedAllyRawBreakdown?.equippedEvolutions}
+            unlockedEvolutionIds={selectedAllyRawBreakdown?.unlockedEvolutions}
+            allEvolutionsUnlocked={selectedAllyRawBreakdown?.unlockedEvolutions === undefined}
+            evolutionUnlockContext="summit"
+            startDelayMs={0}
+            reduced={reduced}
+            defaultExpanded
+            testID="spire-end-damage-story"
+          />
+        ) : activeStory && activeStory.totalDamage > 0 ? (
           <BattleDamageStory
             story={activeStory}
             title={activeStory === climbStory ? 'FULL CLIMB DAMAGE' : 'FINAL FIGHT DAMAGE'}
@@ -462,7 +526,7 @@ const SpireEndScreen: React.FC<Props> = ({
               ) : undefined
             }
           />
-        )}
+        ) : null}
 
         {/* Beat 4: Staggered Run Stats Grid with Count-Up */}
         <SpireStaggerItem index={1} count={4} baseDelayMs={MS.move} gapMs={STAGGER.item}>
@@ -537,7 +601,7 @@ const SpireEndScreen: React.FC<Props> = ({
             {victory && onEnterEndless && (
               <Btn
                 testID="spire-enter-endless"
-                label="Enter Endless Starfall (Act 4+)"
+                label="Enter Endless Starfall (Act 2+)"
                 icon="various-artists/infinity"
                 onPress={() => { sfx('confirm'); onEnterEndless(); }}
               />

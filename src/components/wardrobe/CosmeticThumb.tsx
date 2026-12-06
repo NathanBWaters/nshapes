@@ -56,7 +56,7 @@ const SLOT_VIEWBOX: Readonly<Record<CosmeticSlot, string>> = {
   eyewear: '20 26 60 34',
   neck: '25 50 50 26',
   outfit: '14 51 72 44',
-  cape: '12 44 76 52',
+  cape: '4 44 92 52',
   prop: '59 39 44 46',
 };
 

@@ -612,7 +612,7 @@ describe('2. Unified Echo Sets (live/headless parity, triggers, attribution & an
     const scoopEchoSlots = eventsOf(afterScoop, 'echo')[0]!.slots!;
     expect(scoopEchoSlots.every(slot => afterScoop.board[slot].color === 'red')).toBe(true); // Red Rum worked!
     // Attribution: Big Scoop Echo logs 'Echo Set' with source 'Big Scoop' / 'passive:big_scoop'
-    const scoopEchoLine = afterScoop.log.flatMap(e => e.lines).find(l => l.text === 'Echo Set');
+    const scoopEchoLine = afterScoop.log.flatMap(e => e.lines).find(l => l.text === 'Echo Match');
     expect(scoopEchoLine?.sourceRef).toBe('passive:big_scoop');
 
     // 2b. Echo Banking intercepts Axolotl Big Scoop (does NOT bump fightMetrics.echoes until released)
@@ -665,7 +665,7 @@ describe('2. Unified Echo Sets (live/headless parity, triggers, attribution & an
     expect(afterChain.fightMetrics.echoes).toBe(2);
     expect(afterChain.fightMetrics.doubleEchoes).toBe(1);
     expect(afterChain.events.filter(e => e.type === 'rule' && e.text === 'ProbeEchoWeapon!').length).toBe(2);
-    const chainEchoLines = afterChain.log.flatMap(e => e.lines).filter(l => l.text === 'Echo Set');
+    const chainEchoLines = afterChain.log.flatMap(e => e.lines).filter(l => l.text === 'Echo Match');
     expect(chainEchoLines.map(l => l.sourceRef)).toEqual(
       expect.arrayContaining(['weapon:echo-stone', 'weapon:chain-reaction'])
     );
@@ -698,7 +698,7 @@ describe('2. Unified Echo Sets (live/headless parity, triggers, attribution & an
     expect(afterRift.fightMetrics.echoes).toBeGreaterThanOrEqual(1);
     expect(afterRift.log.flatMap(e => e.lines).some(l => l.text === 'ProbeEchoSet!')).toBe(true);
     expect(afterRift.log.flatMap(e => e.lines).some(l => l.text === 'ProbeEchoWeapon!')).toBe(true);
-    const riftLine = afterRift.log.flatMap(e => e.lines).find(l => l.text === 'Echo Set');
+    const riftLine = afterRift.log.flatMap(e => e.lines).find(l => l.text === 'Echo Match');
     expect(riftLine?.sourceRef).toBe('weapon:temporal-rift');
     expect(buildDamageStory(afterRift).sources.some(src => src.id === 'passive:big_scoop')).toBe(false);
   });

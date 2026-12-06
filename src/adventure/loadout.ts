@@ -103,6 +103,16 @@ export const fightSkillNodes = (save: AdventureSave, fighter: string): string[] 
   });
 
 /**
+ * True when a level runs in bare first-time tutorial mode (`noGear` before the
+ * player has cleared it at least once). Once cleared (`>= 1★`), replaying 1-1
+ * lets the player bring their equipped weapons, fighter passives, and skills!
+ */
+export const isBareTutorialRun = (
+  level: Pick<LevelDef, 'id' | 'rules'>,
+  save: Pick<AdventureSave, 'stars'>
+): boolean => Boolean(level.rules.noGear) && (save.stars[level.id] ?? 0) === 0;
+
+/**
  * Features accumulate: every `feature` mechanic introduced at or before this level is on, plus save unlocks.
  * A practice fight has everything the player has learned so far, wherever it sits on the map.
  */
@@ -115,18 +125,19 @@ export const getFeaturesForLevel = (level: LevelDef, save: AdventureSave): Set<F
     const m = MECHANICS[l.introduces];
     if (m?.enables) set.add(m.enables);
   });
-  // Passives and charms are on everywhere except bare levels (1-1)
-  if (!level.rules.noGear) set.add('gear');
+  const bare = isBareTutorialRun(level, save);
+  // Passives and charms are on everywhere except first-time bare tutorial (1-1)
+  if (!bare) set.add('gear');
 
-  // Coin Drops are a campaign unlock (data/features.ts): on everywhere once unlocked
-  if (save.coinsUnlocked) set.add('coins');
-  else if (level.rules.noGear) set.delete('coins');
+  // Coin Drops are a campaign unlock (data/features.ts): strictly OFF on first-time 1-1 (`bare`)
+  if (bare) set.delete('coins');
+  else if (save.coinsUnlocked) set.add('coins');
 
   // Per-weapon timed evolutions switch on once the player has any unlocked evolution (or cleared 1-10)
   const hasUnlockedEvos =
     (save.unlockedWeaponEvolutions?.length ?? 0) > 0 ||
     (save.stars[SLOT_4_UNLOCK_LEVEL] ?? 0) >= 1;
-  if (!level.rules.noGear && hasUnlockedEvos) set.add('evolutions');
+  if (!bare && hasUnlockedEvos) set.add('evolutions');
   return set;
 };
 

@@ -28,11 +28,13 @@ const SIMPLE_PARRY_SHAPES: readonly Shape[] = ['oval', 'squiggle', 'diamond'];
 /** Every valid Armory weapon id shared between Adventure Mode and Starfall Summit. */
 export const SPIRE_WEAPON_POOL: readonly string[] = ALL_ARMORY_WEAPON_IDS;
 
-/** Every fighter brings a thematic starter charm & crisp opening kit to Starfall Summit. */
+/** Standard Starfall Summit runs complete after defeating the Act 1 Final Summit Boss (9 rows: Act 1 + 2 extra enemies + Final Boss). */
+export const FINAL_SUMMIT_ACT = 1;
+
+/** Every fighter brings 1 static, strongly synergistic damaging starter weapon to Starfall Summit. */
 export interface FighterStarterKit {
   fighter: CharacterName;
   starterWeapon: string;
-  bonusWeapon: string;
   maxHearts: number;
   startingCoins: number;
   startingHints: number;
@@ -44,67 +46,60 @@ export const STARTER_KITS: Record<CharacterName, FighterStarterKit> = {
   'Orange Tabby': {
     fighter: 'Orange Tabby',
     starterWeapon: 'blast-powder',
-    bonusWeapon: 'hot-potato',
     maxHearts: 10,
     startingCoins: 215,
     startingHints: 3,
     startingGraces: 2,
-    tagline: 'Blast & Burn brawler — detonates clusters, passes Hot Potatoes, and shrugs off hits.',
+    tagline: 'Blast & Burn brawler — detonates clusters with Blast Powder and shrugs off hits.',
   },
   'Sly Fox': {
     fighter: 'Sly Fox',
     starterWeapon: 'snowball',
-    bonusWeapon: 'tightrope',
     maxHearts: 5,
     startingCoins: 55,
     startingHints: 2,
     startingGraces: 2,
-    tagline: 'Blistering Streaks engine — fast combos ramp Snowball stacks & agile Tightrope plays.',
+    tagline: 'Blistering Streaks engine — fast clean matches ramp Snowball stacks into huge bursts.',
   },
   Corgi: {
     fighter: 'Corgi',
-    starterWeapon: 'growth-seed',
-    bonusWeapon: 'twin-seed',
+    starterWeapon: 'twin-seed',
     maxHearts: 9,
     startingCoins: 175,
     startingHints: 2,
     startingGraces: 2,
-    tagline: 'Wide-board Destruction — grows the field with Fetch bonus cards & twin-card blooms.',
+    tagline: 'Wide-board Destruction — grows the field with Fetch Power cards & Twin Seed blooms.',
   },
   Panda: {
     fighter: 'Panda',
     starterWeapon: 'thorn-bush',
-    bonusWeapon: 'mending-charm',
     maxHearts: 9,
     startingCoins: 175,
     startingHints: 2,
     startingGraces: 2,
-    tagline: 'Grudge & Vitality tank — deep Heart pool turns every hit into compounding Thorn Karma & heals.',
+    tagline: 'Grudge & Vitality tank — deep Heart pool turns every hit into compounding Thorn Bush bursts.',
   },
   'Emperor Penguin': {
     fighter: 'Emperor Penguin',
     starterWeapon: 'rainbow-charm',
-    bonusWeapon: 'catalyst-prism',
     maxHearts: 4,
     startingCoins: 40,
     startingHints: 2,
     startingGraces: 1,
-    tagline: 'Prism & Holo virtuoso — Rainbow bursts, Deep Freeze locks & extended Evolutions.',
+    tagline: 'Prism & Holo virtuoso — Rainbow Charm bursts, Deep Freeze locks & extended Evolutions.',
   },
   Axolotl: {
     fighter: 'Axolotl',
     starterWeapon: 'echo-stone',
-    bonusWeapon: 'chain-reaction',
     maxHearts: 7,
     startingCoins: 115,
     startingHints: 3,
     startingGraces: 2,
-    tagline: 'Echo & Tidal Counter — wider Perfect Parries, Big Scoop Echoes, and Double-Echo chains.',
+    tagline: 'Echo & Tidal Counter — wider Perfect Parries and Big Scoop Echo Stone chains.',
   },
   'Cairn Turtle': {
     fighter: 'Cairn Turtle',
     starterWeapon: 'pinata',
-    bonusWeapon: 'tar-pit',
     maxHearts: 7,
     startingCoins: 110,
     startingHints: 2,
@@ -114,72 +109,65 @@ export const STARTER_KITS: Record<CharacterName, FighterStarterKit> = {
   'Cinder Drake': {
     fighter: 'Cinder Drake',
     starterWeapon: 'flint-spark',
-    bonusWeapon: 'hot-potato',
     maxHearts: 9,
     startingCoins: 205,
     startingHints: 2,
     startingGraces: 2,
-    tagline: 'White-Hot Crucible engine — sparks scorching Embers and passes explosive Hot Potatoes.',
+    tagline: 'White-Hot Crucible engine — sparks scorching Flint Spark chain fire & Board-Slot Power.',
   },
   'Prism Frog': {
     fighter: 'Prism Frog',
-    starterWeapon: 'rainbow-charm',
-    bonusWeapon: 'odd-one-out',
+    starterWeapon: 'odd-one-out',
     maxHearts: 7,
     startingCoins: 115,
     startingHints: 2,
     startingGraces: 2,
-    tagline: 'Chromatic Ladder virtuoso — climbs 1→2→3 differing traits for soaring Apex multipliers.',
+    tagline: 'Chromatic Ladder virtuoso — pairs Odd One Out strikes with escalating trait-count multipliers.',
   },
   'Bandit Raccoon': {
     fighter: 'Bandit Raccoon',
-    starterWeapon: 'second-chance',
-    bonusWeapon: 'grace-conduit',
+    starterWeapon: 'grace-conduit',
     maxHearts: 7,
     startingCoins: 190,
     startingHints: 2,
     startingGraces: 2,
-    tagline: 'Contraband Grace hustler — forges 1-trait near-misses into full-power heist Sets.',
+    tagline: 'Contraband Grace hustler — fires Grace Conduit lasers and turns near-misses into heist matches.',
   },
   'Mimic Octopus': {
     fighter: 'Mimic Octopus',
-    starterWeapon: 'fog-lantern',
-    bonusWeapon: 'magnet',
+    starterWeapon: 'magnet',
     maxHearts: 6,
     startingCoins: 100,
     startingHints: 2,
     startingGraces: 2,
-    tagline: 'Three-Shell blind magician — doubles 3rd-tap bonuses and cashes in Veiled memory shells.',
+    tagline: 'Three-Shell blind magician — doubles 3rd-tap Magnet strikes and cashes in Veiled memory shells.',
   },
   'Storm Jellyfish': {
     fighter: 'Storm Jellyfish',
     starterWeapon: 'rally-horn',
-    bonusWeapon: 'amplifier-coil',
     maxHearts: 9,
     startingCoins: 220,
     startingHints: 3,
     startingGraces: 2,
-    tagline: 'Voltaic Stormcaller — All-Bolt Sets ignite Rally storms and Amplifier Coil doubles your strikes.',
+    tagline: 'Voltaic Stormcaller — All-Bolt matches ignite Rally Horn storms & extra board traits.',
   },
   'Snap Viper': {
     fighter: 'Snap Viper',
     starterWeapon: 'war-drum',
-    bonusWeapon: 'amplifier-coil',
     maxHearts: 6,
     startingCoins: 90,
     startingHints: 2,
     startingGraces: 2,
-    tagline: 'Coiled ambush predator — charges patient strikes then chains 3-second double/triple fangs.',
+    tagline: 'Coiled ambush predator — charges patient strikes then chains rapid War Drum fangs.',
   },
   'March Hare': {
     fighter: 'March Hare',
-    starterWeapon: 'chrono-shard',
-    bonusWeapon: 'encore-mask',
+    starterWeapon: 'glass-sword',
     maxHearts: 5,
     startingCoins: 55,
     startingHints: 2,
     startingGraces: 2,
-    tagline: '4/4 Beat Pocket conductor — builds Harmony stacks on-beat to double weapon procs.',
+    tagline: '4/4 Beat Pocket conductor — builds on-beat Harmony stacks to empower razor-sharp Glass Sword hits.',
   },
 };
 
@@ -192,21 +180,21 @@ export interface ActTheme {
 export const actThemeFor = (act: number): ActTheme => {
   if (act === 1) {
     return {
-      title: `Act I · ${getBiome('woods').name}`,
-      subtitle: 'Warm up your engine and forge your first Evolution.',
+      title: `Starfall Summit · ${getBiome('woods').name}`,
+      subtitle: 'Build your 6-weapon deck, awaken Elite Evolutions, and topple the Final Boss.',
       biome: 'woods',
     };
   }
   if (act === 2) {
     return {
-      title: `Act II · ${getBiome('canyon').name}`,
+      title: `Endless Act 2 · ${getBiome('canyon').name}`,
       subtitle: 'Counter-Parries intensify and builds catch fire.',
       biome: 'canyon',
     };
   }
   if (act === 3) {
     return {
-      title: `Act III · ${getBiome('summit').name}`,
+      title: `Endless Act 3 · ${getBiome('summit').name}`,
       subtitle: 'Shading Surge & Summit Titans stand at the peak.',
       biome: 'summit',
     };
@@ -274,22 +262,20 @@ export interface SpireActCurve {
 }
 
 /**
- * Exponential Starfall Summit HP curve per Act (row 0..5 = floors, row 6 = Boss).
+ * Exponential Starfall Summit HP curve per Act (9-row standard Summit: rows 0..6 = combat,
+ * row 7 = Pre-Boss Prep, row 8 = Final Summit Boss).
  * Externalized as a single tunable table (Sakurai Ep. #162) shared verbatim by
  * encounter generation and `posthogBreakdown.ts` analytics.
  *
- * Calibrated empirically via `SPIRE_BALANCE_REPORT=1` for 9–13 Set climax fights
- * under the 4-axis multiplicative engine, permanent ascending Evolutions, late-term
- * Scaling Passives, uncapped Weapon Growth, and rate-amplifying cross-floor Resonance:
- *  - Act 1 F1 (`100`) → Act 1 Boss (`1,650`, 16.5× F1)
- *  - Act 2 F8 (`1,750`) → Act 2 Boss (`42,000`, 420× F1)
- *  - Act 3 F15 (`34,000`) → Act 3 Boss (`1,050,000`, 10,500× F1)
- *  - Endless Act 4+ compounds `8.0×` per Act (`11.3M` → `90.7M` → `725M+`)
+ * Calibrated empirically via headless simulation for meatier ~15–20 match (~90–120s) battles
+ * so players have rich time to trigger Evolutions, synergies, and scaling tracks before KO:
+ *  - Act 1 (Standard Summit): F1 (`420`) → R6 (`2,350`) → Final Boss (`8,800`)
+ *  - Endless Act 2 & Act 3 continue scaling smoothly past Victory.
  */
 export const SUMMIT_HP_CURVE: Readonly<Record<1 | 2 | 3, SpireActCurve>> = {
-  1: { start: 100, end: 640, eliteMult: 1.3, boss: 1650, timer: 112, skirmishTimer: 88 },
-  2: { start: 1750, end: 13000, eliteMult: 1.36, boss: 42000, timer: 110, skirmishTimer: 96 },
-  3: { start: 34000, end: 260000, eliteMult: 1.44, boss: 1050000, timer: 92, skirmishTimer: 92 },
+  1: { start: 420, end: 2350, eliteMult: 1.22, boss: 8800, timer: 185, skirmishTimer: 165 },
+  2: { start: 11000, end: 64000, eliteMult: 1.3, boss: 160000, timer: 175, skirmishTimer: 160 },
+  3: { start: 170000, end: 980000, eliteMult: 1.38, boss: 2500000, timer: 170, skirmishTimer: 155 },
 };
 
 export const SUMMIT_ENDLESS_ACT_SCALE = 8.0;
@@ -305,15 +291,15 @@ export const spireActCurve = (act: number): SpireActCurve => {
     end: Math.round(SUMMIT_HP_CURVE[3].boss * 1.15 * scale),
     eliteMult: 1.48,
     boss: Math.round(SUMMIT_HP_CURVE[3].boss * 1.35 * scale),
-    timer: Math.max(90, 125 - endlessStep * 4),
-    skirmishTimer: Math.max(85, 114 - endlessStep * 4),
+    timer: Math.max(135, 160 - endlessStep * 4),
+    skirmishTimer: Math.max(125, 148 - endlessStep * 4),
   };
 };
 
 /**
  * Canonical 1P Solo encounter HP & slotted timer for any `(act, row, kind, ascension)`.
- * Uses geometric per-row compounding (`start * (end / start)^rowFrac`) so every floor
- * accelerates smoothly on a log scale. Imported directly by `posthogBreakdown.ts`.
+ * Uses geometric per-row compounding (`start * (end / start)^rowFrac`) across combat rows 0..6
+ * so every floor accelerates smoothly on a log scale. Imported directly by `posthogBreakdown.ts`.
  */
 export const expectedSpireEncounterBudget = (opts: {
   act: number;
@@ -324,7 +310,7 @@ export const expectedSpireEncounterBudget = (opts: {
   const act = Math.max(1, Math.floor(opts.act));
   const curve = spireActCurve(act);
   const asc = ascensionModifiers(opts.ascension ?? 0);
-  const rowFrac = Math.max(0, Math.min(1, opts.row / 5));
+  const rowFrac = Math.max(0, Math.min(1, opts.row / 6));
   const geometricRowHp = curve.start * Math.pow(curve.end / Math.max(1, curve.start), rowFrac);
   let hp =
     opts.kind === 'boss'
@@ -337,8 +323,8 @@ export const expectedSpireEncounterBudget = (opts: {
       ? curve.timer + 20
       : opts.kind === 'elite'
         ? curve.timer + 10
-        : curve.skirmishTimer + (act === 1 ? opts.row * 3 : 0);
-  const timer = Math.max(60, Math.round(timerBase * asc.timerScale));
+        : curve.skirmishTimer + (act === 1 ? opts.row * 2 : 0);
+  const timer = Math.max(90, Math.round(timerBase * asc.timerScale));
   return { hp, timer };
 };
 
@@ -359,8 +345,24 @@ export const generateSpireEncounter = (o: {
   const dailyMod = dailyMutatorModifiers(dailyMutatorId);
   const { hp: baseHp, timer } = expectedSpireEncounterBudget({ act, row, kind, ascension });
 
-  const actBucket: 1 | 2 | 3 = act <= 1 ? 1 : act === 2 ? 2 : 3;
-  const primaryPool = ACT_LEVEL_POOLS[actBucket][kind];
+  // In the streamlined 9-row Act 1 Summit, rows 5 & 6 draw from Act 2 & Act 3 foe pools
+  // and the Final Boss draws across Summit Boss pools for high-variety epic climaxes!
+  const actBucket: 1 | 2 | 3 =
+    act <= 1
+      ? kind === 'boss'
+        ? 3
+        : row >= 6
+          ? 3
+          : row >= 5
+            ? 2
+            : 1
+      : act === 2
+        ? 2
+        : 3;
+  const primaryPool =
+    act <= 1 && kind === 'boss'
+      ? [...ACT_LEVEL_POOLS[1].boss, ...ACT_LEVEL_POOLS[2].boss, ...ACT_LEVEL_POOLS[3].boss]
+      : ACT_LEVEL_POOLS[actBucket][kind];
   const notExcluded = (pool: readonly string[], excluded?: ReadonlySet<string>) =>
     excluded && excluded.size > 0
       ? pool.filter(lvlId => !excluded.has(canonicalLevelEnemyName(lvlId)))
@@ -436,16 +438,16 @@ export const generateSpireEncounter = (o: {
 
   const rawCoinReward =
     kind === 'boss'
-      ? 70 + act * 20
+      ? 90 + act * 25
       : kind === 'elite'
-        ? 52 + act * 16
-        : 28 + act * 10 + row * 3;
+        ? 62 + act * 18
+        : 32 + act * 10 + row * 4;
   const coinReward =
     kind === 'elite' ? Math.round(rawCoinReward * dailyMod.eliteCoinScale) : rawCoinReward;
 
   const difficulty = Math.min(
     5,
-    Math.max(1, act + (kind === 'boss' ? 2 : kind === 'elite' ? 1 : row >= 4 ? 1 : 0))
+    Math.max(1, act + (kind === 'boss' ? 2 : kind === 'elite' ? 1 : row >= 5 ? 1 : 0))
   ) as 1 | 2 | 3 | 4 | 5;
 
   const foeName = srcFoe.enemy ?? srcFoe.name ?? srcLevel.name;
@@ -457,7 +459,7 @@ export const generateSpireEncounter = (o: {
     biome: theme.biome,
     foes: [{ ...srcFoe, hp: baseHp, parry }],
     timer,
-    boardSize: act >= 2 || kind !== 'skirmish' ? 15 : 12,
+    boardSize: act >= 2 || row >= 5 || kind !== 'skirmish' ? 15 : 12,
     shadingSurge,
     ...(hazards ? { hazards } : {}),
     coinReward,

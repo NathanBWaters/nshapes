@@ -493,8 +493,9 @@ describe('Wave 3B: [OB-10] & [OB-11] Parry onboarding, dynamic 1-4D & 3-1 Shadin
     expect(resolvedLate.rules.startingGraces).toBe(2);
     expect(resolvePracticeFeatures(practice, after28)?.has('evolutions')).toBe(true);
 
-    // Damage numbers are shown from 1-1 onward so players immediately see every Set's damage
-    expect(shouldShowDamageNumbers(getLevel('1-1'), createNewSave())).toBe(true);
+    // Equation bar is hidden on first-time bare 1-1 (noGear) so beginners learn matching first, then shown on 1-2+ and replays
+    expect(shouldShowDamageNumbers(getLevel('1-1'), createNewSave())).toBe(false);
+    expect(shouldShowDamageNumbers(getLevel('1-1'), { ...createNewSave(), stars: { '1-1': 1 } })).toBe(true);
     expect(shouldShowDamageNumbers(getLevel('1-3'), createNewSave())).toBe(true);
     expect(shouldShowDamageNumbers(getLevel('1-4'), createNewSave())).toBe(true);
 
@@ -678,10 +679,11 @@ describe('Wave 3B: [OB-15], [OB-16], [OB-19], [OB-20] & [TP-17] Voiced quips, au
 
   it('[TP-17] cancels pending UnlockReveal timer on rapid Results → Map tap and triggers 5-5 ending on Results', () => {
     // 1. Rapid tap Results → Map while UnlockReveal timer is armed never pops unlock-modal onto Map!
-    const save11 = createNewSave();
-    const lvl11 = getLevel('1-1');
-    const won11: RunState = {
-      ...createRun(lvl11, save11, { seed: 1 }),
+    // Use 1-4 (after 1-3 unlocked Map & Camp) so Map button stays visible post-gate too.
+    const save14 = createSaveBefore('1-4');
+    const lvl14 = getLevel('1-4');
+    const won14: RunState = {
+      ...createRun(lvl14, save14, { seed: 4 }),
       status: 'won',
       endReason: 'defeated',
       foeHp: 0,
@@ -689,8 +691,8 @@ describe('Wave 3B: [OB-15], [OB-16], [OB-19], [OB-20] & [TP-17] Voiced quips, au
     };
     const screen = render(wrap(
       <AdventureMode
-        initialSave={save11}
-        devResult={{ levelId: '1-1', run: won11, stars: 3 }}
+        initialSave={save14}
+        devResult={{ levelId: '1-4', run: won14, stars: 3 }}
         onExit={() => {}}
       />
     ));

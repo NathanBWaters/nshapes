@@ -179,7 +179,7 @@ describe('Unified MatchBreakdownReceipt across in-game HudInspector and end-scre
 
     expect(view.getByTestId('replay-match-receipt')).toBeTruthy();
     expect(view.getByTestId('replay-match-receipt-equation')).toBeTruthy();
-    expect(view.getByText('HOW THE SET HIT')).toBeTruthy();
+    expect(view.getByText('HOW THE MATCH HIT')).toBeTruthy();
 
     // Tap the Magnet row inside FightReplay's MatchBreakdownReceipt -> opens canonical WeaponExplainer
     const magnetIdx = bd.steps.findIndex(s => s.sourceRef === 'weapon:magnet');
@@ -274,8 +274,8 @@ describe('Unified MatchBreakdownReceipt across in-game HudInspector and end-scre
 
     // IN-FIGHT GROWTH rule & End-of-fight stacks are immediately visible without a second click
     expect(view.getAllByTestId('weapon-explainer-scaling-thorn-bush').length).toBeGreaterThanOrEqual(2);
-    expect(view.getAllByText(/Every Thorn cleared in time: Thorn clears deal \+5 more damage and all Sets hit 15% harder/i).length).toBeGreaterThanOrEqual(2);
-    expect(view.getAllByText('End of fight: 5 times (+25 Thorn damage · Sets hit 1.64× harder)').length).toBeGreaterThanOrEqual(2);
+    expect(view.getAllByText(/Every Thorn cleared in time: Thorn clears deal \+5 more damage and all matches hit 15% harder/i).length).toBeGreaterThanOrEqual(2);
+    expect(view.getAllByText('End of fight: 5 times (+25 Thorn damage · Matches hit 1.64× harder)').length).toBeGreaterThanOrEqual(2);
     expect(view.getByText('THIS MATCH')).toBeTruthy();
   });
 });

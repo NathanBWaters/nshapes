@@ -19,7 +19,7 @@ import type {
   CosmeticSlot,
   RigCharacterId,
 } from '@/rig/types';
-import { resolveCosmetic3DPackUrl } from '@/three/character3DAssets';
+import { fetchGlbArrayBuffer, resolveCosmetic3DPackUrl } from '@/three/character3DAssets';
 import { getCharacter3DCosmeticFit, type Slot3DFit } from '@/three/character3DProfiles';
 
 export type Cosmetic3DLoadout = Partial<
@@ -62,10 +62,15 @@ const COSMETIC_TOON_VERT = /* glsl */ `
   varying vec3 vWorldNormal;
   varying vec3 vViewNormal;
 
+  vec3 safeNormalize(vec3 v) {
+    float l = length(v);
+    return l > 0.0001 ? v / l : vec3(0.0, 1.0, 0.0);
+  }
+
   void main() {
     vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
-    vViewNormal = normalize(normalMatrix * normal);
-    vWorldNormal = normalize(mat3(modelMatrix) * normal);
+    vViewNormal = safeNormalize(normalMatrix * normal);
+    vWorldNormal = safeNormalize(mat3(modelMatrix) * normal);
     gl_Position = projectionMatrix * mvPos;
   }
 `;
@@ -80,9 +85,14 @@ const COSMETIC_TOON_FRAG = /* glsl */ `
   varying vec3 vWorldNormal;
   varying vec3 vViewNormal;
 
+  vec3 safeNormalize(vec3 v) {
+    float l = length(v);
+    return l > 0.0001 ? v / l : vec3(0.0, 1.0, 0.0);
+  }
+
   void main() {
-    vec3 n = normalize(vWorldNormal);
-    float ndl = dot(n, normalize(uLightDir));
+    vec3 n = safeNormalize(vWorldNormal);
+    float ndl = dot(n, safeNormalize(uLightDir));
 
     // Crisp 2-band storybook cel shadow with warm sunlit upper-left lift
     float litMask = smoothstep(-0.22 - 0.014, -0.22 + 0.014, ndl);
@@ -93,7 +103,7 @@ const COSMETIC_TOON_FRAG = /* glsl */ `
 
     // Subtle crisp glass specular diagonal for translucent lenses
     if (uAlpha < 0.95) {
-      vec3 vn = normalize(vViewNormal);
+      vec3 vn = safeNormalize(vViewNormal);
       float glassSheen = smoothstep(0.76, 0.92, dot(vn, normalize(vec3(-0.35, 0.45, 0.82))));
       col = mix(col, vec3(1.0, 0.985, 0.95), glassSheen * 0.45);
     }
@@ -112,13 +122,18 @@ const COSMETIC_OUTLINE_VERT = /* glsl */ `
   uniform vec2 uResolution;
   uniform float uDepthBias;
 
+  vec3 safeNormalize(vec3 v) {
+    float l = length(v);
+    return l > 0.0001 ? v / l : vec3(0.0, 1.0, 0.0);
+  }
+
   void main() {
     vec4 clipPos = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-    vec3 viewN = normalize(normalMatrix * aSmoothNormal);
+    vec3 viewN = safeNormalize(normalMatrix * aSmoothNormal);
     vec4 clipNorm = projectionMatrix * vec4(viewN, 0.0);
     vec2 screenDir = clipNorm.xy;
     float len = length(screenDir);
-    if (len > 1e-5) {
+    if (len > 0.0001) {
       screenDir /= len;
     } else {
       screenDir = vec2(0.0, 1.0);
@@ -169,22 +184,48 @@ function attachCosmeticSmoothNormal(geometry: THREE.BufferGeometry): number {
       const nx = colorAttr.getX(i) * 2.0 - 1.0;
       const ny = colorAttr.getY(i) * 2.0 - 1.0;
       const nz = colorAttr.getZ(i) * 2.0 - 1.0;
-      const len = Math.hypot(nx, ny, nz) || 1.0;
-      smoothArr[i * 3] = nx / len;
-      smoothArr[i * 3 + 1] = ny / len;
-      smoothArr[i * 3 + 2] = nz / len;
+      const len = Math.hypot(nx, ny, nz);
+      if (len > 1e-4) {
+        smoothArr[i * 3] = nx / len;
+        smoothArr[i * 3 + 1] = ny / len;
+        smoothArr[i * 3 + 2] = nz / len;
+      } else if (normAttr) {
+        const rx = normAttr.getX(i);
+        const ry = normAttr.getY(i);
+        const rz = normAttr.getZ(i);
+        const rLen = Math.hypot(rx, ry, rz);
+        smoothArr[i * 3] = rLen > 1e-4 ? rx / rLen : 0;
+        smoothArr[i * 3 + 1] = rLen > 1e-4 ? ry / rLen : 1;
+        smoothArr[i * 3 + 2] = rLen > 1e-4 ? rz / rLen : 0;
+      } else {
+        smoothArr[i * 3] = 0;
+        smoothArr[i * 3 + 1] = 1;
+        smoothArr[i * 3 + 2] = 0;
+      }
       const w = hasAlpha ? colorAttr.getW(i) : 1.0;
       weightArr[i] = w;
       if (w > maxWeight) maxWeight = w;
     }
   } else if (normAttr) {
     for (let i = 0; i < count; i++) {
-      smoothArr[i * 3] = normAttr.getX(i);
-      smoothArr[i * 3 + 1] = normAttr.getY(i);
-      smoothArr[i * 3 + 2] = normAttr.getZ(i);
+      const rx = normAttr.getX(i);
+      const ry = normAttr.getY(i);
+      const rz = normAttr.getZ(i);
+      const rLen = Math.hypot(rx, ry, rz);
+      smoothArr[i * 3] = rLen > 1e-4 ? rx / rLen : 0;
+      smoothArr[i * 3 + 1] = rLen > 1e-4 ? ry / rLen : 1;
+      smoothArr[i * 3 + 2] = rLen > 1e-4 ? rz / rLen : 0;
       weightArr[i] = 1.0;
       maxWeight = 1.0;
     }
+  } else {
+    for (let i = 0; i < count; i++) {
+      smoothArr[i * 3] = 0;
+      smoothArr[i * 3 + 1] = 1;
+      smoothArr[i * 3 + 2] = 0;
+      weightArr[i] = 1.0;
+    }
+    maxWeight = 1.0;
   }
 
   geometry.setAttribute('aSmoothNormal', new THREE.BufferAttribute(smoothArr, 3));
@@ -213,7 +254,13 @@ function loadCosmeticPackTemplate(slot: CosmeticSlot): Promise<THREE.Group> {
     const loader = new GLTFLoader();
     const gltf = await new Promise<import('three/examples/jsm/loaders/GLTFLoader.js').GLTF>(
       (resolve, reject) => {
-        loader.load(url, resolve, undefined, reject);
+        if (typeof fetch === 'function') {
+          fetchGlbArrayBuffer(url)
+            .then((buf) => loader.parse(buf, '', resolve, reject))
+            .catch(reject);
+        } else {
+          loader.load(url, resolve, undefined, reject);
+        }
       }
     );
     // Pre-attach smooth normal attributes once on template geometries so clones share geometry buffers!

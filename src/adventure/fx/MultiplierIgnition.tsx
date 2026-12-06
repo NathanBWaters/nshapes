@@ -141,7 +141,7 @@ const shortLabel = (label: string): string => {
   if (lower.includes('synergy')) return 'Synergy';
   if (lower.includes('active evolution') || lower.includes('evolved')) return 'Evolved';
   if (lower.includes('hot streak')) return 'Hot Streak';
-  if (lower.includes('next-set')) return 'Charged';
+  if (lower.includes('next-set') || lower.includes('next-match')) return 'Charged';
   if (lower.includes('surge')) return 'Surge';
   if (lower.includes('purity')) return 'Purity';
   if (lower.includes('traps')) return 'Traps';
@@ -164,7 +164,7 @@ export const buildIgnitionPlan = (ignition: SetIgnition): IgnitionPlan => {
   const steps: IgnitionStep[] = [
     {
       key: 'base',
-      label: m.flatBonus > 0 ? 'BASE' : 'SET',
+      label: m.flatBonus > 0 ? 'BASE' : 'MATCH',
       value: fmt(legacyPreSurge > 1 ? preSurgeBase : baseWithFlat),
       color: INK,
       bg: COLORS.canvasWhite,
@@ -255,18 +255,23 @@ export const buildBalatroBreakdown = (ignition: SetIgnition): BalatroBreakdown =
   if (legacyPreSurge > 1) {
     cardExplainParts.push(`Shading Surge multiplied your matched cards by ×${fmt(legacyPreSurge)} (= ${fmt(base)}).`);
   }
+  const matchNote = m.matchType
+    ? m.cardBonusNote
+      ? `${m.matchType} · ${m.cardBonusNote}`
+      : m.matchType
+    : (m.cardBonusNote ?? `${cardCount} matched cards`);
   steps.push({
     key: 'cards',
     label: cardLabel,
-    rawLabel: cardBonus > 0 ? 'Charged & Holo Cards' : 'Matched Sets',
+    rawLabel: cardBonus > 0 ? 'Power & Holo Cards' : 'Matched Cards',
     value: fmt(base),
     kind: 'base',
     baseAfter: base,
     multAfter: mult,
     bonusAfter: bonus,
-    note: m.cardBonusNote ?? `${cardCount} matched cards`,
+    note: matchNote,
     sourceRef: cardBonus > 0 ? 'set:card_bonus' : 'set:cards',
-    explain: cardExplainParts.join(' '),
+    explain: m.matchType ? `${m.matchType}! ${cardExplainParts.join(' ')}` : cardExplainParts.join(' '),
   });
 
   // 2. Collateral cards destroyed with the Set (Blast / Laser / Ricochet / Link)
@@ -292,7 +297,7 @@ export const buildBalatroBreakdown = (ignition: SetIgnition): BalatroBreakdown =
       bonusAfter: bonus,
       note: 'collateral cards',
       sourceRef: ref,
-      explain: `Extra board cards destroyed by ${label} folded +${fmt(add)} base damage into this Set before multipliers.`,
+      explain: `Extra board cards destroyed by ${label} folded +${fmt(add)} base damage into this match before multipliers.`,
     });
   }
 
@@ -323,15 +328,15 @@ export const buildBalatroBreakdown = (ignition: SetIgnition): BalatroBreakdown =
     steps.push({
       key: 'flat-0',
       label: 'Gear',
-      rawLabel: 'Set Bonuses',
+      rawLabel: 'Match Bonuses',
       value: signedVal,
       kind: 'base',
       baseAfter: base,
       multAfter: mult,
       bonusAfter: bonus,
-      note: 'per-Set bonuses',
+      note: 'per-match bonuses',
       sourceRef: 'bonus:flat',
-      explain: `Flat per-Set bonuses from your weapons, skills, passives, and upgrades added ${signedVal} base damage before multipliers.`,
+      explain: `Flat per-match bonuses from your weapons, skills, passives, and upgrades added ${signedVal} base damage before multipliers.`,
     });
   }
 
@@ -356,7 +361,7 @@ export const buildBalatroBreakdown = (ignition: SetIgnition): BalatroBreakdown =
       bonusAfter: bonus,
       note: item.note,
       ...(item.sourceRef ? { sourceRef: item.sourceRef } : {}),
-      explain: `${item.label} multiplied this Set by ×${fmt(item.amount)}${item.note ? ` (${item.note})` : ''}.`,
+      explain: `${item.label} multiplied this match by ×${fmt(item.amount)}${item.note ? ` (${item.note})` : ''}.`,
     });
   }
 
@@ -374,7 +379,7 @@ export const buildBalatroBreakdown = (ignition: SetIgnition): BalatroBreakdown =
       bonusAfter: bonus,
       note: 'Holo card multiplier (+0.2× each)',
       sourceRef: 'bonus:holo',
-      explain: `Holo cards in this Set multiplied your base damage by ×${fmt(m.holoMultiplier)}.`,
+      explain: `Holo cards in this match multiplied your base damage by ×${fmt(m.holoMultiplier)}.`,
     });
   }
   if (!sawEvoMult && m.activeEvoMultiplier && m.activeEvoMultiplier > 1.01) {
@@ -390,7 +395,7 @@ export const buildBalatroBreakdown = (ignition: SetIgnition): BalatroBreakdown =
       bonusAfter: bonus,
       note: 'Active Evolution additive multiplier',
       sourceRef: 'bonus:mult',
-      explain: `Active Weapon Evolutions multiplied this Set by ×${fmt(m.activeEvoMultiplier)}.`,
+      explain: `Active Weapon Evolutions multiplied this match by ×${fmt(m.activeEvoMultiplier)}.`,
     });
   }
 
@@ -412,7 +417,7 @@ export const buildBalatroBreakdown = (ignition: SetIgnition): BalatroBreakdown =
         bonusAfter: bonus,
         note: item.note,
         ...(item.sourceRef ? { sourceRef: item.sourceRef } : {}),
-        explain: `${item.label} added +${fmt(amt)} bonus damage after Set multipliers${item.note ? ` (${item.note})` : ''}.`,
+        explain: `${item.label} added +${fmt(amt)} bonus damage after match multipliers${item.note ? ` (${item.note})` : ''}.`,
       });
     }
   } else if (m.extra > 0) {
@@ -429,11 +434,11 @@ export const buildBalatroBreakdown = (ignition: SetIgnition): BalatroBreakdown =
       bonusAfter: bonus,
       note: 'post-multiplier bonus',
       sourceRef: 'bonus:purity',
-      explain: `Purity chain and trap-clearing effects added +${fmt(amt)} damage after Set multipliers.`,
+      explain: `Purity chain and trap-clearing effects added +${fmt(amt)} damage after match multipliers.`,
     });
   }
 
-  // 7. Follow-up damage lines fired during the same turn (Rally Horn, Free Set, Piñata, Blast rules, etc.)
+  // 7. Follow-up damage lines fired during the same turn (Rally Horn, Echo Match, Piñata, Blast rules, etc.)
   for (let i = 0; i < (ignition.followUps?.length ?? 0); i++) {
     const f = ignition.followUps![i];
     if (f.amount <= 0) continue;
@@ -449,7 +454,7 @@ export const buildBalatroBreakdown = (ignition: SetIgnition): BalatroBreakdown =
       bonusAfter: bonus,
       note: 'triggered follow-up',
       ...(f.sourceRef ? { sourceRef: f.sourceRef } : {}),
-      explain: `${f.label} fired right after this Set for +${fmt(f.amount)} follow-up damage.`,
+      explain: `${f.label} fired right after this match for +${fmt(f.amount)} follow-up damage.`,
     });
   }
 
@@ -527,13 +532,13 @@ export const ignitionFromLogEntry = (
         recovered.push({ label: 'Grudge', amount: l.amount, note: 'stored mistakes released', sourceRef: 'passive:grudge' });
       } else if (l.type === 'patience' && l.amount) {
         accounted += l.amount;
-        recovered.push({ label: 'Patience', amount: l.amount, note: 'slow careful Set bonus', sourceRef: 'passive:patience' });
+        recovered.push({ label: 'Patience', amount: l.amount, note: 'slow careful match bonus', sourceRef: 'passive:patience' });
       }
     }
     const rem = Math.round((m.flatBonus - accounted) * 10) / 10;
     if (Math.abs(rem) >= 0.1) {
       recovered.push({
-        label: recovered.length > 0 ? 'Other per-Set bonuses' : 'Per-Set bonuses',
+        label: recovered.length > 0 ? 'Other per-match bonuses' : 'Per-match bonuses',
         amount: rem,
         note: 'standing gear & skill bonuses',
         sourceRef: 'bonus:flat',
@@ -768,13 +773,13 @@ const primedConditionsHold = (
 
 const primedTriggerNote = (run: RunState, key: string, t: Trigger): string | null => {
   if (t.on === 'firstSetOfWave') return run.setsThisWave === 0 ? 'Wave opener primed' : null;
-  if (t.on === 'everyNthSet') return t.n > 0 && (run.matches + 1) % t.n === 0 ? `Set #${run.matches + 1} (every ${ordinal(t.n)} Set) primed` : null;
+  if (t.on === 'everyNthSet') return t.n > 0 && (run.matches + 1) % t.n === 0 ? `Match #${run.matches + 1} (every ${ordinal(t.n)} match) primed` : null;
   if (t.on === 'setsWithin') {
     const times = (run.ruleState[key]?.times ?? []).filter(x => run.elapsedMs - x <= t.withinMs);
-    return times.length >= t.count - 1 ? `${t.count} fast Sets primed` : null;
+    return times.length >= t.count - 1 ? `${t.count} fast matches primed` : null;
   }
   if (t.on === 'grudgeRelease') return run.passives.includes('grudge') && run.passive.grudge > 0 ? `${run.passive.grudge} Grudge primed` : null;
-  if (t.on === 'set') return 'Triggers on next Set';
+  if (t.on === 'set') return 'Triggers on next match';
   return null;
 };
 
@@ -813,12 +818,12 @@ export const computePrimedEquation = (run: RunState): PrimedEquation => {
   let base = 3 * BASE_RULES.cardBasePoints;
   items.push({
     label: '3 cards',
-    rawLabel: 'Matched Sets',
+    rawLabel: 'Matched Cards',
     value: fmt(base),
     kind: 'base',
     note: `Base ${BASE_RULES.cardBasePoints} damage per card`,
     sourceRef: 'set:cards',
-    explain: `Every valid 3-card Set starts at ${BASE_RULES.cardBasePoints} base damage per card (= ${fmt(base)}) before card bonuses and multipliers.`,
+    explain: `Every valid 3-card match starts at ${BASE_RULES.cardBasePoints} base damage per card (= ${fmt(base)}) before card bonuses and multipliers.`,
   });
 
   if (selectedHolo > 0) {
@@ -843,7 +848,7 @@ export const computePrimedEquation = (run: RunState): PrimedEquation => {
       kind: 'base',
       note: 'Workshop upgrade',
       sourceRef: 'upgrade:heavy_hitter',
-      explain: `Heavy Hitter adds +${fmt(run.bonusDamagePerMatch)} flat base damage to every Set.`,
+      explain: `Heavy Hitter adds +${fmt(run.bonusDamagePerMatch)} flat base damage to every match.`,
     });
   }
 
@@ -856,7 +861,7 @@ export const computePrimedEquation = (run: RunState): PrimedEquation => {
       kind: 'base',
       note: 'Permanent fight base damage',
       sourceRef: 'bonus:battle_scaling',
-      explain: `Permanent fight-long scaling adds +${fmt(run.fightBaseDamageBonus)} base damage to every Set for the rest of this battle.`,
+      explain: `Permanent fight-long scaling adds +${fmt(run.fightBaseDamageBonus)} base damage to every match for the rest of this battle.`,
     });
   }
   for (const [srcRef, entry] of Object.entries(run.fightScaling?.baseDamageBySource ?? {})) {
@@ -869,7 +874,7 @@ export const computePrimedEquation = (run: RunState): PrimedEquation => {
       kind: 'base',
       note: 'Fight-long base scaling',
       sourceRef: srcRef,
-      explain: `${entry.label} permanently adds ${val} base damage to every Set this fight.`,
+      explain: `${entry.label} permanently adds ${val} base damage to every match this fight.`,
     });
   }
 
@@ -897,7 +902,7 @@ export const computePrimedEquation = (run: RunState): PrimedEquation => {
         kind: 'base',
         note: ref?.startsWith('node:') ? 'Skill tree bonus' : ref?.startsWith('evo:') ? 'Active Evolution' : 'Standing weapon bonus',
         ...(ref ? { sourceRef: ref } : {}),
-        explain: `${lbl} adds ${val} standing base damage to every Set before multipliers.`,
+        explain: `${lbl} adds ${val} standing base damage to every match before multipliers.`,
       });
     }
     const hh = (source.modifiers?.hintHeldDamage ?? 0) * run.stats.hints;
@@ -962,7 +967,7 @@ export const computePrimedEquation = (run: RunState): PrimedEquation => {
         kind: 'base',
         note: missing > 0 ? `${missing} missing ♥` : 'baseline bonus',
         sourceRef: 'passive:scrappy',
-        explain: `Scrappy is primed to add +${fmt(scrappyDmg)} base damage on your next Set${missing > 0 ? ` (${missing} missing ♥)` : ''}.`,
+        explain: `Scrappy is primed to add +${fmt(scrappyDmg)} base damage on your next match${missing > 0 ? ` (${missing} missing ♥)` : ''}.`,
       });
     }
   }
@@ -983,9 +988,9 @@ export const computePrimedEquation = (run: RunState): PrimedEquation => {
         label: 'Combo',
         value: `+${fmt(comboDmg)}`,
         kind: 'base',
-        note: `${nextSteps}-Set speed streak`,
+        note: `${nextSteps}-match speed streak`,
         sourceRef: 'passive:combo',
-        explain: `Your active ${nextSteps}-Set Combo speed streak adds +${fmt(comboDmg)} base damage if you keep matching quickly.`,
+        explain: `Your active ${nextSteps}-match Combo speed streak adds +${fmt(comboDmg)} base damage if you keep matching quickly.`,
       });
     }
   } else if (!run.passives.includes('combo') && (run.bonusCombo ?? 0) > 0 && comboLive) {
@@ -998,7 +1003,7 @@ export const computePrimedEquation = (run: RunState): PrimedEquation => {
         kind: 'base',
         note: `${steps} bonus Combo step${steps === 1 ? '' : 's'}`,
         sourceRef: 'passive:combo',
-        explain: `Bonus Combo adds +${fmt(steps)} base damage on fast consecutive Sets.`,
+        explain: `Bonus Combo adds +${fmt(steps)} base damage on fast consecutive matches.`,
       });
     }
   }
@@ -1027,7 +1032,7 @@ export const computePrimedEquation = (run: RunState): PrimedEquation => {
         kind: 'base',
         note: `${run.passive.grudge} stored stack${run.passive.grudge === 1 ? '' : 's'}`,
         sourceRef: 'passive:grudge',
-        explain: `Unleashing ${run.passive.grudge} stored Grudge stack${run.passive.grudge === 1 ? '' : 's'} adds +${fmt(grudgeDmg)} base damage to your next Set.`,
+        explain: `Unleashing ${run.passive.grudge} stored Grudge stack${run.passive.grudge === 1 ? '' : 's'} adds +${fmt(grudgeDmg)} base damage to your next match.`,
       });
     }
   }
@@ -1041,9 +1046,9 @@ export const computePrimedEquation = (run: RunState): PrimedEquation => {
         label: 'Patience',
         value: `+${fmt(patienceDmg)}`,
         kind: 'base',
-        note: 'Slow careful Set bonus',
+        note: 'Slow careful match bonus',
         sourceRef: 'passive:patience',
-        explain: `Patience is charged and ready to add +${fmt(patienceDmg)} base damage to your next Set.`,
+        explain: `Patience is charged and ready to add +${fmt(patienceDmg)} base damage to your next match.`,
       });
     }
   }
@@ -1055,7 +1060,7 @@ export const computePrimedEquation = (run: RunState): PrimedEquation => {
       kind: 'base',
       note: 'Untimed Time conversion bonus',
       sourceRef: 'bonus:time_surge',
-      explain: `Time gains on untimed levels converted into +${fmt(run.nextSetBonusDamage!)} queued base damage for your next Set.`,
+      explain: `Time gains on untimed levels converted into +${fmt(run.nextSetBonusDamage!)} queued base damage for your next match.`,
     });
   }
 
@@ -1068,9 +1073,9 @@ export const computePrimedEquation = (run: RunState): PrimedEquation => {
       label: 'Snowball',
       value: `+${fmt(snowDmg)}`,
       kind: 'base',
-      note: `${run.gear.snowball} Sets rolled`,
+      note: `${run.gear.snowball} matches rolled`,
       sourceRef: 'weapon:snowball',
-      explain: `Snowball has rolled ${run.gear.snowball} Set${run.gear.snowball === 1 ? '' : 's'} for +${fmt(snowDmg)} base damage.`,
+      explain: `Snowball has rolled ${run.gear.snowball} match${run.gear.snowball === 1 ? '' : 'es'} for +${fmt(snowDmg)} base damage.`,
     });
   }
   const glassDmg = sources.reduce((s, x) => s + (x.source.modifiers?.glassDamage ?? 0), 0);
@@ -1082,7 +1087,7 @@ export const computePrimedEquation = (run: RunState): PrimedEquation => {
       kind: 'base',
       note: 'Unbroken window active',
       sourceRef: 'weapon:glass-sword',
-      explain: `Glass Sword is still intact and adds +${fmt(glassDmg)} base damage to your next Set.`,
+      explain: `Glass Sword is still intact and adds +${fmt(glassDmg)} base damage to your next match.`,
     });
   }
 
@@ -1102,16 +1107,16 @@ export const computePrimedEquation = (run: RunState): PrimedEquation => {
     base += PARRY_RULES.staggerFlatBonus;
     items.push({
       label: 'Staggered',
-      rawLabel: 'Set-Parry Counter',
+      rawLabel: 'Parry Counter',
       value: `+${fmt(PARRY_RULES.staggerFlatBonus)}`,
       kind: 'base',
       note: 'Foe staggered by Parry',
       sourceRef: 'bonus:parry',
-      explain: `Your foe is Staggered from a Parry, adding +${fmt(PARRY_RULES.staggerFlatBonus)} base damage on every Set until they recover.`,
+      explain: `Your foe is Staggered from a Parry, adding +${fmt(PARRY_RULES.staggerFlatBonus)} base damage on every match until they recover.`,
     });
   }
 
-  // Primed deterministic Set-triggered flat damage rules (Rally Horn, Clarity Lens, Revenge Linker, War Drum, etc.)
+  // Primed deterministic match-triggered flat damage rules (Rally Horn, Clarity Lens, Revenge Linker, War Drum, etc.)
   for (const kr of liveRules(sourceInput)) {
     const ownerWeaponId = ownerWeaponIdForPrimedKey(run, kr.key);
     const note = primedTriggerNote(run, kr.key, kr.rule.trigger);
@@ -1133,7 +1138,7 @@ export const computePrimedEquation = (run: RunState): PrimedEquation => {
         kind: 'base',
         note,
         ...(ref ? { sourceRef: ref } : {}),
-        explain: `${lbl} is primed to fire on your next Set for +${fmt(ruleFlat)} base damage (${note}).`,
+        explain: `${lbl} is primed to fire on your next match for +${fmt(ruleFlat)} base damage (${note}).`,
       });
     }
   }
@@ -1152,9 +1157,9 @@ export const computePrimedEquation = (run: RunState): PrimedEquation => {
       rawLabel: 'Holo Shine',
       value: `×${fmt(holoMult)}`,
       kind: 'mult',
-      note: `+${Math.round(perHoloMult * 100) / 100}× per Holo card in Set`,
+      note: `+${Math.round(perHoloMult * 100) / 100}× per Holo card in match`,
       sourceRef: 'bonus:holo',
-      explain: `Matching ${selectedHolo} selected Holo card${selectedHolo === 1 ? '' : 's'} multiplies your Set by ×${fmt(holoMult)}.`,
+      explain: `Matching ${selectedHolo} selected Holo card${selectedHolo === 1 ? '' : 's'} multiplies your match by ×${fmt(holoMult)}.`,
     });
   }
   if (surge > 1) {
@@ -1165,7 +1170,7 @@ export const computePrimedEquation = (run: RunState): PrimedEquation => {
       kind: 'mult',
       note: '4-trait Shading Surge multiplier',
       sourceRef: 'bonus:surge',
-      explain: `Shading Surge is active and multiplies your entire Set base damage by ×${fmt(surge)}.`,
+      explain: `Shading Surge is active and multiplies your entire match base damage by ×${fmt(surge)}.`,
     });
   }
   for (const { key, source } of sources) {
@@ -1179,9 +1184,9 @@ export const computePrimedEquation = (run: RunState): PrimedEquation => {
           label: lbl,
           value: `×${fmt(cm.multiplier)}`,
           kind: 'mult',
-          note: 'Conditional Set multiplier',
+          note: 'Conditional match multiplier',
           ...(ref ? { sourceRef: ref } : {}),
-          explain: `${lbl} currently meets its condition and multiplies your next Set by ×${fmt(cm.multiplier)}.`,
+          explain: `${lbl} currently meets its condition and multiplies your next match by ×${fmt(cm.multiplier)}.`,
         });
       }
     }
@@ -1196,7 +1201,7 @@ export const computePrimedEquation = (run: RunState): PrimedEquation => {
         kind: 'mult',
         note: 'Compounding multiplier',
         ...(ref ? { sourceRef: ref } : {}),
-        explain: `${lbl} multiplies your next Set by ×${fmt(cmVal)}.`,
+        explain: `${lbl} multiplies your next match by ×${fmt(cmVal)}.`,
       });
     }
     for (const sms of source.modifiers?.setMultPerScale ?? []) {
@@ -1219,7 +1224,7 @@ export const computePrimedEquation = (run: RunState): PrimedEquation => {
           kind: 'mult',
           note: `${count}× scaling`,
           ...(ref ? { sourceRef: ref } : {}),
-          explain: `${lbl} scales to ×${fmt(factor)} on your next Set.`,
+          explain: `${lbl} scales to ×${fmt(factor)} on your next match.`,
         });
       }
     }
@@ -1233,7 +1238,7 @@ export const computePrimedEquation = (run: RunState): PrimedEquation => {
       kind: 'mult',
       note: b.stacks > 0 ? `${b.stacks} scaling stack${b.stacks === 1 ? '' : 's'}` : 'Compounding multiplier',
       sourceRef: b.sourceRef,
-      explain: `${b.label} compounds your Set damage by ×${fmt(b.value)} for the rest of this battle.`,
+      explain: `${b.label} compounds your match damage by ×${fmt(b.value)} for the rest of this battle.`,
     });
   }
   const rawRes = run.summitScaling?.resonanceMult ?? 1;
@@ -1247,7 +1252,7 @@ export const computePrimedEquation = (run: RunState): PrimedEquation => {
         kind: 'mult',
         note: 'Starfall Summit Resonance',
         sourceRef: 'summit:resonance',
-        explain: `Starfall Summit Resonance multiplies your next Set by ×${fmt(resMult)}.`,
+        explain: `Starfall Summit Resonance multiplies your next match by ×${fmt(resMult)}.`,
       });
     }
   }
@@ -1266,8 +1271,8 @@ export const computePrimedEquation = (run: RunState): PrimedEquation => {
       label: 'Slow Start',
       value: `×${fmt(earlyPenMult)}`,
       kind: 'mult',
-      note: `Sets 1–${earlyPenUntil} drawback`,
-      explain: `Your Scaling Passive starts slower on early Sets (×${fmt(earlyPenMult)} through Set ${earlyPenUntil}).`,
+      note: `Matches 1–${earlyPenUntil} drawback`,
+      explain: `Your Scaling Passive starts slower on early matches (×${fmt(earlyPenMult)} through match ${earlyPenUntil}).`,
     });
   }
   const hotMult = run.passive.hotStreak
@@ -1278,27 +1283,27 @@ export const computePrimedEquation = (run: RunState): PrimedEquation => {
   if (combinedNextSet > 1) {
     mult *= combinedNextSet;
     items.push({
-      label: run.passive.hotStreak ? 'Hot Streak' : 'Next Set',
-      rawLabel: run.passive.hotStreak ? 'Hot Streak' : 'Next-Set Boost',
+      label: run.passive.hotStreak ? 'Hot Streak' : 'Next Match',
+      rawLabel: run.passive.hotStreak ? 'Hot Streak' : 'Next-Match Boost',
       value: `×${fmt(combinedNextSet)}`,
       kind: 'mult',
-      note: run.passive.hotStreak ? 'Sly Fox streak ready' : 'Charged for next Set',
+      note: run.passive.hotStreak ? 'Sly Fox streak ready' : 'Charged for next match',
       sourceRef: run.passive.hotStreak ? 'passive:hot_streak' : 'bonus:next_set_boost',
       explain: run.passive.hotStreak
-        ? `Hot Streak is ready to multiply your next Set by ×${fmt(combinedNextSet)}.`
-        : `A stored Next-Set multiplier is ready to amplify your next Set by ×${fmt(combinedNextSet)}.`,
+        ? `Hot Streak is ready to multiply your next match by ×${fmt(combinedNextSet)}.`
+        : `A stored Next-Match multiplier is ready to amplify your next match by ×${fmt(combinedNextSet)}.`,
     });
   }
   if (run.parry?.phase === 'staggered') {
     mult *= PARRY_RULES.staggerDamageMult;
     items.push({
       label: 'Staggered',
-      rawLabel: 'Set-Parry Counter',
+      rawLabel: 'Parry Counter',
       value: `×${fmt(PARRY_RULES.staggerDamageMult)}`,
       kind: 'mult',
       note: 'Foe staggered by Parry',
       sourceRef: 'bonus:parry',
-      explain: `Because your foe is Staggered, every Set hits for ×${fmt(PARRY_RULES.staggerDamageMult)} damage.`,
+      explain: `Because your foe is Staggered, every match hits for ×${fmt(PARRY_RULES.staggerDamageMult)} damage.`,
     });
   }
 
@@ -1690,7 +1695,7 @@ const MultiplierIgnition: React.FC<Props> = ({
           hitSlop={barHitSlop}
           activeOpacity={guardPress ? 1 : 0.85}
           accessibilityRole="button"
-          accessibilityLabel={`${showingSet ? 'Last hit' : 'Next hit'}: ${fmt(shownTotal)} damage (Base ${fmt(shownBase)} times ${fmt(shownMult)}). ${guardPress ? 'Hold or tap question mark for full damage breakdown.' : 'Tap for full damage breakdown.'}`}
+          accessibilityLabel={`${showingSet ? (ignition?.math.matchType ? `Last hit (${ignition.math.matchType})` : 'Last hit') : 'Next hit'}: ${fmt(shownTotal)} damage (Base ${fmt(shownBase)} times ${fmt(shownMult)}). ${guardPress ? 'Hold or tap question mark for full damage breakdown.' : 'Tap for full damage breakdown.'}`}
           style={st.wrap}
         >
           {inner}

@@ -281,13 +281,15 @@ describe('BattleDamageStory shared UI across Adventure Mode and Starfall Spire',
       )
     );
 
-    // Collapsed by default so results stay calm; tapping toggle expands chart & rows (no 3s Story replay button)
+    // Expanded by default on LevelResults so Damage Breakdown is front & center (and toggle collapses/re-expands cleanly)
     expect(view.getByTestId('battle-damage-story')).toBeTruthy();
-    expect(view.queryByTestId('battle-damage-story-chart')).toBeNull();
-    fireEvent.press(view.getByTestId('battle-damage-story-toggle'));
     expect(view.getByTestId('battle-damage-story-chart')).toBeTruthy();
     expect(view.getByTestId('battle-damage-story-rows')).toBeTruthy();
     expect(view.queryByTestId('battle-damage-story-replay-btn')).toBeNull();
+    fireEvent.press(view.getByTestId('battle-damage-story-toggle'));
+    expect(view.queryByTestId('battle-damage-story-chart')).toBeNull();
+    fireEvent.press(view.getByTestId('battle-damage-story-toggle'));
+    expect(view.getByTestId('battle-damage-story-chart')).toBeTruthy();
 
     // Tap a row (weapon if in top 4, else row 0) to isolate its curve & expand inspector directly under that row
     const tapIdx = weaponIdx >= 0 ? weaponIdx : 0;
@@ -498,7 +500,7 @@ describe('BattleDamageStory shared UI across Adventure Mode and Starfall Spire',
 
     // 5. Rainbow Strike
     fireEvent.press(view.getByTestId('battle-damage-story-row-4'));
-    expect(view.getByTestId('damage-source-what-bonus:rainbow')).toHaveTextContent(/all 3 cards differ in every active trait/);
+    expect(view.getByTestId('damage-source-what-bonus:rainbow')).toHaveTextContent(/all 3 cards have different colors/);
 
     // 6. Purity Chain
     fireEvent.press(view.getByTestId('battle-damage-story-row-5'));
@@ -525,13 +527,13 @@ describe('BattleDamageStory shared UI across Adventure Mode and Starfall Spire',
 
     // 11. Matched Sets, Power/Holo/Charged Cards, Holo Shine, Burn FX
     fireEvent.press(view.getByTestId('battle-damage-story-row-10'));
-    expect(view.getByTestId('damage-source-what-set:cards')).toHaveTextContent(/Base damage from every valid 3-card Set/);
+    expect(view.getByTestId('damage-source-what-set:cards')).toHaveTextContent(/Base damage from every valid 3-card match/);
 
     fireEvent.press(view.getByTestId('battle-damage-story-row-11'));
-    expect(view.getByTestId('damage-source-what-set:card_bonus')).toHaveTextContent(/Power cards.*Holo cards.*War Drum charges/);
+    expect(view.getByTestId('damage-source-what-set:card_bonus')).toHaveTextContent(/Power cards.*Holo cards.*War Drum boosts/);
 
     fireEvent.press(view.getByTestId('battle-damage-story-row-12'));
-    expect(view.getByTestId('damage-source-what-bonus:holo')).toHaveTextContent(/Each Holo card matched adds \+4 base damage and \+20% additive Set multiplier/);
+    expect(view.getByTestId('damage-source-what-bonus:holo')).toHaveTextContent(/Each Holo card matched adds \+4 base damage and \+20% additive match multiplier/);
 
     fireEvent.press(view.getByTestId('battle-damage-story-row-13'));
     expect(view.getByTestId('damage-source-what-fx:burn')).toHaveTextContent(/Burning cards scorch the foe/);

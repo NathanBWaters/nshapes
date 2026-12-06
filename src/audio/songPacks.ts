@@ -3,7 +3,7 @@
  *
  * Each track blends ~70% primary reference-track DNA (rhythm pocket, harmonic
  * grammar, timbre, spectral tilt, transition signature, and climax architecture)
- * with ~30% shared album DNA (mid-tempo 102–126 BPM corridor, 3-stage Beat-1 ->
+ * with ~30% shared album DNA (mid-tempo 102–126 BPM corridor, 3-stage Beats 2&4 ->
  * Beats 1&3 -> 4-on-floor escalation, kick-keyed sidechain breathing, 80s drum
  * lineage, mono-locked analog bass spine, and 2-Evo dueling solos).
  *
@@ -177,13 +177,13 @@ export const SONG_PACKS: Record<SynthwaveSongId, SongPack> = {
     bassInstB: 'fuzzBass',
     bassOctave: 2,
     bassPatterns: {
-      overworld: 'R-----------....',
+      overworld: '....R--.....5--.',
       intro: 'R.R.8...R.7.5.8.',
       battleA: 'R.R8.R7.R.8R.578',
       battleB: 'R8R8R8R8R8R8R878',
     },
     drumPatterns: {
-      overworldKick: 'k...............',
+      overworldKick: '....k.......k...',
       overworldLightSnare: '....b.......b...',
       intro: 'k.h.h.h.k.h.s.o.',
       battleA: 'k.ohK.ohk.ohK.oh',
@@ -345,13 +345,13 @@ export const SONG_PACKS: Record<SynthwaveSongId, SongPack> = {
     bassInstB: 'synthBass',
     bassOctave: 2,
     bassPatterns: {
-      overworld: 'R-------........',
+      overworld: '....R---....5--.',
       intro: 'R.R.5...R.R.8.5.',
       battleA: 'R.R.R8R.R.R.5.78',
       battleB: 'R.R.8.R.R.5.7.8.',
     },
     drumPatterns: {
-      overworldKick: 'k...............',
+      overworldKick: '....k.......k...',
       overworldLightSnare: '....b.......b...',
       intro: 'k.h.b.h.k.h.b.ho',
       battleA: 'k.hhK.hok.hhK.hh',
@@ -510,13 +510,13 @@ export const SONG_PACKS: Record<SynthwaveSongId, SongPack> = {
     bassInstB: 'fuzzBass',
     bassOctave: 2,
     bassPatterns: {
-      overworld: 'R-----------....',
+      overworld: '....R--.....7--.',
       intro: 'R.R.R.8.R.R.7.R.',
       battleA: 'RR8RRR8RRR8RR78R',
       battleB: 'RR8R5R8RRR8R78R8',
     },
     drumPatterns: {
-      overworldKick: 'k...............',
+      overworldKick: '....k.......k...',
       overworldLightSnare: '....b.......b...',
       intro: 'k.hh..h.k.hhs.ho',
       battleA: 'khohKhohkhohKhoh',
@@ -678,13 +678,13 @@ export const SONG_PACKS: Record<SynthwaveSongId, SongPack> = {
     bassInstB: 'fmBass',
     bassOctave: 2,
     bassPatterns: {
-      overworld: 'R-------R...5...',
+      overworld: '....R--.....3--.',
       intro: 'R.R.R.8.R.R.5.7.',
       battleA: 'R..R8.R.R.7.5.8.',
       battleB: 'R.8R.7R.R8.75.8.',
     },
     drumPatterns: {
-      overworldKick: 'k...............',
+      overworldKick: '....k.......k...',
       overworldLightSnare: '....b.......b...',
       intro: 'k.h.c.h.k.h.c.ho',
       battleA: 'k.h.K.h.k.h.K.oh',
@@ -846,13 +846,13 @@ export const SONG_PACKS: Record<SynthwaveSongId, SongPack> = {
     bassInstB: 'synthBass',
     bassOctave: 2,
     bassPatterns: {
-      overworld: 'R-----------5---',
+      overworld: '....R---....5---',
       intro: 'R.R.R.R.R.R.5.8.',
       battleA: 'R.R.R.5.R.R.7.8.',
       battleB: 'R.R.5.8.R.R.7.5.',
     },
     drumPatterns: {
-      overworldKick: 'k...............',
+      overworldKick: '....k.......k...',
       overworldLightSnare: '....b.......b...',
       intro: 'k..hb.h.k..hb.ho',
       battleA: 'k.h.K.h.k.h.K.oh',

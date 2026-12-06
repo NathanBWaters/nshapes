@@ -215,7 +215,7 @@ export const EVENT_FX: Record<RunEventType, FxRow | null> = {
   rule: { color: C.rainbow, board: 'sparkle', orb: 'spark', to: 'foe', label: ruleLabel },
   doubled: { color: C.rainbow, aura: true, label: () => '×2!' },
   double_ready: { color: C.rainbow, aura: true, label: () => 'NEXT ×2' },
-  charged: { color: C.combo, aura: true, label: e => `NEXT SET ${fmtMult(n(e))}` },
+  charged: { color: C.combo, aura: true, label: e => `NEXT MATCH ${fmtMult(n(e))}` },
   empowered: { color: C.buff, sweep: 'gold', fighter: 'powerup', label: e => `WAR DRUM +${fmt(n(e))}` },
   simplified: { color: C.purity, sweep: 'teal', label: () => 'CLARITY!' },
   simplify_end: { color: C.purity, sweep: 'teal', label: () => 'CLARITY ENDS' },
@@ -233,10 +233,10 @@ export const EVENT_FX: Record<RunEventType, FxRow | null> = {
   evolution_ascend: { color: C.evo, board: 'burst', sweep: 'gold', aura: true, fighter: 'ecstatic', enemy: 'criticalHit', label: e => (e.text ? `${e.text.toUpperCase()}!` : `ASCEND T${n(e) || 2}!`) },
   evolution_end: { color: C.evo, sweep: 'dark', label: e => `${e.text ?? 'Evolution'} ends` },
 
-  // ── Set-Parrying ──────────────────────────────────────────────────────────
-  parry_warn: { color: C.buff, from: 'foe', bump: ['foe'], ambient: true, label: () => 'PARRY NOW!' },
-  parry: { color: C.shield, aura: true, orb: 'spark', from: 'fighter', to: 'foe', bump: ['fighter', 'foe'], shake: true, fighter: 'ecstatic', enemy: 'hit', label: e => `PARRY! ${fmtMult(n(e) || 1.25)}` },
-  perfect_parry: { color: C.coin, sweep: 'gold', aura: true, orb: 'spark', from: 'fighter', to: 'foe', bump: ['fighter', 'foe'], shake: true, fighter: 'ecstatic', enemy: 'criticalHit', label: () => 'PERFECT PARRY! STAGGER ×1.35' },
+  // ── Match-Parrying ────────────────────────────────────────────────────────
+  parry_warn: { color: C.buff, from: 'foe', bump: ['foe'], ambient: true, label: () => '★ PERFECT PARRY ZONE!' },
+  parry: { color: C.shield, sweep: 'teal', aura: true, orb: 'spark', from: 'fighter', to: 'foe', bump: ['fighter', 'foe'], shake: true, fighter: 'parry', enemy: 'hit', label: e => `BLOCKED! PARRY ${fmtMult(n(e) || 1.25)}` },
+  perfect_parry: { color: C.coin, sweep: 'gold', aura: true, orb: 'spark', from: 'fighter', to: 'foe', bump: ['fighter', 'foe'], shake: true, fighter: 'perfect_parry', enemy: 'criticalHit', label: () => 'PERFECT PARRY! STAGGERED!' },
   // Attacking foe lunges cleanly (`enemy: 'attack'`) without self-shake or `foe` anchor jump
   foe_strike: { color: C.sour, orb: 'dark', from: 'foe', to: 'hearts', bump: ['hearts'], fighter: 'pain', enemy: 'attack', labelColor: C.sour, label: e => `${(e.text ?? 'STRIKE').toUpperCase()}!` },
   parry_skipped: { color: C.foe, from: 'foe', bump: ['foe'], labelColor: C.sour, label: () => 'PARRY SKIPPED' },

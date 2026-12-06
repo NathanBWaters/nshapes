@@ -20,9 +20,11 @@ import type {
   PassiveId,
   RunEventType,
   RunState,
+  RunStatus,
   UpgradeDef,
   WeaponEvolutionDef,
 } from '../types';
+import type { FightReplayData } from '../history';
 
 export type DamageSourceKind = 'weapon' | 'passive' | 'skill' | 'evolution' | 'set' | 'bonus';
 
@@ -315,7 +317,7 @@ export const resolveDamageSourceMeta = (
     return { id: 'upgrade:heavy_hitter', name: u.name, kind: 'passive', icon: u.icon };
   }
   if (low === 'rainbow' || low === 'rainbow strike') return { id: 'bonus:rainbow', name: 'Rainbow Strike', kind: 'bonus', icon: 'lorc/rainbow-star' };
-  if (low.includes('parry') || low.includes('stagger')) return { id: 'bonus:parry', name: 'Set-Parry Counter', kind: 'bonus', icon: 'lorc/sword-clash' };
+  if (low.includes('parry') || low.includes('stagger')) return { id: 'bonus:parry', name: 'Parry Counter', kind: 'bonus', icon: 'lorc/sword-clash' };
   if (low.includes('surge')) return { id: 'bonus:surge', name: 'Shading Surge', kind: 'bonus', icon: 'lorc/power-lightning' };
   if (low.includes('holo')) return { id: 'bonus:holo', name: 'Holo Shine', kind: 'bonus', icon: 'delapouite/sparkles' };
   if (low.includes('board-slot power') || low.includes('slot power') || low.includes('board power')) {
@@ -431,7 +433,7 @@ const attributeEntry = (
     }
     const flatRem = m.flatBonus - flatSum;
     if (flatRem > 0.05) {
-      addSet({ id: 'bonus:flat', name: 'Set Bonuses', kind: 'bonus', icon: 'lorc/spark-spirit' }, flatRem);
+      addSet({ id: 'bonus:flat', name: 'Match Bonuses', kind: 'bonus', icon: 'lorc/spark-spirit' }, flatRem);
     }
 
     const preMult = Math.max(0, (m.cards + collateralSum) * preSurge + Math.max(0, m.flatBonus));
@@ -450,7 +452,7 @@ const attributeEntry = (
         addSet(
           m.rainbow
             ? { id: 'bonus:rainbow', name: 'Rainbow Strike', kind: 'bonus', icon: 'lorc/rainbow-star' }
-            : { id: 'bonus:mult', name: 'Set Multipliers', kind: 'bonus', icon: 'lorc/power-lightning' },
+            : { id: 'bonus:mult', name: 'Match Multipliers', kind: 'bonus', icon: 'lorc/power-lightning' },
           multLift
         );
       }
@@ -594,9 +596,19 @@ const pickCrescendoBeats = (
   });
 };
 
-/** Build a complete Brotato-style Damage Story from a finished (or in-progress) `RunState`. */
-export const buildDamageStory = (run: RunState): DamageStory => {
-  const held = run.weapons.map(w => w.id);
+interface DamageStoryLogInput {
+  log: readonly FightLogEntry[];
+  heldWeaponIds: readonly string[];
+  totalDamage: number;
+  elapsedMs: number;
+  matches: number;
+  biggestHit: number;
+  status: RunStatus;
+}
+
+/** Shared pure core used by both live `RunState` (`LevelResults`) and persisted `FightReplayData` (`BattleHistory`). */
+const buildDamageStoryFromLog = (input: DamageStoryLogInput): DamageStory => {
+  const held = input.heldWeaponIds;
   const metaMap = new Map<string, DamageSourceMeta>();
   const totals = new Map<string, { damage: number; hits: number; biggestHit: number }>();
 
@@ -610,7 +622,7 @@ export const buildDamageStory = (run: RunState): DamageStory => {
   let cumulativeTotal = 0;
   let setCount = 0;
 
-  for (const e of run.log) {
+  for (const e of input.log) {
     if (e.kind === 'set') setCount += 1;
     if (e.damage <= 0) continue;
 
@@ -640,7 +652,7 @@ export const buildDamageStory = (run: RunState): DamageStory => {
 
     points.push({
       tMs: e.t,
-      label: e.kind === 'set' ? `S${setCount}` : fmtClockShort(e.t),
+      label: e.kind === 'set' ? `M${setCount}` : fmtClockShort(e.t),
       totalCumulative: round1(cumulativeTotal),
       stepDamage: round1(e.damage),
       peakSourceId: peakId,
@@ -650,22 +662,22 @@ export const buildDamageStory = (run: RunState): DamageStory => {
     snapshots.push(new Map(runningBySource));
   }
 
-  if (points.length === 1 && run.totalDamage > 0) {
-    const fallbackMeta: DamageSourceMeta = { id: 'set:cards', name: 'Matched Sets', kind: 'set', icon: 'lorc/crossed-swords' };
+  if (points.length === 1 && input.totalDamage > 0) {
+    const fallbackMeta: DamageSourceMeta = { id: 'set:cards', name: 'Matched Cards', kind: 'set', icon: 'lorc/crossed-swords' };
     metaMap.set(fallbackMeta.id, fallbackMeta);
-    totals.set(fallbackMeta.id, { damage: run.totalDamage, hits: Math.max(1, run.matches), biggestHit: run.biggestHit || run.totalDamage });
-    const snap = new Map<string, number>([[fallbackMeta.id, run.totalDamage]]);
+    totals.set(fallbackMeta.id, { damage: input.totalDamage, hits: Math.max(1, input.matches), biggestHit: input.biggestHit || input.totalDamage });
+    const snap = new Map<string, number>([[fallbackMeta.id, input.totalDamage]]);
     points.push({
-      tMs: Math.max(1000, run.elapsedMs),
-      label: fmtClockShort(run.elapsedMs),
-      totalCumulative: round1(run.totalDamage),
-      stepDamage: round1(run.totalDamage),
+      tMs: Math.max(1000, input.elapsedMs),
+      label: fmtClockShort(input.elapsedMs),
+      totalCumulative: round1(input.totalDamage),
+      stepDamage: round1(input.totalDamage),
       peakSourceId: fallbackMeta.id,
-      callout: run.status === 'won' ? 'Knocked Out!' : undefined,
+      callout: input.status === 'won' ? 'Knocked Out!' : undefined,
     });
-    stepDeltas.push({ [fallbackMeta.id]: run.totalDamage });
+    stepDeltas.push({ [fallbackMeta.id]: input.totalDamage });
     snapshots.push(snap);
-    cumulativeTotal = run.totalDamage;
+    cumulativeTotal = input.totalDamage;
   }
 
   const grandTotal = round1(cumulativeTotal);
@@ -710,7 +722,7 @@ export const buildDamageStory = (run: RunState): DamageStory => {
 
   return {
     totalDamage: grandTotal,
-    durationMs: Math.max(1000, run.elapsedMs, points[points.length - 1]?.tMs ?? 0),
+    durationMs: Math.max(1000, input.elapsedMs, points[points.length - 1]?.tMs ?? 0),
     xAxisMode: 'time',
     sources,
     chartSources,
@@ -719,6 +731,30 @@ export const buildDamageStory = (run: RunState): DamageStory => {
     crescendoBeats,
   };
 };
+
+/** Build a complete Brotato-style Damage Story from a finished (or in-progress) `RunState`. */
+export const buildDamageStory = (run: RunState): DamageStory =>
+  buildDamageStoryFromLog({
+    log: run.log,
+    heldWeaponIds: run.weapons.map(w => w.id),
+    totalDamage: run.totalDamage,
+    elapsedMs: run.elapsedMs,
+    matches: run.matches,
+    biggestHit: run.biggestHit,
+    status: run.status,
+  });
+
+/** Build the exact same animated Damage Breakdown Story from persisted `FightReplayData` (Camp -> History). */
+export const buildDamageStoryFromReplay = (replay: FightReplayData): DamageStory =>
+  buildDamageStoryFromLog({
+    log: replay.log,
+    heldWeaponIds: replay.weapons,
+    totalDamage: replay.totalDamage,
+    elapsedMs: replay.elapsedMs,
+    matches: replay.matches,
+    biggestHit: replay.biggestHit ?? 0,
+    status: replay.status,
+  });
 
 /**
  * Merge one finished Starfall Summit battle's damage breakdown into the cumulative run-wide ledger

@@ -72,6 +72,7 @@ const SpireBuildModal: React.FC<Props> = ({
     );
   const focusedWeapon = weapons.find(w => w.id === selectedWeaponId) ?? weapons[0] ?? null;
   const focusedIdx = focusedWeapon ? run.weapons.indexOf(focusedWeapon.id) : -1;
+  const hasUnderstudy = run.weapons.includes('understudy');
 
   const heavyTier = run.upgrades?.heavy_hitter ?? 0;
   const bonusDmg = heavyTier > 0 ? (getUpgrade('heavy_hitter').bonusDamage?.(heavyTier) ?? heavyTier) : 0;
@@ -160,8 +161,8 @@ const SpireBuildModal: React.FC<Props> = ({
                   />
                 ))}
               </View>
-              {onReorderWeapon && focusedWeapon && focusedIdx >= 0 && weapons.length > 1 && (
-                <View style={st.reorderRow}>
+              {hasUnderstudy && onReorderWeapon && focusedWeapon && focusedIdx >= 0 && weapons.length > 1 && (
+                <View style={st.reorderRow} testID="spire-build-reorder-row">
                   <Text style={st.reorderLabel}>
                     Slot {focusedIdx + 1}/{weapons.length} · {focusedWeapon.name}
                   </Text>

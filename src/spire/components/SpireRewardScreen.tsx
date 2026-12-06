@@ -69,16 +69,20 @@ import { band, sfx } from '@/audio';
 import type { Weapon } from '@/types';
 import { SpotlightHelpButton, SpotlightTarget } from '@/spotlight';
 import { useAutoSpotlight } from '../hooks/useAutoSpotlight';
+import { FINAL_SUMMIT_ACT } from '../data/encounters';
 import {
   buildSpireWeaponBuilds,
   clashesWithBelt,
   spireWeaponSynergyOverlap,
 } from '../engine/bridge';
 import {
+  canRerollRewardEvolutions,
+  EVOLUTION_REROLL_COST,
   MAX_SUMMIT_WEAPONS,
   SKIP_WEAPON_COINS,
   rewardRerollCost,
 } from '../engine/runState';
+import type { CoopPlayerDamageBreakdown } from '@/coop/protocol';
 import type {
   CoopDamageComparison,
   SpireCoopReadyBarrier,
@@ -86,7 +90,10 @@ import type {
   SpireRewardBundle,
   SpireRun,
 } from '../types';
-import { CoopDamageComparisonCard } from './CoopDamageComparisonCard';
+import {
+  CoopDamageComparisonCard,
+  coopBreakdownToDamageStory,
+} from './CoopDamageComparisonCard';
 import SpireBeltBar from './SpireBeltBar';
 import SpireSwapPicker from './SpireSwapPicker';
 import {
@@ -113,6 +120,7 @@ interface Props {
   onClaimSkill: (nodeId: string) => void;
   onSkipSkill: () => void;
   onClaimEvolution?: (evoId: string) => void;
+  onRerollEvolutions?: () => void;
   onSkipEvolution?: () => void;
   onClaimPassive?: (passiveId: ScalingPassiveId) => void;
   onSkipPassive?: () => void;
@@ -120,6 +128,8 @@ interface Props {
   onSelectEvolution?: (weaponId: string, evoId: string) => void;
   coopReady?: SpireCoopReadyBarrier;
   coopComparison?: CoopDamageComparison | null;
+  coopBreakdowns?: Readonly<Record<string, CoopPlayerDamageBreakdown>>;
+  coopLocalPlayerId?: string;
   onContinue: () => void;
 }
 
@@ -145,6 +155,7 @@ const SpireRewardScreen: React.FC<Props> = ({
   onClaimSkill,
   onSkipSkill,
   onClaimEvolution,
+  onRerollEvolutions,
   onSkipEvolution,
   onClaimPassive,
   onSkipPassive,
@@ -152,12 +163,14 @@ const SpireRewardScreen: React.FC<Props> = ({
   onSelectEvolution,
   coopReady,
   coopComparison,
+  coopBreakdowns,
+  coopLocalPlayerId,
   onContinue,
 }) => {
   const reduced = useReducedMotion();
   const colorblind = useColorblind();
 
-  const isFinalAct3Win = Boolean(reward.isActBoss && run.act === 3 && !run.endless);
+  const isFinalAct3Win = Boolean(reward.isActBoss && run.act === FINAL_SUMMIT_ACT && !run.endless);
 
   const stages = useMemo<SpireRewardStage[]>(() => {
     const out: SpireRewardStage[] = ['results'];
@@ -181,6 +194,7 @@ const SpireRewardScreen: React.FC<Props> = ({
   const [swapIdx, setSwapIdx] = useState<number | null>(null);
   const [replayOpen, setReplayOpen] = useState(false);
   const [confirmSkip, setConfirmSkip] = useState(false);
+  const [selectedBreakdownPlayerId, setSelectedBreakdownPlayerId] = useState<string | null>(null);
 
   const claimSeqRef = useRef(0);
   const claimedWeaponNameRef = useRef<string | null>(null);
@@ -199,6 +213,7 @@ const SpireRewardScreen: React.FC<Props> = ({
     claimedWeaponNameRef.current = null;
     claimedSkillNameRef.current = null;
     setClaimedUpgrade(null);
+    setSelectedBreakdownPlayerId(null);
   }, [rewardKey]);
 
   useEffect(() => {
@@ -318,15 +333,59 @@ const SpireRewardScreen: React.FC<Props> = ({
     lastFight?.run.timeLeft ??
     run.stats.lastFightTimeLeftSec;
 
+  const localComparisonPlayer = useMemo(
+    () =>
+      coopComparison?.players.find(p =>
+        coopLocalPlayerId ? p.playerId === coopLocalPlayerId : p.isLocal
+      ) ?? null,
+    [coopComparison, coopLocalPlayerId]
+  );
+
   const damageStory = useMemo(() => {
     if (lastFight) {
       return buildDamageStory(lastFight.run);
     }
-    return buildSpireRunDamageStory(run.stats.sourceDamage, run.stats.floorLedger);
-  }, [lastFight, run.stats.sourceDamage, run.stats.floorLedger]);
+    const localRunStory = buildSpireRunDamageStory(run.stats.sourceDamage, run.stats.floorLedger);
+    if (localRunStory) return localRunStory;
+    const syncedLocal =
+      localComparisonPlayer && coopBreakdowns?.[localComparisonPlayer.playerId];
+    return syncedLocal ? coopBreakdownToDamageStory(syncedLocal) : null;
+  }, [lastFight, run.stats.sourceDamage, run.stats.floorLedger, localComparisonPlayer, coopBreakdowns]);
+  const activeBreakdownPlayerId =
+    selectedBreakdownPlayerId ?? localComparisonPlayer?.playerId ?? null;
+  const selectedComparisonPlayer = useMemo(
+    () =>
+      activeBreakdownPlayerId
+        ? coopComparison?.players.find(p => p.playerId === activeBreakdownPlayerId) ?? null
+        : null,
+    [coopComparison, activeBreakdownPlayerId]
+  );
+  const viewingTeammate = Boolean(
+    selectedComparisonPlayer && !selectedComparisonPlayer.isLocal
+  );
+  const selectedTeammateRawBreakdown =
+    viewingTeammate && selectedComparisonPlayer
+      ? coopBreakdowns?.[selectedComparisonPlayer.playerId] ?? null
+      : null;
+  const selectedTeammateStory = useMemo(
+    () =>
+      selectedTeammateRawBreakdown
+        ? coopBreakdownToDamageStory(selectedTeammateRawBreakdown)
+        : null,
+    [selectedTeammateRawBreakdown]
+  );
+  const selectedTeammateBuilds = useMemo(() => {
+    if (!selectedTeammateRawBreakdown?.weaponLevels) return undefined;
+    return buildSpireWeaponBuilds({ weaponLevels: selectedTeammateRawBreakdown.weaponLevels });
+  }, [selectedTeammateRawBreakdown]);
 
   const rerollCost = rewardRerollCost(reward);
   const canReroll = !reward.weaponClaimed && run.coins >= rerollCost;
+  const canRerollEvos = Boolean(
+    onRerollEvolutions &&
+      canRerollRewardEvolutions(run) &&
+      run.coins >= EVOLUTION_REROLL_COST
+  );
   const inspectedOffer = reward.weaponOptions.find(o => o.weaponId === inspectWeaponId);
   const inspectedHeldLv =
     inspectedOffer && run.weapons.includes(inspectedOffer.weaponId)
@@ -692,9 +751,37 @@ const SpireRewardScreen: React.FC<Props> = ({
               />
             )}
 
-            {coopComparison && <CoopDamageComparisonCard comparison={coopComparison} />}
+            {coopComparison && (
+              <CoopDamageComparisonCard
+                comparison={coopComparison}
+                selectedPlayerId={activeBreakdownPlayerId}
+                onSelectPlayer={setSelectedBreakdownPlayerId}
+              />
+            )}
 
-            {damageStory && (
+            {viewingTeammate && selectedComparisonPlayer ? (
+              selectedTeammateStory ? (
+                <BattleDamageStory
+                  key={`ally-bd-${selectedComparisonPlayer.playerId}`}
+                  story={selectedTeammateStory}
+                  title={`${selectedComparisonPlayer.name.toUpperCase()}'S DAMAGE BREAKDOWN`}
+                  testID="spire-reward-damage-story"
+                  weaponBuilds={selectedTeammateBuilds}
+                  equippedEvolutions={selectedTeammateRawBreakdown?.equippedEvolutions}
+                  unlockedEvolutionIds={selectedTeammateRawBreakdown?.unlockedEvolutions}
+                  allEvolutionsUnlocked={selectedTeammateRawBreakdown?.unlockedEvolutions === undefined}
+                  evolutionUnlockContext="summit"
+                  defaultExpanded
+                />
+              ) : (
+                <View style={st.claimedStrip} testID="spire-reward-ally-breakdown-pending">
+                  <Icon name="lorc/hourglass" size={16} color="#0F766E" noShadow />
+                  <Text style={st.claimedStripText}>
+                    Waiting for {selectedComparisonPlayer.name}&apos;s Damage Breakdown…
+                  </Text>
+                </View>
+              )
+            ) : damageStory ? (
               <BattleDamageStory
                 story={damageStory}
                 testID="spire-reward-damage-story"
@@ -704,7 +791,7 @@ const SpireRewardScreen: React.FC<Props> = ({
                 allEvolutionsUnlocked={run.unlockedEvolutions === undefined}
                 evolutionUnlockContext="summit"
               />
-            )}
+            ) : null}
 
             {lastFight && (
               <Btn
@@ -1032,9 +1119,27 @@ const SpireRewardScreen: React.FC<Props> = ({
         {/* PAGE 4: ELITE WEAPON EVOLUTION DRAFT (1 OF 3) */}
         {stage === 'evolution' && (
           <View style={st.sectionCard} testID="spire-evo-draft">
-            <Text style={st.secTitle}>AWAKEN A WEAPON EVOLUTION (PICK 1 OF 3)</Text>
+            <View style={st.secHead}>
+              <Text style={st.secTitle}>AWAKEN A WEAPON EVOLUTION (PICK 1 OF 3)</Text>
+              {!reward.evolutionClaimed && onRerollEvolutions && (
+                <SpireTactilePressable
+                  testID="spire-evo-reroll"
+                  small
+                  disabled={!canRerollEvos}
+                  onPress={() => {
+                    band.cue('reelSpin');
+                    setConfirmSkip(false);
+                    onRerollEvolutions();
+                  }}
+                  style={[st.rerollBtn, !canRerollEvos && { opacity: 0.4 }]}
+                >
+                  <Icon name="lorc/cycle" size={13} color={INK} />
+                  <Text style={st.rerollText}>{`Reroll (${EVOLUTION_REROLL_COST}¢)`}</Text>
+                </SpireTactilePressable>
+              )}
+            </View>
             <Text style={st.evoSub}>
-              Elite spoils! Awaken one timed Evolution on your belt — it equips automatically and can re-ignite in every fight.
+              Elite spoils! Awaken one Evolution on your belt — or pay {EVOLUTION_REROLL_COST}¢ to reroll for new options.
             </Text>
             {reward.evolutionClaimed ? (
               <View style={st.claimedStrip} testID="spire-evo-claimed-banner">

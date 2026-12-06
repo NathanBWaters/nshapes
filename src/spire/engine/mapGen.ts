@@ -1,13 +1,14 @@
 /**
- * Deterministic Starfall Summit branching Act map generator.
+ * Deterministic Starfall Summit branching map generator.
  *
- * Each Act has 7 rows (0 = Entrance Skirmishes → 5 = Pre-Boss Campfire/Shop →
- * 6 = Act Boss) across 3 clean lanes so every path reads crisply on mobile
+ * Streamlined 1-Act Summit layout has 9 rows (0 = Entrance Skirmishes → 5–6 = 2 extra
+ * late-climb combat rows so builds hit their 6-weapon peak → 7 = Pre-Boss Campfire/Shop →
+ * 8 = Final Summit Boss) across 3 clean lanes so every path reads crisply on mobile
  * screens without horizontal overflow or tangled edges.
  *
  * Uniqueness guarantees:
- *  - ZERO duplicate enemies on any Act map, and ZERO repeated enemies across Acts 1–3.
- *  - ZERO duplicate Mystery Events on any Act map, and ZERO repeated events across Acts 1–3.
+ *  - ZERO duplicate enemies on any Act map, and ZERO repeated enemies across Endless Acts.
+ *  - ZERO duplicate Mystery Events on any Act map, and ZERO repeated events across Endless Acts.
  */
 import { createRng } from '@/adventure/engine/rng';
 import { foeDisplay } from '@/adventure/data/foes';
@@ -18,7 +19,8 @@ import { dailyMutatorModifiers } from '../data/dailyModifiers';
 import { actThemeFor, generateSpireEncounter } from '../data/encounters';
 import { SPIRE_EVENTS } from '../data/events';
 
-const ROWS = 7;
+export const SUMMIT_MAP_ROWS = 9;
+const ROWS = SUMMIT_MAP_ROWS;
 const COLS = 3;
 
 const nodeId = (act: number, row: number, col: number) => `a${act}-r${row}-c${col}`;
@@ -66,17 +68,20 @@ export const generateActMap = (
     return fallbackEventQueue[0];
   };
 
-  // Row layouts guarantee varied tactical routing (safe vs greedy Elite vs Shop/Campfire)
+  // 9-row layout: classic Act 1 cadence (R0..R4) + 2 extra late combat rows (R5..R6) +
+  // Pre-Boss Campfire/Shop (R7) + Final Summit Boss (R8), ending right around the 6-weapon peak!
   const rowTemplates: SpireNodeKind[][] = [
     ['skirmish', 'skirmish', 'skirmish'],
     rng.shuffle<SpireNodeKind>(['skirmish', 'event', 'shop']),
     rng.shuffle<SpireNodeKind>(extraElites > 0 ? ['elite', 'elite', 'event'] : ['elite', 'skirmish', 'event']),
     rng.shuffle<SpireNodeKind>(['treasure', 'shop', 'campfire']),
     rng.shuffle<SpireNodeKind>(extraElites >= 2 ? ['elite', 'elite', 'event'] : ['elite', 'skirmish', 'event']),
+    rng.shuffle<SpireNodeKind>(extraElites > 0 ? ['elite', 'skirmish', 'elite'] : ['skirmish', 'elite', 'skirmish']),
+    rng.shuffle<SpireNodeKind>(['elite', 'skirmish', 'elite']),
     rng.shuffle<SpireNodeKind>(['campfire', 'campfire', 'shop']),
   ];
 
-  // Generate Row 6 Act Boss FIRST so its enemy is reserved before skirmishes/elites are rolled
+  // Generate Final Row Boss FIRST so its enemy is reserved before skirmishes/elites are rolled
   const bossId = nodeId(act, ROWS - 1, 1);
   const bossEncounter = generateSpireEncounter({
     act,

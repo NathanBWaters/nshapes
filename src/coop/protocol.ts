@@ -139,6 +139,83 @@ export interface CoopShopGiftPayload {
   label?: string;
 }
 
+export interface CoopPlayerBuildState {
+  fighter: CoopFighterName;
+  act?: number;
+  floor?: number;
+  hearts: number;
+  maxHearts: number;
+  coins: number;
+  startingHints?: number;
+  startingGraces?: number;
+  weapons: string[];
+  weaponLevels: Record<string, number>;
+  weaponStarforge?: Record<string, number>;
+  equippedEvolutions?: Record<string, string>;
+  unlockedEvolutions?: string[];
+  skillNodes: string[];
+  upgrades?: Record<string, number>;
+  scalingPassive?: string;
+  extraEvolutionDurationMs?: number;
+  extraEvolutionChargeBonus?: number;
+  summitScalingRateMult?: number;
+  summitResonanceMult?: number;
+  summitSlotPower?: number;
+  awakenedEvoIds?: string[];
+  seenEvents?: string[];
+  seenEnemies?: string[];
+  lastChallengeKinds?: string[];
+  lockedNodeChallenges?: Record<string, unknown>;
+  stats?: Record<string, unknown>;
+  phaseState?: Record<string, unknown> | null;
+}
+
+export interface CoopDamageSourceSummary {
+  id: string;
+  name: string;
+  kind: 'weapon' | 'passive' | 'skill' | 'evolution' | 'set' | 'bonus';
+  weaponId?: string;
+  icon: string;
+  color: string;
+  totalDamage: number;
+  share: number;
+  hits: number;
+  biggestHit: number;
+  cumulative: number[];
+}
+
+export interface CoopDamageStoryPoint {
+  tMs: number;
+  label: string;
+  totalCumulative: number;
+  stepDamage: number;
+  peakSourceId: string | null;
+  callout?: string;
+}
+
+export interface CoopCrescendoBeat {
+  progress: number;
+  pointIndex: number;
+  sourceId: string;
+  weaponId?: string;
+  color: string;
+  damage: number;
+  label: string;
+}
+
+export interface CoopPlayerDamageBreakdown {
+  totalDamage: number;
+  durationMs: number;
+  xAxisMode: 'time' | 'floors';
+  headline: string;
+  sources: CoopDamageSourceSummary[];
+  points: CoopDamageStoryPoint[];
+  crescendoBeats: CoopCrescendoBeat[];
+  weaponLevels?: Record<string, number>;
+  equippedEvolutions?: Record<string, string>;
+  unlockedEvolutions?: string[];
+}
+
 export interface CoopPlayerInfo {
   playerId: string;
   role: CoopRole;
@@ -155,6 +232,8 @@ export interface CoopPlayerInfo {
   rescueNeeded: number;
   votedNodeId: string | null;
   phaseReady: boolean;
+  /** Authoritative persisted Summit build & character state for seamless rejoin recovery. */
+  build?: CoopPlayerBuildState | null;
 }
 
 export interface CoopDamageTimelinePoint {
@@ -175,10 +254,18 @@ export interface CoopFightSnapshot {
   startedAt: number;
   endedAt?: number;
   timerSec: number;
+  /** Authoritative remaining shared battle time (ms) at `serverNow` / `timerUpdatedAt`. */
+  timerRemainingMs?: number;
+  /** Server timestamp (ms) when `timerRemainingMs` was last updated. */
+  timerUpdatedAt?: number;
+  /** Server clock (ms) when this snapshot was serialized (avoids client/server clock skew). */
+  serverNow?: number;
   parryPhase: CoopParryPhase;
   parryMsLeft: number;
   parryDurationMs: number;
   parryStallsUsed: number;
+  /** Player-specific enemy counter / parry phase (`playerId -> phase`). */
+  parryByPlayer?: Record<string, CoopParryPhase>;
   /** Per-player board counter availability during windup (`playerId -> hasCounter`). */
   boardHasCounter: Record<string, boolean>;
   /** True ONLY when in windup and NEITHER connected, uncaged player has a counter. */
@@ -193,6 +280,8 @@ export interface CoopFightSnapshot {
   setsByPlayer: Record<string, number>;
   /** Combined party parries landed during this fight. */
   totalParries: number;
+  /** Per-player detailed Damage Breakdown submitted when a fight finishes. */
+  breakdownByPlayer?: Record<string, CoopPlayerDamageBreakdown>;
   outcome: 'active' | 'victory' | 'defeat';
   defeatReason?: 'both_caged' | 'timeout' | 'retreat';
 }
@@ -211,6 +300,8 @@ export interface CoopRoomSnapshot {
   players: CoopPlayerInfo[];
   mapVotes: Record<string, string | null>;
   phaseReady: Record<string, boolean>;
+  /** Server-locked bonus challenges keyed by `${playerId}:${nodeId}` so reconnects cannot reroll them. */
+  lockedNodeChallenges?: Record<string, unknown>;
   fight: CoopFightSnapshot | null;
   seq: number;
 }
@@ -313,6 +404,21 @@ export type CoopClientMessage =
       type: 'FIGHT_TIMEOUT';
     }
   | {
+      type: 'TIME_DELTA';
+      deltaSec: number;
+    }
+  | {
+      type: 'SYNC_PLAYER_STATE';
+      build: CoopPlayerBuildState;
+      lockedNodeId?: string;
+      lockedChallenges?: unknown;
+    }
+  | {
+      type: 'SUBMIT_FIGHT_BREAKDOWN';
+      fightId: string;
+      breakdown: CoopPlayerDamageBreakdown;
+    }
+  | {
       type: 'SEND_GIFT';
       kind: CoopGiftKind;
       targetPlayerId?: string;
@@ -407,7 +513,25 @@ export type CoopServerMessage =
       fairnessStalled: boolean;
       parryStallsUsed: number;
       boardHasCounter: Record<string, boolean>;
+      parryByPlayer?: Record<string, CoopParryPhase>;
+      playerSpecific?: boolean;
       totalParries: number;
+      seq: number;
+    }
+  | {
+      type: 'TIME_SYNC';
+      timerRemainingMs: number;
+      timerSec: number;
+      serverNow: number;
+      deltaSec?: number;
+      fromPlayerId?: string;
+      seq: number;
+    }
+  | {
+      type: 'FIGHT_BREAKDOWN_UPDATED';
+      fightId: string;
+      playerId: string;
+      breakdown: CoopPlayerDamageBreakdown;
       seq: number;
     }
   | {
@@ -639,6 +763,240 @@ function parseSynergyDeltas(raw: unknown): Partial<CoopSynergyCounters> | null {
   return count > 0 ? out : null;
 }
 
+function parseNumberRecord(raw: unknown, maxKeys: number, min: number, max: number): Record<string, number> | undefined {
+  if (!isRecord(raw)) return undefined;
+  const out: Record<string, number> = {};
+  let count = 0;
+  for (const [k, v] of Object.entries(raw)) {
+    if (count >= maxKeys) break;
+    const key = sanitizeString(k, 64);
+    if (!key || !isFiniteNumber(v)) continue;
+    out[key] = Math.max(min, Math.min(max, Math.round(v * 100) / 100));
+    count += 1;
+  }
+  return out;
+}
+
+function parseStringRecord(raw: unknown, maxKeys: number, maxValLen = 80): Record<string, string> | undefined {
+  if (!isRecord(raw)) return undefined;
+  const out: Record<string, string> = {};
+  let count = 0;
+  for (const [k, v] of Object.entries(raw)) {
+    if (count >= maxKeys) break;
+    const key = sanitizeString(k, 64);
+    const val = sanitizeString(v, maxValLen);
+    if (!key || !val) continue;
+    out[key] = val;
+    count += 1;
+  }
+  return out;
+}
+
+function parseStringArray(raw: unknown, maxItems: number, maxLen = 64): string[] {
+  if (!Array.isArray(raw)) return [];
+  const out: string[] = [];
+  for (const item of raw) {
+    if (out.length >= maxItems) break;
+    const s = sanitizeString(item, maxLen);
+    if (s) out.push(s);
+  }
+  return out;
+}
+
+function parsePlayerBuildState(raw: unknown): CoopPlayerBuildState | null {
+  if (!isRecord(raw)) return null;
+  const fighter = parseWireFighterName(raw.fighter);
+  if (!fighter) return null;
+  const hearts = isFiniteNumber(raw.hearts) ? Math.max(0, Math.min(50, Math.round(raw.hearts))) : COOP_DEFAULT_MAX_HEARTS;
+  const maxHearts = isFiniteNumber(raw.maxHearts) ? Math.max(1, Math.min(50, Math.round(raw.maxHearts))) : COOP_DEFAULT_MAX_HEARTS;
+  const coins = isFiniteNumber(raw.coins) ? Math.max(0, Math.min(1_000_000, Math.round(raw.coins))) : 0;
+  const weapons = parseStringArray(raw.weapons, 12, 64);
+  const weaponLevels = parseNumberRecord(raw.weaponLevels, 12, 1, 20) ?? {};
+  const skillNodes = parseStringArray(raw.skillNodes, 64, 64);
+
+  const build: CoopPlayerBuildState = {
+    fighter,
+    hearts: Math.min(maxHearts, hearts),
+    maxHearts,
+    coins,
+    weapons,
+    weaponLevels,
+    skillNodes,
+  };
+  if (isFiniteNumber(raw.act)) build.act = Math.max(1, Math.min(99, Math.round(raw.act)));
+  if (isFiniteNumber(raw.floor)) build.floor = Math.max(0, Math.min(999, Math.round(raw.floor)));
+  if (isFiniteNumber(raw.startingHints)) build.startingHints = Math.max(0, Math.min(50, Math.round(raw.startingHints)));
+  if (isFiniteNumber(raw.startingGraces)) build.startingGraces = Math.max(0, Math.min(50, Math.round(raw.startingGraces)));
+  const weaponStarforge = parseNumberRecord(raw.weaponStarforge, 12, 0, 99);
+  if (weaponStarforge) build.weaponStarforge = weaponStarforge;
+  const equippedEvolutions = parseStringRecord(raw.equippedEvolutions, 12, 80);
+  if (equippedEvolutions) build.equippedEvolutions = equippedEvolutions;
+  if (Array.isArray(raw.unlockedEvolutions)) {
+    build.unlockedEvolutions = parseStringArray(raw.unlockedEvolutions, 240, 80);
+  }
+  const upgrades = parseNumberRecord(raw.upgrades, 24, 0, 20);
+  if (upgrades) build.upgrades = upgrades;
+  const scalingPassive = sanitizeString(raw.scalingPassive, 80);
+  if (scalingPassive) build.scalingPassive = scalingPassive;
+  if (isFiniteNumber(raw.extraEvolutionDurationMs)) {
+    build.extraEvolutionDurationMs = Math.max(0, Math.min(120_000, Math.round(raw.extraEvolutionDurationMs)));
+  }
+  if (isFiniteNumber(raw.extraEvolutionChargeBonus)) {
+    build.extraEvolutionChargeBonus = Math.max(0, Math.min(50, Math.round(raw.extraEvolutionChargeBonus)));
+  }
+  if (isFiniteNumber(raw.summitScalingRateMult)) {
+    build.summitScalingRateMult = Math.max(0.5, Math.min(1000, Math.round(raw.summitScalingRateMult * 1000) / 1000));
+  }
+  if (isFiniteNumber(raw.summitResonanceMult)) {
+    build.summitResonanceMult = Math.max(0.5, Math.min(1000, Math.round(raw.summitResonanceMult * 1000) / 1000));
+  }
+  if (isFiniteNumber(raw.summitSlotPower)) {
+    build.summitSlotPower = Math.max(0, Math.min(1000, Math.round(raw.summitSlotPower)));
+  }
+  if (Array.isArray(raw.awakenedEvoIds)) {
+    build.awakenedEvoIds = parseStringArray(raw.awakenedEvoIds, 240, 80);
+  }
+  if (Array.isArray(raw.seenEvents)) {
+    build.seenEvents = parseStringArray(raw.seenEvents, 64, 64);
+  }
+  if (Array.isArray(raw.seenEnemies)) {
+    build.seenEnemies = parseStringArray(raw.seenEnemies, 120, 64);
+  }
+  if (Array.isArray(raw.lastChallengeKinds)) {
+    build.lastChallengeKinds = parseStringArray(raw.lastChallengeKinds, 16, 48);
+  }
+  if (isRecord(raw.lockedNodeChallenges)) {
+    const serialized = JSON.stringify(raw.lockedNodeChallenges);
+    if (serialized.length <= 16_000) {
+      build.lockedNodeChallenges = raw.lockedNodeChallenges;
+    }
+  }
+  if (isRecord(raw.stats)) {
+    const serialized = JSON.stringify(raw.stats);
+    if (serialized.length <= 16_000) {
+      build.stats = raw.stats;
+    }
+  }
+  if (raw.phaseState === null) {
+    build.phaseState = null;
+  } else if (isRecord(raw.phaseState)) {
+    const serialized = JSON.stringify(raw.phaseState);
+    if (serialized.length <= 24_000) {
+      build.phaseState = raw.phaseState;
+    }
+  }
+  return build;
+}
+
+const DAMAGE_SOURCE_KINDS: ReadonlySet<string> = new Set([
+  'weapon',
+  'passive',
+  'skill',
+  'evolution',
+  'set',
+  'bonus',
+]);
+
+function parseDamageBreakdown(raw: unknown): CoopPlayerDamageBreakdown | null {
+  if (!isRecord(raw)) return null;
+  if (!isFiniteNumber(raw.totalDamage) || raw.totalDamage < 0) return null;
+  const durationMs = isFiniteNumber(raw.durationMs)
+    ? Math.max(1000, Math.min(3_600_000, Math.round(raw.durationMs)))
+    : 1000;
+  const xAxisMode = raw.xAxisMode === 'floors' ? 'floors' : 'time';
+  const headline = sanitizeString(raw.headline, 180) ?? 'Battle complete.';
+
+  const sources: CoopDamageSourceSummary[] = [];
+  if (Array.isArray(raw.sources)) {
+    for (const s of raw.sources.slice(0, 24)) {
+      if (!isRecord(s)) continue;
+      const id = sanitizeString(s.id, 80);
+      const name = sanitizeString(s.name, 80);
+      const kind = typeof s.kind === 'string' && DAMAGE_SOURCE_KINDS.has(s.kind)
+        ? (s.kind as CoopDamageSourceSummary['kind'])
+        : 'bonus';
+      const icon = sanitizeString(s.icon, 80) ?? 'lorc/crossed-swords';
+      const color = sanitizeString(s.color, 24) ?? '#F5B800';
+      if (!id || !name || !isFiniteNumber(s.totalDamage)) continue;
+      const weaponId = sanitizeString(s.weaponId, 64);
+      const cumulative = Array.isArray(s.cumulative)
+        ? s.cumulative
+            .slice(0, 80)
+            .map(v => (isFiniteNumber(v) ? Math.max(0, Math.round(v * 10) / 10) : 0))
+        : [];
+      sources.push({
+        id,
+        name,
+        kind,
+        ...(weaponId ? { weaponId } : {}),
+        icon,
+        color,
+        totalDamage: Math.max(0, Math.round(s.totalDamage * 10) / 10),
+        share: isFiniteNumber(s.share) ? Math.max(0, Math.min(1, s.share)) : 0,
+        hits: isFiniteNumber(s.hits) ? Math.max(0, Math.round(s.hits)) : 0,
+        biggestHit: isFiniteNumber(s.biggestHit) ? Math.max(0, Math.round(s.biggestHit * 10) / 10) : 0,
+        cumulative,
+      });
+    }
+  }
+
+  const points: CoopDamageStoryPoint[] = [];
+  if (Array.isArray(raw.points)) {
+    for (const pt of raw.points.slice(0, 80)) {
+      if (!isRecord(pt) || !isFiniteNumber(pt.tMs)) continue;
+      const label = sanitizeString(pt.label, 24) ?? '';
+      const peakSourceId = pt.peakSourceId === null ? null : sanitizeString(pt.peakSourceId, 80) ?? null;
+      const callout = sanitizeString(pt.callout, 64);
+      points.push({
+        tMs: Math.max(0, Math.round(pt.tMs)),
+        label,
+        totalCumulative: isFiniteNumber(pt.totalCumulative) ? Math.max(0, Math.round(pt.totalCumulative * 10) / 10) : 0,
+        stepDamage: isFiniteNumber(pt.stepDamage) ? Math.max(0, Math.round(pt.stepDamage * 10) / 10) : 0,
+        peakSourceId,
+        ...(callout ? { callout } : {}),
+      });
+    }
+  }
+
+  const crescendoBeats: CoopCrescendoBeat[] = [];
+  if (Array.isArray(raw.crescendoBeats)) {
+    for (const b of raw.crescendoBeats.slice(0, 12)) {
+      if (!isRecord(b) || !isFiniteNumber(b.progress)) continue;
+      const sourceId = sanitizeString(b.sourceId, 80);
+      if (!sourceId) continue;
+      const weaponId = sanitizeString(b.weaponId, 64);
+      crescendoBeats.push({
+        progress: Math.max(0, Math.min(1, b.progress)),
+        pointIndex: isFiniteNumber(b.pointIndex) ? Math.max(0, Math.round(b.pointIndex)) : 0,
+        sourceId,
+        ...(weaponId ? { weaponId } : {}),
+        color: sanitizeString(b.color, 24) ?? '#F5B800',
+        damage: isFiniteNumber(b.damage) ? Math.max(0, Math.round(b.damage * 10) / 10) : 0,
+        label: sanitizeString(b.label, 80) ?? '',
+      });
+    }
+  }
+
+  const weaponLevels = parseNumberRecord(raw.weaponLevels, 12, 1, 20);
+  const equippedEvolutions = parseStringRecord(raw.equippedEvolutions, 12, 80);
+  const unlockedEvolutions = Array.isArray(raw.unlockedEvolutions)
+    ? parseStringArray(raw.unlockedEvolutions, 240, 80)
+    : undefined;
+
+  return {
+    totalDamage: Math.max(0, Math.round(raw.totalDamage * 10) / 10),
+    durationMs,
+    xAxisMode,
+    headline,
+    sources,
+    points,
+    crescendoBeats,
+    ...(weaponLevels ? { weaponLevels } : {}),
+    ...(equippedEvolutions ? { equippedEvolutions } : {}),
+    ...(unlockedEvolutions ? { unlockedEvolutions } : {}),
+  };
+}
+
 function parseShopGiftPayload(raw: unknown): CoopShopGiftPayload | undefined {
   if (!isRecord(raw)) return undefined;
   const giftType = raw.giftType;
@@ -862,6 +1220,38 @@ export function parseClientMessage(raw: unknown): CoopClientMessage | null {
     case 'FIGHT_TIMEOUT':
       return { type: 'FIGHT_TIMEOUT' };
 
+    case 'TIME_DELTA': {
+      if (!isFiniteNumber(obj.deltaSec) || obj.deltaSec === 0) return null;
+      const clamped = Math.max(-60, Math.min(60, Math.round(obj.deltaSec * 10) / 10));
+      if (clamped === 0) return null;
+      return { type: 'TIME_DELTA', deltaSec: clamped };
+    }
+
+    case 'SYNC_PLAYER_STATE': {
+      const build = parsePlayerBuildState(obj.build);
+      if (!build) return null;
+      const msg: Extract<CoopClientMessage, { type: 'SYNC_PLAYER_STATE' }> = {
+        type: 'SYNC_PLAYER_STATE',
+        build,
+      };
+      const lockedNodeId = sanitizeString(obj.lockedNodeId, 64);
+      if (lockedNodeId && obj.lockedChallenges !== undefined) {
+        const serialized = JSON.stringify(obj.lockedChallenges);
+        if (serialized.length <= 8000) {
+          msg.lockedNodeId = lockedNodeId;
+          msg.lockedChallenges = obj.lockedChallenges;
+        }
+      }
+      return msg;
+    }
+
+    case 'SUBMIT_FIGHT_BREAKDOWN': {
+      const fightId = sanitizeString(obj.fightId, 80);
+      const breakdown = parseDamageBreakdown(obj.breakdown);
+      if (!fightId || !breakdown) return null;
+      return { type: 'SUBMIT_FIGHT_BREAKDOWN', fightId, breakdown };
+    }
+
     case 'SEND_GIFT': {
       if (!isCoopGiftKind(obj.kind)) return null;
       const msg: Extract<CoopClientMessage, { type: 'SEND_GIFT' }> = {
@@ -926,6 +1316,8 @@ const SERVER_MSG_TYPES: ReadonlySet<string> = new Set([
   'FIGHT_STARTED',
   'BOSS_DAMAGED',
   'PARRY_SYNC',
+  'TIME_SYNC',
+  'FIGHT_BREAKDOWN_UPDATED',
   'SYNERGY_SYNC',
   'PLAYER_CAGED',
   'PLAYER_RESCUE_PROGRESS',

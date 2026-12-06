@@ -56,6 +56,8 @@ export interface FightFxOptions {
 
 export interface FightFx {
   play: (script: Script) => void;
+  /** Cancel all active timers, beats, ghosts, and overlays (used by Highlight Replay stepping/replays). */
+  reset?: () => void;
   /** Something is still playing, or a cut-in is waiting for a tap: the fight clock stands still */
   busy: boolean;
   /** Damage of beats that have not landed yet: the HP bar shows it as still there */
@@ -238,8 +240,21 @@ export const useFightFx = (options: FightFxOptions): FightFx => {
     run(0);
   }, [later, playBeats, showNextCutIn]);
 
+  const reset = useCallback(() => {
+    timers.current.forEach(clearTimeout);
+    timers.current.clear();
+    cutQueue.current = [];
+    lastAmbient.current.clear();
+    setBeats([]);
+    setGhosts([]);
+    setHolds(0);
+    setPending(0);
+    setCutIn(null);
+    setBanner(null);
+  }, []);
+
   return useMemo(
-    () => ({ play, busy: holds > 0, pendingDamage, beats, ghosts, cutIn, dismissCutIn, banner }),
-    [play, holds, pendingDamage, beats, ghosts, cutIn, dismissCutIn, banner]
+    () => ({ play, reset, busy: holds > 0, pendingDamage, beats, ghosts, cutIn, dismissCutIn, banner }),
+    [play, reset, holds, pendingDamage, beats, ghosts, cutIn, dismissCutIn, banner]
   );
 };

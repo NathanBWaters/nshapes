@@ -28,12 +28,24 @@
  *    160s `4-11`, 180s `5-5`).
  */
 import type { AttributeName } from '@/types';
-import type { AdventureSave, LevelDef, RewardDef } from '../types';
+import type { AdventureSave, LevelDef, RewardDef, StarRule } from '../types';
 import { resolveParrySpec } from './parry';
 
 const A2: AttributeName[] = ['shape', 'color'];
 const A3: AttributeName[] = ['shape', 'color', 'number'];
 // Worlds 3-5 play on A3 too: shading only switches on during a Shading Surge (rules.shadingSurge)
+
+/**
+ * Level 1-2 custom 3-goal star rule:
+ *   ★1 = Defeat Prickle
+ *   ★2 = Make 2 All Orange matches
+ *   ★3 = Match 2 Piñatas
+ */
+const LEVEL_1_2_STAR_RULE: StarRule = {
+  kind: 'goals',
+  star2: { kind: 'colorSets', color: 'red', n: 2 },
+  star3: { kind: 'pinatas', n: 2 },
+};
 
 /** Authoring shape: coins may be omitted on a star and are filled in by `normalizeRewards`. */
 type RewardInput = Partial<RewardDef>;
@@ -72,43 +84,45 @@ const RAW_LEVELS: LevelInput[] = [
   // ════════════════════ 1 · SUNNY MEADOW — gentle flow, early powers, bite-sized goals (no clock) ════════════════════
   {
     id: '1-1', biome: 'meadow', name: 'First Light', introduces: 'set_rule',
-    // The first level can't be lost: make 5 Sets (5 × 6 base = 30 HP). Stars are about accuracy, and ★1 grants Blast Powder!
+    // First-time play can't be lost (5 matches = 30 HP); ★1 grants BOTH Blast Powder and Piñata right away!
+    // Replaying 1-1 after clearing it lets you bring your equipped gear (see `isBareTutorialRun` in loadout.ts).
     rules: { attributes: A2, boardSize: 9, hearts: 0, noGear: true },
     foes: [{ name: 'Dozy Bunny', icon: 'delapouite/rabbit', hp: 30, taunt: 'Zzz… huh? A challenger?' }],
     challenge: { kind: 'noMistakes' }, starRule: { kind: 'accuracy', threeStarMax: 0, twoStarMax: 2 },
     coinMultiplier: 1, difficulty: 1,
     rewards: {
-      star1: { coins: 20, weapons: ['blast-powder'] },
+      star1: { coins: 20, weapons: ['blast-powder', 'pinata'] },
       star2: { coins: 30 },
       star3: { coins: 50 },
     },
   },
   {
     id: '1-2', biome: 'meadow', name: 'Red Clover', introduces: 'hearts',
-    // Gentle 2-trait flow with Blast Powder already firing! Spot 2 all-orange Sets for ★★★.
-    // ★★ unlocks Rainbow Charm — the intro hunt weapon that powers up all-different Sets right before 1-3!
-    rules: { attributes: A2, boardSize: 9, moves: 8, hearts: 3 },
-    foes: [{ name: 'Prickle', icon: 'caro-asercion/hedgehog', hp: 105, taunt: 'Careful, I\'m pointy.' }],
-    challenge: { kind: 'colorSets', color: 'red', n: 2 }, coinMultiplier: 1, difficulty: 1,
-    rewards: { star1: { coins: 10 }, star2: { coins: 20, weapons: ['rainbow-charm'] }, star3: { coins: 35 } },
+    // Gentle 2-trait flow with Blast Powder + Piñata both active!
+    // 3 goals: Defeat Prickle, Make 2 All Orange matches, Match 2 Piñatas. ★★ unlocks Prismatic Ray (fun damage laser).
+    rules: { attributes: A2, boardSize: 9, moves: 9, hearts: 3 },
+    foes: [{ name: 'Prickle', icon: 'caro-asercion/hedgehog', hp: 95, taunt: 'Careful, I\'m pointy.' }],
+    challenge: { kind: 'colorSets', color: 'red', n: 2 },
+    starRule: LEVEL_1_2_STAR_RULE,
+    coinMultiplier: 1, difficulty: 1,
+    rewards: { star1: { coins: 10 }, star2: { coins: 20, weapons: ['prismatic-ray'] }, star3: { coins: 35 } },
     recommended: ['Orange Tabby'],
   },
   {
     id: '1-3', biome: 'meadow', name: 'All Kinds', introduces: 'all_different',
-    // Practice spotting 3 different shapes + 3 different colors on the friendly 9-card board — Rainbow Charm powers up each one!
-    // ★★ unlocks Piñata — marks a target card to hunt and match twice for big bonus damage!
-    rules: { attributes: A2, boardSize: 9, moves: 8, hearts: 3 },
-    foes: [{ name: 'Clover Frog', icon: 'lorc/frog', hp: 160, taunt: 'Ribbit! Can you mix all three?' }],
+    // Put All Unique matches (taught in 1-1) to work on a forgiving 10-move board!
+    // Clearing 1-3 opens the Adventure Map, Camp, Coin Drops, and the Workshop; ★★ unlocks Snowball (4th weapon!).
+    rules: { attributes: A2, boardSize: 9, moves: 10, hearts: 3 },
+    foes: [{ name: 'Clover Frog', icon: 'lorc/frog', hp: 130, taunt: 'Ribbit! Can you mix all three?' }],
     challenge: { kind: 'allDiffSets', n: 2 }, coinMultiplier: 1, difficulty: 1,
-    rewards: { star1: { coins: 15 }, star2: { coins: 25, weapons: ['pinata'] }, star3: { coins: 40 } },
+    rewards: { star1: { coins: 15, unlockFeature: 'coins' }, star2: { coins: 25, weapons: ['snowball'] }, star3: { coins: 40 } },
   },
   {
     id: '1-4', biome: 'meadow', name: 'Boom Practice', introduces: 'charm',
-    // Sunny Gecko playful sight gag: hops onto 1 card every 3 Sets; making any Set flips it back over.
-    // Tuned so 7 normal moves + Blast Powder comfortably defeat Sunny Gecko; ★★ unlocks Mending Charm (4th weapon → Weapon Belt choice!).
-    // Note: 2-trait deck refills (`DECK_RULES.maxReturning = 1`) make back-to-back all-Bolt Sets nearly impossible (>90%), and with Blast Powder + Rainbow Charm + Piñata equipped, Sunny Gecko falls comfortably within ~5–6 Sets, so ★★★ asks for 1 all-Bolt Set.
-    rules: { attributes: A2, boardSize: 9, moves: 9, hearts: 3 },
-    foes: [{ enemy: 'Sunny Gecko', hp: 203, taunt: 'Whoa — watch where you point that powder!' }],
+    // Sunny Gecko flips 1 card face-down every 3 matches; making any match flips it back over.
+    // Carries Golden Rescue Key #1 directly on its battle node! ★★ unlocks Mending Charm.
+    rules: { attributes: A2, boardSize: 9, moves: 11, hearts: 3 },
+    foes: [{ enemy: 'Sunny Gecko', hp: 165, taunt: 'Whoa — watch where you point that powder!' }],
     challenge: { kind: 'shapeSets', shape: 'squiggle', n: 1 }, coinMultiplier: 1.1, difficulty: 1,
     rewards: {
       star1: { coins: 15 },
@@ -118,23 +132,23 @@ const RAW_LEVELS: LevelInput[] = [
   },
   {
     id: '1-5', biome: 'meadow', name: 'Counting Acorns', introduces: 'attr_number',
-    // First 3-trait (12-card) board! Directly teaches Number: make 2 Sets with 1, 2, and 3 shapes for ★★★.
-    rules: { attributes: A3, boardSize: 12, moves: 9, hearts: 3 },
-    foes: [{ name: 'Nutkin', icon: 'delapouite/squirrel', hp: 192, taunt: 'One, two, three… mine!' }],
+    // First 3-trait (12-card) board! Teaches Number (1, 2, 3 shapes); ★★ unlocks Rainbow Charm right as Numbers arrive!
+    rules: { attributes: A3, boardSize: 12, moves: 11, hearts: 3 },
+    foes: [{ name: 'Nutkin', icon: 'delapouite/squirrel', hp: 160, taunt: 'One, two, three… mine!' }],
     challenge: { kind: 'diffNumberSets', n: 2 }, coinMultiplier: 1.1, difficulty: 1,
-    rewards: { star1: { coins: 15 }, star2: { coins: 25 }, star3: { coins: 50 } },
+    rewards: { star1: { coins: 15 }, star2: { coins: 25, weapons: ['rainbow-charm'] }, star3: { coins: 50 } },
   },
   {
     id: '1-6', biome: 'meadow', name: 'Rainbow Hunt', introduces: 'rainbow',
-    // First 3-trait all-different hunt! Equip Rainbow Charm to amplify every Rainbow Set; ★★★ levels Rainbow Charm up.
-    rules: { attributes: A3, boardSize: 12, moves: 11, hearts: 3 },
-    foes: [{ name: 'Prism Moth', icon: 'lorc/evil-bat', hp: 220, taunt: 'Every color of the sky!' }],
+    // Rainbow Match hunt & first Timing Parry! Carries Golden Rescue Key #2 (3rd fighter right after 1-6!).
+    rules: { attributes: A3, boardSize: 12, moves: 12, hearts: 3 },
+    foes: [{ name: 'Prism Moth', icon: 'lorc/evil-bat', hp: 185, taunt: 'Every color of the sky!' }],
     challenge: { kind: 'rainbows', n: 2 }, coinMultiplier: 1.2, difficulty: 2,
     rewards: { star1: { coins: 20 }, star2: { weapons: ['field-stone'] }, star3: { coins: 55, weapons: ['rainbow-charm'] } },
   },
   {
     id: '1-7', biome: 'meadow', name: 'Star Power', introduces: 'skill_tree',
-    // Spend earned stars in Camp on your fighter's skill tree and land a 12+ damage Set! ★★ unlocks Rally Horn.
+    // Spend earned stars in Camp on your fighter's skill tree and land a 12+ damage match! ★★ unlocks Rally Horn.
     rules: { attributes: A3, boardSize: 12, moves: 10, hearts: 3 },
     foes: [{ name: 'Old Quillback', icon: 'caro-asercion/porcupine', hp: 235, taunt: 'Seen a hundred like you. Hit harder.' }],
     challenge: { kind: 'bigHit', n: 12 }, coinMultiplier: 1.2, difficulty: 2,
@@ -146,27 +160,26 @@ const RAW_LEVELS: LevelInput[] = [
     recommended: ['Orange Tabby', 'Sly Fox'],
   },
   {
-    id: '1-8', biome: 'meadow', name: 'Shiny Loot', introduces: 'coins',
-    // Golden Mole playful 1-rule flair: gleams over 1 random card as a +2¢ Gold card!
-    // Introduces Coin Drops and bursts open any pre-1-8 hidden purse!
+    id: '1-8', biome: 'meadow', name: 'Shiny Loot', introduces: 'golden_mole',
+    // Golden Mole playful 1-rule flair: gleams over 1 random card as a +2¢ Gold card! (Coins already unlocked at 1-3.)
     rules: { attributes: A3, boardSize: 12, moves: 10, hearts: 3 },
     foes: [{ enemy: 'Golden Mole', hp: 235, taunt: 'Hands off my shiny stash!' }],
     challenge: { kind: 'streak', n: 4 }, coinMultiplier: 1.3, difficulty: 2,
     rewards: {
-      star1: { coins: 25, unlockFeature: 'coins' },
+      star1: { coins: 25 },
       star2: { weapons: ['clarity-lens'] },
       star3: { coins: 60 },
     },
   },
   {
     id: '1-9', biome: 'meadow', name: 'Fuse Meadow', introduces: 'time_bombs',
-    // Gentle 20s fuses and 3 defuses for ★★★; ★1 opens the Workshop so players can spend their coin stash!
+    // Gentle 20s fuses and 3 defuses for ★★★; ★★ unlocks Chaos Shard (chain-ricochet damage right before Boss 1-10!).
     rules: { attributes: A3, boardSize: 12, moves: 10, hearts: 3, hazards: { timeBombs: { every: 7, seconds: 20 } } },
     foes: [{ name: 'Bumble Bomber', icon: 'lorc/bee', hp: 282, taunt: 'Bzz… tick… bzz… tick…' }],
     challenge: { kind: 'defuseTraps', n: 3 }, coinMultiplier: 1.4, difficulty: 2,
     rewards: {
-      star1: { coins: 25, unlockFeature: 'workshop' },
-      star2: { weapons: ['prismatic-ray'] },
+      star1: { coins: 25 },
+      star2: { weapons: ['chaos-shard'] },
       star3: { coins: 65 },
     },
   },
@@ -450,7 +463,7 @@ const RAW_LEVELS: LevelInput[] = [
     id: '4-7', biome: 'peaks', name: 'Wild Goose Chase', introduces: 'shuffle',
     // Breather / recovery node: drop Surge, generous 110s timer, lighter HP!
     rules: { attributes: A3, boardSize: 15, timer: 88, hearts: 4, startingHints: 3, startingGraces: 2 },
-    foes: [{ enemy: 'Wild Goose', hp: 3200, taunt: 'HONK! Where\'d your Set go?' }],
+    foes: [{ enemy: 'Wild Goose', hp: 3200, taunt: 'HONK! Where\'d your Match go?' }],
     challenge: { kind: 'streak', n: 6 }, coinMultiplier: 4.0, difficulty: 5,
     rewards: { star1: { coins: 155, weapons: ['tar-pit'] }, star2: { weapons: ['growth-seed'] }, star3: { coins: 330, weapons: ['pinata'] } },
   },

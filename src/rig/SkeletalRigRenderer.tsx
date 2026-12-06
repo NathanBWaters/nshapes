@@ -3990,22 +3990,40 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
 
     const handROx = (sockets.handR.x - 50) * unit;
     const handROy = (sockets.handR.y - 50) * unit;
+    const handRAngle = sockets.handR.angle ?? 12;
+    const isGloveProp = propItem?.id === 'foam_finger';
     const livePropStyle = useAnimatedStyle(() => {
       if (frameTick.value < 0) return { opacity: 0 };
       const ab = staticArmBuf ?? armBuf.value;
-      // Dynamic cheering #1 Foam Finger locked solidly onto outward paw tip (`[14°..42°]` lively cheer-pump swing + wrist lag follow-through!)
       const hx = ab[ARM_STRIDE + 6] + 0.2;
       const hy = ab[ARM_STRIDE + 7] + 0.4;
       const wristDeg = ab[ARM_STRIDE + 10];
-      // Lively celebratory `#1` tilt with wrist follow-through (`+6°..+26°` -> clears right cheek spike cleanly on f029-f031!)
-      const alignedTilt = 110 + wristDeg;
-      const clampedTilt = alignedTilt < 6 ? 6 : alignedTilt > 26 ? 26 : alignedTilt;
+      // Slip-on glove props (Foam Finger) align directly along the cheering forearm tangent
+      // (`180 + wristDeg - handRAngle`) so the wrist slides seamlessly into the cuff with ZERO
+      // broken-wrist upward kink; handheld props (trophy/wand/lollipop) keep an upright cheer tilt!
+      let finalTilt: number;
+      let propScale: number;
+      let shiftX = 0;
+      let shiftY = 0;
+      if (isGloveProp) {
+        const forearmAlign = 180 + wristDeg - handRAngle;
+        finalTilt = forearmAlign < 20 ? 20 : forearmAlign > 58 ? 58 : forearmAlign;
+        propScale = 0.88;
+        // Tuck mitt cuff slightly back along the wrist so the paw sits cleanly inside the cuff
+        const rad = ((180 + wristDeg) * Math.PI) / 180;
+        shiftX = -Math.sin(rad) * 1.4;
+        shiftY = Math.cos(rad) * 1.4;
+      } else {
+        const alignedTilt = 110 + wristDeg;
+        finalTilt = alignedTilt < 6 ? 6 : alignedTilt > 26 ? 26 : alignedTilt;
+        propScale = 0.78;
+      }
       return {
         transform: [
-          { translateX: (hx - sockets.handR.x) * unit + handROx },
-          { translateY: (hy - sockets.handR.y) * unit + handROy },
-          { rotate: `${clampedTilt}deg` },
-          { scale: 0.78 },
+          { translateX: (hx + shiftX - sockets.handR.x) * unit + handROx },
+          { translateY: (hy + shiftY - sockets.handR.y) * unit + handROy },
+          { rotate: `${finalTilt}deg` },
+          { scale: propScale },
           { translateX: -handROx },
           { translateY: -handROy },
         ],

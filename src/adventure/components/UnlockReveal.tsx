@@ -1103,8 +1103,8 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
               >
                 <Text style={st.ctaText}>Equip a {slotUnlock.slotNumber === 4 ? '4th' : '5th'} Weapon</Text>
               </TouchableOpacity>
-              <TouchableOpacity onPress={advance} style={st.secondary}>
-                <Text style={st.secondaryText}>Continue</Text>
+              <TouchableOpacity testID="unlock-later" onPress={advance} style={st.secondary}>
+                <Text style={st.secondaryText}>Back to Results</Text>
               </TouchableOpacity>
             </>
           ) : (
@@ -1128,7 +1128,7 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
               >
                 <Text style={st.ctaText}>{openFeature.label}</Text>
               </TouchableOpacity>
-              <TouchableOpacity onPress={advance} style={st.secondary}>
+              <TouchableOpacity testID="unlock-later" onPress={advance} style={st.secondary}>
                 <Text style={st.secondaryText}>Stay on results</Text>
               </TouchableOpacity>
             </>
@@ -1150,7 +1150,7 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
                 <Text style={st.ctaText}>Show me on the map</Text>
               </TouchableOpacity>
               <TouchableOpacity testID="unlock-later" onPress={advance} style={st.secondary}>
-                <Text style={st.secondaryText}>Later</Text>
+                <Text style={st.secondaryText}>Back to Results</Text>
               </TouchableOpacity>
             </>
           ) : (

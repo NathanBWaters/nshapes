@@ -132,8 +132,11 @@ export const unlockAudio = () => {
       })
       .catch(() => undefined);
   } else {
+    const alreadyUnlocked = unlockedLiveCtx === ctx;
     unlockedLiveCtx = ctx;
-    ambience.sync();
+    if (!alreadyUnlocked || !ambience.isPlaying) {
+      ambience.sync();
+    }
   }
   if (needsSilentNudge) {
     try {

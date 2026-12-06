@@ -871,7 +871,7 @@ describe('Starfall Summit Co-Op Full-Distance Integration & Unified Roster', () 
     expect(screen.getByText('Flint Spark')).toBeTruthy();
   });
 
-  it('plays an entire 3-Act (21-floor) Co-Op run from Lobby to Summit Victory with zero instant wins or stuck Continue barriers', async () => {
+  it('plays an entire streamlined 1-Act (9-row) Co-Op run from Lobby to Summit Victory with zero instant wins or stuck Continue barriers', async () => {
     const server = new InMemoryCoopServer();
     let host!: HarnessHandles;
     let guest!: HarnessHandles;
@@ -944,8 +944,8 @@ describe('Starfall Summit Co-Op Full-Distance Integration & Unified Roster', () 
 
     let battlesFought = 0;
 
-    // Traverse all 3 Acts × 7 rows = 21 floors straight to Summit Victory!
-    for (let step = 0; step < 30; step++) {
+    // Traverse the entire streamlined 1-Act (9-row) Summit straight to Summit Victory!
+    for (let step = 0; step < 15; step++) {
       const hRun = host.getSpireRun()!;
       const gRun = guest.getSpireRun()!;
       if (hRun.phase === 'victory' && gRun.phase === 'victory') break;
@@ -1084,7 +1084,7 @@ describe('Starfall Summit Co-Op Full-Distance Integration & Unified Roster', () 
 
         // Both click Continue -> Ready Barrier must NEVER fail with INVALID_PHASE!
         const isFinalBoss = curH.reward?.isActBoss || chosen.kind === 'boss';
-        const nextPhase = isFinalBoss && curH.act === 3 && !curH.endless ? 'victory' : 'map';
+        const nextPhase = isFinalBoss && curH.act === 1 && !curH.endless ? 'victory' : 'map';
         const nextAct = isFinalBoss && nextPhase === 'map' ? curH.act + 1 : curH.act;
         await act(async () => {
           host.getCoop().markPhaseReady(nextPhase, { act: nextAct, floor: curH.floor });

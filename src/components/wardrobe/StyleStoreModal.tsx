@@ -69,6 +69,7 @@ import { CHARACTERS, CHARACTERS_BY_ID } from '@/rig/characters';
 import {
   COSMETICS_BY_ID,
   COSMETICS_BY_SLOT,
+  getCosmeticSwatchOptions,
   resolveCosmeticColors,
 } from '@/rig/cosmetics';
 import {
@@ -107,17 +108,22 @@ interface StoreTabMeta {
   icon: IconName;
 }
 
-const STORE_TABS: readonly StoreTabMeta[] = [
+const OUTFIT_TABS: readonly StoreTabMeta[] = [
   { id: 'hat', label: 'Hats', icon: 'delapouite/jester-hat' },
   { id: 'eyewear', label: 'Shades', icon: 'lorc/spectacles' },
   { id: 'neck', label: 'Neck', icon: 'lorc/gem-pendant' },
   { id: 'outfit', label: 'Outfits', icon: 'lorc/angel-outfit' },
   { id: 'cape', label: 'Capes', icon: 'lorc/angel-wings' },
   { id: 'prop', label: 'Props', icon: 'lorc/crystal-wand' },
+];
+
+const STYLE_TABS: readonly StoreTabMeta[] = [
   { id: 'eyes', label: 'Eyes', icon: 'delapouite/sparkles' },
   { id: 'emotes', label: 'Emotes', icon: 'delapouite/party-popper' },
   { id: 'emotions', label: 'Faces', icon: 'lorc/drama-masks' },
 ];
+
+const STORE_TABS: readonly StoreTabMeta[] = [...OUTFIT_TABS, ...STYLE_TABS];
 
 const QUICK_EMOTION_IDS: readonly RigEmotionId[] = [
   'confident',
@@ -201,6 +207,10 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
   const {
     loadouts,
     unlockedAssets,
+    unseenAssets,
+    unseenCount,
+    isAssetNew,
+    markAssetSeen,
     isCosmeticUnlocked,
     isEyeStyleUnlocked,
     isEmoteUnlocked,
@@ -336,34 +346,72 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
     activeTab === 'cape' ||
     activeTab === 'prop';
 
+  const newCountByTab = useMemo<Record<StoreTabId, number>>(() => {
+    const counts: Record<StoreTabId, number> = {
+      hat: 0,
+      eyewear: 0,
+      neck: 0,
+      outfit: 0,
+      cape: 0,
+      prop: 0,
+      eyes: 0,
+      emotes: 0,
+      emotions: 0,
+    };
+    for (const slot of COSMETIC_SLOTS) {
+      for (const item of COSMETICS_BY_SLOT[slot]) {
+        if (unseenAssets.has(cosmeticAssetKey(item.id))) {
+          counts[slot] += 1;
+        }
+      }
+    }
+    for (const eye of EYE_STYLES) {
+      if (unseenAssets.has(eyeAssetKey(eye.id))) {
+        counts.eyes += 1;
+      }
+    }
+    for (const emote of EMOTES) {
+      if (unseenAssets.has(emoteAssetKey(emote.id))) {
+        counts.emotes += 1;
+      }
+    }
+    return counts;
+  }, [unseenAssets]);
+
   const currentSlotItems: readonly CosmeticItemDef[] = useMemo(() => {
     if (!isCosmeticSlotTab) return [];
     const list = COSMETICS_BY_SLOT[activeTab] ?? [];
     return [...list].sort((a, b) => {
-      const ua = isCosmeticUnlocked(a.id) ? 0 : 1;
-      const ub = isCosmeticUnlocked(b.id) ? 0 : 1;
-      return ua - ub;
+      const rank = (id: string) => {
+        if (!isCosmeticUnlocked(id)) return 2;
+        return unseenAssets.has(cosmeticAssetKey(id)) ? 0 : 1;
+      };
+      return rank(a.id) - rank(b.id);
     });
-  }, [activeTab, isCosmeticSlotTab, isCosmeticUnlocked]);
+  }, [activeTab, isCosmeticSlotTab, isCosmeticUnlocked, unseenAssets]);
 
   const sortedEyeStyles = useMemo(
     () =>
       [...EYE_STYLES].sort((a, b) => {
-        const ua = isEyeStyleUnlocked(a.id) ? 0 : 1;
-        const ub = isEyeStyleUnlocked(b.id) ? 0 : 1;
-        return ua - ub;
+        const rank = (id: EyeStyleDef['id']) => {
+          if (!isEyeStyleUnlocked(id)) return 2;
+          return unseenAssets.has(eyeAssetKey(id)) ? 0 : 1;
+        };
+        return rank(a.id) - rank(b.id);
       }),
-    [isEyeStyleUnlocked]
+    [isEyeStyleUnlocked, unseenAssets]
   );
 
   const sortedEmotes = useMemo(
     () =>
       [...EMOTES].sort((a, b) => {
-        const ua = isEmoteUnlocked(a.id) ? 0 : 1;
-        const ub = isEmoteUnlocked(b.id) ? 0 : 1;
-        return ua - ub;
+        const rank = (id: string) => {
+          if (!isEmoteUnlocked(id)) return 2;
+          return unseenAssets.has(emoteAssetKey(id)) ? 0 : 1;
+        };
+        return rank(a.id) - rank(b.id);
       }),
-    [isEmoteUnlocked]
+    [isEmoteUnlocked, unseenAssets]
   );
 
   const unlockedCount = unlockedAssets.size;
@@ -373,6 +421,11 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
       ? COSMETICS_BY_ID[activeLoadout[activeTab]!] ?? null
       : null
     : null;
+
+  const activeSlotSwatchOptions = useMemo(
+    () => (activeSlotEquippedItem ? getCosmeticSwatchOptions(activeSlotEquippedItem) : []),
+    [activeSlotEquippedItem]
+  );
 
   const activeSlotSwatchId = isCosmeticSlotTab ? activeLoadout?.swatches?.[activeTab] ?? null : null;
 
@@ -511,6 +564,7 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
       }
       sfx('rainbow');
       triggerHaptic('light');
+      markAssetSeen(emoteAssetKey(emote.id));
       setPreferNeutralEyes(false);
       setSelectedEmotion(null);
       setActiveEmote(emote);
@@ -523,7 +577,7 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
         flashCaption(`Emote: ${emote.name}`);
       }
     },
-    [renderMode, isEmoteUnlocked, flashCaption]
+    [renderMode, isEmoteUnlocked, markAssetSeen, flashCaption]
   );
 
   const handleStopEmote = useCallback(() => {
@@ -1011,6 +1065,7 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
                 size={threeDViewportSize}
                 onOrbitChange={handle3DOrbitChange}
                 onTap={handle3DTap}
+                onFallbackTo2D={() => setRenderMode('2d')}
                 testID="style-store-3d-axolotl"
               />
               {isWide && (
@@ -1208,71 +1263,93 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
     </ScrollView>
   );
 
+  const renderCategoryTab = (t: StoreTabMeta) => {
+    const isOn = activeTab === t.id;
+    const hasEquippedInSlot =
+      t.id === 'eyes'
+        ? activeEyeStyle !== 'default'
+        : t.id !== 'emotes' && t.id !== 'emotions' && Boolean(activeLoadout?.[t.id]);
+    const tabNewCount = newCountByTab[t.id] ?? 0;
+    return (
+      <TouchableOpacity
+        key={t.id}
+        testID={`style-store-tab-${t.id}`}
+        onPress={() => {
+          sfx('click');
+          setActiveTab(t.id);
+          if (t.id === 'eyes') {
+            setSelectedEmotion(null);
+            setActiveEmote(null);
+            setReaction(null);
+            setPreferNeutralEyes(true);
+          } else {
+            setPreferNeutralEyes(false);
+          }
+        }}
+        activeOpacity={0.85}
+        accessibilityRole="tab"
+        accessibilityState={{ selected: isOn }}
+        style={[
+          st.tabBtn,
+          !isWide && st.tabBtnCompact,
+          isUltraNarrow && st.tabBtnUltraNarrow,
+          isOn && st.tabBtnActive,
+        ]}
+      >
+        <Icon
+          name={t.icon}
+          size={isWide ? 13 : 12}
+          color={isOn ? INK : COLORS.canvasWhite}
+          noShadow
+        />
+        <Text
+          style={[
+            st.tabBtnText,
+            !isWide && st.tabBtnTextCompact,
+            isOn && st.tabBtnTextActive,
+          ]}
+        >
+          {t.label}
+        </Text>
+        {tabNewCount > 0 && (
+          <View style={st.tabNewPill} testID={`style-store-tab-new-${t.id}`}>
+            <Text style={st.tabNewPillText}>{tabNewCount}</Text>
+          </View>
+        )}
+        {hasEquippedInSlot && <View style={st.tabEquippedDot} />}
+      </TouchableOpacity>
+    );
+  };
+
   const catalogPanel = (
     <View style={[st.catalogCol, isWide && st.catalogColWide]}>
-      {/* Wrapped Category Tabs — all 9 tabs visible with ZERO horizontal edge-clipping on 320px/375px/1280px! */}
+      {/* Clean 2-Group Navigation Hierarchy: OUTFIT (6 wearable slots) + STYLE (Eyes / Emotes / Faces) */}
       <View
-        style={[st.tabStrip, !isWide && st.tabStripCompact]}
+        style={[st.tabHierarchyWrap, !isWide && st.tabHierarchyWrapCompact]}
         testID="style-store-tabs"
       >
-        {STORE_TABS.map((t) => {
-          const isOn = activeTab === t.id;
-          const hasEquippedInSlot =
-            t.id === 'eyes'
-              ? activeEyeStyle !== 'default'
-              : t.id !== 'emotes' && t.id !== 'emotions' && Boolean(activeLoadout?.[t.id]);
-          return (
-            <TouchableOpacity
-              key={t.id}
-              testID={`style-store-tab-${t.id}`}
-              onPress={() => {
-                sfx('click');
-                setActiveTab(t.id);
-                if (t.id === 'eyes') {
-                  setSelectedEmotion(null);
-                  setActiveEmote(null);
-                  setReaction(null);
-                  setPreferNeutralEyes(true);
-                } else {
-                  setPreferNeutralEyes(false);
-                }
-              }}
-              activeOpacity={0.85}
-              accessibilityRole="tab"
-              accessibilityState={{ selected: isOn }}
-              style={[
-                st.tabBtn,
-                !isWide && st.tabBtnCompact,
-                isUltraNarrow && st.tabBtnUltraNarrow,
-                isOn && st.tabBtnActive,
-              ]}
-            >
-              <Icon
-                name={t.icon}
-                size={isWide ? 13 : 12}
-                color={isOn ? INK : COLORS.canvasWhite}
-                noShadow
-              />
-              <Text
-                style={[
-                  st.tabBtnText,
-                  !isWide && st.tabBtnTextCompact,
-                  isOn && st.tabBtnTextActive,
-                ]}
-              >
-                {t.label}
-              </Text>
-              {hasEquippedInSlot && <View style={st.tabEquippedDot} />}
-            </TouchableOpacity>
-          );
-        })}
+        <View style={st.tabGroupRow} testID="style-store-group-outfit">
+          <View style={st.tabGroupBadge}>
+            <Text style={st.tabGroupBadgeText}>OUTFIT</Text>
+          </View>
+          <View style={[st.tabStrip, !isWide && st.tabStripCompact]}>
+            {OUTFIT_TABS.map(renderCategoryTab)}
+          </View>
+        </View>
+        <View style={st.tabGroupRow} testID="style-store-group-style">
+          <View style={[st.tabGroupBadge, st.tabGroupBadgeStyle]}>
+            <Text style={[st.tabGroupBadgeText, st.tabGroupBadgeTextStyle]}>STYLE</Text>
+          </View>
+          <View style={[st.tabStrip, !isWide && st.tabStripCompact]}>
+            {STYLE_TABS.map(renderCategoryTab)}
+          </View>
+        </View>
       </View>
 
-      {/* Free Colorway Swatch Picker when equipped cosmetic supports swatches */}
+      {/* Free Deduplicated Colorway Swatch Picker when equipped cosmetic supports multiple distinct colors */}
       {isCosmeticSlotTab &&
         activeSlotEquippedItem &&
-        activeSlotEquippedItem.swatches &&
-        activeSlotEquippedItem.swatches.length > 0 && (
+        activeSlotSwatchOptions.length > 1 && (
           <View
             style={[st.swatchBar, !isWide && st.swatchBarCompact]}
             testID="style-store-swatch-bar"
@@ -1286,32 +1363,21 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
               style={st.swatchScroll}
               contentContainerStyle={st.swatchRow}
             >
-              <TouchableOpacity
-                testID="style-store-swatch-default"
-                onPress={() => handleSelectSwatch(activeTab, null, 'Classic')}
-                style={[st.swatchChip, !activeSlotSwatchId && st.swatchChipActive]}
-              >
-                <View
-                  style={[
-                    st.swatchDot,
-                    { backgroundColor: activeSlotEquippedItem.defaultColors.primary },
-                  ]}
-                />
-                <Text style={st.swatchChipText}>Classic</Text>
-              </TouchableOpacity>
-              {activeSlotEquippedItem.swatches.map((sw) => {
-                const isSwOn = activeSlotSwatchId === sw.id;
+              {activeSlotSwatchOptions.map((opt) => {
+                const isSwOn = opt.isDefault
+                  ? !activeSlotSwatchId || activeSlotSwatchId === opt.aliasSwatchId
+                  : activeSlotSwatchId === opt.value;
                 return (
                   <TouchableOpacity
-                    key={sw.id}
-                    testID={`style-store-swatch-${sw.id}`}
-                    onPress={() => handleSelectSwatch(activeTab, sw.id, sw.name)}
+                    key={opt.key}
+                    testID={`style-store-swatch-${opt.key}`}
+                    onPress={() => handleSelectSwatch(activeTab, opt.value, opt.name)}
                     style={[st.swatchChip, isSwOn && st.swatchChipActive]}
                   >
                     <View
-                      style={[st.swatchDot, { backgroundColor: sw.colors.primary }]}
+                      style={[st.swatchDot, { backgroundColor: opt.colors.primary }]}
                     />
-                    <Text style={st.swatchChipText}>{sw.name}</Text>
+                    <Text style={st.swatchChipText}>{opt.name}</Text>
                   </TouchableOpacity>
                 );
               })}
@@ -1367,9 +1433,10 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
               </View>
             </TouchableOpacity>
 
-            {/* Cosmetics for this slot (unlocked first, then locked with earn hints) */}
+            {/* Cosmetics for this slot (NEW unlocked first, then unlocked, then locked with earn hints) */}
             {currentSlotItems.map((item) => {
               const unlocked = isCosmeticUnlocked(item.id);
+              const isNew = unlocked && isAssetNew(cosmeticAssetKey(item.id));
               const isEquipped = unlocked && activeLoadout?.[activeTab] === item.id;
               const thumbColors = isEquipped
                 ? resolveCosmeticColors(item, activeSlotSwatchId)
@@ -1386,17 +1453,23 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
                   accessibilityState={{ selected: isEquipped }}
                   accessibilityLabel={
                     unlocked
-                      ? `${item.name}, free${isEquipped ? ', equipped' : ''}`
+                      ? `${item.name}${isNew ? ', newly unlocked' : ''}, free${isEquipped ? ', equipped' : ''}`
                       : `${item.name}, locked, ${formatWardrobeUnlockHint(source)}`
                   }
                   style={[
                     st.itemCard,
                     !isWide && st.itemCardCompact,
                     { width: gridCardWidth },
+                    isNew && !isEquipped && st.itemCardNew,
                     isEquipped && st.itemCardEquipped,
                     !unlocked && st.itemCardLocked,
                   ]}
                 >
+                  {isNew && (
+                    <View style={st.newCornerBadge} testID={`style-store-new-${item.id}`}>
+                      <Text style={st.newCornerBadgeText}>NEW</Text>
+                    </View>
+                  )}
                   <View style={!unlocked ? st.lockedThumbWrap : undefined}>
                     <CosmeticThumb
                       item={item}
@@ -1405,7 +1478,10 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
                       size={thumbSize}
                     />
                   </View>
-                  <Text style={[st.itemName, !unlocked && st.itemNameLocked]} numberOfLines={1}>
+                  <Text
+                    style={[st.itemName, !isWide && st.itemNameCompact, !unlocked && st.itemNameLocked]}
+                    numberOfLines={isWide ? 1 : 2}
+                  >
                     {item.name}
                   </Text>
                   {isWide && (
@@ -1414,9 +1490,9 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
                     </Text>
                   )}
                   {unlocked ? (
-                    <View style={[st.pricePill, isEquipped && st.equippedPill]}>
-                      <Text style={[st.pricePillText, isEquipped && st.equippedPillText]}>
-                        {isEquipped ? '✓ WORN' : 'FREE'}
+                    <View style={[st.pricePill, isNew && !isEquipped && st.newStatusPill, isEquipped && st.equippedPill]}>
+                      <Text style={[st.pricePillText, isNew && !isEquipped && st.newStatusPillText, isEquipped && st.equippedPillText]}>
+                        {isEquipped ? '✓ WORN' : isNew ? 'TRY NEW' : 'EQUIP'}
                       </Text>
                     </View>
                   ) : (
@@ -1490,9 +1566,10 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
               </View>
             </TouchableOpacity>
 
-            {/* Mashimaro / Mochi Eye Styles (unlocked first, then locked with earn hints) */}
+            {/* Mashimaro / Mochi Eye Styles (NEW unlocked first, then unlocked, then locked with earn hints) */}
             {sortedEyeStyles.map((eye) => {
               const unlocked = isEyeStyleUnlocked(eye.id);
+              const isNew = unlocked && isAssetNew(eyeAssetKey(eye.id));
               const isSelected = unlocked && activeEyeStyle === eye.id;
               const source = getWardrobeUnlockSource(eyeAssetKey(eye.id));
               const shortHint = formatWardrobeUnlockShortHint(source);
@@ -1506,17 +1583,23 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
                   accessibilityState={{ selected: isSelected }}
                   accessibilityLabel={
                     unlocked
-                      ? `${eye.name} eyes, free${isSelected ? ', equipped' : ''}`
+                      ? `${eye.name} eyes${isNew ? ', newly unlocked' : ''}, free${isSelected ? ', equipped' : ''}`
                       : `${eye.name} eyes, locked, ${formatWardrobeUnlockHint(source)}`
                   }
                   style={[
                     st.itemCard,
                     !isWide && st.itemCardCompact,
                     { width: gridCardWidth },
+                    isNew && !isSelected && st.itemCardNew,
                     isSelected && st.itemCardEquipped,
                     !unlocked && st.itemCardLocked,
                   ]}
                 >
+                  {isNew && (
+                    <View style={st.newCornerBadge} testID={`style-store-new-eye-${eye.id}`}>
+                      <Text style={st.newCornerBadgeText}>NEW</Text>
+                    </View>
+                  )}
                   <View style={[st.eyeThumbFrame, { width: eyeThumbSize, height: eyeThumbSize }, !unlocked && st.lockedThumbWrap]}>
                     <View style={st.eyeThumbZoom}>
                       <SkeletalRigRenderer
@@ -1531,7 +1614,10 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
                       />
                     </View>
                   </View>
-                  <Text style={[st.itemName, !unlocked && st.itemNameLocked]} numberOfLines={1}>
+                  <Text
+                    style={[st.itemName, !isWide && st.itemNameCompact, !unlocked && st.itemNameLocked]}
+                    numberOfLines={isWide ? 1 : 2}
+                  >
                     {eye.name}
                   </Text>
                   {isWide && (
@@ -1540,9 +1626,9 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
                     </Text>
                   )}
                   {unlocked ? (
-                    <View style={[st.pricePill, isSelected && st.equippedPill]}>
-                      <Text style={[st.pricePillText, isSelected && st.equippedPillText]}>
-                        {isSelected ? '✓ WORN' : 'FREE'}
+                    <View style={[st.pricePill, isNew && !isSelected && st.newStatusPill, isSelected && st.equippedPill]}>
+                      <Text style={[st.pricePillText, isNew && !isSelected && st.newStatusPillText, isSelected && st.equippedPillText]}>
+                        {isSelected ? '✓ WORN' : isNew ? 'TRY NEW' : 'EQUIP'}
                       </Text>
                     </View>
                   ) : (
@@ -1563,6 +1649,7 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
           <View style={st.emoteList} testID="style-store-grid-emotes">
             {sortedEmotes.map((emote) => {
               const unlocked = isEmoteUnlocked(emote.id);
+              const isNew = unlocked && isAssetNew(emoteAssetKey(emote.id));
               const isPlaying = activeEmote?.id === emote.id;
               const isFav = unlocked && activeLoadout?.favoriteEmoteId === emote.id;
               const source = getWardrobeUnlockSource(emoteAssetKey(emote.id));
@@ -1572,6 +1659,7 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
                   key={emote.id}
                   style={[
                     st.emoteCard,
+                    isNew && !isPlaying && st.itemCardNew,
                     isPlaying && st.emoteCardPlaying,
                     !unlocked && st.itemCardLocked,
                   ]}
@@ -1596,10 +1684,15 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
                         <Text style={[st.emoteName, !unlocked && st.itemNameLocked]} numberOfLines={1}>
                           {emote.name}
                         </Text>
+                        {isNew && (
+                          <View style={st.inlineNewPill} testID={`style-store-new-emote-${emote.id}`}>
+                            <Text style={st.inlineNewPillText}>NEW</Text>
+                          </View>
+                        )}
                         {unlocked ? (
                           <View style={[st.pricePill, isPlaying && st.equippedPill]}>
                             <Text style={[st.pricePillText, isPlaying && st.equippedPillText]}>
-                              {isPlaying ? 'PLAYING' : 'FREE'}
+                              {isPlaying ? 'PLAYING' : 'PLAY'}
                             </Text>
                           </View>
                         ) : (
@@ -1771,6 +1864,32 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
                     {`${unlockedCount}/${ALL_WARDROBE_ASSET_KEYS.length}`}
                   </Text>
                 </View>
+                {unseenCount > 0 && (
+                  <TouchableOpacity
+                    testID="style-store-new-banner"
+                    onPress={() => {
+                      sfx('click');
+                      const firstNewTab = STORE_TABS.find((t) => (newCountByTab[t.id] ?? 0) > 0);
+                      if (firstNewTab) {
+                        setActiveTab(firstNewTab.id);
+                        if (firstNewTab.id === 'eyes') {
+                          setSelectedEmotion(null);
+                          setActiveEmote(null);
+                          setReaction(null);
+                          setPreferNeutralEyes(true);
+                        } else {
+                          setPreferNeutralEyes(false);
+                        }
+                      }
+                    }}
+                    activeOpacity={0.85}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Jump to ${unseenCount} newly unlocked items`}
+                    style={st.headerNewPill}
+                  >
+                    <Text style={st.headerNewPillText}>{`${unseenCount} NEW`}</Text>
+                  </TouchableOpacity>
+                )}
               </View>
               {!isCompactLandscape && (
                 <Text style={st.headerSubtitle}>
@@ -2492,28 +2611,142 @@ const st = StyleSheet.create({
     flex: 1,
     gap: 8,
   },
+  tabHierarchyWrap: {
+    gap: 5,
+    flexShrink: 0,
+  },
+  tabHierarchyWrapCompact: {
+    gap: 4,
+  },
+  tabGroupRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    flexWrap: 'wrap',
+  },
+  tabGroupBadge: {
+    backgroundColor: 'rgba(255, 224, 102, 0.14)',
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 224, 102, 0.34)',
+    paddingHorizontal: 6,
+    paddingVertical: 3,
+    minWidth: 46,
+    alignItems: 'center',
+  },
+  tabGroupBadgeStyle: {
+    backgroundColor: 'rgba(94, 234, 212, 0.14)',
+    borderColor: 'rgba(94, 234, 212, 0.38)',
+  },
+  tabGroupBadgeText: {
+    fontSize: 9,
+    fontWeight: '900',
+    letterSpacing: 0.7,
+    color: COLORS.actionYellow,
+  },
+  tabGroupBadgeTextStyle: {
+    color: '#5EEAD4',
+  },
   tabStrip: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     alignItems: 'center',
-    gap: 5,
-    flexShrink: 0,
+    gap: 4,
+    flex: 1,
+    minWidth: 0,
   },
   tabStripCompact: {
     gap: 4,
   },
+  tabNewPill: {
+    minWidth: 15,
+    height: 15,
+    borderRadius: 8,
+    backgroundColor: '#DC2626',
+    borderWidth: 1,
+    borderColor: '#FEF2F2',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 3,
+  },
+  tabNewPillText: {
+    fontSize: 9,
+    fontWeight: '900',
+    color: '#FFFFFF',
+  },
+  headerNewPill: {
+    backgroundColor: '#DC2626',
+    borderRadius: 999,
+    borderWidth: 1.5,
+    borderColor: INK,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+  },
+  headerNewPillText: {
+    fontSize: 10,
+    fontWeight: '900',
+    letterSpacing: 0.5,
+    color: '#FFFFFF',
+  },
+  itemCardNew: {
+    borderColor: '#D97706',
+    backgroundColor: '#FFFBEB',
+  },
+  newCornerBadge: {
+    position: 'absolute',
+    top: 4,
+    right: 4,
+    zIndex: 4,
+    backgroundColor: '#DC2626',
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: INK,
+    paddingHorizontal: 5,
+    paddingVertical: 1.5,
+  },
+  newCornerBadgeText: {
+    fontSize: 8.5,
+    fontWeight: '900',
+    letterSpacing: 0.5,
+    color: '#FFFFFF',
+  },
+  inlineNewPill: {
+    backgroundColor: '#DC2626',
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: INK,
+    paddingHorizontal: 6,
+    paddingVertical: 1.5,
+  },
+  inlineNewPillText: {
+    fontSize: 8.5,
+    fontWeight: '900',
+    letterSpacing: 0.5,
+    color: '#FFFFFF',
+  },
+  newStatusPill: {
+    backgroundColor: '#FEF3C7',
+    borderColor: '#D97706',
+  },
+  newStatusPillText: {
+    color: '#92400E',
+  },
+  itemNameCompact: {
+    fontSize: 10.5,
+    lineHeight: 13,
+  },
   tabBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
-    minHeight: 33,
+    gap: 3.5,
+    minHeight: 32,
     backgroundColor: COLORS.walnutSurface,
     borderRadius: 8,
     borderWidth: 1.5,
     borderBottomWidth: 3,
     borderColor: COLORS.walnutBorder,
-    paddingHorizontal: 8,
-    paddingVertical: 4.5,
+    paddingHorizontal: 6.5,
+    paddingVertical: 4,
   },
   tabBtnCompact: {
     minHeight: 28,
@@ -2624,6 +2857,7 @@ const st = StyleSheet.create({
     gap: 7,
   },
   itemCard: {
+    position: 'relative',
     backgroundColor: COLORS.ivoryCard,
     borderRadius: 11,
     borderWidth: 2,

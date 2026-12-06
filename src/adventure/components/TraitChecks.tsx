@@ -70,9 +70,21 @@ interface CellProps {
   added?: AttributeName | null;
   narrow: boolean;
   revealKey: string;
+  allPassed?: boolean;
 }
 
-const TraitCell: React.FC<CellProps> = ({ check, index, added, narrow, revealKey }) => {
+const MATCH_TAG_FOR_DIFF_ATTR: Partial<Record<AttributeName, string>> = {
+  color: 'RAINBOW',
+  shape: 'GEO',
+  number: 'ASCENDING',
+};
+
+const isTraitDiffPass = (c: TraitCheckPill): boolean =>
+  c.status === 'pass' &&
+  (c.detail.toLowerCase().includes('different') ||
+    (c.attr === 'number' && c.detail.includes('1') && c.detail.includes('2') && c.detail.includes('3')));
+
+const TraitCell: React.FC<CellProps> = ({ check, index, added, narrow, revealKey, allPassed }) => {
   const reducedMotion = useReducedMotion();
   const opacity = useSharedValue(reducedMotion ? 1 : 0.35);
   const scale = useSharedValue(reducedMotion ? 1 : 0.9);
@@ -136,13 +148,16 @@ const TraitCell: React.FC<CellProps> = ({ check, index, added, narrow, revealKey
     ],
   }));
 
+  const isDiffPass = allPassed && isTraitDiffPass(check);
+  const matchTag = isDiffPass ? MATCH_TAG_FOR_DIFF_ATTR[check.attr] : undefined;
+
   return (
     <Animated.View
       testID={`coach-trait-${check.attr}`}
       style={[st.cell, CELL[check.status], animStyle]}
     >
       <Text style={[st.title, added === check.attr && st.titleNew]} numberOfLines={1}>
-        {TITLE[check.attr]}{added === check.attr ? ' · NEW' : ''}
+        {TITLE[check.attr]}{added === check.attr ? ' · NEW' : matchTag ? ` · ${matchTag}` : ''}
       </Text>
       <Text style={[st.value, VALUE[check.status]]} numberOfLines={1}>
         {MARK[check.status]} {narrow ? check.brief : check.detail}
@@ -175,7 +190,7 @@ const TraitChecks: React.FC<Props> = ({ attributes, checks, added }) => {
   if (!live) {
     const names = traits.map(a => TITLE[a].toLowerCase()).join(', ');
     return (
-      <View testID="run-trait-checks" style={[st.strip, st.rule]} accessibilityLabel={`Set rule for ${names}: each one all the same or all different`}>
+      <View testID="run-trait-checks" style={[st.strip, st.rule]} accessibilityLabel={`Match rule for ${names}: each one all the same or all different`}>
         <View style={st.names}>
           {traits.map((attr, i) => (
             <React.Fragment key={attr}>
@@ -189,14 +204,17 @@ const TraitChecks: React.FC<Props> = ({ attributes, checks, added }) => {
     );
   }
 
-  // On 2-feature all-different beats (e.g. 1-1 guided beat & 1-3 all-different Sets), spell it out unmistakably!
+  const allPassed = live.every(c => c.status === 'pass');
+  const diffAttrs = allPassed
+    ? live.filter(isTraitDiffPass).map(c => c.attr)
+    : [];
   const isTwoFeatureAllDifferent =
     live.length === 2 &&
+    allPassed &&
     live.every(
       c =>
-        c.status === 'pass' &&
         (c.attr === 'color' || c.attr === 'shape') &&
-        c.detail.toLowerCase().includes('different')
+        isTraitDiffPass(c)
     );
 
   if (isTwoFeatureAllDifferent) {
@@ -204,12 +222,12 @@ const TraitChecks: React.FC<Props> = ({ attributes, checks, added }) => {
       <View
         testID="run-trait-checks"
         style={[st.strip, st.cells]}
-        accessibilityLabel="Live rule check: all different colors and shapes"
+        accessibilityLabel="Live rule check: All Unique Match — all different colors and shapes"
       >
         <View style={st.cellRow} testID="coach-trait-pills">
           <View testID="coach-trait-all-different" style={[st.cell, st.cellPass]}>
             <Text style={st.title} numberOfLines={1}>
-              LIVE CHECK · BOTH PASS
+              ALL UNIQUE MATCH · BOTH PASS
             </Text>
             <Text style={[st.value, st.valuePass]} numberOfLines={1}>
               ✓ ALL DIFFERENT COLORS &amp; SHAPES
@@ -220,11 +238,23 @@ const TraitChecks: React.FC<Props> = ({ attributes, checks, added }) => {
     );
   }
 
+  const canonicalLabel = !allPassed
+    ? null
+    : diffAttrs.length === live.length && live.length >= 2
+      ? 'All Unique Match'
+      : diffAttrs.includes('color')
+        ? 'Rainbow Match'
+        : diffAttrs.includes('shape')
+          ? 'Geo Match'
+          : diffAttrs.includes('number')
+            ? 'Ascending Match'
+            : null;
+
   return (
     <View
       testID="run-trait-checks"
       style={[st.strip, st.cells]}
-      accessibilityLabel={`Live rule check. ${live.map(c => `${c.label}${c.status === 'pass' ? ', passes' : c.status === 'fail' ? ', breaks the Set' : ''}`).join('. ')}`}
+      accessibilityLabel={`Live rule check${canonicalLabel ? ` (${canonicalLabel})` : ''}. ${live.map(c => `${c.label}${c.status === 'pass' ? ', passes' : c.status === 'fail' ? ', breaks the match' : ''}`).join('. ')}`}
     >
       <View style={st.cellRow} testID="coach-trait-pills">
         {live.map((check, index) => (
@@ -235,6 +265,7 @@ const TraitChecks: React.FC<Props> = ({ attributes, checks, added }) => {
             added={added}
             narrow={narrow}
             revealKey={said}
+            allPassed={allPassed}
           />
         ))}
       </View>

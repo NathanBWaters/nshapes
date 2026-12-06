@@ -30,6 +30,7 @@ import type { Card as CardType, CharacterName } from '@/types';
 import type { DemoCard, LessonPage, MechanicDef, MechanicDemo, QuizQuestion } from '../types';
 import { FIGHTERS } from '../data/fighters';
 import { companionVoice } from '../coach';
+import { primaryMatchLabel } from '../engine/sets';
 import { LivingBreath } from './CompanionBubble';
 import { DARK, INK } from './ui';
 
@@ -213,6 +214,13 @@ const Lesson: React.FC<LessonProps> = ({ steps, speaker = 'Orange Tabby', onDone
     () => (step?.type === 'quiz' ? isValidCombination(step.question.cards.map(toCard), step.question.attributes).isValid : null),
     [step]
   );
+  const quizMatchLabel = useMemo(
+    () =>
+      step?.type === 'quiz' && correctAnswer
+        ? primaryMatchLabel(step.question.cards.map(toCard), step.question.attributes)
+        : null,
+    [step, correctAnswer]
+  );
 
   const last = Boolean(activeSteps && i === activeSteps.length - 1);
   const next = useCallback(() => {
@@ -330,7 +338,7 @@ const Lesson: React.FC<LessonProps> = ({ steps, speaker = 'Orange Tabby', onDone
                         <FighterAvatar character={speaker} size={44} mood={answer === null ? 'curious' : answer === correctAnswer ? 'victory' : 'anticipation'} framed animate={false} />
                       </LivingBreath>
                       <View style={{ flex: 1 }}>
-                        <Text style={st.title}>Is this a Set?</Text>
+                        <Text style={st.title}>Is this a match?</Text>
                         <Text style={st.tagline}>{formatFeatureList(step.question.attributes)}: all the same, or all different?</Text>
                       </View>
                     </View>
@@ -359,7 +367,12 @@ const Lesson: React.FC<LessonProps> = ({ steps, speaker = 'Orange Tabby', onDone
                     ) : (
                       <Animated.View style={[st.feedback, { borderColor: answer === correctAnswer ? COLORS.logicTeal : COLORS.impactOrange }, verdictAnim]}>
                         <Text style={[st.feedbackTitle, { color: answer === correctAnswer ? COLORS.logicTeal : COLORS.impactOrange }]}>
-                          {answer === correctAnswer ? `${companionVoice(speaker).cheer} You got it.` : 'A sneaky one!'} {correctAnswer ? "Every trait passes — it's a Set!" : 'Two alike and one odd breaks it.'}
+                          {answer === correctAnswer ? `${companionVoice(speaker).cheer} You got it.` : 'A sneaky one!'}{' '}
+                          {correctAnswer
+                            ? quizMatchLabel
+                              ? `Every trait passes — it's a ${quizMatchLabel}!`
+                              : "Every trait passes — it's a match!"
+                            : 'Two alike and one odd breaks it.'}
                         </Text>
                         <Text style={st.body}>{step.question.explain}</Text>
                       </Animated.View>

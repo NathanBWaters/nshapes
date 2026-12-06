@@ -29,7 +29,7 @@ import { band, sfx } from '@/audio';
 import { SpotlightHelpButton, SpotlightTarget } from '@/spotlight';
 import { useAutoSpotlight } from '../hooks/useAutoSpotlight';
 import { clashesWithBelt, spireWeaponSynergyOverlap } from '../engine/bridge';
-import { MAX_SUMMIT_WEAPONS } from '../engine/runState';
+import { MAX_SUMMIT_WEAPONS, vaultBonusCoins } from '../engine/runState';
 import type { SpireCoopReadyBarrier, SpireRun, SpireTreasureState } from '../types';
 import SpireSwapPicker from './SpireSwapPicker';
 import {
@@ -158,7 +158,7 @@ const SpireTreasure: React.FC<Props> = ({ run, treasure, coopReady, onClaim, onL
   if (clashes.length > 0) {
     badges.push({ icon: 'lorc/laser-warning', text: 'CLASH', bg: '#B91C1C' });
   }
-  const extraCoins = 60 + run.act * 20;
+  const extraCoins = vaultBonusCoins(run.act);
 
   const handleWeaponAction = () => {
     if (needsSwap) {

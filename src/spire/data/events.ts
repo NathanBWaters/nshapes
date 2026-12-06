@@ -84,7 +84,7 @@ export const SPIRE_EVENTS: readonly SpireEventDef[] = [
       {
         id: 'salvage',
         label: 'Salvage Star-Iron',
-        detail: 'Gain +2 Heavy Hitter base damage on every Set.',
+        detail: 'Gain +2 Heavy Hitter base damage on every match.',
         tone: 'neutral',
       },
     ],
@@ -250,7 +250,7 @@ export const SPIRE_EVENTS: readonly SpireEventDef[] = [
       {
         id: 'spar',
         label: 'Quick Sparring Drill',
-        detail: '+4 Heavy Hitter base damage on every Set.',
+        detail: '+4 Heavy Hitter base damage on every match.',
         tone: 'neutral',
       },
     ],
@@ -361,7 +361,7 @@ export const SPIRE_EVENTS: readonly SpireEventDef[] = [
       {
         id: 'strike',
         label: 'Shatter a Resonance Crystal',
-        detail: 'Gain +2 Heavy Hitter base damage on every Set.',
+        detail: 'Gain +2 Heavy Hitter base damage on every match.',
         tone: 'neutral',
       },
     ],

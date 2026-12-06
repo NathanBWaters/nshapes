@@ -326,54 +326,113 @@ export const OUTFITS: readonly CosmeticItemDef[] = [
       },
     ],
     outfitLayers: {
+      // Tailored Mashimaro fleece pullover hoodie — sculpted with clean carved shoulder armholes so
+      // `LiveArmLayer` waving arms NEVER collide with detached static sleeve blobs!
       torso: (sockets, colors) => {
         const ink = colors.stroke ?? INK;
         return torsoGroup(sockets, [
-          castShadow('M 33.8 84.8 Q 50 89.6 66.2 84.8 Q 50 87.6 33.8 84.8 Z', 0.2),
-          { kind: 'path', d: PEAR_TORSO_PATH, gradient: makeTone(colors.primary), stroke: ink, strokeWidth: SW },
-          // Ribbed elastic bottom hem hugging mochi belly
+          // Soft bottom-hem cast shadow grounding hoodie smoothly onto plump belly
+          castShadow('M 33.4 83.2 Q 50 87.2 66.6 83.2 Q 50 85.4 33.4 83.2 Z', 0.18),
+          // Fitted cozy fleece pullover contour with softly carved raglan armhole notches (`x=36.6/63.4` at shoulder, flaring to cozy `x=31.0..69.0` hem!)
           {
             kind: 'path',
-            d: 'M 32.8 81.2 Q 50 84.8 67.2 81.2 L 66.2 85.0 Q 50 88.2 33.8 85.0 Z',
+            d: 'M 37.2 57.6 Q 50 60.4 62.8 57.6 C 64.4 60.2, 63.6 64.6, 65.4 67.6 C 69.2 72.2, 70.4 77.8, 67.4 82.6 Q 50 86.2 32.6 82.6 C 29.6 77.8, 30.8 72.2, 34.6 67.6 C 36.4 64.6, 35.6 60.2, 37.2 57.6 Z',
+            gradient: makeTone(colors.primary, 0.18, 0.2),
+            stroke: ink,
+            strokeWidth: SW,
+          },
+          // Delicate raglan shoulder seam piping framing each armhole neatly
+          {
+            kind: 'path',
+            d: 'M 38.4 59.6 C 37.4 62.6, 37.0 65.4, 36.2 67.6 M 61.6 59.6 C 62.6 62.6, 63.0 65.4, 63.8 67.6',
+            fill: 'none',
+            stroke: darken(colors.primary, 0.28),
+            strokeWidth: SW_FINE,
+            opacity: 0.72,
+            skipInSilhouette: true,
+          },
+          // Cozy ribbed knit elastic bottom waistband hugging belly curve
+          {
+            kind: 'path',
+            d: 'M 32.4 79.4 Q 50 82.6 67.6 79.4 L 66.8 82.8 Q 50 86.0 33.2 82.8 Z',
             fill: darken(colors.primary, 0.2),
             stroke: ink,
             strokeWidth: SW_INNER,
           },
-          // Centered cozy front kangaroo pocket + subtle top pocket lip shadow
+          // Crisp miniature vertical knit rib ticks across waistband
           {
             kind: 'path',
-            d: 'M 40.5 72.2 L 59.5 72.2 L 62.0 80.5 Q 50 82.8 38.0 80.5 Z',
-            fill: lighten(colors.primary, 0.14),
+            d: 'M 38.5 81.2 L 38.2 83.6 M 44.2 81.9 L 44.1 84.4 M 50.0 82.1 L 50.0 84.6 M 55.8 81.9 L 55.9 84.4 M 61.5 81.2 L 61.8 83.6',
+            fill: 'none',
+            stroke: darken(colors.primary, 0.42),
+            strokeWidth: 0.9,
+            opacity: 0.55,
+            skipInSilhouette: true,
+          },
+          // Soft rounded kangaroo muff pocket with cozy curved side hand-warmer openings
+          {
+            kind: 'path',
+            d: 'M 41.8 71.4 Q 50 72.4 58.2 71.4 C 59.6 74.0, 60.4 76.8, 60.8 79.2 Q 50 81.2 39.2 79.2 C 39.6 76.8, 40.4 74.0, 41.8 71.4 Z',
+            gradient: makeTone(lighten(colors.primary, 0.14), 0.14, 0.16),
             stroke: ink,
             strokeWidth: SW_INNER,
           },
-          { kind: 'path', d: 'M 42.2 74.2 L 57.8 74.2', fill: 'none', stroke: colors.secondary, strokeWidth: SW_FINE, dashArray: '2 1.8', opacity: 0.65, skipInSilhouette: true },
-          { kind: 'star', cx: 56.5, cy: 66.4, outer: 2.9, inner: 1.3, tips: 5, fill: colors.accent, stroke: ink, strokeWidth: SW_FINE },
-          { kind: 'rim', d: 'M 33.8 63.5 C 31.8 68.5, 31.8 74.5, 33.6 79.0', strokeWidth: 2.0, opacity: 0.45 },
+          // Soft dark-fleece hand-warmer opening accents on pocket flanks + dashed cream topstitch
+          {
+            kind: 'path',
+            d: 'M 40.6 73.2 C 40.0 75.0, 39.8 76.8, 39.8 78.2 M 59.4 73.2 C 60.0 75.0, 60.2 76.8, 60.2 78.2',
+            fill: 'none',
+            stroke: darken(colors.primary, 0.36),
+            strokeWidth: 1.4,
+            lineCap: 'round',
+            skipInSilhouette: true,
+          },
+          {
+            kind: 'path',
+            d: 'M 43.2 73.2 Q 50 74.0 56.8 73.2',
+            fill: 'none',
+            stroke: colors.secondary,
+            strokeWidth: SW_FINE,
+            dashArray: '1.8 1.6',
+            opacity: 0.72,
+            skipInSilhouette: true,
+          },
+          // Cute miniature embroidered golden star crest on upper-right chest
+          { kind: 'star', cx: 56.2, cy: 65.8, outer: 2.5, inner: 1.15, tips: 5, fill: colors.accent, stroke: ink, strokeWidth: 1.0, skipInSilhouette: true },
+          // Sunlit plush fleece rim highlight along left chest curve
+          { kind: 'rim', d: 'M 36.2 69.2 C 33.8 72.4, 33.4 76.0, 34.4 78.6', strokeWidth: 1.8, opacity: 0.48 },
         ]);
       },
       neck: (sockets, colors) => {
         const ink = colors.stroke ?? INK;
         return neckGroup(sockets, [
+          // Soft cast shadow tucked right beneath rolled hood collar
+          castShadow('M -13.6 2.8 Q 0 6.6 13.6 2.8 Q 0 5.0 -13.6 2.8 Z', 0.18),
+          // Plush folded fleece hood cowl peeking snugly behind & around the collar seam (reads unmistakably as a hoodie!)
           {
             kind: 'path',
-            d: 'M -15.5 -1.4 C -10.5 3.6, 10.5 3.6, 15.5 -1.4 C 16.0 2.0, 11.8 5.2, 0 5.2 C -11.8 5.2, -16.0 2.0, -15.5 -1.4 Z',
-            gradient: makeTone(colors.primary, 0.18, 0.2),
+            d: 'M -15.4 -2.0 C -11.4 0.8, 11.4 0.8, 15.4 -2.0 C 16.6 1.6, 12.6 4.8, 0 4.8 C -12.6 4.8, -16.6 1.6, -15.4 -2.0 Z',
+            fill: darken(colors.primary, 0.22),
             stroke: ink,
-            strokeWidth: 2.1,
+            strokeWidth: 1.9,
           },
-          { kind: 'path', d: 'M -3.2 4.2 C -4.0 7.6, -3.4 9.8, -2.5 11.4', fill: 'none', stroke: ink, strokeWidth: 3.0 },
-          { kind: 'path', d: 'M -3.2 4.2 C -4.0 7.6, -3.4 9.8, -2.5 11.4', fill: 'none', stroke: colors.secondary, strokeWidth: 1.5 },
-          { kind: 'path', d: 'M 3.2 4.2 C 4.0 7.6, 3.4 9.8, 2.5 11.4', fill: 'none', stroke: ink, strokeWidth: 3.0 },
-          { kind: 'path', d: 'M 3.2 4.2 C 4.0 7.6, 3.4 9.8, 2.5 11.4', fill: 'none', stroke: colors.secondary, strokeWidth: 1.5 },
-          { kind: 'circle', cx: -2.5, cy: 11.6, r: 1.1, fill: colors.accent, stroke: ink, strokeWidth: 1.1 },
-          { kind: 'circle', cx: 2.5, cy: 11.6, r: 1.1, fill: colors.accent, stroke: ink, strokeWidth: 1.1 },
+          // Front plush rolled hoodie cowl lip wrapping cleanly under the chin
+          {
+            kind: 'path',
+            d: 'M -13.2 -0.6 C -8.0 2.6, 8.0 2.6, 13.2 -0.6 C 12.6 2.4, 7.6 4.4, 0 4.4 C -7.6 4.4, -12.6 2.4, -13.2 -0.6 Z',
+            gradient: makeTone(colors.primary, 0.22, 0.14),
+            stroke: ink,
+            strokeWidth: 1.8,
+          },
+          // Two neat, delicate cream drawstrings with tiny golden aglets (clean & proportionate, zero noodle clutter!)
+          { kind: 'path', d: 'M -3.0 3.6 C -3.6 6.0, -3.2 7.8, -2.5 9.2', fill: 'none', stroke: ink, strokeWidth: 2.3, lineCap: 'round' },
+          { kind: 'path', d: 'M -3.0 3.6 C -3.6 6.0, -3.2 7.8, -2.5 9.2', fill: 'none', stroke: colors.secondary, strokeWidth: 1.15, lineCap: 'round' },
+          { kind: 'path', d: 'M 3.0 3.6 C 3.6 6.0, 3.2 7.8, 2.5 9.2', fill: 'none', stroke: ink, strokeWidth: 2.3, lineCap: 'round' },
+          { kind: 'path', d: 'M 3.0 3.6 C 3.6 6.0, 3.2 7.8, 2.5 9.2', fill: 'none', stroke: colors.secondary, strokeWidth: 1.15, lineCap: 'round' },
+          { kind: 'circle', cx: -2.5, cy: 9.4, r: 0.95, fill: colors.accent, stroke: ink, strokeWidth: 0.9 },
+          { kind: 'circle', cx: 2.5, cy: 9.4, r: 0.95, fill: colors.accent, stroke: ink, strokeWidth: 0.9 },
         ]);
       },
-      armBack: (sockets, colors) =>
-        makeMochiSleeve(sockets, -1, { baseColor: colors.primary, cuffColor: darken(colors.primary, 0.18), stroke: colors.stroke ?? INK }),
-      armFront: (sockets, colors) =>
-        makeMochiSleeve(sockets, 1, { baseColor: colors.primary, cuffColor: darken(colors.primary, 0.18), stroke: colors.stroke ?? INK }),
     },
   },
 
@@ -799,7 +858,7 @@ export const OUTFITS: readonly CosmeticItemDef[] = [
     id: 'ninja_gi',
     name: 'Ninja Gi',
     slot: 'outfit',
-    tagline: 'Soft stealth wrap for silent, lightning-fast Sets.',
+    tagline: 'Soft stealth wrap for silent, lightning-fast matches.',
     category: 'Stealth',
     icon: 'darkzaitzev/smoke-bomb',
     free: true,
@@ -959,6 +1018,123 @@ export const OUTFITS: readonly CosmeticItemDef[] = [
         makeMochiSleeve(sockets, -1, { baseColor: colors.primary, cuffColor: '#757FA6', accentColor: colors.secondary, stripe: true, stroke: colors.stroke ?? INK }),
       armFront: (sockets, colors) =>
         makeMochiSleeve(sockets, 1, { baseColor: colors.primary, cuffColor: '#757FA6', accentColor: colors.accent, stripe: true, stroke: colors.stroke ?? INK }),
+    },
+  },
+
+  /* 10. ACORN FORAGER TUNIC (1-5 Nutkin Squirrel Inspired Outfit) ---------- */
+  {
+    id: 'acorn_forager_vest',
+    name: 'Acorn Forager Tunic',
+    slot: 'outfit',
+    tagline: 'Cozy woodland tunic with a stitched acorn pouch inspired by Nutkin.',
+    category: 'Critter Inspired',
+    icon: 'lorc/oak',
+    free: true,
+    physics: 'rigid',
+    previewEmotion: 'confident',
+    defaultColors: {
+      primary: '#A86E42', // Warm toasted-acorn woodland wool
+      secondary: '#F5EBDC', // Soft cream sherpa collar & hem trim
+      accent: '#638C5C', // Woodland oak-leaf clasp & stitch
+      stroke: INK,
+    },
+    swatches: [
+      {
+        id: 'toasted_acorn',
+        name: 'Toasted Acorn',
+        colors: { primary: '#A86E42', secondary: '#F5EBDC', accent: '#638C5C', stroke: INK },
+      },
+      {
+        id: 'woodland_moss',
+        name: 'Woodland Moss',
+        colors: { primary: '#5A825C', secondary: '#F6EEDD', accent: '#D8964A', stroke: INK },
+      },
+      {
+        id: 'cranberry_harvest',
+        name: 'Cranberry Harvest',
+        colors: { primary: '#A84E4A', secondary: '#F8EFE0', accent: '#E4B852', stroke: INK },
+      },
+      {
+        id: 'misty_pine',
+        name: 'Misty Pine',
+        colors: { primary: '#55768E', secondary: '#F4EDE0', accent: '#D9944C', stroke: INK },
+      },
+    ],
+    outfitLayers: {
+      // Tailored sleeveless woodland tunic (renders cleanly UNDER LiveArmLayer with carved armholes — zero floating sleeve blobs!)
+      torso: (sockets, colors) => {
+        const ink = colors.stroke ?? INK;
+        return torsoGroup(sockets, [
+          castShadow('M 33.6 83.2 Q 50 87.2 66.4 83.2 Q 50 85.4 33.6 83.2 Z', 0.18),
+          // Fitted woodland tunic body with sculpted open armholes (`x=37.4/62.6`)
+          {
+            kind: 'path',
+            d: 'M 37.6 57.6 Q 50 60.2 62.4 57.6 C 64.0 60.2, 63.4 64.8, 65.2 67.8 C 68.8 72.4, 70.0 77.8, 67.2 82.6 Q 50 86.2 32.8 82.6 C 30.0 77.8, 31.2 72.4, 34.8 67.8 C 36.6 64.8, 36.0 60.2, 37.6 57.6 Z',
+            gradient: makeTone(colors.primary, 0.2, 0.2),
+            stroke: ink,
+            strokeWidth: SW,
+          },
+          // Soft cream sherpa trim border along bottom hem
+          {
+            kind: 'path',
+            d: 'M 32.6 79.8 Q 50 83.0 67.4 79.8 L 66.6 83.0 Q 50 86.2 33.4 83.0 Z',
+            gradient: makeTone(colors.secondary, 0.1, 0.14),
+            stroke: ink,
+            strokeWidth: SW_INNER,
+          },
+          // Diagonal woodland forager sash across chest
+          {
+            kind: 'path',
+            d: 'M 40.4 59.0 L 63.4 77.4 L 61.0 79.8 L 38.4 61.4 Z',
+            fill: darken(colors.primary, 0.28),
+            stroke: ink,
+            strokeWidth: SW_INNER,
+          },
+          // Adorable center stitched acorn-shaped snack pouch right on belly!
+          {
+            kind: 'path',
+            d: 'M 44.2 72.2 Q 50 71.2 55.8 72.2 C 56.2 76.2, 53.6 79.4, 50.0 80.4 C 46.4 79.4, 43.8 76.2, 44.2 72.2 Z',
+            gradient: makeTone(lighten(colors.primary, 0.22), 0.16, 0.18),
+            stroke: ink,
+            strokeWidth: SW_INNER,
+          },
+          // Textured cross-hatched acorn cap flap closing the belly pouch
+          {
+            kind: 'path',
+            d: 'M 43.2 71.8 C 44.4 68.4, 55.6 68.4, 56.8 71.8 Q 50 73.4 43.2 71.8 Z',
+            fill: darken(colors.primary, 0.34),
+            stroke: ink,
+            strokeWidth: 1.5,
+          },
+          // Little green oak-leaf pin on upper-right lapel
+          {
+            kind: 'path',
+            d: 'M 55.4 64.2 C 57.2 61.8, 60.4 62.2, 60.6 64.8 C 58.6 66.2, 56.4 65.8, 55.4 64.2 Z',
+            fill: colors.accent,
+            stroke: ink,
+            strokeWidth: 1.1,
+            skipInSilhouette: true,
+          },
+          { kind: 'circle', cx: 50.0, cy: 68.2, r: 1.0, fill: colors.secondary, stroke: ink, strokeWidth: 0.9, skipInSilhouette: true },
+          { kind: 'rim', d: 'M 36.2 69.0 C 33.8 72.4, 33.4 75.8, 34.4 78.6', strokeWidth: 1.8, opacity: 0.45 },
+        ]);
+      },
+      neck: (sockets, colors) => {
+        const ink = colors.stroke ?? INK;
+        return neckGroup(sockets, [
+          // Soft fluffy cream sherpa woodland collar hugging cleanly under chin
+          castShadow('M -13.8 2.4 Q 0 6.2 13.8 2.4 Q 0 4.6 -13.8 2.4 Z', 0.16),
+          {
+            kind: 'path',
+            d: 'M -14.6 -1.4 C -9.2 2.4, 9.2 2.4, 14.6 -1.4 C 15.0 1.8, 10.6 4.6, 5.2 3.8 C 2.4 5.2, -2.4 5.2, -5.2 3.8 C -10.6 4.6, -15.0 1.8, -14.6 -1.4 Z',
+            gradient: makeTone(colors.secondary, 0.12, 0.14),
+            stroke: ink,
+            strokeWidth: 1.9,
+          },
+          // Tiny leaf-green wooden toggle clasp at center collar
+          { kind: 'circle', cx: 0, cy: 2.8, r: 1.65, radialGradient: makePlushOrb(colors.accent, 0.3, 0.2), stroke: ink, strokeWidth: 1.1 },
+        ]);
+      },
     },
   },
 ];

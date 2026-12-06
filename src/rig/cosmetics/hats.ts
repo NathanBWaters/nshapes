@@ -1022,7 +1022,7 @@ export const HATS: readonly CosmeticItemDef[] = [
     id: 'royal_crown',
     name: 'Royal Crown',
     slot: 'hat',
-    tagline: 'Heavy is the plush head that chains 10 Sets.',
+    tagline: 'Heavy is the plush head that chains 10 matches.',
     category: 'Royalty',
     icon: 'lorc/crown',
     free: true,
@@ -1208,7 +1208,7 @@ export const HATS: readonly CosmeticItemDef[] = [
     id: 'rubber_duck_perch',
     name: 'Rubber Duck Perch',
     slot: 'hat',
-    tagline: 'Squeaks warmly whenever you spot a Set.',
+    tagline: 'Squeaks warmly whenever you spot a match.',
     category: 'Silly Classics',
     icon: 'delapouite/plastic-duck',
     free: true,
@@ -1438,7 +1438,7 @@ export const HATS: readonly CosmeticItemDef[] = [
     id: 'chef_toque',
     name: 'Chef Toque',
     slot: 'hat',
-    tagline: 'Baking warm 5-star Set combos fresh from the oven.',
+    tagline: 'Baking warm 5-star match combos fresh from the oven.',
     category: 'Craft & Career',
     icon: 'lorc/fluffy-cloud',
     free: true,
@@ -1639,7 +1639,7 @@ export const HATS: readonly CosmeticItemDef[] = [
     id: 'cowboy_hat',
     name: 'Cowboy Hat',
     slot: 'hat',
-    tagline: 'Coziest Set-slinger in the tabletop west.',
+    tagline: 'Coziest match-slinger in the tabletop west.',
     category: 'Adventure',
     icon: 'delapouite/cowboy-holster',
     free: true,
@@ -1976,6 +1976,11 @@ export const HATS: readonly CosmeticItemDef[] = [
         name: 'Blossom Petal',
         colors: { primary: '#E097A4', secondary: '#5E8878', accent: MOCHI_HIGHLIGHT, stroke: INK },
       },
+      {
+        id: 'sunlit_clover',
+        name: 'Sunlit Gold',
+        colors: { primary: '#E6BA4E', secondary: '#9E7422', accent: MOCHI_HIGHLIGHT, stroke: INK },
+      },
     ],
     renderBack: (sockets, colors) => {
       const ink = colors.stroke ?? INK;
@@ -2006,6 +2011,113 @@ export const HATS: readonly CosmeticItemDef[] = [
         },
         { kind: 'path', d: 'M -0.4 -11.4 Q -6.0 -13.6 -10.2 -11.8', fill: 'none', stroke: colors.secondary, strokeWidth: SW_FINE, skipInSilhouette: true },
         { kind: 'circle', cx: 9.8, cy: -15.2, r: 1.5, radialGradient: makePlushOrb(colors.accent, 0.3, 0.12), stroke: ink, strokeWidth: 1.0, skipInSilhouette: true },
+      ]);
+    },
+  },
+
+  /* 18. FLOPPY BUNNY EARS (1-1 Dozy Bunny Inspired Hat) -------------------- */
+  {
+    id: 'bunny_ears_headband',
+    name: 'Floppy Bunny Ears',
+    slot: 'hat',
+    tagline: 'Plush meadow rabbit ears — one perked up, one dozing softly.',
+    category: 'Critter Inspired',
+    icon: 'delapouite/rabbit',
+    free: true,
+    physics: 'bouncy',
+    previewEmotion: 'pet_blush',
+    defaultColors: {
+      primary: '#F3E8D6', // Warm cream meadow bunny plush
+      secondary: '#E6A0A6', // Soft rose inner ear
+      accent: '#E9C358', // Sunny daisy band accent
+      stroke: INK,
+    },
+    swatches: [
+      {
+        id: 'dozy_cream',
+        name: 'Dozy Cream',
+        colors: { primary: '#F3E8D6', secondary: '#E6A0A6', accent: '#E9C358', stroke: INK },
+      },
+      {
+        id: 'cocoa_lop',
+        name: 'Cocoa Lop',
+        colors: { primary: '#A47858', secondary: '#E5B2AA', accent: '#75A27B', stroke: INK },
+      },
+      {
+        id: 'blossom_bunny',
+        name: 'Blossom Plush',
+        colors: { primary: '#E5B6C0', secondary: '#FFF2EE', accent: '#E9C358', stroke: INK },
+      },
+      {
+        id: 'meadow_slate',
+        name: 'Mist Bunny',
+        colors: { primary: '#8EA4B8', secondary: '#E9C4C8', accent: '#F2DE98', stroke: INK },
+      },
+    ],
+    renderBack: (sockets, colors) => {
+      const ink = colors.stroke ?? INK;
+      return hatGroup(sockets, [
+        {
+          kind: 'path',
+          d: 'M -14.2 1.8 C -12.6 -3.8, 12.6 -3.8, 14.2 1.8',
+          fill: 'none',
+          stroke: ink,
+          strokeWidth: 4.0,
+          lineCap: 'round',
+        },
+      ]);
+    },
+    renderFront: (sockets, colors) => {
+      const ink = colors.stroke ?? INK;
+      return hatGroup(sockets, [
+        // Soft headband shadow resting on crown
+        { kind: 'ellipse', cx: 0, cy: 1.5, rx: 14.2, ry: 2.0, fill: INK, opacity: 0.16, skipInSilhouette: true },
+        // Cozy arched meadow headband
+        {
+          kind: 'path',
+          d: 'M -14.8 1.6 C -11.4 -4.6, 11.4 -4.6, 14.8 1.6 C 11.0 -1.0, -11.0 -1.0, -14.8 1.6 Z',
+          gradient: makeTone(colors.accent, 0.2, 0.18),
+          stroke: ink,
+          strokeWidth: 2.0,
+        },
+        // Left perked upright plush bunny ear
+        {
+          kind: 'path',
+          d: 'M -9.4 -1.2 C -12.4 -9.6, -12.0 -20.8, -6.8 -22.2 C -2.2 -23.0, -1.6 -11.6, -3.4 -1.8 Z',
+          gradient: makeTone(colors.primary, 0.18, 0.16),
+          stroke: ink,
+          strokeWidth: SW,
+        },
+        {
+          kind: 'path',
+          d: 'M -8.0 -3.6 C -9.6 -9.8, -9.2 -17.4, -6.6 -18.2 C -4.2 -18.8, -4.0 -10.8, -5.0 -3.8 Z',
+          fill: colors.secondary,
+          stroke: ink,
+          strokeWidth: SW_FINE,
+          skipInSilhouette: true,
+        },
+        // Right sleepy "dozy lop" folded bunny ear (drooping cutely sideways!)
+        {
+          kind: 'path',
+          d: 'M 3.6 -1.8 C 4.4 -11.4, 8.6 -19.0, 14.2 -16.8 C 19.6 -14.6, 20.6 -6.2, 16.2 -4.0 C 13.4 -2.6, 10.6 -7.4, 8.6 -1.2 Z',
+          gradient: makeTone(colors.primary, 0.16, 0.2),
+          stroke: ink,
+          strokeWidth: SW,
+        },
+        // Cute inner pink ear fold peeking under the lopped right tip
+        {
+          kind: 'path',
+          d: 'M 9.6 -10.4 C 12.6 -13.6, 16.4 -11.8, 15.8 -7.4 C 14.4 -6.0, 11.4 -7.8, 9.6 -10.4 Z',
+          fill: colors.secondary,
+          stroke: ink,
+          strokeWidth: SW_FINE,
+          skipInSilhouette: true,
+        },
+        // Tiny centered meadow clover-daisy button on the headband
+        { kind: 'circle', cx: 0, cy: -1.6, r: 2.3, radialGradient: makePlushOrb(colors.accent, 0.34, 0.2), stroke: ink, strokeWidth: 1.3 },
+        { kind: 'circle', cx: 0, cy: -1.6, r: 0.9, fill: MOCHI_HIGHLIGHT, skipInSilhouette: true },
+        // Soft plush rim shine on left ear
+        { kind: 'rim', d: 'M -9.2 -17.6 C -10.2 -13.8, -10.0 -9.4, -8.8 -5.4', strokeWidth: 1.6, opacity: 0.55 },
       ]);
     },
   },

@@ -143,9 +143,14 @@ const orderSetForFighter = (s: RunState, set: Card[]): Card[] => {
   return ranked;
 };
 
-/** March Hare beat pocket bounds mirrored for bot pacing (accounts for 25% narrow pocket under Conductor's Encore). */
-const botBeatPocketMs = (s: RunState): { minMs: number; maxMs: number } =>
-  beatPocketForValues(2200, 4400, s.attributes.length, s.scalingPassive === 'hare_fermata_overture' ? 0.25 : 0);
+/** March Hare beat pocket bounds mirrored for bot pacing (accounts for skill-tree widening & Conductor's Encore). */
+const botBeatPocketMs = (s: RunState, pt?: Readonly<Record<string, number>>): { minMs: number; maxMs: number } =>
+  beatPocketForValues(
+    2200 + (pt?.['beat.minMs'] ?? 0),
+    4400 + (pt?.['beat.maxMs'] ?? 0),
+    s.attributes.length,
+    s.scalingPassive === 'hare_fermata_overture' ? 0.25 : 0
+  );
 
 /**
  * Which Set a player who can see the board picks:
@@ -413,6 +418,19 @@ const chooseSet = (s: RunState, sets: Card[][], bot: BotProfile, rng: Rng, m: Mo
       if (isAllBolt) {
         score += s.passive.stormTier === 0 ? 32 : s.passive.stormTier === 1 ? 26 : 16;
       }
+    }
+
+    // 1-Max-HP Glass Cannon keystone piloting: maximize fighter-specific damage triggers & avoid snares
+    const pt = m.passiveTuning;
+    if ((pt?.['glass.lockOneHp'] ?? 0) > 0) {
+      if (has(set, snared)) score -= 35;
+      if ((pt?.['glass.corgi'] ?? 0) > 0) {
+        const bonusCards = set.filter(c => (c.bonusPoints ?? 0) > 0 || (c.bonusMoney ?? 0) > 0 || Boolean(c.holo)).length;
+        score += bonusCards * 20;
+      }
+      if ((pt?.['glass.penguin'] ?? 0) > 0 && isRb) score += 22;
+      if ((pt?.['glass.frog'] ?? 0) > 0 && isRb) score += 16;
+      if ((pt?.['glass.jellyfish'] ?? 0) > 0 && set.every(c => c.isWild || c.shape === 'squiggle')) score += 20;
     }
 
     // Late-term Scaling Passive-aware Set piloting (all 14 fighters)
@@ -713,9 +731,9 @@ const playRun = (level: LevelDef, save: AdventureSave, bot: BotProfile, seed: nu
         }
       }
     }
-    // Emperor Penguin (`penguin_permafrost_canvas`): pace patient shots cleanly past the extended window when safe
+    // Emperor Penguin (`penguin_permafrost_canvas` or `penguin-glass-1` Brittle Ice): pace patient shots cleanly when safe
     if (
-      s.scalingPassive === 'penguin_permafrost_canvas' &&
+      (s.scalingPassive === 'penguin_permafrost_canvas' || (runMods.passiveTuning?.['glass.penguin'] ?? 0) > 0) &&
       (!s.parry || s.parry.phase !== 'windup') &&
       s.combo === 0
     ) {
@@ -726,7 +744,7 @@ const playRun = (level: LevelDef, save: AdventureSave, bot: BotProfile, seed: nu
     }
     // March Hare: rhythm-align think toward the 4/4 Beat Pocket when within reach
     if (s.passives.includes('four_four_pocket') && s.setsThisWave > 0 && (!s.parry || s.parry.phase !== 'windup')) {
-      const { minMs, maxMs } = botBeatPocketMs(s);
+      const { minMs, maxMs } = botBeatPocketMs(s, runMods.passiveTuning);
       const minNeed = Math.max(1, Math.ceil((minMs - s.passive.hareBeatElapsedMs) / 1000));
       const maxNeed = Math.max(minNeed, Math.floor((maxMs - s.passive.hareBeatElapsedMs) / 1000));
       const rhythmSkill = bot.name === 'expert' ? 0.85 : bot.name === 'novice' ? 0.5 : 0.72;

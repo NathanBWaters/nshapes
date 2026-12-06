@@ -321,7 +321,7 @@ test.describe('Audio Studio & Settings Volume Controls E2E', () => {
     await expect(page.getByTestId('studio-mix')).toBeVisible();
 
     await page.getByTestId('stage-phase-overworld').click();
-    await expect(page.getByTestId('studio-mix')).toContainText('OVERWORLD · Beat 1');
+    await expect(page.getByTestId('studio-mix')).toContainText('OVERWORLD · Beats 2&4');
 
     await page.getByTestId('stage-phase-intro').click();
     await expect(page.getByTestId('studio-mix')).toContainText('INTRO · Beats 1&3');

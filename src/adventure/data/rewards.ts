@@ -125,7 +125,7 @@ export const unlockHint = (
     }
     const nextKey = nextMapKeyFor(save);
     if (nextKey) {
-      return `Find a Golden Key on the map (after ${nextKey.afterLevel}) to free any caged friend.`;
+      return `Beat ${nextKey.afterLevel} for a Golden Key on the map to free any caged friend.`;
     }
     return 'Find a Golden Key on the map to free this friend.';
   }

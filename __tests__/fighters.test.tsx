@@ -69,6 +69,33 @@ jest.mock('react-native-reanimated', () => {
   };
 });
 
+jest.mock('react-native-svg', () => ({
+  __esModule: true,
+  default: 'Svg',
+  Svg: 'Svg',
+  Circle: 'Circle',
+  Ellipse: 'Ellipse',
+  G: 'G',
+  Text: 'Text',
+  TSpan: 'TSpan',
+  TextPath: 'TextPath',
+  Path: 'Path',
+  Polygon: 'Polygon',
+  Polyline: 'Polyline',
+  Line: 'Line',
+  Rect: 'Rect',
+  Use: 'Use',
+  Image: 'Image',
+  Symbol: 'Symbol',
+  Defs: 'Defs',
+  Pattern: 'Pattern',
+  LinearGradient: 'LinearGradient',
+  RadialGradient: 'RadialGradient',
+  Stop: 'Stop',
+  ClipPath: 'ClipPath',
+  Mask: 'Mask',
+}));
+
 jest.mock('@/components/Icon', () => {
   const { View: RNView, Text: RNText } = require('react-native');
   return function MockIcon({ name }: { name: string }) {
@@ -502,6 +529,8 @@ describe('Fighter Animation System', () => {
 
       expect(getByTestId('camp-fighter-avatar-Orange Tabby')).toBeTruthy();
       expect(queryByTestId('camp-fighter-avatar-Sly Fox')).toBeNull();
+      expect(getByTestId('camp-fighter-caged-Sly Fox')).toBeTruthy();
+      expect(getByTestId('camp-fighter-silhouette-Sly Fox')).toBeTruthy();
     });
 
     it('keeps silhouette before reveal and showcases living FighterAvatar upon reveal in UnlockReveal', () => {

@@ -21,7 +21,12 @@ import { createRng, type Rng } from '@/adventure/engine/rng';
 import type { SummitDailyMutatorId } from '@/adventure/dailySeed';
 import { ascensionModifiers } from '../data/ascensions';
 import { dailyMutatorModifiers, getDailySummitConfig } from '../data/dailyModifiers';
-import { generateSpireEncounter, SPIRE_WEAPON_POOL, STARTER_KITS } from '../data/encounters';
+import {
+  FINAL_SUMMIT_ACT,
+  generateSpireEncounter,
+  SPIRE_WEAPON_POOL,
+  STARTER_KITS,
+} from '../data/encounters';
 import { getSpireEvent, SPIRE_EVENTS } from '../data/events';
 import {
   defaultEvolutionForWeapon,
@@ -47,7 +52,21 @@ import type {
 export const MAX_SUMMIT_WEAPONS = 6;
 export const SKIP_WEAPON_COINS = 25;
 export const REWARD_REROLL_COST = 20;
+export const EVOLUTION_REROLL_COST = 150;
 export const MAX_SHOP_LOCKS = 2;
+
+/** Vault gold rewards (2× boosted so players can afford shops, upgrades & 150¢ Evolution Rerolls). */
+export const vaultBaseCoins = (act: number): number => (55 + Math.max(1, Math.floor(act)) * 25) * 2;
+export const vaultBonusCoins = (act: number): number => (60 + Math.max(1, Math.floor(act)) * 20) * 2;
+
+const hashNodeKey = (text: string): number => {
+  let h = 2166136261;
+  for (let i = 0; i < text.length; i++) {
+    h ^= text.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+};
 
 /** Brotato/Balatro compound coin interest paid on unspent coins after combat clears. */
 export const SUMMIT_INTEREST_RATE = 0.1;
@@ -394,7 +413,8 @@ export const equipSpireWeaponEvolution = (
 export const rollEvolutionOptions = (
   run: Pick<SpireRun, 'weapons' | 'unlockedEvolutions'>,
   rng: Rng,
-  count = 3
+  count = 3,
+  excludeIds?: ReadonlySet<string>
 ): string[] => {
   if (count <= 0 || run.weapons.length === 0) return [];
   const owned = new Set(run.unlockedEvolutions ?? []);
@@ -408,7 +428,9 @@ export const rollEvolutionOptions = (
   for (const wid of shuffledWeapons) {
     const evos = evolutionsForWeapon(wid);
     const hasAnyOwned = evos.some(e => owned.has(e.id));
-    const unownedIds = rng.shuffle(evos.filter(e => !owned.has(e.id)).map(e => e.id));
+    const unownedIds = rng.shuffle(
+      evos.filter(e => !owned.has(e.id) && !excludeIds?.has(e.id)).map(e => e.id)
+    );
     if (unownedIds.length === 0) continue;
     if (!hasAnyOwned && picks.length < count) {
       picks.push(unownedIds[0]);
@@ -659,20 +681,8 @@ export const buildShopState = (
     });
   const upgrades = [...keptUpgrades, ...freshUpgrades];
 
-  // Offer a 1-time Evolution Tome in Act 2+ Shops (or Act 1 when unlockedEvolutions is explicitly empty)
-  let evoTome: SpireShopState['evoTome'] = null;
-  if (run.act >= 2 || (Array.isArray(run.unlockedEvolutions) && run.unlockedEvolutions.length === 0)) {
-    const evoPick = rollEvolutionOptions(run, rng, 1)[0];
-    const evoDef = evoPick ? getWeaponEvolution(evoPick) : undefined;
-    if (evoDef) {
-      evoTome = {
-        evoId: evoDef.id,
-        weaponId: evoDef.weaponId,
-        price: Math.round(75 * priceScale),
-        sold: false,
-      };
-    }
-  }
+  // Evolutions are exclusively earned from Elite victories (never sold in Shops)
+  const evoTome: SpireShopState['evoTome'] = null;
 
   return {
     weapons,
@@ -736,8 +746,8 @@ export const createSpireRun = (
     upgrades,
     extraEvolutionDurationMs: dailyMod.extraEvolutionDurationMs,
     extraEvolutionChargeBonus: dailyMod.extraEvolutionChargeBonus,
-    weapons: [kit.starterWeapon, kit.bonusWeapon],
-    weaponLevels: { [kit.starterWeapon]: 2, [kit.bonusWeapon]: 2 },
+    weapons: [kit.starterWeapon],
+    weaponLevels: { [kit.starterWeapon]: 2 },
     weaponStarforge: {},
     equippedEvolutions: {},
     unlockedEvolutions: [],
@@ -827,17 +837,21 @@ export const selectSpireNode = (run: SpireRun, nodeId: string): SpireRun => {
         activeEncounter: null,
       };
     }
-    return withRng(base, rng => {
-      const challenges = generateSpireChallenges(base, enc, rng);
-      return {
-        run: {
-          ...base,
-          prevNodeId: run.currentNodeId,
-          phase: 'preview',
-          activeEncounter: { ...enc, challenges },
-        },
-      };
-    });
+    // Reuse locked node challenges if already rolled (prevents rerolling via exit/reconnect!)
+    const existingLocked = base.lockedNodeChallenges?.[nodeId] ?? enc.challenges;
+    const nodeRng = createRng((base.seed ^ (base.act * 0x9e3779b1) ^ hashNodeKey(nodeId)) >>> 0);
+    const challenges = existingLocked ?? generateSpireChallenges(base, enc, nodeRng);
+    const lockedNodeChallenges = {
+      ...(base.lockedNodeChallenges ?? {}),
+      [nodeId]: challenges,
+    };
+    return {
+      ...base,
+      prevNodeId: run.currentNodeId,
+      phase: 'preview',
+      lockedNodeChallenges,
+      activeEncounter: { ...enc, challenges },
+    };
   }
 
   if (node.kind === 'shop') {
@@ -861,7 +875,7 @@ export const selectSpireNode = (run: SpireRun, nodeId: string): SpireRun => {
     return withRng(base, rng => {
       const offer = rollSynergyWeapons(base, rng, 1, 2)[0] ?? { weaponId: SPIRE_WEAPON_POOL[0], level: 2 };
       const treasure: SpireTreasureState = {
-        coins: 55 + base.act * 25,
+        coins: vaultBaseCoins(base.act),
         weaponOffer: offer,
         claimed: false,
       };
@@ -893,11 +907,13 @@ export const selectSpireNode = (run: SpireRun, nodeId: string): SpireRun => {
 export const startSpireEncounter = (run: SpireRun): SpireRun => {
   if (run.phase !== 'preview' || !run.activeEncounter) return run;
   const hasSpecificCounter = run.activeEncounter.parry.counter.kind !== 'any';
+  const rolledKinds = (run.activeEncounter.challenges ?? []).map(c => c.challenge.kind);
   return {
     ...run,
     prevNodeId: undefined,
     phase: 'fight',
     seenEnemies: recordSeenEnemy(run.seenEnemies, run.activeEncounter.name),
+    ...(rolledKinds.length > 0 ? { lastChallengeKinds: rolledKinds } : {}),
     seenSpecificCounter: run.seenSpecificCounter || hasSpecificCounter,
   };
 };
@@ -1043,8 +1059,11 @@ export const completeSpireBattle = (run: SpireRun, fight: RunState): SpireRun =>
       ? Math.round((run.summitResonanceMult ?? 1) * SUMMIT_BOSS_RESONANCE_STEP * 1000) / 1000
       : (run.summitResonanceMult ?? 1);
 
-  // Act 3 non-Endless Boss win → show final fight results + Victory ONLY (never ask for upgrades!)
-  const isFinalCampaignWin = enc.kind === 'boss' && run.act === 3 && !run.endless;
+  // Final Summit Boss win (Act 1 non-Endless) → show final fight results + Victory ONLY (never ask for upgrades!)
+  const isFinalCampaignWin = enc.kind === 'boss' && run.act === FINAL_SUMMIT_ACT && !run.endless;
+  const completedKinds = (enc.challenges ?? []).map(c => c.challenge.kind);
+  const nextLastChallengeKinds =
+    completedKinds.length > 0 ? completedKinds : run.lastChallengeKinds;
   if (isFinalCampaignWin) {
     const reward: SpireRewardBundle = {
       nodeKind: enc.kind,
@@ -1129,18 +1148,10 @@ export const completeSpireBattle = (run: SpireRun, fight: RunState): SpireRun =>
       enc.kind === 'elite' || enc.kind === 'boss' || earlySkill || challengeSkillGrant
         ? rollSkillNodeOptions(run, rng, 3)
         : [];
-    // Guarantee a climber's First Evolution Awakening by their 2nd Skirmish win if they skipped an early Elite,
-    // plus full Evolution drafts on every Elite and non-final Act Boss (eliminating 0-evo Act 1/2 dead runs on A0!).
-    const needsFirstEvo =
-      enc.kind === 'skirmish' &&
-      Array.isArray(run.unlockedEvolutions) &&
-      run.unlockedEvolutions.length === 0 &&
-      nextStats.skirmishesWon >= 2;
+    // Evolutions are exclusively awarded from Elite victories (never regular Skirmish battles or Bosses!).
     const evolutionOptions =
-      enc.kind === 'elite' || enc.kind === 'boss' || needsFirstEvo
-        ? rollEvolutionOptions(run, rng, 3)
-        : [];
-    // Act 2 Boss victory offers the fighter's 3 mutually-exclusive late-game Passives (pick 1 of 3 for Act 3 & Endless!)
+      enc.kind === 'elite' ? rollEvolutionOptions(run, rng, 3) : [];
+    // Endless Act 2 Boss victory offers the fighter's 3 mutually-exclusive late-game Passives
     const passiveOptions =
       enc.kind === 'boss' && run.act === 2 && !run.scalingPassive
         ? scalingPassivesForFighter(run.fighter).map(p => p.id)
@@ -1186,6 +1197,7 @@ export const completeSpireBattle = (run: SpireRun, fight: RunState): SpireRun =>
         awakenedEvoIds,
         phase: 'reward',
         seenEnemies,
+        ...(nextLastChallengeKinds ? { lastChallengeKinds: nextLastChallengeKinds } : {}),
         reward,
         stats: nextStats,
       },
@@ -1207,9 +1219,9 @@ export const claimRewardWeapon = (run: SpireRun, index: number, replaceWeaponId?
   if (!pick) return run;
   const next = acquireSpireWeapon(run, pick.weaponId, pick.level, replaceWeaponId);
   if (!next) return run;
-  // On Elites & Bosses, if < 3 evolutions were available before drafting a new weapon, refresh evolution options
+  // On Elites, if < 3 evolutions were available before drafting a new weapon, refresh evolution options
   if (
-    (run.reward.nodeKind === 'elite' || run.reward.nodeKind === 'boss') &&
+    run.reward.nodeKind === 'elite' &&
     !run.reward.evolutionClaimed &&
     (run.reward.evolutionOptions?.length ?? 0) < 3
   ) {
@@ -1315,6 +1327,50 @@ export const skipRewardEvolution = (run: SpireRun): SpireRun => {
   return { ...run, reward: { ...run.reward, evolutionClaimed: true } };
 };
 
+/** True when at least 1 alternative unowned evolution exists across held belt weapons to replace current options. */
+export const canRerollRewardEvolutions = (run: SpireRun): boolean => {
+  if (run.phase !== 'reward' || !run.reward || run.reward.evolutionClaimed) return false;
+  const current = run.reward.evolutionOptions ?? [];
+  if (current.length === 0) return false;
+  const owned = new Set(run.unlockedEvolutions ?? []);
+  const shown = new Set(current);
+  for (const wid of run.weapons) {
+    for (const evo of evolutionsForWeapon(wid)) {
+      if (!owned.has(evo.id) && !shown.has(evo.id)) return true;
+    }
+  }
+  return false;
+};
+
+/** Pay 150¢ to reroll/replace Elite Evolution draft options with fresh unowned Evolutions. */
+export const rerollRewardEvolutions = (run: SpireRun): SpireRun => {
+  if (!canRerollRewardEvolutions(run)) return run;
+  if (run.coins < EVOLUTION_REROLL_COST) return run;
+  const current = run.reward!.evolutionOptions ?? [];
+  return withRng(run, rng => {
+    const exclude = new Set(current);
+    let fresh = rollEvolutionOptions(run, rng, 3, exclude);
+    if (fresh.length === 0) return { run };
+    if (fresh.length < 3) {
+      const seen = new Set(fresh);
+      const topUp = rollEvolutionOptions(run, rng, 3 - fresh.length, seen);
+      fresh = [...fresh, ...topUp];
+    }
+    return {
+      run: {
+        ...run,
+        coins: run.coins - EVOLUTION_REROLL_COST,
+        stats: { ...run.stats, coinsSpent: run.stats.coinsSpent + EVOLUTION_REROLL_COST },
+        reward: {
+          ...run.reward!,
+          evolutionOptions: fresh,
+          evolutionRerolls: (run.reward!.evolutionRerolls ?? 0) + 1,
+        },
+      },
+    };
+  });
+};
+
 export const claimRewardPassive = (run: SpireRun, passiveId: ScalingPassiveId): SpireRun => {
   if (run.phase !== 'reward' || !run.reward || run.reward.passiveClaimed) return run;
   if (!(run.reward.passiveOptions ?? []).includes(passiveId)) return run;
@@ -1337,11 +1393,11 @@ export const finishSpireRewards = (run: SpireRun): SpireRun => {
   if (!isBoss) {
     return { ...cleaned, phase: 'map' };
   }
-  // Act 3 Boss beaten for the first time → SUMMIT VICTORY (with option to Enter Endless Starfall!)
-  if (cleaned.act === 3 && !cleaned.endless) {
+  // Final Summit Boss beaten for the first time → SUMMIT VICTORY (with option to Enter Endless Starfall!)
+  if (cleaned.act === FINAL_SUMMIT_ACT && !cleaned.endless) {
     return { ...cleaned, phase: 'victory' };
   }
-  // Act 1, Act 2, or Endless Act 4+ → advance smoothly to next Act with inter-act recovery!
+  // Endless Acts → advance smoothly to next Act with inter-act recovery!
   return advanceToNextAct(cleaned);
 };
 
@@ -1350,12 +1406,17 @@ export const advanceToNextAct = (run: SpireRun): SpireRun => {
   // Between Acts: restore 50% of missing hearts + +1 Max Heart reward for defeating an Act Boss!
   const nextMaxHearts = run.maxHearts + 1;
   const healed = Math.min(nextMaxHearts, run.hearts + Math.max(2, Math.ceil((nextMaxHearts - run.hearts) * 0.6)));
-  const map = generateActMap(nextAct, run.seed, run.ascension, run.seenEvents, run.seenEnemies ?? [], run.dailyMutatorId);
+  const priorMapEnemies = run.map.nodes
+    .map(n => n.encounter?.name)
+    .filter((name): name is string => Boolean(name));
+  const seenEnemies = Array.from(new Set([...(run.seenEnemies ?? []), ...priorMapEnemies]));
+  const map = generateActMap(nextAct, run.seed, run.ascension, run.seenEvents, seenEnemies, run.dailyMutatorId);
   return {
     ...run,
     act: nextAct,
     maxHearts: nextMaxHearts,
     hearts: healed,
+    seenEnemies,
     map,
     currentNodeId: null,
     activeEncounter: null,
@@ -1722,7 +1783,7 @@ export const claimTreasure = (
       outcomeText = `Claimed ${t.coins}¢ + ${wName} (Lv ${finalLv})!`;
     }
   } else {
-    const bonus = 60 + run.act * 20;
+    const bonus = vaultBonusCoins(run.act);
     next = { ...next, coins: next.coins + bonus };
     outcomeText = `Haul doubled! Claimed ${t.coins + bonus}¢ total!`;
   }
@@ -1800,7 +1861,7 @@ export const chooseEventOption = (run: SpireRun, optionId: string): SpireRun => 
       }
       case 'cursed_anvil:salvage':
         next = bumpUpgrade(next, 'heavy_hitter', 1);
-        outcomeText = 'Reinforced your strike: +1 flat damage on every Set!';
+        outcomeText = 'Reinforced your strike: +1 flat damage on every match!';
         break;
 
       case 'mirror_pond:study': {
@@ -1952,7 +2013,7 @@ export const chooseEventOption = (run: SpireRun, optionId: string): SpireRun => 
         break;
       case 'bounty_camp:spar':
         next = bumpUpgrade(next, 'heavy_hitter', 2);
-        outcomeText = 'Sharpened form! +2 flat damage on every Set.';
+        outcomeText = 'Sharpened form! +2 flat damage on every match.';
         break;
 
       case 'shady_peddler:buy_crate': {
@@ -2015,7 +2076,7 @@ export const chooseEventOption = (run: SpireRun, optionId: string): SpireRun => 
           outcomeText = `Prism overdrive (−1 ♥) — Starforged ${getArmoryWeapon(starTarget)?.name ?? starTarget} & etched +2 permanent Board-Slot Power!`;
         } else {
           next = bumpUpgrade(next, 'heavy_hitter', 2);
-          outcomeText = 'Your belt is already maxed — gained +2 flat Set damage instead!';
+          outcomeText = 'Your belt is already maxed — gained +2 flat match damage instead!';
         }
         break;
       }
@@ -2025,7 +2086,7 @@ export const chooseEventOption = (run: SpireRun, optionId: string): SpireRun => 
           summitSlotPower: (next.summitSlotPower ?? 0) + 1,
           extraEvolutionDurationMs: next.extraEvolutionDurationMs + 3000,
         };
-        outcomeText = 'Prism resonance! +2 flat Set damage, +1 opening Board-Slot Power & +3s evolution boost.';
+        outcomeText = 'Prism resonance! +2 flat match damage, +1 opening Board-Slot Power & +3s evolution boost.';
         break;
       case 'prism_obelisk:bask':
         next = { ...next, maxHearts: next.maxHearts + 1, hearts: Math.min(next.maxHearts + 1, next.hearts + 1) };
@@ -2087,7 +2148,7 @@ export const chooseEventOption = (run: SpireRun, optionId: string): SpireRun => 
         break;
       case 'echoing_cavern:strike':
         next = bumpUpgrade(next, 'heavy_hitter', 1);
-        outcomeText = 'Resonance crystal shattered! +1 flat damage on every Set.';
+        outcomeText = 'Resonance crystal shattered! +1 flat damage on every match.';
         break;
     }
 

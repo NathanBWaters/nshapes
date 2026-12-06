@@ -125,7 +125,7 @@ export const createNewSave = (): AdventureSave => ({
   weaponUpgrades: {},
   weaponTuning: {},
   legacyWeaponTiers: {},
-  coinsUnlocked: true,
+  coinsUnlocked: false,
   workshopUnlocked: false,
   seenMechanics: [],
   seenCoachMarks: [],
@@ -143,6 +143,14 @@ export const createNewSave = (): AdventureSave => ({
 });
 
 // ─── Stars & unlocks ────────────────────────────────────────────────────────
+
+/** True once the player has cleared 1-3 (opening Adventure Map, Camp, Coins, and Workshop). */
+export const isMapAndCampUnlocked = (
+  save: Pick<AdventureSave, 'stars' | 'workshopUnlocked' | 'unlockedFighters'>
+): boolean =>
+  (save.stars['1-3'] ?? 0) >= 1 ||
+  Boolean(save.workshopUnlocked) ||
+  (save.unlockedFighters?.length ?? 0) > 1;
 
 /** Every star ever earned (best result per level). Star gates read this, so spending never re-locks a world. */
 export const totalStarsEarned = (save: AdventureSave): number =>

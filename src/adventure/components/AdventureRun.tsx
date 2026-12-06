@@ -12,7 +12,8 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Platform, useWindowDimensions } from 'react-native';
 import Animated, { cancelAnimation, useSharedValue, useAnimatedStyle, withDelay, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { CardBoardProvider, type CardBoardOverlay } from '@/components/Card';
+import SvgDefault from 'react-native-svg';
+import CardView, { CardBoardProvider, type CardBoardOverlay } from '@/components/Card';
 import GameBoard from '@/components/GameBoard';
 import Icon, { type IconName } from '@/components/Icon';
 import { MotionModal } from '@/components/MotionModal';
@@ -64,6 +65,7 @@ import { COOP_GIFT_CHARGE_MAX, useCoopFightSync } from '../hooks/useCoopFightSyn
 import { PassiveChip, comboWindowMs, hitSlopFor, NOOP } from './PassiveChips';
 import { BoardCueFlash, BoardSlotOverlay, EvolutionGlow, SurgeBar, SurgeGlow } from './BoardOverlays';
 import { boardHasCounterSet } from '../engine/parry';
+import { PARRY_RULES } from '../data/parry';
 import { randomSeed } from '../engine/rng';
 import { FightRecorder, type FightTape } from '../engine/replay';
 import { challengeProgress } from '../engine/challenges';
@@ -127,6 +129,16 @@ import TrainingLabBar, { type DummyMode, type TrainingLabActions } from './Train
 import { SpotlightTarget, useSpotlightOptional } from '@/spotlight';
 import { useCombatSpotlights } from '@/spotlight/useCombatSpotlights';
 import { samplePaceHpPct, type PaceTracePoint } from '@/social/protocol';
+
+/** 1-time local coach keys for plain-English Stagger explanation & paused first mismatch breakdown */
+const FIRST_STAGGER_COACH_KEY = 'parry:first_stagger';
+const FIRST_MISMATCH_PAUSE_COACH_KEY = 'match:first_mismatch_pause';
+
+/** True when default-imported react-native-svg `Svg` is a real/mocked component (guards Jest suites using bare jest.setup.js SVG mock). */
+const CAN_RENDER_SVG_CARDS =
+  typeof (SvgDefault as unknown) === 'function' ||
+  typeof (SvgDefault as unknown) === 'string' ||
+  (typeof (SvgDefault as unknown) === 'object' && SvgDefault !== null && '$$typeof' in (SvgDefault as object));
 
 const TICK_MS = 250;
 /** Picked Set cards refill right after thrown flight clears slots */
@@ -401,6 +413,8 @@ const AdventureRun: React.FC<Props> = ({
   const [boardSelectedCards, setBoardSelectedCards] = useState<Card[]>([]);
   const [mistakeNote, setMistakeNote] = useState<string | null>(null);
   const [mistakeCards, setMistakeCards] = useState<Card[] | null>(null);
+  /** 1-time paused mismatch lesson on a player's first-ever invalid pick so they clearly see WHY it wasn't a match */
+  const [firstMismatchCards, setFirstMismatchCards] = useState<Card[] | null>(null);
   // The Set just made: the companion shows why it was one, trait by trait, until the next pick (coach.ts)
   const [lastSet, setLastSet] = useState<Card[] | null>(null);
   const [coachDismissed, setCoachDismissed] = useState(false);
@@ -564,7 +578,14 @@ const AdventureRun: React.FC<Props> = ({
     }
   }, [run, paused, tip, inspect, hudInspect, spotlightFrozen, isFeedbackOpen]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const halted = paused || Boolean(tip) || Boolean(inspect) || Boolean(hudInspect) || spotlightFrozen || isFeedbackOpen;
+  const halted =
+    paused ||
+    Boolean(tip) ||
+    Boolean(inspect) ||
+    Boolean(hudInspect) ||
+    Boolean(firstMismatchCards) ||
+    spotlightFrozen ||
+    isFeedbackOpen;
   const playing = run.status === 'playing' && !halted;
 
   // Auto-pause active timed fights whenever the user leaves the app/tab (solo only; co-op stays live)
@@ -695,6 +716,8 @@ const AdventureRun: React.FC<Props> = ({
     } else {
       switch (row.fighter) {
         case 'ecstatic': conductor.triggerReaction('ecstatic'); break;
+        case 'parry': conductor.triggerReaction('parry'); break;
+        case 'perfect_parry': conductor.triggerReaction('perfect_parry'); break;
         case 'pain': conductor.triggerReaction('pain', { emotion: 'pain_wince' }); break;
         case 'heal': conductor.triggerHeal(); break;
         case 'powerup': conductor.triggerPowerup(); break;
@@ -1193,8 +1216,32 @@ const AdventureRun: React.FC<Props> = ({
     setLastSet(null);
     dispatch({ type: 'INVALID', cards });
     const ids = cards.map(c => c.id);
+    // On a player's first-ever invalid pick (outside auto-player / practice / co-op), pause and show
+    // the 3 tapped cards + per-trait ✓/✗ breakdown instead of silently replacing them in 340 ms!
+    const shouldPauseFirstMismatch =
+      cards.length === 3 &&
+      !autoPlayer &&
+      !isCoop &&
+      !practice &&
+      !seenCoach.current.has(FIRST_MISMATCH_PAUSE_COACH_KEY);
+    if (shouldPauseFirstMismatch) {
+      seenCoach.current.add(FIRST_MISMATCH_PAUSE_COACH_KEY);
+      onCoachMarkSeen(FIRST_MISMATCH_PAUSE_COACH_KEY);
+      setFirstMismatchCards(cards);
+      return;
+    }
     later(() => dispatch({ type: 'REPLACE', ids }), REPLACE_INVALID_DELAY_MS);
-  }, [dispatch, triggerMistake, triggerEnemyReaction, later]);
+  }, [dispatch, triggerMistake, triggerEnemyReaction, later, autoPlayer, isCoop, practice, onCoachMarkSeen]);
+
+  const dismissFirstMismatch = useCallback(() => {
+    setFirstMismatchCards(prev => {
+      if (prev && prev.length > 0) {
+        const ids = prev.map(c => c.id);
+        later(() => dispatch({ type: 'REPLACE', ids }), 60);
+      }
+      return null;
+    });
+  }, [dispatch, later]);
 
   const handleBurn = useCallback((card: Card) => dispatch({ type: 'BURN', card }), [dispatch]);
   const handlePeekShell = useCallback(
@@ -1373,18 +1420,20 @@ const AdventureRun: React.FC<Props> = ({
   );
 
   const movesChip = run.movesLeft !== null && (
-    <View
-      testID="run-moves-left"
-      style={[st.stat, run.movesLeft <= 2 && st.statWarn]}
-      accessibilityLabel={`${run.movesLeft} ${run.movesLeft === 1 ? 'Match' : 'Matches'} left`}
-    >
-      <Icon name="lorc/archery-target" size={13} color={INK} />
-      <Text style={st.statText}>
-        {run.movesLeft} {run.movesLeft === 1 ? 'Match' : 'Matches'} left
-      </Text>
-    </View>
+    <MovesLeftBadge movesLeft={run.movesLeft} effects={effects} />
   );
-  const showDamageHud = chrome?.alwaysShowHudStats ? true : shouldShowDamageNumbers(level, startSave);
+  const isFirstTimeTutorialNoGear = Boolean(level.rules.noGear) && (startSave.stars[level.id] ?? 0) === 0;
+  const showDamageHud = chrome?.alwaysShowHudStats
+    ? true
+    : !isFirstTimeTutorialNoGear && shouldShowDamageNumbers(level, startSave);
+  const showCoinsHud =
+    run.features.has('coins') &&
+    (Boolean(chrome?.alwaysShowHudStats) || Boolean(startSave.coinsUnlocked)) &&
+    !isFirstTimeTutorialNoGear;
+  const hasAnyEvoUnlocked =
+    Boolean(chrome?.alwaysShowHudStats) ||
+    (startSave.unlockedWeaponEvolutions?.length ?? 0) > 0 ||
+    run.weaponEvolutions.length > 0;
   const showPassivesHud = chrome?.alwaysShowHudStats ? true : shouldShowPassiveHud(level, startSave);
   const { replayRelevantCombatGuide } = useCombatSpotlights({
     run,
@@ -1398,7 +1447,15 @@ const AdventureRun: React.FC<Props> = ({
     ended,
     opening,
     fxBusy: fx.busy,
-    blockedByModal: paused || Boolean(tip) || Boolean(inspect) || Boolean(hudInspect) || settingsOpen || Boolean(fx.cutIn) || isFeedbackOpen,
+    blockedByModal:
+      paused ||
+      Boolean(tip) ||
+      Boolean(inspect) ||
+      Boolean(hudInspect) ||
+      Boolean(firstMismatchCards) ||
+      settingsOpen ||
+      Boolean(fx.cutIn) ||
+      isFeedbackOpen,
     evolutionCutInActive: Boolean(fx.cutIn),
     showPassivesHud,
     showDamageHud,
@@ -1435,9 +1492,17 @@ const AdventureRun: React.FC<Props> = ({
   });
   notifyCoopOutboundRef.current = notifyCoopOutbound;
 
-  // Live Set-Parry & Counter-Parry onboarding StageBubble callout on first wind-up / golden window / counter
+  // Live Match-Parry & Counter-Parry onboarding StageBubble callout on first wind-up / golden window / counter / Stagger!
   useEffect(() => {
     if (ended || practice) return;
+    if (run.parry?.phase === 'staggered' && !seenCoach.current.has(FIRST_STAGGER_COACH_KEY)) {
+      const staggerMsg = `Attack blocked! Foe is STAGGERED — your next matches deal +${PARRY_RULES.staggerFlatBonus} & ×${PARRY_RULES.staggerDamageMult} bonus damage!`;
+      seenCoach.current.add(FIRST_STAGGER_COACH_KEY);
+      onCoachMarkSeen(FIRST_STAGGER_COACH_KEY);
+      setEventBannerNote(staggerMsg);
+      later(() => setEventBannerNote(prev => (prev === staggerMsg ? null : prev)), 5200);
+      return;
+    }
     const callout = parryOnboardingCallout(run.parry, {
       colorblind,
       seenWindup: seenCoach.current.has(COACH_KEYS.parryFirstWindup),
@@ -1497,6 +1562,7 @@ const AdventureRun: React.FC<Props> = ({
     Boolean(run.caged) ||
     Boolean(defeatOverlay) ||
     defeatFreezeActive ||
+    Boolean(firstMismatchCards) ||
     Boolean(tip) ||
     Boolean(fx.cutIn) ||
     run.status === 'intermission';
@@ -1855,7 +1921,11 @@ const AdventureRun: React.FC<Props> = ({
     !practice && !chrome?.statusBanner && level.id !== '1-1' && compactBoardRows && (challenge.met || challenge.failed);
 
   const beltReservedRightPx =
-    useSingleSparseRow && (run.movesLeft !== null || practice || secondsLeft !== null) ? 116 : 0;
+    useSingleSparseRow && (run.movesLeft !== null || practice || secondsLeft !== null)
+      ? run.movesLeft !== null
+        ? 142
+        : 116
+      : 0;
   const dualThreat = Boolean(run.parry && run.surge) && !isWide;
   const boardMaxWidth = isWide
     ? isShortLandscape
@@ -1940,7 +2010,7 @@ const AdventureRun: React.FC<Props> = ({
           activeOpacity={thumbZoneGuarded ? 1 : 0.75}
           accessibilityRole="button"
         >
-          <Text style={[st.purityChipText, { fontSize: scaleText(11, textScale) }]}>SET ×{run.nextSetMultiplier}</Text>
+          <Text style={[st.purityChipText, { fontSize: scaleText(11, textScale) }]}>MATCH ×{run.nextSetMultiplier}</Text>
         </TouchableOpacity>
       )}
       {selfShadingActive && (
@@ -2267,7 +2337,7 @@ const AdventureRun: React.FC<Props> = ({
                       format={n => `avg ${Math.round(n)} damage`}
                       durationMs={fxMs(MS.quick)}
                       style={st.counterDim}
-                      accessibilityLabel={`${Math.round(run.totalDamage / run.matches)} damage per Set on average`}
+                      accessibilityLabel={`${Math.round(run.totalDamage / run.matches)} damage per Match on average`}
                     />
                   )}
                 </View>
@@ -2442,7 +2512,7 @@ const AdventureRun: React.FC<Props> = ({
                   )}
                 </View>
                 <View style={[st.resourceRight, isShortLandscape && st.resourceRightWrap]}>
-                  {run.features.has('coins') && (
+                  {showCoinsHud && (
                     <Anchor name="coins">
                       <View style={st.coinChip} accessibilityLabel={`${run.coins.toLocaleString()} coins`}>
                         <Icon name="lorc/crown-coin" size={13} color="#E0A800" />
@@ -3048,7 +3118,7 @@ const AdventureRun: React.FC<Props> = ({
                     </View>
                   )}
                   <View style={st.pauseStatPill}>
-                    <Text style={st.pauseStatText}>{run.matches} Sets</Text>
+                    <Text style={st.pauseStatText}>{run.matches} {run.matches === 1 ? 'Match' : 'Matches'}</Text>
                   </View>
                 </View>
               )}
@@ -3108,7 +3178,7 @@ const AdventureRun: React.FC<Props> = ({
                   <Text style={st.panelHint}>
                     {chrome?.quitHint ??
                       (startSave.coinsUnlocked
-                        ? 'Retreating forfeits this attempt (if you made 5+ Sets, you keep 50% of coins earned this fight).'
+                        ? 'Retreating forfeits this attempt (if you made 5+ matches, you keep 50% of coins earned this fight).'
                         : 'Retreating forfeits this attempt.')}
                   </Text>
                 </>
@@ -3120,6 +3190,54 @@ const AdventureRun: React.FC<Props> = ({
               )}
             </ScrollView>
             <Btn testID="pause-resume" label="Resume" onPress={() => setPaused(false)} />
+          </PopIn>
+        </View>
+      </MotionModal>
+
+      {/* 1-time paused mismatch lesson on the player's first invalid pick */}
+      <MotionModal
+        visible={Boolean(firstMismatchCards)}
+        interactive={Boolean(firstMismatchCards)}
+        transparent
+        onRequestClose={dismissFirstMismatch}
+      >
+        <View style={st.overlay} testID="first-mismatch-modal">
+          <PopIn style={[st.panel, st.mismatchPanel, { maxHeight: modalMaxH }]}>
+            <View style={st.mismatchHead}>
+              <Icon name="lorc/cross-mark" size={20} color="#B91C1C" />
+              <Text style={st.mismatchTitle}>Not a Match — Here’s Why</Text>
+            </View>
+            {firstMismatchCards && firstMismatchCards.length === 3 && (
+              <>
+                <View style={st.mismatchCardsRow} testID="first-mismatch-cards">
+                  {firstMismatchCards.map(c => (
+                    <View key={c.id} style={st.mismatchCardBox} pointerEvents="none">
+                      {CAN_RENDER_SVG_CARDS ? (
+                        <CardView card={{ ...c, selected: false }} onClick={NOOP} disabled effects={false} />
+                      ) : (
+                        <View style={st.mismatchFallbackCard}>
+                          <Text style={st.mismatchFallbackText} numberOfLines={2}>
+                            {describeSingleCardTraits(c, run.attributes, colorblind).map(p => p.label).join(' · ')}
+                          </Text>
+                        </View>
+                      )}
+                    </View>
+                  ))}
+                </View>
+                <TraitChecks
+                  attributes={run.attributes}
+                  checks={checksOfSet(firstMismatchCards, run.attributes)}
+                  added={traitAddedBy(level)}
+                />
+                <Text style={st.mismatchExplain} testID="first-mismatch-explain">
+                  {explainInvalidPick(firstMismatchCards, run.attributes, run.fighter, colorblind)}
+                </Text>
+                <Text style={st.mismatchRule}>
+                  Each trait must be ALL the same or ALL different across the 3 cards — never 2 alike and 1 odd!
+                </Text>
+              </>
+            )}
+            <Btn testID="first-mismatch-dismiss" label="Got it!" onPress={() => { sfx('click'); dismissFirstMismatch(); }} />
           </PopIn>
         </View>
       </MotionModal>
@@ -3156,7 +3274,7 @@ const AdventureRun: React.FC<Props> = ({
                     build={run.weaponBuilds[inspect.id]}
                     growth={run.growth}
                     counter={counterForWeapon(liveWeapon, enemyCounters)}
-                    evolutionMode="live"
+                    evolutionMode={hasAnyEvoUnlocked ? 'live' : 'none'}
                     liveEvolution={liveEvoByWeapon.get(liveWeapon.id) ?? null}
                     equippedEvolutionId={run.equippedEvolutions?.[liveWeapon.id] ?? null}
                     unlockedEvolutionIds={run.unlockedWeaponEvolutions}
@@ -3171,7 +3289,7 @@ const AdventureRun: React.FC<Props> = ({
               {showInspectGuardTip && (
                 <View style={st.inspectGuardTip} testID="hud-inspect-guard-tip">
                   <Icon name="lorc/light-bulb" size={14} color="#92400E" />
-                  <Text style={st.inspectGuardTipText}>Tip: Hold any chip or tap ? on the Score bar to inspect mid-Set.</Text>
+                  <Text style={st.inspectGuardTipText}>Tip: Hold any chip or tap ? on the Score bar to inspect mid-Match.</Text>
                 </View>
               )}
             </ScrollView>
@@ -3413,6 +3531,60 @@ const Hearts: React.FC<{
   );
 };
 
+/**
+ * Prominent 3-tier remaining-moves badge so players never miss a move limit (e.g. 8 moves on 1-3).
+ * Escalates visually at <= 4 (orange) and <= 2 (crimson) with a 1-shot GPU spring pop on decrement.
+ */
+const MovesLeftBadge: React.FC<{ movesLeft: number; effects: boolean }> = ({ movesLeft, effects }) => {
+  const reducedMotion = useReducedMotion();
+  const pop = useSharedValue(1);
+  const prevMovesRef = useRef(movesLeft);
+
+  useEffect(() => {
+    const prev = prevMovesRef.current;
+    prevMovesRef.current = movesLeft;
+    if (movesLeft >= prev || !effects || reducedMotion) return;
+    cancelAnimation(pop);
+    pop.value = withSequence(
+      withTiming(movesLeft <= 2 ? 1.16 : 1.09, { duration: 75, easing: EASE.enter }),
+      withSpring(1, SPRING.snappy)
+    );
+    return () => cancelAnimation(pop);
+  }, [movesLeft, effects, reducedMotion, pop]);
+
+  useEffect(() => () => cancelAnimation(pop), [pop]);
+
+  const animStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: pop.value }],
+  }));
+
+  const isCritical = movesLeft <= 2;
+  const isLow = !isCritical && movesLeft <= 4;
+  const label = movesLeft === 1 ? 'LAST MATCH!' : isCritical ? 'MATCHES LEFT!' : 'MATCHES LEFT';
+
+  return (
+    <Animated.View
+      testID="run-moves-left"
+      style={[
+        st.movesBadge,
+        isLow && st.movesBadgeLow,
+        isCritical && st.movesBadgeCritical,
+        animStyle,
+      ]}
+      accessibilityLabel={`${movesLeft} ${movesLeft === 1 ? 'Match' : 'Matches'} left`}
+    >
+      <View style={[st.movesCountPill, isLow && st.movesCountPillLow, isCritical && st.movesCountPillCritical]}>
+        <Text style={[st.movesCountText, isLow && st.movesCountTextLow, isCritical && st.movesCountTextCritical]}>
+          {movesLeft}
+        </Text>
+      </View>
+      <Text style={[st.movesLabelText, isLow && st.movesLabelTextLow, isCritical && st.movesLabelTextCritical]} numberOfLines={1}>
+        {label}
+      </Text>
+    </Animated.View>
+  );
+};
+
 const st = StyleSheet.create({
   root: { flex: 1 },
   rootWide: { flexDirection: 'row' },
@@ -3599,6 +3771,125 @@ const st = StyleSheet.create({
   pickName: { fontWeight: '900', color: INK, fontSize: 15 },
   pickRarity: { fontSize: 11, fontWeight: '900', letterSpacing: 1 },
   pickDesc: { fontSize: 13, color: INK, opacity: 0.85 },
+  movesBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    minHeight: 28,
+    paddingLeft: 4,
+    paddingRight: 8,
+    paddingVertical: 2,
+    borderRadius: 999,
+    borderWidth: 2,
+    borderBottomWidth: 3,
+    borderColor: INK,
+    backgroundColor: '#FEF3C7',
+    flexShrink: 0,
+  },
+  movesBadgeLow: {
+    backgroundColor: '#FFEDD5',
+    borderColor: '#C2410C',
+  },
+  movesBadgeCritical: {
+    backgroundColor: '#DC2626',
+    borderColor: '#7F1D1D',
+  },
+  movesCountPill: {
+    minWidth: 22,
+    height: 20,
+    borderRadius: 10,
+    paddingHorizontal: 5,
+    backgroundColor: INK,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  movesCountPillLow: {
+    backgroundColor: '#EA580C',
+  },
+  movesCountPillCritical: {
+    backgroundColor: COLORS.canvasWhite,
+  },
+  movesCountText: {
+    fontSize: 12,
+    fontWeight: '900',
+    color: COLORS.actionYellow,
+    fontVariant: ['tabular-nums'],
+  },
+  movesCountTextLow: {
+    color: COLORS.canvasWhite,
+  },
+  movesCountTextCritical: {
+    color: '#B91C1C',
+  },
+  movesLabelText: {
+    flexShrink: 1,
+    fontSize: 10.5,
+    fontWeight: '900',
+    letterSpacing: 0.4,
+    color: INK,
+  },
+  movesLabelTextLow: {
+    color: '#9A3412',
+  },
+  movesLabelTextCritical: {
+    color: COLORS.canvasWhite,
+  },
+  mismatchPanel: {
+    gap: 10,
+    padding: 16,
+  },
+  mismatchHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 7,
+  },
+  mismatchTitle: {
+    fontSize: 18,
+    fontWeight: '900',
+    color: '#991B1B',
+  },
+  mismatchCardsRow: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: 8,
+    height: 104,
+  },
+  mismatchCardBox: {
+    width: 78,
+    height: 100,
+  },
+  mismatchFallbackCard: {
+    flex: 1,
+    borderRadius: 10,
+    borderWidth: 2,
+    borderColor: INK,
+    backgroundColor: COLORS.paperBeige,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 6,
+  },
+  mismatchFallbackText: {
+    fontSize: 11,
+    fontWeight: '900',
+    color: INK,
+    textAlign: 'center',
+  },
+  mismatchExplain: {
+    fontSize: 14.5,
+    fontWeight: '900',
+    color: INK,
+    textAlign: 'center',
+    lineHeight: 20,
+  },
+  mismatchRule: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#57534E',
+    textAlign: 'center',
+    lineHeight: 17,
+  },
 });
 
 export default AdventureRun;

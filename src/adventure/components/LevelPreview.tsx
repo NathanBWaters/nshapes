@@ -32,7 +32,8 @@ import { FIGHTERS, getFighter } from '../data/fighters';
 import { getPassive } from '../data/passives';
 import { UNDERSTUDY_ID } from '../data/adventureWeapons';
 import { getArmoryWeapon, weaponLevelSuffix } from '../data/armory';
-import { WEAPON_KINDS, weaponGuide } from '../data/weaponGuide';
+import { isMapKeyClaimed, mapKeyOnLevel } from '../data/mapKeys';
+import { GoldenKeyArt } from './RescueArt';
 import WeaponExplainer from './WeaponExplainer';
 import { getWeaponEvolution } from '../data/evolutions';
 import { resolveParrySpec } from '../data/parry';
@@ -83,7 +84,7 @@ import {
 import {
   activeScalingPassiveFor,
   beltSynergyAttrSetWithOrder,
-  beltSynergyOverlapWithOrder,
+  isBareTutorialRun,
   startingLoadout,
   summarizeBeltSynergiesWithOrder,
 } from '../loadout';
@@ -91,7 +92,6 @@ import { useColorblind } from '@/utils/cardColors';
 import {
   SYNERGY_FILTER_GROUPS,
   expandFilterGroups,
-  getSynergyAttrMeta,
 } from '../ui/synergyMeta';
 import { buildBeltSlotDescriptors, type BeltSlotDescriptor } from '../ui/evolutionViewModel';
 import { assistStepsFor, companionVoice, resolvePracticeLevel, shouldShowPassiveHud } from '../coach';
@@ -407,7 +407,9 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
   const accuracy = level.starRule?.kind === 'accuracy';
   const isNew = !save.seenMechanics.includes(level.introduces);
   const loadout = startingLoadout(level, save);
-  const gearOn = !level.rules.noGear;
+  const gearOn = !isBareTutorialRun(level, save);
+  const battleKey = mapKeyOnLevel(level.id);
+  const battleKeyUnclaimed = Boolean(battleKey && !isMapKeyClaimed(save, battleKey));
   const baseTotalHp = level.foes.reduce((a, f) => a + f.hp, 0);
   const totalHp = Math.round(baseTotalHp * activeWager.foeHpScale);
   const displayHearts =
@@ -852,11 +854,18 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
             {level.rules.hazards && <HazardNotices hazards={level.rules.hazards} />}
             {level.rules.shadingSurge && <ShadingSurgeNotice />}
 
+            {battleKeyUnclaimed && (
+              <View style={st.keyStakesBanner} testID="preview-key-stakes">
+                <GoldenKeyArt size={20} dimmed={false} />
+                <Text style={st.keyStakesText}>Win this battle to claim a Golden Key and free a new friend!</Text>
+              </View>
+            )}
+
             {practice && (
               <View style={st.practiceBox} testID="preview-practice">
                 <Text style={st.practiceTitle}>Practice Arena — No pressure</Text>
                 <Text style={st.abilityText}>
-                  No clock, no losing, and nothing at stake. Try out your weapons and practice making Sets as long as you like.
+                  No clock, no losing, and nothing at stake. Try out your weapons and practice making matches as long as you like.
                 </Text>
               </View>
             )}
@@ -1161,7 +1170,7 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
                     const i = desc.index;
                     const id = charms[i];
                     const w = id ? getArmoryWeapon(id, builds) : undefined;
-                    const hasEvo = Boolean(id && (loadout.equippedEvolutions[id] ?? equippedEvolutionOf(save, id)));
+                    const hasEvo = Boolean(id && evolutionsOn && (loadout.equippedEvolutions[id] ?? equippedEvolutionOf(save, id)));
                     const isInspected = Boolean(id && (singleFocusedId === id || selectedSlot === i));
                     return (
                       <DraggableBeltSlot
@@ -1268,8 +1277,6 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
                     const isEquipped = slotIdx >= 0;
                     const isViewing = singleFocusedId === id;
                     const wLevel = weaponLevel(save, id);
-                    const overlap = !isEquipped && charms.length > 0 ? beltSynergyOverlapWithOrder(id, charms) : [];
-                    const topMeta = overlap.length > 0 ? getSynergyAttrMeta(overlap[0]) : null;
                     const evoUnlockedCount = unlockedEvolutionsForWeapon(save, id).length;
                     const matchedEvoCount = filterMatchByWeapon.get(id)?.matchingEvoIds.size ?? 0;
                     return (
@@ -1294,31 +1301,18 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
                         )}
                         <WeaponAvatar weapon={w} size={34} triggerKey={charmTapCounts[id]} />
                         <Text style={[st.fighterName, { textAlign: 'center' }]} numberOfLines={2}>{w.name}{weaponLevelSuffix(wLevel)}</Text>
-                        <View style={[st.kindDot, { backgroundColor: WEAPON_KINDS[weaponGuide(id).kind].color }]}>
-                          <Text style={st.kindDotText}>{WEAPON_KINDS[weaponGuide(id).kind].label.toUpperCase()}</Text>
-                        </View>
-                        {evoUnlockedCount > 0 && (
+                        {evolutionsOn && evoUnlockedCount > 0 && (
                           <View style={st.evoPips}>
                             {Array.from({ length: evoUnlockedCount }, (_, pip) => (
                               <View key={pip} style={[st.evoPipDot, st.evoPipDotOn]} />
                             ))}
                           </View>
                         )}
-                        {matchedEvoCount > 0 ? (
+                        {evolutionsOn && matchedEvoCount > 0 ? (
                           <View style={st.evoMatchCarouselTag} testID={`preview-evo-match-${id}`}>
                             <Icon name="lorc/crystal-shine" size={9} color={COLORS.canvasWhite} noShadow />
                             <Text style={st.evoMatchCarouselText} numberOfLines={1}>
                               {matchedEvoCount === 1 ? 'Evo Match' : `${matchedEvoCount} Evos`}
-                            </Text>
-                          </View>
-                        ) : topMeta ? (
-                          <View
-                            style={[st.synergyTag, { backgroundColor: topMeta.paleBg, borderColor: topMeta.color }]}
-                            testID={`preview-synergy-${id}`}
-                          >
-                            <Icon name={topMeta.icon} size={10} color={topMeta.color} noShadow />
-                            <Text style={st.synergyTagText} numberOfLines={1}>
-                              {overlap.length > 1 ? `${topMeta.label} +${overlap.length - 1}` : topMeta.label}
                             </Text>
                           </View>
                         ) : null}
@@ -1355,7 +1349,7 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
                         weapon={singleFocusedWeapon}
                         build={builds[singleFocusedWeapon.id]}
                         badge={focusedIsEquipped ? 'Equipped ✓' : charmsFull ? 'Belt full' : 'Preview'}
-                        evolutionMode={evolutionsOn || (save.unlockedWeaponEvolutions?.length ?? 0) > 0 ? 'select' : 'none'}
+                        evolutionMode={evolutionsOn ? 'select' : 'none'}
                         showEvolutionsWhenClosed
                         equippedEvolutionId={equippedEvolutionOf(save, singleFocusedWeapon.id)}
                         unlockedEvolutionIds={unlockedEvolutionsForWeapon(save, singleFocusedWeapon.id)}
@@ -1533,6 +1527,8 @@ const st = StyleSheet.create({
   close: { width: 36, height: 36, borderRadius: 18, borderWidth: 2, borderColor: INK, backgroundColor: COLORS.canvasWhite, alignItems: 'center', justifyContent: 'center' },
   closeCompact: { width: 30, height: 30, borderRadius: 15 },
   closeText: { fontSize: 15, fontWeight: '900', color: INK },
+  keyStakesBanner: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#FEF3C7', borderRadius: 10, borderWidth: 2, borderColor: '#D97706', paddingHorizontal: 10, paddingVertical: 8 },
+  keyStakesText: { flex: 1, fontSize: 12.5, fontWeight: '900', color: '#92400E', lineHeight: 17 },
   practiceBox: { gap: 4, backgroundColor: '#FBF3D6', borderRadius: 8, padding: 10, borderWidth: 1.5, borderColor: '#8A6420' },
   practiceTitle: { fontWeight: '900', fontSize: 14, color: INK },
   beltInfoBanner: { backgroundColor: '#F0FDFA', borderRadius: 10, borderWidth: 1.5, borderColor: '#99F6E4', paddingHorizontal: 10, paddingVertical: 8 },
@@ -1704,8 +1700,6 @@ const st = StyleSheet.create({
   swapChipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   swapChip: { flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 34, maxWidth: '100%', backgroundColor: COLORS.canvasWhite, borderRadius: 8, borderWidth: 1.5, borderBottomWidth: 3, borderColor: INK, paddingHorizontal: 8, paddingVertical: 4 },
   swapChipText: { flexShrink: 1, fontSize: 11.5, fontWeight: '800', color: INK },
-  kindDot: { borderRadius: 5, paddingHorizontal: 5, paddingVertical: 1, marginTop: 2 },
-  kindDotText: { fontSize: 11, fontWeight: '900', letterSpacing: 0.2, color: COLORS.canvasWhite },
   fusesTag: { flexDirection: 'row', alignItems: 'center', gap: 2, backgroundColor: TONE.combo, borderRadius: 4, paddingHorizontal: 5, paddingVertical: 1, borderWidth: 1, borderColor: INK },
   fusesText: { fontSize: 11, fontWeight: '900', color: COLORS.canvasWhite, letterSpacing: 0.3 },
   trialNudge: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8, padding: 10, borderRadius: 10, borderWidth: 2, borderColor: INK, backgroundColor: COLORS.actionYellow },
@@ -1726,8 +1720,6 @@ const st = StyleSheet.create({
   evoPips: { flexDirection: 'row', alignItems: 'center', gap: 2 },
   evoPipDot: { width: 5, height: 5, borderRadius: 2.5, backgroundColor: '#DDD6CA', borderWidth: 1, borderColor: '#A8A29E' },
   evoPipDotOn: { backgroundColor: '#7C3AED', borderColor: INK },
-  synergyTag: { flexDirection: 'row', alignItems: 'center', gap: 3, borderRadius: 999, borderWidth: 1, paddingHorizontal: 5, paddingVertical: 1, maxWidth: '100%' },
-  synergyTagText: { flexShrink: 1, fontSize: 11, fontWeight: '900', color: INK },
   armedEvoStrip: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   slotEmpty: { color: TONE.spent, fontWeight: '900', fontSize: 18 },
   evoHintTitle: { flexShrink: 1, fontSize: 12, fontWeight: '900', color: INK },

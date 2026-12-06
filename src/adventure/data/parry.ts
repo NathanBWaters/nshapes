@@ -84,9 +84,9 @@ export const parryCounterMeta = (req: ParryRequirement, colorblind?: boolean): C
   switch (req.kind) {
     case 'any':
       return {
-        shortLabel: 'ANY SET',
-        label: 'Any Valid Set (Timing)',
-        explain: 'Match any Set while winding up to Parry. Hit the final golden window for a Perfect Parry!',
+        shortLabel: 'ANY MATCH',
+        label: 'Any Valid Match (Timing)',
+        explain: 'Make any match while winding up to Parry. Hit the glowing gold zone on the bar for a Perfect Parry!',
         color: '#D97706',
         icon: 'lorc/sword-clash',
       };
@@ -118,8 +118,8 @@ export const parryCounterMeta = (req: ParryRequirement, colorblind?: boolean): C
     case 'all_different':
       return {
         shortLabel: 'ALL DIFFERENT',
-        label: 'All Traits Different (Rainbow)',
-        explain: 'Match a Rainbow Set (every active trait different) to shatter this attack.',
+        label: 'All Traits Different',
+        explain: 'Make an All-Unique match (every active trait different) to shatter this attack.',
         color: '#9333EA',
         icon: 'lorc/rainbow-star',
       };
@@ -127,7 +127,7 @@ export const parryCounterMeta = (req: ParryRequirement, colorblind?: boolean): C
       return {
         shortLabel: `${req.count} TRAITS SAME`,
         label: `${req.count} Traits the Same`,
-        explain: `Match a Set where exactly ${req.count} active traits match (only 1 trait differs).`,
+        explain: `Make a match where exactly ${req.count} active traits are the same (only 1 trait differs).`,
         color: '#2563EB',
         icon: 'lorc/checked-shield',
       };
@@ -135,7 +135,7 @@ export const parryCounterMeta = (req: ParryRequirement, colorblind?: boolean): C
       return {
         shortLabel: `${req.count} TRAITS DIFF`,
         label: `${req.count} Traits Different`,
-        explain: `Match a Set where exactly ${req.count} active traits differ across the 3 cards.`,
+        explain: `Make a match where exactly ${req.count} active traits differ across the 3 cards.`,
         color: '#C2410C',
         icon: 'lorc/lightning-branches',
       };

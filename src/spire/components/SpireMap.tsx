@@ -44,7 +44,7 @@ const NODE_STYLE: Record<SpireNodeKind, { label: string; icon: IconName; bg: str
   campfire: { label: 'Campfire', icon: 'lorc/campfire', bg: '#FFEDD5', fg: '#9A3412', border: '#C2410C' },
   event: { label: 'Mystery', icon: 'lorc/uncertainty', bg: '#EFF6FF', fg: '#1D4ED8', border: '#2563EB' },
   treasure: { label: 'Vault', icon: 'skoll/open-treasure-chest', bg: '#CCFBF1', fg: '#115E59', border: '#0F766E' },
-  boss: { label: 'ACT BOSS', icon: 'lorc/crown', bg: COLORS.actionYellow, fg: INK, border: INK },
+  boss: { label: 'FINAL BOSS', icon: 'lorc/crown', bg: COLORS.actionYellow, fg: INK, border: INK },
 };
 
 const ROW_H = 82;
@@ -121,7 +121,7 @@ const SpireMap: React.FC<Props> = ({ run, onSelectNode, onReorderWeapon, onSelec
         <View style={st.actBanner}>
           <View style={{ flex: 1, minWidth: 0 }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-              <Eyebrow text={run.endless ? `ENDLESS ACT ${map.act}` : `ACT ${map.act} OF 3`} color={run.endless ? COLORS.impactOrange : COLORS.actionYellow} />
+              <Eyebrow text={run.endless ? `ENDLESS ACT ${map.act}` : 'STARFALL SUMMIT'} color={run.endless ? COLORS.impactOrange : COLORS.actionYellow} />
               <SpotlightHelpButton tourId="spire_map_intro" compact dark testID="spire-map-help-btn" />
             </View>
             <Text style={st.actTitle} numberOfLines={1}>{map.title}</Text>
@@ -288,7 +288,7 @@ const SpireMap: React.FC<Props> = ({ run, onSelectNode, onReorderWeapon, onSelec
           ))}
         </View>
 
-        {onReorderWeapon && (
+        {onReorderWeapon && run.weapons.includes('understudy') && (
           <View style={st.beltWrap}>
             <SpireBeltBar
               run={run}
@@ -314,7 +314,7 @@ const SpireMap: React.FC<Props> = ({ run, onSelectNode, onReorderWeapon, onSelec
           header={
             <View style={st.bossSheetHeader}>
               <View style={st.bossHeaderTop}>
-                <Eyebrow text={`ACT ${map.act} BOSS · PLAN AHEAD`} color={COLORS.actionYellow} />
+                <Eyebrow text={run.endless ? `ENDLESS ACT ${map.act} BOSS · PLAN AHEAD` : 'FINAL SUMMIT BOSS · PLAN AHEAD'} color={COLORS.actionYellow} />
                 <Skulls n={bossEncounter.difficulty} />
               </View>
               <View style={st.bossHeaderRow}>

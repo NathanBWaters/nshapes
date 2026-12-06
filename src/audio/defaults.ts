@@ -115,7 +115,7 @@ export interface SoundtrackConfig {
   dynamicPitchShift: boolean;
   /** Master scale for kick-triggered sidechain pumping on synthwave pads & bass (0..1.5). */
   sidechainDepth: number;
-  /** Light beat-2 & beat-4 brush snare on calm overworld screens alongside beat-1 deep kick. */
+  /** Light beat-2 & beat-4 brush snare on calm overworld screens alongside beat-2 & beat-4 gentle bass pulse. */
   overworldLightSnare: boolean;
   /** Per-song master gain & tempo overrides. */
   songOverrides: Record<SongId, SongOverrideConfig>;

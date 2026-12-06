@@ -1,4 +1,4 @@
-import React, { createContext, memo, useCallback, useContext, useEffect, useState } from 'react';
+import React, { createContext, memo, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { View, Text, StyleSheet, Pressable } from 'react-native';
 import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
 import Svg, { Circle, Defs, Line, Path, Pattern, Polygon, Rect } from 'react-native-svg';
@@ -437,7 +437,7 @@ const EmberTimerBadge: React.FC<{
       : emberSetsLeft !== undefined
         ? whiteHot
           ? 'HOT!'
-          : `${emberSetsLeft} set`
+          : `${emberSetsLeft} match`
         : 'HOT';
 
   return (
@@ -701,16 +701,36 @@ const Card: React.FC<CardProps> = ({
     onComplete: handleBurnComplete,
   });
 
-  // Frame-1 finger-down tactile press (`SCALE.press = 0.96` in 32ms) + immediate selection haptic
+  // Frame-1 finger-down tactile press (`SCALE.press = 0.96` in 32ms), immediate haptic,
+  // and finger-down selection so rapid sequential 3-card taps never drop on mobile/touch.
+  // Keep finger-up `onPress` for veiled shell cards (so hold-to-peek still works) and as
+  // fallback for keyboard/screen-reader/`fireEvent.press` activations.
   const pressScale = useSharedValue(1);
   const allowPressMotion = effects && !reducedMotion;
+  const hasLongPressPeek = isVeiled && Boolean(resolvedOnPeekShell);
+  const pressInHandledRef = useRef(false);
+  const pressInResetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    pressInHandledRef.current = false;
+    if (pressInResetTimerRef.current) {
+      clearTimeout(pressInResetTimerRef.current);
+      pressInResetTimerRef.current = null;
+    }
+  }, [card.id]);
 
   useEffect(() => {
     if (!allowPressMotion) {
       cancelAnimation(pressScale);
       pressScale.value = 1;
     }
-    return () => cancelAnimation(pressScale);
+    return () => {
+      cancelAnimation(pressScale);
+      if (pressInResetTimerRef.current) {
+        clearTimeout(pressInResetTimerRef.current);
+        pressInResetTimerRef.current = null;
+      }
+    };
   }, [allowPressMotion, pressScale]);
 
   const handlePressIn = useCallback(() => {
@@ -719,12 +739,42 @@ const Card: React.FC<CardProps> = ({
     if (allowPressMotion) {
       pressScale.value = withTiming(SCALE.press, { duration: 32, easing: EASE.enter });
     }
-  }, [isClickDisabled, allowPressMotion, pressScale]);
+    if (!hasLongPressPeek) {
+      if (pressInResetTimerRef.current) {
+        clearTimeout(pressInResetTimerRef.current);
+        pressInResetTimerRef.current = null;
+      }
+      pressInHandledRef.current = true;
+      onClick(card);
+    }
+  }, [isClickDisabled, allowPressMotion, pressScale, hasLongPressPeek, onClick, card]);
 
   const handlePressOut = useCallback(() => {
+    if (pressInHandledRef.current) {
+      if (pressInResetTimerRef.current) clearTimeout(pressInResetTimerRef.current);
+      // Reset after trailing `onPress` has had a chance to consume the flag (or if the gesture cancelled).
+      pressInResetTimerRef.current = setTimeout(() => {
+        pressInHandledRef.current = false;
+        pressInResetTimerRef.current = null;
+      }, 120);
+    }
     if (!allowPressMotion) return;
     pressScale.value = withTiming(1, { duration: 64, easing: EASE.ui });
   }, [allowPressMotion, pressScale]);
+
+  const handlePress = useCallback(() => {
+    if (pressInHandledRef.current) {
+      pressInHandledRef.current = false;
+      if (pressInResetTimerRef.current) {
+        clearTimeout(pressInResetTimerRef.current);
+        pressInResetTimerRef.current = null;
+      }
+      return;
+    }
+    if (!isClickDisabled) {
+      onClick(card);
+    }
+  }, [isClickDisabled, onClick, card]);
 
   const pressAnimStyle = useAnimatedStyle(() => ({
     transform: [{ scale: pressScale.value }],
@@ -1067,11 +1117,12 @@ const Card: React.FC<CardProps> = ({
     }
 
     // Priority 4: Unified crimson Mark chip (all 7 Mark flavors collapse into 1 slot) + Twin / Connected
+    // Piñata (`bounty`) carries priority 18 so its distinctive mark is never hidden behind sticky/snare/fire overflow.
     if (markFlavor && !(markFlavor === 'hot' && hasHotTimer)) {
       const { icon, label } = markChipMeta(markFlavor, card);
       chips.push({
         key: 'mark',
-        priority: 35,
+        priority: markFlavor === 'pinata' ? 18 : 35,
         node: (
           <View key="mark" testID="card-marked-badge" style={[styles.stateIndicator, styles.markChip]}>
             <Icon name={icon} size={CARD_HAZARD_ICON_SIZE} color="#FFFFFF" noShadow />
@@ -1187,7 +1238,7 @@ const Card: React.FC<CardProps> = ({
     >
     <Pressable
       testID={`card-${shape}-${color}-${number}-${shading}${isDud ? '-dud' : ''}${isFaceDown ? '-facedown' : ''}${hasBomb ? '-bomb' : ''}${hasCountdown ? '-countdown' : ''}`}
-      accessibilityLabel={`${baseA11yLabel}${isAshDud ? ', temporary ash dud' : isDud ? ', dud' : ''}${isFaceDown ? (card.fogFlipAt !== undefined ? ', face down' : ', face down, match any Set to flip') : ''}${card.holo && visible ? ', holo card, plus 4 base damage and 1.2x multiplier' : ''}${cairnTier > 0 ? `, cairn tier ${cairnTier}${card.cairnErosion !== undefined ? `, ${card.cairnErosion} sets before crumble` : ''}` : ''}${isLiveEmber ? ', live ember' : ''}${markFlavor && visible ? (markFlavor === 'wanted' ? ', marked, wanted' : ', marked') : ''}${isSticky && visible ? ((card.health ?? 1) > 1 ? `, sticky ${card.health} hits` : ', sticky') : ''}${isMirrorSlot ? ', mirror slot' : ''}${isTightropeSlot ? ', on tightrope' : ''}${card.snare ? `, snare pointing ${card.snare}` : ''}${card.bounty ? `, bounty ${card.bounty}` : ''}`}
+      accessibilityLabel={`${baseA11yLabel}${isAshDud ? ', temporary ash dud' : isDud ? ', dud' : ''}${isFaceDown ? (card.fogFlipAt !== undefined ? ', face down' : ', face down, make any match to flip') : ''}${card.holo && visible ? ', holo card, plus 4 base damage and 1.2x multiplier' : ''}${cairnTier > 0 ? `, cairn tier ${cairnTier}${card.cairnErosion !== undefined ? `, ${card.cairnErosion} matches before crumble` : ''}` : ''}${isLiveEmber ? ', live ember' : ''}${markFlavor && visible ? (markFlavor === 'wanted' ? ', marked, wanted' : ', marked') : ''}${isSticky && visible ? ((card.health ?? 1) > 1 ? `, sticky ${card.health} hits` : ', sticky') : ''}${isMirrorSlot ? ', mirror slot' : ''}${isTightropeSlot ? ', on tightrope' : ''}${card.snare ? `, snare pointing ${card.snare}` : ''}${card.bounty ? `, bounty ${card.bounty}` : ''}`}
       accessibilityState={{ selected: Boolean(selected) }}
       style={[
         getCardStyle(),
@@ -1196,7 +1247,7 @@ const Card: React.FC<CardProps> = ({
       ]}
       onPressIn={handlePressIn}
       onPressOut={handlePressOut}
-      onPress={() => !isClickDisabled && onClick(card)}
+      onPress={handlePress}
       onLongPress={
         isVeiled && resolvedOnPeekShell && !isClickDisabled
           ? () => resolvedOnPeekShell(card.id)

@@ -27,7 +27,7 @@ import { cardBgPatternMeta, cardColorLabel } from '@/utils/cardColors';
 import { formatParryCounterMeta, formatShapeName } from '@/utils/cardVisuals';
 import { isValidCombination } from '@/utils/gameUtils';
 import type { AdventureSave, FeatureFlag, LevelDef, ParryState, RunState } from './types';
-import { allSets, countDifferentAttributes, isSelectable } from './engine/sets';
+import { allSets, countDifferentAttributes, isAllUniqueMatch, isRainbowMatch, isSelectable } from './engine/sets';
 import { mainIndexOf, getLevel, MAIN_LEVELS } from './data/levels';
 import { worldNumber } from './data/biomes';
 import { readyMapKeys } from './data/mapKeys';
@@ -232,7 +232,7 @@ export const COMPANION_VOICES: Record<CharacterName, CompanionVoice> = {
     win2: 'Shocking knockout, spark! One star to strike.',
     win1: 'Current held! {foe} is still standing, though.',
     loss: 'Ground the surge, spark. Call the Bolts again!',
-    halfway: 'Halfway charged — hunt All-Bolt Sets!',
+    halfway: 'Halfway charged — hunt All-Bolt matches!',
     wobble: '{foe} is shorting out — unleash Tier 2 Storm!',
     streak: 'Riding the lightning cleanly!',
     lowHeart: 'One Heart left — satisfy that 10s Storm!',
@@ -244,11 +244,11 @@ export const COMPANION_VOICES: Record<CharacterName, CompanionVoice> = {
     win3: 'Venomous sweep! All 3 stars in one ambush.',
     win2: 'Sharp strike, hunter! One star slipped away.',
     win1: 'Fangs held! {foe} is still standing, though.',
-    loss: 'Recoil bit back, hunter. Pre-read Set 2 first!',
+    loss: 'Recoil bit back, hunter. Pre-read Match 2 first!',
     halfway: 'Halfway down — coil up, then strike twice!',
     wobble: '{foe} is exposed — triple-fang finish!',
     streak: 'Deadly 3-second precision!',
-    lowHeart: 'One Heart left — spot Set 2 before striking!',
+    lowHeart: 'One Heart left — spot Match 2 before striking!',
   },
   'March Hare': {
     hello: 'And-a-one, two!',
@@ -468,7 +468,7 @@ export const explainInvalidPick = (
   if (bad.length === 0) return rule;
   if (bad.length >= 2) {
     const names = inReadingOrder(bad).map(a => ATTR_TITLE[a]).join(' and ');
-    return `Not a Set: ${names} were 2 alike + 1 odd.`;
+    return `Not a match: ${names} were 2 alike + 1 odd.`;
   }
   const { pair, odd } = twoAndOne(cards, bad[0], colorblind);
   return `Almost! ${ATTR_TITLE[bad[0]]} was ${pair} + ${odd}.`;
@@ -524,8 +524,9 @@ const helpfulSet = (run: RunState, sets: Card[][], held: readonly Card[]): Card[
       case 'shapeSets': return s.every(x => x.shape === c.shape);
       case 'sameColorSets': return s.every(x => x.color === s[0].color);
       case 'diffNumberSets': return new Set(s.map(x => x.number)).size === 3;
-      case 'allDiffSets':
-      case 'rainbows': return countDifferentAttributes(s, run.attributes) === run.attributes.length;
+      case 'allDiffSets': return isAllUniqueMatch(s, run.attributes);
+      case 'rainbows': return isRainbowMatch(s, run.attributes);
+      case 'pinatas': return s.some(x => (x.bounty ?? 0) > 0 && !(x.cairnTier && x.cairnTier > 0));
       default: return false;
     }
   };
@@ -557,15 +558,15 @@ const lookOf = (set: readonly Card[], attributes: readonly AttributeName[]): Set
 
 /** What the companion says as each of Battle 1's Sets lands. */
 const firstLevelPraise = (matches: number, look: SetLook): string => {
-  if (matches <= 1) return 'That is a Set! Every match deals damage!';
+  if (matches <= 1) return 'That is a match! Every match deals damage!';
   if (matches <= 3) {
     return look === 'shape'
-      ? 'All same shape, all different colors!'
+      ? 'Rainbow Match! Same shape, all different colors!'
       : look === 'different'
-        ? 'All different shapes & colors works too!'
+        ? 'All Unique Match! Different colors & shapes!'
         : look === 'color'
-          ? 'All same color, all different shapes!'
-          : 'Great Set!';
+          ? 'Geo Match! Same color, all different shapes!'
+          : 'Great match!';
   }
   return matches === 4 ? 'You found one yourself!' : 'Yes!';
 };
@@ -688,7 +689,7 @@ export const computeLiveGuidance = (
         glowIds: [target[0].id],
         dimIds: [],
         dimOpacity: 1,
-        message: 'No Set with that card. Swap to this!',
+        message: 'No match with that card. Swap to this!',
         mood: 'curious',
         kind: 'rescue',
       };
@@ -718,8 +719,8 @@ export const computeLiveGuidance = (
       message = pred.identicalPair
         ? 'Identical pair! Swap one card.'
         : `No ${pred.neededSummary.replace(/^an? /, '')} out there. Swap one!`;
-    } else if (run.level.introduces === 'rainbow' && pred.pills.every(p => p.label.includes('different'))) {
-      const rainbowMsg = `Rainbow! Find ${pred.neededSummary}!`;
+    } else if (run.level.introduces === 'rainbow' && pred.pills.some(p => p.attr === 'color' && p.label.includes('different'))) {
+      const rainbowMsg = `Rainbow Match! Find ${pred.neededSummary}!`;
       message = rainbowMsg.length <= 60 ? rainbowMsg : `Find ${pred.neededSummary}!`;
     } else {
       message = `Find ${pred.neededSummary}!`;
@@ -806,7 +807,7 @@ export const computeLiveGuidance = (
         glowIds: [],
         dimIds: [],
         dimOpacity: 1,
-        message: 'Nice! All different shapes & colors works too — find another!',
+        message: 'All Unique Match (all different) works too — find another!',
         mood: 'curious',
         kind: 'lesson',
       };
@@ -815,7 +816,7 @@ export const computeLiveGuidance = (
       glowIds: [],
       dimIds: [],
       dimOpacity: 1,
-      message: left === 1 ? `${voice.cheer} One more Set wins it!` : `${voice.cheer} ${left} more to go!`,
+      message: left === 1 ? `${voice.cheer} One more match wins it!` : `${voice.cheer} ${left} more to go!`,
       mood: 'victory',
       kind: 'cheer',
     };
@@ -859,7 +860,7 @@ export const computeLiveGuidance = (
   // ── The end is in sight: say so (it is the moment to choose a Set with care) ──
   if (run.level.biome === 'meadow' && run.foeHp > 0 && run.matches > 0 && selectedCount === 0) {
     if (run.foeHp <= BASE_SET_DAMAGE) {
-      return { glowIds: [], dimIds: [], dimOpacity: 1, message: `${voice.cheer} One more Set does it!`, mood: 'victory', kind: 'cheer' };
+      return { glowIds: [], dimIds: [], dimOpacity: 1, message: `${voice.cheer} One more match does it!`, mood: 'victory', kind: 'cheer' };
     }
     if (run.movesLeft === 1) {
       return { glowIds: [], dimIds: [], dimOpacity: 1, message: 'Last move. Make it count!', mood: 'anticipation', kind: 'cheer' };
@@ -879,11 +880,11 @@ export const computeLiveGuidance = (
     if (line && !seenIntro) {
       const target = helpfulSet(run, sets, []);
       // Where an early 2-feature level's ★★★ asks for a kind of Set, the first card of one is lit as a head start
-      const wantsKind = ['colorSets', 'shapeSets', 'sameColorSets', 'diffNumberSets', 'allDiffSets', 'rainbows'].includes(run.level.challenge.kind);
+      const wantsKind = ['colorSets', 'shapeSets', 'sameColorSets', 'diffNumberSets', 'allDiffSets', 'rainbows', 'pinatas'].includes(run.level.challenge.kind);
       const earlyAutoGlow = !assistCapped && run.level.biome === 'meadow' && run.level.rules.attributes.length <= 2;
       const openingMessage =
         run.level.id === '1-3'
-          ? 'Hunt all-different Sets so Rainbow Charm supercharges your hits!'
+          ? 'Hunt Rainbow Matches (all different colors) for huge hits!'
           : line;
       return {
         glowIds: wantsKind && target && earlyAutoGlow ? [target[0].id] : [],
@@ -980,7 +981,7 @@ export const parryOnboardingCallout = (
   if (!opts.seenWindup) {
     return {
       key: COACH_KEYS.parryFirstWindup,
-      text: `${parry.spec.attackName} coming! Match ANY Set to Parry!`,
+      text: `${parry.spec.attackName} coming! Make ANY match to Parry!`,
     };
   }
   return null;
@@ -1141,13 +1142,13 @@ export const diagnoseResultTip = (
       return {
         text:
           run.parry.spec.counter.kind === 'any'
-            ? `Match any Set during ${run.parry.spec.attackName} to Parry & open a ×1.35 Stagger (+8 base)!`
+            ? `Make any match during ${run.parry.spec.attackName} to Parry & open a ×1.35 Stagger (+8 base)!`
             : `Counter ${run.parry.spec.attackName} with ${meta.shortLabel} to shatter the strike & Stagger!`,
       };
     }
 
     return {
-      text: 'Take a breath and scan one color or shape first — clean Sets build momentum fast!',
+      text: 'Take a breath and scan one color or shape first — clean matches build momentum fast!',
     };
   }
 
@@ -1155,12 +1156,12 @@ export const diagnoseResultTip = (
   if (stars === 1 && !accuracy) {
     if (save.armory.includes('rainbow-charm')) {
       if (run.weapons.some(w => w.id === 'rainbow-charm')) {
-        return { text: 'Hunt all-different Sets so Rainbow Charm supercharges your hits!' };
+        return { text: 'Hunt Rainbow Matches (all different colors) so Rainbow Charm supercharges your hits!' };
       }
-      return { text: 'Equip Rainbow Charm on your Weapon Belt so all-different Sets hit much harder!' };
+      return { text: 'Equip Rainbow Charm on your Weapon Belt so Rainbow Matches hit much harder!' };
     }
     if (save.armory.length > 0) {
-      return { text: 'Equip synergistic weapons from your Armory so every Set hits harder!' };
+      return { text: 'Equip synergistic weapons from your Armory so every match hits harder!' };
     }
     return null;
   }
@@ -1257,8 +1258,12 @@ const indexAtLeast = (level: LevelDef, targetId: string): boolean => {
   }
 };
 
-/** Damage totals appear from Battle 1 onward so players immediately see that every match deals damage. */
-export const shouldShowDamageNumbers = (_level: LevelDef, _save: AdventureSave): boolean => true;
+/**
+ * Hide the Multi/Score equation bar during a player's first bare 1-1 (`noGear`) run
+ * so beginners focus purely on learning how to match before seeing damage math.
+ */
+export const shouldShowDamageNumbers = (level: LevelDef, save: AdventureSave): boolean =>
+  !level.rules.noGear || (save.stars[level.id] ?? 0) > 0;
 
 /** Fighter passives appear once the player reaches 1-5 (a second fighter), owns two fighters, or has bought a skill node. */
 export const shouldShowPassiveHud = (level: LevelDef, save: AdventureSave): boolean =>

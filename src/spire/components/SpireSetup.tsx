@@ -154,7 +154,6 @@ const SpireSetup: React.FC<SpireSetupProps> = ({
   const dailyStartHearts = Math.max(3, kit.maxHearts + dailyMod.maxHeartsDelta);
   const dailyStartCoins = Math.max(20, kit.startingCoins + dailyMod.startingCoinsDelta);
   const w1 = getArmoryWeapon(kit.starterWeapon, { [kit.starterWeapon]: { level: 2, tuning: {} } });
-  const w2 = getArmoryWeapon(kit.bonusWeapon, { [kit.bonusWeapon]: { level: 2, tuning: {} } });
 
   const maxSelectableAsc = Math.max(
     1,
@@ -204,7 +203,7 @@ const SpireSetup: React.FC<SpireSetupProps> = ({
         </SpireTactilePressable>
         <View style={{ flex: 1, minWidth: 0 }}>
           <Text style={st.headerTitle} numberOfLines={1}>STARFALL SUMMIT</Text>
-          <Text style={st.headerSub} numberOfLines={1}>3 Acts &amp; Endless Climb</Text>
+          <Text style={st.headerSub} numberOfLines={1}>Summit &amp; Endless Climb</Text>
         </View>
         {showSetupHelp && (
           <SpotlightHelpButton tourId="spire_setup_intro" compact testID="spire-setup-help-btn" />
@@ -580,23 +579,21 @@ const SpireSetup: React.FC<SpireSetupProps> = ({
                 <FighterPassivesList fighter={dailyConfig.fighter} compact />
 
                 <View style={st.starterRow}>
-                  {[w1, w2].map(w =>
-                    w ? (
-                      <View key={w.id} style={st.starterChip}>
-                        <WeaponAvatar weapon={w} size={24} />
-                        <View style={{ flex: 1, minWidth: 0 }}>
-                          <Text style={st.starterName} numberOfLines={1}>{w.name}</Text>
-                          <Text style={st.starterDesc} numberOfLines={2}>{w.shortDescription}</Text>
-                        </View>
+                  {w1 ? (
+                    <View key={w1.id} style={st.starterChip}>
+                      <WeaponAvatar weapon={w1} size={24} />
+                      <View style={{ flex: 1, minWidth: 0 }}>
+                        <Text style={st.starterName} numberOfLines={1}>{w1.name}</Text>
+                        <Text style={st.starterDesc} numberOfLines={2}>{w1.shortDescription}</Text>
                       </View>
-                    ) : null
-                  )}
+                    </View>
+                  ) : null}
                 </View>
 
                 <View style={st.summitBonusRow}>
                   <Icon name="lorc/crystal-shine" size={13} color={TONE.evoReady} noShadow />
                   <Text style={st.summitBonusText}>
-                    All 3 Evolutions per weapon unlocked · Evolution Lab Tier 1 (+2s duration) active.
+                    Elite victories awaken 1 of 3 Weapon Evolutions · Evolution Lab Tier 1 (+2s duration) active.
                   </Text>
                 </View>
 

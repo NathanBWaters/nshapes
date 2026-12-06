@@ -579,6 +579,10 @@ export interface ParryState {
   perfectParries: number;
   /** Effective golden Perfect Parry window (ms) including Tidal Counter & Parry window bonuses */
   effectivePerfectWindowMs?: number;
+  /** Variable mid-bar Perfect Parry window start fraction (0..1) */
+  perfectStartPct?: number;
+  /** Variable mid-bar Perfect Parry window end fraction (0..1) */
+  perfectEndPct?: number;
 }
 
 /** Provenance bucket distinguishing Turn-1 base output from compounded Long-Term Scaling. */
@@ -662,8 +666,10 @@ export type ChallengeDef =
   | { kind: 'sameColorSets'; n: number }
   /** Sets where all three cards carry different numbers (1, 2, and 3) */
   | { kind: 'diffNumberSets'; n: number }
-  /** Sets where every active trait is all-different across the three cards */
-  | { kind: 'allDiffSets'; n: number };
+  /** Matches where every active trait is all-different across the three cards (All Unique Match) */
+  | { kind: 'allDiffSets'; n: number }
+  /** Match N Piñata cards during the fight (excludes Cairn Turtle stacks) */
+  | { kind: 'pinatas'; n: number };
 
 /** Board traps placed by the level itself (any foe). `every` = refilled cards per new trap. */
 export interface LevelHazards {
@@ -742,7 +748,9 @@ export type Unlock = UnlockReveal;
 export type StarRule =
   | { kind: 'combat' }
   /** Finish the level; stars depend on mistakes (the very first level). */
-  | { kind: 'accuracy'; threeStarMax: number; twoStarMax: number };
+  | { kind: 'accuracy'; threeStarMax: number; twoStarMax: number }
+  /** Defeat the foe (★1), plus one star for each of two independent challenges (★2 and ★3). */
+  | { kind: 'goals'; star2: ChallengeDef; star3: ChallengeDef };
 
 export interface LevelRules {
   attributes: AttributeName[];
@@ -1362,6 +1370,8 @@ export interface FightLogSetMath {
   /** Itemized breakdown of multipliers composing `multiplier` */
   multItems?: FightLogMathItem[];
   rainbow: boolean;
+  /** Canonical match label when this match qualifies (e.g. 'All Unique Match', 'Rainbow Match', 'Geo Match', 'Ascending Match') */
+  matchType?: string;
   /** Post-multiplier extras (if any) */
   extra: number;
   /** Itemized breakdown of post-multiplier extras */
@@ -1809,6 +1819,8 @@ export interface RunState {
   trapsDefused: number;
   explosionsTriggered: number;
   bonusCardsMatched: number;
+  /** Piñata cards matched this fight (excludes Cairn Turtle stacks) */
+  pinatasMatched?: number;
   /** Full single-fight metrics snapshot read by the 194-Bounty evaluator & analytics */
   fightMetrics: FightMetrics;
 
@@ -1936,6 +1948,9 @@ export interface CoopCombatState {
   sharedParryMsLeft?: number;
   sharedParryDurationMs?: number;
   sharedTimeLeft?: number;
+  sharedTimeRemainingMs?: number;
+  sharedTimeReceivedAtMs?: number;
+  sharedTimeSyncSeq?: number;
   sharedSynergy?: Partial<SynergyCounters>;
   sharedOutcome?: 'playing' | 'won' | 'lost';
   sharedDefeatReason?: 'both_caged' | 'time_up' | 'retreat';
@@ -1964,6 +1979,7 @@ export interface CoopCombatCallbacks {
   onBoardCounterStatus: (hasCounter: boolean) => void;
   onSendGift: (gift: CoopCombatGiftKind, targetPlayerId?: string) => void;
   onSendEmote?: (emote: string) => void;
+  onTimeDelta?: (deltaSec: number) => void;
   onCoopFightOutcome?: (outcome: 'won' | 'lost', run: RunState) => void;
 }
 
@@ -2044,4 +2060,9 @@ export type RunAction =
   | {
       type: 'COOP_FORCE_DEFEAT';
       reason?: 'hearts' | 'time_up' | 'both_caged' | 'retreat';
+    }
+  | {
+      type: 'COOP_SYNC_TIME';
+      timeLeft: number;
+      timeCap?: number;
     };

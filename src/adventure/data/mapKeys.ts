@@ -1,11 +1,11 @@
 /**
- * Angry Birds 2–style Golden Rescue Keys placed directly along the winding
- * Adventure Map road between consecutive same-biome main levels.
+ * Golden Rescue Keys placed directly ON key Adventure Map battle nodes
+ * so winning those fights carries real rescue stakes!
  *
- * Walking over a reached key (or tapping it on the map) opens the Friend Rescue
- * picker so the player can choose ANY remaining caged friend to free first.
- * Every key redeems one friend permanently, and the 5 keys match the 5
- * unlockable friends one-to-one.
+ * Clearing the battle node awards its Golden Key and opens the Friend Rescue
+ * picker so the player can choose which caged friend to free.
+ * Every key redeems one friend permanently, and the 13 keys match the 13
+ * rescuable friends one-to-one.
  */
 import type { CharacterName } from '@/types';
 import type { AdventureSave, FighterDef } from '../types';
@@ -13,7 +13,7 @@ import { FIGHTERS, STARTING_FIGHTERS } from './fighters';
 
 export interface MapKeyDef {
   id: string;
-  /** Main level that must be cleared (≥1★) to reach this Golden Key */
+  /** Battle node that holds this Golden Key (must be cleared ≥1★ to claim it) */
   afterLevel: string;
   /** Next consecutive main level in the same biome */
   beforeLevel: string;
@@ -24,17 +24,17 @@ export interface MapKeyDef {
 }
 
 /**
- * 13 Golden Keys along Worlds 1–5, always between two consecutive main nodes
- * in the same biome (never spanning a biome banner), matching the 13 rescuable
- * friends one-to-one:
- *   Worlds 1–2 (keys 1–4): unchanged early onboarding cadence
- *   World 3 (keys 5–7): 3-5↔3-6, 3-7↔3-8, 3-9↔3-10
- *   World 4 (keys 8–11): 4-2↔4-3, 4-5↔4-6, 4-8↔4-9, 4-10↔4-11
- *   World 5 (keys 12–13): 5-1↔5-2, 5-3↔5-4 (all 14 crew ready before 5-5 Boss!)
+ * 13 Golden Keys anchored on main battle nodes across Worlds 1–5, matching the
+ * 13 rescuable friends one-to-one:
+ *   World 1 (keys 1–2): 1-4 (2nd fighter!) & 1-6 (3rd fighter right after 1-6!)
+ *   World 2 (keys 3–4): 2-5 & 2-9
+ *   World 3 (keys 5–7): 3-5, 3-7, 3-9
+ *   World 4 (keys 8–11): 4-2, 4-5, 4-8, 4-10
+ *   World 5 (keys 12–13): 5-1, 5-3 (all 14 crew ready before 5-5 Boss!)
  */
 export const MAP_KEYS: readonly MapKeyDef[] = [
   { id: 'key-1', afterLevel: '1-4', beforeLevel: '1-5', defaultFighter: 'Sly Fox', location: 'Sunny Meadow Glade' },
-  { id: 'key-2', afterLevel: '1-9', beforeLevel: '1-10', defaultFighter: 'Corgi', location: 'Meadow Overlook' },
+  { id: 'key-2', afterLevel: '1-6', beforeLevel: '1-7', defaultFighter: 'Corgi', location: 'Prism Glade' },
   { id: 'key-3', afterLevel: '2-5', beforeLevel: '2-6', defaultFighter: 'Panda', location: 'Whispering Woods' },
   { id: 'key-4', afterLevel: '2-9', beforeLevel: '2-10', defaultFighter: 'Emperor Penguin', location: 'Deep Thicket' },
   { id: 'key-5', afterLevel: '3-5', beforeLevel: '3-6', defaultFighter: 'Axolotl', location: 'Ember Canyon' },
@@ -52,6 +52,9 @@ export const getMapKey = (id: string): MapKeyDef | undefined => MAP_KEYS.find(k 
 
 export const mapKeyAfter = (levelId: string): MapKeyDef | undefined =>
   MAP_KEYS.find(k => k.afterLevel === levelId);
+
+/** Semantic alias: the Golden Key anchored directly on battle node `levelId`. */
+export const mapKeyOnLevel = mapKeyAfter;
 
 export const mapKeyBetween = (afterLevelId: string, beforeLevelId: string): MapKeyDef | undefined =>
   MAP_KEYS.find(k => k.afterLevel === afterLevelId && k.beforeLevel === beforeLevelId);

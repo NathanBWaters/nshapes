@@ -14,15 +14,19 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { act, fireEvent, render } from '@testing-library/react-native';
 import UnlockReveal, { groupUnlockSteps } from '@/adventure/components/UnlockReveal';
 import { WardrobeUnlockModal } from '@/components/wardrobe/WardrobeUnlockModal';
+import { WardrobeUnlockView } from '@/components/wardrobe/WardrobeUnlockView';
 import { StyleStoreModal } from '@/components/wardrobe/StyleStoreModal';
 import { WardrobeProvider } from '@/context/WardrobeContext';
 import { LEVELS, getLevel } from '@/adventure/data/levels';
 import { evolutionsForWeapon } from '@/adventure/data/evolutions';
 import { applyLevelResult, createNewSave, createSaveBefore, type Unlock } from '@/adventure/progress';
+import { COSMETICS, COSMETICS_BY_ID, getCosmeticSwatchOptions } from '@/rig/cosmetics';
 import {
   ALL_WARDROBE_ASSET_KEYS,
+  EARLY_CAMPAIGN_COSMETIC_PAIRS,
   STARTER_WARDROBE_ASSET_KEYS,
   WARDROBE_UNLOCK_RULES,
+  cosmeticsForAdventureStar,
   evaluateFreePlayWardrobeUnlocks,
   evaluateSpireWardrobeUnlocks,
   parseWardrobeAssetKey,
@@ -103,9 +107,9 @@ describe('Wardrobe Asset Distribution & Batched Adventure Unlock Screens', () =>
     WardrobeStorage.resetAll();
   });
 
-  describe('1. Complete 68/68 Wardrobe Asset Distribution & Storage Persistence', () => {
-    it('accounts for 100% of cosmetics (50), eye styles (10), and emotes (8) with zero duplicates or orphans', () => {
-      expect(ALL_WARDROBE_ASSET_KEYS.length).toBe(68);
+  describe('1. Complete 76/76 Wardrobe Asset Distribution & Storage Persistence', () => {
+    it('accounts for 100% of cosmetics (58), eye styles (10), and emotes (8) with zero duplicates or orphans', () => {
+      expect(ALL_WARDROBE_ASSET_KEYS.length).toBe(76);
       const seen = new Set<string>();
       const levelById = new Map(LEVELS.map(l => [l.id, l]));
 
@@ -131,16 +135,34 @@ describe('Wardrobe Asset Distribution & Batched Adventure Unlock Screens', () =>
       }
     });
 
-    it('awards Adventure cosmetics cleanly starting on 1-2 (keeping 1-1 focused on Blast Powder) and never duplicates', () => {
+    it('awards 5 enemy-inspired same-slot pairs across Levels 1-1 through 1-5 on ★1 and never duplicates on replay', () => {
+      expect(EARLY_CAMPAIGN_COSMETIC_PAIRS).toHaveLength(5);
+      const seenSlots = new Set<string>();
+      for (const pair of EARLY_CAMPAIGN_COSMETIC_PAIRS) {
+        expect(pair.cosmeticIds).toHaveLength(2);
+        const [a, b] = pair.cosmeticIds.map(id => COSMETICS_BY_ID[id]);
+        expect(a).toBeDefined();
+        expect(b).toBeDefined();
+        expect(a.slot).toBe(pair.slot);
+        expect(b.slot).toBe(pair.slot);
+        seenSlots.add(pair.slot);
+        expect(cosmeticsForAdventureStar(pair.levelId, 1)).toEqual(pair.assetKeys);
+      }
+      // 5 distinct wearable slots covered across 1-1..1-5
+      expect(seenSlots.size).toBe(5);
+
       const fresh = createNewSave();
       const res11 = applyLevelResult(fresh, getLevel('1-1'), 3, 20);
-      expect(res11.unlocks.some(u => u.kind === 'cosmetic')).toBe(false);
+      const cos11 = res11.unlocks.filter(u => u.kind === 'cosmetic').map(u => u.id);
+      expect(cos11).toEqual(['cosmetic:bunny_ears_headband', 'cosmetic:sleepy_nightcap']);
       expect(res11.unlocks.some(u => u.kind === 'weapon' && u.id === 'blast-powder')).toBe(true);
 
       const res12 = applyLevelResult(res11.save, getLevel('1-2'), 3, 20);
       const cos12 = res12.unlocks.filter(u => u.kind === 'cosmetic').map(u => u.id);
-      expect(cos12).toEqual(['cosmetic:sprout_leaf', 'eye:cozy_dots']);
-      expect(res12.save.unlockedCosmetics).toEqual(expect.arrayContaining(['cosmetic:sprout_leaf', 'eye:cozy_dots']));
+      expect(cos12).toEqual(['cosmetic:clover_leaf_collar', 'cosmetic:prickle_quill_scarf', 'eye:cozy_dots']);
+      expect(res12.save.unlockedCosmetics).toEqual(
+        expect.arrayContaining(['cosmetic:clover_leaf_collar', 'cosmetic:prickle_quill_scarf', 'eye:cozy_dots'])
+      );
 
       // Replaying 1-2 does not re-unlock already earned cosmetics
       const replay12 = applyLevelResult(res12.save, getLevel('1-2'), 3, 20);
@@ -178,9 +200,9 @@ describe('Wardrobe Asset Distribution & Batched Adventure Unlock Screens', () =>
     it('gates locked cosmetics in StyleStoreModal with clear unlock hints and restricts Surprise Me! to unlocked items', () => {
       const view = render(wrap(<StyleStoreModal visible onClose={() => {}} initialCharacter="orange_tabby" />));
 
-      // Header shows unlock progress (10/68 starter items)
+      // Header shows unlock progress (10/76 starter items)
       expect(view.getByTestId('style-store-unlock-count')).toBeTruthy();
-      expect(view.getByText('10/68')).toBeTruthy();
+      expect(view.getByText('10/76')).toBeTruthy();
 
       // Locked Royal Crown displays lock badge and cannot be equipped
       expect(view.getByTestId('style-store-locked-royal_crown')).toBeTruthy();
@@ -361,6 +383,122 @@ describe('Wardrobe Asset Distribution & Batched Adventure Unlock Screens', () =>
 
       fireEvent.press(view.getByTestId('wardrobe-unlock-continue'));
       expect(onClose).toHaveBeenCalledTimes(1);
+      view.unmount();
+    });
+  });
+
+  describe('4. Playtest Cosmetic Regressions (Sprout Leaf swatches, Tangerine unequip, Cozy Dots preview, NEW badges)', () => {
+    it('deduplicates Sprout Leaf and every cosmetic swatch so no item shows two identical color swatches', () => {
+      const sprout = COSMETICS_BY_ID.sprout_leaf;
+      const sproutOpts = getCosmeticSwatchOptions(sprout);
+      expect(sproutOpts.length).toBe(4);
+      const primaryColors = sproutOpts.map(o => o.colors.primary.toLowerCase());
+      expect(new Set(primaryColors).size).toBe(sproutOpts.length);
+
+      // Every cosmetic in the entire 58-item catalog has zero duplicate colorways
+      for (const item of COSMETICS) {
+        const opts = getCosmeticSwatchOptions(item);
+        const sigs = opts.map(
+          o => `${o.colors.primary}|${o.colors.secondary}|${o.colors.accent}`.toLowerCase()
+        );
+        expect(new Set(sigs).size).toBe(opts.length);
+      }
+    });
+
+    it('restores previously worn Sprout Leaf (with swatch) when trying on & unequipping Perched Tangerine in WardrobeUnlockView', () => {
+      WardrobeStorage.unlockAssets(['cosmetic:sprout_leaf', 'cosmetic:perched_tangerine']);
+      WardrobeStorage.equip('Orange Tabby', 'hat', 'sprout_leaf', 'autumn_maple');
+      expect(WardrobeStorage.get('Orange Tabby').hat).toBe('sprout_leaf');
+      expect(WardrobeStorage.get('Orange Tabby').swatches?.hat).toBe('autumn_maple');
+
+      const view = render(
+        wrap(
+          <WardrobeUnlockView
+            assetKeys={['cosmetic:perched_tangerine']}
+            character="Orange Tabby"
+          />
+        )
+      );
+
+      // Try on Perched Tangerine -> replaces hat temporarily
+      fireEvent.press(view.getByTestId('wardrobe-unlock-card-perched_tangerine'));
+      expect(WardrobeStorage.get('Orange Tabby').hat).toBe('perched_tangerine');
+
+      // Tap Perched Tangerine again to unequip -> restores Sprout Leaf & its Autumn Spice swatch!
+      fireEvent.press(view.getByTestId('wardrobe-unlock-card-perched_tangerine'));
+      const restored = WardrobeStorage.get('Orange Tabby');
+      expect(restored.hat).toBe('sprout_leaf');
+      expect(restored.swatches?.hat).toBe('autumn_maple');
+      expect(view.getByText(/Restored Sprout Leaf/)).toBeTruthy();
+
+      view.unmount();
+    });
+
+    it('shows Cozy Dots immediately in WardrobeUnlockView without forcing closed smiling victory eyes', () => {
+      WardrobeStorage.unlockAssets(['eye:cozy_dots']);
+      const view = render(
+        wrap(
+          <WardrobeUnlockView
+            assetKeys={['eye:cozy_dots']}
+            character="Orange Tabby"
+          />
+        )
+      );
+
+      fireEvent.press(view.getByTestId('wardrobe-unlock-card-cozy_dots'));
+      expect(WardrobeStorage.get('Orange Tabby').eyeStyle).toBe('cozy_dots');
+      expect(view.getByText(/Cozy Dots eyes equipped/)).toBeTruthy();
+      view.unmount();
+    });
+
+    it('shows a Pick-1 choice header for 1-1 same-slot pairs instead of Equip All', () => {
+      WardrobeStorage.unlockAssets(['cosmetic:bunny_ears_headband', 'cosmetic:sleepy_nightcap']);
+      const view = render(
+        wrap(
+          <WardrobeUnlockView
+            assetKeys={['cosmetic:bunny_ears_headband', 'cosmetic:sleepy_nightcap']}
+            character="Orange Tabby"
+          />
+        )
+      );
+
+      expect(view.queryByTestId('wardrobe-unlock-equip-all')).toBeNull();
+      expect(view.getByTestId('wardrobe-unlock-same-slot-badge')).toBeTruthy();
+
+      fireEvent.press(view.getByTestId('wardrobe-unlock-card-bunny_ears_headband'));
+      expect(WardrobeStorage.get('Orange Tabby').hat).toBe('bunny_ears_headband');
+
+      fireEvent.press(view.getByTestId('wardrobe-unlock-card-sleepy_nightcap'));
+      expect(WardrobeStorage.get('Orange Tabby').hat).toBe('sleepy_nightcap');
+
+      view.unmount();
+    });
+
+    it('tracks newly unlocked items with NEW badges in StyleStoreModal and clears NEW upon equip', () => {
+      // Starter items never show NEW
+      expect(WardrobeStorage.getUnseenAssets().size).toBe(0);
+
+      // Unlocking a non-starter cosmetic marks it NEW
+      WardrobeStorage.unlockAssets(['cosmetic:bunny_ears_headband']);
+      expect(WardrobeStorage.isAssetNew('cosmetic:bunny_ears_headband')).toBe(true);
+
+      const view = render(
+        wrap(<StyleStoreModal visible onClose={() => {}} initialCharacter="orange_tabby" />)
+      );
+
+      // Hierarchy groups + NEW header/tab/card indicators render cleanly
+      expect(view.getByTestId('style-store-group-outfit')).toBeTruthy();
+      expect(view.getByTestId('style-store-group-style')).toBeTruthy();
+      expect(view.getByTestId('style-store-new-banner')).toBeTruthy();
+      expect(view.getByTestId('style-store-tab-new-hat')).toBeTruthy();
+      expect(view.getByTestId('style-store-new-bunny_ears_headband')).toBeTruthy();
+
+      // Equipping clears the NEW badge!
+      fireEvent.press(view.getByTestId('style-store-item-bunny_ears_headband'));
+      expect(WardrobeStorage.isAssetNew('cosmetic:bunny_ears_headband')).toBe(false);
+      expect(view.queryByTestId('style-store-new-bunny_ears_headband')).toBeNull();
+      expect(view.queryByTestId('style-store-new-banner')).toBeNull();
+
       view.unmount();
     });
   });

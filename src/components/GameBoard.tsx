@@ -234,7 +234,13 @@ const GameBoard: React.FC<GameBoardProps> = ({
   // Pending 80 ms Set-confirmation timer handle so a rapid 4th tap flushes cleanly instead of colliding
   const pendingConfirmRef = useRef<{ timer: ReturnType<typeof setTimeout>; cards: CardType[] } | null>(null);
   const invalidDeselectTimersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const invalidTrioIdsRef = useRef<Set<string> | null>(null);
   const rewardTimersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
+
+  // Synchronous mirror refs so rapid sequential / two-thumb taps within the same React batch
+  // never read stale closure state and overwrite/drop earlier taps.
+  const selectedCardsRef = useRef<CardType[]>(selectedCards);
+  const matchedCardIdsRef = useRef<string[]>(matchedCardIds);
 
   // Use ref for hints to avoid stale closure issues
   const hintsRef = useRef(playerStats.hints);
@@ -249,6 +255,32 @@ const GameBoard: React.FC<GameBoardProps> = ({
 
   // Reward reveal state - managed internally, supports multiple concurrent matches
   const [revealingRewards, setRevealingRewards] = useState<(CardReward & { matchId: number })[]>([]);
+  const revealingRewardsRef = useRef<(CardReward & { matchId: number })[]>(revealingRewards);
+
+  const setSelectedCardsSync = useCallback((updater: CardType[] | ((prev: CardType[]) => CardType[])) => {
+    const next = typeof updater === 'function' ? updater(selectedCardsRef.current) : updater;
+    selectedCardsRef.current = next;
+    setSelectedCards(next);
+  }, []);
+
+  const setMatchedCardIdsSync = useCallback((updater: string[] | ((prev: string[]) => string[])) => {
+    const next = typeof updater === 'function' ? updater(matchedCardIdsRef.current) : updater;
+    matchedCardIdsRef.current = next;
+    setMatchedCardIds(next);
+  }, []);
+
+  const setRevealingRewardsSync = useCallback(
+    (
+      updater:
+        | (CardReward & { matchId: number })[]
+        | ((prev: (CardReward & { matchId: number })[]) => (CardReward & { matchId: number })[])
+    ) => {
+      const next = typeof updater === 'function' ? updater(revealingRewardsRef.current) : updater;
+      revealingRewardsRef.current = next;
+      setRevealingRewards(next);
+    },
+    []
+  );
 
   const rewardsByCardId = new Map<string, CardReward>();
   revealingRewards.forEach(reward => {
@@ -277,18 +309,22 @@ const GameBoard: React.FC<GameBoardProps> = ({
     seenCardIdsRef.current = new Set(cards.map(c => c.id));
   }, [cards]);
 
-  // When the board changes, clear matched state and hints, but preserve valid selections
+  // When the board changes, prune departed matched/selected card IDs while preserving active selections
   useEffect(() => {
     const cardIds = new Set(cards.map(c => c.id));
     if (pendingConfirmRef.current && !pendingConfirmRef.current.cards.every(c => cardIds.has(c.id))) {
       clearTimeout(pendingConfirmRef.current.timer);
       pendingConfirmRef.current = null;
     }
-    setSelectedCards(prev => {
+    setSelectedCardsSync(prev => {
       const next = prev.filter(c => cardIds.has(c.id));
       return next.length === prev.length ? prev : next;
     });
-    setMatchedCardIds([]); // Always clear - matched cards get replaced
+    setMatchedCardIdsSync(prev => {
+      if (prev.length === 0) return prev;
+      const next = prev.filter(id => cardIds.has(id));
+      return next.length === prev.length ? prev : next;
+    });
     if (graceCardId && !cardIds.has(graceCardId)) {
       setGraceCardId(null);
     }
@@ -349,18 +385,18 @@ const GameBoard: React.FC<GameBoardProps> = ({
     };
 
     // Mark this card as matched and show its reward
-    setMatchedCardIds(prev => [...prev, card.id]);
-    setRevealingRewards(prev => [...prev, burnReward]);
+    setMatchedCardIdsSync(prev => [...prev, card.id]);
+    setRevealingRewardsSync(prev => [...prev, burnReward]);
 
     // Notify parent immediately (non-blocking) so card gets replaced and fire can spread
     onCardBurnRef.current?.(card);
 
     // Clear this card's reward after 1.5s (independent of other cards)
     const burnRewardTimer = setTimeout(() => {
-      setRevealingRewards(prev => prev.filter(r => r.matchId !== burnMatchId));
+      setRevealingRewardsSync(prev => prev.filter(r => r.matchId !== burnMatchId));
     }, REWARD_REVEAL_MS);
     rewardTimersRef.current.push(burnRewardTimer);
-  }, []);
+  }, [setMatchedCardIdsSync, setRevealingRewardsSync]);
 
   // Find a hint (a valid set on the board)
   // Excludes dud cards and face-down cards from hint calculation
@@ -438,8 +474,8 @@ const GameBoard: React.FC<GameBoardProps> = ({
         triggerHaptic('warning');
         playSound('graceUsed');
         const removedIds = trio.filter(c => !isCardSticky(c)).map(c => c.id);
-        setMatchedCardIds(prev => [...prev, ...removedIds]);
-        setSelectedCards(prev => prev.filter(c => !trioIds.has(c.id)));
+        setMatchedCardIdsSync(prev => [...prev, ...removedIds]);
+        setSelectedCardsSync(prev => prev.filter(c => !trioIds.has(c.id)));
         onGraceSave(trio);
         return new Set(removedIds);
       }
@@ -475,9 +511,9 @@ const GameBoard: React.FC<GameBoardProps> = ({
 
       // Sticky cards (health > 1 or stay) remain on the board instead of prematurely animating out
       const removedIds = affectedCards.filter(c => !isCardSticky(c)).map(c => c.id);
-      setMatchedCardIds(prev => [...prev, ...removedIds]);
-      setSelectedCards(prev => prev.filter(c => !trioIds.has(c.id)));
-      setRevealingRewards(prev => [...prev, ...rewards.map(r => ({ ...r, matchId }))]);
+      setMatchedCardIdsSync(prev => [...prev, ...removedIds]);
+      setSelectedCardsSync(prev => prev.filter(c => !trioIds.has(c.id)));
+      setRevealingRewardsSync(prev => [...prev, ...rewards.map(r => ({ ...r, matchId }))]);
 
       // Tell the parent straight away, so the score counts even if the timer runs out mid-animation.
       // Strictly cosmetic `tutorialGlowCardIds` are deliberately excluded so onboarding never marks `hinted: true`.
@@ -492,7 +528,7 @@ const GameBoard: React.FC<GameBoardProps> = ({
       onMatch(affectedCards, rewards, weaponEffects, { hinted });
 
       const rewardTimer = setTimeout(() => {
-        setRevealingRewards(prev => prev.filter(r => r.matchId !== matchId));
+        setRevealingRewardsSync(prev => prev.filter(r => r.matchId !== matchId));
       }, REWARD_REVEAL_MS);
       rewardTimersRef.current.push(rewardTimer);
       return new Set(removedIds);
@@ -500,13 +536,17 @@ const GameBoard: React.FC<GameBoardProps> = ({
 
     // Shown on the three cards that were wrong, not on the whole board
     markMissed(trio.map(c => c.id));
+    invalidTrioIdsRef.current = trioIds;
     triggerHaptic('error');
     playSound('matchInvalid');
 
     onInvalidSelection(trio);
 
     const deselectTimer = setTimeout(() => {
-      setSelectedCards(prev => prev.filter(c => !trioIds.has(c.id)));
+      if (invalidTrioIdsRef.current === trioIds) {
+        invalidTrioIdsRef.current = null;
+      }
+      setSelectedCardsSync(prev => prev.filter(c => !trioIds.has(c.id)));
     }, 380);
     invalidDeselectTimersRef.current.push(deselectTimer);
     return new Set();
@@ -519,12 +559,13 @@ const GameBoard: React.FC<GameBoardProps> = ({
     const isUnselectable = !isCardSelectable(card, allowLockedCurseMatch);
     if (!isPlayerTurn || (isUnselectable && !allowSelectClogged)) return;
 
-    // Don't allow clicking on cards that are currently being revealed as rewards
-    if (revealingRewards.some(r => r.cardId === card.id)) return;
+    // Don't allow clicking cards that were just matched or are currently revealing rewards
+    if (matchedCardIdsRef.current.includes(card.id)) return;
+    if (revealingRewardsRef.current.some(r => r.cardId === card.id)) return;
 
     markBoardInteraction();
 
-    // Fast tap while a 3-card Set is awaiting its 80 ms confirmMs peak:
+    // Fast tap while a 3-card match is awaiting its 80 ms confirmMs peak:
     if (pendingConfirmRef.current) {
       const pending = pendingConfirmRef.current;
       clearTimeout(pending.timer);
@@ -532,40 +573,57 @@ const GameBoard: React.FC<GameBoardProps> = ({
 
       // Tapping one of the 3 pending cards cancels confirmation and deselects it cleanly
       if (pending.cards.some(c => c.id === card.id)) {
-        setSelectedCards(pending.cards.filter(c => c.id !== card.id));
+        setSelectedCardsSync(pending.cards.filter(c => c.id !== card.id));
         playSelect(0);
         return;
       }
 
-      // Tapping a 4th card immediately commits the pending 3-card Set and starts the next Set on card 4!
+      // Tapping a 4th card immediately commits the pending 3-card match and starts the next match on card 4!
       const consumedIds = commitThreeCards(pending.cards);
       if (consumedIds.has(card.id)) {
-        setSelectedCards([]);
+        setSelectedCardsSync([]);
         return;
       }
       playSelect(1);
-      setSelectedCards([card]);
+      setSelectedCardsSync([card]);
       return;
     }
 
-    // If card is already selected, deselect it (finger-down haptic already fired in Card.onPressIn )
-    if (selectedCards.some(c => c.id === card.id)) {
-      setSelectedCards(selectedCards.filter(c => c.id !== card.id));
+    // Fast tap during a lingering invalid trio's 380 ms shake: clear the wrong trio immediately and start fresh!
+    if (invalidTrioIdsRef.current) {
+      invalidTrioIdsRef.current = null;
+      invalidDeselectTimersRef.current.forEach(clearTimeout);
+      invalidDeselectTimersRef.current = [];
+      if (missTimerRef.current) {
+        clearTimeout(missTimerRef.current);
+        missTimerRef.current = null;
+      }
+      setMissedCardIds([]);
+      playSelect(1);
+      setSelectedCardsSync([card]);
+      return;
+    }
+
+    const currentSelected = selectedCardsRef.current;
+
+    // If card is already selected, deselect it (finger-down haptic already fired in Card.onPressIn)
+    if (currentSelected.some(c => c.id === card.id)) {
+      setSelectedCardsSync(currentSelected.filter(c => c.id !== card.id));
       playSelect(0);
       return;
     }
 
-    playSelect(Math.min(3, selectedCards.length + 1));
+    playSelect(Math.min(3, currentSelected.length + 1));
 
     // If already have 3 cards selected (e.g. clogged cards held for Sacrifice), replace the first one
     let newSelectedCards: CardType[];
-    if (selectedCards.length === 3) {
-      newSelectedCards = [...selectedCards.slice(1), card];
+    if (currentSelected.length === 3) {
+      newSelectedCards = [...currentSelected.slice(1), card];
     } else {
-      newSelectedCards = [...selectedCards, card];
+      newSelectedCards = [...currentSelected, card];
     }
 
-    setSelectedCards(newSelectedCards);
+    setSelectedCardsSync(newSelectedCards);
 
     // If any selected card is clogged (not normally selectable), keep them selected for tactical Sacrifice instead of auto-judging
     if (newSelectedCards.some(c => !isCardSelectable(c, allowLockedCurseMatch))) return;
@@ -596,15 +654,16 @@ const GameBoard: React.FC<GameBoardProps> = ({
     if (card) handleCardClickRef.current(card);
   }, [triggerCardSlot]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Backspace clears the current pick (and cancels a not-yet-confirmed 3-card Set)
+  // Backspace clears the current pick (and cancels a not-yet-confirmed 3-card match)
   useEffect(() => {
     if (!triggerClearSelection) return;
     if (pendingConfirmRef.current) {
       clearTimeout(pendingConfirmRef.current.timer);
       pendingConfirmRef.current = null;
     }
-    setSelectedCards(prev => (prev.length === 0 ? prev : []));
-  }, [triggerClearSelection]);
+    invalidTrioIdsRef.current = null;
+    setSelectedCardsSync(prev => (prev.length === 0 ? prev : []));
+  }, [triggerClearSelection, setSelectedCardsSync]);
 
   // Auto-player - automatically finds and selects valid SETs (for testing/review)
   useAutoPlayer({

@@ -172,23 +172,23 @@ const describeRuleSource = (
     trigger.on === 'firstSetOfWave'
       ? 'wave opener'
       : trigger.on === 'everyNthSet'
-        ? `every ${ordinal(trigger.n)} Set`
+        ? `every ${ordinal(trigger.n)} match`
         : trigger.on === 'setsWithin'
-          ? `${trigger.count} fast Sets`
+          ? `${trigger.count} fast matches`
           : trigger.on === 'echoSet'
-            ? 'Echo Set bonus'
+            ? 'Echo Match bonus'
             : trigger.on === 'rainbow'
-              ? 'Rainbow Set bonus'
+              ? 'Rainbow Match bonus'
               : trigger.on === 'bonusCardMatched'
                 ? 'bonus card matched'
                 : trigger.on === 'markedMatched'
                   ? 'marked card matched'
                   : trigger.on === 'parry'
-                    ? 'Set-Parry counter'
+                    ? 'Parry counter'
                     : trigger.on === 'trapDefused'
                       ? 'trap defused'
                       : trigger.on === 'graceUsed'
-                        ? 'Grace Set bonus'
+                        ? 'Grace match bonus'
                         : trigger.on === 'trick'
                           ? cleanCallout || 'trick payout'
                           : trigger.on === 'grudgeRelease'
@@ -211,7 +211,7 @@ const describeRuleSource = (
                                             ? 'Fang Chain strike'
                                             : trigger.on === 'onBeat'
                                               ? 'On-Beat Harmony'
-                                              : cleanCallout || 'Set trigger';
+                                              : cleanCallout || 'Match trigger';
   const causedByEvoId = base.startsWith('evo:') ? base.slice(4) : currentEvoInChain(d);
   return {
     label,
@@ -1758,7 +1758,8 @@ const runEffect = (
           ...(d.fightScaling ?? {}),
           onceGuards: { ...(d.fightScaling?.onceGuards ?? {}) },
         });
-        if (d.maxHearts !== null && (!e.maxHeartOnce || !fs.onceGuards![guardKey])) {
+        const lockedOneHp = (mods(d).passiveTuning?.['glass.lockOneHp'] ?? 0) > 0;
+        if (d.maxHearts !== null && !lockedOneHp && (!e.maxHeartOnce || !fs.onceGuards![guardKey])) {
           d.maxHearts += 1;
           bumpSynergy(d, 'max_hearts', 1);
           if (e.maxHeartOnce) fs.onceGuards![guardKey] = true;
@@ -1836,7 +1837,9 @@ const runEffect = (
       emit(d, 'charged', d.nextSetMultiplier);
       return { didWork: true, foldedBase: 0 };
     case 'emptyHeart': {
-      if (d.maxHearts === null) return { didWork: false, foldedBase: 0 };
+      if (d.maxHearts === null || (mods(d).passiveTuning?.['glass.lockOneHp'] ?? 0) > 0) {
+        return { didWork: false, foldedBase: 0 };
+      }
       const capKey = `${ruleKey ?? 'emptyHeart'}:maxHearts`;
       const prevGains = d.ruleState[capKey]?.fightFirings ?? 0;
       if (e.maxPerFight !== undefined && prevGains >= e.maxPerFight) return { didWork: false, foldedBase: 0 };

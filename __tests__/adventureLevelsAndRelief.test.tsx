@@ -356,30 +356,32 @@ describe('[GP-18] Softened Star Gates, Friendly Tailwind, Hidden Purse, Retreat 
     expect(winRes.save.tailwindActive).toBe(false);
   });
 
-  it('banks pre-1-8 defeat coins into hiddenPurse (5-10c) and bursts them open when 1-8 unlocks coins', () => {
+  it('banks pre-1-3 defeat coins into hiddenPurse (5-10c) and bursts them open when 1-3 unlocks coins & Workshop', () => {
     expect(computeHiddenPurseDeposit(0, 1)).toBe(5);
     expect(computeHiddenPurseDeposit(10, 0)).toBe(10);
 
-    let save = { ...createSaveBefore('1-5'), coinsUnlocked: false };
+    let save = createSaveBefore('1-3');
     expect(save.coinsUnlocked).toBe(false);
+    expect(save.workshopUnlocked).toBe(false);
 
-    const run1 = { ...createRun(getLevel('1-5'), save, { seed: 1 }), matches: 4, foeHp: 20, foeMaxHp: 40 };
-    const loss1 = applyLevelResult(save, getLevel('1-5'), 0, 0, run1);
+    const run1 = { ...createRun(getLevel('1-3'), save, { seed: 1 }), matches: 4, foeHp: 20, foeMaxHp: 40 };
+    const loss1 = applyLevelResult(save, getLevel('1-3'), 0, 0, run1);
     expect(loss1.hiddenPurseDeposited).toBeGreaterThanOrEqual(5);
     expect(loss1.hiddenPurseDeposited).toBeLessThanOrEqual(10);
     save = loss1.save;
 
-    const run2 = { ...createRun(getLevel('1-5'), save, { seed: 2 }), matches: 8, foeHp: 4, foeMaxHp: 40 };
-    const loss2 = applyLevelResult(save, getLevel('1-5'), 0, 0, run2);
+    const run2 = { ...createRun(getLevel('1-3'), save, { seed: 2 }), matches: 8, foeHp: 4, foeMaxHp: 40 };
+    const loss2 = applyLevelResult(save, getLevel('1-3'), 0, 0, run2);
     expect(loss2.hiddenPurseDeposited).toBeGreaterThanOrEqual(5);
     save = loss2.save;
     const banked = save.hiddenPurse ?? 0;
     expect(banked).toBeGreaterThanOrEqual(10);
 
-    // Clearing 1-8 unlocks coins and bursts the hidden purse directly into save.coins!
+    // Clearing 1-3 unlocks Coins AND Workshop, bursting the hidden purse directly into save.coins!
     const coinsBefore = save.coins;
-    const unlockRes = applyLevelResult(save, getLevel('1-8'), 1, 20);
+    const unlockRes = applyLevelResult(save, getLevel('1-3'), 1, 20);
     expect(unlockRes.save.coinsUnlocked).toBe(true);
+    expect(unlockRes.save.workshopUnlocked).toBe(true);
     expect(unlockRes.hiddenPurseBurst).toBe(banked);
     expect(unlockRes.save.hiddenPurse).toBe(0);
     expect(unlockRes.save.coins).toBeGreaterThanOrEqual(coinsBefore + 20 + banked);

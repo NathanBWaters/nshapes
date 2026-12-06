@@ -62,6 +62,8 @@ export interface BattleReplayStageProps {
   weapons: Weapon[];
   weaponEvolutions?: RunState['weaponEvolutions'];
   boardCards: readonly CardType[];
+  /** Board slot indices belonging to the highlighted match so they visually glow/select on the real board. */
+  selectedSlots?: readonly number[];
   ignition?: SetIgnition | null;
   previewRun?: RunState;
   clockText?: string | null;
@@ -93,6 +95,7 @@ const BattleReplayStage: React.FC<BattleReplayStageProps> = ({
   weapons,
   weaponEvolutions,
   boardCards,
+  selectedSlots,
   ignition,
   previewRun,
   clockText,
@@ -151,7 +154,9 @@ const BattleReplayStage: React.FC<BattleReplayStageProps> = ({
   });
 
   const biome = getBiome(biomeId ?? 'meadow');
-  const cards = boardCards.slice(0, 12);
+  const cards = boardCards.slice(0, 15);
+  const rowCount = Math.max(2, Math.min(5, Math.ceil(cards.length / 3)));
+  const selectedSlotSet = selectedSlots && selectedSlots.length > 0 ? new Set(selectedSlots) : null;
   const liveEvos = weaponEvolutions ? buildAllLiveEvolutions(weaponEvolutions) : [];
   const avatarSize = compact ? 36 : 38;
   const isKo = foeHpAfter <= 0;
@@ -270,17 +275,21 @@ const BattleReplayStage: React.FC<BattleReplayStageProps> = ({
         )}
       </View>
 
-      {/* Authentic 12-Card Board */}
+      {/* Authentic Game Board reusing the exact real Card components */}
       <View
         ref={anchors.ref('board')}
         collapsable={false}
         style={[st.board, compact && st.boardCompact]}
       >
-        {[0, 1, 2, 3].map(row => (
+        {Array.from({ length: rowCount }, (_, row) => (
           <View key={row} style={[st.boardRow, compact && st.boardRowCompact]}>
             {[0, 1, 2].map(col => {
               const idx = row * 3 + col;
-              const card = cards[idx];
+              const rawCard = cards[idx];
+              const card =
+                rawCard && selectedSlotSet?.has(idx) && !rawCard.selected
+                  ? { ...rawCard, selected: true }
+                  : rawCard;
               return (
                 <View
                   key={idx}

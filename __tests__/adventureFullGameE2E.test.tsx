@@ -67,6 +67,10 @@ jest.mock('@/audio', () => {
   return { sfx: () => undefined, music: band, band, setMusicEnabled: () => undefined, setSfxOverride: () => undefined };
 });
 
+jest.mock('@/hooks/useGuardedFrameCallback', () => ({
+  useGuardedFrameCallback: () => ({ setActive: () => undefined, isActive: false, callbackId: -1 }),
+}));
+
 jest.mock('@/components/fighters', () => {
   const ReactActual = require('react');
   const { View } = require('react-native');
@@ -275,7 +279,8 @@ function tapSet(set: Slot[]) {
   advanceMs(600);
 }
 
-const atResults = (screen: Screen) => !!screen.queryByTestId('results-map');
+const atResults = (screen: Screen) =>
+  Boolean(screen.queryByTestId('results-map') || screen.queryByTestId('results-next') || screen.queryByTestId('results-retry'));
 
 /** Step through lesson pages and "Is this a Set?" checks, answering correctly. Returns the text seen. */
 function completeLessons(screen: Screen, attrs: AttributeName[]): string[] {
@@ -336,7 +341,7 @@ function readLiveAttributes(screen: Screen, fallback: AttributeName[]): Attribut
     const cellTraits = ALL_TRAITS.filter(a => Boolean(screen.queryByTestId(`coach-trait-${a}`)));
     if (cellTraits.length > 0) {
       active = cellTraits;
-    } else if (label.startsWith('set rule for ')) {
+    } else if (label.startsWith('match rule for ') || label.startsWith('set rule for ')) {
       const parsed = ALL_TRAITS.filter(a => label.includes(TRAIT_LABEL_TOKEN[a]));
       if (parsed.length > 0) active = parsed;
     }
@@ -422,7 +427,7 @@ function playFight(screen: Screen, attrs: AttributeName[], opts: { maxSteps?: nu
   if (!atResults(screen) && screen.queryByTestId('defeat-breakdown')) {
     fireEvent.press(screen.getByTestId('defeat-breakdown'));
   }
-  expect(screen.getByTestId('results-map')).toBeTruthy();
+  expect(atResults(screen)).toBe(true);
   return log;
 }
 
@@ -502,7 +507,7 @@ describe('Adventure Mode full-game E2E', () => {
     jest.useRealTimers();
   });
 
-  it('drives a fresh player through all of World 1: immediate Blast Powder, gentle 2-trait flow, skill tree, delayed Coins/Workshop, Time Bombs, Boss recipe & Bounties', () => {
+  it('drives a fresh player through all of World 1: immediate Blast Powder + Piñata, gentle 2-trait flow, post-1-3 Map/Camp/Coins/Workshop, 1-4 & 1-6 Rescue Keys, Time Bombs, Boss recipe & Bounties', () => {
     const screen = render(wrap(<AdventureMode onExit={() => {}} />));
     const world1 = MAIN_LEVELS.filter(l => l.biome === 'meadow');
     const first = world1[0];
@@ -541,16 +546,33 @@ describe('Adventure Mode full-game E2E', () => {
     // Won weapons go straight into the free charm slots
     expect(equippedCharms(save)).toEqual(firstWeapons);
     expect(save.fighterLevels).toEqual({});
+    expect(save.coinsUnlocked).toBe(false);
+    expect(save.workshopUnlocked).toBe(false);
 
-    // ── Camp: the skill tree spends the first stars ──────────────────────
-    backToMap(screen);
+    // ── Levels 1-2 & 1-3: flow straight via Next before Map & Camp unlock after 1-3 ──
+    for (const early of world1.slice(1, 3)) {
+      fireEvent.press(screen.getByTestId('results-next'));
+      save = loadAdventureSave();
+      expect(screen.getByTestId('preview-bringing')).toBeTruthy();
+      expect(screen.queryByTestId('preview-charm-slots')).toBeNull();
+      expect(screen.getByTestId('preview-lesson')).toBeTruthy();
+      const { lessons } = playOpenPreview(screen, early, { stayOnResults: true });
+      expect(lessons.every(txt => /Weapon Belt/i.test(txt))).toBe(true);
+    }
+
+    // Beating 1-3 unlocks Adventure Map, Camp, Coins, and the Workshop!
+    save = loadAdventureSave();
+    expect(save.coinsUnlocked).toBe(true);
+    expect(save.workshopUnlocked).toBe(true);
+    fireEvent.press(screen.getByTestId('results-next'));
     expect(screen.getByTestId('map-dock-camp').props.accessibilityState?.disabled).toBe(false);
+
+    // ── Camp: spend earned stars on the skill tree & test Workshop tuning refund ──
     fireEvent.press(screen.getByTestId('map-dock-camp'));
-    // Camp opens on its menu: the Workshop and the Bounties are still locked, the History has the first battle
-    expect(screen.getByTestId('camp-tab-workshop').props.accessibilityState?.disabled).toBe(true);
+    expect(screen.getByTestId('camp-tab-workshop').props.accessibilityState?.disabled).toBe(false);
     expect(screen.getByTestId('camp-tab-bounties').props.accessibilityState?.disabled).toBe(true);
     openCampSection(screen, 'history');
-    expect(screen.getAllByTestId('history-battle')).toHaveLength(1);
+    expect(screen.getAllByTestId('history-battle').length).toBeGreaterThanOrEqual(3);
     fireEvent.press(screen.getByLabelText('Back to camp'));
     const tabby = getFighter(save.selectedFighter);
     openCampSection(screen, 'fighters');
@@ -563,13 +585,24 @@ describe('Adventure Mode full-game E2E', () => {
     save = loadAdventureSave();
     expect(save.skillNodes[tabby.name]).toEqual([root.id]);
     expect(availableStars(save, tabby.name)).toBe(starsBefore - root.cost);
-    expect(totalStarsEarned(save)).toBe(save.stars[first.id]);
+    expect(totalStarsEarned(save)).toBe(
+      (save.stars['1-1'] ?? 0) + (save.stars['1-2'] ?? 0) + (save.stars['1-3'] ?? 0)
+    );
     fireEvent.press(screen.getByTestId('skill-tree-back'));
+    fireEvent.press(screen.getByLabelText('Back to camp'));
+    if (loadAdventureSave().coins >= 80) {
+      openCampSection(screen, 'workshop');
+      const coins = loadAdventureSave().coins;
+      fireEvent.press(screen.getAllByTestId(new RegExp(`^camp-tune-${save.armory[0]}-`))[0]);
+      expect(loadAdventureSave().coins).toBeLessThan(coins);
+      fireEvent.press(screen.getByTestId(`camp-refund-weapon-${save.armory[0]}`));
+      expect(loadAdventureSave().coins).toBe(coins);
+    }
     leaveCamp(screen);
 
-    // ── The rest of World 1 ──────────────────────────────────────────────
+    // ── The rest of World 1 (1-4 through 1-10) ──────────────────────────
     let sawBombs = false;
-    for (const level of world1.slice(1)) {
+    for (const level of world1.slice(3)) {
       fireEvent.press(screen.getByTestId(`map-node-${level.id}`));
       save = loadAdventureSave();
       // Preview: while player has <=3 weapons (no swap choices yet), calm auto-equipped weapons strip;
@@ -628,7 +661,7 @@ describe('Adventure Mode full-game E2E', () => {
         backToMap(screen);
       }
 
-      // Angry Birds 2 walk-over: clearing 1-4 walks onto Golden Rescue Key key-1! ([GP-14])
+      // Angry Birds 2 walk-over: clearing 1-4 walks onto Golden Rescue Key key-1, and 1-6 walks onto key-2! ([GP-14])
       if (level.id === '1-4') {
         advanceMs(650);
         expect(screen.getByTestId('friend-rescue-modal')).toBeTruthy();
@@ -638,6 +671,15 @@ describe('Adventure Mode full-game E2E', () => {
         fireEvent.press(screen.getByTestId('rescue-keep-fighter'));
         expect(loadAdventureSave().unlockedFighters).toContain('Sly Fox');
         expect(loadAdventureSave().claimedMapKeys['key-1']).toBe('Sly Fox');
+      } else if (level.id === '1-6') {
+        advanceMs(650);
+        expect(screen.getByTestId('friend-rescue-modal')).toBeTruthy();
+        fireEvent.press(screen.getByTestId('rescue-option-Emperor Penguin'));
+        fireEvent.press(screen.getByTestId('rescue-confirm-btn'));
+        advanceMs(800);
+        fireEvent.press(screen.getByTestId('rescue-keep-fighter'));
+        expect(loadAdventureSave().unlockedFighters).toContain('Emperor Penguin');
+        expect(loadAdventureSave().claimedMapKeys['key-2']).toBe('Emperor Penguin');
       }
     }
 
@@ -873,6 +915,8 @@ describe('Adventure Mode full-game E2E', () => {
     expect('activeArcana' in migrated).toBe(false);
 
     fireEvent.press(screen.getByTestId(`map-node-${MAIN_LEVELS[3].id}`));
-    expect(screen.getByTestId('preview-bringing')).toBeTruthy();
+    // Clearing 1-1..1-3 yields 4 weapons (> 3 slots), so LevelPreview opens directly to the Weapon Belt slots
+    expect(screen.getByTestId('preview-charm-slots')).toBeTruthy();
+    expect(screen.getByTestId('preview-slot-0').props.accessibilityLabel).toContain('Blast Powder');
   });
 });

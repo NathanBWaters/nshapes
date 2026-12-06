@@ -11,7 +11,8 @@
  *   - Equipped weapons ARE the melody: interlocking stereo call-and-response
  *     riffs styled uniquely per song and escalating from Level 1 → Level 4+.
  *   - 3-stage percussion & groove:
- *       overworld -> Beat 1 deep kick (+ optional light beat 2 & 4 brush snare)
+ *       overworld -> Gentle Beats 2 & 4 bass/pulse (+ optional light brush snare)
+ *                    & very light instrument-aware breathing droplets across 48-bar arcs
  *       intro     -> Beats 1 & 3 tension kicks + subtle sidechain + rising filter
  *       battle    -> Full four-on-the-floor + kick-keyed sidechain pump + A/B lift
  *   - 1-Evo soaring portamento solo & 2-Evo stereo dueling solos (call/answer,
@@ -40,6 +41,8 @@ export interface SynthwaveStepContext {
   slowMo: number;
   heat: ReadonlyMap<string, number>;
   soloWeaponId: string | null;
+  /** Optional remembered equipped weapon IDs for very light overworld menu instrument coloring. */
+  menuWeapons?: readonly string[];
 }
 
 export interface SynthwaveStingContext {
@@ -388,11 +391,12 @@ export class SynthwaveConductor {
 
     // ── 2. Lush Sidechained Synth Pads, Chorus Swell & Boon Shimmer ─────────
     if (layers.pad.enabled && layers.pad.gain > 0 && s16 === 0) {
+      const owBreath = isOverworld ? 0.92 + 0.14 * (0.5 - 0.5 * Math.cos((bar16 / 8) * Math.PI)) : 1;
       const padGain =
         layers.pad.gain *
         songGain *
         scMakeup *
-        (isOverworld ? 1.96 : isIntro ? 1.68 : sectionB ? 1.9 : 1.84);
+        (isOverworld ? 1.66 : isIntro ? 1.68 : sectionB ? 1.9 : 1.84);
       const padDur = sd * 15.6;
       // Preserve rich 9th/11th color tones (index 4) on 5-note voicings while keeping 4 crisp pad voices
       // (chorusInst reinforces root + 5th below so all 5 chord tones bloom cleanly).
@@ -401,7 +405,9 @@ export class SynthwaveConductor {
           ? [voicing[0], voicing[1], voicing[3], voicing[4]]
           : voicing.slice(0, 4);
       const count = tones.length;
-      const padLpHz = isOverworld ? pack.filterHz.overworld : stageFilterHz * (sectionB ? 1.0 : 0.9);
+      const padLpHz = isOverworld
+        ? Math.round(pack.filterHz.overworld * owBreath)
+        : stageFilterHz * (sectionB ? 1.0 : 0.9);
       // Center root (pan = 0) & spread upper chord tones symmetrically (alternating L/R tilt per bar -> |LR| <= 0.15 dB)
       const padPans = [0, -0.48 * barSign, 0.48 * barSign, 0.22 * barSign];
 
@@ -420,7 +426,7 @@ export class SynthwaveConductor {
       }
 
       // Secondary chorus / brass body bloom on chord pillars (reinforcing root + 5th so 5-note chords keep full warmth)
-      const chorusGain = padGain * (isOverworld ? 0.5 : isIntro ? 0.52 : sectionB ? 0.62 : 0.54);
+      const chorusGain = padGain * (isOverworld ? 0.44 : isIntro ? 0.52 : sectionB ? 0.62 : 0.54);
       const pillarSteps =
         isOverworld && voicing.length < 5
           ? [voicing[0] ?? 0]
@@ -502,22 +508,32 @@ export class SynthwaveConductor {
       const bTok = bassPattern[s16];
       if (bTok && bTok !== '.' && bTok !== '-') {
         const len = holdLen(bassPattern, s16);
-        const rawDeg = root + (BASS_STEP[bTok] ?? 0);
-        const deg = bTok === 'R' || bTok === '8' ? rawDeg : conformChordDegree(mode, root, voicing, rawDeg, pack.meta.id);
+        const isOwTurnaround = isOverworld && (bar16 === 7 || bar16 === 15) && s16 === 12;
+        const isOwPhraseTail = isOverworld && bar16 % 4 === 3 && s16 === 12;
+        const rawOffset = isOwPhraseTail
+          ? (bar16 === 3 || bar16 === 11 ? (voicing[1] ?? 2) : (voicing[2] ?? 4))
+          : (BASS_STEP[bTok] ?? 0);
+        const rawDeg = root + rawOffset;
+        const deg =
+          !isOwPhraseTail && (bTok === 'R' || bTok === '8')
+            ? rawDeg
+            : conformChordDegree(mode, root, voicing, rawDeg, pack.meta.id);
         const bassFreq = f(deg, bassOct);
         const bassInst = sectionB ? pack.bassInstB : pack.bassInstA;
         const bassLpHz = isOverworld
-          ? Math.min(720, pack.filterHz.overworld * 0.7)
+          ? Math.min(640, pack.filterHz.overworld * 0.72)
           : isIntro
             ? Math.min(1450, stageFilterHz * 0.82)
             : stageFilterHz * (sectionB ? 1.0 : 0.86);
 
         if (layers.bass.enabled && layers.bass.gain > 0) {
+          const owContour = isOwTurnaround ? 0.76 : isOverworld && s16 === 12 ? 0.88 : 1;
           const bassVol =
             layers.bass.gain *
             songGain *
-            (isOverworld ? 1.38 : scMakeup * (isIntro ? 1.4 : sectionB ? 1.56 : 1.52));
-          playSynthVoice(bassInst, bassFreq, t, sd * len * 0.88, {
+            (isOverworld ? 1.02 * owContour : scMakeup * (isIntro ? 1.4 : sectionB ? 1.56 : 1.52));
+          const durScale = isOwTurnaround ? 0.74 : 0.88;
+          playSynthVoice(bassInst, bassFreq, t, sd * len * durScale, {
             vol: bassVol,
             lpHz: bassLpHz,
             detuneCents: tuningCents,
@@ -531,8 +547,8 @@ export class SynthwaveConductor {
           const subVol =
             layers.subBass.gain *
             songGain *
-            (isOverworld ? 0.58 : isIntro ? 0.62 : sectionB ? 0.74 : 0.7);
-          note('sub', foldFreq(subFreq, foldHz), t, sd * Math.min(len + 0.5, 4), {
+            (isOverworld ? 0.42 : isIntro ? 0.62 : sectionB ? 0.74 : 0.7);
+          note('sub', foldFreq(subFreq, foldHz), t, sd * Math.min(len + 0.5, isOverworld ? 3 : 4), {
             vol: subVol,
             sidechain: isBattle,
             soft: true,
@@ -595,6 +611,30 @@ export class SynthwaveConductor {
         tuningCents,
         stageFilterHz,
         songGain,
+      });
+    }
+
+    // ── 4C. Overworld Light Instrument Droplets (48-bar breathing phrases, zero repetition) ──
+    if (isOverworld && !mix.frozen && soloWeaponId === null) {
+      this.playOverworldLightNotes({
+        pack,
+        mode,
+        key,
+        bar,
+        bar16,
+        s16,
+        t,
+        sd,
+        root,
+        voicing,
+        mix,
+        menuWeapons: ctx.menuWeapons,
+        heat,
+        f,
+        tuningCents,
+        songGain,
+        arpLayerGain: layers.arp.enabled ? layers.arp.gain : 0,
+        weaponLayerGain: layers.weaponRiffs.enabled ? layers.weaponRiffs.gain : 0,
       });
     }
 
@@ -664,7 +704,14 @@ export class SynthwaveConductor {
     }
 
     // ── 7. Weapons ARE the Melody (Stereo Call-and-Response + Lv 1→4+) ──────
-    if (!mix.frozen && !inZeroGAirPocket && (soloWeaponId !== null || (layers.weaponRiffs.enabled && layers.weaponRiffs.gain > 0))) {
+    // In calm overworld menus (unless soloing a weapon in Audio Studio), equipped weapons
+    // speak gently through `playOverworldLightNotes` above instead of repeating dense combat riffs.
+    if (
+      !mix.frozen &&
+      !inZeroGAirPocket &&
+      (!isOverworld || soloWeaponId !== null) &&
+      (soloWeaponId !== null || (layers.weaponRiffs.enabled && layers.weaponRiffs.gain > 0))
+    ) {
       const weaponGainBase = (soloWeaponId !== null ? Math.max(0.85, layers.weaponRiffs.gain) : layers.weaponRiffs.gain) * songGain;
       this.playWeaponMelody({
         pack,
@@ -721,6 +768,62 @@ export class SynthwaveConductor {
 
     // ── 9. Crisp Combat Telemetry Alerts (always readable on top) ───────────
     this.playCombatAlerts({ mix, st, bar, s16, t, sd, root, f, songGain });
+  }
+
+  /**
+   * Softly restore the current bar's pad chord after a main-thread stall skips past `s16 === 0`
+   * so combat or menu harmony never drops out for an entire bar.
+   */
+  playCatchupPad(ctx: SynthwaveStepContext, remainingSteps: number): void {
+    const { pack, step, t, sd, mix, env, slowMo } = ctx;
+    if (remainingSteps <= 2) return;
+    const cfg = getActiveAudioConfig();
+    const songGain = cfg.soundtrack.songOverrides[pack.meta.id]?.gain ?? 1;
+    const layers = cfg.musicLayers.layers;
+    if (songGain <= 0.001 || !layers.pad.enabled || layers.pad.gain <= 0) return;
+
+    const bar = Math.floor(step / 16);
+    const bar16 = ((bar % 16) + 16) % 16;
+    const mode: ModeName = pack.meta.mode;
+    const rawKey = pack.key + mix.lift;
+    const key = rawKey > 7 ? rawKey - 12 : rawKey;
+    const root = synthwaveChordRoot(pack, bar16);
+    const voicing = pack.voicings[bar16] ?? [0, 2, 4, 6];
+    const pitchScale = slowMo < 0.99 ? 0.72 + 0.28 * slowMo : 1;
+    const foldHz = cfg.buses.foldFreqHz;
+    const f = (degree: number, octave: number): number =>
+      foldFreq(degreeToFreq(mode, key, degree, octave) * pitchScale, foldHz);
+
+    const phase = mix.battlePhase;
+    const isOverworld = phase === 'overworld';
+    const isIntro = phase === 'intro';
+    const sectionB = phase === 'battle' && (bar16 >= 8 || env.intensity >= 0.65);
+    const padLpHz = isOverworld
+      ? pack.filterHz.overworld
+      : isIntro
+        ? pack.filterHz.intro
+        : sectionB
+          ? Math.round((pack.filterHz.battle + pack.filterHz.overdrive) * 0.5)
+          : pack.filterHz.battle;
+    const bassOct = resolveBassOctave(mode, key, root, pack.bassOctave);
+    const padOct = resolvePadOctave(bassOct);
+    const barSign = bar16 % 2 === 0 ? 1 : -1;
+    const padDur = sd * Math.max(2, remainingSteps - 0.35);
+    const padGain = layers.pad.gain * songGain * (isOverworld ? 1.4 : 1.55);
+    const tones = voicing.length >= 5 ? [voicing[0], voicing[1], voicing[3]] : voicing.slice(0, 3);
+    const pans = [0, -0.42 * barSign, 0.42 * barSign];
+
+    for (let i = 0; i < tones.length; i++) {
+      playSynthVoice(pack.padInst, f(root + tones[i], padOct), t, padDur, {
+        vol: (i === 0 ? 0.54 : 0.44) * padGain,
+        pan: pans[i] ?? 0,
+        lpHz: padLpHz,
+        detuneCents: pack.tuningCents + (i % 2 === 0 ? -4 : 4),
+        sidechain: true,
+        soft: true,
+        leanHarmonics: true,
+      });
+    }
   }
 
   /** Level-aware, song-matched Tier B weapon sting when a weapon fires in combat. */
@@ -879,18 +982,20 @@ export class SynthwaveConductor {
     const { pack, phase, sectionB, bar, bar16, s16, t, mix, envDrums, drumLayerGain, inZeroGAirPocket, overworldLightSnare } = opts;
 
     if (phase === 'overworld') {
-      const calmScale = mix.arrangement === 'title' || mix.arrangement === 'story' ? 0.74 : 0.88;
+      const calmScale = mix.arrangement === 'title' || mix.arrangement === 'story' ? 0.72 : 0.86;
       const g = drumLayerGain * calmScale;
       const kickTok = pack.drumPatterns.overworldKick[s16];
       if (kickTok === 'k' || kickTok === 'K' || kickTok === 'C') {
-        drum('synthKick', t, 0.46 * g, 'music', 0, true);
-        // Gentle breathing sidechain even on overworld Beat 1
-        chip.sidechainPump(t, pack.sidechainDepth * 0.28, pack.sidechainReleaseSec * 1.25);
+        const beatScale = s16 === 12 && (bar16 === 7 || bar16 === 15) ? 0.82 : 1;
+        drum('synthKick', t, 0.34 * g * beatScale, 'music', 0, true);
+        // Gentle cushion breathing sidechain on Beats 2 & 4 (zero pounding Beat 1!)
+        chip.sidechainPump(t, pack.sidechainDepth * 0.22, pack.sidechainReleaseSec * 1.15);
       }
       if (overworldLightSnare) {
         const snareTok = pack.drumPatterns.overworldLightSnare[s16];
-        if (snareTok === 'b') drum('brushSnare', t, 0.46 * g, 'music', s16 === 4 ? -0.1 : 0.1, true);
-        else if (snareTok === 'h') drum('hat', t, 0.25 * g, 'music', 0.2, true);
+        const phraseSoft = s16 === 12 && (bar16 === 7 || bar16 === 15) ? 0.76 : 1;
+        if (snareTok === 'b') drum('brushSnare', t, 0.38 * g * phraseSoft, 'music', s16 === 4 ? -0.12 : 0.12, true);
+        else if (snareTok === 'h') drum('hat', t, 0.22 * g * phraseSoft, 'music', 0.2, true);
       }
       return;
     }
@@ -1061,6 +1166,176 @@ export class SynthwaveConductor {
         return;
       }
     }
+  }
+
+  /**
+   * Gentle, sparse, non-repetitive menu/overworld melodic droplets.
+   *
+   * Plays very light off-beat notes that float in the open air between Beats 2 & 4,
+   * colored by whichever weapon instrument(s) the player currently has equipped (or
+   * the active song's own gentle signature instruments before weapons are equipped),
+   * unfolding across a 48-bar (3×16) breathing phrase arc with deliberate silent bars.
+   */
+  private playOverworldLightNotes(opts: {
+    pack: SongPack;
+    mode: ModeName;
+    key: number;
+    bar: number;
+    bar16: number;
+    s16: number;
+    t: number;
+    sd: number;
+    root: number;
+    voicing: readonly number[];
+    mix: Mix;
+    menuWeapons?: readonly string[];
+    heat: ReadonlyMap<string, number>;
+    f: (deg: number, oct: number) => number;
+    tuningCents: number;
+    songGain: number;
+    arpLayerGain: number;
+    weaponLayerGain: number;
+  }): void {
+    const {
+      pack,
+      mode,
+      key,
+      bar,
+      bar16,
+      s16,
+      t,
+      sd,
+      root,
+      voicing,
+      mix,
+      menuWeapons,
+      heat,
+      f,
+      tuningCents,
+      songGain,
+      arpLayerGain,
+      weaponLayerGain,
+    } = opts;
+    if (songGain <= 0.01) return;
+
+    // 48-bar (3×16) breathing rhythm map: open off-beat notes with deliberate silent bars (7, 15, and cycle-1 3/11)
+    const phraseBar = bar16 % 4;
+    const quarter = Math.floor(bar16 / 4) % 4;
+    const cycle = Math.floor(bar / 16) % 3;
+
+    let slotIdx = -1;
+    if (phraseBar === 0) {
+      if (quarter === 2) {
+        slotIdx = s16 === 2 ? 0 : s16 === 6 ? 1 : s16 === 14 ? 2 : -1;
+      } else {
+        slotIdx = s16 === 2 ? 0 : s16 === 10 ? 1 : -1;
+      }
+    } else if (phraseBar === 1) {
+      if (quarter === 1) {
+        // Bar 5: quiet single-note pickup setting up the Bar-6 sunset lift
+        slotIdx = s16 === 14 ? 0 : -1;
+      } else {
+        slotIdx = s16 === 6 ? 0 : s16 === 14 ? 1 : -1;
+      }
+    } else if (phraseBar === 2) {
+      if (cycle === 2) {
+        slotIdx = s16 === 2 ? 0 : s16 === 14 ? 1 : -1;
+      } else {
+        slotIdx = s16 === 2 ? 0 : s16 === 8 ? 1 : s16 === 14 ? 2 : -1;
+      }
+    } else {
+      // Bars 7 & 15: complete breathing silence in the upper layer; Bars 3 & 11: optional single trailing breath
+      if (bar16 === 7 || bar16 === 15 || cycle === 1) return;
+      slotIdx = s16 === 10 ? 0 : -1;
+    }
+    if (slotIdx < 0) return;
+
+    // Resolve active instrument(s): player's equipped weapons first, else the active song's gentle palette
+    const activeWeaponList = mix.weapons.length > 0 ? mix.weapons : menuWeapons ?? [];
+    const uniqueWeapons: string[] = [];
+    for (let i = 0; i < activeWeaponList.length; i++) {
+      const id = activeWeaponList[i];
+      if (!uniqueWeapons.includes(id)) uniqueWeapons.push(id);
+    }
+
+    let inst: InstrumentId;
+    let preferredOct: number;
+    let motifSteps: readonly number[];
+    let baseVol: number;
+    let lpCap: number;
+    let pan: number;
+
+    if (uniqueWeapons.length > 0) {
+      if (weaponLayerGain <= 0) return;
+      // Prioritize a newly equipped/swapped weapon immediately; otherwise rotate calmly across equipped weapons
+      let chosenId = uniqueWeapons[bar % uniqueWeapons.length];
+      let bestHeat = 0.1;
+      for (let i = 0; i < uniqueWeapons.length; i++) {
+        const wid = uniqueWeapons[i];
+        const h = heat.get(wid) ?? 0;
+        if (h > bestHeat) {
+          bestHeat = h;
+          chosenId = wid;
+        }
+      }
+      const wv = activeWeaponVoice(chosenId);
+      if (!wv.enabled || !wv.riffEnabled || wv.gain <= 0) return;
+      const role = classifyWeaponRole(chosenId);
+      const style = pack.weaponStyles[role];
+      inst = resolveWeaponInstrument(wv.inst, style);
+      // Keep low-register weapons (octave 2–3 like brass/horn/sub) lifted to gentle mid-register (4) so they stay light
+      preferredOct = Math.max(4, Math.min(5, wv.octave <= 3 ? 4 : wv.octave));
+      motifSteps = stingOf(wv);
+      const hotBoost = bestHeat > 0.1 ? 1 + Math.min(0.28, bestHeat * 0.32) : 1;
+      baseVol = 0.34 * Math.min(1.15, wv.gain) * Math.min(1.1, weaponLayerGain) * songGain * hotBoost;
+      lpCap = Math.min(1850, Math.round(pack.filterHz.overworld * 2.5));
+      pan = (slotIdx % 2 === 0 ? 1 : -1) * Math.max(0.22, Math.min(0.46, Math.abs(wv.pan) * 0.75));
+    } else {
+      if (arpLayerGain <= 0) return;
+      const pal = pack.sfxPalette;
+      const songInsts: InstrumentId[] = [pal.sparkleInst];
+      if (!songInsts.includes(pal.chordInst)) songInsts.push(pal.chordInst);
+      if (!songInsts.includes(pal.bellInst)) songInsts.push(pal.bellInst);
+      inst = songInsts[(Math.floor(bar / 2) + slotIdx) % songInsts.length];
+      preferredOct = Math.max(4, Math.min(5, pal.chimeOctave));
+      motifSteps = voicing;
+      baseVol = 0.3 * Math.min(1.15, arpLayerGain * 0.65) * songGain;
+      lpCap = Math.min(1900, Math.round(pack.filterHz.overworld * 2.6));
+      pan = ((bar16 + slotIdx) % 2 === 0 ? -1 : 1) * 0.38;
+    }
+
+    // Vary melodic contour across the 3 16-bar cycles so phrases stay fresh across 48 bars
+    const v0 = voicing[0] ?? 0;
+    const v1 = voicing[1] ?? 2;
+    const v2 = voicing[2] ?? 4;
+    const v3 = voicing[3] ?? 6;
+    const v4 = voicing[4] ?? 8;
+    const contourSets: readonly (readonly number[])[] = [
+      [v1, v2, v3],
+      [v2, v4, v1 + 7],
+      [v3, v2, v0 + 7],
+    ];
+    const contour = contourSets[cycle];
+    const motifPick = motifSteps[(slotIdx + bar16 + cycle) % Math.max(1, motifSteps.length)] ?? v2;
+    const chosenOffset = phraseBar === 1 ? contour[(2 - slotIdx + 3) % 3] : (slotIdx === 0 ? motifPick : contour[slotIdx % 3]);
+    const deg = conformChordDegree(mode, root, voicing, root + chosenOffset, pack.meta.id);
+    const oct = safePhraseOctave(mode, key, deg, preferredOct, 93);
+
+    // Gentle sunrise bloom on Bar 6 / Bar 14; slightly softer inner notes on title/story screens
+    const screenScale = mix.arrangement === 'title' || mix.arrangement === 'story' ? 0.86 : 1;
+    const liftBright = bar16 === 5 || bar16 === 6 || bar16 === 14 ? 1.14 : 1;
+    const dur = sd * (phraseBar === 3 ? 2.6 : slotIdx === 2 ? 2.2 : 1.75);
+
+    playSynthVoice(inst, f(deg, oct), t, dur, {
+      vol: baseVol * screenScale * (slotIdx === 0 ? 1 : 0.86),
+      pan,
+      space: 'echo',
+      lpHz: Math.min(2200, Math.round(lpCap * liftBright)),
+      detuneCents: tuningCents,
+      sidechain: false,
+      soft: true,
+      leanHarmonics: true,
+    });
   }
 
   /**

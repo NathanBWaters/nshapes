@@ -32,14 +32,16 @@ import {
   buildShopState,
   computeSummitInterest,
   createSpireRun,
+  EVOLUTION_REROLL_COST,
   MAX_SUMMIT_WEAPONS,
-  shopBuyEvoTome,
+  rerollRewardEvolutions,
   spireWeaponSellValue,
   standaloneWeaponShopPrice,
   starforgeSpireWeapon,
   SUMMIT_EVO_MASTERY_PER_UNIQUE,
   summitInterestCap,
 } from '@/spire/engine/runState';
+import { evolutionsForWeapon } from '@/adventure/data/evolutions';
 import { simulateSpireClimb } from '@/spire/engine/bot';
 import { createRng } from '@/adventure/engine/rng';
 
@@ -136,33 +138,33 @@ describe('Starfall Summit — invariants, economy & dead-item gates', () => {
     checkPct(20, 'bossHpScale');
   });
 
-  it('scales Starfall Summit HP exponentially (Act 1 -> Act 2 -> Act 3 -> Endless) while keeping F1 welcoming', () => {
+  it('scales Starfall Summit HP exponentially (Act 1 -> Endless Act 2 -> Act 3 -> Act 4) with meaty ~15-20 match battles', () => {
     const f1 = expectedSpireEncounterBudget({ act: 1, row: 0, kind: 'skirmish', ascension: 0 });
-    const a1Boss = expectedSpireEncounterBudget({ act: 1, row: 6, kind: 'boss', ascension: 0 });
-    const a2Boss = expectedSpireEncounterBudget({ act: 2, row: 6, kind: 'boss', ascension: 0 });
-    const a3Boss = expectedSpireEncounterBudget({ act: 3, row: 6, kind: 'boss', ascension: 0 });
-    const a4Boss = expectedSpireEncounterBudget({ act: 4, row: 6, kind: 'boss', ascension: 0 });
+    const a1Boss = expectedSpireEncounterBudget({ act: 1, row: 8, kind: 'boss', ascension: 0 });
+    const a2Boss = expectedSpireEncounterBudget({ act: 2, row: 8, kind: 'boss', ascension: 0 });
+    const a3Boss = expectedSpireEncounterBudget({ act: 3, row: 8, kind: 'boss', ascension: 0 });
+    const a4Boss = expectedSpireEncounterBudget({ act: 4, row: 8, kind: 'boss', ascension: 0 });
 
     expect(f1.hp).toBe(SUMMIT_HP_CURVE[1].start);
-    expect(f1.hp).toBeGreaterThanOrEqual(90);
-    expect(f1.hp).toBeLessThanOrEqual(120);
+    expect(f1.hp).toBeGreaterThanOrEqual(350);
+    expect(f1.hp).toBeLessThanOrEqual(520);
     expect(a1Boss.hp).toBe(SUMMIT_HP_CURVE[1].boss);
     expect(a2Boss.hp).toBe(SUMMIT_HP_CURVE[2].boss);
     expect(a3Boss.hp).toBe(SUMMIT_HP_CURVE[3].boss);
-    // Genuine exponential climb: >=500x from Act 1 Floor 1 to Act 3 Boss
+    // Genuine exponential climb: >=500x from Act 1 Floor 1 to Endless Act 3 Boss
     expect(a3Boss.hp / f1.hp).toBeGreaterThanOrEqual(500);
     // Endless Act 4 scales steeply beyond Act 3 by >= SUMMIT_ENDLESS_ACT_SCALE
     expect(a4Boss.hp).toBeGreaterThanOrEqual(Math.round(a3Boss.hp * SUMMIT_ENDLESS_ACT_SCALE));
-    // Geometric within-Act monotonicity across skirmish rows 0..5
+    // Geometric within-Act monotonicity across combat rows 0..6
     let prev = 0;
-    for (let r = 0; r <= 5; r++) {
-      const b = expectedSpireEncounterBudget({ act: 2, row: r, kind: 'skirmish', ascension: 0 });
+    for (let r = 0; r <= 6; r++) {
+      const b = expectedSpireEncounterBudget({ act: 1, row: r, kind: 'skirmish', ascension: 0 });
       expect(b.hp).toBeGreaterThan(prev);
       prev = b.hp;
     }
   });
 
-  it('wires Summit cross-floor compounding (Interest, Starforge, Evo Tome, Bridge scaling)', () => {
+  it('wires Summit cross-floor compounding (Interest, Starforge, Elite-Only Evolutions + $150 Reroll, Bridge scaling)', () => {
     const run = createSpireRun('Orange Tabby', 0, 12345);
     // Floor 1 default run emits undefined summitScaling (zero baseline inflation)
     expect(computeSpireSummitScaling(run)).toBeUndefined();
@@ -184,15 +186,45 @@ describe('Starfall Summit — invariants, economy & dead-item gates', () => {
     const scalingAfterForge = computeSpireSummitScaling(forged);
     expect(scalingAfterForge?.weaponStarforge?.[wid]).toBe(1);
 
-    // Evolution Tome in Act 2+ Shop unlocks & equips an Evolution; combat awakenings raise evoMasteryMult
+    // Shop never offers Evo Tome (Evolutions come ONLY from Elites!)
     const richAct2 = { ...forged, act: 2, coins: 500, phase: 'shop' as const };
     const shopped = { ...richAct2, shop: buildShopState(richAct2, createRng(999)) };
-    expect(shopped.shop?.evoTome).toBeDefined();
-    const tomeEvoId = shopped.shop!.evoTome!.evoId;
-    const afterTome = shopBuyEvoTome(shopped);
-    expect(afterTome.shop?.evoTome?.sold).toBe(true);
-    expect(afterTome.unlockedEvolutions).toContain(tomeEvoId);
-    const afterAwaken = { ...afterTome, awakenedEvoIds: [tomeEvoId] };
+    expect(shopped.shop?.evoTome).toBeUndefined();
+
+    // Elite Evolution Reroll costs 150¢ and replaces evolution options; combat awakenings raise evoMasteryMult
+    const heldEvos = evolutionsForWeapon(wid);
+    expect(heldEvos.length).toBeGreaterThanOrEqual(2);
+    const withMoreWeapons = {
+      ...forged,
+      weapons: [wid, 'war-drum', 'snowball'],
+      weaponLevels: { ...forged.weaponLevels, 'war-drum': 2, snowball: 2 },
+      coins: 300,
+      phase: 'reward' as const,
+      reward: {
+        nodeKind: 'elite' as const,
+        foeName: 'Elite Foe',
+        coinsEarned: 80,
+        parryBonusCoins: 0,
+        dpm: 600,
+        biggestHit: 90,
+        parries: 1,
+        perfectParries: 0,
+        weaponOptions: [],
+        weaponClaimed: true,
+        weaponRerolled: false,
+        skillOptions: [],
+        skillClaimed: true,
+        evolutionOptions: [heldEvos[0].id, heldEvos[1].id],
+        evolutionClaimed: false,
+        evolutionRerolls: 0,
+        isActBoss: false,
+      },
+    };
+    const rerolled = rerollRewardEvolutions(withMoreWeapons);
+    expect(rerolled.coins).toBe(300 - EVOLUTION_REROLL_COST);
+    expect(rerolled.reward?.evolutionRerolls).toBe(1);
+    expect(rerolled.reward?.evolutionOptions).not.toEqual([heldEvos[0].id, heldEvos[1].id]);
+    const afterAwaken = { ...rerolled, awakenedEvoIds: [heldEvos[0].id] };
     const scalingAfterAwaken = computeSpireSummitScaling(afterAwaken);
     expect(scalingAfterAwaken?.evoMasteryMult).toBeCloseTo(SUMMIT_EVO_MASTERY_PER_UNIQUE, 3);
   });
@@ -201,10 +233,10 @@ describe('Starfall Summit — invariants, economy & dead-item gates', () => {
 describe('Starfall Summit — full climb balance', () => {
   let a0ExpWinRate = 0;
 
-  it('Ascension 0 has a balanced Act 1 → Act 2 → Act 3 curve, economy spend, and fighter equity', () => {
+  it('Ascension 0 has a balanced 1-Act (9-row) Summit curve, ~15-20 match pacing, economy spend, and fighter equity', () => {
     const fighters = FIGHTERS.map(f => f.name);
-    let avgA1 = 0, avgA2 = 0, avgA3 = 0;
-    let expA1 = 0, expA2 = 0, expA3 = 0;
+    let avgWin = 0;
+    let expWin = 0;
     const byFighter: Record<string, { n: number; avgWin: number; expWin: number; avgFloors: number; expFloors: number }> = {};
 
     let totalBuildDmg = 0;
@@ -214,10 +246,11 @@ describe('Starfall Summit — full climb balance', () => {
     let sumAvgLv = 0;
     let sumSkills = 0;
     let sumEvos = 0;
-    let sumSetsPerFight = 0;
+    let sumMatchesPerFight = 0;
+    let totalBattleSamples = 0;
     let totalSpent = 0;
     let totalAvailable = 0;
-    let fightsCount = 0;
+    let runsCount = 0;
 
     for (let i = 0; i < RUNS; i++) {
       const fighter = fighters[i % fighters.length];
@@ -225,15 +258,11 @@ describe('Starfall Summit — full climb balance', () => {
       const seed = 5000 + Math.floor(i / fighters.length) * 7919;
       const avg = simulateSpireClimb({ fighter, ascension: 0, seed, bot: BOTS.average });
       expect(avg.run.weapons.length).toBeLessThanOrEqual(MAX_SUMMIT_WEAPONS);
-      if (avg.wonAct1) avgA1 += 1;
-      if (avg.wonAct2) avgA2 += 1;
-      if (avg.wonAct3) avgA3 += 1;
+      if (avg.wonAct1) avgWin += 1;
 
       const exp = simulateSpireClimb({ fighter, ascension: 0, seed, bot: BOTS.expert });
       expect(exp.run.weapons.length).toBeLessThanOrEqual(MAX_SUMMIT_WEAPONS);
-      if (exp.wonAct1) expA1 += 1;
-      if (exp.wonAct2) expA2 += 1;
-      if (exp.wonAct3) expA3 += 1;
+      if (exp.wonAct1) expWin += 1;
 
       for (const s of Object.values(avg.run.stats.sourceDamage ?? {})) {
         totalAllDmg += s.damage;
@@ -245,25 +274,30 @@ describe('Starfall Summit — full climb balance', () => {
       sumAvgLv += lvs.length > 0 ? lvs.reduce((a, b) => a + b, 0) / lvs.length : 1;
       sumSkills += avg.run.skillNodes.length;
       sumEvos += avg.run.stats.evolutionsForged;
-      const fights = Math.max(1, avg.run.stats.floorLedger?.length ?? 0);
-      sumSetsPerFight += avg.run.stats.totalSets / fights;
+      for (const b of avg.battles) {
+        if (b.won) {
+          sumMatchesPerFight += b.matches;
+          totalBattleSamples += 1;
+        }
+      }
       totalSpent += avg.run.stats.coinsSpent;
       totalAvailable += avg.run.stats.coinsSpent + avg.run.coins;
-      fightsCount += 1;
+      runsCount += 1;
 
       const row = (byFighter[fighter] ??= { n: 0, avgWin: 0, expWin: 0, avgFloors: 0, expFloors: 0 });
       row.n += 1;
-      if (avg.wonAct3) row.avgWin += 1;
-      if (exp.wonAct3) row.expWin += 1;
+      if (avg.wonAct1) row.avgWin += 1;
+      if (exp.wonAct1) row.expWin += 1;
       row.avgFloors += avg.finalFloor;
       row.expFloors += exp.finalFloor;
     }
 
     const r = (n: number) => n / RUNS;
-    a0ExpWinRate = r(expA3);
+    a0ExpWinRate = r(expWin);
     const buildShare = totalAllDmg > 0 ? totalBuildDmg / totalAllDmg : 0;
     const setShare = totalAllDmg > 0 ? totalSetDmg / totalAllDmg : 0;
     const spendRatio = totalAvailable > 0 ? totalSpent / totalAvailable : 0;
+    const avgMatchesPerWin = totalBattleSamples > 0 ? sumMatchesPerFight / totalBattleSamples : 0;
 
     if (REPORT) {
       const fighterLines = Object.entries(byFighter)
@@ -274,42 +308,42 @@ describe('Starfall Summit — full climb balance', () => {
         .join('\n');
       console.log(
         `SPIRE A0 (${RUNS} runs across all ${fighters.length} fighters):\n` +
-          `  Average: Act1=${Math.round(r(avgA1) * 100)}% | Act2=${Math.round(r(avgA2) * 100)}% | Victory=${Math.round(r(avgA3) * 100)}%\n` +
-          `  Expert : Act1=${Math.round(r(expA1) * 100)}% | Act2=${Math.round(r(expA2) * 100)}% | Victory=${Math.round(r(expA3) * 100)}%\n` +
-          `  Damage Share: Build/Items=${Math.round(buildShare * 100)}% | Bare Sets=${Math.round(setShare * 100)}%\n` +
-          `  Economy Spend Ratio: ${Math.round(spendRatio * 100)}% | Avg Build: ${(sumWeapons / fightsCount).toFixed(1)} weapons (avg Lv ${(sumAvgLv / fightsCount).toFixed(2)}), ${(sumSkills / fightsCount).toFixed(1)} skills, ${(sumEvos / fightsCount).toFixed(1)} evos/run, ${(sumSetsPerFight / fightsCount).toFixed(1)} sets/fight\n` +
+          `  Average: Victory=${Math.round(r(avgWin) * 100)}%\n` +
+          `  Expert : Victory=${Math.round(r(expWin) * 100)}%\n` +
+          `  Damage Share: Build/Items=${Math.round(buildShare * 100)}% | Bare Matches=${Math.round(setShare * 100)}%\n` +
+          `  Economy Spend Ratio: ${Math.round(spendRatio * 100)}% | Avg Build: ${(sumWeapons / runsCount).toFixed(1)} weapons (avg Lv ${(sumAvgLv / runsCount).toFixed(2)}), ${(sumSkills / runsCount).toFixed(1)} skills, ${(sumEvos / runsCount).toFixed(1)} evos/run, ${avgMatchesPerWin.toFixed(1)} matches/won fight\n` +
           `  Per fighter:\n${fighterLines}`
       );
     }
 
-    // Pure item-driven Spire: real build items/synergies carry the vast majority of damage!
-    expect(buildShare).toBeGreaterThanOrEqual(0.65);
-    expect(spendRatio).toBeGreaterThanOrEqual(0.6);
+    // Pure item-driven Summit: real build items/synergies carry the majority of damage,
+    // and battles last meatier ~12-24 matches (giving Evolutions & scaling time to shine!)
+    expect(buildShare).toBeGreaterThanOrEqual(0.55);
+    expect(spendRatio).toBeGreaterThanOrEqual(0.5);
+    expect(avgMatchesPerWin).toBeGreaterThanOrEqual(11);
+    expect(avgMatchesPerWin).toBeLessThanOrEqual(26);
 
-    // Act 1 should feel welcoming & fun
-    expect(r(avgA1)).toBeGreaterThanOrEqual(0.55);
-    expect(r(expA1)).toBeGreaterThanOrEqual(0.75);
     // Average players can beat A0 with a solid run, neither bricked nor free
-    expect(r(avgA3)).toBeGreaterThanOrEqual(0.25);
-    expect(r(avgA3)).toBeLessThanOrEqual(0.85);
+    expect(r(avgWin)).toBeGreaterThanOrEqual(0.35);
+    expect(r(avgWin)).toBeLessThanOrEqual(0.9);
     // Skilled play pays off strongly
-    expect(r(expA3)).toBeGreaterThanOrEqual(0.55);
-    expect(r(expA3)).toBeLessThanOrEqual(0.98);
-    expect(r(expA3)).toBeGreaterThanOrEqual(r(avgA3));
+    expect(r(expWin)).toBeGreaterThanOrEqual(0.65);
+    expect(r(expWin)).toBeLessThanOrEqual(1.0);
+    expect(r(expWin)).toBeGreaterThanOrEqual(r(avgWin));
 
-    // Per-fighter equity across all 6 fighters
+    // Per-fighter equity across all 14 fighters on the 9-row streamlined Summit
     const avgFloorMeans = Object.values(byFighter).map(v => v.avgFloors / v.n);
     const expFloorMeans = Object.values(byFighter).map(v => v.expFloors / v.n);
-    expect(Math.min(...expFloorMeans)).toBeGreaterThanOrEqual(12);
-    expect(Math.max(...avgFloorMeans) - Math.min(...avgFloorMeans)).toBeLessThanOrEqual(7);
+    expect(Math.min(...expFloorMeans)).toBeGreaterThanOrEqual(6);
+    expect(Math.max(...avgFloorMeans) - Math.min(...avgFloorMeans)).toBeLessThanOrEqual(5);
     if (REPORT) {
       const expWinRates = Object.values(byFighter).map(v => v.expWin / v.n);
       expect(Math.min(...expWinRates)).toBeGreaterThanOrEqual(0.4);
-      expect(Math.max(...expWinRates) - Math.min(...expWinRates)).toBeLessThanOrEqual(0.45);
+      expect(Math.max(...expWinRates) - Math.min(...expWinRates)).toBeLessThanOrEqual(0.5);
     }
   }, 180_000);
 
-  it('Ascension ladder (A0 → A8 → A15 → A20) and Endless Act 4 scale meaningfully', () => {
+  it('Ascension ladder (A0 → A8 → A15 → A20) and Endless Act 2+ scale meaningfully', () => {
     // 1 run per fighter in CI (2 in REPORT) across all 14 fighters on paired seeds
     const sample = REPORT ? FIGHTERS.length * 2 : FIGHTERS.length;
     const runTier = (asc: number, bot: typeof BOTS.average) => {
@@ -320,7 +354,7 @@ describe('Starfall Summit — full climb balance', () => {
         const seed = 5000 + i * 7919;
         const res = simulateSpireClimb({ fighter, ascension: asc, seed, bot });
         expect(res.run.weapons.length).toBeLessThanOrEqual(MAX_SUMMIT_WEAPONS);
-        if (res.wonAct3) wins += 1;
+        if (res.wonAct1) wins += 1;
         floors += res.finalFloor;
       }
       return { winRate: wins / sample, avgFloors: floors / sample, wins };
@@ -332,14 +366,14 @@ describe('Starfall Summit — full climb balance', () => {
     const a8Exp = runTier(8, BOTS.expert);
     const a15Exp = runTier(15, BOTS.expert);
 
-    let endlessA4Wins = 0;
+    let endlessA2Wins = 0;
     let endlessMaxFloor = 0;
     for (let i = 0; i < sample; i++) {
       const fighter = FIGHTERS[i % FIGHTERS.length].name;
       const seed = 5000 + i * 7919;
-      const re = simulateSpireClimb({ fighter, ascension: 0, seed, bot: BOTS.expert, playEndless: true, maxAct: 4 });
+      const re = simulateSpireClimb({ fighter, ascension: 0, seed, bot: BOTS.expert, playEndless: true, maxAct: 2 });
       expect(re.run.weapons.length).toBeLessThanOrEqual(MAX_SUMMIT_WEAPONS);
-      if (re.wonAct4) endlessA4Wins += 1;
+      if (re.wonAct2) endlessA2Wins += 1;
       endlessMaxFloor = Math.max(endlessMaxFloor, re.finalFloor);
     }
 
@@ -351,7 +385,7 @@ describe('Starfall Summit — full climb balance', () => {
         `SPIRE LADDER (${sample} runs/tier):\n` +
           `  Avg: A0=${Math.round(a0Avg.winRate * 100)}% | A8=${Math.round(a8Avg.winRate * 100)}%\n` +
           `  Exp: A0=${Math.round(a0Exp.winRate * 100)}% | A5=${Math.round(a5Exp.winRate * 100)}% | A8=${Math.round(a8Exp.winRate * 100)}% | A10=${Math.round(a10Exp.winRate * 100)}% | A15=${Math.round(a15Exp.winRate * 100)}% (fl ${a15Exp.avgFloors.toFixed(1)}) | A20=${Math.round(a20Exp.winRate * 100)}% (fl ${a20Exp.avgFloors.toFixed(1)})\n` +
-          `  Endless A4 Exp: ${Math.round((endlessA4Wins / sample) * 100)}% (maxFloor=${endlessMaxFloor})`
+          `  Endless A2 Exp: ${Math.round((endlessA2Wins / sample) * 100)}% (maxFloor=${endlessMaxFloor})`
       );
       // A20 should be brutal yet beatable for an expert, and strictly harder than A8
       expect(a20Exp.wins).toBeLessThanOrEqual(a8Exp.wins);
@@ -361,13 +395,13 @@ describe('Starfall Summit — full climb balance', () => {
 
     expect(a8Avg.wins).toBeLessThanOrEqual(a0Avg.wins);
     expect(a8Avg.wins).toBeLessThan(sample);
-    // Allow 1-run sampling variance between mid/high adjacent tiers on 6–12 runs while enforcing A0 → A8/A15 drop
+    // Allow 1-run sampling variance between mid/high adjacent tiers on 14 runs while enforcing A0 → A8/A15 drop
     expect(a15Exp.wins).toBeLessThanOrEqual(a0Exp.wins);
     expect(a15Exp.wins).toBeLessThanOrEqual(a8Exp.wins + 1);
     expect(a8Exp.wins).toBeLessThanOrEqual(a0Exp.wins);
-    expect(a15Exp.avgFloors).toBeGreaterThanOrEqual(10);
-    // Endless Act 4 is actually entered (> floor 21) and never easier than Act 3
-    expect(endlessMaxFloor).toBeGreaterThan(21);
-    expect(endlessA4Wins / sample).toBeLessThanOrEqual(Math.max(a0Exp.winRate, a0ExpWinRate) + 0.05);
+    expect(a15Exp.avgFloors).toBeGreaterThanOrEqual(4);
+    // Endless Act 2 is actually entered (> floor 9) and never easier than Act 1
+    expect(endlessMaxFloor).toBeGreaterThan(9);
+    expect(endlessA2Wins / sample).toBeLessThanOrEqual(Math.max(a0Exp.winRate, a0ExpWinRate) + 0.05);
   }, 240_000);
 });

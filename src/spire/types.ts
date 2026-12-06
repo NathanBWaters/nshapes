@@ -194,6 +194,8 @@ export interface SpireRewardBundle {
   /** Elite bonus Weapon Evolution draft (3 evolution IDs, pick 1) */
   evolutionOptions?: string[];
   evolutionClaimed?: boolean;
+  /** Number of times the player paid gold to reroll evolution options */
+  evolutionRerolls?: number;
   /** Act 2 Boss victory reward: pick 1 of your fighter's 3 mutually-exclusive late-game Passives */
   passiveOptions?: ScalingPassiveId[];
   passiveClaimed?: boolean;
@@ -323,8 +325,12 @@ export interface SpireRun {
   prevNodeId?: string | null;
   activeEncounter: SpireEncounter | null;
   seenEvents: string[];
-  /** Canonical enemy names already encountered in this climb (prevents repeat foes across Acts 1–3) */
+  /** Canonical enemy names already encountered in this climb (prevents repeat foes across Acts) */
   seenEnemies: string[];
+  /** Challenge kinds rolled in the immediately preceding battle (never rolled back-to-back) */
+  lastChallengeKinds?: string[];
+  /** Node-locked bonus challenges keyed by nodeId so re-entering / reconnecting cannot reroll them */
+  lockedNodeChallenges?: Record<string, SpireBattleChallenge[]>;
   /** Number of paid mid-fight retreats (mixed into fight seed so retreating never replays the same board) */
   retreats?: number;
   /** Up to 2 locked shop items carried forward into the next Merchant visit */

@@ -60,7 +60,7 @@ import { beltSynergyAttrSet } from '../ui/synergyMeta';
 
 /** Categorical slots 1–3 of the validated chart palette, plus the reserved "critical" status color. */
 export const REPLAY_SERIES = {
-  set: { color: '#2a78d6', label: 'Set hit' },
+  set: { color: '#2a78d6', label: 'Match hit' },
   triggered: { color: '#eb6834', label: 'Triggered' },
   clock: { color: '#1baf7a', label: 'Burns & clock' },
 } as const;
@@ -84,8 +84,8 @@ const PAD_X = 6;
 const MIN_SLOT_W = 48;
 
 const SERIES_HELP: Record<Series, string> = {
-  set: 'Damage dealt directly when you matched 3 cards—card damage, Synergy hooks, and flat bonuses × Set multipliers.',
-  triggered: 'Bonus blasts, lasers, ricochets, and bursts triggered immediately after a Set.',
+  set: 'Damage dealt directly when you matched 3 cards—card damage, Synergy hooks, and flat bonuses × Match multipliers.',
+  triggered: 'Bonus blasts, lasers, ricochets, and bursts triggered immediately after a Match.',
   clock: 'Ongoing burn ticks, timed hazards, or clock events between moves.',
 };
 
@@ -484,7 +484,7 @@ const FightReplay: React.FC<Props> = ({ run, replay, recording, save, unlockedEv
       cur.damage += damage;
       by.set(key, cur);
     };
-    add('Set hits', 'set', totals.set);
+    add('Match hits', 'set', totals.set);
     for (const e of log) {
       for (const l of describeLines(e.lines, heldIds)) {
         if (l.damage) add(l.source ?? l.label, e.kind === 'set' ? 'triggered' : 'clock', l.damage);
@@ -646,6 +646,15 @@ const FightReplay: React.FC<Props> = ({ run, replay, recording, save, unlockedEv
     return out;
   }, [log, heldWeapons]);
 
+  const highlightableIndices = useMemo(
+    () =>
+      log
+        .map((e, idx) => (e.kind === 'set' || e.damage > 0 ? idx : -1))
+        .filter(idx => idx >= 0),
+    [log]
+  );
+  const highlightPos = highlightIndex !== null ? highlightableIndices.indexOf(highlightIndex) : -1;
+
   if (!modal.rendered || !data || !entry) return null;
   const moveIgnition = entry.kind === 'set' ? ignitionFromLogEntry(entry, heldIds, data.foeName) : null;
   const otherRawLines = moveIgnition
@@ -680,11 +689,11 @@ const FightReplay: React.FC<Props> = ({ run, replay, recording, save, unlockedEv
   const chipHelp = (chip: ChipKind): React.ReactNode => {
     switch (chip) {
       case 'damage':
-        return <Text style={st.explainText}>Total damage dealt to {data.foeName} during this move (Set hit + any triggered blasts/effects).</Text>;
+        return <Text style={st.explainText}>Total damage dealt to {data.foeName} during this move (Match hit + any triggered blasts/effects).</Text>;
       case 'set':
-        return <Text style={st.explainText}>Damage from this Set itself before extra triggered blasts—itemized step by step below in HOW THE SET HIT.</Text>;
+        return <Text style={st.explainText}>Damage from this match itself before extra triggered blasts—itemized step by step below in HOW THE MATCH HIT.</Text>;
       case 'triggered':
-        return <Text style={st.explainText}>Extra damage from weapons, skills, or evolutions that fired right after you matched this Set.</Text>;
+        return <Text style={st.explainText}>Extra damage from weapons, skills, or evolutions that fired right after this match.</Text>;
       case 'coins':
         return <Text style={st.explainText}>Coins banked on this move from matching cards, Gold cards (+¢), or weapon effects.</Text>;
       case 'hearts':
@@ -712,11 +721,11 @@ const FightReplay: React.FC<Props> = ({ run, replay, recording, save, unlockedEv
         >
           <Animated.View style={[{ flex: 1 }, modal.contentStyle]}>
         <View style={st.header}>
-          <View style={{ flex: 1 }}>
-            <Text style={st.eyebrow}>FIGHT REPLAY · {data.sandbox ? 'PRACTICE' : data.levelId}</Text>
-            <Text style={st.title} numberOfLines={1}>What happened vs {data.foeName}</Text>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text style={st.eyebrow}>DETAILED GAME VIEW · {data.sandbox ? 'PRACTICE' : data.levelId}</Text>
+            <Text style={st.title} numberOfLines={1}>vs {data.foeName}</Text>
           </View>
-          <TouchableOpacity testID="fight-replay-close" accessibilityRole="button" accessibilityLabel="Close replay" onPress={onClose} style={st.close}>
+          <TouchableOpacity testID="fight-replay-close" accessibilityRole="button" accessibilityLabel="Close detailed game view" onPress={onClose} style={st.close}>
             <Icon name="lorc/cross-mark" size={18} color={INK} />
           </TouchableOpacity>
         </View>
@@ -772,7 +781,7 @@ const FightReplay: React.FC<Props> = ({ run, replay, recording, save, unlockedEv
                 >
                   <Icon name="lorc/bright-explosion" size={16} color={INK} />
                   <Text style={st.highlightPillText} numberOfLines={1}>
-                    Watch Highlight (0.5×) · Biggest Hit {log[biggest].damage} damage
+                    Replay Highlights · Biggest Hit ({log[biggest].damage} dmg)
                   </Text>
                 </TouchableOpacity>
               )}
@@ -1042,7 +1051,7 @@ const FightReplay: React.FC<Props> = ({ run, replay, recording, save, unlockedEv
                   <Text style={st.inspectTitle} testID="replay-entry-title">{entryTitle(entry, setNos[sel])}</Text>
                   <Text style={st.panelSub}>
                     {fmtClock(entry.t)} · wave {entry.wave + 1}
-                    {entry.set ? ` · ${(entry.set.sinceLastMs / 1000).toFixed(1)}s after the last Set` : ''}
+                    {entry.set ? ` · ${(entry.set.sinceLastMs / 1000).toFixed(1)}s after the last match` : ''}
                   </Text>
                 </View>
                 <TouchableOpacity accessibilityRole="button" accessibilityLabel="Next move" disabled={sel >= log.length - 1} onPress={() => select(sel + 1)} style={[st.step, sel >= log.length - 1 && { opacity: 0.3 }]}>
@@ -1051,24 +1060,6 @@ const FightReplay: React.FC<Props> = ({ run, replay, recording, save, unlockedEv
               </View>
 
               <ReplayReveal revealKey={sel} style={{ gap: 8 }} testID="replay-inspector-body">
-
-              {/* Slow-motion visual highlight shortcut on any inspected Set / damage move */}
-              {(entry.kind === 'set' || entry.damage > 0) && (
-                <TouchableOpacity
-                  testID="replay-watch-selected"
-                  onPress={() => {
-                    sfx('confirm');
-                    setHighlightIndex(sel);
-                  }}
-                  style={st.highlightPillSmall}
-                  activeOpacity={0.85}
-                  accessibilityRole="button"
-                  accessibilityLabel="Watch this move highlight in 0.5x slow motion"
-                >
-                  <Icon name="lorc/bright-explosion" size={14} color={INK} />
-                  <Text style={st.highlightPillSmallText}>Watch Highlight (0.5×)</Text>
-                </TouchableOpacity>
-              )}
 
               {moveEvoStarts.length > 0 && (
                 <View style={st.evoChipRow} testID="replay-move-evos">
@@ -1087,7 +1078,7 @@ const FightReplay: React.FC<Props> = ({ run, replay, recording, save, unlockedEv
               {moveIgnition ? (
                 <MatchBreakdownReceipt
                   testID="replay-match-receipt"
-                  title="HOW THE SET HIT"
+                  title="HOW THE MATCH HIT"
                   ignition={moveIgnition}
                   cards={entry.cards}
                   context={matchContext}
@@ -1146,7 +1137,7 @@ const FightReplay: React.FC<Props> = ({ run, replay, recording, save, unlockedEv
                 />
                 {entry.kind === 'set' && (
                   <Chip
-                    label="Set hit"
+                    label="Match hit"
                     value={`${s.set}`}
                     active={openChip === 'set'}
                     onPress={() => { sfx('click'); setOpenChip(openChip === 'set' ? null : 'set'); }}
@@ -1191,7 +1182,7 @@ const FightReplay: React.FC<Props> = ({ run, replay, recording, save, unlockedEv
 
               {/* Post-Set / non-Set events without redundant rule amounts */}
               <View style={st.section}>
-                <Text style={st.sectionTitle}>{entry.kind === 'set' ? 'OTHER EFFECTS ON THIS MOVE' : 'WHAT HAPPENED'}</Text>
+                <Text style={st.sectionTitle}>{entry.kind === 'set' ? 'OTHER EFFECTS ON THIS MOVE' : 'MOVE DETAILS'}</Text>
                 {lines.length === 0 ? (
                   <Text style={st.empty}>Nothing else triggered on this move.</Text>
                 ) : (
@@ -1263,7 +1254,11 @@ const FightReplay: React.FC<Props> = ({ run, replay, recording, save, unlockedEv
                     build={data.weaponBuilds[g.id]}
                     growth={data.growth}
                     growthScopeLabel="End of fight"
-                    evolutionMode="preview"
+                    evolutionMode={
+                      allEvolutionsUnlocked || (effectiveUnlockedEvolutionIds?.length ?? 0) > 0
+                        ? 'preview'
+                        : 'none'
+                    }
                     equippedEvolutionId={data.equippedEvolutions?.[g.id] ?? null}
                     unlockedEvolutionIds={effectiveUnlockedEvolutionIds}
                     allEvolutionsUnlocked={allEvolutionsUnlocked}
@@ -1354,6 +1349,29 @@ const FightReplay: React.FC<Props> = ({ run, replay, recording, save, unlockedEv
       <HighlightStageModal
         visible={highlightIndex !== null}
         snapshot={highlightSnapshot}
+        stepLabel={
+          highlightPos >= 0 && highlightableIndices.length > 1
+            ? `Highlight ${highlightPos + 1} of ${highlightableIndices.length}`
+            : undefined
+        }
+        canPrev={highlightPos > 0}
+        canNext={highlightPos >= 0 && highlightPos < highlightableIndices.length - 1}
+        onPrev={
+          highlightableIndices.length > 1
+            ? () => {
+                if (highlightPos > 0) setHighlightIndex(highlightableIndices[highlightPos - 1]);
+              }
+            : undefined
+        }
+        onNext={
+          highlightableIndices.length > 1
+            ? () => {
+                if (highlightPos >= 0 && highlightPos < highlightableIndices.length - 1) {
+                  setHighlightIndex(highlightableIndices[highlightPos + 1]);
+                }
+              }
+            : undefined
+        }
         onClose={() => setHighlightIndex(null)}
       />
     </MotionModal>

@@ -15,7 +15,7 @@ import type { FightLogCard, FightLogLine, FightLogSetMath, RunState } from '@/ad
 import { ALL_FEATURES, findSet, miss, playSet, relic, startFight, testLevel, tick, withWeapons } from './testUtils/adventureFight';
 
 const sum = (s: RunState) => s.log.reduce((a, e) => a + e.damage, 0);
-const freeSets = (s: RunState) => s.log.flatMap(e => e.lines).filter(l => l.text === 'Echo Set').length;
+const freeSets = (s: RunState) => s.log.flatMap(e => e.lines).filter(l => l.text === 'Echo Match').length;
 
 describe('fight log', () => {
   it('opens with the fight start and records each Set with its cards and math', () => {
@@ -32,7 +32,7 @@ describe('fight log', () => {
     expect(e.set?.sinceLastMs).toBe(2000);
     expect(e.damage).toBe(s.totalDamage);
     expect(e.foeHp).toBe(s.foeHp);
-    expect(setMathRows(e.set!).at(-1)).toEqual({ label: 'Set hit', value: `${e.set!.hit}`, total: true });
+    expect(setMathRows(e.set!).at(-1)).toEqual({ label: 'Match hit', value: `${e.set!.hit}`, total: true });
   });
 
   it('records mistakes with the hearts they cost', () => {
@@ -52,7 +52,7 @@ describe('fight log', () => {
       expect.objectContaining({ label: 'Test Relic', amount: 5, sourceRef: 'weapon:test-relic' })
     );
     expect(describeLines(e.lines, ['test-relic'], { excludeSetMathRules: true }).filter(l => l.label === 'Zap!')).toEqual([]);
-    expect(entryTitle(e, 1)).toBe('Set #1');
+    expect(entryTitle(e, 1)).toBe('Match #1');
 
     // Chained / non-Set triggered damage (e.g. on mistake) still appears as a named triggered line
     let m = withWeapons(startFight(), relic([{ trigger: { on: 'mistake' }, effects: [{ do: 'damage', amount: 5 }], callout: 'Zap!' }]));
@@ -228,7 +228,7 @@ describe('fight log', () => {
         expect.objectContaining({ label: 'Magnet', value: '+6', sourceRef: 'weapon:magnet' }),
         expect.objectContaining({ label: 'Base damage subtotal', value: '26', subtotal: true }),
         expect.objectContaining({ label: 'Multiplier', value: '×1.5' }),
-        { label: 'Set hit', value: '39', total: true },
+        { label: 'Match hit', value: '39', total: true },
       ])
     );
 

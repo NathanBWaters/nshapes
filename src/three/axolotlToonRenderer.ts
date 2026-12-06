@@ -36,6 +36,20 @@ import {
   type Character3DMaterialTone,
   type Character3DProfile,
 } from './character3DProfiles';
+import {
+  buildFallbackUvArray,
+  buildSmoothNormalArrays,
+  createResilientWebGLContext,
+  fetchGlbArrayBuffer,
+  type ResilientWebGLOptions,
+} from './webglResilience';
+
+export {
+  buildWebGL2ContextTiers,
+  createResilientWebGLContext,
+  type ResilientWebGLContextResult,
+  type ResilientWebGLOptions,
+} from './webglResilience';
 
 export type { Cosmetic3DColorOverrides, Cosmetic3DLoadout };
 
@@ -142,6 +156,11 @@ const TOON_VERT = /* glsl */ `
   varying vec2 vUvCoord;
   varying float vOutlineWeight;
 
+  vec3 safeNormalize(vec3 v) {
+    float l = length(v);
+    return l > 0.0001 ? v / l : vec3(0.0, 1.0, 0.0);
+  }
+
   void main() {
     #include <uv_vertex>
     vUvCoord = uv;
@@ -158,9 +177,9 @@ const TOON_VERT = /* glsl */ `
     #include <skinning_vertex>
 
     vec4 mvPosition = modelViewMatrix * vec4(transformed, 1.0);
-    vViewNormal = normalize(normalMatrix * objectNormal);
-    vec3 proxyLocalN = normalize((position - vec3(0.0, 0.40, 0.0)) / vec3(0.42, 0.40, 0.36));
-    vProxyViewNormal = normalize(normalMatrix * proxyLocalN);
+    vViewNormal = safeNormalize(normalMatrix * objectNormal);
+    vec3 proxyLocalN = safeNormalize((position - vec3(0.0, 0.40, 0.0)) / vec3(0.42, 0.40, 0.36));
+    vProxyViewNormal = safeNormalize(normalMatrix * proxyLocalN);
     vec4 clipPos = projectionMatrix * mvPosition;
     // Strictly below FaceDecal mouth bottom (y < 0.83) so open smiles NEVER clip while chin/occiput stays razor-crisp!
     float chinMask = 1.0 - smoothstep(0.77, 0.83, position.y);
@@ -194,14 +213,19 @@ const TOON_FRAG = /* glsl */ `
   varying vec2 vUvCoord;
   varying float vOutlineWeight;
 
+  vec3 safeNormalize(vec3 v) {
+    float l = length(v);
+    return l > 0.0001 ? v / l : vec3(0.0, 1.0, 0.0);
+  }
+
   void main() {
-    vec3 Nraw = normalize(vViewNormal);
+    vec3 Nraw = safeNormalize(vViewNormal);
     vec3 N = uIsBody > 0.5
-      ? normalize(mix(Nraw, normalize(vProxyViewNormal), 0.88))
+      ? safeNormalize(mix(Nraw, safeNormalize(vProxyViewNormal), 0.88))
       : (uIsGillOrTail > 0.5
-          ? normalize(mix(Nraw, normalize(vec3(Nraw.x * 0.55, max(0.10, Nraw.y), Nraw.z * 0.55)), 0.28))
+          ? safeNormalize(mix(Nraw, safeNormalize(vec3(Nraw.x * 0.55, max(0.10, Nraw.y), Nraw.z * 0.55)), 0.28))
           : Nraw);
-    vec3 L = normalize(uLightDir);
+    vec3 L = safeNormalize(uLightDir);
     float ndl = dot(N, L);
 
     float litMask = smoothstep(
@@ -308,8 +332,13 @@ const OUTLINE_VERT = /* glsl */ `
   uniform float uDepthBias;
   uniform float uChinClearBias;
 
+  vec3 safeNormalize(vec3 v) {
+    float l = length(v);
+    return l > 0.0001 ? v / l : vec3(0.0, 1.0, 0.0);
+  }
+
   void main() {
-    vec3 objectNormal = normalize(aSmoothNormal);
+    vec3 objectNormal = safeNormalize(aSmoothNormal);
 
     #include <morphnormal_vertex>
     #include <skinbase_vertex>
@@ -322,19 +351,23 @@ const OUTLINE_VERT = /* glsl */ `
     vec4 mvPosition = modelViewMatrix * vec4(transformed, 1.0);
     vec4 clipPos = projectionMatrix * mvPosition;
 
-    vec3 viewNormal = normalize(normalMatrix * objectNormal);
+    vec3 viewNormal = safeNormalize(normalMatrix * objectNormal);
     vec2 clipNormal = (projectionMatrix * vec4(viewNormal, 0.0)).xy;
     float cnLen = length(clipNormal);
     if (cnLen > 0.0001) {
       clipNormal /= cnLen;
+    } else {
+      clipNormal = vec2(0.0, 1.0);
     }
 
-    float refScale = uResolution.y / 480.0;
-    vec2 pxOffset = clipNormal * (uOutlineWidth * uScaleBias * aOutlineWeight * refScale) / uResolution * 2.0;
+    vec2 safeRes = max(uResolution, vec2(1.0));
+    float refScale = safeRes.y / 480.0;
+    vec2 pxOffset = clipNormal * (uOutlineWidth * uScaleBias * aOutlineWeight * refScale) / safeRes * 2.0;
     clipPos.xy += pxOffset * clipPos.w;
     // Lower-head chin/occiput depth-clear strictly below FaceDecal mouth (y < 0.83) -> crisp continuous jaw line!
     float chinMask = 1.0 - smoothstep(0.77, 0.83, position.y);
-    float finalBias = mix(uDepthBias, uChinClearBias, chinMask * step(0.00001, abs(uChinClearBias)));
+    // Use 0.0001 threshold (safe in fp16 mediump on Android Adreno/Mali GPUs where 1e-5 underflows to 0.0)
+    float finalBias = mix(uDepthBias, uChinClearBias, chinMask * step(0.0001, abs(uChinClearBias)));
     clipPos.z += finalBias * clipPos.w;
 
     gl_Position = clipPos;
@@ -662,40 +695,36 @@ function resolvePartSpec(
   });
 }
 
-function attachSmoothNormalAndWeight(geometry: THREE.BufferGeometry): void {
+/**
+ * Ensures untextured GLB meshes always have a valid `uv` vertex attribute so mobile
+ * OpenGL ES / ANGLE drivers never sample an unbound vertex attribute in `TOON_VERT`.
+ */
+export function ensureGeometryHasUv(geometry: THREE.BufferGeometry): void {
+  if (geometry.attributes.uv) return;
   const posAttr = geometry.attributes.position;
-  const colorAttr = geometry.attributes.color;
-  const normAttr = geometry.attributes.normal;
-  const count = posAttr.count;
-  const smoothArr = new Float32Array(count * 3);
-  const weightArr = new Float32Array(count);
+  if (!posAttr) return;
+  geometry.setAttribute('uv', new THREE.BufferAttribute(buildFallbackUvArray(posAttr.count), 2));
+}
 
-  if (colorAttr) {
-    const hasAlpha = colorAttr.itemSize >= 4;
-    const tmp = new THREE.Vector3();
-    for (let i = 0; i < count; i++) {
-      const bx = colorAttr.getX(i) * 2.0 - 1.0;
-      const by = colorAttr.getY(i) * 2.0 - 1.0;
-      const bz = colorAttr.getZ(i) * 2.0 - 1.0;
-      tmp.set(bx, bz, -by);
-      if (tmp.lengthSq() < 1e-6 && normAttr) {
-        tmp.set(normAttr.getX(i), normAttr.getY(i), normAttr.getZ(i));
-      }
-      tmp.normalize();
-      smoothArr[i * 3] = tmp.x;
-      smoothArr[i * 3 + 1] = tmp.y;
-      smoothArr[i * 3 + 2] = tmp.z;
-      weightArr[i] = hasAlpha ? colorAttr.getW(i) : 1.0;
-    }
-  } else if (normAttr) {
-    for (let i = 0; i < count; i++) {
-      smoothArr[i * 3] = normAttr.getX(i);
-      smoothArr[i * 3 + 1] = normAttr.getY(i);
-      smoothArr[i * 3 + 2] = normAttr.getZ(i);
-      weightArr[i] = 1.0;
-    }
-  }
+export function createFallbackWhiteTexture(): THREE.DataTexture {
+  const tex = new THREE.DataTexture(
+    new Uint8Array([255, 255, 255, 255]),
+    1,
+    1,
+    THREE.RGBAFormat
+  );
+  tex.needsUpdate = true;
+  return tex;
+}
 
+export function attachSmoothNormalAndWeight(geometry: THREE.BufferGeometry): void {
+  const posAttr = geometry.attributes.position;
+  const { smoothArr, weightArr } = buildSmoothNormalArrays(
+    posAttr.count,
+    geometry.attributes.color as THREE.BufferAttribute | undefined,
+    geometry.attributes.normal as THREE.BufferAttribute | undefined,
+    true
+  );
   geometry.setAttribute('aSmoothNormal', new THREE.BufferAttribute(smoothArr, 3));
   geometry.setAttribute('aOutlineWeight', new THREE.BufferAttribute(weightArr, 1));
 }
@@ -748,7 +777,12 @@ export class AxolotlToonController {
   /** Optional legacy turnaround-only 3/4 tail flare (OFF by default -> 100% glitch-free 360° orbit!) */
   private autoTailTrail = false;
   private disposed = false;
+  private contextLost = false;
   private loadSeq = 0;
+  private readonly hasStencil: boolean;
+  private readonly hasAlpha: boolean;
+  private readonly maxAnisotropy: number;
+  private readonly fallbackWhiteTexture: THREE.DataTexture;
 
   // Reusable scratch math objects (zero per-frame heap allocations!)
   private readonly tmpEuler = new THREE.Euler(0, 0, 0, 'XYZ');
@@ -769,22 +803,37 @@ export class AxolotlToonController {
   constructor(
     canvas: HTMLCanvasElement,
     initialStyle?: Partial<ToonStyleConfig>,
-    characterId: RigCharacterId = 'axolotl'
+    characterId: RigCharacterId = 'axolotl',
+    rendererOptions?: ResilientWebGLOptions
   ) {
     this.profile = getCharacter3DProfile(characterId);
     this.activeEyeStyle = this.profile.defaultEyeStyle;
     this.style = { ...DEFAULT_TOON_STYLE, ...initialStyle };
 
+    const webgl = createResilientWebGLContext(canvas, {
+      // Preserve drawing buffer only when explicitly requested (e.g. headless screenshot scripts);
+      // defaulting to false avoids Android Adreno/Mali blank frames & ReadPixels stalls.
+      preserveDrawingBuffer: rendererOptions?.preserveDrawingBuffer ?? false,
+    });
+    this.hasStencil = webgl.hasStencil;
+    this.hasAlpha = webgl.hasAlpha;
+
     this.renderer = new THREE.WebGLRenderer({
       canvas,
-      antialias: true,
-      alpha: true,
-      stencil: true,
-      preserveDrawingBuffer: true,
-      powerPreference: 'high-performance',
+      context: webgl.context,
+      antialias: webgl.antialias,
+      alpha: webgl.hasAlpha,
+      stencil: webgl.hasStencil,
+      preserveDrawingBuffer: webgl.preserveDrawingBuffer,
+      powerPreference: 'default',
     });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.NoToneMapping;
+    this.maxAnisotropy = Math.max(
+      1,
+      Math.min(4, this.renderer.capabilities?.getMaxAnisotropy?.() || 1)
+    );
+    this.fallbackWhiteTexture = createFallbackWhiteTexture();
 
     this.scene = new THREE.Scene();
     this.applyBackground();
@@ -810,7 +859,11 @@ export class AxolotlToonController {
     this.groundShadow.visible = this.style.showGroundShadow;
     this.rootGroup.add(this.groundShadow);
 
-    this.faceCache = new AxolotlFaceTextureCache(this.profile.face);
+    this.faceCache = new AxolotlFaceTextureCache(this.profile.face, this.maxAnisotropy);
+  }
+
+  public setContextLost(lost: boolean): void {
+    this.contextLost = lost;
   }
 
   public setCharacterId(characterId: RigCharacterId): void {
@@ -844,7 +897,7 @@ export class AxolotlToonController {
     }
     this.celMaterials.forEach((m) => {
       const mapTex = m.uniforms?.uMap?.value as THREE.Texture | null | undefined;
-      if (mapTex) mapTex.dispose();
+      if (mapTex && mapTex !== this.fallbackWhiteTexture) mapTex.dispose();
       m.dispose();
     });
     this.outlineMaterials.forEach((m) => m.dispose());
@@ -888,7 +941,13 @@ export class AxolotlToonController {
     const gltf = await new Promise<import('three/examples/jsm/loaders/GLTFLoader.js').GLTF>(
       (resolve, reject) => {
         if (typeof urlOrBuffer === 'string') {
-          loader.load(urlOrBuffer, resolve, undefined, reject);
+          if (typeof fetch === 'function') {
+            fetchGlbArrayBuffer(urlOrBuffer)
+              .then((buf) => loader.parse(buf, '', resolve, reject))
+              .catch(reject);
+          } else {
+            loader.load(urlOrBuffer, resolve, undefined, reject);
+          }
         } else {
           loader.parse(urlOrBuffer, '', resolve, reject);
         }
@@ -989,12 +1048,13 @@ export class AxolotlToonController {
       }
 
       attachSmoothNormalAndWeight(geo);
+      ensureGeometryHasUv(geo);
       const origMat = sm.material as THREE.MeshStandardMaterial | undefined;
       const diffuseMap = origMat && origMat.map ? origMat.map : null;
       const spec = resolvePartSpec(sm.name, this.profile, origMat?.color ?? null);
       if (diffuseMap) {
         diffuseMap.colorSpace = THREE.SRGBColorSpace;
-        diffuseMap.anisotropy = 4;
+        diffuseMap.anisotropy = this.maxAnisotropy;
       }
 
       const isArm = sm.name.startsWith('Axolotl_Arm_') || sm.name.startsWith('Char_Arm_');
@@ -1003,6 +1063,7 @@ export class AxolotlToonController {
         sm.name.startsWith('Char_HeadDetail') ||
         sm.name.startsWith('Char_BodyDetail') ||
         sm.name.startsWith('Char_TailDetail');
+      const useStencil = this.hasStencil && spec.stencilRef !== undefined;
       const celMat = new THREE.ShaderMaterial({
         vertexShader: TOON_VERT,
         fragmentShader: TOON_FRAG,
@@ -1024,13 +1085,13 @@ export class AxolotlToonController {
           uHeadGloss: { value: this.profile.headGloss },
           uChinClearBias: { value: spec.chinClearBias ? spec.chinClearBias * 1.08 : 0.0 },
           uRimInkColor: { value: new THREE.Color(spec.outline) },
-          uMap: { value: diffuseMap },
+          uMap: { value: diffuseMap ?? this.fallbackWhiteTexture },
         },
         wireframe: this.style.wireframe,
         polygonOffset: isArm || isGillStalk || isSurfaceDetail,
         polygonOffsetFactor: isArm ? -6 : isSurfaceDetail ? -3 : isGillStalk ? -2 : 0,
         polygonOffsetUnits: isArm ? -6 : isSurfaceDetail ? -3 : isGillStalk ? -2 : 0,
-        stencilWrite: spec.stencilRef !== undefined,
+        stencilWrite: useStencil,
         stencilRef: spec.stencilRef ?? 0,
         stencilFunc: THREE.AlwaysStencilFunc,
         stencilZPass: THREE.ReplaceStencilOp,
@@ -1044,7 +1105,6 @@ export class AxolotlToonController {
         continue;
       }
 
-      const useStencil = spec.stencilRef !== undefined;
       const outlineMat = new THREE.ShaderMaterial({
         vertexShader: OUTLINE_VERT,
         fragmentShader: OUTLINE_FRAG,
@@ -1179,8 +1239,15 @@ export class AxolotlToonController {
 
   private applyBackground(): void {
     if (this.style.backgroundHex === 'transparent') {
-      this.scene.background = null;
-      this.renderer.setClearColor(0x000000, 0);
+      if (this.hasAlpha) {
+        this.scene.background = null;
+        this.renderer.setClearColor(0x000000, 0);
+      } else {
+        // Fallback opaque context on constrained Android GPUs -> match Style Store warm parchment
+        const parchment = new THREE.Color('#F5EEE0');
+        this.scene.background = parchment;
+        this.renderer.setClearColor(parchment, 1);
+      }
     } else {
       const bg = new THREE.Color(this.style.backgroundHex);
       this.scene.background = bg;
@@ -1263,7 +1330,7 @@ export class AxolotlToonController {
   }
 
   public update(deltaSec: number): void {
-    if (this.disposed) return;
+    if (this.disposed || this.contextLost) return;
     this.elapsedSec += deltaSec;
 
     // Critically damped water-drag spring settle for interactive 360° orbit tail sway
@@ -1351,7 +1418,7 @@ export class AxolotlToonController {
   }
 
   public renderOnce(): void {
-    if (this.disposed) return;
+    if (this.disposed || this.contextLost) return;
     this.renderer.render(this.scene, this.camera);
     this.telemetry.drawCalls = this.renderer.info.render.calls;
   }
@@ -1503,11 +1570,12 @@ export class AxolotlToonController {
 
   public dispose(): void {
     this.disposed = true;
+    this.clearActiveModel();
     this.cosmetics.dispose();
     this.faceCache.dispose();
-    this.celMaterials.forEach((m) => m.dispose());
-    this.outlineMaterials.forEach((m) => m.dispose());
-    this.faceMaterial?.dispose();
+    this.fallbackWhiteTexture.dispose();
+    this.groundShadow.geometry.dispose();
+    (this.groundShadow.material as THREE.Material).dispose();
     this.renderer.dispose();
   }
 }

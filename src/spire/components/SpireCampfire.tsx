@@ -519,7 +519,7 @@ const SpireCampfire: React.FC<Props> = ({
             run={run}
             onReorder={onReorderWeapon}
             onSelectEvolution={onSelectEvolution}
-            title="INSPECT & REORDER BELT"
+            title={run.weapons.includes('understudy') ? 'INSPECT & REORDER BELT' : 'INSPECT BELT'}
             compact
             testIDPrefix="spire-campfire-belt"
           />

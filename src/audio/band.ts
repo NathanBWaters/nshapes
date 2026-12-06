@@ -175,6 +175,8 @@ class Band {
   private pendingSong: SongId | null = null;
   private previewPhase: BattlePhase | null = null;
   private loadoutPreview: LoadoutPreviewState | null = null;
+  /** Remembered equipped weapons for gentle overworld menu instrument coloring (cleared on stop()). */
+  private rememberedWeapons: string[] = [];
 
   /** True while the music transport scheduler is actively running. */
   get isPlaying(): boolean {
@@ -247,6 +249,7 @@ class Band {
     }
 
     const weapons = [...new Set(preview.weapons)];
+    this.rememberedWeapons = weapons;
     const weaponLevels: Record<string, number> = {};
     for (const id of weapons) {
       weaponLevels[id] = preview.weaponLevels?.[id] ?? 1;
@@ -331,13 +334,13 @@ class Band {
 
   /**
    * Adaptive Web Audio lookahead horizon (seconds).
-   * Calm overworld screens buffer 1.10 s ahead in the native audio thread so heavy
-   * screen mounts and iOS Low Power Mode timer clamping never cause late notes or
-   * beat-grid stumbles.
+   * - Active combat buffers 0.55 s ahead (< 1 beat) so heavy Level 1-6 Rainbow cascades,
+   *   Reanimated bursts, and Android/iOS GC pauses never starve the native audio thread.
+   * - Calm overworld screens buffer 1.10 s ahead to ride smoothly through screen mounts.
    */
   private lookaheadSec(): number {
-    if (this.mood) return 0.3;
-    if (this.loadoutPreview) return 0.4;
+    if (this.mood) return 0.55;
+    if (this.loadoutPreview) return 0.65;
     return 1.1;
   }
 
@@ -474,6 +477,7 @@ class Band {
     this.mood = null;
     this.previewPhase = null;
     this.loadoutPreview = null;
+    this.rememberedWeapons = [];
     this.storyHeroMode = false;
     this.introStepsLeft = 0;
     this.lastKoImpactAt = -Infinity;
@@ -578,12 +582,16 @@ class Band {
     if (chip.liveContext && chip.ctx === chip.liveContext && (!getIsAppActive() || chip.liveContext.state !== 'running')) {
       return;
     }
+    // Reclaim finished live voice graph edges promptly so native AudioGraphs stay lean
+    chip.pruneFinishedVoices();
     const now = chip.now;
     const minLead = 0.015;
+    let skippedBarDownbeat = false;
     if (this.nextTime < now + minLead) {
       // Main thread stalled longer than our lookahead horizon (or tab resumed from sleep):
       // NEVER fire notes in the past (which clump together) and NEVER shift nextTime off the beat grid!
       const sd = this.stepDur();
+      const prevBar = Math.floor(this.step / 16);
       const missed = Math.ceil((now + 0.045 - this.nextTime) / sd);
       if (missed > 32) {
         // Long sleep (> ~4 s): re-anchor cleanly on the next bar downbeat
@@ -593,17 +601,62 @@ class Band {
         // Phase-locked forward skip: advance both nextTime and step by exact integer 16th-note multiples
         this.nextTime += missed * sd;
         this.step += missed;
+        if (Math.floor(this.step / 16) !== prevBar && this.step % 16 > 0) {
+          skippedBarDownbeat = true;
+        }
       }
+    }
+    if (skippedBarDownbeat) {
+      this.playCatchupPadForCurrentBar();
     }
     const horizon = now + this.lookaheadSec();
     while (this.nextTime < horizon) this.advance();
   }
 
+  /** Softly re-enter the current bar's pad chord if a main-thread stall skipped over s16 === 0. */
+  private playCatchupPadForCurrentBar() {
+    const remaining = 16 - (this.step % 16);
+    if (remaining <= 2) return;
+    const pack = getSongPack(this.currentSong());
+    if (pack) {
+      const effectiveMix =
+        !this.loadoutPreview && this.previewPhase ? { ...this.mix, battlePhase: this.previewPhase } : this.mix;
+      this.synthwave.playCatchupPad(
+        {
+          pack,
+          step: this.step,
+          t: this.nextTime,
+          sd: this.stepDur(),
+          mix: effectiveMix,
+          env: this.env,
+          slowMo: this.slowMo,
+          heat: this.heat,
+          soloWeaponId: this.soloWeaponId,
+        },
+        remaining
+      );
+      return;
+    }
+    const cfg = getActiveAudioConfig();
+    if (!this.mix.pad || !cfg.musicLayers.layers.pad.enabled || cfg.musicLayers.layers.pad.gain <= 0) return;
+    const sd = this.stepDur();
+    const { mode, key } = this.tone();
+    const root = chordRoot(mode, Math.floor(this.step / 16));
+    const foldHz = cfg.buses.foldFreqHz;
+    for (const d of [0, 2, 4]) {
+      note('strings', foldFreq(degreeToFreq(mode, key, root + d, 3), foldHz), this.nextTime, sd * (remaining - 0.5), {
+        vol: 0.72 * cfg.musicLayers.layers.pad.gain,
+        pan: d === 2 ? 0.3 : d === 4 ? -0.3 : 0,
+        soft: true,
+      });
+    }
+  }
+
   private advance() {
     if (!this.arr) return;
-    const liveArr = getActiveArrangement(this.arrName);
-    this.arr = liveArr;
     if (this.introStepsLeft > 0) {
+      const liveArr = getActiveArrangement(this.arrName);
+      this.arr = liveArr;
       const target = liveArr.bpm * this.mix.tempo;
       if (!this.bpm) this.bpm = target;
       const intro = getActiveMelody('introPickup');
@@ -691,6 +744,7 @@ class Band {
     this.mood = null;
     this.previewPhase = null;
     this.loadoutPreview = null;
+    if (mood.weapons.length > 0) this.rememberedWeapons = [...new Set(mood.weapons)];
     this.heat.clear();
     this.turn = 0;
     this.lastKoImpactAt = -Infinity;
@@ -746,10 +800,25 @@ class Band {
     const a = this.applied;
     const echoSteps = getActiveAudioConfig().space.musicEchoSteps;
     const echo = Math.round(this.stepDur() * echoSteps * 100) / 100;
-    if (a.filterHz !== this.mix.filterHz) chip.setMusicFilter(this.mix.filterHz, glide);
-    if (a.level !== this.mix.level) chip.setMusicLevel(this.mix.level, glide);
-    if (a.echo !== echo) chip.setEchoTime(echo);
-    this.applied = { filterHz: this.mix.filterHz, level: this.mix.level, echo };
+    const filterJump =
+      a.filterHz < 0 ||
+      Math.abs(a.filterHz - this.mix.filterHz) >= 60 ||
+      (this.mix.filterHz <= 4000 && a.filterHz !== this.mix.filterHz) ||
+      (this.mix.filterHz >= 17500 && a.filterHz < 17500);
+    const levelJump = a.level < 0 || Math.abs(a.level - this.mix.level) >= 0.015;
+    const echoJump = a.echo < 0 || Math.abs(a.echo - echo) >= 0.015;
+    if (filterJump) {
+      chip.setMusicFilter(this.mix.filterHz, glide);
+      a.filterHz = this.mix.filterHz;
+    }
+    if (levelJump) {
+      chip.setMusicLevel(this.mix.level, glide);
+      a.level = this.mix.level;
+    }
+    if (echoJump) {
+      chip.setEchoTime(echo);
+      a.echo = echo;
+    }
   }
 
   /** A weapon fired: play its Tier B sting and bring its riff forward for the next bars. */
@@ -859,6 +928,7 @@ class Band {
         slowMo: this.slowMo,
         heat: this.heat,
         soloWeaponId: this.soloWeaponId,
+        menuWeapons: !this.mood && effectiveMix.weapons.length === 0 ? this.rememberedWeapons : undefined,
       });
       return;
     }
@@ -1946,6 +2016,7 @@ class Band {
       playingSong: this.playingSong,
       pendingSong: this.pendingSong,
       previewPhase: this.previewPhase,
+      rememberedWeapons: [...this.rememberedWeapons],
       synthwave: this.synthwave.snapshot(),
     };
   }
@@ -1968,6 +2039,7 @@ class Band {
     this.playingSong = prev.playingSong;
     this.pendingSong = prev.pendingSong;
     this.previewPhase = prev.previewPhase;
+    this.rememberedWeapons = prev.rememberedWeapons;
     this.synthwave.restore(prev.synthwave);
   }
 
@@ -1979,6 +2051,7 @@ class Band {
     this.introStepsLeft = 0;
     this.mood = null;
     this.previewPhase = null;
+    this.rememberedWeapons = [];
     this.spot = [];
     this.heat = new Map();
     this.playingSong = getActiveAudioConfig().soundtrack.activeSong;
@@ -2013,6 +2086,7 @@ class Band {
     this.introStepsLeft = 0;
     this.mood = null;
     this.previewPhase = null;
+    this.rememberedWeapons = [];
     this.spot = [];
     this.heat = new Map();
     this.playingSong = getActiveAudioConfig().soundtrack.activeSong;

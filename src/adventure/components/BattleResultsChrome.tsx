@@ -53,6 +53,7 @@ export interface BattleResultsShellProps {
   stampStars?: number;
   useResultsCard?: boolean;
   scrollRef?: React.RefObject<ScrollView | null>;
+  onScrollBeginDrag?: () => void;
   testID?: string;
   footer?: React.ReactNode;
   footerTestID?: string;
@@ -68,6 +69,7 @@ export const BattleResultsShell: React.FC<BattleResultsShellProps> = ({
   stampStars = 0,
   useResultsCard = true,
   scrollRef,
+  onScrollBeginDrag,
   testID,
   footer,
   footerTestID,
@@ -96,7 +98,7 @@ export const BattleResultsShell: React.FC<BattleResultsShellProps> = ({
         },
       ]}
     >
-      <ScrollView ref={scrollRef} contentContainerStyle={st.scroll}>
+      <ScrollView ref={scrollRef} contentContainerStyle={st.scroll} onScrollBeginDrag={onScrollBeginDrag}>
         {card}
       </ScrollView>
       {footer ? (

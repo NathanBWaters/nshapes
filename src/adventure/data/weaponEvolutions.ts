@@ -323,70 +323,70 @@ export const formatEvolutionConditionText = (cond: EvolutionCondition, colorblin
       const label = cond.color === 'any_same' ? 'single-color' : colorText(cond.color, colorblind);
       if (cond.exclude && cond.color !== 'any_same') {
         return cond.consecutive
-          ? `Match ${cond.target} Sets without ${label} in a row`
-          : `Match ${cond.target} Sets without ${label}`;
+          ? `Make ${cond.target} matches without ${label} in a row`
+          : `Make ${cond.target} matches without ${label}`;
       }
       return cond.consecutive
-        ? `Match ${cond.target} ${label} Sets in a row`
-        : `Match ${cond.target} ${label} Sets`;
+        ? `Make ${cond.target} ${label} matches in a row`
+        : `Make ${cond.target} ${label} matches`;
     }
     case 'shape_set': {
       if (cond.shape === 'all_diff') {
         return cond.consecutive
-          ? `Match ${cond.target} Sets with 3 different shapes in a row`
-          : `Match ${cond.target} Sets with 3 different shapes`;
+          ? `Make ${cond.target} Geo Matches (3 different shapes) in a row`
+          : `Make ${cond.target} Geo Matches (3 different shapes)`;
       }
       const label = cond.shape === 'any_same' ? 'same-shape' : shapeSingular(cond.shape);
       if (cond.exclude && cond.shape !== 'any_same') {
-        return `Match ${cond.target} Sets without ${shapePlural(cond.shape)}`;
+        return `Make ${cond.target} matches without ${shapePlural(cond.shape)}`;
       }
       return cond.consecutive
-        ? `Match ${cond.target} ${label} Sets in a row`
-        : `Match ${cond.target} ${label} Sets`;
+        ? `Make ${cond.target} ${label} matches in a row`
+        : `Make ${cond.target} ${label} matches`;
     }
     case 'number_set':
       if (cond.mode === 'diff') {
         return cond.consecutive
-          ? `Match ${cond.target} 1-2-3 Sets in a row`
-          : `Match ${cond.target} 1-2-3 Sets`;
+          ? `Make ${cond.target} Ascending Matches (1-2-3) in a row`
+          : `Make ${cond.target} Ascending Matches (1-2-3)`;
       }
       return cond.consecutive
-        ? `Match ${cond.target} same-number Sets in a row`
-        : `Match ${cond.target} same-number Sets`;
+        ? `Make ${cond.target} same-number matches in a row`
+        : `Make ${cond.target} same-number matches`;
     case 'exact_diff_traits': {
       if (cond.onlyDiffAttr) {
         return cond.consecutive
-          ? `Match ${cond.target} Sets in a row where only the ${cond.onlyDiffAttr} differs`
-          : `Match ${cond.target} Sets where only the ${cond.onlyDiffAttr} differs`;
+          ? `Make ${cond.target} matches in a row where only the ${cond.onlyDiffAttr} differs`
+          : `Make ${cond.target} matches where only the ${cond.onlyDiffAttr} differs`;
       }
       if (cond.onlySameAttr) {
-        return `Match ${cond.target} Sets with ${cond.diffCount} different features and the same ${cond.onlySameAttr}`;
+        return `Make ${cond.target} matches with ${cond.diffCount} different features and the same ${cond.onlySameAttr}`;
       }
       const featLabel = cond.diffCount === 1 ? 'only 1 different feature' : `${cond.diffCount} different features`;
       return cond.consecutive
-        ? `Match ${cond.target} Sets in a row with ${featLabel}`
-        : `Match ${cond.target} Sets with ${featLabel}`;
+        ? `Make ${cond.target} matches in a row with ${featLabel}`
+        : `Make ${cond.target} matches with ${featLabel}`;
     }
     case 'rainbow_set':
       return cond.consecutive
-        ? `Match ${cond.target} Rainbow Sets in a row`
-        : `Match ${cond.target} Rainbow Sets`;
+        ? `Make ${cond.target} Rainbow Matches in a row`
+        : `Make ${cond.target} Rainbow Matches`;
     case 'board_geometry':
-      return `Match ${cond.target} Sets in a single row`;
+      return `Make ${cond.target} matches in a single row`;
     case 'trait_cycle':
       if (cond.attr === 'color') {
-        return `Match an ${colorText('red', colorblind)}, ${colorText('green', colorblind)}, and ${colorText('purple', colorblind)} Set`;
+        return `Make an ${colorText('red', colorblind)}, ${colorText('green', colorblind)}, and ${colorText('purple', colorblind)} match`;
       }
       if (cond.attr === 'shape') {
-        return `Match a ${shapeSingular('oval')}, ${shapeSingular('diamond')}, and ${shapeSingular('squiggle')} Set`;
+        return `Make a ${shapeSingular('oval')}, ${shapeSingular('diamond')}, and ${shapeSingular('squiggle')} match`;
       }
-      return 'Match an all-1s, all-2s, and all-3s Set';
+      return 'Make an all-1s, all-2s, and all-3s match';
     case 'quick_sets':
-      return `Make ${cond.target} quick Sets (under ${cond.withinMs / 1000}s)`;
+      return `Make ${cond.target} quick matches (under ${cond.withinMs / 1000}s)`;
     case 'clean_streak':
-      return `Make ${cond.target} clean Sets`;
+      return `Make ${cond.target} clean matches`;
     case 'patient_sets':
-      return `Make ${cond.target} slow Sets (${cond.minGapMs / 1000}s+ wait)`;
+      return `Make ${cond.target} slow matches (${cond.minGapMs / 1000}s+ wait)`;
     case 'combo_reach':
       return `Reach ${cond.minCombo}× Speed Combo ${cond.setsRequired ?? 3} times`;
     case 'snowball_reach':
@@ -404,10 +404,10 @@ export const formatEvolutionConditionText = (cond: EvolutionCondition, colorblin
                 : cond.cardTag === 'chained'
                   ? 'Chained'
                   : cond.cardTag;
-      if (cond.exclude) return `Match ${cond.target} Sets without ${label} cards`;
-      if (cond.perSet) return `Make ${cond.target} Sets on ${label} cards`;
+      if (cond.exclude) return `Make ${cond.target} matches without ${label} cards`;
+      if (cond.perSet) return `Make ${cond.target} matches on ${label} cards`;
       return cond.inSingleSet
-        ? `Match ${cond.target}+ ${label} cards in one Set`
+        ? `Match ${cond.target}+ ${label} cards in one match`
         : `Match ${cond.target} ${label} cards`;
     }
     case 'trick_payout':
@@ -415,7 +415,7 @@ export const formatEvolutionConditionText = (cond: EvolutionCondition, colorblin
     case 'weapon_proc':
       return procTriggerText(cond.procKind, cond.target);
     case 'sets_or_proc':
-      return `Make ${cond.altSetsTarget} Sets or ${procTriggerText(cond.procKind, cond.target).toLowerCase()}`;
+      return `Make ${cond.altSetsTarget} matches or ${procTriggerText(cond.procKind, cond.target).toLowerCase()}`;
     case 'synergy_delta':
       if (cond.attr === 'coins') return `Earn ${cond.target} battle coins`;
       if (cond.attr === 'burn') return `Burn ${cond.target} cards`;
@@ -423,18 +423,18 @@ export const formatEvolutionConditionText = (cond: EvolutionCondition, colorblin
     case 'board_state': {
       const n = cond.setsRequired ?? 3;
       switch (cond.check) {
-        case 'board_at_least': return `Score ${n} Sets on a ${cond.threshold}+ card board`;
-        case 'board_at_most': return `Score ${n} Sets on ${cond.threshold} or fewer cards`;
-        case 'hearts_full': return `Match ${n} Sets at full hearts`;
-        case 'graces_held_at_least': return `Match ${n} Sets while holding ${cond.threshold}+ Grace`;
-        case 'has_shield': return `Match ${n} Sets while Shielded`;
+        case 'board_at_least': return `Score ${n} matches on a ${cond.threshold}+ card board`;
+        case 'board_at_most': return `Score ${n} matches on ${cond.threshold} or fewer cards`;
+        case 'hearts_full': return `Make ${n} matches at full hearts`;
+        case 'graces_held_at_least': return `Make ${n} matches while holding ${cond.threshold}+ Grace`;
+        case 'has_shield': return `Make ${n} matches while Shielded`;
       }
-      return `Score ${n} Sets meeting board state`;
+      return `Score ${n} matches meeting board state`;
     }
     case 'parry_feat':
       switch (cond.mode) {
         case 'full_hearts': return `Land ${cond.target} Parries at full hearts`;
-        case 'parry_or_rainbow': return `Land ${cond.target} Parries or Rainbow Sets`;
+        case 'parry_or_rainbow': return `Land ${cond.target} Parries or Rainbow Matches`;
         default: return `Land ${cond.target} Parries`;
       }
     case 'hazard_feat':
@@ -442,9 +442,9 @@ export const formatEvolutionConditionText = (cond: EvolutionCondition, colorblin
     case 'resource_action':
       switch (cond.action) {
         case 'hint_used_or_gained': return `Use or gain ${cond.target} Hints`;
-        case 'unhinted_set': return `Make ${cond.target} unhinted Sets`;
-        case 'hinted_set': return `Match ${cond.target} Hinted Sets`;
-        case 'non_marked_set': return `Match ${cond.target} Sets without Marks`;
+        case 'unhinted_set': return `Make ${cond.target} unhinted matches`;
+        case 'hinted_set': return `Make ${cond.target} Hinted matches`;
+        case 'non_marked_set': return `Make ${cond.target} matches without Marks`;
         case 'grace_gained': return `Gain ${cond.target} Graces`;
         case 'shield_gained': return `Gain ${cond.target} Overshields`;
         case 'shield_blocked': return `Block ${cond.target} hits with Overshields`;
@@ -475,7 +475,7 @@ export const formatEvolutionConditionShort = (cond: EvolutionCondition, colorbli
       return cond.consecutive ? `${cond.target} ${label} in a row` : `${cond.target} ${label}`;
     }
     case 'shape_set': {
-      if (cond.shape === 'all_diff') return `${cond.target} different shapes`;
+      if (cond.shape === 'all_diff') return `${cond.target} Geo Matches`;
       const label = cond.shape === 'any_same' ? 'same-shape' : shapePlural(cond.shape);
       if (cond.exclude && cond.shape !== 'any_same') return `${cond.target} without ${shapePlural(cond.shape)}`;
       return cond.consecutive ? `${cond.target} ${label} in a row` : `${cond.target} ${label}`;
@@ -483,11 +483,11 @@ export const formatEvolutionConditionShort = (cond: EvolutionCondition, colorbli
     case 'trait_cycle':
       if (cond.attr === 'color') return 'Orange + Blue + Pink';
       if (cond.attr === 'shape') return 'Circle, Triangle, Bolt';
-      return '1s, 2s, and 3s Sets';
+      return '1s, 2s, and 3s';
     case 'snowball_reach':
       return `${cond.target} Snowball`;
     case 'sets_or_proc':
-      return `${cond.altSetsTarget} Sets or ${procTriggerShort(cond.procKind, cond.target)}`;
+      return `${cond.altSetsTarget} matches or ${procTriggerShort(cond.procKind, cond.target)}`;
     case 'understudy_mirror':
       return cond.mode === 'left_weapon_proc' ? `Left weapon ${cond.target ?? 3}×` : 'Mirror left';
     default:
@@ -599,8 +599,10 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     name: 'Napalm Payload',
     icon: 'lorc/flame-tunnel',
     condition: { kind: 'color_set', color: 'red', target: 3 },
-    conditionText: 'Match 3 Orange Sets',
-    conditionShort: '3 Orange Sets',
+    conditionText: 'Make 3 Orange matches',
+
+    conditionShort: '3 Orange matches',
+
     durationSec: 20,
     difficultyTier: 2,
     enables: ['burn'],
@@ -624,15 +626,19 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     name: 'Supernova Core',
     icon: 'lorc/bombing-run',
     condition: { kind: 'number_set', mode: 'diff', target: 3 },
-    conditionText: 'Match 3 1-2-3 Sets',
-    conditionShort: '3 1-2-3 Sets',
+    conditionText: 'Make 3 Ascending Matches (1-2-3)',
+
+    conditionShort: '3 Ascending Matches (1-2-3)',
+
     durationSec: 24,
     difficultyTier: 3,
     ascensionTargetStep: 1,
     enables: ['board_wipe'],
     payoffs: ['destruction', 'number_diff'],
-    tagline: 'Explosions start with a 5% chance to wipe the board (+10% per 1-2-3 Set), and each Board Wipe boosts future Sets by ×1.35.',
-    shortVerb: 'Blasts wipe board (+10% per 1-2-3 Set); Wipes ×1.35',
+    tagline: 'Explosions start with a 5% chance to wipe the board (+10% per Ascending Match (1-2-3)), and each Board Wipe boosts future matches by ×1.35.',
+
+    shortVerb: 'Blasts wipe (+10%/Ascending); Wipes ×1.35',
+
     resetCounters: ['supernova123'],
     rules: [
       on(T.set, [{ do: 'addEvoCounter', key: 'supernova123', amount: 1 }], [C.trait({ number: 'diff' })]),
@@ -655,13 +661,16 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     name: 'Four-Way Prism',
     icon: 'lorc/rainbow-star',
     condition: { kind: 'rainbow_set', target: 3 },
-    conditionText: 'Match 3 Rainbow Sets',
-    conditionShort: '3 Rainbow Sets',
+    conditionText: 'Make 3 Rainbow Matches',
+
+    conditionShort: '3 Rainbow Matches',
+
     durationSec: 20,
     difficultyTier: 3,
     enables: ['shading', 'board_power'],
     payoffs: ['prism', 'shading'],
-    tagline: 'Turns Shading ON for 15s (×1.25 Sets); 4-feature Rainbows grow their Board-Slot Power by ×1.5 and repeat the ×1.25 boost.',
+    tagline: 'Turns Shading ON for 15s (×1.25 matches); 4-feature Rainbows grow their Board-Slot Power by ×1.5 and repeat the ×1.25 boost.',
+
     shortVerb: 'Shading ON 15s (×1.25); 4-feature Rainbows ×1.5 slots',
     openingEffects: [E.shading(15000), E.multX(1.25)],
     rules: [
@@ -681,14 +690,17 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     name: 'Parry Refraction',
     icon: 'delapouite/sparkles',
     condition: { kind: 'trait_cycle', attr: 'color' },
-    conditionText: 'Match an Orange, Blue, and Pink Set',
+    conditionText: 'Match an Orange, Blue, and Pink match',
+
     conditionShort: 'Orange + Blue + Pink',
     durationSec: 20,
     difficultyTier: 3,
     enables: ['holo', 'color_orange', 'color_blue', 'color_pink'],
     payoffs: ['prism', 'parries'],
-    tagline: 'Boosts future Sets by ×1.3; Rainbow Sets refill with Orange, Blue, and Pink Holo cards, and Rainbow Parries give 3× next Set & ×1.5 future Sets.',
-    shortVerb: '×1.3 Sets; Rainbows refill Holos & Rainbow Parry 3×/×1.5',
+    tagline: 'Boosts future matches by ×1.3; Rainbow Matches refill with Orange, Blue, and Pink Holo cards, and Rainbow Parries give 3× next match & ×1.5 future matches.',
+
+    shortVerb: '×1.3 hits; Rainbows refill Holos & Rainbow Parry ×1.5',
+
     openingEffects: [E.multX(1.3)],
     rules: [
       on(T.rainbow, [E.bias({ triColorHolo: true }, 'matched_slots')], undefined, 'Tri-Holo!'),
@@ -703,16 +715,20 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     name: 'Monochrome Collapse',
     icon: 'delapouite/galaxy',
     condition: { kind: 'exact_diff_traits', diffCount: 1, target: 3 },
-    conditionText: 'Match 3 Sets with only 1 different feature',
-    conditionShort: '3 Sets (1 differs)',
+    conditionText: 'Make 3 matches with only 1 different feature',
+
+    conditionShort: '3 matches (1 differs)',
+
     durationSec: 20,
     oneShot: true,
     difficultyTier: 3,
     enables: ['destruction', 'board_wipe'],
     payoffs: ['prism'],
     anti: ['prism'],
-    tagline: 'Your next single-color Set with 1 different feature shatters that color (9+ wipes the board) and boosts future Sets by ×1.5, then ends.',
-    shortVerb: '1-shot: 1-color Set shatters color & ×1.5 future Sets',
+    tagline: 'Your next single-color match with 1 different feature shatters that color (9+ wipes the board) and boosts future matches by ×1.5, then ends.',
+
+    shortVerb: '1-shot: 1-color match shatters color & ×1.5 future matches',
+
     rules: [
       on(
         T.set,
@@ -739,7 +755,8 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     enables: ['color_orange', 'board_power'],
     payoffs: ['burn', 'field_size'],
     anti: ['field_size'],
-    tagline: 'Burned cards refill Orange with +3 Board-Slot Power and shrink the board toward 6, adding +15% Set damage per missing card.',
+    tagline: 'Burned cards refill Orange with +3 Board-Slot Power and shrink the board toward 6, adding +15% match damage per missing card.',
+
     shortVerb: 'Burns shrink board, refill Orange & +3 Slot Power',
     modifiers: { setMultPerScale: [{ scale: 'slotsBelow12', perUnit: 0.15 }] },
     openingEffects: [E.bias({ forceColor: 'red' }, 'burned_slots')],
@@ -760,15 +777,19 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     name: 'Steam Quench',
     icon: 'lorc/anvil',
     condition: { kind: 'color_set', color: 'green', target: 3 },
-    conditionText: 'Match 3 Blue Sets',
-    conditionShort: '3 Blue Sets',
+    conditionText: 'Make 3 Blue matches',
+
+    conditionShort: '3 Blue matches',
+
     durationSec: 20,
     difficultyTier: 2,
     enables: ['vitality'],
     payoffs: ['color_blue', 'burn'],
     anti: ['burn'],
-    tagline: 'Puts out all Fires for ×2.5 future Set damage; Blue Sets heal 1 heart (up to twice per wave) and boost future Sets by ×1.35.',
-    shortVerb: 'Stops Fire (×2.5 Sets); Blue Sets heal 1 & ×1.35 Sets',
+    tagline: 'Puts out all Fires for ×2.5 future match damage; Blue matches heal 1 heart (up to twice per wave) and boost future matches by ×1.35.',
+
+    shortVerb: 'Stops Fire (×2.5 hits); Blue matches heal 1 & ×1.35',
+
     openingEffects: [E.multX(2.5)],
     modifiers: { suppressFire: true },
     rules: [
@@ -812,14 +833,17 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     name: 'Triangle Prism',
     icon: 'lorc/laser-blast',
     condition: { kind: 'shape_set', shape: 'diamond', target: 3 },
-    conditionText: 'Match 3 Triangle Sets',
-    conditionShort: '3 Triangle Sets',
+    conditionText: 'Make 3 Triangle matches',
+
+    conditionShort: '3 Triangle matches',
+
     durationSec: 20,
     difficultyTier: 2,
     enables: ['destruction', 'shape_triangle'],
     payoffs: ['shape_triangle', 'shape_circle'],
     anti: ['shape_circle'],
-    tagline: 'Banishes Circle refills; Triangle Sets fire a row laser, turn a row into Triangles, and multiply laser damage by ×1.25.',
+    tagline: 'Banishes Circle refills; Triangle matches fire a row laser, turn a row into Triangles, and multiply laser damage by ×1.25.',
+
     shortVerb: 'Banish Circles; Triangles fire laser & ×1.25 lasers',
     modifiers: {
       refillBias: { banishShapes: ['oval'] },
@@ -845,8 +869,10 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     name: 'Holo Refraction',
     icon: 'lorc/beam-wake',
     condition: { kind: 'rainbow_set', target: 3 },
-    conditionText: 'Match 3 Rainbow Sets',
-    conditionShort: '3 Rainbow Sets',
+    conditionText: 'Make 3 Rainbow Matches',
+
+    conditionShort: '3 Rainbow Matches',
+
     durationSec: 20,
     difficultyTier: 3,
     enables: ['destruction'],
@@ -901,14 +927,17 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     name: 'Circle Pinball',
     icon: 'lorc/bouncing-sword',
     condition: { kind: 'shape_set', shape: 'oval', target: 3 },
-    conditionText: 'Match 3 Circle Sets',
-    conditionShort: '3 Circle Sets',
+    conditionText: 'Make 3 Circle matches',
+
+    conditionShort: '3 Circle matches',
+
     durationSec: 20,
     difficultyTier: 2,
     enables: ['shape_circle', 'destruction'],
     payoffs: ['shape_circle', 'shape_triangle'],
     anti: ['shape_triangle'],
-    tagline: 'Banishes Triangles; ricochets hitting Circles bounce +20% more as Circles, and Circle Sets multiply Blast damage by ×1.25.',
+    tagline: 'Banishes Triangles; ricochets hitting Circles bounce +20% more as Circles, and Circle matches multiply Blast damage by ×1.25.',
+
     shortVerb: 'Banish Triangles; Circle hits bounce & ×1.25 Blast',
     modifiers: {
       refillBias: { banishShapes: ['diamond'] },
@@ -933,7 +962,8 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     enables: ['destruction'],
     payoffs: ['destruction', 'field_size'],
     anti: ['field_size'],
-    tagline: 'Ricochets shrink the board toward 6 cards; every card missing below 12 adds +10% bounce chance and +15% Set damage.',
+    tagline: 'Ricochets shrink the board toward 6 cards; every card missing below 12 adds +10% bounce chance and +15% match damage.',
+
     shortVerb: 'Ricochets shrink board, bounce more & boost small-board',
     modifiers: {
       ricochetCompactRebounce: { pctPerMissingSlot: 10, maxPct: 80, shrinkPerHit: 1 },
@@ -956,8 +986,10 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     enables: ['destruction', 'board_power'],
     payoffs: ['board_wipe'],
     anti: ['board_wipe'],
-    tagline: 'Turns Board Wipes into 8 ricochets with +1 Board-Slot Power, and fires 3 ricochets plus ×1.35 future Set damage on activation.',
-    shortVerb: 'Board Wipes become 8 ricochets; fire 3 & ×1.35 Sets',
+    tagline: 'Turns Board Wipes into 8 ricochets with +1 Board-Slot Power, and fires 3 ricochets plus ×1.35 future match damage on activation.',
+
+    shortVerb: 'Board Wipes become 8 ricochets; fire 3 & ×1.35 matches',
+
     modifiers: { interceptBoardWipe: { mode: 'ricochet_storm' } },
     openingEffects: [E.ricochet(3), E.multX(1.35)],
     onAscend: [E.ricochet(3), E.multX(1.35)],
@@ -971,14 +1003,18 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     name: 'Battle Cadence',
     icon: 'delapouite/drum',
     condition: { kind: 'quick_sets', withinMs: 5000, target: 3 },
-    conditionText: 'Make 3 quick Sets (under 5s)',
-    conditionShort: '3 quick Sets',
+    conditionText: 'Make 3 quick matches (under 5s)',
+
+    conditionShort: '3 quick matches',
+
     durationSec: 18,
     difficultyTier: 2,
     enables: ['board_power'],
     payoffs: ['streaks'],
-    tagline: 'Quick Sets (under 5s) add +3 Board-Slot Power in a 3×3 area, and every 3rd quick Set multiplies all Board-Slot Power by ×1.35.',
-    shortVerb: 'Quick Sets add +3 Slot Power (3×3); every 3rd ×1.35 all',
+    tagline: 'Quick matches (under 5s) add +3 Board-Slot Power in a 3×3 area, and every 3rd quick match multiplies all Board-Slot Power by ×1.35.',
+
+    shortVerb: 'Quick matches add +3 Slot Power (3×3); every 3rd ×1.35 all',
+
     rules: [
       on(T.set, [E.empowerSlots(3, 'block3x3')], [C.quick(5000)], 'Cadence +3!'),
       on(T.set, [E.scaleSlots(1.35, 'all', { minAdd: 1 })], [C.quick(5000)], { everyNth: 3, callout: 'Cadence ×1.35!' }),
@@ -993,13 +1029,15 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     icon: 'skoll/sound-waves',
     condition: { kind: 'combo_reach', minCombo: 3, setsRequired: 3 },
     conditionText: 'Reach 3× Speed Combo 3 times',
-    conditionShort: '3 Sets at 3× Combo',
+    conditionShort: '3 matches at 3× Combo',
+
     durationSec: 20,
     difficultyTier: 3,
     ascensionTargetStep: 2,
     enables: ['board_power', 'streaks', 'parries'],
     payoffs: ['streaks', 'parries'],
-    tagline: 'Each Speed Combo step adds +15 Card Power to the board; Parries add +2 Combo, +1.5s Stagger, and ×1.35 future Set damage.',
+    tagline: 'Each Speed Combo step adds +15 Card Power to the board; Parries add +2 Combo, +1.5s Stagger, and ×1.35 future match damage.',
+
     shortVerb: 'Combo adds +15 Card Power; Parries +2 Combo & ×1.35',
     rules: [
       on(T.comboStep, [E.empowerCards(15)], undefined, 'Anthem +15!'),
@@ -1014,15 +1052,18 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     name: 'Warpath Crescendo',
     icon: 'delapouite/trumpet-flag',
     condition: { kind: 'special_cards_matched', cardTag: 'boosted', target: 3, perSet: true },
-    conditionText: 'Make 3 Sets on boosted cards',
-    conditionShort: '3 boosted Sets',
+    conditionText: 'Make 3 matches on boosted cards',
+
+    conditionShort: '3 boosted matches',
+
     durationSec: 20,
     oneShot: true,
     difficultyTier: 3,
     enables: ['board_power'],
     payoffs: ['streaks', 'board_power'],
     anti: ['streaks'],
-    tagline: 'Resets your Speed Combo to add +25% future Set damage per step lost and +4 Board-Slot Power everywhere, then ends.',
+    tagline: 'Resets your Speed Combo to add +25% future match damage per step lost and +4 Board-Slot Power everywhere, then ends.',
+
     shortVerb: '1-shot: cash in Combo for +25% each & +4 Slot Power',
     openingEffects: [
       {
@@ -1050,8 +1091,10 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     isWorkhorse: true,
     enables: ['streaks', 'shape_bolt'],
     payoffs: ['streaks', 'shape_bolt'],
-    tagline: 'Rally Horn sounds every 2nd Set instead of every 4th and permanently adds +5 Rally damage each time it fires.',
-    shortVerb: 'Rally every 2nd Set and +5 permanent Rally damage',
+    tagline: 'Rally Horn sounds every 2nd match instead of every 4th and permanently adds +5 Rally damage each time it fires.',
+
+    shortVerb: 'Rally every 2nd match and +5 permanent Rally damage',
+
     modifiers: { rallyEveryN: 2 },
     rules: [on(T.rally, [E.scale('rallyDamage', { amount: 5 })], undefined, 'Vanguard +5!')],
     onAscend: [E.scale('rallyDamage', { amount: 5 })],
@@ -1088,13 +1131,16 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     name: 'Brass Apocalypse',
     icon: 'lorc/sonic-boom',
     condition: { kind: 'number_set', mode: 'same', target: 3 },
-    conditionText: 'Match 3 same-number Sets',
-    conditionShort: '3 same-number Sets',
+    conditionText: 'Make 3 same-number matches',
+
+    conditionShort: '3 same-number matches',
+
     durationSec: 20,
     difficultyTier: 2,
     enables: ['echoes', 'destruction'],
     payoffs: ['streaks', 'number_same'],
-    tagline: 'Every Rally blasts a row, triggers an Echo Set, and multiplies Echo damage by ×1.25 for the rest of the fight.',
+    tagline: 'Every Rally blasts a row, triggers an Echo Match, and multiplies Echo damage by ×1.25 for the rest of the fight.',
+
     shortVerb: 'Rally blasts a row, fires an Echo & ×1.25 Echo damage',
     rules: [
       on(
@@ -1121,8 +1167,10 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     difficultyTier: 3,
     enables: ['sticky', 'marks'],
     payoffs: ['parries', 'sticky'],
-    tagline: 'Parrying with a Piñata fills the whole right column with Piñatas and boosts all future Sets by ×1.4 for the rest of the fight.',
-    shortVerb: 'Parry with a Piñata: fill right column & ×1.4 Sets',
+    tagline: 'Parrying with a Piñata fills the whole right column with Piñatas and boosts all future matches by ×1.4 for the rest of the fight.',
+
+    shortVerb: 'Parry with a Piñata: fill right column & ×1.4 matches',
+
     rules: [
       on(
         T.parry(),
@@ -1146,15 +1194,19 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     name: 'Powder Keg',
     icon: 'delapouite/barrel',
     condition: { kind: 'shape_set', shape: 'oval', target: 3 },
-    conditionText: 'Match 3 Circle Sets',
-    conditionShort: '3 Circle Sets',
+    conditionText: 'Make 3 Circle matches',
+
+    conditionShort: '3 Circle matches',
+
     durationSec: 20,
     difficultyTier: 3,
     ascensionTargetStep: 1,
     enables: ['board_wipe'],
     payoffs: ['sticky', 'marks', 'shape_circle'],
-    tagline: 'Circle Sets hang a Piñata; matching 2 Piñatas in one Set wipes the whole board and boosts future Sets by ×1.5.',
-    shortVerb: 'Circles hang Piñata; match 2 to wipe board & ×1.5 Sets',
+    tagline: 'Circle matches hang a Piñata; matching 2 Piñatas in one match wipes the whole board and boosts future matches by ×1.5.',
+
+    shortVerb: 'Circles hang Piñata; match 2 to wipe board & ×1.5 matches',
+
     rules: [
       on(
         T.set,
@@ -1211,8 +1263,10 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     difficultyTier: 2,
     enables: ['shape_bolt'],
     payoffs: ['echoes'],
-    tagline: 'Whenever Amplifier Coil fires, those slots refill as all Bolts and all future Sets grow ×1.15 stronger.',
-    shortVerb: 'Amplifier refills all Bolts & ×1.15 future Sets',
+    tagline: 'Whenever Amplifier Coil fires, those slots refill as all Bolts and all future matches grow ×1.15 stronger.',
+
+    shortVerb: 'Amplifier refills all Bolts & ×1.15 future matches',
+
     rules: [
       on(
         T.set,
@@ -1264,8 +1318,10 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     enables: ['echoes'],
     payoffs: ['echoes', 'time'],
     anti: ['time'],
-    tagline: 'Spends 5 seconds to make your next Set deal 3× damage and permanently boost all future Sets by ×1.4, then ends.',
-    shortVerb: '1-shot: spend 5s for 3× next Set & ×1.4 future Sets',
+    tagline: 'Spends 5 seconds to make your next match deal 3× damage and permanently boost all future matches by ×1.4, then ends.',
+
+    shortVerb: '1-shot: spend 5s for 3× next match & ×1.4 future matches',
+
     openingEffects: [E.spendTime(5), E.times(3), E.multX(1.4)],
     rules: [on(T.set, [E.endEvo], undefined, 'Overload 3×!')],
   }),
@@ -1307,15 +1363,19 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     name: 'Repel Field',
     icon: 'lorc/magnet-blast',
     condition: { kind: 'resource_action', action: 'non_marked_set', target: 3 },
-    conditionText: 'Match 3 Sets without Marks',
-    conditionShort: '3 unmarked Sets',
+    conditionText: 'Make 3 matches without Marks',
+
+    conditionShort: '3 unmarked matches',
+
     durationSec: 20,
     difficultyTier: 2,
     enables: ['destruction'],
     payoffs: ['marks'],
     anti: ['marks'],
-    tagline: 'Sets without Marked cards fire a laser down the Magnet row and multiply all Blast and laser damage by ×1.2.',
-    shortVerb: 'Unmarked Sets fire a Magnet-row laser & ×1.2 Blasts',
+    tagline: 'Matches without Marked cards fire a laser down the Magnet row and multiply all Blast and laser damage by ×1.2.',
+
+    shortVerb: 'Unmarked matches fire a Magnet-row laser & ×1.2 Blasts',
+
     rules: [
       on(
         T.set,
@@ -1333,14 +1393,18 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     name: 'Bolt Lodestone',
     icon: 'delapouite/metal-detector',
     condition: { kind: 'shape_set', shape: 'squiggle', target: 3 },
-    conditionText: 'Match 3 Bolt Sets',
-    conditionShort: '3 Bolt Sets',
+    conditionText: 'Make 3 Bolt matches',
+
+    conditionShort: '3 Bolt matches',
+
     durationSec: 20,
     difficultyTier: 2,
     enables: ['shape_bolt', 'marks'],
     payoffs: ['shape_bolt', 'marks'],
-    tagline: 'Matching a Magnet in an all-Bolt Set refills 2 slots as Bolts and multiplies all Mark damage by ×1.35 for the fight.',
-    shortVerb: 'Bolt Magnet Sets refill 2 Bolts & ×1.35 Mark damage',
+    tagline: 'Matching a Magnet in an all-Bolt match refills 2 slots as Bolts and multiplies all Mark damage by ×1.35 for the fight.',
+
+    shortVerb: 'Bolt Magnet Matches refill 2 Bolts & ×1.35 Mark damage',
+
     rules: [
       on(
         T.trick('magnet'),
@@ -1370,7 +1434,8 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     enables: ['echoes'],
     payoffs: ['marks', 'coins'],
     anti: ['coins'],
-    tagline: 'Matching a Wanted card spends 10 coins to trigger an Echo Set and multiply Echo damage by ×1.3 for the rest of the fight.',
+    tagline: 'Matching a Wanted card spends 10 coins to trigger an Echo Match and multiply Echo damage by ×1.3 for the rest of the fight.',
+
     shortVerb: 'Wanted spends 10 coins for an Echo & ×1.3 Echo damage',
     rules: [
       on(
@@ -1403,8 +1468,10 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     enables: ['coins'],
     payoffs: ['parries', 'marks'],
     anti: ['marks'],
-    tagline: 'Parrying with a Wanted card claims every Wanted card on the board and multiplies all future Sets by ×1.45.',
-    shortVerb: 'Parry a Wanted card: claim all Wanted & ×1.45 Sets',
+    tagline: 'Parrying with a Wanted card claims every Wanted card on the board and multiplies all future matches by ×1.45.',
+
+    shortVerb: 'Parry a Wanted card: claim all Wanted & ×1.45 matches',
+
     rules: [
       on(
         T.parry(),
@@ -1430,7 +1497,8 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     enables: ['shields', 'marks'],
     payoffs: ['parries', 'coins'],
     anti: ['parries', 'coins'],
-    tagline: 'Skipping a Parry spends 20 coins for an Overshield this wave, 3 Marked cards, and ×1.35 future Set damage.',
+    tagline: 'Skipping a Parry spends 20 coins for an Overshield this wave, 3 Marked cards, and ×1.35 future match damage.',
+
     shortVerb: 'Skip Parry: spend 20 coins for Shield, 3 Marks & ×1.35',
     rules: [
       on(
@@ -1459,7 +1527,8 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     icon: 'lorc/portal',
     condition: { kind: 'trick_payout', trick: 'mirror', target: 3 },
     conditionText: 'Trigger Mirror Shard 3 times',
-    conditionShort: '3 Mirror Sets',
+    conditionShort: '3 Mirror Matches',
+
     durationSec: 20,
     difficultyTier: 2,
     enables: ['holo', 'board_power'],
@@ -1484,8 +1553,10 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     name: 'Twin Number Lock',
     icon: 'delapouite/door',
     condition: { kind: 'number_set', mode: 'same', target: 3 },
-    conditionText: 'Match 3 same-number Sets',
-    conditionShort: '3 same-number Sets',
+    conditionText: 'Make 3 same-number matches',
+
+    conditionShort: '3 same-number matches',
+
     durationSec: 20,
     difficultyTier: 2,
     enables: ['number_same', 'board_power'],
@@ -1514,14 +1585,16 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     icon: 'lorc/water-splash',
     condition: { kind: 'trick_payout', trick: 'mirror', target: 4 },
     conditionText: 'Trigger Mirror Shard 4 times',
-    conditionShort: '4 Mirror Sets',
+    conditionShort: '4 Mirror Matches',
+
     durationSec: 20,
     oneShot: true,
     difficultyTier: 3,
     enables: [],
     payoffs: ['board_power'],
     anti: ['board_power'],
-    tagline: 'At 6+ total Board-Slot Power, drains it all for 2.5× damage and +30% future Set damage per 10 power drained, then ends.',
+    tagline: 'At 6+ total Board-Slot Power, drains it all for 2.5× damage and +30% future match damage per 10 power drained, then ends.',
+
     shortVerb: '1-shot: drain 6+ Slot Power for 2.5× & +30% per 10',
     rules: [
       on(
@@ -1544,15 +1617,19 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     name: 'Flat World',
     icon: 'lorc/spectacles',
     condition: { kind: 'exact_diff_traits', diffCount: 1, target: 3 },
-    conditionText: 'Match 3 Sets with only 1 different feature',
-    conditionShort: '3 Sets (1 differs)',
+    conditionText: 'Make 3 matches with only 1 different feature',
+
+    conditionShort: '3 matches (1 differs)',
+
     durationSec: 20,
     difficultyTier: 3,
     enables: ['hints'],
     payoffs: ['prism', 'shading'],
     anti: ['prism', 'shading'],
-    tagline: 'Sets with only 1 different feature deal 1.35× damage; making one during Shading turns Shading off for +1 Hint and ×1.5 future Sets.',
-    shortVerb: 'One-change Sets 1.35×; end Shading for Hint & ×1.5',
+    tagline: 'Matches with only 1 different feature deal 1.35× damage; making one during Shading turns Shading off for +1 Hint and ×1.5 future matches.',
+
+    shortVerb: 'One-change matches 1.35×; end Shading for Hint & ×1.5',
+
     modifiers: { conditionalMultiplier: [{ when: [C.diff(1)], multiplier: 1.35 }] },
     rules: [
       on(
@@ -1571,15 +1648,18 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     name: 'Banish Orange',
     icon: 'lorc/spectacle-lenses',
     condition: { kind: 'color_set', color: 'red', exclude: true, target: 3 },
-    conditionText: 'Match 3 Sets without Orange',
+    conditionText: 'Make 3 matches without Orange',
+
     conditionShort: '3 without Orange',
     durationSec: 22,
     difficultyTier: 2,
     enables: ['streaks'],
     payoffs: ['color_orange', 'prism'],
     anti: ['color_orange', 'prism'],
-    tagline: 'Banishes Orange refills; Sets without Orange and only 1 different feature add +1 Speed Combo and multiply future Sets by ×1.2.',
-    shortVerb: 'Banish Orange; one-change Sets add +1 Combo & ×1.2',
+    tagline: 'Banishes Orange refills; matches without Orange and only 1 different feature add +1 Speed Combo and multiply future matches by ×1.2.',
+
+    shortVerb: 'Banish Orange; one-change matches add +1 Combo & ×1.2',
+
     modifiers: {
       refillBias: { banishColors: ['red'] },
     },
@@ -1600,15 +1680,19 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     name: 'Number Lock',
     icon: 'delapouite/puzzle',
     condition: { kind: 'number_set', mode: 'same', target: 3 },
-    conditionText: 'Match 3 same-number Sets',
-    conditionShort: '3 same-number Sets',
+    conditionText: 'Make 3 same-number matches',
+
+    conditionShort: '3 same-number matches',
+
     durationSec: 20,
     difficultyTier: 2,
     enables: ['number_same'],
     payoffs: ['number_same', 'number_diff', 'prism'],
     anti: ['number_diff', 'prism'],
-    tagline: 'Stops 1-2-3 refills; same-number Sets with 1 different feature refill 2 matching numbers and multiply future Sets by ×1.2.',
-    shortVerb: 'No 1-2-3 refills; same-number Sets refill 2 & ×1.2',
+    tagline: 'Stops 1-2-3 refills; same-number matches with 1 different feature refill 2 matching numbers and multiply future matches by ×1.2.',
+
+    shortVerb: 'No 1-2-3 refills; same-number matches refill 2 & ×1.2',
+
     modifiers: {
       refillBias: { forbid123: true },
     },
@@ -1641,8 +1725,10 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     difficultyTier: 3,
     enables: ['board_wipe', 'prism'],
     payoffs: ['prism'],
-    tagline: 'Finishing your Album wipes the whole board, starts a fresh Album, and multiplies all future Sets by ×1.75, then ends.',
-    shortVerb: '1-shot: finish Album to wipe board, reset & ×1.75 Sets',
+    tagline: 'Finishing your Album wipes the whole board, starts a fresh Album, and multiplies all future matches by ×1.75, then ends.',
+
+    shortVerb: '1-shot: finish Album to wipe board, reset & ×1.75 matches',
+
     rules: [
       on(
         T.albumComplete,
@@ -1659,15 +1745,18 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     name: 'Foil Sleeves',
     icon: 'quoting/card-pickup',
     condition: { kind: 'shape_set', shape: 'all_diff', target: 3 },
-    conditionText: 'Match 3 Sets with 3 different shapes',
+    conditionText: 'Make 3 matches with 3 different shapes',
+
     conditionShort: '3 different shapes',
     durationSec: 20,
     difficultyTier: 3,
     ascensionTargetStep: 1,
     enables: ['holo', 'echoes'],
     payoffs: ['prism', 'holo'],
-    tagline: 'Each Album page stamped turns 2 cards Holo; finishing your Album fires an Echo Set and multiplies future Sets by ×1.5.',
-    shortVerb: 'Album pages Holo 2; finishing fires Echo & ×1.5 Sets',
+    tagline: 'Each Album page stamped turns 2 cards Holo; finishing your Album fires an Echo Match and multiplies future matches by ×1.5.',
+
+    shortVerb: 'Album pages Holo 2; finishing fires Echo & ×1.5 matches',
+
     rules: [
       on(
         T.trick('album'),
@@ -1693,7 +1782,8 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     enables: ['prism'],
     payoffs: ['color_orange', 'color_blue', 'color_pink'],
     anti: ['color_orange', 'color_blue', 'color_pink'],
-    tagline: 'Banishes up to 2 stamped colors for +40% Set damage each, and finishing your Album multiplies all future Sets by ×1.4.',
+    tagline: 'Banishes up to 2 stamped colors for +40% match damage each, and finishing your Album multiplies all future matches by ×1.4.',
+
     shortVerb: 'Banish 2 stamped colors (+40% each); finish Album ×1.4',
     modifiers: {
       banishStampedAlbumColors: { maxBanished: 2, damagePerBanished: 0 },
@@ -1718,7 +1808,8 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     enables: ['shape_circle', 'streaks'],
     payoffs: ['streaks', 'shape_circle', 'shape_triangle'],
     anti: ['shape_triangle'],
-    tagline: 'Banishes Triangle refills; Circle Sets refill as Circles, add +2 Snowball, and multiply all future Sets by ×1.2.',
+    tagline: 'Banishes Triangle refills; Circle matches refill as Circles, add +2 Snowball, and multiply all future matches by ×1.2.',
+
     shortVerb: 'Banish Triangles; Circles refill Circles, +2 & ×1.2',
     modifiers: {
       refillBias: { banishShapes: ['diamond'] },
@@ -1744,13 +1835,16 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     name: 'Permafrost Glue',
     icon: 'lorc/snowflake-1',
     condition: { kind: 'color_set', color: 'green', target: 3 },
-    conditionText: 'Match 3 Blue Sets',
-    conditionShort: '3 Blue Sets',
+    conditionText: 'Make 3 Blue matches',
+
+    conditionShort: '3 Blue matches',
+
     durationSec: 20,
     difficultyTier: 2,
     enables: ['sticky', 'holo', 'color_blue'],
     payoffs: ['color_blue', 'streaks', 'sticky'],
-    tagline: 'Blue Sets freeze a card Sticky (turns Holo when cracked); Sticky cards protect Snowball and add +15% Set damage each.',
+    tagline: 'Blue matches freeze a card Sticky (turns Holo when cracked); Sticky cards protect Snowball and add +15% match damage each.',
+
     shortVerb: 'Blue freezes Sticky Holo; Sticky guards Snowball & +15%',
     modifiers: {
       stickyProtectsSnowball: true,
@@ -1781,7 +1875,8 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     enables: ['board_wipe'],
     payoffs: ['streaks'],
     anti: ['streaks'],
-    tagline: 'At 6+ Snowball, resets Snowball to wipe the whole board and add +20% future Set damage for each Snowball spent, then ends.',
+    tagline: 'At 6+ Snowball, resets Snowball to wipe the whole board and add +20% future match damage for each Snowball spent, then ends.',
+
     shortVerb: '1-shot: spend 6+ Snowball to wipe board & +20% each',
     rules: [
       on(
@@ -1810,8 +1905,10 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     difficultyTier: 3,
     enables: ['holo', 'parries'],
     payoffs: ['parries', 'prism'],
-    tagline: 'When Glass Sword reforges, turn 2 cards Holo, widen your next Parry by 50%, and boost all future Sets by ×1.4.',
-    shortVerb: 'Reforge turns 2 Holo, widens Parry, boosts Sets ×1.4',
+    tagline: 'When Glass Sword reforges, turn 2 cards Holo, widen your next Parry by 50%, and boost all future matches by ×1.4.',
+
+    shortVerb: 'Reforge turns 2 Holo, widens Parry, boosts matches ×1.4',
+
     rules: [
       on(
         T.glassReforged,
@@ -1836,7 +1933,8 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     enables: ['parries', 'shields'],
     payoffs: ['parries', 'max_hearts'],
     anti: ['max_hearts'],
-    tagline: 'Give up 1 Max Heart so Glass never breaks and every Parry counts as Perfect; Perfect Parries grant a Shield and ×1.4 Sets.',
+    tagline: 'Give up 1 Max Heart so Glass never breaks and every Parry counts as Perfect; Perfect Parries grant a Shield and ×1.4 matches.',
+
     shortVerb: 'Lose 1 Max Heart: every Parry is Perfect, Shield, ×1.4',
     openingEffects: [{ do: 'cutMaxHearts', amount: 1, minRemaining: 1 }],
     modifiers: { unbreakableGlass: true, upgradeParryToPerfect: true },
@@ -1850,16 +1948,20 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     name: 'Intentional Shatter',
     icon: 'lorc/diamond-hard',
     condition: { kind: 'clean_streak', target: 4 },
-    conditionText: 'Hit 4 clean Sets',
-    conditionShort: '4 clean Sets',
+    conditionText: 'Hit 4 clean matches',
+
+    conditionShort: '4 clean matches',
+
     durationSec: 20,
     oneShot: true,
     difficultyTier: 3,
     enables: ['destruction'],
     payoffs: ['streaks'],
     anti: ['streaks'],
-    tagline: 'Shatter Glass Sword on your next manual Set for 3× damage, a 3×3 blast, and ×1.5 future Set damage, then ends.',
-    shortVerb: '1-Shot: shatter Glass for 3×, 3×3 blast, ×1.5 Sets',
+    tagline: 'Shatter Glass Sword on your next manual match for 3× damage, a 3×3 blast, and ×1.5 future match damage, then ends.',
+
+    shortVerb: '1-Shot: shatter Glass for 3×, 3×3 blast, ×1.5 matches',
+
     modifiers: { conditionalMultiplier: [{ when: [C.manualOnly], multiplier: 3 }] },
     rules: [
       on(
@@ -1886,7 +1988,8 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     enables: ['destruction'],
     payoffs: ['parries', 'vitality', 'shields'],
     anti: ['parries', 'vitality', 'shields'],
-    tagline: 'Skip a Parry or spend a Shield on a manual Set to fire a 2×2 blast and boost all future Sets by ×1.45.',
+    tagline: 'Skip a Parry or spend a Shield on a manual match to fire a 2×2 blast and boost all future matches by ×1.45.',
+
     shortVerb: 'Skip Parry or spend a Shield: 2×2 blast and ×1.45',
     rules: [
       on(
@@ -1911,15 +2014,19 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     name: 'Brimstone Pact',
     icon: 'skoll/pentacle',
     condition: { kind: 'color_set', color: 'red', target: 3 },
-    conditionText: 'Match 3 Orange Sets',
-    conditionShort: '3 Orange Sets',
+    conditionText: 'Make 3 Orange matches',
+
+    conditionShort: '3 Orange matches',
+
     durationSec: 20,
     difficultyTier: 2,
     enables: ['burn', 'color_orange'],
     payoffs: ['vitality', 'color_orange', 'color_blue'],
     anti: ['color_blue'],
-    tagline: 'Banish Blue cards; Orange Sets (or any Set at 1 heart) ignite 3 cards, refill Orange, and boost all future Burn by ×1.25.',
-    shortVerb: 'Banish Blue; Orange or 1-heart Sets ignite 3, ×1.25',
+    tagline: 'Banish Blue cards; Orange matches (or any match at 1 heart) ignite 3 cards, refill Orange, and boost all future Burn by ×1.25.',
+
+    shortVerb: 'Banish Blue; Orange or 1-heart matches ignite 3, ×1.25',
+
     modifiers: { refillBias: { banishColors: ['green'] } },
     rules: [
       on(
@@ -1951,7 +2058,8 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     enables: ['max_hearts', 'destruction'],
     payoffs: ['vitality', 'max_hearts'],
     anti: ['vitality'],
-    tagline: 'You can no longer heal; every blocked heal triggers a 2×2 blast, adds an empty Max Heart, and boosts future Sets by ×1.4.',
+    tagline: 'You can no longer heal; every blocked heal triggers a 2×2 blast, adds an empty Max Heart, and boosts future matches by ×1.4.',
+
     shortVerb: 'No healing; blocked heals blast 2×2, +1 Max Heart, ×1.4',
     modifiers: { blockHealing: true },
     rules: [
@@ -1973,15 +2081,18 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     name: 'Tighter Rope',
     icon: 'darkzaitzev/acrobatic',
     condition: { kind: 'trick_payout', trick: 'tightrope', target: 3 },
-    conditionText: 'Land 3 Tightrope Sets',
-    conditionShort: '3 Tightrope Sets',
+    conditionText: 'Land 3 Tightrope Matches',
+
+    conditionShort: '3 Tightrope Matches',
+
     durationSec: 20,
     difficultyTier: 2,
     ascensionTargetStep: 2,
     enables: ['streaks'],
     payoffs: ['streaks', 'field_size'],
     anti: ['field_size'],
-    tagline: 'Tightrope Sets shrink the board by 1 card (down to 6), and every missing slot below 12 adds +25% Set damage.',
+    tagline: 'Tightrope Matches shrink the board by 1 card (down to 6), and every missing slot below 12 adds +25% match damage.',
+
     shortVerb: 'Tightrope shrinks board; +25% damage per slot below 12',
     modifiers: { setMultPerScale: [{ scale: 'slotsBelow12', perUnit: 0.25, cap: 2.5 }] },
     rules: [on(T.trick('tightrope'), [E.shrink(1)], undefined, 'Tighter Rope!')],
@@ -1994,14 +2105,18 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     name: 'Row Tightrope',
     icon: 'delapouite/direction-signs',
     condition: { kind: 'board_geometry', geometry: 'same_row', target: 3 },
-    conditionText: 'Match 3 Sets in a single row',
-    conditionShort: '3 same-row Sets',
+    conditionText: 'Make 3 matches in a single row',
+
+    conditionShort: '3 same-row matches',
+
     durationSec: 20,
     difficultyTier: 3,
     enables: ['board_power', 'streaks'],
     payoffs: ['board_power', 'streaks'],
-    tagline: 'Matching a Tightrope Set across one row adds +4 permanent Board-Slot Power to that row and boosts all future Sets by ×1.4.',
-    shortVerb: 'Same-row Tightrope: +4 row Slot Power and ×1.4 Sets',
+    tagline: 'Matching a Tightrope Match across one row adds +4 permanent Board-Slot Power to that row and boosts all future matches by ×1.4.',
+
+    shortVerb: 'Same-row Tightrope: +4 row Slot Power and ×1.4 matches',
+
     rules: [
       on(
         T.trick('tightrope'),
@@ -2019,16 +2134,20 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     name: 'Leap of Faith',
     icon: 'delapouite/tightrope',
     condition: { kind: 'trick_payout', trick: 'tightrope', target: 4 },
-    conditionText: 'Land 4 Tightrope Sets',
-    conditionShort: '4 Tightrope Sets',
+    conditionText: 'Land 4 Tightrope Matches',
+
+    conditionShort: '4 Tightrope Matches',
+
     durationSec: 20,
     oneShot: true,
     difficultyTier: 3,
     enables: ['destruction'],
     payoffs: ['streaks'],
     anti: ['streaks'],
-    tagline: 'After 4 Tightrope Sets in a row, step off the rope for a 3×3 blast and +30% future Set damage per streak step, then ends.',
-    shortVerb: '1-Shot: step off 4-Set streak for 3×3 blast, +30% each',
+    tagline: 'After 4 Tightrope Matches in a row, step off the rope for a 3×3 blast and +30% future match damage per streak step, then ends.',
+
+    shortVerb: '1-Shot: step off 4-match streak for 3×3 blast, +30% each',
+
     rules: [
       on(
         T.offRopeSet,
@@ -2075,8 +2194,10 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     difficultyTier: 2,
     enables: ['shading', 'echoes'],
     payoffs: ['shading', 'echoes'],
-    tagline: 'Turn Shading on for 12 seconds; during Shading, your left weapon fires twice and every Set boosts future Sets by ×1.2.',
-    shortVerb: 'Shading 12s; left weapon fires twice and Sets add ×1.2',
+    tagline: 'Turn Shading on for 12 seconds; during Shading, your left weapon fires twice and every match boosts future matches by ×1.2.',
+
+    shortVerb: 'Shading 12s; left weapon fires twice and matches add ×1.2',
+
     openingEffects: [E.shading(12000)],
     modifiers: { understudyDoubleLeftInShading: true },
     rules: [
@@ -2099,8 +2220,10 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     enables: ['echoes'],
     payoffs: ['holo', 'echoes'],
     anti: ['holo'],
-    tagline: 'Every manual Set drains 1 Holo card to fire your left weapon twice and boost all future Sets by ×1.25.',
-    shortVerb: 'Manual Sets drain 1 Holo: left weapon twice, ×1.25',
+    tagline: 'Every manual match drains 1 Holo card to fire your left weapon twice and boost all future matches by ×1.25.',
+
+    shortVerb: 'Manual matches drain 1 Holo: left weapon twice, ×1.25',
+
     rules: [
       on(
         T.manualSet,
@@ -2126,8 +2249,10 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     difficultyTier: 2,
     enables: ['vitality', 'max_hearts'],
     payoffs: ['hazards'],
-    tagline: 'Every 3rd unlocked Curse you match heals 1 heart, adds +1 Max Heart, and boosts all future Sets by ×1.4.',
-    shortVerb: 'Every 3rd Curse heals 1, +1 Max Heart, boosts Sets ×1.4',
+    tagline: 'Every 3rd unlocked Curse you match heals 1 heart, adds +1 Max Heart, and boosts all future matches by ×1.4.',
+
+    shortVerb: 'Every 3rd Curse heals 1, +1 Max Heart, boosts matches ×1.4',
+
     rules: [
       on(
         T.trick('curse'),
@@ -2145,15 +2270,19 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     name: 'Pink Hex',
     icon: 'lorc/tribal-mask',
     condition: { kind: 'color_set', color: 'purple', target: 3 },
-    conditionText: 'Match 3 Pink Sets',
-    conditionShort: '3 Pink Sets',
+    conditionText: 'Make 3 Pink matches',
+
+    conditionShort: '3 Pink matches',
+
     durationSec: 20,
     difficultyTier: 2,
     enables: ['color_pink'],
     payoffs: ['color_pink', 'hazards'],
     anti: ['hazards'],
-    tagline: 'Unlocked Curses turn Pink; every Pink Set breaks all locked Curses for +20 each and boosts future Sets by ×1.2.',
-    shortVerb: 'Curses turn Pink; Pink Sets unlock all and boost ×1.2',
+    tagline: 'Unlocked Curses turn Pink; every Pink match breaks all locked Curses for +20 each and boosts future matches by ×1.2.',
+
+    shortVerb: 'Curses turn Pink; Pink matches unlock all and boost ×1.2',
+
     modifiers: {
       curseFlipPink: true,
     },
@@ -2176,7 +2305,8 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     enables: ['graces'],
     payoffs: ['hazards', 'vitality'],
     anti: ['vitality', 'hazards'],
-    tagline: 'Spend 1 heart to match locked Curses for 3× damage and +1 Grace; every heart you lose boosts all future Sets by ×1.3.',
+    tagline: 'Spend 1 heart to match locked Curses for 3× damage and +1 Grace; every heart you lose boosts all future matches by ×1.3.',
+
     shortVerb: 'Spend 1 heart on locked Curses (3×, Grace); loss ×1.3',
     modifiers: { matchLockedCursesWithHeart: { damageMult: 3, graceOnce: true } },
     rules: [on(T.hurt, [E.multX(1.3)], undefined, 'Blood ×1.3!')],
@@ -2198,7 +2328,8 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     enables: ['sticky', 'marks'],
     payoffs: ['sticky', 'links'],
     anti: ['links'],
-    tagline: 'Matching just one Chained card turns its partner into a +20 Piñata and boosts all future Sets by ×1.35.',
+    tagline: 'Matching just one Chained card turns its partner into a +20 Piñata and boosts all future matches by ×1.35.',
+
     shortVerb: 'Match 1 Chained card: partner becomes Piñata and ×1.35',
     rules: [
       on(
@@ -2227,7 +2358,8 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     enables: ['board_power', 'links'],
     payoffs: ['board_wipe', 'links'],
     anti: ['board_wipe'],
-    tagline: 'Cancel your next Board Wipe to save and power up your Links; every active Link adds +20% Set damage.',
+    tagline: 'Cancel your next Board Wipe to save and power up your Links; every active Link adds +20% match damage.',
+
     shortVerb: 'Cancel next Wipe to keep Links; +20% damage per Link',
     modifiers: {
       interceptBoardWipe: { mode: 'anchor_links' },
@@ -2242,15 +2374,19 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     name: 'Twin Count Gang',
     icon: 'lorc/crossed-chains',
     condition: { kind: 'number_set', mode: 'same', target: 3 },
-    conditionText: 'Match 3 Same-Number Sets',
-    conditionShort: '3 same-number Sets',
+    conditionText: 'Make 3 Same-Number matches',
+
+    conditionShort: '3 same-number matches',
+
     durationSec: 20,
     difficultyTier: 2,
     enables: ['number_same', 'links'],
     payoffs: ['number_same', 'number_diff'],
     anti: ['number_diff'],
-    tagline: 'Chained pairs always share the same number (no 1-2-3 refills); every same-number Set boosts future Sets by ×1.15.',
-    shortVerb: 'Chained pairs share numbers; same-number Sets boost ×1.15',
+    tagline: 'Chained pairs always share the same number (no 1-2-3 refills); every same-number match boosts future matches by ×1.15.',
+
+    shortVerb: 'Chained pairs share numbers; same-number boosts ×1.15',
+
     modifiers: {
       chainSameNumberLock: { sameNumberBonus: 0 },
       refillBias: { forbid123: true },
@@ -2276,8 +2412,10 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     enables: ['vitality', 'color_pink', 'holo'],
     payoffs: ['hazards'],
     anti: ['hazards'],
-    tagline: 'Clearing a Thorn in its last 3 seconds deals 3× damage, heals 1 heart with a Pink Holo refill, and boosts future Sets by ×1.5.',
-    shortVerb: 'Last-3s Thorn: 3× damage, heal 1, Pink Holo, ×1.5 Sets',
+    tagline: 'Clearing a Thorn in its last 3 seconds deals 3× damage, heals 1 heart with a Pink Holo refill, and boosts future matches by ×1.5.',
+
+    shortVerb: 'Last-3s Thorn: 3× damage, heal 1, Pink Holo, ×1.5 matches',
+
     modifiers: { conditionalMultiplier: [{ when: [C.cardInSet('thorn_final_3s')], multiplier: 3 }] },
     rules: [
       on(
@@ -2296,14 +2434,17 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     name: 'Triangle Briars',
     icon: 'lorc/thorny-tentacle',
     condition: { kind: 'shape_set', shape: 'diamond', target: 3 },
-    conditionText: 'Match 3 Triangle Sets',
-    conditionShort: '3 Triangle Sets',
+    conditionText: 'Make 3 Triangle matches',
+
+    conditionShort: '3 Triangle matches',
+
     durationSec: 20,
     difficultyTier: 2,
     enables: ['hazards', 'shape_triangle'],
     payoffs: ['shape_triangle', 'color_pink'],
     anti: ['color_pink'],
-    tagline: 'Banish Pink cards; Triangle Sets refill 2 Triangles, sprout 2 Thorns worth +20 extra damage, and boost Sets by ×1.25.',
+    tagline: 'Banish Pink cards; Triangle matches refill 2 Triangles, sprout 2 Thorns worth +20 extra damage, and boost matches by ×1.25.',
+
     shortVerb: 'Banish Pink; Triangles refill 2, sprout Thorns, ×1.25',
     modifiers: {
       refillBias: { banishColors: ['purple'] },
@@ -2336,8 +2477,10 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     enables: ['destruction'],
     payoffs: ['shields', 'vitality', 'hazards'],
     anti: ['vitality'],
-    tagline: 'Losing a heart or blocking with a Shield blasts a whole row and boosts all future Sets by ×1.4 (once per Set).',
-    shortVerb: 'Heart loss or Shield block: blast a row and ×1.4 Sets',
+    tagline: 'Losing a heart or blocking with a Shield blasts a whole row and boosts all future matches by ×1.4 (once per match).',
+
+    shortVerb: 'Heart loss or Shield block: blast a row and ×1.4 matches',
+
     rules: [
       on(
         T.hurt,
@@ -2370,7 +2513,8 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     enables: ['coins'],
     payoffs: ['destruction', 'hazards'],
     anti: ['destruction'],
-    tagline: 'Blasts protect Rusted cards and age them 2 Sets closer to Gold; every Golden card you match boosts all future Sets by ×1.25.',
+    tagline: 'Blasts protect Rusted cards and age them 2 matches closer to Gold; every Golden card you match boosts all future matches by ×1.25.',
+
     shortVerb: 'Blasts age Rust 2 steps to Gold; Gold cards boost ×1.25',
     modifiers: { blastShieldSpec: { protect: 'rusting', ageRustSteps: 2 } },
     rules: [
@@ -2393,8 +2537,10 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     enables: ['destruction'],
     payoffs: ['coins', 'hazards'],
     anti: ['coins'],
-    tagline: 'Each Set, spend 5 battle coins so Golden cards blast their neighbors without breaking and boost all Blast damage by +25%.',
-    shortVerb: 'Spend 5 coins per Set: Gold blasts neighbors, +25% Blast',
+    tagline: 'Each match, spend 5 battle coins so Golden cards blast their neighbors without breaking and boost all Blast damage by +25%.',
+
+    shortVerb: 'Spend 5 coins per match: Gold blasts neighbors, +25% Blast',
+
     rules: [
       on(
         T.set,
@@ -2427,8 +2573,10 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     enables: ['board_wipe'],
     payoffs: ['coins'],
     anti: ['coins'],
-    tagline: 'Spend 45 battle coins on your next Set to shatter every Rusted card, wipe the board, and boost future Sets by ×1.75, then ends.',
-    shortVerb: '1-Shot: spend 45 coins to wipe the board and ×1.75 Sets',
+    tagline: 'Spend 45 battle coins on your next match to shatter every Rusted card, wipe the board, and boost future matches by ×1.75, then ends.',
+
+    shortVerb: '1-Shot: spend 45 coins to wipe the board and ×1.75 matches',
+
     rules: [
       on(
         T.set,
@@ -2459,13 +2607,16 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     icon: 'lorc/quicksand',
     condition: { kind: 'trick_payout', trick: 'tar', target: 3 },
     conditionText: 'Match 3 Tar Pit cards',
-    conditionShort: '3 Tar Pit Sets',
+    conditionShort: '3 Tar Pit Matches',
+
     durationSec: 20,
     difficultyTier: 3,
     enables: ['board_power', 'sticky'],
     payoffs: ['sticky'],
-    tagline: 'Matching all 3 cards inside the Tar row adds +4 permanent Board-Slot Power to that row and boosts all future Sets by ×1.5.',
-    shortVerb: 'Full Tar-row Sets: +4 row Slot Power and ×1.5 future Sets',
+    tagline: 'Matching all 3 cards inside the Tar row adds +4 permanent Board-Slot Power to that row and boosts all future matches by ×1.5.',
+
+    shortVerb: 'Full Tar-row: +4 row Slot Power & ×1.5 future hits',
+
     rules: [on(T.set, [E.empowerSlots(4, 'tar_row'), E.multX(1.5)], [{ kind: 'setInTarRow' }], 'Mire ×1.5!')],
     onAscend: [E.scaleSlots(1.5, 'tar_row', { minAdd: 2 }), E.multX(1.25)],
   }),
@@ -2476,8 +2627,10 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     name: 'Oil Slick Ignition',
     icon: 'delapouite/swamp',
     condition: { kind: 'color_set', color: 'red', target: 3 },
-    conditionText: 'Match 3 Orange Sets',
-    conditionShort: '3 Orange Sets',
+    conditionText: 'Make 3 Orange matches',
+
+    conditionShort: '3 Orange matches',
+
     durationSec: 20,
     difficultyTier: 2,
     enables: ['burn', 'color_orange'],
@@ -2508,7 +2661,8 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     difficultyTier: 2,
     enables: ['field_size', 'number_diff'],
     payoffs: ['sticky'],
-    tagline: 'Cracking a Sticky card adds 2 cards to the board (dealt as 1-2-3), and every card past 12 adds +15% Set damage.',
+    tagline: 'Cracking a Sticky card adds 2 cards to the board (dealt as 1-2-3), and every card past 12 adds +15% match damage.',
+
     shortVerb: 'Crack Sticky: +2 cards (1-2-3); +15% per card past 12',
     modifiers: { setMultPerScale: [{ scale: 'cardsAbove12', perUnit: 0.15 }] },
     rules: [
@@ -2537,8 +2691,10 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     enables: ['marks', 'holo'],
     payoffs: ['hints'],
     anti: ['hints'],
-    tagline: 'Using a Hint exposes all Decoy pairs as Marked Holo cards and boosts all future Sets by ×1.35.',
-    shortVerb: 'Hints reveal Decoys as Marked Holo and boost Sets ×1.35',
+    tagline: 'Using a Hint exposes all Decoy pairs as Marked Holo cards and boosts all future matches by ×1.35.',
+
+    shortVerb: 'Hints reveal Decoys as Marked Holo and boost matches ×1.35',
+
     rules: [
       on(
         T.hintUsed,
@@ -2566,8 +2722,10 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     enables: ['shields', 'destruction'],
     payoffs: ['parries', 'shields'],
     anti: ['parries'],
-    tagline: 'Skip a Parry to sacrifice a Decoy: gain a wave Shield, blast its row for 35 damage, and boost all future Sets by ×1.5.',
-    shortVerb: 'Skip Parry: Decoy gives Shield, 35 row blast, ×1.5 Sets',
+    tagline: 'Skip a Parry to sacrifice a Decoy: gain a wave Shield, blast its row for 35 damage, and boost all future matches by ×1.5.',
+
+    shortVerb: 'Skip Parry: Decoy gives Shield, 35 row blast, ×1.5 matches',
+
     rules: [
       on(
         T.parrySkipped,
@@ -2585,15 +2743,19 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     name: 'Shading Mirage',
     icon: 'lorc/domino-mask',
     condition: { kind: 'exact_diff_traits', diffCount: 1, target: 3 },
-    conditionText: 'Match 3 Sets where only 1 feature differs',
-    conditionShort: '3 one-feature Sets',
+    conditionText: 'Make 3 matches where only 1 feature differs',
+
+    conditionShort: '3 one-feature matches',
+
     durationSec: 20,
     difficultyTier: 3,
     enables: ['shading', 'echoes', 'holo'],
     payoffs: ['shading', 'prism'],
     anti: ['prism'],
-    tagline: 'Turn Shading on for 12 seconds; catching a Decoy in Shading fires an Echo, turns 2 cards Holo, and boosts Sets by ×1.5.',
-    shortVerb: 'Shading 12s; Decoys in Shading Echo, 2 Holo, ×1.5 Sets',
+    tagline: 'Turn Shading on for 12 seconds; catching a Decoy in Shading fires an Echo, turns 2 cards Holo, and boosts matches by ×1.5.',
+
+    shortVerb: 'Shading 12s; Decoys in Shading Echo, 2 Holo, ×1.5 matches',
+
     openingEffects: [E.shading(12000)],
     rules: [
       on(T.trick('decoy'), [E.echo, E.convert('holo', 2), E.multX(1.5)], [C.shadingActive], 'Mirage ×1.5!'),
@@ -2615,8 +2777,10 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     difficultyTier: 3,
     enables: ['burn', 'hazards'],
     payoffs: ['hazards', 'burn'],
-    tagline: 'Matching a Fuse in its final 2 seconds deals 3× damage, ignites 3 cards, and boosts all future Sets by ×1.5.',
-    shortVerb: 'Final-2s Fuse: 3× damage, ignite 3, boost Sets ×1.5',
+    tagline: 'Matching a Fuse in its final 2 seconds deals 3× damage, ignites 3 cards, and boosts all future matches by ×1.5.',
+
+    shortVerb: 'Final-2s Fuse: 3× damage, ignite 3, boost matches ×1.5',
+
     modifiers: { conditionalMultiplier: [{ when: [C.cardInSet('hot_fuse_final_2s')], multiplier: 3 }] },
     rules: [
       on(
@@ -2635,15 +2799,19 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     name: 'Blue Douse',
     icon: 'delapouite/matchbox',
     condition: { kind: 'color_set', color: 'green', target: 3 },
-    conditionText: 'Match 3 Blue Sets',
-    conditionShort: '3 Blue Sets',
+    conditionText: 'Make 3 Blue matches',
+
+    conditionShort: '3 Blue matches',
+
     durationSec: 20,
     difficultyTier: 2,
     enables: ['vitality', 'hints'],
     payoffs: ['color_blue', 'burn', 'hazards'],
     anti: ['burn', 'hazards'],
-    tagline: 'Immediately defuses Fuses for ×1.45 future Set damage; Blue Sets defuse Fuses (heal 1, +1 Hint) and boost future Sets by ×1.35.',
-    shortVerb: 'Defuses Fuses (×1.45 Sets); Blue Sets defuse & ×1.35 Sets',
+    tagline: 'Immediately defuses Fuses for ×1.45 future match damage; Blue matches defuse Fuses (heal 1, +1 Hint) and boost future matches by ×1.35.',
+
+    shortVerb: 'Defuses Fuses (×1.45); Blue matches defuse & ×1.35',
+
     openingEffects: [{ do: 'defuseFuses', healIfAny: 1, hintIfAny: 1 }, E.multX(1.45)],
     rules: [
       on(
@@ -2669,7 +2837,8 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     difficultyTier: 3,
     enables: ['board_wipe', 'burn'],
     payoffs: ['hazards', 'burn'],
-    tagline: 'With 2 hot Fuses on the board, matching one blows them all up, wipes the board, and doubles all future Set damage, then ends.',
+    tagline: 'With 2 hot Fuses on the board, matching one blows them all up, wipes the board, and doubles all future match damage, then ends.',
+
     shortVerb: '1-Shot: with 2 hot Fuses, match one to wipe and double',
     rules: [
       on(
@@ -2689,14 +2858,18 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     name: 'Glacial Refill',
     icon: 'delapouite/iceberg',
     condition: { kind: 'color_set', color: 'green', target: 3 },
-    conditionText: 'Match 3 Blue Sets',
-    conditionShort: '3 Blue Sets',
+    conditionText: 'Make 3 Blue matches',
+
+    conditionShort: '3 Blue matches',
+
     durationSec: 20,
     difficultyTier: 2,
     enables: ['color_blue', 'time'],
     payoffs: ['color_blue', 'hazards', 'time'],
-    tagline: 'Matching a thawed Ice card refills all Blue, freezes time for 3 seconds, and boosts all future Sets by ×1.3.',
-    shortVerb: 'Thawed Ice refills Blue, freezes 3s, boosts Sets ×1.3',
+    tagline: 'Matching a thawed Ice card refills all Blue, freezes time for 3 seconds, and boosts all future matches by ×1.3.',
+
+    shortVerb: 'Thawed Ice refills Blue, freezes 3s, boosts matches ×1.3',
+
     rules: [
       on(
         T.trick('ice'),
@@ -2721,8 +2894,10 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     enables: ['holo', 'destruction'],
     payoffs: ['burn', 'hazards'],
     anti: ['hazards', 'burn'],
-    tagline: 'Fire or blasts while Ice is frozen put out fires, thaw the Ice in a 2×2 Holo blast, and boost all future Sets by ×1.4.',
-    shortVerb: 'Fire or blast thaws Ice in 2×2 Holo blast, ×1.4 Sets',
+    tagline: 'Fire or blasts while Ice is frozen put out fires, thaw the Ice in a 2×2 Holo blast, and boost all future matches by ×1.4.',
+
+    shortVerb: 'Fire or blast thaws Ice in 2×2 Holo blast, ×1.4 matches',
+
     rules: [
       on(
         T.w('fire'),
@@ -2764,7 +2939,8 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     enables: ['echoes'],
     payoffs: ['echoes', 'hazards'],
     anti: ['echoes'],
-    tagline: 'Echo Sets freeze in storage until Ice thaws; matching thawed Ice unleashes up to 3 Echoes and boosts future Sets by ×1.45.',
+    tagline: 'Echo Matches freeze in storage until Ice thaws; matching thawed Ice unleashes up to 3 Echoes and boosts future matches by ×1.45.',
+
     shortVerb: 'Store Echoes while frozen; thaw unleashes 3 and ×1.45',
     modifiers: { suppressEchoesWhileFrozen: { maxBank: 3 } },
     rules: [
@@ -2787,8 +2963,10 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     difficultyTier: 2,
     enables: ['field_size', 'coins'],
     payoffs: ['marks', 'coins'],
-    tagline: 'Every Set you leave a Chest unopened adds 1 card to the board, pays 5 battle coins, and boosts all future Sets by ×1.1.',
-    shortVerb: 'Unopened Chest: +1 card, +5 coins, ×1.1 Sets each Set',
+    tagline: 'Every match you leave a Chest unopened adds 1 card to the board, pays 5 battle coins, and boosts all future matches by ×1.1.',
+
+    shortVerb: 'Unopened Chest: +1 card, +5 coins, ×1.1 matches each match',
+
     rules: [
       on(T.chestUnopened, [E.grow(1), E.coins(5), E.multX(1.1)], undefined, { callout: 'Gilded ×1.1!', maxPerTurn: 1 }),
     ],
@@ -2809,7 +2987,8 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     enables: ['coins'],
     payoffs: ['marks', 'field_size', 'vitality'],
     anti: ['field_size', 'vitality'],
-    tagline: 'Shrink the board by 3; under 12 cards Chests grow +14 per Set (costs 1 heart under 24 damage) and opening one boosts Sets by ×1.45.',
+    tagline: 'Shrink the board by 3; under 12 cards Chests grow +14 per match (costs 1 heart under 24 damage) and opening one boosts matches by ×1.45.',
+
     shortVerb: 'Shrink 3; Chests +14 (costs 1 heart under 24), ×1.45',
     openingEffects: [E.shrink(3)],
     modifiers: {
@@ -2831,8 +3010,10 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     difficultyTier: 3,
     enables: ['marks', 'coins'],
     payoffs: ['board_wipe', 'marks'],
-    tagline: 'Board Wipes crack all Chests for double loot, spawn 2 fresh Chests, and boost all future Sets by ×1.5.',
-    shortVerb: 'Board Wipes double Chest loot, spawn 2 Chests, ×1.5 Sets',
+    tagline: 'Board Wipes crack all Chests for double loot, spawn 2 fresh Chests, and boost all future matches by ×1.5.',
+
+    shortVerb: 'Board Wipes double Chest loot, +2 Chests & ×1.5 hits',
+
     modifiers: { chestWipeDoubleAndRespawn: true },
     rules: [
       on(T.boardWipe, [{ do: 'spawnChests', count: 2 }, E.multX(1.5)], undefined, 'Vault ×1.5!'),
@@ -2854,8 +3035,10 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     difficultyTier: 2,
     enables: ['color_orange', 'burn'],
     payoffs: ['marks', 'color_orange'],
-    tagline: 'Orange Sets automatically toss the Hot Potato for +20 damage (refilling Orange) and boost all future Burn by ×1.25.',
-    shortVerb: 'Orange Sets toss Potato (+20), refill Orange, ×1.25 Burn',
+    tagline: 'Orange matches automatically toss the Hot Potato for +20 damage (refilling Orange) and boost all future Burn by ×1.25.',
+
+    shortVerb: 'Orange tosses Potato (+20), refills Orange, ×1.25 Burn',
+
     rules: [
       on(
         T.set,
@@ -2877,14 +3060,17 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     name: 'Bolt Toss',
     icon: 'delapouite/speedometer',
     condition: { kind: 'quick_sets', withinMs: 5000, target: 3 },
-    conditionText: 'Make 3 quick Sets (under 5s)',
-    conditionShort: '3 quick Sets',
+    conditionText: 'Make 3 quick matches (under 5s)',
+
+    conditionShort: '3 quick matches',
+
     durationSec: 20,
     difficultyTier: 2,
     enables: ['shape_bolt', 'streaks'],
     payoffs: ['marks', 'streaks', 'shape_circle'],
     anti: ['shape_circle'],
-    tagline: 'Banish Circles; fast Hot Potato Sets (under 5s) refill 2 Bolts, add +2 Speed Combo, and boost future Sets by ×1.3.',
+    tagline: 'Banish Circles; fast Hot Potato matches (under 5s) refill 2 Bolts, add +2 Speed Combo, and boost future matches by ×1.3.',
+
     shortVerb: 'Banish Circles; fast Potato gives 2 Bolts, Combo, ×1.3',
     modifiers: {
       refillBias: { banishShapes: ['oval'] },
@@ -2906,15 +3092,19 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     name: 'Cool Off',
     icon: 'delapouite/fire-gem',
     condition: { kind: 'color_set', color: 'green', target: 3 },
-    conditionText: 'Match 3 Blue Sets',
-    conditionShort: '3 Blue Sets',
+    conditionText: 'Make 3 Blue matches',
+
+    conditionShort: '3 Blue matches',
+
     durationSec: 20,
     difficultyTier: 2,
     enables: ['graces', 'vitality'],
     payoffs: ['color_blue', 'burn', 'marks'],
     anti: ['burn'],
-    tagline: 'Matching a Blue Hot Potato puts out fire to heal 1 heart, grant 1 Grace, and boost all future Sets by ×1.4.',
-    shortVerb: 'Blue Potato puts out fires, heals 1, +1 Grace, ×1.4 Sets',
+    tagline: 'Matching a Blue Hot Potato puts out fire to heal 1 heart, grant 1 Grace, and boost all future matches by ×1.4.',
+
+    shortVerb: 'Blue Potato puts out fires, heals 1, +1 Grace & ×1.4',
+
     rules: [
       on(
         T.trick('potato'),
@@ -2955,15 +3145,19 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     name: 'Circle Twins',
     icon: 'lorc/sprout',
     condition: { kind: 'shape_set', shape: 'oval', target: 3 },
-    conditionText: 'Match 3 Circle Sets',
-    conditionShort: '3 Circle Sets',
+    conditionText: 'Make 3 Circle matches',
+
+    conditionShort: '3 Circle matches',
+
     durationSec: 20,
     difficultyTier: 2,
     enables: ['shape_circle', 'sticky'],
     payoffs: ['shape_circle', 'shape_triangle'],
     anti: ['shape_triangle'],
-    tagline: 'Banish Triangles; every Circle Set creates 2 Sticky Twins worth +16 damage and boosts all future Sets by ×1.2.',
-    shortVerb: 'Banish Triangles; Circles make 2 Sticky Twins, ×1.2 Sets',
+    tagline: 'Banish Triangles; every Circle match creates 2 Sticky Twins worth +16 damage and boosts all future matches by ×1.2.',
+
+    shortVerb: 'Banish Triangles; Circles make 2 Sticky Twins & ×1.2',
+
     modifiers: {
       refillBias: { banishShapes: ['diamond'] },
     },
@@ -2990,7 +3184,8 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     difficultyTier: 2,
     enables: ['echoes', 'number_same'],
     payoffs: ['destruction', 'echoes'],
-    tagline: 'Matching a Twin has a 50% chance to fire a same-number Echo Set, and every Twin boosts all future Echoes by ×1.25.',
+    tagline: 'Matching a Twin has a 50% chance to fire a same-number Echo Match, and every Twin boosts all future Echoes by ×1.25.',
+
     shortVerb: 'Twins have 50% same-number Echo and boost Echoes ×1.25',
     rules: [
       on(T.trick('twin'), [{ do: 'autoSet', priority: 'same_number' }], [C.chance(50)], 'Twin Echo!'),
@@ -3013,8 +3208,10 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     difficultyTier: 3,
     enables: ['color_blue', 'destruction'],
     payoffs: ['hazards', 'streaks'],
-    tagline: 'Fog cards flip Blue; matching a Fog card within 4 seconds fires a column laser and boosts all future Sets by ×1.3.',
-    shortVerb: 'Fog flips Blue; fast Fog fires column laser & ×1.3 Sets',
+    tagline: 'Fog cards flip Blue; matching a Fog card within 4 seconds fires a column laser and boosts all future matches by ×1.3.',
+
+    shortVerb: 'Fog flips Blue; fast Fog fires column laser & ×1.3 matches',
+
     modifiers: {
       fogFlipBlue: true,
     },
@@ -3042,8 +3239,10 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     enables: ['marks', 'board_power'],
     payoffs: ['hints', 'hazards'],
     anti: ['hints', 'hazards'],
-    tagline: 'Using a Hint flips and Marks all Fog cards, adds +15 Card Power, and boosts all future Sets by ×1.2.',
-    shortVerb: 'Hints flip & Mark Fog, +15 Card Power & ×1.2 Sets',
+    tagline: 'Using a Hint flips and Marks all Fog cards, adds +15 Card Power, and boosts all future matches by ×1.2.',
+
+    shortVerb: 'Hints flip & Mark Fog, +15 Card Power & ×1.2 matches',
+
     rules: [
       on(
         T.hintUsed,
@@ -3065,16 +3264,20 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     name: 'Shading Mist',
     icon: 'lorc/fluffy-cloud',
     condition: { kind: 'patient_sets', minGapMs: 5000, target: 3 },
-    conditionText: 'Make 3 slow Sets (5s+)',
-    conditionShort: '3 slow Sets (5s+)',
+    conditionText: 'Make 3 slow matches (5s+)',
+
+    conditionShort: '3 slow matches (5s+)',
+
     durationSec: 20,
     difficultyTier: 3,
     ascensionTargetStep: 2,
     enables: ['shading', 'holo', 'board_power'],
     payoffs: ['hazards', 'shading', 'time'],
     anti: ['streaks'],
-    tagline: 'Flipping a Fog card turns Shading ON for 8 seconds, makes it Holo, and adds +2 Board-Slot Power; every 2nd slow Set boosts future Sets by ×1.15.',
-    shortVerb: 'Fog flips turn Shading ON & Holo; 2nd slow Set ×1.15',
+    tagline: 'Flipping a Fog card turns Shading ON for 8 seconds, makes it Holo, and adds +2 Board-Slot Power; every 2nd slow match boosts future matches by ×1.15.',
+
+    shortVerb: 'Fog flips turn Shading ON & Holo; 2nd slow match ×1.15',
+
     rules: [
       on(
         T.fogFlipped,
@@ -3099,15 +3302,19 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     name: 'Fertile Expanse',
     icon: 'lorc/field',
     condition: { kind: 'board_state', check: 'board_at_least', threshold: 15, setsRequired: 3 },
-    conditionText: 'Score 3 Sets on a 15+ card field',
-    conditionShort: '3 Sets on 15+ cards',
+    conditionText: 'Score 3 matches on a 15+ card field',
+
+    conditionShort: '3 matches on 15+ cards',
+
     durationSec: 20,
     difficultyTier: 1,
     isWorkhorse: true,
     enables: ['field_size'],
     payoffs: ['field_size'],
-    tagline: 'Add 3 cards to the board right away, and deal +10% more Set damage for every extra card past 12.',
-    shortVerb: 'Add 3 cards; +10% Set damage per card past 12',
+    tagline: 'Add 3 cards to the board right away, and deal +10% more match damage for every extra card past 12.',
+
+    shortVerb: 'Add 3 cards; +10% match damage per card past 12',
+
     openingEffects: [E.grow(3)],
     modifiers: {
       setMultPerScale: [{ scale: 'cardsAbove12', perUnit: 0.1 }],
@@ -3121,14 +3328,18 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     name: 'Row by Row',
     icon: 'lorc/stone-sphere',
     condition: { kind: 'board_geometry', geometry: 'same_row', target: 3 },
-    conditionText: 'Match 3 Sets inside a single row',
-    conditionShort: '3 same-row Sets',
+    conditionText: 'Make 3 matches inside a single row',
+
+    conditionShort: '3 same-row matches',
+
     durationSec: 20,
     difficultyTier: 3,
     enables: ['field_size', 'board_power'],
     payoffs: ['field_size', 'board_power'],
-    tagline: 'Matching a Set across one horizontal row adds 3 cards to the board and permanently gives every spot in that row +3 Board-Slot Power.',
-    shortVerb: 'Same-row Set adds 3 cards & +3 Board-Slot Power to row',
+    tagline: 'Making a match across one horizontal row adds 3 cards to the board and permanently gives every spot in that row +3 Board-Slot Power.',
+
+    shortVerb: 'Same-row match adds 3 cards & +3 Board-Slot Power to row',
+
     rules: [
       on(
         T.set,
@@ -3146,15 +3357,19 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     name: 'Horizon Monolith',
     icon: 'lorc/stone-tablet',
     condition: { kind: 'board_state', check: 'board_at_least', threshold: 18, setsRequired: 3 },
-    conditionText: 'Score 3 Sets on an 18+ card field',
-    conditionShort: '3 Sets on 18+ cards',
+    conditionText: 'Score 3 matches on an 18+ card field',
+
+    conditionShort: '3 matches on 18+ cards',
+
     durationSec: 22,
     difficultyTier: 3,
     ascensionTargetStep: 1,
     enables: ['field_size', 'sticky'],
     payoffs: ['field_size', 'sticky'],
-    tagline: 'Add 6 cards and make the whole board Sticky; every 3 Sticky cards you clear boost all future Sets by ×1.3 for the rest of the fight.',
-    shortVerb: 'Add 6 cards & make all Sticky; 3 cleared → ×1.3 Sets',
+    tagline: 'Add 6 cards and make the whole board Sticky; every 3 Sticky cards you clear boost all future matches by ×1.3 for the rest of the fight.',
+
+    shortVerb: 'Add 6 cards & make all Sticky; 3 cleared → ×1.3 matches',
+
     openingEffects: [E.grow(6), { do: 'makeSticky', target: 'all', extraHealth: 1 }],
     rules: [on(T.stickyBroken, [E.multX(1.3)], undefined, { callout: 'Monolith ×1.3!', everyNth: 3 })],
     onAscend: [{ do: 'makeSticky', target: 'random', count: 3, extraHealth: 1 }, E.multX(1.25)],
@@ -3189,16 +3404,20 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     name: 'Prune & Harvest',
     icon: 'delapouite/sunflower',
     condition: { kind: 'board_state', check: 'board_at_least', threshold: 15, setsRequired: 3 },
-    conditionText: 'Score 3 Sets on a 15+ card field',
-    conditionShort: '3 Sets on 15+ cards',
+    conditionText: 'Score 3 matches on a 15+ card field',
+
+    conditionShort: '3 matches on 15+ cards',
+
     durationSec: 20,
     oneShot: true,
     difficultyTier: 3,
     enables: ['vitality'],
     payoffs: ['field_size'],
     anti: ['field_size'],
-    tagline: 'Shrink the board by 6 cards for 25 damage each, heal 1 heart, and boost all future Sets by ×1.5, then this evolution ends.',
-    shortVerb: '1-shot: shrink 6 cards, heal 1 heart & ×1.5 future Sets',
+    tagline: 'Shrink the board by 6 cards for 25 damage each, heal 1 heart, and boost all future matches by ×1.5, then this evolution ends.',
+
+    shortVerb: '1-shot: shrink 6 cards, heal 1 heart & ×1.5 future matches',
+
     openingEffects: [E.shrink(6, 25), E.heal(1), E.multX(1.5), E.endEvo],
   }),
   evo({
@@ -3208,15 +3427,19 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     name: '1-2-3 Sprout',
     icon: 'lorc/oak',
     condition: { kind: 'number_set', mode: 'diff', target: 3 },
-    conditionText: 'Match 3 1-2-3 Sets',
-    conditionShort: '3× 1-2-3 Sets',
+    conditionText: 'Make 3 Ascending Matches (1-2-3)',
+
+    conditionShort: '3× Ascending Matches (1-2-3)',
+
     durationSec: 20,
     difficultyTier: 2,
     enables: ['field_size', 'holo', 'number_diff'],
     payoffs: ['number_diff', 'number_same'],
     anti: ['number_same'],
-    tagline: 'Refills avoid repeating numbers, and every 1-2-3 Set adds 2 cards, turns 1 card Holo, and boosts future Sets by ×1.15.',
-    shortVerb: 'Refills favor 1-2-3; 1-2-3 Sets +2 cards, Holo 1 & ×1.15',
+    tagline: 'Refills avoid repeating numbers, and every Ascending Match (1-2-3) adds 2 cards, turns 1 card Holo, and boosts future matches by ×1.15.',
+
+    shortVerb: 'Refills favor 1-2-3; Ascending +2 cards, Holo 1 & ×1.15',
+
     modifiers: {
       refillBias: { forbidSameNumber: true },
     },
@@ -3246,8 +3469,10 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     enables: ['shields', 'holo'],
     payoffs: ['prism', 'shading'],
     anti: ['shading'],
-    tagline: 'Clarity turns 2 cards Holo, and if Shading is ON it clears Shading for an Overshield and ×1.4 future Set damage.',
-    shortVerb: 'Clarity Holos 2; clears Shading for Shield & ×1.4 Sets',
+    tagline: 'Clarity turns 2 cards Holo, and if Shading is ON it clears Shading for an Overshield and ×1.4 future match damage.',
+
+    shortVerb: 'Clarity Holos 2; clears Shading for Shield & ×1.4 matches',
+
     rules: [
       on(T.clarity, [E.convert('holo', 2)], undefined, 'Crystal Holo!'),
       on(
@@ -3266,14 +3491,17 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     name: 'All-Same Lens',
     icon: 'lorc/burning-eye',
     condition: { kind: 'number_set', mode: 'same', target: 3 },
-    conditionText: 'Match 3 Same-Number Sets',
-    conditionShort: '3 same-number Sets',
+    conditionText: 'Make 3 Same-Number matches',
+
+    conditionShort: '3 same-number matches',
+
     durationSec: 20,
     difficultyTier: 2,
     enables: ['number_same'],
     payoffs: ['number_same', 'number_diff'],
     anti: ['number_diff'],
-    tagline: 'Clarity locks the board to matching numbers; same-number Sets deal double damage and add +20% to all future Sets.',
+    tagline: 'Clarity locks the board to matching numbers; same-number matches deal double damage and add +20% to all future matches.',
+
     shortVerb: 'Clarity locks matching numbers; same-number 2× & +20%',
     modifiers: { clarityLockSameNumber: { sameNumberMult: 2 } },
     rules: [
@@ -3296,7 +3524,8 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     enables: ['board_wipe'],
     payoffs: ['hints', 'prism'],
     anti: ['hints'],
-    tagline: 'Triggering Clarity with 3+ Hints spends 3 Hints to wipe the board and boost all future Sets by ×1.75, then this evolution ends.',
+    tagline: 'Triggering Clarity with 3+ Hints spends 3 Hints to wipe the board and boost all future matches by ×1.75, then this evolution ends.',
+
     shortVerb: '1-shot: Clarity spends 3 Hints for Board Wipe & ×1.75',
     rules: [
       on(
@@ -3330,8 +3559,10 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     ascensionTargetStep: 2,
     enables: ['shading', 'prism', 'holo'],
     payoffs: ['holo', 'prism', 'shading'],
-    tagline: 'Wild cards count as Rainbow Sets, turn Shading ON for 10 seconds, and boost all future Sets by ×1.15.',
-    shortVerb: 'Wilds count as Rainbows, Shading ON 10s & ×1.15 Sets',
+    tagline: 'Wild cards count as Rainbow Matches, turn Shading ON for 10 seconds, and boost all future matches by ×1.15.',
+
+    shortVerb: 'Wilds count as Rainbows, Shading ON 10s & ×1.15 matches',
+
     modifiers: { wildCountsAsRainbow: true },
     rules: [
       on(
@@ -3357,8 +3588,10 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     ascensionTargetStep: 2,
     enables: ['sticky', 'coins', 'holo'],
     payoffs: ['holo', 'sticky'],
-    tagline: 'Wild cards arrive Sticky and drop 10 coins when cracked; each Wild matched adds +20% to all future Set damage.',
-    shortVerb: 'Wilds arrive Sticky (+10 coins) & add +20% Set damage',
+    tagline: 'Wild cards arrive Sticky and drop 10 coins when cracked; each Wild matched adds +20% to all future match damage.',
+
+    shortVerb: 'Wilds arrive Sticky (+10 coins) & add +20% match damage',
+
     modifiers: { wildsArriveSticky: { crackCoins: 10 } },
     rules: [on(T.trick('wild'), [E.multAdd(0.2)], undefined, 'Wild Piñata +20%!')],
     onAscend: [E.convert('holo', 1), E.multX(1.15)],
@@ -3370,15 +3603,19 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     name: 'Wild Anchor',
     icon: 'delapouite/card-joker',
     condition: { kind: 'rainbow_set', target: 3 },
-    conditionText: 'Match 3 Rainbow Sets',
-    conditionShort: '3 Rainbow Sets',
+    conditionText: 'Make 3 Rainbow Matches',
+
+    conditionShort: '3 Rainbow Matches',
+
     durationSec: 20,
     difficultyTier: 3,
     enables: ['holo', 'board_power'],
     payoffs: ['board_wipe', 'prism'],
     anti: ['board_wipe'],
-    tagline: 'Cancel your next Board Wipe to create 4 Wild cards and add +15 Card Power; Rainbow Sets boost all future Sets by ×1.3.',
-    shortVerb: 'Cancel Wipe for 4 Wilds & +15 power; Rainbows ×1.3 Sets',
+    tagline: 'Cancel your next Board Wipe to create 4 Wild cards and add +15 Card Power; Rainbow Matches boost all future matches by ×1.3.',
+
+    shortVerb: 'Cancel Wipe for 4 Wilds & +15 power; Rainbows ×1.3 matches',
+
     modifiers: {
       interceptBoardWipe: { mode: 'wild_anchor' },
     },
@@ -3401,8 +3638,10 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     enables: ['field_size'],
     payoffs: ['parries', 'vitality'],
     anti: ['vitality'],
-    tagline: 'Parrying at full hearts costs 1 heart, adds 3 cards to the board, and boosts all future Sets by ×1.4 for the rest of the fight.',
-    shortVerb: 'Full-heart Parry: -1 heart, +3 cards & ×1.4 Sets',
+    tagline: 'Parrying at full hearts costs 1 heart, adds 3 cards to the board, and boosts all future matches by ×1.4 for the rest of the fight.',
+
+    shortVerb: 'Full-heart Parry: -1 heart, +3 cards & ×1.4 matches',
+
     rules: [
       on(
         T.parry(),
@@ -3426,8 +3665,10 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     difficultyTier: 2,
     enables: ['vitality', 'marks', 'sticky'],
     payoffs: ['vitality'],
-    tagline: 'Every 2nd Set heals 1 heart; each heal Marks 2 cards, makes 1 random row Sticky, and adds +15% to all future Set damage.',
-    shortVerb: '2nd Set heals; heals Mark 2, Sticky row & +15% Sets',
+    tagline: 'Every 2nd match heals 1 heart; each heal Marks 2 cards, makes 1 random row Sticky, and adds +15% to all future match damage.',
+
+    shortVerb: '2nd match heals; heals Mark 2, Sticky row & +15% matches',
+
     rules: [
       on(T.nth(2), [E.heal(1)], undefined, 'Phoenix Mend!'),
       on(
@@ -3446,15 +3687,18 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     name: 'Immortal Bloom',
     icon: 'lorc/heart-bottle',
     condition: { kind: 'shape_set', shape: 'all_diff', target: 3 },
-    conditionText: 'Match 3 all-different-shape Sets',
+    conditionText: 'Make 3 all-different-shape matches',
+
     conditionShort: '3 all-different shapes',
     durationSec: 22,
     difficultyTier: 2,
     enables: ['max_hearts'],
     payoffs: ['prism', 'color_orange'],
     anti: ['field_size'],
-    tagline: 'Sets with 3 different shapes have a 35% chance for +1 Max Heart (up to +4) and +25% future Set damage; Orange Sets shrink the board by 1.',
-    shortVerb: '3-shape Sets 35% +1 Max Heart & +25%; Orange shrinks -1',
+    tagline: 'Matches with 3 different shapes have a 35% chance for +1 Max Heart (up to +4) and +25% future match damage; Orange matches shrink the board by 1.',
+
+    shortVerb: '3-shape matches 35% +1 Max Heart & +25%; Orange shrinks -1',
+
     rules: [
       on(
         T.set,
@@ -3475,13 +3719,16 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     name: 'Pristine Edge',
     icon: 'skoll/hearts',
     condition: { kind: 'board_state', check: 'hearts_full', threshold: 1, setsRequired: 3 },
-    conditionText: 'Match 3 Sets at full hearts',
-    conditionShort: '3 full-heart Sets',
+    conditionText: 'Make 3 matches at full hearts',
+
+    conditionShort: '3 full-heart matches',
+
     durationSec: 20,
     difficultyTier: 2,
     enables: [],
     payoffs: ['max_hearts', 'vitality', 'shields'],
-    tagline: 'While at full hearts, gain +20% Set damage for each Max Heart, plus ×1.4 damage while you hold an Overshield.',
+    tagline: 'While at full hearts, gain +20% match damage for each Max Heart, plus ×1.4 damage while you hold an Overshield.',
+
     shortVerb: 'Full hearts: +20% per Max Heart, and ×1.4 with Shield',
     modifiers: {
       setMultPerScale: [{ scale: 'maxHearts', perUnit: 0.2, when: [C.heartsFull] }],
@@ -3496,14 +3743,18 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     name: 'Heartline Laser',
     icon: 'lorc/broken-heart-zone',
     condition: { kind: 'board_state', check: 'hearts_full', threshold: 1, setsRequired: 4 },
-    conditionText: 'Match 4 Sets at full hearts',
-    conditionShort: '4 full-heart Sets',
+    conditionText: 'Make 4 matches at full hearts',
+
+    conditionShort: '4 full-heart matches',
+
     durationSec: 20,
     difficultyTier: 2,
     enables: ['destruction', 'board_power'],
     payoffs: ['max_hearts', 'vitality'],
-    tagline: 'While at full hearts, every 2nd Set fires a row laser and permanently gives every spot in that row +3 Board-Slot Power.',
-    shortVerb: 'Full hearts: every 2nd Set row-lasers & +3 row slots',
+    tagline: 'While at full hearts, every 2nd match fires a row laser and permanently gives every spot in that row +3 Board-Slot Power.',
+
+    shortVerb: 'Full hearts: every 2nd match row-lasers & +3 row slots',
+
     rules: [
       on(
         T.set,
@@ -3529,7 +3780,8 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     enables: ['vitality'],
     payoffs: ['max_hearts'],
     anti: ['max_hearts'],
-    tagline: 'Give up 1 Max Heart to heal to full; each Max Heart left deals 35 damage and adds +30% to all future Sets, then this evolution ends.',
+    tagline: 'Give up 1 Max Heart to heal to full; each Max Heart left deals 35 damage and adds +30% to all future matches, then this evolution ends.',
+
     shortVerb: '1-shot: -1 Max Heart → full heal & +30% per heart left',
     openingEffects: [
       {
@@ -3559,7 +3811,8 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     enables: ['destruction', 'links'],
     payoffs: ['parries', 'vitality', 'shields'],
     anti: ['parries', 'vitality', 'shields'],
-    tagline: 'Skipping a Parry or spending an Overshield on a Set blasts 4 cards, Links 2 cards, and boosts all future Sets by ×1.35.',
+    tagline: 'Skipping a Parry or spending an Overshield on a match blasts 4 cards, Links 2 cards, and boosts all future matches by ×1.35.',
+
     shortVerb: 'Skip Parry or spend Shield: blast 4, Link 2 & ×1.35',
     rules: [
       on(
@@ -3596,7 +3849,8 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     difficultyTier: 2,
     enables: ['shields', 'board_power', 'destruction', 'links'],
     payoffs: ['links', 'shields'],
-    tagline: 'Breaking a Link gives an Overshield (once per Set) and +2 Linked Board-Slot Power; blocking a hit blasts 3 cards and boosts future Sets by ×1.3.',
+    tagline: 'Breaking a Link gives an Overshield (once per match) and +2 Linked Board-Slot Power; blocking a hit blasts 3 cards and boosts future matches by ×1.3.',
+
     shortVerb: 'Broken Links grant Shield; Shield blocks blast 3 & ×1.3',
     rules: [
       on(T.linkGone, [E.shield(1), E.empowerSlots(2, 'linked')], undefined, { callout: 'Crimson Ward!', maxPerTurn: 1 }),
@@ -3611,15 +3865,18 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     name: 'Heart Sacrifice Beam',
     icon: 'lorc/burning-passion',
     condition: { kind: 'color_set', color: 'purple', target: 3 },
-    conditionText: 'Match 3 Pink Sets',
-    conditionShort: '3 Pink Sets',
+    conditionText: 'Make 3 Pink matches',
+
+    conditionShort: '3 Pink matches',
+
     durationSec: 20,
     difficultyTier: 3,
     ascensionTargetStep: 1,
     enables: ['destruction', 'links', 'color_pink'],
     payoffs: ['color_pink', 'color_orange', 'vitality'],
     anti: ['color_orange', 'vitality'],
-    tagline: 'Banish Orange cards; Pink Sets spend 1 heart (if at 2+) to fire a cross laser, refill Pink, and boost future Sets by ×1.4.',
+    tagline: 'Banish Orange cards; Pink matches spend 1 heart (if at 2+) to fire a cross laser, refill Pink, and boost future matches by ×1.4.',
+
     shortVerb: 'Banish Orange; Pink spends 1 heart for cross laser & ×1.4',
     modifiers: { refillBias: { banishColors: ['red'] } },
     rules: [
@@ -3659,8 +3916,10 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     ascensionTargetStep: 6,
     enables: ['max_hearts'],
     payoffs: ['vitality', 'destruction'],
-    tagline: 'Every 3 heals at full hearts burst for 30 damage, add +1 Max Heart (once), and add +30% to all future Set damage.',
-    shortVerb: '3 full-heart heals: 30 damage, +1 Max Heart & +30% Sets',
+    tagline: 'Every 3 heals at full hearts burst for 30 damage, add +1 Max Heart (once), and add +30% to all future match damage.',
+
+    shortVerb: '3 full-heart heals: 30 damage, +1 Max Heart & +30% matches',
+
     rules: [
       on(T.overheal, [{ do: 'bankSoul', triggerAt: 3, maxHeartOnce: true, burstDamage: 30 }], undefined, { callout: 'Soul Banked!', maxPerTurn: 1 }),
       on(T.overheal, [E.multAdd(0.3)], undefined, { callout: 'Soul Harvest +30%!', everyNth: 3, maxPerTurn: 1 }),
@@ -3674,14 +3933,18 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     name: 'Ash Harvest',
     icon: 'skoll/burning-skull',
     condition: { kind: 'color_set', color: 'red', target: 3 },
-    conditionText: 'Match 3 Orange Sets',
-    conditionShort: '3 Orange Sets',
+    conditionText: 'Make 3 Orange matches',
+
+    conditionShort: '3 Orange matches',
+
     durationSec: 20,
     difficultyTier: 2,
     enables: ['burn', 'vitality'],
     payoffs: ['burn', 'color_orange'],
-    tagline: 'Orange Sets light 2 cards on fire; every 4 burned cards heal 1 heart and boost all Burn damage by ×1.3.',
-    shortVerb: 'Orange Sets light 2 fires; 4 burns heal 1 & ×1.3 Burn',
+    tagline: 'Orange matches light 2 cards on fire; every 4 burned cards heal 1 heart and boost all Burn damage by ×1.3.',
+
+    shortVerb: 'Orange matches light 2 fires; 4 burns heal 1 & ×1.3 Burn',
+
     rules: [
       on(T.set, [E.ignite(2)], [C.trait({ color: 'red' })], 'Ash Spark!'),
       on(T.burned, [E.heal(1), E.scale('burnMult', { multiply: 1.3 })], undefined, { callout: 'Ash Harvest ×1.3!', everyNth: 4 }),
@@ -3702,8 +3965,10 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     ascensionTargetStep: 6,
     enables: ['vitality', 'max_hearts'],
     payoffs: ['board_wipe', 'destruction'],
-    tagline: 'Board Wipes heal 2 hearts, grant +1 Max Heart (up to +2), and boost all future Sets by ×1.4.',
-    shortVerb: 'Board Wipes heal 2, +1 Max Heart & ×1.4 future Sets',
+    tagline: 'Board Wipes heal 2 hearts, grant +1 Max Heart (up to +2), and boost all future matches by ×1.4.',
+
+    shortVerb: 'Board Wipes heal 2, +1 Max Heart & ×1.4 future matches',
+
     rules: [
       on(
         T.boardWipe,
@@ -3729,8 +3994,10 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     difficultyTier: 1,
     enables: ['links', 'shape_triangle'],
     payoffs: ['links', 'hazards'],
-    tagline: 'Every 4th Set or defused trap Links 2 cards, refills 2 Triangles, and adds +20% to Link damage.',
-    shortVerb: '4th Set or trap defuse: Link 2, 2 Triangles & +20% Link',
+    tagline: 'Every 4th match or defused trap Links 2 cards, refills 2 Triangles, and adds +20% to Link damage.',
+
+    shortVerb: '4th match or trap defuse: Link 2, 2 Triangles & +20% Link',
+
     rules: [
       on(T.nth(4), [E.link(2), E.bias({ forceShape: 'diamond', count: 2 }, 'matched_slots'), E.scale('linkDamageMult', { amount: 0.2 })], undefined, 'Tripwire!'),
       on(T.defused, [E.link(2), E.bias({ forceShape: 'diamond', count: 2 }, 'matched_slots'), E.scale('linkDamageMult', { amount: 0.2 })], undefined, 'Tripwire!'),
@@ -3751,8 +4018,10 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     enables: ['shields', 'board_power', 'links'],
     payoffs: ['parries', 'hazards', 'links'],
     anti: ['hazards'],
-    tagline: 'Parrying grants a wave Overshield, clears 1 trap for +3 Linked Board-Slot Power (or Links 2), and boosts future Sets by ×1.3.',
-    shortVerb: 'Parry: Shield, clear trap (+3 slot) & ×1.3 future Sets',
+    tagline: 'Parrying grants a wave Overshield, clears 1 trap for +3 Linked Board-Slot Power (or Links 2), and boosts future matches by ×1.3.',
+
+    shortVerb: 'Parry: Shield, clear trap (+3 slot) & ×1.3 future matches',
+
     rules: [
       on(
         T.parry(),
@@ -3801,14 +4070,18 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     name: 'Lucky Circles',
     icon: 'lorc/meditation',
     condition: { kind: 'shape_set', shape: 'oval', target: 3 },
-    conditionText: 'Match 3 Circle Sets',
-    conditionShort: '3 Circle Sets',
+    conditionText: 'Make 3 Circle matches',
+
+    conditionShort: '3 Circle matches',
+
     durationSec: 20,
     difficultyTier: 2,
     enables: ['graces', 'parries'],
     payoffs: ['shape_circle', 'graces'],
-    tagline: 'Each Grace you hold adds +15% Set damage; Circle Sets widen your next Parry by 50%, grant +1 Grace, and boost future Sets by ×1.15.',
-    shortVerb: '+15% per Grace; Circles +50% Parry, +1 Grace & ×1.15 Sets',
+    tagline: 'Each Grace you hold adds +15% match damage; Circle matches widen your next Parry by 50%, grant +1 Grace, and boost future matches by ×1.15.',
+
+    shortVerb: '+15%/Grace; Circles +50% Parry, +1 Grace & ×1.15 hits',
+
     modifiers: { setMultPerScale: [{ scale: 'grace', perUnit: 0.15 }] },
     rules: [
       on(
@@ -3827,16 +4100,20 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     name: 'No Safety Net',
     icon: 'delapouite/stone-wall',
     condition: { kind: 'clean_streak', target: 3 },
-    conditionText: 'Make 3 clean Sets',
-    conditionShort: '3 clean Sets',
+    conditionText: 'Make 3 clean matches',
+
+    conditionShort: '3 clean matches',
+
     durationSec: 22,
     difficultyTier: 3,
     ascensionTargetStep: 2,
     enables: ['vitality'],
     payoffs: ['graces', 'parries', 'shields'],
     anti: ['graces', 'shields'],
-    tagline: 'Give up all Graces and 1 Overshield; while at 0 Graces, Parries heal 1 heart and every 3rd Set boosts future Sets by ×1.25.',
-    shortVerb: 'Give up Graces & Shield; at 0 Graces 3rd Set ×1.25',
+    tagline: 'Give up all Graces and 1 Overshield; while at 0 Graces, Parries heal 1 heart and every 3rd match boosts future matches by ×1.25.',
+
+    shortVerb: 'Give up Graces & Shield; at 0 Graces 3rd match ×1.25',
+
     openingEffects: [{ do: 'forfeitGrace', count: 'all' }, E.forfeitShield(1)],
     rules: [
       on(T.parry(), [E.heal(1)], [C.holdingZero('graces')], 'Iron Heal!'),
@@ -3859,7 +4136,8 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     enables: ['board_wipe'],
     payoffs: ['graces', 'parries'],
     anti: ['graces'],
-    tagline: 'Parrying with 3+ Graces spends them all to wipe the board and add +35% future Set damage per Grace spent, then this evolution ends.',
+    tagline: 'Parrying with 3+ Graces spends them all to wipe the board and add +35% future match damage per Grace spent, then this evolution ends.',
+
     shortVerb: '1-shot: Parry spends 3+ Graces for Wipe & +35% each',
     rules: [
       on(
@@ -3888,7 +4166,8 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     difficultyTier: 2,
     enables: ['coins', 'color_pink'],
     payoffs: ['graces'],
-    tagline: 'Once per Set when you gain a Grace, drop 15 coins, turn 1 card Pink, and boost all future Sets by ×1.15.',
+    tagline: 'Once per match when you gain a Grace, drop 15 coins, turn 1 card Pink, and boost all future matches by ×1.15.',
+
     shortVerb: 'Gaining Grace drops 15 coins, turns 1 Pink & ×1.15',
     rules: [
       on(
@@ -3918,8 +4197,10 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     enables: ['field_size', 'board_power'],
     payoffs: ['graces', 'field_size'],
     anti: ['graces'],
-    tagline: 'Every 2nd Set spends 1 Grace to add 3 cards to the board and give the bottom row +3 permanent Board-Slot Power.',
-    shortVerb: '2nd Set spends 1 Grace for +3 cards & +3 bottom slots',
+    tagline: 'Every 2nd match spends 1 Grace to add 3 cards to the board and give the bottom row +3 permanent Board-Slot Power.',
+
+    shortVerb: '2nd match spends 1 Grace for +3 cards & +3 bottom slots',
+
     rules: [
       on(
         T.set,
@@ -3945,8 +4226,10 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     enables: ['graces', 'echoes'],
     payoffs: ['coins'],
     anti: ['coins'],
-    tagline: 'Every 3rd Set spends 10 coins to gain +1 Grace, double your next weapon trigger, and boost future Sets by ×1.2.',
-    shortVerb: '3rd Set spends 10 coins: +1 Grace, 2× trigger & ×1.2',
+    tagline: 'Every 3rd match spends 10 coins to gain +1 Grace, double your next weapon trigger, and boost future matches by ×1.2.',
+
+    shortVerb: '3rd match spends 10 coins: +1 Grace, 2× trigger & ×1.2',
+
     rules: [
       on(
         T.set,
@@ -3973,16 +4256,20 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     name: 'Judgement Beam',
     icon: 'lorc/angel-outfit',
     condition: { kind: 'shape_set', shape: 'diamond', target: 3 },
-    conditionText: 'Match 3 Triangle Sets',
-    conditionShort: '3 Triangle Sets',
+    conditionText: 'Make 3 Triangle matches',
+
+    conditionShort: '3 Triangle matches',
+
     durationSec: 20,
     difficultyTier: 3,
     ascensionTargetStep: 1,
     enables: ['destruction'],
     payoffs: ['graces', 'shape_triangle'],
     anti: ['graces'],
-    tagline: 'Triangle Sets spend 1 Grace to fire a cross laser and boost all future Sets by ×1.35.',
-    shortVerb: 'Triangles spend 1 Grace for cross laser & ×1.35 Sets',
+    tagline: 'Triangle matches spend 1 Grace to fire a cross laser and boost all future matches by ×1.35.',
+
+    shortVerb: 'Triangles spend 1 Grace for cross laser & ×1.35 matches',
+
     rules: [
       on(
         T.set,
@@ -4007,16 +4294,20 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     name: 'Shaded Grace',
     icon: 'delapouite/church',
     condition: { kind: 'board_state', check: 'graces_held_at_least', threshold: 1, setsRequired: 4 },
-    conditionText: 'Match 4 Sets while holding 1+ Grace',
-    conditionShort: '4 Sets with Grace',
+    conditionText: 'Make 4 matches while holding 1+ Grace',
+
+    conditionShort: '4 matches with Grace',
+
     durationSec: 20,
     difficultyTier: 3,
     ascensionTargetStep: 1,
     enables: ['shading', 'destruction'],
     payoffs: ['graces', 'shading'],
     anti: ['shading', 'graces'],
-    tagline: 'Turns Shading ON for 20 seconds; spending a Grace clears Shading to fire a row laser and boost all future Sets by ×1.4.',
-    shortVerb: 'Shading ON 20s; spend Grace for row laser & ×1.4 Sets',
+    tagline: 'Turns Shading ON for 20 seconds; spending a Grace clears Shading to fire a row laser and boost all future matches by ×1.4.',
+
+    shortVerb: 'Shading ON 20s; spend Grace for row laser & ×1.4 matches',
+
     openingEffects: [E.shading(20000)],
     rules: [
       on(
@@ -4048,7 +4339,8 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     enables: ['graces', 'shields', 'board_power'],
     payoffs: ['parries', 'destruction'],
     anti: ['destruction'],
-    tagline: 'Blasts spare Marked and Holo cards (+2 Board-Slot Power); Parries grant +1 Grace, a wave Overshield, and ×1.3 future Sets.',
+    tagline: 'Blasts spare Marked and Holo cards (+2 Board-Slot Power); Parries grant +1 Grace, a wave Overshield, and ×1.3 future matches.',
+
     shortVerb: 'Blasts spare Marks & Holos (+2); Parries +Grace & ×1.3',
     modifiers: {
       blastShieldSpec: { protect: 'marked_and_holo', slotBonus: 2 },
@@ -4072,7 +4364,8 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     enables: ['graces', 'board_power'],
     payoffs: ['destruction'],
     anti: ['destruction'],
-    tagline: 'Blasts spare cards (+2 Board-Slot Power) and grant +1 Grace every 2nd blast; each Grace you hold adds +15% Set damage.',
+    tagline: 'Blasts spare cards (+2 Board-Slot Power) and grant +1 Grace every 2nd blast; each Grace you hold adds +15% match damage.',
+
     shortVerb: 'Blasts spare cards (+2 slots, +Grace); +15% per Grace',
     modifiers: {
       blastShieldSpec: { protect: 'all', slotBonus: 2, graceEveryNth: 2 },
@@ -4087,14 +4380,18 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     name: 'Bolt Conduit',
     icon: 'sbed/electric',
     condition: { kind: 'shape_set', shape: 'squiggle', target: 3 },
-    conditionText: 'Match 3 Bolt Sets',
-    conditionShort: '3 Bolt Sets',
+    conditionText: 'Make 3 Bolt matches',
+
+    conditionShort: '3 Bolt matches',
+
     durationSec: 20,
     difficultyTier: 2,
     enables: ['shape_bolt'],
     payoffs: ['graces', 'shape_bolt'],
-    tagline: 'Whenever you gain or spend a Grace (once per Set), your refills arrive all Bolts and add +20% to all future Set damage.',
-    shortVerb: 'Gain or spend Grace: refill Bolts & +20% Set damage',
+    tagline: 'Whenever you gain or spend a Grace (once per match), your refills arrive all Bolts and add +20% to all future match damage.',
+
+    shortVerb: 'Gain or spend Grace: refill Bolts & +20% match damage',
+
     rules: [
       on(T.graceUsed, [E.bias({ forceShape: 'squiggle' }, 'matched_slots'), E.multAdd(0.2)], undefined, { callout: 'Bolt Surge +20%!', maxPerTurn: 1 }),
       on(T.graceGained, [E.bias({ forceShape: 'squiggle' }, 'matched_slots'), E.multAdd(0.2)], undefined, { callout: 'Bolt Surge +20%!', maxPerTurn: 1 }),
@@ -4115,7 +4412,8 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     difficultyTier: 2,
     enables: ['echoes', 'holo'],
     payoffs: ['graces', 'destruction'],
-    tagline: 'While holding 3+ Graces, explosions have a 50% chance to fire an Echo Set, turn 1 refill Holo, and boost Echo damage by ×1.25.',
+    tagline: 'While holding 3+ Graces, explosions have a 50% chance to fire an Echo Match, turn 1 refill Holo, and boost Echo damage by ×1.25.',
+
     shortVerb: '3+ Graces: blasts 50% Echo, Holo 1 & ×1.25 Echo damage',
     rules: [
       on(
@@ -4136,15 +4434,19 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     name: "Hoarder's Glare",
     icon: 'lorc/light-bulb',
     condition: { kind: 'resource_action', action: 'unhinted_set', target: 4 },
-    conditionText: 'Make 4 unhinted Sets',
-    conditionShort: '4 unhinted Sets',
+    conditionText: 'Make 4 unhinted matches',
+
+    conditionShort: '4 unhinted matches',
+
     durationSec: 20,
     difficultyTier: 1,
     isWorkhorse: true,
     enables: ['hints'],
     payoffs: ['hints'],
-    tagline: 'Every Hint you hold adds +20% to your Set damage, up to ×2.5 total.',
-    shortVerb: '+20% Set damage per Hint you hold (up to ×2.5)',
+    tagline: 'Every Hint you hold adds +20% to your match damage, up to ×2.5 total.',
+
+    shortVerb: '+20% match damage per Hint you hold (up to ×2.5)',
+
     modifiers: {
       setMultPerScale: [{ scale: 'heldHints', perUnit: 0.2, cap: 2.5 }],
     },
@@ -4164,8 +4466,10 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     enables: ['marks', 'sticky'],
     payoffs: ['hints'],
     anti: ['hints'],
-    tagline: 'Using a Hint Marks all 3 hinted cards as Sticky (+25 bounty) and boosts all future Sets by ×1.2.',
-    shortVerb: 'Hints Mark 3 cards Sticky (+25) & boost Sets ×1.2',
+    tagline: 'Using a Hint Marks all 3 hinted cards as Sticky (+25 bounty) and boosts all future matches by ×1.2.',
+
+    shortVerb: 'Hints Mark 3 cards Sticky (+25) & boost matches ×1.2',
+
     rules: [
       on(
         T.hintUsed,
@@ -4183,15 +4487,18 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     name: 'Blind Genius',
     icon: 'delapouite/idea',
     condition: { kind: 'resource_action', action: 'unhinted_set', target: 3 },
-    conditionText: 'Make 3 unhinted Sets',
-    conditionShort: '3 unhinted Sets',
+    conditionText: 'Make 3 unhinted matches',
+
+    conditionShort: '3 unhinted matches',
+
     durationSec: 22,
     difficultyTier: 3,
     ascensionTargetStep: 2,
     enables: ['board_power'],
     payoffs: ['hints'],
     anti: ['hints'],
-    tagline: 'Burn all Hints for +10 Board-Slot Power on every spot and ×1.35 future Set damage; while at 0 Hints, Sets deal ×1.65 and boost future Sets by ×1.2.',
+    tagline: 'Burn all Hints for +10 Board-Slot Power on every spot and ×1.35 future match damage; while at 0 Hints, matches deal ×1.65 and boost future matches by ×1.2.',
+
     shortVerb: 'Burn Hints (+10 slots, ×1.35); 0 Hints: ×1.65 & ×1.2',
     openingEffects: [{ do: 'forfeitHints', count: 'all' }, E.empowerSlots(10, 'all'), E.multX(1.35)],
     modifiers: { conditionalMultiplier: [{ when: [C.holdingZero('hints')], multiplier: 1.65 }] },
@@ -4209,13 +4516,16 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     name: 'Crystal Circles',
     icon: 'lorc/floating-crystal',
     condition: { kind: 'shape_set', shape: 'oval', target: 3 },
-    conditionText: 'Match 3 Circle Sets',
-    conditionShort: '3 Circle Sets',
+    conditionText: 'Make 3 Circle matches',
+
+    conditionShort: '3 Circle matches',
+
     durationSec: 20,
     difficultyTier: 2,
     enables: ['hints', 'shape_circle', 'holo'],
     payoffs: ['shape_circle', 'hints'],
-    tagline: 'Deal +10% more Set damage for each Hint you hold (up to double); Circle Sets refill a Holo Circle and grant +1 Hint.',
+    tagline: 'Deal +10% more match damage for each Hint you hold (up to double); Circle matches refill a Holo Circle and grant +1 Hint.',
+
     shortVerb: '+10% damage per Hint; Circles refill Holo Circle & Hint',
     modifiers: { setMultPerScale: [{ scale: 'heldHints', perUnit: 0.1, cap: 2 }] },
     rules: [
@@ -4242,8 +4552,10 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     enables: [],
     payoffs: ['hints', 'field_size'],
     anti: ['hints', 'field_size'],
-    tagline: 'Using a Hint shrinks the board by 1 card and boosts all future Sets by ×1.2 for the rest of the fight.',
-    shortVerb: 'Using a Hint shrinks the board by 1 and boosts Sets ×1.2',
+    tagline: 'Using a Hint shrinks the board by 1 card and boosts all future matches by ×1.2 for the rest of the fight.',
+
+    shortVerb: 'Using a Hint shrinks the board by 1 & boosts hits ×1.2',
+
     rules: [on(T.hintUsed, [E.shrink(1), E.multX(1.2)], undefined, 'Compact ×1.2!')],
     onAscend: [E.hint(1), E.multX(1.2)],
   }),
@@ -4254,16 +4566,20 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     name: 'Astral Cash-In',
     icon: 'lorc/crystal-ball',
     condition: { kind: 'resource_action', action: 'unhinted_set', target: 6 },
-    conditionText: 'Make 6 unhinted Sets',
-    conditionShort: '6 unhinted Sets',
+    conditionText: 'Make 6 unhinted matches',
+
+    conditionShort: '6 unhinted matches',
+
     durationSec: 20,
     oneShot: true,
     difficultyTier: 3,
     enables: ['echoes'],
     payoffs: ['hints'],
     anti: ['hints'],
-    tagline: 'With 2+ Hints held, your next Set spends up to 3 Hints to fire 1 Echo Set each and boost all future Sets by ×1.5, then ends.',
-    shortVerb: '1-shot: spend 2–3 Hints for Echoes and ×1.5 future Sets',
+    tagline: 'With 2+ Hints held, your next match spends up to 3 Hints to fire 1 Echo Match each and boost all future matches by ×1.5, then ends.',
+
+    shortVerb: '1-shot: spend 2–3 Hints for Echoes and ×1.5 future matches',
+
     rules: [
       on(
         T.set,
@@ -4299,7 +4615,8 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     enables: ['coins'],
     payoffs: ['coins', 'board_power'],
     anti: ['board_power'],
-    tagline: 'Deal +5% more Set damage for every 10 battle coins earned (up to double); at 10+ Board-Slot Power, spend all Board-Slot Power for double coins.',
+    tagline: 'Deal +5% more match damage for every 10 battle coins earned (up to double); at 10+ Board-Slot Power, spend all Board-Slot Power for double coins.',
+
     shortVerb: 'Coins boost damage (up to ×2); spend 10+ Slot Power',
     modifiers: {
       setMultPerScale: [{ scale: 'coinsEarned', perUnit: 0.05, cap: 2 }],
@@ -4329,8 +4646,10 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     enables: ['destruction', 'burn'],
     payoffs: ['coins'],
     anti: ['coins'],
-    tagline: 'Each Set, spend 5 coins to blast a 2×2 area, ignite 1 neighbor, and boost all future Blast damage by +15%.',
-    shortVerb: 'Spend 5 coins per Set: 2×2 blast, ignite 1, +15% Blasts',
+    tagline: 'Each match, spend 5 coins to blast a 2×2 area, ignite 1 neighbor, and boost all future Blast damage by +15%.',
+
+    shortVerb: 'Spend 5 coins per match: 2×2 blast, ignite 1, +15% Blasts',
+
     rules: [
       on(
         T.set,
@@ -4355,15 +4674,19 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     name: 'Golden Numbers',
     icon: 'lorc/gold-scarab',
     condition: { kind: 'number_set', mode: 'same', target: 3 },
-    conditionText: 'Match 3 Same-Number Sets',
-    conditionShort: '3 Same-Number Sets',
+    conditionText: 'Make 3 Same-Number matches',
+
+    conditionShort: '3 Same-Number matches',
+
     durationSec: 20,
     difficultyTier: 2,
     enables: ['coins', 'number_same'],
     payoffs: ['number_same', 'coins'],
     anti: ['number_diff'],
-    tagline: 'Same-Number Sets drop +10 coins, deal 2 matching-number cards (no 1-2-3), and add +15% Set damage for the fight.',
-    shortVerb: 'Same-Number Sets give +10 coins, 2 same numbers & +15%',
+    tagline: 'Same-Number matches drop +10 coins, deal 2 matching-number cards (no 1-2-3), and add +15% match damage for the fight.',
+
+    shortVerb: 'Same-Number matches give +10 coins, 2 same numbers & +15%',
+
     rules: [
       on(
         T.set,
@@ -4390,7 +4713,8 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     ascensionTargetStep: 25,
     enables: ['marks', 'coins', 'hints'],
     payoffs: ['hints', 'marks'],
-    tagline: 'Marked cards pay +5 bonus coins; once per Set, gaining a Hint Marks 2 cards and adds +15% Mark damage for the fight.',
+    tagline: 'Marked cards pay +5 bonus coins; once per match, gaining a Hint Marks 2 cards and adds +15% Mark damage for the fight.',
+
     shortVerb: 'Marks pay +5 coins; gaining a Hint Marks 2 & boosts Marks',
     modifiers: { markedCardBonusCoins: 5 },
     rules: [
@@ -4418,8 +4742,10 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     enables: ['field_size', 'board_power'],
     payoffs: ['coins'],
     anti: ['coins'],
-    tagline: 'Every 3rd Set, spend 15 coins to add 3 cards with +3 permanent Board-Slot Power each and boost future Sets by ×1.2.',
-    shortVerb: 'Every 3rd Set, spend 15 coins for +3 powered cards & ×1.2',
+    tagline: 'Every 3rd match, spend 15 coins to add 3 cards with +3 permanent Board-Slot Power each and boost future matches by ×1.2.',
+
+    shortVerb: 'Every 3rd match: spend 15¢ for +3 Power cards & ×1.2',
+
     rules: [
       on(
         T.set,
@@ -4444,14 +4770,17 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     name: 'Mint Circles',
     icon: 'lorc/gems',
     condition: { kind: 'shape_set', shape: 'oval', target: 3 },
-    conditionText: 'Match 3 Circle Sets',
-    conditionShort: '3 Circle Sets',
+    conditionText: 'Make 3 Circle matches',
+
+    conditionShort: '3 Circle matches',
+
     durationSec: 20,
     difficultyTier: 2,
     enables: ['shape_circle', 'coins'],
     payoffs: ['shape_circle', 'shape_bolt', 'coins'],
     anti: ['shape_bolt'],
-    tagline: 'Banish Bolts; Circle Sets refill 2 Circles and drop +8 coins, and every 20 coins earned adds +20% Set damage.',
+    tagline: 'Banish Bolts; Circle matches refill 2 Circles and drop +8 coins, and every 20 coins earned adds +20% match damage.',
+
     shortVerb: 'Banish Bolts; Circles pay +8 coins; 20 coins adds +20%',
     modifiers: {
       refillBias: { banishShapes: ['squiggle'] },
@@ -4471,15 +4800,19 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     name: 'Blue Freeze Clock',
     icon: 'delapouite/metronome',
     condition: { kind: 'color_set', color: 'green', target: 3 },
-    conditionText: 'Match 3 Blue Sets',
-    conditionShort: '3 Blue Sets',
+    conditionText: 'Make 3 Blue matches',
+
+    conditionShort: '3 Blue matches',
+
     durationSec: 20,
     difficultyTier: 2,
     enables: ['color_blue', 'time'],
     payoffs: ['color_blue', 'color_orange', 'time'],
     anti: ['color_orange'],
-    tagline: 'Banish Orange cards; Blue Sets freeze the clock for 3 seconds, refill 2 Blue cards, and add +20% Set damage for the fight.',
-    shortVerb: 'Banish Orange; Blue Sets freeze 3s, deal 2 Blue & +20%',
+    tagline: 'Banish Orange cards; Blue matches freeze the clock for 3 seconds, refill 2 Blue cards, and add +20% match damage for the fight.',
+
+    shortVerb: 'Banish Orange; Blue matches freeze 3s, deal 2 Blue & +20%',
+
     modifiers: {
       refillBias: { banishColors: ['red'] },
     },
@@ -4500,7 +4833,8 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     name: 'Anchor Time',
     icon: 'delapouite/time-synchronization',
     condition: { kind: 'quick_sets', withinMs: 5000, target: 3 },
-    conditionText: 'Make 3 quick Sets (under 5s)',
+    conditionText: 'Make 3 quick matches (under 5s)',
+
     conditionShort: '3 quick (under 5s)',
     durationSec: 20,
     difficultyTier: 3,
@@ -4508,8 +4842,10 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     enables: ['time'],
     payoffs: ['board_wipe', 'time'],
     anti: ['board_wipe'],
-    tagline: 'Freeze time for 4 seconds (and turn Board Wipes into a 6-second Freeze); every Set while Frozen boosts all future Sets by ×1.3.',
-    shortVerb: 'Turn Wipes into 6s Freeze; Frozen Sets boost future ×1.3',
+    tagline: 'Freeze time for 4 seconds (and turn Board Wipes into a 6-second Freeze); every match while Frozen boosts all future matches by ×1.3.',
+
+    shortVerb: 'Turn Wipes into 6s Freeze; Frozen hits boost ×1.3',
+
     openingEffects: [E.freeze(4000)],
     modifiers: {
       interceptBoardWipe: { mode: 'time_anchor' },
@@ -4526,14 +4862,18 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     name: 'Bolt Overclock',
     icon: 'lorc/sands-of-time',
     condition: { kind: 'shape_set', shape: 'squiggle', target: 3 },
-    conditionText: 'Match 3 Bolt Sets',
-    conditionShort: '3 Bolt Sets',
+    conditionText: 'Make 3 Bolt matches',
+
+    conditionShort: '3 Bolt matches',
+
     durationSec: 20,
     difficultyTier: 2,
     enables: ['shape_bolt', 'time'],
     payoffs: ['shape_bolt', 'time'],
-    tagline: 'Bolt Sets refill 1 Bolt, add +2 seconds to the clock, and charge your other evolutions.',
-    shortVerb: 'Bolt Sets deal 1 Bolt, add +2s & charge other evolutions',
+    tagline: 'Bolt matches refill 1 Bolt, add +2 seconds to the clock, and charge your other evolutions.',
+
+    shortVerb: 'Bolt matches deal 1 Bolt, +2s & charge evolutions',
+
     rules: [
       on(
         T.set,
@@ -4553,7 +4893,8 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     name: 'Patient Dew',
     icon: 'lorc/stopwatch',
     condition: { kind: 'patient_sets', minGapMs: 5000, target: 3 },
-    conditionText: 'Make 3 slow Sets (5+ seconds)',
+    conditionText: 'Make 3 slow matches (5+ seconds)',
+
     conditionShort: '3 slow (5+ sec)',
     durationSec: 20,
     difficultyTier: 3,
@@ -4561,8 +4902,10 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     enables: ['vitality', 'time'],
     payoffs: ['time', 'streaks', 'burn'],
     anti: ['streaks', 'burn'],
-    tagline: 'Slow Sets (5+ seconds) reset your Speed Combo for +4 seconds and +20% Set damage per Combo step, and put out all Fires to heal 1 heart.',
-    shortVerb: 'Slow Sets trade Combo for time & damage; put out Fires',
+    tagline: 'Slow matches (5+ seconds) reset your Speed Combo for +4 seconds and +20% match damage per Combo step, and put out all Fires to heal 1 heart.',
+
+    shortVerb: 'Slow matches trade Combo for time & damage; put out Fires',
+
     rules: [
       on(
         T.set,
@@ -4583,16 +4926,20 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     name: 'Sand Shrink',
     icon: 'lorc/shattered-glass',
     condition: { kind: 'sets_or_proc', procKind: 'time', target: 3, altSetsTarget: 5 },
-    conditionText: 'Make 5 Sets or gain time 3 times',
-    conditionShort: '5 Sets or 3 Time',
+    conditionText: 'Make 5 matches or gain time 3 times',
+
+    conditionShort: '5 matches or 3 Time',
+
     durationSec: 20,
     difficultyTier: 2,
     ascensionTargetStep: 2,
     enables: ['holo'],
     payoffs: ['field_size', 'time'],
     anti: ['field_size', 'time'],
-    tagline: 'Every 2nd Set spends 5 seconds to shrink the board by 1, turn 1 card Holo, and add +20% Set damage for the fight.',
-    shortVerb: 'Every 2nd Set spends 5s: shrink 1, Holo 1 & +20% damage',
+    tagline: 'Every 2nd match spends 5 seconds to shrink the board by 1, turn 1 card Holo, and add +20% match damage for the fight.',
+
+    shortVerb: 'Every 2nd match spends 5s: shrink 1, Holo 1 & +20% damage',
+
     rules: [
       on(
         T.set,
@@ -4610,15 +4957,18 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     name: 'Shading Dew',
     icon: 'lorc/flower-twirl',
     condition: { kind: 'color_set', color: 'green', target: 3 },
-    conditionText: 'Match 3 Blue Sets',
-    conditionShort: '3 Blue Sets',
+    conditionText: 'Make 3 Blue matches',
+
+    conditionShort: '3 Blue matches',
+
     durationSec: 20,
     difficultyTier: 3,
     ascensionTargetStep: 1,
     enables: ['shading', 'vitality', 'echoes'],
     payoffs: ['shading', 'color_blue', 'time'],
     anti: ['shading'],
-    tagline: 'Turn Shading ON for 15 seconds; gaining Time during Shading turns Shading off to heal 1 heart, fire an Echo Set, and boost Sets by ×1.2.',
+    tagline: 'Turn Shading ON for 15 seconds; gaining Time during Shading turns Shading off to heal 1 heart, fire an Echo Match, and boost matches by ×1.2.',
+
     shortVerb: 'Shading 15s; Time gain clears Shading: heal, Echo & ×1.2',
     openingEffects: [E.shading(15000)],
     rules: [
@@ -4646,7 +4996,8 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     difficultyTier: 2,
     enables: ['number_diff', 'time', 'echoes'],
     payoffs: ['echoes', 'time'],
-    tagline: 'Echo Sets refill as 1-2-3 cards, add +2 seconds to the clock, and boost all future Echo damage by +15%.',
+    tagline: 'Echo Matches refill as 1-2-3 cards, add +2 seconds to the clock, and boost all future Echo damage by +15%.',
+
     shortVerb: 'Echoes deal 1-2-3 cards, add +2s & +15% Echo damage',
     modifiers: { echoRefillBias: { balanced123: true } },
     rules: [on(T.echoSet, [E.time(2, true), E.scale('echoDamageMult', { amount: 0.15 })], undefined, { callout: 'Déjà Vu!', maxPerTurn: 2 })],
@@ -4665,7 +5016,8 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     difficultyTier: 3,
     enables: ['links', 'echoes', 'parries', 'time'],
     payoffs: ['parries', 'links'],
-    tagline: 'Parries add +2 seconds of Stagger, restore a Link with a 50% Echo chance, and boost all future Sets by ×1.3.',
+    tagline: 'Parries add +2 seconds of Stagger, restore a Link with a 50% Echo chance, and boost all future matches by ×1.3.',
+
     shortVerb: 'Parries add 2s Stagger, restore a Link, 50% Echo & ×1.3',
     rules: [
       on(
@@ -4697,8 +5049,10 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     enables: ['board_wipe'],
     payoffs: ['echoes'],
     anti: ['echoes'],
-    tagline: 'Store your next 3 Echo Sets; your next manual Set unleashes them as a Board Wipe and boosts all future Sets by ×1.5, then ends.',
-    shortVerb: '1-shot: bank 3 Echoes for a Board Wipe & ×1.5 future Sets',
+    tagline: 'Store your next 3 Echo Matches; your next manual match unleashes them as a Board Wipe and boosts all future matches by ×1.5, then ends.',
+
+    shortVerb: '1-shot: bank 3 Echoes for a Board Wipe & ×1.5 hits',
+
     modifiers: { suppressEchoBankCount: 3 },
     rules: [
       on(
@@ -4718,15 +5072,19 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     name: 'Holo Siphon',
     icon: 'delapouite/prism',
     condition: { kind: 'special_cards_matched', cardTag: 'holo', target: 3, perSet: true },
-    conditionText: 'Match 3 Sets with a Holo card',
-    conditionShort: '3 Holo Sets',
+    conditionText: 'Make 3 matches with a Holo card',
+
+    conditionShort: '3 Holo matches',
+
     durationSec: 20,
     difficultyTier: 2,
     enables: ['board_power', 'time'],
     payoffs: ['holo'],
     anti: ['holo'],
-    tagline: 'Each Set drains 1 Holo card to charge your other evolutions and add +4 permanent Board-Slot Power to those spots.',
-    shortVerb: 'Drain 1 Holo per Set: charge evolutions & +4 Slot Power',
+    tagline: 'Each match drains 1 Holo card to charge your other evolutions and add +4 permanent Board-Slot Power to those spots.',
+
+    shortVerb: 'Drain 1 Holo per match: charge evolutions & +4 Slot Power',
+
     rules: [
       on(
         T.set,
@@ -4750,13 +5108,16 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     name: 'Triangle Prism Beam',
     icon: 'skoll/laser-burst',
     condition: { kind: 'shape_set', shape: 'diamond', target: 3 },
-    conditionText: 'Match 3 Triangle Sets',
-    conditionShort: '3 Triangle Sets',
+    conditionText: 'Make 3 Triangle matches',
+
+    conditionShort: '3 Triangle matches',
+
     durationSec: 20,
     difficultyTier: 2,
     enables: ['destruction', 'shape_triangle', 'holo'],
     payoffs: ['prism', 'shape_triangle'],
-    tagline: 'Rainbow and Triangle Sets fire a row laser, refill 1 Holo Triangle, and boost future Blast damage by +15%.',
+    tagline: 'Rainbow and Triangle matches fire a row laser, refill 1 Holo Triangle, and boost future Blast damage by +15%.',
+
     shortVerb: 'Rainbows & Triangles: laser, Holo Triangle & +15% Blasts',
     rules: [
       on(
@@ -4789,16 +5150,20 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     name: 'Spectrum Collapse',
     icon: 'delapouite/star-formation',
     condition: { kind: 'special_cards_matched', cardTag: 'holo', target: 4, perSet: true },
-    conditionText: 'Match 4 Sets with a Holo card',
-    conditionShort: '4 Holo Sets',
+    conditionText: 'Make 4 matches with a Holo card',
+
+    conditionShort: '4 Holo matches',
+
     durationSec: 20,
     oneShot: true,
     difficultyTier: 3,
     enables: ['board_power'],
     payoffs: ['holo'],
     anti: ['holo'],
-    tagline: 'With 3+ Holo cards on the board, your next Set drains them all for +5 Board-Slot Power and +30% future Set damage each, then ends.',
-    shortVerb: '1-shot: drain 3+ Holos for +5 Slot Power & +30% Set each',
+    tagline: 'With 3+ Holo cards on the board, your next match drains them all for +5 Board-Slot Power and +30% future match damage each, then ends.',
+
+    shortVerb: '1-shot: drain 3+ Holos for +5 Slot Power & +30% match each',
+
     rules: [
       on(
         T.set,
@@ -4831,7 +5196,8 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     difficultyTier: 2,
     enables: ['echoes', 'color_pink'],
     payoffs: ['echoes'],
-    tagline: 'When another evolution powers up or ends, fire an Echo Set that refills 2 Pink cards and boosts all future Sets by ×1.25.',
+    tagline: 'When another evolution powers up or ends, fire an Echo Match that refills 2 Pink cards and boosts all future matches by ×1.25.',
+
     shortVerb: 'Other evolutions power up: Echo, 2 Pink cards & ×1.25',
     rules: [
       on(
@@ -4850,7 +5216,8 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     name: 'Quick Curtain',
     icon: 'delapouite/theater-curtains',
     condition: { kind: 'quick_sets', withinMs: 5000, target: 3 },
-    conditionText: 'Make 3 quick Sets (under 5s)',
+    conditionText: 'Make 3 quick matches (under 5s)',
+
     conditionShort: '3 quick (under 5s)',
     durationSec: 20,
     difficultyTier: 3,
@@ -4858,8 +5225,10 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     enables: ['coins'],
     payoffs: ['time', 'streaks'],
     anti: ['time'],
-    tagline: 'Other evolutions recharge 25% faster for +15 coins; when one powers up or ends, trade 3 seconds for ×1.2 Sets and +10% stronger future upgrades.',
-    shortVerb: 'Other evolutions 25% faster; trade 3s for ×1.2 Sets',
+    tagline: 'Other evolutions recharge 25% faster for +15 coins; when one powers up or ends, trade 3 seconds for ×1.2 matches and +10% stronger future upgrades.',
+
+    shortVerb: 'Other evolutions 25% faster; trade 3s for ×1.2 matches',
+
     modifiers: { otherEvoDurationScale: 0.75, encoreFinaleCoins: 15 },
     rules: [
       on(
@@ -4878,13 +5247,16 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     name: 'Standing Ovation',
     icon: 'delapouite/hand-ok',
     condition: { kind: 'color_set', color: 'purple', target: 3 },
-    conditionText: 'Match 3 Pink Sets',
-    conditionShort: '3 Pink Sets',
+    conditionText: 'Make 3 Pink matches',
+
+    conditionShort: '3 Pink matches',
+
     durationSec: 20,
     difficultyTier: 2,
     enables: ['vitality', 'max_hearts'],
     payoffs: ['color_pink'],
-    tagline: 'Whenever another weapon evolves or powers up, heal 1 heart (plus up to +2 Max Hearts) and add +20% Set damage for the fight.',
+    tagline: 'Whenever another weapon evolves or powers up, heal 1 heart (plus up to +2 Max Hearts) and add +20% match damage for the fight.',
+
     shortVerb: 'Other evolutions heal 1 heart, +2 Max Hearts & +20%',
     rules: [
       on(T.evoStart(true), [E.heal(1), E.multAdd(0.2)], undefined, { callout: 'Ovation +20%!', maxPerWave: 2 }),
@@ -4911,7 +5283,8 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     difficultyTier: 2,
     enables: ['echoes'],
     payoffs: ['hazards', 'marks', 'holo'],
-    tagline: 'Echo Sets target traps, Marks, and Holo cards first, and every trap you defuse permanently adds +20% Echo chance.',
+    tagline: 'Echo Matches target traps, Marks, and Holo cards first, and every trap you defuse permanently adds +20% Echo chance.',
+
     shortVerb: 'Echoes target traps, Marks & Holos; defuse adds +20% Echo',
     modifiers: { echoPriority: 'hazards_marks_holo' },
     rules: [
@@ -4932,7 +5305,8 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     difficultyTier: 1,
     enables: ['echoes'],
     payoffs: ['echoes'],
-    tagline: 'Echo Sets automatically charge your other evolutions, and each one triggered adds +10% Echo chance (up to +50%).',
+    tagline: 'Echo Matches automatically charge your other evolutions, and each one triggered adds +10% Echo chance (up to +50%).',
+
     shortVerb: 'Echoes charge other evolutions; each adds +10% Echo',
     modifiers: { echoPriority: 'evo_charge' },
     rules: [
@@ -4948,13 +5322,16 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     name: 'Red Rum',
     icon: 'lorc/echo-ripples',
     condition: { kind: 'color_set', color: 'red', target: 3 },
-    conditionText: 'Match 3 Orange Sets',
-    conditionShort: '3 Orange Sets',
+    conditionText: 'Make 3 Orange matches',
+
+    conditionShort: '3 Orange matches',
+
     durationSec: 20,
     difficultyTier: 2,
     enables: ['color_orange'],
     payoffs: ['echoes'],
-    tagline: 'Every card cleared by an Echo Set is replaced with an Orange card, and each Echo boosts future Echo damage by +15%.',
+    tagline: 'Every card cleared by an Echo Match is replaced with an Orange card, and each Echo boosts future Echo damage by +15%.',
+
     shortVerb: 'Echoes refill all Orange cards and add +15% Echo damage',
     modifiers: {
       echoRefillBias: { forceColor: 'red' },
@@ -4980,7 +5357,8 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     isWorkhorse: true,
     enables: ['echoes'],
     payoffs: ['echoes'],
-    tagline: 'Every Echo Set adds +10% Echo chance (up to +40%) and +8 bonus Echo damage for the rest of the fight.',
+    tagline: 'Every Echo Match adds +10% Echo chance (up to +40%) and +8 bonus Echo damage for the rest of the fight.',
+
     shortVerb: 'Each Echo adds +10% Echo chance (max +40%) & +8 damage',
     resetCounters: ['feedbackEchoes'],
     modifiers: { evoLocalEchoChancePerStack: { pctPerEcho: 10, maxPct: 40, damagePerEcho: 8 } },
@@ -4993,13 +5371,16 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     name: 'Bolt Chain',
     icon: 'lorc/lightning-arc',
     condition: { kind: 'shape_set', shape: 'squiggle', target: 3 },
-    conditionText: 'Match 3 Bolt Sets',
-    conditionShort: '3 Bolt Sets',
+    conditionText: 'Make 3 Bolt matches',
+
+    conditionShort: '3 Bolt matches',
+
     durationSec: 20,
     difficultyTier: 2,
     enables: ['echoes', 'shape_bolt'],
     payoffs: ['shape_bolt', 'echoes'],
-    tagline: 'Manual Bolt Sets always fire an Echo Set (50% chance for two) and add +20% Echo damage; Echoes deal 1 Bolt card.',
+    tagline: 'Manual Bolt matches always fire an Echo Match (50% chance for two) and add +20% Echo damage; Echoes deal 1 Bolt card.',
+
     shortVerb: 'Manual Bolts Echo (50% twice) & +20% Echo; deal 1 Bolt',
     modifiers: { echoRefillBias: { forceShape: 'squiggle', count: 1 } },
     rules: [
@@ -5015,15 +5396,18 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     name: 'Ground the Circuit',
     icon: 'lorc/crystal-wand',
     condition: { kind: 'shape_set', shape: 'squiggle', exclude: true, target: 3 },
-    conditionText: 'Match 3 non-Bolt Sets',
+    conditionText: 'Make 3 non-Bolt matches',
+
     conditionShort: '3 non-Bolt',
     durationSec: 22,
     difficultyTier: 2,
     enables: ['destruction'],
     payoffs: ['shape_bolt', 'echoes'],
     anti: ['shape_bolt'],
-    tagline: 'Banish Bolts from new cards for ×1.3 future Set damage; Echo Sets without Bolts fire a row laser and boost future Blasts by +20%.',
-    shortVerb: 'Banish Bolts (×1.3 Sets); non-Bolt Echoes laser & +20%',
+    tagline: 'Banish Bolts from new cards for ×1.3 future match damage; Echo Matches without Bolts fire a row laser and boost future Blasts by +20%.',
+
+    shortVerb: 'Banish Bolts (×1.3 matches); non-Bolt Echoes laser & +20%',
+
     openingEffects: [E.multX(1.3)],
     modifiers: { refillBias: { banishShapes: ['squiggle'] } },
     rules: [
@@ -5045,14 +5429,17 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     name: 'Wildfire Echo',
     icon: 'lorc/flame-spin',
     condition: { kind: 'color_set', color: 'red', target: 3 },
-    conditionText: 'Match 3 Orange Sets',
-    conditionShort: '3 Orange Sets',
+    conditionText: 'Make 3 Orange matches',
+
+    conditionShort: '3 Orange matches',
+
     durationSec: 20,
     difficultyTier: 2,
     enables: ['color_orange', 'echoes', 'burn'],
     payoffs: ['color_orange', 'echoes', 'burn', 'color_blue'],
     anti: ['color_blue'],
-    tagline: 'Banish Blue cards; manual Orange Sets have a 50% chance to Echo, and every Echo ignites 2 cards and adds +20% Burn damage.',
+    tagline: 'Banish Blue cards; manual Orange matches have a 50% chance to Echo, and every Echo ignites 2 cards and adds +20% Burn damage.',
+
     shortVerb: 'Banish Blue; Orange 50% Echo; Echoes burn 2 & +20% Burn',
     modifiers: { refillBias: { banishColors: ['green'] } },
     rules: [
@@ -5068,14 +5455,17 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     name: 'Number Cascade',
     icon: 'delapouite/burning-forest',
     condition: { kind: 'number_set', mode: 'diff', target: 3 },
-    conditionText: 'Match 3 1-2-3 Sets',
-    conditionShort: 'Three 1-2-3 Sets',
+    conditionText: 'Make 3 Ascending Matches (1-2-3)',
+
+    conditionShort: 'Three Ascending Matches (1-2-3)',
+
     durationSec: 20,
     difficultyTier: 2,
     enables: ['burn', 'number_diff'],
     payoffs: ['number_diff', 'number_same', 'echoes'],
     anti: ['number_same'],
-    tagline: 'Stop same-number refills; Echo Sets deal 1-2-3 cards, ignite 2 cards, and boost future Burn damage by +20%.',
+    tagline: 'Stop same-number refills; Echo Matches deal 1-2-3 cards, ignite 2 cards, and boost future Burn damage by +20%.',
+
     shortVerb: 'No same-number refills; Echoes deal 1-2-3, burn 2 & +20%',
     modifiers: {
       echoRefillBias: { balanced123: true },
@@ -5121,8 +5511,10 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     difficultyTier: 1,
     enables: ['links', 'board_power'],
     payoffs: ['links'],
-    tagline: 'Every Set creates 1 Link, and whenever a Link breaks, those spots gain +2 permanent Board-Slot Power.',
-    shortVerb: 'Every Set adds 1 Link; broken Links add +2 Slot Power',
+    tagline: 'Every match creates 1 Link, and whenever a Link breaks, those spots gain +2 permanent Board-Slot Power.',
+
+    shortVerb: 'Every match adds 1 Link; broken Links add +2 Slot Power',
+
     rules: [
       on(T.set, [E.link(1)], undefined, 'Loom Link!'),
       on(T.linkGone, [E.empowerSlots(2, 'linked')], undefined, { callout: 'Loom +2!', maxPerTurn: 2 }),
@@ -5170,7 +5562,8 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     enables: ['board_wipe'],
     payoffs: ['links'],
     anti: ['links'],
-    tagline: 'Snap every Link on your next Set for +15 damage and +25% future Set damage per Link (5+ Links wipe the board), then ends.',
+    tagline: 'Snap every Link on your next match for +15 damage and +25% future match damage per Link (5+ Links wipe the board), then ends.',
+
     shortVerb: '1-shot: snap all Links for +15 & +25% each (5+ wipes)',
     rules: [
       on(
@@ -5212,8 +5605,10 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     name: 'Triangle Web',
     icon: 'lorc/spider-web',
     condition: { kind: 'shape_set', shape: 'diamond', target: 3 },
-    conditionText: 'Match 3 Triangle Sets',
-    conditionShort: '3 Triangle Sets',
+    conditionText: 'Make 3 Triangle matches',
+
+    conditionShort: '3 Triangle matches',
+
     durationSec: 20,
     difficultyTier: 2,
     enables: ['shape_triangle', 'echoes'],
@@ -5245,7 +5640,8 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     ascensionTargetStep: 3,
     enables: ['coins', 'links'],
     payoffs: ['links', 'board_wipe'],
-    tagline: 'Broken Links drop +4 coins, and every Board Wipe weaves 3 Links and boosts all future Sets by ×1.3.',
+    tagline: 'Broken Links drop +4 coins, and every Board Wipe weaves 3 Links and boosts all future matches by ×1.3.',
+
     shortVerb: 'Broken Links drop 4 coins; Wipes weave 3 Links & ×1.3',
     rules: [
       on(T.linkGone, [E.coins(4)], undefined, { callout: '+4 coins', maxPerTurn: 3 }),
@@ -5290,8 +5686,10 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     ascensionTargetStep: 3,
     enables: ['shading', 'links', 'hints'],
     payoffs: ['shading', 'links'],
-    tagline: 'Turn Shading ON for 15 seconds; Shaded Sets create 2 Links, boost Link damage by +20%, and give +1 Hint every 2nd Set.',
-    shortVerb: 'Shading 15s; Shaded Sets Link 2, +20% Links & grant Hints',
+    tagline: 'Turn Shading ON for 15 seconds; Shaded matches create 2 Links, boost Link damage by +20%, and give +1 Hint every 2nd match.',
+
+    shortVerb: 'Shading 15s; Shaded matches Link 2, +20% Links & Hints',
+
     openingEffects: [E.shading(15000)],
     rules: [
       on(T.set, [E.link(2), E.scale('linkDamageMult', { amount: 0.2 })], [C.shadingActive], 'Shading Links!'),
@@ -5314,7 +5712,8 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     enables: ['echoes'],
     payoffs: ['links', 'field_size'],
     anti: ['field_size'],
-    tagline: 'Shrink the board by 3; with 9 or fewer cards, broken Links have a 50% chance to fire an Echo Set and boost all future Sets by ×1.35.',
+    tagline: 'Shrink the board by 3; with 9 or fewer cards, broken Links have a 50% chance to fire an Echo Match and boost all future matches by ×1.35.',
+
     shortVerb: 'Shrink 3; on 9 or fewer cards, broken Links 50% Echo',
     openingEffects: [E.shrink(3)],
     rules: [
@@ -5331,14 +5730,18 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     name: 'Same-Number Chamber',
     icon: 'lorc/radar-sweep',
     condition: { kind: 'number_set', mode: 'same', target: 3 },
-    conditionText: 'Match 3 Same-Number Sets',
-    conditionShort: '3 Same-Number Sets',
+    conditionText: 'Make 3 Same-Number matches',
+
+    conditionShort: '3 Same-Number matches',
+
     durationSec: 20,
     difficultyTier: 2,
     enables: ['number_same', 'board_power'],
     payoffs: ['number_same', 'links'],
-    tagline: 'Refills in Linked spots keep the same number and gain +2 permanent Board-Slot Power; Same-Number Sets add +20% Set damage.',
-    shortVerb: 'Linked refills stay same number (+2 slots); +20% Sets',
+    tagline: 'Refills in Linked spots keep the same number and gain +2 permanent Board-Slot Power; Same-Number matches add +20% match damage.',
+
+    shortVerb: 'Linked refills stay same number (+2 slots); +20% matches',
+
     modifiers: {
       linkedRefillSameNumber: { slotBonus: 2 },
     },
@@ -5362,7 +5765,8 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     enables: ['board_power', 'time'],
     payoffs: ['destruction', 'links'],
     anti: ['destruction'],
-    tagline: 'Blasts protect Linked cards (+2 Board-Slot Power and +1 second), and each active Link adds +10% Set damage (up to double).',
+    tagline: 'Blasts protect Linked cards (+2 Board-Slot Power and +1 second), and each active Link adds +10% match damage (up to double).',
+
     shortVerb: 'Blasts shield Links (+2 Slot Power & +1s); +10% per Link',
     modifiers: {
       blastShieldSpec: { protect: 'linked', slotBonus: 2, secondsOncePerSet: 1 },
@@ -5377,15 +5781,18 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     name: 'Ground & Echo',
     icon: 'lorc/psychic-waves',
     condition: { kind: 'shape_set', shape: 'squiggle', target: 3 },
-    conditionText: 'Match 3 Bolt Sets',
-    conditionShort: '3 Bolt Sets',
+    conditionText: 'Make 3 Bolt matches',
+
+    conditionShort: '3 Bolt matches',
+
     durationSec: 20,
     oneShot: true,
     difficultyTier: 3,
     enables: ['shape_circle', 'echoes', 'time'],
     payoffs: ['shape_bolt'],
     anti: ['shape_bolt'],
-    tagline: 'With 3+ Bolts on board, turn all Bolts into Circles for +3 seconds, 1 Echo per 3 Bolts (up to 2), and ×1.4 future Sets, then ends.',
+    tagline: 'With 3+ Bolts on board, turn all Bolts into Circles for +3 seconds, 1 Echo per 3 Bolts (up to 2), and ×1.4 future matches, then ends.',
+
     shortVerb: '1-shot: turn 3+ Bolts to Circles for Echoes, +3s & ×1.4',
     rules: [
       on(

@@ -670,37 +670,37 @@ export const FIGHTER_MOTION: CreatureMotionConfig<FighterAmbientMood, FighterAva
 
       case 'parry':
       case 'perfect_parry': {
-        // Heroic counter-strike snap: crisp crouch coil -> surging forward counter-slash -> lofty hop!
+        // Decisive crisp shield-deflect snap: ultra-brief 18ms brace -> fast forward deflect slam -> snappy settle!
         const isPerfect = type === 'perfect_parry';
-        const wind = { duration: THROW.windMs, easing: EASE.enter };
-        const surge = { duration: MS.feedback, easing: EASE.pop };
+        const wind = { duration: 18, easing: EASE.enter };
+        const surge = { duration: 96, easing: EASE.enter };
         ch.bodyTx.value = withSequence(
-          withTiming(-size * 0.06, wind),
-          withTiming(size * (isPerfect ? 0.16 : 0.12), surge),
-          withDelay(THROW.holdMs, withSpring(0, SPRING.lively))
+          withTiming(-size * 0.04, wind),
+          withTiming(size * (isPerfect ? 0.18 : 0.14), surge),
+          withDelay(32, withSpring(0, SPRING.snappy))
         );
         ch.bodyTy.value = withSequence(
-          withTiming(size * 0.04, wind),
-          withTiming(-jumpPx * (isPerfect ? 0.85 : 0.55), surge),
-          withSpring(0, SPRING.playful)
+          withTiming(size * 0.03, wind),
+          withTiming(-jumpPx * (isPerfect ? 0.72 : 0.45), surge),
+          withSpring(0, SPRING.snappy)
         );
         ch.reactionScaleY.value = withSequence(
-          withTiming(0.84, wind),
+          withTiming(0.88, wind),
           withTiming(isPerfect ? 1.18 : 1.12, surge),
-          withSpring(1, SPRING.lively)
+          withSpring(1, SPRING.snappy)
         );
         ch.bodyRotate.value = withSequence(
-          withTiming(-7 * rotBoost, wind),
-          withTiming(10 * rotBoost, surge),
-          withSpring(0, SPRING.lively)
+          withTiming(-5 * rotBoost, wind),
+          withTiming(11 * rotBoost, surge),
+          withSpring(0, SPRING.snappy)
         );
         ch.leftEarExtra.value = withSequence(
           withTiming(-16, surge),
-          withSpring(0, SPRING.loose)
+          withSpring(0, SPRING.snappy)
         );
         ch.rightEarExtra.value = withSequence(
           withTiming(16, surge),
-          withSpring(0, SPRING.loose)
+          withSpring(0, SPRING.snappy)
         );
         break;
       }

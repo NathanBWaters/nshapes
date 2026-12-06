@@ -45,7 +45,7 @@ export type OrbKind = 'damage' | 'rainbow' | 'coin' | 'heart' | 'time' | 'hint' 
 /** A wash across the whole board */
 export type SweepKind = 'frost' | 'gold' | 'teal' | 'whirl' | 'dark' | 'rainbow' | 'surge';
 
-export type FighterReaction = 'ecstatic' | 'heal' | 'powerup' | 'pain' | 'entrance';
+export type FighterReaction = 'ecstatic' | 'heal' | 'powerup' | 'pain' | 'entrance' | 'parry' | 'perfect_parry';
 export type EnemyReaction = 'criticalHit' | 'hit' | 'gloat' | 'attack' | 'regen' | 'entrance';
 
 /** How one kind of fight event looks. Everything is optional: a row uses the parts it needs. */

@@ -49,6 +49,7 @@ import {
 } from '../engine/bridge';
 import { randomSeed } from '@/adventure/engine/rng';
 import { MAX_ASCENSION } from '../data/ascensions';
+import { FINAL_SUMMIT_ACT } from '../data/encounters';
 import { useCoopSummit } from '../hooks/useCoopSummit';
 import {
   campfireForge,
@@ -72,6 +73,7 @@ import {
   leaveShop,
   leaveTreasure,
   reorderSpireWeapon,
+  rerollRewardEvolutions,
   rerollRewardWeapons,
   resolveEventPendingForge,
   resolveEventPendingSkill,
@@ -335,10 +337,10 @@ const SpireMode: React.FC<Props> = ({
     }
     if (run.phase === 'preview') {
       if (coop.isCoopClimbActive) {
-        coop.cancelPreview();
-      } else {
-        roomTx.go(() => updateRun(cancelSpirePreview(run)), 'descend');
+        // Before Battle is locked in Co-Op once the party enters
+        return true;
       }
+      roomTx.go(() => updateRun(cancelSpirePreview(run)), 'descend');
       return true;
     }
     // Consume back during active fights/shops/rewards so players don't drop a run accidentally
@@ -528,6 +530,9 @@ const SpireMode: React.FC<Props> = ({
     if (fightRun.forgedEvolutions.length > 0) {
       syncSpireDiscoveriesToAdventure(fightRun.forgedEvolutions);
     }
+    if (isCoopRun) {
+      coop.submitFightBreakdown(fightRun, run);
+    }
     const next = completeSpireBattle(run, fightRun);
     const snapshot: SpireLastFightSnapshot = {
       run: fightRun,
@@ -577,7 +582,7 @@ const SpireMode: React.FC<Props> = ({
         updateRun(next);
       }
     }, 'ascend');
-  }, [run, screenTx, updateRun]);
+  }, [coop, run, screenTx, updateRun]);
 
   // Submit completed Starfall Summit run once when victory/defeat is reached
   useEffect(() => {
@@ -611,7 +616,7 @@ const SpireMode: React.FC<Props> = ({
     if (!run) return;
     if (coop.isCoopClimbActive && run.reward) {
       const nextPhase =
-        run.reward.isActBoss && run.act === 3 && !run.endless ? 'victory' : 'map';
+        run.reward.isActBoss && run.act === FINAL_SUMMIT_ACT && !run.endless ? 'victory' : 'map';
       const nextAct = run.reward.isActBoss && nextPhase === 'map' ? run.act + 1 : run.act;
       coop.markPhaseReady(nextPhase, { act: nextAct, floor: run.floor });
       return;
@@ -736,8 +741,15 @@ const SpireMode: React.FC<Props> = ({
     );
   } else if (run.phase === 'fight' && activeLevel && virtualSave && run.activeEncounter) {
     const enc = run.activeEncounter;
-    const floorLabel = run.endless ? `Endless Act ${run.act} · Fl ${run.floor}` : `Act ${run.act} · Floor ${run.floor}`;
-    const nodeLabel = enc.kind === 'boss' ? 'Act Boss' : enc.kind === 'elite' ? 'Elite' : 'Skirmish';
+    const floorLabel = run.endless ? `Endless Act ${run.act} · Fl ${run.floor}` : `Floor ${run.floor}`;
+    const nodeLabel =
+      enc.kind === 'boss'
+        ? run.endless
+          ? 'Act Boss'
+          : 'Final Boss'
+        : enc.kind === 'elite'
+          ? 'Elite'
+          : 'Battle';
     const fightSeed = (
       run.seed ^
       (run.floor * 7919) ^
@@ -824,6 +836,8 @@ const SpireMode: React.FC<Props> = ({
         lastFight={lastFight}
         coopClimbComparison={coop.climbComparison}
         coopLastFightComparison={coop.lastFightComparison}
+        coopBreakdowns={coop.lastFightBreakdowns}
+        coopLocalPlayerId={coop.localPlayer?.playerId}
         funRating={lastFightFeedback?.funRating ?? null}
         funTags={lastFightFeedback?.funTags}
         onRateFun={lastFightFeedback ? handleRateFun : undefined}
@@ -923,6 +937,8 @@ const SpireMode: React.FC<Props> = ({
             allyPhaseReady={coop.allyPhaseReady}
             phaseReadyByPlayer={coop.phaseReadyByPlayer}
             notice={coop.notice}
+            errorMessage={coop.errorMessage}
+            onReconnect={coop.reconnectRoom}
             canContinueWithoutOffline={coop.canContinueWithoutOffline}
             onContinueWithoutOffline={coop.continueWithoutOffline}
           />
@@ -965,7 +981,7 @@ const SpireMode: React.FC<Props> = ({
               onSelectEvolution={(weaponId, evoId) => updateRun(equipSpireWeaponEvolution(run, weaponId, evoId))}
               onBack={
                 coop.isCoopClimbActive
-                  ? () => coop.cancelPreview()
+                  ? undefined
                   : run.prevNodeId !== undefined
                     ? () => roomTx.go(() => updateRun(cancelSpirePreview(run)), 'descend')
                     : undefined
@@ -988,6 +1004,7 @@ const SpireMode: React.FC<Props> = ({
               onClaimSkill={id => updateRun(claimRewardSkillNode(run, id))}
               onSkipSkill={() => updateRun(skipRewardSkillNode(run))}
               onClaimEvolution={evoId => updateRun(claimRewardEvolution(run, evoId))}
+              onRerollEvolutions={() => updateRun(rerollRewardEvolutions(run))}
               onSkipEvolution={() => updateRun(skipRewardEvolution(run))}
               onClaimPassive={passiveId => updateRun(claimRewardPassive(run, passiveId))}
               onSkipPassive={() => updateRun(skipRewardPassive(run))}
@@ -995,6 +1012,8 @@ const SpireMode: React.FC<Props> = ({
               onSelectEvolution={(weaponId, evoId) => updateRun(equipSpireWeaponEvolution(run, weaponId, evoId))}
               coopReady={coop.rewardReadyBarrier}
               coopComparison={coop.lastFightComparison}
+              coopBreakdowns={coop.lastFightBreakdowns}
+              coopLocalPlayerId={coop.localPlayer?.playerId}
               onContinue={handleFinishRewards}
             />
           )}

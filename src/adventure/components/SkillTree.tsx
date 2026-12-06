@@ -35,9 +35,11 @@ import { getFighter } from '../data/fighters';
 import { getPassive } from '../data/passives';
 import {
   ACTIVE_TREE_CAP,
+  archetypesOf,
   exclusiveConflictFor,
   exclusivePeersOf,
   getSkillNode,
+  isGlassCannonNode,
   skillTreeOf,
   skillTreeRoots,
 } from '../data/skillTrees';
@@ -45,6 +47,7 @@ import {
   availableStars,
   maxStars,
   buyNode,
+  canBuyNode,
   fighterStarsSpent,
   nodeStatus,
   refundBlockers,
@@ -124,6 +127,21 @@ const SkillTree: React.FC<Props> = ({ save, fighter, onChange, onBack, scrollRef
   const [width, setWidth] = useState(DEFAULT_WIDTH);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [lastBuy, setLastBuy] = useState<{ nodeId: string; seq: number } | null>(null);
+  const [activeArchetypeId, setActiveArchetypeId] = useState<string | null>(null);
+  useEffect(() => {
+    setActiveArchetypeId(null);
+    setSelectedId(null);
+    setLastBuy(null);
+  }, [fighter]);
+  const archetypes = useMemo(() => archetypesOf(fighter), [fighter]);
+  const activeArchetype = useMemo(
+    () => archetypes.find(a => a.id === activeArchetypeId) ?? null,
+    [archetypes, activeArchetypeId]
+  );
+  const highlightedNodeIds = useMemo(
+    () => (activeArchetype ? new Set(activeArchetype.nodeIds) : null),
+    [activeArchetype]
+  );
   const selected = nodes.find(n => n.id === selectedId) ?? null;
   const lastSelectedRef = useRef<SkillNode | null>(selected);
   if (selected) lastSelectedRef.current = selected;
@@ -251,6 +269,28 @@ const SkillTree: React.FC<Props> = ({ save, fighter, onChange, onBack, scrollRef
         </SpotlightTarget>
       </View>
 
+      {spentHere > 0 && (
+        <View style={st.respecStrip}>
+          <Text style={st.respecHint}>Free refunds anytime — experiment with any build!</Text>
+          <TouchableOpacity
+            testID="skill-respec-top"
+            onPress={() => {
+              sfx('coin');
+              setSelectedId(null);
+              setLastBuy(null);
+              onChange(refundFighter(save, fighter));
+            }}
+            style={st.respecTopBtn}
+            activeOpacity={0.85}
+            accessibilityRole="button"
+            accessibilityLabel={`Free Respec: refund all ${spentHere} stars on ${fighter}`}
+          >
+            <Icon name="lorc/recycle" size={13} color={INK} />
+            <Text style={st.respecTopText}>Free Respec (+{spentHere}★)</Text>
+          </TouchableOpacity>
+        </View>
+      )}
+
       <View style={[st.passives, def.passives.length === 1 && st.passivesSingle]}>
         {def.passives.map(id => (
           <PassiveCard key={id} passive={getPassive(id)} single={def.passives.length === 1} />
@@ -281,10 +321,80 @@ const SkillTree: React.FC<Props> = ({ save, fighter, onChange, onBack, scrollRef
           : `Grow out from either passive (the big yellow nodes): any node linked to one you own can be bought, up to the ${ACTIVE_TREE_CAP}★ Skill Limit (pick 1 from each paired Big Upgrade). Refunds are 100% free anytime.`}
       </Text>
 
+      {archetypes.length > 0 && (
+        <View style={st.archWrap} testID="skill-archetypes">
+          <View style={st.archHeadRow}>
+            <Text style={st.archEyebrow}>BUILD PATHS — TAP TO HIGHLIGHT</Text>
+            {activeArchetype && (
+              <TouchableOpacity
+                testID="skill-archetype-clear"
+                onPress={() => { sfx('click'); setActiveArchetypeId(null); }}
+                style={st.archClearBtn}
+              >
+                <Text style={st.archClearText}>Show all</Text>
+              </TouchableOpacity>
+            )}
+          </View>
+          <View style={st.archRow}>
+            {archetypes.map(a => {
+              const on = a.id === activeArchetypeId;
+              const ownedInArch = a.nodeIds.filter(id => status.get(id) === 'owned').length;
+              return (
+                <TouchableOpacity
+                  key={a.id}
+                  testID={`skill-archetype-${a.id}`}
+                  onPress={() => {
+                    sfx('click');
+                    setActiveArchetypeId(on ? null : a.id);
+                  }}
+                  activeOpacity={0.85}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: on }}
+                  style={[
+                    st.archPill,
+                    { borderColor: on ? a.color : '#6B5E52' },
+                    on && { backgroundColor: a.color },
+                  ]}
+                >
+                  <View style={[st.archDot, { backgroundColor: on ? COLORS.canvasWhite : a.color }]} />
+                  <Text style={[st.archPillText, on && st.archPillTextOn]}>{a.label}</Text>
+                  {ownedInArch > 0 && (
+                    <Text style={[st.archPillCount, on && st.archPillTextOn]}>
+                      {ownedInArch}/{a.nodeIds.length}
+                    </Text>
+                  )}
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+          {activeArchetype && (
+            <View
+              testID="skill-archetype-summary"
+              style={[st.archSummary, { borderLeftColor: activeArchetype.color }]}
+            >
+              <Text style={st.archSummaryTitle}>{activeArchetype.label}</Text>
+              <Text style={st.archSummaryText}>{activeArchetype.summary}</Text>
+            </View>
+          )}
+        </View>
+      )}
+
       <View style={[st.map, { height: g.height }]} onLayout={onLayout} testID="skill-map">
         <Svg width={width} height={g.height} style={StyleSheet.absoluteFill}>
           {lines.map(l => {
             const a = g.center(l.a), b = g.center(l.b);
+            const aIsRoot = rootPos.has(l.aId as typeof roots[number]['passive']);
+            const touchesArch = highlightedNodeIds
+              ? (aIsRoot ? highlightedNodeIds.has(l.bId) : highlightedNodeIds.has(l.aId) && highlightedNodeIds.has(l.bId))
+              : false;
+            const dimmed = Boolean(highlightedNodeIds && !touchesArch);
+            const stroke = activeArchetype && touchesArch
+              ? activeArchetype.color
+              : l.lit
+                ? LINE_OWNED
+                : l.frontier
+                  ? '#E9DFD2'
+                  : LINE;
             return (
               <Line
                 key={l.key}
@@ -292,9 +402,10 @@ const SkillTree: React.FC<Props> = ({ save, fighter, onChange, onBack, scrollRef
                 y1={a.y}
                 x2={b.x}
                 y2={b.y}
-                stroke={l.lit ? LINE_OWNED : l.frontier ? '#E9DFD2' : LINE}
-                strokeWidth={l.lit ? 5 : l.frontier ? 2.5 : 2}
-                strokeDasharray={l.frontier ? '5,4' : undefined}
+                stroke={stroke}
+                strokeWidth={touchesArch ? 4.5 : l.lit ? 5 : l.frontier ? 2.5 : 2}
+                strokeOpacity={dimmed ? 0.25 : 1}
+                strokeDasharray={l.frontier && !touchesArch ? '5,4' : undefined}
                 strokeLinecap="round"
               />
             );
@@ -338,12 +449,17 @@ const SkillTree: React.FC<Props> = ({ save, fighter, onChange, onBack, scrollRef
 
         {nodes.map(n => {
           const isFirstBuyable = n.id === firstBuyableNodeId;
+          const archHighlightColor =
+            activeArchetype && highlightedNodeIds?.has(n.id) ? activeArchetype.color : undefined;
+          const archDimmed = Boolean(highlightedNodeIds && !highlightedNodeIds.has(n.id));
           return (
             <MapNode
               key={n.id}
               node={n}
               status={status.get(n.id)!}
               selected={n.id === selectedId}
+              highlightColor={archHighlightColor}
+              dimmed={archDimmed}
               celebrateSeq={lastBuy?.nodeId === n.id ? lastBuy.seq : 0}
               reduced={reduced}
               size={g.node}
@@ -364,6 +480,7 @@ const SkillTree: React.FC<Props> = ({ save, fighter, onChange, onBack, scrollRef
         <Legend color={COLORS.logicTeal} label="Owned" />
         <Legend color={COLORS.actionYellow} label="Can buy" />
         <Legend color="#7A6B5D" label="Locked" />
+        <Legend color="#DC2626" label="1♥ Glass" />
         <Legend color={INK} label="◆ Big Upgrade" diamond />
       </View>
 
@@ -385,11 +502,18 @@ const SkillTree: React.FC<Props> = ({ save, fighter, onChange, onBack, scrollRef
           save={save}
           node={detailNode}
           status={status.get(detailNode.id) ?? 'needsLink'}
+          nodeArchetypes={archetypes.filter(a => a.nodeIds.includes(detailNode.id))}
           onBuy={() => {
             sfx('levelup');
             spotlight?.notifyTargetActivated('skill:buy-btn');
             setLastBuy(prev => ({ nodeId: detailNode.id, seq: (prev?.seq ?? 0) + 1 }));
             onChange(buyNode(save, detailNode.id));
+            setSelectedId(null);
+          }}
+          onSwapExclusive={conflictId => {
+            sfx('levelup');
+            setLastBuy(prev => ({ nodeId: detailNode.id, seq: (prev?.seq ?? 0) + 1 }));
+            onChange(buyNode(refundNode(save, conflictId), detailNode.id));
             setSelectedId(null);
           }}
           onRefund={() => {
@@ -538,6 +662,8 @@ const MapNode: React.FC<{
   node: SkillNode;
   status: TreeNodeStatus;
   selected: boolean;
+  highlightColor?: string;
+  dimmed?: boolean;
   celebrateSeq: number;
   reduced: boolean;
   size: number;
@@ -545,13 +671,14 @@ const MapNode: React.FC<{
   spotlightTargetId?: string;
   scrollRef?: React.RefObject<ScrollView | null>;
   onPress: () => void;
-}> = ({ node, status, selected, celebrateSeq, reduced, size, center, spotlightTargetId, scrollRef, onPress }) => {
+}> = ({ node, status, selected, highlightColor, dimmed, celebrateSeq, reduced, size, center, spotlightTargetId, scrollRef, onPress }) => {
   const nodeTargetRef = useSpotlightTarget(spotlightTargetId, { scrollRef });
   const owned = status === 'owned';
   const reachable = status === 'buyable' || status === 'needsStars' || status === 'atCapacity';
   const locked = !owned && !reachable;
+  const glass = isGlassCannonNode(node);
   /** Capstones (5★+) and late-tree exclusive passives are diamonds */
-  const capstone = node.cost >= 5 || Boolean(node.scalingPassiveId);
+  const capstone = node.cost >= 5 || Boolean(node.scalingPassiveId) || glass;
   const box = capstone ? Math.round(size * 0.82) : size;
 
   const pressed = useSharedValue(0);
@@ -621,8 +748,12 @@ const MapNode: React.FC<{
         pressed.value = withSpring(0, SPRING.snappy);
       }}
       accessibilityRole="button"
-      accessibilityLabel={`${node.name}, ${node.cost} stars, ${STATUS_LABEL[status]}`}
-      style={[st.nodeWrap, { left: center.x - size / 2 - 8, top: center.y - size / 2, width: size + 16 }]}
+      accessibilityLabel={`${node.name}${glass ? ', 1 Max Heart Glass Cannon keystone' : ''}, ${node.cost} stars, ${STATUS_LABEL[status]}`}
+      style={[
+        st.nodeWrap,
+        { left: center.x - size / 2 - 8, top: center.y - size / 2, width: size + 16 },
+        dimmed && { opacity: 0.34 },
+      ]}
     >
       <View ref={nodeTargetRef} collapsable={false} style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
         <Animated.View
@@ -644,21 +775,41 @@ const MapNode: React.FC<{
               status === 'buyable' && st.nodeBuyable,
               status === 'needsStars' && st.nodeNeedsStars,
               locked && st.nodeLocked,
+              glass && !owned && status !== 'buyable' && st.nodeGlass,
+              glass && status === 'buyable' && st.nodeGlassBuyable,
+              glass && owned && st.nodeGlassOwned,
+              highlightColor && { borderColor: highlightColor, borderWidth: 3.5 },
               selected && st.nodeSelected,
             ]}
           >
             <View style={capstone ? { transform: [{ rotate: '-45deg' }] } : undefined}>
               <Icon
-                name={locked ? 'lorc/padlock' : node.icon}
-                size={Math.round(size * (locked ? 0.38 : 0.5))}
-                color={owned ? COLORS.canvasWhite : locked ? '#A89A8B' : INK}
+                name={locked && !glass ? 'lorc/padlock' : node.icon}
+                size={Math.round(size * (locked && !glass ? 0.38 : 0.5))}
+                color={owned ? COLORS.canvasWhite : glass ? '#FCA5A5' : locked ? '#A89A8B' : INK}
               />
             </View>
           </View>
         </Animated.View>
       </View>
-      <Text style={[st.cost, owned && { color: '#7FE3D3' }, status === 'buyable' && { color: COLORS.actionYellow }]} numberOfLines={1}>
-        {owned ? '✓' : status === 'sealed' ? `${node.requires?.starsEarned}★ earned` : `★${node.cost}`}
+      <Text
+        style={[
+          st.cost,
+          owned && { color: '#7FE3D3' },
+          status === 'buyable' && { color: COLORS.actionYellow },
+          glass && { color: owned ? '#FECACA' : '#FCA5A5' },
+        ]}
+        numberOfLines={1}
+      >
+        {owned
+          ? glass
+            ? '✓ 1♥'
+            : '✓'
+          : status === 'sealed'
+            ? `${node.requires?.starsEarned}★ earned`
+            : glass
+              ? `1♥ ★${node.cost}`
+              : `★${node.cost}`}
       </Text>
     </AnimatedPressable>
   );
@@ -675,10 +826,12 @@ const NodeDetail: React.FC<{
   save: AdventureSave;
   node: SkillNode;
   status: TreeNodeStatus;
+  nodeArchetypes: ReturnType<typeof archetypesOf>;
   onBuy: () => void;
+  onSwapExclusive: (conflictId: string) => void;
   onRefund: () => void;
   onClose: () => void;
-}> = ({ visible, save, node, status, onBuy, onRefund, onClose }) => {
+}> = ({ visible, save, node, status, nodeArchetypes, onBuy, onSwapExclusive, onRefund, onClose }) => {
   const insets = useContext(SafeAreaInsetsContext) ?? NO_INSETS;
   const { rendered, closing, backdropStyle, panelStyle, contentStyle } = useModalMotion(visible, {
     travelY: 36,
@@ -691,6 +844,13 @@ const NodeDetail: React.FC<{
   const exclusivePeers = exclusivePeersOf(node.id);
   const activeConflict = exclusiveConflictFor(save.skillNodes[node.fighter] ?? [], node.id);
   const spentHere = fighterStarsSpent(save, node.fighter);
+  const glass = isGlassCannonNode(node);
+  const canQuickSwap = Boolean(
+    status === 'exclusive' &&
+      activeConflict &&
+      refundBlockers(save, activeConflict.id).length === 0 &&
+      canBuyNode(refundNode(save, activeConflict.id), node.id)
+  );
   return (
     <MotionModal visible={rendered} interactive={!closing} transparent onRequestClose={onClose}>
       <View
@@ -720,6 +880,24 @@ const NodeDetail: React.FC<{
               </TouchableOpacity>
             </View>
             <ScrollView style={st.detailScroll} contentContainerStyle={st.detailScrollContent} bounces={false}>
+              {nodeArchetypes.length > 0 && (
+                <View style={st.detailArchRow}>
+                  {nodeArchetypes.map(a => (
+                    <View key={a.id} style={[st.detailArchPill, { borderColor: a.color }]}>
+                      <View style={[st.archDot, { backgroundColor: a.color }]} />
+                      <Text style={st.detailArchText}>{a.label}</Text>
+                    </View>
+                  ))}
+                </View>
+              )}
+              {glass && (
+                <View style={st.glassBanner} testID="skill-glass-warning">
+                  <Text style={st.glassBannerTitle}>1 MAX HEART KEYSTONE</Text>
+                  <Text style={st.glassBannerSub}>
+                    Locks Max Hearts to 1 — cannot be raised by hearts, upgrades, or heals — in exchange for huge build damage!
+                  </Text>
+                </View>
+              )}
               <Text style={st.detailText}>{node.text}</Text>
               {exclusivePeers.length > 0 && (
                 <Text style={st.detailExclusive}>
@@ -749,6 +927,14 @@ const NodeDetail: React.FC<{
             </ScrollView>
             {status === 'owned' ? (
               <Btn testID="skill-refund-node" variant="secondary" icon="lorc/recycle" label={`Refund +${node.cost}★`} disabled={blockers.length > 0} onPress={onRefund} style={{ borderRadius: DETAIL_INNER_RADIUS }} />
+            ) : canQuickSwap && activeConflict ? (
+              <Btn
+                testID="skill-swap-exclusive"
+                icon="lorc/recycle"
+                label={`Swap from ${activeConflict.name} (free)`}
+                style={{ borderRadius: DETAIL_INNER_RADIUS }}
+                onPress={() => onSwapExclusive(activeConflict.id)}
+              />
             ) : (
               <SpotlightTarget id="skill:buy-btn" enabled={status === 'buyable'}>
                 <Btn
@@ -807,7 +993,34 @@ const st = StyleSheet.create({
   nodeBuyable: { backgroundColor: COLORS.canvasWhite, borderColor: COLORS.actionYellow, borderWidth: 3.5 },
   nodeNeedsStars: { backgroundColor: COLORS.canvasWhite, borderColor: '#A89A8B' },
   nodeLocked: { backgroundColor: '#5B4E43', borderColor: '#7A6B5D' },
+  nodeGlass: { backgroundColor: '#451A1A', borderColor: '#F87171', borderWidth: 3 },
+  nodeGlassBuyable: { backgroundColor: '#991B1B', borderColor: COLORS.actionYellow, borderWidth: 3.5 },
+  nodeGlassOwned: { backgroundColor: '#B91C1C', borderColor: '#FDE047', borderWidth: 3.5 },
   nodeSelected: { borderColor: COLORS.canvasWhite, borderWidth: 4 },
+  respecStrip: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, backgroundColor: '#312821', borderRadius: 10, borderWidth: 1.5, borderColor: '#6B5E52', paddingHorizontal: 10, paddingVertical: 6 },
+  respecHint: { flex: 1, fontSize: 11, fontWeight: '700', color: '#E9DFD2' },
+  respecTopBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: COLORS.paperBeige, borderRadius: 8, borderWidth: 1.5, borderBottomWidth: 3, borderColor: INK, paddingHorizontal: 9, paddingVertical: 4 },
+  respecTopText: { fontSize: 11, fontWeight: '900', color: INK, fontVariant: ['tabular-nums'] },
+  archWrap: { backgroundColor: '#312821', borderRadius: 12, borderWidth: 1.5, borderColor: '#6B5E52', padding: 9, gap: 6 },
+  archHeadRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  archEyebrow: { fontSize: 10, fontWeight: '900', letterSpacing: 1.1, color: COLORS.actionYellow },
+  archClearBtn: { backgroundColor: '#4A3E35', borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2 },
+  archClearText: { fontSize: 10, fontWeight: '800', color: COLORS.canvasWhite },
+  archRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  archPill: { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: '#251E19', borderRadius: 999, borderWidth: 1.5, paddingHorizontal: 9, paddingVertical: 4 },
+  archDot: { width: 7, height: 7, borderRadius: 3.5 },
+  archPillText: { fontSize: 11, fontWeight: '800', color: '#F3ECE2' },
+  archPillTextOn: { color: COLORS.canvasWhite, fontWeight: '900' },
+  archPillCount: { fontFamily: MONO_FONT, fontSize: 10, fontWeight: '800', color: '#D6CBC0', fontVariant: ['tabular-nums'] },
+  archSummary: { backgroundColor: '#251E19', borderRadius: 8, borderLeftWidth: 4, paddingHorizontal: 9, paddingVertical: 6, gap: 2 },
+  archSummaryTitle: { fontSize: 11.5, fontWeight: '900', color: COLORS.canvasWhite },
+  archSummaryText: { fontSize: 11, fontWeight: '600', color: '#E9DFD2', lineHeight: 15 },
+  detailArchRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 5 },
+  detailArchPill: { flexDirection: 'row', alignItems: 'center', gap: 4, borderRadius: 999, borderWidth: 1.5, backgroundColor: COLORS.paperBeige, paddingHorizontal: 7, paddingVertical: 2 },
+  detailArchText: { fontSize: 10.5, fontWeight: '800', color: INK },
+  glassBanner: { backgroundColor: '#FEF2F2', borderRadius: 8, borderWidth: 1.5, borderColor: '#DC2626', paddingHorizontal: 9, paddingVertical: 6, gap: 2 },
+  glassBannerTitle: { fontSize: 10.5, fontWeight: '900', letterSpacing: 0.9, color: '#B91C1C' },
+  glassBannerSub: { fontSize: 11.5, fontWeight: '700', color: '#7F1D1D', lineHeight: 16 },
   cost: { marginTop: 1, fontFamily: MONO_FONT, fontSize: 9, fontWeight: '900', color: '#D9CFC2', fontVariant: ['tabular-nums'] },
   legend: { flexDirection: 'row', justifyContent: 'center', flexWrap: 'wrap', gap: 12 },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: 4 },

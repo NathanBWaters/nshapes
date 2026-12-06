@@ -801,7 +801,7 @@ describe('Camp', () => {
     expect(view.getByTestId('replay-chart')).toBeTruthy();
     expect(view.getByTestId('replay-gear')).toBeTruthy();
     expect(view.getByTestId('weapon-explainer-blast-powder')).toBeTruthy();
-    expect(view.getByText('HOW THE SET HIT')).toBeTruthy();
+    expect(view.getByText('HOW THE MATCH HIT')).toBeTruthy();
     expect(view.getByText('Every move')).toBeTruthy();
 
     fireEvent.press(view.getByTestId('fight-replay-close'));
@@ -823,22 +823,19 @@ describe('Camp', () => {
     fireEvent.press(lockedView.getByTestId('camp-synergy-group-marks'));
     expect(lockedView.queryByTestId('camp-armory-blast-powder')).toBeNull();
 
-    // Filtering by `destruction` matches base blast-powder -> inspecting highlights base weapon box & shows spoiler-free locked requirements
+    // Filtering by `destruction` matches base blast-powder -> inspecting highlights base weapon box & hides Evolutions until unlocked
     fireEvent.press(lockedView.getByTestId('camp-synergy-clear'));
     fireEvent.press(lockedView.getByTestId('camp-synergy-group-destruction'));
     expect(lockedView.getByTestId('camp-armory-blast-powder')).toBeTruthy();
     fireEvent.press(lockedView.getByTestId('camp-armory-blast-powder'));
     expect(lockedView.getByTestId('weapon-explainer-base-match-blast-powder')).toBeTruthy();
     expect(lockedView.getByTestId('weapon-base-filter-match-blast-powder')).toBeTruthy();
-    expect(lockedView.getByTestId('weapon-explainer-evo-selector-blast-powder')).toBeTruthy();
-    expect(lockedView.getByTestId('evo-locked-blast-powder:cluster-charge')).toBeTruthy();
-    expect(lockedView.getByTestId('evo-achievement-blast-powder:cluster-charge')).toBeTruthy();
-    expect(lockedView.getByTestId('evo-bounty-card-blast-powder:napalm-payload')).toBeTruthy();
+    expect(lockedView.queryByTestId('weapon-explainer-evo-selector-blast-powder')).toBeNull();
     expect(lockedView.queryByText('Cluster Charge')).toBeNull();
     expect(lockedView.queryByText('Napalm Payload')).toBeNull();
     lockedView.unmount();
 
-    // 2. With blast-powder:cluster-charge unlocked: filtering by `marks` shows blast-powder and highlights ONLY that unlocked evo
+    // 2. With blast-powder:cluster-charge unlocked: filtering by `marks` shows blast-powder and highlights ONLY that unlocked evo, while keeping locked evolutions spoiler-free
     const unlockedSave: AdventureSave = {
       ...lockedSave,
       unlockedWeaponEvolutions: ['blast-powder:cluster-charge'],
@@ -850,9 +847,12 @@ describe('Camp', () => {
     expect(unlockedView.getByTestId('camp-armory-evo-match-blast-powder')).toBeTruthy();
     fireEvent.press(unlockedView.getByTestId('camp-armory-blast-powder'));
     expect(unlockedView.queryByTestId('weapon-explainer-base-match-blast-powder')).toBeNull();
+    expect(unlockedView.getByTestId('weapon-explainer-evo-selector-blast-powder')).toBeTruthy();
     expect(unlockedView.getByTestId('evo-filter-match-blast-powder:cluster-charge')).toBeTruthy();
     expect(unlockedView.getByTestId('evo-locked-blast-powder:napalm-payload')).toBeTruthy();
+    expect(unlockedView.getByTestId('evo-bounty-card-blast-powder:napalm-payload')).toBeTruthy();
     expect(unlockedView.queryByTestId('evo-filter-match-blast-powder:napalm-payload')).toBeNull();
+    expect(unlockedView.queryByText('Napalm Payload')).toBeNull();
     unlockedView.unmount();
   });
 
@@ -900,6 +900,7 @@ describe('Camp', () => {
     expect(view.getByTestId('history-peak-base')).toBeTruthy();
     expect(view.getByTestId('history-evos')).toBeTruthy();
 
+    expect(view.getByTestId('history-damage-story')).toBeTruthy();
     fireEvent.press(view.getByTestId('history-replay'));
     expect(view.getByTestId('fight-replay')).toBeTruthy();
     expect(view.queryByTestId('replay-power-banner')).toBeNull();
@@ -907,7 +908,7 @@ describe('Camp', () => {
     expect(view.queryByText('Set / triggered')).toBeNull();
     expect(view.getByTestId('replay-match-receipt')).toBeTruthy();
     expect(view.getByTestId('replay-match-receipt-equation')).toBeTruthy();
-    expect(view.getByText('HOW THE SET HIT')).toBeTruthy();
+    expect(view.getByText('HOW THE MATCH HIT')).toBeTruthy();
     expect(view.getByText('Cards 6 (+9)')).toBeTruthy();
 
     // Tap card 0 to explain its score & modifiers
@@ -917,7 +918,7 @@ describe('Camp', () => {
     // Tap math row 0 (Cards) to inspect its DamageSourceExplainer dropdown
     fireEvent.press(view.getByTestId('replay-math-0'));
     expect(view.getByTestId('replay-math-detail-0')).toBeTruthy();
-    expect(view.getByText('Charged & Holo Cards')).toBeTruthy();
+    expect(view.getByText('Power & Holo Cards')).toBeTruthy();
 
     fireEvent.press(view.getByTestId('fight-replay-close'));
     expect(view.queryByTestId('fight-replay')).toBeNull();
@@ -1069,7 +1070,7 @@ describe('playing', () => {
     fireEvent.press(view.getByTestId('history-replay'));
     expect(view.getByTestId('fight-replay')).toBeTruthy();
     expect(view.getByTestId('replay-chart')).toBeTruthy();
-    expect(view.getByText('HOW THE SET HIT')).toBeTruthy();
+    expect(view.getByText('HOW THE MATCH HIT')).toBeTruthy();
     fireEvent.press(view.getByTestId('fight-replay-close'));
     expect(view.queryByTestId('fight-replay')).toBeNull();
 

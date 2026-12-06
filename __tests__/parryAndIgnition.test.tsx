@@ -13,7 +13,13 @@ import { getLevel } from '@/adventure/data/levels';
 import { PARRY_RULES, parryCounterMeta, resolveParrySpec } from '@/adventure/data/parry';
 import { BASE_RULES, SURGE_RULES } from '@/adventure/data/rules';
 import { buildDamageStory } from '@/adventure/engine/damageStory';
-import { boardHasCounterSet, setMatchesCounter } from '@/adventure/engine/parry';
+import {
+  boardHasCounterSet,
+  isInPerfectWindow,
+  perfectWindowBounds,
+  pickPerfectWindowRange,
+  setMatchesCounter,
+} from '@/adventure/engine/parry';
 import { activeEnemyCounters, createRun, runReducer } from '@/adventure/engine/run';
 import { EVOLUTION_CHASSIS } from '@/adventure/engine/sources';
 import { isRainbow } from '@/adventure/engine/sets';
@@ -183,12 +189,19 @@ describe('Set-Parry live combat loop (Timing, Perfect Parry, Stagger ×1.35 + +8
     let s = createRun(level, baseSave(), { seed: 77 });
     expect(s.parry?.phase).toBe('calm');
 
-    // Advance into windup, then down into the golden Perfect Parry window (<= 3500ms)
+    // Advance into windup, then tick into this attack's variable mid-bar golden Perfect Parry window!
     s = tick(s, 7500, 500);
     expect(s.parry?.phase).toBe('windup');
-    s = tick(s, 9000, 500);
+    const bounds = perfectWindowBounds(s.parry!);
+    // Sweet spot sits closer to the middle, NOT pinned at the far end of the bar
+    expect(bounds.endPct).toBeLessThan(0.95);
+    expect(bounds.startPct).toBeGreaterThanOrEqual(0.14);
+    let guard = 0;
+    while (s.parry?.phase === 'windup' && !isInPerfectWindow(s.parry) && guard++ < 40) {
+      s = tick(s, 250, 250);
+    }
     expect(s.parry?.phase).toBe('windup');
-    expect(s.parry!.msLeft).toBeLessThanOrEqual(3500);
+    expect(isInPerfectWindow(s.parry)).toBe(true);
     expect(eventsOf(s, 'parry_warn').length).toBe(1);
 
     // Match any valid Set → PERFECT PARRY + Stagger!
@@ -249,9 +262,14 @@ describe('Set-Parry live combat loop (Timing, Perfect Parry, Stagger ×1.35 + +8
       },
       { seed: 77, features: new Set(['hearts', 'gear', 'evolutions']) }
     );
-    s = tick(s, 16500, 500);
+    // Advance into windup and into the variable golden Perfect Parry window
+    s = tick(s, 7500, 500);
+    let guard = 0;
+    while (s.parry?.phase === 'windup' && !isInPerfectWindow(s.parry) && guard++ < 40) {
+      s = tick(s, 250, 250);
+    }
     expect(s.parry?.phase).toBe('windup');
-    expect(s.parry!.msLeft).toBeLessThanOrEqual(3500);
+    expect(isInPerfectWindow(s.parry)).toBe(true);
 
     // Match a Green Set (not Red!) inside the Perfect Parry window
     const greenSet: [Card, Card, Card] = [
@@ -318,6 +336,43 @@ describe('Set-Parry live combat loop (Timing, Perfect Parry, Stagger ×1.35 + +8
     s = runReducer(s, { type: 'MATCH', cards: set, rewards: plainRewards(set) });
     expect(s.parry!.msLeft).toBeGreaterThan(beforeLeft);
     expect(s.parry!.stallsUsed).toBe(1);
+  });
+
+  it('places the Perfect Parry sweet-spot closer to the middle (~38%–72%) and varies it across consecutive attacks', () => {
+    const centers = new Set<number>();
+    for (let attackIdx = 0; attackIdx < 6; attackIdx++) {
+      const range = pickPerfectWindowRange(12000, 3500, 4242, attackIdx);
+      const center = (range.startPct + range.endPct) / 2;
+      expect(center).toBeGreaterThanOrEqual(0.37);
+      expect(center).toBeLessThanOrEqual(0.73);
+      expect(range.endPct).toBeLessThan(0.95);
+      centers.add(Math.round(center * 100));
+    }
+    expect(centers.size).toBeGreaterThanOrEqual(4);
+
+    // Matching inside [startPct, endPct] scores Perfect Parry; matching earlier scores normal Parry
+    const level = makeParryLevel({
+      attackName: 'Mid Swing',
+      icon: 'lorc/sword-clash',
+      counter: { kind: 'any' },
+      cooldownMs: 8000,
+      windupMs: 12000,
+      perfectWindowMs: 3000,
+      penalty: 'heart',
+    });
+    let s = createRun(level, baseSave(), { seed: 123 });
+    // Tick into windup (progress ~ 0.04, well before startPct)
+    while (s.parry?.phase !== 'windup') s = tick(s, 250, 250);
+    const bounds = perfectWindowBounds(s.parry!);
+    expect(bounds.startPct).toBeGreaterThanOrEqual(0.18);
+    expect(bounds.endPct).toBeLessThan(0.95);
+    expect(isInPerfectWindow(s.parry)).toBe(false);
+
+    // Early parry before sweet-spot = normal Parry (not Perfect)
+    const earlySet = findSet(s)!;
+    const afterEarly = runReducer(s, { type: 'MATCH', cards: earlySet, rewards: plainRewards(earlySet) });
+    expect(afterEarly.parriesLanded).toBe(1);
+    expect(afterEarly.perfectParriesLanded).toBe(0);
   });
 });
 
@@ -409,7 +464,7 @@ describe('Live Multiplier Ignition & Pre-Battle Parry UI', () => {
         }}
       />
     );
-    expect(getByText(/COUNTER: ANY SET/)).toBeTruthy();
+    expect(getByText(/COUNTER: ANY MATCH/)).toBeTruthy();
   });
 
   it('buildBalatroBreakdown itemizes Cards, Synergy, Holo, Active Evolution, and follow-ups without Power', () => {

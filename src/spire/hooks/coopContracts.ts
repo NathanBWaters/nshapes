@@ -22,6 +22,8 @@ export type {
   CoopNodeKind,
   CoopParryPhase,
   CoopPhase,
+  CoopPlayerBuildState,
+  CoopPlayerDamageBreakdown,
   CoopPlayerInfo,
   CoopRole,
   CoopRoomSnapshot,
@@ -32,7 +34,19 @@ export type {
 export type { CoopClientOptions, CoopConnectionStatus } from '@/coop/client';
 
 /** Structural public interface of `CoopClient` for injectable test mocks. */
-export type CoopClientLike = Omit<Pick<CoopClient, keyof CoopClient>, 'getServerConfig' | 'leaveLobby'> & {
+export type CoopClientLike = Omit<
+  Pick<CoopClient, keyof CoopClient>,
+  | 'getServerConfig'
+  | 'leaveLobby'
+  | 'reconnectNow'
+  | 'sendTimeDelta'
+  | 'syncPlayerState'
+  | 'submitFightBreakdown'
+> & {
   getServerConfig?: CoopClient['getServerConfig'];
   leaveLobby?: CoopClient['leaveLobby'];
+  reconnectNow?: CoopClient['reconnectNow'];
+  sendTimeDelta?: CoopClient['sendTimeDelta'];
+  syncPlayerState?: CoopClient['syncPlayerState'];
+  submitFightBreakdown?: CoopClient['submitFightBreakdown'];
 };

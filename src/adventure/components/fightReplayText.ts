@@ -22,7 +22,7 @@ const LABEL: Partial<Record<RunEventType, (l: FightLogLine) => string | null>> =
   laser: l => `Laser · ${plural(Number(l.text), 'card')}`,
   ricochet: l => `Ricochet · ${plural(Number(l.text), 'card')}`,
   link_burst: l => `Linked cards went too · ${plural(Number(l.text), 'card')}`,
-  echo: l => `Echo matched a Set · ${plural(Number(l.text), 'card')}`,
+  echo: l => `Echo auto-matched · ${plural(Number(l.text), 'card')}`,
   grow: l => `Board grew by ${plural(l.amount, 'card')}`,
   pinata_break: () => 'Piñata broke',
   coins: () => null,
@@ -42,12 +42,12 @@ const LABEL: Partial<Record<RunEventType, (l: FightLogLine) => string | null>> =
   hot_streak: () => 'Hot Streak ready (+10 & ×1.35)',
   hot_streak_hit: l => `Hot Streak ×${l.amount}`,
   grudge: l => `Grudge stored (${l.amount})`,
-  grudge_release: l => `Grudge released (+${l.amount} to the Set)`,
+  grudge_release: l => `Grudge released (+${l.amount} to the match)`,
   nine_lives: () => 'Nine Lives saved you',
   breather: () => 'Out of hearts: refilled (practice)',
   power_up: l => `Weapon scaled up: ${l.text ?? 'stronger'}`,
   thick_hide: () => 'Thick Hide took the mistake',
-  patience: l => `Patience (+${l.amount} to the Set)`,
+  patience: l => `Patience (+${l.amount} to the match)`,
   freeze: l => `Frozen ${Math.round((l.amount ?? 0) / 100) / 10}s`,
   redeal: () => 'Zoomies re-dealt the board',
   scoop: () => 'Big Scoop',
@@ -57,7 +57,7 @@ const LABEL: Partial<Record<RunEventType, (l: FightLogLine) => string | null>> =
   rule: l => l.text ?? 'Rule fired',
   doubled: () => 'Trigger doubled',
   double_ready: () => 'Next trigger will double',
-  charged: l => `Next Set ×${l.amount}`,
+  charged: l => `Next match ×${l.amount}`,
   empowered: l => `Empowered ${plural(l.amount, 'card')}`,
   simplified: l => `Simplified (${l.text})`,
   simplify_end: () => 'Simplify ended',
@@ -106,7 +106,7 @@ const LABEL: Partial<Record<RunEventType, (l: FightLogLine) => string | null>> =
   ember_ash: l => (l.text === 'Ash Overflow!' ? 'Ash Overflow (−1 heart)' : 'Ember burned out into Ash Dud'),
   ladder_climb: l => (l.text ? `Chromatic Ladder: ${l.text}` : `Chromatic Ladder Rung ${l.amount ?? 2}`),
   ladder_repeat: l => `Repeat Note (${l.text ?? '×0.75'})`,
-  contraband: l => `Contraband Set (+${l.amount ?? 0} forged heist)`,
+  contraband: l => `Contraband Match (+${l.amount ?? 0} forged heist)`,
   stamp_ready: () => 'Forgery Stamp recharged',
   felony_bust: l => (l.text ? `Felony Bust (${l.text})` : 'Felony Bust (−2 hearts, −1 Grace)'),
   shell_veil: () => 'Shell flipped Veiled',
@@ -252,31 +252,34 @@ export const explainLogCard = (c: FightLogCard): { title: string; points: number
     const hasHolo = c.tags.some(t => t.startsWith('Holo'));
     const hasPower = c.tags.some(t => t.startsWith('Power '));
     const hasCharged = c.tags.some(t => t.startsWith('Charged '));
-    if (hasHolo) notes.push(`Holo card (+${BASE_RULES.holoCardBonus} base & ×1.2 multiplier): shimmered on the board, lifting both your base damage and Set multiplier.`);
+    if (hasHolo) notes.push(`Holo card (+${BASE_RULES.holoCardBonus} base & ×1.2 multiplier): shimmered on the board, lifting both your base damage and match multiplier.`);
     else if (hasPower) notes.push(`Power card (+${bonus}): landed boosted on the board, so this card counts for ${points} damage instead of ${base}.`);
-    else if (hasCharged) notes.push(`Charged card (+${bonus}): held extra charge damage, counting for ${points} total.`);
+    else if (hasCharged) notes.push(`Boosted card (+${bonus}): held extra damage, counting for ${points} total.`);
     else notes.push(`Boosted card (+${bonus} damage): special board boost made this card count for ${points} instead of ${base}.`);
   } else {
-    notes.push(`Standard card: counts for ${base} base damage toward the Set.`);
+    notes.push(`Standard card: counts for ${base} base damage toward the match.`);
   }
   for (const tag of c.tags) {
     if (tag.startsWith('Power ') || tag.startsWith('Charged ') || tag.startsWith('Holo') || /^\+\d+\s*dmg$/.test(tag)) continue;
-    if (tag === 'Marked') notes.push('Marked card: tagged by your belt to feed Marks synergy and bonus damage.');
-    else if (tag === 'Magnet') notes.push('Magnetized card: matching it triggered your Magnet bonus.');
-    else if (tag.startsWith('Chest +')) notes.push(`Greedy Chest (${tag}): matching this card cracked open the chest bonus.`);
-    else if (tag.startsWith('Cursed')) notes.push('Cursed card: clearing it broke the curse and boosted this Set.');
-    else if (tag === 'Hot Potato') notes.push('Hot Potato: matching it scored its bonus before passing or exploding.');
-    else if (tag === 'Wild') notes.push('Wild card: stood in for any feature needed to complete the Set.');
+    if (tag === 'Marked' || tag === 'Mark') notes.push('Marked card: tagged by your belt to feed Marks synergy and bonus damage.');
+    else if (tag === 'Magnet' || tag === 'Mark: Magnet') notes.push('Magnetized card: matching it triggered your Magnet bonus.');
+    else if (tag.startsWith('Cairn ')) notes.push(`${tag}: Cairn Turtle monument card stacking toward a shatter.`);
+    else if (tag.startsWith('Mark: Piñata')) notes.push(`${tag}: Piñata broke open and folded its bounty into this match.`);
+    else if (tag.startsWith('Chest +') || tag.startsWith('Mark: Chest')) notes.push(`Greedy Chest (${tag}): matching this card cracked open the chest bonus.`);
+    else if (tag.startsWith('Cursed') || tag.startsWith('Mark: Cursed')) notes.push('Cursed card: clearing it broke the curse and boosted this match.');
+    else if (tag === 'Hot Potato' || tag === 'Mark: Hot Potato') notes.push('Hot Potato: matching it scored its bonus before passing or exploding.');
+    else if (tag === 'Wild') notes.push('Wild card: stood in for any feature needed to complete the match.');
     else if (tag === 'On fire') notes.push('On fire: had been scorching the board before you matched it.');
-    else if (tag === 'Face-down') notes.push('Was hidden face-down before this Set.');
+    else if (tag === 'Face-down') notes.push('Was hidden face-down before this match.');
     else if (tag === 'Fused') notes.push('Had an active fuse/countdown timer.');
+    else if (tag.startsWith('Sticky ')) notes.push(`${tag}: sticky card that takes multiple hits to clear.`);
     else if (tag.startsWith('Armored ')) notes.push(`${tag}: armored card on the board.`);
     else if (tag.endsWith('¢')) notes.push(`Gold card (${tag}): paid bonus coins when matched.`);
     else if (tag === 'Dud') notes.push('Dud card: corrupted board card.');
   }
   const summary = bonus > 0
     ? `Contributed ${points} damage (${base} base + ${bonus} bonus on this card).`
-    : `Contributed ${points} base damage to the Set.`;
+    : `Contributed ${points} base damage to the match.`;
   return { title, points, base, bonus, summary, notes };
 };
 
@@ -293,7 +296,7 @@ export const setMathRows = (
   rows.push({
     label: `${cardCount} matched cards (${fmt(perCard)} damage each)`,
     value: fmt(baseCards),
-    explain: `You matched ${cardCount} cards (a Set is always ${cardCount} cards). Every card in a Set starts at ${fmt(perCard)} base damage.`,
+    explain: `You matched ${cardCount} cards (a match is always ${cardCount} cards). Every card in a match starts at ${fmt(perCard)} base damage.`,
   });
   if (cardBonus > 0) {
     let note = m.cardBonusNote;
@@ -317,7 +320,7 @@ export const setMathRows = (
       label: 'Shading Surge',
       value: `×${fmt(legacyPreSurge)}`,
       sub: 'multiplied the matched card damage',
-      explain: 'Shading Surge multiplied your matched-card damage before adding per-Set bonuses.',
+      explain: 'Shading Surge multiplied your matched-card damage before adding per-match bonuses.',
     });
   }
   for (const [kind, pts] of Object.entries(m.collateral)) {
@@ -325,12 +328,12 @@ export const setMathRows = (
       rows.push({
         label: COLLATERAL_LABEL[kind] ?? kind,
         value: `+${fmt(pts)}`,
-        explain: 'Extra board cards destroyed along with your Set count toward the Set hit.',
+        explain: 'Extra board cards destroyed along with your match count toward the hit.',
       });
     }
   }
 
-  // Flat per-Set bonuses (Synergy hooks, active Evolutions, weapons, skills, passives)
+  // Flat per-match bonuses (Synergy hooks, active Evolutions, weapons, skills, passives)
   if (m.flatItems && m.flatItems.length > 0) {
     let accounted = 0;
     for (const item of m.flatItems) {
@@ -342,16 +345,16 @@ export const setMathRows = (
         ...(item.note ? { sub: item.note } : {}),
         ...(item.sourceRef ? { sourceRef: item.sourceRef } : {}),
         explain: item.sourceRef
-          ? `${item.label} added ${signed(item.amount)} flat base damage to this Set${item.note ? ` (${item.note})` : ''}. Tap below to inspect the source.`
-          : `${item.label} added ${signed(item.amount)} flat base damage to this Set${item.note ? ` (${item.note})` : ''}.`,
+          ? `${item.label} added ${signed(item.amount)} flat base damage to this match${item.note ? ` (${item.note})` : ''}. Tap below to inspect the source.`
+          : `${item.label} added ${signed(item.amount)} flat base damage to this match${item.note ? ` (${item.note})` : ''}.`,
       });
     }
     const diff = Math.round((m.flatBonus - accounted) * 10) / 10;
     if (Math.abs(diff) >= 0.1) {
       rows.push({
-        label: 'Other per-Set bonuses',
+        label: 'Other per-match bonuses',
         value: signed(diff),
-        explain: 'Additional flat base damage active for this Set.',
+        explain: 'Additional flat base damage active for this match.',
       });
     }
   } else if (m.flatBonus !== 0) {
@@ -377,23 +380,23 @@ export const setMathRows = (
           label: clean,
           value: signed(l.amount),
           ...(sourceRef ? { sourceRef } : {}),
-          explain: `${clean} added ${signed(l.amount)} flat damage to this Set before multipliers.`,
+          explain: `${clean} added ${signed(l.amount)} flat damage to this match before multipliers.`,
         });
       } else if (l.type === 'grudge_release' && l.amount) {
         accounted += l.amount;
         recovered.push({ label: 'Grudge release', value: signed(l.amount), sub: 'stored mistakes released' });
       } else if (l.type === 'patience' && l.amount) {
         accounted += l.amount;
-        recovered.push({ label: 'Patience', value: signed(l.amount), sub: 'slow careful Set bonus' });
+        recovered.push({ label: 'Patience', value: signed(l.amount), sub: 'slow careful match bonus' });
       }
     }
     rows.push(...recovered);
     const rem = Math.round((m.flatBonus - accounted) * 10) / 10;
     if (Math.abs(rem) >= 0.1) {
       rows.push({
-        label: recovered.length > 0 ? 'Other per-Set bonuses' : 'Per-Set bonuses',
+        label: recovered.length > 0 ? 'Other per-match bonuses' : 'Per-match bonuses',
         value: signed(rem),
-        explain: 'Flat per-Set base damage from your weapons, Synergy hooks, active Evolutions, skill tree, passives, and Workshop upgrades added before multipliers.',
+        explain: 'Flat per-match base damage from your weapons, Synergy hooks, active Evolutions, skill tree, passives, and Workshop upgrades added before multipliers.',
       });
     }
   }
@@ -417,16 +420,16 @@ export const setMathRows = (
         value: `×${fmt(item.amount)}`,
         ...(item.note ? { sub: item.note } : {}),
         ...(item.sourceRef ? { sourceRef: item.sourceRef } : {}),
-        explain: `${item.label} multiplied this Set by ×${fmt(item.amount)}${item.note ? ` (${item.note})` : ''}.`,
+        explain: `${item.label} multiplied this match by ×${fmt(item.amount)}${item.note ? ` (${item.note})` : ''}.`,
       });
     }
   } else if (m.multiplier !== 1) {
     rows.push({
       label: m.rainbow ? 'Multiplier (Rainbow bonus and others)' : 'Multiplier',
       value: `×${fmt(m.multiplier)}`,
-      ...(m.rainbow ? { sub: 'all features differed in this Set' } : {}),
+      ...(m.rainbow ? { sub: 'all different colors in this match' } : {}),
       explain: m.rainbow
-        ? 'Your Rainbow gear, Holo cards, active Evolutions, or combat multipliers amplified this Set.'
+        ? 'Your Rainbow gear, Holo cards, active Evolutions, or combat multipliers amplified this match.'
         : 'Multiplies your matched card damage and flat base damage together.',
     });
   }
@@ -438,7 +441,7 @@ export const setMathRows = (
         value: signed(item.amount),
         ...(item.note ? { sub: item.note } : {}),
         ...(item.sourceRef ? { sourceRef: item.sourceRef } : {}),
-        explain: `${item.label} was added after Set multipliers.`,
+        explain: `${item.label} was added after match multipliers.`,
       });
     }
   } else if (m.extra) {
@@ -449,7 +452,7 @@ export const setMathRows = (
     });
   }
 
-  rows.push({ label: 'Set hit', value: `${m.hit}`, total: true });
+  rows.push({ label: 'Match hit', value: `${m.hit}`, total: true });
   return rows;
 };
 
@@ -458,10 +461,10 @@ export const fmtClock = (ms: number) => {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 };
 
-/** "Set #4", "Mistake", "Bought Flint Spark"… (setNo counts Sets up to and including this one). */
+/** "Match #4", "Mistake", "Bought Flint Spark"… (setNo counts matches up to and including this one). */
 export const entryTitle = (e: FightLogEntry, setNo: number): string => {
   switch (e.kind) {
-    case 'set': return `Set #${setNo}`;
+    case 'set': return `Match #${setNo}`;
     case 'mistake': return 'Mistake';
     case 'burn': return 'Cards burned';
     case 'time': return 'On the clock';
@@ -475,7 +478,7 @@ export const entryTitle = (e: FightLogEntry, setNo: number): string => {
 /** One short line for the move list. */
 export const entrySummary = (e: FightLogEntry, held: readonly string[] = []): string => {
   if (e.kind === 'set' && e.set) {
-    const bits = [e.set.rainbow ? 'Rainbow' : `${e.set.diffTraits} feature${e.set.diffTraits === 1 ? '' : 's'} differ`];
+    const bits = [e.set.matchType ?? (e.set.rainbow ? 'Rainbow Match' : `${e.set.diffTraits} feature${e.set.diffTraits === 1 ? '' : 's'} differ`)];
     if (e.set.surgeMultiplier && e.set.surgeMultiplier > 1) bits.push(`Surge ×${fmt(e.set.surgeMultiplier)}`);
     if (e.set.holoMultiplier && e.set.holoMultiplier > 1) bits.push(`Holo ×${fmt(e.set.holoMultiplier)}`);
     if (e.set.graceUsed) bits.push('grace');
@@ -531,7 +534,7 @@ export const gearStats = (log: readonly FightLogEntry[], held: readonly string[]
 
 /** "Fired 6 times · 48 damage (20% of the fight)", in words. */
 export const gearStatText = (stat: GearStat | undefined, totalDamage: number, kind: 'always' | 'other'): string => {
-  if (!stat || stat.fired === 0) return kind === 'always' ? 'Always on: its bonus is inside your Set hits.' : 'Did not fire this fight.';
+  if (!stat || stat.fired === 0) return kind === 'always' ? 'Always on: its bonus is inside your match hits.' : 'Did not fire this fight.';
   const times = `Fired ${stat.fired} ${stat.fired === 1 ? 'time' : 'times'}`;
   if (stat.damage <= 0) return `${times}.`;
   const share = totalDamage > 0 ? Math.round((stat.damage / totalDamage) * 100) : 0;
@@ -546,10 +549,10 @@ export const fightSummary = (o: {
   best?: { name: string; damage: number };
 }): string => {
   const timerNote = typeof o.timeLeft === 'number' ? ` (${formatRemainingTimeLeft(o.timeLeft)})` : '';
-  const parts = [`You dealt ${Math.round(o.totalDamage)} damage in ${fmtClock(o.ms)}${timerNote}, with ${plural(o.sets, 'Set')} and ${plural(o.mistakes, 'mistake')}.`];
+  const parts = [`You dealt ${Math.round(o.totalDamage)} damage in ${fmtClock(o.ms)}${timerNote}, with ${plural(o.sets, 'match', 'matches')} and ${plural(o.mistakes, 'mistake')}.`];
   if (o.totalDamage > 0) {
     const own = Math.max(0, Math.min(100, Math.round((o.setDamage / o.totalDamage) * 100)));
-    parts.push(own >= 100 ? 'All of it came from your Sets.' : `${own}% came from your Sets and ${100 - own}% from what they set off.`);
+    parts.push(own >= 100 ? 'All of it came from your matches.' : `${own}% came from your matches and ${100 - own}% from what they triggered.`);
   }
   if (o.best && o.best.damage > 0) parts.push(`${o.best.name} did the most: ${fmt(o.best.damage)} damage.`);
   return parts.join(' ');

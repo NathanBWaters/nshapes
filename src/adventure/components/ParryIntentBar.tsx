@@ -34,7 +34,7 @@ import { formatParryCounterMeta } from '@/utils/cardVisuals';
 import { ACCESSIBLE, EASE, MS, SPRING, STAYS, exitMs } from '@/utils/motion';
 import type { ParryState } from '../types';
 import { PARRY_RULES } from '../data/parry';
-import { isInPerfectWindow } from '../engine/parry';
+import { isInPerfectWindow, perfectWindowBounds } from '../engine/parry';
 import { INK } from './ui';
 
 /** Matches AdventureRun's 250 ms simulation tick for seamless 60fps GPU interpolation */
@@ -80,39 +80,61 @@ const ParryIntentBar: React.FC<Props> = ({
         : Math.max(0, Math.min(1, parry.msLeft / parry.durationMs))
       : 0;
 
-  const perfectWindowMs = parry.effectivePerfectWindowMs ?? parry.spec.perfectWindowMs;
-  const perfectMarkerPct =
-    windup && parry.durationMs > 0
-      ? Math.max(0, Math.min(96, (1 - perfectWindowMs / parry.durationMs) * 100))
-      : null;
+  const perfectBounds = windup && parry.durationMs > 0 ? perfectWindowBounds(parry) : null;
+  const perfectLeftPct = perfectBounds ? Math.max(0, Math.min(96, perfectBounds.startPct * 100)) : null;
+  const perfectWidthPct = perfectBounds
+    ? Math.max(8, Math.min(100 - (perfectLeftPct ?? 0), (perfectBounds.endPct - perfectBounds.startPct) * 100))
+    : null;
 
   // 60fps GPU scaleX interpolation over TICK_MS (freezes at exact pixel on pause / reducedMotion)
   const fillSv = useSharedValue(progress);
+  const deflectWipe = useSharedValue(0);
   const prevPhaseRef = useRef(parry.phase);
   const glideActive = active && appActive && effects && !reducedMotion && (windup || staggered) && parry.durationMs > 0;
 
   useEffect(() => {
-    const phaseChanged = prevPhaseRef.current !== parry.phase;
+    const prevPhase = prevPhaseRef.current;
+    const phaseChanged = prevPhase !== parry.phase;
     prevPhaseRef.current = parry.phase;
 
     if (!glideActive) {
       cancelAnimation(fillSv);
+      cancelAnimation(deflectWipe);
       fillSv.value = progress;
+      deflectWipe.value = 0;
       return;
     }
 
     if (phaseChanged) {
       cancelAnimation(fillSv);
-      // Smoothly ease into the new phase fill before resuming linear countdown glide (avoids 1-frame hard-stop jump)
       const delta = PARRY_TICK_MS / parry.durationMs;
-      const nextProgress = windup
-        ? Math.min(1, progress + delta)
-        : Math.max(0, progress - delta);
-      fillSv.value = withSequence(
-        withTiming(progress, { duration: MS.feedback, easing: EASE.enter }),
-        withTiming(nextProgress, { duration: Math.max(40, PARRY_TICK_MS - MS.feedback), easing: EASE.linear })
-      );
-      return () => cancelAnimation(fillSv);
+      if (prevPhase === 'windup' && parry.phase === 'staggered') {
+        // Crisp decisive deflect snap: immediately slam-clear into the fresh emerald-teal Stagger bonus bar
+        // (70ms snap + 120ms shield-deflect wipe) so it reads unmistakably as a clean block, never a slow fend-off.
+        cancelAnimation(deflectWipe);
+        deflectWipe.value = 0.01;
+        deflectWipe.value = withSequence(
+          withTiming(1, { duration: MS.feedback, easing: EASE.enter }),
+          withTiming(0, { duration: 40, easing: EASE.exitSoft })
+        );
+        const nextProgress = Math.max(0, progress - delta);
+        fillSv.value = withSequence(
+          withTiming(progress, { duration: 70, easing: EASE.enter }),
+          withTiming(nextProgress, { duration: Math.max(40, PARRY_TICK_MS - 70), easing: EASE.linear })
+        );
+      } else {
+        const nextProgress = windup
+          ? Math.min(1, progress + delta)
+          : Math.max(0, progress - delta);
+        fillSv.value = withSequence(
+          withTiming(progress, { duration: 80, easing: EASE.enter }),
+          withTiming(nextProgress, { duration: Math.max(40, PARRY_TICK_MS - 80), easing: EASE.linear })
+        );
+      }
+      return () => {
+        cancelAnimation(fillSv);
+        cancelAnimation(deflectWipe);
+      };
     }
 
     if (Math.abs(fillSv.value - progress) > 0.14) {
@@ -127,11 +149,16 @@ const ParryIntentBar: React.FC<Props> = ({
     fillSv.value = withTiming(nextProgress, { duration: PARRY_TICK_MS, easing: EASE.linear });
 
     return () => cancelAnimation(fillSv);
-  }, [progress, parry.phase, parry.durationMs, windup, glideActive, fillSv]);
+  }, [progress, parry.phase, parry.durationMs, windup, glideActive, fillSv, deflectWipe]);
 
   const fillStyle = useAnimatedStyle(() => ({
     opacity: fillSv.value <= 0.001 ? 0 : 1,
     transform: [{ scaleX: Math.max(0.0001, fillSv.value) }],
+  }));
+
+  const deflectWipeStyle = useAnimatedStyle(() => ({
+    opacity: deflectWipe.value <= 0.001 ? 0 : Math.min(0.92, (1 - deflectWipe.value * 0.45)),
+    transform: [{ scaleX: Math.max(0.0001, deflectWipe.value) }],
   }));
 
   // Border/rim accent pulse overlay (GPU opacity only — NEVER scales the bar text!)
@@ -232,20 +259,20 @@ const ParryIntentBar: React.FC<Props> = ({
     ],
   }));
 
-  const staggerBonus = `+${PARRY_RULES.staggerFlatBonus} & ×${PARRY_RULES.staggerDamageMult}`;
+  const staggerBonus = `+${PARRY_RULES.staggerFlatBonus} & ×${PARRY_RULES.staggerDamageMult} DMG`;
   const fullLabel = staggered
-    ? `STAGGERED · ${staggerBonus} · ${secsText}`
+    ? `BLOCKED! STAGGERED: ${staggerBonus} · ${secsText}`
     : perfect
-      ? `PERFECT PARRY! ${meta.shortLabel} · ${secsText}`
+      ? `★ PERFECT PARRY! ${meta.shortLabel} · ${secsText}`
       : windup
         ? `${parry.spec.attackName.toUpperCase()} · ${meta.shortLabel} · ${secsText}`
-        : `Counter: ${meta.shortLabel} · next in ${secsText}`;
+        : `Parry: ${meta.shortLabel} · next in ${secsText}`;
 
   const label = compact
     ? staggered
-      ? `STAGGERED ${staggerBonus} · ${secsText}`
+      ? `STAGGER +${PARRY_RULES.staggerFlatBonus} ×${PARRY_RULES.staggerDamageMult} · ${secsText}`
       : perfect
-        ? `PARRY! ${meta.shortLabel} · ${secsText}`
+        ? `★ PERFECT! ${meta.shortLabel} · ${secsText}`
         : windup
           ? `${meta.shortLabel} · ${secsText}`
           : `${meta.shortLabel} · ${secsText}`
@@ -287,9 +314,26 @@ const ParryIntentBar: React.FC<Props> = ({
             ]}
           />
         )}
-        {perfectMarkerPct !== null && !perfect && (
-          <View pointerEvents="none" style={[st.perfectZone, { left: `${perfectMarkerPct}%` }]} />
+        {perfectLeftPct !== null && perfectWidthPct !== null && (
+          <View
+            testID="parry-perfect-zone"
+            pointerEvents="none"
+            style={[
+              st.perfectZone,
+              perfect && st.perfectZoneActive,
+              { left: `${perfectLeftPct}%`, width: `${perfectWidthPct}%` },
+            ]}
+          >
+            <Text style={[st.perfectStar, perfect && st.perfectStarActive]} numberOfLines={1}>
+              ★
+            </Text>
+          </View>
         )}
+        <Animated.View
+          pointerEvents="none"
+          testID="parry-deflect-wipe"
+          style={[st.deflectWipe, deflectWipeStyle]}
+        />
         <Animated.View
           pointerEvents="none"
           testID="parry-bar-phase-flash"
@@ -341,7 +385,7 @@ const st = StyleSheet.create({
     minWidth: 0,
   },
   bar: {
-    height: 22,
+    height: 25,
     borderRadius: 999,
     borderWidth: 1.5,
     borderColor: '#C9C2B8',
@@ -404,10 +448,35 @@ const st = StyleSheet.create({
     position: 'absolute',
     top: 0,
     bottom: 0,
-    right: 0,
-    backgroundColor: 'rgba(255, 222, 0, 0.45)',
+    backgroundColor: 'rgba(250, 204, 21, 0.56)',
     borderLeftWidth: 2,
-    borderLeftColor: '#D97706',
+    borderRightWidth: 2,
+    borderColor: '#B45309',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  perfectZoneActive: {
+    backgroundColor: 'rgba(253, 224, 71, 0.88)',
+    borderColor: INK,
+  },
+  perfectStar: {
+    fontSize: 9,
+    fontWeight: '900',
+    color: '#92400E',
+    opacity: 0.72,
+  },
+  perfectStarActive: {
+    color: INK,
+    opacity: 0.95,
+  },
+  deflectWipe: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    top: 0,
+    bottom: 0,
+    backgroundColor: '#99F6E4',
+    transformOrigin: 'left center',
   },
   text: {
     flexShrink: 1,

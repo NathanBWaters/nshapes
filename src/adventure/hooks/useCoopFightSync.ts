@@ -12,11 +12,22 @@ import type {
   SynergyCounters,
 } from '../types';
 
+/** Extended shared-timer sync fields (additive so types.ts stays conflict-free). */
+export interface CoopCombatTimeSyncState {
+  sharedTimeRemainingMs?: number;
+  sharedTimeReceivedAtMs?: number;
+  sharedTimeSyncSeq?: number;
+}
+
+export interface CoopCombatTimeSyncCallbacks {
+  onTimeDelta?: (deltaSec: number) => void;
+}
+
 export const COOP_GIFT_CHARGE_MAX = 3;
 
 const COOP_EMOTE_LABELS: Readonly<Record<string, string>> = {
   cheer: 'cheers you on!',
-  nice: 'says NICE SET!',
+  nice: 'says NICE MATCH!',
   parry: 'calls PARRY READY!',
   help: 'needs backup!',
   gift: 'sent a gift!',
@@ -74,11 +85,15 @@ export const useCoopFightSync = ({
 
   const pendingCoopParryRef = useRef<{ perfect: boolean; staggerMs: number } | null>(null);
   const pendingCoopSynergyRef = useRef<Partial<SynergyCounters>>({});
+  const pendingTimeDeltaRef = useRef<number>(0);
   const allyReactionSeqRef = useRef(0);
   const seenInboundEventIdsRef = useRef<Set<string>>(new Set());
   const lastSyncedBossHpRef = useRef<number | null>(null);
   const lastSyncedBossMaxHpRef = useRef<number | null>(null);
-  const lastSyncedParryKeyRef = useRef<string | null>(null);
+  const lastSyncedTimeSeqRef = useRef<number | null>(null);
+  const lastDispatchedTimeSyncRef = useRef<{ targetSec: number; atMs: number } | null>(null);
+  const dispatchRef = useRef(dispatch);
+  dispatchRef.current = dispatch;
   const prevPropLocalCagedRef = useRef<boolean>(Boolean(coopSession?.state.localCaged));
   const lastReportedDmgRef = useRef(run.totalDamage);
   const unackedLocalDmgRef = useRef(0);
@@ -107,6 +122,20 @@ export const useCoopFightSync = ({
             pendingCoopSynergyRef.current[key] = (pendingCoopSynergyRef.current[key] ?? 0) + delta;
             queuedOutbound = true;
           }
+        }
+      }
+      // Shared battle timer: propagate non-TICK timer gains/penalties (e.g. Hourglass/weapons/penalties)
+      if (
+        action.type !== 'TICK' &&
+        action.type !== 'COOP_SYNC_TIME' &&
+        action.type !== 'COOP_FORCE_DEFEAT' &&
+        before.timeLeft !== null &&
+        next.timeLeft !== null
+      ) {
+        const deltaSec = Math.round((next.timeLeft - before.timeLeft) * 10) / 10;
+        if (Math.abs(deltaSec) >= 0.25) {
+          pendingTimeDeltaRef.current = Math.round((pendingTimeDeltaRef.current + deltaSec) * 10) / 10;
+          queuedOutbound = true;
         }
       }
       if (queuedOutbound) setCoopOutboundTick(t => t + 1);
@@ -166,6 +195,11 @@ export const useCoopFightSync = ({
       pendingCoopSynergyRef.current = {};
       coopSession.callbacks.onSynergyDelta(synOut);
     }
+    const timeDeltaOut = pendingTimeDeltaRef.current;
+    if (Math.abs(timeDeltaOut) >= 0.25) {
+      pendingTimeDeltaRef.current = 0;
+      coopSession.callbacks.onTimeDelta?.(timeDeltaOut);
+    }
   }, [coopSession, coopOutboundTick]);
 
   // Outbound: local hearts & Golden Cage state transitions
@@ -199,10 +233,20 @@ export const useCoopFightSync = ({
     }
   }, [coopSession, ended, inParryWindup, parryCounterAvailable]);
 
-  // Outbound: notify co-op session once when fight settles
+  // Outbound: notify co-op session once when fight settles (flush any trailing lethal damage first!)
   useEffect(() => {
     if (!coopSession || !ended || coopOutcomeReportedRef.current) return;
     coopOutcomeReportedRef.current = true;
+    const remainingDmg = Math.round(run.totalDamage - lastReportedDmgRef.current);
+    if (remainingDmg > 0) {
+      lastReportedDmgRef.current += remainingDmg;
+      unackedLocalDmgRef.current += remainingDmg;
+      coopSession.callbacks.onDealDamage({
+        amount: remainingDmg,
+        combo: run.combo,
+        isSet: false,
+      });
+    }
     coopSession.callbacks.onCoopFightOutcome?.(isVictory ? 'won' : 'lost', run);
   }, [coopSession, ended, isVictory, run]);
 
@@ -234,7 +278,7 @@ export const useCoopFightSync = ({
         const reconciledHp =
           cs.sharedBossHp === 0 ? 0 : Math.max(1, cs.sharedBossHp - unackedLocalDmgRef.current);
         onClearTaunting();
-        dispatch({
+        dispatchRef.current({
           type: 'COOP_SYNC_BOSS',
           foeHp: reconciledHp,
           foeMaxHp: cs.sharedBossMaxHp,
@@ -243,32 +287,14 @@ export const useCoopFightSync = ({
         pulseAllyReaction(ev.isBig || ev.isRainbow || dmg >= 30 ? 'ecstatic' : 'throw', ev.allyPlayerId);
         showCoopCallout(ev.isRainbow ? `${who} RAINBOW +${dmg}!` : `${who} landed +${dmg}!`);
       } else if (ev.kind === 'cross_parry') {
+        // Counters are strictly player-specific: an ally landing a parry NEVER clears,
+        // staggers, or alters the local player's enemy counter state! Show celebration only.
         const who = shortCoopName(ev.allyName ?? cs.allyName);
-        syncedBossInPulse = true;
-        const prevServerHp = lastSyncedBossHpRef.current;
-        const serverDrop = prevServerHp !== null ? Math.max(0, prevServerHp - cs.sharedBossHp) : 0;
-        unackedLocalDmgRef.current = Math.max(0, unackedLocalDmgRef.current - serverDrop);
-        lastSyncedBossHpRef.current = cs.sharedBossHp;
-        lastSyncedBossMaxHpRef.current = cs.sharedBossMaxHp;
-        const reconciledHp =
-          cs.sharedBossHp === 0 ? 0 : Math.max(1, cs.sharedBossHp - unackedLocalDmgRef.current);
-        onClearTaunting();
-        dispatch({
-          type: 'COOP_SYNC_BOSS',
-          foeHp: reconciledHp,
-          foeMaxHp: cs.sharedBossMaxHp,
-          parry: {
-            phase: 'staggered',
-            msLeft: ev.staggerMs ?? cs.sharedParryMsLeft,
-            durationMs: ev.staggerMs ?? cs.sharedParryDurationMs,
-            crossParry: { perfect: ev.perfect, allyName: who },
-          },
-        });
         pulseAllyReaction('ecstatic', ev.allyPlayerId);
-        showCoopCallout(ev.perfect ? `${who} PERFECT CROSS-PARRY!` : `${who} CROSS-PARRIED!`);
+        showCoopCallout(ev.perfect ? `${who} PERFECT PARRY!` : `${who} PARRIED!`);
       } else if (ev.kind === 'gift_received') {
         const who = shortCoopName(ev.fromName ?? cs.allyName);
-        dispatch({ type: 'COOP_RECEIVE_GIFT', gift: ev.gift, fromName: who });
+        dispatchRef.current({ type: 'COOP_RECEIVE_GIFT', gift: ev.gift, fromName: who });
         pulseAllyReaction('joy', ev.allyPlayerId);
         if (ev.gift === 'heal') {
           conductor.triggerHeal();
@@ -291,7 +317,7 @@ export const useCoopFightSync = ({
               ? 'Your party'
               : shortCoopName(cs.allyName);
           rescuedLocalInPulse = true;
-          dispatch({
+          dispatchRef.current({
             type: 'COOP_SET_CAGED',
             caged: false,
             reviveHearts,
@@ -323,12 +349,8 @@ export const useCoopFightSync = ({
     const hpChangedFromServer =
       lastSyncedBossHpRef.current !== cs.sharedBossHp ||
       lastSyncedBossMaxHpRef.current !== cs.sharedBossMaxHp;
-    const parryKey = cs.sharedParryPhase
-      ? `${cs.sharedParryPhase}:${Math.round((cs.sharedParryMsLeft ?? 0) / 500)}`
-      : null;
-    const parryChangedFromServer = parryKey !== null && lastSyncedParryKeyRef.current !== parryKey;
 
-    if (!syncedBossInPulse && (hpChangedFromServer || parryChangedFromServer)) {
+    if (!syncedBossInPulse && hpChangedFromServer) {
       const prevServerHp = lastSyncedBossHpRef.current;
       const isInitialSync = prevServerHp === null;
       if (prevServerHp !== null && cs.sharedBossHp < prevServerHp) {
@@ -336,7 +358,6 @@ export const useCoopFightSync = ({
       }
       lastSyncedBossHpRef.current = cs.sharedBossHp;
       lastSyncedBossMaxHpRef.current = cs.sharedBossMaxHp;
-      if (parryKey !== null) lastSyncedParryKeyRef.current = parryKey;
       const targetHp =
         cs.sharedBossHp === 0 ? 0 : Math.max(1, cs.sharedBossHp - unackedLocalDmgRef.current);
       const upwardGap = targetHp - runRef.current.foeHp;
@@ -345,21 +366,54 @@ export const useCoopFightSync = ({
         cs.sharedBossMaxHp !== runRef.current.foeMaxHp ||
         targetHp < runRef.current.foeHp ||
         (!isInitialSync && hpChangedFromServer && upwardGap > 0);
-      if (shouldApplyHp || parryChangedFromServer) {
-        dispatch({
+      if (shouldApplyHp) {
+        dispatchRef.current({
           type: 'COOP_SYNC_BOSS',
-          foeHp: shouldApplyHp ? targetHp : runRef.current.foeHp,
+          foeHp: targetHp,
           foeMaxHp: cs.sharedBossMaxHp,
-          ...(parryChangedFromServer && cs.sharedParryPhase
-            ? {
-                parry: {
-                  phase: cs.sharedParryPhase,
-                  msLeft: cs.sharedParryMsLeft,
-                  durationMs: cs.sharedParryDurationMs,
-                },
-              }
-            : {}),
         });
+      }
+    }
+
+    // Shared battle timer reconciliation (keeps all climbers locked to the same room clock)
+    if (runRef.current.status === 'playing' && runRef.current.timeLeft !== null) {
+      let targetTimeLeft: number | null = null;
+      if (typeof cs.sharedTimeRemainingMs === 'number') {
+        const elapsedSinceRecv =
+          typeof cs.sharedTimeReceivedAtMs === 'number'
+            ? Math.max(0, Date.now() - cs.sharedTimeReceivedAtMs)
+            : 0;
+        targetTimeLeft = Math.max(0, (cs.sharedTimeRemainingMs - elapsedSinceRecv) / 1000);
+      } else if (typeof cs.sharedTimeLeft === 'number') {
+        targetTimeLeft = Math.max(0, cs.sharedTimeLeft);
+      }
+
+      if (targetTimeLeft !== null) {
+        const nowMs = Date.now();
+        const explicitSync =
+          typeof cs.sharedTimeSyncSeq === 'number' &&
+          cs.sharedTimeSyncSeq !== lastSyncedTimeSeqRef.current;
+        const driftSec = Math.abs(runRef.current.timeLeft - targetTimeLeft);
+        const roundedTarget = Math.round(targetTimeLeft * 10) / 10;
+        const prevSync = lastDispatchedTimeSyncRef.current;
+        const cooldownOk =
+          !prevSync ||
+          (nowMs - prevSync.atMs >= 1000 && Math.abs(prevSync.targetSec - roundedTarget) >= 0.5);
+        if (explicitSync || (driftSec >= 1.5 && cooldownOk)) {
+          if (typeof cs.sharedTimeSyncSeq === 'number') {
+            lastSyncedTimeSeqRef.current = cs.sharedTimeSyncSeq;
+          }
+          lastDispatchedTimeSyncRef.current = { targetSec: roundedTarget, atMs: nowMs };
+          const timeCap =
+            targetTimeLeft > (runRef.current.timeCap ?? 0)
+              ? Math.ceil(targetTimeLeft)
+              : undefined;
+          dispatchRef.current({
+            type: 'COOP_SYNC_TIME',
+            timeLeft: targetTimeLeft,
+            ...(timeCap !== undefined ? { timeCap } : {}),
+          });
+        }
       }
     }
 
@@ -368,18 +422,18 @@ export const useCoopFightSync = ({
         ([k, v]) => typeof v === 'number' && v > (runRef.current.synergy[k] ?? 0)
       );
       if (hasIncrease) {
-        dispatch({ type: 'COOP_SYNC_SYNERGY', counters: cs.sharedSynergy });
+        dispatchRef.current({ type: 'COOP_SYNC_SYNERGY', counters: cs.sharedSynergy });
       }
     }
 
     const prevPropCaged = prevPropLocalCagedRef.current;
     prevPropLocalCagedRef.current = cs.localCaged;
     if (cs.localCaged && !runRef.current.caged) {
-      dispatch({ type: 'COOP_SET_CAGED', caged: true });
+      dispatchRef.current({ type: 'COOP_SET_CAGED', caged: true });
     } else if (prevPropCaged && !cs.localCaged && runRef.current.caged && !rescuedLocalInPulse) {
       const rescuerLabel =
         cs.allies && cs.allies.length > 1 ? 'Your party' : shortCoopName(cs.allyName);
-      dispatch({
+      dispatchRef.current({
         type: 'COOP_SET_CAGED',
         caged: false,
         reviveHearts: COOP_REVIVE_HEARTS,
@@ -391,11 +445,11 @@ export const useCoopFightSync = ({
     }
 
     if (cs.sharedOutcome === 'lost' && runRef.current.status === 'playing') {
-      dispatch({ type: 'COOP_FORCE_DEFEAT', reason: cs.sharedDefeatReason ?? 'both_caged' });
+      dispatchRef.current({ type: 'COOP_FORCE_DEFEAT', reason: cs.sharedDefeatReason ?? 'both_caged' });
     } else if (cs.sharedOutcome === 'won' && runRef.current.status === 'playing') {
-      dispatch({ type: 'COOP_SYNC_BOSS', foeHp: 0, foeMaxHp: cs.sharedBossMaxHp });
+      dispatchRef.current({ type: 'COOP_SYNC_BOSS', foeHp: 0, foeMaxHp: cs.sharedBossMaxHp });
     }
-  }, [coopSession, dispatch, onClearTaunting, pulseAllyReaction, showCoopCallout, conductor, runRef]);
+  }, [coopSession, onClearTaunting, pulseAllyReaction, showCoopCallout, conductor, runRef]);
 
   const handleSendCoopGift = useCallback(
     (gift: CoopCombatGiftKind, targetPlayerId?: string) => {

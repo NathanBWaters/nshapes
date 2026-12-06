@@ -36,6 +36,7 @@ import {
 } from '@/adventure/progress';
 import { createRun } from '@/adventure/engine/run';
 import AdventureMode from '@/adventure/AdventureMode';
+import { computeMapLayout } from '@/adventure/components/AdventureMap';
 import StoryIntro from '@/adventure/components/StoryIntro';
 import { companionMapGreeting } from '@/adventure/coach';
 
@@ -180,12 +181,12 @@ describe('Golden Rescue Keys — data & progression', () => {
     // Double-claiming the same key is a no-op
     expect(claimMapKey(save, 'key-1', 'Corgi')).toBe(save);
 
-    // Reach all remaining keys across Worlds 1–5 (`key-2..key-13`) and claim in arbitrary order
+    // Reach all remaining keys across Worlds 1–5 (`key-2` on 1-6 -> 3rd fighter right after 1-6!) and claim in arbitrary order
     save = {
       ...save,
       stars: {
         ...save.stars,
-        '1-9': 1,
+        '1-6': 1,
         '2-5': 1,
         '2-9': 1,
         '3-5': 1,
@@ -223,7 +224,7 @@ describe('Golden Rescue Keys — data & progression', () => {
   it('migrates legacy saves cleanly in reconcileUnlocks without losing friends or duplicating keys', () => {
     const legacy = {
       ...createNewSave(),
-      stars: { '1-1': 3, '1-4': 3, '1-5': 3, '1-9': 3, '2-5': 2 },
+      stars: { '1-1': 3, '1-4': 3, '1-5': 3, '1-6': 3, '2-5': 2 },
       unlockedFighters: ['Orange Tabby' as const, 'Sly Fox' as const, 'Corgi' as const],
       claimedMapKeys: {},
     };
@@ -233,6 +234,36 @@ describe('Golden Rescue Keys — data & progression', () => {
     expect(Object.values(reconciled.claimedMapKeys)).toEqual(['Sly Fox', 'Corgi']);
     // key-3 (after 2-5) is immediately ready for the player's next choice!
     expect(readyMapKeys(reconciled).map(k => k.id)).toEqual(['key-3']);
+  });
+
+  it('places key-1 on 1-4 and key-2 on 1-6 (3rd fighter after 1-6), flips Adventure Map bottom-to-top, and anchors keys directly ON battle nodes', () => {
+    expect(MAP_KEYS[0].afterLevel).toBe('1-4');
+    expect(MAP_KEYS[1].afterLevel).toBe('1-6');
+
+    // Clearing through 1-6 reaches 2 keys -> 3 total fighters (starter + 2 rescued)
+    const after16 = createSaveBefore('1-7');
+    expect(after16.unlockedFighters).toHaveLength(3);
+
+    // Bottom-to-top map layout: 1-1 sits at the bottom (largest Y) and climbs strictly upward to 5-5 at the peak!
+    const lay = computeMapLayout(390, () => false);
+    for (let i = 1; i < lay.nodes.length; i++) {
+      expect(lay.nodes[i].y).toBeLessThan(lay.nodes[i - 1].y);
+    }
+    // Upright biome bands partition [0, height] with World 5 at top (y = 0) and World 1 at bottom
+    expect(lay.banners[lay.banners.length - 1].y).toBe(0);
+    const firstBand = lay.banners[0];
+    expect(firstBand.y + firstBand.height).toBe(lay.height);
+    for (const band of lay.banners) {
+      expect(band.height).toBeGreaterThan(100);
+    }
+    // Every Golden Rescue Key sits anchored directly ON its battle node (not halfway along an empty road)
+    const byId = new Map(lay.nodes.map(n => [n.level.id, n]));
+    expect(lay.mapKeys).toHaveLength(MAP_KEYS.length);
+    for (const kp of lay.mapKeys) {
+      const battleNode = byId.get(kp.keyDef.afterLevel)!;
+      expect(battleNode).toBeDefined();
+      expect(Math.hypot(kp.x - battleNode.x, kp.y - battleNode.y)).toBeLessThanOrEqual(48);
+    }
   });
 
   it('produces accurate Golden Key unlock hints and companion map greeting', () => {
@@ -269,12 +300,12 @@ describe('Golden Rescue Keys — UI flow & Save Your Friends story', () => {
     const keyBtn = screen.getByTestId('map-key-key-1');
     expect(keyBtn.props.accessibilityState?.disabled).toBe(false);
 
-    // Tap it → FriendRescueModal opens showing all 5 caged friends
+    // Tap it → FriendRescueModal opens showing top simplest caged friends (Sly Fox, Emperor Penguin, Corgi)
     fireEvent.press(keyBtn);
     expect(screen.getByTestId('friend-rescue-modal')).toBeTruthy();
     expect(screen.getByTestId('rescue-option-Sly Fox')).toBeTruthy();
+    expect(screen.getByTestId('rescue-option-Emperor Penguin')).toBeTruthy();
     expect(screen.getByTestId('rescue-option-Corgi')).toBeTruthy();
-    expect(screen.getByTestId('rescue-option-Axolotl')).toBeTruthy();
 
     // Deferring once leaves the key unclaimed on the map
     fireEvent.press(screen.getByTestId('rescue-later-btn'));
@@ -334,13 +365,13 @@ describe('Golden Rescue Keys — UI flow & Save Your Friends story', () => {
     act(() => { jest.advanceTimersByTime(600); });
     expect(screenNext.getByTestId('friend-rescue-modal')).toBeTruthy();
 
-    // Free Axolotl FIRST on key-1!
-    fireEvent.press(screenNext.getByTestId('rescue-option-Axolotl'));
+    // Free Sly Fox FIRST on key-1 (compatible with 3-fighter simplest-first curated Rescue Modal!)
+    fireEvent.press(screenNext.getByTestId('rescue-option-Sly Fox'));
     fireEvent.press(screenNext.getByTestId('rescue-confirm-btn'));
     act(() => { jest.advanceTimersByTime(800); });
     fireEvent.press(screenNext.getByTestId('rescue-use-fighter'));
     expect(screenNext.queryByTestId('friend-rescue-modal')).toBeNull();
-    expect(screenNext.getByTestId('map-key-key-1').props.accessibilityLabel).toContain('Axolotl');
+    expect(screenNext.getByTestId('map-key-key-1').props.accessibilityLabel).toContain('Sly Fox');
     screenNext.unmount();
 
     // Path 2: Tapping MAP on 1-4 results also walks onto key-1 automatically!

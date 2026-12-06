@@ -50,7 +50,7 @@ export const CAMPAIGN_FEATURES: Record<UnlockableFeature, CampaignFeatureDef> = 
     name: 'Coin Drops',
     secret: 'New ability',
     headline: 'Coin Drops unlocked!',
-    tease: 'Every fight can now drop shiny coins for Camp!',
+    tease: 'Matches now drop shiny coins to spend at your Camp Workshop!',
     badge: 'NEW ABILITY UNLOCKED',
   },
   workshop: {
@@ -60,8 +60,9 @@ export const CAMPAIGN_FEATURES: Record<UnlockableFeature, CampaignFeatureDef> = 
     name: 'The Workshop',
     secret: 'Camp upgrade',
     headline: 'The Workshop unlocked!',
-    tease: 'Spend coins at Camp to tune Armory weapons, extend Evolutions, and unlock permanent upgrades!',
+    tease: 'Spend coins at Camp on permanent upgrades and weapon tuning — 100% free refunds anytime!',
     badge: 'NEW ABILITY UNLOCKED',
+    clearLevel: '1-3',
     open: { label: 'Open Workshop', destination: { screen: 'camp', tab: 'workshop' } },
   },
   bounties: {

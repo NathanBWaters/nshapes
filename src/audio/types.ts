@@ -102,7 +102,7 @@ export type SongId =
   | 'sunset-boulevard'
   | 'orbital-drift';
 
-/** 3-stage percussion & groove escalation: overworld (Beat 1 + light 2/4), intro (Beats 1 & 3), battle (4-on-floor). */
+/** 3-stage percussion & groove escalation: overworld (gentle Beats 2 & 4 bass/pulse), intro (Beats 1 & 3), battle (4-on-floor). */
 export type BattlePhase = 'overworld' | 'intro' | 'battle';
 
 export interface SongMetadata {

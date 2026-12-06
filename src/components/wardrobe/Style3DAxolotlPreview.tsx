@@ -13,7 +13,7 @@
  *   can drop right in alongside Track A (Blender 5.3) later.
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Platform, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { MOCHI_INK } from '@/rig/mannequin';
 import type { EyeStyleId, RigCharacterId, RigEmotionId } from '@/rig/types';
 import { MONO_FONT } from '@/utils/fonts';
@@ -104,6 +104,8 @@ export interface Style3DAxolotlPreviewProps {
   size: number;
   onOrbitChange: (yawDeg: number, pitchDeg: number) => void;
   onTap?: () => void;
+  /** Optional fallback callback offered when WebGL2 is unavailable on the device */
+  onFallbackTo2D?: () => void;
   testID?: string;
 }
 
@@ -123,11 +125,13 @@ export const Style3DAxolotlPreview: React.FC<Style3DAxolotlPreviewProps> = ({
   size,
   onOrbitChange,
   onTap,
+  onFallbackTo2D,
   testID = 'style-store-3d-preview',
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const ctrlRef = useRef<AxolotlToonController | null>(null);
   const [ctrlReady, setCtrlReady] = useState(false);
+  const [contextNonce, setContextNonce] = useState(0);
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [loadedCharId, setLoadedCharId] = useState<RigCharacterId | null>(null);
   const [isSwitching, setIsSwitching] = useState(false);
@@ -135,6 +139,7 @@ export const Style3DAxolotlPreview: React.FC<Style3DAxolotlPreviewProps> = ({
   const hasLoadedOnceRef = useRef(false);
 
   const activeRef = useRef(active);
+  const sizeRef = useRef(size);
   const characterIdRef = useRef<RigCharacterId>(characterId);
   const equippedRef = useRef<Cosmetic3DLoadout | undefined>(equipped);
   const colorOverridesRef = useRef<Cosmetic3DColorOverrides | undefined>(colorOverrides);
@@ -263,6 +268,7 @@ export const Style3DAxolotlPreview: React.FC<Style3DAxolotlPreviewProps> = ({
   }, [showSockets]);
 
   useEffect(() => {
+    sizeRef.current = size;
     zoomRef.current = size < 140 ? 0.94 : 1.04;
     if (ctrlRef.current && Platform.OS === 'web') {
       const dim = Math.max(96, Math.round(size));
@@ -273,12 +279,29 @@ export const Style3DAxolotlPreview: React.FC<Style3DAxolotlPreviewProps> = ({
   }, [size]);
 
   // Mount ONE shared Three.js WebGL controller lazily on Web (never destroys/recreates WebGL contexts on fighter swap!)
+  // Includes Android WebGL context-loss recovery & ResizeObserver backing-store sync.
   useEffect(() => {
     if (Platform.OS !== 'web') return;
     const canvas = canvasRef.current;
     if (!canvas) return;
 
     let cancelled = false;
+    let resizeObserver: ResizeObserver | null = null;
+
+    const handleContextLost = (e: Event) => {
+      e.preventDefault();
+      ctrlRef.current?.setContextLost(true);
+    };
+
+    const handleContextRestored = () => {
+      if (cancelled) return;
+      ctrlRef.current?.setContextLost(false);
+      hasLoadedOnceRef.current = false;
+      setContextNonce((n) => n + 1);
+    };
+
+    canvas.addEventListener('webglcontextlost', handleContextLost, false);
+    canvas.addEventListener('webglcontextrestored', handleContextRestored, false);
 
     const initController = async () => {
       try {
@@ -295,12 +318,32 @@ export const Style3DAxolotlPreview: React.FC<Style3DAxolotlPreviewProps> = ({
             showGroundShadow: false,
             showSockets: showSocketsRef.current,
           },
-          characterIdRef.current
+          characterIdRef.current,
+          { preserveDrawingBuffer: false }
         );
         ctrlRef.current = ctrl;
 
-        const dim = Math.max(96, Math.round(canvas.getBoundingClientRect().width || size));
-        ctrl.resize(dim, dim);
+        const syncCanvasSize = () => {
+          const rect = canvas.getBoundingClientRect();
+          const measured = Math.round(Math.min(rect.width || 0, rect.height || 0));
+          // Use measured viewport size once laid out (>= 48px) so rotation shrink updates cleanly,
+          // while falling back to the latest `sizeRef.current` during initial 0px / scale-in frames.
+          const targetDim =
+            measured >= 48 ? Math.max(96, measured) : Math.max(96, Math.round(sizeRef.current));
+          ctrl.resize(targetDim, targetDim);
+        };
+        syncCanvasSize();
+
+        if (typeof ResizeObserver === 'function') {
+          resizeObserver = new ResizeObserver(() => {
+            if (!cancelled && ctrlRef.current) {
+              syncCanvasSize();
+              if (!activeRef.current) ctrlRef.current.renderOnce();
+            }
+          });
+          resizeObserver.observe(canvas);
+        }
+
         setCtrlReady(true);
       } catch (err) {
         if (cancelled) return;
@@ -313,15 +356,17 @@ export const Style3DAxolotlPreview: React.FC<Style3DAxolotlPreviewProps> = ({
 
     return () => {
       cancelled = true;
+      resizeObserver?.disconnect();
+      canvas.removeEventListener('webglcontextlost', handleContextLost);
+      canvas.removeEventListener('webglcontextrestored', handleContextRestored);
       setCtrlReady(false);
       if (ctrlRef.current) {
         ctrlRef.current.dispose();
         ctrlRef.current = null;
       }
     };
-    // Single WebGL context for component lifetime; live props & GLB swaps sync via refs/effects.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    // Single WebGL context for component lifetime (re-inits cleanly on contextNonce after Android webglcontextrestored).
+  }, [contextNonce]);
 
   // Load or swap the active fighter's GLB cleanly on the SAME WebGL context whenever characterId or track changes
   useEffect(() => {
@@ -372,7 +417,7 @@ export const Style3DAxolotlPreview: React.FC<Style3DAxolotlPreviewProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [ctrlReady, characterId, track]);
+  }, [ctrlReady, characterId, track, contextNonce]);
 
   // Strictly active-gated WebGL frame loop (zero CPU when closed/backgrounded; single-pass silky 120Hz orbit!)
   useEffect(() => {
@@ -610,6 +655,8 @@ export const Style3DAxolotlPreview: React.FC<Style3DAxolotlPreviewProps> = ({
     <View testID={testID} style={[st.canvasWrap, { width: dim, height: dim }]}>
       <canvas
         ref={canvasRef}
+        width={dim}
+        height={dim}
         data-testid={`${testID}-canvas`}
         data-character={characterId}
         data-loaded-character={loadedCharId ?? ''}
@@ -641,13 +688,22 @@ export const Style3DAxolotlPreview: React.FC<Style3DAxolotlPreviewProps> = ({
         </View>
       )}
       {status === 'error' && (
-        <View style={st.overlay} pointerEvents="none">
-          <Text style={st.errorText}>3D Error</Text>
+        <View style={st.overlay} testID={`${testID}-error`}>
+          <Text style={st.errorText}>3D Unavailable</Text>
           {errMsg ? (
             <Text style={st.errorDetail} numberOfLines={2}>
               {errMsg}
             </Text>
           ) : null}
+          {onFallbackTo2D && (
+            <Pressable
+              testID={`${testID}-fallback-2d`}
+              onPress={onFallbackTo2D}
+              style={st.fallback2dBtn}
+            >
+              <Text style={st.fallback2dText}>Use 2D View</Text>
+            </Pressable>
+          )}
         </View>
       )}
     </View>
@@ -699,6 +755,18 @@ const st = StyleSheet.create({
     fontSize: 9.5,
     color: MOCHI_INK,
     textAlign: 'center',
+  },
+  fallback2dBtn: {
+    marginTop: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+    backgroundColor: MOCHI_INK,
+  },
+  fallback2dText: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: '#FFFDF8',
   },
   fallbackBox: {
     alignItems: 'center',

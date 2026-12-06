@@ -728,7 +728,7 @@ describe('[TP-13] replayMoveSnapshot, HighlightStageModal & FightReplay', () => 
     expect(fallbackSnap).not.toBeNull();
     expect(fallbackSnap!.ignition?.math.hit).toBe(state.log[setMoveIdx].set?.hit);
 
-    // FightReplay surfaces "Watch Highlight (0.5×)" and opens HighlightStageModal cleanly
+    // FightReplay (Detailed Game View) surfaces top-level Replay Highlights without awkward per-match highlight button clutter
     const replayView = render(
       wrap(
         <FightReplay
@@ -741,7 +741,10 @@ describe('[TP-13] replayMoveSnapshot, HighlightStageModal & FightReplay', () => 
       )
     );
     expect(replayView.getByTestId('replay-watch-biggest')).toBeTruthy();
-    expect(replayView.getByTestId('replay-watch-selected')).toBeTruthy();
+    expect(replayView.queryByTestId('replay-watch-selected')).toBeNull();
+    // Snapshot events carry actual matched Card objects so FxStage throws real Cards (never red placeholder balls)
+    const leadEv = snap!.events.find(e => e.type === 'hit' || e.type === 'rainbow' || e.type === 'surge_hit');
+    expect(leadEv?.cards?.length).toBeGreaterThanOrEqual(3);
 
     fireEvent.press(replayView.getByTestId('replay-watch-biggest'));
     expect(replayView.getByTestId('highlight-stage-modal')).toBeTruthy();

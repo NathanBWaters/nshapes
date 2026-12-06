@@ -818,7 +818,15 @@ const SpireShop: React.FC<Props> = ({
                   }
                 : undefined
             }
-            title={onSellWeapon ? 'MY BELT · REORDER OR SELL (50%)' : 'MY BELT · REORDER'}
+            title={
+              onSellWeapon
+                ? run.weapons.includes('understudy')
+                  ? 'MY BELT · REORDER OR SELL (50%)'
+                  : 'MY BELT · INSPECT OR SELL (50%)'
+                : run.weapons.includes('understudy')
+                  ? 'MY BELT · REORDER'
+                  : 'MY BELT'
+            }
             testIDPrefix="spire-shop-belt"
           />
         )}

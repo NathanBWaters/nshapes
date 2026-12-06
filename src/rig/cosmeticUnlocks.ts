@@ -1,15 +1,17 @@
 /**
  * Canonical Wardrobe Asset Distribution & Unlock Catalog for NShapes.
  *
- * Every wearable cosmetic (50 across 6 slots), swappable eye style (10), and
+ * Every wearable cosmetic (58 across 6 slots), swappable eye style (10), and
  * emote (8) is 100% free to earn through gameplay — never paywalled:
  *   - 10 Starter Wardrobe items (1 per wearable slot + 2 eyes + 2 emotes) are
  *     unlocked from Day 1 so Style Store and "Surprise Me!" are immediately fun.
- *   - The remaining 58 assets are distributed thematically across Adventure Mode
+ *   - Levels 1-1 through 1-5 each award a paired choice of TWO cosmetics from the
+ *     SAME apparel slot inspired directly by that level's enemy!
+ *   - The remaining 56 assets are distributed thematically across Adventure Mode
  *     levels & bosses (Worlds 1–5 + Side Paths), Adventure Bounties, Starfall
  *     Summit climbs / bosses / Ascensions / Daily runs, and Free Play milestones.
  *
- * Single source of truth: Adventure `levels.ts`, `progress.ts`, `SpireMode.tsx`,
+ * Single source of truth: Adventure `levels.ts`, `rewards.ts`, `progress.ts`, `SpireMode.tsx`,
  * `FreePlayMode.tsx`, `StyleStoreModal.tsx`, and `WardrobeUnlockView.tsx` all
  * derive drop triggers and lock hints directly from this file so hints can never
  * drift from actual gameplay rewards.
@@ -101,32 +103,102 @@ export const STARTER_WARDROBE_ASSET_KEYS: readonly WardrobeAssetKey[] = [
 
 export const STARTER_WARDROBE_ASSET_SET: ReadonlySet<string> = new Set(STARTER_WARDROBE_ASSET_KEYS);
 
+export interface EarlyCampaignCosmeticPair {
+  levelId: '1-1' | '1-2' | '1-3' | '1-4' | '1-5';
+  levelName: string;
+  enemyName: string;
+  slot: CosmeticSlot;
+  cosmeticIds: readonly [string, string];
+  assetKeys: readonly [WardrobeAssetKey, WardrobeAssetKey];
+}
+
 /**
- * Complete unlock distribution for the remaining 58 wardrobe assets across
- * Adventure Mode (46 level/boss drops + 1 bounty milestone), Starfall Summit (8),
+ * Levels 1-1 through 1-5 paired enemy-inspired outfit choices.
+ * Each level grants TWO cosmetics from the SAME apparel slot inspired by that level's enemy,
+ * automatically merged into star-1 rewards via `cosmeticsForAdventureStar(levelId, 1)`.
+ */
+export const EARLY_CAMPAIGN_COSMETIC_PAIRS: readonly EarlyCampaignCosmeticPair[] = [
+  {
+    levelId: '1-1',
+    levelName: 'First Light',
+    enemyName: 'Dozy Bunny',
+    slot: 'hat',
+    cosmeticIds: ['bunny_ears_headband', 'sleepy_nightcap'],
+    assetKeys: ['cosmetic:bunny_ears_headband', 'cosmetic:sleepy_nightcap'],
+  },
+  {
+    levelId: '1-2',
+    levelName: 'Red Clover',
+    enemyName: 'Prickle',
+    slot: 'neck',
+    cosmeticIds: ['clover_leaf_collar', 'prickle_quill_scarf'],
+    assetKeys: ['cosmetic:clover_leaf_collar', 'cosmetic:prickle_quill_scarf'],
+  },
+  {
+    levelId: '1-3',
+    levelName: 'All Kinds',
+    enemyName: 'Clover Frog',
+    slot: 'cape',
+    cosmeticIds: ['lily_pad_cloak', 'pond_frog_pack'],
+    assetKeys: ['cosmetic:lily_pad_cloak', 'cosmetic:pond_frog_pack'],
+  },
+  {
+    levelId: '1-4',
+    levelName: 'Boom Practice',
+    enemyName: 'Sunny Gecko',
+    slot: 'eyewear',
+    cosmeticIds: ['sunbeam_shades', 'gecko_goggles'],
+    assetKeys: ['cosmetic:sunbeam_shades', 'cosmetic:gecko_goggles'],
+  },
+  {
+    levelId: '1-5',
+    levelName: 'Counting Acorns',
+    enemyName: 'Nutkin',
+    slot: 'outfit',
+    cosmeticIds: ['acorn_forager_vest', 'cozy_hoodie'],
+    assetKeys: ['cosmetic:acorn_forager_vest', 'cosmetic:cozy_hoodie'],
+  },
+];
+
+/**
+ * Complete unlock distribution for the remaining 66 wardrobe assets across
+ * Adventure Mode (54 level/boss drops + 1 bounty milestone), Starfall Summit (8),
  * and Free Play (3).
  */
 export const WARDROBE_UNLOCK_RULES: readonly WardrobeUnlockRule[] = [
-  // ── World 1: Sunny Meadow (11 assets — starts at 1-2 so 1-1 stays focused on Blast Powder) ──
-  { key: 'cosmetic:sprout_leaf', source: { kind: 'adventure_star', levelId: '1-2', levelName: 'Red Clover', star: 1 } },
+  // ── World 1: Sunny Meadow (1-1..1-5 each grant a 2-item enemy-inspired same-slot pair on ★1!) ──
+  // 1-1 First Light (Dozy Bunny) — Hat pair
+  { key: 'cosmetic:bunny_ears_headband', source: { kind: 'adventure_star', levelId: '1-1', levelName: 'First Light', star: 1 } },
+  { key: 'cosmetic:sleepy_nightcap', source: { kind: 'adventure_star', levelId: '1-1', levelName: 'First Light', star: 1 } },
+  // 1-2 Red Clover (Prickle) — Neckwear pair + Cozy Dots ★★★
+  { key: 'cosmetic:clover_leaf_collar', source: { kind: 'adventure_star', levelId: '1-2', levelName: 'Red Clover', star: 1 } },
+  { key: 'cosmetic:prickle_quill_scarf', source: { kind: 'adventure_star', levelId: '1-2', levelName: 'Red Clover', star: 1 } },
   { key: 'eye:cozy_dots', source: { kind: 'adventure_star', levelId: '1-2', levelName: 'Red Clover', star: 3 } },
-  { key: 'cosmetic:perched_tangerine', source: { kind: 'adventure_star', levelId: '1-3', levelName: 'All Kinds', star: 1 } },
+  // 1-3 All Kinds (Clover Frog) — Cape/Back pair + Lollipop ★★★
+  { key: 'cosmetic:lily_pad_cloak', source: { kind: 'adventure_star', levelId: '1-3', levelName: 'All Kinds', star: 1 } },
+  { key: 'cosmetic:pond_frog_pack', source: { kind: 'adventure_star', levelId: '1-3', levelName: 'All Kinds', star: 1 } },
   { key: 'cosmetic:lollipop', source: { kind: 'adventure_star', levelId: '1-3', levelName: 'All Kinds', star: 3 } },
+  // 1-4 Boom Practice (Sunny Gecko) — Eyewear pair + Party Cone ★★★
+  { key: 'cosmetic:sunbeam_shades', source: { kind: 'adventure_star', levelId: '1-4', levelName: 'Boom Practice', star: 1 } },
+  { key: 'cosmetic:gecko_goggles', source: { kind: 'adventure_star', levelId: '1-4', levelName: 'Boom Practice', star: 1 } },
   { key: 'cosmetic:party_cone', source: { kind: 'adventure_star', levelId: '1-4', levelName: 'Boom Practice', star: 3 } },
-  { key: 'cosmetic:ribbed_knit_beanie', source: { kind: 'adventure_star', levelId: '1-5', levelName: 'Counting Acorns', star: 1 } },
-  { key: 'cosmetic:cozy_hoodie', source: { kind: 'adventure_star', levelId: '1-5', levelName: 'Counting Acorns', star: 2 } },
+  // 1-5 Counting Acorns (Nutkin) — Outfit pair + Ribbed Knit Beanie ★★★
+  { key: 'cosmetic:acorn_forager_vest', source: { kind: 'adventure_star', levelId: '1-5', levelName: 'Counting Acorns', star: 1 } },
+  { key: 'cosmetic:cozy_hoodie', source: { kind: 'adventure_star', levelId: '1-5', levelName: 'Counting Acorns', star: 1 } },
+  { key: 'cosmetic:ribbed_knit_beanie', source: { kind: 'adventure_star', levelId: '1-5', levelName: 'Counting Acorns', star: 3 } },
   { key: 'cosmetic:explorer_neckerchief', source: { kind: 'adventure_star', levelId: '1-5F', levelName: 'Fox Den', star: 1 } },
+  { key: 'cosmetic:sprout_leaf', source: { kind: 'adventure_star', levelId: '1-6', levelName: 'Rainbow Hunt', star: 1 } },
   { key: 'eye:star_eyes', source: { kind: 'adventure_star', levelId: '1-7', levelName: 'Star Power', star: 3 } },
+  { key: 'cosmetic:perched_tangerine', source: { kind: 'adventure_star', levelId: '1-8', levelName: 'Shiny Loot', star: 1 } },
   { key: 'cosmetic:knight_tunic', source: { kind: 'adventure_star', levelId: '1-10', levelName: 'Shell Shock', star: 1, isBoss: true } },
   { key: 'emote:hero_bow', source: { kind: 'adventure_star', levelId: '1-10', levelName: 'Shell Shock', star: 3, isBoss: true } },
 
-  // ── World 2: Whispering Woods (10 assets) ──
+  // ── World 2: Whispering Woods (9 assets) ──
   { key: 'cosmetic:explorer_cap', source: { kind: 'adventure_star', levelId: '2-1', levelName: 'Ticking Clock', star: 3 } },
   { key: 'cosmetic:frog_bucket_hat', source: { kind: 'adventure_star', levelId: '2-3', levelName: 'Tangled Thicket', star: 3 } },
   { key: 'cosmetic:scholar_glasses', source: { kind: 'adventure_star', levelId: '2-4', levelName: 'A Little Help', star: 3 } },
   { key: 'cosmetic:red_bell_collar', source: { kind: 'adventure_star', levelId: '2-5', levelName: 'Power Up', star: 2 } },
   { key: 'cosmetic:rubber_duck_perch', source: { kind: 'adventure_star', levelId: '2-6', levelName: 'Junk Drawer', star: 3 } },
-  { key: 'cosmetic:sleepy_nightcap', source: { kind: 'adventure_star', levelId: '2-8', levelName: 'Near Miss', star: 2 } },
   { key: 'eye:sleepy_lids', source: { kind: 'adventure_star', levelId: '2-8', levelName: 'Near Miss', star: 3 } },
   { key: 'cosmetic:rainbow_sweater', source: { kind: 'adventure_star', levelId: '2-9', levelName: 'Prism Rush', star: 2 } },
   { key: 'cosmetic:fairy_wings', source: { kind: 'adventure_star', levelId: '2-10', levelName: 'The Web', star: 1, isBoss: true } },
@@ -182,7 +254,7 @@ export const WARDROBE_UNLOCK_RULES: readonly WardrobeUnlockRule[] = [
   { key: 'cosmetic:pixel_shades', source: { kind: 'freeplay_daily_or_sets', sets: 25 } },
 ];
 
-/** Every wardrobe asset key in the entire catalog (50 cosmetics + 10 eyes + 8 emotes = 68). */
+/** Every wardrobe asset key in the entire catalog (58 cosmetics + 10 eyes + 8 emotes = 76). */
 export const ALL_WARDROBE_ASSET_KEYS: readonly WardrobeAssetKey[] = [
   ...COSMETICS.map(c => cosmeticAssetKey(c.id)),
   ...EYE_STYLES.map(e => eyeAssetKey(e.id)),
@@ -326,9 +398,9 @@ export function formatWardrobeUnlockHint(source: WardrobeUnlockSource): string {
     case 'spire_daily':
       return 'Complete a Daily Climb in Starfall Summit';
     case 'freeplay_sets':
-      return `Match ${source.sets} Sets in Free Play`;
+      return `Make ${source.sets} Matches in Free Play`;
     case 'freeplay_daily_or_sets':
-      return `Finish a Free Play Daily or match ${source.sets} Sets`;
+      return `Finish a Free Play Daily or make ${source.sets} Matches`;
   }
 }
 

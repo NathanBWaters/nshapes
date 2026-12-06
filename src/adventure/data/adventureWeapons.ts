@@ -58,7 +58,7 @@ const revenge = (amount: number): Rule[] => [
 ];
 
 export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
-  // ── Rainbow Charm (intro hunt): all-different Sets deal +5→+15 bonus damage & ×1.30→×1.50 ────────
+  // ── Rainbow Charm (intro hunt): Rainbow Matches (all different colors) deal +5→+15 & ×1.30→×1.50 ────────
   {
     id: 'rainbow-charm',
     name: 'Rainbow Charm',
@@ -67,14 +67,14 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
     price: 8,
     description: '',
     shortDescription: '',
-    flavorText: 'Three of nothing alike: every feature different, every hit prism-charged.',
+    flavorText: 'Three different colors: every Rainbow Match hits prism-charged.',
     icon: 'lorc/rainbow-star',
     specialEffect: 'bridge',
     effects: {},
     maxCount: 1,
     stats: {
-      mult: { label: 'All-different multiplier', unit: '×', base: 1.3, perLevel: 0.05, tunable: false },
-      prism: { label: 'All-different bonus damage', unit: 'dmg', base: 5, perLevel: 2.5 },
+      mult: { label: 'Rainbow Match multiplier', unit: '×', base: 1.3, perLevel: 0.05, tunable: false },
+      prism: { label: 'Rainbow Match bonus damage', unit: 'dmg', base: 5, perLevel: 2.5 },
     },
     build: v => {
       const m = Math.round(v.mult * 100) / 100;
@@ -85,8 +85,8 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
           rainbowMultiplierBonus: bonus,
           conditionalDamage: [{ when: [{ kind: 'rainbowSet' }], amount: prism }],
         },
-        description: `All-different matches (all different shapes, colors, and numbers) deal +${num(prism)} extra damage and ×${m} total damage.`,
-        shortDescription: `All-different matches: +${num(prism)} damage and ×${m}`,
+        description: `Rainbow Matches (all different colors) deal +${num(prism)} extra damage and ×${m} total damage.`,
+        shortDescription: `Rainbow Matches (all different colors): +${num(prism)} damage and ×${m}`,
       };
     },
   },
@@ -116,12 +116,12 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
         ...(dbl > 0 ? { modifiers: { doubleClarityChance: dbl } } : {}),
         description:
           dbl > 0
-            ? `Every ${every}th Set simplifies the board for ${num(v.seconds)}s (one feature matches across every card), with a ${dbl}% chance to simplify 2 features at once.`
-            : `Every ${every}th Set simplifies the board for ${num(v.seconds)}s: one feature becomes the same on every card.`,
+            ? `Every ${every}th match simplifies the board for ${num(v.seconds)}s (one feature matches across every card), with a ${dbl}% chance to simplify 2 features at once.`
+            : `Every ${every}th match simplifies the board for ${num(v.seconds)}s: one feature becomes the same on every card.`,
         shortDescription:
           dbl > 0
-            ? `Every ${every}th Set: simplify ${num(v.seconds)}s (${dbl}% 2-feature)`
-            : `Every ${every}th Set: simplify board for ${num(v.seconds)}s`,
+            ? `Every ${every}th match: simplify ${num(v.seconds)}s (${dbl}% 2-feature)`
+            : `Every ${every}th match: simplify board for ${num(v.seconds)}s`,
       };
     },
   },
@@ -141,7 +141,7 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
     effects: {},
     maxCount: 1,
     stats: {
-      window: { label: `Seconds for ${DRUM_SETS} Sets`, unit: 's', base: 14, perLevel: 0.5, tunable: false },
+      window: { label: `Seconds for ${DRUM_SETS} matches`, unit: 's', base: 14, perLevel: 0.5, tunable: false },
       power: { label: 'Power per card', unit: 'dmg', base: 2, perLevel: 0.5, tunable: false },
       slam: { label: 'Drumbeat hit', unit: 'dmg', base: 10, perLevel: 3 },
     },
@@ -150,8 +150,8 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
       const slam = d1(v.slam);
       return {
         rules: warDrum(r(v.window * 1000), power, slam),
-        description: `${DRUM_SETS} Sets within ${num(v.window)}s hit the enemy for +${num(slam)} damage and add +${num(power)} temporary Card Power to every card on the board.`,
-        shortDescription: `${DRUM_SETS} Sets in ${num(v.window)}s: +${num(slam)} damage & +${num(power)} Card Power`,
+        description: `${DRUM_SETS} matches within ${num(v.window)}s hit the enemy for +${num(slam)} damage and add +${num(power)} temporary Card Power to every card on the board.`,
+        shortDescription: `${DRUM_SETS} matches in ${num(v.window)}s: +${num(slam)} damage & +${num(power)} Card Power`,
       };
     },
   },
@@ -176,8 +176,8 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
     },
     build: v => ({
       rules: amplifier(d1(v.chance), d1(v.shock)),
-      description: `Each Set has a ${num(v.chance)}% chance to shock the enemy for +${num(v.shock)} damage and make the next weapon effect (blast, heal, laser, fire...) happen twice.`,
-      shortDescription: `${num(v.chance)}% chance: +${num(v.shock)} damage & next weapon effect ×2`,
+      description: `Each match has a ${num(v.chance)}% chance to shock the enemy for +${num(v.shock)} damage and double ANY next weapon trigger (including Echo Stone, blasts, lasers, fire, and heals).`,
+      shortDescription: `${num(v.chance)}% chance: +${num(v.shock)} damage & double ANY next weapon trigger`,
     }),
   },
 
@@ -201,8 +201,8 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
     },
     build: v => ({
       rules: pinata(d1(v.chance), d1(v.bounty)),
-      description: `Starts each wave with a Sticky Piñata Mark on 1 card, and each Set has a ${num(v.chance)}% chance to add another. Match a Piñata twice to crack it open for +${num(v.bounty)} bonus damage.`,
-      shortDescription: `Sticky Piñata Mark each wave (${num(v.chance)}% on Sets) — match twice for +${num(v.bounty)}`,
+      description: `Starts each wave with a Sticky Piñata Mark on 1 card, and each match has a ${num(v.chance)}% chance to add another. Match a Piñata twice to crack it open for +${num(v.bounty)} bonus damage.`,
+      shortDescription: `Sticky Piñata Mark each wave (${num(v.chance)}% on matches) — match twice for +${num(v.bounty)}`,
     }),
   },
 
@@ -220,7 +220,7 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
     effects: {},
     maxCount: 1,
     stats: {
-      strike: { label: 'All-different damage', unit: 'dmg', base: 10, perLevel: 4 },
+      strike: { label: 'Rainbow Match damage', unit: 'dmg', base: 10, perLevel: 4 },
       extend: { label: 'Evolution charge boost', unit: 'count', base: 3, perLevel: 1 },
     },
     build: v => {
@@ -237,8 +237,8 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
             callout: 'Prism!',
           },
         ],
-        description: `All-different Sets hit for +${num(v.strike)} bonus damage, turn 1 card Holo, and advance your active evolutions by +${steps} ${steps === 1 ? 'step' : 'steps'} toward their next power-up.`,
-        shortDescription: `All-different Sets: +${num(v.strike)} damage, 1 Holo card & advance evolutions`,
+        description: `Rainbow Matches (all different colors) hit for +${num(v.strike)} bonus damage, turn 1 card Holo, and advance your active evolutions by +${steps} ${steps === 1 ? 'step' : 'steps'} toward their next power-up.`,
+        shortDescription: `Rainbow Matches: +${num(v.strike)} damage, 1 Holo card & advance evolutions`,
       };
     },
   },
@@ -260,8 +260,8 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
     stats: { damage: { label: 'Rally damage', unit: 'dmg', base: 12, perLevel: 4 } },
     build: v => ({
       rules: rallyHorn(d1(v.damage)),
-      description: `Your first Set of each wave, and every ${RALLY_EVERY}th Set, hits for +${num(v.damage)} base damage (multiplied by that Set). Triggering Rally with all Bolts adds +8 Rally damage and makes all future Sets hit 20% harder for the rest of the fight.`,
-      shortDescription: `Wave opener & every ${RALLY_EVERY}th Set: +${num(v.damage)} base (all Bolts: +8 Rally & +20% Sets)`,
+      description: `Your first match of each wave, and every ${RALLY_EVERY}th match, hits for +${num(v.damage)} base damage (multiplied by that match). Triggering Rally with all Bolts adds +8 Rally damage and makes all future matches hit 20% harder for the rest of the fight.`,
+      shortDescription: `Wave opener & every ${RALLY_EVERY}th match: +${num(v.damage)} base (all Bolts: +8 Rally & +20% matches)`,
     }),
   },
 
@@ -284,8 +284,8 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
     },
     build: v => ({
       rules: revenge(d1(v.strike)),
-      description: `Every ${REVENGE_EVERY}th Set (and every trap you defuse) links 2 cards and hits for +${num(v.strike)} damage. Losing a heart blasts a card for +${num(v.strike * 2)} damage and links 2 more cards.`,
-      shortDescription: `Every ${REVENGE_EVERY}th Set or trap: link & +${num(v.strike)}; losing a heart blasts +${num(v.strike * 2)}`,
+      description: `Every ${REVENGE_EVERY}th match (and every trap you defuse) links 2 cards and hits for +${num(v.strike)} damage. Losing a heart blasts a card for +${num(v.strike * 2)} damage and links 2 more cards.`,
+      shortDescription: `Every ${REVENGE_EVERY}th match or trap: link & +${num(v.strike)}; losing a heart blasts +${num(v.strike * 2)}`,
     }),
   },
 
@@ -349,8 +349,8 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
     stats: { damage: { label: 'Mirror damage', unit: 'dmg', base: 7, perLevel: 2 } },
     build: v => ({
       modifiers: { mirrorDamage: d1(v.damage) },
-      description: `A Set that reuses a spot from your last Set deals +${num(v.damage)} base damage and permanently adds +1 Board-Slot Power to each reused spot.`,
-      shortDescription: `Reuse a last-Set spot: +${num(v.damage)} damage & +1 Board-Slot Power`,
+      description: `A match that reuses a spot from your last match deals +${num(v.damage)} base damage and permanently adds +1 Board-Slot Power to each reused spot.`,
+      shortDescription: `Reuse a last-match spot: +${num(v.damage)} damage & +1 Board-Slot Power`,
     }),
   },
 
@@ -370,7 +370,7 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
     stats: { damage: { label: 'Odd-one-out damage', unit: 'dmg', base: 9, perLevel: 2.5 } },
     build: v => ({
       modifiers: { oddOneOutDamage: d1(v.damage) },
-      description: `Sets with only 1 feature different deal +${num(v.damage)} base damage. On boards with 4 or more features, Sets with only 1 feature the same also pay.`,
+      description: `Matches with only 1 feature different deal +${num(v.damage)} base damage. On boards with 4 or more features, matches with only 1 feature the same also pay.`,
       shortDescription: `Only 1 feature different (or 1 the same on 4+ features): +${num(v.damage)}`,
     }),
   },
@@ -391,7 +391,7 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
     stats: { damage: { label: 'Damage per missing heart', unit: 'dmg', base: 4, perLevel: 1 } },
     build: v => ({
       modifiers: { maxHearts: -1, missingHeartDamage: d1(v.damage) },
-      description: `Start every fight with 1 fewer max heart. Every Set deals +${num(v.damage)} base damage for each heart you are missing (including that one).`,
+      description: `Start every fight with 1 fewer max heart. Every match deals +${num(v.damage)} base damage for each heart you are missing (including that one).`,
       shortDescription: `Start 1 heart down; +${num(v.damage)} damage per missing heart`,
     }),
   },
@@ -410,16 +410,16 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
     effects: {},
     maxCount: 1,
     stats: {
-      step: { label: 'Damage per clean Set', unit: 'dmg', base: 2, perLevel: 0.75 },
-      max: { label: 'Max clean Sets', unit: 'count', base: 6, perLevel: 0.25, byLevel: [6, 6, 6, 7, 7], tunable: false },
+      step: { label: 'Damage per clean match', unit: 'dmg', base: 2, perLevel: 0.75 },
+      max: { label: 'Max clean matches', unit: 'count', base: 6, perLevel: 0.25, byLevel: [6, 6, 6, 7, 7], tunable: false },
     },
     build: v => {
       const step = d2(v.step);
       const max = r(v.max);
       return {
         modifiers: { snowballStep: step, snowballMax: max },
-        description: `Every clean Set adds +${num2(step)} base damage to your later Sets this wave, up to ${max} times (+${num2(step * max)}). A mistake cuts the bonus in half.`,
-        shortDescription: `+${num2(step)} per clean Set this wave (up to ${max}×); mistakes halve it`,
+        description: `Every clean match adds +${num2(step)} base damage to your later matches this wave, up to ${max} times (+${num2(step * max)}). A mistake cuts the bonus in half.`,
+        shortDescription: `+${num2(step)} per clean match this wave (up to ${max}×); mistakes halve it`,
       };
     },
   },
@@ -440,7 +440,7 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
     stats: { damage: { label: 'Album damage', unit: 'dmg', base: 24, perLevel: 8 } },
     build: v => ({
       modifiers: { albumDamage: r(v.damage) },
-      description: `Stamp one page for each card feature by matching Sets where almost everything is the same (just that feature differs). Each page deals +6 damage, and finishing all pages deals +${r(v.damage)} damage and starts a fresh album.`,
+      description: `Stamp one page for each card feature by making matches where almost everything is the same (just that feature differs). Each page deals +6 damage, and finishing all pages deals +${r(v.damage)} damage and starts a fresh album.`,
       shortDescription: `Stamp each feature page (+6 each); finish the album for +${r(v.damage)}`,
     }),
   },
@@ -461,8 +461,8 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
     stats: { chance: { label: 'Wild card chance', unit: '%', base: 15, perLevel: 5 } },
     build: v => ({
       modifiers: { wildChance: d1(v.chance) },
-      description: `${num(v.chance)}% chance a new card arrives as a Holo Wild Card that completes any Set (one on the board at a time). Matching it also gives every card on the board +2 temporary Card Power.`,
-      shortDescription: `${num(v.chance)}% Holo Wild Cards (completes any Set & +2 Card Power to board)`,
+      description: `${num(v.chance)}% chance a new card arrives as a Holo Wild Card that completes any match (one on the board at a time). Matching it also gives every card on the board +2 temporary Card Power.`,
+      shortDescription: `${num(v.chance)}% Holo Wild Cards (completes any match & +2 Card Power to board)`,
     }),
   },
 
@@ -482,7 +482,7 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
     stats: { chance: { label: 'Twin chance', unit: '%', base: 20, perLevel: 5 }, damage: { label: 'Twin damage', unit: 'dmg', base: 14, perLevel: 4 } },
     build: v => ({
       modifiers: { twinChance: d1(v.chance), twinDamage: d1(v.damage) },
-      description: `${num(v.chance)}% chance a new card arrives as an exact twin of another card on the board. Twins can't share a Set, but matching one pops the other for +${num(v.damage)} damage.`,
+      description: `${num(v.chance)}% chance a new card arrives as an exact twin of another card on the board. Twins can't share a match, but matching one pops the other for +${num(v.damage)} damage.`,
       shortDescription: `${num(v.chance)}% twins; match one and its twin hits for +${num(v.damage)}`,
     }),
   },
@@ -500,11 +500,11 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
     icon: 'lorc/shard-sword',
     effects: {},
     maxCount: 1,
-    stats: { damage: { label: 'Glass Sword damage', unit: 'dmg', base: 10, perLevel: 2 }, window: { label: 'Seconds between Sets', unit: 's', base: 6, perLevel: 0.5 } },
+    stats: { damage: { label: 'Glass Sword damage', unit: 'dmg', base: 10, perLevel: 2 }, window: { label: 'Seconds between matches', unit: 's', base: 6, perLevel: 0.5 } },
     build: v => ({
       modifiers: { glassDamage: d1(v.damage), glassWindowMs: r(v.window * 1000) },
-      description: `Every Set deals +${num(v.damage)} base damage, but a mistake or waiting ${num(v.window)}s shatters the sword (extra time on 4+ feature boards). Make a Rainbow Set, Parry, or 3 clean Sets in a row to repair it.`,
-      shortDescription: `Sets deal +${num(v.damage)}; shatters on mistakes or slow play, repair with 3 clean Sets`,
+      description: `Every match deals +${num(v.damage)} base damage, but a mistake or waiting ${num(v.window)}s shatters the sword (extra time on 4+ feature boards). Make a Rainbow Match, Parry, or 3 clean matches in a row to repair it.`,
+      shortDescription: `Matches deal +${num(v.damage)}; shatters on mistakes or slow play, repair with 3 clean matches`,
     }),
   },
 
@@ -586,8 +586,8 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
         encoreDamage: r(v.damage),
         evolutionDurationMs: WEAPON_CADENCE.ENCORE_EXTRA_MS,
       },
-      description: `Whenever any weapon evolution powers up again (or a 1-shot finishes), it blasts the enemy for +${r(v.damage)} damage, replays its opening effect, and makes your next Set deal ×1.3 damage.`,
-      shortDescription: `When an evolution powers up or ends: +${r(v.damage)} blast & next Set ×1.3`,
+      description: `Whenever any weapon evolution powers up again (or a 1-shot finishes), it blasts the enemy for +${r(v.damage)} damage, replays its opening effect, and makes your next match deal ×1.3 damage.`,
+      shortDescription: `When an evolution powers up or ends: +${r(v.damage)} blast & next match ×1.3`,
     }),
   },
 
@@ -633,7 +633,7 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
     stats: { damage: { label: 'Chain damage', unit: 'dmg', base: 14, perLevel: 3.5 } },
     build: v => ({
       modifiers: { chainDamage: d1(v.damage) },
-      description: `Links and chains two cards together on the board. Match both in the same Set for +${num(v.damage)} base damage; matching just one leaves it Sticky on the board.`,
+      description: `Links and chains two cards together on the board. Match both in the same match for +${num(v.damage)} base damage; matching just one leaves it Sticky on the board.`,
       shortDescription: `Chains 2 cards together: match both for +${num(v.damage)} (alone stays Sticky)`,
     }),
   },
@@ -675,8 +675,8 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
     stats: { gold: { label: 'Golden card damage', unit: 'dmg', base: 18, perLevel: 4 } },
     build: v => ({
       modifiers: { rustGold: d1(v.gold) },
-      description: `Every card loses 1 damage for each Set it sits unused (never below 0). Once the oldest card has sat for ${T.rustSets} Sets, it turns golden for +${num(v.gold)} base damage and +${T.rustCoins} coins.`,
-      shortDescription: `Cards lose 1 damage each Set; after ${T.rustSets} Sets the oldest turns golden (+${num(v.gold)} & +${T.rustCoins} coins)`,
+      description: `Every card loses 1 damage for each match it sits unused (never below 0). Once the oldest card has sat for ${T.rustSets} matches, it turns golden for +${num(v.gold)} base damage and +${T.rustCoins} coins.`,
+      shortDescription: `Cards lose 1 damage each match; after ${T.rustSets} matches the oldest turns golden (+${num(v.gold)} & +${T.rustCoins} coins)`,
     }),
   },
 
@@ -696,8 +696,8 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
     stats: { damage: { label: 'Tar Pit damage', unit: 'dmg', base: 9, perLevel: 2.5 } },
     build: v => ({
       modifiers: { tarDamage: d1(v.damage) },
-      description: `Makes one row Sticky each wave (cards take 2 matches to clear). Every Set using a card in that Sticky row deals +${num(v.damage)} base damage.`,
-      shortDescription: `Sticky row (2 hits per card): Sets touching it deal +${num(v.damage)} damage`,
+      description: `Makes one row Sticky each wave (cards take 2 matches to clear). Every match using a card in that Sticky row deals +${num(v.damage)} base damage.`,
+      shortDescription: `Sticky row (2 hits per card): matches touching it deal +${num(v.damage)} damage`,
     }),
   },
 
@@ -717,7 +717,7 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
     stats: { chance: { label: 'Decoy chance', unit: '%', base: 20, perLevel: 5 }, damage: { label: 'Decoy damage', unit: 'dmg', base: 26, perLevel: 8 } },
     build: v => ({
       modifiers: { decoyChance: d1(v.chance), decoyDamage: r(v.damage) },
-      description: `${num(v.chance)}% chance a new card arrives as an unmarked decoy: identical to another card except for 1 changed feature. Match a decoy with its original in the same Set for +${r(v.damage)} base damage.`,
+      description: `${num(v.chance)}% chance a new card arrives as an unmarked decoy: identical to another card except for 1 changed feature. Match a decoy with its original in the same match for +${r(v.damage)} base damage.`,
       shortDescription: `${num(v.chance)}% unmarked near-copies: match the pair together for +${r(v.damage)} damage`,
     }),
   },
@@ -759,8 +759,8 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
     stats: { damage: { label: 'Thawed card damage', unit: 'dmg', base: 42, perLevel: 9 } },
     build: v => ({
       modifiers: { frozenDamage: r(v.damage) },
-      description: `Freezes 1 card on the board so it can't be matched. After ${T.iceSets} of your Sets it thaws into a Holo card worth +${r(v.damage)} base damage, then a new card freezes.`,
-      shortDescription: `Freezes 1 card; thaws Holo after ${T.iceSets} Sets for +${r(v.damage)} damage`,
+      description: `Freezes 1 card on the board so it can't be matched. After ${T.iceSets} of your matches it thaws into a Holo card worth +${r(v.damage)} base damage, then a new card freezes.`,
+      shortDescription: `Freezes 1 card; thaws Holo after ${T.iceSets} matches for +${r(v.damage)} damage`,
     }),
   },
 
@@ -779,12 +779,12 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
     maxCount: 1,
     stats: {
       start: { label: 'Chest floor', unit: 'dmg', base: 6, perLevel: 2, tunable: false },
-      growth: { label: 'Growth per Set', unit: 'dmg', base: 5, perLevel: 1.5 },
+      growth: { label: 'Growth per match', unit: 'dmg', base: 5, perLevel: 1.5 },
     },
     build: v => ({
       modifiers: { chestStart: r(v.start), chestGrowth: d1(v.growth) },
-      description: `Puts a Chest Mark on 1 card starting at +${r(v.start)} base damage and +2 coins. Every Set you skip it adds +${num(v.growth)} damage and +1 coin, while a mistake resets it back to +${r(v.start)}.`,
-      shortDescription: `Chest Mark starts at +${r(v.start)} & +2 coins (+${num(v.growth)} each skipped Set); mistakes reset`,
+      description: `Puts a Chest Mark on 1 card starting at +${r(v.start)} base damage and +2 coins. Every match you skip it adds +${num(v.growth)} damage and +1 coin, while a mistake resets it back to +${r(v.start)}.`,
+      shortDescription: `Chest Mark starts at +${r(v.start)} & +2 coins (+${num(v.growth)} each skipped match); mistakes reset`,
     }),
   },
 
@@ -804,8 +804,8 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
     stats: { damage: { label: 'Tightrope damage', unit: 'dmg', base: 8, perLevel: 2.5 } },
     build: v => ({
       modifiers: { tightropeDamage: d1(v.damage) },
-      description: `Matching a Set on or next to a spot from your last Set deals +${num(v.damage)} base damage. Stepping off the rope deals 30% less damage.`,
-      shortDescription: `Sets touching your last Set deal +${num(v.damage)}; off-rope deals 30% less`,
+      description: `Making a match on or next to a spot from your last match deals +${num(v.damage)} base damage. Stepping off the rope deals 30% less damage.`,
+      shortDescription: `Matches touching your last match deal +${num(v.damage)}; off-rope deals 30% less`,
     }),
   },
 

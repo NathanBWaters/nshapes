@@ -54,15 +54,75 @@ const fmtN = (n: number): string => {
   return Number.isInteger(r) ? r.toLocaleString() : r.toFixed(1);
 };
 
-const toCard = (c: FightLogCard, i: number): CardType => ({
-  id: `match-card-${i}`,
-  shape: c.shape,
-  color: c.color,
-  number: c.number,
-  shading: c.shading,
-  background: c.background,
-  selected: false,
-});
+const toCard = (c: FightLogCard, i: number): CardType => {
+  const tags = c.tags ?? [];
+  let holo = false;
+  let bonusPoints: number | undefined;
+  let bonusMoney: number | undefined;
+  let marked = false;
+  let magnet = false;
+  let bounty: number | undefined;
+  let chest: number | undefined;
+  let doubler = false;
+  let hot = false;
+  let isWild = false;
+  let onFire = false;
+  let health: number | undefined;
+
+  for (const tag of tags) {
+    if (tag.startsWith('Holo')) holo = true;
+    else if (tag.startsWith('Power +')) {
+      const v = Number(tag.slice('Power +'.length));
+      if (Number.isFinite(v) && v > 0) bonusPoints = v;
+    } else if (/^\+\d+¢$/.test(tag)) {
+      const v = Number(tag.slice(1, -1));
+      if (Number.isFinite(v) && v > 0) bonusMoney = v;
+    } else if (tag === 'Mark') {
+      marked = true;
+    } else if (tag === 'Mark: Magnet') {
+      magnet = true;
+    } else if (tag.startsWith('Mark: Piñata')) {
+      const m = tag.match(/\+(\d+)/);
+      bounty = m ? Number(m[1]) : 1;
+    } else if (tag.startsWith('Mark: Chest')) {
+      const m = tag.match(/\+(\d+)/);
+      chest = m ? Number(m[1]) : 1;
+    } else if (tag.startsWith('Mark: Cursed')) {
+      doubler = true;
+    } else if (tag === 'Mark: Hot Potato') {
+      hot = true;
+    } else if (tag === 'Wild') {
+      isWild = true;
+    } else if (tag === 'On fire') {
+      onFire = true;
+    } else if (tag.startsWith('Sticky')) {
+      const m = tag.match(/Sticky\s+(\d+)/);
+      health = m ? Number(m[1]) : 2;
+    }
+  }
+
+  return {
+    id: `match-card-${i}`,
+    shape: c.shape,
+    color: c.color,
+    number: c.number,
+    shading: c.shading,
+    background: c.background,
+    selected: false,
+    ...(holo ? { holo } : {}),
+    ...(bonusPoints !== undefined ? { bonusPoints } : {}),
+    ...(bonusMoney !== undefined ? { bonusMoney } : {}),
+    ...(marked ? { marked } : {}),
+    ...(magnet ? { magnet } : {}),
+    ...(bounty !== undefined ? { bounty } : {}),
+    ...(chest !== undefined ? { chest } : {}),
+    ...(doubler ? { doubler } : {}),
+    ...(hot ? { hot } : {}),
+    ...(isWild ? { isWild } : {}),
+    ...(onFire ? { onFire } : {}),
+    ...(health !== undefined ? { health } : {}),
+  };
+};
 
 const FX_EVENT_FOR_REF: Record<string, RunEventType> = {
   'fx:blast': 'blast',

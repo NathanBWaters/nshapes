@@ -40,6 +40,7 @@ import {
   getFrontierLevel,
   hasUnspentStars,
   isLevelUnlocked,
+  isMapAndCampUnlocked,
   LESSON_KEYS,
   markCoachMarkSeen,
   markEndingSeen,
@@ -247,9 +248,11 @@ const AdventureMode: React.FC<Props> = ({
   /** Put away by hand, the sheet slides down; leaving with its screen (Fight!, Camp), it fades with it */
   const [previewExit, setPreviewExit] = useState<'slide' | 'screen' | 'cut'>('slide');
   const [unlocksRevealed, setUnlocksRevealed] = useState(true);
+  const [pendingResultUnlocks, setPendingResultUnlocks] = useState<{ unlocks: Unlock[]; pendingEnding?: boolean } | null>(null);
   const [walkingKeyId, setWalkingKeyId] = useState<string | null>(null);
   const deferredKeyIds = useRef<Set<string>>(new Set());
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const unlockRevealTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const navEpochRef = useRef(0);
   const spotlight = useSpotlightOptional();
   const setSpotlightSpeaker = spotlight?.setSpeaker;
@@ -276,12 +279,17 @@ const AdventureMode: React.FC<Props> = ({
   const clearPendingTimers = useCallback(() => {
     timers.current.forEach(clearTimeout);
     timers.current = [];
+    if (unlockRevealTimerRef.current !== null) {
+      clearTimeout(unlockRevealTimerRef.current);
+      unlockRevealTimerRef.current = null;
+    }
   }, []);
 
   /** Change screen: increments navEpochRef, clears stale timers, closes transient overlays, then runs `also` */
   const setScreen = useCallback((next: Screen, also?: () => void) => {
     navEpochRef.current += 1;
     clearPendingTimers();
+    setPendingResultUnlocks(null);
     dismissSpotlight?.();
     const shouldCushion = next.kind === 'map' || next.kind === 'camp' || next.kind === 'guide';
     if (shouldCushion && typeof band?.cushion === 'function') band.cushion(2.2);
@@ -329,7 +337,11 @@ const AdventureMode: React.FC<Props> = ({
     if (overlay.kind === 'teaching' || overlay.kind === 'rescue' || overlay.kind === 'unlocks' || !unlocksRevealed) {
       return true;
     }
-    if (screen.kind === 'camp' || screen.kind === 'guide' || screen.kind === 'results') {
+    if (
+      screen.kind === 'camp' ||
+      screen.kind === 'guide' ||
+      (screen.kind === 'results' && isMapAndCampUnlocked(save))
+    ) {
       setScreen({ kind: 'map' });
       return true;
     }
@@ -527,15 +539,21 @@ const AdventureMode: React.FC<Props> = ({
     }, () => {
       const epoch = navEpochRef.current;
       if (result.unlocks.length > 0) {
-        // Let the stars and breakdown land, then hold ~1.5s so players see their results before rewards open
+        // Let the stars and breakdown land, then hold ~1.5s so players see their results before rewards open.
+        // If the player begins inspecting Damage Breakdown (`onUserInspecting`), this timer is cancelled so we never yank them away!
+        const pending = { unlocks: result.unlocks, pendingEnding: triggerEnding };
+        setPendingResultUnlocks(pending);
         setUnlocksRevealed(false);
-        timers.current.push(
-          setTimeout(() => {
-            if (navEpochRef.current !== epoch) return;
-            setOverlay({ kind: 'unlocks', unlocks: result.unlocks, pendingEnding: triggerEnding });
-          }, starsLandedMs(stars) + 1450)
-        );
+        const t = setTimeout(() => {
+          unlockRevealTimerRef.current = null;
+          if (navEpochRef.current !== epoch) return;
+          setPendingResultUnlocks(null);
+          setOverlay({ kind: 'unlocks', unlocks: pending.unlocks, pendingEnding: pending.pendingEnding });
+        }, starsLandedMs(stars) + 1450);
+        unlockRevealTimerRef.current = t;
+        timers.current.push(t);
       } else {
+        setPendingResultUnlocks(null);
         setUnlocksRevealed(true);
         if (triggerEnding) {
           timers.current.push(
@@ -548,6 +566,28 @@ const AdventureMode: React.FC<Props> = ({
       }
     });
   }, [setScreen]);
+
+  /** Cancel auto-opening UnlockReveal when the player interacts with Damage Breakdown / recap. */
+  const handleResultsUserInspecting = useCallback(() => {
+    if (unlockRevealTimerRef.current !== null) {
+      clearTimeout(unlockRevealTimerRef.current);
+      unlockRevealTimerRef.current = null;
+    }
+    setUnlocksRevealed(true);
+  }, []);
+
+  /** Manually open deferred UnlockReveal when the player taps the non-intrusive Claim Rewards pill. */
+  const handleOpenPendingUnlocks = useCallback(() => {
+    if (unlockRevealTimerRef.current !== null) {
+      clearTimeout(unlockRevealTimerRef.current);
+      unlockRevealTimerRef.current = null;
+    }
+    if (!pendingResultUnlocks) return;
+    const pending = pendingResultUnlocks;
+    setPendingResultUnlocks(null);
+    setUnlocksRevealed(false);
+    setOverlay({ kind: 'unlocks', unlocks: pending.unlocks, pendingEnding: pending.pendingEnding });
+  }, [pendingResultUnlocks]);
 
   const handleFinish = (level: LevelDef, run: RunState, tape: FightTape) => {
     const before = saveRef.current;
@@ -752,8 +792,14 @@ const AdventureMode: React.FC<Props> = ({
       if (canNext && nxt) {
         commitAdventureFight('results_next');
         const key = readyKeyAfter(lvl.id);
+        const justUnlockedMapAndWorkshop =
+          lvl.id === '1-3' &&
+          screen.result.unlocks.some(u => u.kind === 'feature' && (u.feature === 'workshop' || u.feature === 'coins'));
         if (key) {
           setScreen({ kind: 'map', highlight: lvl.id }, () => setWalkingKeyId(key.id));
+        } else if (justUnlockedMapAndWorkshop) {
+          // Right after beating 1-3, bring the player onto the newly unlocked Adventure Map for the Map -> Camp -> Workshop walkthrough
+          setScreen({ kind: 'map', highlight: nxt.id });
         } else {
           const nextIsNew = !save.seenMechanics.includes(nxt.introduces);
           if (!nextIsNew && !nxt.isBoss && !hasUnspentStars(save)) {
@@ -775,6 +821,7 @@ const AdventureMode: React.FC<Props> = ({
     },
     onCancel: () => {
       if (screen.kind !== 'results') return;
+      if (!isMapAndCampUnlocked(save)) return;
       const lvl = getLevel(screen.levelId);
       const nxt = nextLevelAfter(lvl);
       commitAdventureFight('results_map');
@@ -888,6 +935,7 @@ const AdventureMode: React.FC<Props> = ({
   } else if (screen.kind === 'results') {
     const level = getLevel(screen.levelId);
     const next = nextLevelAfter(level);
+    const mapAndCampOpen = isMapAndCampUnlocked(save);
     body = (
       <LevelResults
         level={level}
@@ -898,12 +946,20 @@ const AdventureMode: React.FC<Props> = ({
         startSave={screen.startSave}
         bestDpm={screen.bestDpm}
         unlocksRevealed={unlocksRevealed}
+        mapUnlocked={mapAndCampOpen}
+        campUnlocked={mapAndCampOpen}
+        onUserInspecting={handleResultsUserInspecting}
+        pendingUnlocksCount={pendingResultUnlocks?.unlocks.length ?? 0}
+        onOpenUnlocks={pendingResultUnlocks ? handleOpenPendingUnlocks : undefined}
         nextLevel={next}
         nextUnlocked={!!next && isLevelUnlocked(save, next)}
         funRating={screen.funRating}
         funTags={screen.funTags}
         onRateFun={handleResultsRateFun}
-        onReplayOpened={() => markReplayOpened(screen.fightId)}
+        onReplayOpened={() => {
+          handleResultsUserInspecting();
+          markReplayOpened(screen.fightId);
+        }}
         socialResult={screen.socialResult ?? null}
         socialServerBaseUrl={socialServerBaseUrl}
         onOpenLeaderboard={() =>
@@ -931,8 +987,14 @@ const AdventureMode: React.FC<Props> = ({
         onNext={() => {
           commitAdventureFight('results_next');
           const key = readyKeyAfter(level.id);
+          const justUnlockedMapAndWorkshop =
+            level.id === '1-3' &&
+            screen.result.unlocks.some(u => u.kind === 'feature' && (u.feature === 'workshop' || u.feature === 'coins'));
           if (key) {
             setScreen({ kind: 'map', highlight: level.id }, () => setWalkingKeyId(key.id));
+          } else if (justUnlockedMapAndWorkshop) {
+            // Right after beating 1-3, take the player onto the newly unlocked Adventure Map for the Map -> Camp -> Workshop tour
+            setScreen({ kind: 'map', highlight: next?.id ?? level.id });
           } else if (next) {
             // Keep LevelPreview for NEW mechanics, bosses, or unspent loadout/stars; fast-launch already-seen repeat levels!
             const nextIsNew = !save.seenMechanics.includes(next.introduces);

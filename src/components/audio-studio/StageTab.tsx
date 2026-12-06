@@ -32,7 +32,7 @@ const ALERT_META: readonly { key: BoardAlertKey; label: string; desc: string }[]
 const pct = (v: number): string => `${Math.round(v * 100)}%`;
 
 const PHASE_LABELS: Record<BattlePhase, string> = {
-  overworld: 'OVERWORLD · Beat 1',
+  overworld: 'OVERWORLD · Beats 2&4',
   intro: 'INTRO · Beats 1&3',
   battle: 'BATTLE · 4-on-Floor',
 };
@@ -158,7 +158,7 @@ export const StageTab: React.FC<StageTabProps> = ({
         <View style={st.wrap}>
           <StudioChip
             testID="scenario-overworld-calm"
-            label="Overworld Calm (Beat 1)"
+            label="Overworld Calm (Beats 2 & 4)"
             accent="teal"
             onPress={() =>
               applyScenario({
@@ -305,7 +305,7 @@ export const StageTab: React.FC<StageTabProps> = ({
         <View style={st.wrap}>
           <StudioChip
             testID="stage-phase-overworld"
-            label="Overworld (Beat 1)"
+            label="Overworld (2 & 4)"
             small
             accent="teal"
             active={effectivePhase === 'overworld'}

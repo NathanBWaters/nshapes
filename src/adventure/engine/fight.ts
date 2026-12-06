@@ -41,7 +41,7 @@ import { BASE_RULES, DECK_RULES, TRICK_RULES } from '../data/rules';
 import { PASSIVE_TUNING } from '../data/passives';
 import { understudyRightCopies } from '../data/armory';
 import { createRng, type Rng } from './rng';
-import { allSets, countDifferentAttributes, hasAnySet, isRainbow, isSelectable } from './sets';
+import { allSets, countDifferentAttributes, hasAnySet, isAllUniqueMatch, isSelectable } from './sets';
 import { buildDeck, deckCopies, mergeRefillBias, MIN_BOARD, sculptRefillCards, variedDeal } from './dealer';
 import { growthModifiers } from '../data/weaponGrowth';
 import {
@@ -158,6 +158,12 @@ export type EvoHookEvent =
 export interface SetContext {
   diffCount: number;
   rainbow: boolean;
+  /** True when every active (non-simplified) trait is all-different (All Unique Match) */
+  allUnique?: boolean;
+  /** True when all three cards have different shapes (Geo Match) */
+  geoMatch?: boolean;
+  /** True when `'number'` is active and all three cards have different numbers (Ascending Match) */
+  ascendingMatch?: boolean;
   /** Fight-clock time since the previous Set (or the fight start) */
   sinceLastMs: number;
   /** Real elapsed time since the previous Set (advances even while Deep Freeze is active) */
@@ -1248,7 +1254,7 @@ const dress = (d: Draft, base: Card, opts?: DrawOptions): Card => {
       card = { ...card, shape: 'squiggle' };
     }
   }
-  if (d.features.has('coins') && d._rng.next() < BASE_RULES.coinCardChance) card.bonusMoney = BASE_RULES.coinCardValue;
+  if (d.features.has('coins') && d.features.has('gear') && d._rng.next() < BASE_RULES.coinCardChance) card.bonusMoney = BASE_RULES.coinCardValue;
   if (d.features.has('power') && d._rng.next() < BASE_RULES.powerCardChance) {
     const pwr = powerCardBonusFor(d);
     card.bonusPoints = pwr;
@@ -1411,7 +1417,7 @@ const cardsMatchCounter = (
     case 'shape':
       return set.every(c => c.isWild || c.shape === req.shape);
     case 'all_different':
-      return isRainbow(set, attrs as AttributeName[]);
+      return isAllUniqueMatch(set, attrs as AttributeName[]);
     case 'exact_same': {
       const diff = countDifferentAttributes(set, attrs as AttributeName[]);
       return attrs.length - diff === req.count;

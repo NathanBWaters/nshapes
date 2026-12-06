@@ -61,17 +61,27 @@ const SpireBeltBar: React.FC<Props> = ({
   if (held.length === 0) return null;
 
   const understudyIdx = run.weapons.indexOf('understudy');
+  const hasUnderstudy = understudyIdx >= 0;
+  const showReorder = Boolean(onReorder) && hasUnderstudy && held.length > 1;
   const understudyTarget = understudyIdx > 0 ? held[understudyIdx - 1] : null;
   const inspected = held.find(w => w.id === inspectId) ?? null;
   const canSellAny = Boolean(onSell) && held.length > 1;
   const isFull = held.length >= MAX_SUMMIT_WEAPONS;
+  const displayTitle = hasUnderstudy
+    ? title
+    : title
+        .replace(/\s*OR\s*REORDER/gi, '')
+        .replace(/REORDER\s*OR\s*/gi, '')
+        .replace(/\s*&\s*REORDER/gi, '')
+        .replace(/\s*·\s*REORDER/gi, '')
+        .trim() || 'MY BELT';
 
   return (
     <View style={[st.card, compact && st.cardCompact]} testID={testIDPrefix}>
       <View style={st.headRow}>
         <View style={st.titleRow}>
           <Text style={st.secTitle}>
-            {`${title} (${held.length}/${MAX_SUMMIT_WEAPONS})`}
+            {`${displayTitle} (${held.length}/${MAX_SUMMIT_WEAPONS})`}
           </Text>
           {isFull && (
             <View style={st.fullPill} testID={`${testIDPrefix}-full-badge`}>
@@ -79,12 +89,12 @@ const SpireBeltBar: React.FC<Props> = ({
             </View>
           )}
         </View>
-        {onReorder && held.length > 1 && (
+        {showReorder && (
           <Text style={st.orderHint}>Order matters for Understudy</Text>
         )}
       </View>
 
-      {understudyIdx >= 0 && (
+      {hasUnderstudy && (
         <View style={st.understudyBanner} testID={`${testIDPrefix}-understudy-note`}>
           <Text style={st.understudyText}>
             {understudyTarget
@@ -103,7 +113,7 @@ const SpireBeltBar: React.FC<Props> = ({
           return (
             <SpireStatPop key={`${w.id}-${i}`} value={`${w.id}-${i}`}>
               <View style={[st.row, isInspected && st.rowFocused, isCopiedTarget && st.rowCopiedTarget]}>
-                <Text style={st.slotNum}>{i + 1}</Text>
+                {showReorder && <Text style={st.slotNum}>{i + 1}</Text>}
                 <View style={st.chipWrap}>
                   <WeaponChip
                     testID={`${testIDPrefix}-weapon-${w.id}`}
@@ -123,7 +133,7 @@ const SpireBeltBar: React.FC<Props> = ({
                   </View>
                 )}
 
-                {onReorder && held.length > 1 && (
+                {showReorder && onReorder && (
                   <View style={st.moveGroup}>
                     <SpireTactilePressable
                       testID={`${testIDPrefix}-left-${i}`}

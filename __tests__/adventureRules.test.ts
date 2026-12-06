@@ -3,7 +3,7 @@
  * and unified add-then-multiply combat math.
  */
 import { baseCardReward, computeStars, createRun, isSacrificeUnlocked, runReducer, SACRIFICE_BASE_DAMAGE, SACRIFICE_COOLDOWN_MS } from '@/adventure/engine/run';
-import { countDifferentAttributes, hasAnySet, isRainbow } from '@/adventure/engine/sets';
+import { countDifferentAttributes, hasAnySet, isAllUniqueMatch, isRainbow } from '@/adventure/engine/sets';
 import {
   MAX_CHAIN_OCCURRENCES,
   MAX_FIRINGS_PER_ACTION,
@@ -714,17 +714,21 @@ describe('core engine bug fixes', () => {
     expect(hpBefore - after.foeHp).toBeGreaterThanOrEqual(4 + 9);
   });
 
-  it('Clarity Lens preserves Rainbow detection on non-simplified traits and rolls doubleClarityChance on extension', () => {
+  it('Clarity Lens preserves All Unique detection on non-simplified traits, Rainbow checks colors, and rolls doubleClarityChance on extension', () => {
     const c1: Card = { id: 'a', shape: 'oval', color: 'red', number: 1, shading: 'solid', selected: false };
     const c2: Card = { id: 'b', shape: 'diamond', color: 'green', number: 1, shading: 'solid', selected: false };
     const c3: Card = { id: 'c', shape: 'squiggle', color: 'purple', number: 1, shading: 'solid', selected: false };
-    expect(isRainbow([c1, c2, c3], ['shape', 'color', 'number'])).toBe(false);
-    expect(isRainbow([c1, c2, c3], ['shape', 'color', 'number'], ['number'])).toBe(true);
+    // Rainbow Match = all different colors (even when number is the same)
+    expect(isRainbow([c1, c2, c3], ['shape', 'color', 'number'])).toBe(true);
+    // All Unique Match = all active (non-simplified) traits different
+    expect(isAllUniqueMatch([c1, c2, c3], ['shape', 'color', 'number'])).toBe(false);
+    expect(isAllUniqueMatch([c1, c2, c3], ['shape', 'color', 'number'], ['number'])).toBe(true);
 
     const w1: Card = { ...c1, id: 'w1', isWild: true };
     const w2: Card = { ...c2, id: 'w2', isWild: true };
     expect(countDifferentAttributes([w1, w2, c3], ['shape', 'color', 'number'])).toBe(3);
     expect(isRainbow([w1, w2, c3], ['shape', 'color', 'number'])).toBe(true);
+    expect(isAllUniqueMatch([w1, w2, c3], ['shape', 'color', 'number'])).toBe(true);
 
     let s = withWeapons(
       base(),

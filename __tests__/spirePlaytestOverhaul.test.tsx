@@ -188,7 +188,7 @@ describe('Playtest Overhaul — All 12 Fixes & Feature Upgrades', () => {
       skillClaimed: false,
       evolutionOptions: [evoA.id, evoB.id, evoC.id],
       evolutionClaimed: false,
-      isActBoss: true, // Act 1 Boss!
+      isActBoss: false, // Elite victory drafts weapon + skill + evolution!
     };
 
     const onReroll = jest.fn(() => {
@@ -320,7 +320,12 @@ describe('Playtest Overhaul — All 12 Fixes & Feature Upgrades', () => {
   });
 
   it('6. requires 2-tap Sell confirmation in SpireBeltBar and lets Cancel abort safely', () => {
-    const run = createSpireRun('Orange Tabby', 0, 5050);
+    const starter = createSpireRun('Orange Tabby', 0, 5050);
+    const run = {
+      ...starter,
+      weapons: [...starter.weapons, 'war-drum'],
+      weaponLevels: { ...starter.weaponLevels, 'war-drum': 2 },
+    };
     const firstId = run.weapons[0];
     const onSell = jest.fn();
     const beltView = render(
@@ -431,7 +436,7 @@ describe('Playtest Overhaul — All 12 Fixes & Feature Upgrades', () => {
     expect(collectText(resView.getByTestId('results-time-left'))).toContain('35s left');
 
     // Star breakdown timeLeft explanation
-    const timeLevel = { ...level, challenge: { kind: 'timeLeft' as const, n: 20 } };
+    const timeLevel = { ...level, starRule: undefined, challenge: { kind: 'timeLeft' as const, n: 20 } };
     expect(explainStarBreakdown(timeLevel, { ...winRun, level: timeLevel }, 3)[2].reason).toContain('35s left');
 
     // Adventure DefeatOverlay & DefeatFreezeOverlay
@@ -575,13 +580,13 @@ describe('Playtest Overhaul — All 12 Fixes & Feature Upgrades', () => {
     }
   });
 
-  it('10. suppresses weapon, passive, and evolution upgrade drafts after winning Act 3 Boss', () => {
+  it('10. suppresses weapon, passive, and evolution upgrade drafts after winning the Final Summit Boss', () => {
     const base = createSpireRun('Orange Tabby', 0, 8888);
     const bossNode = base.map.nodes.find(n => n.kind === 'boss')!;
-    const act3BossRun = {
+    const finalBossRun = {
       ...base,
-      act: 3,
-      floor: 21,
+      act: 1,
+      floor: 9,
       endless: false,
       phase: 'fight' as const,
       currentNodeId: bossNode.id,
@@ -594,7 +599,7 @@ describe('Playtest Overhaul — All 12 Fixes & Feature Upgrades', () => {
       foeHp: 0,
       timeLeft: 15,
     };
-    const resolved = completeSpireBattle(act3BossRun, fightWin);
+    const resolved = completeSpireBattle(finalBossRun, fightWin);
     expect(resolved.phase).toBe('reward');
     expect(resolved.reward!.isActBoss).toBe(true);
     expect(resolved.reward!.weaponOptions).toEqual([]);

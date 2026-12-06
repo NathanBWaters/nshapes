@@ -17,11 +17,13 @@ import {
   applyFightMult,
   areaIndices,
   bumpSynergy,
+  dealDamage,
   destroyCards,
   emit,
   empowerBoard,
   empowerSlotsByIndices,
   enqueue,
+  foeMultiplier,
   GRID_COLS,
   growBoard,
   hasPassive,
@@ -81,6 +83,24 @@ export const restingPassiveState = (): PassiveState => ({
 // ─── Late-Term Scaling Passive Helpers (42 Stances, 1 Active at a Time) ──────
 
 const hasScaling = (d: Draft, id: ScalingPassiveId): boolean => d.scalingPassive === id;
+
+/** True when the fighter has equipped their additive 1-Max-HP Glass Cannon keystone node. */
+export const hasOneHpLock = (d: Draft): boolean =>
+  (mods(d).passiveTuning?.['glass.lockOneHp'] ?? 0) > 0;
+
+const hasGlassKeystone = (d: Draft, key: string): boolean =>
+  (mods(d).passiveTuning?.[key] ?? 0) > 0;
+
+/** Strictly locks `maxHearts` and `hearts` to at most 1 whenever a 1-Max-HP keystone is active. */
+export const enforceOneHpLock = (d: Draft): void => {
+  if (!hasOneHpLock(d)) return;
+  if (d.maxHearts !== null && d.maxHearts > 1) {
+    d.maxHearts = 1;
+  }
+  if (d.hearts !== null && d.hearts > 1) {
+    d.hearts = 1;
+  }
+};
 
 const spTune = (id: ScalingPassiveId, key: string, fallback: number): number =>
   getScalingPassive(id)?.tuning?.[key] ?? fallback;
@@ -186,6 +206,7 @@ const triggerAshPhoenix = (d: Draft) => {
 
 /** Fresh state for the start of a fight (call once the run's sources are known). */
 export const initPassives = (d: Draft) => {
+  enforceOneHpLock(d);
   const has = (id: PassiveId) => hasPassive(d, id);
   d.passive = {
     ...restingPassiveState(),
@@ -194,6 +215,7 @@ export const initPassives = (d: Draft) => {
     scoopIn: has('big_scoop') ? Math.max(1, tuning(d, 'scoop.every')) : 0,
     stampReady: has('counterfeit_stamp'),
     viperCoilMult: 1,
+    hareFermataShield: has('four_four_pocket') && tuning(d, 'beat.waveStartFermata') > 0,
     scalingStacks: 0,
     scalingMult: 1,
     scalingAux: hasScaling(d, 'panda_seismic_weight') ? (d.maxHearts ?? 0) : 0,
@@ -205,6 +227,7 @@ export const initPassives = (d: Draft) => {
     d.maxHearts = Math.max(2, d.maxHearts - 1);
     if (d.hearts !== null) d.hearts = Math.min(d.hearts, d.maxHearts);
   }
+  enforceOneHpLock(d);
   // Wave-expiring Overshields (Panda Thick Hide per-wave Shield + Tabby Wave-1 Shield)
   // Panda Stance II (`panda_seismic_weight`): No Wave-1 Thick Hide Shield (activates from Wave 2+)
   const thickHideWave1 = has('thick_hide') && !hasScaling(d, 'panda_seismic_weight')
@@ -235,6 +258,7 @@ export const initPassives = (d: Draft) => {
 
 /** Called right after the opening board or wave board is dealt & foe start has run. */
 export const onBoardReadyPassives = (d: Draft) => {
+  enforceOneHpLock(d);
   if (hasPassive(d, 'living_monument') && tuning(d, 'cairn.waveStartCenter') > 0) {
     petrifyCenterCard(d);
   }
@@ -256,6 +280,7 @@ export const onBoardReadyPassives = (d: Draft) => {
 
 /** Cleanly restore any wave-scoped passive timers/traits on NEXT_WAVE. */
 export const onWaveStartPassives = (d: Draft) => {
+  enforceOneHpLock(d);
   d.waveShields = hasPassive(d, 'thick_hide') ? Math.max(0, tuning(d, 'thickHide.perWave')) : 0;
   if (hasScaling(d, 'viper_hydra_shedding')) {
     d.passive.scalingAux = 0;
@@ -287,6 +312,9 @@ export const onWaveStartPassives = (d: Draft) => {
     d.passive.hareBeatElapsedMs = 0;
     d.passive.hareHarmony = 0;
     d.passive.harePeakToggle = false;
+    if (tuning(d, 'beat.waveStartFermata') > 0) {
+      d.passive.hareFermataShield = true;
+    }
   }
   // Strip any lingering timed Embers, temporary Ash/Rubble Duds, and Veiled shells across wave transitions
   if (
@@ -386,10 +414,11 @@ export const decayCombo = (d: Draft) => {
   }
 };
 
-/** Hot Streak: returns the flat base bonus (+10/+16) AND multiplier (×1.35+) for this manual Set, and disarms it. */
+/** Hot Streak: returns the flat base bonus (+10/+16) AND multiplier (×1.35+) for this manual match, and disarms it. */
 export const consumeHotStreak = (d: Draft): { mult: number; flat: number } => {
   if (!d.passive.hotStreak) return { mult: 1, flat: 0 };
   d.passive.hotStreak = false;
+  d.ruleState.__glassHotStreakMatch = { matchCount: d.matches };
   let mult = Math.max(1, tuning(d, 'hotStreak.multiplier') || 1.35);
   if (hasScaling(d, 'fox_afterburner')) {
     const stacks = d.passive.scalingStacks ?? 0;
@@ -452,7 +481,7 @@ export const passiveSetDamageBreakdown = (d: Draft, sinceLastMs: number): { bonu
     const add = steps * perStep;
     if (add !== 0) {
       bonus += add;
-      items.push({ label: 'Combo', amount: add, note: `${steps}-Set speed streak`, scalingTier: 'base' });
+      items.push({ label: 'Combo', amount: add, note: `${steps}-match speed streak`, scalingTier: 'base' });
     }
   } else if ((d.bonusCombo ?? 0) > 0) {
     const steps = Math.min(d.bonusCombo!, tuning(d, 'combo.max'));
@@ -479,7 +508,7 @@ export const passiveSetDamageBreakdown = (d: Draft, sinceLastMs: number): { bonu
     emit(d, 'patience', p);
     bonus += p;
     if (p !== 0) {
-      items.push({ label: 'Patience', amount: p, note: 'slow careful Set bonus', scalingTier: 'base' });
+      items.push({ label: 'Patience', amount: p, note: 'slow careful match bonus', scalingTier: 'base' });
     }
   }
   return { bonus, items };
@@ -765,6 +794,7 @@ export const revealAllShells = (d: Draft, ms: number, bonusPower = 0): boolean =
 
 /** Mimic Octopus: spawn 1 previewing Shell on newly refilled slots after a manual Set (up to shellMax). */
 export const onRefillPassives = (d: Draft, refilledSlots: readonly number[], scope?: string) => {
+  enforceOneHpLock(d);
   if (hasPassive(d, 'three_shell_finale') && (scope === 'matched_slots' || scope === 'general')) {
     // Mimic Octopus Stance II (`octopus_ink_mirror`): accumulated +5% Holo chance on newly refilled cards
     if (hasScaling(d, 'octopus_ink_mirror') && (d.passive.scalingAux ?? 0) > 0) {
@@ -997,6 +1027,7 @@ export interface PassiveSetEvalResult {
  * a `postRun` callback to execute board/event mutations AFTER the Set hit lands.
  */
 export const evaluateNewPassivesOnSet = (d: Draft, inp: PassiveSetEvalInput): PassiveSetEvalResult => {
+  enforceOneHpLock(d);
   let flat = 0;
   let mult = 1;
   let holoMultExtra = 0;
@@ -1004,6 +1035,11 @@ export const evaluateNewPassivesOnSet = (d: Draft, inp: PassiveSetEvalInput): Pa
   const flatItems: FightLogMathItem[] = [];
   const multItems: FightLogMathItem[] = [];
   const postTasks: (() => void)[] = [];
+  let cairnShatteredThisMatch = 0;
+  let viperCoilUsedThisMatch = 1;
+  let viperStepThisMatch = 0;
+  let hareOnBeatThisMatch = false;
+  const grudgeBeforeMatch = d.passive.grudge;
 
   const matchedIds = new Set(inp.matched.map(c => c.id));
   const addFlat = (
@@ -1072,7 +1108,7 @@ export const evaluateNewPassivesOnSet = (d: Draft, inp: PassiveSetEvalInput): Pa
       addMult(
         'Catnip Detonator',
         spTune('tabby_demolition_fervor', 'taxMult', 0.85),
-        'after a quiet Set (0 extra cards destroyed)',
+        'after a quiet match (0 extra cards destroyed)',
         'scaling_passive:tabby_demolition_fervor',
         'base'
       );
@@ -1158,7 +1194,7 @@ export const evaluateNewPassivesOnSet = (d: Draft, inp: PassiveSetEvalInput): Pa
       addMult(
         'Shattered Zen',
         spTune('panda_zen_counterweight', 'taxMult', 0.85),
-        '0 Grudge on manual Set',
+        '0 Grudge on manual match',
         'scaling_passive:panda_zen_counterweight',
         'base'
       );
@@ -1171,7 +1207,7 @@ export const evaluateNewPassivesOnSet = (d: Draft, inp: PassiveSetEvalInput): Pa
       addMult(
         'Glacial Epoch',
         spTune('penguin_glacial_epoch', 'taxMult', 0.8),
-        'fast non-Rainbow Set',
+        'fast non-Rainbow match',
         'scaling_passive:penguin_glacial_epoch',
         'base'
       );
@@ -1184,7 +1220,7 @@ export const evaluateNewPassivesOnSet = (d: Draft, inp: PassiveSetEvalInput): Pa
       addMult(
         'Aurora Refraction',
         spTune('penguin_aurora_refraction', 'taxMult', 0.85),
-        '0 Holo cards in Set',
+        '0 Holo cards in match',
         'scaling_passive:penguin_aurora_refraction',
         'base'
       );
@@ -1237,7 +1273,7 @@ export const evaluateNewPassivesOnSet = (d: Draft, inp: PassiveSetEvalInput): Pa
       addMult(
         'Golden Retriever',
         spTune('corgi_golden_retriever', 'taxMult', 0.8),
-        'plain Set pauses Zoomies',
+        'plain match pauses Zoomies',
         'scaling_passive:corgi_golden_retriever',
         'base'
       );
@@ -1270,7 +1306,7 @@ export const evaluateNewPassivesOnSet = (d: Draft, inp: PassiveSetEvalInput): Pa
     addMult(
       'Oracle Surge',
       spTune('axolotl_prophetic_tide', 'taxMult', 0.8),
-      'unhinted Set at 2+ Hints',
+      'unhinted match at 2+ Hints',
       'scaling_passive:axolotl_prophetic_tide',
       'base'
     );
@@ -1325,6 +1361,7 @@ export const evaluateNewPassivesOnSet = (d: Draft, inp: PassiveSetEvalInput): Pa
       }
 
       // Fold full stored bounty BEFORE multipliers and mark paid so generic Piñata loop doesn't double-pay
+      cairnShatteredThisMatch = shattered.length;
       let totalBounty = 0;
       for (const c of shattered) totalBounty += c.bounty ?? 0;
       if (totalBounty > 0) {
@@ -1415,7 +1452,7 @@ export const evaluateNewPassivesOnSet = (d: Draft, inp: PassiveSetEvalInput): Pa
     } else if (!inp.auto) {
       // Unanchored manual Set (0 Cairns in Set): ×0.80 (or ×0.70 with Heirloom) tax + petrify center-most matched card if under cap
       const unanchored = Math.min(1, Math.max(0.5, tuning(d, 'cairn.unanchoredMult') || 0.8));
-      addMult('Unanchored', unanchored, 'no Cairn in Set');
+      addMult('Unanchored', unanchored, 'no Cairn in match');
 
       const liveCairnCount = preExistingOtherCairnIds.length;
       if (liveCairnCount < maxCount && inp.slots.length > 0) {
@@ -1641,7 +1678,7 @@ export const evaluateNewPassivesOnSet = (d: Draft, inp: PassiveSetEvalInput): Pa
       addMult(
         'Chromatic Echo',
         spTune('frog_spectrum_cascade', 'sameNumTaxMult', 0.75),
-        'Same-Number Set cannot climb',
+        'Same-Number match cannot climb',
         'scaling_passive:frog_spectrum_cascade',
         'base'
       );
@@ -1805,7 +1842,7 @@ export const evaluateNewPassivesOnSet = (d: Draft, inp: PassiveSetEvalInput): Pa
         );
         contraMult = Math.round((contraMult + extra) * 100) / 100;
       }
-      addFlat('Contraband Set', contraFlat, '1-trait near-miss forged!');
+      addFlat('Contraband Match', contraFlat, '1-feature near-miss forged!');
       addMult('Counterfeit Stamp', contraMult, 'Contraband heist');
       postTasks.push(() => {
         if (hasScaling(d, 'raccoon_compound_interest')) {
@@ -1836,8 +1873,8 @@ export const evaluateNewPassivesOnSet = (d: Draft, inp: PassiveSetEvalInput): Pa
       if (syndicate) {
         honestMult = Math.min(honestMult, spTune('raccoon_black_market_syndicate', 'honestTaxMult', 0.75));
       }
-      if (honestTax !== 0) addFlat('Honest Tax', honestTax, 'legal Set toll');
-      addMult('Honest Tax', honestMult, 'legal Set tax');
+      if (honestTax !== 0) addFlat('Honest Tax', honestTax, 'legal match toll');
+      addMult('Honest Tax', honestMult, 'legal match tax');
       postTasks.push(() => {
         if (hasScaling(d, 'raccoon_compound_interest')) {
           const tax = spTune('raccoon_compound_interest', 'fenceTax', 2);
@@ -2013,7 +2050,7 @@ export const evaluateNewPassivesOnSet = (d: Draft, inp: PassiveSetEvalInput): Pa
         addMult(
           'Arc Capacitor',
           spTune('jellyfish_voltaic_conduit', 'calmNonBoltTax', 0.85),
-          'calm non-Bolt Set',
+          'calm non-Bolt match',
           'scaling_passive:jellyfish_voltaic_conduit',
           'base'
         );
@@ -2129,6 +2166,8 @@ export const evaluateNewPassivesOnSet = (d: Draft, inp: PassiveSetEvalInput): Pa
           d._setCtx.viperCoilUsed = coilUsed;
           d._setCtx.viperStep = 1;
         }
+        viperCoilUsedThisMatch = coilUsed;
+        viperStepThisMatch = 1;
         if (coilUsed > 1.005) {
           addMult('Coiled Ambush', coilUsed, 'patience coil strike');
         }
@@ -2146,6 +2185,7 @@ export const evaluateNewPassivesOnSet = (d: Draft, inp: PassiveSetEvalInput): Pa
           m2 = spTune('viper_hydra_shedding', 'fang2TaxMult', 0.85);
         }
         if (d._setCtx) d._setCtx.viperStep = 2;
+        viperStepThisMatch = 2;
         addMult(
           hydraNoEcho ? 'Shedding Skin' : 'Twin Fang',
           m2,
@@ -2162,6 +2202,7 @@ export const evaluateNewPassivesOnSet = (d: Draft, inp: PassiveSetEvalInput): Pa
       } else if (step === 2) {
         const m3 = Math.max(1.5, tuning(d, 'viper.thirdStrikeMult') || 2.0);
         if (d._setCtx) d._setCtx.viperStep = 3;
+        viperStepThisMatch = 3;
         addMult('Triple Deathstrike', m3, '3rd strike inside 3s chain!');
         if (d.movesLeft !== null) {
           const used = d.ruleState.__viperMoveRefunds?.waveFirings ?? 0;
@@ -2190,6 +2231,7 @@ export const evaluateNewPassivesOnSet = (d: Draft, inp: PassiveSetEvalInput): Pa
       } else {
         const m4 = Math.max(2.0, tuning(d, 'viper.fourthStrikeMult') || 2.5);
         if (d._setCtx) d._setCtx.viperStep = 4;
+        viperStepThisMatch = 4;
         addMult('Apex 4th Fang', m4, '4th strike inside 3s chain!');
         d.passive.viperFlurryStep = 0;
         d.passive.viperChainMsLeft = 0;
@@ -2222,6 +2264,7 @@ export const evaluateNewPassivesOnSet = (d: Draft, inp: PassiveSetEvalInput): Pa
     const isOnBeat = isWaveOpener || isParryOnBeat || isHalfBeat || isMainPocket;
 
     if (isOnBeat) {
+      hareOnBeatThisMatch = true;
       const maxStacks = hareMaxHarmonyOf(d);
       d.passive.hareHarmony = Math.min(maxStacks, d.passive.hareHarmony + (isHalfBeat ? 2 : 1));
       const stacks = d.passive.hareHarmony;
@@ -2301,6 +2344,206 @@ export const evaluateNewPassivesOnSet = (d: Draft, inp: PassiveSetEvalInput): Pa
     }
   }
 
+  // ── 9. Additive 1-Max-HP Glass Cannon Keystones (1 per fighter, all 14) ──
+  if (hasOneHpLock(d)) {
+    enforceOneHpLock(d);
+
+    // 1. Orange Tabby — Razor's Edge (`tabby-glass-1`): ×1.75 match damage; heals hit +12 & stack ×1.15 all fight
+    if (hasGlassKeystone(d, 'glass.tabby')) {
+      addMult("Razor's Edge", 1.75, '1-Max-HP Glass Cannon', 'node:tabby-glass-1', 'base');
+    }
+
+    // 2. Sly Fox — Glass Afterburner (`fox-glass-1`): Combo 2+ hits ×1.8; Hot Streak hits ×2.4
+    if (hasGlassKeystone(d, 'glass.fox')) {
+      const hotStreakThisMatch = !inp.auto && d.ruleState.__glassHotStreakMatch?.matchCount === d.matches;
+      if (hotStreakThisMatch) {
+        addMult('Glass Afterburner', 2.4, '1-HP Hot Streak!', 'node:fox-glass-1', 'scaling');
+      } else if (d.combo >= 2) {
+        addMult('Glass Afterburner', 1.8, '1-HP Combo 2+', 'node:fox-glass-1', 'base');
+      }
+    }
+
+    // 3. Panda — Paper Fortress (`panda-glass-1`): +45% match damage per Shield held & ×2 Grudge release
+    if (hasGlassKeystone(d, 'glass.panda')) {
+      const shieldsHeld = totalShields(d);
+      if (shieldsHeld > 0) {
+        addMult(
+          'Paper Fortress',
+          Math.round((1 + shieldsHeld * 0.45) * 100) / 100,
+          `${shieldsHeld} Shield${shieldsHeld === 1 ? '' : 's'} × +45%`,
+          'node:panda-glass-1',
+          'scaling'
+        );
+      }
+      if (grudgeBeforeMatch > 0) {
+        addMult('Paper Fortress', 2.0, '1-HP Grudge burst!', 'node:panda-glass-1', 'scaling');
+      }
+    }
+
+    // 4. Emperor Penguin — Brittle Ice (`penguin-glass-1`): Patience matches hit ×2; Rainbow Patience hits ×2.5
+    if (hasGlassKeystone(d, 'glass.penguin') && !inp.auto) {
+      const sinceReal = d._setCtx?.sinceLastRealMs ?? (d.realElapsedMs - d.lastMatchRealMs);
+      if (sinceReal >= patientWindowMs(d)) {
+        addMult(
+          'Brittle Ice',
+          inp.rainbow ? 2.5 : 2.0,
+          inp.rainbow ? '1-HP Rainbow Patience!' : '1-HP Patience snipe!',
+          'node:penguin-glass-1',
+          'scaling'
+        );
+      }
+    }
+
+    // 5. Corgi — Glass Fetch (`corgi-glass-1`): ×1.5 per Power, Gold, or Holo card in match
+    if (hasGlassKeystone(d, 'glass.corgi')) {
+      const bonusCards = inp.matched.filter(
+        c => (c.bonusPoints ?? 0) > 0 || (c.bonusMoney ?? 0) > 0 || Boolean(c.holo)
+      ).length;
+      if (bonusCards > 0) {
+        const factor = Math.round(Math.pow(1.5, bonusCards) * 1000) / 1000;
+        addMult(
+          'Glass Fetch',
+          factor,
+          `${bonusCards} bonus card${bonusCards === 1 ? '' : 's'} (×1.5 each)`,
+          'node:corgi-glass-1',
+          'scaling'
+        );
+      }
+    }
+
+    // 6. Axolotl — Glass Riposte (`axolotl-glass-1`): Echo Matches hit ×2; Parries hit ×2.5 & stack ×1.2 all fight
+    if (hasGlassKeystone(d, 'glass.axolotl')) {
+      if (inp.auto) {
+        addMult('Glass Riposte', 2.0, '1-HP Echo Match!', 'node:axolotl-glass-1', 'scaling');
+      }
+      if (inp.parryKind === 'parry' || inp.parryKind === 'perfect') {
+        addMult('Glass Riposte', 2.5, '1-HP Parry Riposte!', 'node:axolotl-glass-1', 'scaling');
+        postTasks.push(() => {
+          applyFightMult(d, {
+            key: 'glass:axolotl',
+            label: 'Glass Riposte',
+            sourceRef: 'node:axolotl-glass-1',
+            mode: 'multiply',
+            amount: 1.2,
+            cap: 6.0,
+          });
+          emit(d, 'power_up', 1, 'Glass Riposte ×1.2!');
+        });
+      }
+    }
+
+    // 7. Cairn Turtle — Fragile Colossus (`turtle-glass-1`): Cairn matches hit ×1.6 (×2.5 shatter) & shatters stack ×1.2
+    if (hasGlassKeystone(d, 'glass.turtle')) {
+      const hasCairn = inp.matched.some(c => (c.cairnTier ?? 0) > 0);
+      if (cairnShatteredThisMatch > 0) {
+        const count = cairnShatteredThisMatch;
+        addMult('Fragile Colossus', 2.5, '1-HP Cairn shatter!', 'node:turtle-glass-1', 'scaling');
+        postTasks.push(() => {
+          applyFightMult(d, {
+            key: 'glass:turtle',
+            label: 'Fragile Colossus',
+            sourceRef: 'node:turtle-glass-1',
+            mode: 'multiply',
+            amount: 1.2,
+            times: count,
+            cap: 6.0,
+          });
+          emit(d, 'power_up', count, 'Colossus ×1.2!');
+        });
+      } else if (hasCairn) {
+        addMult('Fragile Colossus', 1.6, '1-HP Cairn match!', 'node:turtle-glass-1', 'base');
+      }
+    }
+
+    // 8. Cinder Drake — White-Hot Glass (`drake-glass-1`): Embers hit ×1.75; White-Hot Embers hit ×2.75 (+ rule blast 2)
+    if (hasGlassKeystone(d, 'glass.drake')) {
+      const embers = inp.matched.filter(isCardEmber);
+      const hasWhiteHot = embers.some(c => isCardWhiteHotEmber(c, d));
+      if (hasWhiteHot) {
+        addMult('White-Hot Glass', 2.75, '1-HP White-Hot Ember!', 'node:drake-glass-1', 'scaling');
+      } else if (embers.length > 0) {
+        addMult('White-Hot Glass', 1.75, '1-HP Ember match!', 'node:drake-glass-1', 'base');
+      }
+    }
+
+    // 9. Prism Frog — Crystal Prism (`frog-glass-1`): Ladder step 2 hits ×1.6, step 3+ hits ×2.4 & Rainbows +25%
+    if (hasGlassKeystone(d, 'glass.frog')) {
+      if (d.passive.prismRung >= 3) {
+        addMult('Crystal Prism', 2.4, '1-HP Ladder step 3+!', 'node:frog-glass-1', 'scaling');
+      } else if (d.passive.prismRung === 2) {
+        addMult('Crystal Prism', 1.6, '1-HP Ladder step 2!', 'node:frog-glass-1', 'scaling');
+      }
+      if (inp.rainbow) {
+        addMult('Crystal Prism', 1.25, '1-HP Rainbow bonus!', 'node:frog-glass-1', 'base');
+      }
+    }
+
+    // 10. Bandit Raccoon — All-In Heist (`raccoon-glass-1`): Contraband hits ×2.25 & +10% per 10 battle coins
+    if (hasGlassKeystone(d, 'glass.raccoon')) {
+      if (inp.contraband) {
+        addMult('All-In Heist', 2.25, '1-HP Contraband heist!', 'node:raccoon-glass-1', 'scaling');
+      }
+      const coinTens = Math.floor(Math.max(0, d.coins ?? 0) / 10);
+      if (coinTens > 0) {
+        const coinFactor = Math.min(2.5, Math.round((1 + coinTens * 0.1) * 100) / 100);
+        addMult('All-In Heist', coinFactor, `${d.coins} coins (+10% per 10)`, 'node:raccoon-glass-1', 'scaling');
+      }
+    }
+
+    // 11. Mimic Octopus — Glass Illusion (`octopus-glass-1`): Blind Shell hits ×2 (×3 if 3rd tap); special 3rd ×1.6
+    if (hasGlassKeystone(d, 'glass.octopus') && !inp.auto) {
+      const focal = inp.matched[inp.matched.length - 1];
+      const hasBlindShell = inp.matched.some(c => Boolean(c.veiled));
+      const focalIsShell = Boolean(focal?.veiled);
+      const focalIsSpecial = isCardSpecialForMimic(focal, d._setCtx?.bounty);
+      if (focalIsShell) {
+        addMult('Glass Illusion', 3.0, '1-HP Blind Shell 3rd tap!', 'node:octopus-glass-1', 'scaling');
+      } else if (hasBlindShell) {
+        addMult('Glass Illusion', 2.0, '1-HP Blind Shell match!', 'node:octopus-glass-1', 'scaling');
+      } else if (focalIsSpecial) {
+        addMult('Glass Illusion', 1.6, '1-HP Special 3rd tap!', 'node:octopus-glass-1', 'base');
+      }
+    }
+
+    // 12. Storm Jellyfish — Glass Lightning (`jellyfish-glass-1`): Storm ×1.85 (×2.6 Tier 2) & All-Bolt +30%
+    if (hasGlassKeystone(d, 'glass.jellyfish')) {
+      if (d.passive.stormTier >= 2) {
+        addMult('Glass Lightning', 2.6, '1-HP Tier 2 Storm!', 'node:jellyfish-glass-1', 'scaling');
+      } else if (d.passive.stormTier === 1) {
+        addMult('Glass Lightning', 1.85, '1-HP Tier 1 Storm!', 'node:jellyfish-glass-1', 'scaling');
+      }
+      if (inp.sameShape && inp.setShape === 'squiggle') {
+        addMult('Glass Lightning', 1.3, '1-HP All-Bolt surge!', 'node:jellyfish-glass-1', 'base');
+      }
+    }
+
+    // 13. Snap Viper — Glass Fang (`viper-glass-1`): Full Coil ×1.8, 2nd chain ×1.75, 3rd/4th chain ×2.5
+    if (hasGlassKeystone(d, 'glass.viper') && !inp.auto) {
+      if (viperStepThisMatch === 1 && viperCoilUsedThisMatch >= 1.48) {
+        addMult('Glass Fang', 1.8, '1-HP Full Coil ambush!', 'node:viper-glass-1', 'scaling');
+      } else if (viperStepThisMatch === 2) {
+        addMult('Glass Fang', 1.75, '1-HP 2nd chain fang!', 'node:viper-glass-1', 'scaling');
+      } else if (viperStepThisMatch >= 3) {
+        addMult('Glass Fang', 2.5, '1-HP Deathstrike finisher!', 'node:viper-glass-1', 'scaling');
+      }
+    }
+
+    // 14. March Hare — Glass Metronome (`hare-glass-1`): On-beat +35% per Harmony & ×1.5 at Peak Harmony (4+)
+    if (hasGlassKeystone(d, 'glass.hare') && hareOnBeatThisMatch && d.passive.hareHarmony > 0) {
+      const stacks = d.passive.hareHarmony;
+      addMult(
+        'Glass Metronome',
+        Math.round((1 + stacks * 0.35) * 100) / 100,
+        `${stacks} Harmony × +35%`,
+        'node:hare-glass-1',
+        'scaling'
+      );
+      if (stacks >= 4) {
+        addMult('Glass Metronome', 1.5, '1-HP Peak Harmony!', 'node:hare-glass-1', 'scaling');
+      }
+    }
+  }
+
   return {
     flat,
     mult,
@@ -2310,6 +2553,7 @@ export const evaluateNewPassivesOnSet = (d: Draft, inp: PassiveSetEvalInput): Pa
     multItems,
     postRun: () => {
       for (const fn of postTasks) fn();
+      enforceOneHpLock(d);
     },
   };
 };
@@ -2397,6 +2641,7 @@ export const advanceBigScoop = (d: Draft, steps: number): boolean => {
  * `auto` Sets (scooped or echoed) don't count toward Zoomies, Tidal Counter, or Big Scoop.
  */
 export const afterSetPassives = (d: Draft, matched: Card[], rainbow: boolean, auto: boolean, parried = false) => {
+  enforceOneHpLock(d);
   if (rainbow && hasPassive(d, 'deep_freeze')) {
     const extraMs = hasScaling(d, 'penguin_glacial_epoch') ? (d.passive.scalingAux ?? 0) : 0;
     const ms = tuning(d, 'deepFreeze.ms') + extraMs;
@@ -2463,6 +2708,7 @@ export const afterSetPassives = (d: Draft, matched: Card[], rainbow: boolean, au
 
 /** The combo, Hot Streak, and Chromatic Ladder break on a mistake. */
 export const onMistakePassives = (d: Draft): void => {
+  enforceOneHpLock(d);
   const prevCombo = d.combo;
   d.combo = 0;
   d.bonusCombo = 0;
@@ -2499,6 +2745,7 @@ export const onMistakePassives = (d: Draft): void => {
  */
 export const tickPassives = (d: Draft, activeMs = 0, realMs = activeMs) => {
   if (d.status !== 'playing' || d.caged) return;
+  enforceOneHpLock(d);
 
   // Snap Viper: Coil ramps on realMs while idle (`viperFlurryStep === 0`)
   if (hasPassive(d, 'coiled_ambush')) {
@@ -2607,6 +2854,26 @@ export const onScalingEventPassives = (
   eventType: ScalingPassiveEventType,
   payload = 1
 ): void => {
+  enforceOneHpLock(d);
+
+  // Orange Tabby 1-HP Glass Cannon (`tabby-glass-1` Razor's Edge): heals/overheals hit +12 & stack ×1.15 all fight
+  if ((eventType === 'healed' || eventType === 'overheal') && hasGlassKeystone(d, 'glass.tabby')) {
+    const curMatch = d._setCtx?.matchNo ?? d.matches;
+    if (d.ruleState.__glassTabbyHeal?.matchCount !== curMatch) {
+      d.ruleState.__glassTabbyHeal = { matchCount: curMatch };
+      const dealt = dealDamage(d, 12 * foeMultiplier(d));
+      if (dealt > 0) emit(d, 'hit', dealt, "Razor's Edge!");
+      applyFightMult(d, {
+        key: 'glass:tabby',
+        label: "Razor's Edge",
+        sourceRef: 'node:tabby-glass-1',
+        mode: 'multiply',
+        amount: 1.15,
+        cap: 6.0,
+      });
+    }
+  }
+
   const sp = d.scalingPassive;
   if (!sp) return;
 

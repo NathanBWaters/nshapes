@@ -306,17 +306,20 @@ describe('CoopRoom lobby, join limits, map voting, and phase barriers', () => {
     );
     expect(backToMap.type).toBe('PHASE_ADVANCED');
 
-    // Unanimous vote on a combat node enters Before-Fight preview; CANCEL_PREVIEW returns both to map
+    // Unanimous vote on a combat node enters Before-Fight preview; CANCEL_PREVIEW is LOCKED
     host.send({ type: 'VOTE_NODE', nodeId: 'r1-c0', nodeKind: 'skirmish' });
     guest.send({ type: 'VOTE_NODE', nodeId: 'r1-c0', nodeKind: 'skirmish' });
     await host.waitFor(
       m => m.type === 'NODE_SELECTED' && m.nodeId === 'r1-c0' && m.nextPhase === 'preview',
     );
     guest.send({ type: 'CANCEL_PREVIEW' });
-    const cancelled = await host.waitFor(
-      m => m.type === 'PHASE_ADVANCED' && m.fromPhase === 'preview' && m.toPhase === 'map',
+    const lockedErr = await guest.waitFor(
+      m => m.type === 'ERROR' && m.code === 'INVALID_PHASE',
     );
-    expect(cancelled.type).toBe('PHASE_ADVANCED');
+    expect(lockedErr.type).toBe('ERROR');
+    const lockedSnap = await env.COOP_ROOM.getByName(code).getRoomSnapshot();
+    expect(lockedSnap?.phase).toBe('preview');
+    expect(lockedSnap?.currentNodeId).toBe('r1-c0');
 
     host.close();
     guest.close();
@@ -376,41 +379,56 @@ describe('CoopRoom authoritative combat, cross-parry, fairness stall, synergy, G
     guest.close();
   });
 
-  it('handles Cross-Parry, fairness stall only when NEITHER board has a counter, and shared Synergy merge', async () => {
-    const { host, guest } = await setupActiveFight(400);
+  it('keeps enemy counters player-specific (one player parrying never clears another player counter) and merges shared Synergy', async () => {
+    const { code, host, guest } = await setupActiveFight(400);
 
-    // Begin parry windup
+    // Host enters parry windup independently
     host.send({ type: 'PARRY_REPORT', kind: 'windup_start', durationMs: 5000 });
-    await guest.waitFor(m => m.type === 'PARRY_SYNC' && m.parryPhase === 'windup');
-
-    // Host has no counter, Guest DOES have a counter -> must NOT stall
-    host.send({ type: 'BOARD_COUNTER_STATUS', hasCounter: false });
-    guest.send({ type: 'BOARD_COUNTER_STATUS', hasCounter: true });
-    const noStall = await host.waitFor(
+    const hostWindup = await guest.waitFor(
       m =>
         m.type === 'PARRY_SYNC' &&
-        m.boardHasCounter.p_host === false &&
-        m.boardHasCounter.p_guest === true,
+        m.fromPlayerId === 'p_host' &&
+        m.kind === 'windup_start' &&
+        m.playerSpecific === true,
     );
-    if (noStall.type === 'PARRY_SYNC') {
-      expect(noStall.fairnessStalled).toBe(false);
+    expect(hostWindup.type).toBe('PARRY_SYNC');
+
+    // Guest lands a perfect parry on THEIR board -> staggers ONLY Guest; Host remains in windup!
+    guest.send({ type: 'PARRY_REPORT', kind: 'perfect', staggerMs: 6500 });
+    const guestParry = await host.waitFor(
+      m =>
+        m.type === 'PARRY_SYNC' &&
+        m.fromPlayerId === 'p_guest' &&
+        m.kind === 'perfect' &&
+        m.playerSpecific === true,
+    );
+    expect(guestParry.type).toBe('PARRY_SYNC');
+    if (guestParry.type === 'PARRY_SYNC') {
+      expect(guestParry.parryByPlayer?.p_guest).toBe('staggered');
+      expect(guestParry.parryByPlayer?.p_host).toBe('windup');
+      expect(guestParry.totalParries).toBe(1);
     }
 
-    // Now Guest ALSO loses counter -> NEITHER board has counter -> fairnessStalled becomes true!
+    // Board counter status stays player-specific without stalling teammates
+    host.send({ type: 'BOARD_COUNTER_STATUS', hasCounter: false });
     guest.send({ type: 'BOARD_COUNTER_STATUS', hasCounter: false });
-    const stalled = await host.waitFor(
-      m => m.type === 'PARRY_SYNC' && m.fairnessStalled === true && m.parryStallsUsed === 1,
+    const counterMsg = await host.waitFor(
+      m =>
+        m.type === 'PARRY_SYNC' &&
+        m.kind === 'counter_status' &&
+        m.boardHasCounter.p_host === false &&
+        m.boardHasCounter.p_guest === false,
     );
-    expect(stalled.type).toBe('PARRY_SYNC');
+    if (counterMsg.type === 'PARRY_SYNC') {
+      expect(counterMsg.fairnessStalled).toBe(false);
+    }
 
-    // Guest lands a Cross-Parry (perfect) -> staggers boss for BOTH and bumps shared parries synergy
-    guest.send({ type: 'PARRY_REPORT', kind: 'perfect', staggerMs: 6500 });
-    const staggerSync = await host.waitFor(
-      m => m.type === 'PARRY_SYNC' && m.parryPhase === 'staggered' && m.kind === 'perfect',
-    );
-    expect(staggerSync.type).toBe('PARRY_SYNC');
+    const stub = env.COOP_ROOM.getByName(code);
+    const snap = await stub.getRoomSnapshot();
+    expect(snap?.fight?.parryByPlayer?.p_host).toBe('windup');
+    expect(snap?.fight?.parryByPlayer?.p_guest).toBe('staggered');
 
-    // Shared party-wide Synergy Graph deltas accumulate across both players
+    // Shared party-wide Synergy Graph deltas accumulate across both players (including Guest's parry)
     host.send({ type: 'SYNERGY_DELTA', deltas: { burn: 4, links: 2, holo: 1 } });
     guest.send({ type: 'SYNERGY_DELTA', deltas: { burn: 3, marks: 5, echoes: 2 } });
     const merged = await host.waitFor(
@@ -639,9 +657,16 @@ describe('CoopRoom reconnect SNAPSHOT resilience & SQLite alarm cleanup', () => 
     );
     expect(selected.type).toBe('NODE_SELECTED');
 
-    // Cancel preview returns both to map
+    // Cancel preview is strictly locked once party enters Before Battle
     host.send({ type: 'CANCEL_PREVIEW' });
-    await guest.waitFor(m => m.type === 'PHASE_ADVANCED' && m.fromPhase === 'preview' && m.toPhase === 'map');
+    const previewLocked = await host.waitFor(m => m.type === 'ERROR' && m.code === 'INVALID_PHASE');
+    expect(previewLocked.type).toBe('ERROR');
+    expect((await env.COOP_ROOM.getByName(code).getRoomSnapshot())?.phase).toBe('preview');
+
+    // Both ready in preview -> advances to fight, then direct fight + timeout defeat
+    host.send({ type: 'PHASE_READY', ready: true });
+    guest.send({ type: 'PHASE_READY', ready: true });
+    await guest.waitFor(m => m.type === 'PHASE_ADVANCED' && m.fromPhase === 'preview' && m.toPhase === 'fight');
 
     // Direct fight + timeout defeat
     host.send({ type: 'START_FIGHT', nodeId: 'r0-c2', foeName: 'Clock Wraith', bossMaxHp: 250 });
@@ -753,7 +778,7 @@ describe('CoopRoom reconnect SNAPSHOT resilience & SQLite alarm cleanup', () => 
           m.type === 'SNAPSHOT' &&
           m.snapshot.phase === nextPhaseAfterReward &&
           m.snapshot.act === nextAct &&
-          m.snapshot.fight === null,
+          (nextPhaseAfterReward === 'map' ? m.snapshot.fight === null : m.snapshot.fight !== null),
       );
       expect(adv.type).toBe('SNAPSHOT');
       await guest.waitFor(
@@ -761,7 +786,7 @@ describe('CoopRoom reconnect SNAPSHOT resilience & SQLite alarm cleanup', () => 
           m.type === 'SNAPSHOT' &&
           m.snapshot.phase === nextPhaseAfterReward &&
           m.snapshot.act === nextAct &&
-          m.snapshot.fight === null,
+          (nextPhaseAfterReward === 'map' ? m.snapshot.fight === null : m.snapshot.fight !== null),
       );
     };
 
@@ -945,18 +970,18 @@ describe('CoopRoom reconnect SNAPSHOT resilience & SQLite alarm cleanup', () => 
     p2.send({ type: 'START_FIGHT', nodeId: 'a1-r0-c0', foeName: 'Meadow Slime', bossMaxHp: 282 });
     await p2.waitFor(m => m.type === 'FIGHT_STARTED');
 
-    // Parry race guard: p2 enters windup, p4 lands Cross-Parry ('staggered'), lagging windup_expired/windup_start are ignored
+    // Player-specific counter isolation: p2 enters windup, p4 lands parry -> p4 is staggered while p2's counter state stays independent
     p2.send({ type: 'PARRY_REPORT', kind: 'windup_start', durationMs: 5000 });
-    await p4.waitFor(m => m.type === 'PARRY_SYNC' && m.parryPhase === 'windup');
+    await p4.waitFor(m => m.type === 'PARRY_SYNC' && m.fromPlayerId === 'p2' && m.parryPhase === 'windup');
     p4.send({ type: 'PARRY_REPORT', kind: 'parry', staggerMs: 4000 });
-    await p2.waitFor(m => m.type === 'PARRY_SYNC' && m.parryPhase === 'staggered');
+    await p2.waitFor(m => m.type === 'PARRY_SYNC' && m.fromPlayerId === 'p4' && m.parryPhase === 'staggered');
 
     p2.send({ type: 'PARRY_REPORT', kind: 'windup_expired', durationMs: 8000 });
-    p2.send({ type: 'PARRY_REPORT', kind: 'windup_start', durationMs: 5000 });
     const stub = env.COOP_ROOM.getByName(code);
     await new Promise(resolve => setTimeout(resolve, 30));
     const snap = await stub.getRoomSnapshot();
-    expect(snap?.fight?.parryPhase).toBe('staggered');
+    expect(snap?.fight?.parryByPlayer?.p4).toBe('staggered');
+    expect(snap?.fight?.parryByPlayer?.p2).toBe('calm');
 
     p2.close();
     p4.close();
@@ -1031,5 +1056,175 @@ describe('CoopRoom reconnect SNAPSHOT resilience & SQLite alarm cleanup', () => 
     expect(toShop.type).toBe('NODE_SELECTED');
 
     p2.close();
+  });
+
+  it('REGRESSION (Ash bugs): preserves Corgi build/fighter across exit & rejoin and prevents stuck Ready button after battle', async () => {
+    const { code } = await createRoomViaHttp();
+    const jared = await connectClient(code, 'p_jared', 'Jared', { fighter: 'Orange Tabby' });
+    await jared.nextMessage('SNAPSHOT');
+    const ash = await connectClient(code, 'p_ash', 'Ash', { fighter: 'Corgi' });
+    const ashSnap0 = await ash.nextMessage('SNAPSHOT');
+    const ashToken = ashSnap0.sessionToken;
+    expect(ashSnap0.snapshot.players.find(p => p.playerId === 'p_ash')?.fighter).toBe('Corgi');
+
+    jared.send({ type: 'UPDATE_LOBBY', ready: true });
+    ash.send({ type: 'UPDATE_LOBBY', ready: true });
+    await jared.waitFor(m => m.type === 'SNAPSHOT' && m.snapshot.players.every(p => p.ready));
+    jared.send({ type: 'START_CLIMB', seed: 7777, ascension: 0 });
+    await ash.waitFor(m => m.type === 'PHASE_ADVANCED' && m.toPhase === 'map');
+
+    // Sync Ash's rich late-Act-1 Corgi build + locked bonus challenges for a battle node
+    const ashBuild = {
+      fighter: 'Corgi' as const,
+      act: 1,
+      floor: 6,
+      hearts: 4,
+      maxHearts: 6,
+      coins: 345,
+      weapons: ['twin-seed', 'blast-powder', 'pinata', 'echo-stone'],
+      weaponLevels: { 'twin-seed': 3, 'blast-powder': 2, pinata: 2, 'echo-stone': 1 },
+      equippedEvolutions: { 'twin-seed': 'twin-seed-evo-1' },
+      unlockedEvolutions: ['twin-seed-evo-1'],
+      skillNodes: ['corgi-n1', 'corgi-n2'],
+      upgrades: { 'sharp-eye': 2 },
+      lastChallengeKinds: ['colorSets'],
+    };
+    const originalChallenges = [
+      { id: 'c1', label: 'Land 3 Rainbow matches', coins: 35, challenge: { kind: 'rainbow', n: 3 } },
+    ];
+    ash.send({
+      type: 'SYNC_PLAYER_STATE',
+      build: ashBuild,
+      lockedNodeId: 'a1-r5-c1',
+      lockedChallenges: originalChallenges,
+    });
+
+    // Enter battle node, start fight, win fight
+    jared.send({ type: 'VOTE_NODE', nodeId: 'a1-r5-c1', nodeKind: 'elite' });
+    ash.send({ type: 'VOTE_NODE', nodeId: 'a1-r5-c1', nodeKind: 'elite' });
+    await ash.waitFor(m => m.type === 'NODE_SELECTED' && m.nextPhase === 'preview');
+
+    jared.send({ type: 'PHASE_READY', ready: true });
+    ash.send({ type: 'PHASE_READY', ready: true });
+    await ash.waitFor(m => m.type === 'PHASE_ADVANCED' && m.toPhase === 'fight');
+
+    jared.send({
+      type: 'START_FIGHT',
+      fightId: 'fight-ash-1',
+      nodeId: 'a1-r5-c1',
+      foeName: 'Prism Golem',
+      bossMaxHp: 400,
+      timerSec: 150,
+    });
+    await ash.waitFor(m => m.type === 'FIGHT_STARTED' && m.fight.fightId === 'fight-ash-1');
+
+    // Shared timer delta adjusts remaining time for both climbers
+    jared.send({ type: 'TIME_DELTA', deltaSec: 15 });
+    const timeSync = await ash.waitFor(
+      m => m.type === 'TIME_SYNC' && m.deltaSec === 15 && m.fromPlayerId === 'p_jared',
+    );
+    expect(timeSync.type).toBe('TIME_SYNC');
+    if (timeSync.type === 'TIME_SYNC') {
+      expect(timeSync.timerRemainingMs).toBeGreaterThan(150_000);
+    }
+
+    // Finish the battle
+    jared.send({ type: 'DEAL_DAMAGE', amount: 220, combo: 2 });
+    ash.send({ type: 'DEAL_DAMAGE', amount: 180, combo: 3 });
+    await ash.waitFor(m => m.type === 'FIGHT_ENDED' && m.outcome === 'victory');
+
+    // Both submit their Damage Breakdowns in reward phase
+    const ashBreakdown = {
+      totalDamage: 180,
+      durationMs: 95_000,
+      xAxisMode: 'time' as const,
+      headline: 'Twin Seed led the way (62%)',
+      sources: [
+        {
+          id: 'weapon:twin-seed',
+          name: 'Twin Seed',
+          kind: 'weapon' as const,
+          weaponId: 'twin-seed',
+          icon: 'lorc/sprout',
+          color: '#22C55E',
+          totalDamage: 112,
+          share: 0.62,
+          hits: 14,
+          biggestHit: 24,
+          cumulative: [0, 40, 112],
+        },
+      ],
+      points: [{ tMs: 0, label: '0s', totalCumulative: 0, stepDamage: 0, peakSourceId: null }],
+      crescendoBeats: [],
+      weaponLevels: ashBuild.weaponLevels,
+      equippedEvolutions: ashBuild.equippedEvolutions,
+    };
+    ash.send({ type: 'SUBMIT_FIGHT_BREAKDOWN', fightId: 'fight-ash-1', breakdown: ashBreakdown });
+    const bdUpdate = await jared.waitFor(
+      m => m.type === 'FIGHT_BREAKDOWN_UPDATED' && m.playerId === 'p_ash',
+    );
+    expect(bdUpdate.type).toBe('FIGHT_BREAKDOWN_UPDATED');
+
+    // Ash exits the room mid-climb and rejoins with a brand-new playerId + default 'Orange Tabby'
+    // query param while presenting her sessionToken -> DO MUST restore her Corgi slot & exact build!
+    ash.close();
+    await jared.waitFor(
+      m => m.type === 'PLAYER_PRESENCE' && m.player.playerId === 'p_ash' && m.event === 'disconnected',
+    );
+
+    const ashRejoined = await connectClient(code, 'p_fresh_random_id', 'Ash', {
+      fighter: 'Orange Tabby',
+      sessionToken: ashToken,
+    });
+    const rejoinSnap = await ashRejoined.nextMessage('SNAPSHOT');
+    expect(rejoinSnap.yourPlayerId).toBe('p_ash');
+    expect(rejoinSnap.snapshot.players).toHaveLength(2);
+    const restoredAsh = rejoinSnap.snapshot.players.find(p => p.playerId === 'p_ash');
+    expect(restoredAsh?.fighter).toBe('Corgi');
+    expect(restoredAsh?.build?.weapons).toEqual(ashBuild.weapons);
+    expect(restoredAsh?.build?.weaponLevels).toEqual(ashBuild.weaponLevels);
+    expect(restoredAsh?.build?.equippedEvolutions).toEqual(ashBuild.equippedEvolutions);
+    expect(restoredAsh?.build?.coins).toBe(345);
+    expect(restoredAsh?.build?.skillNodes).toEqual(['corgi-n1', 'corgi-n2']);
+    expect(rejoinSnap.snapshot.fight?.breakdownByPlayer?.p_ash?.totalDamage).toBe(180);
+
+    // Even sending JOIN with default 'Orange Tabby' mid-climb must NOT overwrite Corgi
+    ashRejoined.send({
+      type: 'JOIN',
+      playerId: 'p_ash',
+      name: 'Ash',
+      fighter: 'Orange Tabby',
+      sessionToken: ashToken,
+    });
+    const postJoinSnap = await ashRejoined.nextMessage('SNAPSHOT');
+    expect(postJoinSnap.snapshot.players.find(p => p.playerId === 'p_ash')?.fighter).toBe('Corgi');
+
+    // Attempting to overwrite locked challenges for a1-r5-c1 after reconnect is ignored (write-once)
+    ashRejoined.send({
+      type: 'SYNC_PLAYER_STATE',
+      build: ashBuild,
+      lockedNodeId: 'a1-r5-c1',
+      lockedChallenges: [{ id: 'rerolled', label: 'Easier reroll' }],
+    });
+    const stub = env.COOP_ROOM.getByName(code);
+    const afterAttempt = await stub.getRoomSnapshot();
+    expect(afterAttempt?.lockedNodeChallenges?.['p_ash:a1-r5-c1']).toEqual(originalChallenges);
+
+    // Ash clicks Ready after rejoining -> Jared clicks Ready -> cleanly advances to map!
+    ashRejoined.send({ type: 'PHASE_READY', ready: true, nextPhase: 'map', act: 1, floor: 6 });
+    await jared.waitFor(m => m.type === 'PHASE_READY_UPDATED' && m.phaseReady.p_ash === true);
+    jared.send({ type: 'PHASE_READY', ready: true, nextPhase: 'map', act: 1, floor: 6 });
+    await ashRejoined.waitFor(m => m.type === 'PHASE_ADVANCED' && m.fromPhase === 'reward' && m.toPhase === 'map');
+
+    // If a lagging client sends a late PHASE_READY after room already moved to 'map', DO returns
+    // a fresh reconciling SNAPSHOT instead of an INVALID_PHASE error that leaves UI stuck!
+    ashRejoined.send({ type: 'PHASE_READY', ready: true, nextPhase: 'map', act: 1, floor: 6 });
+    const reconciled = await ashRejoined.waitFor(
+      m => m.type === 'SNAPSHOT' && m.snapshot.phase === 'map',
+    );
+    expect(reconciled.type).toBe('SNAPSHOT');
+
+    jared.close();
+    ashRejoined.close();
   });
 });

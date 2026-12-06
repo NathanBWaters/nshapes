@@ -21,14 +21,23 @@ const append = (d: Draft, entry: FightLogEntry) => {
   d.log = d.level.rules.sandbox && log.length > PRACTICE_LOG_LIMIT ? [log[0], ...log.slice(2)] : log;
 };
 
-const cardTags = (c: Card, bounty?: BountyState | null): string[] => {
+const cardTags = (
+  c: Card,
+  bounty?: BountyState | null,
+  opts?: { paidPinataIds?: ReadonlySet<string> }
+): string[] => {
   const tags: string[] = [];
   if (c.holo) tags.push(`Holo +${BASE_RULES.holoCardBonus ?? 4} ×${1 + (BASE_RULES.holoCardMult ?? 0.2)}`);
   if ((c.bonusPoints ?? 0) > 0) tags.push(`Power +${c.bonusPoints}`);
   if ((c.bonusMoney ?? 0) > 0) tags.push(`+${c.bonusMoney}¢`);
   if (c.marked) tags.push('Mark');
   if (c.magnet) tags.push('Mark: Magnet');
-  if ((c.bounty ?? 0) > 0) tags.push(`Mark: Piñata +${c.bounty}`);
+  if ((c.cairnTier ?? 0) > 0) {
+    tags.push(`Cairn T${c.cairnTier}`);
+  } else if ((c.bounty ?? 0) > 0) {
+    const paid = opts?.paidPinataIds ? opts.paidPinataIds.has(c.id) : (c.health ?? 1) <= 1;
+    if (paid) tags.push(`Mark: Piñata +${c.bounty}`);
+  }
   if (isCardWanted(c, bounty)) tags.push('Mark: Wanted');
   if (c.chest !== undefined && c.chest > 0) tags.push(`Mark: Chest +${c.chest}`);
   if (c.doubler) tags.push(`Mark: Cursed ×${TRICK_RULES.curseMultiplier}`);
@@ -43,7 +52,11 @@ const cardTags = (c: Card, bounty?: BountyState | null): string[] => {
   return tags;
 };
 
-export const logCard = (c: Card, bounty?: BountyState | null): FightLogCard => {
+export const logCard = (
+  c: Card,
+  bounty?: BountyState | null,
+  opts?: { paidPinataIds?: ReadonlySet<string> }
+): FightLogCard => {
   const holoBonus = c.holo ? (BASE_RULES.holoCardBonus ?? 4) : 0;
   const bonusPoints = holoBonus + (c.bonusPoints ?? 0);
   const points = (BASE_RULES.cardBasePoints ?? 2) + bonusPoints;
@@ -55,7 +68,7 @@ export const logCard = (c: Card, bounty?: BountyState | null): FightLogCard => {
     ...(c.background ? { background: c.background } : {}),
     points,
     ...(bonusPoints > 0 ? { bonusPoints } : {}),
-    tags: cardTags(c, bounty),
+    tags: cardTags(c, bounty, opts),
   };
 };
 
@@ -134,7 +147,11 @@ export const recordLog = (d: Draft, prev: RunState, action: RunAction) => {
 
   const kind = KIND[action.type];
   if (kind) {
-    const cards = action.type === 'MATCH' || action.type === 'INVALID' ? action.cards.slice(0, 3).map(c => logCard(c, prev.gear.bounty)) : undefined;
+    const paidPinataIds = action.type === 'MATCH' ? new Set(d.paidPinataIds ?? []) : new Set<string>();
+    const cards =
+      action.type === 'MATCH' || action.type === 'INVALID'
+        ? action.cards.slice(0, 3).map(c => logCard(c, prev.gear.bounty, { paidPinataIds }))
+        : undefined;
     const activeEvos = kind === 'set' ? activeEvoIds(d) : [];
     const entry: FightLogEntry = {
       t: d.elapsedMs, wave: d.wave, kind, ...delta, ...after, lines,

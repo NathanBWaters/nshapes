@@ -245,8 +245,8 @@ describe('Skill trees', () => {
         // Legacy 6 dual-root fighters keep their original `0-1..1-10` keys for save stability
         for (const b of [0, 1]) for (let d = 1; d <= 10; d++) expect(ids.has(`${SLUGS[f.name]}-${b}-${d}`)).toBe(true);
       } else {
-        // 8 single-root 6-branch radial fighters: 6×3 spoke nodes + 5 crossroads + 1 sealed capstone + 3 exclusive late-tree passives = 27 nodes
-        expect(nodes).toHaveLength(27);
+        // 8 single-root 6-branch radial fighters: 6×3 spoke nodes + 5 crossroads + 1 sealed capstone + 3 exclusive late-tree passives + 1 additive 1-HP Glass Cannon keystone = 28 nodes
+        expect(nodes).toHaveLength(28);
         for (let b = 1; b <= 6; b++) {
           for (let tier = 1; tier <= 3; tier++) expect(ids.has(`${SLUGS[f.name]}-b${b}-${tier}`)).toBe(true);
           expect(getSkillNode(`${SLUGS[f.name]}-b${b}-1`)?.roots).toEqual(f.passives);
@@ -255,6 +255,7 @@ describe('Skill trees', () => {
         expect(ids.has(`${SLUGS[f.name]}-cap-1`)).toBe(true);
       }
       for (const idx of [1, 2, 3]) expect(ids.has(`${SLUGS[f.name]}-scale-${idx}`)).toBe(true);
+      expect(ids.has(`${SLUGS[f.name]}-glass-1`)).toBe(true);
 
       const roots = skillTreeRoots(f.name);
       expect(roots.map(r => r.passive)).toEqual(f.passives);

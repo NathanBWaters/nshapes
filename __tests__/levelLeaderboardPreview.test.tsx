@@ -147,7 +147,13 @@ describe('Inline pre-battle high scores (LevelLeaderboardPreview, LevelPreview &
       />,
     );
 
-    // Defaults to Global when 0 cached friends so top scores show immediately
+    // Collapsed by default so High Scores don't clutter pre-battle screens until clicked
+    expect(view.queryByText('SpeedFox')).toBeNull();
+    expect(fetchSocialLeaderboard).not.toHaveBeenCalled();
+
+    fireEvent.press(view.getByTestId('test-lb-toggle'));
+
+    // Defaults to Global when 0 cached friends so top scores show immediately on expand
     await waitFor(() => {
       expect(view.getByText('SpeedFox')).toBeTruthy();
       expect(view.getByText('540 DPM')).toBeTruthy();
@@ -194,7 +200,10 @@ describe('Inline pre-battle high scores (LevelLeaderboardPreview, LevelPreview &
 
     expect(view.getByTestId('preview-leaderboard-btn')).toBeTruthy();
     expect(view.getByTestId('preview-leaderboard-card')).toBeTruthy();
+    // Hidden by default until clicked
+    expect(view.queryByText('SpeedFox')).toBeNull();
 
+    fireEvent.press(view.getByTestId('preview-leaderboard-card-toggle'));
     await waitFor(() => {
       expect(view.getByText('SpeedFox')).toBeTruthy();
     });
@@ -237,7 +246,9 @@ describe('Inline pre-battle high scores (LevelLeaderboardPreview, LevelPreview &
 
     expect(view.getByTestId('spire-setup-leaderboard-btn')).toBeTruthy();
     expect(view.getByTestId('spire-setup-leaderboard-card')).toBeTruthy();
+    expect(fetchSocialLeaderboard).not.toHaveBeenCalled();
 
+    fireEvent.press(view.getByTestId('spire-setup-leaderboard-card-toggle'));
     await waitFor(() => {
       expect(fetchSocialLeaderboard).toHaveBeenCalledWith(
         expect.objectContaining({ scope: 'summit:standard' }),

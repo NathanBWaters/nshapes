@@ -140,7 +140,7 @@ export const SPIRE_CLASH_PAIRS: readonly { a: string; b: string; reason: string 
   {
     a: 'twin-seed',
     b: 'ice-block',
-    reason: 'Frozen cards and duplicate twins crowd the board, starving Set lines under pressure.',
+    reason: 'Frozen cards and duplicate twins crowd the board, starving match lines under pressure.',
   },
   {
     a: 'twin-seed',

@@ -35,7 +35,7 @@ import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import type { SynergyAttrId, SynergyEdgeRole, WeaponGrowthDef } from '../types';
 import { UNDERSTUDY_ID } from '../data/adventureWeapons';
 import { armoryBaseWeapon, getArmoryWeapon, weaponLevelSuffix } from '../data/armory';
-import { WEAPON_KINDS, weaponGuide } from '../data/weaponGuide';
+import { weaponGuide } from '../data/weaponGuide';
 import { WEAPON_GROWTH, growthKey, growthText, type GrowthState } from '../data/weaponGrowth';
 import { WEAPON_ROLES, weaponRole } from '../data/weaponRoles';
 import {
@@ -194,7 +194,7 @@ const formatGrowthActiveSummary = (
   }
   const mult = growthCompoundingMult(def, stacks);
   if (mult !== null && mult > 1.005) {
-    parts.push(`Sets hit ${(Math.round(mult * 100) / 100).toFixed(2)}× harder`);
+    parts.push(`Matches hit ${(Math.round(mult * 100) / 100).toFixed(2)}× harder`);
   }
   const countStr = def.max
     ? `${stacks}/${def.max} ${stacks === 1 ? 'time' : 'times'}`
@@ -246,7 +246,6 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
 
   const build = buildProp ?? BASE_BUILD;
   const guide = weaponGuide(weapon.id);
-  const kind = WEAPON_KINDS[guide.kind];
   const base = armoryBaseWeapon(weapon.id);
   const statDefs = useMemo(() => (base ? weaponStatDefs(base) : null), [base]);
   const stats = base ? weaponStatLines(base, build) : [];
@@ -400,9 +399,6 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
               {badge && <Text style={st.badge}>{badge}</Text>}
             </View>
             <View style={st.tags}>
-              <View style={[st.kind, { backgroundColor: kind.color }]}>
-                <Text style={st.kindText}>{kind.label.toUpperCase()}</Text>
-              </View>
               <Text style={[st.role, { fontSize: scaleText(11, textScale) }]} numberOfLines={1}>
                 {roleLabel(weapon.id)}
               </Text>
@@ -848,10 +844,6 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
           )}
 
           <WeaponDemoClip weaponId={weapon.id} />
-
-          <Row icon="lorc/crystal-shine" title={kind.label} color={kind.color} textScale={textScale}>
-            {kind.blurb}
-          </Row>
 
           {guide.look && (
             <View style={st.row}>
@@ -1404,8 +1396,6 @@ const st = StyleSheet.create({
     overflow: 'hidden',
   },
   tags: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  kind: { borderRadius: 6, paddingHorizontal: 6, paddingVertical: 2 },
-  kindText: { fontSize: 11, fontWeight: '900', letterSpacing: 0.5, color: COLORS.canvasWhite },
   role: { flexShrink: 1, fontSize: 11, fontWeight: '600', color: INK, opacity: 0.65 },
   caret: { fontSize: 12, color: INK, opacity: 0.6, paddingHorizontal: 4 },
   what: { fontSize: 15, lineHeight: 21, color: INK, marginTop: 6 },

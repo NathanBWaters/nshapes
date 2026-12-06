@@ -129,34 +129,43 @@ export const CAPES: readonly CosmeticItemDef[] = [
     renderBack: (sockets, colors) => {
       const ink = colors.stroke ?? INK;
       return capeGroup(sockets, [
-        // Balanced, softly rounded storybook hero mantle (`x=-32.4..+30.8, y=2.0..22.6`): bills cleanly behind hips with ZERO sharp left fin & ZERO stray maroon wedge beneath tails!
+        // Wide billowing storybook hero mantle (`x=-43.5..+43.5, y=-2.0..29.6`):
+        // frames BOTH flanks dramatically past plump 58-62u bodies so it reads unmistakably behind every fighter!
         {
           kind: 'path',
-          d: 'M -17.6 1.8 C -24.4 6.2, -31.2 13.4, -32.6 20.6 C -30.2 23.2, -23.4 23.8, -14.8 22.8 C -5.6 21.8, 5.6 21.8, 14.8 22.8 C 22.8 23.6, 28.8 23.0, 30.8 20.4 C 29.4 13.2, 23.6 6.2, 17.6 1.8 Z',
+          d: 'M -18.0 -1.8 C -27.5 2.4, -39.5 11.8, -43.5 24.4 C -40.2 28.6, -30.5 30.2, -18.5 28.4 C -7.0 26.8, 7.0 26.8, 18.5 28.4 C 30.5 30.2, 40.2 28.6, 43.5 24.4 C 39.5 11.8, 27.5 2.4, 18.0 -1.8 Q 0 1.2 -18.0 -1.8 Z',
           gradient: makeTone(colors.primary, 0.24, 0.18),
           stroke: ink,
           strokeWidth: SW,
         },
-        // Deep crimson inner lining curl along the softly scalloped gravity-draped bottom hem
+        // Deep inner shadow lining curling visibly beneath the scalloped billowing bottom hem
         {
           kind: 'path',
-          d: 'M -31.6 19.8 C -27.4 22.0, -21.0 21.4, -13.2 21.6 C -4.0 21.8, 4.0 21.8, 13.2 21.6 C 20.4 21.4, 26.2 21.8, 29.8 19.6 L 30.4 21.0 C 26.8 23.4, 20.4 23.4, 13.0 22.8 C 4.0 22.4, -4.0 22.4, -13.0 22.8 C -21.4 23.4, -28.4 23.6, -32.2 21.0 Z',
+          d: 'M -42.4 23.2 C -37.2 26.8, -28.0 26.8, -17.6 25.8 C -6.5 24.8, 6.5 24.8, 17.6 25.8 C 28.0 26.8, 37.2 26.8, 42.4 23.2 L 43.2 25.2 C 38.4 29.0, 29.2 30.2, 18.2 28.6 C 6.8 27.0, -6.8 27.0, -18.2 28.6 C -29.2 30.2, -38.4 29.0, -43.2 25.2 Z',
           fill: colors.secondary,
           stroke: ink,
           strokeWidth: SW_INNER,
         },
-        // Gleaming antique-gold cloak trim sweeping visibly along BOTH hanging crimson drapes!
+        // Bold gleaming antique-gold cloak trim sweeping visibly along BOTH billowing flanks!
         {
           kind: 'path',
-          d: 'M -30.2 18.4 C -25.8 20.2, -19.8 19.6, -12.4 19.8 M 12.4 19.8 C 19.6 19.6, 25.0 20.2, 28.6 18.4',
+          d: 'M -40.6 21.4 C -35.4 24.2, -27.6 24.4, -18.4 23.6 M 18.4 23.6 C 27.6 24.4, 35.4 24.2, 40.6 21.4',
           fill: 'none',
           stroke: colors.accent,
-          strokeWidth: 2.1,
+          strokeWidth: 2.3,
+          lineCap: 'round',
         },
-        // Soft vertical gravity-drape cloth pleats descending down both flanks
+        // Soft hero-cloak sunlit highlight rim along upper-left billowing shoulder fold
+        {
+          kind: 'rim',
+          d: 'M -22.5 2.0 C -30.5 6.8, -36.5 13.4, -39.6 19.6',
+          strokeWidth: 1.9,
+          opacity: 0.45,
+        },
+        // Sweeping cloth drape pleats down BOTH exposed flanks
         {
           kind: 'path',
-          d: 'M -23.6 10.6 C -27.4 14.4, -30.6 17.6, -32.4 20.2 M -18.2 13.4 C -21.2 16.6, -23.4 19.0, -24.4 20.8 M 23.0 10.6 C 26.6 14.4, 29.4 17.6, 30.8 20.0',
+          d: 'M -25.8 6.0 C -31.2 12.0, -35.8 18.0, -38.8 23.2 M -20.5 9.8 C -24.6 15.2, -28.0 20.0, -29.8 24.2 M 25.8 6.0 C 31.2 12.0, 35.8 18.0, 38.8 23.2 M 20.5 9.8 C 24.6 15.2, 28.0 20.0, 29.8 24.2',
           fill: 'none',
           stroke: colors.secondary,
           strokeWidth: SW_INNER,
@@ -167,10 +176,18 @@ export const CAPES: readonly CosmeticItemDef[] = [
     },
     renderFront: (sockets, colors) => {
       const ink = colors.stroke ?? INK;
-      // Ultra-sleek minimal collar ribbon & tiny gold button tucked cleanly high under chin (ZERO chest clutter with neckerchief/vest!)
+      // Sleek curved crimson collar ribbon & gleaming antique-gold hero medallion clasp tucked cleanly under chin
       return neckClaspGroup(sockets, [
-        { kind: 'path', d: 'M -8.6 -0.2 Q 0 1.6 8.6 -0.2', fill: 'none', stroke: ink, strokeWidth: 1.3 },
-        { kind: 'circle', cx: 0, cy: 0.9, r: 1.25, radialGradient: makePlushOrb(colors.accent, 0.36, 0.22), stroke: ink, strokeWidth: 1.0 },
+        {
+          kind: 'path',
+          d: 'M -15.4 -1.4 C -8.6 2.6, 8.6 2.6, 15.4 -1.4 L 14.6 1.2 C 8.0 4.6, -8.0 4.6, -14.6 1.2 Z',
+          gradient: makeTone(colors.primary, 0.16, 0.2),
+          stroke: ink,
+          strokeWidth: 1.7,
+        },
+        { kind: 'circle', cx: -8.6, cy: 1.4, r: 1.35, radialGradient: makePlushOrb(colors.accent, 0.36, 0.22), stroke: ink, strokeWidth: 1.0 },
+        { kind: 'circle', cx: 8.6, cy: 1.4, r: 1.35, radialGradient: makePlushOrb(colors.accent, 0.36, 0.22), stroke: ink, strokeWidth: 1.0 },
+        { kind: 'circle', cx: 0, cy: 2.3, r: 2.3, radialGradient: makePlushOrb(colors.accent, 0.38, 0.22), stroke: ink, strokeWidth: 1.25 },
       ]);
     },
   },
@@ -269,7 +286,7 @@ export const CAPES: readonly CosmeticItemDef[] = [
     id: 'jet_pack',
     name: 'Jet Pack',
     slot: 'cape',
-    tagline: 'Twin retro tin thrusters for supersonic Set streaks.',
+    tagline: 'Twin retro tin thrusters for supersonic match streaks.',
     category: 'Sci-Fi',
     icon: 'lorc/fireball',
     free: true,
@@ -598,6 +615,196 @@ export const CAPES: readonly CosmeticItemDef[] = [
         },
         { kind: 'line', x1: -7.5, y1: 0.4, x2: -8.2, y2: 5.4, stroke: colors.secondary, strokeWidth: 2.3 },
         { kind: 'line', x1: 7.5, y1: 0.4, x2: 8.2, y2: 5.4, stroke: colors.secondary, strokeWidth: 2.3 },
+      ]);
+    },
+  },
+
+  /* 7. LILY PAD CLOAK (1-3 Clover Frog Inspired Cape) ---------------------- */
+  {
+    id: 'lily_pad_cloak',
+    name: 'Lily Pad Cloak',
+    slot: 'cape',
+    tagline: 'Broad pond-leaf mantle clasped with a blooming pink water lily.',
+    category: 'Critter Inspired',
+    icon: 'lorc/vine-leaf',
+    free: true,
+    physics: 'flowing',
+    previewEmotion: 'heal_bliss',
+    defaultColors: {
+      primary: '#5E9462', // Lush pond lily-pad green
+      secondary: '#3E6B45', // Deep leaf vein & under-shade
+      accent: '#E397A8', // Soft pink water-lily blossom clasp
+      stroke: INK,
+    },
+    swatches: [
+      {
+        id: 'pond_lily',
+        name: 'Pond Lily',
+        colors: { primary: '#5E9462', secondary: '#3E6B45', accent: '#E397A8', stroke: INK },
+      },
+      {
+        id: 'autumn_lotus',
+        name: 'Autumn Lotus',
+        colors: { primary: '#C47C46', secondary: '#8A5026', accent: '#F5E4A4', stroke: INK },
+      },
+      {
+        id: 'twilight_reed',
+        name: 'Twilight Reed',
+        colors: { primary: '#4D7E87', secondary: '#31575F', accent: '#EBB6B8', stroke: INK },
+      },
+      {
+        id: 'blossom_pad',
+        name: 'Lotus Mist',
+        colors: { primary: '#8F708E', secondary: '#614761', accent: '#F4DF95', stroke: INK },
+      },
+    ],
+    renderBack: (sockets, colors) => {
+      const ink = colors.stroke ?? INK;
+      return capeGroup(sockets, [
+        // Broad rounded storybook water-lily leaf cloak (`x=-42..+42, y=-3..27.5`) with signature V-notch on lower-right rim!
+        {
+          kind: 'path',
+          d: 'M -18.0 -2.4 C -32.0 0.4, -42.5 9.6, -42.0 19.6 C -41.4 26.8, -31.2 29.2, -17.5 27.6 C -6.4 26.4, 6.4 26.4, 17.5 27.6 C 24.4 28.4, 30.8 27.6, 34.4 25.0 L 29.0 17.6 L 39.2 19.8 C 43.2 12.2, 34.2 1.0, 18.0 -2.4 Q 0 1.0 -18.0 -2.4 Z',
+          gradient: makeTone(colors.primary, 0.22, 0.18),
+          stroke: ink,
+          strokeWidth: SW,
+        },
+        // Radiating botanical leaf ribs fanning outward into both exposed flanks
+        {
+          kind: 'path',
+          d: 'M -20.0 7.6 Q -30.0 10.6 -38.8 16.4 M -18.4 14.0 Q -26.4 18.8 -32.2 24.4 M 20.0 7.6 Q 29.5 10.4 37.6 15.2 M 18.4 14.2 Q 24.2 18.6 28.6 24.0',
+          fill: 'none',
+          stroke: colors.secondary,
+          strokeWidth: SW_INNER,
+          lineCap: 'round',
+          opacity: 0.78,
+          skipInSilhouette: true,
+        },
+        // Glistening morning water dewdrop perched visibly on the left leaf wing
+        {
+          kind: 'circle',
+          cx: -33.2,
+          cy: 17.6,
+          r: 2.3,
+          radialGradient: makePlushOrb('#C8EDF2', 0.48, 0.14),
+          stroke: ink,
+          strokeWidth: 1.1,
+          skipInSilhouette: true,
+        },
+        { kind: 'rim', d: 'M -24.5 1.8 C -33.2 5.4, -38.6 11.2, -39.4 17.4', strokeWidth: 1.8, opacity: 0.48 },
+      ]);
+    },
+    renderFront: (sockets, colors) => {
+      const ink = colors.stroke ?? INK;
+      return neckClaspGroup(sockets, [
+        {
+          kind: 'path',
+          d: 'M -14.8 -1.2 C -8.0 2.4, 8.0 2.4, 14.8 -1.2 L 14.0 1.2 C 7.6 4.4, -7.6 4.4, -14.0 1.2 Z',
+          gradient: makeTone(colors.primary, 0.16, 0.2),
+          stroke: ink,
+          strokeWidth: 1.6,
+        },
+        // Blooming 3-petal pink water-lily bud clasp centered under chin!
+        { kind: 'ellipse', cx: -2.4, cy: 2.2, rx: 2.4, ry: 1.6, transform: 'rotate(-26 -2.4 2.2)', fill: colors.accent, stroke: ink, strokeWidth: 1.1 },
+        { kind: 'ellipse', cx: 2.4, cy: 2.2, rx: 2.4, ry: 1.6, transform: 'rotate(26 2.4 2.2)', fill: colors.accent, stroke: ink, strokeWidth: 1.1 },
+        { kind: 'ellipse', cx: 0, cy: 1.8, rx: 1.8, ry: 2.4, gradient: makeTone(colors.accent, 0.24, 0.14), stroke: ink, strokeWidth: 1.2 },
+      ]);
+    },
+  },
+
+  /* 8. CLOVER FROG PACK (1-3 Clover Frog Inspired Backpack) ---------------- */
+  {
+    id: 'pond_frog_pack',
+    name: 'Clover Frog Pack',
+    slot: 'cape',
+    tagline: 'Chubby plush frog satchel whose big eyes peek over your shoulders.',
+    category: 'Critter Inspired',
+    icon: 'lorc/frog',
+    free: true,
+    physics: 'bouncy',
+    previewEmotion: 'ecstatic_joy',
+    defaultColors: {
+      primary: '#6D9E60', // Cheerful Clover Frog moss green
+      secondary: '#F5EBD6', // Warm cream frog belly pocket & eyes
+      accent: '#E5949A', // Rosy frog cheek dots
+      stroke: INK,
+    },
+    swatches: [
+      {
+        id: 'clover_frog',
+        name: 'Clover Frog',
+        colors: { primary: '#6D9E60', secondary: '#F5EBD6', accent: '#E5949A', stroke: INK },
+      },
+      {
+        id: 'sunny_dart',
+        name: 'Sunny Dart',
+        colors: { primary: '#E5B24C', secondary: '#FFF6E4', accent: '#C96352', stroke: INK },
+      },
+      {
+        id: 'berry_tadpole',
+        name: 'Berry Frog',
+        colors: { primary: '#C67482', secondary: '#FDF3EC', accent: '#E9C358', stroke: INK },
+      },
+      {
+        id: 'pond_denim',
+        name: 'Pond Slate',
+        colors: { primary: '#5A82A0', secondary: '#F4EFE4', accent: '#8CC4A8', stroke: INK },
+      },
+    ],
+    renderBack: (sockets, colors) => {
+      const ink = colors.stroke ?? INK;
+      return capeGroup(sockets, [
+        // Wide chubby frog-backpack silhouette framing BOTH sides (`x=-38..+38`) with adorable bulging froggy eyes peeking over the shoulders!
+        {
+          kind: 'circle',
+          cx: -25.0,
+          cy: -5.8,
+          r: 7.4,
+          gradient: makeTone(colors.primary, 0.24, 0.16),
+          stroke: ink,
+          strokeWidth: SW,
+        },
+        {
+          kind: 'circle',
+          cx: 25.0,
+          cy: -5.8,
+          r: 7.4,
+          gradient: makeTone(colors.primary, 0.24, 0.16),
+          stroke: ink,
+          strokeWidth: SW,
+        },
+        // Plump froggy backpack body peeking cleanly on both left & right sides
+        {
+          kind: 'path',
+          d: 'M -34.0 0.6 C -39.5 6.8, -39.2 18.8, -32.2 23.8 C -23.0 27.6, 23.0 27.6, 32.2 23.8 C 39.2 18.8, 39.5 6.8, 34.0 0.6 C 24.0 -3.2, -24.0 -3.2, -34.0 0.6 Z',
+          gradient: makeTone(colors.primary, 0.2, 0.2),
+          stroke: ink,
+          strokeWidth: SW,
+        },
+        // Expressive glossy frog eyes peeking above both shoulders!
+        { kind: 'circle', cx: -25.4, cy: -6.2, r: 4.3, fill: colors.secondary, stroke: ink, strokeWidth: 1.6 },
+        { kind: 'circle', cx: 25.4, cy: -6.2, r: 4.3, fill: colors.secondary, stroke: ink, strokeWidth: 1.6 },
+        { kind: 'circle', cx: -25.0, cy: -6.0, r: 2.0, fill: ink, skipInSilhouette: true },
+        { kind: 'circle', cx: 25.0, cy: -6.0, r: 2.0, fill: ink, skipInSilhouette: true },
+        { kind: 'circle', cx: -25.8, cy: -6.9, r: 0.85, fill: MOCHI_HIGHLIGHT, skipInSilhouette: true },
+        { kind: 'circle', cx: 24.2, cy: -6.9, r: 0.85, fill: MOCHI_HIGHLIGHT, skipInSilhouette: true },
+        // Rosy blush cheek pockets peeking out on each side flank
+        { kind: 'ellipse', cx: -32.6, cy: 13.8, rx: 3.4, ry: 2.4, fill: colors.accent, stroke: ink, strokeWidth: 1.3, skipInSilhouette: true },
+        { kind: 'ellipse', cx: 32.6, cy: 13.8, rx: 3.4, ry: 2.4, fill: colors.accent, stroke: ink, strokeWidth: 1.3, skipInSilhouette: true },
+        // Cream stitch seam across lower satchel curve
+        { kind: 'path', d: 'M -34.0 18.6 C -26.0 22.8, 26.0 22.8, 34.0 18.6', fill: 'none', stroke: colors.secondary, strokeWidth: 1.6, dashArray: '2.2 2.0', opacity: 0.82, skipInSilhouette: true },
+      ]);
+    },
+    renderFront: (sockets, colors) => {
+      const ink = colors.stroke ?? INK;
+      return neckClaspGroup(sockets, [
+        // Crisp green canvas backpack shoulder straps with warm cream buckle clips
+        { kind: 'path', d: 'M -13.6 -1.6 C -11.4 2.4, -10.4 6.2, -10.0 9.6', fill: 'none', stroke: ink, strokeWidth: 4.4, lineCap: 'round' },
+        { kind: 'path', d: 'M -13.6 -1.6 C -11.4 2.4, -10.4 6.2, -10.0 9.6', fill: 'none', stroke: colors.primary, strokeWidth: 2.2, lineCap: 'round' },
+        { kind: 'path', d: 'M 13.6 -1.6 C 11.4 2.4, 10.4 6.2, 10.0 9.6', fill: 'none', stroke: ink, strokeWidth: 4.4, lineCap: 'round' },
+        { kind: 'path', d: 'M 13.6 -1.6 C 11.4 2.4, 10.4 6.2, 10.0 9.6', fill: 'none', stroke: colors.primary, strokeWidth: 2.2, lineCap: 'round' },
+        { kind: 'rect', x: -11.6, y: 3.2, width: 3.0, height: 2.4, rx: 0.7, fill: colors.secondary, stroke: ink, strokeWidth: 1.0 },
+        { kind: 'rect', x: 8.6, y: 3.2, width: 3.0, height: 2.4, rx: 0.7, fill: colors.secondary, stroke: ink, strokeWidth: 1.0 },
       ]);
     },
   },

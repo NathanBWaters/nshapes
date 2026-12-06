@@ -176,7 +176,7 @@ const SpireCoopLobby: React.FC<SpireCoopLobbyProps> = ({
             <Eyebrow text="2–4P CO-OP PARTY" color={COLORS.actionYellow} />
             <Text style={st.title}>Starfall Party Climb</Text>
             <Text style={st.sub}>
-              Shared boards, 2× / 3× / 4× foe HP scaling, Cross-Parries, shared Synergy &amp; survive-to-revive!
+              Shared boss HP &amp; battle timer, 2× / 3× / 4× scaling, personal Counter-Parries, shared Synergy &amp; survive-to-revive!
             </Text>
           </View>
           <View
@@ -200,7 +200,7 @@ const SpireCoopLobby: React.FC<SpireCoopLobbyProps> = ({
           <View style={st.ruleRow}>
             <Icon name="delapouite/present" size={13} color="#6D28D9" noShadow />
             <Text style={st.ruleText}>
-              <Text style={st.ruleBold}>Quick-Gifts:</Text> Every 3 Sets charges a partner gift (Send Wild or +1 ♥).
+              <Text style={st.ruleBold}>Quick-Gifts:</Text> Every 3 matches charges a partner gift (Send Wild or +1 ♥).
             </Text>
           </View>
           <View style={st.ruleRow}>

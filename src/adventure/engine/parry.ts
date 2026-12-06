@@ -12,7 +12,7 @@ import type { AttributeName, Card } from '@/types';
 import type { FoeDef, LevelDef, ParryRequirement, ParrySpec, ParryState } from '../types';
 import { PARRY_RULES, resolveParrySpec } from '../data/parry';
 import { addCoins, addTime, bumpSynergy, emit, enqueue, hasPassive, hurt, mods, tuning, type Draft } from './fight';
-import { allSets, countDifferentAttributes, isRainbow } from './sets';
+import { allSets, countDifferentAttributes } from './sets';
 
 /** Does this valid 3-card Set satisfy the foe's Counter requirement? */
 export const setMatchesCounter = (
@@ -30,7 +30,7 @@ export const setMatchesCounter = (
     case 'shape':
       return set.every(c => c.isWild || c.shape === req.shape);
     case 'all_different':
-      return isRainbow(set, attrs as AttributeName[]);
+      return attrs.length > 0 && countDifferentAttributes(set, attrs as AttributeName[]) === attrs.length;
     case 'exact_same': {
       const diff = countDifferentAttributes(set, attrs as AttributeName[]);
       return attrs.length - diff === req.count;
@@ -97,9 +97,56 @@ export const effectivePerfectWindowMs = (d: Draft, spec: ParrySpec): number => {
   return Math.min(spec.windupMs, Math.round(spec.perfectWindowMs * (1 + bonusPct / 100)));
 };
 
-/** True while the foe is in its golden final Perfect Parry window. */
-export const isInPerfectWindow = (p: ParryState | null): boolean =>
-  !!p && p.phase === 'windup' && p.msLeft <= (p.effectivePerfectWindowMs ?? p.spec.perfectWindowMs);
+/**
+ * Deterministically pick where this enemy attack's golden Perfect Parry sweet-spot sits
+ * along the wind-up bar: centered closer to the middle (~38%–72%) and varied on every
+ * attack without mutating card-deal RNG so seeded replays stay 100% deterministic.
+ */
+export const pickPerfectWindowRange = (
+  windupMs: number,
+  perfectWindowMs: number,
+  seedBits: number,
+  attackIndex: number
+): { startPct: number; endPct: number } => {
+  const safeWindup = Math.max(1, windupMs);
+  const widthFrac = Math.max(0.18, Math.min(0.65, perfectWindowMs / safeWindup));
+  // Keep sweet-spot closer to the middle (~42%–72%) and never pinned to the very start or very end
+  const minCenter = Math.max(0.42, widthFrac / 2 + 0.16);
+  const maxCenter = Math.max(minCenter, Math.min(0.72, 1 - widthFrac / 2 - 0.06));
+  // Deterministic 32-bit mix (Knuth multiplicative hash + Weyl step per attack index)
+  const mixed = Math.imul((seedBits ^ Math.imul(attackIndex + 1, 2654435761)) >>> 0, 2246822519) >>> 0;
+  const u = (mixed % 1000) / 1000;
+  const center = minCenter + u * (maxCenter - minCenter);
+  const startPct = Math.max(0.16, Math.min(0.80, center - widthFrac / 2));
+  const endPct = Math.min(0.92, startPct + widthFrac);
+  return {
+    startPct: Math.round(startPct * 1000) / 1000,
+    endPct: Math.round(endPct * 1000) / 1000,
+  };
+};
+
+/** Resolve the active [startPct, endPct] (0..1 windup progress) for a ParryState's Perfect Parry zone. */
+export const perfectWindowBounds = (p: ParryState): { startPct: number; endPct: number } => {
+  if (
+    typeof p.perfectStartPct === 'number' &&
+    typeof p.perfectEndPct === 'number' &&
+    p.perfectEndPct > p.perfectStartPct
+  ) {
+    return { startPct: p.perfectStartPct, endPct: p.perfectEndPct };
+  }
+  // Fallback for legacy / hand-constructed test states that didn't stamp explicit bounds
+  const perfectMs = p.effectivePerfectWindowMs ?? p.spec.perfectWindowMs;
+  const widthFrac = p.durationMs > 0 ? Math.max(0.1, Math.min(1, perfectMs / p.durationMs)) : 0.25;
+  return { startPct: Math.max(0, 1 - widthFrac), endPct: 1 };
+};
+
+/** True while the foe's wind-up progress is inside its glowing golden Perfect Parry sweet-spot. */
+export const isInPerfectWindow = (p: ParryState | null): boolean => {
+  if (!p || p.phase !== 'windup' || p.durationMs <= 0) return false;
+  const progress = Math.max(0, Math.min(1, 1 - p.msLeft / p.durationMs));
+  const { startPct, endPct } = perfectWindowBounds(p);
+  return progress >= startPct - 1e-6 && progress <= endPct + 1e-6;
+};
 
 /** Damage multiplier from Stagger while foe is staggered from a Parry. */
 export const parryStaggerMultiplier = (p: ParryState | null): number =>
@@ -145,12 +192,18 @@ export const tickParry = (d: Draft, ms: number): void => {
 
   if (p.phase === 'calm') {
     if (nextMs <= 0) {
+      const perfectMs = effectivePerfectWindowMs(d, p.spec);
+      const attackIndex = p.parries + d.fightMetrics.parriesSkipped + d.wave * 7;
+      const seedBits = (d.rng ^ (p.spec.attackName.length * 131) ^ p.spec.windupMs) >>> 0;
+      const { startPct, endPct } = pickPerfectWindowRange(p.spec.windupMs, perfectMs, seedBits, attackIndex);
       d.parry = {
         ...p,
         phase: 'windup',
         msLeft: p.spec.windupMs,
         durationMs: p.spec.windupMs,
-        effectivePerfectWindowMs: effectivePerfectWindowMs(d, p.spec),
+        effectivePerfectWindowMs: perfectMs,
+        perfectStartPct: startPct,
+        perfectEndPct: endPct,
         warned: false,
         stallsUsed: 0,
       };
@@ -174,6 +227,8 @@ export const tickParry = (d: Draft, ms: number): void => {
       phase: 'calm',
       msLeft: cd,
       durationMs: cd,
+      perfectStartPct: undefined,
+      perfectEndPct: undefined,
       warned: false,
       stallsUsed: 0,
     };
@@ -182,11 +237,12 @@ export const tickParry = (d: Draft, ms: number): void => {
 
   let warned = p.warned;
   const perfectMs = effectivePerfectWindowMs(d, p.spec);
-  if (!warned && nextMs <= perfectMs) {
+  const nextParry: ParryState = { ...p, msLeft: nextMs, warned, effectivePerfectWindowMs: perfectMs };
+  if (!warned && isInPerfectWindow(nextParry)) {
     warned = true;
     emit(d, 'parry_warn', Math.ceil(nextMs / 1000), p.spec.attackName);
   }
-  d.parry = { ...p, msLeft: nextMs, warned, effectivePerfectWindowMs: perfectMs };
+  d.parry = { ...nextParry, warned };
 };
 
 export interface ParryResolution {
@@ -244,8 +300,7 @@ export const resolveParryOnSet = (
   if (queuedPerfect) {
     d.ruleState.__upgradeNextParryPerfect = { ...d.ruleState.__upgradeNextParryPerfect, fired: false };
   }
-  const perfectMs = effectivePerfectWindowMs(d, p.spec);
-  const perfect = Boolean(m.upgradeParryToPerfect || queuedPerfect || p.msLeft <= perfectMs);
+  const perfect = Boolean(m.upgradeParryToPerfect || queuedPerfect || isInPerfectWindow(p));
   d.nextParryWindowBonusPct = 0;
 
   const isSpecific = p.spec.counter.kind !== 'any';
