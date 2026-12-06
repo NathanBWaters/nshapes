@@ -1,4 +1,4 @@
-import { getLevel, LEVELS, MAIN_LEVELS } from '@/adventure/data/levels';
+import { getLevel, LEVELS, MAIN_LEVELS, trialFighterOwner } from '@/adventure/data/levels';
 import { createNewSave, applyLevelResult, getLockReason, isLevelUnlocked, totalStars } from '@/adventure/progress';
 import { getFeaturesForLevel, startingLoadout } from '@/adventure/loadout';
 import { createRun, runReducer, computeStars } from '@/adventure/engine/run';
@@ -425,13 +425,24 @@ describe('progression', () => {
   });
 
   it('elite branches open at ★★ on their parent and never block the main path', () => {
-    const elite = LEVELS.find(l => l.branchOf)!;
+    const elite = LEVELS.find(l => l.branchOf && !trialFighterOwner(l))!;
     const parent = getLevel(elite.branchOf!);
     let save = createNewSave();
     for (const l of MAIN_LEVELS.slice(0, MAIN_LEVELS.indexOf(parent) + 1)) save = applyLevelResult(save, l, 1, 0).save;
     expect(getLockReason(save, elite)).toEqual({ kind: 'branch', parentId: parent.id, need: 2 });
     save = applyLevelResult(save, parent, 2, 0).save;
     expect(isLevelUnlocked(save, elite)).toBe(true);
+
+    // Fighter Trials (like 1-5F Fox Den) also require owning their fighter
+    const trial = getLevel('1-5F');
+    const trialParent = getLevel(trial.branchOf!);
+    let trialSave = createNewSave();
+    for (const l of MAIN_LEVELS.slice(0, MAIN_LEVELS.indexOf(trialParent) + 1)) {
+      trialSave = applyLevelResult(trialSave, l, 2, 0).save;
+    }
+    expect(isLevelUnlocked(trialSave, trial)).toBe(false);
+    trialSave = { ...trialSave, unlockedFighters: [...trialSave.unlockedFighters, trialFighterOwner(trial)!] };
+    expect(isLevelUnlocked(trialSave, trial)).toBe(true);
   });
 
   it('levels unlock in order', () => {

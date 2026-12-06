@@ -73,9 +73,9 @@ export const generateActMap = (
   const rowTemplates: SpireNodeKind[][] = [
     ['skirmish', 'skirmish', 'skirmish'],
     rng.shuffle<SpireNodeKind>(['skirmish', 'event', 'shop']),
-    rng.shuffle<SpireNodeKind>(extraElites > 0 ? ['elite', 'elite', 'event'] : ['elite', 'skirmish', 'event']),
-    rng.shuffle<SpireNodeKind>(['treasure', 'shop', 'campfire']),
     rng.shuffle<SpireNodeKind>(extraElites >= 2 ? ['elite', 'elite', 'event'] : ['elite', 'skirmish', 'event']),
+    rng.shuffle<SpireNodeKind>(['treasure', 'shop', 'campfire']),
+    rng.shuffle<SpireNodeKind>(extraElites >= 3 ? ['elite', 'elite', 'event'] : ['elite', 'skirmish', 'event']),
     rng.shuffle<SpireNodeKind>(extraElites > 0 ? ['elite', 'skirmish', 'elite'] : ['skirmish', 'elite', 'skirmish']),
     rng.shuffle<SpireNodeKind>(['elite', 'skirmish', 'elite']),
     rng.shuffle<SpireNodeKind>(['campfire', 'campfire', 'shop']),

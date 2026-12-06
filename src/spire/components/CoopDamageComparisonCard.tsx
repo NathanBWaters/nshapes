@@ -186,10 +186,24 @@ export const CoopDamageComparisonCard: React.FC<CoopDamageComparisonCardProps> =
       const even = Math.floor(100 / players.length);
       return players.map((_, i) => (i === 0 ? 100 - even * (players.length - 1) : even));
     }
-    const raw = players.map(p => Math.round((Math.max(0, p.totalDamage) / totalCombined) * 100));
+    const raw = players.map(p => {
+      const dmg = Math.max(0, p.totalDamage);
+      return dmg <= 0 ? 0 : Math.round((dmg / totalCombined) * 100);
+    });
     const sum = raw.reduce((a, b) => a + b, 0);
     if (raw.length > 0 && sum !== 100) {
-      raw[raw.length - 1] = Math.max(0, raw[raw.length - 1] + (100 - sum));
+      let bestIdx = -1;
+      let bestDmg = 0;
+      for (let i = 0; i < players.length; i++) {
+        const dmg = Math.max(0, players[i].totalDamage);
+        if (dmg > bestDmg) {
+          bestDmg = dmg;
+          bestIdx = i;
+        }
+      }
+      if (bestIdx >= 0) {
+        raw[bestIdx] = Math.max(0, raw[bestIdx] + (100 - sum));
+      }
     }
     return raw;
   }, [players, totalCombined]);
@@ -319,15 +333,19 @@ export const CoopDamageComparisonCard: React.FC<CoopDamageComparisonCardProps> =
       {players.length >= 2 && (
         <View style={st.shareWrap}>
           <View style={st.shareTrack}>
-            {players.slice(0, 4).map((p, idx) => (
-              <View
-                key={`share-${p.playerId}`}
-                style={[
-                  st.shareSegment,
-                  { flex: Math.max(6, shares[idx] ?? 0), backgroundColor: p.color },
-                ]}
-              />
-            ))}
+            {players.slice(0, 4).map((p, idx) => {
+              const pct = shares[idx] ?? 0;
+              if (totalCombined > 0 && pct <= 0) return null;
+              return (
+                <View
+                  key={`share-${p.playerId}`}
+                  style={[
+                    st.shareSegment,
+                    { flex: Math.max(6, pct), backgroundColor: p.color },
+                  ]}
+                />
+              );
+            })}
           </View>
         </View>
       )}

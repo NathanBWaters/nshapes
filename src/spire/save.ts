@@ -15,6 +15,7 @@ import {
 import { mergeDiscoveredEvolutions } from '@/adventure/save';
 import { diffUtcDays, isValidDateKey } from '@/adventure/dailySeed';
 import { MAX_ASCENSION } from './data/ascensions';
+import { clampSpireRunHearts } from './engine/runState';
 import { computeSpireRating } from './engine/share';
 import type { SpireMeta, SpireRun } from './types';
 
@@ -246,7 +247,8 @@ export const hydrateSpireRun = (rawParsed: unknown): SpireRun | null => {
     (run.phase === 'campfire' && !run.campfire) ||
     (run.phase === 'event' && !run.event) ||
     (run.phase === 'treasure' && !run.treasure);
-  return needsFallbackToMap ? { ...run, phase: 'map' } : run;
+  const clampedRun = clampSpireRunHearts(run);
+  return needsFallbackToMap ? { ...clampedRun, phase: 'map' } : clampedRun;
 };
 
 export const loadSpireRun = (): SpireRun | null => {

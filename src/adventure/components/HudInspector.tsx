@@ -18,11 +18,11 @@ import { formatChallengeText, useColorblind } from '@/utils/cardColors';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import { formatMultiplier } from '@/utils/bigNumber';
 import { WEB_TEXT_PRETTY } from '@/utils/webStyle';
-import type { PassiveId, RunState } from '../types';
+import type { AdventureSave, PassiveId, RunState } from '../types';
 import { getFighter } from '../data/fighters';
 import { foeDisplay } from '../data/foes';
 import { describePassive, getPassive, getScalingPassive } from '../data/passives';
-import { starGoals, type ChallengeProgress } from '../engine/challenges';
+import { evaluateChallenge, starGoals, type ChallengeProgress } from '../engine/challenges';
 import { passiveTuningOf } from '../engine/run';
 import { EVOLUTION_CHASSIS } from '../engine/sources';
 import { buildAllLiveEvolutions, isLiveEvoPermanent, type EvolutionLiveStateVM } from '../ui/evolutionViewModel';
@@ -51,8 +51,12 @@ interface Props {
   run: RunState;
   shownHp: number;
   challenge: ChallengeProgress;
+  /** Optional ★★ goal progress for dual-goal levels (e.g. 1-2) */
+  secondaryChallenge?: ChallengeProgress;
+  /** Optional campaign save for gating spoiler-free inspector descriptions */
+  save?: AdventureSave;
   knownEvolutions?: ReadonlySet<string>;
-  /** Show a 1-time subtle tip teaching hold-to-inspect mid-Set */
+  /** Show a 1-time subtle tip teaching hold-to-inspect mid-Match */
   showGuardTip?: boolean;
   onClose: () => void;
 }
@@ -80,7 +84,17 @@ const INNER_CHIP_RADIUS = concentricRadius(INNER_CARD_RADIUS, 4);
 
 const NO_INSETS = { top: 0, bottom: 0, left: 0, right: 0 };
 
-const HudInspector: React.FC<Props> = ({ target, run, shownHp, challenge, knownEvolutions, showGuardTip = false, onClose }) => {
+const HudInspector: React.FC<Props> = ({
+  target,
+  run,
+  shownHp,
+  challenge,
+  secondaryChallenge,
+  save,
+  knownEvolutions,
+  showGuardTip = false,
+  onClose,
+}) => {
   const insets = useContext(SafeAreaInsetsContext) ?? NO_INSETS;
   const appActive = useAppActive();
   const reducedMotion = useReducedMotion();
@@ -102,6 +116,34 @@ const HudInspector: React.FC<Props> = ({ target, run, shownHp, challenge, knownE
   const isSpire = run.level.id.startsWith('spire-');
   const foeInfo = foeDisplay(run.level.foes[run.wave] ?? run.level.foes[0]);
   const hazards = run.level.rules.hazards;
+  const earlyPreSkillTreeLevel = ['1-1', '1-2', '1-3', '1-4', '1-5', '1-6'].includes(run.level.id);
+  const skillTreeUnlocked = isSpire
+    || run.skillNodes.length > 0
+    || (save
+      ? save.seenMechanics.includes('skill_tree') || (save.stars['1-6'] ?? 0) >= 1
+      : !earlyPreSkillTreeLevel);
+  const hasEvoUnlocked =
+    isSpire ||
+    (run.unlockedWeaponEvolutions?.length ?? 0) > 0 ||
+    run.weaponEvolutions.length > 0 ||
+    (save?.unlockedWeaponEvolutions?.length ?? 0) > 0;
+  const hasBonusCardsUnlocked =
+    isSpire ||
+    run.features.has('power') ||
+    Boolean(save && (save.seenMechanics.includes('power') || (save.stars['2-4'] ?? 0) >= 1));
+  const hasParryUnlocked =
+    isSpire ||
+    Boolean(run.parry) ||
+    Boolean(save && (save.seenMechanics.includes('parry') || (save.stars['1-5'] ?? 0) >= 1));
+  const hasHazardsUnlocked =
+    isSpire ||
+    Boolean(hazards) ||
+    Boolean(save && (save.seenMechanics.includes('hazards') || save.seenMechanics.includes('time_bomb') || (save.stars['2-2'] ?? 0) >= 1));
+  const hasGracesUnlocked =
+    isSpire ||
+    run.features.has('graces') ||
+    (run.stats.graces ?? 0) > 0 ||
+    Boolean(save && (save.seenMechanics.includes('graces') || (save.stars['2-7'] ?? 0) >= 1));
 
   const renderBody = () => {
     switch (target.kind) {
@@ -122,7 +164,7 @@ const HudInspector: React.FC<Props> = ({ target, run, shownHp, challenge, knownE
             {foeInfo.ability ? (
               <FoeAbilityCard foe={foeInfo} showAvatar={false} />
             ) : (
-              <Text style={bodyStyle}>Standard foe — match Sets of 3 cards to deal damage and knock out {run.foeName}.</Text>
+              <Text style={bodyStyle}>Standard foe — make Matches of 3 cards to deal damage and knock out {run.foeName}.</Text>
             )}
             {run.parry && <ParryPreviewCard key={colorblind ? 'parry-cb' : 'parry-std'} spec={run.parry.spec} compact testID="inspector-parry-card" />}
             {hazards && <HazardNotices hazards={hazards} testID="inspector-hazards" />}
@@ -194,7 +236,9 @@ const HudInspector: React.FC<Props> = ({ target, run, shownHp, challenge, knownE
             <Text style={noteStyle}>
               {isSpire
                 ? `Draft Skill rewards or visit Campfires during your climb to strengthen ${singlePassive ? 'this passive' : 'these passives'}.`
-                : `Spend stars in ${run.fighter}'s Skill Tree at Camp anytime between fights (refunds are free).`}
+                : skillTreeUnlocked
+                  ? `Spend stars in ${run.fighter}'s Skill Tree at Camp anytime between fights (refunds are free).`
+                  : `${run.fighter}'s passive is active automatically throughout every battle!`}
             </Text>
           </>
         );
@@ -202,6 +246,49 @@ const HudInspector: React.FC<Props> = ({ target, run, shownHp, challenge, knownE
 
       case 'challenge': {
         const goals = starGoals(run.level, run.foeName);
+        const starRule = run.level.starRule;
+        if (starRule?.kind === 'goals') {
+          const star2Prog = secondaryChallenge ?? evaluateChallenge(run, starRule.star2);
+          const star3Prog = evaluateChallenge(run, starRule.star3);
+          return (
+            <>
+              <Eyebrow text="Star Goals" />
+              <Text style={titleStyle}>{run.level.id} · {run.level.name}</Text>
+              <View style={st.goalRow}>
+                <Text style={st.goalStars}>★</Text>
+                <Text style={cardTextStyle}>{goals[0]}</Text>
+              </View>
+              <View
+                testID="inspector-goal-star2"
+                style={[st.goalRow, star2Prog.met && st.goalMet, star2Prog.failed && st.goalMissed]}
+              >
+                <Text style={st.goalStars}>★★</Text>
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <Text style={cardTextStyle}>{formatChallengeText(star2Prog.text, colorblind)}</Text>
+                  <Text style={[metaStyle, star2Prog.met && { color: TONE.upside }, star2Prog.failed && { color: '#B91C1C' }]}>
+                    {star2Prog.met ? '✓ Goal met! Defeat the foe to lock in ★★.' : star2Prog.failed ? 'Missed this run — still clearable for ★.' : 'In progress (+ defeat foe to win).'}
+                  </Text>
+                </View>
+              </View>
+              <View
+                testID="inspector-goal-star3"
+                style={[st.goalRow, star3Prog.met && st.goalMet, star3Prog.failed && st.goalMissed]}
+              >
+                <Text style={st.goalStars}>★★★</Text>
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <Text style={cardTextStyle}>{formatChallengeText(star3Prog.text, colorblind)}</Text>
+                  <Text style={[metaStyle, star3Prog.met && { color: TONE.upside }, star3Prog.failed && { color: '#B91C1C' }]}>
+                    {star3Prog.met
+                      ? (star2Prog.met ? '✓ Both goals met! Defeat the foe for ★★★.' : '✓ Goal met! Complete ★★ and defeat the foe for ★★★.')
+                      : star3Prog.failed
+                        ? 'Missed this run — still clearable for ★ / ★★.'
+                        : 'In progress (+ defeat foe to win).'}
+                  </Text>
+                </View>
+              </View>
+            </>
+          );
+        }
         return (
           <>
             <Eyebrow text="Star Goals" />
@@ -406,7 +493,7 @@ const HudInspector: React.FC<Props> = ({ target, run, shownHp, challenge, knownE
             {run.lastSetIgnition && (
               <MatchBreakdownReceipt
                 testID="hud-score-last-receipt"
-                title="LAST SET RECEIPT"
+                title="LAST MATCH RECEIPT"
                 ignition={run.lastSetIgnition}
                 cards={lastSetCards}
                 compactCards
@@ -418,7 +505,7 @@ const HudInspector: React.FC<Props> = ({ target, run, shownHp, challenge, knownE
 
             <View style={{ gap: 6 }} testID="hud-score-primed-section">
               <View style={st.primedHeadRow}>
-                <Text style={st.section} numberOfLines={1}>NEXT SET PRIMED</Text>
+                <Text style={st.section} numberOfLines={1}>NEXT MATCH PRIMED</Text>
                 <Text style={st.primedHint} numberOfLines={1}>tap any item for details</Text>
               </View>
               <MatchEquationBar
@@ -435,8 +522,12 @@ const HudInspector: React.FC<Props> = ({ target, run, shownHp, challenge, knownE
               />
             </View>
 
-            <Text style={noteStyle}>
-              Match Holo cards (+4 base, ×1.2), stack Card & Board Slot Power, and awaken Weapon Evolutions to multiply every Set!
+            <Text style={noteStyle} testID="hud-score-footer-note">
+              {hasBonusCardsUnlocked && hasEvoUnlocked
+                ? 'Match Holo cards (+4 base, ×1.2), stack Card & Board Slot Power, and awaken Weapon Evolutions to multiply every Match!'
+                : hasEvoUnlocked
+                  ? 'Equip weapons, chain bonuses, and awaken Weapon Evolutions to multiply every Match!'
+                  : 'Base damage × Multiplier = Hit! Equip weapons and chain bonuses to grow both on every Match.'}
             </Text>
           </>
         );
@@ -448,7 +539,7 @@ const HudInspector: React.FC<Props> = ({ target, run, shownHp, challenge, knownE
             <>
               <Eyebrow text="Escalating Purity" color="#CCFBF1" />
               <Text style={titleStyle}>Purity Chain (×{Math.max(1, run.purityChain)})</Text>
-              <Text style={bodyStyle}>Match consecutive Sets with rising numbers of different traits (1 → 2 → 3+ different) for bonus damage and coins. A mistake or lower variety resets the chain.</Text>
+              <Text style={bodyStyle}>Make consecutive Matches with rising numbers of different traits (1 → 2 → 3+ different) for bonus damage and coins. A mistake or lower variety resets the chain.</Text>
             </>
           );
         }
@@ -462,8 +553,8 @@ const HudInspector: React.FC<Props> = ({ target, run, shownHp, challenge, knownE
                   <Text style={titleStyle}>Graces ({run.stats.graces} left)</Text>
                 </View>
               </View>
-              <Text style={bodyStyle}>Off by 1 trait (shape, color, or number)? A Grace forgives a 1-trait near-miss, spares your heart, and refreshes those 3 cards (no Set damage unless a Grace weapon strikes back).</Text>
-              <Text style={noteStyle}>Distinct from Overshield, which blocks ANY 1 heart loss (invalid Set mistakes, traps, bombs, thorns, or foe strikes).</Text>
+              <Text style={bodyStyle}>Off by 1 trait (shape, color, or number)? A Grace forgives a 1-trait near-miss, spares your heart, and refreshes those 3 cards (no Match damage unless a Grace weapon strikes back).</Text>
+              <Text style={noteStyle}>Distinct from Overshield, which blocks ANY 1 heart loss (wrong match mistakes, traps, bombs, thorns, or foe strikes).</Text>
             </>
           );
         }
@@ -472,6 +563,13 @@ const HudInspector: React.FC<Props> = ({ target, run, shownHp, challenge, knownE
           const breakdown: string[] = [];
           if ((run.waveShields ?? 0) > 0) breakdown.push(`${run.waveShields} this wave`);
           if ((run.shields ?? 0) > 0) breakdown.push(`${run.shields} persistent`);
+          const blockedSources: string[] = ['wrong matches'];
+          if (hasHazardsUnlocked) blockedSources.push('traps, bombs, or thorns');
+          if (hasParryUnlocked) blockedSources.push('unparried foe strikes');
+          const shieldDesc =
+            blockedSources.length === 1
+              ? 'Each Overshield blocks 1 heart loss from a wrong match without triggering mistake penalties.'
+              : `Each Overshield blocks ANY 1 heart loss — ${blockedSources.join(', ')} — without triggering mistake penalties.`;
           return (
             <>
               <View style={st.headerRow}>
@@ -484,12 +582,14 @@ const HudInspector: React.FC<Props> = ({ target, run, shownHp, challenge, knownE
                   {breakdown.length > 0 && <Text style={metaStyle}>{breakdown.join(' · ')}</Text>}
                 </View>
               </View>
-              <Text style={bodyStyle}>
-                Each Overshield blocks ANY 1 heart loss — invalid Set mistakes, traps, bombs, thorns, Hot Potato, or unparried foe strikes — without triggering mistake penalties.
+              <Text style={bodyStyle} testID="hud-shields-desc">
+                {shieldDesc}
               </Text>
-              <Text style={noteStyle}>
-                Distinct from Graces, which forgive a 1-trait near-miss and cycle those 3 cards.
-              </Text>
+              {hasGracesUnlocked && (
+                <Text style={noteStyle}>
+                  Distinct from Graces, which forgive a 1-trait near-miss and cycle those 3 cards.
+                </Text>
+              )}
             </>
           );
         }
@@ -498,16 +598,16 @@ const HudInspector: React.FC<Props> = ({ target, run, shownHp, challenge, knownE
             <>
               <Eyebrow text="Amplified" />
               <Text style={titleStyle}>Next Trigger ×2</Text>
-              <Text style={bodyStyle}>Your next weapon trigger (blast, laser, heal, Echo Set, coin, time...) fires twice in a row!</Text>
+              <Text style={bodyStyle}>Your next weapon trigger (blast, laser, heal, Echo Match, coin, time...) fires twice in a row!</Text>
             </>
           );
         }
         if (target.which === 'charged') {
           return (
             <>
-              <Eyebrow text="Set Multiplier" color="#FFE8CC" />
-              <Text style={titleStyle}>Next Set ×{run.nextSetMultiplier}</Text>
-              <Text style={bodyStyle}>Your next Set deals ×{run.nextSetMultiplier} damage! Stacks with Rainbow Strikes and Shading Surges.</Text>
+              <Eyebrow text="Match Multiplier" color="#FFE8CC" />
+              <Text style={titleStyle}>Next Match ×{run.nextSetMultiplier}</Text>
+              <Text style={bodyStyle}>Your next Match deals ×{run.nextSetMultiplier} damage! Stacks with Rainbow Matches and Shading Surges.</Text>
             </>
           );
         }
@@ -515,7 +615,7 @@ const HudInspector: React.FC<Props> = ({ target, run, shownHp, challenge, knownE
           <>
             <Eyebrow text="Clarity" color="#CCFBF1" />
             <Text style={titleStyle}>Simplified Board</Text>
-            <Text style={bodyStyle}>Every new card arrives sharing the same trait value while active, making Sets effortless to spot.</Text>
+            <Text style={bodyStyle}>Every new card arrives sharing the same trait value while active, making Matches effortless to spot.</Text>
           </>
         );
       }
@@ -550,7 +650,7 @@ const HudInspector: React.FC<Props> = ({ target, run, shownHp, challenge, knownE
           {showGuardTip && (
             <View style={st.guardTip} testID="hud-inspect-guard-tip">
               <Icon name="lorc/light-bulb" size={14} color="#92400E" />
-              <Text style={st.guardTipText}>Tip: Hold any chip or tap ? on the Score bar to inspect mid-Set.</Text>
+              <Text style={st.guardTipText}>Tip: Hold any chip or tap ? on the Score bar to inspect mid-Match.</Text>
             </View>
           )}
           <Btn testID="hud-inspector-close" label="Back to the fight" onPress={onClose} />

@@ -201,8 +201,8 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
     },
     build: v => ({
       rules: pinata(d1(v.chance), d1(v.bounty)),
-      description: `Starts each wave with a Sticky Piñata Mark on 1 card, and each match has a ${num(v.chance)}% chance to add another. Match a Piñata twice to crack it open for +${num(v.bounty)} bonus damage.`,
-      shortDescription: `Sticky Piñata Mark each wave (${num(v.chance)}% on matches) — match twice for +${num(v.bounty)}`,
+      description: `Puts a Sticky Piñata badge on 1 card at battle start, and each match has a ${num(v.chance)}% chance to add another. Match a Piñata once to crack it, then match it again to burst it open for +${num(v.bounty)} bonus damage.`,
+      shortDescription: `Sticky Piñata card at battle start (${num(v.chance)}% on matches) — match twice for +${num(v.bounty)}`,
     }),
   },
 

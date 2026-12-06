@@ -690,15 +690,20 @@ describe('Rewards & unlocks', () => {
     expect(evolutions.size).toBe(WEAPON_EVOLUTIONS.length);
   });
 
-  it('branches open at ★★ on their parent, even when the parent is itself a branch', () => {
+  it('branches open at ★★ on their parent (and Fighter Trials also require owning their fighter)', () => {
     const branches = LEVELS.filter(l => l.branchOf);
     expect(branches.length).toBeGreaterThan(0);
+    const allFighters = FIGHTERS.map(f => f.name);
     for (const b of branches) {
       const parentId = b.branchOf!;
-      const save: AdventureSave = { ...createNewSave(), stars: { ...ALL_MAIN_STARS } };
+      const save: AdventureSave = { ...createNewSave(), stars: { ...ALL_MAIN_STARS }, unlockedFighters: allFighters };
       expect(getLockReason({ ...save, stars: { ...save.stars, [parentId]: 1 } }, b)).toEqual(expect.objectContaining({ kind: 'branch', parentId }));
       expect(getLockReason({ ...save, stars: { ...save.stars, [parentId]: 2 } }, b)).toBeNull();
     }
+    // Fighter Trials stay locked at ★★ if their fighter has not been rescued yet
+    const foxTrial = getLevel('1-5F');
+    const withoutFox: AdventureSave = { ...createNewSave(), stars: { ...ALL_MAIN_STARS, [foxTrial.branchOf!]: 2 } };
+    expect(getLockReason(withoutFox, foxTrial)).toEqual(expect.objectContaining({ kind: 'branch', parentId: foxTrial.branchOf! }));
   });
 
   it('createMaxedSave unlocks everything (60 weapons, 180 evos, 188 bounties), maxes the Workshop and leaves every star unspent', () => {

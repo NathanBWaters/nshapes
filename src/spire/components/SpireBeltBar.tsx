@@ -231,8 +231,8 @@ const SpireBeltBar: React.FC<Props> = ({
             build={builds[inspected.id]}
             defaultOpen
             evolutionMode={onSelectEvolution ? 'select' : 'preview'}
-            unlockedEvolutionIds={unlockedEvolutionIds}
-            allEvolutionsUnlocked={unlockedEvolutionIds === undefined}
+            unlockedEvolutionIds={unlockedEvolutionIds ?? run.unlockedEvolutions}
+            allEvolutionsUnlocked={(unlockedEvolutionIds ?? run.unlockedEvolutions) === undefined}
             evolutionUnlockContext="summit"
             showEvolutionsWhenClosed
             equippedEvolutionId={equippedEvos[inspected.id]}

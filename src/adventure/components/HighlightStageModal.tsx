@@ -267,6 +267,7 @@ const HighlightStageModal: React.FC<Props> = ({
                 selectedSlots={selectedSlots}
                 ignition={activeIgnition}
                 previewRun={previewRun}
+                playNonce={playNonce}
                 cardsPaused
                 reducedMotion={reducedMotion}
                 testID="highlight-fx-stage"

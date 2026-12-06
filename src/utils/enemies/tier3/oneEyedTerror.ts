@@ -106,7 +106,7 @@ export function createOneEyedTerror(): EnemyInstance {
       icon: 'lorc/cyclops',
       tier: 3,
       description: 'Gaze Drain watches a card every 16s & shifts traits every 12s (manual hints stay open).',
-      defeatConditionText: 'Land 3 Rainbow Strikes (all-different Sets)',
+      defeatConditionText: 'Land 3 All Unique Matches',
     },
     [
       { behavior: GazeDrainEffect, config: {} },

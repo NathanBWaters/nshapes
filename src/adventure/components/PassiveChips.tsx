@@ -431,7 +431,9 @@ export const PassiveChip: React.FC<{
       if (step === 0) {
         const maxCoil = Math.max(1.1, passiveTuningOf(run, 'viper.coilMaxMult') || 1.5);
         const full = p.viperCoilMult >= maxCoil - 0.01;
-        label = full ? `COIL ${p.viperCoilMult.toFixed(2)}×!` : `Coil ${p.viperCoilMult.toFixed(2)}×`;
+        label = full
+          ? `Nap Charge ${p.viperCoilMult.toFixed(2)}×!`
+          : `Nap Charge ${p.viperCoilMult.toFixed(2)}×`;
         lit = p.viperCoilMult > 1.05;
         tone = full ? 'hot' : lit ? 'lit' : 'default';
       } else {

@@ -813,20 +813,27 @@ export const WardrobeStorage = {
    * Persist newly unlocked wardrobe assets idempotently.
    * Returns ONLY the asset keys that were not previously unlocked so callers
    * know whether to present the live-equip unlock celebration screen.
+   * Pass `{ silent: true }` for quiet startup backfills so newly reconciled
+   * assets do not flood `unseenUnlockedAssets` (`NEW` badges).
    */
-  unlockAssets: (keys: readonly WardrobeAssetKey[]): WardrobeAssetKey[] => {
+  unlockAssets: (
+    keys: readonly WardrobeAssetKey[],
+    options?: { silent?: boolean }
+  ): WardrobeAssetKey[] => {
     if (!keys || keys.length === 0) return [];
     const currentMap = loadWardrobeMap();
     const meta = readPersistedPayloadMeta();
     const currentSet = normalizeUnlockedAssetSet(meta.unlockedRaw, currentMap);
     const unseenSet = normalizeUnseenAssetSet(meta.unseenRaw, currentSet);
     const newlyUnlocked: WardrobeAssetKey[] = [];
+    let unseenChanged = false;
     for (const rawKey of keys) {
       if (!isValidWardrobeAssetKey(rawKey)) continue;
       if (!currentSet.has(rawKey)) {
         currentSet.add(rawKey);
-        if (!STARTER_KEY_SET.has(rawKey)) {
+        if (!STARTER_KEY_SET.has(rawKey) && !options?.silent) {
           unseenSet.add(rawKey);
+          unseenChanged = true;
         }
         newlyUnlocked.push(rawKey);
       }
@@ -840,7 +847,9 @@ export const WardrobeStorage = {
     };
     writeRawStorage(JSON.stringify(payload));
     notifyUnlockListeners(currentSet);
-    notifyUnseenListeners(unseenSet);
+    if (unseenChanged) {
+      notifyUnseenListeners(unseenSet);
+    }
     return newlyUnlocked;
   },
 

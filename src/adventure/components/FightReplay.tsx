@@ -78,7 +78,7 @@ const GAP_H = 12;
 const HP_H = 50;
 const HEARTS_H = 36;
 const TRACK_PAD_Y = 5;
-const Y_AXIS_W = 36;
+const Y_AXIS_W = 46;
 const PANEL_INSET = 27;
 const PAD_X = 6;
 const MIN_SLOT_W = 48;
@@ -103,11 +103,15 @@ export const barPath = (x: number, y: number, w: number, h: number, rounded: boo
   return `M${x},${y + h}V${y + r}Q${x},${y} ${x + r},${y}H${x + w - r}Q${x + w},${y} ${x + w},${y + r}V${y + h}Z`;
 };
 
-/** How an entry's damage splits across the three series. */
-const split = (e: FightLogEntry): Record<Series, number> =>
-  e.kind === 'set'
-    ? { set: e.setDamage, triggered: Math.max(0, e.damage - e.setDamage), clock: 0 }
-    : { set: 0, triggered: 0, clock: e.damage };
+/** How an entry's damage splits across the three series (guards legacy logs missing `setDamage`). */
+const split = (e: FightLogEntry): Record<Series, number> => {
+  const totalDamage = Number.isFinite(e.damage) ? e.damage : 0;
+  if (e.kind === 'set') {
+    const setDamage = Number.isFinite(e.setDamage) ? e.setDamage : 0;
+    return { set: setDamage, triggered: Math.max(0, totalDamage - setDamage), clock: 0 };
+  }
+  return { set: 0, triggered: 0, clock: totalDamage };
+};
 
 /** Total Set / Triggered / Burns & clock damage across a whole log. */
 export const splitLogDamage = (log: readonly FightLogEntry[]): Record<ReplaySeries, number> => {
@@ -221,10 +225,16 @@ const explainRef = (
     const evo = getWeaponEvolution(id);
     if (evo) {
       const parent = weapons.find(x => x.id === evo.weaponId) ?? getArmoryWeapon(evo.weaponId, weaponBuilds);
-      const sec = Math.round(evo.durationMs / 1000);
+      const lc = resolveEvolutionLifecycle(evo);
+      const lifecycleLabel =
+        lc === 'permanent'
+          ? 'Permanent all fight'
+          : lc === 'one_shot'
+            ? 'One-Shot'
+            : `${Math.round(evo.durationMs / 1000)}s active`;
       return {
         name: parent ? `${parent.name} → ${evo.name}` : evo.name,
-        text: `${evo.tagline} (${sec}s active · Trigger: ${evo.conditionText})`,
+        text: `${evo.tagline} (${lifecycleLabel} · Trigger: ${evo.conditionText})`,
         kind: 'evolution',
         icon: evo.icon,
       };
@@ -752,7 +762,7 @@ const FightReplay: React.FC<Props> = ({ run, replay, recording, save, unlockedEv
                     >
                       <View style={st.tileHead}>
                         <View style={[st.swatch, { backgroundColor: SERIES[k].color }]} />
-                        <Text style={st.tileLabel} numberOfLines={1}>{SERIES[k].label}</Text>
+                        <Text style={st.tileLabel} numberOfLines={2}>{SERIES[k].label}</Text>
                       </View>
                       <Text style={st.tileValue}>{totals[k]}</Text>
                       <Text style={st.tileSub}>{data.totalDamage > 0 ? Math.round((totals[k] / data.totalDamage) * 100) : 0}% · tap ?</Text>
@@ -838,26 +848,27 @@ const FightReplay: React.FC<Props> = ({ run, replay, recording, save, unlockedEv
               </View>
 
               <View style={{ flexDirection: 'row' }}>
-                <Svg width={Y_AXIS_W} height={totalH}>
+                <Svg width={Y_AXIS_W} height={totalH} pointerEvents="none">
                   {[0, yMax / 2, yMax].map(v => (
-                    <SvgText key={v} x={Y_AXIS_W - 6} y={yOf(v) + 4} fontSize={10} fill={MUTED} textAnchor="end">{Number.isInteger(v) ? v : v.toFixed(1)}</SvgText>
+                    <SvgText key={v} x={Y_AXIS_W - 5} y={yOf(v) + 4} fontSize={10} fill={MUTED} textAnchor="end">{Number.isInteger(v) ? v : v.toFixed(1)}</SvgText>
                   ))}
                   {hasHp && (
                     <>
-                      <SvgText x={Y_AXIS_W - 6} y={hpTop + 12} fontSize={9} fontWeight="700" fill={MUTED} textAnchor="end">Foe HP</SvgText>
-                      <SvgText x={Y_AXIS_W - 6} y={hpTop + HP_H - 3} fontSize={9} fill={MUTED} textAnchor="end">0</SvgText>
+                      <SvgText x={Y_AXIS_W - 5} y={hpTop + 12} fontSize={9} fontWeight="700" fill={MUTED} textAnchor="end">Foe HP</SvgText>
+                      <SvgText x={Y_AXIS_W - 5} y={hpTop + HP_H - 3} fontSize={9} fill={MUTED} textAnchor="end">0</SvgText>
                     </>
                   )}
                   {hasHearts && (
                     <>
-                      <SvgText x={Y_AXIS_W - 6} y={heartsTop + 12} fontSize={9} fontWeight="700" fill={CRITICAL} textAnchor="end">{`${heartsMax}♥`}</SvgText>
-                      <SvgText x={Y_AXIS_W - 6} y={heartsTop + HEARTS_H - 3} fontSize={9} fill={MUTED} textAnchor="end">0</SvgText>
+                      <SvgText x={Y_AXIS_W - 5} y={heartsTop + 12} fontSize={9} fontWeight="700" fill={CRITICAL} textAnchor="end">{`${heartsMax}♥`}</SvgText>
+                      <SvgText x={Y_AXIS_W - 5} y={heartsTop + HEARTS_H - 3} fontSize={9} fill={MUTED} textAnchor="end">0</SvgText>
                     </>
                   )}
                 </Svg>
 
                 <ScrollView horizontal showsHorizontalScrollIndicator={plotW > availPlotW} style={{ flex: 1 }}>
-                  <Svg width={plotW} height={totalH} testID="replay-chart">
+                  <View style={{ position: 'relative', width: plotW, height: totalH }}>
+                  <Svg width={plotW} height={totalH} testID="replay-chart" pointerEvents="none">
                     {/* Active Surge / Evolution column tints */}
                     {columnBand.map((b, i) => {
                       if (!b.surge && !b.evo) return null;
@@ -1023,20 +1034,25 @@ const FightReplay: React.FC<Props> = ({ run, replay, recording, save, unlockedEv
                       </>
                     )}
 
-                    {/* Full-column hit targets */}
-                    {log.map((_e, i) => (
-                      <Rect
-                        key={`h${i}`}
-                        testID={`replay-bar-${i}`}
-                        x={xs[i] - slotW / 2}
-                        y={0}
-                        width={slotW}
-                        height={totalH}
-                        fill="transparent"
-                        onPress={() => select(i)}
-                      />
-                    ))}
                   </Svg>
+                  {/* Native Pressable hit overlays avoid spreading RN responder handlers onto SVG DOM nodes on Web */}
+                  {log.map((e, i) => (
+                    <Pressable
+                      key={`h${i}`}
+                      testID={`replay-bar-${i}`}
+                      accessibilityRole="button"
+                      accessibilityLabel={`${shortMoveLabel(e, setNos[i])}, ${e.damage} damage`}
+                      onPress={() => select(i)}
+                      style={{
+                        position: 'absolute',
+                        left: xs[i] - slotW / 2,
+                        top: 0,
+                        width: slotW,
+                        height: totalH,
+                      }}
+                    />
+                  ))}
+                  </View>
                 </ScrollView>
               </View>
             </View>
@@ -1420,11 +1436,11 @@ const st = StyleSheet.create({
   close: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: COLORS.canvasWhite, borderWidth: 1.5, borderColor: INK },
   scroll: { alignItems: 'center', paddingBottom: 24 },
   body: { gap: 12 },
-  tiles: { flexDirection: 'row', gap: 8 },
-  tile: { flex: 1, backgroundColor: COLORS.paperBeige, borderRadius: 10, borderWidth: 1.5, borderColor: INK, padding: 8, gap: 2 },
-  tileHead: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  swatch: { width: 10, height: 10, borderRadius: 3 },
-  tileLabel: { flex: 1, fontSize: 10, fontWeight: '800', color: INK },
+  tiles: { flexDirection: 'row', gap: 6 },
+  tile: { flex: 1, minWidth: 0, backgroundColor: COLORS.paperBeige, borderRadius: 10, borderWidth: 1.5, borderColor: INK, paddingHorizontal: 6, paddingVertical: 7, gap: 2 },
+  tileHead: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  swatch: { width: 8, height: 8, borderRadius: 2.5, flexShrink: 0 },
+  tileLabel: { flex: 1, flexShrink: 1, fontSize: 9.5, lineHeight: 12, fontWeight: '800', color: INK },
   tileValue: { fontSize: 19, fontWeight: '900', color: INK, fontFamily: MONO_FONT, fontVariant: ['tabular-nums'] },
   tileSub: { fontSize: 10, color: MUTED, fontVariant: ['tabular-nums'] },
   evoTimelineWrap: { gap: 5 },

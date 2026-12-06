@@ -18,6 +18,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CharacterName } from '@/types';
 import type { RunState, ScalingPassiveId } from '@/adventure/types';
+import { scalingPassivesForFighter } from '@/adventure/data/passives';
 import { buildDamageStory } from '@/adventure/engine/damageStory';
 import type {
   CoopCombatTimeSyncCallbacks,
@@ -27,10 +28,12 @@ import { migrateCharacterName } from '@/utils/fighterMigration';
 import { normalizeCoopRoomCode } from '@/adventure/dailySeed';
 import { storage } from '@/utils/storage';
 import { CoopClient } from '@/coop/client';
-import { randomSeed } from '@/adventure/engine/rng';
+import { createRng, randomSeed } from '@/adventure/engine/rng';
+import { FINAL_SUMMIT_ACT } from '../data/encounters';
 import {
   clampCoopPartySize,
   isCoopPartySize,
+  spireEncounterLoadout,
   spireEncounterToLevel,
 } from '../engine/bridge';
 import {
@@ -47,13 +50,20 @@ import {
 import { generateActMap, reachableNodeIds } from '../engine/mapGen';
 import {
   cancelSpirePreview,
+  clampSpireRunHearts,
+  computeSummitInterest,
   createSpireRun,
   finishSpireRewards,
+  hasSpireOneHpLock,
   leaveCampfire,
   leaveEvent,
   leaveShop,
   leaveTreasure,
+  rollEvolutionOptions,
+  rollSkillNodeOptions,
+  rollSynergyWeapons,
   selectSpireNode,
+  shouldOfferScalingPassiveDraft,
   startSpireEncounter,
 } from '../engine/runState';
 import type {
@@ -107,6 +117,8 @@ interface StoredCoopSession {
   run?: SpireRun | null;
   /** Timestamp set when player exits mid-climb (enables cross-tab / mobile safari resume without colliding with live 2-tab tests) */
   exitedAt?: number;
+  /** Timestamp updated while actively climbing so tab crash / fresh-tab rejoin restores exact identity & latest build */
+  savedAt?: number;
 }
 
 const getSessionStorage = (): Storage | null => {
@@ -134,6 +146,7 @@ const parseStoredSession = (code: string, raw: string | null | undefined): Store
       fighter: migrateCharacterName(parsed.fighter),
       run: parsed.run ?? null,
       ...(typeof parsed.exitedAt === 'number' ? { exitedAt: parsed.exitedAt } : {}),
+      ...(typeof parsed.savedAt === 'number' ? { savedAt: parsed.savedAt } : {}),
     };
   } catch {
     return null;
@@ -150,22 +163,20 @@ const loadStoredSession = (code: string): StoredCoopSession | null => {
       // ignore
     }
   }
-  // Fallback to persistent storage (React Native always, or web when a player explicitly
-  // exited mid-climb and rejoined in a fresh tab / mobile browser session).
+  // Fallback to persistent storage (React Native always, or web when a climber is
+  // rejoining an active climb / exited climb from a fresh tab or mobile browser session).
   try {
     const persistent = parseStoredSession(
       code,
       storage.getString(`${PERSISTENT_SESSION_PREFIX}${code}`),
     );
     if (!persistent) return null;
-    if (
-      typeof persistent.exitedAt === 'number' &&
-      Date.now() - persistent.exitedAt > RESUMABLE_SESSION_TTL_MS
-    ) {
+    const ts = persistent.exitedAt ?? persistent.savedAt;
+    if (typeof ts === 'number' && Date.now() - ts > RESUMABLE_SESSION_TTL_MS) {
       storage.remove(`${PERSISTENT_SESSION_PREFIX}${code}`);
       return null;
     }
-    if (!ss || typeof persistent.exitedAt === 'number') {
+    if (!ss || typeof persistent.exitedAt === 'number' || typeof persistent.savedAt === 'number') {
       return persistent;
     }
   } catch {
@@ -192,6 +203,15 @@ const saveStoredSession = (session: StoredCoopSession, opts?: { persistent?: boo
   }
 };
 
+const clearPersistentStoredSession = (code?: string | null): void => {
+  if (!code) return;
+  try {
+    storage.remove(`${PERSISTENT_SESSION_PREFIX}${code}`);
+  } catch {
+    // ignore
+  }
+};
+
 const clearStoredSession = (code?: string | null): void => {
   if (!code) return;
   const ss = getSessionStorage();
@@ -202,11 +222,36 @@ const clearStoredSession = (code?: string | null): void => {
       // ignore
     }
   }
-  try {
-    storage.remove(`${PERSISTENT_SESSION_PREFIX}${code}`);
-  } catch {
-    // ignore
+  clearPersistentStoredSession(code);
+};
+
+const hashRewardKey = (text: string): number => {
+  let h = 2166136261;
+  for (let i = 0; i < text.length; i++) {
+    h ^= text.charCodeAt(i);
+    h = Math.imul(h, 16777619);
   }
+  return h >>> 0;
+};
+
+const isStoredRunStale = (
+  storedRun: SpireRun,
+  snap: CoopRoomSnapshot,
+  local: CoopPlayerInfo,
+): boolean => {
+  if (local.build) {
+    if (typeof local.build.act === 'number' && storedRun.act < local.build.act) return true;
+    if (typeof local.build.floor === 'number' && storedRun.floor < local.build.floor) return true;
+  }
+  if (storedRun.act < snap.act) return true;
+  if (
+    snap.currentNodeId !== null &&
+    storedRun.currentNodeId !== snap.currentNodeId &&
+    storedRun.floor < snap.floor
+  ) {
+    return true;
+  }
+  return false;
 };
 
 /** Serialize a local Summit run's character, build, economy & sub-screen state for DO persistence. */
@@ -492,26 +537,97 @@ export const reconstructCoopRunFromSnapshot = (
     if (savedReward) {
       next = { ...next, phase: 'reward', reward: savedReward };
     } else if (next.activeEncounter) {
-      next = {
-        ...next,
-        phase: 'reward',
-        reward: {
-          nodeKind: next.activeEncounter.kind,
-          foeName: next.activeEncounter.name,
-          coinsEarned: next.activeEncounter.coinReward,
-          parryBonusCoins: 0,
-          dpm: 0,
-          biggestHit: 0,
-          parries: 0,
-          perfectParries: 0,
-          weaponOptions: [],
-          weaponClaimed: true,
-          weaponRerolled: false,
-          skillOptions: [],
-          skillClaimed: true,
-          isActBoss: next.activeEncounter.kind === 'boss',
-        },
-      };
+      // Deterministically regenerate reward options from roomSeed + nodeId + playerId
+      // and credit coinsEarned so a player who disconnected before completeSpireBattle
+      // never rejoins to an empty loot screen!
+      const enc = next.activeEncounter;
+      const isFinalCampaignWin =
+        enc.kind === 'boss' && next.act === FINAL_SUMMIT_ACT && !next.endless;
+      const interestCoins = computeSummitInterest(next.coins, next.act);
+      const coinsEarned = enc.coinReward + interestCoins;
+      const fightInfo = snapshot.fight;
+      const foeName = fightInfo?.foeName ?? enc.name;
+
+      if (isFinalCampaignWin) {
+        next = {
+          ...next,
+          coins: next.coins + coinsEarned,
+          phase: 'reward',
+          reward: {
+            nodeKind: enc.kind,
+            foeName,
+            coinsEarned,
+            ...(interestCoins > 0 ? { interestCoins } : {}),
+            parryBonusCoins: 0,
+            dpm: 0,
+            biggestHit: 0,
+            parries: fightInfo?.totalParries ?? 0,
+            perfectParries: 0,
+            weaponOptions: [],
+            weaponClaimed: true,
+            weaponRerolled: false,
+            weaponRerolls: 0,
+            skillOptions: [],
+            skillClaimed: true,
+            evolutionOptions: [],
+            evolutionClaimed: true,
+            challengeResults: [],
+            isActBoss: true,
+          },
+        };
+      } else {
+        const rewardSeed = (
+          snapshot.seed ^
+          (next.act * 0x9e3779b1) ^
+          hashRewardKey(`${snapshot.currentNodeId ?? enc.id}:${localPlayer.playerId}`)
+        ) >>> 0;
+        const rewardRng = createRng(rewardSeed);
+        const minWeaponLv =
+          enc.kind === 'boss'
+            ? Math.min(4, next.act + 1)
+            : enc.kind === 'elite'
+              ? Math.min(3, next.act + 1)
+              : 1;
+        const weaponOptions = rollSynergyWeapons(next, rewardRng, 3, minWeaponLv);
+        const earlySkill =
+          enc.kind === 'skirmish' && ((next.stats.skirmishesWon + 1) % 2 === 1);
+        const skillOptions =
+          enc.kind === 'elite' || enc.kind === 'boss' || earlySkill
+            ? rollSkillNodeOptions(next, rewardRng, 3)
+            : [];
+        const evolutionOptions =
+          enc.kind === 'elite' ? rollEvolutionOptions(next, rewardRng, 3) : [];
+        const passiveOptions = shouldOfferScalingPassiveDraft(next, enc)
+          ? scalingPassivesForFighter(next.fighter).map(p => p.id)
+          : [];
+        next = {
+          ...next,
+          coins: next.coins + coinsEarned,
+          phase: 'reward',
+          reward: {
+            nodeKind: enc.kind,
+            foeName,
+            coinsEarned,
+            ...(interestCoins > 0 ? { interestCoins } : {}),
+            parryBonusCoins: 0,
+            dpm: 0,
+            biggestHit: 0,
+            parries: fightInfo?.totalParries ?? 0,
+            perfectParries: 0,
+            weaponOptions,
+            weaponClaimed: weaponOptions.length === 0,
+            weaponRerolled: false,
+            weaponRerolls: 0,
+            weaponMinLevel: minWeaponLv,
+            skillOptions,
+            skillClaimed: skillOptions.length === 0,
+            evolutionOptions,
+            evolutionClaimed: evolutionOptions.length === 0,
+            ...(passiveOptions.length > 0 ? { passiveOptions, passiveClaimed: false } : {}),
+            isActBoss: enc.kind === 'boss',
+          },
+        };
+      }
     }
   } else if (snapshot.phase === 'shop' && ps?.shop) {
     next = { ...next, phase: 'shop', shop: ps.shop as SpireShopState };
@@ -533,25 +649,30 @@ export const reconstructCoopRunFromSnapshot = (
     snapshot.floor > 1 ||
     snapshot.phase !== 'map';
 
-  const resolvedMaxHearts = build
-    ? Math.max(1, build.maxHearts)
-    : isMidClimb
-      ? Math.max(3, localPlayer.maxHearts || next.maxHearts)
-      : next.maxHearts;
-  const resolvedHearts = build
-    ? Math.max(0, Math.min(resolvedMaxHearts, localPlayer.hearts ?? build.hearts))
-    : isMidClimb
-      ? Math.max(0, Math.min(resolvedMaxHearts, localPlayer.hearts || next.hearts))
-      : next.hearts;
+  const oneHpLocked = hasSpireOneHpLock(next);
+  const resolvedMaxHearts = oneHpLocked
+    ? 1
+    : build
+      ? Math.max(1, build.maxHearts)
+      : isMidClimb
+        ? Math.max(1, localPlayer.maxHearts || next.maxHearts)
+        : next.maxHearts;
+  const resolvedHearts = oneHpLocked
+    ? Math.max(0, Math.min(1, localPlayer.hearts ?? build?.hearts ?? next.hearts))
+    : build
+      ? Math.max(0, Math.min(resolvedMaxHearts, localPlayer.hearts ?? build.hearts))
+      : isMidClimb
+        ? Math.max(0, Math.min(resolvedMaxHearts, localPlayer.hearts || next.hearts))
+        : next.hearts;
 
-  return {
+  return clampSpireRunHearts({
     ...next,
     hearts: resolvedHearts,
     maxHearts: resolvedMaxHearts,
     floor: Math.max(next.floor, snapshot.floor),
     coopPartySize: partySize,
     coopRoomCode: snapshot.code,
-  };
+  });
 };
 
 const COOP_PLAYER_COLORS = ['#F5B800', '#16AA98', '#EC4899', '#8B5CF6'] as const;
@@ -750,6 +871,20 @@ export const useCoopSummit = ({
   inSetupRef.current = inSetup;
   const onSetCoopRunRef = useRef(onSetCoopRun);
   onSetCoopRunRef.current = onSetCoopRun;
+  // Sync runRef/inSetupRef immediately before forwarding so back-to-back PHASE_ADVANCED + SNAPSHOT
+  // messages in the same tick never run duplicate transitions or double-record Victory stats!
+  const applyCoopRun = useCallback(
+    (
+      next: SpireRun | null,
+      opts?: { enterRun?: boolean; exitToSetup?: boolean; fromReward?: boolean },
+    ) => {
+      runRef.current = next;
+      if (opts?.enterRun) inSetupRef.current = false;
+      if (opts?.exitToSetup) inSetupRef.current = true;
+      onSetCoopRunRef.current(next, opts);
+    },
+    [],
+  );
   const fighterRef = useRef<CharacterName>(selectedFighter);
   fighterRef.current = selectedFighter;
 
@@ -838,6 +973,17 @@ export const useCoopSummit = ({
       Math.max(2, snapshotRef.current?.players.length ?? targetRun.coopPartySize ?? 2)
     );
     const scaledLevel = spireEncounterToLevel(targetRun, enc, { coopPartySize: partySize });
+    const loadout = spireEncounterLoadout(targetRun, enc, { coopPartySize: partySize });
+    const baseTimerSec = scaledLevel.rules.timer ?? enc.timer;
+    const localHourglass = Math.max(0, targetRun.upgrades?.hourglass ?? 0);
+    const maxPartyHourglass = Math.max(
+      localHourglass,
+      ...(snapshotRef.current?.players ?? []).map(p => Math.max(0, p.build?.upgrades?.hourglass ?? 0)),
+    );
+    const timerSec = Math.max(
+      loadout.timer ?? baseTimerSec + localHourglass * 8,
+      baseTimerSec + maxPartyHourglass * 8,
+    );
     const firstFoe = scaledLevel.foes[0];
     const bossMaxHp = firstFoe?.hp ?? 100;
     client.startFight({
@@ -846,7 +992,7 @@ export const useCoopSummit = ({
       foeName: enc.name,
       bossMaxHp,
       totalWaves: scaledLevel.foes.length,
-      timerSec: scaledLevel.rules.timer ?? enc.timer,
+      timerSec,
       parryCooldownMs: enc.parry.cooldownMs,
       parryWindupMs: enc.parry.windupMs,
       parryStaggerMs: enc.parry.staggerMs,
@@ -909,7 +1055,7 @@ export const useCoopSummit = ({
           }
           setGiftCharge(0);
           setInboundEvents([]);
-          onSetCoopRunRef.current(next);
+          applyCoopRun(next);
           if (next.phase === 'fight') {
             sendStartFightForRun(next);
           }
@@ -946,40 +1092,40 @@ export const useCoopSummit = ({
           const cur = runRef.current;
           if (!cur) return;
           if (msg.fromPhase === 'preview' && msg.toPhase === 'map' && cur.phase === 'preview') {
-            onSetCoopRunRef.current(cancelSpirePreview(cur));
+            applyCoopRun(cancelSpirePreview(cur));
             return;
           }
           if (msg.fromPhase === 'preview' && msg.toPhase === 'fight' && cur.phase === 'preview') {
             const next = startSpireEncounter(cur);
             setGiftCharge(0);
             setInboundEvents([]);
-            onSetCoopRunRef.current(next);
+            applyCoopRun(next);
             sendStartFightForRun(next);
             return;
           }
           if (msg.fromPhase === 'reward' && cur.phase === 'reward') {
             const next = finishSpireRewards(cur);
-            onSetCoopRunRef.current(
+            applyCoopRun(
               msg.toPhase === 'victory' ? { ...next, phase: 'victory' } : next,
               { fromReward: true },
             );
             return;
           }
           if (msg.fromPhase === 'shop' && cur.phase === 'shop') {
-            onSetCoopRunRef.current(leaveShop(cur));
+            applyCoopRun(leaveShop(cur));
             return;
           }
           if (msg.fromPhase === 'campfire' && cur.phase === 'campfire') {
-            onSetCoopRunRef.current(leaveCampfire(cur));
+            applyCoopRun(leaveCampfire(cur));
             return;
           }
           if (msg.fromPhase === 'event' && cur.phase === 'event') {
             const next = leaveEvent(cur);
-            onSetCoopRunRef.current(next.phase === 'preview' && msg.toPhase === 'map' ? { ...next, activeEncounter: null, phase: 'map' } : next);
+            applyCoopRun(next.phase === 'preview' && msg.toPhase === 'map' ? { ...next, activeEncounter: null, phase: 'map' } : next);
             return;
           }
           if (msg.fromPhase === 'treasure' && cur.phase === 'treasure') {
-            onSetCoopRunRef.current(leaveTreasure(cur));
+            applyCoopRun(leaveTreasure(cur));
             return;
           }
           break;
@@ -1270,7 +1416,7 @@ export const useCoopSummit = ({
             const sg = msg.shopGift;
             if (sg.giftType === 'heal') {
               const res = applyCoopReceivedHeal(cur, sg.healAmount ?? COOP_SHOP_GIFT_HEAL_AMOUNT);
-              onSetCoopRunRef.current(res.run);
+              applyCoopRun(res.run);
               client?.updateHearts(res.run.hearts, { maxHearts: res.run.maxHearts });
               showNotice(
                 res.gained > 0
@@ -1279,7 +1425,7 @@ export const useCoopSummit = ({
               );
             } else if (sg.giftType === 'weapon' && sg.weaponId) {
               const res = applyCoopReceivedWeaponGift(cur, sg.weaponId, sg.weaponLevel ?? 1);
-              onSetCoopRunRef.current(res.run);
+              applyCoopRun(res.run);
               showNotice(
                 res.applied === 'coins'
                   ? `${senderName} gifted ${sg.label ?? sg.weaponId} (+${res.bonusCoins}¢ — belt full)!`
@@ -1287,7 +1433,7 @@ export const useCoopSummit = ({
               );
             } else if (sg.giftType === 'forge') {
               const res = applyCoopReceivedDuoForgeSpark(cur);
-              onSetCoopRunRef.current(res.run);
+              applyCoopRun(res.run);
               showNotice(
                 res.upgradedWeaponId
                   ? `${senderName}'s Duo Forge upgraded your belt (+1 Lv)!`
@@ -1312,7 +1458,7 @@ export const useCoopSummit = ({
         }
       }
     },
-    [pushInboundEvent, recordFinishedFightComparison, sendStartFightForRun, showNotice]
+    [applyCoopRun, pushInboundEvent, recordFinishedFightComparison, sendStartFightForRun, showNotice]
   );
 
   const handleSnapshot = useCallback((nextSnap: CoopRoomSnapshot) => {
@@ -1353,17 +1499,8 @@ export const useCoopSummit = ({
     const isActiveClimbPhase =
       nextSnap.phase !== 'lobby' && nextSnap.phase !== 'victory' && nextSnap.phase !== 'defeat';
 
-    if (local) {
-      saveStoredSession(
-        {
-          roomCode: nextSnap.code,
-          playerId: local.playerId,
-          sessionToken: client?.getSessionToken() ?? null,
-          fighter: local.fighter,
-          run: runRef.current ?? existingStored?.run ?? null,
-        },
-        { persistent: isActiveClimbPhase ? undefined : false },
-      );
+    if (nextSnap.phase === 'victory' || nextSnap.phase === 'defeat') {
+      clearPersistentStoredSession(nextSnap.code);
     }
 
     const prevPhase = prevPhaseRef.current;
@@ -1377,14 +1514,26 @@ export const useCoopSummit = ({
         lastStartedFightNodeRef.current = null;
         lastSyncedHeartsRef.current = null;
         const stored = existingStored;
+        const storedRun = stored?.run ?? null;
+        const storedMatchesIdentity = Boolean(
+          storedRun &&
+            storedRun.coopRoomCode === nextSnap.code &&
+            storedRun.seed === nextSnap.seed &&
+            migrateCharacterName(storedRun.fighter) === migrateCharacterName(local.fighter),
+        );
+        const storedStale = storedRun ? isStoredRunStale(storedRun, nextSnap, local) : true;
+        const exactMatchWithServer = Boolean(
+          storedRun &&
+            storedMatchesIdentity &&
+            !storedStale &&
+            storedRun.phase === nextSnap.phase &&
+            storedRun.currentNodeId === nextSnap.currentNodeId &&
+            storedRun.act === nextSnap.act,
+        );
+
         let hydrated: SpireRun;
-        if (
-          stored?.run &&
-          stored.run.coopRoomCode === nextSnap.code &&
-          stored.run.seed === nextSnap.seed &&
-          migrateCharacterName(stored.run.fighter) === migrateCharacterName(local.fighter)
-        ) {
-          hydrated = stored.run;
+        if (exactMatchWithServer && storedRun) {
+          hydrated = storedRun;
           const lockedMap = extractPlayerLockedChallenges(
             nextSnap,
             local.playerId,
@@ -1399,40 +1548,6 @@ export const useCoopSummit = ({
               },
             };
           }
-          // Ensure phase aligns with authoritative room snapshot on reconnect
-          if (nextSnap.phase === 'fight' && hydrated.phase === 'preview') {
-            hydrated = startSpireEncounter(hydrated);
-          } else if (
-            nextSnap.currentNodeId &&
-            hydrated.currentNodeId !== nextSnap.currentNodeId &&
-            hydrated.phase === 'map'
-          ) {
-            hydrated = selectSpireNode(hydrated, nextSnap.currentNodeId);
-            if (nextSnap.phase === 'fight' && hydrated.phase === 'preview') {
-              hydrated = startSpireEncounter(hydrated);
-            }
-          } else if (nextSnap.phase === 'map' && hydrated.phase !== 'map') {
-            hydrated =
-              hydrated.phase === 'reward'
-                ? finishSpireRewards(hydrated)
-                : hydrated.phase === 'shop'
-                  ? leaveShop(hydrated)
-                  : hydrated.phase === 'campfire'
-                    ? leaveCampfire(hydrated)
-                    : hydrated.phase === 'event'
-                      ? leaveEvent(hydrated)
-                      : hydrated.phase === 'treasure'
-                        ? leaveTreasure(hydrated)
-                        : { ...hydrated, phase: 'map' };
-          } else if (nextSnap.phase === 'victory' && hydrated.phase !== 'victory') {
-            hydrated =
-              hydrated.phase === 'reward'
-                ? { ...finishSpireRewards(hydrated), phase: 'victory' }
-                : { ...hydrated, phase: 'victory' };
-          } else if (nextSnap.phase === 'defeat' && hydrated.phase !== 'defeat') {
-            hydrated = { ...hydrated, phase: 'defeat' };
-          }
-          // Re-apply server-locked node challenges if on active encounter
           if (hydrated.currentNodeId && lockedMap[hydrated.currentNodeId] && hydrated.activeEncounter) {
             hydrated = {
               ...hydrated,
@@ -1442,15 +1557,30 @@ export const useCoopSummit = ({
               },
             };
           }
-          hydrated = {
+          const lockedOneHp = hasSpireOneHpLock(hydrated);
+          const nextMaxHearts = lockedOneHp ? 1 : hydrated.maxHearts;
+          hydrated = clampSpireRunHearts({
             ...hydrated,
-            hearts: Math.max(0, Math.min(hydrated.maxHearts, local.hearts)),
+            maxHearts: nextMaxHearts,
+            hearts: Math.max(0, Math.min(nextMaxHearts, local.hearts)),
             coopPartySize: clampCoopPartySize(Math.max(2, nextSnap.players.length)),
-          };
+          });
         } else {
-          hydrated = reconstructCoopRunFromSnapshot(nextSnap, local);
+          // Reconstruct authoritatively from SNAPSHOT whenever phase/node/act diverged
+          // or stored run is behind server build! Preserve non-stale local build only if DO has no build yet.
+          const effectiveLocal: CoopPlayerInfo =
+            !local.build && storedRun && storedMatchesIdentity && !storedStale
+              ? {
+                  ...local,
+                  build: {
+                    ...serializeSpireBuildForCoop(storedRun),
+                    phaseState: null,
+                  },
+                }
+              : local;
+          hydrated = reconstructCoopRunFromSnapshot(nextSnap, effectiveLocal);
         }
-        onSetCoopRunRef.current(hydrated, { enterRun: true });
+        applyCoopRun(hydrated, { enterRun: true });
         if (nextSnap.phase === 'fight' && !nextSnap.fight && hydrated.phase === 'fight') {
           sendStartFightForRun(hydrated);
         }
@@ -1463,30 +1593,30 @@ export const useCoopSummit = ({
         setClimbComparison(null);
         setLastFightBreakdowns({});
         const fresh = reconstructCoopRunFromSnapshot(nextSnap, local);
-        onSetCoopRunRef.current(fresh, { enterRun: true });
+        applyCoopRun(fresh, { enterRun: true });
       } else if (cur) {
         // Reconcile lagging local phase against authoritative room snapshot (e.g. missed PHASE_ADVANCED)
         if (nextSnap.phase === 'map' && cur.phase === 'reward') {
           pendingPhaseReadyRef.current = null;
-          onSetCoopRunRef.current(finishSpireRewards(cur), { fromReward: true });
+          applyCoopRun(finishSpireRewards(cur), { fromReward: true });
         } else if (nextSnap.phase === 'victory' && cur.phase === 'reward') {
           pendingPhaseReadyRef.current = null;
-          onSetCoopRunRef.current({ ...finishSpireRewards(cur), phase: 'victory' }, { fromReward: true });
+          applyCoopRun({ ...finishSpireRewards(cur), phase: 'victory' }, { fromReward: true });
         } else if (nextSnap.phase === 'map' && cur.phase === 'shop') {
           pendingPhaseReadyRef.current = null;
-          onSetCoopRunRef.current(leaveShop(cur));
+          applyCoopRun(leaveShop(cur));
         } else if (nextSnap.phase === 'map' && cur.phase === 'campfire') {
           pendingPhaseReadyRef.current = null;
-          onSetCoopRunRef.current(leaveCampfire(cur));
+          applyCoopRun(leaveCampfire(cur));
         } else if (nextSnap.phase === 'map' && cur.phase === 'event') {
           pendingPhaseReadyRef.current = null;
           const next = leaveEvent(cur);
-          onSetCoopRunRef.current(
+          applyCoopRun(
             next.phase === 'preview' ? { ...next, activeEncounter: null, phase: 'map' } : next,
           );
         } else if (nextSnap.phase === 'map' && cur.phase === 'treasure') {
           pendingPhaseReadyRef.current = null;
-          onSetCoopRunRef.current(leaveTreasure(cur));
+          applyCoopRun(leaveTreasure(cur));
         } else if (
           nextSnap.phase === 'fight' &&
           cur.phase === 'preview' &&
@@ -1497,8 +1627,65 @@ export const useCoopSummit = ({
           const next = startSpireEncounter(cur);
           setGiftCharge(0);
           setInboundEvents([]);
-          onSetCoopRunRef.current(next);
+          applyCoopRun(next);
           if (!nextSnap.fight) sendStartFightForRun(next);
+        } else {
+          const staleFightPayload = Boolean(
+            nextSnap.phase === 'fight' &&
+              nextSnap.fight &&
+              nextSnap.currentNodeId &&
+              nextSnap.fight.nodeId !== nextSnap.currentNodeId,
+          );
+          const phaseMismatch = cur.phase !== nextSnap.phase;
+          const nodeMismatch = Boolean(
+            cur.currentNodeId &&
+              nextSnap.currentNodeId &&
+              cur.currentNodeId !== nextSnap.currentNodeId,
+          );
+          const actMismatch = cur.act !== nextSnap.act;
+          if (!staleFightPayload && (phaseMismatch || nodeMismatch || actMismatch)) {
+            const sameNode =
+              !nextSnap.currentNodeId ||
+              !cur.currentNodeId ||
+              cur.currentNodeId === nextSnap.currentNodeId;
+            const hasMatchingFinishedFight = Boolean(
+              nextSnap.fight &&
+                (!nextSnap.currentNodeId || nextSnap.fight.nodeId === nextSnap.currentNodeId) &&
+                nextSnap.fight.outcome !== 'active',
+            );
+            const waitingForLocalFightFinish =
+              cur.phase === 'fight' &&
+              (nextSnap.phase === 'reward' || nextSnap.phase === 'defeat') &&
+              sameNode &&
+              hasMatchingFinishedFight;
+            const waitingForServerBossKo =
+              cur.phase === 'reward' &&
+              nextSnap.phase === 'fight' &&
+              nextSnap.fight?.outcome === 'active' &&
+              sameNode;
+            if (!waitingForLocalFightFinish && !waitingForServerBossKo) {
+              if (
+                pendingPhaseReadyRef.current &&
+                pendingPhaseReadyRef.current.barrierPhase !== nextSnap.phase
+              ) {
+                pendingPhaseReadyRef.current = null;
+              }
+              const effectiveLocal: CoopPlayerInfo = local.build
+                ? local
+                : {
+                    ...local,
+                    build: {
+                      ...serializeSpireBuildForCoop(cur),
+                      phaseState: null,
+                    },
+                  };
+              const reconciled = reconstructCoopRunFromSnapshot(nextSnap, effectiveLocal);
+              applyCoopRun(reconciled);
+              if (nextSnap.phase === 'fight' && !nextSnap.fight && reconciled.phase === 'fight') {
+                sendStartFightForRun(reconciled);
+              }
+            }
+          }
         }
       }
 
@@ -1521,7 +1708,38 @@ export const useCoopSummit = ({
         }
       }
     }
-  }, [recordFinishedFightComparison, sendStartFightForRun]);
+
+    // Persist session AFTER hydration/reconciliation:
+    //  - Active climbs write to BOTH sessionStorage & persistent storage (with fresh `savedAt`,
+    //    overwriting any stale `exitedAt` Floor-1 entry and surviving tab crashes/closes!).
+    //  - Lobby stays tab-scoped (`persistent: false`) to preserve Node 20 / 2-tab test isolation.
+    if (local) {
+      if (isActiveClimbPhase) {
+        saveStoredSession(
+          {
+            roomCode: nextSnap.code,
+            playerId: local.playerId,
+            sessionToken: client?.getSessionToken() ?? null,
+            fighter: local.fighter,
+            run: runRef.current,
+            savedAt: Date.now(),
+          },
+          { persistent: true },
+        );
+      } else {
+        saveStoredSession(
+          {
+            roomCode: nextSnap.code,
+            playerId: local.playerId,
+            sessionToken: client?.getSessionToken() ?? null,
+            fighter: local.fighter,
+            run: nextSnap.phase === 'lobby' ? null : runRef.current,
+          },
+          { persistent: false },
+        );
+      }
+    }
+  }, [applyCoopRun, recordFinishedFightComparison, sendStartFightForRun]);
 
   const ensureClient = useCallback(
     (savedPlayerId?: string): CoopClientLike => {
@@ -1554,18 +1772,27 @@ export const useCoopSummit = ({
     [clientFactory, handleServerMessage, handleSnapshot, initialCoopServer]
   );
 
-  // Persist local co-op SpireRun updates into sessionStorage AND sync authoritative build to DO
+  // Persist local co-op SpireRun updates into sessionStorage + persistent storage (active climb)
+  // AND sync authoritative build to DO
   useEffect(() => {
     if (!run || !run.coopRoomCode) return;
     const client = clientRef.current;
     if (!client) return;
-    saveStoredSession({
-      roomCode: run.coopRoomCode,
-      playerId: client.getPlayerId(),
-      sessionToken: client.getSessionToken(),
-      fighter: run.fighter,
-      run,
-    });
+    const isActiveClimb = run.phase !== 'victory' && run.phase !== 'defeat';
+    saveStoredSession(
+      {
+        roomCode: run.coopRoomCode,
+        playerId: client.getPlayerId(),
+        sessionToken: client.getSessionToken(),
+        fighter: run.fighter,
+        run,
+        ...(isActiveClimb ? { savedAt: Date.now() } : {}),
+      },
+      { persistent: isActiveClimb },
+    );
+    if (!isActiveClimb) {
+      clearPersistentStoredSession(run.coopRoomCode);
+    }
     const build = serializeSpireBuildForCoop(run);
     const lockedNodeId =
       run.currentNodeId && run.activeEncounter?.challenges?.length
@@ -1690,9 +1917,9 @@ export const useCoopSummit = ({
     setLastFightComparison(null);
     setClimbComparison(null);
     if (isCoopPartySize(runRef.current?.coopPartySize)) {
-      onSetCoopRunRef.current(null, { exitToSetup: true });
+      applyCoopRun(null, { exitToSetup: true });
     }
-  }, [roomCode, snapshot]);
+  }, [applyCoopRun, roomCode, snapshot]);
 
   const updateFighter = useCallback((fighter: CharacterName) => {
     fighterRef.current = fighter;
@@ -1756,35 +1983,35 @@ export const useCoopSummit = ({
       // If the authoritative room already moved past the barrier, reconcile local screen immediately
       if (cur && snap) {
         if (snap.phase === 'map' && cur.phase === 'reward') {
-          onSetCoopRunRef.current(finishSpireRewards(cur), { fromReward: true });
+          applyCoopRun(finishSpireRewards(cur), { fromReward: true });
           return;
         }
         if (snap.phase === 'victory' && cur.phase === 'reward') {
-          onSetCoopRunRef.current({ ...finishSpireRewards(cur), phase: 'victory' }, { fromReward: true });
+          applyCoopRun({ ...finishSpireRewards(cur), phase: 'victory' }, { fromReward: true });
           return;
         }
         if (snap.phase === 'map' && cur.phase === 'shop') {
-          onSetCoopRunRef.current(leaveShop(cur));
+          applyCoopRun(leaveShop(cur));
           return;
         }
         if (snap.phase === 'map' && cur.phase === 'campfire') {
-          onSetCoopRunRef.current(leaveCampfire(cur));
+          applyCoopRun(leaveCampfire(cur));
           return;
         }
         if (snap.phase === 'map' && cur.phase === 'event') {
           const next = leaveEvent(cur);
-          onSetCoopRunRef.current(
+          applyCoopRun(
             next.phase === 'preview' ? { ...next, activeEncounter: null, phase: 'map' } : next,
           );
           return;
         }
         if (snap.phase === 'map' && cur.phase === 'treasure') {
-          onSetCoopRunRef.current(leaveTreasure(cur));
+          applyCoopRun(leaveTreasure(cur));
           return;
         }
         if (snap.phase === 'fight' && cur.phase === 'preview') {
           const next = startSpireEncounter(cur);
-          onSetCoopRunRef.current(next);
+          applyCoopRun(next);
           if (!snap.fight) sendStartFightForRun(next);
           return;
         }
@@ -1821,7 +2048,7 @@ export const useCoopSummit = ({
         pendingPhaseReadyRef.current = null;
       }
     },
-    [sendStartFightForRun]
+    [applyCoopRun, sendStartFightForRun]
   );
 
   const submitFightBreakdown = useCallback((fightRun: RunState, spireRun: SpireRun) => {
@@ -2099,7 +2326,7 @@ export const useCoopSummit = ({
         const res = applyCoopShopGiftHeal(cur);
         if (!res) return;
         setGiftedShopHealFloor(cur.floor);
-        onSetCoopRunRef.current(res.run);
+        applyCoopRun(res.run);
         clientRef.current?.sendGift('shop_gift', {
           targetPlayerId: recipient.playerId,
           shopGift: {
@@ -2116,7 +2343,7 @@ export const useCoopSummit = ({
         const recipient = resolveTarget(targetPlayerId);
         const res = applyCoopShopGiftWeapon(cur, offerIndex);
         if (!res) return;
-        onSetCoopRunRef.current(res.run);
+        applyCoopRun(res.run);
         clientRef.current?.sendGift('shop_gift', {
           targetPlayerId: recipient.playerId,
           shopGift: {
@@ -2141,6 +2368,7 @@ export const useCoopSummit = ({
     giftedShopHealFloor,
     localPhaseReady,
     allAlliesPhaseReady,
+    applyCoopRun,
     nameOf,
     showNotice,
   ]);
@@ -2172,7 +2400,7 @@ export const useCoopSummit = ({
         const recName = nameOf(recipient);
         const res = applyCoopCampfireHealAlly(cur, recName, allyHealAmount);
         if (!res) return;
-        onSetCoopRunRef.current(res.run);
+        applyCoopRun(res.run);
         clientRef.current?.sendGift('shop_gift', {
           targetPlayerId: recipient.playerId,
           shopGift: {
@@ -2190,7 +2418,7 @@ export const useCoopSummit = ({
         const recName = nameOf(recipient);
         const res = applyCoopCampfireDuoForge(cur, weaponId, recName);
         if (!res) return;
-        onSetCoopRunRef.current(res.run);
+        applyCoopRun(res.run);
         clientRef.current?.sendGift('shop_gift', {
           targetPlayerId: recipient.playerId,
           shopGift: {
@@ -2212,6 +2440,7 @@ export const useCoopSummit = ({
     totalPlayersCount,
     localPhaseReady,
     allAlliesPhaseReady,
+    applyCoopRun,
     nameOf,
     showNotice,
   ]);
@@ -2403,8 +2632,9 @@ export const useCoopSummit = ({
         clientRef.current?.sendEmote(toEmoteKind(emote), emote);
       },
       onCoopFightOutcome: (outcome, fightRun) => {
+        const liveSnap = snapshotRef.current;
+        const liveFight = liveSnap?.fight;
         if (outcome === 'won') {
-          const liveFight = snapshotRef.current?.fight;
           if (liveFight && liveFight.outcome === 'active' && liveFight.bossHp > 0) {
             clientRef.current?.dealDamage({
               amount: liveFight.bossHp,
@@ -2413,6 +2643,8 @@ export const useCoopSummit = ({
           }
         } else if (
           outcome === 'lost' &&
+          liveFight?.outcome !== 'victory' &&
+          liveSnap?.phase !== 'reward' &&
           (fightRun.endReason === 'survived' || (fightRun.timeLeft !== null && fightRun.timeLeft <= 0))
         ) {
           clientRef.current?.reportFightTimeout();

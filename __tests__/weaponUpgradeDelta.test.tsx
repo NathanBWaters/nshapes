@@ -303,7 +303,7 @@ describe('SpireShop pre-upgrade preview & post-upgrade celebration', () => {
     expect(celebText).toContain('20%');
     expect(celebText).toContain('25%');
     expect(celebText).toContain('+5%');
-    expect(celebText).toContain('Damage per blasted card');
+    expect(celebText).toContain('Extra blast damage (+2 base)');
     expect(celebText).toContain('+1 dmg');
 
     // Dismissing hides the celebration card

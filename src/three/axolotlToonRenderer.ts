@@ -932,6 +932,7 @@ export class AxolotlToonController {
       });
       this.activeModel = null;
     }
+    const disposedMaps = new Set<THREE.Texture>();
     this.celMaterials.forEach((m) => {
       const shaderMat = m as THREE.ShaderMaterial;
       const stdMat = m as THREE.MeshPhysicalMaterial;
@@ -939,7 +940,10 @@ export class AxolotlToonController {
         (shaderMat.uniforms?.uMap?.value as THREE.Texture | null | undefined) ??
         stdMat.map ??
         null;
-      if (mapTex && mapTex !== this.fallbackWhiteTexture) mapTex.dispose();
+      if (mapTex && mapTex !== this.fallbackWhiteTexture && !disposedMaps.has(mapTex)) {
+        disposedMaps.add(mapTex);
+        mapTex.dispose();
+      }
       m.dispose();
     });
     this.outlineMaterials.forEach((m) => m.dispose());
@@ -1062,6 +1066,9 @@ export class AxolotlToonController {
     this.tailBones.sort((a, b) => a.name.localeCompare(b.name));
     this.tailBaseQuats = this.tailBones.map((b) => b.quaternion.clone());
 
+    const displacedOrigMats = new Set<THREE.Material>();
+    const retainedMaps = new Set<THREE.Texture>();
+
     for (const sm of meshesToProcess) {
       const geo = sm.geometry;
       totalVerts += geo.attributes.position.count;
@@ -1069,6 +1076,14 @@ export class AxolotlToonController {
       sm.frustumCulled = false;
 
       const isStudio = this.style.renderMode === 'studio';
+      const origMats = Array.isArray(sm.material)
+        ? sm.material
+        : sm.material
+          ? [sm.material]
+          : [];
+      for (const m of origMats) {
+        displacedOrigMats.add(m);
+      }
       if (sm.name === 'Axolotl_FaceDecal' || sm.name === 'Char_FaceDecal') {
         this.faceMesh = sm;
         const initFaceTex = this.faceCache.get('neutral', this.activeEyeStyle);
@@ -1096,10 +1111,11 @@ export class AxolotlToonController {
 
       attachSmoothNormalAndWeight(geo);
       ensureGeometryHasUv(geo);
-      const origMat = sm.material as THREE.MeshStandardMaterial | undefined;
+      const origMat = origMats[0] as THREE.MeshStandardMaterial | undefined;
       const diffuseMap = origMat && origMat.map ? origMat.map : null;
       const spec = resolvePartSpec(sm.name, this.profile, origMat?.color ?? null);
       if (diffuseMap) {
+        retainedMaps.add(diffuseMap);
         diffuseMap.colorSpace = THREE.SRGBColorSpace;
         diffuseMap.anisotropy = this.maxAnisotropy;
       }
@@ -1199,6 +1215,18 @@ export class AxolotlToonController {
 
       this.outlineMeshes.push(outlineMesh);
       this.outlineMaterials.push(outlineMat);
+    }
+
+    // Dispose original GLB MeshStandardMaterials replaced by toon/face shaders (preserving retained diffuseMaps)
+    for (const orig of displacedOrigMats) {
+      const std = orig as THREE.MeshStandardMaterial;
+      if (std.map && !retainedMaps.has(std.map)) std.map.dispose();
+      std.normalMap?.dispose();
+      std.roughnessMap?.dispose();
+      std.metalnessMap?.dispose();
+      std.emissiveMap?.dispose();
+      std.aoMap?.dispose();
+      orig.dispose();
     }
 
     this.activeModel = model;

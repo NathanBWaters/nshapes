@@ -98,6 +98,33 @@ export const isSpecialBonusCard = (c: Card, bounty?: BountyState | null): boolea
         (c.bonusMoney ?? 0) > 0)
   );
 
+export type SpecialBonusCardKind = 'gold' | 'power_holo' | 'wild';
+
+/** Classify which specific special bonus card is on a board slot so spotlights never spoil later card types. */
+export const specialBonusKindOfCard = (c: Card, bounty?: BountyState | null): SpecialBonusCardKind | null => {
+  if (!isSpecialBonusCard(c, bounty)) return null;
+  if (c.isWild) return 'wild';
+  if (c.holo || (c.bonusPoints ?? 0) > 0) return 'power_holo';
+  if ((c.bonusMoney ?? 0) > 0) return 'gold';
+  return null;
+};
+
+/** Map a live bonus card kind to its dedicated non-spoiling spotlight tour ID. */
+export const specialBonusTourIdForKind = (kind: SpecialBonusCardKind): string => {
+  switch (kind) {
+    case 'gold':
+      return 'combat_gold_card';
+    case 'power_holo':
+      return 'combat_power_holo_card';
+    case 'wild':
+      return 'combat_wild_card';
+  }
+};
+
+/** True when a marked card is a Sticky Piñata card (so 1-2 explains 2-hit crack cleanly without spoiling Magnet). */
+export const isPinataMarkedCard = (c: Card): boolean =>
+  Boolean((c.bounty ?? 0) > 0 && (c.health ?? 1) > 1);
+
 /** Bounding-box union of one or more measured TargetRects (e.g. both passive chips). */
 export const unionTargetRects = (
   rects: readonly (TargetRect | null | undefined)[]
@@ -271,6 +298,13 @@ export function useCombatSpotlights({
   // so a spotlight NEVER locks onto a slot whose card is being swapped out!)
   const bounty = run.gear.bounty;
   const replacingSet = useMemo(() => new Set(run.replacing), [run.replacing]);
+  const liveBoardRef = useRef({ board: run.board, bounty, replacing: replacingSet });
+  liveBoardRef.current = { board: run.board, bounty, replacing: replacingSet };
+
+  const pinataSlotIdx = useMemo(
+    () => run.board.findIndex(c => !replacingSet.has(c.id) && isPinataMarkedCard(c)),
+    [run.board, replacingSet]
+  );
   const markedSlotIdx = useMemo(
     () => run.board.findIndex(c => !replacingSet.has(c.id) && isCardMarked(c, bounty)),
     [run.board, bounty, replacingSet]
@@ -287,10 +321,38 @@ export function useCombatSpotlights({
     () => (hazardSlotIdx >= 0 ? hazardKindOfCard(run.board[hazardSlotIdx]) : null),
     [run.board, hazardSlotIdx]
   );
-  const specialSlotIdx = useMemo(
-    () => run.board.findIndex(c => !replacingSet.has(c.id) && isSpecialBonusCard(c, bounty)),
+  const wildSlotIdx = useMemo(
+    () => run.board.findIndex(c => !replacingSet.has(c.id) && specialBonusKindOfCard(c, bounty) === 'wild'),
     [run.board, bounty, replacingSet]
   );
+  const powerHoloSlotIdx = useMemo(
+    () => run.board.findIndex(c => !replacingSet.has(c.id) && specialBonusKindOfCard(c, bounty) === 'power_holo'),
+    [run.board, bounty, replacingSet]
+  );
+  const goldSlotIdx = useMemo(
+    () => run.board.findIndex(c => !replacingSet.has(c.id) && specialBonusKindOfCard(c, bounty) === 'gold'),
+    [run.board, bounty, replacingSet]
+  );
+  const seenSpotlightIds = spotlight?.persisted.seenIds;
+  const { specialSlotIdx, activeSpecialKind } = useMemo<{
+    specialSlotIdx: number;
+    activeSpecialKind: SpecialBonusCardKind | null;
+  }>(() => {
+    const isSeen = (id: string) => Boolean(seenSpotlightIds?.includes(id));
+    if (wildSlotIdx >= 0 && !isSeen('combat_wild_card')) {
+      return { specialSlotIdx: wildSlotIdx, activeSpecialKind: 'wild' };
+    }
+    if (powerHoloSlotIdx >= 0 && !isSeen('combat_power_holo_card')) {
+      return { specialSlotIdx: powerHoloSlotIdx, activeSpecialKind: 'power_holo' };
+    }
+    if (goldSlotIdx >= 0 && !isSeen('combat_gold_card') && !isSeen('combat_special_cards')) {
+      return { specialSlotIdx: goldSlotIdx, activeSpecialKind: 'gold' };
+    }
+    if (wildSlotIdx >= 0) return { specialSlotIdx: wildSlotIdx, activeSpecialKind: 'wild' };
+    if (powerHoloSlotIdx >= 0) return { specialSlotIdx: powerHoloSlotIdx, activeSpecialKind: 'power_holo' };
+    if (goldSlotIdx >= 0) return { specialSlotIdx: goldSlotIdx, activeSpecialKind: 'gold' };
+    return { specialSlotIdx: -1, activeSpecialKind: null };
+  }, [wildSlotIdx, powerHoloSlotIdx, goldSlotIdx, seenSpotlightIds]);
 
   const firstWeaponId = run.weapons[0]?.id ?? null;
   const evolvingWeaponId = useMemo(
@@ -351,23 +413,52 @@ export function useCombatSpotlights({
   });
   useSpotlightTarget('combat:card-marked', {
     enabled: markedSlotIdx >= 0,
-    measure: () =>
-      markedSlotIdx >= 0 ? measureAnchor(`slot:${markedSlotIdx}`) : Promise.resolve(null),
+    measure: () => {
+      // Re-verify live board state at measurement time so a cascade-cleared slot is NEVER highlighted empty
+      const live = liveBoardRef.current;
+      const candidate = markedSlotIdx >= 0 ? live.board[markedSlotIdx] : undefined;
+      const liveIdx =
+        candidate && !live.replacing.has(candidate.id) && isCardMarked(candidate, live.bounty)
+          ? markedSlotIdx
+          : live.board.findIndex(c => !live.replacing.has(c.id) && isCardMarked(c, live.bounty));
+      return liveIdx >= 0 ? measureAnchor(`slot:${liveIdx}`) : Promise.resolve(null);
+    },
   });
   useSpotlightTarget('combat:card-snare', {
     enabled: snareSlotIdx >= 0,
-    measure: () =>
-      snareSlotIdx >= 0 ? measureAnchor(`slot:${snareSlotIdx}`) : Promise.resolve(null),
+    measure: () => {
+      const live = liveBoardRef.current;
+      const candidate = snareSlotIdx >= 0 ? live.board[snareSlotIdx] : undefined;
+      const liveIdx =
+        candidate && !live.replacing.has(candidate.id) && isSnareCard(candidate)
+          ? snareSlotIdx
+          : live.board.findIndex(c => !live.replacing.has(c.id) && isSnareCard(c));
+      return liveIdx >= 0 ? measureAnchor(`slot:${liveIdx}`) : Promise.resolve(null);
+    },
   });
   useSpotlightTarget('combat:card-hazard', {
     enabled: hazardSlotIdx >= 0,
-    measure: () =>
-      hazardSlotIdx >= 0 ? measureAnchor(`slot:${hazardSlotIdx}`) : Promise.resolve(null),
+    measure: () => {
+      const live = liveBoardRef.current;
+      const candidate = hazardSlotIdx >= 0 ? live.board[hazardSlotIdx] : undefined;
+      const liveIdx =
+        candidate && !live.replacing.has(candidate.id) && isHazardCard(candidate)
+          ? hazardSlotIdx
+          : live.board.findIndex(c => !live.replacing.has(c.id) && isHazardCard(c));
+      return liveIdx >= 0 ? measureAnchor(`slot:${liveIdx}`) : Promise.resolve(null);
+    },
   });
   useSpotlightTarget('combat:card-special', {
     enabled: specialSlotIdx >= 0,
-    measure: () =>
-      specialSlotIdx >= 0 ? measureAnchor(`slot:${specialSlotIdx}`) : Promise.resolve(null),
+    measure: () => {
+      const live = liveBoardRef.current;
+      const candidate = specialSlotIdx >= 0 ? live.board[specialSlotIdx] : undefined;
+      const liveIdx =
+        candidate && !live.replacing.has(candidate.id) && isSpecialBonusCard(candidate, live.bounty)
+          ? specialSlotIdx
+          : live.board.findIndex(c => !live.replacing.has(c.id) && isSpecialBonusCard(c, live.bounty));
+      return liveIdx >= 0 ? measureAnchor(`slot:${liveIdx}`) : Promise.resolve(null);
+    },
   });
 
   // Just-in-time Clair Obscur combat triggers (priority ordered)
@@ -389,56 +480,70 @@ export function useCombatSpotlights({
     const isFirstLevel = !isSpire && level.id === MAIN_LEVELS[0].id;
     const seen = (id: string) => spotlight.persisted.seenIds.includes(id);
 
+    const fireUrgent = (tourId: string): boolean => {
+      if (triggerTour(tourId, { speaker: run.fighter })) {
+        // Prevent non-urgent HUD tours from chaining back-to-back on the exact same match (e.g. 1-2 Match 0!)
+        lastHudIntroMatchRef.current = run.matches;
+        return true;
+      }
+      return false;
+    };
+
     // ── URGENT CLAIR OBSCUR INTERRUPTS (freeze immediately whenever encountered!) ──
 
     // 1. Incoming Counter / Parry windup (HIGHEST urgency — freezes right when enemy winds up!)
     if (run.parry && run.parry.phase === 'windup') {
       if (!seen('combat_counter_bar')) {
-        if (triggerTour('combat_counter_bar', { speaker: run.fighter })) return;
+        if (fireUrgent('combat_counter_bar')) return;
       } else if (run.parry.spec.counter.kind !== 'any' && !seen('combat_counter_specific')) {
-        if (triggerTour('combat_counter_specific', { speaker: run.fighter })) return;
+        if (fireUrgent('combat_counter_specific')) return;
       }
     }
 
     // 2. Weapon Evolution just awakened! (Waits for EvolutionCutIn via evolutionCutInActive)
     if (evolvedWeaponId && !evolutionCutInActive && !seen('combat_evolution_ignited')) {
-      if (triggerTour('combat_evolution_ignited', { speaker: run.fighter })) return;
+      if (fireUrgent('combat_evolution_ignited')) return;
     }
 
     // 3. Snare Trap card appeared (MUST warn NOT to match it directly!)
     if (snareSlotIdx >= 0 && !seen('combat_snare_card')) {
-      if (triggerTour('combat_snare_card', { speaker: run.fighter })) return;
+      if (fireUrgent('combat_snare_card')) return;
     }
 
     // 4. Marked / Piñata / Magnet / Hot / Chest card appeared on the board!
-    if (markedSlotIdx >= 0 && !seen('combat_marked_cards')) {
-      if (triggerTour('combat_marked_cards', { speaker: run.fighter })) return;
+    // On 1-2 (or whenever the marked card is a Sticky Piñata without Magnet), explain 2-hit Sticky crack cleanly!
+    const hasMagnetEquipped = run.weapons.some(w => w.id === 'magnet');
+    if (markedSlotIdx >= 0) {
+      if (pinataSlotIdx >= 0 && !hasMagnetEquipped) {
+        if (!seen('combat_pinata_card') && !seen('combat_marked_cards')) {
+          if (fireUrgent('combat_pinata_card')) return;
+        }
+      } else if (!seen('combat_marked_cards')) {
+        if (fireUrgent('combat_marked_cards')) return;
+      }
     }
 
     // 5. Shading Surge activated!
     if (run.surge?.active && !seen('combat_shading_surge')) {
-      if (triggerTour('combat_shading_surge', { speaker: run.fighter })) return;
+      if (fireUrgent('combat_shading_surge')) return;
     }
 
     // 6. Enemy Hazard card landed — fire ONLY the tour matching the specific hazard on the board!
     if (hazardSlotIdx >= 0) {
       const hazardTourId = activeHazardKind ? hazardTourIdForKind(activeHazardKind) : 'combat_hazards_board';
       if (!seen(hazardTourId)) {
-        if (triggerTour(hazardTourId, { speaker: run.fighter })) return;
+        if (fireUrgent(hazardTourId)) return;
       }
     }
 
     // 7. Enemy Impatience / Rush bar active on restless foes (Boar, Bear, World Eater, Porcupine)
     if (showInactivityBar && !seen('combat_inactivity_bar')) {
-      if (triggerTour('combat_inactivity_bar', { speaker: run.fighter })) return;
+      if (fireUrgent('combat_inactivity_bar')) return;
     }
 
     // 8. Very first battle basics (1-1 after FIGHT! banner clears)
     if (isFirstLevel && !seen('combat_first_battle')) {
-      if (triggerTour('combat_first_battle', { speaker: run.fighter })) {
-        lastHudIntroMatchRef.current = run.matches;
-        return;
-      }
+      if (fireUrgent('combat_first_battle')) return;
     }
 
     // ── NON-URGENT HUD INTRODUCTIONS (paced to at most 1 per completed Set!) ──
@@ -479,9 +584,13 @@ export function useCombatSpotlights({
       if (fireHudIntro('combat_evolution_charging')) return;
     }
 
-    // 13. Special bonus card (Holo / Gold / Wild / Power) appeared — skip on 1-1 / bare noGear tutorial!
-    if (!skipEarlyBonuses && specialSlotIdx >= 0 && !seen('combat_special_cards')) {
-      if (fireHudIntro('combat_special_cards')) return;
+    // 13. Special bonus card (Gold / Power & Holo / Wild) appeared — fire ONLY the specific card kind on board!
+    if (!skipEarlyBonuses && specialSlotIdx >= 0 && activeSpecialKind) {
+      const specialTourId = specialBonusTourIdForKind(activeSpecialKind);
+      const alreadyCovered = seen(specialTourId) || (activeSpecialKind === 'gold' && seen('combat_special_cards'));
+      if (!alreadyCovered) {
+        if (fireHudIntro(specialTourId)) return;
+      }
     }
 
     // 14. Hints available (separate from Graces so Graces aren't spoiled 4 levels early!)
@@ -515,7 +624,7 @@ export function useCombatSpotlights({
     run.parry,
     run.surge?.active,
     run.hearts,
-    run.weapons.length,
+    run.weapons,
     run.features,
     run.stats.hints,
     run.stats.graces,
@@ -526,10 +635,12 @@ export function useCombatSpotlights({
     evolvedWeaponId,
     evolvingWeaponId,
     snareSlotIdx,
+    pinataSlotIdx,
     markedSlotIdx,
     hazardSlotIdx,
     activeHazardKind,
     specialSlotIdx,
+    activeSpecialKind,
     passiveIds.length,
   ]);
 

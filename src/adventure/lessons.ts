@@ -3,7 +3,7 @@
  * lesson pages that are written from their save rather than fixed in data.
  */
 import type { AdventureSave, LessonPage, LevelDef, MechanicDef, WeaponEvolutionDef } from './types';
-import { MAIN_LEVELS } from './data/levels';
+import { MAIN_LEVELS, getLevel, mainIndexOf } from './data/levels';
 import { MECHANICS } from './data/mechanics';
 import { getArmoryWeapon } from './data/armory';
 import {
@@ -12,6 +12,7 @@ import {
   evolutionConditionText,
   getWeaponEvolution,
 } from './data/evolutions';
+import { resolveEvolutionLifecycle } from './ui/evolutionViewModel';
 import { LESSON_KEYS } from './progress';
 
 /** The mechanic that explains evolutions: the one that switches them on, else the older id. */
@@ -55,20 +56,32 @@ export const buildAdaptiveEvolutionMechanic = (save: AdventureSave): MechanicDef
   const weaponName = weapon?.name ?? evo.weaponId;
   const condFull = evolutionConditionText(evo);
   const condShort = evolutionConditionShort(evo);
-  const secs = Math.round(evo.durationMs / 1000);
+  const lifecycle = resolveEvolutionLifecycle(evo);
+  const lifecycleBadge =
+    lifecycle === 'permanent'
+      ? `${evo.name} (∞)`
+      : lifecycle === 'one_shot'
+        ? `${evo.name} (1-Shot)`
+        : `${evo.name} (${Math.round(evo.durationMs / 1000)}s)`;
+  const effectLine =
+    lifecycle === 'permanent'
+      ? `Mid-fight, ${condFull.toLowerCase()} to awaken ${evo.name} permanently for the rest of the fight (re-trigger it to power up!): ${evo.tagline}`
+      : lifecycle === 'one_shot'
+        ? `Mid-fight, ${condFull.toLowerCase()} to unleash ${evo.name} (One-Shot finisher): ${evo.tagline}`
+        : `Mid-fight, ${condFull.toLowerCase()} to awaken ${evo.name}: ${evo.tagline}`;
   return {
     ...base,
     tagline: `${evo.name} is ready on ${weaponName} — ${condFull.toLowerCase()} to evolve!`,
     body: [
       `Equip ${weaponName} on your Weapon Belt with ${evo.name} selected (each weapon has 3 Evolutions unlocked via Bounties).`,
-      `Mid-fight, ${condFull.toLowerCase()} to burst for +18 base damage and ignite ${evo.name} for ${secs}s: ${evo.tagline}`,
+      effectLine,
     ],
     demo: {
       type: 'icons',
       items: [
         { icon: weapon?.icon ?? 'lorc/gems', label: weaponName },
         { icon: 'lorc/archery-target', label: condShort },
-        { icon: evo.icon, label: `${evo.name} (${secs}s)` },
+        { icon: evo.icon, label: lifecycleBadge },
       ],
     },
   };
@@ -104,10 +117,14 @@ export const lessonsDueBefore = (level: LevelDef, save: AdventureSave): LessonPl
   ) {
     plans.push({ mechanic: MECHANICS.charm, marks: [LESSON_KEYS.mechanic('charm')] });
   }
+  // Evolutions debut cleanly at 2-2 (`Evolution Rising`), never prematurely popping on 2-1 (`Ticking Clock`).
   const hasAnyEvo = (save.unlockedWeaponEvolutions?.length ?? 0) > 0;
+  const evoIntroIndex = mainIndexOf(getLevel('2-2'));
+  const atOrPastEvoIntro = mainIndexOf(level) >= evoIntroIndex;
   if (
     evoId &&
     level.introduces !== evoId &&
+    atOrPastEvoIntro &&
     !level.rules.noGear &&
     hasAnyEvo &&
     !seen(LESSON_KEYS.mechanic(evoId)) &&

@@ -275,7 +275,10 @@ const resolve = (d: Draft) => {
     if (brokenOnWin > 0) d.roundStats.tripleCardsCleared += brokenOnWin;
     d.status = 'won';
     d.endReason = 'defeated';
-    d.challengeMet = challengeProgress(d).met;
+    d.challengeMet =
+      d.level.starRule?.kind === 'goals'
+        ? evaluateChallenge(d, d.level.starRule.star2).met && evaluateChallenge(d, d.level.starRule.star3).met
+        : challengeProgress(d).met;
     emit(d, 'foe_defeated');
     return;
   }
@@ -2282,6 +2285,9 @@ const burnPendingCards = (d: Draft, onlyCardId?: string): number => {
       }
       const bMult = d.burnMults?.[c.id] ?? fallbackPrimaryMult;
       d.fightMetrics.pinatasBroken += 1;
+      if (!(c.cairnTier && c.cairnTier > 0)) {
+        d.pinatasMatched = (d.pinatasMatched ?? 0) + 1;
+      }
       notifyEvoEvent(d, { on: 'resource', action: 'pinata_broken' });
       emit(d, 'pinata_break', dealDamage(d, c.bounty! * bMult * foeMultiplier(d)), undefined, { slots: [slot] });
     }
@@ -2824,6 +2830,72 @@ const applyGraceSave = (d: Draft, cards: Card[]) => {
   }
 };
 
+const pinataGoalTarget = (d: Draft): number => {
+  const rule = d.level.starRule;
+  if (rule?.kind !== 'goals') return 0;
+  if (rule.star3.kind === 'pinatas') return rule.star3.n;
+  if (rule.star2.kind === 'pinatas') return rule.star2.n;
+  return 0;
+};
+
+const pinataBountyOf = (d: Draft): number => {
+  const w = d.weapons.find(x => x.id === 'pinata') as AdventureWeapon | undefined;
+  for (const r of w?.rules ?? []) {
+    for (const e of r.effects) {
+      if (e.do === 'makeSticky' && e.asPinata && typeof e.bounty === 'number' && e.bounty > 0) {
+        return e.bounty;
+      }
+    }
+  }
+  return 14;
+};
+
+/**
+ * On `goals` levels with a `pinatas` target (e.g. 1-2 `Match 2 Piñatas`), guarantee a fresh
+ * Sticky Piñata spawns whenever none remains live on the board while progress is still below goal
+ * and the player has Piñata equipped, so 95-HP foes can't die before a 2nd Piñata appears.
+ */
+const ensureGoalPinataOnBoard = (d: Draft) => {
+  if (d.status !== 'playing') return;
+  const target = pinataGoalTarget(d);
+  if (target <= 0) return;
+  const progress = Math.max(d.pinatasMatched ?? 0, d.fightMetrics.pinatasBroken);
+  if (progress >= target) return;
+  const weaponIdx = d.weapons.findIndex(w => w.id === 'pinata');
+  if (weaponIdx < 0) return;
+
+  const replacingSet = new Set(d.replacing);
+  const hasLivePinata = d.board.some(
+    c => (c.bounty ?? 0) > 0 && !(c.cairnTier && c.cairnTier > 0) && (!replacingSet.has(c.id) || isCardSticky(c))
+  );
+  if (hasLivePinata) return;
+
+  const clean = d.board
+    .map((c, i) => (touchable(d, i) && isSelectable(c) && !(c.bounty ?? 0) && !isCardHazard(c) ? i : -1))
+    .filter(i => i >= 0);
+  const fallback =
+    clean.length > 0
+      ? clean
+      : d.board.map((c, i) => (touchable(d, i) && isSelectable(c) ? i : -1)).filter(i => i >= 0);
+  if (fallback.length === 0) return;
+
+  const slot = d._rng.pick(fallback);
+  const bounty = pinataBountyOf(d);
+  const prevChain = d._chain;
+  d._chain = [...prevChain, `w${weaponIdx}:pinata#goal`];
+  updateCards(d, [slot], c => ({
+    ...c,
+    health: (c.health ?? 1) + 1,
+    wasSticky: undefined,
+    bounty: (c.bounty ?? 0) + bounty,
+  }));
+  bumpSynergy(d, 'sticky', 1);
+  bumpSynergy(d, 'marks', 1);
+  emit(d, 'pinata', 1, undefined, { slots: [slot] });
+  d._chain = prevChain;
+  syncLiveSynergy(d);
+};
+
 /** Shared post-resolution pipeline for manual Sets and Bandit Raccoon Contraband Sets. */
 const runManualMatchPipeline = (
   d: Draft,
@@ -2881,6 +2953,7 @@ const runManualMatchPipeline = (
 
   evaluateWeaponEvolutionsOnSet(d, setTel);
   if (d._queue.length > 0 || d.board.some(c => c.onFire)) drain(d);
+  ensureGoalPinataOnBoard(d);
 
   if (d.ruleState.__resetTightrope?.fired) {
     const nextRuleState = { ...d.ruleState };
@@ -3208,6 +3281,7 @@ export const runReducer = (state: RunState, action: RunAction): RunState => {
       d._lastReusedSlots = undefined;
       syncLiveSynergy(d);
       drain(d);
+      ensureGoalPinataOnBoard(d);
       break;
     }
 

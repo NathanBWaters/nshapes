@@ -8,7 +8,7 @@
  *     buffers inside chip's single AudioContext gateway.
  *   - Suspends/stops cleanly on app background (appLifecycle.ts) or when BOTH Music & SFX are OFF.
  */
-import { getIsAppActive, subscribeAppActive } from '@/utils/appLifecycle';
+import { getIsAppActive } from '@/utils/appLifecycle';
 import { chip } from './chip';
 import { getActiveAudioConfig, registerAudioEngineSync } from './config';
 import { audioFlags } from './settings';
@@ -111,18 +111,9 @@ interface ActiveBed {
 class BiomeAmbience {
   private requestedBiome: AmbienceBiome | null = null;
   private active: ActiveBed | null = null;
+  private fadingBeds = new Set<{ sources: AudioScheduledSourceNode[]; disconnectAll: () => void }>();
   private pinkCache = new WeakMap<BaseAudioContext, AudioBuffer>();
   private crackleCache = new WeakMap<BaseAudioContext, AudioBuffer>();
-
-  constructor() {
-    subscribeAppActive((isActive) => {
-      if (!isActive) {
-        this.teardown();
-      } else {
-        this.sync();
-      }
-    });
-  }
 
   get biome(): AmbienceBiome | null {
     return this.requestedBiome;
@@ -158,6 +149,15 @@ class BiomeAmbience {
   }
 
   /**
+   * Synchronously stop and disconnect active + fading ambience beds prior to
+   * AudioContext suspension (app backgrounding or full audio mute) so frozen
+   * graphs never leak old nodes or double-play on resume.
+   */
+  suspend(): void {
+    this.teardown({ immediate: true });
+  }
+
+  /**
    * Re-evaluate whether ambience should run:
    * - Stops whenever app is backgrounded OR BOTH music & sfx are OFF.
    * - Stays alive as a quiet organic bed if Music is OFF while SFX is ON!
@@ -165,12 +165,16 @@ class BiomeAmbience {
   sync(): void {
     const ambCfg = getActiveAudioConfig().ambience;
     if (!this.requestedBiome || !getIsAppActive() || (!audioFlags.music && !audioFlags.sfx) || !ambCfg.enabled) {
-      this.teardown();
+      this.teardown({ immediate: !getIsAppActive() });
       return;
     }
     if (!chip.ctx || !chip.ambienceBus) return;
     // Never start continuous looping ambient beds during offline bounce renders
     if (chip.liveContext && chip.ctx !== chip.liveContext) return;
+    // Wait until a suspended live AudioContext finishes resuming before starting a fresh bed
+    if (chip.liveContext && chip.ctx === chip.liveContext && chip.liveContext.state !== 'running') {
+      return;
+    }
     const kind = biomeToAmbienceKind(this.requestedBiome);
     const prof = ambCfg.profiles[kind];
     if (!prof || !prof.enabled) {
@@ -326,11 +330,33 @@ class BiomeAmbience {
     }
   }
 
-  private teardown() {
+  private teardown(options?: { immediate?: boolean }) {
+    const immediate = Boolean(options?.immediate);
+    if (immediate && this.fadingBeds.size > 0) {
+      for (const fading of Array.from(this.fadingBeds)) {
+        this.fadingBeds.delete(fading);
+        for (const s of fading.sources) {
+          try {
+            if ('onended' in s) s.onended = null;
+          } catch {
+            /* ignore */
+          }
+          try {
+            s.stop();
+          } catch {
+            /* already stopped */
+          }
+        }
+        fading.disconnectAll();
+      }
+    }
     if (!this.active) return;
     const { ctx, outGain, lfoDepth, crackleGain, sources, nodes } = this.active;
     this.active = null;
+    let disconnected = false;
     const disconnectAll = () => {
+      if (disconnected) return;
+      disconnected = true;
       for (const n of nodes) {
         try {
           if (typeof (n as { disconnect?: () => void }).disconnect === 'function') {
@@ -342,7 +368,7 @@ class BiomeAmbience {
       }
     };
 
-    const isLive = ctx.state === 'running' && typeof ctx.currentTime === 'number';
+    const isLive = !immediate && ctx.state === 'running' && typeof ctx.currentTime === 'number';
     if (isLive && typeof outGain.gain.linearRampToValueAtTime === 'function') {
       const now = ctx.currentTime;
       const fadeSec = 0.02;
@@ -360,12 +386,18 @@ class BiomeAmbience {
       rampZero(lfoDepth.gain);
       if (crackleGain) rampZero(crackleGain.gain);
 
+      const fadingEntry = { sources, disconnectAll };
+      const finishFade = () => {
+        this.fadingBeds.delete(fadingEntry);
+        disconnectAll();
+      };
+
       let armedCleanup = false;
       for (const s of sources) {
         if (!armedCleanup && 'onended' in s) {
           armedCleanup = true;
           try {
-            s.onended = disconnectAll;
+            s.onended = finishFade;
           } catch {
             /* ignore */
           }
@@ -380,7 +412,11 @@ class BiomeAmbience {
           }
         }
       }
-      if (!armedCleanup) disconnectAll();
+      if (armedCleanup) {
+        this.fadingBeds.add(fadingEntry);
+      } else {
+        disconnectAll();
+      }
       return;
     }
 

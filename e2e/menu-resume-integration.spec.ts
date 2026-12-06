@@ -31,8 +31,9 @@ test.describe('Main Menu ↔ Mode Resume Integration (Summit & Adventure)', () =
     await expect(page.getByTestId('spire-reward-screen')).toBeVisible({ timeout: 60000 });
     await page.getByTestId('spire-reward-next-stage').click();
     await page.getByTestId('spire-draft-pick-0').click();
-    if (await page.getByTestId('spire-skill-pick-0').isVisible()) {
-      await page.getByTestId('spire-skill-pick-0').click();
+    const skillPick = page.getByTestId('spire-skill-pick-0');
+    if (await skillPick.waitFor({ state: 'visible', timeout: 2500 }).then(() => true).catch(() => false)) {
+      await skillPick.click();
     }
     await page.getByTestId('spire-reward-continue').click();
     await expect(page.getByTestId('spire-map')).toBeVisible({ timeout: 10000 });
@@ -107,11 +108,10 @@ test.describe('Main Menu ↔ Mode Resume Integration (Summit & Adventure)', () =
     await page.getByTestId('story-skip').click();
     await expect(page.getByTestId('run-stage')).toBeVisible({ timeout: 10000 });
 
-    // Pause → Retreat to Map → Return to Main Menu (once played, "Start here" callout disappears)
+    // Pause on 1-1 (before Map unlocks): no premature "Retreat to map" spoiler; "Back to menu" returns cleanly to Main Menu
     await page.getByLabel('Pause').click();
-    await page.getByText('Retreat to map').click();
-    await expect(page.getByTestId('map-play-next')).toBeVisible({ timeout: 10000 });
-    await page.getByLabel('Back to menu').click();
+    await expect(page.getByText('Retreat to map')).toHaveCount(0);
+    await page.getByTestId('pause-main-menu').click();
     await expect(page.getByTestId('menu-adventure')).toBeVisible({ timeout: 10000 });
     await expect(page.getByTestId('menu-start-here')).toHaveCount(0);
 
@@ -133,10 +133,10 @@ test.describe('Main Menu ↔ Mode Resume Integration (Summit & Adventure)', () =
     await page.getByTestId('preview-play').click();
     await expect(page.getByTestId('run-stage')).toBeVisible({ timeout: 10000 });
 
-    // Retreat back to Main Menu → Resume Starfall Summit straight back into Floor 1 preview → Fight!
+    // Leave 1-1 back to Main Menu → Resume Starfall Summit straight back into Floor 1 preview → Fight!
     await page.getByLabel('Pause').click();
-    await page.getByText('Retreat to map').click();
-    await page.getByLabel('Back to menu').click();
+    await page.getByTestId('pause-main-menu').click();
+    await expect(page.getByTestId('menu-spire')).toBeVisible({ timeout: 10000 });
     await page.getByTestId('menu-spire').click();
     await page.getByTestId('spire-resume-run').click();
     await expect(page.getByTestId('spire-encounter-preview')).toBeVisible({ timeout: 10000 });

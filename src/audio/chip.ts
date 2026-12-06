@@ -589,7 +589,7 @@ export class Chip {
       this.stolenVoices = prev.stolenVoices;
       this.tierStats = prev.tierStats;
       if (this.ctx === this.live && this.dyingVoices.length > 0) {
-        this.armDyingFlush(40);
+        this.armDyingFlush(this.nextDyingFlushDelayMs(this.now));
       }
     };
   }
@@ -1104,6 +1104,16 @@ export class Chip {
     this.dyingVoices.length = write;
   }
 
+  private nextDyingFlushDelayMs(now: number): number {
+    let earliest = Infinity;
+    for (let i = 0; i < this.dyingVoices.length; i++) {
+      const t = this.dyingVoices[i].disconnectAt;
+      if (t < earliest) earliest = t;
+    }
+    if (!Number.isFinite(earliest)) return 25;
+    return Math.max(20, Math.ceil((earliest - now) * 1000) + 15);
+  }
+
   private armDyingFlush(delayMs: number): void {
     if (!this.ctx || this.ctx !== this.live || this.dyingVoices.length === 0) return;
     if (this.dyingTimer) return;
@@ -1140,6 +1150,9 @@ export class Chip {
       this.voices.length = write;
     }
     this.flushDyingVoices(now);
+    if (live && this.dyingVoices.length > 0) {
+      this.armDyingFlush(this.nextDyingFlushDelayMs(now));
+    }
   }
 
   /**
@@ -1191,11 +1204,37 @@ export class Chip {
       this.pruneFinishedVoices(live ? this.now - 0.03 : at);
     }
 
-    // Count only voices simultaneously sounding during [at, end]
-    let overlapping = 0;
+    // Compute peak simultaneous polyphony over [at, end) via sweep-line so long sustained
+    // chord pads spanning many sequential short SFX/notes are never dropped by cumulative counts.
+    let touching = 0;
     for (let i = 0; i < this.voices.length; i++) {
       const v = this.voices[i];
-      if (v.at < end && v.end > at) overlapping += 1;
+      if (v.at < end && v.end > at) touching += 1;
+    }
+
+    let overlapping = touching;
+    if (touching >= maxVoices) {
+      let running = 0;
+      const events: { t: number; delta: number }[] = [];
+      for (let i = 0; i < this.voices.length; i++) {
+        const v = this.voices[i];
+        if (!(v.at < end && v.end > at)) continue;
+        if (v.at <= at) {
+          running += 1;
+        } else {
+          events.push({ t: v.at, delta: 1 });
+        }
+        if (v.end < end) {
+          events.push({ t: v.end, delta: -1 });
+        }
+      }
+      events.sort((a, b) => (a.t !== b.t ? a.t - b.t : a.delta - b.delta));
+      let peak = running;
+      for (let i = 0; i < events.length; i++) {
+        running += events[i].delta;
+        if (running > peak) peak = running;
+      }
+      overlapping = peak;
     }
 
     const hardCap = maxVoices * 4;
@@ -1334,8 +1373,9 @@ export class Chip {
       }
     }
     if (this.ctx === this.live && victim.outNode) {
-      this.dyingVoices.push({ disconnectAt: Math.max(this.now, at) + fadeSec + 0.02, outNode: victim.outNode });
-      this.armDyingFlush((fadeSec + 0.035) * 1000);
+      const disconnectAt = Math.max(this.now, at) + fadeSec + 0.02;
+      this.dyingVoices.push({ disconnectAt, outNode: victim.outNode });
+      this.armDyingFlush((disconnectAt - this.now) * 1000 + 15);
     }
     victim.outNode = null;
     victim.gain = null;
@@ -1397,7 +1437,10 @@ export class Chip {
     for (const node of [this.duckGain, this.musicHallDuck]) {
       if (!node) continue;
       const g = node.gain;
-      this.cancelSmooth(g, at);
+      if (!this.cancelSmooth(g, at) && typeof g.setValueAtTime === 'function') {
+        const cur = typeof g.value === 'number' && Number.isFinite(g.value) ? g.value : 1;
+        g.setValueAtTime(Math.max(0.05, cur), at);
+      }
       g.setTargetAtTime(floor, at, 0.014);
       g.setTargetAtTime(1, at + 0.07, tau);
     }
@@ -1425,14 +1468,20 @@ export class Chip {
 
     if (this.sfxDuckGain && clamped > 0.001) {
       const g = this.sfxDuckGain.gain;
-      this.cancelSmooth(g, at);
+      if (!this.cancelSmooth(g, at) && typeof g.setValueAtTime === 'function') {
+        const cur = typeof g.value === 'number' && Number.isFinite(g.value) ? g.value : 1;
+        g.setValueAtTime(Math.max(0.05, cur), at);
+      }
       g.setTargetAtTime(Math.max(0.15, 1 - clamped), at, 0.01);
       g.setTargetAtTime(1, at + 0.05, Math.max(0.025, scaledRelease / 3));
     }
     const ambClamped = Math.max(0, Math.min(0.85, depth * dcfg.ambienceDuckScale));
     if (this.ambienceDuckGain && ambClamped > 0.001) {
       const ag = this.ambienceDuckGain.gain;
-      this.cancelSmooth(ag, at);
+      if (!this.cancelSmooth(ag, at) && typeof ag.setValueAtTime === 'function') {
+        const cur = typeof ag.value === 'number' && Number.isFinite(ag.value) ? ag.value : 1;
+        ag.setValueAtTime(Math.max(0.05, cur), at);
+      }
       // Ambience sits at lowest priority: dips up to -12 dB (0.25) under Tier S/A cues
       ag.setTargetAtTime(Math.max(0.25, 1 - ambClamped * 1.15), at, 0.012);
       ag.setTargetAtTime(1, at + 0.08, Math.max(0.04, scaledRelease / 2.5));

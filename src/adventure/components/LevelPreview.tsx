@@ -67,6 +67,7 @@ import {
   equippedCharms,
   equippedEvolutionOf,
   getLockReason,
+  isMapAndCampUnlocked,
   unlockedEvolutionsForWeapon,
   weaponLevel,
   weaponBuilds,
@@ -412,7 +413,10 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
   const best = save.stars[level.id] ?? 0;
   const timed = !!level.rules.timer;
   const accuracy = level.starRule?.kind === 'accuracy';
-  const isNew = !save.seenMechanics.includes(level.introduces);
+  const deferCharmLesson = level.introduces === 'charm' && save.armory.length < 4;
+  const isNew = !deferCharmLesson && !save.seenMechanics.includes(level.introduces);
+  const mapAndCampOpen = isMapAndCampUnlocked(save);
+  const parrySpec = resolveParrySpec(level, level.foes[level.foes.length - 1]);
   const loadout = startingLoadout(level, save);
   const gearOn = !isBareTutorialRun(level, save);
   const battleKey = mapKeyOnLevel(level.id);
@@ -493,9 +497,11 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
     }
   }, [triggerTour, seenIds, closing, lock, practice, totalEarnedStars, cauldronAvailable, tailwindOn, save.selectedFighter]);
   const trialFighter = isFighterTrial(level) ? FIGHTERS.find(f => f.signature === level.introduces) : undefined;
-  const hasWeaponChoices = save.armory.length > slots;
+  const hasWeaponChoices =
+    save.armory.length > slots ||
+    (save.armory.length > charms.length && charms.length < slots);
   const showPassives = gearOn && shouldShowPassiveHud(level, save);
-  // Progressive disclosure: hide Weapon Belt tab completely until player actually has choices to make (>3 weapons or >1 fighter)
+  // Progressive disclosure: hide Weapon Belt tab completely until player actually has choices to make (or an unequipped weapon with a free slot)
   const hasLoadoutTab =
     gearOn &&
     (hasWeaponChoices || save.unlockedFighters.length > 1);
@@ -708,7 +714,7 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
 
   const foeTaunt = level.foes[level.foes.length - 1].taunt;
   const headerScoresBtn =
-    !practice && onOpenLeaderboard ? (
+    !practice && mapAndCampOpen && onOpenLeaderboard ? (
       <TouchableOpacity
         testID="preview-leaderboard-btn"
         onPress={() => {
@@ -804,10 +810,33 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
                   text={`${companionVoice(fighter.name).hello} ${foe.name} has a Star. I’ll show you how to win it back!`}
                 />
               ) : null
-            ) : practice ? null : (
-              <SpotlightTarget id="preview:lesson" scrollRef={previewScrollRef}>
-                <LessonCard mech={mech} isNew={isNew} onMore={() => onShowMechanic(level.introduces)} onOpenCamp={onOpenCamp} />
-              </SpotlightTarget>
+            ) : practice ? null : deferCharmLesson ? (
+              level.id === '1-4' ? (
+                <SpotlightTarget id="preview:lesson" scrollRef={previewScrollRef}>
+                  <View style={st.geckoCallout} testID="preview-lesson">
+                    <View style={st.geckoCalloutInner} testID="preview-gecko-callout">
+                      <Icon name="caro-asercion/barn-owl" size={18} color={INK} />
+                      <Text style={st.geckoCalloutText}>
+                        Watch out! Sunny Gecko flips 1 card face-down every 3 matches — make any match to flip it back!
+                      </Text>
+                    </View>
+                  </View>
+                </SpotlightTarget>
+              ) : null
+            ) : (
+              <>
+                <SpotlightTarget id="preview:lesson" scrollRef={previewScrollRef}>
+                  <LessonCard mech={mech} isNew={isNew} onMore={() => onShowMechanic(level.introduces)} onOpenCamp={onOpenCamp} />
+                </SpotlightTarget>
+                {level.id === '1-4' && (
+                  <View style={st.geckoCallout} testID="preview-gecko-callout">
+                    <Icon name="caro-asercion/barn-owl" size={18} color={INK} />
+                    <Text style={st.geckoCalloutText}>
+                      Watch out! Sunny Gecko flips 1 card face-down every 3 matches — make any match to flip it back!
+                    </Text>
+                  </View>
+                )}
+              </>
             )}
 
             {trialFighter && save.unlockedFighters.includes(trialFighter.name) && save.selectedFighter !== trialFighter.name && (
@@ -841,7 +870,7 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
               attributes={effectiveAttributes}
             />
 
-            {level.foes.map((f, i) => {
+            {level.id !== '1-4' && level.foes.map((f, i) => {
               const fd = foeDisplay(f);
               if (!fd.ability) return null;
               return (
@@ -857,15 +886,13 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
               );
             })}
 
-            {(() => {
-              const parrySpec = resolveParrySpec(level, level.foes[level.foes.length - 1]);
-              if (!parrySpec) return null;
+            {parrySpec ? (() => {
               const isParryNew =
                 parrySpec.counter.kind === 'any'
                   ? !save.seenMechanics.includes('set_parry')
                   : !save.seenMechanics.includes('counter_parry');
               return <ParryPreviewCard spec={parrySpec} isNew={isParryNew} testID="preview-parry" />;
-            })()}
+            })() : null}
 
             {level.rules.hazards && <HazardNotices hazards={level.rules.hazards} />}
             {level.rules.shadingSurge && <ShadingSurgeNotice />}
@@ -897,7 +924,8 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
               {!practice && goals.map(g => {
                 const done = best >= g.star;
                 const unlocks = describeRewardUnlocks(g.reward, save);
-                const showBonusRow = save.coinsUnlocked || unlocks.length > 0;
+                const showKeyPill = battleKeyUnclaimed && g.star === 1;
+                const showBonusRow = save.coinsUnlocked || unlocks.length > 0 || showKeyPill;
                 return (
                   <BattleGoalCard
                     key={g.star}
@@ -908,6 +936,12 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
                     footer={
                       showBonusRow ? (
                         <>
+                          {showKeyPill && (
+                            <View style={st.keyRewardPill} testID="preview-key-reward-pill">
+                              <GoldenKeyArt size={14} dimmed={false} />
+                              <Text style={st.keyRewardPillText}>Golden Key (Free a Friend!)</Text>
+                            </View>
+                          )}
                           {save.coinsUnlocked && (
                             <View style={[st.coinChip, done && st.chipDone]}>
                               <Icon name="lorc/crown-coin" size={14} color={done ? TONE.spent : TONE.coin} />
@@ -936,7 +970,7 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
             </View>
 
             {/* Inline High Scores for this exact level right before launching into battle */}
-            {!practice && onOpenLeaderboard && (
+            {!practice && mapAndCampOpen && onOpenLeaderboard && (
               <LevelLeaderboardPreview
                 scope={adventureLeaderboardScope(level.id)}
                 title={`HIGH SCORES · ${level.id}`}
@@ -977,7 +1011,8 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
                   </TouchableOpacity>
                 </View>
                 <Text style={st.reliefDesc}>
-                  +{FRIENDLY_TAILWIND.extraHearts} ♥ · +20% {timed ? 'clock' : 'matches'} · 25% slower Parries.{' '}
+                  +{FRIENDLY_TAILWIND.extraHearts} ♥ · +20% {timed ? 'clock' : 'matches'}
+                  {parrySpec ? ' · 25% slower Parries' : ''}.{' '}
                   {TAILWIND_STAR_CAP === 1
                     ? 'Earns ★ to open the road ahead (★★ & ★★★ stay full strength).'
                     : 'Full stars eligible.'}
@@ -1586,6 +1621,11 @@ const st = StyleSheet.create({
   abilitiesSummaryCaret: { fontSize: 11.5, fontWeight: '800', color: '#0F766E', flexShrink: 0 },
   keyStakesBanner: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#FEF3C7', borderRadius: 10, borderWidth: 2, borderColor: '#D97706', paddingHorizontal: 10, paddingVertical: 8 },
   keyStakesText: { flex: 1, fontSize: 12.5, fontWeight: '900', color: '#92400E', lineHeight: 17 },
+  keyRewardPill: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: '#FEF3C7', borderRadius: 999, borderWidth: 1.5, borderColor: '#D97706', paddingHorizontal: 8, paddingVertical: 2 },
+  keyRewardPillText: { fontSize: 11, fontWeight: '900', color: '#92400E' },
+  geckoCallout: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#EFF6FF', borderRadius: 10, borderWidth: 1.5, borderColor: '#1D4ED8', paddingHorizontal: 10, paddingVertical: 8 },
+  geckoCalloutInner: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  geckoCalloutText: { flex: 1, fontSize: 12.5, fontWeight: '800', color: INK, lineHeight: 17 },
   practiceBox: { gap: 4, backgroundColor: '#FBF3D6', borderRadius: 8, padding: 10, borderWidth: 1.5, borderColor: '#8A6420' },
   practiceTitle: { fontWeight: '900', fontSize: 14, color: INK },
   beltInfoBanner: { backgroundColor: '#F0FDFA', borderRadius: 10, borderWidth: 1.5, borderColor: '#99F6E4', paddingHorizontal: 10, paddingVertical: 8 },

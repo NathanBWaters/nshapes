@@ -60,7 +60,7 @@ const setAudioSessionType = (type: 'playback' | 'ambient') => {
 const suspendIfSilent = () => {
   if (!audioFlags.music && !audioFlags.sfx) {
     band.halt();
-    ambience.sync();
+    ambience.suspend();
     chip.suspend();
     setAudioSessionType('ambient');
   } else {
@@ -127,7 +127,8 @@ export const unlockAudio = () => {
           if (band.current && audioFlags.music) {
             if (!band.isPlaying) band.play(band.current);
             else band.cushion(2.2);
-          } else ambience.sync();
+          }
+          ambience.sync();
         }
       })
       .catch(() => undefined);
@@ -156,7 +157,7 @@ const installGestureUnlock = () => {
   subscribeAppActive((active) => {
     if (!active) {
       band.halt();
-      ambience.sync();
+      ambience.suspend();
       chip.suspend();
       setAudioSessionType('ambient');
       return;
@@ -165,16 +166,27 @@ const installGestureUnlock = () => {
     const ctx = chip.liveContext;
     if (ctx && ctx.state !== 'closed') {
       setAudioSessionType('playback');
-      void Promise.resolve(ctx.resume())
-        .then(() => {
-          if (getIsAppActive() && ctx.state === 'running') {
-            if (audioFlags.music && band.current) {
-              if (!band.isPlaying) band.play(band.current);
-              else band.cushion(1.6);
-            } else ambience.sync();
-          }
-        })
-        .catch(() => undefined);
+      if (ctx.state === 'running') {
+        if (audioFlags.music && band.current) {
+          if (!band.isPlaying) band.play(band.current);
+          else band.cushion(1.6);
+        }
+        ambience.sync();
+      } else {
+        void Promise.resolve(ctx.resume())
+          .then(() => {
+            if (getIsAppActive() && ctx.state === 'running') {
+              if (audioFlags.music && band.current) {
+                if (!band.isPlaying) band.play(band.current);
+                else band.cushion(1.6);
+              }
+              ambience.sync();
+            }
+          })
+          .catch(() => undefined);
+      }
+    } else if (chip.ctx) {
+      ambience.sync();
     }
   });
 

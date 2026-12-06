@@ -18,6 +18,7 @@ import type { Unlock } from '../progress';
 import { getFighter } from '../data/fighters';
 import { getArmoryWeapon } from '../data/armory';
 import { getWeaponEvolution } from '../data/evolutions';
+import { resolveEvolutionLifecycle } from '../ui/evolutionViewModel';
 import { CAMPAIGN_FEATURES } from '../data/features';
 import { getLevel } from '../data/levels';
 import { getMechanic } from '../data/mechanics';
@@ -81,7 +82,8 @@ export const describeUnlockable = (u: Unlockable): UnlockableDisplay => {
       const evo = getWeaponEvolution(u.id);
       const parentWeapon = evo ? getArmoryWeapon(evo.weaponId) : undefined;
       const name = evo?.name ?? 'Evolution';
-      const sec = evo ? Math.round(evo.durationMs / 1000) : 18;
+      const lifecycle = evo ? resolveEvolutionLifecycle(evo) : 'permanent';
+      const kindWord = lifecycle === 'one_shot' ? 'one-shot evolution' : 'permanent evolution';
       return {
         kind: u.kind,
         name,
@@ -91,8 +93,8 @@ export const describeUnlockable = (u: Unlockable): UnlockableDisplay => {
         icon: evo?.icon ?? 'lorc/crystal-shine',
         headline: 'New evolution unlocked!',
         tease: parentWeapon
-          ? `A ${sec}s timed evolution awakens for ${parentWeapon.name}!`
-          : 'A timed weapon evolution is ready to awaken!',
+          ? `A ${kindWord} awakens for ${parentWeapon.name}!`
+          : `A ${kindWord} is ready to awaken!`,
         badge: parentWeapon ? `${parentWeapon.name.toUpperCase()} EVOLUTION` : 'WEAPON EVOLUTION',
         accent: evo?.accent ?? '#7C3AED',
         evolutionWeapon: parentWeapon,

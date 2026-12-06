@@ -176,9 +176,9 @@ export const CuesTab: React.FC<CuesTabProps> = ({ cfg }) => {
         />
       </SectionCard>
 
-      {/* 6 Fighter Voices */}
+      {/* 14 Fighter Voices */}
       <SectionCard
-        title="Fighter Voices (6 Characters)"
+        title="Fighter Voices (14 Characters)"
         subtitle="Audition signature, cheer & hurt calls; adjust per-fighter instrument, pan, volume & cooldown"
         icon="lorc/cat"
         modified={!deepEqual(cfg.fighters, FACTORY_AUDIO_CONFIG.fighters)}

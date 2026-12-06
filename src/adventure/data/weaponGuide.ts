@@ -47,7 +47,7 @@ const LINK = { icon: 'lorc/linked-rings', color: '#383838', text: 'Rings in the 
 export const WEAPON_GUIDE: Record<string, WeaponGuide> = {
   // ── Damage ────────────────────────────────────────────────────────────────
   'blast-powder': { kind: 'luck', tip: 'Triggers automatically when you match! Blasts hit cards next to your match, so matches near the middle of the board blast more cards than matches on the edge.', events: ['blast'] },
-  'rainbow-charm': { kind: 'hunt', tip: 'Triggers automatically when you land a Rainbow Match (all different colors). Pairs brilliantly with Clarity Lens.', events: ['rainbow'] },
+  'rainbow-charm': { kind: 'hunt', tip: 'Triggers automatically when you land a Rainbow Match (all 3 different colors).', events: ['rainbow'] },
   'flint-spark': { kind: 'luck', tip: 'Unlike Blast Powder, Fire spreads in chains, carries your match multipliers, and permanently scorches every burned spot with Board-Slot Power.', look: FIRE, events: ['fire'], calls: ['Burn', 'Scorched'] },
   'prismatic-ray': { kind: 'luck', tip: 'Triggers automatically when you match! A laser clears a whole row or column, so a bigger board means a bigger laser.', events: ['laser'] },
   'chaos-shard': { kind: 'luck', tip: 'Triggers automatically when you match! Each bounce can bounce again. Nothing to aim: just keep making matches.', events: ['ricochet'] },
@@ -55,15 +55,15 @@ export const WEAPON_GUIDE: Record<string, WeaponGuide> = {
   'rally-horn': { kind: 'rhythm', tip: 'Triggers automatically on your first match each wave and every 4th match! Landing a Rally with an all-Bolt match adds +8 Rally damage and +20% match damage for the rest of the fight — save big multipliers for those beats.' },
   pinata: {
     kind: 'hunt',
-    tip: 'Puts a Sticky Piñata Mark on a card at wave start and on matches! Piñatas count as both Marked and Sticky — match twice (or shatter with a Board Wipe) to burst open for big multiplied damage.',
-    look: { icon: 'delapouite/pinata', color: '#DC2626', text: 'A crimson Piñata Mark chip with its bonus damage, plus a Sticky dashed rim and boot badge until cracked.' },
+    tip: 'Puts a Sticky Piñata badge on a card. Match it once to crack it, then match it again to burst it open for big bonus damage!',
+    look: { icon: 'delapouite/pinata', color: '#DC2626', text: 'A red Piñata badge showing its bonus damage — match it twice to crack it open!' },
     events: ['pinata', 'pinata_break'],
   },
   'amplifier-coil': { kind: 'luck', tip: 'Fires automatically to shock the enemy and double ANY next weapon trigger (including Echo Stone, blasts, lasers, fire, and heals), so pair it beside your heaviest triggers.', events: ['doubled', 'double_ready'] },
 
   // ── Tricks ────────────────────────────────────────────────────────────────
   magnet: { kind: 'hunt', tip: 'Always puts a Magnet Mark on one card; the Mark moves after you match it. Magnet, Wanted cards, Piñatas, Chests, Hot Potatoes, and lifted Curses all count as Marks for Mark synergies.', look: { icon: 'lorc/magnet', color: '#DC2626', text: 'A crimson Magnet Mark chip in the corner of one card.' }, calls: ['Magnet'] },
-  'bounty-poster': { kind: 'hunt', tip: 'Marks every card matching the Wanted feature — a match of three Wanted Marks pays three times, and every Wanted card triggers Mark synergies (like Marked Column, Bounty Atlas, and Resonance Wave).', look: { icon: 'delapouite/wanted-reward', color: '#DC2626', text: 'A crimson Wanted Mark chip on matching cards, plus the WANTED chip above the board showing how many remain.' }, calls: ['Bounty'] },
+  'bounty-poster': { kind: 'hunt', tip: 'Marks every card matching the Wanted trait — a match of three Wanted Marks pays three times, and every Wanted card triggers Mark synergies (like Marked Column, Bounty Atlas, and Resonance Wave).', look: { icon: 'delapouite/wanted-reward', color: '#DC2626', text: 'A crimson Wanted Mark chip on matching cards, plus the WANTED chip above the board showing how many remain.' }, calls: ['Bounty'] },
   'mirror-shard': { kind: 'hunt', tip: 'After a match, look at the highlighted spots it just refilled: reusing one deals bonus damage and permanently stamps +1 Board-Slot Power onto that socket.', calls: ['Mirror'] },
   'odd-one-out': { kind: 'hunt', tip: 'Look for three cards that are nearly identical, with just one thing different.', calls: ['Odd one out'] },
   'collectors-album': { kind: 'hunt', tip: 'Every page you stamp hits for bonus base damage, and finishing the final page unleashes a huge payout — save the last stamp for a Rainbow or Surge.', look: { text: 'The album chip above the board shows which pages are filled.' }, calls: ['Album'] },
@@ -90,7 +90,7 @@ export const WEAPON_GUIDE: Record<string, WeaponGuide> = {
   // ── Board ─────────────────────────────────────────────────────────────────
   'field-stone': { kind: 'always', tip: 'More cards on the board from the first second means more matches to spot, bigger lasers, and stronger big-board builds.' },
   'growth-seed': { kind: 'luck', tip: 'Chain 3 all-Circle matches in a row to boost its board-growth chance by +10% (up to +30%); every growth also adds +2 Card Power to every card on the board.', events: ['grow'], calls: ['Bloom'] },
-  'clarity-lens': { kind: 'rhythm', tip: 'Makes one card feature (shape, color, or number — and up to two at level 3+) match across every card so matches jump right off the screen.', events: ['simplified'] },
+  'clarity-lens': { kind: 'rhythm', tip: 'Makes one card trait (shape, color, or number — and up to two at level 3+) match across every card so matches jump right off the screen.', events: ['simplified'] },
   'wild-card': { kind: 'hunt', tip: 'A Wild Card makes a match with ANY two other cards, arrives Holo, and adds +2 temporary Card Power to every card on the board when matched.', look: { icon: 'delapouite/card-joker', color: '#7C3AED', text: 'A joker in place of the shapes.' } },
 
   // ── Hearts, Overshields & Graces ──────────────────────────────────────────

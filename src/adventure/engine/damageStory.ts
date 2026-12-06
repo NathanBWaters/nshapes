@@ -316,7 +316,12 @@ export const resolveDamageSourceMeta = (
     const u = getUpgrade('heavy_hitter');
     return { id: 'upgrade:heavy_hitter', name: u.name, kind: 'passive', icon: u.icon };
   }
-  if (low === 'rainbow' || low === 'rainbow strike') return { id: 'bonus:rainbow', name: 'Rainbow Strike', kind: 'bonus', icon: 'lorc/rainbow-star' };
+  if (low === 'rainbow' || low === 'rainbow strike' || low === 'rainbow match') {
+    return { id: 'bonus:rainbow', name: 'Rainbow Match', kind: 'bonus', icon: 'lorc/rainbow-star' };
+  }
+  if (low === 'all unique' || low === 'all unique match') {
+    return { id: 'bonus:all_unique', name: 'All Unique Match', kind: 'bonus', icon: 'lorc/rainbow-star' };
+  }
   if (low.includes('parry') || low.includes('stagger')) return { id: 'bonus:parry', name: 'Parry Counter', kind: 'bonus', icon: 'lorc/sword-clash' };
   if (low.includes('surge')) return { id: 'bonus:surge', name: 'Shading Surge', kind: 'bonus', icon: 'lorc/power-lightning' };
   if (low.includes('holo')) return { id: 'bonus:holo', name: 'Holo Shine', kind: 'bonus', icon: 'delapouite/sparkles' };
@@ -334,7 +339,7 @@ export const resolveDamageSourceMeta = (
   if (cleanLabel) {
     return { id: `bonus:${low.replace(/[^a-z0-9]+/g, '_')}`, name: cleanLabel, kind: 'bonus', icon: 'lorc/spark-spirit' };
   }
-  return { id: 'set:cards', name: 'Matched Sets', kind: 'set', icon: 'lorc/crossed-swords' };
+  return { id: 'set:cards', name: 'Matches', kind: 'set', icon: 'lorc/crossed-swords' };
 };
 
 /** Attribute a single `FightLogEntry`'s damage across contributing sources (conserving exact `entry.damage`). */
@@ -344,7 +349,9 @@ const attributeEntry = (
   metaMap: Map<string, DamageSourceMeta>
 ): Record<string, number> => {
   const out: Record<string, number> = {};
-  if (e.damage <= 0) return out;
+  const entryDamage = Number.isFinite(e.damage) ? e.damage : 0;
+  if (entryDamage <= 0) return out;
+  const setDamage = Number.isFinite(e.setDamage) ? Math.max(0, e.setDamage) : 0;
 
   const credit = (meta: DamageSourceMeta, amount: number) => {
     if (!Number.isFinite(amount) || amount <= 0) return;
@@ -352,11 +359,11 @@ const attributeEntry = (
     out[meta.id] = (out[meta.id] ?? 0) + amount;
   };
 
-  const setCardsMeta: DamageSourceMeta = { id: 'set:cards', name: 'Matched Sets', kind: 'set', icon: 'lorc/crossed-swords' };
+  const setCardsMeta: DamageSourceMeta = { id: 'set:cards', name: 'Matches', kind: 'set', icon: 'lorc/crossed-swords' };
   const cardBonusMeta: DamageSourceMeta = { id: 'set:card_bonus', name: 'Card Bonuses', kind: 'bonus', icon: 'lorc/flat-star' };
 
-  // ── 1. Set hit damage (`e.setDamage`) ──────────────────────────────────────
-  if (e.kind === 'set' && e.set && e.setDamage > 0) {
+  // ── 1. Set hit damage (`setDamage`) ────────────────────────────────────────
+  if (e.kind === 'set' && e.set && setDamage > 0) {
     const m = e.set;
     const setPart: Record<string, number> = {};
     const addSet = (meta: DamageSourceMeta, amt: number) => {
@@ -365,13 +372,14 @@ const attributeEntry = (
       setPart[meta.id] = (setPart[meta.id] ?? 0) + amt;
     };
 
-    const baseCards = m.baseCards ?? Math.min(m.cards, (m.cardCount ?? 3) * 2);
-    const cardBonus = m.cardBonus ?? Math.max(0, m.cards - baseCards);
+    const cardsPts = Number.isFinite(m.cards) ? m.cards : 0;
+    const baseCards = Number.isFinite(m.baseCards) ? m.baseCards! : Math.min(cardsPts, (m.cardCount ?? 3) * 2);
+    const cardBonus = Number.isFinite(m.cardBonus) ? m.cardBonus! : Math.max(0, cardsPts - baseCards);
     addSet(setCardsMeta, baseCards);
     if (m.cardPowerItems && m.cardPowerItems.length > 0) {
       let cpSum = 0;
       for (const item of m.cardPowerItems) {
-        if (item.amount <= 0) continue;
+        if (!Number.isFinite(item.amount) || item.amount <= 0) continue;
         cpSum += item.amount;
         addSet(resolveDamageSourceMeta({ sourceRef: item.sourceRef, label: item.label, held }), item.amount);
       }
@@ -380,21 +388,22 @@ const attributeEntry = (
       addSet(cardBonusMeta, cardBonus);
     }
 
+    const collateral = m.collateral ?? {};
     let collateralSum = 0;
     if (m.collateralItems && m.collateralItems.length > 0) {
       for (const item of m.collateralItems) {
-        if (item.amount <= 0) continue;
+        if (!Number.isFinite(item.amount) || item.amount <= 0) continue;
         collateralSum += item.amount;
         addSet(resolveDamageSourceMeta({ sourceRef: item.sourceRef, label: item.label, held }), item.amount);
       }
-      const rawCollTotal = Object.values(m.collateral).reduce((s, v) => s + (v ?? 0), 0);
+      const rawCollTotal = Object.values(collateral).reduce((s, v) => s + (Number.isFinite(v) ? (v ?? 0) : 0), 0);
       if (rawCollTotal - collateralSum > 0.05) {
         addSet({ id: 'fx:triggered', name: 'Collateral Cards', kind: 'bonus', icon: 'lorc/bright-explosion' }, rawCollTotal - collateralSum);
         collateralSum = rawCollTotal;
       }
     } else {
-      for (const [kind, pts] of Object.entries(m.collateral)) {
-        if (!pts || pts <= 0) continue;
+      for (const [kind, pts] of Object.entries(collateral)) {
+        if (!pts || !Number.isFinite(pts) || pts <= 0) continue;
         collateralSum += pts;
         const evType = COLLATERAL_EVENT[kind];
         const owner = evType ? ownerOfEvent(evType, undefined, held) : null;
@@ -409,10 +418,10 @@ const attributeEntry = (
     }
 
     const surgeInMult = (m.multItems ?? []).some(it => it.label.toLowerCase().includes('surge'));
-    const surgeMult = m.surgeMultiplier ?? 1;
+    const surgeMult = Number.isFinite(m.surgeMultiplier) ? (m.surgeMultiplier ?? 1) : 1;
     const preSurge = !surgeInMult && surgeMult > 1 ? surgeMult : 1;
     if (preSurge > 1) {
-      const surgeLift = (m.cards + collateralSum) * (preSurge - 1);
+      const surgeLift = (cardsPts + collateralSum) * (preSurge - 1);
       addSet({ id: 'bonus:surge', name: 'Shading Surge', kind: 'bonus', icon: 'lorc/power-lightning' }, surgeLift);
     }
 
@@ -420,28 +429,29 @@ const attributeEntry = (
     let hasBoardPowerItem = Boolean(m.slotBonusItems && m.slotBonusItems.length > 0);
     if (m.flatItems && m.flatItems.length > 0) {
       for (const item of m.flatItems) {
-        if (item.amount <= 0) continue;
+        if (!Number.isFinite(item.amount) || item.amount <= 0) continue;
         if (item.label.toLowerCase().includes('board-slot power')) hasBoardPowerItem = true;
         flatSum += item.amount;
         addSet(resolveDamageSourceMeta({ sourceRef: item.sourceRef, label: item.label, held }), item.amount);
       }
     }
     if ((m.slotBonus ?? 0) > 0 && !hasBoardPowerItem) {
-      const sb = m.slotBonus ?? 0;
+      const sb = Number.isFinite(m.slotBonus) ? (m.slotBonus ?? 0) : 0;
       flatSum += sb;
       addSet({ id: 'bonus:board_power', name: 'Board-Slot Power', kind: 'bonus', icon: 'lorc/anvil-impact' }, sb);
     }
-    const flatRem = m.flatBonus - flatSum;
+    const flatBonus = Number.isFinite(m.flatBonus) ? m.flatBonus : 0;
+    const flatRem = flatBonus - flatSum;
     if (flatRem > 0.05) {
       addSet({ id: 'bonus:flat', name: 'Match Bonuses', kind: 'bonus', icon: 'lorc/spark-spirit' }, flatRem);
     }
 
-    const preMult = Math.max(0, (m.cards + collateralSum) * preSurge + Math.max(0, m.flatBonus));
+    const preMult = Math.max(0, (cardsPts + collateralSum) * preSurge + Math.max(0, flatBonus));
 
-    const mult = Math.max(1, m.multiplier);
+    const mult = Math.max(1, Number.isFinite(m.multiplier) ? m.multiplier : 1);
     const multLift = preMult * (mult - 1);
     if (multLift > 0.05) {
-      const posMults = (m.multItems ?? []).filter(it => it.amount > 1);
+      const posMults = (m.multItems ?? []).filter(it => Number.isFinite(it.amount) && it.amount > 1);
       if (posMults.length > 0) {
         const weightSum = posMults.reduce((s, it) => s + Math.log(it.amount), 0) || posMults.length;
         for (const it of posMults) {
@@ -451,7 +461,7 @@ const attributeEntry = (
       } else {
         addSet(
           m.rainbow
-            ? { id: 'bonus:rainbow', name: 'Rainbow Strike', kind: 'bonus', icon: 'lorc/rainbow-star' }
+            ? { id: 'bonus:rainbow', name: 'Rainbow Match', kind: 'bonus', icon: 'lorc/rainbow-star' }
             : { id: 'bonus:mult', name: 'Match Multipliers', kind: 'bonus', icon: 'lorc/power-lightning' },
           multLift
         );
@@ -461,35 +471,36 @@ const attributeEntry = (
     let extraSum = 0;
     if (m.extraItems && m.extraItems.length > 0) {
       for (const it of m.extraItems) {
-        if (it.amount <= 0) continue;
+        if (!Number.isFinite(it.amount) || it.amount <= 0) continue;
         extraSum += it.amount;
         addSet(resolveDamageSourceMeta({ sourceRef: it.sourceRef, label: it.label, held }), it.amount);
       }
     }
-    if (m.extra - extraSum > 0.05) {
-      addSet({ id: 'bonus:purity', name: 'Purity & Traps', kind: 'bonus', icon: 'lorc/crystal-shine' }, m.extra - extraSum);
+    const extra = Number.isFinite(m.extra) ? m.extra : 0;
+    if (extra - extraSum > 0.05) {
+      addSet({ id: 'bonus:purity', name: 'Purity & Traps', kind: 'bonus', icon: 'lorc/crystal-shine' }, extra - extraSum);
     }
 
     const rawSetSum = Object.values(setPart).reduce((s, v) => s + v, 0);
     if (rawSetSum > 0) {
-      const scale = e.setDamage / rawSetSum;
+      const scale = setDamage / rawSetSum;
       for (const [id, v] of Object.entries(setPart)) {
         const meta = metaMap.get(id) ?? setCardsMeta;
         credit(meta, v * scale);
       }
     } else {
-      credit(setCardsMeta, e.setDamage);
+      credit(setCardsMeta, setDamage);
     }
-  } else if (e.setDamage > 0) {
-    credit(setCardsMeta, e.setDamage);
+  } else if (setDamage > 0) {
+    credit(setCardsMeta, setDamage);
   }
 
-  // ── 2. Triggered / Follow-up / Burn damage (`e.damage - e.setDamage`) ──────
-  const triggered = Math.max(0, e.damage - e.setDamage);
+  // ── 2. Triggered / Follow-up / Burn damage (`entryDamage - setDamage`) ────
+  const triggered = Math.max(0, entryDamage - setDamage);
   if (triggered > 0.05) {
     const trigPart: Record<string, number> = {};
     const hasSetMath = e.kind === 'set' && Boolean(e.set);
-    for (const l of e.lines) {
+    for (const l of e.lines ?? []) {
       const amt = l.amount ?? 0;
       if (amt <= 0 || !Number.isFinite(amt)) continue;
       if ((l.type === 'hit' && !l.text) || l.type === 'rainbow' || l.type === 'surge_hit') continue;
@@ -624,12 +635,14 @@ const buildDamageStoryFromLog = (input: DamageStoryLogInput): DamageStory => {
 
   for (const e of input.log) {
     if (e.kind === 'set') setCount += 1;
-    if (e.damage <= 0) continue;
+    const entryDamage = Number.isFinite(e.damage) ? e.damage : 0;
+    if (entryDamage <= 0) continue;
 
     const deltas = attributeEntry(e, held, metaMap);
     let peakId: string | null = null;
     let peakAmt = -1;
     for (const [id, amt] of Object.entries(deltas)) {
+      if (!Number.isFinite(amt) || amt <= 0) continue;
       const prev = totals.get(id) ?? { damage: 0, hits: 0, biggestHit: 0 };
       prev.damage += amt;
       prev.hits += 1;
@@ -642,19 +655,21 @@ const buildDamageStoryFromLog = (input: DamageStoryLogInput): DamageStory => {
       }
     }
 
-    cumulativeTotal += e.damage;
+    cumulativeTotal += entryDamage;
+    const lines = e.lines ?? [];
     let callout: string | undefined;
-    if (e.lines.some(l => l.type === 'foe_defeated')) callout = 'Knocked Out!';
-    else if (e.lines.some(l => l.type === 'perfect_parry')) callout = 'Perfect Block!';
-    else if (e.lines.some(l => l.type === 'evolution_ascend')) callout = 'Ascended!';
-    else if (e.lines.some(l => l.type === 'evolution_start')) callout = 'Evolution!';
-    else if (e.set?.rainbow) callout = `Rainbow +${formatBigNumber(Math.round(e.damage), { compactFrom: 10000 })}`;
+    if (lines.some(l => l.type === 'foe_defeated')) callout = 'Knocked Out!';
+    else if (lines.some(l => l.type === 'perfect_parry')) callout = 'Perfect Block!';
+    else if (lines.some(l => l.type === 'evolution_ascend')) callout = 'Ascended!';
+    else if (lines.some(l => l.type === 'evolution_start')) callout = 'Evolution!';
+    else if (e.set?.rainbow) callout = `Rainbow +${formatBigNumber(Math.round(entryDamage), { compactFrom: 10000 })}`;
 
+    const entryT = Number.isFinite(e.t) ? e.t : 0;
     points.push({
-      tMs: e.t,
-      label: e.kind === 'set' ? `M${setCount}` : fmtClockShort(e.t),
+      tMs: entryT,
+      label: e.kind === 'set' ? `M${setCount}` : fmtClockShort(entryT),
       totalCumulative: round1(cumulativeTotal),
-      stepDamage: round1(e.damage),
+      stepDamage: round1(entryDamage),
       peakSourceId: peakId,
       callout,
     });
@@ -662,22 +677,30 @@ const buildDamageStoryFromLog = (input: DamageStoryLogInput): DamageStory => {
     snapshots.push(new Map(runningBySource));
   }
 
-  if (points.length === 1 && input.totalDamage > 0) {
-    const fallbackMeta: DamageSourceMeta = { id: 'set:cards', name: 'Matched Cards', kind: 'set', icon: 'lorc/crossed-swords' };
+  const fallbackTotalDamage = Number.isFinite(input.totalDamage) ? input.totalDamage : 0;
+  const safeElapsedMs = Number.isFinite(input.elapsedMs) ? input.elapsedMs : 0;
+  const safeBiggestHit = Number.isFinite(input.biggestHit) ? input.biggestHit : 0;
+
+  if (points.length === 1 && fallbackTotalDamage > 0) {
+    const fallbackMeta: DamageSourceMeta = { id: 'set:cards', name: 'Matches', kind: 'set', icon: 'lorc/crossed-swords' };
     metaMap.set(fallbackMeta.id, fallbackMeta);
-    totals.set(fallbackMeta.id, { damage: input.totalDamage, hits: Math.max(1, input.matches), biggestHit: input.biggestHit || input.totalDamage });
-    const snap = new Map<string, number>([[fallbackMeta.id, input.totalDamage]]);
+    totals.set(fallbackMeta.id, {
+      damage: fallbackTotalDamage,
+      hits: Math.max(1, input.matches),
+      biggestHit: safeBiggestHit || fallbackTotalDamage,
+    });
+    const snap = new Map<string, number>([[fallbackMeta.id, fallbackTotalDamage]]);
     points.push({
-      tMs: Math.max(1000, input.elapsedMs),
-      label: fmtClockShort(input.elapsedMs),
-      totalCumulative: round1(input.totalDamage),
-      stepDamage: round1(input.totalDamage),
+      tMs: Math.max(1000, safeElapsedMs),
+      label: fmtClockShort(safeElapsedMs),
+      totalCumulative: round1(fallbackTotalDamage),
+      stepDamage: round1(fallbackTotalDamage),
       peakSourceId: fallbackMeta.id,
       callout: input.status === 'won' ? 'Knocked Out!' : undefined,
     });
-    stepDeltas.push({ [fallbackMeta.id]: input.totalDamage });
+    stepDeltas.push({ [fallbackMeta.id]: fallbackTotalDamage });
     snapshots.push(snap);
-    cumulativeTotal = input.totalDamage;
+    cumulativeTotal = fallbackTotalDamage;
   }
 
   const grandTotal = round1(cumulativeTotal);
@@ -722,7 +745,7 @@ const buildDamageStoryFromLog = (input: DamageStoryLogInput): DamageStory => {
 
   return {
     totalDamage: grandTotal,
-    durationMs: Math.max(1000, input.elapsedMs, points[points.length - 1]?.tMs ?? 0),
+    durationMs: Math.max(1000, safeElapsedMs, points[points.length - 1]?.tMs ?? 0),
     xAxisMode: 'time',
     sources,
     chartSources,

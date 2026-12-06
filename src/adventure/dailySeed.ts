@@ -18,6 +18,9 @@ export const DEFAULT_SHARE_BASE_URL = 'https://nathanbwaters.github.io/nshapes';
 /** Standard 3-minute countdown for Free Play Daily Score Attack. */
 export const FREE_PLAY_DAILY_DURATION_SEC = 180;
 
+/** Canonical Starfall Summit rows per Act (rows 0..7 + Row 8 Act Boss). Matches `SUMMIT_MAP_ROWS`. */
+export const SUMMIT_FLOORS_PER_ACT = 9;
+
 // ─── UTC Calendar & Deterministic Seed Helpers ──────────────────────────────
 
 /** Format a Date (default: today UTC) as `YYYY-MM-DD`. */
@@ -130,7 +133,7 @@ export const SUMMIT_DAILY_MUTATORS: readonly SummitDailyMutator[] = [
     id: 'hyper_parries',
     name: 'Hyper Parries',
     tagline: 'Snappier wind-ups with lucrative counter bounties.',
-    description: 'Foes wind up 12% faster, and every Set-Parry pays +8¢ bonus gold.',
+    description: 'Foes wind up 12% faster, and every Parry pays +8¢ bonus gold.',
     icon: 'lorc/shield-reflect',
     accentColor: '#0F766E',
   },
@@ -146,7 +149,7 @@ export const SUMMIT_DAILY_MUTATORS: readonly SummitDailyMutator[] = [
     id: 'glass_sprint',
     name: 'Starfall Sprint',
     tagline: 'Leaner hearts, sharper hits from Floor 1.',
-    description: 'Start with −1 Max Heart (min 3), +2 flat Set damage, and +1 Starting Hint.',
+    description: 'Start with −1 Max Heart (min 3), +2 flat match damage, and +1 Starting Hint.',
     icon: 'lorc/comet-spark',
     accentColor: '#1D4ED8',
   },
@@ -285,7 +288,7 @@ export const evaluateFreePlayDaily = (input: {
       : patternPower >= 1550
         ? 'Starfall Luminary'
         : patternPower >= 1100
-          ? 'Set Savant'
+          ? 'Match Savant'
           : patternPower >= 700
             ? 'Pattern Seeker'
             : 'Meadow Scout';
@@ -341,7 +344,7 @@ export interface SummitRatingBreakdown {
 
 export const computeSummitRating = (input: SummitRatingInput): SummitRatingBreakdown => {
   const floors = Math.max(0, Math.floor(input.floorsCleared));
-  const endlessActs = input.endless && input.act > 3 ? input.act - 3 : 0;
+  const endlessActs = input.endless && input.act >= 2 ? input.act - 1 : 0;
   const floorPoints = floors * 70 + (input.victory ? 450 : 0) + endlessActs * 320;
   const dpmPoints = Math.min(1200, Math.round(Math.sqrt(Math.max(0, input.peakDpm)) * 18));
   const parryPoints = Math.max(0, input.parries) * 18 + Math.max(0, input.perfectParries) * 45;
@@ -568,19 +571,20 @@ export const formatFreePlayDailyShareCard = (input: {
   const mistakeText = evaluation.mistakes === 1 ? '1 Mistake' : `${evaluation.mistakes} Mistakes`;
   const url = buildFreePlayShareUrl({ dailyDate: dateKey, baseUrl });
   return [
-    `Daily Meadow · ${dateKey} · ${evaluation.sets} Sets · ${evaluation.setsPerMin}/min · ${mistakeText}`,
+    `Daily Meadow · ${dateKey} · ${evaluation.sets} Matches · ${evaluation.setsPerMin}/min · ${mistakeText}`,
     `${evaluation.medalEmoji} ${evaluation.medalLabel} · ${evaluation.framingLine}`,
     url,
   ].join('\n');
 };
 
 const renderActEmojiTrack = (act: number, floorsCleared: number, victory: boolean, defeatedAct: number): string => {
-  // 7 floors per Act (rows 0..5 + row 6 boss)
-  const actStart = (act - 1) * 7;
-  const clearedInAct = Math.max(0, Math.min(7, floorsCleared - actStart));
+  // 9 floors per Act (rows 0..7 + row 8 Boss) matching SUMMIT_MAP_ROWS
+  const floorsPerAct = SUMMIT_FLOORS_PER_ACT;
+  const actStart = (act - 1) * floorsPerAct;
+  const clearedInAct = Math.max(0, Math.min(floorsPerAct, floorsCleared - actStart));
   let pips = '';
-  for (let i = 0; i < 7; i++) {
-    const isBossSlot = i === 6;
+  for (let i = 0; i < floorsPerAct; i++) {
+    const isBossSlot = i === floorsPerAct - 1;
     if (i < clearedInAct) {
       pips += isBossSlot ? '👑' : '🟩';
     } else if (!victory && act === defeatedAct && i === clearedInAct) {

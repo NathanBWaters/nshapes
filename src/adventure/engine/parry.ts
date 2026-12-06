@@ -140,6 +140,66 @@ export const perfectWindowBounds = (p: ParryState): { startPct: number; endPct: 
   return { startPct: Math.max(0, 1 - widthFrac), endPct: 1 };
 };
 
+/**
+ * When `effectivePerfectWindowMs` increases mid-windup (e.g. via `widenParryWindow`),
+ * symmetrically expand `[perfectStartPct, perfectEndPct]` around its midpoint (clamped
+ * to `[0.16, 0.92]`) so active wind-up bars immediately widen their golden sweet-spot.
+ */
+export const widenActiveParryBounds = (p: ParryState, nextPerfectMs: number): ParryState => {
+  if (p.phase !== 'windup' || p.durationMs <= 0) {
+    return { ...p, effectivePerfectWindowMs: nextPerfectMs };
+  }
+  const prevPerfectMs = Math.max(1, p.effectivePerfectWindowMs ?? p.spec.perfectWindowMs);
+  if (
+    nextPerfectMs <= prevPerfectMs ||
+    typeof p.perfectStartPct !== 'number' ||
+    typeof p.perfectEndPct !== 'number' ||
+    p.perfectEndPct <= p.perfectStartPct
+  ) {
+    return { ...p, effectivePerfectWindowMs: nextPerfectMs };
+  }
+  const oldWidth = p.perfectEndPct - p.perfectStartPct;
+  const mid = (p.perfectStartPct + p.perfectEndPct) / 2;
+  const ratio = nextPerfectMs / prevPerfectMs;
+  const minStart = 0.16;
+  const maxEnd = 0.92;
+  const maxSpan = maxEnd - minStart;
+  const targetWidth = Math.min(
+    maxSpan,
+    Math.max(oldWidth, oldWidth * ratio, nextPerfectMs / Math.max(1, p.durationMs))
+  );
+  let startPct = mid - targetWidth / 2;
+  let endPct = mid + targetWidth / 2;
+  if (startPct < minStart) {
+    endPct = Math.min(maxEnd, endPct + (minStart - startPct));
+    startPct = minStart;
+  }
+  if (endPct > maxEnd) {
+    startPct = Math.max(minStart, startPct - (endPct - maxEnd));
+    endPct = maxEnd;
+  }
+  return {
+    ...p,
+    effectivePerfectWindowMs: nextPerfectMs,
+    perfectStartPct: Math.round(startPct * 1000) / 1000,
+    perfectEndPct: Math.round(endPct * 1000) / 1000,
+  };
+};
+
+/** Sync an active wind-up's golden Perfect Parry bounds immediately after `nextParryWindowBonusPct` increases. */
+export const syncActiveParryWindow = (d: Draft): void => {
+  const p = d.parry;
+  if (!p || p.phase !== 'windup') return;
+  const perfectMs = effectivePerfectWindowMs(d, p.spec);
+  const widened = widenActiveParryBounds(p, perfectMs);
+  let warned = widened.warned;
+  if (!warned && isInPerfectWindow(widened)) {
+    warned = true;
+    emit(d, 'parry_warn', Math.ceil(widened.msLeft / 1000), widened.spec.attackName);
+  }
+  d.parry = { ...widened, warned };
+};
+
 /** True while the foe's wind-up progress is inside its glowing golden Perfect Parry sweet-spot. */
 export const isInPerfectWindow = (p: ParryState | null): boolean => {
   if (!p || p.phase !== 'windup' || p.durationMs <= 0) return false;
@@ -237,7 +297,8 @@ export const tickParry = (d: Draft, ms: number): void => {
 
   let warned = p.warned;
   const perfectMs = effectivePerfectWindowMs(d, p.spec);
-  const nextParry: ParryState = { ...p, msLeft: nextMs, warned, effectivePerfectWindowMs: perfectMs };
+  const widened = widenActiveParryBounds(p, perfectMs);
+  const nextParry: ParryState = { ...widened, msLeft: nextMs, warned };
   if (!warned && isInPerfectWindow(nextParry)) {
     warned = true;
     emit(d, 'parry_warn', Math.ceil(nextMs / 1000), p.spec.attackName);
@@ -300,7 +361,9 @@ export const resolveParryOnSet = (
   if (queuedPerfect) {
     d.ruleState.__upgradeNextParryPerfect = { ...d.ruleState.__upgradeNextParryPerfect, fired: false };
   }
-  const perfect = Boolean(m.upgradeParryToPerfect || queuedPerfect || isInPerfectWindow(p));
+  syncActiveParryWindow(d);
+  const liveParry = d.parry ?? p;
+  const perfect = Boolean(m.upgradeParryToPerfect || queuedPerfect || isInPerfectWindow(liveParry));
   d.nextParryWindowBonusPct = 0;
 
   const isSpecific = p.spec.counter.kind !== 'any';

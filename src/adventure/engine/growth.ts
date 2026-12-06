@@ -95,9 +95,9 @@ const passes = (d: Draft, test: WeaponGrowthSetTest | undefined, ev: Extract<Gro
       return !!color && ev.cards.every(c => c.color === color) && d.growthMemo.lastSetColor === color;
     }
     case 'allDiffColor':
-      return new Set(ev.cards.map(c => c.color)).size === 3;
+      return isRainbowMatch(ev.cards as Card[], d.attributes);
     case 'allCircle':
-      return ev.cards.length === 3 && ev.cards.every(c => c.shape === 'oval');
+      return ev.cards.length === 3 && ev.cards.every(c => c.isWild || c.shape === 'oval');
   }
 };
 
@@ -311,7 +311,11 @@ export const setWouldGrow = (s: RunState, cards: readonly Card[], attributes: re
         case 'corners': return slots.filter(x => corners.includes(x)).length >= 2;
         case 'oneTwoThree': return new Set(cards.map(c => c.number)).size === 3;
         case 'sameColorAgain': return oneColor && (s.growthMemo.lastSetColor === null || s.growthMemo.lastSetColor === color);
-        case 'rainbow': return isRainbowMatch(cards as Card[], attributes);
+        case 'rainbow':
+        case 'allDiffColor':
+          return isRainbowMatch(cards as Card[], attributes);
+        case 'allCircle':
+          return cards.length === 3 && cards.every(c => c.isWild || c.shape === 'oval');
         default: return false;
       }
     })

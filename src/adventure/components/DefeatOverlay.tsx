@@ -27,8 +27,9 @@ import { EASE, MODAL_MOTION, MS, STAYS, reducedMs } from '@/utils/motion';
 import { formatRemainingTimeLeft } from '@/utils/timeFormat';
 import { sfx } from '@/audio';
 import type { LevelDef, RunState } from '../types';
-import type { ResultApplication } from '../progress';
-import { isTailwindOffered, TAILWIND_STAR_CAP } from '../data/relief';
+import { isMapAndCampUnlocked, type ResultApplication } from '../progress';
+import { FRIENDLY_TAILWIND, isTailwindOffered, TAILWIND_STAR_CAP } from '../data/relief';
+import { resolveParrySpec } from '../data/parry';
 import { diagnoseResultTip } from '../coach';
 import CompanionBubble, { LivingBreath } from './CompanionBubble';
 import { DARK, INK, TONE } from './ui';
@@ -47,7 +48,7 @@ export interface DefeatOverlayProps {
 const causeOfDefeat = (run: RunState): string => {
   if (run.endReason === 'hearts' || (run.hearts !== null && run.hearts <= 0)) return 'Out of Hearts';
   if (run.timeLeft !== null && run.timeLeft <= 0) return 'Out of Time';
-  if (run.movesLeft !== null && run.movesLeft <= 0) return 'Out of Moves';
+  if (run.movesLeft !== null && run.movesLeft <= 0) return 'Out of Matches';
   return 'Defeated';
 };
 
@@ -97,13 +98,15 @@ const DefeatOverlay: React.FC<DefeatOverlayProps> = ({
     onRetry();
   }, [onRetry]);
 
-  // Unified web keyboard shortcuts (`Enter`/`Space` confirm, `R` instant retry, `Esc` back to map)
+  const mapAndCampOpen = isMapAndCampUnlocked(result.save);
+
+  // Unified web keyboard shortcuts (`Enter`/`Space` confirm, `R` instant retry, `Esc` back to map once unlocked)
   useKeyboardNav({
     enabled: true,
     priority: KEY_PRIORITY.OVERLAY,
     onConfirm: handleKeyboardRetry,
     onRetry: handleKeyboardRetry,
-    onCancel: onMap,
+    onCancel: mapAndCampOpen ? onMap : undefined,
   });
 
   const backdropStyle = useAnimatedStyle(() => ({
@@ -133,6 +136,16 @@ const DefeatOverlay: React.FC<DefeatOverlayProps> = ({
   const diagnostic = diagnoseResultTip(level, run, 0, result.save, colorblind);
   const offerTailwind = isTailwindOffered(level, result.save);
   const tailwindOn = Boolean(result.save.tailwindActive);
+  const hasParry = Boolean(resolveParrySpec(level, level.foes[level.foes.length - 1]));
+  const tailwindParts = [
+    `+${FRIENDLY_TAILWIND.extraHearts} Hearts`,
+    ...(level.rules.timer ? ['+20% extra time'] : level.rules.moves ? ['+20% extra matches'] : []),
+    ...(hasParry ? ['slower enemy attacks'] : []),
+  ];
+  const tailwindModifierText =
+    tailwindParts.length <= 1
+      ? tailwindParts[0]
+      : `${tailwindParts.slice(0, -1).join(', ')} & ${tailwindParts[tailwindParts.length - 1]}`;
 
   const handleQuickAction = () => {
     const qa = diagnostic?.quickAction;
@@ -207,12 +220,12 @@ const DefeatOverlay: React.FC<DefeatOverlayProps> = ({
                 )}
                 <Animated.View style={[st.progressFill, fillBarStyle]} />
               </View>
-              {(result.hiddenPurseDeposited ?? 0) > 0 && (
-                <Text testID="defeat-hidden-purse" style={st.purseNote}>
-                  +{result.hiddenPurseDeposited}¢ quietly saved toward your Loot Purse!
-                </Text>
-              )}
             </View>
+          )}
+          {result.save.coinsUnlocked && (result.hiddenPurseDeposited ?? 0) > 0 && (
+            <Text testID="defeat-hidden-purse" style={st.purseNote}>
+              +{result.hiddenPurseDeposited}¢ quietly saved toward your Loot Purse!
+            </Text>
           )}
 
           {/* Context-aware diagnostic tip & 1-tap fix */}
@@ -227,7 +240,7 @@ const DefeatOverlay: React.FC<DefeatOverlayProps> = ({
                 text={diagnostic.text}
                 style={{ alignSelf: 'stretch' }}
               />
-              {diagnostic.quickAction && (
+              {mapAndCampOpen && diagnostic.quickAction && (
                 <TouchableOpacity
                   testID="defeat-quick-action"
                   onPress={handleQuickAction}
@@ -271,7 +284,7 @@ const DefeatOverlay: React.FC<DefeatOverlayProps> = ({
                   Friendly Tailwind: {tailwindOn ? 'ON' : 'OFF'}
                 </Text>
                 <Text style={st.tailwindSub}>
-                  Easier mode: +2 Hearts, extra time &amp; matches, slower enemy attacks (earns up to {TAILWIND_STAR_CAP}★)
+                  Easier mode: {tailwindModifierText} (earns up to {TAILWIND_STAR_CAP}★)
                 </Text>
               </View>
               <View style={[st.tailwindPill, tailwindOn && st.tailwindPillOn]}>
@@ -313,30 +326,34 @@ const DefeatOverlay: React.FC<DefeatOverlayProps> = ({
             >
               <Text style={st.secText}>Full Breakdown</Text>
             </TouchableOpacity>
-            <TouchableOpacity
-              testID="defeat-camp"
-              onPress={() => {
-                sfx('click');
-                onCamp();
-              }}
-              style={st.secBtn}
-              activeOpacity={0.8}
-              accessibilityRole="button"
-            >
-              <Text style={st.secText}>Camp</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              testID="defeat-map"
-              onPress={() => {
-                sfx('click');
-                onMap();
-              }}
-              style={st.secBtn}
-              activeOpacity={0.8}
-              accessibilityRole="button"
-            >
-              <Text style={st.secText}>Map</Text>
-            </TouchableOpacity>
+            {mapAndCampOpen && (
+              <TouchableOpacity
+                testID="defeat-camp"
+                onPress={() => {
+                  sfx('click');
+                  onCamp();
+                }}
+                style={st.secBtn}
+                activeOpacity={0.8}
+                accessibilityRole="button"
+              >
+                <Text style={st.secText}>Camp</Text>
+              </TouchableOpacity>
+            )}
+            {mapAndCampOpen && (
+              <TouchableOpacity
+                testID="defeat-map"
+                onPress={() => {
+                  sfx('click');
+                  onMap();
+                }}
+                style={st.secBtn}
+                activeOpacity={0.8}
+                accessibilityRole="button"
+              >
+                <Text style={st.secText}>Map</Text>
+              </TouchableOpacity>
+            )}
           </View>
         </View>
       </Animated.View>

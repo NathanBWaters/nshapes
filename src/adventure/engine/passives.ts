@@ -230,12 +230,16 @@ export const initPassives = (d: Draft) => {
   enforceOneHpLock(d);
   // Wave-expiring Overshields (Panda Thick Hide per-wave Shield + Tabby Wave-1 Shield)
   // Panda Stance II (`panda_seismic_weight`): No Wave-1 Thick Hide Shield (activates from Wave 2+)
+  // Level 1-2 (`Red Clover`, Hearts intro): gate Orange Tabby's Wave-1 Shield OFF so a mistake
+  // genuinely costs a Heart as taught without an unexplained blue Shield chip before Passives/Shields exist.
   const thickHideWave1 = has('thick_hide') && !hasScaling(d, 'panda_seismic_weight')
     ? Math.max(0, tuning(d, 'thickHide.perWave'))
     : 0;
-  const waveShields =
-    thickHideWave1 +
-    (has('nine_lives') ? Math.max(0, tuning(d, 'nineLives.waveShield')) : 0);
+  const tabbyWave1 =
+    has('nine_lives') && d.level.id !== '1-2'
+      ? Math.max(0, tuning(d, 'nineLives.waveShield'))
+      : 0;
+  const waveShields = thickHideWave1 + tabbyWave1;
   d.waveShields = waveShields;
 
   // Bandit Raccoon: always enables Graces and grants +startGraces at fight start
@@ -1631,13 +1635,14 @@ export const evaluateNewPassivesOnSet = (d: Draft, inp: PassiveSetEvalInput): Pa
         );
       }
       if (d._setCtx?.shadingActive || d.attributes.length >= 4) {
-        if (inp.rainbow) {
+        const isFourTraitAllUnique = Boolean(d._setCtx?.allUnique) && d.attributes.length >= 4;
+        if (isFourTraitAllUnique) {
           const factor = spTune('frog_four_trait_virtuoso', 'rainbowStep', 1.2);
           postTasks.push(() => {
             if (consumeOncePerSetScaling(d, 'frog_four_trait_virtuoso')) {
               compoundScalingPassive(d, 'frog_four_trait_virtuoso', {
                 factor,
-                emitLabel: 'Quadra Rainbow!',
+                emitLabel: 'Quadra Unique!',
               });
             }
           });

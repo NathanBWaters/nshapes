@@ -22,7 +22,7 @@ export function createAncientDragon(): EnemyInstance {
       icon: 'lorc/dragon-head',
       tier: 4,
       description: '2 armored Dragon Scale cards, timer 35% faster, 2× damage dealt & taken',
-      defeatConditionText: 'Clear both Dragon Scale cards AND land 2 Rainbow Strikes',
+      defeatConditionText: 'Clear both Dragon Scale cards AND land 2 All Unique Matches',
     },
     [
       { behavior: TripleCardEffect, config: { count: 2 } },

@@ -520,7 +520,8 @@ describe('Wave 2 weapons overhaul invariants & reworks', () => {
 
     expect(getArmoryWeapon('soul-harvest')!.description).toMatch(/every heal.*hits the foe/i);
     expect(weaponGuide('seeker-lens').tip).toMatch(/hoard/i);
-    expect(weaponGuide('rainbow-charm').tip).toMatch(/Clarity Lens/i);
+    expect(weaponGuide('rainbow-charm').tip).toMatch(/rainbow match.*all 3 different colors/i);
+    expect(weaponGuide('rainbow-charm').tip).not.toMatch(/Clarity Lens/i);
     expect(weaponGuide('rally-horn').tip).toMatch(/multipl/i);
   });
 });

@@ -13,7 +13,7 @@ import type { AdventureSave, ChallengeDef, LevelDef, RunReliefOptions, RunState 
 import { createRng, type Rng } from './rng';
 import { computeStars, createRun, runReducer, type RunOverrides } from './run';
 import { setMatchesCounter } from './parry';
-import { allSets, canMatchLockedCurse, countDifferentAttributes, isCardSelectable, isRainbow, isSelectable } from './sets';
+import { allSets, canMatchLockedCurse, countDifferentAttributes, isAllUniqueMatch, isCardSelectable, isRainbowMatch, isSelectable } from './sets';
 import { albumPageOf } from './gear';
 import type { Modifiers } from '../rules/types';
 import { growthModifiers } from '../data/weaponGrowth';
@@ -64,15 +64,20 @@ const trapCards = (s: RunState) => {
 type Goal = ChallengeDef['kind'] | 'triple' | 'faceDown' | 'safe';
 
 const ENEMY_GOALS: [RegExp, Goal][] = [
-  [/all-different/i, 'rainbows'],
+  [/all-different|all[- ]unique/i, 'allDiffSets'],
   [/triple/i, 'triple'],
   [/bomb|countdown/i, 'defuseTraps'],
   [/face-down|revealed/i, 'faceDown'],
   [/damage/i, 'safe'],
 ];
 
-const chasing = (s: RunState): Goal[] => {
-  const c = s.level.challenge;
+const activeChallengesOf = (s: RunState): ChallengeDef[] => {
+  const rule = s.level.starRule;
+  if (rule?.kind === 'goals') return [rule.star2, rule.star3];
+  return [s.level.challenge];
+};
+
+const goalsForChallenge = (s: RunState, c: ChallengeDef): Goal[] => {
   if (c.kind === 'enemy') {
     if (s.foe.checkDefeatCondition(s.roundStats)) return [];
     const text = s.foe.defeatConditionText ?? '';
@@ -83,6 +88,19 @@ const chasing = (s: RunState): Goal[] => {
   const count = challengeCount(s, c);
   return count !== null && count < c.n ? [c.kind] : [];
 };
+
+const chasing = (s: RunState): Goal[] => {
+  const out: Goal[] = [];
+  for (const c of activeChallengesOf(s)) {
+    for (const g of goalsForChallenge(s, c)) {
+      if (!out.includes(g)) out.push(g);
+    }
+  }
+  return out;
+};
+
+/** Active challenge goals the bot is currently chasing (handles standard + `starRule.kind === 'goals'`). */
+export const chasingGoals = chasing;
 
 const cardAttrValue = (c: Card, a: AttributeName) => (a === 'background' ? c.background ?? 'white' : c[a]);
 
@@ -169,7 +187,12 @@ const chooseSet = (s: RunState, sets: Card[][], bot: BotProfile, rng: Rng, m: Mo
     const hits = sets.filter(pred);
     return hits.length && rng.next() < chance ? rng.pick(hits) : null;
   };
-  const rainbow = (set: Card[]) => isRainbow(set, s.attributes);
+  const simplifiedAttrs = s.simplified
+    ? [s.simplified.attribute, ...(s.simplified.also ? [s.simplified.also.attribute] : [])]
+    : undefined;
+  const rainbow = (set: Card[]) => isRainbowMatch(set, s.attributes, simplifiedAttrs);
+  const allUnique = (set: Card[]) => isAllUniqueMatch(set, s.attributes, simplifiedAttrs);
+  const activeChallenges = activeChallengesOf(s);
   const hasRainbowPayoff =
     (m.rainbowMultiplierBonus ?? 0) > 0 ||
     s.weapons.some(w => w.id === 'catalyst-prism') ||
@@ -197,22 +220,28 @@ const chooseSet = (s: RunState, sets: Card[][], bot: BotProfile, rng: Rng, m: Mo
       case 'triple': return prefer(set => set.some(c => (c.health ?? 1) > 1), focus);
       case 'faceDown': return prefer(set => set.some(c => c.wasOriginallyFaceDown), focus);
       case 'bonusCards': return prefer(set => set.some(c => (c.bonusPoints ?? 0) > 0 || (c.bonusMoney ?? 0) > 0 || !!c.holo), focus);
-      case 'colorSets':
-        return s.level.challenge.kind === 'colorSets'
-          ? prefer(set => set.every(c => c.color === (s.level.challenge as { color: Card['color'] }).color), focus)
-          : null;
-      case 'shapeSets':
-        return s.level.challenge.kind === 'shapeSets'
-          ? prefer(set => set.every(c => c.isWild || c.shape === (s.level.challenge as { shape: Card['shape'] }).shape), focus)
-          : null;
+      case 'colorSets': {
+        const ch = activeChallenges.find(
+          (c): c is Extract<ChallengeDef, { kind: 'colorSets' }> => c.kind === 'colorSets'
+        );
+        return ch ? prefer(set => set.every(c => c.isWild || c.color === ch.color), focus) : null;
+      }
+      case 'shapeSets': {
+        const ch = activeChallenges.find(
+          (c): c is Extract<ChallengeDef, { kind: 'shapeSets' }> => c.kind === 'shapeSets'
+        );
+        return ch ? prefer(set => set.every(c => c.isWild || c.shape === ch.shape), focus) : null;
+      }
       case 'sameColorSets': return prefer(set => set.every(c => c.color === set[0].color), focus);
       case 'diffNumberSets':
         return prefer(set => {
           const concrete = set.filter(c => !c.isWild);
           return concrete.length > 0 && new Set(concrete.map(c => c.number)).size === concrete.length;
         }, focus);
-      case 'allDiffSets':
+      case 'allDiffSets': return prefer(allUnique, focus);
       case 'rainbows': return prefer(rainbow, focus);
+      case 'pinatas':
+        return prefer(set => set.some(c => (c.bounty ?? 0) > 0 && !(c.cairnTier && c.cairnTier > 0)), focus);
       case 'bigHit': return hasRainbowPayoff ? prefer(rainbow, focus) : null;
       case 'purityChain': {
         if (!s.features.has('purity') || rng.next() >= focus) return null;
@@ -526,6 +555,12 @@ const chooseSet = (s: RunState, sets: Card[][], bot: BotProfile, rng: Rng, m: Mo
   return orderSetForFighter(s, prefer(set => !has(set, snared)) ?? rng.pick(sets));
 };
 
+/** Deterministic entry point into the bot's Set chooser for unit tests. */
+export const pickBotSet = (s: RunState, sets: Card[][], bot: BotProfile, seed = 1): Card[] | null => {
+  if (sets.length === 0) return null;
+  return chooseSet(s, sets, bot, createRng(seed), currentModifiers(s));
+};
+
 const nearMiss = (cards: Card[], attrs: AttributeName[], rng: Rng): Card[] | null => {
   const pool = rng.shuffle(cards);
   for (let i = 0; i < pool.length; i++)
@@ -658,7 +693,10 @@ const playRun = (level: LevelDef, save: AdventureSave, bot: BotProfile, seed: nu
     const stormNeedsUnhinted =
       s.passives.includes('voltaic_storm') && s.passive.stormTier >= 1 && !s.passive.stormSatisfied;
     const canHint = s.features.has('hints') && s.stats.hints > 0 && !uiMods.disableManualHint && !stormNeedsUnhinted;
-    const conserveHints = s.level.challenge.kind === 'hintsLeft' && s.stats.hints <= s.level.challenge.n;
+    const hintsLeftChallenge = activeChallengesOf(s).find(
+      (c): c is Extract<ChallengeDef, { kind: 'hintsLeft' }> => c.kind === 'hintsLeft'
+    );
+    const conserveHints = hintsLeftChallenge !== undefined && s.stats.hints <= hintsLeftChallenge.n;
     const hintEagerness =
       s.scalingPassive === 'axolotl_prophetic_tide' && s.stats.hints >= 2
         ? Math.max(bot.hintEagerness, 0.85)

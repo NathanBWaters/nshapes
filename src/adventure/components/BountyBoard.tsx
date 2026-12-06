@@ -482,7 +482,6 @@ const BountyBoard: React.FC<BountyBoardProps> = ({
         <CoinPill coins={save.coins} compact />
       </View>
 
-      {(ownedOpenBounties.length >= 8 || completedCount >= 8 || query.length > 0 || tab !== 'open') && (
       <View style={st.commandBar}>
         <View style={st.filterBarRow}>
           <View style={st.tabsFlex}>
@@ -566,7 +565,6 @@ const BountyBoard: React.FC<BountyBoardProps> = ({
           </View>
         )}
       </View>
-      )}
 
       {/* Layer 2 & 3: Virtualized FlatList */}
       {tab === 'by_weapon' ? (

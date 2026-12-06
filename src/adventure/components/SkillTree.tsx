@@ -802,7 +802,7 @@ const MapNode: React.FC<{
         pressed.value = withSpring(0, SPRING.snappy);
       }}
       accessibilityRole="button"
-      accessibilityLabel={`${node.name}${glass ? ', 1 Max Heart Glass Cannon keystone' : ''}, ${node.cost} stars, ${STATUS_LABEL[status]}`}
+      accessibilityLabel={`${node.name}${glass ? ', Danger: 1 Heart Only' : ''}, ${node.cost} stars, ${STATUS_LABEL[status]}`}
       style={[
         st.nodeWrap,
         { left: center.x - size / 2 - 8, top: center.y - size / 2, width: size + 16 },
@@ -946,9 +946,9 @@ const NodeDetail: React.FC<{
               )}
               {glass && (
                 <View style={st.glassBanner} testID="skill-glass-warning">
-                  <Text style={st.glassBannerTitle}>1 MAX HEART KEYSTONE</Text>
+                  <Text style={st.glassBannerTitle}>DANGER — 1 HEART ONLY</Text>
                   <Text style={st.glassBannerSub}>
-                    Locks Max Hearts to 1 — cannot be raised by hearts, upgrades, or heals — in exchange for huge build damage!
+                    Locks your health to 1 Heart all fight (can&apos;t be raised by heals or upgrades) in exchange for huge damage!
                   </Text>
                 </View>
               )}

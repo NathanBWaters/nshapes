@@ -6,6 +6,7 @@ import AdventureMode from '@/adventure/AdventureMode';
 import { loadAdventureSave, writeAdventureSave } from '@/adventure/save';
 import type { AdventureSave } from '@/adventure/types';
 import SpireMode from '@/spire/components/SpireMode';
+import { SUMMIT_MAP_ROWS } from '@/spire/engine/mapGen';
 import { loadSpireMeta } from '@/spire/save';
 import {
   evaluateFreePlayWardrobeUnlocks,
@@ -218,7 +219,7 @@ const Game: React.FC<GameProps> = ({
       const spireMeta = loadSpireMeta();
       earned.push(
         ...evaluateSpireWardrobeUnlocks({
-          clearedAct1Boss: spireMeta.bestFloor >= 6 || spireMeta.victories > 0,
+          clearedAct1Boss: spireMeta.victories > 0 || spireMeta.bestFloor >= SUMMIT_MAP_ROWS,
           wonClimb: spireMeta.victories > 0,
           highestAscensionCleared: spireMeta.highestAscensionCleared,
           completedDaily: (spireMeta.completedDailyDates?.length ?? 0) > 0,
@@ -236,7 +237,7 @@ const Game: React.FC<GameProps> = ({
         })
       );
       if (earned.length > 0) {
-        WardrobeStorage.unlockAssets(earned);
+        WardrobeStorage.unlockAssets(earned, { silent: true });
       }
     } catch {
       // Ignore storage failures on startup reconciliation

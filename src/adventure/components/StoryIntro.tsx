@@ -966,10 +966,10 @@ const HeroCardPracticeTray: React.FC<{
         >
           <Text style={st.miniSetBadgeText}>
             {completed
-              ? '✓ SET! ALL ORANGE · 3 DIFFERENT SHAPES!'
+              ? '✓ MATCH! ALL ORANGE · 3 DIFFERENT SHAPES!'
               : selectedIds.length === 0
-                ? 'TAP ALL 3 CARDS TO MAKE YOUR FIRST SET!'
-                : `${HERO_PREVIEW_CARDS.length - selectedIds.length} MORE TO COMPLETE SET!`}
+                ? 'TAP ALL 3 CARDS TO MAKE YOUR FIRST MATCH!'
+                : `${HERO_PREVIEW_CARDS.length - selectedIds.length} MORE TO COMPLETE MATCH!`}
           </Text>
         </View>
       </View>

@@ -38,6 +38,7 @@ import { useWardrobe } from '@/context/WardrobeContext';
 import { useAppActive } from '@/hooks/useAppActive';
 import { KEY_PRIORITY, useKeyboardNav } from '@/hooks/useKeyboardNav';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
+import { loadAdventureSave } from '@/adventure/save';
 import { sfx } from '@/audio';
 import { triggerHaptic } from '@/utils/haptics';
 import { COLORS, RADIUS } from '@/utils/colors';
@@ -236,6 +237,18 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
   const [preferNeutralEyes, setPreferNeutralEyes] = useState(false);
   const [previewBare, setPreviewBare] = useState(false);
   const [stageCaption, setStageCaption] = useState<string>('');
+  const [rescuedFighterIds, setRescuedFighterIds] = useState<ReadonlySet<RigCharacterId>>(() => {
+    const out = new Set<RigCharacterId>(['orange_tabby']);
+    try {
+      for (const name of loadAdventureSave().unlockedFighters) {
+        const id = resolveRigCharacterId(name);
+        if (id) out.add(id);
+      }
+    } catch {
+      // Ignore storage failures in isolated test harnesses
+    }
+    return out;
+  });
 
   // Style-menu-only 2D / 3D playground state (isolated strictly to StyleStoreModal; never persisted to gameplay)
   const [renderMode, setRenderMode] = useState<'2d' | '3d'>('2d');
@@ -276,6 +289,16 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
       setThreeDAutoSpin(false);
       setThreeDShowSockets(false);
       setStageCaption('');
+      const rescued = new Set<RigCharacterId>(['orange_tabby']);
+      try {
+        for (const name of loadAdventureSave().unlockedFighters) {
+          const id = resolveRigCharacterId(name);
+          if (id) rescued.add(id);
+        }
+      } catch {
+        // Ignore storage failures in isolated test harnesses
+      }
+      setRescuedFighterIds(rescued);
     }
   }, [visible, initialCharacter, storeCharacter]);
 
@@ -564,7 +587,9 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
       }
       sfx('rainbow');
       triggerHaptic('light');
-      markAssetSeen(emoteAssetKey(emote.id));
+      if (isEmoteUnlocked(emote.id)) {
+        markAssetSeen(emoteAssetKey(emote.id));
+      }
       setPreferNeutralEyes(false);
       setSelectedEmotion(null);
       setActiveEmote(emote);
@@ -633,10 +658,12 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
         setThreeDAutoSpin(false);
         flashCaption(`3D ${activeCharacter.name} · Drag to orbit or play animations!`);
       } else {
+        // Clear any locked 3D-preview emote when returning to 2D so locked emotes never leak into 2D mode
+        setActiveEmote((prev) => (prev && !isEmoteUnlocked(prev.id) ? null : prev));
         flashCaption('Back to 2D SVG Style Store');
       }
     },
-    [supports3DPreview, renderMode, activeCharacter.name, flashCaption]
+    [supports3DPreview, renderMode, activeCharacter.name, isEmoteUnlocked, flashCaption]
   );
 
   const handleSelect3DClip = useCallback(
@@ -722,7 +749,7 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
 
   if (!visible) return null;
 
-  const heroSize = isWide ? 228 : isCompactLandscape ? 88 : isUltraNarrow ? 86 : 102;
+  const heroSize = isWide ? 204 : isCompactLandscape ? 88 : isUltraNarrow ? 86 : 102;
   const compactHeroW = Math.min(316, Math.max(244, Math.round((viewportW - insets.left - insets.right - 28) * 0.42)));
   const thumbSize = isWide ? 54 : 44;
   const eyeThumbSize = isWide ? 64 : 48;
@@ -847,13 +874,8 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
     </ScrollView>
   );
 
-  const quickEmotionStrip = (
-    <ScrollView
-      horizontal
-      showsHorizontalScrollIndicator={false}
-      style={st.quickEmotionScroll}
-      contentContainerStyle={st.quickEmotionRow}
-    >
+  const quickEmotionChips = (
+    <>
       <TouchableOpacity
         testID="style-store-emotion-auto"
         onPress={() => {
@@ -910,11 +932,29 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
           </TouchableOpacity>
         );
       })}
+    </>
+  );
+
+  const quickEmotionStrip = isWide ? (
+    <View style={st.quickEmotionWrapGrid} testID="style-store-quick-emotions">
+      {quickEmotionChips}
+    </View>
+  ) : (
+    <ScrollView
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      style={st.quickEmotionScroll}
+      contentContainerStyle={st.quickEmotionRow}
+      testID="style-store-quick-emotions"
+    >
+      {quickEmotionChips}
     </ScrollView>
   );
 
   const characterPills = CHARACTERS.map((char) => {
     const isSelected = char.id === activeCharId;
+    const isRescued = rescuedFighterIds.has(char.id);
+    const hideUnrescuedIdentity = !isRescued && !isSelected;
     const charLoadout = loadouts[char.id];
     const charResolved = resolveLoadoutForRenderer(charLoadout);
     const wornCount = countEquippedCosmetics(charLoadout);
@@ -926,10 +966,15 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
         activeOpacity={0.85}
         accessibilityRole="button"
         accessibilityState={{ selected: isSelected }}
-        accessibilityLabel={`Switch to ${char.name}${wornCount > 0 ? `, ${wornCount} cosmetics equipped` : ''}`}
+        accessibilityLabel={
+          hideUnrescuedIdentity
+            ? `Unrescued friend (locked in Story Mode)${wornCount > 0 ? `, ${wornCount} cosmetics equipped` : ''}`
+            : `Switch to ${char.name}${!isRescued ? ' (not yet rescued in Story Mode)' : ''}${wornCount > 0 ? `, ${wornCount} cosmetics equipped` : ''}`
+        }
         style={[
           st.charPill,
           isWide ? st.charPillWide : st.charPillCompact,
+          hideUnrescuedIdentity && st.charPillUnrescued,
           isSelected && st.charPillSelected,
         ]}
       >
@@ -941,6 +986,7 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
               height: charPortraitSize,
               borderRadius: charPortraitSize / 2,
             },
+            hideUnrescuedIdentity && st.charPortraitRingUnrescued,
             isSelected && st.charPortraitRingSelected,
           ]}
         >
@@ -949,21 +995,35 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
             equipped={charResolved.equipped}
             colorOverrides={charResolved.colorOverrides}
             eyeStyle={charResolved.eyeStyle}
+            silhouette={hideUnrescuedIdentity}
             size={charPortraitSize}
             animate={false}
             lightweight
             closeup="face"
           />
         </View>
+        {!isRescued && (
+          <View style={st.charLockIcon} testID={`style-store-char-locked-${char.id}`}>
+            <Icon
+              name="lorc/padlock"
+              size={10}
+              color={isSelected ? INK : '#E9D5A1'}
+              noShadow
+            />
+          </View>
+        )}
         <Text
           style={[
             st.charPillName,
             isWide && st.charPillNameWide,
+            hideUnrescuedIdentity && st.charPillNameUnrescued,
             isSelected && st.charPillNameSelected,
           ]}
           numberOfLines={1}
         >
-          {char.name.replace('Orange ', '').replace('Emperor ', '')}
+          {hideUnrescuedIdentity
+            ? 'Locked'
+            : char.name.replace('Orange ', '').replace('Emperor ', '')}
         </Text>
         {wornCount > 0 && (
           <View style={st.charWornDot}>
@@ -2176,14 +2236,26 @@ const st = StyleSheet.create({
   charPillSelected: {
     backgroundColor: COLORS.actionYellow,
   },
+  charPillUnrescued: {
+    opacity: 0.78,
+    backgroundColor: '#362B25',
+  },
   charPortraitRing: {
     backgroundColor: COLORS.ivoryCard,
     overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
   },
+  charPortraitRingUnrescued: {
+    backgroundColor: '#C5BBAE',
+  },
   charPortraitRingSelected: {
     backgroundColor: COLORS.canvasWhite,
+  },
+  charLockIcon: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: -2,
   },
   charPillName: {
     fontFamily: BODY_FONT,
@@ -2192,6 +2264,9 @@ const st = StyleSheet.create({
     fontWeight: '800',
     color: COLORS.ivoryCard,
     maxWidth: 74,
+  },
+  charPillNameUnrescued: {
+    color: '#D5C7B6',
   },
   charPillNameWide: {
     fontSize: 12,
@@ -2330,7 +2405,7 @@ const st = StyleSheet.create({
   },
   stageSpotlightWide: {
     flex: 1,
-    minHeight: 248,
+    minHeight: 204,
   },
   stageSpotlightCompactLandscape: {
     width: 92,
@@ -2516,6 +2591,14 @@ const st = StyleSheet.create({
   },
   quickEmotionRow: {
     flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingVertical: 1,
+    paddingRight: 8,
+  },
+  quickEmotionWrapGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     gap: 5,
     paddingVertical: 1,

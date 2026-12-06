@@ -70,6 +70,7 @@ import {
   equippedEvolutionOf,
   getUnlockedUpgrades,
   hasUnspentStars,
+  isMechanicKnown,
   refundAllCamp,
   refundTuning,
   refundUpgrade,
@@ -269,6 +270,10 @@ const Camp: React.FC<Props> = ({
   const seenSpotlightIds = spotlight?.persisted.seenIds;
   const spotlightsDisabled = Boolean(spotlight?.persisted.disabledAll);
   const hasAnyUnlockedEvo = (save.unlockedWeaponEvolutions?.length ?? 0) > 0;
+  const skillTreeKnown =
+    isMechanicKnown(save, 'skill_tree') ||
+    (save.stars['1-6'] ?? 0) >= 1 ||
+    Object.values(save.skillNodes).some(nodes => nodes.length > 0);
 
   useEffect(() => {
     if (!triggerTour || treeFighter) return;
@@ -743,6 +748,12 @@ const Camp: React.FC<Props> = ({
   const statusOf = (id: CampTab): SectionStatus => {
     switch (id) {
       case 'fighters': {
+        if (!skillTreeKnown) {
+          return {
+            sub: `${save.selectedFighter} · ${save.unlockedFighters.length}/${FIGHTERS.length} friends rescued`,
+            badge: false,
+          };
+        }
         const unspentSel = availableStars(save, save.selectedFighter);
         const spentSel = fighterStarsSpent(save, save.selectedFighter);
         const canSpendSel = unspentSel > 0 && spentSel < ACTIVE_TREE_CAP;
@@ -1039,7 +1050,7 @@ const Camp: React.FC<Props> = ({
               const selected = save.selectedFighter === f.name;
               const spent = fighterStarsSpent(save, f.name);
               const unspent = availableStars(save, f.name);
-              const canSpendStars = unlocked && unspent > 0 && spent < ACTIVE_TREE_CAP;
+              const canSpendStars = skillTreeKnown && unlocked && unspent > 0 && spent < ACTIVE_TREE_CAP;
               return (
                 <PopIn
                   key={f.name}
@@ -1146,7 +1157,7 @@ const Camp: React.FC<Props> = ({
                           <TouchableOpacity
                             testID={`camp-open-tree-${f.name}`}
                             onPress={() => { sfx('confirm'); fireFighterReaction(f.name, 'powerup'); openSkillTree(f.name); }}
-                            style={[st.treeBtn, canSpendStars && st.treeBtnHot, { flex: 1 }]}
+                            style={[st.treeBtn, !skillTreeKnown && st.treeBtnQuiet, canSpendStars && st.treeBtnHot, { flex: 1 }]}
                             activeOpacity={0.85}
                             accessibilityRole="button"
                             accessibilityLabel={
@@ -1162,9 +1173,9 @@ const Camp: React.FC<Props> = ({
                               <View style={st.treeBtnBadge} testID={`camp-tree-badge-${f.name}`}>
                                 <Text style={st.treeBtnBadgeText}>+{unspent}★</Text>
                               </View>
-                            ) : (
+                            ) : skillTreeKnown ? (
                               <Text style={st.treeBtnSpent}>{spent}★</Text>
-                            )}
+                            ) : null}
                           </TouchableOpacity>
                           <TouchableOpacity
                             testID={`camp-style-${f.name}`}
@@ -2102,6 +2113,7 @@ const st = StyleSheet.create({
   usingTag: { backgroundColor: INK, borderRadius: 6, paddingHorizontal: 8, paddingVertical: 3 },
   usingText: { color: COLORS.canvasWhite, fontWeight: '900', fontSize: 11, letterSpacing: 0.8 },
   treeBtn: { flexDirection: 'row', alignItems: 'center', gap: 7, backgroundColor: COLORS.actionYellow, borderRadius: 10, borderWidth: 2, borderBottomWidth: 4, borderColor: INK, paddingHorizontal: 12, paddingVertical: 9, minHeight: 42 },
+  treeBtnQuiet: { backgroundColor: COLORS.ivoryCard },
   treeBtnHot: { backgroundColor: COLORS.actionYellow },
   treeBtnText: { fontWeight: '900', fontSize: 13.5, color: INK, flexShrink: 1 },
   treeBtnSpent: { fontSize: 12, fontWeight: '800', color: INK, opacity: 0.72, fontVariant: ['tabular-nums'] },

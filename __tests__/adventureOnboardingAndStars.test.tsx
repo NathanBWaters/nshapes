@@ -246,7 +246,7 @@ describe('Adventure first minutes: show, then say', () => {
     const step2 = computeLiveGuidance(run)!;
     expect(step2.glowIds).toHaveLength(0);
     expect(step2.dimIds).toHaveLength(0);
-    expect(step2.message).toBe('Your turn! Match 3 cards: each feature all same or all different.');
+    expect(step2.message).toBe('Your turn! Match 3 cards: each trait all same or all different.');
     // After 14s quiet still no auto-highlight; at 15s rescue brings back a 3-card highlight
     expect(computeLiveGuidance(wait(run, 14))!.glowIds).toHaveLength(0);
     const step2Rescue = computeLiveGuidance(wait(run, 15))!;
@@ -489,7 +489,7 @@ describe('Adventure first minutes: show, then say', () => {
       biggestHit: 3,
     };
     const rowsLoss = explainStarBreakdown(lvl17, run17Loss, computeStars(run17Loss));
-    expect(rowsLoss[0]).toMatchObject({ star: 1, earned: false, reason: 'Out of moves' });
+    expect(rowsLoss[0]).toMatchObject({ star: 1, earned: false, reason: 'Out of matches' });
     expect(rowsLoss[1]).toMatchObject({ star: 2, earned: false, reason: `Knock out ${run17Loss.foeName} (18 HP left)` });
     expect(rowsLoss[2]).toMatchObject({ star: 3, earned: false, reason: 'Best hit 3 (need 12+)' });
   });
@@ -721,7 +721,11 @@ describe('Adventure first minutes: the screens', () => {
     const screen = render(wrap(<AdventureMode initialSave={createSaveBefore('1-2')} onExit={() => {}} />));
     fireEvent.press(screen.getByTestId('map-node-1-2'));
     fireEvent.press(screen.getByTestId('preview-play'));
-    expect(screen.getByTestId('run-challenge').props.accessibilityLabel).toMatch(/^Three star goal: Make 2 all-orange matches/);
+    expect(screen.getByTestId('run-challenge').props.accessibilityLabel).toMatch(
+      /^Two star goal: Make 2 all-orange matches.*Three star goal: Match 2 Piñatas/
+    );
+    expect(screen.getByTestId('run-challenge-star2')).toBeTruthy();
+    expect(screen.getByTestId('run-challenge-star3')).toBeTruthy();
     // (1-1 scores accuracy instead: no goal strip there)
     screen.unmount();
     mockKvStore.clear();

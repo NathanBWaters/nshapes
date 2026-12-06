@@ -68,7 +68,7 @@ export const UPGRADES: UpgradeDef[] = [
   // ── Loadout size: nothing to stats; the engine and Camp read save.upgrades[id] ──
   {
     id: 'charm_belt',
-    name: 'Charm Belt',
+    name: 'Weapon Belt',
     icon: 'lorc/belt-buckles',
     description: () => '+1 extra weapon slot (up to 6 total)',
     costs: [4800],

@@ -41,7 +41,7 @@ import { Btn, INK, Skulls, TONE } from '@/adventure/components/ui';
 import { SpotlightTarget } from '@/spotlight';
 import { useAutoSpotlight } from '../hooks/useAutoSpotlight';
 import { scaleFoeHpForParty, spireEquippedEvolutions, spireHeldWeapons } from '../engine/bridge';
-import { MAX_SUMMIT_WEAPONS } from '../engine/runState';
+import { MAX_SUMMIT_WEAPONS, shouldOfferScalingPassiveDraft } from '../engine/runState';
 import type { SpireCoopReadyBarrier, SpireEncounter, SpireRun } from '../types';
 import SpireBeltBar from './SpireBeltBar';
 
@@ -267,12 +267,12 @@ const SpireEncounterPreview: React.FC<Props> = ({
                       </View>
                     </>
                   )}
-                  {encounter.kind === 'boss' && run.act === 2 && !run.scalingPassive && (
+                  {shouldOfferScalingPassiveDraft(run, encounter) && (
                     <>
                       <Text style={st.lootDot}>·</Text>
-                      <View style={st.evoLootInline} testID="spire-preview-act2-boss-passive">
+                      <View style={st.evoLootInline} testID="spire-preview-scaling-passive">
                         <Icon name="lorc/crown" size={12} color="#6D28D9" noShadow />
-                        <Text style={st.evoLootText}>Boss Passive (1 of 3)</Text>
+                        <Text style={st.evoLootText}>Scaling Passive (1 of 3)</Text>
                       </View>
                     </>
                   )}
@@ -397,22 +397,24 @@ const SpireEncounterPreview: React.FC<Props> = ({
               style={{ flex: 3 }}
             />
           )}
-          <Btn
-            testID="spire-enter-fight"
-            small={isShortLandscape}
-            label={fightBtnLabel}
-            icon={
-              coopReady && coopReady.localReady && !coopReady.allyReady
-                ? 'lorc/hourglass'
-                : 'lorc/crossed-swords'
-            }
-            disabled={fightDisabled}
-            onPress={() => {
-              sfx('confirm');
-              onFight();
-            }}
-            style={{ flex: onBack && !coopReady ? 7 : 1 }}
-          />
+          <SpotlightTarget id="spire:preview-fight" style={{ flex: onBack && !coopReady ? 7 : 1 }}>
+            <Btn
+              testID="spire-enter-fight"
+              small={isShortLandscape}
+              label={fightBtnLabel}
+              icon={
+                coopReady && coopReady.localReady && !coopReady.allyReady
+                  ? 'lorc/hourglass'
+                  : 'lorc/crossed-swords'
+              }
+              disabled={fightDisabled}
+              onPress={() => {
+                sfx('confirm');
+                onFight();
+              }}
+              style={{ flex: 1 }}
+            />
+          </SpotlightTarget>
         </BattleBriefingFooter>
       </View>
     </View>

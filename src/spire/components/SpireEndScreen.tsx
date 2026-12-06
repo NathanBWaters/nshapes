@@ -476,21 +476,71 @@ const SpireEndScreen: React.FC<Props> = ({
         )}
 
         {/* Cumulative Damage Story (Full Climb + optional Final Fight toggle, or selected teammate's breakdown) */}
-        {viewingAllyBreakdown && selectedCoopPlayer && selectedAllyStory ? (
-          <BattleDamageStory
-            key={`ally-end-bd-${selectedCoopPlayer.playerId}`}
-            story={selectedAllyStory}
-            title={`${selectedCoopPlayer.name.toUpperCase()}'S FINAL FIGHT DAMAGE`}
-            weaponBuilds={selectedAllyBuilds}
-            equippedEvolutions={selectedAllyRawBreakdown?.equippedEvolutions}
-            unlockedEvolutionIds={selectedAllyRawBreakdown?.unlockedEvolutions}
-            allEvolutionsUnlocked={selectedAllyRawBreakdown?.unlockedEvolutions === undefined}
-            evolutionUnlockContext="summit"
-            startDelayMs={0}
-            reduced={reduced}
-            defaultExpanded
-            testID="spire-end-damage-story"
-          />
+        {viewingAllyBreakdown && selectedCoopPlayer ? (
+          selectedAllyStory ? (
+            <BattleDamageStory
+              key={`ally-end-bd-${selectedCoopPlayer.playerId}`}
+              story={selectedAllyStory}
+              title={
+                activeComparison?.mode === 'climb'
+                  ? `${selectedCoopPlayer.name.toUpperCase()}'S FINAL FIGHT DAMAGE`
+                  : `${selectedCoopPlayer.name.toUpperCase()}'S FINAL FIGHT DAMAGE`
+              }
+              weaponBuilds={selectedAllyBuilds}
+              equippedEvolutions={selectedAllyRawBreakdown?.equippedEvolutions}
+              unlockedEvolutionIds={selectedAllyRawBreakdown?.unlockedEvolutions}
+              allEvolutionsUnlocked={selectedAllyRawBreakdown?.unlockedEvolutions === undefined}
+              evolutionUnlockContext="summit"
+              startDelayMs={0}
+              reduced={reduced}
+              defaultExpanded
+              testID="spire-end-damage-story"
+              headerRight={
+                <View style={st.allyScopeRow}>
+                  <View style={st.allyScopePill} testID="spire-end-ally-scope-pill">
+                    <Text style={st.allyScopePillText}>Final Fight Only</Text>
+                  </View>
+                  {localComparisonPlayer && (
+                    <TouchableOpacity
+                      testID="spire-end-back-to-local-breakdown"
+                      onPress={() => {
+                        sfx('click');
+                        setSelectedCoopPlayerId(localComparisonPlayer.playerId);
+                      }}
+                      style={st.allyBackBtn}
+                      activeOpacity={0.8}
+                    >
+                      <Text style={st.allyBackBtnText}>Mine</Text>
+                    </TouchableOpacity>
+                  )}
+                </View>
+              }
+            />
+          ) : (
+            <View style={st.allyFallbackCard} testID="spire-end-ally-breakdown-unavailable">
+              <View style={st.allyFallbackHead}>
+                <Icon name="lorc/scroll-unfurled" size={16} color={TONE.spent} noShadow />
+                <Text style={st.allyFallbackTitle}>
+                  {`${selectedCoopPlayer.name}'s Final Fight Breakdown Unavailable`}
+                </Text>
+              </View>
+              <Text style={st.allyFallbackSub}>
+                {selectedCoopPlayer.name}&apos;s detailed breakdown wasn&apos;t synced (disconnected or still uploading).
+              </Text>
+              {localComparisonPlayer && (
+                <Btn
+                  testID="spire-end-ally-fallback-mine"
+                  small
+                  variant="secondary"
+                  label="View Your Breakdown"
+                  onPress={() => {
+                    sfx('click');
+                    setSelectedCoopPlayerId(localComparisonPlayer.playerId);
+                  }}
+                />
+              )}
+            </View>
+          )
         ) : activeStory && activeStory.totalDamage > 0 ? (
           <BattleDamageStory
             story={activeStory}
@@ -708,6 +758,59 @@ const st = StyleSheet.create({
   },
   scopeBtnTextActive: {
     color: COLORS.actionYellow,
+  },
+  allyScopeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  allyScopePill: {
+    backgroundColor: '#CCFBF1',
+    borderRadius: 999,
+    borderWidth: 1.5,
+    borderColor: '#0F766E',
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+  },
+  allyScopePillText: {
+    fontSize: 9.5,
+    fontWeight: '900',
+    color: '#115E59',
+  },
+  allyBackBtn: {
+    backgroundColor: INK,
+    borderRadius: 999,
+    paddingHorizontal: 8,
+    paddingVertical: 2.5,
+  },
+  allyBackBtnText: {
+    fontSize: 9.5,
+    fontWeight: '900',
+    color: COLORS.actionYellow,
+  },
+  allyFallbackCard: {
+    backgroundColor: COLORS.paperBeige,
+    borderRadius: 12,
+    borderWidth: 2,
+    borderColor: INK,
+    padding: 12,
+    gap: 8,
+  },
+  allyFallbackHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  allyFallbackTitle: {
+    flex: 1,
+    fontSize: 12.5,
+    fontWeight: '900',
+    color: INK,
+  },
+  allyFallbackSub: {
+    fontSize: 11.5,
+    lineHeight: 16,
+    color: TONE.spent,
   },
   actions: { gap: 8 },
 });

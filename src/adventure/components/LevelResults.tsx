@@ -742,10 +742,10 @@ const LevelResults: React.FC<Props> = ({
             >
               <Icon name="delapouite/party-popper" size={18} color={INK} />
               <View style={{ flex: 1, minWidth: 0 }}>
-                <Text style={st.claimRewardsTitle} numberOfLines={1}>
+                <Text style={st.claimRewardsTitle}>
                   {pendingUnlocksCount} NEW {pendingUnlocksCount === 1 ? 'REWARD' : 'REWARDS'} READY!
                 </Text>
-                <Text style={st.claimRewardsSub} numberOfLines={1}>
+                <Text style={st.claimRewardsSub}>
                   Tap whenever you’re ready to open — take your time reading your recap!
                 </Text>
               </View>
@@ -1114,6 +1114,7 @@ const st = StyleSheet.create({
   },
   claimRewardsSub: {
     fontSize: 11,
+    lineHeight: 15,
     fontWeight: '700',
     color: INK,
     opacity: 0.84,

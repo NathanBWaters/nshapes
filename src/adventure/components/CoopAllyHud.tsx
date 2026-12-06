@@ -428,7 +428,7 @@ const CoopAllyHud: React.FC<CoopAllyHudProps> = ({
           <View
             testID="coop-gift-charge"
             style={st.chargePill}
-            accessibilityLabel={`Partner gift charge ${safeGiftCharge} of ${safeGiftMax} Sets. Match ${safeGiftMax} Sets to send ${allyName} a Wild Card or +1 Heart.`}
+            accessibilityLabel={`Partner gift charge ${safeGiftCharge} of ${safeGiftMax} Matches. Make ${safeGiftMax} Matches to send ${allyName} a Wild Card or +1 Heart.`}
           >
             <Icon name="delapouite/present" size={10} color="#6D28D9" noShadow />
             <Text style={st.chargeText}>

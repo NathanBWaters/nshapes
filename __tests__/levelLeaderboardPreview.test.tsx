@@ -182,13 +182,31 @@ describe('Inline pre-battle high scores (LevelLeaderboardPreview, LevelPreview &
     });
   });
 
-  it('embeds header Scores button and inline High Scores card inside Adventure LevelPreview (and hides on sandbox)', async () => {
+  it('embeds header Scores button and inline High Scores card inside Adventure LevelPreview once Map & Camp unlock (and hides pre-1-3 and on sandbox)', async () => {
     const onOpenLeaderboard = jest.fn();
     const level = getLevel('1-2')!;
-    const view = render(
+    // Pre-1-3 players do not see Scores / inline HIGH SCORES yet
+    const preCampView = render(
       <LevelPreview
         level={level}
         save={createNewSave()}
+        onClose={noop}
+        onPlay={noop}
+        onSelectFighter={noop}
+        onSelectCharm={noop}
+        onShowMechanic={noop}
+        onOpenLeaderboard={onOpenLeaderboard}
+      />,
+    );
+    expect(preCampView.queryByTestId('preview-leaderboard-btn')).toBeNull();
+    expect(preCampView.queryByTestId('preview-leaderboard-card')).toBeNull();
+    preCampView.unmount();
+
+    const post13Save = { ...createNewSave(), stars: { '1-1': 3, '1-2': 3, '1-3': 1 } };
+    const view = render(
+      <LevelPreview
+        level={level}
+        save={post13Save}
         onClose={noop}
         onPlay={noop}
         onSelectFighter={noop}

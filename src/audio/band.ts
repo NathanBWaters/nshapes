@@ -591,22 +591,39 @@ class Band {
       // Main thread stalled longer than our lookahead horizon (or tab resumed from sleep):
       // NEVER fire notes in the past (which clump together) and NEVER shift nextTime off the beat grid!
       const sd = this.stepDur();
-      const prevBar = Math.floor(this.step / 16);
+      const prevStep = this.step;
+      const prevBar = Math.floor(prevStep / 16);
       const missed = Math.ceil((now + 0.045 - this.nextTime) / sd);
       if (missed > 32) {
         // Long sleep (> ~4 s): re-anchor cleanly on the next bar downbeat
         this.nextTime = now + 0.08;
+        this.introStepsLeft = 0;
         this.step = Math.ceil(this.step / 16) * 16;
       } else if (missed > 0) {
-        // Phase-locked forward skip: advance both nextTime and step by exact integer 16th-note multiples
+        // Phase-locked forward skip: advance nextTime (and intro / step) by exact integer 16th-note multiples
         this.nextTime += missed * sd;
-        this.step += missed;
-        if (Math.floor(this.step / 16) !== prevBar && this.step % 16 > 0) {
-          skippedBarDownbeat = true;
+        if (this.introStepsLeft > 0) {
+          if (missed <= this.introStepsLeft) {
+            this.introStepsLeft -= missed;
+          } else {
+            const overflow = missed - this.introStepsLeft;
+            this.introStepsLeft = 0;
+            this.step += overflow;
+            if (this.step % 16 > 0) {
+              skippedBarDownbeat = true;
+            }
+          }
+        } else {
+          this.step += missed;
+          if ((prevStep % 16 === 0 || Math.floor(this.step / 16) !== prevBar) && this.step % 16 > 0) {
+            skippedBarDownbeat = true;
+          }
         }
       }
     }
     if (skippedBarDownbeat) {
+      this.applyPendingAtBarLine();
+      this.startBar(Math.floor(this.step / 16));
       this.playCatchupPadForCurrentBar();
     }
     const horizon = now + this.lookaheadSec();
@@ -652,25 +669,12 @@ class Band {
     }
   }
 
-  private advance() {
-    if (!this.arr) return;
-    if (this.introStepsLeft > 0) {
-      const liveArr = getActiveArrangement(this.arrName);
-      this.arr = liveArr;
-      const target = liveArr.bpm * this.mix.tempo;
-      if (!this.bpm) this.bpm = target;
-      const intro = getActiveMelody('introPickup');
-      const introIdx = intro.length - this.introStepsLeft;
-      if (liveArr.enabled) this.playIntroPickupStep(liveArr, introIdx, this.nextTime);
-      this.nextTime += this.stepDur();
-      this.introStepsLeft -= 1;
-      return;
-    }
-    if (this.step % 16 === 0 && this.pending) {
+  private applyPendingAtBarLine() {
+    if (this.pending) {
       this.setArrangement(this.pending);
       this.pending = null;
     }
-    if (this.step % 16 === 0 && this.pendingSong) {
+    if (this.pendingSong) {
       this.playingSong = this.pendingSong;
       this.pendingSong = null;
       this.introStepsLeft = 0;
@@ -685,6 +689,25 @@ class Band {
       }
       this.applied.echo = -1;
       this.applyMixToChip(0.15);
+    }
+  }
+
+  private advance() {
+    if (!this.arr) return;
+    if (this.introStepsLeft > 0) {
+      const liveArr = getActiveArrangement(this.arrName);
+      this.arr = liveArr;
+      const target = liveArr.bpm * this.mix.tempo;
+      if (!this.bpm) this.bpm = target;
+      const intro = getActiveMelody('introPickup');
+      const introIdx = intro.length - this.introStepsLeft;
+      if (liveArr.enabled) this.playIntroPickupStep(liveArr, introIdx, this.nextTime);
+      this.nextTime += this.stepDur();
+      this.introStepsLeft -= 1;
+      return;
+    }
+    if (this.step % 16 === 0 && (this.pending || this.pendingSong)) {
+      this.applyPendingAtBarLine();
     }
     const curArr = getActiveArrangement(this.arrName);
     this.arr = curArr;

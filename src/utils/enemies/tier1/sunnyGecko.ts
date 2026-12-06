@@ -76,7 +76,7 @@ export function createSunnyGecko(): EnemyInstance {
       icon: 'darkzaitzev/chameleon-glyph',
       tier: 1,
       description: 'Flips a card face-down every 3 matches. Make any match to flip it back over!',
-      defeatConditionText: 'Make 1 all-bolt Set',
+      defeatConditionText: 'Make 1 all-bolt Match',
     },
     [{ behavior: SunnyHopEffect, config: {} }],
     (stats: RoundStats) => stats.totalMatches >= 3

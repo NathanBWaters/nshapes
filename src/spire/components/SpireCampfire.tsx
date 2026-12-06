@@ -34,6 +34,7 @@ import { band, sfx } from '@/audio';
 import { SpotlightTarget } from '@/spotlight';
 import { useAutoSpotlight } from '../hooks/useAutoSpotlight';
 import { buildSpireWeaponBuilds, spireEquippedEvolutions, spireHeldWeapons } from '../engine/bridge';
+import { hasSpireOneHpLock } from '../engine/runState';
 import type { SpireCampfireState, SpireCoopCampfireConfig, SpireRun } from '../types';
 import SpireBeltBar from './SpireBeltBar';
 import {
@@ -116,6 +117,7 @@ const SpireCampfire: React.FC<Props> = ({
   }));
 
   const held = spireHeldWeapons(run);
+  const oneHpLocked = hasSpireOneHpLock(run);
   const builds = buildSpireWeaponBuilds(run);
   const equippedEvos = spireEquippedEvolutions(run);
   const labTier = run.upgrades?.evolution_lab ?? 0;
@@ -267,9 +269,11 @@ const SpireCampfire: React.FC<Props> = ({
                     <Icon name="lorc/shining-heart" size={26} color="#DC2626" />
                   </View>
                   <View style={{ flex: 1, minWidth: 0 }}>
-                    <Text style={st.optTitle}>Rest</Text>
+                    <Text style={st.optTitle}>{oneHpLocked ? 'Kindle Focus' : 'Rest'}</Text>
                     <Text style={st.optDesc}>
-                      Heal +{campfire.healAmount} ♥ ({Math.min(run.maxHearts, run.hearts + campfire.healAmount)}/{run.maxHearts} Hearts).
+                      {oneHpLocked
+                        ? 'Glass Cannon (1 ♥ lock): channel the embers for +40¢ instead of healing.'
+                        : `Heal +${campfire.healAmount} ♥ (${Math.min(run.maxHearts, run.hearts + campfire.healAmount)}/${run.maxHearts} Hearts).`}
                     </Text>
                   </View>
                 </SpireTactilePressable>
@@ -350,7 +354,7 @@ const SpireCampfire: React.FC<Props> = ({
                   <SpireStaggerItem index={3} count={5} baseDelayMs={OVERLAP.secondaryMs} gapMs={STAGGER.item}>
                     <SpireTactilePressable
                       testID="spire-campfire-heal-ally"
-                      disabled={!targetAllyConnected}
+                      disabled={!targetAllyConnected || targetAllyMaxHearts <= 1}
                       onPress={() => {
                         band.cue('heal');
                         setActedMood('victory');
@@ -362,7 +366,11 @@ const SpireCampfire: React.FC<Props> = ({
                           coopCampfire.onHealAlly();
                         }
                       }}
-                      style={[st.optCard, st.duoOptCard, !targetAllyConnected && { opacity: 0.45 }]}
+                      style={[
+                        st.optCard,
+                        st.duoOptCard,
+                        (!targetAllyConnected || targetAllyMaxHearts <= 1) && { opacity: 0.45 },
+                      ]}
                     >
                       <View style={[st.optIcon, { backgroundColor: '#CCFBF1', borderColor: '#0F766E' }]}>
                         <Icon name="delapouite/present" size={26} color="#0F766E" />
@@ -370,7 +378,11 @@ const SpireCampfire: React.FC<Props> = ({
                       <View style={{ flex: 1, minWidth: 0 }}>
                         <Text style={st.optTitle}>Heal Ally ({targetAllyName})</Text>
                         <Text style={st.optDesc}>
-                          Send +{coopCampfire.allyHealAmount} ♥ to {targetAllyName} ({targetAllyHearts}/{targetAllyMaxHearts} ♥) and warm yourself +1 ♥.
+                          {targetAllyMaxHearts <= 1
+                            ? `${targetAllyName} is locked at 1/1 ♥ (Glass Cannon).`
+                            : oneHpLocked
+                              ? `Send +${coopCampfire.allyHealAmount} ♥ to ${targetAllyName} (${targetAllyHearts}/${targetAllyMaxHearts} ♥).`
+                              : `Send +${coopCampfire.allyHealAmount} ♥ to ${targetAllyName} (${targetAllyHearts}/${targetAllyMaxHearts} ♥) and warm yourself +1 ♥.`}
                         </Text>
                       </View>
                     </SpireTactilePressable>
@@ -512,6 +524,7 @@ const SpireCampfire: React.FC<Props> = ({
         {subMode === 'main' && (
           <SpireBeltBar
             run={run}
+            unlockedEvolutionIds={run.unlockedEvolutions}
             onReorder={onReorderWeapon}
             onSelectEvolution={onSelectEvolution}
             title={run.weapons.includes('understudy') ? 'INSPECT & REORDER BELT' : 'INSPECT BELT'}

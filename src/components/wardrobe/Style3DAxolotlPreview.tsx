@@ -132,6 +132,8 @@ export const Style3DAxolotlPreview: React.FC<Style3DAxolotlPreviewProps> = ({
   const ctrlRef = useRef<AxolotlToonController | null>(null);
   const [ctrlReady, setCtrlReady] = useState(false);
   const [contextNonce, setContextNonce] = useState(0);
+  const [contextLost, setContextLost] = useState(false);
+  const contextLostRef = useRef(false);
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [loadedCharId, setLoadedCharId] = useState<RigCharacterId | null>(null);
   const [isSwitching, setIsSwitching] = useState(false);
@@ -290,11 +292,15 @@ export const Style3DAxolotlPreview: React.FC<Style3DAxolotlPreviewProps> = ({
 
     const handleContextLost = (e: Event) => {
       e.preventDefault();
+      contextLostRef.current = true;
+      setContextLost(true);
       ctrlRef.current?.setContextLost(true);
     };
 
     const handleContextRestored = () => {
       if (cancelled) return;
+      contextLostRef.current = false;
+      setContextLost(false);
       ctrlRef.current?.setContextLost(false);
       hasLoadedOnceRef.current = false;
       setContextNonce((n) => n + 1);
@@ -419,16 +425,16 @@ export const Style3DAxolotlPreview: React.FC<Style3DAxolotlPreviewProps> = ({
     };
   }, [ctrlReady, characterId, track, contextNonce]);
 
-  // Strictly active-gated WebGL frame loop (zero CPU when closed/backgrounded; single-pass silky 120Hz orbit!)
+  // Strictly active-gated WebGL frame loop (zero CPU when closed/backgrounded or while WebGL context is lost; single-pass silky 120Hz orbit!)
   useEffect(() => {
-    if (Platform.OS !== 'web' || status !== 'ready' || !active) return;
+    if (Platform.OS !== 'web' || status !== 'ready' || !active || contextLost) return;
 
     let rafId = 0;
     let lastTs = performance.now();
 
     const tick = (now: number) => {
       const ctrl = ctrlRef.current;
-      if (!ctrl || !activeRef.current) return;
+      if (!ctrl || !activeRef.current || contextLostRef.current) return;
       const dt = Math.min(0.05, Math.max(0.001, (now - lastTs) / 1000));
       lastTs = now;
 
@@ -471,7 +477,7 @@ export const Style3DAxolotlPreview: React.FC<Style3DAxolotlPreviewProps> = ({
     return () => {
       window.cancelAnimationFrame(rafId);
     };
-  }, [status, active]);
+  }, [status, active, contextLost]);
 
   const commitOrbitToParent = useCallback(() => {
     const normYaw = Math.round(((targetYawRef.current % 360) + 360) % 360);

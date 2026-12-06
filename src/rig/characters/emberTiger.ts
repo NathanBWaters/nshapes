@@ -29,7 +29,7 @@ const PALETTE = {
   accent: '#DF938E',          // Soft rosy-pink tiger nose & inner-ear blush
   marking: '#3D271C',         // Bold warm espresso-brown tiger stripes
   cheek: MOCHI_BLUSH,         // Warm dusty-rose plush cheek blush
-  iris: '#F2C54C',
+  iris: MOCHI_INK,
   lidFill: '#D48A45',
   stroke: MOCHI_INK,
 } as const;

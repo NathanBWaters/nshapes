@@ -7,11 +7,11 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { FIGHTERS } from '@/adventure/data/fighters';
 import { ALL_ARMORY_WEAPON_IDS } from '@/adventure/data/armory';
 import { WEAPON_EVOLUTIONS, evolutionsForWeapon } from '@/adventure/data/evolutions';
-import { skillTreeOf } from '@/adventure/data/skillTrees';
+import { skillTreeOf, isGlassCannonNode } from '@/adventure/data/skillTrees';
 import { getUpgrade } from '@/adventure/data/upgrades';
 import { loadAdventureSave, writeAdventureSave } from '@/adventure/save';
 import { createNewSave } from '@/adventure/progress';
-import { generateActMap, reachableNodeIds } from '@/spire/engine/mapGen';
+import { SUMMIT_MAP_ROWS, generateActMap, reachableNodeIds } from '@/spire/engine/mapGen';
 import { SPIRE_EVENTS } from '@/spire/data/events';
 import {
   ACT_LEVEL_POOLS,
@@ -31,6 +31,7 @@ import {
   SPIRE_SHOP_UPGRADE_IDS,
   advanceToNextAct,
   brotatoRelatedPoolChance,
+  buildShopState,
   campfireForge,
   campfireMeditate,
   campfireRest,
@@ -46,6 +47,7 @@ import {
   enterEndlessSpire,
   equipSpireWeaponEvolution,
   grantSpireWeapon,
+  hasSpireOneHpLock,
   isSpireUpgradeMaxed,
   leaveShop,
   maxSpireUpgradeTier,
@@ -58,15 +60,19 @@ import {
   rollSkillNodeOptions,
   rollSynergyWeapons,
   selectSpireNode,
+  shopBuyHeal,
   shopBuyUpgrade,
   shopBuyWeapon,
   shopReroll,
   shopSellWeapon,
   shopToggleLock,
+  shouldOfferScalingPassiveDraft,
   skipEventPendingWeapon,
   spireWeaponSellValue,
   startSpireEncounter,
 } from '@/spire/engine/runState';
+import { applyCoopReceivedHeal } from '@/spire/engine/coopHelpers';
+import { SpotlightProvider, useSpotlight } from '@/spotlight/SpotlightContext';
 import { simulateSpireClimb } from '@/spire/engine/bot';
 import {
   ALL_EVOLUTION_IDS,
@@ -2567,5 +2573,360 @@ describe('Starfall Summit — Disney-12 Motion Primitives & Tactile Choreography
       expect(afterEv.extraEvolutionDurationMs).toBe(durBefore + expectedMs);
       expect(afterEv.extraEvolutionChargeBonus).toBe(0);
     }
+  });
+});
+
+describe('Phase-B Summit Audit Regressions (Bugs #8, #9, #10, #11, #13, #14)', () => {
+  const safeMetrics = {
+    frame: { x: 0, y: 0, width: 390, height: 844 },
+    insets: { top: 0, left: 0, right: 0, bottom: 0 },
+  };
+  const collectText = (node: unknown, out: string[] = []): string => {
+    if (node == null) return out.join(' ');
+    if (typeof node === 'string' || typeof node === 'number') {
+      const s = String(node).trim();
+      if (s) out.push(s);
+      return out.join(' ');
+    }
+    if (Array.isArray(node)) {
+      for (const c of node) collectText(c, out);
+      return out.join(' ');
+    }
+    if (typeof node === 'object') {
+      const obj = node as { props?: Record<string, unknown>; children?: unknown[] };
+      if (typeof obj.props?.accessibilityLabel === 'string') out.push(obj.props.accessibilityLabel);
+      if (obj.children) collectText(obj.children, out);
+    }
+    return out.join(' ');
+  };
+
+  it('Bug #8: swapping out a weapon at 6/6 belt recomputes evolutionOptions so zero dead evolutions remain', () => {
+    let run = createSpireRun('Orange Tabby', 0, 1234);
+    const fillIds = ['war-drum', 'snowball', 'twin-seed', 'sniper-lens', 'volt-rod'] as const;
+    for (const id of fillIds) run = grantSpireWeapon(run, id, 2);
+    expect(run.weapons).toHaveLength(MAX_SUMMIT_WEAPONS);
+
+    const swappedOutId = run.weapons[1]; // 'war-drum'
+    const swappedOutEvo = evolutionsForWeapon(swappedOutId)[0].id;
+    const replacementWeaponId = 'prism-mirror';
+    expect(run.weapons).not.toContain(replacementWeaponId);
+
+    const rewardRun = {
+      ...run,
+      phase: 'reward' as const,
+      reward: {
+        nodeKind: 'elite' as const,
+        foeName: 'Test Elite',
+        coinsEarned: 75,
+        parryBonusCoins: 0,
+        dpm: 500,
+        biggestHit: 100,
+        parries: 1,
+        perfectParries: 0,
+        weaponOptions: [{ weaponId: replacementWeaponId, level: 2 }],
+        weaponClaimed: false,
+        weaponRerolled: false,
+        skillOptions: [],
+        skillClaimed: true,
+        evolutionOptions: [swappedOutEvo],
+        evolutionClaimed: false,
+        isActBoss: false,
+      },
+    };
+
+    const afterSwap = claimRewardWeapon(rewardRun, 0, swappedOutId);
+    expect(afterSwap.weapons).toContain(replacementWeaponId);
+    expect(afterSwap.weapons).not.toContain(swappedOutId);
+    // Every offered evolution MUST now belong to a weapon currently on the belt!
+    const offeredEvos = afterSwap.reward?.evolutionOptions ?? [];
+    expect(offeredEvos.length).toBeGreaterThan(0);
+    for (const evoId of offeredEvos) {
+      const evo = WEAPON_EVOLUTIONS.find(e => e.id === evoId)!;
+      expect(afterSwap.weapons).toContain(evo.weaponId);
+    }
+  });
+
+  it('Bug #9: SpireCampfire and SpireMap pass unlockedEvolutionIds to SpireBeltBar so locked evolutions are never shown unlocked', () => {
+    const run = createSpireRun('Orange Tabby', 0, 2222);
+    const starterWeapon = run.weapons[0];
+    const starterEvo = evolutionsForWeapon(starterWeapon)[0];
+    // Run has ZERO unlocked evolutions, even if equippedEvolutions holds a stale key
+    const lockedRun = {
+      ...run,
+      unlockedEvolutions: [] as string[],
+      equippedEvolutions: { [starterWeapon]: starterEvo.id },
+    };
+
+    const mapView = render(
+      <SafeAreaProvider initialMetrics={safeMetrics}>
+        <SpireMap run={lockedRun} onSelectNode={() => {}} />
+      </SafeAreaProvider>
+    );
+    expect(collectText(mapView.toJSON())).not.toContain(starterEvo.name);
+
+    const campNode = lockedRun.map.nodes.find(n => n.kind === 'campfire')!;
+    const campRun = selectSpireNode(
+      {
+        ...lockedRun,
+        map: {
+          ...lockedRun.map,
+          nodes: lockedRun.map.nodes.map(n => (n.id === campNode.id ? { ...n, row: 0 } : n)),
+        },
+      },
+      campNode.id
+    );
+    const campView = render(
+      <SafeAreaProvider initialMetrics={safeMetrics}>
+        <SpireCampfire
+          run={campRun}
+          campfire={campRun.campfire!}
+          onRest={() => {}}
+          onForge={() => {}}
+          onMeditate={() => {}}
+          onLeave={() => {}}
+        />
+      </SafeAreaProvider>
+    );
+    expect(collectText(campView.toJSON())).not.toContain(starterEvo.name);
+  });
+
+  it('Bug #10: sleeping_hoard wake grants Co-Op Hoard Raid coins + weapon draft without dropping ambushEncounter, and solo row uses SUMMIT_MAP_ROWS', () => {
+    // 1. Co-Op sleeping_hoard:wake resolves cleanly into a Hoard Raid with coins + pending Lv2 weapon draft
+    const coopBase = {
+      ...createSpireRun('Sly Fox', 0, 3333),
+      coopRoomCode: 'RAID',
+      coopPartySize: 2 as const,
+      phase: 'event' as const,
+      event: { eventId: 'sleeping_hoard', resolved: false },
+    };
+    const afterCoopWake = chooseEventOption(coopBase, 'wake');
+    expect(afterCoopWake.event?.resolved).toBe(true);
+    expect(afterCoopWake.event?.ambushEncounter).toBeUndefined();
+    expect(afterCoopWake.coins).toBeGreaterThan(coopBase.coins);
+    expect((afterCoopWake.event?.pendingWeaponOptions ?? []).length).toBeGreaterThan(0);
+
+    // 2. Solo sleeping_hoard:wake still sets ambushEncounter and scales to Floor 7 (row 6 on 9-row map, NOT stale % 6 -> row 0!)
+    const soloFloor1 = {
+      ...createSpireRun('Sly Fox', 0, 3333),
+      floor: 1,
+      phase: 'event' as const,
+      event: { eventId: 'sleeping_hoard', resolved: false },
+    };
+    const soloFloor7 = {
+      ...createSpireRun('Sly Fox', 0, 3333),
+      floor: 7,
+      phase: 'event' as const,
+      event: { eventId: 'sleeping_hoard', resolved: false },
+    };
+    const ambushFloor1 = chooseEventOption(soloFloor1, 'wake').event?.ambushEncounter;
+    const ambushFloor7 = chooseEventOption(soloFloor7, 'wake').event?.ambushEncounter;
+    expect(ambushFloor1).toBeDefined();
+    expect(ambushFloor7).toBeDefined();
+    expect(ambushFloor7!.foes[0].hp).toBeGreaterThan(ambushFloor1!.foes[0].hp);
+    expect(SUMMIT_MAP_ROWS).toBe(9);
+  });
+
+  it('Bug #11: A1 / double_elites adds exactly +1 Elite (not +2), and Scaling Passive Draft is reachable on Act 1 Row 4+ Elite in Solo & Co-Op (once per climb)', () => {
+    // 1. Map elite count: A0 = 5 elites, A1 (extraElites = 1) = 6 elites (NOT 7!)
+    const a0Map = generateActMap(1, 5150, 0);
+    const a1Map = generateActMap(1, 5150, 1);
+    const a0Elites = a0Map.nodes.filter(n => n.kind === 'elite').length;
+    const a1Elites = a1Map.nodes.filter(n => n.kind === 'elite').length;
+    expect(a0Elites).toBe(5);
+    expect(a1Elites).toBe(6);
+
+    // double_elites daily mutator on A0 also adds +1 Elite (5 -> 6), not +2!
+    const doubleEliteMap = generateActMap(1, 5150, 0, [], [], 'double_elites');
+    expect(doubleEliteMap.nodes.filter(n => n.kind === 'elite').length).toBe(6);
+
+    // 2. Scaling Passive Draft reachable in 1-Act Summit on mid-climb Elite (row >= 4 or floor >= 5)
+    const run = createSpireRun('Orange Tabby', 0, 4444);
+    const earlyElite = generateSpireEncounter({ act: 1, row: 3, kind: 'elite', ascension: 0, rng: createRng(11), id: 'e3' });
+    const midElite = generateSpireEncounter({ act: 1, row: 4, kind: 'elite', ascension: 0, rng: createRng(12), id: 'e4' });
+    const act1Boss = generateSpireEncounter({ act: 1, row: 8, kind: 'boss', ascension: 0, rng: createRng(13), id: 'b1' });
+
+    expect(shouldOfferScalingPassiveDraft({ ...run, floor: 3 }, earlyElite)).toBe(false);
+    expect(shouldOfferScalingPassiveDraft({ ...run, floor: 5 }, midElite)).toBe(true);
+    const coopMidRun = { ...run, floor: 5, coopRoomCode: 'COOP', coopPartySize: 2 as const };
+    expect(shouldOfferScalingPassiveDraft(coopMidRun, midElite)).toBe(true);
+    expect(shouldOfferScalingPassiveDraft({ ...run, floor: 9 }, act1Boss)).toBe(false);
+
+    // Completing the mid-climb Elite populates passiveOptions with 3 fighter scaling passives
+    const midRun = {
+      ...run,
+      floor: 5,
+      phase: 'fight' as const,
+      activeEncounter: midElite,
+    };
+    const wonCombat = {
+      ...createRun(spireEncounterToLevel(midRun, midElite), spireRunToVirtualSave(midRun), { seed: 5 }),
+      status: 'won' as const,
+      foeHp: 0,
+      endReason: 'defeated' as const,
+    };
+    const afterMidElite = completeSpireBattle(midRun, wonCombat);
+    expect(afterMidElite.reward?.passiveOptions).toHaveLength(3);
+    expect(afterMidElite.reward?.passiveClaimed).toBe(false);
+
+    // Once a scaling passive is drafted, subsequent Elites in the same climb do NOT offer a duplicate draft
+    const withPassive = { ...midRun, scalingPassive: afterMidElite.reward!.passiveOptions![0] };
+    expect(shouldOfferScalingPassiveDraft(withPassive, midElite)).toBe(false);
+  });
+
+  it('Bug #13 (#82 P0 #11): SpireEncounterPreview wraps spire-enter-fight in SpotlightTarget id="spire:preview-fight"', () => {
+    const base = createSpireRun('Corgi', 0, 5555);
+    const firstNode = reachableNodeIds(base.map, null)[0];
+    const previewRun = selectSpireNode(base, firstNode);
+    let checkTarget: () => boolean = () => false;
+
+    const Probe: React.FC = () => {
+      const spotlight = useSpotlight();
+      checkTarget = () => spotlight.hasTarget('spire:preview-fight');
+      return null;
+    };
+
+    const view = render(
+      <SafeAreaProvider initialMetrics={safeMetrics}>
+        <SpotlightProvider>
+          <SpireEncounterPreview
+            run={previewRun}
+            encounter={previewRun.activeEncounter!}
+            onFight={() => {}}
+            onInspectBuild={() => {}}
+            onBack={() => {}}
+          />
+          <Probe />
+        </SpotlightProvider>
+      </SafeAreaProvider>
+    );
+    expect(view.getByTestId('spire-enter-fight')).toBeTruthy();
+    expect(checkTarget()).toBe(true);
+  });
+
+  it('Bug #14 (#83 P1 #10): Glass Cannon (*-glass-1) locks Summit runs to 1/1 ♥ across draft, shop, campfire, events, Co-Op heal gifts, and save hydration', () => {
+    // Pick Orange Tabby's real Glass Cannon skill node (*-glass-1)
+    const glassNode = skillTreeOf('Orange Tabby').find(n => isGlassCannonNode(n));
+    expect(glassNode).toBeDefined();
+    const glassId = glassNode!.id;
+
+    let run = createSpireRun('Orange Tabby', 0, 6666);
+    expect(run.maxHearts).toBeGreaterThan(1);
+    expect(hasSpireOneHpLock(run)).toBe(false);
+
+    // 1. Drafting Glass Cannon via reward immediately clamps maxHearts = 1 and hearts = 1
+    const withReward = {
+      ...run,
+      phase: 'reward' as const,
+      reward: {
+        nodeKind: 'elite' as const,
+        foeName: 'Glass Tester',
+        coinsEarned: 50,
+        parryBonusCoins: 0,
+        dpm: 400,
+        biggestHit: 80,
+        parries: 0,
+        perfectParries: 0,
+        weaponOptions: [],
+        weaponClaimed: true,
+        weaponRerolled: false,
+        skillOptions: [glassId],
+        skillClaimed: false,
+        isActBoss: false,
+      },
+    };
+    run = claimRewardSkillNode(withReward, glassId);
+    expect(hasSpireOneHpLock(run)).toBe(true);
+    expect(run.maxHearts).toBe(1);
+    expect(run.hearts).toBe(1);
+
+    // 2. Shop excludes tough_hide and shopBuyHeal refuses to spend coins / raise HP above 1
+    const shop = buildShopState({ ...run, coins: 300 }, createRng(42));
+    expect(shop.upgrades.some(u => u.upgradeId === 'tough_hide')).toBe(false);
+    const inShop = { ...run, coins: 300, phase: 'shop' as const, shop };
+    const afterHealAttempt = shopBuyHeal(inShop);
+    expect(afterHealAttempt.coins).toBe(300);
+    expect(afterHealAttempt.hearts).toBe(1);
+    expect(afterHealAttempt.maxHearts).toBe(1);
+
+    // SpireShop UI hides Heal Heart button under 1-HP lock
+    const shopView = render(
+      <SafeAreaProvider initialMetrics={safeMetrics}>
+        <SpireShop
+          run={inShop}
+          shop={shop}
+          onBuyWeapon={() => {}}
+          onSellWeapon={() => {}}
+          onBuyUpgrade={() => {}}
+          onBuyHeal={() => {}}
+          onForgeWeapon={() => {}}
+          onToggleLock={() => {}}
+          onReroll={() => {}}
+          onLeave={() => {}}
+        />
+      </SafeAreaProvider>
+    );
+    expect(shopView.queryByTestId('spire-shop-heal')).toBeNull();
+
+    // 3. Campfire Rest converts into +40 coins instead of wasted heal, and keeps 1/1 ♥
+    const campNode = run.map.nodes.find(n => n.kind === 'campfire')!;
+    const inCamp = selectSpireNode(
+      {
+        ...run,
+        phase: 'map' as const,
+        currentNodeId: null,
+        map: {
+          ...run.map,
+          nodes: run.map.nodes.map(n => (n.id === campNode.id ? { ...n, row: 0, visited: false } : n)),
+        },
+      },
+      campNode.id
+    );
+    const afterRest = campfireRest(inCamp);
+    expect(afterRest.coins).toBe(inCamp.coins + 40);
+    expect(afterRest.hearts).toBe(1);
+    expect(afterRest.maxHearts).toBe(1);
+
+    // 4. Events that heal or add +Max ♥ convert to coins and NEVER raise maxHearts above 1
+    const afterPond = chooseEventOption(
+      { ...run, phase: 'event' as const, event: { eventId: 'mirror_pond', resolved: false } },
+      'drink'
+    );
+    expect(afterPond.maxHearts).toBe(1);
+    expect(afterPond.hearts).toBe(1);
+    expect(afterPond.coins).toBe(run.coins + 45);
+
+    const afterAlchemist = chooseEventOption(
+      { ...run, phase: 'event' as const, event: { eventId: 'wandering_alchemist', resolved: false } },
+      'heart'
+    );
+    expect(afterAlchemist.maxHearts).toBe(1);
+    expect(afterAlchemist.hearts).toBe(1);
+    expect(afterAlchemist.coins).toBe(run.coins + 50);
+
+    // bounty_camp:arsenal MUST NOT bounce maxHearts up to Math.max(3, 1 - 1) = 3!
+    const afterBounty = chooseEventOption(
+      { ...run, phase: 'event' as const, event: { eventId: 'bounty_camp', resolved: false } },
+      'arsenal'
+    );
+    expect(afterBounty.maxHearts).toBe(1);
+    expect(afterBounty.hearts).toBe(1);
+
+    // 5. Co-Op received heal gift & Endless act transition preserve 1/1 ♥ lock
+    const healGiftRes = applyCoopReceivedHeal(run, 2);
+    expect(healGiftRes.gained).toBe(0);
+    expect(healGiftRes.run.hearts).toBe(1);
+    expect(healGiftRes.run.maxHearts).toBe(1);
+
+    const endlessRun = enterEndlessSpire({ ...run, phase: 'victory' as const });
+    expect(endlessRun.hearts).toBe(1);
+    expect(endlessRun.maxHearts).toBe(1);
+
+    // 6. Save hydration clamps corrupted legacy/stale >1 ♥ Glass Cannon saves back to 1/1 ♥
+    resetSpireStorage();
+    writeSpireRun({ ...run, hearts: 6, maxHearts: 6 });
+    const reloaded = loadSpireRun();
+    expect(reloaded?.maxHearts).toBe(1);
+    expect(reloaded?.hearts).toBe(1);
+    resetSpireStorage();
   });
 });

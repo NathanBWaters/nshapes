@@ -348,7 +348,9 @@ describe('UnlockReveal (Per-Weapon Evolutions, Boss Weapon Slots 4 & 5, and Weap
 
     expect(view.getByTestId('unlock-revealed-evolution')).toBeTruthy();
     expect(view.getByText(evoB.name)).toBeTruthy();
-    expect(view.getByText(`${Math.round(evoB.durationMs / 1000)}s active`)).toBeTruthy();
+    expect(view.getByTestId('unlock-evo-lifecycle')).toBeTruthy();
+    expect(view.getByText('∞ Permanent')).toBeTruthy();
+    expect(view.queryByText(/^\d+s active$/)).toBeNull();
     expect(band.auditionEvolution).toHaveBeenCalledWith(evoB.id);
 
     // 1-tap Equip CTA wires straight into onEquipEvolution(weaponId, evoId)

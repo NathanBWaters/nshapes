@@ -428,9 +428,10 @@ describe('CoopRoom authoritative combat, cross-parry, fairness stall, synergy, G
     expect(snap?.fight?.parryByPlayer?.p_host).toBe('windup');
     expect(snap?.fight?.parryByPlayer?.p_guest).toBe('staggered');
 
-    // Shared party-wide Synergy Graph deltas accumulate across both players (including Guest's parry)
+    // Shared party-wide Synergy Graph deltas accumulate across both players (SYNERGY_DELTA is the
+    // single source of truth for synergy.parries so PARRY_REPORT does NOT double-count it!)
     host.send({ type: 'SYNERGY_DELTA', deltas: { burn: 4, links: 2, holo: 1 } });
-    guest.send({ type: 'SYNERGY_DELTA', deltas: { burn: 3, marks: 5, echoes: 2 } });
+    guest.send({ type: 'SYNERGY_DELTA', deltas: { burn: 3, marks: 5, echoes: 2, parries: 1 } });
     const merged = await host.waitFor(
       m =>
         m.type === 'SYNERGY_SYNC' &&
@@ -668,11 +669,24 @@ describe('CoopRoom reconnect SNAPSHOT resilience & SQLite alarm cleanup', () => 
     guest.send({ type: 'PHASE_READY', ready: true });
     await guest.waitFor(m => m.type === 'PHASE_ADVANCED' && m.fromPhase === 'preview' && m.toPhase === 'fight');
 
-    // Direct fight + timeout defeat
-    host.send({ type: 'START_FIGHT', nodeId: 'r0-c2', foeName: 'Clock Wraith', bossMaxHp: 250 });
+    // Direct fight + validated timeout defeat
+    host.send({
+      type: 'START_FIGHT',
+      nodeId: 'r0-c2',
+      foeName: 'Clock Wraith',
+      bossMaxHp: 250,
+      timerSec: 15,
+    });
     await guest.waitFor(m => m.type === 'FIGHT_STARTED' && m.fight.foeName === 'Clock Wraith');
 
+    // Premature FIGHT_TIMEOUT while server timer still has time left MUST NOT end fight — replies TIME_SYNC!
     host.send({ type: 'FIGHT_TIMEOUT' });
+    const timeSync = await host.waitFor(m => m.type === 'TIME_SYNC' && m.timerRemainingMs > 0);
+    expect(timeSync.type).toBe('TIME_SYNC');
+    expect((await env.COOP_ROOM.getByName(code).getRoomSnapshot())?.phase).toBe('fight');
+
+    // Once remaining timer reaches 0 via TIME_DELTA, server authoritatively ends the fight as timeout defeat
+    host.send({ type: 'TIME_DELTA', deltaSec: -20 });
     const timedOut = await guest.waitFor(
       m =>
         m.type === 'FIGHT_ENDED' &&
@@ -1226,5 +1240,168 @@ describe('CoopRoom reconnect SNAPSHOT resilience & SQLite alarm cleanup', () => 
 
     jared.close();
     ashRejoined.close();
+  });
+
+  it('rejects illegal PHASE_READY transitions (e.g. reward -> fight) with reconciling SNAPSHOT instead of soft-locking fight_json = null', async () => {
+    const { code, host, guest } = await setupActiveFight(200);
+
+    // Finish fight -> room moves to 'reward'
+    host.send({ type: 'DEAL_DAMAGE', amount: 200, combo: 2 });
+    await guest.waitFor(m => m.type === 'FIGHT_ENDED' && m.outcome === 'victory');
+
+    // Stale client stuck on 'preview' sends PHASE_READY with nextPhase: 'fight' while room is in 'reward'!
+    host.send({ type: 'PHASE_READY', ready: true, nextPhase: 'fight' });
+    const reconciled = await host.waitFor(
+      m => m.type === 'SNAPSHOT' && m.snapshot.phase === 'reward' && !m.snapshot.phaseReady.p_host,
+    );
+    expect(reconciled.type).toBe('SNAPSHOT');
+
+    const snap = await env.COOP_ROOM.getByName(code).getRoomSnapshot();
+    expect(snap?.phase).toBe('reward');
+    expect(snap?.fight?.outcome).toBe('victory');
+    expect(snap?.phaseReady.p_host).toBeFalsy();
+
+    // Valid transition reward -> map still works cleanly right after
+    host.send({ type: 'PHASE_READY', ready: true, nextPhase: 'map', act: 1, floor: 2 });
+    guest.send({ type: 'PHASE_READY', ready: true, nextPhase: 'map', act: 1, floor: 2 });
+    const adv = await host.waitFor(
+      m => m.type === 'PHASE_ADVANCED' && m.fromPhase === 'reward' && m.toPhase === 'map',
+    );
+    expect(adv.type).toBe('PHASE_ADVANCED');
+
+    host.close();
+    guest.close();
+  });
+
+  it('forbids inserting new player slots when room.phase !== lobby (even if 2+ players disconnect) while allowing sessionToken reclaim', async () => {
+    const { code } = await createRoomViaHttp();
+    const host = await connectClient(code, 'p_host', 'Host', { fighter: 'Orange Tabby' });
+    const hostInit = await host.nextMessage('SNAPSHOT');
+    const hostToken = hostInit.sessionToken!;
+
+    const guest = await connectClient(code, 'p_guest', 'Guest', { fighter: 'Orange Tabby' });
+    const guestInit = await guest.nextMessage('SNAPSHOT');
+    const guestToken = guestInit.sessionToken!;
+
+    host.send({ type: 'UPDATE_LOBBY', ready: true, seed: 4242, ascension: 0 });
+    guest.send({ type: 'UPDATE_LOBBY', ready: true });
+    await guest.waitFor(m => m.type === 'SNAPSHOT' && m.snapshot.players.every(p => p.ready));
+    host.send({ type: 'START_CLIMB' });
+    await host.waitFor(m => m.type === 'PHASE_ADVANCED' && m.toPhase === 'map');
+
+    // Both players disconnect simultaneously
+    host.close();
+    guest.close();
+    await new Promise(resolve => setTimeout(resolve, 40));
+
+    // A fresh tab without sessionToken and ambiguous default fighter MUST be rejected (never insert 3rd slot!)
+    const intruder = await connectClient(code, 'p_fresh_intruder', 'FreshTab', {
+      fighter: 'Orange Tabby',
+    });
+    const errMsg = await intruder.waitFor(m => m.type === 'ERROR' && m.code === 'INVALID_PHASE');
+    expect(errMsg.type).toBe('ERROR');
+    const snapAfterIntruder = await env.COOP_ROOM.getByName(code).getRoomSnapshot();
+    expect(snapAfterIntruder?.players).toHaveLength(2);
+    intruder.close();
+
+    // Original player reconnecting with persisted sessionToken reclaims exact slot cleanly
+    const hostRejoin = await connectClient(code, 'p_new_tab_id', 'Host', {
+      fighter: 'Orange Tabby',
+      sessionToken: hostToken,
+    });
+    const hostSnap = await hostRejoin.nextMessage('SNAPSHOT');
+    expect(hostSnap.yourPlayerId).toBe('p_host');
+    expect(hostSnap.snapshot.players).toHaveLength(2);
+
+    const guestRejoin = await connectClient(code, 'p_new_tab_id_2', 'Guest', {
+      fighter: 'Orange Tabby',
+      sessionToken: guestToken,
+    });
+    const guestSnap = await guestRejoin.nextMessage('SNAPSHOT');
+    expect(guestSnap.yourPlayerId).toBe('p_guest');
+    expect(guestSnap.snapshot.players).toHaveLength(2);
+
+    hostRejoin.close();
+    guestRejoin.close();
+  });
+
+  it('reconciles racing FIGHT_TIMEOUT after lethal Boss KO, tops up Hourglass timer on duplicate START_FIGHT, avoids double-counting synergy.parries, and skips 1-HP Glass Cannon allies for heal gifts', async () => {
+    const { code } = await createRoomViaHttp();
+    const p1 = await connectClient(code, 'p1', 'Host', { fighter: 'Orange Tabby' });
+    await p1.nextMessage('SNAPSHOT');
+    const p2 = await connectClient(code, 'p2', 'GlassAlly', { fighter: 'Sly Fox' });
+    await p2.nextMessage('SNAPSHOT');
+    const p3 = await connectClient(code, 'p3', 'HurtAlly', { fighter: 'Panda' });
+    await p3.nextMessage('SNAPSHOT');
+
+    p1.send({ type: 'UPDATE_LOBBY', ready: true, seed: 5151, ascension: 0 });
+    p2.send({ type: 'UPDATE_LOBBY', ready: true });
+    p3.send({ type: 'UPDATE_LOBBY', ready: true });
+    await p3.waitFor(m => m.type === 'SNAPSHOT' && m.snapshot.players.every(p => p.ready));
+
+    p1.send({ type: 'START_CLIMB' });
+    await p1.waitFor(m => m.type === 'PHASE_ADVANCED' && m.toPhase === 'map');
+
+    p1.send({ type: 'VOTE_NODE', nodeId: 'r0-c0', nodeKind: 'skirmish' });
+    p2.send({ type: 'VOTE_NODE', nodeId: 'r0-c0', nodeKind: 'skirmish' });
+    p3.send({ type: 'VOTE_NODE', nodeId: 'r0-c0', nodeKind: 'skirmish' });
+    await p1.waitFor(m => m.type === 'NODE_SELECTED' && m.nodeId === 'r0-c0');
+
+    p1.send({ type: 'PHASE_READY', ready: true });
+    p2.send({ type: 'PHASE_READY', ready: true });
+    p3.send({ type: 'PHASE_READY', ready: true });
+    await p1.waitFor(m => m.type === 'PHASE_ADVANCED' && m.toPhase === 'fight');
+
+    // P1 starts fight with base 120s timer; P2 enters with Hourglass +16s (136s) -> shared timer tops up!
+    p1.send({ type: 'START_FIGHT', nodeId: 'r0-c0', foeName: 'Chrono Wolf', bossMaxHp: 300, timerSec: 120 });
+    await p2.waitFor(m => m.type === 'FIGHT_STARTED' && m.fight.timerSec === 120);
+    p2.send({ type: 'START_FIGHT', nodeId: 'r0-c0', foeName: 'Chrono Wolf', bossMaxHp: 300, timerSec: 136 });
+    const toppedUp = await p1.waitFor(m => m.type === 'TIME_SYNC' && m.timerSec === 136);
+    expect(toppedUp.type).toBe('TIME_SYNC');
+    if (toppedUp.type === 'TIME_SYNC') {
+      expect(toppedUp.timerRemainingMs).toBeGreaterThan(130_000);
+    }
+
+    // Bug #7: PARRY_REPORT alone MUST NOT increment synergy.parries; SYNERGY_DELTA is single source!
+    p1.send({ type: 'PARRY_REPORT', kind: 'parry' });
+    await p2.waitFor(m => m.type === 'PARRY_SYNC' && m.fromPlayerId === 'p1' && m.kind === 'parry');
+    const afterParryOnly = await env.COOP_ROOM.getByName(code).getRoomSnapshot();
+    expect(afterParryOnly?.fight?.totalParries).toBe(1);
+    expect(afterParryOnly?.fight?.synergy.parries).toBe(0);
+    p1.send({ type: 'SYNERGY_DELTA', deltas: { parries: 1 } });
+    const synSync = await p2.waitFor(m => m.type === 'SYNERGY_SYNC' && m.synergy.parries === 1);
+    expect(synSync.type).toBe('SYNERGY_SYNC');
+
+    // Bug #14: P2 has Glass Cannon (1/1 ♥), P3 is hurt (3/6 ♥) -> untargeted heal gift skips P2 and heals P3!
+    p2.send({ type: 'PLAYER_HEART_UPDATE', hearts: 1, maxHearts: 1 });
+    p3.send({ type: 'PLAYER_HEART_UPDATE', hearts: 3, maxHearts: 6 });
+    await p1.waitFor(
+      m =>
+        m.type === 'PLAYER_PRESENCE' &&
+        m.players.some(p => p.playerId === 'p2' && p.maxHearts === 1) &&
+        m.players.some(p => p.playerId === 'p3' && p.hearts === 3),
+    );
+    p1.send({ type: 'SEND_GIFT', kind: 'heal' });
+    const healDelivered = await p3.waitFor(
+      m => m.type === 'GIFT_RECEIVED' && m.kind === 'heal' && m.toPlayerId === 'p3',
+    );
+    expect(healDelivered.type).toBe('GIFT_RECEIVED');
+
+    // Bug #5: P1 scores lethal Boss KO -> P2 sends racing FIGHT_TIMEOUT -> server stays victory/reward and reconciles P2!
+    p1.send({ type: 'DEAL_DAMAGE', amount: 300, combo: 3 });
+    await p1.waitFor(m => m.type === 'FIGHT_ENDED' && m.outcome === 'victory');
+    p2.send({ type: 'FIGHT_TIMEOUT' });
+    const reconciledWin = await p2.waitFor(
+      m =>
+        m.type === 'SNAPSHOT' &&
+        m.snapshot.phase === 'reward' &&
+        m.snapshot.fight?.outcome === 'victory',
+    );
+    expect(reconciledWin.type).toBe('SNAPSHOT');
+    expect((await env.COOP_ROOM.getByName(code).getRoomSnapshot())?.phase).toBe('reward');
+
+    p1.close();
+    p2.close();
+    p3.close();
   });
 });

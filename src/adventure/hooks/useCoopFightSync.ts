@@ -124,8 +124,28 @@ export const useCoopFightSync = ({
           }
         }
       }
-      // Shared battle timer: propagate non-TICK timer gains/penalties (e.g. Hourglass/weapons/penalties)
+      // Shared battle timer:
+      //  - Non-TICK actions: propagate explicit timer gains/penalties (weapons/skills/penalties).
+      //  - TICK actions: propagate non-natural deltas (Time-Penalty unparried strikes, Deep Freeze
+      //    pause savings, and clockSlowPct slowdowns) so wall-clock COOP_SYNC_TIME never erases them!
       if (
+        action.type === 'TICK' &&
+        before.status === 'playing' &&
+        !before.devClockFrozen &&
+        before.timeLeft !== null &&
+        next.timeLeft !== null &&
+        before.timeLeft > 0
+      ) {
+        const naturalDropSec = Math.min(before.timeLeft, action.ms / 1000);
+        const actualDropSec = before.timeLeft - next.timeLeft;
+        const nonNaturalDeltaSec = naturalDropSec - actualDropSec;
+        if (Math.abs(nonNaturalDeltaSec) >= 0.005) {
+          pendingTimeDeltaRef.current += nonNaturalDeltaSec;
+          if (Math.abs(pendingTimeDeltaRef.current) >= 0.5) {
+            queuedOutbound = true;
+          }
+        }
+      } else if (
         action.type !== 'TICK' &&
         action.type !== 'COOP_SYNC_TIME' &&
         action.type !== 'COOP_FORCE_DEFEAT' &&
@@ -195,9 +215,9 @@ export const useCoopFightSync = ({
       pendingCoopSynergyRef.current = {};
       coopSession.callbacks.onSynergyDelta(synOut);
     }
-    const timeDeltaOut = pendingTimeDeltaRef.current;
+    const timeDeltaOut = Math.round(pendingTimeDeltaRef.current * 10) / 10;
     if (Math.abs(timeDeltaOut) >= 0.25) {
-      pendingTimeDeltaRef.current = 0;
+      pendingTimeDeltaRef.current -= timeDeltaOut;
       coopSession.callbacks.onTimeDelta?.(timeDeltaOut);
     }
   }, [coopSession, coopOutboundTick]);
@@ -247,7 +267,8 @@ export const useCoopFightSync = ({
         isSet: false,
       });
     }
-    coopSession.callbacks.onCoopFightOutcome?.(isVictory ? 'won' : 'lost', run);
+    const effectiveVictory = isVictory || coopSession.state.sharedOutcome === 'won';
+    coopSession.callbacks.onCoopFightOutcome?.(effectiveVictory ? 'won' : 'lost', run);
   }, [coopSession, ended, isVictory, run]);
 
   // Inbound: consume authoritative event pulses, boss HP, parry state, shared synergy, cage & outcome
@@ -446,8 +467,20 @@ export const useCoopFightSync = ({
 
     if (cs.sharedOutcome === 'lost' && runRef.current.status === 'playing') {
       dispatchRef.current({ type: 'COOP_FORCE_DEFEAT', reason: cs.sharedDefeatReason ?? 'both_caged' });
-    } else if (cs.sharedOutcome === 'won' && runRef.current.status === 'playing') {
-      dispatchRef.current({ type: 'COOP_SYNC_BOSS', foeHp: 0, foeMaxHp: cs.sharedBossMaxHp });
+    } else if (cs.sharedOutcome === 'won') {
+      if (runRef.current.status === 'playing') {
+        dispatchRef.current({ type: 'COOP_SYNC_BOSS', foeHp: 0, foeMaxHp: cs.sharedBossMaxHp });
+      } else if (runRef.current.status === 'lost' && !coopOutcomeReportedRef.current) {
+        // Authoritative victory overrides a simultaneous local timeout/KO race!
+        coopOutcomeReportedRef.current = true;
+        coopSession.callbacks.onCoopFightOutcome?.('won', {
+          ...runRef.current,
+          status: 'won',
+          endReason: 'defeated',
+          foeHp: 0,
+          hearts: Math.max(1, runRef.current.hearts ?? 1),
+        });
+      }
     }
   }, [coopSession, onClearTaunting, pulseAllyReaction, showCoopCallout, conductor, runRef]);
 

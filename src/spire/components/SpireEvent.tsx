@@ -18,8 +18,8 @@ import { SpotlightTarget } from '@/spotlight';
 import { useAutoSpotlight } from '../hooks/useAutoSpotlight';
 import { formatSpireEventDisplay, formatSpireEventOutcomeText } from '../data/displayCopy';
 import { getSpireEvent } from '../data/events';
-import { clashesWithBelt, spireHeldWeapons, spireWeaponSynergyOverlap } from '../engine/bridge';
-import { MAX_SUMMIT_WEAPONS, SKIP_WEAPON_COINS } from '../engine/runState';
+import { clashesWithBelt, isCoopPartySize, spireHeldWeapons, spireWeaponSynergyOverlap } from '../engine/bridge';
+import { hasSpireOneHpLock, MAX_SUMMIT_WEAPONS, SKIP_WEAPON_COINS } from '../engine/runState';
 import type { SpireCoopReadyBarrier, SpireEventState, SpireRun } from '../types';
 import SpireSwapPicker from './SpireSwapPicker';
 import { SpireCrossfadeSwap, SpireStaggerItem, SpireTactilePressable } from './SpireMotion';
@@ -59,6 +59,8 @@ const SpireEvent: React.FC<Props> = ({
     dismissOnUnmount: true,
   });
   const held = spireHeldWeapons(run);
+  const oneHpLocked = hasSpireOneHpLock(run);
+  const isCoopEvent = Boolean(coopReady || isCoopPartySize(run.coopPartySize));
   const beltFull = run.weapons.length >= MAX_SUMMIT_WEAPONS;
   const forgeable = held.filter(w => (run.weaponLevels[w.id] ?? 1) < MAX_WEAPON_LEVEL);
   const availSkills = (eventState.pendingSkillOptions ?? []).filter(id => !run.skillNodes.includes(id));
@@ -89,6 +91,30 @@ const SpireEvent: React.FC<Props> = ({
             <SpotlightTarget id="spire:event-choices" scrollRef={eventScrollRef}>
             <View style={st.optList}>
               {def.options.map((opt, idx) => {
+                const key = `${def.id}:${opt.id}`;
+                let displayLabel = opt.label;
+                let displayDetail = opt.detail;
+                if (isCoopEvent && key === 'sleeping_hoard:wake') {
+                  displayLabel = 'Raid the Hoard!';
+                  displayDetail =
+                    oneHpLocked || run.hearts <= 1
+                      ? 'Dash past the stirring Guardian for +90¢ & a Level 2 weapon draft!'
+                      : 'Take 1 ♥ recoil → Draft a Level 2 weapon & grab +110¢!';
+                } else if (oneHpLocked) {
+                  if (key === 'starfall_shrine:rest') {
+                    displayDetail = 'Glass Cannon (1 ♥ lock): absorb the basin’s glow for +35¢ instead of healing.';
+                  } else if (key === 'mirror_pond:drink') {
+                    displayDetail = 'Glass Cannon (1 ♥ lock): collect +45¢ from the ripples instead of healing.';
+                  } else if (key === 'wandering_alchemist:heart') {
+                    displayDetail = 'Glass Cannon (1 ♥ lock): trade the Crimson Brew back for +50¢ instead of +Max ♥.';
+                  } else if (key === 'bounty_camp:patch') {
+                    displayDetail = 'Glass Cannon (1 ♥ lock): +25¢ & +1 Starting Grace.';
+                  } else if (key === 'prism_obelisk:bask') {
+                    displayDetail = 'Glass Cannon (1 ♥ lock): harvest +45¢ of prism dust instead of +Max ♥.';
+                  } else if (key === 'starlight_forge:rest_cairn') {
+                    displayDetail = 'Glass Cannon (1 ♥ lock): gather +60¢ of starlight coins by the cairn.';
+                  }
+                }
                 const lockedCoins = opt.minCoins !== undefined && run.coins < opt.minCoins;
                 const lockedHearts = opt.minHearts !== undefined && run.hearts < opt.minHearts;
                 const lockedWeapon = !!opt.needsWeapon && forgeable.length === 0;
@@ -124,10 +150,10 @@ const SpireEvent: React.FC<Props> = ({
                       ]}
                     >
                       <View style={st.optHead}>
-                        <Text style={st.optLabel}>{opt.label}</Text>
+                        <Text style={st.optLabel}>{displayLabel}</Text>
                         {lockNote && <Text style={st.lockTag}>{lockNote}</Text>}
                       </View>
-                      <Text style={st.optDetail}>{opt.detail}</Text>
+                      <Text style={st.optDetail}>{displayDetail}</Text>
                     </SpireTactilePressable>
                   </SpireStaggerItem>
                 );

@@ -28,9 +28,10 @@ import { formatParryCounterMeta, formatShapeName } from '@/utils/cardVisuals';
 import { isValidCombination } from '@/utils/gameUtils';
 import type { AdventureSave, FeatureFlag, LevelDef, ParryState, RunState } from './types';
 import { allSets, countDifferentAttributes, isAllUniqueMatch, isRainbowMatch, isSelectable } from './engine/sets';
+import { isInPerfectWindow } from './engine/parry';
 import { mainIndexOf, getLevel, MAIN_LEVELS } from './data/levels';
 import { worldNumber } from './data/biomes';
-import { readyMapKeys } from './data/mapKeys';
+import { isMapKeyClaimed, mapKeyOnLevel, readyMapKeys } from './data/mapKeys';
 import { levelFoe } from './data/foes';
 import { MECHANICS } from './data/mechanics';
 import { ASSIST_RULES, SURGE_RULES } from './data/rules';
@@ -539,7 +540,7 @@ const BASE_SET_DAMAGE = 6;
 const RESCUE_LINES = ['Stuck? Start with this one.', 'These two go together…', 'Here is one. Tap all three!'];
 
 /** The rule, handed over right after the first guided Set */
-const YOUR_TURN_LINE = 'Your turn! Match 3 cards: each feature all same or all different.';
+const YOUR_TURN_LINE = 'Your turn! Match 3 cards: each trait all same or all different.';
 
 /**
  * The ways two features can pass, in the order Battle 1 celebrates them: one
@@ -884,7 +885,7 @@ export const computeLiveGuidance = (
       const earlyAutoGlow = !assistCapped && run.level.biome === 'meadow' && run.level.rules.attributes.length <= 2;
       const openingMessage =
         run.level.id === '1-3'
-          ? 'Hunt Rainbow Matches (all different colors) for huge hits!'
+          ? 'All Unique Match: 3 different shapes AND 3 different colors!'
           : line;
       return {
         glowIds: wantsKind && target && earlyAutoGlow ? [target[0].id] : [],
@@ -972,7 +973,7 @@ export const parryOnboardingCallout = (
       text: full.length <= 64 ? full : short,
     };
   }
-  if (parry.msLeft <= parry.spec.perfectWindowMs && !opts.seenPerfect) {
+  if (isInPerfectWindow(parry) && !opts.seenPerfect) {
     return {
       key: COACH_KEYS.parryFirstPerfect,
       text: 'Gold glow! Match now for PERFECT PARRY (+16 & ×1.35)!',
@@ -1075,7 +1076,7 @@ export const diagnoseResultTip = (
         const evoDef = unlockedEvos.map(getWeaponEvolution).find(Boolean);
         const wName = evoDef ? (getArmoryWeapon(evoDef.weaponId)?.name ?? evoDef.weaponId) : 'a weapon';
         return {
-          text: `No Evolution equipped on your belt! Slot ${wName} in Camp to chase its timed Evolution.`,
+          text: `No Evolution equipped on your belt! Slot ${wName} in Camp to chase its Evolution.`,
           quickAction: {
             label: 'Tune Evolutions',
             kind: 'open_armory',
@@ -1127,8 +1128,11 @@ export const diagnoseResultTip = (
 
     // Priority 4: Unspent Workshop Coins (100% free refund)
     if (save.workshopUnlocked && save.coins >= 60) {
+      const hasEvos = (save.unlockedWeaponEvolutions?.length ?? 0) > 0;
       return {
-        text: `You have ${save.coins.toLocaleString()}¢ ready for Workshop tuning & Evolution Lab upgrades (100% free refund anytime).`,
+        text: hasEvos
+          ? `You have ${save.coins.toLocaleString()}¢ ready for Workshop tuning & Evolution Lab upgrades (100% free refund anytime).`
+          : `You have ${save.coins.toLocaleString()}¢ ready for Workshop upgrades & weapon tuning (100% free refund anytime).`,
         quickAction: {
           label: 'Open Workshop',
           kind: 'open_workshop',
@@ -1218,11 +1222,18 @@ export const companionMapGreeting = (
   const foe = levelFoe(frontier);
   const readyKeys = readyMapKeys(save);
   if (readyKeys.length > 0) {
-    return `${voice.hello} A Golden Key is waiting on the road! Tap it to free a friend!`;
+    return `${voice.hello} You earned a Golden Key! Tap it to free a friend!`;
   }
   if (stars === 0) return `${voice.hello} ${foe.name} is blocking the road. Let’s go save our friends!`;
   if (showSkillNudge) return `${voice.hello} We have Stars to spend. Camp is open!`;
   if (frontier.isBoss) return `${foe.name} is next. The big one. Ready, ${voice.petName}?`;
+  const frontierKey = mapKeyOnLevel(frontier.id);
+  const frontierHasUnclaimedKey = Boolean(frontierKey && !isMapKeyClaimed(save, frontierKey));
+  if (frontier.id === '1-4' || (frontier.introduces === 'charm' && save.armory.length < 4)) {
+    return frontierHasUnclaimedKey
+      ? `${foe.name} is next — watch for Face-Down Cards, and win to claim a Golden Key!`
+      : `${foe.name} is next — watch out for Face-Down Cards!`;
+  }
   if (!save.seenMechanics.includes(frontier.introduces)) {
     return `${foe.name} is next, with something new: ${MECHANICS[frontier.introduces]?.title ?? 'a surprise'}.`;
   }

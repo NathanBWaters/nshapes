@@ -249,7 +249,10 @@ const AdventureMap: React.FC<Props> = ({
   const stars = totalStars(save);
   const fighter = getFighter(save.selectedFighter);
   const campUnlocked = isMapAndCampUnlocked(save);
-  const skillTreeKnown = isMechanicKnown(save, 'skill_tree') || Object.keys(save.skillNodes).length > 0;
+  const skillTreeKnown =
+    isMechanicKnown(save, 'skill_tree') ||
+    (save.stars['1-6'] ?? 0) >= 1 ||
+    Object.keys(save.skillNodes).length > 0;
   const showSkillNudge = skillTreeKnown && hasUnspentStars(save) && Object.keys(save.skillNodes).length === 0;
   const readyKeys = readyMapKeys(save);
   const firstReadyKey = readyKeys[0] ?? null;
@@ -361,14 +364,14 @@ const AdventureMap: React.FC<Props> = ({
         return;
       }
       if (
-        (hasUnspentStars(save) || save.armory.length > 0 || save.workshopUnlocked) &&
+        ((skillTreeKnown && hasUnspentStars(save)) || save.armory.length > 0 || save.workshopUnlocked) &&
         !seenSpotlightIds.includes('adv_camp_nudge')
       ) {
         triggerTour('adv_camp_nudge', { speaker: fighter.name });
       }
     }, 340);
     return () => clearTimeout(t);
-  }, [triggerTour, seenSpotlightIds, spotlightActive, active, appActive, stars, walkingKey, campUnlocked, save, fighter.name]);
+  }, [triggerTour, seenSpotlightIds, spotlightActive, active, appActive, stars, walkingKey, campUnlocked, skillTreeKnown, save, fighter.name]);
 
   return (
     <View style={[s.root, { paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right }]}>

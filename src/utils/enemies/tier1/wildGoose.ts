@@ -15,7 +15,7 @@ export function createWildGoose(): EnemyInstance {
       icon: 'lorc/swan',
       tier: 1,
       description: 'Shuffles card positions every 60s',
-      defeatConditionText: 'Match 2 sets that share a card attribute',
+      defeatConditionText: 'Make 2 matches that share a card trait',
     },
     [
       {

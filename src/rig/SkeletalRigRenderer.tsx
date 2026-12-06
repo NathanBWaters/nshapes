@@ -4447,6 +4447,7 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
 
       const hasOpaqueEyewear =
         eyewearItem?.id === 'cool_shades' ||
+        eyewearItem?.id === 'sunbeam_shades' ||
         eyewearItem?.id === 'starburst_shades' ||
         eyewearItem?.id === 'pixel_shades' ||
         eyewearItem?.id === 'cyber_visor';

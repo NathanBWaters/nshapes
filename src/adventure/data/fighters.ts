@@ -32,7 +32,7 @@ export const FIGHTER_RESCUE_BADGES: Readonly<Partial<Record<CharacterName, strin
   'Bandit Raccoon': 'Contraband Forger',
   'Crafty Platypus': 'Three-Shell Illusionist',
   'Chill Capybara': 'Voltaic Stormcaller',
-  'Sleepy Sloth': 'Coiled Ambush',
+  'Sleepy Sloth': 'Slow Stretch',
   'March Hare': 'Beat Conductor',
 };
 
@@ -100,7 +100,7 @@ export const FIGHTERS: FighterDef[] = [
     shortName: 'Penguin',
     icon: 'delapouite/penguin',
     signature: 'fighter_foresight',
-    blurb: 'Deliberate sniper: wait 5s+ for Patience bonus damage, and freeze the clock with Rainbow matches (all 3 colors) while Patience keeps ticking.',
+    blurb: 'Deliberate sniper: wait 5s+ for Patience bonus damage; Rainbow matches (all 3 colors) slow enemies & freeze timers in timed fights while Patience keeps ticking.',
     passives: ['patience', 'deep_freeze'],
     scalingPassives: ['penguin_glacial_epoch', 'penguin_aurora_refraction', 'penguin_permafrost_canvas'],
   },
@@ -109,7 +109,7 @@ export const FIGHTERS: FighterDef[] = [
     shortName: 'Corgi',
     icon: 'delapouite/sitting-dog',
     signature: 'fighter_growth',
-    blurb: 'Board shaper: matching bonus cards Fetches new ones, and every 5th match refreshes the board with Power cards (+5 bonus damage) and a Shield.',
+    blurb: 'Board shaper: creates glowing Power cards (+5 bonus damage) & shimmering Holo bonus cards on your board — matching bonus cards Fetches new ones, and every 5th match refreshes the board with a Shield!',
     passives: ['zoomies', 'fetch'],
     scalingPassives: ['corgi_royal_kennel', 'corgi_golden_retriever', 'corgi_zoomies_overdrive'],
   },

@@ -50,14 +50,14 @@ export const wholeStatTuningBonus = (tier: number): number => (tier >= 4 ? 2 : t
 
 const STAT_META: Partial<Record<keyof PlayerStats | 'bridgeChance', { label: string; unit: Unit }>> = {
   explosionChance: { label: 'Blast chance', unit: '%' },
-  explosionDamage: { label: 'Damage per blasted card', unit: 'dmg' },
+  explosionDamage: { label: 'Extra blast damage (+2 base)', unit: 'dmg' },
   laserChance: { label: 'Laser chance', unit: '%' },
-  laserDamage: { label: 'Damage per lasered card', unit: 'dmg' },
+  laserDamage: { label: 'Extra laser damage (+4 base)', unit: 'dmg' },
   fireSpreadChance: { label: 'Fire chance', unit: '%' },
-  burnDamage: { label: 'Damage per burned card', unit: 'dmg' },
+  burnDamage: { label: 'Extra burn damage (+2 base)', unit: 'dmg' },
   ricochetChance: { label: 'Ricochet chance', unit: '%' },
   ricochetChainChance: { label: 'Bounce-on chance', unit: '%' },
-  ricochetDamage: { label: 'Damage per ricochet hit', unit: 'dmg' },
+  ricochetDamage: { label: 'Extra ricochet damage (+2 base)', unit: 'dmg' },
   echoChance: { label: 'Echo chance', unit: '%' },
   chainReactionChance: { label: 'Double-echo chance', unit: '%' },
   healingChance: { label: 'Heal chance', unit: '%' },

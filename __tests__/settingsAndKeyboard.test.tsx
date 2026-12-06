@@ -756,16 +756,20 @@ describe('Wave 5 Lane C — Menu Hierarchy, Global Settings & Desktop Keyboard C
         expect(onCloseRescue).toHaveBeenCalledWith(false);
         rescueView.unmount();
 
-        // 3. DefeatOverlay: R retries (honoring customized retry key!), Escape maps back
+        // 3. DefeatOverlay: R retries (honoring customized retry key!), Escape maps back once Map is unlocked
         const lvl = getLevel('1-2');
         const save = createNewSave();
+        const postMapSave = {
+          ...save,
+          stars: { ...save.stars, '1-1': 1, '1-2': 1, '1-3': 1 },
+        };
         const lostRun = {
-          ...createRun(lvl, save, { seed: 7 }),
+          ...createRun(lvl, postMapSave, { seed: 7 }),
           status: 'lost' as const,
           endReason: 'hearts' as const,
           hearts: 0,
         };
-        const res = applyLevelResult(save, lvl, 0, 0, lostRun);
+        const res = applyLevelResult(postMapSave, lvl, 0, 0, lostRun);
         const onRetry = jest.fn();
         const onMap = jest.fn();
         KeybindingsStorage.bindAction('retry', 'x');
@@ -789,6 +793,31 @@ describe('Wave 5 Lane C — Menu Hierarchy, Global Settings & Desktop Keyboard C
         expect(onRetry).toHaveBeenCalledTimes(1);
         expect(onMap).toHaveBeenCalledTimes(1);
         defeatView.unmount();
+
+        // Pre-Map defeat overlay must suppress Escape -> Map while still allowing custom retry key
+        const preMapRes = applyLevelResult(save, lvl, 0, 0, lostRun);
+        const preMapOnRetry = jest.fn();
+        const preMapOnMap = jest.fn();
+        const preMapDefeatView = render(
+          wrap(
+            <DefeatOverlay
+              level={lvl}
+              run={lostRun}
+              result={preMapRes}
+              onRetry={preMapOnRetry}
+              onFullBreakdown={() => {}}
+              onCamp={() => {}}
+              onMap={preMapOnMap}
+            />
+          )
+        );
+        act(() => {
+          win.dispatchKey('x');
+          win.dispatchKey('Escape');
+        });
+        expect(preMapOnRetry).toHaveBeenCalledTimes(1);
+        expect(preMapOnMap).toHaveBeenCalledTimes(0);
+        preMapDefeatView.unmount();
         KeybindingsStorage.reset();
 
         // 4. StoryEndingModal: Escape pauses, Enter resumes, Enter advances all 3 beats to onDone

@@ -150,7 +150,7 @@ export const SYNERGY_ATTR_META: Readonly<Record<SynergyAttrId, SynergyAttrDef>> 
     icon: 'delapouite/sparkles',
     color: '#7C3AED',
     paleBg: '#F3E8FF',
-    description: 'Holographic cards (+4 base & ×1.2) that supercharge every Set.',
+    description: 'Holographic cards (+4 base & ×1.2) that supercharge every Match.',
     antiDescription: 'Shatter or drain Holo cards into permanent scaling, coins, or max hearts.',
   },
   echoes: {
@@ -161,8 +161,8 @@ export const SYNERGY_ATTR_META: Readonly<Record<SynergyAttrId, SynergyAttrDef>> 
     icon: 'lorc/echo-ripples',
     color: '#2563EB',
     paleBg: '#DBEAFE',
-    description: 'Every auto-matched Echo Set (including Axolotl’s Big Scoop — firing all on-match rules) & doubled weapon triggers.',
-    antiDescription: 'Suppress or bank Echoes into one colossal multiplied manual Set.',
+    description: 'Every auto-matched Echo Match (including Axolotl’s Big Scoop — firing all on-match rules) & doubled weapon triggers.',
+    antiDescription: 'Suppress or bank Echoes into one colossal multiplied manual Match.',
   },
   parries: {
     id: 'parries',
@@ -183,7 +183,7 @@ export const SYNERGY_ATTR_META: Readonly<Record<SynergyAttrId, SynergyAttrDef>> 
     icon: 'lorc/power-lightning',
     color: '#1D4ED8',
     paleBg: '#DBEAFE',
-    description: 'Fast Sets, clean streaks, and universal Speed Combo steps.',
+    description: 'Fast Matches, clean streaks, and universal Speed Combo steps.',
     antiDescription: 'Reset your Combo/streak or play slowly (Patience) to cash in huge bursts.',
   },
   time: {
@@ -284,8 +284,8 @@ export const SYNERGY_ATTR_META: Readonly<Record<SynergyAttrId, SynergyAttrDef>> 
     icon: 'lorc/rainbow-star',
     color: '#9333EA',
     paleBg: '#F3E8FF',
-    description: 'Rainbow Sets where every active card feature differs.',
-    antiDescription: 'Pure / 1-Diff Sets (only 1 feature differs) — the exact opposite of Rainbows.',
+    description: 'Rainbow Matches (all 3 different colors).',
+    antiDescription: 'Pure / 1-Diff Matches (only 1 trait differs) — the exact opposite of Rainbows.',
   },
   color_orange: {
     id: 'color_orange',
@@ -295,7 +295,7 @@ export const SYNERGY_ATTR_META: Readonly<Record<SynergyAttrId, SynergyAttrDef>> 
     icon: 'lorc/sun',
     color: '#DF5A00',
     paleBg: '#FFEDD5',
-    description: 'All-Orange Sets and Orange card board-sculpting.',
+    description: 'All-Orange Matches and Orange card board-sculpting.',
     antiDescription: 'Banish Orange from refills or penalize Orange for huge non-Orange payoffs.',
   },
   color_blue: {
@@ -306,7 +306,7 @@ export const SYNERGY_ATTR_META: Readonly<Record<SynergyAttrId, SynergyAttrDef>> 
     icon: 'sbed/water-drop',
     color: '#007ED9',
     paleBg: '#E0F2FE',
-    description: 'All-Blue Sets and Blue card board-sculpting.',
+    description: 'All-Blue Matches and Blue card board-sculpting.',
     antiDescription: 'Banish Blue from refills or drain Blue cards to overheat the board.',
   },
   color_pink: {
@@ -317,7 +317,7 @@ export const SYNERGY_ATTR_META: Readonly<Record<SynergyAttrId, SynergyAttrDef>> 
     icon: 'lorc/crystal-shine',
     color: '#940E65',
     paleBg: '#FCE7F3',
-    description: 'All-Pink Sets and Pink card board-sculpting.',
+    description: 'All-Pink Matches and Pink card board-sculpting.',
     antiDescription: 'Banish Pink from refills or shatter Pink cards for raw damage/coins.',
   },
   shape_circle: {
@@ -328,7 +328,7 @@ export const SYNERGY_ATTR_META: Readonly<Record<SynergyAttrId, SynergyAttrDef>> 
     icon: 'delapouite/plain-circle',
     color: '#0D9488',
     paleBg: '#CCFBF1',
-    description: 'All-Circle Sets and Circle card board-sculpting.',
+    description: 'All-Circle Matches and Circle card board-sculpting.',
     antiDescription: 'Banish Circles from refills or shatter Circles for blasts and wipes.',
   },
   shape_triangle: {
@@ -339,7 +339,7 @@ export const SYNERGY_ATTR_META: Readonly<Record<SynergyAttrId, SynergyAttrDef>> 
     icon: 'delapouite/triangle-target',
     color: '#4F46E5',
     paleBg: '#E0E7FF',
-    description: 'All-Triangle Sets and Triangle card board-sculpting.',
+    description: 'All-Triangle Matches and Triangle card board-sculpting.',
     antiDescription: 'Banish Triangles from refills or sacrifice Triangles for defense/utility.',
   },
   shape_bolt: {
@@ -350,7 +350,7 @@ export const SYNERGY_ATTR_META: Readonly<Record<SynergyAttrId, SynergyAttrDef>> 
     icon: 'sbed/electric',
     color: '#B45309',
     paleBg: '#FEF3C7',
-    description: 'All-Bolt Sets and Bolt card board-sculpting.',
+    description: 'All-Bolt Matches and Bolt card board-sculpting.',
     antiDescription: 'Ground/banish Bolts from refills or discharge all Bolts into one shockwave.',
   },
   number_diff: {
@@ -361,7 +361,7 @@ export const SYNERGY_ATTR_META: Readonly<Record<SynergyAttrId, SynergyAttrDef>> 
     icon: 'delapouite/dice-six-faces-three',
     color: '#0891B2',
     paleBg: '#CFFAFE',
-    description: 'All-different number Sets (1-2-3) and balanced-number refills.',
+    description: 'All-different number Matches (1-2-3) and balanced-number refills.',
     antiDescription: 'Collapse board numbers into identical counts or penalize 1-2-3 to fuel Same-Number.',
   },
   number_same: {
@@ -372,7 +372,7 @@ export const SYNERGY_ATTR_META: Readonly<Record<SynergyAttrId, SynergyAttrDef>> 
     icon: 'lorc/cubes',
     color: '#4338CA',
     paleBg: '#E0E7FF',
-    description: 'Same-number Sets (all 1s, all 2s, or all 3s) and count-locking refills.',
+    description: 'Same-number Matches (all 1s, all 2s, or all 3s) and count-locking refills.',
     antiDescription: 'Forbid Same-Number refills or break same-number streaks to charge 1-2-3 bursts.',
   },
   shading: {

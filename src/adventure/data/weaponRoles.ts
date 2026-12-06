@@ -7,13 +7,13 @@ export type WeaponRole = 'damage' | 'gambles' | 'board' | 'survival' | 'insight'
 
 export const WEAPON_ROLES: { id: WeaponRole; label: string; blurb: string }[] = [
   { id: 'damage', label: 'Damage', blurb: 'Blasts, fire, lasers and big hits.' },
-  { id: 'tricks', label: 'Tricks', blurb: 'Something to hunt for or keep up, every Set.' },
+  { id: 'tricks', label: 'Tricks', blurb: 'Something to hunt for or keep up, every Match.' },
   { id: 'gambles', label: 'Board gambles', blurb: 'They make your board harder. Pull it off and they pay the most.' },
   { id: 'board', label: 'Board', blurb: 'Bigger, stranger, stronger boards.' },
   { id: 'survival', label: 'Hearts & graces', blurb: 'Stay alive with shields, hearts, graces, and defensive retaliation.' },
   { id: 'insight', label: 'Hints & coins', blurb: 'See more, earn more.' },
   { id: 'tempo', label: 'Time & evolutions', blurb: 'More clock, faster evolutions, longer surges.' },
-  { id: 'chains', label: 'Echoes & links', blurb: 'Free Sets and cards that fall together.' },
+  { id: 'chains', label: 'Echoes & links', blurb: 'Free Matches and cards that fall together.' },
 ];
 
 const BY_ROLE: Record<WeaponRole, string[]> = {

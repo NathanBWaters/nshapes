@@ -236,13 +236,14 @@ export const EYEWEAR: readonly CosmeticItemDef[] = [
       ]);
     },
     animatedMode: 'lens_glint',
-    animatedAnchor: (sockets) => ({ x: sockets.eyes.x, y: r2(sockets.eyes.y + 1.1) }),
+    animatedAnchor: (sockets) => ({ x: sockets.eyes.x, y: r2(sockets.eyes.y - 1.65 + 1.1) }),
     renderAnimated: (sockets, colors) => {
-      const fit = computeEyewearFit(sockets.eyes, {
-        lensWidth: 12.8,
-        lensHeight: 9.0,
-        bridgeOffsetRatio: -0.24,
-        templeOffsetRatio: -0.22,
+      const raisedEyes = { ...sockets.eyes, y: sockets.eyes.y - 1.65 };
+      const fit = computeEyewearFit(raisedEyes, {
+        lensWidth: 12.6,
+        lensHeight: 7.8,
+        bridgeOffsetRatio: -0.22,
+        templeOffsetRatio: -0.2,
       });
       return buildLensGlintLayer(fit, colors.accent);
     },
@@ -929,9 +930,10 @@ export const EYEWEAR: readonly CosmeticItemDef[] = [
       ]);
     },
     animatedMode: 'lens_glint',
-    animatedAnchor: (sockets) => ({ x: sockets.eyes.x, y: r2(sockets.eyes.y + 0.8) }),
+    animatedAnchor: (sockets) => ({ x: sockets.eyes.x, y: r2(sockets.eyes.y - 1.3 + 0.8) }),
     renderAnimated: (sockets, colors) => {
-      const fit = computeEyewearFit(sockets.eyes, {
+      const raisedEyes = { ...sockets.eyes, y: sockets.eyes.y - 1.3 };
+      const fit = computeEyewearFit(raisedEyes, {
         lensWidth: 12.8,
         lensHeight: 8.6,
         bridgeOffsetRatio: -0.18,

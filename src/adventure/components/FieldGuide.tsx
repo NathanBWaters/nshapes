@@ -33,7 +33,7 @@ import { WEAPON_EVOLUTIONS, evolutionsForWeapon } from '../data/evolutions';
 import { CAMPAIGN_FEATURES } from '../data/features';
 import { unlockHint, unlockSource } from '../data/rewards';
 import { buildAdaptiveEvolutionMechanic, evolutionsMechanicId } from '../lessons';
-import { equippedEvolutionOf, isMechanicKnown } from '../progress';
+import { equippedEvolutionOf, isBiomeOpen, isMechanicKnown } from '../progress';
 import { buildWeaponEvolutionVM, type WeaponEvolutionVM } from '../ui/evolutionViewModel';
 import CritterGallery, { collectGalleryFoes } from './CritterGallery';
 import LockedEvolutionCard from './LockedEvolutionCard';
@@ -351,13 +351,34 @@ const FieldGuide: React.FC<Props> = ({ save, onClose, onReplayWalkthrough, onJum
               <Icon name="lorc/crossed-swords" size={20} color={TONE.combo} />
               <Text style={st.howTitle}>Combat &amp; Belt Rules</Text>
             </View>
-            <Text style={st.howBody}>
-              • Belt Synergies &amp; Clashes: weapons sharing Synergy tags (Burn, Blast, Holo, Echoes, Marks, etc.) boost each other’s base damage. Some foes resist a tag (marked on your belt as a Clash) — swap in unresisted weapons for full power.{'\n'}
-              • Understudy order: place Understudy directly to the right of the weapon you want it to copy (it does nothing in Slot 1).{'\n'}
-              • Tactical Sacrifice (2-6+): spend 1 Heart to redraw 3 cards and blast the foe for 18 shockwave damage (needs 2+ Hearts).{'\n'}
-              • Retreat &amp; Coins: retreating after 5+ Sets lets you keep 50% of the coins you earned in that fight.{'\n'}
-              • Friendly Tailwind &amp; Starfall Cauldron: after 2+ losses on a level, toggle Friendly Tailwind for +1 ♥, +20% clock/matches, and 25% slower Parries (1★ cap). In World 2+, wager coins in the Starfall Cauldron for tougher foes and up to 2× battle coins.
-            </Text>
+            {(() => {
+              const woodsOpen = isBiomeOpen(save, 'woods') || (save.stars['1-10'] ?? 0) >= 1;
+              const parryKnown = isMechanicKnown(save, 'set_parry') || (save.stars['1-6'] ?? 0) >= 1;
+              const sacrificeUnlocked = (save.stars['2-5'] ?? 0) >= 1 || (save.stars['2-6'] ?? 0) >= 1;
+              const hasUnderstudy = save.armory.includes('understudy');
+              const tips: string[] = [
+                woodsOpen
+                  ? '• Belt Synergies & Clashes: weapons sharing Synergy tags (Burn, Blast, Holo, Echoes, Marks, etc.) boost each other’s base damage. Some foes resist a tag (marked on your belt as a Clash) — swap in unresisted weapons for full power.'
+                  : '• Belt Synergies: weapons sharing Synergy tags (like Blasts or Marks) boost each other’s power when carried together on your belt.',
+              ];
+              if (hasUnderstudy) {
+                tips.push('• Understudy order: place Understudy directly to the right of the weapon you want it to copy (it does nothing in Slot 1).');
+              }
+              if (sacrificeUnlocked) {
+                tips.push('• Swap 1♥ (2-6+): spend 1 Heart to redraw 3 clogged cards and blast the foe for 18 shockwave damage (needs 2+ Hearts).');
+              }
+              if (save.coinsUnlocked) {
+                tips.push('• Retreat & Coins: retreating after 5+ Matches lets you keep 50% of the coins you earned in that fight.');
+              }
+              tips.push(
+                woodsOpen
+                  ? '• Friendly Tailwind & Starfall Cauldron: after 2+ losses on a level, toggle Friendly Tailwind for +2 ♥, +20% clock/matches, and 25% slower Parries (1★ cap). In World 2+, wager coins in the Starfall Cauldron for tougher foes and up to 2× battle coins.'
+                  : parryKnown
+                    ? '• Friendly Tailwind: after 2+ losses on a level, toggle Friendly Tailwind for +2 ♥, +20% extra matches, and slower enemy attacks (1★ cap).'
+                    : '• Friendly Tailwind: after 2+ losses on a level, toggle Friendly Tailwind for +2 ♥ and +20% extra matches (1★ cap).'
+              );
+              return <Text style={st.howBody}>{tips.join('\n')}</Text>;
+            })()}
           </View>
         </ScrollView>
       )}
@@ -370,7 +391,7 @@ const FieldGuide: React.FC<Props> = ({ save, onClose, onReplayWalkthrough, onJum
               <Text style={st.howTitle}>Passives &amp; Skill Trees</Text>
             </View>
             <Text style={st.howBody}>
-              Every fighter plays by two passives that are always on. Their skill tree grows out from both passives.{'\n'}
+              Every fighter has built-in main power(s) that are always on. Their skill tree grows out from those main power(s).{'\n'}
               Each fighter gets their own pool of all your earned stars (spending never takes stars from other fighters or re-locks a world), up to a 65% Skill Limit per tree. Some Big Upgrades come in mutually exclusive pairs — choose one per pair.{'\n'}
               A node opens once something it links to is owned, and every star refunds 100% free anytime.
             </Text>

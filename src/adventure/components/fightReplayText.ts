@@ -37,7 +37,7 @@ const LABEL: Partial<Record<RunEventType, (l: FightLogLine) => string | null>> =
   hint: l => `+${plural(l.amount, 'hint')}`,
   time_gain: l => `+${l.amount}s on the clock`,
   time_up: () => 'Time ran out',
-  moves_out: () => 'Out of moves',
+  moves_out: () => 'Out of matches',
   combo: l => `Combo ×${l.amount}`,
   hot_streak: () => 'Hot Streak ready (+10 & ×1.35)',
   hot_streak_hit: l => `Hot Streak ×${l.amount}`,
@@ -123,8 +123,19 @@ const LABEL: Partial<Record<RunEventType, (l: FightLogLine) => string | null>> =
   storm_satisfied: () => 'Storm survival satisfied (Safe!)',
   storm_end: l => (l.text ? l.text : 'Voltaic Storm ended'),
   storm_backlash: () => 'Lightning Backlash (−1 heart)',
-  viper_strike: l => (l.text ? `Coiled Ambush: ${l.text}` : `Fang Strike #${l.amount ?? 1}`),
-  viper_overextend: () => 'Viper Overextended (−1 heart)',
+  viper_strike: l => {
+    const raw = l.text ?? '';
+    if (!raw || /fang|deathstrike/i.test(raw)) {
+      const step = l.amount ?? 1;
+      if (step === 1) return 'Slow Stretch: Wake-Up Match #1 (3s chain)';
+      if (step === 2) return 'Slow Stretch: Double Stretch (#2)';
+      if (step === 3) return 'Slow Stretch: Big Swipe (#3 · ×2)';
+      if (step >= 4) return `Slow Stretch: Super Swipe (#${step})`;
+      return `Slow Stretch: Chain Match #${step}`;
+    }
+    return `Slow Stretch: ${raw}`;
+  },
+  viper_overextend: () => 'Slow Stretch: Missed 2nd match (−1 heart)',
   beat_hit: l => (l.text ? `On-Beat (${l.text})` : `On-Beat Harmony ${l.amount ?? 1}`),
   beat_miss: l => (l.text ? `Off-Beat (${l.text})` : 'Off-Beat (Harmony reset)'),
 };

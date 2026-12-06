@@ -35,6 +35,7 @@ import {
   charmSlots,
   equippedCharms,
   equippedEvolutionOf,
+  isMapAndCampUnlocked,
   weaponBuilds,
   type Unlock,
 } from '../progress';
@@ -43,6 +44,7 @@ import { getPassive } from '../data/passives';
 import { getArmoryWeapon } from '../data/armory';
 import { getWeaponBounties } from '../data/bounties';
 import { evolutionConditionShort, evolutionConditionText, getWeaponEvolution } from '../data/evolutions';
+import { resolveEvolutionLifecycle } from '../ui/evolutionViewModel';
 import { CAMPAIGN_FEATURES } from '../data/features';
 import { LEVELS, getLevel } from '../data/levels';
 import { levelFoe } from '../data/foes';
@@ -295,6 +297,7 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
   const insets = useContext(SafeAreaInsetsContext) ?? NO_INSETS;
   const { width: winW, height: winH } = useWindowDimensions();
   const isShortLandscape = winW > winH && winH < 520;
+  const isCompactPortrait = !isShortLandscape && winH > 0 && winH < 720;
   const reduced = useReducedMotion();
   const colorblind = useColorblind();
   const [i, setI] = useState(0);
@@ -404,7 +407,31 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
   const feature = u && u.kind === 'feature' ? CAMPAIGN_FEATURES[u.feature] : null;
   const path = u && u.kind === 'path' ? getLevel(u.levelId) : null;
   const last = i + 1 >= steps.length;
+  const mapAndCampOpen = isMapAndCampUnlocked(save);
+  const isFirstBattleReveal = unlocks.some(u => u.kind === 'weapon' && u.firstWeapon);
+  const showClaimAll = steps.length > 1 && !exiting && !isFirstBattleReveal;
   const openFeature = feature?.open && last && onOpenFeature ? feature.open : null;
+  const featureCtaLabel =
+    feature?.id === 'workshop' ? 'Explore the Map' : openFeature?.label;
+  const mysteryTease =
+    u?.kind === 'weapon' && !mapAndCampOpen
+      ? 'A new weapon for your belt!'
+      : display?.tease;
+  const evoLifecycle = evo ? resolveEvolutionLifecycle(evo) : null;
+  const evoLifecycleLabel =
+    evoLifecycle === 'permanent'
+      ? '∞ Permanent'
+      : evoLifecycle === 'one_shot'
+        ? 'One-Shot'
+        : evo
+          ? `${Math.round(evo.durationMs / 1000)}s active`
+          : '';
+  const evoLifecycleIcon =
+    evoLifecycle === 'permanent'
+      ? 'lorc/crystal-shine'
+      : evoLifecycle === 'one_shot'
+        ? 'lorc/power-lightning'
+        : 'lorc/stopwatch';
   const trial = fighter && !save.seenMechanics.includes(fighter.signature)
     ? LEVELS.find(l => l.branchOf && l.introduces === fighter.signature) ?? null
     : null;
@@ -654,7 +681,7 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
         ]}
       >
         <Animated.View style={[StyleSheet.absoluteFill, st.backdrop, backdropStyle]} pointerEvents="none" />
-        {steps.length > 1 && !exiting && (
+        {showClaimAll && (
           <View style={[st.topActions, { top: Math.max(insets.top, 8) + 6, right: Math.max(insets.right, 14) }]}>
             <TouchableOpacity
               testID="unlock-claim-all"
@@ -670,14 +697,20 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
         )}
         <ScrollView
           style={st.scrollView}
-          contentContainerStyle={[st.scroll, isShortLandscape && st.scrollCompact]}
+          contentContainerStyle={[
+            st.scroll,
+            isCompactPortrait && st.scrollCompactPortrait,
+            isCompactPortrait && !showClaimAll && st.scrollCompactPortraitNoTopBtn,
+            isShortLandscape && st.scrollCompact,
+          ]}
+          showsVerticalScrollIndicator
           bounces={false}
           keyboardShouldPersistTaps="handled"
         >
           <Animated.View style={leaveStyle}>
           <Rise key={`heads-${i}`} delay={i === 0 ? OPEN_TEXT_MS : 0} reduced={reduced} style={st.heads}>
             <Text style={st.eyebrow}>{sourceLabel}{steps.length > 1 ? `  ·  ${i + 1} of ${steps.length}` : ''}</Text>
-            <Text style={[st.headline, isShortLandscape && st.headlineCompact]}>{stepHeadline}</Text>
+            <Text style={[st.headline, isCompactPortrait && st.headlineCompactPortrait, isShortLandscape && st.headlineCompact]}>{stepHeadline}</Text>
           </Rise>
           </Animated.View>
 
@@ -757,57 +790,62 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
             </Animated.View>
           ) : (
           <>
-          <Animated.View style={[st.heroWrap, isShortLandscape && st.heroWrapCompact, openStyle]}>
+          <Animated.View style={[st.heroWrap, isCompactPortrait && st.heroWrapCompactPortrait, isShortLandscape && st.heroWrapCompact, openStyle]}>
             <Rays color={accent} still={reduced} />
-            <Animated.View pointerEvents="none" style={[st.revealRing, { borderColor: accent }, ringStyle]} />
-            <Pressable
-              disabled={revealed}
-              onPress={reveal}
-              accessibilityRole="button"
-              accessibilityLabel="Reveal reward"
-            >
-            <Animated.View style={[st.hero, isShortLandscape && st.heroCompact, { borderColor: accent, backgroundColor: revealed ? COLORS.canvasWhite : '#151413' }, heroStyle]}>
-              {revealed && fighter ? (
-                <FighterAvatar
-                  testID="unlock-revealed-fighter"
-                  character={fighter.name}
-                  size={isShortLandscape ? 72 : 116}
-                  mood="victory"
-                  reaction={acting ? { type: 'ecstatic', id: i + 1 } : null}
-                  interactive
-                />
-              ) : revealed && w ? (
-                <WeaponAvatar
-                  testID="unlock-revealed-weapon"
-                  weapon={w}
-                  size={isShortLandscape ? 66 : 108}
-                  interactive
-                />
-              ) : revealed && evo && evoWeapon ? (
-                <View style={st.evoHeroWrap} testID="unlock-revealed-evolution">
-                  <WeaponAvatar weapon={evoWeapon} size={isShortLandscape ? 58 : 86} interactive />
-                  <View style={[st.evoMedallion, { borderColor: accent }]}>
-                    <Icon name={evo.icon} size={isShortLandscape ? 18 : 24} color={COLORS.actionYellow} />
+            <Animated.View pointerEvents="none" style={[st.revealRing, isCompactPortrait && st.revealRingCompactPortrait, { borderColor: accent }, ringStyle]} />
+            {revealed ? (
+              <Animated.View style={[st.hero, isCompactPortrait && st.heroCompactPortrait, isShortLandscape && st.heroCompact, { borderColor: accent, backgroundColor: COLORS.canvasWhite }, heroStyle]}>
+                {fighter ? (
+                  <FighterAvatar
+                    testID="unlock-revealed-fighter"
+                    character={fighter.name}
+                    size={isShortLandscape ? 72 : isCompactPortrait ? 92 : 116}
+                    mood="victory"
+                    reaction={acting ? { type: 'ecstatic', id: i + 1 } : null}
+                    interactive
+                  />
+                ) : w ? (
+                  <WeaponAvatar
+                    testID="unlock-revealed-weapon"
+                    weapon={w}
+                    size={isShortLandscape ? 66 : isCompactPortrait ? 84 : 108}
+                    interactive
+                  />
+                ) : evo && evoWeapon ? (
+                  <View style={st.evoHeroWrap} testID="unlock-revealed-evolution">
+                    <WeaponAvatar weapon={evoWeapon} size={isShortLandscape ? 58 : isCompactPortrait ? 72 : 86} interactive />
+                    <View style={[st.evoMedallion, { borderColor: accent }]}>
+                      <Icon name={evo.icon} size={isShortLandscape ? 18 : 24} color={COLORS.actionYellow} />
+                    </View>
                   </View>
-                </View>
-              ) : revealed && path ? (
-                <EnemyAvatar testID="unlock-revealed-path" enemy={levelFoe(path)} size={isShortLandscape ? 66 : 108} mood="idle" reaction={acting ? { type: 'entrance', id: i + 1 } : null} interactive />
-              ) : (
-                <Icon name={icon} size={isShortLandscape ? 56 : 92} color={revealed ? INK : '#050505'} />
-              )}
-              {!revealed && <Text style={st.heroQ}>?</Text>}
-            </Animated.View>
-            </Pressable>
+                ) : path ? (
+                  <EnemyAvatar testID="unlock-revealed-path" enemy={levelFoe(path)} size={isShortLandscape ? 66 : isCompactPortrait ? 84 : 108} mood="idle" reaction={acting ? { type: 'entrance', id: i + 1 } : null} interactive />
+                ) : (
+                  <Icon name={icon} size={isShortLandscape ? 56 : isCompactPortrait ? 72 : 92} color={INK} />
+                )}
+              </Animated.View>
+            ) : (
+              <Pressable
+                onPress={reveal}
+                accessibilityRole="button"
+                accessibilityLabel="Reveal reward"
+              >
+                <Animated.View style={[st.hero, isCompactPortrait && st.heroCompactPortrait, isShortLandscape && st.heroCompact, { borderColor: accent, backgroundColor: '#151413' }, heroStyle]}>
+                  <Icon name={icon} size={isShortLandscape ? 56 : isCompactPortrait ? 72 : 92} color="#050505" />
+                  <Text style={st.heroQ}>?</Text>
+                </Animated.View>
+              </Pressable>
+            )}
           </Animated.View>
 
           {!revealed ? (
             <Rise key={`tease-${i}`} delay={i === 0 ? OPEN_HERO_MS + MS.feedback : MS.feedback} reduced={reduced}>
-              <Text style={st.tease}>{display?.tease}</Text>
+              <Text style={st.tease}>{mysteryTease}</Text>
             </Rise>
           ) : (
-            <Animated.View key={`detail-${i}`} style={[{ alignSelf: 'stretch', gap: 12, alignItems: 'center' }, leaveStyle]}>
+            <Animated.View key={`detail-${i}`} style={[{ alignSelf: 'stretch', gap: isCompactPortrait ? 8 : 12, alignItems: 'center' }, leaveStyle]}>
               <Rise delay={detailAt(0, i > 0) - SWAP_MS} reduced={reduced} style={{ alignItems: 'center', gap: 4 }}>
-                <Text style={st.name}>{display?.name}</Text>
+                <Text style={[st.name, isCompactPortrait && st.nameCompactPortrait]}>{display?.name}</Text>
                 {display?.badge && <Text style={[st.rarity, { color: accent }]}>{display.badge}</Text>}
               </Rise>
 
@@ -959,9 +997,9 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
                         <Icon name="lorc/archery-target" size={12} color="#5EEAD4" />
                         <Text style={st.evoPillText} numberOfLines={1}>{evolutionConditionShort(evo, colorblind)}</Text>
                       </View>
-                      <View style={st.evoPillGold}>
-                        <Icon name="lorc/stopwatch" size={12} color={GOLD} />
-                        <Text style={st.evoPillGoldText}>{Math.round(evo.durationMs / 1000)}s active</Text>
+                      <View style={st.evoPillGold} testID="unlock-evo-lifecycle">
+                        <Icon name={evoLifecycleIcon} size={12} color={GOLD} />
+                        <Text style={st.evoPillGoldText}>{evoLifecycleLabel}</Text>
                       </View>
                     </View>
                     <Text style={[st.rowBody, { color: '#5EEAD4' }]}>
@@ -1036,7 +1074,7 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
                 <Text style={st.ctaText}>Equip on belt</Text>
               </TouchableOpacity>
               <TouchableOpacity onPress={advance} style={st.secondary}>
-                <Text style={st.secondaryText}>Leave it in the Armory</Text>
+                <Text style={st.secondaryText}>{mapAndCampOpen ? 'Leave it in the Armory' : 'Save for later'}</Text>
               </TouchableOpacity>
             </>
           )
@@ -1126,7 +1164,7 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
                 style={st.cta}
                 activeOpacity={0.85}
               >
-                <Text style={st.ctaText}>{openFeature.label}</Text>
+                <Text style={st.ctaText}>{featureCtaLabel}</Text>
               </TouchableOpacity>
               <TouchableOpacity testID="unlock-later" onPress={advance} style={st.secondary}>
                 <Text style={st.secondaryText}>Stay on results</Text>
@@ -1184,21 +1222,27 @@ const st = StyleSheet.create({
     justifyContent: 'center',
   },
   claimAllText: { color: GOLD, fontWeight: '800', fontSize: 13, letterSpacing: 0.4 },
-  scroll: { flexGrow: 1, alignItems: 'center', justifyContent: 'flex-start', padding: 20, paddingTop: 54, paddingBottom: 12, gap: 12, maxWidth: 460, width: '100%', alignSelf: 'center' },
-  scrollCompact: { paddingTop: 10, paddingBottom: 8, paddingHorizontal: 16, gap: 6, maxWidth: 640 },
+  scroll: { flexGrow: 1, alignItems: 'center', justifyContent: 'flex-start', padding: 20, paddingTop: 54, paddingBottom: 24, gap: 12, maxWidth: 460, width: '100%', alignSelf: 'center' },
+  scrollCompactPortrait: { padding: 16, paddingTop: 46, paddingBottom: 24, gap: 8 },
+  scrollCompactPortraitNoTopBtn: { paddingTop: 22 },
+  scrollCompact: { paddingTop: 10, paddingBottom: 16, paddingHorizontal: 16, gap: 6, maxWidth: 640 },
   footer: { alignSelf: 'center', width: '100%', maxWidth: 460, minHeight: 74, paddingHorizontal: 20, paddingTop: 10, paddingBottom: 18, borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.1)' },
   footerCompact: { maxWidth: 640, minHeight: 48, paddingTop: 6, paddingHorizontal: 16 },
   footerInner: { alignSelf: 'stretch', gap: 4, alignItems: 'center' },
-  heads: { alignItems: 'center', gap: 12 },
+  heads: { alignItems: 'center', gap: 8 },
   revealRing: { position: 'absolute', width: 150, height: 150, borderRadius: 75, borderWidth: 4 },
+  revealRingCompactPortrait: { width: 118, height: 118, borderRadius: 59 },
   eyebrow: { color: GOLD, fontWeight: '800', letterSpacing: 2.5, fontSize: 12, textTransform: 'uppercase' },
   headline: { color: COLORS.canvasWhite, fontWeight: '900', fontSize: 28, textAlign: 'center' },
+  headlineCompactPortrait: { fontSize: 22 },
   headlineCompact: { fontSize: 19 },
   heroWrap: { width: 210, height: 200, alignItems: 'center', justifyContent: 'center', marginVertical: 2 },
+  heroWrapCompactPortrait: { width: 152, height: 142, marginVertical: 0 },
   heroWrapCompact: { width: 96, height: 90, marginVertical: 0 },
   rays: { position: 'absolute', width: 240, height: 240, alignItems: 'center', justifyContent: 'center' },
   ray: { position: 'absolute', width: 5, height: 240, opacity: 0.16, borderRadius: 3 },
   hero: { width: 150, height: 150, borderRadius: 75, borderWidth: 4, alignItems: 'center', justifyContent: 'center' },
+  heroCompactPortrait: { width: 118, height: 118, borderRadius: 59 },
   heroCompact: { width: 84, height: 84, borderRadius: 42 },
   heroQ: { position: 'absolute', color: GOLD, fontSize: 64, fontWeight: '900' },
   evoHeroWrap: { position: 'relative', alignItems: 'center', justifyContent: 'center' },
@@ -1216,6 +1260,7 @@ const st = StyleSheet.create({
   },
   tease: { color: MUTED, fontSize: 16, textAlign: 'center' },
   name: { color: COLORS.canvasWhite, fontWeight: '900', fontSize: 30, textAlign: 'center' },
+  nameCompactPortrait: { fontSize: 24 },
   rarity: { fontWeight: '900', letterSpacing: 2, fontSize: 12, textAlign: 'center' },
   card: { alignSelf: 'stretch', backgroundColor: DARK.panel, borderRadius: 12, borderWidth: 1, borderColor: DARK.goldEdge(0.3), padding: 14, gap: 12 },
   cardTitle: { color: GOLD, fontWeight: '800', letterSpacing: 2, fontSize: 11, textTransform: 'uppercase' },

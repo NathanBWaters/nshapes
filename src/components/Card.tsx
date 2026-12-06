@@ -708,15 +708,16 @@ const Card: React.FC<CardProps> = ({
   const pressScale = useSharedValue(1);
   const allowPressMotion = effects && !reducedMotion;
   const hasLongPressPeek = isVeiled && Boolean(resolvedOnPeekShell);
-  const pressInHandledRef = useRef(false);
-  const pressInResetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Monotonic press-cycle token + release timestamp guard: eliminates the 120ms timeout race
+  // where a slow frame delaying trailing `onPress` would fire `onClick(card)` a second time.
+  const pressCycleRef = useRef(0);
+  const handledCycleRef = useRef(0);
+  const pressOutAtRef = useRef<number | null>(null);
 
   useEffect(() => {
-    pressInHandledRef.current = false;
-    if (pressInResetTimerRef.current) {
-      clearTimeout(pressInResetTimerRef.current);
-      pressInResetTimerRef.current = null;
-    }
+    pressCycleRef.current = 0;
+    handledCycleRef.current = 0;
+    pressOutAtRef.current = null;
   }, [card.id]);
 
   useEffect(() => {
@@ -726,50 +727,43 @@ const Card: React.FC<CardProps> = ({
     }
     return () => {
       cancelAnimation(pressScale);
-      if (pressInResetTimerRef.current) {
-        clearTimeout(pressInResetTimerRef.current);
-        pressInResetTimerRef.current = null;
-      }
     };
   }, [allowPressMotion, pressScale]);
 
   const handlePressIn = useCallback(() => {
     if (isClickDisabled) return;
+    const cycle = ++pressCycleRef.current;
+    pressOutAtRef.current = null;
     void selectionHaptic();
     if (allowPressMotion) {
       pressScale.value = withTiming(SCALE.press, { duration: 32, easing: EASE.enter });
     }
     if (!hasLongPressPeek) {
-      if (pressInResetTimerRef.current) {
-        clearTimeout(pressInResetTimerRef.current);
-        pressInResetTimerRef.current = null;
-      }
-      pressInHandledRef.current = true;
+      handledCycleRef.current = cycle;
       onClick(card);
     }
   }, [isClickDisabled, allowPressMotion, pressScale, hasLongPressPeek, onClick, card]);
 
   const handlePressOut = useCallback(() => {
-    if (pressInHandledRef.current) {
-      if (pressInResetTimerRef.current) clearTimeout(pressInResetTimerRef.current);
-      // Reset after trailing `onPress` has had a chance to consume the flag (or if the gesture cancelled).
-      pressInResetTimerRef.current = setTimeout(() => {
-        pressInHandledRef.current = false;
-        pressInResetTimerRef.current = null;
-      }, 120);
+    if (handledCycleRef.current > 0 && handledCycleRef.current === pressCycleRef.current) {
+      pressOutAtRef.current = Date.now();
     }
     if (!allowPressMotion) return;
     pressScale.value = withTiming(1, { duration: 64, easing: EASE.ui });
   }, [allowPressMotion, pressScale]);
 
   const handlePress = useCallback(() => {
-    if (pressInHandledRef.current) {
-      pressInHandledRef.current = false;
-      if (pressInResetTimerRef.current) {
-        clearTimeout(pressInResetTimerRef.current);
-        pressInResetTimerRef.current = null;
+    const activeCycle = pressCycleRef.current;
+    if (activeCycle > 0 && handledCycleRef.current === activeCycle) {
+      const outAt = pressOutAtRef.current;
+      // Only treat a long-abandoned cancelled touch (> 1000ms after pressOut with no new pressIn)
+      // as a separate keyboard/synthetic activation; slow-frame trailing `onPress` is always absorbed.
+      const isStaleCancelledTouch = outAt !== null && Date.now() - outAt > 1000;
+      handledCycleRef.current = 0;
+      pressOutAtRef.current = null;
+      if (!isStaleCancelledTouch) {
+        return;
       }
-      return;
     }
     if (!isClickDisabled) {
       onClick(card);

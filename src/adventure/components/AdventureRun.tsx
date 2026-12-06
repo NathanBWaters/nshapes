@@ -69,7 +69,7 @@ import { boardHasCounterSet } from '../engine/parry';
 import { PARRY_RULES } from '../data/parry';
 import { randomSeed } from '../engine/rng';
 import { FightRecorder, type FightTape } from '../engine/replay';
-import { challengeProgress } from '../engine/challenges';
+import { challengeProgress, evaluateChallenge, type ChallengeProgress } from '../engine/challenges';
 import { GearChips, gearModifiers, hasTrickGearChips } from './GearChips';
 import { growthStacks } from '../data/weaponGrowth';
 import { MECHANICS } from '../data/mechanics';
@@ -82,7 +82,7 @@ import { UNDERSTUDY_ID } from '../data/adventureWeapons';
 import { getWeaponEvolution } from '../data/evolutions';
 import { weaponLevelSuffix } from '../data/armory';
 import { consecutiveLossesFor } from '../data/relief';
-import { COACH_KEYS, type ResultApplication } from '../progress';
+import { COACH_KEYS, isMapAndCampUnlocked, type ResultApplication } from '../progress';
 import {
   EVO_ALMOST_COACH_KEY,
   checksOfSet,
@@ -230,6 +230,8 @@ interface Props {
   onFinish: (run: RunState, tape: FightTape) => void;
   /** The player retreated or restarted: the fight as it stood */
   onQuit: (run: RunState, tape: FightTape) => void;
+  /** Optional direct return to Main Menu (used on 1-1 before the Adventure Map unlocks so players are never trapped). */
+  onExitToMenu?: (run: RunState, tape: FightTape) => void;
   onRestart: (run: RunState, tape: FightTape) => void;
   onCoachMarkSeen: (mechanicId: string) => void;
   /** Play the fight's effects (and hold the clock while they play). Off: numbers only, nothing waits. */
@@ -311,6 +313,7 @@ const AdventureRun: React.FC<Props> = ({
   autoPlayer,
   onFinish,
   onQuit,
+  onExitToMenu,
   onRestart,
   onCoachMarkSeen,
   effects = true,
@@ -419,6 +422,8 @@ const AdventureRun: React.FC<Props> = ({
   const [mistakeCards, setMistakeCards] = useState<Card[] | null>(null);
   /** 1-time paused mismatch lesson on a player's first-ever invalid pick so they clearly see WHY it wasn't a match */
   const [firstMismatchCards, setFirstMismatchCards] = useState<Card[] | null>(null);
+  const firstMismatchCardsRef = useRef<Card[] | null>(firstMismatchCards);
+  firstMismatchCardsRef.current = firstMismatchCards;
   // The Set just made: the companion shows why it was one, trait by trait, until the next pick (coach.ts)
   const [lastSet, setLastSet] = useState<Card[] | null>(null);
   const [coachDismissed, setCoachDismissed] = useState(false);
@@ -587,7 +592,7 @@ const AdventureRun: React.FC<Props> = ({
     Boolean(tip) ||
     Boolean(inspect) ||
     Boolean(hudInspect) ||
-    Boolean(firstMismatchCards) ||
+    (Boolean(firstMismatchCards) && !ended) ||
     spotlightFrozen ||
     isFeedbackOpen;
   const playing = run.status === 'playing' && !halted;
@@ -808,13 +813,28 @@ const AdventureRun: React.FC<Props> = ({
     const fresh = run.events.filter(e => e.id > lastEventId.current);
     if (fresh.length === 0) return;
     lastEventId.current = fresh[fresh.length - 1].id;
-    // The cards of the Set itself are still in their slots: hand them to the stage so it can throw them at the foe
+    // The cards of the Set itself are still in their slots: hand them to the stage so it can throw them at the foe.
+    // Drop redundant slot-less `Piñata!` rule callouts when a `pinata` event is already in the same batch:
+    // the `pinata` event pops `PIÑATA!` directly on the target card slot instead of dropping a duplicate
+    // floating pill beneath the weapon belt on top of the goal strip on 375px mobile.
     const thrownIds = new Set(run.replacing);
-    const staged = fresh.map(e =>
-      (e.type === 'hit' && !e.text || e.type === 'rainbow' || e.type === 'surge_hit') && e.slots && !e.cards
-        ? { ...e, cards: e.slots.map(i => (run.board[i] && thrownIds.has(run.board[i].id) && !isCardSticky(run.board[i]) ? run.board[i] : null)) }
-        : e
-    );
+    const hasPinataSpawnInBatch = fresh.some(e => e.type === 'pinata' && Boolean(e.slots?.length));
+    const staged = fresh
+      .filter(
+        e =>
+          !(
+            hasPinataSpawnInBatch &&
+            e.type === 'rule' &&
+            !e.slots?.length &&
+            !e.amount &&
+            /piñata/i.test(e.text ?? '')
+          )
+      )
+      .map(e =>
+        (e.type === 'hit' && !e.text || e.type === 'rainbow' || e.type === 'surge_hit') && e.slots && !e.cards
+          ? { ...e, cards: e.slots.map(i => (run.board[i] && thrownIds.has(run.board[i].id) && !isCardSticky(run.board[i]) ? run.board[i] : null)) }
+          : e
+      );
     const fightEnded = run.status === 'won' || run.status === 'lost';
     // Repeat awakenings use non-blocking EvolutionBanner (first awakening plays full Cut-In)
     const bannerOnlyEvolutions = new Set(seenCutInEvosRef.current);
@@ -991,6 +1011,10 @@ const AdventureRun: React.FC<Props> = ({
 
   useEffect(() => {
     if (!ended) return;
+    if (firstMismatchCardsRef.current) {
+      firstMismatchCardsRef.current = null;
+      setFirstMismatchCards(null);
+    }
     endedAtRef.current = Date.now();
     const won = isVictoryRun(run);
     // Full KillCam holds band.finale(true) until impact + killCamHoldMs (or tap-to-skip)
@@ -1120,6 +1144,8 @@ const AdventureRun: React.FC<Props> = ({
       setPaused(false);
       setMistakeNote(null);
       setMistakeCards(null);
+      firstMismatchCardsRef.current = null;
+      setFirstMismatchCards(null);
       setLastSet(null);
       setAssistsUsed(0);
       assistShownThisMatchRef.current = false;
@@ -1213,16 +1239,45 @@ const AdventureRun: React.FC<Props> = ({
   }, [dispatch, triggerMatch, later]);
 
   const handleInvalid = useCallback((cards: Card[]) => {
+    const prevRun = runRef.current;
+    const prevMatches = prevRun.matches;
+    const prevMistakes = prevRun.mistakes;
+    dispatch({ type: 'INVALID', cards });
+    const nextRun = runRef.current;
+
+    // Bandit Raccoon Contraband Stamp: a 1-trait miss converted into a valid Contraband Match
+    // increments `matches` without recording a mistake — never flash mistake UI or first-mismatch-modal!
+    const wasContrabandSave = nextRun.matches > prevMatches && nextRun.mistakes === prevMistakes;
+    if (wasContrabandSave) {
+      setMistakeNote(null);
+      setMistakeCards(null);
+      setEventBannerNote(null);
+      triggerMatch({ isGraceMatch: true, isMegaMatch: false, didHeal: false });
+      const picked = cards.slice(0, 3);
+      const pickedIds = picked.map(c => c.id);
+      const pickedIdSet = new Set(pickedIds);
+      const collateralIds = nextRun.replacing.filter(id => !pickedIdSet.has(id));
+      later(() => dispatch({ type: 'REPLACE', ids: pickedIds }), REPLACE_DELAY_MS);
+      if (collateralIds.length > 0) {
+        later(() => dispatch({ type: 'REPLACE', ids: collateralIds }), REPLACE_COLLATERAL_DELAY_MS);
+      }
+      setLastSet(picked);
+      later(() => setLastSet(cur => (cur === picked ? null : cur)), LAST_SET_MS);
+      return;
+    }
+
     triggerMistake({ isInvalidSet: true });
     triggerEnemyReaction('taunt');
-    setMistakeNote(explainInvalidPick(cards, runRef.current.attributes, runRef.current.fighter, getColorblindMode()));
+    setMistakeNote(explainInvalidPick(cards, nextRun.attributes, nextRun.fighter, getColorblindMode()));
     setMistakeCards(cards);
     setLastSet(null);
-    dispatch({ type: 'INVALID', cards });
+
+    const isRunEnded = nextRun.status === 'lost' || nextRun.status === 'won';
     const ids = cards.map(c => c.id);
-    // On a player's first-ever invalid pick (outside auto-player / practice / co-op), pause and show
-    // the 3 tapped cards + per-trait ✓/✗ breakdown instead of silently replacing them in 340 ms!
+    // On a player's first-ever non-fatal invalid pick (outside auto-player / practice / co-op),
+    // pause and show the 3 tapped cards + per-trait ✓/✗ breakdown instead of silently replacing them!
     const shouldPauseFirstMismatch =
+      !isRunEnded &&
       cards.length === 3 &&
       !autoPlayer &&
       !isCoop &&
@@ -1231,20 +1286,23 @@ const AdventureRun: React.FC<Props> = ({
     if (shouldPauseFirstMismatch) {
       seenCoach.current.add(FIRST_MISMATCH_PAUSE_COACH_KEY);
       onCoachMarkSeen(FIRST_MISMATCH_PAUSE_COACH_KEY);
+      firstMismatchCardsRef.current = cards;
       setFirstMismatchCards(cards);
       return;
     }
-    later(() => dispatch({ type: 'REPLACE', ids }), REPLACE_INVALID_DELAY_MS);
-  }, [dispatch, triggerMistake, triggerEnemyReaction, later, autoPlayer, isCoop, practice, onCoachMarkSeen]);
+    if (!isRunEnded) {
+      later(() => dispatch({ type: 'REPLACE', ids }), REPLACE_INVALID_DELAY_MS);
+    }
+  }, [dispatch, triggerMatch, triggerMistake, triggerEnemyReaction, later, autoPlayer, isCoop, practice, onCoachMarkSeen]);
 
   const dismissFirstMismatch = useCallback(() => {
-    setFirstMismatchCards(prev => {
-      if (prev && prev.length > 0) {
-        const ids = prev.map(c => c.id);
-        later(() => dispatch({ type: 'REPLACE', ids }), 60);
-      }
-      return null;
-    });
+    const current = firstMismatchCardsRef.current;
+    firstMismatchCardsRef.current = null;
+    setFirstMismatchCards(null);
+    if (current && current.length > 0) {
+      const ids = current.map(c => c.id);
+      later(() => dispatch({ type: 'REPLACE', ids }), 60);
+    }
   }, [dispatch, later]);
 
   const handleBurn = useCallback((card: Card) => dispatch({ type: 'BURN', card }), [dispatch]);
@@ -1273,7 +1331,18 @@ const AdventureRun: React.FC<Props> = ({
   // Damage still in the air has not come off the bar yet (nor has that of events the stage is about to be handed)
   const incoming = effects ? run.events.reduce((sum, e) => (e.id > lastEventId.current && EVENT_FX[e.type]?.damage ? sum + (e.amount ?? 0) : sum), 0) : 0;
   const shownHp = Math.min(run.foeMaxHp, Math.round(run.foeHp + fx.pendingDamage + incoming));
-  const challenge = challengeProgress(run);
+  const starRule = run.level.starRule;
+  const dualGoals = starRule?.kind === 'goals'
+    ? {
+        star2: evaluateChallenge(run, starRule.star2),
+        star3: evaluateChallenge(run, starRule.star3),
+      }
+    : null;
+  const challenge = dualGoals ? dualGoals.star3 : challengeProgress(run);
+  const allGoalsMet = dualGoals ? dualGoals.star2.met && dualGoals.star3.met : challenge.met;
+  const allGoalsSettled = dualGoals
+    ? (dualGoals.star2.met || dualGoals.star2.failed) && (dualGoals.star3.met || dualGoals.star3.failed)
+    : challenge.met || challenge.failed;
   const gearMods = gearModifiers(run);
   const comboLive = run.elapsedMs - run.lastMatchAtMs <= comboWindowMs(run);
   const purityLive = run.features.has('purity') && run.purityChain > 0 && run.lastDiffCount < run.attributes.length;
@@ -1646,7 +1715,7 @@ const AdventureRun: React.FC<Props> = ({
   // Passing remarks from your fighter: queued cleanly and auto-dismiss timer ONLY ticks while actually visible!
   const [remark, setRemark] = useState<string | null>(null);
   const saidRemarks = useRef(new Set<string>());
-  const remarks = fightRemarks(run, challenge.met);
+  const remarks = fightRemarks(run, allGoalsMet);
   const nextRemark = remarks.find(r => !saidRemarks.current.has(r.key));
   useEffect(() => {
     if (!nextRemark) return;
@@ -1929,15 +1998,15 @@ const AdventureRun: React.FC<Props> = ({
   const usePortrait4Band = !isWide;
   const showChallenge = !practice && !chrome?.statusBanner && level.id !== '1-1';
   const collapseChallengeToTopBar =
-    showChallenge && compactBoardRows && (challenge.met || challenge.failed);
+    showChallenge && compactBoardRows && allGoalsSettled;
   const challengeInTopBar =
-    usePortrait4Band && showChallenge && (Boolean(run.parry) || Boolean(run.surge) || compactBoardRows);
+    usePortrait4Band && showChallenge && !dualGoals && (Boolean(run.parry) || Boolean(run.surge) || compactBoardRows);
   const hasUnifiedDamageParry =
     usePortrait4Band && !practice && showDamageHud && Boolean(run.parry) && !run.surge;
   const hasUnifiedDamageSurge =
     usePortrait4Band && !practice && showDamageHud && Boolean(run.surge) && !run.parry;
   const hasUnifiedDamageChallenge =
-    usePortrait4Band && !practice && showDamageHud && !run.parry && !run.surge && showChallenge && !challengeInTopBar;
+    usePortrait4Band && !practice && showDamageHud && !run.parry && !run.surge && showChallenge && !challengeInTopBar && !dualGoals;
   const stageHeroPassives =
     usePortrait4Band && !coopSession && showPassivesHud
       ? run.passives.filter(id => !WIDE_STAGE_PASSIVES.has(id))
@@ -2236,12 +2305,16 @@ const AdventureRun: React.FC<Props> = ({
                           testID="run-challenge-collapsed"
                           onPress={() => openHudInspect({ kind: 'challenge' })}
                           hitSlop={hitSlopFor(44, 22)}
-                          style={[st.collapsedChallengePill, challenge.met && st.challengeMet, challenge.failed && { opacity: 0.6 }]}
+                          style={[st.collapsedChallengePill, allGoalsMet && st.challengeMet, !allGoalsMet && challenge.failed && { opacity: 0.6 }]}
                           accessibilityRole="button"
-                          accessibilityLabel={`Three star goal: ${formatChallengeText(challenge.text, colorblind)}${challenge.met ? ', met' : ', missed'}`}
+                          accessibilityLabel={
+                            dualGoals
+                              ? `Two star goal: ${formatChallengeText(dualGoals.star2.text, colorblind)}${dualGoals.star2.met ? ', met' : ''}. Three star goal: ${formatChallengeText(dualGoals.star3.text, colorblind)}${dualGoals.star3.met ? ', met' : ''}`
+                              : `Three star goal: ${formatChallengeText(challenge.text, colorblind)}${challenge.met ? ', met' : ', missed'}`
+                          }
                         >
                           <Text style={st.challengeStar}>★★★</Text>
-                          {challenge.met && <Icon name="lorc/checked-shield" size={12} color={COLORS.tealSurface} />}
+                          {allGoalsMet && <Icon name="lorc/checked-shield" size={12} color={COLORS.tealSurface} />}
                         </TouchableOpacity>
                       </SpotlightTarget>
                     )}
@@ -2940,6 +3013,15 @@ const AdventureRun: React.FC<Props> = ({
                       text={formatChallengeText(challenge.text, colorblind)}
                       met={challenge.met}
                       failed={challenge.failed}
+                      secondaryGoal={
+                        dualGoals
+                          ? {
+                              text: formatChallengeText(dualGoals.star2.text, colorblind),
+                              met: dualGoals.star2.met,
+                              failed: dualGoals.star2.failed,
+                            }
+                          : undefined
+                      }
                       guardPress={thumbZoneGuarded}
                       noBottomBleed
                       onPress={() => openHudInspect({ kind: 'challenge' })}
@@ -3117,20 +3199,18 @@ const AdventureRun: React.FC<Props> = ({
                       accessibilityLabel={
                         sacrificeOnCooldown
                           ? sacrificeTimed
-                            ? `Sacrifice cooling down, ${sacrificeCdSec} seconds left`
-                            : 'Sacrifice already used this wave'
+                            ? `Swap cooling down, ${sacrificeCdSec} seconds left`
+                            : 'Swap already used this wave'
                           : run.hearts !== null && run.hearts <= 1
-                            ? 'Sacrifice requires more than 1 heart'
-                            : 'Sacrifice 1 heart to redraw 3 cards and deal 18 shockwave damage'
+                            ? 'Swap requires more than 1 heart'
+                            : 'Swap 1 heart to redraw 3 cards and deal 18 shockwave damage'
                       }
                     >
                       <Icon name="lorc/recycle" size={12} color="#991B1B" />
                       <Text style={st.sacrificeText} numberOfLines={1}>
                         {sacrificeOnCooldown
                           ? (sacrificeTimed ? `${sacrificeCdSec}s` : 'USED')
-                          : !isShortLandscape
-                            ? 'SACRIFICE 1♥'
-                            : 'SWAP 1♥'}
+                          : 'SWAP 1♥'}
                       </Text>
                     </TouchableOpacity>
                     </SpotlightTarget>
@@ -3202,6 +3282,15 @@ const AdventureRun: React.FC<Props> = ({
               text={formatChallengeText(challenge.text, colorblind)}
               met={challenge.met}
               failed={challenge.failed}
+              secondaryGoal={
+                dualGoals
+                  ? {
+                      text: formatChallengeText(dualGoals.star2.text, colorblind),
+                      met: dualGoals.star2.met,
+                      failed: dualGoals.star2.failed,
+                    }
+                  : undefined
+              }
               guardPress={thumbZoneGuarded}
               noBottomBleed={false}
               onPress={() => openHudInspect({ kind: 'challenge' })}
@@ -3741,27 +3830,48 @@ const AdventureRun: React.FC<Props> = ({
                 />
               )}
               {chrome?.allowRestart !== false && (
-                <Btn label={practice ? 'Start over' : 'Restart'} variant="secondary" onPress={() => { setPaused(false); onRestart(runRef.current, recordingOf()); }} />
+                <Btn testID="pause-restart" label={practice ? 'Start over' : 'Restart'} variant="secondary" onPress={() => { setPaused(false); onRestart(runRef.current, recordingOf()); }} />
               )}
               {practice ? (
                 <>
                   <Btn testID="pause-done" label="Done practicing" variant="secondary" onPress={() => { setPaused(false); leavePractice(); }} />
                   <Text style={st.panelHint}>Practice only: nothing here is banked, and nothing is lost.</Text>
                 </>
+              ) : !chrome?.quitLabel && !isMapAndCampUnlocked(startSave) && level.id === '1-1' ? (
+                <>
+                  {onExitToMenu && (
+                    <Btn
+                      testID="pause-main-menu"
+                      label="Back to menu"
+                      variant="secondary"
+                      onPress={() => { setPaused(false); band?.cushion?.(2.2); onExitToMenu(runRef.current, recordingOf()); }}
+                    />
+                  )}
+                  <Text style={st.panelHint}>
+                    Restart deals a fresh board — nothing is lost.
+                  </Text>
+                </>
               ) : (
                 <>
-                  <Btn testID="pause-retreat" label={chrome?.quitLabel ?? 'Retreat to map'} variant="secondary" onPress={() => { setPaused(false); band?.cushion?.(2.2); onQuit(runRef.current, recordingOf()); }} />
+                  <Btn
+                    testID="pause-retreat"
+                    label={chrome?.quitLabel ?? (isMapAndCampUnlocked(startSave) ? 'Retreat to map' : 'Back to briefing')}
+                    variant="secondary"
+                    onPress={() => { setPaused(false); band?.cushion?.(2.2); onQuit(runRef.current, recordingOf()); }}
+                  />
                   <Text style={st.panelHint}>
                     {chrome?.quitHint ??
                       (startSave.coinsUnlocked
                         ? 'Retreating forfeits this attempt (if you made 5+ matches, you keep 50% of coins earned this fight).'
-                        : 'Retreating forfeits this attempt.')}
+                        : 'Leaving forfeits this attempt.')}
                   </Text>
                 </>
               )}
               {onToggleEffects && (
                 <Text style={st.panelHint}>
-                  {effects ? 'Effects on: the clock waits while they play.' : 'Effects off: numbers only, and the clock never waits.'}
+                  {secondsLeft !== null
+                    ? (effects ? 'Effects on: the clock waits while they play.' : 'Effects off: numbers only, and the clock never waits.')
+                    : (effects ? 'Effects on: animations and battle bursts play in full.' : 'Effects off: numbers only, with instant hits.')}
                 </Text>
               )}
             </ScrollView>
@@ -3772,8 +3882,8 @@ const AdventureRun: React.FC<Props> = ({
 
       {/* 1-time paused mismatch lesson on the player's first invalid pick */}
       <MotionModal
-        visible={Boolean(firstMismatchCards)}
-        interactive={Boolean(firstMismatchCards)}
+        visible={Boolean(firstMismatchCards) && !ended}
+        interactive={Boolean(firstMismatchCards) && !ended}
         transparent
         onRequestClose={dismissFirstMismatch}
       >
@@ -3802,7 +3912,7 @@ const AdventureRun: React.FC<Props> = ({
                 </View>
                 <TraitChecks
                   attributes={run.attributes}
-                  checks={checksOfSet(firstMismatchCards, run.attributes)}
+                  checks={checksOfSet(firstMismatchCards, run.attributes, colorblind)}
                   added={traitAddedBy(level)}
                 />
                 <Text style={st.mismatchExplain} testID="first-mismatch-explain">
@@ -3889,6 +3999,8 @@ const AdventureRun: React.FC<Props> = ({
         run={run}
         shownHp={shownHp}
         challenge={challenge}
+        secondaryChallenge={dualGoals?.star2}
+        save={startSave}
         knownEvolutions={new Set([...startSave.discoveredEvolutions, ...(run.forgedEvolutions ?? [])])}
         showGuardTip={showInspectGuardTip}
         onClose={() => setHudInspect(null)}
@@ -4017,21 +4129,34 @@ const ChallengeStrip: React.FC<{
   text: string;
   met: boolean;
   failed: boolean;
+  /** Optional ★★ goal shown alongside ★★★ on dual-goal levels (e.g. 1-2) */
+  secondaryGoal?: ChallengeProgress;
   guardPress?: boolean;
   noBottomBleed?: boolean;
   onPress?: () => void;
-}> = ({ text, met, failed, guardPress = false, noBottomBleed = false, onPress }) => {
+}> = ({ text, met, failed, secondaryGoal, guardPress = false, noBottomBleed = false, onPress }) => {
   const reducedMotion = useReducedMotion();
   const textScale = useTextScale();
   const pop = useSharedValue(1);
   const first = useRef(true);
+  const prevMetRef = useRef({ star2: Boolean(secondaryGoal?.met), star3: met });
+  const secText = secondaryGoal?.text ?? '';
+  const secMet = secondaryGoal?.met ?? false;
+  const secFailed = secondaryGoal?.failed ?? false;
+
   useEffect(() => {
-    // (not on the way in: only when the words change during the fight)
+    // (not on the way in: only when the words or completion status change during the fight)
     if (first.current) {
       first.current = false;
+      prevMetRef.current = { star2: secMet, star3: met };
       return;
     }
-    if (failed) return;
+    const prev = prevMetRef.current;
+    prevMetRef.current = { star2: secMet, star3: met };
+    const newlyStar2 = Boolean(secondaryGoal) && secMet && !prev.star2;
+    const newlyStar3 = met && !prev.star3;
+    const allMetNow = secondaryGoal ? secMet && met : met;
+    if (failed && (!secondaryGoal || secFailed)) return;
     if (!reducedMotion) {
       cancelAnimation(pop);
       const settle =
@@ -4039,14 +4164,57 @@ const ChallengeStrip: React.FC<{
           ? withTiming(1, { duration: fxMs(MS.quick), easing: EASE.enterSoft })
           : withSpring(1, SPRING.snappy);
       pop.value = withSequence(
-        withTiming(met ? 1.1 : 1.05, { duration: fxMs(80), easing: EASE.enter }),
+        withTiming(allMetNow || newlyStar2 || newlyStar3 ? 1.08 : 1.04, { duration: fxMs(80), easing: EASE.enter }),
         settle
       );
     }
-    if (met) band.cue('star', { amount: 3 });
+    if (secondaryGoal) {
+      if (allMetNow && (newlyStar2 || newlyStar3)) band.cue('star', { amount: 3 });
+      else if (newlyStar2 || newlyStar3) band.cue('star', { amount: 2 });
+    } else if (newlyStar3) {
+      band.cue('star', { amount: 3 });
+    }
     return () => cancelAnimation(pop);
-  }, [text, met, failed, reducedMotion, pop]);
+  }, [text, met, failed, secText, secMet, secFailed, secondaryGoal, reducedMotion, pop]);
+
   const style = useAnimatedStyle(() => ({ transform: [{ scale: pop.value }] }));
+  const a11yLabel = secondaryGoal
+    ? `Two star goal: ${secText}${secMet ? ', done' : ''}. Three star goal: ${text}${met ? ', done' : ''}`
+    : `Three star goal: ${text}${met ? ', done' : ''}`;
+
+  if (secondaryGoal) {
+    return (
+      <TouchableOpacity
+        testID="run-challenge"
+        onPress={guardPress ? NOOP : onPress}
+        onLongPress={guardPress ? onPress : undefined}
+        delayLongPress={250}
+        hitSlop={hitSlopFor(180, 44, noBottomBleed)}
+        disabled={!onPress}
+        activeOpacity={guardPress ? 1 : 0.75}
+        accessibilityRole={onPress ? 'button' : undefined}
+        accessibilityLabel={a11yLabel}
+      >
+        <Animated.View style={[st.dualChallengeWrap, style]}>
+          <View testID="run-challenge-star2" style={[st.challenge, secMet && st.challengeMet, secFailed && { opacity: 0.55 }]}>
+            <Text style={st.challengeStar}>★★</Text>
+            <Text style={[st.challengeText, { fontSize: scaleText(11, textScale) }, secFailed && { textDecorationLine: 'line-through' }]} numberOfLines={1}>
+              {secText}
+            </Text>
+            {secMet && <Icon name="lorc/checked-shield" size={13} color={COLORS.tealSurface} />}
+          </View>
+          <View testID="run-challenge-star3" style={[st.challenge, met && st.challengeMet, failed && { opacity: 0.55 }]}>
+            <Text style={st.challengeStar}>★★★</Text>
+            <Text style={[st.challengeText, { fontSize: scaleText(11, textScale) }, failed && { textDecorationLine: 'line-through' }]} numberOfLines={1}>
+              {text}
+            </Text>
+            {met && <Icon name="lorc/checked-shield" size={13} color={COLORS.tealSurface} />}
+          </View>
+        </Animated.View>
+      </TouchableOpacity>
+    );
+  }
+
   return (
     <TouchableOpacity
       testID="run-challenge"
@@ -4057,7 +4225,7 @@ const ChallengeStrip: React.FC<{
       disabled={!onPress}
       activeOpacity={guardPress ? 1 : 0.75}
       accessibilityRole={onPress ? 'button' : undefined}
-      accessibilityLabel={`Three star goal: ${text}${met ? ', done' : ''}`}
+      accessibilityLabel={a11yLabel}
     >
       <Animated.View style={[st.challenge, met && st.challengeMet, failed && { opacity: 0.55 }, style]}>
         <Text style={st.challengeStar}>★★★</Text>
@@ -4436,6 +4604,7 @@ const st = StyleSheet.create({
   evoChipText: { flexShrink: 1, fontSize: 11, fontWeight: '900', color: INK, fontVariant: ['tabular-nums'] },
   frozen: { position: 'absolute', top: 10, alignSelf: 'center', zIndex: 60, flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#DBEAFE', borderWidth: 2, borderColor: '#1D4ED8', borderRadius: 999, paddingHorizontal: 12, paddingVertical: 4 },
   frozenText: { fontWeight: '900', fontSize: 12, color: '#1D4ED8', letterSpacing: 1, fontVariant: ['tabular-nums'] },
+  dualChallengeWrap: { gap: 2.5 },
   challenge: { flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 22, backgroundColor: COLORS.paperBeige, borderRadius: 4, paddingHorizontal: 7, paddingVertical: 2 },
   challengeMet: { backgroundColor: '#D4F4EE' },
   challengeStar: { color: '#E0A800', fontSize: 11, fontWeight: '900' },

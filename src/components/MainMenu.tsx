@@ -512,14 +512,14 @@ const MainMenu: React.FC<MainMenuProps> = ({
       return {
         hasPlayed: false,
         title: 'Starfall Summit',
-        subtitle: '3-Act Roguelike & Endless Climb',
+        subtitle: 'Climb where the star fell · Summit Roguelike & Endless',
         badge: 'ROGUELIKE',
       };
     } catch {
       return {
         hasPlayed: false,
         title: 'Starfall Summit',
-        subtitle: '3-Act Roguelike & Endless Climb',
+        subtitle: 'Climb where the star fell · Summit Roguelike & Endless',
         badge: 'ROGUELIKE',
       };
     }

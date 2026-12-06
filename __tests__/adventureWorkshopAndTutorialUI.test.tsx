@@ -446,7 +446,7 @@ describe('Unlock reveals', () => {
 });
 
 describe('First-evolution lesson', () => {
-  it('the level that grants the first weapon evolution starts straight from its preview, and the next fight teaches evolutions', () => {
+  it('the level that grants the first weapon evolution starts straight from its preview, 2-1 stays focused on Ticking Clock, and 2-2 teaches evolutions', () => {
     const first = MAIN_LEVELS.find(l => starRewards(l).some(r => r.evolution))!;
     const before = MAIN_LEVELS.slice(0, mainIndexOf(first));
     const save: AdventureSave = {
@@ -464,7 +464,8 @@ describe('First-evolution lesson', () => {
     expect(view.getByTestId('run-stage')).toBeTruthy();
     view.unmount();
 
-    const next = MAIN_LEVELS[mainIndexOf(first) + 1];
+    const next = MAIN_LEVELS[mainIndexOf(first) + 1]; // 2-1 Ticking Clock
+    const evoLevel = MAIN_LEVELS.find(l => l.id === '2-2')!; // 2-2 Evolution Rising
     const evoId = starRewards(first).find(r => r.evolution)!.evolution!;
     const evo = getWeaponEvolution(evoId)!;
     const after: AdventureSave = {
@@ -476,11 +477,23 @@ describe('First-evolution lesson', () => {
       unlockedWeaponEvolutions: [evoId],
       equippedEvolutions: { [evo.weaponId]: evoId },
     };
+    // 2-1 does NOT prematurely pop the evolution lesson
     const second = render(wrap(<AdventureMode initialSave={after} onExit={() => {}} />));
     fireEvent.press(second.getByTestId(`map-node-${next.id}`));
     fireEvent.press(second.getByTestId('preview-play'));
-    // Either the level's own lesson comes first (and names the evolution lesson next), or the evolution lesson itself
-    const evolutionLessonShown = second.queryAllByText(new RegExp(evo.name)).length > 0 || second.queryByText(/^Next: /) !== null;
-    expect(evolutionLessonShown).toBe(true);
+    expect(second.queryAllByText(new RegExp(evo.name))).toHaveLength(0);
+    second.unmount();
+
+    // 2-2 (Evolution Rising) teaches evolutions on its preview sheet (and 2-3 pops the adaptive lesson if 2-2 was unseen)
+    const after21: AdventureSave = {
+      ...after,
+      stars: { ...after.stars, [next.id]: 3 },
+      seenMechanics: [...after.seenMechanics, next.introduces],
+    };
+    const third = render(wrap(<AdventureMode initialSave={after21} onExit={() => {}} />));
+    fireEvent.press(third.getByTestId(`map-node-${evoLevel.id}`));
+    expect(third.getByTestId('preview-lesson')).toBeTruthy();
+    expect(third.queryAllByText(/Evolutions/i).length).toBeGreaterThan(0);
+    third.unmount();
   });
 });

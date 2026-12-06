@@ -275,6 +275,7 @@ const SpireMap: React.FC<Props> = ({ run, onSelectNode, onReorderWeapon, onSelec
           <View style={st.beltWrap}>
             <SpireBeltBar
               run={run}
+              unlockedEvolutionIds={run.unlockedEvolutions}
               onReorder={onReorderWeapon}
               onSelectEvolution={onSelectEvolution}
               title="BELT ORDER"

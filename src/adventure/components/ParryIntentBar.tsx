@@ -90,7 +90,35 @@ const ParryIntentBar: React.FC<Props> = ({
   const fillSv = useSharedValue(progress);
   const deflectWipe = useSharedValue(0);
   const prevPhaseRef = useRef(parry.phase);
+  const prevWipePhaseRef = useRef(parry.phase);
   const glideActive = active && appActive && effects && !reducedMotion && (windup || staggered) && parry.durationMs > 0;
+
+  // Dedicated deflect-wipe effect keyed ONLY on phase + glideActive so 250ms `progress`
+  // ticks never cancel and freeze the teal shield-deflect overlay mid-bar during Stagger.
+  useEffect(() => {
+    const prevPhase = prevWipePhaseRef.current;
+    prevWipePhaseRef.current = parry.phase;
+
+    if (!glideActive || parry.phase !== 'staggered') {
+      cancelAnimation(deflectWipe);
+      deflectWipe.value = 0;
+      return;
+    }
+
+    if (prevPhase === 'windup' && parry.phase === 'staggered') {
+      cancelAnimation(deflectWipe);
+      deflectWipe.value = 0.01;
+      deflectWipe.value = withSequence(
+        withTiming(1, { duration: MS.feedback, easing: EASE.enter }),
+        withTiming(0, { duration: 40, easing: EASE.exitSoft })
+      );
+    }
+
+    return () => {
+      cancelAnimation(deflectWipe);
+      deflectWipe.value = 0;
+    };
+  }, [parry.phase, glideActive, deflectWipe]);
 
   useEffect(() => {
     const prevPhase = prevPhaseRef.current;
@@ -99,9 +127,7 @@ const ParryIntentBar: React.FC<Props> = ({
 
     if (!glideActive) {
       cancelAnimation(fillSv);
-      cancelAnimation(deflectWipe);
       fillSv.value = progress;
-      deflectWipe.value = 0;
       return;
     }
 
@@ -110,13 +136,7 @@ const ParryIntentBar: React.FC<Props> = ({
       const delta = PARRY_TICK_MS / parry.durationMs;
       if (prevPhase === 'windup' && parry.phase === 'staggered') {
         // Crisp decisive deflect snap: immediately slam-clear into the fresh emerald-teal Stagger bonus bar
-        // (70ms snap + 120ms shield-deflect wipe) so it reads unmistakably as a clean block, never a slow fend-off.
-        cancelAnimation(deflectWipe);
-        deflectWipe.value = 0.01;
-        deflectWipe.value = withSequence(
-          withTiming(1, { duration: MS.feedback, easing: EASE.enter }),
-          withTiming(0, { duration: 40, easing: EASE.exitSoft })
-        );
+        // (70ms snap paired with the independent shield-deflect wipe above).
         const nextProgress = Math.max(0, progress - delta);
         fillSv.value = withSequence(
           withTiming(progress, { duration: 70, easing: EASE.enter }),
@@ -133,7 +153,6 @@ const ParryIntentBar: React.FC<Props> = ({
       }
       return () => {
         cancelAnimation(fillSv);
-        cancelAnimation(deflectWipe);
       };
     }
 
@@ -149,7 +168,7 @@ const ParryIntentBar: React.FC<Props> = ({
     fillSv.value = withTiming(nextProgress, { duration: PARRY_TICK_MS, easing: EASE.linear });
 
     return () => cancelAnimation(fillSv);
-  }, [progress, parry.phase, parry.durationMs, windup, glideActive, fillSv, deflectWipe]);
+  }, [progress, parry.phase, parry.durationMs, windup, glideActive, fillSv]);
 
   const fillStyle = useAnimatedStyle(() => ({
     opacity: fillSv.value <= 0.001 ? 0 : 1,

@@ -15,7 +15,7 @@ export function createNightOwl(): EnemyInstance {
       icon: 'caro-asercion/barn-owl',
       tier: 1,
       description: "20% of cards are face-down; matching flips with 70% chance",
-      defeatConditionText: 'Match a set with a revealed card',
+      defeatConditionText: 'Make a match with a revealed card',
     },
     [
       {

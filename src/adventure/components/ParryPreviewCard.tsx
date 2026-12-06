@@ -35,9 +35,10 @@ const ParryPreviewCard: React.FC<Props> = ({ spec, compact = false, isNew = fals
   const colorblind = useColorblind();
   const meta = formatParryCounterMeta(spec.counter, colorblind);
   const isSpecific = spec.counter.kind !== 'any';
-  const perfectSec = (spec.perfectWindowMs / 1000).toFixed(1).replace(/\.0$/, '');
   const windupSec = Math.round(spec.windupMs / 1000);
   const penaltyShort = shortPenaltyLabel(spec);
+  const staggerBonusPct = Math.round((PARRY_RULES.staggerDamageMult - 1) * 100);
+  const staggerBonusLabel = `+${staggerBonusPct}% and +${PARRY_RULES.staggerFlatBonus} bonus damage`;
 
   return (
     <View testID={testID} style={[st.box, isSpecific && st.boxSpecific, compact && st.boxCompact]}>
@@ -64,8 +65,8 @@ const ParryPreviewCard: React.FC<Props> = ({ spec, compact = false, isNew = fals
         </View>
       </View>
 
-      <Text style={[st.helperText, isSpecific && st.helperTextSpecific]} numberOfLines={2}>
-        Match during wind-up to Parry · Gold ({perfectSec}s) = Stagger +{PARRY_RULES.staggerFlatBonus} &amp; ×{PARRY_RULES.staggerDamageMult}
+      <Text style={[st.helperText, isSpecific && st.helperTextSpecific]}>
+        Match inside the Gold Zone for a PERFECT Parry — stuns the enemy so your next hits deal {staggerBonusLabel}!
       </Text>
     </View>
   );

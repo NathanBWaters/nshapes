@@ -2575,6 +2575,12 @@ export const destroyCards = (
   const laserHoloSlots = kind === 'laser' ? targets.filter(i => Boolean(d.board[i]?.holo)) : [];
 
   const armored = targets.filter(i => isCardSticky(d.board[i]));
+  for (const i of armored) {
+    const c = d.board[i];
+    if (c && (c.bounty ?? 0) > 0 && !(c.cairnTier && c.cairnTier > 0)) {
+      d.pinatasMatched = (d.pinatasMatched ?? 0) + 1;
+    }
+  }
   const snowHoloCrack = Boolean(m.stickyProtectsSnowball);
   updateCards(d, armored, c => {
     const nextHp = (c.health ?? 1) - 1;
@@ -2667,6 +2673,9 @@ export const destroyCards = (
         d._lastTriggerSlot = i;
       }
       d.fightMetrics.pinatasBroken += 1;
+      if (!(c.cairnTier && c.cairnTier > 0)) {
+        d.pinatasMatched = (d.pinatasMatched ?? 0) + 1;
+      }
       notifyEvoEvent(d, { on: 'resource', action: 'pinata_broken' });
       notifyScalingPassiveEvent(d, 'pinataBroken', 1);
       emit(d, 'pinata_break', dealDamage(d, c.bounty! * d._setMultiplier * foeMultiplier(d)), undefined, { slots: [i] });
@@ -3236,6 +3245,9 @@ export const wipeBoard = (d: Draft, opts?: { noCoinRefund?: boolean; includeLock
         stickyBrokenEvents.push(true);
       }
       d.fightMetrics.pinatasBroken += 1;
+      if (!(c.cairnTier && c.cairnTier > 0)) {
+        d.pinatasMatched = (d.pinatasMatched ?? 0) + 1;
+      }
       notifyEvoEvent(d, { on: 'resource', action: 'pinata_broken' });
       emit(d, 'pinata_break', dealDamage(d, c.bounty! * d._setMultiplier * foeMultiplier(d)), undefined, { slots: [slot] });
     }

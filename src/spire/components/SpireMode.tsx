@@ -50,6 +50,7 @@ import {
 import { randomSeed } from '@/adventure/engine/rng';
 import { MAX_ASCENSION } from '../data/ascensions';
 import { FINAL_SUMMIT_ACT } from '../data/encounters';
+import { SUMMIT_MAP_ROWS } from '../engine/mapGen';
 import { useCoopSummit } from '../hooks/useCoopSummit';
 import {
   campfireForge,
@@ -218,15 +219,18 @@ const SpireMode: React.FC<Props> = ({
   // Quietly backfill any Summit cosmetics earned from prior saved runs/victories
   useEffect(() => {
     const earned = evaluateSpireWardrobeUnlocks({
-      clearedAct1Boss: meta.bestFloor >= 6 || meta.victories > 0,
+      clearedAct1Boss: meta.victories > 0 || meta.bestFloor >= SUMMIT_MAP_ROWS,
       wonClimb: meta.victories > 0,
       highestAscensionCleared: meta.highestAscensionCleared,
       completedDaily: (meta.completedDailyDates?.length ?? 0) > 0,
     });
-    if (earned.length > 0) WardrobeStorage.unlockAssets(earned);
+    if (earned.length > 0) {
+      WardrobeStorage.unlockAssets(earned, { silent: true });
+    }
   }, [meta.bestFloor, meta.victories, meta.highestAscensionCleared, meta.completedDailyDates?.length]);
   const [socialResult, setSocialResult] = useState<SubmitRunResponse | null>(null);
   const submittedRunIdRef = useRef<string | null>(null);
+  const recordedRunEndKeyRef = useRef<string | null>(null);
   const wasInFightRef = useRef(false);
   const postFightMusicTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [lastFightFeedback, setLastFightFeedback] = useState<{
@@ -264,6 +268,23 @@ const SpireMode: React.FC<Props> = ({
     writeSpireRun(next);
   }, [coopRun]);
 
+  const recordRunEndOnce = useCallback((target: SpireRun, victory: boolean) => {
+    const endKey = `${target.id}:${victory ? 'victory' : 'defeat'}`;
+    if (recordedRunEndKeyRef.current === endKey) return null;
+    recordedRunEndKeyRef.current = endKey;
+    const prevUnlocked = loadSpireMeta().highestAscensionUnlocked;
+    const updated = recordSpireRunEnd(target, victory);
+    setMeta(updated);
+    const unlockedAsc =
+      victory && !target.isDaily && updated.highestAscensionUnlocked > prevUnlocked
+        ? updated.highestAscensionUnlocked
+        : null;
+    if (victory) {
+      setNewlyUnlockedAscension(unlockedAsc);
+    }
+    return { updated, unlockedAsc };
+  }, []);
+
   const handleSetCoopRun = useCallback(
     (next: SpireRun | null, opts?: { enterRun?: boolean; exitToSetup?: boolean; fromReward?: boolean }) => {
       if (opts?.fromReward) {
@@ -271,18 +292,14 @@ const SpireMode: React.FC<Props> = ({
         setLastFightFeedback(null);
       }
       if (next?.phase === 'victory') {
-        const prevUnlocked = loadSpireMeta().highestAscensionUnlocked;
-        const updated = recordSpireRunEnd(next, true);
-        setMeta(updated);
-        setNewlyUnlockedAscension(
-          !next.isDaily && updated.highestAscensionUnlocked > prevUnlocked
-            ? updated.highestAscensionUnlocked
-            : null
-        );
+        recordRunEndOnce(next, true);
       }
       if (opts?.enterRun) {
+        if (next && next.phase !== 'victory' && next.phase !== 'defeat') {
+          recordedRunEndKeyRef.current = null;
+        }
         screenTx.go(() => {
-          setNewlyUnlockedAscension(null);
+          if (next?.phase !== 'victory') setNewlyUnlockedAscension(null);
           setLastFight(null);
           setLastFightFeedback(null);
           setCoopRun(next);
@@ -291,6 +308,7 @@ const SpireMode: React.FC<Props> = ({
         return;
       }
       if (opts?.exitToSetup) {
+        recordedRunEndKeyRef.current = null;
         screenTx.go(() => {
           setNewlyUnlockedAscension(null);
           setCoopRun(null);
@@ -300,7 +318,7 @@ const SpireMode: React.FC<Props> = ({
       }
       setCoopRun(next);
     },
-    [screenTx]
+    [recordRunEndOnce, screenTx]
   );
 
   const coop = useCoopSummit({
@@ -467,6 +485,7 @@ const SpireMode: React.FC<Props> = ({
     options?: CreateSpireRunOptions
   ) => {
     commitSpireFight('spire_new_run');
+    recordedRunEndKeyRef.current = null;
     if (coopRun) coop.leaveRoom();
     const fresh = createSpireRun(fighter, ascension, seed, options);
     screenTx.go(() => {
@@ -516,26 +535,47 @@ const SpireMode: React.FC<Props> = ({
     const level = spireEncounterToLevel(run, run.activeEncounter, {
       coopPartySize: run.coopPartySize,
     });
-    const won = fightRun.status === 'won' && fightRun.endReason === 'defeated';
+    const serverFight = isCoopRun ? coop.snapshot?.fight : null;
+    const authoritativeCoopVictory =
+      isCoopRun &&
+      Boolean(
+        (serverFight &&
+          (!run.currentNodeId || serverFight.nodeId === run.currentNodeId) &&
+          (serverFight.outcome === 'victory' || serverFight.bossHp <= 0)) ||
+          (coop.snapshot?.phase === 'reward' &&
+            (!run.currentNodeId || coop.snapshot.currentNodeId === run.currentNodeId)),
+      );
+    const localWon = fightRun.status === 'won' && fightRun.endReason === 'defeated';
+    const effectiveFightRun: RunState =
+      authoritativeCoopVictory && !localWon
+        ? {
+            ...fightRun,
+            status: 'won',
+            endReason: 'defeated',
+            foeHp: 0,
+            hearts: Math.max(1, fightRun.hearts ?? 1),
+          }
+        : fightRun;
+    const won = effectiveFightRun.status === 'won' && effectiveFightRun.endReason === 'defeated';
     const at = Date.now();
     const fightId = `${at}-${tape.recording.seed}`;
     const record = {
-      ...battleRecord(level, fightRun, { at, fightId }),
+      ...battleRecord(level, effectiveFightRun, { at, fightId }),
       outcome: (won ? 'won' : 'lost') as 'won' | 'lost',
     };
-    stageSpireFight(level, fightRun, record, tape, {
+    stageSpireFight(level, effectiveFightRun, record, tape, {
       fightId,
-      spire: spireFightMeta(run, fightRun),
+      spire: spireFightMeta(run, effectiveFightRun),
     });
-    if (fightRun.forgedEvolutions.length > 0) {
-      syncSpireDiscoveriesToAdventure(fightRun.forgedEvolutions);
+    if (effectiveFightRun.forgedEvolutions.length > 0) {
+      syncSpireDiscoveriesToAdventure(effectiveFightRun.forgedEvolutions);
     }
     if (isCoopRun) {
-      coop.submitFightBreakdown(fightRun, run);
+      coop.submitFightBreakdown(effectiveFightRun, run);
     }
-    const next = completeSpireBattle(run, fightRun);
+    const next = completeSpireBattle(run, effectiveFightRun);
     const snapshot: SpireLastFightSnapshot = {
-      run: fightRun,
+      run: effectiveFightRun,
       weapons: spireHeldWeapons(run),
       builds: buildSpireWeaponBuilds(run),
       recording: tape.recording,
@@ -546,8 +586,7 @@ const SpireMode: React.FC<Props> = ({
       setLastFightFeedback({ fightId, funRating: null, funTags: [] });
       setLastFight(snapshot);
       if (next.phase === 'defeat') {
-        const updatedMeta = recordSpireRunEnd(next, false);
-        setMeta(updatedMeta);
+        recordRunEndOnce(next, false);
         if (next.isDaily) {
           const newly = WardrobeStorage.unlockAssets(
             evaluateSpireWardrobeUnlocks({ completedDaily: true })
@@ -582,7 +621,7 @@ const SpireMode: React.FC<Props> = ({
         updateRun(next);
       }
     }, 'ascend');
-  }, [coop, run, screenTx, updateRun]);
+  }, [coop, recordRunEndOnce, run, screenTx, updateRun]);
 
   // Submit completed Starfall Summit run once when victory/defeat is reached
   useEffect(() => {
@@ -624,14 +663,8 @@ const SpireMode: React.FC<Props> = ({
     const next = finishSpireRewards(run);
     if (next.phase === 'victory') {
       screenTx.go(() => {
-        const prevUnlocked = loadSpireMeta().highestAscensionUnlocked;
-        const updated = recordSpireRunEnd(next, true);
-        setMeta(updated);
-        setNewlyUnlockedAscension(
-          !next.isDaily && updated.highestAscensionUnlocked > prevUnlocked
-            ? updated.highestAscensionUnlocked
-            : null
-        );
+        const recorded = recordRunEndOnce(next, true);
+        const updated = recorded?.updated ?? loadSpireMeta();
         const newly = WardrobeStorage.unlockAssets(
           evaluateSpireWardrobeUnlocks({
             clearedAct1Boss: true,
@@ -657,7 +690,7 @@ const SpireMode: React.FC<Props> = ({
         updateRun(next);
       }, ascendingAct ? 'ascend' : 'descend');
     }
-  }, [coop, run, screenTx, roomTx, updateRun]);
+  }, [coop, recordRunEndOnce, run, screenTx, roomTx, updateRun]);
 
   const activeLevel = useMemo(
     () =>
@@ -787,7 +820,7 @@ const SpireMode: React.FC<Props> = ({
           const next = retreatSpireBattle(run, fightRun.foeName);
           screenTx.go(() => {
             if (next.phase === 'defeat') {
-              setMeta(recordSpireRunEnd(next, false));
+              recordRunEndOnce(next, false);
               writeSpireRun(null);
               setSavedRun(next);
             } else {

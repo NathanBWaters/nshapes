@@ -46,6 +46,7 @@ import {
   shatterRustedCards, spawnChests, sproutThorns, tarRows, unlockAllCurses,
 } from '../engine/gear';
 import { quenchShading, triggerShading } from '../engine/surge';
+import { syncActiveParryWindow } from '../engine/parry';
 import {
   addComboSteps, addHareHarmony, advanceBigScoop, chiselAllCairns, extendActiveStorm,
   extendActiveViperChain, freezeAllEmbers, isCardSpecialForMimic, isCardWhiteHotEmber,
@@ -255,7 +256,7 @@ const traitPredicateHolds = (d: Draft, pred: TraitPredicate): boolean => {
     return Boolean(ctx.sameColor);
   }
   if ('fourFeatureRainbow' in pred) {
-    return Boolean(ctx.rainbow && d.attributes.length >= 4);
+    return Boolean(ctx.allUnique && d.attributes.length >= 4);
   }
   return false;
 };
@@ -1536,6 +1537,7 @@ const runEffect = (
       return { didWork: true, foldedBase: 0 };
     case 'widenParryWindow':
       d.nextParryWindowBonusPct = (d.nextParryWindowBonusPct ?? 0) + e.pct;
+      syncActiveParryWindow(d);
       return { didWork: true, foldedBase: 0 };
     case 'extendStagger': {
       if (d.parry?.phase !== 'staggered' || e.ms <= 0) return { didWork: false, foldedBase: 0 };

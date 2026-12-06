@@ -112,8 +112,8 @@ describe('Spotlight Coach System', () => {
       }
     });
 
-    it('covers all 40 Adventure, Roguelike, Combat, Per-Hazard, Skills, Evolutions, Upgrades, Counter Bar, and Marked Cards topics', () => {
-      expect(SPOTLIGHT_CATALOG).toHaveLength(40);
+    it('covers all 44 Adventure, Roguelike, Combat, Per-Hazard, Skills, Evolutions, Upgrades, Counter Bar, Bonus Cards, and Marked Cards topics', () => {
+      expect(SPOTLIGHT_CATALOG).toHaveLength(44);
       const ids = new Set(SPOTLIGHT_CATALOG.map(t => t.id));
       expect(ids.has('combat_midfight_shop')).toBe(false);
       expect(ids.has('combat_midfight_levelup')).toBe(false);
@@ -123,6 +123,10 @@ describe('Spotlight Coach System', () => {
         'combat_counter_bar',
         'combat_counter_specific',
         'combat_marked_cards',
+        'combat_pinata_card',
+        'combat_gold_card',
+        'combat_power_holo_card',
+        'combat_wild_card',
         'combat_special_cards',
         'combat_snare_card',
         'combat_weapon_belt',
@@ -162,12 +166,18 @@ describe('Spotlight Coach System', () => {
         expect(ids.has(required)).toBe(true);
       }
 
-      // 1-1 concretely teaches Geo Match, Rainbow Match, and All Unique Match!
+      // 1-1 Step 2 stays short & kid-friendly before Match 1 (no jargon wall overlapping top cards on 375px)
       const firstBattle = SPOTLIGHT_CATALOG.find(t => t.id === 'combat_first_battle')!;
       const boardBody = firstBattle.steps.find(s => s.stepId === 'board')!.body;
-      expect(boardBody).toContain('Geo Match');
-      expect(boardBody).toContain('Rainbow Match');
-      expect(boardBody).toContain('All Unique Match');
+      expect(boardBody).toContain('Shape and Color');
+      expect(boardBody).toContain('all the same or all different');
+      expect(boardBody.length).toBeLessThanOrEqual(110);
+
+      // 1-4 Gold card tour ONLY explains Gold coins (never spoils Holo, +5 Power, or Wild cards!)
+      const goldTour = SPOTLIGHT_CATALOG.find(t => t.id === 'combat_gold_card')!;
+      const goldCopy = `${goldTour.steps[0].title} ${goldTour.steps[0].body}`;
+      expect(goldCopy).toMatch(/gold/i);
+      expect(goldCopy).not.toMatch(/Holo|Power|Wild/i);
 
       // 1-4 Face-Down hazard tour ONLY describes Face-Down cards (never Bombs, Countdowns, Armor, or Duds!)
       const faceDownTour = SPOTLIGHT_CATALOG.find(t => t.id === 'combat_hazard_face_down')!;

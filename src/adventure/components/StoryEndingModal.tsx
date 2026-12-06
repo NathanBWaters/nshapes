@@ -272,7 +272,7 @@ const StoryEndingModal: React.FC<Props> = ({ visible, save, onDone, onOpenSummit
               <View testID="ending-stat-sets" style={st.statCard}>
                 <Icon name="lorc/checked-shield" size={18} color={GOLD} />
                 <Text style={st.statValue}>{save.bountyStats.totalSets.toLocaleString()}</Text>
-                <Text style={st.statLabel}>Sets Matched</Text>
+                <Text style={st.statLabel}>Matches Made</Text>
               </View>
             </Animated.View>
           )}
@@ -283,7 +283,7 @@ const StoryEndingModal: React.FC<Props> = ({ visible, save, onDone, onOpenSummit
               <Text style={st.creditsLine}>
                 59 Campaign Levels · 60 Armory Weapons · {rescuedCount} Rescued {rescuedCount === 1 ? 'Friend' : 'Friends'}
               </Text>
-              <Text style={st.creditsNote}>Built with joy for fast eyes, bold builds, and clever Sets.</Text>
+              <Text style={st.creditsNote}>Built with joy for fast eyes, bold builds, and clever Matches.</Text>
             </Animated.View>
           )}
         </ScrollView>

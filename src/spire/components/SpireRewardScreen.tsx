@@ -135,7 +135,7 @@ const STAGE_LABELS: Record<SpireRewardStage, string> = {
   weapon: 'Weapon',
   skill: 'Skill',
   evolution: 'Evolution',
-  passive: 'Boss Passive',
+  passive: 'Passive',
 };
 
 const SpireRewardScreen: React.FC<Props> = ({
@@ -1173,12 +1173,16 @@ const SpireRewardScreen: React.FC<Props> = ({
           </View>
         )}
 
-        {/* PAGE 5: ACT 2 BOSS PASSIVE REWARD (PICK 1 OF 3) */}
+        {/* PAGE 5: SCALING PASSIVE REWARD (PICK 1 OF 3) */}
         {stage === 'passive' && (
           <View style={st.sectionCard} testID="spire-boss-passive-draft">
-            <Text style={st.secTitle}>ACT 2 BOSS REWARD · PICK 1 PASSIVE</Text>
+            <Text style={st.secTitle}>
+              {reward.isActBoss
+                ? `ACT ${run.act} BOSS REWARD · PICK 1 PASSIVE`
+                : 'ELITE PASSIVE REWARD · PICK 1 PASSIVE'}
+            </Text>
             <Text style={st.evoSub}>
-              Pick 1 passive for your {run.fighter} build (Act 3 &amp; Endless).
+              Pick 1 scaling passive for your {run.fighter} build for the rest of your climb. You can only hold one!
             </Text>
             {reward.passiveClaimed ? (
               <View style={st.claimedStrip} testID="spire-boss-passive-claimed-banner">
@@ -1186,7 +1190,7 @@ const SpireRewardScreen: React.FC<Props> = ({
                 <Text style={st.claimedStripText}>
                   {run.scalingPassive
                     ? `${getScalingPassive(run.scalingPassive)?.name ?? 'Passive'} equipped for the rest of your climb!`
-                    : 'Boss passive skipped.'}
+                    : 'Scaling passive skipped.'}
                 </Text>
               </View>
             ) : (

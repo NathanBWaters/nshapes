@@ -10,11 +10,13 @@ import type { CharacterName } from '@/types';
 import {
   FIGHTERS,
   FIGHTER_COMPLEXITY_ORDER,
+  FIGHTER_RESCUE_BADGES,
   STARTING_FIGHTERS,
   getFighter,
   sortLockedFightersByComplexity,
 } from '@/adventure/data/fighters';
-import { PASSIVES, SCALING_PASSIVES, getPassive } from '@/adventure/data/passives';
+import { PASSIVES, SCALING_PASSIVES, getPassive, scalingPassivesForFighter } from '@/adventure/data/passives';
+import { WEAPON_ROLES } from '@/adventure/data/weaponRoles';
 import {
   ACTIVE_TREE_CAP,
   SKILL_NODES,
@@ -30,7 +32,9 @@ import { baseCardReward, createRun, runReducer } from '@/adventure/engine/run';
 import { findSet } from './testUtils/adventureFight';
 import Camp from '@/adventure/components/Camp';
 import FriendRescueModal, { RESCUE_OFFER_LIMIT } from '@/adventure/components/FriendRescueModal';
+import { PassiveChip } from '@/adventure/components/PassiveChips';
 import SkillTree from '@/adventure/components/SkillTree';
+import { describeLines } from '@/adventure/components/fightReplayText';
 import type { AdventureSave, RunState } from '@/adventure/types';
 
 jest.mock('@/audio', () => ({
@@ -226,25 +230,75 @@ describe('Curated 3-Fighter Rescue Tiers & Complexity Ordering', () => {
 });
 
 describe('Camp Roster Silhouettes, Star Nudges, and Armory Fixes', () => {
-  it('renders locked fighters in cages with silhouettes and shows unmistakable unspent Star badges on unlocked fighters', () => {
-    const save: AdventureSave = {
+  it('suppresses Skill Tree prompts, star nudges, and badges before 1-6 / skill_tree, then shows them once unlocked', () => {
+    // Right after 1-3: kid has stars from 1-1..1-3, but has NOT reached 1-7 Skill Trees yet
+    const preSkillSave: AdventureSave = {
       ...createNewSave(),
-      stars: { '1-1': 3, '1-2': 3 },
+      stars: { '1-1': 3, '1-2': 3, '1-3': 3 },
       unlockedFighters: ['Orange Tabby'],
       skillNodes: {},
     };
-    const view = render(wrap(<Camp save={save} onChange={() => {}} onClose={() => {}} initialTab="fighters" />));
+    const preHub = render(wrap(<Camp save={preSkillSave} onChange={() => {}} onClose={() => {}} />));
+    expect(preHub.queryByTestId('camp-badge-fighters')).toBeNull();
+    expect(preHub.queryByText(/Spend .*★ on .* Skill Tree/i)).toBeNull();
+    expect(preHub.queryByText(/unspent — tap to upgrade skills/i)).toBeNull();
+    expect(preHub.getByText(/1\/14 friends rescued/i)).toBeTruthy();
+    preHub.unmount();
 
-    // Orange Tabby is unlocked with 6 unspent stars -> clean single Skill Tree star badge without duplicate pills or truncation!
-    expect(view.getByTestId('camp-fighter-avatar-Orange Tabby')).toBeTruthy();
-    expect(view.getByTestId('camp-tree-badge-Orange Tabby')).toHaveTextContent('+6★');
-    expect(view.getByTestId('camp-open-tree-Orange Tabby').props.accessibilityLabel).toMatch(/6 unspent stars/i);
+    const preFighters = render(
+      wrap(<Camp save={preSkillSave} onChange={() => {}} onClose={() => {}} initialTab="fighters" />)
+    );
+    expect(preFighters.getByTestId('camp-fighter-avatar-Orange Tabby')).toBeTruthy();
+    expect(preFighters.queryByTestId('camp-fighter-star-nudge-Orange Tabby')).toBeNull();
+    expect(preFighters.queryByTestId('camp-tree-badge-Orange Tabby')).toBeNull();
+    expect(preFighters.queryByText(/Tap to spend/i)).toBeNull();
+    expect(preFighters.queryByText(/Skill Limit/i)).toBeNull();
+    // Locked fighters still render caged silhouettes (NOT `camp-fighter-avatar-*` which stays unlocked-only)
+    expect(preFighters.getByTestId('camp-fighter-caged-Sly Fox')).toBeTruthy();
+    expect(preFighters.getByTestId('camp-fighter-silhouette-Sly Fox')).toBeTruthy();
+    expect(preFighters.queryByTestId('camp-fighter-avatar-Sly Fox')).toBeNull();
+    expect(preFighters.getByTestId('camp-fighter-caged-March Hare')).toBeTruthy();
+    preFighters.unmount();
 
-    // Locked fighters render caged silhouettes (NOT `camp-fighter-avatar-*` which stays unlocked-only)
-    expect(view.getByTestId('camp-fighter-caged-Sly Fox')).toBeTruthy();
-    expect(view.getByTestId('camp-fighter-silhouette-Sly Fox')).toBeTruthy();
-    expect(view.queryByTestId('camp-fighter-avatar-Sly Fox')).toBeNull();
-    expect(view.getByTestId('camp-fighter-caged-March Hare')).toBeTruthy();
+    // Once 1-6 is cleared (opening 1-7 Star Power) OR skill_tree mechanic is known -> full star nudges & badges appear!
+    const postSkillSave: AdventureSave = {
+      ...createNewSave(),
+      stars: { '1-1': 3, '1-2': 3, '1-6': 1 },
+      claimedMapKeys: { 'key-2': 'Corgi' },
+      unlockedFighters: ['Orange Tabby'],
+      skillNodes: {},
+    };
+    const postHub = render(wrap(<Camp save={postSkillSave} onChange={() => {}} onClose={() => {}} />));
+    expect(postHub.getByTestId('camp-badge-fighters')).toBeTruthy();
+    expect(postHub.getByText(/7★ to spend/i)).toBeTruthy();
+    postHub.unmount();
+
+    const postFighters = render(
+      wrap(<Camp save={postSkillSave} onChange={() => {}} onClose={() => {}} initialTab="fighters" />)
+    );
+    expect(postFighters.getByTestId('camp-fighter-avatar-Orange Tabby')).toBeTruthy();
+    expect(postFighters.getByTestId('camp-tree-badge-Orange Tabby')).toHaveTextContent('+7★');
+    expect(postFighters.getByTestId('camp-open-tree-Orange Tabby').props.accessibilityLabel).toMatch(/7 unspent stars/i);
+    postFighters.unmount();
+  });
+
+  it('uses "Match"/"Matches" instead of "Set"/"Sets" on Armory TRICKS & CHAINS role descriptions', () => {
+    const tricks = WEAPON_ROLES.find(r => r.id === 'tricks')!;
+    const chains = WEAPON_ROLES.find(r => r.id === 'chains')!;
+    expect(tricks.blurb).toMatch(/every Match\./i);
+    expect(tricks.blurb).not.toMatch(/every Set/i);
+    expect(chains.blurb).toMatch(/Free Matches/i);
+    expect(chains.blurb).not.toMatch(/Free Sets/i);
+
+    const save: AdventureSave = {
+      ...createNewSave(),
+      stars: { '1-1': 3, '1-2': 3, '1-3': 3 },
+      armory: ['snowball', 'echo-stone'],
+      charms: ['snowball'],
+    };
+    const view = render(wrap(<Camp save={save} onChange={() => {}} onClose={() => {}} initialTab="armory" />));
+    expect(view.queryByText(/every Set/i)).toBeNull();
+    expect(view.queryByText(/Free Sets/i)).toBeNull();
     view.unmount();
   });
 
@@ -293,10 +347,14 @@ describe('Skill Tree PoE Build Archetypes, Free Respec & March Hare Easy Groove'
     expect(view.getByTestId('skill-archetype-summary')).toBeTruthy();
     expect(view.getByText(/Wider beat window both ways/i)).toBeTruthy();
 
-    // Tapping Glass Metronome opens NodeDetail with the 1-Max-Heart Keystone banner
+    // Tapping Glass Metronome opens NodeDetail with the kid-friendly 1-Heart-Only warning banner
     fireEvent.press(view.getByTestId('skill-node-hare-glass-1'));
     expect(view.getByTestId('skill-glass-warning')).toBeTruthy();
-    expect(view.getByText(/1 MAX HEART KEYSTONE/i)).toBeTruthy();
+    expect(view.getByText(/DANGER — 1 HEART ONLY/i)).toBeTruthy();
+    expect(
+      view.getByText(/Locks your health to 1 Heart all fight \(can't be raised by heals or upgrades\) in exchange for huge damage!/i)
+    ).toBeTruthy();
+    expect(view.queryByText(/KEYSTONE/i)).toBeNull();
 
     // Top Free Respec refunds all stars in 1 tap
     fireEvent.press(view.getByTestId('skill-respec-top'));
@@ -476,5 +534,110 @@ describe('Fighter & Passive Copy Clarity (zero "set"/"sets" + concrete explanati
     expect(getPassive('four_four_pocket').text).toMatch(/Peak Harmony/i);
     expect(getSkillNode('hare-b4-2')!.text).toMatch(/all 3 colors/i);
     expect(ACTIVE_TREE_CAP).toBeGreaterThan(0);
+  });
+
+  it('keeps Rescue Key #1 descriptions kid-friendly for World 1 untimed fights (Emperor Penguin & Corgi)', () => {
+    const penguin = getFighter('Emperor Penguin');
+    const deepFreeze = getPassive('deep_freeze');
+    expect(penguin.blurb).toMatch(/slow enemies.*freeze timers in timed fights/i);
+    expect(penguin.blurb).not.toMatch(/freeze the clock/i);
+    expect(deepFreeze.text).toMatch(/slows enemies.*freezes timers in timed fights/i);
+    expect(deepFreeze.text).not.toMatch(/freezes the clock/i);
+
+    const corgi = getFighter('Corgi');
+    const zoomies = getPassive('zoomies');
+    const fetch = getPassive('fetch');
+    expect(corgi.blurb).toMatch(/glowing Power cards \(\+5 bonus damage\).*shimmering Holo bonus cards/i);
+    expect(zoomies.text).toMatch(/glowing Power cards \(\+5 bonus damage\)/i);
+    expect(fetch.text).toMatch(/glowing Power card \(\+5 bonus damage\).*shimmering Holo bonus card/i);
+  });
+
+  it('removes all leftover v0.1.284 old-species names, icons, HUD labels, and replay strings across all 5 swapped fighters', () => {
+    const oldIcons = new Set([
+      'lorc/snake',
+      'skoll/cobra',
+      'lorc/bestial-fangs',
+      'lorc/hydra',
+      'delapouite/kraken-tentacle',
+      'lorc/octopus',
+      'lorc/dragon-head',
+      'lorc/frog',
+      'lorc/jellyfish',
+      'darkzaitzev/chameleon-glyph',
+    ]);
+    const bannedByFighter: Record<string, RegExp> = {
+      'Sleepy Sloth': /\b(viper|snake|cobra|fangs?|venom(ous)?|scales?|rattler|hydra|coiled?|deathstrikes?|cold blood|shed(ding)?|acid|stalk|predator)\b/i,
+      'Crafty Platypus': /\b(octopus|kraken|eight-arm|tentacle|ink|sucker|chameleon)\b/i,
+      'Ember Tiger': /\b(drake|dragon|wyrm|scales?|breath)\b/i,
+      'Plump Pig': /\b(frog|pond|lily|hop|leap|glass skin)\b/i,
+      'Chill Capybara': /\b(jellyfish|medusa|bell|membrane|filament)\b/i,
+    };
+
+    for (const [fighterName, bannedRe] of Object.entries(bannedByFighter)) {
+      const fighter = getFighter(fighterName);
+      expect(oldIcons.has(fighter.icon)).toBe(false);
+      expect(FIGHTER_RESCUE_BADGES[fighter.name] ?? '').not.toMatch(bannedRe);
+      expect(fighter.blurb).not.toMatch(bannedRe);
+
+      for (const pid of fighter.passives) {
+        const p = getPassive(pid);
+        expect(oldIcons.has(p.icon)).toBe(false);
+        expect(p.name).not.toMatch(bannedRe);
+        expect(p.text).not.toMatch(bannedRe);
+      }
+
+      for (const sp of scalingPassivesForFighter(fighter.name)) {
+        expect(oldIcons.has(sp.icon)).toBe(false);
+        expect(sp.name).not.toMatch(bannedRe);
+        expect(sp.tagline).not.toMatch(bannedRe);
+        expect(sp.shortHudLabel ?? '').not.toMatch(bannedRe);
+      }
+
+      const nodes = skillTreeOf(fighter.name);
+      // Node names remain unique per fighter
+      expect(new Set(nodes.map(n => n.name)).size).toBe(nodes.length);
+      for (const n of nodes) {
+        expect(oldIcons.has(n.icon)).toBe(false);
+        expect(n.name).not.toMatch(bannedRe);
+        expect(n.text).not.toMatch(bannedRe);
+        for (const r of n.rules ?? []) {
+          expect(r.callout ?? '').not.toMatch(bannedRe);
+        }
+      }
+
+      for (const arch of archetypesOf(fighter.name)) {
+        expect(oldIcons.has(arch.icon)).toBe(false);
+        expect(arch.label).not.toMatch(bannedRe);
+        expect(arch.summary).not.toMatch(bannedRe);
+      }
+    }
+
+    // Internal IDs stay preserved so saves & tests never break
+    expect(getSkillNode('viper-cap-1')?.name).toBe('Wide Awake');
+    expect(getSkillNode('octopus-cap-1')?.name).toBe('Grand Shell Finale');
+    expect(getSkillNode('drake-cap-1')?.name).toBe('Supernova Tiger');
+    expect(getSkillNode('frog-cap-1')?.icon).toBe('lorc/pig-face');
+    expect(getSkillNode('jellyfish-cap-1')?.icon).toBe('caro-asercion/capybara');
+
+    // PassiveChip renders Sloth "Nap Charge 1.50×!" instead of "COIL 1.50×!"
+    const slothSave: AdventureSave = { ...createMaxedSave(), selectedFighter: 'Sleepy Sloth', charms: [] };
+    let slothRun = createRun(getLevel('1-2'), slothSave, { seed: 5 });
+    slothRun = { ...slothRun, passive: { ...slothRun.passive, viperFlurryStep: 0, viperCoilMult: 1.5 } };
+    const chipView = render(wrap(<PassiveChip id="coiled_ambush" run={slothRun} />));
+    expect(chipView.getByText('Nap Charge 1.50×!')).toBeTruthy();
+    expect(chipView.queryByText(/coil/i)).toBeNull();
+    chipView.unmount();
+
+    // fightReplayText normalizes viper_strike & viper_overextend into cozy Sloth replay lines
+    const replayLines = describeLines([
+      { type: 'viper_strike', amount: 1, text: 'FANG 1 · 3s!' },
+      { type: 'viper_strike', amount: 2, text: 'TWIN FANG!' },
+      { type: 'viper_strike', amount: 3, text: 'DEATHSTRIKE ×2!' },
+      { type: 'viper_overextend', amount: 1 },
+    ]);
+    for (const line of replayLines) {
+      expect(line.label).toMatch(/^Slow Stretch:/);
+      expect(line.label).not.toMatch(/coiled|fang|deathstrike|viper/i);
+    }
   });
 });

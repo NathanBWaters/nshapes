@@ -39,17 +39,17 @@ export const STORY: Record<'welcome', StoryBeat[]> = {
     {
       scene: 'abduction',
       title: 'A star fell—the wild critters went rogue!',
-      body: 'The wild critters stole the fallen Stars, locked your 5 friends in cages, and dropped Golden Keys.',
+      body: 'The wild critters stole the fallen Stars, locked your friends in cages, and dropped Golden Keys.',
     },
     {
       scene: 'keys',
       title: 'Collect keys to free your friends!',
-      body: 'Every Golden Key on the road lets you choose which caged friend to rescue first.',
+      body: 'Beat a Golden Key level to unlock a cage and choose which friend to rescue first.',
     },
     {
       scene: 'hero',
       title: 'I’m Orange Tabby—let’s rescue our friends!',
-      body: 'Match 3 cards by shape and color! Tap the 3 cards below — each feature all the same or all different.',
+      body: 'Match 3 cards by shape and color! Tap the 3 cards below — each trait all the same or all different.',
       spoken: true,
     },
   ],

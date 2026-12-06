@@ -49,6 +49,7 @@ import {
   generateSpireEncounter,
 } from '@/spire/data/encounters';
 import { SUMMIT_MAP_ROWS, reachableNodeIds } from '@/spire/engine/mapGen';
+import { spireEncounterToLevel } from '@/spire/engine/bridge';
 import { generateSpireChallenges } from '@/spire/engine/challenges';
 import {
   EVOLUTION_REROLL_COST,
@@ -78,6 +79,7 @@ import SpireMap from '@/spire/components/SpireMap';
 import SpireEncounterPreview from '@/spire/components/SpireEncounterPreview';
 import SpireRewardScreen from '@/spire/components/SpireRewardScreen';
 import SpireEndScreen from '@/spire/components/SpireEndScreen';
+import { CoopDamageComparisonCard } from '@/spire/components/CoopDamageComparisonCard';
 import type { CoopDamageComparison, SpireRun } from '@/spire/types';
 import { storage } from '@/utils/storage';
 
@@ -1136,5 +1138,546 @@ describe('7. Teammate Damage Breakdown Selection', () => {
     const ashEndText = collectText(endView.toJSON());
     expect(ashEndText).toContain("ASH'S FINAL FIGHT DAMAGE");
     expect(ashEndText).toContain('Twin Seed carried Ash');
+  });
+});
+
+describe('8. Phase-B Co-Op Audit Regressions (Bugs #1-#6, #12)', () => {
+  afterEach(() => {
+    storage.remove('spire_coop_resumable_v1_ASH1');
+    if (typeof window !== 'undefined' && window.sessionStorage) {
+      window.sessionStorage.clear();
+    }
+  });
+
+  it('Bug #1 & #12: reconstructs from server SNAPSHOT on rejoin phase/node mismatch and deterministically regenerates reward options + coins', () => {
+    const clients: MockCoopClient[] = [];
+    let latestCoop!: UseCoopSummitResult;
+    const latestRunRef: { current: SpireRun | null } = { current: null };
+
+    // Build a Floor 1 run stuck in 'preview' saved in storage before disconnect
+    const baseRun = createSpireRun('Corgi', 0, 7777);
+    const firstNode = reachableNodeIds(baseRun.map, null)[0];
+    const stalePreviewRun: SpireRun = {
+      ...selectSpireNode(baseRun, firstNode),
+      coopRoomCode: 'ASH1',
+      coopPartySize: 2,
+    };
+    expect(stalePreviewRun.phase).toBe('preview');
+
+    storage.set(
+      'spire_coop_resumable_v1_ASH1',
+      JSON.stringify({
+        roomCode: 'ASH1',
+        playerId: 'p_ash',
+        sessionToken: 'tok-ash',
+        fighter: 'Corgi',
+        run: stalePreviewRun,
+        savedAt: Date.now(),
+      })
+    );
+
+    const Harness: React.FC = () => {
+      const [run, setRun] = useState<SpireRun | null>(null);
+      const [inSetup, setInSetup] = useState(true);
+      latestRunRef.current = run;
+      latestCoop = useCoopSummit({
+        selectedFighter: 'Orange Tabby',
+        ascension: 0,
+        seed: 7777,
+        run,
+        inSetup,
+        onSetCoopRun: (next, opts) => {
+          setRun(next);
+          if (opts?.enterRun) setInSetup(false);
+          if (opts?.exitToSetup) setInSetup(true);
+        },
+        clientFactory: opts => {
+          const c = new MockCoopClient(opts);
+          clients.push(c);
+          return c;
+        },
+      });
+      return null;
+    };
+
+    const view = render(<Harness />);
+    try {
+      act(() => {
+        latestCoop.joinRoom('ASH1');
+      });
+
+      // Server has ALREADY moved to 'reward' on firstNode (without a savedReward in DO build!)
+      const serverSnap = makeRoomSnapshot({
+        phase: 'reward',
+        currentNodeId: firstNode,
+        floor: 1,
+        players: [
+          makeRoomSnapshot().players[0],
+          {
+            ...makeRoomSnapshot().players[1],
+            fighter: 'Corgi',
+            build: {
+              ...serializeSpireBuildForCoop(stalePreviewRun),
+              phaseState: null,
+            },
+          },
+        ],
+      });
+
+      act(() => {
+        clients[0].emitSnapshot(serverSnap);
+      });
+
+      // Client MUST reconcile to 'reward' (never stay stuck on stale 'preview'!)
+      expect(latestRunRef.current?.phase).toBe('reward');
+      expect(latestRunRef.current?.reward).toBeTruthy();
+      expect(latestRunRef.current?.reward?.weaponOptions.length).toBeGreaterThan(0);
+      expect(latestRunRef.current?.reward?.weaponClaimed).toBe(false);
+      expect(latestRunRef.current?.reward?.coinsEarned).toBeGreaterThan(0);
+      expect(latestRunRef.current!.coins).toBeGreaterThan(stalePreviewRun.coins);
+
+      // Reconstructing twice from the same snapshot produces deterministic identical weaponOptions!
+      const secondRecon = reconstructCoopRunFromSnapshot(serverSnap, serverSnap.players[1]);
+      expect(secondRecon.reward?.weaponOptions).toEqual(latestRunRef.current?.reward?.weaponOptions);
+    } finally {
+      view.unmount();
+    }
+  });
+
+  it('Bug #2 & #3: stale localStorage exitedAt Floor-1 run never overwrites fresher Floor-5 server build, and active climb persists identity across sessionStorage wipes', () => {
+    const clients: MockCoopClient[] = [];
+    let latestCoop!: UseCoopSummitResult;
+    const latestRunRef: { current: SpireRun | null } = { current: null };
+
+    // Stale Floor-1 exitedAt entry left in persistent storage
+    const staleFloor1 = {
+      ...createSpireRun('Corgi', 0, 7777),
+      coopRoomCode: 'ASH1',
+      coopPartySize: 2,
+      floor: 1,
+      coins: 50,
+    };
+    storage.set(
+      'spire_coop_resumable_v1_ASH1',
+      JSON.stringify({
+        roomCode: 'ASH1',
+        playerId: 'p_ash',
+        sessionToken: 'tok-ash',
+        fighter: 'Corgi',
+        run: staleFloor1,
+        exitedAt: Date.now() - 60_000,
+      })
+    );
+
+    // Fresher Floor-5 build on server
+    let serverFloor5 = grantSpireWeapon(createSpireRun('Corgi', 0, 7777), 'war-drum', 3);
+    serverFloor5 = {
+      ...serverFloor5,
+      coopRoomCode: 'ASH1',
+      coopPartySize: 2,
+      floor: 5,
+      coins: 320,
+      stats: { ...serverFloor5.stats, skirmishesWon: 3, elitesWon: 1 },
+    };
+
+    const Harness: React.FC = () => {
+      const [run, setRun] = useState<SpireRun | null>(null);
+      const [inSetup, setInSetup] = useState(true);
+      latestRunRef.current = run;
+      latestCoop = useCoopSummit({
+        selectedFighter: 'Orange Tabby',
+        ascension: 0,
+        seed: 7777,
+        run,
+        inSetup,
+        onSetCoopRun: (next, opts) => {
+          setRun(next);
+          if (opts?.enterRun) setInSetup(false);
+          if (opts?.exitToSetup) setInSetup(true);
+        },
+        clientFactory: opts => {
+          const c = new MockCoopClient(opts);
+          clients.push(c);
+          return c;
+        },
+      });
+      return null;
+    };
+
+    const view = render(<Harness />);
+    try {
+      act(() => {
+        latestCoop.joinRoom('ASH1');
+      });
+      const freshSnap = makeRoomSnapshot({
+        phase: 'map',
+        floor: 5,
+        currentNodeId: null,
+        players: [
+          makeRoomSnapshot().players[0],
+          {
+            ...makeRoomSnapshot().players[1],
+            fighter: 'Corgi',
+            build: serializeSpireBuildForCoop(serverFloor5),
+          },
+        ],
+      });
+      act(() => {
+        clients[0].emitSnapshot(freshSnap);
+      });
+
+      // Must hydrate the fresher server Floor-5 build, NOT the stale Floor-1 localStorage run!
+      expect(latestRunRef.current?.floor).toBe(5);
+      expect(latestRunRef.current?.coins).toBe(320);
+      expect(latestRunRef.current?.weapons).toContain('war-drum');
+
+      // Persistent storage MUST now be refreshed with active climb identity & Floor-5 run (no stale exitedAt)
+      const persistedRaw = storage.getString('spire_coop_resumable_v1_ASH1');
+      expect(persistedRaw).toBeTruthy();
+      const persisted = JSON.parse(persistedRaw!);
+      expect(persisted.playerId).toBe('p_ash');
+      expect(persisted.sessionToken).toBe('tok-ash');
+      expect(persisted.exitedAt).toBeUndefined();
+      expect(persisted.run.floor).toBe(5);
+    } finally {
+      view.unmount();
+    }
+  });
+
+  it('Bug #4: back-to-back PHASE_ADVANCED (reward -> victory) + SNAPSHOT (victory) fires victory transition only ONCE', () => {
+    const clients: MockCoopClient[] = [];
+    let latestCoop!: UseCoopSummitResult;
+    let victoryCalls = 0;
+
+    const rewardRun: SpireRun = {
+      ...createSpireRun('Corgi', 0, 7777),
+      phase: 'reward',
+      coopRoomCode: 'ASH1',
+      coopPartySize: 2,
+      reward: {
+        nodeKind: 'boss',
+        foeName: 'Starfall Sovereign',
+        coinsEarned: 150,
+        parryBonusCoins: 0,
+        dpm: 900,
+        biggestHit: 180,
+        parries: 3,
+        perfectParries: 1,
+        weaponOptions: [],
+        weaponClaimed: true,
+        weaponRerolled: false,
+        skillOptions: [],
+        skillClaimed: true,
+        isActBoss: true,
+      },
+    };
+
+    const Harness: React.FC = () => {
+      const [run, setRun] = useState<SpireRun | null>(rewardRun);
+      const [inSetup, setInSetup] = useState(false);
+      latestCoop = useCoopSummit({
+        selectedFighter: 'Corgi',
+        ascension: 0,
+        seed: 7777,
+        run,
+        inSetup,
+        onSetCoopRun: (next, opts) => {
+          if (next?.phase === 'victory') victoryCalls += 1;
+          setRun(next);
+          if (opts?.enterRun) setInSetup(false);
+          if (opts?.exitToSetup) setInSetup(true);
+        },
+        clientFactory: opts => {
+          const c = new MockCoopClient(opts);
+          clients.push(c);
+          return c;
+        },
+      });
+      return null;
+    };
+
+    const view = render(<Harness />);
+    try {
+      act(() => {
+        latestCoop.joinRoom('ASH1');
+      });
+      // Fire PHASE_ADVANCED and SNAPSHOT synchronously in the same tick before React commits!
+      act(() => {
+        clients[0].emitMessage({
+          type: 'PHASE_ADVANCED',
+          fromPhase: 'reward',
+          toPhase: 'victory',
+          act: 1,
+          floor: 9,
+          seq: 42,
+        });
+        clients[0].emitSnapshot(makeRoomSnapshot({ phase: 'victory', floor: 9 }));
+      });
+      expect(victoryCalls).toBe(1);
+    } finally {
+      view.unmount();
+    }
+  });
+
+  it('Bug #5 & #6: START_FIGHT includes Shop Hourglass bonus, TICK propagates time-penalty/Deep Freeze/clockSlowPct deltas, and sharedOutcome won overrides simultaneous local timeout', () => {
+    // 1. START_FIGHT timerSec includes Hourglass (+8s per stack)
+    const clients: MockCoopClient[] = [];
+    let latestCoop!: UseCoopSummitResult;
+    const baseRun = createSpireRun('Corgi', 0, 7777);
+    const firstNode = reachableNodeIds(baseRun.map, null)[0];
+    const previewNoHourglass: SpireRun = {
+      ...selectSpireNode(baseRun, firstNode),
+      coopRoomCode: 'ASH1',
+      coopPartySize: 2,
+    };
+    const previewWithHourglass: SpireRun = {
+      ...previewNoHourglass,
+      upgrades: { ...baseRun.upgrades, hourglass: 2 },
+    };
+    const baseTimerSec =
+      spireEncounterToLevel(previewNoHourglass, previewNoHourglass.activeEncounter!, {
+        coopPartySize: 2,
+      }).rules.timer ?? previewNoHourglass.activeEncounter!.timer;
+
+    const StartFightHarness: React.FC = () => {
+      const [run, setRun] = useState<SpireRun | null>(previewWithHourglass);
+      latestCoop = useCoopSummit({
+        selectedFighter: 'Corgi',
+        ascension: 0,
+        seed: 7777,
+        run,
+        inSetup: false,
+        onSetCoopRun: next => setRun(next),
+        clientFactory: opts => {
+          const c = new MockCoopClient(opts);
+          clients.push(c);
+          return c;
+        },
+      });
+      return null;
+    };
+
+    const startView = render(<StartFightHarness />);
+    try {
+      act(() => {
+        latestCoop.joinRoom('ASH1');
+      });
+      act(() => {
+        clients[0].emitMessage({
+          type: 'PHASE_ADVANCED',
+          fromPhase: 'preview',
+          toPhase: 'fight',
+          act: 1,
+          floor: 1,
+          seq: 12,
+        });
+      });
+      expect(clients[0].startFight).toHaveBeenCalled();
+      const sentStartPayload = (clients[0].startFight.mock.calls[0] as unknown as [{ timerSec?: number }])[0];
+      expect(sentStartPayload.timerSec).toBe(baseTimerSec + 16);
+    } finally {
+      startView.unmount();
+    }
+
+    // 2. useCoopFightSync: TICK deltas (time-penalty parry, Deep Freeze pause, clockSlowPct) + won override!
+    const level = getLevel('1-7');
+    const baseFightRun = createRun(level, createNewSave(), { seed: 99, overrides: { isCoop: true } });
+    const runWithTimer: RunState = { ...baseFightRun, timeLeft: 100 };
+    const dispatched: Record<string, unknown>[] = [];
+    const onTimeDelta = jest.fn();
+    let setStateExternal!: React.Dispatch<
+      React.SetStateAction<{ session: CoopCombatSession; ended: boolean; isVictory: boolean; run: RunState }>
+    >;
+    let notifyOutbound!: (action: RunAction, prev: RunState, next: RunState) => void;
+
+    const makeSession = (
+      stateOver: Partial<CoopCombatState & CoopCombatTimeSyncState> = {}
+    ): CoopCombatSession => ({
+      state: {
+        allyFighter: 'Corgi',
+        allyName: 'Ash',
+        allyHearts: 5,
+        allyMaxHearts: 6,
+        allyCaged: false,
+        allyRescueProgress: 0,
+        allyRescueNeeded: 3,
+        allyConnected: true,
+        allyCombo: 0,
+        sharedBossHp: 500,
+        sharedBossMaxHp: 500,
+        sharedOutcome: 'playing',
+        inboundEvents: [],
+        ...stateOver,
+      } as CoopCombatState,
+      callbacks: {
+        onDealDamage: jest.fn(),
+        onParryLanded: jest.fn(),
+        onSynergyDelta: jest.fn(),
+        onHeartStateChange: jest.fn(),
+        onBoardCounterStatus: jest.fn(),
+        onSendGift: jest.fn(),
+        onTimeDelta,
+      } as CoopCombatCallbacks & CoopCombatTimeSyncCallbacks,
+    });
+
+    const SyncHarness: React.FC = () => {
+      const [st, setSt] = useState(() => ({
+        session: makeSession(),
+        ended: false,
+        isVictory: false,
+        run: runWithTimer,
+      }));
+      setStateExternal = setSt;
+      const runRef = useRef(st.run);
+      runRef.current = st.run;
+      const later = useRef((_fn: () => void) => {}).current;
+      const clearTaunting = useRef(() => {}).current;
+      const conductor = useRef({ triggerHeal: () => {}, triggerPowerup: () => {} }).current;
+      const sync = useCoopFightSync({
+        coopSession: st.session,
+        run: st.run,
+        runRef,
+        ended: st.ended,
+        isVictory: st.isVictory,
+        inParryWindup: false,
+        parryCounterAvailable: false,
+        dispatch: a => dispatched.push(a as unknown as Record<string, unknown>),
+        later,
+        onClearTaunting: clearTaunting,
+        conductor,
+      });
+      notifyOutbound = sync.notifyCoopOutbound;
+      return null;
+    };
+
+    const syncView = render(<SyncHarness />);
+    try {
+      // (a) Time-penalty parry during 1000ms TICK drops clock by 5s total (-1s natural, -4s penalty) -> emits -4!
+      act(() => {
+        notifyOutbound(
+          { type: 'TICK', ms: 1000 },
+          { ...runWithTimer, timeLeft: 100 },
+          { ...runWithTimer, timeLeft: 95 }
+        );
+      });
+      expect(onTimeDelta).toHaveBeenCalledWith(-4);
+
+      // (b) Deep Freeze pauses timer during 1000ms TICK (0s drain instead of -1s) -> emits +1!
+      onTimeDelta.mockClear();
+      act(() => {
+        notifyOutbound(
+          { type: 'TICK', ms: 1000 },
+          { ...runWithTimer, timeLeft: 95 },
+          { ...runWithTimer, timeLeft: 95 }
+        );
+      });
+      expect(onTimeDelta).toHaveBeenCalledWith(1);
+
+      // (c) clockSlowPct (50% slower clock -> drains 0.5s/sec -> +0.5s non-natural delta per 1s tick)
+      onTimeDelta.mockClear();
+      act(() => {
+        notifyOutbound(
+          { type: 'TICK', ms: 1000 },
+          { ...runWithTimer, timeLeft: 95 },
+          { ...runWithTimer, timeLeft: 94.5 }
+        );
+      });
+      expect(onTimeDelta).toHaveBeenCalledWith(0.5);
+
+      // (d) Bug #5: Local clock hits 0 (ended: true, isVictory: false) at the exact moment server pushes sharedOutcome: 'won'!
+      dispatched.length = 0;
+      act(() => {
+        setStateExternal({
+          session: makeSession({ sharedBossHp: 0, sharedOutcome: 'won' }),
+          ended: true,
+          isVictory: false,
+          run: { ...runWithTimer, status: 'lost', endReason: null, timeLeft: 0, foeHp: 12 },
+        });
+      });
+      expect(dispatched.some(a => a.type === 'COOP_SYNC_BOSS' && a.foeHp === 0)).toBe(true);
+    } finally {
+      syncView.unmount();
+    }
+  });
+
+  it('Bug #12: CoopDamageComparisonCard never gives 0-damage teammate 1% rounding share, and SpireEndScreen shows explicit fallback when ally breakdown is unavailable', () => {
+    const fourPlayerCmp: CoopDamageComparison = {
+      mode: 'fight',
+      durationMs: 10_000,
+      players: [
+        { playerId: 'p1', name: 'P1', fighter: 'Orange Tabby', isLocal: true, totalDamage: 2, sets: 1, color: '#F5B800' },
+        { playerId: 'p2', name: 'P2', fighter: 'Sly Fox', isLocal: false, totalDamage: 2, sets: 1, color: '#16AA98' },
+        { playerId: 'p3', name: 'P3', fighter: 'Corgi', isLocal: false, totalDamage: 2, sets: 1, color: '#F472B6' },
+        { playerId: 'p4', name: 'P4', fighter: 'Panda', isLocal: false, totalDamage: 0, sets: 0, color: '#A78BFA' },
+      ],
+      points: [
+        { tMs: 0, label: '0s', byPlayer: { p1: 0, p2: 0, p3: 0, p4: 0 } },
+        { tMs: 10_000, label: '10s', byPlayer: { p1: 2, p2: 2, p3: 2, p4: 0 } },
+      ],
+    };
+
+    const cardView = render(wrap(<CoopDamageComparisonCard comparison={fourPlayerCmp} />));
+    const cardText = collectText(cardView.toJSON());
+    expect(cardText).toContain('34 % share');
+    expect(cardText).toContain('33 % share');
+    expect(cardText).toContain('0 % share');
+    expect(cardText).not.toContain('1 % share');
+
+    // SpireEndScreen with missing ally breakdown shows explicit fallback notice instead of silently showing local player's breakdown
+    const run = createSpireRun('Orange Tabby', 0, 7777);
+    const localBreakdown: CoopPlayerDamageBreakdown = {
+      totalDamage: 900,
+      durationMs: 60_000,
+      xAxisMode: 'time',
+      headline: 'Local Weapon Carried',
+      sources: [
+        {
+          id: 'weapon:blast-powder',
+          name: 'Blast Powder',
+          kind: 'weapon',
+          weaponId: 'blast-powder',
+          icon: 'lorc/bomb-explosion',
+          color: '#EF4444',
+          totalDamage: 900,
+          share: 1,
+          hits: 10,
+          biggestHit: 120,
+          cumulative: [0, 900],
+        },
+      ],
+      points: [{ tMs: 0, label: '0s', totalCumulative: 0, stepDamage: 0, peakSourceId: null }],
+      crescendoBeats: [],
+      weaponLevels: run.weaponLevels,
+      equippedEvolutions: {},
+    };
+    const endCmp: CoopDamageComparison = {
+      mode: 'climb',
+      durationMs: 60_000,
+      players: [
+        { playerId: 'p_jared', name: 'Jared', fighter: 'Orange Tabby', isLocal: true, totalDamage: 900, sets: 10, color: '#F5B800' },
+        { playerId: 'p_ash', name: 'Ash', fighter: 'Corgi', isLocal: false, totalDamage: 1100, sets: 12, color: '#16AA98' },
+      ],
+      points: [{ tMs: 0, label: 'Fl 1', byPlayer: { p_jared: 900, p_ash: 1100 } }],
+    };
+
+    const endView = render(
+      wrap(
+        <SpireEndScreen
+          run={{ ...run, phase: 'victory', coopPartySize: 2, coopRoomCode: 'ASH1' }}
+          victory
+          lastFight={null}
+          coopClimbComparison={endCmp}
+          coopBreakdowns={{ p_jared: localBreakdown }}
+          coopLocalPlayerId="p_jared"
+          onNewRun={() => {}}
+          onExitToMenu={() => {}}
+        />
+      )
+    );
+    fireEvent.press(endView.getByTestId('coop-damage-player-ally'));
+    expect(endView.getByTestId('spire-end-ally-breakdown-unavailable')).toBeTruthy();
+    const unavailableText = collectText(endView.toJSON());
+    expect(unavailableText).toContain("Ash's Final Fight Breakdown Unavailable");
+    expect(unavailableText).not.toContain('Local Weapon Carried');
   });
 });

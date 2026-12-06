@@ -34,7 +34,7 @@ import { UPGRADES, getUpgrade, LEGACY_WEAPON_LEVEL_COSTS } from './data/upgrades
 import { getArmoryWeapon, resolveLegacyWeapon } from './data/armory';
 import { MAX_TUNING_TIER, MAX_WEAPON_LEVEL, TUNING_COSTS } from './data/weaponStats';
 import { LEGACY_WEAPON_RARITY, WEAPONS } from '@/utils/gameDefinitions';
-import { SKILL_NODES, skillTreeOf, CAMPAIGN_STARS, exclusiveConflictFor } from './data/skillTrees';
+import { ACTIVE_TREE_CAP, SKILL_NODES, skillTreeOf, CAMPAIGN_STARS, exclusiveConflictFor } from './data/skillTrees';
 import {
   BOUNTIES,
   LEGACY_BOUNTY_ID_MAP,
@@ -178,9 +178,14 @@ const findNode = (id: string): SkillNode | undefined => NODES_BY_ID.get(id);
 export const availableStars = (save: AdventureSave, fighter: CharacterName): number =>
   totalStarsEarned(save) - fighterStarsSpent(save, fighter);
 
-/** Some unlocked fighter has stars left to spend (the Camp badge on the map). */
+/** Some unlocked fighter has a buyable skill node fitting within both available stars and ACTIVE_TREE_CAP. */
 export const hasUnspentStars = (save: AdventureSave): boolean =>
-  save.unlockedFighters.some(f => availableStars(save, f) > 0 && skillTreeOf(f).some(n => !ownsNode(save, n.id)));
+  save.unlockedFighters.some(f => {
+    const spent = fighterStarsSpent(save, f);
+    const budget = Math.min(availableStars(save, f), Math.max(0, ACTIVE_TREE_CAP - spent));
+    if (budget <= 0) return false;
+    return skillTreeOf(f).some(n => nodeStatus(save, n.id) === 'buyable' && n.cost <= budget);
+  });
 
 export const ownedNodes = (save: AdventureSave, fighter: CharacterName): string[] => save.skillNodes[fighter] ?? [];
 
@@ -788,13 +793,13 @@ const recordRunBountyStats = (save: AdventureSave, level: LevelDef, stars: numbe
     run.roundStats.weaponEffectsTriggered.has('explosion') ||
     run.roundStats.weaponEffectsTriggered.has('fire') ||
     run.roundStats.weaponEffectsTriggered.has('laser');
-  const knockedOut = stars >= 2 && run.endReason === 'defeated';
+  const knockedOut = stars >= 1 && run.endReason === 'defeated';
   const fighterWins = knockedOut
     ? { ...prev.fighterWins, [run.fighter]: (prev.fighterWins[run.fighter] ?? 0) + 1 }
     : prev.fighterWins;
   const bountyStats: BountyStats = {
     totalSets: prev.totalSets + run.matches,
-    rainbowSets: prev.rainbowSets + run.roundStats.allDifferentMatches,
+    rainbowSets: prev.rainbowSets + (run.fightMetrics?.rainbows ?? run.roundStats.allDifferentMatches),
     purityChains: prev.purityChains + run.purityChainsTriggered,
     threeStepPurities: prev.threeStepPurities + run.threeStepPuritiesTriggered,
     flawlessTimedWins: prev.flawlessTimedWins + (knockedOut && !!level.rules.timer && run.mistakes === 0 ? 1 : 0),
@@ -1089,11 +1094,16 @@ export const claimMapKey = (save: AdventureSave, keyId: string, fighter: Charact
  */
 export const reconcileUnlocks = (save: AdventureSave): AdventureSave => {
   let next = migrateSave(save);
+  const prevArmory = new Set(next.armory);
+  const starRewardWeapons = new Set<string>();
   const regrant = (reward: RewardDef) => {
     next = grant(next, { ...reward, coins: 0 }, 0, false).save;
   };
   for (const level of LEVELS) {
-    starRewards(level).slice(0, next.stars[level.id] ?? 0).forEach(regrant);
+    for (const reward of starRewards(level).slice(0, next.stars[level.id] ?? 0)) {
+      for (const wId of reward.weapons ?? []) starRewardWeapons.add(wId);
+      regrant(reward);
+    }
   }
   // Ensure 1-10 clear grants starter evolution even for older saves
   if ((next.stars[SLOT_4_UNLOCK_LEVEL] ?? 0) >= 1) {
@@ -1167,6 +1177,21 @@ export const reconcileUnlocks = (save: AdventureSave): AdventureSave => {
         }
       }
       next = { ...next, legacyEvoMigrated: true };
+    }
+  }
+
+  // Auto-equip level-star reconciled weapons into free slots while Camp/Map is
+  // still locked (or when newly reconciled and all owned weapons fit on the belt)
+  // so legacy pre-v0.1.282 saves never reach 1-2 with an unequipped Piñata and
+  // no Loadout UI, without altering manually curated mid/late loadouts.
+  const fitsAllWeapons = validArmory.length <= charmSlotsOf(next);
+  if (fitsAllWeapons && starRewardWeapons.size > 0) {
+    const preCampAutoEquip = !isMapAndCampUnlocked(next);
+    for (const wId of validArmory) {
+      if (!starRewardWeapons.has(wId)) continue;
+      if (preCampAutoEquip || !prevArmory.has(wId)) {
+        next = equipCharm(next, wId);
+      }
     }
   }
 
@@ -1347,6 +1372,8 @@ export const COACH_KEYS = {
   parryFirstWindup: 'parry_first_windup',
   /** First-ever golden Perfect Parry window callout */
   parryFirstPerfect: 'parry_first_perfect',
+  /** First-ever Parry Stagger window callout */
+  parryFirstStagger: 'parry:first_stagger',
   /** First-ever specific Counter-Parry wind-up callout */
   counterParryFirst: 'counter_parry_first',
   /** First two Shading Surge 5s onboarding nudges */
@@ -1395,6 +1422,7 @@ export const createMaxedSave = (): AdventureSave => {
       COACH_KEYS.weaponSlotUnlock,
       COACH_KEYS.parryFirstWindup,
       COACH_KEYS.parryFirstPerfect,
+      COACH_KEYS.parryFirstStagger,
       COACH_KEYS.counterParryFirst,
       COACH_KEYS.surgeGuided1,
       COACH_KEYS.surgeGuided2,

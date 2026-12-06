@@ -165,11 +165,11 @@ const TEXT: Record<PassiveId, (t: Tuning) => string> = {
     return `A match made ${secs(ms)}+ after the last one deals +${t['patience.damage']} damage (keeps ticking during Deep Freeze).`;
   },
   deep_freeze: t =>
-    `Every Rainbow match (all 3 colors) freezes the clock and foe for ${secs(t['deepFreeze.ms'])} while Patience keeps ticking.`,
+    `Every Rainbow match (all 3 colors) slows enemies & freezes timers in timed fights for ${secs(t['deepFreeze.ms'])} while Patience keeps ticking.`,
   zoomies: t => {
     const extras: string[] = [];
     if (t['zoomies.powerCards'] > 0) {
-      extras.push(`creates ${t['zoomies.powerCards']} Power card${s(t['zoomies.powerCards'])} (+5 bonus damage)`);
+      extras.push(`creates ${t['zoomies.powerCards']} glowing Power card${s(t['zoomies.powerCards'])} (+5 bonus damage)`);
     }
     if ((t['zoomies.empower'] ?? 0) > 0) {
       extras.push(`adds +${t['zoomies.empower']} Card Power`);
@@ -187,7 +187,7 @@ const TEXT: Record<PassiveId, (t: Tuning) => string> = {
   },
   fetch: t => {
     const n = t['fetch.count'];
-    return `Matching a Power (+5 bonus damage), Gold, or Holo card brings ${n === 1 ? 'a new one' : `${n} new ones`} onto the board.`;
+    return `Matching a glowing Power card (+5 bonus damage), Gold coin card, or shimmering Holo bonus card brings ${n === 1 ? 'a new bonus card' : `${n} new bonus cards`} onto your board.`;
   },
   big_scoop: t =>
     `Every ${nth(t['scoop.every'])} match triggers an Echo Match (full match damage & all on-match effects).`,
@@ -285,7 +285,7 @@ const META: Record<PassiveId, Pick<PassiveDef, 'name' | 'icon'>> = {
   counterfeit_stamp: { name: 'Counterfeit Stamp', icon: 'delapouite/post-stamp' },
   three_shell_finale: { name: 'Three-Shell Finale', icon: 'lorc/drama-masks' },
   voltaic_storm: { name: 'Voltaic Storm', icon: 'lorc/power-lightning' },
-  coiled_ambush: { name: 'Coiled Ambush', icon: 'lorc/snake' },
+  coiled_ambush: { name: 'Slow Stretch', icon: 'caro-asercion/sloth' },
   four_four_pocket: { name: 'The 4/4 Pocket', icon: 'delapouite/metronome' },
 };
 
@@ -751,11 +751,11 @@ export const SCALING_PASSIVES: Readonly<Record<ScalingPassiveId, ScalingPassiveD
     fighter: 'Crafty Platypus',
     slotIndex: 1,
     unlockStars: SCALING_PASSIVE_UNLOCK_STARS[1],
-    name: 'Chameleon Ink',
-    icon: 'darkzaitzev/chameleon-glyph',
+    name: 'Shell Mirror',
+    icon: 'lorc/mirror-mirror',
     accent: '#0891B2',
     tagline: 'Hold 1 fewer face-down Shell on the board, but tapping a Holo, Marked, or Wild card 3rd makes all future matches ×1.2 stronger.',
-    shortHudLabel: 'Chameleon',
+    shortHudLabel: 'Mirror',
     synergyTags: ['holo', 'marks'],
     modifiers: { passiveTuning: { 'mimic.shellMax': -1 } },
     tuning: { step: 1.20, cap: 8.0, holoChanceStep: 0, holoChanceCap: 40, refillPowerStep: 0, refillPowerCap: 12 },
@@ -765,11 +765,11 @@ export const SCALING_PASSIVES: Readonly<Record<ScalingPassiveId, ScalingPassiveD
     fighter: 'Crafty Platypus',
     slotIndex: 2,
     unlockStars: SCALING_PASSIVE_UNLOCK_STARS[2],
-    name: 'Eight-Arm Encore',
-    icon: 'delapouite/kraken-tentacle',
+    name: 'Paddle-Tail Encore',
+    icon: 'delapouite/jester-hat',
     accent: '#BE185D',
     tagline: 'Your 1st and 2nd cards give no bonus power; tapping a Sticky or trap card 3rd breaks it, fires an Echo Match, and makes future matches ×1.2 stronger.',
-    shortHudLabel: 'Kraken',
+    shortHudLabel: 'Encore',
     synergyTags: ['sticky', 'echoes'],
     tuning: { step: 1.20, cap: 10.0 },
   }),
@@ -822,11 +822,11 @@ export const SCALING_PASSIVES: Readonly<Record<ScalingPassiveId, ScalingPassiveD
     fighter: 'Sleepy Sloth',
     slotIndex: 0,
     unlockStars: SCALING_PASSIVE_UNLOCK_STARS[0],
-    name: 'Venomous Escalation',
-    icon: 'skoll/cobra',
+    name: 'Deep Slumber',
+    icon: 'lorc/moon',
     accent: '#15803D',
-    tagline: 'Stopping a chain at match 2 halves your next Coil speed, but every 3rd match in a chain makes all future matches ×1.25 stronger.',
-    shortHudLabel: 'Venom',
+    tagline: 'Stopping a chain at match 2 halves your next Nap Charge speed, but every 3rd match in a chain makes all future matches ×1.25 stronger.',
+    shortHudLabel: 'Slumber',
     synergyTags: ['streaks', 'time'],
     tuning: { step: 1.25, cap: 8.0, coilCeilingStep: 0, coilCeilingCap: 3.0 },
   }),
@@ -835,10 +835,10 @@ export const SCALING_PASSIVES: Readonly<Record<ScalingPassiveId, ScalingPassiveD
     fighter: 'Sleepy Sloth',
     slotIndex: 1,
     unlockStars: SCALING_PASSIVE_UNLOCK_STARS[1],
-    name: 'Fang Counter',
-    icon: 'lorc/bestial-fangs',
+    name: 'Drowsy Counter',
+    icon: 'lorc/shield-reflect',
     accent: '#0F766E',
-    tagline: 'Coil charges 30% slower on Parry stages; Parrying (or landing a 3rd chain match) maxes Coil, grants 1 Shield, and makes future matches ×1.2 stronger.',
+    tagline: 'Nap Charge builds 30% slower on Parry stages; Parrying or a 3rd chain match maxes Nap Charge, grants 1 Shield, and boosts future matches ×1.2.',
     shortHudLabel: 'Counter',
     synergyTags: ['parries', 'shields'],
     tuning: { step: 1.20, cap: 8.0, coilSlowFactor: 0.70 },
@@ -848,11 +848,11 @@ export const SCALING_PASSIVES: Readonly<Record<ScalingPassiveId, ScalingPassiveD
     fighter: 'Sleepy Sloth',
     slotIndex: 2,
     unlockStars: SCALING_PASSIVE_UNLOCK_STARS[2],
-    name: 'Shedding Skin',
-    icon: 'lorc/hydra',
+    name: 'Dream Echoes',
+    icon: 'lorc/fluffy-cloud',
     accent: '#047857',
     tagline: 'Your 2nd chain match deals 15% less without an Echo; each Echo during a chain adds +1.5s chain time and makes future matches ×1.2 stronger.',
-    shortHudLabel: 'Hydra',
+    shortHudLabel: 'Dream',
     synergyTags: ['echoes', 'board_power'],
     tuning: { step: 1.20, cap: 10.0, chainExtendMs: 1500, slotPower: 0, fang2TaxMult: 0.85 },
   }),

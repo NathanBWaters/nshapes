@@ -4,8 +4,8 @@
  * and open the full FightReplay breakdown.
  */
 import React, { useMemo, useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, useWindowDimensions } from 'react-native';
-import Svg, { Line, Path, Rect, Text as SvgText } from 'react-native-svg';
+import { View, Text, StyleSheet, TouchableOpacity, Pressable, useWindowDimensions } from 'react-native';
+import Svg, { Line, Path, Text as SvgText } from 'react-native-svg';
 import Icon from '@/components/Icon';
 import RoundFunPrompt from '@/components/RoundFunPrompt';
 import { WeaponAvatar } from '@/components/weapons';
@@ -141,56 +141,65 @@ const BattleHistory: React.FC<Props> = ({ history, save, now, onRateBattle }) =>
               </SvgText>
             ))}
           </Svg>
-          <Svg width={plotW} height={svgH} testID="history-chart">
-            {[0, yMax / 2, yMax].map(v => (
-              <Line key={v} x1={0} x2={plotW} y1={yOf(v)} y2={yOf(v)} stroke={v === 0 ? INK : GRID} strokeWidth={1} />
-            ))}
-            {bestScored > 0 && chartItems.length > 1 && (
-              <Line
-                x1={0}
-                x2={plotW}
-                y1={yOf(bestScored)}
-                y2={yOf(bestScored)}
-                stroke={MUTED}
-                strokeDasharray="3,3"
-                strokeWidth={1}
-              />
-            )}
-            {chartItems.map((item, ci) => {
-              const bx = ci * slotW + (slotW - barW) / 2;
-              const yTop = yOf(item.battle.dpm);
-              const bh = Math.max(2, CHART_TOP + CHART_H - yTop);
-              const selected = open === item.key;
-              return (
-                <React.Fragment key={item.key}>
+          <View style={{ position: 'relative', width: plotW, height: svgH }}>
+            <Svg width={plotW} height={svgH} testID="history-chart" pointerEvents="none">
+              {[0, yMax / 2, yMax].map(v => (
+                <Line key={v} x1={0} x2={plotW} y1={yOf(v)} y2={yOf(v)} stroke={v === 0 ? INK : GRID} strokeWidth={1} />
+              ))}
+              {bestScored > 0 && chartItems.length > 1 && (
+                <Line
+                  x1={0}
+                  x2={plotW}
+                  y1={yOf(bestScored)}
+                  y2={yOf(bestScored)}
+                  stroke={MUTED}
+                  strokeDasharray="3,3"
+                  strokeWidth={1}
+                />
+              )}
+              {chartItems.map((item, ci) => {
+                const bx = ci * slotW + (slotW - barW) / 2;
+                const yTop = yOf(item.battle.dpm);
+                const bh = Math.max(2, CHART_TOP + CHART_H - yTop);
+                const selected = open === item.key;
+                return (
                   <Path
+                    key={item.key}
                     d={barPath(bx, CHART_TOP + CHART_H - bh, barW, bh, true)}
                     fill={BAR_COLOR[item.battle.outcome]}
                     opacity={open && !selected ? 0.55 : 0.95}
                     stroke={selected ? INK : 'none'}
                     strokeWidth={selected ? 1.5 : 0}
                   />
-                  <Rect
-                    testID={`history-chart-bar-${ci}`}
-                    x={ci * slotW}
-                    y={0}
-                    width={slotW}
-                    height={svgH}
-                    fill="transparent"
-                    onPress={() => selectFromChart(item)}
-                  />
-                </React.Fragment>
-              );
-            })}
-            <SvgText x={2} y={CHART_TOP + CHART_H + 14} fontSize={9} fill={MUTED} textAnchor="start">
-              {chartItems.length > 1 ? 'Older' : chartItems[0].battle.levelId}
-            </SvgText>
-            {chartItems.length > 1 && (
-              <SvgText x={plotW - 2} y={CHART_TOP + CHART_H + 14} fontSize={9} fill={MUTED} textAnchor="end">
-                Latest
+                );
+              })}
+              <SvgText x={2} y={CHART_TOP + CHART_H + 14} fontSize={9} fill={MUTED} textAnchor="start">
+                {chartItems.length > 1 ? 'Older' : chartItems[0].battle.levelId}
               </SvgText>
-            )}
-          </Svg>
+              {chartItems.length > 1 && (
+                <SvgText x={plotW - 2} y={CHART_TOP + CHART_H + 14} fontSize={9} fill={MUTED} textAnchor="end">
+                  Latest
+                </SvgText>
+              )}
+            </Svg>
+            {/* Native Pressable hit overlays avoid spreading RN responder handlers onto SVG DOM nodes on Web */}
+            {chartItems.map((item, ci) => (
+              <Pressable
+                key={`hit-${item.key}`}
+                testID={`history-chart-bar-${ci}`}
+                accessibilityRole="button"
+                accessibilityLabel={`${item.battle.levelId} vs ${item.battle.foe}, ${item.battle.dpm} damage per minute`}
+                onPress={() => selectFromChart(item)}
+                style={{
+                  position: 'absolute',
+                  left: ci * slotW,
+                  top: 0,
+                  width: slotW,
+                  height: svgH,
+                }}
+              />
+            ))}
+          </View>
         </View>
         <View style={st.legend}>
           <LegendDot color={BAR_COLOR.won} label="Win" />

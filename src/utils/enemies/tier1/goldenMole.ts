@@ -52,7 +52,7 @@ export function createGoldenMole(): EnemyInstance {
       icon: 'lorc/gold-scarab',
       tier: 1,
       description: 'Gleams over 1 random card — match it for +2 bonus coins!',
-      defeatConditionText: 'Make 4 Sets in a row without a mistake',
+      defeatConditionText: 'Make 4 Matches in a row without a mistake',
     },
     [{ behavior: GoldenGleamEffect, config: {} }],
     (stats: RoundStats) => stats.maxStreak >= 4

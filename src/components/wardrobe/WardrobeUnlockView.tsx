@@ -110,13 +110,37 @@ export const WardrobeUnlockView: React.FC<WardrobeUnlockViewProps> = ({
     return out;
   }, [assetKeys]);
 
-  // Detect same-slot pair reveals (e.g. Levels 1-1..1-5 giving 2 Hats / 2 Shades / 2 Outfits)
-  const isSameSlotChoice = useMemo(() => {
-    if (items.length < 2) return false;
-    const buckets = new Set(
-      items.map((item) => (item.kind === 'cosmetic' ? `slot:${item.slot}` : item.kind))
-    );
-    return buckets.size === 1;
+  // Detect per-slot duplicate buckets (e.g. Levels 1-1..1-5 giving 2 Hats / 2 Neckwear / 2 Capes / 2 Shades / 2 Outfits,
+  // including 3-item first-clear ★★★ reveals with 2 same-slot items + 1 bonus item!)
+  const {
+    bucketMap,
+    duplicateBuckets,
+    hasSameSlotPair,
+    isPureSameSlotChoice,
+    pairCategoryLabel,
+  } = useMemo(() => {
+    const map = new Map<string, WardrobeAssetDisplay[]>();
+    for (const item of items) {
+      const bucket = item.kind === 'cosmetic' ? `slot:${item.slot}` : item.kind;
+      const list = map.get(bucket);
+      if (list) list.push(item);
+      else map.set(bucket, [item]);
+    }
+    const dups = new Set<string>();
+    let pairLabel = 'Style';
+    for (const [bucket, group] of map.entries()) {
+      if (group.length > 1) {
+        if (dups.size === 0) pairLabel = group[0]?.categoryLabel ?? 'Style';
+        dups.add(bucket);
+      }
+    }
+    return {
+      bucketMap: map,
+      duplicateBuckets: dups,
+      hasSameSlotPair: dups.size > 0,
+      isPureSameSlotChoice: items.length >= 2 && map.size === 1,
+      pairCategoryLabel: pairLabel,
+    };
   }, [items]);
 
   const hasEyeUnlock = useMemo(() => items.some((it) => it.kind === 'eye'), [items]);
@@ -160,11 +184,13 @@ export const WardrobeUnlockView: React.FC<WardrobeUnlockViewProps> = ({
   }, [hasEyeUnlock]);
 
   const [caption, setCaption] = useState<string>(
-    isSameSlotChoice
-      ? `Two ${items[0]?.categoryLabel.toLowerCase() ?? 'style'} choices unlocked — tap to try on ${charDef.name}!`
-      : items.length > 1
-        ? `Tap any item to try it on ${charDef.name}!`
-        : `Tap below to equip on ${charDef.name}!`
+    isPureSameSlotChoice
+      ? `Two ${pairCategoryLabel.toLowerCase()} choices unlocked — tap to try on ${charDef.name}!`
+      : hasSameSlotPair
+        ? `Pick 1 ${pairCategoryLabel.toLowerCase()} + try your bonus look on ${charDef.name}!`
+        : items.length > 1
+          ? `Tap any item to try it on ${charDef.name}!`
+          : `Tap below to equip on ${charDef.name}!`
   );
   const reactionSeqRef = useRef(0);
 
@@ -205,21 +231,23 @@ export const WardrobeUnlockView: React.FC<WardrobeUnlockViewProps> = ({
     [loadout]
   );
 
-  // When two unlocked items share the same slot (rare), "All Equipped" counts unique slots/kinds
+  // When two unlocked items share the same slot, "All Equipped" counts unique slots/kinds
   const allEquipped = useMemo(() => {
     if (items.length === 0) return false;
-    const bySlot = new Map<string, WardrobeAssetDisplay[]>();
-    for (const item of items) {
-      const bucket = item.kind === 'cosmetic' ? `slot:${item.slot}` : item.kind;
-      const list = bySlot.get(bucket);
-      if (list) list.push(item);
-      else bySlot.set(bucket, [item]);
-    }
-    for (const group of bySlot.values()) {
+    for (const group of bucketMap.values()) {
       if (!group.some(isItemEquipped)) return false;
     }
     return true;
-  }, [items, isItemEquipped]);
+  }, [items.length, bucketMap, isItemEquipped]);
+
+  const pairPicked = useMemo(() => {
+    if (!hasSameSlotPair) return false;
+    for (const bucket of duplicateBuckets) {
+      const group = bucketMap.get(bucket);
+      if (!group || !group.some(isItemEquipped)) return false;
+    }
+    return true;
+  }, [hasSameSlotPair, duplicateBuckets, bucketMap, isItemEquipped]);
 
   const revealedIdsBySlot = useMemo(() => {
     const map = new Map<CosmeticSlot, Set<string>>();
@@ -329,7 +357,17 @@ export const WardrobeUnlockView: React.FC<WardrobeUnlockViewProps> = ({
     sfx('confirm');
     let latestEmote: EmoteDef | null = null;
     let equippedEye = false;
-    for (const item of items) {
+    for (const group of bucketMap.values()) {
+      // Never clobber a same-slot choice pair: keep the player's current pick if one is worn,
+      // otherwise equip only the first item of the pair (leaving the alternate untouched).
+      if (group.length > 1 && group.some(isItemEquipped)) {
+        const picked = group.find(isItemEquipped)!;
+        if (picked.kind === 'eye') equippedEye = true;
+        else if (picked.kind === 'emote' && picked.emote) latestEmote = picked.emote;
+        continue;
+      }
+      const item = group[0];
+      if (!item) continue;
       if (item.kind === 'cosmetic' && item.slot) {
         equipCosmetic(rigId, item.slot, item.id);
       } else if (item.kind === 'eye') {
@@ -353,12 +391,18 @@ export const WardrobeUnlockView: React.FC<WardrobeUnlockViewProps> = ({
     }
     pulseStage();
     setCaption(
-      items.length > 1
-        ? `Equipped all ${items.length} new looks on ${charDef.name}!`
-        : `Equipped ${items[0].name} on ${charDef.name}!`
+      hasSameSlotPair
+        ? `Equipped ${bucketMap.size} new looks on ${charDef.name} — tap the other ${pairCategoryLabel.toLowerCase()} to swap!`
+        : items.length > 1
+          ? `Equipped all ${items.length} new looks on ${charDef.name}!`
+          : `Equipped ${items[0].name} on ${charDef.name}!`
     );
   }, [
     items,
+    bucketMap,
+    hasSameSlotPair,
+    pairCategoryLabel,
+    isItemEquipped,
     rigId,
     equipCosmetic,
     setEyeStyle,
@@ -392,13 +436,20 @@ export const WardrobeUnlockView: React.FC<WardrobeUnlockViewProps> = ({
               {`Wearing on ${charDef.name}`}
             </Text>
           </View>
-          {items.length > 1 && !isSameSlotChoice && (
+          {hasSameSlotPair && (
+            <View style={st.choiceBadge} testID="wardrobe-unlock-same-slot-badge">
+              <Text style={st.choiceBadgeText}>
+                {pairPicked ? 'Picked ✓' : `Pick 1 ${pairCategoryLabel}`}
+              </Text>
+            </View>
+          )}
+          {items.length > 1 && !isPureSameSlotChoice && (
             <TouchableOpacity
               testID="wardrobe-unlock-equip-all"
               onPress={handleEquipAll}
               activeOpacity={0.85}
               accessibilityRole="button"
-              accessibilityLabel={`Equip all ${items.length} new wardrobe items on ${charDef.name}`}
+              accessibilityLabel={`Equip ${hasSameSlotPair ? bucketMap.size : items.length} new wardrobe items on ${charDef.name}`}
               style={[st.equipAllBtn, allEquipped && st.equipAllBtnDone]}
             >
               <Icon
@@ -411,13 +462,6 @@ export const WardrobeUnlockView: React.FC<WardrobeUnlockViewProps> = ({
                 {allEquipped ? 'All Equipped ✓' : 'Equip All'}
               </Text>
             </TouchableOpacity>
-          )}
-          {isSameSlotChoice && (
-            <View style={st.choiceBadge} testID="wardrobe-unlock-same-slot-badge">
-              <Text style={st.choiceBadgeText}>
-                {allEquipped ? 'Picked ✓' : `Pick 1 ${items[0]?.categoryLabel ?? 'Style'}`}
-              </Text>
-            </View>
           )}
         </View>
 
@@ -462,6 +506,8 @@ export const WardrobeUnlockView: React.FC<WardrobeUnlockViewProps> = ({
       >
         {items.map((item) => {
           const worn = isItemEquipped(item);
+          const itemBucket = item.kind === 'cosmetic' ? `slot:${item.slot}` : item.kind;
+          const isPairItem = duplicateBuckets.has(itemBucket);
           const activeSwatchId =
             item.kind === 'cosmetic' && item.slot ? loadout.swatches?.[item.slot] ?? null : null;
           const thumbColors =
@@ -491,7 +537,9 @@ export const WardrobeUnlockView: React.FC<WardrobeUnlockViewProps> = ({
               >
                 <View style={st.cardTopMeta}>
                   <Text style={st.catTag} numberOfLines={1}>
-                    {item.categoryLabel.toUpperCase()}
+                    {isPairItem && !isPureSameSlotChoice
+                      ? `${item.categoryLabel.toUpperCase()} · PICK 1`
+                      : item.categoryLabel.toUpperCase()}
                   </Text>
                   <View style={[st.statusPill, worn && st.statusPillWorn]}>
                     <Text style={[st.statusPillText, worn && st.statusPillTextWorn]}>

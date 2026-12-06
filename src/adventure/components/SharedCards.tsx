@@ -21,8 +21,17 @@ import { getFighter } from '../data/fighters';
 import type { FoeDisplay } from '../data/foes';
 import { getPassive, getScalingPassive } from '../data/passives';
 import { getSkillNode } from '../data/skillTrees';
+import { resolveEvolutionLifecycle } from '../ui/evolutionViewModel';
 import type { SynergyBeltLink } from '../ui/synergyMeta';
 import { INK, TONE } from './ui';
+
+const evoLifecycleSubLabel = (evolution: WeaponEvolutionDef, labTier = 0): string => {
+  const lc = resolveEvolutionLifecycle(evolution);
+  if (lc === 'permanent') return '∞ Permanent';
+  if (lc === 'one_shot') return 'One-Shot';
+  const secs = Math.round((evolution.durationMs + Math.max(0, labTier) * 2000) / 1000);
+  return `${secs}s`;
+};
 
 /** Displays a fighter's innate passive(s) and optional active late-game Passive in a clean list (optionally frameless inside a parent card). */
 export const FighterPassivesList: React.FC<{
@@ -138,7 +147,7 @@ export const WeaponEvolutionChip: React.FC<{
 }> = ({ evolution, weapon, labTier = 0, colorblind = false, onPress, testID }) => {
   const { openItemFeedback } = useItemFeedback();
   const owner = weapon ?? armoryBaseWeapon(evolution.weaponId);
-  const secs = Math.round((evolution.durationMs + Math.max(0, labTier) * 2000) / 1000);
+  const lifecycleTag = evoLifecycleSubLabel(evolution, labTier);
   const cond = evolutionConditionShort(evolution, colorblind);
   const handleFeedback = () => {
     sfx('confirm');
@@ -153,7 +162,7 @@ export const WeaponEvolutionChip: React.FC<{
       )}
       <View style={{ flexShrink: 1, minWidth: 0 }}>
         <Text style={st.evoChipName} numberOfLines={1}>{evolution.name}</Text>
-        <Text style={st.evoChipSub} numberOfLines={1}>{cond} · {secs}s</Text>
+        <Text style={st.evoChipSub} numberOfLines={1}>{cond} · {lifecycleTag}</Text>
       </View>
     </>
   );
@@ -197,7 +206,7 @@ export const WeaponEvolutionRow: React.FC<{
 }> = ({ evolution, weapon, labTier = 0, colorblind = false, onPress, testID }) => {
   const { openItemFeedback } = useItemFeedback();
   const owner = weapon ?? armoryBaseWeapon(evolution.weaponId);
-  const secs = Math.round((evolution.durationMs + Math.max(0, labTier) * 2000) / 1000);
+  const lifecycleTag = evoLifecycleSubLabel(evolution, labTier);
   const cond = evolutionConditionShort(evolution, colorblind);
   const handleFeedback = () => {
     sfx('confirm');
@@ -211,7 +220,7 @@ export const WeaponEvolutionRow: React.FC<{
           {evolution.name}{owner ? ` · ${owner.name}` : ''}
         </Text>
         <Text style={st.evoCondSub} numberOfLines={1}>
-          Trigger: {cond} · {secs}s
+          Trigger: {cond} · {lifecycleTag}
         </Text>
         <Text style={st.cardDesc}>{evolution.tagline}</Text>
       </View>
@@ -334,7 +343,7 @@ export const ShadingSurgeNotice: React.FC = () => (
     <Icon name="lorc/stone-block" size={16} color={TONE.surge} />
     <Text style={st.abilityText}>
       <Text style={[st.bold, { color: TONE.surge }]}>Shading Surge: </Text>
-      Every 45 seconds, card shading (solid, striped, or open) turns on for 15 seconds — every Set deals +12 damage and ×1.8 multiplier!
+      Every 45 seconds, card shading (solid, striped, or open) turns on for 15 seconds — every Match deals +12 damage and ×1.8 multiplier!
     </Text>
   </View>
 );

@@ -70,7 +70,7 @@ export type ParryArchetype = 'heavy' | 'swarm' | 'stalker' | 'tactical' | 'boss_
 export interface CounterMeta {
   /** Compact uppercase pill for HUD & preview ("ALL ORANGE", "ANY SET") */
   shortLabel: string;
-  /** Full readable name ("All Orange Trio", "Any Valid Set (Timing)") */
+  /** Full readable name ("All Orange Match", "Any Valid Match (Timing)") */
   label: string;
   /** One-sentence explanation shown on preview & inspector */
   explain: string;
@@ -97,7 +97,7 @@ export const parryCounterMeta = (req: ParryRequirement, colorblind?: boolean): C
       const color = cardColorHex(req.color, 'white', cb);
       return {
         shortLabel: cb ? `ALL ${name.toUpperCase()} (${code})` : `ALL ${name.toUpperCase()}`,
-        label: cb ? `All ${cap} (${code}) Trio` : `All ${cap} Trio`,
+        label: cb ? `All ${cap} (${code}) Match` : `All ${cap} Match`,
         explain: cb
           ? `Match 3 ${name} (${code}) cards to counter this strike and Stagger the foe.`
           : `Match 3 ${name} cards to counter this strike and Stagger the foe.`,
@@ -109,7 +109,7 @@ export const parryCounterMeta = (req: ParryRequirement, colorblind?: boolean): C
       const plural = req.shape === 'oval' ? 'Circles' : req.shape === 'diamond' ? 'Triangles' : 'Bolts';
       return {
         shortLabel: `ALL ${plural.toUpperCase()}`,
-        label: `All ${plural} Trio`,
+        label: `All ${plural} Match`,
         explain: `Match 3 ${plural.toLowerCase()} to counter this strike and Stagger the foe.`,
         color: '#007ED9',
         icon: 'lorc/diamond-hard',

@@ -397,12 +397,14 @@ const GOLD_ITEMS = new Set([
   'monocle',
   'magic_wand',
   'star_bandana',
+  'gecko_goggles',
 ]);
 
 const STEEL_ITEMS = new Set(['viking_helm', 'jet_pack', 'knight_tunic']);
 
 const GLOSSY_PLASTIC_ITEMS = new Set([
   'cool_shades',
+  'sunbeam_shades',
   'heart_glasses',
   'starburst_shades',
   'pixel_shades',

@@ -265,10 +265,19 @@ describe('side paths are secret until they open', () => {
     expect(applyLevelResult(result.save, PARENT, 3, 0).unlocks.some(u => u.kind === 'path' && u.levelId === DUMMY.id)).toBe(false);
   });
 
-  it('a campaign branch stays hidden at ★ and is revealed at ★★, after the fighter it belongs to', () => {
+  it('a campaign branch stays hidden at ★ (and without its fighter) and is revealed at ★★ once its fighter is owned', () => {
     const trial = LEVELS.find(l => l.branchOf && MAIN_LEVELS.some(m => m.id === l.branchOf))!;
     const parent = getLevel(trial.branchOf!);
-    const before = clearedThrough(MAIN_LEVELS[MAIN_LEVELS.indexOf(parent) - 1].id);
+    const beforeWithoutFighter = clearedThrough(MAIN_LEVELS[MAIN_LEVELS.indexOf(parent) - 1].id);
+    // Without owning the required Fighter Trial owner (Sly Fox for 1-5F), even ★★ keeps the trial hidden
+    const twoWithoutFighter = applyLevelResult(beforeWithoutFighter, parent, 2, 0);
+    expect(isPathHidden(trial, twoWithoutFighter.save)).toBe(true);
+
+    // Once Sly Fox is owned, 1★ keeps it hidden and ★★ reveals the branch
+    const before = {
+      ...beforeWithoutFighter,
+      unlockedFighters: [...beforeWithoutFighter.unlockedFighters, 'Sly Fox' as const],
+    };
     const one = applyLevelResult(before, parent, 1, 0);
     expect(one.unlocks.some(u => u.kind === 'path')).toBe(false);
     expect(isPathHidden(trial, one.save)).toBe(true);

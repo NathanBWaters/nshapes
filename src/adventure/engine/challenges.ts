@@ -11,7 +11,7 @@ export const describeChallengeDef = (c: ChallengeDef, level?: LevelDef): string 
   switch (c.kind) {
     case 'noMistakes': return 'Win without a single wrong match';
     case 'fullHearts': return 'Win without losing a Heart';
-    case 'movesLeft': return `Win with ${c.n}+ move${c.n === 1 ? '' : 's'} to spare`;
+    case 'movesLeft': return `Win with ${c.n}+ match${c.n === 1 ? '' : 'es'} to spare`;
     case 'timeLeft': return `Win with ${c.n}+ seconds left`;
     case 'rainbows': return `Land ${plural(c.n, 'Rainbow Match', 'Rainbow Matches')}`;
     case 'streak': return `Make ${c.n} matches in a row without a mistake`;
@@ -76,7 +76,7 @@ export const challengeCount = (run: RunState, c: ChallengeDef): number | null =>
     case 'sameColorSets': return s.allSameColorMatches;
     case 'diffNumberSets': return run.fightMetrics?.numberTriadSets ?? 0;
     case 'allDiffSets': return s.allDifferentMatches;
-    case 'pinatas': return run.pinatasMatched ?? run.fightMetrics?.pinatasBroken ?? 0;
+    case 'pinatas': return Math.max(run.pinatasMatched ?? 0, run.fightMetrics?.pinatasBroken ?? 0);
     default: return null;
   }
 };
@@ -126,7 +126,7 @@ export const starGoals = (level: LevelDef, foeName: string): [string, string, st
   }
   const survive = level.rules.timer
     ? `Survive ${level.rules.timer}s`
-    : `Finish all ${level.rules.moves} moves`;
+    : `Finish all ${level.rules.moves} matches`;
   return [survive, `Knock out ${target}`, `${describeChallenge(level)}`];
 };
 
@@ -242,7 +242,7 @@ export const explainStarBreakdown = (level: LevelDef, run: RunState, stars: numb
       : lostHearts
         ? 'Ran out of Hearts'
         : run.movesLeft !== null && run.movesLeft <= 0
-          ? 'Out of moves'
+          ? 'Out of matches'
           : 'Not cleared';
   const star2Reason =
     stars >= 2

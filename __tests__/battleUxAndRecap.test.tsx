@@ -343,4 +343,32 @@ describe('Battle UX, Parry, Recap, Highlights & History improvements', () => {
     expect(view.getAllByTestId('card-marked-badge').length).toBeGreaterThanOrEqual(2);
     expect(view.getByText('+14')).toBeTruthy();
   });
+
+  it('LevelResults Claim Rewards subtitle wraps cleanly without numberOfLines={1} truncation', () => {
+    const level = getLevel('1-2');
+    const save = createNewSave();
+    const run = { ...createRun(level, save, { seed: 3 }), status: 'won' as const, endReason: 'defeated' as const, foeHp: 0 };
+    const res = applyLevelResult(save, level, 3, 0, run);
+    const view = render(
+      wrap(
+        <LevelResults
+          level={level}
+          run={run}
+          stars={3}
+          result={res}
+          unlocksRevealed={false}
+          pendingUnlocksCount={2}
+          onOpenUnlocks={noop}
+          nextLevel={getLevel('1-3')}
+          nextUnlocked
+          onRetry={noop}
+          onNext={noop}
+          onMap={noop}
+          onCamp={noop}
+        />
+      )
+    );
+    const subtitle = view.getByText(/Tap whenever you’re ready to open/);
+    expect(subtitle.props.numberOfLines).toBeUndefined();
+  });
 });

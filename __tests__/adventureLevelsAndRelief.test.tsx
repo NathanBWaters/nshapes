@@ -144,13 +144,13 @@ describe('[GP-07] 5 Foe Parry Archetypes & v0.1.173 Colorblind Preservation', ()
   });
 
   it('preserves v0.1.173 Circle/Triangle/Bolt × Orange/Blue/Pink colorblind parry meta', () => {
-    expect(parryCounterMeta({ kind: 'shape', shape: 'oval' }).label).toBe('All Circles Trio');
-    expect(parryCounterMeta({ kind: 'shape', shape: 'diamond' }).label).toBe('All Triangles Trio');
-    expect(parryCounterMeta({ kind: 'shape', shape: 'squiggle' }).label).toBe('All Bolts Trio');
+    expect(parryCounterMeta({ kind: 'shape', shape: 'oval' }).label).toBe('All Circles Match');
+    expect(parryCounterMeta({ kind: 'shape', shape: 'diamond' }).label).toBe('All Triangles Match');
+    expect(parryCounterMeta({ kind: 'shape', shape: 'squiggle' }).label).toBe('All Bolts Match');
 
-    expect(parryCounterMeta({ kind: 'color', color: 'red' }, false).label).toBe('All Orange Trio');
-    expect(parryCounterMeta({ kind: 'color', color: 'green' }, false).label).toBe('All Blue Trio');
-    expect(parryCounterMeta({ kind: 'color', color: 'purple' }, false).label).toBe('All Pink Trio');
+    expect(parryCounterMeta({ kind: 'color', color: 'red' }, false).label).toBe('All Orange Match');
+    expect(parryCounterMeta({ kind: 'color', color: 'green' }, false).label).toBe('All Blue Match');
+    expect(parryCounterMeta({ kind: 'color', color: 'purple' }, false).label).toBe('All Pink Match');
 
     expect(parryCounterMeta({ kind: 'color', color: 'red' }, true).label).toContain('(O)');
     expect(parryCounterMeta({ kind: 'color', color: 'green' }, true).label).toContain('(B)');

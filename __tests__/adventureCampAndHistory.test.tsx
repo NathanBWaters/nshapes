@@ -299,7 +299,7 @@ describe('a battle record', () => {
     expect(replay.foeHpScale).toBe(1.5);
     expect(replay.parryWindupScale).toBe(0.8);
     expect(replay.parryAttack).toBe('Frost Gust');
-    expect(replay.parryCounter).toBe('color:red (All Orange Trio)');
+    expect(replay.parryCounter).toBe('color:red (All Orange Match)');
     expect(replay.parriesLanded).toBe(run.parriesLanded);
     expect(replay.perfectParriesLanded).toBe(run.perfectParriesLanded);
     expect(replay.evolutionLabTier).toBe(3);
@@ -376,7 +376,7 @@ describe('a battle record', () => {
       moves: null,
       movesLeft: null,
       shadingSurge: true,
-      parry: { attack: 'Frost Gust', counter: 'color:red (All Orange Trio)' },
+      parry: { attack: 'Frost Gust', counter: 'color:red (All Orange Match)' },
     });
     expect(debugWithSave.workshop).toEqual({
       evolutionLabTier: 3,
@@ -742,11 +742,20 @@ describe('Camp', () => {
     expect(view.getByTestId('camp-tab-bounties')).toBeTruthy();
   });
 
-  it('flags a section that wants attention: stars to spend, a bounty nearly done', () => {
-    const save = applyLevelResult(createNewSave(), MAIN_LEVELS[0], 3, 0).save;
-    const view = campOf(save);
-    expect(view.getByTestId('camp-badge-fighters')).toBeTruthy();
-    expect(view.queryByTestId('camp-badge-bounties')).toBeNull();
+  it('flags Fighters with unspent-star badge only after skill trees unlock (1-6+ / skill_tree), never right after 1-1..1-3', () => {
+    const earlySave = applyLevelResult(createNewSave(), MAIN_LEVELS[0], 3, 0).save;
+    const earlyView = campOf(earlySave);
+    expect(earlyView.queryByTestId('camp-badge-fighters')).toBeNull();
+    expect(earlyView.queryByTestId('camp-badge-bounties')).toBeNull();
+    earlyView.unmount();
+
+    const unlockedSave: AdventureSave = {
+      ...earlySave,
+      stars: { ...earlySave.stars, '1-6': 1 },
+    };
+    const unlockedView = campOf(unlockedSave);
+    expect(unlockedView.getByTestId('camp-badge-fighters')).toBeTruthy();
+    expect(unlockedView.queryByTestId('camp-badge-bounties')).toBeNull();
   });
 
   it('lists every battle, newest first, and opens one for the rest of its numbers', () => {

@@ -474,14 +474,14 @@ const HighlightReelModal: React.FC<HighlightReelModalProps> = ({
           <View style={st.chromeHeader}>
             <Icon name="delapouite/sparkles" size={16} color={INK} />
             <View style={{ flex: 1, minWidth: 0 }}>
-              <Text style={st.chromeEyebrow} numberOfLines={1}>
+              <Text style={st.chromeEyebrow}>
                 {recording
                   ? `RECORDING LIVE GAMEPLAY (${framesCaptured} FRAMES)`
-                  : 'HIGHLIGHT REEL · REAL GAMEPLAY + GRAPHS'}
+                  : 'HIGHLIGHT REEL'}
               </Text>
-              <Text style={st.chromeTitle} numberOfLines={1}>
+              <Text style={st.chromeTitle}>
                 {plan.clips.length > 0
-                  ? `${plan.clips.length} Highlight ${plan.clips.length === 1 ? 'Match' : 'Matches'} + Animated Stats`
+                  ? `${plan.clips.length} Highlight ${plan.clips.length === 1 ? 'Match' : 'Matches'} + Stats`
                   : 'Animated Battle Stats'}
               </Text>
             </View>
@@ -790,7 +790,8 @@ const st = StyleSheet.create({
     flexShrink: 1,
   },
   chromeTitle: {
-    fontSize: 13.5,
+    fontSize: 13,
+    lineHeight: 17,
     fontWeight: '900',
     color: INK,
     flexShrink: 1,

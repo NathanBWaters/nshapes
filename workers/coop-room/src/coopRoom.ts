@@ -88,6 +88,21 @@ const BARRIER_PHASES: ReadonlySet<CoopPhase> = new Set([
   'act_clear',
 ]);
 
+const ALLOWED_BARRIER_NEXT_PHASES: Readonly<Record<CoopPhase, readonly CoopPhase[]>> = {
+  lobby: [],
+  map: [],
+  preview: ['fight'],
+  fight: [],
+  reward: ['map', 'victory'],
+  shop: ['map'],
+  campfire: ['map'],
+  event: ['map'],
+  treasure: ['map'],
+  act_clear: ['map', 'victory'],
+  victory: [],
+  defeat: [],
+};
+
 function generateToken(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
     return crypto.randomUUID();
@@ -288,6 +303,14 @@ export class CoopRoom extends DurableObject<Env> {
           existingPlayer = nameMatches[0];
         }
       }
+      if (!existingPlayer && url.searchParams.has('fighter') && parsedQueryFighter) {
+        const fighterMatches = players.filter(
+          p => p.connected === 0 && p.fighter === parsedQueryFighter,
+        );
+        if (fighterMatches.length === 1) {
+          existingPlayer = fighterMatches[0];
+        }
+      }
       if (!existingPlayer) {
         const disconnectedSlots = players.filter(p => p.connected === 0);
         if (disconnectedSlots.length === 1 && players.length >= 2) {
@@ -296,6 +319,23 @@ export class CoopRoom extends DurableObject<Env> {
       }
     }
     const playerId = existingPlayer ? existingPlayer.player_id : requestedPlayerId;
+
+    // Forbid inserting brand-new player rows after the climb has already left the lobby
+    // (prevents duplicate slots & inflated Boss HP when multiple climbers rejoin from fresh tabs).
+    if (!existingPlayer && roomRow.phase !== 'lobby') {
+      this.ctx.acceptWebSocket(server, ['rejected']);
+      this.sendToSocket(server, {
+        type: 'ERROR',
+        code: 'INVALID_PHASE',
+        message: 'This Starfall Summit Co-Op climb is already in progress. Rejoin from your original climber session.',
+      });
+      try {
+        server.close(4003, 'CLIMB_IN_PROGRESS');
+      } catch {
+        /* ignore close errors */
+      }
+      return new Response(null, { status: 101, webSocket: client });
+    }
 
     // Only evict expired disconnected slots while still in the lobby — NEVER evict a mid-climb
     // climber (their character, HP, weapons, evolutions, gold, and perks must stay intact!).
@@ -609,7 +649,7 @@ export class CoopRoom extends DurableObject<Env> {
         this.onPlayerHeartUpdate(room, sender, msg, now);
         return;
       case 'FIGHT_TIMEOUT':
-        this.onFightTimeout(room, now);
+        this.onFightTimeout(ws, room, now);
         return;
       case 'TIME_DELTA':
         this.onTimeDelta(ws, room, sender, msg, now);
@@ -937,6 +977,14 @@ export class CoopRoom extends DurableObject<Env> {
       return;
     }
 
+    const allowedNext = ALLOWED_BARRIER_NEXT_PHASES[currentPhase] ?? [];
+    if (msg.nextPhase !== undefined && !allowedNext.includes(msg.nextPhase)) {
+      // Reject illegal/stale transitions (e.g. 'reward' -> 'fight' from a lagging 'preview' client)
+      // and reply with an authoritative reconciling SNAPSHOT instead of corrupting room state.
+      this.sendSnapshotTo(ws, sender);
+      return;
+    }
+
     this.ctx.storage.sql.exec(
       `UPDATE players SET phase_ready = ?, last_seen_at = ? WHERE player_id = ?`,
       msg.ready ? 1 : 0,
@@ -957,6 +1005,10 @@ export class CoopRoom extends DurableObject<Env> {
 
     if (allReady || leaderForced) {
       const toPhase: CoopPhase = msg.nextPhase ?? defaultNextPhaseAfterBarrier(currentPhase);
+      if (!allowedNext.includes(toPhase)) {
+        this.sendSnapshotTo(ws, sender);
+        return;
+      }
       const nextAct = typeof msg.act === 'number' ? msg.act : room.act;
       const nextFloor = typeof msg.floor === 'number' ? msg.floor : room.floor;
       const nextNodeId = nextAct > room.act ? null : room.current_node_id;
@@ -1031,6 +1083,25 @@ export class CoopRoom extends DurableObject<Env> {
       existingFight.outcome === 'active' &&
       existingFight.nodeId === msg.nodeId
     ) {
+      // Preserve Hourglass / higher starting clock if a second climber enters with a longer timer
+      if (typeof msg.timerSec === 'number' && msg.timerSec > existingFight.timerSec) {
+        const bonusSec = Math.min(120, msg.timerSec - existingFight.timerSec);
+        const currentRemainingMs = this.computeLiveFightTimerMs(existingFight, now);
+        existingFight.timerSec = msg.timerSec;
+        existingFight.timerRemainingMs = Math.min(600_000, currentRemainingMs + bonusSec * 1000);
+        existingFight.timerUpdatedAt = now;
+        existingFight.serverNow = now;
+        this.saveFight(existingFight, now);
+        const seq = this.bumpRoomSeq(now);
+        this.broadcast({
+          type: 'TIME_SYNC',
+          timerRemainingMs: existingFight.timerRemainingMs,
+          timerSec: existingFight.timerSec,
+          serverNow: now,
+          deltaSec: bonusSec,
+          seq,
+        });
+      }
       const identity = this.getSocketIdentity(ws);
       const player = identity ? this.getPlayerRow(identity.playerId) : null;
       if (player) this.sendSnapshotTo(ws, player);
@@ -1305,7 +1376,8 @@ export class CoopRoom extends DurableObject<Env> {
 
     fight.parryByPlayer[sender.player_id] = 'staggered';
     fight.totalParries += 1;
-    fight.synergy.parries += 1;
+    // Note: `SYNERGY_DELTA` is the single authoritative source for `fight.synergy.parries`
+    // (avoids double-counting every parry when clients report both PARRY_REPORT and SYNERGY_DELTA).
     this.saveFight(fight, now);
 
     const seq = this.bumpRoomSeq(now);
@@ -1322,13 +1394,6 @@ export class CoopRoom extends DurableObject<Env> {
       parryByPlayer: fight.parryByPlayer,
       playerSpecific: true,
       totalParries: fight.totalParries,
-      seq,
-    });
-    this.broadcast({
-      type: 'SYNERGY_SYNC',
-      fromPlayerId: sender.player_id,
-      deltas: { parries: 1 },
-      synergy: fight.synergy,
       seq,
     });
   }
@@ -1504,9 +1569,30 @@ export class CoopRoom extends DurableObject<Env> {
     }
   }
 
-  private onFightTimeout(room: RoomStateRow, now: number): void {
+  private onFightTimeout(ws: WebSocket, room: RoomStateRow, now: number): void {
     const fight = safeJsonParse<CoopFightSnapshot | null>(room.fight_json, null);
-    if (room.phase !== 'fight' || !fight || fight.outcome !== 'active') return;
+    if (room.phase !== 'fight' || !fight || fight.outcome !== 'active') {
+      // Reconcile racing clients (e.g. local timeout arrived right after ally scored lethal Boss KO)
+      if (fight && fight.outcome !== 'active') {
+        const identity = this.getSocketIdentity(ws);
+        const player = identity ? this.getPlayerRow(identity.playerId) : null;
+        if (player) this.sendSnapshotTo(ws, player);
+      }
+      return;
+    }
+
+    const remainingMs = this.computeLiveFightTimerMs(fight, now);
+    if (remainingMs > 0) {
+      // Server clock still has time remaining: do NOT end the fight — sync authoritative clock back!
+      this.sendToSocket(ws, {
+        type: 'TIME_SYNC',
+        timerRemainingMs: remainingMs,
+        timerSec: fight.timerSec,
+        serverNow: now,
+        seq: room.seq,
+      });
+      return;
+    }
 
     fight.outcome = 'defeat';
     fight.defeatReason = 'timeout';
@@ -1559,7 +1645,7 @@ export class CoopRoom extends DurableObject<Env> {
 
     if (nextRemainingMs <= 0) {
       this.saveFight(fight, now);
-      this.onFightTimeout(this.getRoomRow() ?? room, now);
+      this.onFightTimeout(ws, this.getRoomRow() ?? room, now);
       return;
     }
 
@@ -1673,9 +1759,12 @@ export class CoopRoom extends DurableObject<Env> {
         const connected = candidates.filter(p => p.connected === 1);
         const pool = connected.length > 0 ? connected : candidates;
         target = [...pool].sort((a, b) => {
-          const aMissing = a.hearts < a.max_hearts ? 0 : 1;
-          const bMissing = b.hearts < b.max_hearts ? 0 : 1;
-          if (aMissing !== bMissing) return aMissing - bMissing;
+          const aCanHeal = a.max_hearts > 1 && a.hearts < a.max_hearts ? 0 : 1;
+          const bCanHeal = b.max_hearts > 1 && b.hearts < b.max_hearts ? 0 : 1;
+          if (aCanHeal !== bCanHeal) return aCanHeal - bCanHeal;
+          const aGlass = a.max_hearts <= 1 ? 1 : 0;
+          const bGlass = b.max_hearts <= 1 ? 1 : 0;
+          if (aGlass !== bGlass) return aGlass - bGlass;
           const aRatio = a.hearts / Math.max(1, a.max_hearts);
           const bRatio = b.hearts / Math.max(1, b.max_hearts);
           return aRatio - bRatio;

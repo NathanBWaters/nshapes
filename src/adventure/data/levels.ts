@@ -27,7 +27,7 @@
  *    `LONG_ROUNDS = { foeHp: 1.25, timer: 1.25 }` (75–110s W2–5 fights;
  *    160s `4-11`, 180s `5-5`).
  */
-import type { AttributeName } from '@/types';
+import type { AttributeName, CharacterName } from '@/types';
 import type { AdventureSave, LevelDef, RewardDef, StarRule } from '../types';
 import { resolveParrySpec } from './parry';
 
@@ -610,8 +610,8 @@ export const BRANCH_STAR_REQUIREMENT = 2;
 const BRANCHES: LevelInput[] = [
   // World 1
   {
-    id: '1-5F', branchOf: '1-5', biome: 'meadow', name: 'Fox Den', introduces: 'fighter_fire',
-    // Fighter trial: chain Sets inside 5 s. The wolf punishes standing still. Echo Stone (★★) adds free Sets to the chain.
+    id: '1-5F', branchOf: '1-6', biome: 'meadow', name: 'Fox Den', introduces: 'fighter_fire',
+    // Fighter trial: chain Matches inside 6 s. Branches off 1-6 so Parry is already introduced before Stalking Wolf!
     rules: { attributes: A3, boardSize: 12, moves: 12, hearts: 3 },
     foes: [{ enemy: 'Stalking Wolf', hp: 296, taunt: 'Too slow, little fox.' }],
     challenge: { kind: 'comboReach', n: 2 }, coinMultiplier: 1.4, difficulty: 2,
@@ -785,9 +785,32 @@ export const branchesOf = (levelId: string): LevelDef[] => SIDE_PATHS.filter(l =
 /** Stars on its parent that open (and reveal) a side path. */
 export const branchStars = (level: LevelDef): number => level.opensAt ?? BRANCH_STAR_REQUIREMENT;
 
+/** Fighter required to unlock each Fighter Trial side branch (prevents teaching an unrescued fighter). */
+const FIGHTER_TRIAL_OWNER: Readonly<Record<string, CharacterName>> = {
+  '1-5F': 'Sly Fox',
+  '2-5C': 'Corgi',
+  '2-8B': 'Panda',
+  '2-9P': 'Emperor Penguin',
+  '3-5P': 'Axolotl',
+};
+
+/** Fighter required to open this Fighter Trial side branch, or undefined for non-trial levels. */
+export const trialFighterOwner = (level: LevelDef): CharacterName | undefined =>
+  FIGHTER_TRIAL_OWNER[level.id];
+
 /** A side path the player has not opened yet: it is not on the map, and nothing should name it. */
-export const isPathHidden = (level: LevelDef, save: Pick<AdventureSave, 'stars'>): boolean =>
-  !!level.branchOf && (save.stars[level.branchOf] ?? 0) < branchStars(level);
+export const isPathHidden = (
+  level: LevelDef,
+  save: Pick<AdventureSave, 'stars'> & Partial<Pick<AdventureSave, 'unlockedFighters'>>
+): boolean => {
+  if (!level.branchOf) return false;
+  if ((save.stars[level.branchOf] ?? 0) < branchStars(level)) return true;
+  const requiredFighter = FIGHTER_TRIAL_OWNER[level.id];
+  if (requiredFighter && save.unlockedFighters && !save.unlockedFighters.includes(requiredFighter)) {
+    return true;
+  }
+  return false;
+};
 
 export const getLevel = (id: string): LevelDef => {
   const l = EVERY_LEVEL.find(x => x.id === id);

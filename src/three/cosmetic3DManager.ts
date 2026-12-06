@@ -25,6 +25,7 @@ import {
   createCosmeticStudioMaterial,
   type Character3DRenderMode,
 } from '@/three/studioPbrLighting';
+import { getProceduralCosmetic3DTemplate } from '@/three/proceduralCosmetics3D';
 
 export type Cosmetic3DLoadout = Partial<
   Record<CosmeticSlot, CosmeticItemDef | string | null | undefined>
@@ -364,7 +365,7 @@ export class Cosmetic3DManager {
     this.clearAllMounted();
     this.rigCtx = ctx;
     this.captureRestArmL(ctx);
-    void this.syncAll();
+    void this.syncAll().catch(() => {});
   }
 
   public unbindRig(): void {
@@ -394,7 +395,11 @@ export class Cosmetic3DManager {
   }
 
   public hasEquippedEyewear(): boolean {
-    return Boolean(this.equipped.eyewear);
+    return this.mounted.has('eyewear');
+  }
+
+  public isSlotMounted(slot: CosmeticSlot): boolean {
+    return this.mounted.has(slot);
   }
 
   public setLoadout(
@@ -412,9 +417,11 @@ export class Cosmetic3DManager {
     const nextCol: Cosmetic3DColorOverrides = colorOverrides ? { ...colorOverrides } : {};
     this.equipped = nextEq;
     this.colorOverrides = nextCol;
-    void this.syncAll().then(() => {
-      if (!this.disposed) onApplied?.();
-    });
+    void this.syncAll()
+      .catch(() => {})
+      .finally(() => {
+        if (!this.disposed) onApplied?.();
+      });
   }
 
   public setStyle(showOutlines: boolean, outlinePx: number, wireframe: boolean, drawSize: THREE.Vector2): void {
@@ -537,11 +544,15 @@ export class Cosmetic3DManager {
 
     if (neededSlots.length === 0) return;
 
-    const templates = await Promise.all(
-      neededSlots.map(async (slot) => ({
-        slot,
-        pack: await loadCosmeticPackTemplate(slot),
-      }))
+    const settledSlots = await Promise.allSettled(
+      neededSlots.map(async (slot) => {
+        try {
+          const pack = await loadCosmeticPackTemplate(slot);
+          return { slot, pack };
+        } catch {
+          return { slot, pack: null as THREE.Group | null };
+        }
+      })
     );
 
     if (this.disposed || seq !== this.equipSeq || this.rigCtx !== ctx) return;
@@ -549,13 +560,16 @@ export class Cosmetic3DManager {
     this.clearAllMounted();
     const fitAll = getCharacter3DCosmeticFit(ctx.characterId);
 
-    for (const { slot, pack } of templates) {
+    for (const settled of settledSlots) {
+      if (settled.status !== 'fulfilled') continue;
+      const { slot, pack } = settled.value;
       const itemId = this.equipped[slot];
       if (!itemId) continue;
       const itemDef = COSMETICS_BY_ID[itemId];
       if (!itemDef) continue;
 
-      const templateRoot = pack.getObjectByName(`Item_${itemId}`);
+      const templateRoot =
+        pack?.getObjectByName(`Item_${itemId}`) ?? getProceduralCosmetic3DTemplate(itemId);
       if (!templateRoot) continue;
 
       const palette: CosmeticColorSet = {

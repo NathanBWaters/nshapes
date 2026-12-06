@@ -10,6 +10,7 @@
  *     WardrobeStorage persistence.
  */
 import React from 'react';
+import { Platform } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { act, fireEvent, render } from '@testing-library/react-native';
 import UnlockReveal, { groupUnlockSteps } from '@/adventure/components/UnlockReveal';
@@ -20,7 +21,11 @@ import { WardrobeProvider } from '@/context/WardrobeContext';
 import { LEVELS, getLevel } from '@/adventure/data/levels';
 import { evolutionsForWeapon } from '@/adventure/data/evolutions';
 import { applyLevelResult, createNewSave, createSaveBefore, type Unlock } from '@/adventure/progress';
+import { CHARACTERS_BY_ID } from '@/rig/characters';
+import { MOCHI_INK } from '@/rig/mannequin';
 import { COSMETICS, COSMETICS_BY_ID, getCosmeticSwatchOptions } from '@/rig/cosmetics';
+import { EYEWEAR_BY_ID } from '@/rig/cosmetics/eyewear';
+import { SkeletalRigRenderer } from '@/rig';
 import {
   ALL_WARDROBE_ASSET_KEYS,
   EARLY_CAMPAIGN_COSMETIC_PAIRS,
@@ -62,6 +67,17 @@ jest.mock('@/components/Icon', () => {
     __esModule: true,
     default: ({ name }: { name: string }) =>
       ReactActual.createElement(View, { accessibilityLabel: `icon-${name}` }, ReactActual.createElement(Text, null, name)),
+  };
+});
+
+jest.mock('@/components/wardrobe/Style3DAxolotlPreview', () => {
+  const ReactActual = require('react');
+  const { View: RNView } = require('react-native');
+  const actual = jest.requireActual('@/components/wardrobe/Style3DAxolotlPreview.native');
+  return {
+    ...actual,
+    Style3DAxolotlPreview: ({ testID }: { testID?: string }) =>
+      ReactActual.createElement(RNView, { testID: testID ?? 'style-store-3d-axolotl' }),
   };
 });
 
@@ -500,6 +516,144 @@ describe('Wardrobe Asset Distribution & Batched Adventure Unlock Screens', () =>
       expect(view.queryByTestId('style-store-new-banner')).toBeNull();
 
       view.unmount();
+    });
+
+    it('supports WardrobeStorage.unlockAssets({ silent: true }) for quiet startup backfills without flooding NEW badges', () => {
+      const added = WardrobeStorage.unlockAssets(
+        ['cosmetic:clover_leaf_collar', 'eye:cozy_dots'],
+        { silent: true }
+      );
+      expect(added).toEqual(['cosmetic:clover_leaf_collar', 'eye:cozy_dots']);
+      expect(WardrobeStorage.isCosmeticUnlocked('clover_leaf_collar')).toBe(true);
+      expect(WardrobeStorage.isEyeStyleUnlocked('cozy_dots')).toBe(true);
+      expect(WardrobeStorage.isAssetNew('cosmetic:clover_leaf_collar')).toBe(false);
+      expect(WardrobeStorage.isAssetNew('eye:cozy_dots')).toBe(false);
+      expect(WardrobeStorage.getUnseenAssets().size).toBe(0);
+    });
+
+    it('keeps Pick-1 badge on 1-2..1-5 first-clear 3-star reveals (2 same-slot + 1 bonus) and never clobbers choice A with choice B on Equip All', () => {
+      WardrobeStorage.unlockAssets([
+        'cosmetic:clover_leaf_collar',
+        'cosmetic:prickle_quill_scarf',
+        'eye:cozy_dots',
+      ]);
+
+      const view = render(
+        wrap(
+          <WardrobeUnlockView
+            assetKeys={[
+              'cosmetic:clover_leaf_collar',
+              'cosmetic:prickle_quill_scarf',
+              'eye:cozy_dots',
+            ]}
+            character="Orange Tabby"
+          />
+        )
+      );
+
+      // Both Pick-1 badge and Equip All appear for 2-same-slot + 1-bonus drops
+      expect(view.getByTestId('wardrobe-unlock-same-slot-badge')).toBeTruthy();
+      expect(view.getByText('Pick 1 Neckwear')).toBeTruthy();
+      expect(view.getByTestId('wardrobe-unlock-equip-all')).toBeTruthy();
+
+      // Player picks choice A (Red Clover Bow), then taps Equip All -> keeps choice A (does NOT clobber with Prickle Knit Scarf!) and equips Cozy Dots
+      fireEvent.press(view.getByTestId('wardrobe-unlock-card-clover_leaf_collar'));
+      expect(WardrobeStorage.get('Orange Tabby').neck).toBe('clover_leaf_collar');
+      expect(view.getByText('Picked ✓')).toBeTruthy();
+
+      fireEvent.press(view.getByTestId('wardrobe-unlock-equip-all'));
+      expect(WardrobeStorage.get('Orange Tabby').neck).toBe('clover_leaf_collar');
+      expect(WardrobeStorage.get('Orange Tabby').eyeStyle).toBe('cozy_dots');
+      expect(WardrobeStorage.isAssetNew('cosmetic:prickle_quill_scarf')).toBe(true);
+      expect(view.queryByText(/Equipped all 3/)).toBeNull();
+      view.unmount();
+
+      // Also verify tapping Equip All from bare state equips at most 1 of the pair (never clobbering A with B)
+      WardrobeStorage.resetCharacter('Orange Tabby');
+      const view2 = render(
+        wrap(
+          <WardrobeUnlockView
+            assetKeys={[
+              'cosmetic:clover_leaf_collar',
+              'cosmetic:prickle_quill_scarf',
+              'eye:cozy_dots',
+            ]}
+            character="Orange Tabby"
+          />
+        )
+      );
+      fireEvent.press(view2.getByTestId('wardrobe-unlock-equip-all'));
+      expect(WardrobeStorage.get('Orange Tabby').neck).toBe('clover_leaf_collar');
+      expect(WardrobeStorage.get('Orange Tabby').eyeStyle).toBe('cozy_dots');
+      view2.unmount();
+    });
+
+    it('uses MOCHI_INK for Ember Tiger iris, masks eyes under sunbeam_shades, and aligns raisedEyes lens glints', () => {
+      expect(CHARACTERS_BY_ID.ember_tiger.palette.iris).toBe(MOCHI_INK);
+
+      // Both cool_shades and sunbeam_shades align renderAnimated lens glint with raisedEyes from renderFront
+      const sockets = CHARACTERS_BY_ID.orange_tabby.sockets;
+      const coolColors = EYEWEAR_BY_ID.cool_shades.defaultColors;
+      const sunColors = EYEWEAR_BY_ID.sunbeam_shades.defaultColors;
+      const coolGlint = EYEWEAR_BY_ID.cool_shades.renderAnimated!(sockets, coolColors, 'orange_tabby');
+      const sunGlint = EYEWEAR_BY_ID.sunbeam_shades.renderAnimated!(sockets, sunColors, 'orange_tabby');
+      const coolAnchor = EYEWEAR_BY_ID.cool_shades.animatedAnchor!(sockets);
+      const sunAnchor = EYEWEAR_BY_ID.sunbeam_shades.animatedAnchor!(sockets);
+      expect(coolGlint.length).toBeGreaterThan(0);
+      expect(sunGlint.length).toBeGreaterThan(0);
+      expect(coolAnchor.y).toBeCloseTo(sockets.eyes.y - 1.65 + 1.1, 2);
+      expect(sunAnchor.y).toBeCloseTo(sockets.eyes.y - 1.3 + 0.8, 2);
+
+      // Verify sunbeam_shades renders with opaque eyewear masking (wide eyes don't poke behind shades)
+      const withSunbeam = render(
+        <SkeletalRigRenderer
+          character={CHARACTERS_BY_ID.plump_pig}
+          equipped={{ eyewear: EYEWEAR_BY_ID.sunbeam_shades }}
+          eyeStyle="googly_wide"
+          size={120}
+          animate={false}
+        />
+      );
+      const withGecko = render(
+        <SkeletalRigRenderer
+          character={CHARACTERS_BY_ID.plump_pig}
+          equipped={{ eyewear: EYEWEAR_BY_ID.gecko_goggles }}
+          eyeStyle="googly_wide"
+          size={120}
+          animate={false}
+        />
+      );
+      // Translucent gecko_goggles renders underlying wide sclera/pupils; opaque sunbeam_shades suppresses them
+      expect(JSON.stringify(withSunbeam.toJSON())).not.toEqual(JSON.stringify(withGecko.toJSON()));
+      withSunbeam.unmount();
+      withGecko.unmount();
+    });
+
+    it('clears locked 3D preview emotes when toggling back to 2D and discreetly locks unrescued fighters in StyleStoreModal switcher', () => {
+      const origOs = Platform.OS;
+      (Platform as { OS: string }).OS = 'web';
+      try {
+        const view = render(
+          wrap(<StyleStoreModal visible onClose={() => {}} initialCharacter="orange_tabby" />)
+        );
+
+        // Unrescued fighters show discreet padlock badge in switcher while Orange Tabby does not
+        expect(view.queryByTestId('style-store-char-locked-orange_tabby')).toBeNull();
+        expect(view.getByTestId('style-store-char-locked-panda')).toBeTruthy();
+
+        // Enter 3D mode, trigger a locked emote ('counter_stance'), then switch back to 2D
+        fireEvent.press(view.getByTestId('style-store-mode-3d'));
+        expect(WardrobeStorage.isEmoteUnlocked('counter_stance')).toBe(false);
+        fireEvent.press(view.getByTestId('style-store-3d-clip-counter_stance'));
+        expect(view.getByTestId('style-store-stop-emote')).toBeTruthy();
+
+        fireEvent.press(view.getByTestId('style-store-mode-2d'));
+        expect(view.queryByTestId('style-store-stop-emote')).toBeNull();
+
+        view.unmount();
+      } finally {
+        (Platform as { OS: string }).OS = origOs;
+      }
     });
   });
 });

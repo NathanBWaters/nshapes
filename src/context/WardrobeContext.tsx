@@ -64,7 +64,10 @@ export interface WardrobeContextValue {
   /** True when an emote ID is unlocked */
   isEmoteUnlocked: (emoteId: string) => boolean;
   /** Persist newly unlocked wardrobe assets and return only those that were newly earned */
-  unlockAssets: (keys: readonly WardrobeAssetKey[]) => WardrobeAssetKey[];
+  unlockAssets: (
+    keys: readonly WardrobeAssetKey[],
+    options?: { silent?: boolean }
+  ) => WardrobeAssetKey[];
   /** Retrieve the active loadout for any character name or rig ID */
   getLoadout: (character?: CharacterName | RigCharacterId | string | null) => WardrobeLoadout;
   /** Equip (or unequip when cosmeticId is null) a free cosmetic item for a character */
@@ -140,7 +143,7 @@ const FALLBACK_CONTEXT: WardrobeContextValue = {
   isCosmeticUnlocked: (id) => WardrobeStorage.isCosmeticUnlocked(id),
   isEyeStyleUnlocked: (eye) => WardrobeStorage.isEyeStyleUnlocked(eye),
   isEmoteUnlocked: (id) => WardrobeStorage.isEmoteUnlocked(id),
-  unlockAssets: (keys) => WardrobeStorage.unlockAssets(keys),
+  unlockAssets: (keys, options) => WardrobeStorage.unlockAssets(keys, options),
   getLoadout: (character) => (character ? WardrobeStorage.get(character) : EMPTY_LOADOUT),
   equipCosmetic: (character, slot, cosmeticId, swatchId) => {
     WardrobeStorage.equip(character, slot, cosmeticId, swatchId);
@@ -254,13 +257,19 @@ export const WardrobeProvider: React.FC<WardrobeProviderProps> = ({
     [unlockedAssets]
   );
 
-  const unlockAssets = useCallback((keys: readonly WardrobeAssetKey[]): WardrobeAssetKey[] => {
-    const newly = WardrobeStorage.unlockAssets(keys);
-    if (newly.length > 0) {
-      setUnlockedAssets(WardrobeStorage.getUnlockedAssets());
-    }
-    return newly;
-  }, []);
+  const unlockAssets = useCallback(
+    (keys: readonly WardrobeAssetKey[], options?: { silent?: boolean }): WardrobeAssetKey[] => {
+      const newly = WardrobeStorage.unlockAssets(keys, options);
+      if (newly.length > 0) {
+        setUnlockedAssets(WardrobeStorage.getUnlockedAssets());
+        if (!options?.silent) {
+          setUnseenAssets(WardrobeStorage.getUnseenAssets());
+        }
+      }
+      return newly;
+    },
+    []
+  );
 
   const getLoadout = useCallback(
     (character?: CharacterName | RigCharacterId | string | null): WardrobeLoadout => {

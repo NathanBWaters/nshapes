@@ -247,7 +247,7 @@ describe('[GP-24] & [TP-19] Daily Seeds, Free Play Score Attack, Share Cards & U
       expect(gold.framingLine).not.toMatch(/Rank #/i);
 
       const card = formatFreePlayDailyShareCard({ dateKey: '2026-11-26', evaluation: gold });
-      expect(card).toContain('Daily Meadow · 2026-11-26 · 28 Sets · 9.3/min · 0 Mistakes');
+      expect(card).toContain('Daily Meadow · 2026-11-26 · 28 Matches · 9.3/min · 0 Mistakes');
       expect(card).toContain('Gold');
       expect(card).toContain('?mode=freeplay&daily=2026-11-26');
     });
@@ -486,6 +486,32 @@ describe('[GP-24] & [TP-19] Daily Seeds, Free Play Score Attack, Share Cards & U
       });
       expect(advShare).toContain('★★★');
       expect(advShare).toContain('?mode=adventure&level=2-4&seed=4242');
+
+      // Bug #11: 9-row Act 1 share-card emoji track, Endless Act 2 rating bonus, & zero stale Set(s) copy
+      const floor8LossRun = { ...run, act: 1, floor: 8, endless: false, stats: { ...run.stats, floorsCleared: 7 } };
+      const floor8LossCard = formatSpireShareCard(floor8LossRun, false);
+      expect(floor8LossCard).not.toContain('👑');
+
+      const floor9LossRun = { ...run, act: 1, floor: 9, endless: false, stats: { ...run.stats, floorsCleared: 8 } };
+      const floor9LossCard = formatSpireShareCard(floor9LossRun, false);
+      expect(floor9LossCard).not.toContain('👑');
+
+      const act1WinRun = { ...run, act: 1, floor: 9, endless: false, stats: { ...run.stats, floorsCleared: 9 } };
+      const act1WinCard = formatSpireShareCard(act1WinRun, true);
+      expect(act1WinCard).toContain('👑');
+
+      const act1Score = computeSpireRating(act1WinRun, true).rating;
+      const endlessAct2Score = computeSpireRating(
+        { ...act1WinRun, act: 2, floor: 12, endless: true, stats: { ...run.stats, floorsCleared: 12 } },
+        false
+      ).rating;
+      expect(endlessAct2Score).toBeGreaterThan(act1Score);
+
+      // Zero stale "Set-Parry", "Set Savant", or "flat Set damage" copy in SUMMIT_DAILY_MUTATORS
+      for (const m of SUMMIT_DAILY_MUTATORS) {
+        expect(m.name).not.toMatch(/\bSet\b/);
+        expect(m.description).not.toMatch(/\bSet-Parry\b|\bflat Set\b/);
+      }
     });
 
     it('routes <Game /> deep-links directly into Summit Daily, Summit Seed, Adventure Level+Seed, and Free Play Daily', async () => {

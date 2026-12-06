@@ -332,7 +332,7 @@ export const synthesizeHighlightSnapshot = (
   const entry = data.log[moveIndex];
   if (!entry) return null;
 
-  const boardCount = Math.max(6, Math.min(15, data.boardSize ?? 12));
+  const boardCount = Math.max(6, Math.min(18, data.boardSize ?? 12));
   const board: Card[] = Array.from({ length: boardCount }, (_, i) => ({
     id: `hl-${moveIndex}-${i}`,
     shape: FALLBACK_SHAPES[i % 3],
@@ -368,12 +368,13 @@ export const synthesizeHighlightSnapshot = (
         : entry.set.rainbow
           ? 'rainbow'
           : 'hit';
+    const safeSetSlots = setSlots.filter(idx => idx >= 0 && idx < board.length && board[idx] !== undefined);
     events.push({
       id: seq++,
       type,
-      amount: entry.setDamage,
-      slots: setSlots,
-      cards: setSlots.map(idx => board[idx]),
+      amount: Number.isFinite(entry.setDamage) ? entry.setDamage : 0,
+      slots: safeSetSlots,
+      cards: safeSetSlots.map(idx => board[idx]).filter((c): c is Card => c !== undefined),
     });
   }
 
@@ -384,8 +385,12 @@ export const synthesizeHighlightSnapshot = (
     [2, 6, 10],
     [7, 11],
   ];
-  entry.lines.forEach((line, idx) => {
-    const slots = effectSlotPools[idx % effectSlotPools.length];
+  (entry.lines ?? []).forEach((line, idx) => {
+    const rawPool = effectSlotPools[idx % effectSlotPools.length];
+    const slots = [...new Set(rawPool.map(i => ((i % board.length) + board.length) % board.length))].filter(
+      i => i >= 0 && i < board.length && board[i] !== undefined
+    );
+    const cards = slots.map(i => board[i]).filter((c): c is Card => c !== undefined);
     const sourceWeaponId = line.sourceRef?.startsWith('weapon:') ? line.sourceRef.slice(7) : undefined;
     const weaponIdx = sourceWeaponId ? weapons.findIndex(w => w.id === sourceWeaponId) : -1;
     events.push({
@@ -394,7 +399,7 @@ export const synthesizeHighlightSnapshot = (
       amount: line.amount,
       text: line.text,
       slots,
-      cards: slots.map(i => board[i]),
+      cards,
       ...(weaponIdx >= 0 && sourceWeaponId ? { source: `w${weaponIdx}:${sourceWeaponId}#0` } : {}),
     });
     if (line.amount && line.amount > 0 && line.type !== 'hit' && line.type !== 'rainbow' && line.type !== 'surge_hit') {

@@ -175,7 +175,8 @@ describe('Wave 3B: [OB-05] & [OB-19] StoryIntro interactive Beat-3, snap-to-sett
     expect(STORY_CAPTIVE_FRIENDS).toHaveLength(5);
     expect(STORY.welcome[0].body).toMatch(/fallen Stars/i);
     expect(STORY.welcome[0].body).not.toMatch(/Star Shards/i);
-    expect(STORY.welcome[0].body).toMatch(/5 friends/i);
+    expect(STORY.welcome[0].body).toMatch(/your friends/i);
+    expect(STORY.welcome[0].body).not.toMatch(/5 friends/i);
     expect(STORY.welcome[0].body).toMatch(/Golden Keys/i);
 
     const onDone = jest.fn();
@@ -379,12 +380,12 @@ describe('Wave 3B: [OB-09] & [OB-12] 2-2 taughtOnPreview, MechanicIntro Skip & u
     expect(onClose).toHaveBeenCalled();
   });
 
-  it('documents per-weapon timed evolutions, W1/W2 4th & 5th weapon slots, 200 weapon-linked bounties, and waves pause copy', () => {
+  it('documents per-weapon permanent/one-shot evolutions, W1/W2 4th & 5th weapon slots, 188 weapon-linked bounties, and waves pause copy', () => {
     const evoDemo = MECHANICS.evolutions.demo;
     expect(evoDemo?.type).toBe('icons');
     if (evoDemo?.type === 'icons') {
-      expect(evoDemo.items.some(it => it.label.includes('15–28s'))).toBe(true);
-      expect(evoDemo.items.some(it => it.label === '20s of power')).toBe(false);
+      expect(evoDemo.items.some(it => /∞|All Fight|Permanent/i.test(it.label))).toBe(true);
+      expect(evoDemo.items.some(it => /15–28s|20s of power|18s/i.test(it.label))).toBe(false);
     }
     expect(MECHANICS.evolutions.coachMark?.on).toBe('evo_almost');
     expect(MECHANICS.evolutions.body.join(' ')).not.toMatch(/Catalyst|Power meter/i);
@@ -581,7 +582,8 @@ describe('Wave 3B: [OB-13] & [OB-17] DefeatOverlay instant retry, Closest Yet! b
     expect(screen.getByTestId('defeat-overlay')).toBeTruthy();
     expect(screen.getByTestId('defeat-near-miss')).toBeTruthy();
     expect(screen.getByTestId('defeat-closest-bar')).toBeTruthy();
-    expect(screen.getByTestId('defeat-hidden-purse')).toBeTruthy();
+    // Coins aren't unlocked yet on 1-2, so the hidden-purse coin line stays hidden until coins unlock
+    expect(screen.queryByTestId('defeat-hidden-purse')).toBeNull();
     expect(screen.getByTestId('defeat-tailwind-toggle')).toBeTruthy();
 
     fireEvent.press(screen.getByTestId('defeat-tailwind-toggle'));
@@ -590,6 +592,23 @@ describe('Wave 3B: [OB-13] & [OB-17] DefeatOverlay instant retry, Closest Yet! b
     expect(onRetry).toHaveBeenCalledTimes(1);
     fireEvent.press(screen.getByTestId('defeat-breakdown'));
     expect(onFullBreakdown).toHaveBeenCalledTimes(1);
+    screen.unmount();
+
+    // Once coins are unlocked, the hidden purse coin banner renders cleanly
+    const resCoins = { ...res, save: { ...res.save, coinsUnlocked: true } };
+    const screenCoins = render(wrap(
+      <DefeatOverlay
+        level={lvl12}
+        run={run12}
+        result={resCoins}
+        onRetry={onRetry}
+        onFullBreakdown={onFullBreakdown}
+        onCamp={() => {}}
+        onMap={() => {}}
+        onToggleTailwind={onToggleTailwind}
+      />
+    ));
+    expect(screenCoins.getByTestId('defeat-hidden-purse')).toBeTruthy();
   });
 });
 

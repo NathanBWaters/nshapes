@@ -69,17 +69,17 @@ interface MiniCardDef {
   count: 1 | 2 | 3;
 }
 
-/** Deterministic 3×3 mini-board layout using Circle / Triangle / Bolt × Orange / Blue / Pink. */
+/** Deterministic 2-trait 3×3 mini-board (every row, column & diagonal is a valid Match without premature Numbers). */
 const MINI_BOARD: readonly MiniCardDef[] = [
-  { shape: 'oval', color: 'red', count: 1 },      // 0: Orange Circle
-  { shape: 'diamond', color: 'green', count: 2 }, // 1: Blue Triangle
-  { shape: 'squiggle', color: 'purple', count: 3 }, // 2: Pink Bolt
-  { shape: 'diamond', color: 'red', count: 2 },   // 3: Orange Triangle
-  { shape: 'oval', color: 'green', count: 1 },    // 4: Blue Circle (center)
-  { shape: 'squiggle', color: 'red', count: 3 },  // 5: Orange Bolt
-  { shape: 'squiggle', color: 'green', count: 1 }, // 6: Blue Bolt
-  { shape: 'oval', color: 'purple', count: 2 },   // 7: Pink Circle
-  { shape: 'diamond', color: 'purple', count: 3 }, // 8: Pink Triangle
+  { shape: 'oval', color: 'red', count: 1 },        // 0: Orange Circle
+  { shape: 'diamond', color: 'green', count: 1 },   // 1: Blue Triangle
+  { shape: 'squiggle', color: 'purple', count: 1 }, // 2: Pink Bolt
+  { shape: 'squiggle', color: 'red', count: 1 },    // 3: Orange Bolt
+  { shape: 'oval', color: 'green', count: 1 },      // 4: Blue Circle (center)
+  { shape: 'diamond', color: 'purple', count: 1 },  // 5: Pink Triangle
+  { shape: 'diamond', color: 'red', count: 1 },     // 6: Orange Triangle
+  { shape: 'squiggle', color: 'green', count: 1 },  // 7: Blue Bolt
+  { shape: 'oval', color: 'purple', count: 1 },     // 8: Pink Circle
 ];
 
 const ARCHETYPE_DEFAULTS: Record<WeaponDemoArchetype, WeaponDemoSpec> = {
@@ -87,8 +87,8 @@ const ARCHETYPE_DEFAULTS: Record<WeaponDemoArchetype, WeaponDemoSpec> = {
     archetype: 'blast',
     accent: '#EA580C',
     badge: 'BLAST',
-    caption: 'Matched Trio detonates neighboring cards around the blast.',
-    schematicNote: 'Center Trio → adjacent cards shatter for bonus damage',
+    caption: 'Your Match detonates neighboring cards around the blast.',
+    schematicNote: 'Center Match → adjacent cards shatter for bonus damage',
     icon: 'lorc/bright-explosion',
     matchSlots: [3, 4, 5],
     effectSlots: [1, 7],
@@ -137,8 +137,8 @@ const ARCHETYPE_DEFAULTS: Record<WeaponDemoArchetype, WeaponDemoSpec> = {
     archetype: 'echo',
     accent: '#2563EB',
     badge: 'ECHO',
-    caption: 'Automatically echoes a free follow-up Trio right after your match.',
-    schematicNote: 'First Trio triggers an automatic golden Echo Trio',
+    caption: 'Automatically echoes a free follow-up Match right after yours.',
+    schematicNote: 'First Match triggers an automatic golden Echo Match',
     icon: 'lorc/echo-ripples',
     matchSlots: [0, 1, 2],
     effectSlots: [6, 7, 8],
@@ -147,8 +147,8 @@ const ARCHETYPE_DEFAULTS: Record<WeaponDemoArchetype, WeaponDemoSpec> = {
     archetype: 'rainbow',
     accent: '#D97706',
     badge: 'RAINBOW',
-    caption: 'All-different Trio (Orange Circle, Blue Triangle, Pink Bolt) spikes big.',
-    schematicNote: 'Orange Circle + Blue Triangle + Pink Bolt = all-different payout',
+    caption: 'Rainbow Match (Orange, Blue, Pink) spikes big bonus damage.',
+    schematicNote: 'Orange + Blue + Pink = Rainbow Match payout',
     icon: 'lorc/rainbow-star',
     matchSlots: [0, 1, 2],
     effectSlots: [0, 1, 2],
@@ -157,8 +157,8 @@ const ARCHETYPE_DEFAULTS: Record<WeaponDemoArchetype, WeaponDemoSpec> = {
     archetype: 'magnet',
     accent: '#DC2626',
     badge: 'TARGET',
-    caption: 'Hunt the marked card in your Trio for a guaranteed payout.',
-    schematicNote: 'Include the marked target slot in your Trio to cash in',
+    caption: 'Hunt the marked card in your Match for a guaranteed payout.',
+    schematicNote: 'Include the marked target slot in your Match to cash in',
     icon: 'lorc/magnet',
     matchSlots: [1, 4, 7],
     effectSlots: [4],
@@ -167,8 +167,8 @@ const ARCHETYPE_DEFAULTS: Record<WeaponDemoArchetype, WeaponDemoSpec> = {
     archetype: 'tightrope',
     accent: '#B45309',
     badge: 'ADJACENT',
-    caption: 'Keep each Trio touching your previous spots to stay on the rope.',
-    schematicNote: 'Highlighted halo rings spots touching your last Trio',
+    caption: 'Keep each Match touching your previous spots to stay on the rope.',
+    schematicNote: 'Highlighted halo rings spots touching your last Match',
     icon: 'delapouite/tightrope',
     matchSlots: [3, 4, 5],
     effectSlots: [1, 7],
@@ -207,8 +207,8 @@ const ARCHETYPE_DEFAULTS: Record<WeaponDemoArchetype, WeaponDemoSpec> = {
     archetype: 'rhythm',
     accent: '#1D4ED8',
     badge: '1·2·3 SLAM',
-    caption: 'Keep up your Trio cadence to unleash an empowered rhythm slam.',
-    schematicNote: 'Fast consecutive Trios charge the beat meter into a slam',
+    caption: 'Keep up your Match cadence to unleash an empowered rhythm slam.',
+    schematicNote: 'Fast consecutive Matches charge the beat meter into a slam',
     icon: 'delapouite/drum',
     matchSlots: [0, 1, 2],
     effectSlots: [3, 4, 5],
@@ -217,8 +217,8 @@ const ARCHETYPE_DEFAULTS: Record<WeaponDemoArchetype, WeaponDemoSpec> = {
     archetype: 'board',
     accent: '#15803D',
     badge: 'BOARD+',
-    caption: 'Reshapes, expands, or simplifies the board so Trios jump out.',
-    schematicNote: 'Adds wild / empowered / simplified slots for easier Trios',
+    caption: 'Reshapes, expands, or simplifies the board so Matches jump out.',
+    schematicNote: 'Adds wild / empowered / simplified slots for easier Matches',
     icon: 'lorc/field',
     matchSlots: [0, 4, 8],
     effectSlots: [2, 5, 8],
@@ -319,7 +319,7 @@ export const WEAPON_DEMO_ARCHETYPE: Record<string, WeaponDemoArchetype> = {
 
 const WEAPON_CUSTOM_BADGE: Partial<Record<string, string>> = {
   'greedy-chest': '+3 → +6 → +9',
-  'ice-block': '7 SETS → THAW',
+  'ice-block': '5 MATCHES → THAW',
   'fog-lantern': '8s → POWER',
   'cursed-idol': '10s → ×1.35',
   'long-fuse': 'LAST 5s!',

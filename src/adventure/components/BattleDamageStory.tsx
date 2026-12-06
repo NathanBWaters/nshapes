@@ -102,6 +102,12 @@ const KIND_TAG: Record<DamageSourceKind, string> = {
   bonus: 'BONUS',
 };
 
+const formatSourceName = (name: string): string =>
+  name === 'Matched Sets' ? 'Matches' : name;
+
+const formatStoryCopy = (text: string): string =>
+  text.replace(/\bMatched Sets\b/g, 'Matches');
+
 const isSlotPowerSource = (src: Pick<DamageSourceSummary, 'id' | 'name'>): boolean =>
   src.id === 'set:slot_bonus' ||
   src.id === 'bonus:slot_bonus' ||
@@ -552,7 +558,7 @@ const BattleDamageStory: React.FC<Props> = ({
 
           {/* Plain-English 1-Line Battle Headline */}
           <Text style={st.headline} numberOfLines={reelMode ? 1 : 2} testID={`${testID}-headline`}>
-            {story.headline}
+            {formatStoryCopy(story.headline)}
           </Text>
 
           {/* Dark-Onyx Over-Time Cumulative Graph Stage */}
@@ -570,13 +576,13 @@ const BattleDamageStory: React.FC<Props> = ({
                 {liveCallout ? (
                   <View style={st.calloutPill}>
                     <Text style={st.calloutText} numberOfLines={1}>
-                      {liveCallout}
+                      {formatStoryCopy(liveCallout)}
                     </Text>
                   </View>
                 ) : selectedSource ? (
                   <View style={[st.calloutPill, { borderColor: selectedSource.color }]}>
                     <Text style={[st.calloutText, { color: selectedSource.color }]} numberOfLines={1}>
-                      {selectedSource.name} · {Math.round(selectedSource.totalDamage)} damage
+                      {formatSourceName(selectedSource.name)} · {Math.round(selectedSource.totalDamage)} damage
                     </Text>
                   </View>
                 ) : (
@@ -590,7 +596,7 @@ const BattleDamageStory: React.FC<Props> = ({
               </Text>
             </View>
 
-        <Svg width={chartWidth} height={chartH}>
+        <Svg width={chartWidth} height={chartH} pointerEvents="none">
           <Defs>
             {chartData.areas.map(a => (
               <LinearGradient key={a.id} id={`grad-${a.id}`} x1="0" y1="0" x2="0" y2="1">
@@ -761,8 +767,9 @@ const BattleDamageStory: React.FC<Props> = ({
           const evoDef = src.kind === 'evolution' && src.id.startsWith('evo:') ? getWeaponEvolution(src.id.slice(4)) : undefined;
           const ownerWeaponId = src.weaponId ?? evoDef?.weaponId;
           const weaponObj = ownerWeaponId ? getArmoryWeapon(ownerWeaponId, weaponBuilds) : undefined;
+          const cleanSourceName = formatSourceName(src.name);
           const rowDisplayName =
-            src.kind === 'evolution' && weaponObj ? `${weaponObj.name} · ${src.name}` : src.name;
+            src.kind === 'evolution' && weaponObj ? `${weaponObj.name} · ${cleanSourceName}` : cleanSourceName;
           const kindLabel = isSlotPower
             ? 'SLOT POWER'
             : src.id === 'bonus:holo'
@@ -877,7 +884,7 @@ const BattleDamageStory: React.FC<Props> = ({
                     <DamageSourceExplainer
                       key={selectedSource.id}
                       sourceId={selectedSource.id}
-                      name={selectedSource.name}
+                      name={formatSourceName(selectedSource.name)}
                       kind={selectedSource.kind}
                       icon={selectedSource.icon}
                       accentColor={selectedSource.color}

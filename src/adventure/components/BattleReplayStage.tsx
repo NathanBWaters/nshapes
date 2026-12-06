@@ -73,6 +73,8 @@ export interface BattleReplayStageProps {
   reducedMotion?: boolean;
   /** Compact density for 9:16 vertical Highlight Reel stage */
   compact?: boolean;
+  /** Monotonic replay trigger so tapping Replay re-animates the foe HP bar drain */
+  playNonce?: number;
   onInspectWeapon?: (weapon: Weapon) => void;
   style?: StyleProp<ViewStyle>;
   testID?: string;
@@ -104,6 +106,7 @@ const BattleReplayStage: React.FC<BattleReplayStageProps> = ({
   cardsPaused = false,
   reducedMotion = false,
   compact = false,
+  playNonce = 0,
   onInspectWeapon,
   style,
   testID = 'battle-replay-stage',
@@ -135,7 +138,7 @@ const BattleReplayStage: React.FC<BattleReplayStageProps> = ({
       cancelAnimation(fillRatio);
       cancelAnimation(ghostRatio);
     };
-  }, [beforeRatio, afterRatio, reducedMotion, fillRatio, ghostRatio]);
+  }, [beforeRatio, afterRatio, reducedMotion, playNonce, fillRatio, ghostRatio]);
 
   const fillStyle = useAnimatedStyle(() => {
     const f = Math.max(0, Math.min(1, fillRatio.value));
@@ -154,8 +157,8 @@ const BattleReplayStage: React.FC<BattleReplayStageProps> = ({
   });
 
   const biome = getBiome(biomeId ?? 'meadow');
-  const cards = boardCards.slice(0, 15);
-  const rowCount = Math.max(2, Math.min(5, Math.ceil(cards.length / 3)));
+  const cards = boardCards.slice(0, 18);
+  const rowCount = Math.max(2, Math.min(6, Math.ceil(cards.length / 3)));
   const selectedSlotSet = selectedSlots && selectedSlots.length > 0 ? new Set(selectedSlots) : null;
   const liveEvos = weaponEvolutions ? buildAllLiveEvolutions(weaponEvolutions) : [];
   const avatarSize = compact ? 36 : 38;
