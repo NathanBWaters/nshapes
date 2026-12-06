@@ -27,13 +27,18 @@ test.describe('Real-React Highlight Reel & Live DOM-to-Video Capture E2E', () =>
     // Wait for real battle to finish and land on LevelResults (dismissing any unlock modal if shown)
     await expect(page.getByTestId('results-save-video-btn')).toBeVisible({ timeout: 55_000 });
 
-    // Open the unified Highlight Reel directly from Save Clip
+    // Open the unified Replay Theater directly in Highlights mode from Save Clip
     await page.getByTestId('results-save-video-btn').click();
     await expect(page.getByTestId('highlight-reel-modal')).toBeVisible({ timeout: 10_000 });
     await expect(page.getByTestId('highlight-reel-stage')).toBeVisible({ timeout: 10_000 });
     await expect(page.getByTestId('highlight-reel-act-highlights')).toBeVisible({ timeout: 10_000 });
     await expect(page.getByTestId('highlight-reel-battle-stage')).toBeVisible({ timeout: 10_000 });
     await expect(page.getByTestId('replay-stage-highlight-badge')).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByTestId('replay-theater-share-link')).toBeVisible({ timeout: 10_000 });
+
+    // Honest capability UX: Chromium supports on-device video recording, so Save Video is visible (not fallback note)
+    await expect(page.getByTestId('highlight-reel-save-video')).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByTestId('replay-theater-capability-note')).toHaveCount(0);
 
     // Wait briefly so FX cascade & enemy sprites are live on Act 1
     await page.waitForTimeout(550);

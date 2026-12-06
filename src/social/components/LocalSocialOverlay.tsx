@@ -1,11 +1,11 @@
 /**
- * Lightweight fallback Social overlay (`LeaderboardModal` + `SpectatorReplayModal`)
+ * Lightweight fallback Social overlay (`LeaderboardModal` + `SocialReplayHost`)
  * for standalone mounts of `AdventureMode` or `SpireMode` (e.g., `/dev/adventure`,
  * `/dev/spire`, `/dev/summit`) that are not wrapped by `Game.tsx`.
  *
  * Mounts zero heavy modals until the user actually taps a Leaderboard or Watch button.
  */
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import type { AdventureSave } from '@/adventure/types';
 import { fetchSocialReplay } from '../client';
 import type {
@@ -15,10 +15,7 @@ import type {
   SocialReplayResponse,
 } from '../protocol';
 import LeaderboardModal from './LeaderboardModal';
-import SpectatorReplayModal from './SpectatorReplayModal';
-import HighlightReelModal from './HighlightReelModal';
-import { buildHighlightReelFromSocialReplay, type HighlightReelPlan } from '../highlightReel';
-import { isOnDeviceVideoCaptureSupported } from '../videoCapture';
+import { SocialReplayHost, type SocialReplayHostState } from './SocialReplayHost';
 
 export interface OpenLeaderboardOptions {
   /** Lock modal strictly to the requested level/mode scope (hides multi-mode & level switcher). */
@@ -120,10 +117,20 @@ export const LocalSocialOverlay: React.FC<OverlayProps> = ({
   onCloseLeaderboard,
   onCloseReplay,
 }) => {
-  const [highlightReelPlan, setHighlightReelPlan] = useState<HighlightReelPlan | null>(null);
-  const [highlightReelAutoRecord, setHighlightReelAutoRecord] = useState(false);
+  const replayHostState = useMemo<SocialReplayHostState | null>(
+    () =>
+      spectatorReplay
+        ? {
+            replay: spectatorReplay,
+            plan: null,
+            initialMode: 'full',
+            autoRecord: false,
+          }
+        : null,
+    [spectatorReplay],
+  );
 
-  if (!modalRequest && !spectatorReplay && !highlightReelPlan) return null;
+  if (!modalRequest && !replayHostState) return null;
   return (
     <>
       {modalRequest && (
@@ -140,26 +147,11 @@ export const LocalSocialOverlay: React.FC<OverlayProps> = ({
           onClose={onCloseLeaderboard}
         />
       )}
-      {spectatorReplay && (
-        <SpectatorReplayModal
-          visible
-          replay={spectatorReplay}
-          onSaveVideo={({ replay }) => {
-            onCloseReplay();
-            setHighlightReelAutoRecord(isOnDeviceVideoCaptureSupported());
-            setHighlightReelPlan(buildHighlightReelFromSocialReplay(replay));
-          }}
-          onClose={onCloseReplay}
-        />
-      )}
-      {highlightReelPlan && (
-        <HighlightReelModal
-          visible
-          plan={highlightReelPlan}
-          autoRecord={highlightReelAutoRecord}
-          onClose={() => setHighlightReelPlan(null)}
-        />
-      )}
+      <SocialReplayHost
+        state={replayHostState}
+        serverBaseUrl={serverBaseUrl}
+        onClose={onCloseReplay}
+      />
     </>
   );
 };
