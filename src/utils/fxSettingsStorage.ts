@@ -1,6 +1,6 @@
 /**
  * MMKV-backed reactive preference stores for screen shake, screen flashes,
- * and global fight effects.
+ * global fight effects, and Dopamine Max mode.
  */
 import { useEffect, useState } from 'react';
 import { storage } from '@/utils/storage';
@@ -35,6 +35,23 @@ export const useScreenFlashEnabled = (): boolean => {
   useEffect(() => {
     setEnabled(ScreenFlashStorage.get());
     return ScreenFlashStorage.subscribe(setEnabled);
+  }, []);
+  return enabled;
+};
+
+// ─── Dopamine Max (removable mode preference) ───────────────────────────────
+
+export const DOPAMINE_MAX_STORAGE_KEY = 'dopamine_max_enabled';
+
+/** Dopamine Max visual overdrive preference helper (default ON; removable feature gate). */
+export const DopamineMaxStorage = createBoolPref(storage, DOPAMINE_MAX_STORAGE_KEY, true);
+
+/** Reactive hook for the Dopamine Max user preference (default ON). */
+export const useDopamineMaxEnabled = (): boolean => {
+  const [enabled, setEnabled] = useState<boolean>(() => DopamineMaxStorage.get());
+  useEffect(() => {
+    setEnabled(DopamineMaxStorage.get());
+    return DopamineMaxStorage.subscribe(setEnabled);
   }, []);
   return enabled;
 };

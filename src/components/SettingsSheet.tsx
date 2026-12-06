@@ -5,8 +5,8 @@
  * - Audio & Haptics: independent Music (`MusicStorage`), Sound Effects (`SoundStorage`),
  *   and Haptics (`HapticsStorage`)
  * - Visual Comfort: Fight Effects (synced cleanly with `save.effectsOn` & global MMKV),
- *   Screen Shake (`ScreenShakeStorage`), Screen Flash (`ScreenFlashStorage`) — always visible
- *   even when OS Reduced Motion is enabled
+ *   Dopamine Max (`DopamineMaxStorage`), Screen Shake (`ScreenShakeStorage`),
+ *   Screen Flash (`ScreenFlashStorage`) — always visible even when OS Reduced Motion is enabled
  * - Colorblind Mode (`ColorblindStorage`) with a LIVE 3-card preview across White,
  *   Blueprint Mist (`#E2ECF7`), and Charcoal (`#383838`) using real `<Card>` components
  * - Text Size (`Normal` / `Large`, persisted in MMKV with live sample preview)
@@ -51,6 +51,7 @@ import { setAudioEnabled } from '@/utils/sounds';
 import { triggerHaptic } from '@/utils/haptics';
 import { HapticsStorage } from '@/utils/hapticsStorage';
 import {
+  DopamineMaxStorage,
   FIGHT_EFFECTS_STORAGE_KEY,
   FightEffectsStorage,
   ScreenFlashStorage,
@@ -331,6 +332,7 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
 
   // Visual Comfort
   const [localEffectsOn, setLocalEffectsOn] = useState(() => FightEffectsStorage.get());
+  const [dopamineMaxEnabled, setDopamineMaxEnabledState] = useState(() => DopamineMaxStorage.get());
   const [shakeEnabled, setShakeEnabledState] = useState(() => ScreenShakeStorage.get());
   const [flashEnabled, setFlashEnabledState] = useState(() => ScreenFlashStorage.get());
 
@@ -374,6 +376,7 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
     setMusicEnabledState(readMusicPref());
     setHapticsEnabledState(HapticsStorage.get());
     setLocalEffectsOn(FightEffectsStorage.get());
+    setDopamineMaxEnabledState(DopamineMaxStorage.get());
     setShakeEnabledState(ScreenShakeStorage.get());
     setFlashEnabledState(ScreenFlashStorage.get());
     setColorblindOn(readColorblindPref());
@@ -398,6 +401,7 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
       typeof MusicStorage?.subscribe === 'function' ? MusicStorage.subscribe(setMusicEnabledState) : undefined,
       HapticsStorage.subscribe(setHapticsEnabledState),
       FightEffectsStorage.subscribe(setLocalEffectsOn),
+      DopamineMaxStorage.subscribe(setDopamineMaxEnabledState),
       ScreenShakeStorage.subscribe(setShakeEnabledState),
       ScreenFlashStorage.subscribe(setFlashEnabledState),
       typeof ColorblindStorage?.subscribe === 'function' ? ColorblindStorage.subscribe(setColorblindOn) : undefined,
@@ -468,6 +472,12 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
     setLocalEffectsOn(next);
     FightEffectsStorage.set(next);
     controlledOnToggleEffects?.();
+  };
+
+  const handleToggleDopamineMax = () => {
+    const next = !dopamineMaxEnabled;
+    setDopamineMaxEnabledState(next);
+    DopamineMaxStorage.set(next);
   };
 
   const handleToggleShake = () => {
@@ -814,6 +824,40 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
                     ]}
                   >
                     {effectiveEffectsOn ? 'ON' : 'OFF'}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+
+              {/* ─── Dopamine Max (removable mode toggle) ─── */}
+              <View style={styles.settingRow}>
+                <View style={styles.settingLabel}>
+                  <Icon name="lorc/bright-explosion" size={18} color={COLORS.slateCharcoal} noShadow />
+                  <View style={styles.labelCol}>
+                    <Text style={styles.settingText}>Dopamine Max</Text>
+                    <Text style={styles.settingSubtext}>
+                      Vivid weapon destruction &amp; particle bursts right after each match
+                    </Text>
+                  </View>
+                </View>
+                <TouchableOpacity
+                  testID="settings-dopamine-max-toggle"
+                  hitSlop={{ top: 4, bottom: 4, left: 2, right: 2 }}
+                  accessibilityRole="switch"
+                  accessibilityState={{ checked: dopamineMaxEnabled }}
+                  accessibilityLabel={`Dopamine Max ${dopamineMaxEnabled ? 'on' : 'off'}`}
+                  style={[
+                    styles.toggleButton,
+                    dopamineMaxEnabled ? styles.toggleButtonOn : styles.toggleButtonOff,
+                  ]}
+                  onPress={handleToggleDopamineMax}
+                >
+                  <Text
+                    style={[
+                      styles.toggleButtonText,
+                      dopamineMaxEnabled ? styles.toggleTextOn : styles.toggleTextOff,
+                    ]}
+                  >
+                    {dopamineMaxEnabled ? 'ON' : 'OFF'}
                   </Text>
                 </TouchableOpacity>
               </View>

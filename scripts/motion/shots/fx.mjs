@@ -21,4 +21,20 @@ export default {
   'fx-evo-almost': studio('fx-evo-almost', 'fx-showcase-evo-almost', 'Almost-Ready evolution anticipation pulse on GearBelt (effects studio)', {
     maxFrames: 72,
   }),
+  'dopamine-hyper-cascade': studio('dopamine-hyper-cascade', 'fx-dopamine-hyper-cascade', 'Dopamine Max 8-weapon Vampire Survivors cascade on board -> calm return (effects studio)', {
+    maxFrames: 120,
+  }),
+  'dopamine-glass-sword': studio('dopamine-glass-sword', 'fx-dopamine-glass-sword', 'Dopamine Max Glass Sword diagonal anime slice destruction & katana slash (effects studio)', {
+    maxFrames: 80,
+  }),
+  'dopamine-pinata': studio('dopamine-pinata', 'fx-dopamine-pinata', 'Dopamine Max Piñata swell-pop burst & rainbow confetti fountain (effects studio)', {
+    maxFrames: 80,
+  }),
+  'dopamine-ice-block': studio('dopamine-ice-block', 'fx-dopamine-ice-block', 'Dopamine Max Ice Block hexagonal frost fracture & glacial snowflake nova (effects studio)', {
+    maxFrames: 80,
+  }),
+  'dopamine-off-cascade': studio('dopamine-off-cascade', 'fx-cascade', 'Same cascade with Dopamine Max toggled OFF for clean A/B comparison (effects studio)', {
+    prepare: (page, h) => h.tap('fx-toggle-dopamine'),
+    maxFrames: 120,
+  }),
 };

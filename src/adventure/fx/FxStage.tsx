@@ -9,9 +9,11 @@ import React from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useAppActive } from '@/hooks/useAppActive';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
+import { useDopamineMaxEnabled } from '@/utils/fxSettingsStorage';
 import { MS } from '@/utils/motion';
 import type { Anchors } from './anchors';
 import { BIG_HIT_ACCENT, FX_COLOR } from './catalog';
+import { DopamineMaxLayer } from './dopamineMax';
 import type { AnchorName, Beat, HitTier, Point, Rect } from './types';
 import type { FightFx } from './useFightFx';
 import {
@@ -94,7 +96,7 @@ const leadParts = (label: string): { word: string | null; number: string } => {
   return m ? { word: m[1], number: m[2] } : { word: null, number: label };
 };
 
-const BeatView: React.FC<{ beat: Beat; anchors: Anchors; size: Size; hideWeaponNameTags?: boolean; suppressKoBanner?: boolean }> = React.memo(({ beat, anchors, size, hideWeaponNameTags, suppressKoBanner }) => {
+const BeatView: React.FC<{ beat: Beat; anchors: Anchors; size: Size; hideWeaponNameTags?: boolean; suppressKoBanner?: boolean; dopamineActive?: boolean }> = React.memo(({ beat, anchors, size, hideWeaponNameTags, suppressKoBanner, dopamineActive }) => {
   const { row } = beat;
   const bigTier = beat.bigTier ?? beat.tier;
   const bigAccent = BIG_HIT_ACCENT[bigTier];
@@ -196,7 +198,7 @@ const BeatView: React.FC<{ beat: Beat; anchors: Anchors; size: Size; hideWeaponN
         />
       )}
 
-      {places.map((r, i) => {
+      {!dopamineActive && places.map((r, i) => {
         const hasGhosts = beat.ghosts.some(Boolean);
         // Give breaking bomb-morph cards 56 ms of Disney bomb silhouette before Flash -> Fireball detonates seamlessly out of the bomb
         const burstLeadMs = boardFx === 'burst' && hasGhosts ? 56 : 0;
@@ -244,7 +246,7 @@ const BeatView: React.FC<{ beat: Beat; anchors: Anchors; size: Size; hideWeaponN
         }
       })}
 
-      {lines.map((l, i) => (
+      {!dopamineActive && lines.map((l, i) => (
         <React.Fragment key={`${beat.key}-l${i}`}>
           <Beam
             from={l.from}
@@ -358,10 +360,14 @@ export const FxStage: React.FC<{
   hideWeaponNameTags?: boolean;
   suppressKoBanner?: boolean;
   effects?: boolean;
-}> = ({ fx, anchors, size, hideWeaponNameTags, suppressKoBanner, effects = true }) => {
+  /** Optional explicit override for Dopamine Max mode (defaults to `DopamineMaxStorage`). */
+  dopamineMax?: boolean;
+}> = ({ fx, anchors, size, hideWeaponNameTags, suppressKoBanner, effects = true, dopamineMax }) => {
   const appActive = useAppActive();
   const reducedMotion = useReducedMotion();
+  const dopaminePref = useDopamineMaxEnabled();
   const showSwishes = effects && !reducedMotion;
+  const dopamineActive = (dopamineMax ?? dopaminePref) && effects && !reducedMotion;
 
   if (!appActive) {
     return <View style={st.stage} pointerEvents="none" testID="fx-stage" />;
@@ -409,10 +415,22 @@ export const FxStage: React.FC<{
             to={foe ? impactEdgeOf(foe) : null}
             order={g.order}
             morphSynergy={g.morphSynergy}
+            dopamineMax={dopamineActive}
+            dopamineProfile={g.dopamineProfile}
           />
         ) : null;
       })}
-      <View style={StyleSheet.absoluteFill} pointerEvents="none">
+      {dopamineActive && (
+        <DopamineMaxLayer
+          beats={fx.beats}
+          anchors={anchors}
+          width={size.w}
+          height={size.h}
+          active={dopamineActive}
+          reduced={Boolean(reducedMotion || !effects)}
+        />
+      )}
+      <View style={[StyleSheet.absoluteFill, st.beatsOverlay]} pointerEvents="none">
         {fx.beats.map(b => (
           <BeatView
             key={b.key}
@@ -421,6 +439,7 @@ export const FxStage: React.FC<{
             size={size}
             hideWeaponNameTags={hideWeaponNameTags}
             suppressKoBanner={suppressKoBanner}
+            dopamineActive={dopamineActive}
           />
         ))}
       </View>
@@ -430,4 +449,5 @@ export const FxStage: React.FC<{
 
 const st = StyleSheet.create({
   stage: { ...StyleSheet.absoluteFillObject, zIndex: 240 },
+  beatsOverlay: { zIndex: 24 },
 });

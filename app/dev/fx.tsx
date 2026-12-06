@@ -21,12 +21,14 @@ import { useFighterConductor } from '@/hooks/useFighterConductor';
 import type { Card as CardType } from '@/types';
 import { COLORS } from '@/utils/colors';
 import {
+  DopamineMaxStorage,
   ScreenFlashStorage,
   ScreenShakeStorage,
+  useDopamineMaxEnabled,
   useScreenFlashEnabled,
   useScreenShakeEnabled,
 } from '@/utils/fxSettingsStorage';
-import { getArmoryWeapon } from '@/adventure/data/armory';
+import { ALL_ARMORY_WEAPON_IDS, armoryBaseWeapon, getArmoryWeapon } from '@/adventure/data/armory';
 import {
   WEAPON_EVOLUTIONS,
   defaultEvolutionForWeapon,
@@ -166,6 +168,26 @@ const sampleEvent = (type: RunEventType, overrides?: Partial<RunEvent>): RunEven
 
 const CASCADE: RunEventType[] = ['hit', 'blast', 'coins', 'laser', 'heal', 'ricochet', 'evo_almost', 'time_gain'];
 
+/** Showcase chips highlighting all 16 distinct Dopamine Max card destruction choreographies. */
+const DOPAMINE_SHOWCASE_WEAPONS: readonly { id: string; label: string; eventType: RunEventType; slots: number[]; amount: number }[] = [
+  { id: 'glass-sword', label: 'Glass Sword (Slice)', eventType: 'hit', slots: [1, 4, 7], amount: 26 },
+  { id: 'prismatic-ray', label: 'Prismatic Ray (Prism)', eventType: 'laser', slots: [3, 4, 5], amount: 18 },
+  { id: 'blast-powder', label: 'Blast Powder (Shatter)', eventType: 'blast', slots: [1, 3, 4, 7], amount: 24 },
+  { id: 'chaos-shard', label: 'Chaos Shard (Ricochet)', eventType: 'ricochet', slots: [0, 5, 10], amount: 16 },
+  { id: 'flint-spark', label: 'Flint Spark (Inferno)', eventType: 'fire', slots: [4, 5, 7, 8], amount: 14 },
+  { id: 'pinata', label: 'Piñata (Confetti)', eventType: 'pinata_break', slots: [4, 7], amount: 32 },
+  { id: 'ice-block', label: 'Ice Block (Frost)', eventType: 'blast', slots: [2, 5, 8], amount: 42 },
+  { id: 'magnet', label: 'Magnet (Collapse)', eventType: 'hit', slots: [3, 4, 5], amount: 20 },
+  { id: 'fortunes-favor', label: "Fortune's Favor (Mint)", eventType: 'coins', slots: [0, 4, 8], amount: 12 },
+  { id: 'time-drop', label: 'Time Drop (Chrono)', eventType: 'time_gain', slots: [1, 4, 7], amount: 10 },
+  { id: 'connector', label: 'Link Stone (Chain)', eventType: 'link_burst', slots: [0, 4, 8], amount: 18 },
+  { id: 'war-drum', label: 'War Drum (Bass)', eventType: 'empowered', slots: [3, 4, 5], amount: 16 },
+  { id: 'mirror-shard', label: 'Mirror Shard (Mirror)', eventType: 'hit', slots: [1, 4], amount: 22 },
+  { id: 'devils-bargain', label: "Devil's Bargain (Abyss)", eventType: 'hit', slots: [6, 7, 8], amount: 28 },
+  { id: 'echo-stone', label: 'Echo Stone (Echo)', eventType: 'echo', slots: [2, 4, 6], amount: 20 },
+  { id: 'thorn-bush', label: 'Thorn Bush (Bloom)', eventType: 'blast', slots: [3, 6, 9], amount: 24 },
+];
+
 const Chip: React.FC<{ label: string; on?: boolean; onPress: () => void; testID?: string }> = ({ label, on, onPress, testID }) => (
   <TouchableOpacity testID={testID} onPress={onPress} style={[st.chip, on && st.chipOn]} activeOpacity={0.7}>
     <Text style={[st.chipText, on && st.chipTextOn]}>{label}</Text>
@@ -204,6 +226,8 @@ export default function FxStudio() {
   const [hp, setHp] = useState(STUDIO_MAX_HP);
   const [flashTrigger, setFlashTrigger] = useState(0);
   const [beltEvoMode, setBeltEvoMode] = useState<BeltEvoPreview>('progress');
+  const [showAll60Weapons, setShowAll60Weapons] = useState(false);
+  const dopaminePref = useDopamineMaxEnabled();
   const shakePref = useScreenShakeEnabled();
   const flashPref = useScreenFlashEnabled();
 
@@ -281,6 +305,27 @@ export default function FxStudio() {
 
   const playEvents = (events: RunEvent[]) => fx.play(scriptFor(events, { weapons, reduced }));
   const play = (types: RunEventType[]) => playEvents(types.map(t => sampleEvent(t)));
+  const playWeaponShowcase = (weaponId: string, eventType: RunEventType = 'blast', slots: number[] = [1, 4, 7], amount = 22) =>
+    playEvents([
+      sampleEvent(eventType, {
+        amount,
+        text: armoryBaseWeapon(weaponId)?.name ?? weaponId,
+        slots,
+        cards: slots.map(i => BOARD[i]),
+        source: `weapon:${weaponId}`,
+      }),
+    ]);
+  const playDopamineHyperCascade = () =>
+    playEvents([
+      sampleEvent('rainbow', { amount: 54, slots: [0, 4, 8], cards: [BOARD[0], BOARD[4], BOARD[8]] }),
+      sampleEvent('blast', { amount: 24, text: '3', slots: [1, 3, 7], cards: [BOARD[1], BOARD[3], BOARD[7]], source: 'w0:blast-powder#0' }),
+      sampleEvent('laser', { amount: 22, text: '3', slots: [3, 4, 5], cards: [BOARD[3], BOARD[4], BOARD[5]], source: 'w1:prismatic-ray#0' }),
+      sampleEvent('ricochet', { amount: 18, text: '3', slots: [2, 6, 11], cards: [BOARD[2], BOARD[6], BOARD[11]], source: 'w2:chaos-shard#0' }),
+      sampleEvent('fire', { amount: 2, slots: [5, 9], cards: [BOARD[5], BOARD[9]], source: 'w3:flint-spark#0' }),
+      sampleEvent('pinata_break', { amount: 34, slots: [10], cards: [BOARD[10]], source: 'weapon:pinata' }),
+      sampleEvent('coins', { amount: 18, slots: [0, 4, 8], source: 'w5:fortunes-favor#0' }),
+      sampleEvent('heal', { amount: 2, slots: [4], source: 'w4:mending-charm#0' }),
+    ]);
   const playFireCascade = () =>
     playEvents([
       sampleEvent('hit', { amount: 14, slots: [0, 4, 8] }),
@@ -461,6 +506,7 @@ export default function FxStudio() {
             <Text style={st.heading}>Speed & Accessibility</Text>
             {SPEEDS.map(s => <Chip key={s} label={s === 1 ? 'Real time' : `${s}× slower`} on={speed === s} onPress={() => changeSpeed(s)} testID={`fx-speed-${s}`} />)}
             <Chip label={reduced ? 'Effects off' : 'Effects on'} on={!reduced} onPress={() => setReduced(r => !r)} testID="fx-reduced" />
+            <Chip label={dopaminePref ? 'Dopamine Max ON' : 'Dopamine Max OFF'} on={dopaminePref} onPress={() => DopamineMaxStorage.set(!dopaminePref)} testID="fx-toggle-dopamine" />
             <Chip label={shakePref ? 'Shake on' : 'Shake off'} on={shakePref} onPress={() => ScreenShakeStorage.set(!shakePref)} testID="fx-toggle-shake" />
             <Chip label={flashPref ? 'Flash on' : 'Flash off'} on={flashPref} onPress={() => ScreenFlashStorage.set(!flashPref)} testID="fx-toggle-flash" />
             <Chip label="Reset HP" onPress={() => setHp(STUDIO_MAX_HP)} testID="fx-reset-hp" />
@@ -476,6 +522,42 @@ export default function FxStudio() {
                 testID={`fx-belt-evo-${mode}`}
               />
             ))}
+          </View>
+          <View style={st.wrap}>
+            <Text style={st.heading}>Dopamine Max · Vampire Survivors Showcase</Text>
+            <Chip
+              label="HYPER-CASCADE (8-Weapon Chain!)"
+              on
+              onPress={playDopamineHyperCascade}
+              testID="fx-dopamine-hyper-cascade"
+            />
+            {DOPAMINE_SHOWCASE_WEAPONS.map(item => (
+              <Chip
+                key={item.id}
+                label={item.label}
+                onPress={() => playWeaponShowcase(item.id, item.eventType, item.slots, item.amount)}
+                testID={`fx-dopamine-${item.id}`}
+              />
+            ))}
+            <Chip
+              label={showAll60Weapons ? 'Hide All 60 Weapons' : `Audition All ${ALL_ARMORY_WEAPON_IDS.length} Weapons`}
+              on={showAll60Weapons}
+              onPress={() => setShowAll60Weapons(v => !v)}
+              testID="fx-dopamine-all-60-toggle"
+            />
+            {showAll60Weapons &&
+              ALL_ARMORY_WEAPON_IDS.map((id, idx) => {
+                const w = armoryBaseWeapon(id);
+                const slots = [idx % 4, ((idx % 4) + 4) % 12, ((idx % 4) + 8) % 12];
+                return (
+                  <Chip
+                    key={id}
+                    label={w?.name ?? id}
+                    onPress={() => playWeaponShowcase(id, 'blast', slots, 24)}
+                    testID={`fx-weapon-${id}`}
+                  />
+                );
+              })}
           </View>
           <View style={st.wrap}>
             <Text style={st.heading}>Wave 4 VFX Showcase</Text>

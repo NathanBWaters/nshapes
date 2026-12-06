@@ -851,6 +851,7 @@ describe('Wave 4 Lane B VFX, Explosions, Flashes, Shakes & Beams ([FX-03,11,15,1
           }}
           anchors={anchors}
           size={{ w: 375, h: 700 }}
+          dopamineMax={false}
         />
       );
       expect(stageView.getAllByTestId('fx-explosion')).toHaveLength(6);
@@ -999,6 +1000,7 @@ describe('Wave 4 Lane B VFX, Explosions, Flashes, Shakes & Beams ([FX-03,11,15,1
           }}
           anchors={anchors}
           size={{ w: 375, h: 700 }}
+          dopamineMax={false}
         />
       );
       expect(view.getAllByTestId('fx-beam')).toHaveLength(1);

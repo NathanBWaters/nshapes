@@ -1,0 +1,2766 @@
+/**
+ * Pure TypeScript, deterministic 2D Particle & Board VFX Engine for "Dopamine Max".
+ *
+ * Craft pillars (Sakurai VFX Ep. #016/#056/#130/#177/#242 + Vampire Survivors + Disney):
+ * - Zero `Math.random()`: 100% deterministic seeded Mulberry32 PRNG.
+ * - Anti-Haze Paper Readability: every particle, slash, bolt, ring, gear, coin, and shard
+ *   has a crisp dark ink outline + saturated fill + white specular highlight so it pops
+ *   cleanly against NShapes' `#F5EFE6` paper-beige board with zero muddy additive blobs.
+ * - Strict Calm-at-Rest & 60fps Caps: `MAX_LIVE_PARTICLES = 260`, every TTL <= 820 ms,
+ *   and `isIdle()` flips true the instant the last piece expires so the canvas sleeps at 0% CPU.
+ */
+import { createMulberry32 } from '@/utils/prng';
+import type {
+  BoardSignatureKind,
+  DopamineBurstPayload,
+  ParticleBurstPattern,
+  ParticleShape,
+  Point,
+  Rect,
+  TetherStyle,
+  WeaponVfxProfile,
+} from './types';
+
+export const MAX_LIVE_PARTICLES = 260;
+export const MAX_EFFECT_TTL_MS = 820;
+
+const MAX_LIVE_SIGNATURES = 36;
+const MAX_LIVE_TETHERS = 28;
+const MAX_LIVE_TRIADS = 8;
+const MAX_LIVE_SPEED_LINES = 6;
+const MAX_LIVE_PRISM_PULSES = 6;
+
+const DEFAULT_INK = '#161412';
+const DEFAULT_CORE = '#FFFDF5';
+const RAINBOW_PALETTE: readonly string[] = [
+  '#F0483E',
+  '#FF8C1A',
+  '#F5B800',
+  '#16AA98',
+  '#2F80ED',
+  '#9333EA',
+];
+
+export const PARTICLE_SHAPES: readonly ParticleShape[] = [
+  'shard',
+  'spark',
+  'ember',
+  'smoke',
+  'coin',
+  'confetti',
+  'snowflake',
+  'lightning-seg',
+  'heart',
+  'clover',
+  'star4',
+  'prism-tri',
+  'gear',
+  'sand',
+  'thorn',
+  'tar-blob',
+  'chain-link',
+  'eye-glint',
+  'note',
+  'card-suit',
+  'feather',
+  'petal',
+  'bubble',
+  'rune',
+] as const;
+
+export const BOARD_SIGNATURES: readonly BoardSignatureKind[] = [
+  'blast-crater',
+  'prism-beam',
+  'sky-lightning',
+  'ricochet-bolt',
+  'inferno-wave',
+  'katana-slash',
+  'garlic-nova',
+  'orbit-cross',
+  'chain-harpoon',
+  'magnet-field',
+  'frost-nova',
+  'gold-fountain',
+  'clock-warp',
+  'pinata-burst',
+  'spotlight-lock',
+  'abyss-vortex',
+  'sacred-halo',
+  'vine-lash',
+] as const;
+
+/** Seeded deterministic PRNG in `[0, 1)` backed by Mulberry32. */
+export const createSeededRng = (seed: number): (() => number) => createMulberry32(seed >>> 0);
+
+const clamp = (v: number, min: number, max: number): number => (v < min ? min : v > max ? max : v);
+const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
+const easeOutCubic = (t: number): number => 1 - Math.pow(1 - clamp(t, 0, 1), 3);
+const easeOutExpo = (t: number): number => (t >= 1 ? 1 : 1 - Math.pow(2, -10 * clamp(t, 0, 1)));
+const easeOutBack = (t: number): number => {
+  const c1 = 1.70158;
+  const c3 = c1 + 1;
+  const x = clamp(t, 0, 1) - 1;
+  return 1 + c3 * x * x * x + c1 * x * x;
+};
+
+const rectCenter = (r: Rect): Point => ({ x: r.x + r.w * 0.5, y: r.y + r.h * 0.5 });
+const rectUnit = (r: Rect): number => Math.max(24, Math.min(r.w, r.h));
+
+export interface LiveParticle {
+  shape: ParticleShape;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  gravity: number;
+  drag: number;
+  size: number;
+  rotation: number;
+  spin: number;
+  phase: number;
+  phaseSpeed: number;
+  ageMs: number;
+  ttlMs: number;
+  color: string;
+  secondaryColor: string;
+  coreColor: string;
+  inkColor: string;
+  variant: number;
+  swirlCenterX: number;
+  swirlCenterY: number;
+  swirlPull: number;
+}
+
+interface LiveSignature {
+  kind: BoardSignatureKind;
+  slotRects: Rect[];
+  boardRect: Rect | null;
+  primaryColor: string;
+  secondaryColor: string;
+  coreColor: string;
+  inkColor: string;
+  slashAngleRad: number;
+  intensity: number;
+  isRainbow: boolean;
+  seed: number;
+  ageMs: number;
+  ttlMs: number;
+}
+
+interface LiveTether {
+  style: TetherStyle;
+  from: Point;
+  to: Point;
+  primaryColor: string;
+  secondaryColor: string;
+  coreColor: string;
+  inkColor: string;
+  bend: number;
+  seed: number;
+  ageMs: number;
+  ttlMs: number;
+}
+
+interface LiveTriadWeb {
+  points: Point[];
+  centroid: Point;
+  primaryColor: string;
+  secondaryColor: string;
+  coreColor: string;
+  inkColor: string;
+  isRainbow: boolean;
+  seed: number;
+  ageMs: number;
+  ttlMs: number;
+}
+
+interface LiveSpeedLines {
+  bounds: Rect | null;
+  color: string;
+  inkColor: string;
+  count: number;
+  seed: number;
+  ageMs: number;
+  ttlMs: number;
+}
+
+interface LivePrismPulse {
+  bounds: Rect | null;
+  primaryColor: string;
+  secondaryColor: string;
+  inkColor: string;
+  seed: number;
+  ageMs: number;
+  ttlMs: number;
+}
+
+interface PendingBurst {
+  payload: DopamineBurstPayload;
+  remainingMs: number;
+}
+
+export interface EngineStats {
+  pendingBursts: number;
+  particles: number;
+  signatures: number;
+  tethers: number;
+  triads: number;
+  speedLines: number;
+  prismPulses: number;
+}
+
+/** Draw an inked polygon from interleaved or point array coordinates. */
+function tracePolygon(ctx: CanvasRenderingContext2D, pts: readonly Point[], close = true): void {
+  if (pts.length === 0) return;
+  ctx.beginPath();
+  ctx.moveTo(pts[0].x, pts[0].y);
+  for (let i = 1; i < pts.length; i++) {
+    ctx.lineTo(pts[i].x, pts[i].y);
+  }
+  if (close) ctx.closePath();
+}
+
+/** Build a deterministic jagged lightning polyline between `a` and `b`. */
+function buildJaggedPoints(
+  a: Point,
+  b: Point,
+  segments: number,
+  amp: number,
+  seed: number,
+  phaseBucket: number
+): Point[] {
+  const rng = createSeededRng((seed ^ Math.imul(phaseBucket + 1, 2654435761)) >>> 0);
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const len = Math.hypot(dx, dy) || 1;
+  const nx = -dy / len;
+  const ny = dx / len;
+  const pts: Point[] = [a];
+  for (let i = 1; i < segments; i++) {
+    const t = i / segments;
+    const envelope = Math.sin(t * Math.PI);
+    const offset = (rng() * 2 - 1) * amp * (0.45 + 0.55 * envelope);
+    pts.push({
+      x: a.x + dx * t + nx * offset,
+      y: a.y + dy * t + ny * offset,
+    });
+  }
+  pts.push(b);
+  return pts;
+}
+
+/** Sample a quadratic Bézier point at `t` in `[0, 1]`. */
+function quadPoint(p0: Point, p1: Point, p2: Point, t: number): Point {
+  const mt = 1 - t;
+  return {
+    x: mt * mt * p0.x + 2 * mt * t * p1.x + t * t * p2.x,
+    y: mt * mt * p0.y + 2 * mt * t * p1.y + t * t * p2.y,
+  };
+}
+
+/** Draw an N-point starburst centered at `(cx, cy)`. */
+function traceStarburst(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  spikes: number,
+  outerR: number,
+  innerR: number,
+  rotation: number
+): void {
+  ctx.beginPath();
+  const total = spikes * 2;
+  for (let i = 0; i < total; i++) {
+    const angle = rotation + (i * Math.PI) / spikes;
+    const r = i % 2 === 0 ? outerR : innerR;
+    const px = cx + Math.cos(angle) * r;
+    const py = cy + Math.sin(angle) * r;
+    if (i === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  }
+  ctx.closePath();
+}
+
+export class DopamineParticleEngine {
+  private pendingBursts: PendingBurst[] = [];
+  private particles: LiveParticle[] = [];
+  private signatures: LiveSignature[] = [];
+  private tethers: LiveTether[] = [];
+  private triads: LiveTriadWeb[] = [];
+  private speedLines: LiveSpeedLines[] = [];
+  private prismPulses: LivePrismPulse[] = [];
+
+  public enqueue(payload: DopamineBurstPayload): void {
+    const delay = Math.max(0, Number.isFinite(payload.delayMs) ? payload.delayMs : 0);
+    if (delay <= 0) {
+      this.spawnBurst(payload);
+    } else {
+      this.pendingBursts.push({ payload, remainingMs: delay });
+    }
+  }
+
+  public clear(): void {
+    this.pendingBursts.length = 0;
+    this.particles.length = 0;
+    this.signatures.length = 0;
+    this.tethers.length = 0;
+    this.triads.length = 0;
+    this.speedLines.length = 0;
+    this.prismPulses.length = 0;
+  }
+
+  public isIdle(): boolean {
+    return (
+      this.pendingBursts.length === 0 &&
+      this.particles.length === 0 &&
+      this.signatures.length === 0 &&
+      this.tethers.length === 0 &&
+      this.triads.length === 0 &&
+      this.speedLines.length === 0 &&
+      this.prismPulses.length === 0
+    );
+  }
+
+  public getStats(): EngineStats {
+    return {
+      pendingBursts: this.pendingBursts.length,
+      particles: this.particles.length,
+      signatures: this.signatures.length,
+      tethers: this.tethers.length,
+      triads: this.triads.length,
+      speedLines: this.speedLines.length,
+      prismPulses: this.prismPulses.length,
+    };
+  }
+
+  public getParticles(): readonly LiveParticle[] {
+    return this.particles;
+  }
+
+  public step(rawDtMs: number): void {
+    const dtMs = Number.isFinite(rawDtMs) ? Math.max(0, rawDtMs) : 0;
+
+    // 1. Advance existing live entities
+    if (dtMs > 0) {
+      const dtSec = dtMs / 1000;
+
+      for (let i = this.particles.length - 1; i >= 0; i--) {
+        const p = this.particles[i];
+        p.ageMs += dtMs;
+        if (p.ageMs >= p.ttlMs) {
+          this.particles.splice(i, 1);
+          continue;
+        }
+        // Optional swirl centripetal pull (e.g. magnet / abyss vortex)
+        if (p.swirlPull !== 0) {
+          const dx = p.swirlCenterX - p.x;
+          const dy = p.swirlCenterY - p.y;
+          const dist = Math.hypot(dx, dy) || 1;
+          const inv = 1 / dist;
+          // Tangential + inward pull
+          p.vx += (dx * inv * p.swirlPull - dy * inv * p.swirlPull * 0.72) * dtSec;
+          p.vy += (dy * inv * p.swirlPull + dx * inv * p.swirlPull * 0.72) * dtSec;
+        }
+
+        const damping = Math.pow(p.drag, dtSec * 60);
+        p.vx *= damping;
+        p.vy = p.vy * damping + p.gravity * dtSec;
+        p.x += p.vx * dtSec;
+        p.y += p.vy * dtSec;
+        p.rotation += p.spin * dtSec;
+        p.phase += p.phaseSpeed * dtSec;
+      }
+
+      this.advanceTimedList(this.signatures, dtMs);
+      this.advanceTimedList(this.tethers, dtMs);
+      this.advanceTimedList(this.triads, dtMs);
+      this.advanceTimedList(this.speedLines, dtMs);
+      this.advanceTimedList(this.prismPulses, dtMs);
+    }
+
+    // 2. Drain pending delayed bursts whose timer has elapsed
+    if (this.pendingBursts.length > 0) {
+      for (let i = this.pendingBursts.length - 1; i >= 0; i--) {
+        const item = this.pendingBursts[i];
+        item.remainingMs -= dtMs;
+        if (item.remainingMs <= 0) {
+          this.pendingBursts.splice(i, 1);
+          this.spawnBurst(item.payload);
+        }
+      }
+    }
+  }
+
+  private advanceTimedList<T extends { ageMs: number; ttlMs: number }>(list: T[], dtMs: number): void {
+    for (let i = list.length - 1; i >= 0; i--) {
+      list[i].ageMs += dtMs;
+      if (list[i].ageMs >= list[i].ttlMs) {
+        list.splice(i, 1);
+      }
+    }
+  }
+
+  private spawnBurst(payload: DopamineBurstPayload): void {
+    const rng = createSeededRng(payload.seed);
+    const { profile } = payload;
+    const inkColor = profile.inkColor || DEFAULT_INK;
+    const coreColor = profile.coreColor || DEFAULT_CORE;
+    const intensity = clamp(profile.intensity ?? 1, 0.6, 1.8);
+    const isRainbow = Boolean(payload.isRainbow || profile.rainbow);
+
+    // Resolve anchor rectangles to burst from
+    const effectiveRects: Rect[] =
+      payload.slotRects.length > 0
+        ? payload.slotRects
+        : payload.targetPoint
+          ? [{ x: payload.targetPoint.x - 32, y: payload.targetPoint.y - 42, w: 64, h: 84 }]
+          : payload.boardRect
+            ? [
+                {
+                  x: payload.boardRect.x + payload.boardRect.w * 0.5 - 36,
+                  y: payload.boardRect.y + payload.boardRect.h * 0.5 - 46,
+                  w: 72,
+                  h: 92,
+                },
+              ]
+            : [];
+
+    // 1. Spawn Board Signature (Sakurai staging: gently fade older signatures when rapid chains stack)
+    if (effectiveRects.length > 0) {
+      if (this.signatures.length >= 2) {
+        for (let i = 0; i < this.signatures.length - 1; i++) {
+          const older = this.signatures[i];
+          older.ageMs = Math.max(older.ageMs, older.ttlMs * 0.72);
+        }
+      }
+      const sigTtl = clamp(Math.round(350 + payload.bigTier * 24), 260, 480);
+      this.signatures.push({
+        kind: profile.signature,
+        slotRects: effectiveRects.slice(0, 12),
+        boardRect: payload.boardRect,
+        primaryColor: profile.primaryColor,
+        secondaryColor: profile.secondaryColor,
+        coreColor,
+        inkColor,
+        slashAngleRad: ((profile.slashAngleDeg ?? -35) * Math.PI) / 180,
+        intensity,
+        isRainbow,
+        seed: (payload.seed ^ 0x9e3779b9) >>> 0,
+        ageMs: 0,
+        ttlMs: sigTtl,
+      });
+      if (this.signatures.length > MAX_LIVE_SIGNATURES) {
+        this.signatures.splice(0, this.signatures.length - MAX_LIVE_SIGNATURES);
+      }
+    }
+
+    // 2. Spawn Lead Set Triad Resonance Web
+    if (payload.isLeadSet && payload.slotRects.length >= 2) {
+      const pts = payload.slotRects.map(rectCenter);
+      let cx = 0;
+      let cy = 0;
+      for (const p of pts) {
+        cx += p.x;
+        cy += p.y;
+      }
+      this.triads.push({
+        points: pts,
+        centroid: { x: cx / pts.length, y: cy / pts.length },
+        primaryColor: profile.primaryColor,
+        secondaryColor: profile.secondaryColor,
+        coreColor,
+        inkColor,
+        isRainbow,
+        seed: (payload.seed ^ 0x7f4a7c15) >>> 0,
+        ageMs: 0,
+        ttlMs: 360,
+      });
+      if (this.triads.length > MAX_LIVE_TRIADS) {
+        this.triads.splice(0, this.triads.length - MAX_LIVE_TRIADS);
+      }
+    }
+
+    // 3. Spawn Belt-to-Board Causal Weapon Tethers
+    if (payload.sourcePoint && payload.slotRects.length > 0) {
+      const tetherTargets = payload.slotRects.slice(0, 4);
+      const tetherTtl = clamp(200 + payload.bigTier * 12, 180, 260);
+      for (let i = 0; i < tetherTargets.length; i++) {
+        const dest = rectCenter(tetherTargets[i]);
+        const bendSign = i % 2 === 0 ? 1 : -1;
+        this.tethers.push({
+          style: profile.tether,
+          from: payload.sourcePoint,
+          to: dest,
+          primaryColor: profile.primaryColor,
+          secondaryColor: profile.secondaryColor,
+          coreColor,
+          inkColor,
+          bend: bendSign * (22 + rng() * 24),
+          seed: (payload.seed + Math.imul(i + 1, 0x45d9f3b)) >>> 0,
+          ageMs: 0,
+          ttlMs: tetherTtl,
+        });
+      }
+      if (this.tethers.length > MAX_LIVE_TETHERS) {
+        this.tethers.splice(0, this.tethers.length - MAX_LIVE_TETHERS);
+      }
+    }
+
+    // 4. Chain Fever Twitch-Hype Escalation (strictly bounded & clear center 75%)
+    if (payload.step >= 2 || payload.bigTier >= 2) {
+      this.speedLines.push({
+        bounds: payload.boardRect,
+        color: isRainbow ? '#F5B800' : profile.primaryColor,
+        inkColor,
+        count: Math.min(36, 22 + payload.step * 2 + payload.bigTier * 2),
+        seed: (payload.seed ^ 0x517cc1b7) >>> 0,
+        ageMs: 0,
+        ttlMs: 260,
+      });
+      if (this.speedLines.length > MAX_LIVE_SPEED_LINES) {
+        this.speedLines.splice(0, this.speedLines.length - MAX_LIVE_SPEED_LINES);
+      }
+    }
+
+    if (payload.step >= 4 || payload.bigTier >= 3) {
+      this.prismPulses.push({
+        bounds: payload.boardRect,
+        primaryColor: profile.primaryColor,
+        secondaryColor: profile.secondaryColor,
+        inkColor,
+        seed: (payload.seed ^ 0x27d4eb2d) >>> 0,
+        ageMs: 0,
+        ttlMs: 280,
+      });
+      if (this.prismPulses.length > MAX_LIVE_PRISM_PULSES) {
+        this.prismPulses.splice(0, this.prismPulses.length - MAX_LIVE_PRISM_PULSES);
+      }
+    }
+
+    // 5. Spawn Weapon Particles per affected slot (respecting hard 260 cap)
+    this.spawnParticles(effectiveRects, profile, isRainbow, intensity, payload.bigTier, rng);
+  }
+
+  private spawnParticles(
+    rects: readonly Rect[],
+    profile: WeaponVfxProfile,
+    isRainbow: boolean,
+    intensity: number,
+    bigTier: number,
+    rng: () => number
+  ): void {
+    if (rects.length === 0) return;
+    const spec = profile.particles;
+    const inkColor = profile.inkColor || DEFAULT_INK;
+    const coreColor = profile.coreColor || DEFAULT_CORE;
+    const palette: readonly string[] = isRainbow
+      ? RAINBOW_PALETTE
+      : spec.palette && spec.palette.length > 0
+        ? spec.palette
+        : [profile.primaryColor, profile.secondaryColor, coreColor];
+
+    // Keep multi-slot bursts lively without flooding all 260 slots in one frame
+    const slotsToEmit = rects.slice(0, 9);
+    const tierBoost = 1 + Math.min(0.45, bigTier * 0.1);
+    const perSlotScale = slotsToEmit.length <= 3 ? 1 : Math.max(0.35, 3 / slotsToEmit.length);
+    const countPerSlot = Math.max(
+      3,
+      Math.round(spec.count * perSlotScale * tierBoost * Math.min(1.3, intensity))
+    );
+
+    const drag = clamp(spec.drag ?? 0.94, 0.78, 0.995);
+    const baseTtl = clamp(spec.ttlMs, 140, MAX_EFFECT_TTL_MS - 40);
+    const spinRange = spec.spinSpeed ?? 7.5;
+    const slashRad = ((profile.slashAngleDeg ?? -35) * Math.PI) / 180;
+
+    for (let s = 0; s < slotsToEmit.length; s++) {
+      const rect = slotsToEmit[s];
+      const center = rectCenter(rect);
+      const unit = rectUnit(rect);
+
+      for (let i = 0; i < countPerSlot; i++) {
+        const useSecondary = Boolean(spec.secondary) && i % 3 === 2;
+        const shape: ParticleShape = useSecondary && spec.secondary ? spec.secondary : spec.primary;
+        const speed = lerp(spec.speedMin, spec.speedMax, rng()) * (0.85 + 0.3 * rng());
+        const size = clamp(lerp(spec.sizeMin, spec.sizeMax, rng()) * (unit / 78), 3.5, 22);
+        const ttlMs = clamp(Math.round(baseTtl * (0.76 + rng() * 0.32)), 120, MAX_EFFECT_TTL_MS);
+        const color = palette[Math.floor(rng() * palette.length) % palette.length];
+
+        const launch = this.computeLaunch(
+          spec.pattern,
+          center,
+          rect,
+          speed,
+          slashRad,
+          i,
+          countPerSlot,
+          rng
+        );
+
+        this.particles.push({
+          shape,
+          x: launch.x,
+          y: launch.y,
+          vx: launch.vx,
+          vy: launch.vy,
+          gravity: spec.gravity,
+          drag,
+          size,
+          rotation: rng() * Math.PI * 2,
+          spin: (rng() * 2 - 1) * spinRange,
+          phase: rng() * Math.PI * 2,
+          phaseSpeed: 8 + rng() * 10,
+          ageMs: 0,
+          ttlMs,
+          color,
+          secondaryColor: profile.secondaryColor,
+          coreColor,
+          inkColor,
+          variant: Math.floor(rng() * 6),
+          swirlCenterX: center.x,
+          swirlCenterY: center.y,
+          swirlPull: spec.pattern === 'swirl' ? 420 : 0,
+        });
+      }
+    }
+
+    // Hard 60fps cap: evict oldest particles first
+    if (this.particles.length > MAX_LIVE_PARTICLES) {
+      this.particles.splice(0, this.particles.length - MAX_LIVE_PARTICLES);
+    }
+  }
+
+  private computeLaunch(
+    pattern: ParticleBurstPattern,
+    center: Point,
+    rect: Rect,
+    speed: number,
+    slashRad: number,
+    index: number,
+    total: number,
+    rng: () => number
+  ): { x: number; y: number; vx: number; vy: number } {
+    const jitterX = (rng() - 0.5) * rect.w * 0.42;
+    const jitterY = (rng() - 0.5) * rect.h * 0.42;
+
+    switch (pattern) {
+      case 'fountain': {
+        // Energetic upward arc (coins, confetti, rising embers)
+        const angle = -Math.PI * 0.5 + (rng() - 0.5) * 1.15;
+        return {
+          x: center.x + jitterX * 0.7,
+          y: center.y + rect.h * 0.12 + jitterY * 0.35,
+          vx: Math.cos(angle) * speed * 0.85,
+          vy: Math.sin(angle) * speed * 1.15,
+        };
+      }
+      case 'slash': {
+        // Directional anime cut spray along the blade axis
+        const dir = index % 2 === 0 ? 1 : -1;
+        const angle = slashRad + (dir < 0 ? Math.PI : 0) + (rng() - 0.5) * 0.34;
+        const along = (rng() - 0.5) * Math.hypot(rect.w, rect.h) * 0.55;
+        return {
+          x: center.x + Math.cos(slashRad) * along,
+          y: center.y + Math.sin(slashRad) * along,
+          vx: Math.cos(angle) * speed * 1.2,
+          vy: Math.sin(angle) * speed * 1.2,
+        };
+      }
+      case 'swirl': {
+        // Orbiting tangential burst pulled around slot center
+        const angle = (index / Math.max(1, total)) * Math.PI * 2 + rng() * 0.4;
+        const radius = Math.min(rect.w, rect.h) * (0.28 + rng() * 0.25);
+        const tangent = angle + Math.PI * 0.52;
+        return {
+          x: center.x + Math.cos(angle) * radius,
+          y: center.y + Math.sin(angle) * radius,
+          vx: Math.cos(tangent) * speed * 0.9,
+          vy: Math.sin(tangent) * speed * 0.9,
+        };
+      }
+      case 'rain': {
+        // Crisp falling shower across the card
+        return {
+          x: rect.x + rng() * rect.w,
+          y: rect.y - rect.h * 0.25 + rng() * rect.h * 0.4,
+          vx: (rng() - 0.5) * speed * 0.35,
+          vy: Math.abs(speed) * (0.55 + rng() * 0.65),
+        };
+      }
+      case 'ring': {
+        // Evenly spaced circular shockwave ring
+        const angle = (index / Math.max(1, total)) * Math.PI * 2 + (rng() - 0.5) * 0.12;
+        const ringSpeed = speed * (0.9 + rng() * 0.2);
+        return {
+          x: center.x + Math.cos(angle) * 6,
+          y: center.y + Math.sin(angle) * 6,
+          vx: Math.cos(angle) * ringSpeed,
+          vy: Math.sin(angle) * ringSpeed,
+        };
+      }
+      case 'radial':
+      default: {
+        const angle = (index / Math.max(1, total)) * Math.PI * 2 + (rng() - 0.5) * 0.55;
+        return {
+          x: center.x + jitterX,
+          y: center.y + jitterY,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed,
+        };
+      }
+    }
+  }
+
+  public render(ctx: CanvasRenderingContext2D, width: number, height: number): void {
+    ctx.clearRect(0, 0, width, height);
+    if (this.isIdle()) return;
+
+    ctx.save();
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+
+    // Layer 1: Chain Fever perimeter speed-lines & chromatic prism frame (behind core bursts)
+    for (let i = 0; i < this.speedLines.length; i++) {
+      this.drawSpeedLines(ctx, this.speedLines[i], width, height);
+    }
+    for (let i = 0; i < this.prismPulses.length; i++) {
+      this.drawPrismPulse(ctx, this.prismPulses[i], width, height);
+    }
+
+    // Layer 2: Lead Set Triad Resonance Web
+    for (let i = 0; i < this.triads.length; i++) {
+      this.drawTriadWeb(ctx, this.triads[i]);
+    }
+
+    // Layer 3: Belt-to-Board Causal Weapon Tethers
+    for (let i = 0; i < this.tethers.length; i++) {
+      this.drawTether(ctx, this.tethers[i]);
+    }
+
+    // Layer 4: Vampire Survivors Board Signatures
+    for (let i = 0; i < this.signatures.length; i++) {
+      this.drawSignature(ctx, this.signatures[i], width, height);
+    }
+
+    // Layer 5: Crisp Ink-Outlined Vector Particles
+    for (let i = 0; i < this.particles.length; i++) {
+      this.drawParticle(ctx, this.particles[i]);
+    }
+
+    ctx.restore();
+  }
+
+  // ─── Layer 1: Chain Fever Speed-Lines & Chromatic Prism Frame ─────────────
+
+  private drawSpeedLines(
+    ctx: CanvasRenderingContext2D,
+    fx: LiveSpeedLines,
+    width: number,
+    height: number
+  ): void {
+    const t = clamp(fx.ageMs / fx.ttlMs, 0, 1);
+    const alpha = t < 0.18 ? t / 0.18 : 1 - (t - 0.18) / 0.82;
+    if (alpha <= 0.01) return;
+
+    const bounds: Rect = fx.bounds ?? { x: 0, y: 0, w: width, h: height };
+    const cx = bounds.x + bounds.w * 0.5;
+    const cy = bounds.y + bounds.h * 0.5;
+    const rx = bounds.w * 0.5;
+    const ry = bounds.h * 0.5;
+    const rng = createSeededRng(fx.seed);
+
+    ctx.save();
+    ctx.globalAlpha = clamp(alpha * 0.9, 0, 1);
+
+    for (let i = 0; i < fx.count; i++) {
+      const angle = (i / fx.count) * Math.PI * 2 + (rng() - 0.5) * 0.09;
+      const cos = Math.cos(angle);
+      const sin = Math.sin(angle);
+      // Keep the center 75%+ completely clear for card legibility
+      const innerFactor = 0.78 + rng() * 0.14;
+      const outerFactor = 1.12 + rng() * 0.16;
+      const halfSpread = 0.014 + rng() * 0.018;
+
+      const tipX = cx + cos * rx * innerFactor;
+      const tipY = cy + sin * ry * innerFactor;
+      const baseX1 = cx + Math.cos(angle - halfSpread) * rx * outerFactor;
+      const baseY1 = cy + Math.sin(angle - halfSpread) * ry * outerFactor;
+      const baseX2 = cx + Math.cos(angle + halfSpread) * rx * outerFactor;
+      const baseY2 = cy + Math.sin(angle + halfSpread) * ry * outerFactor;
+
+      ctx.beginPath();
+      ctx.moveTo(tipX, tipY);
+      ctx.lineTo(baseX1, baseY1);
+      ctx.lineTo(baseX2, baseY2);
+      ctx.closePath();
+
+      ctx.fillStyle = i % 3 === 0 ? fx.color : DEFAULT_CORE;
+      ctx.fill();
+      ctx.strokeStyle = fx.inkColor;
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+    }
+
+    ctx.restore();
+  }
+
+  private drawPrismPulse(
+    ctx: CanvasRenderingContext2D,
+    fx: LivePrismPulse,
+    width: number,
+    height: number
+  ): void {
+    const t = clamp(fx.ageMs / fx.ttlMs, 0, 1);
+    const pop = easeOutExpo(Math.min(1, t / 0.25));
+    const alpha = t < 0.2 ? 1 : 1 - (t - 0.2) / 0.8;
+    if (alpha <= 0.01) return;
+
+    const bounds: Rect = fx.bounds ?? { x: 8, y: 8, w: Math.max(16, width - 16), h: Math.max(16, height - 16) };
+    const expand = (1 - pop) * -8 + t * 10;
+    const x = bounds.x - expand;
+    const y = bounds.y - expand;
+    const w = bounds.w + expand * 2;
+    const h = bounds.h + expand * 2;
+
+    ctx.save();
+    ctx.globalAlpha = clamp(alpha, 0, 1);
+
+    // RGB chromatic triple-border pulse + crisp ink casing
+    const layers: { dx: number; dy: number; color: string; lw: number }[] = [
+      { dx: -3, dy: -2, color: '#00E5FF', lw: 3.5 },
+      { dx: 3, dy: 2, color: '#FF2D95', lw: 3.5 },
+      { dx: 0, dy: 0, color: '#FFD60A', lw: 2.5 },
+    ];
+    for (const layer of layers) {
+      ctx.strokeStyle = fx.inkColor;
+      ctx.lineWidth = layer.lw + 2.4;
+      ctx.strokeRect(x + layer.dx, y + layer.dy, w, h);
+      ctx.strokeStyle = layer.color;
+      ctx.lineWidth = layer.lw;
+      ctx.strokeRect(x + layer.dx, y + layer.dy, w, h);
+    }
+
+    // Four crisp corner radial wedges
+    const corners: { x: number; y: number; a: number }[] = [
+      { x, y, a: Math.PI * 0.25 },
+      { x: x + w, y, a: Math.PI * 0.75 },
+      { x: x + w, y: y + h, a: -Math.PI * 0.75 },
+      { x, y: y + h, a: -Math.PI * 0.25 },
+    ];
+    const flareR = 14 + pop * 16;
+    for (const c of corners) {
+      traceStarburst(ctx, c.x, c.y, 4, flareR, flareR * 0.28, c.a + t * 1.4);
+      ctx.fillStyle = DEFAULT_CORE;
+      ctx.fill();
+      ctx.strokeStyle = fx.inkColor;
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+    }
+
+    ctx.restore();
+  }
+
+  // ─── Layer 2: Lead Set Triad Resonance Web ────────────────────────────────
+
+  private drawTriadWeb(ctx: CanvasRenderingContext2D, web: LiveTriadWeb): void {
+    const t = clamp(web.ageMs / web.ttlMs, 0, 1);
+    const snap = easeOutExpo(Math.min(1, t / 0.22));
+    const fade = t < 0.55 ? 1 : 1 - (t - 0.55) / 0.45;
+    if (fade <= 0.01 || web.points.length < 2) return;
+
+    ctx.save();
+    ctx.globalAlpha = clamp(fade, 0, 1);
+
+    const pts = web.points;
+    const isClosed = pts.length >= 3;
+    const edgeCount = isClosed ? pts.length : pts.length - 1;
+
+    // Draw inked resonance chords connecting matched cards
+    for (let i = 0; i < edgeCount; i++) {
+      const a = pts[i];
+      const b = pts[(i + 1) % pts.length];
+      const end: Point = {
+        x: lerp(a.x, b.x, snap),
+        y: lerp(a.y, b.y, snap),
+      };
+      const edgeColor = web.isRainbow
+        ? RAINBOW_PALETTE[i % RAINBOW_PALETTE.length]
+        : i % 2 === 0
+          ? web.primaryColor
+          : web.secondaryColor;
+
+      // Dark ink casing
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(end.x, end.y);
+      ctx.strokeStyle = web.inkColor;
+      ctx.lineWidth = 7.5 * (0.65 + 0.35 * fade);
+      ctx.stroke();
+
+      // Saturated mid core
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(end.x, end.y);
+      ctx.strokeStyle = edgeColor;
+      ctx.lineWidth = 4.6 * (0.65 + 0.35 * fade);
+      ctx.stroke();
+
+      // White-hot resonance wire
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(end.x, end.y);
+      ctx.strokeStyle = web.coreColor;
+      ctx.lineWidth = 1.8;
+      ctx.stroke();
+    }
+
+    // Corner lock rings on each card vertex
+    for (let i = 0; i < pts.length; i++) {
+      const p = pts[i];
+      const r = 6 + snap * 5;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+      ctx.fillStyle = web.coreColor;
+      ctx.fill();
+      ctx.strokeStyle = web.inkColor;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+
+    // Crisp starburst at centroid
+    const burstR = (14 + easeOutBack(Math.min(1, t / 0.35)) * 16) * (0.7 + 0.3 * fade);
+    traceStarburst(ctx, web.centroid.x, web.centroid.y, 8, burstR, burstR * 0.36, t * 2.1);
+    ctx.fillStyle = web.isRainbow ? '#FFD60A' : web.primaryColor;
+    ctx.fill();
+    ctx.strokeStyle = web.inkColor;
+    ctx.lineWidth = 2.2;
+    ctx.stroke();
+
+    traceStarburst(ctx, web.centroid.x, web.centroid.y, 8, burstR * 0.52, burstR * 0.2, -t * 1.6);
+    ctx.fillStyle = web.coreColor;
+    ctx.fill();
+
+    ctx.restore();
+  }
+
+  // ─── Layer 3: Belt-to-Board Causal Weapon Tethers (6 Styles) ──────────────
+
+  private drawTether(ctx: CanvasRenderingContext2D, tether: LiveTether): void {
+    const t = clamp(tether.ageMs / tether.ttlMs, 0, 1);
+    const headT = easeOutExpo(Math.min(1, t / 0.42));
+    const fade = t < 0.55 ? 1 : 1 - (t - 0.55) / 0.45;
+    if (fade <= 0.01) return;
+
+    const { from, to } = tether;
+    const dx = to.x - from.x;
+    const dy = to.y - from.y;
+    const dist = Math.hypot(dx, dy) || 1;
+    const nx = -dy / dist;
+    const ny = dx / dist;
+    const mid: Point = {
+      x: (from.x + to.x) * 0.5 + nx * tether.bend,
+      y: (from.y + to.y) * 0.5 + ny * tether.bend,
+    };
+
+    ctx.save();
+    ctx.globalAlpha = clamp(fade, 0, 1);
+
+    switch (tether.style) {
+      case 'beam': {
+        const curTo: Point = { x: lerp(from.x, to.x, headT), y: lerp(from.y, to.y, headT) };
+        const thickness = (6.5 - t * 3.5) * (t < 0.15 ? 1.25 : 1);
+        ctx.beginPath();
+        ctx.moveTo(from.x, from.y);
+        ctx.lineTo(curTo.x, curTo.y);
+        ctx.strokeStyle = tether.inkColor;
+        ctx.lineWidth = thickness + 3.6;
+        ctx.stroke();
+
+        ctx.strokeStyle = tether.primaryColor;
+        ctx.lineWidth = thickness;
+        ctx.stroke();
+
+        ctx.strokeStyle = tether.coreColor;
+        ctx.lineWidth = Math.max(1.4, thickness * 0.4);
+        ctx.stroke();
+
+        // Impact spearhead glint
+        traceStarburst(ctx, curTo.x, curTo.y, 4, 11 * fade, 3.5 * fade, t * 4);
+        ctx.fillStyle = tether.coreColor;
+        ctx.fill();
+        ctx.strokeStyle = tether.inkColor;
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+        break;
+      }
+
+      case 'arc': {
+        const steps = 10;
+        const pts: Point[] = [];
+        for (let i = 0; i <= steps; i++) {
+          const u = (i / steps) * headT;
+          pts.push(quadPoint(from, mid, to, u));
+        }
+        tracePolygon(ctx, pts, false);
+        ctx.strokeStyle = tether.inkColor;
+        ctx.lineWidth = 7.4;
+        ctx.stroke();
+        ctx.strokeStyle = tether.primaryColor;
+        ctx.lineWidth = 4.4;
+        ctx.stroke();
+        ctx.strokeStyle = tether.coreColor;
+        ctx.lineWidth = 1.7;
+        ctx.stroke();
+
+        const tip = pts[pts.length - 1];
+        ctx.beginPath();
+        ctx.arc(tip.x, tip.y, 5.5 * fade, 0, Math.PI * 2);
+        ctx.fillStyle = tether.coreColor;
+        ctx.fill();
+        ctx.strokeStyle = tether.inkColor;
+        ctx.lineWidth = 1.8;
+        ctx.stroke();
+        break;
+      }
+
+      case 'lightning': {
+        const curTo: Point = { x: lerp(from.x, to.x, headT), y: lerp(from.y, to.y, headT) };
+        const bucket = Math.floor(tether.ageMs / 42);
+        const pts = buildJaggedPoints(from, curTo, 7, Math.min(22, dist * 0.12), tether.seed, bucket);
+        tracePolygon(ctx, pts, false);
+        ctx.strokeStyle = tether.inkColor;
+        ctx.lineWidth = 7;
+        ctx.stroke();
+        ctx.strokeStyle = tether.primaryColor;
+        ctx.lineWidth = 4.2;
+        ctx.stroke();
+        ctx.strokeStyle = tether.coreColor;
+        ctx.lineWidth = 1.8;
+        ctx.stroke();
+        break;
+      }
+
+      case 'chain': {
+        const links = Math.max(4, Math.min(12, Math.floor(dist / 22)));
+        const activeLinks = Math.max(1, Math.round(links * headT));
+        for (let i = 0; i < activeLinks; i++) {
+          const u = (i + 0.5) / links;
+          const p = quadPoint(from, { x: mid.x, y: mid.y + 8 * (1 - headT) }, to, u);
+          const pNext = quadPoint(from, mid, to, Math.min(1, u + 0.04));
+          const ang = Math.atan2(pNext.y - p.y, pNext.x - p.x);
+          ctx.save();
+          ctx.translate(p.x, p.y);
+          ctx.rotate(ang);
+          ctx.beginPath();
+          ctx.ellipse(0, 0, 7.5, i % 2 === 0 ? 4.2 : 2.6, 0, 0, Math.PI * 2);
+          ctx.strokeStyle = tether.inkColor;
+          ctx.lineWidth = 4.2;
+          ctx.stroke();
+          ctx.strokeStyle = i % 2 === 0 ? tether.primaryColor : tether.secondaryColor;
+          ctx.lineWidth = 2.2;
+          ctx.stroke();
+          ctx.restore();
+        }
+        break;
+      }
+
+      case 'ribbon': {
+        const steps = 14;
+        const pts: Point[] = [];
+        for (let i = 0; i <= steps; i++) {
+          const u = (i / steps) * headT;
+          const wave = Math.sin(u * Math.PI * 4 - t * 14) * 11 * Math.sin(u * Math.PI);
+          pts.push({
+            x: lerp(from.x, to.x, u) + nx * wave,
+            y: lerp(from.y, to.y, u) + ny * wave,
+          });
+        }
+        tracePolygon(ctx, pts, false);
+        ctx.strokeStyle = tether.inkColor;
+        ctx.lineWidth = 8.4;
+        ctx.stroke();
+        ctx.strokeStyle = tether.primaryColor;
+        ctx.lineWidth = 5.4;
+        ctx.stroke();
+        ctx.strokeStyle = tether.secondaryColor;
+        ctx.lineWidth = 2.2;
+        ctx.stroke();
+        break;
+      }
+
+      case 'pulse': {
+        // Dotted conduit line + 3 traveling bright rings
+        ctx.beginPath();
+        ctx.moveTo(from.x, from.y);
+        ctx.lineTo(lerp(from.x, to.x, headT), lerp(from.y, to.y, headT));
+        ctx.strokeStyle = tether.inkColor;
+        ctx.lineWidth = 4.2;
+        ctx.stroke();
+        ctx.strokeStyle = tether.secondaryColor;
+        ctx.lineWidth = 2.1;
+        ctx.stroke();
+
+        for (let k = 0; k < 3; k++) {
+          const u = clamp(t * 1.45 - k * 0.22, 0, 1);
+          if (u <= 0 || u >= 1) continue;
+          const p = { x: lerp(from.x, to.x, u), y: lerp(from.y, to.y, u) };
+          const r = 4.5 + (1 - u) * 3.5;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+          ctx.fillStyle = k === 0 ? tether.coreColor : tether.primaryColor;
+          ctx.fill();
+          ctx.strokeStyle = tether.inkColor;
+          ctx.lineWidth = 1.9;
+          ctx.stroke();
+        }
+        break;
+      }
+    }
+
+    ctx.restore();
+  }
+
+  // ─── Layer 4: 18 Vampire Survivors Board Signatures ───────────────────────
+
+  private drawSignature(
+    ctx: CanvasRenderingContext2D,
+    sig: LiveSignature,
+    width: number,
+    height: number
+  ): void {
+    const t = clamp(sig.ageMs / sig.ttlMs, 0, 1);
+    if (t >= 1 || sig.slotRects.length === 0) return;
+
+    const fade = t < 0.65 ? 1 : 1 - (t - 0.65) / 0.35;
+    const pop = easeOutExpo(Math.min(1, t / 0.26));
+
+    ctx.save();
+    ctx.globalAlpha = clamp(fade, 0, 1);
+
+    switch (sig.kind) {
+      case 'blast-crater': {
+        for (let i = 0; i < sig.slotRects.length; i++) {
+          const r = sig.slotRects[i];
+          const c = rectCenter(r);
+          const u = rectUnit(r) * sig.intensity;
+
+          // Stage 1: 2-frame chiaroscuro flash
+          if (t < 0.14) {
+            ctx.beginPath();
+            ctx.arc(c.x, c.y, u * 0.68, 0, Math.PI * 2);
+            ctx.fillStyle = sig.coreColor;
+            ctx.fill();
+            ctx.strokeStyle = sig.inkColor;
+            ctx.lineWidth = 3;
+            ctx.stroke();
+          }
+
+          // Stage 2: Jagged 10-point comic fireball (opens center after t > 0.35)
+          const blastR = u * (0.34 + pop * 0.56);
+          traceStarburst(ctx, c.x, c.y, 10, blastR, blastR * 0.54, i * 0.3 + t * 0.4);
+          if (t < 0.45) {
+            ctx.fillStyle = t < 0.22 ? sig.coreColor : sig.primaryColor;
+            ctx.fill();
+          }
+          ctx.strokeStyle = sig.inkColor;
+          ctx.lineWidth = 2.8;
+          ctx.stroke();
+
+          // Stage 3: Dark scorched crater ring + expanding outer shockwave
+          const craterR = u * (0.28 + pop * 0.36);
+          ctx.beginPath();
+          ctx.arc(c.x, c.y, craterR, 0, Math.PI * 2);
+          ctx.strokeStyle = sig.inkColor;
+          ctx.lineWidth = 4.2 * fade;
+          ctx.stroke();
+          ctx.strokeStyle = sig.secondaryColor;
+          ctx.lineWidth = 2 * fade;
+          ctx.stroke();
+
+          const shockR = u * (0.42 + easeOutCubic(t) * 0.72);
+          ctx.beginPath();
+          ctx.arc(c.x, c.y, shockR, 0, Math.PI * 2);
+          ctx.strokeStyle = sig.inkColor;
+          ctx.lineWidth = 3.2 * fade;
+          ctx.stroke();
+          ctx.strokeStyle = sig.primaryColor;
+          ctx.lineWidth = 1.6 * fade;
+          ctx.stroke();
+        }
+        break;
+      }
+
+      case 'prism-beam': {
+        const rects = sig.slotRects;
+        const first = rectCenter(rects[0]);
+        const last = rectCenter(rects[rects.length - 1]);
+        const board = sig.boardRect ?? { x: 0, y: 0, w: width, h: height };
+        let start: Point;
+        let end: Point;
+        if (rects.length >= 2 && Math.hypot(last.x - first.x, last.y - first.y) > 12) {
+          const dx = last.x - first.x;
+          const dy = last.y - first.y;
+          const len = Math.hypot(dx, dy) || 1;
+          const pad = Math.max(board.w, board.h) * 0.35;
+          start = { x: first.x - (dx / len) * pad, y: first.y - (dy / len) * pad };
+          end = { x: last.x + (dx / len) * pad, y: last.y + (dy / len) * pad };
+        } else {
+          start = { x: board.x, y: first.y };
+          end = { x: board.x + board.w, y: first.y };
+        }
+
+        const beamDx = end.x - start.x;
+        const beamDy = end.y - start.y;
+        const beamLen = Math.hypot(beamDx, beamDy) || 1;
+        const beamNx = -beamDy / beamLen;
+        const beamNy = beamDx / beamLen;
+        const beamW = (18 * sig.intensity) * (t < 0.2 ? 0.6 + (t / 0.2) * 0.7 : 1.3 - t * 0.9);
+        const fringes: { offset: number; color: string }[] = [
+          { offset: -5, color: '#00E5FF' },
+          { offset: 5, color: '#FF2D95' },
+          { offset: 0, color: '#FFD60A' },
+        ];
+        // Ink casing
+        ctx.beginPath();
+        ctx.moveTo(start.x, start.y);
+        ctx.lineTo(end.x, end.y);
+        ctx.strokeStyle = sig.inkColor;
+        ctx.lineWidth = beamW + 10;
+        ctx.stroke();
+
+        for (const f of fringes) {
+          const ox = beamNx * f.offset;
+          const oy = beamNy * f.offset;
+          ctx.beginPath();
+          ctx.moveTo(start.x + ox, start.y + oy);
+          ctx.lineTo(end.x + ox, end.y + oy);
+          ctx.strokeStyle = f.color;
+          ctx.lineWidth = Math.max(2, beamW * 0.55);
+          ctx.stroke();
+        }
+        // White-hot core
+        ctx.beginPath();
+        ctx.moveTo(start.x, start.y);
+        ctx.lineTo(end.x, end.y);
+        ctx.strokeStyle = sig.coreColor;
+        ctx.lineWidth = Math.max(2, beamW * 0.36);
+        ctx.stroke();
+
+        // Refracting diagonal lens spikes at each slot
+        for (const r of rects) {
+          const c = rectCenter(r);
+          const spike = rectUnit(r) * (0.42 + pop * 0.35);
+          traceStarburst(ctx, c.x, c.y, 4, spike, spike * 0.16, Math.PI * 0.25);
+          ctx.fillStyle = sig.coreColor;
+          ctx.fill();
+          ctx.strokeStyle = sig.inkColor;
+          ctx.lineWidth = 1.8;
+          ctx.stroke();
+        }
+        break;
+      }
+
+      case 'sky-lightning': {
+        const topY = sig.boardRect ? Math.max(0, sig.boardRect.y - 36) : 0;
+        const bucket = Math.floor(sig.ageMs / 46);
+        for (let i = 0; i < sig.slotRects.length; i++) {
+          const r = sig.slotRects[i];
+          const c = rectCenter(r);
+          const u = rectUnit(r);
+          const skyPt: Point = { x: c.x + (i % 2 === 0 ? -10 : 10), y: Math.min(topY, c.y - 140) };
+          const bolt = buildJaggedPoints(skyPt, c, 8, 20, sig.seed + i * 97, bucket);
+
+          // Main sky thunderbolt
+          tracePolygon(ctx, bolt, false);
+          ctx.strokeStyle = sig.inkColor;
+          ctx.lineWidth = 9 * fade;
+          ctx.stroke();
+          ctx.strokeStyle = sig.primaryColor;
+          ctx.lineWidth = 5.4 * fade;
+          ctx.stroke();
+          ctx.strokeStyle = sig.coreColor;
+          ctx.lineWidth = 2.4 * fade;
+          ctx.stroke();
+
+          // Two deterministic branching forks
+          if (bolt.length > 4) {
+            const branchStart = bolt[3];
+            const forkA: Point = { x: branchStart.x - u * 0.45, y: branchStart.y + u * 0.5 };
+            const forkB: Point = { x: branchStart.x + u * 0.48, y: branchStart.y + u * 0.42 };
+            for (const tip of [forkA, forkB]) {
+              const seg = buildJaggedPoints(branchStart, tip, 3, 9, sig.seed + i * 31, bucket);
+              tracePolygon(ctx, seg, false);
+              ctx.strokeStyle = sig.inkColor;
+              ctx.lineWidth = 4.6 * fade;
+              ctx.stroke();
+              ctx.strokeStyle = sig.secondaryColor;
+              ctx.lineWidth = 2.2 * fade;
+              ctx.stroke();
+            }
+          }
+
+          // Electric ground ring
+          const ringR = u * (0.28 + pop * 0.44);
+          ctx.beginPath();
+          ctx.ellipse(c.x, c.y + r.h * 0.18, ringR, ringR * 0.45, 0, 0, Math.PI * 2);
+          ctx.strokeStyle = sig.inkColor;
+          ctx.lineWidth = 4.4 * fade;
+          ctx.stroke();
+          ctx.strokeStyle = sig.primaryColor;
+          ctx.lineWidth = 2.2 * fade;
+          ctx.stroke();
+        }
+        break;
+      }
+
+      case 'ricochet-bolt': {
+        const centers = sig.slotRects.map(rectCenter);
+        const vertices: Point[] = [...centers];
+        if (vertices.length === 1 && sig.boardRect) {
+          // Single-slot bounce: ricochet off nearest board wall and back
+          const p = vertices[0];
+          const b = sig.boardRect;
+          vertices.unshift({ x: b.x + 12, y: p.y - 36 });
+          vertices.push({ x: b.x + b.w - 12, y: p.y + 34 });
+        }
+
+        const bucket = Math.floor(sig.ageMs / 50);
+        for (let i = 0; i < vertices.length - 1; i++) {
+          const seg = buildJaggedPoints(vertices[i], vertices[i + 1], 5, 10, sig.seed + i * 53, bucket);
+          tracePolygon(ctx, seg, false);
+          ctx.strokeStyle = sig.inkColor;
+          ctx.lineWidth = 7.4 * fade;
+          ctx.stroke();
+          ctx.strokeStyle = sig.primaryColor;
+          ctx.lineWidth = 4.4 * fade;
+          ctx.stroke();
+          ctx.strokeStyle = sig.coreColor;
+          ctx.lineWidth = 1.9 * fade;
+          ctx.stroke();
+        }
+
+        // Bright hexagonal bumper rings at each bounce vertex
+        for (let i = 0; i < centers.length; i++) {
+          const c = centers[i];
+          const hexR = rectUnit(sig.slotRects[i]) * (0.28 + pop * 0.32);
+          ctx.beginPath();
+          for (let k = 0; k < 6; k++) {
+            const ang = (k * Math.PI) / 3 + t * 1.1;
+            const px = c.x + Math.cos(ang) * hexR;
+            const py = c.y + Math.sin(ang) * hexR;
+            if (k === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          }
+          ctx.closePath();
+          ctx.strokeStyle = sig.inkColor;
+          ctx.lineWidth = 5 * fade;
+          ctx.stroke();
+          ctx.strokeStyle = sig.secondaryColor;
+          ctx.lineWidth = 2.6 * fade;
+          ctx.stroke();
+        }
+        break;
+      }
+
+      case 'inferno-wave': {
+        for (let i = 0; i < sig.slotRects.length; i++) {
+          const r = sig.slotRects[i];
+          const c = rectCenter(r);
+          const u = rectUnit(r) * sig.intensity;
+
+          // Charred pulsing ember ring at base
+          const ringR = u * (0.34 + pop * 0.36);
+          ctx.beginPath();
+          ctx.arc(c.x, c.y + r.h * 0.08, ringR, 0, Math.PI * 2);
+          ctx.strokeStyle = sig.inkColor;
+          ctx.lineWidth = 5.2 * fade;
+          ctx.stroke();
+          ctx.strokeStyle = sig.primaryColor;
+          ctx.lineWidth = 2.4 * fade;
+          ctx.stroke();
+
+          // 3-layer curling flame tongues rising upward
+          const layers: { scale: number; color: string; sway: number }[] = [
+            { scale: 1, color: sig.primaryColor, sway: 1 },
+            { scale: 0.72, color: sig.secondaryColor, sway: -1.1 },
+            { scale: 0.44, color: sig.coreColor, sway: 0.7 },
+          ];
+          for (const layer of layers) {
+            for (let f = -1; f <= 1; f++) {
+              const bx = c.x + f * u * 0.26;
+              const by = c.y + r.h * 0.24 - t * 12;
+              const h = u * (0.58 + (1 - Math.abs(f)) * 0.28) * layer.scale * (0.65 + 0.35 * pop);
+              const w = u * 0.22 * layer.scale;
+              const tipX = bx + Math.sin(t * 14 + f * 2 + i) * 8 * layer.sway;
+              const tipY = by - h;
+
+              ctx.beginPath();
+              ctx.moveTo(bx - w, by);
+              ctx.quadraticCurveTo(bx - w * 0.9, by - h * 0.55, tipX, tipY);
+              ctx.quadraticCurveTo(bx + w * 0.9, by - h * 0.55, bx + w, by);
+              ctx.closePath();
+              ctx.fillStyle = layer.color;
+              ctx.fill();
+              if (layer.scale === 1) {
+                ctx.strokeStyle = sig.inkColor;
+                ctx.lineWidth = 2;
+                ctx.stroke();
+              }
+            }
+          }
+        }
+        break;
+      }
+
+      case 'katana-slash': {
+        for (let i = 0; i < sig.slotRects.length; i++) {
+          const r = sig.slotRects[i];
+          const c = rectCenter(r);
+          const span = Math.hypot(r.w, r.h) * (0.78 + pop * 0.34) * sig.intensity;
+          const ang = sig.slashAngleRad + (i % 2 === 1 ? 0.14 : 0);
+
+          ctx.save();
+          ctx.translate(c.x, c.y);
+          ctx.rotate(ang);
+
+          // Sweeping tapered anime crescent blade cut
+          const swipe = easeOutExpo(Math.min(1, t / 0.28));
+          const x0 = -span * 0.62;
+          const x1 = lerp(x0, span * 0.62, swipe);
+          const belly = (14 + sig.intensity * 6) * (1 - t * 0.65);
+
+          ctx.beginPath();
+          ctx.moveTo(x0, 0);
+          ctx.quadraticCurveTo((x0 + x1) * 0.5, -belly, x1, 0);
+          ctx.quadraticCurveTo((x0 + x1) * 0.5, -belly * 0.25, x0, 0);
+          ctx.closePath();
+          ctx.fillStyle = sig.primaryColor;
+          ctx.fill();
+          ctx.strokeStyle = sig.inkColor;
+          ctx.lineWidth = 2.4;
+          ctx.stroke();
+
+          // White-hot razor seam line
+          ctx.beginPath();
+          ctx.moveTo(x0, 0);
+          ctx.lineTo(x1, 0);
+          ctx.strokeStyle = sig.coreColor;
+          ctx.lineWidth = Math.max(1.5, 4.2 * (1 - t * 0.6));
+          ctx.stroke();
+
+          // Impact glint cross sliding along the cut
+          const gx = lerp(x0 * 0.4, x1 * 0.72, t);
+          const gr = 14 * (1 - t * 0.5);
+          traceStarburst(ctx, gx, 0, 4, gr, gr * 0.2, 0);
+          ctx.fillStyle = sig.coreColor;
+          ctx.fill();
+          ctx.strokeStyle = sig.inkColor;
+          ctx.lineWidth = 1.6;
+          ctx.stroke();
+
+          ctx.restore();
+        }
+        break;
+      }
+
+      case 'garlic-nova': {
+        for (const r of sig.slotRects) {
+          const c = rectCenter(r);
+          const u = rectUnit(r) * sig.intensity;
+          const outerR = u * (0.32 + easeOutExpo(t) * 0.72);
+          const innerR = outerR * 0.68;
+
+          // Double concentric shockwave rings (open center)
+          for (const [rad, col, lw] of [
+            [outerR, sig.primaryColor, 3.6],
+            [innerR, sig.secondaryColor, 2.4],
+          ] as const) {
+            ctx.beginPath();
+            ctx.arc(c.x, c.y, rad, 0, Math.PI * 2);
+            ctx.strokeStyle = sig.inkColor;
+            ctx.lineWidth = (lw + 3) * fade;
+            ctx.stroke();
+            ctx.strokeStyle = col;
+            ctx.lineWidth = lw * fade;
+            ctx.stroke();
+          }
+
+          // Comic radial impact notches around outer circumference
+          const notches = 12;
+          for (let k = 0; k < notches; k++) {
+            const ang = (k / notches) * Math.PI * 2 + t * 0.6;
+            const n0 = outerR - 4;
+            const n1 = outerR + 7 + (k % 2) * 5;
+            ctx.beginPath();
+            ctx.moveTo(c.x + Math.cos(ang) * n0, c.y + Math.sin(ang) * n0);
+            ctx.lineTo(c.x + Math.cos(ang) * n1, c.y + Math.sin(ang) * n1);
+            ctx.strokeStyle = sig.inkColor;
+            ctx.lineWidth = 3.2 * fade;
+            ctx.stroke();
+            ctx.strokeStyle = sig.coreColor;
+            ctx.lineWidth = 1.4 * fade;
+            ctx.stroke();
+          }
+        }
+        break;
+      }
+
+      case 'orbit-cross': {
+        for (let i = 0; i < sig.slotRects.length; i++) {
+          const r = sig.slotRects[i];
+          const c = rectCenter(r);
+          const u = rectUnit(r) * sig.intensity;
+          const spin = t * Math.PI * 4.5 + i * 0.9;
+          const armR = u * (0.36 + pop * 0.24);
+
+          ctx.save();
+          ctx.translate(c.x, c.y);
+
+          // Motion-blur afterimage swipe arcs
+          for (let a = 0; a < 2; a++) {
+            const baseAng = spin + a * Math.PI;
+            ctx.beginPath();
+            ctx.arc(0, 0, armR * 0.88, baseAng - 1.15, baseAng);
+            ctx.strokeStyle = sig.inkColor;
+            ctx.lineWidth = 7 * fade;
+            ctx.stroke();
+            ctx.strokeStyle = sig.secondaryColor;
+            ctx.lineWidth = 3.8 * fade;
+            ctx.stroke();
+          }
+
+          // Spinning golden cross / boomerang sigil
+          ctx.rotate(spin);
+          const w = armR * 0.26;
+          ctx.beginPath();
+          ctx.moveTo(-w, -armR);
+          ctx.lineTo(w, -armR);
+          ctx.lineTo(w, -w);
+          ctx.lineTo(armR, -w);
+          ctx.lineTo(armR, w);
+          ctx.lineTo(w, w);
+          ctx.lineTo(w, armR);
+          ctx.lineTo(-w, armR);
+          ctx.lineTo(-w, w);
+          ctx.lineTo(-armR, w);
+          ctx.lineTo(-armR, -w);
+          ctx.lineTo(-w, -w);
+          ctx.closePath();
+          ctx.fillStyle = sig.primaryColor;
+          ctx.fill();
+          ctx.strokeStyle = sig.inkColor;
+          ctx.lineWidth = 2.4;
+          ctx.stroke();
+
+          ctx.beginPath();
+          ctx.arc(0, 0, w * 0.7, 0, Math.PI * 2);
+          ctx.fillStyle = sig.coreColor;
+          ctx.fill();
+          ctx.restore();
+        }
+        break;
+      }
+
+      case 'chain-harpoon': {
+        const rects = sig.slotRects;
+        const pairs: [Point, Point][] = [];
+        if (rects.length >= 2) {
+          for (let i = 0; i < rects.length - 1; i++) {
+            pairs.push([rectCenter(rects[i]), rectCenter(rects[i + 1])]);
+          }
+        } else {
+          const r = rects[0];
+          pairs.push([
+            { x: r.x - 10, y: r.y - 10 },
+            { x: r.x + r.w + 10, y: r.y + r.h + 10 },
+          ]);
+          pairs.push([
+            { x: r.x + r.w + 10, y: r.y - 10 },
+            { x: r.x - 10, y: r.y + r.h + 10 },
+          ]);
+        }
+
+        const snap = easeOutBack(Math.min(1, t / 0.35));
+        for (const [a, b] of pairs) {
+          const dx = b.x - a.x;
+          const dy = b.y - a.y;
+          const dist = Math.hypot(dx, dy) || 1;
+          const ang = Math.atan2(dy, dx);
+          const links = Math.max(4, Math.min(14, Math.floor(dist / 16)));
+          for (let k = 0; k < links; k++) {
+            const u = ((k + 0.5) / links) * Math.min(1, snap);
+            const lx = a.x + dx * u;
+            const ly = a.y + dy * u;
+            ctx.save();
+            ctx.translate(lx, ly);
+            ctx.rotate(ang);
+            ctx.beginPath();
+            ctx.ellipse(0, 0, 7, k % 2 === 0 ? 4 : 2.3, 0, 0, Math.PI * 2);
+            ctx.strokeStyle = sig.inkColor;
+            ctx.lineWidth = 4.2;
+            ctx.stroke();
+            ctx.strokeStyle = k % 2 === 0 ? sig.primaryColor : sig.secondaryColor;
+            ctx.lineWidth = 2.1;
+            ctx.stroke();
+            ctx.restore();
+          }
+
+          // Welding spark starbursts at anchor hooks
+          for (const anchor of [a, b]) {
+            traceStarburst(ctx, anchor.x, anchor.y, 6, 12 * fade, 4 * fade, t * 5);
+            ctx.fillStyle = sig.coreColor;
+            ctx.fill();
+            ctx.strokeStyle = sig.inkColor;
+            ctx.lineWidth = 1.6;
+            ctx.stroke();
+          }
+        }
+        break;
+      }
+
+      case 'magnet-field': {
+        for (const r of sig.slotRects) {
+          const c = rectCenter(r);
+          const u = rectUnit(r) * sig.intensity;
+          // Twin curved red/blue dipole magnetic flux field arcs snapping inward
+          const pull = 1 - easeOutCubic(Math.min(1, t / 0.65)) * 0.45;
+          const rx = u * 0.62 * pull;
+          const ry = u * 0.44 * pull;
+
+          for (let side = -1; side <= 1; side += 2) {
+            const color = side < 0 ? '#E63946' : '#2F80ED';
+            for (let ring = 0; ring < 2; ring++) {
+              const sc = 0.72 + ring * 0.34;
+              ctx.beginPath();
+              ctx.ellipse(
+                c.x + side * rx * 0.38,
+                c.y,
+                rx * 0.55 * sc,
+                ry * sc,
+                0,
+                side < 0 ? Math.PI * 0.4 : -Math.PI * 0.6,
+                side < 0 ? Math.PI * 1.6 : Math.PI * 0.6
+              );
+              ctx.strokeStyle = sig.inkColor;
+              ctx.lineWidth = 5.4 * fade;
+              ctx.stroke();
+              ctx.strokeStyle = color;
+              ctx.lineWidth = 2.8 * fade;
+              ctx.stroke();
+            }
+          }
+
+          // Central electric snap star
+          const snapR = u * 0.24 * (1 - t * 0.4);
+          traceStarburst(ctx, c.x, c.y, 4, snapR, snapR * 0.24, t * 4);
+          ctx.fillStyle = sig.coreColor;
+          ctx.fill();
+          ctx.strokeStyle = sig.inkColor;
+          ctx.lineWidth = 1.6;
+          ctx.stroke();
+        }
+        break;
+      }
+
+      case 'frost-nova': {
+        for (const r of sig.slotRects) {
+          const c = rectCenter(r);
+          const u = rectUnit(r) * sig.intensity;
+          const spokeLen = u * (0.3 + pop * 0.52);
+
+          // 6-spoke crystalline frost star cracks expanding outward
+          for (let k = 0; k < 6; k++) {
+            const ang = (k * Math.PI) / 3 + t * 0.2;
+            const ex = c.x + Math.cos(ang) * spokeLen;
+            const ey = c.y + Math.sin(ang) * spokeLen;
+            ctx.beginPath();
+            ctx.moveTo(c.x, c.y);
+            ctx.lineTo(ex, ey);
+            ctx.strokeStyle = sig.inkColor;
+            ctx.lineWidth = 5 * fade;
+            ctx.stroke();
+            ctx.strokeStyle = sig.primaryColor;
+            ctx.lineWidth = 2.6 * fade;
+            ctx.stroke();
+            ctx.strokeStyle = sig.coreColor;
+            ctx.lineWidth = 1.2 * fade;
+            ctx.stroke();
+
+            // Side crystal V-chevrons at 62% along each spoke
+            const mx = c.x + Math.cos(ang) * spokeLen * 0.62;
+            const my = c.y + Math.sin(ang) * spokeLen * 0.62;
+            const barb = spokeLen * 0.24;
+            for (const d of [-0.65, 0.65]) {
+              ctx.beginPath();
+              ctx.moveTo(mx, my);
+              ctx.lineTo(mx + Math.cos(ang + d) * barb, my + Math.sin(ang + d) * barb);
+              ctx.strokeStyle = sig.inkColor;
+              ctx.lineWidth = 3.4 * fade;
+              ctx.stroke();
+              ctx.strokeStyle = sig.coreColor;
+              ctx.lineWidth = 1.4 * fade;
+              ctx.stroke();
+            }
+          }
+
+          // Geometric icy hexagon halo ring
+          const hexR = spokeLen * 0.72;
+          ctx.beginPath();
+          for (let k = 0; k < 6; k++) {
+            const ang = (k * Math.PI) / 3 + Math.PI / 6 - t * 0.35;
+            const px = c.x + Math.cos(ang) * hexR;
+            const py = c.y + Math.sin(ang) * hexR;
+            if (k === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          }
+          ctx.closePath();
+          ctx.strokeStyle = sig.inkColor;
+          ctx.lineWidth = 4.4 * fade;
+          ctx.stroke();
+          ctx.strokeStyle = sig.secondaryColor;
+          ctx.lineWidth = 2 * fade;
+          ctx.stroke();
+        }
+        break;
+      }
+
+      case 'gold-fountain': {
+        for (const r of sig.slotRects) {
+          const c = rectCenter(r);
+          const u = rectUnit(r) * sig.intensity;
+
+          // Radiant golden starburst
+          const starR = u * (0.28 + pop * 0.44);
+          traceStarburst(ctx, c.x, c.y, 12, starR, starR * 0.44, t * 1.1);
+          ctx.fillStyle = sig.primaryColor;
+          ctx.fill();
+          ctx.strokeStyle = sig.inkColor;
+          ctx.lineWidth = 2.2;
+          ctx.stroke();
+
+          // Tall shimmering gleam cross
+          const crossH = u * (0.55 + pop * 0.4);
+          const crossW = u * (0.34 + pop * 0.24);
+          ctx.beginPath();
+          ctx.moveTo(c.x, c.y - crossH);
+          ctx.lineTo(c.x + 5, c.y - 5);
+          ctx.lineTo(c.x + crossW, c.y);
+          ctx.lineTo(c.x + 5, c.y + 5);
+          ctx.lineTo(c.x, c.y + crossH);
+          ctx.lineTo(c.x - 5, c.y + 5);
+          ctx.lineTo(c.x - crossW, c.y);
+          ctx.lineTo(c.x - 5, c.y - 5);
+          ctx.closePath();
+          ctx.fillStyle = sig.coreColor;
+          ctx.fill();
+          ctx.strokeStyle = sig.inkColor;
+          ctx.lineWidth = 1.6;
+          ctx.stroke();
+
+          // Twin treasure arc flashes rising from the slot
+          for (const side of [-1, 1]) {
+            ctx.beginPath();
+            ctx.moveTo(c.x, c.y);
+            ctx.quadraticCurveTo(
+              c.x + side * u * 0.36,
+              c.y - u * 0.72,
+              c.x + side * u * 0.65 * pop,
+              c.y - u * 0.22
+            );
+            ctx.strokeStyle = sig.inkColor;
+            ctx.lineWidth = 4.6 * fade;
+            ctx.stroke();
+            ctx.strokeStyle = sig.secondaryColor;
+            ctx.lineWidth = 2.2 * fade;
+            ctx.stroke();
+          }
+        }
+        break;
+      }
+
+      case 'clock-warp': {
+        for (const r of sig.slotRects) {
+          const c = rectCenter(r);
+          const dialR = rectUnit(r) * (0.36 + pop * 0.28) * sig.intensity;
+
+          // Concentric brass/cobalt clock ring
+          ctx.beginPath();
+          ctx.arc(c.x, c.y, dialR, 0, Math.PI * 2);
+          ctx.strokeStyle = sig.inkColor;
+          ctx.lineWidth = 5.4 * fade;
+          ctx.stroke();
+          ctx.strokeStyle = sig.primaryColor;
+          ctx.lineWidth = 2.8 * fade;
+          ctx.stroke();
+
+          // 12 radial tick marks
+          for (let k = 0; k < 12; k++) {
+            const ang = (k / 12) * Math.PI * 2;
+            const inner = k % 3 === 0 ? dialR * 0.72 : dialR * 0.84;
+            ctx.beginPath();
+            ctx.moveTo(c.x + Math.cos(ang) * inner, c.y + Math.sin(ang) * inner);
+            ctx.lineTo(c.x + Math.cos(ang) * dialR, c.y + Math.sin(ang) * dialR);
+            ctx.strokeStyle = sig.inkColor;
+            ctx.lineWidth = k % 3 === 0 ? 3.2 : 1.8;
+            ctx.stroke();
+            ctx.strokeStyle = sig.coreColor;
+            ctx.lineWidth = k % 3 === 0 ? 1.5 : 0.9;
+            ctx.stroke();
+          }
+
+          // Fast-spinning hands (minute + hour)
+          const minAng = -Math.PI * 0.5 + t * Math.PI * 7.5;
+          const hrAng = -Math.PI * 0.5 - t * Math.PI * 2.5;
+          for (const [ang, len, col] of [
+            [minAng, dialR * 0.78, sig.coreColor],
+            [hrAng, dialR * 0.52, sig.secondaryColor],
+          ] as const) {
+            ctx.beginPath();
+            ctx.moveTo(c.x, c.y);
+            ctx.lineTo(c.x + Math.cos(ang) * len, c.y + Math.sin(ang) * len);
+            ctx.strokeStyle = sig.inkColor;
+            ctx.lineWidth = 4.8 * fade;
+            ctx.stroke();
+            ctx.strokeStyle = col;
+            ctx.lineWidth = 2.4 * fade;
+            ctx.stroke();
+          }
+
+          ctx.beginPath();
+          ctx.arc(c.x, c.y, 4, 0, Math.PI * 2);
+          ctx.fillStyle = sig.coreColor;
+          ctx.fill();
+          ctx.strokeStyle = sig.inkColor;
+          ctx.lineWidth = 1.8;
+          ctx.stroke();
+        }
+        break;
+      }
+
+      case 'pinata-burst': {
+        for (let i = 0; i < sig.slotRects.length; i++) {
+          const r = sig.slotRects[i];
+          const c = rectCenter(r);
+          const u = rectUnit(r) * sig.intensity;
+
+          // Festive 12-point zigzag starburst flash
+          const starR = u * (0.28 + pop * 0.45);
+          traceStarburst(ctx, c.x, c.y, 12, starR, starR * 0.52, t * 0.8 + i);
+          if (t < 0.45) {
+            ctx.fillStyle = sig.primaryColor;
+            ctx.fill();
+          }
+          ctx.strokeStyle = sig.inkColor;
+          ctx.lineWidth = 2.4;
+          ctx.stroke();
+
+          // 6 radiating colorful crepe-paper streamer ribbons
+          for (let k = 0; k < 6; k++) {
+            const ang = (k / 6) * Math.PI * 2 + 0.3;
+            const len = u * (0.3 + easeOutCubic(t) * 0.78);
+            const pts: Point[] = [];
+            for (let s = 0; s <= 5; s++) {
+              const frac = s / 5;
+              const d = len * frac;
+              const perp = Math.sin(frac * Math.PI * 3 + t * 10 + k) * 6;
+              pts.push({
+                x: c.x + Math.cos(ang) * d - Math.sin(ang) * perp,
+                y: c.y + Math.sin(ang) * d + Math.cos(ang) * perp,
+              });
+            }
+            tracePolygon(ctx, pts, false);
+            ctx.strokeStyle = sig.inkColor;
+            ctx.lineWidth = 5.4 * fade;
+            ctx.stroke();
+            ctx.strokeStyle = RAINBOW_PALETTE[k % RAINBOW_PALETTE.length];
+            ctx.lineWidth = 2.8 * fade;
+            ctx.stroke();
+          }
+        }
+        break;
+      }
+
+      case 'spotlight-lock': {
+        for (const r of sig.slotRects) {
+          const c = rectCenter(r);
+          const pad = (1 - easeOutBack(Math.min(1, t / 0.34))) * 16 + 4;
+          const topY = sig.boardRect ? sig.boardRect.y - 24 : c.y - 120;
+
+          // Sweeping translucent golden spotlight cone
+          ctx.beginPath();
+          ctx.moveTo(c.x - 10, topY);
+          ctx.lineTo(c.x + 10, topY);
+          ctx.lineTo(r.x + r.w + 8, r.y + r.h);
+          ctx.lineTo(r.x - 8, r.y + r.h);
+          ctx.closePath();
+          ctx.save();
+          ctx.globalAlpha = clamp(fade * 0.24, 0, 1);
+          ctx.fillStyle = sig.primaryColor;
+          ctx.fill();
+          ctx.restore();
+
+          // 4 snapping inked sniper reticle corner brackets
+          const left = r.x - pad;
+          const right = r.x + r.w + pad;
+          const top = r.y - pad;
+          const bottom = r.y + r.h + pad;
+          const corner = Math.min(r.w, r.h) * 0.26;
+          const brackets: Point[][] = [
+            [
+              { x: left, y: top + corner },
+              { x: left, y: top },
+              { x: left + corner, y: top },
+            ],
+            [
+              { x: right - corner, y: top },
+              { x: right, y: top },
+              { x: right, y: top + corner },
+            ],
+            [
+              { x: right, y: bottom - corner },
+              { x: right, y: bottom },
+              { x: right - corner, y: bottom },
+            ],
+            [
+              { x: left + corner, y: bottom },
+              { x: left, y: bottom },
+              { x: left, y: bottom - corner },
+            ],
+          ];
+          for (const br of brackets) {
+            tracePolygon(ctx, br, false);
+            ctx.strokeStyle = sig.inkColor;
+            ctx.lineWidth = 6 * fade;
+            ctx.stroke();
+            ctx.strokeStyle = sig.primaryColor;
+            ctx.lineWidth = 3 * fade;
+            ctx.stroke();
+          }
+
+          // Center crosshair lock dot
+          ctx.beginPath();
+          ctx.arc(c.x, c.y, 4.5, 0, Math.PI * 2);
+          ctx.fillStyle = sig.coreColor;
+          ctx.fill();
+          ctx.strokeStyle = sig.inkColor;
+          ctx.lineWidth = 1.8;
+          ctx.stroke();
+        }
+        break;
+      }
+
+      case 'abyss-vortex': {
+        for (const r of sig.slotRects) {
+          const c = rectCenter(r);
+          const u = rectUnit(r) * sig.intensity;
+          const maxR = u * (0.48 + pop * 0.24);
+
+          // 3-arm dark-ink/crimson spiral vortex ribbons
+          for (let arm = 0; arm < 3; arm++) {
+            const base = (arm * Math.PI * 2) / 3 + t * 5.2;
+            const pts: Point[] = [];
+            for (let s = 0; s <= 12; s++) {
+              const frac = s / 12;
+              const rad = maxR * (1 - frac * 0.78);
+              const ang = base + frac * Math.PI * 1.45;
+              pts.push({ x: c.x + Math.cos(ang) * rad, y: c.y + Math.sin(ang) * rad });
+            }
+            tracePolygon(ctx, pts, false);
+            ctx.strokeStyle = sig.inkColor;
+            ctx.lineWidth = 6.2 * fade;
+            ctx.stroke();
+            ctx.strokeStyle = arm % 2 === 0 ? sig.primaryColor : sig.secondaryColor;
+            ctx.lineWidth = 2.8 * fade;
+            ctx.stroke();
+          }
+
+          // Rotating arcane hex sigil
+          const hexR = maxR * 0.62;
+          ctx.beginPath();
+          for (let k = 0; k < 6; k++) {
+            const ang = (k * Math.PI) / 3 - t * 2.4;
+            const px = c.x + Math.cos(ang) * hexR;
+            const py = c.y + Math.sin(ang) * hexR;
+            if (k === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          }
+          ctx.closePath();
+          ctx.strokeStyle = sig.inkColor;
+          ctx.lineWidth = 4 * fade;
+          ctx.stroke();
+          ctx.strokeStyle = sig.coreColor;
+          ctx.lineWidth = 1.6 * fade;
+          ctx.stroke();
+        }
+        break;
+      }
+
+      case 'sacred-halo': {
+        for (const r of sig.slotRects) {
+          const c = rectCenter(r);
+          const u = rectUnit(r) * sig.intensity;
+          const topY = sig.boardRect ? sig.boardRect.y - 20 : c.y - 120;
+
+          // Soft golden-emerald vertical column of light
+          const beamHalfW = r.w * 0.36 * (0.7 + 0.3 * pop);
+          ctx.save();
+          ctx.globalAlpha = clamp(fade * 0.28, 0, 1);
+          ctx.fillStyle = sig.primaryColor;
+          ctx.fillRect(c.x - beamHalfW, topY, beamHalfW * 2, r.y + r.h - topY);
+          ctx.restore();
+
+          // Crisp vertical beam borders
+          for (const side of [-1, 1]) {
+            ctx.beginPath();
+            ctx.moveTo(c.x + side * beamHalfW, topY);
+            ctx.lineTo(c.x + side * beamHalfW, r.y + r.h);
+            ctx.strokeStyle = sig.inkColor;
+            ctx.lineWidth = 2.6 * fade;
+            ctx.stroke();
+            ctx.strokeStyle = sig.coreColor;
+            ctx.lineWidth = 1.2 * fade;
+            ctx.stroke();
+          }
+
+          // Double angelic elliptical ring halo
+          const haloY = r.y + r.h * 0.14 - t * 10;
+          for (const [rx, ry, col] of [
+            [u * 0.56, u * 0.2, sig.primaryColor],
+            [u * 0.38, u * 0.13, sig.coreColor],
+          ] as const) {
+            ctx.beginPath();
+            ctx.ellipse(c.x, haloY, rx, ry, 0, 0, Math.PI * 2);
+            ctx.strokeStyle = sig.inkColor;
+            ctx.lineWidth = 4.6 * fade;
+            ctx.stroke();
+            ctx.strokeStyle = col;
+            ctx.lineWidth = 2.2 * fade;
+            ctx.stroke();
+          }
+        }
+        break;
+      }
+
+      case 'vine-lash': {
+        for (let i = 0; i < sig.slotRects.length; i++) {
+          const r = sig.slotRects[i];
+          const c = rectCenter(r);
+          const span = Math.hypot(r.w, r.h) * (0.65 + pop * 0.32);
+          const ang = sig.slashAngleRad + (i % 2 === 0 ? 0.25 : -0.25);
+          const cos = Math.cos(ang);
+          const sin = Math.sin(ang);
+          const nx = -sin;
+          const ny = cos;
+
+          const pts: Point[] = [];
+          const steps = 12;
+          const reach = easeOutExpo(Math.min(1, t / 0.32));
+          for (let s = 0; s <= steps; s++) {
+            const frac = (s / steps) * reach;
+            const along = lerp(-span * 0.55, span * 0.55, frac);
+            const curl = Math.sin(frac * Math.PI * 2.5) * 14;
+            pts.push({
+              x: c.x + cos * along + nx * curl,
+              y: c.y + sin * along + ny * curl,
+            });
+          }
+
+          tracePolygon(ctx, pts, false);
+          ctx.strokeStyle = sig.inkColor;
+          ctx.lineWidth = 7.4 * fade;
+          ctx.stroke();
+          ctx.strokeStyle = sig.primaryColor;
+          ctx.lineWidth = 4.2 * fade;
+          ctx.stroke();
+
+          // Alternating botanical thorns along the vine
+          for (let s = 2; s < pts.length - 1; s += 2) {
+            const p = pts[s];
+            const dir = s % 4 === 0 ? 1 : -1;
+            const tipX = p.x + nx * dir * 10;
+            const tipY = p.y + ny * dir * 10;
+            ctx.beginPath();
+            ctx.moveTo(p.x - cos * 3, p.y - sin * 3);
+            ctx.lineTo(tipX, tipY);
+            ctx.lineTo(p.x + cos * 3, p.y + sin * 3);
+            ctx.closePath();
+            ctx.fillStyle = sig.secondaryColor;
+            ctx.fill();
+            ctx.strokeStyle = sig.inkColor;
+            ctx.lineWidth = 1.6;
+            ctx.stroke();
+          }
+        }
+        break;
+      }
+    }
+
+    ctx.restore();
+  }
+
+  // ─── Layer 5: 24 Bespoke Sakurai Ink-Outlined Vector Particles ────────────
+
+  private drawParticle(ctx: CanvasRenderingContext2D, p: LiveParticle): void {
+    const t = clamp(p.ageMs / p.ttlMs, 0, 1);
+    if (t >= 1) return;
+
+    // Pop in fast on frame 0..0.1, stay solid through 0.65, cleanly scale/fade out
+    const enter = t < 0.1 ? 0.55 + (t / 0.1) * 0.55 : 1;
+    const exit = t < 0.68 ? 1 : 1 - (t - 0.68) / 0.32;
+    const alpha = clamp(exit, 0, 1);
+    if (alpha <= 0.01) return;
+
+    const r = p.size * enter * (0.45 + 0.55 * exit);
+    const inkW = clamp(r * 0.22, 1.3, 2.4);
+
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.translate(p.x, p.y);
+    ctx.lineWidth = inkW;
+    ctx.strokeStyle = p.inkColor;
+
+    switch (p.shape) {
+      case 'shard': {
+        ctx.rotate(p.rotation);
+        ctx.beginPath();
+        ctx.moveTo(-r * 0.9, -r * 0.25);
+        ctx.lineTo(0, -r * 1.15);
+        ctx.lineTo(r * 0.95, -r * 0.1);
+        ctx.lineTo(r * 0.45, r * 0.95);
+        ctx.lineTo(-r * 0.65, r * 0.6);
+        ctx.closePath();
+        ctx.fillStyle = p.color;
+        ctx.fill();
+        ctx.stroke();
+
+        // Crisp bevel specular facet
+        ctx.beginPath();
+        ctx.moveTo(0, -r * 0.85);
+        ctx.lineTo(r * 0.55, -r * 0.1);
+        ctx.lineTo(-r * 0.15, r * 0.2);
+        ctx.closePath();
+        ctx.fillStyle = p.coreColor;
+        ctx.fill();
+        break;
+      }
+
+      case 'spark': {
+        const speed = Math.hypot(p.vx, p.vy);
+        const angle = speed > 8 ? Math.atan2(p.vy, p.vx) : p.rotation;
+        const stretch = 1 + Math.min(1.75, speed / 340);
+        ctx.rotate(angle);
+        ctx.beginPath();
+        ctx.moveTo(r * 1.4 * stretch, 0);
+        ctx.lineTo(0, r * 0.46);
+        ctx.lineTo(-r * 1.25 * stretch, 0);
+        ctx.lineTo(0, -r * 0.46);
+        ctx.closePath();
+        ctx.fillStyle = p.color;
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(r * 0.85 * stretch, 0);
+        ctx.lineTo(0, r * 0.2);
+        ctx.lineTo(-r * 0.6 * stretch, 0);
+        ctx.lineTo(0, -r * 0.2);
+        ctx.closePath();
+        ctx.fillStyle = p.coreColor;
+        ctx.fill();
+        break;
+      }
+
+      case 'ember': {
+        const angle = Math.atan2(p.vy, p.vx) + Math.PI * 0.5;
+        ctx.rotate(angle);
+        ctx.beginPath();
+        ctx.moveTo(0, -r * 1.25);
+        ctx.bezierCurveTo(r * 0.9, -r * 0.25, r * 0.85, r * 0.85, 0, r * 0.95);
+        ctx.bezierCurveTo(-r * 0.85, r * 0.85, -r * 0.9, -r * 0.25, 0, -r * 1.25);
+        ctx.closePath();
+        ctx.fillStyle = p.color;
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.arc(0, r * 0.22, r * 0.36, 0, Math.PI * 2);
+        ctx.fillStyle = p.coreColor;
+        ctx.fill();
+        break;
+      }
+
+      case 'smoke': {
+        const grow = 0.78 + t * 0.65;
+        const sr = r * grow;
+        ctx.rotate(p.rotation * 0.35);
+        // Unified outer-only comic ink silhouette (zero internal seam lines)
+        const lobes: readonly [number, number, number][] = [
+          [-sr * 0.42, sr * 0.14, sr * 0.58],
+          [sr * 0.42, sr * 0.16, sr * 0.52],
+          [0, -sr * 0.26, sr * 0.68],
+        ];
+        ctx.fillStyle = p.inkColor;
+        for (const [lx, ly, lr] of lobes) {
+          ctx.beginPath();
+          ctx.arc(lx, ly, lr + inkW * 0.95, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.fillStyle = p.color;
+        for (const [lx, ly, lr] of lobes) {
+          ctx.beginPath();
+          ctx.arc(lx, ly, lr, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Crisp comic top puff highlight
+        ctx.beginPath();
+        ctx.arc(-sr * 0.15, -sr * 0.36, sr * 0.28, Math.PI * 1.05, Math.PI * 1.85);
+        ctx.strokeStyle = p.coreColor;
+        ctx.lineWidth = Math.max(1.2, inkW * 0.8);
+        ctx.stroke();
+        break;
+      }
+
+      case 'coin': {
+        const tilt = Math.cos(p.phase);
+        const rx = Math.max(0.2, Math.abs(tilt)) * r;
+        ctx.rotate(p.rotation * 0.25);
+
+        // Rim extrusion thickness when tilted
+        ctx.beginPath();
+        ctx.ellipse(tilt >= 0 ? 1.5 : -1.5, 0, rx, r, 0, 0, Math.PI * 2);
+        ctx.fillStyle = p.secondaryColor;
+        ctx.fill();
+        ctx.stroke();
+
+        // Coin face
+        ctx.beginPath();
+        ctx.ellipse(0, 0, rx, r, 0, 0, Math.PI * 2);
+        ctx.fillStyle = p.color;
+        ctx.fill();
+        ctx.stroke();
+
+        // Inner stamped emblem + glossy sheen
+        if (rx > r * 0.35) {
+          ctx.beginPath();
+          ctx.ellipse(0, 0, rx * 0.45, r * 0.52, 0, 0, Math.PI * 2);
+          ctx.strokeStyle = p.coreColor;
+          ctx.lineWidth = Math.max(1.1, inkW * 0.7);
+          ctx.stroke();
+        }
+        break;
+      }
+
+      case 'confetti': {
+        const flutter = Math.max(0.22, Math.abs(Math.cos(p.phase)));
+        ctx.rotate(p.rotation);
+        ctx.scale(1, flutter);
+        ctx.beginPath();
+        ctx.moveTo(-r * 1.05, -r * 0.58);
+        ctx.lineTo(r * 1.05, -r * 0.42);
+        ctx.lineTo(r * 0.88, r * 0.58);
+        ctx.lineTo(-r * 1.15, r * 0.42);
+        ctx.closePath();
+        ctx.fillStyle = p.color;
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(-r * 0.7, -r * 0.12);
+        ctx.lineTo(r * 0.65, -r * 0.05);
+        ctx.strokeStyle = p.coreColor;
+        ctx.lineWidth = Math.max(1, inkW * 0.65);
+        ctx.stroke();
+        break;
+      }
+
+      case 'snowflake': {
+        ctx.rotate(p.rotation);
+        for (let k = 0; k < 6; k++) {
+          const ang = (k * Math.PI) / 3;
+          const ex = Math.cos(ang) * r * 1.15;
+          const ey = Math.sin(ang) * r * 1.15;
+          // Dark ink backing first
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.lineTo(ex, ey);
+          ctx.strokeStyle = p.inkColor;
+          ctx.lineWidth = inkW + 2.2;
+          ctx.stroke();
+
+          ctx.strokeStyle = p.color;
+          ctx.lineWidth = inkW + 0.4;
+          ctx.stroke();
+
+          // Tiny crystal branches
+          const mx = ex * 0.6;
+          const my = ey * 0.6;
+          const b = r * 0.38;
+          for (const d of [-0.7, 0.7]) {
+            ctx.beginPath();
+            ctx.moveTo(mx, my);
+            ctx.lineTo(mx + Math.cos(ang + d) * b, my + Math.sin(ang + d) * b);
+            ctx.strokeStyle = p.inkColor;
+            ctx.lineWidth = inkW + 1.2;
+            ctx.stroke();
+            ctx.strokeStyle = p.coreColor;
+            ctx.lineWidth = Math.max(1, inkW * 0.65);
+            ctx.stroke();
+          }
+        }
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 0.28, 0, Math.PI * 2);
+        ctx.fillStyle = p.coreColor;
+        ctx.fill();
+        ctx.strokeStyle = p.inkColor;
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+        break;
+      }
+
+      case 'lightning-seg': {
+        ctx.rotate(p.rotation);
+        ctx.beginPath();
+        ctx.moveTo(-r * 1.2, -r * 0.55);
+        ctx.lineTo(-r * 0.2, -r * 0.1);
+        ctx.lineTo(-r * 0.45, r * 0.25);
+        ctx.lineTo(r * 0.45, -r * 0.18);
+        ctx.lineTo(r * 0.2, r * 0.2);
+        ctx.lineTo(r * 1.2, r * 0.6);
+        ctx.strokeStyle = p.inkColor;
+        ctx.lineWidth = inkW + 3.4;
+        ctx.stroke();
+        ctx.strokeStyle = p.color;
+        ctx.lineWidth = inkW + 1.2;
+        ctx.stroke();
+        ctx.strokeStyle = p.coreColor;
+        ctx.lineWidth = Math.max(1, inkW * 0.6);
+        ctx.stroke();
+        break;
+      }
+
+      case 'heart': {
+        ctx.rotate(p.rotation * 0.22);
+        ctx.beginPath();
+        ctx.moveTo(0, r * 0.92);
+        ctx.bezierCurveTo(-r * 1.35, r * 0.1, -r * 1.15, -r * 1.05, 0, -r * 0.35);
+        ctx.bezierCurveTo(r * 1.15, -r * 1.05, r * 1.35, r * 0.1, 0, r * 0.92);
+        ctx.closePath();
+        ctx.fillStyle = p.color;
+        ctx.fill();
+        ctx.stroke();
+
+        // Glossy specular highlight bean
+        ctx.beginPath();
+        ctx.ellipse(-r * 0.38, -r * 0.28, r * 0.22, r * 0.13, -0.55, 0, Math.PI * 2);
+        ctx.fillStyle = p.coreColor;
+        ctx.fill();
+        break;
+      }
+
+      case 'clover': {
+        ctx.rotate(p.rotation);
+        for (let k = 0; k < 4; k++) {
+          ctx.save();
+          ctx.rotate((k * Math.PI) / 2);
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.bezierCurveTo(-r * 0.62, -r * 0.48, -r * 0.45, -r * 1.12, 0, -r * 0.85);
+          ctx.bezierCurveTo(r * 0.45, -r * 1.12, r * 0.62, -r * 0.48, 0, 0);
+          ctx.closePath();
+          ctx.fillStyle = p.color;
+          ctx.fill();
+          ctx.stroke();
+          ctx.restore();
+        }
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 0.22, 0, Math.PI * 2);
+        ctx.fillStyle = p.coreColor;
+        ctx.fill();
+        break;
+      }
+
+      case 'star4': {
+        ctx.rotate(p.rotation);
+        ctx.beginPath();
+        ctx.moveTo(0, -r * 1.25);
+        ctx.quadraticCurveTo(r * 0.18, -r * 0.18, r * 1.25, 0);
+        ctx.quadraticCurveTo(r * 0.18, r * 0.18, 0, r * 1.25);
+        ctx.quadraticCurveTo(-r * 0.18, r * 0.18, -r * 1.25, 0);
+        ctx.quadraticCurveTo(-r * 0.18, -r * 0.18, 0, -r * 1.25);
+        ctx.closePath();
+        ctx.fillStyle = p.color;
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 0.28, 0, Math.PI * 2);
+        ctx.fillStyle = p.coreColor;
+        ctx.fill();
+        break;
+      }
+
+      case 'prism-tri': {
+        ctx.rotate(p.rotation);
+        const h = r * 1.15;
+        ctx.beginPath();
+        ctx.moveTo(0, -h);
+        ctx.lineTo(h * 0.92, h * 0.72);
+        ctx.lineTo(-h * 0.92, h * 0.72);
+        ctx.closePath();
+        ctx.fillStyle = p.color;
+        ctx.fill();
+        ctx.stroke();
+
+        // Chromatic cyan & magenta inner refraction ribs
+        ctx.beginPath();
+        ctx.moveTo(0, -h * 0.68);
+        ctx.lineTo(-h * 0.52, h * 0.48);
+        ctx.strokeStyle = '#00E5FF';
+        ctx.lineWidth = Math.max(1.2, inkW * 0.8);
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(0, -h * 0.68);
+        ctx.lineTo(h * 0.52, h * 0.48);
+        ctx.strokeStyle = '#FF2D95';
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(0, -h * 0.45);
+        ctx.lineTo(h * 0.26, h * 0.32);
+        ctx.lineTo(-h * 0.26, h * 0.32);
+        ctx.closePath();
+        ctx.fillStyle = p.coreColor;
+        ctx.fill();
+        break;
+      }
+
+      case 'gear': {
+        ctx.rotate(p.rotation);
+        const teeth = 8;
+        const outerR = r * 1.12;
+        const innerR = r * 0.76;
+        ctx.beginPath();
+        for (let k = 0; k < teeth * 2; k++) {
+          const a0 = (k * Math.PI) / teeth;
+          const rad = k % 2 === 0 ? outerR : innerR;
+          const px = Math.cos(a0) * rad;
+          const py = Math.sin(a0) * rad;
+          if (k === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+        ctx.fillStyle = p.color;
+        ctx.fill();
+        ctx.stroke();
+
+        // Center axle hole
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 0.34, 0, Math.PI * 2);
+        ctx.fillStyle = p.coreColor;
+        ctx.fill();
+        ctx.stroke();
+        break;
+      }
+
+      case 'sand': {
+        ctx.rotate(p.rotation);
+        // Main shimmering faceted grain + 2 micro-specks
+        ctx.beginPath();
+        ctx.moveTo(0, -r * 0.88);
+        ctx.lineTo(r * 0.72, 0);
+        ctx.lineTo(0, r * 0.88);
+        ctx.lineTo(-r * 0.72, 0);
+        ctx.closePath();
+        ctx.fillStyle = p.color;
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = p.coreColor;
+        ctx.beginPath();
+        ctx.arc(r * 0.78, -r * 0.52, r * 0.24, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.arc(-r * 0.72, r * 0.58, r * 0.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        break;
+      }
+
+      case 'thorn': {
+        ctx.rotate(p.rotation);
+        ctx.beginPath();
+        ctx.moveTo(-r * 0.8, r * 0.85);
+        ctx.quadraticCurveTo(-r * 0.45, -r * 0.65, r * 1.1, -r * 0.9);
+        ctx.quadraticCurveTo(r * 0.15, -r * 0.05, r * 0.55, r * 0.85);
+        ctx.closePath();
+        ctx.fillStyle = p.color;
+        ctx.fill();
+        ctx.stroke();
+
+        // Highlight ridge along outer curve
+        ctx.beginPath();
+        ctx.moveTo(-r * 0.32, r * 0.42);
+        ctx.quadraticCurveTo(-r * 0.1, -r * 0.25, r * 0.68, -r * 0.62);
+        ctx.strokeStyle = p.coreColor;
+        ctx.lineWidth = Math.max(1, inkW * 0.65);
+        ctx.stroke();
+        break;
+      }
+
+      case 'tar-blob': {
+        const speed = Math.hypot(p.vx, p.vy);
+        const angle = speed > 10 ? Math.atan2(p.vy, p.vx) : p.rotation;
+        const stretch = 1 + Math.min(0.85, speed / 360);
+        ctx.rotate(angle);
+
+        ctx.beginPath();
+        ctx.ellipse(0, 0, r * 0.92 * stretch, r * 0.72, 0, 0, Math.PI * 2);
+        ctx.fillStyle = p.color;
+        ctx.fill();
+        ctx.stroke();
+
+        // Trailing viscous satellite bead
+        ctx.beginPath();
+        ctx.arc(-r * 1.25 * stretch, r * 0.12, r * 0.3, 0, Math.PI * 2);
+        ctx.fillStyle = p.color;
+        ctx.fill();
+        ctx.stroke();
+
+        // Cartoon glossy wet crescent
+        ctx.beginPath();
+        ctx.ellipse(r * 0.2, -r * 0.26, r * 0.34, r * 0.14, -0.35, 0, Math.PI * 2);
+        ctx.fillStyle = p.coreColor;
+        ctx.fill();
+        break;
+      }
+
+      case 'chain-link': {
+        ctx.rotate(p.rotation);
+        // Outer stadium link
+        ctx.beginPath();
+        ctx.ellipse(0, 0, r * 1.15, r * 0.65, 0, 0, Math.PI * 2);
+        ctx.strokeStyle = p.inkColor;
+        ctx.lineWidth = inkW + 3.6;
+        ctx.stroke();
+        ctx.strokeStyle = p.color;
+        ctx.lineWidth = inkW + 1.2;
+        ctx.stroke();
+
+        // Specular glint bar on top rim
+        ctx.beginPath();
+        ctx.moveTo(-r * 0.5, -r * 0.62);
+        ctx.lineTo(r * 0.45, -r * 0.62);
+        ctx.strokeStyle = p.coreColor;
+        ctx.lineWidth = Math.max(1.1, inkW * 0.65);
+        ctx.stroke();
+        break;
+      }
+
+      case 'eye-glint': {
+        ctx.rotate(p.rotation * 0.15);
+        // Elongated horizontal + vertical lens flare needles
+        ctx.beginPath();
+        ctx.moveTo(-r * 1.65, 0);
+        ctx.lineTo(0, -r * 0.24);
+        ctx.lineTo(r * 1.65, 0);
+        ctx.lineTo(0, r * 0.24);
+        ctx.closePath();
+        ctx.moveTo(0, -r * 1.2);
+        ctx.lineTo(r * 0.22, 0);
+        ctx.lineTo(0, r * 1.2);
+        ctx.lineTo(-r * 0.22, 0);
+        ctx.closePath();
+        ctx.fillStyle = p.color;
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 0.34, 0, Math.PI * 2);
+        ctx.fillStyle = p.coreColor;
+        ctx.fill();
+        break;
+      }
+
+      case 'note': {
+        ctx.rotate(p.rotation * 0.22);
+        // Tilted eighth-note oval head
+        ctx.beginPath();
+        ctx.ellipse(-r * 0.28, r * 0.56, r * 0.52, r * 0.38, -0.35, 0, Math.PI * 2);
+        ctx.fillStyle = p.color;
+        ctx.fill();
+        ctx.stroke();
+
+        // Upright stem + waving flag
+        ctx.beginPath();
+        ctx.moveTo(r * 0.18, r * 0.44);
+        ctx.lineTo(r * 0.18, -r * 1.05);
+        ctx.quadraticCurveTo(r * 0.95, -r * 0.85, r * 0.85, -r * 0.18);
+        ctx.strokeStyle = p.inkColor;
+        ctx.lineWidth = inkW + 2.2;
+        ctx.stroke();
+        ctx.strokeStyle = p.color;
+        ctx.lineWidth = inkW;
+        ctx.stroke();
+
+        // Specular dot on notehead
+        ctx.beginPath();
+        ctx.arc(-r * 0.42, r * 0.46, r * 0.14, 0, Math.PI * 2);
+        ctx.fillStyle = p.coreColor;
+        ctx.fill();
+        break;
+      }
+
+      case 'card-suit': {
+        ctx.rotate(p.rotation * 0.3);
+        if (p.variant % 2 === 0) {
+          // Concave playing-card diamond
+          ctx.beginPath();
+          ctx.moveTo(0, -r * 1.15);
+          ctx.quadraticCurveTo(r * 0.45, -r * 0.35, r * 0.92, 0);
+          ctx.quadraticCurveTo(r * 0.45, r * 0.35, 0, r * 1.15);
+          ctx.quadraticCurveTo(-r * 0.45, r * 0.35, -r * 0.92, 0);
+          ctx.quadraticCurveTo(-r * 0.45, -r * 0.35, 0, -r * 1.15);
+          ctx.closePath();
+          ctx.fillStyle = p.color;
+          ctx.fill();
+          ctx.stroke();
+        } else {
+          // Classic upright spade
+          ctx.beginPath();
+          ctx.moveTo(0, -r * 1.15);
+          ctx.bezierCurveTo(r * 1.15, -r * 0.15, r * 1.1, r * 0.85, r * 0.22, r * 0.55);
+          ctx.lineTo(r * 0.38, r * 1.08);
+          ctx.lineTo(-r * 0.38, r * 1.08);
+          ctx.lineTo(-r * 0.22, r * 0.55);
+          ctx.bezierCurveTo(-r * 1.1, r * 0.85, -r * 1.15, -r * 0.15, 0, -r * 1.15);
+          ctx.closePath();
+          ctx.fillStyle = p.color;
+          ctx.fill();
+          ctx.stroke();
+        }
+        ctx.beginPath();
+        ctx.arc(-r * 0.18, -r * 0.24, r * 0.18, 0, Math.PI * 2);
+        ctx.fillStyle = p.coreColor;
+        ctx.fill();
+        break;
+      }
+
+      case 'feather': {
+        ctx.rotate(p.rotation);
+        ctx.beginPath();
+        ctx.moveTo(-r * 1.15, r * 0.45);
+        ctx.quadraticCurveTo(-r * 0.15, -r * 0.88, r * 1.2, -r * 0.35);
+        ctx.quadraticCurveTo(r * 0.2, r * 0.65, -r * 1.15, r * 0.45);
+        ctx.closePath();
+        ctx.fillStyle = p.color;
+        ctx.fill();
+        ctx.stroke();
+
+        // Central quill rachis shaft
+        ctx.beginPath();
+        ctx.moveTo(-r * 1.3, r * 0.52);
+        ctx.quadraticCurveTo(0, -r * 0.1, r * 1.05, -r * 0.28);
+        ctx.strokeStyle = p.coreColor;
+        ctx.lineWidth = Math.max(1.2, inkW * 0.75);
+        ctx.stroke();
+        break;
+      }
+
+      case 'petal': {
+        ctx.rotate(p.rotation);
+        ctx.beginPath();
+        ctx.moveTo(0, r * 0.95);
+        ctx.bezierCurveTo(-r * 0.95, r * 0.35, -r * 0.78, -r * 0.82, 0, -r * 1.12);
+        ctx.bezierCurveTo(r * 0.78, -r * 0.82, r * 0.95, r * 0.35, 0, r * 0.95);
+        ctx.closePath();
+        ctx.fillStyle = p.color;
+        ctx.fill();
+        ctx.stroke();
+
+        // Botanical mid-vein highlight
+        ctx.beginPath();
+        ctx.moveTo(0, r * 0.65);
+        ctx.lineTo(0, -r * 0.65);
+        ctx.strokeStyle = p.coreColor;
+        ctx.lineWidth = Math.max(1, inkW * 0.65);
+        ctx.stroke();
+        break;
+      }
+
+      case 'bubble': {
+        ctx.beginPath();
+        ctx.arc(0, 0, r, 0, Math.PI * 2);
+        ctx.save();
+        ctx.globalAlpha = alpha * 0.42;
+        ctx.fillStyle = p.color;
+        ctx.fill();
+        ctx.restore();
+        ctx.strokeStyle = p.inkColor;
+        ctx.lineWidth = inkW + 0.4;
+        ctx.stroke();
+
+        // Inner colored rim tint
+        ctx.beginPath();
+        ctx.arc(0, 0, Math.max(1, r - inkW * 0.8), 0, Math.PI * 2);
+        ctx.strokeStyle = p.color;
+        ctx.lineWidth = Math.max(1, inkW * 0.7);
+        ctx.stroke();
+
+        // Glossy window highlight + lower bounce dot
+        ctx.beginPath();
+        ctx.ellipse(-r * 0.34, -r * 0.34, r * 0.26, r * 0.14, -0.7, 0, Math.PI * 2);
+        ctx.fillStyle = p.coreColor;
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(r * 0.35, r * 0.35, r * 0.11, 0, Math.PI * 2);
+        ctx.fill();
+        break;
+      }
+
+      case 'rune': {
+        ctx.rotate(p.rotation * 0.35);
+        // Arcane angular diamond seal
+        ctx.beginPath();
+        ctx.moveTo(0, -r * 1.15);
+        ctx.lineTo(r * 0.88, 0);
+        ctx.lineTo(0, r * 1.15);
+        ctx.lineTo(-r * 0.88, 0);
+        ctx.closePath();
+        ctx.fillStyle = p.color;
+        ctx.fill();
+        ctx.stroke();
+
+        // Glowing inner glyph stroke (3 deterministic variants)
+        ctx.beginPath();
+        if (p.variant % 3 === 0) {
+          ctx.moveTo(0, -r * 0.72);
+          ctx.lineTo(0, r * 0.72);
+          ctx.moveTo(-r * 0.42, -r * 0.22);
+          ctx.lineTo(r * 0.42, r * 0.22);
+        } else if (p.variant % 3 === 1) {
+          ctx.moveTo(-r * 0.38, -r * 0.35);
+          ctx.lineTo(r * 0.38, -r * 0.35);
+          ctx.lineTo(-r * 0.38, r * 0.35);
+          ctx.lineTo(r * 0.38, r * 0.35);
+        } else {
+          ctx.moveTo(0, -r * 0.7);
+          ctx.lineTo(r * 0.42, 0);
+          ctx.lineTo(0, r * 0.7);
+          ctx.moveTo(-r * 0.35, 0);
+          ctx.lineTo(r * 0.35, 0);
+        }
+        ctx.strokeStyle = p.coreColor;
+        ctx.lineWidth = Math.max(1.2, inkW * 0.85);
+        ctx.stroke();
+        break;
+      }
+    }
+
+    ctx.restore();
+  }
+}

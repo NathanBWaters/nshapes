@@ -4,6 +4,7 @@ export { EVENT_FX, FX_COLOR } from './catalog';
 export { fxClock } from './clock';
 export { EvolutionCutIn } from './EvolutionCutIn';
 export { FxStage } from './FxStage';
+export { DopamineMaxLayer } from './dopamineMax';
 export { GearBelt } from './GearBelt';
 export { default as KillCamOverlay, SLOWMO_HOLD_MS, SLOWMO_IMPACT_DELAY_MS, SLOWMO_REDUCED_TOTAL_MS, SLOWMO_RELEASE_MS, SLOWMO_SETTLE_PAD_MS, SLOWMO_TOTAL_MS } from './KillCamOverlay';
 export { default as MultiplierIgnition, buildIgnitionPlan, heatTierFor } from './MultiplierIgnition';

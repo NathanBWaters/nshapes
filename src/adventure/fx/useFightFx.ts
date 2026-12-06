@@ -9,6 +9,7 @@ import type { SynergyAttrId } from '../types';
 import type { Anchors } from './anchors';
 import { resolveCardExitMorph } from './cardMorphs';
 import { fxMs } from './clock';
+import { profileForBeat, type WeaponVfxProfile } from './dopamineMax';
 import { FX_BUDGET, scriptDamage } from './script';
 import type { Beat, Script, Segment } from './types';
 import { GHOST_BREAK_MS, type GhostBreak } from './visuals';
@@ -38,6 +39,8 @@ export interface LiveGhost {
   ms: number;
   /** Optional 15-node Synergy Graph exit morph glyph shown inside the existing break budget */
   morphSynergy?: SynergyAttrId | null;
+  /** Optional Dopamine Max visual identity driving bespoke physical card destruction */
+  dopamineProfile?: WeaponVfxProfile | null;
 }
 
 export interface FightFxOptions {
@@ -180,6 +183,7 @@ export const useFightFx = (options: FightFxOptions): FightFx => {
       const sourceWeaponId = b.source?.ref.startsWith('weapon:')
         ? b.source.ref.slice('weapon:'.length)
         : null;
+      const dopamineProfile = profileForBeat(b);
       b.ghosts.forEach((card, i) => {
         const how = ghostBreakOf(b);
         if (card) {
@@ -194,6 +198,7 @@ export const useFightFx = (options: FightFxOptions): FightFx => {
             order: i,
             ms: GHOST_BREAK_MS[how],
             morphSynergy: resolveCardExitMorph(b.event, card, sourceWeaponId),
+            dopamineProfile,
           });
         }
       });

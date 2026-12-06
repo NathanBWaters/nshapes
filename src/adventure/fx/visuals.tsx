@@ -29,6 +29,7 @@ import { ACCESSIBLE, EASE, MS, STAGGER, STAYS, exitMs, sampleArcPoint } from '@/
 import type { SynergyAttrId } from '../types';
 import { CardMorphGlyph, SYNERGY_CARD_MORPHS } from './cardMorphs';
 import { fxMs } from './clock';
+import { DopamineCardDestruction, type WeaponVfxProfile } from './dopamineMax';
 import { FX_BUDGET } from './script';
 import type { BigHitTier, HitTier, Point, Rect, SweepKind } from './types';
 
@@ -1427,7 +1428,11 @@ export const Ghost: React.FC<{
   holdMs?: number;
   /** Optional 15-node Synergy Graph Disney morph glyph shown right inside `totalDuration`. */
   morphSynergy?: SynergyAttrId | null;
-}> = ({ rect, card, broken, how, color, to, order = 0, ms, holdMs = 0, morphSynergy = null }) => {
+  /** Enable Dopamine Max bespoke physical card destruction (16 distinct weapon choreographies). */
+  dopamineMax?: boolean;
+  /** Resolved Dopamine Max profile for the firing weapon/event. */
+  dopamineProfile?: WeaponVfxProfile | null;
+}> = ({ rect, card, broken, how, color, to, order = 0, ms, holdMs = 0, morphSynergy = null, dopamineMax = false, dopamineProfile = null }) => {
   const reduced = useReducedMotion();
   const p = useSharedValue(0);
   const thrown = how === 'throw';
@@ -1562,6 +1567,30 @@ export const Ghost: React.FC<{
       ],
     };
   });
+
+  // Dopamine Max physical card destruction: bypass generic bomb morph for collateral card breaks
+  if (dopamineMax && !thrown && dopamineProfile) {
+    return (
+      <View
+        pointerEvents={broken ? 'none' : 'auto'}
+        style={[st.abs, { left: rect.x, top: rect.y, width: rect.w, height: rect.h }]}
+        testID="fx-ghost"
+      >
+        <DopamineCardDestruction
+          rect={{ x: 0, y: 0, w: rect.w, h: rect.h }}
+          card={card}
+          styleKind={dopamineProfile.destruction}
+          primaryColor={dopamineProfile.primaryColor}
+          secondaryColor={dopamineProfile.secondaryColor}
+          coreColor={dopamineProfile.coreColor}
+          inkColor={dopamineProfile.inkColor}
+          ms={totalDuration}
+          broken={broken}
+          reduced={Boolean(reduced)}
+        />
+      </View>
+    );
+  }
 
   return (
     // Only unbroken covering ghosts intercept taps; thrown cards and breaking ghosts never swallow taps on fresh dealt cards.
