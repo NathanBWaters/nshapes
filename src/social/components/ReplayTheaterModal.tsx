@@ -299,6 +299,13 @@ const ReplayTheaterModal: React.FC<ReplayTheaterModalProps> = ({
   const [savingPng, setSavingPng] = useState(false);
   const [sharingLink, setSharingLink] = useState(false);
 
+  // Dynamic chrome measurements so the 9:16 stage always fits above Act tabs + Save/Share bar
+  const [headerH, setHeaderH] = useState(60);
+  const [modeTabsH, setModeTabsH] = useState(64);
+  const [highlightsControlsH, setHighlightsControlsH] = useState(56);
+  const [statusNoteH, setStatusNoteH] = useState(28);
+  const [footerH, setFooterH] = useState(54);
+
   // Honest browser video/PNG capability state
   const [capability, setCapability] = useState<VideoCaptureCapability>(() => {
     const syncCapable = isOnDeviceVideoCaptureSupported();
@@ -858,9 +865,21 @@ const ReplayTheaterModal: React.FC<ReplayTheaterModalProps> = ({
       .filter((w): w is NonNullable<typeof w> => Boolean(w));
   }, [effectivePlan]);
 
-  // 9:16 stage scaling to fit phone viewports cleanly
-  const availW = Math.max(240, winW - Math.max(20, insets.left + insets.right) - 24);
-  const availH = Math.max(320, winH - insets.top - insets.bottom - 210);
+  // 9:16 stage scaling: reserve exact measured chrome height inside st.card (maxHeight: '94%')
+  // so Act tabs (Highlights | Graphs & Build | Replay) AND bottom Save Video / Share Link bar
+  // are ALWAYS 100% visible without clipping on 390x844, 375x667, and compact phones.
+  const showModeTabs = canShowFullTab && canShowHighlightsTab;
+  const cardMaxH = Math.floor((winH - insets.top - insets.bottom - 16) * 0.94) - 6;
+  const cardInnerW = Math.min(460, winW - Math.max(8, insets.left) - Math.max(8, insets.right)) - 6;
+  const reservedChromeH =
+    headerH +
+    (showModeTabs ? modeTabsH : 0) +
+    highlightsControlsH +
+    (statusNote ? statusNoteH : 0) +
+    footerH +
+    20; // stageViewport vertical margin (12) + border (4) + 4px breathing room
+  const availW = Math.max(200, cardInnerW - 16);
+  const availH = Math.max(160, cardMaxH - reservedChromeH);
   const previewScale = Math.min(1, availW / REEL_W, availH / REEL_H);
 
   const { rendered, closing, backdropStyle, panelStyle, contentStyle } = useModalMotion(
@@ -917,7 +936,13 @@ const ReplayTheaterModal: React.FC<ReplayTheaterModalProps> = ({
         <AnchorsProvider value={controller.anchors}>
           <Animated.View style={[st.card, panelStyle]}>
             {/* Unified Header Chrome */}
-            <View style={st.header}>
+            <View
+              style={st.header}
+              onLayout={e => {
+                const next = Math.ceil(e.nativeEvent.layout.height);
+                if (next > 0) setHeaderH(prev => (prev === next ? prev : next));
+              }}
+            >
               <Icon
                 name={mode === 'highlights' ? 'delapouite/sparkles' : 'delapouite/eye-target'}
                 size={18}
@@ -959,8 +984,15 @@ const ReplayTheaterModal: React.FC<ReplayTheaterModalProps> = ({
             </View>
 
             {/* Seamless Mode Switcher Tabs (Full Fight <-> Highlight Video 9:16) */}
-            {canShowFullTab && canShowHighlightsTab && (
-              <View style={st.modeTabBar} testID="replay-theater-mode-tabs">
+            {showModeTabs && (
+              <View
+                style={st.modeTabBar}
+                testID="replay-theater-mode-tabs"
+                onLayout={e => {
+                  const next = Math.ceil(e.nativeEvent.layout.height);
+                  if (next > 0) setModeTabsH(prev => (prev === next ? prev : next));
+                }}
+              >
                 <TouchableOpacity
                   testID="replay-theater-tab-full"
                   disabled={recording}
@@ -1363,144 +1395,129 @@ const ReplayTheaterModal: React.FC<ReplayTheaterModalProps> = ({
                     </View>
                   </View>
 
-                  {/* Live Recording Progress Bar */}
-                  {recording && (
-                    <View style={st.recordProgressWrap} testID="replay-theater-recording-progress">
-                      <View style={st.recordProgressTrack}>
-                        <View
-                          style={[
-                            st.recordProgressFill,
-                            { width: `${Math.max(6, Math.round(recordingProgress * 100))}%` },
-                          ]}
-                        />
+                  {/* Highlight Stage Controls Chrome (measured so 9:16 stage never pushes it off-screen) */}
+                  <View
+                    style={st.highlightsChrome}
+                    onLayout={e => {
+                      const next = Math.ceil(e.nativeEvent.layout.height);
+                      if (next > 0) setHighlightsControlsH(prev => (prev === next ? prev : next));
+                    }}
+                  >
+                    {/* Live Recording Progress Bar */}
+                    {recording && (
+                      <View style={st.recordProgressWrap} testID="replay-theater-recording-progress">
+                        <View style={st.recordProgressTrack}>
+                          <View
+                            style={[
+                              st.recordProgressFill,
+                              { width: `${Math.max(6, Math.round(recordingProgress * 100))}%` },
+                            ]}
+                          />
+                        </View>
                       </View>
-                    </View>
-                  )}
+                    )}
 
-                  {/* Highlight Act Switcher & Replay / Video Export Controls */}
-                  <View style={st.reelControlsRow}>
-                    {effectivePlan.clips.length > 0 && (
+                    {/* Highlight Act Switcher & Replay Controls (single crisp row on mobile) */}
+                    <View style={st.reelControlsRow}>
+                      {effectivePlan.clips.length > 0 && (
+                        <TouchableOpacity
+                          testID="highlight-reel-tab-highlights"
+                          disabled={recording}
+                          onPress={() => {
+                            if (recording) return;
+                            sfx('click');
+                            clearTimers();
+                            setAct('highlights');
+                            setClipIdx(0);
+                            setPlayNonce(n => n + 1);
+                          }}
+                          style={[
+                            st.ctrlPill,
+                            act === 'highlights' && st.ctrlPillActive,
+                            recording && st.disabledOpacity,
+                          ]}
+                          hitSlop={HIT_SLOP}
+                          activeOpacity={0.85}
+                        >
+                          <Icon
+                            name="lorc/bright-explosion"
+                            size={13}
+                            color={act === 'highlights' ? COLORS.canvasWhite : INK}
+                          />
+                          <Text style={[st.ctrlText, act === 'highlights' && st.ctrlTextActive]}>
+                            Highlights ({effectivePlan.clips.length})
+                          </Text>
+                        </TouchableOpacity>
+                      )}
+
                       <TouchableOpacity
-                        testID="highlight-reel-tab-highlights"
+                        testID="highlight-reel-tab-summary"
                         disabled={recording}
                         onPress={() => {
                           if (recording) return;
                           sfx('click');
                           clearTimers();
-                          setAct('highlights');
-                          setClipIdx(0);
+                          fxClock.slow = 1;
+                          setAct('summary');
                           setPlayNonce(n => n + 1);
                         }}
                         style={[
                           st.ctrlPill,
-                          act === 'highlights' && st.ctrlPillActive,
+                          act === 'summary' && st.ctrlPillActive,
                           recording && st.disabledOpacity,
                         ]}
                         hitSlop={HIT_SLOP}
                         activeOpacity={0.85}
                       >
                         <Icon
-                          name="lorc/bright-explosion"
+                          name="delapouite/chart"
                           size={13}
-                          color={act === 'highlights' ? COLORS.canvasWhite : INK}
+                          color={act === 'summary' ? COLORS.canvasWhite : INK}
                         />
-                        <Text style={[st.ctrlText, act === 'highlights' && st.ctrlTextActive]}>
-                          Highlights ({effectivePlan.clips.length})
+                        <Text style={[st.ctrlText, act === 'summary' && st.ctrlTextActive]}>
+                          Graphs &amp; Build
                         </Text>
                       </TouchableOpacity>
-                    )}
 
-                    <TouchableOpacity
-                      testID="highlight-reel-tab-summary"
-                      disabled={recording}
-                      onPress={() => {
-                        if (recording) return;
-                        sfx('click');
-                        clearTimers();
-                        fxClock.slow = 1;
-                        setAct('summary');
-                        setPlayNonce(n => n + 1);
-                      }}
-                      style={[
-                        st.ctrlPill,
-                        act === 'summary' && st.ctrlPillActive,
-                        recording && st.disabledOpacity,
-                      ]}
-                      hitSlop={HIT_SLOP}
-                      activeOpacity={0.85}
-                    >
-                      <Icon
-                        name="delapouite/chart"
-                        size={13}
-                        color={act === 'summary' ? COLORS.canvasWhite : INK}
-                      />
-                      <Text style={[st.ctrlText, act === 'summary' && st.ctrlTextActive]}>
-                        Graphs &amp; Build
-                      </Text>
-                    </TouchableOpacity>
-
-                    <TouchableOpacity
-                      testID="highlight-reel-replay"
-                      onPress={() => {
-                        sfx('click');
-                        beginReelPlayback(false);
-                      }}
-                      disabled={recording}
-                      style={[st.ctrlPill, recording && st.disabledOpacity]}
-                      hitSlop={HIT_SLOP}
-                      activeOpacity={0.85}
-                    >
-                      <Icon name="lorc/cycle" size={13} color={INK} />
-                      <Text style={st.ctrlText}>
-                        {capability.canRecordVideo ? 'Replay' : 'Play Highlights'}
-                      </Text>
-                    </TouchableOpacity>
-
-                    {capability.canRecordVideo && (
                       <TouchableOpacity
-                        testID="highlight-reel-save-video"
+                        testID="highlight-reel-replay"
                         onPress={() => {
-                          sfx('confirm');
-                          beginReelPlayback(true);
+                          sfx('click');
+                          beginReelPlayback(false);
                         }}
                         disabled={recording}
-                        style={[st.ctrlPill, st.ctrlPillGold, recording && st.disabledOpacity]}
+                        style={[st.ctrlPill, recording && st.disabledOpacity]}
                         hitSlop={HIT_SLOP}
                         activeOpacity={0.85}
                       >
-                        <Icon name="delapouite/sparkles" size={13} color={INK} />
-                        <Text style={st.ctrlText}>{recording ? 'Recording…' : 'Save Video'}</Text>
+                        <Icon name="lorc/cycle" size={13} color={INK} />
+                        <Text style={st.ctrlText}>
+                          {capability.canRecordVideo ? 'Replay' : 'Play Highlights'}
+                        </Text>
                       </TouchableOpacity>
-                    )}
+                    </View>
 
-                    {!capability.canRecordVideo && capability.canCaptureDomPng && (
-                      <TouchableOpacity
-                        testID="replay-theater-save-png"
-                        onPress={() => void handleSaveCardPng()}
-                        disabled={savingPng}
-                        style={[st.ctrlPill, st.ctrlPillGold, savingPng && st.disabledOpacity]}
-                        hitSlop={HIT_SLOP}
-                        activeOpacity={0.85}
-                      >
-                        <Icon name="delapouite/post-stamp" size={13} color={INK} />
-                        <Text style={st.ctrlText}>{savingPng ? 'Saving…' : 'Save Card PNG'}</Text>
-                      </TouchableOpacity>
+                    {/* Honest Capability Fallback Note when browser cannot record video directly */}
+                    {!capability.canRecordVideo && (
+                      <Text style={st.capabilityNote} testID="replay-theater-capability-note">
+                        Direct video save isn&apos;t available in this browser — share the interactive replay link
+                        {capability.canCaptureDomPng ? ' or save a Card PNG instead.' : ' instead.'}
+                      </Text>
                     )}
                   </View>
-
-                  {/* Honest Capability Fallback Note when browser cannot record video directly */}
-                  {!capability.canRecordVideo && (
-                    <Text style={st.capabilityNote} testID="replay-theater-capability-note">
-                      Direct video save isn&apos;t available in this browser — share the interactive replay link
-                      {capability.canCaptureDomPng ? ' or save a Card PNG instead.' : ' instead.'}
-                    </Text>
-                  )}
                 </View>
               ) : null}
 
               {/* Status Banner (Recording, PNG Capture, Share Link Feedback) */}
               {statusNote ? (
-                <Text style={st.statusNote} testID="highlight-reel-status">
+                <Text
+                  style={st.statusNote}
+                  testID="highlight-reel-status"
+                  onLayout={e => {
+                    const next = Math.ceil(e.nativeEvent.layout.height);
+                    if (next > 0) setStatusNoteH(prev => (prev === next ? prev : next));
+                  }}
+                >
                   {statusNote}
                 </Text>
               ) : null}
@@ -1509,8 +1526,47 @@ const ReplayTheaterModal: React.FC<ReplayTheaterModalProps> = ({
               <ScrollView
                 horizontal
                 showsHorizontalScrollIndicator={false}
-                contentContainerStyle={st.footerActions}
+                style={st.footerScroll}
+                contentContainerStyle={[
+                  st.footerActions,
+                  !replay && st.footerActionsCentered,
+                ]}
+                onLayout={e => {
+                  const next = Math.ceil(e.nativeEvent.layout.height);
+                  if (next > 0) setFooterH(prev => (prev === next ? prev : next));
+                }}
               >
+                {mode === 'highlights' && effectivePlan && capability.canRecordVideo && (
+                  <TouchableOpacity
+                    testID="highlight-reel-save-video"
+                    onPress={() => {
+                      sfx('confirm');
+                      beginReelPlayback(true);
+                    }}
+                    disabled={recording}
+                    style={[st.footerBtn, st.footerBtnGold, recording && st.disabledOpacity]}
+                    hitSlop={HIT_SLOP}
+                    activeOpacity={0.85}
+                  >
+                    <Icon name="delapouite/sparkles" size={14} color={INK} />
+                    <Text style={st.footerBtnText}>{recording ? 'Recording…' : 'Save Video'}</Text>
+                  </TouchableOpacity>
+                )}
+
+                {mode === 'highlights' && effectivePlan && !capability.canRecordVideo && capability.canCaptureDomPng && (
+                  <TouchableOpacity
+                    testID="replay-theater-save-png"
+                    onPress={() => void handleSaveCardPng()}
+                    disabled={savingPng}
+                    style={[st.footerBtn, st.footerBtnGold, savingPng && st.disabledOpacity]}
+                    hitSlop={HIT_SLOP}
+                    activeOpacity={0.85}
+                  >
+                    <Icon name="delapouite/post-stamp" size={14} color={INK} />
+                    <Text style={st.footerBtnText}>{savingPng ? 'Saving…' : 'Save Card PNG'}</Text>
+                  </TouchableOpacity>
+                )}
+
                 {mode === 'full' && replay && (onSaveVideo || canShowHighlightsTab) && (
                   <TouchableOpacity
                     testID="spectator-save-video"
@@ -1660,6 +1716,7 @@ const st = StyleSheet.create({
   header: {
     flexDirection: 'row',
     alignItems: 'center',
+    flexShrink: 0,
     gap: 8,
     paddingHorizontal: 12,
     paddingVertical: 10,
@@ -1697,6 +1754,7 @@ const st = StyleSheet.create({
   },
   modeTabBar: {
     flexDirection: 'row',
+    flexShrink: 0,
     gap: 6,
     paddingHorizontal: 10,
     paddingVertical: 7,
@@ -1859,11 +1917,17 @@ const st = StyleSheet.create({
   highlightsOuter: {
     alignItems: 'center',
     backgroundColor: COLORS.canvasWhite,
+    flexShrink: 1,
+    minHeight: 0,
+  },
+  highlightsChrome: {
+    alignSelf: 'stretch',
+    flexShrink: 0,
   },
   stageViewport: {
     alignItems: 'center',
     justifyContent: 'center',
-    marginVertical: 8,
+    marginVertical: 6,
     borderRadius: 14,
     overflow: 'hidden',
     borderWidth: 2,
@@ -2023,9 +2087,9 @@ const st = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     justifyContent: 'center',
-    gap: 6,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
+    gap: 5,
+    paddingHorizontal: 8,
+    paddingVertical: 7,
     backgroundColor: COLORS.paperBeige,
     borderTopWidth: 1.5,
     borderColor: INK,
@@ -2035,8 +2099,8 @@ const st = StyleSheet.create({
     alignItems: 'center',
     gap: 4,
     minHeight: 34,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
+    paddingHorizontal: 9,
+    paddingVertical: 5,
     borderRadius: 9,
     borderWidth: 1.5,
     borderColor: INK,
@@ -2044,9 +2108,6 @@ const st = StyleSheet.create({
   },
   ctrlPillActive: {
     backgroundColor: COLORS.logicTeal,
-  },
-  ctrlPillGold: {
-    backgroundColor: COLORS.actionYellow,
   },
   ctrlText: {
     fontSize: 11.5,
@@ -2068,6 +2129,7 @@ const st = StyleSheet.create({
   },
   statusNote: {
     alignSelf: 'stretch',
+    flexShrink: 0,
     paddingHorizontal: 12,
     paddingVertical: 5,
     fontSize: 11.5,
@@ -2078,14 +2140,22 @@ const st = StyleSheet.create({
     borderTopWidth: 1,
     borderColor: '#E5DDD0',
   },
+  footerScroll: {
+    flexGrow: 0,
+    flexShrink: 0,
+    backgroundColor: COLORS.canvasWhite,
+    borderTopWidth: 1.5,
+    borderColor: INK,
+  },
   footerActions: {
     flexDirection: 'row',
     gap: 8,
     paddingHorizontal: 10,
     paddingVertical: 8,
-    backgroundColor: COLORS.canvasWhite,
-    borderTopWidth: 1.5,
-    borderColor: INK,
+  },
+  footerActionsCentered: {
+    flexGrow: 1,
+    justifyContent: 'center',
   },
   footerBtn: {
     flexDirection: 'row',

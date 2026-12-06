@@ -965,6 +965,13 @@ const LeaderboardModal: React.FC<Props> = ({
                   const podiumStyle = podiumStyleForRank(entry.rank);
                   const weapons = entry.build?.weapons ?? [];
                   const skillCount = entry.build?.skillNodes?.length ?? 0;
+                  const secondaryStat =
+                    metric === 'fastest'
+                      ? `${entry.stats.dpm.toLocaleString('en-US')} DPM`
+                      : entry.stats.victory
+                        ? formatClearTime(entry.stats.clearMs)
+                        : `${entry.stats.biggestHit.toLocaleString('en-US')} hit`;
+                  const entrySubText = `${entry.fighter} · ${secondaryStat}`;
 
                   return (
                     <View
@@ -988,7 +995,7 @@ const LeaderboardModal: React.FC<Props> = ({
                         {/* Frozen Run Appearance Avatar (never leaks viewer cosmetics!) */}
                         <FighterAvatar
                           character={entry.fighter as CharacterName}
-                          size={40}
+                          size={38}
                           framed
                           animate={false}
                           closeup="face"
@@ -1018,9 +1025,11 @@ const LeaderboardModal: React.FC<Props> = ({
                                 accessibilityRole="button"
                                 accessibilityLabel="Edit your username"
                               >
-                                <Icon name="delapouite/scroll-quill" size={12} color={COLORS.tealSurface} noShadow />
+                                <Icon name="delapouite/scroll-quill" size={11} color={COLORS.tealSurface} noShadow />
                               </TouchableOpacity>
                             )}
+                          </View>
+                          <View style={st.entrySubRow}>
                             {clampedStars > 0 && (
                               <View style={st.starsRow} accessibilityLabel={`${clampedStars} stars`}>
                                 {Array.from({ length: clampedStars }).map((_, starIdx) => (
@@ -1034,11 +1043,10 @@ const LeaderboardModal: React.FC<Props> = ({
                                 ))}
                               </View>
                             )}
+                            <Text style={st.entrySub} numberOfLines={1}>
+                              {entrySubText}
+                            </Text>
                           </View>
-                          <Text style={st.entrySub} numberOfLines={1}>
-                            {entry.fighter} · {entry.stats.dpm.toLocaleString('en-US')} DPM · {entry.stats.biggestHit.toLocaleString('en-US')} hit
-                            {entry.stats.victory ? ` · ${formatClearTime(entry.stats.clearMs)}` : ''}
-                          </Text>
                         </View>
 
                         {/* Primary Metric Readout */}
@@ -1969,7 +1977,7 @@ const st = StyleSheet.create({
     borderWidth: 2,
     borderBottomWidth: 4,
     borderColor: INK,
-    padding: 10,
+    padding: 9,
     gap: 8,
   },
   entryCardFirst: {
@@ -1983,10 +1991,10 @@ const st = StyleSheet.create({
   entryTop: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 6,
   },
   rankBadge: {
-    minWidth: 34,
+    minWidth: 30,
     minHeight: 28,
     borderRadius: 8,
     borderWidth: 1.5,
@@ -1995,7 +2003,7 @@ const st = StyleSheet.create({
     backgroundColor: COLORS.paperBeige,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 5,
+    paddingHorizontal: 4,
     paddingVertical: 2,
     gap: 1,
   },
@@ -2018,47 +2026,58 @@ const st = StyleSheet.create({
   entryNameRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
+    gap: 4,
     minWidth: 0,
   },
   entryName: {
     fontFamily: BODY_FONT,
-    fontSize: 13.5,
+    fontSize: 13,
     fontWeight: '900',
     color: INK,
     flexShrink: 1,
   },
   youPill: {
-    paddingHorizontal: 6,
+    paddingHorizontal: 5,
     paddingVertical: 1.5,
     borderRadius: 999,
     backgroundColor: COLORS.tealSurface,
     borderWidth: 1.25,
     borderColor: INK,
+    flexShrink: 0,
   },
   youPillText: {
     fontFamily: BODY_FONT,
     fontSize: 11,
     fontWeight: '900',
     color: COLORS.canvasWhite,
-    letterSpacing: 0.4,
+    letterSpacing: 0.3,
   },
   inlineEditBtn: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
+    width: 22,
+    height: 22,
+    borderRadius: 11,
     borderWidth: 1.25,
     borderColor: COLORS.tealSurface,
     backgroundColor: COLORS.canvasWhite,
     alignItems: 'center',
     justifyContent: 'center',
+    flexShrink: 0,
+  },
+  entrySubRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    minWidth: 0,
   },
   starsRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 1,
+    flexShrink: 0,
   },
   entrySub: {
+    flex: 1,
+    minWidth: 0,
     fontFamily: BODY_FONT,
     fontSize: 11.5,
     fontWeight: '700',
@@ -2071,7 +2090,7 @@ const st = StyleSheet.create({
   },
   scoreVal: {
     fontFamily: MONO_FONT,
-    fontSize: 16,
+    fontSize: 15,
     fontWeight: '900',
     color: INK,
     fontVariant: ['tabular-nums'],

@@ -24,7 +24,7 @@ export interface OpenLeaderboardOptions {
 
 export interface LocalSocialOverlayRequest {
   scope: string;
-  view: SocialAudience;
+  view?: SocialAudience;
   metric: SocialMetric;
   lockScope: boolean;
 }
@@ -47,7 +47,7 @@ export function useLocalSocialFallback(options: {
   const openLeaderboard = useCallback(
     (
       scope?: string,
-      view: SocialAudience = 'friends',
+      view?: SocialAudience,
       metric: SocialMetric = 'dpm',
       openOptions?: OpenLeaderboardOptions,
     ) => {
