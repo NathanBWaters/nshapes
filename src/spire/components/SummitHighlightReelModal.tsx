@@ -358,7 +358,7 @@ const BentoStatChip: React.FC<BentoStatChipProps> = ({
       <Text style={st.bentoLabel} numberOfLines={1}>
         {label}
       </Text>
-      <Text style={st.bentoValue} numberOfLines={1}>
+      <Text style={st.bentoValue} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
         {value}
       </Text>
     </Animated.View>
@@ -1605,7 +1605,7 @@ export function SummitHighlightReelModal({
                             {/* Golden Crown Drop + Large Animated MVP Rig */}
                             <View style={st.mvpHeroStage}>
                               <Animated.View style={[st.mvpCrownBadge, crownDropStyle]}>
-                                <Icon name="lorc/crown" size={26} color={INK} />
+                                <Icon name="lorc/crown" size={20} color={INK} />
                               </Animated.View>
                               <AnticipationRigBounce
                                 beatKey={`${activeBeatKey}-revealed`}
@@ -1613,7 +1613,7 @@ export function SummitHighlightReelModal({
                               >
                                 <FighterAvatar
                                   character={mvpMember.fighter}
-                                  size={162}
+                                  size={140}
                                   closeup="full"
                                   loadoutOverride={mvpMember.wardrobe}
                                   emote={getEmoteById('victory_boogie')}
@@ -2027,7 +2027,7 @@ const st = StyleSheet.create({
     justifyContent: 'center',
   },
   backdropScrim: {
-    backgroundColor: 'rgba(8, 11, 20, 0.88)',
+    backgroundColor: 'rgba(8, 10, 18, 0.95)',
   },
   modalShell: {
     width: '100%',
@@ -2629,15 +2629,15 @@ const st = StyleSheet.create({
     position: 'relative',
   },
   mvpCrownBadge: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
     backgroundColor: COLORS.actionYellow,
     borderWidth: 2.5,
     borderColor: INK,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: -12,
+    marginBottom: 4,
     zIndex: 5,
   },
   mvpPlayerName: {

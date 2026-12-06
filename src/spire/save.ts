@@ -226,8 +226,17 @@ export const hydrateSpireRun = (rawParsed: unknown): SpireRun | null => {
   void _legacyRunArcana;
   const seenEvents = Array.isArray(parsed.seenEvents) ? parsed.seenEvents : [];
   const seenEnemies = Array.isArray(parsed.seenEnemies) ? parsed.seenEnemies : [];
+  const hydratedStats = parsed.stats
+    ? {
+        ...parsed.stats,
+        forgedRecipeIds: Array.isArray(parsed.stats.forgedRecipeIds)
+          ? parsed.stats.forgedRecipeIds
+          : [],
+      }
+    : parsed.stats;
   const run: SpireRun = {
     ...(parsedRest as SpireRun),
+    ...(hydratedStats ? { stats: hydratedStats } : {}),
     fighter: migrateCharacterName(parsed.fighter),
     skillNodes: migrateSkillNodeIdList(parsed.skillNodes),
     upgrades,

@@ -225,15 +225,16 @@ function buildPhotoShareMeta(recap: SummitRecapBundle): {
   const ascentTag = recap.ascent > 0 ? `Ascension ${recap.ascent}` : 'Starfall Summit';
   const title = `NShapes ${ascentTag} Group Photo`;
   const crewLine = recap.crew.map(m => `${m.playerName} (${m.title})`).join(' · ');
+  const cleanSeed = (recap.seed || 'summit').replace(/^#/, '');
   const text = [
     `${recap.headline} — NShapes ${ascentTag} (${squadTag}, Floor ${recap.floorsCleared}/${recap.totalFloors})`,
     mvp ? `MVP: ${mvp.playerName} · ${mvp.title} (${mvp.greatestHitValue})` : '',
     crewLine ? `Crew: ${crewLine}` : '',
-    `Seed #${recap.seed} · Total Damage ${formatBigNumber(recap.totalCrewDamage)}`,
+    `Seed #${cleanSeed} · Total Damage ${formatBigNumber(recap.totalCrewDamage)}`,
   ]
     .filter(Boolean)
     .join('\n');
-  const safeSeed = (recap.seed || 'summit').replace(/[^A-Za-z0-9_-]/g, '-');
+  const safeSeed = cleanSeed.replace(/[^A-Za-z0-9_-]/g, '-');
   return {
     title,
     text,
@@ -565,7 +566,13 @@ const CrewStageSlot: React.FC<CrewStageSlotProps> = React.memo(function CrewStag
       </View>
 
       {/* Crisp Nameplate + Sandbox-VR Badass Title + Signature Stat Micro-Tag */}
-      <View style={[st.memberPlate, { backgroundColor: plateBg, borderColor: plateBorder }]}>
+      <View
+        style={[
+          st.memberPlate,
+          compact && st.memberPlateCompact,
+          { backgroundColor: plateBg, borderColor: plateBorder },
+        ]}
+      >
         <View style={st.memberNameRow}>
           <View style={[st.memberColorDot, { backgroundColor: member.color }]} />
           <Text
@@ -752,13 +759,18 @@ export function SummitGroupPhotoModal({
   const isCompactPhone = winW < 420 || winH < 720;
   const stageWidth = useMemo(() => {
     if (isWideDesktop) {
-      const byHeight = Math.floor((Math.max(420, winH - 140)) * 0.8);
+      const byHeight = Math.floor(Math.max(420, winH - 140) * 0.8);
       return Math.max(280, Math.min(368, byHeight, Math.floor(winW * 0.42)));
     }
-    const maxByWidth = Math.max(248, Math.min(344, winW - 36));
-    const maxByHeight = Math.max(236, Math.floor((winH - 270) * 0.8));
-    return Math.min(maxByWidth, Math.max(248, maxByHeight));
-  }, [isWideDesktop, winW, winH]);
+    const maxByWidth = Math.max(204, Math.min(340, winW - 36));
+    if (photoReady) {
+      const readyH = Math.max(250, Math.min(420, winH - 190));
+      return Math.min(maxByWidth, Math.floor(readyH * 0.8));
+    }
+    // Pin full 4:5 stage above scrollable controls tray so tapping backdrops/poses NEVER scrolls the stage off-screen
+    const pinnedTargetH = Math.max(230, Math.min(336, Math.floor(winH * 0.42)));
+    return Math.min(maxByWidth, Math.max(196, Math.floor(pinnedTargetH * 0.8)));
+  }, [isWideDesktop, winW, winH, photoReady]);
   const stageHeight = Math.round(stageWidth * 1.25);
 
   const handleSelectMember = useCallback((memberId: string) => {
@@ -864,7 +876,7 @@ export function SummitGroupPhotoModal({
     if (!reduced) {
       cancelAnimation(flashOp);
       flashOp.value = withSequence(
-        withTiming(0.92, { duration: Math.round(MS.feedback * 0.25), easing: EASE.enter }),
+        withTiming(0.55, { duration: Math.round(MS.feedback * 0.25), easing: EASE.enter }),
         withTiming(0, { duration: MS.feedback, easing: EASE.exitSoft }),
       );
       cancelAnimation(stageRecoil);
@@ -1093,8 +1105,8 @@ export function SummitGroupPhotoModal({
         { member: crew[0], origIdx: 0, center: true },
         { member: crew[2], origIdx: 2, center: false },
       ];
-      const centerSize = Math.round(Math.min(112, Math.max(82, stageWidth * 0.31)));
-      const wingSize = Math.round(Math.min(96, Math.max(70, stageWidth * 0.255)));
+      const centerSize = Math.round(Math.min(106, Math.max(66, stageWidth * 0.3)));
+      const wingSize = Math.round(Math.min(88, Math.max(56, stageWidth * 0.245)));
       return (
         <View style={st.formationTrio}>
           {trioOrder.map(({ member, origIdx, center }) => {
@@ -1198,6 +1210,7 @@ export function SummitGroupPhotoModal({
       ? `ASCENT ${recap.ascent} · FL ${recap.floorsCleared}/${recap.totalFloors}`
       : `SUMMIT · FL ${recap.floorsCleared}/${recap.totalFloors}`;
 
+  const cleanSeed = (recap.seed || 'SUMMIT').replace(/^#/, '');
   const squadSummaryLabel = `${
     recap.isCoop ? `${crew.length}P SQUAD` : 'SOLO CLIMB'
   } · ${formatBigNumber(recap.totalCrewDamage)} DMG · ${recap.totalDurationLabel}`;
@@ -1302,23 +1315,21 @@ export function SummitGroupPhotoModal({
               >
                 {squadSummaryLabel}
               </Text>
-              <View style={st.footerMetaRow}>
-                <Text
-                  style={[st.seedStampText, { color: activeBackdrop.subtextColor }]}
-                  numberOfLines={1}
-                >
-                  SEED #{recap.seed} · {dateStamp}
-                </Text>
-                <Text
-                  style={[
-                    st.watermarkText,
-                    { color: isLightBackdrop ? '#92400E' : activeBackdrop.accentColor },
-                  ]}
-                  numberOfLines={1}
-                >
-                  NSHAPES • STARFALL SUMMIT
-                </Text>
-              </View>
+              <Text
+                style={[st.seedStampText, { color: activeBackdrop.subtextColor }]}
+                numberOfLines={1}
+              >
+                SEED #{cleanSeed} · {dateStamp}
+              </Text>
+              <Text
+                style={[
+                  st.watermarkText,
+                  { color: isLightBackdrop ? '#92400E' : activeBackdrop.accentColor },
+                ]}
+                numberOfLines={1}
+              >
+                NSHAPES • STARFALL SUMMIT
+              </Text>
             </View>
           </View>
         </View>
@@ -1623,10 +1634,10 @@ export function SummitGroupPhotoModal({
               </View>
               <View style={st.topHeaderTitles}>
                 <Text style={st.topTitle} numberOfLines={1}>
-                  SUMMIT PHOTO STUDIO
+                  PHOTO STUDIO
                 </Text>
                 <Text style={st.topSub} numberOfLines={1}>
-                  Tap any fighter to pose · 4:5 Viral Print
+                  Tap a hero to pose
                 </Text>
               </View>
             </View>
@@ -1646,7 +1657,7 @@ export function SummitGroupPhotoModal({
                 >
                   <Icon name="delapouite/theater" size={13} color="#FEF9E7" noShadow />
                   <Text style={st.reelPillText} numberOfLines={1}>
-                    Highlight Reel
+                    {winW < 420 ? 'Reel' : 'Highlight Reel'}
                   </Text>
                 </TouchableOpacity>
               )}
@@ -1668,18 +1679,32 @@ export function SummitGroupPhotoModal({
             </View>
           </View>
 
-          {/* Main Responsive Body (Scrollable so 375x667 never clips) */}
-          <ScrollView
-            style={st.bodyScroll}
-            contentContainerStyle={[
-              st.bodyContent,
-              isWideDesktop && st.bodyContentWide,
-            ]}
-            showsVerticalScrollIndicator={false}
-          >
-            {stageSection}
-            {controlsSection}
-          </ScrollView>
+          {/* Main Responsive Body: stage pinned above scrollable controls tray on portrait so stage NEVER scrolls away */}
+          {isWideDesktop ? (
+            <View style={st.bodyWideRow}>
+              {stageSection}
+              <ScrollView
+                style={st.controlsScrollWide}
+                contentContainerStyle={st.controlsScrollContent}
+                showsVerticalScrollIndicator={false}
+              >
+                {controlsSection}
+              </ScrollView>
+            </View>
+          ) : (
+            <View style={st.bodyPortraitCol}>
+              <View style={st.pinnedStageWrap}>{stageSection}</View>
+              {!photoReady && (
+                <ScrollView
+                  style={st.controlsScrollPortrait}
+                  contentContainerStyle={st.controlsScrollContent}
+                  showsVerticalScrollIndicator={false}
+                >
+                  {controlsSection}
+                </ScrollView>
+              )}
+            </View>
+          )}
 
           {/* Sticky Tactile Camera Shutter / Photo Ready Confirmation Bar */}
           <View style={st.footerActionBar} testID="summit-photo-action-bar">
@@ -1792,7 +1817,7 @@ export default SummitGroupPhotoModal;
 const st = StyleSheet.create({
   backdropScrim: {
     flex: 1,
-    backgroundColor: 'rgba(12, 10, 9, 0.82)',
+    backgroundColor: 'rgba(10, 9, 9, 0.94)',
     justifyContent: 'center',
     alignItems: 'center',
     padding: 10,
@@ -1892,20 +1917,43 @@ const st = StyleSheet.create({
   },
 
   // Body
-  bodyScroll: {
+  bodyPortraitCol: {
+    flexShrink: 1,
+    alignItems: 'center',
+    width: '100%',
+    minHeight: 0,
+  },
+  pinnedStageWrap: {
+    paddingTop: 8,
+    paddingBottom: 6,
+    paddingHorizontal: 10,
+    alignItems: 'center',
+    width: '100%',
+    flexShrink: 0,
+  },
+  controlsScrollPortrait: {
+    width: '100%',
     flexShrink: 1,
   },
-  bodyContent: {
-    padding: 12,
-    gap: 12,
-    alignItems: 'center',
-  },
-  bodyContentWide: {
+  bodyWideRow: {
     flexDirection: 'row',
     alignItems: 'flex-start',
     justifyContent: 'center',
     gap: 18,
     padding: 16,
+    flexShrink: 1,
+    minHeight: 0,
+  },
+  controlsScrollWide: {
+    flex: 1,
+    maxWidth: 420,
+    minWidth: 280,
+  },
+  controlsScrollContent: {
+    paddingHorizontal: 12,
+    paddingTop: 4,
+    paddingBottom: 10,
+    gap: 8,
   },
 
   // Studio Stage
@@ -1929,19 +1977,19 @@ const st = StyleSheet.create({
   },
   stageContent: {
     flex: 1,
-    paddingHorizontal: 14,
-    paddingTop: 14,
-    paddingBottom: 13,
+    paddingHorizontal: 10,
+    paddingTop: 10,
+    paddingBottom: 9,
     justifyContent: 'space-between',
   },
   stageContentPolaroid: {
-    paddingHorizontal: 20,
-    paddingTop: 22,
-    paddingBottom: 14,
+    paddingHorizontal: 15,
+    paddingTop: 15,
+    paddingBottom: 9,
   },
   flashOverlay: {
     ...StyleSheet.absoluteFillObject,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#FFFDF5',
     borderRadius: 14,
   },
 
@@ -2045,7 +2093,7 @@ const st = StyleSheet.create({
     alignItems: 'flex-end',
     justifyContent: 'center',
     width: '100%',
-    gap: 2,
+    gap: 4,
   },
   trioSlotWrap: {
     flex: 1,
@@ -2162,17 +2210,23 @@ const st = StyleSheet.create({
     alignItems: 'center',
     borderRadius: 8,
     borderWidth: 1,
-    paddingHorizontal: 6,
-    paddingVertical: 3,
+    paddingHorizontal: 5,
+    paddingVertical: 2.5,
     marginTop: 2,
-    maxWidth: 136,
+    maxWidth: 112,
     gap: 1,
+  },
+  memberPlateCompact: {
+    paddingHorizontal: 3,
+    paddingVertical: 2,
+    maxWidth: 78,
+    borderRadius: 7,
   },
   memberNameRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 4,
+    gap: 3,
     maxWidth: '100%',
   },
   memberColorDot: {
@@ -2182,93 +2236,86 @@ const st = StyleSheet.create({
     flexShrink: 0,
   },
   memberNameText: {
-    fontSize: 10.5,
+    fontSize: 10,
     fontWeight: '900',
     color: '#FFFFFF',
     flexShrink: 1,
   },
   memberNameTextCompact: {
-    fontSize: 9.5,
+    fontSize: 8.5,
   },
   memberTitleRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 3,
+    gap: 2.5,
     maxWidth: '100%',
   },
   memberTitleText: {
-    fontSize: 8.5,
+    fontSize: 8,
     fontWeight: '900',
-    letterSpacing: 0.4,
+    letterSpacing: 0.3,
     flexShrink: 1,
   },
   memberTitleTextCompact: {
-    fontSize: 7.5,
+    fontSize: 6.5,
+    letterSpacing: 0.15,
   },
   memberStatPill: {
     backgroundColor: 'rgba(255, 255, 255, 0.12)',
     borderRadius: 999,
-    paddingHorizontal: 6,
+    paddingHorizontal: 5,
     paddingVertical: 1,
     marginTop: 1,
   },
   memberStatText: {
     fontFamily: MONO_FONT,
-    fontSize: 8.5,
+    fontSize: 8,
     fontWeight: '800',
     color: '#E2E8F0',
     fontVariant: ['tabular-nums'],
   },
   memberStatTextCompact: {
-    fontSize: 7.5,
+    fontSize: 7,
   },
 
   // Stage Footer
   stageFooter: {
     width: '100%',
-    borderRadius: 9,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    gap: 2,
+    borderRadius: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    gap: 1,
     alignItems: 'center',
   },
   stageFooterDark: {
-    backgroundColor: 'rgba(9, 9, 11, 0.62)',
+    backgroundColor: 'rgba(9, 9, 11, 0.66)',
     borderWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.14)',
   },
   stageFooterPolaroid: {
     backgroundColor: 'transparent',
-    paddingTop: 10,
+    paddingTop: 6,
     paddingBottom: 2,
   },
   squadSummaryText: {
     fontFamily: MONO_FONT,
-    fontSize: 9.5,
+    fontSize: 8.5,
     fontWeight: '800',
-    letterSpacing: 0.4,
+    letterSpacing: 0.3,
     fontVariant: ['tabular-nums'],
-  },
-  footerMetaRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    width: '100%',
-    gap: 8,
   },
   seedStampText: {
     fontFamily: MONO_FONT,
-    fontSize: 8.5,
+    fontSize: 7.5,
     fontWeight: '700',
-    flexShrink: 1,
+    letterSpacing: 0.2,
   },
   watermarkText: {
     fontFamily: DISPLAY_FONT,
-    fontSize: 8.5,
+    fontSize: 7.5,
     fontWeight: '900',
     letterSpacing: 0.9,
-    flexShrink: 1,
   },
 
   // Controls Panel

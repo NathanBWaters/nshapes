@@ -188,13 +188,6 @@ const SpireEndScreen: React.FC<Props> = ({
     unlockedAscension <= MAX_ASCENSION
       ? unlockedAscension
       : null;
-  const victorySubtitle = run.isDaily
-    ? `${run.fighter} conquered today's Daily Climb${run.dailyDate ? ` (${run.dailyDate})` : ''}!`
-    : validUnlockedAscension !== null
-      ? `${run.fighter} shattered the Starfall Summit! Ascension ${validUnlockedAscension} is now unlocked.`
-      : run.ascension >= MAX_ASCENSION
-        ? `${run.fighter} conquered Starfall Apex (Ascension ${MAX_ASCENSION})!`
-        : `${run.fighter} shattered the Starfall Summit!`;
 
   // Staged Run Climax Arc (tight, punchy, zero empty hero box frames!):
   // Beat 1 (0ms): Hero card rises + crest stamps in immediately + ceremonial golden sunburst blooms
@@ -364,7 +357,16 @@ const SpireEndScreen: React.FC<Props> = ({
     [recap],
   );
   const crestCrew = useMemo(() => orderCrewForEndCrest(recap.crew.slice(0, 4)), [recap.crew]);
-  const animateEndAvatars = !motionReduced && !showSummitReel && !showGroupPhoto;
+  const modalOverlayOpen = showSummitReel || showGroupPhoto;
+  const animateEndAvatars = !motionReduced && !modalOverlayOpen;
+  const victorSubject = recap.isCoop ? `Your ${recap.crew.length}-hero crew` : run.fighter;
+  const victorySubtitle = run.isDaily
+    ? `${victorSubject} conquered today's Daily Climb${run.dailyDate ? ` (${run.dailyDate})` : ''}!`
+    : validUnlockedAscension !== null
+      ? `${victorSubject} shattered the Starfall Summit! Ascension ${validUnlockedAscension} is now unlocked.`
+      : run.ascension >= MAX_ASCENSION
+        ? `${victorSubject} conquered Starfall Apex (Ascension ${MAX_ASCENSION})!`
+        : `${victorSubject} shattered the Starfall Summit!`;
 
   const handleSaveVideo = () => {
     sfx('click');
@@ -455,7 +457,7 @@ const SpireEndScreen: React.FC<Props> = ({
       <BattleResultsHeroBand
         won={victory}
         sunburstStars={victory ? 3 : 0}
-        reduced={motionReduced}
+        reduced={motionReduced || modalOverlayOpen}
         bannerText={
           victory
             ? run.isDaily
@@ -768,7 +770,7 @@ const SpireEndScreen: React.FC<Props> = ({
                 accessibilityRole="button"
                 accessibilityLabel="Watch Summit Highlight Reel"
               >
-                <Icon name="delapouite/theater" size={16} color={INK} noShadow />
+                <Icon name="delapouite/theater" size={14} color={INK} noShadow />
                 <Text style={st.reelCtaText} numberOfLines={1}>
                   Highlight Reel
                 </Text>
@@ -786,7 +788,7 @@ const SpireEndScreen: React.FC<Props> = ({
                 accessibilityRole="button"
                 accessibilityLabel="Open Summit Crew Photo Studio"
               >
-                <Icon name="delapouite/sparkles" size={16} color={COLORS.canvasWhite} noShadow />
+                <Icon name="delapouite/sparkles" size={14} color={COLORS.canvasWhite} noShadow />
                 <Text style={st.photoCtaText} numberOfLines={1}>
                   Crew Photo
                 </Text>
@@ -1355,24 +1357,24 @@ const st = StyleSheet.create({
     marginTop: 2,
   },
   reelCtaBtn: {
-    flex: 1,
+    flex: 1.15,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
+    gap: 5,
     backgroundColor: COLORS.actionYellow,
     borderRadius: 11,
     borderWidth: 2,
     borderBottomWidth: 4,
     borderColor: INK,
     paddingVertical: 10,
-    paddingHorizontal: 10,
+    paddingHorizontal: 6,
   },
   reelCtaText: {
-    fontSize: 13,
+    fontSize: 12,
     fontWeight: '900',
     color: INK,
-    letterSpacing: 0.2,
+    letterSpacing: 0.1,
     flexShrink: 1,
   },
   photoCtaBtn: {
@@ -1380,20 +1382,20 @@ const st = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
+    gap: 5,
     backgroundColor: COLORS.logicTeal,
     borderRadius: 11,
     borderWidth: 2,
     borderBottomWidth: 4,
     borderColor: INK,
     paddingVertical: 10,
-    paddingHorizontal: 10,
+    paddingHorizontal: 6,
   },
   photoCtaText: {
-    fontSize: 13,
+    fontSize: 12,
     fontWeight: '900',
     color: COLORS.canvasWhite,
-    letterSpacing: 0.2,
+    letterSpacing: 0.1,
     flexShrink: 1,
   },
   ratingCard: { backgroundColor: '#1E293B', borderRadius: 14, padding: 14, gap: 6, alignItems: 'center' },

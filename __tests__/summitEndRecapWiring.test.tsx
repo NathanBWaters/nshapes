@@ -3,7 +3,7 @@ import { act, fireEvent, render } from '@testing-library/react-native';
 import { createSpireRun, selectSpireNode, startSpireEncounter } from '@/spire/engine/runState';
 import { spireEncounterToLevel, spireRunToVirtualSave } from '@/spire/engine/bridge';
 import { createRun } from '@/adventure/engine/run';
-import { loadSpireRun, resetSpireStorage } from '@/spire/save';
+import { hydrateSpireRun, loadSpireRun, resetSpireStorage } from '@/spire/save';
 import SpireEndScreen from '@/spire/components/SpireEndScreen';
 import SpireMode from '@/spire/components/SpireMode';
 import type { RunState } from '@/adventure/types';
@@ -431,6 +431,7 @@ describe('Starfall Summit End Screen Recap Wiring & SpireMode Highlight Accumula
     expect(screen.getByTestId('spire-end-crew-crest')).toBeTruthy();
     expect(screen.getByTestId('spire-end-crest')).toBeTruthy();
     expect(screen.getByTestId('spire-end-mvp-card')).toBeTruthy();
+    expect(screen.getByText(/Your 3-hero crew shattered the Starfall Summit!/i)).toBeTruthy();
     expect(screen.getByTestId('spire-end-award-p1')).toBeTruthy();
     expect(screen.getByTestId('spire-end-award-p2')).toBeTruthy();
     expect(screen.getByTestId('spire-end-award-p3')).toBeTruthy();
@@ -458,6 +459,9 @@ describe('Starfall Summit End Screen Recap Wiring & SpireMode Highlight Accumula
     fireEvent.press(screen.getByTestId('summit-reel-open-photo'));
     expect(screen.getByTestId('summit-group-photo-modal')).toBeTruthy();
     expect(screen.queryByTestId('summit-highlight-reel-modal')).toBeNull();
+    // Never renders double '##' on seed stamp
+    expect(screen.queryByText(/SEED ##/)).toBeNull();
+    expect(screen.getByText(/^SEED #4242 ·/)).toBeTruthy();
 
     // 4. Tap "Highlight Reel" pill inside Group Photo -> navigates back via onBackToReel
     fireEvent.press(screen.getByTestId('summit-photo-back-to-reel'));
@@ -650,5 +654,15 @@ describe('Starfall Summit End Screen Recap Wiring & SpireMode Highlight Accumula
     );
     expect(photoView.getByTestId('summit-group-photo-modal')).toBeTruthy();
     expect(photoView.queryByTestId('summit-highlight-reel-modal')).toBeNull();
+  });
+
+  it('defensively hydrates legacy saved SpireRuns missing stats.forgedRecipeIds without throwing', () => {
+    const legacy = createSpireRun('Orange Tabby', 0, 1337);
+    const { forgedRecipeIds: _dropped, ...legacyStatsWithoutRecipes } = legacy.stats;
+    void _dropped;
+    const hydrated = hydrateSpireRun({ ...legacy, stats: legacyStatsWithoutRecipes });
+    expect(hydrated).not.toBeNull();
+    expect(Array.isArray(hydrated?.stats.forgedRecipeIds)).toBe(true);
+    expect(hydrated?.stats.forgedRecipeIds).toEqual([]);
   });
 });

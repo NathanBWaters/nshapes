@@ -210,7 +210,7 @@ export default {
             parries: 14,
             perfectParries: 6,
             evolutionsForged: 4,
-            forgedEvolutionIds: ['blast-powder:cluster-charge'],
+            forgedRecipeIds: ['blast-powder:cluster-charge'],
             coinsSpent: 480,
             eventsResolved: 3,
           };

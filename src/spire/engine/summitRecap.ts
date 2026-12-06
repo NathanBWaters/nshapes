@@ -1000,7 +1000,7 @@ function buildKeyStatsForMember(m: MemberSignals, isCoop: boolean): { label: str
   const stats: { label: string; value: string; accent?: string }[] = [
     {
       label: isCoop ? 'DAMAGE' : 'TOTAL DMG',
-      value: isCoop ? `${formatBigNumber(m.totalDamage)} (${m.damageSharePct}%)` : formatBigNumber(m.totalDamage),
+      value: formatBigNumber(m.totalDamage),
       accent: '#F5B800',
     },
   ];
