@@ -183,7 +183,7 @@ const saveStoredSession = (session: StoredCoopSession, opts?: { persistent?: boo
       // quota / unavailable
     }
   }
-  if (!ss || opts?.persistent) {
+  if ((opts?.persistent === true) || (opts?.persistent !== false && !ss)) {
     try {
       storage.set(`${PERSISTENT_SESSION_PREFIX}${session.roomCode}`, JSON.stringify(session));
     } catch {
@@ -1348,16 +1348,22 @@ export const useCoopSummit = ({
       });
     }
     const local = nextSnap.players.find(p => p.playerId === localPid) ?? null;
-    const existingStored = loadStoredSession(nextSnap.code);
+    const rawStored = loadStoredSession(nextSnap.code);
+    const existingStored = rawStored && (!localPid || rawStored.playerId === localPid) ? rawStored : null;
+    const isActiveClimbPhase =
+      nextSnap.phase !== 'lobby' && nextSnap.phase !== 'victory' && nextSnap.phase !== 'defeat';
 
     if (local) {
-      saveStoredSession({
-        roomCode: nextSnap.code,
-        playerId: local.playerId,
-        sessionToken: client?.getSessionToken() ?? null,
-        fighter: local.fighter,
-        run: runRef.current ?? existingStored?.run ?? null,
-      });
+      saveStoredSession(
+        {
+          roomCode: nextSnap.code,
+          playerId: local.playerId,
+          sessionToken: client?.getSessionToken() ?? null,
+          fighter: local.fighter,
+          run: runRef.current ?? existingStored?.run ?? null,
+        },
+        { persistent: isActiveClimbPhase ? undefined : false },
+      );
     }
 
     const prevPhase = prevPhaseRef.current;

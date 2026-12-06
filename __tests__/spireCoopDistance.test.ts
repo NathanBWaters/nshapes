@@ -10,6 +10,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { act, render } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { __setAppActiveForTests } from '@/utils/appLifecycle';
+import { storage } from '@/utils/storage';
 import { CANONICAL_FIGHTER_LIST } from '@/utils/fighterRoster';
 import { CHARACTERS } from '@/utils/gameDefinitions';
 import { FIGHTERS } from '@/adventure/data/fighters';
@@ -789,6 +790,7 @@ describe('Starfall Summit Co-Op Full-Distance Integration & Unified Roster', () 
     if (typeof window !== 'undefined' && window.sessionStorage) {
       window.sessionStorage.clear();
     }
+    storage.remove('spire_coop_resumable_v1_DUO7');
   });
 
   it('unifies canonical roster lists and renders all 14 fighters with stats & Ready Up copy in SpireCoopLobby', () => {
@@ -912,6 +914,7 @@ describe('Starfall Summit Co-Op Full-Distance Integration & Unified Roster', () 
       if (typeof window !== 'undefined' && window.sessionStorage) {
         window.sessionStorage.clear();
       }
+      storage.remove('spire_coop_resumable_v1_DUO7');
       await act(async () => {
         guest.getCoop().joinRoom('DUO7');
         await flush();
