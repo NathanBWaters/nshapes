@@ -7,6 +7,7 @@
  */
 import { DEFAULT_SHARE_BASE_URL } from '@/adventure/dailySeed';
 import { resolveCoopServerConfig } from '@/coop/config';
+import { containsObjectionableLanguage } from './moderation';
 import { SocialProfileStorage, generateDefaultDisplayName } from './profile';
 import {
   normalizeFriendCode,
@@ -125,6 +126,9 @@ export async function updateSocialProfile(
 ): Promise<{ ok: true; profile: SocialProfileWithToken } | { ok: false; error: string }> {
   const existing = SocialProfileStorage.load();
   const cleanName = sanitizeDisplayName(displayName);
+  if (containsObjectionableLanguage(cleanName)) {
+    return { ok: false, error: 'Please choose a family-friendly display name.' };
+  }
   const res = await requestJson<{ profile: SocialProfileWithToken | SocialProfile; created: boolean }>(
     '/social/profile',
     {

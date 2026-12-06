@@ -13,6 +13,8 @@ import { WeaponAvatar } from '@/components/weapons';
 import { COLORS } from '@/utils/colors';
 import { triggerRankSealHaptic, triggerStarStampHaptic } from '@/utils/haptics';
 import { formatRemainingTimeLeft } from '@/utils/timeFormat';
+import { storage } from '@/utils/storage';
+import { safeStorageRemove } from '@/utils/storageHelpers';
 import { band, sfx } from '@/audio';
 import type { AdventureSave, LevelDef, RunState } from '../types';
 import type { FightRecording } from '../engine/replay';
@@ -62,8 +64,16 @@ import { formatBattleShort, formatVsFoe } from '../battleLabels';
 const RETRY_NUDGE_STORAGE_KEY = 'nshapes:first_sub3_retry_nudge_seen';
 let retryNudgeSeenMem = false;
 
-const isRetryNudgeSeen = (): boolean => {
+export const isRetryNudgeSeen = (): boolean => {
   if (retryNudgeSeenMem) return true;
+  try {
+    if (storage.getString(RETRY_NUDGE_STORAGE_KEY) === '1') {
+      retryNudgeSeenMem = true;
+      return true;
+    }
+  } catch {
+    // Ignore storage read failures
+  }
   try {
     if (typeof localStorage !== 'undefined' && localStorage.getItem(RETRY_NUDGE_STORAGE_KEY) === '1') {
       retryNudgeSeenMem = true;
@@ -75,8 +85,13 @@ const isRetryNudgeSeen = (): boolean => {
   return false;
 };
 
-const markRetryNudgeSeen = (): void => {
+export const markRetryNudgeSeen = (): void => {
   retryNudgeSeenMem = true;
+  try {
+    storage.set(RETRY_NUDGE_STORAGE_KEY, '1');
+  } catch {
+    // Ignore storage write failures
+  }
   try {
     if (typeof localStorage !== 'undefined') {
       localStorage.setItem(RETRY_NUDGE_STORAGE_KEY, '1');
@@ -88,6 +103,7 @@ const markRetryNudgeSeen = (): void => {
 
 export const resetRetryNudgeForTest = (): void => {
   retryNudgeSeenMem = false;
+  safeStorageRemove(storage, RETRY_NUDGE_STORAGE_KEY);
   try {
     if (typeof localStorage !== 'undefined') {
       localStorage.removeItem(RETRY_NUDGE_STORAGE_KEY);

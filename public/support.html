@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Support — NShapes</title>
-  <meta name="description" content="Support, FAQ, and bug reporting for NShapes by Nathan Waters." />
+  <meta name="description" content="Support, FAQ, gameplay help, and bug reporting for NShapes by Nathan Waters." />
   <link rel="icon" type="image/png" href="./icons/icon-192.png" />
   <style>
     :root {
@@ -56,7 +56,7 @@
     }
     .subtitle {
       margin: 0;
-      opacity: 0.9;
+      opacity: 0.92;
       font-size: 15px;
     }
     main {
@@ -78,13 +78,24 @@
       color: var(--blue);
     }
     h3 {
-      margin: 16px 0 6px;
+      margin: 18px 0 6px;
       font-size: 16px;
       color: var(--ink);
     }
     h3:first-of-type { margin-top: 6px; }
     p { margin: 0 0 12px; }
     p:last-child { margin-bottom: 0; }
+    ul {
+      margin: 0 0 12px;
+      padding-left: 22px;
+    }
+    li { margin-bottom: 6px; }
+    code {
+      background: #F0ECE3;
+      padding: 2px 6px;
+      border-radius: 5px;
+      font-size: 13px;
+    }
     .actions {
       display: flex;
       flex-wrap: wrap;
@@ -109,12 +120,29 @@
       background: var(--gold);
       color: var(--ink);
     }
+    .btn-guide {
+      background: var(--bg);
+      color: var(--ink);
+    }
     a.inline {
       color: var(--teal);
       font-weight: 600;
       text-decoration: none;
     }
     a.inline:hover { text-decoration: underline; }
+    .tip {
+      margin-top: 14px;
+      padding: 12px 14px;
+      background: var(--bg);
+      border: 1.5px solid var(--border);
+      border-radius: 10px;
+      font-size: 13.5px;
+      color: var(--muted);
+    }
+    .credits {
+      font-size: 13px;
+      color: var(--muted);
+    }
     footer {
       max-width: 780px;
       margin: 0 auto 40px;
@@ -139,59 +167,139 @@
 
   <main>
     <section class="card">
-      <h2>Get in Touch</h2>
+      <h2>Get in Touch &amp; Report Bugs</h2>
       <p>
-        Found a bug, balance quirk, or visual glitch — or want to share a wild Prism Deck seed?
-        Reach out through either of our official channels below:
+        Found a bug, balance quirk, or visual glitch — or want to share a wild Starfall Summit seed
+        or fighter build? Reach out through our official channels below, or rate weapons, evolutions,
+        passives, and fighters directly inside the app via <strong>Settings &rarr; Feedback</strong>.
       </p>
       <div class="actions">
         <a class="btn btn-discord" href="https://discord.gg/JFkUmp54Sp" rel="noopener noreferrer">Join the NShapes Discord</a>
         <a class="btn btn-github" href="https://github.com/NathanBWaters/nshapes/issues" rel="noopener noreferrer">Report an Issue on GitHub</a>
+        <a class="btn btn-guide" href="./dojo/index.html">Open NShapes Guide</a>
       </div>
-      <p style="margin-top: 14px; font-size: 13px; color: #555960;">
-        Tip: When reporting a bug, copy your anonymous <strong>Player ID</strong> from
-        <strong>Options &rarr; Player ID</strong> and include your device model and OS version.
+      <div class="tip">
+        <strong>Helpful info for bug reports:</strong> Open <strong>Settings</strong> from the Main
+        Menu, tap <strong>COPY</strong> next to your anonymous <strong>Player ID</strong>
+        (<code>NSH-...</code>), and include the version shown at the bottom of Settings along with
+        your device model and iOS/Android version.
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Gameplay &amp; Mode Guide</h2>
+
+      <h3>How do the core trio-matching rules work?</h3>
+      <p>
+        Tap 3 cards on the board to form a valid match: for every active card feature (Shape, Color,
+        and in later stages Number, Shading, and Card Background), the 3 cards must be either
+        <strong>all the same</strong> or <strong>all different</strong>. Each match fires your
+        equipped Armory weapons, charges Weapon Evolutions, and can Counter-Parry enemy wind-ups!
+        To replay the interactive tutorial anytime, open <strong>Settings &rarr; Replay 1-1
+        Walkthrough</strong>, toggle <strong>Guided Spotlights</strong>, or read the
+        <a class="inline" href="./dojo/index.html">NShapes Guide</a>.
+      </p>
+
+      <h3>What modes are included in NShapes?</h3>
+      <ul>
+        <li><strong>Adventure Mode:</strong> 5 handcrafted worlds (59 campaign stages), 14 playable animal fighters, 60 Armory weapons, 180 weapon evolutions, Camp upgrades, Bounties, and Golden Key rescues.</li>
+        <li><strong>Starfall Summit (Solo &amp; 2&ndash;4P Online Co-Op):</strong> Branching roguelike gauntlet with shops, campfires, 12 mystery events, Ascension 0&ndash;20, Daily Climbs with rotating mutators, Endless scaling, and 2&ndash;4 player Co-Op Party climbs.</li>
+        <li><strong>Free Play:</strong> <em>Zen Endless</em> (untimed practice across 4 difficulties with streaks &amp; Fastest 10-Set Sprint) and <em>Daily 3-Minute Score Attack</em> (same daily board for everyone, Bronze/Silver/Gold/Starfall medals).</li>
+        <li><strong>Free Style Store &amp; Ranks:</strong> Customize every critter with 58 free cosmetics (hats, shades, neckwear, outfits, capes, and props), eye styles, and emotes under <strong>Style</strong>, and browse optional zero-login Global &amp; Friends leaderboards and watchable replays under <strong>Ranks</strong>.</li>
+      </ul>
+
+      <h3>Does NShapes work offline?</h3>
+      <p>
+        Yes! Adventure Mode, Starfall Summit Solo &amp; Daily Climbs, Free Play, and the Free Style
+        Store all run 100% offline with instant local device saves. An internet connection is only
+        required for optional online features: 2&ndash;4P Co-Op Party climbs, Global &amp; Friends
+        Leaderboards/Replays (<strong>Ranks</strong>), and submitting optional in-app Feedback.
       </p>
     </section>
 
     <section class="card">
-      <h2>Frequently Asked Questions</h2>
+      <h2>Co-Op, Audio, Accessibility &amp; Save Troubleshooting</h2>
 
-      <h3>How do I turn on Colorblind Mode?</h3>
+      <h3>How do I play 2&ndash;4 Player Online Co-Op, and what if someone disconnects?</h3>
+      <p>
+        Open <strong>Starfall Summit</strong> from the Main Menu and switch to <strong>Co-Op</strong>.
+        One player taps <strong>Create Co-Op Room</strong> to get a 4-character room code (and
+        1-tap Invite Link), and up to 3 friends enter the code to join. Everyone shares Boss HP and
+        the battle timer, sends Quick-Gifts every 3 matches, and revives KO'd teammates when the
+        party wins a fight.
+      </p>
+      <p>
+        <strong>Troubleshooting Co-Op:</strong> Make sure all players are online and on the latest
+        app version. If you lose connection mid-climb, simply rejoin using the same 4-character room
+        code — your fighter, hearts, weapons, and evolutions are preserved automatically. Inactive
+        rooms expire after 30 minutes with no connected players.
+      </p>
+
+      <h3>I don't hear sound or music on iPhone (or want to change the soundtrack).</h3>
+      <p>
+        Check two things: (1) open <strong>Settings</strong> and confirm <strong>Music</strong> and
+        <strong>Sound Effects</strong> are toggled <strong>ON</strong> with volume sliders turned
+        up, and (2) check your iPhone's physical Silent / Ring switch — NShapes synthesizes all
+        music and weapon SFX live on-device and respects iOS silent mode
+        (<code>AVAudioSession</code> ambient category) so you can play quietly or alongside
+        podcasts. In <strong>Settings</strong> you can also choose from 6 adaptive soundtracks,
+        toggle <strong>Haptics</strong>, or open the built-in <strong>Audio Studio &amp; Mixer</strong>.
+      </p>
+
+      <h3>How do I turn on Colorblind Mode, Large Text, or Reduced Visual Effects?</h3>
       <p>
         NShapes' default card palette (Tangerine Orange, Electric Blue, and Berry Pink with Circle,
-        Triangle, and Bolt shapes) is engineered to be colorblind-safe out of the box. For extra
-        clarity or complete achromatopsia, open <strong>Options</strong> from the Main Menu and
-        toggle <strong>Colorblind Mode</strong> to <strong>ON</strong> to add crisp O / B / P
-        corner badges to every card.
+        Triangle, and Bolt shapes) is engineered to be colorblind-safe out of the box. Open
+        <strong>Settings</strong> to enable <strong>Colorblind Mode</strong> (adds crisp
+        <code>O</code> / <code>B</code> / <code>P</code> and card-stock corner badges with a live
+        3-card preview), switch <strong>Text Size</strong> to <strong>Large</strong>, or turn off
+        <strong>Fight Effects</strong>, <strong>Screen Shake</strong>, and <strong>Screen Flash</strong>.
       </p>
 
-      <h3>I don't hear sound or music on iPhone.</h3>
+      <h3>How do I back up or transfer my save to another device?</h3>
       <p>
-        Check two things: (1) open <strong>Options</strong> and ensure <strong>Music</strong> and
-        <strong>Sound Effects</strong> are toggled <strong>ON</strong>, and (2) check your iPhone's
-        side Silent / Ring switch — NShapes respects iOS silent mode so you can play quietly or
-        alongside background music and podcasts.
-      </p>
-
-      <h3>How do I opt out of Gameplay Analytics?</h3>
-      <p>
-        Open <strong>Options</strong> and switch <strong>Gameplay Analytics</strong> to
-        <strong>OFF</strong>. See our <a class="inline" href="./privacy.html">Privacy Policy</a> for
-        full details.
+        Open <strong>Settings &rarr; Save Backup Code &rarr; EXPORT CODE</strong> to copy a
+        checksummed <code>NSHAPES1:...</code> code representing your Adventure and Starfall Summit
+        progress. On your new phone, tablet, or browser, open <strong>Settings &rarr; Save Backup
+        Code &rarr; RESTORE CODE</strong>, paste the code, and tap <strong>APPLY BACKUP</strong>.
       </p>
 
       <h3>How do I reset my save and start fresh?</h3>
       <p>
-        Open <strong>Options &rarr; Reset Game</strong> and confirm <strong>START OVER</strong>.
-        This permanently erases all local Adventure stars, unlocks, Starfall Summit runs, Prism Deck
-        runs, and battle history on your device.
+        Open <strong>Settings &rarr; Reset Game &rarr; RESET</strong> and confirm
+        <strong>START OVER</strong>. This permanently erases all local Adventure stars, coins,
+        weapons, fighters, battle history, and saved runs on your device.
       </p>
 
-      <h3>Does NShapes work offline?</h3>
+      <h3>How do I hide or report an inappropriate leaderboard display name?</h3>
       <p>
-        Yes! All four modes — Adventure, Starfall Summit, Prism Deck, and Free Play — run 100%
-        offline with local device saves.
+        Open <strong>Ranks</strong> from the Main Menu and tap the <strong>Hide / Report</strong>
+        control on any leaderboard entry. Hiding immediately removes that player from your
+        leaderboards on your device (you can manage or unhide blocked players anytime inside
+        <strong>Ranks &rarr; Friends</strong>), and reporting opens this Support page so you can
+        flag the display name or Friend Code via GitHub Issues or Discord for removal.
+      </p>
+
+      <h3>How do I opt out of Gameplay Analytics or request data deletion?</h3>
+      <p>
+        Open <strong>Settings</strong> and switch <strong>Gameplay Analytics</strong> to
+        <strong>OFF</strong> to stop anonymous telemetry immediately. You can delete individual Item
+        Feedback notes via <strong>Clear</strong> inside <strong>Settings &rarr; Feedback</strong>,
+        remove paired friends in <strong>Ranks &rarr; Friends</strong>, or contact us with your
+        <strong>Player ID</strong> (<code>Settings &rarr; Player ID</code>) and Friend Code for
+        server-side deletion. See our <a class="inline" href="./privacy.html">Privacy Policy</a> for
+        full details.
+      </p>
+    </section>
+
+    <section class="card credits">
+      <h2>Credits &amp; Licenses</h2>
+      <p>
+        Game design, code, 16-bone skeletal character rigs, cosmetics, and procedural audio synthesis
+        &copy; 2026 Nathan Waters. Select UI and ability icons are adapted from
+        <a class="inline" href="https://game-icons.net" rel="noopener noreferrer">Game-icons.net</a>
+        contributors (Lorc, Delapouite, Caro Asercion, Skoll, Carl Olsen, DarkZaitzev, Sparker)
+        under the <a class="inline" href="https://creativecommons.org/licenses/by/3.0/" rel="noopener noreferrer">CC BY 3.0</a> license.
       </p>
     </section>
   </main>
@@ -200,6 +308,7 @@
     <span>&copy; 2026 Nathan Waters &middot; NShapes</span>
     <span>
       <a class="inline" href="./privacy.html">Privacy Policy</a> &middot;
+      <a class="inline" href="./dojo/index.html">Guide</a> &middot;
       <a class="inline" href="./">Play on Web</a>
     </span>
   </footer>

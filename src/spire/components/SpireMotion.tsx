@@ -18,6 +18,7 @@ import {
   type TextStyle,
   type ViewStyle,
 } from 'react-native';
+import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import Animated, {
   cancelAnimation,
   useAnimatedStyle,
@@ -917,26 +918,43 @@ export const SpireModalShell: React.FC<{
   if (!mounted) return null;
 
   return (
-    <MotionModal visible={mounted} interactive={visible} transparent onRequestClose={onClose}>
-      <Animated.View
-        style={[st.modalOverlay, overlayStyle, backdropAnim]}
-        testID={overlayTestID}
-        pointerEvents={visible ? 'auto' : 'none'}
-      >
-        <TouchableOpacity
-          style={StyleSheet.absoluteFill}
-          disabled={!visible}
-          onPress={visible ? onClose : undefined}
-          accessibilityLabel={backdropLabel}
-        />
-        <Animated.View style={[sheetStyle, sheetAnim]} testID={sheetTestID}>
-          {header}
-          <Animated.View style={[st.modalContentWrap, contentAnim]}>{children}</Animated.View>
-          {footer}
-        </Animated.View>
-        <SpotlightPortalHost active={visible} />
-      </Animated.View>
-    </MotionModal>
+    <SafeAreaInsetsContext.Consumer>
+      {(rawInsets) => {
+        const insets = rawInsets ?? { top: 0, bottom: 0, left: 0, right: 0 };
+        return (
+          <MotionModal visible={mounted} interactive={visible} transparent onRequestClose={onClose}>
+            <Animated.View
+              style={[
+                st.modalOverlay,
+                {
+                  paddingTop: Math.max(12, insets.top + 8),
+                  paddingBottom: Math.max(12, insets.bottom + 8),
+                  paddingLeft: Math.max(12, insets.left + 8),
+                  paddingRight: Math.max(12, insets.right + 8),
+                },
+                overlayStyle,
+                backdropAnim,
+              ]}
+              testID={overlayTestID}
+              pointerEvents={visible ? 'auto' : 'none'}
+            >
+              <TouchableOpacity
+                style={StyleSheet.absoluteFill}
+                disabled={!visible}
+                onPress={visible ? onClose : undefined}
+                accessibilityLabel={backdropLabel}
+              />
+              <Animated.View style={[sheetStyle, sheetAnim]} testID={sheetTestID}>
+                {header}
+                <Animated.View style={[st.modalContentWrap, contentAnim]}>{children}</Animated.View>
+                {footer}
+              </Animated.View>
+              <SpotlightPortalHost active={visible} />
+            </Animated.View>
+          </MotionModal>
+        );
+      }}
+    </SafeAreaInsetsContext.Consumer>
   );
 };
 

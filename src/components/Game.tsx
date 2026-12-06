@@ -1,6 +1,7 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import Animated from 'react-native-reanimated';
+import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import AdventureMode from '@/adventure/AdventureMode';
 import { loadAdventureSave, writeAdventureSave } from '@/adventure/save';
 import type { AdventureSave } from '@/adventure/types';
@@ -78,6 +79,8 @@ interface GameProps {
 
 type AppPhase = 'main_menu' | 'adventure' | 'spire' | 'prism' | 'free_play';
 
+const NO_INSETS = { top: 0, bottom: 0, left: 0, right: 0 };
+
 const initialPhaseFor = (mode?: GameProps['initialMode']): AppPhase => {
   switch (mode) {
     case 'prism':
@@ -114,6 +117,8 @@ const Game: React.FC<GameProps> = ({
   initialFriendCode,
   initialReplayId,
 }) => {
+  const insets = useContext(SafeAreaInsetsContext) ?? NO_INSETS;
+  const handledCoopDeepLinkRef = useRef<string | undefined>(initialCoopCode);
   const [showOptionsModal, setShowOptionsModal] = useState(false);
   const [resetRevision, setResetRevision] = useState(0);
   const [socialToast, setSocialToast] = useState<string | null>(null);
@@ -237,6 +242,30 @@ const Game: React.FC<GameProps> = ({
       // Ignore storage failures on startup reconciliation
     }
   }, [resetRevision]);
+
+  // Handle warm `nshapes://?coop=ABCD` deep links when the app is already open
+  useEffect(() => {
+    if (!initialCoopCode || handledCoopDeepLinkRef.current === initialCoopCode) return;
+    handledCoopDeepLinkRef.current = initialCoopCode;
+    setSummitLaunchParams({
+      seed: initialNumericSeed,
+      daily: initialDaily,
+      dailyDate: initialDailyDate,
+      fighter: initialFighter,
+      ascension: initialAscension,
+      coopCode: initialCoopCode,
+      coopServer: initialCoopServer,
+    });
+    setPhase('spire');
+  }, [
+    initialCoopCode,
+    initialCoopServer,
+    initialNumericSeed,
+    initialDaily,
+    initialDailyDate,
+    initialFighter,
+    initialAscension,
+  ]);
 
   // Handle `?friend=<CODE>` 1-tap Mutual Friend Invite on startup
   useEffect(() => {
@@ -397,9 +426,13 @@ const Game: React.FC<GameProps> = ({
     [handleApplyCopiedBuild],
   );
 
-  // Android hardware back button handling for Main Menu / Options modal (sub-modes own their own back stack)
+  // Android hardware back button handling for Main Menu / global modals (sub-modes own their own back stack)
   useAndroidBackHandler(
     () => {
+      if (highlightReelPlan) {
+        setHighlightReelPlan(null);
+        return true;
+      }
       if (spectatorReplay) {
         setSpectatorReplay(null);
         return true;
@@ -418,7 +451,11 @@ const Game: React.FC<GameProps> = ({
       }
       return false;
     },
-    phase === 'main_menu' || leaderboardState.visible || Boolean(spectatorReplay) || Boolean(sharedReplayLanding)
+    phase === 'main_menu' ||
+      leaderboardState.visible ||
+      Boolean(spectatorReplay) ||
+      Boolean(sharedReplayLanding) ||
+      Boolean(highlightReelPlan)
   );
 
   const exitToMenu = useCallback((clearParams?: () => void) => {
@@ -552,7 +589,7 @@ const Game: React.FC<GameProps> = ({
 
       {/* Non-blocking Social Toast (friend pairing, copy build, share status) */}
       {socialToast && (
-        <View style={styles.toastWrap} pointerEvents="box-none">
+        <View style={[styles.toastWrap, { top: Math.max(12, insets.top + 8) }]} pointerEvents="box-none">
           <TouchableOpacity
             testID="social-toast"
             style={styles.toast}

@@ -60,7 +60,7 @@ const scheduleFollowUpSuccessHaptic = (haptics: HapticsModuleLike, delayMs: numb
   const timer = setTimeout(() => {
     if (!HapticsStorage.get()) return;
     try {
-      void haptics.notificationAsync(haptics.NotificationFeedbackType.Success);
+      void Promise.resolve(haptics.notificationAsync(haptics.NotificationFeedbackType.Success)).catch(() => undefined);
     } catch {
       // Silently fail if haptics unavailable
     }
@@ -123,7 +123,7 @@ export const selectionHaptic = (): Promise<void> => {
   }
 
   try {
-    return Haptics.selectionAsync();
+    return Promise.resolve(Haptics.selectionAsync()).catch(() => undefined);
   } catch {
     return Promise.resolve();
   }

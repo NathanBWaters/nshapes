@@ -47,7 +47,9 @@ import BattleReplayStage from '@/adventure/components/BattleReplayStage';
 import { INK } from '@/adventure/components/ui';
 import WeaponExplainer from '@/adventure/components/WeaponExplainer';
 import { hydrateReplaySaveSnapshot } from '../pace';
+import { safeDisplayNameForViewer } from '../moderation';
 import { formatClearTime, type SocialReplayResponse } from '../protocol';
+import { isOnDeviceVideoCaptureSupported } from '../videoCapture';
 
 export type SpectatorSpeed = 0.5 | 1 | 2;
 
@@ -367,7 +369,7 @@ const SpectatorReplayModal: React.FC<Props> = ({
                   SPECTATOR REPLAY · #{replay.replayId}
                 </Text>
                 <Text style={st.title} numberOfLines={1}>
-                  {replay.displayName} · {replay.stats.dpm.toLocaleString('en-US')} DPM · {formatClearTime(replay.stats.clearMs)}
+                  {safeDisplayNameForViewer(replay.displayName)} · {replay.stats.dpm.toLocaleString('en-US')} DPM · {formatClearTime(replay.stats.clearMs)}
                 </Text>
               </View>
               <TouchableOpacity
@@ -388,7 +390,7 @@ const SpectatorReplayModal: React.FC<Props> = ({
                   <Icon name="lorc/scroll-unfurled" size={32} color={INK} />
                   <Text style={st.emptyTitle}>No action tape attached to this run</Text>
                   <Text style={st.emptySub}>
-                    You can still inspect {replay.displayName}'s build, copy it, or challenge their seed!
+                    You can still inspect {safeDisplayNameForViewer(replay.displayName)}&apos;s build, copy it, or challenge their seed!
                   </Text>
                 </View>
               ) : (
@@ -497,7 +499,7 @@ const SpectatorReplayModal: React.FC<Props> = ({
                     activeOpacity={0.85}
                   >
                     <Icon name="lorc/crossed-swords" size={14} color={INK} />
-                    <Text style={st.footerBtnText}>Challenge {replay.displayName}</Text>
+                    <Text style={st.footerBtnText}>Challenge {safeDisplayNameForViewer(replay.displayName)}</Text>
                   </TouchableOpacity>
                 )}
                 {onSaveVideo && timeline && (
@@ -516,7 +518,11 @@ const SpectatorReplayModal: React.FC<Props> = ({
                   >
                     <Icon name="delapouite/sparkles" size={14} color={INK} />
                     <Text style={st.footerBtnText}>
-                      {savingVideo ? `Saving ${Math.round(videoProgress * 100)}%…` : 'Save Highlight Video'}
+                      {savingVideo
+                        ? `Saving ${Math.round(videoProgress * 100)}%…`
+                        : isOnDeviceVideoCaptureSupported()
+                          ? 'Save Highlight Video'
+                          : 'Highlight Reel'}
                     </Text>
                   </TouchableOpacity>
                 )}

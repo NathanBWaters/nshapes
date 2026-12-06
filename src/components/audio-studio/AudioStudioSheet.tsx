@@ -1,9 +1,10 @@
 /**
  * Full-screen Storybook modal wrapper launching the Audio Studio & Mixer from Settings.
  */
-import React, { useEffect, useState } from 'react';
+import React, { useContext, useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Animated from 'react-native-reanimated';
+import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import { KEY_PRIORITY, useKeyboardNav } from '@/hooks/useKeyboardNav';
 import { COLORS } from '@/utils/colors';
 import { MotionModal } from '../MotionModal';
@@ -16,11 +17,14 @@ export interface AudioStudioSheetProps {
   initialTab?: StudioTabId;
 }
 
+const NO_INSETS = { top: 0, bottom: 0, left: 0, right: 0 };
+
 export const AudioStudioSheet: React.FC<AudioStudioSheetProps> = ({
   visible,
   onClose,
   initialTab = 'mixer',
 }) => {
+  const insets = useContext(SafeAreaInsetsContext) ?? NO_INSETS;
   const [mounted, setMounted] = useState(visible);
   useEffect(() => {
     if (visible && !mounted) setMounted(true);
@@ -47,7 +51,19 @@ export const AudioStudioSheet: React.FC<AudioStudioSheetProps> = ({
       transparent
       onRequestClose={onClose}
     >
-      <View style={st.overlay} testID="audio-studio-sheet" pointerEvents={closing ? 'none' : 'auto'}>
+      <View
+        style={[
+          st.overlay,
+          {
+            paddingTop: Math.max(8, insets.top + 6),
+            paddingBottom: Math.max(8, insets.bottom + 6),
+            paddingLeft: Math.max(8, insets.left),
+            paddingRight: Math.max(8, insets.right),
+          },
+        ]}
+        testID="audio-studio-sheet"
+        pointerEvents={closing ? 'none' : 'auto'}
+      >
         <Animated.View
           pointerEvents="none"
           style={[StyleSheet.absoluteFill, st.backdrop, backdropStyle]}

@@ -21,26 +21,40 @@ export function useReducedMotion(): boolean {
 
   useEffect(() => {
     if (Platform.OS === 'web') {
+      if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+        return undefined;
+      }
       // Web: use media query
       const mediaQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
-      setReducedMotion(mediaQuery.matches);
+      setReducedMotion(Boolean(mediaQuery.matches));
 
       const handleChange = (event: MediaQueryListEvent) => {
         setReducedMotion(event.matches);
       };
 
-      mediaQuery.addEventListener('change', handleChange);
-      return () => mediaQuery.removeEventListener('change', handleChange);
+      if (typeof mediaQuery.addEventListener === 'function') {
+        mediaQuery.addEventListener('change', handleChange);
+        return () => mediaQuery.removeEventListener('change', handleChange);
+      }
+      return undefined;
     } else {
       // Native: use AccessibilityInfo
-      AccessibilityInfo.isReduceMotionEnabled().then(setReducedMotion);
+      let active = true;
+      AccessibilityInfo.isReduceMotionEnabled()
+        .then((enabled) => {
+          if (active) setReducedMotion(enabled);
+        })
+        .catch(() => undefined);
 
       const subscription = AccessibilityInfo.addEventListener(
         'reduceMotionChanged',
         setReducedMotion
       );
 
-      return () => subscription.remove();
+      return () => {
+        active = false;
+        subscription.remove();
+      };
     }
   }, []);
 

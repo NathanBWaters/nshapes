@@ -9,7 +9,7 @@
  * - Built-in layout presets (`Standard`, `1-9 Numeric`, `QWE Spatial`) + 1-click Reset Defaults
  * - >=44x44px tactile touch targets & global z-priority stack capture (`KEY_PRIORITY.CAPTURE`)
  */
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import {
   Pressable,
   ScrollView,
@@ -18,6 +18,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import { COLORS, RADIUS } from '@/utils/colors';
 import { WEB_POINTER } from '@/utils/webStyle';
 import { MONO_FONT } from '@/utils/fonts';
@@ -63,11 +64,14 @@ const PRESET_OPTIONS: readonly { id: KeybindingPresetId; label: string; hint: st
   { id: 'spatial', label: 'Spatial', hint: 'QWE / ASD / ZXC' },
 ] as const;
 
+const NO_INSETS = { top: 0, bottom: 0, left: 0, right: 0 };
+
 const KeybindingSheet: React.FC<KeybindingSheetProps> = ({
   visible,
   onClose,
   profileId = 'default',
 }) => {
+  const insets = useContext(SafeAreaInsetsContext) ?? NO_INSETS;
   const bindings = useKeybindings(profileId);
   const [listeningAction, setListeningAction] = useState<KeyAction | null>(null);
   const [bindMode, setBindMode] = useState<'replace' | 'add'>('replace');
@@ -181,7 +185,19 @@ const KeybindingSheet: React.FC<KeybindingSheetProps> = ({
       transparent
       onRequestClose={handleClose}
     >
-      <View style={styles.overlay} testID="keybinding-sheet" pointerEvents={closing ? 'none' : 'auto'}>
+      <View
+        style={[
+          styles.overlay,
+          {
+            paddingTop: Math.max(10, insets.top + 8),
+            paddingBottom: Math.max(10, insets.bottom + 8),
+            paddingLeft: Math.max(10, insets.left),
+            paddingRight: Math.max(10, insets.right),
+          },
+        ]}
+        testID="keybinding-sheet"
+        pointerEvents={closing ? 'none' : 'auto'}
+      >
         <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.overlayBackdrop, backdropStyle]} />
         <Animated.View style={[styles.container, panelStyle]}>
           <View style={styles.header}>

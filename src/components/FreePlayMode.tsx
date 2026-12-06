@@ -772,7 +772,7 @@ const FreePlayMode: React.FC<FreePlayModeProps> = ({
       <View
         style={[
           styles.container,
-          { paddingLeft: insets.left, paddingRight: insets.right },
+          { paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right },
         ]}
       >
         <View style={styles.hubFlex}>
@@ -980,7 +980,12 @@ const FreePlayMode: React.FC<FreePlayModeProps> = ({
       nativeID="free-play-screen"
       style={[
         styles.container,
-        { paddingLeft: insets.left, paddingRight: insets.right, paddingBottom: insets.bottom },
+        {
+          paddingTop: insets.top,
+          paddingLeft: insets.left,
+          paddingRight: insets.right,
+          paddingBottom: insets.bottom,
+        },
       ]}
       testID="free-play-screen"
     >

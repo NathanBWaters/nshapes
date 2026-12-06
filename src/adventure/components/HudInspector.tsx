@@ -3,8 +3,9 @@
  * Evolution chip/ring, or live buff to read what it does while the
  * fight clock pauses. (Weapons use WeaponExplainer directly.)
  */
-import React from 'react';
+import React, { useContext } from 'react';
 import { ScrollView, StyleSheet, Text, TouchableOpacity, useWindowDimensions, View } from 'react-native';
+import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import Icon from '@/components/Icon';
 import { MotionModal } from '@/components/MotionModal';
 import { EnemyAvatar } from '@/components/enemies';
@@ -77,14 +78,17 @@ const PANEL_PADDING = 14;
 const INNER_CARD_RADIUS = concentricRadius(PANEL_RADIUS, 8);
 const INNER_CHIP_RADIUS = concentricRadius(INNER_CARD_RADIUS, 4);
 
+const NO_INSETS = { top: 0, bottom: 0, left: 0, right: 0 };
+
 const HudInspector: React.FC<Props> = ({ target, run, shownHp, challenge, knownEvolutions, showGuardTip = false, onClose }) => {
+  const insets = useContext(SafeAreaInsetsContext) ?? NO_INSETS;
   const appActive = useAppActive();
   const reducedMotion = useReducedMotion();
   const colorblind = useColorblind();
   const textScale = useTextScale();
   const { height: windowH } = useWindowDimensions();
   if (!target) return null;
-  const modalMaxH = Math.max(220, Math.round(windowH * 0.92) - 16);
+  const modalMaxH = Math.max(220, Math.round((windowH - insets.top - insets.bottom) * 0.92) - 16);
   const allowPortraitMotion = appActive && !reducedMotion;
   const popOrigin = inspectorOriginForTarget(target);
 
@@ -520,7 +524,18 @@ const HudInspector: React.FC<Props> = ({ target, run, shownHp, challenge, knownE
 
   return (
     <MotionModal visible={Boolean(target)} interactive={Boolean(target)} transparent onRequestClose={onClose}>
-      <View style={st.overlay} testID="hud-inspector-modal">
+      <View
+        style={[
+          st.overlay,
+          {
+            paddingTop: Math.max(12, insets.top + 8),
+            paddingBottom: Math.max(12, insets.bottom + 8),
+            paddingLeft: Math.max(12, insets.left + 8),
+            paddingRight: Math.max(12, insets.right + 8),
+          },
+        ]}
+        testID="hud-inspector-modal"
+      >
         <TouchableOpacity
           testID="hud-inspector-backdrop"
           style={StyleSheet.absoluteFill}

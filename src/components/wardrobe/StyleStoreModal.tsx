@@ -618,8 +618,11 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
     flashCaption(next.label);
   }, [triggerReaction, pulseStagePop, flashCaption]);
 
+  const supports3DPreview = Platform.OS === 'web';
+
   const handleSetRenderMode = useCallback(
     (nextMode: '2d' | '3d') => {
+      if (nextMode === '3d' && !supports3DPreview) return;
       if (nextMode === renderMode) return;
       sfx('click');
       triggerHaptic('light');
@@ -633,7 +636,7 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
         flashCaption('Back to 2D SVG Style Store');
       }
     },
-    [renderMode, activeCharacter.name, flashCaption]
+    [supports3DPreview, renderMode, activeCharacter.name, flashCaption]
   );
 
   const handleSelect3DClip = useCallback(
@@ -732,11 +735,11 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
   // equip/preview reaction never hides the chosen eyeStyle behind temporary stars or scowls!
   const heroEmotion: RigEmotionId | null =
     selectedEmotion ?? (preferNeutralEyes && !activeEmote ? 'neutral' : null);
-  const is3DMode = renderMode === '3d';
+  const is3DMode = supports3DPreview && renderMode === '3d';
   const active3DTrackMeta = THREE_D_TRACKS.find((t) => t.id === threeDTrack) ?? THREE_D_TRACKS[0];
   const threeDViewportSize = isWide ? 236 : isCompactLandscape ? 88 : isUltraNarrow ? 88 : 104;
 
-  const modeTogglePill = (
+  const modeTogglePill = supports3DPreview ? (
     <View style={st.modeToggle} testID="style-store-render-mode-toggle">
       <TouchableOpacity
         testID="style-store-mode-2d"
@@ -761,7 +764,7 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
         <Text style={[st.modeToggleText, is3DMode && st.modeToggleTextActive]}>3D</Text>
       </TouchableOpacity>
     </View>
-  );
+  ) : null;
 
   const threeDAnimationStrip = (
     <ScrollView

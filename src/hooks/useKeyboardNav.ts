@@ -181,7 +181,7 @@ const dispatchKeyDown = (event: KeyboardEvent): void => {
 };
 
 const syncWindowListener = (): void => {
-  if (Platform.OS !== 'web' || typeof window === 'undefined') return;
+  if (Platform.OS !== 'web' || typeof window === 'undefined' || typeof window.addEventListener !== 'function') return;
   const shouldListen = stack.length > 0;
   if (shouldListen && !windowListenerAttached) {
     window.addEventListener('keydown', dispatchKeyDown);
@@ -217,7 +217,12 @@ export function useKeyboardNav(options: KeyboardNavOptions): void {
   const priority = options.priority ?? KEY_PRIORITY.SCREEN;
 
   useEffect(() => {
-    if (Platform.OS !== 'web' || typeof window === 'undefined' || !enabled) {
+    if (
+      Platform.OS !== 'web' ||
+      typeof window === 'undefined' ||
+      typeof window.addEventListener !== 'function' ||
+      !enabled
+    ) {
       return undefined;
     }
 

@@ -1,6 +1,5 @@
 import React, { useEffect, useRef } from "react";
 import { View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
 import { useLocalSearchParams } from "expo-router";
 import Game from "@/components/Game";
 import { useWardrobe } from "@/context/WardrobeContext";
@@ -68,27 +67,27 @@ export default function Home() {
   const initialLevelId =
     parsed.levelId && VALID_LEVEL_IDS.has(parsed.levelId) ? parsed.levelId : undefined;
 
+  // Each full-screen mode & modal manages its own safe-area insets directly so
+  // biome/battle backdrops run edge-to-edge without double notch/home-bar padding.
   return (
-    <SafeAreaView className="flex-1" style={{ backgroundColor: COLORS.paperBeige }}>
-      <View className="flex-1">
-        <Game
-          autoPlayer={isAutoPlayer}
-          labsEnabled={labsEnabled}
-          initialMode={initialMode}
-          initialSeed={parsed.seedRaw}
-          initialNumericSeed={parsed.seedNumeric}
-          initialDaily={Boolean(parsed.daily)}
-          initialDailyDate={parsed.dailyDate}
-          initialDeckId={initialDeckId}
-          initialLevelId={initialLevelId}
-          initialFighter={parsed.fighter}
-          initialAscension={parsed.ascension}
-          initialCoopCode={parsed.coop}
-          initialCoopServer={parsed.coopServer}
-          initialFriendCode={parsed.friend}
-          initialReplayId={parsed.replay}
-        />
-      </View>
-    </SafeAreaView>
+    <View className="flex-1" style={{ backgroundColor: COLORS.paperBeige }}>
+      <Game
+        autoPlayer={isAutoPlayer}
+        labsEnabled={labsEnabled}
+        initialMode={initialMode}
+        initialSeed={parsed.seedRaw}
+        initialNumericSeed={parsed.seedNumeric}
+        initialDaily={Boolean(parsed.daily)}
+        initialDailyDate={parsed.dailyDate}
+        initialDeckId={initialDeckId}
+        initialLevelId={initialLevelId}
+        initialFighter={parsed.fighter}
+        initialAscension={parsed.ascension}
+        initialCoopCode={parsed.coop}
+        initialCoopServer={parsed.coopServer}
+        initialFriendCode={parsed.friend}
+        initialReplayId={parsed.replay}
+      />
+    </View>
   );
 }

@@ -906,8 +906,20 @@ const SpireMode: React.FC<Props> = ({
       run.phase === 'map' || run.phase === 'preview'
         ? getBiome(run.map.biome).colors.sky
         : '#2B2118';
+    const usesShellBottomInset = run.phase === 'reward';
     screenContent = (
-      <View style={[st.root, { paddingTop: insets.top, backgroundColor: roomBg }]}>
+      <View
+        style={[
+          st.root,
+          {
+            paddingTop: insets.top,
+            paddingLeft: insets.left,
+            paddingRight: insets.right,
+            paddingBottom: usesShellBottomInset ? 0 : insets.bottom,
+            backgroundColor: roomBg,
+          },
+        ]}
+      >
         <SpireHeader
           run={run}
           musicOn={prefs.musicOn}

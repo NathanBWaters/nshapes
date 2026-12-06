@@ -6,7 +6,7 @@
  * all 6 tracks (5 playlist-inspired synthwave systems + frozen Classic NShapes score) along
  * with quick toggles for Dynamic Pitch Shifts and Overworld Light Snare.
  */
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useContext, useEffect, useState } from 'react';
 import {
   ScrollView,
   StyleSheet,
@@ -16,6 +16,7 @@ import {
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
+import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import Animated from 'react-native-reanimated';
 import { unlockAudio } from '@/audio';
 import {
@@ -41,10 +42,13 @@ export interface SongSwitcherPillProps {
   style?: StyleProp<ViewStyle>;
 }
 
+const NO_INSETS = { top: 0, bottom: 0, left: 0, right: 0 };
+
 const SongSwitcherModal: React.FC<{
   visible: boolean;
   onClose: () => void;
 }> = ({ visible, onClose }) => {
+  const insets = useContext(SafeAreaInsetsContext) ?? NO_INSETS;
   const audioSnap = useAudioConfig();
   const soundtrack = audioSnap.draft.soundtrack;
   const activeSong = soundtrack.activeSong;
@@ -87,7 +91,15 @@ const SongSwitcherModal: React.FC<{
       onRequestClose={onClose}
     >
       <View
-        style={st.overlay}
+        style={[
+          st.overlay,
+          {
+            paddingTop: Math.max(10, insets.top + 8),
+            paddingBottom: Math.max(10, insets.bottom + 8),
+            paddingLeft: Math.max(10, insets.left + 8),
+            paddingRight: Math.max(10, insets.right + 8),
+          },
+        ]}
         testID="song-switcher-modal"
         pointerEvents={closing ? 'none' : 'auto'}
       >

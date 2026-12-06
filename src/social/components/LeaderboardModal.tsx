@@ -12,6 +12,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
+  Linking,
   ScrollView,
   StyleSheet,
   Text,
@@ -28,6 +29,7 @@ import { WeaponAvatar } from '@/components/weapons';
 import { MotionModal } from '@/components/MotionModal';
 import { useModalMotion } from '@/components/ScreenTransition';
 import { COLORS } from '@/utils/colors';
+import { copyToClipboard } from '@/utils/clipboard';
 import { sfx } from '@/audio';
 import { formatBattleTitle } from '@/adventure/battleLabels';
 import { getArmoryWeapon } from '@/adventure/data/armory';
@@ -47,6 +49,12 @@ import {
   updateSocialProfile,
 } from '../client';
 import { applyCopiedBuild, type CopyBuildResult } from '../copyBuild';
+import {
+  BlockedSocialPlayersStorage,
+  buildLeaderboardReportUrl,
+  safeDisplayNameForViewer,
+  type BlockedSocialPlayer,
+} from '../moderation';
 import { SocialProfileStorage } from '../profile';
 import {
   SOCIAL_METRICS,
@@ -125,6 +133,18 @@ const LeaderboardModal: React.FC<Props> = ({
   const [editingName, setEditingName] = useState(false);
   const [nameInput, setNameInput] = useState(profile?.displayName ?? '');
   const [loadingReplayId, setLoadingReplayId] = useState<string | null>(null);
+  const [blockedPlayers, setBlockedPlayers] = useState<BlockedSocialPlayer[]>(() =>
+    BlockedSocialPlayersStorage.load(),
+  );
+  const [moderationTarget, setModerationTarget] = useState<SocialLeaderboardEntry | null>(null);
+
+  useEffect(() => BlockedSocialPlayersStorage.subscribe(setBlockedPlayers), []);
+
+  const blockedIdSet = useMemo(() => new Set(blockedPlayers.map(p => p.playerId)), [blockedPlayers]);
+  const visibleEntries = useMemo(
+    () => entries.filter(e => e.isSelf || !blockedIdSet.has(e.playerId)),
+    [entries, blockedIdSet],
+  );
 
   useEffect(() => {
     if (!visible) return;
@@ -256,6 +276,44 @@ const LeaderboardModal: React.FC<Props> = ({
     },
     [onWatchReplay, serverBaseUrl],
   );
+
+  const handleHidePlayer = useCallback((entry: SocialLeaderboardEntry) => {
+    sfx('click');
+    const safeName = safeDisplayNameForViewer(entry.displayName);
+    BlockedSocialPlayersStorage.block(entry.playerId, safeName);
+    setModerationTarget(null);
+    setStatusBanner(`Hidden ${safeName} from leaderboards.`);
+  }, []);
+
+  const handleReportAndHidePlayer = useCallback(async (entry: SocialLeaderboardEntry) => {
+    sfx('click');
+    const safeName = safeDisplayNameForViewer(entry.displayName);
+    BlockedSocialPlayersStorage.block(entry.playerId, safeName);
+    setModerationTarget(null);
+    const reportUrl = buildLeaderboardReportUrl({
+      playerId: entry.playerId,
+      displayName: entry.displayName,
+      scope: entry.scope,
+      replayId: entry.replayId,
+    });
+    try {
+      await Linking.openURL(reportUrl);
+      setStatusBanner(`Hidden ${safeName} and opened support report page.`);
+    } catch {
+      const copied = await copyToClipboard(reportUrl);
+      setStatusBanner(
+        copied
+          ? `Hidden ${safeName}. Report link copied to clipboard.`
+          : `Hidden ${safeName} from leaderboards.`,
+      );
+    }
+  }, []);
+
+  const handleUnblockPlayer = useCallback((player: BlockedSocialPlayer) => {
+    sfx('click');
+    BlockedSocialPlayersStorage.unblock(player.playerId);
+    setStatusBanner(`Restored ${player.displayName} to leaderboards.`);
+  }, []);
 
   const handleCopyBuild = useCallback(
     (entry: SocialLeaderboardEntry) => {
@@ -490,7 +548,7 @@ const LeaderboardModal: React.FC<Props> = ({
                     {friends.map(f => (
                       <View key={f.playerId} style={st.friendRow}>
                         <FighterAvatar character={f.fighter as CharacterName} size={24} framed animate={false} />
-                        <Text style={st.friendName} numberOfLines={1}>{f.displayName}</Text>
+                        <Text style={st.friendName} numberOfLines={1}>{safeDisplayNameForViewer(f.displayName)}</Text>
                         <Text style={st.friendCodeTag}>{formatFriendCodeDisplay(f.friendCode)}</Text>
                         <TouchableOpacity onPress={() => handleRemoveFriend(f)} style={st.removeBtn}>
                           <Text style={st.removeBtnText}>Remove</Text>
@@ -498,6 +556,24 @@ const LeaderboardModal: React.FC<Props> = ({
                       </View>
                     ))}
                   </ScrollView>
+                )}
+
+                {blockedPlayers.length > 0 && (
+                  <View style={st.blockedSection} testID="blocked-players-section">
+                    <Text style={st.blockedHeading}>HIDDEN PLAYERS ({blockedPlayers.length})</Text>
+                    {blockedPlayers.map(bp => (
+                      <View key={bp.playerId} style={st.friendRow}>
+                        <Text style={st.friendName} numberOfLines={1}>{bp.displayName}</Text>
+                        <TouchableOpacity
+                          testID={`unblock-player-${bp.playerId}`}
+                          onPress={() => handleUnblockPlayer(bp)}
+                          style={st.removeBtn}
+                        >
+                          <Text style={st.removeBtnText}>Restore</Text>
+                        </TouchableOpacity>
+                      </View>
+                    ))}
+                  </View>
                 )}
               </View>
             )}
@@ -674,7 +750,7 @@ const LeaderboardModal: React.FC<Props> = ({
                     </TouchableOpacity>
                   </View>
                 </View>
-              ) : entries.length === 0 ? (
+              ) : visibleEntries.length === 0 ? (
                 <View style={st.centerState} testID="leaderboard-empty">
                   <Icon name="lorc/trophy" size={30} color="#78716C" />
                   <Text style={st.stateTitle}>
@@ -685,8 +761,9 @@ const LeaderboardModal: React.FC<Props> = ({
                   </Text>
                 </View>
               ) : (
-                entries.map(entry => {
+                visibleEntries.map(entry => {
                   const isTop3 = entry.rank <= 3;
+                  const safeName = safeDisplayNameForViewer(entry.displayName);
                   return (
                     <View
                       key={`${entry.replayId}-${entry.rank}`}
@@ -701,7 +778,7 @@ const LeaderboardModal: React.FC<Props> = ({
                         <View style={{ flex: 1, minWidth: 0 }}>
                           <View style={st.entryNameRow}>
                             <Text style={st.entryName} numberOfLines={1}>
-                              {entry.displayName}
+                              {safeName}
                               {entry.isSelf ? ' (You)' : ''}
                             </Text>
                             {entry.mode === 'adventure' && entry.stats.stars > 0 && (
@@ -794,6 +871,21 @@ const LeaderboardModal: React.FC<Props> = ({
                             <Text style={st.rowBtnText}>Challenge</Text>
                           </TouchableOpacity>
                         )}
+                        {!entry.isSelf && (
+                          <TouchableOpacity
+                            testID={`leaderboard-moderate-${entry.rank}`}
+                            onPress={() => {
+                              sfx('click');
+                              setModerationTarget(entry);
+                            }}
+                            style={st.moderateBtn}
+                            activeOpacity={0.85}
+                            accessibilityRole="button"
+                            accessibilityLabel={`Hide or report ${safeName}`}
+                          >
+                            <Icon name="lorc/laser-warning" size={13} color="#78716C" noShadow />
+                          </TouchableOpacity>
+                        )}
                       </View>
                     </View>
                   );
@@ -858,6 +950,66 @@ const LeaderboardModal: React.FC<Props> = ({
               >
                 <Text style={st.inviteHeroText}>Got it!</Text>
               </TouchableOpacity>
+            </View>
+          </View>
+        </MotionModal>
+      )}
+
+      {/* Hide / Report Player Confirmation Modal (Apple Guideline 1.2 UGC compliance) */}
+      {moderationTarget && (
+        <MotionModal
+          visible
+          interactive
+          transparent
+          onRequestClose={() => setModerationTarget(null)}
+          testID="leaderboard-moderation-modal"
+        >
+          <View
+            style={[
+              st.subOverlay,
+              {
+                paddingTop: Math.max(16, insets.top + 8),
+                paddingBottom: Math.max(16, insets.bottom + 8),
+                paddingLeft: Math.max(16, insets.left),
+                paddingRight: Math.max(16, insets.right),
+              },
+            ]}
+          >
+            <View style={st.subCard}>
+              <Text style={st.subTitle}>
+                Hide or Report {safeDisplayNameForViewer(moderationTarget.displayName)}?
+              </Text>
+              <Text style={st.stateText}>
+                Hiding removes this player&apos;s entries from your leaderboards immediately. You can restore hidden players anytime in Friends.
+              </Text>
+              <View style={st.moderationActions}>
+                <TouchableOpacity
+                  testID="moderation-hide-btn"
+                  style={st.inviteHeroBtn}
+                  onPress={() => handleHidePlayer(moderationTarget)}
+                  accessibilityRole="button"
+                >
+                  <Text style={st.inviteHeroText}>Hide Player</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  testID="moderation-report-btn"
+                  style={[st.inviteHeroBtn, st.reportDangerBtn]}
+                  onPress={() => void handleReportAndHidePlayer(moderationTarget)}
+                  accessibilityRole="button"
+                >
+                  <Text style={[st.inviteHeroText, { color: COLORS.canvasWhite }]}>
+                    Report &amp; Hide
+                  </Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  testID="moderation-cancel-btn"
+                  style={st.cancelModerationBtn}
+                  onPress={() => setModerationTarget(null)}
+                  accessibilityRole="button"
+                >
+                  <Text style={st.rowBtnText}>Cancel</Text>
+                </TouchableOpacity>
+              </View>
             </View>
           </View>
         </MotionModal>
@@ -1473,6 +1625,46 @@ const st = StyleSheet.create({
     fontSize: 11,
     fontWeight: '900',
     color: INK,
+  },
+  moderateBtn: {
+    width: 34,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 6,
+    borderRadius: 8,
+    borderWidth: 1.5,
+    borderColor: '#D6CFC4',
+    backgroundColor: COLORS.paperBeige,
+  },
+  blockedSection: {
+    marginTop: 4,
+    paddingTop: 6,
+    borderTopWidth: 1,
+    borderColor: '#E5DDD0',
+    gap: 4,
+  },
+  blockedHeading: {
+    fontSize: 10,
+    fontWeight: '900',
+    letterSpacing: 0.7,
+    color: '#78716C',
+  },
+  moderationActions: {
+    gap: 8,
+    marginTop: 4,
+  },
+  reportDangerBtn: {
+    backgroundColor: COLORS.impactRed,
+    borderColor: INK,
+  },
+  cancelModerationBtn: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 9,
+    borderRadius: 10,
+    borderWidth: 1.5,
+    borderColor: '#D6CFC4',
+    backgroundColor: COLORS.paperBeige,
   },
   selfBar: {
     paddingHorizontal: 12,

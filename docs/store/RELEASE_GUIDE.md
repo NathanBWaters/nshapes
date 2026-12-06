@@ -1,117 +1,214 @@
 # NShapes Mobile Store Release Guide (Apple App Store & Google Play)
 
-This repository is pre-configured for **Expo Application Services (EAS Build, EAS Submit, and EAS Update)** using Continuous Native Generation (CNG — no committed `ios/` or `android/` folders).
+End-to-end, zero-ambiguity submission playbook for shipping **NShapes** (`com.nshapes.app`, Store Version `1.0.0`) from freshly approved **Apple Developer Program** and **Google Play Console** accounts using **Expo Application Services (EAS Build, EAS Submit, and EAS Update)** with Continuous Native Generation (CNG — `ios/` and `android/` are never committed).
 
 ---
 
-## 1. One-Time Prerequisites
+## Phase 0: Verify Approved Accounts & Create Store App Records
 
-1. **Expo / EAS Account:** Create a free account at [expo.dev](https://expo.dev).
-2. **Apple Developer Program** (\$99/yr): Enroll at [developer.apple.com](https://developer.apple.com) and create an App ID + App Store Connect app record with Bundle ID **`com.nshapes.app`**.
-3. **Google Play Console** (\$25 one-time): Enroll at [play.google.com/console](https://play.google.com/console) and create an app with package name **`com.nshapes.app`**.
+Before running EAS commands, create the bare app records once in each console:
+
+1. **Expo / EAS Account:** Sign up or sign in at [expo.dev](https://expo.dev) (free tier supports EAS Build, Submit, and Update).
+2. **Apple Developer & App Store Connect:**
+   - Confirm membership is active at [developer.apple.com](https://developer.apple.com).
+   - Register App ID **`com.nshapes.app`** under **Certificates, Identifiers & Profiles → Identifiers** (default capabilities only — no Push, HealthKit, or iCloud needed).
+   - Open [appstoreconnect.apple.com](https://appstoreconnect.apple.com) → **Apps → + → New App**:
+     - Platforms: **iOS** *(supports iPhone & iPad)*
+     - Name: **`NShapes`**
+     - Primary Language: **English (U.S.)**
+     - Bundle ID: **`com.nshapes.app`**
+     - SKU: **`com.nshapes.app`**
+3. **Google Play Console:**
+   - Open [play.google.com/console](https://play.google.com/console) → **All apps → Create app**:
+     - App name: **`NShapes`**
+     - Default language: **English (United States)**
+     - App or game: **Game**
+     - Free or paid: **Free**
+   - *(Google Play locks package name `com.nshapes.app` automatically on your very first `.aab` upload.)*
 
 ---
 
-## 2. One-Time Project Linking (Local CLI)
+## Phase 1: One-Time EAS Project Linking (`EAS_PROJECT_ID`)
+
+Run these once locally in the repository root:
 
 ```bash
 # 1. Authenticate with Expo
 npx eas-cli login
 
-# 2. Link this repo to an EAS project (creates your EAS projectId)
+# 2. Initialize & link this repository to your Expo account (creates an EAS project UUID)
 npx eas-cli init
 
-# 3. Record the generated projectId from `eas project:info`
-#    Set EAS_PROJECT_ID in your shell and in GitHub Repo Secrets/Variables
-#    (or paste into app.config.js extra.eas.projectId once initialized).
-export EAS_PROJECT_ID="<your-eas-project-uuid>"
+# 3. Inspect the generated Project ID
+npx eas-cli project:info
 ```
 
-### Optional: Wire GitHub Actions Mobile Releases (`.github/workflows/mobile-release.yml`)
-1. Generate a robot/access token at **expo.dev → Account Settings → Access Tokens**.
-2. In GitHub **Settings → Secrets and variables → Actions**, add:
-   - Secret **`EXPO_TOKEN`**: your Expo access token
-   - Variable **`EAS_PROJECT_ID`**: your EAS project UUID from `eas init`
-3. Run builds, submissions, or OTA updates anytime from **Actions → Mobile Release (EAS)**!
+Then wire **`EAS_PROJECT_ID`** so `app.config.js` configures `extra.eas.projectId` and `updates.url` (`https://u.expo.dev/<EAS_PROJECT_ID>`).
+
+> **Important (EAS Cloud Build Guard):** `app.config.js` enforces a fail-fast guard when `EAS_BUILD=true` so `expo-updates` is never silently disabled on EAS cloud workers. A local shell `export EAS_PROJECT_ID=...` or GitHub Actions `vars.EAS_PROJECT_ID` alone is **not** inherited by EAS cloud build workers.
+
+Configure it in **one** of these two ways (Option A recommended):
+
+- **Option A (Recommended — works everywhere automatically):** Paste your public EAS project UUID into `DEFAULT_EAS_PROJECT_ID` in `app.config.js` and commit it (EAS project IDs are public identifiers, not secrets).
+- **Option B (EAS Environment Variables):** Register it on EAS cloud workers for each environment, plus set locally:
+  ```bash
+  npx eas-cli env:create --name EAS_PROJECT_ID --value "<your-eas-project-uuid>" --environment production --visibility plaintext
+  npx eas-cli env:create --name EAS_PROJECT_ID --value "<your-eas-project-uuid>" --environment preview --visibility plaintext
+  export EAS_PROJECT_ID="<your-eas-project-uuid>"
+  ```
+
+### Optional: Enable GitHub Actions One-Click Mobile Releases (`.github/workflows/mobile-release.yml`)
+1. Create an Expo access token at **expo.dev → Account Settings → Access Tokens**.
+2. In GitHub **Repo Settings → Secrets and variables → Actions**, add:
+   - **Secret** `EXPO_TOKEN`: your Expo access token
+   - **Variable** `EAS_PROJECT_ID`: your EAS project UUID from `eas init`
+3. Trigger builds, submissions, or OTA updates anytime from **GitHub Actions → Mobile Release (EAS)**.
 
 ---
 
-## 3. Pre-Release Verification
+## Phase 2: Pre-Release Local Verification
 
-Before cutting a store binary, run the full local check suite:
+Run the full verification gate on `main` before cutting store binaries:
 
 ```bash
-npm run verify:guardrails   # TypeScript, ESLint perf rules, icons, balance eras, store readiness, perf tests
-npm run test:fast           # Unit & integration test suite
-npx expo-doctor             # Verify Expo SDK 54 native compatibility (17/17 checks)
+# 1. Code, lint, icons, synergies, balance eras, store readiness & perf guardrails
+npm run verify:guardrails
+
+# 2. Unit & integration tests
+npm run test:fast
+
+# 3. Verify Expo SDK 54 native compatibility
+npm run mobile:doctor
+
+# 4. Verify clean native iOS & Android prebuild generation (cleans up ios/ and android/)
+npm run mobile:prebuild:check
+
+# 5. Confirm live legal & support pages return HTTP 200
+curl -sI https://nathanbwaters.github.io/nshapes/privacy.html | head -n 1
+curl -sI https://nathanbwaters.github.io/nshapes/support.html | head -n 1
 ```
 
-To regenerate crisp icons, Play feature graphic, or store screenshots after UI updates:
+If UI visuals changed since the last capture, refresh store icons, Play feature graphic, and all 6 screenshot classes:
 
 ```bash
-npm run store:assets        # Regenerate assets/icon.png, adaptive/monochrome icons, splash, feature graphic
-npm run store:screenshots   # Regenerate Apple (iPhone 6.9", iPad 13") & Google (Phone, 10" Tablet) screenshots
+npm run store:assets        # assets/icon.png, adaptive/monochrome icons, splash, Play 512px icon & 1024x500 feature graphic
+npm run store:screenshots   # iPhone 6.9", iPhone 6.5", iPad 13", Android Phone, Android 7" & 10" Tablets
 ```
 
 ---
 
-## 4. Test on Real Devices First (Preview Builds)
+## Phase 3: Real-Device Smoke Test (Preview Builds)
+
+Always test a real production-bundled Preview build on hardware before submitting:
 
 ```bash
-# Android sideloadable APK + iOS internal ad-hoc build (or iOS Simulator build)
+# Builds sideloadable Android .apk + iOS internal ad-hoc .ipa
 npm run mobile:build:preview
-# Or specifically iOS Simulator build (no Apple Developer device UDID needed):
+
+# Or iOS Simulator build (no Apple device UDID registration needed):
 npx eas-cli build --platform ios --profile preview-simulator
 ```
 
-Verify on device:
-- [ ] Live synthesized music & weapon SFX play cleanly (and respect iPhone Silent Switch)
-- [ ] Backgrounding the app suspends audio immediately and resumes cleanly on return
-- [ ] Android hardware Back button navigates cleanly across all 4 modes without abrupt app exit
-- [ ] `/dev/*` routes are completely absent from production builds
-- [ ] Options → Privacy Policy & Support links open live GitHub Pages URLs
-- [ ] Options → Colorblind Mode, Gameplay Analytics opt-out, and Reset Game all work
+### Real-Device QA Checklist
+- [ ] **Audio & Silent Switch:** Live synthesized music & weapon SFX play cleanly; flipping the iPhone Silent/Ring switch mutes game audio (`AVAudioSession` ambient); backgrounding suspends audio immediately and returning resumes cleanly.
+- [ ] **Safe Area & Layout:** No notch, Dynamic Island, Home Indicator, or Android edge-to-edge nav-bar overlap on phones or tablets.
+- [ ] **Android Hardware Back Button:** Navigates cleanly across Adventure, Starfall Summit, Free Play, Style Store, Ranks, and Settings without unexpected exits.
+- [ ] **Core Modes Offline:** Turn on Airplane Mode — verify Adventure Mode, Starfall Summit Solo, Free Play (Zen & Daily), and Free Style Store all play cleanly with zero crashes or unhandled network errors.
+- [ ] **Online Features:** Turn network back on — verify **Starfall Summit → Co-Op** room creation (4-char code), **Ranks** leaderboards & Hide/Report moderation, and **Settings → Feedback** submission + **Clear** deletion.
+- [ ] **Settings & Privacy Controls:** Verify Colorblind Mode live 3-card preview, Text Size (`Normal`/`Large`), Save Backup Code export/restore, **Gameplay Analytics** ON/OFF toggle, **Privacy Policy** & **Support & FAQ** links opening live HTTPS pages, and **Reset Game**.
+- [ ] **Production Cleanliness:** Confirm zero `/dev/*` routes, debug overlays, or "Web-only" placeholders appear anywhere.
 
 ---
 
-## 5. Build & Submit v1.0.0 to App Store & Google Play
+## Phase 4: Build Production Binaries (`eas build`)
 
-### iOS (TestFlight → App Store)
+`eas.json` has `cli.appVersionSource: "remote"` and `build.production.autoIncrement: true`, so EAS automatically increments iOS `CFBundleVersion` and Android `versionCode` on every production build while keeping marketing version `1.0.0`.
+
 ```bash
-# 1. Build signed .ipa (EAS prompts to create Distribution Cert & Provisioning Profile automatically)
+# Build iOS App Store .ipa (EAS prompts once to generate & store Distribution Cert + Provisioning Profile)
 npm run mobile:build:ios
 
-# 2. Submit to App Store Connect / TestFlight (EAS guides you through Apple ID / App Store Connect API Key)
-npm run mobile:submit:ios
-```
-Then in **App Store Connect**:
-1. Paste copy, keywords, URLs, Privacy Nutrition Label, and review notes from [`docs/store/app-store-connect.md`](./app-store-connect.md).
-2. Upload screenshots from `store-assets/screenshots/ios-iphone-6.9/` and `store-assets/screenshots/ios-ipad-13/`.
-3. Select the TestFlight build and click **Add for Review**.
-
-### Android (Google Play Internal Testing → Production)
-```bash
-# 1. Build signed Android App Bundle (.aab)
+# Build Android Google Play .aab (EAS prompts once to generate & store Upload Keystore)
 npm run mobile:build:android
 
-# 2. First upload ONLY: download the .aab from the EAS build URL and upload it once
-#    manually in Google Play Console → Testing → Internal testing.
-#    For all subsequent releases, create a Google Service Account JSON key (google-service-account.json, gitignored)
-#    and run:
-npm run mobile:submit:android
+# Or build both platforms together:
+npm run mobile:build:prod
 ```
-Then in **Google Play Console**:
-1. Paste copy, Data Safety, and IARC answers from [`docs/store/google-play-console.md`](./google-play-console.md).
-2. Upload `store-assets/google-play/app-icon-512.png`, `store-assets/google-play/feature-graphic.png`, and screenshots from `store-assets/screenshots/android-phone/` and `store-assets/screenshots/android-tablet-10/`.
 
 ---
 
-## 6. Instant Over-The-Air Updates (EAS Update)
+## Phase 5: Submit to Apple App Store (TestFlight → App Review → Release)
 
-For JS-only bug fixes, copy edits, or balance patches that don't change native modules or `version` (`1.0.0`):
+### 5.1 Upload `.ipa` to TestFlight via EAS Submit
+```bash
+npm run mobile:submit:ios
+```
+- On your first run, EAS walks you through authenticating with your Apple ID (or generating an **App Store Connect API Key** — recommended for automated CI submits; for unattended GitHub Actions `build-and-submit`, also add your numeric `ascAppId` to `eas.json` under `submit.production.ios` and upload the API key via `npx eas-cli credentials`) and uploads the latest production `.ipa` straight to TestFlight.
+- Wait ~5–15 minutes for Apple processing, then install on your physical iPhone/iPad via the **TestFlight** app for a final sanity check.
+
+### 5.2 Complete App Store Connect & Submit for Review
+Open your **NShapes** app record in [App Store Connect](https://appstoreconnect.apple.com):
+1. **App Information & Version 1.0.0:** Paste Name, Subtitle, Promotional Text, Keywords, Description, What's New, Copyright, and URLs from [`docs/store/app-store-connect.md`](./app-store-connect.md).
+2. **Screenshots:** Upload all 6 opaque RGB screenshots for each required device class:
+   - iPhone 6.9" Display: `store-assets/screenshots/ios-iphone-6.9/*.png`
+   - iPhone 6.5" Display: `store-assets/screenshots/ios-iphone-6.5/*.png`
+   - iPad Pro 13" Display *(required because `supportsTablet: true`)*: `store-assets/screenshots/ios-ipad-13/*.png`
+3. **App Privacy:** Fill out the Privacy Nutrition Label using Section 4 of [`docs/store/app-store-connect.md`](./app-store-connect.md) (4 unlinked, non-tracking data types matching `PrivacyInfo.xcprivacy` and `privacy.html`).
+4. **Age Rating:** Complete Apple's updated 5-tier questionnaire using Section 5 of [`docs/store/app-store-connect.md`](./app-store-connect.md).
+5. **Pricing & Availability:** Set to **Free** (`$0.00`).
+6. **Build & App Review Information:** Attach the processed TestFlight build (`ITSAppUsesNonExemptEncryption: false` auto-handles Export Compliance), leave **Sign-in required** unchecked, paste Reviewer Notes from Section 7 of [`docs/store/app-store-connect.md`](./app-store-connect.md), and click **Add for Review → Submit to App Review**.
+
+---
+
+## Phase 6: Submit to Google Play Store (Internal → Closed 12×14 → Production)
+
+### 6.1 First `.aab` Upload (One-Time Manual Upload Required by Google)
+Google Play requires uploading the very first `.aab` manually in the web console to register `com.nshapes.app` and initialize Play App Signing:
+1. Download the `.aab` from the EAS build URL printed by `npm run mobile:build:android`.
+2. In [Google Play Console](https://play.google.com/console), open **NShapes → Test and release → Testing → Internal testing** (or **Closed testing**) → **Create new release**.
+3. Opt into **Google Play App Signing** (default/recommended), upload the `.aab`, add release notes, and save/roll out.
+
+### 6.2 Optional: Enable Automated `eas submit` for All Future Android Releases
+1. In **Google Cloud Console**, create a Service Account in a project linked to Play Console, enable the **Google Play Android Developer API**, and download its JSON key to `google-service-account.json` in the repo root *(already `.gitignore`d — NEVER commit this file)*.
+2. In **Play Console → Users and permissions → Invite new users**, grant that Service Account **Release Manager** (or Internal/Closed/Production release) permissions on NShapes.
+3. For every subsequent release, run:
+   ```bash
+   npm run mobile:submit:android
+   ```
+   *(Uploads to the `internal` track as a `draft` release per `eas.json`.)*
+
+### 6.3 Complete Play Console Store Listing & App Content Declarations
+Use [`docs/store/google-play-console.md`](./google-play-console.md) to complete every Play Console dashboard task:
+- **Main store listing:** App Name, Short Description, Full Description, App Icon (`store-assets/google-play/app-icon-512.png`), Feature Graphic (`store-assets/google-play/feature-graphic.png`), Phone screenshots (`android-phone/`), 7" Tablet (`android-tablet-7/`), and 10" Tablet (`android-tablet-10/`).
+- **App content checklist:**
+  - Privacy Policy URL (`https://nathanbwaters.github.io/nshapes/privacy.html`)
+  - App Access (**All functionality available without special access**)
+  - Ads (**No**)
+  - Content Rating (**IARC** questionnaire answers in Section 5)
+  - Target Audience (**13–15, 16–17, 18 and over** ONLY — do NOT check under-13 / Families Policy)
+  - Data Safety (Section 4 — 4 collected, non-shared data types; encrypted in transit; no `AD_ID`)
+
+### 6.4 Personal Account Gate: Closed Testing (12 Testers × 14 Continuous Days)
+If your Google Play account is a **personal account created on or after November 13, 2023**:
+1. Promote your Internal Testing `.aab` (or create a release) in **Test and release → Testing → Closed testing**, and send the Closed Testing track for Google review.
+2. Add at least **15–18 tester emails** (buffer above the 12-tester minimum) or a Google Group, and share your **Join on the web** opt-in link.
+3. Once Closed Testing is approved AND **≥12 testers** have opted in, maintain ≥12 active opted-in testers continuously for **14 consecutive days** (ship at least one small polish update if testers report feedback).
+4. Once Play Console unlocks **Apply for production**, submit the Production Access questionnaire (normally reviewed in ≤7 days), then roll out to **Production**!
+
+---
+
+## Phase 7: Post-Launch Updates (`eas update` vs. Native Binaries)
+
+### Instant Over-The-Air JS Updates (No Store Re-Review)
+For JavaScript bug fixes, copy edits, or balance updates that do **not** change native modules or marketing version (`1.0.0`):
 
 ```bash
 npm run mobile:update:prod -- --message "Balance & bug fix update"
 ```
+*(Because `app.config.js` sets `runtimeVersion: { policy: "appVersion" }`, OTA updates automatically target every installed `1.0.0` binary safely.)*
 
-When bumping native dependencies or store marketing version (`1.0.0` → `1.1.0`), update `STORE_VERSION` in `app.config.js` and `src/utils/storeUrls.ts` and cut fresh production native binaries (`npm run mobile:build:prod`).
+### Native Dependency Changes or Marketing Version Bumps (`1.0.0` → `1.1.0`)
+Whenever you add/upgrade native Expo/RN packages, change permissions/icons, or bump the store marketing version:
+1. Update `STORE_VERSION` in `app.config.js` and `src/utils/storeUrls.ts`.
+2. Run `npm run verify:guardrails && npm run test:fast && npm run mobile:prebuild:check`.
+3. Cut fresh production binaries (`npm run mobile:build:prod`) and submit via `npm run mobile:submit:ios` and `npm run mobile:submit:android`.

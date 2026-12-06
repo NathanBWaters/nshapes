@@ -662,7 +662,9 @@ export class Chip {
           cfg.master.softClipDrive === MASTER_BUS.softClipDrive
             ? SOFT_CLIP_CURVE
             : makeSoftClipCurve(MASTER_BUS.softClipSamples, cfg.master.softClipDrive);
-        const isMobile = typeof navigator !== 'undefined' && /iPhone|iPad|iPod|Android/i.test(navigator.userAgent ?? '');
+        const isMobile =
+          Platform.OS !== 'web' ||
+          (typeof navigator !== 'undefined' && /iPhone|iPad|iPod|Android/i.test(navigator.userAgent ?? ''));
         shaper.oversample = isMobile ? 'none' : '2x';
         this.masterShaper = shaper;
         postMaster = postLimiter.connect(shaper);
@@ -1777,11 +1779,11 @@ export class Chip {
     src.loop = true;
     const f = ctx.createBiquadFilter();
     f.type = opts.type ?? 'bandpass';
-    f.frequency.setValueAtTime(opts.filter ?? 3000, at);
-    if (opts.sweepTo) f.frequency.exponentialRampToValueAtTime(opts.sweepTo, at + opts.dur);
+    f.frequency.setValueAtTime(Math.max(20, opts.filter ?? 3000), at);
+    if (opts.sweepTo) f.frequency.exponentialRampToValueAtTime(Math.max(20, opts.sweepTo), at + opts.dur);
     f.Q.value = 0.7;
     const g = ctx.createGain();
-    const v = (opts.vol ?? 0.4) * 0.5;
+    const v = Math.max(0.0001, (opts.vol ?? 0.4) * 0.5);
     if (opts.attack) {
       g.gain.setValueAtTime(0.0001, at);
       g.gain.exponentialRampToValueAtTime(v, at + Math.min(opts.attack, opts.dur * 0.95));

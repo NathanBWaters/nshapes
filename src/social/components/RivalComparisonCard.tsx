@@ -12,6 +12,7 @@ import Icon from '@/components/Icon';
 import { FighterAvatar } from '@/components/fighters';
 import { COLORS } from '@/utils/colors';
 import { INK } from '@/adventure/components/ui';
+import { safeDisplayNameForViewer } from '../moderation';
 import {
   formatClearTime,
   type PaceTracePoint,
@@ -63,6 +64,7 @@ const RivalComparisonCard: React.FC<Props> = ({
   testID = 'rival-comparison-card',
 }) => {
   const { entry, relation } = rival;
+  const rivalDisplayName = safeDisplayNameForViewer(entry.displayName);
   const rivalTrace = useMemo(() => entry.paceTrace ?? [], [entry.paceTrace]);
   const wonHeadToHead =
     (selfStats.victory && !entry.stats.victory) ||
@@ -71,16 +73,16 @@ const RivalComparisonCard: React.FC<Props> = ({
   const headline = useMemo(() => {
     if (selfStats.victory && entry.stats.victory && rival.clearMsDelta < -150) {
       const sec = (Math.abs(rival.clearMsDelta) / 1000).toFixed(1);
-      return `You beat ${entry.displayName} by ${sec}s!`;
+      return `You beat ${rivalDisplayName} by ${sec}s!`;
     }
     if (rival.dpmDelta > 0) {
-      return `You outpaced ${entry.displayName} by +${rival.dpmDelta.toLocaleString('en-US')} DPM!`;
+      return `You outpaced ${rivalDisplayName} by +${rival.dpmDelta.toLocaleString('en-US')} DPM!`;
     }
     if (rival.dpmDelta < 0) {
-      return `${Math.abs(rival.dpmDelta).toLocaleString('en-US')} DPM behind ${entry.displayName}`;
+      return `${Math.abs(rival.dpmDelta).toLocaleString('en-US')} DPM behind ${rivalDisplayName}`;
     }
-    return `Tied with ${entry.displayName}!`;
-  }, [entry.displayName, entry.stats.victory, rival.clearMsDelta, rival.dpmDelta, selfStats.victory]);
+    return `Tied with ${rivalDisplayName}!`;
+  }, [rivalDisplayName, entry.stats.victory, rival.clearMsDelta, rival.dpmDelta, selfStats.victory]);
 
   const maxT = useMemo(() => {
     const a = selfTrace[selfTrace.length - 1]?.tMs ?? selfStats.clearMs;
@@ -139,7 +141,7 @@ const RivalComparisonCard: React.FC<Props> = ({
         </View>
         <View style={st.side}>
           <FighterAvatar character={entry.fighter as CharacterName} size={34} framed animate={false} />
-          <Text style={st.playerName} numberOfLines={1}>{entry.displayName}</Text>
+          <Text style={st.playerName} numberOfLines={1}>{rivalDisplayName}</Text>
         </View>
       </View>
 
@@ -155,7 +157,7 @@ const RivalComparisonCard: React.FC<Props> = ({
               </View>
               <View style={st.legendDotRow}>
                 <View style={[st.dot, { backgroundColor: COLORS.impactOrange }]} />
-                <Text style={st.legendLabel}>{entry.displayName}</Text>
+                <Text style={st.legendLabel}>{rivalDisplayName}</Text>
               </View>
             </View>
           </View>

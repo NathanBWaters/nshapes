@@ -18,6 +18,7 @@ import { sfx } from '@/audio';
 import { getArmoryWeapon } from '@/adventure/data/armory';
 import { INK } from '@/adventure/components/ui';
 import { fetchSocialLeaderboard } from '../client';
+import { BlockedSocialPlayersStorage, safeDisplayNameForViewer } from '../moderation';
 import { SocialProfileStorage } from '../profile';
 import {
   SOCIAL_METRICS,
@@ -74,6 +75,17 @@ const LevelLeaderboardPreview: React.FC<LevelLeaderboardPreviewProps> = ({
   const [friendCount, setFriendCount] = useState<number>(0);
   const [loading, setLoading] = useState<boolean>(false);
   const [offline, setOffline] = useState<boolean>(false);
+  const [blockedIds, setBlockedIds] = useState<Set<string>>(() => BlockedSocialPlayersStorage.getIds());
+
+  useEffect(
+    () => BlockedSocialPlayersStorage.subscribe(list => setBlockedIds(new Set(list.map(p => p.playerId)))),
+    [],
+  );
+
+  const visibleEntries = useMemo(
+    () => entries.filter(e => e.isSelf || !blockedIds.has(e.playerId)),
+    [entries, blockedIds],
+  );
 
   useEffect(() => {
     if (!expanded) return;
@@ -220,15 +232,16 @@ const LevelLeaderboardPreview: React.FC<LevelLeaderboardPreviewProps> = ({
       </View>
 
       {/* Top 3 Leaderboard Entries or Empty/Loading States */}
-      {loading && entries.length === 0 ? (
+      {loading && visibleEntries.length === 0 ? (
         <View style={st.stateBox}>
           <ActivityIndicator size="small" color={dark ? COLORS.actionYellow : INK} />
           <Text style={[st.stateText, dark && st.stateTextDark]}>Loading high scores…</Text>
         </View>
-      ) : entries.length > 0 ? (
+      ) : visibleEntries.length > 0 ? (
         <View style={st.list}>
-          {entries.map((entry, idx) => {
+          {visibleEntries.map((entry, idx) => {
             const badgeBg = RANK_COLORS[idx] ?? '#E7E0D4';
+            const safeName = safeDisplayNameForViewer(entry.displayName);
             return (
               <View
                 key={`${entry.replayId}-${entry.rank}`}
@@ -253,7 +266,7 @@ const LevelLeaderboardPreview: React.FC<LevelLeaderboardPreviewProps> = ({
                 <View style={st.nameCol}>
                   <View style={st.nameLine}>
                     <Text style={[st.playerName, dark && st.playerNameDark]} numberOfLines={1}>
-                      {entry.displayName}
+                      {safeName}
                       {entry.isSelf ? ' (You)' : ''}
                     </Text>
                     {entry.mode === 'adventure' && entry.stats.stars > 0 && (
@@ -286,7 +299,7 @@ const LevelLeaderboardPreview: React.FC<LevelLeaderboardPreviewProps> = ({
                     style={[st.miniBtn, dark && st.miniBtnDark]}
                     activeOpacity={0.85}
                     accessibilityRole="button"
-                    accessibilityLabel={`Watch ${entry.displayName}'s replay`}
+                    accessibilityLabel={`Watch ${safeName}'s replay`}
                   >
                     <Icon name="delapouite/eye-target" size={13} color={dark ? COLORS.actionYellow : INK} noShadow />
                   </TouchableOpacity>

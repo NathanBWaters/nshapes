@@ -43,11 +43,18 @@ export function normalizeCoopServerBase(rawUrl: string): { httpBaseUrl: string; 
   }
 
   try {
-    const parsed = new URL(candidate);
-    const protocol = parsed.protocol.toLowerCase();
-    const isSecure = protocol === 'https:' || protocol === 'wss:';
-    const isInsecure = protocol === 'http:' || protocol === 'ws:';
+    // React Native's built-in URL polyfill only extracts `host` and `pathname`
+    // for `http:` / `https:` schemes, returning empty strings for `ws:` / `wss:`.
+    // Normalize the scheme to http(s) before parsing while preserving security.
+    const schemeMatch = candidate.match(/^([a-zA-Z][a-zA-Z0-9+.-]*):\/\//);
+    const rawScheme = schemeMatch ? `${schemeMatch[1].toLowerCase()}:` : '';
+    const isSecure = rawScheme === 'https:' || rawScheme === 'wss:';
+    const isInsecure = rawScheme === 'http:' || rawScheme === 'ws:';
     if (!isSecure && !isInsecure) return null;
+
+    const httpCandidate = candidate.replace(/^wss:\/\//i, 'https://').replace(/^ws:\/\//i, 'http://');
+    const parsed = new URL(httpCandidate);
+    if (!parsed.host) return null;
 
     const cleanPath = parsed.pathname.replace(/\/+$/, '');
     const httpProtocol = isSecure ? 'https:' : 'http:';

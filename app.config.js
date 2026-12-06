@@ -1,8 +1,40 @@
+const { withAndroidManifest } = require('@expo/config-plugins');
 const pkg = require('./package.json');
 
 const WEB_BASE_URL = process.env.EXPO_BASE_URL || '';
 const IS_WEB_SUBPATH = Boolean(WEB_BASE_URL);
-const EAS_PROJECT_ID = process.env.EAS_PROJECT_ID || process.env.EXPO_PUBLIC_EAS_PROJECT_ID || '';
+// Public EAS project UUID returned by `npx eas-cli init`.
+// Paste it here (recommended) or configure `EAS_PROJECT_ID` via `eas env:create`
+// so remote EAS Build cloud workers always bake `updates.url` into store binaries.
+const DEFAULT_EAS_PROJECT_ID = '';
+const EAS_PROJECT_ID = (
+  process.env.EAS_PROJECT_ID ||
+  process.env.EXPO_PUBLIC_EAS_PROJECT_ID ||
+  DEFAULT_EAS_PROJECT_ID
+).trim();
+
+if (process.env.EAS_BUILD === 'true' && !EAS_PROJECT_ID) {
+  throw new Error(
+    'EAS_PROJECT_ID is unset on the EAS Build worker — expo-updates OTA would be silently disabled! ' +
+      'Paste your public EAS project UUID into DEFAULT_EAS_PROJECT_ID in app.config.js (recommended) ' +
+      'or run: eas env:create --name EAS_PROJECT_ID --value <uuid> --environment production --visibility plaintext'
+  );
+}
+
+/**
+ * Declares `android:appCategory="game"` on `<application>` so Android 16 (API 36)
+ * preserves our portrait orientation lock on large screens / foldables and enables
+ * Android Game Mode optimizations.
+ */
+function withAndroidGameCategory(config) {
+  return withAndroidManifest(config, (mod) => {
+    const application = mod.modResults.manifest.application?.[0];
+    if (application?.$) {
+      application.$['android:appCategory'] = 'game';
+    }
+    return mod;
+  });
+}
 
 const STORE_VERSION = '1.0.0';
 const PRIVACY_POLICY_URL = 'https://nathanbwaters.github.io/nshapes/privacy.html';
@@ -51,6 +83,31 @@ export default {
               'NSPrivacyCollectedDataTypePurposeAnalytics',
             ],
           },
+          {
+            NSPrivacyCollectedDataType: 'NSPrivacyCollectedDataTypeUserID',
+            NSPrivacyCollectedDataTypeLinked: false,
+            NSPrivacyCollectedDataTypeTracking: false,
+            NSPrivacyCollectedDataTypePurposes: [
+              'NSPrivacyCollectedDataTypePurposeAppFunctionality',
+              'NSPrivacyCollectedDataTypePurposeAnalytics',
+            ],
+          },
+          {
+            NSPrivacyCollectedDataType: 'NSPrivacyCollectedDataTypeGameplayContent',
+            NSPrivacyCollectedDataTypeLinked: false,
+            NSPrivacyCollectedDataTypeTracking: false,
+            NSPrivacyCollectedDataTypePurposes: [
+              'NSPrivacyCollectedDataTypePurposeAppFunctionality',
+            ],
+          },
+          {
+            NSPrivacyCollectedDataType: 'NSPrivacyCollectedDataTypeOtherUserContent',
+            NSPrivacyCollectedDataTypeLinked: false,
+            NSPrivacyCollectedDataTypeTracking: false,
+            NSPrivacyCollectedDataTypePurposes: [
+              'NSPrivacyCollectedDataTypePurposeAppFunctionality',
+            ],
+          },
         ],
         NSPrivacyAccessedAPITypes: [
           {
@@ -85,6 +142,7 @@ export default {
         'android.permission.READ_EXTERNAL_STORAGE',
         'android.permission.WRITE_EXTERNAL_STORAGE',
         'android.permission.SYSTEM_ALERT_WINDOW',
+        'com.google.android.gms.permission.AD_ID',
       ],
     },
     web: {
@@ -123,6 +181,7 @@ export default {
           enableFFmpeg: false,
         },
       ],
+      withAndroidGameCategory,
     ],
     extra: {
       privacyPolicyUrl: PRIVACY_POLICY_URL,

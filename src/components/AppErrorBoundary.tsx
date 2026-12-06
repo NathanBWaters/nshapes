@@ -1,5 +1,6 @@
 import React from 'react';
 import { View, Text, Pressable, StyleSheet, Platform, ScrollView } from 'react-native';
+import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import { COLORS, RADIUS } from '@/utils/colors';
 import { copyToClipboard } from '@/utils/clipboard';
 import { MONO_FONT } from '@/utils/fonts';
@@ -76,52 +77,70 @@ export class AppErrorBoundary extends React.Component<Props, State> {
     }
 
     return (
-      <View style={styles.root} testID="app-error-boundary">
-        <View style={styles.card}>
-          <Text style={styles.eyebrow}>NSHAPES</Text>
-          <Text style={styles.title}>Something went wrong</Text>
-          <Text style={styles.body}>
-            Your saved progress is safe on your device. Tap below to restart the screen cleanly.
-          </Text>
-          {Boolean(this.state.errorMessage) && (
-            <ScrollView style={styles.errorBox} contentContainerStyle={styles.errorBoxContent}>
-              <Text style={styles.errorText} selectable>
-                {this.state.errorMessage}
-              </Text>
-            </ScrollView>
-          )}
-          <View style={styles.actions}>
-            <Pressable
-              accessibilityRole="button"
-              testID="error-boundary-retry"
-              onPress={this.handleReset}
-              style={({ pressed }) => [styles.primaryBtn, pressed && styles.pressed]}
+      <SafeAreaInsetsContext.Consumer>
+        {(rawInsets) => {
+          const insets = rawInsets ?? { top: 0, bottom: 0, left: 0, right: 0 };
+          return (
+            <View
+              style={[
+                styles.root,
+                {
+                  paddingTop: Math.max(20, insets.top + 12),
+                  paddingBottom: Math.max(20, insets.bottom + 12),
+                  paddingLeft: Math.max(20, insets.left + 12),
+                  paddingRight: Math.max(20, insets.right + 12),
+                },
+              ]}
+              testID="app-error-boundary"
             >
-              <Text style={styles.primaryBtnText}>RETURN TO GAME</Text>
-            </Pressable>
-            <View style={styles.secondaryRow}>
-              <Pressable
-                accessibilityRole="button"
-                testID="error-boundary-reload"
-                onPress={() => void this.handleReload()}
-                style={({ pressed }) => [styles.secondaryBtn, pressed && styles.pressed]}
-              >
-                <Text style={styles.secondaryBtnText}>RELOAD APP</Text>
-              </Pressable>
-              <Pressable
-                accessibilityRole="button"
-                testID="error-boundary-copy"
-                onPress={() => void this.handleCopy()}
-                style={({ pressed }) => [styles.secondaryBtn, pressed && styles.pressed]}
-              >
-                <Text style={styles.secondaryBtnText}>
-                  {this.state.copied ? 'COPIED ✓' : 'COPY DETAILS'}
+              <View style={styles.card}>
+                <Text style={styles.eyebrow}>NSHAPES</Text>
+                <Text style={styles.title}>Something went wrong</Text>
+                <Text style={styles.body}>
+                  Your saved progress is safe on your device. Tap below to restart the screen cleanly.
                 </Text>
-              </Pressable>
+                {Boolean(this.state.errorMessage) && (
+                  <ScrollView style={styles.errorBox} contentContainerStyle={styles.errorBoxContent}>
+                    <Text style={styles.errorText} selectable>
+                      {this.state.errorMessage}
+                    </Text>
+                  </ScrollView>
+                )}
+                <View style={styles.actions}>
+                  <Pressable
+                    accessibilityRole="button"
+                    testID="error-boundary-retry"
+                    onPress={this.handleReset}
+                    style={({ pressed }) => [styles.primaryBtn, pressed && styles.pressed]}
+                  >
+                    <Text style={styles.primaryBtnText}>RETURN TO GAME</Text>
+                  </Pressable>
+                  <View style={styles.secondaryRow}>
+                    <Pressable
+                      accessibilityRole="button"
+                      testID="error-boundary-reload"
+                      onPress={() => void this.handleReload()}
+                      style={({ pressed }) => [styles.secondaryBtn, pressed && styles.pressed]}
+                    >
+                      <Text style={styles.secondaryBtnText}>RELOAD APP</Text>
+                    </Pressable>
+                    <Pressable
+                      accessibilityRole="button"
+                      testID="error-boundary-copy"
+                      onPress={() => void this.handleCopy()}
+                      style={({ pressed }) => [styles.secondaryBtn, pressed && styles.pressed]}
+                    >
+                      <Text style={styles.secondaryBtnText}>
+                        {this.state.copied ? 'COPIED ✓' : 'COPY DETAILS'}
+                      </Text>
+                    </Pressable>
+                  </View>
+                </View>
+              </View>
             </View>
-          </View>
-        </View>
-      </View>
+          );
+        }}
+      </SafeAreaInsetsContext.Consumer>
     );
   }
 }

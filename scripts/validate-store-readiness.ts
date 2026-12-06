@@ -80,10 +80,47 @@ assertPng('assets/splash-icon.png', 1024, 1024);
 assertPng('store-assets/google-play/app-icon-512.png', 512, 512, { requireOpaque: true });
 assertPng('store-assets/google-play/feature-graphic.png', 1024, 500, { requireOpaque: true });
 
+// 1b. Validate Store Marketing Screenshots (exact dimensions, opaque RGB colorType, min count)
+interface ScreenshotSpec {
+  dir: string;
+  width: number;
+  height: number;
+  minCount: number;
+  required: boolean;
+}
+
+const SCREENSHOT_SPECS: ScreenshotSpec[] = [
+  { dir: 'store-assets/screenshots/ios-iphone-6.9', width: 1320, height: 2868, minCount: 4, required: true },
+  { dir: 'store-assets/screenshots/ios-iphone-6.5', width: 1284, height: 2778, minCount: 4, required: false },
+  { dir: 'store-assets/screenshots/ios-ipad-13', width: 2064, height: 2752, minCount: 4, required: true },
+  { dir: 'store-assets/screenshots/android-phone', width: 1080, height: 1920, minCount: 4, required: true },
+  { dir: 'store-assets/screenshots/android-tablet-7', width: 1200, height: 1920, minCount: 4, required: false },
+  { dir: 'store-assets/screenshots/android-tablet-10', width: 1600, height: 2560, minCount: 4, required: true },
+];
+
+for (const spec of SCREENSHOT_SPECS) {
+  const fullDir = path.join(ROOT, spec.dir);
+  if (!fs.existsSync(fullDir)) {
+    if (spec.required) {
+      fail(`Missing required store screenshot directory: ${spec.dir}`);
+    }
+    continue;
+  }
+  const pngs = fs
+    .readdirSync(fullDir)
+    .filter((f) => f.toLowerCase().endsWith('.png'))
+    .sort();
+  if (pngs.length < spec.minCount) {
+    fail(`${spec.dir} must contain at least ${spec.minCount} PNG screenshots, found ${pngs.length}`);
+  }
+  for (const file of pngs) {
+    assertPng(path.join(spec.dir, file), spec.width, spec.height, { requireOpaque: true });
+  }
+}
+
 // 2. Validate Expo app.config.js (evaluating without EXPO_BASE_URL to verify native store config)
 const prevBase = process.env.EXPO_BASE_URL;
 delete process.env.EXPO_BASE_URL;
-// eslint-disable-next-line @typescript-eslint/no-var-requires
 const rawConfig = require(path.join(ROOT, 'app.config.js'));
 if (prevBase !== undefined) process.env.EXPO_BASE_URL = prevBase;
 
@@ -118,8 +155,33 @@ if (!expo) {
   if (!Array.isArray(pm?.NSPrivacyAccessedAPITypes) || pm.NSPrivacyAccessedAPITypes.length < 3) {
     fail('ios.privacyManifests.NSPrivacyAccessedAPITypes must declare required API reasons (UserDefaults, FileTimestamp, SystemBootTime)');
   }
-  if (!Array.isArray(pm?.NSPrivacyCollectedDataTypes) || pm.NSPrivacyCollectedDataTypes.length < 1) {
-    fail('ios.privacyManifests.NSPrivacyCollectedDataTypes must declare anonymous ProductInteraction analytics');
+  if (!Array.isArray(pm?.NSPrivacyCollectedDataTypes)) {
+    fail('ios.privacyManifests.NSPrivacyCollectedDataTypes must be an array');
+  } else {
+    const requiredDataTypes = [
+      'NSPrivacyCollectedDataTypeProductInteraction',
+      'NSPrivacyCollectedDataTypeUserID',
+      'NSPrivacyCollectedDataTypeGameplayContent',
+      'NSPrivacyCollectedDataTypeOtherUserContent',
+    ];
+    for (const dataType of requiredDataTypes) {
+      const entry = pm.NSPrivacyCollectedDataTypes.find(
+        (d: Record<string, unknown>) => d?.NSPrivacyCollectedDataType === dataType
+      );
+      if (!entry) {
+        fail(`ios.privacyManifests.NSPrivacyCollectedDataTypes missing ${dataType}`);
+      } else {
+        if (entry.NSPrivacyCollectedDataTypeLinked !== false) {
+          fail(`${dataType} must set NSPrivacyCollectedDataTypeLinked: false`);
+        }
+        if (entry.NSPrivacyCollectedDataTypeTracking !== false) {
+          fail(`${dataType} must set NSPrivacyCollectedDataTypeTracking: false`);
+        }
+        if (!Array.isArray(entry.NSPrivacyCollectedDataTypePurposes) || entry.NSPrivacyCollectedDataTypePurposes.length === 0) {
+          fail(`${dataType} must declare at least one NSPrivacyCollectedDataTypePurposes entry`);
+        }
+      }
+    }
   }
 
   // Android Store Compliance
@@ -132,13 +194,35 @@ if (!expo) {
   if (!expo.android?.adaptiveIcon?.monochromeImage) {
     fail('android.adaptiveIcon.monochromeImage must be configured');
   }
+  const blockedPerms: string[] = Array.isArray(expo.android?.blockedPermissions)
+    ? expo.android.blockedPermissions
+    : [];
+  for (const perm of [
+    'android.permission.RECORD_AUDIO',
+    'android.permission.READ_EXTERNAL_STORAGE',
+    'android.permission.WRITE_EXTERNAL_STORAGE',
+    'android.permission.SYSTEM_ALERT_WINDOW',
+    'com.google.android.gms.permission.AD_ID',
+  ]) {
+    if (!blockedPerms.includes(perm)) {
+      fail(`android.blockedPermissions must include ${perm}`);
+    }
+  }
 
-  // Native audio plugin guard (must NOT request background audio or foreground service permissions)
+  // Android 16 (API 36) game category plugin guard (preserves portrait lock on large screens)
+  const hasGameCategoryPlugin = (expo.plugins ?? []).some(
+    (p: unknown) => typeof p === 'function' && p.name === 'withAndroidGameCategory'
+  );
+  if (!hasGameCategoryPlugin) {
+    fail('app.config.js plugins must include withAndroidGameCategory to set android:appCategory="game" for Android 16 (API 36) large-screen compliance');
+  }
+
+  // Native audio plugin guard (must NOT request background audio, foreground service, or FFmpeg)
   const audioPlugin = (expo.plugins ?? []).find(
     (p: unknown) => Array.isArray(p) && p[0] === 'react-native-audio-api'
   );
   if (!audioPlugin) {
-    fail('app.config.js plugins must configure ["react-native-audio-api", { iosBackgroundMode: false, androidPermissions: [], androidForegroundService: false }]');
+    fail('app.config.js plugins must configure ["react-native-audio-api", { iosBackgroundMode: false, androidPermissions: [], androidForegroundService: false, enableFFmpeg: false }]');
   } else {
     const opts = audioPlugin[1] ?? {};
     if (opts.iosBackgroundMode !== false) {
@@ -150,6 +234,13 @@ if (!expo) {
     if (!Array.isArray(opts.androidPermissions) || opts.androidPermissions.length > 0) {
       fail('react-native-audio-api plugin must set androidPermissions: []');
     }
+    if (opts.enableFFmpeg !== false) {
+      fail('react-native-audio-api plugin must set enableFFmpeg: false (prevents unused FFmpeg native .so libs)');
+    }
+  }
+  const pkgJson = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
+  if (pkgJson['react-native-audio-api']?.enableFFmpeg !== false) {
+    fail('package.json must set "react-native-audio-api": { "enableFFmpeg": false }');
   }
 }
 
@@ -170,6 +261,18 @@ if (!fs.existsSync(easPath)) {
     }
     if (eas.build?.production?.autoIncrement !== true) {
       fail('eas.json build.production.autoIncrement must be true');
+    }
+    if (eas.build?.production?.channel !== 'production') {
+      fail('eas.json build.production.channel must be "production"');
+    }
+    if (eas.build?.production?.environment !== 'production') {
+      fail('eas.json build.production.environment must be "production"');
+    }
+    if (eas.build?.production?.env?.NODE_ENV !== 'production') {
+      fail('eas.json build.production.env.NODE_ENV must be "production" (strips /dev/* routes)');
+    }
+    if (eas.build?.preview?.env?.NODE_ENV !== 'production') {
+      fail('eas.json build.preview.env.NODE_ENV must be "production" (strips /dev/* routes)');
     }
     if (eas.build?.production?.android?.buildType !== 'app-bundle') {
       fail('eas.json build.production.android.buildType must be "app-bundle" (.aab)');

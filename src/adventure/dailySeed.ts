@@ -481,6 +481,15 @@ const matchFighterName = (raw?: string): CharacterName | undefined => {
   return FIGHTER_ROTATION.find(name => name.toLowerCase() === normalized);
 };
 
+const safeDecodeParam = (raw: string): string => {
+  const plusNormalized = raw.replace(/\+/g, ' ');
+  try {
+    return decodeURIComponent(plusNormalized);
+  } catch {
+    return plusNormalized;
+  }
+};
+
 /** Parse standardized query params (`?mode=summit&seed=<N>&daily=YYYY-MM-DD`, `?mode=adventure&level=<ID>&seed=<N>`, etc.). */
 export const parseShareUrlParams = (urlOrSearch: string): ParsedShareUrlParams => {
   if (!urlOrSearch || typeof urlOrSearch !== 'string') return {};
@@ -494,8 +503,8 @@ export const parseShareUrlParams = (urlOrSearch: string): ParsedShareUrlParams =
   for (const part of query.split('&')) {
     if (!part) continue;
     const eq = part.indexOf('=');
-    const k = eq >= 0 ? decodeURIComponent(part.slice(0, eq).replace(/\+/g, ' ')) : decodeURIComponent(part);
-    const v = eq >= 0 ? decodeURIComponent(part.slice(eq + 1).replace(/\+/g, ' ')) : '';
+    const k = eq >= 0 ? safeDecodeParam(part.slice(0, eq)) : safeDecodeParam(part);
+    const v = eq >= 0 ? safeDecodeParam(part.slice(eq + 1)) : '';
     map.set(k.toLowerCase(), v);
   }
 

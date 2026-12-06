@@ -20,6 +20,7 @@ import { useModalMotion } from '@/components/ScreenTransition';
 import { COLORS } from '@/utils/colors';
 import { getArmoryWeapon } from '@/adventure/data/armory';
 import { INK } from '@/adventure/components/ui';
+import { safeDisplayNameForViewer } from '../moderation';
 import { formatClearTime, type SocialReplayResponse } from '../protocol';
 
 interface Props {
@@ -81,7 +82,7 @@ const SharedReplayLandingModal: React.FC<Props> = ({
             <View style={st.playerRow}>
               <FighterAvatar character={replay.fighter as CharacterName} size={52} framed />
               <View style={{ flex: 1 }}>
-                <Text style={st.playerName}>{replay.displayName}</Text>
+                <Text style={st.playerName}>{safeDisplayNameForViewer(replay.displayName)}</Text>
                 <Text style={st.playerSub}>
                   {replay.fighter}
                   {replay.build.foeName ? ` · vs ${replay.build.foeName}` : ''}
@@ -136,7 +137,7 @@ const SharedReplayLandingModal: React.FC<Props> = ({
                 activeOpacity={0.85}
               >
                 <Icon name="lorc/crossed-swords" size={16} color={INK} />
-                <Text style={st.btnText}>Challenge {replay.displayName} (Same Seed)</Text>
+                <Text style={st.btnText}>Challenge {safeDisplayNameForViewer(replay.displayName)} (Same Seed)</Text>
               </TouchableOpacity>
               {replay.replayBundle?.recordingJson && (
                 <TouchableOpacity

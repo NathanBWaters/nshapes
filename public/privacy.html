@@ -55,7 +55,7 @@
     }
     .subtitle {
       margin: 0;
-      opacity: 0.9;
+      opacity: 0.92;
       font-size: 15px;
     }
     main {
@@ -82,7 +82,14 @@
       margin: 0 0 12px;
       padding-left: 22px;
     }
+    ul:last-child { margin-bottom: 0; }
     li { margin-bottom: 6px; }
+    code {
+      background: #F0ECE3;
+      padding: 2px 6px;
+      border-radius: 5px;
+      font-size: 13px;
+    }
     a {
       color: var(--teal);
       font-weight: 600;
@@ -91,9 +98,9 @@
     a:hover { text-decoration: underline; }
     .summary-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
       gap: 12px;
-      margin-top: 10px;
+      margin-top: 12px;
     }
     .pill {
       background: var(--bg);
@@ -106,6 +113,26 @@
       display: block;
       color: var(--ink);
       margin-bottom: 2px;
+    }
+    .table-wrap {
+      overflow-x: auto;
+      margin: 12px 0;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 14px;
+    }
+    th, td {
+      text-align: left;
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+    }
+    th {
+      background: var(--bg);
+      color: var(--ink);
+      font-weight: 700;
     }
     footer {
       max-width: 780px;
@@ -125,7 +152,7 @@
     <div class="header-inner">
       <div class="badge">NShapes</div>
       <h1>Privacy Policy</h1>
-      <p class="subtitle">Effective Date: November 24, 2026 &middot; Publisher: Nathan Waters</p>
+      <p class="subtitle">Effective Date: December 5, 2026 &middot; Publisher: Nathan Waters</p>
     </div>
   </header>
 
@@ -133,26 +160,26 @@
     <section class="card">
       <h2>At a Glance</h2>
       <p>
-        NShapes is a free, offline-first pattern-matching roguelike built by Nathan Waters.
-        We believe games should respect your privacy: there are no accounts, no ads, no in-app
-        purchases, and no cross-app tracking.
+        NShapes (<code>com.nshapes.app</code>) is a free, offline-first pattern-matching roguelike
+        built by Nathan Waters. We design NShapes to respect your privacy: there are no player
+        accounts, no ads, no in-app purchases, and no cross-app tracking.
       </p>
       <div class="summary-grid">
         <div class="pill">
           <strong>No Accounts or PII</strong>
-          We never ask for your name, email, phone number, or location.
+          We never ask for your real name, email address, phone number, password, or location.
         </div>
         <div class="pill">
           <strong>No Ads or Trackers</strong>
-          No ad SDKs, no IDFA/GAID tracking, and no data sold to third parties.
+          Zero ad SDKs, zero IDFA/AAID/GAID advertising IDs, zero cross-app tracking, and zero data sold.
         </div>
         <div class="pill">
-          <strong>Local-Only Saves</strong>
-          Your campaign progress, unlocks, and settings stay on your device.
+          <strong>Local-First Saves</strong>
+          Your campaign progress, unlocks, wardrobe styles, and settings live on your device.
         </div>
         <div class="pill">
-          <strong>Opt-Out Analytics</strong>
-          Anonymous gameplay balance telemetry can be turned off anytime in Options.
+          <strong>Encrypted &amp; Controllable</strong>
+          All network traffic uses HTTPS/WSS. Opt out of analytics or delete feedback anytime in Settings.
         </div>
       </div>
     </section>
@@ -160,83 +187,266 @@
     <section class="card">
       <h2>1. Data Stored Locally on Your Device</h2>
       <p>
-        NShapes stores your game progress (Adventure stars, unlocked fighters, weapons,
-        Starfall Summit runs, Prism Deck runs, battle history, and audio/accessibility preferences)
-        locally on your device using on-device storage. This data is never uploaded to a player
-        account server.
+        NShapes saves your progress locally on your device using on-device storage (MMKV on iOS and
+        Android; browser storage on Web). Local data includes:
+      </p>
+      <ul>
+        <li>Adventure Mode progress (stars, rescued animal fighters, Armory weapons, evolutions, skill webs, bounties, and battle history).</li>
+        <li>Starfall Summit runs, Ascension tiers, Daily Climb history, and Free Play records.</li>
+        <li>Free Style Store wardrobe loadouts (equipped hats, shades, neckwear, outfits, capes, props, and eye styles).</li>
+        <li>Preferences (audio mixer/soundtrack, haptics, Colorblind Mode, Text Size, visual comfort toggles, and Guided Spotlights).</li>
+        <li>Zero-login local social token, friend list cache, and local copy of any Item Feedback you submit.</li>
+      </ul>
+      <p>
+        <strong>Save Backup Codes:</strong> Under <strong>Settings &rarr; Save Backup Code</strong>,
+        you can manually export a portable, checksummed backup code (<code>NSHAPES1:...</code>) to
+        transfer progress between devices without creating an account. This backup code is generated
+        and restored strictly on-device.
       </p>
       <p>
-        You can erase all locally stored game progress at any time via
-        <strong>Options &rarr; Reset Game</strong>, or by uninstalling the app.
+        <strong>Erasing local data:</strong> Open <strong>Settings &rarr; Reset Game &rarr; RESET &rarr; START OVER</strong>
+        to erase all local game progress, or uninstall the app to remove all locally stored data.
       </p>
     </section>
 
     <section class="card">
-      <h2>2. Anonymous Gameplay Analytics (PostHog)</h2>
+      <h2>2. Network Endpoints Overview</h2>
       <p>
-        To balance weapons, enemies, and difficulty across updates, NShapes sends lightweight,
-        anonymous gameplay telemetry to <a href="https://posthog.com/privacy" rel="noopener noreferrer">PostHog</a>
-        (hosted in the United States at <code>us.i.posthog.com</code>):
+        NShapes works completely offline for solo gameplay (Adventure Mode, Starfall Summit Solo,
+        Free Play, and Free Style Store). When your device is online, the app communicates only with
+        the endpoints listed below — all encrypted in transit via HTTPS or WSS:
+      </p>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Feature</th>
+              <th>Service / Endpoint</th>
+              <th>Data Sent</th>
+              <th>Control / Retention</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Gameplay Analytics</td>
+              <td>PostHog US (<code>us.i.posthog.com</code>)</td>
+              <td><code>app_opened</code> &amp; <code>fight_ended</code> balance stats, random install UUID, anonymous Player ID (<code>NSH-...</code>)</td>
+              <td>Opt out anytime in <strong>Settings &rarr; Gameplay Analytics</strong></td>
+            </tr>
+            <tr>
+              <td>Leaderboards, Friends &amp; Replays</td>
+              <td>NShapes Worker (<code>nshapes-coop-room.nshapes-coop-room.workers.dev</code>)</td>
+              <td>Zero-login device profile, friend code, editable display name, run scores, loadout &amp; compact fight replay</td>
+              <td>Fails silently offline; remove friends in <strong>Ranks</strong>; request profile/run deletion below</td>
+            </tr>
+            <tr>
+              <td>2&ndash;4P Co-Op Party Rooms</td>
+              <td>NShapes Worker (<code>nshapes-coop-room.nshapes-coop-room.workers.dev</code>)</td>
+              <td>Opt-in room code, anonymous session ID, fighter/ready state, combat sync &amp; preset emotes (no free-text chat or custom room usernames)</td>
+              <td>Opt-in only; room state auto-deleted after <strong>30 minutes of inactivity</strong></td>
+            </tr>
+            <tr>
+              <td>Item Feedback</td>
+              <td>NShapes Worker (<code>nshapes-coop-room.nshapes-coop-room.workers.dev</code>)</td>
+              <td>Opt-in weapon/evolution/passive/fighter ratings, tags, optional text notes (&le;1,200 chars), anonymous Player ID</td>
+              <td>Opt-in only; edit or delete directly in-app via <strong>Clear</strong></td>
+            </tr>
+            <tr>
+              <td>OTA App Updates</td>
+              <td>Expo Updates (<code>u.expo.dev</code>)</td>
+              <td>Standard HTTPS check with app runtime version and platform (iOS / Android)</td>
+              <td>Delivers JS bug fixes &amp; balance updates; no personal data</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>3. Anonymous Gameplay Analytics (PostHog)</h2>
+      <p>
+        To balance fighters, weapons, evolutions, and stage difficulty across updates, NShapes sends
+        lightweight, anonymous gameplay telemetry to
+        <a href="https://posthog.com/privacy" rel="noopener noreferrer">PostHog</a>
+        (hosted in the United States at <code>https://us.i.posthog.com/batch/</code>):
       </p>
       <ul>
         <li>
-          <strong>Events sent:</strong> One session-open event (<code>app_opened</code>) and one
-          summary event per finished fight or round (<code>fight_ended</code>), including optional
-          thumbs-up/thumbs-down fun ratings if you choose to tap them.
+          <strong>Minimal events:</strong> Strictly one session-launch event (<code>app_opened</code>)
+          and one wide summary event per completed or exited fight (<code>fight_ended</code>), with
+          optional thumbs-up/thumbs-down fun ratings and tags merged into that same event before
+          sending (plus a rare retrospective <code>fight_rated</code> event only if you rate a past
+          fight from Battle History after it was already sent). We never track individual taps,
+          card clicks, or menu navigation.
         </li>
         <li>
-          <strong>What is included:</strong> Random anonymous install identifier (not linked to your
-          identity, Apple ID, or Google account), app version, platform (iOS / Android / Web),
-          selected fighter/weapons/level, match outcome, and fight balance statistics.
+          <strong>Included data:</strong> A random anonymous install UUID (never linked to your real
+          identity, Apple ID, or Google account), a derived non-PII Player ID (<code>NSH-XXXXXXXX</code>),
+          a rolling 30-minute session ID, app version, balance era, platform (iOS / Android / Web),
+          selected fighter/weapons/level, match outcome, duration, combat balance statistics, and
+          non-personal fight replay telemetry for balance debugging.
         </li>
         <li>
-          <strong>What is NOT collected:</strong> No names, emails, contacts, precise location,
-          advertising identifiers (IDFA/GAID), photos, microphone audio, or cross-app activity.
+          <strong>Not collected:</strong> No names, email addresses, contacts, precise location,
+          advertising identifiers (IDFA / AAID / GAID), photos, microphone audio, or cross-app activity.
         </li>
       </ul>
       <p>
-        <strong>How to opt out:</strong> Open <strong>Options</strong> from the Main Menu and toggle
-        <strong>Gameplay Analytics</strong> to <strong>OFF</strong>. When disabled, NShapes stops
-        sending analytics events immediately and discards any unsent local analytics queue.
+        <strong>How to opt out:</strong> Open <strong>Settings</strong> from the Main Menu and toggle
+        <strong>Gameplay Analytics</strong> to <strong>OFF</strong>. NShapes immediately stops
+        sending telemetry and discards any queued or staged local analytics events.
       </p>
     </section>
 
     <section class="card">
-      <h2>3. Platform Crash Diagnostics &amp; App Updates</h2>
+      <h2>4. Leaderboards, Friends &amp; Watchable Replays</h2>
+      <p>
+        NShapes includes zero-login Global and Friends leaderboards, rival pace comparison, and
+        watchable fight replays hosted on our Cloudflare Worker backend
+        (<code>https://nshapes-coop-room.nshapes-coop-room.workers.dev</code>):
+      </p>
+      <ul>
+        <li>
+          <strong>Zero-login device profile:</strong> When you finish a ranked Adventure stage or
+          Starfall Summit run while online — or when you open <strong>Ranks</strong> — NShapes
+          automatically creates an anonymous device profile containing a random device player ID, a
+          hashed bearer token, a random 6-character Friend Code, your chosen fighter icon, and a
+          random two-word display name (such as <em>"Swift Tabby"</em>). You may optionally edit
+          your display name (up to 24 characters) inside <strong>Ranks</strong>. Please do not put
+          personal information (such as your real name, email, or phone number) in your display name.
+        </li>
+        <li>
+          <strong>Submitted run &amp; replay data:</strong> Completed ranked runs upload run stats
+          (Damage/Min, clear time, biggest hit, stars), your equipped loadout (fighter, weapons,
+          evolutions, skill nodes), an enemy-HP pace curve, and a compact deterministic fight replay
+          (capped at 96 KB) so players can inspect builds, race your pace, or watch replays. When
+          offline, scores stay on your device without interrupting play.
+        </li>
+        <li>
+          <strong>Friends &amp; shared links:</strong> Pairing with a friend via a 6-character Friend
+          Code or invite link links your two anonymous device IDs (removable anytime in
+          <strong>Ranks &rarr; Friends</strong>). Sharing a replay link (<code>/r/&lt;code&gt;</code>)
+          lets anyone with that link view the replay summary and watch the fight.
+        </li>
+        <li>
+          <strong>Safety &amp; Moderation:</strong> Display names on leaderboards are filtered for
+          profanity, and players can hide or report any other player directly from any leaderboard
+          row (hidden players can be managed under <strong>Ranks &rarr; Friends</strong>).
+        </li>
+      </ul>
+    </section>
+
+    <section class="card">
+      <h2>5. Optional 2&ndash;4 Player Online Co-Op Rooms</h2>
+      <p>
+        Starfall Summit Co-Op connects to our Cloudflare Worker Durable Object service
+        (<code>wss://nshapes-coop-room.nshapes-coop-room.workers.dev</code>) <strong>only</strong>
+        when you choose to create a room or join an existing 4-character room code:
+      </p>
+      <ul>
+        <li>
+          <strong>Data transmitted:</strong> Anonymous player/session ID, session token, selected
+          fighter, ready status, map node votes, synchronized combat state (shared boss HP, damage,
+          parries, hearts, synergy counters, Quick-Gifts), and <strong>preset reaction emotes
+          only</strong> (Cheer, Nice, Parry, Help, Gift, Ready). There is <strong>no free-text
+          username prompt, no free-text chat</strong>, and no voice chat inside Co-Op rooms.
+        </li>
+        <li>
+          <strong>Automatic transient cleanup:</strong> Co-Op room state is temporary and is
+          automatically deleted from server storage after <strong>30 minutes of inactivity</strong>.
+        </li>
+      </ul>
+    </section>
+
+    <section class="card">
+      <h2>6. Optional In-App Item Feedback</h2>
+      <p>
+        If you voluntarily open <strong>Settings &rarr; Feedback</strong> (or the in-game quick
+        feedback button on a weapon, evolution, passive, or fighter) and save a rating, NShapes
+        sends your submission over HTTPS to our Cloudflare Worker (<code>/feedback</code>):
+      </p>
+      <ul>
+        <li>
+          <strong>Data submitted:</strong> The item being rated, your verdict (Love it / Fine /
+          Needs work / Cut), selected balance/clarity tags, any optional free-text note you type
+          (up to 1,200 characters), display name (if set, otherwise <em>"Player"</em>), anonymous
+          Player ID (<code>NSH-...</code>), app version, balance era, and optional fight context
+          (mode, stage, fighter, equipped weapons). Please avoid including personal information in
+          feedback notes.
+        </li>
+        <li>
+          <strong>Private developer feedback:</strong> Item Feedback submissions are sent privately
+          to the developer for game balance and clarity improvements and are never displayed publicly
+          to other players in the app. You can edit or permanently delete any feedback entry you
+          submitted at any time by tapping <strong>Clear</strong> on that item inside the Feedback
+          composer, which removes it from both your device and our server.
+        </li>
+      </ul>
+    </section>
+
+    <section class="card">
+      <h2>7. Platform Crash Diagnostics &amp; App Updates</h2>
       <p>
         On iOS and Android, Apple and Google may provide anonymized crash logs and performance
-        diagnostics if you have opted into diagnostics in your device's system settings. NShapes
-        also uses Expo Updates (EAS Update) to check for over-the-air JavaScript game updates using
-        only standard HTTP metadata (app version and platform).
+        diagnostics if you have opted into sharing diagnostics with developers in your device's OS
+        settings. NShapes also uses Expo Updates (EAS Update, <code>u.expo.dev</code>) to check for
+        over-the-air JavaScript bug fixes and balance updates using only standard HTTPS metadata
+        (runtime version and platform).
+      </p>
+      <p>
+        NShapes does not integrate any third-party advertising networks, does not access Apple's
+        IDFA or Google's Advertising ID (<code>AD_ID</code>), and does not track you across other
+        companies' apps or websites.
       </p>
     </section>
 
     <section class="card">
-      <h2>4. External Links</h2>
+      <h2>8. External Links</h2>
       <p>
-        NShapes includes optional links to our community Discord server and support pages. Visiting
-        an external website or Discord is governed by that service's own privacy policy.
+        NShapes includes optional links to the NShapes Guide (Dojo), our Support &amp; FAQ page,
+        GitHub Issues, and our community Discord server. Visiting an external website or Discord is
+        governed by that service's own privacy policy.
       </p>
     </section>
 
     <section class="card">
-      <h2>5. Children's Privacy</h2>
+      <h2>9. Your Choices &amp; Data Deletion Requests</h2>
+      <ul>
+        <li><strong>Disable analytics:</strong> Toggle <strong>Settings &rarr; Gameplay Analytics &rarr; OFF</strong>.</li>
+        <li><strong>Delete local save data:</strong> Tap <strong>Settings &rarr; Reset Game &rarr; RESET &rarr; START OVER</strong>, or uninstall the app.</li>
+        <li><strong>Delete Item Feedback:</strong> Tap <strong>Clear</strong> on any item in <strong>Settings &rarr; Feedback</strong>.</li>
+        <li><strong>Remove Friends:</strong> Remove any paired friend under <strong>Ranks &rarr; Friends</strong>.</li>
+        <li><strong>Co-Op rooms:</strong> Automatically purged after 30 minutes of inactivity.</li>
+        <li>
+          <strong>Request server-side data deletion:</strong> Because NShapes has no accounts or
+          email login, copy your anonymous <strong>Player ID</strong> (<code>NSH-...</code>) from
+          <strong>Settings &rarr; Player ID</strong> (and your 6-character <strong>Friend Code</strong>
+          from <strong>Ranks</strong>, if applicable) and send a deletion request via our contact
+          channels below. We will promptly delete associated leaderboard profile, replay, feedback,
+          and analytics records.
+        </li>
+      </ul>
+    </section>
+
+    <section class="card">
+      <h2>10. Children's Privacy</h2>
       <p>
-        NShapes is intended for a general audience and is not directed to children under 13 (or the
-        equivalent minimum age in your jurisdiction). We do not knowingly collect personal
-        information from children. If you believe any information has been inadvertently collected,
-        please reach out via our support channels below so we can address it promptly.
+        NShapes is intended for a general audience aged 13 and older (or the equivalent minimum
+        digital consent age in your jurisdiction) and is not directed to children under 13. We do
+        not knowingly collect personal information from children. If you believe a child has
+        submitted personal information (for example, inside an optional display name or feedback
+        note), please contact us immediately so we can delete it promptly.
       </p>
     </section>
 
     <section class="card">
-      <h2>6. Changes &amp; Contact</h2>
+      <h2>11. Changes &amp; Contact</h2>
       <p>
-        We may update this Privacy Policy as NShapes evolves. Updates will be posted on this page
-        with a revised effective date.
+        We may update this Privacy Policy as NShapes evolves. Any updates will be posted on this
+        page with a revised effective date.
       </p>
       <p>
-        Questions or privacy requests? Reach Nathan Waters via
+        Questions, privacy inquiries, or deletion requests? Contact publisher Nathan Waters via
         <a href="https://github.com/NathanBWaters/nshapes/issues" rel="noopener noreferrer">GitHub Issues</a>
         or the <a href="https://discord.gg/JFkUmp54Sp" rel="noopener noreferrer">NShapes Discord</a>,
         or visit our <a href="./support.html">Support Page</a>.
@@ -248,6 +458,7 @@
     <span>&copy; 2026 Nathan Waters &middot; NShapes</span>
     <span>
       <a href="./support.html">Support</a> &middot;
+      <a href="./dojo/index.html">Guide</a> &middot;
       <a href="./">Play on Web</a>
     </span>
   </footer>

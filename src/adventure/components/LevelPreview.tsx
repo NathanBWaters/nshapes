@@ -11,8 +11,9 @@
  *     + 3 saved Loadout Presets, single focused `WeaponExplainer`, and Evolutions.
  */
 import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, BackHandler, useWindowDimensions } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, useWindowDimensions } from 'react-native';
 import Animated, { ReduceMotion, cancelAnimation, runOnJS, useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
+import { useAndroidBackHandler } from '@/hooks/useAndroidBackHandler';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { SCREEN_INSTANT } from '@/components/ScreenTransition';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
@@ -273,14 +274,12 @@ const LevelPreview: React.FC<Props> = props => {
     [clearExitSafetyTimer, dim, rise, fade]
   );
 
-  useEffect(() => {
-    if (!level) return;
-    const sub = BackHandler.addEventListener('hardwareBackPress', () => { onClose(); return true; });
-    return () => sub.remove();
-  }, [level, onClose]);
+  useAndroidBackHandler(() => {
+    onClose();
+    return true;
+  }, Boolean(level));
 
   const insets = useContext(SafeAreaInsetsContext) ?? NO_INSETS;
-  const backdropBox = { top: -insets.top, bottom: -insets.bottom, left: -insets.left, right: -insets.right };
   const backdropStyle = useAnimatedStyle(() => ({ opacity: dim.value }));
   const sheetStyle = useAnimatedStyle(() => ({ opacity: fade.value, transform: [{ translateY: rise.value }] }));
 
@@ -296,9 +295,17 @@ const LevelPreview: React.FC<Props> = props => {
       accessibilityElementsHidden={closing}
       importantForAccessibility={closing ? 'no-hide-descendants' : 'auto'}
     >
-      <Animated.View style={[st.backdrop, backdropBox, backdropStyle]} pointerEvents="none" />
+      <Animated.View style={[st.backdrop, StyleSheet.absoluteFill, backdropStyle]} pointerEvents="none" />
       <View
-        style={[st.overlay, { paddingLeft: insets.left, paddingRight: insets.right }]}
+        style={[
+          st.overlay,
+          {
+            paddingTop: Math.max(12, insets.top + 8),
+            paddingBottom: Math.max(12, insets.bottom + 8),
+            paddingLeft: Math.max(12, insets.left),
+            paddingRight: Math.max(12, insets.right),
+          },
+        ]}
         pointerEvents={closing ? 'none' : 'box-none'}
       >
         <TouchableOpacity style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close" />

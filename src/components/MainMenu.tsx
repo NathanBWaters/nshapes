@@ -1,5 +1,6 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, Pressable, ScrollView, StyleSheet, Platform, Linking } from 'react-native';
+import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import Animated, {
   cancelAnimation,
   useAnimatedStyle,
@@ -67,6 +68,7 @@ const START_HERE_QUIPS: readonly string[] = [
 
 const DOJO_WEB_PATH = '/dojo/index.html';
 const DOJO_PUBLIC_URL = 'https://nathanbwaters.github.io/nshapes/dojo/index.html';
+const NO_INSETS = { top: 0, bottom: 0, left: 0, right: 0 };
 
 interface MainMenuProps {
   onSelectAdventure: () => void;
@@ -665,8 +667,20 @@ const MainMenu: React.FC<MainMenuProps> = ({
     });
   };
 
+  const insets = useContext(SafeAreaInsetsContext) ?? NO_INSETS;
+
   return (
-    <View style={styles.container}>
+    <View
+      style={[
+        styles.container,
+        {
+          paddingTop: insets.top,
+          paddingBottom: insets.bottom,
+          paddingLeft: insets.left,
+          paddingRight: insets.right,
+        },
+      ]}
+    >
       <ScrollView
         style={styles.scroll}
         contentContainerStyle={styles.content}

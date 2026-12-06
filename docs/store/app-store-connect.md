@@ -1,6 +1,6 @@
 # Apple App Store Connect Metadata — NShapes
 
-Ready-to-paste metadata, privacy declarations, and review notes for submitting **NShapes** (`com.nshapes.app`) to the Apple App Store.
+Ready-to-paste metadata, verified character counts, privacy declarations, age rating answers, and App Review notes for submitting **NShapes** (`com.nshapes.app`, Store Version `1.0.0`) to the Apple App Store.
 
 ---
 
@@ -8,130 +8,164 @@ Ready-to-paste metadata, privacy declarations, and review notes for submitting *
 
 | Field | Value |
 |---|---|
-| **Name** | `NShapes` |
-| **Subtitle** *(max 30 chars)* | `Pattern-Matching Roguelike` *(26 chars)* |
+| **Name** *(max 30 chars)* | `NShapes` *(7 / 30 chars)* |
+| **Subtitle** *(max 30 chars)* | `Pattern-Matching Roguelike` *(26 / 30 chars)* |
 | **Bundle ID** | `com.nshapes.app` |
 | **SKU** | `com.nshapes.app` |
 | **Primary Language** | English (U.S.) |
 | **Primary Category** | Games — **Puzzle** |
 | **Secondary Category** | Games — **Card** |
 | **Made for Kids** | **No** (General Audience) |
-| **Pricing** | **Free** (No In-App Purchases, No Ads) |
+| **Pricing & Availability** | **Free** (No In-App Purchases, No Ads) |
 | **Copyright** | `2026 Nathan Waters` |
+| **Content Rights** | Contains third-party content? **Yes** → Have all necessary rights? **Yes** *(Select UI/ability icons from Game-icons.net under CC BY 3.0 with attribution on `support.html`; all code, 16-bone skeletal character rigs, cosmetics, and procedural audio synthesis are original to Nathan Waters.)* |
 
 ---
 
-## 2. Store Listing Copy
+## 2. Store Listing Copy (Strictly Verified Character Counts)
 
-### Promotional Text *(max 170 chars — editable without a new binary)*
+### Promotional Text *(max 170 chars — editable anytime without a new binary)*
 ```text
-Four ways to master pattern-matching trios: a 5-world Adventure campaign, Starfall Summit roguelike climb, turn-based Prism Deck combos, and untimed Free Play!
+14 animal fighters, 60 relic weapons, 180 evolutions & 2-4P Co-Op! Match 3-card trios across a 5-world Adventure, Starfall Summit & Free Play — 100% free.
 ```
-*(160 characters)*
+*(Verified: **154 / 170** characters)*
 
-### Description
+### Keywords *(max 100 chars — comma-separated, zero spaces, zero trademarks, zero duplication of Name/Subtitle)*
 ```text
-Spot trios. Bend the rules. Build wild combos.
-
-NShapes is a fast, tactile pattern-matching roguelike inspired by classic trio-matching card puzzles — supercharged with fighters, relic weapons, evolutions, and deep deckbuilding combos. Play 100% offline with zero ads, zero paywalls, and zero accounts.
-
-FOUR COMPLETE MODES
-• Adventure Mode — Journey across 5 handcrafted worlds, rescue caged friends, battle quirky foes, earn stars, unlock fighters and relic weapons, and discover powerful weapon evolutions at Camp.
-• Starfall Summit — Scale a 3-act roguelike mountain climb with branching routes, campfires, events, relic shops, ascension tiers, and Endless play.
-• Prism Deck — A turn-based combo-scoring roguelike with starter decks, Charms, Spells, Star Charts, Vouchers, seeded runs, and a fresh Daily Challenge every day.
-• Free Play & Interactive Tutorial — Learn the pattern-matching rules in minutes or practice at your own pace with no timer.
-
-BUILT FOR FOCUS & FEEL
-• Live adaptive soundtrack and crisp synthesized sound effects tailored to every weapon and combo.
-• Colorblind-friendly by default (high-contrast Tangerine Orange, Electric Blue & Berry Pink cards with Circle, Triangle & Bolt shapes) plus optional O / B / P corner labels in Options.
-• Works completely offline on iPhone and iPad with instant local saves.
+puzzle,card,deckbuilder,trio,combo,coop,multiplayer,offline,brain,logic,indie,shapes,animals,tactics
 ```
+*(Verified: **100 / 100** characters)*
 
-### Keywords *(max 100 chars — comma-separated, no spaces)*
+### Description *(max 4,000 chars)*
 ```text
-puzzle,roguelike,deckbuilder,card,pattern,match,trio,combo,offline,brain,logic,indie,shapes,strategy
-```
-*(100 characters — zero third-party trademarks)*
+Spot 3-card trios. Parry boss attacks. Build screen-clearing critter combos.
 
-### URLs
+NShapes is a fast, tactile pattern-matching roguelike inspired by classic trio-matching card puzzles — supercharged with 14 playable animal fighters, 60 Armory weapons, 180 weapon evolutions, and a 30-node synergy web. Play 100% free with zero ads, zero paywalls, zero in-app purchases, and zero accounts required.
+
+THREE COMPLETE WAYS TO PLAY
+• Adventure Mode — Journey across 5 handcrafted worlds and 59 campaign stages from Sunny Meadow to Starfall Summit. Collect Golden Keys to rescue 13 caged animal friends, land timed Counter-Parries to stagger bosses, invest in personal fighter Skill Webs, and awaken weapon evolutions at Camp.
+• Starfall Summit (Solo & 2–4P Online Co-Op) — Climb a replayable roguelike gauntlet packed with branching routes, shops, campfires, 12 mystery events, 20 Ascension tiers, Endless scaling, and Daily Climbs with rotating mutators. Team up with 2–4 players via a 4-character room code for shared boss HP, Quick-Gifts, preset emotes, and survive-to-revive rescues.
+• Free Play — Practice at your own pace in Zen Endless across 4 difficulty tiers (2 to 5 card features) with streaks and Fastest 10-Set Sprints, or chase Starfall medals in a deterministic Daily 3-Minute Score Attack.
+
+FREE STYLE STORE, RANKS & WATCHABLE REPLAYS
+• Free Style Store — Dress up all 14 critters with 58 hand-inked hats, shades, neckwear, outfits, capes, and props plus swappable eye styles and emotes — 100% free, zero microtransactions.
+• Ranks & Replays — Optional zero-login Global and Friends leaderboards (Damage/Min, Fastest Win, Biggest Hit), 6-character Friend Codes, Copy Build, and live watchable fight replays.
+
+BUILT FOR CLARITY, ACCESSIBILITY & GAME FEEL
+• 6 live-synthesized adaptive soundtracks (plus an in-app Audio Studio & Mixer), procedural weapon and fighter voices, and crisp tactile haptics.
+• Colorblind-friendly by default (high-contrast Tangerine Orange, Electric Blue & Berry Pink with Circle, Triangle & Bolt shapes), plus Colorblind Mode (O / B / P and card-stock corner badges with a live 3-card preview), Normal/Large Text Size, and Fight Effects, Screen Shake & Screen Flash toggles.
+• Offline-first on iPhone and iPad with instant local saves and portable Save Backup Codes.
+```
+*(Verified: **2,298 / 4,000** characters)*
+
+### What's New in Version 1.0.0 *(max 4,000 chars)*
+```text
+Welcome to NShapes v1.0!
+• Full 5-World Adventure Campaign (59 stages) with 14 playable animal fighters, Golden Key rescues, Skill Webs, and Camp
+• 60 Armory weapons, 180 weapon evolutions, real-time Counter-Parries, and a 30-node Synergy Graph
+• Starfall Summit Roguelike Climb with 20 Ascension tiers, Daily Climbs, Endless Mode, and 2–4 Player Online Co-Op
+• Free Play Zen Endless (4 difficulties) and Daily 3-Minute Score Attack
+• 100% Free Style Store (58 cosmetics), zero-login Ranks & Watchable Replays, 6 adaptive soundtracks, Colorblind Mode, and offline-first local saves
+```
+*(Verified: **581 / 4,000** characters)*
+
+### URLs *(all verified HTTP 200 live on GitHub Pages)*
 - **Support URL:** `https://nathanbwaters.github.io/nshapes/support.html`
 - **Marketing URL:** `https://nathanbwaters.github.io/nshapes/`
 - **Privacy Policy URL:** `https://nathanbwaters.github.io/nshapes/privacy.html`
-
-### What's New in Version 1.0.0
-```text
-Welcome to NShapes v1.0!
-• Full 5-World Adventure Campaign with Fighters, Weapons, Evolutions, and Camp
-• Starfall Summit 3-Act Roguelike Climb & Endless Mode
-• Prism Deck Turn-Based Combo Roguelike with Daily Challenges
-• Live synthesized adaptive music & weapon sound effects
-• High-contrast Colorblind Mode and 100% offline play
-```
 
 ---
 
 ## 3. Screenshots & Device Assets
 
-Generated reproducibly via `npm run store:screenshots` (output in `store-assets/screenshots/`):
-- **iPhone 6.9" Display** (`1320 × 2868`): `store-assets/screenshots/ios-iphone-6.9/*.png`
-- **iPad Pro 13" Display** (`2064 × 2752`): `store-assets/screenshots/ios-ipad-13/*.png`
-- **App Icon**: `assets/icon.png` (`1024 × 1024`, opaque RGB PNG, no alpha channel — automatically bundled into `.ipa`)
+Generated reproducibly via `npm run store:assets` and `npm run store:screenshots` (all opaque RGB PNGs, `colorType=2`, zero alpha channel, zero dev/debug UI):
+
+| Asset Class | Required Dimensions | Repo Path |
+|---|---|---|
+| **App Icon** *(bundled in `.ipa`)* | `1024 × 1024` opaque RGB PNG | `assets/icon.png` |
+| **iPhone 6.9" Display** | `1320 × 2868` (6 scenes) | `store-assets/screenshots/ios-iphone-6.9/*.png` |
+| **iPhone 6.5" Display** | `1284 × 2778` (6 scenes) | `store-assets/screenshots/ios-iphone-6.5/*.png` |
+| **iPad Pro 13" Display** *(REQUIRED — `supportsTablet: true`)* | `2064 × 2752` (6 scenes) | `store-assets/screenshots/ios-ipad-13/*.png` |
 
 ---
 
-## 4. App Privacy (Privacy Nutrition Label)
+## 4. App Privacy ("Privacy Nutrition Label")
 
-Matches `ios.privacyManifests` in `app.config.js` (`PrivacyInfo.xcprivacy`):
+Must stay 100% aligned with `ios.privacyManifests` in `app.config.js` (`PrivacyInfo.xcprivacy`) and `public/privacy.html`:
 
 - **Do you or your third-party partners collect data from this app?** → **Yes**
-- **Data Types Collected:**
-  - **Usage Data → Product Interaction**
-    - Used for: **Analytics** (game balance & difficulty telemetry via PostHog)
-    - Linked to the user's identity? → **No**
-    - Used for tracking across apps/websites? → **No**
-- **Tracking / ATT:** No IDFA, no ad networks, no cross-app tracking → **App Tracking Transparency (ATT) prompt is NOT required**.
-- **In-app control:** Players can disable telemetry anytime via **Options → Gameplay Analytics → OFF**.
+- **Data Types Collected** *(ALL are **Not Linked to Identity** and **Not Used for Tracking**)*:
+
+| Apple App Privacy Data Type | `PrivacyInfo.xcprivacy` Constant | Purpose(s) | Linked to Identity? | Used for Tracking? | Exact Code Flow |
+|---|---|---|---|---|---|
+| **Usage Data → Product Interaction** | `NSPrivacyCollectedDataTypeProductInteraction` | **Analytics** | **No** | **No** | Anonymous PostHog balance telemetry (`app_opened`, `fight_ended`, rare `fight_rated` via `us.i.posthog.com/batch/`); opt-out anytime via **Settings → Gameplay Analytics → OFF**. |
+| **Identifiers → User ID** | `NSPrivacyCollectedDataTypeUserID` | **App Functionality**, **Analytics** | **No** | **No** | Random anonymous `installId`, derived `player_code` (`NSH-...`), zero-login device `playerId` & 6-char `friendCode`, and transient Co-Op session ID (never linked to real name, email, or Apple ID). |
+| **User Content → Gameplay Content** | `NSPrivacyCollectedDataTypeGameplayContent` | **App Functionality** | **No** | **No** | Automatic background ranked run scores, equipped builds, and compact watchable replays uploaded to SocialHub (`nshapes-coop-room.nshapes-coop-room.workers.dev`), plus opt-in 2–4P Co-Op combat sync (auto-purged after 30 min idle). |
+| **User Content → Other User Content** | `NSPrivacyCollectedDataTypeOtherUserContent` | **App Functionality** | **No** | **No** | Optional custom leaderboard display name (≤24 chars, defaults to random 2-word critter name, profanity-filtered) and optional private in-app Item Feedback notes (≤1,200 chars, deletable via **Clear**). |
+
+- **Tracking / ATT:** `NSPrivacyTracking: false`, zero IDFA, zero third-party ad SDKs, zero cross-app tracking → **App Tracking Transparency (ATT) prompt is NOT required**.
+- **Privacy Policy URL:** `https://nathanbwaters.github.io/nshapes/privacy.html`
 
 ---
 
-## 5. Age Rating Questionnaire
+## 5. Age Rating Questionnaire (Updated 2025/2026 Apple 5-Tier System)
 
-| Category | Answer |
-|---|---|
-| Cartoon or Fantasy Violence | **Infrequent/Mild** *(whimsical cartoon animal fighters & foes)* |
-| Realistic Violence | None |
-| Profanity or Crude Humor | None |
-| Horror/Fear Themes | None |
-| Sexual Content / Nudity | None |
-| Alcohol, Tobacco, or Drug Use | None |
-| Simulated Gambling | None *(no real money, no casino/slot betting)* |
-| Unrestricted Web Access | No |
-| Contests / Loot Boxes | No |
-| Made for Kids | **No** |
+Apple's updated age rating scale uses **4+**, **9+**, **13+**, **16+**, and **18+** alongside expanded capability & in-app control disclosures:
 
-*(Expected rating: **9+** or **4+** depending on Apple's mild cartoon violence threshold.)*
+| Questionnaire Section / Item | Answer | Notes |
+|---|---|---|
+| **Cartoon or Fantasy Violence** | **Infrequent/Mild** | Whimsical cartoon animal fighters & abstract card-combo damage numbers; zero blood, gore, or realistic harm. |
+| **Realistic Violence** | None | — |
+| **Prolonged Graphic or Sadistic Realistic Violence** | None | — |
+| **Profanity or Crude Humor** | None | — |
+| **Mature/Suggestive Themes** | None | — |
+| **Horror/Fear Themes** | None | — |
+| **Medical/Treatment Information / Wellness** | None | — |
+| **Alcohol, Tobacco, or Drug Use or References** | None | — |
+| **Simulated Gambling** | None | No real money, casino betting, or loot boxes. |
+| **Sexual Content and Nudity / Graphic Sexual Content** | None | — |
+| **Contests / Loot Boxes** | **No** | All 58 Style Store cosmetics are 100% free and non-randomized. |
+| **Unrestricted Web Access** | **No** | No in-app web browser; external links (`Privacy Policy`, `Support`, `Guide`, `Discord`) open in Safari via `Linking.openURL`. |
+| **Advertising** | **No** | Zero ads or ad networks. |
+| **Messaging / Chat** | **No** | Co-Op uses 6 preset reaction emotes only — zero free-text chat or voice chat. |
+| **User-Generated Content (UGC)** | **Yes** *(if prompted for public display names)* / **Limited** | Players may optionally edit a 24-char leaderboard display name (client-side profanity filter + per-row **Hide / Report** control in **Ranks**). If Apple's questionnaire separates "Unrestricted UGC" vs "Moderated/Limited", select the option reflecting moderated display names with reporting & blocking. |
+| **AI Assistants / Chatbots** | **No** | — |
+| **Shared Location** | **No** | Zero location access or sharing. |
+| **Dating and Relationships** | **No** | — |
+| **Made for Kids** | **No** | General audience (strategy roguelike); do NOT opt into the Kids Category. |
+
+*(Expected calculated rating: **9+** or **13+** depending on Apple's mild cartoon violence / leaderboard display-name threshold. You may also leave Apple's calculated rating as-is or set a manual minimum age of **13+** if desired for alignment with `privacy.html`.)*
 
 ---
 
 ## 6. Export Compliance
 
-- `ITSAppUsesNonExemptEncryption` is set to `false` in `app.config.js` (`Info.plist`).
-- NShapes uses only standard OS HTTPS (TLS) for anonymous analytics and OTA updates (exempt encryption).
+- `ITSAppUsesNonExemptEncryption` is set to `false` in `app.config.js` (`Info.plist`), so App Store Connect skips manual encryption questionnaires on every upload.
+- NShapes uses only standard OS HTTPS/WSS (TLS) for anonymous gameplay analytics, optional leaderboards/replays, optional Co-Op rooms, optional feedback submissions, and Expo OTA updates (all standard exempt encryption).
 
 ---
 
 ## 7. App Review Information & Notes
 
-- **Sign-In Required:** **No** (uncheck "Sign-in required" — zero accounts/login).
-- **Contact Info:** Enter your App Store Connect contact phone & email in the App Store Connect form.
+- **Sign-In Required:** **No** (leave unchecked — zero accounts or login anywhere in the app).
+- **Contact Information:** Enter Nathan Waters' contact phone number and email address in the App Store Connect form.
 - **Notes for Reviewer:**
+
 ```text
 NShapes is a 100% free, offline-first pattern-matching roguelike puzzle game with no accounts, no ads, and no in-app purchases.
 
-Quick test path:
-1. Tap "Play" to enter Adventure Mode (World 1-1 introduces the 3-card pattern-matching rules interactively).
-2. Tap "Starfall Summit" or "Prism Deck" from the main menu to explore the roguelike climb and turn-based combo modes.
-3. Tap "Options" to verify Music, Sound Effects, Colorblind Mode, Gameplay Analytics opt-out, Privacy Policy, Support, and Reset Game.
+Quick test path (no sign-in required):
+1. Main Menu -> Tap "Play" to enter Adventure Mode. World 1-1 walks through the 3-card trio-matching rules interactively (for each active card feature, select 3 cards that are all the same or all different).
+2. Main Menu -> Tap "Starfall Summit" to explore the Solo & Daily roguelike climb (branching map, shops, campfires, events, Ascension tiers).
+3. Main Menu -> Tap "Free Play" to try Zen Endless (4 difficulty presets) and the Daily 3-Minute Score Attack.
+4. Main Menu -> Tap "Style" (top bar) to verify the 100% free cosmetic wardrobe (58 hats, shades, neckwear, outfits, capes, and props plus eye styles and emotes — zero IAPs or external payment links).
+5. Main Menu -> Tap "Ranks" (top bar) to inspect zero-login Global & Friends leaderboards, watchable fight replays, profanity-filtered display names, and per-row Hide / Report moderation controls.
+6. Main Menu -> Tap "Settings" (top bar) to verify Music/SFX/Haptics, 6 adaptive soundtracks, Audio Studio & Mixer, Colorblind Mode (with live 3-card preview), Text Size, Save Backup Codes, in-app Feedback, Gameplay Analytics opt-out, Privacy Policy, Support & FAQ, and Reset Game.
 
-Note on audio: Sound and music are synthesized live on-device and respect the iPhone Silent/Ring switch (AVAudioSession ambient category).
+Testing Starfall Summit 2-4P Online Co-Op:
+- Open Starfall Summit -> switch to "Co-Op" -> tap "Create Co-Op Room" to generate a 4-character room code (works solo up to the waiting lobby, or join from a second device with the 4-character code to start a party climb).
+- Co-Op uses 6 preset reaction emotes only (no free-text chat, no voice chat, no custom room username prompt). Room state expires automatically after 30 minutes of inactivity.
+
+Note on iOS audio:
+- All music and sound effects are synthesized live on-device (no bundled audio files) and respect the physical iPhone Ring/Silent switch via AVAudioSession ambient category.
 ```

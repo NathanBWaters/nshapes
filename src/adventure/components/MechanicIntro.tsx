@@ -6,8 +6,9 @@
  *   story / lesson pages → the mechanic summary → "Is this a Set?" questions
  * Every step has to be accepted (Continue / Yes / No); nothing auto-dismisses.
  */
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, StyleSheet, Platform, ScrollView, TouchableOpacity } from 'react-native';
+import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import Animated, {
   cancelAnimation,
   useSharedValue,
@@ -150,7 +151,10 @@ interface LessonProps {
   dismissible?: boolean;
 }
 
+const NO_INSETS = { top: 0, bottom: 0, left: 0, right: 0 };
+
 const Lesson: React.FC<LessonProps> = ({ steps, speaker = 'Orange Tabby', onDone, cta = 'Got it', dismissible }) => {
+  const insets = useContext(SafeAreaInsetsContext) ?? NO_INSETS;
   const reduced = useReducedMotion();
   const [i, setI] = useState(0);
   const [answer, setAnswer] = useState<boolean | null>(null);
@@ -291,7 +295,18 @@ const Lesson: React.FC<LessonProps> = ({ steps, speaker = 'Orange Tabby', onDone
 
   return (
     <MotionModal visible={rendered} interactive={!closing} transparent onRequestClose={skipAll}>
-      <View style={st.overlay} pointerEvents={closing ? 'none' : 'auto'}>
+      <View
+        style={[
+          st.overlay,
+          {
+            paddingTop: Math.max(14, insets.top + 8),
+            paddingBottom: Math.max(14, insets.bottom + 8),
+            paddingLeft: Math.max(14, insets.left + 8),
+            paddingRight: Math.max(14, insets.right + 8),
+          },
+        ]}
+        pointerEvents={closing ? 'none' : 'auto'}
+      >
         <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, st.overlayBackdrop, backdropStyle]} />
         <Animated.View testID="lesson-modal" style={[st.panel, panelStyle]}>
           <View style={st.goldRule} />

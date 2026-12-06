@@ -437,58 +437,85 @@ const PrismMode: React.FC<PrismModeProps> = ({
         ? `Loaded shared Seed "${cleanInitialSeed}" — pick a deck and hit Start Run!`
         : null;
 
+  const safeWrapStyle = {
+    flex: 1,
+    paddingTop: insets.top,
+    paddingBottom: insets.bottom,
+    paddingLeft: insets.left,
+    paddingRight: insets.right,
+    backgroundColor: PRISM_THEME.feltBg,
+  } as const;
+
   // ── 1. 45-Second Interactive Cold Open Tutorial ────────────────────────────
   if (showTutorial) {
-    return <PrismTutorial onComplete={handleCompleteTutorial} />;
+    return (
+      <View style={safeWrapStyle}>
+        <PrismTutorial onComplete={handleCompleteTutorial} />
+      </View>
+    );
   }
 
   // ── 2. Setup / Daily Hub ───────────────────────────────────────────────────
   if (inSetup || !run) {
     return (
-      <PrismSetup
-        meta={meta}
-        activeRun={run}
-        initialTab={initialDaily || initialDailyDate ? 'daily' : 'standard'}
-        initialSeed={cleanInitialSeed}
-        initialDeckId={initialDeckId}
-        initialDailyDate={initialDailyDate}
-        sharedBannerText={sharedBannerText}
-        storageWarning={storageWarning}
-        onDismissStorageWarning={handleDismissWarning}
-        onStartStandard={handleStartStandard}
-        onStartDaily={handleStartDaily}
-        onResumeRun={handleResumeRun}
-        onAbandonRun={handleAbandonRun}
-        onOpenTutorial={() => setShowTutorial(true)}
-        onBackupRestored={(restoredMeta, restoredRun) => {
-          setMeta(restoredMeta);
-          setRun(restoredRun);
-          syncStorageWarning();
-        }}
-        onExit={handleExitToMenu}
-      />
+      <View style={safeWrapStyle}>
+        <PrismSetup
+          meta={meta}
+          activeRun={run}
+          initialTab={initialDaily || initialDailyDate ? 'daily' : 'standard'}
+          initialSeed={cleanInitialSeed}
+          initialDeckId={initialDeckId}
+          initialDailyDate={initialDailyDate}
+          sharedBannerText={sharedBannerText}
+          storageWarning={storageWarning}
+          onDismissStorageWarning={handleDismissWarning}
+          onStartStandard={handleStartStandard}
+          onStartDaily={handleStartDaily}
+          onResumeRun={handleResumeRun}
+          onAbandonRun={handleAbandonRun}
+          onOpenTutorial={() => setShowTutorial(true)}
+          onBackupRestored={(restoredMeta, restoredRun) => {
+            setMeta(restoredMeta);
+            setRun(restoredRun);
+            syncStorageWarning();
+          }}
+          onExit={handleExitToMenu}
+        />
+      </View>
     );
   }
 
   // ── 3. Victory / Defeat / Endless Summary ──────────────────────────────────
   if (run.phase === 'victory' || run.phase === 'defeat') {
     return (
-      <PrismResults
-        run={run}
-        newlyUnlockedDecks={newlyUnlockedDecks}
-        storageWarning={storageWarning}
-        onDismissStorageWarning={handleDismissWarning}
-        onContinueEndless={run.phase === 'victory' ? handleContinueEndless : undefined}
-        onReplaySeed={handleReplaySameSeed}
-        onNewRun={handleSaveAndReturnToSetup}
-        onMainMenu={handleExitToMenu}
-      />
+      <View style={safeWrapStyle}>
+        <PrismResults
+          run={run}
+          newlyUnlockedDecks={newlyUnlockedDecks}
+          storageWarning={storageWarning}
+          onDismissStorageWarning={handleDismissWarning}
+          onContinueEndless={run.phase === 'victory' ? handleContinueEndless : undefined}
+          onReplaySeed={handleReplaySameSeed}
+          onNewRun={handleSaveAndReturnToSetup}
+          onMainMenu={handleExitToMenu}
+        />
+      </View>
     );
   }
 
   // ── 4. Active Run Phases (Blind Select / Playing / Shop) + Pause Modal ─────
   return (
-    <View style={styles.root}>
+    <View
+      style={[
+        styles.root,
+        {
+          paddingTop: insets.top,
+          paddingBottom: insets.bottom,
+          paddingLeft: insets.left,
+          paddingRight: insets.right,
+        },
+      ]}
+    >
       {storageWarning && (
         <View style={styles.floatingWarning}>
           <Icon name="lorc/laser-warning" size={16} color={PRISM_THEME.gold} />

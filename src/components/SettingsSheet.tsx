@@ -18,9 +18,10 @@
  * Also exports `<PauseAudioPills>` (`pause-toggle-music`, `pause-toggle-sfx`,
  * `pause-toggle-haptics`, `"All Settings"`) for 1-line drop-in inside AdventureRun Pause & Camp.
  */
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useContext, useEffect, useState } from 'react';
 import {
   Linking,
+  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -28,11 +29,12 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import type { Card as CardType } from '@/types';
 import { COLORS, RADIUS } from '@/utils/colors';
 import { copyToClipboard } from '@/utils/clipboard';
 import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
-import { PRIVACY_POLICY_URL, STORE_VERSION, SUPPORT_URL } from '@/utils/storeUrls';
+import { getStoreConfig } from '@/utils/storeUrls';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { KEY_PRIORITY, useKeyboardNav } from '@/hooks/useKeyboardNav';
 import { setMusicEnabled, setSfxOverride, unlockAudio } from '@/audio';
@@ -171,6 +173,8 @@ export interface SettingsSheetProps {
   showReset?: boolean;
 }
 
+const NO_INSETS = { top: 0, bottom: 0, left: 0, right: 0 };
+
 const readMusicPref = (): boolean =>
   typeof MusicStorage?.get === 'function' ? MusicStorage.get() : true;
 const readSoundPref = (): boolean =>
@@ -199,6 +203,10 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
   showReset = true,
 }) => {
   const osReducedMotion = useReducedMotion();
+  const insets = useContext(SafeAreaInsetsContext) ?? NO_INSETS;
+  const storeConfig = getStoreConfig();
+  const displayStoreVersion = storeConfig.storeVersion;
+  const displayBuildVersion = storeConfig.buildVersion ?? BUILD_VERSION;
 
   // Audio & Haptics
   const [soundEnabled, setSoundEnabledState] = useState(readSoundPref);
@@ -232,9 +240,10 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
   const [restoreError, setRestoreError] = useState<string | null>(null);
   const [restoreSuccess, setRestoreSuccess] = useState(false);
 
-  // Reset confirmation
+  // Reset confirmation & external link fallback status
   const [confirmingReset, setConfirmingReset] = useState(false);
   const [resetDone, setResetDone] = useState(false);
+  const [linkNotice, setLinkNotice] = useState<string | null>(null);
 
   const effectiveEffectsOn =
     controlledEffectsOn !== undefined ? controlledEffectsOn : localEffectsOn;
@@ -262,6 +271,7 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
     setRestoreSuccess(false);
     setConfirmingReset(false);
     setResetDone(false);
+    setLinkNotice(null);
   }, [visible]);
 
   // Keep synced with external mutations (e.g. PauseAudioPills or other screens)
@@ -406,8 +416,14 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
   };
 
   const openExternalUrl = (url: string) => {
-    void Linking.openURL(url).catch(() => {
-      /* ignore if browser handler unavailable */
+    setLinkNotice(null);
+    void Promise.resolve(Linking.openURL(url)).catch(async () => {
+      const copied = await copyToClipboard(url);
+      setLinkNotice(
+        copied
+          ? 'Could not open browser — link copied to clipboard.'
+          : `Could not open browser. Visit: ${url}`
+      );
     });
   };
 
@@ -444,7 +460,19 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
         transparent
         onRequestClose={onClose}
       >
-        <View style={styles.overlay} testID="settings-sheet" pointerEvents={closing ? 'none' : 'auto'}>
+        <View
+          style={[
+            styles.overlay,
+            {
+              paddingTop: Math.max(10, insets.top + 8),
+              paddingBottom: Math.max(10, insets.bottom + 8),
+              paddingLeft: Math.max(10, insets.left),
+              paddingRight: Math.max(10, insets.right),
+            },
+          ]}
+          testID="settings-sheet"
+          pointerEvents={closing ? 'none' : 'auto'}
+        >
           <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.overlayBackdrop, backdropStyle]} />
           <Animated.View style={[styles.container, panelStyle]}>
             <View style={styles.header}>
@@ -1041,23 +1069,25 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
                 </TouchableOpacity>
               </View>
 
-              <View style={styles.settingRow}>
-                <View style={styles.settingLabel}>
-                  <Icon name="lorc/gear-hammer" size={20} color={COLORS.slateCharcoal} noShadow />
-                  <View style={styles.labelCol}>
-                    <Text style={styles.settingText}>Keyboard Controls</Text>
-                    <Text style={styles.settingSubtext}>Customize board hotkeys &amp; swap Confirm/Back</Text>
+              {Platform.OS === 'web' && (
+                <View style={styles.settingRow}>
+                  <View style={styles.settingLabel}>
+                    <Icon name="lorc/gear-hammer" size={20} color={COLORS.slateCharcoal} noShadow />
+                    <View style={styles.labelCol}>
+                      <Text style={styles.settingText}>Keyboard Controls</Text>
+                      <Text style={styles.settingSubtext}>Customize board hotkeys &amp; swap Confirm/Back</Text>
+                    </View>
                   </View>
+                  <TouchableOpacity
+                    testID="options-keyboard-controls"
+                    accessibilityRole="button"
+                    style={[styles.toggleButton, styles.actionOutlineButton]}
+                    onPress={() => setShowKeybindings(true)}
+                  >
+                    <Text style={styles.actionOutlineText}>KEYS</Text>
+                  </TouchableOpacity>
                 </View>
-                <TouchableOpacity
-                  testID="options-keyboard-controls"
-                  accessibilityRole="button"
-                  style={[styles.toggleButton, styles.actionOutlineButton]}
-                  onPress={() => setShowKeybindings(true)}
-                >
-                  <Text style={styles.actionOutlineText}>KEYS</Text>
-                </TouchableOpacity>
-              </View>
+              )}
 
               {onReplayWalkthrough && (
                 <View style={styles.settingRow}>
@@ -1250,7 +1280,7 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
                   testID="options-privacy-link"
                   accessibilityRole="link"
                   style={styles.legalLinkButton}
-                  onPress={() => openExternalUrl(PRIVACY_POLICY_URL)}
+                  onPress={() => openExternalUrl(storeConfig.privacyPolicyUrl)}
                 >
                   <Text style={styles.legalLinkText}>Privacy Policy</Text>
                 </TouchableOpacity>
@@ -1258,11 +1288,17 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
                   testID="options-support-link"
                   accessibilityRole="link"
                   style={styles.legalLinkButton}
-                  onPress={() => openExternalUrl(SUPPORT_URL)}
+                  onPress={() => openExternalUrl(storeConfig.supportUrl)}
                 >
                   <Text style={styles.legalLinkText}>Support &amp; FAQ</Text>
                 </TouchableOpacity>
               </View>
+
+              {linkNotice && (
+                <Text style={styles.linkNoticeText} testID="options-link-notice">
+                  {linkNotice}
+                </Text>
+              )}
 
               {showReset && (
                 <View style={styles.resetBlock}>
@@ -1340,7 +1376,7 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
               )}
 
               <Text style={styles.versionCaption} testID="options-version">
-                NShapes v{STORE_VERSION} (build {BUILD_VERSION})
+                NShapes v{displayStoreVersion} (build {displayBuildVersion})
               </Text>
             </ScrollView>
 
@@ -2085,6 +2121,13 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '700',
     color: COLORS.tealSurface,
+  },
+  linkNoticeText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: COLORS.tealSurface,
+    textAlign: 'center',
+    paddingHorizontal: 8,
   },
   versionCaption: {
     textAlign: 'center',

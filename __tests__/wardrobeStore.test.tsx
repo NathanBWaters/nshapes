@@ -1,5 +1,5 @@
 import React from 'react';
-import { Text, View } from 'react-native';
+import { Platform, Text, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { act, fireEvent, render, renderHook } from '@testing-library/react-native';
 import { FighterAvatar } from '@/components/fighters/FighterAvatar';
@@ -63,6 +63,17 @@ jest.mock('@/components/Icon', () => {
         { accessibilityLabel: `icon-${name}` },
         ReactActual.createElement(RNText, null, name)
       ),
+  };
+});
+
+jest.mock('@/components/wardrobe/Style3DAxolotlPreview', () => {
+  const ReactActual = require('react');
+  const { View: RNView } = require('react-native');
+  const actual = jest.requireActual('@/components/wardrobe/Style3DAxolotlPreview.native');
+  return {
+    ...actual,
+    Style3DAxolotlPreview: ({ testID }: { testID?: string }) =>
+      ReactActual.createElement(RNView, { testID: testID ?? 'style-store-3d-axolotl' }),
   };
 });
 
@@ -550,7 +561,10 @@ describe('Free Wardrobe Store, Persistence, Legacy Migration & StyleStoreModal',
       view.unmount();
     });
 
-    it('toggles Style-menu-only 2D vs 3D Track A preview across ALL 14 fighters without affecting gameplay loadouts', () => {
+    it('toggles Style-menu-only 2D vs 3D Track A preview across ALL 14 fighters on Web without affecting gameplay loadouts', () => {
+      const origOs = Platform.OS;
+      (Platform as { OS: string }).OS = 'web';
+      try {
       const onClose = jest.fn();
       const view = render(
         <SafeAreaProvider initialMetrics={SAFE_METRICS}>
@@ -642,6 +656,9 @@ describe('Free Wardrobe Store, Persistence, Legacy Migration & StyleStoreModal',
       expect(countEquippedCosmetics(WardrobeStorage.get('corgi'))).toBe(0);
       expect(countEquippedCosmetics(WardrobeStorage.get('axolotl'))).toBe(0);
       view.unmount();
+      } finally {
+        (Platform as { OS: string }).OS = origOs;
+      }
     });
   });
 });
