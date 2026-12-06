@@ -98,6 +98,8 @@ export const ItemFeedbackModal: React.FC<Props> = ({ request, onClose, onOpenDec
     fighter: { badge: 'Base Fighter', header: `BASE FIGHTER FEEDBACK · ${activeItem.name}`, accent: COLORS.tealSurface },
     weapon_fx: { badge: 'Weapon FX', header: `WEAPON FX FEEDBACK · ${activeItem.name}`, accent: '#D97706' },
     board_fx: { badge: 'Board FX', header: `BOARD FX FEEDBACK · ${activeItem.name}`, accent: '#DB2777' },
+    weapon_sfx: { badge: 'Weapon SFX', header: `WEAPON SFX FEEDBACK · ${activeItem.name}`, accent: '#0F766E' },
+    board_sfx: { badge: 'Board SFX', header: `BOARD SFX FEEDBACK · ${activeItem.name}`, accent: '#2563EB' },
   };
   const activeScope = scopeMeta[activeItem.targetType];
   const fightLabel = request.fightContext

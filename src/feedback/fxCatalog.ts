@@ -1,14 +1,16 @@
 /**
- * Live Visual FX Feedback Catalog (60 Armory Weapon FX + 43 Board / Event / Passive FX).
+ * Live Visual FX & Sound FX Feedback Catalog
+ * (60 Armory Weapon FX + 43 Board/Event FX, paired 1:1 with 60 Weapon SFX + 43 Board SFX).
  *
- * Pure TypeScript with zero React Native imports so BOTH the in-app Visual FX
+ * Pure TypeScript with zero React Native / MMKV imports so BOTH the in-app
  * Grading Deck (`FxFeedbackDeckScreen`) and the Node CLI (`npm run feedback:pull`)
- * share the exact same source of truth and VFX-recipe snapshot diffing.
+ * share the exact same source of truth and VFX/SFX recipe snapshot diffing.
  */
 import type { IconName } from '@/components/Icon';
 import type { Weapon } from '@/types';
 import { ALL_ARMORY_WEAPON_IDS, getArmoryWeapon } from '@/adventure/data/armory';
 import { PASSIVES } from '@/adventure/data/passives';
+import { evolutionsForWeapon } from '@/adventure/data/weaponEvolutions';
 import { WEAPON_ROLES, weaponRole } from '@/adventure/data/weaponRoles';
 import {
   EVENT_DOPAMINE_PROFILES,
@@ -17,9 +19,135 @@ import {
 import type { WeaponVfxProfile } from '@/adventure/fx/dopamineMax/profileTypes';
 import { resolveWeaponDopamineProfile } from '@/adventure/fx/dopamineMax/weaponProfiles';
 import type { PassiveId, RunEventType } from '@/adventure/types';
-import { feedbackItemKey, type FxFeedbackTargetType } from './protocol';
+import { FACTORY_AUDIO_CONFIG, SONG_CATALOG, SONG_IDS } from '@/audio/defaults';
+import { classifyWeaponRole, SONG_PACKS, isSynthwaveSong } from '@/audio/songPacks';
+import type { CueName, InstrumentId, SongId, WeaponRoleFamily } from '@/audio/types';
+import {
+  feedbackItemKey,
+  type FxFeedbackTargetType,
+  type SfxFeedbackTargetType,
+} from './protocol';
+
+export { SONG_CATALOG, SONG_IDS };
 
 export type FxShowcaseKind = 'weapon' | 'event' | 'passive' | 'cascade';
+
+/** Friendly pure-TS instrument display labels (mirrors INSTRUMENT_NAMES without importing audio runtime). */
+const INST_LABELS: Record<InstrumentId, string> = {
+  chip: 'Chip Lead',
+  chipSoft: 'Soft Chip',
+  bell: 'Bell',
+  glock: 'Glockenspiel',
+  celesta: 'Celesta',
+  musicbox: 'Music Box',
+  kalimba: 'Kalimba',
+  marimba: 'Marimba',
+  vibes: 'Vibraphone',
+  steel: 'Steel Drum',
+  pluck: 'Pluck',
+  harp: 'Harp',
+  pizz: 'Pizzicato',
+  banjo: 'Banjo',
+  clav: 'Clavinet',
+  brass: 'Brass',
+  brassStab: 'Brass Stab',
+  horn: 'War Horn',
+  strings: 'Strings',
+  choir: 'Choir',
+  organ: 'Pipe Organ',
+  glass: 'Glass Harmonica',
+  flute: 'Flute',
+  whistle: 'Whistle',
+  accordion: 'Accordion',
+  saw: 'Synth Saw',
+  theremin: 'Theremin',
+  sub: 'Sub Bass',
+  toy: 'Toy Piano',
+  junoPad: 'Juno Pad',
+  synthBass: 'Synth Bass',
+  fmBass: 'FM Bass',
+  fuzzBass: 'Fuzz Bass',
+  retroBrass: 'Retro Brass',
+  funkGuitar: 'Funk Guitar',
+  vocalChop: 'Vocal Chop',
+  cosmicLead: 'Cosmic Lead',
+  shredLead: 'Shred Lead',
+  arpPluck: 'Arp Pluck',
+};
+
+export const instrumentLabel = (inst: InstrumentId): string => INST_LABELS[inst] ?? inst;
+
+/** Pure-TS event -> cue lookup matching `EVENT_CUE` in `src/audio/fightAudio.ts`. */
+const EVENT_CUE_MAP: Partial<Record<RunEventType, CueName | 'payout' | 'evoCutIn'>> = {
+  hit: 'payout',
+  rainbow: 'rainbow',
+  surge_hit: 'payout',
+  blast: 'blast',
+  laser: 'laser',
+  ricochet: 'ricochet',
+  link_burst: 'link',
+  echo: 'ding',
+  fire: 'fire',
+  pinata_break: 'pinataBreak',
+  overkill: 'overkill',
+  foe_defeated: 'foeDefeated',
+  board_wipe: 'bigHit',
+  holo_spawn: 'twinkle',
+  slot_empower: 'warDrum',
+  sticky_applied: 'pinata',
+  sticky_stripped: 'pinataBreak',
+  links_snapped: 'link',
+  heal: 'heal',
+  coins: 'coins',
+  time_gain: 'timeGain',
+  hint: 'hint',
+  parry: 'parry',
+  perfect_parry: 'perfectParry',
+  evolution_start: 'evoCutIn',
+  evolution_ascend: 'evoCharge',
+  foe_strike: 'foeStrike',
+  trap_placed: 'trapSet',
+  trap_defused: 'trapDefused',
+  trap_sprung: 'trapSprung',
+  dud: 'foeDud',
+  shuffle: 'foeShuffle',
+  nine_lives: 'nineLives',
+  hot_streak_hit: 'bigHit',
+  freeze: 'freeze',
+  redeal: 'redeal',
+  storm_escalate: 'rainbow',
+  viper_strike: 'hotStreak',
+  cairn_shatter: 'pinataBreak',
+  ladder_climb: 'purity',
+  beat_hit: 'ding',
+  empowered: 'warDrum',
+};
+
+export interface WeaponEvolutionAudioRef {
+  id: string;
+  slotLabel: 'A' | 'B' | 'C';
+  name: string;
+}
+
+export interface FxAudioSpec {
+  /** Base instrument voice (weapons only) */
+  inst?: InstrumentId;
+  instLabel?: string;
+  octave?: number;
+  riff?: string;
+  /** Optional percussion layer on this weapon's band riff */
+  drum?: string;
+  drum2?: string;
+  beat?: string;
+  /** Synthwave ensemble role (determines song-specific timbre adaptation) */
+  synthwaveRole?: WeaponRoleFamily;
+  /** Primary combat cue fired by this weapon or board event */
+  eventCue?: CueName | 'payout' | 'evoCutIn' | 'hyper-cascade';
+  /** All 3 per-weapon evolution fanfare/theme references */
+  evolutions?: readonly WeaponEvolutionAudioRef[];
+  /** Human-readable description of what the player hears */
+  why: string;
+}
 
 export interface FxShowcaseSpec {
   kind: FxShowcaseKind;
@@ -42,6 +170,8 @@ export interface FxShowcaseSpec {
   destroyCards?: boolean;
   /** Live Dopamine Max VFX profile powering this visualization */
   profile: WeaponVfxProfile;
+  /** Complete Sound FX & musical voice breakdown for this weapon/event */
+  audio: FxAudioSpec;
 }
 
 export interface FxFeedbackCatalogItem {
@@ -60,8 +190,36 @@ export interface FxFeedbackCatalogItem {
   fxSpec: FxShowcaseSpec;
 }
 
+export interface SfxFeedbackCatalogItem {
+  key: string;
+  targetType: SfxFeedbackTargetType;
+  targetId: string;
+  name: string;
+  subtitle: string;
+  copyText: string;
+  copySnapshot: string;
+  icon: IconName;
+  parentId?: string;
+  parentName?: string;
+  searchHaystack: string;
+  weapon?: Weapon;
+  fxSpec: FxShowcaseSpec;
+}
+
 const roleLabel = (weaponId: string): string =>
   WEAPON_ROLES.find(r => r.id === weaponRole(weaponId))?.label ?? 'Weapon';
+
+/** Describe how the active song adapts a weapon's voice (pure TS, safe in Node & UI). */
+export function describeWeaponForSong(weaponId: string, songId: SongId): string {
+  const meta = SONG_CATALOG[songId];
+  const role = classifyWeaponRole(weaponId);
+  if (isSynthwaveSong(songId)) {
+    const pack = SONG_PACKS[songId];
+    const style = pack.weaponStyles[role];
+    return `${meta.title} (${meta.bpm} BPM · ${meta.keyLabel}): "${role}" role -> ${instrumentLabel(style.inst)} blend, LP ${pack.sfxPalette.cueLpHz}Hz`;
+  }
+  return `${meta.title}: Classic chiptune harmony & native weapon instrument`;
+}
 
 /** Pick the most authentic combat event type for a given Armory weapon's VFX profile. */
 function defaultEventTypeForWeapon(weaponId: string, profile: WeaponVfxProfile): RunEventType {
@@ -113,6 +271,29 @@ export function formatVfxProfileSnapshot(profile: WeaponVfxProfile, extra?: stri
   );
 }
 
+/**
+ * Deterministic, compact Sound FX recipe summary stored in `copySnapshot` for
+ * `weapon_sfx` and `board_sfx` targets so `npm run feedback:pull` flags `[CHANGED IN REPO]`.
+ */
+export function formatSfxSpecSnapshot(audio: FxAudioSpec, title: string): string {
+  const parts: string[] = [title];
+  if (audio.inst) {
+    parts.push(
+      `Voice: ${audio.instLabel ?? audio.inst} (oct ${audio.octave ?? 4}, role: ${audio.synthwaveRole ?? 'kinetic'})`,
+    );
+  }
+  if (audio.riff) parts.push(`Riff: ${audio.riff}`);
+  if (audio.drum) {
+    parts.push(`Drum: ${audio.drum}${audio.drum2 ? `+${audio.drum2}` : ''}${audio.beat ? ` (${audio.beat})` : ''}`);
+  }
+  if (audio.eventCue) parts.push(`Cue: ${audio.eventCue}`);
+  if (audio.evolutions && audio.evolutions.length > 0) {
+    parts.push(`Evos: ${audio.evolutions.map(e => `${e.slotLabel}:${e.name}`).join(', ')}`);
+  }
+  if (audio.why) parts.push(audio.why);
+  return parts.join(' | ');
+}
+
 interface BoardFxDefinition {
   id: string;
   name: string;
@@ -128,6 +309,7 @@ interface BoardFxDefinition {
   cascadeKey?: 'hyper-cascade' | 'fire-cascade';
   destroyCards?: boolean;
   profile?: WeaponVfxProfile;
+  audioWhy?: string;
 }
 
 const BOARD_FX_DEFINITIONS: readonly BoardFxDefinition[] = [
@@ -144,6 +326,7 @@ const BOARD_FX_DEFINITIONS: readonly BoardFxDefinition[] = [
     amount: 54,
     destroyCards: true,
     profile: EVENT_DOPAMINE_PROFILES.rainbow,
+    audioWhy: 'Full 8-beat harmonized chain: Rainbow payout -> Blast -> Laser -> Ricochet -> Fire -> Piñata -> Coins -> Heal + weapon stings + cash register jackpot.',
   },
   {
     id: 'hit',
@@ -155,6 +338,7 @@ const BOARD_FX_DEFINITIONS: readonly BoardFxDefinition[] = [
     slots: [0, 4, 8],
     amount: 16,
     destroyCards: true,
+    audioWhy: 'Harmonized Set payout chime scaled by combo ladder and damage tier, snapped to active song chord.',
   },
   {
     id: 'rainbow',
@@ -166,6 +350,7 @@ const BOARD_FX_DEFINITIONS: readonly BoardFxDefinition[] = [
     slots: [0, 4, 8],
     amount: 34,
     destroyCards: true,
+    audioWhy: 'Shimmering ascending rainbow arpeggio harmonized to the active song key & mode.',
   },
   {
     id: 'surge_hit',
@@ -177,6 +362,7 @@ const BOARD_FX_DEFINITIONS: readonly BoardFxDefinition[] = [
     slots: [0, 4, 8],
     amount: 64,
     destroyCards: true,
+    audioWhy: 'Tier-3 MEGA Set payout chord with sub punch and celebratory harmonic sparkle.',
   },
   {
     id: 'fire_cascade',
@@ -190,6 +376,7 @@ const BOARD_FX_DEFINITIONS: readonly BoardFxDefinition[] = [
     amount: 16,
     weaponId: 'flint-spark',
     destroyCards: true,
+    audioWhy: 'Set payout followed by crackling fire ignition cues + Flint Spark banjo stings.',
   },
   {
     id: 'board_wipe',
@@ -201,6 +388,7 @@ const BOARD_FX_DEFINITIONS: readonly BoardFxDefinition[] = [
     slots: [0, 1, 2, 3, 4, 5],
     amount: 48,
     destroyCards: true,
+    audioWhy: 'Heavy bigHit detonation cue announcing full-board clear.',
   },
   {
     id: 'overkill',
@@ -211,6 +399,7 @@ const BOARD_FX_DEFINITIONS: readonly BoardFxDefinition[] = [
     eventType: 'overkill',
     slots: [4],
     amount: 14,
+    audioWhy: 'Escalating golden overkill fanfare chime showering into coin clinks.',
   },
   {
     id: 'foe_defeated',
@@ -221,6 +410,7 @@ const BOARD_FX_DEFINITIONS: readonly BoardFxDefinition[] = [
     eventType: 'foe_defeated',
     slots: [4],
     amount: 80,
+    audioWhy: 'Triumphant foeDefeated knockout resolution chord.',
   },
 
   // ── Core Board Mechanics (12) ────────────────────────────────────────────
@@ -438,6 +628,7 @@ const BOARD_FX_DEFINITIONS: readonly BoardFxDefinition[] = [
     slots: [4],
     weaponId: 'blast-powder',
     eventText: 'blast-powder:cluster-charge',
+    audioWhy: 'Full Evolution Awakening fanfare (`auditionEvolution`) harmonized to the active song.',
   },
   {
     id: 'evolution_ascend',
@@ -631,11 +822,39 @@ const BOARD_FX_DEFINITIONS: readonly BoardFxDefinition[] = [
 
 let cachedFxCatalog: readonly FxFeedbackCatalogItem[] | null = null;
 let cachedFxByKey: ReadonlyMap<string, FxFeedbackCatalogItem> | null = null;
+let cachedSfxCatalog: readonly SfxFeedbackCatalogItem[] | null = null;
+let cachedSfxByKey: ReadonlyMap<string, SfxFeedbackCatalogItem> | null = null;
 
-function buildFxCatalog(): readonly FxFeedbackCatalogItem[] {
-  const items: FxFeedbackCatalogItem[] = [];
+function buildWeaponAudioSpec(weaponId: string, eventType: RunEventType): FxAudioSpec {
+  const voice = FACTORY_AUDIO_CONFIG.weapons[weaponId];
+  const synthwaveRole = classifyWeaponRole(weaponId);
+  const evos = evolutionsForWeapon(weaponId).map((e, i): WeaponEvolutionAudioRef => ({
+    id: e.id,
+    slotLabel: (['A', 'B', 'C'][i] ?? 'A') as 'A' | 'B' | 'C',
+    name: e.name,
+  }));
+  const eventCue = EVENT_CUE_MAP[eventType];
+  return {
+    inst: voice?.inst,
+    instLabel: voice ? instrumentLabel(voice.inst) : undefined,
+    octave: voice?.octave,
+    riff: voice?.riff,
+    drum: voice?.drum || undefined,
+    drum2: voice?.drum2 || undefined,
+    beat: voice?.drum || voice?.drum2 ? voice.beat : undefined,
+    synthwaveRole,
+    eventCue,
+    evolutions: evos,
+    why: voice?.why ?? 'Synthesized weapon voice harmonized to the active battle song.',
+  };
+}
 
-  // 1. All 60 Armory Weapon Visualizations (`weapon_fx`)
+function buildAllStudioCatalogs(): void {
+  if (cachedFxCatalog && cachedSfxCatalog) return;
+  const fxItems: FxFeedbackCatalogItem[] = [];
+  const sfxItems: SfxFeedbackCatalogItem[] = [];
+
+  // 1. All 60 Armory Weapon Visualizations (`weapon_fx`) & Sound FX (`weapon_sfx`)
   ALL_ARMORY_WEAPON_IDS.forEach((weaponId, idx) => {
     const w = getArmoryWeapon(weaponId);
     if (!w) return;
@@ -643,88 +862,152 @@ function buildFxCatalog(): readonly FxFeedbackCatalogItem[] {
     const role = roleLabel(weaponId);
     const eventType = defaultEventTypeForWeapon(weaponId, profile);
     const slots = defaultSlotsForProfile(profile, idx);
-    const snapshot = formatVfxProfileSnapshot(profile, `${w.name} (${role})`);
+    const audio = buildWeaponAudioSpec(weaponId, eventType);
+    const fxSpec: FxShowcaseSpec = {
+      kind: 'weapon',
+      category: role,
+      weaponId,
+      eventType,
+      slots,
+      amount: 24,
+      eventText: w.name,
+      destroyCards: true,
+      profile,
+      audio,
+    };
 
-    items.push({
+    const vfxSnapshot = formatVfxProfileSnapshot(profile, `${w.name} (${role})`);
+    const sfxSnapshot = formatSfxSpecSnapshot(audio, `${w.name} SFX (${role})`);
+    const sharedSearch = `${w.name} ${weaponId} ${role} ${profile.destruction} ${profile.signature} ${profile.tether} ${profile.particles.primary} ${profile.particles.secondary ?? ''} ${profile.particles.pattern} ${audio.inst ?? ''} ${audio.instLabel ?? ''} ${audio.drum ?? ''} ${audio.synthwaveRole ?? ''} ${audio.eventCue ?? ''} ${audio.why} ${w.description}`.toLowerCase();
+
+    fxItems.push({
       key: feedbackItemKey('weapon_fx', weaponId),
       targetType: 'weapon_fx',
       targetId: weaponId,
       name: w.name,
       subtitle: `${role} · ${profile.destruction}`,
       copyText: w.description,
-      copySnapshot: snapshot,
+      copySnapshot: vfxSnapshot,
       icon: (w.icon as IconName) || 'lorc/crossed-swords',
       parentId: weaponId,
       parentName: w.name,
-      searchHaystack: `${w.name} ${weaponId} ${role} ${profile.destruction} ${profile.signature} ${profile.tether} ${profile.particles.primary} ${profile.particles.secondary ?? ''} ${profile.particles.pattern} ${w.description}`.toLowerCase(),
+      searchHaystack: sharedSearch,
       weapon: w,
-      fxSpec: {
-        kind: 'weapon',
-        category: role,
-        weaponId,
-        eventType,
-        slots,
-        amount: 24,
-        eventText: w.name,
-        destroyCards: true,
-        profile,
-      },
+      fxSpec,
+    });
+
+    sfxItems.push({
+      key: feedbackItemKey('weapon_sfx', weaponId),
+      targetType: 'weapon_sfx',
+      targetId: weaponId,
+      name: w.name,
+      subtitle: `${audio.instLabel ?? 'Synth'} · ${audio.synthwaveRole ?? role}${audio.drum ? ` + ${audio.drum}` : ''}`,
+      copyText: audio.why,
+      copySnapshot: sfxSnapshot,
+      icon: (w.icon as IconName) || 'lorc/crossed-swords',
+      parentId: weaponId,
+      parentName: w.name,
+      searchHaystack: sharedSearch,
+      weapon: w,
+      fxSpec,
     });
   });
 
-  // 2. All 43 Board / Event / Cascade / Fighter Passive FX (`board_fx`)
+  // 2. All 43 Board / Event / Cascade / Fighter Passive FX (`board_fx`) & Sound FX (`board_sfx`)
   for (const def of BOARD_FX_DEFINITIONS) {
     const profile =
       def.profile ??
       (def.passiveId ? PASSIVE_DOPAMINE_PROFILES[def.passiveId] : undefined) ??
       EVENT_DOPAMINE_PROFILES[def.eventType];
     const passiveMeta = def.passiveId ? PASSIVES[def.passiveId] : undefined;
-    const snapshot = formatVfxProfileSnapshot(
-      profile,
-      `${def.category}: ${def.name} (${def.eventType})`,
-    );
+    const eventCue = def.cascadeKey === 'hyper-cascade' ? 'hyper-cascade' : EVENT_CUE_MAP[def.eventType];
+    const companionVoice = def.weaponId ? FACTORY_AUDIO_CONFIG.weapons[def.weaponId] : undefined;
+    const audio: FxAudioSpec = {
+      ...(companionVoice
+        ? {
+            inst: companionVoice.inst,
+            instLabel: instrumentLabel(companionVoice.inst),
+            octave: companionVoice.octave,
+            riff: companionVoice.riff,
+            drum: companionVoice.drum || undefined,
+            synthwaveRole: classifyWeaponRole(def.weaponId!),
+          }
+        : {}),
+      eventCue,
+      why:
+        def.audioWhy ??
+        (eventCue
+          ? `Plays "${eventCue}" combat cue${def.weaponId ? ` + ${def.weaponId} sting` : ''} harmonized to the active battle song.`
+          : `Board FX sound synced to active song chord & BPM.`),
+    };
     const kind: FxShowcaseKind = def.cascadeKey
       ? 'cascade'
       : def.passiveId
         ? 'passive'
         : 'event';
+    const fxSpec: FxShowcaseSpec = {
+      kind,
+      category: def.category,
+      weaponId: def.weaponId,
+      eventType: def.eventType,
+      passiveId: def.passiveId,
+      cascadeKey: def.cascadeKey,
+      slots: def.slots,
+      amount: def.amount,
+      eventText: def.eventText,
+      destroyCards: def.destroyCards,
+      profile,
+      audio,
+    };
 
-    items.push({
+    const vfxSnapshot = formatVfxProfileSnapshot(
+      profile,
+      `${def.category}: ${def.name} (${def.eventType})`,
+    );
+    const sfxSnapshot = formatSfxSpecSnapshot(
+      audio,
+      `${def.category} SFX: ${def.name} (${def.eventType})`,
+    );
+    const sharedSearch = `${def.name} ${def.id} ${def.category} ${def.eventType} ${def.summary} ${profile.destruction} ${profile.signature} ${profile.tether} ${profile.particles.primary} ${profile.particles.secondary ?? ''} ${eventCue ?? ''} ${audio.why}`.toLowerCase();
+
+    fxItems.push({
       key: feedbackItemKey('board_fx', def.id),
       targetType: 'board_fx',
       targetId: def.id,
       name: def.name,
       subtitle: `${def.category} · ${profile.signature}`,
       copyText: passiveMeta ? `${def.summary} (${passiveMeta.text})` : def.summary,
-      copySnapshot: snapshot,
+      copySnapshot: vfxSnapshot,
       icon: def.icon,
       parentId: def.weaponId ?? def.passiveId,
-      searchHaystack: `${def.name} ${def.id} ${def.category} ${def.eventType} ${def.summary} ${profile.destruction} ${profile.signature} ${profile.tether} ${profile.particles.primary} ${profile.particles.secondary ?? ''}`.toLowerCase(),
-      fxSpec: {
-        kind,
-        category: def.category,
-        weaponId: def.weaponId,
-        eventType: def.eventType,
-        passiveId: def.passiveId,
-        cascadeKey: def.cascadeKey,
-        slots: def.slots,
-        amount: def.amount,
-        eventText: def.eventText,
-        destroyCards: def.destroyCards,
-        profile,
-      },
+      searchHaystack: sharedSearch,
+      fxSpec,
+    });
+
+    sfxItems.push({
+      key: feedbackItemKey('board_sfx', def.id),
+      targetType: 'board_sfx',
+      targetId: def.id,
+      name: def.name,
+      subtitle: `${def.category} · cue: ${eventCue ?? def.eventType}`,
+      copyText: audio.why,
+      copySnapshot: sfxSnapshot,
+      icon: def.icon,
+      parentId: def.weaponId ?? def.passiveId,
+      searchHaystack: sharedSearch,
+      fxSpec,
     });
   }
 
-  return items;
+  cachedFxCatalog = fxItems;
+  cachedFxByKey = new Map(fxItems.map(item => [item.key, item]));
+  cachedSfxCatalog = sfxItems;
+  cachedSfxByKey = new Map(sfxItems.map(item => [item.key, item]));
 }
 
 export function getFxFeedbackCatalog(): readonly FxFeedbackCatalogItem[] {
-  if (!cachedFxCatalog) {
-    cachedFxCatalog = buildFxCatalog();
-    cachedFxByKey = new Map(cachedFxCatalog.map(item => [item.key, item]));
-  }
-  return cachedFxCatalog;
+  buildAllStudioCatalogs();
+  return cachedFxCatalog!;
 }
 
 export function getFxFeedbackCatalogByType(
@@ -737,6 +1020,25 @@ export function lookupFxFeedbackItem(
   targetType: FxFeedbackTargetType,
   targetId: string,
 ): FxFeedbackCatalogItem | undefined {
-  getFxFeedbackCatalog();
+  buildAllStudioCatalogs();
   return cachedFxByKey?.get(feedbackItemKey(targetType, targetId));
+}
+
+export function getSfxFeedbackCatalog(): readonly SfxFeedbackCatalogItem[] {
+  buildAllStudioCatalogs();
+  return cachedSfxCatalog!;
+}
+
+export function getSfxFeedbackCatalogByType(
+  targetType: SfxFeedbackTargetType,
+): SfxFeedbackCatalogItem[] {
+  return getSfxFeedbackCatalog().filter(item => item.targetType === targetType);
+}
+
+export function lookupSfxFeedbackItem(
+  targetType: SfxFeedbackTargetType,
+  targetId: string,
+): SfxFeedbackCatalogItem | undefined {
+  buildAllStudioCatalogs();
+  return cachedSfxByKey?.get(feedbackItemKey(targetType, targetId));
 }

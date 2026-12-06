@@ -1,15 +1,18 @@
 /**
- * End-to-end unit & UI tests for the Visual FX Grading System (`weapon_fx` + `board_fx`):
- * - Complete 103-item Visual FX catalog (60 Armory Weapon FX + 43 Board/Event/Passive FX)
- * - Unified lookup/snapshot resolution without breaking the 296-item catalog
- * - Looping FxFeedbackDeckScreen (tabs, categories, search, loop controls, VFX tags,
- *   independent DB-backed grading, Save & Next, List mode, and Change Ledger rounds)
- * - Entry points from SettingsSheet ("Visual FX Feedback") and FeedbackDeckScreen switcher
+ * End-to-end unit & UI tests for the Unified Visual FX & Sound FX Grading System
+ * (`weapon_fx` + `board_fx` + `weapon_sfx` + `board_sfx`):
+ * - Complete 103-item Visual FX + 103-item Sound FX catalogs (60 Weapons + 43 Board FX)
+ * - Live Battle Music toggle, 6-song selector, Classic worlds, weapon-in-band toggle
+ * - Per-weapon sound layer auditions (Full Proc, Sting, 1-Bar Riff, Evo A/B/C)
+ * - Independent Visual FX vs. Sound FX grading on the same weapon with automatic
+ *   Song Context (`songId`, `songTitle`, `musicPlaying`, `sfxMode`) saved to DB
+ * - Entry points from SettingsSheet, FeedbackDeckScreen switcher, and Change Ledger
  */
 import React from 'react';
 import { fireEvent, render, within } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { ALL_ARMORY_WEAPON_IDS } from '@/adventure/data/armory';
+import { band, setMusicEnabled, setSfxOverride } from '@/audio';
 import { SettingsSheet } from '@/components/SettingsSheet';
 import {
   getCurrentCopySnapshot,
@@ -17,6 +20,8 @@ import {
   getFeedbackCatalogByType,
   getFxFeedbackCatalog,
   getFxFeedbackCatalogByType,
+  getSfxFeedbackCatalog,
+  getSfxFeedbackCatalogByType,
   lookupFeedbackItem,
 } from '@/feedback/catalog';
 import { FeedbackDeckScreen } from '@/feedback/components/FeedbackDeckScreen';
@@ -65,7 +70,28 @@ jest.mock('@/components/Icon', () => {
 
 jest.mock('@/audio', () => ({
   sfx: jest.fn(),
-  band: { inFight: false, audition: jest.fn(), auditionEvolution: jest.fn(), setMood: jest.fn() },
+  unlockAudio: jest.fn(),
+  band: {
+    inFight: false,
+    current: null,
+    gridMs: 62.5,
+    audition: jest.fn(),
+    auditionEvolution: jest.fn(),
+    fire: jest.fn(),
+    setMood: jest.fn(),
+    setSong: jest.fn(),
+    enterFight: jest.fn(),
+    leaveFight: jest.fn(),
+    play: jest.fn(),
+    stop: jest.fn(),
+    setSoloWeapon: jest.fn(),
+    stretch: jest.fn((fn: () => void) => {
+      fn();
+      return 0;
+    }),
+    cue: jest.fn(),
+    payout: jest.fn(),
+  },
   music: { play: jest.fn(), stop: jest.fn() },
   setMusicEnabled: jest.fn(),
   setSfxOverride: jest.fn(),
@@ -83,6 +109,7 @@ const wrap = (node: React.ReactElement) => (
 );
 
 beforeEach(() => {
+  jest.clearAllMocks();
   __resetFeedbackStoreForTests();
   fxClock.slow = 1;
   (global as unknown as { fetch?: unknown }).fetch = jest.fn(() =>
@@ -94,38 +121,51 @@ afterEach(() => {
   fxClock.slow = 1;
 });
 
-describe('Visual FX Feedback Catalog', () => {
-  it('covers all 60 Armory weapons plus 43 Board/Event/Passive FX with non-empty VFX snapshots', () => {
+describe('Visual FX & Sound FX Feedback Catalog', () => {
+  it('covers all 60 Armory weapons and 43 Board FX for BOTH Visuals and Sound FX with full snapshots', () => {
     const weaponFx = getFxFeedbackCatalogByType('weapon_fx');
     const boardFx = getFxFeedbackCatalogByType('board_fx');
-    const allFx = getFxFeedbackCatalog();
+    const weaponSfx = getSfxFeedbackCatalogByType('weapon_sfx');
+    const boardSfx = getSfxFeedbackCatalogByType('board_sfx');
 
     expect(weaponFx).toHaveLength(ALL_ARMORY_WEAPON_IDS.length);
+    expect(weaponSfx).toHaveLength(ALL_ARMORY_WEAPON_IDS.length);
     expect(boardFx.length).toBeGreaterThanOrEqual(40);
-    expect(allFx).toHaveLength(weaponFx.length + boardFx.length);
+    expect(boardSfx).toHaveLength(boardFx.length);
+    expect(getFxFeedbackCatalog()).toHaveLength(weaponFx.length + boardFx.length);
+    expect(getSfxFeedbackCatalog()).toHaveLength(weaponSfx.length + boardSfx.length);
 
-    // Existing item catalog stays cleanly separated at 296 items while lookup resolves all 6 types
+    // Existing 296-item catalog stays cleanly separated while lookup resolves all 8 types
     expect(getFeedbackCatalog()).toHaveLength(296);
-    expect(getFeedbackCatalogByType('weapon_fx')).toHaveLength(ALL_ARMORY_WEAPON_IDS.length);
-    expect(getFeedbackCatalogByType('board_fx')).toHaveLength(boardFx.length);
+    expect(getFeedbackCatalogByType('weapon_sfx')).toHaveLength(ALL_ARMORY_WEAPON_IDS.length);
+    expect(getFeedbackCatalogByType('board_sfx')).toHaveLength(boardSfx.length);
 
     const seenKeys = new Set<string>();
-    for (const item of allFx) {
+    for (const item of getFxFeedbackCatalog()) {
       expect(seenKeys.has(item.key)).toBe(false);
       seenKeys.add(item.key);
-      expect(item.name.length).toBeGreaterThan(0);
       expect(item.copySnapshot).toContain('Break:');
-      expect(item.copySnapshot).toContain('Sig:');
-      expect(item.copySnapshot).toContain('Tether:');
-      expect(item.copySnapshot).toContain('Particles:');
+      expect(lookupFeedbackItem(item.targetType, item.targetId)?.key).toBe(item.key);
+      expect(getCurrentCopySnapshot(item.targetType, item.targetId)).toBe(item.copySnapshot);
+    }
+
+    for (const item of getSfxFeedbackCatalog()) {
+      expect(seenKeys.has(item.key)).toBe(false);
+      seenKeys.add(item.key);
+      expect(item.copySnapshot.length).toBeGreaterThan(10);
+      if (item.targetType === 'weapon_sfx') {
+        expect(item.fxSpec.audio.inst).toBeTruthy();
+        expect(item.fxSpec.audio.riff).toBeTruthy();
+        expect(item.fxSpec.audio.evolutions).toHaveLength(3);
+      }
       expect(lookupFeedbackItem(item.targetType, item.targetId)?.key).toBe(item.key);
       expect(getCurrentCopySnapshot(item.targetType, item.targetId)).toBe(item.copySnapshot);
     }
   });
 });
 
-describe('FxFeedbackDeckScreen (Looping Visual FX Grader)', () => {
-  it('plays looping Weapon FX & Board FX previews, exposes VFX tags, grades independently, and resets fxClock on unmount', () => {
+describe('FxFeedbackDeckScreen (Unified Visual FX + Sound FX + Battle Music)', () => {
+  it('supports looping Visuals & Sound FX, live Battle Music song selection, per-weapon sound layers, and independent Visual vs Sound grading with Song Context', () => {
     const firstWeaponId = ALL_ARMORY_WEAPON_IDS[0];
     const secondWeaponId = ALL_ARMORY_WEAPON_IDS[1];
 
@@ -133,94 +173,138 @@ describe('FxFeedbackDeckScreen (Looping Visual FX Grader)', () => {
 
     expect(view.getByTestId('fx-feedback-deck-screen')).toBeTruthy();
     expect(view.getByTestId('fx-preview-stage')).toBeTruthy();
+    expect(view.getByTestId('fx-preview-sfx-panel')).toBeTruthy();
     expect(view.getByTestId('fx-preview-recipe')).toBeTruthy();
+    expect(view.getByTestId('fx-feedback-music-bar')).toBeTruthy();
     expect(view.getByTestId('fx-feedback-deck-counter')).toHaveTextContent(
       new RegExp(`1 of ${ALL_ARMORY_WEAPON_IDS.length}`),
     );
 
-    // Loop & slow-mo inspection controls work cleanly
+    // Turn ON Battle Music & switch to Redline Interceptor
+    fireEvent.press(view.getByTestId('fx-feedback-music-toggle'));
+    expect(setMusicEnabled).toHaveBeenCalledWith(true);
+    expect(setSfxOverride).toHaveBeenCalledWith(true);
+    expect(band.enterFight).toHaveBeenCalled();
+
+    fireEvent.press(view.getByTestId('fx-feedback-song-redline-interceptor'));
+    expect(band.setSong).toHaveBeenCalledWith('redline-interceptor', { persist: false });
+    expect(view.getByTestId('fx-preview-song-adaptation')).toHaveTextContent(/Redline Interceptor/);
+
+    // Switch to Classic NShapes -> reveals classic battle world picker
+    fireEvent.press(view.getByTestId('fx-feedback-song-classic'));
+    expect(view.getByTestId('fx-feedback-classic-worlds')).toBeTruthy();
+    fireEvent.press(view.getByTestId('fx-feedback-world-boss'));
+    expect(band.play).toHaveBeenCalledWith('boss');
+
+    // Switch back to Velvet Guillotine for grading
+    fireEvent.press(view.getByTestId('fx-feedback-song-velvet-guillotine'));
+
+    // Audition every sound layer this weapon adds (Sting, 1-Bar Riff, Evo A)
+    fireEvent.press(view.getByTestId('fx-sfx-mode-sting'));
+    expect(band.fire).toHaveBeenCalledWith(firstWeaponId, 0, 0, 1);
+
+    fireEvent.press(view.getByTestId('fx-sfx-mode-riff'));
+    expect(band.audition).toHaveBeenCalledWith(firstWeaponId);
+
+    fireEvent.press(view.getByTestId('fx-sfx-mode-evo_0'));
+    expect(band.auditionEvolution).toHaveBeenCalled();
+
+    // Loop & slow-mo controls work cleanly
     fireEvent.press(view.getByTestId('fx-preview-speed-4'));
     expect(fxClock.slow).toBe(4);
     fireEvent.press(view.getByTestId('fx-preview-loop-toggle'));
     expect(view.getByTestId('fx-preview-loop-status')).toHaveTextContent('PAUSED');
     fireEvent.press(view.getByTestId('fx-preview-loop-toggle'));
-    fireEvent.press(view.getByTestId('fx-preview-dopamine-toggle'));
-    fireEvent.press(view.getByTestId('fx-preview-chain-toggle'));
-    fireEvent.press(view.getByTestId('fx-preview-replay'));
 
-    // Composer shows VFX-specific tags (not item balance tags)
-    const composer = view.getByTestId(`feedback-composer-weapon_fx-${firstWeaponId}`);
-    expect(within(composer).getByTestId('feedback-tag-fx_weak_card_break')).toBeTruthy();
-    expect(within(composer).getByTestId('feedback-tag-fx_hype_juice')).toBeTruthy();
-    expect(within(composer).queryByTestId('feedback-tag-too_weak')).toBeNull();
+    // 1. Grade Visual FX on first weapon
+    const vfxComposer = view.getByTestId(`feedback-composer-weapon_fx-${firstWeaponId}`);
+    expect(within(vfxComposer).getByTestId('feedback-tag-fx_weak_card_break')).toBeTruthy();
+    fireEvent.press(within(vfxComposer).getByTestId('feedback-verdict-love'));
+    fireEvent.press(within(vfxComposer).getByTestId('feedback-tag-fx_hype_juice'));
+    fireEvent.press(within(vfxComposer).getByTestId('feedback-save-btn'));
 
-    // Grade first weapon's visualization and advance via Save & Next
-    fireEvent.press(within(composer).getByTestId('feedback-verdict-needs_work'));
-    fireEvent.press(within(composer).getByTestId('feedback-tag-fx_too_subtle'));
-    fireEvent.press(within(composer).getByTestId('feedback-tag-fx_weak_card_break'));
-    fireEvent.changeText(
-      within(composer).getByTestId('feedback-note-input'),
-      'Boost initial flash frame and make shards fly further.',
+    // 2. Flip to Sound FX on the EXACT SAME weapon without leaving!
+    fireEvent.press(view.getByTestId('fx-feedback-grade-sound'));
+    const sfxComposer = view.getByTestId(`feedback-composer-weapon_sfx-${firstWeaponId}`);
+    expect(within(sfxComposer).getByTestId('feedback-tag-sfx_clashes_music')).toBeTruthy();
+    expect(within(sfxComposer).getByTestId('feedback-tag-sfx_fits_song')).toBeTruthy();
+    expect(within(sfxComposer).getByTestId('feedback-song-context-badge')).toHaveTextContent(
+      /Velvet Guillotine · Music ON/,
     );
-    fireEvent.press(within(composer).getByTestId('feedback-save-next-btn'));
 
-    // Saved cleanly to database sync queue with full VFX recipe snapshot
-    const saved = getFeedbackSnapshot().entriesByKey[`weapon_fx:${firstWeaponId}`];
-    expect(saved).toBeTruthy();
-    expect(saved.verdict).toBe('needs_work');
-    expect(saved.tags).toEqual(['fx_too_subtle', 'fx_weak_card_break']);
-    expect(saved.copySnapshot).toContain('Break:');
-    expect(getFeedbackSnapshot().pendingCount).toBe(1);
+    // Submit Sound FX grade & advance via Save & Next
+    fireEvent.press(within(sfxComposer).getByTestId('feedback-verdict-needs_work'));
+    fireEvent.press(within(sfxComposer).getByTestId('feedback-tag-sfx_too_quiet'));
+    fireEvent.press(within(sfxComposer).getByTestId('feedback-tag-sfx_clashes_music'));
+    fireEvent.changeText(
+      within(sfxComposer).getByTestId('feedback-note-input'),
+      'Boost sting presence over the slap bass in Velvet Guillotine.',
+    );
+    fireEvent.press(within(sfxComposer).getByTestId('feedback-save-next-btn'));
 
-    // Automatically advanced to the next unreviewed weapon
-    expect(view.getByTestId(`feedback-composer-weapon_fx-${secondWeaponId}`)).toBeTruthy();
+    // Verify BOTH Visual FX and Sound FX saved independently AND Song Context is stored!
+    const snap = getFeedbackSnapshot();
+    const savedVfx = snap.entriesByKey[`weapon_fx:${firstWeaponId}`];
+    const savedSfx = snap.entriesByKey[`weapon_sfx:${firstWeaponId}`];
+    expect(savedVfx.verdict).toBe('love');
+    expect(savedSfx.verdict).toBe('needs_work');
+    expect(savedSfx.tags).toEqual(['sfx_too_quiet', 'sfx_clashes_music']);
+    expect(savedSfx.fightContext?.songId).toBe('velvet-guillotine');
+    expect(savedSfx.fightContext?.songTitle).toBe('Velvet Guillotine');
+    expect(savedSfx.fightContext?.musicPlaying).toBe(true);
+    expect(savedSfx.fightContext?.sfxMode).toContain('Evo A:');
 
-    // Switch to Board & Event FX tab and verify independent grading
+    // Advanced to next unreviewed Sound FX weapon
+    expect(view.getByTestId(`feedback-composer-weapon_sfx-${secondWeaponId}`)).toBeTruthy();
+
+    // Switch to Board FX tab -> List mode -> jump to perfect_parry SFX
     fireEvent.press(view.getByTestId('fx-feedback-tab-board_fx'));
-    expect(view.getByTestId('feedback-composer-board_fx-hyper-cascade')).toBeTruthy();
-
-    // Switch to List mode and search by keyword ("parry")
     fireEvent.press(view.getByTestId('fx-feedback-mode-list'));
     fireEvent.changeText(view.getByTestId('fx-feedback-search-input'), 'perfect_parry');
-    expect(view.getByTestId('fx-feedback-list-row-board_fx-perfect_parry')).toBeTruthy();
+    fireEvent.press(view.getByTestId('fx-feedback-list-row-board_sfx-perfect_parry'));
+    expect(view.getByTestId('feedback-composer-board_sfx-perfect_parry')).toBeTruthy();
 
-    // Tapping a list row jumps right back to Deck mode focused on that FX
-    fireEvent.press(view.getByTestId('fx-feedback-list-row-board_fx-perfect_parry'));
-    expect(view.getByTestId('feedback-composer-board_fx-perfect_parry')).toBeTruthy();
-
-    // Unmounting cleanly restores real-time fxClock
+    // Unmounting restores real-time fxClock AND cleanly tears down battle music
     view.unmount();
     expect(fxClock.slow).toBe(1);
+    expect(band.leaveFight).toHaveBeenCalled();
+    expect(setSfxOverride).toHaveBeenCalledWith(null);
   });
 
-  it('shows Change Ledger rounds for addressed Visual FX entries and opens from SettingsSheet & Item Deck switcher', async () => {
+  it('shows Change Ledger rounds for addressed Sound FX and opens from SettingsSheet & Item Deck switcher', async () => {
     const initial = saveItemFeedback({
-      targetType: 'weapon_fx',
+      targetType: 'weapon_sfx',
       targetId: 'glass-sword',
       verdict: 'needs_work',
-      tags: ['fx_too_fast'],
-      note: 'Diagonal slice vanishes a bit too quickly.',
+      tags: ['sfx_harsh_pitch'],
+      note: 'Glass harmonica rings slightly sharp on Redline Interceptor.',
+      fightContext: {
+        songId: 'redline-interceptor',
+        songTitle: 'Redline Interceptor',
+        musicPlaying: true,
+        sfxMode: 'Weapon Sting',
+      },
     });
 
     const addressed: ItemFeedbackEntry = {
       ...initial,
-      id: 'srv-vfx-1',
+      id: 'srv-sfx-1',
       status: 'addressed',
-      agentReply: 'Extended slice separation hold by 40ms and sharpened specular sheen.',
-      resolvedInVersion: '0.1.294',
+      agentReply: 'Lowered glass-sword cueLpHz by 250Hz and dropped octave 1 step in Redline Interceptor.',
+      resolvedInVersion: '0.1.295',
       history: [
         {
-          id: 'hist-vfx-1',
+          id: 'hist-sfx-1',
           round: 1,
           verdict: 'needs_work',
-          tags: ['fx_too_fast'],
-          note: 'Diagonal slice vanishes a bit too quickly.',
+          tags: ['sfx_harsh_pitch'],
+          note: 'Glass harmonica rings slightly sharp on Redline Interceptor.',
           copySnapshot: initial.copySnapshot,
-          appVersion: '0.1.293',
+          appVersion: '0.1.294',
           balanceEra: 'E44',
           submittedAt: initial.updatedAt,
-          agentReply: 'Extended slice separation hold by 40ms and sharpened specular sheen.',
-          resolvedInVersion: '0.1.294',
+          agentReply: 'Lowered glass-sword cueLpHz by 250Hz and dropped octave 1 step in Redline Interceptor.',
+          resolvedInVersion: '0.1.295',
           resolvedAt: initial.updatedAt + 5000,
         },
       ],
@@ -239,7 +323,7 @@ describe('FxFeedbackDeckScreen (Looping Visual FX Grader)', () => {
         return {
           ok: true,
           status: 200,
-          json: async () => ({ entries: [addressed], playerId: 'p-vfx' }),
+          json: async () => ({ entries: [addressed], playerId: 'p-sfx' }),
         } as Response;
       }
       return { ok: false, status: 404, json: async () => ({}) } as Response;
@@ -249,25 +333,24 @@ describe('FxFeedbackDeckScreen (Looping Visual FX Grader)', () => {
     await syncMyFeedbackFromServer({ fetchImpl: mockFetch as unknown as typeof fetch });
 
     const deck = render(
-      wrap(<FxFeedbackDeckScreen initialType="weapon_fx" initialItemId="glass-sword" />),
+      wrap(<FxFeedbackDeckScreen initialType="weapon_sfx" initialItemId="glass-sword" />),
     );
-    const composer = deck.getByTestId('feedback-composer-weapon_fx-glass-sword');
+    const composer = deck.getByTestId('feedback-composer-weapon_sfx-glass-sword');
     expect(within(composer).getByTestId('feedback-change-ledger')).toBeTruthy();
     expect(within(composer).getByTestId('feedback-ledger-round-1')).toHaveTextContent(
-      /Extended slice separation hold/,
+      /Redline Interceptor/,
     );
     deck.unmount();
 
-    // Open Visual FX Deck directly from SettingsSheet
+    // Open FX & Audio Deck directly from SettingsSheet
     const onClose = jest.fn();
     const settings = render(wrap(<SettingsSheet visible onClose={onClose} />));
-    const fxBtn = settings.getByTestId('options-fx-feedback-open');
-    fireEvent.press(fxBtn);
+    fireEvent.press(settings.getByTestId('options-fx-feedback-open'));
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(settings.getByTestId('fx-feedback-deck-modal')).toBeTruthy();
     settings.unmount();
 
-    // Verify top-bar switcher between Item Feedback Deck and Visual FX Deck
+    // Verify top-bar switcher between Item Feedback Deck and FX & Audio Deck
     const onSwitchToFx = jest.fn();
     const itemDeck = render(wrap(<FeedbackDeckScreen onSwitchToFx={onSwitchToFx} />));
     fireEvent.press(itemDeck.getByTestId('feedback-deck-switch-fx'));

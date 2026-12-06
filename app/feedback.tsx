@@ -1,14 +1,15 @@
 /**
  * Standalone `/feedback` route — directly bookmarkable on phone or desktop
  * browsers, rendering the exact same Feedback Deck reachable from Settings.
- * Automatically opens the Visual FX Grading Deck when `?type=weapon_fx|board_fx`.
+ * Automatically opens the Visual & Sound FX Grading Deck when
+ * `?type=weapon_fx|board_fx|weapon_sfx|board_sfx`.
  */
 import React from 'react';
 import { router, useLocalSearchParams, type Href } from 'expo-router';
 import { FeedbackDeckScreen } from '@/feedback/components/FeedbackDeckScreen';
 import { FxFeedbackDeckScreen } from '@/feedback/components/FxFeedbackDeckScreen';
 import {
-  isFxFeedbackTargetType,
+  isStudioFeedbackTargetType,
   isValidFeedbackTargetType,
   type ItemFeedbackTargetType,
 } from '@/feedback/protocol';
@@ -25,7 +26,7 @@ export default function FeedbackRoute() {
     }
   };
 
-  if (isFxFeedbackTargetType(params.type)) {
+  if (isStudioFeedbackTargetType(params.type)) {
     return (
       <FxFeedbackDeckScreen
         initialType={params.type}
@@ -37,7 +38,7 @@ export default function FeedbackRoute() {
   }
 
   const initialType: ItemFeedbackTargetType =
-    isValidFeedbackTargetType(params.type) && !isFxFeedbackTargetType(params.type)
+    isValidFeedbackTargetType(params.type) && !isStudioFeedbackTargetType(params.type)
       ? params.type
       : 'weapon';
 

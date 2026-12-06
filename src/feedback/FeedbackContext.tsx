@@ -9,10 +9,10 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { MotionModal } from '@/components/MotionModal';
 import {
-  isFxFeedbackTargetType,
+  isStudioFeedbackTargetType,
   type FeedbackTargetType,
-  type FxFeedbackTargetType,
   type ItemFeedbackTargetType,
+  type StudioFeedbackTargetType,
 } from './protocol';
 import { lookupFeedbackItem } from './catalog';
 import { startFeedbackSyncLifecycle } from './store';
@@ -30,8 +30,8 @@ export interface FeedbackContextValue {
   openItemFeedback: (req: ItemFeedbackTargetRequest) => void;
   /** Open the full Item Feedback Deck modal (or Visual FX Deck if given an FX targetType). */
   openFeedbackDeck: (initialType?: FeedbackTargetType, initialItemId?: string) => void;
-  /** Open the full looping Visual FX Grading Deck modal (60 Weapon FX + 43 Board/Event FX). */
-  openFxFeedbackDeck: (initialType?: FxFeedbackTargetType, initialItemId?: string) => void;
+  /** Open the full looping Visual & Sound FX Grading Deck modal. */
+  openFxFeedbackDeck: (initialType?: StudioFeedbackTargetType, initialItemId?: string) => void;
   /** Close any open feedback modal. */
   closeFeedback: () => void;
 }
@@ -55,7 +55,7 @@ export const FeedbackProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   }>({ open: false });
   const [fxDeckState, setFxDeckState] = useState<{
     open: boolean;
-    initialType?: FxFeedbackTargetType;
+    initialType?: StudioFeedbackTargetType;
     initialItemId?: string;
   }>({ open: false });
 
@@ -71,7 +71,7 @@ export const FeedbackProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   }, []);
 
   const openFxFeedbackDeck = useCallback(
-    (initialType?: FxFeedbackTargetType, initialItemId?: string) => {
+    (initialType?: StudioFeedbackTargetType, initialItemId?: string) => {
       setQuickRequest(null);
       setDeckState({ open: false });
       setFxDeckState({ open: true, initialType, initialItemId });
@@ -81,7 +81,7 @@ export const FeedbackProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   const openFeedbackDeck = useCallback(
     (initialType?: FeedbackTargetType, initialItemId?: string) => {
-      if (isFxFeedbackTargetType(initialType)) {
+      if (isStudioFeedbackTargetType(initialType)) {
         openFxFeedbackDeck(initialType, initialItemId);
         return;
       }

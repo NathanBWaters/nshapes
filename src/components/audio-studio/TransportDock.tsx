@@ -13,6 +13,7 @@ import {
 } from '@/audio/config';
 import type { SongId } from '@/audio/types';
 import Icon from '@/components/Icon';
+import { useItemFeedback } from '@/feedback/FeedbackContext';
 import { RADIUS } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
 import { STUDIO_COLORS, StudioChip } from './AudioControls';
@@ -64,6 +65,7 @@ export const TransportDock: React.FC<TransportDockProps> = ({
   const voicePct = Math.min(100, Math.round((diag.activeVoices / Math.max(1, diag.maxVoices)) * 100));
   const hotPeak = diag.peak >= 0.92;
   const activeSong = snap.draft.soundtrack.activeSong;
+  const { openFxFeedbackDeck } = useItemFeedback();
 
   const handleSelectSong = (id: SongId) => {
     if (typeof unlockAudio === 'function') unlockAudio();
@@ -221,6 +223,14 @@ export const TransportDock: React.FC<TransportDockProps> = ({
               unlockAudio();
               band.cue('hurt');
             }}
+          />
+          <StudioChip
+            testID="studio-open-sfx-grader"
+            label="Grade SFX →"
+            small
+            accent="yellow"
+            active
+            onPress={() => openFxFeedbackDeck('weapon_sfx')}
           />
         </View>
       </View>

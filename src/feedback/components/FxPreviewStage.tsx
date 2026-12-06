@@ -1,15 +1,18 @@
 /**
- * Live Looping Visual FX Stage for the Visualization Grading Deck.
+ * Live Looping Visual + Sound FX Stage for the Unified Grading Deck.
  *
- * Mounts the exact live fight VFX pipeline (`FxStage`, `DopamineMaxLayer`,
+ * Mounts the exact live fight VFX & Audio pipeline (`FxStage`, `DopamineMaxLayer`,
  * `DopamineCardDestruction`, `GearBelt`, `FighterAvatar`, `EnemyAvatar`,
- * `useFightFx`, `useCombatShake`, `ChiaroscuroFlash`) inside a compact card and
- * auto-loops the selected weapon or board/event visualization with a crisp
- * calm-at-rest rhythm between loops so you can inspect both peak hype and settle.
+ * `useFightFx`, `useCombatShake`, `ChiaroscuroFlash`, `band`, `playSounds`,
+ * `soundsFor`) inside a compact card and auto-loops BOTH the animation and the
+ * real procedural weapon/event sound effects harmonized to the active battle song.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import Animated from 'react-native-reanimated';
+import { band, setSfxOverride, unlockAudio } from '@/audio';
+import { playSounds, soundsFor } from '@/audio/fightAudio';
+import type { SongId } from '@/audio/types';
 import Card from '@/components/Card';
 import Icon from '@/components/Icon';
 import { EnemyAvatar } from '@/components/enemies';
@@ -37,11 +40,16 @@ import {
 } from '@/adventure/fx';
 import { combatShakeKindOf, hitKindOf } from '@/adventure/fx/catalog';
 import type { Beat } from '@/adventure/fx/types';
-import type { FxFeedbackCatalogItem } from '../fxCatalog';
+import {
+  describeWeaponForSong,
+  type FxFeedbackCatalogItem,
+} from '../fxCatalog';
 
 const INK = COLORS.slateCharcoal;
 const PREVIEW_MAX_HP = 180;
 const SPEEDS = [1, 2, 4] as const;
+
+export type SfxAuditionMode = 'full_proc' | 'sting' | 'riff' | 'evo_0' | 'evo_1' | 'evo_2';
 
 const HYPER_CASCADE_WEAPON_IDS = [
   'blast-powder',
@@ -127,7 +135,6 @@ function buildShowcaseEvents(
       destroyCards: true,
     });
     if (chainWithSet) {
-      // Pick 3 non-overlapping lead Set slots when possible so the player sees the Set triad -> weapon proc flow cleanly
       const used = new Set(fxSpec.slots);
       const leadSlots: number[] = [];
       for (let i = 0; i < 12 && leadSlots.length < 3; i++) {
@@ -160,11 +167,44 @@ function buildShowcaseEvents(
   ];
 }
 
-export interface FxPreviewStageProps {
-  item: FxFeedbackCatalogItem;
+export function formatSfxModeLabel(mode: SfxAuditionMode, item: FxFeedbackCatalogItem): string {
+  if (mode === 'full_proc') return 'Full Proc (Cue + Sting)';
+  if (mode === 'sting') return 'Weapon Sting';
+  if (mode === 'riff') return '1-Bar Band Riff';
+  const evos = item.fxSpec.audio.evolutions ?? [];
+  const idx = mode === 'evo_0' ? 0 : mode === 'evo_1' ? 1 : 2;
+  const evo = evos[idx];
+  return evo ? `Evo ${evo.slotLabel}: ${evo.name}` : `Evolution ${idx + 1}`;
 }
 
-export const FxPreviewStage: React.FC<FxPreviewStageProps> = ({ item }) => {
+export interface FxPreviewStageProps {
+  item: FxFeedbackCatalogItem;
+  /** Currently selected soundtrack song (controls weapon timbre/key/BPM harmony) */
+  activeSong: SongId;
+  /** Whether live battle music is playing right now */
+  musicPlaying: boolean;
+  /** Whether the current weapon is equipped into the live battle band riff mix */
+  weaponInBand?: boolean;
+  onToggleWeaponInBand?: () => void;
+  /** Whether looping triggers live Sound FX alongside the visual burst */
+  loopSfx: boolean;
+  onToggleLoopSfx: () => void;
+  /** Which weapon audio layer is selected for looping & DB context tracking */
+  sfxMode: SfxAuditionMode;
+  onSelectSfxMode: (mode: SfxAuditionMode) => void;
+}
+
+export const FxPreviewStage: React.FC<FxPreviewStageProps> = ({
+  item,
+  activeSong,
+  musicPlaying,
+  weaponInBand = false,
+  onToggleWeaponInBand,
+  loopSfx,
+  onToggleLoopSfx,
+  sfxMode,
+  onSelectSfxMode,
+}) => {
   const appActive = useAppActive();
   const anchors = useAnchors();
   const [stage, setStage] = useState({ w: 0, h: 0 });
@@ -271,17 +311,84 @@ export const FxPreviewStage: React.FC<FxPreviewStageProps> = ({ item }) => {
 
   const activePassive = item.fxSpec.passiveId ? PASSIVES[item.fxSpec.passiveId] : undefined;
 
-  const fireOnce = useCallback(() => {
-    anchors.measure();
-    const events = buildShowcaseEvents(item, chainWithSet);
-    const script = scriptFor(events, {
-      weapons: stageWeapons,
-      reduced: false,
-      forceBanner: true,
-    });
-    fx.play(script);
-    setLoopTick(c => c + 1);
-  }, [anchors, item, chainWithSet, stageWeapons, fx]);
+  /** Trigger the real procedural audio for this item & mode (safe under mocked Jest band). */
+  const playAudioForMode = useCallback(
+    (mode: SfxAuditionMode, scriptEvents: ReturnType<typeof scriptFor>, fromUserGesture = false) => {
+      if (fromUserGesture) {
+        if (typeof setSfxOverride === 'function') setSfxOverride(true);
+        if (typeof unlockAudio === 'function') unlockAudio();
+      }
+      const weaponId = item.fxSpec.weaponId;
+      const evos = item.fxSpec.audio.evolutions ?? [];
+
+      try {
+        if (item.fxSpec.kind === 'weapon' && weaponId) {
+          if (mode === 'sting') {
+            if (typeof band.fire === 'function') band.fire(weaponId, 0, 0, 1);
+            return;
+          }
+          if (mode === 'riff') {
+            if (typeof band.audition === 'function') band.audition(weaponId);
+            return;
+          }
+          if (mode === 'evo_0' || mode === 'evo_1' || mode === 'evo_2') {
+            const idx = mode === 'evo_0' ? 0 : mode === 'evo_1' ? 1 : 2;
+            const evo = evos[idx];
+            if (evo && typeof band.auditionEvolution === 'function') {
+              band.auditionEvolution(evo.id);
+              return;
+            }
+          }
+        }
+
+        if (item.fxSpec.eventType === 'evolution_start' && item.fxSpec.eventText) {
+          if (typeof band.auditionEvolution === 'function') {
+            band.auditionEvolution(item.fxSpec.eventText);
+            return;
+          }
+        }
+
+        // Default (`full_proc` & all board/event/cascade/passive FX): exact combat `soundsFor` -> `playSounds`
+        const firstSeg = scriptEvents.segments.find(
+          (seg): seg is Extract<typeof seg, { kind: 'beats' }> => seg.kind === 'beats',
+        );
+        if (firstSeg && typeof band.stretch === 'function') {
+          const sounds = soundsFor(firstSeg.events, {
+            weapons: stageWeapons.map(w => w.id),
+            combo: 3,
+          });
+          if (sounds.length > 0) {
+            playSounds(sounds, firstSeg.stride);
+          } else if (weaponId && typeof band.fire === 'function') {
+            band.fire(weaponId, 0, 0, 1);
+          }
+        }
+      } catch {
+        // Never break visual stage if audio context is unavailable in headless/test envs
+      }
+    },
+    [item, stageWeapons],
+  );
+
+  const fireOnce = useCallback(
+    (opts?: { fromUserGesture?: boolean; overrideMode?: SfxAuditionMode }) => {
+      anchors.measure();
+      const events = buildShowcaseEvents(item, chainWithSet);
+      const gridMs = typeof band.gridMs === 'number' && band.gridMs >= 30 ? band.gridMs : undefined;
+      const script = scriptFor(events, {
+        weapons: stageWeapons,
+        gridMs,
+        reduced: false,
+        forceBanner: true,
+      });
+      fx.play(script);
+      if (loopSfx || opts?.fromUserGesture) {
+        playAudioForMode(opts?.overrideMode ?? sfxMode, script, Boolean(opts?.fromUserGesture));
+      }
+      setLoopTick(c => c + 1);
+    },
+    [anchors, item, chainWithSet, stageWeapons, fx, loopSfx, sfxMode, playAudioForMode],
+  );
 
   const fireRef = useRef(fireOnce);
   fireRef.current = fireOnce;
@@ -296,8 +403,15 @@ export const FxPreviewStage: React.FC<FxPreviewStageProps> = ({ item }) => {
     return () => clearTimeout(t);
   }, [item.key, chainWithSet, dopaminePreview, appActive, stageReady]);
 
-  // Rhythmic auto-loop with clean calm-at-rest gap between bursts
-  const baseIntervalMs = item.fxSpec.cascadeKey ? 2350 : chainWithSet ? 2100 : 1750;
+  // Rhythmic auto-loop with clean calm-at-rest gap between bursts (wider spacing for 1-bar riffs & evo fanfares)
+  const baseIntervalMs =
+    sfxMode === 'riff' || sfxMode.startsWith('evo_')
+      ? 2450
+      : item.fxSpec.cascadeKey
+        ? 2350
+        : chainWithSet
+          ? 2100
+          : 1800;
   const loopIntervalMs = Math.round(baseIntervalMs * (speed === 1 ? 1 : speed === 2 ? 1.55 : 2.35));
   const isRunning = appActive && looping && stageReady;
 
@@ -311,13 +425,23 @@ export const FxPreviewStage: React.FC<FxPreviewStageProps> = ({ item }) => {
       clearInterval(iv);
       stopTrack();
     };
-  }, [isRunning, loopIntervalMs, item.key, chainWithSet]);
+  }, [isRunning, loopIntervalMs, item.key, chainWithSet, sfxMode]);
+
+  const handleAuditionSelect = (mode: SfxAuditionMode) => {
+    onSelectSfxMode(mode);
+    fireOnce({ fromUserGesture: true, overrideMode: mode });
+  };
 
   const shownHp = Math.max(0, Math.min(PREVIEW_MAX_HP, hp));
   const hpPct = PREVIEW_MAX_HP > 0 ? shownHp / PREVIEW_MAX_HP : 1;
   const profile = item.fxSpec.profile;
   const p = profile.particles;
   const particleLabel = p.secondary ? `${p.primary} + ${p.secondary}` : p.primary;
+  const audio = item.fxSpec.audio;
+  const evos = audio.evolutions ?? [];
+  const songAdaptation = item.fxSpec.weaponId
+    ? describeWeaponForSong(item.fxSpec.weaponId, activeSong)
+    : null;
 
   return (
     <View style={st.outerCard} testID={`fx-preview-card-${item.targetType}-${item.targetId}`}>
@@ -340,7 +464,7 @@ export const FxPreviewStage: React.FC<FxPreviewStageProps> = ({ item }) => {
               <Anchor name="fighter">
                 <FighterAvatar
                   character="Orange Tabby"
-                  size={36}
+                  size={34}
                   mood={fighterConductor.mood}
                   reaction={fighterConductor.reaction}
                   streak={fighterConductor.streak}
@@ -397,7 +521,7 @@ export const FxPreviewStage: React.FC<FxPreviewStageProps> = ({ item }) => {
                 <View style={st.foePortrait}>
                   <EnemyAvatar
                     enemy={{ name: 'Sparring Dummy', icon: 'lorc/daemon-skull', tier: 1 }}
-                    size={36}
+                    size={34}
                     hp={shownHp}
                     maxHp={PREVIEW_MAX_HP}
                     mood={enemyConductor.mood}
@@ -464,12 +588,15 @@ export const FxPreviewStage: React.FC<FxPreviewStageProps> = ({ item }) => {
         </Animated.View>
       </AnchorsProvider>
 
-      {/* Loop & Slow-Mo Controls Bar */}
+      {/* Loop, Speed, Dopamine & Sound Controls Bar */}
       <View style={st.controlsBar}>
         <TouchableOpacity
           testID="fx-preview-loop-toggle"
           accessibilityRole="button"
-          onPress={() => setLooping(v => !v)}
+          onPress={() => {
+            if (typeof unlockAudio === 'function') unlockAudio();
+            setLooping(v => !v);
+          }}
           activeOpacity={0.8}
           style={[st.ctrlBtn, looping ? st.ctrlBtnActive : null]}
         >
@@ -481,11 +608,26 @@ export const FxPreviewStage: React.FC<FxPreviewStageProps> = ({ item }) => {
         <TouchableOpacity
           testID="fx-preview-replay"
           accessibilityRole="button"
-          onPress={() => fireRef.current()}
+          onPress={() => fireOnce({ fromUserGesture: true })}
           activeOpacity={0.8}
           style={st.ctrlBtn}
         >
           <Text style={st.ctrlBtnText}>↻ Replay</Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          testID="fx-preview-sfx-toggle"
+          accessibilityRole="button"
+          onPress={() => {
+            if (typeof unlockAudio === 'function') unlockAudio();
+            onToggleLoopSfx();
+          }}
+          activeOpacity={0.8}
+          style={[st.ctrlBtn, loopSfx ? st.ctrlBtnTeal : null]}
+        >
+          <Text style={[st.ctrlBtnText, loopSfx ? st.ctrlBtnTealText : null]}>
+            {loopSfx ? '🔊 Loop SFX' : '🔇 SFX Off'}
+          </Text>
         </TouchableOpacity>
 
         <View style={st.speedGroup}>
@@ -501,7 +643,7 @@ export const FxPreviewStage: React.FC<FxPreviewStageProps> = ({ item }) => {
                 style={[st.speedPill, on && st.speedPillOn]}
               >
                 <Text style={[st.speedText, on && st.speedTextOn]}>
-                  {s === 1 ? '1×' : `${s}× slow`}
+                  {s === 1 ? '1×' : `${s}×`}
                 </Text>
               </TouchableOpacity>
             );
@@ -516,11 +658,11 @@ export const FxPreviewStage: React.FC<FxPreviewStageProps> = ({ item }) => {
           style={[st.ctrlBtn, dopaminePreview ? st.ctrlBtnDopamine : null]}
         >
           <Text style={[st.ctrlBtnText, dopaminePreview ? st.ctrlBtnDopamineText : null]}>
-            {dopaminePreview ? 'Dopamine ON' : 'Classic OFF'}
+            {dopaminePreview ? 'Dopamine ON' : 'Classic'}
           </Text>
         </TouchableOpacity>
 
-        {item.targetType === 'weapon_fx' ? (
+        {item.fxSpec.kind === 'weapon' ? (
           <TouchableOpacity
             testID="fx-preview-chain-toggle"
             accessibilityRole="button"
@@ -529,17 +671,120 @@ export const FxPreviewStage: React.FC<FxPreviewStageProps> = ({ item }) => {
             style={[st.ctrlBtn, chainWithSet ? st.ctrlBtnActive : null]}
           >
             <Text style={[st.ctrlBtnText, chainWithSet ? st.ctrlBtnTextActive : null]}>
-              {chainWithSet ? 'Set + Weapon' : 'Solo Weapon'}
+              {chainWithSet ? 'Set + Weapon' : 'Solo'}
             </Text>
           </TouchableOpacity>
         ) : null}
       </View>
 
-      {/* VFX Recipe Identity Strip (exact ingredients stored in DB snapshot) */}
+      {/* Sound FX Layers Added by This Weapon / Event (Audition & Loop Picker) */}
+      <View style={st.sfxBox} testID="fx-preview-sfx-panel">
+        <View style={st.sfxHead}>
+          <View style={st.recipeHeadLeft}>
+            <Icon name="delapouite/sound-on" size={14} color="#0F766E" noShadow />
+            <Text style={st.sfxTitle} numberOfLines={1}>
+              {item.fxSpec.kind === 'weapon' ? 'SOUNDS THIS WEAPON ADDS' : 'SOUND FX LAYER'}
+            </Text>
+          </View>
+          {item.fxSpec.kind === 'weapon' && onToggleWeaponInBand ? (
+            <TouchableOpacity
+              testID="fx-preview-in-band-toggle"
+              accessibilityRole="button"
+              onPress={() => {
+                if (typeof unlockAudio === 'function') unlockAudio();
+                onToggleWeaponInBand();
+              }}
+              style={[st.inBandBtn, weaponInBand && st.inBandBtnOn]}
+            >
+              <Text style={[st.inBandText, weaponInBand && st.inBandTextOn]}>
+                {weaponInBand ? (musicPlaying ? '♪ In Live Band' : '♪ Queued in Band') : '+ Riff in Band'}
+              </Text>
+            </TouchableOpacity>
+          ) : null}
+        </View>
+
+        {item.fxSpec.kind === 'weapon' ? (
+          <View style={st.sfxChipRow}>
+            <TouchableOpacity
+              testID="fx-sfx-mode-full_proc"
+              onPress={() => handleAuditionSelect('full_proc')}
+              style={[st.sfxChip, sfxMode === 'full_proc' && st.sfxChipOn]}
+            >
+              <Text style={[st.sfxChipText, sfxMode === 'full_proc' && st.sfxChipTextOn]}>
+                ▶ Full Proc{audio.eventCue ? ` (${audio.eventCue})` : ''}
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              testID="fx-sfx-mode-sting"
+              onPress={() => handleAuditionSelect('sting')}
+              style={[st.sfxChip, sfxMode === 'sting' && st.sfxChipOn]}
+            >
+              <Text style={[st.sfxChipText, sfxMode === 'sting' && st.sfxChipTextOn]}>
+                ▶ Sting
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              testID="fx-sfx-mode-riff"
+              onPress={() => handleAuditionSelect('riff')}
+              style={[st.sfxChip, sfxMode === 'riff' && st.sfxChipOn]}
+            >
+              <Text style={[st.sfxChipText, sfxMode === 'riff' && st.sfxChipTextOn]}>
+                ▶ 1-Bar Riff{audio.drum ? ` + ${audio.drum}` : ''}
+              </Text>
+            </TouchableOpacity>
+            {evos.map((evo, idx) => {
+              const modeKey = (`evo_${idx}`) as SfxAuditionMode;
+              const on = sfxMode === modeKey;
+              return (
+                <TouchableOpacity
+                  key={evo.id}
+                  testID={`fx-sfx-mode-${modeKey}`}
+                  onPress={() => handleAuditionSelect(modeKey)}
+                  style={[st.sfxChip, st.sfxChipEvo, on && st.sfxChipEvoOn]}
+                >
+                  <Text
+                    style={[st.sfxChipText, st.sfxChipEvoText, on && st.sfxChipEvoTextOn]}
+                    numberOfLines={1}
+                  >
+                    ▶ Evo {evo.slotLabel}: {evo.name}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        ) : (
+          <View style={st.sfxChipRow}>
+            <TouchableOpacity
+              testID="fx-sfx-mode-full_proc"
+              onPress={() => handleAuditionSelect('full_proc')}
+              style={[st.sfxChip, st.sfxChipOn]}
+            >
+              <Text style={[st.sfxChipText, st.sfxChipTextOn]}>
+                ▶ Play Event Sound ({audio.eventCue ?? item.fxSpec.eventType})
+              </Text>
+            </TouchableOpacity>
+          </View>
+        )}
+
+        <Text style={st.sfxWhy} numberOfLines={2}>
+          {audio.instLabel ? `${audio.instLabel} (Oct ${audio.octave ?? 4})` : ''}
+          {audio.synthwaveRole ? ` · ${audio.synthwaveRole}` : ''}
+          {audio.drum ? ` · Drum: ${audio.drum}${audio.drum2 ? `+${audio.drum2}` : ''}` : ''}
+          {audio.instLabel ? ' — ' : ''}
+          {audio.why}
+        </Text>
+        {songAdaptation ? (
+          <Text style={st.songAdaptLine} numberOfLines={1} testID="fx-preview-song-adaptation">
+            {songAdaptation}
+          </Text>
+        ) : null}
+      </View>
+
+      {/* Visual FX Recipe Identity Strip (exact ingredients stored in DB snapshot) */}
       <View style={st.recipeBox} testID="fx-preview-recipe">
         <View style={st.recipeHead}>
           <View style={st.recipeHeadLeft}>
-            <Icon name={item.icon} size={16} color={INK} noShadow />
+            <Icon name={item.icon} size={15} color={INK} noShadow />
             <Text style={st.recipeCategory} numberOfLines={1}>
               {item.fxSpec.category}
             </Text>
@@ -552,7 +797,6 @@ export const FxPreviewStage: React.FC<FxPreviewStageProps> = ({ item }) => {
             )}
           </View>
         </View>
-        <Text style={st.recipeDesc}>{item.copyText}</Text>
         <View style={st.recipePills}>
           <View style={st.recipePill}>
             <Text style={st.recipePillLabel}>Break:</Text>
@@ -596,8 +840,8 @@ const st = StyleSheet.create({
     borderBottomWidth: 2,
     borderColor: INK,
     paddingHorizontal: 10,
-    paddingVertical: 7,
-    gap: 5,
+    paddingVertical: 6,
+    gap: 4,
   },
   hudRow: {
     flexDirection: 'row',
@@ -644,7 +888,7 @@ const st = StyleSheet.create({
     color: '#92400E',
   },
   hpTrack: {
-    height: 10,
+    height: 9,
     borderRadius: 4,
     borderWidth: 1.5,
     borderColor: INK,
@@ -687,9 +931,9 @@ const st = StyleSheet.create({
     color: INK,
   },
   foePortrait: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
+    width: 42,
+    height: 42,
+    borderRadius: 21,
     borderWidth: 2.5,
     borderColor: INK,
     alignItems: 'center',
@@ -698,10 +942,10 @@ const st = StyleSheet.create({
   },
   board: {
     paddingVertical: 5,
-    paddingHorizontal: 42,
+    paddingHorizontal: 46,
     gap: 4,
     width: '100%',
-    maxWidth: 360,
+    maxWidth: 350,
     alignSelf: 'center',
   },
   cardRow: {
@@ -710,14 +954,14 @@ const st = StyleSheet.create({
   },
   slot: {
     flex: 1,
-    aspectRatio: 1.32,
+    aspectRatio: 1.38,
   },
   controlsBar: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     alignItems: 'center',
     gap: 5,
-    paddingHorizontal: 10,
+    paddingHorizontal: 9,
     paddingVertical: 6,
     backgroundColor: COLORS.ivoryCard,
     borderTopWidth: 2,
@@ -725,8 +969,8 @@ const st = StyleSheet.create({
     borderColor: INK,
   },
   ctrlBtn: {
-    paddingHorizontal: 9,
-    paddingVertical: 5,
+    paddingHorizontal: 8,
+    paddingVertical: 4.5,
     borderRadius: 8,
     borderWidth: 1.5,
     borderColor: INK,
@@ -736,12 +980,19 @@ const st = StyleSheet.create({
     backgroundColor: COLORS.actionYellow,
   },
   ctrlBtnText: {
-    fontSize: 11.5,
+    fontSize: 11,
     fontWeight: '800',
     color: INK,
   },
   ctrlBtnTextActive: {
     color: COLORS.deepOnyx,
+  },
+  ctrlBtnTeal: {
+    backgroundColor: '#CCFBF1',
+    borderColor: COLORS.tealSurface,
+  },
+  ctrlBtnTealText: {
+    color: '#0F766E',
   },
   ctrlBtnDopamine: {
     backgroundColor: '#F5F3FF',
@@ -759,24 +1010,118 @@ const st = StyleSheet.create({
     backgroundColor: COLORS.canvasWhite,
   },
   speedPill: {
-    paddingHorizontal: 7,
-    paddingVertical: 5,
+    paddingHorizontal: 6,
+    paddingVertical: 4.5,
   },
   speedPillOn: {
     backgroundColor: COLORS.deepOnyx,
   },
   speedText: {
-    fontSize: 11,
+    fontSize: 10.5,
     fontWeight: '800',
     color: INK,
   },
   speedTextOn: {
     color: COLORS.canvasWhite,
   },
+  sfxBox: {
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    gap: 5,
+    backgroundColor: '#F4FBF9',
+    borderBottomWidth: 1.5,
+    borderColor: '#CBEAE3',
+  },
+  sfxHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 6,
+  },
+  sfxTitle: {
+    fontSize: 10.5,
+    fontWeight: '900',
+    letterSpacing: 0.6,
+    color: '#0F766E',
+    flexShrink: 1,
+  },
+  inBandBtn: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 999,
+    borderWidth: 1.5,
+    borderColor: '#0F766E',
+    backgroundColor: COLORS.canvasWhite,
+  },
+  inBandBtnOn: {
+    backgroundColor: COLORS.tealSurface,
+    borderColor: '#065F46',
+  },
+  inBandText: {
+    fontSize: 10.5,
+    fontWeight: '800',
+    color: '#0F766E',
+  },
+  inBandTextOn: {
+    color: COLORS.canvasWhite,
+  },
+  sfxChipRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 4,
+  },
+  sfxChip: {
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 8,
+    borderWidth: 1.5,
+    borderColor: '#99D5CA',
+    backgroundColor: COLORS.canvasWhite,
+    maxWidth: '100%',
+  },
+  sfxChipOn: {
+    backgroundColor: '#CCFBF1',
+    borderColor: '#0F766E',
+  },
+  sfxChipText: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#115E59',
+    flexShrink: 1,
+  },
+  sfxChipTextOn: {
+    color: '#064E3B',
+  },
+  sfxChipEvo: {
+    borderColor: '#D8B4FE',
+    backgroundColor: '#FAF5FF',
+  },
+  sfxChipEvoOn: {
+    backgroundColor: '#EDE9FE',
+    borderColor: '#6D28D9',
+  },
+  sfxChipEvoText: {
+    color: '#6D28D9',
+  },
+  sfxChipEvoTextOn: {
+    color: '#4C1D95',
+  },
+  sfxWhy: {
+    fontSize: 11.5,
+    lineHeight: 15.5,
+    color: '#3F4B47',
+    fontWeight: '600',
+  },
+  songAdaptLine: {
+    fontSize: 10.5,
+    fontWeight: '800',
+    color: '#0F766E',
+    flexShrink: 1,
+  },
   recipeBox: {
     paddingHorizontal: 10,
     paddingVertical: 7,
-    gap: 4,
+    gap: 5,
     backgroundColor: COLORS.canvasWhite,
   },
   recipeHead: {
@@ -788,12 +1133,12 @@ const st = StyleSheet.create({
   recipeHeadLeft: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: 5,
     flex: 1,
     minWidth: 0,
   },
   recipeCategory: {
-    fontSize: 12,
+    fontSize: 11.5,
     fontWeight: '900',
     color: COLORS.deepOnyx,
     flexShrink: 1,
@@ -804,40 +1149,35 @@ const st = StyleSheet.create({
     gap: 4,
   },
   swatch: {
-    width: 14,
-    height: 14,
-    borderRadius: 7,
+    width: 13,
+    height: 13,
+    borderRadius: 6.5,
     borderWidth: 1.5,
     borderColor: INK,
-  },
-  recipeDesc: {
-    fontSize: 12.5,
-    lineHeight: 17,
-    color: '#5C544B',
   },
   recipePills: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 5,
+    gap: 4,
   },
   recipePill: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 3,
-    paddingHorizontal: 7,
-    paddingVertical: 3,
+    paddingHorizontal: 6,
+    paddingVertical: 2.5,
     borderRadius: 999,
     backgroundColor: COLORS.paperBeige,
     borderWidth: 1,
     borderColor: '#D6CEC4',
   },
   recipePillLabel: {
-    fontSize: 10.5,
+    fontSize: 10,
     fontWeight: '800',
     color: '#6E6257',
   },
   recipePillVal: {
-    fontSize: 10.5,
+    fontSize: 10,
     fontWeight: '700',
     color: COLORS.deepOnyx,
   },

@@ -18,6 +18,7 @@ import {
   FEEDBACK_TAG_BY_ID,
   FEEDBACK_TAGS,
   isFxFeedbackTargetType,
+  isSfxFeedbackTargetType,
   type FeedbackFightContext,
   type FeedbackLedgerEntry,
   type FeedbackTagId,
@@ -80,6 +81,8 @@ const ITEM_ISSUE_TAGS = FEEDBACK_TAGS.filter(t => t.scope === 'item' && t.group 
 const ITEM_LOVE_TAGS = FEEDBACK_TAGS.filter(t => t.scope === 'item' && t.group === 'love');
 const FX_ISSUE_TAGS = FEEDBACK_TAGS.filter(t => t.scope === 'fx' && t.group === 'fx_issue');
 const FX_LOVE_TAGS = FEEDBACK_TAGS.filter(t => t.scope === 'fx' && t.group === 'fx_love');
+const SFX_ISSUE_TAGS = FEEDBACK_TAGS.filter(t => t.scope === 'sfx' && t.group === 'sfx_issue');
+const SFX_LOVE_TAGS = FEEDBACK_TAGS.filter(t => t.scope === 'sfx' && t.group === 'sfx_love');
 
 export interface FeedbackComposerProps {
   targetType: FeedbackTargetType;
@@ -111,8 +114,9 @@ export const FeedbackComposer: React.FC<FeedbackComposerProps> = ({
 }) => {
   const isAddressed = existing?.status === 'addressed';
   const isFxTarget = isFxFeedbackTargetType(targetType);
-  const issueTags = isFxTarget ? FX_ISSUE_TAGS : ITEM_ISSUE_TAGS;
-  const loveTags = isFxTarget ? FX_LOVE_TAGS : ITEM_LOVE_TAGS;
+  const isSfxTarget = isSfxFeedbackTargetType(targetType);
+  const issueTags = isSfxTarget ? SFX_ISSUE_TAGS : isFxTarget ? FX_ISSUE_TAGS : ITEM_ISSUE_TAGS;
+  const loveTags = isSfxTarget ? SFX_LOVE_TAGS : isFxTarget ? FX_LOVE_TAGS : ITEM_LOVE_TAGS;
 
   // When an item has been addressed, the resolved feedback moves into the Change Ledger above
   // and the composer starts fresh so you can leave follow-up notes on the updated item!
@@ -318,6 +322,31 @@ export const FeedbackComposer: React.FC<FeedbackComposerProps> = ({
         </View>
       ) : null}
 
+      {/* Active / Saved Song Context Strip (tracks exactly which song Sound FX feedback refers to) */}
+      {(fightContext?.songTitle || existing?.fightContext?.songTitle) ? (
+        <View style={st.songContextBar} testID="feedback-song-context-badge">
+          <Icon name="delapouite/sound-on" size={13} color="#0F766E" noShadow />
+          <Text style={st.songContextText} numberOfLines={2}>
+            {fightContext?.songTitle ? (
+              <>
+                <Text style={st.songContextBold}>Tagging song: </Text>
+                {fightContext.songTitle}
+                {fightContext.musicPlaying ? ' · Music ON' : ' · Music OFF'}
+                {fightContext.sfxMode ? ` · ${fightContext.sfxMode}` : ''}
+              </>
+            ) : null}
+            {existing?.fightContext?.songTitle &&
+            existing.fightContext.songTitle !== fightContext?.songTitle ? (
+              <>
+                {fightContext?.songTitle ? '  (Saved w/ ' : 'Saved with song: '}
+                {existing.fightContext.songTitle}
+                {fightContext?.songTitle ? ')' : ''}
+              </>
+            ) : null}
+          </Text>
+        </View>
+      ) : null}
+
       {/* Change Ledger: Permanent chronological log of past feedback & AI change notes */}
       {ledgerEntries.length > 0 && (
         <View style={st.ledgerBox} testID="feedback-change-ledger">
@@ -436,7 +465,7 @@ export const FeedbackComposer: React.FC<FeedbackComposerProps> = ({
 
       {/* Common Feedback Tag Chips */}
       <Text style={st.sectionLabel}>
-        {isFxTarget ? 'WHAT NEEDS WORK (OPTIONAL)' : 'QUICK TAGS (OPTIONAL)'}
+        {isSfxTarget || isFxTarget ? 'WHAT NEEDS WORK (OPTIONAL)' : 'QUICK TAGS (OPTIONAL)'}
       </Text>
       <View style={st.chipGrid}>
         {issueTags.map(tag => {
@@ -496,12 +525,16 @@ export const FeedbackComposer: React.FC<FeedbackComposerProps> = ({
         }}
         placeholder={
           isAddressed
-            ? isFxTarget
-              ? 'How does the updated animation look now? Dictate or type follow-up notes...'
-              : 'How does the updated version feel? Dictate or type follow-up notes...'
-            : isFxTarget
-              ? 'Type or voice-dictate what to tweak (card break, particles, speed, color, punch)...'
-              : 'Type or voice-dictate what you like, dislike, or want changed...'
+            ? isSfxTarget
+              ? 'How does the updated sound effect feel over this song now? Dictate or type...'
+              : isFxTarget
+                ? 'How does the updated animation look now? Dictate or type follow-up notes...'
+                : 'How does the updated version feel? Dictate or type follow-up notes...'
+            : isSfxTarget
+              ? 'Type or voice-dictate what to tweak (volume, timbre, pitch, blend with song, evo fanfare)...'
+              : isFxTarget
+                ? 'Type or voice-dictate what to tweak (card break, particles, speed, color, punch)...'
+                : 'Type or voice-dictate what you like, dislike, or want changed...'
         }
         placeholderTextColor="#8B8177"
         multiline
@@ -616,6 +649,28 @@ const st = StyleSheet.create({
     fontWeight: '800',
     color: COLORS.tealSurface,
     flexShrink: 1,
+  },
+  songContextBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 9,
+    paddingVertical: 6,
+    borderRadius: 8,
+    backgroundColor: '#F0FDF9',
+    borderWidth: 1.5,
+    borderColor: '#99F6E4',
+  },
+  songContextText: {
+    flex: 1,
+    fontSize: 11.5,
+    lineHeight: 15.5,
+    color: '#0F766E',
+    fontWeight: '600',
+  },
+  songContextBold: {
+    fontWeight: '900',
+    color: '#065F46',
   },
   ledgerBox: {
     backgroundColor: '#F0FDF9',

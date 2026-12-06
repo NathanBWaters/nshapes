@@ -1,8 +1,8 @@
 /**
- * NShapes Item & Visual FX Feedback CLI — Pull & Resolve feedback stored in SocialHub SQLite.
+ * NShapes Item, Visual FX & Sound FX Feedback CLI — Pull & Resolve feedback stored in SocialHub SQLite.
  *
  * Usage:
- *   npm run feedback:pull -- [--status open|addressed|archived|all] [--type weapon|evolution|passive|fighter|weapon_fx|board_fx] [--fx] [--verdict delete|needs_work|love|ok] [--author Nathan] [--era E39] [--json] [--write] [--server URL]
+ *   npm run feedback:pull -- [--status open|addressed|archived|all] [--type weapon|evolution|passive|fighter|weapon_fx|board_fx|weapon_sfx|board_sfx] [--fx] [--sfx] [--verdict delete|needs_work|love|ok] [--author Nathan] [--era E39] [--json] [--write] [--server URL]
  *   npm run feedback:resolve -- --id <feedbackId> --version <0.1.X> --reply "<what changed>" [--status addressed|archived|open] [--server URL]
  */
 import fs from 'fs';
@@ -12,6 +12,7 @@ import { getCurrentCopySnapshot } from '../src/feedback/catalog';
 import {
   FEEDBACK_TAG_BY_ID,
   isFxFeedbackTargetType,
+  isSfxFeedbackTargetType,
   type FeedbackVerdict,
   type ItemFeedbackEntry,
   type ListItemFeedbackResponse,
@@ -78,6 +79,8 @@ const TARGET_TYPE_LABEL: Record<string, string> = {
   fighter: 'Base Fighter',
   weapon_fx: 'Weapon FX',
   board_fx: 'Board FX',
+  weapon_sfx: 'Weapon SFX',
+  board_sfx: 'Board SFX',
 };
 
 function formatMarkdownDigest(data: ListItemFeedbackResponse, serverUrl: string): string {
@@ -134,7 +137,7 @@ function formatMarkdownDigest(data: ListItemFeedbackResponse, serverUrl: string)
     if (e.note) lines.push(`- **Note:** ${e.note}`);
     if (e.fightContext) {
       const ctx = e.fightContext;
-      const parts = [
+      const fightParts = [
         ctx.mode,
         ctx.levelId ? `level ${ctx.levelId}` : null,
         ctx.floor !== undefined ? `floor ${ctx.floor}` : null,
@@ -142,9 +145,23 @@ function formatMarkdownDigest(data: ListItemFeedbackResponse, serverUrl: string)
         ctx.damageDealt !== undefined ? `${ctx.damageDealt} dmg` : null,
         ctx.equippedWeapons?.length ? `belt: ${ctx.equippedWeapons.join(', ')}` : null,
       ].filter(Boolean);
-      if (parts.length > 0) lines.push(`- **Live Fight Context:** ${parts.join(' · ')}`);
+      if (fightParts.length > 0) lines.push(`- **Live Fight Context:** ${fightParts.join(' · ')}`);
+
+      const audioParts = [
+        ctx.songTitle && ctx.songId
+          ? `${ctx.songTitle} (\`${ctx.songId}\`)`
+          : ctx.songTitle || (ctx.songId ? `\`${ctx.songId}\`` : null),
+        ctx.musicPlaying !== undefined ? (ctx.musicPlaying ? 'Music ON' : 'Music OFF') : null,
+        ctx.arrangement ? `world: \`${ctx.arrangement}\`` : null,
+        ctx.sfxMode ? `layer: \`${ctx.sfxMode}\`` : null,
+      ].filter(Boolean);
+      if (audioParts.length > 0) lines.push(`- **Audio / Song Context:** ${audioParts.join(' · ')}`);
     }
-    const snapshotLabel = isFxFeedbackTargetType(e.targetType) ? 'VFX Recipe' : 'Copy';
+    const snapshotLabel = isSfxFeedbackTargetType(e.targetType)
+      ? 'SFX Recipe'
+      : isFxFeedbackTargetType(e.targetType)
+        ? 'VFX Recipe'
+        : 'Copy';
     if (e.copySnapshot) {
       lines.push(`- **${snapshotLabel} Seen${copyChanged ? ' [CHANGED IN REPO]' : ''}:** ${e.copySnapshot}`);
     }
@@ -195,11 +212,16 @@ async function runPull(flags: Record<string, string | boolean>): Promise<void> {
     throw new Error(`GET ${url} failed (${res.status}): ${errText}`);
   }
   const rawData = (await res.json()) as ListItemFeedbackResponse;
-  const data: ListItemFeedbackResponse = flags.fx
+  const filterPred = flags.fx
+    ? isFxFeedbackTargetType
+    : flags.sfx
+      ? isSfxFeedbackTargetType
+      : null;
+  const data: ListItemFeedbackResponse = filterPred
     ? {
-        entries: rawData.entries.filter(e => isFxFeedbackTargetType(e.targetType)),
-        aggregates: rawData.aggregates.filter(a => isFxFeedbackTargetType(a.targetType)),
-        totalCount: rawData.entries.filter(e => isFxFeedbackTargetType(e.targetType)).length,
+        entries: rawData.entries.filter(e => filterPred(e.targetType)),
+        aggregates: rawData.aggregates.filter(a => filterPred(a.targetType)),
+        totalCount: rawData.entries.filter(e => filterPred(e.targetType)).length,
       }
     : rawData;
 

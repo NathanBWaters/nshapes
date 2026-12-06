@@ -572,10 +572,20 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
   const { openFeedbackDeck, openFxFeedbackDeck } = useItemFeedback();
   const feedbackStore = useFeedbackStore();
   const addressedFeedbackCount = Object.values(feedbackStore.entriesByKey).filter(
-    entry => entry.status === 'addressed' && entry.targetType !== 'weapon_fx' && entry.targetType !== 'board_fx',
+    entry =>
+      entry.status === 'addressed' &&
+      entry.targetType !== 'weapon_fx' &&
+      entry.targetType !== 'board_fx' &&
+      entry.targetType !== 'weapon_sfx' &&
+      entry.targetType !== 'board_sfx',
   ).length;
   const addressedFxFeedbackCount = Object.values(feedbackStore.entriesByKey).filter(
-    entry => entry.status === 'addressed' && (entry.targetType === 'weapon_fx' || entry.targetType === 'board_fx'),
+    entry =>
+      entry.status === 'addressed' &&
+      (entry.targetType === 'weapon_fx' ||
+        entry.targetType === 'board_fx' ||
+        entry.targetType === 'weapon_sfx' ||
+        entry.targetType === 'board_sfx'),
   ).length;
 
   const handleOpenFeedback = () => {
@@ -1407,18 +1417,18 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
                 <View style={[styles.settingLabel, { flex: 1 }]}>
                   <Icon name="lorc/bright-explosion" size={20} color="#D97706" noShadow />
                   <View style={styles.labelCol}>
-                    <Text style={styles.settingText}>Visual FX Feedback</Text>
+                    <Text style={styles.settingText}>Visual &amp; Sound FX</Text>
                     <Text style={styles.settingSubtext}>
                       {addressedFxFeedbackCount > 0
-                        ? `${addressedFxFeedbackCount} visuals updated — tap to inspect!`
-                        : 'Grade looping weapon & board animations'}
+                        ? `${addressedFxFeedbackCount} FX updated — tap to inspect!`
+                        : 'Grade looping weapon visuals, SFX & battle songs'}
                     </Text>
                   </View>
                 </View>
                 <TouchableOpacity
                   testID="options-fx-feedback-open"
                   accessibilityRole="button"
-                  accessibilityLabel="Open Visual FX Grading Deck"
+                  accessibilityLabel="Open Visual and Sound FX Grading Deck"
                   style={[styles.toggleButton, styles.toggleButtonOn]}
                   onPress={handleOpenFxFeedback}
                 >

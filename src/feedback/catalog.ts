@@ -27,22 +27,35 @@ import type { FighterDef, ScalingPassiveDef, SynergyAttrId, WeaponEvolutionDef }
 import {
   feedbackItemKey,
   isFxFeedbackTargetType,
+  isSfxFeedbackTargetType,
   type FeedbackTargetType,
 } from './protocol';
 import {
+  describeWeaponForSong,
   getFxFeedbackCatalog,
   getFxFeedbackCatalogByType,
+  getSfxFeedbackCatalog,
+  getSfxFeedbackCatalogByType,
   lookupFxFeedbackItem,
+  lookupSfxFeedbackItem,
+  type FxAudioSpec,
   type FxFeedbackCatalogItem,
   type FxShowcaseSpec,
+  type SfxFeedbackCatalogItem,
 } from './fxCatalog';
 
 export {
+  describeWeaponForSong,
   getFxFeedbackCatalog,
   getFxFeedbackCatalogByType,
+  getSfxFeedbackCatalog,
+  getSfxFeedbackCatalogByType,
   lookupFxFeedbackItem,
+  lookupSfxFeedbackItem,
+  type FxAudioSpec,
   type FxFeedbackCatalogItem,
   type FxShowcaseSpec,
+  type SfxFeedbackCatalogItem,
 };
 
 export interface FeedbackCatalogItem {
@@ -206,6 +219,9 @@ export function getFeedbackCatalogByType(targetType: FeedbackTargetType): Feedba
   if (isFxFeedbackTargetType(targetType)) {
     return getFxFeedbackCatalogByType(targetType);
   }
+  if (isSfxFeedbackTargetType(targetType)) {
+    return getSfxFeedbackCatalogByType(targetType);
+  }
   return getFeedbackCatalog().filter(item => item.targetType === targetType);
 }
 
@@ -215,6 +231,9 @@ export function lookupFeedbackItem(
 ): FeedbackCatalogItem | undefined {
   if (isFxFeedbackTargetType(targetType)) {
     return lookupFxFeedbackItem(targetType, targetId);
+  }
+  if (isSfxFeedbackTargetType(targetType)) {
+    return lookupSfxFeedbackItem(targetType, targetId);
   }
   getFeedbackCatalog();
   return cachedByKey?.get(feedbackItemKey(targetType, targetId));

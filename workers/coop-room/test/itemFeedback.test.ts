@@ -289,5 +289,74 @@ describe('SocialHub Worker — Item Feedback (Weapons, Evolutions, Passives & Fi
     expect(resolved.entry.status).toBe('addressed');
     expect(resolved.entry.history).toHaveLength(1);
     expect(resolved.entry.history?.[0].agentReply).toContain('frost-shatter');
+
+    // 5. Submit Weapon SFX and Board SFX with explicit Song Context tracking!
+    const weaponSfxRes = await SELF.fetch('https://social.test/feedback', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${nathan.token}`,
+      },
+      body: JSON.stringify({
+        targetType: 'weapon_sfx',
+        targetId: 'blast-powder',
+        targetName: 'Blast Powder',
+        parentId: 'blast-powder',
+        authorName: 'Nathan',
+        verdict: 'needs_work',
+        tags: ['sfx_too_quiet', 'sfx_clashes_music'],
+        note: 'Brass sting gets buried under the fuzz bass in Velvet Guillotine.',
+        copySnapshot: 'Blast Powder SFX (Damage) | Voice: Brass (oct 2, role: heavy) | Drum: timpani',
+        appVersion: '0.1.294',
+        balanceEra: 'E44',
+        fightContext: {
+          songId: 'velvet-guillotine',
+          songTitle: 'Velvet Guillotine',
+          musicPlaying: true,
+          sfxMode: 'Full Proc (Cue + Sting)',
+        },
+      }),
+    });
+    expect(weaponSfxRes.status).toBe(201);
+    const createdSfx = (await weaponSfxRes.json()) as { entry: ItemFeedbackEntry; created: boolean };
+    expect(createdSfx.entry.targetType).toBe('weapon_sfx');
+    expect(createdSfx.entry.tags).toEqual(['sfx_too_quiet', 'sfx_clashes_music']);
+    expect(createdSfx.entry.fightContext?.songId).toBe('velvet-guillotine');
+    expect(createdSfx.entry.fightContext?.songTitle).toBe('Velvet Guillotine');
+    expect(createdSfx.entry.fightContext?.musicPlaying).toBe(true);
+    expect(createdSfx.entry.fightContext?.sfxMode).toBe('Full Proc (Cue + Sting)');
+
+    const boardSfxRes = await SELF.fetch('https://social.test/feedback', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${nathan.token}`,
+      },
+      body: JSON.stringify({
+        targetType: 'board_sfx',
+        targetId: 'perfect_parry',
+        targetName: 'Perfect Parry Stagger',
+        authorName: 'Nathan',
+        verdict: 'love',
+        tags: ['sfx_fits_song', 'sfx_great_punch'],
+        note: 'Sounds electric over Redline Interceptor!',
+        copySnapshot: 'Payouts & Parries SFX: Perfect Parry Stagger | Cue: perfectParry',
+        appVersion: '0.1.294',
+        balanceEra: 'E44',
+        fightContext: {
+          songId: 'redline-interceptor',
+          songTitle: 'Redline Interceptor',
+          musicPlaying: true,
+          sfxMode: 'Full Proc (Cue + Sting)',
+        },
+      }),
+    });
+    expect(boardSfxRes.status).toBe(201);
+
+    const sfxList = (await (
+      await SELF.fetch('https://social.test/feedback?targetType=weapon_sfx&status=open')
+    ).json()) as ListItemFeedbackResponse;
+    expect(sfxList.entries).toHaveLength(1);
+    expect(sfxList.entries[0].fightContext?.songTitle).toBe('Velvet Guillotine');
   });
 });

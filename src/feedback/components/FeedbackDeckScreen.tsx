@@ -30,7 +30,7 @@ import {
   type FeedbackCatalogItem,
 } from '../catalog';
 import {
-  isFxFeedbackTargetType,
+  isStudioFeedbackTargetType,
   type FeedbackVerdict,
   type ItemFeedbackEntry,
   type ItemFeedbackTargetType,
@@ -165,7 +165,7 @@ export const FeedbackDeckScreen: React.FC<FeedbackDeckScreenProps> = ({
       fighter: { total: 0, reviewed: 0 },
     };
     for (const item of allItems) {
-      if (isFxFeedbackTargetType(item.targetType)) continue;
+      if (isStudioFeedbackTargetType(item.targetType)) continue;
       totals[item.targetType].total += 1;
       if (store.entriesByKey[item.key]) {
         totals[item.targetType].reviewed += 1;
@@ -182,7 +182,7 @@ export const FeedbackDeckScreen: React.FC<FeedbackDeckScreenProps> = ({
   const addressedCount = useMemo(
     () =>
       Object.values(store.entriesByKey).filter(
-        entry => entry?.status === 'addressed' && !isFxFeedbackTargetType(entry.targetType),
+        entry => entry?.status === 'addressed' && !isStudioFeedbackTargetType(entry.targetType),
       ).length,
     [store.entriesByKey],
   );
@@ -327,7 +327,7 @@ export const FeedbackDeckScreen: React.FC<FeedbackDeckScreenProps> = ({
             style={st.fxSwitchPill}
           >
             <Icon name="lorc/bright-explosion" size={13} color={COLORS.deepOnyx} noShadow />
-            <Text style={st.fxSwitchText} numberOfLines={1}>Visual FX</Text>
+            <Text style={st.fxSwitchText} numberOfLines={1}>FX &amp; Audio</Text>
           </TouchableOpacity>
         ) : null}
 
