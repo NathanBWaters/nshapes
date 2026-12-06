@@ -1,0 +1,2151 @@
+/**
+ * Unified Replay Theater, Highlight Reel & Video Exporter (`ReplayTheaterModal`).
+ *
+ * Replaces the fragmented 2-modal Spectator -> Highlight jump with ONE cohesive
+ * `MotionModal` powered strictly by Wave 1 shared primitives:
+ *   - Single-pass deterministic replay (`parseSocialReplayBundle` + `buildReplayTimeline`)
+ *   - Shared live-audio & creature-reaction controller (`useReplayStageController`)
+ *   - Live-fidelity `BattleReplayStage` (StageBackdrop, FighterBuildAura, Dopamine Max VFX,
+ *     live reactions, screen shake, frozen wardrobe `loadoutOverride`)
+ *   - Seamless Tab 1 (`Full Fight`) <-> Tab 2 (`Highlight Video (9:16)`)
+ *   - Clickable Peak / Evolution / Clincher highlight markers on a scrubbable timeline
+ *   - Real DOM + live `<canvas>` composited video export (`startLiveElementVideoRecording` +
+ *     `handle.refreshAssets()` on clip/act change) with honest capability UX via
+ *     `getVideoCaptureCapability()`
+ *   - Unified action bar: Save Video / Share Link / Save Card PNG / Copy Build / Challenge
+ *   - Tappable `GearBelt` reusing the single `WeaponExplainer.tsx` card.
+ */
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  useWindowDimensions,
+  View,
+  type GestureResponderEvent,
+} from 'react-native';
+import Animated, {
+  cancelAnimation,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import type { CharacterName, Weapon } from '@/types';
+import Icon, { type IconName } from '@/components/Icon';
+import { MotionModal } from '@/components/MotionModal';
+import { useModalMotion } from '@/components/ScreenTransition';
+import { createEmptyLoadout } from '@/rig/wardrobeStore';
+import type { WardrobeLoadout } from '@/rig/types';
+import { COLORS } from '@/utils/colors';
+import { EASE, MS } from '@/utils/motion';
+import { band, sfx } from '@/audio';
+import { DEFAULT_SHARE_BASE_URL } from '@/adventure/dailySeed';
+import { getArmoryWeapon } from '@/adventure/data/armory';
+import {
+  buildPreviewRunState,
+  buildReplayTimeline,
+  parseSocialReplayBundle,
+  type ReplayTimelineFrame,
+} from '@/adventure/engine/replay';
+import { AnchorsProvider, GearBelt, fxClock } from '@/adventure/fx';
+import {
+  useReplayPlaybackInterval,
+  useReplayStageController,
+} from '@/adventure/fx/useReplayStageController';
+import BattleDamageStory, { STORY_SWEEP_MS } from '@/adventure/components/BattleDamageStory';
+import BattleReplayStage from '@/adventure/components/BattleReplayStage';
+import {
+  BattleResultsHeroBand,
+  BattleResultsScoreStrip,
+  type ResultsScoreTile,
+} from '@/adventure/components/BattleResultsChrome';
+import { INK, StarRow } from '@/adventure/components/ui';
+import WeaponExplainer from '@/adventure/components/WeaponExplainer';
+import {
+  buildHighlightReelFromFight,
+  type HighlightMarker,
+  type HighlightMarkerKind,
+  type HighlightReelPlan,
+} from '../highlightReel';
+import { safeDisplayNameForViewer } from '../moderation';
+import {
+  formatClearTime,
+  resolveFrozenWardrobe,
+  type SocialReplayResponse,
+} from '../protocol';
+import { captureElementPngBlob, shareRunResult } from '../share';
+import {
+  getVideoCaptureCapability,
+  isOnDeviceVideoCaptureSupported,
+  startLiveElementVideoRecording,
+  type HighlightVideoResult,
+  type LiveElementRecordingHandle,
+  type VideoCaptureCapability,
+} from '../videoCapture';
+
+export type ReplayTheaterMode = 'full' | 'highlights';
+export type ReplayPlaybackSpeed = 0.5 | 1 | 2;
+export type HighlightReelAct = 'highlights' | 'summary';
+
+export interface ReplayTheaterModalProps {
+  visible: boolean;
+  /** Full social replay (from Leaderboards, Rival Card, or `?replay=` deep link). */
+  replay?: SocialReplayResponse | null;
+  /** Precomputed highlight reel plan (e.g. post-fight from `LevelResults` / `SpireEndScreen`). */
+  plan?: HighlightReelPlan | null;
+  /** Which tab to open initially (`'full'` or `'highlights'`). */
+  initialMode?: ReplayTheaterMode;
+  /** Automatically begin recording when opening in Highlights mode (if supported). */
+  autoRecord?: boolean;
+  serverBaseUrl?: string | null;
+  onClose: () => void;
+  onCopyBuild?: (replay: SocialReplayResponse) => void;
+  onChallenge?: (replay: SocialReplayResponse) => void;
+  onShareStatus?: (message: string) => void;
+  onVideoExported?: (result: HighlightVideoResult) => void;
+  /** Optional legacy callback for `SpectatorReplayModal` callers overriding Save Video behavior. */
+  onSaveVideo?: (params: {
+    replay: SocialReplayResponse;
+    stageRef: React.RefObject<View | null>;
+    jumpToPeak: () => void;
+  }) => void;
+  savingVideo?: boolean;
+  videoProgress?: number;
+  closeTestID?: string;
+  testID?: string;
+}
+
+const REEL_W = 360;
+const REEL_H = 640;
+const SUMMARY_HOLD_AFTER_CRESCENDO_MS = 950;
+const SUMMARY_FALLBACK_HOLD_MS = 2800;
+const EMPTY_WARDROBE_LOADOUT: WardrobeLoadout = createEmptyLoadout();
+const HIT_SLOP = { top: 8, bottom: 8, left: 8, right: 8 } as const;
+
+interface ResolvedTimelineMarker extends HighlightMarker {
+  frameIndex: number;
+  pct: number;
+}
+
+function markerStyleMeta(kind: HighlightMarkerKind): {
+  icon: IconName;
+  color: string;
+  bg: string;
+  shortLabel: string;
+} {
+  switch (kind) {
+    case 'peak':
+      return {
+        icon: 'lorc/bright-explosion',
+        color: INK,
+        bg: COLORS.actionYellow,
+        shortLabel: 'Peak',
+      };
+    case 'evo':
+      return {
+        icon: 'delapouite/sparkles',
+        color: COLORS.canvasWhite,
+        bg: '#7C3AED',
+        shortLabel: 'Evo',
+      };
+    case 'clincher':
+      return {
+        icon: 'lorc/crown',
+        color: COLORS.actionYellow,
+        bg: INK,
+        shortLabel: 'KO',
+      };
+    default:
+      return {
+        icon: 'lorc/lightning-arc',
+        color: COLORS.canvasWhite,
+        bg: COLORS.logicTeal,
+        shortLabel: 'Combo',
+      };
+  }
+}
+
+async function deliverPngBlob(blob: Blob, fileName: string): Promise<string> {
+  const nav = typeof navigator !== 'undefined' ? navigator : undefined;
+  if (nav && typeof nav.share === 'function' && typeof File !== 'undefined' && typeof nav.canShare === 'function') {
+    try {
+      const file = new File([blob], fileName, { type: 'image/png' });
+      if (nav.canShare({ files: [file] })) {
+        await nav.share({
+          title: 'NShapes Highlight Card',
+          text: 'Check out this NShapes run!',
+          files: [file],
+        });
+        return 'Shared highlight card PNG!';
+      }
+    } catch (err) {
+      if (err instanceof Error && err.name === 'AbortError') {
+        return 'PNG share cancelled.';
+      }
+    }
+  }
+  if (typeof document !== 'undefined' && typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = fileName;
+    a.style.display = 'none';
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => {
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }, 1000);
+    return `Saved ${fileName}!`;
+  }
+  return 'Card snapshot ready.';
+}
+
+const ReplayTheaterModal: React.FC<ReplayTheaterModalProps> = ({
+  visible,
+  replay = null,
+  plan: providedPlan = null,
+  initialMode,
+  autoRecord = false,
+  serverBaseUrl,
+  onClose,
+  onCopyBuild,
+  onChallenge,
+  onShareStatus,
+  onVideoExported,
+  onSaveVideo,
+  savingVideo = false,
+  videoProgress = 0,
+  closeTestID,
+  testID = 'replay-theater-modal',
+}) => {
+  const insets = useSafeAreaInsets();
+  const { width: winW, height: winH } = useWindowDimensions();
+
+  // ── 1. Single-pass replay parse + timeline + highlight plan ───────────────
+  const parsedBundle = useMemo(() => (replay ? parseSocialReplayBundle(replay) : null), [replay]);
+
+  // Frozen cosmetics for social replays: NEVER undefined so viewer's local wardrobe never leaks
+  const socialFrozenWardrobe = useMemo<WardrobeLoadout | null>(() => {
+    if (!replay) return null;
+    if (replay.appearance?.wardrobe) {
+      return resolveFrozenWardrobe(replay.appearance) as WardrobeLoadout;
+    }
+    if (parsedBundle?.frozenWardrobe) {
+      return parsedBundle.frozenWardrobe;
+    }
+    return EMPTY_WARDROBE_LOADOUT;
+  }, [replay, parsedBundle]);
+
+  const timeline = useMemo(() => {
+    if (!parsedBundle) return null;
+    try {
+      return buildReplayTimeline(parsedBundle.level, parsedBundle.save, parsedBundle.recording, {
+        loadout: socialFrozenWardrobe,
+      });
+    } catch {
+      return null;
+    }
+  }, [parsedBundle, socialFrozenWardrobe]);
+
+  const effectivePlan = useMemo<HighlightReelPlan | null>(() => {
+    if (providedPlan) return providedPlan;
+    if (!replay) return null;
+    return buildHighlightReelFromFight({
+      displayName: safeDisplayNameForViewer(replay.displayName),
+      mode: replay.mode,
+      level: parsedBundle?.level ?? null,
+      run: timeline?.finalState ?? null,
+      startSave: parsedBundle?.save ?? null,
+      recording: parsedBundle?.recording ?? null,
+      precomputedSnapshots: timeline?.snapshotsByMoveIndex ?? null,
+      loadout: socialFrozenWardrobe,
+      replayId: replay.replayId,
+      stars: replay.stats.stars,
+      won: replay.stats.victory,
+      stats: replay.stats,
+      build: replay.build,
+      allEvolutionsUnlocked: replay.mode === 'summit',
+    });
+  }, [providedPlan, replay, parsedBundle, timeline, socialFrozenWardrobe]);
+
+  const canShowFullTab = Boolean(replay);
+  const canShowHighlightsTab = Boolean(effectivePlan);
+  const resolvedInitialMode: ReplayTheaterMode =
+    initialMode ?? (replay ? 'full' : 'highlights');
+
+  // ── 2. Theater state ──────────────────────────────────────────────────────
+  const [mode, setMode] = useState<ReplayTheaterMode>(resolvedInitialMode);
+  const [playing, setPlaying] = useState(true);
+  const [speed, setSpeed] = useState<ReplayPlaybackSpeed>(1);
+  const [frameIdx, setFrameIdx] = useState(0);
+  const frameIdxRef = useRef(0);
+  const clockMsRef = useRef(0);
+  const [scrubberW, setScrubberW] = useState(280);
+  const [inspectedWeapon, setInspectedWeapon] = useState<Weapon | null>(null);
+
+  // Highlight Video (9:16) state
+  const [act, setAct] = useState<HighlightReelAct>('highlights');
+  const [clipIdx, setClipIdx] = useState(0);
+  const [playNonce, setPlayNonce] = useState(0);
+  const [recording, setRecording] = useState(false);
+  const [recordingProgress, setRecordingProgress] = useState(0);
+  const [framesCaptured, setFramesCaptured] = useState(0);
+  const [statusNote, setStatusNote] = useState<string | null>(null);
+  const [savingPng, setSavingPng] = useState(false);
+  const [sharingLink, setSharingLink] = useState(false);
+
+  // Honest browser video/PNG capability state
+  const [capability, setCapability] = useState<VideoCaptureCapability>(() => {
+    const syncCapable = isOnDeviceVideoCaptureSupported();
+    return {
+      canRecordVideo: syncCapable,
+      canCaptureDomPng: Platform.OS === 'web',
+      mimeType: null,
+    };
+  });
+
+  useEffect(() => {
+    if (!visible) return;
+    let cancelled = false;
+    void getVideoCaptureCapability().then(cap => {
+      if (!cancelled) setCapability(cap);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [visible]);
+
+  const stageContainerRef = useRef<View | null>(null);
+  const reelStageRef = useRef<View | null>(null);
+  const recorderRef = useRef<LiveElementRecordingHandle | null>(null);
+  const timersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const recordingRef = useRef(false);
+  const autoStartedKeyRef = useRef<string | null>(null);
+  const onVideoExportedRef = useRef(onVideoExported);
+  onVideoExportedRef.current = onVideoExported;
+  const onShareStatusRef = useRef(onShareStatus);
+  onShareStatusRef.current = onShareStatus;
+
+  // Derived active frames & clips
+  const clampedFrameIdx = timeline
+    ? Math.max(0, Math.min(frameIdx, timeline.frames.length - 1))
+    : 0;
+  const currentFrame = timeline?.frames[clampedFrameIdx] ?? null;
+  const prevFrame = clampedFrameIdx > 0 ? timeline?.frames[clampedFrameIdx - 1] ?? null : null;
+  const runState = currentFrame?.state ?? null;
+
+  const activeClip =
+    effectivePlan && effectivePlan.clips.length > 0
+      ? effectivePlan.clips[Math.min(clipIdx, effectivePlan.clips.length - 1)]
+      : null;
+
+  const activeFighter: CharacterName =
+    mode === 'highlights'
+      ? (activeClip?.snapshot.fighter ?? effectivePlan?.fighter ?? 'Orange Tabby')
+      : ((runState?.fighter ?? replay?.fighter ?? 'Orange Tabby') as CharacterName);
+
+  const activeWeaponIds = useMemo(() => {
+    if (mode === 'highlights') {
+      return activeClip?.snapshot.weapons.map(w => w.id) ?? [];
+    }
+    return runState?.weapons.map(w => w.id) ?? [];
+  }, [mode, activeClip, runState]);
+
+  const activeCombo =
+    mode === 'highlights'
+      ? (activeClip?.snapshot.entry.set?.combo ?? 0)
+      : (runState?.combo ?? 0);
+
+  const activeClockSpeed =
+    mode === 'highlights'
+      ? (act === 'highlights' ? (activeClip?.speed ?? 1) : 1)
+      : speed;
+
+  // ── 3. Shared Live-Audio & Creature-Reaction Stage Controller ─────────────
+  const controller = useReplayStageController({
+    active: visible && Boolean(replay || effectivePlan),
+    speed: activeClockSpeed,
+    audioEnabled: true,
+    fighter: activeFighter,
+    weaponIds: activeWeaponIds,
+    combo: activeCombo,
+    stageWidth: mode === 'highlights' ? REEL_W : 360,
+  });
+
+  const playEventsRef = useRef(controller.playEvents);
+  playEventsRef.current = controller.playEvents;
+  const resetControllerRef = useRef(controller.reset);
+  resetControllerRef.current = controller.reset;
+  const setPlaybackSpeedRef = useRef(controller.setPlaybackSpeed);
+  setPlaybackSpeedRef.current = controller.setPlaybackSpeed;
+  const anchorsMeasureRef = useRef(controller.anchors.measure);
+  anchorsMeasureRef.current = controller.anchors.measure;
+
+  // ── 4. Timer & recorder lifecycle helpers ─────────────────────────────────
+  const clearTimers = useCallback(() => {
+    timersRef.current.forEach(clearTimeout);
+    timersRef.current = [];
+  }, []);
+
+  const stopRecorder = useCallback((cancelOnly: boolean) => {
+    const handle = recorderRef.current;
+    recorderRef.current = null;
+    recordingRef.current = false;
+    setRecording(false);
+    if (!handle) return null;
+    if (cancelOnly) {
+      handle.cancel();
+      return null;
+    }
+    return handle.stopAndExport();
+  }, []);
+
+  // Reset modal mode & playback state when a new replay/plan opens
+  const sessionKey = `${replay?.replayId ?? ''}:${providedPlan ? 'plan' : 'replay'}:${resolvedInitialMode}`;
+  useEffect(() => {
+    if (!visible) {
+      autoStartedKeyRef.current = null;
+      clearTimers();
+      stopRecorder(true);
+      setStatusNote(null);
+      setRecordingProgress(0);
+      setInspectedWeapon(null);
+      return;
+    }
+    setMode(resolvedInitialMode);
+    frameIdxRef.current = 0;
+    setFrameIdx(0);
+    clockMsRef.current = 0;
+    setPlaying(true);
+    setAct(effectivePlan && effectivePlan.clips.length > 0 ? 'highlights' : 'summary');
+    setClipIdx(0);
+    setStatusNote(null);
+    setRecordingProgress(0);
+  }, [visible, sessionKey, resolvedInitialMode, effectivePlan, clearTimers, stopRecorder]);
+
+  // Cleanup on unmount
+  useEffect(() => {
+    return () => {
+      clearTimers();
+      stopRecorder(true);
+    };
+  }, [clearTimers, stopRecorder]);
+
+  // ── 5. Full Fight Playback, Scrubbing & Clickable Highlight Markers ───────
+  const triggerFrameFx = useCallback((frame: ReplayTimelineFrame, resetFirst = false) => {
+    if (frame.newEvents.length === 0) return;
+    playEventsRef.current(frame.newEvents, {
+      weapons: frame.state.weapons,
+      combo: frame.state.combo,
+      fighter: frame.state.fighter,
+      resetFirst,
+    });
+  }, []);
+
+  const handlePlaybackTick = useCallback(() => {
+    if (!timeline) return;
+    const STEP_MS = 50;
+    clockMsRef.current += STEP_MS * speed;
+    const prev = Math.min(frameIdxRef.current, Math.max(0, timeline.frames.length - 1));
+    if (prev >= timeline.frames.length - 1) {
+      setPlaying(false);
+      return;
+    }
+    let next = prev;
+    while (
+      next + 1 < timeline.frames.length &&
+      timeline.frames[next + 1].atMs <= clockMsRef.current
+    ) {
+      next += 1;
+      if (timeline.frames[next].isSetAction) {
+        clockMsRef.current = timeline.frames[next].atMs;
+        break;
+      }
+    }
+    if (next !== prev) {
+      frameIdxRef.current = next;
+      setFrameIdx(next);
+      triggerFrameFx(timeline.frames[next], false);
+    }
+  }, [timeline, speed, triggerFrameFx]);
+
+  useReplayPlaybackInterval(
+    'ReplayTheaterModal.playback',
+    visible && mode === 'full' && playing && Boolean(timeline),
+    50,
+    handlePlaybackTick,
+  );
+
+  const jumpToFrame = useCallback(
+    (targetIndex: number, playAfter = true) => {
+      if (!timeline || timeline.frames.length === 0) return;
+      const clamped = Math.max(0, Math.min(targetIndex, timeline.frames.length - 1));
+      const target = timeline.frames[clamped];
+      if (!target) return;
+      clockMsRef.current = target.atMs;
+      frameIdxRef.current = clamped;
+      setFrameIdx(clamped);
+      triggerFrameFx(target, true);
+      setPlaying(playAfter);
+    },
+    [timeline, triggerFrameFx],
+  );
+
+  const handleRestartFull = useCallback(() => {
+    sfx('click');
+    resetControllerRef.current();
+    clockMsRef.current = 0;
+    frameIdxRef.current = 0;
+    setFrameIdx(0);
+    setPlaying(true);
+  }, []);
+
+  const handleJumpToPeak = useCallback(() => {
+    if (!timeline) return;
+    sfx('confirm');
+    jumpToFrame(timeline.peakFrameIndex, true);
+  }, [timeline, jumpToFrame]);
+
+  const handleScrubPress = useCallback(
+    (e: GestureResponderEvent) => {
+      if (!timeline || timeline.frames.length === 0 || scrubberW <= 0) return;
+      const locX = e.nativeEvent?.locationX;
+      if (typeof locX !== 'number' || !Number.isFinite(locX)) return;
+      const ratio = Math.max(0, Math.min(1, locX / scrubberW));
+      const targetMs = ratio * timeline.totalMs;
+      let bestIdx = 0;
+      let bestDist = Infinity;
+      for (let i = 0; i < timeline.frames.length; i++) {
+        const d = Math.abs(timeline.frames[i].atMs - targetMs);
+        if (d < bestDist) {
+          bestDist = d;
+          bestIdx = i;
+        }
+      }
+      sfx('click');
+      jumpToFrame(bestIdx, playing);
+    },
+    [timeline, scrubberW, jumpToFrame, playing],
+  );
+
+  const resolvedMarkers = useMemo<ResolvedTimelineMarker[]>(() => {
+    if (!timeline || !effectivePlan?.markers || effectivePlan.markers.length === 0) return [];
+    const totalMs = Math.max(1, timeline.totalMs);
+    const out: ResolvedTimelineMarker[] = [];
+    for (const marker of effectivePlan.markers) {
+      let matchedFrame = timeline.frames.findIndex(f => f.logIndex === marker.moveIndex);
+      if (matchedFrame < 0 && typeof marker.atMs === 'number') {
+        let bestIdx = 0;
+        let bestDist = Infinity;
+        for (let i = 0; i < timeline.frames.length; i++) {
+          const d = Math.abs(timeline.frames[i].atMs - marker.atMs);
+          if (d < bestDist) {
+            bestDist = d;
+            bestIdx = i;
+          }
+        }
+        matchedFrame = bestIdx;
+      }
+      if (matchedFrame < 0) continue;
+      const atMs = timeline.frames[matchedFrame].atMs;
+      const pct = Math.max(3, Math.min(97, (atMs / totalMs) * 100));
+      out.push({ ...marker, frameIndex: matchedFrame, pct });
+    }
+    return out;
+  }, [timeline, effectivePlan?.markers]);
+
+  // ── 6. Highlight Video (9:16) Choreography & Real-DOM Recording ───────────
+  const actOpacity = useSharedValue(1);
+  useEffect(() => {
+    cancelAnimation(actOpacity);
+    if (controller.reducedMotion || mode !== 'highlights') {
+      actOpacity.value = 1;
+      return;
+    }
+    actOpacity.value = 0.01;
+    actOpacity.value = withTiming(1, { duration: MS.quick, easing: EASE.enter });
+    return () => cancelAnimation(actOpacity);
+  }, [act, clipIdx, mode, controller.reducedMotion, actOpacity]);
+
+  const actFadeStyle = useAnimatedStyle(() => ({
+    opacity: actOpacity.value,
+  }));
+
+  const finalizeRecordingIfActive = useCallback(async () => {
+    if (!recordingRef.current) return;
+    setStatusNote('Finalizing video…');
+    setRecordingProgress(0.98);
+    const promise = stopRecorder(false);
+    if (!promise) return;
+    const result = await promise;
+    setRecordingProgress(result.ok ? 1 : 0);
+    setStatusNote(result.message);
+    onVideoExportedRef.current?.(result);
+    onShareStatusRef.current?.(result.message);
+  }, [stopRecorder]);
+
+  const beginReelPlayback = useCallback(
+    (shouldRecord: boolean) => {
+      if (!effectivePlan) return;
+      clearTimers();
+      stopRecorder(true);
+      resetControllerRef.current();
+      setFramesCaptured(0);
+      setRecordingProgress(0);
+      setStatusNote(shouldRecord ? 'Preparing 9:16 highlight video…' : null);
+
+      const startAct: HighlightReelAct = effectivePlan.clips.length > 0 ? 'highlights' : 'summary';
+      setAct(startAct);
+      setClipIdx(0);
+      setPlayNonce(n => n + 1);
+
+      const totalBeats = effectivePlan.clips.length + 1;
+
+      if (shouldRecord && Platform.OS === 'web' && capability.canRecordVideo) {
+        timersRef.current.push(
+          setTimeout(() => {
+            const domEl = reelStageRef.current as unknown as HTMLElement | null;
+            if (!domEl || typeof domEl.getBoundingClientRect !== 'function') {
+              setStatusNote('Stage unavailable for video capture.');
+              return;
+            }
+            const handle = startLiveElementVideoRecording({
+              element: domEl,
+              fileBaseName: `nshapes-highlight-${effectivePlan.replayId ?? effectivePlan.build.levelId ?? effectivePlan.mode}`,
+              width: 720,
+              height: 1280,
+              fps: 24,
+              onFrame: n => setFramesCaptured(n),
+            });
+            if (!handle) {
+              setStatusNote('Video recorder unavailable on this browser.');
+              return;
+            }
+            recorderRef.current = handle;
+            recordingRef.current = true;
+            setRecording(true);
+            setRecordingProgress(0.05);
+          }, 80),
+        );
+      }
+
+      let cursorMs = 120;
+      effectivePlan.clips.forEach((clip, idx) => {
+        timersRef.current.push(
+          setTimeout(() => {
+            setAct('highlights');
+            setClipIdx(idx);
+            setPlayNonce(n => n + 1);
+            if (recordingRef.current) {
+              setStatusNote(`Recording clip ${idx + 1}/${effectivePlan.clips.length} (${clip.badge})…`);
+              setRecordingProgress(Math.min(0.85, (idx + 0.5) / totalBeats));
+            }
+            setPlaybackSpeedRef.current(clip.speed);
+            // Warm any newly mounted clip sprites/images immediately without per-frame DOM scans
+            recorderRef.current?.refreshAssets();
+
+            timersRef.current.push(
+              setTimeout(() => {
+                anchorsMeasureRef.current();
+                playEventsRef.current(clip.snapshot.events, {
+                  weapons: clip.snapshot.weapons,
+                  combo: clip.snapshot.entry.set?.combo ?? 0,
+                  fighter: clip.snapshot.fighter,
+                  speed: clip.speed,
+                  resetFirst: true,
+                });
+              }, 75),
+            );
+          }, cursorMs),
+        );
+        cursorMs += clip.holdMs;
+      });
+
+      // Transition into Act 2: Hero Band + Score Strip + Animated BattleDamageStory
+      timersRef.current.push(
+        setTimeout(() => {
+          fxClock.slow = 1;
+          setAct('summary');
+          setPlayNonce(n => n + 1);
+          if (recordingRef.current) {
+            setStatusNote('Recording animated graphs & build stats…');
+            setRecordingProgress(0.88);
+          }
+          recorderRef.current?.refreshAssets();
+          if (effectivePlan.won && typeof band?.cue === 'function') {
+            band.cue('star', { amount: Math.max(1, effectivePlan.stars) });
+          }
+        }, cursorMs),
+      );
+
+      const summaryDurationMs = effectivePlan.damageStory
+        ? STORY_SWEEP_MS + 220 + SUMMARY_HOLD_AFTER_CRESCENDO_MS
+        : SUMMARY_FALLBACK_HOLD_MS;
+
+      timersRef.current.push(
+        setTimeout(() => {
+          void finalizeRecordingIfActive();
+        }, cursorMs + summaryDurationMs),
+      );
+    },
+    [effectivePlan, clearTimers, stopRecorder, capability.canRecordVideo, finalizeRecordingIfActive],
+  );
+
+  // Auto-start highlights choreography ONCE when entering Highlights mode
+  useEffect(() => {
+    if (!visible || mode !== 'highlights' || !effectivePlan || !controller.appActive) return;
+    const key = `${sessionKey}:${effectivePlan.replayId ?? ''}:${effectivePlan.clips.length}`;
+    if (autoStartedKeyRef.current === key) return;
+    autoStartedKeyRef.current = key;
+    beginReelPlayback(autoRecord && capability.canRecordVideo);
+  }, [visible, mode, effectivePlan, controller.appActive, sessionKey, autoRecord, capability.canRecordVideo, beginReelPlayback]);
+
+  // Diagnostic Web hook for Playwright E2E frame verification while Highlights stage is mounted
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof window === 'undefined' || !visible || mode !== 'highlights') return;
+    const win = window as unknown as {
+      __nshapesCaptureReelFrameDataUrl?: () => Promise<string | null>;
+    };
+    win.__nshapesCaptureReelFrameDataUrl = async () => {
+      const domEl = reelStageRef.current as unknown as HTMLElement | null;
+      if (!domEl) return null;
+      const blob = await captureElementPngBlob(domEl, 720, 1280);
+      if (!blob) return null;
+      return await new Promise<string | null>(resolve => {
+        const reader = new FileReader();
+        reader.onloadend = () => resolve(typeof reader.result === 'string' ? reader.result : null);
+        reader.onerror = () => resolve(null);
+        reader.readAsDataURL(blob);
+      });
+    };
+    return () => {
+      delete win.__nshapesCaptureReelFrameDataUrl;
+    };
+  }, [visible, mode]);
+
+  // ── 7. Tab Switching & Unified Share / PNG / Save Actions ─────────────────
+  const switchMode = useCallback(
+    (next: ReplayTheaterMode, startRecording = false) => {
+      if (recording) return;
+      sfx('click');
+      clearTimers();
+      stopRecorder(true);
+      resetControllerRef.current();
+      setMode(next);
+      if (next === 'highlights') {
+        autoStartedKeyRef.current = `${sessionKey}:${effectivePlan?.replayId ?? ''}:${effectivePlan?.clips.length ?? 0}`;
+        timersRef.current.push(
+          setTimeout(() => {
+            beginReelPlayback(startRecording && capability.canRecordVideo);
+          }, 40),
+        );
+      } else {
+        setPlaying(true);
+      }
+    },
+    [recording, clearTimers, stopRecorder, sessionKey, effectivePlan, beginReelPlayback, capability.canRecordVideo],
+  );
+
+  const handleShareLink = useCallback(async () => {
+    if (sharingLink) return;
+    const targetMode = replay?.mode ?? effectivePlan?.mode;
+    const targetStats = replay?.stats ?? effectivePlan?.stats;
+    const targetBuild = replay?.build ?? effectivePlan?.build;
+    if (!targetMode || !targetStats || !targetBuild) return;
+
+    sfx('click');
+    setSharingLink(true);
+    try {
+      const domEl = (mode === 'highlights' ? reelStageRef.current : stageContainerRef.current) as unknown as HTMLElement | null;
+      const out = await shareRunResult({
+        displayName: safeDisplayNameForViewer(replay?.displayName ?? effectivePlan?.displayName),
+        mode: targetMode,
+        replayId: replay?.replayId ?? effectivePlan?.replayId ?? null,
+        fallbackUrl: DEFAULT_SHARE_BASE_URL,
+        stats: targetStats,
+        build: targetBuild,
+        serverBaseUrl,
+        cardElement: Platform.OS === 'web' && capability.canCaptureDomPng ? domEl : null,
+      });
+      setStatusNote(out.message);
+      onShareStatusRef.current?.(out.message);
+    } catch {
+      setStatusNote('Could not share replay link right now.');
+    } finally {
+      setSharingLink(false);
+    }
+  }, [sharingLink, replay, effectivePlan, mode, serverBaseUrl, capability.canCaptureDomPng]);
+
+  const handleSaveCardPng = useCallback(async () => {
+    if (savingPng || Platform.OS !== 'web') return;
+    const domEl = (mode === 'highlights' ? reelStageRef.current : stageContainerRef.current) as unknown as HTMLElement | null;
+    if (!domEl) return;
+    sfx('click');
+    setSavingPng(true);
+    setStatusNote('Capturing snapshot PNG…');
+    try {
+      const blob = await captureElementPngBlob(
+        domEl,
+        mode === 'highlights' ? 720 : undefined,
+        mode === 'highlights' ? 1280 : undefined,
+      );
+      if (!blob) {
+        setStatusNote('Could not capture snapshot PNG on this browser.');
+        return;
+      }
+      const idPart = (replay?.replayId ?? effectivePlan?.replayId ?? 'run').replace(/[^a-zA-Z0-9_-]/g, '-');
+      const msg = await deliverPngBlob(blob, `nshapes-${idPart}.png`);
+      setStatusNote(msg);
+      onShareStatusRef.current?.(msg);
+    } catch {
+      setStatusNote('Could not capture snapshot PNG right now.');
+    } finally {
+      setSavingPng(false);
+    }
+  }, [savingPng, mode, replay?.replayId, effectivePlan?.replayId]);
+
+  // ── 8. Strongly-typed Preview RunState & Act 2 Score Tiles ────────────────
+  const previewRun = useMemo(() => {
+    if (!activeClip) return undefined;
+    return buildPreviewRunState(activeClip.snapshot, {
+      equippedEvolutions: effectivePlan?.equippedEvolutions,
+      unlockedWeaponEvolutions: effectivePlan?.unlockedEvolutionIds,
+    });
+  }, [activeClip, effectivePlan?.equippedEvolutions, effectivePlan?.unlockedEvolutionIds]);
+
+  const activeIgnition = useMemo(() => {
+    if (!activeClip?.snapshot.ignition) return null;
+    return {
+      ...activeClip.snapshot.ignition,
+      id: activeClip.snapshot.ignition.id * 1000 + playNonce,
+    };
+  }, [activeClip?.snapshot.ignition, playNonce]);
+
+  const scoreTiles = useMemo<ResultsScoreTile[]>(() => {
+    if (!effectivePlan) return [];
+    return [
+      {
+        key: 'dpm',
+        label: 'DMG / MIN',
+        value: effectivePlan.stats.dpm.toLocaleString('en-US'),
+        hot: true,
+        testID: 'reel-stat-dpm',
+      },
+      {
+        key: 'time',
+        label: 'CLEAR TIME',
+        value: formatClearTime(effectivePlan.stats.clearMs),
+        testID: 'reel-stat-time',
+      },
+      {
+        key: 'peak',
+        label: 'PEAK HIT',
+        value: effectivePlan.stats.biggestHit.toLocaleString('en-US'),
+        testID: 'reel-stat-peak',
+      },
+    ];
+  }, [effectivePlan]);
+
+  const fallbackWeapons = useMemo(() => {
+    if (!effectivePlan) return [];
+    return effectivePlan.build.weapons
+      .map(w => getArmoryWeapon(w.id, effectivePlan.weaponBuilds))
+      .filter((w): w is NonNullable<typeof w> => Boolean(w));
+  }, [effectivePlan]);
+
+  // 9:16 stage scaling to fit phone viewports cleanly
+  const availW = Math.max(240, winW - Math.max(20, insets.left + insets.right) - 24);
+  const availH = Math.max(320, winH - insets.top - insets.bottom - 210);
+  const previewScale = Math.min(1, availW / REEL_W, availH / REEL_H);
+
+  const { rendered, closing, backdropStyle, panelStyle, contentStyle } = useModalMotion(
+    visible && Boolean(replay || effectivePlan),
+    { travelY: 28 },
+  );
+
+  if (!rendered || (!replay && !effectivePlan)) return null;
+
+  const safeViewerName = safeDisplayNameForViewer(replay?.displayName ?? effectivePlan?.displayName);
+  const foeMaxHp = Math.max(1, runState?.foeMaxHp ?? 1);
+  const foeHp = Math.max(0, runState?.foeHp ?? 0);
+  const foeHpBefore = Math.max(foeHp, prevFrame?.state.foeHp ?? foeHp);
+  const progressPct =
+    timeline && currentFrame
+      ? Math.min(100, Math.round((currentFrame.atMs / timeline.totalMs) * 100))
+      : 0;
+
+  // Resolve frozen loadout for BattleReplayStage (social replays ALWAYS get explicit WardrobeLoadout, never undefined)
+  const effectiveLoadout: WardrobeLoadout | null | undefined = replay
+    ? socialFrozenWardrobe
+    : activeClip?.snapshot.loadout !== undefined
+      ? activeClip.snapshot.loadout
+      : effectivePlan?.loadout;
+
+  const totalSteps = (effectivePlan?.clips.length ?? 0) + 1;
+  const activeStep = act === 'highlights' ? clipIdx : (effectivePlan?.clips.length ?? 0);
+  const resolvedCloseTestID =
+    closeTestID ?? (mode === 'highlights' && !replay ? 'highlight-reel-close' : 'replay-theater-close');
+
+  const handleClose = () => {
+    sfx('click');
+    clearTimers();
+    stopRecorder(true);
+    onClose();
+  };
+
+  return (
+    <MotionModal visible={rendered} interactive={!closing} transparent onRequestClose={handleClose} testID={testID}>
+      <View
+        style={[
+          st.backdrop,
+          {
+            paddingTop: insets.top + 8,
+            paddingBottom: insets.bottom + 8,
+            paddingLeft: Math.max(8, insets.left),
+            paddingRight: Math.max(8, insets.right),
+          },
+        ]}
+        pointerEvents={closing ? 'none' : 'auto'}
+      >
+        <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, st.backdropScrim, backdropStyle]} />
+
+        <AnchorsProvider value={controller.anchors}>
+          <Animated.View style={[st.card, panelStyle]}>
+            {/* Unified Header Chrome */}
+            <View style={st.header}>
+              <Icon
+                name={mode === 'highlights' ? 'delapouite/sparkles' : 'delapouite/eye-target'}
+                size={18}
+                color={INK}
+              />
+              <View style={st.headerTextCol}>
+                <Text style={st.eyebrow}>
+                  {recording
+                    ? `RECORDING LIVE GAMEPLAY (${framesCaptured} FRAMES)`
+                    : mode === 'highlights'
+                      ? replay
+                        ? `HIGHLIGHT VIDEO · #${replay.replayId}`
+                        : 'HIGHLIGHT REEL'
+                      : `REPLAY THEATER · #${replay?.replayId ?? ''}`}
+                </Text>
+                {mode === 'highlights' && effectivePlan ? (
+                  /* No numberOfLines={1} here so multi-word titles wrap cleanly on compact phones */
+                  <Text style={st.title}>
+                    {effectivePlan.clips.length > 0
+                      ? `${effectivePlan.clips.length} Highlight ${effectivePlan.clips.length === 1 ? 'Match' : 'Matches'} + Stats`
+                      : 'Animated Battle Stats'}
+                  </Text>
+                ) : replay ? (
+                  <Text style={st.title} numberOfLines={2}>
+                    {safeViewerName} · {replay.stats.dpm.toLocaleString('en-US')} DPM · {formatClearTime(replay.stats.clearMs)}
+                  </Text>
+                ) : null}
+              </View>
+              <TouchableOpacity
+                testID={resolvedCloseTestID}
+                onPress={handleClose}
+                style={st.closeBtn}
+                hitSlop={HIT_SLOP}
+                accessibilityRole="button"
+                accessibilityLabel="Close replay theater"
+              >
+                <Icon name="lorc/cross-mark" size={16} color={INK} />
+              </TouchableOpacity>
+            </View>
+
+            {/* Seamless Mode Switcher Tabs (Full Fight <-> Highlight Video 9:16) */}
+            {canShowFullTab && canShowHighlightsTab && (
+              <View style={st.modeTabBar} testID="replay-theater-mode-tabs">
+                <TouchableOpacity
+                  testID="replay-theater-tab-full"
+                  disabled={recording}
+                  onPress={() => switchMode('full')}
+                  style={[st.modeTab, mode === 'full' && st.modeTabActive, recording && st.disabledOpacity]}
+                  hitSlop={HIT_SLOP}
+                  activeOpacity={0.85}
+                >
+                  <Icon
+                    name="delapouite/eye-target"
+                    size={14}
+                    color={mode === 'full' ? COLORS.canvasWhite : INK}
+                  />
+                  <Text style={[st.modeTabText, mode === 'full' && st.modeTabTextActive]}>
+                    Full Fight
+                  </Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  testID="replay-theater-tab-highlights"
+                  disabled={recording}
+                  onPress={() => switchMode('highlights')}
+                  style={[st.modeTab, mode === 'highlights' && st.modeTabActive, recording && st.disabledOpacity]}
+                  hitSlop={HIT_SLOP}
+                  activeOpacity={0.85}
+                >
+                  <Icon
+                    name="delapouite/sparkles"
+                    size={14}
+                    color={mode === 'highlights' ? COLORS.canvasWhite : INK}
+                  />
+                  <Text style={[st.modeTabText, mode === 'highlights' && st.modeTabTextActive]}>
+                    Highlight Video (9:16)
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            )}
+
+            {/* Modal Body */}
+            <Animated.View style={[st.bodyWrap, contentStyle]}>
+              {mode === 'full' && replay ? (
+                <>
+                  <ScrollView style={st.bodyScroll} bounces={false}>
+                    {!timeline || !runState ? (
+                      <View style={st.emptyStage}>
+                        <Icon name="lorc/scroll-unfurled" size={32} color={INK} />
+                        <Text style={st.emptyTitle}>No action tape attached to this run</Text>
+                        <Text style={st.emptySub}>
+                          You can still inspect {safeViewerName}&apos;s build, copy it, or challenge their seed!
+                        </Text>
+                      </View>
+                    ) : (
+                      <BattleReplayStage
+                        anchors={controller.anchors}
+                        fx={controller.fx}
+                        stageRef={stageContainerRef}
+                        fighter={runState.fighter as CharacterName}
+                        loadoutOverride={effectiveLoadout}
+                        fighterReaction={controller.fighterReaction}
+                        foeName={runState.foeName}
+                        foeIcon={runState.foeIcon}
+                        foeTier={runState.foe.tier}
+                        enemyReaction={controller.enemyReaction}
+                        biomeId={timeline.biomeId}
+                        foeHpBefore={foeHpBefore}
+                        foeHpAfter={foeHp}
+                        foeMaxHp={foeMaxHp}
+                        weapons={runState.weapons}
+                        weaponEvolutions={runState.weaponEvolutions}
+                        boardCards={runState.board}
+                        connections={runState.connections}
+                        slotBonus={runState.slotBonus}
+                        surgeActive={Boolean(runState.surge?.active)}
+                        ignition={runState.lastSetIgnition}
+                        previewRun={runState}
+                        clockText={formatClearTime(currentFrame!.atMs)}
+                        animateAvatars={playing}
+                        cardsPaused={!playing}
+                        reducedMotion={controller.reducedMotion}
+                        shakeStyle={controller.shakeStyle}
+                        onInspectWeapon={w => setInspectedWeapon(w)}
+                        testID="spectator-fx-stage"
+                      />
+                    )}
+                  </ScrollView>
+
+                  {/* Scrubbable Timeline Bar + Clickable Highlight Markers */}
+                  {timeline && (
+                    <View style={st.scrubberWrap}>
+                      <Pressable
+                        testID="replay-theater-scrubber"
+                        onPress={handleScrubPress}
+                        onLayout={e => {
+                          const w = e.nativeEvent.layout.width;
+                          if (w > 0) setScrubberW(w);
+                        }}
+                        style={st.scrubberHitArea}
+                        accessibilityRole="adjustable"
+                        accessibilityLabel="Replay timeline scrubber"
+                      >
+                        <View style={st.progressTrack}>
+                          <View style={[st.progressFill, { width: `${progressPct}%` }]} />
+                        </View>
+                        {resolvedMarkers.map((m, idx) => {
+                          const meta = markerStyleMeta(m.kind);
+                          return (
+                            <View
+                              key={`pin-${m.moveIndex}-${idx}`}
+                              pointerEvents="none"
+                              style={[
+                                st.markerPin,
+                                { left: `${m.pct}%`, backgroundColor: meta.bg },
+                              ]}
+                            />
+                          );
+                        })}
+                      </Pressable>
+
+                      {resolvedMarkers.length > 0 && (
+                        <ScrollView
+                          horizontal
+                          showsHorizontalScrollIndicator={false}
+                          contentContainerStyle={st.markerChipsRow}
+                        >
+                          {resolvedMarkers.map((m, idx) => {
+                            const meta = markerStyleMeta(m.kind);
+                            const isActive = clampedFrameIdx === m.frameIndex;
+                            return (
+                              <TouchableOpacity
+                                key={`marker-${m.moveIndex}-${idx}`}
+                                testID={`replay-theater-marker-${idx}`}
+                                onPress={() => {
+                                  sfx('confirm');
+                                  jumpToFrame(m.frameIndex, true);
+                                }}
+                                style={[
+                                  st.markerChip,
+                                  { backgroundColor: meta.bg },
+                                  isActive && st.markerChipActive,
+                                ]}
+                                hitSlop={HIT_SLOP}
+                                activeOpacity={0.85}
+                              >
+                                <Icon name={meta.icon} size={12} color={meta.color} noShadow />
+                                <Text style={[st.markerChipText, { color: meta.color }]}>
+                                  {meta.shortLabel} {Math.round(m.damage)}
+                                </Text>
+                              </TouchableOpacity>
+                            );
+                          })}
+                        </ScrollView>
+                      )}
+                    </View>
+                  )}
+
+                  {/* Full Fight Playback Controls */}
+                  {timeline && (
+                    <View style={st.controls}>
+                      <View style={st.controlGroup}>
+                        <TouchableOpacity
+                          testID="spectator-play-pause"
+                          onPress={() => {
+                            sfx('click');
+                            if (!playing && clampedFrameIdx >= timeline.frames.length - 1) {
+                              handleRestartFull();
+                            } else {
+                              setPlaying(p => !p);
+                            }
+                          }}
+                          style={st.pillBtn}
+                          hitSlop={HIT_SLOP}
+                          activeOpacity={0.85}
+                        >
+                          <Text style={st.pillBtnText}>{playing ? 'Pause' : 'Play'}</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          testID="spectator-restart"
+                          onPress={handleRestartFull}
+                          style={st.pillBtn}
+                          hitSlop={HIT_SLOP}
+                          activeOpacity={0.85}
+                          accessibilityLabel="Restart replay"
+                        >
+                          <Icon name="lorc/cycle" size={14} color={INK} />
+                        </TouchableOpacity>
+                        {([0.5, 1, 2] as const).map(s => (
+                          <TouchableOpacity
+                            key={s}
+                            testID={`spectator-speed-${s}`}
+                            onPress={() => {
+                              sfx('click');
+                              setSpeed(s);
+                            }}
+                            style={[st.pillBtn, speed === s && st.pillBtnActive]}
+                            hitSlop={HIT_SLOP}
+                            activeOpacity={0.85}
+                          >
+                            <Text style={[st.pillBtnText, speed === s && st.pillBtnTextActive]}>
+                              {s}×
+                            </Text>
+                          </TouchableOpacity>
+                        ))}
+                      </View>
+
+                      <TouchableOpacity
+                        testID="spectator-jump-peak"
+                        onPress={handleJumpToPeak}
+                        style={[st.pillBtn, st.peakBtn]}
+                        hitSlop={HIT_SLOP}
+                        activeOpacity={0.85}
+                      >
+                        <Icon name="lorc/bright-explosion" size={13} color={INK} />
+                        <Text style={st.pillBtnText}>Best Hit</Text>
+                      </TouchableOpacity>
+                    </View>
+                  )}
+                </>
+              ) : effectivePlan ? (
+                /* Tab 2: Highlight Video (9:16 Vertical Stage) */
+                <View style={st.highlightsOuter}>
+                  <View
+                    style={[
+                      st.stageViewport,
+                      {
+                        width: Math.round(REEL_W * previewScale),
+                        height: Math.round(REEL_H * previewScale),
+                      },
+                    ]}
+                  >
+                    <View
+                      style={[
+                        st.scaleWrap,
+                        previewScale < 0.999 && { transform: [{ scale: previewScale }] },
+                      ]}
+                    >
+                      {/* EXACT 360×640 DOM SUBTREE RECORDED TO 720×1280 9:16 HD VIDEO */}
+                      <View
+                        ref={reelStageRef}
+                        collapsable={false}
+                        testID="highlight-reel-stage"
+                        style={st.reelCanvas}
+                      >
+                        <Animated.View style={[st.reelBody, actFadeStyle]}>
+                          {act === 'highlights' && activeClip ? (
+                            <View style={st.act1Wrap} testID="highlight-reel-act-highlights">
+                              <View style={st.act1Masthead}>
+                                <View style={st.act1TopRow}>
+                                  <Text style={st.act1Eyebrow} numberOfLines={1}>
+                                    {effectivePlan.bannerText}
+                                  </Text>
+                                  <View style={st.clipCountPill}>
+                                    <Text style={st.clipCountText} numberOfLines={1}>
+                                      CLIP {activeClip.clipNumber}/{activeClip.totalClips}
+                                    </Text>
+                                  </View>
+                                </View>
+                                <Text style={st.act1Subtitle} numberOfLines={1}>
+                                  {effectivePlan.subtitle}
+                                </Text>
+                                <View style={st.stepTrack}>
+                                  {Array.from({ length: totalSteps }).map((_, i) => (
+                                    <View
+                                      key={i}
+                                      style={[
+                                        st.stepSeg,
+                                        i < activeStep && st.stepSegDone,
+                                        i === activeStep && st.stepSegActive,
+                                      ]}
+                                    />
+                                  ))}
+                                </View>
+                              </View>
+
+                              <BattleReplayStage
+                                anchors={controller.anchors}
+                                fx={controller.fx}
+                                fighter={activeClip.snapshot.fighter}
+                                loadoutOverride={effectiveLoadout}
+                                fighterReaction={controller.fighterReaction}
+                                foeName={activeClip.snapshot.foeName}
+                                foeIcon={activeClip.snapshot.foeIcon}
+                                foeTier={activeClip.snapshot.foeTier ?? effectivePlan.foeTier}
+                                enemyReaction={controller.enemyReaction}
+                                biomeId={activeClip.snapshot.biomeId ?? effectivePlan.biomeId}
+                                foeHpBefore={activeClip.snapshot.foeHpBefore}
+                                foeHpAfter={activeClip.snapshot.foeHpAfter}
+                                foeMaxHp={activeClip.snapshot.foeMaxHp}
+                                weapons={activeClip.snapshot.weapons}
+                                weaponEvolutions={activeClip.snapshot.weaponEvolutions}
+                                boardCards={activeClip.snapshot.boardBefore}
+                                connections={activeClip.snapshot.connections}
+                                slotBonus={activeClip.snapshot.slotBonus}
+                                surgeActive={Boolean(activeClip.snapshot.surge?.active)}
+                                ignition={activeIgnition}
+                                previewRun={previewRun}
+                                highlightBadge={{
+                                  badge: activeClip.badge,
+                                  damage: activeClip.damage,
+                                  clipLabel: activeClip.role === 'clincher' ? 'FINISHER' : undefined,
+                                  isClincher: activeClip.role === 'clincher',
+                                }}
+                                animateAvatars
+                                cardsPaused={false}
+                                reducedMotion={controller.reducedMotion}
+                                shakeStyle={controller.shakeStyle}
+                                compact
+                                playNonce={playNonce}
+                                onInspectWeapon={w => setInspectedWeapon(w)}
+                                style={st.act1Stage}
+                                testID="highlight-reel-battle-stage"
+                              />
+                            </View>
+                          ) : (
+                            <View style={st.act2Wrap} testID="highlight-reel-act-summary">
+                              <BattleResultsHeroBand
+                                won={effectivePlan.won}
+                                sunburstStars={effectivePlan.mode === 'adventure' ? effectivePlan.stars : effectivePlan.won ? 3 : 0}
+                                reduced={controller.reducedMotion}
+                                bannerText={effectivePlan.bannerText}
+                                title={effectivePlan.title}
+                                titleCompact
+                                reelCompact
+                                subtitle={effectivePlan.subtitle}
+                                matchup={{
+                                  fighter: effectivePlan.fighter,
+                                  health: 3,
+                                  maxHealth: 3,
+                                  won: effectivePlan.won,
+                                  cheer: effectivePlan.won,
+                                  stars: effectivePlan.stars,
+                                  foe: {
+                                    name: effectivePlan.foeName,
+                                    icon: effectivePlan.foeIcon,
+                                    tier: effectivePlan.foeTier,
+                                  },
+                                  foeKnockedOut: effectivePlan.won,
+                                  koTagText: 'K.O.!',
+                                }}
+                              >
+                                {effectivePlan.mode === 'adventure' && (
+                                  <StarRow stars={effectivePlan.stars} max={3} size={18} />
+                                )}
+                                <BattleResultsScoreStrip
+                                  tiles={scoreTiles}
+                                  delayStartMs={80}
+                                  reduced={controller.reducedMotion}
+                                  testID="reel-score-strip"
+                                />
+                              </BattleResultsHeroBand>
+
+                              <View style={st.act2GraphWrap}>
+                                {effectivePlan.damageStory ? (
+                                  <BattleDamageStory
+                                    key={`reel-story-${playNonce}`}
+                                    story={effectivePlan.damageStory}
+                                    title={
+                                      effectivePlan.damageStory.xAxisMode === 'floors'
+                                        ? 'CLIMB BREAKDOWN'
+                                        : 'DAMAGE & BUILD'
+                                    }
+                                    weaponBuilds={effectivePlan.weaponBuilds}
+                                    equippedEvolutions={effectivePlan.equippedEvolutions}
+                                    unlockedEvolutionIds={effectivePlan.unlockedEvolutionIds}
+                                    allEvolutionsUnlocked={effectivePlan.allEvolutionsUnlocked}
+                                    startDelayMs={140}
+                                    active
+                                    reduced={controller.reducedMotion}
+                                    defaultExpanded
+                                    reelMode
+                                    testID="highlight-reel-damage-story"
+                                  />
+                                ) : fallbackWeapons.length > 0 ? (
+                                  <View style={st.fallbackBuildBox}>
+                                    <Text style={st.fallbackBuildTitle}>BUILD LOADOUT</Text>
+                                    <GearBelt
+                                      weapons={fallbackWeapons}
+                                      evolutions={[]}
+                                      width={320}
+                                      onInspect={w => setInspectedWeapon(w)}
+                                    />
+                                  </View>
+                                ) : null}
+                              </View>
+                            </View>
+                          )}
+                        </Animated.View>
+
+                        {/* Crisp NShapes Watermark Footer inside the 9:16 frame */}
+                        <View style={st.reelFooter}>
+                          <Text style={st.reelBrand} numberOfLines={1}>
+                            NSHAPES
+                          </Text>
+                          <Text style={st.reelFooterCode} numberOfLines={1}>
+                            {effectivePlan.replayId
+                              ? `REPLAY #${effectivePlan.replayId}`
+                              : 'CAN YOU BEAT THIS RUN?'}
+                          </Text>
+                        </View>
+                      </View>
+                    </View>
+                  </View>
+
+                  {/* Live Recording Progress Bar */}
+                  {recording && (
+                    <View style={st.recordProgressWrap} testID="replay-theater-recording-progress">
+                      <View style={st.recordProgressTrack}>
+                        <View
+                          style={[
+                            st.recordProgressFill,
+                            { width: `${Math.max(6, Math.round(recordingProgress * 100))}%` },
+                          ]}
+                        />
+                      </View>
+                    </View>
+                  )}
+
+                  {/* Highlight Act Switcher & Replay / Video Export Controls */}
+                  <View style={st.reelControlsRow}>
+                    {effectivePlan.clips.length > 0 && (
+                      <TouchableOpacity
+                        testID="highlight-reel-tab-highlights"
+                        disabled={recording}
+                        onPress={() => {
+                          if (recording) return;
+                          sfx('click');
+                          clearTimers();
+                          setAct('highlights');
+                          setClipIdx(0);
+                          setPlayNonce(n => n + 1);
+                        }}
+                        style={[
+                          st.ctrlPill,
+                          act === 'highlights' && st.ctrlPillActive,
+                          recording && st.disabledOpacity,
+                        ]}
+                        hitSlop={HIT_SLOP}
+                        activeOpacity={0.85}
+                      >
+                        <Icon
+                          name="lorc/bright-explosion"
+                          size={13}
+                          color={act === 'highlights' ? COLORS.canvasWhite : INK}
+                        />
+                        <Text style={[st.ctrlText, act === 'highlights' && st.ctrlTextActive]}>
+                          Highlights ({effectivePlan.clips.length})
+                        </Text>
+                      </TouchableOpacity>
+                    )}
+
+                    <TouchableOpacity
+                      testID="highlight-reel-tab-summary"
+                      disabled={recording}
+                      onPress={() => {
+                        if (recording) return;
+                        sfx('click');
+                        clearTimers();
+                        fxClock.slow = 1;
+                        setAct('summary');
+                        setPlayNonce(n => n + 1);
+                      }}
+                      style={[
+                        st.ctrlPill,
+                        act === 'summary' && st.ctrlPillActive,
+                        recording && st.disabledOpacity,
+                      ]}
+                      hitSlop={HIT_SLOP}
+                      activeOpacity={0.85}
+                    >
+                      <Icon
+                        name="delapouite/chart"
+                        size={13}
+                        color={act === 'summary' ? COLORS.canvasWhite : INK}
+                      />
+                      <Text style={[st.ctrlText, act === 'summary' && st.ctrlTextActive]}>
+                        Graphs &amp; Build
+                      </Text>
+                    </TouchableOpacity>
+
+                    <TouchableOpacity
+                      testID="highlight-reel-replay"
+                      onPress={() => {
+                        sfx('click');
+                        beginReelPlayback(false);
+                      }}
+                      disabled={recording}
+                      style={[st.ctrlPill, recording && st.disabledOpacity]}
+                      hitSlop={HIT_SLOP}
+                      activeOpacity={0.85}
+                    >
+                      <Icon name="lorc/cycle" size={13} color={INK} />
+                      <Text style={st.ctrlText}>
+                        {capability.canRecordVideo ? 'Replay' : 'Play Highlights'}
+                      </Text>
+                    </TouchableOpacity>
+
+                    {capability.canRecordVideo && (
+                      <TouchableOpacity
+                        testID="highlight-reel-save-video"
+                        onPress={() => {
+                          sfx('confirm');
+                          beginReelPlayback(true);
+                        }}
+                        disabled={recording}
+                        style={[st.ctrlPill, st.ctrlPillGold, recording && st.disabledOpacity]}
+                        hitSlop={HIT_SLOP}
+                        activeOpacity={0.85}
+                      >
+                        <Icon name="delapouite/sparkles" size={13} color={INK} />
+                        <Text style={st.ctrlText}>{recording ? 'Recording…' : 'Save Video'}</Text>
+                      </TouchableOpacity>
+                    )}
+
+                    {!capability.canRecordVideo && capability.canCaptureDomPng && (
+                      <TouchableOpacity
+                        testID="replay-theater-save-png"
+                        onPress={() => void handleSaveCardPng()}
+                        disabled={savingPng}
+                        style={[st.ctrlPill, st.ctrlPillGold, savingPng && st.disabledOpacity]}
+                        hitSlop={HIT_SLOP}
+                        activeOpacity={0.85}
+                      >
+                        <Icon name="delapouite/post-stamp" size={13} color={INK} />
+                        <Text style={st.ctrlText}>{savingPng ? 'Saving…' : 'Save Card PNG'}</Text>
+                      </TouchableOpacity>
+                    )}
+                  </View>
+
+                  {/* Honest Capability Fallback Note when browser cannot record video directly */}
+                  {!capability.canRecordVideo && (
+                    <Text style={st.capabilityNote} testID="replay-theater-capability-note">
+                      Direct video save isn&apos;t available in this browser — share the interactive replay link
+                      {capability.canCaptureDomPng ? ' or save a Card PNG instead.' : ' instead.'}
+                    </Text>
+                  )}
+                </View>
+              ) : null}
+
+              {/* Status Banner (Recording, PNG Capture, Share Link Feedback) */}
+              {statusNote ? (
+                <Text style={st.statusNote} testID="highlight-reel-status">
+                  {statusNote}
+                </Text>
+              ) : null}
+
+              {/* Unified Action Bar (Consistent across Leaderboard, Post-Fight & Shared Replay) */}
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={st.footerActions}
+              >
+                {mode === 'full' && replay && (onSaveVideo || canShowHighlightsTab) && (
+                  <TouchableOpacity
+                    testID="spectator-save-video"
+                    onPress={() => {
+                      if (onSaveVideo) {
+                        onSaveVideo({
+                          replay,
+                          stageRef: stageContainerRef,
+                          jumpToPeak: handleJumpToPeak,
+                        });
+                        return;
+                      }
+                      switchMode('highlights', capability.canRecordVideo);
+                    }}
+                    disabled={savingVideo || recording}
+                    style={[st.footerBtn, (savingVideo || recording) && st.disabledOpacity]}
+                    hitSlop={HIT_SLOP}
+                    activeOpacity={0.85}
+                  >
+                    <Icon name="delapouite/sparkles" size={14} color={INK} />
+                    <Text style={st.footerBtnText}>
+                      {savingVideo
+                        ? `Saving ${Math.round(videoProgress * 100)}%…`
+                        : capability.canRecordVideo
+                          ? 'Save Highlight Video'
+                          : 'Highlight Reel'}
+                    </Text>
+                  </TouchableOpacity>
+                )}
+
+                <TouchableOpacity
+                  testID="replay-theater-share-link"
+                  onPress={() => void handleShareLink()}
+                  disabled={sharingLink}
+                  style={[st.footerBtn, sharingLink && st.disabledOpacity]}
+                  hitSlop={HIT_SLOP}
+                  activeOpacity={0.85}
+                >
+                  <Icon name="lorc/return-arrow" size={14} color={INK} />
+                  <Text style={st.footerBtnText}>
+                    {sharingLink ? 'Sharing…' : 'Share Link'}
+                  </Text>
+                </TouchableOpacity>
+
+                {onCopyBuild && replay && replay.mode === 'adventure' && (
+                  <TouchableOpacity
+                    testID="spectator-copy-build"
+                    onPress={() => onCopyBuild(replay)}
+                    style={st.footerBtn}
+                    hitSlop={HIT_SLOP}
+                    activeOpacity={0.85}
+                  >
+                    <Icon name="lorc/belt-buckles" size={14} color={INK} />
+                    <Text style={st.footerBtnText}>Copy Build</Text>
+                  </TouchableOpacity>
+                )}
+
+                {onChallenge && replay && (
+                  <TouchableOpacity
+                    testID="spectator-challenge"
+                    onPress={() => onChallenge(replay)}
+                    style={[st.footerBtn, st.footerBtnGold]}
+                    hitSlop={HIT_SLOP}
+                    activeOpacity={0.85}
+                  >
+                    <Icon name="lorc/crossed-swords" size={14} color={INK} />
+                    <Text style={st.footerBtnText}>Challenge {safeViewerName}</Text>
+                  </TouchableOpacity>
+                )}
+              </ScrollView>
+            </Animated.View>
+          </Animated.View>
+        </AnchorsProvider>
+      </View>
+
+      {/* Reuse single WeaponExplainer for inspecting any weapon in the build */}
+      {inspectedWeapon && (
+        <MotionModal visible interactive transparent onRequestClose={() => setInspectedWeapon(null)}>
+          <View
+            style={[
+              st.explainerOverlay,
+              {
+                paddingTop: Math.max(16, insets.top + 8),
+                paddingBottom: Math.max(16, insets.bottom + 8),
+                paddingLeft: Math.max(16, insets.left),
+                paddingRight: Math.max(16, insets.right),
+              },
+            ]}
+          >
+            <View style={st.explainerCard}>
+              <ScrollView style={st.bodyScroll} bounces={false}>
+                <WeaponExplainer
+                  weapon={getArmoryWeapon(inspectedWeapon.id) ?? inspectedWeapon}
+                  build={runState?.weaponBuilds?.[inspectedWeapon.id] ?? effectivePlan?.weaponBuilds?.[inspectedWeapon.id]}
+                  evolutionMode="preview"
+                  equippedEvolutionId={
+                    runState?.equippedEvolutions?.[inspectedWeapon.id] ??
+                    effectivePlan?.equippedEvolutions?.[inspectedWeapon.id] ??
+                    null
+                  }
+                  unlockedEvolutionIds={
+                    runState?.unlockedWeaponEvolutions ?? effectivePlan?.unlockedEvolutionIds
+                  }
+                  evolutionUnlockContext={
+                    (replay?.mode ?? effectivePlan?.mode) === 'summit' ? 'summit' : 'adventure'
+                  }
+                  defaultOpen
+                />
+              </ScrollView>
+              <TouchableOpacity
+                testID="replay-theater-explainer-close"
+                style={st.explainerClose}
+                onPress={() => setInspectedWeapon(null)}
+                hitSlop={HIT_SLOP}
+                activeOpacity={0.85}
+              >
+                <Text style={st.explainerCloseText}>Close</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </MotionModal>
+      )}
+    </MotionModal>
+  );
+};
+
+const st = StyleSheet.create({
+  backdrop: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  backdropScrim: {
+    backgroundColor: 'rgba(18,18,18,0.82)',
+  },
+  card: {
+    width: '100%',
+    maxWidth: 460,
+    maxHeight: '94%',
+    flexShrink: 1,
+    backgroundColor: COLORS.canvasWhite,
+    borderRadius: 18,
+    borderWidth: 3,
+    borderColor: INK,
+    overflow: 'hidden',
+  },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    backgroundColor: COLORS.actionYellow,
+    borderBottomWidth: 2,
+    borderColor: INK,
+  },
+  headerTextCol: {
+    flex: 1,
+    minWidth: 0,
+  },
+  eyebrow: {
+    fontSize: 11,
+    fontWeight: '900',
+    letterSpacing: 0.8,
+    color: INK,
+    opacity: 0.78,
+  },
+  title: {
+    fontSize: 14,
+    lineHeight: 18,
+    fontWeight: '900',
+    color: INK,
+    flexShrink: 1,
+  },
+  closeBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    borderWidth: 2,
+    borderColor: INK,
+    backgroundColor: COLORS.canvasWhite,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  modeTabBar: {
+    flexDirection: 'row',
+    gap: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    backgroundColor: COLORS.paperBeige,
+    borderBottomWidth: 1.5,
+    borderColor: INK,
+  },
+  modeTab: {
+    flex: 1,
+    minHeight: 36,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 10,
+    borderWidth: 1.5,
+    borderColor: INK,
+    backgroundColor: COLORS.canvasWhite,
+  },
+  modeTabActive: {
+    backgroundColor: INK,
+  },
+  modeTabText: {
+    fontSize: 12,
+    fontWeight: '900',
+    color: INK,
+  },
+  modeTabTextActive: {
+    color: COLORS.canvasWhite,
+  },
+  bodyWrap: {
+    flexShrink: 1,
+    minHeight: 0,
+  },
+  bodyScroll: {
+    flexShrink: 1,
+    minHeight: 0,
+  },
+  emptyStage: {
+    padding: 28,
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: COLORS.paperBeige,
+  },
+  emptyTitle: {
+    fontSize: 15,
+    fontWeight: '900',
+    color: INK,
+  },
+  emptySub: {
+    fontSize: 12.5,
+    color: '#57534E',
+    textAlign: 'center',
+  },
+  scrubberWrap: {
+    backgroundColor: COLORS.paperBeige,
+    borderTopWidth: 1.5,
+    borderColor: INK,
+    paddingHorizontal: 10,
+    paddingTop: 6,
+    paddingBottom: 4,
+    gap: 4,
+  },
+  scrubberHitArea: {
+    position: 'relative',
+    justifyContent: 'center',
+    height: 22,
+  },
+  progressTrack: {
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: '#DDD5C8',
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: INK,
+  },
+  progressFill: {
+    height: '100%',
+    backgroundColor: COLORS.logicTeal,
+  },
+  markerPin: {
+    position: 'absolute',
+    top: 4,
+    marginLeft: -5,
+    width: 10,
+    height: 14,
+    borderRadius: 3,
+    borderWidth: 1.5,
+    borderColor: INK,
+  },
+  markerChipsRow: {
+    flexDirection: 'row',
+    gap: 6,
+    paddingVertical: 2,
+  },
+  markerChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    minHeight: 28,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 999,
+    borderWidth: 1.5,
+    borderColor: INK,
+  },
+  markerChipActive: {
+    borderWidth: 2.5,
+  },
+  markerChipText: {
+    fontSize: 11,
+    fontWeight: '900',
+    fontVariant: ['tabular-nums'],
+  },
+  controls: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    backgroundColor: COLORS.paperBeige,
+    borderTopWidth: 1,
+    borderColor: '#D6CEC2',
+    gap: 6,
+  },
+  controlGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  pillBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+    minHeight: 34,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+    borderWidth: 1.5,
+    borderColor: INK,
+    backgroundColor: COLORS.canvasWhite,
+  },
+  pillBtnActive: {
+    backgroundColor: COLORS.logicTeal,
+  },
+  pillBtnText: {
+    fontSize: 11.5,
+    fontWeight: '900',
+    color: INK,
+  },
+  pillBtnTextActive: {
+    color: COLORS.canvasWhite,
+  },
+  peakBtn: {
+    backgroundColor: COLORS.actionYellow,
+  },
+  highlightsOuter: {
+    alignItems: 'center',
+    backgroundColor: COLORS.canvasWhite,
+  },
+  stageViewport: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginVertical: 8,
+    borderRadius: 14,
+    overflow: 'hidden',
+    borderWidth: 2,
+    borderColor: INK,
+    backgroundColor: '#1C1917',
+  },
+  scaleWrap: {
+    width: REEL_W,
+    height: REEL_H,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  reelCanvas: {
+    width: REEL_W,
+    height: REEL_H,
+    backgroundColor: COLORS.paperBeige,
+    overflow: 'hidden',
+    justifyContent: 'space-between',
+  },
+  reelBody: {
+    flex: 1,
+    minHeight: 0,
+  },
+  act1Wrap: {
+    flex: 1,
+    minHeight: 0,
+    backgroundColor: COLORS.paperBeige,
+  },
+  act1Masthead: {
+    backgroundColor: '#1C1917',
+    paddingHorizontal: 12,
+    paddingTop: 10,
+    paddingBottom: 8,
+    borderBottomWidth: 3,
+    borderColor: '#F5B800',
+    gap: 4,
+  },
+  act1TopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 6,
+  },
+  act1Eyebrow: {
+    fontSize: 11,
+    fontWeight: '900',
+    letterSpacing: 0.9,
+    color: COLORS.actionYellow,
+    flex: 1,
+    minWidth: 0,
+  },
+  clipCountPill: {
+    backgroundColor: '#F5B800',
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 999,
+  },
+  clipCountText: {
+    fontSize: 11,
+    fontWeight: '900',
+    color: INK,
+  },
+  act1Subtitle: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: '#F5EFE6',
+  },
+  stepTrack: {
+    flexDirection: 'row',
+    gap: 4,
+    marginTop: 2,
+  },
+  stepSeg: {
+    flex: 1,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: 'rgba(255,255,255,0.22)',
+  },
+  stepSegDone: {
+    backgroundColor: COLORS.logicTeal,
+  },
+  stepSegActive: {
+    backgroundColor: COLORS.actionYellow,
+  },
+  act1Stage: {
+    flex: 1,
+    justifyContent: 'space-between',
+  },
+  act2Wrap: {
+    flex: 1,
+    minHeight: 0,
+    backgroundColor: COLORS.paperBeige,
+  },
+  act2GraphWrap: {
+    flex: 1,
+    minHeight: 0,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+  },
+  fallbackBuildBox: {
+    backgroundColor: COLORS.canvasWhite,
+    borderRadius: 12,
+    borderWidth: 2,
+    borderColor: INK,
+    padding: 10,
+    gap: 8,
+    alignItems: 'center',
+  },
+  fallbackBuildTitle: {
+    fontSize: 11,
+    fontWeight: '900',
+    letterSpacing: 1,
+    color: INK,
+  },
+  reelFooter: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    backgroundColor: '#1C1917',
+    borderTopWidth: 2,
+    borderColor: '#F5B800',
+  },
+  reelBrand: {
+    fontSize: 11,
+    fontWeight: '900',
+    letterSpacing: 1.4,
+    color: COLORS.actionYellow,
+    flexShrink: 1,
+  },
+  reelFooterCode: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#E7E0D5',
+    flexShrink: 1,
+  },
+  recordProgressWrap: {
+    alignSelf: 'stretch',
+    paddingHorizontal: 12,
+    paddingBottom: 6,
+  },
+  recordProgressTrack: {
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: '#E5DDD0',
+    borderWidth: 1,
+    borderColor: INK,
+    overflow: 'hidden',
+  },
+  recordProgressFill: {
+    height: '100%',
+    backgroundColor: COLORS.impactRed,
+  },
+  reelControlsRow: {
+    alignSelf: 'stretch',
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    gap: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    backgroundColor: COLORS.paperBeige,
+    borderTopWidth: 1.5,
+    borderColor: INK,
+  },
+  ctrlPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    minHeight: 34,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 9,
+    borderWidth: 1.5,
+    borderColor: INK,
+    backgroundColor: COLORS.canvasWhite,
+  },
+  ctrlPillActive: {
+    backgroundColor: COLORS.logicTeal,
+  },
+  ctrlPillGold: {
+    backgroundColor: COLORS.actionYellow,
+  },
+  ctrlText: {
+    fontSize: 11.5,
+    fontWeight: '900',
+    color: INK,
+  },
+  ctrlTextActive: {
+    color: COLORS.canvasWhite,
+  },
+  capabilityNote: {
+    alignSelf: 'stretch',
+    paddingHorizontal: 12,
+    paddingBottom: 6,
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#57534E',
+    textAlign: 'center',
+    backgroundColor: COLORS.paperBeige,
+  },
+  statusNote: {
+    alignSelf: 'stretch',
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    fontSize: 11.5,
+    fontWeight: '800',
+    color: COLORS.logicTeal,
+    textAlign: 'center',
+    backgroundColor: COLORS.canvasWhite,
+    borderTopWidth: 1,
+    borderColor: '#E5DDD0',
+  },
+  footerActions: {
+    flexDirection: 'row',
+    gap: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    backgroundColor: COLORS.canvasWhite,
+    borderTopWidth: 1.5,
+    borderColor: INK,
+  },
+  footerBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+    minHeight: 36,
+    paddingHorizontal: 11,
+    paddingVertical: 7,
+    borderRadius: 9,
+    borderWidth: 2,
+    borderBottomWidth: 3,
+    borderColor: INK,
+    backgroundColor: COLORS.canvasWhite,
+  },
+  footerBtnGold: {
+    backgroundColor: COLORS.actionYellow,
+  },
+  footerBtnText: {
+    fontSize: 12,
+    fontWeight: '900',
+    color: INK,
+  },
+  disabledOpacity: {
+    opacity: 0.55,
+  },
+  explainerOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(18,18,18,0.72)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 16,
+  },
+  explainerCard: {
+    width: '100%',
+    maxWidth: 420,
+    maxHeight: '86%',
+    backgroundColor: COLORS.paperBeige,
+    borderRadius: 16,
+    borderWidth: 3,
+    borderColor: INK,
+    padding: 12,
+    gap: 10,
+  },
+  explainerClose: {
+    alignSelf: 'center',
+    minHeight: 38,
+    paddingHorizontal: 22,
+    paddingVertical: 8,
+    borderRadius: 10,
+    borderWidth: 2,
+    borderColor: INK,
+    backgroundColor: COLORS.actionYellow,
+    justifyContent: 'center',
+  },
+  explainerCloseText: {
+    fontSize: 13,
+    fontWeight: '900',
+    color: INK,
+  },
+});
+
+export default ReplayTheaterModal;

@@ -31,12 +31,9 @@ import Icon from '@/components/Icon';
 import { INK } from '@/adventure/components/ui';
 import { fetchSocialReplay, pairSocialFriend } from '@/social/client';
 import { applyCopiedBuild } from '@/social/copyBuild';
-import { buildHighlightReelFromSocialReplay, type HighlightReelPlan } from '@/social/highlightReel';
-import { isOnDeviceVideoCaptureSupported } from '@/social/videoCapture';
-import HighlightReelModal from '@/social/components/HighlightReelModal';
 import LeaderboardModal from '@/social/components/LeaderboardModal';
-import SpectatorReplayModal from '@/social/components/SpectatorReplayModal';
 import SharedReplayLandingModal from '@/social/components/SharedReplayLandingModal';
+import { SocialReplayHost, useSocialReplayHost } from '@/social/components/SocialReplayHost';
 import {
   adventureLeaderboardScope,
   type PaceTracePoint,
@@ -130,9 +127,6 @@ const Game: React.FC<GameProps> = ({
     metric?: SocialMetric;
     lockScope?: boolean;
   }>({ visible: false });
-  const [spectatorReplay, setSpectatorReplay] = useState<SocialReplayResponse | null>(null);
-  const [highlightReelPlan, setHighlightReelPlan] = useState<HighlightReelPlan | null>(null);
-  const [highlightReelAutoRecord, setHighlightReelAutoRecord] = useState(false);
   const [sharedReplayLanding, setSharedReplayLanding] = useState<SocialReplayResponse | null>(null);
   const [adventureSaveSnapshot, setAdventureSaveSnapshot] = useState<AdventureSave | null>(() => {
     try {
@@ -200,6 +194,11 @@ const Game: React.FC<GameProps> = ({
   const showToast = useCallback((msg: string) => {
     setSocialToast(msg);
   }, []);
+
+  const replayHost = useSocialReplayHost({
+    serverBaseUrl: initialCoopServer,
+    onError: showToast,
+  });
 
   // Auto-dismiss social toast after 4.5s
   useEffect(() => {
@@ -352,15 +351,12 @@ const Game: React.FC<GameProps> = ({
 
   const handleWatchReplayId = useCallback(
     async (replayId: string) => {
-      const res = await fetchSocialReplay(replayId, { serverBaseUrl: initialCoopServer });
-      if (res.ok) {
+      const opened = await replayHost.openReplayById(replayId, { mode: 'full' });
+      if (opened) {
         setLeaderboardState(s => ({ ...s, visible: false }));
-        setSpectatorReplay(res.data);
-      } else {
-        showToast(res.error);
       }
     },
-    [initialCoopServer, showToast],
+    [replayHost],
   );
 
   const handleLaunchChallenge = useCallback(
@@ -376,7 +372,7 @@ const Game: React.FC<GameProps> = ({
     }) => {
       setLeaderboardState(s => ({ ...s, visible: false }));
       setSharedReplayLanding(null);
-      setSpectatorReplay(null);
+      replayHost.close();
       const challengeRival: ActiveChallengeRival = {
         replayId: target.replayId,
         displayName: target.displayName,
@@ -405,7 +401,7 @@ const Game: React.FC<GameProps> = ({
         });
       }
     },
-    [goPhase, initialCoopServer],
+    [goPhase, initialCoopServer, replayHost],
   );
 
   const handleApplyCopiedBuild = useCallback(
@@ -430,12 +426,8 @@ const Game: React.FC<GameProps> = ({
   // Android hardware back button handling for Main Menu / global modals (sub-modes own their own back stack)
   useAndroidBackHandler(
     () => {
-      if (highlightReelPlan) {
-        setHighlightReelPlan(null);
-        return true;
-      }
-      if (spectatorReplay) {
-        setSpectatorReplay(null);
+      if (replayHost.isOpen) {
+        replayHost.close();
         return true;
       }
       if (sharedReplayLanding) {
@@ -454,9 +446,8 @@ const Game: React.FC<GameProps> = ({
     },
     phase === 'main_menu' ||
       leaderboardState.visible ||
-      Boolean(spectatorReplay) ||
-      Boolean(sharedReplayLanding) ||
-      Boolean(highlightReelPlan)
+      replayHost.isOpen ||
+      Boolean(sharedReplayLanding)
   );
 
   const exitToMenu = useCallback((clearParams?: () => void) => {
@@ -617,48 +608,38 @@ const Game: React.FC<GameProps> = ({
         onApplyCopiedSave={(nextSave, res) => handleApplyCopiedBuild(nextSave, res.summary)}
         onWatchReplay={replay => {
           setLeaderboardState(s => ({ ...s, visible: false }));
-          setSpectatorReplay(replay);
+          replayHost.openReplay(replay, { mode: 'full' });
         }}
         onChallengeEntry={(entry: SocialLeaderboardEntry) => handleLaunchChallenge(entry)}
         onClose={() => setLeaderboardState(s => ({ ...s, visible: false }))}
       />
 
-      {/* Live Visual Spectator Replay Modal */}
-      <SpectatorReplayModal
-        visible={Boolean(spectatorReplay)}
-        replay={spectatorReplay}
+      {/* Unified Replay Theater & Highlight Video Host */}
+      <SocialReplayHost
+        state={replayHost.state}
+        serverBaseUrl={initialCoopServer}
         onCopyBuild={handleCopyBuildFromReplay}
         onChallenge={replay => handleLaunchChallenge(replay)}
-        onSaveVideo={({ replay }) => {
-          const plan = buildHighlightReelFromSocialReplay(replay);
-          setSpectatorReplay(null);
-          setHighlightReelAutoRecord(isOnDeviceVideoCaptureSupported());
-          setHighlightReelPlan(plan);
-        }}
-        onClose={() => setSpectatorReplay(null)}
+        onToast={showToast}
+        onClose={replayHost.close}
       />
-
-      {/* Unified Real-React Highlight Reel Player & Video Recorder */}
-      {highlightReelPlan && (
-        <HighlightReelModal
-          visible
-          plan={highlightReelPlan}
-          autoRecord={highlightReelAutoRecord}
-          onVideoExported={out => showToast(out.message)}
-          onClose={() => setHighlightReelPlan(null)}
-        />
-      )}
 
       {/* Shared Replay Deep-Link Landing Card (`?replay=K7M2P9X`) */}
       <SharedReplayLandingModal
         visible={Boolean(sharedReplayLanding)}
         replay={sharedReplayLanding}
+        serverBaseUrl={initialCoopServer}
         onWatch={replay => {
           setSharedReplayLanding(null);
-          setSpectatorReplay(replay);
+          replayHost.openReplay(replay, { mode: 'full' });
+        }}
+        onWatchHighlights={replay => {
+          setSharedReplayLanding(null);
+          replayHost.openReplay(replay, { mode: 'highlights' });
         }}
         onChallenge={replay => handleLaunchChallenge(replay)}
         onCopyBuild={handleCopyBuildFromReplay}
+        onShareStatus={showToast}
         onClose={() => setSharedReplayLanding(null)}
       />
     </View>
