@@ -37,7 +37,7 @@ import { getWeaponEvolution } from '../data/evolutions';
 import { LEVELS, PRACTICE_LEVELS } from '../data/levels';
 import { getPassive, PASSIVES } from '../data/passives';
 import { weaponGuide } from '../data/weaponGuide';
-import { replayMoveSnapshot, synthesizeHighlightSnapshot, type FightRecording } from '../engine/replay';
+import { buildReplayTimeline, synthesizeHighlightSnapshot, type FightRecording } from '../engine/replay';
 import { getSkillNode } from '../engine/sources';
 import { buildFightDebugJson, buildReplayWeapons, fightReplayOf, type FightReplayData } from '../history';
 import HighlightStageModal from './HighlightStageModal';
@@ -448,17 +448,24 @@ const FightReplay: React.FC<Props> = ({ run, replay, recording, save, unlockedEv
   const [openSeries, setOpenSeries] = useState<Series | null>(null);
   const [highlightIndex, setHighlightIndex] = useState<number | null>(null);
 
+  const highlightOpen = highlightIndex !== null;
+  const replaySnapshotsByMove = useMemo(() => {
+    if (!highlightOpen || !data || !recording || !save) return null;
+    const level = run?.level ?? [...LEVELS, ...PRACTICE_LEVELS].find(l => l.id === data.levelId);
+    if (!level) return null;
+    try {
+      return buildReplayTimeline(level, save, recording).snapshotsByMoveIndex;
+    } catch {
+      return null;
+    }
+  }, [highlightOpen, data, recording, save, run?.level]);
+
   const highlightSnapshot = useMemo(() => {
     if (highlightIndex === null || !data) return null;
-    if (recording && save) {
-      const level = [...LEVELS, ...PRACTICE_LEVELS].find(l => l.id === data.levelId);
-      if (level) {
-        const exact = replayMoveSnapshot(level, save, recording, highlightIndex);
-        if (exact) return exact;
-      }
-    }
+    const exact = replaySnapshotsByMove?.get(highlightIndex);
+    if (exact) return exact;
     return synthesizeHighlightSnapshot(data, highlightIndex, heldWeapons, run?.foeIcon);
-  }, [highlightIndex, data, recording, save, heldWeapons, run?.foeIcon]);
+  }, [highlightIndex, data, replaySnapshotsByMove, heldWeapons, run?.foeIcon]);
 
   useEffect(() => {
     if (!visible) {

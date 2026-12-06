@@ -1,17 +1,29 @@
 /**
- * Real On-Device React-DOM Highlight Video Recorder (`videoCapture.ts`).
+ * Real On-Device React-DOM + Live-Canvas Highlight Video Recorder (`videoCapture.ts`).
  *
  * Captures the ACTUAL live rendered React DOM subtree (`HighlightReelStage` —
- * built 100% from the real `BattleReplayStage`, `Card`, `FxStage`,
- * `FighterAvatar`, `EnemyAvatar`, `GearBelt`, `MultiplierIgnition`,
- * `BattleResultsHeroBand`, `BattleResultsScoreStrip`, and animated
- * `BattleDamageStory` components) straight to a 9:16 vertical `720×1280`
- * `video/mp4` or `video/webm` clip paired with real mastered Web Audio from
- * `chip.tapAudioStream()`.
+ * built 100% from the real `BattleReplayStage`, `StageBackdrop`, `Card`,
+ * `FxStage`, `DopamineMaxLayer` live `<canvas>`, `FighterAvatar`,
+ * `EnemyAvatar`, `GearBelt`, `MultiplierIgnition`, `BattleResultsHeroBand`,
+ * `BattleResultsScoreStrip`, and animated `BattleDamageStory` components)
+ * straight to a 9:16 vertical `720×1280` `video/mp4` or `video/webm` clip
+ * paired with real mastered Web Audio from `chip.tapAudioStream()`.
  *
- * Zero duplicated Canvas2D game rendering: any visual improvement made to real
- * React gameplay, character rigs, hats, cards, VFX, or graphs automatically
- * appears verbatim in every exported highlight video.
+ * Key guarantees:
+ *  - Zero duplicated Canvas2D game rendering: any visual improvement made to
+ *    live React gameplay, character rigs, hats, cards, VFX, or graphs
+ *    automatically appears verbatim in every exported highlight video.
+ *  - Live `<canvas>` compositing: every mounted `<canvas>` descendant (such as
+ *    `DopamineCanvas.web.tsx`) is blitted via GPU `ctx.drawImage(srcCanvas, ...)`
+ *    in unscaled stage coordinates so 100% of Dopamine Max particles, beams,
+ *    and tethers appear in captured frames and exported videos.
+ *  - Unscaled layout geometry: reads `offsetWidth`/`offsetHeight` so phone
+ *    preview CSS transforms (`scale < 1`) never clip the recorded stage.
+ *  - Per-clip asset caching: avoids per-frame DOM `querySelectorAll` asset
+ *    re-warming on steady-state frames.
+ *  - Honest browser probing: runs a cached 16×16 `<foreignObject>` taint &
+ *    paint self-test so Safari/WebKit browsers that taint `<foreignObject>`
+ *    cleanly degrade to Interactive Highlight Reel + Share Link + PNG card.
  */
 import { Platform } from 'react-native';
 import { chip } from '@/audio/chip';
@@ -24,6 +36,13 @@ export interface HighlightVideoResult {
   framesCaptured?: number;
   blob?: Blob;
   message: string;
+}
+
+export interface VideoCaptureCapability {
+  canRecordVideo: boolean;
+  canCaptureDomPng: boolean;
+  mimeType: string | null;
+  reason?: string;
 }
 
 export interface LiveElementRecordingOptions {
@@ -47,6 +66,8 @@ export interface LiveElementRecordingHandle {
   stopAndExport: () => Promise<HighlightVideoResult>;
   cancel: () => void;
   getFrameCount: () => number;
+  /** Re-warm raster asset cache after an act/clip transition mounts new images. */
+  refreshAssets: () => void;
 }
 
 const PREFERRED_MIME_TYPES = [
@@ -56,6 +77,15 @@ const PREFERRED_MIME_TYPES = [
   'video/webm;codecs=vp8,opus',
   'video/webm',
 ] as const;
+
+let cachedForeignObjectClean: boolean | null = null;
+let inFlightForeignObjectProbe: Promise<boolean> | null = null;
+
+/** Reset cached browser capability probe (deterministic unit tests only). */
+export function resetVideoCaptureCapabilityCacheForTest(): void {
+  cachedForeignObjectClean = null;
+  inFlightForeignObjectProbe = null;
+}
 
 export function detectSupportedVideoMimeType(): string | null {
   if (Platform.OS !== 'web' || typeof window === 'undefined') return null;
@@ -71,14 +101,144 @@ export function detectSupportedVideoMimeType(): string | null {
   return null;
 }
 
+/**
+ * Synchronous capability check for UI controls. Once `probeForeignObjectClean()`
+ * has completed in this session, also reflects whether SVG `<foreignObject>`
+ * rasterizes without tainting `<canvas>`.
+ */
 export function isOnDeviceVideoCaptureSupported(): boolean {
   if (Platform.OS !== 'web' || typeof document === 'undefined') return false;
   if (typeof XMLSerializer === 'undefined') return false;
+  if (cachedForeignObjectClean === false) return false;
   if (!detectSupportedVideoMimeType()) return false;
   const probe = document.createElement('canvas') as HTMLCanvasElement & {
     captureStream?: (fps?: number) => MediaStream;
   };
   return typeof probe.captureStream === 'function';
+}
+
+/**
+ * Cached 16×16 offscreen SVG `<foreignObject>` taint & render self-test.
+ * Catches Safari/iOS WebKit canvas tainting (`SecurityError` on `getImageData`)
+ * or blank `<foreignObject>` paints before advertising MP4/WebM export.
+ */
+export async function probeForeignObjectClean(): Promise<boolean> {
+  if (cachedForeignObjectClean !== null) return cachedForeignObjectClean;
+  if (Platform.OS !== 'web' || typeof document === 'undefined' || typeof Image === 'undefined') {
+    cachedForeignObjectClean = false;
+    return false;
+  }
+  if (inFlightForeignObjectProbe) return inFlightForeignObjectProbe;
+
+  inFlightForeignObjectProbe = new Promise<boolean>(resolve => {
+    try {
+      const canvas = document.createElement('canvas');
+      canvas.width = 16;
+      canvas.height = 16;
+      const ctx = canvas.getContext('2d');
+      if (!ctx || typeof ctx.getImageData !== 'function') {
+        cachedForeignObjectClean = false;
+        resolve(false);
+        return;
+      }
+
+      const svg =
+        '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16">' +
+        '<foreignObject x="0" y="0" width="16" height="16">' +
+        '<div xmlns="http://www.w3.org/1999/xhtml" style="width:16px;height:16px;background:#16AA98;"></div>' +
+        '</foreignObject></svg>';
+      const url = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+      const img = new Image();
+      let settled = false;
+      const finish = (ok: boolean) => {
+        if (settled) return;
+        settled = true;
+        cachedForeignObjectClean = ok;
+        resolve(ok);
+      };
+      const timeout = setTimeout(() => finish(false), 1500);
+      img.onload = () => {
+        clearTimeout(timeout);
+        try {
+          ctx.clearRect(0, 0, 16, 16);
+          ctx.drawImage(img, 0, 0, 16, 16);
+          const pixel = ctx.getImageData(8, 8, 1, 1).data;
+          // Non-transparent pixel confirms both untainted canvas readback and active foreignObject paint
+          finish(pixel[3] > 0);
+        } catch {
+          finish(false);
+        }
+      };
+      img.onerror = () => {
+        clearTimeout(timeout);
+        finish(false);
+      };
+      img.src = url;
+    } catch {
+      cachedForeignObjectClean = false;
+      resolve(false);
+    }
+  }).finally(() => {
+    inFlightForeignObjectProbe = null;
+  });
+
+  return inFlightForeignObjectProbe;
+}
+
+/**
+ * Honest async capability check combining `MediaRecorder`, `canvas.captureStream`,
+ * and `probeForeignObjectClean()` so unsupported browsers degrade gracefully.
+ */
+export async function getVideoCaptureCapability(): Promise<VideoCaptureCapability> {
+  if (Platform.OS !== 'web' || typeof document === 'undefined') {
+    return {
+      canRecordVideo: false,
+      canCaptureDomPng: false,
+      mimeType: null,
+      reason: 'On-device DOM video capture is only available on supported Web browsers.',
+    };
+  }
+  if (typeof XMLSerializer === 'undefined') {
+    return {
+      canRecordVideo: false,
+      canCaptureDomPng: false,
+      mimeType: null,
+      reason: 'Browser does not support XMLSerializer for DOM capture.',
+    };
+  }
+
+  const foreignObjectClean = await probeForeignObjectClean();
+  if (!foreignObjectClean) {
+    return {
+      canRecordVideo: false,
+      canCaptureDomPng: false,
+      mimeType: null,
+      reason: 'Browser security policy restricts SVG foreignObject canvas capture; share the interactive replay link instead.',
+    };
+  }
+
+  const mimeType = detectSupportedVideoMimeType();
+  const probe = document.createElement('canvas') as HTMLCanvasElement & {
+    captureStream?: (fps?: number) => MediaStream;
+  };
+  const hasStream = typeof probe.captureStream === 'function';
+
+  if (!mimeType || !hasStream) {
+    return {
+      canRecordVideo: false,
+      canCaptureDomPng: true,
+      mimeType,
+      reason: !mimeType
+        ? 'Browser does not support MediaRecorder video encoding; PNG snapshot & replay link are available.'
+        : 'Browser does not support canvas.captureStream; PNG snapshot & replay link are available.',
+    };
+  }
+
+  return {
+    canRecordVideo: true,
+    canCaptureDomPng: true,
+    mimeType,
+  };
 }
 
 const DEFAULT_W = 720;
@@ -188,7 +348,7 @@ function resolveRelativeAssetKey(rawUrl: string): string | null {
 /**
  * Pre-warm `assetCache` for every `<img>` and CSS `background-image: url(...)`
  * currently mounted inside `root` (including React Native Web `<Image>` sprites
- * like `EnemySpriteRig` `.webp` assets!).
+ * like `EnemySpriteRig` `.webp` assets and `StageBackdrop` diorama PNGs).
  */
 export async function warmDomAssetCache(
   root: HTMLElement,
@@ -245,16 +405,22 @@ export async function warmDomAssetCache(
   );
 }
 
-/** Replace external `<img>` and inline `background-image: url(...)` in a cloned DOM tree using `assetCache`. */
-function applyCachedAssetsToClone(clone: HTMLElement, assetCache: Map<string, string>): void {
+/**
+ * Replace external `<img>` and inline `background-image: url(...)` in a cloned
+ * DOM tree using `assetCache`. Returns `true` if any uncached URL was seen so
+ * callers can trigger a background `warmDomAssetCache` without per-frame scans.
+ */
+function applyCachedAssetsToClone(clone: HTMLElement, assetCache: Map<string, string>): boolean {
+  let sawUncached = false;
   const lookupCached = (rawUrl: string): string | undefined => {
     const direct = assetCache.get(rawUrl);
-    if (direct) return direct;
+    if (direct !== undefined) return direct || undefined;
     const abs = resolveRelativeAssetKey(rawUrl);
     if (abs) {
       const byAbs = assetCache.get(abs);
-      if (byAbs) return byAbs;
+      if (byAbs !== undefined) return byAbs || undefined;
     }
+    sawUncached = true;
     return undefined;
   };
 
@@ -282,22 +448,40 @@ function applyCachedAssetsToClone(clone: HTMLElement, assetCache: Map<string, st
     });
     node.style.backgroundImage = replaced;
   });
+
+  return sawUncached;
+}
+
+/**
+ * Measure the unscaled CSS layout box of `element` so ancestor preview scaling
+ * (`transform: scale(<1)`) on small phone viewports NEVER clips the captured
+ * 360×640 stage!
+ */
+export function measureUnscaledElementSize(element: HTMLElement): { width: number; height: number } {
+  const offW = element.offsetWidth || element.clientWidth || 0;
+  const offH = element.offsetHeight || element.clientHeight || 0;
+  if (offW > 0 && offH > 0) {
+    return { width: Math.round(offW), height: Math.round(offH) };
+  }
+  const rect = typeof element.getBoundingClientRect === 'function' ? element.getBoundingClientRect() : null;
+  return {
+    width: Math.max(1, Math.round(rect?.width || 360)),
+    height: Math.max(1, Math.round(rect?.height || 640)),
+  };
 }
 
 /**
  * Build a self-contained SVG `<foreignObject>` markup document from a live
  * React DOM element (preserving all Reanimated inline `transform`/`opacity`
  * values, all `react-native-svg` characters/cards/VFX/charts, and all inlined
- * enemy sprite images).
+ * enemy sprite & backdrop images).
  */
 export function serializeElementToSvgMarkup(
   element: HTMLElement,
   cachedCss: string,
   assetCache: Map<string, string>,
-): { svgMarkup: string; width: number; height: number } {
-  const rect = element.getBoundingClientRect();
-  const srcW = Math.max(1, Math.round(rect.width || element.offsetWidth || 360));
-  const srcH = Math.max(1, Math.round(rect.height || element.offsetHeight || 640));
+): { svgMarkup: string; width: number; height: number; hasUncachedAssets: boolean } {
+  const { width: srcW, height: srcH } = measureUnscaledElementSize(element);
 
   const clone = element.cloneNode(true) as HTMLElement;
   clone.style.width = `${srcW}px`;
@@ -308,7 +492,7 @@ export function serializeElementToSvgMarkup(
   clone.style.left = '0';
   clone.style.top = '0';
 
-  applyCachedAssetsToClone(clone, assetCache);
+  const hasUncachedAssets = applyCachedAssetsToClone(clone, assetCache);
 
   const serializer = new XMLSerializer();
   const xhtml = serializer.serializeToString(clone).replace(INVALID_XML_CHARS_RE, '');
@@ -321,10 +505,124 @@ export function serializeElementToSvgMarkup(
     xhtml +
     `</div></foreignObject></svg>`;
 
-  return { svgMarkup, width: srcW, height: srcH };
+  return { svgMarkup, width: srcW, height: srcH, hasUncachedAssets };
 }
 
-/** Rasterize one live frame of a React DOM element directly onto a 2D canvas. */
+/**
+ * Compute a descendant `<canvas>` rectangle in unscaled coordinates relative to `root`.
+ * Dividing screen-space `getBoundingClientRect()` deltas by `(rootRect.width / srcW)`
+ * cancels out any ancestor CSS `transform: scale(previewScale)` cleanly.
+ */
+function measureCanvasInUnscaledRoot(
+  root: HTMLElement,
+  canvas: HTMLCanvasElement,
+  srcW: number,
+  srcH: number,
+): { x: number; y: number; w: number; h: number } | null {
+  const rootRect = typeof root.getBoundingClientRect === 'function' ? root.getBoundingClientRect() : null;
+  const cRect = typeof canvas.getBoundingClientRect === 'function' ? canvas.getBoundingClientRect() : null;
+
+  if (rootRect && cRect && rootRect.width > 0 && rootRect.height > 0 && cRect.width > 0 && cRect.height > 0) {
+    const scaleX = rootRect.width / srcW;
+    const scaleY = rootRect.height / srcH;
+    return {
+      x: (cRect.left - rootRect.left) / scaleX,
+      y: (cRect.top - rootRect.top) / scaleY,
+      w: cRect.width / scaleX,
+      h: cRect.height / scaleY,
+    };
+  }
+
+  // Fallback for environments where getBoundingClientRect returns zeros (e.g. jsdom)
+  const w = canvas.offsetWidth || canvas.clientWidth || parseFloat(canvas.style.width || '0') || canvas.width;
+  const h = canvas.offsetHeight || canvas.clientHeight || parseFloat(canvas.style.height || '0') || canvas.height;
+  if (w <= 0 || h <= 0) return null;
+
+  let x = 0;
+  let y = 0;
+  let cur: HTMLElement | null = canvas;
+  while (cur && cur !== root) {
+    x += cur.offsetLeft || 0;
+    y += cur.offsetTop || 0;
+    cur = cur.offsetParent as HTMLElement | null;
+  }
+  return { x, y, w, h };
+}
+
+/**
+ * Composite every live mounted `<canvas>` descendant inside `element` (such as
+ * `DopamineCanvas.web.tsx`'s 2D weapon board particle/tether/beam canvas)
+ * directly onto `ctx` via GPU-accelerated `ctx.drawImage(srcCanvas, ...)`.
+ *
+ * Returns the number of live `<canvas>` layers composited.
+ */
+export function compositeLiveCanvases(
+  element: HTMLElement,
+  ctx: CanvasRenderingContext2D,
+  srcW: number,
+  srcH: number,
+  targetW: number,
+  targetH: number,
+): number {
+  const canvases = element.querySelectorAll('canvas');
+  if (canvases.length === 0) return 0;
+
+  let drawn = 0;
+  for (let i = 0; i < canvases.length; i++) {
+    const srcCanvas = canvases[i];
+    if (srcCanvas.width <= 0 || srcCanvas.height <= 0) continue;
+
+    let alpha = 1;
+    if (typeof window !== 'undefined' && typeof window.getComputedStyle === 'function') {
+      try {
+        const cs = window.getComputedStyle(srcCanvas);
+        if (cs.display === 'none' || cs.visibility === 'hidden') continue;
+        const parsedOpacity = Number.parseFloat(cs.opacity);
+        if (Number.isFinite(parsedOpacity)) {
+          if (parsedOpacity <= 0) continue;
+          alpha = Math.max(0, Math.min(1, parsedOpacity));
+        }
+      } catch {
+        // ignore style probe errors
+      }
+    }
+
+    const box = measureCanvasInUnscaledRoot(element, srcCanvas, srcW, srcH);
+    if (!box || box.w <= 0 || box.h <= 0) continue;
+
+    const dx = (box.x / srcW) * targetW;
+    const dy = (box.y / srcH) * targetH;
+    const dw = (box.w / srcW) * targetW;
+    const dh = (box.h / srcH) * targetH;
+
+    try {
+      ctx.save();
+      if (alpha < 1) ctx.globalAlpha = alpha;
+      ctx.drawImage(srcCanvas, dx, dy, dw, dh);
+      ctx.restore();
+      drawn += 1;
+    } catch {
+      try {
+        ctx.restore();
+      } catch {
+        // ignore
+      }
+    }
+  }
+  return drawn;
+}
+
+export interface RasterizeElementOptions {
+  /** Skip per-frame `warmDomAssetCache` scan (recording loop warms per-clip/on-demand instead). */
+  skipAssetWarm?: boolean;
+  /** Invoked if an uncached `<img>` or background URL was encountered during serialization. */
+  onUncachedAssets?: () => void;
+}
+
+/**
+ * Rasterize one live frame of a React DOM element — PLUS all mounted live
+ * `<canvas>` layers (`DopamineCanvas.web.tsx`) — directly onto a 2D canvas.
+ */
 export async function rasterizeElementToCanvas(
   element: HTMLElement,
   ctx: CanvasRenderingContext2D,
@@ -332,10 +630,19 @@ export async function rasterizeElementToCanvas(
   targetH: number,
   cachedCss: string,
   assetCache: Map<string, string>,
+  options?: RasterizeElementOptions,
 ): Promise<boolean> {
-  // Catch any newly mounted enemy sprites (e.g. when transitioning from Act 1 to Act 2)
-  await warmDomAssetCache(element, assetCache);
-  const { svgMarkup } = serializeElementToSvgMarkup(element, cachedCss, assetCache);
+  if (!options?.skipAssetWarm) {
+    await warmDomAssetCache(element, assetCache);
+  }
+  const { svgMarkup, width: srcW, height: srcH, hasUncachedAssets } = serializeElementToSvgMarkup(
+    element,
+    cachedCss,
+    assetCache,
+  );
+  if (hasUncachedAssets) {
+    options?.onUncachedAssets?.();
+  }
   const svgUrl = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svgMarkup)}`;
 
   return await new Promise<boolean>(resolve => {
@@ -345,6 +652,8 @@ export async function rasterizeElementToCanvas(
       try {
         ctx.clearRect(0, 0, targetW, targetH);
         ctx.drawImage(img, 0, 0, targetW, targetH);
+        // Composite live `<canvas>` layers (e.g. Dopamine Max particles/beams/tethers) in exact unscaled stage coords
+        compositeLiveCanvases(element, ctx, srcW, srcH, targetW, targetH);
         resolve(true);
       } catch {
         resolve(false);
@@ -355,23 +664,27 @@ export async function rasterizeElementToCanvas(
   });
 }
 
-/** Capture a single high-resolution PNG snapshot directly from a live React DOM element. */
+/** Capture a single high-resolution PNG snapshot directly from a live React DOM element (+ live `<canvas>` layers). */
 export async function captureElementPngBlob(
   element: HTMLElement,
-  width: number = DEFAULT_W,
-  height: number = DEFAULT_H,
+  width?: number,
+  height?: number,
 ): Promise<Blob | null> {
   if (Platform.OS !== 'web' || typeof document === 'undefined' || typeof XMLSerializer === 'undefined') {
     return null;
   }
+  const unscaled = measureUnscaledElementSize(element);
+  const targetW = width ?? Math.max(unscaled.width * 2, DEFAULT_W);
+  const targetH = height ?? Math.max(unscaled.height * 2, Math.round((targetW * unscaled.height) / Math.max(1, unscaled.width)));
+
   const canvas = document.createElement('canvas');
-  canvas.width = width;
-  canvas.height = height;
+  canvas.width = targetW;
+  canvas.height = targetH;
   const ctx = canvas.getContext('2d');
   if (!ctx) return null;
   const css = collectDocumentStyleCss();
   const assetCache = new Map<string, string>();
-  const ok = await rasterizeElementToCanvas(element, ctx, width, height, css, assetCache);
+  const ok = await rasterizeElementToCanvas(element, ctx, targetW, targetH, css, assetCache);
   if (!ok) return null;
   return await new Promise<Blob | null>(resolve => {
     try {
@@ -464,8 +777,9 @@ export async function deliverVideoBlob(
 }
 
 /**
- * Begin recording a live React DOM element (`HighlightReelStage`) + live Web
- * Audio (`chip.tapAudioStream()`) into a 9:16 vertical `MediaRecorder` stream.
+ * Begin recording a live React DOM element (`HighlightReelStage`) + live
+ * `<canvas>` Dopamine Max VFX + live Web Audio (`chip.tapAudioStream()`) into
+ * a 9:16 vertical `MediaRecorder` stream.
  *
  * Call `handle.stopAndExport()` once the real React reel choreography finishes
  * to finalize and share/download the clip, or `handle.cancel()` on unmount.
@@ -539,6 +853,22 @@ export function startLiveElementVideoRecording(
   let framesCaptured = 0;
   let pendingTimer: ReturnType<typeof setTimeout> | null = null;
   let inFlightFrame: Promise<boolean> | null = null;
+  let warmingAssets = false;
+  let assetsPrimed = false;
+
+  const triggerAssetWarm = () => {
+    if (warmingAssets || !active) return;
+    warmingAssets = true;
+    void warmDomAssetCache(options.element, assetCache).finally(() => {
+      warmingAssets = false;
+      assetsPrimed = true;
+    });
+  };
+
+  // Warm initial raster assets ONCE on start rather than scanning every frame
+  const initialWarm = warmDomAssetCache(options.element, assetCache).finally(() => {
+    assetsPrimed = true;
+  });
 
   const scheduleNext = () => {
     if (!active) return;
@@ -550,6 +880,10 @@ export function startLiveElementVideoRecording(
       targetH,
       cachedCss,
       assetCache,
+      {
+        skipAssetWarm: assetsPrimed,
+        onUncachedAssets: triggerAssetWarm,
+      },
     )
       .then(ok => {
         if (ok && active) {
@@ -574,7 +908,10 @@ export function startLiveElementVideoRecording(
     audioTap?.disconnect();
     return null;
   }
-  scheduleNext();
+
+  void initialWarm.then(() => {
+    if (active) scheduleNext();
+  });
 
   const stopTracks = () => {
     videoStream.getTracks().forEach(t => t.stop());
@@ -600,6 +937,9 @@ export function startLiveElementVideoRecording(
 
   return {
     getFrameCount: () => framesCaptured,
+    refreshAssets: () => {
+      triggerAssetWarm();
+    },
     cancel: () => {
       if (finalized) return;
       finalized = true;
@@ -622,7 +962,6 @@ export function startLiveElementVideoRecording(
         clearTimeout(pendingTimer);
         pendingTimer = null;
       }
-      // Let any in-flight frame finish cleanly, plus capture one crisp final settling frame
       if (inFlightFrame) {
         await inFlightFrame.catch(() => false);
       }

@@ -1,10 +1,10 @@
 /**
  * Slow-motion visual highlight playback modal (`HighlightStageModal`).
  *
- * Reconstructs any logged Set move on a compact `FxStage` + `MultiplierIgnition`
- * stage driven by `fxClock` at `0.5×` slow-motion (with `0.5×` / `1×` toggle
- * and 1-tap Replay button, strictly restoring `fxClock.slow` on unmount/close
- * and honoring `useReducedMotion`).
+ * Reconstructs any logged Set move on the unified live-fidelity
+ * `BattleReplayStage` driven by `useReplayStageController` (real combat audio,
+ * 16-bone fighter & enemy reactions, combat shake, Dopamine Max VFX, and
+ * `fxClock` at `0.5×`/`1×` with leak-proof restoration on close/unmount).
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
@@ -13,19 +13,10 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Icon from '@/components/Icon';
 import { MotionModal } from '@/components/MotionModal';
 import { useModalMotion } from '@/components/ScreenTransition';
-import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { COLORS } from '@/utils/colors';
-import {
-  AnchorsProvider,
-  fxClock,
-  scriptFor,
-  useAnchors,
-  useFightFx,
-} from '../fx';
-import type { MoveSnapshot } from '../engine/replay';
-import { restingPassiveState } from '../engine/passives';
-import type { RunState } from '../types';
-import { DEFAULT_PLAYER_STATS } from '@/utils/gameDefinitions';
+import { AnchorsProvider } from '../fx';
+import { useReplayStageController } from '../fx/useReplayStageController';
+import { buildPreviewRunState, type MoveSnapshot } from '../engine/replay';
 import BattleReplayStage from './BattleReplayStage';
 import { INK } from './ui';
 
@@ -56,54 +47,43 @@ const HighlightStageModal: React.FC<Props> = ({
   testID = 'highlight-stage-modal',
 }) => {
   const insets = useSafeAreaInsets();
-  const reducedMotion = useReducedMotion();
-  const anchors = useAnchors();
   const [speed, setSpeed] = useState<HighlightSpeed>(0.5);
   const [playNonce, setPlayNonce] = useState(0);
-  const savedSlowRef = useRef<number | null>(null);
   const speedRef = useRef<HighlightSpeed>(speed);
   speedRef.current = speed;
 
-  const fx = useFightFx({ anchors, reduced: reducedMotion });
-  // Destructure stable callbacks so playing FX (which updates `fx.beats`/`fx.ghosts`) NEVER re-triggers auto-play in an infinite loop!
-  const { play: playFx, reset: resetFx } = fx;
+  const lastSnapshotRef = useRef<MoveSnapshot | null>(snapshot);
+  if (snapshot) lastSnapshotRef.current = snapshot;
+  const activeSnapshot = snapshot ?? lastSnapshotRef.current;
 
-  // Sync fxClock.slow while modal is open and strictly restore on close/unmount
-  useEffect(() => {
-    if (!visible) {
-      resetFx?.();
-      if (savedSlowRef.current !== null) {
-        fxClock.slow = savedSlowRef.current;
-        savedSlowRef.current = null;
-      }
-      return;
-    }
-    if (savedSlowRef.current === null) {
-      savedSlowRef.current = fxClock.slow;
-    }
-    fxClock.slow = reducedMotion ? 1 : speed === 0.5 ? 2 : 1;
-    return () => {
-      if (savedSlowRef.current !== null) {
-        fxClock.slow = savedSlowRef.current;
-        savedSlowRef.current = null;
-      }
-    };
-  }, [visible, speed, reducedMotion, resetFx]);
+  const weaponIds = useMemo(
+    () => (activeSnapshot ? activeSnapshot.weapons.map(w => w.id) : []),
+    [activeSnapshot],
+  );
+
+  const controller = useReplayStageController({
+    active: visible && Boolean(snapshot),
+    speed,
+    fighter: activeSnapshot?.fighter,
+    weaponIds,
+    combo: activeSnapshot?.entry.set?.combo ?? 0,
+  });
+  const { anchors, fx, fighterReaction, enemyReaction, shakeStyle, playEvents, reducedMotion } = controller;
 
   const playOnce = useCallback(
     (overrideSpeed?: HighlightSpeed) => {
       if (!snapshot) return;
       const activeSpeed = overrideSpeed ?? speedRef.current;
-      resetFx?.();
-      fxClock.slow = reducedMotion ? 1 : activeSpeed === 0.5 ? 2 : 1;
-      const script = scriptFor(snapshot.events, {
+      playEvents(snapshot.events, {
         weapons: snapshot.weapons,
-        reduced: reducedMotion,
+        combo: snapshot.entry.set?.combo ?? 0,
+        fighter: snapshot.fighter,
+        speed: activeSpeed,
+        resetFirst: true,
       });
-      playFx(script);
       setPlayNonce(n => n + 1);
     },
-    [snapshot, reducedMotion, playFx, resetFx]
+    [snapshot, playEvents],
   );
 
   // Auto-play ONCE when opened or when stepping to a new snapshot (never looping!)
@@ -122,86 +102,19 @@ const HighlightStageModal: React.FC<Props> = ({
     return { ...snapshot.ignition, id: snapshot.ignition.id * 1000 + playNonce };
   }, [snapshot?.ignition, playNonce]);
 
-  /** Lightweight RunState stub so MultiplierIgnition's initial mount frame never reads null primed state. */
-  const previewRun = useMemo(() => {
-    if (!snapshot) return undefined;
-    const zeroSynergy = {
-      field_size: 0,
-      destruction: 0,
-      marks: 0,
-      coins: 0,
-      burn: 0,
-      links: 0,
-      holo: 0,
-      graces: 0,
-      hints: 0,
-      vitality: 0,
-      streaks: 0,
-      hazards: 0,
-      parries: 0,
-      prism: 0,
-      echoes: 0,
-    };
-    return {
-      board: snapshot.boardBefore,
-      connections: [],
-      weapons: snapshot.weapons,
-      skillNodes: [],
-      weaponEvolutions: [],
-      equippedEvolutions: {},
-      unlockedWeaponEvolutions: [],
-      forgedEvolutions: [],
-      synergy: zeroSynergy,
-      synergyPeak: zeroSynergy,
-      fightBaseDamageBonus: 0,
-      cleanStreak: 0,
-      maxCleanStreak: 0,
-      growth: {},
-      stats: { ...DEFAULT_PLAYER_STATS },
-      passives: [],
-      passive: restingPassiveState(),
-      gear: {
-        bounty: null,
-        lastSetSlots: [],
-        snowball: 0,
-        album: [],
-        glassBroken: false,
-        glassSinceMs: 0,
-        tarRow: null,
-        potatoAtMs: 0,
-        mirrorMemory: [],
-        glassSparesUsed: 0,
-      },
-      ruleState: {},
-      surge: null,
-      parry: null,
-      hearts: snapshot.entry.hearts,
-      maxHearts: snapshot.entry.hearts,
-      foeHp: snapshot.foeHpBefore,
-      foeMaxHp: snapshot.foeMaxHp,
-      bonusDamagePerMatch: 0,
-      nextSetMultiplier: 1,
-      frozenMs: 0,
-      combo: snapshot.entry.set?.combo ?? 0,
-      matches: 0,
-      mistakes: 0,
-      setsThisWave: 0,
-      elapsedMs: snapshot.entry.t,
-    } as unknown as RunState;
-  }, [snapshot]);
-
-  const lastSnapshotRef = useRef<MoveSnapshot | null>(snapshot);
-  if (snapshot) lastSnapshotRef.current = snapshot;
-  const activeSnapshot = snapshot ?? lastSnapshotRef.current;
+  const previewRun = useMemo(
+    () => (activeSnapshot ? buildPreviewRunState(activeSnapshot) : undefined),
+    [activeSnapshot],
+  );
 
   const { rendered, closing, backdropStyle, panelStyle, contentStyle } = useModalMotion(
     visible && Boolean(snapshot),
-    { travelY: 28 }
+    { travelY: 28 },
   );
 
   const selectedSlots = useMemo(() => {
     const lead = activeSnapshot?.events.find(
-      ev => (ev.type === 'hit' || ev.type === 'rainbow' || ev.type === 'surge_hit') && ev.slots && ev.slots.length > 0
+      ev => (ev.type === 'hit' || ev.type === 'rainbow' || ev.type === 'surge_hit') && ev.slots && ev.slots.length > 0,
     );
     return lead?.slots;
   }, [activeSnapshot]);
@@ -248,91 +161,99 @@ const HighlightStageModal: React.FC<Props> = ({
             </View>
 
             <Animated.View style={[st.bodyWrap, contentStyle]}>
-            <ScrollView style={st.bodyScroll} bounces={false}>
-              {/* Shared Unified Real-React Battle Replay Stage */}
-              <BattleReplayStage
-                anchors={anchors}
-                fx={fx}
-                fighter={activeSnapshot.fighter}
-                foeName={activeSnapshot.foeName}
-                foeIcon={activeSnapshot.foeIcon}
-                foeTier={activeSnapshot.foeTier ?? 1}
-                biomeId={activeSnapshot.biomeId}
-                foeHpBefore={activeSnapshot.foeHpBefore}
-                foeHpAfter={activeSnapshot.foeHpAfter}
-                foeMaxHp={activeSnapshot.foeMaxHp}
-                weapons={activeSnapshot.weapons}
-                weaponEvolutions={activeSnapshot.weaponEvolutions}
-                boardCards={activeSnapshot.boardBefore}
-                selectedSlots={selectedSlots}
-                ignition={activeIgnition}
-                previewRun={previewRun}
-                playNonce={playNonce}
-                cardsPaused
-                reducedMotion={reducedMotion}
-                testID="highlight-fx-stage"
-              />
-            </ScrollView>
+              <ScrollView style={st.bodyScroll} bounces={false}>
+                {/* Shared Unified Live-Fidelity Real-React Battle Replay Stage */}
+                <BattleReplayStage
+                  anchors={anchors}
+                  fx={fx}
+                  fighter={activeSnapshot.fighter}
+                  loadoutOverride={activeSnapshot.loadout}
+                  fighterReaction={fighterReaction}
+                  foeName={activeSnapshot.foeName}
+                  foeIcon={activeSnapshot.foeIcon}
+                  foeTier={activeSnapshot.foeTier ?? 1}
+                  enemyReaction={enemyReaction}
+                  biomeId={activeSnapshot.biomeId}
+                  foeHpBefore={activeSnapshot.foeHpBefore}
+                  foeHpAfter={activeSnapshot.foeHpAfter}
+                  foeMaxHp={activeSnapshot.foeMaxHp}
+                  weapons={activeSnapshot.weapons}
+                  weaponEvolutions={activeSnapshot.weaponEvolutions}
+                  boardCards={activeSnapshot.boardBefore}
+                  connections={activeSnapshot.connections}
+                  slotBonus={activeSnapshot.slotBonus}
+                  surgeActive={Boolean(activeSnapshot.surge?.active)}
+                  selectedSlots={selectedSlots}
+                  ignition={activeIgnition}
+                  previewRun={previewRun}
+                  playNonce={playNonce}
+                  shakeStyle={shakeStyle}
+                  animateAvatars
+                  cardsPaused
+                  reducedMotion={reducedMotion}
+                  testID="highlight-fx-stage"
+                />
+              </ScrollView>
 
-            {/* Controls: Prev/Next highlight stepping + 0.5×/1× toggle + Replay */}
-            <View style={st.controls}>
-              {(onPrev || onNext) && (
-                <View style={st.stepRow}>
-                  <TouchableOpacity
-                    testID="highlight-prev"
-                    onPress={onPrev}
-                    disabled={!canPrev}
-                    style={[st.stepBtn, !canPrev && st.stepBtnDisabled]}
-                    activeOpacity={0.85}
-                    accessibilityRole="button"
-                    accessibilityLabel="Previous highlight"
-                  >
-                    <Text style={st.stepBtnText}>◀ Prev</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    testID="highlight-next"
-                    onPress={onNext}
-                    disabled={!canNext}
-                    style={[st.stepBtn, !canNext && st.stepBtnDisabled]}
-                    activeOpacity={0.85}
-                    accessibilityRole="button"
-                    accessibilityLabel="Next highlight"
-                  >
-                    <Text style={st.stepBtnText}>Next ▶</Text>
-                  </TouchableOpacity>
+              {/* Controls: Prev/Next highlight stepping + 0.5×/1× toggle + Replay */}
+              <View style={st.controls}>
+                {(onPrev || onNext) && (
+                  <View style={st.stepRow}>
+                    <TouchableOpacity
+                      testID="highlight-prev"
+                      onPress={onPrev}
+                      disabled={!canPrev}
+                      style={[st.stepBtn, !canPrev && st.stepBtnDisabled]}
+                      activeOpacity={0.85}
+                      accessibilityRole="button"
+                      accessibilityLabel="Previous highlight"
+                    >
+                      <Text style={st.stepBtnText}>◀ Prev</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      testID="highlight-next"
+                      onPress={onNext}
+                      disabled={!canNext}
+                      style={[st.stepBtn, !canNext && st.stepBtnDisabled]}
+                      activeOpacity={0.85}
+                      accessibilityRole="button"
+                      accessibilityLabel="Next highlight"
+                    >
+                      <Text style={st.stepBtnText}>Next ▶</Text>
+                    </TouchableOpacity>
+                  </View>
+                )}
+                <View style={st.speedRow}>
+                  {([0.5, 1] as const).map(s => (
+                    <TouchableOpacity
+                      key={s}
+                      testID={`highlight-speed-${s}`}
+                      onPress={() => {
+                        setSpeed(s);
+                        playOnce(s);
+                      }}
+                      style={[st.speedPill, speed === s && st.speedPillOn]}
+                      activeOpacity={0.85}
+                      accessibilityState={{ selected: speed === s }}
+                    >
+                      <Text style={[st.speedText, speed === s && st.speedTextOn]}>
+                        {s === 0.5 ? '0.5×' : '1×'}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
                 </View>
-              )}
-              <View style={st.speedRow}>
-                {([0.5, 1] as const).map(s => (
-                  <TouchableOpacity
-                    key={s}
-                    testID={`highlight-speed-${s}`}
-                    onPress={() => {
-                      setSpeed(s);
-                      playOnce(s);
-                    }}
-                    style={[st.speedPill, speed === s && st.speedPillOn]}
-                    activeOpacity={0.85}
-                    accessibilityState={{ selected: speed === s }}
-                  >
-                    <Text style={[st.speedText, speed === s && st.speedTextOn]}>
-                      {s === 0.5 ? '0.5×' : '1×'}
-                    </Text>
-                  </TouchableOpacity>
-                ))}
+                <TouchableOpacity
+                  testID="highlight-replay"
+                  onPress={() => playOnce()}
+                  style={st.replayBtn}
+                  activeOpacity={0.85}
+                  accessibilityRole="button"
+                  accessibilityLabel="Replay highlight"
+                >
+                  <Icon name="lorc/cycle" size={15} color={INK} />
+                  <Text style={st.replayBtnText}>Replay</Text>
+                </TouchableOpacity>
               </View>
-              <TouchableOpacity
-                testID="highlight-replay"
-                onPress={() => playOnce()}
-                style={st.replayBtn}
-                activeOpacity={0.85}
-                accessibilityRole="button"
-                accessibilityLabel="Replay highlight"
-              >
-                <Icon name="lorc/cycle" size={15} color={INK} />
-                <Text style={st.replayBtnText}>Replay</Text>
-              </TouchableOpacity>
-            </View>
             </Animated.View>
           </Animated.View>
         </AnchorsProvider>
@@ -402,79 +323,6 @@ const st = StyleSheet.create({
     backgroundColor: COLORS.canvasWhite,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  stage: {
-    backgroundColor: '#E8F3E4',
-    position: 'relative',
-    overflow: 'hidden',
-  },
-  hud: {
-    backgroundColor: COLORS.canvasWhite,
-    borderBottomWidth: 1.5,
-    borderBottomColor: INK,
-    padding: 8,
-    gap: 6,
-  },
-  hudRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  foeLabel: {
-    flexShrink: 1,
-    fontSize: 12,
-    fontWeight: '900',
-    color: INK,
-  },
-  hpTrack: {
-    height: 12,
-    borderRadius: 4,
-    borderWidth: 1.5,
-    borderColor: INK,
-    backgroundColor: '#F1E9E0',
-    overflow: 'hidden',
-    position: 'relative',
-  },
-  hpGhost: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    top: 0,
-    bottom: 0,
-    backgroundColor: '#FCA5A5',
-    transformOrigin: 'left center',
-  },
-  hpFill: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    top: 0,
-    bottom: 0,
-    backgroundColor: COLORS.impactRed,
-    transformOrigin: 'left center',
-  },
-  foeBox: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    borderWidth: 2,
-    borderColor: INK,
-    backgroundColor: COLORS.paperBeige,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  board: {
-    paddingVertical: 8,
-    paddingHorizontal: 36,
-    gap: 5,
-  },
-  boardRow: {
-    flexDirection: 'row',
-    gap: 5,
-  },
-  slot: {
-    flex: 1,
-    aspectRatio: 1.05,
   },
   controls: {
     flexDirection: 'row',

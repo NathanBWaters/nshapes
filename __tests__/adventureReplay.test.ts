@@ -5,7 +5,14 @@
  */
 import type { RunAction } from '@/adventure/engine/run';
 import type { RunState } from '@/adventure/types';
-import { FightRecorder, replayFight } from '@/adventure/engine/replay';
+import {
+  buildPreviewRunState,
+  buildReplayTimeline,
+  FightRecorder,
+  inflateAction,
+  parseSocialReplayBundle,
+  replayFight,
+} from '@/adventure/engine/replay';
 
 let mockRecorder: FightRecorder | null = null;
 
@@ -78,4 +85,85 @@ describe('fight recordings', () => {
     }
     expect(biggest).toBeLessThan(200_000);
   }, 60_000);
+
+  it('buildReplayTimeline replays in a single pass with boardBefore/boardAfter, attached event cards, snapshots, and peakFrameIndex', () => {
+    const level = getLevel('1-2');
+    const save = createMaxedSave();
+    const seed = 4242;
+    mockRecorder = new FightRecorder(seed);
+    const { state } = simulateRun(level, save, BOTS.average, seed);
+    const rec = JSON.parse(JSON.stringify(mockRecorder.toJSON()));
+    mockRecorder = null;
+
+    const timeline = buildReplayTimeline(level, save, rec);
+    expect(summary(timeline.finalState)).toEqual(summary(state));
+    expect(timeline.frames.length).toBeGreaterThan(1);
+    expect(timeline.biomeId).toBe(level.biome);
+    expect(timeline.totalMs).toBeGreaterThanOrEqual(1000);
+    expect(timeline.snapshotsByMoveIndex.size).toBeGreaterThan(0);
+
+    // Verify set action frames attach real Card objects from boardBefore onto hit events
+    const setFrame = timeline.frames.find(f => f.isSetAction && f.newEvents.some(e => e.type === 'hit' || e.type === 'rainbow' || e.type === 'surge_hit'));
+    expect(setFrame).toBeDefined();
+    expect(setFrame!.boardBefore.length).toBeGreaterThanOrEqual(6);
+    const leadEv = setFrame!.newEvents.find(e => e.type === 'hit' || e.type === 'rainbow' || e.type === 'surge_hit');
+    expect(leadEv?.cards?.length).toBeGreaterThan(0);
+
+    // Peak frame points to the highest damage step
+    const peakFrame = timeline.frames[timeline.peakFrameIndex];
+    expect(peakFrame).toBeDefined();
+    expect(peakFrame.damage).toBeGreaterThan(0);
+
+    // buildPreviewRunState constructs a full strongly-typed RunState from any snapshot
+    const firstSnap = [...timeline.snapshotsByMoveIndex.values()][0];
+    const preview = buildPreviewRunState(firstSnap);
+    expect(preview.fighter).toBe(firstSnap.fighter);
+    expect(preview.board).toHaveLength(firstSnap.boardBefore.length);
+    expect(preview.synergy).toBeDefined();
+    expect(preview.synergy.destruction).toBe(0);
+    expect(preview.gear).toBeDefined();
+    expect(typeof inflateAction).toBe('function');
+  });
+
+  it('parseSocialReplayBundle hydrates recording, level, save, and optional frozen wardrobe cleanly', () => {
+    const level = getLevel('1-2');
+    const save = createMaxedSave();
+    const rec = { format: 1 as const, seed: 99, actions: [{ type: 'TICK' as const, ms: 250, n: 2 }] };
+
+    const parsedWithWardrobe = parseSocialReplayBundle({
+      scope: `adventure:${level.id}`,
+      mode: 'adventure',
+      build: {
+        levelId: level.id,
+        appearance: {
+          wardrobe: {
+            hat: 'chef-toque',
+            eyeStyle: 'star_eyes',
+            swatches: { hat: 'cream' },
+          },
+        },
+      },
+      replayBundle: {
+        recordingJson: JSON.stringify(rec),
+        saveSnapshotJson: JSON.stringify({ selectedFighter: save.selectedFighter }),
+      },
+    });
+
+    expect(parsedWithWardrobe).not.toBeNull();
+    expect(parsedWithWardrobe!.level.id).toBe(level.id);
+    expect(parsedWithWardrobe!.frozenWardrobe).not.toBeNull();
+    expect(parsedWithWardrobe!.frozenWardrobe!.hat).toBe('chef-toque');
+    expect(parsedWithWardrobe!.frozenWardrobe!.eyeStyle).toBe('star_eyes');
+
+    const parsedBare = parseSocialReplayBundle({
+      scope: `adventure:${level.id}`,
+      mode: 'adventure',
+      build: { levelId: level.id },
+      replayBundle: {
+        recordingJson: JSON.stringify(rec),
+      },
+    });
+    expect(parsedBare).not.toBeNull();
+    expect(parsedBare!.frozenWardrobe).toBeNull();
+  });
 });
