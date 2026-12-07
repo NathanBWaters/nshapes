@@ -5,6 +5,7 @@ import {
   buildSummitReelBeats,
   SummitHighlightReelModal,
 } from '@/spire/components/SummitHighlightReelModal';
+import * as reelSoundtrackModule from '@/spire/engine/reelSoundtrack';
 import type { SummitRecapBundle, SummitWeaponBadge } from '@/spire/engine/summitRecap';
 import type { WardrobeLoadout } from '@/rig/types';
 
@@ -53,20 +54,52 @@ jest.mock('@/hooks/useReducedMotion', () => ({
   useReducedMotion: () => mockReducedMotion,
 }));
 
+let mockAppActive = true;
 jest.mock('@/hooks/useAppActive', () => ({
-  useAppActive: () => true,
+  useAppActive: () => mockAppActive,
 }));
 
 const mockSfx = jest.fn();
 const mockBandCue = jest.fn();
+const mockBandFire = jest.fn();
+const mockBandEnterFight = jest.fn();
+const mockBandLeaveFight = jest.fn();
+const mockBandSetMood = jest.fn();
+const mockBandPlay = jest.fn();
+const mockBandStop = jest.fn();
+const mockBandHalt = jest.fn();
+const mockBandFinale = jest.fn();
 const mockFighterCall = jest.fn();
 jest.mock('@/audio', () => ({
   sfx: (...args: unknown[]) => mockSfx(...args),
+  classifyWeaponRole: (id: string) => id,
+  setMusicEnabled: jest.fn(),
+  setSfxEnabled: jest.fn(),
+  unlockAudio: jest.fn(),
   band: {
     cue: (...args: unknown[]) => mockBandCue(...args),
+    fire: (...args: unknown[]) => mockBandFire(...args),
+    enterFight: (...args: unknown[]) => mockBandEnterFight(...args),
+    leaveFight: (...args: unknown[]) => mockBandLeaveFight(...args),
+    setMood: (...args: unknown[]) => mockBandSetMood(...args),
+    play: (...args: unknown[]) => mockBandPlay(...args),
+    stop: (...args: unknown[]) => mockBandStop(...args),
+    halt: (...args: unknown[]) => mockBandHalt(...args),
+    finale: (...args: unknown[]) => mockBandFinale(...args),
     fighterCall: (...args: unknown[]) => mockFighterCall(...args),
+    setLoadoutPreview: jest.fn(),
+    isPlaying: false,
+    current: null,
+    inFight: false,
   },
 }));
+
+const realCreateReelSoundtrackSession = reelSoundtrackModule.createReelSoundtrackSession;
+const mockCreateReelSoundtrackSession = jest.fn();
+const mockSessionSyncBeat = jest.fn();
+const mockSessionSetPaused = jest.fn();
+const mockSessionPrepareForVideoCapture = jest.fn();
+const mockSessionDispose = jest.fn();
 
 const mockCaptureElementPngBlob = jest.fn();
 const mockShareImageBlob = jest.fn();
@@ -326,6 +359,31 @@ describe('SummitHighlightReelModal', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockReducedMotion = false;
+    mockAppActive = true;
+    jest
+      .spyOn(reelSoundtrackModule, 'createReelSoundtrackSession')
+      .mockImplementation(() => {
+        mockCreateReelSoundtrackSession();
+        const real = realCreateReelSoundtrackSession();
+        return {
+          syncBeat: (input, opts) => {
+            mockSessionSyncBeat(input, opts);
+            real.syncBeat(input, opts);
+          },
+          setPaused: paused => {
+            mockSessionSetPaused(paused);
+            real.setPaused(paused);
+          },
+          prepareForVideoCapture: () => {
+            mockSessionPrepareForVideoCapture();
+            real.prepareForVideoCapture();
+          },
+          dispose: () => {
+            mockSessionDispose();
+            real.dispose();
+          },
+        };
+      });
     mockIsOnDeviceVideoCaptureSupported.mockReturnValue(false);
     mockGetVideoCaptureCapability.mockResolvedValue({
       canRecordVideo: false,
@@ -342,6 +400,7 @@ describe('SummitHighlightReelModal', () => {
   });
 
   afterEach(() => {
+    jest.restoreAllMocks();
     jest.useRealTimers();
   });
 
@@ -448,10 +507,14 @@ describe('SummitHighlightReelModal', () => {
     expect(finaleSizes).toHaveLength(3);
     expect(new Set(finaleSizes).size).toBe(1);
 
-    // Non-halting audio cues fired on Finale (NEVER sfx('victory')!)
-    expect(mockBandCue).toHaveBeenCalledWith('storyClimax', undefined);
-    expect(mockBandCue).toHaveBeenCalledWith('star', { amount: 3 });
+    // Non-halting audio cues fired ONCE via reelSoundtrack on Finale (NEVER sfx('victory') or band.finale()!)
+    const storyClimaxCalls = mockBandCue.mock.calls.filter(c => c[0] === 'storyClimax');
+    const starCalls = mockBandCue.mock.calls.filter(c => c[0] === 'star');
+    expect(storyClimaxCalls).toHaveLength(1);
+    expect(starCalls).toHaveLength(1);
+    expect(starCalls[0]).toEqual(['star', { amount: 3, afterMs: 120 }]);
     expect(mockSfx).not.toHaveBeenCalledWith('victory');
+    expect(mockBandFinale).not.toHaveBeenCalled();
   });
 
   it('renders Solo recap for both 1-weapon and 6-weapon builds including the dedicated Greatest Hit Spotlight beat', () => {
@@ -635,5 +698,298 @@ describe('SummitHighlightReelModal', () => {
     for (const call of mockFighterAvatar.mock.calls) {
       expect(call[0]).toEqual(expect.objectContaining({ animate: false }));
     }
+  });
+
+  it('wires reelSoundtrack across cold_open, 6-weapon & 1-weapon hero spotlights, Solo greatest_hit, crew_finale, and replay with zero cue double-firing', () => {
+    const recap = makeCoopRecap();
+    const { getByTestId, getByText, unmount } = render(
+      <SummitHighlightReelModal visible recap={recap} onClose={jest.fn()} />,
+    );
+
+    const expectedSix = SIX_WEAPONS.map(w =>
+      w.evolutionId
+        ? { id: w.id, level: w.level, evolutionId: w.evolutionId }
+        : { id: w.id, level: w.level },
+    );
+    const expectedOne = ONE_WEAPON.map(w => ({ id: w.id, level: w.level }));
+    const expectedThree = THREE_WEAPONS.map(w =>
+      w.evolutionId
+        ? { id: w.id, level: w.level, evolutionId: w.evolutionId }
+        : { id: w.id, level: w.level },
+    );
+
+    // 1. Opening starts session and syncs cold_open with ensembleWeapons
+    expect(mockCreateReelSoundtrackSession).toHaveBeenCalledTimes(1);
+    expect(mockSessionSyncBeat).toHaveBeenCalledTimes(1);
+    expect(mockSessionSyncBeat).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        kind: 'cold_open',
+        won: true,
+        weapons: expectedSix,
+        ensembleWeapons: expectedSix,
+        paused: false,
+      }),
+      { triggerStings: true },
+    );
+    expect(getByTestId('summit-reel-soundtrack-pill')).toBeTruthy();
+    expect(getByText('♫ 6 INSTRUMENTS LIVE')).toBeTruthy();
+
+    // 2. Beat 1: 6-weapon hero spotlight (Nova / Orange Tabby)
+    mockFighterCall.mockClear();
+    fireEvent.press(getByTestId('summit-reel-next'));
+    expect(mockSessionSyncBeat).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        kind: 'member_spotlight',
+        won: true,
+        fighter: 'Orange Tabby',
+        weapons: expectedSix,
+        ensembleWeapons: expectedSix,
+        spotlightIndex: 0,
+        spotlightTotal: 3,
+      }),
+      { triggerStings: true },
+    );
+    expect(getByText('♫ 6 INSTRUMENTS LIVE')).toBeTruthy();
+    // Fighter cheer fired ONCE by reelSoundtrack, NOT double-fired by modal
+    expect(mockFighterCall).toHaveBeenCalledTimes(1);
+    expect(mockFighterCall).toHaveBeenCalledWith('Orange Tabby', 'cheer', { bypassCooldown: true });
+
+    // 3. Beat 2: 1-weapon hero spotlight (Kairo / Sly Fox)
+    mockFighterCall.mockClear();
+    fireEvent.press(getByTestId('summit-reel-next'));
+    expect(mockSessionSyncBeat).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        kind: 'member_spotlight',
+        won: true,
+        fighter: 'Sly Fox',
+        weapons: expectedOne,
+        ensembleWeapons: expectedSix,
+        spotlightIndex: 1,
+        spotlightTotal: 3,
+      }),
+      { triggerStings: true },
+    );
+    expect(getByText('♫ 1 INSTRUMENT LIVE')).toBeTruthy();
+    expect(mockFighterCall).toHaveBeenCalledTimes(1);
+    expect(mockFighterCall).toHaveBeenCalledWith('Sly Fox', 'cheer', { bypassCooldown: true });
+
+    // 4. Beat 3: 3-weapon hero spotlight (Mochi / Panda)
+    fireEvent.press(getByTestId('summit-reel-next'));
+    expect(mockSessionSyncBeat).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        kind: 'member_spotlight',
+        won: true,
+        fighter: 'Panda',
+        weapons: expectedThree,
+        ensembleWeapons: expectedSix,
+        spotlightIndex: 2,
+        spotlightTotal: 3,
+      }),
+      { triggerStings: true },
+    );
+    expect(getByText('♫ 3 INSTRUMENTS LIVE')).toBeTruthy();
+
+    // 5. Finale -> crew_finale with ensembleWeapons, single storyClimax/star cue, never victory/finale
+    mockBandCue.mockClear();
+    fireEvent.press(getByTestId('summit-reel-jump-finale'));
+    expect(mockSessionSyncBeat).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        kind: 'crew_finale',
+        won: true,
+        weapons: expectedSix,
+        ensembleWeapons: expectedSix,
+      }),
+      { triggerStings: true },
+    );
+    expect(getByText('♫ 6 INSTRUMENTS LIVE')).toBeTruthy();
+    expect(mockBandCue.mock.calls.filter(c => c[0] === 'storyClimax')).toHaveLength(1);
+    expect(mockBandCue.mock.calls.filter(c => c[0] === 'star')).toHaveLength(1);
+    expect(mockSfx).not.toHaveBeenCalledWith('victory');
+    expect(mockBandFinale).not.toHaveBeenCalled();
+
+    // 6. Replay restarts cold_open cleanly
+    const callsBeforeReplay = mockSessionSyncBeat.mock.calls.length;
+    fireEvent.press(getByTestId('summit-reel-replay'));
+    expect(mockSessionSyncBeat.mock.calls.length).toBe(callsBeforeReplay + 1);
+    expect(mockSessionSyncBeat).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        kind: 'cold_open',
+        weapons: expectedSix,
+        ensembleWeapons: expectedSix,
+      }),
+      { triggerStings: true },
+    );
+
+    unmount();
+
+    // 7. Solo recap maps greatest_hit_spotlight -> kind: 'greatest_hit' with hero's exact weapons
+    mockSessionSyncBeat.mockClear();
+    const soloScreen = render(
+      <SummitHighlightReelModal visible recap={makeSoloRecap(ONE_WEAPON)} onClose={jest.fn()} />,
+    );
+    fireEvent.press(soloScreen.getByTestId('summit-reel-next')); // member_spotlight
+    fireEvent.press(soloScreen.getByTestId('summit-reel-next')); // greatest_hit_spotlight
+    expect(mockSessionSyncBeat).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        kind: 'greatest_hit',
+        won: true,
+        fighter: 'Axolotl',
+        weapons: expectedOne,
+        ensembleWeapons: expectedOne,
+      }),
+      { triggerStings: true },
+    );
+    soloScreen.unmount();
+  });
+
+  it('calls setPaused(true) on pause & backgrounding, and setPaused(false) on resume without re-firing syncBeat', () => {
+    const recap = makeCoopRecap();
+    const { getByTestId, rerender } = render(
+      <SummitHighlightReelModal visible recap={recap} onClose={jest.fn()} />,
+    );
+
+    expect(mockSessionSyncBeat).toHaveBeenCalledTimes(1);
+    expect(mockSessionSetPaused).not.toHaveBeenCalled();
+
+    // Pause playback
+    fireEvent.press(getByTestId('summit-reel-play-pause'));
+    expect(mockSessionSetPaused).toHaveBeenCalledTimes(1);
+    expect(mockSessionSetPaused).toHaveBeenLastCalledWith(true);
+    expect(mockSessionSyncBeat).toHaveBeenCalledTimes(1);
+
+    // Resume playback
+    fireEvent.press(getByTestId('summit-reel-play-pause'));
+    expect(mockSessionSetPaused).toHaveBeenCalledTimes(2);
+    expect(mockSessionSetPaused).toHaveBeenLastCalledWith(false);
+    expect(mockSessionSyncBeat).toHaveBeenCalledTimes(1);
+
+    // App backgrounding pauses soundtrack cleanly, foregrounding resumes
+    mockAppActive = false;
+    rerender(<SummitHighlightReelModal visible recap={recap} onClose={jest.fn()} />);
+    expect(mockSessionSetPaused).toHaveBeenLastCalledWith(true);
+
+    mockAppActive = true;
+    rerender(<SummitHighlightReelModal visible recap={recap} onClose={jest.fn()} />);
+    expect(mockSessionSetPaused).toHaveBeenLastCalledWith(false);
+  });
+
+  it('toggles sound mute cleanly without stopping visual playback and silences subsequent stings until unmuted', () => {
+    jest.useFakeTimers();
+    const recap = makeCoopRecap();
+    const { getByTestId, queryByTestId, getByText } = render(
+      <SummitHighlightReelModal visible recap={recap} onClose={jest.fn()} />,
+    );
+
+    // Sound starts live
+    expect(getByTestId('summit-reel-soundtrack-pill')).toBeTruthy();
+    expect(getByText('♫ 6 INSTRUMENTS LIVE')).toBeTruthy();
+
+    // Toggle sound mute ON
+    mockBandHalt.mockClear();
+    mockSfx.mockClear();
+    fireEvent.press(getByTestId('summit-reel-sound-toggle'));
+    expect(mockSessionSetPaused).toHaveBeenLastCalledWith(true);
+    expect(mockBandHalt).toHaveBeenCalled();
+    expect(queryByTestId('summit-reel-soundtrack-pill')).toBeNull();
+
+    // Visual playback continues auto-advancing to Beat 1 while muted, with triggerStings: false and no whoosh SFX
+    act(() => {
+      jest.advanceTimersByTime(2100);
+    });
+    expect(getByTestId('summit-reel-act-spotlight')).toBeTruthy();
+    expect(mockSessionSyncBeat).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        kind: 'member_spotlight',
+        fighter: 'Orange Tabby',
+        paused: true,
+      }),
+      { triggerStings: false },
+    );
+    expect(mockSfx).not.toHaveBeenCalledWith('whoosh');
+
+    // Toggle sound mute OFF (unmute) -> resumes soundtrack and restores live badge
+    fireEvent.press(getByTestId('summit-reel-sound-toggle'));
+    expect(mockSessionSetPaused).toHaveBeenLastCalledWith(false);
+    expect(getByTestId('summit-reel-soundtrack-pill')).toBeTruthy();
+    expect(getByText('♫ 6 INSTRUMENTS LIVE')).toBeTruthy();
+  });
+
+  it('calls prepareForVideoCapture() before startLiveElementVideoRecording when tapping Save Video', async () => {
+    const originalOs = Platform.OS;
+    Object.defineProperty(Platform, 'OS', { value: 'web', configurable: true });
+
+    const callOrder: string[] = [];
+    mockSessionPrepareForVideoCapture.mockImplementation(() => {
+      callOrder.push('prepareForVideoCapture');
+    });
+    mockIsOnDeviceVideoCaptureSupported.mockReturnValue(true);
+    mockGetVideoCaptureCapability.mockResolvedValue({
+      canRecordVideo: true,
+      canCaptureDomPng: true,
+      mimeType: 'video/mp4',
+    });
+    mockStartLiveElementVideoRecording.mockImplementation(() => {
+      callOrder.push('startLiveElementVideoRecording');
+      return {
+        stopAndExport: jest.fn().mockResolvedValue({ ok: true, supported: true }),
+        cancel: jest.fn(),
+        getFrameCount: jest.fn(() => 0),
+        refreshAssets: jest.fn(),
+      };
+    });
+
+    const { getByTestId, unmount } = render(
+      <SummitHighlightReelModal visible recap={makeCoopRecap()} onClose={jest.fn()} />,
+    );
+
+    await act(async () => {
+      fireEvent.press(getByTestId('summit-reel-save-video'));
+      await Promise.resolve();
+    });
+
+    expect(mockSessionPrepareForVideoCapture).toHaveBeenCalledTimes(1);
+    expect(mockStartLiveElementVideoRecording).toHaveBeenCalledTimes(1);
+    expect(callOrder).toEqual(['prepareForVideoCapture', 'startLiveElementVideoRecording']);
+
+    unmount();
+    Object.defineProperty(Platform, 'OS', { value: originalOs, configurable: true });
+  });
+
+  it('disposes the soundtrack session cleanly on visible=false, close press, and unmount without leaks', () => {
+    const recap = makeCoopRecap();
+
+    // 1. Closing via visible=false disposes once
+    const onClose1 = jest.fn();
+    const screen1 = render(
+      <SummitHighlightReelModal visible recap={recap} onClose={onClose1} />,
+    );
+    expect(mockSessionDispose).not.toHaveBeenCalled();
+
+    screen1.rerender(
+      <SummitHighlightReelModal visible={false} recap={recap} onClose={onClose1} />,
+    );
+    expect(mockSessionDispose).toHaveBeenCalledTimes(1);
+    screen1.unmount();
+    expect(mockSessionDispose).toHaveBeenCalledTimes(1);
+
+    // 2. Pressing close button + unmounting disposes cleanly without double-dispose
+    mockSessionDispose.mockClear();
+    const onClose2 = jest.fn();
+    const screen2 = render(
+      <SummitHighlightReelModal visible recap={recap} onClose={onClose2} />,
+    );
+    fireEvent.press(screen2.getByTestId('summit-reel-close'));
+    expect(onClose2).toHaveBeenCalledTimes(1);
+    expect(mockSessionDispose).toHaveBeenCalledTimes(1);
+    screen2.unmount();
+    expect(mockSessionDispose).toHaveBeenCalledTimes(1);
+
+    // 3. Direct unmount while visible disposes once
+    mockSessionDispose.mockClear();
+    const screen3 = render(
+      <SummitHighlightReelModal visible recap={recap} onClose={jest.fn()} />,
+    );
+    screen3.unmount();
+    expect(mockSessionDispose).toHaveBeenCalledTimes(1);
   });
 });

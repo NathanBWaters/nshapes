@@ -54,6 +54,12 @@ import { formatBigNumber } from '@/utils/bigNumber';
 import { COLORS } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
 import { EASE, MS, SCALE, SPRING, STAGGER, STAYS, staggerDelay } from '@/utils/motion';
+import {
+  createReelSoundtrackSession,
+  type ReelSoundtrackBeatInput,
+  type ReelSoundtrackSession,
+  type ReelSoundtrackWeapon,
+} from '../engine/reelSoundtrack';
 import type {
   SummitCrewMemberRecap,
   SummitGreatestHitMoment,
@@ -87,6 +93,8 @@ export interface SummitReelBeat {
   accentColor: string;
   member?: SummitCrewMemberRecap;
   moment?: SummitGreatestHitMoment;
+  spotlightIndex?: number;
+  spotlightTotal?: number;
 }
 
 const STAGE_W = 360;
@@ -117,15 +125,18 @@ export function buildSummitReelBeats(recap: SummitRecapBundle): SummitReelBeat[]
   ];
 
   // Act 2: Spotlight every crew member equally with their title, compliment & 1–6 weapons
+  const spotlightTotal = recap.crew.length;
   recap.crew.forEach((member, idx) => {
     beats.push({
       id: `spotlight-${member.id}-${idx}`,
       kind: 'member_spotlight',
       actNumber: 2,
-      label: recap.isCoop ? `SPOTLIGHT ${idx + 1}/${recap.crew.length}` : 'HERO SPOTLIGHT',
+      label: recap.isCoop ? `SPOTLIGHT ${idx + 1}/${spotlightTotal}` : 'HERO SPOTLIGHT',
       durationMs: SPOTLIGHT_MS,
       accentColor: member.color || COLORS.logicTeal,
       member,
+      spotlightIndex: idx,
+      spotlightTotal,
     });
   });
 
@@ -160,7 +171,7 @@ export function buildSummitReelBeats(recap: SummitRecapBundle): SummitReelBeat[]
 }
 
 // ---------------------------------------------------------------------------
-// Safe Audio Helpers (never throw in Jest / SSR / muted contexts)
+// Safe Audio & Soundtrack Mapping Helpers (never throw in Jest / SSR / muted contexts)
 // ---------------------------------------------------------------------------
 
 function safeSfx(name: Parameters<typeof sfx>[0]): void {
@@ -171,24 +182,87 @@ function safeSfx(name: Parameters<typeof sfx>[0]): void {
   }
 }
 
-function safeBandCue(name: Parameters<typeof band.cue>[0], opts?: Parameters<typeof band.cue>[1]): void {
+function safeBandHalt(): void {
   try {
-    band.cue(name, opts);
+    if (typeof band.halt === 'function') {
+      band.halt();
+    }
   } catch {
-    // ignore audio unavailability
+    // ignore audio unavailability in Jest / SSR
   }
 }
 
-function safeFighterCall(
-  fighter: string,
-  kind: 'signature' | 'cheer' | 'hurt' = 'cheer',
-  bypassCooldown = false,
-): void {
-  try {
-    band.fighterCall(fighter, kind, { bypassCooldown });
-  } catch {
-    // ignore audio unavailability
+function toSoundtrackWeapons(
+  weapons: readonly SummitWeaponBadge[] | undefined,
+): ReelSoundtrackWeapon[] {
+  if (!weapons || weapons.length === 0) return [];
+  return weapons.map(w =>
+    w.evolutionId
+      ? { id: w.id, level: w.level, evolutionId: w.evolutionId }
+      : { id: w.id, level: w.level },
+  );
+}
+
+function countUniqueSoundtrackWeapons(
+  primary: readonly ReelSoundtrackWeapon[],
+  fallback: readonly ReelSoundtrackWeapon[],
+): number {
+  const source = primary.length > 0 ? primary : fallback;
+  const seen = new Set<string>();
+  for (let i = 0; i < source.length && seen.size < 6; i++) {
+    const id = source[i]?.id?.trim();
+    if (id) seen.add(id);
   }
+  return seen.size;
+}
+
+function buildBeatSoundtrackInput(
+  beat: SummitReelBeat,
+  recap: SummitRecapBundle,
+  ensembleWeapons: readonly ReelSoundtrackWeapon[],
+  spotlightTotal: number,
+  paused: boolean,
+): ReelSoundtrackBeatInput {
+  if (beat.kind === 'cold_open') {
+    return {
+      kind: 'cold_open',
+      won: recap.won,
+      weapons: ensembleWeapons,
+      ensembleWeapons,
+      paused,
+    };
+  }
+  if (beat.kind === 'member_spotlight') {
+    const memberWeapons = toSoundtrackWeapons(beat.member?.weapons);
+    return {
+      kind: 'member_spotlight',
+      won: recap.won,
+      fighter: beat.member?.fighter,
+      weapons: memberWeapons,
+      ensembleWeapons,
+      spotlightIndex: beat.spotlightIndex ?? 0,
+      spotlightTotal: beat.spotlightTotal ?? spotlightTotal,
+      paused,
+    };
+  }
+  if (beat.kind === 'greatest_hit_spotlight') {
+    const memberWeapons = toSoundtrackWeapons(beat.member?.weapons);
+    return {
+      kind: 'greatest_hit',
+      won: recap.won,
+      fighter: beat.member?.fighter ?? beat.moment?.fighter,
+      weapons: memberWeapons.length > 0 ? memberWeapons : ensembleWeapons,
+      ensembleWeapons,
+      paused,
+    };
+  }
+  return {
+    kind: 'crew_finale',
+    won: recap.won,
+    weapons: ensembleWeapons,
+    ensembleWeapons,
+    paused,
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -706,6 +780,90 @@ const GoldenStarburst: React.FC<GoldenStarburstProps> = ({ active, appActive, re
   );
 };
 
+interface LiveSoundtrackPillProps {
+  instrumentCount: number;
+  accentColor: string;
+  playing: boolean;
+  appActive: boolean;
+  reduced: boolean;
+}
+
+/** Crisp GPU-only animated stage badge indicating live weapon-driven soundtrack voices. */
+const LiveSoundtrackPill: React.FC<LiveSoundtrackPillProps> = ({
+  instrumentCount,
+  accentColor,
+  playing,
+  appActive,
+  reduced,
+}) => {
+  const pulse = useSharedValue(1);
+  const glow = useSharedValue(0.92);
+
+  useEffect(() => {
+    cancelAnimation(pulse);
+    cancelAnimation(glow);
+    if (!playing || !appActive || reduced) {
+      pulse.value = 1;
+      glow.value = playing ? 0.92 : 0.68;
+      return;
+    }
+    pulse.value = 1;
+    glow.value = 0.82;
+    pulse.value = withRepeat(
+      withSequence(
+        withTiming(1.16, { duration: 420, easing: EASE.ui }),
+        withTiming(0.94, { duration: 420, easing: EASE.ui }),
+      ),
+      -1,
+      false,
+    );
+    glow.value = withRepeat(
+      withSequence(
+        withTiming(1, { duration: 420, easing: EASE.ui }),
+        withTiming(0.76, { duration: 420, easing: EASE.ui }),
+      ),
+      -1,
+      false,
+    );
+    return () => {
+      cancelAnimation(pulse);
+      cancelAnimation(glow);
+    };
+  }, [playing, appActive, reduced, pulse, glow]);
+
+  const iconStyle = useAnimatedStyle(() => ({
+    opacity: glow.value,
+    transform: [{ scale: pulse.value }],
+  }));
+
+  const count = Math.max(0, Math.min(6, instrumentCount));
+  const label =
+    count <= 0
+      ? '♫ SOUNDTRACK LIVE'
+      : count === 1
+        ? '♫ 1 INSTRUMENT LIVE'
+        : `♫ ${count} INSTRUMENTS LIVE`;
+
+  return (
+    <View
+      testID="summit-reel-soundtrack-pill"
+      pointerEvents="none"
+      style={[
+        st.soundtrackPill,
+        { borderColor: accentColor },
+        !playing && st.soundtrackPillPaused,
+      ]}
+    >
+      <Animated.View style={[st.soundtrackIconWrap, iconStyle]}>
+        <Icon name="skoll/sound-waves" size={11} color={COLORS.actionYellow} noShadow />
+      </Animated.View>
+      <Text style={st.soundtrackPillText} numberOfLines={1}>
+        {label}
+      </Text>
+    </View>
+  );
+};
+
 // ---------------------------------------------------------------------------
 // Main Component: SummitHighlightReelModal
 // ---------------------------------------------------------------------------
@@ -724,10 +882,19 @@ export function SummitHighlightReelModal({
 
   const beats = useMemo(() => buildSummitReelBeats(recap), [recap]);
   const finaleBeatIndex = useMemo(() => beats.findIndex(b => b.kind === 'finale'), [beats]);
+  const spotlightTotal = useMemo(
+    () => beats.filter(b => b.kind === 'member_spotlight').length,
+    [beats],
+  );
+  const ensembleSoundtrackWeapons = useMemo(
+    () => toSoundtrackWeapons(recap.ensembleWeapons),
+    [recap.ensembleWeapons],
+  );
 
   const [beatIndex, setBeatIndex] = useState(0);
   const [direction, setDirection] = useState<1 | -1>(1);
   const [playing, setPlaying] = useState(true);
+  const [soundMuted, setSoundMuted] = useState(false);
   const [playbackEpoch, setPlaybackEpoch] = useState(0);
   const [emoteNonce, setEmoteNonce] = useState(1);
   const [statusNote, setStatusNote] = useState<string | null>(null);
@@ -747,6 +914,11 @@ export function SummitHighlightReelModal({
   const finalizeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const beatTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastAccentRef = useRef<string>(beats[0]?.accentColor ?? '#F5B800');
+  const soundtrackRef = useRef<ReelSoundtrackSession | null>(null);
+  const lastSoundtrackPausedRef = useRef<boolean | null>(null);
+  const prevVisibleRef = useRef(false);
+  const skipStaleBeatSyncRef = useRef(false);
+  const latestFlagsRef = useRef({ playing, appActive, soundMuted, beatIndex });
 
   // Shared values for kinetic broadcast transitions
   const wipeProgress = useSharedValue(1);
@@ -757,6 +929,12 @@ export function SummitHighlightReelModal({
   const coldHeadlineScale = useSharedValue(1);
 
   const activeBeat = beats[Math.min(beatIndex, Math.max(0, beats.length - 1))] ?? beats[0];
+  const soundtrackPaused = !playing || !appActive || soundMuted;
+
+  // Keep latest playback/mute/visibility flags readable inside beat-sync & handlers without extra deps
+  useEffect(() => {
+    latestFlagsRef.current = { playing, appActive, soundMuted, beatIndex };
+  });
 
   // Probe browser video capture capability once when modal opens on web
   useEffect(() => {
@@ -794,16 +972,35 @@ export function SummitHighlightReelModal({
     return handle.stopAndExport();
   }, []);
 
-  // Reset state whenever modal opens
+  const disposeSoundtrack = useCallback(() => {
+    const session = soundtrackRef.current;
+    soundtrackRef.current = null;
+    lastSoundtrackPausedRef.current = null;
+    session?.dispose();
+  }, []);
+
+  // Reset state whenever modal opens or recap switches
   useEffect(() => {
+    const wasVisible = prevVisibleRef.current;
+    prevVisibleRef.current = visible;
     if (!visible) {
       clearScheduledTimers();
       stopActiveRecorder(true);
+      skipStaleBeatSyncRef.current = false;
       return;
+    }
+    const {
+      beatIndex: curBeat,
+      playing: curPlaying,
+      soundMuted: curMuted,
+    } = latestFlagsRef.current;
+    if ((!wasVisible && (curBeat !== 0 || !curPlaying || curMuted)) || (wasVisible && curBeat !== 0)) {
+      skipStaleBeatSyncRef.current = true;
     }
     setBeatIndex(0);
     setDirection(1);
     setPlaying(true);
+    setSoundMuted(false);
     setEmoteNonce(n => n + 1);
     setStatusNote(null);
     setRecordingFrames(0);
@@ -812,7 +1009,21 @@ export function SummitHighlightReelModal({
     lastAccentRef.current = firstAccent;
   }, [visible, recap, beats, clearScheduledTimers, stopActiveRecorder]);
 
-  // Cleanup on unmount
+  // Live weapon-driven soundtrack session lifecycle (create on open, dispose cleanly on close/unmount)
+  useEffect(() => {
+    if (!visible) {
+      disposeSoundtrack();
+      return;
+    }
+    if (!soundtrackRef.current) {
+      soundtrackRef.current = createReelSoundtrackSession();
+    }
+    return () => {
+      disposeSoundtrack();
+    };
+  }, [visible, disposeSoundtrack]);
+
+  // Cleanup animations & timers on unmount
   useEffect(() => {
     return () => {
       clearScheduledTimers();
@@ -835,7 +1046,7 @@ export function SummitHighlightReelModal({
     coldHeadlineScale,
   ]);
 
-  // Beat transition choreography + backdrop accent morph + non-halting audio cues
+  // Beat transition choreography + backdrop accent morph
   useEffect(() => {
     if (!visible || !activeBeat) return;
 
@@ -892,26 +1103,6 @@ export function SummitHighlightReelModal({
       recorderRef.current?.refreshAssets();
       setStatusNote(`Recording ${beatIndex + 1}/${beats.length} · ${activeBeat.label}…`);
     }
-
-    // 4. Beat-specific non-halting audio cues (never call sfx('victory'), which halts live music!)
-    if (appActive) {
-      if (activeBeat.kind === 'cold_open') {
-        safeSfx('whoosh');
-        safeBandCue('starSwoosh');
-      } else if (
-        activeBeat.kind === 'member_spotlight' ||
-        activeBeat.kind === 'greatest_hit_spotlight'
-      ) {
-        safeSfx('whoosh');
-        safeBandCue('multStep', { slot: beatIndex });
-        if (!reduced && activeBeat.member) {
-          safeFighterCall(activeBeat.member.fighter, 'cheer', false);
-        }
-      } else if (activeBeat.kind === 'finale') {
-        safeBandCue('storyClimax');
-        safeBandCue('star', { amount: 3 });
-      }
-    }
   }, [
     visible,
     beatIndex,
@@ -920,7 +1111,6 @@ export function SummitHighlightReelModal({
     beats.length,
     direction,
     reduced,
-    appActive,
     accentMorph,
     wipeProgress,
     slideX,
@@ -928,6 +1118,64 @@ export function SummitHighlightReelModal({
     parallaxX,
     coldHeadlineScale,
   ]);
+
+  // Sync live weapon-driven celebration soundtrack whenever active beat or replay epoch changes
+  useEffect(() => {
+    if (!visible || !activeBeat) return;
+    if (skipStaleBeatSyncRef.current) {
+      skipStaleBeatSyncRef.current = false;
+      return;
+    }
+    const session = soundtrackRef.current;
+    if (!session) return;
+
+    const {
+      playing: isPlaying,
+      appActive: isAppActive,
+      soundMuted: isMuted,
+    } = latestFlagsRef.current;
+    const isPaused = !isPlaying || !isAppActive || isMuted;
+    const beatInput = buildBeatSoundtrackInput(
+      activeBeat,
+      recap,
+      ensembleSoundtrackWeapons,
+      spotlightTotal,
+      isPaused,
+    );
+    lastSoundtrackPausedRef.current = isPaused;
+    session.syncBeat(beatInput, { triggerStings: !isMuted });
+
+    // Light non-halting UI whip-swoosh on opening & spotlight sweeps (never sfx('victory')!)
+    if (isAppActive && !isMuted && activeBeat.kind !== 'finale') {
+      safeSfx('whoosh');
+    }
+  }, [
+    visible,
+    beatIndex,
+    playbackEpoch,
+    activeBeat,
+    recap,
+    ensembleSoundtrackWeapons,
+    spotlightTotal,
+  ]);
+
+  // Sync pause, app backgrounding, and in-reel sound mute without interrupting visual playback
+  useEffect(() => {
+    if (!visible) {
+      lastSoundtrackPausedRef.current = null;
+      return;
+    }
+    const session = soundtrackRef.current;
+    if (!session || lastSoundtrackPausedRef.current === null) return;
+
+    if (lastSoundtrackPausedRef.current !== soundtrackPaused) {
+      lastSoundtrackPausedRef.current = soundtrackPaused;
+      session.setPaused(soundtrackPaused);
+    }
+    if (soundMuted) {
+      safeBandHalt();
+    }
+  }, [visible, soundtrackPaused, soundMuted]);
 
   // Auto-advance timer (pauses cleanly when paused, backgrounded, or at Finale)
   useEffect(() => {
@@ -998,7 +1246,7 @@ export function SummitHighlightReelModal({
       setDirection(clamped >= beatIndex ? 1 : -1);
       setBeatIndex(clamped);
       setEmoteNonce(n => n + 1);
-      safeSfx('click');
+      if (!latestFlagsRef.current.soundMuted) safeSfx('click');
     },
     [beats.length, beatIndex],
   );
@@ -1009,13 +1257,13 @@ export function SummitHighlightReelModal({
       setDirection(-1);
       setBeatIndex(0);
       setEmoteNonce(n => n + 1);
-      safeSfx('click');
+      if (!latestFlagsRef.current.soundMuted) safeSfx('click');
       return;
     }
     setDirection(-1);
     setBeatIndex(prev => Math.max(0, prev - 1));
     setEmoteNonce(n => n + 1);
-    safeSfx('click');
+    if (!latestFlagsRef.current.soundMuted) safeSfx('click');
   }, [beatIndex]);
 
   const handleNext = useCallback(() => {
@@ -1024,32 +1272,44 @@ export function SummitHighlightReelModal({
       setDirection(1);
       setBeatIndex(0);
       setPlaying(true);
+      setPlaybackEpoch(e => e + 1);
       setEmoteNonce(n => n + 1);
-      safeSfx('click');
+      if (!latestFlagsRef.current.soundMuted) safeSfx('click');
       return;
     }
     setDirection(1);
     setBeatIndex(prev => Math.min(beats.length - 1, prev + 1));
     setEmoteNonce(n => n + 1);
-    safeSfx('click');
+    if (!latestFlagsRef.current.soundMuted) safeSfx('click');
   }, [beatIndex, beats.length]);
 
   const handleTogglePlay = useCallback(() => {
     if (recordingRef.current) return;
-    safeSfx('click');
+    if (!latestFlagsRef.current.soundMuted) safeSfx('click');
     if (beatIndex >= beats.length - 1) {
       setDirection(1);
       setBeatIndex(0);
       setPlaying(true);
+      setPlaybackEpoch(e => e + 1);
       setEmoteNonce(n => n + 1);
       return;
     }
     setPlaying(p => !p);
   }, [beatIndex, beats.length]);
 
+  const handleToggleSoundMute = useCallback(() => {
+    setSoundMuted(prev => {
+      const next = !prev;
+      if (!next) {
+        safeSfx('click');
+      }
+      return next;
+    });
+  }, []);
+
   const handleReplay = useCallback(() => {
     if (recordingRef.current) return;
-    safeSfx('click');
+    if (!latestFlagsRef.current.soundMuted) safeSfx('click');
     setDirection(1);
     setBeatIndex(0);
     setPlaying(true);
@@ -1058,23 +1318,25 @@ export function SummitHighlightReelModal({
   }, []);
 
   const handleClose = useCallback(() => {
-    safeSfx('back');
+    if (!latestFlagsRef.current.soundMuted) safeSfx('back');
     clearScheduledTimers();
     stopActiveRecorder(true);
+    disposeSoundtrack();
     onClose();
-  }, [clearScheduledTimers, stopActiveRecorder, onClose]);
+  }, [clearScheduledTimers, stopActiveRecorder, disposeSoundtrack, onClose]);
 
   const handleOpenPhoto = useCallback(() => {
-    safeSfx('confirm');
+    if (!latestFlagsRef.current.soundMuted) safeSfx('confirm');
     clearScheduledTimers();
     stopActiveRecorder(true);
+    disposeSoundtrack();
     onOpenGroupPhoto?.();
-  }, [clearScheduledTimers, stopActiveRecorder, onOpenGroupPhoto]);
+  }, [clearScheduledTimers, stopActiveRecorder, disposeSoundtrack, onOpenGroupPhoto]);
 
   // Share Card PNG (1080×1920 crisp portrait capture of active stage)
   const handleShareCard = useCallback(async () => {
     if (sharingPng || recordingRef.current) return;
-    safeSfx('click');
+    if (!latestFlagsRef.current.soundMuted) safeSfx('click');
     const stageEl = stageRef.current as unknown as HTMLElement | null;
     if (!stageEl) {
       setStatusNote('Stage is still loading — try again in a moment.');
@@ -1106,7 +1368,10 @@ export function SummitHighlightReelModal({
   // Save Video (live DOM + Web Audio recording from Beat 0 through Finale)
   const handleSaveVideo = useCallback(async () => {
     if (recordingRef.current) return;
-    safeSfx('click');
+    if (!latestFlagsRef.current.soundMuted) safeSfx('click');
+    // Unlock & prime Web Audio synchronously in the click gesture BEFORE any await
+    // and BEFORE startLiveElementVideoRecording taps chip.tapAudioStream().
+    soundtrackRef.current?.prepareForVideoCapture();
     if (Platform.OS !== 'web') {
       setStatusNote('Video export is supported on Chrome & Edge Web — try Share Card PNG!');
       return;
@@ -1204,6 +1469,13 @@ export function SummitHighlightReelModal({
 
   const activeBeatKey = `${activeBeat?.id ?? 'beat'}-${beatIndex}`;
   const displayCrew = recap.crew.slice(0, 4);
+  const activeInstrumentCount =
+    activeBeat.kind === 'member_spotlight' || activeBeat.kind === 'greatest_hit_spotlight'
+      ? countUniqueSoundtrackWeapons(
+          toSoundtrackWeapons(activeBeat.member?.weapons),
+          ensembleSoundtrackWeapons,
+        )
+      : countUniqueSoundtrackWeapons(ensembleSoundtrackWeapons, ensembleSoundtrackWeapons);
   const coldRigSize =
     displayCrew.length <= 1 ? 112 : displayCrew.length === 2 ? 86 : displayCrew.length === 3 ? 72 : 60;
   const finaleRigSize =
@@ -1253,16 +1525,37 @@ export function SummitHighlightReelModal({
                     : 'SUMMIT HIGHLIGHT REEL'}
               </Text>
             </View>
-            <TouchableOpacity
-              testID="summit-reel-close"
-              onPress={handleClose}
-              style={st.closeBtn}
-              hitSlop={HIT_SLOP}
-              accessibilityRole="button"
-              accessibilityLabel="Close highlight reel"
-            >
-              <Icon name="lorc/cross-mark" size={14} color={INK} />
-            </TouchableOpacity>
+            <View style={st.topHeaderActions}>
+              <TouchableOpacity
+                testID="summit-reel-sound-toggle"
+                onPress={handleToggleSoundMute}
+                style={[st.soundBtn, soundMuted && st.soundBtnMuted]}
+                hitSlop={HIT_SLOP}
+                accessibilityRole="button"
+                accessibilityLabel={
+                  soundMuted ? 'Unmute highlight reel music' : 'Mute highlight reel music'
+                }
+                accessibilityState={{ selected: !soundMuted }}
+              >
+                <Icon
+                  name="delapouite/sound-on"
+                  size={14}
+                  color={soundMuted ? '#94A3B8' : INK}
+                  noShadow
+                />
+                {soundMuted && <View pointerEvents="none" style={st.soundMuteSlash} />}
+              </TouchableOpacity>
+              <TouchableOpacity
+                testID="summit-reel-close"
+                onPress={handleClose}
+                style={st.closeBtn}
+                hitSlop={HIT_SLOP}
+                accessibilityRole="button"
+                accessibilityLabel="Close highlight reel"
+              >
+                <Icon name="lorc/cross-mark" size={14} color={INK} />
+              </TouchableOpacity>
+            </View>
           </View>
 
           <Animated.View style={[st.bodyCenter, contentStyle]}>
@@ -1351,9 +1644,19 @@ export function SummitHighlightReelModal({
                         ACT 0{activeBeat.actNumber} · {activeBeat.label}
                       </Text>
                     </View>
-                    <Text style={st.seedBugText} numberOfLines={1}>
-                      A{recap.ascent} · {recap.seed}
-                    </Text>
+                    {!soundMuted ? (
+                      <LiveSoundtrackPill
+                        instrumentCount={activeInstrumentCount}
+                        accentColor={activeBeat.accentColor}
+                        playing={playing}
+                        appActive={appActive}
+                        reduced={reduced}
+                      />
+                    ) : (
+                      <Text style={st.seedBugText} numberOfLines={1}>
+                        A{recap.ascent} · {recap.seed}
+                      </Text>
+                    )}
                   </View>
 
                   {/* Tap-Left / Tap-Right Story Scrubbing Zones */}
@@ -1806,7 +2109,7 @@ export function SummitHighlightReelModal({
                       NSHAPES • STARFALL SUMMIT
                     </Text>
                     <Text style={st.watermarkSeed} numberOfLines={1}>
-                      {recap.seed}
+                      A{recap.ascent} · {recap.seed}
                     </Text>
                   </View>
 
@@ -2013,7 +2316,14 @@ const st = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     flex: 1,
+    minWidth: 0,
     gap: 8,
+  },
+  topHeaderActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    flexShrink: 0,
   },
   liveDotBadge: {
     width: 26,
@@ -2032,6 +2342,29 @@ const st = StyleSheet.create({
     fontWeight: '900',
     letterSpacing: 1,
     color: COLORS.canvasWhite,
+  },
+  soundBtn: {
+    width: 30,
+    height: 30,
+    borderRadius: 9,
+    backgroundColor: COLORS.actionYellow,
+    borderWidth: 2,
+    borderColor: INK,
+    alignItems: 'center',
+    justifyContent: 'center',
+    position: 'relative',
+  },
+  soundBtnMuted: {
+    backgroundColor: '#1E2538',
+    borderColor: '#475569',
+  },
+  soundMuteSlash: {
+    position: 'absolute',
+    width: 18,
+    height: 2.5,
+    borderRadius: 2,
+    backgroundColor: COLORS.impactRed,
+    transform: [{ rotate: '-45deg' }],
   },
   closeBtn: {
     width: 30,
@@ -2139,24 +2472,52 @@ const st = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 8,
+    gap: 6,
     zIndex: 25,
   },
   actPill: {
     backgroundColor: 'rgba(11, 16, 32, 0.85)',
     borderWidth: 1.5,
     borderRadius: 999,
-    paddingHorizontal: 10,
+    paddingHorizontal: 8,
     paddingVertical: 3,
     flexShrink: 1,
   },
   actPillText: {
     flexShrink: 1,
     fontFamily: MONO_FONT,
-    fontSize: 10,
+    fontSize: 9.5,
     fontWeight: '800',
-    letterSpacing: 0.9,
+    letterSpacing: 0.7,
     color: COLORS.canvasWhite,
+  },
+  soundtrackPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: 'rgba(11, 16, 32, 0.88)',
+    borderWidth: 1.5,
+    borderRadius: 999,
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+    flexShrink: 1,
+    maxWidth: 164,
+  },
+  soundtrackPillPaused: {
+    opacity: 0.72,
+  },
+  soundtrackIconWrap: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  soundtrackPillText: {
+    flexShrink: 1,
+    fontFamily: MONO_FONT,
+    fontSize: 8.5,
+    fontWeight: '900',
+    letterSpacing: 0.45,
+    color: COLORS.actionYellow,
   },
   seedBugText: {
     flexShrink: 1,
