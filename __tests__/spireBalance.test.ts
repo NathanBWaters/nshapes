@@ -162,6 +162,26 @@ describe('Starfall Summit — invariants, economy & dead-item gates', () => {
       expect(b.hp).toBeGreaterThan(prev);
       prev = b.hp;
     }
+
+    // Across every Act 1..12 and Ascension 0/10/20, the Act Boss must strictly exceed
+    // Row 6 Elite HP (no Endless boss inversion) and scale strictly Act-over-Act.
+    for (const ascension of [0, 10, 20]) {
+      for (let act = 1; act <= 12; act++) {
+        const row0Skirmish = expectedSpireEncounterBudget({ act, row: 0, kind: 'skirmish', ascension });
+        const row6Skirmish = expectedSpireEncounterBudget({ act, row: 6, kind: 'skirmish', ascension });
+        const row6Elite = expectedSpireEncounterBudget({ act, row: 6, kind: 'elite', ascension });
+        const boss = expectedSpireEncounterBudget({ act, row: 8, kind: 'boss', ascension });
+        const nextActBoss = expectedSpireEncounterBudget({ act: act + 1, row: 8, kind: 'boss', ascension });
+        expect(row6Skirmish.hp).toBeGreaterThan(row0Skirmish.hp);
+        expect(row6Elite.hp).toBeGreaterThan(row6Skirmish.hp);
+        expect(boss.hp).toBeGreaterThan(row6Elite.hp);
+        expect(nextActBoss.hp).toBeGreaterThan(boss.hp);
+        if (ascension === 0) {
+          const nextActStart = expectedSpireEncounterBudget({ act: act + 1, row: 0, kind: 'skirmish', ascension });
+          expect(nextActStart.hp).toBeGreaterThan(boss.hp);
+        }
+      }
+    }
   });
 
   it('wires Summit cross-floor compounding (Interest, Starforge, Elite-Only Evolutions + $150 Reroll, Bridge scaling)', () => {

@@ -11,7 +11,7 @@ import type { CharacterName } from '@/types';
 import type { RunState, ScalingPassiveId, SynergyAttrId } from '@/adventure/types';
 import { getArmoryWeapon } from '@/adventure/data/armory';
 import { scalingPassivesForFighter } from '@/adventure/data/passives';
-import { isGlassCannonNode, skillTreeOf } from '@/adventure/data/skillTrees';
+import { exclusiveConflictFor, isGlassCannonNode, skillTreeOf } from '@/adventure/data/skillTrees';
 import { getUpgrade } from '@/adventure/data/upgrades';
 import { weaponRole } from '@/adventure/data/weaponRoles';
 import { MAX_WEAPON_LEVEL } from '@/adventure/data/weaponStats';
@@ -46,6 +46,7 @@ import type {
   SpireShopUpgradeKind,
   SpireShopUpgradeOffer,
   SpireShopWeaponOffer,
+  SpireTelemetryChoices,
   SpireTreasureState,
 } from '../types';
 
@@ -325,7 +326,31 @@ export const rollSynergyWeapons = (
   return beltFull ? [...upgradeOffers, ...newOffers] : [...newOffers, ...upgradeOffers];
 };
 
-/** Pick `count` Fighter Skill Tree nodes not yet owned (prioritizing nodes linked to already-owned nodes / roots!). */
+/** True when `nodeId` is unowned and has no mutually-exclusive conflict with owned Summit skill nodes. */
+const canAddSpireSkillNode = (run: Pick<SpireRun, 'skillNodes'>, nodeId: string): boolean =>
+  !run.skillNodes.includes(nodeId) && !exclusiveConflictFor(run.skillNodes, nodeId);
+
+/** Append weapon offer/pick/buy/reroll telemetry accumulated between fights onto `SpireRun.pendingChoices`. */
+const appendPendingChoices = (
+  prev: SpireTelemetryChoices | undefined,
+  delta: Partial<{
+    offered: readonly string[];
+    picked: readonly string[];
+    bought: readonly string[];
+    rerolls: number;
+  }>
+): SpireTelemetryChoices | undefined => {
+  const offered = delta.offered?.length ? [...(prev?.offered ?? []), ...delta.offered] : [...(prev?.offered ?? [])];
+  const picked = delta.picked?.length ? [...(prev?.picked ?? []), ...delta.picked] : [...(prev?.picked ?? [])];
+  const bought = delta.bought?.length ? [...(prev?.bought ?? []), ...delta.bought] : [...(prev?.bought ?? [])];
+  const rerolls = (prev?.rerolls ?? 0) + (delta.rerolls ?? 0);
+  if (offered.length === 0 && picked.length === 0 && bought.length === 0 && rerolls === 0) {
+    return undefined;
+  }
+  return { offered, picked, bought, rerolls };
+};
+
+/** Pick `count` Fighter Skill Tree nodes not yet owned (respecting `exclusiveWith` / `exclusiveGroup` and prioritizing nodes linked to owned nodes / roots). */
 export const rollSkillNodeOptions = (
   run: Pick<SpireRun, 'fighter' | 'skillNodes'>,
   rng: Rng,
@@ -338,6 +363,7 @@ export const rollSkillNodeOptions = (
   const unowned = tree.filter(n => {
     if (n.scalingPassiveId) return false;
     if (owned.has(n.id) || seen.has(n.id)) return false;
+    if (exclusiveConflictFor(run.skillNodes, n.id)) return false;
     seen.add(n.id);
     return true;
   });
@@ -908,9 +934,19 @@ export const selectSpireNode = (run: SpireRun, nodeId: string): SpireRun => {
   }
 
   if (node.kind === 'shop') {
-    return withRng(base, rng => ({
-      run: { ...base, lockedShop: undefined, phase: 'shop', shop: buildShopState(base, rng, 0, base.lockedShop) },
-    }));
+    return withRng(base, rng => {
+      const shop = buildShopState(base, rng, 0, base.lockedShop);
+      const offered = shop.weapons.filter(w => !w.sold).map(w => w.weaponId);
+      return {
+        run: {
+          ...base,
+          lockedShop: undefined,
+          phase: 'shop',
+          shop,
+          pendingChoices: appendPendingChoices(base.pendingChoices, { offered }),
+        },
+      };
+    });
   }
 
   if (node.kind === 'campfire') {
@@ -932,7 +968,14 @@ export const selectSpireNode = (run: SpireRun, nodeId: string): SpireRun => {
         weaponOffer: offer,
         claimed: false,
       };
-      return { run: { ...base, phase: 'treasure', treasure } };
+      return {
+        run: {
+          ...base,
+          phase: 'treasure',
+          treasure,
+          pendingChoices: appendPendingChoices(base.pendingChoices, { offered: [offer.weaponId] }),
+        },
+      };
     });
   }
 
@@ -1012,6 +1055,7 @@ export const retreatSpireBattle = (run: SpireRun, foeName?: string): SpireRun =>
       hearts: 0,
       phase: 'defeat',
       prevNodeId: undefined,
+      pendingChoices: undefined,
       defeatedBy: foeName ?? run.activeEncounter?.name ?? 'Retreated',
     };
   }
@@ -1020,6 +1064,7 @@ export const retreatSpireBattle = (run: SpireRun, foeName?: string): SpireRun =>
     hearts: run.hearts - 1,
     retreats: (run.retreats ?? 0) + 1,
     prevNodeId: undefined,
+    pendingChoices: undefined,
     phase: 'preview',
   };
 };
@@ -1076,6 +1121,7 @@ export const completeSpireBattle = (run: SpireRun, fight: RunState): SpireRun =>
       hearts: 0,
       phase: 'defeat',
       seenEnemies,
+      pendingChoices: undefined,
       stats: nextStats,
       defeatedBy: fight.foeName,
     };
@@ -1156,6 +1202,7 @@ export const completeSpireBattle = (run: SpireRun, fight: RunState): SpireRun =>
       awakenedEvoIds,
       phase: 'reward',
       seenEnemies,
+      pendingChoices: undefined,
       reward,
       stats: nextStats,
     };
@@ -1254,6 +1301,9 @@ export const completeSpireBattle = (run: SpireRun, fight: RunState): SpireRun =>
         phase: 'reward',
         seenEnemies,
         ...(nextLastChallengeKinds ? { lastChallengeKinds: nextLastChallengeKinds } : {}),
+        pendingChoices: appendPendingChoices(undefined, {
+          offered: weaponOptions.map(o => o.weaponId),
+        }),
         reward,
         stats: nextStats,
       },
@@ -1275,6 +1325,10 @@ export const claimRewardWeapon = (run: SpireRun, index: number, replaceWeaponId?
   if (!pick) return run;
   const next = acquireSpireWeapon(run, pick.weaponId, pick.level, replaceWeaponId);
   if (!next) return run;
+  const nextWithChoice: SpireRun = {
+    ...next,
+    pendingChoices: appendPendingChoices(next.pendingChoices, { picked: [pick.weaponId] }),
+  };
   // Refresh evolution options whenever:
   // (a) swapping out a weapon (`replaceWeaponId`) orphaned an existing offered evolution, OR
   // (b) on Elites, < 3 evolutions were available before drafting a new weapon.
@@ -1282,14 +1336,14 @@ export const claimRewardWeapon = (run: SpireRun, index: number, replaceWeaponId?
     const existingEvos = run.reward.evolutionOptions ?? [];
     const stillValidEvos = existingEvos.filter(id => {
       const def = getWeaponEvolution(id);
-      return Boolean(def && next.weapons.includes(def.weaponId) && !(next.unlockedEvolutions ?? []).includes(id));
+      return Boolean(def && nextWithChoice.weapons.includes(def.weaponId) && !(nextWithChoice.unlockedEvolutions ?? []).includes(id));
     });
     const hadOrphaned = stillValidEvos.length < existingEvos.length;
     if (hadOrphaned || (run.reward.nodeKind === 'elite' && existingEvos.length < 3)) {
       return withRng(
-        { ...next, reward: { ...run.reward, weaponClaimed: true } },
+        { ...nextWithChoice, reward: { ...run.reward, weaponClaimed: true } },
         rng => {
-          const freshPool = rollEvolutionOptions(next, rng, 3);
+          const freshPool = rollEvolutionOptions(nextWithChoice, rng, 3);
           const merged = hadOrphaned
             ? [
                 ...stillValidEvos,
@@ -1298,7 +1352,7 @@ export const claimRewardWeapon = (run: SpireRun, index: number, replaceWeaponId?
             : freshPool;
           return {
             run: {
-              ...next,
+              ...nextWithChoice,
               reward: {
                 ...run.reward!,
                 weaponClaimed: true,
@@ -1311,7 +1365,7 @@ export const claimRewardWeapon = (run: SpireRun, index: number, replaceWeaponId?
       );
     }
   }
-  return { ...next, reward: { ...run.reward, weaponClaimed: true } };
+  return { ...nextWithChoice, reward: { ...run.reward, weaponClaimed: true } };
 };
 
 export const rerollRewardWeapons = (run: SpireRun): SpireRun => {
@@ -1339,6 +1393,10 @@ export const rerollRewardWeapons = (run: SpireRun): SpireRun => {
         ...run,
         coins: run.coins - cost,
         stats: { ...run.stats, coinsSpent: run.stats.coinsSpent + cost },
+        pendingChoices: appendPendingChoices(run.pendingChoices, {
+          offered: fresh.map(o => o.weaponId),
+          rerolls: 1,
+        }),
         reward: {
           ...run.reward!,
           weaponOptions: fresh,
@@ -1363,7 +1421,7 @@ export const skipRewardWeapon = (run: SpireRun): SpireRun => {
 export const claimRewardSkillNode = (run: SpireRun, nodeId: string): SpireRun => {
   if (run.phase !== 'reward' || !run.reward || run.reward.skillClaimed) return run;
   if (!run.reward.skillOptions.includes(nodeId)) return run;
-  if (run.skillNodes.includes(nodeId)) return run;
+  if (!canAddSpireSkillNode(run, nodeId)) return run;
   return clampSpireRunHearts({
     ...run,
     skillNodes: [...run.skillNodes, nodeId],
@@ -1574,6 +1632,7 @@ export const shopBuyWeapon = (run: SpireRun, index: number, replaceWeaponId?: st
     ...next,
     coins: run.coins - offer.price,
     stats: { ...run.stats, coinsSpent: run.stats.coinsSpent + offer.price },
+    pendingChoices: appendPendingChoices(next.pendingChoices, { bought: [offer.weaponId] }),
     shop: {
       ...run.shop,
       weapons: run.shop.weapons.map((w, i) => {
@@ -1756,11 +1815,16 @@ export const shopReroll = (run: SpireRun): SpireRun => {
   const locked = extractLockedShop(run.shop);
   return withRng(run, rng => {
     const fresh = buildShopState(run, rng, nextRerolls, locked);
+    const newlyOffered = fresh.weapons.filter(w => !w.sold && !w.locked).map(w => w.weaponId);
     return {
       run: {
         ...run,
         coins: run.coins - cost,
         stats: { ...run.stats, coinsSpent: run.stats.coinsSpent + cost },
+        pendingChoices: appendPendingChoices(run.pendingChoices, {
+          offered: newlyOffered,
+          rerolls: 1,
+        }),
         shop: { ...fresh, healed: run.shop!.healed, forged: run.shop!.forged },
       },
     };
@@ -1833,7 +1897,7 @@ export const campfireForge = (run: SpireRun, weaponId: string): SpireRun => {
 export const campfireMeditate = (run: SpireRun, nodeId: string): SpireRun => {
   if (run.phase !== 'campfire' || !run.campfire || run.campfire.resolved) return run;
   if (!run.campfire.skillOptions.includes(nodeId)) return run;
-  if (run.skillNodes.includes(nodeId)) return run;
+  if (!canAddSpireSkillNode(run, nodeId)) return run;
   const skillNodes = [...run.skillNodes, nodeId];
   const node = skillTreeOf(run.fighter).find(n => n.id === nodeId);
   const nodeName = node?.name ?? 'Technique';
@@ -1873,7 +1937,12 @@ export const claimTreasure = (
     if (!acquired) return run;
     const isUpgrade = run.weaponLevels[t.weaponOffer.weaponId] !== undefined;
     const swappedOut = !isUpgrade && run.weapons.length >= MAX_SUMMIT_WEAPONS ? replaceWeaponId : undefined;
-    next = acquired;
+    next = {
+      ...acquired,
+      pendingChoices: appendPendingChoices(acquired.pendingChoices, {
+        picked: [t.weaponOffer.weaponId],
+      }),
+    };
     const wName = getArmoryWeapon(t.weaponOffer.weaponId)?.name ?? t.weaponOffer.weaponId;
     const finalLv = next.weaponLevels[t.weaponOffer.weaponId] ?? t.weaponOffer.level;
     if (swappedOut) {
@@ -2319,6 +2388,13 @@ export const chooseEventOption = (run: SpireRun, optionId: string): SpireRun => 
     return {
       run: clampSpireRunHearts({
         ...next,
+        ...(pendingWeaponOptions?.length
+          ? {
+              pendingChoices: appendPendingChoices(next.pendingChoices, {
+                offered: pendingWeaponOptions.map(o => o.weaponId),
+              }),
+            }
+          : {}),
         event: {
           eventId: ev.id,
           resolved: true,
@@ -2355,6 +2431,7 @@ export const resolveEventPendingWeapon = (
       : `Claimed ${wName} (Lv ${finalLv})!`;
   return {
     ...next,
+    pendingChoices: appendPendingChoices(next.pendingChoices, { picked: [pick.weaponId] }),
     event: {
       ...run.event,
       pendingWeaponOptions: undefined,
@@ -2379,7 +2456,7 @@ export const skipEventPendingWeapon = (run: SpireRun): SpireRun => {
 export const resolveEventPendingSkill = (run: SpireRun, nodeId: string): SpireRun => {
   if (run.phase !== 'event' || !run.event?.pendingSkillOptions) return run;
   if (!run.event.pendingSkillOptions.includes(nodeId)) return run;
-  if (run.skillNodes.includes(nodeId)) return run;
+  if (!canAddSpireSkillNode(run, nodeId)) return run;
   const skillNodes = [...run.skillNodes, nodeId];
   const node = skillTreeOf(run.fighter).find(n => n.id === nodeId);
   const nodeName = node?.name ?? 'Technique';

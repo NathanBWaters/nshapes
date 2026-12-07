@@ -14,6 +14,7 @@ import {
 } from '@/utils/fighterMigration';
 import { mergeDiscoveredEvolutions } from '@/adventure/save';
 import { diffUtcDays, isValidDateKey } from '@/adventure/dailySeed';
+import { exclusiveConflictFor } from '@/adventure/data/skillTrees';
 import { MAX_ASCENSION } from './data/ascensions';
 import { clampSpireRunHearts } from './engine/runState';
 import { computeSpireRating } from './engine/share';
@@ -274,18 +275,60 @@ export const hydrateSpireRun = (rawParsed: unknown): SpireRun | null => {
           : [],
       }
     : undefined;
+  const rawSkillNodes = migrateSkillNodeIdList(parsed.skillNodes);
+  const skillNodes: string[] = [];
+  for (const id of rawSkillNodes) {
+    if (!skillNodes.includes(id) && !exclusiveConflictFor(skillNodes, id)) {
+      skillNodes.push(id);
+    }
+  }
+  const filterDraftableSkills = (ids: string[]): string[] =>
+    ids.filter(id => !skillNodes.includes(id) && !exclusiveConflictFor(skillNodes, id));
+  const sanitizedReward = reward
+    ? { ...reward, skillOptions: filterDraftableSkills(reward.skillOptions) }
+    : null;
+  const sanitizedCampfire = campfire
+    ? { ...campfire, skillOptions: filterDraftableSkills(campfire.skillOptions) }
+    : null;
+  const sanitizedEvent = event
+    ? {
+        ...event,
+        ...(event.pendingSkillOptions !== undefined
+          ? { pendingSkillOptions: filterDraftableSkills(event.pendingSkillOptions) }
+          : {}),
+      }
+    : null;
+  const pendingChoices = isRecord(parsed.pendingChoices)
+    ? {
+        offered: Array.isArray(parsed.pendingChoices.offered)
+          ? parsed.pendingChoices.offered.filter((s): s is string => typeof s === 'string')
+          : [],
+        picked: Array.isArray(parsed.pendingChoices.picked)
+          ? parsed.pendingChoices.picked.filter((s): s is string => typeof s === 'string')
+          : [],
+        bought: Array.isArray(parsed.pendingChoices.bought)
+          ? parsed.pendingChoices.bought.filter((s): s is string => typeof s === 'string')
+          : [],
+        rerolls:
+          typeof parsed.pendingChoices.rerolls === 'number' && Number.isFinite(parsed.pendingChoices.rerolls)
+            ? Math.max(0, Math.floor(parsed.pendingChoices.rerolls))
+            : 0,
+      }
+    : undefined;
+
   const run: SpireRun = {
     ...(parsedRest as SpireRun),
     ...(hydratedStats ? { stats: hydratedStats } : {}),
     fighter: migrateCharacterName(parsed.fighter),
-    skillNodes: migrateSkillNodeIdList(parsed.skillNodes),
+    skillNodes,
     upgrades,
     shop,
     lockedShop,
-    reward,
-    campfire,
+    pendingChoices,
+    reward: sanitizedReward,
+    campfire: sanitizedCampfire,
     treasure,
-    event,
+    event: sanitizedEvent,
     seenEvents,
     seenEnemies,
   };

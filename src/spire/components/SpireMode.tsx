@@ -41,6 +41,7 @@ import {
 } from '@/analytics/fightEvent';
 import {
   buildSpireWeaponBuilds,
+  computeSpireSummitScaling,
   isCoopPartySize,
   SPIRE_FIGHT_FEATURES,
   spireEncounterToLevel,
@@ -525,17 +526,30 @@ const SpireMode: React.FC<Props> = ({
     setLastFightFeedback(null);
   }, [updateRun]);
 
-  const spireFightMeta = (spireRun: SpireRun, fightRun: RunState): SpireFightMeta => ({
-    runId: spireRun.id,
-    act: spireRun.act,
-    floor: spireRun.floor,
-    ascension: spireRun.ascension,
-    endless: spireRun.endless,
-    nodeKind: spireRun.activeEncounter?.kind ?? 'skirmish',
-    weaponLevels: { ...spireRun.weaponLevels },
-    parries: fightRun.parriesLanded,
-    perfectParries: fightRun.perfectParriesLanded,
-  });
+  const spireFightMeta = (spireRun: SpireRun, fightRun: RunState): SpireFightMeta => {
+    const summitScaling = computeSpireSummitScaling(spireRun);
+    return {
+      runId: spireRun.id,
+      act: spireRun.act,
+      floor: spireRun.floor,
+      ascension: spireRun.ascension,
+      endless: spireRun.endless,
+      nodeKind: spireRun.activeEncounter?.kind ?? 'skirmish',
+      weaponLevels: { ...spireRun.weaponLevels },
+      parries: fightRun.parriesLanded,
+      perfectParries: fightRun.perfectParriesLanded,
+      ...(summitScaling ? { summitScaling } : {}),
+      scalingPassive: spireRun.scalingPassive ?? null,
+      startingHearts: spireRun.hearts,
+      startingHints: spireRun.startingHints,
+      startingGraces: spireRun.startingGraces,
+      boardSize: spireRun.activeEncounter?.boardSize,
+      timerSec: spireRun.activeEncounter ? Math.max(45, spireRun.activeEncounter.timer) : undefined,
+      extraEvolutionDurationMs: spireRun.extraEvolutionDurationMs,
+      extraEvolutionChargeBonus: spireRun.extraEvolutionChargeBonus,
+      ...(spireRun.pendingChoices ? { choices: spireRun.pendingChoices } : {}),
+    };
+  };
 
   const handleBattleFinish = useCallback((fightRun: RunState, tape: FightTape) => {
     if (!run || !run.activeEncounter) return;

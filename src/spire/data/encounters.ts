@@ -290,7 +290,9 @@ export const spireActCurve = (act: number): SpireActCurve => {
     start: Math.round(SUMMIT_HP_CURVE[3].end * 1.15 * scale),
     end: Math.round(SUMMIT_HP_CURVE[3].boss * 1.15 * scale),
     eliteMult: 1.48,
-    boss: Math.round(SUMMIT_HP_CURVE[3].boss * 1.35 * scale),
+    // Row 6 Elite = end * eliteMult (1.15 * 1.48 = 1.702x), so Boss sits cleanly
+    // above Row 6 Elite (~1.32x) while staying below Act+1 Floor 1 (~1.60x Boss).
+    boss: Math.round(SUMMIT_HP_CURVE[3].boss * 2.25 * scale),
     timer: Math.max(135, 160 - endlessStep * 4),
     skirmishTimer: Math.max(125, 148 - endlessStep * 4),
   };

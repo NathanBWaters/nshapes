@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "currentEraId": "E47",
-  "currentAppVersion": "0.1.304",
+  "currentEraId": "E48",
+  "currentAppVersion": "0.1.311",
   "eras": [
     {
       "id": "E0",
@@ -971,6 +971,19 @@
           "levels"
         ]
       }
+    },
+    {
+      "id": "E48",
+      "minVersion": "0.1.311",
+      "date": "2026-12-07",
+      "commit": "39651294",
+      "summary": "Enforce Summit exclusiveWith skill node exclusion, raise Endless Act 4+ Boss HP above Row 6 Elites, and log Summit scaling/shop telemetry",
+      "scope": "mode",
+      "invalidated": {
+        "modes": [
+          "spire"
+        ]
+      }
     }
   ],
   "fingerprints": {
@@ -1003,10 +1016,10 @@
       "src/utils/enemyEffects.ts": "34b2fc43b88e0c3f",
       "src/utils/enemyFactory.ts": "c88dd0a864aac082",
       "src/spire/data/ascensions.ts": "e41dfa087ef66cf1",
-      "src/spire/data/encounters.ts": "5cf398de82183519",
+      "src/spire/data/encounters.ts": "b43468b95872db29",
       "src/spire/data/events.ts": "217b18e688ac2313",
       "src/spire/engine/bridge.ts": "08233002d99d4b6f",
-      "src/spire/engine/runState.ts": "179f44f8dbd81b92",
+      "src/spire/engine/runState.ts": "380da95d5683211f",
       "src/spire/engine/mapGen.ts": "217402b6d6a9cfdd"
     },
     "items": {

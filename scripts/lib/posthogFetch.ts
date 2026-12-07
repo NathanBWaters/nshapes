@@ -73,6 +73,15 @@ export const BALANCE_SELECT_COLUMNS = `
   toIntOrNull(toString(properties.spire_ascension)) AS spire_ascension,
   toString(properties.spire_node_kind) AS spire_node_kind,
   coalesce(toString(properties.spire_weapon_levels), '{}') AS spire_weapon_levels,
+  coalesce(toString(properties.spire_summit_scaling), '{}') AS spire_summit_scaling,
+  toString(properties.spire_scaling_passive) AS spire_scaling_passive,
+  toIntOrNull(toString(properties.spire_starting_hearts)) AS spire_starting_hearts,
+  toIntOrNull(toString(properties.spire_starting_hints)) AS spire_starting_hints,
+  toIntOrNull(toString(properties.spire_starting_graces)) AS spire_starting_graces,
+  toIntOrNull(toString(properties.spire_board_size)) AS spire_board_size,
+  toIntOrNull(toString(properties.spire_timer_sec)) AS spire_timer_sec,
+  toIntOrZero(toString(properties.spire_extra_evo_duration_ms)) AS spire_extra_evo_duration_ms,
+  toIntOrZero(toString(properties.spire_extra_evo_charge_bonus)) AS spire_extra_evo_charge_bonus,
   toIntOrNull(toString(properties.parries)) AS parries,
   toIntOrNull(toString(properties.perfect_parries)) AS perfect_parries,
   toString(properties.fighter) AS fighter,
@@ -130,6 +139,7 @@ const OBJECT_COLUMNS = new Set([
   'equipped_evolutions',
   'weapon_evos_triggered',
   'spire_weapon_levels',
+  'spire_summit_scaling',
 ]);
 
 const BOOLEAN_COLUMNS = new Set([
@@ -140,7 +150,13 @@ const BOOLEAN_COLUMNS = new Set([
   'tailwindActive',
 ]);
 
-const NULLABLE_STRING_COLUMNS = new Set(['fun_rating', 'end_reason', 'difficulty', 'spire_node_kind']);
+const NULLABLE_STRING_COLUMNS = new Set([
+  'fun_rating',
+  'end_reason',
+  'difficulty',
+  'spire_node_kind',
+  'spire_scaling_passive',
+]);
 
 const escapeSqlLiteral = (s: string): string => s.replace(/\\/g, '\\\\').replace(/'/g, "''");
 

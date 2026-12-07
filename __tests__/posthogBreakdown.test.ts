@@ -16,7 +16,26 @@ import {
   resolveEncounterBudget,
   type BreakdownFightRow,
 } from '@/analytics/posthogBreakdown';
-import { SUMMIT_HP_CURVE } from '@/spire/data/encounters';
+import { SUMMIT_HP_CURVE, generateSpireEncounter } from '@/spire/data/encounters';
+import {
+  SPIRE_FIGHT_FEATURES,
+  computeSpireSummitScaling,
+  spireEncounterToLevel,
+  spireRunOverrides,
+  spireRunToVirtualSave,
+} from '@/spire/engine/bridge';
+import {
+  claimRewardWeapon,
+  completeSpireBattle,
+  createSpireRun,
+  rerollRewardWeapons,
+  selectSpireNode,
+  shopBuyWeapon,
+  shopReroll,
+} from '@/spire/engine/runState';
+import { createRng } from '@/adventure/engine/rng';
+import { battleRecord } from '@/adventure/history';
+import { fightEventProps } from '@/analytics/fightEvent';
 import { CURRENT_BALANCE_ERA } from '@/analytics/balanceEras';
 import { resolveRunReliefOptions } from '@/adventure/data/relief';
 
@@ -765,5 +784,175 @@ describe('posthogBreakdown engine', () => {
     expect(f28.fights).toBe(1);
     expect(f28.peakHitMedian).toBe(64_000);
     expect(f28.setsMedian).toBe(12);
+  });
+
+  it('logs Summit cross-floor summitScaling & shop/draft choices on fight_ended and replays Endless fights with exact fidelity', () => {
+    const baseRun = createSpireRun('Axolotl', 1, 4242);
+    // Simulate a deep Endless Act 5 climb with cross-floor resonance, slot power, Starforge, and Scaling Passive
+    const scaledRun = {
+      ...baseRun,
+      act: 5,
+      floor: 38,
+      endless: true,
+      hearts: 1,
+      maxHearts: 1,
+      coins: 500,
+      startingHints: 4,
+      startingGraces: 3,
+      extraEvolutionDurationMs: 6000,
+      weapons: ['echo-stone', 'chain-reaction', 'amplifier-coil'],
+      weaponLevels: { 'echo-stone': 5, 'chain-reaction': 5, 'amplifier-coil': 5 },
+      weaponStarforge: { 'echo-stone': 2 },
+      equippedEvolutions: {
+        'echo-stone': 'echo-stone:lullaby-chime',
+        'chain-reaction': 'chain-reaction:feedback-loop',
+        'amplifier-coil': 'amplifier-coil:harmonic-overload',
+      },
+      unlockedEvolutions: [
+        'echo-stone:lullaby-chime',
+        'chain-reaction:feedback-loop',
+        'amplifier-coil:harmonic-overload',
+      ],
+      scalingPassive: 'axolotl_prophetic_tide' as const,
+      summitScalingRateMult: 1.811,
+      summitResonanceMult: 2.441,
+      summitSlotPower: 9,
+      awakenedEvoIds: [
+        'echo-stone:lullaby-chime',
+        'chain-reaction:feedback-loop',
+        'amplifier-coil:harmonic-overload',
+      ],
+      skillNodes: ['axolotl-glass-1', 'axolotl-0-2', 'axolotl-0-10'],
+      pendingChoices: {
+        offered: ['cascade-core', 'temporal-rift', 'seeker-lens'],
+        picked: ['temporal-rift'],
+        bought: ['seeker-lens'],
+        rerolls: 2,
+      },
+    };
+
+    const enc = generateSpireEncounter({
+      act: 5,
+      row: 3,
+      kind: 'elite',
+      ascension: 1,
+      rng: createRng(9911),
+      id: 'enc-a5-r3-c1',
+    });
+    const level = spireEncounterToLevel(scaledRun, enc);
+    const save = spireRunToVirtualSave(scaledRun);
+    const overrides = spireRunOverrides(scaledRun);
+    const seed = 133799;
+    let st = createRun(level, save, {
+      seed,
+      features: new Set(SPIRE_FIGHT_FEATURES),
+      overrides,
+    });
+    const rec = new FightRecorder(seed);
+    const step = (action: RunAction) => {
+      rec.record(action, st);
+      st = runReducer(st, action);
+    };
+    for (let i = 0; i < 6 && st.status === 'playing'; i++) {
+      step({ type: 'TICK', ms: 1000 });
+      const sets = allSets(st.board, st.level.rules.attributes);
+      if (sets.length === 0) break;
+      const picked = sets[0];
+      step({ type: 'MATCH', cards: picked });
+      if (st.replacing.length > 0) step({ type: 'REPLACE', ids: [...st.replacing] });
+    }
+    step({ type: 'TICK', ms: 500 });
+
+    const record = {
+      ...battleRecord(level, st, { at: 1_760_000_000_000, fightId: 'spire-endless-exact-1' }),
+      outcome: 'won' as const,
+    };
+    const summitScaling = computeSpireSummitScaling(scaledRun);
+    expect(summitScaling).toBeDefined();
+    const props = fightEventProps(
+      level,
+      st,
+      record,
+      { recording: rec.toJSON(), save, choices: rec.choicesJSON() },
+      {
+        fightId: 'spire-endless-exact-1',
+        spire: {
+          runId: scaledRun.id,
+          act: scaledRun.act,
+          floor: scaledRun.floor,
+          ascension: scaledRun.ascension,
+          endless: scaledRun.endless,
+          nodeKind: enc.kind,
+          weaponLevels: scaledRun.weaponLevels,
+          parries: st.parriesLanded,
+          perfectParries: st.perfectParriesLanded,
+          summitScaling,
+          scalingPassive: scaledRun.scalingPassive,
+          startingHearts: scaledRun.hearts,
+          startingHints: scaledRun.startingHints,
+          startingGraces: scaledRun.startingGraces,
+          boardSize: enc.boardSize,
+          timerSec: Math.max(45, enc.timer),
+          extraEvolutionDurationMs: scaledRun.extraEvolutionDurationMs,
+          extraEvolutionChargeBonus: scaledRun.extraEvolutionChargeBonus,
+          choices: scaledRun.pendingChoices,
+        },
+      }
+    );
+
+    expect(props.spire_summit_scaling).toEqual(summitScaling);
+    expect(props.spire_scaling_passive).toBe('axolotl_prophetic_tide');
+    expect(props.weapons_offered).toEqual(['cascade-core', 'temporal-rift', 'seeker-lens']);
+    expect(props.weapons_picked).toEqual(['temporal-rift']);
+    expect(props.weapons_bought).toEqual(['seeker-lens']);
+    expect(props.shop_rerolls).toBe(2);
+
+    const rawEvent = {
+      event: 'fight_ended',
+      distinct_id: 'player-endless',
+      timestamp: '2026-12-07T10:00:00.000Z',
+      properties: {
+        ...props,
+        env: 'prod',
+        app_version: CURRENT_BALANCE_ERA.minVersion,
+        duration_ms: Math.max(15_000, props.duration_ms),
+      },
+    };
+    const report = buildPostHogBalanceBreakdown([rawEvent], { eraScope: 'all', replayFights: true });
+    expect(report.fights).toHaveLength(1);
+    expect(report.fights[0].attribution.fidelity).toBe('exact');
+    expect(report.fights[0].attribution.replayedDamage).toBe(record.damage);
+
+    // Without spire_summit_scaling, the same Endless fight drifts significantly
+    const legacyEvent = {
+      ...rawEvent,
+      properties: { ...rawEvent.properties, spire_summit_scaling: null },
+    };
+    const legacyReport = buildPostHogBalanceBreakdown([legacyEvent], { eraScope: 'all', replayFights: true });
+    expect(legacyReport.fights[0].attribution.replayedDamage).toBeLessThan(record.damage);
+
+    // Verify SpireRun state transitions populate pendingChoices across reward -> reroll -> claim -> shop -> buy
+    const shopNode = baseRun.map.nodes.find(n => n.kind === 'shop');
+    const row0Combat = baseRun.map.nodes.find(n => n.row === 0 && n.encounter);
+    expect(row0Combat).toBeDefined();
+    let progressed = selectSpireNode(baseRun, row0Combat!.id);
+    const wonDummy: typeof st = { ...st, status: 'won', endReason: 'defeated' };
+    progressed = completeSpireBattle(progressed, wonDummy);
+    expect(progressed.pendingChoices?.offered.length).toBeGreaterThan(0);
+    const offeredBeforeReroll = progressed.pendingChoices!.offered.length;
+    progressed = rerollRewardWeapons({ ...progressed, coins: 300 });
+    expect(progressed.pendingChoices?.rerolls).toBe(1);
+    expect(progressed.pendingChoices!.offered.length).toBeGreaterThan(offeredBeforeReroll);
+    const pickedId = progressed.reward!.weaponOptions[0].weaponId;
+    progressed = claimRewardWeapon(progressed, 0);
+    expect(progressed.pendingChoices?.picked).toContain(pickedId);
+    if (shopNode) {
+      const shopped = selectSpireNode({ ...progressed, phase: 'map', currentNodeId: null, map: { ...progressed.map, nodes: progressed.map.nodes.map(n => (n.id === shopNode.id ? { ...n, row: 0, visited: false } : n)) } }, shopNode.id);
+      const buyId = shopped.shop!.weapons[0].weaponId;
+      const afterBuy = shopBuyWeapon({ ...shopped, coins: 999 }, 0);
+      expect(afterBuy.pendingChoices?.bought).toContain(buyId);
+      const afterReroll = shopReroll(afterBuy);
+      expect(afterReroll.pendingChoices?.rerolls).toBe(2);
+    }
   });
 });

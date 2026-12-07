@@ -834,12 +834,14 @@ describe('Starfall Summit — Programmatic Uniqueness & No-Duplicate Invariants'
     let run = createSpireRun(fighter, 0, 7070);
     run = { ...run, coins: 500 };
 
-    // Acquire nodes one by one and verify EVERY offer source strictly excludes all owned nodes
+    // Acquire nodes one by one until every non-conflicting skill node is claimed;
+    // verify EVERY offer source strictly excludes owned nodes AND mutually exclusive peers.
     for (let step = 0; step < allNodes.length; step++) {
       const owned = new Set(run.skillNodes);
 
       // 1. rollSkillNodeOptions
       const rolled = rollSkillNodeOptions(run, createRng(100 + step), 3);
+      if (rolled.length === 0) break;
       expect(new Set(rolled).size).toBe(rolled.length);
       for (const id of rolled) expect(owned.has(id)).toBe(false);
 

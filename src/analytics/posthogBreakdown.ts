@@ -15,7 +15,17 @@ import { ownerOfEvent } from '@/adventure/data/weaponGuide';
 import { resolveDamageSourceMeta } from '@/adventure/engine/damageStory';
 import { replayFight, type FightRecording } from '@/adventure/engine/replay';
 import { createRun, runReducer, type RunAction } from '@/adventure/engine/run';
-import type { AdventureSave, FightLogEntry, FightLogLine, LevelDef, RunEventType, RunState, ScalingTier } from '@/adventure/types';
+import type {
+  AdventureSave,
+  FightLogEntry,
+  FightLogLine,
+  LevelDef,
+  RunEventType,
+  RunState,
+  ScalingPassiveId,
+  ScalingTier,
+  SummitRunScaling,
+} from '@/adventure/types';
 import { expectedSpireEncounterBudget } from '@/spire/data/encounters';
 import { SPIRE_FIGHT_FEATURES, buildSpireWeaponBuilds } from '@/spire/engine/bridge';
 import { normalizeFighterName } from '@/utils/fighterMigration';
@@ -1913,6 +1923,50 @@ const inflateAction = (v: unknown, s: Pick<RunState, 'board' | 'deck'>): unknown
   return v;
 };
 
+const parseSummitScaling = (raw: unknown): SummitRunScaling | undefined => {
+  let objVal: unknown = raw;
+  if (typeof objVal === 'string') {
+    const trimmed = objVal.trim();
+    if (!trimmed.startsWith('{')) return undefined;
+    try {
+      objVal = JSON.parse(trimmed);
+    } catch {
+      return undefined;
+    }
+  }
+  if (!objVal || typeof objVal !== 'object' || Array.isArray(objVal)) return undefined;
+  const obj = objVal as Record<string, unknown>;
+  const scalingRateMult = asOptNum(obj.scalingRateMult);
+  const resonanceMult = asOptNum(obj.resonanceMult);
+  const startingSlotPower = asOptNum(obj.startingSlotPower);
+  const evoMasteryMult = asOptNum(obj.evoMasteryMult);
+  const weaponStarforge: Record<string, number> = {};
+  let hasStarforge = false;
+  if (obj.weaponStarforge && typeof obj.weaponStarforge === 'object' && !Array.isArray(obj.weaponStarforge)) {
+    for (const [wid, v] of Object.entries(obj.weaponStarforge as Record<string, unknown>)) {
+      const n = asOptNum(v);
+      if (n !== null && n > 0) {
+        weaponStarforge[wid] = Math.floor(n);
+        hasStarforge = true;
+      }
+    }
+  }
+  const hasRate = scalingRateMult !== null && scalingRateMult > 1;
+  const hasRes = resonanceMult !== null && resonanceMult > 1;
+  const hasSlot = startingSlotPower !== null && startingSlotPower > 0;
+  const hasEvoMastery = evoMasteryMult !== null && evoMasteryMult > 1;
+  if (!hasRate && !hasRes && !hasSlot && !hasEvoMastery && !hasStarforge) {
+    return undefined;
+  }
+  return {
+    ...(hasRate ? { scalingRateMult } : {}),
+    ...(hasRes ? { resonanceMult } : {}),
+    ...(hasSlot ? { startingSlotPower: Math.round(startingSlotPower) } : {}),
+    ...(hasEvoMastery ? { evoMasteryMult } : {}),
+    ...(hasStarforge ? { weaponStarforge } : {}),
+  };
+};
+
 const replaySpireFight = (params: {
   levelId: string;
   foe: string;
@@ -1922,6 +1976,14 @@ const replaySpireFight = (params: {
   spireNodeKind: string | null;
   timeSlottedSec: number | null;
   spireWeaponLevels: Record<string, number>;
+  summitScaling?: SummitRunScaling;
+  scalingPassive?: ScalingPassiveId | null;
+  startingHearts?: number | null;
+  startingHints?: number | null;
+  startingGraces?: number | null;
+  boardSize?: number | null;
+  extraEvolutionDurationMs?: number;
+  extraEvolutionChargeBonus?: number;
   save: AdventureSave;
   recording: FightRecording;
 }): RunState => {
@@ -1934,6 +1996,13 @@ const replaySpireFight = (params: {
     hp: Math.max(1, params.foeMaxHp || 100),
     taunt: '',
   };
+  const resolvedMaxHearts =
+    params.maxHearts !== null && params.maxHearts > 0 ? Math.round(params.maxHearts) : 10;
+  const resolvedScalingPassive: ScalingPassiveId | null =
+    params.scalingPassive ??
+    (params.save.selectedFighter
+      ? params.save.activeScalingPassives?.[params.save.selectedFighter] ?? null
+      : null);
   const level: LevelDef = {
     id: params.levelId,
     biome: srcLevel?.biome ?? 'meadow',
@@ -1941,11 +2010,19 @@ const replaySpireFight = (params: {
     introduces: 'timer',
     rules: {
       attributes: ['shape', 'color', 'number'],
-      boardSize: act >= 2 || kind !== 'skirmish' ? 15 : 12,
+      boardSize: params.boardSize ?? (act >= 2 || kind !== 'skirmish' ? 15 : 12),
       timer: params.timeSlottedSec ?? 120,
-      hearts: Math.max(10, params.maxHearts ?? 10),
+      hearts: resolvedMaxHearts,
+      ...(params.startingHints != null ? { startingHints: params.startingHints } : {}),
+      ...(params.startingGraces != null ? { startingGraces: params.startingGraces } : {}),
       shadingSurge: act >= 3 || (act === 2 && kind === 'boss'),
       ...(srcLevel?.rules?.hazards ? { hazards: srcLevel.rules.hazards } : {}),
+      ...(params.extraEvolutionDurationMs && params.extraEvolutionDurationMs > 0
+        ? { extraEvolutionDurationMs: params.extraEvolutionDurationMs }
+        : {}),
+      ...(params.extraEvolutionChargeBonus && params.extraEvolutionChargeBonus > 0
+        ? { extraEvolutionChargeBonus: params.extraEvolutionChargeBonus }
+        : {}),
     },
     foes: [{ ...srcFoe, hp: Math.max(1, Math.round(params.foeMaxHp || srcFoe.hp)) }],
     challenge: { kind: 'noMistakes' },
@@ -1962,6 +2039,9 @@ const replaySpireFight = (params: {
     overrides: {
       uncappedCharms: true,
       weaponBuilds: buildSpireWeaponBuilds({ weaponLevels: params.spireWeaponLevels }),
+      ...(params.startingHearts != null ? { startingHearts: params.startingHearts } : {}),
+      ...(resolvedScalingPassive ? { scalingPassive: resolvedScalingPassive } : {}),
+      ...(params.summitScaling ? { summitScaling: params.summitScaling } : {}),
     },
   });
   for (const entry of params.recording.actions) {
@@ -1988,6 +2068,14 @@ export const replayAndAttributeFight = (params: {
   spireNodeKind: string | null;
   timeSlottedSec: number | null;
   spireWeaponLevels: Record<string, number>;
+  summitScaling?: SummitRunScaling;
+  scalingPassive?: ScalingPassiveId | null;
+  startingHearts?: number | null;
+  startingHints?: number | null;
+  startingGraces?: number | null;
+  boardSize?: number | null;
+  extraEvolutionDurationMs?: number;
+  extraEvolutionChargeBonus?: number;
   recordedDamage: number;
   weapons: string[];
   save: AdventureSave | null;
@@ -2033,6 +2121,14 @@ export const replayAndAttributeFight = (params: {
         spireNodeKind: params.spireNodeKind,
         timeSlottedSec: params.timeSlottedSec,
         spireWeaponLevels: params.spireWeaponLevels,
+        summitScaling: params.summitScaling,
+        scalingPassive: params.scalingPassive,
+        startingHearts: params.startingHearts,
+        startingHints: params.startingHints,
+        startingGraces: params.startingGraces,
+        boardSize: params.boardSize,
+        extraEvolutionDurationMs: params.extraEvolutionDurationMs,
+        extraEvolutionChargeBonus: params.extraEvolutionChargeBonus,
         save: params.save,
         recording: params.recording,
       });
@@ -2958,6 +3054,14 @@ export const buildPostHogBalanceBreakdown = (
         ? flat.foe
         : lvlDef?.foes[0]?.enemy ?? lvlDef?.foes[0]?.name ?? lvlDef?.name ?? levelId;
 
+    const summitScaling = parseSummitScaling(flat.spire_summit_scaling);
+    const spireScalingPassive =
+      typeof flat.spire_scaling_passive === 'string' && flat.spire_scaling_passive.length > 0
+        ? (flat.spire_scaling_passive as ScalingPassiveId)
+        : null;
+    const spireTimerSec = asOptNum(flat.spire_timer_sec);
+    const replayTimeSlottedSec = spireTimerSec ?? budget.timeSlottedSec;
+
     const attribution = replayFights
       ? replayAndAttributeFight({
           mode,
@@ -2967,8 +3071,16 @@ export const buildPostHogBalanceBreakdown = (
           maxHearts: asOptNum(flat.max_hearts),
           spireAct,
           spireNodeKind,
-          timeSlottedSec: budget.timeSlottedSec,
+          timeSlottedSec: replayTimeSlottedSec,
           spireWeaponLevels,
+          summitScaling,
+          scalingPassive: spireScalingPassive,
+          startingHearts: asOptNum(flat.spire_starting_hearts),
+          startingHints: asOptNum(flat.spire_starting_hints),
+          startingGraces: asOptNum(flat.spire_starting_graces),
+          boardSize: asOptNum(flat.spire_board_size),
+          extraEvolutionDurationMs: asNum(flat.spire_extra_evo_duration_ms, 0),
+          extraEvolutionChargeBonus: asNum(flat.spire_extra_evo_charge_bonus, 0),
           recordedDamage: damage,
           weapons,
           save: saveObj,

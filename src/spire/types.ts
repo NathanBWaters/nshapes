@@ -298,6 +298,13 @@ export type SpirePhase =
   | 'victory'
   | 'defeat';
 
+export interface SpireTelemetryChoices {
+  offered: string[];
+  picked: string[];
+  bought: string[];
+  rerolls: number;
+}
+
 export interface SpireRunStats {
   floorsCleared: number;
   skirmishesWon: number;
@@ -386,6 +393,8 @@ export interface SpireRun {
   retreats?: number;
   /** Up to 2 locked shop items carried forward into the next Merchant visit */
   lockedShop?: SpireLockedShopItems;
+  /** Weapon offers, picks, buys, and rerolls accumulated since the previous fight for `fight_ended` telemetry */
+  pendingChoices?: SpireTelemetryChoices;
 
   // Active sub-screen states
   reward: SpireRewardBundle | null;

@@ -57,6 +57,8 @@ import {
   skillTreeOf,
   startPbtFight,
 } from './harness';
+import { exclusiveConflictFor } from '@/adventure/data/skillTrees';
+import { expectedSpireEncounterBudget } from '@/spire/data/encounters';
 import {
   MAX_ASCENSION,
   ascensionModifiers,
@@ -95,6 +97,7 @@ import {
   resolveEventPendingForge,
   resolveEventPendingSkill,
   resolveEventPendingWeapon,
+  rollSkillNodeOptions,
   selectSpireNode,
   shopBuyEvoTome,
   shopBuyHeal,
@@ -312,6 +315,16 @@ const assertSpireRunInvariants = (run: SpireRun, context: string): void => {
         `[Spire 1-HP lock violated @ ${context}] fighter=${run.fighter} phase=${run.phase} hearts=${run.hearts}/${run.maxHearts}`
       );
     }
+  }
+  const seenSkills: string[] = [];
+  for (const nodeId of run.skillNodes) {
+    const conflict = exclusiveConflictFor(seenSkills, nodeId);
+    if (conflict) {
+      throw new Error(
+        `[Spire skill exclusivity violated @ ${context}] fighter=${run.fighter} holds both ${conflict.id} and ${nodeId}`
+      );
+    }
+    seenSkills.push(nodeId);
   }
 };
 
@@ -1513,6 +1526,94 @@ describe('PBT 2.0 — Starfall Summit (Ascension 0..20, DAG Map, Scaling, Glass 
         expect(() => hydrateSpireMeta(payload)).not.toThrow();
       }),
       pbtParams({ numRuns: 50 })
+    );
+  });
+
+  it('enforces exclusiveWith skill node mutual exclusion across drafts, claims, and save hydration & preserves Endless Boss > Elite HP', () => {
+    fc.assert(
+      fc.property(arbFighterName, arbSeed, (fighter, seed) => {
+        const tree = skillTreeOf(fighter);
+        const exclusiveNode = tree.find(n => !n.scalingPassiveId && n.exclusiveWith);
+        if (!exclusiveNode || !exclusiveNode.exclusiveWith) return;
+        const peerId = exclusiveNode.exclusiveWith;
+
+        const base = createSpireRun(fighter, 0, seed);
+        const owningFirst: SpireRun = { ...base, skillNodes: [exclusiveNode.id] };
+
+        // rollSkillNodeOptions never offers a peer mutually exclusive with an owned node
+        const rolled = rollSkillNodeOptions(owningFirst, createRng(seed), 50);
+        expect(rolled).not.toContain(exclusiveNode.id);
+        expect(rolled).not.toContain(peerId);
+
+        // Reward, Campfire, and Event claim guards all reject conflicting nodes
+        const rewardState: SpireRun = {
+          ...owningFirst,
+          phase: 'reward',
+          reward: {
+            nodeKind: 'elite',
+            foeName: 'Probe Elite',
+            coinsEarned: 50,
+            parryBonusCoins: 0,
+            dpm: 100,
+            biggestHit: 50,
+            parries: 0,
+            perfectParries: 0,
+            weaponOptions: [],
+            weaponClaimed: true,
+            weaponRerolled: false,
+            skillOptions: [peerId],
+            skillClaimed: false,
+            isActBoss: false,
+          },
+        };
+        expect(claimRewardSkillNode(rewardState, peerId).skillNodes).toEqual([exclusiveNode.id]);
+
+        const campfireState: SpireRun = {
+          ...owningFirst,
+          phase: 'campfire',
+          campfire: { healAmount: 2, skillOptions: [peerId], resolved: false },
+        };
+        expect(campfireMeditate(campfireState, peerId).skillNodes).toEqual([exclusiveNode.id]);
+
+        const eventState: SpireRun = {
+          ...owningFirst,
+          phase: 'event',
+          event: { eventId: 'ancient_library', resolved: true, pendingSkillOptions: [peerId] },
+        };
+        expect(resolveEventPendingSkill(eventState, peerId).skillNodes).toEqual([exclusiveNode.id]);
+
+        // Hydrating a legacy/tampered save holding both exclusive peers keeps only the first
+        const hydrated = hydrateSpireRun({
+          ...JSON.parse(JSON.stringify(base)),
+          skillNodes: [exclusiveNode.id, peerId],
+        });
+        expect(hydrated).not.toBeNull();
+        expect(hydrated!.skillNodes).toEqual([exclusiveNode.id]);
+        assertSpireRunInvariants(hydrated!, `hydrate-exclusive-${fighter}`);
+      }),
+      pbtParams({ numRuns: 28 })
+    );
+
+    // Endless Act 1..15 Boss HP strictly beats Row 6 Elite HP across all Ascensions 0..20
+    fc.assert(
+      fc.property(
+        fc.integer({ min: 1, max: 15 }),
+        fc.integer({ min: 0, max: MAX_ASCENSION }),
+        (act, ascension) => {
+          const row6Skirmish = expectedSpireEncounterBudget({ act, row: 6, kind: 'skirmish', ascension });
+          const row6Elite = expectedSpireEncounterBudget({ act, row: 6, kind: 'elite', ascension });
+          const boss = expectedSpireEncounterBudget({ act, row: 8, kind: 'boss', ascension });
+          const nextBoss = expectedSpireEncounterBudget({ act: act + 1, row: 8, kind: 'boss', ascension });
+          expect(row6Elite.hp).toBeGreaterThan(row6Skirmish.hp);
+          expect(boss.hp).toBeGreaterThan(row6Elite.hp);
+          expect(nextBoss.hp).toBeGreaterThan(boss.hp);
+          if (ascension === 0) {
+            const nextStart = expectedSpireEncounterBudget({ act: act + 1, row: 0, kind: 'skirmish', ascension });
+            expect(nextStart.hp).toBeGreaterThan(boss.hp);
+          }
+        }
+      ),
+      pbtParams({ numRuns: 60 })
     );
   });
 });

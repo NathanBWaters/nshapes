@@ -16,7 +16,13 @@ import type { CauldronWagerTier } from '@/adventure/data/relief';
 import { resolveEquippedEvoId } from '@/adventure/engine/evolutions';
 import type { BattleRecord } from '@/adventure/history';
 import type { FightTape } from '@/adventure/engine/replay';
-import type { AdventureSave, LevelDef, RunState } from '@/adventure/types';
+import type {
+  AdventureSave,
+  LevelDef,
+  RunState,
+  ScalingPassiveId,
+  SummitRunScaling,
+} from '@/adventure/types';
 import { round3 } from './normalizers';
 import {
   capture,
@@ -88,6 +94,21 @@ export interface SpireFightMeta {
   weaponLevels: Readonly<Record<string, number>>;
   parries: number;
   perfectParries: number;
+  summitScaling?: SummitRunScaling;
+  scalingPassive?: ScalingPassiveId | null;
+  startingHearts?: number;
+  startingHints?: number;
+  startingGraces?: number;
+  boardSize?: number;
+  timerSec?: number;
+  extraEvolutionDurationMs?: number;
+  extraEvolutionChargeBonus?: number;
+  choices?: {
+    offered: readonly string[];
+    picked: readonly string[];
+    bought: readonly string[];
+    rerolls: number;
+  };
 }
 
 export interface FightEventExtras {
@@ -196,6 +217,15 @@ export const fightEventProps = (
           spire_endless: spire.endless,
           spire_node_kind: spire.nodeKind,
           spire_weapon_levels: spire.weaponLevels,
+          spire_summit_scaling: spire.summitScaling ?? null,
+          spire_scaling_passive: spire.scalingPassive ?? null,
+          spire_starting_hearts: spire.startingHearts ?? null,
+          spire_starting_hints: spire.startingHints ?? null,
+          spire_starting_graces: spire.startingGraces ?? null,
+          spire_board_size: spire.boardSize ?? null,
+          spire_timer_sec: spire.timerSec ?? null,
+          spire_extra_evo_duration_ms: spire.extraEvolutionDurationMs ?? 0,
+          spire_extra_evo_charge_bonus: spire.extraEvolutionChargeBonus ?? 0,
         }
       : {}),
     parries,
@@ -242,10 +272,10 @@ export const fightEventProps = (
     waves_reached: run.wave,
     xp_level: 0,
     weapons: record.weapons,
-    weapons_offered: tape.choices?.offered ?? [],
-    weapons_picked: tape.choices?.picked ?? [],
-    weapons_bought: tape.choices?.bought ?? [],
-    shop_rerolls: tape.choices?.rerolls ?? 0,
+    weapons_offered: [...(spire?.choices?.offered ?? []), ...(tape.choices?.offered ?? [])],
+    weapons_picked: [...(spire?.choices?.picked ?? []), ...(tape.choices?.picked ?? [])],
+    weapons_bought: [...(spire?.choices?.bought ?? []), ...(tape.choices?.bought ?? [])],
+    shop_rerolls: (spire?.choices?.rerolls ?? 0) + (tape.choices?.rerolls ?? 0),
     charms: tape.save.charms,
     skill_nodes: run.skillNodes.length,
     fun_rating: funRating,
