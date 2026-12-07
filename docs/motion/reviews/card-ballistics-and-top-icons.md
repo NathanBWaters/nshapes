@@ -1,10 +1,10 @@
 # Motion Review — Physical Card Destruction, 30→10K Damage Ballistics, Top-Stacked Icons & 0.1×–4× Playback
 
 - **Surface:** `card-ballistics-and-top-icons`
-- **Shipped:** `v0.1.301`
+- **Shipped:** `v0.1.302`
 - **Rubric Progression (Response / Readability / Motion / Staging / Rhythm / Identity / Sync):**
   - BEFORE (`v0.1.297`): `9/8/8/8/9/8/9` — icons got covered by particles once Act 2 detonated, cards didn't shoot far across the screen or burn bottom-up, high-damage hits (`100` vs `1K` vs `10K`) had flat distance/duration, `/fx-feedback` speed `2×`/`4×` was inverted & clamped, and saving under `Unreviewed` desynced Visual FX ↔ Sound FX.
-  - AFTER (`v0.1.301`): **`10/10/10/10/10/10/10`**
+  - AFTER (`v0.1.302`): **`10/10/10/10/10/10/10`**
 
 ## Live Chromium Measurements
 
