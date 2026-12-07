@@ -1,13 +1,14 @@
 /**
  * Starfall Summit — Animated Motion-Graphic Highlight Reel Modal.
  *
- * Choreographed 4-act broadcast stage (9:16 portrait, responsive on 375×667
- * mobile through desktop web) featuring live animated Mashimaro 16-bone rigs
- * in their real equipped outfits, diagonal whip-wipe transitions, GPU-only
- * accent color crossfades, kinetic editorial typography slams, spring-settled
- * bento stat tiles, intentional MVP drumroll slowdown, procedural audio
- * stingers, live DOM+Audio video export, 1-tap PNG Share Card, and seamless
- * handoff to the Summit Group Photo Studio.
+ * Choreographed 3-act equal-badass broadcast stage (9:16 portrait, responsive
+ * on 375×667 mobile through desktop web) featuring live animated Mashimaro
+ * 16-bone rigs in their real equipped outfits, diagonal whip-wipe transitions,
+ * GPU-only accent color crossfades, kinetic editorial typography slams,
+ * personalized badass compliments, responsive 1–6 Weapons Arsenal showcase,
+ * spring-settled bento stat tiles, non-halting procedural audio cues, live
+ * DOM+Audio video export, 1-tap PNG Share Card, and seamless handoff to the
+ * Summit Group Photo Studio.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -57,6 +58,7 @@ import type {
   SummitCrewMemberRecap,
   SummitGreatestHitMoment,
   SummitRecapBundle,
+  SummitWeaponBadge,
 } from '../engine/summitRecap';
 
 // ---------------------------------------------------------------------------
@@ -74,13 +76,12 @@ export type SummitReelBeatKind =
   | 'cold_open'
   | 'member_spotlight'
   | 'greatest_hit_spotlight'
-  | 'mvp_reveal'
   | 'finale';
 
 export interface SummitReelBeat {
   id: string;
   kind: SummitReelBeatKind;
-  actNumber: 1 | 2 | 3 | 4;
+  actNumber: 1 | 2 | 3;
   label: string;
   durationMs: number;
   accentColor: string;
@@ -92,8 +93,6 @@ const STAGE_W = 360;
 const STAGE_H = 640;
 const COLD_OPEN_MS = 2000;
 const SPOTLIGHT_MS = 3200;
-const MVP_TENSION_MS = 650;
-const MVP_TOTAL_MS = 3500;
 const FINALE_RECORD_HOLD_MS = 1500;
 const HIT_SLOP = { top: 8, bottom: 8, left: 8, right: 8 } as const;
 
@@ -102,9 +101,9 @@ const STAGE_BG = '#0B1020';
 const CARD_DARK = '#151B2E';
 const CARD_LIGHT = COLORS.ivoryCard;
 
-/** Build the ordered 4-act broadcast beat sequence from a `SummitRecapBundle`. */
+/** Build the ordered 3-act equal-badass broadcast beat sequence from a `SummitRecapBundle`. */
 export function buildSummitReelBeats(recap: SummitRecapBundle): SummitReelBeat[] {
-  const mvpMember = recap.crew.find(m => m.id === recap.mvpId) ?? recap.crew[0];
+  const leadMember = recap.crew[0];
   const beats: SummitReelBeat[] = [
     {
       id: 'cold-open',
@@ -113,11 +112,11 @@ export function buildSummitReelBeats(recap: SummitRecapBundle): SummitReelBeat[]
       label: 'COLD OPEN',
       durationMs: COLD_OPEN_MS,
       accentColor: recap.won ? '#F5B800' : COLORS.impactRed,
-      member: mvpMember,
+      member: leadMember,
     },
   ];
 
-  // Act 2: Spotlight every crew member in turn
+  // Act 2: Spotlight every crew member equally with their title, compliment & 1–6 weapons
   recap.crew.forEach((member, idx) => {
     beats.push({
       id: `spotlight-${member.id}-${idx}`,
@@ -133,7 +132,7 @@ export function buildSummitReelBeats(recap: SummitRecapBundle): SummitReelBeat[]
   // Solo runs also get a dedicated top Greatest Hit spotlight beat from greatestHitsTimeline
   if (!recap.isCoop && recap.greatestHitsTimeline.length > 0) {
     const topMoment = recap.greatestHitsTimeline[0];
-    const momentMember = recap.crew.find(m => m.id === topMoment.memberId) ?? mvpMember;
+    const momentMember = recap.crew.find(m => m.id === topMoment.memberId) ?? leadMember;
     beats.push({
       id: `greatest-hit-${topMoment.id}`,
       kind: 'greatest_hit_spotlight',
@@ -146,42 +145,18 @@ export function buildSummitReelBeats(recap: SummitRecapBundle): SummitReelBeat[]
     });
   }
 
-  // Act 3: Dramatic slowdown -> Summit MVP Reveal
-  beats.push({
-    id: 'mvp-reveal',
-    kind: 'mvp_reveal',
-    actNumber: 3,
-    label: 'SUMMIT MVP',
-    durationMs: MVP_TOTAL_MS,
-    accentColor: '#F5B800',
-    member: mvpMember,
-  });
-
-  // Act 4: Interactive Crew Finale & Viral Handoff
+  // Act 3: All-Star Crew Finale & Viral Handoff
   beats.push({
     id: 'crew-finale',
     kind: 'finale',
-    actNumber: 4,
-    label: 'CREW FINALE',
+    actNumber: 3,
+    label: recap.isCoop ? 'ALL-STAR CREW' : 'SUMMIT FINALE',
     durationMs: 0,
     accentColor: COLORS.logicTeal,
-    member: mvpMember,
+    member: leadMember,
   });
 
   return beats;
-}
-
-/** Arrange 1–4 crew members so the MVP stands proudly centered on the Finale podium. */
-function orderCrewForFinale(crew: readonly SummitCrewMemberRecap[]): SummitCrewMemberRecap[] {
-  if (crew.length <= 2) return [...crew];
-  const mvpIdx = crew.findIndex(m => m.isMvp);
-  if (mvpIdx < 0) return [...crew];
-  const mvp = crew[mvpIdx];
-  const others = crew.filter((_, i) => i !== mvpIdx);
-  if (crew.length === 3) {
-    return [others[0], mvp, others[1]];
-  }
-  return [others[0], mvp, others[1], others[2]];
 }
 
 // ---------------------------------------------------------------------------
@@ -217,7 +192,7 @@ function safeFighterCall(
 }
 
 // ---------------------------------------------------------------------------
-// Sub-components: Progress Bar, Bento Stat Chip, Starburst & Act Views
+// Sub-components: Progress Bar, Bento Stat Chip, 1–6 Weapons Showcase & FX
 // ---------------------------------------------------------------------------
 
 interface StorySegmentProps {
@@ -256,13 +231,11 @@ const StorySegment: React.FC<StorySegmentProps> = ({
       fillProgress.value = 0;
       return;
     }
-    // Active beat
     if (durationMs <= 0) {
       fillProgress.value = 1;
       return;
     }
     if (!playing || !appActive) {
-      // Freeze in place while paused or backgrounded
       return;
     }
     if (reduced) {
@@ -319,8 +292,8 @@ const BentoStatChip: React.FC<BentoStatChipProps> = ({
   beatKey,
   reduced,
 }) => {
-  const ty = useSharedValue(reduced ? 0 : 18);
-  const sc = useSharedValue(reduced ? 1 : 0.9);
+  const ty = useSharedValue(reduced ? 0 : 16);
+  const sc = useSharedValue(reduced ? 1 : 0.92);
   const op = useSharedValue(reduced ? 1 : 0);
 
   useEffect(() => {
@@ -333,9 +306,9 @@ const BentoStatChip: React.FC<BentoStatChipProps> = ({
       op.value = 1;
       return;
     }
-    const delayMs = 150 + staggerDelay(index, total, STAGGER.item);
-    ty.value = 18;
-    sc.value = 0.9;
+    const delayMs = 130 + staggerDelay(index, total, STAGGER.item);
+    ty.value = 16;
+    sc.value = 0.92;
     op.value = 0;
     ty.value = withDelay(delayMs, withSpring(0, SPRING.lively));
     sc.value = withDelay(delayMs, withSpring(1, SPRING.lively));
@@ -365,6 +338,196 @@ const BentoStatChip: React.FC<BentoStatChipProps> = ({
   );
 };
 
+interface WeaponArsenalShowcaseProps {
+  weapons: readonly SummitWeaponBadge[];
+  accentColor: string;
+  beatKey: string;
+  reduced: boolean;
+}
+
+function formatWeaponTier(weapon: SummitWeaponBadge): string {
+  return weapon.starforge && weapon.starforge > 0
+    ? `Lv${weapon.level} ★+${weapon.starforge}`
+    : `Lv ${weapon.level}`;
+}
+
+function formatWeaponTierCompact(weapon: SummitWeaponBadge): string {
+  return weapon.starforge && weapon.starforge > 0
+    ? `L${weapon.level}+${weapon.starforge}★`
+    : `Lv${weapon.level}`;
+}
+
+/**
+ * Responsive 1–6 Weapons Showcase for Hero Spotlights:
+ * - 1 weapon: sleek featured signature-weapon pill with full name, Lv/Starforge & evolution badge
+ * - 2–3 weapons: crisp single horizontal row of equal-width weapon badges
+ * - 4–6 weapons: ultra-crisp 2-row × 2–3 column weapon grid showing every equipped weapon
+ */
+const WeaponArsenalShowcase: React.FC<WeaponArsenalShowcaseProps> = ({
+  weapons,
+  accentColor,
+  beatKey,
+  reduced,
+}) => {
+  const list = weapons.slice(0, 6);
+  const count = list.length;
+  const ty = useSharedValue(reduced ? 0 : 12);
+  const op = useSharedValue(reduced ? 1 : 0);
+
+  useEffect(() => {
+    cancelAnimation(ty);
+    cancelAnimation(op);
+    if (reduced) {
+      ty.value = 0;
+      op.value = 1;
+      return;
+    }
+    ty.value = 12;
+    op.value = 0;
+    ty.value = withDelay(180, withSpring(0, SPRING.lively));
+    op.value = withDelay(180, withTiming(1, { duration: MS.quick, easing: EASE.ui, ...STAYS }));
+    return () => {
+      cancelAnimation(ty);
+      cancelAnimation(op);
+    };
+  }, [beatKey, reduced, ty, op]);
+
+  const animStyle = useAnimatedStyle(() => ({
+    opacity: op.value,
+    transform: [{ translateY: ty.value }],
+  }));
+
+  if (count === 0) return null;
+
+  const evoCount = list.filter(w => Boolean(w.evolutionId)).length;
+  const headerLabel = count === 1 ? 'SIGNATURE WEAPON' : `ARSENAL · ${count} WEAPONS`;
+
+  const renderSingleWeapon = (w: SummitWeaponBadge) => {
+    const evolved = Boolean(w.evolutionId);
+    const tint = evolved ? (w.evolutionAccent ?? COLORS.actionYellow) : accentColor;
+    return (
+      <View
+        testID="summit-reel-weapon-0"
+        style={[
+          st.weaponSoloPill,
+          evolved && {
+            borderColor: tint,
+            backgroundColor: 'rgba(245, 184, 0, 0.14)',
+          },
+        ]}
+      >
+        <View style={[st.weaponSoloIconBox, { borderColor: tint }]}>
+          <Icon name={w.evolutionIcon ?? w.icon} size={18} color={tint} noShadow />
+        </View>
+        <View style={st.weaponSoloInfo}>
+          <Text style={st.weaponSoloName} numberOfLines={1}>
+            {w.name}
+          </Text>
+          {w.evolutionName ? (
+            <Text style={[st.weaponSoloEvo, { color: tint }]} numberOfLines={1}>
+              ✦ {w.evolutionName}
+            </Text>
+          ) : null}
+        </View>
+        <View style={[st.weaponLvPill, evolved && { backgroundColor: tint, borderColor: INK }]}>
+          <Text
+            style={[st.weaponLvText, evolved && st.weaponLvTextEvolved]}
+            numberOfLines={1}
+          >
+            {formatWeaponTier(w)}
+          </Text>
+        </View>
+      </View>
+    );
+  };
+
+  const renderRowWeapon = (w: SummitWeaponBadge, idx: number, compactGrid: boolean) => {
+    const evolved = Boolean(w.evolutionId);
+    const tint = evolved ? (w.evolutionAccent ?? COLORS.actionYellow) : '#E2E8F0';
+    return (
+      <View
+        key={`${w.id}-${idx}`}
+        testID={`summit-reel-weapon-${idx}`}
+        style={[
+          compactGrid ? st.weaponGridCell : st.weaponRowCard,
+          evolved && {
+            borderColor: tint,
+            backgroundColor: 'rgba(245, 184, 0, 0.12)',
+          },
+        ]}
+      >
+        {evolved && <View style={[st.weaponEvoTopGlow, { backgroundColor: tint }]} />}
+        <View style={st.weaponCellTop}>
+          <Icon name={w.evolutionIcon ?? w.icon} size={compactGrid ? 13 : 15} color={tint} noShadow />
+          <View
+            style={[
+              st.weaponMiniLvPill,
+              evolved && { backgroundColor: tint },
+            ]}
+          >
+            <Text
+              style={[
+                st.weaponMiniLvText,
+                evolved && st.weaponMiniLvTextEvolved,
+              ]}
+              numberOfLines={1}
+            >
+              {compactGrid ? formatWeaponTierCompact(w) : formatWeaponTier(w)}
+            </Text>
+          </View>
+        </View>
+        <Text
+          style={compactGrid ? st.weaponGridName : st.weaponRowName}
+          numberOfLines={1}
+        >
+          {w.name}
+        </Text>
+        {!compactGrid && w.evolutionName ? (
+          <Text style={[st.weaponRowEvo, { color: tint }]} numberOfLines={1}>
+            ✦ {w.evolutionName}
+          </Text>
+        ) : null}
+      </View>
+    );
+  };
+
+  const splitIndex = count === 4 ? 2 : 3;
+  const topRow = count >= 4 ? list.slice(0, splitIndex) : list;
+  const bottomRow = count >= 4 ? list.slice(splitIndex) : [];
+
+  return (
+    <Animated.View style={[st.weaponShowcase, animStyle]} testID="summit-reel-weapons">
+      <View style={st.weaponShowcaseHeader}>
+        <Text style={st.weaponShowcaseLabel} numberOfLines={1}>
+          {headerLabel}
+        </Text>
+        {evoCount > 0 && (
+          <Text style={st.weaponEvoCountText} numberOfLines={1}>
+            ✦ {evoCount} EVOLVED
+          </Text>
+        )}
+      </View>
+
+      {count === 1 ? (
+        renderSingleWeapon(list[0])
+      ) : count <= 3 ? (
+        <View style={st.weaponStripRow}>
+          {list.map((w, idx) => renderRowWeapon(w, idx, false))}
+        </View>
+      ) : (
+        <View style={st.weaponGridWrap}>
+          <View style={st.weaponStripRow}>
+            {topRow.map((w, idx) => renderRowWeapon(w, idx, true))}
+          </View>
+          <View style={st.weaponStripRow}>
+            {bottomRow.map((w, idx) => renderRowWeapon(w, splitIndex + idx, true))}
+          </View>
+        </View>
+      )}
+    </Animated.View>
+  );
+};
+
 interface KineticTitleSlamProps {
   title: string;
   badgeIcon: SummitCrewMemberRecap['titleBadgeIcon'];
@@ -382,7 +545,7 @@ const KineticTitleSlam: React.FC<KineticTitleSlamProps> = ({
 }) => {
   const scale = useSharedValue(reduced ? 1 : SCALE.slam);
   const opacity = useSharedValue(reduced ? 1 : 0);
-  const rot = useSharedValue(reduced ? -1.4 : -5.5);
+  const rot = useSharedValue(reduced ? -1.2 : -5.0);
 
   useEffect(() => {
     cancelAnimation(scale);
@@ -391,14 +554,14 @@ const KineticTitleSlam: React.FC<KineticTitleSlamProps> = ({
     if (reduced) {
       scale.value = 1;
       opacity.value = 1;
-      rot.value = -1.4;
+      rot.value = -1.2;
       return;
     }
     scale.value = SCALE.slam;
     opacity.value = 0;
-    rot.value = -5.5;
+    rot.value = -5.0;
     scale.value = withDelay(70, withSpring(1, SPRING.lively));
-    rot.value = withDelay(70, withSpring(-1.4, SPRING.lively));
+    rot.value = withDelay(70, withSpring(-1.2, SPRING.lively));
     opacity.value = withDelay(70, withTiming(1, { duration: MS.feedback, easing: EASE.enter, ...STAYS }));
     return () => {
       cancelAnimation(scale);
@@ -415,7 +578,7 @@ const KineticTitleSlam: React.FC<KineticTitleSlamProps> = ({
   return (
     <Animated.View style={[st.titleSlamSticker, { backgroundColor: accentColor }, slamStyle]}>
       <View style={st.titleSlamIconWrap}>
-        <Icon name={badgeIcon} size={18} color={INK} />
+        <Icon name={badgeIcon} size={16} color={INK} />
       </View>
       <Text style={st.titleSlamText} numberOfLines={1}>
         {title}
@@ -450,7 +613,6 @@ const AnticipationRigBounce: React.FC<AnticipationRigBounceProps> = ({
       translateY.value = 0;
       return;
     }
-    // Anticipation gather -> upward stretch hop -> playful squash-and-settle
     scaleX.value = withSequence(
       withTiming(1.1, { duration: 70, easing: EASE.exitSoft }),
       withTiming(0.92, { duration: 120, easing: EASE.enter }),
@@ -462,8 +624,8 @@ const AnticipationRigBounce: React.FC<AnticipationRigBounceProps> = ({
       withSpring(1, SPRING.playful),
     );
     translateY.value = withSequence(
-      withTiming(7, { duration: 70, easing: EASE.exitSoft }),
-      withTiming(-14, { duration: 120, easing: EASE.enter }),
+      withTiming(6, { duration: 70, easing: EASE.exitSoft }),
+      withTiming(-12, { duration: 120, easing: EASE.enter }),
       withSpring(0, SPRING.playful),
     );
     return () => {
@@ -517,7 +679,7 @@ const GoldenStarburst: React.FC<GoldenStarburstProps> = ({ active, appActive, re
       };
     }
     spin.value = 0;
-    spin.value = withRepeat(withTiming(360, { duration: 16000, easing: EASE.linear }), -1, false);
+    spin.value = withRepeat(withTiming(360, { duration: 18000, easing: EASE.linear }), -1, false);
     return () => {
       cancelAnimation(spin);
       cancelAnimation(bloom);
@@ -525,7 +687,7 @@ const GoldenStarburst: React.FC<GoldenStarburstProps> = ({ active, appActive, re
   }, [active, appActive, reduced, spin, bloom]);
 
   const burstStyle = useAnimatedStyle(() => ({
-    opacity: bloom.value * 0.9,
+    opacity: bloom.value * 0.65,
     transform: [{ scale: bloom.value }, { rotate: `${spin.value}deg` }],
   }));
 
@@ -534,56 +696,13 @@ const GoldenStarburst: React.FC<GoldenStarburstProps> = ({ active, appActive, re
       <Svg width={290} height={290} viewBox="-145 -145 290 290">
         {STARBURST_RAYS.map(deg => (
           <G key={deg} rotation={deg}>
-            <Polygon points="0,0 -13,-140 13,-140" fill="#FFE033" fillOpacity={0.2} />
+            <Polygon points="0,0 -13,-140 13,-140" fill="#FFE033" fillOpacity={0.18} />
           </G>
         ))}
-        <Circle cx={0} cy={0} r={86} fill="#F5B800" fillOpacity={0.22} />
-        <Circle cx={0} cy={0} r={54} fill="#FFE033" fillOpacity={0.26} />
+        <Circle cx={0} cy={0} r={86} fill="#F5B800" fillOpacity={0.18} />
+        <Circle cx={0} cy={0} r={54} fill="#FFE033" fillOpacity={0.22} />
       </Svg>
     </Animated.View>
-  );
-};
-
-interface MvpTensionPulseProps {
-  active: boolean;
-  appActive: boolean;
-  reduced: boolean;
-}
-
-const MvpTensionPulse: React.FC<MvpTensionPulseProps> = ({ active, appActive, reduced }) => {
-  const pulse = useSharedValue(1);
-
-  useEffect(() => {
-    cancelAnimation(pulse);
-    if (!active || !appActive || reduced) {
-      pulse.value = 1;
-      return;
-    }
-    pulse.value = 0.94;
-    pulse.value = withRepeat(
-      withSequence(
-        withTiming(1.06, { duration: 160, easing: EASE.enter }),
-        withTiming(0.94, { duration: 160, easing: EASE.exitSoft }),
-      ),
-      -1,
-      false,
-    );
-    return () => cancelAnimation(pulse);
-  }, [active, appActive, reduced, pulse]);
-
-  const pulseStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: pulse.value }],
-  }));
-
-  return (
-    <View style={st.tensionContainer} testID="summit-reel-mvp-tension">
-      <Animated.View style={[st.tensionEmblem, pulseStyle]}>
-        <Icon name="lorc/crown" size={44} color={COLORS.actionYellow} />
-      </Animated.View>
-      <Text style={st.tensionEyebrow}>HOLD EVERYTHING</Text>
-      <Text style={st.tensionHeadline}>CROWNING THE SUMMIT MVP…</Text>
-      <Text style={st.tensionSub}>LOCKING IN THE CLUTCH LEADER</Text>
-    </View>
   );
 };
 
@@ -604,19 +723,13 @@ export function SummitHighlightReelModal({
   const { rendered, closing, backdropStyle, panelStyle, contentStyle } = useModalMotion(visible);
 
   const beats = useMemo(() => buildSummitReelBeats(recap), [recap]);
-  const mvpBeatIndex = useMemo(() => beats.findIndex(b => b.kind === 'mvp_reveal'), [beats]);
   const finaleBeatIndex = useMemo(() => beats.findIndex(b => b.kind === 'finale'), [beats]);
-  const mvpMember = useMemo(
-    () => recap.crew.find(m => m.id === recap.mvpId) ?? recap.crew[0],
-    [recap],
-  );
 
   const [beatIndex, setBeatIndex] = useState(0);
   const [direction, setDirection] = useState<1 | -1>(1);
   const [playing, setPlaying] = useState(true);
   const [playbackEpoch, setPlaybackEpoch] = useState(0);
   const [emoteNonce, setEmoteNonce] = useState(1);
-  const [mvpPhase, setMvpPhase] = useState<'tension' | 'revealed'>('revealed');
   const [statusNote, setStatusNote] = useState<string | null>(null);
   const [sharingPng, setSharingPng] = useState(false);
   const [recording, setRecording] = useState(false);
@@ -633,7 +746,6 @@ export function SummitHighlightReelModal({
   const recordingRef = useRef(false);
   const finalizeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const beatTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const tensionTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastAccentRef = useRef<string>(beats[0]?.accentColor ?? '#F5B800');
 
   // Shared values for kinetic broadcast transitions
@@ -642,8 +754,6 @@ export function SummitHighlightReelModal({
   const slideOp = useSharedValue(1);
   const parallaxX = useSharedValue(0);
   const accentMorph = useSharedValue(1);
-  const crownDropY = useSharedValue(0);
-  const crownScale = useSharedValue(1);
   const coldHeadlineScale = useSharedValue(1);
 
   const activeBeat = beats[Math.min(beatIndex, Math.max(0, beats.length - 1))] ?? beats[0];
@@ -664,10 +774,6 @@ export function SummitHighlightReelModal({
     if (beatTimerRef.current !== null) {
       clearTimeout(beatTimerRef.current);
       beatTimerRef.current = null;
-    }
-    if (tensionTimerRef.current !== null) {
-      clearTimeout(tensionTimerRef.current);
-      tensionTimerRef.current = null;
     }
     if (finalizeTimerRef.current !== null) {
       clearTimeout(finalizeTimerRef.current);
@@ -699,13 +805,12 @@ export function SummitHighlightReelModal({
     setDirection(1);
     setPlaying(true);
     setEmoteNonce(n => n + 1);
-    setMvpPhase(reduced ? 'revealed' : 'tension');
     setStatusNote(null);
     setRecordingFrames(0);
     const firstAccent = beats[0]?.accentColor ?? '#F5B800';
     setPrevAccent(firstAccent);
     lastAccentRef.current = firstAccent;
-  }, [visible, recap, beats, reduced, clearScheduledTimers, stopActiveRecorder]);
+  }, [visible, recap, beats, clearScheduledTimers, stopActiveRecorder]);
 
   // Cleanup on unmount
   useEffect(() => {
@@ -717,8 +822,6 @@ export function SummitHighlightReelModal({
       cancelAnimation(slideOp);
       cancelAnimation(parallaxX);
       cancelAnimation(accentMorph);
-      cancelAnimation(crownDropY);
-      cancelAnimation(crownScale);
       cancelAnimation(coldHeadlineScale);
     };
   }, [
@@ -729,12 +832,10 @@ export function SummitHighlightReelModal({
     slideOp,
     parallaxX,
     accentMorph,
-    crownDropY,
-    crownScale,
     coldHeadlineScale,
   ]);
 
-  // Beat transition choreography + backdrop accent morph + procedural audio stingers
+  // Beat transition choreography + backdrop accent morph + non-halting audio cues
   useEffect(() => {
     if (!visible || !activeBeat) return;
 
@@ -779,7 +880,7 @@ export function SummitHighlightReelModal({
       slideOp.value = withTiming(1, { duration: MS.feedback, easing: EASE.ui, ...STAYS });
 
       if (activeBeat.kind === 'cold_open') {
-        coldHeadlineScale.value = 1.28;
+        coldHeadlineScale.value = 1.24;
         coldHeadlineScale.value = withSpring(1, SPRING.lively);
       } else {
         coldHeadlineScale.value = 1;
@@ -792,77 +893,25 @@ export function SummitHighlightReelModal({
       setStatusNote(`Recording ${beatIndex + 1}/${beats.length} · ${activeBeat.label}…`);
     }
 
-    // 4. Beat-specific audio & Act 3 tension -> MVP crown drop choreography
-    if (tensionTimerRef.current !== null) {
-      clearTimeout(tensionTimerRef.current);
-      tensionTimerRef.current = null;
-    }
-
-    if (activeBeat.kind === 'mvp_reveal') {
-      if (reduced) {
-        setMvpPhase('revealed');
-        crownDropY.value = 0;
-        crownScale.value = 1;
-        if (appActive) {
-          safeSfx('victory');
-          safeBandCue('rankSeal');
+    // 4. Beat-specific non-halting audio cues (never call sfx('victory'), which halts live music!)
+    if (appActive) {
+      if (activeBeat.kind === 'cold_open') {
+        safeSfx('whoosh');
+        safeBandCue('starSwoosh');
+      } else if (
+        activeBeat.kind === 'member_spotlight' ||
+        activeBeat.kind === 'greatest_hit_spotlight'
+      ) {
+        safeSfx('whoosh');
+        safeBandCue('multStep', { slot: beatIndex });
+        if (!reduced && activeBeat.member) {
+          safeFighterCall(activeBeat.member.fighter, 'cheer', false);
         }
-      } else {
-        setMvpPhase('tension');
-        if (appActive) {
-          safeBandCue('warDrum');
-          safeBandCue('killCamRiser');
-        }
-        tensionTimerRef.current = setTimeout(() => {
-          tensionTimerRef.current = null;
-          setMvpPhase('revealed');
-          setEmoteNonce(n => n + 1);
-          cancelAnimation(crownDropY);
-          cancelAnimation(crownScale);
-          crownDropY.value = -48;
-          crownScale.value = SCALE.slam;
-          crownDropY.value = withSpring(0, SPRING.playful);
-          crownScale.value = withSpring(1, SPRING.playful);
-          if (appActive) {
-            safeSfx('victory');
-            safeBandCue('rankSeal');
-            if (mvpMember) {
-              safeFighterCall(mvpMember.fighter, 'signature', true);
-            }
-          }
-          if (recordingRef.current) {
-            recorderRef.current?.refreshAssets();
-          }
-        }, MVP_TENSION_MS);
-      }
-    } else {
-      setMvpPhase('revealed');
-      if (appActive) {
-        if (activeBeat.kind === 'cold_open') {
-          safeSfx('whoosh');
-          safeBandCue('starSwoosh');
-        } else if (
-          activeBeat.kind === 'member_spotlight' ||
-          activeBeat.kind === 'greatest_hit_spotlight'
-        ) {
-          safeSfx('whoosh');
-          safeBandCue('multStep', { slot: beatIndex });
-          if (!reduced && activeBeat.member) {
-            safeFighterCall(activeBeat.member.fighter, 'cheer', false);
-          }
-        } else if (activeBeat.kind === 'finale') {
-          safeBandCue('storyClimax');
-          safeSfx('star3');
-        }
+      } else if (activeBeat.kind === 'finale') {
+        safeBandCue('storyClimax');
+        safeBandCue('star', { amount: 3 });
       }
     }
-
-    return () => {
-      if (tensionTimerRef.current !== null) {
-        clearTimeout(tensionTimerRef.current);
-        tensionTimerRef.current = null;
-      }
-    };
   }, [
     visible,
     beatIndex,
@@ -872,15 +921,12 @@ export function SummitHighlightReelModal({
     direction,
     reduced,
     appActive,
-    mvpMember,
     accentMorph,
     wipeProgress,
     slideX,
     slideOp,
     parallaxX,
     coldHeadlineScale,
-    crownDropY,
-    crownScale,
   ]);
 
   // Auto-advance timer (pauses cleanly when paused, backgrounded, or at Finale)
@@ -892,7 +938,6 @@ export function SummitHighlightReelModal({
     if (!visible || !playing || !appActive || !activeBeat) return;
 
     if (activeBeat.kind === 'finale') {
-      // If actively recording video, hold Finale briefly then finalize & deliver
       if (recordingRef.current && finalizeTimerRef.current === null) {
         setStatusNote('Capturing Finale squad shot…');
         finalizeTimerRef.current = setTimeout(() => {
@@ -976,7 +1021,6 @@ export function SummitHighlightReelModal({
   const handleNext = useCallback(() => {
     if (recordingRef.current) return;
     if (beatIndex >= beats.length - 1) {
-      // At finale, tapping right replays cleanly from Beat 0
       setDirection(1);
       setBeatIndex(0);
       setPlaying(true);
@@ -1045,10 +1089,10 @@ export function SummitHighlightReelModal({
         return;
       }
       const safeSeed = recap.seed.replace(/[^a-zA-Z0-9_-]/g, '-');
-      const mvpTag = mvpMember ? `${mvpMember.playerName} — ${mvpMember.title}` : recap.headline;
+      const crewSummary = recap.crew.map(m => `${m.playerName} (${m.title})`).join(' · ');
       const outcome = await shareImageBlob(blob, {
         title: `NShapes Starfall Summit · ${recap.headline}`,
-        text: `${recap.headline} · MVP: ${mvpTag} · ${formatBigNumber(recap.totalCrewDamage)} Total Damage (Ascent ${recap.ascent})`,
+        text: `${recap.headline} · ${recap.crewTagline} · ${crewSummary} (Ascent ${recap.ascent})`,
         fileName: `nshapes-summit-card-${safeSeed}.png`,
       });
       setStatusNote(outcome.message);
@@ -1057,7 +1101,7 @@ export function SummitHighlightReelModal({
     } finally {
       setSharingPng(false);
     }
-  }, [sharingPng, recap, mvpMember]);
+  }, [sharingPng, recap]);
 
   // Save Video (live DOM + Web Audio recording from Beat 0 through Finale)
   const handleSaveVideo = useCallback(async () => {
@@ -1152,10 +1196,6 @@ export function SummitHighlightReelModal({
     transform: [{ translateX: parallaxX.value }],
   }));
 
-  const crownDropStyle = useAnimatedStyle(() => ({
-    transform: [{ translateY: crownDropY.value }, { scale: crownScale.value }],
-  }));
-
   const coldHeadlineStyle = useAnimatedStyle(() => ({
     transform: [{ scale: coldHeadlineScale.value }, { rotate: '-1.2deg' }],
   }));
@@ -1163,7 +1203,11 @@ export function SummitHighlightReelModal({
   if (!rendered) return null;
 
   const activeBeatKey = `${activeBeat?.id ?? 'beat'}-${beatIndex}`;
-  const finaleCrew = orderCrewForFinale(recap.crew);
+  const displayCrew = recap.crew.slice(0, 4);
+  const coldRigSize =
+    displayCrew.length <= 1 ? 112 : displayCrew.length === 2 ? 86 : displayCrew.length === 3 ? 72 : 60;
+  const finaleRigSize =
+    displayCrew.length <= 1 ? 118 : displayCrew.length === 2 ? 90 : displayCrew.length === 3 ? 74 : 62;
 
   return (
     <MotionModal
@@ -1330,7 +1374,7 @@ export function SummitHighlightReelModal({
                     />
                   </View>
 
-                  {/* Active Scene Content (ONLY the active scene's Mashimaro rigs mount!) */}
+                  {/* Active Scene Content */}
                   <Animated.View style={[st.sceneBody, sceneSlideStyle]} pointerEvents="none">
                     {/* ── ACT 1: COLD OPEN TITLE SLAM ── */}
                     {activeBeat.kind === 'cold_open' && (
@@ -1351,19 +1395,19 @@ export function SummitHighlightReelModal({
                         </Animated.View>
 
                         <Text style={st.coldSubheadline} numberOfLines={2}>
-                          {recap.subheadline}
+                          {recap.crewTagline}
                         </Text>
 
-                        {/* Single Hero Teaser Rig (activeFrameLoops <= 1) */}
-                        {mvpMember && (
-                          <View style={st.coldCrestWrap}>
+                        {/* Equal-Stature Crew Crest (1–4 heroes side-by-side with equipped outfits) */}
+                        <View style={st.coldCrestWrap} testID="summit-reel-cold-crest">
+                          {displayCrew.length <= 1 && displayCrew[0] ? (
                             <View style={[st.coldCrestRing, { borderColor: activeBeat.accentColor }]}>
                               <AnticipationRigBounce beatKey={activeBeatKey} reduced={reduced}>
                                 <FighterAvatar
-                                  character={mvpMember.fighter}
-                                  size={118}
+                                  character={displayCrew[0].fighter}
+                                  size={coldRigSize}
                                   closeup="full"
-                                  loadoutOverride={mvpMember.wardrobe}
+                                  loadoutOverride={displayCrew[0].wardrobe}
                                   emote={getEmoteById('hero_bow')}
                                   emotePlayId={emoteNonce}
                                   emotion="confident"
@@ -1371,8 +1415,40 @@ export function SummitHighlightReelModal({
                                 />
                               </AnticipationRigBounce>
                             </View>
-                          </View>
-                        )}
+                          ) : (
+                            <View style={st.coldCrewRow}>
+                              {displayCrew.map(member => (
+                                <View key={member.id} style={st.coldCrewMember}>
+                                  <View
+                                    style={[
+                                      st.coldCrewHalo,
+                                      { borderColor: member.color },
+                                    ]}
+                                  >
+                                    <AnticipationRigBounce beatKey={activeBeatKey} reduced={reduced}>
+                                      <FighterAvatar
+                                        character={member.fighter}
+                                        size={coldRigSize}
+                                        closeup="full"
+                                        loadoutOverride={member.wardrobe}
+                                        emote={getEmoteById(member.suggestedEmoteId)}
+                                        emotePlayId={emoteNonce}
+                                        emotion={member.suggestedEmotion}
+                                        animate={!reduced}
+                                      />
+                                    </AnticipationRigBounce>
+                                  </View>
+                                  <View style={st.crewTeasePill}>
+                                    <View style={[st.crewDot, { backgroundColor: member.color }]} />
+                                    <Text style={st.crewTeaseName} numberOfLines={1}>
+                                      {member.playerName}
+                                    </Text>
+                                  </View>
+                                </View>
+                              ))}
+                            </View>
+                          )}
+                        </View>
 
                         {/* Run Metadata Strip */}
                         <View style={st.metaBadgeRow}>
@@ -1391,22 +1467,10 @@ export function SummitHighlightReelModal({
                             <Text style={st.metaBadgeVal}>{recap.totalDurationLabel}</Text>
                           </View>
                         </View>
-
-                        {/* Crew Roster Tease Pills */}
-                        <View style={st.crewTeaseWrap}>
-                          {recap.crew.map(member => (
-                            <View key={member.id} style={st.crewTeasePill}>
-                              <View style={[st.crewDot, { backgroundColor: member.color }]} />
-                              <Text style={st.crewTeaseName} numberOfLines={1}>
-                                {member.playerName}
-                              </Text>
-                            </View>
-                          ))}
-                        </View>
                       </View>
                     )}
 
-                    {/* ── ACT 2A: CREW MEMBER GREATEST HIT SPOTLIGHT ── */}
+                    {/* ── ACT 2A: HERO SPOTLIGHT (Title + Personalized Compliment + Stats + 1–6 Weapons!) ── */}
                     {activeBeat.kind === 'member_spotlight' && activeBeat.member && (
                       <View style={st.actSpotlight} testID="summit-reel-act-spotlight">
                         <View style={st.spotlightIdentityRow}>
@@ -1427,18 +1491,24 @@ export function SummitHighlightReelModal({
                           </View>
                         </View>
 
-                        {/* Uncropped Large Live Mashimaro Rig + Disney Anticipation Bounce */}
-                        <View style={st.heroRigStage}>
+                        {/* Animated Mashimaro Rig in Real Equipped Outfit */}
+                        <View
+                          style={[
+                            st.heroRigStage,
+                            activeBeat.member.weapons.length >= 4 && st.heroRigStageCompact,
+                          ]}
+                        >
                           <View
                             style={[
                               st.heroRigHalo,
+                              activeBeat.member.weapons.length >= 4 && st.heroRigHaloCompact,
                               { borderColor: activeBeat.member.color },
                             ]}
                           />
                           <AnticipationRigBounce beatKey={activeBeatKey} reduced={reduced}>
                             <FighterAvatar
                               character={activeBeat.member.fighter}
-                              size={156}
+                              size={activeBeat.member.weapons.length >= 4 ? 110 : 126}
                               closeup="full"
                               loadoutOverride={activeBeat.member.wardrobe}
                               emote={getEmoteById(activeBeat.member.suggestedEmoteId)}
@@ -1449,7 +1519,7 @@ export function SummitHighlightReelModal({
                           </AnticipationRigBounce>
                         </View>
 
-                        {/* Kinetic Badass Title Slam */}
+                        {/* Kinetic Badass Title Slam + Personalized Hype Compliment */}
                         <KineticTitleSlam
                           title={activeBeat.member.title}
                           badgeIcon={activeBeat.member.titleBadgeIcon}
@@ -1457,11 +1527,15 @@ export function SummitHighlightReelModal({
                           beatKey={activeBeatKey}
                           reduced={reduced}
                         />
-                        <Text style={st.spotlightSubtitle} numberOfLines={2}>
-                          {activeBeat.member.subtitle}
+                        <Text
+                          style={st.spotlightCompliment}
+                          testID="summit-reel-compliment"
+                          numberOfLines={2}
+                        >
+                          {activeBeat.member.compliment}
                         </Text>
 
-                        {/* Prominent Greatest Hit Cutout Card */}
+                        {/* Greatest Hit Banner */}
                         <View
                           style={[
                             st.greatestHitCard,
@@ -1476,12 +1550,12 @@ export function SummitHighlightReelModal({
                               {activeBeat.member.greatestHitValue}
                             </Text>
                           </View>
-                          <Text style={st.greatestHitDetail} numberOfLines={2}>
+                          <Text style={st.greatestHitDetail} numberOfLines={1}>
                             {activeBeat.member.greatestHitDetail}
                           </Text>
                         </View>
 
-                        {/* 3 Spring-Settled Bento Stat Chips */}
+                        {/* 3 Crisp Stat Bento Chips */}
                         <View style={st.bentoRow}>
                           {activeBeat.member.keyStats.slice(0, 3).map((stat, idx) => (
                             <BentoStatChip
@@ -1496,6 +1570,14 @@ export function SummitHighlightReelModal({
                             />
                           ))}
                         </View>
+
+                        {/* Responsive 1–6 Weapons Arsenal Showcase */}
+                        <WeaponArsenalShowcase
+                          weapons={activeBeat.member.weapons}
+                          accentColor={activeBeat.member.color}
+                          beatKey={activeBeatKey}
+                          reduced={reduced}
+                        />
                       </View>
                     )}
 
@@ -1530,7 +1612,7 @@ export function SummitHighlightReelModal({
                           <AnticipationRigBounce beatKey={activeBeatKey} reduced={reduced}>
                             <FighterAvatar
                               character={activeBeat.moment.fighter}
-                              size={150}
+                              size={126}
                               closeup="full"
                               loadoutOverride={activeBeat.member?.wardrobe}
                               emote={getEmoteById('muscle_flex')}
@@ -1584,202 +1666,108 @@ export function SummitHighlightReelModal({
                       </View>
                     )}
 
-                    {/* ── ACT 3: DRAMATIC SLOWDOWN -> SUMMIT MVP REVEAL ── */}
-                    {activeBeat.kind === 'mvp_reveal' && mvpMember && (
-                      <View style={st.actMvp} testID="summit-reel-act-mvp">
-                        {mvpPhase === 'tension' && !reduced ? (
-                          <MvpTensionPulse active appActive={appActive} reduced={reduced} />
-                        ) : (
-                          <View style={st.mvpRevealedWrap} testID="summit-reel-mvp-revealed">
-                            <GoldenStarburst active appActive={appActive} reduced={reduced} />
-
-                            {/* Gold Foil SUMMIT MVP Stamp */}
-                            <View style={st.mvpFoilStamp}>
-                              <Icon name="lorc/trophy" size={16} color={INK} />
-                              <Text style={st.mvpFoilStampText} numberOfLines={1}>
-                                SUMMIT MVP
-                              </Text>
-                              <Icon name="lorc/trophy" size={16} color={INK} />
-                            </View>
-
-                            {/* Golden Crown Drop + Large Animated MVP Rig */}
-                            <View style={st.mvpHeroStage}>
-                              <Animated.View style={[st.mvpCrownBadge, crownDropStyle]}>
-                                <Icon name="lorc/crown" size={20} color={INK} />
-                              </Animated.View>
-                              <AnticipationRigBounce
-                                beatKey={`${activeBeatKey}-revealed`}
-                                reduced={reduced}
-                              >
-                                <FighterAvatar
-                                  character={mvpMember.fighter}
-                                  size={140}
-                                  closeup="full"
-                                  loadoutOverride={mvpMember.wardrobe}
-                                  emote={getEmoteById('victory_boogie')}
-                                  emotePlayId={emoteNonce}
-                                  emotion="ecstatic_joy"
-                                  animate={!reduced}
-                                />
-                              </AnticipationRigBounce>
-                            </View>
-
-                            <Text style={st.mvpPlayerName} numberOfLines={1}>
-                              {mvpMember.playerName}
-                            </Text>
-
-                            <KineticTitleSlam
-                              title={mvpMember.title}
-                              badgeIcon={mvpMember.titleBadgeIcon}
-                              accentColor={COLORS.actionYellow}
-                              beatKey={`${activeBeatKey}-revealed`}
-                              reduced={reduced}
-                            />
-
-                            <Text style={st.mvpReasonText} numberOfLines={2}>
-                              {recap.mvpReason}
-                            </Text>
-
-                            {/* Crew Damage Share Bar */}
-                            <View style={st.damageBarCard}>
-                              <View style={st.damageBarHeader}>
-                                <Text style={st.damageBarLabel} numberOfLines={1}>
-                                  {recap.isCoop ? 'CREW DAMAGE SHARE' : 'TOTAL SUMMIT OUTPUT'}
-                                </Text>
-                                <Text style={st.damageBarTotal} numberOfLines={1}>
-                                  {formatBigNumber(recap.totalCrewDamage)}
-                                </Text>
-                              </View>
-                              <View style={st.damageBarTrack}>
-                                {recap.crew.map(member => (
-                                  <View
-                                    key={member.id}
-                                    style={[
-                                      st.damageBarSeg,
-                                      {
-                                        flex: Math.max(8, member.damageSharePct),
-                                        backgroundColor: member.color,
-                                      },
-                                    ]}
-                                  />
-                                ))}
-                              </View>
-                              <View style={st.damageLegendRow}>
-                                {recap.crew.map(member => (
-                                  <View key={member.id} style={st.damageLegendItem}>
-                                    <View
-                                      style={[st.legendDot, { backgroundColor: member.color }]}
-                                    />
-                                    <Text style={st.damageLegendText} numberOfLines={1}>
-                                      {member.playerName} {member.damageSharePct}%
-                                    </Text>
-                                  </View>
-                                ))}
-                              </View>
-                            </View>
-                          </View>
-                        )}
-                      </View>
-                    )}
-
-                    {/* ── ACT 4: CREW FINALE & VIRAL HANDOFF ── */}
+                    {/* ── ACT 3: ALL-STAR CREW FINALE (Equal Badass Stature + Collective Damage Bar) ── */}
                     {activeBeat.kind === 'finale' && (
                       <View style={st.actFinale} testID="summit-reel-act-finale">
+                        <GoldenStarburst active appActive={appActive} reduced={reduced} />
+
                         <View style={st.finaleHeader}>
                           <Text style={st.finaleEyebrow} numberOfLines={1}>
-                            {recap.isCoop ? 'EVERYONE IS HERE' : 'STARFALL CHAMPION'}
+                            {recap.isCoop ? 'ALL-STAR CREW' : 'STARFALL CHAMPION'}
                           </Text>
                           <Text style={st.finaleHeadline} numberOfLines={1}>
                             {recap.headline}
                           </Text>
+                          <Text style={st.finaleTagline} numberOfLines={1}>
+                            {recap.crewTagline}
+                          </Text>
                         </View>
 
-                        {/* Full Crew Podium (1–4 live animated Mashimaro rigs, MVP centered & crowned!) */}
-                        <View style={st.finalePodium}>
-                          {finaleCrew.map(member => {
-                            const rigSize =
-                              finaleCrew.length === 1
-                                ? 142
-                                : finaleCrew.length === 2
-                                  ? member.isMvp
-                                    ? 118
-                                    : 102
-                                  : finaleCrew.length === 3
-                                    ? member.isMvp
-                                      ? 104
-                                      : 84
-                                    : member.isMvp
-                                      ? 84
-                                      : 72;
-                            return (
+                        {/* Equal-Badass Crew Lineup: 1–4 live animated Mashimaro rigs with title tags underneath */}
+                        <View style={st.finalePodium} testID="summit-reel-finale-lineup">
+                          {displayCrew.map(member => (
+                            <View key={member.id} style={st.finaleMemberSlot}>
                               <View
-                                key={member.id}
                                 style={[
-                                  st.finaleMemberSlot,
-                                  member.isMvp && st.finaleMemberSlotMvp,
+                                  st.finaleAvatarHalo,
+                                  { borderColor: member.color },
                                 ]}
                               >
-                                {member.isMvp && (
-                                  <View style={st.finaleCrownPill}>
-                                    <Icon name="lorc/crown" size={14} color={INK} />
-                                    <Text style={st.finaleCrownText} numberOfLines={1}>
-                                      MVP
-                                    </Text>
-                                  </View>
-                                )}
                                 <FighterAvatar
                                   character={member.fighter}
-                                  size={rigSize}
+                                  size={finaleRigSize}
                                   closeup="full"
                                   loadoutOverride={member.wardrobe}
-                                  emote={getEmoteById(
-                                    member.isMvp ? 'victory_boogie' : member.suggestedEmoteId,
-                                  )}
+                                  emote={getEmoteById(member.suggestedEmoteId)}
                                   emotePlayId={emoteNonce}
-                                  emotion={member.isMvp ? 'ecstatic_joy' : member.suggestedEmotion}
+                                  emotion={member.suggestedEmotion}
                                   animate={!reduced}
                                 />
                               </View>
-                            );
-                          })}
-                        </View>
-
-                        {/* Crew Title Pills */}
-                        <View style={st.finaleTitlesList}>
-                          {recap.crew.map(member => (
-                            <View
-                              key={member.id}
-                              style={[
-                                st.finaleTitleRow,
-                                { borderLeftColor: member.color },
-                              ]}
-                            >
-                              <Icon name={member.titleBadgeIcon} size={14} color={member.color} />
-                              <Text style={st.finaleMemberName} numberOfLines={1}>
-                                {member.playerName}
-                              </Text>
-                              <View
-                                style={[
-                                  st.finaleTitleBadge,
-                                  {
-                                    backgroundColor: member.isMvp
-                                      ? COLORS.actionYellow
-                                      : 'rgba(255,255,255,0.12)',
-                                  },
-                                ]}
-                              >
-                                <Text
-                                  style={[
-                                    st.finaleTitleBadgeText,
-                                    member.isMvp && st.finaleTitleBadgeTextMvp,
-                                  ]}
-                                  numberOfLines={1}
-                                >
-                                  {member.title}
-                                </Text>
+                              <View style={[st.finaleMemberPlate, { borderColor: member.color }]}>
+                                <View style={st.finalePlateNameRow}>
+                                  <View style={[st.crewDot, { backgroundColor: member.color }]} />
+                                  <Text style={st.finaleMemberName} numberOfLines={1}>
+                                    {member.playerName}
+                                  </Text>
+                                </View>
+                                <View style={st.finalePlateTitleRow}>
+                                  <Icon
+                                    name={member.titleBadgeIcon}
+                                    size={10}
+                                    color={member.color}
+                                    noShadow
+                                  />
+                                  <Text
+                                    style={st.finaleTitleTagText}
+                                    numberOfLines={1}
+                                  >
+                                    {member.title}
+                                  </Text>
+                                </View>
                               </View>
                             </View>
                           ))}
+                        </View>
+
+                        {/* Collective Crew Damage Share Bar (transparent stats, zero MVP labels) */}
+                        <View style={st.damageBarCard} testID="summit-reel-damage-share">
+                          <View style={st.damageBarHeader}>
+                            <Text style={st.damageBarLabel} numberOfLines={1}>
+                              {recap.isCoop ? 'CREW DAMAGE SHARE' : 'TOTAL SUMMIT OUTPUT'}
+                            </Text>
+                            <Text style={st.damageBarTotal} numberOfLines={1}>
+                              {formatBigNumber(recap.totalCrewDamage)}
+                            </Text>
+                          </View>
+                          <View style={st.damageBarTrack}>
+                            {recap.crew.map(member => (
+                              <View
+                                key={member.id}
+                                style={[
+                                  st.damageBarSeg,
+                                  {
+                                    flex: Math.max(8, member.damageSharePct),
+                                    backgroundColor: member.color,
+                                  },
+                                ]}
+                              />
+                            ))}
+                          </View>
+                          <View style={st.damageLegendRow}>
+                            {recap.crew.map(member => (
+                              <View key={member.id} style={st.damageLegendItem}>
+                                <View
+                                  style={[st.legendDot, { backgroundColor: member.color }]}
+                                />
+                                <Text style={st.damageLegendText} numberOfLines={1}>
+                                  {recap.isCoop
+                                    ? `${member.playerName} ${member.damageSharePct}%`
+                                    : `${member.playerName} · ${formatBigNumber(member.totalDamage)}`}
+                                </Text>
+                              </View>
+                            ))}
+                          </View>
                         </View>
 
                         {/* Run Stats Bar */}
@@ -1881,33 +1869,6 @@ export function SummitHighlightReelModal({
                 <Text style={st.ctrlBtnText}>▶</Text>
               </TouchableOpacity>
 
-              {mvpBeatIndex >= 0 && (
-                <TouchableOpacity
-                  testID="summit-reel-jump-mvp"
-                  disabled={recording}
-                  onPress={() => goToBeat(mvpBeatIndex)}
-                  style={[
-                    st.jumpPill,
-                    beatIndex === mvpBeatIndex && st.jumpPillActive,
-                    recording && st.disabledBtn,
-                  ]}
-                  hitSlop={HIT_SLOP}
-                  accessibilityRole="button"
-                  accessibilityLabel="Jump to Summit MVP reveal"
-                >
-                  <Icon name="lorc/crown" size={12} color={beatIndex === mvpBeatIndex ? INK : COLORS.actionYellow} />
-                  <Text
-                    style={[
-                      st.jumpPillText,
-                      beatIndex === mvpBeatIndex && st.jumpPillTextActive,
-                    ]}
-                    numberOfLines={1}
-                  >
-                    MVP
-                  </Text>
-                </TouchableOpacity>
-              )}
-
               {finaleBeatIndex >= 0 && (
                 <TouchableOpacity
                   testID="summit-reel-jump-finale"
@@ -1920,8 +1881,13 @@ export function SummitHighlightReelModal({
                   ]}
                   hitSlop={HIT_SLOP}
                   accessibilityRole="button"
-                  accessibilityLabel="Jump to Crew Finale"
+                  accessibilityLabel="Jump to All-Star Crew Finale"
                 >
+                  <Icon
+                    name="delapouite/falling-star"
+                    size={12}
+                    color={beatIndex === finaleBeatIndex ? INK : COLORS.actionYellow}
+                  />
                   <Text
                     style={[
                       st.jumpPillText,
@@ -2222,9 +2188,9 @@ const st = StyleSheet.create({
   // Scene Body
   sceneBody: {
     flex: 1,
-    paddingTop: 58,
-    paddingBottom: 42,
-    paddingHorizontal: 18,
+    paddingTop: 52,
+    paddingBottom: 32,
+    paddingHorizontal: 16,
     justifyContent: 'center',
   },
 
@@ -2283,16 +2249,38 @@ const st = StyleSheet.create({
     paddingHorizontal: 6,
   },
   coldCrestWrap: {
+    width: '100%',
     alignItems: 'center',
     justifyContent: 'center',
     marginVertical: 4,
   },
   coldCrestRing: {
-    width: 156,
-    height: 156,
-    borderRadius: 78,
+    width: 148,
+    height: 148,
+    borderRadius: 74,
     borderWidth: 3,
     backgroundColor: 'rgba(21, 27, 46, 0.85)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  coldCrewRow: {
+    width: '100%',
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  coldCrewMember: {
+    flex: 1,
+    minWidth: 0,
+    alignItems: 'center',
+    gap: 5,
+  },
+  coldCrewHalo: {
+    borderRadius: 999,
+    borderWidth: 2,
+    padding: 4,
+    backgroundColor: 'rgba(21, 27, 46, 0.82)',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -2325,128 +2313,136 @@ const st = StyleSheet.create({
     color: COLORS.canvasWhite,
     marginTop: 2,
   },
-  crewTeaseWrap: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'center',
-    gap: 6,
-  },
   crewTeasePill: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
-    backgroundColor: 'rgba(255, 255, 255, 0.1)',
+    gap: 4,
+    backgroundColor: 'rgba(255, 255, 255, 0.12)',
     borderRadius: 999,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    maxWidth: '100%',
   },
   crewDot: {
-    width: 8,
-    height: 8,
+    width: 7,
+    height: 7,
     borderRadius: 4,
+    flexShrink: 0,
   },
   crewTeaseName: {
     flexShrink: 1,
     fontFamily: BODY_FONT,
-    fontSize: 11,
+    fontSize: 10.5,
     fontWeight: '800',
     color: COLORS.canvasWhite,
   },
 
-  // ── Act 2: Spotlight ──
+  // ── Act 2: Hero Spotlight ──
   actSpotlight: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingVertical: 4,
+    paddingVertical: 2,
+    gap: 4,
   },
   spotlightIdentityRow: {
     width: '100%',
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    gap: 9,
   },
   spotlightColorBar: {
     width: 5,
-    height: 36,
+    height: 32,
     borderRadius: 3,
   },
   spotlightNameCol: {
     flex: 1,
+    minWidth: 0,
   },
   spotlightPlayerName: {
     fontFamily: DISPLAY_FONT,
-    fontSize: 22,
+    fontSize: 20,
     fontWeight: '900',
     color: COLORS.canvasWhite,
     letterSpacing: 0.4,
   },
   spotlightFighterSub: {
     fontFamily: BODY_FONT,
-    fontSize: 12,
+    fontSize: 11.5,
     fontWeight: '700',
     color: '#CBD5E1',
   },
   heroRigStage: {
-    width: 184,
-    height: 174,
+    width: 146,
+    height: 136,
     alignItems: 'center',
     justifyContent: 'center',
     position: 'relative',
   },
+  heroRigStageCompact: {
+    width: 130,
+    height: 118,
+  },
   heroRigHalo: {
     position: 'absolute',
-    width: 158,
-    height: 158,
-    borderRadius: 79,
+    width: 132,
+    height: 132,
+    borderRadius: 66,
     borderWidth: 2.5,
     backgroundColor: 'rgba(15, 23, 42, 0.72)',
+  },
+  heroRigHaloCompact: {
+    width: 116,
+    height: 116,
+    borderRadius: 58,
   },
   titleSlamSticker: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 8,
+    gap: 7,
     borderWidth: 2.5,
     borderColor: INK,
-    borderRadius: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 7,
+    borderRadius: 11,
+    paddingHorizontal: 13,
+    paddingVertical: 5,
     maxWidth: '100%',
   },
   titleSlamIconWrap: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    backgroundColor: 'rgba(255, 255, 255, 0.75)',
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: 'rgba(255, 255, 255, 0.78)',
     alignItems: 'center',
     justifyContent: 'center',
   },
   titleSlamText: {
     flexShrink: 1,
     fontFamily: DISPLAY_FONT,
-    fontSize: 17,
+    fontSize: 15.5,
     fontWeight: '900',
     letterSpacing: 0.7,
     color: INK,
   },
-  spotlightSubtitle: {
+  spotlightCompliment: {
     fontFamily: BODY_FONT,
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#E2E8F0',
+    fontSize: 11.5,
+    fontWeight: '800',
+    color: '#FEF3C7',
     textAlign: 'center',
-    lineHeight: 16,
+    lineHeight: 15,
+    paddingHorizontal: 4,
   },
   greatestHitCard: {
     width: '100%',
     backgroundColor: CARD_LIGHT,
-    borderRadius: 14,
-    borderWidth: 2.5,
+    borderRadius: 12,
+    borderWidth: 2,
     borderColor: INK,
-    borderLeftWidth: 7,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
+    borderLeftWidth: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
   },
   greatestHitTopRow: {
     flexDirection: 'row',
@@ -2457,24 +2453,24 @@ const st = StyleSheet.create({
   greatestHitLabel: {
     flexShrink: 1,
     fontFamily: MONO_FONT,
-    fontSize: 10,
+    fontSize: 9.5,
     fontWeight: '900',
-    letterSpacing: 0.9,
+    letterSpacing: 0.8,
     color: '#57534E',
   },
   greatestHitValue: {
     flexShrink: 1,
     fontFamily: MONO_FONT,
-    fontSize: 24,
+    fontSize: 20,
     fontWeight: '900',
     color: INK,
   },
   greatestHitDetail: {
     fontFamily: BODY_FONT,
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: '700',
     color: '#292524',
-    marginTop: 2,
+    marginTop: 1,
   },
 
   // Solo Greatest Hit Hero Metric
@@ -2507,16 +2503,16 @@ const st = StyleSheet.create({
   bentoRow: {
     width: '100%',
     flexDirection: 'row',
-    gap: 7,
+    gap: 6,
   },
   bentoChip: {
     flex: 1,
     backgroundColor: CARD_DARK,
-    borderRadius: 11,
+    borderRadius: 10,
     borderWidth: 1.5,
     borderColor: 'rgba(255, 255, 255, 0.16)',
-    paddingHorizontal: 8,
-    paddingVertical: 7,
+    paddingHorizontal: 7,
+    paddingVertical: 5,
     overflow: 'hidden',
   },
   bentoAccentRail: {
@@ -2528,140 +2524,296 @@ const st = StyleSheet.create({
   },
   bentoLabel: {
     fontFamily: MONO_FONT,
-    fontSize: 8.5,
+    fontSize: 8,
     fontWeight: '800',
-    letterSpacing: 0.6,
+    letterSpacing: 0.5,
     color: '#94A3B8',
     marginTop: 2,
   },
   bentoValue: {
     fontFamily: MONO_FONT,
-    fontSize: 13,
+    fontSize: 12.5,
     fontWeight: '900',
     color: COLORS.canvasWhite,
-    marginTop: 2,
+    marginTop: 1,
   },
 
-  // ── Act 3: MVP Tension + Reveal ──
-  actMvp: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  tensionContainer: {
-    flex: 1,
+  // ── Responsive 1–6 Weapons Arsenal Showcase ──
+  weaponShowcase: {
     width: '100%',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 12,
-    paddingHorizontal: 12,
+    gap: 4,
   },
-  tensionEmblem: {
-    width: 96,
-    height: 96,
-    borderRadius: 48,
-    backgroundColor: 'rgba(245, 184, 0, 0.16)',
-    borderWidth: 3,
-    borderColor: COLORS.actionYellow,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  tensionEyebrow: {
-    fontFamily: MONO_FONT,
-    fontSize: 11,
-    fontWeight: '800',
-    letterSpacing: 2,
-    color: COLORS.actionYellow,
-  },
-  tensionHeadline: {
-    fontFamily: DISPLAY_FONT,
-    fontSize: 26,
-    fontWeight: '900',
-    lineHeight: 31,
-    color: COLORS.canvasWhite,
-    textAlign: 'center',
-  },
-  tensionSub: {
-    fontFamily: MONO_FONT,
-    fontSize: 10,
-    fontWeight: '700',
-    letterSpacing: 1.2,
-    color: '#94A3B8',
-  },
-  mvpRevealedWrap: {
-    flex: 1,
-    width: '100%',
+  weaponShowcaseHeader: {
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingVertical: 2,
+    paddingHorizontal: 2,
+  },
+  weaponShowcaseLabel: {
+    flexShrink: 1,
+    fontFamily: MONO_FONT,
+    fontSize: 8.5,
+    fontWeight: '900',
+    letterSpacing: 0.9,
+    color: '#94A3B8',
+  },
+  weaponEvoCountText: {
+    flexShrink: 1,
+    fontFamily: MONO_FONT,
+    fontSize: 8.5,
+    fontWeight: '900',
+    letterSpacing: 0.6,
+    color: '#FFE033',
+  },
+  weaponSoloPill: {
+    width: '100%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 9,
+    backgroundColor: CARD_DARK,
+    borderRadius: 11,
+    borderWidth: 1.5,
+    borderColor: 'rgba(255, 255, 255, 0.2)',
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+  },
+  weaponSoloIconBox: {
+    width: 30,
+    height: 30,
+    borderRadius: 8,
+    borderWidth: 1.5,
+    backgroundColor: 'rgba(11, 16, 32, 0.85)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  weaponSoloInfo: {
+    flex: 1,
+    minWidth: 0,
+  },
+  weaponSoloName: {
+    fontFamily: BODY_FONT,
+    fontSize: 12.5,
+    fontWeight: '900',
+    color: COLORS.canvasWhite,
+  },
+  weaponSoloEvo: {
+    fontFamily: MONO_FONT,
+    fontSize: 9,
+    fontWeight: '800',
+    marginTop: 1,
+  },
+  weaponLvPill: {
+    backgroundColor: 'rgba(255, 255, 255, 0.14)',
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.24)',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    flexShrink: 0,
+  },
+  weaponLvText: {
+    flexShrink: 1,
+    fontFamily: MONO_FONT,
+    fontSize: 10,
+    fontWeight: '900',
+    color: COLORS.canvasWhite,
+  },
+  weaponLvTextEvolved: {
+    color: INK,
+  },
+  weaponGridWrap: {
+    width: '100%',
+    gap: 5,
+  },
+  weaponStripRow: {
+    width: '100%',
+    flexDirection: 'row',
+    gap: 5,
+  },
+  weaponRowCard: {
+    flex: 1,
+    flexShrink: 1,
+    minWidth: 0,
+    backgroundColor: CARD_DARK,
+    borderRadius: 10,
+    borderWidth: 1.5,
+    borderColor: 'rgba(255, 255, 255, 0.16)',
+    paddingHorizontal: 7,
+    paddingVertical: 6,
+    gap: 3,
+    overflow: 'hidden',
+  },
+  weaponGridCell: {
+    flex: 1,
+    flexShrink: 1,
+    minWidth: 0,
+    backgroundColor: CARD_DARK,
+    borderRadius: 9,
+    borderWidth: 1.5,
+    borderColor: 'rgba(255, 255, 255, 0.16)',
+    paddingHorizontal: 6,
+    paddingVertical: 5,
+    gap: 2,
+    overflow: 'hidden',
+  },
+  weaponEvoTopGlow: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 2.5,
+  },
+  weaponCellTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 4,
+  },
+  weaponMiniLvPill: {
+    backgroundColor: 'rgba(255, 255, 255, 0.14)',
+    borderRadius: 5,
+    paddingHorizontal: 4,
+    paddingVertical: 1,
+    flexShrink: 0,
+  },
+  weaponMiniLvText: {
+    flexShrink: 1,
+    fontFamily: MONO_FONT,
+    fontSize: 8,
+    fontWeight: '900',
+    color: '#E2E8F0',
+  },
+  weaponMiniLvTextEvolved: {
+    color: INK,
+  },
+  weaponRowName: {
+    fontFamily: BODY_FONT,
+    fontSize: 10.5,
+    fontWeight: '800',
+    color: COLORS.canvasWhite,
+  },
+  weaponGridName: {
+    fontFamily: BODY_FONT,
+    fontSize: 9.5,
+    fontWeight: '800',
+    color: COLORS.canvasWhite,
+  },
+  weaponRowEvo: {
+    fontFamily: MONO_FONT,
+    fontSize: 8,
+    fontWeight: '800',
+  },
+
+  // ── Act 3: All-Star Crew Finale ──
+  actFinale: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 4,
+    position: 'relative',
   },
   starburstWrap: {
     position: 'absolute',
-    top: 22,
+    top: 28,
     width: 290,
     height: 290,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  mvpFoilStamp: {
-    flexDirection: 'row',
+  finaleHeader: {
     alignItems: 'center',
-    gap: 8,
-    backgroundColor: COLORS.actionYellow,
-    borderWidth: 2.5,
-    borderColor: INK,
-    borderRadius: 999,
-    paddingHorizontal: 16,
-    paddingVertical: 5,
+    gap: 2,
   },
-  mvpFoilStampText: {
-    flexShrink: 1,
-    fontFamily: DISPLAY_FONT,
-    fontSize: 15,
+  finaleEyebrow: {
+    fontFamily: MONO_FONT,
+    fontSize: 10,
     fontWeight: '900',
     letterSpacing: 1.4,
-    color: INK,
+    color: COLORS.actionYellow,
   },
-  mvpHeroStage: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: 4,
-    position: 'relative',
-  },
-  mvpCrownBadge: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: COLORS.actionYellow,
-    borderWidth: 2.5,
-    borderColor: INK,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 4,
-    zIndex: 5,
-  },
-  mvpPlayerName: {
+  finaleHeadline: {
     fontFamily: DISPLAY_FONT,
-    fontSize: 23,
+    fontSize: 22,
     fontWeight: '900',
     color: COLORS.canvasWhite,
     textAlign: 'center',
   },
-  mvpReasonText: {
+  finaleTagline: {
     fontFamily: BODY_FONT,
-    fontSize: 12,
+    fontSize: 11.5,
     fontWeight: '700',
-    color: '#FEF3C7',
+    color: '#CBD5E1',
     textAlign: 'center',
-    lineHeight: 16,
-    paddingHorizontal: 6,
+  },
+  finalePodium: {
+    width: '100%',
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    justifyContent: 'center',
+    gap: 5,
+    paddingTop: 4,
+  },
+  finaleMemberSlot: {
+    flex: 1,
+    minWidth: 0,
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    gap: 5,
+  },
+  finaleAvatarHalo: {
+    borderRadius: 999,
+    borderWidth: 2,
+    padding: 3,
+    backgroundColor: 'rgba(15, 23, 42, 0.72)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  finaleMemberPlate: {
+    width: '100%',
+    backgroundColor: CARD_DARK,
+    borderRadius: 9,
+    borderWidth: 1.5,
+    paddingHorizontal: 5,
+    paddingVertical: 4,
+    alignItems: 'center',
+    gap: 2,
+  },
+  finalePlateNameRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+    maxWidth: '100%',
+  },
+  finaleMemberName: {
+    flexShrink: 1,
+    fontFamily: BODY_FONT,
+    fontSize: 10.5,
+    fontWeight: '900',
+    color: COLORS.canvasWhite,
+  },
+  finalePlateTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 3,
+    maxWidth: '100%',
+  },
+  finaleTitleTagText: {
+    flexShrink: 1,
+    fontFamily: MONO_FONT,
+    fontSize: 7.5,
+    fontWeight: '900',
+    color: '#FDE68A',
+    letterSpacing: 0.2,
   },
   damageBarCard: {
     width: '100%',
     backgroundColor: 'rgba(21, 27, 46, 0.92)',
     borderRadius: 12,
     borderWidth: 1.5,
-    borderColor: 'rgba(255, 222, 0, 0.35)',
+    borderColor: 'rgba(255, 255, 255, 0.2)',
     padding: 10,
     gap: 6,
   },
@@ -2721,105 +2873,6 @@ const st = StyleSheet.create({
     fontWeight: '700',
     color: '#E2E8F0',
   },
-
-  // ── Act 4: Crew Finale ──
-  actFinale: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingVertical: 4,
-  },
-  finaleHeader: {
-    alignItems: 'center',
-    gap: 2,
-  },
-  finaleEyebrow: {
-    fontFamily: MONO_FONT,
-    fontSize: 10,
-    fontWeight: '800',
-    letterSpacing: 1.4,
-    color: COLORS.actionYellow,
-  },
-  finaleHeadline: {
-    fontFamily: DISPLAY_FONT,
-    fontSize: 22,
-    fontWeight: '900',
-    color: COLORS.canvasWhite,
-    textAlign: 'center',
-  },
-  finalePodium: {
-    width: '100%',
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    justifyContent: 'center',
-    gap: 2,
-    minHeight: 152,
-    paddingTop: 8,
-  },
-  finaleMemberSlot: {
-    alignItems: 'center',
-    justifyContent: 'flex-end',
-  },
-  finaleMemberSlotMvp: {
-    marginBottom: 8,
-  },
-  finaleCrownPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 3,
-    backgroundColor: COLORS.actionYellow,
-    borderWidth: 2,
-    borderColor: INK,
-    borderRadius: 999,
-    paddingHorizontal: 7,
-    paddingVertical: 2,
-    marginBottom: -4,
-    zIndex: 5,
-  },
-  finaleCrownText: {
-    flexShrink: 1,
-    fontFamily: MONO_FONT,
-    fontSize: 9,
-    fontWeight: '900',
-    color: INK,
-  },
-  finaleTitlesList: {
-    width: '100%',
-    gap: 5,
-  },
-  finaleTitleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 7,
-    backgroundColor: CARD_DARK,
-    borderRadius: 10,
-    borderLeftWidth: 4,
-    paddingHorizontal: 9,
-    paddingVertical: 6,
-  },
-  finaleMemberName: {
-    flex: 1,
-    fontFamily: BODY_FONT,
-    fontSize: 12,
-    fontWeight: '800',
-    color: COLORS.canvasWhite,
-  },
-  finaleTitleBadge: {
-    borderRadius: 6,
-    paddingHorizontal: 7,
-    paddingVertical: 3,
-    maxWidth: '58%',
-  },
-  finaleTitleBadgeText: {
-    flexShrink: 1,
-    fontFamily: MONO_FONT,
-    fontSize: 9,
-    fontWeight: '900',
-    color: '#E2E8F0',
-  },
-  finaleTitleBadgeTextMvp: {
-    color: INK,
-  },
   finaleStatsBar: {
     width: '100%',
     flexDirection: 'row',
@@ -2857,7 +2910,7 @@ const st = StyleSheet.create({
   // Broadcast Watermark Footer
   stageWatermark: {
     position: 'absolute',
-    bottom: 12,
+    bottom: 10,
     left: 16,
     right: 16,
     flexDirection: 'row',

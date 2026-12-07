@@ -29,7 +29,6 @@ import Animated, {
   cancelAnimation,
   useAnimatedStyle,
   useSharedValue,
-  withRepeat,
   withSequence,
   withSpring,
   withTiming,
@@ -220,7 +219,6 @@ function buildPhotoShareMeta(recap: SummitRecapBundle): {
   text: string;
   fileName: string;
 } {
-  const mvp = recap.crew.find(m => m.id === recap.mvpId) ?? recap.crew[0];
   const squadTag = recap.isCoop ? `${recap.crew.length}P Co-Op` : 'Solo';
   const ascentTag = recap.ascent > 0 ? `Ascension ${recap.ascent}` : 'Starfall Summit';
   const title = `NShapes ${ascentTag} Group Photo`;
@@ -228,7 +226,7 @@ function buildPhotoShareMeta(recap: SummitRecapBundle): {
   const cleanSeed = (recap.seed || 'summit').replace(/^#/, '');
   const text = [
     `${recap.headline} — NShapes ${ascentTag} (${squadTag}, Floor ${recap.floorsCleared}/${recap.totalFloors})`,
-    mvp ? `MVP: ${mvp.playerName} · ${mvp.title} (${mvp.greatestHitValue})` : '',
+    recap.crewTagline,
     crewLine ? `Crew: ${crewLine}` : '',
     `Seed #${cleanSeed} · Total Damage ${formatBigNumber(recap.totalCrewDamage)}`,
   ]
@@ -475,7 +473,6 @@ interface CrewStageSlotProps {
   won: boolean;
   backdrop: GroupPhotoBackdropDef;
   animate: boolean;
-  mvpGlowStyle?: object;
   onSelect: (memberId: string) => void;
 }
 
@@ -491,13 +488,12 @@ const CrewStageSlot: React.FC<CrewStageSlotProps> = React.memo(function CrewStag
   won,
   backdrop,
   animate,
-  mvpGlowStyle,
   onSelect,
 }) {
   const isLightBackdrop = backdrop.frameStyle === 'polaroid';
   const emoteDef = useMemo(() => getEmoteById(pose.emoteId), [pose.emoteId]);
-  const plateBg = isLightBackdrop ? 'rgba(28, 25, 23, 0.92)' : 'rgba(15, 23, 42, 0.86)';
-  const plateBorder = member.isMvp ? '#F5B800' : isLightBackdrop ? '#44403C' : 'rgba(255, 255, 255, 0.22)';
+  const plateBg = isLightBackdrop ? 'rgba(28, 25, 23, 0.92)' : 'rgba(15, 23, 42, 0.88)';
+  const plateBorder = member.color || (isLightBackdrop ? '#44403C' : 'rgba(255, 255, 255, 0.24)');
 
   return (
     <TouchableOpacity
@@ -524,31 +520,8 @@ const CrewStageSlot: React.FC<CrewStageSlotProps> = React.memo(function CrewStag
         </View>
       )}
 
-      {/* Gleaming Golden MVP Crown & Ribbon Badge */}
-      {member.isMvp && (
-        <Animated.View style={[st.mvpCrownBadge, mvpGlowStyle]} testID="summit-photo-mvp-badge">
-          <Icon name="lorc/crown" size={compact ? 12 : 14} color="#1A1715" noShadow />
-          <Text style={[st.mvpCrownText, compact && st.mvpCrownTextCompact]} numberOfLines={1}>
-            MVP
-          </Text>
-        </Animated.View>
-      )}
-
-      {/* Live Mashimaro 16-bone Rig with equipped wardrobe & active pose */}
-      <View style={[st.avatarWrap, member.isMvp && st.avatarWrapMvp]}>
-        {member.isMvp && (
-          <View
-            pointerEvents="none"
-            style={[
-              st.mvpHaloDisc,
-              {
-                width: Math.round(avatarSize * 0.9),
-                height: Math.round(avatarSize * 0.9),
-                borderRadius: Math.round(avatarSize * 0.45),
-              },
-            ]}
-          />
-        )}
+      {/* Live Mashimaro 16-bone Rig with equipped wardrobe & active pose (equal stature for every hero!) */}
+      <View style={st.avatarWrap}>
         <View style={flipped ? st.flippedRig : undefined}>
           <FighterAvatar
             character={member.fighter}
@@ -586,14 +559,14 @@ const CrewStageSlot: React.FC<CrewStageSlotProps> = React.memo(function CrewStag
           <Icon
             name={member.titleBadgeIcon}
             size={compact ? 10 : 11}
-            color={member.isMvp ? '#FFE033' : backdrop.accentColor}
+            color={member.color || backdrop.accentColor}
             noShadow
           />
           <Text
             style={[
               st.memberTitleText,
               compact && st.memberTitleTextCompact,
-              { color: member.isMvp ? '#FFE033' : '#FDE68A' },
+              { color: '#FDE68A' },
             ]}
             numberOfLines={1}
           >
@@ -624,7 +597,7 @@ export function SummitGroupPhotoModal({
   const crewKey = useMemo(() => `${recap.seed}:${crew.map(m => m.id).join(',')}`, [recap.seed, crew]);
 
   const [selectedMemberId, setSelectedMemberId] = useState<string>(
-    () => recap.mvpId || crew[0]?.id || '',
+    () => crew[0]?.id || '',
   );
   const [poseMap, setPoseMap] = useState<Record<string, MemberPoseState>>(() =>
     buildInitialPoseMap(crew),
@@ -662,7 +635,7 @@ export function SummitGroupPhotoModal({
   useEffect(() => {
     if (!visible) return;
     const activeCrew = crewRef.current;
-    setSelectedMemberId(recap.mvpId || activeCrew[0]?.id || '');
+    setSelectedMemberId(activeCrew[0]?.id || '');
     setPoseMap(buildInitialPoseMap(activeCrew));
     setActivePresetId(null);
     setIsCapturing(false);
@@ -670,14 +643,13 @@ export function SummitGroupPhotoModal({
     setCapturedBlob(null);
     setShareNote(null);
     setBusyAction(null);
-  }, [visible, crewKey, recap.mvpId]);
+  }, [visible, crewKey]);
 
-  // Modal entrance + camera aperture flash + stage shutter recoil + ambient MVP glow
+  // Modal entrance + camera aperture flash + stage shutter recoil
   const sheetOp = useSharedValue(reduced ? 1 : 0);
   const sheetScale = useSharedValue(reduced ? 1 : MODAL_MOTION.popInFromScale);
   const flashOp = useSharedValue(0);
   const stageRecoil = useSharedValue(1);
-  const mvpGlow = useSharedValue(1);
 
   useEffect(() => {
     if (!visible) return;
@@ -702,25 +674,6 @@ export function SummitGroupPhotoModal({
   }, [visible, reduced, sheetOp, sheetScale]);
 
   useEffect(() => {
-    if (visible && appActive && !reduced) {
-      mvpGlow.value = withRepeat(
-        withSequence(
-          withTiming(1, { duration: 1100, easing: EASE.drift }),
-          withTiming(0.76, { duration: 1100, easing: EASE.drift }),
-        ),
-        -1,
-        true,
-      );
-    } else {
-      cancelAnimation(mvpGlow);
-      mvpGlow.value = 1;
-    }
-    return () => {
-      cancelAnimation(mvpGlow);
-    };
-  }, [visible, appActive, reduced, mvpGlow]);
-
-  useEffect(() => {
     return () => {
       cancelAnimation(flashOp);
       cancelAnimation(stageRecoil);
@@ -738,10 +691,6 @@ export function SummitGroupPhotoModal({
 
   const stageRecoilStyle = useAnimatedStyle(() => ({
     transform: [{ scale: stageRecoil.value }],
-  }));
-
-  const mvpGlowStyle = useAnimatedStyle(() => ({
-    opacity: mvpGlow.value,
   }));
 
   const activeBackdrop = BACKDROPS_BY_ID[backdropId] ?? GROUP_PHOTO_BACKDROPS[0];
@@ -1019,7 +968,7 @@ export function SummitGroupPhotoModal({
     };
   };
 
-  // Render balanced 1P / 2P / 3P / 4P crew formations
+  // Render balanced equal-stature 1P / 2P / 3P / 4P crew studio formations
   const renderCrewFormation = () => {
     if (crew.length === 0) return null;
 
@@ -1049,7 +998,6 @@ export function SummitGroupPhotoModal({
             won={recap.won}
             backdrop={activeBackdrop}
             animate={rigAnimate}
-            mvpGlowStyle={mvpGlowStyle}
             onSelect={handleSelectMember}
           />
           <View style={st.soloCrestFlank}>
@@ -1065,30 +1013,25 @@ export function SummitGroupPhotoModal({
     }
 
     if (crew.length === 2) {
-      const mvpSize = Math.round(Math.min(124, Math.max(92, stageWidth * 0.34)));
-      const allySize = Math.round(Math.min(112, Math.max(84, stageWidth * 0.3)));
+      const duoSize = Math.round(Math.min(118, Math.max(88, stageWidth * 0.32)));
       return (
         <View style={st.formationDuo}>
           {crew.map((member, idx) => {
             const { pose, emotePlayId, flipped } = getMemberPose(member, idx);
             return (
-              <View
-                key={member.id}
-                style={[st.duoSlotWrap, member.isMvp ? st.foregroundLift : st.backgroundOffset]}
-              >
+              <View key={member.id} style={st.duoSlotWrap}>
                 <CrewStageSlot
                   member={member}
                   pose={pose}
                   emotePlayId={emotePlayId}
                   flipped={flipped}
-                  avatarSize={member.isMvp ? mvpSize : allySize}
+                  avatarSize={duoSize}
                   compact={false}
                   isSelected={effectiveSelectedId === member.id}
                   showSelectionRing={showSelectionRing && effectiveSelectedId === member.id}
                   won={recap.won}
                   backdrop={activeBackdrop}
                   animate={rigAnimate}
-                  mvpGlowStyle={member.isMvp ? mvpGlowStyle : undefined}
                   onSelect={handleSelectMember}
                 />
               </View>
@@ -1099,39 +1042,26 @@ export function SummitGroupPhotoModal({
     }
 
     if (crew.length === 3) {
-      // Smash-style trio triangle: MVP heroically centered in foreground, allies flanking left & right
-      const trioOrder: { member: SummitCrewMemberRecap; origIdx: number; center: boolean }[] = [
-        { member: crew[1], origIdx: 1, center: false },
-        { member: crew[0], origIdx: 0, center: true },
-        { member: crew[2], origIdx: 2, center: false },
-      ];
-      const centerSize = Math.round(Math.min(106, Math.max(66, stageWidth * 0.3)));
-      const wingSize = Math.round(Math.min(88, Math.max(56, stageWidth * 0.245)));
+      // Balanced equal-height trio side-by-side — every hero shines equally!
+      const trioSize = Math.round(Math.min(94, Math.max(62, stageWidth * 0.27)));
       return (
         <View style={st.formationTrio}>
-          {trioOrder.map(({ member, origIdx, center }) => {
+          {crew.map((member, origIdx) => {
             const { pose, emotePlayId, flipped } = getMemberPose(member, origIdx);
             return (
-              <View
-                key={member.id}
-                style={[
-                  st.trioSlotWrap,
-                  center ? st.trioCenterSlot : st.trioWingSlot,
-                ]}
-              >
+              <View key={member.id} style={st.trioSlotWrap}>
                 <CrewStageSlot
                   member={member}
                   pose={pose}
                   emotePlayId={emotePlayId}
                   flipped={flipped}
-                  avatarSize={center ? centerSize : wingSize}
-                  compact={!center || stageWidth < 310}
+                  avatarSize={trioSize}
+                  compact={stageWidth < 330}
                   isSelected={effectiveSelectedId === member.id}
                   showSelectionRing={showSelectionRing && effectiveSelectedId === member.id}
                   won={recap.won}
                   backdrop={activeBackdrop}
                   animate={rigAnimate}
-                  mvpGlowStyle={member.isMvp ? mvpGlowStyle : undefined}
                   onSelect={handleSelectMember}
                 />
               </View>
@@ -1141,23 +1071,21 @@ export function SummitGroupPhotoModal({
       );
     }
 
-    // 4P Co-Op: staggered 2-row studio risers (back row: #3 & #4; front row: MVP & #2)
-    const backRow = [
-      { member: crew[2], origIdx: 2 },
-      { member: crew[3], origIdx: 3 },
-    ];
-    const frontRow = [
+    // 4P Co-Op: balanced 2×2 equal-stature studio lineup
+    const topRow = [
       { member: crew[0], origIdx: 0 },
       { member: crew[1], origIdx: 1 },
     ];
-    const backSize = Math.round(Math.min(82, Math.max(62, stageWidth * 0.22)));
-    const frontMvpSize = Math.round(Math.min(94, Math.max(70, stageWidth * 0.255)));
-    const frontAllySize = Math.round(Math.min(86, Math.max(66, stageWidth * 0.235)));
+    const bottomRow = [
+      { member: crew[2], origIdx: 2 },
+      { member: crew[3], origIdx: 3 },
+    ];
+    const quadSize = Math.round(Math.min(86, Math.max(64, stageWidth * 0.235)));
 
     return (
       <View style={st.formationQuad}>
         <View style={st.quadBackRow}>
-          {backRow.map(({ member, origIdx }) => {
+          {topRow.map(({ member, origIdx }) => {
             const { pose, emotePlayId, flipped } = getMemberPose(member, origIdx);
             return (
               <CrewStageSlot
@@ -1166,7 +1094,7 @@ export function SummitGroupPhotoModal({
                 pose={pose}
                 emotePlayId={emotePlayId}
                 flipped={flipped}
-                avatarSize={backSize}
+                avatarSize={quadSize}
                 compact
                 isSelected={effectiveSelectedId === member.id}
                 showSelectionRing={showSelectionRing && effectiveSelectedId === member.id}
@@ -1179,7 +1107,7 @@ export function SummitGroupPhotoModal({
           })}
         </View>
         <View style={st.quadFrontRow}>
-          {frontRow.map(({ member, origIdx }) => {
+          {bottomRow.map(({ member, origIdx }) => {
             const { pose, emotePlayId, flipped } = getMemberPose(member, origIdx);
             return (
               <CrewStageSlot
@@ -1188,14 +1116,13 @@ export function SummitGroupPhotoModal({
                 pose={pose}
                 emotePlayId={emotePlayId}
                 flipped={flipped}
-                avatarSize={member.isMvp ? frontMvpSize : frontAllySize}
+                avatarSize={quadSize}
                 compact
                 isSelected={effectiveSelectedId === member.id}
                 showSelectionRing={showSelectionRing && effectiveSelectedId === member.id}
                 won={recap.won}
                 backdrop={activeBackdrop}
                 animate={rigAnimate}
-                mvpGlowStyle={member.isMvp ? mvpGlowStyle : undefined}
                 onSelect={handleSelectMember}
               />
             );
@@ -1281,7 +1208,7 @@ export function SummitGroupPhotoModal({
                     ]}
                     numberOfLines={1}
                   >
-                    {recap.won ? 'SUMMIT CROWNED' : 'SUMMIT RUN'}
+                    {recap.won ? 'SUMMIT CLEARED' : 'SUMMIT RUN'}
                   </Text>
                 </View>
               </View>
@@ -1427,14 +1354,6 @@ export function SummitGroupPhotoModal({
                       accessibilityState={{ selected: active }}
                     >
                       <View style={[st.crewPillDot, { backgroundColor: member.color }]} />
-                      {member.isMvp && (
-                        <Icon
-                          name="lorc/crown"
-                          size={11}
-                          color={active ? '#1A1715' : '#FFE033'}
-                          noShadow
-                        />
-                      )}
                       <Text
                         style={[st.crewPillText, active && st.crewPillTextActive]}
                         numberOfLines={1}
@@ -2080,14 +1999,6 @@ const st = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
   },
-  foregroundLift: {
-    zIndex: 4,
-    transform: [{ translateY: 6 }],
-  },
-  backgroundOffset: {
-    zIndex: 2,
-    transform: [{ translateY: -6 }],
-  },
   formationTrio: {
     flexDirection: 'row',
     alignItems: 'flex-end',
@@ -2098,14 +2009,6 @@ const st = StyleSheet.create({
   trioSlotWrap: {
     flex: 1,
     alignItems: 'center',
-  },
-  trioCenterSlot: {
-    zIndex: 5,
-    transform: [{ translateY: 8 }],
-  },
-  trioWingSlot: {
-    zIndex: 2,
-    transform: [{ translateY: -10 }],
   },
   formationQuad: {
     width: '100%',
@@ -2164,42 +2067,10 @@ const st = StyleSheet.create({
     color: '#1A1715',
     letterSpacing: 0.6,
   },
-  mvpCrownBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 3,
-    backgroundColor: '#FFE033',
-    borderWidth: 1.5,
-    borderColor: '#92400E',
-    borderRadius: 999,
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    marginBottom: 2,
-    zIndex: 8,
-  },
-  mvpCrownText: {
-    fontSize: 9.5,
-    fontWeight: '900',
-    color: '#1A1715',
-    letterSpacing: 0.8,
-    flexShrink: 1,
-  },
-  mvpCrownTextCompact: {
-    fontSize: 8.5,
-  },
   avatarWrap: {
     alignItems: 'center',
     justifyContent: 'center',
     position: 'relative',
-  },
-  avatarWrapMvp: {
-    zIndex: 4,
-  },
-  mvpHaloDisc: {
-    position: 'absolute',
-    backgroundColor: 'rgba(255, 224, 51, 0.16)',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 224, 51, 0.42)',
   },
   flippedRig: {
     transform: [{ scaleX: -1 }],

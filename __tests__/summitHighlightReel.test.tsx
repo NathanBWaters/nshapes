@@ -5,7 +5,7 @@ import {
   buildSummitReelBeats,
   SummitHighlightReelModal,
 } from '@/spire/components/SummitHighlightReelModal';
-import type { SummitRecapBundle } from '@/spire/engine/summitRecap';
+import type { SummitRecapBundle, SummitWeaponBadge } from '@/spire/engine/summitRecap';
 import type { WardrobeLoadout } from '@/rig/types';
 
 jest.mock('react-native-svg', () => ({
@@ -96,6 +96,53 @@ const HAT_WARDROBE: WardrobeLoadout = {
   prop: null,
 };
 
+const SIX_WEAPONS: SummitWeaponBadge[] = [
+  {
+    id: 'blast-powder',
+    name: 'Blast Powder',
+    icon: 'lorc/fireball',
+    level: 4,
+    starforge: 1,
+    evolutionId: 'blast-powder:cluster-charge',
+    evolutionName: 'Cluster Charge',
+    evolutionIcon: 'lorc/bright-explosion',
+    evolutionAccent: '#F97316',
+  },
+  {
+    id: 'prismatic-ray',
+    name: 'Prismatic Ray',
+    icon: 'lorc/lightning-helix',
+    level: 3,
+    evolutionId: 'prismatic-ray:sweep-beam',
+    evolutionName: 'Sweep Beam',
+    evolutionIcon: 'lorc/laser-blast',
+    evolutionAccent: '#38BDF8',
+  },
+  { id: 'rainbow-charm', name: 'Rainbow Charm', icon: 'lorc/rainbow-star', level: 3 },
+  { id: 'amplifier-coil', name: 'Amplifier Coil', icon: 'lorc/lightning-helix', level: 2 },
+  { id: 'mending-charm', name: 'Mending Charm', icon: 'lorc/shining-heart', level: 2 },
+  { id: 'mirror-shard', name: 'Mirror Shard', icon: 'lorc/mirror-mirror', level: 2 },
+];
+
+const ONE_WEAPON: SummitWeaponBadge[] = [
+  { id: 'snowball', name: 'Snowball', icon: 'lorc/snowflake-1', level: 4 },
+];
+
+const THREE_WEAPONS: SummitWeaponBadge[] = [
+  {
+    id: 'mending-charm',
+    name: 'Mending Charm',
+    icon: 'lorc/shining-heart',
+    level: 4,
+    evolutionId: 'mending-charm:immortal-bloom',
+    evolutionName: 'Immortal Bloom',
+    evolutionIcon: 'lorc/shining-heart',
+    evolutionAccent: '#4ADE80',
+  },
+  { id: 'rally-horn', name: 'Rally Horn', icon: 'lorc/crossed-swords', level: 3 },
+  { id: 'clarity-lens', name: 'Clarity Lens', icon: 'lorc/spectacle-lenses', level: 2 },
+];
+
 function makeCoopRecap(): SummitRecapBundle {
   return {
     won: true,
@@ -109,8 +156,8 @@ function makeCoopRecap(): SummitRecapBundle {
     totalDurationLabel: '6:14',
     headline: 'SUMMIT CONQUERED!',
     subheadline: '3-Player Crew · 42.5K Total Damage · Ascent 7',
-    mvpId: 'p1',
-    mvpReason: 'Carried 48% of crew damage with a 4.2K peak strike',
+    crewTagline: '3 heroes · 42.5K combined damage · 86 Sets',
+    ensembleWeapons: SIX_WEAPONS,
     crew: [
       {
         id: 'p1',
@@ -118,25 +165,25 @@ function makeCoopRecap(): SummitRecapBundle {
         fighter: 'Orange Tabby',
         color: '#F5B800',
         isLocal: true,
-        isMvp: true,
         wardrobe: HAT_WARDROBE,
         title: 'BOSS MELTER',
         titleBadgeIcon: 'lorc/fireball',
-        subtitle: 'Carried 48% of total crew damage',
+        subtitle: 'Anchored 48% of crew damage output',
+        compliment: 'Melted bosses for 20.4K total carnage with Solar Flare',
         greatestHitLabel: 'TOTAL CARNAGE',
         greatestHitValue: '20.4K',
         greatestHitDetail: 'Powered by Solar Flare across 32 Sets',
         keyStats: [
-          { label: 'DAMAGE', value: '20.4K (48%)', accent: '#F5B800' },
+          { label: 'DAMAGE', value: '20.4K', accent: '#F5B800' },
           { label: 'BEST HIT', value: '4.2K', accent: '#F0483E' },
           { label: 'FASTEST SET', value: '1.35s', accent: '#38BDF8' },
         ],
+        weapons: SIX_WEAPONS,
         totalDamage: 20400,
         damageSharePct: 48,
         sets: 32,
-        suggestedEmoteId: 'victory_boogie',
-        suggestedEmotion: 'victory_proud',
-        mvpScore: 98.4,
+        suggestedEmoteId: 'muscle_flex',
+        suggestedEmotion: 'fired_up',
       },
       {
         id: 'p2',
@@ -144,24 +191,24 @@ function makeCoopRecap(): SummitRecapBundle {
         fighter: 'Sly Fox',
         color: '#16AA98',
         isLocal: false,
-        isMvp: false,
         title: 'CHAIN-REACTION MENACE',
         titleBadgeIcon: 'lorc/lightning-helix',
         subtitle: 'Stacked a ×11 speed combo chain',
+        compliment: 'Unstoppable chain builder with 11× peak combo',
         greatestHitLabel: 'PEAK COMBO',
         greatestHitValue: '11×',
         greatestHitDetail: 'Unbroken momentum chain',
         keyStats: [
-          { label: 'DAMAGE', value: '13.6K (32%)', accent: '#F5B800' },
+          { label: 'DAMAGE', value: '13.6K', accent: '#F5B800' },
           { label: 'BEST HIT', value: '2.1K', accent: '#F0483E' },
           { label: 'MAX COMBO', value: '11×', accent: '#C084FC' },
         ],
+        weapons: ONE_WEAPON,
         totalDamage: 13600,
         damageSharePct: 32,
         sets: 30,
         suggestedEmoteId: 'happy_zoomies_spin',
         suggestedEmotion: 'ecstatic_joy',
-        mvpScore: 81.2,
       },
       {
         id: 'p3',
@@ -169,24 +216,24 @@ function makeCoopRecap(): SummitRecapBundle {
         fighter: 'Panda',
         color: '#EC4899',
         isLocal: false,
-        isMvp: false,
         title: 'IRON AEGIS',
         titleBadgeIcon: 'lorc/checked-shield',
         subtitle: 'Landed 9 Parries (4 Perfect!)',
+        compliment: 'Ice-cold reads — 9 enemy strikes shut down (4 Golden!)',
         greatestHitLabel: 'GOLDEN PARRIES',
         greatestHitValue: '4',
         greatestHitDetail: '9 total counters landed',
         keyStats: [
-          { label: 'DAMAGE', value: '8.5K (20%)', accent: '#F5B800' },
+          { label: 'DAMAGE', value: '8.5K', accent: '#F5B800' },
           { label: 'PARRIES', value: '9 (4★)', accent: '#4ADE80' },
           { label: 'SETS', value: '24', accent: '#16AA98' },
         ],
+        weapons: THREE_WEAPONS,
         totalDamage: 8500,
         damageSharePct: 20,
         sets: 24,
         suggestedEmoteId: 'counter_stance',
         suggestedEmotion: 'counter_parry',
-        mvpScore: 76.5,
       },
     ],
     greatestHitsTimeline: [
@@ -205,7 +252,7 @@ function makeCoopRecap(): SummitRecapBundle {
   };
 }
 
-function makeSoloRecap(): SummitRecapBundle {
+function makeSoloRecap(weapons: SummitWeaponBadge[] = ONE_WEAPON): SummitRecapBundle {
   return {
     won: true,
     isCoop: false,
@@ -218,8 +265,8 @@ function makeSoloRecap(): SummitRecapBundle {
     totalDurationLabel: '4:52',
     headline: 'SUMMIT CHAMPION!',
     subheadline: 'Axolotl · 18.9K Total Damage · Ascent 12',
-    mvpId: 'local',
-    mvpReason: 'Dropped a 3.4K single-Set nuke — peak hit 3.4K via Prism Ray',
+    crewTagline: 'Axolotl · 18.9K total damage · 44 Sets',
+    ensembleWeapons: weapons,
     crew: [
       {
         id: 'local',
@@ -227,11 +274,11 @@ function makeSoloRecap(): SummitRecapBundle {
         fighter: 'Axolotl',
         color: '#F5B800',
         isLocal: true,
-        isMvp: true,
         wardrobe: HAT_WARDROBE,
         title: 'ONE-TAP SURGEON',
         titleBadgeIcon: 'skoll/bullseye',
         subtitle: 'Dropped a 3.4K single-Set nuke',
+        compliment: 'Vaporized Starfall Leviathan with a 3.4K single-Set detonation',
         greatestHitLabel: 'BIGGEST SINGLE HIT',
         greatestHitValue: '3.4K',
         greatestHitDetail: 'Prism Ray vs Starfall Leviathan (Fl 14)',
@@ -240,12 +287,12 @@ function makeSoloRecap(): SummitRecapBundle {
           { label: 'BEST HIT', value: '3.4K', accent: '#F0483E' },
           { label: 'FASTEST SET', value: '1.18s', accent: '#38BDF8' },
         ],
+        weapons,
         totalDamage: 18900,
         damageSharePct: 100,
         sets: 44,
-        suggestedEmoteId: 'victory_boogie',
-        suggestedEmotion: 'victory_proud',
-        mvpScore: 95.0,
+        suggestedEmoteId: 'cool_shades_flex',
+        suggestedEmotion: 'cool_shades',
       },
     ],
     greatestHitsTimeline: [
@@ -298,39 +345,44 @@ describe('SummitHighlightReelModal', () => {
     jest.useRealTimers();
   });
 
-  it('builds 4-act beat sequences for both 3P Co-Op and Solo recaps', () => {
+  it('builds 3-act equal-badass beat sequences with zero MVP beat for both 3P Co-Op and Solo recaps', () => {
     const coopBeats = buildSummitReelBeats(makeCoopRecap());
     expect(coopBeats.map(b => b.kind)).toEqual([
       'cold_open',
       'member_spotlight',
       'member_spotlight',
       'member_spotlight',
-      'mvp_reveal',
       'finale',
     ]);
+    expect(coopBeats.every(b => b.actNumber >= 1 && b.actNumber <= 3)).toBe(true);
 
     const soloBeats = buildSummitReelBeats(makeSoloRecap());
     expect(soloBeats.map(b => b.kind)).toEqual([
       'cold_open',
       'member_spotlight',
       'greatest_hit_spotlight',
-      'mvp_reveal',
       'finale',
     ]);
   });
 
-  it('renders 3P Co-Op recap, navigates through crew spotlights, MVP drumroll->reveal, and Crew Finale', () => {
-    jest.useFakeTimers();
+  it('renders 3P Co-Op recap with ZERO MVP, personalized compliments, 6/1/3 weapon showcases, and equal All-Star Crew Finale', () => {
     const recap = makeCoopRecap();
     const onClose = jest.fn();
 
-    const { getByTestId, getByText, getAllByText, queryByTestId } = render(
+    const screen = render(
       <SummitHighlightReelModal visible recap={recap} onClose={onClose} />,
     );
+    const { getByTestId, getByText, getAllByText, queryByTestId, queryByText } = screen;
 
-    // Act 1: Cold Open
+    // Zero MVP jump button or text anywhere
+    expect(queryByTestId('summit-reel-jump-mvp')).toBeNull();
+    expect(queryByText(/\bMVP\b/i)).toBeNull();
+
+    // Act 1: Cold Open renders ALL 3 crew avatars equally + crewTagline
     expect(getByTestId('summit-reel-act-cold-open')).toBeTruthy();
+    expect(getByTestId('summit-reel-cold-crest')).toBeTruthy();
     expect(getByText('SUMMIT CONQUERED!')).toBeTruthy();
+    expect(getByText(recap.crewTagline)).toBeTruthy();
     expect(getByText('NSHAPES • STARFALL SUMMIT')).toBeTruthy();
     expect(mockFighterAvatar).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -340,49 +392,48 @@ describe('SummitHighlightReelModal', () => {
       }),
     );
 
-    // Act 2: Beat 1 -> Nova (BOSS MELTER)
+    // Act 2: Beat 1 -> Nova (6 weapons + personalized compliment)
     fireEvent.press(getByTestId('summit-reel-next'));
     expect(getByTestId('summit-reel-act-spotlight')).toBeTruthy();
     expect(getByText('BOSS MELTER')).toBeTruthy();
+    expect(getByText(recap.crew[0].compliment)).toBeTruthy();
     expect(getByText('TOTAL CARNAGE')).toBeTruthy();
-    expect(getByText('20.4K')).toBeTruthy();
+    expect(getByTestId('summit-reel-weapons')).toBeTruthy();
+    for (let i = 0; i < 6; i++) {
+      expect(getByTestId(`summit-reel-weapon-${i}`)).toBeTruthy();
+    }
+    expect(getByText('Blast Powder')).toBeTruthy();
+    expect(getByText('Mirror Shard')).toBeTruthy();
 
-    // Act 2: Beat 2 -> Kairo (CHAIN-REACTION MENACE)
+    // Act 2: Beat 2 -> Kairo (1 weapon showcase + personalized compliment)
     fireEvent.press(getByTestId('summit-reel-tap-next'));
     expect(getByText('Kairo')).toBeTruthy();
     expect(getByText('CHAIN-REACTION MENACE')).toBeTruthy();
+    expect(getByText(recap.crew[1].compliment)).toBeTruthy();
     expect(getAllByText('11×').length).toBeGreaterThanOrEqual(1);
+    expect(getByTestId('summit-reel-weapon-0')).toBeTruthy();
+    expect(queryByTestId('summit-reel-weapon-1')).toBeNull();
+    expect(getByText('Snowball')).toBeTruthy();
 
-    // Act 2: Beat 3 -> Mochi (IRON AEGIS)
+    // Act 2: Beat 3 -> Mochi (3 weapons showcase + personalized compliment)
     fireEvent.press(getByTestId('summit-reel-next'));
     expect(getByText('Mochi')).toBeTruthy();
     expect(getByText('IRON AEGIS')).toBeTruthy();
+    expect(getByText(recap.crew[2].compliment)).toBeTruthy();
     expect(getByText('GOLDEN PARRIES')).toBeTruthy();
+    expect(getByTestId('summit-reel-weapon-0')).toBeTruthy();
+    expect(getByTestId('summit-reel-weapon-1')).toBeTruthy();
+    expect(getByTestId('summit-reel-weapon-2')).toBeTruthy();
 
     // Prev button steps back to Kairo
     fireEvent.press(getByTestId('summit-reel-prev'));
     expect(getByText('CHAIN-REACTION MENACE')).toBeTruthy();
 
-    // Quick jump to Act 3: MVP Reveal starts with intentional tension drumroll beat
-    fireEvent.press(getByTestId('summit-reel-jump-mvp'));
-    expect(getByTestId('summit-reel-act-mvp')).toBeTruthy();
-    expect(getByTestId('summit-reel-mvp-tension')).toBeTruthy();
-    expect(getByText('CROWNING THE SUMMIT MVP…')).toBeTruthy();
-
-    // Advance past 650ms tension -> golden MVP reveal with crown + title + reason
-    act(() => {
-      jest.advanceTimersByTime(700);
-    });
-    expect(queryByTestId('summit-reel-mvp-tension')).toBeNull();
-    expect(getByTestId('summit-reel-mvp-revealed')).toBeTruthy();
-    expect(getByText('SUMMIT MVP')).toBeTruthy();
-    expect(getAllByText('lorc/crown').length).toBeGreaterThanOrEqual(2);
-    expect(getByText('BOSS MELTER')).toBeTruthy();
-    expect(getByText(recap.mvpReason)).toBeTruthy();
-
-    // Quick jump to Act 4: Crew Finale shows all 3 crew rigs + titles + watermark
+    // Act 3: Jump to All-Star Crew Finale — equal sizes for all 3 heroes, title tags, Crew Damage Share bar, ZERO MVP!
+    mockFighterAvatar.mockClear();
     fireEvent.press(getByTestId('summit-reel-jump-finale'));
     expect(getByTestId('summit-reel-act-finale')).toBeTruthy();
+    expect(getByTestId('summit-reel-damage-share')).toBeTruthy();
     expect(getByTestId('fighter-rig-Orange Tabby')).toBeTruthy();
     expect(getByTestId('fighter-rig-Sly Fox')).toBeTruthy();
     expect(getByTestId('fighter-rig-Panda')).toBeTruthy();
@@ -390,21 +441,37 @@ describe('SummitHighlightReelModal', () => {
     expect(getByText('CHAIN-REACTION MENACE')).toBeTruthy();
     expect(getByText('IRON AEGIS')).toBeTruthy();
     expect(getByText('NSHAPES • STARFALL SUMMIT')).toBeTruthy();
+    expect(queryByText(/\bMVP\b/i)).toBeNull();
+
+    // Equal stature: all 3 finale rigs share the exact same size
+    const finaleSizes = mockFighterAvatar.mock.calls.map(c => (c[0] as { size?: number }).size);
+    expect(finaleSizes).toHaveLength(3);
+    expect(new Set(finaleSizes).size).toBe(1);
+
+    // Non-halting audio cues fired on Finale (NEVER sfx('victory')!)
+    expect(mockBandCue).toHaveBeenCalledWith('storyClimax', undefined);
+    expect(mockBandCue).toHaveBeenCalledWith('star', { amount: 3 });
+    expect(mockSfx).not.toHaveBeenCalledWith('victory');
   });
 
-  it('renders Solo recap including the dedicated Greatest Hit Spotlight beat', () => {
-    const recap = makeSoloRecap();
-    const { getByTestId, getByText } = render(
+  it('renders Solo recap for both 1-weapon and 6-weapon builds including the dedicated Greatest Hit Spotlight beat', () => {
+    const recap = makeSoloRecap(SIX_WEAPONS);
+    const { getByTestId, getByText, queryByText } = render(
       <SummitHighlightReelModal visible recap={recap} onClose={jest.fn()} />,
     );
 
     expect(getByText('SUMMIT CHAMPION!')).toBeTruthy();
+    expect(queryByText(/\bMVP\b/i)).toBeNull();
 
-    // Beat 1: Solo Hero Spotlight
+    // Beat 1: Solo Hero Spotlight with all 6 weapons + compliment
     fireEvent.press(getByTestId('summit-reel-next'));
     expect(getByTestId('summit-reel-act-spotlight')).toBeTruthy();
     expect(getByText('ONE-TAP SURGEON')).toBeTruthy();
+    expect(getByText(recap.crew[0].compliment)).toBeTruthy();
     expect(getByText('BIGGEST SINGLE HIT')).toBeTruthy();
+    for (let i = 0; i < 6; i++) {
+      expect(getByTestId(`summit-reel-weapon-${i}`)).toBeTruthy();
+    }
 
     // Beat 2: Dedicated Top Greatest Hit Spotlight from greatestHitsTimeline
     fireEvent.press(getByTestId('summit-reel-next'));
@@ -451,6 +518,7 @@ describe('SummitHighlightReelModal', () => {
         fakeBlob,
         expect.objectContaining({
           title: expect.stringContaining('SUMMIT CONQUERED!'),
+          text: expect.not.stringMatching(/\bmvp\b/i),
           fileName: expect.stringMatching(/\.png$/),
         }),
       );
@@ -530,8 +598,8 @@ describe('SummitHighlightReelModal', () => {
       }),
     );
 
-    // Advance cleanly through all 5 Solo beats (2000 + 3200 + 3200 + 3500 + 1500 Finale hold)
-    for (const ms of [2100, 3300, 3300, 3600, 1600]) {
+    // Advance cleanly through all 4 Solo beats (2000 + 3200 + 3200 + 1500 Finale hold)
+    for (const ms of [2100, 3300, 3300, 1600]) {
       await act(async () => {
         jest.advanceTimersByTime(ms);
         await Promise.resolve();
@@ -549,19 +617,18 @@ describe('SummitHighlightReelModal', () => {
     Object.defineProperty(Platform, 'OS', { value: originalOs, configurable: true });
   });
 
-  it('respects reducedMotion: skips MVP drumroll tension delay and disables avatar idle animations', () => {
+  it('respects reducedMotion: disables avatar idle animations across beats', () => {
     mockReducedMotion = true;
     const recap = makeCoopRecap();
 
-    const { getByTestId, queryByTestId, getByText } = render(
+    const { getByTestId, queryByText } = render(
       <SummitHighlightReelModal visible recap={recap} onClose={jest.fn()} />,
     );
 
-    // Jumping directly to MVP shows the crowned MVP immediately without tension screen
-    fireEvent.press(getByTestId('summit-reel-jump-mvp'));
-    expect(queryByTestId('summit-reel-mvp-tension')).toBeNull();
-    expect(getByTestId('summit-reel-mvp-revealed')).toBeTruthy();
-    expect(getByText('SUMMIT MVP')).toBeTruthy();
+    // Jump directly to All-Star Crew Finale cleanly with zero MVP text
+    fireEvent.press(getByTestId('summit-reel-jump-finale'));
+    expect(getByTestId('summit-reel-act-finale')).toBeTruthy();
+    expect(queryByText(/\bMVP\b/i)).toBeNull();
 
     // Every mounted FighterAvatar receives animate={false}
     expect(mockFighterAvatar).toHaveBeenCalled();

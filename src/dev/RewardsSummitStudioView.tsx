@@ -43,6 +43,7 @@ import {
   CREW_SIZE_META,
   REWARD_STUDIO_OUTFITS,
   SUMMIT_FLOOR_META,
+  WEAPON_COUNT_META,
   buildAdventureRewardPreview,
   buildSummitEndPreview,
   buildSummitFloorRewardPreview,
@@ -51,6 +52,7 @@ import {
   type OutfitPresetId,
   type SummitCrewSize,
   type SummitFloorKind,
+  type SummitWeaponCount,
 } from '@/dev/rewardsStudioData';
 
 export interface RewardsStudioInitialQuery {
@@ -59,6 +61,7 @@ export interface RewardsStudioInitialQuery {
   floor?: string;
   outcome?: string;
   crew?: string;
+  weapons?: string;
   fighter?: string;
   outfit?: string;
   modal?: string;
@@ -105,6 +108,12 @@ function parseCrewSize(raw?: string): SummitCrewSize {
   const n = Number(raw);
   if (n === 1 || n === 2 || n === 3 || n === 4) return n;
   return 3;
+}
+
+function parseWeaponCount(raw?: string): SummitWeaponCount {
+  const n = Number(raw);
+  if (n === 1 || n === 2 || n === 3 || n === 4 || n === 5 || n === 6) return n;
+  return 6;
 }
 
 function parseFighter(raw?: string): CharacterName {
@@ -185,6 +194,7 @@ export const RewardsSummitStudioView: React.FC<RewardsSummitStudioViewProps> = (
   const [floorKind, setFloorKind] = useState<SummitFloorKind>(() => parseFloorKind(params.floor));
   const [summitVictory, setSummitVictory] = useState<boolean>(() => params.outcome !== 'defeat');
   const [crewSize, setCrewSize] = useState<SummitCrewSize>(() => parseCrewSize(params.crew));
+  const [weaponCount, setWeaponCount] = useState<SummitWeaponCount>(() => parseWeaponCount(params.weapons));
   const [shuffleIdx, setShuffleIdx] = useState(0);
   const [replayKey, setReplayKey] = useState(0);
 
@@ -341,10 +351,11 @@ export const RewardsSummitStudioView: React.FC<RewardsSummitStudioViewProps> = (
         victory: summitVictory,
         crewSize,
         fighter,
+        weaponCount,
         outfitPreset,
         shuffleIdx,
       }),
-    [summitVictory, crewSize, fighter, outfitPreset, shuffleIdx],
+    [summitVictory, crewSize, fighter, weaponCount, outfitPreset, shuffleIdx],
   );
 
   const summitRecap = useMemo(
@@ -401,7 +412,7 @@ export const RewardsSummitStudioView: React.FC<RewardsSummitStudioViewProps> = (
       ? `ADV · ${ADVENTURE_PRESET_META.find(p => p.id === advPreset)?.shortLabel ?? '3★'}`
       : surface === 'floor'
         ? `FLOOR · ${floorKind.toUpperCase()}`
-        : `SUMMIT · ${crewSize}P ${summitVictory ? 'WIN' : 'LOSS'}`;
+        : `SUMMIT · ${crewSize}P · ${weaponCount}W ${summitVictory ? 'WIN' : 'LOSS'}`;
 
   const renderControlMenuContent = () => (
     <ScrollView
@@ -541,6 +552,22 @@ export const RewardsSummitStudioView: React.FC<RewardsSummitStudioViewProps> = (
             />
           ))}
         </View>
+
+        <Text style={st.subLabel}>WEAPONS PER HERO (1 – 6)</Text>
+        <View style={st.chipRow} testID="rewards-weapon-count-picker">
+          {WEAPON_COUNT_META.map(w => (
+            <StudioChip
+              key={w.count}
+              testID={`rewards-weapons-${w.count}`}
+              label={`${w.label} ${w.count === 1 ? 'Weapon' : 'Weapons'}`}
+              active={weaponCount === w.count}
+              onPress={() => {
+                setWeaponCount(w.count);
+                if (surface !== 'summit') setSurface('summit');
+              }}
+            />
+          ))}
+        </View>
       </View>
 
       {/* ─── SECTION C: Viral Highlight Reel & Crew Group Photo ─── */}
@@ -591,10 +618,12 @@ export const RewardsSummitStudioView: React.FC<RewardsSummitStudioViewProps> = (
         </View>
 
         <View style={st.crewSummaryBox} testID="rewards-crew-summary">
-          <Text style={st.crewSummaryLabel}>ACTIVE CREW PREVIEW</Text>
+          <Text style={st.crewSummaryLabel}>
+            ACTIVE CREW PREVIEW · {weaponCount} {weaponCount === 1 ? 'WEAPON' : 'WEAPONS'} EACH
+          </Text>
           <Text style={st.crewSummaryText} numberOfLines={2}>
             {summitRecap.crew
-              .map(m => `${m.playerName} (${m.fighter}${m.isMvp ? ' ★MVP' : ''})`)
+              .map(m => `${m.playerName} (${m.fighter} · ${m.title})`)
               .join(' · ')}
           </Text>
         </View>
@@ -732,7 +761,7 @@ export const RewardsSummitStudioView: React.FC<RewardsSummitStudioViewProps> = (
 
         {surface === 'summit' && (
           <SpireEndScreen
-            key={`summit-${summitVictory ? 'win' : 'loss'}-${crewSize}-${fighter}-${outfitPreset}-${shuffleIdx}-${replayKey}`}
+            key={`summit-${summitVictory ? 'win' : 'loss'}-${crewSize}-${weaponCount}-${fighter}-${outfitPreset}-${shuffleIdx}-${replayKey}`}
             run={summitEnd.run}
             victory={summitEnd.victory}
             lastFight={null}

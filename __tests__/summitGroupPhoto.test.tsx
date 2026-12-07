@@ -78,7 +78,6 @@ function makeMember(overrides: Partial<SummitCrewMemberRecap> = {}): SummitCrewM
     fighter: 'Orange Tabby',
     color: '#F5B800',
     isLocal: true,
-    isMvp: true,
     wardrobe: {
       hat: 'hat_crown',
       outfit: 'outfit_cape_hero',
@@ -87,6 +86,7 @@ function makeMember(overrides: Partial<SummitCrewMemberRecap> = {}): SummitCrewM
     title: 'BOSS MELTER',
     titleBadgeIcon: 'lorc/fireball',
     subtitle: 'Unleashed 2.4K total summit damage',
+    compliment: 'Melted bosses for 2.4K total carnage with Blast Powder',
     greatestHitLabel: 'TOTAL CARNAGE',
     greatestHitValue: '2.4K',
     greatestHitDetail: 'Powered by Blast Powder across 28 Sets',
@@ -94,12 +94,14 @@ function makeMember(overrides: Partial<SummitCrewMemberRecap> = {}): SummitCrewM
       { label: 'Damage', value: '2.4K' },
       { label: 'Sets', value: '28' },
     ],
+    weapons: [
+      { id: 'blast-powder', name: 'Blast Powder', icon: 'lorc/fireball', level: 4 },
+    ],
     totalDamage: 2400,
     damageSharePct: 100,
     sets: 28,
     suggestedEmoteId: 'muscle_flex',
     suggestedEmotion: 'fired_up',
-    mvpScore: 100,
     ...overrides,
   };
 }
@@ -118,8 +120,8 @@ function makeSoloRecap(overrides: Partial<SummitRecapBundle> = {}): SummitRecapB
     totalDurationLabel: '2:45',
     headline: 'SUMMIT SHATTERED!',
     subheadline: 'Orange Tabby conquered Ascension 4.',
-    mvpId: hero.id,
-    mvpReason: 'Carried 100% of total damage',
+    crewTagline: 'Orange Tabby · 2.4K total damage · 28 Sets',
+    ensembleWeapons: hero.weapons,
     crew: [hero],
     greatestHitsTimeline: [],
     ...overrides,
@@ -133,7 +135,6 @@ function makeCoop3Recap(): SummitRecapBundle {
     fighter: 'Orange Tabby',
     color: '#F5B800',
     isLocal: true,
-    isMvp: true,
     wardrobe: { hat: 'hat_golden_crown', cape: 'cape_royal' } as WardrobeLoadout,
     title: 'BOSS MELTER',
     titleBadgeIcon: 'lorc/fireball',
@@ -147,10 +148,10 @@ function makeCoop3Recap(): SummitRecapBundle {
     fighter: 'Sly Fox',
     color: '#16AA98',
     isLocal: false,
-    isMvp: false,
     wardrobe: { eyewear: 'eyewear_cool_shades', outfit: 'outfit_ninja' } as WardrobeLoadout,
     title: 'LIGHTNING HANDS',
     titleBadgeIcon: 'delapouite/speedometer',
+    compliment: 'Blink-and-you-miss-it 1.18s sets all climb',
     greatestHitValue: '1.18s',
     suggestedEmoteId: 'happy_zoomies_spin',
     suggestedEmotion: 'ecstatic_joy',
@@ -163,10 +164,10 @@ function makeCoop3Recap(): SummitRecapBundle {
     fighter: 'Panda',
     color: '#EC4899',
     isLocal: false,
-    isMvp: false,
     wardrobe: { hat: 'hat_beret', prop: 'prop_bamboo' } as WardrobeLoadout,
     title: 'IRON AEGIS',
     titleBadgeIcon: 'lorc/checked-shield',
+    compliment: 'Ice-cold reads — 12 enemy strikes shut down',
     greatestHitValue: '12',
     suggestedEmoteId: 'counter_stance',
     suggestedEmotion: 'counter_parry',
@@ -186,8 +187,8 @@ function makeCoop3Recap(): SummitRecapBundle {
     totalDurationLabel: '3:18',
     headline: 'SQUAD CONQUERED THE SUMMIT!',
     subheadline: '3P Co-Op Cleared Ascension 7',
-    mvpId: 'p1',
-    mvpReason: 'Carried 47% of crew damage',
+    crewTagline: '3 heroes · 8.9K combined damage · 74 Sets',
+    ensembleWeapons: m1.weapons,
     crew: [m1, m2, m3],
     greatestHitsTimeline: [],
   };
@@ -216,9 +217,9 @@ describe('SummitGroupPhotoModal', () => {
     expect(queryByTestId('summit-group-photo-modal')).toBeNull();
   });
 
-  it('renders 1P solo studio stage with outfit, MVP crown, badass title, and commemorative framing', () => {
+  it('renders 1P solo studio stage with outfit, badass title, commemorative framing, and ZERO MVP badge', () => {
     const recap = makeSoloRecap();
-    const { getByText, getByTestId, queryByTestId } = render(
+    const { getByText, getByTestId, queryByTestId, queryByText } = render(
       <SummitGroupPhotoModal visible recap={recap} onClose={jest.fn()} />,
     );
 
@@ -229,7 +230,8 @@ describe('SummitGroupPhotoModal', () => {
     expect(getByText('BOSS MELTER')).toBeTruthy();
     expect(getByText('2.4K')).toBeTruthy();
     expect(getByText('NSHAPES • STARFALL SUMMIT')).toBeTruthy();
-    expect(getByTestId('summit-photo-mvp-badge')).toBeTruthy();
+    expect(queryByTestId('summit-photo-mvp-badge')).toBeNull();
+    expect(queryByText(/\bMVP\b/i)).toBeNull();
     // No Highlight Reel button when onBackToReel is omitted
     expect(queryByTestId('summit-photo-back-to-reel')).toBeNull();
 
@@ -241,9 +243,9 @@ describe('SummitGroupPhotoModal', () => {
     expect(rigProps?.emotion).toBe('fired_up');
   });
 
-  it('renders 3P Co-Op crew with equipped outfits, single MVP crown, and unique badass titles', () => {
+  it('renders 3P Co-Op crew with equal badass studio stature, equipped outfits, unique titles, and ZERO MVP badges', () => {
     const recap = makeCoop3Recap();
-    const { getByText, getAllByTestId, getByTestId } = render(
+    const { getByText, getByTestId, queryByTestId, queryByText } = render(
       <SummitGroupPhotoModal visible recap={recap} onClose={jest.fn()} />,
     );
 
@@ -254,13 +256,19 @@ describe('SummitGroupPhotoModal', () => {
     expect(getByText('4.2K')).toBeTruthy();
     expect(getByText('1.18s')).toBeTruthy();
     expect(getByText('12')).toBeTruthy();
-    // Exactly one MVP badge for the MVP fighter
-    expect(getAllByTestId('summit-photo-mvp-badge')).toHaveLength(1);
+    // Zero MVP badges or text anywhere
+    expect(queryByTestId('summit-photo-mvp-badge')).toBeNull();
+    expect(queryByText(/\bMVP\b/i)).toBeNull();
 
-    // Every teammate keeps their synced wardrobe loadout
-    expect(latestPropsFor('summit-photo-rig-p1')?.loadoutOverride).toEqual(recap.crew[0].wardrobe);
-    expect(latestPropsFor('summit-photo-rig-p2')?.loadoutOverride).toEqual(recap.crew[1].wardrobe);
-    expect(latestPropsFor('summit-photo-rig-p3')?.loadoutOverride).toEqual(recap.crew[2].wardrobe);
+    // Every teammate keeps their synced wardrobe loadout AND identical avatar size (equal stature!)
+    const p1 = latestPropsFor('summit-photo-rig-p1');
+    const p2 = latestPropsFor('summit-photo-rig-p2');
+    const p3 = latestPropsFor('summit-photo-rig-p3');
+    expect(p1?.loadoutOverride).toEqual(recap.crew[0].wardrobe);
+    expect(p2?.loadoutOverride).toEqual(recap.crew[1].wardrobe);
+    expect(p3?.loadoutOverride).toEqual(recap.crew[2].wardrobe);
+    expect(p1?.size).toBe(p2?.size);
+    expect(p2?.size).toBe(p3?.size);
 
     // Crew selector pills exist for all 3 members
     expect(getByTestId('summit-photo-select-p1')).toBeTruthy();
@@ -268,7 +276,7 @@ describe('SummitGroupPhotoModal', () => {
     expect(getByTestId('summit-photo-select-p3')).toBeTruthy();
   });
 
-  it('renders 4P Co-Op squad in staggered two-row formation without dropping members', () => {
+  it('renders 4P Co-Op squad in balanced 2x2 equal-stature formation without dropping members', () => {
     const base = makeCoop3Recap();
     const m4 = makeMember({
       id: 'p4',
@@ -276,7 +284,6 @@ describe('SummitGroupPhotoModal', () => {
       fighter: 'Corgi',
       color: '#8B5CF6',
       isLocal: false,
-      isMvp: false,
       wardrobe: { hat: 'hat_party' } as WardrobeLoadout,
       title: 'CLUTCH SAVIOR',
       titleBadgeIcon: 'lorc/shining-heart',
@@ -289,16 +296,20 @@ describe('SummitGroupPhotoModal', () => {
       crew: [...base.crew, m4],
     };
 
-    const { getByText, getByTestId } = render(
+    const { getByText, getByTestId, queryByText } = render(
       <SummitGroupPhotoModal visible recap={recap} onClose={jest.fn()} />,
     );
 
     expect(getByText('CLUTCH SAVIOR')).toBeTruthy();
+    expect(queryByText(/\bMVP\b/i)).toBeNull();
     expect(getByTestId('summit-photo-rig-p1')).toBeTruthy();
     expect(getByTestId('summit-photo-rig-p2')).toBeTruthy();
     expect(getByTestId('summit-photo-rig-p3')).toBeTruthy();
     expect(getByTestId('summit-photo-rig-p4')).toBeTruthy();
     expect(latestPropsFor('summit-photo-rig-p4')?.loadoutOverride).toEqual(m4.wardrobe);
+    // All 4 heroes stand at identical size in the 2×2 studio lineup
+    const quadSizes = ['p1', 'p2', 'p3', 'p4'].map(id => latestPropsFor(`summit-photo-rig-${id}`)?.size);
+    expect(new Set(quadSizes).size).toBe(1);
   });
 
   it('selects a fighter and updates only their pose, emotePlayId, and mirror flip', () => {
@@ -424,6 +435,7 @@ describe('SummitGroupPhotoModal', () => {
     expect(shareOpts.fileName).toContain('CREW99');
     expect(shareOpts.text).toContain('BOSS MELTER');
     expect(shareOpts.text).toContain('LIGHTNING HANDS');
+    expect(shareOpts.text).not.toMatch(/\bmvp\b/i);
     expect(getByText(/Shared photo!/)).toBeTruthy();
 
     // Save PNG triggers download/share fallback cleanly

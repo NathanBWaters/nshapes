@@ -244,7 +244,7 @@ export default {
 
   'spire-highlight-reel': {
     id: 'spire-highlight-reel',
-    about: 'SummitHighlightReelModal (3P Co-Op): diagonal whip-wipe to Spotlight, dramatic MVP tension -> golden starburst crown reveal, and Crew Finale podium',
+    about: 'SummitHighlightReelModal (3P Co-Op): diagonal whip-wipe through equal-badass Hero Spotlights (6/4/3 Weapons) and All-Star Crew Finale',
     path: '/dev/summit?view=victory-coop-reel&seed=4242',
     ready: (page, h) => h.until('summit-highlight-reel-modal'),
     prepare: async (page, h) => {
@@ -253,8 +253,9 @@ export default {
     },
     trigger: (page, h) => h.tap('summit-reel-next'),
     actions: [
-      { at: 26, do: (page, h) => h.tap('summit-reel-jump-mvp') },
-      { at: 92, do: (page, h) => h.tap('summit-reel-jump-finale') },
+      { at: 28, do: (page, h) => h.tap('summit-reel-next') },
+      { at: 58, do: (page, h) => h.tap('summit-reel-next') },
+      { at: 86, do: (page, h) => h.tap('summit-reel-jump-finale') },
     ],
     frames: 120,
   },

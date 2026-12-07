@@ -1,6 +1,6 @@
 /**
- * Starfall Summit — Pure Recap, Sandbox-VR MVP Titles, Greatest Hits Timeline
- * & Group Photo Studio Catalog Engine.
+ * Starfall Summit — Pure Recap, Sandbox-VR Badass Titles, Personalized Compliments,
+ * 1–6 Weapon Arsenal Badges, Greatest Hits Timeline & Group Photo Studio Catalog Engine.
  *
  * Zero React Native / UI / engine-reducer dependencies: reads existing `RunState`,
  * `SpireRun`, `CoopDamageComparison`, `CoopPlayerDamageBreakdown`, and `CoopPlayerInfo`
@@ -9,7 +9,8 @@
 import type { CharacterName } from '@/types';
 import type { IconName } from '@/components/Icon';
 import type { RunState } from '@/adventure/types';
-import { getArmoryWeapon } from '@/adventure/data/armory';
+import { armoryBaseWeapon, getArmoryWeapon } from '@/adventure/data/armory';
+import { getWeaponEvolution, normalizeLegacyEvolutionId } from '@/adventure/data/evolutions';
 import { buildDamageStory } from '@/adventure/engine/damageStory';
 import type {
   CoopPlayerDamageBreakdown,
@@ -19,7 +20,7 @@ import type {
 import type { RigEmotionId, WardrobeLoadout } from '@/rig/types';
 import { formatBigNumber } from '@/utils/bigNumber';
 import { migrateCharacterName } from '@/utils/fighterMigration';
-import { FINAL_SUMMIT_ACT } from '../data/encounters';
+import { FINAL_SUMMIT_ACT, STARTER_KITS } from '../data/encounters';
 import type {
   CoopDamageComparison,
   SpireClimbHighlights,
@@ -50,27 +51,41 @@ export interface ExtractFloorHighlightMeta {
   won: boolean;
 }
 
+export interface SummitWeaponBadge {
+  id: string;
+  name: string;
+  icon: IconName;
+  level: number;
+  starforge?: number;
+  evolutionId?: string;
+  evolutionName?: string;
+  evolutionIcon?: IconName;
+  evolutionAccent?: string;
+}
+
 export interface SummitCrewMemberRecap {
   id: string;
   playerName: string;
   fighter: FighterName;
   color: string;
   isLocal: boolean;
-  isMvp: boolean;
   wardrobe?: WardrobeLoadout;
   title: string;
   titleBadgeIcon: IconName;
   subtitle: string;
+  /** Tailored, hype-filled badass compliment celebrating this hero's real stats & playstyle. */
+  compliment: string;
   greatestHitLabel: string;
   greatestHitValue: string;
   greatestHitDetail: string;
   keyStats: { label: string; value: string; accent?: string }[];
+  /** Equipped 1–6 Armory weapons (ordered with evolved / highest-level signatures first). */
+  weapons: SummitWeaponBadge[];
   totalDamage: number;
   damageSharePct: number;
   sets: number;
   suggestedEmoteId: EmoteId;
   suggestedEmotion: RigEmotionId;
-  mvpScore: number;
 }
 
 export interface SummitGreatestHitMoment {
@@ -97,8 +112,10 @@ export interface SummitRecapBundle {
   totalDurationLabel: string;
   headline: string;
   subheadline: string;
-  mvpId: string;
-  mvpReason: string;
+  /** Celebratory team (or solo) headline stat summary — zero single-winner bias. */
+  crewTagline: string;
+  /** Deduped up to 6 signature weapons across the crew for ensemble finale & soundtrack. */
+  ensembleWeapons: SummitWeaponBadge[];
   crew: SummitCrewMemberRecap[];
   greatestHitsTimeline: SummitGreatestHitMoment[];
 }
@@ -163,7 +180,7 @@ export const GROUP_PHOTO_POSES: readonly GroupPhotoPoseDef[] = [
     label: 'Cool Flex',
     emoteId: 'cool_shades_flex',
     emotion: 'cool_shades',
-    description: 'Effortless shades-on MVP swagger.',
+    description: 'Effortless shades-on summit swagger.',
     icon: 'lorc/spectacle-lenses',
   },
   {
@@ -220,7 +237,7 @@ export const GROUP_PHOTO_SQUAD_PRESETS: readonly GroupPhotoSquadPresetDef[] = [
   {
     id: 'victory_squad',
     label: 'Victory Squad',
-    description: 'MVP flexes while the whole crew celebrates the Summit.',
+    description: 'Whole crew flexes together celebrating the Summit.',
     icon: 'lorc/trophy',
     memberPoses: ['victory_hop', 'hero_bow', 'power_pose', 'cozy_vibe'],
   },
@@ -572,6 +589,7 @@ interface MemberSignals {
   color: string;
   isLocal: boolean;
   wardrobe?: WardrobeLoadout;
+  weapons: SummitWeaponBadge[];
   totalDamage: number;
   damageSharePct: number;
   sets: number;
@@ -606,6 +624,7 @@ interface TitleArchetype {
   emotion: RigEmotionId;
   score: (m: MemberSignals, crew: readonly MemberSignals[]) => number;
   subtitle: (m: MemberSignals) => string;
+  compliment: (m: MemberSignals) => string;
   greatestHit: (m: MemberSignals) => { label: string; value: string; detail: string };
 }
 
@@ -664,8 +683,12 @@ const TITLE_ARCHETYPES: readonly TitleArchetype[] = [
     },
     subtitle: m =>
       m.damageSharePct < 100
-        ? `Carried ${m.damageSharePct}% of total crew damage`
+        ? `Anchored ${m.damageSharePct}% of crew damage output`
         : `Unleashed ${formatBigNumber(m.totalDamage)} total summit damage`,
+    compliment: m =>
+      m.topWeaponName && m.topWeaponName !== m.fighter
+        ? `Melted bosses for ${formatBigNumber(m.totalDamage)} total carnage with ${m.topWeaponName}`
+        : `Melted bosses for ${formatBigNumber(m.totalDamage)} total carnage`,
     greatestHit: m => ({
       label: 'TOTAL CARNAGE',
       value: formatBigNumber(m.totalDamage),
@@ -688,6 +711,10 @@ const TITLE_ARCHETYPES: readonly TitleArchetype[] = [
       return (ratio >= 0.999 ? 84 : ratio * 44) + nukeBonus;
     },
     subtitle: m => `Dropped a ${formatBigNumber(m.biggestHit)} single-Set nuke`,
+    compliment: m =>
+      m.biggestHitEnemy
+        ? `Vaporized ${m.biggestHitEnemy} with a ${formatBigNumber(m.biggestHit)} single-Set detonation`
+        : `Dropped a jaw-dropping ${formatBigNumber(m.biggestHit)} single-Set nuke`,
     greatestHit: m => ({
       label: 'BIGGEST SINGLE HIT',
       value: formatBigNumber(m.biggestHit),
@@ -713,6 +740,10 @@ const TITLE_ARCHETYPES: readonly TitleArchetype[] = [
       m.maxCombo >= m.maxCleanStreak
         ? `Stacked a ×${m.maxCombo} speed combo chain`
         : `Ripped ${m.maxCleanStreak} clean Sets in a row`,
+    compliment: m =>
+      m.maxCombo >= m.maxCleanStreak
+        ? `Unstoppable chain builder with ${m.maxCombo}× peak combo`
+        : `Pure flow state — ${m.maxCleanStreak} clean Sets stacked back-to-back`,
     greatestHit: m => ({
       label: m.maxCombo >= m.maxCleanStreak ? 'PEAK COMBO' : 'CLEAN STREAK',
       value: m.maxCombo >= m.maxCleanStreak ? `${m.maxCombo}×` : `${m.maxCleanStreak}`,
@@ -737,6 +768,10 @@ const TITLE_ARCHETYPES: readonly TitleArchetype[] = [
       m.fastestSetMs
         ? `Snapped a Set in ${fmtSpeedMs(m.fastestSetMs)}`
         : 'Blistering board-reading reflexes',
+    compliment: m =>
+      m.fastestSetMs
+        ? `Blink-and-you-miss-it ${fmtSpeedMs(m.fastestSetMs)} sets all climb`
+        : 'Blistering board-reading reflexes from first card to summit',
     greatestHit: m => ({
       label: 'FASTEST SET',
       value: m.fastestSetMs ? fmtSpeedMs(m.fastestSetMs) : '—',
@@ -762,6 +797,12 @@ const TITLE_ARCHETYPES: readonly TitleArchetype[] = [
         : m.parries > 0
           ? `Shut down ${m.parries} enemy attacks with Parries`
           : `Stacked ${m.shields} protective Overshields`,
+    compliment: m =>
+      m.perfectParries > 0
+        ? `Ice-cold reads — ${m.parries} enemy strikes shut down (${m.perfectParries} Golden!)`
+        : m.parries > 0
+          ? `Ice-cold reads — ${m.parries} enemy strikes shut down`
+          : `Unbreakable summit wall with ${m.shields} clutch shields raised`,
     greatestHit: m => ({
       label: m.perfectParries > 0 ? 'GOLDEN PARRIES' : 'PARRIES LANDED',
       value: `${m.perfectParries > 0 ? m.perfectParries : Math.max(m.parries, m.shields)}`,
@@ -783,6 +824,7 @@ const TITLE_ARCHETYPES: readonly TitleArchetype[] = [
       return Math.max(2, 18 - m.mistakes * 6);
     },
     subtitle: m => `Zero mistakes across ${m.sets} surgical Sets`,
+    compliment: m => `Zero-mistake precision across ${m.sets} Sets from start to summit`,
     greatestHit: m => ({
       label: 'PERFECT ACCURACY',
       value: '100%',
@@ -806,6 +848,10 @@ const TITLE_ARCHETYPES: readonly TitleArchetype[] = [
       m.clutchWins > 0
         ? `Closed ${m.clutchWins} floor${m.clutchWins === 1 ? '' : 's'} at 1 Heart`
         : `Restored ${m.heals} Heart${m.heals === 1 ? '' : 's'} under pressure`,
+    compliment: m =>
+      m.clutchWins > 0
+        ? `Nerves of pure steel — closed ${m.clutchWins} floor${m.clutchWins === 1 ? '' : 's'} at 1 Heart`
+        : `Kept the climb rolling with ${m.heals} clutch Heart restores`,
     greatestHit: m => ({
       label: m.clutchWins > 0 ? '1-HEART CLUTCH' : 'HEARTS RESTORED',
       value: `${m.clutchWins > 0 ? m.clutchWins : m.heals}`,
@@ -825,6 +871,7 @@ const TITLE_ARCHETYPES: readonly TitleArchetype[] = [
       return (ratio >= 0.999 ? 80 : ratio * 40) + Math.min(18, m.evolutionsForged * 3);
     },
     subtitle: m => `Ignited ${m.evolutionsForged} weapon Evolutions`,
+    compliment: m => `Master buildcrafter — ignited ${m.evolutionsForged} weapon Evolutions on the climb`,
     greatestHit: m => ({
       label: 'EVOLUTIONS IGNITED',
       value: `${m.evolutionsForged}`,
@@ -844,6 +891,7 @@ const TITLE_ARCHETYPES: readonly TitleArchetype[] = [
       return (ratio >= 0.999 ? 78 : ratio * 40) + Math.min(18, m.rainbows * 2.5);
     },
     subtitle: m => `Crafted ${m.rainbows} all-different Rainbow Sets`,
+    compliment: m => `Full-spectrum pattern genius with ${m.rainbows} Rainbow Sets woven seamlessly`,
     greatestHit: m => ({
       label: 'RAINBOW SETS',
       value: `${m.rainbows}`,
@@ -863,6 +911,7 @@ const TITLE_ARCHETYPES: readonly TitleArchetype[] = [
       return (ratio >= 0.999 ? 79 : ratio * 38) + (m.overkillDamage >= 500 ? 14 : 6);
     },
     subtitle: m => `Dealt ${formatBigNumber(m.overkillDamage)} pure overkill damage`,
+    compliment: m => `Left bosses in stardust with +${formatBigNumber(m.overkillDamage)} pure overkill blast`,
     greatestHit: m => ({
       label: 'OVERKILL BLAST',
       value: `+${formatBigNumber(m.overkillDamage)}`,
@@ -882,6 +931,7 @@ const TITLE_ARCHETYPES: readonly TitleArchetype[] = [
       return (ratio >= 0.999 ? 74 : ratio * 40) + Math.min(12, m.sets * 0.4);
     },
     subtitle: m => `Powered through ${m.sets} Sets without letting up`,
+    compliment: m => `Non-stop tempo engine — hammered ${m.sets} Sets for ${formatBigNumber(m.totalDamage)} damage`,
     greatestHit: m => ({
       label: 'SETS MATCHED',
       value: `${m.sets}`,
@@ -896,6 +946,7 @@ const TITLE_ARCHETYPES: readonly TitleArchetype[] = [
     emotion: 'victory_proud',
     score: () => 20,
     subtitle: m => `Stood tall as ${m.fighter} across the climb`,
+    compliment: m => `Showed up huge as ${m.fighter} with ${formatBigNumber(Math.max(m.totalDamage, m.biggestHit))} clutch impact`,
     greatestHit: m => ({
       label: 'PEAK STRIKE',
       value: formatBigNumber(Math.max(m.biggestHit, m.totalDamage)),
@@ -964,36 +1015,140 @@ function assignUniqueTitles(crew: readonly MemberSignals[]): TitleArchetype[] {
   return bestAssignment.map(idx => TITLE_ARCHETYPES[idx]);
 }
 
-function computeMvpScore(m: MemberSignals, crew: readonly MemberSignals[]): number {
-  const maxDmg = Math.max(1, maxAcross(crew, c => c.totalDamage));
-  const maxHit = Math.max(1, maxAcross(crew, c => c.biggestHit));
-  const maxSets = Math.max(1, maxAcross(crew, c => c.sets));
+const FALLBACK_WEAPON_ICON: IconName = 'lorc/crossed-swords';
 
-  const dmgComponent = (m.totalDamage / maxDmg) * 45 + m.damageSharePct * 0.25;
-  const hitComponent = (m.biggestHit / maxHit) * 18;
-  const setComponent = (m.sets / maxSets) * 12;
-  const parryComponent = Math.min(12, m.parries * 1.5 + m.perfectParries * 2.5);
-  const comboComponent = Math.min(8, Math.max(m.maxCombo, m.maxCleanStreak) * 0.6);
-  const evoComponent = Math.min(8, m.evolutionsForged * 1.5);
-  const clutchComponent = Math.min(10, m.clutchWins * 5 + m.heals * 1);
-  const speedComponent =
-    m.fastestSetMs !== undefined && m.fastestSetMs > 0
-      ? Math.max(0, Math.min(8, (4000 - m.fastestSetMs) / 400))
-      : 0;
-  const cleanBonus = m.hasMistakeTelemetry && m.mistakes === 0 && m.sets >= 4 ? 5 : 0;
+function prettifyWeaponId(id: string): string {
+  return id
+    .replace(/^weapon:/, '')
+    .split(/[-_\s]+/)
+    .filter(Boolean)
+    .map(part => part.charAt(0).toUpperCase() + part.slice(1))
+    .join(' ');
+}
 
-  return Math.round(
-    (dmgComponent +
-      hitComponent +
-      setComponent +
-      parryComponent +
-      comboComponent +
-      evoComponent +
-      clutchComponent +
-      speedComponent +
-      cleanBonus) *
-      10,
-  ) / 10;
+interface ResolveMemberWeaponsInput {
+  fighter: FighterName;
+  weaponIds?: readonly string[];
+  weaponLevels?: Readonly<Record<string, number>>;
+  weaponStarforge?: Readonly<Record<string, number>>;
+  equippedEvolutions?: Readonly<Record<string, string>>;
+  awakenedEvoIds?: readonly string[];
+  breakdownSources?: CoopPlayerDamageBreakdown['sources'];
+}
+
+function resolveMemberWeapons(input: ResolveMemberWeaponsInput): SummitWeaponBadge[] {
+  const {
+    fighter,
+    weaponIds,
+    weaponLevels,
+    weaponStarforge,
+    equippedEvolutions,
+    awakenedEvoIds,
+    breakdownSources,
+  } = input;
+
+  const uniqueIds: string[] = [];
+  const addId = (raw?: string) => {
+    const trimmed = typeof raw === 'string' ? raw.trim() : '';
+    if (!trimmed || uniqueIds.includes(trimmed) || uniqueIds.length >= 6) return;
+    uniqueIds.push(trimmed);
+  };
+
+  if (weaponIds && weaponIds.length > 0) {
+    for (const id of weaponIds) addId(id);
+  }
+  if (uniqueIds.length === 0 && weaponLevels) {
+    for (const id of Object.keys(weaponLevels)) addId(id);
+  }
+  if (uniqueIds.length === 0 && breakdownSources) {
+    for (const src of breakdownSources) {
+      if (src.weaponId) addId(src.weaponId);
+    }
+  }
+  if (uniqueIds.length === 0) {
+    addId(STARTER_KITS[fighter]?.starterWeapon ?? 'blast-powder');
+  }
+
+  const badges = uniqueIds.map((id, slotIdx) => {
+    const base = armoryBaseWeapon(id);
+    const srcMatch = breakdownSources?.find(s => s.weaponId === id || s.id === id);
+    const name = base?.name ?? srcMatch?.name ?? prettifyWeaponId(id);
+    const icon: IconName =
+      base?.icon ??
+      (srcMatch?.icon && srcMatch.icon.includes('/') ? (srcMatch.icon as IconName) : FALLBACK_WEAPON_ICON);
+    const level = Math.max(1, Math.round(weaponLevels?.[id] ?? 1));
+    const rawSf = weaponStarforge?.[id];
+    const starforge =
+      typeof rawSf === 'number' && Number.isFinite(rawSf) && rawSf > 0 ? Math.round(rawSf) : undefined;
+
+    const rawEvoId = equippedEvolutions?.[id];
+    let evo = rawEvoId ? getWeaponEvolution(normalizeLegacyEvolutionId(rawEvoId)) : undefined;
+    if (!evo && awakenedEvoIds?.length) {
+      for (const candidateId of awakenedEvoIds) {
+        const candidate = getWeaponEvolution(normalizeLegacyEvolutionId(candidateId));
+        if (candidate && candidate.weaponId === id) {
+          evo = candidate;
+          break;
+        }
+      }
+    }
+
+    const badge: SummitWeaponBadge = {
+      id,
+      name,
+      icon,
+      level,
+      ...(starforge ? { starforge } : {}),
+      ...(evo
+        ? {
+            evolutionId: evo.id,
+            evolutionName: evo.name,
+            evolutionIcon: evo.icon,
+            evolutionAccent: evo.accent,
+          }
+        : {}),
+    };
+    return { badge, slotIdx };
+  });
+
+  // Lead with evolved & highest-level signature weapons while preserving slot order on ties
+  badges.sort((a, b) => {
+    const aEvo = a.badge.evolutionId ? 1 : 0;
+    const bEvo = b.badge.evolutionId ? 1 : 0;
+    if (bEvo !== aEvo) return bEvo - aEvo;
+    const aPower = a.badge.level + (a.badge.starforge ?? 0) * 2;
+    const bPower = b.badge.level + (b.badge.starforge ?? 0) * 2;
+    if (bPower !== aPower) return bPower - aPower;
+    return a.slotIdx - b.slotIdx;
+  });
+
+  return badges.map(entry => entry.badge);
+}
+
+function buildEnsembleWeapons(crew: readonly SummitCrewMemberRecap[]): SummitWeaponBadge[] {
+  const byId = new Map<string, SummitWeaponBadge>();
+  const order: string[] = [];
+
+  for (let slot = 0; slot < 6 && order.length < 6; slot++) {
+    for (const member of crew) {
+      const w = member.weapons[slot];
+      if (!w) continue;
+      const existing = byId.get(w.id);
+      if (!existing) {
+        if (order.length >= 6) break;
+        byId.set(w.id, w);
+        order.push(w.id);
+      } else {
+        const newScore = (w.evolutionId ? 100 : 0) + w.level + (w.starforge ?? 0) * 2;
+        const oldScore = (existing.evolutionId ? 100 : 0) + existing.level + (existing.starforge ?? 0) * 2;
+        if (newScore > oldScore) {
+          byId.set(w.id, w);
+        }
+      }
+    }
+  }
+
+  return order.map(id => byId.get(id)!).filter(Boolean);
 }
 
 function buildKeyStatsForMember(m: MemberSignals, isCoop: boolean): { label: string; value: string; accent?: string }[] {
@@ -1054,26 +1209,6 @@ function buildKeyStatsForMember(m: MemberSignals, isCoop: boolean): { label: str
   }
 
   return stats.slice(0, 4);
-}
-
-function buildMvpReason(mvp: MemberSignals, title: TitleArchetype, isCoop: boolean): string {
-  if (isCoop) {
-    if (mvp.damageSharePct >= 45 && mvp.biggestHit >= 100) {
-      return `Carried ${mvp.damageSharePct}% of crew damage with a ${formatBigNumber(mvp.biggestHit)} peak strike`;
-    }
-    if (mvp.parries >= 3 && mvp.perfectParries >= 1) {
-      return `${formatBigNumber(mvp.totalDamage)} damage & ${mvp.parries} Parries (${mvp.perfectParries} Perfect) led the squad`;
-    }
-    if (mvp.fastestSetMs !== undefined && mvp.fastestSetMs <= 2200) {
-      return `Blistering ${fmtSpeedMs(mvp.fastestSetMs)} fastest Set with ${formatBigNumber(mvp.totalDamage)} total damage`;
-    }
-    return `${title.subtitle(mvp)} (${formatBigNumber(mvp.totalDamage)} total damage)`;
-  }
-
-  if (mvp.biggestHit >= 150) {
-    return `${title.subtitle(mvp)} — peak hit ${formatBigNumber(mvp.biggestHit)} via ${mvp.biggestHitSource}`;
-  }
-  return title.subtitle(mvp);
 }
 
 function buildGreatestHitsTimeline(
@@ -1349,6 +1484,29 @@ export function buildSummitRecap(input: BuildSummitRecapInput): SummitRecapBundl
         ? (localWardrobe ?? info?.wardrobe ?? info?.build?.wardrobe ?? breakdown?.wardrobe)
         : (info?.wardrobe ?? info?.build?.wardrobe ?? breakdown?.wardrobe);
 
+      const weapons = isLocal
+        ? resolveMemberWeapons({
+            fighter,
+            weaponIds: run.weapons.length > 0 ? run.weapons : info?.build?.weapons,
+            weaponLevels: Object.keys(run.weaponLevels ?? {}).length > 0 ? run.weaponLevels : (info?.build?.weaponLevels ?? breakdown?.weaponLevels),
+            weaponStarforge: run.weaponStarforge ?? info?.build?.weaponStarforge,
+            equippedEvolutions:
+              run.equippedEvolutions && Object.keys(run.equippedEvolutions).length > 0
+                ? run.equippedEvolutions
+                : (info?.build?.equippedEvolutions ?? breakdown?.equippedEvolutions),
+            awakenedEvoIds: run.awakenedEvoIds ?? info?.build?.awakenedEvoIds,
+            breakdownSources: breakdown?.sources,
+          })
+        : resolveMemberWeapons({
+            fighter,
+            weaponIds: info?.build?.weapons,
+            weaponLevels: info?.build?.weaponLevels ?? breakdown?.weaponLevels,
+            weaponStarforge: info?.build?.weaponStarforge,
+            equippedEvolutions: info?.build?.equippedEvolutions ?? breakdown?.equippedEvolutions,
+            awakenedEvoIds: info?.build?.awakenedEvoIds,
+            breakdownSources: breakdown?.sources,
+          });
+
       rawMembers.push({
         id: pid,
         playerName,
@@ -1356,6 +1514,7 @@ export function buildSummitRecap(input: BuildSummitRecapInput): SummitRecapBundl
         color,
         isLocal,
         ...(wardrobe ? { wardrobe } : {}),
+        weapons,
         totalDamage,
         damageSharePct: 0,
         sets,
@@ -1403,6 +1562,15 @@ export function buildSummitRecap(input: BuildSummitRecapInput): SummitRecapBundl
       hl.topWeaponName ||
       'Power Set';
 
+    const weapons = resolveMemberWeapons({
+      fighter,
+      weaponIds: run.weapons,
+      weaponLevels: run.weaponLevels,
+      weaponStarforge: run.weaponStarforge,
+      equippedEvolutions: run.equippedEvolutions,
+      awakenedEvoIds: run.awakenedEvoIds,
+    });
+
     rawMembers.push({
       id: 'local',
       playerName: localPlayerName?.trim() || fighter,
@@ -1410,6 +1578,7 @@ export function buildSummitRecap(input: BuildSummitRecapInput): SummitRecapBundl
       color: CREW_PALETTE[0],
       isLocal: true,
       ...(localWardrobe ? { wardrobe: localWardrobe } : {}),
+      weapons,
       totalDamage: Math.max(0, Math.round(run.stats.totalDamage)),
       damageSharePct: 100,
       sets: Math.max(0, Math.round(run.stats.totalSets)),
@@ -1446,59 +1615,44 @@ export function buildSummitRecap(input: BuildSummitRecapInput): SummitRecapBundl
       totalCrewDamage > 0 ? Math.round((m.totalDamage / totalCrewDamage) * 100) : equalShare;
   }
 
-  // Assign unique badass Sandbox-VR titles (ZERO duplicates across 2-4P!)
+  // Assign unique badass Sandbox-VR titles & personalized compliments (ZERO duplicates across 2-4P!)
   const assignedTitles = assignUniqueTitles(rawMembers);
-
-  // Score MVP across crew
-  const scores = rawMembers.map(m => computeMvpScore(m, rawMembers));
-  let mvpIdx = 0;
-  for (let i = 1; i < scores.length; i++) {
-    if (
-      scores[i] > scores[mvpIdx] ||
-      (scores[i] === scores[mvpIdx] && rawMembers[i].totalDamage > rawMembers[mvpIdx].totalDamage)
-    ) {
-      mvpIdx = i;
-    }
-  }
-  const mvpMember = rawMembers[mvpIdx];
-  const mvpTitle = assignedTitles[mvpIdx];
-  const mvpId = mvpMember.id;
-  const mvpReason = buildMvpReason(mvpMember, mvpTitle, isCoop);
 
   const crewRecaps: SummitCrewMemberRecap[] = rawMembers.map((m, idx) => {
     const arch = assignedTitles[idx];
     const gh = arch.greatestHit(m);
-    const isMvp = idx === mvpIdx;
     return {
       id: m.id,
       playerName: m.playerName,
       fighter: m.fighter,
       color: m.color,
       isLocal: m.isLocal,
-      isMvp,
       ...(m.wardrobe ? { wardrobe: m.wardrobe } : {}),
       title: arch.title,
       titleBadgeIcon: arch.badgeIcon,
       subtitle: arch.subtitle(m),
+      compliment: arch.compliment(m),
       greatestHitLabel: gh.label,
       greatestHitValue: gh.value,
       greatestHitDetail: gh.detail,
       keyStats: buildKeyStatsForMember(m, isCoop),
+      weapons: m.weapons,
       totalDamage: m.totalDamage,
       damageSharePct: m.damageSharePct,
       sets: m.sets,
-      suggestedEmoteId: isMvp && won ? 'victory_boogie' : arch.emoteId,
-      suggestedEmotion: isMvp && won ? 'victory_proud' : arch.emotion,
-      mvpScore: scores[idx],
+      suggestedEmoteId: arch.emoteId,
+      suggestedEmotion: arch.emotion,
     };
   });
 
-  // Sort crew so MVP leads the spotlight, followed by highest damage
-  crewRecaps.sort((a, b) => {
-    if (a.isMvp !== b.isMvp) return a.isMvp ? -1 : 1;
-    if (b.totalDamage !== a.totalDamage) return b.totalDamage - a.totalDamage;
-    return b.mvpScore - a.mvpScore;
-  });
+  // Keep natural party order with local hero first (never ranking one hero as a single "winner")
+  const localIdx = crewRecaps.findIndex(m => m.isLocal);
+  if (localIdx > 0) {
+    const [localMember] = crewRecaps.splice(localIdx, 1);
+    crewRecaps.unshift(localMember);
+  }
+
+  const ensembleWeapons = buildEnsembleWeapons(crewRecaps);
 
   const recapsById = new Map(crewRecaps.map(c => [c.id, c]));
   const orderedMembersForTimeline = crewRecaps
@@ -1519,6 +1673,8 @@ export function buildSummitRecap(input: BuildSummitRecapInput): SummitRecapBundl
       : Math.max(...rawMembers.map(m => m.elapsedMs), 0);
   const totalDurationLabel = fmtDurationLabel(totalElapsedMs, floorsCleared);
 
+  const leadFighter = crewRecaps[0]?.fighter ?? migrateCharacterName(run.fighter);
+
   const headline = won
     ? isCoop
       ? 'SUMMIT CONQUERED!'
@@ -1530,10 +1686,14 @@ export function buildSummitRecap(input: BuildSummitRecapInput): SummitRecapBundl
   const subheadline = won
     ? isCoop
       ? `${crewRecaps.length}-Player Crew · ${formatBigNumber(totalCrewDamage)} Total Damage · Ascent ${run.ascension}`
-      : `${mvpMember.fighter} · ${formatBigNumber(totalCrewDamage)} Total Damage · Ascent ${run.ascension}`
+      : `${leadFighter} · ${formatBigNumber(totalCrewDamage)} Total Damage · Ascent ${run.ascension}`
     : run.defeatedBy
       ? `Stopped by ${run.defeatedBy} · ${floorsCleared} Floors Cleared`
       : `${floorsCleared} Floors Cleared · ${formatBigNumber(totalCrewDamage)} Damage Dealt`;
+
+  const crewTagline = isCoop
+    ? `${crewRecaps.length} heroes · ${formatBigNumber(totalCrewDamage)} combined damage · ${totalCrewSets} Sets`
+    : `${leadFighter} · ${formatBigNumber(totalCrewDamage)} total damage · ${totalCrewSets} Sets`;
 
   return {
     won,
@@ -1547,8 +1707,8 @@ export function buildSummitRecap(input: BuildSummitRecapInput): SummitRecapBundl
     totalDurationLabel,
     headline,
     subheadline,
-    mvpId,
-    mvpReason,
+    crewTagline,
+    ensembleWeapons,
     crew: crewRecaps,
     greatestHitsTimeline,
   };

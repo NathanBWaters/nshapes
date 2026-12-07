@@ -41,7 +41,7 @@ import { MAX_ASCENSION } from '../data/ascensions';
 import { buildSpireWeaponBuilds, spireHeldWeapons } from '../engine/bridge';
 import { MAX_SUMMIT_WEAPONS } from '../engine/runState';
 import { computeSpireRating, formatSpireShareCard } from '../engine/share';
-import { buildSummitRecap, type SummitCrewMemberRecap } from '../engine/summitRecap';
+import { buildSummitRecap } from '../engine/summitRecap';
 import type { CoopPlayerDamageBreakdown, CoopPlayerInfo } from '@/coop/protocol';
 import type {
   CoopDamageComparison,
@@ -97,18 +97,6 @@ interface Props {
   localWardrobe?: WardrobeLoadout;
   /** Optional dev/preview shortcut to open straight into the Highlight Reel or Group Photo Studio. */
   initialModal?: 'reel' | 'photo' | null;
-}
-
-function orderCrewForEndCrest(crew: readonly SummitCrewMemberRecap[]): SummitCrewMemberRecap[] {
-  if (crew.length <= 2) return [...crew];
-  const mvpIdx = crew.findIndex(m => m.isMvp);
-  if (mvpIdx < 0) return [...crew];
-  const mvp = crew[mvpIdx];
-  const others = crew.filter((_, i) => i !== mvpIdx);
-  if (crew.length === 3) {
-    return [others[0], mvp, others[1]];
-  }
-  return [others[0], mvp, others[1], others[2]];
 }
 
 const SpireEndScreen: React.FC<Props> = ({
@@ -352,11 +340,8 @@ const SpireEndScreen: React.FC<Props> = ({
       coopPlayers,
     ],
   );
-  const mvpMember = useMemo(
-    () => recap.crew.find(m => m.id === recap.mvpId) ?? recap.crew[0],
-    [recap],
-  );
-  const crestCrew = useMemo(() => orderCrewForEndCrest(recap.crew.slice(0, 4)), [recap.crew]);
+  const leadMember = recap.crew[0];
+  const crestCrew = useMemo(() => recap.crew.slice(0, 4), [recap.crew]);
   const modalOverlayOpen = showSummitReel || showGroupPhoto;
   const animateEndAvatars = !motionReduced && !modalOverlayOpen;
   const victorSubject = recap.isCoop ? `Your ${recap.crew.length}-hero crew` : run.fighter;
@@ -469,96 +454,76 @@ const SpireEndScreen: React.FC<Props> = ({
         }
         crestSlot={
           recap.isCoop && crestCrew.length >= 2 ? (
-            <View style={st.crewCrestRow} testID="spire-end-crew-crest">
-              {crestCrew.map(member => {
-                const isQuad = crestCrew.length >= 4;
-                const rigSize = victory
-                  ? member.isMvp
-                    ? isQuad
-                      ? 78
-                      : 92
-                    : isQuad
-                      ? 64
-                      : 76
-                  : member.isMvp
+            <View style={st.crewCrestWrap} testID="spire-end-crew-crest">
+              <Animated.View
+                style={[st.crewBannerPill, !victory && st.crewDefeatBannerPill, crestAnim]}
+                testID="spire-end-crest"
+              >
+                <Icon
+                  name={victory ? 'lorc/trophy' : 'lorc/daemon-skull'}
+                  size={13}
+                  color={victory ? INK : '#FCA5A5'}
+                  noShadow
+                />
+                <Text
+                  style={[st.crewBannerText, !victory && st.crewDefeatBannerText]}
+                  numberOfLines={1}
+                >
+                  {victory ? 'ALL-STAR CREW' : 'CREW CLIMB'}
+                </Text>
+              </Animated.View>
+              <View style={st.crewCrestRow}>
+                {crestCrew.map(member => {
+                  const isQuad = crestCrew.length >= 4;
+                  const rigSize = victory
                     ? isQuad
                       ? 68
-                      : 78
+                      : 80
                     : isQuad
                       ? 58
-                      : 66;
-                return (
-                  <View
-                    key={member.id}
-                    style={[st.crewCrestSlot, member.isMvp && st.crewCrestSlotMvp]}
-                  >
-                    {member.isMvp ? (
-                      <Animated.View
-                        style={[st.crewMvpCrownPill, !victory && st.crewDefeatCrownPill, crestAnim]}
-                        testID="spire-end-crest"
+                      : 68;
+                  return (
+                    <View key={member.id} style={st.crewCrestSlot}>
+                      <View
+                        style={[
+                          st.crewAvatarHalo,
+                          victory && {
+                            borderColor: member.color,
+                            backgroundColor: 'rgba(255, 255, 255, 0.08)',
+                          },
+                        ]}
                       >
-                        <Icon
-                          name={victory ? 'lorc/crown' : 'lorc/daemon-skull'}
-                          size={13}
-                          color={victory ? INK : '#FCA5A5'}
-                          noShadow
+                        <FighterAvatar
+                          character={member.fighter}
+                          size={rigSize}
+                          closeup="full"
+                          loadoutOverride={member.wardrobe}
+                          health={victory ? run.hearts : 0}
+                          maxHealth={run.maxHearts}
+                          mood={victory ? 'victory' : 'defeat'}
+                          emote={victory ? getEmoteById(member.suggestedEmoteId) : undefined}
+                          emotePlayId={victory ? Math.max(1, heroReactionId) : 0}
+                          emotion={victory ? member.suggestedEmotion : undefined}
+                          animate={animateEndAvatars}
+                          interactive
                         />
-                        <Text
-                          style={[st.crewMvpCrownText, !victory && st.crewDefeatCrownText]}
-                          numberOfLines={1}
-                        >
-                          MVP
+                      </View>
+                      <View style={[st.crewNamePlate, { borderColor: member.color }]}>
+                        <View style={[st.crewNameDot, { backgroundColor: member.color }]} />
+                        <Text style={st.crewNameText} numberOfLines={1}>
+                          {member.playerName}
                         </Text>
-                      </Animated.View>
-                    ) : (
-                      <View style={st.crewCrownSpacer} />
-                    )}
-                    <View style={[st.crewAvatarHalo, member.isMvp && victory && st.crewAvatarHaloMvp]}>
-                      <FighterAvatar
-                        character={member.fighter}
-                        size={rigSize}
-                        closeup="full"
-                        loadoutOverride={member.wardrobe}
-                        health={victory ? run.hearts : 0}
-                        maxHealth={run.maxHearts}
-                        mood={victory ? 'victory' : 'defeat'}
-                        emote={
-                          victory
-                            ? getEmoteById(member.isMvp ? 'victory_boogie' : member.suggestedEmoteId)
-                            : undefined
-                        }
-                        emotePlayId={victory ? Math.max(1, heroReactionId) : 0}
-                        emotion={
-                          victory
-                            ? member.isMvp
-                              ? 'victory_proud'
-                              : member.suggestedEmotion
-                            : undefined
-                        }
-                        animate={animateEndAvatars}
-                        interactive
-                      />
+                      </View>
                     </View>
-                    <View
-                      style={[
-                        st.crewNamePlate,
-                        member.isMvp && st.crewNamePlateMvp,
-                      ]}
-                    >
-                      <View style={[st.crewNameDot, { backgroundColor: member.color }]} />
-                      <Text style={st.crewNameText} numberOfLines={1}>
-                        {member.playerName}
-                      </Text>
-                    </View>
-                  </View>
-                );
-              })}
+                  );
+                })}
+              </View>
             </View>
           ) : (
             <View style={st.soloCrestWrap} testID="spire-end-solo-crest">
               <Animated.View style={[st.soloCrestEmblem, crestAnim]} testID="spire-end-crest">
                 <Icon
-                  name={victory ? 'lorc/crown' : 'lorc/daemon-skull'}
+                  name={victory ? 'lorc/trophy' : 'lorc/daemon-skull'}
                   size={victory ? 36 : 34}
                   color={victory ? COLORS.actionYellow : '#FCA5A5'}
                 />
@@ -568,7 +533,7 @@ const SpireEndScreen: React.FC<Props> = ({
                   character={run.fighter}
                   size={victory ? 114 : 88}
                   closeup="full"
-                  loadoutOverride={mvpMember?.wardrobe ?? resolvedLocalWardrobe}
+                  loadoutOverride={leadMember?.wardrobe ?? resolvedLocalWardrobe}
                   health={victory ? run.hearts : 0}
                   maxHealth={run.maxHearts}
                   mood={victory ? 'victory' : 'defeat'}
@@ -676,47 +641,37 @@ const SpireEndScreen: React.FC<Props> = ({
           />
         )}
 
-        {/* Crew Awards & MVP Spotlight Card + Highlight Reel & Crew Photo CTAs */}
+        {/* Crew Honors Card (Equal Badass Titles + Personalized Compliments) + Highlight Reel & Crew Photo CTAs */}
         <SpireStaggerItem index={0} count={5} baseDelayMs={MS.feedback} gapMs={STAGGER.item}>
           <View
-            style={[st.mvpSpotlightCard, !victory && st.mvpSpotlightCardDefeat]}
-            testID="spire-end-mvp-card"
+            style={[st.awardsCard, !victory && st.awardsCardDefeat]}
+            testID="spire-end-awards-card"
           >
-            <View style={st.mvpHeaderRow}>
-              <View style={st.mvpCrownTag}>
-                <Icon name="lorc/crown" size={13} color={INK} noShadow />
-                <Text style={st.mvpCrownTagText} numberOfLines={1}>
-                  {recap.isCoop ? 'SUMMIT MVP' : 'CLIMB SPOTLIGHT'}
+            <View style={st.awardsHeaderRow}>
+              <View style={st.awardsHeaderTag}>
+                <Icon name="lorc/trophy" size={13} color={INK} noShadow />
+                <Text style={st.awardsHeaderTagText} numberOfLines={1}>
+                  {recap.isCoop ? 'CREW HONORS' : 'CLIMB HONORS'}
                 </Text>
               </View>
-              {mvpMember && (
-                <View style={st.mvpTitleChip}>
-                  <Icon name={mvpMember.titleBadgeIcon} size={12} color={COLORS.actionYellow} noShadow />
-                  <Text style={st.mvpTitleChipText} numberOfLines={1}>
-                    {mvpMember.title}
-                  </Text>
-                </View>
-              )}
+              <View style={st.awardsSummaryChip}>
+                <Icon name="delapouite/falling-star" size={12} color={COLORS.actionYellow} noShadow />
+                <Text style={st.awardsSummaryChipText} numberOfLines={1}>
+                  {recap.isCoop ? `${recap.crew.length} HEROES` : (leadMember?.title ?? 'STARFALL ACE')}
+                </Text>
+              </View>
             </View>
 
-            {mvpMember && (
-              <View style={st.mvpHeroCopy}>
-                <Text style={st.mvpNameHeading} numberOfLines={1}>
-                  {mvpMember.playerName}
-                  {mvpMember.playerName !== mvpMember.fighter ? ` · ${mvpMember.fighter}` : ''}
-                </Text>
-                <Text style={st.mvpReasonSub} numberOfLines={2}>
-                  {recap.mvpReason}
-                </Text>
-              </View>
-            )}
+            <Text style={st.crewTaglineText} testID="spire-end-crew-tagline" numberOfLines={2}>
+              {recap.crewTagline}
+            </Text>
 
             <View style={st.awardList}>
               {recap.crew.map(member => (
                 <View
                   key={member.id}
                   testID={`spire-end-award-${member.id}`}
-                  style={[st.awardRow, member.isMvp && st.awardRowMvp]}
+                  style={st.awardRow}
                 >
                   <View style={[st.awardAccentRail, { backgroundColor: member.color }]} />
                   <View style={st.awardIdentityCol}>
@@ -724,26 +679,26 @@ const SpireEndScreen: React.FC<Props> = ({
                       <Text style={st.awardPlayerName} numberOfLines={1}>
                         {member.playerName}
                       </Text>
-                      {member.isMvp && recap.isCoop && (
-                        <View style={st.awardMiniMvp}>
-                          <Text style={st.awardMiniMvpText}>MVP</Text>
-                        </View>
+                      {member.playerName !== member.fighter && (
+                        <Text style={st.awardFighterTag} numberOfLines={1}>
+                          · {member.fighter}
+                        </Text>
                       )}
                     </View>
                     <View style={st.awardTitleLine}>
                       <Icon
                         name={member.titleBadgeIcon}
                         size={11}
-                        color={member.isMvp ? COLORS.actionYellow : member.color}
+                        color={member.color}
                         noShadow
                       />
-                      <Text
-                        style={[st.awardTitleText, member.isMvp && st.awardTitleTextMvp]}
-                        numberOfLines={1}
-                      >
+                      <Text style={[st.awardTitleText, { color: '#FFE033' }]} numberOfLines={1}>
                         {member.title}
                       </Text>
                     </View>
+                    <Text style={st.awardComplimentText} numberOfLines={2}>
+                      {member.compliment}
+                    </Text>
                   </View>
                   <View style={st.awardHitCol}>
                     <Text style={st.awardHitLabel} numberOfLines={1}>
@@ -1109,82 +1064,72 @@ const st = StyleSheet.create({
     borderWidth: 2,
     borderColor: 'rgba(255, 224, 51, 0.65)',
   },
+  crewCrestWrap: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+    marginTop: 2,
+    width: '100%',
+  },
+  crewBannerPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: COLORS.actionYellow,
+    borderRadius: 999,
+    borderWidth: 1.5,
+    borderColor: INK,
+    paddingHorizontal: 10,
+    paddingVertical: 2.5,
+  },
+  crewDefeatBannerPill: {
+    backgroundColor: '#3B1E24',
+    borderColor: '#FCA5A5',
+  },
+  crewBannerText: {
+    fontSize: 9.5,
+    fontWeight: '900',
+    color: INK,
+    letterSpacing: 0.9,
+    flexShrink: 1,
+  },
+  crewDefeatBannerText: {
+    color: '#FCA5A5',
+  },
   crewCrestRow: {
     flexDirection: 'row',
     alignItems: 'flex-end',
     justifyContent: 'center',
     gap: 6,
-    marginTop: 4,
     paddingHorizontal: 4,
   },
   crewCrestSlot: {
     alignItems: 'center',
     justifyContent: 'flex-end',
     flexShrink: 1,
-    minWidth: 68,
-    maxWidth: 112,
-    gap: 2,
-  },
-  crewCrestSlotMvp: {
-    zIndex: 2,
-    marginHorizontal: 2,
-  },
-  crewMvpCrownPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    minWidth: 66,
+    maxWidth: 108,
     gap: 3,
-    backgroundColor: COLORS.actionYellow,
-    borderRadius: 999,
-    borderWidth: 1.5,
-    borderColor: INK,
-    paddingHorizontal: 7,
-    paddingVertical: 1.5,
-    marginBottom: -4,
-    zIndex: 3,
-  },
-  crewDefeatCrownPill: {
-    backgroundColor: '#3B1E24',
-    borderColor: '#FCA5A5',
-  },
-  crewMvpCrownText: {
-    fontSize: 9.5,
-    fontWeight: '900',
-    color: INK,
-    letterSpacing: 0.7,
-    flexShrink: 1,
-  },
-  crewDefeatCrownText: {
-    color: '#FCA5A5',
-  },
-  crewCrownSpacer: {
-    height: 18,
   },
   crewAvatarHalo: {
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: 999,
-    padding: 2,
-  },
-  crewAvatarHaloMvp: {
-    backgroundColor: 'rgba(245, 184, 0, 0.18)',
     borderWidth: 1.5,
-    borderColor: 'rgba(255, 224, 51, 0.6)',
+    borderColor: 'rgba(255, 255, 255, 0.2)',
+    padding: 3,
   },
   crewNamePlate: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: 'rgba(15, 23, 42, 0.78)',
+    backgroundColor: 'rgba(15, 23, 42, 0.85)',
     borderRadius: 999,
     borderWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.2)',
     paddingHorizontal: 7,
     paddingVertical: 2,
     maxWidth: '100%',
-  },
-  crewNamePlateMvp: {
-    borderColor: COLORS.actionYellow,
-    backgroundColor: 'rgba(26, 23, 21, 0.92)',
   },
   crewNameDot: {
     width: 6,
@@ -1197,7 +1142,7 @@ const st = StyleSheet.create({
     color: COLORS.canvasWhite,
     flexShrink: 1,
   },
-  mvpSpotlightCard: {
+  awardsCard: {
     backgroundColor: '#131A2C',
     borderRadius: 14,
     borderWidth: 2,
@@ -1205,18 +1150,18 @@ const st = StyleSheet.create({
     padding: 12,
     gap: 9,
   },
-  mvpSpotlightCardDefeat: {
+  awardsCardDefeat: {
     backgroundColor: '#1D181A',
     borderColor: '#64748B',
   },
-  mvpHeaderRow: {
+  awardsHeaderRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 8,
     flexWrap: 'wrap',
   },
-  mvpCrownTag: {
+  awardsHeaderTag: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
@@ -1227,14 +1172,14 @@ const st = StyleSheet.create({
     paddingHorizontal: 9,
     paddingVertical: 3,
   },
-  mvpCrownTagText: {
+  awardsHeaderTagText: {
     fontSize: 10,
     fontWeight: '900',
     color: INK,
     letterSpacing: 0.9,
     flexShrink: 1,
   },
-  mvpTitleChip: {
+  awardsSummaryChip: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
@@ -1246,26 +1191,18 @@ const st = StyleSheet.create({
     paddingVertical: 3,
     maxWidth: '64%',
   },
-  mvpTitleChipText: {
+  awardsSummaryChipText: {
     fontSize: 10.5,
     fontWeight: '900',
     color: '#FFE033',
     letterSpacing: 0.6,
     flexShrink: 1,
   },
-  mvpHeroCopy: {
-    gap: 2,
-  },
-  mvpNameHeading: {
-    fontSize: 16,
-    fontWeight: '900',
-    color: COLORS.canvasWhite,
-  },
-  mvpReasonSub: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#CBD5E1',
-    lineHeight: 16,
+  crewTaglineText: {
+    fontSize: 12.5,
+    fontWeight: '800',
+    color: '#E2E8F0',
+    lineHeight: 17,
   },
   awardList: {
     gap: 6,
@@ -1276,16 +1213,12 @@ const st = StyleSheet.create({
     backgroundColor: 'rgba(255, 255, 255, 0.06)',
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.1)',
+    borderColor: 'rgba(255, 255, 255, 0.12)',
     overflow: 'hidden',
     paddingVertical: 7,
     paddingRight: 10,
     paddingLeft: 0,
     gap: 9,
-  },
-  awardRowMvp: {
-    backgroundColor: 'rgba(245, 184, 0, 0.12)',
-    borderColor: 'rgba(245, 184, 0, 0.45)',
   },
   awardAccentRail: {
     width: 4,
@@ -1299,7 +1232,7 @@ const st = StyleSheet.create({
   awardNameLine: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
+    gap: 4,
   },
   awardPlayerName: {
     fontSize: 12.5,
@@ -1307,17 +1240,11 @@ const st = StyleSheet.create({
     color: COLORS.canvasWhite,
     flexShrink: 1,
   },
-  awardMiniMvp: {
-    backgroundColor: COLORS.actionYellow,
-    borderRadius: 4,
-    paddingHorizontal: 4,
-    paddingVertical: 1,
-  },
-  awardMiniMvpText: {
-    fontSize: 8.5,
-    fontWeight: '900',
-    color: INK,
-    letterSpacing: 0.5,
+  awardFighterTag: {
+    fontSize: 10.5,
+    fontWeight: '700',
+    color: '#94A3B8',
+    flexShrink: 1,
   },
   awardTitleLine: {
     flexDirection: 'row',
@@ -1327,12 +1254,15 @@ const st = StyleSheet.create({
   awardTitleText: {
     fontSize: 10.5,
     fontWeight: '900',
-    color: '#E2E8F0',
+    color: '#FFE033',
     letterSpacing: 0.4,
     flexShrink: 1,
   },
-  awardTitleTextMvp: {
-    color: '#FFE033',
+  awardComplimentText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#CBD5E1',
+    lineHeight: 14.5,
   },
   awardHitCol: {
     alignItems: 'flex-end',

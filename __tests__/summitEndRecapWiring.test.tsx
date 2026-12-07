@@ -406,7 +406,7 @@ describe('Starfall Summit End Screen Recap Wiring & SpireMode Highlight Accumula
     resetSpireStorage();
   });
 
-  it('renders 3P Co-Op crew crest, MVP & badass titles card, and seamlessly switches Highlight Reel <-> Group Photo', () => {
+  it('renders 3P Co-Op equal-stature crew crest, CREW HONORS card with compliments & ZERO MVP, and switches Highlight Reel <-> Group Photo', () => {
     const fixture = makeCoopVictoryFixture();
 
     const screen = render(
@@ -426,11 +426,15 @@ describe('Starfall Summit End Screen Recap Wiring & SpireMode Highlight Accumula
       />,
     );
 
-    // 1. Celebratory 3-fighter Co-Op hero crest + MVP spotlight card + existing sections preserved
+    // 1. Celebratory 3-fighter Co-Op hero crest + CREW HONORS card (zero MVP!) + existing sections preserved
     expect(screen.getByTestId('spire-victory')).toBeTruthy();
     expect(screen.getByTestId('spire-end-crew-crest')).toBeTruthy();
     expect(screen.getByTestId('spire-end-crest')).toBeTruthy();
-    expect(screen.getByTestId('spire-end-mvp-card')).toBeTruthy();
+    expect(screen.getByTestId('spire-end-awards-card')).toBeTruthy();
+    expect(screen.getByTestId('spire-end-crew-tagline')).toBeTruthy();
+    expect(screen.getByText('CREW HONORS')).toBeTruthy();
+    expect(screen.queryByTestId('spire-end-mvp-card')).toBeNull();
+    expect(screen.queryByText(/\bMVP\b/i)).toBeNull();
     expect(screen.getByText(/Your 3-hero crew shattered the Starfall Summit!/i)).toBeTruthy();
     expect(screen.getByTestId('spire-end-award-p1')).toBeTruthy();
     expect(screen.getByTestId('spire-end-award-p2')).toBeTruthy();
@@ -440,11 +444,16 @@ describe('Starfall Summit End Screen Recap Wiring & SpireMode Highlight Accumula
     expect(screen.getByTestId('spire-hero-share-btn')).toBeTruthy();
     expect(screen.getByTestId('spire-hero-video-btn')).toBeTruthy();
 
-    // Crew crest renders all 3 fighters with their equipped outfits passed through loadoutOverride
+    // Crew crest renders all 3 fighters at EQUAL size with their equipped outfits passed through loadoutOverride
     const crestCalls = mockFighterAvatar.mock.calls.map(c => c[0] as Record<string, unknown>);
-    expect(crestCalls.some(p => p.character === 'Orange Tabby' && p.loadoutOverride === MAYA_WARDROBE)).toBe(true);
-    expect(crestCalls.some(p => p.character === 'Sly Fox' && p.loadoutOverride === LEO_WARDROBE)).toBe(true);
-    expect(crestCalls.some(p => p.character === 'Panda' && p.loadoutOverride === KODA_WARDROBE)).toBe(true);
+    const mayaCall = crestCalls.find(p => p.character === 'Orange Tabby' && p.loadoutOverride === MAYA_WARDROBE);
+    const leoCall = crestCalls.find(p => p.character === 'Sly Fox' && p.loadoutOverride === LEO_WARDROBE);
+    const kodaCall = crestCalls.find(p => p.character === 'Panda' && p.loadoutOverride === KODA_WARDROBE);
+    expect(mayaCall).toBeDefined();
+    expect(leoCall).toBeDefined();
+    expect(kodaCall).toBeDefined();
+    expect(mayaCall?.size).toBe(leoCall?.size);
+    expect(leoCall?.size).toBe(kodaCall?.size);
 
     // Neither recap modal is mounted initially
     expect(screen.queryByTestId('summit-highlight-reel-modal')).toBeNull();
@@ -508,7 +517,9 @@ describe('Starfall Summit End Screen Recap Wiring & SpireMode Highlight Accumula
     );
 
     expect(screen.getByTestId('spire-end-solo-crest')).toBeTruthy();
-    expect(screen.getByTestId('spire-end-mvp-card')).toBeTruthy();
+    expect(screen.getByTestId('spire-end-awards-card')).toBeTruthy();
+    expect(screen.getByText('CLIMB HONORS')).toBeTruthy();
+    expect(screen.queryByText(/\bMVP\b/i)).toBeNull();
     const avatarCall = mockFighterAvatar.mock.calls.find(
       c => (c[0] as Record<string, unknown>).character === 'Sly Fox',
     )?.[0] as Record<string, unknown> | undefined;

@@ -37,6 +37,7 @@ export type AdventurePresetId = 'star3' | 'star2' | 'star1' | 'unlock' | 'defeat
 export type OutfitPresetId = 'royal' | 'wizard' | 'cyber' | 'equipped' | 'bare';
 export type SummitFloorKind = 'skirmish' | 'elite' | 'boss';
 export type SummitCrewSize = 1 | 2 | 3 | 4;
+export type SummitWeaponCount = 1 | 2 | 3 | 4 | 5 | 6;
 
 export interface OutfitPresetDef {
   id: OutfitPresetId;
@@ -165,6 +166,15 @@ export const CREW_SIZE_META: readonly { size: SummitCrewSize; label: string; sho
   { size: 2, label: 'Duo (2P)', shortLabel: '2P' },
   { size: 3, label: 'Trio (3P)', shortLabel: '3P' },
   { size: 4, label: 'Full Squad (4P)', shortLabel: '4P' },
+];
+
+export const WEAPON_COUNT_META: readonly { count: SummitWeaponCount; label: string }[] = [
+  { count: 1, label: '1' },
+  { count: 2, label: '2' },
+  { count: 3, label: '3' },
+  { count: 4, label: '4' },
+  { count: 5, label: '5' },
+  { count: 6, label: '6' },
 ];
 
 export interface AdventureRewardPreview {
@@ -484,6 +494,7 @@ interface CrewArchetypeSpec {
   fighter: CharacterName;
   color: string;
   wardrobe: WardrobeLoadout;
+  weaponPool: readonly [string, string, string, string, string, string];
   totalDamage: number;
   finalDamage: number;
   sets: number;
@@ -516,8 +527,14 @@ const CREW_OUTFIT_POOL: readonly WardrobeLoadout[] = [
   PARTY_CONFETTI_LOADOUT,
 ];
 
+/**
+ * Each archetype carries 6 distinct Armory weapons spanning all 6 musical families
+ * (heavy / kinetic / shimmer / funk / pad / trick) so 1–6 weapon previews look crisp
+ * and sound rich in the weapon-layered soundtrack.
+ */
 const ARCHETYPE_TEMPLATES: readonly Omit<CrewArchetypeSpec, 'idSuffix' | 'name' | 'fighter' | 'color' | 'wardrobe'>[] = [
   {
+    weaponPool: ['blast-powder', 'prismatic-ray', 'rainbow-charm', 'amplifier-coil', 'mending-charm', 'mirror-shard'],
     totalDamage: 18_450,
     finalDamage: 7_650,
     sets: 103,
@@ -540,12 +557,13 @@ const ARCHETYPE_TEMPLATES: readonly Omit<CrewArchetypeSpec, 'idSuffix' | 'name' 
     evolutionsForged: 5,
   },
   {
+    weaponPool: ['snowball', 'war-drum', 'chrono-shard', 'chain-reaction', 'echo-chamber', 'magnet'],
     totalDamage: 13_420,
     finalDamage: 5_680,
     sets: 94,
     biggestHit: 860,
     biggestHitSource: 'Prismatic Ray',
-    weaponId: 'prismatic-ray',
+    weaponId: 'snowball',
     weaponIcon: 'lorc/lightning-helix',
     headline: 'Lightning-fast speed chains kept the boss staggered',
     fastestSetMs: 1_040,
@@ -562,6 +580,7 @@ const ARCHETYPE_TEMPLATES: readonly Omit<CrewArchetypeSpec, 'idSuffix' | 'name' 
     evolutionsForged: 3,
   },
   {
+    weaponPool: ['mending-charm', 'rally-horn', 'cascade-core', 'clarity-lens', 'thorn-bush', 'bounty-poster'],
     totalDamage: 9_860,
     finalDamage: 4_120,
     sets: 71,
@@ -584,6 +603,7 @@ const ARCHETYPE_TEMPLATES: readonly Omit<CrewArchetypeSpec, 'idSuffix' | 'name' 
     evolutionsForged: 2,
   },
   {
+    weaponPool: ['chaos-shard', 'glass-sword', 'echo-stone', 'war-drum', 'life-vessel', 'wild-card'],
     totalDamage: 11_740,
     finalDamage: 4_950,
     sets: 82,
@@ -607,9 +627,52 @@ const ARCHETYPE_TEMPLATES: readonly Omit<CrewArchetypeSpec, 'idSuffix' | 'name' 
   },
 ];
 
+function buildStudioWeaponLoadout(
+  weaponPool: readonly string[],
+  weaponCount: SummitWeaponCount,
+  victory: boolean,
+): {
+  weapons: string[];
+  weaponLevels: Record<string, number>;
+  weaponStarforge: Record<string, number>;
+  equippedEvolutions: Record<string, string>;
+  awakenedEvoIds: string[];
+} {
+  const count = Math.max(1, Math.min(6, Math.round(weaponCount))) as SummitWeaponCount;
+  const weapons = weaponPool.slice(0, count);
+  const baseLevels = [4, 3, 3, 2, 2, 1];
+  const weaponLevels: Record<string, number> = {};
+  weapons.forEach((wid, i) => {
+    weaponLevels[wid] = victory ? (baseLevels[i] ?? 1) : Math.max(1, (baseLevels[i] ?? 2) - 1);
+  });
+
+  const weaponStarforge: Record<string, number> = {};
+  if (victory && count >= 4 && weapons[0]) {
+    weaponStarforge[weapons[0]] = 1;
+  }
+
+  const equippedEvolutions: Record<string, string> = {};
+  const awakenedEvoIds: string[] = [];
+  if (count >= 2) {
+    const evoSlots = count >= 4 ? [0, 2] : [0];
+    for (const slot of evoSlots) {
+      const wid = weapons[slot];
+      if (!wid) continue;
+      const evo = defaultEvolutionForWeapon(wid);
+      if (evo) {
+        equippedEvolutions[wid] = evo.id;
+        awakenedEvoIds.push(evo.id);
+      }
+    }
+  }
+
+  return { weapons, weaponLevels, weaponStarforge, equippedEvolutions, awakenedEvoIds };
+}
+
 export interface SummitEndPreview {
   run: SpireRun;
   victory: boolean;
+  weaponCount: SummitWeaponCount;
   climbHighlights: SpireClimbHighlights;
   coopComparison: CoopDamageComparison | null;
   coopBreakdowns: Record<string, CoopPlayerDamageBreakdown> | undefined;
@@ -623,6 +686,7 @@ export function buildSummitEndPreview(opts: {
   victory: boolean;
   crewSize: SummitCrewSize;
   fighter: CharacterName;
+  weaponCount?: SummitWeaponCount;
   outfitPreset?: OutfitPresetId;
   shuffleIdx?: number;
   seed?: number;
@@ -632,6 +696,7 @@ export function buildSummitEndPreview(opts: {
     victory,
     crewSize,
     fighter,
+    weaponCount = 6,
     outfitPreset = 'royal',
     shuffleIdx = 0,
     seed = 4242,
@@ -662,9 +727,9 @@ export function buildSummitEndPreview(opts: {
       idx === 0
         ? effectiveLocalWardrobe ?? ROYAL_CROWN_LOADOUT
         : CREW_OUTFIT_POOL[(idx + shuffleIdx) % CREW_OUTFIT_POOL.length];
-    // Give one rotating crew member an extra burst when shuffled so MVP shifts cleanly
-    const mvpBoost = idx === shuffleIdx % crewSize ? 1.18 : 1;
-    const scale = victory ? mvpBoost : 0.62 * mvpBoost;
+    // Rotate slight variance on shuffle so damage shares shift lively across tests
+    const varianceScale = idx === shuffleIdx % crewSize ? 1.14 : 1;
+    const scale = victory ? varianceScale : 0.62 * varianceScale;
     return {
       ...template,
       idSuffix: `${idx + 1}-${name.toLowerCase()}`,
@@ -680,6 +745,7 @@ export function buildSummitEndPreview(opts: {
   });
 
   const localSpec = specs[0];
+  const localLoadout = buildStudioWeaponLoadout(localSpec.weaponPool, weaponCount, victory);
   const baseRun = createSpireRun(fighter, ascension, seed + shuffleIdx * 17);
 
   const climbHighlights: SpireClimbHighlights = {
@@ -792,18 +858,11 @@ export function buildSummitEndPreview(opts: {
     defeatedBy: victory ? undefined : 'Storm Chimera',
     coopPartySize: crewSize,
     coopRoomCode: crewSize > 1 ? 'STAR' : undefined,
-    weapons: ['blast-powder', 'war-drum', 'snowball', 'mending-charm'],
-    weaponLevels: {
-      'blast-powder': 4,
-      'war-drum': 3,
-      snowball: 3,
-      'mending-charm': 2,
-    },
-    equippedEvolutions: {
-      'blast-powder': 'blast-powder:cluster-charge',
-      'mending-charm': 'mending-charm:heart-bloom',
-    },
-    awakenedEvoIds: ['blast-powder:cluster-charge', 'mending-charm:heart-bloom'],
+    weapons: localLoadout.weapons,
+    weaponLevels: localLoadout.weaponLevels,
+    weaponStarforge: localLoadout.weaponStarforge,
+    equippedEvolutions: localLoadout.equippedEvolutions,
+    awakenedEvoIds: localLoadout.awakenedEvoIds,
     skillNodes: fighterSkillList,
     stats: {
       ...baseRun.stats,
@@ -831,6 +890,7 @@ export function buildSummitEndPreview(opts: {
     return {
       run,
       victory,
+      weaponCount,
       climbHighlights,
       coopComparison: null,
       coopBreakdowns: undefined,
@@ -884,6 +944,9 @@ export function buildSummitEndPreview(opts: {
   for (let idx = 0; idx < specs.length; idx++) {
     const sp = specs[idx];
     const pid = `p${sp.idSuffix}`;
+    const memberLoadout = idx === 0
+      ? localLoadout
+      : buildStudioWeaponLoadout(sp.weaponPool, weaponCount, victory);
     const primaryDmg = Math.round(sp.finalDamage * 0.64);
     const secondaryDmg = Math.max(100, sp.finalDamage - primaryDmg);
     const highlights = {
@@ -914,7 +977,7 @@ export function buildSummitEndPreview(opts: {
         {
           id: sp.weaponId,
           name: sp.biggestHitSource,
-          kind: idx === 0 ? 'evolution' : 'weapon',
+          kind: Object.keys(memberLoadout.equippedEvolutions).length > 0 ? 'evolution' : 'weapon',
           weaponId: sp.weaponId,
           icon: sp.weaponIcon,
           color: sp.color,
@@ -925,10 +988,10 @@ export function buildSummitEndPreview(opts: {
           cumulative: [0, Math.round(primaryDmg * 0.28), Math.round(primaryDmg * 0.65), primaryDmg],
         },
         {
-          id: 'war-drum',
-          name: 'War Drum',
+          id: memberLoadout.weapons[1] ?? sp.weaponId,
+          name: memberLoadout.weapons[1] ? 'Secondary Strike' : sp.biggestHitSource,
           kind: 'weapon',
-          weaponId: 'war-drum',
+          weaponId: memberLoadout.weapons[1] ?? sp.weaponId,
           icon: 'lorc/drum',
           color: '#FB923C',
           totalDamage: secondaryDmg,
@@ -945,7 +1008,8 @@ export function buildSummitEndPreview(opts: {
         { tMs: 145_000, label: '2:25', totalCumulative: sp.finalDamage, stepDamage: Math.round(sp.finalDamage * 0.34), peakSourceId: sp.weaponId, callout: `${sp.biggestHit} Peak!` },
       ],
       crescendoBeats: [],
-      weaponLevels: { [sp.weaponId]: 4, 'war-drum': 3 },
+      weaponLevels: memberLoadout.weaponLevels,
+      equippedEvolutions: memberLoadout.equippedEvolutions,
       wardrobe: sp.wardrobe,
       highlights,
     };
@@ -966,6 +1030,22 @@ export function buildSummitEndPreview(opts: {
       rescueNeeded: 0,
       votedNodeId: null,
       phaseReady: true,
+      build: {
+        fighter: sp.fighter,
+        act: 3,
+        floor: victory ? 21 : 18,
+        hearts: victory ? 5 : 0,
+        maxHearts: 6,
+        coins: victory ? 280 : 110,
+        weapons: memberLoadout.weapons,
+        weaponLevels: memberLoadout.weaponLevels,
+        weaponStarforge: memberLoadout.weaponStarforge,
+        equippedEvolutions: memberLoadout.equippedEvolutions,
+        awakenedEvoIds: memberLoadout.awakenedEvoIds,
+        skillNodes: skillNodesForFighter(sp.fighter, 3),
+        wardrobe: sp.wardrobe,
+        highlights,
+      },
       wardrobe: sp.wardrobe,
       highlights,
     });
@@ -974,6 +1054,7 @@ export function buildSummitEndPreview(opts: {
   return {
     run,
     victory,
+    weaponCount,
     climbHighlights,
     coopComparison,
     coopBreakdowns,

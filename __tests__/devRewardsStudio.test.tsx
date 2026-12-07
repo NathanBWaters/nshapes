@@ -139,13 +139,25 @@ describe('Victory, Rewards & Summit Recap Dev Studio (/dev/rewards & /dev/summit
     expect(bossFloor.reward.evolutionOptions?.length).toBe(3);
     expect(bossFloor.reward.passiveOptions?.length).toBe(3);
 
-    const soloEnd = buildSummitEndPreview({ victory: true, crewSize: 1, fighter: 'Corgi' });
+    const soloEnd = buildSummitEndPreview({ victory: true, crewSize: 1, fighter: 'Corgi', weaponCount: 1 });
     expect(soloEnd.coopPlayers).toBeNull();
     expect(soloEnd.run.coopPartySize).toBe(1);
+    expect(soloEnd.run.weapons).toHaveLength(1);
 
-    const squadEnd = buildSummitEndPreview({ victory: true, crewSize: 4, fighter: 'Corgi', shuffleIdx: 2 });
+    const squadEnd = buildSummitEndPreview({
+      victory: true,
+      crewSize: 4,
+      fighter: 'Corgi',
+      weaponCount: 6,
+      shuffleIdx: 2,
+    });
     expect(squadEnd.coopPlayers).toHaveLength(4);
     expect(squadEnd.coopComparison?.players).toHaveLength(4);
+    expect(squadEnd.run.weapons).toHaveLength(6);
+    for (const player of squadEnd.coopPlayers ?? []) {
+      expect(player.build?.weapons).toHaveLength(6);
+      expect(Object.keys(player.build?.equippedEvolutions ?? {}).length).toBeGreaterThanOrEqual(2);
+    }
   });
 
   it('renders /dev/rewards and switches Adventure Victory presets (1★/2★/3★/Unlock/Defeat), fighters, outfits & replay cleanly', () => {
@@ -221,28 +233,54 @@ describe('Victory, Rewards & Summit Recap Dev Studio (/dev/rewards & /dev/summit
     expect(view.getByText('CLIMB ENDED')).toBeTruthy();
   });
 
-  it('launches Highlight Reel and Crew Photo modals directly and shuffles crew/outfits/stats', () => {
+  it('launches Highlight Reel and Crew Photo modals directly, tests 1–6 Weapons selector, shuffles crew, and shows ZERO MVP text', () => {
     const view = render(wrap(<DevRewardsStudio />));
 
     fireEvent.press(view.getByTestId('rewards-crew-3'));
+    expect(view.queryByText(/\bMVP\b/i)).toBeNull();
     const beforeSummary = String(
       view.getByTestId('rewards-crew-summary').props.children[1]?.props?.children ?? '',
     );
+    expect(beforeSummary).not.toMatch(/\bmvp\b/i);
+
+    // 1–6 Weapons selector updates preview cleanly across 1 weapon -> 6 weapons
+    expect(view.getByTestId('rewards-weapon-count-picker')).toBeTruthy();
+    fireEvent.press(view.getByTestId('rewards-weapons-1'));
+    expect(view.getByText(/ACTIVE CREW PREVIEW · 1 WEAPON EACH/i)).toBeTruthy();
+
+    // Launch Highlight Reel with 1 weapon and verify spotlight shows exactly 1 weapon
+    fireEvent.press(view.getByTestId('rewards-launch-reel'));
+    expect(view.getByTestId('summit-highlight-reel-modal')).toBeTruthy();
+    fireEvent.press(view.getByTestId('summit-reel-next'));
+    expect(view.getByTestId('summit-reel-weapon-0')).toBeTruthy();
+    expect(view.queryByTestId('summit-reel-weapon-1')).toBeNull();
+    expect(view.queryByText(/\bMVP\b/i)).toBeNull();
+    fireEvent.press(view.getByTestId('summit-reel-close'));
+
+    // Re-open menu, switch to 6 weapons, shuffle crew, and verify spotlight renders all 6 weapons
+    fireEvent.press(view.getByTestId('rewards-menu-toggle'));
+    fireEvent.press(view.getByTestId('rewards-weapons-6'));
+    expect(view.getByText(/ACTIVE CREW PREVIEW · 6 WEAPONS EACH/i)).toBeTruthy();
 
     fireEvent.press(view.getByTestId('rewards-shuffle-crew'));
     const afterSummary = String(
       view.getByTestId('rewards-crew-summary').props.children[1]?.props?.children ?? '',
     );
     expect(afterSummary).not.toEqual(beforeSummary);
+    expect(afterSummary).not.toMatch(/\bmvp\b/i);
 
-    // Launch Highlight Reel directly
     fireEvent.press(view.getByTestId('rewards-launch-reel'));
     expect(view.getByTestId('summit-highlight-reel-modal')).toBeTruthy();
+    fireEvent.press(view.getByTestId('summit-reel-next'));
+    for (let i = 0; i < 6; i++) {
+      expect(view.getByTestId(`summit-reel-weapon-${i}`)).toBeTruthy();
+    }
 
     // Re-open menu and launch Crew Photo directly
     fireEvent.press(view.getByTestId('rewards-menu-toggle'));
     fireEvent.press(view.getByTestId('rewards-launch-photo'));
     expect(view.getByTestId('summit-group-photo-modal')).toBeTruthy();
+    expect(view.queryByText(/\bMVP\b/i)).toBeNull();
   });
 
   it('provides an unobtrusive floating Dev Switcher on /dev/summit while preserving ?view= query params', () => {

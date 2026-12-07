@@ -99,7 +99,7 @@ export const CoopDamageComparisonCard: React.FC<CoopDamageComparisonCardProps> =
     [players]
   );
 
-  const mvpText = useMemo(() => {
+  const leaderText = useMemo(() => {
     if (players.length < 2 || totalCombined <= 0) return 'Opening Bell';
     const sortedByDmg = [...players].sort((a, b) => b.totalDamage - a.totalDamage);
     const top = sortedByDmg[0];
@@ -238,9 +238,9 @@ export const CoopDamageComparisonCard: React.FC<CoopDamageComparisonCardProps> =
           <Icon name="lorc/crossed-swords" size={16} color={COLORS.actionYellow} noShadow />
           <Text style={st.title}>{heading}</Text>
         </View>
-        <View style={st.mvpBadge}>
+        <View style={st.leaderBadge}>
           <Icon name="lorc/crown" size={12} color="#92400E" noShadow />
-          <Text style={st.mvpText}>{mvpText}</Text>
+          <Text style={st.leaderText}>{leaderText}</Text>
         </View>
       </View>
 
@@ -481,7 +481,7 @@ const st = StyleSheet.create({
     letterSpacing: 1.1,
     color: INK,
   },
-  mvpBadge: {
+  leaderBadge: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
@@ -492,7 +492,7 @@ const st = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 2,
   },
-  mvpText: {
+  leaderText: {
     fontSize: 10,
     fontWeight: '900',
     color: '#92400E',

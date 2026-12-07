@@ -396,9 +396,24 @@ describe('Summit Recap Engine — Floor Extraction & Merging', () => {
   });
 });
 
-describe('Summit Recap Engine — Solo & 2P/3P/4P Co-Op Recaps', () => {
-  it('builds a rich Solo recap with hero title, wardrobe passthrough, and 2-3 greatest hits', () => {
-    const run = makeVictorySpireRun();
+describe('Summit Recap Engine — Solo & 2P/3P/4P Co-Op Recaps (Zero MVP, Compliments & 1–6 Weapons)', () => {
+  it('builds a rich Solo recap with hero title, personalized compliment, 1–6 weapons, wardrobe passthrough, and 2-3 greatest hits', () => {
+    const run = makeVictorySpireRun({
+      weapons: ['blast-powder', 'prismatic-ray', 'rainbow-charm', 'amplifier-coil', 'mending-charm', 'mirror-shard'],
+      weaponLevels: {
+        'blast-powder': 5,
+        'prismatic-ray': 4,
+        'rainbow-charm': 3,
+        'amplifier-coil': 3,
+        'mending-charm': 2,
+        'mirror-shard': 2,
+      },
+      weaponStarforge: { 'blast-powder': 2 },
+      equippedEvolutions: {
+        'blast-powder': 'blast-powder:cluster-charge',
+        'prismatic-ray': 'prismatic-ray:sweep-beam',
+      },
+    });
     const f1 = extractFloorHighlight(
       makeMockFightRun({ totalDamage: 4200, biggestHit: 1940, hearts: 1 }),
       { floor: 7, act: 1, enemyName: 'Starfall Sovereign', isBoss: true, isElite: false, won: true },
@@ -422,20 +437,44 @@ describe('Summit Recap Engine — Solo & 2P/3P/4P Co-Op Recaps', () => {
     expect(recap.isCoop).toBe(false);
     expect(recap.crew).toHaveLength(1);
     expect(recap.crew[0].playerName).toBe('Nathan');
-    expect(recap.crew[0].isMvp).toBe(true);
     expect(recap.crew[0].isLocal).toBe(true);
     expect(recap.crew[0].wardrobe).toEqual(wardrobe);
-    expect(recap.mvpId).toBe(recap.crew[0].id);
-    expect(recap.mvpReason.length).toBeGreaterThan(8);
+    expect('mvpId' in recap).toBe(false);
+    expect('mvpReason' in recap).toBe(false);
+    expect('isMvp' in recap.crew[0]).toBe(false);
+    expect('mvpScore' in recap.crew[0]).toBe(false);
+    expect(recap.crewTagline).toContain('Orange Tabby');
     expect(recap.crew[0].title.length).toBeGreaterThan(3);
+    expect(recap.crew[0].compliment.length).toBeGreaterThan(10);
+    expect(recap.crew[0].compliment).not.toMatch(/\bmvp\b/i);
+    expect(recap.crew[0].weapons).toHaveLength(6);
+    expect(recap.crew[0].weapons[0]).toEqual(
+      expect.objectContaining({
+        id: 'blast-powder',
+        name: 'Blast Powder',
+        level: 5,
+        starforge: 2,
+        evolutionId: 'blast-powder:cluster-charge',
+        evolutionName: expect.any(String),
+        evolutionIcon: expect.any(String),
+        evolutionAccent: expect.any(String),
+      }),
+    );
+    expect(recap.ensembleWeapons).toHaveLength(6);
     expect(recap.crew[0].keyStats.length).toBeGreaterThanOrEqual(3);
     expect(recap.greatestHitsTimeline.length).toBeGreaterThanOrEqual(2);
     expect(recap.greatestHitsTimeline.length).toBeLessThanOrEqual(3);
     expect(recap.headline).toBe('SUMMIT CHAMPION!');
   });
 
-  it('assigns ZERO duplicate titles and picks accurate MVP across a 2P Co-Op crew', () => {
-    const run = makeVictorySpireRun({ coopPartySize: 2, coopRoomCode: 'ABCD' });
+  it('assigns ZERO duplicate titles, equal compliments, and resolves 1–6 weapons across a 2P Co-Op crew without MVP bias', () => {
+    const run = makeVictorySpireRun({
+      coopPartySize: 2,
+      coopRoomCode: 'ABCD',
+      weapons: ['blast-powder'],
+      weaponLevels: { 'blast-powder': 4 },
+      equippedEvolutions: {},
+    });
     const hostOutfit: WardrobeLoadout = { hat: 'wizard_hat', cape: 'star_cape' };
     const guestOutfit: WardrobeLoadout = { hat: 'viking_helm', prop: 'rubber_chicken' };
 
@@ -474,6 +513,23 @@ describe('Summit Recap Engine — Solo & 2P/3P/4P Co-Op Recaps', () => {
         rescueNeeded: 3,
         votedNodeId: null,
         phaseReady: true,
+        build: {
+          fighter: 'Sly Fox',
+          hearts: 4,
+          maxHearts: 5,
+          coins: 120,
+          weapons: ['snowball', 'war-drum', 'chrono-shard', 'chain-reaction', 'echo-chamber', 'magnet'],
+          weaponLevels: {
+            snowball: 4,
+            'war-drum': 3,
+            'chrono-shard': 3,
+            'chain-reaction': 2,
+            'echo-chamber': 2,
+            magnet: 1,
+          },
+          equippedEvolutions: { snowball: 'snowball:avalanche-core' },
+          skillNodes: [],
+        },
         wardrobe: guestOutfit,
         highlights: {
           biggestHit: 850,
@@ -531,10 +587,15 @@ describe('Summit Recap Engine — Solo & 2P/3P/4P Co-Op Recaps', () => {
     expect(recap.isCoop).toBe(true);
     expect(recap.crew).toHaveLength(2);
     expect(new Set(recap.crew.map(c => c.title)).size).toBe(2);
-    expect(recap.mvpId).toBe('p1');
     expect(recap.crew[0].id).toBe('p1');
-    expect(recap.crew[0].isMvp).toBe(true);
-    expect(recap.crew[1].isMvp).toBe(false);
+    expect(recap.crew[0].weapons).toHaveLength(1);
+    expect(recap.crew[0].weapons[0].id).toBe('blast-powder');
+    expect(recap.crew[1].weapons).toHaveLength(6);
+    expect(recap.crew.every(c => c.compliment.length > 10 && !/\bmvp\b/i.test(c.compliment))).toBe(true);
+    expect(recap.crewTagline).toContain('2 heroes');
+    expect(recap.crewTagline).toContain('91 Sets');
+    expect(recap.ensembleWeapons.length).toBe(6);
+    expect(recap.ensembleWeapons.map(w => w.id)).toContain('blast-powder');
     expect(recap.crew.find(c => c.id === 'p1')?.wardrobe).toEqual(hostOutfit);
     expect(recap.crew.find(c => c.id === 'p2')?.wardrobe).toEqual(guestOutfit);
     expect(recap.totalCrewDamage).toBe(28_000);
@@ -542,7 +603,7 @@ describe('Summit Recap Engine — Solo & 2P/3P/4P Co-Op Recaps', () => {
     expect(recap.greatestHitsTimeline).toHaveLength(2);
   });
 
-  it('guarantees ZERO duplicate titles in 3P and 4P Co-Op even when all teammates have identical stats', () => {
+  it('guarantees ZERO duplicate titles and unique compliments in 3P and 4P Co-Op even with identical stats', () => {
     const run = makeVictorySpireRun({ coopPartySize: 4, coopRoomCode: 'QUAD' });
 
     for (const partySize of [3, 4] as const) {
@@ -605,14 +666,14 @@ describe('Summit Recap Engine — Solo & 2P/3P/4P Co-Op Recaps', () => {
       expect(recap.crew).toHaveLength(partySize);
       const titles = recap.crew.map(c => c.title);
       expect(new Set(titles).size).toBe(partySize);
-      expect(recap.crew.filter(c => c.isMvp)).toHaveLength(1);
-      expect(recap.crew.find(c => c.id === recap.mvpId)?.isMvp).toBe(true);
+      expect(recap.crew.every(c => c.weapons.length >= 1 && c.weapons.length <= 6)).toBe(true);
+      expect(recap.crew.every(c => c.compliment.length > 8)).toBe(true);
       expect(recap.greatestHitsTimeline).toHaveLength(partySize);
     }
   });
 
-  it('picks a standout remote teammate as MVP and reads wardrobe/highlights from breakdown fallback', () => {
-    const run = makeVictorySpireRun({ coopPartySize: 2, coopRoomCode: 'MVPS' });
+  it('keeps natural local-first party order and reads wardrobe, highlights, and weapons from breakdown fallback', () => {
+    const run = makeVictorySpireRun({ coopPartySize: 2, coopRoomCode: 'CREW' });
     const allyOutfit: WardrobeLoadout = { eyewear: 'pixel_shades', neck: 'red_bandana' };
 
     const coopPlayers: CoopPlayerInfo[] = [
@@ -683,13 +744,13 @@ describe('Summit Recap Engine — Solo & 2P/3P/4P Co-Op Recaps', () => {
         totalDamage: 24_500,
         durationMs: 65_000,
         xAxisMode: 'time',
-        headline: 'Laser Beam carried',
+        headline: 'Prismatic Ray carried',
         sources: [
           {
-            id: 'weapon:laser-beam',
-            name: 'Laser Beam',
+            id: 'weapon:prismatic-ray',
+            name: 'Prismatic Ray',
             kind: 'weapon',
-            weaponId: 'laser-beam',
+            weaponId: 'prismatic-ray',
             icon: 'lorc/laser-blast',
             color: '#16AA98',
             totalDamage: 18_000,
@@ -701,10 +762,11 @@ describe('Summit Recap Engine — Solo & 2P/3P/4P Co-Op Recaps', () => {
         ],
         points: [],
         crescendoBeats: [],
+        weaponLevels: { 'prismatic-ray': 4, snowball: 3 },
         wardrobe: allyOutfit,
         highlights: {
           biggestHit: 4_200,
-          biggestHitSource: 'Laser Beam',
+          biggestHitSource: 'Prismatic Ray',
           fastestSetMs: 1_050,
           maxCombo: 12,
           maxCleanStreak: 20,
@@ -717,7 +779,7 @@ describe('Summit Recap Engine — Solo & 2P/3P/4P Co-Op Recaps', () => {
           mistakes: 0,
           clutchWins: 1,
           evolutionsForged: 5,
-          topWeaponName: 'Laser Beam',
+          topWeaponName: 'Prismatic Ray',
         },
       },
     };
@@ -729,11 +791,13 @@ describe('Summit Recap Engine — Solo & 2P/3P/4P Co-Op Recaps', () => {
       coopPlayers,
     });
 
-    expect(recap.mvpId).toBe('carry');
-    expect(recap.crew[0].id).toBe('carry');
-    expect(recap.crew[0].isMvp).toBe(true);
-    expect(recap.crew[0].wardrobe).toEqual(allyOutfit);
-    expect(recap.mvpReason).toContain('86%');
+    // Local hero stays first in natural party order (no single-winner reordering)
+    expect(recap.crew[0].id).toBe('host');
+    expect(recap.crew[1].id).toBe('carry');
+    expect(recap.crew[1].wardrobe).toEqual(allyOutfit);
+    expect(recap.crew[1].weapons.map(w => w.id)).toEqual(['prismatic-ray', 'snowball']);
+    expect(recap.crew[1].damageSharePct).toBe(86);
+    expect(JSON.stringify(recap)).not.toMatch(/\bmvp\b/i);
   });
 });
 
@@ -812,12 +876,14 @@ describe('Group Photo Studio Curated Catalogs', () => {
     for (const pose of GROUP_PHOTO_POSES) {
       expect(EMOTES_BY_ID[pose.emoteId]).toBeDefined();
       expect(emotionSet.has(pose.emotion)).toBe(true);
+      expect(pose.description).not.toMatch(/\bmvp\b/i);
     }
 
     const presetIds = new Set(GROUP_PHOTO_SQUAD_PRESETS.map(p => p.id));
     expect(presetIds.size).toBe(GROUP_PHOTO_SQUAD_PRESETS.length);
     for (const preset of GROUP_PHOTO_SQUAD_PRESETS) {
       expect(preset.memberPoses).toHaveLength(4);
+      expect(preset.description).not.toMatch(/\bmvp\b/i);
       for (const poseId of preset.memberPoses) {
         expect(poseIds.has(poseId)).toBe(true);
       }
