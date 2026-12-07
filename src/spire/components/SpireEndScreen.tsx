@@ -42,7 +42,7 @@ import { buildSpireWeaponBuilds, spireHeldWeapons } from '../engine/bridge';
 import { MAX_SUMMIT_WEAPONS } from '../engine/runState';
 import { computeSpireRating, formatSpireShareCard } from '../engine/share';
 import { buildSummitRecap } from '../engine/summitRecap';
-import type { CoopPlayerDamageBreakdown, CoopPlayerInfo } from '@/coop/protocol';
+import { COOP_MAX_PLAYERS, type CoopPlayerDamageBreakdown, type CoopPlayerInfo } from '@/coop/protocol';
 import type {
   CoopDamageComparison,
   SpireClimbHighlights,
@@ -341,7 +341,12 @@ const SpireEndScreen: React.FC<Props> = ({
     ],
   );
   const leadMember = recap.crew[0];
-  const crestCrew = useMemo(() => recap.crew.slice(0, 4), [recap.crew]);
+  const crestCrew = useMemo(() => recap.crew.slice(0, COOP_MAX_PLAYERS), [recap.crew]);
+  const crestRows = useMemo(() => {
+    if (crestCrew.length <= 4) return [crestCrew];
+    const topCount = Math.ceil(crestCrew.length / 2);
+    return [crestCrew.slice(0, topCount), crestCrew.slice(topCount)];
+  }, [crestCrew]);
   const modalOverlayOpen = showSummitReel || showGroupPhoto || Boolean(highlightReelPlan) || replayOpen;
   const animateEndAvatars = !motionReduced && !modalOverlayOpen;
   const victorSubject = recap.isCoop ? `Your ${recap.crew.length}-hero crew` : run.fighter;
@@ -472,51 +477,81 @@ const SpireEndScreen: React.FC<Props> = ({
                   {victory ? 'ALL-STAR CREW' : 'CREW CLIMB'}
                 </Text>
               </Animated.View>
-              <View style={st.crewCrestRow}>
-                {crestCrew.map(member => {
-                  const isQuad = crestCrew.length >= 4;
-                  const rigSize = victory
-                    ? isQuad
-                      ? 68
-                      : 80
-                    : isQuad
-                      ? 58
-                      : 68;
-                  return (
-                    <View key={member.id} style={st.crewCrestSlot}>
-                      <View
-                        style={[
-                          st.crewAvatarHalo,
-                          victory && {
-                            borderColor: member.color,
-                            backgroundColor: 'rgba(255, 255, 255, 0.08)',
-                          },
-                        ]}
-                      >
-                        <FighterAvatar
-                          character={member.fighter}
-                          size={rigSize}
-                          closeup="full"
-                          loadoutOverride={member.wardrobe}
-                          health={victory ? run.hearts : 0}
-                          maxHealth={run.maxHearts}
-                          mood={victory ? 'victory' : 'defeat'}
-                          emote={victory ? getEmoteById(member.suggestedEmoteId) : undefined}
-                          emotePlayId={victory ? Math.max(1, heroReactionId) : 0}
-                          emotion={victory ? member.suggestedEmotion : undefined}
-                          animate={animateEndAvatars}
-                          interactive
-                        />
-                      </View>
-                      <View style={[st.crewNamePlate, { borderColor: member.color }]}>
-                        <View style={[st.crewNameDot, { backgroundColor: member.color }]} />
-                        <Text style={st.crewNameText} numberOfLines={1}>
-                          {member.playerName}
-                        </Text>
-                      </View>
-                    </View>
-                  );
-                })}
+              <View style={crestRows.length > 1 ? st.crewCrestGrid : undefined}>
+                {crestRows.map((row, rowIdx) => (
+                  <View
+                    key={`crest-row-${rowIdx}`}
+                    style={[st.crewCrestRow, crestCrew.length >= 5 && st.crewCrestRowCompact]}
+                  >
+                    {row.map(member => {
+                      const isLargeCrew = crestCrew.length >= 5;
+                      const isMegaCrew = crestCrew.length >= 7;
+                      const isQuad = crestCrew.length >= 4;
+                      const rigSize = victory
+                        ? isMegaCrew
+                          ? 48
+                          : isLargeCrew
+                            ? 54
+                            : isQuad
+                              ? 68
+                              : 80
+                        : isMegaCrew
+                          ? 42
+                          : isLargeCrew
+                            ? 48
+                            : isQuad
+                              ? 58
+                              : 68;
+                      return (
+                        <View
+                          key={member.id}
+                          style={[st.crewCrestSlot, isLargeCrew && st.crewCrestSlotCompact]}
+                        >
+                          <View
+                            style={[
+                              st.crewAvatarHalo,
+                              isLargeCrew && st.crewAvatarHaloCompact,
+                              victory && {
+                                borderColor: member.color,
+                                backgroundColor: 'rgba(255, 255, 255, 0.08)',
+                              },
+                            ]}
+                          >
+                            <FighterAvatar
+                              character={member.fighter}
+                              size={rigSize}
+                              closeup="full"
+                              loadoutOverride={member.wardrobe}
+                              health={victory ? run.hearts : 0}
+                              maxHealth={run.maxHearts}
+                              mood={victory ? 'victory' : 'defeat'}
+                              emote={victory ? getEmoteById(member.suggestedEmoteId) : undefined}
+                              emotePlayId={victory ? Math.max(1, heroReactionId) : 0}
+                              emotion={victory ? member.suggestedEmotion : undefined}
+                              animate={animateEndAvatars}
+                              interactive
+                            />
+                          </View>
+                          <View
+                            style={[
+                              st.crewNamePlate,
+                              isLargeCrew && st.crewNamePlateCompact,
+                              { borderColor: member.color },
+                            ]}
+                          >
+                            <View style={[st.crewNameDot, { backgroundColor: member.color }]} />
+                            <Text
+                              style={[st.crewNameText, isLargeCrew && st.crewNameTextCompact]}
+                              numberOfLines={1}
+                            >
+                              {member.playerName}
+                            </Text>
+                          </View>
+                        </View>
+                      );
+                    })}
+                  </View>
+                ))}
               </View>
             </View>
           ) : (
@@ -1096,12 +1131,22 @@ const st = StyleSheet.create({
   crewDefeatBannerText: {
     color: '#FCA5A5',
   },
+  crewCrestGrid: {
+    width: '100%',
+    alignItems: 'center',
+    gap: 6,
+  },
   crewCrestRow: {
     flexDirection: 'row',
     alignItems: 'flex-end',
     justifyContent: 'center',
     gap: 6,
     paddingHorizontal: 4,
+  },
+  crewCrestRowCompact: {
+    gap: 5,
+    paddingHorizontal: 2,
+    width: '100%',
   },
   crewCrestSlot: {
     alignItems: 'center',
@@ -1111,6 +1156,11 @@ const st = StyleSheet.create({
     maxWidth: 108,
     gap: 3,
   },
+  crewCrestSlotCompact: {
+    minWidth: 52,
+    maxWidth: 84,
+    gap: 2,
+  },
   crewAvatarHalo: {
     alignItems: 'center',
     justifyContent: 'center',
@@ -1118,6 +1168,9 @@ const st = StyleSheet.create({
     borderWidth: 1.5,
     borderColor: 'rgba(255, 255, 255, 0.2)',
     padding: 3,
+  },
+  crewAvatarHaloCompact: {
+    padding: 2,
   },
   crewNamePlate: {
     flexDirection: 'row',
@@ -1131,6 +1184,11 @@ const st = StyleSheet.create({
     paddingVertical: 2,
     maxWidth: '100%',
   },
+  crewNamePlateCompact: {
+    gap: 3,
+    paddingHorizontal: 5,
+    paddingVertical: 1.5,
+  },
   crewNameDot: {
     width: 6,
     height: 6,
@@ -1141,6 +1199,9 @@ const st = StyleSheet.create({
     fontWeight: '900',
     color: COLORS.canvasWhite,
     flexShrink: 1,
+  },
+  crewNameTextCompact: {
+    fontSize: 9,
   },
   awardsCard: {
     backgroundColor: '#131A2C',

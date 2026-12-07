@@ -157,10 +157,15 @@ const SpireCoopLobby: React.FC<SpireCoopLobbyProps> = ({
   const foeHpScale = scaleFoeHpForParty(100, partySize >= 2 ? partySize : 2) / 100;
   const displayLocalFighter = localPlayer?.fighter ?? selectedFighter;
   const allAlliesReady = alliesList.length >= 1 && alliesList.every(a => a.ready && a.connected);
+  const visibleAllySlots = Math.min(
+    COOP_MAX_PLAYERS - 1,
+    Math.max(3, alliesList.length + (alliesList.length < COOP_MAX_PLAYERS - 1 ? 1 : 0))
+  );
+  const isLargeParty = visibleAllySlots > 3;
 
   const renderAllyStatusText = (ally: SpireCoopPlayerView | null, slotIndex: number): string => {
     if (!ally) {
-      return slotIndex === 1 ? 'Waiting for ally to join…' : 'Open slot (3P / 4P)';
+      return slotIndex === 1 ? 'Waiting for ally to join…' : `Open slot (up to ${COOP_MAX_PLAYERS}P)`;
     }
     if (!ally.connected) return `${ally.name} · Reconnecting…`;
     if (ally.ready) return `${ally.name} · Ready ✓`;
@@ -173,10 +178,10 @@ const SpireCoopLobby: React.FC<SpireCoopLobbyProps> = ({
       <View style={st.card}>
         <View style={st.headerRow}>
           <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-            <Eyebrow text="2–4P CO-OP PARTY" color={COLORS.actionYellow} />
+            <Eyebrow text={`2–${COOP_MAX_PLAYERS}P CO-OP PARTY`} color={COLORS.actionYellow} />
             <Text style={st.title}>Starfall Party Climb</Text>
             <Text style={st.sub}>
-              Shared boss HP &amp; battle timer, 2× / 3× / 4× scaling, personal Counter-Parries, shared Synergy &amp; survive-to-revive!
+              Shared boss HP &amp; battle timer, 2×–{COOP_MAX_PLAYERS}× scaling, personal Counter-Parries, shared Synergy &amp; survive-to-revive!
             </Text>
           </View>
           <View
@@ -309,10 +314,10 @@ const SpireCoopLobby: React.FC<SpireCoopLobbyProps> = ({
               {inviteUrl}
             </Text>
 
-            {/* 2–4 Player Party Grid */}
+            {/* 2–8 Player Party Grid */}
             <View style={st.partyGrid} testID="coop-party-grid">
               {/* Local Player Slot */}
-              <View style={[st.playerSlot, localReady && st.playerSlotReady]}>
+              <View style={[st.playerSlot, isLargeParty && st.playerSlotCompact, localReady && st.playerSlotReady]}>
                 <View style={st.roleRow}>
                   <Text style={st.roleTag}>{isHost ? 'HOST · YOU' : 'GUEST · YOU'}</Text>
                   {localReady && (
@@ -323,7 +328,7 @@ const SpireCoopLobby: React.FC<SpireCoopLobbyProps> = ({
                 </View>
                 <FighterAvatar
                   character={displayLocalFighter}
-                  size={48}
+                  size={isLargeParty ? 40 : 48}
                   mood={localReady ? 'victory' : 'anticipation'}
                   framed
                 />
@@ -335,8 +340,8 @@ const SpireCoopLobby: React.FC<SpireCoopLobbyProps> = ({
                 </Text>
               </View>
 
-              {/* Slots 2..4 (Joined allies + open party slots) */}
-              {Array.from({ length: COOP_MAX_PLAYERS - 1 }, (_, idx) => {
+              {/* Slots 2..8 (Joined allies + progressive open party slots) */}
+              {Array.from({ length: visibleAllySlots }, (_, idx) => {
                 const slotAlly = alliesList[idx] ?? null;
                 const slotNum = idx + 2;
                 const isFirstAlly = idx === 0;
@@ -347,6 +352,7 @@ const SpireCoopLobby: React.FC<SpireCoopLobbyProps> = ({
                     testID={`coop-party-slot-${slotNum}`}
                     style={[
                       st.playerSlot,
+                      isLargeParty && st.playerSlotCompact,
                       slotAlly?.ready && slotAlly.connected && st.playerSlotReady,
                       !slotAlly && st.playerSlotEmpty,
                     ]}
@@ -371,7 +377,7 @@ const SpireCoopLobby: React.FC<SpireCoopLobbyProps> = ({
                       <>
                         <FighterAvatar
                           character={slotAlly.fighter}
-                          size={48}
+                          size={isLargeParty ? 40 : 48}
                           mood={slotAlly.ready ? 'victory' : 'anticipation'}
                           framed
                         />
@@ -380,8 +386,8 @@ const SpireCoopLobby: React.FC<SpireCoopLobbyProps> = ({
                         </Text>
                       </>
                     ) : (
-                      <View style={st.emptyAvatar}>
-                        <Icon name="lorc/two-shadows" size={24} color={TONE.spent} noShadow />
+                      <View style={[st.emptyAvatar, isLargeParty && st.emptyAvatarCompact]}>
+                        <Icon name="lorc/two-shadows" size={isLargeParty ? 20 : 24} color={TONE.spent} noShadow />
                       </View>
                     )}
                     <Text testID={statusTestID} style={st.slotStatus} numberOfLines={2}>
@@ -398,7 +404,7 @@ const SpireCoopLobby: React.FC<SpireCoopLobbyProps> = ({
               <Text style={st.scalingPillText}>
                 {partySize >= 2
                   ? `${partySize}P Party · ${foeHpScale}× Foe HP`
-                  : 'Waiting for 1–3 allies · 2×–4× Foe HP'}
+                  : `Waiting for 1–${COOP_MAX_PLAYERS - 1} allies · 2×–${COOP_MAX_PLAYERS}× Foe HP`}
               </Text>
             </View>
 
@@ -644,6 +650,10 @@ const st = StyleSheet.create({
     borderColor: '#D6CFC4',
     padding: 9,
   },
+  playerSlotCompact: {
+    padding: 7,
+    gap: 3,
+  },
   scalingPill: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -693,6 +703,11 @@ const st = StyleSheet.create({
     backgroundColor: COLORS.canvasWhite,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  emptyAvatarCompact: {
+    width: 46,
+    height: 46,
+    borderRadius: 23,
   },
   slotName: { fontSize: 13, fontWeight: '900', color: INK, textAlign: 'center' },
   slotStatus: { fontSize: 10.5, fontWeight: '700', color: TONE.spent, textAlign: 'center' },

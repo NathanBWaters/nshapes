@@ -80,16 +80,29 @@ const SpireCoopBanner: React.FC<SpireCoopBannerProps> = ({
 
   const singleStatusPill = getStatusPill(primaryAlly);
   const isSquad = alliesList.length > 1;
+  const isLargeSquad = alliesList.length >= 4;
+  const readyAlliesCount = alliesList.filter(a =>
+    phaseReadyByPlayer ? Boolean(phaseReadyByPlayer[a.playerId]) : allyPhaseReady
+  ).length;
+  const onlineAlliesCount = alliesList.filter(a => a.connected).length;
 
   return (
     <View style={st.wrap} testID="coop-banner">
-      <View style={st.bar}>
+      <View style={[st.bar, isLargeSquad && st.barLargeSquad]}>
         <View style={st.roomPill} testID="coop-banner-room-code">
           <Icon name="lorc/two-shadows" size={12} color={COLORS.actionYellow} noShadow />
           <Text style={st.roomCodeText}>{`${roomCode} · ${partyCount}P`}</Text>
         </View>
 
-        {isSquad ? (
+        {isLargeSquad ? (
+          <View style={st.largeSummaryPill} testID="coop-banner-party-summary">
+            <Text style={st.largeSummaryText} numberOfLines={1}>
+              {readyAlliesCount > 0
+                ? `${readyAlliesCount}/${alliesList.length} Allies Ready`
+                : `${onlineAlliesCount}/${alliesList.length} Allies Online`}
+            </Text>
+          </View>
+        ) : isSquad ? (
           <View style={st.squadList}>
             {alliesList.map((member, idx) => {
               const pill = getStatusPill(member);
@@ -167,6 +180,53 @@ const SpireCoopBanner: React.FC<SpireCoopBannerProps> = ({
           </>
         )}
       </View>
+
+      {isLargeSquad && (
+        <View style={st.largeSquadWrap} testID="coop-banner-large-squad">
+          {alliesList.map((member, idx) => {
+            const pill = getStatusPill(member);
+            const compactStatus =
+              pill.label === 'READY ✓'
+                ? '✓'
+                : pill.label === 'OFFLINE'
+                  ? 'OFF'
+                  : pill.label === 'KO'
+                    ? 'KO'
+                    : 'ON';
+            return (
+              <View key={member.playerId} style={st.largeSquadChip}>
+                <FighterAvatar
+                  character={member.fighter}
+                  size={15}
+                  health={member.hearts}
+                  maxHealth={member.maxHearts}
+                  animate={false}
+                />
+                <Text style={st.largeAllyName} numberOfLines={1}>
+                  {member.name.split(' ')[0]}
+                </Text>
+                <View style={st.largeHeartsWrap}>
+                  <Heart size={8.5} />
+                  <Text style={st.largeHeartsText}>
+                    {member.hearts}/{member.maxHearts}
+                  </Text>
+                </View>
+                <View
+                  testID={idx === 0 ? 'coop-banner-ally-status' : `coop-banner-ally-status-${idx}`}
+                  style={[
+                    st.statusPillCompact,
+                    { backgroundColor: pill.bg, borderColor: pill.border },
+                  ]}
+                >
+                  <Text style={[st.statusTextCompact, { color: pill.fg }]}>
+                    {compactStatus}
+                  </Text>
+                </View>
+              </View>
+            );
+          })}
+        </View>
+      )}
 
       {showReconnectBar && (
         <View
@@ -255,6 +315,61 @@ const st = StyleSheet.create({
     gap: 8,
     paddingHorizontal: 10,
     paddingVertical: 5,
+  },
+  barLargeSquad: {
+    paddingVertical: 4,
+  },
+  largeSummaryPill: {
+    backgroundColor: 'rgba(255,255,255,0.1)',
+    borderRadius: 999,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+  },
+  largeSummaryText: {
+    fontSize: 10,
+    fontWeight: '900',
+    color: TONE.onDusk,
+    fontVariant: ['tabular-nums'],
+  },
+  largeSquadWrap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingBottom: 5,
+  },
+  largeSquadChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    backgroundColor: 'rgba(255,255,255,0.08)',
+    borderRadius: 999,
+    paddingHorizontal: 4,
+    paddingVertical: 1.5,
+    maxWidth: 112,
+  },
+  largeAllyName: {
+    flexShrink: 1,
+    fontSize: 10,
+    fontWeight: '900',
+    color: TONE.onDusk,
+    maxWidth: 44,
+  },
+  largeHeartsWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 1.5,
+    backgroundColor: 'rgba(255,255,255,0.1)',
+    borderRadius: 999,
+    paddingHorizontal: 4,
+    paddingVertical: 0.5,
+  },
+  largeHeartsText: {
+    fontSize: 9.5,
+    fontWeight: '900',
+    color: COLORS.canvasWhite,
+    fontVariant: ['tabular-nums'],
   },
   roomPill: {
     flexDirection: 'row',

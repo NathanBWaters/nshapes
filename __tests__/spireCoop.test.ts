@@ -19,6 +19,7 @@ import {
   parseShareUrlParams,
 } from '@/adventure/dailySeed';
 import {
+  clampCoopPartySize,
   COOP_DUO_HP_MULTIPLIER,
   COOP_PARTY_HP_MULTIPLIER,
   scaleFoeHpForParty,
@@ -58,7 +59,7 @@ import {
   useCoopSummit,
   type UseCoopSummitResult,
 } from '@/spire/hooks/useCoopSummit';
-import { createEmptySynergyCounters } from '@/coop/protocol';
+import { COOP_MAX_PLAYERS, COOP_PLAYER_PALETTE, createEmptySynergyCounters } from '@/coop/protocol';
 import type {
   CoopClientLike,
   CoopConnectionStatus,
@@ -298,8 +299,8 @@ describe('Starfall Summit 2P Co-Op', () => {
     });
   });
 
-  describe('Linear 2× / 3× / 4× Co-Op Foe HP Scaling & 1P Invariance', () => {
-    it('leaves 1P solo encounters 100% identical and scales 2P/3P/4P co-op encounters linearly by 2×/3×/4×', () => {
+  describe('Linear 2×–8× Co-Op Foe HP Scaling & 1P Invariance', () => {
+    it('leaves 1P solo encounters 100% identical and scales 2P–8P co-op encounters linearly by 2×–8×', () => {
       const run = createSpireRun('Orange Tabby', 0, 4242);
       const bossNode = findNodeByKind(run, 'boss');
       const encounter = bossNode.encounter!;
@@ -311,10 +312,25 @@ describe('Starfall Summit 2P Co-Op', () => {
       expect(soloExplicit.foes).toBe(encounter.foes);
       expect(soloDefault.foes.map(f => f.hp)).toEqual(originalHp);
 
-      expect(COOP_PARTY_HP_MULTIPLIER).toEqual({ 1: 1, 2: 2, 3: 3, 4: 4 });
+      expect(COOP_MAX_PLAYERS).toBe(8);
+      expect(COOP_PLAYER_PALETTE).toHaveLength(8);
+      expect(COOP_PARTY_HP_MULTIPLIER).toEqual({
+        1: 1,
+        2: 2,
+        3: 3,
+        4: 4,
+        5: 5,
+        6: 6,
+        7: 7,
+        8: 8,
+      });
       expect(COOP_DUO_HP_MULTIPLIER).toBe(2);
 
-      for (const size of [2, 3, 4] as const) {
+      expect(clampCoopPartySize(0)).toBe(1);
+      expect(clampCoopPartySize(9)).toBe(8);
+      expect(clampCoopPartySize(Number.NaN)).toBe(1);
+
+      for (const size of [2, 3, 4, 5, 6, 7, 8] as const) {
         const scaled = spireEncounterToLevel(run, encounter, { coopPartySize: size });
         expect(scaled.foes).not.toBe(encounter.foes);
         expect(scaled.foes.map(f => f.hp)).toEqual(
@@ -324,17 +340,16 @@ describe('Starfall Summit 2P Co-Op', () => {
       }
       expect(encounter.foes.map(f => f.hp)).toEqual(originalHp);
 
-      const quadRun: SpireRun = { ...run, coopPartySize: 4 };
-      const quadFromRun = spireEncounterToLevel(quadRun, encounter);
-      expect(quadFromRun.foes.map(f => f.hp)).toEqual(originalHp.map(hp => hp * 4));
+      const raidRun: SpireRun = { ...run, coopPartySize: 8 };
+      const raidFromRun = spireEncounterToLevel(raidRun, encounter);
+      expect(raidFromRun.foes.map(f => f.hp)).toEqual(originalHp.map(hp => hp * 8));
 
       const soloLoadout = spireEncounterLoadout(run, encounter);
-      const quadLoadout = spireEncounterLoadout(run, encounter, { coopPartySize: 4 });
-      expect(soloLoadout.timer).toBe(quadLoadout.timer);
-      expect(scaleFoeHpForParty(100, 1)).toBe(100);
-      expect(scaleFoeHpForParty(100, 2)).toBe(200);
-      expect(scaleFoeHpForParty(100, 3)).toBe(300);
-      expect(scaleFoeHpForParty(100, 4)).toBe(400);
+      const raidLoadout = spireEncounterLoadout(run, encounter, { coopPartySize: 8 });
+      expect(soloLoadout.timer).toBe(raidLoadout.timer);
+      for (const size of [1, 2, 3, 4, 5, 6, 7, 8] as const) {
+        expect(scaleFoeHpForParty(100, size)).toBe(100 * size);
+      }
     });
   });
 
@@ -1551,6 +1566,249 @@ describe('Starfall Summit 2P Co-Op', () => {
       expect(banner.getByText('2 allies disconnected — waiting…')).toBeTruthy();
       fireEvent.press(banner.getByTestId('coop-continue-offline-btn'));
       expect(onContinueOffline).toHaveBeenCalledTimes(1);
+    });
+
+    it('renders full 8P Lobby, 7-ally Banner, 7-ally HUD with targeted gift, +4 Map vote overflow, 8P Damage Comparison & 8P useCoopSummit lifecycle', async () => {
+      const fighters = [
+        'Orange Tabby',
+        'Sly Fox',
+        'Emperor Penguin',
+        'Panda',
+        'Corgi',
+        'Axolotl',
+        'Cairn Turtle',
+        'Ember Tiger',
+      ] as const;
+      const party = fighters.map((fighter, i) =>
+        makePlayer({
+          playerId: `p${i + 1}`,
+          role: i === 0 ? 'host' : 'guest',
+          name: `Hero${i + 1}`,
+          fighter,
+          ready: true,
+          hearts: 5 - (i % 3),
+          maxHearts: 6,
+        })
+      );
+      const allies = party.slice(1);
+
+      const lobby = render(
+        wrap(
+          el(SpireCoopLobby, {
+            roomCode: 'RAID',
+            connectionState: 'connected',
+            isHost: true,
+            localPlayer: party[0],
+            allyPlayer: party[1],
+            allyPlayers: allies,
+            selectedFighter: 'Orange Tabby',
+            ascension: 0,
+            maxSelectableAsc: 1,
+            canStartClimb: true,
+            onSelectFighter: () => {},
+            onCreateRoom: () => {},
+            onJoinRoom: () => {},
+            onLeaveRoom: () => {},
+            onToggleReady: () => {},
+            onStartClimb: () => {},
+          })
+        )
+      );
+      for (let slot = 2; slot <= 8; slot++) {
+        expect(lobby.getByTestId(`coop-party-slot-${slot}`)).toBeTruthy();
+      }
+      expect(lobby.getByText('8P Party · 8× Foe HP')).toBeTruthy();
+      expect(lobby.getByText('Start 8P Climb')).toBeTruthy();
+
+      const banner = render(
+        wrap(
+          el(SpireCoopBanner, {
+            roomCode: 'RAID',
+            connectionState: 'connected',
+            ally: allies[0],
+            allies,
+            phaseReadyByPlayer: { p2: true, p8: true },
+          })
+        )
+      );
+      expect(banner.getByText('RAID · 8P')).toBeTruthy();
+      expect(banner.getByTestId('coop-banner-ally-status')).toBeTruthy();
+      for (let i = 1; i < allies.length; i++) {
+        expect(banner.getByTestId(`coop-banner-ally-status-${i}`)).toBeTruthy();
+      }
+
+      const onSendGift = jest.fn();
+      const hud = render(
+        wrap(
+          el(CoopAllyHud, {
+            allyFighter: allies[0].fighter,
+            allyName: 'your allies',
+            allyHearts: 4,
+            allyMaxHearts: 6,
+            allyCaged: false,
+            allyConnected: true,
+            allyCombo: 0,
+            heroSize: 56,
+            compact: true,
+            giftCharge: 3,
+            giftChargeMax: 3,
+            onSendGift,
+            allies: allies.map(a => ({
+              playerId: a.playerId,
+              fighter: a.fighter,
+              name: a.name,
+              hearts: a.hearts,
+              maxHearts: a.maxHearts,
+              caged: false,
+              rescueProgress: 0,
+              rescueNeeded: 3,
+              connected: true,
+              combo: 1,
+            })),
+          })
+        )
+      );
+      for (const a of allies) {
+        expect(hud.getByTestId(`coop-ally-card-${a.playerId}`)).toBeTruthy();
+      }
+      expect(hud.getByTestId('coop-ally-avatar')).toBeTruthy();
+      expect(hud.getByTestId('coop-ally-avatar-6')).toBeTruthy();
+      fireEvent.press(hud.getByTestId('coop-ally-card-p8'));
+      fireEvent.press(hud.getByTestId('coop-send-gift-btn'));
+      expect(onSendGift).toHaveBeenCalledWith('wild_card', 'p8');
+
+      // Map vote pin shows 3 avatars + "+4" overflow chip when 7 allies vote on the same node
+      const mapRun = createSpireRun('Orange Tabby', 0, 8181);
+      const reachable = reachableNodeIds(mapRun.map, null);
+      const targetNode = reachable[0];
+      const mapView = render(
+        wrap(
+          el(SpireMap, {
+            run: mapRun,
+            onSelectNode: () => {},
+            coopVotes: {
+              localPlayerId: 'p1',
+              localFighter: 'Orange Tabby',
+              localVoteNodeId: targetNode,
+              allyFighter: allies[0].fighter,
+              allyName: allies[0].name,
+              allyVoteNodeId: targetNode,
+              allyVotes: allies.map(a => ({
+                playerId: a.playerId,
+                fighter: a.fighter,
+                name: a.name,
+                voteNodeId: targetNode,
+                connected: true,
+              })),
+              allyConnected: true,
+              votesDiffer: false,
+            },
+          })
+        )
+      );
+      expect(mapView.getByTestId(`spire-node-vote-ally-${targetNode}`)).toBeTruthy();
+      expect(mapView.getByTestId(`spire-node-vote-ally-more-${targetNode}`)).toBeTruthy();
+      expect(mapView.getByText('+4')).toBeTruthy();
+
+      // 8-Player Damage Comparison renders all 8 players without clipping at 4
+      const cmp = render(
+        wrap(
+          el(CoopDamageComparisonCard, {
+            comparison: {
+              mode: 'fight',
+              durationMs: 25_000,
+              players: party.map((p, idx) => ({
+                playerId: p.playerId,
+                name: p.name,
+                fighter: p.fighter,
+                isLocal: idx === 0,
+                totalDamage: 200 + idx * 45,
+                sets: 4 + idx,
+                color: COOP_PLAYER_PALETTE[idx],
+              })),
+              points: [
+                { tMs: 0, label: '0:00', byPlayer: Object.fromEntries(party.map(p => [p.playerId, 0])) },
+                { tMs: 25_000, label: '0:25', byPlayer: Object.fromEntries(party.map((p, idx) => [p.playerId, 200 + idx * 45])) },
+              ],
+            },
+          })
+        )
+      );
+      expect(cmp.getByText('Hero8 Leads')).toBeTruthy();
+      expect(cmp.getByTestId('coop-damage-player-local')).toBeTruthy();
+      expect(cmp.getByTestId('coop-damage-player-ally')).toBeTruthy();
+      for (let i = 1; i <= 6; i++) {
+        expect(cmp.getByTestId(`coop-damage-player-ally-${i}`)).toBeTruthy();
+      }
+
+      // Hook check: 8P room sets coopPartySize = 8 and launches 8× HP encounters with 7 allies
+      const harness = createMockCoopClient('p1');
+      let latestHook: UseCoopSummitResult | null = null;
+      let currentRun: SpireRun | null = null;
+      let inSetup = true;
+      const Probe = ({ run, setup }: { run: SpireRun | null; setup: boolean }) => {
+        latestHook = useCoopSummit({
+          selectedFighter: 'Orange Tabby',
+          ascension: 0,
+          seed: 8181,
+          run,
+          inSetup: setup,
+          onSetCoopRun: (next, opts) => {
+            currentRun = next;
+            if (opts?.enterRun) inSetup = false;
+            if (opts?.exitToSetup) inSetup = true;
+          },
+          clientFactory: () => harness.client,
+        });
+        return null;
+      };
+      const hookScreen = render(el(Probe, { run: currentRun, setup: inSetup }));
+      await act(async () => {
+        await latestHook!.createRoom();
+      });
+      const snap8p: CoopRoomSnapshot = {
+        code: 'RAID',
+        phase: 'lobby',
+        seed: 8181,
+        ascension: 0,
+        themePacks: [],
+        act: 1,
+        floor: 0,
+        currentNodeId: null,
+        players: party,
+        mapVotes: {},
+        phaseReady: {},
+        fight: null,
+        createdAt: 1,
+        updatedAt: 1,
+        seq: 1,
+      };
+      act(() => harness.emitSnapshot(snap8p));
+      hookScreen.rerender(el(Probe, { run: currentRun, setup: inSetup }));
+      expect(latestHook!.allyPlayers).toHaveLength(7);
+      expect(latestHook!.partySize).toBe(8);
+      expect(latestHook!.canStartClimb).toBe(true);
+
+      act(() => {
+        latestHook!.startDuoClimb();
+        harness.emitSnapshot({ ...snap8p, phase: 'map', floor: 1, seq: 2 });
+      });
+      hookScreen.rerender(el(Probe, { run: currentRun, setup: inSetup }));
+      expect(currentRun!.coopPartySize).toBe(8);
+      const entryId = reachableNodeIds(currentRun!.map, null)[0];
+      act(() => {
+        harness.emitMessage({ type: 'NODE_SELECTED', nodeId: entryId, nextPhase: 'preview', seq: 3 });
+      });
+      hookScreen.rerender(el(Probe, { run: currentRun, setup: inSetup }));
+      act(() => {
+        harness.emitMessage({ type: 'PHASE_ADVANCED', fromPhase: 'preview', toPhase: 'fight', act: 1, floor: 1, seq: 4 });
+      });
+      hookScreen.rerender(el(Probe, { run: currentRun, setup: inSetup }));
+      const expected8xHp = spireEncounterToLevel(currentRun!, currentRun!.activeEncounter!, { coopPartySize: 8 }).foes[0].hp;
+      expect(harness.client.startFight).toHaveBeenCalledWith(
+        expect.objectContaining({ bossMaxHp: expected8xHp })
+      );
+      expect(latestHook!.combatSession?.state.allies).toHaveLength(7);
     });
   });
 });

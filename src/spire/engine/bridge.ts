@@ -22,19 +22,26 @@ import type { SpireCoopPartySize, SpireEncounter, SpireRun } from '../types';
 
 const A3: AttributeName[] = ['shape', 'color', 'number'];
 
-/** Linear Co-Op foe HP multipliers by party size (1P stays 1× identical; 2P/3P/4P scale 2×/3×/4×). */
+/** Linear Co-Op foe HP multipliers by party size (1P stays 1× identical; 2P–8P scale 2×–8×). */
 export const COOP_PARTY_HP_MULTIPLIER: Readonly<Record<SpireCoopPartySize, number>> = {
   1: 1,
   2: 2,
   3: 3,
   4: 4,
+  5: 5,
+  6: 6,
+  7: 7,
+  8: 8,
 };
 
 /** Backwards-compatible alias for the 2P Co-Op foe HP multiplier (`2.0×`). */
 export const COOP_DUO_HP_MULTIPLIER = COOP_PARTY_HP_MULTIPLIER[2];
 
-export const clampCoopPartySize = (count: number): SpireCoopPartySize =>
-  count >= 4 ? 4 : count === 3 ? 3 : count === 2 ? 2 : 1;
+export const clampCoopPartySize = (count: number): SpireCoopPartySize => {
+  if (!Number.isFinite(count) || count <= 1) return 1;
+  const clamped = Math.max(1, Math.min(8, Math.round(count)));
+  return clamped as SpireCoopPartySize;
+};
 
 export const isCoopPartySize = (partySize?: SpireCoopPartySize): boolean =>
   (partySize ?? 1) >= 2;
@@ -43,7 +50,7 @@ export interface SpireEncounterToLevelOptions {
   coopPartySize?: SpireCoopPartySize;
 }
 
-/** Scale a foe's HP linearly for party size (1P is 100% identical; 2P/3P/4P scale 2×/3×/4×). */
+/** Scale a foe's HP linearly for party size (1P is 100% identical; 2P–8P scale 2×–8×). */
 export const scaleFoeHpForParty = (
   hp: number,
   coopPartySize: SpireCoopPartySize = 1

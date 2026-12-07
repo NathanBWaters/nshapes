@@ -603,11 +603,30 @@ describe('Summit Recap Engine — Solo & 2P/3P/4P Co-Op Recaps (Zero MVP, Compli
     expect(recap.greatestHitsTimeline).toHaveLength(2);
   });
 
-  it('guarantees ZERO duplicate titles and unique compliments in 3P and 4P Co-Op even with identical stats', () => {
-    const run = makeVictorySpireRun({ coopPartySize: 4, coopRoomCode: 'QUAD' });
+  it('guarantees ZERO duplicate titles and unique compliments in 3P–8P Co-Op even with identical stats', () => {
+    const run = makeVictorySpireRun({ coopPartySize: 8, coopRoomCode: 'RAID' });
+    const palette = [
+      '#F5B800',
+      '#16AA98',
+      '#EC4899',
+      '#8B5CF6',
+      '#F97316',
+      '#38BDF8',
+      '#84CC16',
+      '#EF4444',
+    ] as const;
 
-    for (const partySize of [3, 4] as const) {
-      const fighters = ['Orange Tabby', 'Sly Fox', 'Emperor Penguin', 'Panda'] as const;
+    for (const partySize of [3, 4, 5, 6, 7, 8] as const) {
+      const fighters = [
+        'Orange Tabby',
+        'Sly Fox',
+        'Emperor Penguin',
+        'Panda',
+        'Corgi',
+        'Axolotl',
+        'Cairn Turtle',
+        'Ember Tiger',
+      ] as const;
       const coopPlayers: CoopPlayerInfo[] = Array.from({ length: partySize }, (_, i) => ({
         playerId: `p${i + 1}`,
         role: i === 0 ? 'host' : 'guest',
@@ -652,7 +671,7 @@ describe('Summit Recap Engine — Solo & 2P/3P/4P Co-Op Recaps (Zero MVP, Compli
           isLocal: i === 0,
           totalDamage: 10_000,
           sets: 40,
-          color: ['#F5B800', '#16AA98', '#EC4899', '#8B5CF6'][i],
+          color: palette[i],
         })),
         points: [],
       };

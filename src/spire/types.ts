@@ -417,13 +417,13 @@ export interface SpireRun {
   dailyDate?: string;
   /** Rotating daily mutator active for a Daily Summit Climb */
   dailyMutatorId?: SummitDailyMutatorId;
-  /** Party size for this climb (undefined or 1 = solo, 2/3/4 = 2–4P Co-Op with linear 2×/3×/4× foe HP) */
+  /** Party size for this climb (undefined or 1 = solo, 2–8 = 2–8P Co-Op with linear 2×–8× foe HP) */
   coopPartySize?: SpireCoopPartySize;
-  /** 4-character co-op room code when climbing in 2–4P Co-Op Party mode */
+  /** 4-character co-op room code when climbing in 2–8P Co-Op Party mode */
   coopRoomCode?: string;
 }
 
-export type SpireCoopPartySize = 1 | 2 | 3 | 4;
+export type SpireCoopPartySize = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
 
 export type SpireCoopConnectionState =
   | 'idle'

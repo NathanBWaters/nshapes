@@ -745,9 +745,9 @@ export default function DevSummit() {
               </TouchableOpacity>
             </View>
             <View style={devSt.panelBody}>
-              <Text style={devSt.section}>VICTORY &amp; DEFEAT (1P–4P)</Text>
+              <Text style={devSt.section}>VICTORY &amp; DEFEAT (1P–8P)</Text>
               <View style={devSt.chipRow}>
-                {([1, 2, 3, 4] as const).map(sz => (
+                {([1, 2, 3, 4, 6, 8] as const).map(sz => (
                   <TouchableOpacity
                     key={sz}
                     testID={`summit-dev-win-${sz}p`}

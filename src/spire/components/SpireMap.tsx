@@ -441,6 +441,7 @@ const MapNodeButton: React.FC<{
       {(allyFighters?.length ?? (allyVoted && allyFighter ? 1 : 0)) > 0 && (() => {
         const allyList = allyFighters && allyFighters.length > 0 ? allyFighters : allyFighter ? [allyFighter] : [];
         const compactStack = allyList.length >= 2;
+        const overflowCount = Math.max(0, allyList.length - 3);
         return (
           <View style={st.votePinAllyRow} testID={`spire-node-vote-ally-${node.id}`}>
             {allyList.slice(0, 3).map((af, idx) => (
@@ -450,12 +451,20 @@ const MapNodeButton: React.FC<{
                   st.votePinAlly,
                   compactStack && st.votePinAllyCompact,
                   compactStack && idx > 0 && { marginLeft: -4 },
-                  { zIndex: 3 - idx },
+                  { zIndex: 4 - idx },
                 ]}
               >
                 <FighterAvatar character={af} size={compactStack ? 13 : 18} animate={false} />
               </View>
             ))}
+            {overflowCount > 0 && (
+              <View
+                testID={`spire-node-vote-ally-more-${node.id}`}
+                style={[st.votePinAlly, st.votePinAllyCompact, st.votePinOverflow, { marginLeft: -4, zIndex: 1 }]}
+              >
+                <Text style={st.votePinOverflowText}>+{overflowCount}</Text>
+              </View>
+            )}
           </View>
         );
       })()}
@@ -524,6 +533,8 @@ const st = StyleSheet.create({
   votePinAllyRow: { position: 'absolute', bottom: -10, right: -8, flexDirection: 'row', alignItems: 'center' },
   votePinAlly: { width: 24, height: 24, borderRadius: 12, backgroundColor: '#CCFBF1', borderWidth: 2, borderColor: '#0F766E', alignItems: 'center', justifyContent: 'center' },
   votePinAllyCompact: { width: 18, height: 18, borderRadius: 9, borderWidth: 1.5 },
+  votePinOverflow: { backgroundColor: '#0F766E', borderColor: INK },
+  votePinOverflowText: { fontSize: 8.5, fontWeight: '900', color: COLORS.canvasWhite, fontVariant: ['tabular-nums'] },
   canvas: { width: '100%', maxWidth: 480, position: 'relative', marginTop: 6 },
   node: { borderRadius: 12, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6, gap: 2 },
   nodeTop: { flexDirection: 'row', alignItems: 'center', gap: 3 },

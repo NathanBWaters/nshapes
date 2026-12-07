@@ -146,13 +146,14 @@ describe('Victory, Rewards & Summit Recap Dev Studio (/dev/rewards & /dev/summit
 
     const squadEnd = buildSummitEndPreview({
       victory: true,
-      crewSize: 4,
+      crewSize: 8,
       fighter: 'Corgi',
       weaponCount: 6,
       shuffleIdx: 2,
     });
-    expect(squadEnd.coopPlayers).toHaveLength(4);
-    expect(squadEnd.coopComparison?.players).toHaveLength(4);
+    expect(squadEnd.coopPlayers).toHaveLength(8);
+    expect(squadEnd.coopComparison?.players).toHaveLength(8);
+    expect(squadEnd.run.coopPartySize).toBe(8);
     expect(squadEnd.run.weapons).toHaveLength(6);
     for (const player of squadEnd.coopPlayers ?? []) {
       expect(player.build?.weapons).toHaveLength(6);
@@ -227,6 +228,9 @@ describe('Victory, Rewards & Summit Recap Dev Studio (/dev/rewards & /dev/summit
     expect(view.getByText('SUMMIT CONQUERED!')).toBeTruthy();
 
     fireEvent.press(view.getByTestId('rewards-crew-4'));
+    expect(view.getByText('SUMMIT CONQUERED!')).toBeTruthy();
+
+    fireEvent.press(view.getByTestId('rewards-crew-8'));
     expect(view.getByText('SUMMIT CONQUERED!')).toBeTruthy();
 
     fireEvent.press(view.getByTestId('rewards-summit-defeat'));

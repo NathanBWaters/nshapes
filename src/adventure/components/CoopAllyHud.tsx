@@ -24,6 +24,7 @@ import Animated, {
 import Icon from '@/components/Icon';
 import { FighterAvatar } from '@/components/fighters';
 import type { FighterAvatarReactionEvent } from '@/components/fighters/FighterAvatar';
+import { COOP_MAX_PLAYERS } from '@/coop/protocol';
 import { useAppActive } from '@/hooks/useAppActive';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import type { CharacterName } from '@/types';
@@ -45,11 +46,11 @@ export interface CoopAllyHudProps {
   allyCombo: number;
   /** Optional synced cosmetic IDs worn by the remote co-op ally */
   allyWardrobe?: CoopWardrobeWirePayload | null;
-  /** Full list of 1–3 remote co-op allies for 2P–4P Co-Op fights */
+  /** Full list of 1–7 remote co-op allies for 2P–8P Co-Op fights */
   allies?: readonly CoopAllyStatus[];
   /** Live reaction pulse triggered on ally hit / cross-parry / rescue / emote */
   allyReaction?: FighterAvatarReactionEvent | null;
-  /** Optional playerId of the ally who triggered `allyReaction` in 3P/4P squads */
+  /** Optional playerId of the ally who triggered `allyReaction` in 3P–8P squads */
   allyReactionPlayerId?: string | null;
   /** Size (px) of the local hero's avatar so the ally scales proportionally beside them */
   heroSize: number;
@@ -115,12 +116,15 @@ const CoopAllyHud: React.FC<CoopAllyHudProps> = ({
   const anyCaged = isSquad ? Boolean(allies?.some(a => a.caged)) : allyCaged;
   const squadGiftTargetId = selectedAlly?.playerId;
   const isFourPlayer = Boolean(allies && allies.length >= 3);
+  const isLargeSquad = Boolean(allies && allies.length >= 4);
 
   const allySize = Math.max(24, Math.round(heroSize * (compact ? 0.72 : 0.8)));
-  const squadAvatarSize = Math.max(
-    18,
-    Math.round(heroSize * (isFourPlayer ? (compact ? 0.44 : 0.54) : compact ? 0.52 : 0.6))
-  );
+  const squadAvatarSize = isLargeSquad
+    ? Math.max(15, Math.round(heroSize * (compact ? 0.34 : 0.42)))
+    : Math.max(
+        18,
+        Math.round(heroSize * (isFourPlayer ? (compact ? 0.44 : 0.54) : compact ? 0.52 : 0.6))
+      );
   const safeMaxHearts = Math.max(1, allyMaxHearts);
   const safeHearts = Math.max(0, Math.min(safeMaxHearts, allyHearts));
   const safeGiftMax = Math.max(1, giftChargeMax);
@@ -177,111 +181,142 @@ const CoopAllyHud: React.FC<CoopAllyHudProps> = ({
 
   if (isSquad && allies) {
     const shortTarget = (selectedAlly?.name ?? allyName).split(' ')[0];
+    const visibleAllies = allies.slice(0, COOP_MAX_PLAYERS - 1);
+    const splitAt = isLargeSquad ? Math.ceil(visibleAllies.length / 2) : visibleAllies.length;
+    const allyRows = isLargeSquad
+      ? [
+          visibleAllies.slice(0, splitAt).map((a, i) => ({ a, idx: i })),
+          visibleAllies.slice(splitAt).map((a, i) => ({ a, idx: splitAt + i })),
+        ]
+      : [visibleAllies.map((a, i) => ({ a, idx: i }))];
+
     return (
       <View
         testID="coop-ally-hud"
         style={[st.squadWrap, !anyAllyConnected && st.wrapOffline]}
         accessibilityLabel={`${allies.length} party allies`}
       >
-        <View style={[st.squadRow, isFourPlayer && st.squadRowTight]}>
-          {allies.slice(0, 3).map((a, idx) => {
-            const aMax = Math.max(1, a.maxHearts);
-            const aHearts = Math.max(0, Math.min(aMax, a.hearts));
-            const aMood = ended
-              ? 'idle'
-              : a.caged
-                ? 'defeat'
-                : a.combo >= 3
-                  ? 'streak'
-                  : aHearts <= 1
-                    ? 'urgent'
-                    : 'idle';
-            const isSelected = squadGiftTargetId === a.playerId;
-            const memberReaction =
-              allyReaction && (allyReactionPlayerId ? allyReactionPlayerId === a.playerId : idx === 0)
-                ? allyReaction
-                : null;
-            const isEligibleTarget = a.connected && !a.caged;
-            return (
-              <TouchableOpacity
-                key={a.playerId}
-                testID={`coop-ally-card-${a.playerId}`}
-                activeOpacity={isEligibleTarget ? 0.8 : 1}
-                disabled={!isEligibleTarget}
-                onPress={() => isEligibleTarget && setSelectedTargetId(a.playerId)}
-                style={[
-                  st.squadMember,
-                  isSelected && giftReady && st.squadMemberSelected,
-                  !a.connected && st.wrapOffline,
-                ]}
-                accessibilityRole="button"
-                accessibilityState={{ disabled: !isEligibleTarget, selected: isSelected }}
-                accessibilityLabel={`${a.name}, ${a.caged ? 'knocked out, win fight to revive at 1 heart' : `${aHearts} of ${aMax} hearts`}`}
-              >
-                <View style={st.avatarWrap}>
-                  <FighterAvatar
-                    testID={idx === 0 ? 'coop-ally-avatar' : `coop-ally-avatar-${idx}`}
-                    character={a.fighter}
-                    size={squadAvatarSize}
-                    health={a.caged ? 0 : aHearts}
-                    maxHealth={aMax}
-                    mood={aMood}
-                    reaction={memberReaction}
-                    loadoutOverride={parseCoopLoadout(a.wardrobe ?? null)}
-                    animate={appActive && !ended}
-                    lightweight
-                    quiet={!effects}
-                  />
-                  {a.caged && (
-                    <View
-                      testID={idx === 0 ? 'coop-ally-cage-icon' : `coop-ally-cage-icon-${idx}`}
-                      pointerEvents="none"
-                      style={st.cageOverlayBadge}
-                    >
-                      <Icon
-                        name="delapouite/bird-cage"
-                        size={Math.max(11, Math.round(squadAvatarSize * 0.42))}
-                        color="#92400E"
+        <View style={isLargeSquad ? st.squadGrid : undefined}>
+          {allyRows.map((row, rowIdx) => (
+            <View
+              key={`squad-row-${rowIdx}`}
+              style={[st.squadRow, (isFourPlayer || isLargeSquad) && st.squadRowTight]}
+            >
+              {row.map(({ a, idx }) => {
+                const aMax = Math.max(1, a.maxHearts);
+                const aHearts = Math.max(0, Math.min(aMax, a.hearts));
+                const aMood = ended
+                  ? 'idle'
+                  : a.caged
+                    ? 'defeat'
+                    : a.combo >= 3
+                      ? 'streak'
+                      : aHearts <= 1
+                        ? 'urgent'
+                        : 'idle';
+                const isSelected = squadGiftTargetId === a.playerId;
+                const memberReaction =
+                  allyReaction && (allyReactionPlayerId ? allyReactionPlayerId === a.playerId : idx === 0)
+                    ? allyReaction
+                    : null;
+                const isEligibleTarget = a.connected && !a.caged;
+                return (
+                  <TouchableOpacity
+                    key={a.playerId}
+                    testID={`coop-ally-card-${a.playerId}`}
+                    activeOpacity={isEligibleTarget ? 0.8 : 1}
+                    disabled={!isEligibleTarget}
+                    onPress={() => isEligibleTarget && setSelectedTargetId(a.playerId)}
+                    style={[
+                      st.squadMember,
+                      isSelected && giftReady && st.squadMemberSelected,
+                      !a.connected && st.wrapOffline,
+                    ]}
+                    accessibilityRole="button"
+                    accessibilityState={{ disabled: !isEligibleTarget, selected: isSelected }}
+                    accessibilityLabel={`${a.name}, ${a.caged ? 'knocked out, win fight to revive at 1 heart' : `${aHearts} of ${aMax} hearts`}`}
+                  >
+                    <View style={st.avatarWrap}>
+                      <FighterAvatar
+                        testID={idx === 0 ? 'coop-ally-avatar' : `coop-ally-avatar-${idx}`}
+                        character={a.fighter}
+                        size={squadAvatarSize}
+                        health={a.caged ? 0 : aHearts}
+                        maxHealth={aMax}
+                        mood={aMood}
+                        reaction={memberReaction}
+                        loadoutOverride={parseCoopLoadout(a.wardrobe ?? null)}
+                        animate={appActive && !ended}
+                        lightweight
+                        quiet={!effects}
                       />
+                      {a.caged && (
+                        <View
+                          testID={idx === 0 ? 'coop-ally-cage-icon' : `coop-ally-cage-icon-${idx}`}
+                          pointerEvents="none"
+                          style={st.cageOverlayBadge}
+                        >
+                          <Icon
+                            name="delapouite/bird-cage"
+                            size={Math.max(10, Math.round(squadAvatarSize * 0.42))}
+                            color="#92400E"
+                          />
+                        </View>
+                      )}
+                      {a.combo > 1 && !a.caged && (
+                        <View
+                          testID={idx === 0 ? 'coop-ally-combo' : `coop-ally-combo-${idx}`}
+                          pointerEvents="none"
+                          style={st.comboBadge}
+                        >
+                          <Text style={st.comboBadgeText}>×{a.combo}</Text>
+                        </View>
+                      )}
                     </View>
-                  )}
-                  {a.combo > 1 && !a.caged && (
-                    <View
-                      testID={idx === 0 ? 'coop-ally-combo' : `coop-ally-combo-${idx}`}
-                      pointerEvents="none"
-                      style={st.comboBadge}
-                    >
-                      <Text style={st.comboBadgeText}>×{a.combo}</Text>
-                    </View>
-                  )}
-                </View>
-                {a.caged ? (
-                  <Animated.View
-                    testID={idx === 0 ? 'coop-ally-rescue-badge' : `coop-ally-rescue-badge-${idx}`}
-                    style={[st.rescuePill, st.squadRescuePill, rescueAnimStyle]}
-                  >
-                    <Text style={st.rescueText} numberOfLines={1}>
-                      KO · 0♥
-                    </Text>
-                  </Animated.View>
-                ) : (
-                  <View
-                    testID={idx === 0 ? 'coop-ally-hearts' : `coop-ally-hearts-${idx}`}
-                    style={[st.chipRow, st.chipRowCompact, isFourPlayer && st.chipRowFourP]}
-                  >
-                    <View
-                      testID={idx === 0 ? 'coop-ally-connection' : `coop-ally-connection-${idx}`}
-                      style={[st.connDot, a.connected ? st.connOnline : st.connOffline]}
-                    />
-                    <Heart size={isFourPlayer ? 7.5 : 8.5} filled={aHearts > 0} />
-                    <Text style={[st.squadHeartText, isFourPlayer && st.squadHeartTextTight]}>
-                      {aHearts}/{aMax}
-                    </Text>
-                  </View>
-                )}
-              </TouchableOpacity>
-            );
-          })}
+                    {a.caged ? (
+                      <Animated.View
+                        testID={idx === 0 ? 'coop-ally-rescue-badge' : `coop-ally-rescue-badge-${idx}`}
+                        style={[st.rescuePill, st.squadRescuePill, rescueAnimStyle]}
+                      >
+                        <Text style={[st.rescueText, isLargeSquad && st.squadRescueTextTight]} numberOfLines={1}>
+                          {isLargeSquad ? 'KO' : 'KO · 0♥'}
+                        </Text>
+                      </Animated.View>
+                    ) : (
+                      <View
+                        testID={idx === 0 ? 'coop-ally-hearts' : `coop-ally-hearts-${idx}`}
+                        style={[
+                          st.chipRow,
+                          st.chipRowCompact,
+                          (isFourPlayer || isLargeSquad) && st.chipRowFourP,
+                          isLargeSquad && st.chipRowLargeSquad,
+                        ]}
+                      >
+                        <View
+                          testID={idx === 0 ? 'coop-ally-connection' : `coop-ally-connection-${idx}`}
+                          style={[
+                            st.connDot,
+                            isLargeSquad && st.connDotSmall,
+                            a.connected ? st.connOnline : st.connOffline,
+                          ]}
+                        />
+                        <Heart size={isLargeSquad ? 6.5 : isFourPlayer ? 7.5 : 8.5} filled={aHearts > 0} />
+                        <Text
+                          style={[
+                            st.squadHeartText,
+                            isFourPlayer && st.squadHeartTextTight,
+                            isLargeSquad && st.squadHeartTextLargeSquad,
+                          ]}
+                        >
+                          {aHearts}/{aMax}
+                        </Text>
+                      </View>
+                    )}
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          ))}
         </View>
 
         {giftReady ? (
@@ -475,6 +510,11 @@ const st = StyleSheet.create({
     flexShrink: 1,
     minWidth: 0,
   },
+  squadGrid: {
+    flexDirection: 'column',
+    alignItems: 'flex-start',
+    gap: 2,
+  },
   squadRow: {
     flexDirection: 'row',
     alignItems: 'flex-end',
@@ -501,9 +541,15 @@ const st = StyleSheet.create({
   squadHeartTextTight: {
     fontSize: 8,
   },
+  squadHeartTextLargeSquad: {
+    fontSize: 7.5,
+  },
   squadRescuePill: {
     paddingHorizontal: 4,
     paddingVertical: 1,
+  },
+  squadRescueTextTight: {
+    fontSize: 7.5,
   },
   avatarWrap: {
     position: 'relative',
@@ -570,11 +616,21 @@ const st = StyleSheet.create({
     gap: 2,
     paddingHorizontal: 3,
   },
+  chipRowLargeSquad: {
+    gap: 1.5,
+    paddingHorizontal: 2.5,
+    paddingVertical: 0,
+  },
   connDot: {
     width: 6,
     height: 6,
     borderRadius: 3,
     flexShrink: 0,
+  },
+  connDotSmall: {
+    width: 5,
+    height: 5,
+    borderRadius: 2.5,
   },
   connOnline: {
     backgroundColor: '#16A34A',

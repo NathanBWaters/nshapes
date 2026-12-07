@@ -50,6 +50,7 @@ import {
   type LiveElementRecordingHandle,
   type VideoCaptureCapability,
 } from '@/social/videoCapture';
+import { COOP_MAX_PLAYERS } from '@/coop/protocol';
 import { formatBigNumber } from '@/utils/bigNumber';
 import { COLORS } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
@@ -1475,7 +1476,15 @@ export function SummitHighlightReelModal({
   if (!rendered) return null;
 
   const activeBeatKey = `${activeBeat?.id ?? 'beat'}-${beatIndex}`;
-  const displayCrew = recap.crew.slice(0, 4);
+  const displayCrew = recap.crew.slice(0, COOP_MAX_PLAYERS);
+  const isLargeCrew = displayCrew.length >= 5;
+  const crewRows =
+    displayCrew.length <= 4
+      ? [displayCrew]
+      : [
+          displayCrew.slice(0, Math.ceil(displayCrew.length / 2)),
+          displayCrew.slice(Math.ceil(displayCrew.length / 2)),
+        ];
   const activeInstrumentCount =
     activeBeat.kind === 'member_spotlight' || activeBeat.kind === 'greatest_hit_spotlight'
       ? countUniqueSoundtrackWeapons(
@@ -1484,9 +1493,29 @@ export function SummitHighlightReelModal({
         )
       : countUniqueSoundtrackWeapons(ensembleSoundtrackWeapons, ensembleSoundtrackWeapons);
   const coldRigSize =
-    displayCrew.length <= 1 ? 112 : displayCrew.length === 2 ? 86 : displayCrew.length === 3 ? 72 : 60;
+    displayCrew.length <= 1
+      ? 112
+      : displayCrew.length === 2
+        ? 86
+        : displayCrew.length === 3
+          ? 72
+          : displayCrew.length === 4
+            ? 60
+            : displayCrew.length <= 6
+              ? 48
+              : 40;
   const finaleRigSize =
-    displayCrew.length <= 1 ? 118 : displayCrew.length === 2 ? 90 : displayCrew.length === 3 ? 74 : 62;
+    displayCrew.length <= 1
+      ? 118
+      : displayCrew.length === 2
+        ? 90
+        : displayCrew.length === 3
+          ? 74
+          : displayCrew.length === 4
+            ? 62
+            : displayCrew.length <= 6
+              ? 44
+              : 38;
 
   return (
     <MotionModal
@@ -1708,7 +1737,7 @@ export function SummitHighlightReelModal({
                           {recap.crewTagline}
                         </Text>
 
-                        {/* Equal-Stature Crew Crest (1–4 heroes side-by-side with equipped outfits) */}
+                        {/* Equal-Stature Crew Crest (1–8 heroes in 1–2 balanced rows with equipped outfits) */}
                         <View style={st.coldCrestWrap} testID="summit-reel-cold-crest">
                           {displayCrew.length <= 1 && displayCrew[0] ? (
                             <View style={[st.coldCrestRing, { borderColor: activeBeat.accentColor }]}>
@@ -1726,34 +1755,56 @@ export function SummitHighlightReelModal({
                               </AnticipationRigBounce>
                             </View>
                           ) : (
-                            <View style={st.coldCrewRow}>
-                              {displayCrew.map(member => (
-                                <View key={member.id} style={st.coldCrewMember}>
-                                  <View
-                                    style={[
-                                      st.coldCrewHalo,
-                                      { borderColor: member.color },
-                                    ]}
-                                  >
-                                    <AnticipationRigBounce beatKey={activeBeatKey} reduced={reduced}>
-                                      <FighterAvatar
-                                        character={member.fighter}
-                                        size={coldRigSize}
-                                        closeup="full"
-                                        loadoutOverride={member.wardrobe}
-                                        emote={getEmoteById(member.suggestedEmoteId)}
-                                        emotePlayId={emoteNonce}
-                                        emotion={member.suggestedEmotion}
-                                        animate={!reduced}
-                                      />
-                                    </AnticipationRigBounce>
-                                  </View>
-                                  <View style={st.crewTeasePill}>
-                                    <View style={[st.crewDot, { backgroundColor: member.color }]} />
-                                    <Text style={st.crewTeaseName} numberOfLines={1}>
-                                      {member.playerName}
-                                    </Text>
-                                  </View>
+                            <View style={isLargeCrew ? st.coldCrewGrid : st.coldCrewRowWrap}>
+                              {crewRows.map((row, rowIdx) => (
+                                <View
+                                  key={`cold-row-${rowIdx}`}
+                                  style={[st.coldCrewRow, isLargeCrew && st.coldCrewRowCompact]}
+                                >
+                                  {row.map(member => (
+                                    <View
+                                      key={member.id}
+                                      style={[st.coldCrewMember, isLargeCrew && st.coldCrewMemberCompact]}
+                                    >
+                                      <View
+                                        style={[
+                                          st.coldCrewHalo,
+                                          isLargeCrew && st.coldCrewHaloCompact,
+                                          { borderColor: member.color },
+                                        ]}
+                                      >
+                                        <AnticipationRigBounce beatKey={activeBeatKey} reduced={reduced}>
+                                          <FighterAvatar
+                                            character={member.fighter}
+                                            size={coldRigSize}
+                                            closeup="full"
+                                            loadoutOverride={member.wardrobe}
+                                            emote={getEmoteById(member.suggestedEmoteId)}
+                                            emotePlayId={emoteNonce}
+                                            emotion={member.suggestedEmotion}
+                                            animate={!reduced}
+                                          />
+                                        </AnticipationRigBounce>
+                                      </View>
+                                      <View
+                                        style={[
+                                          st.crewTeasePill,
+                                          isLargeCrew && st.crewTeasePillCompact,
+                                        ]}
+                                      >
+                                        <View style={[st.crewDot, { backgroundColor: member.color }]} />
+                                        <Text
+                                          style={[
+                                            st.crewTeaseName,
+                                            isLargeCrew && st.crewTeaseNameCompact,
+                                          ]}
+                                          numberOfLines={1}
+                                        >
+                                          {member.playerName}
+                                        </Text>
+                                      </View>
+                                    </View>
+                                  ))}
                                 </View>
                               ))}
                             </View>
@@ -1993,55 +2044,90 @@ export function SummitHighlightReelModal({
                           </Text>
                         </View>
 
-                        {/* Equal-Badass Crew Lineup: 1–4 live animated Mashimaro rigs with title tags underneath */}
-                        <View style={st.finalePodium} testID="summit-reel-finale-lineup">
-                          {displayCrew.map(member => (
-                            <View key={member.id} style={st.finaleMemberSlot}>
-                              <View
-                                style={[
-                                  st.finaleAvatarHalo,
-                                  { borderColor: member.color },
-                                ]}
-                              >
-                                <FighterAvatar
-                                  character={member.fighter}
-                                  size={finaleRigSize}
-                                  closeup="full"
-                                  loadoutOverride={member.wardrobe}
-                                  emote={getEmoteById(member.suggestedEmoteId)}
-                                  emotePlayId={emoteNonce}
-                                  emotion={member.suggestedEmotion}
-                                  animate={!reduced}
-                                />
-                              </View>
-                              <View style={[st.finaleMemberPlate, { borderColor: member.color }]}>
-                                <View style={st.finalePlateNameRow}>
-                                  <View style={[st.crewDot, { backgroundColor: member.color }]} />
-                                  <Text style={st.finaleMemberName} numberOfLines={1}>
-                                    {member.playerName}
-                                  </Text>
-                                </View>
-                                <View style={st.finalePlateTitleRow}>
-                                  <Icon
-                                    name={member.titleBadgeIcon}
-                                    size={10}
-                                    color={member.color}
-                                    noShadow
-                                  />
-                                  <Text
-                                    style={st.finaleTitleTagText}
-                                    numberOfLines={1}
+                        {/* Equal-Badass Crew Lineup: 1–8 live animated Mashimaro rigs with title tags underneath */}
+                        <View
+                          style={isLargeCrew ? st.finalePodiumGrid : st.finalePodium}
+                          testID="summit-reel-finale-lineup"
+                        >
+                          {crewRows.map((row, rowIdx) => (
+                            <View
+                              key={`finale-row-${rowIdx}`}
+                              style={isLargeCrew ? st.finalePodiumRowCompact : st.finalePodiumSingleRow}
+                            >
+                              {row.map(member => (
+                                <View
+                                  key={member.id}
+                                  style={[
+                                    st.finaleMemberSlot,
+                                    isLargeCrew && st.finaleMemberSlotCompact,
+                                  ]}
+                                >
+                                  <View
+                                    style={[
+                                      st.finaleAvatarHalo,
+                                      isLargeCrew && st.finaleAvatarHaloCompact,
+                                      { borderColor: member.color },
+                                    ]}
                                   >
-                                    {member.title}
-                                  </Text>
+                                    <FighterAvatar
+                                      character={member.fighter}
+                                      size={finaleRigSize}
+                                      closeup="full"
+                                      loadoutOverride={member.wardrobe}
+                                      emote={getEmoteById(member.suggestedEmoteId)}
+                                      emotePlayId={emoteNonce}
+                                      emotion={member.suggestedEmotion}
+                                      animate={!reduced}
+                                    />
+                                  </View>
+                                  <View
+                                    style={[
+                                      st.finaleMemberPlate,
+                                      isLargeCrew && st.finaleMemberPlateCompact,
+                                      { borderColor: member.color },
+                                    ]}
+                                  >
+                                    <View style={st.finalePlateNameRow}>
+                                      <View style={[st.crewDot, { backgroundColor: member.color }]} />
+                                      <Text
+                                        style={[
+                                          st.finaleMemberName,
+                                          isLargeCrew && st.finaleMemberNameCompact,
+                                        ]}
+                                        numberOfLines={1}
+                                      >
+                                        {member.playerName}
+                                      </Text>
+                                    </View>
+                                    <View style={st.finalePlateTitleRow}>
+                                      <Icon
+                                        name={member.titleBadgeIcon}
+                                        size={isLargeCrew ? 8 : 10}
+                                        color={member.color}
+                                        noShadow
+                                      />
+                                      <Text
+                                        style={[
+                                          st.finaleTitleTagText,
+                                          isLargeCrew && st.finaleTitleTagTextCompact,
+                                        ]}
+                                        numberOfLines={1}
+                                      >
+                                        {member.title}
+                                      </Text>
+                                    </View>
+                                  </View>
                                 </View>
-                              </View>
+                              ))}
                             </View>
                           ))}
                         </View>
 
                         {/* Collective Crew Damage Share Bar (transparent stats, zero MVP labels) */}
-                        <View style={st.damageBarCard} testID="summit-reel-damage-share">
+                        <View
+                          style={[st.damageBarCard, isLargeCrew && st.damageBarCardCompact]}
+                          testID="summit-reel-damage-share"
+                        >
                           <View style={st.damageBarHeader}>
                             <Text style={st.damageBarLabel} numberOfLines={1}>
                               {recap.isCoop ? 'CREW DAMAGE SHARE' : 'TOTAL SUMMIT OUTPUT'}
@@ -2057,20 +2143,26 @@ export function SummitHighlightReelModal({
                                 style={[
                                   st.damageBarSeg,
                                   {
-                                    flex: Math.max(8, member.damageSharePct),
+                                    flex: Math.max(isLargeCrew ? 4 : 8, member.damageSharePct),
                                     backgroundColor: member.color,
                                   },
                                 ]}
                               />
                             ))}
                           </View>
-                          <View style={st.damageLegendRow}>
+                          <View style={[st.damageLegendRow, isLargeCrew && st.damageLegendRowCompact]}>
                             {recap.crew.map(member => (
                               <View key={member.id} style={st.damageLegendItem}>
                                 <View
                                   style={[st.legendDot, { backgroundColor: member.color }]}
                                 />
-                                <Text style={st.damageLegendText} numberOfLines={1}>
+                                <Text
+                                  style={[
+                                    st.damageLegendText,
+                                    isLargeCrew && st.damageLegendTextCompact,
+                                  ]}
+                                  numberOfLines={1}
+                                >
                                   {recap.isCoop
                                     ? `${member.playerName} ${member.damageSharePct}%`
                                     : `${member.playerName} · ${formatBigNumber(member.totalDamage)}`}
@@ -2631,6 +2723,13 @@ const st = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  coldCrewRowWrap: {
+    width: '100%',
+  },
+  coldCrewGrid: {
+    width: '100%',
+    gap: 8,
+  },
   coldCrewRow: {
     width: '100%',
     flexDirection: 'row',
@@ -2638,11 +2737,17 @@ const st = StyleSheet.create({
     justifyContent: 'center',
     gap: 6,
   },
+  coldCrewRowCompact: {
+    gap: 4,
+  },
   coldCrewMember: {
     flex: 1,
     minWidth: 0,
     alignItems: 'center',
     gap: 5,
+  },
+  coldCrewMemberCompact: {
+    gap: 3,
   },
   coldCrewHalo: {
     borderRadius: 999,
@@ -2651,6 +2756,9 @@ const st = StyleSheet.create({
     backgroundColor: 'rgba(21, 27, 46, 0.82)',
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  coldCrewHaloCompact: {
+    padding: 2.5,
   },
   metaBadgeRow: {
     flexDirection: 'row',
@@ -2691,6 +2799,11 @@ const st = StyleSheet.create({
     paddingVertical: 3,
     maxWidth: '100%',
   },
+  crewTeasePillCompact: {
+    gap: 3,
+    paddingHorizontal: 5,
+    paddingVertical: 2,
+  },
   crewDot: {
     width: 7,
     height: 7,
@@ -2703,6 +2816,9 @@ const st = StyleSheet.create({
     fontSize: 10.5,
     fontWeight: '800',
     color: COLORS.canvasWhite,
+  },
+  crewTeaseNameCompact: {
+    fontSize: 8.5,
   },
 
   // ── Act 2: Hero Spotlight ──
@@ -3122,12 +3238,34 @@ const st = StyleSheet.create({
     gap: 5,
     paddingTop: 4,
   },
+  finalePodiumGrid: {
+    width: '100%',
+    gap: 6,
+    paddingTop: 2,
+  },
+  finalePodiumSingleRow: {
+    width: '100%',
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    justifyContent: 'center',
+    gap: 5,
+  },
+  finalePodiumRowCompact: {
+    width: '100%',
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    justifyContent: 'center',
+    gap: 4,
+  },
   finaleMemberSlot: {
     flex: 1,
     minWidth: 0,
     alignItems: 'center',
     justifyContent: 'flex-end',
     gap: 5,
+  },
+  finaleMemberSlotCompact: {
+    gap: 3,
   },
   finaleAvatarHalo: {
     borderRadius: 999,
@@ -3136,6 +3274,9 @@ const st = StyleSheet.create({
     backgroundColor: 'rgba(15, 23, 42, 0.72)',
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  finaleAvatarHaloCompact: {
+    padding: 2,
   },
   finaleMemberPlate: {
     width: '100%',
@@ -3146,6 +3287,12 @@ const st = StyleSheet.create({
     paddingVertical: 4,
     alignItems: 'center',
     gap: 2,
+  },
+  finaleMemberPlateCompact: {
+    borderRadius: 7,
+    paddingHorizontal: 3,
+    paddingVertical: 2,
+    gap: 1,
   },
   finalePlateNameRow: {
     flexDirection: 'row',
@@ -3160,6 +3307,9 @@ const st = StyleSheet.create({
     fontSize: 10.5,
     fontWeight: '900',
     color: COLORS.canvasWhite,
+  },
+  finaleMemberNameCompact: {
+    fontSize: 8.5,
   },
   finalePlateTitleRow: {
     flexDirection: 'row',
@@ -3176,6 +3326,10 @@ const st = StyleSheet.create({
     color: '#FDE68A',
     letterSpacing: 0.2,
   },
+  finaleTitleTagTextCompact: {
+    fontSize: 6.5,
+    letterSpacing: 0.1,
+  },
   damageBarCard: {
     width: '100%',
     backgroundColor: 'rgba(21, 27, 46, 0.92)',
@@ -3184,6 +3338,10 @@ const st = StyleSheet.create({
     borderColor: 'rgba(255, 255, 255, 0.2)',
     padding: 10,
     gap: 6,
+  },
+  damageBarCardCompact: {
+    padding: 7,
+    gap: 4,
   },
   damageBarHeader: {
     flexDirection: 'row',
@@ -3224,6 +3382,9 @@ const st = StyleSheet.create({
     flexWrap: 'wrap',
     gap: 8,
   },
+  damageLegendRowCompact: {
+    gap: 5,
+  },
   damageLegendItem: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -3240,6 +3401,9 @@ const st = StyleSheet.create({
     fontSize: 9.5,
     fontWeight: '700',
     color: '#E2E8F0',
+  },
+  damageLegendTextCompact: {
+    fontSize: 8,
   },
   finaleStatsBar: {
     width: '100%',

@@ -229,7 +229,7 @@ describe('Cloudflare Worker HTTP routes & room creation', () => {
 });
 
 describe('CoopRoom lobby, join limits, map voting, and phase barriers', () => {
-  it('joins up to 4 climbers (Host + 3 Guests), rejects 5th climber, enforces ready checks, and syncs map voting', async () => {
+  it('joins up to 8 climbers (Host + 7 Guests), rejects 9th climber, enforces ready checks, and syncs map voting', async () => {
     const { code } = await createRoomViaHttp();
     const host = await connectClient(code, 'p_host', 'Tabby', { fighter: 'Orange Tabby' });
     const hostSnap = await host.nextMessage('SNAPSHOT');
@@ -251,28 +251,30 @@ describe('CoopRoom lobby, join limits, map voting, and phase barriers', () => {
     const notReady = await host.nextMessage('ERROR');
     expect(notReady.code).toBe('NOT_READY');
 
-    // 3rd and 4th players join into separate room to test 4-player max + 5th rejection
-    const { code: code4p } = await createRoomViaHttp();
-    const p1 = await connectClient(code4p, 'p1', 'P1', { fighter: 'Orange Tabby' });
-    await p1.nextMessage('SNAPSHOT');
-    const p2 = await connectClient(code4p, 'p2', 'P2');
-    const s2 = await p2.nextMessage('SNAPSHOT');
-    const p3 = await connectClient(code4p, 'p3', 'P3');
-    const s3 = await p3.nextMessage('SNAPSHOT');
-    const p4 = await connectClient(code4p, 'p4', 'P4');
-    const s4 = await p4.nextMessage('SNAPSHOT');
-    expect(s4.snapshot.players).toHaveLength(4);
-    expect(new Set([s2.snapshot.players[1].fighter, s3.snapshot.players[2].fighter, s4.snapshot.players[3].fighter]).size).toBe(3);
+    // 8 players join into separate room to test 8-player max + distinct default fighters + 9th rejection
+    const { code: code8p } = await createRoomViaHttp();
+    const clients8p: TestClient[] = [];
+    let lastSnap8p: Extract<CoopServerMessage, { type: 'SNAPSHOT' }> | null = null;
+    for (let i = 1; i <= 8; i++) {
+      const c = await connectClient(
+        code8p,
+        `p${i}`,
+        `P${i}`,
+        i === 1 ? { fighter: 'Orange Tabby' } : undefined,
+      );
+      lastSnap8p = await c.nextMessage('SNAPSHOT');
+      clients8p.push(c);
+    }
+    expect(lastSnap8p?.snapshot.players).toHaveLength(8);
+    expect(new Set(lastSnap8p?.snapshot.players.map(p => p.fighter)).size).toBe(8);
 
-    // 5th climber is rejected with ROOM_FULL
-    const fifth = await connectClient(code4p, 'p5', 'P5');
-    const errMsg = await fifth.nextMessage('ERROR');
+    // 9th climber is rejected with ROOM_FULL
+    const ninth = await connectClient(code8p, 'p9', 'P9');
+    const errMsg = await ninth.nextMessage('ERROR');
     expect(errMsg.code).toBe('ROOM_FULL');
-    fifth.close();
-    p1.close();
-    p2.close();
-    p3.close();
-    p4.close();
+    expect(errMsg.message).toContain('max 8 players');
+    ninth.close();
+    for (const c of clients8p) c.close();
 
     // Ready up and launch
     host.send({ type: 'UPDATE_LOBBY', ready: true, seed: 9001, ascension: 3 });
@@ -1408,5 +1410,98 @@ describe('CoopRoom reconnect SNAPSHOT resilience & SQLite alarm cleanup', () => 
     p1.close();
     p2.close();
     p3.close();
+  });
+
+  it('orchestrates full 8-player Co-Op raids: unanimous 8P vote, 8× Boss HP combat, targeted & lowest-HP gifts, and 8P cage wipe', async () => {
+    const { code } = await createRoomViaHttp();
+    const party: TestClient[] = [];
+    for (let i = 1; i <= 8; i++) {
+      const c = await connectClient(code, `r${i}`, `Raider${i}`);
+      await c.nextMessage('SNAPSHOT');
+      party.push(c);
+    }
+
+    // All 8 ready up and Host launches
+    for (let i = 0; i < 8; i++) {
+      party[i].send({ type: 'UPDATE_LOBBY', ready: true, ...(i === 0 ? { seed: 8888, ascension: 1 } : {}) });
+    }
+    await party[0].waitFor(
+      m => m.type === 'SNAPSHOT' && m.snapshot.players.length === 8 && m.snapshot.players.every(p => p.ready),
+    );
+
+    party[0].send({ type: 'START_CLIMB' });
+    await party[7].waitFor(m => m.type === 'PHASE_ADVANCED' && m.toPhase === 'map');
+
+    // 7 of 8 players vote -> still waiting on map; 8th player advances to preview
+    for (let i = 0; i < 7; i++) {
+      party[i].send({ type: 'VOTE_NODE', nodeId: 'a1-r0-c0', nodeKind: 'skirmish' });
+    }
+    await party[7].waitFor(
+      m => m.type === 'VOTE_UPDATED' && Object.values(m.mapVotes).filter(Boolean).length === 7,
+    );
+    expect((await getSnap(env.COOP_ROOM.getByName(code)))?.phase).toBe('map');
+
+    party[7].send({ type: 'VOTE_NODE', nodeId: 'a1-r0-c0', nodeKind: 'skirmish' });
+    await party[0].waitFor(
+      m => m.type === 'NODE_SELECTED' && m.nodeId === 'a1-r0-c0' && m.nextPhase === 'preview',
+    );
+
+    // All 8 ready up in preview -> fight starts with 8× Boss HP (752 HP)
+    for (const c of party) {
+      c.send({ type: 'PHASE_READY', ready: true });
+    }
+    await party[0].waitFor(m => m.type === 'PHASE_ADVANCED' && m.fromPhase === 'preview' && m.toPhase === 'fight');
+
+    party[0].send({
+      type: 'START_FIGHT',
+      fightId: 'raid-8p-f1',
+      nodeId: 'a1-r0-c0',
+      foeName: 'Meadow Slime',
+      bossMaxHp: 752,
+      timerSec: 120,
+    });
+    await party[7].waitFor(m => m.type === 'FIGHT_STARTED' && m.fight.bossMaxHp === 752);
+
+    // Targeted gift from Raider1 -> Raider8
+    party[0].send({ type: 'SEND_GIFT', kind: 'wild_card', targetPlayerId: 'r8' });
+    const targetedGift = await party[7].waitFor(
+      m => m.type === 'GIFT_RECEIVED' && m.fromPlayerId === 'r1' && m.toPlayerId === 'r8' && m.kind === 'wild_card',
+    );
+    expect(targetedGift.type).toBe('GIFT_RECEIVED');
+
+    // Untargeted heal gift routes to Raider6 (lowest hearts among 7 allies)
+    party[5].send({ type: 'PLAYER_HEART_UPDATE', hearts: 1, maxHearts: 6 });
+    await party[0].waitFor(
+      m => m.type === 'PLAYER_PRESENCE' && m.players.some(p => p.playerId === 'r6' && p.hearts === 1),
+    );
+    party[0].send({ type: 'SEND_GIFT', kind: 'heal' });
+    const lowestHeal = await party[5].waitFor(
+      m => m.type === 'GIFT_RECEIVED' && m.toPlayerId === 'r6' && m.kind === 'heal',
+    );
+    expect(lowestHeal.type).toBe('GIFT_RECEIVED');
+
+    // Every player deals damage -> boss HP reflects all 8 contributions
+    for (let i = 0; i < 8; i++) {
+      party[i].send({ type: 'DEAL_DAMAGE', amount: 50, combo: i + 1 });
+    }
+    await party[0].waitFor(m => m.type === 'BOSS_DAMAGED' && m.bossHp === 752 - 400);
+
+    // 7 of 8 players get KO'd -> fight continues as long as Raider8 stands!
+    for (let i = 0; i < 7; i++) {
+      party[i].send({ type: 'PLAYER_HEART_UPDATE', hearts: 0, maxHearts: 6 });
+    }
+    await party[7].waitFor(
+      m => m.type === 'PLAYER_CAGED' && m.playerId === 'r7',
+    );
+    expect((await getSnap(env.COOP_ROOM.getByName(code)))?.phase).toBe('fight');
+
+    // 8th player drops to 0 hearts -> full 8P party wipe ends fight in defeat
+    party[7].send({ type: 'PLAYER_HEART_UPDATE', hearts: 0, maxHearts: 6 });
+    const wipe = await party[0].waitFor(
+      m => m.type === 'FIGHT_ENDED' && m.outcome === 'defeat' && m.reason === 'both_caged',
+    );
+    expect(wipe.type).toBe('FIGHT_ENDED');
+
+    for (const c of party) c.close();
   });
 });

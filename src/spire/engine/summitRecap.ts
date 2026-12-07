@@ -12,10 +12,12 @@ import type { RunState } from '@/adventure/types';
 import { armoryBaseWeapon, getArmoryWeapon } from '@/adventure/data/armory';
 import { getWeaponEvolution, normalizeLegacyEvolutionId } from '@/adventure/data/evolutions';
 import { buildDamageStory } from '@/adventure/engine/damageStory';
-import type {
-  CoopPlayerDamageBreakdown,
-  CoopPlayerHighlightStats,
-  CoopPlayerInfo,
+import {
+  COOP_MAX_PLAYERS,
+  COOP_PLAYER_PALETTE,
+  type CoopPlayerDamageBreakdown,
+  type CoopPlayerHighlightStats,
+  type CoopPlayerInfo,
 } from '@/coop/protocol';
 import type { RigEmotionId, WardrobeLoadout } from '@/rig/types';
 import { formatBigNumber } from '@/utils/bigNumber';
@@ -330,7 +332,7 @@ export const GROUP_PHOTO_BACKDROPS: readonly GroupPhotoBackdropDef[] = [
 // Per-Floor & Cross-Floor Climb Highlights Extraction
 // ---------------------------------------------------------------------------
 
-const CREW_PALETTE = ['#F5B800', '#16AA98', '#EC4899', '#8B5CF6'] as const;
+const CREW_PALETTE = COOP_PLAYER_PALETTE;
 
 export function createEmptyClimbHighlights(): SpireClimbHighlights {
   return {
@@ -579,7 +581,7 @@ export function toCoopHighlightStats(
 }
 
 // ---------------------------------------------------------------------------
-// Badass Sandbox-VR Title System (Guaranteed Unique Across 2–4P Crew)
+// Badass Sandbox-VR Title System (Guaranteed Unique Across 2–8P Crew)
 // ---------------------------------------------------------------------------
 
 interface MemberSignals {
@@ -956,63 +958,94 @@ const TITLE_ARCHETYPES: readonly TitleArchetype[] = [
 ];
 
 /**
- * Exact maximum-weight unique assignment of distinct `TitleArchetype`s to a 1–4P crew.
+ * Exact maximum-weight unique assignment of distinct `TitleArchetype`s to a 1–8P crew
+ * via Kuhn–Munkres (Hungarian algorithm, O(n² · M) with integer costs).
  * Guarantees ZERO duplicate titles across any crew size up to `TITLE_ARCHETYPES.length`.
  */
 function assignUniqueTitles(crew: readonly MemberSignals[]): TitleArchetype[] {
   const n = crew.length;
+  const m = TITLE_ARCHETYPES.length;
   if (n === 0) return [];
   const scoreMatrix: number[][] = crew.map(member =>
     TITLE_ARCHETYPES.map(arch => arch.score(member, crew)),
   );
 
-  // For each member, keep top candidate indices sorted by score descending (enough to guarantee disjoint picks)
-  const topK = Math.min(TITLE_ARCHETYPES.length, Math.max(n + 2, 6));
-  const candidatesPerMember = scoreMatrix.map(row =>
-    row
-      .map((val, idx) => ({ idx, val }))
-      .sort((a, b) => b.val - a.val || a.idx - b.idx)
-      .slice(0, topK),
-  );
-
-  let bestSum = -Infinity;
-  let bestAssignment: number[] = [];
-  const used = new Set<number>();
-  const current: number[] = new Array(n).fill(0);
-
-  const dfs = (memberIdx: number, acc: number) => {
-    if (memberIdx === n) {
-      if (acc > bestSum) {
-        bestSum = acc;
-        bestAssignment = [...current];
+  if (n <= m) {
+    let maxScore = 0;
+    for (let i = 0; i < n; i++) {
+      for (let j = 0; j < m; j++) {
+        if (scoreMatrix[i][j] > maxScore) maxScore = scoreMatrix[i][j];
       }
-      return;
     }
-    for (const cand of candidatesPerMember[memberIdx]) {
-      if (used.has(cand.idx)) continue;
-      used.add(cand.idx);
-      current[memberIdx] = cand.idx;
-      dfs(memberIdx + 1, acc + cand.val);
-      used.delete(cand.idx);
+    // Exact integer minimization cost matrix; small +j bias deterministically breaks ties toward earlier archetypes
+    const cost: number[][] = scoreMatrix.map(row =>
+      row.map((val, j) => Math.round((maxScore - val) * 10_000) + j),
+    );
+
+    const u = new Array<number>(n + 1).fill(0);
+    const v = new Array<number>(m + 1).fill(0);
+    const p = new Array<number>(m + 1).fill(0);
+    const way = new Array<number>(m + 1).fill(0);
+
+    for (let i = 1; i <= n; i++) {
+      p[0] = i;
+      let j0 = 0;
+      const minv = new Array<number>(m + 1).fill(Infinity);
+      const used = new Array<boolean>(m + 1).fill(false);
+      do {
+        used[j0] = true;
+        const i0 = p[j0];
+        let delta = Infinity;
+        let j1 = 0;
+        for (let j = 1; j <= m; j++) {
+          if (!used[j]) {
+            const cur = cost[i0 - 1][j - 1] - u[i0] - v[j];
+            if (cur < minv[j]) {
+              minv[j] = cur;
+              way[j] = j0;
+            }
+            if (minv[j] < delta) {
+              delta = minv[j];
+              j1 = j;
+            }
+          }
+        }
+        for (let j = 0; j <= m; j++) {
+          if (used[j]) {
+            u[p[j]] += delta;
+            v[j] -= delta;
+          } else {
+            minv[j] -= delta;
+          }
+        }
+        j0 = j1;
+      } while (p[j0] !== 0);
+      do {
+        const j1 = way[j0];
+        p[j0] = p[j1];
+        j0 = j1;
+      } while (j0 !== 0);
     }
-  };
 
-  dfs(0, 0);
-
-  // Guaranteed defensive fallback if crew > topK (impossible for 1-4P, safe for any size)
-  if (bestAssignment.length !== n) {
-    const taken = new Set<number>();
-    return crew.map((_, idx) => {
-      const ranked = scoreMatrix[idx]
-        .map((val, ti) => ({ ti, val }))
-        .sort((a, b) => b.val - a.val || a.ti - b.ti);
-      const chosen = ranked.find(r => !taken.has(r.ti)) ?? ranked[0];
-      taken.add(chosen.ti);
-      return TITLE_ARCHETYPES[chosen.ti];
-    });
+    const assigned = new Array<number>(n).fill(0);
+    for (let j = 1; j <= m; j++) {
+      if (p[j] > 0) {
+        assigned[p[j] - 1] = j - 1;
+      }
+    }
+    return assigned.map(idx => TITLE_ARCHETYPES[idx]);
   }
 
-  return bestAssignment.map(idx => TITLE_ARCHETYPES[idx]);
+  // Guaranteed defensive fallback if crew > TITLE_ARCHETYPES.length
+  const taken = new Set<number>();
+  return crew.map((_, idx) => {
+    const ranked = scoreMatrix[idx]
+      .map((val, ti) => ({ ti, val }))
+      .sort((a, b) => b.val - a.val || a.ti - b.ti);
+    const chosen = ranked.find(r => !taken.has(r.ti)) ?? ranked[0];
+    taken.add(chosen.ti);
+    return TITLE_ARCHETYPES[chosen.ti];
+  });
 }
 
 const FALLBACK_WEAPON_ICON: IconName = 'lorc/crossed-swords';
@@ -1360,7 +1393,7 @@ function buildGreatestHitsTimeline(
     });
   }
 
-  return moments.slice(0, 4);
+  return moments.slice(0, COOP_MAX_PLAYERS);
 }
 
 // ---------------------------------------------------------------------------
@@ -1395,7 +1428,7 @@ export function buildSummitRecap(input: BuildSummitRecapInput): SummitRecapBundl
       (run.coopPartySize && run.coopPartySize >= 2),
   );
 
-  // Build normalized MemberSignals for Solo or 2–4P Co-Op
+  // Build normalized MemberSignals for Solo or 2–8P Co-Op
   const rawMembers: MemberSignals[] = [];
 
   if (isCoop) {
@@ -1615,7 +1648,7 @@ export function buildSummitRecap(input: BuildSummitRecapInput): SummitRecapBundl
       totalCrewDamage > 0 ? Math.round((m.totalDamage / totalCrewDamage) * 100) : equalShare;
   }
 
-  // Assign unique badass Sandbox-VR titles & personalized compliments (ZERO duplicates across 2-4P!)
+  // Assign unique badass Sandbox-VR titles & personalized compliments (ZERO duplicates across 2-8P!)
   const assignedTitles = assignUniqueTitles(rawMembers);
 
   const crewRecaps: SummitCrewMemberRecap[] = rawMembers.map((m, idx) => {

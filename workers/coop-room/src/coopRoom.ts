@@ -375,7 +375,7 @@ export class CoopRoom extends DurableObject<Env> {
       this.sendToSocket(server, {
         type: 'ERROR',
         code: 'ROOM_FULL',
-        message: 'This Starfall Summit Co-Op room is already full (max 4 players).',
+        message: `This Starfall Summit Co-Op room is already full (max ${COOP_MAX_PLAYERS} players).`,
       });
       try {
         server.close(4001, 'ROOM_FULL');
@@ -435,6 +435,10 @@ export class CoopRoom extends DurableObject<Env> {
           'Sly Fox',
           'Emperor Penguin',
           'Panda',
+          'Corgi',
+          'Axolotl',
+          'Cairn Turtle',
+          'Ember Tiger',
         ];
         initialFighter = defaultRotation.find(f => !taken.has(f)) ?? 'Sly Fox';
       }

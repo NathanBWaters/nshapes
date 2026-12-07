@@ -992,4 +992,41 @@ describe('SummitHighlightReelModal', () => {
     screen3.unmount();
     expect(mockSessionDispose).toHaveBeenCalledTimes(1);
   });
+
+  it('builds 10 beats (cold_open + 8 spotlights + finale) and renders all 8 heroes in Act 1 and Act 3 for 8P Co-Op', () => {
+    const base = makeCoopRecap();
+    const extraFighters = ['Emperor Penguin', 'Corgi', 'Axolotl', 'Cairn Turtle', 'Ember Tiger'] as const;
+    const extraColors = ['#8B5CF6', '#F97316', '#38BDF8', '#84CC16', '#EF4444'] as const;
+    const extraCrew = extraFighters.map((fighter, idx) => ({
+      ...base.crew[idx % base.crew.length],
+      id: `p${idx + 4}`,
+      playerName: `Raider${idx + 4}`,
+      fighter,
+      color: extraColors[idx],
+      isLocal: false,
+      title: `STAR HERO ${idx + 4}`,
+      damageSharePct: 10,
+    }));
+    const raidRecap: SummitRecapBundle = {
+      ...base,
+      crew: [...base.crew, ...extraCrew],
+    };
+
+    const beats = buildSummitReelBeats(raidRecap);
+    expect(beats).toHaveLength(10);
+    expect(beats[0].kind).toBe('cold_open');
+    expect(beats.slice(1, 9).every(b => b.kind === 'member_spotlight')).toBe(true);
+    expect(beats[9].kind).toBe('finale');
+
+    const { getByTestId, getByText } = render(
+      <SummitHighlightReelModal visible recap={raidRecap} onClose={jest.fn()} />,
+    );
+    expect(getByTestId('summit-reel-act-cold-open')).toBeTruthy();
+    expect(getByText('Raider8')).toBeTruthy();
+
+    fireEvent.press(getByTestId('summit-reel-jump-finale'));
+    expect(getByTestId('summit-reel-act-finale')).toBeTruthy();
+    expect(getByText('STAR HERO 5')).toBeTruthy();
+    expect(getByText('Raider8 10%')).toBeTruthy();
+  });
 });

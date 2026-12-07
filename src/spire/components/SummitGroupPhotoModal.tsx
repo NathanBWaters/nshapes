@@ -2,7 +2,7 @@
  * Starfall Summit — Commemorative Crew Group Photo Studio (`SummitGroupPhotoModal`).
  *
  * "Everyone Is Here" photobooth & 4:5 viral PNG studio card export:
- *  - Renders all 1–4 crew members (`recap.crew`) live using real Mashimaro 16-bone
+ *  - Renders all 1–8 crew members (`recap.crew`) live using real Mashimaro 16-bone
  *    `FighterAvatar` rigs with equipped outfits (`loadoutOverride={member.wardrobe}`),
  *    selectable poses (`GROUP_PHOTO_POSES`), mirror flip, squad presets
  *    (`GROUP_PHOTO_SQUAD_PRESETS`), and 4 SVG-crafted studio backdrops
@@ -57,6 +57,7 @@ import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { getEmoteById } from '@/rig/emotes';
 import { shareImageBlob } from '@/social/share';
 import { captureElementPngBlob } from '@/social/videoCapture';
+import { COOP_MAX_PLAYERS } from '@/coop/protocol';
 import { getIsAppActive } from '@/utils/appLifecycle';
 import { formatBigNumber } from '@/utils/bigNumber';
 import { COLORS, RADIUS } from '@/utils/colors';
@@ -108,14 +109,24 @@ function resolveInitialPoseId(member: SummitCrewMemberRecap, index: number): str
   return GROUP_PHOTO_POSES[index % GROUP_PHOTO_POSES.length].id;
 }
 
+function shouldFlipInitial(crewLen: number, idx: number): boolean {
+  if (crewLen <= 1) return false;
+  if (crewLen === 2) return idx === 1;
+  if (crewLen <= 4) return idx === 2;
+  const backCount = Math.ceil(crewLen / 2);
+  const rowIdx = idx < backCount ? idx : idx - backCount;
+  const rowLen = idx < backCount ? backCount : crewLen - backCount;
+  return rowIdx >= Math.ceil(rowLen / 2);
+}
+
 function buildInitialPoseMap(crew: readonly SummitCrewMemberRecap[]): Record<string, MemberPoseState> {
   const map: Record<string, MemberPoseState> = {};
   crew.forEach((member, idx) => {
     map[member.id] = {
       poseId: resolveInitialPoseId(member, idx),
       emotePlayId: 1,
-      // For 3P/4P formations, gently angle outer teammates inward toward center for balanced composition
-      flipped: crew.length === 2 ? idx === 1 : crew.length >= 3 && idx === 2,
+      // Gently angle outer teammates inward toward center for balanced composition
+      flipped: shouldFlipInitial(crew.length, idx),
     };
   });
   return map;
@@ -468,6 +479,7 @@ interface CrewStageSlotProps {
   flipped: boolean;
   avatarSize: number;
   compact: boolean;
+  ultraCompact?: boolean;
   isSelected: boolean;
   showSelectionRing: boolean;
   won: boolean;
@@ -483,6 +495,7 @@ const CrewStageSlot: React.FC<CrewStageSlotProps> = React.memo(function CrewStag
   flipped,
   avatarSize,
   compact,
+  ultraCompact = false,
   isSelected,
   showSelectionRing,
   won,
@@ -506,6 +519,7 @@ const CrewStageSlot: React.FC<CrewStageSlotProps> = React.memo(function CrewStag
       style={[
         st.stageSlot,
         compact ? st.stageSlotCompact : null,
+        ultraCompact ? st.stageSlotUltraCompact : null,
         showSelectionRing && st.stageSlotSelected,
         WEB_POINTER,
         WEB_TAP_CLEAN,
@@ -543,13 +557,18 @@ const CrewStageSlot: React.FC<CrewStageSlotProps> = React.memo(function CrewStag
         style={[
           st.memberPlate,
           compact && st.memberPlateCompact,
+          ultraCompact && st.memberPlateUltraCompact,
           { backgroundColor: plateBg, borderColor: plateBorder },
         ]}
       >
         <View style={st.memberNameRow}>
           <View style={[st.memberColorDot, { backgroundColor: member.color }]} />
           <Text
-            style={[st.memberNameText, compact && st.memberNameTextCompact]}
+            style={[
+              st.memberNameText,
+              compact && st.memberNameTextCompact,
+              ultraCompact && st.memberNameTextUltraCompact,
+            ]}
             numberOfLines={1}
           >
             {member.playerName}
@@ -558,7 +577,7 @@ const CrewStageSlot: React.FC<CrewStageSlotProps> = React.memo(function CrewStag
         <View style={st.memberTitleRow}>
           <Icon
             name={member.titleBadgeIcon}
-            size={compact ? 10 : 11}
+            size={ultraCompact ? 8 : compact ? 10 : 11}
             color={member.color || backdrop.accentColor}
             noShadow
           />
@@ -566,6 +585,7 @@ const CrewStageSlot: React.FC<CrewStageSlotProps> = React.memo(function CrewStag
             style={[
               st.memberTitleText,
               compact && st.memberTitleTextCompact,
+              ultraCompact && st.memberTitleTextUltraCompact,
               { color: '#FDE68A' },
             ]}
             numberOfLines={1}
@@ -573,11 +593,13 @@ const CrewStageSlot: React.FC<CrewStageSlotProps> = React.memo(function CrewStag
             {member.title}
           </Text>
         </View>
-        <View style={st.memberStatPill}>
-          <Text style={[st.memberStatText, compact && st.memberStatTextCompact]} numberOfLines={1}>
-            {member.greatestHitValue}
-          </Text>
-        </View>
+        {!ultraCompact && (
+          <View style={st.memberStatPill}>
+            <Text style={[st.memberStatText, compact && st.memberStatTextCompact]} numberOfLines={1}>
+              {member.greatestHitValue}
+            </Text>
+          </View>
+        )}
       </View>
     </TouchableOpacity>
   );
@@ -593,7 +615,7 @@ export function SummitGroupPhotoModal({
   const appActive = useAppActive();
   const reduced = useReducedMotion();
 
-  const crew = useMemo(() => recap.crew.slice(0, 4), [recap.crew]);
+  const crew = useMemo(() => recap.crew.slice(0, COOP_MAX_PLAYERS), [recap.crew]);
   const crewKey = useMemo(() => `${recap.seed}:${crew.map(m => m.id).join(',')}`, [recap.seed, crew]);
 
   const [selectedMemberId, setSelectedMemberId] = useState<string>(
@@ -802,7 +824,7 @@ export function SummitGroupPhotoModal({
           next[member.id] = {
             poseId: targetPoseId,
             emotePlayId: (cur?.emotePlayId ?? 1) + 1,
-            flipped: crew.length === 2 ? idx === 1 : crew.length >= 3 && idx === 2,
+            flipped: shouldFlipInitial(crew.length, idx),
           };
         });
         return next;
@@ -968,7 +990,7 @@ export function SummitGroupPhotoModal({
     };
   };
 
-  // Render balanced equal-stature 1P / 2P / 3P / 4P crew studio formations
+  // Render balanced equal-stature 1P–8P crew studio formations
   const renderCrewFormation = () => {
     if (crew.length === 0) return null;
 
@@ -1071,21 +1093,81 @@ export function SummitGroupPhotoModal({
       );
     }
 
-    // 4P Co-Op: balanced 2×2 equal-stature studio lineup
-    const topRow = [
-      { member: crew[0], origIdx: 0 },
-      { member: crew[1], origIdx: 1 },
-    ];
-    const bottomRow = [
-      { member: crew[2], origIdx: 2 },
-      { member: crew[3], origIdx: 3 },
-    ];
-    const quadSize = Math.round(Math.min(86, Math.max(64, stageWidth * 0.235)));
+    if (crew.length === 4) {
+      // 4P Co-Op: balanced 2×2 equal-stature studio lineup
+      const topRow = [
+        { member: crew[0], origIdx: 0 },
+        { member: crew[1], origIdx: 1 },
+      ];
+      const bottomRow = [
+        { member: crew[2], origIdx: 2 },
+        { member: crew[3], origIdx: 3 },
+      ];
+      const quadSize = Math.round(Math.min(86, Math.max(64, stageWidth * 0.235)));
+
+      return (
+        <View style={st.formationQuad}>
+          <View style={st.quadBackRow}>
+            {topRow.map(({ member, origIdx }) => {
+              const { pose, emotePlayId, flipped } = getMemberPose(member, origIdx);
+              return (
+                <CrewStageSlot
+                  key={member.id}
+                  member={member}
+                  pose={pose}
+                  emotePlayId={emotePlayId}
+                  flipped={flipped}
+                  avatarSize={quadSize}
+                  compact
+                  isSelected={effectiveSelectedId === member.id}
+                  showSelectionRing={showSelectionRing && effectiveSelectedId === member.id}
+                  won={recap.won}
+                  backdrop={activeBackdrop}
+                  animate={rigAnimate}
+                  onSelect={handleSelectMember}
+                />
+              );
+            })}
+          </View>
+          <View style={st.quadFrontRow}>
+            {bottomRow.map(({ member, origIdx }) => {
+              const { pose, emotePlayId, flipped } = getMemberPose(member, origIdx);
+              return (
+                <CrewStageSlot
+                  key={member.id}
+                  member={member}
+                  pose={pose}
+                  emotePlayId={emotePlayId}
+                  flipped={flipped}
+                  avatarSize={quadSize}
+                  compact
+                  isSelected={effectiveSelectedId === member.id}
+                  showSelectionRing={showSelectionRing && effectiveSelectedId === member.id}
+                  won={recap.won}
+                  backdrop={activeBackdrop}
+                  animate={rigAnimate}
+                  onSelect={handleSelectMember}
+                />
+              );
+            })}
+          </View>
+        </View>
+      );
+    }
+
+    // 5P–8P Co-Op: balanced 2-row equal-stature studio formation (3+2, 3+3, 4+3, 4+4)
+    const backCount = Math.ceil(crew.length / 2);
+    const backRow = crew.slice(0, backCount).map((member, i) => ({ member, origIdx: i }));
+    const frontRow = crew.slice(backCount).map((member, i) => ({ member, origIdx: backCount + i }));
+    const largeSize =
+      crew.length <= 6
+        ? Math.round(Math.min(68, Math.max(40, stageWidth * 0.2)))
+        : Math.round(Math.min(54, Math.max(34, stageWidth * 0.155)));
 
     return (
-      <View style={st.formationQuad}>
-        <View style={st.quadBackRow}>
-          {topRow.map(({ member, origIdx }) => {
+      <View style={st.formationLarge}>
+        <View style={st.largeBackRow}>
+          {backRow.map(({ member, origIdx }) => {
             const { pose, emotePlayId, flipped } = getMemberPose(member, origIdx);
             return (
               <CrewStageSlot
@@ -1094,8 +1176,9 @@ export function SummitGroupPhotoModal({
                 pose={pose}
                 emotePlayId={emotePlayId}
                 flipped={flipped}
-                avatarSize={quadSize}
+                avatarSize={largeSize}
                 compact
+                ultraCompact
                 isSelected={effectiveSelectedId === member.id}
                 showSelectionRing={showSelectionRing && effectiveSelectedId === member.id}
                 won={recap.won}
@@ -1106,8 +1189,8 @@ export function SummitGroupPhotoModal({
             );
           })}
         </View>
-        <View style={st.quadFrontRow}>
-          {bottomRow.map(({ member, origIdx }) => {
+        <View style={st.largeFrontRow}>
+          {frontRow.map(({ member, origIdx }) => {
             const { pose, emotePlayId, flipped } = getMemberPose(member, origIdx);
             return (
               <CrewStageSlot
@@ -1116,8 +1199,9 @@ export function SummitGroupPhotoModal({
                 pose={pose}
                 emotePlayId={emotePlayId}
                 flipped={flipped}
-                avatarSize={quadSize}
+                avatarSize={largeSize}
                 compact
+                ultraCompact
                 isSelected={effectiveSelectedId === member.id}
                 showSelectionRing={showSelectionRing && effectiveSelectedId === member.id}
                 won={recap.won}
@@ -2030,6 +2114,28 @@ const st = StyleSheet.create({
     width: '100%',
     zIndex: 5,
   },
+  formationLarge: {
+    width: '100%',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 3,
+  },
+  largeBackRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    justifyContent: 'center',
+    width: '100%',
+    gap: 2,
+    zIndex: 2,
+  },
+  largeFrontRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    justifyContent: 'center',
+    width: '100%',
+    gap: 2,
+    zIndex: 5,
+  },
 
   // Individual Fighter Slot on Stage
   stageSlot: {
@@ -2045,6 +2151,13 @@ const st = StyleSheet.create({
   stageSlotCompact: {
     paddingHorizontal: 2,
     paddingVertical: 2,
+  },
+  stageSlotUltraCompact: {
+    flex: 1,
+    minWidth: 0,
+    paddingHorizontal: 1,
+    paddingVertical: 1,
+    borderRadius: 8,
   },
   stageSlotSelected: {
     borderColor: '#FFE033',
@@ -2093,6 +2206,13 @@ const st = StyleSheet.create({
     maxWidth: 78,
     borderRadius: 7,
   },
+  memberPlateUltraCompact: {
+    width: '100%',
+    paddingHorizontal: 2,
+    paddingVertical: 1.5,
+    maxWidth: 72,
+    borderRadius: 6,
+  },
   memberNameRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -2115,6 +2235,9 @@ const st = StyleSheet.create({
   memberNameTextCompact: {
     fontSize: 8.5,
   },
+  memberNameTextUltraCompact: {
+    fontSize: 7.5,
+  },
   memberTitleRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -2131,6 +2254,10 @@ const st = StyleSheet.create({
   memberTitleTextCompact: {
     fontSize: 6.5,
     letterSpacing: 0.15,
+  },
+  memberTitleTextUltraCompact: {
+    fontSize: 6,
+    letterSpacing: 0.1,
   },
   memberStatPill: {
     backgroundColor: 'rgba(255, 255, 255, 0.12)',

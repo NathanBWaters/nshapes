@@ -29,6 +29,7 @@ import { migrateCharacterName } from '@/utils/fighterMigration';
 import { normalizeCoopRoomCode } from '@/adventure/dailySeed';
 import { storage } from '@/utils/storage';
 import { CoopClient } from '@/coop/client';
+import { COOP_PLAYER_PALETTE } from '@/coop/protocol';
 import { createRng, randomSeed } from '@/adventure/engine/rng';
 import type { WardrobeLoadout } from '@/rig/types';
 import {
@@ -115,7 +116,7 @@ import type {
   CoopServerMessage,
 } from './coopContracts';
 
-const MAX_INBOUND_EVENTS = 30;
+const MAX_INBOUND_EVENTS = 60;
 const GIFT_CHARGE_MAX = 3;
 const NOTICE_DURATION_MS = 4000;
 const SESSION_KEY_PREFIX = 'nshapes_spire_coop_v1_';
@@ -729,7 +730,7 @@ export const reconstructCoopRunFromSnapshot = (
   });
 };
 
-const COOP_PLAYER_COLORS = ['#F5B800', '#16AA98', '#EC4899', '#8B5CF6'] as const;
+const COOP_PLAYER_COLORS = COOP_PLAYER_PALETTE;
 
 const formatCoopTimeLabel = (ms: number): string => {
   const s = Math.max(0, Math.round(ms / 1000));
@@ -2238,7 +2239,7 @@ export const useCoopSummit = ({
   const partySize = useMemo(
     () =>
       snapshot
-        ? Math.max(2, snapshot.players.length)
+        ? clampCoopPartySize(Math.max(2, snapshot.players.length))
         : (run?.coopPartySize && run.coopPartySize >= 2 ? run.coopPartySize : 1),
     [snapshot, run?.coopPartySize]
   );

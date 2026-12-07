@@ -2,7 +2,7 @@
  * Side-by-side Co-Op Player Damage Output Over Time Card.
  *
  * Displayed on post-fight `SpireRewardScreen` and climb-end `SpireEndScreen`
- * when playing 2P Co-Op Starfall Summit so both climbers can compare impact,
+ * when playing 2P–8P Co-Op Starfall Summit so climbers can compare impact,
  * total damage, Set counts, and cumulative pacing curves head-to-head.
  */
 import React, { useMemo } from 'react';
@@ -11,7 +11,7 @@ import Svg, { Circle, Line, Path, Polyline, Text as SvgText } from 'react-native
 import Icon, { type IconName } from '@/components/Icon';
 import { FighterAvatar } from '@/components/fighters';
 import type { DamageStory } from '@/adventure/engine/damageStory';
-import type { CoopPlayerDamageBreakdown } from '@/coop/protocol';
+import { COOP_MAX_PLAYERS, type CoopPlayerDamageBreakdown } from '@/coop/protocol';
 import { INK, TONE } from '@/adventure/components/ui';
 import { COLORS } from '@/utils/colors';
 import { MONO_FONT } from '@/utils/fonts';
@@ -221,6 +221,9 @@ export const CoopDamageComparisonCard: React.FC<CoopDamageComparisonCardProps> =
 
   if (players.length === 0) return null;
 
+  const visiblePlayers = players.slice(0, COOP_MAX_PLAYERS);
+  const isLargeParty = visiblePlayers.length > 4;
+
   const heading =
     title ??
     (players.length > 2
@@ -244,12 +247,12 @@ export const CoopDamageComparisonCard: React.FC<CoopDamageComparisonCardProps> =
         </View>
       </View>
 
-      {/* Side-by-side player summary cards (2–4 players; tap any player to inspect their breakdown) */}
+      {/* Side-by-side player summary cards (2–8 players; tap any player to inspect their breakdown) */}
       {onSelectPlayer && (
         <Text style={st.inspectHint}>Tap any climber to view their Damage Breakdown</Text>
       )}
-      <View style={st.playersRow}>
-        {players.slice(0, 4).map((p, idx) => {
+      <View style={[st.playersRow, isLargeParty && st.playersRowCompact]}>
+        {visiblePlayers.map((p, idx) => {
           const share = shares[idx] ?? 0;
           const allySlot = allyIdxMap.get(p.playerId) ?? 0;
           const isSelected = Boolean(onSelectPlayer && selectedPlayerId === p.playerId);
@@ -265,31 +268,32 @@ export const CoopDamageComparisonCard: React.FC<CoopDamageComparisonCardProps> =
           const cardStyle = [
             st.playerBox,
             players.length > 2 && st.playerBoxGrid,
+            isLargeParty && st.playerBoxCompact,
             { borderColor: isSelected ? INK : p.color },
             isLeader && st.playerBoxLeader,
             isSelected && st.playerBoxSelected,
           ];
           const inner = (
             <>
-              <View style={st.playerTop}>
-                <FighterAvatar character={p.fighter} size={34} animate={false} />
+              <View style={[st.playerTop, isLargeParty && st.playerTopCompact]}>
+                <FighterAvatar character={p.fighter} size={isLargeParty ? 28 : 34} animate={false} />
                 <View style={{ flex: 1, minWidth: 0 }}>
                   <View style={st.nameRow}>
-                    <Text style={st.playerName} numberOfLines={1}>
+                    <Text style={[st.playerName, isLargeParty && st.playerNameCompact]} numberOfLines={1}>
                       {p.name}
                     </Text>
                     {p.isLocal && <Text style={st.youTag}>YOU</Text>}
                   </View>
-                  <Text style={st.fighterSub} numberOfLines={1}>
+                  <Text style={[st.fighterSub, isLargeParty && st.fighterSubCompact]} numberOfLines={1}>
                     {p.fighter}
                   </Text>
                 </View>
               </View>
               <View style={st.playerMetrics}>
-                <Text style={[st.dmgValue, { color: p.color }]}>
+                <Text style={[st.dmgValue, isLargeParty && st.dmgValueCompact, { color: p.color }]}>
                   {Math.round(p.totalDamage).toLocaleString()} DMG
                 </Text>
-                <Text style={st.metaLine}>
+                <Text style={[st.metaLine, isLargeParty && st.metaLineCompact]} numberOfLines={1}>
                   {share}% share · {p.sets} {p.sets === 1 ? 'match' : 'matches'}
                 </Text>
                 {onSelectPlayer && (
@@ -330,10 +334,10 @@ export const CoopDamageComparisonCard: React.FC<CoopDamageComparisonCardProps> =
       </View>
 
       {/* Share bar */}
-      {players.length >= 2 && (
+      {visiblePlayers.length >= 2 && (
         <View style={st.shareWrap}>
           <View style={st.shareTrack}>
-            {players.slice(0, 4).map((p, idx) => {
+            {visiblePlayers.map((p, idx) => {
               const pct = shares[idx] ?? 0;
               if (totalCombined > 0 && pct <= 0) return null;
               return (
@@ -341,7 +345,7 @@ export const CoopDamageComparisonCard: React.FC<CoopDamageComparisonCardProps> =
                   key={`share-${p.playerId}`}
                   style={[
                     st.shareSegment,
-                    { flex: Math.max(6, pct), backgroundColor: p.color },
+                    { flex: Math.max(isLargeParty ? 3 : 6, pct), backgroundColor: p.color },
                   ]}
                 />
               );
@@ -398,7 +402,7 @@ export const CoopDamageComparisonCard: React.FC<CoopDamageComparisonCardProps> =
                 key={`area-${track.playerId}`}
                 d={track.areaPath}
                 fill={track.color}
-                fillOpacity={0.14}
+                fillOpacity={isLargeParty ? 0.08 : 0.14}
               />
             ) : null
           )}
@@ -411,7 +415,7 @@ export const CoopDamageComparisonCard: React.FC<CoopDamageComparisonCardProps> =
                   points={track.polylinePoints}
                   fill="none"
                   stroke={track.color}
-                  strokeWidth={2.5}
+                  strokeWidth={isLargeParty ? 2 : 2.5}
                   strokeLinejoin="round"
                   strokeLinecap="round"
                 />
@@ -419,7 +423,7 @@ export const CoopDamageComparisonCard: React.FC<CoopDamageComparisonCardProps> =
               <Circle
                 cx={track.lastCoord.x}
                 cy={track.lastCoord.y}
-                r={3.5}
+                r={isLargeParty ? 2.8 : 3.5}
                 fill={track.color}
                 stroke="#18181B"
                 strokeWidth={1.2}
@@ -502,6 +506,9 @@ const st = StyleSheet.create({
     flexWrap: 'wrap',
     gap: 8,
   },
+  playersRowCompact: {
+    gap: 6,
+  },
   playerBox: {
     flex: 1,
     minWidth: 0,
@@ -514,6 +521,12 @@ const st = StyleSheet.create({
   playerBoxGrid: {
     flexBasis: '47%',
     minWidth: 132,
+  },
+  playerBoxCompact: {
+    flexBasis: '47%',
+    minWidth: 120,
+    padding: 6,
+    gap: 4,
   },
   playerBoxLeader: {
     backgroundColor: '#FFFBEB',
@@ -543,6 +556,9 @@ const st = StyleSheet.create({
     alignItems: 'center',
     gap: 7,
   },
+  playerTopCompact: {
+    gap: 5,
+  },
   nameRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -553,6 +569,9 @@ const st = StyleSheet.create({
     fontSize: 12.5,
     fontWeight: '900',
     color: INK,
+  },
+  playerNameCompact: {
+    fontSize: 11.5,
   },
   youTag: {
     fontSize: 8.5,
@@ -568,6 +587,9 @@ const st = StyleSheet.create({
     fontWeight: '700',
     color: TONE.spent,
   },
+  fighterSubCompact: {
+    fontSize: 9.5,
+  },
   playerMetrics: {
     gap: 1,
   },
@@ -577,12 +599,18 @@ const st = StyleSheet.create({
     fontWeight: '900',
     fontVariant: ['tabular-nums'],
   },
+  dmgValueCompact: {
+    fontSize: 13.5,
+  },
   metaLine: {
     fontSize: 10.5,
     fontWeight: '800',
     color: INK,
     opacity: 0.78,
     fontVariant: ['tabular-nums'],
+  },
+  metaLineCompact: {
+    fontSize: 9.5,
   },
   shareWrap: {
     gap: 4,

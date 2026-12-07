@@ -231,18 +231,6 @@ async function openCoopWs(
     resolve: (msg: Record<string, unknown>) => void;
   }[] = [];
 
-  await new Promise<void>((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error('WebSocket open timeout')), 10_000);
-    ws.addEventListener('open', () => {
-      clearTimeout(timer);
-      resolve();
-    });
-    ws.addEventListener('error', () => {
-      clearTimeout(timer);
-      reject(new Error('WebSocket connection error'));
-    });
-  });
-
   ws.addEventListener('message', ev => {
     const raw = typeof ev.data === 'string' ? ev.data : '';
     if (!raw || raw === 'pong') return;
@@ -258,6 +246,18 @@ async function openCoopWs(
     } catch {
       // ignore non-JSON frames
     }
+  });
+
+  await new Promise<void>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('WebSocket open timeout')), 10_000);
+    ws.addEventListener('open', () => {
+      clearTimeout(timer);
+      resolve();
+    });
+    ws.addEventListener('error', () => {
+      clearTimeout(timer);
+      reject(new Error('WebSocket connection error'));
+    });
   });
 
   return {
@@ -459,19 +459,19 @@ test.describe('Starfall Summit 2P Co-Op (Real Cloudflare DO + Two-Browser E2E)',
         timeout: 15_000,
       });
 
-      // Pick NON-OG fighters (Host: Axolotl, Guest: Cinder Drake) & verify live kit stats update!
+      // Pick NON-OG fighters (Host: Axolotl, Guest: Ember Tiger) & verify live kit stats update!
       await hostPage.getByTestId('coop-fighter-Axolotl').click();
       await expect(hostPage.getByTestId('coop-fighter-kit')).toContainText('Axolotl');
       await expect(hostPage.getByTestId('coop-fighter-kit')).toContainText('Echo Stone');
       await expect(hostPage.getByTestId('coop-fighter-kit')).toContainText('7 HP');
       await expect(hostPage.getByTestId('coop-fighter-kit')).toContainText('3 Hints');
 
-      await guestPage.getByTestId('coop-fighter-Cinder Drake').click();
-      await expect(guestPage.getByTestId('coop-fighter-kit')).toContainText('Cinder Drake');
+      await guestPage.getByTestId('coop-fighter-Ember Tiger').click();
+      await expect(guestPage.getByTestId('coop-fighter-kit')).toContainText('Ember Tiger');
       await expect(guestPage.getByTestId('coop-fighter-kit')).toContainText('Flint Spark');
       await expect(guestPage.getByTestId('coop-fighter-kit')).toContainText('9 HP');
 
-      await expect(hostPage.getByTestId('coop-ally-status')).toContainText('Cinder Drake', {
+      await expect(hostPage.getByTestId('coop-ally-status')).toContainText('Ember Tiger', {
         timeout: 10_000,
       });
       await expect(guestPage.getByTestId('coop-ally-status')).toContainText('Axolotl', {
@@ -599,7 +599,7 @@ test.describe('Starfall Summit 2P Co-Op (Real Cloudflare DO + Two-Browser E2E)',
       // (e) Ready Barrier on Rewards: Host drafts & readies up → waits until Guest readies up!
       await finishRewardDraft(hostPage);
       await expect(hostPage.getByTestId('spire-reward-coop-status')).toContainText(
-        'Waiting for Cinder Drake',
+        'Waiting for Ember Tiger',
         { timeout: 10_000 }
       );
       await expect(guestPage.getByTestId('spire-reward-coop-status')).toContainText(
@@ -664,7 +664,7 @@ test.describe('Starfall Summit 2P Co-Op (Real Cloudflare DO + Two-Browser E2E)',
       await expect(guestPage.getByTestId('spire-campfire-leave')).toBeVisible({ timeout: 10_000 });
       await hostPage.getByTestId('spire-campfire-leave').click();
       await expect(hostPage.getByTestId('spire-campfire-coop-status')).toContainText(
-        'Waiting for Cinder Drake',
+        'Waiting for Ember Tiger',
         { timeout: 10_000 }
       );
       await guestPage.getByTestId('spire-campfire-leave').click();
@@ -793,7 +793,7 @@ test.describe('Starfall Summit 2P Co-Op (Real Cloudflare DO + Two-Browser E2E)',
 
       await hostPage.getByTestId('spire-shop-leave').click();
       await expect(hostPage.getByTestId('spire-shop-coop-status')).toContainText(
-        'Waiting for Cinder Drake',
+        'Waiting for Ember Tiger',
         { timeout: 10_000 }
       );
       await guestPage.getByTestId('spire-shop-leave').click();
@@ -1184,7 +1184,9 @@ test.describe('Starfall Summit 2P Co-Op (Real Cloudflare DO + Two-Browser E2E)',
 
       for (const p of [hostPage, g1Page, g2Page, g3Page]) {
         await expect(p.getByTestId('spire-encounter-preview')).toBeVisible({ timeout: 15_000 });
-        await expect(p.getByTestId('spire-encounter-preview')).toContainText(`${ACT1_HP.r0 * 4} HP`);
+        await expect(p.getByTestId('spire-encounter-preview')).toContainText(
+          `${(ACT1_HP.r0 * 4).toLocaleString()} HP`
+        );
         await dismissSpotlight(p);
       }
       for (const p of [hostPage, g1Page, g2Page, g3Page]) {
@@ -1225,6 +1227,154 @@ test.describe('Starfall Summit 2P Co-Op (Real Cloudflare DO + Two-Browser E2E)',
       expect(errors).toEqual([]);
     } finally {
       await Promise.allSettled([hostCtx.close(), g1Ctx.close(), g2Ctx.close(), g3Ctx.close()]);
+    }
+  });
+
+  test('Eight-Player Party Climb (Real DO + 8P Lobby, 9th ROOM_FULL, +4 Map Vote Pin, 8× Boss HP, 7-Ally HUD & 8P Damage Chart)', async ({
+    browser,
+  }) => {
+    test.setTimeout(120_000);
+
+    const vp = { width: 390, height: 844 };
+    const hostCtx = await browser.newContext({ viewport: vp });
+    const hostPage = await hostCtx.newPage();
+    const errors: string[] = [];
+    hostPage.on('pageerror', err => errors.push(`host:${err.message}`));
+
+    const dismissSpotlight = async (page: Page) => {
+      const exitBtn = page.getByTestId('spotlight-exit-all');
+      if (await exitBtn.isVisible().catch(() => false)) {
+        await exitBtn.click();
+        await expect(page.getByTestId('spotlight-overlay')).toBeHidden({ timeout: 4000 }).catch(() => {});
+      }
+    };
+
+    const guestSockets: WsHarness[] = [];
+    let ninthSocket: WsHarness | null = null;
+
+    try {
+      // 1. Host creates a real room on the local Cloudflare Worker DO
+      await hostPage.goto(
+        `/?mode=summit&seed=4242&coopServer=${encodeURIComponent(COOP_SERVER_URL)}`
+      );
+      await expect(hostPage.getByTestId('spire-setup')).toBeVisible({ timeout: 25_000 });
+      await hostPage.waitForTimeout(500);
+      await dismissSpotlight(hostPage);
+      await hostPage.getByTestId('spire-mode-coop').click();
+      await expect(hostPage.getByTestId('coop-create-btn')).toBeVisible({ timeout: 10_000 });
+      await hostPage.getByTestId('coop-create-btn').click();
+      await expect(hostPage.getByTestId('coop-room-code')).toBeVisible({ timeout: 15_000 });
+      const roomCode = (await hostPage.getByTestId('coop-room-code').innerText()).trim();
+
+      // 2. Seven real WebSocket guests join the room -> 8P Party · 8× Foe HP
+      const guestDefs = [
+        { playerId: 'e2e_8p_g1', name: 'Fox', fighter: 'Sly Fox' },
+        { playerId: 'e2e_8p_g2', name: 'Penguin', fighter: 'Emperor Penguin' },
+        { playerId: 'e2e_8p_g3', name: 'Panda', fighter: 'Panda' },
+        { playerId: 'e2e_8p_g4', name: 'Corgi', fighter: 'Corgi' },
+        { playerId: 'e2e_8p_g5', name: 'Axolotl', fighter: 'Axolotl' },
+        { playerId: 'e2e_8p_g6', name: 'Turtle', fighter: 'Cairn Turtle' },
+        { playerId: 'e2e_8p_g7', name: 'Tiger', fighter: 'Ember Tiger' },
+      ];
+      for (const g of guestDefs) {
+        const ws = await openCoopWs(roomCode, g);
+        guestSockets.push(ws);
+        await ws.waitFor(m => m.type === 'SNAPSHOT');
+      }
+
+      await expect(hostPage.getByTestId('coop-scaling-pill')).toContainText('8P Party · 8× Foe HP', {
+        timeout: 15_000,
+      });
+      for (let slot = 2; slot <= 8; slot++) {
+        await expect(hostPage.getByTestId(`coop-party-slot-${slot}`)).toBeVisible();
+      }
+
+      // 3. 9th climber attempting to join is rejected with ROOM_FULL
+      ninthSocket = await openCoopWs(roomCode, {
+        playerId: 'e2e_8p_g8_overflow',
+        name: 'Overflow',
+        fighter: 'March Hare',
+      });
+      const fullErr = await ninthSocket.waitFor(m => m.type === 'ERROR');
+      expect(fullErr.code).toBe('ROOM_FULL');
+      ninthSocket.close();
+      ninthSocket = null;
+
+      // 4. All 8 climbers ready up -> Host starts 8P Climb
+      for (let i = 0; i < guestSockets.length; i++) {
+        guestSockets[i].send({
+          type: 'UPDATE_LOBBY',
+          fighter: guestDefs[i].fighter,
+          name: guestDefs[i].name,
+          ready: true,
+        });
+      }
+      await hostPage.getByTestId('coop-ready-btn').click();
+      await expect(hostPage.getByTestId('coop-start-btn')).toContainText('Start 8P Climb', {
+        timeout: 10_000,
+      });
+      await expect(hostPage.getByTestId('coop-start-btn')).toBeEnabled({ timeout: 10_000 });
+      await assertAllTextVisible(hostPage, '8P Co-Op Lobby Ready (390x844)');
+
+      await hostPage.getByTestId('coop-start-btn').click();
+      await expect(hostPage.getByTestId('spire-map')).toBeVisible({ timeout: 15_000 });
+      await expect(hostPage.getByTestId('coop-banner-room-code')).toContainText(`${roomCode} · 8P`);
+
+      // 5. All 7 allies vote a1-r0-c0 -> map stays on map with "+4" overflow vote badge until Host agrees
+      for (const ws of guestSockets) {
+        ws.send({ type: 'VOTE_NODE', nodeId: 'a1-r0-c0', nodeKind: 'skirmish' });
+      }
+      await expect(hostPage.getByTestId('spire-node-vote-ally-more-a1-r0-c0')).toContainText('+4', {
+        timeout: 10_000,
+      });
+      await assertAllTextVisible(hostPage, '8P Co-Op Map With 7 Ally Votes (390x844)');
+
+      // Host agrees -> Encounter Preview with 8× Foe HP
+      await hostPage.getByTestId('spire-node-a1-r0-c0').click({ force: true });
+      await expect(hostPage.getByTestId('spire-encounter-preview')).toBeVisible({ timeout: 15_000 });
+      await expect(hostPage.getByTestId('spire-encounter-preview')).toContainText(
+        `${(ACT1_HP.r0 * 8).toLocaleString()} HP`
+      );
+      await assertAllTextVisible(hostPage, '8P Co-Op Encounter Preview (390x844)');
+
+      await dismissSpotlight(hostPage);
+      for (const ws of guestSockets) {
+        ws.send({ type: 'PHASE_READY', ready: true, nextPhase: 'fight' });
+      }
+      await hostPage.getByTestId('spire-enter-fight').click();
+
+      // 6. Live 8P Combat Stage: 8× Foe HP + all 7 allies rendered cleanly in 2-row compact HUD
+      await expect(hostPage.getByTestId('run-stage')).toBeVisible({ timeout: 15_000 });
+      await expect(hostPage.getByTestId('coop-ally-hud')).toBeVisible({ timeout: 10_000 });
+      await guestSockets[0].waitFor(m => m.type === 'FIGHT_STARTED');
+
+      const hp8p = await readFoeHp(hostPage);
+      expect(hp8p.max).toBe(ACT1_HP.r0 * 8);
+      await expect(hostPage.getByTestId('coop-ally-avatar')).toBeVisible();
+      for (let idx = 1; idx <= 6; idx++) {
+        await expect(hostPage.getByTestId(`coop-ally-avatar-${idx}`)).toBeVisible();
+      }
+      await assertAllTextVisible(hostPage, '8P Co-Op Live Combat Stage (390x844)');
+
+      // 7. Guests deal damage & KO the 8× foe -> 8-player CoopDamageComparisonCard renders cleanly on Reward screen
+      const chunk = Math.ceil((ACT1_HP.r0 * 8) / 7) + 10;
+      for (let i = 0; i < guestSockets.length; i++) {
+        guestSockets[i].send({ type: 'DEAL_DAMAGE', amount: chunk, combo: i + 1 });
+      }
+      await expect(hostPage.getByTestId('spire-reward-screen')).toBeVisible({ timeout: 20_000 });
+      await expect(hostPage.getByTestId('coop-damage-comparison')).toBeVisible({ timeout: 10_000 });
+      await expect(hostPage.getByTestId('coop-damage-player-local')).toBeVisible();
+      await expect(hostPage.getByTestId('coop-damage-player-ally')).toBeVisible();
+      for (let idx = 1; idx <= 6; idx++) {
+        await expect(hostPage.getByTestId(`coop-damage-player-ally-${idx}`)).toBeVisible();
+      }
+      await assertAllTextVisible(hostPage, '8P Co-Op Reward Screen (390x844)');
+
+      expect(errors).toEqual([]);
+    } finally {
+      ninthSocket?.close();
+      for (const ws of guestSockets) ws.close();
+      await hostCtx.close();
     }
   });
 });

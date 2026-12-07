@@ -1463,7 +1463,7 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
                   <View style={styles.labelCol}>
                     <Text style={styles.settingText}>Victory &amp; Summit Studio</Text>
                     <Text style={styles.settingSubtext}>
-                      Preview Adventure wins, Summit awards (1–4P), Highlight Reel &amp; Crew Photo
+                      Preview Adventure wins, Summit awards (1–8P), Highlight Reel &amp; Crew Photo
                     </Text>
                   </View>
                 </View>

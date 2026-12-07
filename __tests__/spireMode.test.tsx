@@ -2530,7 +2530,7 @@ describe('Starfall Summit — Disney-12 Motion Primitives & Tactile Choreography
       />
     );
     const lobbyText = collectText(guestLobby.toJSON());
-    expect(lobbyText).toContain('Shared boss HP & battle timer, 2× / 3× / 4× scaling');
+    expect(lobbyText).toContain('Shared boss HP & battle timer, 2×–8× scaling');
     expect(lobbyText).toContain('2P Party · 2× Foe HP');
     expect(lobbyText).toContain('Every 3 matches charges a partner gift');
     expect(lobbyText).toContain('return at 1 ♥');

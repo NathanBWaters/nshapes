@@ -1936,7 +1936,7 @@ export interface CoopCombatState {
   allyCombo: number;
   /** Optional equipped cosmetic IDs synced for the remote co-op ally */
   allyWardrobe?: Partial<Record<'hat' | 'eyewear' | 'neck' | 'outfit' | 'cape' | 'prop', string>> | null;
-  /** Full list of 1–3 remote co-op allies when playing 2P–4P Co-Op */
+  /** Full list of 1–7 remote co-op allies when playing 2P–8P Co-Op */
   allies?: readonly CoopAllyStatus[];
   /** Optional quick-gift charge meter (if omitted, AdventureRun tracks local Sets toward gift charge) */
   giftCharge?: number;

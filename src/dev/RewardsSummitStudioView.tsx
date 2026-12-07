@@ -6,7 +6,7 @@
  * the `/dev/rewards` deep-link route:
  *  - Preview & replay every Adventure Mode Win/Reward screen (3★/2★/1★/Unlock/Defeat)
  *  - Interactive Starfall Summit Floor Reward draft (Skirmish / Elite / Act Boss)
- *  - Summit End Screen (Victory / Defeat across Solo 1P / Duo 2P / Trio 3P / Full Squad 4P)
+ *  - Summit End Screen (Victory / Defeat across Solo 1P through Full 8P Co-Op Raid)
  *  - Viral Highlight Reel modal & Commemorative Crew Group Photo Studio
  */
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
@@ -106,7 +106,7 @@ function parseOutfit(raw?: string): OutfitPresetId {
 
 function parseCrewSize(raw?: string): SummitCrewSize {
   const n = Number(raw);
-  if (n === 1 || n === 2 || n === 3 || n === 4) return n;
+  if (n >= 1 && n <= 8 && Number.isInteger(n)) return n as SummitCrewSize;
   return 3;
 }
 
@@ -537,7 +537,7 @@ export const RewardsSummitStudioView: React.FC<RewardsSummitStudioViewProps> = (
           />
         </View>
 
-        <Text style={st.subLabel}>CREW SIZE (1P – 4P)</Text>
+        <Text style={st.subLabel}>CREW SIZE (1P – 8P)</Text>
         <View style={st.chipRow} testID="rewards-crew-size-picker">
           {CREW_SIZE_META.map(c => (
             <StudioChip

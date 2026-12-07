@@ -22,7 +22,11 @@ import {
   type Unlock,
 } from '@/adventure/progress';
 import type { AdventureSave, LevelDef, RunState, ScalingPassiveId } from '@/adventure/types';
-import type { CoopPlayerDamageBreakdown, CoopPlayerInfo } from '@/coop/protocol';
+import {
+  COOP_PLAYER_PALETTE,
+  type CoopPlayerDamageBreakdown,
+  type CoopPlayerInfo,
+} from '@/coop/protocol';
 import type { WardrobeLoadout } from '@/rig/types';
 import { createEmptyLoadout } from '@/rig/wardrobeStore';
 import { createSpireRun } from '@/spire/engine/runState';
@@ -36,7 +40,7 @@ import type {
 export type AdventurePresetId = 'star3' | 'star2' | 'star1' | 'unlock' | 'defeat';
 export type OutfitPresetId = 'royal' | 'wizard' | 'cyber' | 'equipped' | 'bare';
 export type SummitFloorKind = 'skirmish' | 'elite' | 'boss';
-export type SummitCrewSize = 1 | 2 | 3 | 4;
+export type SummitCrewSize = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
 export type SummitWeaponCount = 1 | 2 | 3 | 4 | 5 | 6;
 
 export interface OutfitPresetDef {
@@ -165,7 +169,11 @@ export const CREW_SIZE_META: readonly { size: SummitCrewSize; label: string; sho
   { size: 1, label: 'Solo (1P)', shortLabel: '1P' },
   { size: 2, label: 'Duo (2P)', shortLabel: '2P' },
   { size: 3, label: 'Trio (3P)', shortLabel: '3P' },
-  { size: 4, label: 'Full Squad (4P)', shortLabel: '4P' },
+  { size: 4, label: 'Squad (4P)', shortLabel: '4P' },
+  { size: 5, label: '5P Party', shortLabel: '5P' },
+  { size: 6, label: '6P Party', shortLabel: '6P' },
+  { size: 7, label: '7P Party', shortLabel: '7P' },
+  { size: 8, label: 'Full Party (8P)', shortLabel: '8P' },
 ];
 
 export const WEAPON_COUNT_META: readonly { count: SummitWeaponCount; label: string }[] = [
@@ -518,7 +526,7 @@ interface CrewArchetypeSpec {
 }
 
 const CREW_NAMES = ['Maya', 'Leo', 'Koda', 'Nora', 'Toby', 'Zoe', 'Pip', 'Sora'] as const;
-const CREW_COLORS = ['#F5B800', '#16AA98', '#EC4899', '#8B5CF6'] as const;
+const CREW_COLORS = COOP_PLAYER_PALETTE;
 const CREW_OUTFIT_POOL: readonly WardrobeLoadout[] = [
   ROYAL_CROWN_LOADOUT,
   CYBER_FEDORA_LOADOUT,
@@ -624,6 +632,98 @@ const ARCHETYPE_TEMPLATES: readonly Omit<CrewArchetypeSpec, 'idSuffix' | 'name' 
     mistakes: 0,
     clutchWins: 1,
     evolutionsForged: 4,
+  },
+  {
+    weaponPool: ['fortunes-favor', 'glass-sword', 'amplifier-coil', 'blast-powder', 'snowball', 'wild-card'],
+    totalDamage: 14_900,
+    finalDamage: 6_140,
+    sets: 88,
+    biggestHit: 1_960,
+    biggestHitSource: 'Glass Breaker',
+    weaponId: 'glass-sword',
+    weaponIcon: 'skoll/bullseye',
+    headline: 'Glass Breaker detonated for a massive one-tap spike',
+    fastestSetMs: 1_510,
+    maxCombo: 11,
+    maxCleanStreak: 12,
+    parries: 5,
+    perfectParries: 2,
+    heals: 2,
+    shields: 4,
+    rainbows: 9,
+    overkillDamage: 2_650,
+    mistakes: 2,
+    clutchWins: 1,
+    evolutionsForged: 3,
+  },
+  {
+    weaponPool: ['chrono-shard', 'clarity-lens', 'echo-chamber', 'prismatic-ray', 'rally-horn', 'mirror-shard'],
+    totalDamage: 12_180,
+    finalDamage: 5_110,
+    sets: 118,
+    biggestHit: 790,
+    biggestHitSource: 'Chrono Surge',
+    weaponId: 'chrono-shard',
+    weaponIcon: 'delapouite/speedometer',
+    headline: 'Non-stop tempo engine hammered 118 Sets across the Summit',
+    fastestSetMs: 920,
+    maxCombo: 15,
+    maxCleanStreak: 19,
+    parries: 9,
+    perfectParries: 5,
+    heals: 3,
+    shields: 6,
+    rainbows: 14,
+    overkillDamage: 480,
+    mistakes: 0,
+    clutchWins: 0,
+    evolutionsForged: 6,
+  },
+  {
+    weaponPool: ['life-vessel', 'mending-charm', 'thorn-bush', 'cascade-core', 'war-drum', 'magnet'],
+    totalDamage: 10_520,
+    finalDamage: 4_390,
+    sets: 79,
+    biggestHit: 710,
+    biggestHitSource: 'Heartbloom',
+    weaponId: 'life-vessel',
+    weaponIcon: 'lorc/shining-heart',
+    headline: 'Clutch 1-Heart saves kept the entire crew rolling to the peak',
+    fastestSetMs: 1_740,
+    maxCombo: 10,
+    maxCleanStreak: 13,
+    parries: 14,
+    perfectParries: 7,
+    heals: 16,
+    shields: 12,
+    rainbows: 8,
+    overkillDamage: 350,
+    mistakes: 1,
+    clutchWins: 4,
+    evolutionsForged: 3,
+  },
+  {
+    weaponPool: ['chain-reaction', 'echo-stone', 'rainbow-charm', 'bounty-poster', 'chaos-shard', 'blast-powder'],
+    totalDamage: 13_890,
+    finalDamage: 5_820,
+    sets: 96,
+    biggestHit: 1_240,
+    biggestHitSource: 'Nova Cascade',
+    weaponId: 'chain-reaction',
+    weaponIcon: 'lorc/star-swirl',
+    headline: 'Evolved chain bursts lit up the board from Act 1 to Act 3',
+    fastestSetMs: 1_260,
+    maxCombo: 21,
+    maxCleanStreak: 14,
+    parries: 7,
+    perfectParries: 3,
+    heals: 4,
+    shields: 5,
+    rainbows: 17,
+    overkillDamage: 1_340,
+    mistakes: 1,
+    clutchWins: 1,
+    evolutionsForged: 8,
   },
 ];
 

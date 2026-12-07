@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "currentEraId": "E49",
-  "currentAppVersion": "0.1.313",
+  "currentEraId": "E50",
+  "currentAppVersion": "0.1.315",
   "eras": [
     {
       "id": "E0",
@@ -1005,6 +1005,19 @@
           "levels"
         ]
       }
+    },
+    {
+      "id": "E50",
+      "minVersion": "0.1.315",
+      "date": "2026-12-07",
+      "commit": "4baa6a44",
+      "summary": "Expand Co-Op Starfall Summit party cap and linear foe HP scaling up to 8 players",
+      "scope": "mode",
+      "invalidated": {
+        "modes": [
+          "spire"
+        ]
+      }
     }
   ],
   "fingerprints": {
@@ -1039,7 +1052,7 @@
       "src/spire/data/ascensions.ts": "e41dfa087ef66cf1",
       "src/spire/data/encounters.ts": "b43468b95872db29",
       "src/spire/data/events.ts": "217b18e688ac2313",
-      "src/spire/engine/bridge.ts": "08233002d99d4b6f",
+      "src/spire/engine/bridge.ts": "0536ee1d24d58d62",
       "src/spire/engine/runState.ts": "380da95d5683211f",
       "src/spire/engine/mapGen.ts": "217402b6d6a9cfdd"
     },

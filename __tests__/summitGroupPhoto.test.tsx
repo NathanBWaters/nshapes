@@ -312,6 +312,47 @@ describe('SummitGroupPhotoModal', () => {
     expect(new Set(quadSizes).size).toBe(1);
   });
 
+  it('renders 8P Co-Op raid in balanced 4+4 equal-stature formation with all 8 rigs, outfits, and selector pills', () => {
+    const base = makeCoop3Recap();
+    const extraFighters = ['Corgi', 'Axolotl', 'Cairn Turtle', 'Ember Tiger', 'Emperor Penguin'] as const;
+    const extraTitles = ['CLUTCH SAVIOR', 'RAINBOW ARCHITECT', 'STEEL BULWARK', 'SPEED DEMON', 'FLAWLESS ACE'] as const;
+    const extraColors = ['#8B5CF6', '#F97316', '#38BDF8', '#84CC16', '#EF4444'] as const;
+    const extras = extraFighters.map((fighter, i) =>
+      makeMember({
+        id: `p${i + 4}`,
+        playerName: `Ally${i + 4}`,
+        fighter,
+        color: extraColors[i],
+        isLocal: false,
+        wardrobe: { hat: `hat_${i + 4}` } as WardrobeLoadout,
+        title: extraTitles[i],
+        titleBadgeIcon: 'lorc/shining-heart',
+        greatestHitValue: `${i + 4}K`,
+        suggestedEmoteId: 'hero_bow',
+        suggestedEmotion: 'victory_proud',
+      }),
+    );
+    const recap: SummitRecapBundle = {
+      ...base,
+      crew: [...base.crew, ...extras],
+    };
+
+    const { getByText, getByTestId, queryByText } = render(
+      <SummitGroupPhotoModal visible recap={recap} onClose={jest.fn()} />,
+    );
+
+    expect(getByText('FLAWLESS ACE')).toBeTruthy();
+    expect(queryByText(/\bMVP\b/i)).toBeNull();
+    const ids = ['p1', 'p2', 'p3', 'p4', 'p5', 'p6', 'p7', 'p8'];
+    for (const id of ids) {
+      expect(getByTestId(`summit-photo-rig-${id}`)).toBeTruthy();
+      expect(getByTestId(`summit-photo-select-${id}`)).toBeTruthy();
+    }
+    expect(latestPropsFor('summit-photo-rig-p8')?.loadoutOverride).toEqual(extras[4].wardrobe);
+    const raidSizes = ids.map(id => latestPropsFor(`summit-photo-rig-${id}`)?.size);
+    expect(new Set(raidSizes).size).toBe(1);
+  });
+
   it('selects a fighter and updates only their pose, emotePlayId, and mirror flip', () => {
     const recap = makeCoop3Recap();
     const { getByTestId, getByText } = render(

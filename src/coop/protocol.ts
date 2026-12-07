@@ -1,5 +1,5 @@
 /**
- * Starfall Summit 2–4P Co-Op — Shared Wire Protocol & Runtime Validators.
+ * Starfall Summit 2–8P Co-Op — Shared Wire Protocol & Runtime Validators.
  *
  * Single source of truth imported by BOTH:
  *   - Expo / React Native / Web client (`src/coop/client.ts`, `src/spire/**`)
@@ -29,8 +29,20 @@ import {
 export const COOP_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 export const COOP_CODE_LENGTH = 4;
 
-/** Maximum players in a Starfall Summit Co-Op room (2–4P party). */
-export const COOP_MAX_PLAYERS = 4;
+/** Maximum players in a Starfall Summit Co-Op room (2–8P party). */
+export const COOP_MAX_PLAYERS = 8;
+
+/** Canonical 8-color high-contrast party palette shared across charts, recaps, and studios. */
+export const COOP_PLAYER_PALETTE = [
+  '#F5B800',
+  '#16AA98',
+  '#EC4899',
+  '#8B5CF6',
+  '#F97316',
+  '#38BDF8',
+  '#84CC16',
+  '#EF4444',
+] as const;
 
 /** Number of ally Sets required to break a caged partner out of the Golden Cage. */
 export const COOP_CAGE_RESCUE_SETS = 3;
@@ -41,7 +53,7 @@ export const COOP_REVIVE_HEARTS = 1;
 /** Sanity clamp for any single reported Set damage hit (supports exponential Act 3 & Endless scaling). */
 export const COOP_MAX_SINGLE_HIT_DAMAGE = 100_000_000;
 
-/** Sanity clamp for authoritative shared Co-Op Boss Max HP (supports 2P–4P Act 3 & Endless scaling). */
+/** Sanity clamp for authoritative shared Co-Op Boss Max HP (supports 2P–8P Act 3 & Endless scaling). */
 export const COOP_MAX_BOSS_HP = 10_000_000_000;
 
 /** Reconnect grace period (ms) before a disconnected slot can be reclaimed. */
