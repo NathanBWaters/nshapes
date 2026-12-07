@@ -39,7 +39,7 @@ import {
   useAnchors,
   useFightFx,
 } from '@/adventure/fx';
-import { combatShakeKindOf, hitKindOf } from '@/adventure/fx/catalog';
+import { combatShakeKindOf, EVENT_FX, hitKindOf } from '@/adventure/fx/catalog';
 import type { Beat } from '@/adventure/fx/types';
 import {
   describeWeaponForSong,
@@ -50,26 +50,38 @@ const INK = COLORS.slateCharcoal;
 const PREVIEW_MAX_HP = 180;
 export const FX_PREVIEW_SPEEDS = [0.1, 0.5, 1, 2, 4] as const;
 export type FxPreviewSpeed = (typeof FX_PREVIEW_SPEEDS)[number];
+export const FX_PREVIEW_DAMAGES = [30, 100, 1000, 10000] as const;
+export type FxPreviewDamage = (typeof FX_PREVIEW_DAMAGES)[number];
 
 export type SfxAuditionMode = 'full_proc' | 'sting' | 'riff' | 'evo_0' | 'evo_1' | 'evo_2';
 
 /**
- * Compute the auto-loop interval (ms) for a playback speed (`0.1×`..`4×`) so:
+ * Compute the auto-loop interval (ms) for a playback speed (`0.1×`..`4×`) and
+ * preview damage tier (`30`..`10K`) so:
  * - Slow-motion (`0.1×`, `0.5×`) lets the entire animation finish plus a clean calm breath
  * - Fast-forward (`2×`, `4×`) cycles noticeably brisker in lockstep with the sped-up FX & SFX
+ * - High damage (`1K`, `10K`) adds active tail room so 2×–3× particle ballistics finish cleanly
  */
 export function loopIntervalMsForSpeed(
   speed: FxPreviewSpeed,
-  opts: { sfxMode: SfxAuditionMode; hasCascade: boolean; chainWithSet: boolean },
+  opts: {
+    sfxMode: SfxAuditionMode;
+    hasCascade: boolean;
+    chainWithSet: boolean;
+    previewDamage?: FxPreviewDamage;
+  },
 ): number {
   const isLongAudio = opts.sfxMode === 'riff' || opts.sfxMode.startsWith('evo_');
-  const activeSpanMs = isLongAudio
+  const baseActiveSpanMs = isLongAudio
     ? 1650
     : opts.hasCascade
       ? 1350
       : opts.chainWithSet
         ? 1150
         : 880;
+  const dmg = opts.previewDamage ?? 30;
+  const damageTailMult = dmg >= 10000 ? 1.85 : dmg >= 1000 ? 1.4 : 1;
+  const activeSpanMs = Math.min(2800, Math.round(baseActiveSpanMs * damageTailMult));
   const restGapMs =
     speed <= 0.1
       ? 1150
@@ -87,6 +99,21 @@ export function loopIntervalMsForSpeed(
 
 export function formatPlaybackSpeedLabel(speed: FxPreviewSpeed): string {
   return `${speed}×`;
+}
+
+export function formatDamagePillLabel(dmg: FxPreviewDamage): string {
+  return dmg >= 1000 ? `${dmg / 1000}K` : String(dmg);
+}
+
+const EXTRA_DAMAGE_PREVIEW_EVENTS: ReadonlySet<RunEventType> = new Set([
+  'fire',
+  'link_burst',
+  'echo',
+  'cairn_shatter',
+]);
+
+function isDamageShowcaseEventType(type: RunEventType): boolean {
+  return Boolean(EVENT_FX[type]?.damage) || EXTRA_DAMAGE_PREVIEW_EVENTS.has(type);
 }
 
 const HYPER_CASCADE_WEAPON_IDS = [
@@ -135,38 +162,46 @@ function makePreviewEvent(
   };
 }
 
-function buildShowcaseEvents(
+export function buildShowcaseEvents(
   item: FxFeedbackCatalogItem,
   chainWithSet: boolean,
+  previewDamage: FxPreviewDamage = 30,
 ): RunEvent[] {
   const { fxSpec } = item;
 
   if (fxSpec.cascadeKey === 'hyper-cascade') {
+    const scaled = previewDamage !== 30;
     return [
-      makePreviewEvent('rainbow', { amount: 54, slots: [0, 4, 8], destroyCards: true }),
-      makePreviewEvent('blast', { amount: 24, text: '3', slots: [1, 3, 7], source: 'w0:blast-powder#0', destroyCards: true }),
-      makePreviewEvent('laser', { amount: 22, text: '3', slots: [3, 4, 5], source: 'w1:prismatic-ray#0', destroyCards: true }),
-      makePreviewEvent('ricochet', { amount: 18, text: '3', slots: [2, 6, 11], source: 'w2:chaos-shard#0', destroyCards: true }),
-      makePreviewEvent('fire', { amount: 2, slots: [5, 9], source: 'w3:flint-spark#0', destroyCards: true }),
-      makePreviewEvent('pinata_break', { amount: 34, slots: [10], source: 'weapon:pinata', destroyCards: true }),
+      makePreviewEvent('rainbow', { amount: scaled ? previewDamage : 54, slots: [0, 4, 8], destroyCards: true }),
+      makePreviewEvent('blast', { amount: scaled ? previewDamage : 24, text: '3', slots: [1, 3, 7], source: 'w0:blast-powder#0', destroyCards: true }),
+      makePreviewEvent('laser', { amount: scaled ? Math.round(previewDamage * 0.9) : 22, text: '3', slots: [3, 4, 5], source: 'w1:prismatic-ray#0', destroyCards: true }),
+      makePreviewEvent('ricochet', { amount: scaled ? Math.round(previewDamage * 0.8) : 18, text: '3', slots: [2, 6, 11], source: 'w2:chaos-shard#0', destroyCards: true }),
+      makePreviewEvent('fire', { amount: scaled ? Math.round(previewDamage * 0.5) : 2, slots: [5, 9], source: 'w3:flint-spark#0', destroyCards: true }),
+      makePreviewEvent('pinata_break', { amount: scaled ? previewDamage : 34, slots: [10], source: 'weapon:pinata', destroyCards: true }),
       makePreviewEvent('coins', { amount: 18, slots: [0, 4, 8], source: 'w5:fortunes-favor#0' }),
       makePreviewEvent('heal', { amount: 2, slots: [4], source: 'w4:mending-charm#0' }),
     ];
   }
 
   if (fxSpec.cascadeKey === 'fire-cascade') {
+    const scaled = previewDamage !== 30;
+    const leadDmg = scaled ? Math.round(previewDamage * 0.6) : 14;
+    const fireAmt = scaled ? Math.round(previewDamage * 0.5) : 2;
+    const burnDmg = scaled ? previewDamage : 10;
     return [
-      makePreviewEvent('hit', { amount: 14, slots: [0, 4, 8], destroyCards: true }),
-      makePreviewEvent('fire', { amount: 2, slots: [5, 9], source: 'weapon:flint-spark', destroyCards: true }),
-      makePreviewEvent('hit', { amount: 10, text: 'Burn', slots: [5, 9], source: 'weapon:flint-spark' }),
-      makePreviewEvent('fire', { amount: 2, slots: [6, 10], source: 'weapon:flint-spark', destroyCards: true }),
-      makePreviewEvent('hit', { amount: 10, text: 'Burn', slots: [6, 10], source: 'weapon:flint-spark' }),
+      makePreviewEvent('hit', { amount: leadDmg, slots: [0, 4, 8], destroyCards: true }),
+      makePreviewEvent('fire', { amount: fireAmt, slots: [5, 9], source: 'weapon:flint-spark', destroyCards: true }),
+      makePreviewEvent('hit', { amount: burnDmg, text: 'Burn', slots: [5, 9], source: 'weapon:flint-spark' }),
+      makePreviewEvent('fire', { amount: fireAmt, slots: [6, 10], source: 'weapon:flint-spark', destroyCards: true }),
+      makePreviewEvent('hit', { amount: burnDmg, text: 'Burn', slots: [6, 10], source: 'weapon:flint-spark' }),
     ];
   }
 
   if (fxSpec.kind === 'weapon' && fxSpec.weaponId) {
+    const isDmgWeapon = isDamageShowcaseEventType(fxSpec.eventType);
+    const weaponAmount = isDmgWeapon ? previewDamage : (fxSpec.amount ?? 24);
     const weaponBeat = makePreviewEvent(fxSpec.eventType, {
-      amount: fxSpec.amount ?? 24,
+      amount: weaponAmount,
       text: fxSpec.eventText ?? item.name,
       slots: fxSpec.slots,
       source: `weapon:${fxSpec.weaponId}`,
@@ -178,8 +213,9 @@ function buildShowcaseEvents(
       for (let i = 0; i < 12 && leadSlots.length < 3; i++) {
         if (!used.has(i)) leadSlots.push(i);
       }
+      const setAmount = previewDamage === 30 ? 14 : Math.max(14, Math.round(previewDamage * 0.25));
       const setBeat = makePreviewEvent('hit', {
-        amount: 14,
+        amount: setAmount,
         slots: leadSlots.length === 3 ? leadSlots : [0, 4, 8],
         destroyCards: true,
       });
@@ -194,9 +230,13 @@ function buildShowcaseEvents(
       ? `passive:${fxSpec.passiveId}`
       : undefined;
 
+  const eventAmount = isDamageShowcaseEventType(fxSpec.eventType)
+    ? (previewDamage === 30 ? (fxSpec.amount ?? 30) : previewDamage)
+    : fxSpec.amount;
+
   return [
     makePreviewEvent(fxSpec.eventType, {
-      amount: fxSpec.amount,
+      amount: eventAmount,
       text: fxSpec.eventText,
       slots: fxSpec.slots,
       source,
@@ -250,12 +290,15 @@ export const FxPreviewStage: React.FC<FxPreviewStageProps> = ({
   const [flashTrigger, setFlashTrigger] = useState(0);
   const [looping, setLooping] = useState(true);
   const [speed, setSpeed] = useState<FxPreviewSpeed>(1);
+  const [previewDamage, setPreviewDamage] = useState<FxPreviewDamage>(30);
   const [dopaminePreview, setDopaminePreview] = useState(true);
   const [chainWithSet, setChainWithSet] = useState(false);
   const [loopTick, setLoopTick] = useState(0);
   const [stageResetKey, setStageResetKey] = useState(0);
   const speedRef = useRef<FxPreviewSpeed>(1);
   speedRef.current = speed;
+  const previewDamageRef = useRef<FxPreviewDamage>(30);
+  previewDamageRef.current = previewDamage;
   const sfxTimersRef = useRef<Set<ReturnType<typeof setTimeout>>>(new Set());
   const replayTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -467,7 +510,7 @@ export const FxPreviewStage: React.FC<FxPreviewStageProps> = ({
       fxClock.slow = fxClockSlowForSpeed(activeSpeed);
       if (typeof band.setSfxPace === 'function') band.setSfxPace(activeSpeed);
       anchors.measure();
-      const events = buildShowcaseEvents(item, chainWithSet);
+      const events = buildShowcaseEvents(item, chainWithSet, previewDamageRef.current);
       const gridMs = typeof band.gridMs === 'number' && band.gridMs >= 30 ? band.gridMs : undefined;
       const script = scriptFor(events, {
         weapons: stageWeapons,
@@ -508,6 +551,25 @@ export const FxPreviewStage: React.FC<FxPreviewStageProps> = ({
     [appActive, stageReady, resetFx, clearPendingSfxTimers, clearReplayTimer],
   );
 
+  const handleDamageSelect = useCallback(
+    (nextDamage: FxPreviewDamage) => {
+      if (typeof unlockAudio === 'function') unlockAudio();
+      previewDamageRef.current = nextDamage;
+      clearPendingSfxTimers();
+      clearReplayTimer();
+      resetFx?.();
+      setStageResetKey(k => k + 1);
+      setPreviewDamage(nextDamage);
+      if (appActive && stageReady) {
+        replayTimerRef.current = setTimeout(() => {
+          replayTimerRef.current = null;
+          fireRef.current({ fromUserGesture: false });
+        }, 24);
+      }
+    },
+    [appActive, stageReady, resetFx, clearPendingSfxTimers, clearReplayTimer],
+  );
+
   // Reset HP, wipe any lingering slow-mo particles/audio, and play immediately on item/mode switch
   useEffect(() => {
     setHp(PREVIEW_MAX_HP);
@@ -522,11 +584,12 @@ export const FxPreviewStage: React.FC<FxPreviewStageProps> = ({
     return () => clearTimeout(t);
   }, [item.key, chainWithSet, dopaminePreview, appActive, stageReady, resetFx, clearPendingSfxTimers, clearReplayTimer]);
 
-  // Rhythmic auto-loop scaled proportionally to playback speed (`0.1×`..`4×`) with clean calm-at-rest gap
+  // Rhythmic auto-loop scaled proportionally to playback speed (`0.1×`..`4×`) & damage power (`30`..`10K`)
   const loopIntervalMs = loopIntervalMsForSpeed(speed, {
     sfxMode,
     hasCascade: Boolean(item.fxSpec.cascadeKey),
     chainWithSet,
+    previewDamage,
   });
   const isRunning = appActive && looping && stageReady;
 
@@ -543,7 +606,7 @@ export const FxPreviewStage: React.FC<FxPreviewStageProps> = ({
       clearInterval(iv);
       stopTrack();
     };
-  }, [isRunning, loopIntervalMs, item.key, chainWithSet, sfxMode, speed, clearPendingSfxTimers]);
+  }, [isRunning, loopIntervalMs, item.key, chainWithSet, sfxMode, speed, previewDamage, clearPendingSfxTimers]);
 
   const handleAuditionSelect = (mode: SfxAuditionMode) => {
     onSelectSfxMode(mode);
@@ -602,7 +665,7 @@ export const FxPreviewStage: React.FC<FxPreviewStageProps> = ({
                   >
                     <Text style={[st.loopPillText, isRunning ? st.loopPillTextLive : st.loopPillTextPaused]}>
                       {isRunning
-                        ? `${speed !== 1 ? `${formatPlaybackSpeedLabel(speed)} · ` : ''}LOOP #${Math.max(1, loopTick)}`
+                        ? `${speed !== 1 ? `${formatPlaybackSpeedLabel(speed)} · ` : ''}${previewDamage !== 30 ? `${formatDamagePillLabel(previewDamage)} DMG · ` : ''}LOOP #${Math.max(1, loopTick)}`
                         : 'PAUSED'}
                     </Text>
                   </View>
@@ -766,6 +829,38 @@ export const FxPreviewStage: React.FC<FxPreviewStageProps> = ({
               >
                 <Text style={[st.speedText, on && st.speedTextOn]}>
                   {formatPlaybackSpeedLabel(s)}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+
+        <View style={st.damageGroup} testID="fx-preview-damage-group">
+          <View style={st.damageMicroWrap}>
+            <Text style={st.damageMicroLabel}>DMG</Text>
+          </View>
+          {FX_PREVIEW_DAMAGES.map(dmg => {
+            const on = previewDamage === dmg;
+            return (
+              <TouchableOpacity
+                key={dmg}
+                testID={`fx-preview-dmg-${dmg}`}
+                accessibilityRole="button"
+                accessibilityState={{ selected: on }}
+                onPress={() => handleDamageSelect(dmg)}
+                activeOpacity={0.8}
+                style={[
+                  st.damagePill,
+                  on &&
+                    (dmg >= 10000
+                      ? st.damagePillCosmicOn
+                      : dmg >= 1000
+                        ? st.damagePillHighOn
+                        : st.damagePillOn),
+                ]}
+              >
+                <Text style={[st.damageText, on && st.damageTextOn]}>
+                  {formatDamagePillLabel(dmg)}
                 </Text>
               </TouchableOpacity>
             );
@@ -1144,6 +1239,50 @@ const st = StyleSheet.create({
     color: INK,
   },
   speedTextOn: {
+    color: COLORS.canvasWhite,
+  },
+  damageGroup: {
+    flexDirection: 'row',
+    alignItems: 'stretch',
+    borderRadius: 8,
+    borderWidth: 1.5,
+    borderColor: INK,
+    overflow: 'hidden',
+    backgroundColor: COLORS.canvasWhite,
+  },
+  damageMicroWrap: {
+    justifyContent: 'center',
+    paddingHorizontal: 5,
+    backgroundColor: '#F3ECE4',
+    borderRightWidth: 1,
+    borderColor: '#D6CEC4',
+  },
+  damageMicroLabel: {
+    fontSize: 9,
+    fontWeight: '900',
+    letterSpacing: 0.4,
+    color: '#6E6257',
+  },
+  damagePill: {
+    paddingHorizontal: 6,
+    paddingVertical: 4.5,
+  },
+  damagePillOn: {
+    backgroundColor: '#C2410C',
+  },
+  damagePillHighOn: {
+    backgroundColor: '#7C3AED',
+  },
+  damagePillCosmicOn: {
+    backgroundColor: '#BE123C',
+  },
+  damageText: {
+    fontSize: 10.5,
+    fontWeight: '800',
+    color: INK,
+    fontVariant: ['tabular-nums'],
+  },
+  damageTextOn: {
     color: COLORS.canvasWhite,
   },
   sfxBox: {

@@ -195,6 +195,7 @@ export const FxFeedbackDeckScreen: React.FC<FxFeedbackDeckScreenProps> = ({
   const [search, setSearch] = useState('');
   const [viewMode, setViewMode] = useState<ViewMode>('deck');
   const [focusedId, setFocusedId] = useState<string | null>(initialItemId ?? null);
+  const [pinnedId, setPinnedId] = useState<string | null>(initialItemId ?? null);
   const [editingName, setEditingName] = useState(false);
   const [nameDraft, setNameDraft] = useState(store.authorName);
 
@@ -260,8 +261,10 @@ export const FxFeedbackDeckScreen: React.FC<FxFeedbackDeckScreenProps> = ({
     if (initialItemId) {
       setFilter('all');
       setFocusedId(initialItemId);
+      setPinnedId(initialItemId);
     } else {
       setFocusedId(null);
+      setPinnedId(null);
     }
   }, [initialType, initialItemId]);
 
@@ -335,9 +338,12 @@ export const FxFeedbackDeckScreen: React.FC<FxFeedbackDeckScreenProps> = ({
       if (categoryFilter !== 'All' && item.fxSpec.category !== categoryFilter) return false;
       if (q && !item.searchHaystack.includes(q)) return false;
       const entryKey = feedbackItemKey(activeTargetType, item.targetId);
+      if (viewMode === 'deck' && pinnedId !== null && item.targetId === pinnedId) {
+        return true;
+      }
       return entryMatchesFilter(store.entriesByKey[entryKey], filter);
     });
-  }, [allItems, activeFxType, activeTargetType, categoryFilter, filter, search, store.entriesByKey]);
+  }, [allItems, activeFxType, activeTargetType, categoryFilter, filter, pinnedId, search, store.entriesByKey, viewMode]);
 
   const activeIndex = useMemo(() => {
     if (filteredItems.length === 0) return -1;
@@ -450,20 +456,51 @@ export const FxFeedbackDeckScreen: React.FC<FxFeedbackDeckScreenProps> = ({
     deckScrollRef.current?.scrollTo({ y: 0, animated: true });
   };
 
+  const handleSwitchLens = (nextLens: GradingLens) => {
+    sfx('click');
+    if (currentItem) {
+      setFocusedId(currentItem.targetId);
+      setPinnedId(currentItem.targetId);
+    }
+    setLens(nextLens);
+  };
+
   const goStep = (delta: number) => {
     if (filteredItems.length === 0) return;
     sfx('click');
     const nextIdx = (activeIndex + delta + filteredItems.length) % filteredItems.length;
     setFocusedId(filteredItems[nextIdx].targetId);
+    setPinnedId(null);
     scrollToTop();
   };
 
   const handleSaveAndNext = () => {
-    if (filteredItems.length <= 1) return;
-    const nextItem = filteredItems[activeIndex + 1] ?? filteredItems[0];
-    if (nextItem && nextItem.targetId !== currentItem?.targetId) {
+    if (filteredItems.length <= 1) {
+      setPinnedId(null);
+      setFocusedId(null);
+      return;
+    }
+    let nextItem: FxFeedbackCatalogItem | undefined;
+    for (let offset = 1; offset < filteredItems.length; offset++) {
+      const candidate = filteredItems[(activeIndex + offset) % filteredItems.length];
+      if (candidate && candidate.targetId !== currentItem?.targetId && candidate.targetId !== pinnedId) {
+        nextItem = candidate;
+        break;
+      }
+    }
+    if (!nextItem) {
+      const fallback = filteredItems[activeIndex + 1] ?? filteredItems[0];
+      if (fallback && fallback.targetId !== currentItem?.targetId) {
+        nextItem = fallback;
+      }
+    }
+    if (nextItem) {
       setFocusedId(nextItem.targetId);
+      setPinnedId(nextItem.targetId);
       scrollToTop();
+    } else {
+      setPinnedId(null);
+      setFocusedId(null);
     }
   };
 
@@ -625,6 +662,7 @@ export const FxFeedbackDeckScreen: React.FC<FxFeedbackDeckScreenProps> = ({
                 setBaseTab(tab.id);
                 setCategoryFilter('All');
                 setFocusedId(null);
+                setPinnedId(null);
               }}
               activeOpacity={0.85}
               style={[st.tabBtn, active && st.tabBtnActive]}
@@ -648,20 +686,14 @@ export const FxFeedbackDeckScreen: React.FC<FxFeedbackDeckScreenProps> = ({
         <View style={st.lensToggle} testID="fx-feedback-lens-toggle">
           <TouchableOpacity
             testID="fx-feedback-lens-visual"
-            onPress={() => {
-              sfx('click');
-              setLens('visual');
-            }}
+            onPress={() => handleSwitchLens('visual')}
             style={[st.lensBtn, lens === 'visual' && st.lensBtnVisualActive]}
           >
             <Text style={[st.lensText, lens === 'visual' && st.lensTextActive]}>VFX</Text>
           </TouchableOpacity>
           <TouchableOpacity
             testID="fx-feedback-lens-sound"
-            onPress={() => {
-              sfx('click');
-              setLens('sound');
-            }}
+            onPress={() => handleSwitchLens('sound')}
             style={[st.lensBtn, lens === 'sound' && st.lensBtnSoundActive]}
           >
             <Text style={[st.lensText, lens === 'sound' && st.lensTextActive]}>SFX</Text>
@@ -768,6 +800,7 @@ export const FxFeedbackDeckScreen: React.FC<FxFeedbackDeckScreenProps> = ({
                 sfx('click');
                 setFilter(f.id);
                 setFocusedId(null);
+                setPinnedId(null);
               }}
               activeOpacity={0.8}
               style={[st.filterPill, active && st.filterPillActive]}
@@ -796,6 +829,7 @@ export const FxFeedbackDeckScreen: React.FC<FxFeedbackDeckScreenProps> = ({
                   sfx('click');
                   setCategoryFilter(cat);
                   setFocusedId(null);
+                  setPinnedId(null);
                 }}
                 activeOpacity={0.8}
                 style={[st.catPill, active && st.catPillActive]}
@@ -817,6 +851,7 @@ export const FxFeedbackDeckScreen: React.FC<FxFeedbackDeckScreenProps> = ({
             onChangeText={val => {
               setSearch(val);
               setFocusedId(null);
+              setPinnedId(null);
             }}
             placeholder={
               baseTab === 'weapon'
@@ -829,7 +864,11 @@ export const FxFeedbackDeckScreen: React.FC<FxFeedbackDeckScreenProps> = ({
           {search ? (
             <TouchableOpacity
               testID="fx-feedback-search-clear"
-              onPress={() => setSearch('')}
+              onPress={() => {
+                setSearch('');
+                setFocusedId(null);
+                setPinnedId(null);
+              }}
               hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
             >
               <Icon name="lorc/cross-mark" size={12} color="#6E6257" noShadow />
@@ -882,6 +921,8 @@ export const FxFeedbackDeckScreen: React.FC<FxFeedbackDeckScreenProps> = ({
                 setFilter('all');
                 setCategoryFilter('All');
                 setSearch('');
+                setFocusedId(null);
+                setPinnedId(null);
               }}
               style={st.emptyBtn}
             >
@@ -909,6 +950,7 @@ export const FxFeedbackDeckScreen: React.FC<FxFeedbackDeckScreenProps> = ({
                 onPress={() => {
                   sfx('click');
                   setFocusedId(item.targetId);
+                  setPinnedId(item.targetId);
                   setViewMode('deck');
                 }}
                 activeOpacity={0.82}
@@ -1002,73 +1044,83 @@ export const FxFeedbackDeckScreen: React.FC<FxFeedbackDeckScreenProps> = ({
 
               <View style={[isWide ? st.wideRightCol : undefined, st.composerCol]}>
                 {/* Dual Visual FX vs Sound FX Independent Grading Switcher */}
-                <View style={st.dualSwitcher} testID="fx-feedback-dual-switcher">
-                  {(() => {
-                    const vfxPill = verdictPillStyle(currentVfxEntry);
-                    const sfxPill = verdictPillStyle(currentSfxEntry);
-                    return (
-                      <>
-                        <TouchableOpacity
-                          testID="fx-feedback-grade-visual"
-                          accessibilityRole="tab"
-                          accessibilityState={{ selected: lens === 'visual' }}
-                          onPress={() => {
-                            sfx('click');
-                            setLens('visual');
-                          }}
-                          style={[st.dualBtn, lens === 'visual' && st.dualBtnVisualOn]}
-                        >
-                          <Text
-                            style={[st.dualTitle, lens === 'visual' && st.dualTitleVisualOn]}
-                            numberOfLines={1}
+                <View style={st.dualSwitcherWrap} testID="fx-feedback-dual-switcher">
+                  <View style={st.dualSyncBar}>
+                    <Icon name="lorc/checked-shield" size={12} color="#0F766E" noShadow />
+                    <Text
+                      style={st.dualSyncLabel}
+                      testID="fx-feedback-synced-item-label"
+                      numberOfLines={1}
+                    >
+                      Synced · {currentItem.name}
+                    </Text>
+                    <View style={st.dualSyncPill}>
+                      <Text style={st.dualSyncPillText}>VFX &amp; SFX</Text>
+                    </View>
+                  </View>
+                  <View style={st.dualSwitcher}>
+                    {(() => {
+                      const vfxPill = verdictPillStyle(currentVfxEntry);
+                      const sfxPill = verdictPillStyle(currentSfxEntry);
+                      return (
+                        <>
+                          <TouchableOpacity
+                            testID="fx-feedback-grade-visual"
+                            accessibilityRole="tab"
+                            accessibilityState={{ selected: lens === 'visual' }}
+                            onPress={() => handleSwitchLens('visual')}
+                            style={[st.dualBtn, lens === 'visual' && st.dualBtnVisualOn]}
                           >
-                            Visual FX
-                          </Text>
-                          <View
-                            style={[
-                              st.dualBadge,
-                              { backgroundColor: vfxPill.bg, borderColor: vfxPill.border },
-                            ]}
-                          >
-                            <Text style={[st.dualBadgeText, { color: vfxPill.text }]}>
-                              {vfxPill.label}
+                            <Text
+                              style={[st.dualTitle, lens === 'visual' && st.dualTitleVisualOn]}
+                              numberOfLines={1}
+                            >
+                              Visual FX
                             </Text>
-                          </View>
-                        </TouchableOpacity>
+                            <View
+                              style={[
+                                st.dualBadge,
+                                { backgroundColor: vfxPill.bg, borderColor: vfxPill.border },
+                              ]}
+                            >
+                              <Text style={[st.dualBadgeText, { color: vfxPill.text }]}>
+                                {vfxPill.label}
+                              </Text>
+                            </View>
+                          </TouchableOpacity>
 
-                        <TouchableOpacity
-                          testID="fx-feedback-grade-sound"
-                          accessibilityRole="tab"
-                          accessibilityState={{ selected: lens === 'sound' }}
-                          onPress={() => {
-                            sfx('click');
-                            setLens('sound');
-                          }}
-                          style={[st.dualBtn, lens === 'sound' && st.dualBtnSoundOn]}
-                        >
-                          <Text
-                            style={[st.dualTitle, lens === 'sound' && st.dualTitleSoundOn]}
-                            numberOfLines={1}
+                          <TouchableOpacity
+                            testID="fx-feedback-grade-sound"
+                            accessibilityRole="tab"
+                            accessibilityState={{ selected: lens === 'sound' }}
+                            onPress={() => handleSwitchLens('sound')}
+                            style={[st.dualBtn, lens === 'sound' && st.dualBtnSoundOn]}
                           >
-                            Sound FX
-                          </Text>
-                          <View
-                            style={[
-                              st.dualBadge,
-                              { backgroundColor: sfxPill.bg, borderColor: sfxPill.border },
-                            ]}
-                          >
-                            <Text style={[st.dualBadgeText, { color: sfxPill.text }]}>
-                              {sfxPill.label}
+                            <Text
+                              style={[st.dualTitle, lens === 'sound' && st.dualTitleSoundOn]}
+                              numberOfLines={1}
+                            >
+                              Sound FX
                             </Text>
-                          </View>
-                        </TouchableOpacity>
-                      </>
-                    );
-                  })()}
+                            <View
+                              style={[
+                                st.dualBadge,
+                                { backgroundColor: sfxPill.bg, borderColor: sfxPill.border },
+                              ]}
+                            >
+                              <Text style={[st.dualBadgeText, { color: sfxPill.text }]}>
+                                {sfxPill.label}
+                              </Text>
+                            </View>
+                          </TouchableOpacity>
+                        </>
+                      );
+                    })()}
+                  </View>
                 </View>
 
                 <FeedbackComposer
+                  key={`${activeTargetType}:${currentItem.targetId}`}
                   targetType={activeTargetType}
                   targetId={currentItem.targetId}
                   existing={activeEntry}
@@ -1087,6 +1139,12 @@ export const FxFeedbackDeckScreen: React.FC<FxFeedbackDeckScreenProps> = ({
                         ? '#D97706'
                         : '#DB2777'
                   }
+                  onSaved={() => {
+                    if (currentItem) {
+                      setFocusedId(currentItem.targetId);
+                      setPinnedId(currentItem.targetId);
+                    }
+                  }}
                   onSaveAndNext={filteredItems.length > 1 ? handleSaveAndNext : undefined}
                 />
               </View>
@@ -1556,6 +1614,41 @@ const st = StyleSheet.create({
   },
   narrowStack: {
     gap: 10,
+  },
+  dualSwitcherWrap: {
+    gap: 6,
+  },
+  dualSyncBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 9,
+    borderWidth: 1.5,
+    borderColor: '#99F6E4',
+    backgroundColor: '#F0FDF9',
+  },
+  dualSyncLabel: {
+    flex: 1,
+    flexShrink: 1,
+    fontSize: 11.5,
+    fontWeight: '900',
+    color: '#0F766E',
+  },
+  dualSyncPill: {
+    paddingHorizontal: 6,
+    paddingVertical: 1.5,
+    borderRadius: 999,
+    backgroundColor: '#CCFBF1',
+    borderWidth: 1,
+    borderColor: '#5EEAD4',
+  },
+  dualSyncPillText: {
+    fontSize: 9.5,
+    fontWeight: '900',
+    letterSpacing: 0.4,
+    color: '#065F46',
   },
   dualSwitcher: {
     flexDirection: 'row',

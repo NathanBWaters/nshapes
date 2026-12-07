@@ -27,6 +27,9 @@ import {
 import { FeedbackDeckScreen } from '@/feedback/components/FeedbackDeckScreen';
 import { FxFeedbackDeckScreen } from '@/feedback/components/FxFeedbackDeckScreen';
 import {
+  buildShowcaseEvents,
+  formatDamagePillLabel,
+  FX_PREVIEW_DAMAGES,
   FX_PREVIEW_SPEEDS,
   loopIntervalMsForSpeed,
 } from '@/feedback/components/FxPreviewStage';
@@ -42,6 +45,7 @@ import { fxClock, fxClockSlowForSpeed } from '@/adventure/fx';
 import { scaleCanvasFrameDtMs } from '@/adventure/fx/dopamineMax/DopamineCanvas.web';
 import { band as realBand } from '@/audio/band';
 import { playSounds } from '@/audio/fightAudio';
+import { storage } from '@/utils/storage';
 import type { ItemFeedbackEntry } from '@/feedback/protocol';
 
 jest.mock('react-native-svg', () => ({
@@ -119,6 +123,7 @@ const wrap = (node: React.ReactElement) => (
 
 beforeEach(() => {
   jest.clearAllMocks();
+  storage.clearAll();
   __resetFeedbackStoreForTests();
   fxClock.slow = 1;
   (global as unknown as { fetch?: unknown }).fetch = jest.fn(() =>
@@ -451,5 +456,174 @@ describe('FxFeedbackDeckScreen (Unified Visual FX + Sound FX + Battle Music)', (
     const itemDeck = render(wrap(<FeedbackDeckScreen onSwitchToFx={onSwitchToFx} />));
     fireEvent.press(itemDeck.getByTestId('feedback-deck-switch-fx'));
     expect(onSwitchToFx).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps Visual FX and Sound FX locked to the exact same weapon on Save and lens flips under Unreviewed filter (no desync teleport)', () => {
+    const firstWeaponId = ALL_ARMORY_WEAPON_IDS[0];
+    const secondWeaponId = ALL_ARMORY_WEAPON_IDS[1];
+    expect(firstWeaponId).toBe('blast-powder');
+
+    const view = render(wrap(<FxFeedbackDeckScreen initialType="weapon_sfx" />));
+
+    // Initial state: Unreviewed filter, Sound FX lens, locked on Blast Powder
+    expect(view.getByTestId(`fx-preview-card-weapon_fx-${firstWeaponId}`)).toBeTruthy();
+    expect(view.getByTestId('fx-feedback-synced-item-label')).toHaveTextContent(
+      /Synced · Blast Powder/,
+    );
+    const initialSfxComposer = view.getByTestId(`feedback-composer-weapon_sfx-${firstWeaponId}`);
+
+    // Rate Blast Powder Sound FX and tap Save (NOT Save & Next)
+    fireEvent.press(within(initialSfxComposer).getByTestId('feedback-verdict-needs_work'));
+    fireEvent.press(within(initialSfxComposer).getByTestId('feedback-tag-sfx_too_quiet'));
+    fireEvent.changeText(
+      within(initialSfxComposer).getByTestId('feedback-note-input'),
+      'Boost blast sting presence over the bassline.',
+    );
+    fireEvent.press(within(initialSfxComposer).getByTestId('feedback-save-btn'));
+
+    // Stage, synced label, AND composer MUST stay locked on Blast Powder (never jump to weapon #2!)
+    expect(view.getByTestId(`fx-preview-card-weapon_fx-${firstWeaponId}`)).toBeTruthy();
+    expect(view.getByTestId('fx-feedback-synced-item-label')).toHaveTextContent(
+      /Synced · Blast Powder/,
+    );
+    const pinnedSfxComposer = view.getByTestId(`feedback-composer-weapon_sfx-${firstWeaponId}`);
+    expect(
+      within(pinnedSfxComposer).getByTestId(`feedback-saved-badge-weapon_sfx-${firstWeaponId}`),
+    ).toHaveTextContent(/Needs work/);
+
+    // Tap Visual FX -> BOTH stage AND composer stay locked on Blast Powder with fresh unrated form & empty note
+    fireEvent.press(view.getByTestId('fx-feedback-grade-visual'));
+    expect(view.getByTestId(`fx-preview-card-weapon_fx-${firstWeaponId}`)).toBeTruthy();
+    expect(view.getByTestId('fx-feedback-synced-item-label')).toHaveTextContent(
+      /Synced · Blast Powder/,
+    );
+    const vfxComposer = view.getByTestId(`feedback-composer-weapon_fx-${firstWeaponId}`);
+    expect(
+      within(vfxComposer).queryByTestId(`feedback-saved-badge-weapon_fx-${firstWeaponId}`),
+    ).toBeNull();
+    expect(within(vfxComposer).getByText('Not rated yet')).toBeTruthy();
+    expect(within(vfxComposer).getByTestId('feedback-note-input').props.value).toBe('');
+
+    // Tap Sound FX via top-right VFX|SFX toggle -> STILL locked on Blast Powder with saved Sound FX verdict & note!
+    fireEvent.press(view.getByTestId('fx-feedback-lens-sound'));
+    expect(view.getByTestId(`fx-preview-card-weapon_fx-${firstWeaponId}`)).toBeTruthy();
+    const returnedSfxComposer = view.getByTestId(`feedback-composer-weapon_sfx-${firstWeaponId}`);
+    expect(
+      within(returnedSfxComposer).getByTestId(`feedback-saved-badge-weapon_sfx-${firstWeaponId}`),
+    ).toHaveTextContent(/Needs work/);
+    expect(within(returnedSfxComposer).getByTestId('feedback-note-input').props.value).toBe(
+      'Boost blast sting presence over the bassline.',
+    );
+
+    // Also verify flipping Visual FX via top-right toggle and back via dual switcher stays pinned
+    fireEvent.press(view.getByTestId('fx-feedback-lens-visual'));
+    expect(view.getByTestId(`feedback-composer-weapon_fx-${firstWeaponId}`)).toBeTruthy();
+    fireEvent.press(view.getByTestId('fx-feedback-grade-sound'));
+    const sfxBeforeAdvance = view.getByTestId(`feedback-composer-weapon_sfx-${firstWeaponId}`);
+
+    // Tap Save & Next -> unpins Blast Powder and advances cleanly to the next unreviewed weapon!
+    fireEvent.press(within(sfxBeforeAdvance).getByTestId('feedback-save-next-btn'));
+    expect(view.getByTestId(`fx-preview-card-weapon_fx-${secondWeaponId}`)).toBeTruthy();
+    expect(view.getByTestId(`feedback-composer-weapon_sfx-${secondWeaponId}`)).toBeTruthy();
+    expect(view.getByTestId('fx-feedback-deck-counter')).toHaveTextContent(
+      new RegExp(`1 of ${ALL_ARMORY_WEAPON_IDS.length - 1}`),
+    );
+
+    // Explicit Next -> advances to weapon #3 cleanly
+    const thirdWeaponId = ALL_ARMORY_WEAPON_IDS[2];
+    fireEvent.press(view.getByTestId('fx-feedback-deck-next'));
+    expect(view.getByTestId(`fx-preview-card-weapon_fx-${thirdWeaponId}`)).toBeTruthy();
+    expect(view.getByTestId(`feedback-composer-weapon_sfx-${thirdWeaponId}`)).toBeTruthy();
+
+    view.unmount();
+  });
+
+  it('supports 30 / 100 / 1K / 10K damage preview switcher pills, damage-scaled showcase events, and high-damage loop interval room', () => {
+    expect(FX_PREVIEW_DAMAGES).toEqual([30, 100, 1000, 10000]);
+    expect(FX_PREVIEW_DAMAGES.map(formatDamagePillLabel)).toEqual(['30', '100', '1K', '10K']);
+
+    // 1. UI pills in FxPreviewStage toggle cleanly across all 4 tiers
+    const view = render(wrap(<FxFeedbackDeckScreen />));
+    const dmgGroup = view.getByTestId('fx-preview-damage-group');
+    expect(within(dmgGroup).getByText('DMG')).toBeTruthy();
+    expect(view.getByTestId('fx-preview-dmg-30').props.accessibilityState?.selected).toBe(true);
+
+    for (const dmg of FX_PREVIEW_DAMAGES) {
+      fireEvent.press(view.getByTestId(`fx-preview-dmg-${dmg}`));
+      for (const other of FX_PREVIEW_DAMAGES) {
+        expect(view.getByTestId(`fx-preview-dmg-${other}`).props.accessibilityState?.selected).toBe(
+          other === dmg,
+        );
+      }
+    }
+    view.unmount();
+
+    // 2. buildShowcaseEvents applies previewDamage to damage-bearing weapons/events while preserving utility resource amounts
+    const catalog = getFxFeedbackCatalog();
+    const blastWeapon = catalog.find(i => i.targetType === 'weapon_fx' && i.targetId === 'blast-powder')!;
+    const flintWeapon = catalog.find(i => i.targetType === 'weapon_fx' && i.targetId === 'flint-spark')!;
+    const coinWeapon = catalog.find(i => i.targetType === 'weapon_fx' && i.targetId === 'fortunes-favor')!;
+    const timeWeapon = catalog.find(i => i.targetType === 'weapon_fx' && i.targetId === 'time-drop')!;
+    const hyperCascade = catalog.find(i => i.targetType === 'board_fx' && i.targetId === 'hyper-cascade')!;
+    const boardCoins = catalog.find(i => i.targetType === 'board_fx' && i.targetId === 'coins')!;
+    const boardBlast = catalog.find(i => i.targetType === 'board_fx' && i.targetId === 'blast')!;
+
+    expect(buildShowcaseEvents(blastWeapon, false, 30)[0].amount).toBe(30);
+    expect(buildShowcaseEvents(blastWeapon, false, 100)[0].amount).toBe(100);
+    expect(buildShowcaseEvents(blastWeapon, false, 1000)[0].amount).toBe(1000);
+    expect(buildShowcaseEvents(blastWeapon, false, 10000)[0].amount).toBe(10000);
+
+    // Chained Set + Weapon keeps showcased weapon dominant over the Set lead
+    const chained10k = buildShowcaseEvents(blastWeapon, true, 10000);
+    expect(chained10k).toHaveLength(2);
+    expect(chained10k[0].amount).toBe(2500);
+    expect(chained10k[1].amount).toBe(10000);
+
+    // Fire / link / echo weapons scale cleanly too
+    expect(buildShowcaseEvents(flintWeapon, false, 1000)[0].amount).toBe(1000);
+
+    // Utility weapons & utility board events NEVER turn +24¢ / +24s / +8¢ into +10000¢
+    expect(buildShowcaseEvents(coinWeapon, false, 10000)[0].amount).toBe(24);
+    expect(buildShowcaseEvents(timeWeapon, false, 10000)[0].amount).toBe(24);
+    expect(buildShowcaseEvents(boardCoins, false, 10000)[0].amount).toBe(8);
+    expect(buildShowcaseEvents(boardBlast, false, 30)[0].amount).toBe(22);
+    expect(buildShowcaseEvents(boardBlast, false, 10000)[0].amount).toBe(10000);
+
+    // Hyper-cascade scales lead & primary weapons cleanly while keeping coins & heal natural
+    const hyperBase = buildShowcaseEvents(hyperCascade, false, 30);
+    expect(hyperBase.find(e => e.type === 'rainbow')?.amount).toBe(54);
+    expect(hyperBase.find(e => e.type === 'coins')?.amount).toBe(18);
+    expect(hyperBase.find(e => e.type === 'heal')?.amount).toBe(2);
+
+    const hyper10k = buildShowcaseEvents(hyperCascade, false, 10000);
+    expect(hyper10k.find(e => e.type === 'rainbow')?.amount).toBe(10000);
+    expect(hyper10k.find(e => e.type === 'blast')?.amount).toBe(10000);
+    expect(hyper10k.find(e => e.type === 'laser')?.amount).toBe(9000);
+    expect(hyper10k.find(e => e.type === 'ricochet')?.amount).toBe(8000);
+    expect(hyper10k.find(e => e.type === 'pinata_break')?.amount).toBe(10000);
+    expect(hyper10k.find(e => e.type === 'coins')?.amount).toBe(18);
+    expect(hyper10k.find(e => e.type === 'heal')?.amount).toBe(2);
+
+    // 3. loopIntervalMsForSpeed gives extra active tail room for 1K (*1.4) and 10K (*1.85)
+    const baseOpts = { sfxMode: 'full_proc' as const, hasCascade: false, chainWithSet: false };
+    const iDefault = loopIntervalMsForSpeed(1, baseOpts);
+    const i30 = loopIntervalMsForSpeed(1, { ...baseOpts, previewDamage: 30 });
+    const i100 = loopIntervalMsForSpeed(1, { ...baseOpts, previewDamage: 100 });
+    const i1k = loopIntervalMsForSpeed(1, { ...baseOpts, previewDamage: 1000 });
+    const i10k = loopIntervalMsForSpeed(1, { ...baseOpts, previewDamage: 10000 });
+
+    expect(i30).toBe(iDefault);
+    expect(i100).toBe(i30);
+    expect(i1k).toBeGreaterThan(i100);
+    expect(i10k).toBeGreaterThan(i1k);
+    expect(i10k).toBeGreaterThanOrEqual(2500);
+
+    // Monotonicity across speeds holds even at 10K damage
+    const speedsAt10k = FX_PREVIEW_SPEEDS.map(s =>
+      loopIntervalMsForSpeed(s, { ...baseOpts, previewDamage: 10000 }),
+    );
+    for (let i = 1; i < speedsAt10k.length; i++) {
+      expect(speedsAt10k[i]).toBeLessThan(speedsAt10k[i - 1]);
+    }
   });
 });
