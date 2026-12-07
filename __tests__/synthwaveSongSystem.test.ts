@@ -634,10 +634,10 @@ describe('5-Song Adaptive Synthwave Music System', () => {
       expect(withBoons).toBeGreaterThan(baseline);
     });
 
-    it('moodOf transitions battlePhase from intro (before first Set) to battle (after first Set) and extracts weaponLevels/passives', () => {
+    it('moodOf enters full battle phase immediately on fight start (even before first Set), drops to intro on intermission, and extracts weaponLevels/passives', () => {
       let run = startFight();
       const beforeMatch = moodOf(run, { arrangement: 'meadow', paused: false, timeTotal: run.timeLeft });
-      expect(beforeMatch.battlePhase).toBe('intro');
+      expect(beforeMatch.battlePhase).toBe('battle');
       expect(Object.keys(beforeMatch.weaponLevels ?? {}).length).toBe(run.weapons.length);
 
       run = playSet({ ...run, foeHp: 200, foeMaxHp: 200 });
@@ -1715,6 +1715,97 @@ describe('5-Song Adaptive Synthwave Music System', () => {
       } finally {
         ambience.stop();
         restore();
+      }
+    });
+
+    it('keeps Before Battle (intro) closer to Map than Battle, makes Battle Opening (0 matches) immediately more exciting, and escalates further on active matches', () => {
+      for (const songId of SYNTHWAVE_SONG_IDS) {
+        AudioConfigStore.setActiveSong(songId);
+        const pack = SONG_PACKS[songId];
+
+        // 1. Perceptual (octave-scale) filter cutoff: intro sits strictly closer to overworld than to battle (18%..40%)
+        const introFilterOctaveShare =
+          Math.log2(pack.filterHz.intro / pack.filterHz.overworld) /
+          Math.log2(pack.filterHz.battle / pack.filterHz.overworld);
+        expect({ songId, introFilterOctaveShare }).toEqual({
+          songId,
+          introFilterOctaveShare: expect.any(Number),
+        });
+        expect(introFilterOctaveShare).toBeGreaterThan(0.18);
+        expect(introFilterOctaveShare).toBeLessThan(0.4);
+
+        // 2. Intro drums reserve gated snares, claps, and open hats strictly for Battle
+        expect(pack.drumPatterns.intro).not.toMatch(/[KCsSo]/);
+
+        // 3. Measure voice energy, brightness (mean lpHz), & drum intensity across Overworld -> Intro (3w) -> Battle Opening (combo=0, 3w) -> Battle Active (combo=5, hotStreak, 3w)
+        const measureStage = (mix: Mix) => {
+          const playSpy = jest.spyOn(chip, 'play');
+          const drumSpy = jest.spyOn(instrumentsMod, 'drum');
+          const conductor = new SynthwaveConductor();
+          runConductorBars(conductor, songId, mix, 2);
+          const voices = playSpy.mock.calls.length;
+          const lpValues = playSpy.mock.calls
+            .map(([, o]) => o.lpHz)
+            .filter((hz): hz is number => typeof hz === 'number');
+          const avgLpHz = lpValues.reduce((a, b) => a + b, 0) / Math.max(1, lpValues.length);
+          const drums = drumSpy.mock.calls.length;
+          const gatedOrOpen = drumSpy.mock.calls.filter(
+            ([id]) => id === 'gatedSnare' || id === 'clap' || id === 'openHat'
+          ).length;
+          playSpy.mockRestore();
+          drumSpy.mockRestore();
+          return { voices, avgLpHz, drums, gatedOrOpen };
+        };
+
+        const sampleWeapons = ['blast-powder', 'prismatic-ray', 'mending-charm'];
+        const lv1 = { 'blast-powder': 1, 'prismatic-ray': 1, 'mending-charm': 1 };
+        const lv3 = { 'blast-powder': 3, 'prismatic-ray': 3, 'mending-charm': 3 };
+
+        const ow = measureStage(restingMix('map'));
+        const intro = measureStage({
+          ...restingMix('map'),
+          battlePhase: 'intro',
+          weapons: sampleWeapons,
+          weaponLevels: lv1,
+          spotlights: 3,
+        });
+        const battleOpen = measureStage(
+          direct(
+            makeMood({
+              arrangement: 'meadow',
+              battlePhase: 'battle',
+              foeHp: 1,
+              combo: 0,
+              hotStreak: false,
+              weapons: sampleWeapons,
+              weaponLevels: lv1,
+            })
+          )
+        );
+        const battleHot = measureStage(
+          direct(
+            makeMood({
+              arrangement: 'meadow',
+              battlePhase: 'battle',
+              foeHp: 0.45,
+              combo: 5,
+              hotStreak: true,
+              weapons: sampleWeapons,
+              weaponLevels: lv3,
+              passives: ['grudge', 'patience'],
+            })
+          )
+        );
+
+        // Strict escalation across Map -> Before Battle -> Battle Opening (0 matches) -> Active Battle (combos/matches)!
+        expect(intro.drums).toBeGreaterThan(ow.drums);
+        expect(intro.gatedOrOpen).toBe(0);
+        expect(battleOpen.drums).toBeGreaterThan(intro.drums);
+        expect(battleOpen.gatedOrOpen).toBeGreaterThan(0);
+        expect(battleOpen.voices + battleOpen.drums).toBeGreaterThan(intro.voices + intro.drums);
+        expect(battleOpen.avgLpHz).toBeGreaterThan(intro.avgLpHz * 1.35);
+        expect(battleHot.voices).toBeGreaterThan(battleOpen.voices);
+        expect(battleHot.avgLpHz).toBeGreaterThan(battleOpen.avgLpHz);
       }
     });
   });

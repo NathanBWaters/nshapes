@@ -604,10 +604,16 @@ test.describe('Audio Studio & Settings Volume Controls E2E', () => {
       battleLufs.push(battle.lufs);
       duelLufs.push(duel.lufs);
 
-      // Clear energy progression: battle & 2-evo duel must be clearly louder/richer than calm overworld
-      expect(battle.lufs, `${song} battle > overworld`).toBeGreaterThan(ow.lufs + 1.5);
-      expect(duel.lufs, `${song} duel > overworld`).toBeGreaterThan(ow.lufs + 2.0);
-      expect(intro.lufs, `${song} intro >= overworld`).toBeGreaterThanOrEqual(ow.lufs - 0.5);
+      // Clear energy progression:
+      //   - Intro sits cleanly between Overworld and Battle (closer to Overworld than Battle!)
+      //   - Battle & 2-Evo Duel jump dramatically above Intro and Overworld!
+      expect(battle.lufs, `${song} battle > overworld`).toBeGreaterThan(ow.lufs + 2.5);
+      expect(duel.lufs, `${song} duel > overworld`).toBeGreaterThan(ow.lufs + 3.0);
+      expect(intro.lufs, `${song} intro >= overworld`).toBeGreaterThanOrEqual(ow.lufs + 0.3);
+      expect(
+        battle.lufs - intro.lufs,
+        `${song} battle-over-intro lift > intro-over-overworld lift`
+      ).toBeGreaterThan(intro.lufs - ow.lufs);
 
       // Stereo separation on 2-Evo dueling solos
       expect(duel.stereoDiffDb, `${song} duel stereo side energy`).toBeGreaterThan(-38);

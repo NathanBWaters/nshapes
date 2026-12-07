@@ -145,7 +145,7 @@ export const SONG_PACKS: Record<SynthwaveSongId, SongPack> = {
     sidechainReleaseSec: 0.19,
     filterHz: {
       overworld: 720,
-      intro: 1600,
+      intro: 1050,
       battle: 3800,
       overdrive: 6200,
     },
@@ -178,14 +178,14 @@ export const SONG_PACKS: Record<SynthwaveSongId, SongPack> = {
     bassOctave: 2,
     bassPatterns: {
       overworld: '....R--.....5--.',
-      intro: 'R.R.8...R.7.5.8.',
+      intro: 'R-----..R-----..',
       battleA: 'R.R8.R7.R.8R.578',
       battleB: 'R8R8R8R8R8R8R878',
     },
     drumPatterns: {
       overworldKick: '....k.......k...',
       overworldLightSnare: '....b.......b...',
-      intro: 'k.h.h.h.k.h.s.o.',
+      intro: 'k...b.h.k...b.h.',
       battleA: 'k.ohK.ohk.ohK.oh',
       battleB: 'k.ohC.ohk.ohC.oh',
     },
@@ -313,9 +313,9 @@ export const SONG_PACKS: Record<SynthwaveSongId, SongPack> = {
     sidechainReleaseSec: 0.24,
     filterHz: {
       overworld: 580,
-      intro: 1700,
-      battle: 2350,
-      overdrive: 3400,
+      intro: 920,
+      battle: 2550,
+      overdrive: 3600,
     },
     // Section A: | Em9 | Dadd9 | Em7 | Bm7 | Em9 | Gmaj9 (Bar-6 sunrise!) | A7sus2 | Dadd9 |
     // Section B: | Gmaj9 | Dadd9 | Em9 | Bm11 | Gmaj9 | A9sus4 | Em11 | Dadd9 |
@@ -346,14 +346,14 @@ export const SONG_PACKS: Record<SynthwaveSongId, SongPack> = {
     bassOctave: 2,
     bassPatterns: {
       overworld: '....R---....5--.',
-      intro: 'R.R.5...R.R.8.5.',
+      intro: 'R-----..R---5-..',
       battleA: 'R.R.R8R.R.R.5.78',
       battleB: 'R.R.8.R.R.5.7.8.',
     },
     drumPatterns: {
       overworldKick: '....k.......k...',
       overworldLightSnare: '....b.......b...',
-      intro: 'k.h.b.h.k.h.b.ho',
+      intro: 'k...b.h.k...b.h.',
       battleA: 'k.hhK.hok.hhK.hh',
       battleB: 'k.hhK.hok.hhC.ho',
     },
@@ -478,7 +478,7 @@ export const SONG_PACKS: Record<SynthwaveSongId, SongPack> = {
     sidechainReleaseSec: 0.16,
     filterHz: {
       overworld: 720,
-      intro: 1700,
+      intro: 1100,
       battle: 4400,
       overdrive: 6800,
     },
@@ -511,14 +511,14 @@ export const SONG_PACKS: Record<SynthwaveSongId, SongPack> = {
     bassOctave: 2,
     bassPatterns: {
       overworld: '....R--.....7--.',
-      intro: 'R.R.R.8.R.R.7.R.',
+      intro: 'R-----..R---7-..',
       battleA: 'RR8RRR8RRR8RR78R',
       battleB: 'RR8R5R8RRR8R78R8',
     },
     drumPatterns: {
       overworldKick: '....k.......k...',
       overworldLightSnare: '....b.......b...',
-      intro: 'k.hh..h.k.hhs.ho',
+      intro: 'k...b.h.k...b.h.',
       battleA: 'khohKhohkhohKhoh',
       battleB: 'khohChohkhohChoh',
     },
@@ -646,7 +646,7 @@ export const SONG_PACKS: Record<SynthwaveSongId, SongPack> = {
     sidechainReleaseSec: 0.21,
     filterHz: {
       overworld: 720,
-      intro: 1600,
+      intro: 1040,
       battle: 3600,
       overdrive: 5400,
     },
@@ -679,14 +679,14 @@ export const SONG_PACKS: Record<SynthwaveSongId, SongPack> = {
     bassOctave: 2,
     bassPatterns: {
       overworld: '....R--.....3--.',
-      intro: 'R.R.R.8.R.R.5.7.',
+      intro: 'R-----..R---5-..',
       battleA: 'R..R8.R.R.7.5.8.',
       battleB: 'R.8R.7R.R8.75.8.',
     },
     drumPatterns: {
       overworldKick: '....k.......k...',
       overworldLightSnare: '....b.......b...',
-      intro: 'k.h.c.h.k.h.c.ho',
+      intro: 'k...b.h.k...b.h.',
       battleA: 'k.h.K.h.k.h.K.oh',
       battleB: 'k.hhC.h.k.hhC.oh',
     },
@@ -814,9 +814,9 @@ export const SONG_PACKS: Record<SynthwaveSongId, SongPack> = {
     sidechainReleaseSec: 0.28,
     filterHz: {
       overworld: 640,
-      intro: 1050,
-      battle: 2150,
-      overdrive: 3200,
+      intro: 920,
+      battle: 2350,
+      overdrive: 3400,
     },
     // Section A: | Cm9 | Cm11 | Ebmaj9 | Ebmaj7 | F9sus4 | Fadd9 | Bbmaj9 | Gm9 |
     // Section B: | Ebmaj9 | Ebmaj7 | Fadd9 | F9sus4 | Cm9 | Bbmaj9 | Ebmaj9 | F9sus4 |
@@ -847,14 +847,14 @@ export const SONG_PACKS: Record<SynthwaveSongId, SongPack> = {
     bassOctave: 2,
     bassPatterns: {
       overworld: '....R---....5---',
-      intro: 'R.R.R.R.R.R.5.8.',
+      intro: 'R-----..R-----5-',
       battleA: 'R.R.R.5.R.R.7.8.',
       battleB: 'R.R.5.8.R.R.7.5.',
     },
     drumPatterns: {
       overworldKick: '....k.......k...',
       overworldLightSnare: '....b.......b...',
-      intro: 'k..hb.h.k..hb.ho',
+      intro: 'k...b...k..hb..h',
       battleA: 'k.h.K.h.k.h.K.oh',
       battleB: 'k.hhK.h.k.hhK.oh',
     },
