@@ -393,11 +393,9 @@ export const moodOf = (
     (run.purityChain >= 2 ? 1 : 0) +
     Math.floor(activeSynergies / 3);
 
-  const battlePhase: BattlePhase =
-    run.status === 'intermission' ||
-    (run.wave === 0 && run.lastMatchAtMs === 0 && run.foeHp >= run.foeMaxHp)
-      ? 'intro'
-      : 'battle';
+  // Entering an active fight launches immediately into the full `'battle'` groove
+  // (even before the first Set!), reserving `'intro'` for Before Battle previews and intermissions.
+  const battlePhase: BattlePhase = run.status === 'intermission' ? 'intro' : 'battle';
 
   return {
     arrangement,
