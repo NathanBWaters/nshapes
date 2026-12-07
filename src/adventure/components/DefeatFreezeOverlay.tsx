@@ -11,26 +11,41 @@
  * Pure one-shot GPU `transform`/`opacity` animations (`pointerEvents="none"`),
  * zero infinite loops, `cancelAnimation(...)` cleanup, `Balance Era: No`.
  */
-import React, { useEffect, useRef } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Platform, Pressable, StyleSheet, Text, View, type ViewStyle } from 'react-native';
 import Animated, {
   cancelAnimation,
   useAnimatedStyle,
   useSharedValue,
+  withDelay,
+  withSequence,
   withTiming,
 } from 'react-native-reanimated';
 import Icon, { type IconName } from '@/components/Icon';
 import { COLORS } from '@/utils/colors';
-import { EASE, STAYS } from '@/utils/motion';
+import { EASE, MS, STAYS, exitMs, viewportShakeScale } from '@/utils/motion';
 import { formatRemainingTimeLeft } from '@/utils/timeFormat';
 import type { Anchors, AnchorName } from '../fx';
-import { fxMs } from '../fx/clock';
+import { fxMs, setBulletTime } from '../fx/clock';
+import { SLOWMO_SKIP_GUARD_MS, SLOWMO_SKIP_HINT_MS } from '../fx/KillCamOverlay';
 import type { RunState } from '../types';
 
-/** Full defeat freeze-frame hold before 0 ms handoff to DefeatOverlay */
+/** Default defeat freeze-frame hold (preserved for unit-test backward compatibility). */
 export const DEFEAT_FREEZE_MS = 300;
+/** Tarantino 0.1× bullet-time defeat hold used in live battles (tap / Enter / Space skip after 250 ms). */
+export const DEFEAT_BULLET_TIME_MS = 1050;
 /** Crisp reduced-motion / effects-off defeat ring hold before 0 ms handoff */
 export const DEFEAT_FREEZE_REDUCED_MS = 180;
+
+const DEFEAT_LETTERBOX_H = 52;
+
+const WEB_TARANTINO_LOSS_GRADE: ViewStyle | undefined =
+  Platform.OS === 'web'
+    ? ({
+        backdropFilter: 'grayscale(0.58) contrast(1.26) brightness(0.88)',
+        WebkitBackdropFilter: 'grayscale(0.58) contrast(1.26) brightness(0.88)',
+      } as unknown as ViewStyle)
+    : undefined;
 
 export interface FatalSourceInfo {
   anchor: AnchorName;
@@ -92,7 +107,11 @@ interface Props {
   enabled: boolean;
   reduced?: boolean;
   timeLeft?: number | null;
-  /** Fired right when the freeze completes so DefeatOverlay mounts with 0 ms extra delay */
+  /** Optional hold duration override (defaults to DEFEAT_FREEZE_MS; AdventureRun passes DEFEAT_BULLET_TIME_MS). */
+  durationMs?: number;
+  /** Engage Tarantino 0.1× Canvas2D bullet-time, crimson letterbox bars, slash & tap-to-skip. */
+  bulletTime?: boolean;
+  /** Fired right when the freeze completes (or is skipped) so DefeatOverlay mounts with 0 ms extra delay */
   onComplete?: () => void;
 }
 
@@ -104,56 +123,185 @@ const DefeatFreezeOverlay: React.FC<Props> = ({
   enabled,
   reduced = false,
   timeLeft,
+  durationMs: durationOverrideMs,
+  bulletTime = false,
   onComplete,
 }) => {
   const isQuiet = !enabled || reduced;
-  const durationMs = isQuiet ? DEFEAT_FREEZE_REDUCED_MS : DEFEAT_FREEZE_MS;
+  const isTarantinoLoss = bulletTime && !isQuiet;
+  const durationMs = isQuiet
+    ? DEFEAT_FREEZE_REDUCED_MS
+    : (durationOverrideMs ?? (bulletTime ? DEFEAT_BULLET_TIME_MS : DEFEAT_FREEZE_MS));
+
+  const [canSkip, setCanSkip] = useState(false);
+  const [showSkipHint, setShowSkipHint] = useState(false);
+  const completedRef = useRef(false);
 
   const backdropOp = useSharedValue(0);
+  const barIn = useSharedValue(0);
+  const slashScale = useSharedValue(0);
+  const slashOp = useSharedValue(0);
   const ringScale = useSharedValue(isQuiet ? 1 : 1.35);
   const ringOp = useSharedValue(0);
 
   const onCompleteRef = useRef(onComplete);
   onCompleteRef.current = onComplete;
+  const timersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
 
   const fatalAnchor = fatal?.anchor;
   const fatalTag = fatal?.tag;
   const fatalIcon = fatal?.icon;
 
+  const clearTimers = useCallback(() => {
+    timersRef.current.forEach(clearTimeout);
+    timersRef.current = [];
+  }, []);
+
+  const finishNow = useCallback(() => {
+    if (completedRef.current) return;
+    completedRef.current = true;
+    clearTimers();
+    if (isTarantinoLoss) setBulletTime(false);
+    setCanSkip(false);
+    setShowSkipHint(false);
+    onCompleteRef.current?.();
+  }, [clearTimers, isTarantinoLoss]);
+
   useEffect(() => {
     if (!active || !fatalAnchor) {
+      clearTimers();
+      if (isTarantinoLoss) setBulletTime(false);
+      completedRef.current = false;
+      setCanSkip(false);
+      setShowSkipHint(false);
       cancelAnimation(backdropOp);
+      cancelAnimation(barIn);
+      cancelAnimation(slashScale);
+      cancelAnimation(slashOp);
       cancelAnimation(ringScale);
       cancelAnimation(ringOp);
       backdropOp.value = 0;
+      barIn.value = 0;
+      slashOp.value = 0;
+      slashScale.value = 0;
       ringOp.value = 0;
       ringScale.value = isQuiet ? 1 : 1.35;
       return;
     }
 
-    backdropOp.value = withTiming(1, { duration: fxMs(64), easing: EASE.ui, ...STAYS });
-    ringOp.value = withTiming(1, { duration: fxMs(48), easing: EASE.ui, ...STAYS });
-    if (isQuiet) {
-      ringScale.value = 1;
-    } else {
-      ringScale.value = 1.35;
-      ringScale.value = withTiming(1, { duration: fxMs(80), easing: EASE.enter });
+    completedRef.current = false;
+    setCanSkip(false);
+    setShowSkipHint(false);
+
+    if (isTarantinoLoss) {
+      setBulletTime(true);
     }
 
-    const timer = setTimeout(() => {
-      onCompleteRef.current?.();
-    }, fxMs(durationMs));
+    if (isQuiet) {
+      backdropOp.value = withTiming(1, { duration: fxMs(64), easing: EASE.ui, ...STAYS });
+      ringOp.value = withTiming(1, { duration: fxMs(48), easing: EASE.ui, ...STAYS });
+      ringScale.value = 1;
+      barIn.value = 0;
+      slashOp.value = 0;
+    } else {
+      ringScale.value = 1.35;
+      ringScale.value = withTiming(1, { duration: fxMs(120), easing: EASE.enterSoft });
+      if (isTarantinoLoss) {
+        const holdMs = fxMs(durationMs);
+        const fadeOutMs = fxMs(exitMs(MS.quick));
+        backdropOp.value = withSequence(
+          withTiming(1, { duration: fxMs(64), easing: EASE.ui, ...STAYS }),
+          withDelay(Math.max(80, holdMs - fxMs(64) - fadeOutMs), withTiming(0, { duration: fadeOutMs, easing: EASE.exitSoft })),
+        );
+        ringOp.value = withSequence(
+          withTiming(1, { duration: fxMs(48), easing: EASE.ui, ...STAYS }),
+          withDelay(Math.max(80, holdMs - fxMs(48) - fadeOutMs), withTiming(0, { duration: fadeOutMs, easing: EASE.exitSoft })),
+        );
+        barIn.value = withSequence(
+          withTiming(1, { duration: fxMs(MS.move), easing: EASE.enterSoft }),
+          withDelay(
+            Math.max(80, holdMs - fxMs(MS.move) - fadeOutMs),
+            withTiming(0, { duration: fadeOutMs, easing: EASE.exitSoft }),
+          ),
+        );
+        slashScale.value = 0.08;
+        slashScale.value = withTiming(1, { duration: fxMs(MS.feedback), easing: EASE.enter });
+        slashOp.value = withSequence(
+          withTiming(1, { duration: fxMs(44), easing: EASE.ui }),
+          withDelay(fxMs(240), withTiming(0, { duration: fxMs(280), easing: EASE.exitSoft })),
+        );
+        timersRef.current.push(setTimeout(() => setCanSkip(true), fxMs(SLOWMO_SKIP_GUARD_MS)));
+        timersRef.current.push(setTimeout(() => setShowSkipHint(true), fxMs(SLOWMO_SKIP_HINT_MS)));
+      } else {
+        backdropOp.value = withTiming(1, { duration: fxMs(64), easing: EASE.ui, ...STAYS });
+        ringOp.value = withTiming(1, { duration: fxMs(48), easing: EASE.ui, ...STAYS });
+      }
+    }
+
+    timersRef.current.push(
+      setTimeout(() => {
+        finishNow();
+      }, fxMs(durationMs)),
+    );
 
     return () => {
-      clearTimeout(timer);
+      clearTimers();
+      if (isTarantinoLoss) setBulletTime(false);
       cancelAnimation(backdropOp);
+      cancelAnimation(barIn);
+      cancelAnimation(slashScale);
+      cancelAnimation(slashOp);
       cancelAnimation(ringScale);
       cancelAnimation(ringOp);
     };
-  }, [active, fatalAnchor, fatalTag, fatalIcon, isQuiet, durationMs, backdropOp, ringScale, ringOp]);
+  }, [
+    active,
+    fatalAnchor,
+    fatalTag,
+    fatalIcon,
+    isQuiet,
+    isTarantinoLoss,
+    durationMs,
+    backdropOp,
+    barIn,
+    slashScale,
+    slashOp,
+    ringScale,
+    ringOp,
+    clearTimers,
+    finishNow,
+  ]);
+
+  // Web keyboard skip (`Enter` / `Space`) once skip guard clears during Tarantino defeat slow-mo
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof window === 'undefined' || !active || !isTarantinoLoss || !canSkip) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        finishNow();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [active, isTarantinoLoss, canSkip, finishNow]);
 
   const backdropStyle = useAnimatedStyle(() => ({
     opacity: backdropOp.value,
+  }));
+
+  const topBarStyle = useAnimatedStyle(() => ({
+    opacity: barIn.value > 0.01 ? 1 : 0,
+    transform: [{ translateY: -(1 - barIn.value) * (DEFEAT_LETTERBOX_H + 4) }],
+  }));
+
+  const botBarStyle = useAnimatedStyle(() => ({
+    opacity: barIn.value > 0.01 ? 1 : 0,
+    transform: [{ translateY: (1 - barIn.value) * (DEFEAT_LETTERBOX_H + 4) }],
+  }));
+
+  const slashStyle = useAnimatedStyle(() => ({
+    opacity: slashOp.value,
+    transform: [{ rotate: '16deg' }, { scaleX: slashScale.value }],
   }));
 
   const ringStyle = useAnimatedStyle(() => ({
@@ -186,11 +334,52 @@ const DefeatFreezeOverlay: React.FC<Props> = ({
   }
 
   const tagTop = cy + ringSize / 2 + 8 > h - 42 ? Math.max(12, cy - ringSize / 2 - 34) : cy + ringSize / 2 + 6;
+  const slashLen = Math.round(230 * viewportShakeScale(w));
+  const slashCoreLen = Math.round(196 * viewportShakeScale(w));
 
   return (
-    <View testID="defeat-freeze-overlay" pointerEvents="none" style={st.root}>
-      {/* Deep crimson-ink chiaroscuro spotlight wash */}
-      <Animated.View style={[st.spotlight, backdropStyle]} />
+    <Pressable
+      testID="defeat-freeze-overlay"
+      pointerEvents={isTarantinoLoss && canSkip ? 'auto' : 'none'}
+      onPress={isTarantinoLoss && canSkip ? finishNow : undefined}
+      accessibilityRole={isTarantinoLoss && canSkip ? 'button' : undefined}
+      accessibilityLabel={isTarantinoLoss && canSkip ? 'Tap to continue to defeat summary' : undefined}
+      style={st.root}
+    >
+      {/* Tarantino noir-crimson cinema wash */}
+      <Animated.View
+        style={[
+          st.spotlight,
+          isTarantinoLoss && st.spotlightTarantino,
+          isTarantinoLoss && WEB_TARANTINO_LOSS_GRADE,
+          backdropStyle,
+        ]}
+      />
+
+      {/* Crimson-trimmed black cinema letterbox bars during 0.1× defeat slow-mo */}
+      {isTarantinoLoss && (
+        <>
+          <Animated.View testID="defeat-freeze-letterbox-top" style={[st.letterboxTop, topBarStyle]} />
+          <Animated.View testID="defeat-freeze-letterbox-bottom" style={[st.letterboxBottom, botBarStyle]} />
+        </>
+      )}
+
+      {/* Razor crimson samurai slash cutting across the fatal source */}
+      {isTarantinoLoss && (
+        <Animated.View
+          testID="defeat-freeze-slash"
+          pointerEvents="none"
+          style={[
+            st.slashWrap,
+            { width: slashLen, left: cx - slashLen / 2, top: cy - 4 },
+            slashStyle,
+          ]}
+        >
+          <View style={[st.slashOuter, { width: slashLen }]}>
+            <View style={[st.slashCore, { width: slashCoreLen }]} />
+          </View>
+        </Animated.View>
+      )}
 
       {/* Crimson + ink fatal-source highlight ring */}
       <Animated.View
@@ -233,7 +422,13 @@ const DefeatFreezeOverlay: React.FC<Props> = ({
           </View>
         )}
       </Animated.View>
-    </View>
+
+      {isTarantinoLoss && canSkip && showSkipHint && (
+        <View testID="defeat-freeze-skip-hint" pointerEvents="none" style={st.skipHint}>
+          <Text style={st.skipHintText}>Tap to continue</Text>
+        </View>
+      )}
+    </Pressable>
   );
 };
 
@@ -246,6 +441,71 @@ const st = StyleSheet.create({
   spotlight: {
     ...StyleSheet.absoluteFillObject,
     backgroundColor: 'rgba(22, 20, 18, 0.52)',
+  },
+  spotlightTarantino: {
+    backgroundColor: Platform.OS === 'web' ? 'rgba(34, 8, 12, 0.24)' : 'rgba(28, 8, 10, 0.44)',
+    borderWidth: 6,
+    borderColor: 'rgba(220, 38, 38, 0.36)',
+  },
+  letterboxTop: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: DEFEAT_LETTERBOX_H,
+    backgroundColor: '#0D0C0B',
+    borderBottomWidth: 2,
+    borderBottomColor: '#DC2626',
+  },
+  letterboxBottom: {
+    position: 'absolute',
+    bottom: 0,
+    left: 0,
+    right: 0,
+    height: DEFEAT_LETTERBOX_H,
+    backgroundColor: '#0D0C0B',
+    borderTopWidth: 2,
+    borderTopColor: '#DC2626',
+  },
+  slashWrap: {
+    position: 'absolute',
+    width: 230,
+    height: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  slashOuter: {
+    width: 230,
+    height: 7,
+    borderRadius: 999,
+    backgroundColor: '#DC2626',
+    borderWidth: 1.5,
+    borderColor: '#161412',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  slashCore: {
+    width: 196,
+    height: 2.5,
+    borderRadius: 999,
+    backgroundColor: '#FFE4E6',
+  },
+  skipHint: {
+    position: 'absolute',
+    right: 14,
+    bottom: DEFEAT_LETTERBOX_H + 10,
+    backgroundColor: 'rgba(16, 14, 13, 0.82)',
+    borderWidth: 1,
+    borderColor: 'rgba(220, 38, 38, 0.65)',
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+  },
+  skipHintText: {
+    fontSize: 10.5,
+    fontWeight: '800',
+    color: '#F5F0E8',
+    letterSpacing: 0.4,
   },
   ringOuter: {
     position: 'absolute',

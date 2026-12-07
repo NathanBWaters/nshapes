@@ -424,10 +424,12 @@ const SpireMode: React.FC<Props> = ({
     };
     if (wasInFightRef.current) {
       wasInFightRef.current = false;
+      // Immediately open the Tarantino muffle wide back up as Starfall Summit rewards appear!
+      if (typeof band?.unmuffleMusic === 'function') band.unmuffleMusic(0.18, 0.96);
       postFightMusicTimerRef.current = setTimeout(() => {
         postFightMusicTimerRef.current = null;
-        startMapMusic();
-      }, 2000);
+        if (!band?.isPlaying) startMapMusic();
+      }, 350);
       return () => {
         if (postFightMusicTimerRef.current) {
           clearTimeout(postFightMusicTimerRef.current);

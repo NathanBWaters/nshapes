@@ -14,7 +14,7 @@
  */
 import React, { useEffect, useRef } from 'react';
 import { useAppActive } from '@/hooks/useAppActive';
-import { fxClock } from '../clock';
+import { effectiveCanvasSlow } from '../clock';
 import { DopamineParticleEngine } from './particleEngine';
 import type { DopamineCanvasProps } from './types';
 
@@ -157,7 +157,7 @@ export const DopamineCanvas: React.FC<DopamineCanvasProps> = ({
       const now = nowMs();
       const prev = lastTsRef.current ?? now;
       lastTsRef.current = now;
-      let remDtMs = scaleCanvasFrameDtMs(now - prev, fxClock.slow);
+      let remDtMs = scaleCanvasFrameDtMs(now - prev, effectiveCanvasSlow());
 
       // Sub-step accelerated playback (2× / 4×) so physics & Act 1->2 / Act 3 arrival thresholds stay exact
       if (remDtMs <= MAX_ENGINE_SUBSTEP_MS) {

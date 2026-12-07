@@ -235,13 +235,16 @@ const LevelResults: React.FC<Props> = ({
   const starAudioSettledRef = React.useRef(false);
   const revealedFirst = React.useRef(unlocksRevealed);
 
-  // Resume calm overworld music gently after band.finale(won)'s hall tail settles, and hand off seamlessly on unmount
+  // Unmuffle immediately so full-clarity music blooms right onto the reward screen (zero dead air!)
   useEffect(() => {
+    if (typeof band?.unmuffleMusic === 'function') {
+      band.unmuffleMusic(0.18, 0.96);
+    }
     const resumeTimer = setTimeout(() => {
-      if (typeof band?.playScreenMusic === 'function') {
+      if (!band?.isPlaying && typeof band?.playScreenMusic === 'function') {
         band.playScreenMusic('freeplay');
       }
-    }, 2600);
+    }, 350);
     return () => {
       clearTimeout(resumeTimer);
       band?.cushion?.(2.2);

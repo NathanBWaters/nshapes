@@ -7,10 +7,12 @@
  * evolution cut-in / banner) wired through the exact `onLand` + `fxClock.slow`
  * pipeline used in live fights.
  */
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { router, type Href } from 'expo-router';
-import Animated from 'react-native-reanimated';
+import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withDelay, withSequence, withTiming } from 'react-native-reanimated';
+import { band } from '@/audio';
+import { NO_ALERTS } from '@/audio/director';
 import Card from '@/components/Card';
 import Icon from '@/components/Icon';
 import { EnemyAvatar } from '@/components/enemies';
@@ -19,8 +21,10 @@ import { useAppActive } from '@/hooks/useAppActive';
 import { useCombatShake } from '@/hooks/useCombatShake';
 import { useEnemyConductor } from '@/hooks/useEnemyConductor';
 import { useFighterConductor } from '@/hooks/useFighterConductor';
+import { useReducedMotion } from '@/hooks/useReducedMotion';
 import type { Card as CardType } from '@/types';
 import { COLORS } from '@/utils/colors';
+import { EASE, MS } from '@/utils/motion';
 import {
   DopamineMaxStorage,
   ScreenFlashStorage,
@@ -40,7 +44,8 @@ import {
 } from '@/adventure/data/evolutions';
 import { PASSIVES } from '@/adventure/data/passives';
 import { ChiaroscuroFlash, EvolutionBanner, type EvolutionBannerEntry } from '@/adventure/components/RunFx';
-import type { RunEvent, RunEventType, WeaponEvolutionDef } from '@/adventure/types';
+import DefeatFreezeOverlay, { DEFEAT_BULLET_TIME_MS, type FatalSourceInfo } from '@/adventure/components/DefeatFreezeOverlay';
+import type { RunEvent, RunEventType, SetIgnition, WeaponEvolutionDef } from '@/adventure/types';
 import type { EvolutionLiveStateVM } from '@/adventure/ui/evolutionViewModel';
 import {
   Anchor,
@@ -49,11 +54,16 @@ import {
   EvolutionCutIn,
   FxStage,
   GearBelt,
+  KillCamOverlay,
+  SLOWMO_HOLD_MS,
+  SLOWMO_RELEASE_MS,
   fxClock,
   scriptFor,
+  setBulletTime,
   useAnchors,
   useFightFx,
 } from '@/adventure/fx';
+import { SLOWMO_BOSS_EXTRA_HOLD_MS } from '@/adventure/fx/KillCamOverlay';
 import type { EvolutionCutInEntry } from '@/adventure/fx/EvolutionCutIn';
 import { combatShakeKindOf, hitKindOf } from '@/adventure/fx/catalog';
 import type { Beat } from '@/adventure/fx/types';
@@ -220,23 +230,42 @@ const previewEvoState = (evo: WeaponEvolutionDef, mode: BeltEvoPreview): Evoluti
 
 export default function FxStudio() {
   const appActive = useAppActive();
+  const osReduced = useReducedMotion();
   const anchors = useAnchors();
   const [stage, setStage] = useState({ w: 0, h: 0 });
   const [speed, setSpeed] = useState(1);
   const [reduced, setReduced] = useState(false);
+  const effectiveReduced = reduced || osReduced;
   const [hp, setHp] = useState(STUDIO_MAX_HP);
   const [flashTrigger, setFlashTrigger] = useState(0);
   const [beltEvoMode, setBeltEvoMode] = useState<BeltEvoPreview>('progress');
   const [showAll60Weapons, setShowAll60Weapons] = useState(false);
+  const [tarantinoMusicOn, setTarantinoMusicOn] = useState(false);
+  const [tarantinoWin, setTarantinoWin] = useState<{ id: number; boss: boolean } | null>(null);
+  const [tarantinoWinLanded, setTarantinoWinLanded] = useState(false);
+  const [tarantinoLoss, setTarantinoLoss] = useState<FatalSourceInfo | null>(null);
+  const tarantinoTimersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const tarantinoZoom = useSharedValue(1);
+  const tarantinoPanY = useSharedValue(0);
+  const tarantinoTilt = useSharedValue(0);
   const dopaminePref = useDopamineMaxEnabled();
   const shakePref = useScreenShakeEnabled();
   const flashPref = useScreenFlashEnabled();
 
-  const { shakeStyle, triggerCombatShake } = useCombatShake({
-    enabled: !reduced,
-    reduced,
+  const { shakeValues, triggerCombatShake } = useCombatShake({
+    enabled: !effectiveReduced,
+    reduced: effectiveReduced,
     stageW: stage.w || 375,
   });
+
+  const stageCameraStyle = useAnimatedStyle(() => ({
+    transform: [
+      { translateX: shakeValues.translateX.value },
+      { translateY: shakeValues.translateY.value + tarantinoPanY.value },
+      { rotate: `${shakeValues.rotateDeg.value + tarantinoTilt.value}deg` },
+      { scale: tarantinoZoom.value },
+    ],
+  }));
 
   const enemyConductor = useEnemyConductor({
     enemyName: 'Sparring Dummy',
@@ -249,9 +278,27 @@ export default function FxStudio() {
     maxHealth: 4,
   });
 
+  const clearTarantinoTimers = useCallback(() => {
+    tarantinoTimersRef.current.forEach(clearTimeout);
+    tarantinoTimersRef.current = [];
+  }, []);
+
+  const resetTarantinoCamera = useCallback(() => {
+    cancelAnimation(tarantinoZoom);
+    cancelAnimation(tarantinoPanY);
+    cancelAnimation(tarantinoTilt);
+    tarantinoZoom.value = 1;
+    tarantinoPanY.value = 0;
+    tarantinoTilt.value = 0;
+  }, [tarantinoZoom, tarantinoPanY, tarantinoTilt]);
+
   useEffect(() => () => {
     fxClock.slow = 1;
-  }, []);
+    setBulletTime(false);
+    clearTarantinoTimers();
+    resetTarantinoCamera();
+    band.unmuffleMusic(0.12, 0.96);
+  }, [clearTarantinoTimers, resetTarantinoCamera]);
 
   const handleLand = useCallback(
     (beat: Beat) => {
@@ -287,7 +334,7 @@ export default function FxStudio() {
     [triggerCombatShake, stage.w, enemyConductor, fighterConductor]
   );
 
-  const fx = useFightFx({ anchors, reduced, onLand: handleLand });
+  const fx = useFightFx({ anchors, reduced: effectiveReduced, onLand: handleLand });
   const weapons = useMemo(() => WEAPON_IDS.map(id => getArmoryWeapon(id)).filter((w): w is NonNullable<typeof w> => !!w), []);
   const studioEvos = useMemo<WeaponEvolutionDef[]>(() => {
     const first = defaultEvolutionForWeapon('blast-powder') ?? WEAPON_EVOLUTIONS[0];
@@ -304,7 +351,7 @@ export default function FxStudio() {
     [weapons, beltEvoMode]
   );
 
-  const playEvents = (events: RunEvent[]) => fx.play(scriptFor(events, { weapons, reduced }));
+  const playEvents = (events: RunEvent[]) => fx.play(scriptFor(events, { weapons, reduced: effectiveReduced }));
   const play = (types: RunEventType[]) => playEvents(types.map(t => sampleEvent(t)));
   const playWeaponShowcase = (weaponId: string, eventType: RunEventType = 'blast', slots: number[] = [1, 4, 7], amount = 22) =>
     playEvents([
@@ -347,6 +394,143 @@ export default function FxStudio() {
         { weapons, reduced, forceBanner }
       )
     );
+  const playTarantinoWin = (boss: boolean) => {
+    clearTarantinoTimers();
+    resetTarantinoCamera();
+    setTarantinoLoss(null);
+    setTarantinoWin(null);
+    setTarantinoWinLanded(false);
+    setBulletTime(false);
+    const id = nextId++;
+    // Fire a lush full-speed 1.0× explosion cascade first, then snap into 0.1× Tarantino bullet-time at impact!
+    playDopamineHyperCascade();
+    setTarantinoWin({ id, boss });
+    const holdMs = SLOWMO_HOLD_MS + (boss ? SLOWMO_BOSS_EXTRA_HOLD_MS : 0);
+    tarantinoTimersRef.current.push(
+      setTimeout(() => {
+        setTarantinoWinLanded(true);
+        triggerCombatShake(boss ? 'large' : 'medium', stage.w || 375);
+        tarantinoZoom.value = withSequence(
+          withTiming(1.06, { duration: MS.hero * 0.72, easing: EASE.enterSoft }),
+          withDelay(holdMs - MS.hero * 0.72, withTiming(1, { duration: SLOWMO_RELEASE_MS, easing: EASE.exitSoft }))
+        );
+        tarantinoPanY.value = withSequence(
+          withTiming(10, { duration: MS.hero * 0.72, easing: EASE.enterSoft }),
+          withDelay(holdMs - MS.hero * 0.72, withTiming(0, { duration: SLOWMO_RELEASE_MS, easing: EASE.exitSoft }))
+        );
+        tarantinoTilt.value = withSequence(
+          withTiming(-0.9, { duration: MS.hero * 0.72, easing: EASE.enterSoft }),
+          withDelay(holdMs - MS.hero * 0.72, withTiming(0, { duration: SLOWMO_RELEASE_MS, easing: EASE.exitSoft }))
+        );
+      }, 220)
+    );
+    tarantinoTimersRef.current.push(
+      setTimeout(() => {
+        band.finale(true);
+      }, 220 + holdMs)
+    );
+    tarantinoTimersRef.current.push(
+      setTimeout(() => {
+        setTarantinoWin(null);
+        setTarantinoWinLanded(false);
+      }, 220 + holdMs + SLOWMO_RELEASE_MS + 40)
+    );
+  };
+
+  const playTarantinoLoss = () => {
+    clearTarantinoTimers();
+    resetTarantinoCamera();
+    setTarantinoWin(null);
+    setTarantinoWinLanded(false);
+    setTarantinoLoss(null);
+    setBulletTime(false);
+    // Quick full-speed fatal bomb eruption (0 ms Act-1 delay), then snap into 0.1× noir-crimson bullet-time!
+    playEvents([
+      sampleEvent('bomb', { amount: 24, slots: [1, 3, 4, 5, 7], cards: [BOARD[1], BOARD[3], BOARD[4], BOARD[5], BOARD[7]] }),
+      sampleEvent('foe_strike', { text: 'FATAL STRIKE' }),
+    ]);
+    tarantinoTimersRef.current.push(
+      setTimeout(() => {
+        band.slowMoDefeat({ defeat: true });
+        triggerCombatShake('medium', stage.w || 375);
+        tarantinoZoom.value = withSequence(
+          withTiming(1.045, { duration: MS.hero * 0.65, easing: EASE.enterSoft }),
+          withDelay(DEFEAT_BULLET_TIME_MS - MS.hero * 0.65 - SLOWMO_RELEASE_MS, withTiming(1, { duration: SLOWMO_RELEASE_MS, easing: EASE.exitSoft }))
+        );
+        tarantinoPanY.value = withSequence(
+          withTiming(6, { duration: MS.hero * 0.65, easing: EASE.enterSoft }),
+          withDelay(DEFEAT_BULLET_TIME_MS - MS.hero * 0.65 - SLOWMO_RELEASE_MS, withTiming(0, { duration: SLOWMO_RELEASE_MS, easing: EASE.exitSoft }))
+        );
+        tarantinoTilt.value = withSequence(
+          withTiming(1.2, { duration: MS.hero * 0.65, easing: EASE.enterSoft }),
+          withDelay(DEFEAT_BULLET_TIME_MS - MS.hero * 0.65 - SLOWMO_RELEASE_MS, withTiming(0, { duration: SLOWMO_RELEASE_MS, easing: EASE.exitSoft }))
+        );
+        setTarantinoLoss({ anchor: 'slot:4', tag: 'BOMB!', icon: 'lorc/time-bomb' });
+      }, 130)
+    );
+  };
+
+  const toggleTarantinoMusic = () => {
+    if (tarantinoMusicOn) {
+      band.halt();
+      setTarantinoMusicOn(false);
+    } else {
+      band.enterFight({
+        arrangement: 'boss',
+        boss: true,
+        status: 'playing',
+        paused: false,
+        hearts: 3,
+        maxHearts: 4,
+        timeLeft: 42,
+        timeTotal: 60,
+        foeHp: 0.25,
+        wave: 1,
+        waves: 1,
+        combo: 5,
+        hotStreak: true,
+        evolutions: [],
+        evolutionEndsMs: Infinity,
+        idleMs: 0,
+        frozen: false,
+        weapons: WEAPON_IDS,
+        alerts: NO_ALERTS,
+        battlePhase: 'battle',
+      });
+      setTarantinoMusicOn(true);
+    }
+  };
+
+  const tarantinoWinIgnition = useMemo<SetIgnition | null>(
+    () =>
+      tarantinoWin
+        ? {
+            id: tarantinoWin.id,
+            math: {
+              cards: 14,
+              baseCards: 6,
+              collateral: {},
+              flatBonus: 24,
+              flatItems: [{ label: 'Blast Powder', amount: 24 }],
+              multiplier: 8.5,
+              multItems: [{ label: 'Rainbow Strike', amount: 8.5 }],
+              rainbow: true,
+              extra: 0,
+              hit: 323,
+              diffTraits: 4,
+              graceUsed: false,
+              sinceLastMs: 1100,
+              combo: 6,
+            },
+            lethal: true,
+            foeName: tarantinoWin.boss ? 'Dread Sovereign' : 'Sparring Dummy',
+            isBossOrElite: tarantinoWin.boss,
+            turnDamage: 1480,
+          }
+        : null,
+    [tarantinoWin]
+  );
+
   const changeSpeed = (s: number) => {
     fxClock.slow = s;
     setSpeed(s);
@@ -387,7 +571,7 @@ export default function FxStudio() {
       <View style={st.page}>
         <Animated.View
           testID="fx-stage-root"
-          style={[st.fight, shakeStyle]}
+          style={[st.fight, stageCameraStyle]}
           onLayout={e => setStage({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}
         >
           <View ref={anchors.rootRef} collapsable={false} pointerEvents="none" style={StyleSheet.absoluteFill} />
@@ -484,8 +668,47 @@ export default function FxStudio() {
             ))}
           </View>
 
-          <FxStage fx={fx} anchors={anchors} size={stage} effects={!reduced} />
-          <ChiaroscuroFlash trigger={flashTrigger} enabled={!reduced} stageW={stage.w || 375} testID="studio-chiaroscuro-flash" />
+          <FxStage fx={fx} anchors={anchors} size={stage} effects={!effectiveReduced} />
+          <KillCamOverlay
+            ignition={tarantinoWinIgnition}
+            victory={Boolean(tarantinoWin)}
+            stars={3}
+            endReason="defeated"
+            damageReceived={0}
+            mistakes={0}
+            hasHearts
+            heartsLeft={4}
+            isBoss={Boolean(tarantinoWin?.boss)}
+            cinemaMode="full"
+            triggerNow={tarantinoWin ? tarantinoWinLanded : false}
+            onSkip={() => {
+              clearTarantinoTimers();
+              resetTarantinoCamera();
+              setTarantinoWin(null);
+              setTarantinoWinLanded(false);
+            }}
+            anchors={anchors}
+            stageSize={stage}
+            enabled={!effectiveReduced}
+            reduced={effectiveReduced}
+          />
+          <DefeatFreezeOverlay
+            active={Boolean(tarantinoLoss)}
+            fatal={tarantinoLoss}
+            anchors={anchors}
+            stageSize={stage}
+            enabled={!effectiveReduced}
+            reduced={effectiveReduced}
+            bulletTime={!effectiveReduced}
+            durationMs={DEFEAT_BULLET_TIME_MS}
+            onComplete={() => {
+              clearTarantinoTimers();
+              resetTarantinoCamera();
+              setTarantinoLoss(null);
+              band.finale(false);
+            }}
+          />
+          <ChiaroscuroFlash trigger={flashTrigger} enabled={!effectiveReduced} stageW={stage.w || 375} testID="studio-chiaroscuro-flash" />
           {fx.cutIn && cutInEntries.length > 0 && (
             <EvolutionCutIn
               key={fx.cutIn.key}
@@ -525,6 +748,33 @@ export default function FxStudio() {
                 testID={`fx-belt-evo-${mode}`}
               />
             ))}
+          </View>
+          <View style={st.wrap}>
+            <Text style={st.heading}>Tarantino 0.1× Battle-End Finisher (Full-Tempo Muffled Music)</Text>
+            <Chip
+              label="Tarantino Win (0.1×)"
+              on={Boolean(tarantinoWin && !tarantinoWin.boss)}
+              onPress={() => playTarantinoWin(false)}
+              testID="fx-tarantino-win"
+            />
+            <Chip
+              label="Tarantino Boss KO (0.1×)"
+              on={Boolean(tarantinoWin?.boss)}
+              onPress={() => playTarantinoWin(true)}
+              testID="fx-tarantino-boss-win"
+            />
+            <Chip
+              label="Tarantino Loss (0.1×)"
+              on={Boolean(tarantinoLoss)}
+              onPress={playTarantinoLoss}
+              testID="fx-tarantino-loss"
+            />
+            <Chip
+              label={tarantinoMusicOn ? 'Battle Music ON' : 'Battle Music OFF'}
+              on={tarantinoMusicOn}
+              onPress={toggleTarantinoMusic}
+              testID="fx-tarantino-music"
+            />
           </View>
           <View style={st.wrap}>
             <Text style={st.heading}>Dopamine Max · Vampire Survivors Showcase</Text>

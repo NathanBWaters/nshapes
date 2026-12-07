@@ -107,11 +107,11 @@ import StageBubble from './StageBubble';
 import TraitChecks, { TRAIT_CHECKS_HEIGHT } from './TraitChecks';
 import { EVOLUTION_CHASSIS, activeWeaponEvolutions } from '../engine/sources';
 import { isCardSticky } from '../engine/cardPredicates';
-import { Anchor, AnchorsProvider, EVENT_FX, EvolutionCutIn, FX_TIMING, FxStage, GearBelt, KillCamOverlay, MultiplierIgnition, SLOWMO_HOLD_MS, SLOWMO_IMPACT_DELAY_MS, SLOWMO_REDUCED_TOTAL_MS, SLOWMO_RELEASE_MS, SLOWMO_SETTLE_PAD_MS, fxClock, scriptFor, useAnchors, useFightFx, type Beat } from '../fx';
+import { Anchor, AnchorsProvider, EVENT_FX, EvolutionCutIn, FX_TIMING, FxStage, GearBelt, KillCamOverlay, MultiplierIgnition, SLOWMO_HOLD_MS, SLOWMO_IMPACT_DELAY_MS, SLOWMO_REDUCED_TOTAL_MS, SLOWMO_RELEASE_MS, SLOWMO_SETTLE_PAD_MS, fxClock, scriptFor, setBulletTime, useAnchors, useFightFx, type Beat } from '../fx';
 import { fxMs } from '../fx/clock';
 import type { EvolutionCutInEntry } from '../fx/EvolutionCutIn';
 import { combatShakeKindOf, hitKindOf } from '../fx/catalog';
-import { SLOWMO_BOSS_EXTRA_HOLD_MS, SLOWMO_BRISK_TOTAL_MS, resolveKillCamMode } from '../fx/KillCamOverlay';
+import { SLOWMO_BOSS_EXTRA_HOLD_MS, SLOWMO_BRISK_TOTAL_MS } from '../fx/KillCamOverlay';
 import { evolutionIdOfEvent, flightFor } from '../fx/script';
 import { counterForWeapon } from '../fx/GearBelt';
 import { buildAllLiveEvolutions, isLiveEvoPermanent, resolveEvolutionLifecycle } from '../ui/evolutionViewModel';
@@ -119,7 +119,7 @@ import { beltSynergyAttrSetWithOrder } from '../loadout';
 import { Banner } from '../fx/visuals';
 import { Btn, DARK, Heart, INK, PopIn, TONE } from './ui';
 import { EvolutionBanner, MegaFlash, type EvolutionBannerEntry } from './RunFx';
-import DefeatFreezeOverlay, { resolveFatalSource } from './DefeatFreezeOverlay';
+import DefeatFreezeOverlay, { DEFEAT_BULLET_TIME_MS, DEFEAT_FREEZE_MS, resolveFatalSource } from './DefeatFreezeOverlay';
 import DefeatOverlay from './DefeatOverlay';
 import WeaponExplainer from './WeaponExplainer';
 import HudInspector, { type HudInspectTarget } from './HudInspector';
@@ -358,6 +358,7 @@ const AdventureRun: React.FC<Props> = ({
   const finishedFiredRef = useRef(false);
   const finishTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const finaleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const defeatStrikeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   // Unified Beat.onLand sync bus state for MultiplierIgnition & KillCamOverlay
   const [leadLandSeq, setLeadLandSeq] = useState(0);
   const [leadImpactMs, setLeadImpactMs] = useState<number>(FX_TIMING.flightMs);
@@ -680,14 +681,18 @@ const AdventureRun: React.FC<Props> = ({
   });
   const victoryZoom = useSharedValue(1);
   const victoryPanY = useSharedValue(0);
+  const victoryTiltDeg = useSharedValue(0);
 
   useEffect(() => () => {
+    setBulletTime(false);
     cancelCombatShake();
     cancelAnimation(victoryZoom);
     cancelAnimation(victoryPanY);
+    cancelAnimation(victoryTiltDeg);
     if (finishTimerRef.current) clearTimeout(finishTimerRef.current);
     if (finaleTimerRef.current) clearTimeout(finaleTimerRef.current);
-  }, [cancelCombatShake, victoryZoom, victoryPanY]);
+    if (defeatStrikeTimerRef.current) clearTimeout(defeatStrikeTimerRef.current);
+  }, [cancelCombatShake, victoryZoom, victoryPanY, victoryTiltDeg]);
 
   // Unified Beat.onLand sync bus: coordinates MultiplierIgnition slam, KillCamOverlay,
   // viewport-scaled combat shake, creature reactions, fighter vocal calls, and impact haptics.
@@ -934,21 +939,21 @@ const AdventureRun: React.FC<Props> = ({
   }, [anchors, run.board.length, run.weapons.length, activeEvoCount, run.status, stage.w, stage.h, hudHeight]);
   const slotRef = useCallback((index: number) => anchors.ref(`slot:${index}`), [anchors]);
 
-  // End of run → Stakes-split KillCamOverlay (victory) or 300 ms DefeatFreezeOverlay → DefeatOverlay (defeat)
+  // End of run → Tarantino 0.1× bullet-time finisher on EVERY battle win (KillCamOverlay) and loss (DefeatFreezeOverlay)
   const endedAtRef = useRef<number | null>(null);
   const slowMoCinema = effects && !reducedMotion && !practice;
-  const victoryImpactDelay = run.lastSetIgnition?.lethal ? SLOWMO_IMPACT_DELAY_MS : 0;
+  // Quick ninja-strike beat at full 1.0× speed before snapping into 0.1× bullet-time:
+  // lethal Set flights wait for `lethalLanded` (~220–290 ms); burn/weapon/passive KOs wait 120 ms so explosions fill the board first.
+  const victoryImpactDelay = run.lastSetIgnition?.lethal
+    ? SLOWMO_IMPACT_DELAY_MS
+    : slowMoCinema
+      ? 120
+      : 0;
   const isVictoryRun = (s: RunState) => s.status === 'won' && (!chrome?.requireKnockoutToWin || s.endReason === 'defeated');
   const fightVictory = isVictoryRun(run);
-  const previousBestStars = startSave.stars[level.id] ?? 0;
   const victoryStars = chrome?.starlessVictory ? null : computeStars(run);
   const isEliteFight = Boolean(chrome?.isEliteEncounter || level.branchOf);
-  const killCamMode = resolveKillCamMode({
-    isBoss: Boolean(level.isBoss),
-    isElite: isEliteFight,
-    previousBestStars,
-    stars: victoryStars,
-  });
+  const killCamMode = slowMoCinema ? 'full' : 'brisk';
   const killCamHoldMs = SLOWMO_HOLD_MS + (level.isBoss ? SLOWMO_BOSS_EXTRA_HOLD_MS : 0);
   const fatalSource = useMemo(
     () => (ended && !fightVictory && !practice ? resolveFatalSource(run) : null),
@@ -963,15 +968,17 @@ const AdventureRun: React.FC<Props> = ({
 
   const handleKillCamImpact = useCallback(() => {
     if (!slowMoCinema || killCamMode !== 'full') return;
-    if (level.isBoss) {
-      triggerCombatShake('large', stageWidthRef.current);
-    }
+    triggerCombatShake(level.isBoss ? 'large' : 'medium', stageWidthRef.current);
     victoryZoom.value = withSequence(
-      withTiming(1.045, { duration: MS.hero * 0.72, easing: EASE.enterSoft }),
+      withTiming(1.06, { duration: MS.hero * 0.72, easing: EASE.enterSoft }),
       withDelay(killCamHoldMs - MS.hero * 0.72, withTiming(1, { duration: SLOWMO_RELEASE_MS, easing: EASE.exitSoft }))
     );
     victoryPanY.value = withSequence(
       withTiming(10, { duration: MS.hero * 0.72, easing: EASE.enterSoft }),
+      withDelay(killCamHoldMs - MS.hero * 0.72, withTiming(0, { duration: SLOWMO_RELEASE_MS, easing: EASE.exitSoft }))
+    );
+    victoryTiltDeg.value = withSequence(
+      withTiming(-0.9, { duration: MS.hero * 0.72, easing: EASE.enterSoft }),
       withDelay(killCamHoldMs - MS.hero * 0.72, withTiming(0, { duration: SLOWMO_RELEASE_MS, easing: EASE.exitSoft }))
     );
     if (finaleTimerRef.current) clearTimeout(finaleTimerRef.current);
@@ -979,12 +986,13 @@ const AdventureRun: React.FC<Props> = ({
       finaleTimerRef.current = null;
       fireFinaleOnce(true);
     }, killCamHoldMs);
-  }, [slowMoCinema, killCamMode, level.isBoss, triggerCombatShake, victoryZoom, victoryPanY, killCamHoldMs, fireFinaleOnce]);
+  }, [slowMoCinema, killCamMode, level.isBoss, triggerCombatShake, victoryZoom, victoryPanY, victoryTiltDeg, killCamHoldMs, fireFinaleOnce]);
 
   const handleKillCamSkip = useCallback(() => {
     if (finishedFiredRef.current) return;
     finishedFiredRef.current = true;
     finaleFiredRef.current = true; // KillCamOverlay invokes band.finale(true) on skip
+    setBulletTime(false);
     if (finishTimerRef.current) {
       clearTimeout(finishTimerRef.current);
       finishTimerRef.current = null;
@@ -993,15 +1001,33 @@ const AdventureRun: React.FC<Props> = ({
       clearTimeout(finaleTimerRef.current);
       finaleTimerRef.current = null;
     }
+    if (defeatStrikeTimerRef.current) {
+      clearTimeout(defeatStrikeTimerRef.current);
+      defeatStrikeTimerRef.current = null;
+    }
     cancelAnimation(victoryZoom);
     cancelAnimation(victoryPanY);
+    cancelAnimation(victoryTiltDeg);
     victoryZoom.value = 1;
     victoryPanY.value = 0;
+    victoryTiltDeg.value = 0;
     onFinish(runRef.current, recordingOf());
-  }, [onFinish, recordingOf, victoryZoom, victoryPanY]);
+  }, [onFinish, recordingOf, victoryZoom, victoryPanY, victoryTiltDeg]);
 
   const handleDefeatFreezeComplete = useCallback(() => {
+    setBulletTime(false);
+    if (defeatStrikeTimerRef.current) {
+      clearTimeout(defeatStrikeTimerRef.current);
+      defeatStrikeTimerRef.current = null;
+    }
+    cancelAnimation(victoryZoom);
+    cancelAnimation(victoryPanY);
+    cancelAnimation(victoryTiltDeg);
+    victoryZoom.value = withTiming(1, { duration: SLOWMO_RELEASE_MS, easing: EASE.exitSoft });
+    victoryPanY.value = withTiming(0, { duration: SLOWMO_RELEASE_MS, easing: EASE.exitSoft });
+    victoryTiltDeg.value = withTiming(0, { duration: SLOWMO_RELEASE_MS, easing: EASE.exitSoft });
     setDefeatFreezeActive(false);
+    fireFinaleOnce(false);
     if (defeatHandledRef.current || finishedFiredRef.current) return;
     if (!practice && onDefeatRecorded) {
       defeatHandledRef.current = true;
@@ -1011,7 +1037,7 @@ const AdventureRun: React.FC<Props> = ({
       finishedFiredRef.current = true;
       onFinish(runRef.current, recordingOf());
     }
-  }, [practice, onDefeatRecorded, onFinish, recordingOf]);
+  }, [practice, onDefeatRecorded, onFinish, recordingOf, fireFinaleOnce, victoryZoom, victoryPanY, victoryTiltDeg]);
 
   useEffect(() => {
     if (!ended) return;
@@ -1021,7 +1047,7 @@ const AdventureRun: React.FC<Props> = ({
     }
     endedAtRef.current = Date.now();
     const won = isVictoryRun(run);
-    // Full KillCam holds band.finale(true) until impact + killCamHoldMs (or tap-to-skip)
+    // Full Tarantino KillCam holds band.finale(true) until impact + killCamHoldMs (or tap-to-skip)
     if (won && slowMoCinema && killCamMode === 'full') {
       // Safety fallback in case KillCam impact callback didn't fire (e.g. non-flying win)
       if (finaleTimerRef.current) clearTimeout(finaleTimerRef.current);
@@ -1033,6 +1059,59 @@ const AdventureRun: React.FC<Props> = ({
         if (finaleTimerRef.current) {
           clearTimeout(finaleTimerRef.current);
           finaleTimerRef.current = null;
+        }
+      };
+    }
+    // Tarantino Loss: quick full-speed strike/explosion beat (130 ms; 0 ms on clock/moves timeout),
+    // then snap into 0.1× bullet-time + underwater full-tempo muffled music until DefeatOverlay opens.
+    if (!won && !practice && slowMoCinema) {
+      const isInstantClockOut =
+        fatalSource?.anchor === 'clock' ||
+        (run.timeLeft !== null && run.timeLeft <= 0) ||
+        (run.movesLeft !== null && run.movesLeft <= 0);
+      const strikeDelayMs = isInstantClockOut ? 0 : 130;
+      const engageTarantinoDefeat = () => {
+        if (defeatFreezeStartedRef.current || defeatHandledRef.current || finishedFiredRef.current) return;
+        defeatFreezeStartedRef.current = true;
+        band.slowMoDefeat({ defeat: true });
+        triggerCombatShake('medium', stageWidthRef.current);
+        const holdMs = DEFEAT_BULLET_TIME_MS;
+        victoryZoom.value = withSequence(
+          withTiming(1.045, { duration: MS.hero * 0.65, easing: EASE.enterSoft }),
+          withDelay(
+            Math.max(120, holdMs - MS.hero * 0.65 - SLOWMO_RELEASE_MS),
+            withTiming(1, { duration: SLOWMO_RELEASE_MS, easing: EASE.exitSoft })
+          )
+        );
+        victoryPanY.value = withSequence(
+          withTiming(6, { duration: MS.hero * 0.65, easing: EASE.enterSoft }),
+          withDelay(
+            Math.max(120, holdMs - MS.hero * 0.65 - SLOWMO_RELEASE_MS),
+            withTiming(0, { duration: SLOWMO_RELEASE_MS, easing: EASE.exitSoft })
+          )
+        );
+        victoryTiltDeg.value = withSequence(
+          withTiming(1.2, { duration: MS.hero * 0.65, easing: EASE.enterSoft }),
+          withDelay(
+            Math.max(120, holdMs - MS.hero * 0.65 - SLOWMO_RELEASE_MS),
+            withTiming(0, { duration: SLOWMO_RELEASE_MS, easing: EASE.exitSoft })
+          )
+        );
+        setDefeatFreezeActive(true);
+      };
+      if (strikeDelayMs === 0) {
+        engageTarantinoDefeat();
+      } else {
+        if (defeatStrikeTimerRef.current) clearTimeout(defeatStrikeTimerRef.current);
+        defeatStrikeTimerRef.current = setTimeout(() => {
+          defeatStrikeTimerRef.current = null;
+          engageTarantinoDefeat();
+        }, strikeDelayMs);
+      }
+      return () => {
+        if (defeatStrikeTimerRef.current) {
+          clearTimeout(defeatStrikeTimerRef.current);
+          defeatStrikeTimerRef.current = null;
         }
       };
     }
@@ -1058,10 +1137,12 @@ const AdventureRun: React.FC<Props> = ({
     setTips([]);
   }, [ended]);
   useEffect(() => {
-    // The last cascade plays out first; hand off right as KillCam finishes or trigger 300 ms DefeatFreezeOverlay!
+    // The last cascade plays out first; hand off right as KillCam finishes or trigger reduced-motion DefeatFreezeOverlay
     if (!ended || fx.busy || finishedFiredRef.current) return;
     const won = isVictoryRun(runRef.current);
     if (!won && !practice) {
+      // Live Tarantino defeats are launched directly by the quick-strike timer above so particles freeze mid-explosion!
+      if (slowMoCinema) return;
       if (!defeatFreezeStartedRef.current && !defeatHandledRef.current) {
         defeatFreezeStartedRef.current = true;
         setDefeatFreezeActive(true);
@@ -1133,12 +1214,19 @@ const AdventureRun: React.FC<Props> = ({
         clearTimeout(finaleTimerRef.current);
         finaleTimerRef.current = null;
       }
+      if (defeatStrikeTimerRef.current) {
+        clearTimeout(defeatStrikeTimerRef.current);
+        defeatStrikeTimerRef.current = null;
+      }
+      setBulletTime(false);
       fx.reset?.();
       cancelCombatShake();
       cancelAnimation(victoryZoom);
       cancelAnimation(victoryPanY);
+      cancelAnimation(victoryTiltDeg);
       victoryZoom.value = 1;
       victoryPanY.value = 0;
+      victoryTiltDeg.value = 0;
       recorder.current = new FightRecorder(nextSeed);
       lastEventId.current = 0;
       endedAtRef.current = null;
@@ -1367,7 +1455,7 @@ const AdventureRun: React.FC<Props> = ({
     transform: [
       { translateX: shakeValues.translateX.value },
       { translateY: shakeValues.translateY.value + victoryPanY.value },
-      { rotate: `${shakeValues.rotateDeg.value}deg` },
+      { rotate: `${shakeValues.rotateDeg.value + victoryTiltDeg.value}deg` },
       { scale: victoryZoom.value },
     ],
   }));
@@ -3652,7 +3740,15 @@ const AdventureRun: React.FC<Props> = ({
         isElite={isEliteFight}
         impactDelayMs={victoryImpactDelay}
         cinemaMode={killCamMode}
-        triggerNow={fightVictory && !practice ? (run.lastSetIgnition?.lethal && slowMoCinema ? lethalLanded : true) : false}
+        triggerNow={
+          fightVictory && !practice
+            ? run.lastSetIgnition?.lethal && slowMoCinema
+              ? lethalLanded
+              : slowMoCinema
+                ? undefined
+                : true
+            : false
+        }
         onImpact={handleKillCamImpact}
         onSkip={handleKillCamSkip}
         anchors={anchors}
@@ -3660,7 +3756,7 @@ const AdventureRun: React.FC<Props> = ({
         enabled={effects && !practice}
         reduced={reducedMotion}
       />
-      {/* 300 ms Defeat Freeze-Frame + crimson fatal-source ring handing off at 0 ms into DefeatOverlay */}
+      {/* Tarantino 0.1× bullet-time defeat freeze-frame + crimson fatal-source ring handing off into DefeatOverlay */}
       <DefeatFreezeOverlay
         active={defeatFreezeActive}
         fatal={fatalSource}
@@ -3669,6 +3765,8 @@ const AdventureRun: React.FC<Props> = ({
         enabled={effects && !practice}
         reduced={reducedMotion}
         timeLeft={run.timeLeft}
+        bulletTime={slowMoCinema}
+        durationMs={slowMoCinema ? DEFEAT_BULLET_TIME_MS : DEFEAT_FREEZE_MS}
         onComplete={handleDefeatFreezeComplete}
       />
       {opening && effects && !practice && anchors.rect('board') && (

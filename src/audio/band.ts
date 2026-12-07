@@ -167,9 +167,11 @@ class Band {
   private lastFighterCallAt = new Map<string, number>();
   private storyHeroMode = false;
   private freePlayMode = false;
-  /** Expedition 33 slow-mo time-dilation factor (1 = normal, <1 = tempo + pitch dragging down into hit-stop) */
+  /** Legacy slow-mo tempo factor (kept at 1 during Tarantino muffled slow-mo so the beat never drags). */
   private slowMo = 1;
   private slowMoTimer: ReturnType<typeof setTimeout> | null = null;
+  /** True while Tarantino battle-end underwater low-pass muffling is active (locks filterHz against trailing setMood). */
+  private muffleLocked = false;
   /** Adaptive synthwave conductor (used whenever activeSong !== 'classic'). */
   private synthwave = new SynthwaveConductor();
   private playingSong: SongId = getActiveAudioConfig().soundtrack.activeSong;
@@ -535,6 +537,20 @@ class Band {
     if (this.slowMoTimer) clearTimeout(this.slowMoTimer);
     this.slowMoTimer = null;
     this.slowMo = 1;
+    this.muffleLocked = false;
+  }
+
+  /** True when the music bus is currently muffled underwater during a Tarantino 0.1× finisher. */
+  get isMuffled(): boolean {
+    return this.muffleLocked;
+  }
+
+  /** Open the low-pass filter wide back up so crisp hi-fi music blooms immediately on the reward/results screen. */
+  unmuffleMusic(glideSec = 0.18, level = 0.96) {
+    this.clearSlowMo();
+    chip.setMusicFilter(18000, glideSec);
+    chip.setMusicLevel(level, Math.max(0.16, glideSec));
+    this.applied = { filterHz: 18000, level, echo: this.applied.echo };
   }
 
   private snapEnv(m: Mix) {
@@ -794,6 +810,7 @@ class Band {
 
   /** Start following a fight. Plays a crisp 1-bar INTRO_PICKUP once before Bar 0 on Classic; synthwave transitions via battlePhase. */
   enterFight(mood: FightMood) {
+    this.clearSlowMo();
     this.mood = null;
     this.previewPhase = null;
     this.loadoutPreview = null;
@@ -853,20 +870,22 @@ class Band {
     const a = this.applied;
     const echoSteps = getActiveAudioConfig().space.musicEchoSteps;
     const echo = Math.round(this.stepDur() * echoSteps * 100) / 100;
-    const filterJump =
-      a.filterHz < 0 ||
-      Math.abs(a.filterHz - this.mix.filterHz) >= 60 ||
-      (this.mix.filterHz <= 4000 && a.filterHz !== this.mix.filterHz) ||
-      (this.mix.filterHz >= 17500 && a.filterHz < 17500);
-    const levelJump = a.level < 0 || Math.abs(a.level - this.mix.level) >= 0.015;
     const echoJump = a.echo < 0 || Math.abs(a.echo - echo) >= 0.015;
-    if (filterJump) {
-      chip.setMusicFilter(this.mix.filterHz, glide);
-      a.filterHz = this.mix.filterHz;
-    }
-    if (levelJump) {
-      chip.setMusicLevel(this.mix.level, glide);
-      a.level = this.mix.level;
+    if (!this.muffleLocked) {
+      const filterJump =
+        a.filterHz < 0 ||
+        Math.abs(a.filterHz - this.mix.filterHz) >= 60 ||
+        (this.mix.filterHz <= 4000 && a.filterHz !== this.mix.filterHz) ||
+        (this.mix.filterHz >= 17500 && a.filterHz < 17500);
+      const levelJump = a.level < 0 || Math.abs(a.level - this.mix.level) >= 0.015;
+      if (filterJump) {
+        chip.setMusicFilter(this.mix.filterHz, glide);
+        a.filterHz = this.mix.filterHz;
+      }
+      if (levelJump) {
+        chip.setMusicLevel(this.mix.level, glide);
+        a.level = this.mix.level;
+      }
     }
     if (echoJump) {
       chip.setEchoTime(echo);
@@ -1971,40 +1990,72 @@ class Band {
   }
 
   /**
-   * Expedition 33 slow-mo knockout: time drags down on the live soundtrack (tempo slows,
-   * pitch sags, low-pass closes into cavernous stillness) while a deep sub-drop and
-   * pitch-bending metallic resonance hold the impact breath before `finale(true)` blooms.
+   * Tarantino 0.1× battle-end muffle: keeps the music pumping at 100% FULL TEMPO
+   * (zero tempo slowdown, zero halt) while snapping a deep underwater low-pass filter
+   * (`18 kHz → 260 Hz` in 90 ms) across the music bus so only the warm pulsing bass
+   * heartbeat remains while razor-crisp unmuffled impact SFX slice cleanly over the top.
+   * `finale(won)` / `unmuffleMusic()` snaps the filter wide open the instant Rewards open.
    */
-  slowMoDefeat(opts: { boss?: boolean; perfectParry?: boolean } = {}) {
+  slowMoDefeat(opts: { boss?: boolean; perfectParry?: boolean; defeat?: boolean } = {}) {
     this.clearSlowMo();
-    this.slowMo = 0.36;
-    chip.setMusicFilter(320, 0.34);
-    chip.setMusicLevel(0.32, 0.3);
-    this.applied = { filterHz: 320, level: 0.32, echo: this.applied.echo };
+    this.slowMo = 1;
+    this.muffleLocked = true;
+    const muffleHz = opts.defeat ? 230 : 260;
+    const muffleLevel = opts.defeat ? 0.56 : 0.62;
+    chip.setMusicFilter(muffleHz, 0.09);
+    chip.setMusicLevel(muffleLevel, 0.14);
+    this.applied = { filterHz: muffleHz, level: muffleLevel, echo: this.applied.echo };
+    if (opts.defeat) {
+      const c = this.cueCtx(0, true, 0, 'S');
+      if (c) {
+        subDrop(c.t, 0.9, SFX, 'S');
+        drum('thud', c.t, 0.95, SFX, undefined, false, 'S', 'hall');
+      }
+      return;
+    }
     const emphasis = opts.perfectParry ? 2 : opts.boss ? 1 : 0;
     this.cue('slowMoDefeat', { amount: emphasis });
-    // Never arm a real wall-clock timer to halt live playback during headless offline renders
-    if (this.clockOverride === null && !chip.isOffline) {
-      this.slowMoTimer = setTimeout(() => {
-        this.slowMoTimer = null;
-        // Halt the slowed combat bed at the trough of time-freeze so only the hall resonance lingers
-        this.halt();
-      }, 420);
-    }
   }
 
-  /** The fight is over (Tier S ceremonial hall opt-in): the band stops on a cadence (won) or falls apart (lost). */
+  /**
+   * The fight is over (Tier S ceremonial hall opt-in): snaps the Tarantino muffle wide
+   * open (`260 Hz → 18 kHz`) so the music blooms right back on the reward/defeat screen
+   * without dead silence, while layering the celebratory victory (or defeat) cadence.
+   */
   finale(won: boolean) {
     const c = this.cueCtx(0, true, 0, 'S');
-    this.halt();
+    const wasPlaying = this.isPlaying;
+    this.clearSlowMo();
     this.mood = null;
     this.introStepsLeft = 0;
     this.heat.clear();
-    // Re-open the music filter cleanly after slow-mo muffling so the results screen arrives crisp
-    chip.setMusicFilter(18000, 0.16);
-    chip.setMusicLevel(1, 0.22);
-    this.applied = { filterHz: -1, level: -1, echo: -1 };
+    // Snap the low-pass filter wide open right as the reward/defeat screen appears!
+    const targetLevel = won ? 0.96 : 0.76;
+    chip.setMusicFilter(18000, 0.18);
+    chip.setMusicLevel(targetLevel, 0.22);
+    if (wasPlaying) {
+      // Keep the live soundtrack pumping seamlessly into the reward screen (zero dead air!)
+      this.mix = {
+        ...this.mix,
+        battlePhase: 'overworld',
+        intensity: won ? 0.64 : 0.42,
+        drums: won ? 2 : 1,
+        lead: true,
+        leadGain: won ? 0.9 : 0.65,
+        heartbeat: false,
+        clock: 0,
+        finisher: false,
+        lounge: false,
+        frozen: false,
+        filterHz: 18000,
+        level: targetLevel,
+      };
+      this.applied = { filterHz: 18000, level: targetLevel, echo: this.applied.echo };
+    } else {
+      this.applied = { filterHz: -1, level: -1, echo: -1 };
+    }
     if (!c) return;
+    chip.duck(0.28, c.t, 0.72);
     chip.duckSfx(0.65, c.t, 0.9);
     const f = (degree: number, octave: number) => foldFreq(degreeToFreq(won ? c.mode : 'aeolian', c.key, degree, octave), 2600);
     const beat = c.g * 8;
@@ -2097,6 +2148,7 @@ class Band {
       storyHeroMode: this.storyHeroMode,
       freePlayMode: this.freePlayMode,
       slowMo: this.slowMo,
+      muffleLocked: this.muffleLocked,
       synthwave: this.synthwave.snapshot(),
     };
   }
@@ -2130,6 +2182,7 @@ class Band {
     this.storyHeroMode = prev.storyHeroMode;
     this.freePlayMode = prev.freePlayMode;
     this.slowMo = prev.slowMo;
+    this.muffleLocked = prev.muffleLocked;
     this.synthwave.restore(prev.synthwave);
   }
 
@@ -2154,6 +2207,7 @@ class Band {
     this.storyHeroMode = false;
     this.freePlayMode = false;
     this.slowMo = 1;
+    this.muffleLocked = false;
     this.playingSong = getActiveAudioConfig().soundtrack.activeSong;
     this.pendingSong = null;
     this.synthwave.reset();
@@ -2199,6 +2253,7 @@ class Band {
     this.storyHeroMode = false;
     this.freePlayMode = false;
     this.slowMo = 1;
+    this.muffleLocked = false;
     this.playingSong = getActiveAudioConfig().soundtrack.activeSong;
     this.pendingSong = null;
     this.synthwave.reset();

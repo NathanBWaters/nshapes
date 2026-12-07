@@ -33,14 +33,14 @@ import { band } from '@/audio';
 import { COLORS } from '@/utils/colors';
 import { EASE, MS, exitMs, viewportShakeScale } from '@/utils/motion';
 import type { Anchors } from './anchors';
-import { fxMs } from './clock';
+import { fxMs, setBulletTime } from './clock';
 import type { RunState, SetIgnition } from '../types';
 import { resolveVictoryCallout } from '../victoryCallout';
 
 /** Let the lethal Set's cards reach the foe before time slows (matches FX_TIMING.flightMs + audio-grid slip ≈ 290 ms) */
 export const SLOWMO_IMPACT_DELAY_MS = 290;
-/** How long the suspended Clair-Obscur slow-mo breath holds before releasing into Results */
-export const SLOWMO_HOLD_MS = 780;
+/** How long the suspended Tarantino 0.1× bullet-time hold savors flying particles before releasing into Results */
+export const SLOWMO_HOLD_MS = 1280;
 /** Extra ceremonial hold granted to Boss KOs (: 780 -> 980 ms) */
 export const SLOWMO_BOSS_EXTRA_HOLD_MS = 200;
 /** Smooth release back to color as the victory fanfare swells and hands off */
@@ -219,12 +219,15 @@ const ChromaShard: React.FC<{
   );
 };
 
-/** Web-only GPU-composited monochrome chiaroscuro backdrop filter */
-const WEB_NOIR_STYLE: ViewStyle | undefined =
+/**
+ * Web-only Tarantino selective-color cinema grade: boosts contrast & saturation
+ * instead of dulling vibrant 0.1× flying Dopamine Max particles into flat gray.
+ */
+const WEB_TARANTINO_WIN_GRADE: ViewStyle | undefined =
   Platform.OS === 'web'
     ? ({
-        backdropFilter: 'grayscale(0.92) contrast(1.22) brightness(0.84)',
-        WebkitBackdropFilter: 'grayscale(0.92) contrast(1.22) brightness(0.84)',
+        backdropFilter: 'contrast(1.16) saturate(1.24)',
+        WebkitBackdropFilter: 'contrast(1.16) saturate(1.24)',
       } as unknown as ViewStyle)
     : undefined;
 
@@ -316,6 +319,7 @@ const KillCamOverlay: React.FC<Props> = ({
   const handleSkip = useCallback(() => {
     if (!canSkip || skippedRef.current || !activeKey) return;
     skippedRef.current = true;
+    setBulletTime(false);
     clearAllTimers();
     cancelAllAnims();
     setCanSkip(false);
@@ -343,6 +347,7 @@ const KillCamOverlay: React.FC<Props> = ({
   // Reset per-fight refs when victory clears (e.g. instant retry / new fight)
   useEffect(() => {
     if (!victory) {
+      setBulletTime(false);
       clearAllTimers();
       cancelAllAnims();
       firedKey.current = null;
@@ -459,7 +464,9 @@ const KillCamOverlay: React.FC<Props> = ({
         return;
       }
 
-      // Full cinema: engage Expedition 33 audio time-dilation on the EXACT impact frame
+      // Full cinema: snap live battlefield particles into TRUE 0.1× Tarantino bullet-time
+      // AND muffle the full-tempo battle soundtrack underwater right on the lethal impact frame!
+      setBulletTime(true);
       band.slowMoDefeat({
         boss: effectiveBoss || isElite,
         perfectParry: ignition?.parryKind === 'perfect',
@@ -472,11 +479,15 @@ const KillCamOverlay: React.FC<Props> = ({
       const holdMs = fxMs(holdDurationMs);
       const relMs = fxMs(SLOWMO_RELEASE_MS);
 
+      // Keep 0.1× Tarantino bullet-time active all the way through the 240 ms release fade
+      // so suspended particles never abruptly fast-forward right before Results opens!
+      // (setBulletTime(false) runs cleanly on completion at holdMs + relMs, tap-skip, !victory, or unmount.)
+
       // Unlock tap & keyboard skip cleanly after accidental-tap guard (250 ms)
       timers.current.push(setTimeout(() => setCanSkip(true), fxMs(SLOWMO_SKIP_GUARD_MS)));
       timers.current.push(setTimeout(() => setShowSkipHint(true), fxMs(SLOWMO_SKIP_HINT_MS)));
 
-      // 1. Painterly monochrome chiaroscuro wash
+      // 1. Tarantino selective-color high-contrast cinema framing (vibrant 0.1× particles stay saturated!)
       noirOp.value = withSequence(
         withTiming(1, { duration: fxMs(MS.feedback), easing: EASE.enter }),
         withDelay(holdMs - fxMs(MS.feedback), withTiming(0, { duration: relMs, easing: EASE.exitSoft }))
@@ -532,6 +543,7 @@ const KillCamOverlay: React.FC<Props> = ({
 
       timers.current.push(
         setTimeout(() => {
+          setBulletTime(false);
           setCanSkip(false);
           setShowSkipHint(false);
           setActiveKey(cur => (cur === triggerKey ? null : cur));
@@ -545,7 +557,7 @@ const KillCamOverlay: React.FC<Props> = ({
         waitTimerRef.current = null;
         start();
       }, fxMs(impactDelayMs + 150));
-    } else if (triggerNow === undefined && ignition?.lethal && fxMs(impactDelayMs) > 0) {
+    } else if (triggerNow === undefined && !isQuiet && fxMs(impactDelayMs) > 0) {
       waitTimerRef.current = setTimeout(() => {
         waitTimerRef.current = null;
         start();
@@ -563,6 +575,7 @@ const KillCamOverlay: React.FC<Props> = ({
   }, [triggerKey, triggerNow]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => () => {
+    setBulletTime(false);
     clearAllTimers();
     cancelAllAnims();
   }, [clearAllTimers, cancelAllAnims]);
@@ -608,8 +621,8 @@ const KillCamOverlay: React.FC<Props> = ({
       accessibilityLabel={canSkip ? 'Tap to continue to victory results' : undefined}
       style={st.root}
     >
-      {/* Clair-Obscur monochrome painterly slow-mo grade (full cinema only) */}
-      {isFullCinema && <Animated.View style={[st.noirWash, WEB_NOIR_STYLE, noirStyle]} />}
+      {/* Tarantino selective-color high-contrast cinema grade (keeps vibrant 0.1× particles glowing!) */}
+      {isFullCinema && <Animated.View style={[st.noirWash, WEB_TARANTINO_WIN_GRADE, noirStyle]} />}
 
       {/* Cinematic ink + brushed-gold letterbox framing (full cinema only) */}
       {isFullCinema && (
@@ -708,7 +721,9 @@ const st = StyleSheet.create({
   },
   noirWash: {
     ...StyleSheet.absoluteFillObject,
-    backgroundColor: Platform.OS === 'web' ? 'rgba(15, 13, 12, 0.24)' : 'rgba(14, 12, 11, 0.44)',
+    backgroundColor: Platform.OS === 'web' ? 'rgba(12, 9, 8, 0.14)' : 'rgba(14, 11, 10, 0.24)',
+    borderWidth: 6,
+    borderColor: 'rgba(245, 184, 0, 0.24)',
   },
   letterboxTop: {
     position: 'absolute',
@@ -776,11 +791,11 @@ const st = StyleSheet.create({
     borderWidth: 2,
     borderColor: '#F5B800',
     borderRadius: 10,
-    paddingHorizontal: 22,
+    paddingHorizontal: 18,
     paddingVertical: 10,
     alignItems: 'center',
     gap: 2,
-    maxWidth: 340,
+    maxWidth: 356,
   },
   bannerBrisk: {
     paddingHorizontal: 16,
@@ -790,7 +805,7 @@ const st = StyleSheet.create({
     fontSize: 10,
     fontWeight: '900',
     color: '#FFE84D',
-    letterSpacing: 2.2,
+    letterSpacing: 1.4,
     textTransform: 'uppercase',
   },
   bannerText: {

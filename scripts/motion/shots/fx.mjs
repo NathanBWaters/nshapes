@@ -37,4 +37,13 @@ export default {
     prepare: (page, h) => h.tap('fx-toggle-dopamine'),
     maxFrames: 120,
   }),
+  'tarantino-win': studio('tarantino-win', 'fx-tarantino-win', 'Tarantino 0.1× bullet-time battle win: full-speed ninja-strike explosion snapping into 0.1× suspended particles + gold letterbox + slash (effects studio)', {
+    maxFrames: 130,
+  }),
+  'tarantino-boss-win': studio('tarantino-boss-win', 'fx-tarantino-boss-win', 'Tarantino 0.1× Boss KO: full-speed Hyper-Cascade snapping into 0.1× bullet-time + crossed double X-slash + crimson-gold shards (effects studio)', {
+    maxFrames: 140,
+  }),
+  'tarantino-loss': studio('tarantino-loss', 'fx-tarantino-loss', 'Tarantino 0.1× battle loss: full-speed fatal bomb eruption snapping into 0.1× noir-crimson bullet-time + crimson letterbox + slash + fatal ring (effects studio)', {
+    maxFrames: 110,
+  }),
 };
