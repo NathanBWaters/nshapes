@@ -43,3 +43,14 @@ Every live battle victory and defeat executes a full-speed `1.0×` ninja-strike 
   - `f293–f307` (`4,688–4,912 ms`): Letterbox bars retract smoothly, banner fades cleanly, trailing sparkles dissipate into calm idle (`0%` CPU).
   - **Caught & fixed on r1 → r2:** Fixed `FINISHING BLOW FEEL LAB` header & live readout badge truncation on 390px mobile via `flexWrap: 'wrap'` (`finisher-feel-lab-mobile-r2.png` verified zero truncation across header, countdown strip, and `−0.5s / +0.5s` stepper + preset rows).
 - **Rubric Scores:** `10/10/10/10/10/10/10` (Response 10 · Readability 10 · Motion 10 · Staging 10 · Rhythm 10 · Identity 10 · Sync 10).
+
+## `/fx-feedback` Inline `1×` Match → `0.1×` Slow-Mo Finisher Preview (`r1 → r2`)
+- **Transition Fidelity Inside `/fx-feedback`:** Toggling `Finisher 2×` inside `FxPreviewStage` now plays the authentic battle cadence instead of only scaling damage size:
+  1. Auto-snaps speed to `1×` if previously `< 1×` so you judge authentic `1×` strike motion.
+  2. Fires a normal-speed `1×` Set + Weapon match burst (`2×` simulated VFX damage weight, crisp `18 kHz` audio) for `1× Lead` (`220 ms` default; `120 / 220 / 320 ms` presets).
+  3. Snaps into Tarantino bullet-time (`setBulletTime(true)`, proportional `KillCamOverlay` letterbox + katana slash + `FLAWLESS VICTORY!` + golden shards, Dutch camera push `1.06× / +8px / -0.9°`, `band.slowMoDefeat` underwater muffle) for `finisherHoldMs` (`4.28 s`).
+  4. Releases camera & letterbox, calls `band.unmuffleMusic(0.18, 0.96)` (blooming battle music back to `18 kHz` without halting the preview soundtrack), restores `1×` speed, rests cleanly, and loops back into a normal `1×` match start (plus `Loop: Every Hit (1×→Slow)` vs `Loop: Normal ↔ Finisher` A/B toggle).
+- **Visual Audit & r1 → r2 Fix (`390×844` mobile + `1280×800` desktop Chromium captures, `0` console errors):**
+  - **r1 capture** (`fx-feedback-finisher-1x-strike.png`, `fx-feedback-finisher-slowmo-mobile.png`, `fx-feedback-finisher-drawer-mobile.png`, `fx-feedback-finisher-released.png`, `fx-feedback-finisher-slowmo-desktop.png`): Verified clean `1× MATCH HIT` → proportional `KillCamOverlay` `0.1× SLOW-MO` → clean release, but spotted that the live phase/tempo bar sat below the 3–4 wrapped control button rows and clipped at the bottom edge above the fold.
+  - **r2 fix & re-capture** (`fx-feedback-finisher-r2-1x-strike.png`, `fx-feedback-finisher-r2-slowmo-mobile.png`, `fx-feedback-finisher-r2-slowmo-desktop.png`): Lifted the compact dark tempo strip (`fx-preview-finisher-phase`) flush beneath the preview stage above the controls bar, so `⚡ 1× MATCH HIT → snapping to 0.1× slow-mo…` → `🎬 0.1× SLOW-MO · 3.2s left` + live progress bar remain 100% visible above the fold on both mobile and desktop alongside the inline tuning strip (`HOLD`, `SLOW-MO`, `WEIGHT`, `1× LEAD`, `Loop`).
+- **Rubric Scores:** `10/10/10/10/10/10/10`.

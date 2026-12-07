@@ -9,7 +9,7 @@
  * - Entry points from SettingsSheet, FeedbackDeckScreen switcher, and Change Ledger
  */
 import React from 'react';
-import { fireEvent, render, within } from '@testing-library/react-native';
+import { act, fireEvent, render, within } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { ALL_ARMORY_WEAPON_IDS } from '@/adventure/data/armory';
 import { band, setMusicEnabled, setSfxOverride } from '@/audio';
@@ -41,7 +41,13 @@ import {
   saveItemFeedback,
   syncMyFeedbackFromServer,
 } from '@/feedback/store';
-import { fxClock, fxClockSlowForSpeed } from '@/adventure/fx';
+import { fxClock, fxClockSlowForSpeed, SLOWMO_RELEASE_MS } from '@/adventure/fx';
+import {
+  FinisherBulletSpeedStorage,
+  FinisherDamageMultStorage,
+  FinisherSlowMoHoldMsStorage,
+  resetFinisherTuningDefaults,
+} from '@/utils/fxSettingsStorage';
 import { scaleCanvasFrameDtMs } from '@/adventure/fx/dopamineMax/DopamineCanvas.web';
 import { band as realBand } from '@/audio/band';
 import { playSounds } from '@/audio/fightAudio';
@@ -79,6 +85,10 @@ jest.mock('@/components/Icon', () => {
   };
 });
 
+jest.mock('@/hooks/useGuardedFrameCallback', () => ({
+  useGuardedFrameCallback: () => ({ setActive: () => {}, isActive: false, callbackId: -1 }),
+}));
+
 jest.mock('@/audio', () => ({
   sfx: jest.fn(),
   unlockAudio: jest.fn(),
@@ -104,6 +114,11 @@ jest.mock('@/audio', () => ({
     }),
     cue: jest.fn(),
     payout: jest.fn(),
+    slowMoDefeat: jest.fn(),
+    unmuffleMusic: jest.fn(),
+    finale: jest.fn(),
+    playKillCamRiser: jest.fn(),
+    playKillCamShatter: jest.fn(),
   },
   music: { play: jest.fn(), stop: jest.fn() },
   setMusicEnabled: jest.fn(),
@@ -641,6 +656,108 @@ describe('FxFeedbackDeckScreen (Unified Visual FX + Sound FX + Battle Music)', (
     );
     for (let i = 1; i < speedsAt10k.length; i++) {
       expect(speedsAt10k[i]).toBeLessThan(speedsAt10k[i - 1]);
+    }
+  });
+
+  it('plays the full 1× match -> slow-mo transition -> unmuffle release -> normal 1× repeat when Finisher mode is toggled ON in FxPreviewStage', () => {
+    jest.useFakeTimers({ doNotFake: ['requestAnimationFrame', 'cancelAnimationFrame'] });
+    resetFinisherTuningDefaults();
+    try {
+      const view = render(wrap(<FxFeedbackDeckScreen />));
+
+      // Measure stage so stageReady === true and live loops run
+      fireEvent(view.getByTestId('fx-preview-stage'), 'layout', {
+        nativeEvent: { layout: { width: 360, height: 390 } },
+      });
+
+      // Set playback to 0.1× first -> toggling Finisher ON must snap speed back to 1× so you feel the real 1×->0.1× transition!
+      fireEvent.press(view.getByTestId('fx-preview-speed-0.1'));
+      expect(fxClock.slow).toBeCloseTo(10, 5);
+
+      // Enable live battle music so we verify slowMoDefeat muffle + unmuffleMusic bloom without finale() halt
+      fireEvent.press(view.getByTestId('fx-feedback-music-toggle'));
+      (band.slowMoDefeat as jest.Mock).mockClear();
+      (band.unmuffleMusic as jest.Mock).mockClear();
+      (band.finale as jest.Mock).mockClear();
+
+      // Toggle Finisher 2× ON
+      fireEvent.press(view.getByTestId('fx-preview-finisher-toggle'));
+      expect(fxClock.slow).toBeCloseTo(1, 5);
+      expect(view.getByTestId('fx-preview-finisher-drawer')).toBeTruthy();
+      expect(view.getByTestId('fx-preview-finisher-phase')).toBeTruthy();
+
+      // Advance past 28ms restart delay -> match hits at normal 1× speed (bulletTime still 1!)
+      act(() => {
+        jest.advanceTimersByTime(40);
+      });
+      expect(fxClock.bulletTime).toBe(1);
+      expect(view.queryByTestId('kill-cam-overlay')).toBeNull();
+      expect(view.getByTestId('fx-preview-finisher-phase')).toHaveTextContent(/1× MATCH HIT/);
+
+      // Advance past 220ms ninja-strike lead-in -> SNAP into 0.1× bullet-time + KillCamOverlay + underwater music muffle!
+      act(() => {
+        jest.advanceTimersByTime(220);
+      });
+      expect(fxClock.bulletTime).toBeCloseTo(10, 5);
+      expect(view.getByTestId('kill-cam-overlay')).toBeTruthy();
+      expect(band.slowMoDefeat).toHaveBeenCalled();
+      expect(view.getByTestId('fx-preview-finisher-phase')).toHaveTextContent(/0\.1× SLOW-MO/);
+
+      // Still suspended in 0.1× slow-mo halfway through the 4.28s hold!
+      act(() => {
+        jest.advanceTimersByTime(2500);
+      });
+      expect(fxClock.bulletTime).toBeCloseTo(10, 5);
+      expect(view.getByTestId('kill-cam-overlay')).toBeTruthy();
+
+      // At hold end (4280ms total hold) -> music blooms back bright via unmuffleMusic (NEVER halts via finale!)
+      (band.unmuffleMusic as jest.Mock).mockClear();
+      act(() => {
+        jest.advanceTimersByTime(1820);
+      });
+      expect(band.unmuffleMusic).toHaveBeenCalled();
+      expect(band.finale).not.toHaveBeenCalled();
+
+      // After release fade completes -> restores 1× speed cleanly & unmounts KillCamOverlay before next loop repeat
+      act(() => {
+        jest.advanceTimersByTime(SLOWMO_RELEASE_MS + 60);
+      });
+      expect(fxClock.bulletTime).toBe(1);
+      expect(view.queryByTestId('kill-cam-overlay')).toBeNull();
+
+      // Inline Finisher Feel controls update MMKV prefs cleanly
+      fireEvent.press(view.getByTestId('fx-preview-finisher-hold-minus'));
+      expect(FinisherSlowMoHoldMsStorage.get()).toBe(3780);
+      fireEvent.press(view.getByTestId('fx-preview-finisher-speed-0.05'));
+      expect(FinisherBulletSpeedStorage.get()).toBe(0.05);
+      fireEvent.press(view.getByTestId('fx-preview-finisher-mult-3'));
+      expect(FinisherDamageMultStorage.get()).toBe(3);
+      expect(view.getByTestId('fx-preview-finisher-toggle')).toHaveTextContent('★ Finisher 3×');
+
+      // Loop mode toggles between Every Hit and Normal <-> Finisher A/B
+      fireEvent.press(view.getByTestId('fx-preview-finisher-loop-mode'));
+      expect(view.getByTestId('fx-preview-finisher-loop-mode')).toHaveTextContent('Loop: Normal ↔ Finisher');
+
+      // loopIntervalMsForSpeed allocates full lead + hold + release + calm rest room for finisher loops
+      const finisherLoopMs = loopIntervalMsForSpeed(1, {
+        sfxMode: 'full_proc',
+        hasCascade: false,
+        chainWithSet: true,
+        isFinishingBlow: true,
+        finisherHoldMs: 4280,
+        finisherLeadMs: 220,
+      });
+      expect(finisherLoopMs).toBeGreaterThanOrEqual(5400);
+
+      jest.clearAllTimers();
+      jest.useRealTimers();
+      view.unmount();
+      expect(fxClock.bulletTime).toBe(1);
+      expect(fxClock.slow).toBe(1);
+    } finally {
+      resetFinisherTuningDefaults();
+      jest.clearAllTimers();
+      jest.useRealTimers();
     }
   });
 });

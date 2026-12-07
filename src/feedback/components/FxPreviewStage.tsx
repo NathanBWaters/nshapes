@@ -9,7 +9,14 @@
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import Animated from 'react-native-reanimated';
+import Animated, {
+  cancelAnimation,
+  useAnimatedStyle,
+  useSharedValue,
+  withDelay,
+  withSequence,
+  withTiming,
+} from 'react-native-reanimated';
 import { band, setSfxOverride, unlockAudio } from '@/audio';
 import { playSounds, soundsFor } from '@/audio/fightAudio';
 import type { SongId } from '@/audio/types';
@@ -23,24 +30,36 @@ import { useEnemyConductor } from '@/hooks/useEnemyConductor';
 import { useFighterConductor } from '@/hooks/useFighterConductor';
 import {
   EdgeBounceStorage,
+  FINISHER_SLOWMO_BASE_HOLD_MS,
+  FINISHER_SLOWMO_HOLD_MAX_MS,
+  FINISHER_SLOWMO_HOLD_MIN_MS,
+  FinisherBulletSpeedStorage,
+  FinisherDamageMultStorage,
+  FinisherSlowMoHoldMsStorage,
   useEdgeBounceEnabled,
+  useFinisherBulletSpeed,
   useFinisherDamageMult,
+  useFinisherSlowMoHoldMs,
 } from '@/utils/fxSettingsStorage';
+import { EASE, MS } from '@/utils/motion';
 import { registerInterval } from '@/utils/perfWatchdog';
 import type { Card as CardType, Weapon } from '@/types';
 import { COLORS, RADIUS } from '@/utils/colors';
 import { getArmoryWeapon } from '@/adventure/data/armory';
 import { PASSIVES } from '@/adventure/data/passives';
 import { ChiaroscuroFlash } from '@/adventure/components/RunFx';
-import type { RunEvent, RunEventType } from '@/adventure/types';
+import type { RunEvent, RunEventType, SetIgnition } from '@/adventure/types';
 import {
   Anchor,
   AnchorsProvider,
   FxStage,
   GearBelt,
+  KillCamOverlay,
+  SLOWMO_RELEASE_MS,
   fxClock,
   fxClockSlowForSpeed,
   scriptFor,
+  setBulletTime,
   useAnchors,
   useFightFx,
 } from '@/adventure/fx';
@@ -58,6 +77,25 @@ export const FX_PREVIEW_SPEEDS = [0.1, 0.5, 1, 2, 4] as const;
 export type FxPreviewSpeed = (typeof FX_PREVIEW_SPEEDS)[number];
 export const FX_PREVIEW_DAMAGES = [30, 100, 1000, 10000] as const;
 export type FxPreviewDamage = (typeof FX_PREVIEW_DAMAGES)[number];
+const PREVIEW_FINISHER_HOLD_PRESETS: readonly { ms: number; label: string }[] = [
+  { ms: 1280, label: '1.3s' },
+  { ms: 2280, label: '2.3s' },
+  { ms: 4280, label: '4.3s (+3s)' },
+  { ms: 6280, label: '6.3s' },
+];
+const PREVIEW_FINISHER_SPEED_PRESETS = [0.05, 0.1, 0.15, 0.25] as const;
+const PREVIEW_FINISHER_MULT_PRESETS = [1, 2, 3, 5] as const;
+const PREVIEW_FINISHER_LEAD_PRESETS = [120, 220, 320] as const;
+export type FinisherLoopMode = 'every' | 'ab';
+
+let previewFinisherIgnitionSeq = 1;
+
+const formatFinisherSec = (ms: number): string => `${(ms / 1000).toFixed(2)}s`;
+const formatFinisherDelta = (ms: number): string => {
+  const diff = (ms - FINISHER_SLOWMO_BASE_HOLD_MS) / 1000;
+  if (Math.abs(diff) < 0.05) return 'base';
+  return `${diff > 0 ? '+' : ''}${diff.toFixed(1)}s`;
+};
 
 export type SfxAuditionMode = 'full_proc' | 'sting' | 'riff' | 'evo_0' | 'evo_1' | 'evo_2';
 
@@ -77,8 +115,16 @@ export function loopIntervalMsForSpeed(
     previewDamage?: FxPreviewDamage;
     isFinishingBlow?: boolean;
     finisherDamageMult?: number;
+    finisherHoldMs?: number;
+    finisherLeadMs?: number;
   },
 ): number {
+  if (opts.isFinishingBlow && typeof opts.finisherHoldMs === 'number' && opts.finisherHoldMs > 0) {
+    const leadMs = Math.max(0, opts.finisherLeadMs ?? 220);
+    const stretch = 1 / Math.max(0.1, speed);
+    const restGapMs = speed <= 0.5 ? 900 : 780;
+    return Math.round((leadMs + opts.finisherHoldMs + SLOWMO_RELEASE_MS) * stretch + restGapMs);
+  }
   const isLongAudio = opts.sfxMode === 'riff' || opts.sfxMode.startsWith('evo_');
   const baseActiveSpanMs = isLongAudio
     ? 1650
@@ -305,10 +351,24 @@ export const FxPreviewStage: React.FC<FxPreviewStageProps> = ({
   const [speed, setSpeed] = useState<FxPreviewSpeed>(1);
   const [previewDamage, setPreviewDamage] = useState<FxPreviewDamage>(30);
   const [finisherPreview, setFinisherPreview] = useState(false);
+  const [finisherLoopMode, setFinisherLoopMode] = useState<FinisherLoopMode>('every');
+  const [finisherLeadMs, setFinisherLeadMs] = useState<number>(220);
+  const [finisherCinema, setFinisherCinema] = useState<{ id: number; dmg: number } | null>(null);
+  const [finisherLanded, setFinisherLanded] = useState(false);
+  const [finisherLiveCycle, setFinisherLiveCycle] = useState<{
+    isFinisherHit: boolean;
+    startedAt: number;
+    leadMs: number;
+    holdMs: number;
+    releaseMs: number;
+  } | null>(null);
+  const [finisherNowMs, setFinisherNowMs] = useState(0);
   const [dopaminePreview, setDopaminePreview] = useState(true);
   const [chainWithSet, setChainWithSet] = useState(false);
   const edgeBouncePref = useEdgeBounceEnabled();
   const finisherMult = useFinisherDamageMult();
+  const finisherHoldMs = useFinisherSlowMoHoldMs();
+  const finisherBulletSpeed = useFinisherBulletSpeed();
   const [loopTick, setLoopTick] = useState(0);
   const [stageResetKey, setStageResetKey] = useState(0);
   const speedRef = useRef<FxPreviewSpeed>(1);
@@ -317,13 +377,56 @@ export const FxPreviewStage: React.FC<FxPreviewStageProps> = ({
   previewDamageRef.current = previewDamage;
   const finisherPreviewRef = useRef(false);
   finisherPreviewRef.current = finisherPreview;
+  const finisherLoopModeRef = useRef<FinisherLoopMode>('every');
+  finisherLoopModeRef.current = finisherLoopMode;
+  const finisherLeadMsRef = useRef<number>(220);
+  finisherLeadMsRef.current = finisherLeadMs;
+  const finisherHoldMsRef = useRef<number>(finisherHoldMs);
+  finisherHoldMsRef.current = finisherHoldMs;
+  const musicPlayingRef = useRef<boolean>(musicPlaying);
+  musicPlayingRef.current = musicPlaying;
+  const abStepRef = useRef<number>(0);
   const sfxTimersRef = useRef<Set<ReturnType<typeof setTimeout>>>(new Set());
+  const finisherTimersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
   const replayTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const loopTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const finisherZoom = useSharedValue(1);
+  const finisherPanY = useSharedValue(0);
+  const finisherTilt = useSharedValue(0);
 
   const clearPendingSfxTimers = useCallback(() => {
     sfxTimersRef.current.forEach(clearTimeout);
     sfxTimersRef.current.clear();
   }, []);
+
+  const clearFinisherTimers = useCallback(() => {
+    finisherTimersRef.current.forEach(clearTimeout);
+    finisherTimersRef.current = [];
+  }, []);
+
+  const resetFinisherCamera = useCallback(() => {
+    cancelAnimation(finisherZoom);
+    cancelAnimation(finisherPanY);
+    cancelAnimation(finisherTilt);
+    finisherZoom.value = 1;
+    finisherPanY.value = 0;
+    finisherTilt.value = 0;
+  }, [finisherZoom, finisherPanY, finisherTilt]);
+
+  const stopFinisherCinema = useCallback(
+    (unmuffle = true) => {
+      clearFinisherTimers();
+      resetFinisherCamera();
+      setBulletTime(false);
+      setFinisherCinema(null);
+      setFinisherLanded(false);
+      setFinisherLiveCycle(null);
+      if (unmuffle && typeof band.unmuffleMusic === 'function') {
+        band.unmuffleMusic(0.12, 0.96);
+      }
+    },
+    [clearFinisherTimers, resetFinisherCamera],
+  );
 
   const clearReplayTimer = useCallback(() => {
     if (replayTimerRef.current !== null) {
@@ -332,13 +435,29 @@ export const FxPreviewStage: React.FC<FxPreviewStageProps> = ({
     }
   }, []);
 
+  const clearLoopTimer = useCallback(() => {
+    if (loopTimerRef.current !== null) {
+      clearTimeout(loopTimerRef.current);
+      loopTimerRef.current = null;
+    }
+  }, []);
+
   const stageReady = stage.w > 0 && stage.h > 0;
 
-  const { shakeStyle, triggerCombatShake } = useCombatShake({
+  const { shakeValues, triggerCombatShake } = useCombatShake({
     enabled: true,
     reduced: false,
     stageW: stage.w || 360,
   });
+
+  const stageCameraStyle = useAnimatedStyle(() => ({
+    transform: [
+      { translateX: shakeValues.translateX.value },
+      { translateY: shakeValues.translateY.value + finisherPanY.value },
+      { rotate: `${shakeValues.rotateDeg.value + finisherTilt.value}deg` },
+      { scale: finisherZoom.value },
+    ],
+  }));
 
   const enemyConductor = useEnemyConductor({
     enemyName: 'Sparring Dummy',
@@ -360,9 +479,25 @@ export const FxPreviewStage: React.FC<FxPreviewStageProps> = ({
   useEffect(() => () => {
     clearPendingSfxTimers();
     clearReplayTimer();
+    clearLoopTimer();
+    stopFinisherCinema(true);
     fxClock.slow = 1;
     if (typeof band.setSfxPace === 'function') band.setSfxPace(1);
-  }, [clearPendingSfxTimers, clearReplayTimer]);
+  }, [clearPendingSfxTimers, clearReplayTimer, clearLoopTimer, stopFinisherCinema]);
+
+  // Live countdown ticker ONLY while a finisher cycle is active in preview (0% idle CPU otherwise)
+  useEffect(() => {
+    if (!appActive || !finisherLiveCycle) return;
+    setFinisherNowMs(Date.now());
+    const stopTrack = registerInterval('FxPreviewStage.finisherCountdown');
+    const iv = setInterval(() => {
+      setFinisherNowMs(Date.now());
+    }, 100);
+    return () => {
+      clearInterval(iv);
+      stopTrack();
+    };
+  }, [appActive, finisherLiveCycle]);
 
   const handleLand = useCallback(
     (beat: Beat) => {
@@ -523,31 +658,199 @@ export const FxPreviewStage: React.FC<FxPreviewStageProps> = ({
   );
 
   const fireOnce = useCallback(
-    (opts?: { fromUserGesture?: boolean; overrideMode?: SfxAuditionMode }) => {
+    (opts?: { fromUserGesture?: boolean; overrideMode?: SfxAuditionMode; forceFinisherHit?: boolean }): number => {
       const activeSpeed = speedRef.current;
-      fxClock.slow = fxClockSlowForSpeed(activeSpeed);
+      const slowFactor = fxClockSlowForSpeed(activeSpeed);
+      fxClock.slow = slowFactor;
       if (typeof band.setSfxPace === 'function') band.setSfxPace(activeSpeed);
       anchors.measure();
-      const events = buildShowcaseEvents(item, chainWithSet, previewDamageRef.current);
+
+      // Always restore normal 1× speed & crisp unmuffled music at the start of every match hit!
+      stopFinisherCinema(musicPlayingRef.current);
+
+      const isFinisherMode = finisherPreviewRef.current;
+      let isFinisherHit = false;
+      if (isFinisherMode) {
+        if (opts?.forceFinisherHit) {
+          isFinisherHit = true;
+          abStepRef.current = 1; // Next auto-loop plays a normal 1× match in A/B mode
+        } else if (finisherLoopModeRef.current === 'every') {
+          isFinisherHit = true;
+        } else {
+          isFinisherHit = abStepRef.current++ % 2 === 0;
+        }
+      }
+
+      // On finisher hits for weapons, include the Set match hit so you feel hitting the match at 1× -> slow-mo!
+      const useSetChain = chainWithSet || (isFinisherHit && item.fxSpec.kind === 'weapon');
+      const events = buildShowcaseEvents(item, useSetChain, previewDamageRef.current);
       const gridMs = typeof band.gridMs === 'number' && band.gridMs >= 30 ? band.gridMs : undefined;
       const script = scriptFor(events, {
         weapons: stageWeapons,
         gridMs,
         reduced: false,
         forceBanner: true,
-        isFinishingBlow: finisherPreviewRef.current,
+        isFinishingBlow: isFinisherHit,
       });
       fx.play(script);
       if (loopSfx || opts?.fromUserGesture) {
         playAudioForMode(opts?.overrideMode ?? sfxMode, script, Boolean(opts?.fromUserGesture));
       }
       setLoopTick(c => c + 1);
+
+      if (isFinisherHit) {
+        const rawLeadMs = finisherLeadMsRef.current;
+        const rawHoldMs = finisherHoldMsRef.current;
+        const leadRealMs = Math.round(rawLeadMs * slowFactor);
+        const holdRealMs = Math.round(rawHoldMs * slowFactor);
+        const releaseRealMs = Math.round(SLOWMO_RELEASE_MS * slowFactor);
+        const id = previewFinisherIgnitionSeq++;
+        const dmg = previewDamageRef.current === 30 ? (item.fxSpec.amount ?? 30) : previewDamageRef.current;
+        setFinisherCinema({ id, dmg });
+        setFinisherLanded(false);
+        setFinisherLiveCycle({
+          isFinisherHit: true,
+          startedAt: Date.now(),
+          leadMs: leadRealMs,
+          holdMs: holdRealMs,
+          releaseMs: releaseRealMs,
+        });
+
+        // 1. After the crisp 1× match strike lead-in, SNAP into Tarantino bullet-time + KillCam + muffled music!
+        finisherTimersRef.current.push(
+          setTimeout(() => {
+            setFinisherNowMs(Date.now());
+            setFinisherLanded(true);
+            triggerCombatShake('medium', stage.w || 360);
+            const pushMs = Math.round(MS.hero * 0.72 * slowFactor);
+            finisherZoom.value = withSequence(
+              withTiming(1.06, { duration: pushMs, easing: EASE.enterSoft }),
+              withDelay(
+                Math.max(40, holdRealMs - pushMs),
+                withTiming(1, { duration: releaseRealMs, easing: EASE.exitSoft }),
+              ),
+            );
+            finisherPanY.value = withSequence(
+              withTiming(8, { duration: pushMs, easing: EASE.enterSoft }),
+              withDelay(
+                Math.max(40, holdRealMs - pushMs),
+                withTiming(0, { duration: releaseRealMs, easing: EASE.exitSoft }),
+              ),
+            );
+            finisherTilt.value = withSequence(
+              withTiming(-0.9, { duration: pushMs, easing: EASE.enterSoft }),
+              withDelay(
+                Math.max(40, holdRealMs - pushMs),
+                withTiming(0, { duration: releaseRealMs, easing: EASE.exitSoft }),
+              ),
+            );
+          }, leadRealMs),
+        );
+
+        // 2. Right as slow-mo releases, bloom battle music back open to crisp hi-fi (without halting the song!)
+        finisherTimersRef.current.push(
+          setTimeout(() => {
+            setFinisherNowMs(Date.now());
+            if (typeof band.unmuffleMusic === 'function') {
+              band.unmuffleMusic(0.18, 0.96);
+            }
+          }, leadRealMs + holdRealMs),
+        );
+
+        // 3. Clean release back to calm 1× board ready for the next loop repeat
+        finisherTimersRef.current.push(
+          setTimeout(() => {
+            setBulletTime(false);
+            setFinisherCinema(null);
+            setFinisherLanded(false);
+            setFinisherLiveCycle(null);
+          }, leadRealMs + holdRealMs + releaseRealMs + 40),
+        );
+
+        return loopIntervalMsForSpeed(activeSpeed, {
+          sfxMode,
+          hasCascade: Boolean(item.fxSpec.cascadeKey),
+          chainWithSet: useSetChain,
+          previewDamage: previewDamageRef.current,
+          isFinishingBlow: true,
+          finisherDamageMult: finisherMult,
+          finisherHoldMs: rawHoldMs,
+          finisherLeadMs: rawLeadMs,
+        });
+      }
+
+      if (isFinisherMode) {
+        // Normal 1× comparison cycle inside A/B mode
+        const normalMs = loopIntervalMsForSpeed(activeSpeed, {
+          sfxMode,
+          hasCascade: Boolean(item.fxSpec.cascadeKey),
+          chainWithSet: useSetChain,
+          previewDamage: previewDamageRef.current,
+          isFinishingBlow: false,
+        });
+        setFinisherLiveCycle({
+          isFinisherHit: false,
+          startedAt: Date.now(),
+          leadMs: normalMs,
+          holdMs: 0,
+          releaseMs: 0,
+        });
+        return normalMs;
+      }
+
+      return loopIntervalMsForSpeed(activeSpeed, {
+        sfxMode,
+        hasCascade: Boolean(item.fxSpec.cascadeKey),
+        chainWithSet,
+        previewDamage: previewDamageRef.current,
+        isFinishingBlow: false,
+      });
     },
-    [anchors, item, chainWithSet, stageWeapons, fx, loopSfx, sfxMode, playAudioForMode],
+    [
+      anchors,
+      item,
+      chainWithSet,
+      stageWeapons,
+      fx,
+      loopSfx,
+      sfxMode,
+      playAudioForMode,
+      stopFinisherCinema,
+      triggerCombatShake,
+      stage.w,
+      finisherZoom,
+      finisherPanY,
+      finisherTilt,
+      finisherMult,
+    ],
   );
 
   const fireRef = useRef(fireOnce);
   fireRef.current = fireOnce;
+
+  const scheduleLoopChainRef = useRef<(delayMs: number) => void>(() => {});
+  const isRunningRef = useRef<boolean>(false);
+
+  const triggerRestartReplay = useCallback(
+    (forceFinisherHit = false) => {
+      clearPendingSfxTimers();
+      clearReplayTimer();
+      clearLoopTimer();
+      stopFinisherCinema(musicPlayingRef.current);
+      resetFx?.();
+      setStageResetKey(k => k + 1);
+      if (appActive && stageReady) {
+        replayTimerRef.current = setTimeout(() => {
+          replayTimerRef.current = null;
+          const nextDelay = fireRef.current({ fromUserGesture: false, forceFinisherHit });
+          if (isRunningRef.current) {
+            scheduleLoopChainRef.current(nextDelay);
+          }
+        }, 28);
+      }
+    },
+    [appActive, stageReady, resetFx, clearPendingSfxTimers, clearReplayTimer, clearLoopTimer, stopFinisherCinema],
+  );
 
   const handleSpeedSelect = useCallback(
     (nextSpeed: FxPreviewSpeed) => {
@@ -555,116 +858,191 @@ export const FxPreviewStage: React.FC<FxPreviewStageProps> = ({
       speedRef.current = nextSpeed;
       fxClock.slow = fxClockSlowForSpeed(nextSpeed);
       if (typeof band.setSfxPace === 'function') band.setSfxPace(nextSpeed);
-      clearPendingSfxTimers();
-      clearReplayTimer();
-      resetFx?.();
-      setStageResetKey(k => k + 1);
       setSpeed(nextSpeed);
-      if (appActive && stageReady) {
-        replayTimerRef.current = setTimeout(() => {
-          replayTimerRef.current = null;
-          fireRef.current({ fromUserGesture: false });
-        }, 24);
-      }
+      triggerRestartReplay(false);
     },
-    [appActive, stageReady, resetFx, clearPendingSfxTimers, clearReplayTimer],
+    [triggerRestartReplay],
   );
 
   const handleDamageSelect = useCallback(
     (nextDamage: FxPreviewDamage) => {
       if (typeof unlockAudio === 'function') unlockAudio();
       previewDamageRef.current = nextDamage;
-      clearPendingSfxTimers();
-      clearReplayTimer();
-      resetFx?.();
-      setStageResetKey(k => k + 1);
       setPreviewDamage(nextDamage);
-      if (appActive && stageReady) {
-        replayTimerRef.current = setTimeout(() => {
-          replayTimerRef.current = null;
-          fireRef.current({ fromUserGesture: false });
-        }, 24);
-      }
+      triggerRestartReplay(finisherPreviewRef.current);
     },
-    [appActive, stageReady, resetFx, clearPendingSfxTimers, clearReplayTimer],
+    [triggerRestartReplay],
   );
 
   const handleToggleFinisher = useCallback(() => {
     if (typeof unlockAudio === 'function') unlockAudio();
     const next = !finisherPreviewRef.current;
     finisherPreviewRef.current = next;
-    clearPendingSfxTimers();
-    clearReplayTimer();
-    resetFx?.();
-    setStageResetKey(k => k + 1);
-    setFinisherPreview(next);
-    if (appActive && stageReady) {
-      replayTimerRef.current = setTimeout(() => {
-        replayTimerRef.current = null;
-        fireRef.current({ fromUserGesture: false });
-      }, 24);
+    abStepRef.current = 0;
+    // When turning Finisher ON from slow-mo playback (< 1×), snap speed to 1× so you immediately
+    // feel the true 1× normal match hit transitioning into bullet-time slow-mo!
+    if (next && speedRef.current < 1) {
+      speedRef.current = 1;
+      fxClock.slow = 1;
+      if (typeof band.setSfxPace === 'function') band.setSfxPace(1);
+      setSpeed(1);
     }
-  }, [appActive, stageReady, resetFx, clearPendingSfxTimers, clearReplayTimer]);
+    setFinisherPreview(next);
+    triggerRestartReplay(next);
+  }, [triggerRestartReplay]);
 
   const handleToggleEdgeBounce = useCallback(() => {
     if (typeof unlockAudio === 'function') unlockAudio();
     const next = !edgeBouncePref;
     EdgeBounceStorage.set(next);
-    clearPendingSfxTimers();
-    clearReplayTimer();
-    resetFx?.();
-    setStageResetKey(k => k + 1);
-    if (appActive && stageReady) {
-      replayTimerRef.current = setTimeout(() => {
-        replayTimerRef.current = null;
-        fireRef.current({ fromUserGesture: false });
-      }, 24);
-    }
-  }, [edgeBouncePref, appActive, stageReady, resetFx, clearPendingSfxTimers, clearReplayTimer]);
+    triggerRestartReplay(finisherPreviewRef.current);
+  }, [edgeBouncePref, triggerRestartReplay]);
 
-  // Reset HP, wipe any lingering slow-mo particles/audio, and play immediately on item/mode switch
+  const handlePreviewFinisherHoldChange = useCallback(
+    (nextMs: number) => {
+      const clamped = Math.max(FINISHER_SLOWMO_HOLD_MIN_MS, Math.min(FINISHER_SLOWMO_HOLD_MAX_MS, Math.round(nextMs)));
+      finisherHoldMsRef.current = clamped;
+      FinisherSlowMoHoldMsStorage.set(clamped);
+      triggerRestartReplay(true);
+    },
+    [triggerRestartReplay],
+  );
+
+  const handlePreviewFinisherSpeedChange = useCallback(
+    (nextBulletSpeed: number) => {
+      FinisherBulletSpeedStorage.set(nextBulletSpeed);
+      triggerRestartReplay(true);
+    },
+    [triggerRestartReplay],
+  );
+
+  const handlePreviewFinisherMultChange = useCallback(
+    (nextMult: number) => {
+      FinisherDamageMultStorage.set(nextMult);
+      triggerRestartReplay(true);
+    },
+    [triggerRestartReplay],
+  );
+
+  const handlePreviewFinisherLeadChange = useCallback(
+    (nextLead: number) => {
+      finisherLeadMsRef.current = nextLead;
+      setFinisherLeadMs(nextLead);
+      triggerRestartReplay(true);
+    },
+    [triggerRestartReplay],
+  );
+
+  const handleToggleFinisherLoopMode = useCallback(() => {
+    const next: FinisherLoopMode = finisherLoopModeRef.current === 'every' ? 'ab' : 'every';
+    finisherLoopModeRef.current = next;
+    abStepRef.current = 0;
+    setFinisherLoopMode(next);
+    triggerRestartReplay(true);
+  }, [triggerRestartReplay]);
+
+  const isRunning = appActive && looping && stageReady;
+  isRunningRef.current = isRunning;
+
+  scheduleLoopChainRef.current = (delayMs: number) => {
+    clearLoopTimer();
+    if (!isRunningRef.current) return;
+    loopTimerRef.current = setTimeout(() => {
+      loopTimerRef.current = null;
+      if (!isRunningRef.current) return;
+      const nextDelay = fireRef.current();
+      scheduleLoopChainRef.current(nextDelay);
+    }, Math.max(250, delayMs));
+  };
+
+  // Reset HP, wipe any lingering slow-mo particles/audio, and start the clean self-syncing loop on item/mode switch
   useEffect(() => {
     setHp(PREVIEW_MAX_HP);
+    abStepRef.current = 0;
     clearPendingSfxTimers();
     clearReplayTimer();
+    clearLoopTimer();
+    stopFinisherCinema(musicPlayingRef.current);
     resetFx?.();
     setStageResetKey(k => k + 1);
     if (!appActive || !stageReady) return;
-    const t = setTimeout(() => {
-      fireRef.current();
+    replayTimerRef.current = setTimeout(() => {
+      replayTimerRef.current = null;
+      const nextDelay = fireRef.current({ forceFinisherHit: finisherPreviewRef.current });
+      if (isRunningRef.current) {
+        scheduleLoopChainRef.current(nextDelay);
+      }
     }, 140);
-    return () => clearTimeout(t);
-  }, [item.key, chainWithSet, dopaminePreview, appActive, stageReady, resetFx, clearPendingSfxTimers, clearReplayTimer]);
-
-  // Rhythmic auto-loop scaled proportionally to playback speed (`0.1×`..`4×`) & damage power (`30`..`10K`)
-  const loopIntervalMs = loopIntervalMsForSpeed(speed, {
-    sfxMode,
-    hasCascade: Boolean(item.fxSpec.cascadeKey),
+    return () => {
+      clearReplayTimer();
+      clearLoopTimer();
+    };
+  }, [
+    item.key,
     chainWithSet,
-    previewDamage,
-    isFinishingBlow: finisherPreview,
-    finisherDamageMult: finisherMult,
-  });
-  const isRunning = appActive && looping && stageReady;
+    dopaminePreview,
+    appActive,
+    stageReady,
+    resetFx,
+    clearPendingSfxTimers,
+    clearReplayTimer,
+    clearLoopTimer,
+    stopFinisherCinema,
+  ]);
 
+  // Pause / resume clean handling (zero background timers when paused!)
+  const prevRunningRef = useRef<boolean>(isRunning);
   useEffect(() => {
+    const wasRunning = prevRunningRef.current;
+    prevRunningRef.current = isRunning;
     if (!isRunning) {
       clearPendingSfxTimers();
+      clearLoopTimer();
       return;
     }
-    const stopTrack = registerInterval('FxPreviewStage.loop');
-    const iv = setInterval(() => {
-      fireRef.current();
-    }, loopIntervalMs);
-    return () => {
-      clearInterval(iv);
-      stopTrack();
-    };
-  }, [isRunning, loopIntervalMs, item.key, chainWithSet, sfxMode, speed, previewDamage, finisherPreview, edgeBouncePref, clearPendingSfxTimers]);
+    // Only kick off a fresh beat on paused -> resumed when nothing is already scheduled
+    if (!wasRunning && loopTimerRef.current === null && replayTimerRef.current === null) {
+      scheduleLoopChainRef.current(350);
+    }
+  }, [isRunning, clearPendingSfxTimers, clearLoopTimer]);
+
+  const finisherIgnition = useMemo<SetIgnition | null>(
+    () =>
+      finisherCinema
+        ? {
+            id: finisherCinema.id,
+            math: {
+              cards: 6,
+              baseCards: 3,
+              collateral: {},
+              flatBonus: finisherCinema.dmg,
+              flatItems: [{ label: item.name, amount: finisherCinema.dmg }],
+              multiplier: finisherMult,
+              multItems: [{ label: 'Finishing Blow', amount: finisherMult }],
+              rainbow: false,
+              extra: 0,
+              hit: finisherCinema.dmg * finisherMult,
+              diffTraits: 3,
+              graceUsed: false,
+              sinceLastMs: 900,
+              combo: 4,
+            },
+            lethal: true,
+            foeName: 'Sparring Dummy',
+            isBossOrElite: false,
+            turnDamage: finisherCinema.dmg * finisherMult,
+          }
+        : null,
+    [finisherCinema, item.name, finisherMult],
+  );
 
   const handleAuditionSelect = (mode: SfxAuditionMode) => {
     onSelectSfxMode(mode);
-    fireOnce({ fromUserGesture: true, overrideMode: mode });
+    clearLoopTimer();
+    const nextDelay = fireOnce({ fromUserGesture: true, overrideMode: mode, forceFinisherHit: finisherPreview });
+    if (isRunningRef.current) {
+      scheduleLoopChainRef.current(nextDelay);
+    }
   };
 
   const shownHp = Math.max(0, Math.min(PREVIEW_MAX_HP, hp));
@@ -683,7 +1061,7 @@ export const FxPreviewStage: React.FC<FxPreviewStageProps> = ({
       <AnchorsProvider value={anchors} quiet={false}>
         <Animated.View
           testID="fx-preview-stage"
-          style={[st.stageBox, shakeStyle]}
+          style={[st.stageBox, stageCameraStyle]}
           onLayout={e => {
             const { width, height } = e.nativeEvent.layout;
             if (width > 0 && height > 0) {
@@ -816,7 +1194,33 @@ export const FxPreviewStage: React.FC<FxPreviewStageProps> = ({
             effects
             dopamineMax={dopaminePreview}
             edgeBounce={edgeBouncePref}
-            suppressKoBanner={false}
+            suppressKoBanner={Boolean(finisherCinema)}
+          />
+          <KillCamOverlay
+            ignition={finisherIgnition}
+            victory={Boolean(finisherCinema)}
+            stars={3}
+            endReason="defeated"
+            damageReceived={0}
+            mistakes={0}
+            hasHearts
+            heartsLeft={4}
+            isBoss={false}
+            holdMs={finisherHoldMs}
+            cinemaMode="full"
+            triggerNow={finisherCinema ? finisherLanded : false}
+            preserveMusicLoop
+            muteAudio={!loopSfx && !musicPlaying}
+            onSkip={() => {
+              stopFinisherCinema(true);
+              if (isRunningRef.current) {
+                scheduleLoopChainRef.current(520);
+              }
+            }}
+            anchors={anchors}
+            stageSize={stage}
+            enabled
+            reduced={false}
           />
           <ChiaroscuroFlash
             trigger={flashTrigger}
@@ -826,6 +1230,57 @@ export const FxPreviewStage: React.FC<FxPreviewStageProps> = ({
           />
         </Animated.View>
       </AnchorsProvider>
+
+      {/* Live Tempo & Phase Bar directly under the stage so 1× -> 0.1× slow-mo -> release is visible above the fold */}
+      {finisherPreview
+        ? (() => {
+            const c = finisherLiveCycle;
+            const elapsed = c ? Math.max(0, finisherNowMs - c.startedAt) : 0;
+            const total = c ? c.leadMs + c.holdMs + c.releaseMs : 0;
+            const inLead = Boolean(c && c.isFinisherHit && elapsed < c.leadMs);
+            const inHold = Boolean(c && c.isFinisherHit && !inLead && elapsed < c.leadMs + c.holdMs);
+            const inRelease = Boolean(c && c.isFinisherHit && !inLead && !inHold && elapsed < total);
+            const holdRemSec = c && inHold ? Math.max(0, (c.leadMs + c.holdMs - elapsed) / 1000) : 0;
+            const pct = c && total > 0 ? Math.max(0.02, Math.min(1, elapsed / total)) : 0;
+
+            const phaseLabel = !c
+              ? `↺ Returning to ${formatPlaybackSpeedLabel(speed)} normal match…`
+              : !c.isFinisherHit
+                ? `⚡ ${formatPlaybackSpeedLabel(speed)} NORMAL MATCH (A/B contrast — Finisher next)`
+                : inLead
+                  ? `⚡ ${formatPlaybackSpeedLabel(speed)} MATCH HIT → snapping to ${finisherBulletSpeed}× slow-mo…`
+                  : inHold
+                    ? `🎬 ${finisherBulletSpeed}× SLOW-MO · ${holdRemSec.toFixed(1)}s left${musicPlaying ? ' · Music Muffled' : ''}`
+                    : inRelease
+                      ? `✨ ${formatPlaybackSpeedLabel(speed)} RELEASE${musicPlaying ? ' · Music Blooming Back' : ''}`
+                      : `↺ Returning to ${formatPlaybackSpeedLabel(speed)} normal match…`;
+
+            return (
+              <View style={st.finisherPhaseBox} testID="fx-preview-finisher-phase">
+                <View style={st.finisherPhaseRow}>
+                  <Text style={st.finisherPhaseText} numberOfLines={1}>
+                    {phaseLabel}
+                  </Text>
+                  <Text style={st.finisherPhaseClock}>
+                    {c && c.isFinisherHit
+                      ? `${(elapsed / 1000).toFixed(1)}s / ${(total / 1000).toFixed(1)}s`
+                      : `${formatFinisherSec(finisherHoldMs)}`}
+                  </Text>
+                </View>
+                <View style={st.finisherTrack}>
+                  <View
+                    style={[
+                      st.finisherTrackFill,
+                      inLead && st.finisherTrackLead,
+                      inRelease && st.finisherTrackRelease,
+                      { transform: [{ scaleX: Math.max(0.001, pct) }] },
+                    ]}
+                  />
+                </View>
+              </View>
+            );
+          })()
+        : null}
 
       {/* Loop, Speed, Dopamine & Sound Controls Bar */}
       <View style={st.controlsBar}>
@@ -847,7 +1302,13 @@ export const FxPreviewStage: React.FC<FxPreviewStageProps> = ({
         <TouchableOpacity
           testID="fx-preview-replay"
           accessibilityRole="button"
-          onPress={() => fireOnce({ fromUserGesture: true })}
+          onPress={() => {
+            clearLoopTimer();
+            const nextDelay = fireOnce({ fromUserGesture: true, forceFinisherHit: finisherPreview });
+            if (isRunningRef.current) {
+              scheduleLoopChainRef.current(nextDelay);
+            }
+          }}
           activeOpacity={0.8}
           style={st.ctrlBtn}
         >
@@ -986,6 +1447,109 @@ export const FxPreviewStage: React.FC<FxPreviewStageProps> = ({
           </TouchableOpacity>
         ) : null}
       </View>
+
+      {/* Inline Finishing Blow Tuning Strip (opens automatically when Finisher mode is ON!) */}
+      {finisherPreview ? (
+        <View style={st.finisherDrawer} testID="fx-preview-finisher-drawer">
+          <View style={st.finisherTuneRow}>
+            <Text style={st.finisherTuneLabel}>Hold</Text>
+            <View style={st.finisherStepper}>
+              <TouchableOpacity
+                testID="fx-preview-finisher-hold-minus"
+                accessibilityRole="button"
+                onPress={() => handlePreviewFinisherHoldChange(finisherHoldMs - 500)}
+                style={st.finisherStepBtn}
+              >
+                <Text style={st.finisherStepBtnText}>−0.5s</Text>
+              </TouchableOpacity>
+              <Text style={st.finisherStepVal} testID="fx-preview-finisher-hold-value">
+                {formatFinisherSec(finisherHoldMs)} ({formatFinisherDelta(finisherHoldMs)})
+              </Text>
+              <TouchableOpacity
+                testID="fx-preview-finisher-hold-plus"
+                accessibilityRole="button"
+                onPress={() => handlePreviewFinisherHoldChange(finisherHoldMs + 500)}
+                style={st.finisherStepBtn}
+              >
+                <Text style={st.finisherStepBtnText}>+0.5s</Text>
+              </TouchableOpacity>
+            </View>
+            {PREVIEW_FINISHER_HOLD_PRESETS.map(preset => {
+              const on = Math.abs(finisherHoldMs - preset.ms) < 50;
+              return (
+                <TouchableOpacity
+                  key={preset.ms}
+                  testID={`fx-preview-finisher-hold-${preset.ms}`}
+                  onPress={() => handlePreviewFinisherHoldChange(preset.ms)}
+                  style={[st.finisherMiniChip, on && st.finisherMiniChipOn]}
+                >
+                  <Text style={[st.finisherMiniText, on && st.finisherMiniTextOn]}>{preset.label}</Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+
+          <View style={st.finisherTuneRow}>
+            <Text style={st.finisherTuneLabel}>Slow-Mo</Text>
+            {PREVIEW_FINISHER_SPEED_PRESETS.map(s => {
+              const on = Math.abs(finisherBulletSpeed - s) < 0.005;
+              return (
+                <TouchableOpacity
+                  key={s}
+                  testID={`fx-preview-finisher-speed-${s}`}
+                  onPress={() => handlePreviewFinisherSpeedChange(s)}
+                  style={[st.finisherMiniChip, on && st.finisherMiniChipOn]}
+                >
+                  <Text style={[st.finisherMiniText, on && st.finisherMiniTextOn]}>{s}×</Text>
+                </TouchableOpacity>
+              );
+            })}
+
+            <Text style={[st.finisherTuneLabel, { marginLeft: 4 }]}>Weight</Text>
+            {PREVIEW_FINISHER_MULT_PRESETS.map(m => {
+              const on = finisherMult === m;
+              return (
+                <TouchableOpacity
+                  key={m}
+                  testID={`fx-preview-finisher-mult-${m}`}
+                  onPress={() => handlePreviewFinisherMultChange(m)}
+                  style={[st.finisherMiniChip, on && st.finisherMiniChipOn]}
+                >
+                  <Text style={[st.finisherMiniText, on && st.finisherMiniTextOn]}>{m}×</Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+
+          <View style={st.finisherTuneRow}>
+            <Text style={st.finisherTuneLabel}>1× Lead</Text>
+            {PREVIEW_FINISHER_LEAD_PRESETS.map(ms => {
+              const on = finisherLeadMs === ms;
+              return (
+                <TouchableOpacity
+                  key={ms}
+                  testID={`fx-preview-finisher-lead-${ms}`}
+                  onPress={() => handlePreviewFinisherLeadChange(ms)}
+                  style={[st.finisherMiniChip, on && st.finisherMiniChipOn]}
+                >
+                  <Text style={[st.finisherMiniText, on && st.finisherMiniTextOn]}>{ms}ms</Text>
+                </TouchableOpacity>
+              );
+            })}
+
+            <TouchableOpacity
+              testID="fx-preview-finisher-loop-mode"
+              accessibilityRole="button"
+              onPress={handleToggleFinisherLoopMode}
+              style={[st.finisherMiniChip, finisherLoopMode === 'ab' && st.finisherMiniChipOn]}
+            >
+              <Text style={[st.finisherMiniText, finisherLoopMode === 'ab' && st.finisherMiniTextOn]}>
+                {finisherLoopMode === 'ab' ? 'Loop: Normal ↔ Finisher' : 'Loop: Every Hit (1×→Slow)'}
+              </Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      ) : null}
 
       {/* Sound FX Layers Added by This Weapon / Event (Audition & Loop Picker) */}
       <View style={st.sfxBox} testID="fx-preview-sfx-panel">
@@ -1324,6 +1888,121 @@ const st = StyleSheet.create({
   },
   ctrlBtnBounceText: {
     color: '#075985',
+  },
+  finisherDrawer: {
+    backgroundColor: '#FFFBEB',
+    borderBottomWidth: 1.5,
+    borderColor: '#D97706',
+    paddingHorizontal: 9,
+    paddingVertical: 7,
+    gap: 6,
+  },
+  finisherPhaseBox: {
+    backgroundColor: '#1C1917',
+    borderBottomWidth: 1.5,
+    borderColor: '#78350F',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    gap: 4,
+  },
+  finisherPhaseRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 6,
+  },
+  finisherPhaseText: {
+    fontSize: 10.5,
+    fontWeight: '900',
+    color: '#FDE68A',
+    flex: 1,
+  },
+  finisherPhaseClock: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: '#E7E5E4',
+    fontVariant: ['tabular-nums'],
+  },
+  finisherTrack: {
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: '#44403C',
+    overflow: 'hidden',
+  },
+  finisherTrackFill: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    top: 0,
+    bottom: 0,
+    backgroundColor: '#F5B800',
+    transformOrigin: 'left center',
+  },
+  finisherTrackLead: {
+    backgroundColor: '#FB923C',
+  },
+  finisherTrackRelease: {
+    backgroundColor: '#2DD4BF',
+  },
+  finisherTuneRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 4,
+  },
+  finisherTuneLabel: {
+    fontSize: 10,
+    fontWeight: '900',
+    color: '#92400E',
+    textTransform: 'uppercase',
+    letterSpacing: 0.4,
+    marginRight: 2,
+  },
+  finisherStepper: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderWidth: 1.5,
+    borderColor: '#92400E',
+    borderRadius: 7,
+    overflow: 'hidden',
+    backgroundColor: COLORS.canvasWhite,
+  },
+  finisherStepBtn: {
+    paddingHorizontal: 6,
+    paddingVertical: 3,
+    backgroundColor: '#FEF3C7',
+  },
+  finisherStepBtnText: {
+    fontSize: 10.5,
+    fontWeight: '900',
+    color: '#92400E',
+  },
+  finisherStepVal: {
+    fontSize: 10.5,
+    fontWeight: '900',
+    color: INK,
+    paddingHorizontal: 6,
+    fontVariant: ['tabular-nums'],
+  },
+  finisherMiniChip: {
+    paddingHorizontal: 6.5,
+    paddingVertical: 3,
+    borderRadius: 7,
+    borderWidth: 1.5,
+    borderColor: '#B45309',
+    backgroundColor: COLORS.canvasWhite,
+  },
+  finisherMiniChipOn: {
+    backgroundColor: '#92400E',
+    borderColor: '#78350F',
+  },
+  finisherMiniText: {
+    fontSize: 10.5,
+    fontWeight: '800',
+    color: '#92400E',
+  },
+  finisherMiniTextOn: {
+    color: COLORS.canvasWhite,
   },
   speedGroup: {
     flexDirection: 'row',

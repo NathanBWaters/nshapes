@@ -117,6 +117,10 @@ interface Props {
   onSkip?: () => void;
   /** Optional callback fired on the exact impact frame (lets AdventureRun sync zoom & shake) */
   onImpact?: () => void;
+  /** Keep active battle music looping smoothly on skip (`unmuffleMusic` instead of `finale`) — used in VFX preview debuggers. */
+  preserveMusicLoop?: boolean;
+  /** Suppress KillCam audio cues/muffle when preview SFX & music are both muted (visual bullet-time still runs). */
+  muteAudio?: boolean;
   anchors: Anchors;
   stageSize: { w: number; h: number };
   enabled: boolean;
@@ -255,6 +259,8 @@ const KillCamOverlay: React.FC<Props> = ({
   triggerNow,
   onSkip,
   onImpact,
+  preserveMusicLoop = false,
+  muteAudio = false,
   anchors,
   stageSize,
   enabled,
@@ -296,6 +302,10 @@ const KillCamOverlay: React.FC<Props> = ({
   const isBriskCinema = !isQuiet && cinemaMode === 'brisk';
   const holdDurationMs = Math.max(400, baseHoldMs) + (effectiveBoss ? SLOWMO_BOSS_EXTRA_HOLD_MS : 0);
   const distScale = viewportShakeScale(stageSize.w);
+  const letterboxH =
+    stageSize.h > 0 && stageSize.h < 520
+      ? Math.max(24, Math.round(stageSize.h * 0.082))
+      : LETTERBOX_H;
 
   // Trigger strictly on a decisive fight victory (never on mid-wave trash kills)
   const triggerKey = victory ? `win:${ignition?.id ?? 0}` : null;
@@ -334,11 +344,17 @@ const KillCamOverlay: React.FC<Props> = ({
     setCanSkip(false);
     setShowSkipHint(false);
     setActiveKey(null);
-    if (typeof band?.finale === 'function') {
-      band.finale(true);
+    if (!muteAudio) {
+      if (preserveMusicLoop) {
+        if (typeof band?.unmuffleMusic === 'function') {
+          band.unmuffleMusic(0.18, 0.96);
+        }
+      } else if (typeof band?.finale === 'function') {
+        band.finale(true);
+      }
     }
     onSkipRef.current?.();
-  }, [canSkip, activeKey, clearAllTimers, cancelAllAnims]);
+  }, [canSkip, activeKey, clearAllTimers, cancelAllAnims, preserveMusicLoop, muteAudio]);
 
   // Web keyboard skip (`Enter` / `Space`) once skip guard clears
   useEffect(() => {
@@ -370,14 +386,14 @@ const KillCamOverlay: React.FC<Props> = ({
 
   // Fire Wave 3's Kill-Cam anticipation riser as soon as lethal cards launch in full cinema
   useEffect(() => {
-    if (!triggerKey || !isFullCinema || !ignition?.lethal) return;
+    if (!triggerKey || !isFullCinema || !ignition?.lethal || muteAudio) return;
     if (triggerNow === true) return;
     if (riserKey.current === triggerKey) return;
     riserKey.current = triggerKey;
     if (typeof band?.playKillCamRiser === 'function') {
       band.playKillCamRiser(0);
     }
-  }, [triggerKey, isFullCinema, ignition?.lethal, triggerNow]);
+  }, [triggerKey, isFullCinema, ignition?.lethal, triggerNow, muteAudio]);
 
   useEffect(() => {
     if (!triggerKey || firedKey.current === triggerKey) return;
@@ -476,13 +492,17 @@ const KillCamOverlay: React.FC<Props> = ({
       // Full cinema: snap live battlefield particles into TRUE 0.1× Tarantino bullet-time
       // AND muffle the full-tempo battle soundtrack underwater right on the lethal impact frame!
       setBulletTime(true);
-      band.slowMoDefeat({
-        boss: effectiveBoss || isElite,
-        perfectParry: ignition?.parryKind === 'perfect',
-      });
-      // Layer Wave 3's golden slash shatter (+48 ms) on Boss, Elite, or Perfect Parry KOs
-      if ((effectiveBoss || isElite || ignition?.parryKind === 'perfect') && typeof band?.playKillCamShatter === 'function') {
-        band.playKillCamShatter(48);
+      if (!muteAudio) {
+        if (typeof band?.slowMoDefeat === 'function') {
+          band.slowMoDefeat({
+            boss: effectiveBoss || isElite,
+            perfectParry: ignition?.parryKind === 'perfect',
+          });
+        }
+        // Layer Wave 3's golden slash shatter (+48 ms) on Boss, Elite, or Perfect Parry KOs
+        if ((effectiveBoss || isElite || ignition?.parryKind === 'perfect') && typeof band?.playKillCamShatter === 'function') {
+          band.playKillCamShatter(48);
+        }
       }
 
       const holdMs = fxMs(holdDurationMs);
@@ -592,11 +612,11 @@ const KillCamOverlay: React.FC<Props> = ({
   const noirStyle = useAnimatedStyle(() => ({ opacity: noirOp.value }));
   const topBarStyle = useAnimatedStyle(() => ({
     opacity: barIn.value > 0.01 ? 1 : 0,
-    transform: [{ translateY: -(1 - barIn.value) * (LETTERBOX_H + 4) }],
+    transform: [{ translateY: -(1 - barIn.value) * (letterboxH + 4) }],
   }));
   const botBarStyle = useAnimatedStyle(() => ({
     opacity: barIn.value > 0.01 ? 1 : 0,
-    transform: [{ translateY: (1 - barIn.value) * (LETTERBOX_H + 4) }],
+    transform: [{ translateY: (1 - barIn.value) * (letterboxH + 4) }],
   }));
   const slashStyle = useAnimatedStyle(() => ({
     opacity: slashOp.value,
@@ -636,8 +656,8 @@ const KillCamOverlay: React.FC<Props> = ({
       {/* Cinematic ink + brushed-gold letterbox framing (full cinema only) */}
       {isFullCinema && (
         <>
-          <Animated.View style={[st.letterboxTop, topBarStyle]} />
-          <Animated.View style={[st.letterboxBottom, botBarStyle]} />
+          <Animated.View style={[st.letterboxTop, { height: letterboxH }, topBarStyle]} />
+          <Animated.View style={[st.letterboxBottom, { height: letterboxH }, botBarStyle]} />
         </>
       )}
 
@@ -714,7 +734,7 @@ const KillCamOverlay: React.FC<Props> = ({
 
       {/* Subtle tap-to-skip whisper after 350 ms on full KillCam */}
       {isFullCinema && canSkip && showSkipHint && (
-        <View testID="kill-cam-skip-hint" pointerEvents="none" style={st.skipHint}>
+        <View testID="kill-cam-skip-hint" pointerEvents="none" style={[st.skipHint, { bottom: letterboxH + 8 }]}>
           <Text style={st.skipHintText}>Tap to continue</Text>
         </View>
       )}
