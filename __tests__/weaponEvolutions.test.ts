@@ -21,7 +21,7 @@ import {
 import { SYNERGY_ATTR_IDS } from '@/adventure/data/synergy';
 import { EVOLUTION_CHASSIS } from '@/adventure/engine/sources';
 import { MIN_EVOLUTION_TARGET, conditionTarget } from '@/adventure/engine/evolutions';
-import { baseCardReward, runReducer } from '@/adventure/engine/run';
+import { baseCardReward, HINT_COOLDOWN_MS, runReducer } from '@/adventure/engine/run';
 import { createMaxedSave } from '@/adventure/progress';
 import type { EvolutionCondition, FeatureFlag, FoeDef, LevelRules, RunState, SynergyAttrId, WeaponEvolutionDef } from '@/adventure/types';
 import { findSet, miss, plainRewards, playSet, relic, startFight, testLevel, tick, withWeapons } from './testUtils/adventureFight';
@@ -875,6 +875,7 @@ describe('Per-Weapon Timed Evolutions — Deterministic Simulation of ALL 22 Act
     for (let k = 0; k < evoHint.condition.target; k++) {
       sH = runReducer(sH, { type: 'USE_HINT' });
       sH = playSet(sH);
+      if (k < evoHint.condition.target - 1) sH = tick(sH, HINT_COOLDOWN_MS, 1000);
     }
     expect(trackerOf(sH, evoHint.weaponId).phase).toBe('active');
 

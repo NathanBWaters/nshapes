@@ -9,11 +9,16 @@ import { findCards, slotOf } from '../shot-kit.mjs';
 const padRect = async (page, selector, pad = 16) => {
   const box = await page.locator(selector).first().boundingBox();
   if (!box) return null;
+  const vp = page.viewportSize();
+  const x = Math.max(0, box.x - pad);
+  const y = Math.max(0, box.y - pad);
+  const maxW = vp ? Math.max(1, vp.width - x) : box.width + pad * 2;
+  const maxH = vp ? Math.max(1, vp.height - y) : box.height + pad * 2;
   return {
-    x: Math.max(0, box.x - pad),
-    y: Math.max(0, box.y - pad),
-    width: box.width + pad * 2,
-    height: box.height + pad * 2,
+    x,
+    y,
+    width: Math.min(box.width + pad * 2, maxW),
+    height: Math.min(box.height + pad * 2, maxH),
   };
 };
 
@@ -207,6 +212,36 @@ const cardHintHop = () => ({
   ambient: 0,
 });
 
+/** Hint button cooldown transition: press Hint on 2-4 -> darkened locked state + top-right 8s badge. */
+const hintCooldown = () => ({
+  id: 'hint-cooldown',
+  about: 'Hint button 8s cooldown lock: bright yellow ready -> darkened stone + top-right countdown badge (2-4)',
+  path: '/dev/adventure?save=before:2-4&level=2-4&seed=42&intro=false',
+  ready: (page, h) => h.until('run-hint'),
+  prepare: async (page, h) => {
+    await h.until(async () => !(await h.present('run-opening')));
+    await h.advance(420);
+  },
+  trigger: (page, h) => h.tap('run-hint'),
+  clip: async page => {
+    const box = await page.locator('[data-testid="run-hint"]').first().boundingBox();
+    if (!box) return null;
+    const vp = page.viewportSize();
+    const x = Math.max(0, box.x - 110);
+    const y = Math.max(0, box.y - 22);
+    const right = vp ? vp.width : box.x + box.width + 16;
+    const bottom = vp ? vp.height : box.y + box.height + 22;
+    return {
+      x,
+      y,
+      width: Math.min(right - x, box.x + box.width + 16 - x),
+      height: Math.min(bottom - y, box.height + 44),
+    };
+  },
+  frames: 36,
+  ambient: 0,
+});
+
 export default {
   'stage-backdrop-meadow': biomeStageShot(
     'stage-backdrop-meadow',
@@ -283,4 +318,5 @@ export default {
   'belt-evo-anticipation': beltEvoAnticipation(),
   'trait-checks-reveal': traitChecksReveal(),
   'card-hint-hop': cardHintHop(),
+  'hint-cooldown': hintCooldown(),
 };

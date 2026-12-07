@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "currentEraId": "E44",
-  "currentAppVersion": "0.1.291",
+  "currentEraId": "E45",
+  "currentAppVersion": "0.1.300",
   "eras": [
     {
       "id": "E0",
@@ -908,12 +908,33 @@
           "levels"
         ]
       }
+    },
+    {
+      "id": "E45",
+      "minVersion": "0.1.300",
+      "date": "2026-12-07",
+      "commit": "4403d02f",
+      "summary": "Add 8-second cooldown after each manual Hint to prevent hint spamming",
+      "scope": "global",
+      "invalidated": {
+        "global": true,
+        "modes": [
+          "adventure",
+          "spire"
+        ],
+        "categories": [
+          "weapons",
+          "evolutions",
+          "fighters",
+          "levels"
+        ]
+      }
     }
   ],
   "fingerprints": {
     "engineFiles": {
       "virtual:globalConstants": "347c4af8bd8049df",
-      "src/adventure/engine/run.ts": "ba3fb592170b2cbb",
+      "src/adventure/engine/run.ts": "94606455a8fd3b00",
       "src/adventure/engine/fight.ts": "b8f699112c958b03",
       "src/adventure/engine/gear.ts": "d3d44723c173b92a",
       "src/adventure/engine/evolutions.ts": "e7decb12d69e4a8f",

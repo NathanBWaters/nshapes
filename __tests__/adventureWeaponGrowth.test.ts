@@ -13,7 +13,7 @@ import { SEEKER_DAMAGE_PER_HINT } from '@/adventure/data/weaponTuning';
 import { getWeaponEvolution } from '@/adventure/data/evolutions';
 import { createMaxedSave } from '@/adventure/progress';
 import { startingLoadout } from '@/adventure/loadout';
-import { runReducer } from '@/adventure/engine/run';
+import { HINT_COOLDOWN_MS, runReducer } from '@/adventure/engine/run';
 import { cornerSlots } from '@/adventure/engine/growth';
 import type { AdventureWeapon, RunState } from '@/adventure/types';
 import { eventsOf, plainRewards, startFight, testLevel, tick } from './testUtils/adventureFight';
@@ -367,6 +367,7 @@ describe('every trick weapon changes its own game as it grows', () => {
     for (let i = 0; i < 3; i++) {
       s = runReducer(s, { type: 'USE_HINT' });
       s = matchAt(s, [0, 1, 2], SAME_NUMBER, true);
+      if (i < 2) s = tick(s, HINT_COOLDOWN_MS, 1000);
     }
     expect(stacksOf(s, 'crystal-orb')).toBe(1);
     expect(s.stats.maxHints).toBe(beforeMax + 1);

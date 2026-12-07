@@ -193,6 +193,7 @@ const normalizeAdventureRewards = (
 
 export const SACRIFICE_BASE_DAMAGE = 18;
 export const SACRIFICE_COOLDOWN_MS = 15000;
+export const HINT_COOLDOWN_MS = 8000;
 
 /** Explicit Sacrifice / Redraw unlocks in World 2 from 2-6 onward (and in practice/sandbox). */
 export const isSacrificeUnlocked = (level: LevelDef): boolean => {
@@ -2537,6 +2538,7 @@ export const createRun = (level: LevelDef, save: AdventureSave, opts: CreateRunO
     paidPinataIds: [],
     burnMults: {},
     hintUsedThisSet: false,
+    hintCooldownMs: 0,
     manualHintCardIds: [],
     bonusCombo: 0,
     coins: 0,
@@ -3311,6 +3313,7 @@ export const runReducer = (state: RunState, action: RunAction): RunState => {
       d._clock = true;
       // D5: Real elapsed time always advances even while Deep Freeze pauses the fight clock!
       d.realElapsedMs += action.ms;
+      if ((d.hintCooldownMs ?? 0) > 0) d.hintCooldownMs = Math.max(0, (d.hintCooldownMs ?? 0) - action.ms);
       const frozenUsed = d.frozenMs > 0 ? Math.min(d.frozenMs, action.ms) : 0;
       if (frozenUsed > 0) d.frozenMs = Math.max(0, d.frozenMs - frozenUsed);
       const activeMs = action.ms - frozenUsed;
@@ -3344,8 +3347,9 @@ export const runReducer = (state: RunState, action: RunAction): RunState => {
 
     case 'USE_HINT': {
       if (d.status !== 'playing' || d.caged) return state;
-      if (d.hintUsedThisSet) return state;
+      if (d.hintUsedThisSet || (d.hintCooldownMs ?? 0) > 0) return state;
       d.hintUsedThisSet = true;
+      d.hintCooldownMs = HINT_COOLDOWN_MS;
       d.stats = { ...d.stats, hints: Math.max(0, d.stats.hints - 1) };
       d.roundStats.hintsUsed += 1;
       d.fightMetrics.hintsUsed += 1;

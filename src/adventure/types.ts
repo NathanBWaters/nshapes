@@ -1738,6 +1738,8 @@ export interface RunState {
   burnMults?: Record<string, number>;
   /** True once USE_HINT fired since the last valid Set (closes Safe Bet / off-board hint-spam exploit) */
   hintUsedThisSet?: boolean;
+  /** Remaining cooldown (ms) before manual USE_HINT can fire again (8s after each use) */
+  hintCooldownMs?: number;
   /** Combo steps granted by rules/evolutions (E.combo), giving +1 Set dmg per step for non-Sly-Fox fighters */
   bonusCombo?: number;
   coins: number;

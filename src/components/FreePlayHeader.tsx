@@ -2,10 +2,11 @@ import React from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { BODY_FONT, MONO_FONT } from '@/utils/fonts';
 import { Character, PlayerStats } from '@/types';
-import { COLORS, RADIUS } from '@/utils/colors';
+import { COLORS } from '@/utils/colors';
 import { FighterAmbientMood } from '@/utils/fighterAnimations';
 import { FighterAvatar } from './fighters';
 import type { FighterAvatarReactionEvent } from './fighters/FighterAvatar';
+import HintButton, { DEFAULT_HINT_COOLDOWN_MS } from './HintButton';
 import Icon from './Icon';
 import type { FunRating } from '@/analytics/fightEvent';
 
@@ -16,6 +17,8 @@ interface FreePlayHeaderProps {
   fighterReaction: FighterAvatarReactionEvent | null;
   fighterStreak: number;
   hasActiveHint: boolean;
+  /** Remaining cooldown (ms) before another Hint can be triggered */
+  hintCooldownMs?: number;
   onHintPress: () => void;
   onClearHint: () => void;
   matchCount: number;
@@ -36,6 +39,7 @@ const FreePlayHeader: React.FC<FreePlayHeaderProps> = ({
   fighterReaction,
   fighterStreak,
   hasActiveHint,
+  hintCooldownMs = 0,
   onHintPress,
   onClearHint,
   matchCount,
@@ -122,24 +126,18 @@ const FreePlayHeader: React.FC<FreePlayHeaderProps> = ({
         </View>
       )}
 
-      <TouchableOpacity
+      <HintButton
         testID="freeplay-hint-btn"
-        style={[
-          styles.hintButton,
-          playerStats.hints > 0 ? styles.hintButtonEnabled : styles.hintButtonDisabled,
-          hasActiveHint && styles.hintButtonActive,
-        ]}
+        cooldownTestID="freeplay-hint-cooldown"
+        hints={playerStats.hints}
+        disabled={!hasActiveHint && (playerStats.hints <= 0 || hintCooldownMs > 0)}
+        cooldownMs={hintCooldownMs}
+        cooldownTotalMs={DEFAULT_HINT_COOLDOWN_MS}
+        activeHideLabel={hasActiveHint}
+        variant="freeplay"
         hitSlop={{ top: 5, bottom: 5, left: 5, right: 5 }}
         onPress={hasActiveHint ? onClearHint : onHintPress}
-        disabled={playerStats.hints <= 0 && !hasActiveHint}
-        accessibilityRole="button"
-        accessibilityLabel={hasActiveHint ? 'Hide hint' : `Hint, ${playerStats.hints} left`}
-      >
-        <Icon name="lorc/light-bulb" size={14} color={COLORS.slateCharcoal} noShadow />
-        <Text style={styles.hintCount}>
-          {hasActiveHint ? 'Hide' : `${playerStats.hints}`}
-        </Text>
-      </TouchableOpacity>
+      />
     </View>
   </View>
 );
@@ -199,40 +197,6 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: COLORS.slateCharcoal,
     opacity: 0.35,
-  },
-  hintButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 10,
-    height: 34,
-    minWidth: 44,
-    borderRadius: RADIUS.button,
-    gap: 4,
-    flexShrink: 0,
-  },
-  hintButtonEnabled: {
-    backgroundColor: COLORS.actionYellow,
-    borderWidth: 1.5,
-    borderBottomWidth: 3,
-    borderColor: COLORS.slateCharcoal,
-  },
-  hintButtonDisabled: {
-    backgroundColor: COLORS.paperBeige,
-    opacity: 0.55,
-  },
-  hintButtonActive: {
-    backgroundColor: COLORS.impactOrange,
-    borderWidth: 1.5,
-    borderBottomWidth: 3,
-    borderColor: COLORS.slateCharcoal,
-  },
-  hintCount: {
-    fontFamily: MONO_FONT,
-    fontVariant: ['tabular-nums'],
-    fontSize: 12.5,
-    fontWeight: '900',
-    color: COLORS.slateCharcoal,
   },
   funGroup: {
     flexDirection: 'row',

@@ -2,7 +2,7 @@
  * The rule interpreter, per-weapon timed evolutions, traps, challenges,
  * and unified add-then-multiply combat math.
  */
-import { baseCardReward, computeStars, createRun, isSacrificeUnlocked, runReducer, SACRIFICE_BASE_DAMAGE, SACRIFICE_COOLDOWN_MS } from '@/adventure/engine/run';
+import { baseCardReward, computeStars, createRun, HINT_COOLDOWN_MS, isSacrificeUnlocked, runReducer, SACRIFICE_BASE_DAMAGE, SACRIFICE_COOLDOWN_MS } from '@/adventure/engine/run';
 import { countDifferentAttributes, hasAnySet, isAllUniqueMatch, isRainbow } from '@/adventure/engine/sets';
 import {
   MAX_CHAIN_OCCURRENCES,
@@ -658,7 +658,7 @@ describe('core engine bug fixes', () => {
       features: ['hearts', 'gear', 'hints'],
     });
 
-  it('blocks USE_HINT spam until a valid Set is matched (Safe Bet exploit guard)', () => {
+  it('blocks USE_HINT spam until both a valid Set is matched and the 8s cooldown expires', () => {
     let s = withWeapons(
       { ...base(), stats: { ...base().stats, hints: 3 } },
       relic([{ trigger: { on: 'hintUsed' }, effects: [{ do: 'damage', amount: 4 }] }])
@@ -668,20 +668,37 @@ describe('core engine bug fixes', () => {
     expect(hp0 - s.foeHp).toBe(4);
     expect(s.stats.hints).toBe(2);
     expect(s.hintUsedThisSet).toBe(true);
+    expect(s.hintCooldownMs).toBe(HINT_COOLDOWN_MS);
 
+    // Blocked immediately while active hint is still on the board
     const blocked = runReducer(s, { type: 'USE_HINT' });
     expect(blocked.foeHp).toBe(s.foeHp);
     expect(blocked.stats.hints).toBe(2);
 
+    // Still blocked after a wrong pick
     const afterMiss = miss(blocked);
     const blockedAfterMiss = runReducer(afterMiss, { type: 'USE_HINT' });
     expect(blockedAfterMiss.stats.hints).toBe(2);
 
+    // Matching a valid Set clears hintUsedThisSet, but the 8s cooldown STILL blocks rapid hint spam
     const afterMatch = playSet(afterMiss);
     expect(afterMatch.hintUsedThisSet).toBe(false);
-    const allowedAgain = runReducer(afterMatch, { type: 'USE_HINT' });
+    expect(afterMatch.hintCooldownMs).toBe(HINT_COOLDOWN_MS);
+    const blockedByCooldown = runReducer(afterMatch, { type: 'USE_HINT' });
+    expect(blockedByCooldown.stats.hints).toBe(2);
+
+    // Halfway through the 8s cooldown (4s left) -> still blocked
+    const midCooldown = tick(afterMatch, 4000, 1000);
+    expect(midCooldown.hintCooldownMs).toBe(HINT_COOLDOWN_MS - 4000);
+    expect(runReducer(midCooldown, { type: 'USE_HINT' }).stats.hints).toBe(2);
+
+    // Once the full 8s cooldown finishes -> allowed again and restarts a fresh 8s cooldown
+    const readyAgain = tick(midCooldown, 4000, 1000);
+    expect(readyAgain.hintCooldownMs).toBe(0);
+    const allowedAgain = runReducer(readyAgain, { type: 'USE_HINT' });
     expect(allowedAgain.stats.hints).toBe(1);
-    expect(afterMatch.foeHp - allowedAgain.foeHp).toBe(4);
+    expect(readyAgain.foeHp - allowedAgain.foeHp).toBe(4);
+    expect(allowedAgain.hintCooldownMs).toBe(HINT_COOLDOWN_MS);
   });
 
   it('emits healed even when healing at full hearts (clean play)', () => {

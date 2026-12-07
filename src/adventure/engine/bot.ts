@@ -696,7 +696,12 @@ const playRun = (level: LevelDef, save: AdventureSave, bot: BotProfile, seed: nu
     const runMods = getMods(s);
     const stormNeedsUnhinted =
       s.passives.includes('voltaic_storm') && s.passive.stormTier >= 1 && !s.passive.stormSatisfied;
-    const canHint = s.features.has('hints') && s.stats.hints > 0 && !uiMods.disableManualHint && !stormNeedsUnhinted;
+    const canHint =
+      s.features.has('hints') &&
+      s.stats.hints > 0 &&
+      (s.hintCooldownMs ?? 0) <= 0 &&
+      !uiMods.disableManualHint &&
+      !stormNeedsUnhinted;
     const hintsLeftChallenge = activeChallengesOf(s).find(
       (c): c is Extract<ChallengeDef, { kind: 'hintsLeft' }> => c.kind === 'hintsLeft'
     );

@@ -15,6 +15,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import SvgDefault from 'react-native-svg';
 import CardView, { CardBoardProvider, type CardBoardOverlay } from '@/components/Card';
 import GameBoard from '@/components/GameBoard';
+import HintButton from '@/components/HintButton';
 import Icon, { type IconName } from '@/components/Icon';
 import { MotionModal } from '@/components/MotionModal';
 import { RollingNumber } from '@/components/RollingNumber';
@@ -61,7 +62,7 @@ import type {
   RunReliefOptions,
   RunState,
 } from '../types';
-import { activeEnemyCounters, computeStars, createRun, isSacrificeUnlocked, passiveTuningOf, runReducer, type RunAction, type RunOverrides } from '../engine/run';
+import { activeEnemyCounters, computeStars, createRun, HINT_COOLDOWN_MS, isSacrificeUnlocked, passiveTuningOf, runReducer, type RunAction, type RunOverrides } from '../engine/run';
 import { COOP_GIFT_CHARGE_MAX, useCoopFightSync } from '../hooks/useCoopFightSync';
 import { PassiveChip, comboWindowMs, hitSlopFor, NOOP } from './PassiveChips';
 import { BoardCueFlash, BoardSlotOverlay, EvolutionGlow, SurgeBar, SurgeGlow } from './BoardOverlays';
@@ -1352,7 +1353,8 @@ const AdventureRun: React.FC<Props> = ({
       runRef.current.status !== 'playing' ||
       runRef.current.caged ||
       runRef.current.manualHintCardIds.length > 0 ||
-      runRef.current.stats.hints <= 0
+      runRef.current.stats.hints <= 0 ||
+      (runRef.current.hintCooldownMs ?? 0) > 0
     ) {
       return;
     }
@@ -1666,11 +1668,13 @@ const AdventureRun: React.FC<Props> = ({
     dispatch({ type: 'SACRIFICE', cardIds: boardSelectedCards.map(c => c.id) });
   }, [canSacrifice, dispatch, triggerMistake, boardSelectedCards]);
 
+  const hintCooldownMs = run.hintCooldownMs ?? 0;
   const canUseHint =
     playing &&
     !run.caged &&
     !fx.cutIn &&
     run.stats.hints > 0 &&
+    hintCooldownMs <= 0 &&
     !ui.disableManualHint &&
     run.manualHintCardIds.length === 0;
   // Desktop web keyboard controls on the shared z-priority stack:
@@ -2903,19 +2907,18 @@ const AdventureRun: React.FC<Props> = ({
                   )}
                   {run.features.has('hints') && (
                     <Anchor name="hint">
-                      <TouchableOpacity
+                      <HintButton
                         testID="run-hint"
+                        cooldownTestID="run-hint-cooldown"
+                        hints={run.stats.hints}
                         disabled={!canUseHint}
-                        onPress={() => canUseHint && setHintTrigger(t => t + 1)}
+                        cooldownMs={hintCooldownMs}
+                        cooldownTotalMs={HINT_COOLDOWN_MS}
+                        variant="adventure"
+                        animated={effects}
                         hitSlop={hitSlopFor(44, 30, true)}
-                        style={[st.hintBtn, !canUseHint && { opacity: 0.4 }]}
-                        accessibilityRole="button"
-                        accessibilityState={{ disabled: !canUseHint }}
-                        accessibilityLabel="Use hint"
-                      >
-                        <Icon name="lorc/light-bulb" size={14} color={INK} />
-                        <Text style={st.statText}>{run.stats.hints}</Text>
-                      </TouchableOpacity>
+                        onPress={() => canUseHint && setHintTrigger(t => t + 1)}
+                      />
                     </Anchor>
                   )}
                 </View>
@@ -3291,19 +3294,18 @@ const AdventureRun: React.FC<Props> = ({
                   )}
                   {run.features.has('hints') && (
                     <Anchor name="hint">
-                      <TouchableOpacity
+                      <HintButton
                         testID="run-hint"
+                        cooldownTestID="run-hint-cooldown"
+                        hints={run.stats.hints}
                         disabled={!canUseHint}
-                        onPress={() => canUseHint && setHintTrigger(t => t + 1)}
+                        cooldownMs={hintCooldownMs}
+                        cooldownTotalMs={HINT_COOLDOWN_MS}
+                        variant="adventure"
+                        animated={effects}
                         hitSlop={hitSlopFor(44, 30, false)}
-                        style={[st.hintBtn, !canUseHint && { opacity: 0.4 }]}
-                        accessibilityRole="button"
-                        accessibilityState={{ disabled: !canUseHint }}
-                        accessibilityLabel="Use hint"
-                      >
-                        <Icon name="lorc/light-bulb" size={14} color={INK} />
-                        <Text style={st.statText}>{run.stats.hints}</Text>
-                      </TouchableOpacity>
+                        onPress={() => canUseHint && setHintTrigger(t => t + 1)}
+                      />
                     </Anchor>
                   )}
                 </View>
@@ -4666,7 +4668,6 @@ const st = StyleSheet.create({
   statText: { flexShrink: 1, fontWeight: '900', color: INK, fontSize: 11, fontVariant: ['tabular-nums'] },
   coinChip: { flexDirection: 'row', alignItems: 'center', gap: 3, minHeight: 24, paddingHorizontal: 6, paddingVertical: 1.5, borderRadius: 999, borderWidth: 1.5, borderColor: INK, backgroundColor: COLORS.canvasWhite },
   coinChipText: { flexShrink: 1, fontFamily: MONO_FONT, fontWeight: '900', color: INK, fontSize: 11, fontVariant: ['tabular-nums'] },
-  hintBtn: { flexDirection: 'row', alignItems: 'center', gap: 2.5, minHeight: 30, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 6, borderWidth: 1.5, borderBottomWidth: 2.5, borderColor: INK, backgroundColor: COLORS.actionYellow },
   sacrificeBtn: { flexDirection: 'row', alignItems: 'center', gap: 2.5, minHeight: 30, paddingHorizontal: 7, paddingVertical: 2, borderRadius: 6, borderWidth: 1.5, borderBottomWidth: 2.5, borderColor: '#991B1B', backgroundColor: '#FEE2E2' },
   sacrificeBtnArmed: { backgroundColor: '#FECACA', borderColor: '#7F1D1D' },
   sacrificeText: { flexShrink: 1, fontWeight: '900', color: '#991B1B', fontSize: 11, fontVariant: ['tabular-nums'] },

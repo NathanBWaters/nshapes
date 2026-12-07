@@ -54,6 +54,7 @@ import type { WeaponEffectResult } from '@/utils/weaponEffects';
 import DifficultySelection from './DifficultySelection';
 import FreePlayHeader from './FreePlayHeader';
 import GameBoard from './GameBoard';
+import { DEFAULT_HINT_COOLDOWN_MS } from './HintButton';
 import Icon from './Icon';
 import Notification from './Notification';
 import { WardrobeUnlockModal } from './wardrobe/WardrobeUnlockModal';
@@ -247,6 +248,8 @@ const FreePlayMode: React.FC<FreePlayModeProps> = ({
   const [hasActiveHint, setHasActiveHint] = useState(false);
   const [hintTrigger, setHintTrigger] = useState(0);
   const [clearHintTrigger, setClearHintTrigger] = useState(0);
+  const [hintCooldownMs, setHintCooldownMs] = useState(0);
+  const hintCoolingDown = hintCooldownMs > 0;
   const [funRating, setFunRating] = useState<FunRating | null>(null);
   const [notification, setNotification] = useState<{
     message: string;
@@ -327,7 +330,7 @@ const FreePlayMode: React.FC<FreePlayModeProps> = ({
     onHint: () => {
       if (hasActiveHint) {
         setClearHintTrigger(t => t + 1);
-      } else if ((totalStats.hints ?? 0) > 0) {
+      } else if ((totalStats.hints ?? 0) > 0 && hintCooldownMs <= 0) {
         setHintTrigger(t => t + 1);
       }
     },
@@ -369,6 +372,7 @@ const FreePlayMode: React.FC<FreePlayModeProps> = ({
       setHasActiveHint(false);
       setHintTrigger(0);
       setClearHintTrigger(0);
+      setHintCooldownMs(0);
       const now = Date.now();
       sprintStartRef.current = now;
       setFunRating(null);
@@ -420,6 +424,7 @@ const FreePlayMode: React.FC<FreePlayModeProps> = ({
       setHasActiveHint(false);
       setHintTrigger(0);
       setClearHintTrigger(0);
+      setHintCooldownMs(0);
       const now = Date.now();
       sprintStartRef.current = now;
       setFunRating(null);
@@ -531,6 +536,19 @@ const FreePlayMode: React.FC<FreePlayModeProps> = ({
     };
   }, [subMode, dailyResults, appActive, pendingWardrobeUnlocks]);
 
+  // Battery-guarded 250ms tick for Free Play's 8s manual hint cooldown (only active while cooling down)
+  useEffect(() => {
+    if (!hintCoolingDown || !isPlayingBoard || !appActive || Boolean(pendingWardrobeUnlocks)) return;
+    const unregister = registerInterval('freeplay-hint-cooldown');
+    const id = setInterval(() => {
+      setHintCooldownMs(prev => (prev <= 250 ? 0 : prev - 250));
+    }, 250);
+    return () => {
+      clearInterval(id);
+      unregister();
+    };
+  }, [hintCoolingDown, isPlayingBoard, appActive, pendingWardrobeUnlocks]);
+
   useEffect(() => {
     if (subMode === 'daily' && dailyResults === null && dailySecondsLeft <= 0) {
       finalizeDailyRun();
@@ -574,6 +592,7 @@ const FreePlayMode: React.FC<FreePlayModeProps> = ({
     setDailyResults(null);
     setDifficulty(null);
     setSubMode(null);
+    setHintCooldownMs(0);
     setNotification(null);
   }, [clearPendingTimers]);
 
@@ -761,6 +780,7 @@ const FreePlayMode: React.FC<FreePlayModeProps> = ({
 
   const handleUseHint = useCallback(() => {
     fighter.triggerHint();
+    setHintCooldownMs(DEFAULT_HINT_COOLDOWN_MS);
     setState(prevState => ({
       ...prevState,
       player: {
@@ -1024,7 +1044,10 @@ const FreePlayMode: React.FC<FreePlayModeProps> = ({
         fighterReaction={fighter.reaction}
         fighterStreak={fighter.streak}
         hasActiveHint={hasActiveHint}
-        onHintPress={() => setHintTrigger(t => t + 1)}
+        hintCooldownMs={hintCooldownMs}
+        onHintPress={() => {
+          if (hintCooldownMs <= 0) setHintTrigger(t => t + 1);
+        }}
         onClearHint={() => setClearHintTrigger(t => t + 1)}
         matchCount={state.foundCombinations.length}
         streak={subMode === 'zen' ? sessionStreak : undefined}
