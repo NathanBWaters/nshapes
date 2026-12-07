@@ -9,7 +9,7 @@ import type { SynergyAttrId } from '../types';
 import type { Anchors } from './anchors';
 import { resolveCardExitMorph } from './cardMorphs';
 import { fxMs } from './clock';
-import { profileForBeat, type WeaponVfxProfile } from './dopamineMax';
+import { dominantBeatForSlot, profileForBeat, type WeaponVfxProfile } from './dopamineMax';
 import { FX_BUDGET, scriptDamage } from './script';
 import type { Beat, Script, Segment } from './types';
 import { GHOST_BREAK_MS, type GhostBreak } from './visuals';
@@ -41,6 +41,10 @@ export interface LiveGhost {
   morphSynergy?: SynergyAttrId | null;
   /** Optional Dopamine Max visual identity driving bespoke physical card destruction */
   dopamineProfile?: WeaponVfxProfile | null;
+  /** Effective damage dealt by the dominant effect taking charge of this card (scales launch distance) */
+  damage?: number;
+  /** True when a higher-damage weapon/effect took visual charge of a lead Set's card slot */
+  dominantOverride?: boolean;
 }
 
 export interface FightFxOptions {
@@ -186,19 +190,30 @@ export const useFightFx = (options: FightFxOptions): FightFx => {
       const dopamineProfile = profileForBeat(b);
       b.ghosts.forEach((card, i) => {
         const how = ghostBreakOf(b);
+        const slot = b.slots[i];
         if (card) {
+          // Whichever interacting effect deals the MOST damage on this slot takes visual charge of the card!
+          const dominant = dominantBeatForSlot(all, slot) ?? b;
+          const dominantProfile = dominant.key === b.key ? dopamineProfile : profileForBeat(dominant);
+          const dominantOverride =
+            b.lead &&
+            dominant.key !== b.key &&
+            !dominant.lead &&
+            dominant.damage > b.damage;
           covers.push({
-            key: `${b.key}:${b.slots[i]}`,
+            key: `${b.key}:${slot}`,
             beat: b.key,
-            slot: b.slots[i],
+            slot,
             card,
             broken: false,
             how,
-            color: b.row.color,
+            color: dominant.row.color,
             order: i,
             ms: GHOST_BREAK_MS[how],
             morphSynergy: resolveCardExitMorph(b.event, card, sourceWeaponId),
-            dopamineProfile,
+            dopamineProfile: dominantProfile,
+            damage: dominant.damage,
+            dominantOverride,
           });
         }
       });

@@ -23,7 +23,7 @@ import { DopamineCanvas } from './DopamineCanvas';
 import { resolveBeatDopamineProfile } from './eventProfiles';
 import { ACT1_EXPLOSION_DELAY_MS } from './particleEngine';
 import type { DopamineBurstPayload, IconName, WeaponVfxProfile } from './types';
-import { ACT1_ICON_STAMP_MS, WeaponIconStamp } from './WeaponIconStamp';
+import { TOP_ICON_STAMP_MS, WeaponIconStamp } from './WeaponIconStamp';
 
 export { ACT1_EXPLOSION_DELAY_MS };
 
@@ -605,8 +605,9 @@ export const DopamineMaxLayer: React.FC<DopamineMaxLayerProps> = ({
               secondaryColor={stamp.profile.secondaryColor}
               coreColor={stamp.profile.coreColor}
               inkColor={stamp.profile.inkColor}
-              ms={ACT1_ICON_STAMP_MS}
+              ms={TOP_ICON_STAMP_MS}
               delayMs={0}
+              variant="over-particles"
               reduced={reduced}
               testID="dopamine-weapon-icon-stamp"
             />

@@ -1432,7 +1432,29 @@ export const Ghost: React.FC<{
   dopamineMax?: boolean;
   /** Resolved Dopamine Max profile for the firing weapon/event. */
   dopamineProfile?: WeaponVfxProfile | null;
-}> = ({ rect, card, broken, how, color, to, order = 0, ms, holdMs = 0, morphSynergy = null, dopamineMax = false, dopamineProfile = null }) => {
+  /** Effective damage dealt by the dominant effect taking charge of this card (scales launch velocity). */
+  damage?: number;
+  /** True when DopamineMaxLayer renders the weapon icon ON TOP of the 2D particle canvas. */
+  suppressEmbeddedIcon?: boolean;
+  /** True when a higher-damage weapon out-damaged the lead Set and took charge of breaking this card. */
+  dominantOverride?: boolean;
+}> = ({
+  rect,
+  card,
+  broken,
+  how,
+  color,
+  to,
+  order = 0,
+  ms,
+  holdMs = 0,
+  morphSynergy = null,
+  dopamineMax = false,
+  dopamineProfile = null,
+  damage,
+  suppressEmbeddedIcon = false,
+  dominantOverride = false,
+}) => {
   const reduced = useReducedMotion();
   const p = useSharedValue(0);
   const thrown = how === 'throw';
@@ -1568,8 +1590,9 @@ export const Ghost: React.FC<{
     };
   });
 
-  // Dopamine Max physical card destruction: bypass generic bomb morph for collateral card breaks
-  if (dopamineMax && !thrown && dopamineProfile) {
+  // Dopamine Max physical card destruction: bespoke break for weapon/collateral cards AND
+  // when a higher-damage weapon takes visual charge of a lead Set card (`dominantOverride`)
+  if (dopamineMax && (!thrown || dominantOverride) && dopamineProfile) {
     return (
       <View
         pointerEvents={broken ? 'none' : 'auto'}
@@ -1585,7 +1608,9 @@ export const Ghost: React.FC<{
           coreColor={dopamineProfile.coreColor}
           inkColor={dopamineProfile.inkColor}
           icon={dopamineProfile.icon}
-          ms={totalDuration}
+          damage={damage}
+          suppressEmbeddedIcon={suppressEmbeddedIcon}
+          ms={dominantOverride ? FX_BUDGET.ghostBreakMs.shatter : totalDuration}
           broken={broken}
           reduced={Boolean(reduced)}
         />

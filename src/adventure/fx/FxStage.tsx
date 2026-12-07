@@ -383,7 +383,7 @@ export const FxStage: React.FC<{
       {showSwishes && (
         <View style={StyleSheet.absoluteFill} pointerEvents="none">
           {fx.ghosts.map(g => {
-            if (g.how !== 'throw' || !g.broken) return null;
+            if (g.how !== 'throw' || !g.broken || (dopamineActive && g.dominantOverride)) return null;
             const rect = anchors.rect(`slot:${g.slot}`);
             const foe = anchors.rect('foe');
             if (!rect || !foe) return null;
@@ -421,6 +421,9 @@ export const FxStage: React.FC<{
             morphSynergy={g.morphSynergy}
             dopamineMax={dopamineActive}
             dopamineProfile={g.dopamineProfile}
+            damage={g.damage}
+            dominantOverride={g.dominantOverride}
+            suppressEmbeddedIcon={dopamineActive}
           />
         ) : null;
       })}

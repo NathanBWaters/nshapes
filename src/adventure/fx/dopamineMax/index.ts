@@ -9,19 +9,25 @@ export { DopamineCanvas } from './DopamineCanvas';
 export {
   CARD_ICON_STAMP_MS,
   DopamineCardDestruction,
+  evalInfernoBurnFraction,
   ICON_STAMP_BREAK_SHIFT_T,
   mapBreakProgress,
   type DopamineCardDestructionProps,
 } from './DopamineCardDestruction';
 export {
   ACT1_ICON_STAMP_MS,
+  TOP_ICON_STAMP_MS,
+  TOP_ICON_STAMP_PHASES,
   WEAPON_ICON_STAMP_PHASES,
   WeaponIconStamp,
   type WeaponIconStampProps,
+  type WeaponIconStampVariant,
 } from './WeaponIconStamp';
 export {
   ACT1_EXPLOSION_DELAY_MS,
   buildDopamineBursts,
+  compareBeatDominance,
+  dominantBeatForSlot,
   DopamineMaxLayer,
   extractBeatSourceIds,
   FOE_OR_SOUR_EVENT_TYPES,
@@ -29,11 +35,15 @@ export {
   hashBeatSeed,
   isFoeOrSourBeat,
   profileForBeat,
+  resolveSlotDominantBeats,
+  slotRectKey,
   weaponStampBeatsOf,
   type DopamineMaxLayerProps,
+  type SlotDominanceResult,
   type WeaponStampBeat,
 } from './DopamineMaxLayer';
 export {
+  cardLaunchScaleForDamage,
   clampDestructionMs,
   DESTRUCTION_STYLE_SPECS,
   type DestructionMode,
@@ -47,8 +57,12 @@ export {
   type DopamineBeatProfileInput,
 } from './eventProfiles';
 export {
+  ALL_PARTICLE_GEOMETRIES,
   BOARD_SIGNATURES,
   createSeededRng,
+  damageCountScale,
+  damageDistanceScale,
+  damageTtlScale,
   DopamineParticleEngine,
   ENEMY_IMPACT_MAX_RADIUS_PX,
   ENEMY_IMPACT_MAX_TTL_MS,
@@ -56,6 +70,7 @@ export {
   HOMING_FLIGHT_MIN_MS,
   HOMING_SCATTER_RATIO,
   MAX_EFFECT_TTL_MS,
+  MAX_HIGH_DAMAGE_TTL_MS,
   MAX_LIVE_PARTICLES,
   PARTICLE_SHAPES,
   type HomingFlightState,
