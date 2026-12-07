@@ -88,6 +88,7 @@ import { MotionModal } from './MotionModal';
 import { useModalMotion } from './ScreenTransition';
 import { SongSwitcherPill } from './SongSwitcherPill';
 import { AudioStudioSheet } from './audio-studio';
+import { openRewardsStudio } from '@/dev/RewardsStudioHost';
 import { useSocialProfile } from '@/social/profile';
 import UsernameModal from '@/social/components/UsernameModal';
 
@@ -600,6 +601,11 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
   const handleOpenFxFeedback = () => {
     onClose();
     openFxFeedbackDeck();
+  };
+
+  const handleOpenRewardsStudio = () => {
+    onClose();
+    openRewardsStudio();
   };
 
   const handleOpenDevRoute = (href: '/dev/rewards' | '/dev/fx' | '/dev') => {
@@ -1451,50 +1457,48 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
                 </TouchableOpacity>
               </View>
 
-              {typeof __DEV__ !== 'undefined' && __DEV__ && (
-                <>
-                  <View style={styles.settingRow} testID="options-dev-rewards-row">
-                    <View style={[styles.settingLabel, { flex: 1 }]}>
-                      <Icon name="lorc/trophy" size={20} color="#D97706" noShadow />
-                      <View style={styles.labelCol}>
-                        <Text style={styles.settingText}>Rewards &amp; Summit Studio</Text>
-                        <Text style={styles.settingSubtext}>
-                          Dev menu: Adventure wins, Summit drafts, Highlight Reel &amp; Crew Photo
-                        </Text>
-                      </View>
-                    </View>
-                    <TouchableOpacity
-                      testID="options-dev-rewards-open"
-                      accessibilityRole="button"
-                      accessibilityLabel="Open Victory, Rewards and Summit Dev Studio"
-                      style={[styles.toggleButton, styles.toggleButtonOn]}
-                      onPress={() => handleOpenDevRoute('/dev/rewards')}
-                    >
-                      <Text style={[styles.toggleButtonText, styles.toggleTextOn]}>OPEN</Text>
-                    </TouchableOpacity>
+              <View style={styles.settingRow} testID="options-dev-rewards-row">
+                <View style={[styles.settingLabel, { flex: 1 }]}>
+                  <Icon name="lorc/trophy" size={20} color="#D97706" noShadow />
+                  <View style={styles.labelCol}>
+                    <Text style={styles.settingText}>Victory &amp; Summit Studio</Text>
+                    <Text style={styles.settingSubtext}>
+                      Preview Adventure wins, Summit awards (1–4P), Highlight Reel &amp; Crew Photo
+                    </Text>
                   </View>
+                </View>
+                <TouchableOpacity
+                  testID="options-dev-rewards-open"
+                  accessibilityRole="button"
+                  accessibilityLabel="Open Victory and Summit Studio"
+                  style={[styles.toggleButton, styles.toggleButtonOn]}
+                  onPress={handleOpenRewardsStudio}
+                >
+                  <Text style={[styles.toggleButtonText, styles.toggleTextOn]}>OPEN</Text>
+                </TouchableOpacity>
+              </View>
 
-                  <View style={styles.settingRow} testID="options-dev-fx-row">
-                    <View style={[styles.settingLabel, { flex: 1 }]}>
-                      <Icon name="lorc/gear-hammer" size={20} color={COLORS.slateCharcoal} noShadow />
-                      <View style={styles.labelCol}>
-                        <Text style={styles.settingText}>Weapon FX Studio</Text>
-                        <Text style={styles.settingSubtext}>
-                          Dev sandbox: trigger every weapon FX, cascade &amp; slow-mo
-                        </Text>
-                      </View>
+              {typeof __DEV__ !== 'undefined' && __DEV__ && (
+                <View style={styles.settingRow} testID="options-dev-fx-row">
+                  <View style={[styles.settingLabel, { flex: 1 }]}>
+                    <Icon name="lorc/gear-hammer" size={20} color={COLORS.slateCharcoal} noShadow />
+                    <View style={styles.labelCol}>
+                      <Text style={styles.settingText}>Weapon FX Studio</Text>
+                      <Text style={styles.settingSubtext}>
+                        Dev sandbox: trigger every weapon FX, cascade &amp; slow-mo
+                      </Text>
                     </View>
-                    <TouchableOpacity
-                      testID="options-dev-fx-open"
-                      accessibilityRole="button"
-                      accessibilityLabel="Open Weapon FX Dev Studio"
-                      style={[styles.toggleButton, styles.toggleButtonOff]}
-                      onPress={() => handleOpenDevRoute('/dev/fx')}
-                    >
-                      <Text style={[styles.toggleButtonText, styles.toggleTextOff]}>OPEN</Text>
-                    </TouchableOpacity>
                   </View>
-                </>
+                  <TouchableOpacity
+                    testID="options-dev-fx-open"
+                    accessibilityRole="button"
+                    accessibilityLabel="Open Weapon FX Dev Studio"
+                    style={[styles.toggleButton, styles.toggleButtonOff]}
+                    onPress={() => handleOpenDevRoute('/dev/fx')}
+                  >
+                    <Text style={[styles.toggleButtonText, styles.toggleTextOff]}>OPEN</Text>
+                  </TouchableOpacity>
+                </View>
               )}
 
               <View style={styles.settingRow}>
