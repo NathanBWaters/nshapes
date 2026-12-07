@@ -10,6 +10,7 @@ import { FeedbackProvider } from "@/feedback/FeedbackContext";
 import { SpotlightAppProvider } from "@/spotlight";
 import AppErrorBoundary from "@/components/AppErrorBoundary";
 import { StyleStoreHost } from "@/components/wardrobe/StyleStoreModal";
+import { RewardsStudioHost } from "@/dev/RewardsStudioHost";
 import { initAudio } from "@/utils/sounds";
 import { installPerfWatchdog } from "@/utils/perfWatchdog";
 import { useAppFonts } from "@/utils/fonts";
@@ -94,6 +95,7 @@ export default function RootLayout() {
                 />
                 <StatusBar style="dark" />
                 <StyleStoreHost />
+                <RewardsStudioHost />
               </SpotlightAppProvider>
             </FeedbackProvider>
           </WardrobeProvider>

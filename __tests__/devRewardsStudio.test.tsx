@@ -6,6 +6,11 @@ import { FeedbackProvider } from '@/feedback/FeedbackContext';
 import { SettingsSheet } from '@/components/SettingsSheet';
 import FightDebugDrawer from '@/adventure/components/FightDebugDrawer';
 import {
+  RewardsStudioHost,
+  closeRewardsStudio,
+  isRewardsStudioOpen,
+} from '@/dev/RewardsStudioHost';
+import {
   buildAdventureRewardPreview,
   buildSummitEndPreview,
   buildSummitFloorRewardPreview,
@@ -98,9 +103,11 @@ describe('Victory, Rewards & Summit Recap Dev Studio (/dev/rewards & /dev/summit
     mockRouterPush.mockClear();
     mockRouterReplace.mockClear();
     capturedLoadouts.length = 0;
+    closeRewardsStudio();
   });
 
   afterEach(() => {
+    closeRewardsStudio();
     jest.clearAllTimers();
     jest.useRealTimers();
   });
@@ -264,12 +271,77 @@ describe('Victory, Rewards & Summit Recap Dev Studio (/dev/rewards & /dev/summit
     expect(reelView.getByTestId('summit-highlight-reel-modal')).toBeTruthy();
   });
 
-  it('exposes __DEV__ Rewards & Summit Studio links inside SettingsSheet and FightDebugDrawer', () => {
-    const onClose = jest.fn();
-    const settings = render(wrap(<SettingsSheet visible onClose={onClose} />));
-    fireEvent.press(settings.getByTestId('options-dev-rewards-open'));
-    expect(onClose).toHaveBeenCalledTimes(1);
-    expect(mockRouterPush).toHaveBeenCalledWith('/dev/rewards');
+  it('exposes Victory & Summit Studio in SettingsSheet even when __DEV__ is false and opens RewardsStudioHost without Expo Router', () => {
+    const g = globalThis as unknown as { __DEV__: boolean };
+    const prevDev = g.__DEV__;
+    g.__DEV__ = false;
+
+    try {
+      const onClose = jest.fn();
+      const view = render(
+        wrap(
+          <>
+            <SettingsSheet visible onClose={onClose} />
+            <RewardsStudioHost />
+          </>,
+        ),
+      );
+
+      // Lazy-mounted: studio modal is not mounted while closed
+      expect(view.queryByTestId('rewards-studio-host-modal')).toBeNull();
+      expect(isRewardsStudioOpen()).toBe(false);
+
+      // Even in production PWA (__DEV__ === false), Victory & Summit Studio is visible
+      // while dev-only Weapon FX Studio remains hidden
+      expect(view.getByTestId('options-dev-rewards-row')).toBeTruthy();
+      expect(view.getByText('Victory & Summit Studio')).toBeTruthy();
+      expect(view.queryByTestId('options-dev-fx-row')).toBeNull();
+
+      // Tapping OPEN closes SettingsSheet and opens RewardsStudioHost without touching Expo Router
+      fireEvent.press(view.getByTestId('options-dev-rewards-open'));
+      expect(onClose).toHaveBeenCalledTimes(1);
+      expect(mockRouterPush).not.toHaveBeenCalled();
+      expect(isRewardsStudioOpen()).toBe(true);
+      expect(view.getByTestId('rewards-studio-host-modal')).toBeTruthy();
+      expect(view.getByTestId('dev-rewards-studio')).toBeTruthy();
+
+      // Adventure Win is active initially
+      expect(view.getByTestId('results-title')).toBeTruthy();
+
+      // Switch to Summit Floor Rewards
+      fireEvent.press(view.getByTestId('rewards-floor-boss'));
+      expect(view.getByTestId('spire-reward-stage-pill-weapon')).toBeTruthy();
+
+      // Switch to Summit Victory across 1P / 2P / 3P / 4P
+      fireEvent.press(view.getByTestId('rewards-summit-victory'));
+      fireEvent.press(view.getByTestId('rewards-crew-1'));
+      expect(view.getByText('SUMMIT CONQUERED!')).toBeTruthy();
+      fireEvent.press(view.getByTestId('rewards-crew-2'));
+      expect(view.getByText('SUMMIT CONQUERED!')).toBeTruthy();
+      fireEvent.press(view.getByTestId('rewards-crew-3'));
+      expect(view.getByText('SUMMIT CONQUERED!')).toBeTruthy();
+      fireEvent.press(view.getByTestId('rewards-crew-4'));
+      expect(view.getByText('SUMMIT CONQUERED!')).toBeTruthy();
+
+      // Launch Highlight Reel & Crew Photo inside RewardsStudioHost
+      fireEvent.press(view.getByTestId('rewards-launch-reel'));
+      expect(view.getByTestId('summit-highlight-reel-modal')).toBeTruthy();
+
+      fireEvent.press(view.getByTestId('rewards-menu-toggle'));
+      fireEvent.press(view.getByTestId('rewards-launch-photo'));
+      expect(view.getByTestId('summit-group-photo-modal')).toBeTruthy();
+
+      // Dev-only jump links are omitted in PWA modal mode
+      fireEvent.press(view.getByTestId('rewards-menu-toggle'));
+      expect(view.queryByTestId('rewards-jump-hub')).toBeNull();
+
+      // Closing returns cleanly to underlying screen
+      fireEvent.press(view.getByTestId('rewards-top-back-hub'));
+      expect(isRewardsStudioOpen()).toBe(false);
+      expect(view.queryByTestId('rewards-studio-host-modal')).toBeNull();
+    } finally {
+      g.__DEV__ = prevDev;
+    }
 
     mockRouterPush.mockClear();
     const drawer = render(wrap(<FightDebugDrawer initialOpen />));
