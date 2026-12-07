@@ -1214,4 +1214,67 @@ describe('Per-Weapon Evolutions — Exponential Scaling Overhaul & Difficulty-Ti
     expect(multAfter).toBeCloseTo(multBefore * 1.2, 4);
     expect(s.fightScaling?.scalingGainMult ?? 1).toBeCloseTo(1.1, 4);
   });
+
+  it('Encore Mask does NOT double-dip 1-shot idle expiry, does NOT double-grow on 1-shots, attributes Encore! to weapon:encore-mask, and never poisons weapon growth buckets with causedByEvoId', () => {
+    let s = startEvoFight(
+      ['amplifier-coil', 'encore-mask'],
+      {
+        'amplifier-coil': 'amplifier-coil:harmonic-overload',
+        'encore-mask': 'encore-mask:curtain-of-gold',
+      },
+      { rules: { timer: 120 } }
+    );
+    // Ignite Quick Curtain (Encore Mask) first, then ignite 1-shot Harmonic Overload
+    s = runReducer(s, { type: 'DEV_TRIGGER_EVO', weaponId: 'encore-mask' });
+    s = runReducer(s, { type: 'DEV_TRIGGER_EVO', weaponId: 'amplifier-coil' });
+
+    const growthBeforeIdle = s.growth['encore-mask#0']?.stacks ?? 0;
+    expect(growthBeforeIdle).toBe(2);
+    const growthBucket = s.fightScaling?.fightMults?.['growth:encore-mask:0'];
+    expect(growthBucket?.sourceRef).toBe('weapon:encore-mask');
+    expect(growthBucket?.causedByEvoId).toBeUndefined();
+
+    const multAfterIgnite = s.fightScaling?.fightMults?.['evo:amplifier-coil:harmonic-overload']?.value ?? 1;
+    const nextSetMultAfterIgnite = s.nextSetMultiplier;
+    const quickCurtainMultBeforeIdle = s.fightScaling?.fightMults?.['evo:encore-mask:curtain-of-gold']?.value ?? 1;
+    const hpAfterIgnite = s.foeHp;
+
+    // Let Harmonic Overload expire IDLE with zero matches -> no Encore! blast, no opening replay, no Quick Curtain time-steal, no 2nd growth stack!
+    const tracker = trackerOf(s, 'amplifier-coil');
+    s = tick(s, tracker.activeRemainingMs + 1000, 1000);
+    expect(trackerOf(s, 'amplifier-coil').phase).toBe('cooldown');
+    expect(s.foeHp).toBe(hpAfterIgnite);
+    expect(s.nextSetMultiplier).toBeCloseTo(nextSetMultAfterIgnite, 4);
+    expect(s.fightScaling?.fightMults?.['evo:amplifier-coil:harmonic-overload']?.value ?? 1).toBeCloseTo(multAfterIgnite, 4);
+    expect(s.fightScaling?.fightMults?.['evo:encore-mask:curtain-of-gold']?.value ?? 1).toBeCloseTo(quickCurtainMultBeforeIdle, 4);
+    expect(s.growth['encore-mask#0']?.stacks ?? 0).toBe(growthBeforeIdle);
+    expect(s.log.flatMap(e => e.lines).some(l => l.text === 'Encore!')).toBe(false);
+
+    // Re-ignite Harmonic Overload and FINISH it via MATCH (`endEvolution`) -> Encore! blast carries sourceRef 'weapon:encore-mask' & growth still increments only once (on ignition, not end)
+    s = tick(s, trackerOf(s, 'amplifier-coil').cooldownRemainingMs + 500, 1000);
+    s = runReducer(s, { type: 'DEV_TRIGGER_EVO', weaponId: 'amplifier-coil' });
+    const stacksAfterSecondIgnite = s.growth['encore-mask#0']?.stacks ?? 0;
+    expect(stacksAfterSecondIgnite).toBe(growthBeforeIdle + 1);
+    s = playSet(s);
+    expect(s.growth['encore-mask#0']?.stacks ?? 0).toBe(stacksAfterSecondIgnite);
+    const encoreLines = s.log.flatMap(e => e.lines).filter(l => l.text === 'Encore!');
+    expect(encoreLines.length).toBeGreaterThanOrEqual(1);
+    for (const line of encoreLines) {
+      expect(line.sourceRef).toBe('weapon:encore-mask');
+      expect(line.causedByEvoId).toBeUndefined();
+    }
+
+    // Permanent Ascension also attributes Encore! to 'weapon:encore-mask' (never stolen by ascending evo) & keeps growth bucket unpoisoned
+    let perm = startEvoFight(
+      ['blast-powder', 'encore-mask'],
+      { 'blast-powder': 'blast-powder:cluster-charge', 'encore-mask': 'encore-mask:standing-ovation' }
+    );
+    perm = runReducer(perm, { type: 'DEV_TRIGGER_EVO', weaponId: 'blast-powder' });
+    perm = runReducer(perm, { type: 'DEV_TRIGGER_EVO', weaponId: 'blast-powder' });
+    const permEncoreLines = perm.log.flatMap(e => e.lines).filter(l => l.text === 'Encore!');
+    expect(permEncoreLines).toHaveLength(1);
+    expect(permEncoreLines[0].sourceRef).toBe('weapon:encore-mask');
+    expect(permEncoreLines[0].causedByEvoId).toBeUndefined();
+    expect(perm.fightScaling?.fightMults?.['growth:encore-mask:0']?.causedByEvoId).toBeUndefined();
+  });
 });

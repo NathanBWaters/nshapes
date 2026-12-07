@@ -478,7 +478,7 @@ describe('Adventure first minutes: show, then say', () => {
     const rows17 = explainStarBreakdown(lvl17, run17, computeStars(run17));
     expect(rows17[0]).toMatchObject({ star: 1, earned: true, reason: 'Cleared!' });
     expect(rows17[1]).toMatchObject({ star: 2, earned: false, reason: `Knock out ${run17.foeName} (6 HP left)` });
-    expect(rows17[2]).toMatchObject({ star: 3, earned: false, reason: `12/12 done — also knock out ${run17.foeName} for ★★★` });
+    expect(rows17[2]).toMatchObject({ star: 3, earned: false, reason: `Best hit 14 — also knock out ${run17.foeName} for ★★★` });
 
     const run17Loss = {
       ...createRun(lvl17, save, { seed: 11 }),

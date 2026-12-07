@@ -125,6 +125,18 @@ describe('analytics user journey, sessions & 1-event-per-game staging', () => {
     expect(computeJourneyStage({ ...base, adventureFights: 10, levelsClearedCount: 8, highestLevelOrder: 16 })).toBe('late_adventure');
     expect(computeJourneyStage({ ...base, adventureFights: 20, levelsClearedCount: 12, highestWorldUnlocked: 4 })).toBe('veteran');
     expect(computeJourneyStage({ ...base, freePlayFights: 2, adventureFights: 0 })).toBe('free_play_explorer');
+
+    // Spire-only players graduate cleanly out of onboarding across climb milestones (BUG #4)
+    expect(computeJourneyStage({ ...base, totalFights: 1, spireFights: 1, totalWins: 0, spireHighestFloor: 1, spireHighestAct: 1 })).toBe('onboarding');
+    expect(computeJourneyStage({ ...base, totalFights: 1, spireFights: 1, totalWins: 1, spireHighestFloor: 1, spireHighestAct: 1 })).toBe('early_adventure');
+    expect(computeJourneyStage({ ...base, totalFights: 2, spireFights: 2, adventureFights: 0 })).toBe('early_adventure');
+    expect(computeJourneyStage({ ...base, totalFights: 5, spireFights: 5, adventureFights: 0 })).toBe('mid_adventure');
+    expect(computeJourneyStage({ ...base, totalFights: 8, spireFights: 8, adventureFights: 0 })).toBe('late_adventure');
+    expect(computeJourneyStage({ ...base, totalFights: 15, spireFights: 15, adventureFights: 0 })).toBe('veteran');
+    expect(computeJourneyStage({ ...base, totalFights: 55, spireFights: 55, adventureFights: 0, spireHighestFloor: 99, spireHighestAct: 11 })).toBe('veteran');
+
+    // Monotonicity: adding a lost Adventure fight after Free Play never regresses stage
+    expect(computeJourneyStage({ ...base, totalFights: 3, freePlayFights: 2, adventureFights: 1, levelsClearedCount: 0 })).toBe('free_play_explorer');
   });
 
   it('merges rating, feedback tags, and replay inspection into ONE wide fight_ended event', async () => {
@@ -373,7 +385,33 @@ describe('analytics user journey, sessions & 1-event-per-game staging', () => {
     expect(ev.properties.fun_tags).toEqual(['great_build', 'satisfying_combos']);
     expect(ev.properties.replay_opened).toBe(true);
     expect((ev.properties.$set as Record<string, unknown>).spire_fights).toBe(1);
+    expect((ev.properties.$set as Record<string, unknown>).spire_highest_floor).toBe(3);
+    expect((ev.properties.$set as Record<string, unknown>).spire_highest_act).toBe(1);
     expect((ev.properties.$set as Record<string, unknown>).adventure_fights).toBe(0);
+    expect(ev.properties.journey_stage).toBe('early_adventure');
+
+    // Deep Endless Summit climb graduates straight to veteran (never stuck in onboarding)
+    const deepFightId = stageSpireFight(spireLevel, run, record, makeTape(), {
+      spire: {
+        runId: 'spire-4242-endless',
+        act: 5,
+        floor: 42,
+        ascension: 1,
+        endless: true,
+        nodeKind: 'boss',
+        weaponLevels: { 'growth-seed': 5 },
+        parries: 3,
+        perfectParries: 2,
+      },
+    });
+    expect(deepFightId).toBeTruthy();
+    expect(commitSpireFight('spire_reward_continue')).toBe(true);
+    await flush();
+    const afterDeep = sentBatches();
+    const deepEv = afterDeep[afterDeep.length - 1];
+    expect(deepEv.properties.journey_stage).toBe('veteran');
+    expect((deepEv.properties.$set as Record<string, unknown>).spire_highest_floor).toBe(42);
+    expect((deepEv.properties.$set as Record<string, unknown>).spire_highest_act).toBe(5);
 
     // Analytics dashboard normalizer & aggregator recognize mode === 'spire'
     const normalized = normalizePostHogLikeEvent(ev as unknown as Record<string, unknown>);

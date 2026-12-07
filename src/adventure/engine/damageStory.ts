@@ -506,6 +506,7 @@ export const resolveDamageSourceMeta = (
     }
     const CALLOUT_WEAPON: Record<string, string> = {
       twin: 'twin-blade',
+      encore: 'encore-mask',
       'hex unlocked': 'hex-lock',
       'hot toss': 'hot-potato',
       'gilded liquidation': 'gilded-ledger',
@@ -517,7 +518,7 @@ export const resolveDamageSourceMeta = (
       return { id: `weapon:${wid}`, name: w?.name ?? cleanLabel, kind: 'weapon', weaponId: wid, icon: (w?.icon as IconName | undefined) ?? 'lorc/crossed-swords' };
     }
     const TRIGGERED_CALLOUTS = new Set([
-      'encore', 'sacrifice', 'slot drain', 'unstuck', 'purge marks', 'holo drain',
+      'sacrifice', 'slot drain', 'unstuck', 'purge marks', 'holo drain',
       'combo cash-in', 'avalanche', 'soul burst', 'steam quench', 'compact', 'pruned',
       'anchor time', 'wipe treasure',
     ]);

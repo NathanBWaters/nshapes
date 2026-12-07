@@ -609,4 +609,36 @@ describe('BattleDamageStory shared UI across Adventure Mode and Starfall Spire',
 
     view.unmount();
   });
+
+  it('attributes legacy unattributed Encore! hit lines to weapon:encore-mask (defense-in-depth)', () => {
+    const base = createRun(
+      getLevel('2-4'),
+      { ...createNewSave(), armory: ['encore-mask'], charms: ['encore-mask'] },
+      { seed: 42 }
+    );
+    const story = buildDamageStory({
+      ...base,
+      totalDamage: 32,
+      elapsedMs: 4000,
+      log: [
+        {
+          t: 4000,
+          wave: 0,
+          kind: 'time',
+          damage: 32,
+          setDamage: 0,
+          coins: 0,
+          hearts: 4,
+          heartsDelta: 0,
+          foeHp: 68,
+          foeMaxHp: 100,
+          lines: [{ type: 'hit', amount: 32, text: 'Encore!' }],
+        },
+      ],
+    });
+    const encoreSrc = story.sources.find(s => s.id === 'weapon:encore-mask');
+    expect(encoreSrc).toBeDefined();
+    expect(encoreSrc!.totalDamage).toBeCloseTo(32, 4);
+    expect(story.sources.some(s => s.id === 'fx:triggered')).toBe(false);
+  });
 });

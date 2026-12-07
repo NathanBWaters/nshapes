@@ -17,7 +17,7 @@ import type { IconName } from '@/components/Icon';
 import type { BoardConnection, Card, CharacterName, Weapon } from '@/types';
 import type { EnemyInstance, RoundStats } from '@/types/enemy';
 import { DEFAULT_PLAYER_STATS } from '@/utils/gameDefinitions';
-import { normalizeLoadout } from '@/rig/wardrobeStore';
+import { normalizeLoadout } from '@/rig/loadout';
 import type { WardrobeLoadout } from '@/rig/types';
 import type { FightReplayData } from '../history';
 import { getLevel } from '../data/levels';

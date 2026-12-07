@@ -11,22 +11,30 @@
 import { LEVELS } from '@/adventure/data/levels';
 import { getArmoryWeapon } from '@/adventure/data/armory';
 import { getWeaponEvolution } from '@/adventure/data/evolutions';
+import { resolveParrySpec } from '@/adventure/data/parry';
 import { ownerOfEvent } from '@/adventure/data/weaponGuide';
 import { resolveDamageSourceMeta } from '@/adventure/engine/damageStory';
-import { replayFight, type FightRecording } from '@/adventure/engine/replay';
+import { inflateAction, replayFight, type FightRecording } from '@/adventure/engine/replay';
 import { createRun, runReducer, type RunAction } from '@/adventure/engine/run';
 import type {
   AdventureSave,
+  BiomeId,
   FightLogEntry,
   FightLogLine,
   LevelDef,
+  LevelHazards,
+  ParryPenalty,
+  ParryRequirement,
+  ParrySpec,
   RunEventType,
   RunState,
   ScalingPassiveId,
   ScalingTier,
   SummitRunScaling,
 } from '@/adventure/types';
-import { expectedSpireEncounterBudget } from '@/spire/data/encounters';
+import type { IconName } from '@/components/Icon';
+import { ascensionModifiers } from '@/spire/data/ascensions';
+import { actThemeFor, expectedSpireEncounterBudget } from '@/spire/data/encounters';
 import { SPIRE_FIGHT_FEATURES, buildSpireWeaponBuilds } from '@/spire/engine/bridge';
 import { normalizeFighterName } from '@/utils/fighterMigration';
 import {
@@ -314,6 +322,10 @@ export interface FightAttributionResult {
   replayedDamage: number;
   replayDiffPct: number | null;
   replayedSets: number;
+  replayedBiggestHit?: number;
+  replayedMatches?: number;
+  replayedEvolutions?: number;
+  replayedStatus?: RunState['status'];
   pillarDamage: Record<AttributionPillarKey, number>;
   /** Honest 4-pillar build split (Passives / Base Weapons / Base Evolutions / Long-Term Scaling + Core Match) */
   fourPillarDamage: Record<FourPillarKey, number>;
@@ -1906,36 +1918,116 @@ export const computeInBattleScalingCurve = (
   heldWeapons: readonly string[] = []
 ): InBattleScalingCurve => attributeRunLog(log, heldWeapons).inBattleCurve;
 
-const cardAt = (s: Pick<RunState, 'board' | 'deck'>, place: string) =>
-  place[0] === 'b' ? s.board[Number(place.slice(1))] : place[0] === 'd' ? s.deck[Number(place.slice(1))] : undefined;
-
-const inflateAction = (v: unknown, s: Pick<RunState, 'board' | 'deck'>): unknown => {
-  if (typeof v === 'string') return v.startsWith('@') ? cardAt(s, v.slice(1))?.id ?? v : v;
-  if (Array.isArray(v)) return v.map(x => inflateAction(x, s));
-  if (typeof v === 'object' && v !== null) {
-    const o = v as Record<string, unknown>;
-    if (typeof o.$c === 'string') return cardAt(s, o.$c);
-    const out: Record<string, unknown> = {};
-    for (const [k, x] of Object.entries(o)) if (k !== '$id') out[k] = inflateAction(x, s);
-    if (typeof o.$id === 'string') out.id = cardAt(s, o.$id)?.id ?? o.$id;
-    return out;
-  }
-  return v;
-};
-
-const parseSummitScaling = (raw: unknown): SummitRunScaling | undefined => {
+const parseJsonObject = (raw: unknown): Record<string, unknown> | null => {
   let objVal: unknown = raw;
   if (typeof objVal === 'string') {
     const trimmed = objVal.trim();
-    if (!trimmed.startsWith('{')) return undefined;
+    if (!trimmed.startsWith('{')) return null;
     try {
       objVal = JSON.parse(trimmed);
     } catch {
-      return undefined;
+      return null;
     }
   }
-  if (!objVal || typeof objVal !== 'object' || Array.isArray(objVal)) return undefined;
-  const obj = objVal as Record<string, unknown>;
+  if (!objVal || typeof objVal !== 'object' || Array.isArray(objVal)) return null;
+  return objVal as Record<string, unknown>;
+};
+
+const parseOptBool = (raw: unknown): boolean | null => {
+  if (typeof raw === 'boolean') return raw;
+  if (typeof raw === 'number') return raw !== 0;
+  if (typeof raw === 'string') {
+    const s = raw.trim().toLowerCase();
+    if (s === 'true' || s === '1') return true;
+    if (s === 'false' || s === '0') return false;
+  }
+  return null;
+};
+
+const VALID_BIOMES: ReadonlySet<string> = new Set(['meadow', 'woods', 'canyon', 'peaks', 'summit']);
+const parseBiomeId = (raw: unknown): BiomeId | null =>
+  typeof raw === 'string' && VALID_BIOMES.has(raw) ? (raw as BiomeId) : null;
+
+const parseLevelHazards = (raw: unknown): LevelHazards | undefined => {
+  const obj = parseJsonObject(raw);
+  if (!obj) return undefined;
+  const out: LevelHazards = {};
+  const tb = parseJsonObject(obj.timeBombs);
+  if (tb) {
+    const every = asOptNum(tb.every);
+    const seconds = asOptNum(tb.seconds);
+    if (every !== null && every > 0 && seconds !== null && seconds > 0) {
+      out.timeBombs = { every, seconds };
+    }
+  }
+  const sn = parseJsonObject(obj.snares);
+  if (sn) {
+    const every = asOptNum(sn.every);
+    if (every !== null && every > 0) {
+      out.snares = { every };
+    }
+  }
+  return out.timeBombs || out.snares ? out : undefined;
+};
+
+const parseParrySpec = (raw: unknown): ParrySpec | undefined => {
+  const obj = parseJsonObject(raw);
+  if (!obj) return undefined;
+  const counterObj = parseJsonObject(obj.counter);
+  const kind = counterObj?.kind;
+  let counter: ParryRequirement | null = null;
+  if (
+    kind === 'any' ||
+    kind === 'all_different' ||
+    kind === 'same_number' ||
+    kind === 'diff_number'
+  ) {
+    counter = { kind };
+  } else if (
+    kind === 'color' &&
+    (counterObj?.color === 'red' || counterObj?.color === 'green' || counterObj?.color === 'purple')
+  ) {
+    counter = { kind: 'color', color: counterObj.color };
+  } else if (
+    kind === 'shape' &&
+    (counterObj?.shape === 'oval' || counterObj?.shape === 'squiggle' || counterObj?.shape === 'diamond')
+  ) {
+    counter = { kind: 'shape', shape: counterObj.shape };
+  } else if (kind === 'exact_same' || kind === 'exact_diff') {
+    const count = asOptNum(counterObj?.count);
+    if (count === 2) counter = { kind, count: 2 };
+  }
+  const cooldownMs = asOptNum(obj.cooldownMs);
+  const windupMs = asOptNum(obj.windupMs);
+  const perfectWindowMs = asOptNum(obj.perfectWindowMs);
+  const penaltyRaw = obj.penalty;
+  const penalty: ParryPenalty =
+    penaltyRaw === 'time' || penaltyRaw === 'glancing' || penaltyRaw === 'heart'
+      ? penaltyRaw
+      : 'heart';
+  if (!counter || cooldownMs === null || windupMs === null || perfectWindowMs === null) {
+    return undefined;
+  }
+  const staggerMs = asOptNum(obj.staggerMs);
+  const penaltyAmount = asOptNum(obj.penaltyAmount);
+  const bossEnrageDeltaMs = asOptNum(obj.bossEnrageDeltaMs);
+  return {
+    attackName: typeof obj.attackName === 'string' && obj.attackName.length > 0 ? obj.attackName : 'Wild Lunge',
+    icon: (typeof obj.icon === 'string' && obj.icon.length > 0 ? obj.icon : 'lorc/sword-clash') as IconName,
+    counter,
+    cooldownMs,
+    windupMs,
+    perfectWindowMs,
+    penalty,
+    ...(staggerMs !== null ? { staggerMs } : {}),
+    ...(penaltyAmount !== null ? { penaltyAmount } : {}),
+    ...(bossEnrageDeltaMs !== null ? { bossEnrageDeltaMs } : {}),
+  };
+};
+
+export const parseSummitScaling = (raw: unknown): SummitRunScaling | undefined => {
+  const obj = parseJsonObject(raw);
+  if (!obj) return undefined;
   const scalingRateMult = asOptNum(obj.scalingRateMult);
   const resonanceMult = asOptNum(obj.resonanceMult);
   const startingSlotPower = asOptNum(obj.startingSlotPower);
@@ -1967,12 +2059,14 @@ const parseSummitScaling = (raw: unknown): SummitRunScaling | undefined => {
   };
 };
 
-const replaySpireFight = (params: {
+export interface ReplaySpireFightParams {
   levelId: string;
   foe: string;
   foeMaxHp: number;
   maxHearts: number | null;
+  baseMaxHearts?: number | null;
   spireAct: number | null;
+  spireAscension?: number | null;
   spireNodeKind: string | null;
   timeSlottedSec: number | null;
   spireWeaponLevels: Record<string, number>;
@@ -1982,13 +2076,22 @@ const replaySpireFight = (params: {
   startingHints?: number | null;
   startingGraces?: number | null;
   boardSize?: number | null;
+  shadingSurge?: boolean | null;
+  hazards?: LevelHazards | null;
+  parry?: ParrySpec | null;
+  biome?: BiomeId | null;
+  difficulty?: number | null;
   extraEvolutionDurationMs?: number;
   extraEvolutionChargeBonus?: number;
   save: AdventureSave;
   recording: FightRecording;
-}): RunState => {
+}
+
+/** Deterministically rebuilds a Starfall Summit fight from telemetry properties + recording. */
+export const replaySpireFight = (params: ReplaySpireFightParams): RunState => {
   const act = Math.max(1, params.spireAct ?? 1);
   const kind = params.spireNodeKind ?? 'skirmish';
+  const row = parseSpireRow(params.levelId, kind);
   const srcLevel = LEVEL_BY_FOE_NAME.get(params.foe);
   const srcFoe = srcLevel?.foes[0] ?? {
     name: params.foe || 'Summit Foe',
@@ -1996,27 +2099,87 @@ const replaySpireFight = (params: {
     hp: Math.max(1, params.foeMaxHp || 100),
     taunt: '',
   };
-  const resolvedMaxHearts =
-    params.maxHearts !== null && params.maxHearts > 0 ? Math.round(params.maxHearts) : 10;
+  // Prefer pre-loadout `baseMaxHearts` (`spireRun.maxHearts` / `level.rules.hearts`) so
+  // weapon/skill maxHeart bonuses are not double-counted by `startingLoadout`.
+  const resolvedBaseHearts =
+    params.baseMaxHearts != null && params.baseMaxHearts > 0
+      ? Math.round(params.baseMaxHearts)
+      : params.maxHearts !== null && params.maxHearts > 0
+        ? Math.round(params.maxHearts)
+        : 10;
   const resolvedScalingPassive: ScalingPassiveId | null =
     params.scalingPassive ??
     (params.save.selectedFighter
       ? params.save.activeScalingPassives?.[params.save.selectedFighter] ?? null
       : null);
+  const resolvedBiome: BiomeId = params.biome ?? actThemeFor(act).biome;
+  const resolvedBoardSize =
+    params.boardSize != null && params.boardSize > 0
+      ? Math.round(params.boardSize)
+      : act >= 2 || (row !== null && row >= 5) || kind !== 'skirmish'
+        ? 15
+        : 12;
+  const resolvedTimer =
+    params.timeSlottedSec != null && params.timeSlottedSec > 0
+      ? Math.max(45, params.timeSlottedSec)
+      : 120;
+  const resolvedShadingSurge =
+    params.shadingSurge != null
+      ? params.shadingSurge
+      : act >= 3 || (act === 2 && kind === 'boss');
+
+  let resolvedHazards: LevelHazards | undefined;
+  if (params.hazards !== undefined) {
+    resolvedHazards = params.hazards ?? undefined;
+  } else {
+    resolvedHazards = srcLevel?.rules?.hazards ? { ...srcLevel.rules.hazards } : undefined;
+    if (!resolvedHazards && kind !== 'skirmish' && params.spireAscension != null) {
+      const asc = ascensionModifiers(params.spireAscension);
+      if (asc.extraHazards) {
+        resolvedHazards = { timeBombs: { every: 11, seconds: 16 } };
+      }
+    }
+  }
+
+  let resolvedParry: ParrySpec | null | undefined;
+  if (params.parry !== undefined) {
+    resolvedParry = params.parry;
+  } else if (srcLevel) {
+    const srcParry = resolveParrySpec(srcLevel, srcFoe);
+    if (srcParry) {
+      const asc = ascensionModifiers(params.spireAscension ?? 0);
+      const isEarlyAny =
+        act === 1 && kind === 'skirmish' && row !== null && row <= 2 && !asc.earlySpecificCounters;
+      resolvedParry = {
+        ...srcParry,
+        counter: isEarlyAny ? { kind: 'any' } : srcParry.counter,
+        cooldownMs: Math.max(8000, Math.round(srcParry.cooldownMs * asc.parrySpeedScale)),
+        windupMs: Math.max(10500, Math.round(srcParry.windupMs * asc.parrySpeedScale)),
+        penalty: srcParry.penalty === 'time' ? 'time' : 'heart',
+      };
+    }
+  }
+
+  const resolvedDifficulty = (
+    params.difficulty != null && params.difficulty >= 1 && params.difficulty <= 5
+      ? Math.round(params.difficulty)
+      : Math.min(5, Math.max(1, act + (kind === 'boss' ? 2 : kind === 'elite' ? 1 : row !== null && row >= 5 ? 1 : 0)))
+  ) as 1 | 2 | 3 | 4 | 5;
+
   const level: LevelDef = {
     id: params.levelId,
-    biome: srcLevel?.biome ?? 'meadow',
+    biome: resolvedBiome,
     name: params.foe || params.levelId,
     introduces: 'timer',
     rules: {
       attributes: ['shape', 'color', 'number'],
-      boardSize: params.boardSize ?? (act >= 2 || kind !== 'skirmish' ? 15 : 12),
-      timer: params.timeSlottedSec ?? 120,
-      hearts: resolvedMaxHearts,
+      boardSize: resolvedBoardSize,
+      timer: resolvedTimer,
+      hearts: resolvedBaseHearts,
       ...(params.startingHints != null ? { startingHints: params.startingHints } : {}),
       ...(params.startingGraces != null ? { startingGraces: params.startingGraces } : {}),
-      shadingSurge: act >= 3 || (act === 2 && kind === 'boss'),
-      ...(srcLevel?.rules?.hazards ? { hazards: srcLevel.rules.hazards } : {}),
+      shadingSurge: resolvedShadingSurge,
+      ...(resolvedHazards ? { hazards: resolvedHazards } : {}),
       ...(params.extraEvolutionDurationMs && params.extraEvolutionDurationMs > 0
         ? { extraEvolutionDurationMs: params.extraEvolutionDurationMs }
         : {}),
@@ -2024,10 +2187,16 @@ const replaySpireFight = (params: {
         ? { extraEvolutionChargeBonus: params.extraEvolutionChargeBonus }
         : {}),
     },
-    foes: [{ ...srcFoe, hp: Math.max(1, Math.round(params.foeMaxHp || srcFoe.hp)) }],
+    foes: [
+      {
+        ...srcFoe,
+        hp: Math.max(1, Math.round(params.foeMaxHp || srcFoe.hp)),
+        ...(resolvedParry !== undefined ? { parry: resolvedParry } : {}),
+      },
+    ],
     challenge: { kind: 'noMistakes' },
-    coinMultiplier: 1,
-    difficulty: 3,
+    coinMultiplier: 1 + act * 0.35,
+    difficulty: resolvedDifficulty,
     rewards: { star1: { coins: 0 }, star2: { coins: 0 }, star3: { coins: 0 } },
     isBoss: kind === 'boss',
     ...(kind === 'elite' ? { isElite: true } : {}),
@@ -2040,7 +2209,7 @@ const replaySpireFight = (params: {
       uncappedCharms: true,
       weaponBuilds: buildSpireWeaponBuilds({ weaponLevels: params.spireWeaponLevels }),
       ...(params.startingHearts != null ? { startingHearts: params.startingHearts } : {}),
-      ...(resolvedScalingPassive ? { scalingPassive: resolvedScalingPassive } : {}),
+      scalingPassive: resolvedScalingPassive,
       ...(params.summitScaling ? { summitScaling: params.summitScaling } : {}),
     },
   });
@@ -2055,6 +2224,93 @@ const replaySpireFight = (params: {
 };
 
 /**
+ * Extracts `ReplaySpireFightParams` from a raw `fight_ended` event (or its flattened properties).
+ * Returns `null` when `save` or `recording` is absent.
+ */
+export const spireReplayParamsFromEvent = (
+  rawEvent: Record<string, unknown>
+): ReplaySpireFightParams | null => {
+  const flat = flattenEventProps(rawEvent);
+  const recObj = parseJsonObject(flat.recording) as FightRecording | null;
+  const saveObj = parseJsonObject(flat.save) as AdventureSave | null;
+  if (!recObj || !Array.isArray(recObj.actions) || !saveObj) return null;
+
+  const levelId = typeof flat.level_id === 'string' ? flat.level_id : '';
+  const lvlDef = LEVEL_BY_ID.get(levelId);
+  const foeMaxHp = asNum(flat.foe_max_hp, lvlDef?.foes.reduce((s, f) => s + f.hp, 0) ?? 0);
+  const spireAct = asOptNum(flat.spire_act);
+  const spireAscension = asOptNum(flat.spire_ascension);
+  const spireNodeKind =
+    typeof flat.spire_node_kind === 'string' && flat.spire_node_kind.length > 0
+      ? flat.spire_node_kind
+      : null;
+  const budget = resolveEncounterBudget({
+    mode: 'spire',
+    levelId,
+    foeMaxHp,
+    spireAct,
+    spireAscension,
+    spireNodeKind,
+  });
+  const rawWl = parseJsonObject(flat.spire_weapon_levels);
+  const spireWeaponLevels: Record<string, number> = {};
+  if (rawWl) {
+    for (const [k, v] of Object.entries(rawWl)) {
+      const n = asOptNum(v);
+      if (n !== null) spireWeaponLevels[k] = n;
+    }
+  }
+  const foeName =
+    typeof flat.foe === 'string' && flat.foe.length > 0
+      ? flat.foe
+      : lvlDef?.foes[0]?.enemy ?? lvlDef?.foes[0]?.name ?? lvlDef?.name ?? levelId;
+  const spireScalingPassive =
+    typeof flat.spire_scaling_passive === 'string' && flat.spire_scaling_passive.length > 0
+      ? (flat.spire_scaling_passive as ScalingPassiveId)
+      : null;
+  const spireBiome = parseBiomeId(flat.spire_biome);
+  const spireBaseMaxHearts = asOptNum(flat.spire_base_max_hearts);
+  const spireShadingSurge = parseOptBool(flat.spire_shading_surge);
+  const hasEncounterSchema =
+    spireBiome !== null || spireBaseMaxHearts !== null || spireShadingSurge !== null;
+  const parsedHazards = parseLevelHazards(flat.spire_hazards);
+  const parsedParry = parseParrySpec(flat.spire_parry);
+
+  return {
+    levelId,
+    foe: foeName,
+    foeMaxHp,
+    maxHearts: asOptNum(flat.max_hearts),
+    baseMaxHearts: spireBaseMaxHearts,
+    spireAct,
+    spireAscension,
+    spireNodeKind,
+    timeSlottedSec: asOptNum(flat.spire_timer_sec) ?? budget.timeSlottedSec,
+    spireWeaponLevels,
+    summitScaling: parseSummitScaling(flat.spire_summit_scaling),
+    scalingPassive: spireScalingPassive,
+    startingHearts: asOptNum(flat.spire_starting_hearts),
+    startingHints: asOptNum(flat.spire_starting_hints),
+    startingGraces: asOptNum(flat.spire_starting_graces),
+    boardSize: asOptNum(flat.spire_board_size),
+    shadingSurge: spireShadingSurge,
+    hazards: parsedHazards !== undefined ? parsedHazards : hasEncounterSchema ? null : undefined,
+    parry:
+      parsedParry !== undefined
+        ? parsedParry
+        : hasEncounterSchema && flat.spire_parry === null
+          ? null
+          : undefined,
+    biome: spireBiome,
+    difficulty: asOptNum(flat.spire_difficulty),
+    extraEvolutionDurationMs: asNum(flat.spire_extra_evo_duration_ms, 0),
+    extraEvolutionChargeBonus: asNum(flat.spire_extra_evo_charge_bonus, 0),
+    save: saveObj,
+    recording: recObj,
+  };
+};
+
+/**
  * Deterministically replays a PostHog fight (when `save` + `recording` are present)
  * and computes exact Point Attribution across systems and items.
  */
@@ -2064,7 +2320,9 @@ export const replayAndAttributeFight = (params: {
   foe: string;
   foeMaxHp: number;
   maxHearts: number | null;
+  baseMaxHearts?: number | null;
   spireAct: number | null;
+  spireAscension?: number | null;
   spireNodeKind: string | null;
   timeSlottedSec: number | null;
   spireWeaponLevels: Record<string, number>;
@@ -2074,6 +2332,11 @@ export const replayAndAttributeFight = (params: {
   startingHints?: number | null;
   startingGraces?: number | null;
   boardSize?: number | null;
+  shadingSurge?: boolean | null;
+  hazards?: LevelHazards | null;
+  parry?: ParrySpec | null;
+  biome?: BiomeId | null;
+  difficulty?: number | null;
   extraEvolutionDurationMs?: number;
   extraEvolutionChargeBonus?: number;
   recordedDamage: number;
@@ -2117,7 +2380,9 @@ export const replayAndAttributeFight = (params: {
         foe: params.foe,
         foeMaxHp: params.foeMaxHp,
         maxHearts: params.maxHearts,
+        baseMaxHearts: params.baseMaxHearts,
         spireAct: params.spireAct,
+        spireAscension: params.spireAscension,
         spireNodeKind: params.spireNodeKind,
         timeSlottedSec: params.timeSlottedSec,
         spireWeaponLevels: params.spireWeaponLevels,
@@ -2127,6 +2392,11 @@ export const replayAndAttributeFight = (params: {
         startingHints: params.startingHints,
         startingGraces: params.startingGraces,
         boardSize: params.boardSize,
+        shadingSurge: params.shadingSurge,
+        hazards: params.hazards,
+        parry: params.parry,
+        biome: params.biome,
+        difficulty: params.difficulty,
         extraEvolutionDurationMs: params.extraEvolutionDurationMs,
         extraEvolutionChargeBonus: params.extraEvolutionChargeBonus,
         save: params.save,
@@ -2154,6 +2424,10 @@ export const replayAndAttributeFight = (params: {
       replayedDamage: Math.round(attr.replayedDamage * 10) / 10,
       replayDiffPct: diffPct !== null ? round3(diffPct) : null,
       replayedSets: attr.replayedSets,
+      replayedBiggestHit: finalState.biggestHit,
+      replayedMatches: finalState.matches,
+      replayedEvolutions: finalState.evolutionsTriggered,
+      replayedStatus: finalState.status,
       pillarDamage: attr.pillarDamage,
       fourPillarDamage: attr.fourPillarDamage,
       scalingOriginDamage: attr.scalingOriginDamage,
@@ -3029,23 +3303,17 @@ export const buildPostHogBalanceBreakdown = (
     const evolutionsForged = asStringArray(flat.evolutions_forged);
     const equippedEvolutions = asStringRecord(flat.equipped_evolutions);
 
-    const rawWl = flat.spire_weapon_levels;
+    const rawWl = parseJsonObject(flat.spire_weapon_levels);
     const spireWeaponLevels: Record<string, number> = {};
-    if (rawWl && typeof rawWl === 'object' && !Array.isArray(rawWl)) {
-      for (const [k, v] of Object.entries(rawWl as Record<string, unknown>)) {
+    if (rawWl) {
+      for (const [k, v] of Object.entries(rawWl)) {
         const n = asOptNum(v);
         if (n !== null) spireWeaponLevels[k] = n;
       }
     }
 
-    const recObj =
-      flat.recording && typeof flat.recording === 'object' && !Array.isArray(flat.recording)
-        ? (flat.recording as FightRecording)
-        : null;
-    const saveObj =
-      flat.save && typeof flat.save === 'object' && !Array.isArray(flat.save)
-        ? (flat.save as AdventureSave)
-        : null;
+    const recObj = parseJsonObject(flat.recording) as FightRecording | null;
+    const saveObj = parseJsonObject(flat.save) as AdventureSave | null;
 
     rawRecordingsByFightId.set(fightId, recObj);
 
@@ -3061,6 +3329,13 @@ export const buildPostHogBalanceBreakdown = (
         : null;
     const spireTimerSec = asOptNum(flat.spire_timer_sec);
     const replayTimeSlottedSec = spireTimerSec ?? budget.timeSlottedSec;
+    const spireBiome = parseBiomeId(flat.spire_biome);
+    const spireBaseMaxHearts = asOptNum(flat.spire_base_max_hearts);
+    const spireShadingSurge = parseOptBool(flat.spire_shading_surge);
+    const hasSpireEncounterSchema =
+      spireBiome !== null || spireBaseMaxHearts !== null || spireShadingSurge !== null;
+    const parsedSpireHazards = parseLevelHazards(flat.spire_hazards);
+    const parsedSpireParry = parseParrySpec(flat.spire_parry);
 
     const attribution = replayFights
       ? replayAndAttributeFight({
@@ -3069,7 +3344,9 @@ export const buildPostHogBalanceBreakdown = (
           foe: foeName,
           foeMaxHp,
           maxHearts: asOptNum(flat.max_hearts),
+          baseMaxHearts: spireBaseMaxHearts,
           spireAct,
+          spireAscension,
           spireNodeKind,
           timeSlottedSec: replayTimeSlottedSec,
           spireWeaponLevels,
@@ -3079,6 +3356,21 @@ export const buildPostHogBalanceBreakdown = (
           startingHints: asOptNum(flat.spire_starting_hints),
           startingGraces: asOptNum(flat.spire_starting_graces),
           boardSize: asOptNum(flat.spire_board_size),
+          shadingSurge: spireShadingSurge,
+          hazards:
+            parsedSpireHazards !== undefined
+              ? parsedSpireHazards
+              : hasSpireEncounterSchema
+                ? null
+                : undefined,
+          parry:
+            parsedSpireParry !== undefined
+              ? parsedSpireParry
+              : hasSpireEncounterSchema && flat.spire_parry === null
+                ? null
+                : undefined,
+          biome: spireBiome,
+          difficulty: asOptNum(flat.spire_difficulty),
           extraEvolutionDurationMs: asNum(flat.spire_extra_evo_duration_ms, 0),
           extraEvolutionChargeBonus: asNum(flat.spire_extra_evo_charge_bonus, 0),
           recordedDamage: damage,

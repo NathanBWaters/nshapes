@@ -268,6 +268,8 @@ export const explainStarBreakdown = (level: LevelDef, run: RunState, stars: numb
   } else if (prog.met && stars < 2) {
     if (stars === 0) {
       star3Reason = 'Goal met, but ran out of Hearts';
+    } else if (c.kind === 'bigHit') {
+      star3Reason = `Best hit ${run.biggestHit} — also knock out ${run.foeName} for ★★★`;
     } else if (count !== null && 'n' in c) {
       star3Reason = `${Math.min(count, c.n)}/${c.n} ${shortGoalKind()} — also knock out ${run.foeName} for ★★★`;
     } else {

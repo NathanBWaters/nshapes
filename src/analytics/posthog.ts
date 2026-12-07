@@ -70,6 +70,8 @@ export interface PlayerAnalyticsProfile {
   totalPlayMs: number;
   adventureFights: number;
   spireFights: number;
+  spireHighestFloor?: number;
+  spireHighestAct?: number;
   freePlayFights: number;
   classicFights: number;
   funUpCount: number;
@@ -101,6 +103,8 @@ export interface FightProfileUpdate {
   levelsClearedCount?: number;
   starsTotal?: number;
   unlocksCount?: number;
+  spireFloor?: number;
+  spireAct?: number;
   funRating?: 'up' | 'down' | null;
 }
 
@@ -272,6 +276,8 @@ const emptyProfile = (nowIso: string): PlayerAnalyticsProfile => ({
   totalPlayMs: 0,
   adventureFights: 0,
   spireFights: 0,
+  spireHighestFloor: 0,
+  spireHighestAct: 0,
   freePlayFights: 0,
   classicFights: 0,
   funUpCount: 0,
@@ -318,12 +324,48 @@ const writePlayerProfile = (profile: PlayerAnalyticsProfile) => {
 };
 
 export const computeJourneyStage = (p: PlayerAnalyticsProfile): JourneyStage => {
-  if (p.levelsClearedCount >= 12 || p.highestWorldUnlocked >= 4) return 'veteran';
-  if (p.highestLevelOrder >= 15 || p.highestWorldUnlocked >= 3) return 'late_adventure';
-  if (p.highestLevelOrder >= 7 || p.highestWorldUnlocked >= 2) return 'mid_adventure';
-  if (p.adventureFights > 0 && p.levelsClearedCount >= 1) return 'early_adventure';
-  if (p.freePlayFights >= 2 && p.adventureFights === 0) return 'free_play_explorer';
-  if (p.totalFights >= 1) return 'onboarding';
+  const spireFloor = p.spireHighestFloor ?? 0;
+  const spireAct = p.spireHighestAct ?? 0;
+  const anyFights = Math.max(
+    p.totalFights,
+    p.adventureFights + p.spireFights + p.freePlayFights + p.classicFights
+  );
+  if (
+    p.levelsClearedCount >= 12 ||
+    p.highestWorldUnlocked >= 4 ||
+    p.spireFights >= 15 ||
+    spireFloor >= 15 ||
+    spireAct >= 3
+  ) {
+    return 'veteran';
+  }
+  if (
+    p.highestLevelOrder >= 15 ||
+    p.highestWorldUnlocked >= 3 ||
+    p.spireFights >= 8 ||
+    spireFloor >= 8 ||
+    spireAct >= 2
+  ) {
+    return 'late_adventure';
+  }
+  if (
+    p.highestLevelOrder >= 7 ||
+    p.highestWorldUnlocked >= 2 ||
+    p.spireFights >= 4 ||
+    spireFloor >= 4
+  ) {
+    return 'mid_adventure';
+  }
+  if (
+    (p.adventureFights > 0 && p.levelsClearedCount >= 1) ||
+    p.spireFights >= 2 ||
+    (p.spireFights >= 1 && p.totalWins >= 1) ||
+    spireFloor >= 2
+  ) {
+    return 'early_adventure';
+  }
+  if (p.freePlayFights >= 2) return 'free_play_explorer';
+  if (anyFights >= 1) return 'onboarding';
   return 'new_player';
 };
 
@@ -386,6 +428,12 @@ const applyProfileDelta = (
     next.highestLevelOrder = delta.levelOrder;
     next.highestLevelId = delta.levelId ?? next.highestLevelId;
   }
+  if (typeof delta.spireFloor === 'number') {
+    next.spireHighestFloor = Math.max(next.spireHighestFloor ?? 0, delta.spireFloor);
+  }
+  if (typeof delta.spireAct === 'number') {
+    next.spireHighestAct = Math.max(next.spireHighestAct ?? 0, delta.spireAct);
+  }
 
   if (delta.fighter) {
     next.fighterCounts[delta.fighter] = (next.fighterCounts[delta.fighter] ?? 0) + 1;
@@ -428,6 +476,8 @@ const buildPersonProps = (profile: PlayerAnalyticsProfile) => {
       fun_ratings_count: rated,
       adventure_fights: profile.adventureFights,
       spire_fights: profile.spireFights,
+      spire_highest_floor: profile.spireHighestFloor ?? 0,
+      spire_highest_act: profile.spireHighestAct ?? 0,
       free_play_fights: profile.freePlayFights,
       classic_fights: profile.classicFights,
       highest_world_unlocked: profile.highestWorldUnlocked,

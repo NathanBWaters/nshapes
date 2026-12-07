@@ -1120,4 +1120,124 @@ describe('Wave 2 core engine ([GP-02], [GP-03], [GP-04], [GP-05], [GP-06], [GP-0
     expect(run.tailwindActive).toBe(true);
     expect(computeStars({ ...run, status: 'won', endReason: 'defeated', challengeMet: true })).toBe(1);
   });
+
+  it('tracks biggestHit and fightMetrics.maxSingleHit across USE_HINT, TICK, SACRIFICE, GRACE_SAVE, INVALID, REPLACE folds, and DEV_RESET_DUMMY', () => {
+    // 1. USE_HINT killing blow updates biggestHit, fightMetrics.maxSingleHit, and bigHit challenge
+    let sHint = withWeapons(
+      startFight({
+        save: { selectedFighter: 'Axolotl' },
+        level: testLevel({
+          foes: [{ name: 'Boss', hp: 200 }],
+          challenge: { kind: 'bigHit', n: 150 },
+          rules: { startingHints: 2 },
+        }),
+        features: ['hearts', 'gear', 'hints'],
+      }),
+      relic([{ trigger: { on: 'hintUsed' }, effects: [{ do: 'damage', amount: 250 }] }])
+    );
+    sHint = runReducer(sHint, { type: 'USE_HINT' });
+    expect(sHint.status).toBe('won');
+    expect(sHint.biggestHit).toBe(250);
+    expect(sHint.fightMetrics.maxSingleHit).toBe(250);
+    expect(sHint.challengeMet).toBe(true);
+
+    // 2. TICK (idle rule), SACRIFICE, GRACE_SAVE, INVALID, and REPLACE fold all sync biggestHit === maxSingleHit >= max(log.damage)
+    let sOps = withWeapons(
+      startFight({
+        save: { selectedFighter: 'Axolotl' },
+        level: testLevel({
+          foes: [{ name: 'Tank', hp: 5000 }],
+          rules: { hearts: 5, startingGraces: 2, startingHints: 2 },
+        }),
+        features: ['hearts', 'gear', 'hints', 'graces'],
+      }),
+      relic([
+        { trigger: { on: 'idle', ms: 1000 }, effects: [{ do: 'damage', amount: 45 }] },
+        { trigger: { on: 'mistake' }, effects: [{ do: 'damage', amount: 60 }] },
+        { trigger: { on: 'graceUsed' }, effects: [{ do: 'damage', amount: 85 }] },
+      ])
+    );
+    // TICK idle hit -> 45
+    sOps = runReducer(sOps, { type: 'TICK', ms: 1500 });
+    expect(sOps.biggestHit).toBe(45);
+    expect(sOps.fightMetrics.maxSingleHit).toBe(45);
+
+    // INVALID hit -> 60
+    sOps = miss(sOps);
+    expect(sOps.biggestHit).toBe(60);
+    expect(sOps.fightMetrics.maxSingleHit).toBe(60);
+
+    // GRACE_SAVE hit -> 85
+    const gSet = findSet(sOps)!;
+    sOps = runReducer(sOps, { type: 'GRACE_SAVE', cards: gSet });
+    expect(sOps.biggestHit).toBe(85);
+    expect(sOps.fightMetrics.maxSingleHit).toBe(85);
+    if (sOps.replacing.length > 0) {
+      sOps = runReducer(sOps, { type: 'REPLACE', ids: [...sOps.replacing] });
+    }
+
+    // SACRIFICE hit -> updates both
+    sOps = runReducer(sOps, { type: 'SACRIFICE', cardIds: sOps.board.slice(0, 3).map(c => c.id) });
+    expect(sOps.biggestHit).toBe(sOps.fightMetrics.maxSingleHit);
+    expect(sOps.biggestHit).toBeGreaterThanOrEqual(Math.max(0, ...sOps.log.map(e => e.damage)));
+
+    // MATCH + damaging REPLACE piñata fold keeps biggestHit === maxSingleHit >= merged log entry damage
+    const set = findSet(sOps)!;
+    const targetId = set[0].id;
+    sOps = {
+      ...sOps,
+      board: sOps.board.map(c => (c.id === targetId ? { ...c, bounty: 120, health: 1 } : c)),
+    };
+    const matchCards = set.map(c => (c.id === targetId ? { ...c, bounty: 120, health: 1 } : c));
+    sOps = runReducer(sOps, { type: 'MATCH', cards: matchCards, rewards: matchCards.map(c => ({ cardId: c.id, points: 2 })) });
+    sOps = runReducer(sOps, { type: 'REPLACE', ids: matchCards.map(c => c.id) });
+    const maxLogDmg = Math.max(0, ...sOps.log.map(e => e.damage));
+    expect(sOps.biggestHit).toBe(sOps.fightMetrics.maxSingleHit);
+    expect(sOps.biggestHit).toBeGreaterThanOrEqual(maxLogDmg);
+
+    // DEV_RESET_DUMMY zeroes both biggestHit and fightMetrics.maxSingleHit
+    const sandbox = startFight({
+      save: { selectedFighter: 'Axolotl' },
+      level: testLevel({ foes: [{ name: 'Dummy', hp: 5000 }], rules: { sandbox: true } }),
+      features: ['hearts', 'gear', 'hints'],
+    });
+    const afterHit = playSet(sandbox);
+    expect(afterHit.biggestHit).toBeGreaterThan(0);
+    const reset = runReducer(afterHit, { type: 'DEV_RESET_DUMMY' });
+    expect(reset.biggestHit).toBe(0);
+    expect(reset.fightMetrics.maxSingleHit).toBe(0);
+  });
+
+  it('resets hintUsedThisSet when a hinted card leaves the board via SACRIFICE so Hint is never dead after cooldown', () => {
+    let s = startFight({
+      save: { selectedFighter: 'Axolotl' },
+      level: testLevel({
+        foes: [{ name: 'Dummy', hp: 5000 }],
+        rules: { hearts: 5, startingHints: 3 },
+      }),
+      features: ['hearts', 'gear', 'hints'],
+    });
+    s = runReducer(s, { type: 'USE_HINT' });
+    expect(s.hintUsedThisSet).toBe(true);
+    expect(s.manualHintCardIds).toHaveLength(3);
+    expect(s.stats.hints).toBe(2);
+
+    // Sacrificing a hinted card removes it from the board -> manualHintCardIds, isHint, AND hintUsedThisSet all reset
+    const hintedIds = [...s.manualHintCardIds];
+    s = runReducer(s, { type: 'SACRIFICE', cardIds: hintedIds });
+    expect(s.manualHintCardIds).toEqual([]);
+    expect(s.board.some(c => c.isHint)).toBe(false);
+    expect(s.hintUsedThisSet).toBe(false);
+
+    // Wait out the 8s hint cooldown -> next USE_HINT succeeds (never a silent no-op!)
+    s = tick(s, HINT_COOLDOWN_MS, 1000);
+    expect(s.hintCooldownMs).toBe(0);
+    const beforeHints = s.stats.hints;
+    const beforeUsed = s.roundStats.hintsUsed;
+    s = runReducer(s, { type: 'USE_HINT' });
+    expect(s.stats.hints).toBe(beforeHints - 1);
+    expect(s.roundStats.hintsUsed).toBe(beforeUsed + 1);
+    expect(s.manualHintCardIds).toHaveLength(3);
+    expect(s.hintUsedThisSet).toBe(true);
+  });
 });

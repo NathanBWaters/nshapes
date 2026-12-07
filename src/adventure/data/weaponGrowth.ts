@@ -210,7 +210,7 @@ export const WEAPON_GROWTH: Record<string, GrowthDef[]> = {
   'encore-mask': [
     {
       watch: { on: 'evolutionStart' },
-      alsoWatch: [{ on: 'evolutionAscend' }, { on: 'evolutionEnd' }],
+      alsoWatch: [{ on: 'evolutionAscend' }],
       stat: { damage: 4 },
       compoundingMult: 1.15,
       softCap: FAST_GROWTH_SOFT_CAP,

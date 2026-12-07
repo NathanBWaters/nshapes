@@ -1552,6 +1552,7 @@ const AdventureRun: React.FC<Props> = ({
     if (
       runRef.current.status !== 'playing' ||
       runRef.current.caged ||
+      runRef.current.hintUsedThisSet ||
       runRef.current.manualHintCardIds.length > 0 ||
       runRef.current.stats.hints <= 0 ||
       (runRef.current.hintCooldownMs ?? 0) > 0
@@ -1877,6 +1878,7 @@ const AdventureRun: React.FC<Props> = ({
     run.stats.hints > 0 &&
     hintCooldownMs <= 0 &&
     !ui.disableManualHint &&
+    !run.hintUsedThisSet &&
     run.manualHintCardIds.length === 0;
   // Desktop web keyboard controls on the shared z-priority stack:
   // SettingsSheet (MODAL, mounted last) > Pause / HUD inspectors (MODAL) > board (SCREEN).

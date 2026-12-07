@@ -18,7 +18,10 @@ import type { BattleRecord } from '@/adventure/history';
 import type { FightTape } from '@/adventure/engine/replay';
 import type {
   AdventureSave,
+  BiomeId,
   LevelDef,
+  LevelHazards,
+  ParrySpec,
   RunState,
   ScalingPassiveId,
   SummitRunScaling,
@@ -97,10 +100,16 @@ export interface SpireFightMeta {
   summitScaling?: SummitRunScaling;
   scalingPassive?: ScalingPassiveId | null;
   startingHearts?: number;
+  baseMaxHearts?: number;
   startingHints?: number;
   startingGraces?: number;
   boardSize?: number;
   timerSec?: number;
+  shadingSurge?: boolean;
+  hazards?: LevelHazards | null;
+  parry?: ParrySpec | null;
+  biome?: BiomeId;
+  difficulty?: 1 | 2 | 3 | 4 | 5;
   extraEvolutionDurationMs?: number;
   extraEvolutionChargeBonus?: number;
   choices?: {
@@ -217,15 +226,25 @@ export const fightEventProps = (
           spire_endless: spire.endless,
           spire_node_kind: spire.nodeKind,
           spire_weapon_levels: spire.weaponLevels,
-          spire_summit_scaling: spire.summitScaling ?? null,
-          spire_scaling_passive: spire.scalingPassive ?? null,
-          spire_starting_hearts: spire.startingHearts ?? null,
-          spire_starting_hints: spire.startingHints ?? null,
-          spire_starting_graces: spire.startingGraces ?? null,
-          spire_board_size: spire.boardSize ?? null,
-          spire_timer_sec: spire.timerSec ?? null,
-          spire_extra_evo_duration_ms: spire.extraEvolutionDurationMs ?? 0,
-          spire_extra_evo_charge_bonus: spire.extraEvolutionChargeBonus ?? 0,
+          spire_summit_scaling: spire.summitScaling ?? run.summitScaling ?? null,
+          spire_scaling_passive:
+            spire.scalingPassive !== undefined ? spire.scalingPassive : (run.scalingPassive ?? null),
+          spire_starting_hearts: spire.startingHearts ?? run.log[0]?.hearts ?? null,
+          spire_base_max_hearts: spire.baseMaxHearts ?? level.rules.hearts ?? null,
+          spire_starting_hints: spire.startingHints ?? level.rules.startingHints ?? null,
+          spire_starting_graces: spire.startingGraces ?? level.rules.startingGraces ?? null,
+          spire_board_size: spire.boardSize ?? level.rules.boardSize ?? null,
+          spire_timer_sec: spire.timerSec ?? level.rules.timer ?? null,
+          spire_shading_surge:
+            spire.shadingSurge !== undefined ? spire.shadingSurge : (level.rules.shadingSurge ?? null),
+          spire_hazards: spire.hazards !== undefined ? spire.hazards : (level.rules.hazards ?? null),
+          spire_parry: spire.parry !== undefined ? spire.parry : (level.foes[0]?.parry ?? null),
+          spire_biome: spire.biome ?? level.biome ?? null,
+          spire_difficulty: spire.difficulty ?? level.difficulty ?? null,
+          spire_extra_evo_duration_ms:
+            spire.extraEvolutionDurationMs ?? level.rules.extraEvolutionDurationMs ?? 0,
+          spire_extra_evo_charge_bonus:
+            spire.extraEvolutionChargeBonus ?? level.rules.extraEvolutionChargeBonus ?? 0,
         }
       : {}),
     parries,
@@ -305,6 +324,8 @@ const buildAdventureProfileDelta = (
       durationMs: record.durationMs,
       fighter: record.fighter,
       weapons: record.weapons,
+      spireFloor: extras.spire.floor,
+      spireAct: extras.spire.act,
       funRating: extras.funRating ?? record.funRating ?? null,
     };
   }

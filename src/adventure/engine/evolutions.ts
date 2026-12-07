@@ -422,6 +422,25 @@ export const igniteWeaponEvolution = (
   d._chain = prevChain;
 };
 
+/** Run Encore Mask's blast + finale coins attributed to `weapon:encore-mask`, then replay the finished/ascended evolution's opening. */
+const triggerEncoreFinale = (
+  d: Draft,
+  evoId: string,
+  encoreDamage: number,
+  encoreCoins: number
+) => {
+  if (encoreDamage <= 0) return;
+  const prevChain = d._chain;
+  d._chain = ['weapon:encore-mask'];
+  try {
+    emit(d, 'hit', dealDamage(d, encoreDamage * foeMultiplier(d)), 'Encore!');
+    if (encoreCoins > 0) addCoins(d, encoreCoins);
+  } finally {
+    d._chain = prevChain;
+  }
+  fireOpening(d, evoId);
+};
+
 /**
  * Ascend an already-active permanent weapon evolution (`Tier N -> Tier N+1`),
  * running `onAscend` effects, firing Encore Mask bonuses, and emitting `evolution_ascend`
@@ -473,15 +492,11 @@ export const ascendWeaponEvolution = (d: Draft, index: number): boolean => {
       for (const eff of def.onAscend ?? []) applyEffect(d, eff, def.name, t.weaponId);
     }
 
-    // Encore Mask triggers on permanent Ascension as well as 1-shot expiry
+    // Encore Mask triggers on permanent Ascension as well as 1-shot finishes
     const mNow = mods(d);
     const encoreDamage = mNow.encoreDamage ?? 0;
     const encoreCoins = mNow.encoreFinaleCoins ?? 0;
-    if (encoreDamage > 0) {
-      emit(d, 'hit', dealDamage(d, encoreDamage * foeMultiplier(d)), 'Encore!');
-      if (encoreCoins > 0) addCoins(d, encoreCoins);
-      fireOpening(d, def.id);
-    }
+    triggerEncoreFinale(d, def.id, encoreDamage, encoreCoins);
   } finally {
     d._ascendingEvoId = prevAscending;
     d._chain = prevChain;
@@ -527,11 +542,7 @@ export const endEvolution = (d: Draft, weaponId?: string): boolean => {
     d.evoCounters = { ...d.evoCounters, feedbackEchoes: 0 };
   }
 
-  if (encoreDamage > 0) {
-    emit(d, 'hit', dealDamage(d, encoreDamage * foeMultiplier(d)), 'Encore!');
-    if (encoreCoins > 0) addCoins(d, encoreCoins);
-    fireOpening(d, t.evoId);
-  }
+  triggerEncoreFinale(d, t.evoId, encoreDamage, encoreCoins);
   emit(d, 'evo_ended_early', undefined, def?.name ?? t.evoId);
   emit(d, 'evolution_end', undefined, def?.name ?? t.evoId);
   enqueue(d, 'evolutionEnd', undefined, undefined, { weaponId: t.weaponId });
@@ -1213,12 +1224,15 @@ export const tickEvolutions = (d: Draft, ms: number) => {
   }
 
   for (const ex of expired) {
-    if (encoreDamage > 0) {
-      emit(d, 'hit', dealDamage(d, encoreDamage * foeMultiplier(d)), 'Encore!');
-      if (encoreCoins > 0) addCoins(d, encoreCoins);
-      fireOpening(d, ex.evoId);
+    // An unspent 1-shot timing out idle did NOT finish its payoff (`endEvolution` finishes it):
+    // never replay its opening effects, fire Encore Mask blast/coins, or trigger Curtain Call / Quick Curtain while idle.
+    const isIdleOneShotExpiry = Boolean(ex.def?.oneShot);
+    if (!isIdleOneShotExpiry) {
+      triggerEncoreFinale(d, ex.evoId, encoreDamage, encoreCoins);
     }
     emit(d, 'evolution_end', undefined, ex.def?.name ?? ex.evoId);
-    enqueue(d, 'evolutionEnd', undefined, undefined, { weaponId: ex.weaponId });
+    if (!isIdleOneShotExpiry) {
+      enqueue(d, 'evolutionEnd', undefined, undefined, { weaponId: ex.weaponId });
+    }
   }
 };

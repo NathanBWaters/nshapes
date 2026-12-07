@@ -3,15 +3,15 @@
  * PBT Mutation-Test Proof & Deep-Fuzz Harness (`scripts/pbt-mutation-check.ts`).
  *
  * Proves that NShapes' fast-check Property-Based Testing (PBT) suite (`__tests__/pbt/`)
- * catches real, subtle future regressions across every subsystem by injecting 15 surgical
+ * catches real, subtle future regressions across every subsystem by injecting 23 surgical
  * single-concern mutants into the current working tree ONE at a time, running each
  * mutant's paired PBT suite with `--bail`, and immediately restoring the exact original
  * file contents in a `finally` block (with `SIGINT`/`SIGTERM`/`SIGHUP` + exception
  * cleanup traps so `src/` is NEVER left dirty even on Ctrl-C).
  *
  * Modes:
- *   npx tsx scripts/pbt-mutation-check.ts               # Run all 15 mutants (exits 0 iff 15/15 KILLED)
- *   npx tsx scripts/pbt-mutation-check.ts --dry-run     # Verify all 15 mutant patterns match cleanly (read-only)
+ *   npx tsx scripts/pbt-mutation-check.ts               # Run all 23 mutants (exits 0 iff 23/23 KILLED)
+ *   npx tsx scripts/pbt-mutation-check.ts --dry-run     # Verify all 23 mutant patterns match cleanly (read-only)
  *   npx tsx scripts/pbt-mutation-check.ts --only 1,4,11 # Run a subset of mutants by ID
  *   npx tsx scripts/pbt-mutation-check.ts --verbose     # Print killing failure snippets for each mutant
  *   npx tsx scripts/pbt-mutation-check.ts --deep-fuzz   # Soak unmodified __tests__/pbt across high PBT_NUM_RUNS & seeds
@@ -51,7 +51,8 @@ interface MutantResult {
 }
 
 /**
- * 15 realistic, subtle regression mutants spanning every NShapes subsystem:
+ * 23 realistic, subtle regression mutants spanning every NShapes subsystem
+ * (15 PBT 2.0 core mutants + 8 PBT 3.0 live PostHog bug-regression mutants):
  *   1. Weapon growth cap            (`growth.ts`                -> `weapons.pbt.test.ts`)
  *   2. Untimed free Ascension       (`fight.ts`                 -> `evolutions.pbt.test.ts`)
  *   3. Uncapped holoMultBonus       (`rules/engine.ts`          -> `evolutions.pbt.test.ts`)
@@ -67,6 +68,14 @@ interface MutantResult {
  *  13. Spire malformed shop crash   (`spire/save.ts`            -> `enemiesAndModes.pbt.test.ts`)
  *  14. Co-Op COOP_SYNC_BOSS NaN     (`run.ts`                   -> `enemiesAndModes.pbt.test.ts`)
  *  15. Co-Op circular JSON crash    (`coop/protocol.ts`         -> `enemiesAndModes.pbt.test.ts`)
+ *  16. Non-MATCH biggestHit drop    (`run.ts`                   -> `realWorldInvariants.pbt.test.ts`)
+ *  17. Dead Hint wipe-reset drop    (`run.ts`                   -> `realWorldInvariants.pbt.test.ts`)
+ *  18. Spire replay summitScaling   (`posthogBreakdown.ts`      -> `realWorldInvariants.pbt.test.ts`)
+ *  19. JourneyStage ignores Spire   (`posthog.ts`               -> `realWorldInvariants.pbt.test.ts`)
+ *  20. Encore idle 1-shot double    (`evolutions.ts`            -> `realWorldInvariants.pbt.test.ts`)
+ *  21. Encore! provenance strip     (`evolutions.ts`            -> `realWorldInvariants.pbt.test.ts`)
+ *  22. Sticky causedByEvoId poison  (`fight.ts`                 -> `realWorldInvariants.pbt.test.ts`)
+ *  23. replay.ts RN/MMKV leak       (`replay.ts`                -> `realWorldInvariants.pbt.test.ts`)
  */
 export const MUTANTS: readonly MutantSpec[] = [
   {
@@ -310,6 +319,177 @@ export const MUTANTS: readonly MutantSpec[] = [
           "  return typeof serialized === 'string' ? serialized : null;",
           '}',
         ].join('\n'),
+      },
+    ],
+  },
+  // ── PBT 3.0 PostHog Real-World Regression Mutants (#16–#23) ───────────────
+  {
+    id: 16,
+    name: 'Non-MATCH biggestHit/maxSingleHit drop',
+    subsystem: 'Combat/Accounting',
+    file: 'src/adventure/engine/run.ts',
+    testFile: '__tests__/pbt/realWorldInvariants.pbt.test.ts',
+    patches: [
+      {
+        find: [
+          '  syncBiggestHit(d, d.totalDamage - actionStartDamage);',
+          '  resolve(d);',
+          '  recordLog(d, state, loggedAction);',
+          '  const lastLogDamage = d.log.length > 0 ? d.log[d.log.length - 1].damage : 0;',
+          '  const prevBiggest = d.biggestHit;',
+          '  syncBiggestHit(d, Math.max(d.totalDamage - actionStartDamage, lastLogDamage));',
+        ].join('\n'),
+        replace: [
+          '  // [MUTANT-16] removed action-agnostic biggestHit sync',
+          '  resolve(d);',
+          '  recordLog(d, state, loggedAction);',
+          '  const prevBiggest = d.biggestHit;',
+        ].join('\n'),
+      },
+    ],
+  },
+  {
+    id: 17,
+    name: 'Dead Hint button wipe-reset regression',
+    subsystem: 'Combat/HintContract',
+    file: 'src/adventure/engine/run.ts',
+    testFile: '__tests__/pbt/realWorldInvariants.pbt.test.ts',
+    patches: [
+      {
+        find: [
+          "      if (action.type !== 'USE_HINT') {",
+          '        d.hintUsedThisSet = false;',
+          '      }',
+        ].join('\n'),
+        replace: '      // [MUTANT-17] dropped hintUsedThisSet reset on hinted-card board wipe',
+      },
+    ],
+  },
+  {
+    id: 18,
+    name: 'Spire replay missing summitScaling parity',
+    subsystem: 'Spire/Replay',
+    file: 'src/analytics/posthogBreakdown.ts',
+    testFile: '__tests__/pbt/realWorldInvariants.pbt.test.ts',
+    patches: [
+      {
+        find: '      ...(params.summitScaling ? { summitScaling: params.summitScaling } : {}),',
+        replace: '      // [MUTANT-18] dropped summitScaling from replaySpireFight',
+      },
+    ],
+  },
+  {
+    id: 19,
+    name: 'computeJourneyStage ignores Spire fights',
+    subsystem: 'Analytics/Journey',
+    file: 'src/analytics/posthog.ts',
+    testFile: '__tests__/pbt/realWorldInvariants.pbt.test.ts',
+    patches: [
+      {
+        find: [
+          '  if (',
+          '    p.levelsClearedCount >= 12 ||',
+          '    p.highestWorldUnlocked >= 4 ||',
+          '    p.spireFights >= 15 ||',
+          '    spireFloor >= 15 ||',
+          '    spireAct >= 3',
+          '  ) {',
+          "    return 'veteran';",
+          '  }',
+          '  if (',
+          '    p.highestLevelOrder >= 15 ||',
+          '    p.highestWorldUnlocked >= 3 ||',
+          '    p.spireFights >= 8 ||',
+          '    spireFloor >= 8 ||',
+          '    spireAct >= 2',
+          '  ) {',
+          "    return 'late_adventure';",
+          '  }',
+          '  if (',
+          '    p.highestLevelOrder >= 7 ||',
+          '    p.highestWorldUnlocked >= 2 ||',
+          '    p.spireFights >= 4 ||',
+          '    spireFloor >= 4',
+          '  ) {',
+          "    return 'mid_adventure';",
+          '  }',
+          '  if (',
+          '    (p.adventureFights > 0 && p.levelsClearedCount >= 1) ||',
+          '    p.spireFights >= 2 ||',
+          '    (p.spireFights >= 1 && p.totalWins >= 1) ||',
+          '    spireFloor >= 2',
+          '  ) {',
+          "    return 'early_adventure';",
+          '  }',
+        ].join('\n'),
+        replace: [
+          "  if (p.levelsClearedCount >= 12 || p.highestWorldUnlocked >= 4) return 'veteran';",
+          "  if (p.highestLevelOrder >= 15 || p.highestWorldUnlocked >= 3) return 'late_adventure';",
+          "  if (p.highestLevelOrder >= 7 || p.highestWorldUnlocked >= 2) return 'mid_adventure';",
+          "  if (p.adventureFights > 0 && p.levelsClearedCount >= 1) return 'early_adventure';",
+        ].join('\n'),
+      },
+    ],
+  },
+  {
+    id: 20,
+    name: 'Encore idle 1-shot expiry double-dip',
+    subsystem: 'Evolutions/Encore',
+    file: 'src/adventure/engine/evolutions.ts',
+    testFile: '__tests__/pbt/realWorldInvariants.pbt.test.ts',
+    patches: [
+      {
+        find: '    const isIdleOneShotExpiry = Boolean(ex.def?.oneShot);',
+        replace: '    const isIdleOneShotExpiry = false; // [MUTANT-20]',
+      },
+    ],
+  },
+  {
+    id: 21,
+    name: 'Encore! blast provenance sourceRef strip',
+    subsystem: 'Evolutions/Provenance',
+    file: 'src/adventure/engine/evolutions.ts',
+    testFile: '__tests__/pbt/realWorldInvariants.pbt.test.ts',
+    patches: [
+      {
+        find: "  d._chain = ['weapon:encore-mask'];",
+        replace: '  // [MUTANT-21] dropped weapon:encore-mask provenance chain',
+      },
+    ],
+  },
+  {
+    id: 22,
+    name: 'Sticky causedByEvoId weapon bucket poison',
+    subsystem: 'Scaling/Provenance',
+    file: 'src/adventure/engine/fight.ts',
+    testFile: '__tests__/pbt/realWorldInvariants.pbt.test.ts',
+    patches: [
+      {
+        find: [
+          "  const causedByEvoId = sourceRef.startsWith('evo:')",
+          '    ? sourceRef.slice(4)',
+          "    : sourceRef.startsWith('weapon:') ||",
+          "        sourceRef.startsWith('scaling_passive:') ||",
+          "        sourceRef.startsWith('passive:') ||",
+          "        sourceRef.startsWith('node:') ||",
+          "        sourceRef.startsWith('summit:')",
+          '      ? undefined',
+          '      : (prev?.causedByEvoId ?? currentEvoInChain(d));',
+        ].join('\n'),
+        replace: '  const causedByEvoId = prev?.causedByEvoId ?? currentEvoInChain(d);',
+      },
+    ],
+  },
+  {
+    id: 23,
+    name: 'replay.ts RN/MMKV pure-Node import leak',
+    subsystem: 'Runtime/Boundary',
+    file: 'src/adventure/engine/replay.ts',
+    testFile: '__tests__/pbt/realWorldInvariants.pbt.test.ts',
+    patches: [
+      {
+        find: "import { normalizeLoadout } from '@/rig/loadout';",
+        replace: "import { normalizeLoadout } from '@/rig/wardrobeStore';",
       },
     ],
   },
@@ -772,7 +952,7 @@ const printUsage = (): void => {
 Usage: npx tsx scripts/pbt-mutation-check.ts [options]
 
 Options:
-  --dry-run              Verify all 15 mutant search patterns match uniquely in src/ (read-only)
+  --dry-run              Verify all 23 mutant search patterns match uniquely in src/ (read-only)
   --only <ids>           Run only the comma-separated mutant IDs (e.g. --only 1,4,11)
   --verbose, -v          Show failure excerpts for each mutant
   --runs, --num-runs <N> Override PBT_NUM_RUNS passed to Jest

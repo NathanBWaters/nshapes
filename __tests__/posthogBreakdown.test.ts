@@ -13,7 +13,9 @@ import {
   computeInBattleScalingCurve,
   detectAndPairCoopFights,
   replayAndAttributeFight,
+  replaySpireFight,
   resolveEncounterBudget,
+  spireReplayParamsFromEvent,
   type BreakdownFightRow,
 } from '@/analytics/posthogBreakdown';
 import { SUMMIT_HP_CURVE, generateSpireEncounter } from '@/spire/data/encounters';
@@ -954,5 +956,197 @@ describe('posthogBreakdown engine', () => {
       const afterReroll = shopReroll(afterBuy);
       expect(afterReroll.pendingChoices?.rerolls).toBe(2);
     }
+  });
+
+  it('reproduces 100% identical totalDamage, biggestHit, status, matches, evolutionsTriggered, hearts & coins across multi-act Spire parry/hazard/scaling fights', () => {
+    // Panda with Vitality/Max-Hearts gear (+maxHearts), high Ascension (extraHazards + faster Parry),
+    // Endless Act 4 biome, custom summitScaling, scalingPassive, extra evo duration/charge, and >25s of combat
+    // so Parry windups, hazards, coinMultiplier (1 + act*0.35), and Evolutions all fire during the fight.
+    const baseRun = createSpireRun('Panda', 5, 7771);
+    const deepRun = {
+      ...baseRun,
+      act: 4,
+      floor: 26,
+      ascension: 5,
+      endless: true,
+      hearts: 6,
+      maxHearts: 11,
+      coins: 420,
+      startingHints: 3,
+      startingGraces: 2,
+      extraEvolutionDurationMs: 4000,
+      extraEvolutionChargeBonus: 1,
+      weapons: ['thorn-bush', 'blast-powder', 'greedy-chest', 'war-drum', 'life-vessel'],
+      weaponLevels: {
+        'thorn-bush': 4,
+        'blast-powder': 5,
+        'greedy-chest': 3,
+        'war-drum': 4,
+        'life-vessel': 3,
+      },
+      weaponStarforge: { 'blast-powder': 2, 'thorn-bush': 1 },
+      equippedEvolutions: {
+        'thorn-bush': 'thorn-bush:bramble-patch',
+        'blast-powder': 'blast-powder:cluster-charge',
+        'greedy-chest': 'greedy-chest:treasure-hunt',
+        'war-drum': 'war-drum:battle-cadence',
+      },
+      unlockedEvolutions: [
+        'thorn-bush:bramble-patch',
+        'blast-powder:cluster-charge',
+        'greedy-chest:treasure-hunt',
+        'war-drum:battle-cadence',
+      ],
+      scalingPassive: 'panda_seismic_weight' as const,
+      summitScalingRateMult: 1.65,
+      summitResonanceMult: 2.15,
+      summitSlotPower: 6,
+      awakenedEvoIds: ['blast-powder:cluster-charge', 'thorn-bush:bramble-patch'],
+      skillNodes: ['panda-0-1', 'panda-0-2', 'panda-0-3'],
+    };
+
+    const enc = generateSpireEncounter({
+      act: 4,
+      row: 4,
+      kind: 'elite',
+      ascension: 5,
+      rng: createRng(5151),
+      id: 'enc-a4-r4-c0',
+    });
+    const level = spireEncounterToLevel(deepRun, enc);
+    const save = spireRunToVirtualSave(deepRun);
+    const overrides = spireRunOverrides(deepRun);
+    const seed = 909091;
+    let st = createRun(level, save, {
+      seed,
+      features: new Set(SPIRE_FIGHT_FEATURES),
+      overrides,
+    });
+    const rec = new FightRecorder(seed);
+    const step = (action: RunAction) => {
+      rec.record(action, st);
+      st = runReducer(st, action);
+    };
+
+    // Play 12 sets across ~30s of fight clock to cross Parry calm/windup, hazards, coins, and Evolutions
+    for (let i = 0; i < 12 && st.status === 'playing'; i++) {
+      step({ type: 'TICK', ms: 1000 });
+      step({ type: 'TICK', ms: 1000 });
+      step({ type: 'TICK', ms: 500 });
+      if (st.status !== 'playing') break;
+      const sets = allSets(st.board, st.level.rules.attributes);
+      if (sets.length === 0) break;
+      step({ type: 'MATCH', cards: sets[0] });
+      if (st.replacing.length > 0) step({ type: 'REPLACE', ids: [...st.replacing] });
+    }
+    step({ type: 'TICK', ms: 500 });
+
+    const record = battleRecord(level, st, { at: 1_760_000_500_000, fightId: 'spire-parity-full-1' });
+    const summitScaling = computeSpireSummitScaling(deepRun);
+    const props = fightEventProps(
+      level,
+      st,
+      record,
+      { recording: rec.toJSON(), save, choices: rec.choicesJSON() },
+      {
+        fightId: 'spire-parity-full-1',
+        spire: {
+          runId: deepRun.id,
+          act: deepRun.act,
+          floor: deepRun.floor,
+          ascension: deepRun.ascension,
+          endless: deepRun.endless,
+          nodeKind: enc.kind,
+          weaponLevels: deepRun.weaponLevels,
+          parries: st.parriesLanded,
+          perfectParries: st.perfectParriesLanded,
+          summitScaling,
+          scalingPassive: deepRun.scalingPassive,
+          startingHearts: deepRun.hearts,
+          baseMaxHearts: deepRun.maxHearts,
+          startingHints: deepRun.startingHints,
+          startingGraces: deepRun.startingGraces,
+          boardSize: enc.boardSize,
+          timerSec: Math.max(45, enc.timer),
+          shadingSurge: enc.shadingSurge,
+          hazards: enc.hazards ?? null,
+          parry: enc.parry ?? enc.foes[0]?.parry ?? null,
+          biome: enc.biome,
+          difficulty: enc.difficulty,
+          extraEvolutionDurationMs: deepRun.extraEvolutionDurationMs,
+          extraEvolutionChargeBonus: deepRun.extraEvolutionChargeBonus,
+        },
+      }
+    );
+
+    // 1. Direct replaySpireFight via spireReplayParamsFromEvent (also exercises stringified HogQL fields)
+    const hogqlLikeProps = {
+      ...props,
+      spire_weapon_levels: JSON.stringify(props.spire_weapon_levels),
+      spire_summit_scaling: JSON.stringify(props.spire_summit_scaling),
+      spire_hazards: props.spire_hazards ? JSON.stringify(props.spire_hazards) : null,
+      spire_parry: props.spire_parry ? JSON.stringify(props.spire_parry) : null,
+    };
+    const replayParams = spireReplayParamsFromEvent(hogqlLikeProps);
+    expect(replayParams).not.toBeNull();
+    const replayed = replaySpireFight(replayParams!);
+    expect(st.maxHearts).toBeGreaterThan(deepRun.maxHearts);
+    expect(replayed.totalDamage).toBe(st.totalDamage);
+    expect(replayed.biggestHit).toBe(st.biggestHit);
+    expect(replayed.status).toBe(st.status);
+    expect(replayed.matches).toBe(st.matches);
+    expect(replayed.evolutionsTriggered).toBe(st.evolutionsTriggered);
+    expect(replayed.hearts).toBe(st.hearts);
+    expect(replayed.maxHearts).toBe(st.maxHearts);
+    expect(replayed.coins).toBe(st.coins);
+
+    // 2. Full buildPostHogBalanceBreakdown round-trip exposes exact fidelity & replay metrics
+    const rawEvent = {
+      event: 'fight_ended',
+      distinct_id: 'player-parity',
+      timestamp: '2026-12-07T11:00:00.000Z',
+      properties: {
+        ...props,
+        env: 'prod',
+        app_version: CURRENT_BALANCE_ERA.minVersion,
+        duration_ms: Math.max(15_000, props.duration_ms),
+      },
+    };
+    const breakdown = buildPostHogBalanceBreakdown([rawEvent], { eraScope: 'all', replayFights: true });
+    expect(breakdown.fights).toHaveLength(1);
+    const attr = breakdown.fights[0].attribution;
+    expect(attr.fidelity).toBe('exact');
+    expect(attr.replayedDamage).toBe(st.totalDamage);
+    expect(attr.replayedBiggestHit).toBe(st.biggestHit);
+    expect(attr.replayedStatus).toBe(st.status);
+    expect(attr.replayedMatches).toBe(st.matches);
+    expect(attr.replayedEvolutions).toBe(st.evolutionsTriggered);
+
+    // 3. Backward compatibility: legacy PostHog events lacking new encounter fields still replay without throwing
+    const {
+      spire_base_max_hearts: _bmh,
+      spire_shading_surge: _ss,
+      spire_hazards: _hz,
+      spire_parry: _pr,
+      spire_biome: _bm,
+      spire_difficulty: _df,
+      ...legacyProps
+    } = props as Record<string, unknown>;
+    const legacyEvent = {
+      ...rawEvent,
+      properties: {
+        ...legacyProps,
+        env: 'prod',
+        app_version: CURRENT_BALANCE_ERA.minVersion,
+        duration_ms: Math.max(15_000, props.duration_ms),
+      },
+    };
+    const legacyBreakdown = buildPostHogBalanceBreakdown([legacyEvent], {
+      eraScope: 'all',
+      replayFights: true,
+    });
+    expect(legacyBreakdown.fights).toHaveLength(1);
+    expect(legacyBreakdown.fights[0].attribution.replayError).toBeUndefined();
+    expect(legacyBreakdown.fights[0].attribution.replayedDamage).toBeGreaterThan(0);
   });
 });

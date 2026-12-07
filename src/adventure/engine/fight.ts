@@ -789,7 +789,15 @@ export const applyFightMult = (d: Draft, opts: ApplyFightMultOptions): number =>
   }
   nextVal = Math.max(0.1, Math.min(ceiling, Math.round(nextVal * 10000) / 10000));
 
-  const causedByEvoId = prev?.causedByEvoId ?? currentEvoInChain(d);
+  const causedByEvoId = sourceRef.startsWith('evo:')
+    ? sourceRef.slice(4)
+    : sourceRef.startsWith('weapon:') ||
+        sourceRef.startsWith('scaling_passive:') ||
+        sourceRef.startsWith('passive:') ||
+        sourceRef.startsWith('node:') ||
+        sourceRef.startsWith('summit:')
+      ? undefined
+      : (prev?.causedByEvoId ?? currentEvoInChain(d));
   const bucket: FightMultBucket = {
     key,
     value: nextVal,

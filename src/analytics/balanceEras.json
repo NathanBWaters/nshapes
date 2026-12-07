@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "currentEraId": "E48",
-  "currentAppVersion": "0.1.311",
+  "currentEraId": "E49",
+  "currentAppVersion": "0.1.313",
   "eras": [
     {
       "id": "E0",
@@ -984,15 +984,36 @@
           "spire"
         ]
       }
+    },
+    {
+      "id": "E49",
+      "minVersion": "0.1.313",
+      "date": "2026-12-07",
+      "commit": "87c4594e",
+      "summary": "Fix action-agnostic biggestHit/maxSingleHit, dead Hint button desync, Encore Mask 1-shot idle expiry & attribution, Spire replay parity, journey_stage, bigHit 1-star copy, and ship PBT 3.0",
+      "scope": "global",
+      "invalidated": {
+        "global": true,
+        "modes": [
+          "adventure",
+          "spire"
+        ],
+        "categories": [
+          "weapons",
+          "evolutions",
+          "fighters",
+          "levels"
+        ]
+      }
     }
   ],
   "fingerprints": {
     "engineFiles": {
       "virtual:globalConstants": "99822dc06414c072",
-      "src/adventure/engine/run.ts": "666c72d2ed1292f7",
-      "src/adventure/engine/fight.ts": "c2eaf745e24b3cc7",
+      "src/adventure/engine/run.ts": "23682fa1d7ce9f21",
+      "src/adventure/engine/fight.ts": "4be7ce4a6b2a3892",
       "src/adventure/engine/gear.ts": "463efb46e0613b4f",
-      "src/adventure/engine/evolutions.ts": "b81ee174f3f81f9c",
+      "src/adventure/engine/evolutions.ts": "4c1bf4e48a017304",
       "src/adventure/engine/growth.ts": "90074cad01b02533",
       "src/adventure/engine/hazards.ts": "c7375a01e4f273ca",
       "src/adventure/engine/parry.ts": "c2130ff7b0dbc296",

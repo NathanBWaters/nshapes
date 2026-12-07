@@ -242,6 +242,13 @@ const emitEnemyEvents = (d: Draft, events: EnemyEvent[]) => {
   if (mutatedBoard) reflashVeiledShells(d, 1500);
 };
 
+const syncBiggestHit = (d: Draft, hitDamage: number) => {
+  const dmg = Math.max(0, Math.round(hitDamage));
+  if (dmg <= 0) return;
+  if (dmg > d.biggestHit) d.biggestHit = dmg;
+  if (dmg > d.fightMetrics.maxSingleHit) d.fightMetrics.maxSingleHit = dmg;
+};
+
 const syncStats = (d: Draft) => {
   const s = d.roundStats;
   s.timeRemaining = Math.ceil(d.timeLeft ?? 0);
@@ -2655,6 +2662,7 @@ export const createRun = (level: LevelDef, save: AdventureSave, opts: CreateRunO
     d.features.has('evolutions')
   );
   syncStats(d);
+  syncBiggestHit(d, d.totalDamage);
   recordFightStart(d);
   return finish(d);
 };
@@ -2837,6 +2845,10 @@ const applyGraceSave = (d: Draft, cards: Card[]) => {
   d.shapeSetStreak = { diamond: 0, oval: 0, squiggle: 0 };
   d.passive.hotStreak = false;
   d.hintUsedThisSet = false;
+  if (d.manualHintCardIds.length > 0) d.manualHintCardIds = [];
+  if (d.board.some(c => c.isHint)) {
+    d.board = d.board.map(c => (c.isHint ? { ...c, isHint: false } : c));
+  }
   d.roundStats.currentStreak = 0;
   d.stats = { ...d.stats, graces: Math.max(0, d.stats.graces - 1) };
   d.roundStats.gracesUsed += 1;
@@ -2985,7 +2997,7 @@ const runManualMatchPipeline = (
   const turnTotalDamage = Math.max(0, Math.round(d.totalDamage - before));
   setTel.tricksPaid = d._turnTricksPaid;
   d.fightMetrics.maxBaseDamage = Math.max(d.fightMetrics.maxBaseDamage, Math.round(turnBaseDamage));
-  d.fightMetrics.maxSingleHit = Math.max(d.fightMetrics.maxSingleHit, turnTotalDamage);
+  syncBiggestHit(d, turnTotalDamage);
   d.fightMetrics.maxCardsDestroyedInSet = Math.max(d.fightMetrics.maxCardsDestroyedInSet, d._turnCardsDestroyed);
 
   evaluateWeaponEvolutionsOnSet(d, setTel);
@@ -3008,9 +3020,7 @@ const runManualMatchPipeline = (
       d.ruleState[`__turnAscended:${evoId}`] = { matchCount: d.manualMatches };
     }
   }
-  const turnDmg = Math.max(0, Math.round(d.totalDamage - before));
-  d.biggestHit = Math.max(d.biggestHit, turnDmg);
-  d.fightMetrics.maxSingleHit = Math.max(d.fightMetrics.maxSingleHit, turnDmg);
+  syncBiggestHit(d, d.totalDamage - before);
 };
 
 /** Bandit Raccoon: execute a 1-trait near-miss as a full Contraband Set (consumes Stamp first, else 1 Grace). */
@@ -3050,6 +3060,7 @@ export const runReducer = (state: RunState, action: RunAction): RunState => {
   if (ended && action.type !== 'REPLACE') return state;
 
   const d = begin(state, HOOKS);
+  const actionStartDamage = d.totalDamage;
   let loggedAction: RunAction = action;
 
   switch (action.type) {
@@ -3068,7 +3079,7 @@ export const runReducer = (state: RunState, action: RunAction): RunState => {
           loggedAction = { type: 'GRACE_SAVE', cards: action.cards };
           applyGraceSave(d, action.cards);
           drain(d);
-          d.biggestHit = Math.max(d.biggestHit, d.totalDamage - before);
+          syncBiggestHit(d, d.totalDamage - before);
         }
         break;
       }
@@ -3109,7 +3120,7 @@ export const runReducer = (state: RunState, action: RunAction): RunState => {
       } else {
         applyGraceSave(d, action.cards);
         drain(d);
-        d.biggestHit = Math.max(d.biggestHit, d.totalDamage - before);
+        syncBiggestHit(d, d.totalDamage - before);
       }
       break;
     }
@@ -3199,7 +3210,7 @@ export const runReducer = (state: RunState, action: RunAction): RunState => {
       if (isTimed) d.sacrificeCooldownMs = SACRIFICE_COOLDOWN_MS;
       d.sacrificeUsedThisWave = true;
       drain(d);
-      d.biggestHit = Math.max(d.biggestHit, d.totalDamage - before);
+      syncBiggestHit(d, d.totalDamage - before);
       break;
     }
 
@@ -3409,6 +3420,25 @@ export const runReducer = (state: RunState, action: RunAction): RunState => {
       bumpSynergy(d, 'hints', 1);
       enqueue(d, 'hintUsed');
       drain(d);
+      // If `hintUsed` triggers (e.g. Echo / board shrink) removed a hinted card during this action, re-pick a live Set
+      if (d.manualHintCardIds.length > 0) {
+        const liveAvail = new Set(d.board.filter(c => !d.replacing.includes(c.id)).map(c => c.id));
+        if (d.manualHintCardIds.some(id => !liveAvail.has(id))) {
+          const postAvail = d.board.filter(c => !d.replacing.includes(c.id));
+          const postSets = allSets(postAvail, d.attributes, canMatchLockedCurse(d));
+          if (postSets.length > 0) {
+            const repickedIds = postSets[0].map(c => c.id);
+            const repickedSet = new Set(repickedIds);
+            d.manualHintCardIds = repickedIds;
+            d.board = d.board.map(c => ({ ...c, isHint: repickedSet.has(c.id) }));
+          } else {
+            d.manualHintCardIds = [];
+            if (d.board.some(c => c.isHint)) {
+              d.board = d.board.map(c => (c.isHint ? { ...c, isHint: false } : c));
+            }
+          }
+        }
+      }
       break;
     }
 
@@ -3662,6 +3692,8 @@ export const runReducer = (state: RunState, action: RunAction): RunState => {
       d.fightBaseDamageBonus = 0;
       d.nextSetBonusDamage = 0;
       d.pendingQuenchEffects = undefined;
+      d.hintUsedThisSet = false;
+      d.hintCooldownMs = 0;
       d.manualHintCardIds = [];
       d.slotBonus = Array(d.board.length).fill(0);
       d.slotBonusBySource = Array.from({ length: d.board.length }, () => ({}));
@@ -3967,13 +3999,26 @@ export const runReducer = (state: RunState, action: RunAction): RunState => {
     const liveIds = new Set(d.board.map(c => c.id));
     if (d.manualHintCardIds.some(id => !liveIds.has(id))) {
       d.manualHintCardIds = [];
+      if (action.type !== 'USE_HINT') {
+        d.hintUsedThisSet = false;
+      }
       if (d.board.some(c => c.isHint)) {
         d.board = d.board.map(c => (c.isHint ? { ...c, isHint: false } : c));
       }
     }
   }
+  syncBiggestHit(d, d.totalDamage - actionStartDamage);
   resolve(d);
   recordLog(d, state, loggedAction);
+  const lastLogDamage = d.log.length > 0 ? d.log[d.log.length - 1].damage : 0;
+  const prevBiggest = d.biggestHit;
+  syncBiggestHit(d, Math.max(d.totalDamage - actionStartDamage, lastLogDamage));
+  if (d.status === 'won' && d.biggestHit > prevBiggest) {
+    d.challengeMet =
+      d.level.starRule?.kind === 'goals'
+        ? evaluateChallenge(d, d.level.starRule.star2).met && evaluateChallenge(d, d.level.starRule.star3).met
+        : challengeProgress(d).met;
+  }
   return finish(d, state);
 };
 

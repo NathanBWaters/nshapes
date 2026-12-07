@@ -528,23 +528,30 @@ const SpireMode: React.FC<Props> = ({
 
   const spireFightMeta = (spireRun: SpireRun, fightRun: RunState): SpireFightMeta => {
     const summitScaling = computeSpireSummitScaling(spireRun);
+    const enc = spireRun.activeEncounter;
     return {
       runId: spireRun.id,
       act: spireRun.act,
       floor: spireRun.floor,
       ascension: spireRun.ascension,
       endless: spireRun.endless,
-      nodeKind: spireRun.activeEncounter?.kind ?? 'skirmish',
+      nodeKind: enc?.kind ?? 'skirmish',
       weaponLevels: { ...spireRun.weaponLevels },
       parries: fightRun.parriesLanded,
       perfectParries: fightRun.perfectParriesLanded,
       ...(summitScaling ? { summitScaling } : {}),
       scalingPassive: spireRun.scalingPassive ?? null,
       startingHearts: spireRun.hearts,
+      baseMaxHearts: spireRun.maxHearts,
       startingHints: spireRun.startingHints,
       startingGraces: spireRun.startingGraces,
-      boardSize: spireRun.activeEncounter?.boardSize,
-      timerSec: spireRun.activeEncounter ? Math.max(45, spireRun.activeEncounter.timer) : undefined,
+      boardSize: enc?.boardSize,
+      timerSec: enc ? Math.max(45, enc.timer) : undefined,
+      shadingSurge: enc?.shadingSurge,
+      hazards: enc?.hazards ?? null,
+      parry: enc?.parry ?? enc?.foes?.[0]?.parry ?? null,
+      biome: enc?.biome,
+      difficulty: enc?.difficulty,
       extraEvolutionDurationMs: spireRun.extraEvolutionDurationMs,
       extraEvolutionChargeBonus: spireRun.extraEvolutionChargeBonus,
       ...(spireRun.pendingChoices ? { choices: spireRun.pendingChoices } : {}),
