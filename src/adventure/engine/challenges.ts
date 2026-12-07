@@ -126,7 +126,11 @@ export const starGoals = (level: LevelDef, foeName: string): [string, string, st
   }
   const survive = level.rules.timer
     ? `Survive ${level.rules.timer}s`
-    : `Finish all ${level.rules.moves} matches`;
+    : level.rules.moves
+      ? `Finish all ${level.rules.moves} matches`
+      : level.rules.sandbox
+        ? 'Free practice'
+        : `Beat ${target}`;
   return [survive, `Knock out ${target}`, `${describeChallenge(level)}`];
 };
 

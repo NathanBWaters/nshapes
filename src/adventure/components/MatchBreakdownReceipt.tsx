@@ -68,6 +68,11 @@ const toCard = (c: FightLogCard, i: number): CardType => {
   let isWild = false;
   let onFire = false;
   let health: number | undefined;
+  let tar: 1 | 2 | undefined;
+  let cairnTier: 1 | 2 | 3 | 4 | undefined;
+  let isFaceDown = false;
+  let hasBomb = false;
+  let isDud = false;
 
   for (const tag of tags) {
     if (tag.startsWith('Holo')) holo = true;
@@ -77,10 +82,14 @@ const toCard = (c: FightLogCard, i: number): CardType => {
     } else if (/^\+\d+¢$/.test(tag)) {
       const v = Number(tag.slice(1, -1));
       if (Number.isFinite(v) && v > 0) bonusMoney = v;
-    } else if (tag === 'Mark') {
+    } else if (tag === 'Mark' || tag === 'Mark: Wanted') {
       marked = true;
     } else if (tag === 'Mark: Magnet') {
       magnet = true;
+    } else if (tag.startsWith('Cairn T')) {
+      const m = tag.match(/Cairn T(\d+)/);
+      const tier = m ? Number(m[1]) : 1;
+      if (tier >= 1 && tier <= 4) cairnTier = tier as 1 | 2 | 3 | 4;
     } else if (tag.startsWith('Mark: Piñata')) {
       const m = tag.match(/\+(\d+)/);
       bounty = m ? Number(m[1]) : 1;
@@ -95,9 +104,18 @@ const toCard = (c: FightLogCard, i: number): CardType => {
       isWild = true;
     } else if (tag === 'On fire') {
       onFire = true;
+    } else if (tag === 'Tar') {
+      tar = 1;
+      health = Math.max(health ?? 0, 2);
+    } else if (tag === 'Face-down') {
+      isFaceDown = true;
+    } else if (tag === 'Fused') {
+      hasBomb = true;
+    } else if (tag === 'Dud') {
+      isDud = true;
     } else if (tag.startsWith('Sticky')) {
       const m = tag.match(/Sticky\s+(\d+)/);
-      health = m ? Number(m[1]) : 2;
+      health = Math.max(health ?? 0, m ? Number(m[1]) : 2);
     }
   }
 
@@ -121,6 +139,11 @@ const toCard = (c: FightLogCard, i: number): CardType => {
     ...(isWild ? { isWild } : {}),
     ...(onFire ? { onFire } : {}),
     ...(health !== undefined ? { health } : {}),
+    ...(tar !== undefined ? { tar } : {}),
+    ...(cairnTier !== undefined ? { cairnTier } : {}),
+    ...(isFaceDown ? { isFaceDown } : {}),
+    ...(hasBomb ? { hasBomb } : {}),
+    ...(isDud ? { isDud } : {}),
   };
 };
 

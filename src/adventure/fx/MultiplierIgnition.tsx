@@ -46,6 +46,7 @@ import {
   liveSources,
 } from '../engine/sources';
 import { BASE_PATIENCE_MS, patientWindowMsForMods } from '../engine/passives';
+import { CLOCK_SLOW_CAP_PCT } from '../engine/fight';
 import { comboWindowFor, DEFAULT_COMBO_WINDOW_MS, PASSIVE_TUNING } from '../data/passives';
 import type { Condition, Scale, Trigger } from '../rules/types';
 import type { FightLogEntry, FightLogLine, FightLogMathItem, RunEventType, RunState, SetFollowUpItem, SetIgnition } from '../types';
@@ -183,7 +184,7 @@ export const buildIgnitionPlan = (ignition: SetIgnition): IgnitionPlan => {
   let sawEvo = false;
   for (let i = 0; i < (m.multItems?.length ?? 0); i++) {
     const item = m.multItems![i];
-    if (Math.abs(item.amount - 1) < 0.01) continue;
+    if (Math.abs(item.amount - 1) < 0.005) continue;
     const lower = item.label.toLowerCase();
     let short = item.label.toUpperCase();
     let bg = '#EA580C';
@@ -274,11 +275,12 @@ export const buildBalatroBreakdown = (ignition: SetIgnition): BalatroBreakdown =
     explain: m.matchType ? `${m.matchType}! ${cardExplainParts.join(' ')}` : cardExplainParts.join(' '),
   });
 
-  // 2. Collateral cards destroyed with the Set (Blast / Laser / Ricochet / Link)
+  // 2. Collateral cards destroyed with the Set (Blast / Laser / Ricochet / Fire / Link)
   const collLabels: [keyof typeof m.collateral, string, string][] = [
     ['explosion', 'Blast', 'fx:blast'],
     ['laser', 'Laser', 'fx:laser'],
     ['ricochet', 'Ricochet', 'fx:ricochet'],
+    ['fire', 'Burn', 'fx:burn'],
     ['connected', 'Link', 'fx:link'],
   ];
   for (const [key, label, ref] of collLabels) {
@@ -306,7 +308,7 @@ export const buildBalatroBreakdown = (ignition: SetIgnition): BalatroBreakdown =
     for (let i = 0; i < m.flatItems.length; i++) {
       const item = m.flatItems[i];
       if (item.amount === 0) continue;
-      base = Math.max(0, base + item.amount);
+      base += item.amount;
       const signedVal = `${item.amount > 0 ? '+' : ''}${fmt(item.amount)}`;
       steps.push({
         key: `flat-${i}`,
@@ -314,7 +316,7 @@ export const buildBalatroBreakdown = (ignition: SetIgnition): BalatroBreakdown =
         rawLabel: item.label,
         value: signedVal,
         kind: 'base',
-        baseAfter: base,
+        baseAfter: Math.max(0, Math.round(base * 10) / 10),
         multAfter: mult,
         bonusAfter: bonus,
         note: item.note,
@@ -322,6 +324,7 @@ export const buildBalatroBreakdown = (ignition: SetIgnition): BalatroBreakdown =
         explain: `${item.label} added ${signedVal} base damage before multipliers${item.note ? ` (${item.note})` : ''}.`,
       });
     }
+    base = Math.max(0, base);
   } else if (m.flatBonus !== 0) {
     base = Math.max(0, base + m.flatBonus);
     const signedVal = `${m.flatBonus > 0 ? '+' : ''}${fmt(m.flatBonus)}`;
@@ -345,11 +348,11 @@ export const buildBalatroBreakdown = (ignition: SetIgnition): BalatroBreakdown =
   let sawEvoMult = false;
   for (let i = 0; i < (m.multItems?.length ?? 0); i++) {
     const item = m.multItems![i];
-    if (Math.abs(item.amount - 1) < 0.01) continue;
+    if (Math.abs(item.amount - 1) < 0.005) continue;
     const lower = item.label.toLowerCase();
     if (lower.includes('holo')) sawHoloMult = true;
     if (lower.includes('evolution') || lower.includes('evolved')) sawEvoMult = true;
-    mult *= item.amount;
+    mult = Math.min(BASE_RULES.maxTotalMultiplier, Math.max(0.01, mult * item.amount));
     steps.push({
       key: `mult-${i}`,
       label: shortLabel(item.label),
@@ -367,7 +370,7 @@ export const buildBalatroBreakdown = (ignition: SetIgnition): BalatroBreakdown =
 
   // Fallback for direct holoMultiplier / activeEvoMultiplier fields if not itemized in multItems
   if (!sawHoloMult && m.holoMultiplier && m.holoMultiplier > 1.01) {
-    mult *= m.holoMultiplier;
+    mult = Math.min(BASE_RULES.maxTotalMultiplier, Math.max(0.01, mult * m.holoMultiplier));
     steps.push({
       key: 'mult-holo',
       label: 'Holo',
@@ -383,7 +386,7 @@ export const buildBalatroBreakdown = (ignition: SetIgnition): BalatroBreakdown =
     });
   }
   if (!sawEvoMult && m.activeEvoMultiplier && m.activeEvoMultiplier > 1.01) {
-    mult *= m.activeEvoMultiplier;
+    mult = Math.min(BASE_RULES.maxTotalMultiplier, Math.max(0.01, mult * m.activeEvoMultiplier));
     steps.push({
       key: 'mult-evo',
       label: 'Evolved',
@@ -398,6 +401,7 @@ export const buildBalatroBreakdown = (ignition: SetIgnition): BalatroBreakdown =
       explain: `Active Weapon Evolutions multiplied this match by ×${fmt(m.activeEvoMultiplier)}.`,
     });
   }
+  mult = Math.min(BASE_RULES.maxTotalMultiplier, Math.max(0.01, mult));
 
   // 5. Post-mult extra Set damage (Purity chain, Traps defused, Ignition Bursts)
   if (m.extraItems && m.extraItems.length > 0) {
@@ -466,7 +470,7 @@ export const buildBalatroBreakdown = (ignition: SetIgnition): BalatroBreakdown =
   return {
     steps,
     finalBase: Math.round(base * 10) / 10,
-    finalMult: Math.round(mult * 100) / 100,
+    finalMult: Math.round(mult * 1000) / 1000,
     finalBonus: Math.round(bonus * 10) / 10,
     finalTotal,
     heatTier: heatTierFor(finalTotal),
@@ -477,6 +481,8 @@ export const buildBalatroBreakdown = (ignition: SetIgnition): BalatroBreakdown =
 /** Log line types representing follow-up damage folded into a Set turn's Balatro receipt. */
 export const FOLLOW_UP_DAMAGE_LINE_TYPES: ReadonlySet<RunEventType> = new Set([
   'hit',
+  'rainbow',
+  'surge_hit',
   'blast',
   'laser',
   'ricochet',
@@ -486,7 +492,7 @@ export const FOLLOW_UP_DAMAGE_LINE_TYPES: ReadonlySet<RunEventType> = new Set([
 ]);
 
 const isPrimarySetHitLine = (line: FightLogLine): boolean =>
-  (line.type === 'hit' && !line.text) || line.type === 'rainbow' || line.type === 'surge_hit';
+  !line.text && (line.type === 'hit' || line.type === 'rainbow' || line.type === 'surge_hit');
 
 /**
  * Reconstruct a `SetIgnition` from any historical `FightLogEntry` (`kind === 'set'`)
@@ -771,15 +777,27 @@ const primedConditionsHold = (
   });
 };
 
-const primedTriggerNote = (run: RunState, key: string, t: Trigger): string | null => {
+const primedTriggerNote = (
+  run: RunState,
+  key: string,
+  t: Trigger,
+  ownerWeaponId?: string,
+  rallyEveryN?: number
+): string | null => {
   if (t.on === 'firstSetOfWave') return run.setsThisWave === 0 ? 'Wave opener primed' : null;
-  if (t.on === 'everyNthSet') return t.n > 0 && (run.matches + 1) % t.n === 0 ? `Match #${run.matches + 1} (every ${ordinal(t.n)} match) primed` : null;
+  if (t.on === 'everyNthSet') {
+    const n = ownerWeaponId === 'rally-horn' && rallyEveryN !== undefined ? rallyEveryN : t.n;
+    const nextManual = run.manualMatches + 1;
+    return n > 0 && nextManual % n === 0
+      ? `Match #${nextManual} (every ${ordinal(n)} match) primed`
+      : null;
+  }
   if (t.on === 'setsWithin') {
     const times = (run.ruleState[key]?.times ?? []).filter(x => run.elapsedMs - x <= t.withinMs);
     return times.length >= t.count - 1 ? `${t.count} fast matches primed` : null;
   }
   if (t.on === 'grudgeRelease') return run.passives.includes('grudge') && run.passive.grudge > 0 ? `${run.passive.grudge} Grudge primed` : null;
-  if (t.on === 'set') return 'Triggers on next match';
+  if (t.on === 'set' || t.on === 'manualSet') return 'Triggers on next match';
   return null;
 };
 
@@ -888,6 +906,7 @@ export const computePrimedEquation = (run: RunState): PrimedEquation => {
     blankEvolutionRules: run.blankEvolutionRules,
   };
   const sources = liveSources(sourceInput);
+  const patienceWinMs = patientWindowMsFromSources(run, sources);
   for (const { key, source } of sources) {
     if (key === 'growth') continue;
     const sd = source.modifiers?.setDamage ?? 0;
@@ -918,6 +937,60 @@ export const computePrimedEquation = (run: RunState): PrimedEquation => {
         ...(ref ? { sourceRef: ref } : {}),
         explain: `${lbl} adds +${fmt(hh)} base damage from holding ${run.stats.hints} hint${run.stats.hints === 1 ? '' : 's'}.`,
       });
+    }
+    const gh = (source.modifiers?.graceHeldDamage ?? 0) * run.stats.graces;
+    if (gh !== 0) {
+      base += gh;
+      const lbl = primedRuleLabel(run, key);
+      const ref = primedRuleSourceRef(run, key);
+      const val = `${gh > 0 ? '+' : ''}${fmt(gh)}`;
+      items.push({
+        label: lbl,
+        value: val,
+        kind: 'base',
+        note: `${run.stats.graces} Grace${run.stats.graces === 1 ? '' : 's'} held`,
+        ...(ref ? { sourceRef: ref } : {}),
+        explain: `${lbl} adds ${val} base damage from holding ${run.stats.graces} Grace${run.stats.graces === 1 ? '' : 's'}.`,
+      });
+    }
+    const ownerWeaponId = ownerWeaponIdForPrimedKey(run, key);
+    for (const cd of source.modifiers?.conditionalDamage ?? []) {
+      if (primedConditionsHold(run, cd.when, patienceWinMs, ownerWeaponId) && cd.amount !== 0) {
+        base += cd.amount;
+        const lbl = primedRuleLabel(run, key);
+        const ref = primedRuleSourceRef(run, key);
+        const val = `${cd.amount > 0 ? '+' : ''}${fmt(cd.amount)}`;
+        items.push({
+          label: lbl,
+          value: val,
+          kind: 'base',
+          note: 'Conditional match bonus',
+          ...(ref ? { sourceRef: ref } : {}),
+          explain: `${lbl} currently meets its condition and adds ${val} base damage to your next match.`,
+        });
+      }
+    }
+    for (const sds of source.modifiers?.setDamagePerScale ?? []) {
+      if (!primedConditionsHold(run, sds.when, patienceWinMs, ownerWeaponId)) continue;
+      const cnt = scaleCountForState(run, sds.scale, ownerWeaponId);
+      if (cnt <= 0 || sds.amount === 0) continue;
+      let amt = cnt * sds.amount;
+      if (sds.cap !== undefined) amt = Math.min(sds.cap, amt);
+      amt = Math.round(amt * 10) / 10;
+      if (amt !== 0) {
+        base += amt;
+        const lbl = primedRuleLabel(run, key);
+        const ref = primedRuleSourceRef(run, key);
+        const val = `${amt > 0 ? '+' : ''}${fmt(amt)}`;
+        items.push({
+          label: lbl,
+          value: val,
+          kind: 'base',
+          note: `${cnt}× scaling`,
+          ...(ref ? { sourceRef: ref } : {}),
+          explain: `${lbl} scales to ${val} base damage on your next match.`,
+        });
+      }
     }
   }
   for (const [gKey, track] of Object.entries(run.growth ?? {})) {
@@ -951,13 +1024,27 @@ export const computePrimedEquation = (run: RunState): PrimedEquation => {
         explain: `${wName} adds +${fmt(hh)} base damage from held hints.`,
       });
     }
+    const gh = (def.mods.graceHeldDamage ?? 0) * track.stacks * run.stats.graces;
+    if (gh !== 0) {
+      base += gh;
+      const val = `${gh > 0 ? '+' : ''}${fmt(gh)}`;
+      items.push({
+        label: wName,
+        value: val,
+        kind: 'base',
+        note: `${run.stats.graces} Grace${run.stats.graces === 1 ? '' : 's'} held`,
+        sourceRef: `weapon:${wId}`,
+        explain: `${wName} adds ${val} base damage from held Graces.`,
+      });
+    }
   }
 
   // Fighter passive flat bonuses: Scrappy (Tabby), Combo & Hot Streak (Fox), Grudge (Panda), Patience (Penguin)
   if (run.passives.includes('scrappy') && run.hearts !== null && run.maxHearts !== null) {
+    const scrappySleeps = run.scalingPassive === 'tabby_cataclysm_purr' && run.hearts > run.maxHearts / 2;
     const missing = Math.max(0, run.maxHearts - run.hearts);
-    const scrappyBase = tunedPassiveFromSources(sources, 'scrappy', 'scrappy.base');
-    const perHeart = tunedPassiveFromSources(sources, 'scrappy', 'scrappy.perHeart');
+    const scrappyBase = scrappySleeps ? 0 : tunedPassiveFromSources(sources, 'scrappy', 'scrappy.base');
+    const perHeart = scrappySleeps ? 0 : tunedPassiveFromSources(sources, 'scrappy', 'scrappy.perHeart');
     const scrappyDmg = scrappyBase + missing * perHeart;
     if (scrappyDmg > 0) {
       base += scrappyDmg;
@@ -972,9 +1059,12 @@ export const computePrimedEquation = (run: RunState): PrimedEquation => {
     }
   }
   const attrCount = run.attributes?.length ?? 3;
-  const comboWinMs = comboWindowFor(
-    run.passives.includes('combo') ? tunedPassiveFromSources(sources, 'combo', 'combo.windowMs') : DEFAULT_COMBO_WINDOW_MS,
-    attrCount
+  const comboWinMs = Math.max(
+    2500,
+    comboWindowFor(
+      run.passives.includes('combo') ? tunedPassiveFromSources(sources, 'combo', 'combo.windowMs') : DEFAULT_COMBO_WINDOW_MS,
+      attrCount
+    )
   );
   const comboLive = run.combo > 0 && (run.elapsedMs ?? 0) - (run.lastMatchAtMs ?? 0) <= comboWinMs;
   const comboMax = Math.max(1, tunedPassiveFromSources(sources, 'combo', 'combo.max'));
@@ -1007,6 +1097,21 @@ export const computePrimedEquation = (run: RunState): PrimedEquation => {
       });
     }
   }
+  if ((run.fightScaling?.comboStepDamageBonus ?? 0) > 0) {
+    const nextCombo = comboLive ? run.combo + 1 : 1;
+    const comboScaleAmt = Math.round(nextCombo * run.fightScaling!.comboStepDamageBonus! * 10) / 10;
+    if (comboScaleAmt > 0) {
+      base += comboScaleAmt;
+      items.push({
+        label: 'Combo Scaling',
+        value: `+${fmt(comboScaleAmt)}`,
+        kind: 'base',
+        note: `${nextCombo} Combo steps`,
+        sourceRef: 'passive:combo',
+        explain: `Fight-long Combo scaling adds +${fmt(comboScaleAmt)} base damage on your next match.`,
+      });
+    }
+  }
   if (run.passive.hotStreak) {
     const hotFlat = Math.max(0, tunedPassiveFromSources(sources, 'hot_streak', 'hotStreak.damage'));
     if (hotFlat > 0) {
@@ -1021,7 +1126,7 @@ export const computePrimedEquation = (run: RunState): PrimedEquation => {
       });
     }
   }
-  if (run.passives.includes('grudge') && run.passive.grudge > 0) {
+  if (run.passives.includes('grudge') && run.passive.grudge > 0 && run.scalingPassive !== 'panda_zen_counterweight') {
     const perGrudge = tunedPassiveFromSources(sources, 'grudge', 'grudge.damage');
     const grudgeDmg = run.passive.grudge * perGrudge;
     if (grudgeDmg > 0) {
@@ -1036,9 +1141,12 @@ export const computePrimedEquation = (run: RunState): PrimedEquation => {
       });
     }
   }
-  const patienceWinMs = patientWindowMsFromSources(run, sources);
   const sinceLastRealMs = (run.realElapsedMs ?? run.elapsedMs ?? 0) - (run.lastMatchRealMs ?? run.lastMatchAtMs ?? 0);
-  if (run.passives.includes('patience') && sinceLastRealMs >= patienceWinMs) {
+  if (
+    run.passives.includes('patience') &&
+    sinceLastRealMs >= patienceWinMs &&
+    run.scalingPassive !== 'penguin_aurora_refraction'
+  ) {
     const patienceDmg = Math.max(0, tunedPassiveFromSources(sources, 'patience', 'patience.damage'));
     if (patienceDmg > 0) {
       base += patienceDmg;
@@ -1064,10 +1172,34 @@ export const computePrimedEquation = (run: RunState): PrimedEquation => {
     });
   }
 
-  // Snowball & Glass Sword standing bonuses
-  const snowStep = sources.reduce((s, x) => s + (x.source.modifiers?.snowballStep ?? 0), 0);
-  if (snowStep > 0 && run.gear.snowball > 0) {
-    const snowDmg = run.gear.snowball * snowStep;
+  // Devil's Bargain, Snowball & Glass Sword standing bonuses
+  const bargainBase = sources.reduce((s, x) => s + (x.source.modifiers?.missingHeartDamage ?? 0), 0);
+  if (bargainBase > 0) {
+    const bargainCopies = Math.max(
+      1,
+      run.weapons.filter((_, idx) => effectiveWeaponIdAt(run.weapons, idx) === 'devils-bargain').length
+    );
+    const missing =
+      run.hearts !== null && run.maxHearts !== null ? Math.max(0, run.maxHearts - run.hearts) : 0;
+    const missingTotal = missing + bargainCopies;
+    const effBargainDmg = bargainBase + (run.fightScaling?.bargainDamageBonus ?? 0);
+    const bargainDmg = Math.round(missingTotal * effBargainDmg * 100) / 100;
+    if (bargainDmg > 0) {
+      base += bargainDmg;
+      items.push({
+        label: "Devil's Bargain",
+        value: `+${fmt(bargainDmg)}`,
+        kind: 'base',
+        note: `${missingTotal} missing heart${missingTotal === 1 ? '' : 's'}`,
+        sourceRef: 'weapon:devils-bargain',
+        explain: `Devil's Bargain adds +${fmt(bargainDmg)} base damage (${missingTotal} missing heart${missingTotal === 1 ? '' : 's'}).`,
+      });
+    }
+  }
+  const baseSnowStep = sources.reduce((s, x) => s + (x.source.modifiers?.snowballStep ?? 0), 0);
+  if (baseSnowStep > 0 && run.gear.snowball > 0) {
+    const effSnowStep = baseSnowStep + (run.fightScaling?.snowballStepBonus ?? 0);
+    const snowDmg = Math.round(run.gear.snowball * effSnowStep * 100) / 100;
     base += snowDmg;
     items.push({
       label: 'Snowball',
@@ -1078,16 +1210,17 @@ export const computePrimedEquation = (run: RunState): PrimedEquation => {
       explain: `Snowball has rolled ${run.gear.snowball} match${run.gear.snowball === 1 ? '' : 'es'} for +${fmt(snowDmg)} base damage.`,
     });
   }
-  const glassDmg = sources.reduce((s, x) => s + (x.source.modifiers?.glassDamage ?? 0), 0);
-  if (glassDmg > 0 && !run.gear.glassBroken) {
-    base += glassDmg;
+  const baseGlassDmg = sources.reduce((s, x) => s + (x.source.modifiers?.glassDamage ?? 0), 0);
+  if (baseGlassDmg > 0 && !run.gear.glassBroken) {
+    const effGlassDmg = baseGlassDmg + (run.fightScaling?.glassDamageBonus ?? 0);
+    base += effGlassDmg;
     items.push({
       label: 'Glass Sword',
-      value: `+${fmt(glassDmg)}`,
+      value: `+${fmt(effGlassDmg)}`,
       kind: 'base',
       note: 'Unbroken window active',
       sourceRef: 'weapon:glass-sword',
-      explain: `Glass Sword is still intact and adds +${fmt(glassDmg)} base damage to your next match.`,
+      explain: `Glass Sword is still intact and adds +${fmt(effGlassDmg)} base damage to your next match.`,
     });
   }
 
@@ -1116,16 +1249,59 @@ export const computePrimedEquation = (run: RunState): PrimedEquation => {
     });
   }
 
+  // Untimed-level fallback: clock slow converts into +10% base damage per 10% slow (mirrors run.ts preSlowFlat)
+  const clockSlowPct = sources.reduce((s, x) => s + (x.source.modifiers?.clockSlowPct ?? 0), 0);
+  if (run.timeLeft === null && clockSlowPct > 0 && base > 0) {
+    const slowPct = Math.min(CLOCK_SLOW_CAP_PCT, clockSlowPct);
+    const untimedSlowBonus = Math.max(1, Math.round(base * (slowPct / 100)));
+    base += untimedSlowBonus;
+    items.push({
+      label: 'Clock Slow',
+      value: `+${fmt(untimedSlowBonus)}`,
+      kind: 'base',
+      note: `+${slowPct}% untimed slow bonus`,
+      sourceRef: 'bonus:clock_slow',
+      explain: `On untimed levels, ${slowPct}% clock slow converts into +${fmt(untimedSlowBonus)} flat base damage before multipliers.`,
+    });
+  }
+
   // Primed deterministic match-triggered flat damage rules (Rally Horn, Clarity Lens, Revenge Linker, War Drum, etc.)
+  let rallyEveryN: number | undefined;
+  for (const { source } of sources) {
+    const ren = source.modifiers?.rallyEveryN;
+    if (ren !== undefined) rallyEveryN = rallyEveryN !== undefined ? Math.min(rallyEveryN, ren) : ren;
+  }
   for (const kr of liveRules(sourceInput)) {
+    const rs = run.ruleState[kr.key];
+    if (kr.rule.maxPerFight !== undefined && (rs?.fightFirings ?? 0) >= kr.rule.maxPerFight) continue;
+    if (kr.rule.maxPerWave !== undefined && (rs?.waveFirings ?? 0) >= kr.rule.maxPerWave) continue;
+    if (kr.rule.maxPerEvo !== undefined && (rs?.evoFirings ?? 0) >= kr.rule.maxPerEvo) continue;
+    if (
+      kr.rule.everyNth !== undefined &&
+      kr.rule.everyNth > 1 &&
+      ((rs?.matchCount ?? 0) + 1) % kr.rule.everyNth !== 0
+    ) {
+      continue;
+    }
     const ownerWeaponId = ownerWeaponIdForPrimedKey(run, kr.key);
-    const note = primedTriggerNote(run, kr.key, kr.rule.trigger);
+    const note = primedTriggerNote(run, kr.key, kr.rule.trigger, ownerWeaponId, rallyEveryN);
     if (!note || !primedConditionsHold(run, kr.rule.when, patienceWinMs, ownerWeaponId)) continue;
     let ruleFlat = 0;
     for (const e of kr.rule.effects) {
       if (e.do === 'damage' && e.amount > 0) {
-        const times = e.per ? scaleCountForState(run, e.per, ownerWeaponId) : 1;
-        if (times > 0) ruleFlat += e.amount * times;
+        const times = e.evoCounterKey
+          ? (run.evoCounters?.[e.evoCounterKey] ?? 0)
+          : e.per
+            ? scaleCountForState(run, e.per, ownerWeaponId)
+            : 1;
+        if (times <= 0) continue;
+        let baseAmt = e.amount;
+        if (ownerWeaponId === 'rally-horn' && !kr.key.startsWith('evo:')) {
+          baseAmt = (baseAmt + (run.fightScaling?.rallyDamageBonus ?? 0)) * (run.fightScaling?.rallyDamageMult ?? 1);
+        }
+        let rawBase = baseAmt * times;
+        if (e.cap !== undefined) rawBase = Math.min(e.cap, rawBase);
+        ruleFlat += rawBase;
       }
     }
     if (ruleFlat > 0) {
@@ -1229,6 +1405,121 @@ export const computePrimedEquation = (run: RunState): PrimedEquation => {
       }
     }
   }
+  for (const [gKey, track] of Object.entries(run.growth ?? {})) {
+    if (!track.stacks) continue;
+    const [wId, index] = gKey.split('#');
+    const def = WEAPON_GROWTH[wId]?.[Number(index)];
+    if (!def?.mods?.compoundingMult || Math.abs(def.mods.compoundingMult - 1) < 0.005) continue;
+    const factor = Math.max(
+      0.1,
+      Math.min(BASE_RULES.maxFightMultBucket, Math.pow(def.mods.compoundingMult, track.stacks))
+    );
+    mult *= factor;
+    const wName = run.weapons.find(w => w.id === wId)?.name ?? getArmoryWeapon(wId)?.name ?? wId;
+    items.push({
+      label: wName,
+      value: `×${fmt(factor)}`,
+      kind: 'mult',
+      note: `${track.stacks} scaling stack${track.stacks === 1 ? '' : 's'}`,
+      sourceRef: `weapon:${wId}`,
+      explain: `${wName} has stacked ×${fmt(factor)} compounding match damage (${track.stacks} stack${track.stacks === 1 ? '' : 's'}).`,
+    });
+  }
+  if (run.scalingPassive === 'panda_zen_counterweight') {
+    const sp = getScalingPassive('panda_zen_counterweight');
+    if (run.passive.grudge > 0) {
+      const perStack = sp?.tuning?.grudgeMultPerStack ?? 0.3;
+      const factor = Math.round((1 + run.passive.grudge * perStack) * 1000) / 1000;
+      mult *= factor;
+      items.push({
+        label: 'Shattered Zen',
+        value: `×${fmt(factor)}`,
+        kind: 'mult',
+        note: `${run.passive.grudge} Grudge × +${perStack.toFixed(2)}×`,
+        sourceRef: 'scaling_passive:panda_zen_counterweight',
+        explain: `Shattered Zen converts your ${run.passive.grudge} stored Grudge into a ×${fmt(factor)} match multiplier.`,
+      });
+    } else {
+      const tax = sp?.tuning?.taxMult ?? 0.85;
+      mult *= tax;
+      items.push({
+        label: 'Shattered Zen',
+        value: `×${fmt(tax)}`,
+        kind: 'mult',
+        note: '0 Grudge on manual match',
+        sourceRef: 'scaling_passive:panda_zen_counterweight',
+        explain: `Shattered Zen applies a ×${fmt(tax)} tax when you match with 0 stored Grudge.`,
+      });
+    }
+  }
+  if (run.scalingPassive === 'panda_iron_karma') {
+    const totalShields = (run.shields ?? 0) + (run.waveShields ?? 0);
+    if (run.passive.grudge === 0 && totalShields === 0) {
+      const sp = getScalingPassive('panda_iron_karma');
+      const tax = sp?.tuning?.taxMult ?? 0.85;
+      mult *= tax;
+      items.push({
+        label: 'Iron Karma',
+        value: `×${fmt(tax)}`,
+        kind: 'mult',
+        note: '0 Grudge & 0 Shields',
+        sourceRef: 'scaling_passive:panda_iron_karma',
+        explain: `Iron Karma applies a ×${fmt(tax)} tax when you match with 0 Grudge and 0 Shields.`,
+      });
+    }
+  }
+  if (run.scalingPassive === 'penguin_glacial_epoch' && sinceLastRealMs < patienceWinMs) {
+    const sp = getScalingPassive('penguin_glacial_epoch');
+    const tax = sp?.tuning?.taxMult ?? 0.8;
+    mult *= tax;
+    items.push({
+      label: 'Glacial Epoch',
+      value: `×${fmt(tax)}`,
+      kind: 'mult',
+      note: 'fast non-Rainbow match',
+      sourceRef: 'scaling_passive:penguin_glacial_epoch',
+      explain: `Glacial Epoch applies a ×${fmt(tax)} tax on fast non-Rainbow matches before Patience activates.`,
+    });
+  }
+  if (run.scalingPassive === 'penguin_aurora_refraction' && selectedHolo === 0) {
+    const sp = getScalingPassive('penguin_aurora_refraction');
+    const tax = sp?.tuning?.taxMult ?? 0.85;
+    mult *= tax;
+    items.push({
+      label: 'Aurora Refraction',
+      value: `×${fmt(tax)}`,
+      kind: 'mult',
+      note: '0 Holo cards in match',
+      sourceRef: 'scaling_passive:penguin_aurora_refraction',
+      explain: `Aurora Refraction applies a ×${fmt(tax)} tax when a manual match has 0 Holo cards.`,
+    });
+  }
+  if (run.scalingPassive === 'corgi_royal_kennel' && run.board.length <= 12) {
+    const sp = getScalingPassive('corgi_royal_kennel');
+    const tax = sp?.tuning?.taxMult ?? 0.85;
+    mult *= tax;
+    items.push({
+      label: 'Grand Estate',
+      value: `×${fmt(tax)}`,
+      kind: 'mult',
+      note: 'board ≤ 12 cards',
+      sourceRef: 'scaling_passive:corgi_royal_kennel',
+      explain: `Grand Estate applies a ×${fmt(tax)} tax while the board has 12 or fewer cards.`,
+    });
+  }
+  if (run.scalingPassive === 'axolotl_prophetic_tide' && run.stats.hints >= 2) {
+    const sp = getScalingPassive('axolotl_prophetic_tide');
+    const tax = sp?.tuning?.taxMult ?? 0.8;
+    mult *= tax;
+    items.push({
+      label: 'Oracle Surge',
+      value: `×${fmt(tax)}`,
+      kind: 'mult',
+      note: 'unhinted match at 2+ Hints',
+      sourceRef: 'scaling_passive:axolotl_prophetic_tide',
+      explain: `Oracle Surge applies a ×${fmt(tax)} tax on unhinted matches while holding 2+ Hints.`,
+    });
+  }
   for (const b of Object.values(run.fightScaling?.fightMults ?? {})) {
     if (!Number.isFinite(b.value) || b.value <= 0 || Math.abs(b.value - 1) < 0.005) continue;
     mult *= b.value;
@@ -1307,7 +1598,8 @@ export const computePrimedEquation = (run: RunState): PrimedEquation => {
     });
   }
 
-  mult = Math.round(mult * 100) / 100;
+  mult = Math.min(BASE_RULES.maxTotalMultiplier, Math.max(0.01, mult));
+  mult = Math.round(mult * 1000) / 1000;
   const total = Math.round(base * mult);
   const summaryLine = items.map((it, idx) => (idx === 0 ? it.label : `${it.value} ${it.label}`)).join(' · ');
   return { base, mult, total, items, summaryLine };

@@ -242,10 +242,10 @@ export const loggedCardBonus = (c: FightLogCard): number => {
   if (c.bonusPoints !== undefined) return c.bonusPoints;
   let total = 0;
   for (const tag of c.tags) {
-    const m = /^(?:Power|Charged|Holo)?\s*\+(\d+)(?:\s*dmg)?/.exec(tag);
+    const m = /^(?:Power|Charged|Holo)?\s*\+(\d+(?:\.\d+)?)(?:\s*dmg)?/.exec(tag);
     if (m) total += Number(m[1]);
   }
-  return total;
+  return Math.round(total * 10) / 10;
 };
 
 /** Total damage points a single matched card was worth (base + card bonus). */
@@ -260,27 +260,40 @@ export const explainLogCard = (c: FightLogCard): { title: string; points: number
   const title = `${c.number} ${c.color} ${c.shading} ${shapeWord}`;
   const notes: string[] = [];
   if (bonus > 0) {
-    const hasHolo = c.tags.some(t => t.startsWith('Holo'));
-    const hasPower = c.tags.some(t => t.startsWith('Power '));
+    const holoTag = c.tags.find(t => t.startsWith('Holo'));
+    const powerTag = c.tags.find(t => t.startsWith('Power '));
     const hasCharged = c.tags.some(t => t.startsWith('Charged '));
-    if (hasHolo) notes.push(`Holo card (+${BASE_RULES.holoCardBonus} base & ×1.2 multiplier): shimmered on the board, lifting both your base damage and match multiplier.`);
-    else if (hasPower) notes.push(`Power card (+${bonus}): landed boosted on the board, so this card counts for ${points} damage instead of ${base}.`);
-    else if (hasCharged) notes.push(`Boosted card (+${bonus}): held extra damage, counting for ${points} total.`);
-    else notes.push(`Boosted card (+${bonus} damage): special board boost made this card count for ${points} instead of ${base}.`);
+    if (holoTag) {
+      const multMatch = holoTag.match(/×([\d.]+)/);
+      const holoMultStr = multMatch ? multMatch[1] : String(1 + (BASE_RULES.holoCardMult ?? 0.2));
+      notes.push(`Holo card (+${BASE_RULES.holoCardBonus} base & ×${holoMultStr} multiplier): shimmered on the board, lifting both your base damage and match multiplier.`);
+    }
+    if (powerTag) {
+      const powerMatch = powerTag.match(/\+([\d.]+)/);
+      const powerAmt = powerMatch ? powerMatch[1] : String(bonus);
+      notes.push(`Power card (+${powerAmt}): landed boosted on the board, adding +${powerAmt} extra base damage to this card.`);
+    }
+    if (!holoTag && !powerTag) {
+      if (hasCharged) notes.push(`Boosted card (+${bonus}): held extra damage, counting for ${points} total.`);
+      else notes.push(`Boosted card (+${bonus} damage): special board boost made this card count for ${points} instead of ${base}.`);
+    }
   } else {
     notes.push(`Standard card: counts for ${base} base damage toward the match.`);
   }
   for (const tag of c.tags) {
-    if (tag.startsWith('Power ') || tag.startsWith('Charged ') || tag.startsWith('Holo') || /^\+\d+\s*dmg$/.test(tag)) continue;
+    if (tag.startsWith('Power ') || tag.startsWith('Charged ') || tag.startsWith('Holo') || /^\+\d+(?:\.\d+)?\s*dmg$/.test(tag)) continue;
     if (tag === 'Marked' || tag === 'Mark') notes.push('Marked card: tagged by your belt to feed Marks synergy and bonus damage.');
     else if (tag === 'Magnet' || tag === 'Mark: Magnet') notes.push('Magnetized card: matching it triggered your Magnet bonus.');
+    else if (tag === 'Mark: Wanted') notes.push('Wanted Mark (Bounty Poster): matching this wanted card paid out your Bounty Poster bonus and fed Mark synergies.');
     else if (tag.startsWith('Cairn ')) notes.push(`${tag}: Cairn Turtle monument card stacking toward a shatter.`);
+    else if (tag === 'Mark: Piñata') notes.push('Piñata Mark: sticky piñata cracked on this hit and feeds Mark synergies.');
     else if (tag.startsWith('Mark: Piñata')) notes.push(`${tag}: Piñata broke open and folded its bounty into this match.`);
     else if (tag.startsWith('Chest +') || tag.startsWith('Mark: Chest')) notes.push(`Greedy Chest (${tag}): matching this card cracked open the chest bonus.`);
     else if (tag.startsWith('Cursed') || tag.startsWith('Mark: Cursed')) notes.push('Cursed card: clearing it broke the curse and boosted this match.');
     else if (tag === 'Hot Potato' || tag === 'Mark: Hot Potato') notes.push('Hot Potato: matching it scored its bonus before passing or exploding.');
     else if (tag === 'Wild') notes.push('Wild card: stood in for any feature needed to complete the match.');
     else if (tag === 'On fire') notes.push('On fire: had been scorching the board before you matched it.');
+    else if (tag === 'Tar') notes.push('Tar Pit (Sticky row): sat in the sticky tar row, taking extra hits to clear and paying bonus Tar Pit damage.');
     else if (tag === 'Face-down') notes.push('Was hidden face-down before this match.');
     else if (tag === 'Fused') notes.push('Had an active fuse/countdown timer.');
     else if (tag.startsWith('Sticky ')) notes.push(`${tag}: sticky card that takes multiple hits to clear.`);

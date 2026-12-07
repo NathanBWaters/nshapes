@@ -200,10 +200,11 @@ export const noteGrowth = (d: Draft, ev: GrowthEvent) => {
     seen.add(w.id);
     (WEAPON_GROWTH[w.id] ?? []).forEach((rawDef, index) => {
       const def = rawDef as RuntimeGrowthDef;
-      const ok = counts(d, def, w.id, ev);
-      if (ok === null) return;
       const key = growthKey(w.id, index);
       const track = d.growth[key] ?? { stacks: 0, progress: 0 };
+      if (track.stacks >= (def.max ?? Infinity)) return;
+      const ok = counts(d, def, w.id, ev);
+      if (ok === null) return;
       if (!ok) {
         if (def.unbroken && track.progress > 0) d.growth = { ...d.growth, [key]: { ...track, progress: 0 } };
         return;

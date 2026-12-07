@@ -35,9 +35,12 @@ export const hitSlopFor = (w: number, h: number, noBottomBleed = false) => {
 
 /** Live tuned Combo window matching engine `comboWindowMs`. */
 export const comboWindowMs = (run: RunState): number =>
-  comboWindowFor(
-    run.passives.includes('combo') ? passiveTuningOf(run, 'combo.windowMs') : DEFAULT_COMBO_WINDOW_MS,
-    run.attributes.length
+  Math.max(
+    2500,
+    comboWindowFor(
+      run.passives.includes('combo') ? passiveTuningOf(run, 'combo.windowMs') : DEFAULT_COMBO_WINDOW_MS,
+      run.attributes.length
+    )
   );
 
 /** Unified live Patience window matching engine `patientWindowMs` (5000ms base, floor 2500ms). */

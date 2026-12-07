@@ -390,10 +390,12 @@ const holds = (d: Draft, c: Condition, ownerWeaponId?: string): boolean => {
       return count >= (c.min ?? 1);
     }
     case 'ladderRungAtLeast':
+      if (d._setCtx?.isEcho) return false;
       return (d._setCtx?.ladderRung ?? d.passive.prismRung) >= c.n;
     case 'contrabandSet':
       return Boolean(d._setCtx?.contraband);
     case 'focalCardTagged': {
+      if (d._setCtx?.isEcho) return false;
       const focals = d._setCtx?.focalCards ?? (d._setCtx?.matchedCards?.[2] ? [d._setCtx.matchedCards[2]] : []);
       if (focals.length === 0) return false;
       const bounty = d._setCtx?.bounty ?? d.gear.bounty;
@@ -409,10 +411,12 @@ const holds = (d: Draft, c: Condition, ownerWeaponId?: string): boolean => {
     case 'stormTierAtLeast':
       return Math.max(d.passive.stormTier, d._lastEndedStormTier) >= c.n;
     case 'viperCoilAtLeast':
+      if (d._setCtx?.isEcho) return false;
       return Math.max(d.passive.viperCoilMult, d._setCtx?.viperCoilUsed ?? 1) >= c.mult;
     case 'viperStep':
       return d._setCtx?.viperStep === c.step;
     case 'harmonyAtLeast':
+      if (d._setCtx?.isEcho) return false;
       return (d._setCtx?.harmonyAfter ?? d.passive.hareHarmony) >= c.n;
     case 'pureColorOrShapeSet':
       return Boolean((d._setCtx?.sameColor || d._setCtx?.sameShape) && (!c.onRepeatOnly || d._setCtx?.ladderRepeat));
@@ -628,7 +632,7 @@ const fireRule = (
  */
 export const drain = (d: Draft) => {
   const outerCtx = d._setCtx;
-  const budget: DrainBudget = { collateralCounts: new Map<string, number>(), evoEchoes: 0 };
+  const budget: DrainBudget = d._drainBudget;
   const hasPendingFire = () =>
     d.status === 'playing' &&
     d._burnsThisAction < MAX_BURNS_PER_ACTION &&
@@ -734,6 +738,7 @@ export const scaleCount = (d: Draft, per: Scale, ownerWeaponId?: string): number
       return d.board.reduce((mx, c, i) => (touchableIdx(d, i) ? Math.max(mx, c.cairnTier ?? 0) : mx), 0);
     }
     case 'harmony':
+      if (d._setCtx?.isEcho) return 0;
       return d._setCtx?.harmonyAfter ?? d.passive.hareHarmony;
     case 'heldHints':
       return d.stats.hints;
@@ -966,7 +971,8 @@ const applyFightScaling = (
       ? 1
       : effectiveScalingRate(d, { weaponId: ownerWeaponId, isEvo });
 
-  const applyDelta = (cur: number, defaultBase = 0, scaleAmount = true): number => {
+  const applyDelta = (cur: number, defaultBase = 0, scaleAmount = true, statCap = Infinity): number => {
+    const effCap = Math.min(cap, statCap);
     let next = cur;
     if (e.multiply !== undefined) {
       const effMult = scaleAmount && e.multiply > 1 ? 1 + (e.multiply - 1) * rate : e.multiply;
@@ -976,12 +982,18 @@ const applyFightScaling = (
       const effAmt = scaleAmount && e.amount > 0 ? e.amount * rate : e.amount;
       next = next + effAmt;
     }
-    return Math.min(cap, Math.round(next * 1000) / 1000);
+    return Math.min(effCap, Math.round(next * 1000) / 1000);
   };
 
   switch (e.stat) {
     case 'rallyDamage':
-      if (e.multiply !== undefined) fs.rallyDamageMult = Math.min(cap, (fs.rallyDamageMult ?? 1) * (e.multiply > 1 ? 1 + (e.multiply - 1) * rate : e.multiply));
+      if (e.multiply !== undefined) {
+        fs.rallyDamageMult = Math.min(
+          cap,
+          BASE_RULES.maxSubSystemMult,
+          (fs.rallyDamageMult ?? 1) * (e.multiply > 1 ? 1 + (e.multiply - 1) * rate : e.multiply)
+        );
+      }
       if (e.amount !== undefined) fs.rallyDamageBonus = Math.min(cap, (fs.rallyDamageBonus ?? 0) + (e.amount > 0 ? e.amount * rate : e.amount));
       break;
     case 'echoChance': fs.echoChanceBonus = applyDelta(fs.echoChanceBonus ?? 0, 0, false); break;
@@ -997,7 +1009,7 @@ const applyFightScaling = (
     case 'fuseDamage': fs.fuseDamageBonus = applyDelta(fs.fuseDamageBonus ?? 0); break;
     case 'iceDamage': fs.iceDamageBonus = applyDelta(fs.iceDamageBonus ?? 0); break;
     case 'wildChance': fs.wildChanceBonus = applyDelta(fs.wildChanceBonus ?? 0, 0, false); break;
-    case 'linkDamageMult': fs.linkDamageMult = applyDelta(fs.linkDamageMult ?? 1, 1); break;
+    case 'linkDamageMult': fs.linkDamageMult = applyDelta(fs.linkDamageMult ?? 1, 1, true, BASE_RULES.maxSubSystemMult); break;
     case 'maxHints': {
       const before = fs.maxHintsBonus ?? 0;
       const next = applyDelta(before, 0, false);
@@ -1021,20 +1033,20 @@ const applyFightScaling = (
       fs.baseDamageBySource = prevMap;
       break;
     }
-    case 'holoMultBonus': fs.holoMultBonus = applyDelta(fs.holoMultBonus ?? 0); break;
+    case 'holoMultBonus': fs.holoMultBonus = applyDelta(fs.holoMultBonus ?? 0, 0, true, BASE_RULES.maxHoloMultBonus); break;
     case 'slotPowerGainBonus': fs.slotPowerGainBonus = applyDelta(fs.slotPowerGainBonus ?? 0); break;
-    case 'slotPaintScale': fs.slotPaintScale = applyDelta(fs.slotPaintScale ?? 1, 1); break;
-    case 'slotPowerMult': fs.slotPowerMult = applyDelta(fs.slotPowerMult ?? 1, 1); break;
+    case 'slotPaintScale': fs.slotPaintScale = applyDelta(fs.slotPaintScale ?? 1, 1, true, BASE_RULES.maxSlotPaintScale); break;
+    case 'slotPowerMult': fs.slotPowerMult = applyDelta(fs.slotPowerMult ?? 1, 1, true, BASE_RULES.maxSlotPowerMult); break;
     case 'cardPowerBonus': fs.cardPowerBonus = applyDelta(fs.cardPowerBonus ?? 0); break;
     case 'refillCardPowerBonus':
       fs.refillCardPowerBonus = applyDelta(fs.refillCardPowerBonus ?? 0);
       fs.refillCardPowerSource = sourceRef;
       break;
-    case 'cardPowerMult': fs.cardPowerMult = applyDelta(fs.cardPowerMult ?? 1, 1); break;
-    case 'burnMult': fs.burnMult = applyDelta(fs.burnMult ?? 1, 1); break;
-    case 'blastMult': fs.blastMult = applyDelta(fs.blastMult ?? 1, 1); break;
-    case 'echoDamageMult': fs.echoDamageMult = applyDelta(fs.echoDamageMult ?? 1, 1); break;
-    case 'markMult': fs.markMult = applyDelta(fs.markMult ?? 1, 1); break;
+    case 'cardPowerMult': fs.cardPowerMult = applyDelta(fs.cardPowerMult ?? 1, 1, true, BASE_RULES.maxCardPowerMult); break;
+    case 'burnMult': fs.burnMult = applyDelta(fs.burnMult ?? 1, 1, true, BASE_RULES.maxSubSystemMult); break;
+    case 'blastMult': fs.blastMult = applyDelta(fs.blastMult ?? 1, 1, true, BASE_RULES.maxSubSystemMult); break;
+    case 'echoDamageMult': fs.echoDamageMult = applyDelta(fs.echoDamageMult ?? 1, 1, true, BASE_RULES.maxSubSystemMult); break;
+    case 'markMult': fs.markMult = applyDelta(fs.markMult ?? 1, 1, true, BASE_RULES.maxSubSystemMult); break;
     case 'comboStepDamage': fs.comboStepDamageBonus = applyDelta(fs.comboStepDamageBonus ?? 0); break;
     case 'snowballStepBonus': fs.snowballStepBonus = applyDelta(fs.snowballStepBonus ?? 0); break;
     case 'ricochetDamage': fs.ricochetDamageBonus = applyDelta(fs.ricochetDamageBonus ?? 0); break;
@@ -1909,10 +1921,15 @@ const runEffect = (
       const capKey = `${ruleKey ?? 'emptyHeart'}:maxHearts`;
       const prevGains = d.ruleState[capKey]?.fightFirings ?? 0;
       if (e.maxPerFight !== undefined && prevGains >= e.maxPerFight) return { didWork: false, foldedBase: 0 };
-      d.maxHearts += e.amount;
-      d.ruleState[capKey] = { ...d.ruleState[capKey], fightFirings: prevGains + e.amount };
-      bumpSynergy(d, 'max_hearts', e.amount);
-      if (e.fill) heal(d, e.amount);
+      const grant =
+        e.maxPerFight !== undefined
+          ? Math.min(e.amount, e.maxPerFight - prevGains)
+          : e.amount;
+      if (grant <= 0) return { didWork: false, foldedBase: 0 };
+      d.maxHearts += grant;
+      d.ruleState[capKey] = { ...d.ruleState[capKey], fightFirings: prevGains + grant };
+      bumpSynergy(d, 'max_hearts', grant);
+      if (e.fill) heal(d, grant);
       return { didWork: true, foldedBase: 0 };
     }
     case 'link': {
@@ -1973,5 +1990,16 @@ const runEffect = (
 };
 
 /** Returns true when the effect actually performed non-zero work (used by lab dead-rule telemetry). */
-export const applyEffect = (d: Draft, e: Effect, label?: string, ownerWeaponId?: string): boolean =>
-  runEffect(d, e, label, undefined, ownerWeaponId).didWork;
+export const applyEffect = (
+  d: Draft,
+  e: Effect,
+  label?: string,
+  ownerWeaponId?: string,
+  ruleKey?: string
+): boolean => {
+  const resolvedKey =
+    ruleKey ??
+    d._chain[d._chain.length - 1] ??
+    (ownerWeaponId ? `weapon:${ownerWeaponId}` : undefined);
+  return runEffect(d, e, label, undefined, ownerWeaponId, false, resolvedKey).didWork;
+};

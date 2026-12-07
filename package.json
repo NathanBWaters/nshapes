@@ -1,6 +1,6 @@
 {
   "name": "nshapes",
-  "version": "0.1.302",
+  "version": "0.1.303",
   "private": true,
   "main": "expo-router/entry",
   "scripts": {
@@ -16,6 +16,7 @@
     "test:coverage": "jest --coverage",
     "test:perf": "jest --watchAll=false __tests__/eslintPerfPlugin.test.ts __tests__/performanceLifecycle.test.tsx",
     "test:fast": "jest --watchAll=false --testPathIgnorePatterns=adventureBalance --testPathIgnorePatterns=adventureBuilds --testPathIgnorePatterns=adventurePower --testPathIgnorePatterns=Tuner --testPathIgnorePatterns=adventureAnalytics --testPathIgnorePatterns=adventureFullGameE2E",
+    "test:pbt": "jest --watchAll=false __tests__/pbt",
     "test:e2e:adventure": "jest --watchAll=false __tests__/adventureFullGameE2E.test.tsx",
     "test:e2e:battery": "playwright test e2e/battery-budget.spec.ts --project=chromium --reporter=list",
     "test:e2e:layout": "playwright test e2e/layout-text-visibility.spec.ts e2e/orientation-rotation.spec.ts --project=chromium --reporter=list",
@@ -124,6 +125,7 @@
     "babel-preset-expo": "~54.0.12",
     "eslint": "^9.39.5",
     "eslint-config-expo": "~10.0.0",
+    "fast-check": "^4.11.0",
     "jest": "^29.7.0",
     "jest-expo": "~54.0.18",
     "react-native-svg-transformer": "^1.5.2",

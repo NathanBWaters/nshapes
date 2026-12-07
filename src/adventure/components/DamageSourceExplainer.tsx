@@ -24,7 +24,7 @@ import { BASE_RULES, SURGE_RULES } from '../data/rules';
 import { SYNERGY_ATTR_META } from '../data/synergy';
 import { UPGRADES } from '../data/upgrades';
 import type { DamageSourceKind } from '../engine/damageStory';
-import { EVOLUTION_CHASSIS, getSkillNode } from '../engine/sources';
+import { EVOLUTION_CHASSIS, getScalingPassive, getSkillNode } from '../engine/sources';
 import type { PassiveId, SynergyAttrId } from '../types';
 import { resolveEvolutionLifecycle } from '../ui/evolutionViewModel';
 import { INK, TONE } from './ui';
@@ -281,6 +281,94 @@ export const resolveDamageSourceCopy = (opts: {
     };
   }
 
+  // 5b. Late-Game Exclusive Scaling Passive (`scaling_passive:<id>`)
+  if (prefix === 'scaling_passive') {
+    const sp = getScalingPassive(rawId);
+    const owner = sp ? FIGHTERS.find(f => f.name === sp.fighter) : undefined;
+    const details: DamageSourceDetailRow[] = [];
+    if (owner) {
+      details.push({
+        icon: owner.icon,
+        title: owner.name,
+        color: sp?.accent ?? CATEGORY_COLORS.passive,
+        text: owner.blurb,
+      });
+    }
+    if (sp && sp.synergyTags.length > 0) {
+      const tagLabels = sp.synergyTags.map(t => SYNERGY_ATTR_META[t]?.label ?? t).join(' · ');
+      details.push({
+        icon: 'delapouite/sparkles',
+        title: 'Synergy tags',
+        color: CATEGORY_COLORS.synergy,
+        text: tagLabels,
+      });
+    }
+    details.push({
+      icon: 'lorc/tree-branch',
+      title: 'How to equip',
+      color: CATEGORY_COLORS.skill,
+      text: 'Exclusive late-game fighter passive unlocked off the sealed capstone on this fighter’s Skill Tree (or drafted after Act 2 in Starfall Summit).',
+    });
+    return {
+      title: sp?.name ?? name ?? rawId,
+      icon: (sp?.icon as IconName | undefined) ?? icon ?? 'lorc/spark-spirit',
+      categoryLabel: 'PASSIVE',
+      categoryColor: sp?.accent ?? CATEGORY_COLORS.passive,
+      subtitle: subtitle ?? (sp ? `${sp.fighter} · Exclusive Passive` : 'Exclusive Passive'),
+      what: sp?.tagline ?? description ?? 'Exclusive late-game passive that scales throughout the battle.',
+      details,
+    };
+  }
+
+  // 5c. Starfall Summit Climb Blessings (`summit:resonance`, `summit:slot_mastery`, etc.)
+  if (prefix === 'summit') {
+    if (rawId === 'resonance') {
+      return {
+        title: name ?? 'Summit Resonance',
+        icon: icon ?? 'lorc/crystal-shine',
+        categoryLabel: 'SUMMIT',
+        categoryColor: '#7C3AED',
+        subtitle: subtitle ?? 'Starfall Summit Blessing',
+        what: 'Starfall Summit Resonance ramps up over your first 6 matches each floor, multiplying every match hit once your climb engine is warm.',
+        details: [
+          {
+            icon: 'delapouite/sparkles',
+            title: 'How to build it',
+            color: '#7C3AED',
+            text: 'Stack Resonance across Starfall Summit floors to scale late-climb battles alongside your weapons and evolutions.',
+          },
+        ],
+      };
+    }
+    if (rawId === 'slot_mastery') {
+      return {
+        title: name ?? 'Summit Slot Mastery',
+        icon: icon ?? 'lorc/anvil-impact',
+        categoryLabel: 'SUMMIT',
+        categoryColor: '#B45309',
+        subtitle: subtitle ?? 'Starfall Summit Mastery',
+        what: 'Permanent Board-Slot Power forged through Starfall Summit Slot Mastery, empowering matched board sockets across refills.',
+        details: [
+          {
+            icon: 'lorc/anvil-impact',
+            title: 'Why it lasts',
+            color: '#B45309',
+            text: 'Board-Slot Power stays anchored to board sockets even after new cards deal in, feeding every match multiplier.',
+          },
+        ],
+      };
+    }
+    return {
+      title: name ?? 'Starfall Summit',
+      icon: icon ?? 'lorc/crystal-shine',
+      categoryLabel: 'SUMMIT',
+      categoryColor: '#7C3AED',
+      subtitle: subtitle ?? 'Starfall Summit Bonus',
+      what: description ?? 'Run-wide climb blessing earned while ascending Starfall Summit.',
+      details: [],
+    };
+  }
+
   // 6. Workshop / Run Upgrade (`upgrade:<id>`)
   if (prefix === 'upgrade') {
     const upgrade = UPGRADES.find(u => u.id === rawId);
@@ -383,6 +471,44 @@ export const resolveDamageSourceCopy = (opts: {
     };
   }
 
+  if (sourceId === 'bonus:all_unique') {
+    return {
+      title: name ?? 'All Unique Match',
+      icon: icon ?? 'lorc/rainbow-star',
+      categoryLabel: 'BONUS',
+      categoryColor: '#7C3AED',
+      subtitle: subtitle ?? 'Combat Mechanic',
+      what: 'Matches where every active feature differs across all 3 cards score peak Prism synergy, Purity escalation, and bonus multipliers.',
+      details: [
+        {
+          icon: 'lorc/light-bulb',
+          title: 'How to spot it',
+          color: '#7C3AED',
+          text: 'Pick three cards that share zero features — different shapes, colors, and numbers (plus different shadings when active).',
+        },
+      ],
+    };
+  }
+
+  if (sourceId === 'bonus:marks') {
+    return {
+      title: name ?? 'Mark Amplification',
+      icon: icon ?? 'lorc/archery-target',
+      categoryLabel: 'BONUS',
+      categoryColor: '#DC2626',
+      subtitle: subtitle ?? 'Fight-Long Mark Scaling',
+      what: 'Permanent fight-long multiplier applied whenever a match includes any Marked card (Magnet, Wanted, Piñata, Chest, Hot Potato, or lifted Curse).',
+      details: [
+        {
+          icon: 'lorc/archery-target',
+          title: 'How to trigger it',
+          color: '#DC2626',
+          text: 'Include at least one Marked card in your 3-card match to cash in your full Mark Amplification multiplier.',
+        },
+      ],
+    };
+  }
+
   if (sourceId === 'bonus:purity') {
     return {
       title: name ?? 'Purity Chain',
@@ -441,9 +567,9 @@ export const resolveDamageSourceCopy = (opts: {
     };
   }
 
-  if (sourceId === 'set:card_bonus') {
+  if (sourceId === 'set:card_bonus' || sourceId === 'bonus:card_power') {
     return {
-      title: name ?? 'Power & Holo Cards',
+      title: name ?? (sourceId === 'bonus:card_power' ? 'Card Power' : 'Power & Holo Cards'),
       icon: icon ?? 'lorc/flat-star',
       categoryLabel: 'CARDS',
       categoryColor: CATEGORY_COLORS.cardBonus,
@@ -680,6 +806,42 @@ export const resolveDamageSourceCopy = (opts: {
       categoryColor: '#7C3AED',
       subtitle: subtitle ?? 'Saved Multiplier',
       what: 'A stored next-match multiplier charged up by an earlier skill, weapon, or Evolution trigger and cashed in on your next match.',
+      details: [],
+    };
+  }
+
+  if (sourceId === 'bonus:pinata') {
+    return {
+      title: name ?? 'Piñata',
+      icon: icon ?? 'delapouite/pinata',
+      categoryLabel: 'BONUS',
+      categoryColor: CATEGORY_COLORS.cardBonus,
+      subtitle: subtitle ?? 'Marked Bounty Card',
+      what: 'Cracking a Sticky Piñata card cashes out its stored bounty damage — folded straight into your match before multipliers or bursting on shatter.',
+      details: [],
+    };
+  }
+
+  if (sourceId === 'bonus:slow_start') {
+    return {
+      title: name ?? 'Slow Start',
+      icon: icon ?? 'lorc/stopwatch',
+      categoryLabel: 'BONUS',
+      categoryColor: CATEGORY_COLORS.passive,
+      subtitle: subtitle ?? 'Early-Fight Tradeoff',
+      what: 'An early-match multiplier drawback carried by high-upside late-game passives on your opening matches before their engine scales.',
+      details: [],
+    };
+  }
+
+  if (sourceId === 'bonus:echo') {
+    return {
+      title: name ?? 'Echo Match',
+      icon: icon ?? 'lorc/crystal-shine',
+      categoryLabel: 'BONUS',
+      categoryColor: '#7C3AED',
+      subtitle: subtitle ?? 'Automatic Follow-Up Match',
+      what: 'An automatic Echo Match fired off the board right after your manual match, inheriting active multipliers and Echo amplification.',
       details: [],
     };
   }

@@ -23,6 +23,14 @@ export const BASE_RULES = {
   maxTotalMultiplier: 1_000_000_000,
   /** Hard cap on second-order `scalingGainMult` amplifier so super-exponential builds stay crisp. */
   maxScalingGainMult: 4,
+  /** Hard ceiling on permanent fight-long `holoMultBonus` (base +0.20× + up to +0.90× = ×2.10 per Holo card). */
+  maxHoloMultBonus: 0.9,
+  /** Hard ceiling on permanent fight-long `cardPowerMult`, `slotPowerMult`, and `slotPaintScale`. */
+  maxCardPowerMult: 4,
+  maxSlotPowerMult: 4,
+  maxSlotPaintScale: 4,
+  /** Hard ceiling on multiplicative fight-long sub-system scalers (`linkDamageMult`, `burnMult`, `blastMult`, `echoDamageMult`, `markMult`, `rallyDamageMult`). */
+  maxSubSystemMult: 8,
   /**
    * Time gains (weapons, rules, evolutions) can add at most this share of the
    * fight's starting clock in total. Without it, link-and-time loops ran

@@ -543,9 +543,12 @@ export const extendEvolutions = (
   d: Draft,
   ms: number,
   target: 'all' | 'self' | 'other' = 'all',
-  sourceWeaponId?: string
+  sourceWeaponId?: string,
+  opts?: { advancePermanent?: boolean }
 ): boolean => {
   if (ms <= 0) return false;
+  const advancePermanent = opts?.advancePermanent ?? true;
+  const permTicks = advancePermanent ? Math.floor(ms / 3000) : 0;
   let extended = false;
   const permAdvanceIndices: { idx: number; def: WeaponEvolutionDef; ticks: number }[] = [];
   d.weaponEvolutions = d.weaponEvolutions.map((e, idx) => {
@@ -558,11 +561,15 @@ export const extendEvolutions = (
     const nextRemaining = Math.max(e.activeRemainingMs, Math.min(cap, e.activeRemainingMs + ms));
     const isPerm = Boolean(e.permanent ?? (def ? isPermanentEvolution(def) : false));
     if (isPerm && def) {
-      permAdvanceIndices.push({ idx, def, ticks: Math.max(1, Math.round(ms / 3000)) });
-      extended = true;
-      return nextRemaining > e.activeRemainingMs
-        ? { ...e, activeRemainingMs: nextRemaining, durationMs: Math.max(e.durationMs, nextRemaining) }
-        : e;
+      if (permTicks > 0) {
+        permAdvanceIndices.push({ idx, def, ticks: permTicks });
+        extended = true;
+      }
+      if (nextRemaining > e.activeRemainingMs) {
+        extended = true;
+        return { ...e, activeRemainingMs: nextRemaining, durationMs: Math.max(e.durationMs, nextRemaining) };
+      }
+      return e;
     }
     if (nextRemaining <= e.activeRemainingMs) return e;
     extended = true;
@@ -941,12 +948,16 @@ export const evaluateWeaponEvolutionsOnSet = (d: Draft, tel: SetEvalTelemetry) =
         break;
       }
       case 'sets_or_proc': {
+        const altTarget =
+          t.phase === 'active'
+            ? curTarget + Math.max(0, cond.altSetsTarget - cond.target)
+            : cond.altSetsTarget;
         const nextAlt = (t.altSetsProgress ?? 0) + step;
-        if (nextAlt >= cond.altSetsTarget) {
+        if (nextAlt >= altTarget) {
           if (t.phase === 'active') ascendWeaponEvolution(d, i);
           else igniteWeaponEvolution(d, i);
         } else {
-          const almost = isAlmostReady(curProg, curTarget) || isAlmostReady(nextAlt, cond.altSetsTarget);
+          const almost = isAlmostReady(curProg, curTarget) || isAlmostReady(nextAlt, altTarget);
           d.weaponEvolutions[i] = { ...t, altSetsProgress: nextAlt, almostReady: almost };
         }
         break;
@@ -968,7 +979,7 @@ export const evaluateWeaponEvolutionsOnSet = (d: Draft, tel: SetEvalTelemetry) =
           if (count > 0) updateTrackerProgress(d, i, curProg + step, def);
           else if (cond.consecutive && curProg > 0) updateTrackerProgress(d, i, 0, def);
         } else {
-          if (count > 0) updateTrackerProgress(d, i, curProg + count, def);
+          if (count > 0) updateTrackerProgress(d, i, curProg + count * step, def);
           else if (cond.consecutive && curProg > 0) updateTrackerProgress(d, i, 0, def);
         }
         break;

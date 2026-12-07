@@ -282,7 +282,13 @@ export interface FightHooks {
   /** End an active evolution early (1-shot finisher). */
   endEvolution?(d: Draft, weaponId?: string): boolean;
   /** Extend active evolutions (or advance Overcharge on permanent evos). */
-  extendEvolutions?(d: Draft, ms: number, scope?: 'all' | 'self' | 'other', ownerWeaponId?: string): boolean;
+  extendEvolutions?(
+    d: Draft,
+    ms: number,
+    scope?: 'all' | 'self' | 'other',
+    ownerWeaponId?: string,
+    opts?: { advancePermanent?: boolean }
+  ): boolean;
   /** Advance all charging weapon evolutions by `amount` ticks (Prism Frog Apex / `chargeEvolutions` rule effect). */
   chargeEvolutions?(d: Draft, amount: number): boolean;
   /** Advance Overcharge/Ascension on active permanent evolutions (or charge charging evolutions). */
@@ -403,6 +409,10 @@ export interface Draft extends RunState {
   _lastEndedStormTier: 0 | 1 | 2;
   /** Recursion depth guard while growth procs trigger follow-up effects */
   _growthProcDepth: number;
+  /** Per-action drain budget shared across re-drains inside one reducer action (enforces collateral & Echo caps). */
+  _drainBudget: { collateralCounts: Map<string, number>; evoEchoes: number };
+  /** Buffered evolution events during pre-damage Set scoring so killing blows never ignite dead-on-arrival evos. */
+  _deferredEvoEvents: EvoHookEvent[] | null;
   /** Re-entrancy guard: evolution IDs that already Ascended during this reducer action (max 1 per evo per action) */
   _ascendedThisAction: Set<string>;
   /** Currently ascending evolution ID (skips self-charging while executing `onAscend`) */
@@ -544,6 +554,8 @@ export const begin = (s: RunState, hooks: FightHooks): Draft => ({
   _logSet: null,
   _lastEndedStormTier: 0,
   _growthProcDepth: 0,
+  _drainBudget: { collateralCounts: new Map(), evoEchoes: 0 },
+  _deferredEvoEvents: null,
   _ascendedThisAction: new Set(),
   _ascendingEvoId: null,
 });
@@ -558,7 +570,7 @@ export const finish = (d: Draft, prev?: RunState): RunState => {
     _pendingStrikeSpec, _noRiftRetrigger,
     _turnTricksPaid, _hooks, _clock,
     _lines, _logSet, _ruleFiringsCloned, _ruleZeroOpsCloned, _lastEndedStormTier, _growthProcDepth,
-    _ascendedThisAction, _ascendingEvoId, ...rest
+    _drainBudget, _deferredEvoEvents, _ascendedThisAction, _ascendingEvoId, ...rest
   } = d;
   const connections =
     prev &&
@@ -820,7 +832,13 @@ export const notifyScalingPassiveEvent = (
 /** Things weapon growth watches that are not queued fight events */
 export type GrowthSignal = FightEvent | { on: 'own'; weaponId: string } | { on: 'doubled' } | { on: 'feat'; name: string };
 export const signalGrowth = (d: Draft, signal: GrowthSignal) => d._hooks.onGrowth?.(d, signal);
-export const notifyEvoEvent = (d: Draft, ev: EvoHookEvent) => d._hooks.onEvoEvent?.(d, ev);
+export const notifyEvoEvent = (d: Draft, ev: EvoHookEvent) => {
+  if (d._deferredEvoEvents) {
+    d._deferredEvoEvents.push(ev);
+    return;
+  }
+  d._hooks.onEvoEvent?.(d, ev);
+};
 
 export const enqueue = (
   d: Draft,
@@ -2202,7 +2220,7 @@ export const addTime = (
     const extMs = Math.round(seconds * 500);
     const dmgBonus = Math.round(seconds * 2);
     bumpSynergy(d, 'time', Math.max(1, Math.round(seconds)));
-    if (extMs > 0) d._hooks.extendEvolutions?.(d, extMs, 'all');
+    if (extMs > 0) d._hooks.extendEvolutions?.(d, extMs, 'all', undefined, { advancePermanent: false });
     if (dmgBonus > 0) {
       if (d._setCtx?.fold) {
         foldSetRuleDamage(d, dmgBonus, { label: 'Time Surge', note: 'untimed Time conversion' }, d._setCtx.fold);
@@ -2682,9 +2700,9 @@ export const destroyCards = (
       if (!(c.cairnTier && c.cairnTier > 0)) {
         d.pinatasMatched = (d.pinatasMatched ?? 0) + 1;
       }
+      emit(d, 'pinata_break', dealDamage(d, c.bounty! * d._setMultiplier * foeMultiplier(d)), undefined, { slots: [i] });
       notifyEvoEvent(d, { on: 'resource', action: 'pinata_broken' });
       notifyScalingPassiveEvent(d, 'pinataBroken', 1);
-      emit(d, 'pinata_break', dealDamage(d, c.bounty! * d._setMultiplier * foeMultiplier(d)), undefined, { slots: [i] });
     }
   }
   if (linked.length > 0) {
@@ -3262,9 +3280,9 @@ export const wipeBoard = (d: Draft, opts?: { noCoinRefund?: boolean; includeLock
       if (!(c.cairnTier && c.cairnTier > 0)) {
         d.pinatasMatched = (d.pinatasMatched ?? 0) + 1;
       }
+      emit(d, 'pinata_break', dealDamage(d, c.bounty! * d._setMultiplier * foeMultiplier(d)), undefined, { slots: [slot] });
       notifyEvoEvent(d, { on: 'resource', action: 'pinata_broken' });
       notifyScalingPassiveEvent(d, 'pinataBroken', 1);
-      emit(d, 'pinata_break', dealDamage(d, c.bounty! * d._setMultiplier * foeMultiplier(d)), undefined, { slots: [slot] });
     }
     if ((c.cairnTier ?? 0) > 0) {
       d.passive.cairnShatteredCount += 1;

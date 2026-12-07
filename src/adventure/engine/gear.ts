@@ -534,7 +534,7 @@ export const gearSetBonus = (
       d.evoCounters = { ...(d.evoCounters ?? {}), tightropeStreak: nextStreak };
       add(m.tightropeDamage, 'Tightrope', 'tightrope', 'stayed on the rope', 'weapon:tightrope', 'damage');
       if (nextStreak % 3 === 0) feat(d, 'tightropeStreak3');
-    } else {
+    } else if (!set.auto) {
       // Enqueue offRopeSet BEFORE resetting tightropeStreak (reset happens post-drain so Leap of Faith sees streak)
       d.ruleState.__resetTightrope = { fired: true };
       enqueue(d, 'offRopeSet');
@@ -821,10 +821,22 @@ export const tickGear = (d: Draft) => {
   const hot = fused.filter(i => !burnt.includes(i) && !d.board[i].fuseHot && d.board[i].fuseAt! - d.elapsedMs <= TRICK_RULES.fuseHotMs + Math.min(2000, m.fuseHotMs ?? 0));
   updateCards(d, hot, c => ({ ...c, fuseHot: true }));
   if (burnt.length) {
+    const burntIds = new Set(burnt.map(i => d.board[i].id));
     updateCards(d, burnt, c => {
-      const { fuseAt: _a, fuseHot: _h, ...rest } = c;
+      const { fuseAt: _a, fuseHot: _h, shackle: _s, twinOf: _tw, ...rest } = c;
       return { ...rest, isDud: true, fuseDud: true };
     });
+    const orphanedPartners = d.board
+      .map((c, i) => ((c.shackle && burntIds.has(c.shackle)) || (c.twinOf && burntIds.has(c.twinOf)) ? i : -1))
+      .filter(i => i >= 0);
+    if (orphanedPartners.length) {
+      updateCards(d, orphanedPartners, c => {
+        const next = { ...c };
+        if (next.shackle && burntIds.has(next.shackle)) delete next.shackle;
+        if (next.twinOf && burntIds.has(next.twinOf)) delete next.twinOf;
+        return next;
+      });
+    }
     emit(d, 'rule', burnt.length, 'Fuse burnt out', { slots: burnt });
   }
 
@@ -860,67 +872,62 @@ const keepOne = (d: Draft, active: boolean, has: (c: Card) => boolean, place: (c
  * The board always holds a Set. Tricks can take cards out of play (curses,
  * ice, burnt fuses), so when none is left: clear burnt fuses, then lift
  * curses, then re-deal a few plain cards.
+ * Returns `true` if any card was recycled from the board.
  */
-const ensureSet = (d: Draft) => {
+const ensureSet = (d: Draft): boolean => {
+  let recycled = false;
   const none = () => !hasAnySet(d.board, d.attributes);
   const duds = d.board.map((c, i) => (c.fuseDud && touchable(d, i) ? i : -1)).filter(i => i >= 0);
-  if (duds.length > TRICK_RULES.fuseDuds) recycle(d, duds.slice(0, duds.length - TRICK_RULES.fuseDuds), { quiet: true });
-  if (!none()) return;
+  if (duds.length > TRICK_RULES.fuseDuds) {
+    recycle(d, duds.slice(0, duds.length - TRICK_RULES.fuseDuds), { quiet: true });
+    recycled = true;
+  }
+  if (!none()) return recycled;
   const left = d.board.map((c, i) => (c.fuseDud && touchable(d, i) ? i : -1)).filter(i => i >= 0);
-  if (left.length) recycle(d, left, { quiet: true });
-  if (!none()) return;
+  if (left.length) {
+    recycle(d, left, { quiet: true });
+    recycled = true;
+  }
+  if (!none()) return recycled;
   updateCards(d, d.board.map((c, i) => (c.cursedUntil !== undefined ? i : -1)).filter(i => i >= 0), c => {
     const { cursedUntil: _u, locked: _l, ...rest } = c;
     return rest;
   });
-  if (!none()) return;
+  if (!none()) return recycled;
   const plain = d._rng.shuffle(freeSlots(d)).slice(0, 3);
-  if (plain.length) recycle(d, plain, { quiet: true });
+  if (plain.length) {
+    recycle(d, plain, { quiet: true });
+    recycled = true;
+  }
+  return recycled;
 };
 
-/** Keep the tricks' markers true after any change (a weapon picked up mid-fight, a marked card destroyed). */
-export const syncGear = (d: Draft) => {
-  if (d.status !== 'playing') return;
-  const m = mods(d);
-  // Freeze Collector's Album pages once per wave so Shading Surge never shifts the goalpost mid-album
-  if (!d.gear.albumPages) d.gear.albumPages = albumTraits(d.surge ? d.level.rules.attributes : d.attributes);
-  if (on(m.bountyDamage)) {
-    const invalidBounty =
-      !d.gear.bounty ||
-      !d.attributes.includes(d.gear.bounty.attribute) ||
-      (!!d.surge && d.gear.bounty.attribute === 'shading');
-    if (invalidBounty) rollBounty(d);
+const reconcileTwins = (d: Draft) => {
+  if (!d.board.some(c => c.twinOf)) return;
+  const byId = new Map(d.board.map(c => [c.id, c]));
+  const partner = new Map<string, string>();
+  // (two cards dealt at once can pick the same card to copy: the first keeps it, the other is an ordinary card)
+  for (const c of d.board) {
+    if (!c.twinOf || c.isDud) continue;
+    const target = byId.get(c.twinOf);
+    if (!target || target.isDud || partner.has(c.id) || partner.has(c.twinOf)) continue;
+    partner.set(c.id, c.twinOf);
+    partner.set(c.twinOf, c.id);
   }
-  const marked = d.board.filter(c => c.magnet).length;
-  if (on(m.magnetDamage) && marked < Math.min(magnetMarks(d), d.board.length)) {
-    placeMagnet(d);
-  }
-  // Twins point at each other, and a twin whose partner left is an ordinary card again
-  if (d.board.some(c => c.twinOf)) {
-    const byId = new Map(d.board.map(c => [c.id, c]));
-    const partner = new Map<string, string>();
-    // (two cards dealt at once can pick the same card to copy: the first keeps it, the other is an ordinary card)
-    for (const c of d.board) {
-      if (!c.twinOf || !byId.has(c.twinOf) || partner.has(c.id) || partner.has(c.twinOf)) continue;
-      partner.set(c.id, c.twinOf);
-      partner.set(c.twinOf, c.id);
-    }
-    const stale = d.board.map((c, i) => (c.twinOf !== partner.get(c.id) ? i : -1)).filter(i => i >= 0);
-    updateCards(d, stale, c => {
-      const { twinOf: _old, ...rest } = c;
-      const p = partner.get(c.id);
-      return p ? { ...rest, twinOf: p } : rest;
-    });
-  }
-  // One wild card at a time
-  const wilds = d.board.map((c, i) => (c.isWild ? i : -1)).filter(i => i >= 0);
-  const wildMax = 1 + Math.round(m.wildMax ?? 0);
-  if (wilds.length > wildMax) updateCards(d, wilds.slice(wildMax), c => ({ ...c, isWild: false }));
+  const stale = d.board.map((c, i) => (c.twinOf !== partner.get(c.id) ? i : -1)).filter(i => i >= 0);
+  updateCards(d, stale, c => {
+    const { twinOf: _old, ...rest } = c;
+    const p = partner.get(c.id);
+    return p ? { ...rest, twinOf: p } : rest;
+  });
+};
 
-  // Chain Gang: exactly two cards chained to each other
+const reconcileChainGang = (d: Draft, m: ReturnType<typeof mods>) => {
   const byId = new Map(d.board.map(c => [c.id, c]));
   const chained = d.board.map((c, i) => (c.shackle ? i : -1)).filter(i => i >= 0);
-  const paired = chained.length === 2 && chained.every(i => byId.get(d.board[i].shackle!)?.shackle === d.board[i].id);
+  const paired =
+    chained.length === 2 &&
+    chained.every(i => !d.board[i].isDud && byId.get(d.board[i].shackle!)?.shackle === d.board[i].id);
   if (!on(m.chainDamage) || !paired) {
     updateCards(d, chained, c => {
       const { shackle: _s, ...rest } = c;
@@ -945,12 +952,56 @@ export const syncGear = (d: Draft) => {
         }
       }
     }
-  } else if (m.chainSameNumberLock && d.attributes.includes('number') && chained.length === 2) {
+  } else {
     const [a, b] = chained;
-    if (d.board[a].number !== d.board[b].number) {
+    if (!arePositionsConnected(d.connections, a, b)) {
+      addConnection(d, a, b);
+    }
+    if (m.chainSameNumberLock && d.attributes.includes('number') && d.board[a].number !== d.board[b].number) {
       updateCards(d, [b], c => ({ ...c, number: d.board[a].number }));
     }
   }
+};
+
+const reconcileTarRows = (d: Draft, m: ReturnType<typeof mods>) => {
+  if (on(m.tarDamage) && d.gear.tarRow === null) d.gear.tarRow = Math.floor(d._rng.next() * Math.ceil(d.board.length / GRID_COLS));
+  if (!on(m.tarDamage)) d.gear.tarRow = null;
+  const sticky = tarRows(d);
+  const inTar = (i: number) => sticky.includes(Math.floor(i / GRID_COLS));
+  updateCards(d, d.board.map((c, i) => (inTar(i) !== !!c.tar ? i : -1)).filter(i => i >= 0), (c): Card => {
+    if (!c.tar) return { ...c, tar: 1, health: Math.max(c.health ?? 1, 2), wasSticky: undefined };
+    const { tar: _t, ...rest } = c;
+    if ((rest.bounty ?? 0) > 0) return rest;
+    return { ...rest, health: undefined, wasSticky: false };
+  });
+};
+
+/** Keep the tricks' markers true after any change (a weapon picked up mid-fight, a marked card destroyed). */
+export const syncGear = (d: Draft) => {
+  if (d.status !== 'playing') return;
+  const m = mods(d);
+  // Freeze Collector's Album pages once per wave so Shading Surge never shifts the goalpost mid-album
+  if (!d.gear.albumPages) d.gear.albumPages = albumTraits(d.surge ? d.level.rules.attributes : d.attributes);
+  if (on(m.bountyDamage)) {
+    const invalidBounty =
+      !d.gear.bounty ||
+      !d.attributes.includes(d.gear.bounty.attribute) ||
+      (!!d.surge && d.gear.bounty.attribute === 'shading');
+    if (invalidBounty) rollBounty(d);
+  }
+  const marked = d.board.filter(c => c.magnet).length;
+  if (on(m.magnetDamage) && marked < Math.min(magnetMarks(d), d.board.length)) {
+    placeMagnet(d);
+  }
+  // Twins point at each other, and a twin whose partner left is an ordinary card again
+  reconcileTwins(d);
+  // One wild card at a time
+  const wilds = d.board.map((c, i) => (c.isWild ? i : -1)).filter(i => i >= 0);
+  const wildMax = 1 + Math.round(m.wildMax ?? 0);
+  if (wilds.length > wildMax) updateCards(d, wilds.slice(wildMax), c => ({ ...c, isWild: false }));
+
+  // Chain Gang: exactly two cards chained to each other
+  reconcileChainGang(d, m);
 
   // Twin Links: ensure any live Twin pair on board is Linked
   if (m.twinAutoLink && d.board.some(c => c.twinOf)) {
@@ -969,16 +1020,7 @@ export const syncGear = (d: Draft) => {
   }
 
   // Tar Pit: one sticky row a wave; a card that lands in it is sticky, one that leaves it clears non-Piñata health
-  if (on(m.tarDamage) && d.gear.tarRow === null) d.gear.tarRow = Math.floor(d._rng.next() * Math.ceil(d.board.length / GRID_COLS));
-  if (!on(m.tarDamage)) d.gear.tarRow = null;
-  const sticky = tarRows(d);
-  const inTar = (i: number) => sticky.includes(Math.floor(i / GRID_COLS));
-  updateCards(d, d.board.map((c, i) => (inTar(i) !== !!c.tar ? i : -1)).filter(i => i >= 0), (c): Card => {
-    if (!c.tar) return { ...c, tar: 1, health: Math.max(c.health ?? 1, 2), wasSticky: undefined };
-    const { tar: _t, ...rest } = c;
-    if ((rest.bounty ?? 0) > 0) return rest;
-    return { ...rest, health: undefined, wasSticky: false };
-  });
+  reconcileTarRows(d, m);
 
   // One Ice Block (frozen, or thawed and waiting to be matched), one Greedy Chest, one Hot Potato
   keepOne(d, on(m.frozenDamage), c => (c.frozen ?? 0) > 0 || !!c.thawed,
@@ -991,7 +1033,12 @@ export const syncGear = (d: Draft) => {
   keepOne(d, on(m.potatoDamage), c => !!c.hot, c => ({ ...c, hot: true }), c => ({ ...c, hot: false }));
   if (on(m.potatoDamage) && !hadPotato) d.gear.potatoAtMs = d.elapsedMs + potatoMs(d);
 
-  ensureSet(d);
+  if (ensureSet(d)) {
+    // Re-reconcile pair symmetry & Tar rows if `ensureSet` recycled any burnt dud or plain card
+    reconcileTwins(d);
+    reconcileChainGang(d, m);
+    reconcileTarRows(d, m);
+  }
 };
 
 // ─── Trick-state mutation primitives (rules/engine.ts verbs for Trick+Trick evolutions) ──

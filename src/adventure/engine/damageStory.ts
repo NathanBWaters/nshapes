@@ -11,6 +11,7 @@ import { formatBigNumber } from '@/utils/bigNumber';
 import { getArmoryWeapon } from '../data/armory';
 import { WEAPON_EVOLUTIONS } from '../data/evolutions';
 import { PASSIVES } from '../data/passives';
+import { SYNERGY_ATTR_META } from '../data/synergy';
 import { UPGRADES, getUpgrade } from '../data/upgrades';
 import { ownerOfEvent } from '../data/weaponGuide';
 import { getScalingPassive, getSkillNode, getWeaponEvolution } from './sources';
@@ -21,6 +22,7 @@ import type {
   RunEventType,
   RunState,
   RunStatus,
+  SynergyAttrId,
   UpgradeDef,
   WeaponEvolutionDef,
 } from '../types';
@@ -249,6 +251,90 @@ export const resolveDamageSourceMeta = (
     };
   }
 
+  if (rawRef?.startsWith('set:')) {
+    if (rawRef === 'set:cards') {
+      return { id: 'set:cards', name: 'Matches', kind: 'set', icon: 'lorc/crossed-swords' };
+    }
+    if (rawRef === 'set:card_bonus') {
+      return { id: 'set:card_bonus', name: 'Card Bonuses', kind: 'bonus', icon: 'lorc/flat-star' };
+    }
+    if (rawRef === 'set:holo') {
+      return { id: 'bonus:holo', name: 'Holo Shine', kind: 'bonus', icon: 'delapouite/sparkles' };
+    }
+    return {
+      id: rawRef,
+      name: opts.label ?? 'Matches',
+      kind: 'set',
+      icon: 'lorc/crossed-swords',
+    };
+  }
+
+  if (rawRef?.startsWith('synergy:')) {
+    const attr = rawRef.slice(8) as SynergyAttrId;
+    const meta = SYNERGY_ATTR_META[attr];
+    return {
+      id: rawRef,
+      name: meta ? `${meta.label} Synergy` : (opts.label ?? 'Synergy Hooks'),
+      kind: 'bonus',
+      icon: meta?.icon ?? 'delapouite/sparkles',
+    };
+  }
+
+  if (rawRef?.startsWith('bonus:')) {
+    const CANONICAL_BONUS_META: Record<string, { name: string; icon: IconName }> = {
+      'bonus:holo': { name: 'Holo Shine', icon: 'delapouite/sparkles' },
+      'bonus:marks': { name: 'Mark Amplification', icon: 'lorc/archery-target' },
+      'bonus:all_unique': { name: 'All Unique Match', icon: 'lorc/rainbow-star' },
+      'bonus:rainbow': { name: 'Rainbow Match', icon: 'lorc/rainbow-star' },
+      'bonus:parry': { name: 'Parry Counter', icon: 'lorc/sword-clash' },
+      'bonus:surge': { name: 'Shading Surge', icon: 'lorc/power-lightning' },
+      'bonus:purity': { name: 'Purity Chain', icon: 'lorc/crystal-shine' },
+      'bonus:traps': { name: 'Trap Defusal', icon: 'lorc/checked-shield' },
+      'bonus:board_power': { name: 'Board-Slot Power', icon: 'lorc/anvil-impact' },
+      'bonus:card_power': { name: 'Card Power', icon: 'lorc/flat-star' },
+      'bonus:battle_scaling': { name: 'Battle Scaling', icon: 'lorc/anvil-impact' },
+      'bonus:time_surge': { name: 'Time Surge', icon: 'lorc/stopwatch' },
+      'bonus:clock_slow': { name: 'Clock Slow', icon: 'lorc/stopwatch' },
+      'bonus:number_lock': { name: 'Number Lock', icon: 'lorc/crystal-shine' },
+      'bonus:synergy': { name: 'Synergy Hooks', icon: 'delapouite/sparkles' },
+      'bonus:next_set_boost': { name: 'Next-Match Boost', icon: 'lorc/power-lightning' },
+      'bonus:pinata': { name: 'Piñata', icon: 'delapouite/pinata' },
+      'bonus:slow_start': { name: 'Slow Start', icon: 'lorc/stopwatch' },
+      'bonus:echo': { name: 'Echo Match', icon: 'lorc/crystal-shine' },
+      'bonus:flat': { name: 'Match Bonuses', icon: 'lorc/spark-spirit' },
+      'bonus:mult': { name: 'Match Multipliers', icon: 'lorc/power-lightning' },
+    };
+    const known = CANONICAL_BONUS_META[rawRef];
+    if (known) {
+      return { id: rawRef, name: known.name, kind: 'bonus', icon: known.icon };
+    }
+    return {
+      id: rawRef,
+      name: opts.label ?? rawRef.slice(6),
+      kind: 'bonus',
+      icon: rawRef.endsWith('_weakness') ? 'lorc/sword-clash' : 'lorc/spark-spirit',
+    };
+  }
+
+  if (rawRef?.startsWith('fx:')) {
+    const CANONICAL_FX_META: Record<string, { name: string; icon: IconName }> = {
+      'fx:blast': { name: 'Explosions', icon: 'lorc/bright-explosion' },
+      'fx:laser': { name: 'Laser Beams', icon: 'lorc/lightning-arc' },
+      'fx:ricochet': { name: 'Ricochets', icon: 'lorc/bouncing-sword' },
+      'fx:burn': { name: 'Burn Damage', icon: 'lorc/candle-flame' },
+      'fx:link': { name: 'Linked Cards', icon: 'lorc/lightning-branches' },
+      'fx:board_wipe': { name: 'Board Wipe', icon: 'lorc/bright-explosion' },
+      'fx:triggered': { name: 'Triggered Effects', icon: 'lorc/bright-explosion' },
+    };
+    const known = CANONICAL_FX_META[rawRef];
+    return {
+      id: rawRef,
+      name: known?.name ?? opts.label ?? rawRef.slice(3),
+      kind: 'bonus',
+      icon: known?.icon ?? 'lorc/bright-explosion',
+    };
+  }
+
   if (opts.line) {
     const owner = ownerOfEvent(opts.line.type, opts.line.text, held);
     if (owner) {
@@ -275,6 +361,18 @@ export const resolveDamageSourceMeta = (
     }
     if (opts.line.type === 'fire' || opts.line.text?.toLowerCase().includes('burn')) {
       return { id: 'fx:burn', name: 'Burn Damage', kind: 'bonus', icon: 'lorc/candle-flame' };
+    }
+    if (opts.line.type === 'blast') {
+      return { id: 'fx:blast', name: 'Explosions', kind: 'bonus', icon: 'lorc/bright-explosion' };
+    }
+    if (opts.line.type === 'laser') {
+      return { id: 'fx:laser', name: 'Laser Beams', kind: 'bonus', icon: 'lorc/lightning-arc' };
+    }
+    if (opts.line.type === 'ricochet') {
+      return { id: 'fx:ricochet', name: 'Ricochets', kind: 'bonus', icon: 'lorc/bouncing-sword' };
+    }
+    if (opts.line.type === 'pinata_break') {
+      return { id: 'bonus:pinata', name: 'Piñata', kind: 'bonus', icon: 'delapouite/pinata' };
     }
     if (opts.line.type === 'trap_defused') {
       return { id: 'bonus:traps', name: 'Trap Defusal', kind: 'bonus', icon: 'lorc/checked-shield' };
@@ -310,8 +408,74 @@ export const resolveDamageSourceMeta = (
   if (low.includes('combo')) return { id: 'passive:combo', name: PASSIVES.combo.name, kind: 'passive', icon: PASSIVES.combo.icon };
   if (low.includes('big scoop')) return { id: 'passive:big_scoop', name: PASSIVES.big_scoop.name, kind: 'passive', icon: PASSIVES.big_scoop.icon };
   if (low.includes('tidal counter')) return { id: 'passive:tidal_counter', name: PASSIVES.tidal_counter.name, kind: 'passive', icon: PASSIVES.tidal_counter.icon };
+  if (low.includes('monolith crash') || low.includes('cairn shatter') || low === 'unanchored') {
+    return { id: 'passive:living_monument', name: PASSIVES.living_monument.name, kind: 'passive', icon: PASSIVES.living_monument.icon };
+  }
+  if (low.includes('white-hot ember') || low.includes('ember devour') || low.includes('crucible blaze') || low === 'cold-bite') {
+    return { id: 'passive:crucible_blaze', name: PASSIVES.crucible_blaze.name, kind: 'passive', icon: PASSIVES.crucible_blaze.icon };
+  }
+  if (low.includes('chromatic') || low.includes('prism apex') || low.includes('quadra apex') || low === 'repeat note' || low === 'grand symphony') {
+    return { id: 'passive:chromatic_ladder', name: PASSIVES.chromatic_ladder.name, kind: 'passive', icon: PASSIVES.chromatic_ladder.icon };
+  }
+  if (low.includes('contraband') || low.includes('counterfeit stamp') || low === 'honest tax') {
+    return { id: 'passive:counterfeit_stamp', name: PASSIVES.counterfeit_stamp.name, kind: 'passive', icon: PASSIVES.counterfeit_stamp.icon };
+  }
+  if (low.includes('3rd-tap finale') || low.includes('blind 3rd finale') || low === 'blind shell' || low.includes('three-shell finale') || low === 'plain tell') {
+    return { id: 'passive:three_shell_finale', name: PASSIVES.three_shell_finale.name, kind: 'passive', icon: PASSIVES.three_shell_finale.icon };
+  }
+  if (low.includes('voltaic') || low.includes('supercell') || low === 'calm damper') {
+    return { id: 'passive:voltaic_storm', name: PASSIVES.voltaic_storm.name, kind: 'passive', icon: PASSIVES.voltaic_storm.icon };
+  }
+  if (low.includes('coiled ambush') || low.includes('twin fang') || low.includes('triple deathstrike') || low.includes('apex 4th fang')) {
+    return { id: 'passive:coiled_ambush', name: PASSIVES.coiled_ambush.name, kind: 'passive', icon: PASSIVES.coiled_ambush.icon };
+  }
+  if (low.includes('double-time beat') || low.includes('on-beat harmony') || low.includes('4/4 pocket') || low.includes('peak coda') || low === 'rushed' || low === 'dragged') {
+    return { id: 'passive:four_four_pocket', name: PASSIVES.four_four_pocket.name, kind: 'passive', icon: PASSIVES.four_four_pocket.icon };
+  }
+  if (low === "razor's edge") {
+    const node = getSkillNode('tabby-glass-1');
+    return { id: 'node:tabby-glass-1', name: node?.name ?? "Razor's Edge", kind: 'skill', icon: (node?.icon as IconName | undefined) ?? 'lorc/spark-spirit' };
+  }
+  if (low.includes('piñata') || low.includes('pinata')) {
+    return { id: 'bonus:pinata', name: 'Piñata', kind: 'bonus', icon: 'delapouite/pinata' };
+  }
+  if (low === 'slow start') {
+    return { id: 'bonus:slow_start', name: 'Slow Start', kind: 'bonus', icon: 'lorc/stopwatch' };
+  }
+  if (low.includes('echo amplification') || low === 'echo match') {
+    return { id: 'bonus:echo', name: 'Echo Match', kind: 'bonus', icon: 'lorc/crystal-shine' };
+  }
+  if (low === 'weapon scaling') {
+    return { id: 'bonus:battle_scaling', name: 'Battle Scaling', kind: 'bonus', icon: 'lorc/anvil-impact' };
+  }
+  if (low === 'bonus') {
+    return { id: 'bonus:flat', name: 'Match Bonuses', kind: 'bonus', icon: 'lorc/spark-spirit' };
+  }
   if (low.includes('purity')) return { id: 'bonus:purity', name: 'Purity Chain', kind: 'bonus', icon: 'lorc/crystal-shine' };
-  if (low.includes('trap')) return { id: 'bonus:traps', name: 'Trap Defusal', kind: 'bonus', icon: 'lorc/checked-shield' };
+  if (low.includes('trap') || low.includes('bomb throw') || low.includes('defus')) {
+    return { id: 'bonus:traps', name: 'Trap Defusal', kind: 'bonus', icon: 'lorc/checked-shield' };
+  }
+  if (low.includes('next-match boost') || low.includes('next-set boost')) {
+    return { id: 'bonus:next_set_boost', name: 'Next-Match Boost', kind: 'bonus', icon: 'lorc/power-lightning' };
+  }
+  if (low.includes('minimum damage floor')) {
+    return { id: 'bonus:flat', name: 'Match Bonuses', kind: 'bonus', icon: 'lorc/spark-spirit' };
+  }
+  if (low.includes('mark amplification')) {
+    return { id: 'bonus:marks', name: 'Mark Amplification', kind: 'bonus', icon: 'lorc/archery-target' };
+  }
+  if (low.includes('time surge')) {
+    return { id: 'bonus:time_surge', name: 'Time Surge', kind: 'bonus', icon: 'lorc/stopwatch' };
+  }
+  if (low.includes('clock slow')) {
+    return { id: 'bonus:clock_slow', name: 'Clock Slow', kind: 'bonus', icon: 'lorc/stopwatch' };
+  }
+  if (low.includes('number lock')) {
+    return { id: 'bonus:number_lock', name: 'Number Lock', kind: 'bonus', icon: 'lorc/crystal-shine' };
+  }
+  if (low.includes('battle scaling')) {
+    return { id: 'bonus:battle_scaling', name: 'Battle Scaling', kind: 'bonus', icon: 'lorc/anvil-impact' };
+  }
   if (low.includes('heavy hitter')) {
     const u = getUpgrade('heavy_hitter');
     return { id: 'upgrade:heavy_hitter', name: u.name, kind: 'passive', icon: u.icon };
@@ -337,6 +501,29 @@ export const resolveDamageSourceMeta = (
   }
 
   if (cleanLabel) {
+    if (/^\d+$/.test(cleanLabel)) {
+      return { id: 'fx:triggered', name: 'Triggered Effects', kind: 'bonus', icon: 'lorc/bright-explosion' };
+    }
+    const CALLOUT_WEAPON: Record<string, string> = {
+      twin: 'twin-blade',
+      'hex unlocked': 'hex-lock',
+      'hot toss': 'hot-potato',
+      'gilded liquidation': 'gilded-ledger',
+      'dead-eye bounty': 'wanted-poster',
+    };
+    if (CALLOUT_WEAPON[low]) {
+      const wid = CALLOUT_WEAPON[low];
+      const w = getArmoryWeapon(wid);
+      return { id: `weapon:${wid}`, name: w?.name ?? cleanLabel, kind: 'weapon', weaponId: wid, icon: (w?.icon as IconName | undefined) ?? 'lorc/crossed-swords' };
+    }
+    const TRIGGERED_CALLOUTS = new Set([
+      'encore', 'sacrifice', 'slot drain', 'unstuck', 'purge marks', 'holo drain',
+      'combo cash-in', 'avalanche', 'soul burst', 'steam quench', 'compact', 'pruned',
+      'anchor time', 'wipe treasure',
+    ]);
+    if (TRIGGERED_CALLOUTS.has(low)) {
+      return { id: 'fx:triggered', name: 'Triggered Effects', kind: 'bonus', icon: 'lorc/bright-explosion' };
+    }
     return { id: `bonus:${low.replace(/[^a-z0-9]+/g, '_')}`, name: cleanLabel, kind: 'bonus', icon: 'lorc/spark-spirit' };
   }
   return { id: 'set:cards', name: 'Matches', kind: 'set', icon: 'lorc/crossed-swords' };
@@ -500,10 +687,15 @@ const attributeEntry = (
   if (triggered > 0.05) {
     const trigPart: Record<string, number> = {};
     const hasSetMath = e.kind === 'set' && Boolean(e.set);
+    let skippedPrimary = false;
     for (const l of e.lines ?? []) {
       const amt = l.amount ?? 0;
       if (amt <= 0 || !Number.isFinite(amt)) continue;
-      if ((l.type === 'hit' && !l.text) || l.type === 'rainbow' || l.type === 'surge_hit') continue;
+      const isPrimaryHit = !l.text && (l.type === 'hit' || l.type === 'rainbow' || l.type === 'surge_hit');
+      if (isPrimaryHit && (!skippedPrimary || hasSetMath)) {
+        skippedPrimary = true;
+        continue;
+      }
       if (hasSetMath && (l.type === 'rule' || l.type === 'hot_streak_hit' || l.type === 'grudge_release' || l.type === 'patience' || l.type === 'trap_defused')) {
         continue;
       }

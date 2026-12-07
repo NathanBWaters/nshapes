@@ -3,12 +3,36 @@
  * results-screen replay (components/FightReplay.tsx).
  */
 import type { Card } from '@/types';
-import type { FightLogCard, FightLogEntry, FightLogKind, FightLogLine, PassiveId, RunAction, RunState } from '../types';
+import type {
+  FightLogCard,
+  FightLogEntry,
+  FightLogKind,
+  FightLogLine,
+  PassiveId,
+  RunAction,
+  RunEventType,
+  RunState,
+  SetFollowUpItem,
+} from '../types';
 import { PASSIVES } from '../data/passives';
 import { BASE_RULES, TRICK_RULES } from '../data/rules';
+import { growthModifiers } from '../data/weaponGrowth';
+import { ownerOfEvent } from '../data/weaponGuide';
 import type { Draft } from './fight';
-import { activeWeaponEvolutions, getScalingPassive, getSkillNode, getWeaponEvolution } from './sources';
+import { activeWeaponEvolutions, getScalingPassive, getSkillNode, getWeaponEvolution, modifiersOf } from './sources';
 import { isCardWanted, type BountyState } from './cardPredicates';
+
+const REPLACE_FOLLOW_UP_DMG: ReadonlySet<RunEventType> = new Set([
+  'hit',
+  'rainbow',
+  'surge_hit',
+  'blast',
+  'laser',
+  'ricochet',
+  'pinata_break',
+  'board_wipe',
+  'links_snapped',
+]);
 
 /** Clock entries and burns closer together than this become one entry. */
 const MERGE_MS = 1000;
@@ -24,11 +48,17 @@ const append = (d: Draft, entry: FightLogEntry) => {
 const cardTags = (
   c: Card,
   bounty?: BountyState | null,
-  opts?: { paidPinataIds?: ReadonlySet<string> }
+  opts?: { paidPinataIds?: ReadonlySet<string>; holoMultBonus?: number; cardPowerMult?: number }
 ): string[] => {
   const tags: string[] = [];
-  if (c.holo) tags.push(`Holo +${BASE_RULES.holoCardBonus ?? 4} ×${1 + (BASE_RULES.holoCardMult ?? 0.2)}`);
-  if ((c.bonusPoints ?? 0) > 0) tags.push(`Power +${c.bonusPoints}`);
+  if (c.holo) {
+    const holoMult =
+      Math.round((1 + (BASE_RULES.holoCardMult ?? 0.2) + (opts?.holoMultBonus ?? 0)) * 100) / 100;
+    tags.push(`Holo +${BASE_RULES.holoCardBonus ?? 4} ×${holoMult}`);
+  }
+  const scaledPower =
+    Math.round((c.bonusPoints ?? 0) * Math.max(0.1, opts?.cardPowerMult ?? 1) * 10) / 10;
+  if (scaledPower > 0) tags.push(`Power +${scaledPower}`);
   if ((c.bonusMoney ?? 0) > 0) tags.push(`+${c.bonusMoney}¢`);
   if (c.marked) tags.push('Mark');
   if (c.magnet) tags.push('Mark: Magnet');
@@ -37,9 +67,10 @@ const cardTags = (
   } else if ((c.bounty ?? 0) > 0) {
     const paid = opts?.paidPinataIds ? opts.paidPinataIds.has(c.id) : (c.health ?? 1) <= 1;
     if (paid) tags.push(`Mark: Piñata +${c.bounty}`);
+    else if (!c.marked) tags.push('Mark');
   }
   if (isCardWanted(c, bounty)) tags.push('Mark: Wanted');
-  if (c.chest !== undefined && c.chest > 0) tags.push(`Mark: Chest +${c.chest}`);
+  if (c.chest !== undefined) tags.push(c.chest > 0 ? `Mark: Chest +${c.chest}` : 'Mark: Chest');
   if (c.doubler) tags.push(`Mark: Cursed ×${TRICK_RULES.curseMultiplier}`);
   if (c.hot) tags.push('Mark: Hot Potato');
   if (c.isWild) tags.push('Wild');
@@ -55,11 +86,13 @@ const cardTags = (
 export const logCard = (
   c: Card,
   bounty?: BountyState | null,
-  opts?: { paidPinataIds?: ReadonlySet<string> }
+  opts?: { paidPinataIds?: ReadonlySet<string>; holoMultBonus?: number; cardPowerMult?: number }
 ): FightLogCard => {
   const holoBonus = c.holo ? (BASE_RULES.holoCardBonus ?? 4) : 0;
-  const bonusPoints = holoBonus + (c.bonusPoints ?? 0);
-  const points = (BASE_RULES.cardBasePoints ?? 2) + bonusPoints;
+  const scaledPower =
+    Math.round((c.bonusPoints ?? 0) * Math.max(0.1, opts?.cardPowerMult ?? 1) * 10) / 10;
+  const bonusPoints = Math.round((holoBonus + scaledPower) * 10) / 10;
+  const points = Math.round(((BASE_RULES.cardBasePoints ?? 2) + bonusPoints) * 10) / 10;
   return {
     shape: c.shape,
     color: c.color,
@@ -148,9 +181,29 @@ export const recordLog = (d: Draft, prev: RunState, action: RunAction) => {
   const kind = KIND[action.type];
   if (kind) {
     const paidPinataIds = action.type === 'MATCH' ? new Set(d.paidPinataIds ?? []) : new Set<string>();
+    const prevMods =
+      action.type === 'MATCH'
+        ? modifiersOf({
+            skillNodes: prev.skillNodes,
+            weapons: prev.weapons,
+            weaponEvolutions: prev.weaponEvolutions,
+            scalingPassive: prev.scalingPassive,
+            growth: growthModifiers(prev.growth ?? {}),
+            boardLength: prev.board.length,
+            blankEvolutionRules: prev.blankEvolutionRules,
+          })
+        : null;
+    const holoMultBonus =
+      action.type === 'MATCH'
+        ? (prev.fightScaling?.holoMultBonus ?? 0) + (prevMods?.holoMultBonus ?? 0)
+        : 0;
+    const cardPowerMult =
+      action.type === 'MATCH' ? Math.max(0.1, prev.fightScaling?.cardPowerMult ?? 1) : 1;
     const cards =
       action.type === 'MATCH' || action.type === 'INVALID'
-        ? action.cards.slice(0, 3).map(c => logCard(c, prev.gear.bounty, { paidPinataIds }))
+        ? action.cards
+            .slice(0, 3)
+            .map(c => logCard(c, prev.gear.bounty, { paidPinataIds, holoMultBonus, cardPowerMult }))
         : undefined;
     const activeEvos = kind === 'set' ? activeEvoIds(d) : [];
     const entry: FightLogEntry = {
@@ -196,6 +249,50 @@ export const recordLog = (d: Draft, prev: RunState, action: RunAction) => {
     if (last.kind === 'set') {
       const evos = activeEvoIds(d);
       if (evos.length > 0) merged.activeEvos = evos;
+      if (action.type === 'REPLACE' && d.lastSetIgnition) {
+        const held = d.weapons.map(w => w.id);
+        const extraFollowUps: SetFollowUpItem[] = [];
+        for (const line of lines) {
+          const amt = line.amount ?? 0;
+          if (!REPLACE_FOLLOW_UP_DMG.has(line.type) || amt <= 0) continue;
+          const owner = line.sourceRef?.startsWith('weapon:')
+            ? line.sourceRef.slice(7)
+            : ownerOfEvent(line.type, line.text, held) ?? undefined;
+          const label =
+            line.source ??
+            line.text ??
+            (line.type === 'pinata_break'
+              ? 'Piñata'
+              : line.type === 'blast'
+                ? 'Explosion'
+                : line.type === 'laser'
+                  ? 'Laser'
+                  : line.type === 'ricochet'
+                    ? 'Ricochet'
+                    : line.type === 'board_wipe'
+                      ? 'Board Wipe'
+                      : line.type === 'links_snapped'
+                        ? 'Linked Cards'
+                        : 'Bonus hit');
+          const ref = line.sourceRef ?? (owner ? `weapon:${owner}` : undefined);
+          const causedByEvoId =
+            line.causedByEvoId ?? (ref?.startsWith('evo:') ? ref.slice(4) : undefined);
+          extraFollowUps.push({
+            label,
+            amount: Math.round(amt * 10) / 10,
+            ...(ref ? { sourceRef: ref } : {}),
+            ...(line.scalingTier ? { scalingTier: line.scalingTier } : {}),
+            ...(causedByEvoId ? { causedByEvoId } : {}),
+          });
+        }
+        const combinedFollowUps = [...(d.lastSetIgnition.followUps ?? []), ...extraFollowUps];
+        d.lastSetIgnition = {
+          ...d.lastSetIgnition,
+          turnDamage: merged.damage,
+          ...(combinedFollowUps.length > 0 ? { followUps: combinedFollowUps } : {}),
+          lethal: d.lastSetIgnition.lethal || d.foeHp <= 0,
+        };
+      }
     }
     d.log = [...d.log.slice(0, -1), merged];
     return;

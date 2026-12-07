@@ -119,7 +119,7 @@ import { placeOpeningTraps, resolveTrapsOnSet, springSnares, tickTimeBombs } fro
 import { initialSurge, setSurgeActive, surgeFlatBonus, surgeMultiplier, tickSurge } from './surge';
 import * as passivesEngine from './passives';
 import {
-  advanceCombo, afterSetPassives, consumeHotStreak, decayCombo, evaluateNewPassivesOnSet, initPassives,
+  advanceCombo, afterSetPassives, consumeHotStreak, decayCombo, enforceOneHpLock, evaluateNewPassivesOnSet, initPassives,
   onBoardReadyPassives, onFoeOrStageEndPassives, onMistakePassives, onRefillPassives, onWaveStartPassives,
   passiveSetDamageBreakdown, patientWindowMs, peekVeiledShell, restingPassiveState, tickPassives,
 } from './passives';
@@ -586,6 +586,12 @@ const applyMatch = (
   };
   d._setCtx = setCtx;
 
+  // Defer evolution event notifications until after `dealDamage` resolves so killing blows
+  // on the final foe never ignite dead-on-arrival evolutions mid-Set before HP drops to 0.
+  const prevDeferredEvo = d._deferredEvoEvents;
+  const deferredEvo: import('./fight').EvoHookEvent[] = [];
+  d._deferredEvoEvents = deferredEvo;
+
   // Update clean streak & live 30-node Synergy counters before Synergy hooks evaluate
   if (!opts.auto) {
     if (!graceUsed) {
@@ -622,7 +628,7 @@ const applyMatch = (
   const statMods = d.foe.getStatModifiers();
   emitEnemyEvents(d, enemyResult.events);
 
-  const purity = advancePurity(d, diffCount, graceUsed);
+  const purity = opts.auto ? { damage: 0, coins: 0, chain: d.purityChain } : advancePurity(d, diffCount, graceUsed);
 
   // Unified Balatro-style damage pipeline: SUM(all additions) × PRODUCT(tight multipliers)
   const parryRes = resolveParryOnSet(d, matched, graceUsed, !!opts.auto);
@@ -998,7 +1004,7 @@ const applyMatch = (
     auto: !!opts.auto,
   };
   const tricks = gearSetBonus(d, gearSet);
-  const passives = passiveSetDamageBreakdown(d, sinceLastRealMs);
+  const passives = passiveSetDamageBreakdown(d, sinceLastRealMs, { auto: !!opts.auto });
   const growthDamage = (m.hintHeldDamage ?? 0) * d.stats.hints + (m.graceHeldDamage ?? 0) * d.stats.graces;
   for (const { key, source } of sources) {
     if (key === 'growth') continue;
@@ -1344,6 +1350,7 @@ const applyMatch = (
   const dmg = flat * totalMult;
   const hpBeforeSet = d.foeHp;
   const hit = dealDamage(d, dmg);
+  d._deferredEvoEvents = prevDeferredEvo;
   emit(d, surgeMult > 1 ? 'surge_hit' : rainbowBoosted ? 'rainbow' : 'hit', hit, undefined, { slots: gearSet.slots });
   const primaryEventId = d.eventSeq;
   const primaryLineIdx = d._lines.length - 1;
@@ -1352,6 +1359,9 @@ const applyMatch = (
     d.fightMetrics.surgeSets += 1;
   }
   if (!opts.auto) emitBoardWeapons(d, rewards, fx);
+  for (const evoEv of deferredEvo) {
+    notifyEvoEvent(d, evoEv);
+  }
   const ownFold: SetDamageFold = {
     setCtx,
     isPrimary: !opts.auto,
@@ -1867,14 +1877,14 @@ const replaceCards = (d: Draft, ids: Set<string>, ended: boolean): number[] => {
     if (ended) continue;
     d._lastTriggerSlot = i;
     if (hasBounty && c.bounty) {
-      notifyEvoEvent(d, { on: 'resource', action: 'pinata_broken' });
-      notifyScalingPassiveEvent(d, 'pinataBroken', 1);
       if (paidSet.has(c.id)) {
         emit(d, 'pinata_break', undefined, undefined, { slots: [i] });
       } else {
         d.fightMetrics.pinatasBroken += 1;
         emit(d, 'pinata_break', dealDamage(d, c.bounty * d._setMultiplier * foeMultiplier(d)), undefined, { slots: [i] });
       }
+      notifyEvoEvent(d, { on: 'resource', action: 'pinata_broken' });
+      notifyScalingPassiveEvent(d, 'pinataBroken', 1);
     }
     if (c.isWild && m.wildsArriveSticky) {
       addCoins(d, m.wildsArriveSticky.crackCoins);
@@ -2632,8 +2642,11 @@ export const createRun = (level: LevelDef, save: AdventureSave, opts: CreateRunO
   enqueue(d, 'fightStart');
   enqueue(d, 'waveStart');
   drain(d);
-  // Initialize per-weapon evolution trackers AFTER opening setup/fightStart/waveStart drain
-  // so Turn-0 starting links, board growth, or graces never auto-progress or auto-ignite evolutions.
+  // Sync opening gear & live synergy BEFORE initializing per-weapon evolution trackers
+  // so Turn-0 starting links (e.g. Chain Gang shackle), board growth, or graces never auto-progress
+  // evolutions and `synergy_delta` baselines reflect the settled Turn-0 board.
+  syncGear(d);
+  syncLiveSynergy(d);
   d.weaponEvolutions = initWeaponEvolutions(
     d.weapons,
     d.equippedEvolutions,
@@ -2641,7 +2654,6 @@ export const createRun = (level: LevelDef, save: AdventureSave, opts: CreateRunO
     d.synergy,
     d.features.has('evolutions')
   );
-  syncGear(d);
   syncStats(d);
   recordFightStart(d);
   return finish(d);
@@ -2742,7 +2754,10 @@ const finalizeTurnIgnition = (d: Draft, beforeDamage: number) => {
   ]);
   let skippedPrimarySetHit = false;
   for (const line of d._lines) {
-    const isPrimary = !skippedPrimarySetHit && (line.type === 'hit' && !line.text || line.type === 'rainbow' || line.type === 'surge_hit');
+    const isPrimary =
+      !skippedPrimarySetHit &&
+      !line.text &&
+      (line.type === 'hit' || line.type === 'rainbow' || line.type === 'surge_hit');
     if (isPrimary) {
       skippedPrimarySetHit = true;
       continue;
@@ -2751,7 +2766,10 @@ const finalizeTurnIgnition = (d: Draft, beforeDamage: number) => {
     const owner = src.weaponId ?? ownerOfEvent(line.type, line.text, held) ?? undefined;
     const amt = line.amount ?? 0;
 
-    if (FOLLOW_UP_DMG.has(line.type) && amt > 0) {
+    const isFollowUpDmg =
+      FOLLOW_UP_DMG.has(line.type) ||
+      ((line.type === 'rainbow' || line.type === 'surge_hit') && line.text === 'Echo Match');
+    if (isFollowUpDmg && amt > 0) {
       const label = src.label ?? line.text ?? (line.type === 'pinata_break' ? 'Piñata' : 'Bonus hit');
       const ref = src.sourceRef ?? (owner ? `weapon:${owner}` : undefined);
       const causedByEvoId = line.causedByEvoId ?? (ref?.startsWith('evo:') ? ref.slice(4) : undefined);
@@ -2914,6 +2932,9 @@ const runManualMatchPipeline = (
   if (matchEffects?.nextProcAccum) {
     d.procAccum = matchEffects.nextProcAccum;
   }
+  for (const key of Object.keys(d.ruleState)) {
+    if (key.startsWith('__turnAscended:')) delete d.ruleState[key];
+  }
   d._turnCardsDestroyed = 0;
   d._turnCardsBurned = 0;
   d._turnTricksPaid = new Set();
@@ -2982,6 +3003,11 @@ const runManualMatchPipeline = (
   d._setMultiplier = 1;
   d._setFold = null;
   finalizeTurnIgnition(d, before);
+  if (d.replacing.length > 0 && d._ascendedThisAction.size > 0) {
+    for (const evoId of d._ascendedThisAction) {
+      d.ruleState[`__turnAscended:${evoId}`] = { matchCount: d.manualMatches };
+    }
+  }
   const turnDmg = Math.max(0, Math.round(d.totalDamage - before));
   d.biggestHit = Math.max(d.biggestHit, turnDmg);
   d.fightMetrics.maxSingleHit = Math.max(d.fightMetrics.maxSingleHit, turnDmg);
@@ -3285,6 +3311,12 @@ export const runReducer = (state: RunState, action: RunAction): RunState => {
       const replacingSet = new Set(d.replacing);
       const ids = new Set(action.ids.filter(id => replacingSet.has(id)));
       if (ids.size === 0) return state;
+      // Carry same-turn Ascension locks from MATCH into its paired REPLACE so 1 manual turn can never ascend an evo twice
+      for (const [key, rs] of Object.entries(d.ruleState)) {
+        if (key.startsWith('__turnAscended:') && rs?.matchCount === d.manualMatches) {
+          d._ascendedThisAction.add(key.slice('__turnAscended:'.length));
+        }
+      }
       d.replacing = d.replacing.filter(id => !ids.has(id));
       const indices = replaceCards(d, ids, ended);
       if (ended) {
@@ -3297,6 +3329,15 @@ export const runReducer = (state: RunState, action: RunAction): RunState => {
       syncLiveSynergy(d);
       drain(d);
       ensureGoalPinataOnBoard(d);
+      if (d.replacing.length > 0) {
+        for (const evoId of d._ascendedThisAction) {
+          d.ruleState[`__turnAscended:${evoId}`] = { matchCount: d.manualMatches };
+        }
+      } else {
+        for (const key of Object.keys(d.ruleState)) {
+          if (key.startsWith('__turnAscended:')) delete d.ruleState[key];
+        }
+      }
       break;
     }
 
@@ -3577,7 +3618,7 @@ export const runReducer = (state: RunState, action: RunAction): RunState => {
         const existing = d.weaponBuilds[action.weaponId];
         d.weaponBuilds = {
           ...d.weaponBuilds,
-          [action.weaponId]: { level: lv, tuning: existing?.tuning ?? 0 },
+          [action.weaponId]: { level: lv, tuning: existing?.tuning ?? {} },
         };
         const ids = d.weapons.some(w => w.id === action.weaponId)
           ? d.weapons.map(w => w.id)
@@ -3591,6 +3632,7 @@ export const runReducer = (state: RunState, action: RunAction): RunState => {
         rebuildWeapons(ids);
       }
       refreshSources(d);
+      enforceOneHpLock(d);
       break;
     }
 
@@ -3600,6 +3642,7 @@ export const runReducer = (state: RunState, action: RunAction): RunState => {
       const target = Math.max(1, Math.round(action.hearts));
       d.maxHearts = d.maxHearts === null ? target : Math.max(d.maxHearts, target);
       d.hearts = Math.min(d.maxHearts, target);
+      enforceOneHpLock(d);
       break;
     }
 
