@@ -1345,6 +1345,17 @@ class Band {
     };
   }
 
+  /** Live SFX preview playback pace (`0.1`..`4`, default `1`); scales SFX arpeggio/cue spacing without altering battle music BPM. */
+  private _sfxPace = 1;
+
+  get sfxPace(): number {
+    return this._sfxPace;
+  }
+
+  setSfxPace(rate: number) {
+    this._sfxPace = Number.isFinite(rate) && rate > 0 ? Math.max(0.1, Math.min(4, rate)) : 1;
+  }
+
   /** When and in what harmony the next cue lands; null when effects are off or there is no audio. */
   private cueCtx(slot = 0, immediate = false, afterMs = 0, tier: SfxTier = 'B', cueCfg?: CueConfig): CueCtx | null {
     if (!audioFlags.sfx) return null;
@@ -1352,8 +1363,10 @@ class Band {
     const { mode, key } = this.tone();
     const running = this.timer !== null || this.clockOverride !== null;
     const sd = running && this.bpm ? this.stepDur() : 60 / 120 / 4;
-    const speedScale = cueCfg?.speedScale ?? 1;
-    const g = sd / 2 / Math.max(0.25, speedScale);
+    const pace = this._sfxPace;
+    const speedScale = (cueCfg?.speedScale ?? 1) * pace;
+    // Clamp internal note grid to [0.25x..4x] so 0.1x slow-mo stretches arpeggios cleanly without turning chimes into drones
+    const g = sd / 2 / Math.max(0.25, Math.min(4, speedScale));
     // 4 ms lookahead for immediate cues (down from 12 ms), 12 ms for rhythmic grid cascades
     const earliest = this.now + (immediate ? 0.004 : 0.012);
     // Inside a stretch of beats (`stretch`), every non-immediate cue counts from the note its pictures land on

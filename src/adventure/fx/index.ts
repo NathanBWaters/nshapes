@@ -1,7 +1,7 @@
 /** Fight effects: see docs/fx-design.md. */
 export { Anchor, AnchorsProvider, useAnchors, useBump, type Anchors } from './anchors';
 export { EVENT_FX, FX_COLOR } from './catalog';
-export { fxClock } from './clock';
+export { fxClock, fxClockSlowForSpeed, fxMs } from './clock';
 export { EvolutionCutIn } from './EvolutionCutIn';
 export { FxStage } from './FxStage';
 export { DopamineMaxLayer } from './dopamineMax';

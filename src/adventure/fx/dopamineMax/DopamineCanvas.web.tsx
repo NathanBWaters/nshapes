@@ -20,6 +20,19 @@ import type { DopamineCanvasProps } from './types';
 
 export type { DopamineCanvasProps };
 
+/**
+ * Scale an elapsed real-time frame delta by `fxClock.slow`:
+ * - `slow > 1` slows time (`10` = `0.1×`, `2` = `0.5×`)
+ * - `slow < 1` accelerates time (`0.5` = `2×`, `0.25` = `4×`)
+ */
+export const scaleCanvasFrameDtMs = (elapsedRealMs: number, clockSlow: number): number => {
+  const slow = Number.isFinite(clockSlow) && clockSlow > 0 ? Math.max(0.1, Math.min(20, clockSlow)) : 1;
+  const clampedReal = Math.min(50, Math.max(0, Number.isFinite(elapsedRealMs) ? elapsedRealMs : 0));
+  return clampedReal / slow;
+};
+
+const MAX_ENGINE_SUBSTEP_MS = 25;
+
 const MAX_TRACKED_BURST_IDS = 400;
 
 const nowMs = (): number =>
@@ -144,10 +157,18 @@ export const DopamineCanvas: React.FC<DopamineCanvasProps> = ({
       const now = nowMs();
       const prev = lastTsRef.current ?? now;
       lastTsRef.current = now;
-      const slow = Math.max(1, fxClock.slow);
-      const dtMs = Math.min(50, Math.max(0, now - prev)) / slow;
+      let remDtMs = scaleCanvasFrameDtMs(now - prev, fxClock.slow);
 
-      eng.step(dtMs);
+      // Sub-step accelerated playback (2× / 4×) so physics & Act 1->2 / Act 3 arrival thresholds stay exact
+      if (remDtMs <= MAX_ENGINE_SUBSTEP_MS) {
+        eng.step(remDtMs);
+      } else {
+        while (remDtMs > 0) {
+          const stepDt = Math.min(MAX_ENGINE_SUBSTEP_MS, remDtMs);
+          eng.step(stepDt);
+          remDtMs -= stepDt;
+        }
+      }
       renderFrame();
 
       if (eng.isIdle()) {

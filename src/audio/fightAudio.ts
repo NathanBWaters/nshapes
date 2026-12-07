@@ -291,14 +291,20 @@ export const soundsFor = (events: readonly TimedEvent[], ctx: { weapons: readonl
  * `stride`: how many 32nd notes one step of the chain lasts. The effects on
  * screen pick it (a short chain plays slower, so each step can be read) and
  * pass it here, so every sound lands with its picture.
+ * `paceScale`: optional playback speed multiplier (`0.1`..`4`, default `band.sfxPace` / `1`)
+ * so `/fx-feedback` slow-mo & fast-forward keep audio cascade steps locked to picture.
  */
-export const playSounds = (sounds: readonly FightSound[], stride = 1): number | null => {
+export const playSounds = (sounds: readonly FightSound[], stride = 1, paceScale?: number): number | null => {
+  const rawPace = paceScale ?? (typeof band.sfxPace === 'number' ? band.sfxPace : 1);
+  const pace = Number.isFinite(rawPace) && rawPace > 0 ? Math.max(0.1, Math.min(4, rawPace)) : 1;
+  const effectiveStride = stride / pace;
   // The steps count from the band's next note; each sound is heard `after` its step, when its picture lands
   const untilFirst = band.stretch(() => {
     for (const s of sounds) {
-      if (s.kind === 'payout') band.payout({ ...s, afterMs: s.after });
-      else if (s.kind === 'cue') band.cue(s.name, { amount: s.amount, slot: s.slot * stride, afterMs: s.after });
-      else band.fire(s.weapon, s.slot * stride, s.after);
+      const scaledAfter = typeof s.after === 'number' ? s.after / pace : undefined;
+      if (s.kind === 'payout') band.payout({ ...s, afterMs: scaledAfter });
+      else if (s.kind === 'cue') band.cue(s.name, { amount: s.amount, slot: s.slot * effectiveStride, afterMs: scaledAfter });
+      else band.fire(s.weapon, s.slot * effectiveStride, scaledAfter);
     }
   });
   // How much later than planned the stage should play, so that every picture lands one frame before its sound

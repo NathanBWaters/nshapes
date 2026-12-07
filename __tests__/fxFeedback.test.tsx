@@ -26,6 +26,10 @@ import {
 } from '@/feedback/catalog';
 import { FeedbackDeckScreen } from '@/feedback/components/FeedbackDeckScreen';
 import { FxFeedbackDeckScreen } from '@/feedback/components/FxFeedbackDeckScreen';
+import {
+  FX_PREVIEW_SPEEDS,
+  loopIntervalMsForSpeed,
+} from '@/feedback/components/FxPreviewStage';
 import { FeedbackProvider } from '@/feedback/FeedbackContext';
 import {
   __resetFeedbackStoreForTests,
@@ -34,7 +38,10 @@ import {
   saveItemFeedback,
   syncMyFeedbackFromServer,
 } from '@/feedback/store';
-import { fxClock } from '@/adventure/fx';
+import { fxClock, fxClockSlowForSpeed } from '@/adventure/fx';
+import { scaleCanvasFrameDtMs } from '@/adventure/fx/dopamineMax/DopamineCanvas.web';
+import { band as realBand } from '@/audio/band';
+import { playSounds } from '@/audio/fightAudio';
 import type { ItemFeedbackEntry } from '@/feedback/protocol';
 
 jest.mock('react-native-svg', () => ({
@@ -75,6 +82,8 @@ jest.mock('@/audio', () => ({
     inFight: false,
     current: null,
     gridMs: 62.5,
+    sfxPace: 1,
+    setSfxPace: jest.fn(),
     audition: jest.fn(),
     auditionEvolution: jest.fn(),
     fire: jest.fn(),
@@ -209,9 +218,27 @@ describe('FxFeedbackDeckScreen (Unified Visual FX + Sound FX + Battle Music)', (
     fireEvent.press(view.getByTestId('fx-sfx-mode-evo_0'));
     expect(band.auditionEvolution).toHaveBeenCalled();
 
-    // Loop & slow-mo controls work cleanly
+    // Loop & playback speed controls work cleanly across all 5 speeds (0.1×, 0.5×, 1×, 2×, 4×)
+    fireEvent.press(view.getByTestId('fx-preview-speed-0.1'));
+    expect(fxClock.slow).toBeCloseTo(10, 5);
+    expect(band.setSfxPace).toHaveBeenCalledWith(0.1);
+
+    fireEvent.press(view.getByTestId('fx-preview-speed-0.5'));
+    expect(fxClock.slow).toBeCloseTo(2, 5);
+    expect(band.setSfxPace).toHaveBeenCalledWith(0.5);
+
+    fireEvent.press(view.getByTestId('fx-preview-speed-2'));
+    expect(fxClock.slow).toBeCloseTo(0.5, 5);
+    expect(band.setSfxPace).toHaveBeenCalledWith(2);
+
     fireEvent.press(view.getByTestId('fx-preview-speed-4'));
-    expect(fxClock.slow).toBe(4);
+    expect(fxClock.slow).toBeCloseTo(0.25, 5);
+    expect(band.setSfxPace).toHaveBeenCalledWith(4);
+
+    fireEvent.press(view.getByTestId('fx-preview-speed-1'));
+    expect(fxClock.slow).toBeCloseTo(1, 5);
+    expect(band.setSfxPace).toHaveBeenCalledWith(1);
+
     fireEvent.press(view.getByTestId('fx-preview-loop-toggle'));
     expect(view.getByTestId('fx-preview-loop-status')).toHaveTextContent('PAUSED');
     fireEvent.press(view.getByTestId('fx-preview-loop-toggle'));
@@ -264,11 +291,80 @@ describe('FxFeedbackDeckScreen (Unified Visual FX + Sound FX + Battle Music)', (
     fireEvent.press(view.getByTestId('fx-feedback-list-row-board_sfx-perfect_parry'));
     expect(view.getByTestId('feedback-composer-board_sfx-perfect_parry')).toBeTruthy();
 
-    // Unmounting restores real-time fxClock AND cleanly tears down battle music
+    // Unmounting restores real-time fxClock, SFX pace, AND cleanly tears down battle music
     view.unmount();
     expect(fxClock.slow).toBe(1);
+    expect(band.setSfxPace).toHaveBeenLastCalledWith(1);
     expect(band.leaveFight).toHaveBeenCalled();
     expect(setSfxOverride).toHaveBeenCalledWith(null);
+  });
+
+  it('scales Canvas2D dtMs, loop intervals, and audio cascade spacing faithfully across 0.1×, 0.5×, 1×, 2×, and 4×', () => {
+    expect(FX_PREVIEW_SPEEDS).toEqual([0.1, 0.5, 1, 2, 4]);
+
+    // 1. Duration multiplier (`fxClockSlowForSpeed`) & Canvas2D frame dtMs scale accurately in BOTH directions
+    const dt1x = scaleCanvasFrameDtMs(16, fxClockSlowForSpeed(1));
+    const dt01x = scaleCanvasFrameDtMs(16, fxClockSlowForSpeed(0.1));
+    const dt05x = scaleCanvasFrameDtMs(16, fxClockSlowForSpeed(0.5));
+    const dt2x = scaleCanvasFrameDtMs(16, fxClockSlowForSpeed(2));
+    const dt4x = scaleCanvasFrameDtMs(16, fxClockSlowForSpeed(4));
+
+    expect(dt01x).toBeCloseTo(1.6, 5);
+    expect(dt05x).toBeCloseTo(8, 5);
+    expect(dt1x).toBeCloseTo(16, 5);
+    expect(dt2x).toBeCloseTo(32, 5);
+    expect(dt4x).toBeCloseTo(64, 5);
+
+    // 2. Loop intervals are strictly monotonic (0.1× > 0.5× > 1× > 2× > 4×) and leave full slow-mo room
+    const intervals = FX_PREVIEW_SPEEDS.map(s =>
+      loopIntervalMsForSpeed(s, { sfxMode: 'full_proc', hasCascade: false, chainWithSet: false }),
+    );
+    expect(intervals[0]).toBeGreaterThanOrEqual(9000); // 0.1× gives full 10× slow-mo room
+    for (let i = 1; i < intervals.length; i++) {
+      expect(intervals[i]).toBeLessThan(intervals[i - 1]);
+    }
+    // 4× loops dramatically faster than 1×
+    expect(intervals[4]).toBeLessThan(intervals[2] * 0.5);
+
+    // 3. playSounds & realBand.setSfxPace scale cascade stride & afterMs by paceScale
+    const stretchSpy = jest.spyOn(realBand, 'stretch').mockImplementation((fn: () => void) => {
+      fn();
+      return 0;
+    });
+    const cueSpy = jest.spyOn(realBand, 'cue').mockImplementation(() => {});
+    const fireSpy = jest.spyOn(realBand, 'fire').mockImplementation(() => {});
+    try {
+      const sampleSounds = [
+        { kind: 'cue' as const, name: 'blast' as const, amount: 24, slot: 2, after: 120 },
+        { kind: 'sting' as const, weapon: 'blast-powder', slot: 4, after: 120 },
+      ];
+      realBand.setSfxPace(4);
+      expect(realBand.sfxPace).toBe(4);
+      playSounds(sampleSounds, 2);
+      expect(cueSpy).toHaveBeenCalledWith('blast', { amount: 24, slot: 1, afterMs: 30 });
+      expect(fireSpy).toHaveBeenCalledWith('blast-powder', 2, 30);
+
+      cueSpy.mockClear();
+      fireSpy.mockClear();
+      realBand.setSfxPace(0.5);
+      expect(realBand.sfxPace).toBe(0.5);
+      playSounds(sampleSounds, 2);
+      expect(cueSpy).toHaveBeenCalledWith('blast', { amount: 24, slot: 8, afterMs: 240 });
+      expect(fireSpy).toHaveBeenCalledWith('blast-powder', 16, 240);
+
+      cueSpy.mockClear();
+      fireSpy.mockClear();
+      realBand.setSfxPace(0.1);
+      expect(realBand.sfxPace).toBe(0.1);
+      playSounds(sampleSounds, 1);
+      expect(cueSpy).toHaveBeenCalledWith('blast', { amount: 24, slot: 20, afterMs: 1200 });
+      expect(fireSpy).toHaveBeenCalledWith('blast-powder', 40, 1200);
+    } finally {
+      realBand.setSfxPace(1);
+      stretchSpy.mockRestore();
+      cueSpy.mockRestore();
+      fireSpy.mockRestore();
+    }
   });
 
   it('shows Change Ledger rounds for addressed Sound FX and opens from SettingsSheet & Item Deck switcher', async () => {

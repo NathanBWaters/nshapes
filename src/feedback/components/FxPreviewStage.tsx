@@ -34,6 +34,7 @@ import {
   FxStage,
   GearBelt,
   fxClock,
+  fxClockSlowForSpeed,
   scriptFor,
   useAnchors,
   useFightFx,
@@ -47,9 +48,46 @@ import {
 
 const INK = COLORS.slateCharcoal;
 const PREVIEW_MAX_HP = 180;
-const SPEEDS = [1, 2, 4] as const;
+export const FX_PREVIEW_SPEEDS = [0.1, 0.5, 1, 2, 4] as const;
+export type FxPreviewSpeed = (typeof FX_PREVIEW_SPEEDS)[number];
 
 export type SfxAuditionMode = 'full_proc' | 'sting' | 'riff' | 'evo_0' | 'evo_1' | 'evo_2';
+
+/**
+ * Compute the auto-loop interval (ms) for a playback speed (`0.1×`..`4×`) so:
+ * - Slow-motion (`0.1×`, `0.5×`) lets the entire animation finish plus a clean calm breath
+ * - Fast-forward (`2×`, `4×`) cycles noticeably brisker in lockstep with the sped-up FX & SFX
+ */
+export function loopIntervalMsForSpeed(
+  speed: FxPreviewSpeed,
+  opts: { sfxMode: SfxAuditionMode; hasCascade: boolean; chainWithSet: boolean },
+): number {
+  const isLongAudio = opts.sfxMode === 'riff' || opts.sfxMode.startsWith('evo_');
+  const activeSpanMs = isLongAudio
+    ? 1650
+    : opts.hasCascade
+      ? 1350
+      : opts.chainWithSet
+        ? 1150
+        : 880;
+  const restGapMs =
+    speed <= 0.1
+      ? 1150
+      : speed <= 0.5
+        ? 950
+        : speed === 1
+          ? 920
+          : speed <= 2
+            ? 480
+            : 300;
+  // Riffs & evo fanfares clamp internal note stretch at 4× slower (0.25×) so chimes never drone
+  const effectiveStretch = isLongAudio && speed < 0.25 ? 4 : 1 / speed;
+  return Math.round(activeSpanMs * effectiveStretch + restGapMs);
+}
+
+export function formatPlaybackSpeedLabel(speed: FxPreviewSpeed): string {
+  return `${speed}×`;
+}
 
 const HYPER_CASCADE_WEAPON_IDS = [
   'blast-powder',
@@ -211,10 +249,27 @@ export const FxPreviewStage: React.FC<FxPreviewStageProps> = ({
   const [hp, setHp] = useState(PREVIEW_MAX_HP);
   const [flashTrigger, setFlashTrigger] = useState(0);
   const [looping, setLooping] = useState(true);
-  const [speed, setSpeed] = useState<(typeof SPEEDS)[number]>(1);
+  const [speed, setSpeed] = useState<FxPreviewSpeed>(1);
   const [dopaminePreview, setDopaminePreview] = useState(true);
   const [chainWithSet, setChainWithSet] = useState(false);
   const [loopTick, setLoopTick] = useState(0);
+  const [stageResetKey, setStageResetKey] = useState(0);
+  const speedRef = useRef<FxPreviewSpeed>(1);
+  speedRef.current = speed;
+  const sfxTimersRef = useRef<Set<ReturnType<typeof setTimeout>>>(new Set());
+  const replayTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const clearPendingSfxTimers = useCallback(() => {
+    sfxTimersRef.current.forEach(clearTimeout);
+    sfxTimersRef.current.clear();
+  }, []);
+
+  const clearReplayTimer = useCallback(() => {
+    if (replayTimerRef.current !== null) {
+      clearTimeout(replayTimerRef.current);
+      replayTimerRef.current = null;
+    }
+  }, []);
 
   const stageReady = stage.w > 0 && stage.h > 0;
 
@@ -235,14 +290,18 @@ export const FxPreviewStage: React.FC<FxPreviewStageProps> = ({
     maxHealth: 4,
   });
 
-  // Always restore real-time fxClock when leaving the grading screen
+  // Sync real-time fxClock duration multiplier (`1 / speed`) and SFX pace, restoring 1× on unmount
   useEffect(() => {
-    fxClock.slow = speed;
+    fxClock.slow = fxClockSlowForSpeed(speed);
+    if (typeof band.setSfxPace === 'function') band.setSfxPace(speed);
   }, [speed]);
 
   useEffect(() => () => {
+    clearPendingSfxTimers();
+    clearReplayTimer();
     fxClock.slow = 1;
-  }, []);
+    if (typeof band.setSfxPace === 'function') band.setSfxPace(1);
+  }, [clearPendingSfxTimers, clearReplayTimer]);
 
   const handleLand = useCallback(
     (beat: Beat) => {
@@ -292,6 +351,7 @@ export const FxPreviewStage: React.FC<FxPreviewStageProps> = ({
   );
 
   const fx = useFightFx({ anchors, reduced: false, onLand: handleLand });
+  const resetFx = fx.reset;
 
   // Mount the exact weapon(s) on the live GearBelt so Belt-to-Board causal tethers originate from the true weapon chip!
   const stageWeapons = useMemo<Weapon[]>(() => {
@@ -314,6 +374,7 @@ export const FxPreviewStage: React.FC<FxPreviewStageProps> = ({
   /** Trigger the real procedural audio for this item & mode (safe under mocked Jest band). */
   const playAudioForMode = useCallback(
     (mode: SfxAuditionMode, scriptEvents: ReturnType<typeof scriptFor>, fromUserGesture = false) => {
+      clearPendingSfxTimers();
       if (fromUserGesture) {
         if (typeof setSfxOverride === 'function') setSfxOverride(true);
         if (typeof unlockAudio === 'function') unlockAudio();
@@ -357,8 +418,38 @@ export const FxPreviewStage: React.FC<FxPreviewStageProps> = ({
             weapons: stageWeapons.map(w => w.id),
             combo: 3,
           });
+          const activeSpeed = speedRef.current;
           if (sounds.length > 0) {
-            playSounds(sounds, firstSeg.stride);
+            clearPendingSfxTimers();
+            if (activeSpeed < 1) {
+              // Slow-motion (`0.1×` / `0.5×`): dispatch delayed cascade beats via cancellable timers
+              // so every step lands frame-locked to picture AND Pause/Skip/Speed-Switch cancels cleanly.
+              const gridMs = typeof band.gridMs === 'number' && band.gridMs >= 30 ? band.gridMs : 62.5;
+              for (const s of sounds) {
+                const soundSlot = s.kind === 'payout' ? 0 : s.slot;
+                const delayMs = Math.max(
+                  0,
+                  Math.round((soundSlot * firstSeg.stride * gridMs + (s.after ?? 0)) / activeSpeed),
+                );
+                const immediateSound =
+                  s.kind === 'payout' ? { ...s, after: 0 } : { ...s, slot: 0, after: 0 };
+                if (delayMs <= 16) {
+                  playSounds([immediateSound], 1, activeSpeed);
+                } else {
+                  const t = setTimeout(() => {
+                    sfxTimersRef.current.delete(t);
+                    try {
+                      playSounds([immediateSound], 1, activeSpeed);
+                    } catch {
+                      // ignore audio failures in headless tests
+                    }
+                  }, delayMs);
+                  sfxTimersRef.current.add(t);
+                }
+              }
+            } else {
+              playSounds(sounds, firstSeg.stride, activeSpeed);
+            }
           } else if (weaponId && typeof band.fire === 'function') {
             band.fire(weaponId, 0, 0, 1);
           }
@@ -367,11 +458,14 @@ export const FxPreviewStage: React.FC<FxPreviewStageProps> = ({
         // Never break visual stage if audio context is unavailable in headless/test envs
       }
     },
-    [item, stageWeapons],
+    [item, stageWeapons, clearPendingSfxTimers],
   );
 
   const fireOnce = useCallback(
     (opts?: { fromUserGesture?: boolean; overrideMode?: SfxAuditionMode }) => {
+      const activeSpeed = speedRef.current;
+      fxClock.slow = fxClockSlowForSpeed(activeSpeed);
+      if (typeof band.setSfxPace === 'function') band.setSfxPace(activeSpeed);
       anchors.measure();
       const events = buildShowcaseEvents(item, chainWithSet);
       const gridMs = typeof band.gridMs === 'number' && band.gridMs >= 30 ? band.gridMs : undefined;
@@ -393,30 +487,54 @@ export const FxPreviewStage: React.FC<FxPreviewStageProps> = ({
   const fireRef = useRef(fireOnce);
   fireRef.current = fireOnce;
 
-  // Reset HP and play immediately whenever switching to a new weapon/FX or changing preview mode
+  const handleSpeedSelect = useCallback(
+    (nextSpeed: FxPreviewSpeed) => {
+      if (typeof unlockAudio === 'function') unlockAudio();
+      speedRef.current = nextSpeed;
+      fxClock.slow = fxClockSlowForSpeed(nextSpeed);
+      if (typeof band.setSfxPace === 'function') band.setSfxPace(nextSpeed);
+      clearPendingSfxTimers();
+      clearReplayTimer();
+      resetFx?.();
+      setStageResetKey(k => k + 1);
+      setSpeed(nextSpeed);
+      if (appActive && stageReady) {
+        replayTimerRef.current = setTimeout(() => {
+          replayTimerRef.current = null;
+          fireRef.current({ fromUserGesture: false });
+        }, 24);
+      }
+    },
+    [appActive, stageReady, resetFx, clearPendingSfxTimers, clearReplayTimer],
+  );
+
+  // Reset HP, wipe any lingering slow-mo particles/audio, and play immediately on item/mode switch
   useEffect(() => {
     setHp(PREVIEW_MAX_HP);
+    clearPendingSfxTimers();
+    clearReplayTimer();
+    resetFx?.();
+    setStageResetKey(k => k + 1);
     if (!appActive || !stageReady) return;
     const t = setTimeout(() => {
       fireRef.current();
-    }, 160);
+    }, 140);
     return () => clearTimeout(t);
-  }, [item.key, chainWithSet, dopaminePreview, appActive, stageReady]);
+  }, [item.key, chainWithSet, dopaminePreview, appActive, stageReady, resetFx, clearPendingSfxTimers, clearReplayTimer]);
 
-  // Rhythmic auto-loop with clean calm-at-rest gap between bursts (wider spacing for 1-bar riffs & evo fanfares)
-  const baseIntervalMs =
-    sfxMode === 'riff' || sfxMode.startsWith('evo_')
-      ? 2450
-      : item.fxSpec.cascadeKey
-        ? 2350
-        : chainWithSet
-          ? 2100
-          : 1800;
-  const loopIntervalMs = Math.round(baseIntervalMs * (speed === 1 ? 1 : speed === 2 ? 1.55 : 2.35));
+  // Rhythmic auto-loop scaled proportionally to playback speed (`0.1×`..`4×`) with clean calm-at-rest gap
+  const loopIntervalMs = loopIntervalMsForSpeed(speed, {
+    sfxMode,
+    hasCascade: Boolean(item.fxSpec.cascadeKey),
+    chainWithSet,
+  });
   const isRunning = appActive && looping && stageReady;
 
   useEffect(() => {
-    if (!isRunning) return;
+    if (!isRunning) {
+      clearPendingSfxTimers();
+      return;
+    }
     const stopTrack = registerInterval('FxPreviewStage.loop');
     const iv = setInterval(() => {
       fireRef.current();
@@ -425,7 +543,7 @@ export const FxPreviewStage: React.FC<FxPreviewStageProps> = ({
       clearInterval(iv);
       stopTrack();
     };
-  }, [isRunning, loopIntervalMs, item.key, chainWithSet, sfxMode]);
+  }, [isRunning, loopIntervalMs, item.key, chainWithSet, sfxMode, speed, clearPendingSfxTimers]);
 
   const handleAuditionSelect = (mode: SfxAuditionMode) => {
     onSelectSfxMode(mode);
@@ -483,7 +601,9 @@ export const FxPreviewStage: React.FC<FxPreviewStageProps> = ({
                     testID="fx-preview-loop-status"
                   >
                     <Text style={[st.loopPillText, isRunning ? st.loopPillTextLive : st.loopPillTextPaused]}>
-                      {isRunning ? `LOOP #${Math.max(1, loopTick)}` : 'PAUSED'}
+                      {isRunning
+                        ? `${speed !== 1 ? `${formatPlaybackSpeedLabel(speed)} · ` : ''}LOOP #${Math.max(1, loopTick)}`
+                        : 'PAUSED'}
                     </Text>
                   </View>
                 </View>
@@ -572,6 +692,7 @@ export const FxPreviewStage: React.FC<FxPreviewStageProps> = ({
           </View>
 
           <FxStage
+            key={stageResetKey}
             fx={fx}
             anchors={anchors}
             size={stage}
@@ -630,20 +751,21 @@ export const FxPreviewStage: React.FC<FxPreviewStageProps> = ({
           </Text>
         </TouchableOpacity>
 
-        <View style={st.speedGroup}>
-          {SPEEDS.map(s => {
+        <View style={st.speedGroup} testID="fx-preview-speed-group">
+          {FX_PREVIEW_SPEEDS.map(s => {
             const on = speed === s;
             return (
               <TouchableOpacity
                 key={s}
                 testID={`fx-preview-speed-${s}`}
                 accessibilityRole="button"
-                onPress={() => setSpeed(s)}
+                accessibilityState={{ selected: on }}
+                onPress={() => handleSpeedSelect(s)}
                 activeOpacity={0.8}
                 style={[st.speedPill, on && st.speedPillOn]}
               >
                 <Text style={[st.speedText, on && st.speedTextOn]}>
-                  {s === 1 ? '1×' : `${s}×`}
+                  {formatPlaybackSpeedLabel(s)}
                 </Text>
               </TouchableOpacity>
             );
@@ -1010,7 +1132,7 @@ const st = StyleSheet.create({
     backgroundColor: COLORS.canvasWhite,
   },
   speedPill: {
-    paddingHorizontal: 6,
+    paddingHorizontal: 5.5,
     paddingVertical: 4.5,
   },
   speedPillOn: {
