@@ -625,6 +625,15 @@ export class CoopClient {
     });
   }
 
+  private nextSeq(curSeq: number, incomingSeq: unknown): number {
+    const safeCur = Number.isFinite(curSeq) && curSeq >= 0 ? curSeq : 0;
+    const safeIncoming =
+      typeof incomingSeq === 'number' && Number.isFinite(incomingSeq) && incomingSeq >= 0
+        ? incomingSeq
+        : safeCur;
+    return Math.max(safeCur, safeIncoming);
+  }
+
   private patchSnapshotFromEvent(msg: CoopServerMessage): void {
     if (!this.snapshot) return;
     const cur = this.snapshot;
@@ -633,21 +642,24 @@ export class CoopClient {
       case 'PLAYER_PRESENCE':
         this.applySnapshot({
           ...cur,
-          players: msg.players,
-          seq: Math.max(cur.seq, msg.seq),
+          players: Array.isArray(msg.players) ? msg.players : cur.players,
+          seq: this.nextSeq(cur.seq, msg.seq),
         });
         break;
-      case 'VOTE_UPDATED':
+      case 'VOTE_UPDATED': {
+        const mapVotes =
+          msg.mapVotes && typeof msg.mapVotes === 'object' ? msg.mapVotes : cur.mapVotes;
         this.applySnapshot({
           ...cur,
-          mapVotes: msg.mapVotes,
+          mapVotes,
           players: cur.players.map(p => ({
             ...p,
-            votedNodeId: msg.mapVotes[p.playerId] ?? null,
+            votedNodeId: mapVotes[p.playerId] ?? null,
           })),
-          seq: Math.max(cur.seq, msg.seq),
+          seq: this.nextSeq(cur.seq, msg.seq),
         });
         break;
+      }
       case 'NODE_SELECTED':
         this.applySnapshot({
           ...cur,
@@ -657,49 +669,85 @@ export class CoopClient {
           phaseReady: {},
           fight: null,
           players: cur.players.map(p => ({ ...p, votedNodeId: null, phaseReady: false })),
-          seq: Math.max(cur.seq, msg.seq),
+          seq: this.nextSeq(cur.seq, msg.seq),
         });
         break;
-      case 'PHASE_READY_UPDATED':
+      case 'PHASE_READY_UPDATED': {
+        const phaseReady =
+          msg.phaseReady && typeof msg.phaseReady === 'object' ? msg.phaseReady : cur.phaseReady;
         this.applySnapshot({
           ...cur,
-          phaseReady: msg.phaseReady,
+          phaseReady,
           players: cur.players.map(p => ({
             ...p,
-            phaseReady: Boolean(msg.phaseReady[p.playerId]),
+            phaseReady: Boolean(phaseReady[p.playerId]),
           })),
-          seq: Math.max(cur.seq, msg.seq),
+          seq: this.nextSeq(cur.seq, msg.seq),
         });
         break;
-      case 'PHASE_ADVANCED':
+      }
+      case 'PHASE_ADVANCED': {
+        const safeAct = Number.isFinite(msg.act) && msg.act >= 1 ? Math.round(msg.act) : cur.act;
+        const safeFloor =
+          Number.isFinite(msg.floor) && msg.floor >= 0 ? Math.round(msg.floor) : cur.floor;
         this.applySnapshot({
           ...cur,
           phase: msg.toPhase,
-          act: msg.act,
-          floor: msg.floor,
-          currentNodeId: msg.act > cur.act ? null : cur.currentNodeId,
+          act: safeAct,
+          floor: safeFloor,
+          currentNodeId: safeAct > cur.act ? null : cur.currentNodeId,
           phaseReady: {},
           fight: msg.toPhase === 'victory' || msg.toPhase === 'defeat' ? cur.fight : null,
           players: cur.players.map(p => ({ ...p, phaseReady: false })),
-          seq: Math.max(cur.seq, msg.seq),
+          seq: this.nextSeq(cur.seq, msg.seq),
         });
         break;
+      }
       case 'FIGHT_STARTED':
-        this.applySnapshot({
-          ...cur,
-          phase: 'fight',
-          fight: msg.fight,
-          seq: Math.max(cur.seq, msg.seq),
-        });
+        if (
+          msg.fight &&
+          Number.isFinite(msg.fight.bossHp) &&
+          msg.fight.bossHp >= 0 &&
+          Number.isFinite(msg.fight.bossMaxHp) &&
+          msg.fight.bossMaxHp > 0
+        ) {
+          this.applySnapshot({
+            ...cur,
+            phase: 'fight',
+            fight: msg.fight,
+            seq: this.nextSeq(cur.seq, msg.seq),
+          });
+        }
         break;
       case 'BOSS_DAMAGED':
         if (cur.fight) {
-          const nextByPlayer = {
-            ...cur.fight.damageByPlayer,
-            [msg.fromPlayerId]: (cur.fight.damageByPlayer[msg.fromPlayerId] ?? 0) + msg.amount,
-          };
+          const safeAmount =
+            typeof msg.amount === 'number' && Number.isFinite(msg.amount) && msg.amount >= 0
+              ? msg.amount
+              : 0;
+          const safeBossMaxHp =
+            typeof msg.bossMaxHp === 'number' && Number.isFinite(msg.bossMaxHp) && msg.bossMaxHp > 0
+              ? msg.bossMaxHp
+              : cur.fight.bossMaxHp;
+          const safeBossHp =
+            typeof msg.bossHp === 'number' && Number.isFinite(msg.bossHp) && msg.bossHp >= 0
+              ? Math.min(safeBossMaxHp, msg.bossHp)
+              : cur.fight.bossHp;
+          const hasFromId = typeof msg.fromPlayerId === 'string' && msg.fromPlayerId.length > 0;
+          const nextByPlayer = hasFromId
+            ? {
+                ...cur.fight.damageByPlayer,
+                [msg.fromPlayerId]: (cur.fight.damageByPlayer[msg.fromPlayerId] ?? 0) + safeAmount,
+              }
+            : cur.fight.damageByPlayer;
+          const nextSetsByPlayer = hasFromId
+            ? {
+                ...cur.fight.setsByPlayer,
+                [msg.fromPlayerId]: (cur.fight.setsByPlayer[msg.fromPlayerId] ?? 0) + 1,
+              }
+            : cur.fight.setsByPlayer;
           const nextTimeline =
-            msg.amount > 0
+            safeAmount > 0
               ? [
                   ...(cur.fight.damageTimeline ?? [{ tMs: 0, byPlayer: {} }]),
                   { tMs: Math.max(0, Date.now() - cur.fight.startedAt), byPlayer: nextByPlayer },
@@ -709,21 +757,21 @@ export class CoopClient {
             ...cur,
             fight: {
               ...cur.fight,
-              bossHp: msg.bossHp,
-              bossMaxHp: msg.bossMaxHp,
+              bossHp: safeBossHp,
+              bossMaxHp: safeBossMaxHp,
               damageByPlayer: nextByPlayer,
               ...(nextTimeline ? { damageTimeline: nextTimeline } : {}),
-              setsByPlayer: {
-                ...cur.fight.setsByPlayer,
-                [msg.fromPlayerId]: (cur.fight.setsByPlayer[msg.fromPlayerId] ?? 0) + 1,
-              },
+              setsByPlayer: nextSetsByPlayer,
             },
             players: cur.players.map(p =>
-              p.playerId === msg.fromPlayerId && typeof msg.combo === 'number'
+              p.playerId === msg.fromPlayerId &&
+              typeof msg.combo === 'number' &&
+              Number.isFinite(msg.combo) &&
+              msg.combo >= 0
                 ? { ...p, combo: msg.combo }
                 : p,
             ),
-            seq: Math.max(cur.seq, msg.seq),
+            seq: this.nextSeq(cur.seq, msg.seq),
           });
         }
         break;
@@ -734,15 +782,30 @@ export class CoopClient {
             fight: {
               ...cur.fight,
               parryPhase: msg.parryPhase,
-              parryMsLeft: msg.parryMsLeft,
-              parryDurationMs: msg.parryDurationMs,
-              fairnessStalled: msg.fairnessStalled,
-              parryStallsUsed: msg.parryStallsUsed,
-              boardHasCounter: msg.boardHasCounter,
+              parryMsLeft:
+                Number.isFinite(msg.parryMsLeft) && msg.parryMsLeft >= 0
+                  ? msg.parryMsLeft
+                  : cur.fight.parryMsLeft,
+              parryDurationMs:
+                Number.isFinite(msg.parryDurationMs) && msg.parryDurationMs >= 0
+                  ? msg.parryDurationMs
+                  : cur.fight.parryDurationMs,
+              fairnessStalled: Boolean(msg.fairnessStalled),
+              parryStallsUsed:
+                Number.isFinite(msg.parryStallsUsed) && msg.parryStallsUsed >= 0
+                  ? msg.parryStallsUsed
+                  : cur.fight.parryStallsUsed,
+              boardHasCounter:
+                msg.boardHasCounter && typeof msg.boardHasCounter === 'object'
+                  ? msg.boardHasCounter
+                  : cur.fight.boardHasCounter,
               ...(msg.parryByPlayer ? { parryByPlayer: msg.parryByPlayer } : {}),
-              totalParries: msg.totalParries,
+              totalParries:
+                Number.isFinite(msg.totalParries) && msg.totalParries >= 0
+                  ? msg.totalParries
+                  : cur.fight.totalParries,
             },
-            seq: Math.max(cur.seq, msg.seq),
+            seq: this.nextSeq(cur.seq, msg.seq),
           });
         }
         break;
@@ -752,12 +815,20 @@ export class CoopClient {
             ...cur,
             fight: {
               ...cur.fight,
-              timerRemainingMs: msg.timerRemainingMs,
-              timerSec: msg.timerSec,
-              timerUpdatedAt: msg.serverNow,
-              serverNow: msg.serverNow,
+              timerRemainingMs:
+                Number.isFinite(msg.timerRemainingMs) && msg.timerRemainingMs >= 0
+                  ? msg.timerRemainingMs
+                  : cur.fight.timerRemainingMs,
+              timerSec:
+                Number.isFinite(msg.timerSec) && msg.timerSec >= 0
+                  ? msg.timerSec
+                  : cur.fight.timerSec,
+              timerUpdatedAt: Number.isFinite(msg.serverNow)
+                ? msg.serverNow
+                : cur.fight.timerUpdatedAt,
+              serverNow: Number.isFinite(msg.serverNow) ? msg.serverNow : cur.fight.serverNow,
             },
-            seq: Math.max(cur.seq, msg.seq),
+            seq: this.nextSeq(cur.seq, msg.seq),
           });
         }
         break;
@@ -772,7 +843,7 @@ export class CoopClient {
                 [msg.playerId]: msg.breakdown,
               },
             },
-            seq: Math.max(cur.seq, msg.seq),
+            seq: this.nextSeq(cur.seq, msg.seq),
           });
         }
         break;
@@ -784,7 +855,7 @@ export class CoopClient {
               ...cur.fight,
               synergy: msg.synergy,
             },
-            seq: Math.max(cur.seq, msg.seq),
+            seq: this.nextSeq(cur.seq, msg.seq),
           });
         }
         break;
@@ -797,12 +868,18 @@ export class CoopClient {
                   ...p,
                   hearts: 0,
                   caged: true,
-                  rescueProgress: msg.rescueProgress,
-                  rescueNeeded: msg.rescueNeeded,
+                  rescueProgress:
+                    Number.isFinite(msg.rescueProgress) && msg.rescueProgress >= 0
+                      ? msg.rescueProgress
+                      : 0,
+                  rescueNeeded:
+                    Number.isFinite(msg.rescueNeeded) && msg.rescueNeeded >= 1
+                      ? msg.rescueNeeded
+                      : p.rescueNeeded,
                 }
               : p,
           ),
-          seq: Math.max(cur.seq, msg.seq),
+          seq: this.nextSeq(cur.seq, msg.seq),
         });
         break;
       case 'PLAYER_RESCUE_PROGRESS':
@@ -812,38 +889,51 @@ export class CoopClient {
             p.playerId === msg.playerId
               ? {
                   ...p,
-                  rescueProgress: msg.rescueProgress,
-                  rescueNeeded: msg.rescueNeeded,
+                  rescueProgress:
+                    Number.isFinite(msg.rescueProgress) && msg.rescueProgress >= 0
+                      ? msg.rescueProgress
+                      : p.rescueProgress,
+                  rescueNeeded:
+                    Number.isFinite(msg.rescueNeeded) && msg.rescueNeeded >= 1
+                      ? msg.rescueNeeded
+                      : p.rescueNeeded,
                 }
               : p,
           ),
-          seq: Math.max(cur.seq, msg.seq),
+          seq: this.nextSeq(cur.seq, msg.seq),
         });
         break;
       case 'PLAYER_REVIVED':
         this.applySnapshot({
           ...cur,
-          players: cur.players.map(p =>
-            p.playerId === msg.playerId
-              ? {
-                  ...p,
-                  caged: false,
-                  hearts: msg.hearts,
-                  rescueProgress: 0,
-                }
-              : p,
-          ),
-          seq: Math.max(cur.seq, msg.seq),
+          players: cur.players.map(p => {
+            if (p.playerId !== msg.playerId) return p;
+            const rawHearts =
+              typeof msg.hearts === 'number' && Number.isFinite(msg.hearts) && msg.hearts >= 0
+                ? msg.hearts
+                : Math.max(1, Number.isFinite(p.hearts) ? p.hearts : 1);
+            const safeMax = Number.isFinite(p.maxHearts) && p.maxHearts >= 1 ? p.maxHearts : rawHearts;
+            return {
+              ...p,
+              caged: false,
+              hearts: Math.min(safeMax, Math.max(0, Math.round(rawHearts))),
+              rescueProgress: 0,
+            };
+          }),
+          seq: this.nextSeq(cur.seq, msg.seq),
         });
         break;
       case 'FIGHT_ENDED':
         this.applySnapshot({
           ...cur,
           phase: msg.nextPhase,
-          fight: msg.fight,
+          fight:
+            msg.fight && Number.isFinite(msg.fight.bossHp) && msg.fight.bossHp >= 0
+              ? msg.fight
+              : cur.fight,
           phaseReady: {},
           players: cur.players.map(p => ({ ...p, phaseReady: false })),
-          seq: Math.max(cur.seq, msg.seq),
+          seq: this.nextSeq(cur.seq, msg.seq),
         });
         break;
       default:

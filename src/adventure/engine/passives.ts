@@ -1030,11 +1030,22 @@ export const beatPocketFor = (d: Draft): { minMs: number; maxMs: number } =>
     hasScaling(d, 'hare_fermata_overture') ? spTune('hare_fermata_overture', 'pocketNarrowPct', 0.25) : 0
   );
 
-const hareMaxHarmonyOf = (d: Draft): number => {
-  const baseMax = Math.max(1, Math.round(tuning(d, 'beat.maxStacks') || 5));
-  if (!hasScaling(d, 'hare_symphonic_crescendo')) return baseMax;
+/** Pure March Hare max Harmony cap (5 base, expanded up to 10 by Grand Crescendo). */
+export const hareMaxHarmonyForValues = (
+  baseMaxStacks: number,
+  scalingPassive: ScalingPassiveId | null | undefined,
+  scalingStacks: number
+): number => {
+  const baseMax = Math.max(1, Math.round(baseMaxStacks || 5));
+  if (scalingPassive !== 'hare_symphonic_crescendo') return baseMax;
   const cap = spTune('hare_symphonic_crescendo', 'maxHarmonyCap', 10);
-  return Math.min(cap, baseMax + (d.passive.scalingStacks ?? 0));
+  return Math.min(Math.max(cap, baseMax), baseMax + Math.max(0, Math.round(scalingStacks)));
+};
+
+/** Live March Hare max Harmony cap for both engine `Draft` and HUD `RunState`. */
+export const hareMaxHarmonyOf = (state: Draft | RunState): number => {
+  const baseMax = '_mods' in state ? tuning(state, 'beat.maxStacks') : passiveTuningOf(state, 'beat.maxStacks');
+  return hareMaxHarmonyForValues(baseMax, state.scalingPassive, state.passive.scalingStacks ?? 0);
 };
 
 /** Rule effect `addHarmony(amount)`. */

@@ -301,6 +301,8 @@ export interface WeaponEvolutionRuntime {
   overchargeProgress?: number;
   /** Steps required for the next Ascension while `phase === 'active'` and `permanent === true` */
   overchargeTarget?: number;
+  /** Banked sub-3000ms fractional charge from `extendEvolutions` toward the next Overcharge step */
+  overchargeExtendMs?: number;
   /** Internal seen trait values for `trait_cycle` conditions */
   seenCycleValues?: (string | number)[];
   /** Baseline synergy counter snapshot when entering `'charging'` (for `synergy_delta`) */

@@ -72,10 +72,21 @@ import {
   allSets,
   canMatchLockedCurse,
   canSelectCard,
+  countDifferentAttributes,
   hasAnySet,
   isCardSelectable,
+  isRainbowMatch,
   isSelectable,
 } from '@/adventure/engine/sets';
+import {
+  isCardHazard,
+  isCardMarked,
+  isCardSticky,
+  isCardStickyOrCracked,
+} from '@/adventure/engine/cardPredicates';
+import { setAdvancesChargingEvo } from '@/adventure/engine/evolutions';
+import { GRID_COLS, isCardEmber, snareTarget } from '@/adventure/engine/fight';
+import { cornerSlots } from '@/adventure/engine/growth';
 import { setMatchesCounter } from '@/adventure/engine/parry';
 import { createRng, type Rng } from '@/adventure/engine/rng';
 
@@ -487,12 +498,21 @@ export interface PbtFightConfig {
   trackRuleFirings?: boolean;
 }
 
+/** Canonical set of all 60 Armory weapon IDs for O(1) validation. */
+const VALID_ARMORY_WEAPON_ID_SET: ReadonlySet<string> = new Set(ALL_ARMORY_WEAPON_IDS);
+
 const normalizeWeaponSpecs = (specs: readonly WeaponSpec[] | undefined): WeaponLoadoutItem[] => {
   if (!specs || specs.length === 0) return [];
   const seen = new Set<string>();
   const out: WeaponLoadoutItem[] = [];
   for (const item of specs) {
     const id = typeof item === 'string' ? item : item.id;
+    if (!VALID_ARMORY_WEAPON_ID_SET.has(id)) {
+      throw new Error(
+        `[PBT harness] Unknown Armory weapon ID "${id}" passed in PbtFightConfig.weapons. ` +
+          `Use a canonical ID from ALL_ARMORY_WEAPON_IDS.`
+      );
+    }
     if (seen.has(id)) continue;
     seen.add(id);
     const rawLevel = typeof item === 'string' ? 1 : item.level;
@@ -506,12 +526,39 @@ const normalizeWeaponSpecs = (specs: readonly WeaponSpec[] | undefined): WeaponL
   return out;
 };
 
+const validateEquippedEvolutions = (
+  equipped: Readonly<Record<string, string>> | undefined
+): Record<string, string> => {
+  const out: Record<string, string> = {};
+  if (!equipped) return out;
+  for (const [weaponId, evoId] of Object.entries(equipped)) {
+    if (!VALID_ARMORY_WEAPON_ID_SET.has(weaponId)) {
+      throw new Error(
+        `[PBT harness] Unknown Armory weapon ID "${weaponId}" in PbtFightConfig.equippedEvolutions.`
+      );
+    }
+    const def = WEAPON_EVOLUTION_MAP.get(evoId);
+    if (!def) {
+      throw new Error(
+        `[PBT harness] Unknown weapon evolution ID "${evoId}" for weapon "${weaponId}" in PbtFightConfig.equippedEvolutions.`
+      );
+    }
+    if (def.weaponId !== weaponId) {
+      throw new Error(
+        `[PBT harness] Evolution "${evoId}" belongs to weapon "${def.weaponId}", not "${weaponId}".`
+      );
+    }
+    out[weaponId] = evoId;
+  }
+  return out;
+};
+
 /** Build a clean `AdventureSave` matching `config` (useful for both fight and UI/loadout PBTs). */
 export const createPbtSave = (config: PbtFightConfig = {}): AdventureSave => {
   const fighter: CharacterName = config.fighter ?? 'Orange Tabby';
   const loadout = normalizeWeaponSpecs(config.weapons);
   const weaponIds = loadout.map(w => w.id);
-  const equippedEvolutions: Record<string, string> = { ...(config.equippedEvolutions ?? {}) };
+  const equippedEvolutions = validateEquippedEvolutions(config.equippedEvolutions);
   const unlockedSet = new Set<string>([
     ...(config.unlockedWeaponEvolutions ?? []),
     ...Object.values(equippedEvolutions),
@@ -1462,3 +1509,576 @@ export const assertCoreRunInvariants = (
     }
   }
 };
+
+// ─── 5. Deep-Freeze Immutability Guard ──────────────────────────────────────
+
+/** Objects already recursively deep-frozen (including Set/Map mutator traps). */
+const DEEP_FROZEN_CACHE = new WeakSet<object>();
+
+const throwFrozenSet = (): never => {
+  throw new TypeError('Cannot mutate deep-frozen Set');
+};
+
+const throwFrozenMap = (): never => {
+  throw new TypeError('Cannot mutate deep-frozen Map');
+};
+
+const throwFrozenArray = (): never => {
+  throw new TypeError('Cannot mutate deep-frozen Array');
+};
+
+const makeFrozenSetter = (key: string | symbol) => (): never => {
+  throw new TypeError(`Cannot mutate deep-frozen property "${String(key)}"`);
+};
+
+const ARRAY_MUTATORS = [
+  'push',
+  'pop',
+  'shift',
+  'unshift',
+  'splice',
+  'sort',
+  'reverse',
+  'fill',
+  'copyWithin',
+] as const;
+
+const freezeRecursive = (value: unknown, visiting: WeakSet<object>): void => {
+  if (value === null || typeof value !== 'object') return;
+  if (ArrayBuffer.isView(value)) return;
+  const obj = value as object;
+  if (DEEP_FROZEN_CACHE.has(obj) || visiting.has(obj)) return;
+  visiting.add(obj);
+
+  if (obj instanceof Set) {
+    for (const item of obj.values()) {
+      freezeRecursive(item, visiting);
+    }
+    if (!Object.isFrozen(obj)) {
+      Object.defineProperties(obj, {
+        add: { value: throwFrozenSet, writable: false, configurable: false },
+        delete: { value: throwFrozenSet, writable: false, configurable: false },
+        clear: { value: throwFrozenSet, writable: false, configurable: false },
+      });
+      Object.freeze(obj);
+    }
+  } else if (obj instanceof Map) {
+    for (const [k, v] of obj.entries()) {
+      freezeRecursive(k, visiting);
+      freezeRecursive(v, visiting);
+    }
+    if (!Object.isFrozen(obj)) {
+      Object.defineProperties(obj, {
+        set: { value: throwFrozenMap, writable: false, configurable: false },
+        delete: { value: throwFrozenMap, writable: false, configurable: false },
+        clear: { value: throwFrozenMap, writable: false, configurable: false },
+      });
+      Object.freeze(obj);
+    }
+  } else if (Array.isArray(obj)) {
+    const canTrap = !Object.isFrozen(obj);
+    for (let i = 0; i < obj.length; i++) {
+      const desc = Object.getOwnPropertyDescriptor(obj, i);
+      if (desc && 'value' in desc) {
+        const itemVal = desc.value;
+        freezeRecursive(itemVal, visiting);
+        if (canTrap && desc.configurable) {
+          Object.defineProperty(obj, i, {
+            get: () => itemVal,
+            set: makeFrozenSetter(String(i)),
+            enumerable: desc.enumerable ?? true,
+            configurable: false,
+          });
+        }
+      }
+    }
+    if (canTrap) {
+      for (const m of ARRAY_MUTATORS) {
+        Object.defineProperty(obj, m, {
+          value: throwFrozenArray,
+          writable: false,
+          configurable: false,
+          enumerable: false,
+        });
+      }
+      Object.freeze(obj);
+    }
+  } else {
+    const canTrap = !Object.isFrozen(obj);
+    const keys: (string | symbol)[] = [
+      ...Object.getOwnPropertyNames(obj),
+      ...Object.getOwnPropertySymbols(obj),
+    ];
+    for (let i = 0; i < keys.length; i++) {
+      const key = keys[i];
+      const desc = Object.getOwnPropertyDescriptor(obj, key);
+      if (desc && 'value' in desc) {
+        const propVal = desc.value;
+        freezeRecursive(propVal, visiting);
+        if (canTrap && desc.configurable) {
+          Object.defineProperty(obj, key, {
+            get: () => propVal,
+            set: makeFrozenSetter(key),
+            enumerable: desc.enumerable ?? true,
+            configurable: false,
+          });
+        }
+      }
+    }
+    if (canTrap) Object.freeze(obj);
+  }
+
+  visiting.delete(obj);
+  DEEP_FROZEN_CACHE.add(obj);
+};
+
+/**
+ * Recursively freeze plain objects, arrays, Maps, and Sets (guarding cycles).
+ * Mutating any property, array element, Map entry, or Set member throws `TypeError`
+ * immediately so `runReducer(deepFreeze(prevState), action)` catches any illegal
+ * in-place state mutation.
+ */
+export const deepFreeze = <T>(obj: T): T => {
+  if (obj === null || typeof obj !== 'object') return obj;
+  freezeRecursive(obj, new WeakSet<object>());
+  return obj;
+};
+
+// ─── 6. Smart / Goal-Seeking Set Selector ───────────────────────────────────
+
+export type SmartSetGoal =
+  | 'any'
+  | 'climb'
+  | 'rainbow'
+  | 'same_color'
+  | 'same_shape'
+  | 'same_number'
+  | 'diff_number'
+  | 'marked'
+  | 'holo'
+  | 'hazard'
+  | 'sticky'
+  | 'evo_charge'
+  | 'single_row'
+  | 'corners'
+  | 'parry_counter'
+  | 'linked'
+  | 'veiled'
+  | 'ember';
+
+export interface SelectSmartSetOptions {
+  /** When true, returns `null` if no legal Set satisfies `goal` (default: false, falls back to any legal Set). */
+  strict?: boolean;
+}
+
+const isSetSameColor = (set: readonly Card[]): boolean => {
+  const concrete = set.filter(c => !c.isWild);
+  return concrete.length <= 1 || concrete.every(c => c.color === concrete[0].color);
+};
+
+const isSetSameShape = (set: readonly Card[]): boolean => {
+  const concrete = set.filter(c => !c.isWild);
+  return concrete.length <= 1 || concrete.every(c => c.shape === concrete[0].shape);
+};
+
+const isSetSameNumber = (set: readonly Card[], attrs: readonly AttributeName[]): boolean => {
+  if (!attrs.includes('number')) return false;
+  const concrete = set.filter(c => !c.isWild);
+  return concrete.length <= 1 || concrete.every(c => c.number === concrete[0].number);
+};
+
+const isSetDiffNumber = (set: readonly Card[], attrs: readonly AttributeName[]): boolean => {
+  if (!attrs.includes('number')) return false;
+  const concrete = set.filter(c => !c.isWild);
+  return concrete.length === 0 || new Set(concrete.map(c => c.number)).size === concrete.length;
+};
+
+/**
+ * Pick a legal Set on `state.board` targeting a specific combat mechanic (`climb`,
+ * `rainbow`, `same_color`, `same_shape`, `same_number`, `diff_number`, `marked`,
+ * `holo`, `hazard`, `sticky`, `evo_charge`, `single_row`, `corners`, etc.).
+ * Falls back to any legal Set when no Set matches `goal` unless `opts.strict` is true.
+ */
+export const selectSmartSet = (
+  state: RunState,
+  goal: SmartSetGoal,
+  rng?: SetSelector,
+  opts?: SelectSmartSetOptions
+): Card[] | null => {
+  const sets = findValidSets(state);
+  if (sets.length === 0) return null;
+  if (goal === 'any') return pickBySelector(sets, rng);
+
+  const slotById = new Map<string, number>();
+  state.board.forEach((c, idx) => slotById.set(c.id, idx));
+  const slotsOf = (set: readonly Card[]): number[] => set.map(c => slotById.get(c.id) ?? -1);
+
+  const linkedSlots = new Set<number>();
+  for (const conn of state.connections) {
+    linkedSlots.add(conn.positionA);
+    linkedSlots.add(conn.positionB);
+  }
+
+  const simplifiedAttrs = state.simplified
+    ? [state.simplified.attribute, ...(state.simplified.also ? [state.simplified.also.attribute] : [])]
+    : undefined;
+
+  let candidates: Card[][] = [];
+
+  switch (goal) {
+    case 'climb': {
+      const prevDiff = state.passive.prismPrevDiff || state.lastDiffCount || 0;
+      const maxDiff = Math.max(1, state.attributes.length);
+      const exactNext =
+        prevDiff === 0
+          ? sets.filter(set => countDifferentAttributes(set, state.attributes) === 1)
+          : prevDiff < maxDiff
+            ? sets.filter(set => countDifferentAttributes(set, state.attributes) === prevDiff + 1)
+            : sets.filter(set => countDifferentAttributes(set, state.attributes) === 1);
+      if (exactNext.length > 0) {
+        candidates = exactNext;
+      } else {
+        const higher = sets.filter(set => countDifferentAttributes(set, state.attributes) > prevDiff);
+        candidates =
+          higher.length > 0
+            ? higher
+            : sets.filter(set => countDifferentAttributes(set, state.attributes) !== prevDiff);
+      }
+      break;
+    }
+
+    case 'rainbow':
+      candidates = sets.filter(set => isRainbowMatch(set, state.attributes, simplifiedAttrs));
+      break;
+
+    case 'same_color':
+      candidates = sets.filter(isSetSameColor);
+      break;
+
+    case 'same_shape':
+      candidates = sets.filter(isSetSameShape);
+      break;
+
+    case 'same_number':
+      candidates = sets.filter(set => isSetSameNumber(set, state.attributes));
+      break;
+
+    case 'diff_number':
+      candidates = sets.filter(set => isSetDiffNumber(set, state.attributes));
+      break;
+
+    case 'marked':
+      candidates = sets.filter(set => set.some(c => isCardMarked(c, state.gear.bounty)));
+      break;
+
+    case 'holo':
+      candidates = sets.filter(set => set.some(c => Boolean(c.holo)));
+      break;
+
+    case 'hazard': {
+      const defuserIds = new Set<string>();
+      const bombIds = new Set<string>(state.timeBombIds);
+      state.board.forEach((c, idx) => {
+        if (c.snare) {
+          const targetIdx = snareTarget(idx, c.snare, state.board.length);
+          if (targetIdx !== null && state.board[targetIdx]) {
+            defuserIds.add(state.board[targetIdx].id);
+          }
+        }
+        if (c.hasBomb || c.hasCountdown) bombIds.add(c.id);
+      });
+      const defusers = sets.filter(set => set.some(c => defuserIds.has(c.id) || bombIds.has(c.id)));
+      candidates =
+        defusers.length > 0
+          ? defusers
+          : sets.filter(set => set.some(c => isCardHazard(c) || Boolean(c.snare)));
+      break;
+    }
+
+    case 'sticky': {
+      const activeSticky = sets.filter(set => set.some(isCardSticky));
+      candidates =
+        activeSticky.length > 0
+          ? activeSticky
+          : sets.filter(set => set.some(isCardStickyOrCracked));
+      break;
+    }
+
+    case 'evo_charge': {
+      if (state.weaponEvolutions.length > 0) {
+        let bestScore = 0;
+        const best: Card[][] = [];
+        for (const set of sets) {
+          const slots = slotsOf(set);
+          let score = 0;
+          for (const tracker of state.weaponEvolutions) {
+            if (setAdvancesChargingEvo(state, set, slots, linkedSlots, tracker)) {
+              score += tracker.almostReady ? 3 : tracker.phase === 'charging' ? 2 : 1;
+            }
+          }
+          if (score > bestScore) {
+            bestScore = score;
+            best.length = 0;
+            best.push(set);
+          } else if (score > 0 && score === bestScore) {
+            best.push(set);
+          }
+        }
+        candidates = best;
+      }
+      break;
+    }
+
+    case 'single_row':
+      candidates = sets.filter(set => {
+        const slots = slotsOf(set);
+        return slots.length === 3 && slots.every(s => s >= 0) && new Set(slots.map(s => Math.floor(s / GRID_COLS))).size === 1;
+      });
+      break;
+
+    case 'corners': {
+      const corners = new Set(cornerSlots(state.board.length));
+      const twoPlus = sets.filter(set => slotsOf(set).filter(s => corners.has(s)).length >= 2);
+      candidates =
+        twoPlus.length > 0
+          ? twoPlus
+          : sets.filter(set => slotsOf(set).some(s => corners.has(s)));
+      break;
+    }
+
+    case 'parry_counter':
+      if (state.parry && state.parry.phase === 'windup') {
+        const req = state.parry.spec.counter;
+        candidates = sets.filter(set => setMatchesCounter(set, state.attributes, req));
+      }
+      break;
+
+    case 'linked':
+      candidates = sets.filter(set => slotsOf(set).some(s => linkedSlots.has(s)));
+      break;
+
+    case 'veiled':
+      candidates = sets.filter(set => set.some(c => Boolean(c.veiled)));
+      break;
+
+    case 'ember':
+      candidates = sets.filter(set => set.some(c => isCardEmber(c)));
+      break;
+  }
+
+  if (candidates.length > 0) return pickBySelector(candidates, rng);
+  return opts?.strict ? null : pickBySelector(sets, rng);
+};
+
+// ─── 7. State-Space Coverage / Reachability Tracker ─────────────────────────
+
+export interface PbtCoverageCounts {
+  runs: number;
+  steps: number;
+  echoes: number;
+  fireBurns: number;
+  linksCreated: number;
+  linksDestroyed: number;
+  parries: number;
+  staggers: number;
+  shadingSurges: number;
+  shadingActive: number;
+  evosIgnited: number;
+  multiEvoActive: number;
+  evoAscensions: number;
+  boardWipes: number;
+  overheals: number;
+  trapsDefused: number;
+  boardShrunk: number;
+  boardGrown: number;
+  waveTransitions: number;
+  mistakes: number;
+  graces: number;
+  hints: number;
+  holoCards: number;
+  marks: number;
+  sacrifices: number;
+  peeks: number;
+}
+
+export type PbtCoverageKey = keyof PbtCoverageCounts;
+
+const emptyCoverageCounts = (): PbtCoverageCounts => ({
+  runs: 0,
+  steps: 0,
+  echoes: 0,
+  fireBurns: 0,
+  linksCreated: 0,
+  linksDestroyed: 0,
+  parries: 0,
+  staggers: 0,
+  shadingSurges: 0,
+  shadingActive: 0,
+  evosIgnited: 0,
+  multiEvoActive: 0,
+  evoAscensions: 0,
+  boardWipes: 0,
+  overheals: 0,
+  trapsDefused: 0,
+  boardShrunk: 0,
+  boardGrown: 0,
+  waveTransitions: 0,
+  mistakes: 0,
+  graces: 0,
+  hints: 0,
+  holoCards: 0,
+  marks: 0,
+  sacrifices: 0,
+  peeks: 0,
+});
+
+/**
+ * Records occurrences of major combat phenomena across stateful/fuzz runs so PBT
+ * suites can verify real state-space reachability instead of only exercising plain Sets.
+ */
+export class PbtCoverageTracker {
+  private counts: PbtCoverageCounts = emptyCoverageCounts();
+
+  /** Record the initial state of a fuzz run (captures starting shrunk/grown/shading/linked boards). */
+  observeRunStart(initial: RunState): void {
+    this.counts.runs += 1;
+    if (initial.board.length < 12) this.counts.boardShrunk += 1;
+    if (initial.board.length > 12) this.counts.boardGrown += 1;
+    if (initial.connections.length > 0) this.counts.linksCreated += initial.connections.length;
+    if (initial.surge?.active) this.counts.shadingSurges += 1;
+    if (initial.attributes.includes('shading') || initial.surge?.active) this.counts.shadingActive += 1;
+    if (initial.board.some(c => c.holo)) this.counts.holoCards += 1;
+    if (initial.board.some(c => isCardMarked(c, initial.gear.bounty))) this.counts.marks += 1;
+  }
+
+  /** Record deltas and events produced by a single `prev -> next` reducer transition. */
+  observeTransition(prev: RunState, next: RunState, action?: RunAction): void {
+    this.counts.steps += 1;
+
+    const newEvents = next.events.filter(ev => ev.id > prev.eventSeq);
+
+    const deltaEchoes = Math.max(0, next.fightMetrics.echoes - prev.fightMetrics.echoes);
+    this.counts.echoes += deltaEchoes;
+
+    const deltaBurns = Math.max(
+      0,
+      next.fightMetrics.burns - prev.fightMetrics.burns +
+        Math.max(0, next.fightMetrics.cardsBurned - prev.fightMetrics.cardsBurned)
+    );
+    this.counts.fireBurns += deltaBurns;
+
+    const deltaLinksCreated = Math.max(0, next.fightMetrics.linksCreated - prev.fightMetrics.linksCreated);
+    this.counts.linksCreated += deltaLinksCreated;
+
+    const deltaLinksDestroyed = Math.max(0, next.fightMetrics.linksDestroyed - prev.fightMetrics.linksDestroyed);
+    this.counts.linksDestroyed += deltaLinksDestroyed;
+
+    const deltaParries = Math.max(0, next.parriesLanded - prev.parriesLanded);
+    this.counts.parries += deltaParries;
+
+    const enteredStagger =
+      next.parry?.phase === 'staggered' && prev.parry?.phase !== 'staggered';
+    const hitWhileStaggered =
+      Boolean(next.lastSetIgnition?.staggered) && next.lastSetIgnition?.id !== prev.lastSetIgnition?.id;
+    if (enteredStagger || hitWhileStaggered) {
+      this.counts.staggers += 1;
+    }
+
+    const enteredSurge = Boolean(next.surge?.active && !prev.surge?.active);
+    const deltaSurgeSets = Math.max(0, next.fightMetrics.surgeSets - prev.fightMetrics.surgeSets);
+    if (enteredSurge || deltaSurgeSets > 0) {
+      this.counts.shadingSurges += Math.max(1, deltaSurgeSets);
+    }
+
+    const deltaShadingTrig = Math.max(0, next.fightMetrics.shadingTriggered - prev.fightMetrics.shadingTriggered);
+    if (
+      enteredSurge ||
+      deltaSurgeSets > 0 ||
+      deltaShadingTrig > 0 ||
+      (next.attributes.includes('shading') && !prev.attributes.includes('shading'))
+    ) {
+      this.counts.shadingActive += 1;
+    }
+
+    const deltaEvosIgnited = Math.max(0, next.evolutionsTriggered - prev.evolutionsTriggered);
+    this.counts.evosIgnited += deltaEvosIgnited;
+
+    const activeEvoCount = next.weaponEvolutions.filter(e => e.phase === 'active').length;
+    if (activeEvoCount >= 2) {
+      this.counts.multiEvoActive += 1;
+    }
+
+    let ascensions = newEvents.filter(ev => ev.type === 'evolution_ascend').length;
+    if (ascensions === 0) {
+      for (const cur of next.weaponEvolutions) {
+        const before = prev.weaponEvolutions.find(e => e.evoId === cur.evoId);
+        if ((cur.ascensionTier ?? 0) >= 2 && (cur.ascensionTier ?? 0) > (before?.ascensionTier ?? 0)) {
+          ascensions += 1;
+        }
+      }
+    }
+    this.counts.evoAscensions += ascensions;
+
+    this.counts.boardWipes += Math.max(0, next.fightMetrics.boardWipes - prev.fightMetrics.boardWipes);
+    this.counts.overheals += Math.max(0, next.fightMetrics.overheals - prev.fightMetrics.overheals);
+    this.counts.trapsDefused += Math.max(0, next.trapsDefused - prev.trapsDefused);
+
+    if (next.board.length < 12 && next.board.length < prev.board.length) {
+      this.counts.boardShrunk += 1;
+    }
+    if (next.board.length > 12 && next.board.length > prev.board.length) {
+      this.counts.boardGrown += 1;
+    }
+    if (next.wave > prev.wave) {
+      this.counts.waveTransitions += next.wave - prev.wave;
+    }
+
+    this.counts.mistakes += Math.max(0, next.mistakes - prev.mistakes);
+    this.counts.graces += Math.max(0, next.fightMetrics.gracesSaved - prev.fightMetrics.gracesSaved);
+    this.counts.hints += Math.max(0, next.fightMetrics.hintsUsed - prev.fightMetrics.hintsUsed);
+
+    const deltaHolo = Math.max(0, next.fightMetrics.holoCards - prev.fightMetrics.holoCards);
+    if (deltaHolo > 0) {
+      this.counts.holoCards += deltaHolo;
+    } else if (action?.type === 'MATCH' && action.cards.some(c => c.holo)) {
+      this.counts.holoCards += 1;
+    }
+
+    const deltaMarkSyn = Math.max(0, next.synergy.marks - prev.synergy.marks);
+    const matchedMarked =
+      action?.type === 'MATCH' && action.cards.some(c => isCardMarked(c, prev.gear.bounty));
+    if (deltaMarkSyn > 0 || matchedMarked) {
+      this.counts.marks += Math.max(1, deltaMarkSyn);
+    }
+
+    if (action?.type === 'SACRIFICE' && next !== prev) {
+      this.counts.sacrifices += 1;
+    }
+    if (action?.type === 'PEEK_SHELL' && next !== prev) {
+      this.counts.peeks += 1;
+    }
+  }
+
+  /** Merge counts from another tracker into this one. */
+  merge(other: PbtCoverageTracker): void {
+    const snap = other.snapshot();
+    for (const key of Object.keys(this.counts) as PbtCoverageKey[]) {
+      this.counts[key] += snap[key];
+    }
+  }
+
+  /** Return a shallow immutable copy of the current coverage counts. */
+  snapshot(): Readonly<PbtCoverageCounts> {
+    return { ...this.counts };
+  }
+
+  /** Assert that every listed phenomenon was reached at least `minCount` times (default: 1). */
+  assertReached(keys: readonly PbtCoverageKey[], minCount = 1): void {
+    const missing = keys.filter(k => this.counts[k] < minCount);
+    if (missing.length > 0) {
+      throw new Error(
+        `[PBT reachability] Unreached combat states (< ${minCount}): [${missing.join(', ')}]. Full coverage: ${JSON.stringify(this.counts)}`
+      );
+    }
+  }
+}

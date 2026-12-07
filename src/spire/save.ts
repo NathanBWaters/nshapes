@@ -132,46 +132,78 @@ export const hydrateSpireRun = (rawParsed: unknown): SpireRun | null => {
     bonusClockSeconds?: number;
     evolutionLabTier?: number;
   };
-  if (parsed?.version !== 1 || !parsed.map || !parsed.fighter) return null;
+  if (
+    parsed.version !== 1 ||
+    !isRecord(parsed.map) ||
+    !Array.isArray(parsed.map.nodes) ||
+    typeof parsed.fighter !== 'string' ||
+    !parsed.fighter.trim()
+  ) {
+    return null;
+  }
 
   // Migrate older saved runs that stored flat upgrade counters instead of shared `upgrades`
-  const upgrades: Record<string, number> = { ...(parsed.upgrades ?? {}) };
-  if (!parsed.upgrades) {
-    if (parsed.bonusDamagePerMatch) upgrades.heavy_hitter = parsed.bonusDamagePerMatch;
-    if (parsed.bonusClockSeconds) upgrades.hourglass = Math.round(parsed.bonusClockSeconds / 8);
-    upgrades.evolution_lab = parsed.evolutionLabTier ?? 1;
+  const upgrades: Record<string, number> = {};
+  if (isRecord(parsed.upgrades)) {
+    for (const [k, v] of Object.entries(parsed.upgrades)) {
+      if (typeof v === 'number' && Number.isFinite(v)) upgrades[k] = v;
+    }
+  } else {
+    if (typeof parsed.bonusDamagePerMatch === 'number' && Number.isFinite(parsed.bonusDamagePerMatch) && parsed.bonusDamagePerMatch) {
+      upgrades.heavy_hitter = parsed.bonusDamagePerMatch;
+    }
+    if (typeof parsed.bonusClockSeconds === 'number' && Number.isFinite(parsed.bonusClockSeconds) && parsed.bonusClockSeconds) {
+      upgrades.hourglass = Math.round(parsed.bonusClockSeconds / 8);
+    }
+    upgrades.evolution_lab =
+      typeof parsed.evolutionLabTier === 'number' && Number.isFinite(parsed.evolutionLabTier)
+        ? parsed.evolutionLabTier
+        : 1;
   }
 
   // Migrate older saved shop upgrade offers (`kind` → `upgradeId`) and strip legacy Arcana fields
-  const shop = parsed.shop
-    ? (() => {
-        const { arcana: _legacyShopArcana, ...shopRest } = parsed.shop as typeof parsed.shop & { arcana?: unknown };
-        void _legacyShopArcana;
-        return {
-          ...shopRest,
-          upgrades: parsed.shop.upgrades.map(u => {
-            const legacy = u as unknown as { upgradeId?: string; kind?: string; price: number; sold?: boolean; locked?: boolean };
-            return {
-              upgradeId: (legacy.upgradeId ?? legacy.kind ?? 'heavy_hitter') as SpireRun['shop'] extends null
-                ? never
-                : NonNullable<SpireRun['shop']>['upgrades'][number]['upgradeId'],
-              price: legacy.price,
-              sold: legacy.sold,
-              ...(legacy.locked ? { locked: true } : {}),
-            };
-          }),
-        };
-      })()
-    : null;
+  const shop =
+    isRecord(parsed.shop) && Array.isArray(parsed.shop.upgrades)
+      ? (() => {
+          const { arcana: _legacyShopArcana, ...shopRest } = parsed.shop as Record<string, unknown> & {
+            arcana?: unknown;
+          };
+          void _legacyShopArcana;
+          const migratedUpgrades = (parsed.shop.upgrades as unknown[])
+            .filter(isRecord)
+            .map(u => {
+              const rawId =
+                typeof u.upgradeId === 'string'
+                  ? u.upgradeId
+                  : typeof u.kind === 'string'
+                    ? u.kind
+                    : 'heavy_hitter';
+              const price = typeof u.price === 'number' && Number.isFinite(u.price) ? u.price : 0;
+              return {
+                upgradeId: rawId as NonNullable<SpireRun['shop']>['upgrades'][number]['upgradeId'],
+                price,
+                sold: typeof u.sold === 'boolean' ? u.sold : undefined,
+                ...(u.locked ? { locked: true } : {}),
+              };
+            });
+          return {
+            ...(shopRest as unknown as NonNullable<SpireRun['shop']>),
+            weapons: (Array.isArray(shopRest.weapons) ? shopRest.weapons : []) as NonNullable<
+              SpireRun['shop']
+            >['weapons'],
+            upgrades: migratedUpgrades,
+          };
+        })()
+      : null;
 
-  const lockedShop = parsed.lockedShop
+  const lockedShop = isRecord(parsed.lockedShop)
     ? {
-        weapons: parsed.lockedShop.weapons ?? [],
-        upgrades: parsed.lockedShop.upgrades ?? [],
+        weapons: Array.isArray(parsed.lockedShop.weapons) ? parsed.lockedShop.weapons : [],
+        upgrades: Array.isArray(parsed.lockedShop.upgrades) ? parsed.lockedShop.upgrades : [],
       }
     : undefined;
 
-  const reward = parsed.reward
+  const reward = isRecord(parsed.reward)
     ? (() => {
         const {
           arcanaOptions: _legacyArcanaOptions,
@@ -182,19 +214,23 @@ export const hydrateSpireRun = (rawParsed: unknown): SpireRun | null => {
         void _legacyArcanaClaimed;
         return {
           ...rewardRest,
-          skillOptions: migrateSkillNodeIdList(rewardRest.skillOptions),
+          skillOptions: migrateSkillNodeIdList(
+            Array.isArray(rewardRest.skillOptions) ? rewardRest.skillOptions : undefined
+          ),
         };
       })()
     : null;
 
-  const campfire = parsed.campfire
+  const campfire = isRecord(parsed.campfire)
     ? {
         ...parsed.campfire,
-        skillOptions: migrateSkillNodeIdList(parsed.campfire.skillOptions),
+        skillOptions: migrateSkillNodeIdList(
+          Array.isArray(parsed.campfire.skillOptions) ? parsed.campfire.skillOptions : undefined
+        ),
       }
     : null;
 
-  const treasure = parsed.treasure
+  const treasure = isRecord(parsed.treasure)
     ? (() => {
         const { arcanaOffer: _legacyArcanaOffer, ...treasureRest } = parsed.treasure as typeof parsed.treasure & {
           arcanaOffer?: unknown;
@@ -204,7 +240,7 @@ export const hydrateSpireRun = (rawParsed: unknown): SpireRun | null => {
       })()
     : null;
 
-  const event = parsed.event
+  const event = isRecord(parsed.event)
     ? (() => {
         const {
           offeredArcana: _legacyOfferedArcana,
@@ -215,8 +251,12 @@ export const hydrateSpireRun = (rawParsed: unknown): SpireRun | null => {
         void _legacyPendingArcanaOffer;
         return {
           ...eventRest,
-          ...(eventRest.pendingSkillOptions
-            ? { pendingSkillOptions: migrateSkillNodeIdList(eventRest.pendingSkillOptions) }
+          ...(eventRest.pendingSkillOptions !== undefined
+            ? {
+                pendingSkillOptions: migrateSkillNodeIdList(
+                  Array.isArray(eventRest.pendingSkillOptions) ? eventRest.pendingSkillOptions : undefined
+                ),
+              }
             : {}),
         };
       })()
@@ -226,14 +266,14 @@ export const hydrateSpireRun = (rawParsed: unknown): SpireRun | null => {
   void _legacyRunArcana;
   const seenEvents = Array.isArray(parsed.seenEvents) ? parsed.seenEvents : [];
   const seenEnemies = Array.isArray(parsed.seenEnemies) ? parsed.seenEnemies : [];
-  const hydratedStats = parsed.stats
+  const hydratedStats = isRecord(parsed.stats)
     ? {
         ...parsed.stats,
         forgedRecipeIds: Array.isArray(parsed.stats.forgedRecipeIds)
           ? parsed.stats.forgedRecipeIds
           : [],
       }
-    : parsed.stats;
+    : undefined;
   const run: SpireRun = {
     ...(parsedRest as SpireRun),
     ...(hydratedStats ? { stats: hydratedStats } : {}),

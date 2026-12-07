@@ -1088,7 +1088,7 @@ describe('4. Bounded single-source scaling law & collateral guardrails', () => {
         weapons: [
           { id: 'prismatic-ray', level: 5 },
           { id: 'amplifier-coil', level: 5 },
-          { id: 'spark-wand', level: 5 },
+          { id: 'flint-spark', level: 5 },
         ],
         evos: {
           'prismatic-ray': 'prismatic-ray:orbital-lance',

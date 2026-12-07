@@ -771,7 +771,7 @@ const TREES: Record<CharacterName, TreeSpec> = {
       '1-7': ['Ice Mirror', 'lorc/mirror-mirror', 'Rainbow matches make your next weapon trigger fire twice.', rule(T.rainbow, [E.doubleNext]), 3, [3, 6]],
       '1-8': ['Frozen Prism', 'lorc/crystal-shine', 'Rainbows deal +4 prism damage and 50% chance to turn 1 card Holo.', { rules: [on(T.rainbow, [E.damage(4)], undefined, 'Frozen Prism!'), on(T.rainbow, [E.convert('holo', 1)], [C.chance(50)])] }, 4, [3, 7]],
       '0-5': ['Ice Shelf', 'lorc/lightning-helix', 'Patience matches make your next weapon trigger fire twice.', rule(T.set, [E.doubleNext], [C.patient]), 3, [2, 7]],
-      '1-9': ['Permafrost', 'lorc/time-trap', 'Rainbows power up your active evolutions toward their next boost.', rule(T.rainbow, [E.extend(4000)], [C.evolutionActive], '+4s Evo!'), 4, [4, 7]],
+      '1-9': ['Permafrost', 'lorc/time-trap', 'Rainbows power up your active evolutions toward their next boost.', rule(T.rainbow, [E.extend(4000)], [C.evolutionActive], 'Evo Surge!'), 4, [4, 7]],
       'x-1': [
         'Still Waters',
         'lorc/floating-crystal',
@@ -1588,7 +1588,7 @@ const TREES: Record<CharacterName, TreeSpec> = {
       'glass-1': [
         'All-In Heist',
         'lorc/glass-heart',
-        'Max Hearts locked at 1. Contraband matches hit ×2.25 and gain +10% per 10 battle coins!',
+        'Max Hearts locked at 1. Contraband pays +8 coins, hits ×2.25 & +10% per 10 battle coins!',
         {
           modifiers: {
             maxHearts: -999,
@@ -1944,7 +1944,7 @@ const TREES: Record<CharacterName, TreeSpec> = {
         'caro-asercion/capybara',
         'All-Bolt matches at Tier 2 fire Echo & cross blast; Calm penalty gone!',
         {
-          modifiers: { passiveTuning: { 'storm.calmMult': 0.15 } },
+          modifiers: { passiveTuning: { 'storm.calmMult': 0.2 } },
           rules: [on(T.set, [E.autoSet, E.explode(A.cross)], [C.stormTierAtLeast(2), C.boltSet], 'Cataclysm!')],
         },
         6,

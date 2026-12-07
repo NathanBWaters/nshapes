@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "currentEraId": "E46",
-  "currentAppVersion": "0.1.303",
+  "currentEraId": "E47",
+  "currentAppVersion": "0.1.304",
   "eras": [
     {
       "id": "E0",
@@ -950,19 +950,40 @@
           "levels"
         ]
       }
+    },
+    {
+      "id": "E47",
+      "minVersion": "0.1.304",
+      "date": "2026-12-07",
+      "commit": "20b011ce",
+      "summary": "PBT 2.0: add stateful fc.commands/deepFreeze, copy-truth, enemies/Spire/Prism/Co-Op PBT suites, 15-mutant proof, and fix 25 bugs",
+      "scope": "global",
+      "invalidated": {
+        "global": true,
+        "modes": [
+          "adventure",
+          "spire"
+        ],
+        "categories": [
+          "weapons",
+          "evolutions",
+          "fighters",
+          "levels"
+        ]
+      }
     }
   ],
   "fingerprints": {
     "engineFiles": {
       "virtual:globalConstants": "99822dc06414c072",
-      "src/adventure/engine/run.ts": "10552f5de0024087",
+      "src/adventure/engine/run.ts": "666c72d2ed1292f7",
       "src/adventure/engine/fight.ts": "c2eaf745e24b3cc7",
       "src/adventure/engine/gear.ts": "463efb46e0613b4f",
-      "src/adventure/engine/evolutions.ts": "79daf19732ec5a4c",
+      "src/adventure/engine/evolutions.ts": "b81ee174f3f81f9c",
       "src/adventure/engine/growth.ts": "90074cad01b02533",
       "src/adventure/engine/hazards.ts": "c7375a01e4f273ca",
       "src/adventure/engine/parry.ts": "c2130ff7b0dbc296",
-      "src/adventure/engine/passives.ts": "e17c85b52a0dafad",
+      "src/adventure/engine/passives.ts": "8a1a308cdbcae1b0",
       "src/adventure/engine/sets.ts": "2defaa712c409d5e",
       "src/adventure/engine/sources.ts": "54a1a34ffa36f049",
       "src/adventure/engine/dealer.ts": "8891c498f5d93724",
@@ -1237,7 +1258,7 @@
         "Axolotl": "b431349e8731eda2",
         "Bandit Raccoon": "02a96bb1ef3d2f40",
         "Cairn Turtle": "8814c4d325840626",
-        "Chill Capybara": "0bf0e55d7e8fbe04",
+        "Chill Capybara": "5de9efd42c11cd10",
         "Corgi": "c08fcbd8bdf99046",
         "Crafty Platypus": "353e3625c7ab77f6",
         "Ember Tiger": "86ee64c4c8183fad",

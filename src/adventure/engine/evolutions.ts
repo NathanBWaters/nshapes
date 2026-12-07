@@ -368,6 +368,7 @@ export const igniteWeaponEvolution = (
     ascensionTier: 1,
     overchargeProgress: 0,
     overchargeTarget: ocTarget,
+    overchargeExtendMs: 0,
     seenCycleValues: undefined,
     altSetsProgress: 0,
     ...(permanent && def.condition.kind === 'synergy_delta'
@@ -445,6 +446,7 @@ export const ascendWeaponEvolution = (d: Draft, index: number): boolean => {
     triggersCount: t.triggersCount + 1,
     overchargeProgress: 0,
     overchargeTarget: nextOcTarget,
+    overchargeExtendMs: 0,
     almostReady: false,
     seenCycleValues: undefined,
     altSetsProgress: 0,
@@ -513,6 +515,7 @@ export const endEvolution = (d: Draft, weaponId?: string): boolean => {
           activeRemainingMs: 0,
           cooldownRemainingMs: cd,
           progress: 0,
+          overchargeExtendMs: 0,
           almostReady: false,
           altSetsProgress: 0,
         }
@@ -546,9 +549,8 @@ export const extendEvolutions = (
   sourceWeaponId?: string,
   opts?: { advancePermanent?: boolean }
 ): boolean => {
-  if (ms <= 0) return false;
+  if (!Number.isFinite(ms) || ms <= 0) return false;
   const advancePermanent = opts?.advancePermanent ?? true;
-  const permTicks = advancePermanent ? Math.floor(ms / 3000) : 0;
   let extended = false;
   const permAdvanceIndices: { idx: number; def: WeaponEvolutionDef; ticks: number }[] = [];
   d.weaponEvolutions = d.weaponEvolutions.map((e, idx) => {
@@ -561,15 +563,31 @@ export const extendEvolutions = (
     const nextRemaining = Math.max(e.activeRemainingMs, Math.min(cap, e.activeRemainingMs + ms));
     const isPerm = Boolean(e.permanent ?? (def ? isPermanentEvolution(def) : false));
     if (isPerm && def) {
-      if (permTicks > 0) {
-        permAdvanceIndices.push({ idx, def, ticks: permTicks });
-        extended = true;
+      let nextE = e;
+      let changed = false;
+      if (advancePermanent && canAdvanceTracker(d, e, def)) {
+        const bank = (e.overchargeExtendMs ?? 0) + ms;
+        const ticks = Math.floor(bank / 3000);
+        const remainder = Math.round(bank) % 3000;
+        if (ticks > 0) {
+          permAdvanceIndices.push({ idx, def, ticks });
+        }
+        if (remainder !== (e.overchargeExtendMs ?? 0) || ticks > 0) {
+          nextE = { ...nextE, overchargeExtendMs: remainder };
+          changed = true;
+          extended = true;
+        }
       }
       if (nextRemaining > e.activeRemainingMs) {
+        nextE = {
+          ...nextE,
+          activeRemainingMs: nextRemaining,
+          durationMs: Math.max(e.durationMs, nextRemaining),
+        };
+        changed = true;
         extended = true;
-        return { ...e, activeRemainingMs: nextRemaining, durationMs: Math.max(e.durationMs, nextRemaining) };
       }
-      return e;
+      return changed ? nextE : e;
     }
     if (nextRemaining <= e.activeRemainingMs) return e;
     extended = true;

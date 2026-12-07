@@ -17,7 +17,7 @@ import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import { formatMultiplier } from '@/utils/bigNumber';
 import { comboWindowFor, DEFAULT_COMBO_WINDOW_MS, getPassive, getScalingPassive } from '../data/passives';
 import { passiveTuningOf } from '../engine/run';
-import { beatPocketForValues, patientWindowMsForMods } from '../engine/passives';
+import { beatPocketForValues, hareMaxHarmonyOf, patientWindowMsForMods } from '../engine/passives';
 import type { PassiveId, RunState } from '../types';
 import { gearModifiers } from './GearChips';
 import { INK } from './ui';
@@ -77,7 +77,7 @@ export const HareBeatChip: React.FC<{
   const p = run.passive;
   const { minMs, maxMs } = beatPocketWindowOf(run);
   const elapsed = p.hareBeatElapsedMs;
-  const maxStacks = Math.max(1, Math.round(passiveTuningOf(run, 'beat.maxStacks') || 5));
+  const maxStacks = hareMaxHarmonyOf(run);
   const isWaveOpener = run.setsThisWave === 0;
   const isHalfBeat =
     !isWaveOpener &&
@@ -254,10 +254,20 @@ export const PassiveChip: React.FC<{
       break;
     }
     case 'scrappy': {
-      const missing = run.hearts !== null && run.maxHearts !== null ? Math.max(0, run.maxHearts - run.hearts) : 0;
-      const total = passiveTuningOf(run, 'scrappy.base') + missing * passiveTuningOf(run, 'scrappy.perHeart');
-      label = `+${total}`;
-      lit = missing > 0;
+      const scrappyOff =
+        run.scalingPassive === 'tabby_cataclysm_purr' &&
+        run.hearts !== null &&
+        run.maxHearts !== null &&
+        run.hearts > run.maxHearts / 2;
+      if (scrappyOff) {
+        label = 'off';
+        lit = false;
+      } else {
+        const missing = run.hearts !== null && run.maxHearts !== null ? Math.max(0, run.maxHearts - run.hearts) : 0;
+        const total = passiveTuningOf(run, 'scrappy.base') + missing * passiveTuningOf(run, 'scrappy.perHeart');
+        label = `+${total}`;
+        lit = missing > 0;
+      }
       break;
     }
     case 'combo': {
@@ -285,9 +295,14 @@ export const PassiveChip: React.FC<{
       break;
     }
     case 'patience': {
-      const wait = patientWindowMsOf(run) - sinceRealSet;
-      label = wait <= 0 ? 'ready' : `${Math.ceil(wait / 1000)}s`;
-      lit = wait <= 2000;
+      if (run.scalingPassive === 'penguin_aurora_refraction') {
+        label = 'off';
+        lit = false;
+      } else {
+        const wait = patientWindowMsOf(run) - sinceRealSet;
+        label = wait <= 0 ? 'ready' : `${Math.ceil(wait / 1000)}s`;
+        lit = wait <= 2000;
+      }
       break;
     }
     case 'deep_freeze': label = run.frozenMs > 0 ? `${Math.ceil(run.frozenMs / 1000)}s` : 'rainbow'; lit = run.frozenMs > 0; break;

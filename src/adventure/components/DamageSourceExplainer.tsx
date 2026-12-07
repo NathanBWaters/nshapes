@@ -594,13 +594,13 @@ export const resolveDamageSourceCopy = (opts: {
       categoryLabel: 'BONUS',
       categoryColor: CATEGORY_COLORS.cardBonus,
       subtitle: subtitle ?? 'Board Effect',
-      what: 'Burning cards scorch the foe over time as they smolder and break, feeding Burn synergy and inheriting active match multipliers.',
+      what: 'Burning cards scorch the foe immediately as they burst and chain during match resolution, dealing burn damage boosted by that match’s multipliers and feeding Burn synergy.',
       details: [
         {
           icon: 'lorc/light-bulb',
           title: 'Tip',
           color: CATEGORY_COLORS.cardBonus,
-          text: 'Let burning cards finish on their own while you make fresh matches — they pay out damage automatically and fuel Burn Synergy hooks.',
+          text: 'Every fire wave resolves immediately as part of the match that lit it — stack match multipliers like Holo, Rainbow, or Parry to amplify the entire chain burn.',
         },
       ],
     };

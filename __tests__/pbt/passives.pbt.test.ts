@@ -1563,7 +1563,7 @@ describe('4. Glass Cannon 1-HP Lock (all 14 keystones) & Skill-Tree Rule Cap Law
             skillNodes: fixture.nodes,
             weapons: ['echo-stone', 'mending-charm', 'soul-harvest'],
             equippedEvolutions: {
-              'echo-stone': 'echo-stone:red-rum',
+              'echo-stone': 'echo-stone:resonance-wave',
               'soul-harvest': 'soul-harvest:reapers-toll',
             },
             levelId: '3-3',

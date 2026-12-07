@@ -511,6 +511,9 @@ describe('3. Balatro Breakdown & Follow-Up Conservation', () => {
   });
 
   it('conserves Echo Match follow-up damage in Balatro breakdown & ignitionFromLogEntry during Shading Surge and Rainbow matches', () => {
+    let observedRainbowEcho = 0;
+    let observedSurgeEcho = 0;
+
     fc.assert(
       fc.property(
         arbSeed,
@@ -525,7 +528,7 @@ describe('3. Balatro Breakdown & Follow-Up Conservation', () => {
             weapons: [
               { id: 'echo-stone', level: 5 },
               { id: 'chain-reaction', level: 5 },
-              ...(mode === 'rainbow' ? [{ id: 'prism-glass', level: 5 }] : []),
+              ...(mode === 'rainbow' ? [{ id: 'rainbow-charm', level: 5 }] : []),
             ],
             ...(mode === 'surge' ? { timerSeconds: 180 } : {}),
           });
@@ -546,10 +549,15 @@ describe('3. Balatro Breakdown & Follow-Up Conservation', () => {
 
           for (const entry of run.log) {
             if (entry.kind !== 'set' || !entry.set) continue;
-            const hasSpecialEcho = entry.lines.some(
-              l => l.text === 'Echo Match' && (l.type === 'surge_hit' || l.type === 'rainbow')
+            const rainbowEcho = entry.lines.some(
+              l => l.text === 'Echo Match' && l.type === 'rainbow'
             );
-            if (!hasSpecialEcho) continue;
+            const surgeEcho = entry.lines.some(
+              l => l.text === 'Echo Match' && l.type === 'surge_hit'
+            );
+            if (!rainbowEcho && !surgeEcho) continue;
+            if (rainbowEcho) observedRainbowEcho += 1;
+            if (surgeEcho) observedSurgeEcho += 1;
 
             const ign = ignitionFromLogEntry(entry, held, run.foeName)!;
             const bd = buildBalatroBreakdown(ign);
@@ -566,6 +574,10 @@ describe('3. Balatro Breakdown & Follow-Up Conservation', () => {
       ),
       pbtParams({ numRuns: 24 })
     );
+
+    // Non-vacuous reachability: both Rainbow Echo and Surge Echo follow-ups must actually fire
+    expect(observedRainbowEcho).toBeGreaterThan(0);
+    expect(observedSurgeEcho).toBeGreaterThan(0);
   });
 
   it('does not lose base damage to mid-loop 0-clamping when a negative flatItem precedes positive flatItems (Eight-Arm Encore)', () => {
@@ -1260,7 +1272,7 @@ describe('5. buildDamageStory, fightReplayText & fightLog Tag Honesty', () => {
             skillNodes: [jackpotNode!.id],
             levelId: mode === 'surge' ? '3-1' : SANDBOX_LEVEL_ID,
             foeHp: 20_000,
-            weapons: mode === 'rainbow' ? [{ id: 'prism-glass', level: 5 }] : [],
+            weapons: mode === 'rainbow' ? [{ id: 'rainbow-charm', level: 5 }] : [],
             ...(mode === 'surge' ? { timerSeconds: 180 } : {}),
           });
 

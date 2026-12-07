@@ -806,6 +806,23 @@ function isFiniteNumber(v: unknown): v is number {
   return typeof v === 'number' && Number.isFinite(v);
 }
 
+function isNonNegFinite(v: unknown): v is number {
+  return typeof v === 'number' && Number.isFinite(v) && v >= 0;
+}
+
+function isNonEmptyString(v: unknown): v is string {
+  return typeof v === 'string' && v.length > 0;
+}
+
+function tryJsonStringify(v: unknown): string | null {
+  try {
+    const serialized = JSON.stringify(v);
+    return typeof serialized === 'string' ? serialized : null;
+  } catch {
+    return null;
+  }
+}
+
 function sanitizeString(v: unknown, maxLen: number): string | undefined {
   if (typeof v !== 'string') return undefined;
   const trimmed = v.trim();
@@ -1027,13 +1044,15 @@ function parsePlayerBuildState(raw: unknown): CoopPlayerBuildState | null {
     build.lastChallengeKinds = parseStringArray(raw.lastChallengeKinds, 16, 48);
   }
   if (isRecord(raw.lockedNodeChallenges)) {
-    const serialized = JSON.stringify(raw.lockedNodeChallenges);
+    const serialized = tryJsonStringify(raw.lockedNodeChallenges);
+    if (serialized === null) return null;
     if (serialized.length <= 16_000) {
       build.lockedNodeChallenges = raw.lockedNodeChallenges;
     }
   }
   if (isRecord(raw.stats)) {
-    const serialized = JSON.stringify(raw.stats);
+    const serialized = tryJsonStringify(raw.stats);
+    if (serialized === null) return null;
     if (serialized.length <= 16_000) {
       build.stats = raw.stats;
     }
@@ -1041,7 +1060,8 @@ function parsePlayerBuildState(raw: unknown): CoopPlayerBuildState | null {
   if (raw.phaseState === null) {
     build.phaseState = null;
   } else if (isRecord(raw.phaseState)) {
-    const serialized = JSON.stringify(raw.phaseState);
+    const serialized = tryJsonStringify(raw.phaseState);
+    if (serialized === null) return null;
     if (serialized.length <= 24_000) {
       build.phaseState = raw.phaseState;
     }
@@ -1409,7 +1429,8 @@ export function parseClientMessage(raw: unknown): CoopClientMessage | null {
       };
       const lockedNodeId = sanitizeString(obj.lockedNodeId, 64);
       if (lockedNodeId && obj.lockedChallenges !== undefined) {
-        const serialized = JSON.stringify(obj.lockedChallenges);
+        const serialized = tryJsonStringify(obj.lockedChallenges);
+        if (serialized === null) return null;
         if (serialized.length <= 8000) {
           msg.lockedNodeId = lockedNodeId;
           msg.lockedChallenges = obj.lockedChallenges;
@@ -1501,6 +1522,45 @@ const SERVER_MSG_TYPES: ReadonlySet<string> = new Set([
   'ERROR',
 ]);
 
+function isValidPlayerInfo(v: unknown): v is CoopPlayerInfo {
+  if (!isRecord(v)) return false;
+  if (!isNonEmptyString(v.playerId) || typeof v.name !== 'string') return false;
+  if (v.role !== 'host' && v.role !== 'guest') return false;
+  if (typeof v.fighter !== 'string') return false;
+  if (typeof v.ready !== 'boolean' || typeof v.connected !== 'boolean') return false;
+  if (!isNonNegFinite(v.hearts) || !isFiniteNumber(v.maxHearts) || v.maxHearts < 1) return false;
+  if (!isNonNegFinite(v.combo) || typeof v.caged !== 'boolean') return false;
+  if (!isNonNegFinite(v.rescueProgress) || !isNonNegFinite(v.rescueNeeded)) return false;
+  return true;
+}
+
+function isValidFightSnapshot(v: unknown): v is CoopFightSnapshot {
+  if (!isRecord(v)) return false;
+  if (typeof v.fightId !== 'string' || typeof v.nodeId !== 'string' || typeof v.foeName !== 'string') {
+    return false;
+  }
+  if (!isNonNegFinite(v.bossHp) || !isFiniteNumber(v.bossMaxHp) || v.bossMaxHp <= 0) return false;
+  if (!isNonNegFinite(v.waveIndex) || !isNonNegFinite(v.totalWaves)) return false;
+  if (!isFiniteNumber(v.startedAt) || !isNonNegFinite(v.timerSec)) return false;
+  if (!isCoopParryPhase(v.parryPhase)) return false;
+  if (!isNonNegFinite(v.parryMsLeft) || !isNonNegFinite(v.parryDurationMs) || !isNonNegFinite(v.parryStallsUsed)) {
+    return false;
+  }
+  if (!isRecord(v.boardHasCounter) || typeof v.fairnessStalled !== 'boolean') return false;
+  if (!isRecord(v.synergy) || !isRecord(v.damageByPlayer) || !isRecord(v.setsByPlayer)) return false;
+  if (!isNonNegFinite(v.totalParries)) return false;
+  if (v.outcome !== 'active' && v.outcome !== 'victory' && v.outcome !== 'defeat') return false;
+  if (v.timerRemainingMs !== undefined && !isNonNegFinite(v.timerRemainingMs)) return false;
+  if (v.timerUpdatedAt !== undefined && !isFiniteNumber(v.timerUpdatedAt)) return false;
+  if (v.serverNow !== undefined && !isFiniteNumber(v.serverNow)) return false;
+  return true;
+}
+
+function normalizePlayerFighterInPlace(p: Record<string, unknown>): void {
+  const mapped = normalizeCoopFighterName(p.fighter);
+  if (mapped && p.fighter !== mapped) p.fighter = mapped;
+}
+
 /**
  * Validate a Server -> Client JSON payload received over WebSocket.
  */
@@ -1516,35 +1576,238 @@ export function parseServerMessage(raw: unknown): CoopServerMessage | null {
   if (!isRecord(obj) || typeof obj.type !== 'string' || !SERVER_MSG_TYPES.has(obj.type)) {
     return null;
   }
-  if (obj.type === 'SNAPSHOT') {
-    if (!isRecord(obj.snapshot) || typeof obj.yourPlayerId !== 'string') return null;
-    if (Array.isArray(obj.snapshot.players)) {
-      for (const p of obj.snapshot.players) {
-        if (isRecord(p)) {
-          const mapped = normalizeCoopFighterName(p.fighter);
-          if (mapped) p.fighter = mapped;
-        }
+
+  switch (obj.type) {
+    case 'SNAPSHOT': {
+      if (!isRecord(obj.snapshot) || !isNonEmptyString(obj.yourPlayerId)) return null;
+      if (obj.sessionToken !== undefined && typeof obj.sessionToken !== 'string') return null;
+      const snap = obj.snapshot;
+      if (
+        typeof snap.code !== 'string' ||
+        !isCoopPhase(snap.phase) ||
+        !isNonNegFinite(snap.seq) ||
+        !Array.isArray(snap.players) ||
+        !snap.players.every(isValidPlayerInfo)
+      ) {
+        return null;
       }
+      if (snap.fight !== null && !isValidFightSnapshot(snap.fight)) return null;
+      for (const p of snap.players) {
+        if (isRecord(p)) normalizePlayerFighterInPlace(p);
+      }
+      return obj as unknown as CoopServerMessage;
     }
-  }
-  if (obj.type === 'PLAYER_PRESENCE') {
-    if (isRecord(obj.player)) {
-      const mapped = normalizeCoopFighterName(obj.player.fighter);
-      if (mapped) obj.player.fighter = mapped;
-    }
-    if (Array.isArray(obj.players)) {
+
+    case 'PLAYER_PRESENCE': {
+      if (
+        !isValidPlayerInfo(obj.player) ||
+        (obj.event !== 'joined' &&
+          obj.event !== 'reconnected' &&
+          obj.event !== 'disconnected' &&
+          obj.event !== 'updated') ||
+        !Array.isArray(obj.players) ||
+        !obj.players.every(isValidPlayerInfo) ||
+        !isNonNegFinite(obj.seq)
+      ) {
+        return null;
+      }
+      if (isRecord(obj.player)) normalizePlayerFighterInPlace(obj.player);
       for (const p of obj.players) {
-        if (isRecord(p)) {
-          const mapped = normalizeCoopFighterName(p.fighter);
-          if (mapped) p.fighter = mapped;
-        }
+        if (isRecord(p)) normalizePlayerFighterInPlace(p);
       }
+      return obj as unknown as CoopServerMessage;
     }
+
+    case 'VOTE_UPDATED': {
+      if (!isRecord(obj.mapVotes) || !isNonNegFinite(obj.seq)) return null;
+      return obj as unknown as CoopServerMessage;
+    }
+
+    case 'NODE_SELECTED': {
+      if (!isNonEmptyString(obj.nodeId) || !isCoopPhase(obj.nextPhase) || !isNonNegFinite(obj.seq)) {
+        return null;
+      }
+      return obj as unknown as CoopServerMessage;
+    }
+
+    case 'PHASE_READY_UPDATED': {
+      if (!isCoopPhase(obj.phase) || !isRecord(obj.phaseReady) || !isNonNegFinite(obj.seq)) {
+        return null;
+      }
+      return obj as unknown as CoopServerMessage;
+    }
+
+    case 'PHASE_ADVANCED': {
+      if (
+        !isCoopPhase(obj.fromPhase) ||
+        !isCoopPhase(obj.toPhase) ||
+        !isFiniteNumber(obj.act) ||
+        obj.act < 1 ||
+        !isNonNegFinite(obj.floor) ||
+        !isNonNegFinite(obj.seq)
+      ) {
+        return null;
+      }
+      return obj as unknown as CoopServerMessage;
+    }
+
+    case 'FIGHT_STARTED': {
+      if (!isValidFightSnapshot(obj.fight) || !isNonNegFinite(obj.seq)) return null;
+      return obj as unknown as CoopServerMessage;
+    }
+
+    case 'BOSS_DAMAGED': {
+      if (
+        !isNonEmptyString(obj.fromPlayerId) ||
+        !isNonNegFinite(obj.amount) ||
+        !isNonNegFinite(obj.bossHp) ||
+        !isFiniteNumber(obj.bossMaxHp) ||
+        obj.bossMaxHp <= 0 ||
+        typeof obj.lethal !== 'boolean' ||
+        !isNonNegFinite(obj.seq)
+      ) {
+        return null;
+      }
+      if (obj.combo !== undefined && !isNonNegFinite(obj.combo)) return null;
+      return obj as unknown as CoopServerMessage;
+    }
+
+    case 'PARRY_SYNC': {
+      if (
+        !isCoopParryPhase(obj.parryPhase) ||
+        !isNonNegFinite(obj.parryMsLeft) ||
+        !isNonNegFinite(obj.parryDurationMs) ||
+        typeof obj.fairnessStalled !== 'boolean' ||
+        !isNonNegFinite(obj.parryStallsUsed) ||
+        !isRecord(obj.boardHasCounter) ||
+        !isNonNegFinite(obj.totalParries) ||
+        !isNonNegFinite(obj.seq)
+      ) {
+        return null;
+      }
+      return obj as unknown as CoopServerMessage;
+    }
+
+    case 'TIME_SYNC': {
+      if (
+        !isNonNegFinite(obj.timerRemainingMs) ||
+        !isNonNegFinite(obj.timerSec) ||
+        !isFiniteNumber(obj.serverNow) ||
+        !isNonNegFinite(obj.seq)
+      ) {
+        return null;
+      }
+      if (obj.deltaSec !== undefined && !isFiniteNumber(obj.deltaSec)) return null;
+      return obj as unknown as CoopServerMessage;
+    }
+
+    case 'FIGHT_BREAKDOWN_UPDATED': {
+      if (
+        !isNonEmptyString(obj.fightId) ||
+        !isNonEmptyString(obj.playerId) ||
+        !isRecord(obj.breakdown) ||
+        !isNonNegFinite(obj.seq)
+      ) {
+        return null;
+      }
+      return obj as unknown as CoopServerMessage;
+    }
+
+    case 'SYNERGY_SYNC': {
+      if (
+        !isNonEmptyString(obj.fromPlayerId) ||
+        !isRecord(obj.deltas) ||
+        !isRecord(obj.synergy) ||
+        !isNonNegFinite(obj.seq)
+      ) {
+        return null;
+      }
+      return obj as unknown as CoopServerMessage;
+    }
+
+    case 'PLAYER_CAGED': {
+      if (
+        !isNonEmptyString(obj.playerId) ||
+        !isNonNegFinite(obj.rescueProgress) ||
+        !isFiniteNumber(obj.rescueNeeded) ||
+        obj.rescueNeeded < 1 ||
+        !isNonNegFinite(obj.seq)
+      ) {
+        return null;
+      }
+      return obj as unknown as CoopServerMessage;
+    }
+
+    case 'PLAYER_RESCUE_PROGRESS': {
+      if (
+        !isNonEmptyString(obj.playerId) ||
+        !isNonEmptyString(obj.rescuerPlayerId) ||
+        !isNonNegFinite(obj.rescueProgress) ||
+        !isFiniteNumber(obj.rescueNeeded) ||
+        obj.rescueNeeded < 1 ||
+        !isNonNegFinite(obj.seq)
+      ) {
+        return null;
+      }
+      return obj as unknown as CoopServerMessage;
+    }
+
+    case 'PLAYER_REVIVED': {
+      if (
+        !isNonEmptyString(obj.playerId) ||
+        !isNonNegFinite(obj.hearts) ||
+        (obj.reason !== 'ally_sets' && obj.reason !== 'ally_parry' && obj.reason !== 'fight_won') ||
+        !isNonNegFinite(obj.seq)
+      ) {
+        return null;
+      }
+      return obj as unknown as CoopServerMessage;
+    }
+
+    case 'GIFT_RECEIVED': {
+      if (
+        !isNonEmptyString(obj.fromPlayerId) ||
+        !isNonEmptyString(obj.toPlayerId) ||
+        !isCoopGiftKind(obj.kind) ||
+        !isNonNegFinite(obj.seq)
+      ) {
+        return null;
+      }
+      return obj as unknown as CoopServerMessage;
+    }
+
+    case 'EMOTE_RECEIVED': {
+      if (
+        !isNonEmptyString(obj.fromPlayerId) ||
+        !isCoopEmoteKind(obj.emote) ||
+        !isFiniteNumber(obj.sentAt) ||
+        !isNonNegFinite(obj.seq)
+      ) {
+        return null;
+      }
+      return obj as unknown as CoopServerMessage;
+    }
+
+    case 'FIGHT_ENDED': {
+      if (
+        (obj.outcome !== 'victory' && obj.outcome !== 'defeat') ||
+        !isValidFightSnapshot(obj.fight) ||
+        !isCoopPhase(obj.nextPhase) ||
+        !isNonNegFinite(obj.seq)
+      ) {
+        return null;
+      }
+      return obj as unknown as CoopServerMessage;
+    }
+
+    case 'ERROR': {
+      if (typeof obj.code !== 'string' || typeof obj.message !== 'string') return null;
+      return obj as unknown as CoopServerMessage;
+    }
+
+    default:
+      return null;
   }
-  if (obj.type === 'ERROR') {
-    if (typeof obj.code !== 'string' || typeof obj.message !== 'string') return null;
-  }
-  return obj as unknown as CoopServerMessage;
 }
 
 /** Validate a `POST /room` JSON response. */

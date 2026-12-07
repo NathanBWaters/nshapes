@@ -3714,9 +3714,11 @@ export const runReducer = (state: RunState, action: RunAction): RunState => {
         d.foeMaxHp = Math.max(1, Math.round(action.foeMaxHp));
       }
       const prevHp = d.foeHp;
-      const nextHp = Math.max(0, Math.min(d.foeMaxHp, Math.round(action.foeHp)));
+      const nextHp = Number.isFinite(action.foeHp)
+        ? Math.max(0, Math.min(d.foeMaxHp, Math.round(action.foeHp)))
+        : Math.max(0, Math.min(d.foeMaxHp, prevHp));
       d.foeHp = nextHp;
-      if (action.allyHit && action.allyHit.amount > 0) {
+      if (action.allyHit && Number.isFinite(action.allyHit.amount) && action.allyHit.amount > 0) {
         const dmg = Math.round(action.allyHit.amount);
         const label = action.allyHit.allyName ? `${action.allyHit.allyName}` : 'Ally';
         if (prevHp > nextHp) {
@@ -3729,6 +3731,12 @@ export const runReducer = (state: RunState, action: RunAction): RunState => {
       if (action.parry && d.parry) {
         const p = d.parry;
         const sync = action.parry;
+        const validSyncMs =
+          typeof sync.msLeft === 'number' && Number.isFinite(sync.msLeft) ? sync.msLeft : undefined;
+        const validSyncDur =
+          typeof sync.durationMs === 'number' && Number.isFinite(sync.durationMs)
+            ? sync.durationMs
+            : undefined;
         const isNewCrossParry =
           Boolean(sync.crossParry) || (sync.phase === 'staggered' && p.phase !== 'staggered');
         if (isNewCrossParry && sync.phase === 'staggered') {
@@ -3736,8 +3744,8 @@ export const runReducer = (state: RunState, action: RunAction): RunState => {
           const defaultStagger = perfect
             ? (p.spec.staggerMs ?? PARRY_RULES.perfectStaggerMs)
             : (p.spec.staggerMs ?? PARRY_RULES.counterStaggerMs);
-          const staggerMs = Math.max(1000, Math.round(sync.msLeft ?? sync.durationMs ?? defaultStagger));
-          const durationMs = Math.max(staggerMs, Math.round(sync.durationMs ?? staggerMs));
+          const staggerMs = Math.max(1000, Math.round(validSyncMs ?? validSyncDur ?? defaultStagger));
+          const durationMs = Math.max(staggerMs, Math.round(validSyncDur ?? staggerMs));
           d.parry = {
             ...p,
             phase: 'staggered',
@@ -3770,8 +3778,8 @@ export const runReducer = (state: RunState, action: RunAction): RunState => {
               : sync.phase === 'staggered'
                 ? (p.spec.staggerMs ?? PARRY_RULES.counterStaggerMs)
                 : p.spec.cooldownMs;
-          const nextDur = Math.max(1000, Math.round(sync.durationMs ?? (phaseChanged ? fallbackDur : p.durationMs)));
-          const nextMs = Math.max(0, Math.min(nextDur, Math.round(sync.msLeft ?? (phaseChanged ? nextDur : p.msLeft))));
+          const nextDur = Math.max(1000, Math.round(validSyncDur ?? (phaseChanged ? fallbackDur : p.durationMs)));
+          const nextMs = Math.max(0, Math.min(nextDur, Math.round(validSyncMs ?? (phaseChanged ? nextDur : p.msLeft))));
           d.parry = {
             ...p,
             phase: sync.phase,
@@ -3886,7 +3894,11 @@ export const runReducer = (state: RunState, action: RunAction): RunState => {
       } else {
         if (!d.caged && (d.hearts === null || d.hearts > 0)) return state;
         d.caged = false;
-        const targetHearts = Math.max(1, Math.round(action.reviveHearts ?? 2));
+        const rawRevive =
+          typeof action.reviveHearts === 'number' && Number.isFinite(action.reviveHearts)
+            ? action.reviveHearts
+            : 2;
+        const targetHearts = Math.max(1, Math.round(rawRevive));
         if (d.hearts !== null && d.maxHearts !== null) {
           d.hearts = Math.min(d.maxHearts, targetHearts);
         }
@@ -3937,9 +3949,13 @@ export const runReducer = (state: RunState, action: RunAction): RunState => {
 
     case 'COOP_SYNC_TIME': {
       if (!d.isCoop || d.status !== 'playing') return state;
+      const hasValidTimeLeft = Number.isFinite(action.timeLeft);
+      const hasValidTimeCap =
+        action.timeCap !== undefined && Number.isFinite(action.timeCap) && action.timeCap >= 0;
+      if (!hasValidTimeLeft && !hasValidTimeCap) return state;
       d._clock = true;
-      d.timeLeft = Math.max(0, action.timeLeft);
-      if (action.timeCap !== undefined) d.timeCap = action.timeCap;
+      if (hasValidTimeLeft) d.timeLeft = Math.max(0, action.timeLeft);
+      if (hasValidTimeCap && action.timeCap !== undefined) d.timeCap = action.timeCap;
       break;
     }
   }

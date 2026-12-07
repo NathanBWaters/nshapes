@@ -221,10 +221,14 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
     maxCount: 1,
     stats: {
       strike: { label: 'Rainbow Match damage', unit: 'dmg', base: 10, perLevel: 4 },
-      extend: { label: 'Evolution charge boost', unit: 'count', base: 3, perLevel: 1 },
+      extend: { label: 'Evolution charge (3 = 1 step)', unit: 'count', base: 3, perLevel: 1 },
     },
     build: v => {
-      const steps = Math.max(1, Math.round(v.extend / 3));
+      const charge = d1(v.extend);
+      const extendMs = r(charge * 1000);
+      const steps = Math.floor(extendMs / 3000);
+      const hasCarry = extendMs % 3000 > 0;
+      const stepLabel = `+${steps} ${steps === 1 ? 'step' : 'steps'}`;
       return {
         rules: [
           {
@@ -232,13 +236,13 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
             effects: [
               { do: 'damage', amount: d1(v.strike) },
               { do: 'convert', to: 'holo', count: 1 },
-              { do: 'extendEvolutions', ms: r(v.extend * 1000) },
+              { do: 'extendEvolutions', ms: extendMs },
             ],
             callout: 'Prism!',
           },
         ],
-        description: `Rainbow Matches (all different colors) hit for +${num(v.strike)} bonus damage, turn 1 card Holo, and advance your active evolutions by +${steps} ${steps === 1 ? 'step' : 'steps'} toward their next power-up.`,
-        shortDescription: `Rainbow Matches: +${num(v.strike)} damage, 1 Holo card & advance evolutions`,
+        description: `Rainbow Matches (all different colors) hit for +${num(v.strike)} bonus damage, turn 1 card Holo, and add ${num(charge)} evolution charge (${stepLabel}${hasCarry ? ' now, extra carries over' : ''}) to active evolutions.`,
+        shortDescription: `Rainbow Matches: +${num(v.strike)} damage, 1 Holo card & ${num(charge)} evolution charge (${stepLabel})`,
       };
     },
   },
@@ -439,9 +443,9 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
     maxCount: 1,
     stats: { damage: { label: 'Album damage', unit: 'dmg', base: 24, perLevel: 8 } },
     build: v => ({
-      modifiers: { albumDamage: r(v.damage) },
-      description: `Stamp one page for each card feature by making matches where almost everything is the same (just that feature differs). Each page deals +6 damage, and finishing all pages deals +${r(v.damage)} damage and starts a fresh album.`,
-      shortDescription: `Stamp each feature page (+6 each); finish the album for +${r(v.damage)}`,
+      modifiers: { albumDamage: d1(v.damage) },
+      description: `Stamp one page for each card feature by making matches where almost everything is the same (just that feature differs). Each page deals +6 damage, and finishing all pages deals +${num(v.damage)} damage and starts a fresh album.`,
+      shortDescription: `Stamp each feature page (+6 each); finish the album for +${num(v.damage)}`,
     }),
   },
 
@@ -583,11 +587,11 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
     build: v => ({
       rules: [{ trigger: { on: 'evolutionEnd' }, effects: [{ do: 'nextSetMultiplier', times: 1.3 }], callout: 'Curtain Call!' }],
       modifiers: {
-        encoreDamage: r(v.damage),
+        encoreDamage: d1(v.damage),
         evolutionDurationMs: WEAPON_CADENCE.ENCORE_EXTRA_MS,
       },
-      description: `Whenever any weapon evolution powers up again (or a 1-shot finishes), it blasts the enemy for +${r(v.damage)} damage, replays its opening effect, and makes your next match deal ×1.3 damage.`,
-      shortDescription: `When an evolution powers up or ends: +${r(v.damage)} blast & next match ×1.3`,
+      description: `Whenever any weapon evolution powers up again (or a 1-shot finishes), it blasts the enemy for +${num(v.damage)} damage, replays its opening effect, and makes your next match deal ×1.3 damage.`,
+      shortDescription: `When an evolution powers up or ends: +${num(v.damage)} blast & next match ×1.3`,
     }),
   },
 
@@ -716,9 +720,9 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
     maxCount: 1,
     stats: { chance: { label: 'Decoy chance', unit: '%', base: 20, perLevel: 5 }, damage: { label: 'Decoy damage', unit: 'dmg', base: 26, perLevel: 8 } },
     build: v => ({
-      modifiers: { decoyChance: d1(v.chance), decoyDamage: r(v.damage) },
-      description: `${num(v.chance)}% chance a new card arrives as an unmarked decoy: identical to another card except for 1 changed feature. Match a decoy with its original in the same match for +${r(v.damage)} base damage.`,
-      shortDescription: `${num(v.chance)}% unmarked near-copies: match the pair together for +${r(v.damage)} damage`,
+      modifiers: { decoyChance: d1(v.chance), decoyDamage: d1(v.damage) },
+      description: `${num(v.chance)}% chance a new card arrives as an unmarked decoy: identical to another card except for 1 changed feature. Match a decoy with its original in the same match for +${num(v.damage)} base damage.`,
+      shortDescription: `${num(v.chance)}% unmarked near-copies: match the pair together for +${num(v.damage)} damage`,
     }),
   },
 
@@ -758,9 +762,9 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
     maxCount: 1,
     stats: { damage: { label: 'Thawed card damage', unit: 'dmg', base: 42, perLevel: 9 } },
     build: v => ({
-      modifiers: { frozenDamage: r(v.damage) },
-      description: `Freezes 1 card on the board so it can't be matched. After ${T.iceSets} of your matches it thaws into a Holo card worth +${r(v.damage)} base damage, then a new card freezes.`,
-      shortDescription: `Freezes 1 card; thaws Holo after ${T.iceSets} matches for +${r(v.damage)} damage`,
+      modifiers: { frozenDamage: d1(v.damage) },
+      description: `Freezes 1 card on the board so it can't be matched. After ${T.iceSets} of your matches it thaws into a Holo card worth +${num(v.damage)} base damage, then a new card freezes.`,
+      shortDescription: `Freezes 1 card; thaws Holo after ${T.iceSets} matches for +${num(v.damage)} damage`,
     }),
   },
 
