@@ -5,7 +5,7 @@
  * foe abilities, and board hazards looking & behaving identically across modes
  * with zero duplicated markup.
  */
-import React from 'react';
+import React, { useState } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View, type StyleProp, type ViewStyle } from 'react-native';
 import Icon, { type IconName } from '@/components/Icon';
 import { EnemyAvatar } from '@/components/enemies';
@@ -298,55 +298,152 @@ export const FoeAbilityCard: React.FC<{
   return (
     <View style={[st.abilityBox, style]}>
       {showAvatar ? (
-        <EnemyAvatar enemy={foe} size={28} mood="menacing" lightweight />
+        <EnemyAvatar enemy={foe} size={26} mood="menacing" lightweight />
       ) : (
-        <Icon name="lorc/crossed-swords" size={16} color={INK} />
+        <Icon name="lorc/crossed-swords" size={14} color="#991B1B" noShadow />
       )}
       <Text style={st.abilityText}>
-        <Text style={st.bold}>{foe.name}&apos;s Trick: </Text>
+        <Text style={st.abilityLabel}>{foe.name}&apos;s Trick: </Text>
         {foe.ability}
       </Text>
     </View>
   );
 };
 
-/** Displays board hazard notices (Time Bombs & Snares) — shared by LevelPreview & SpireEncounterPreview. */
-export const HazardNotices: React.FC<{ hazards: LevelHazards; testID?: string }> = ({ hazards, testID = 'preview-hazards' }) => {
+/** Displays board hazard notices (Time Bombs & Snares) as calm tap-to-peek modifier rows. */
+export const HazardNotices: React.FC<{
+  hazards: LevelHazards;
+  testID?: string;
+  defaultExpanded?: boolean;
+}> = ({ hazards, testID = 'preview-hazards', defaultExpanded = false }) => {
+  const [bombsOpen, setBombsOpen] = useState(defaultExpanded);
+  const [snaresOpen, setSnaresOpen] = useState(defaultExpanded);
   if (!hazards.timeBombs && !hazards.snares) return null;
   return (
     <View style={{ gap: 6 }} testID={testID}>
       {hazards.timeBombs && (
-        <View style={st.hazardBox}>
-          <Icon name="lorc/time-bomb" size={20} color={INK} />
-          <Text style={st.abilityText}>
-            <Text style={st.bold}>Time Bombs: </Text>
-            Match the card with a ticking fuse within {hazards.timeBombs.seconds} seconds, or lose 1 Heart. Defuse under 8s (+14 Hot) or under 5s (+24 Clutch) for bonus base damage!
-          </Text>
-        </View>
+        <TouchableOpacity
+          onPress={() => {
+            sfx('click');
+            setBombsOpen(v => !v);
+          }}
+          activeOpacity={0.82}
+          hitSlop={{ top: 4, bottom: 4, left: 0, right: 0 }}
+          accessibilityRole="button"
+          accessibilityState={{ expanded: bombsOpen }}
+          accessibilityLabel={`Time Bombs, ${hazards.timeBombs.seconds} seconds, minus 1 heart or plus 24 clutch bonus. Tap to ${bombsOpen ? 'hide' : 'show'} details`}
+          style={st.modifierRow}
+        >
+          <View style={st.modifierHead}>
+            <View style={st.modifierLeft}>
+              <Icon name="lorc/time-bomb" size={14} color="#B45309" noShadow />
+              <Text style={st.modifierTitle} numberOfLines={1}>Time Bombs</Text>
+              <Text style={st.modifierMeta} numberOfLines={1}>· {hazards.timeBombs.seconds}s</Text>
+            </View>
+            <View style={st.modifierRight}>
+              <View style={st.hazardStatChip}>
+                <Text style={st.hazardStatChipText} numberOfLines={1}>−1♥ / +24</Text>
+              </View>
+              <Text style={st.modifierChevron} importantForAccessibility="no">
+                {bombsOpen ? '▴' : '▾'}
+              </Text>
+            </View>
+          </View>
+          {bombsOpen && (
+            <View style={st.modifierDetailWrap}>
+              <Text style={st.modifierDetailText}>
+                Match ticking cards before 0s (−1♥). Defuse under 8s (+14) or 5s (+24) for bonus damage!
+              </Text>
+            </View>
+          )}
+        </TouchableOpacity>
       )}
       {hazards.snares && (
-        <View style={st.hazardBox}>
-          <Icon name="lorc/wolf-trap" size={20} color={INK} />
-          <Text style={st.abilityText}>
-            <Text style={st.bold}>Snares: </Text>
-            Avoid the snared card (matching it costs 1 Heart). Instead, match the card its arrow points at to disarm it for +8 bonus damage.
-          </Text>
-        </View>
+        <TouchableOpacity
+          onPress={() => {
+            sfx('click');
+            setSnaresOpen(v => !v);
+          }}
+          activeOpacity={0.82}
+          hitSlop={{ top: 4, bottom: 4, left: 0, right: 0 }}
+          accessibilityRole="button"
+          accessibilityState={{ expanded: snaresOpen }}
+          accessibilityLabel={`Snares, match arrow target for plus 8 bonus damage. Tap to ${snaresOpen ? 'hide' : 'show'} details`}
+          style={st.modifierRow}
+        >
+          <View style={st.modifierHead}>
+            <View style={st.modifierLeft}>
+              <Icon name="lorc/wolf-trap" size={14} color="#B45309" noShadow />
+              <Text style={st.modifierTitle} numberOfLines={1}>Snares</Text>
+              <Text style={st.modifierMeta} numberOfLines={1}>· Match arrow</Text>
+            </View>
+            <View style={st.modifierRight}>
+              <View style={st.hazardStatChip}>
+                <Text style={st.hazardStatChipText} numberOfLines={1}>+8</Text>
+              </View>
+              <Text style={st.modifierChevron} importantForAccessibility="no">
+                {snaresOpen ? '▴' : '▾'}
+              </Text>
+            </View>
+          </View>
+          {snaresOpen && (
+            <View style={st.modifierDetailWrap}>
+              <Text style={st.modifierDetailText}>
+                Avoid snared cards (−1♥); match the card its arrow points at to disarm it for +8 bonus damage.
+              </Text>
+            </View>
+          )}
+        </TouchableOpacity>
       )}
     </View>
   );
 };
 
-/** Displays Shading Surge rule notice (shared by encounters with Shading Surge active). */
-export const ShadingSurgeNotice: React.FC = () => (
-  <View style={st.surgeBox}>
-    <Icon name="lorc/stone-block" size={16} color={TONE.surge} />
-    <Text style={st.abilityText}>
-      <Text style={[st.bold, { color: TONE.surge }]}>Shading Surge: </Text>
-      Every 45 seconds, card shading (solid, striped, or open) turns on for 15 seconds — every Match deals +12 damage and ×1.8 multiplier!
-    </Text>
-  </View>
-);
+/** Displays Shading Surge rule notice as a calm tap-to-peek modifier row. */
+export const ShadingSurgeNotice: React.FC<{
+  defaultExpanded?: boolean;
+  testID?: string;
+}> = ({ defaultExpanded = false, testID = 'preview-shading-surge' }) => {
+  const [expanded, setExpanded] = useState(defaultExpanded);
+  return (
+    <TouchableOpacity
+      testID={testID}
+      onPress={() => {
+        sfx('click');
+        setExpanded(v => !v);
+      }}
+      activeOpacity={0.82}
+      hitSlop={{ top: 4, bottom: 4, left: 0, right: 0 }}
+      accessibilityRole="button"
+      accessibilityState={{ expanded }}
+      accessibilityLabel={`Shading Surge every 45 seconds, plus 12 and times 1.8 damage. Tap to ${expanded ? 'hide' : 'show'} details`}
+      style={st.modifierRow}
+    >
+      <View style={st.modifierHead}>
+        <View style={st.modifierLeft}>
+          <Icon name="lorc/stone-block" size={14} color={TONE.surge} noShadow />
+          <Text style={st.modifierTitle} numberOfLines={1}>Shading Surge</Text>
+          <Text style={st.modifierMeta} numberOfLines={1}>· 45s</Text>
+        </View>
+        <View style={st.modifierRight}>
+          <View style={st.surgeStatChip}>
+            <Text style={st.surgeStatChipText} numberOfLines={1}>+12 · ×1.8</Text>
+          </View>
+          <Text style={st.modifierChevron} importantForAccessibility="no">
+            {expanded ? '▴' : '▾'}
+          </Text>
+        </View>
+      </View>
+      {expanded && (
+        <View style={st.modifierDetailWrap}>
+          <Text style={st.modifierDetailText}>
+            Card shading (solid, striped, or open) turns on for 15s every 45s — every Match deals +12 damage and ×1.8!
+          </Text>
+        </View>
+      )}
+    </TouchableOpacity>
+  );
+};
 
 export interface OfferBadge {
   text: string;
@@ -612,10 +709,102 @@ const st = StyleSheet.create({
   },
   synergyInlineText: { flexShrink: 1, fontSize: 11, fontWeight: '800', color: INK },
 
-  abilityBox: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#FFF3F2', borderWidth: 1.5, borderColor: '#F5C2BE', borderRadius: 8, padding: 8 },
-  abilityText: { flex: 1, fontSize: 12, color: INK, lineHeight: 17 },
-  hazardBox: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#FEF3C7', borderWidth: 1.5, borderColor: '#D97706', borderRadius: 8, padding: 8 },
-  surgeBox: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: TONE.surgePale, borderRadius: 8, borderWidth: 1.5, borderColor: TONE.surge, padding: 8 },
+  abilityBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: '#FAF7F2',
+    borderWidth: 1,
+    borderColor: '#E5DDD2',
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+  },
+  abilityLabel: { fontWeight: '900', color: '#991B1B' },
+  abilityText: { flex: 1, flexShrink: 1, fontSize: 12, color: INK, lineHeight: 16.5 },
+  modifierRow: {
+    backgroundColor: '#FAF7F2',
+    borderWidth: 1,
+    borderColor: '#E5DDD2',
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    minHeight: 36,
+    justifyContent: 'center',
+  },
+  modifierHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  modifierLeft: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  modifierTitle: {
+    fontSize: 12.5,
+    fontWeight: '900',
+    color: INK,
+    flexShrink: 1,
+  },
+  modifierMeta: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: '#6B6258',
+    fontVariant: ['tabular-nums'],
+    flexShrink: 1,
+  },
+  modifierRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    flexShrink: 0,
+  },
+  hazardStatChip: {
+    backgroundColor: '#FEF3C7',
+    borderRadius: 999,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+  },
+  hazardStatChipText: {
+    fontSize: 11,
+    fontWeight: '900',
+    color: '#92400E',
+    fontVariant: ['tabular-nums'],
+  },
+  surgeStatChip: {
+    backgroundColor: '#FDF2F8',
+    borderRadius: 999,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+  },
+  surgeStatChipText: {
+    fontSize: 11,
+    fontWeight: '900',
+    color: '#9D174D',
+    fontVariant: ['tabular-nums'],
+  },
+  modifierChevron: {
+    fontSize: 11,
+    fontWeight: '900',
+    color: '#78716C',
+  },
+  modifierDetailWrap: {
+    marginTop: 6,
+    paddingTop: 6,
+    borderTopWidth: 1,
+    borderTopColor: '#EAE2D6',
+  },
+  modifierDetailText: {
+    fontSize: 12,
+    lineHeight: 16.5,
+    fontWeight: '600',
+    color: '#57534E',
+  },
 
   weaponRow: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: COLORS.paperBeige, borderRadius: 10, borderWidth: 2, borderColor: '#D6CFC4', padding: 8 },
   weaponRowFocused: { borderColor: INK, backgroundColor: TONE.selected },

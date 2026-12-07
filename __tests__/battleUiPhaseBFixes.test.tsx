@@ -774,7 +774,7 @@ describe('Phase-B Battle UI, Parry, HudInspector, Replay & Copy regressions', ()
     modalView.unmount();
   });
 
-  it('ParryPreviewCard uses kid-friendly Gold Zone copy and HighlightReelModal header wraps without numberOfLines={1}', () => {
+  it('ParryPreviewCard collapses by default for returning players, expands on tap with kid-friendly Gold Zone copy, and HighlightReelModal header wraps without numberOfLines={1}', () => {
     const parryView = render(
       <ParryPreviewCard
         spec={{
@@ -788,6 +788,12 @@ describe('Phase-B Battle UI, Parry, HudInspector, Replay & Copy regressions', ()
         }}
       />
     );
+    // Collapsed by default for returning players (`isNew` omitted / false)
+    expect(
+      parryView.queryByText(/Match inside the Gold Zone for a PERFECT Parry — stuns the enemy so your next hits deal/i)
+    ).toBeNull();
+    // Tapping anywhere on the row reveals the kid-friendly Gold Zone reminder
+    fireEvent.press(parryView.getByTestId('preview-parry-card'));
     expect(
       parryView.getByText(/Match inside the Gold Zone for a PERFECT Parry — stuns the enemy so your next hits deal/i)
     ).toBeTruthy();

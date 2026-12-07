@@ -30,6 +30,7 @@ import { MAIN_LEVELS, getLevel, mainIndexOf } from './data/levels';
 import { getMapKey, isMapKeyClaimed, isMapKeyReached, lockedFighters, mapKeyAfter } from './data/mapKeys';
 import { CAMPAIGN_FEATURES } from './data/features';
 import { MECHANICS } from './data/mechanics';
+import { resolveParrySpec } from './data/parry';
 import {
   applyLevelResult,
   applyRetreatResult,
@@ -498,7 +499,14 @@ const AdventureMode: React.FC<Props> = ({
     const due = lessonsDueBefore(level, save);
     const taught = due.filter(p => taughtOnPreview(p, level));
     const plans = due.filter(p => !taughtOnPreview(p, level));
-    if (taught.length > 0) setSave(s => taught.flatMap(p => p.marks).reduce(markMechanicSeen, s));
+    const parrySpec = resolveParrySpec(level, level.foes[level.foes.length - 1]);
+    const parryMarks: string[] = parrySpec
+      ? parrySpec.counter.kind === 'any'
+        ? [LESSON_KEYS.mechanic('set_parry')]
+        : [LESSON_KEYS.mechanic('set_parry'), LESSON_KEYS.mechanic('counter_parry')]
+      : [];
+    const seenMarks = [...taught.flatMap(p => p.marks), ...parryMarks];
+    if (seenMarks.length > 0) setSave(s => seenMarks.reduce(markMechanicSeen, s));
     if (plans.length > 0) {
       // A lesson card comes first, over the map: the sheet fades under it
       setPreviewExit('screen');

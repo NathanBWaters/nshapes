@@ -1,12 +1,19 @@
 /**
- * Shared pre-battle Set-Parry briefing card.
+ * Shared pre-battle Set-Parry briefing row.
  *
  * Reused in Adventure Mode (`LevelPreview.tsx`), in-fight `HudInspector.tsx`,
- * and Starfall Spire (`SpireEncounterPreview.tsx`) so players ALWAYS know the
- * foe's telegraphed strike and Counter-Set requirement up front before fighting.
+ * and Starfall Summit (`SpireEncounterPreview.tsx` / `SpireMap.tsx`) so players
+ * ALWAYS know the foe's telegraphed strike and Counter requirement up front.
+ *
+ * Progressive disclosure:
+ *   - First encounter (`isNew === true`): starts expanded with a warm highlight
+ *     and 1 concise onboarding reminder.
+ *   - Returning players (`isNew === false`): collapses to a calm 1-line warm
+ *     parchment row (`~42px` tall) that expands smoothly on tap.
  */
-import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { sfx } from '@/audio';
 import Icon from '@/components/Icon';
 import { COLORS } from '@/utils/colors';
 import { useColorblind } from '@/utils/cardColors';
@@ -20,141 +27,209 @@ interface Props {
   compact?: boolean;
   /** True on a player's first-ever Timing Parry or specific Counter-Parry fight */
   isNew?: boolean;
+  /** Optional initial expanded override (defaults to `isNew`) */
+  defaultExpanded?: boolean;
   testID?: string;
 }
 
 const shortPenaltyLabel = (spec: ParrySpec): string => {
   const full = parryPenaltyText(spec.penalty, spec.penaltyAmount);
-  if (spec.penalty === 'heart') return `-${spec.penaltyAmount ?? 1}♥`;
-  if (spec.penalty === 'time') return `-${spec.penaltyAmount ?? 8}s`;
+  if (spec.penalty === 'heart') return `−${spec.penaltyAmount ?? 1}♥`;
+  if (spec.penalty === 'time') return `−${spec.penaltyAmount ?? 8}s`;
   if (spec.penalty === 'glancing') return 'glancing';
   return full.replace(/^Unparried:\s*/i, '').replace('non-lethal', "won't KO");
 };
 
-const ParryPreviewCard: React.FC<Props> = ({ spec, compact = false, isNew = false, testID = 'preview-parry-card' }) => {
+const formatCounterAction = (label: string): string => {
+  const trimmed = label.trim();
+  const article = /^[aeiou]/i.test(trimmed) ? 'an' : 'a';
+  return /match$/i.test(trimmed)
+    ? `Make ${article} ${trimmed}`
+    : `Make ${article} ${trimmed} match`;
+};
+
+const ParryPreviewCard: React.FC<Props> = ({
+  spec,
+  compact = false,
+  isNew = false,
+  defaultExpanded,
+  testID = 'preview-parry-card',
+}) => {
   const colorblind = useColorblind();
+  const initialOpen = defaultExpanded ?? isNew;
+  const [expanded, setExpanded] = useState<boolean>(initialOpen);
+
+  useEffect(() => {
+    setExpanded(defaultExpanded ?? isNew);
+  }, [defaultExpanded, isNew, spec.attackName]);
+
   const meta = formatParryCounterMeta(spec.counter, colorblind);
   const isSpecific = spec.counter.kind !== 'any';
   const windupSec = Math.round(spec.windupMs / 1000);
   const penaltyShort = shortPenaltyLabel(spec);
   const staggerBonusPct = Math.round((PARRY_RULES.staggerDamageMult - 1) * 100);
-  const staggerBonusLabel = `+${staggerBonusPct}% and +${PARRY_RULES.staggerFlatBonus} bonus damage`;
+  const helperCopy = isSpecific
+    ? `${formatCounterAction(meta.label)} during wind-up to Parry — Gold Zone stuns (+${staggerBonusPct}% & +${PARRY_RULES.staggerFlatBonus} bonus damage)!`
+    : `Match inside the Gold Zone for a PERFECT Parry — stuns the enemy so your next hits deal +${staggerBonusPct}% and +${PARRY_RULES.staggerFlatBonus} bonus damage!`;
 
   return (
-    <View testID={testID} style={[st.box, isSpecific && st.boxSpecific, compact && st.boxCompact]}>
+    <TouchableOpacity
+      testID={testID}
+      onPress={() => {
+        sfx('click');
+        setExpanded(v => !v);
+      }}
+      activeOpacity={0.82}
+      hitSlop={{ top: 4, bottom: 4, left: 0, right: 0 }}
+      accessibilityRole="button"
+      accessibilityState={{ expanded }}
+      accessibilityLabel={`${spec.attackName}, ${windupSec} seconds, ${penaltyShort}, Counter: ${meta.shortLabel}. Tap to ${expanded ? 'hide' : 'show'} parry details`}
+      style={[st.card, isNew && st.cardNew, compact && st.cardCompact]}
+    >
       <View style={st.headerRow}>
-        <View style={st.titleGroup}>
-          <Icon name={spec.icon} size={15} color={meta.color} noShadow />
-          {isNew && (
-            <View testID="parry-new-badge" style={st.newPill}>
-              <Text style={st.newPillText}>NEW</Text>
-            </View>
-          )}
-          <Text style={st.title} numberOfLines={1}>
-            {spec.attackName}
-          </Text>
-          <Text style={st.metaInline} numberOfLines={1}>
-            · {windupSec}s · {penaltyShort}
+        <View style={st.leftCol}>
+          <View style={st.titleLine}>
+            <Icon name={spec.icon} size={14} color={meta.color} noShadow />
+            {isNew && (
+              <View testID="parry-new-badge" style={st.newPill}>
+                <Text style={st.newPillText}>NEW</Text>
+              </View>
+            )}
+            <Text style={st.title} numberOfLines={1}>
+              {spec.attackName}
+            </Text>
+          </View>
+          <Text style={st.metaSub} numberOfLines={1}>
+            {windupSec}s · {penaltyShort}
           </Text>
         </View>
-        <View style={[st.counterPill, { borderColor: meta.color }]}>
-          <Icon name={meta.icon} size={12} color={meta.color} noShadow />
-          <Text style={[st.counterPillText, { color: meta.color }]} numberOfLines={1}>
-            COUNTER: {meta.shortLabel}
+
+        <View style={st.rightGroup}>
+          <View style={[st.counterPill, { borderColor: meta.color }]}>
+            <Text style={[st.counterPillText, { color: meta.color }]} numberOfLines={1}>
+              COUNTER: {meta.shortLabel}
+            </Text>
+          </View>
+          <Text style={st.chevron} importantForAccessibility="no">
+            {expanded ? '▴' : '▾'}
           </Text>
         </View>
       </View>
 
-      <Text style={[st.helperText, isSpecific && st.helperTextSpecific]}>
-        Match inside the Gold Zone for a PERFECT Parry — stuns the enemy so your next hits deal {staggerBonusLabel}!
-      </Text>
-    </View>
+      {expanded && (
+        <View style={st.detailWrap}>
+          <Text style={st.helperText}>{helperCopy}</Text>
+        </View>
+      )}
+    </TouchableOpacity>
   );
 };
 
 const st = StyleSheet.create({
-  box: {
-    backgroundColor: '#FFFBEB',
+  card: {
+    backgroundColor: '#FAF7F2',
     borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#E5DDD2',
+    paddingHorizontal: 8,
+    paddingVertical: 6.5,
+    minHeight: 40,
+    justifyContent: 'center',
+  },
+  cardNew: {
+    backgroundColor: COLORS.ivoryCard,
     borderWidth: 1.5,
-    borderColor: '#F59E0B',
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-    gap: 5,
+    borderColor: '#E6C27A',
   },
-  boxSpecific: {
-    backgroundColor: '#FEF2F2',
-    borderColor: '#FCA5A5',
-  },
-  boxCompact: {
-    paddingHorizontal: 9,
-    paddingVertical: 7,
-    gap: 4,
+  cardCompact: {
+    paddingHorizontal: 8,
+    paddingVertical: 6,
   },
   headerRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     flexWrap: 'wrap',
-    gap: 6,
+    gap: 4,
   },
-  titleGroup: {
+  leftCol: {
+    flexGrow: 1,
+    flexShrink: 1,
+    minWidth: 100,
+    gap: 1,
+  },
+  titleLine: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
-    flexShrink: 1,
+    gap: 4,
     minWidth: 0,
   },
   newPill: {
     backgroundColor: COLORS.actionYellow,
     borderRadius: 4,
-    paddingHorizontal: 5,
+    paddingHorizontal: 4.5,
     paddingVertical: 1,
+    flexShrink: 0,
   },
   newPillText: {
     fontSize: 11,
     fontWeight: '900',
     color: INK,
-    letterSpacing: 0.4,
+    letterSpacing: 0.3,
   },
   title: {
-    fontSize: 13,
+    fontSize: 11.5,
     fontWeight: '900',
+    letterSpacing: -0.2,
     color: INK,
     flexShrink: 1,
   },
-  metaInline: {
-    flexShrink: 1,
-    fontSize: 11.5,
-    fontWeight: '800',
-    color: '#991B1B',
+  metaSub: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#6B6258',
     fontVariant: ['tabular-nums'],
+    paddingLeft: 18,
+  },
+  rightGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    flexShrink: 0,
+    maxWidth: '100%',
   },
   counterPill: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
     maxWidth: '100%',
-    paddingHorizontal: 7,
+    paddingHorizontal: 5,
     paddingVertical: 2,
     borderRadius: 999,
-    borderWidth: 1.5,
+    borderWidth: 1.25,
     backgroundColor: COLORS.canvasWhite,
   },
   counterPillText: {
     fontSize: 11,
-    fontWeight: '900',
-    letterSpacing: 0.3,
+    fontWeight: '800',
+    letterSpacing: -0.2,
     flexShrink: 1,
   },
-  helperText: {
-    fontSize: 11.5,
-    lineHeight: 15,
-    fontWeight: '700',
-    color: '#78350F',
+  chevron: {
+    fontSize: 11,
+    fontWeight: '900',
+    color: '#78716C',
   },
-  helperTextSpecific: {
-    color: '#7F1D1D',
+  detailWrap: {
+    marginTop: 6,
+    paddingTop: 6,
+    borderTopWidth: 1,
+    borderTopColor: '#EAE2D6',
+  },
+  helperText: {
+    fontSize: 12,
+    lineHeight: 16.5,
+    fontWeight: '600',
+    color: '#57534E',
   },
 });
 

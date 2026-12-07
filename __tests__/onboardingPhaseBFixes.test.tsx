@@ -14,7 +14,8 @@ import LevelPreview from '@/adventure/components/LevelPreview';
 import UnlockReveal, { groupUnlockSteps } from '@/adventure/components/UnlockReveal';
 import FieldGuide from '@/adventure/components/FieldGuide';
 import BountyBoard from '@/adventure/components/BountyBoard';
-import { WeaponEvolutionChip, WeaponEvolutionRow, ShadingSurgeNotice } from '@/adventure/components/SharedCards';
+import { WeaponEvolutionChip, WeaponEvolutionRow, ShadingSurgeNotice, HazardNotices } from '@/adventure/components/SharedCards';
+import { loadAdventureSave } from '@/adventure/save';
 import WeaponDemoClip from '@/adventure/components/WeaponDemoClip';
 import StoryIntro from '@/adventure/components/StoryIntro';
 import StoryEndingModal from '@/adventure/components/StoryEndingModal';
@@ -402,10 +403,97 @@ describe('Phase-B Onboarding: UnlockReveal & SharedCards fixes', () => {
     rowOneShot.unmount();
 
     const surge = render(<ShadingSurgeNotice />);
+    // Compact 1-line collapsed row by default; tapping expands plain-English details using "every Match"
+    const collapsedText = collectAllText(surge.toJSON());
+    expect(collapsedText).toContain('Shading Surge');
+    expect(collapsedText).toContain('+12 · ×1.8');
+    fireEvent.press(surge.getByTestId('preview-shading-surge'));
     const surgeText = collectAllText(surge.toJSON());
     expect(surgeText).toContain('every Match');
     expect(surgeText).not.toMatch(/\bSet\b/);
     surge.unmount();
+
+    // HazardNotices collapses Time Bombs & Snares to 1-line rows and reveals details on tap
+    const haz = render(<HazardNotices hazards={{ timeBombs: { every: 7, seconds: 20 }, snares: { every: 5 } }} />);
+    expect(haz.queryByText(/Match ticking cards before 0s/)).toBeNull();
+    expect(haz.queryByText(/Avoid snared cards/)).toBeNull();
+    fireEvent.press(haz.getByText('Time Bombs'));
+    expect(haz.getByText(/Match ticking cards before 0s/)).toBeTruthy();
+    fireEvent.press(haz.getByText('Snares'));
+    expect(haz.getByText(/Avoid snared cards/)).toBeTruthy();
+    haz.unmount();
+  });
+
+  it('Pre-battle Briefing overhaul: eliminates duplicate threat/surge boxes, fixes stuck NEW parry on W4-5, and renders progressive LessonCard', () => {
+    const noop = jest.fn();
+    const baseProps = {
+      onClose: noop,
+      onPlay: noop,
+      onSelectFighter: noop,
+      onSelectCharm: noop,
+      onShowMechanic: noop,
+    };
+
+    // 1. World 4 Boss (4-11 Ancient Dragon) on veteran save WITHOUT counter_parry in seenMechanics:
+    //    - NEW Ancient Dragon renders inline icon chips (not duplicated Foe Passive box!)
+    //    - Prismatic Inferno does NOT get stuck with a NEW badge and stays collapsed by default
+    //    - Shading Surge renders collapsed 1-line row; noisy "Higher stars earn all rewards" is gone
+    const save411 = createSaveBefore('4-11');
+    expect(save411.seenMechanics).not.toContain('counter_parry');
+    const view411 = render(wrap(<LevelPreview {...baseProps} level={getLevel('4-11')} save={save411} />));
+    expect(view411.getByTestId('preview-lesson-new-tag')).toHaveTextContent('NEW');
+    expect(view411.getByText('2 Armored (3 hits)')).toBeTruthy();
+    expect(view411.getByText('+35% clock')).toBeTruthy();
+    expect(view411.getByText('×2 damage')).toBeTruthy();
+    expect(view411.queryByText(/Foe Passive:/i)).toBeNull();
+    expect(view411.queryByTestId('parry-new-badge')).toBeNull();
+    expect(view411.queryByText(/Higher stars earn all rewards/i)).toBeNull();
+    expect(view411.getByTestId('preview-shading-surge')).toBeTruthy();
+    expect(view411.queryByText(/Card shading \(solid, striped, or open\)/i)).toBeNull();
+    view411.unmount();
+
+    // 2. Revisiting 4-11 (dragon seen) collapses LessonCard to whisper-quiet "Guide ›" strip
+    const save411Revisit: AdventureSave = {
+      ...save411,
+      seenMechanics: [...save411.seenMechanics, 'dragon', 'counter_parry'],
+    };
+    const view411Revisit = render(wrap(<LevelPreview {...baseProps} level={getLevel('4-11')} save={save411Revisit} />));
+    expect(view411Revisit.queryByTestId('preview-lesson-new-tag')).toBeNull();
+    expect(view411Revisit.getByText('Guide ›')).toBeTruthy();
+    view411Revisit.unmount();
+
+    // 3. 3-1 debuts Shading Surge in LessonCard ("See example ›") and suppresses duplicate ShadingSurgeNotice
+    const view31 = render(wrap(<LevelPreview {...baseProps} level={getLevel('3-1')} save={createSaveBefore('3-1')} />));
+    expect(view31.getByText('See example ›')).toBeTruthy();
+    expect(view31.queryByTestId('preview-shading-surge')).toBeNull();
+    expect(view31.queryByTestId('parry-new-badge')).toBeNull();
+    view31.unmount();
+
+    // 4. 5-5 The Hydra suppresses all 3 duplicate Hydra Foe Passive boxes
+    const view55 = render(wrap(<LevelPreview {...baseProps} level={getLevel('5-5')} save={createSaveBefore('5-5')} />));
+    expect(view55.getByText('Trait Shifts')).toBeTruthy();
+    expect(view55.getByText('12s Bombs')).toBeTruthy();
+    expect(view55.getByText('Heavy Slam')).toBeTruthy();
+    expect(view55.queryByText(/Head I —/)).toBeNull();
+    expect(view55.queryByText(/Head II —/)).toBeNull();
+    expect(view55.queryByText(/Head III —/)).toBeNull();
+    expect(view55.queryByTestId('parry-new-badge')).toBeNull();
+    view55.unmount();
+
+    // 5. 2-4 debuts Counter-Parry with NEW badge (clean non-doubled "Make an All Orange Match" copy)
+    //    + starting 2-4 in AdventureMode marks set_parry & counter_parry seen
+    mockKvStore.clear();
+    const save24 = createSaveBefore('2-4');
+    const view24 = render(wrap(<AdventureMode initialSave={save24} coldOpen={false} onExit={jest.fn()} />));
+    fireEvent.press(view24.getByTestId('map-node-2-4'));
+    expect(view24.getByTestId('parry-new-badge')).toBeTruthy();
+    expect(view24.getByText(/Make an All Orange Match during wind-up to Parry/i)).toBeTruthy();
+    expect(view24.queryByText(/Match All Orange Match/i)).toBeNull();
+    fireEvent.press(view24.getByTestId('preview-play'));
+    const savedAfterPlay = loadAdventureSave();
+    expect(savedAfterPlay.seenMechanics).toContain('set_parry');
+    expect(savedAfterPlay.seenMechanics).toContain('counter_parry');
+    view24.unmount();
   });
 });
 

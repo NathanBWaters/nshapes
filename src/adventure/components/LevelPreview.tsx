@@ -746,6 +746,61 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
 
   const isLoadoutTab = effectiveTab === 'loadout';
 
+  // Deduplication: when LessonCard explains the battle's signature threat, hazard, or Shading Surge,
+  // suppress redundant copies below so the player reads each rule strictly once.
+  const showsLessonCard = level.id !== '1-1' && !practice && !deferCharmLesson;
+  const visibleFoePassives =
+    level.id === '1-4'
+      ? []
+      : level.foes
+          .map((f, i) => ({ key: i, fd: foeDisplay(f) }))
+          .filter(({ fd }) => {
+            if (!fd.ability) return false;
+            if (showsLessonCard && mech.kind === 'threat') {
+              if (level.foes.length === 1) return false;
+              if (fd.name === foe.name || fd.name === mech.title) return false;
+            }
+            return true;
+          });
+
+  const rawHazards = level.rules.hazards;
+  const visibleHazards = rawHazards
+    ? {
+        ...(rawHazards.timeBombs && !(showsLessonCard && level.introduces === 'time_bombs')
+          ? { timeBombs: rawHazards.timeBombs }
+          : {}),
+        ...(rawHazards.snares && !(showsLessonCard && level.introduces === 'snares')
+          ? { snares: rawHazards.snares }
+          : {}),
+      }
+    : undefined;
+  const hasVisibleHazards = Boolean(visibleHazards?.timeBombs || visibleHazards?.snares);
+  const hazardsMergedIntoLesson = Boolean(
+    rawHazards && (rawHazards.timeBombs || rawHazards.snares) && !hasVisibleHazards
+  );
+  const mergedHazardBadge = hazardsMergedIntoLesson
+    ? rawHazards?.timeBombs
+      ? `${rawHazards.timeBombs.seconds}s fuse · −1♥`
+      : null
+    : null;
+  const suppressShadingSurgeNotice = showsLessonCard && level.introduces === 'attr_shading';
+
+  // Veteran-aware Parry NEW badge: debuts cleanly on 1-6 (Timing) and 2-4 (Counter-Parry),
+  // and immediately recognizes veteran saves so World 3–5 bosses never stick on NEW.
+  const isParryNew = parrySpec
+    ? parrySpec.counter.kind === 'any'
+      ? !save.seenMechanics.includes('set_parry') &&
+        !save.seenCoachMarks.includes('parry_first_windup') &&
+        (save.plays['1-6'] ?? 0) === 0 &&
+        (save.stars['1-6'] ?? 0) === 0 &&
+        (level.id === '1-6' || totalEarnedStars < 18)
+      : !save.seenMechanics.includes('counter_parry') &&
+        !save.seenCoachMarks.includes('counter_parry_first') &&
+        (save.plays['2-4'] ?? 0) === 0 &&
+        (save.stars['2-4'] ?? 0) === 0 &&
+        (level.id === '2-4' || totalEarnedStars < 45)
+    : false;
+
   return (
     <>
       <BattleBriefingHeader
@@ -826,7 +881,14 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
             ) : (
               <>
                 <SpotlightTarget id="preview:lesson" scrollRef={previewScrollRef}>
-                  <LessonCard mech={mech} isNew={isNew} onMore={() => onShowMechanic(level.introduces)} onOpenCamp={onOpenCamp} />
+                  <LessonCard
+                    mech={mech}
+                    isNew={isNew}
+                    onMore={() => onShowMechanic(level.introduces)}
+                    onOpenCamp={onOpenCamp}
+                    mergedHazardBadge={mergedHazardBadge}
+                    hazardsMergedTestID={hazardsMergedIntoLesson ? 'preview-hazards' : undefined}
+                  />
                 </SpotlightTarget>
                 {level.id === '1-4' && (
                   <View style={st.geckoCallout} testID="preview-gecko-callout">
@@ -870,32 +932,24 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
               attributes={effectiveAttributes}
             />
 
-            {level.id !== '1-4' && level.foes.map((f, i) => {
-              const fd = foeDisplay(f);
-              if (!fd.ability) return null;
-              return (
-                <View key={i} style={st.foePassiveRow}>
-                  <Icon name="lorc/crossed-swords" size={14} color="#991B1B" noShadow />
-                  <Text style={st.foePassiveText}>
-                    <Text style={st.foePassiveLabel}>
-                      {level.foes.length > 1 ? `${fd.name}: ` : 'Foe Passive: '}
-                    </Text>
-                    {fd.ability}
+            {visibleFoePassives.map(({ key, fd }) => (
+              <View key={key} style={st.foePassiveRow}>
+                <Icon name="lorc/crossed-swords" size={14} color="#991B1B" noShadow />
+                <Text style={st.foePassiveText}>
+                  <Text style={st.foePassiveLabel}>
+                    {level.foes.length > 1 ? `${fd.name}: ` : 'Foe Passive: '}
                   </Text>
-                </View>
-              );
-            })}
+                  {fd.ability}
+                </Text>
+              </View>
+            ))}
 
-            {parrySpec ? (() => {
-              const isParryNew =
-                parrySpec.counter.kind === 'any'
-                  ? !save.seenMechanics.includes('set_parry')
-                  : !save.seenMechanics.includes('counter_parry');
-              return <ParryPreviewCard spec={parrySpec} isNew={isParryNew} testID="preview-parry" />;
-            })() : null}
+            {parrySpec ? (
+              <ParryPreviewCard spec={parrySpec} isNew={isParryNew} testID="preview-parry" />
+            ) : null}
 
-            {level.rules.hazards && <HazardNotices hazards={level.rules.hazards} />}
-            {level.rules.shadingSurge && <ShadingSurgeNotice />}
+            {hasVisibleHazards && visibleHazards && <HazardNotices hazards={visibleHazards} />}
+            {level.rules.shadingSurge && !suppressShadingSurgeNotice && <ShadingSurgeNotice />}
 
             {battleKeyUnclaimed && (
               <View style={st.keyStakesBanner} testID="preview-key-stakes">
@@ -913,14 +967,9 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
               </View>
             )}
 
-            {/* Star goals: clear checklist, cumulative note, no repetitive Star Shard badges */}
-            {!practice && (
-              <BattleGoalsHeader
-                title="STAR GOALS"
-                hint="Higher stars earn all rewards above too!"
-              />
-            )}
-            <View style={{ gap: 6 }}>
+            {/* Star goals: clear, scannable checklist with zero filler hints */}
+            {!practice && <BattleGoalsHeader title="STAR GOALS" />}
+            <View style={{ gap: 5 }}>
               {!practice && goals.map(g => {
                 const done = best >= g.star;
                 const unlocks = describeRewardUnlocks(g.reward, save);
@@ -1520,42 +1569,161 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
   );
 };
 
-const LessonCard: React.FC<{ mech: MechanicDef; isNew: boolean; onMore: () => void; onOpenCamp?: Props['onOpenCamp'] }> = ({ mech, isNew, onMore, onOpenCamp }) => (
-  <View testID="preview-lesson" style={[st.lesson, isNew && st.lessonNew]}>
-    <View style={st.lessonRow}>
-      <View style={[st.lessonIcon, isNew && st.lessonIconNew]}>
-        <Icon name={mech.icon} size={18} color={INK} noShadow />
+const WHITE_FILL_ICONS = new Set<string>([
+  'darkzaitzev/chameleon-glyph',
+  'sparker/bear-face',
+]);
+
+const LessonIconGlyph: React.FC<{ name: MechanicDef['icon']; size: number; color?: string }> = ({
+  name,
+  size,
+  color = '#1C1917',
+}) => {
+  if (WHITE_FILL_ICONS.has(name)) {
+    return (
+      <View
+        style={{
+          width: size + 4,
+          height: size + 4,
+          borderRadius: 4,
+          backgroundColor: INK,
+          alignItems: 'center',
+          justifyContent: 'center',
+          flexShrink: 0,
+        }}
+      >
+        <Icon name={name} size={size} color={COLORS.canvasWhite} noShadow />
       </View>
-      <View style={st.lessonBody}>
-        <View style={st.lessonTitleRow}>
-          {isNew && (
-            <View testID="preview-lesson-new-tag" style={st.lessonNewPill}>
-              <Text style={st.lessonNewPillText}>NEW</Text>
+    );
+  }
+  return <Icon name={name} size={size} color={color} noShadow />;
+};
+
+const quietLessonSummary = (mech: MechanicDef, mergedHazardBadge?: string | null): string => {
+  if (mergedHazardBadge) return `${mergedHazardBadge} · ${mech.tagline}`;
+  if (mech.demo?.type === 'icons' && mech.demo.items.length > 0) {
+    return mech.demo.items.map(it => it.label).join(' · ');
+  }
+  return mech.tagline;
+};
+
+const LessonCard: React.FC<{
+  mech: MechanicDef;
+  isNew: boolean;
+  onMore: () => void;
+  onOpenCamp?: Props['onOpenCamp'];
+  mergedHazardBadge?: string | null;
+  hazardsMergedTestID?: string;
+}> = ({ mech, isNew, onMore, onOpenCamp, mergedHazardBadge, hazardsMergedTestID }) => {
+  const iconDemoItems = mech.demo?.type === 'icons' ? mech.demo.items : null;
+  const isSetDemo = mech.demo?.type === 'set';
+
+  // Returning player: whisper-quiet flat strip (zero border, zero alert chrome)
+  if (!isNew) {
+    const reminder = quietLessonSummary(mech, mergedHazardBadge);
+    return (
+      <View testID="preview-lesson" style={st.lessonQuiet}>
+        <View style={st.lessonQuietRow}>
+          <LessonIconGlyph name={mech.icon} size={14} color="#1C1917" />
+          <View style={st.lessonQuietBody} testID={hazardsMergedTestID}>
+            <Text style={st.lessonQuietText}>
+              <Text style={st.lessonQuietTitle}>{mech.title}</Text>
+              {reminder ? ` — ${reminder}` : ''}
+            </Text>
+          </View>
+          <TouchableOpacity
+            testID="preview-lesson-more"
+            onPress={onMore}
+            activeOpacity={0.75}
+            hitSlop={{ top: 10, bottom: 10, left: 8, right: 8 }}
+            accessibilityRole="button"
+            accessibilityLabel={`Read full guide for ${mech.title}`}
+            style={st.lessonQuietMoreBtn}
+          >
+            <Text style={st.lessonMore}>Guide ›</Text>
+          </TouchableOpacity>
+        </View>
+        {mech.camp && onOpenCamp && (
+          <View style={st.lessonFooter}>
+            <Btn testID="preview-lesson-camp" small variant="secondary" icon="lorc/campfire" label={mech.camp.label} onPress={() => onOpenCamp(mech.camp!.tab)} />
+          </View>
+        )}
+      </View>
+    );
+  }
+
+  // First encounter: warm storybook spotlight with visual icon chips or inviting "See example ›"
+  const showVisualChipsOnly = Boolean(iconDemoItems && iconDemoItems.length >= 2);
+  const moreLabel = isSetDemo ? 'See example ›' : 'How it works ›';
+
+  return (
+    <View
+      testID="preview-lesson"
+      style={st.lessonSpotlight}
+      accessibilityLabel={`New mechanic: ${mech.title}. ${mech.tagline}`}
+    >
+      <View style={st.lessonTopRow}>
+        <View style={st.lessonIconNew}>
+          <LessonIconGlyph name={mech.icon} size={15} color="#1C1917" />
+        </View>
+        <View style={st.lessonTitleWrap}>
+          <View testID="preview-lesson-new-tag" style={st.lessonNewPill}>
+            <Text style={st.lessonNewPillText}>NEW</Text>
+          </View>
+          <Text style={st.lessonTitle}>{mech.title}</Text>
+        </View>
+        <TouchableOpacity
+          testID="preview-lesson-more"
+          onPress={onMore}
+          activeOpacity={0.75}
+          hitSlop={{ top: 10, bottom: 10, left: 8, right: 8 }}
+          accessibilityRole="button"
+          accessibilityLabel={`Read full guide for ${mech.title}`}
+          style={st.lessonMoreChip}
+        >
+          <Text style={st.lessonMore}>{moreLabel}</Text>
+        </TouchableOpacity>
+      </View>
+
+      {showVisualChipsOnly && iconDemoItems ? (
+        <View style={st.lessonChipRow} testID={hazardsMergedTestID}>
+          {iconDemoItems.map((it, idx) => (
+            <View key={idx} style={st.lessonChip}>
+              <LessonIconGlyph name={it.icon} size={12} color={it.color ?? '#1C1917'} />
+              <Text style={st.lessonChipText}>{it.label}</Text>
+            </View>
+          ))}
+        </View>
+      ) : (
+        <View style={st.lessonBodyStack}>
+          <Text style={st.lessonText}>{mech.tagline}</Text>
+          {iconDemoItems && iconDemoItems.length === 1 && (
+            <View style={st.lessonChipRow} testID={hazardsMergedTestID}>
+              <View style={st.lessonChip}>
+                <LessonIconGlyph name={iconDemoItems[0].icon} size={12} color={iconDemoItems[0].color ?? '#1C1917'} />
+                <Text style={st.lessonChipText}>{iconDemoItems[0].label}</Text>
+              </View>
             </View>
           )}
-          <Text style={st.lessonTitle} numberOfLines={1}>{mech.title}</Text>
+          {mergedHazardBadge && (
+            <View style={st.lessonChipRow} testID={hazardsMergedTestID}>
+              <View style={st.lessonHazardChip}>
+                <Icon name={mech.icon} size={12} color="#92400E" noShadow />
+                <Text style={st.lessonHazardChipText}>{mergedHazardBadge}</Text>
+              </View>
+            </View>
+          )}
         </View>
-        <Text style={st.lessonText}>{mech.tagline}</Text>
-      </View>
-      <TouchableOpacity
-        testID="preview-lesson-more"
-        onPress={onMore}
-        activeOpacity={0.75}
-        hitSlop={{ top: 10, bottom: 10, left: 8, right: 8 }}
-        accessibilityRole="button"
-        accessibilityLabel={`Read full guide for ${mech.title}`}
-        style={st.lessonMoreBtn}
-      >
-        <Text style={st.lessonMore}>More ›</Text>
-      </TouchableOpacity>
+      )}
+
+      {mech.camp && onOpenCamp && (
+        <View style={st.lessonFooter}>
+          <Btn testID="preview-lesson-camp" small variant="secondary" icon="lorc/campfire" label={mech.camp.label} onPress={() => onOpenCamp(mech.camp!.tab)} />
+        </View>
+      )}
     </View>
-    {mech.camp && onOpenCamp && (
-      <View style={st.lessonFooter}>
-        <Btn testID="preview-lesson-camp" small variant="secondary" icon="lorc/campfire" label={mech.camp.label} onPress={() => onOpenCamp(mech.camp!.tab)} />
-      </View>
-    )}
-  </View>
-);
+  );
+};
 
 const st = StyleSheet.create({
   layer: { zIndex: 100, elevation: 100 },
@@ -1582,12 +1750,14 @@ const st = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    backgroundColor: '#FEF2F2',
-    borderRadius: 9,
+    backgroundColor: '#FAF7F2',
+    borderWidth: 1,
+    borderColor: '#E5DDD2',
+    borderRadius: 10,
     paddingHorizontal: 10,
     paddingVertical: 7,
   },
-  foePassiveText: { flex: 1, flexShrink: 1, fontSize: 12.5, lineHeight: 17, fontWeight: '600', color: INK },
+  foePassiveText: { flex: 1, flexShrink: 1, fontSize: 12, lineHeight: 16.5, fontWeight: '600', color: INK },
   foePassiveLabel: { fontWeight: '900', color: '#991B1B' },
   abilitiesWrap: { gap: 6 },
   abilitiesSummaryRow: {
@@ -1683,34 +1853,98 @@ const st = StyleSheet.create({
   emptyCarouselText: { fontSize: 12, fontWeight: '700', color: INK, textAlign: 'center' },
   evoMatchCarouselTag: { flexDirection: 'row', alignItems: 'center', gap: 3, borderRadius: 999, borderWidth: 1, borderColor: INK, backgroundColor: COLORS.logicTeal, paddingHorizontal: 5.5, paddingVertical: 1, maxWidth: '100%' },
   evoMatchCarouselText: { flexShrink: 1, fontSize: 11, fontWeight: '900', color: COLORS.canvasWhite },
-  lesson: { gap: 6, paddingHorizontal: 10, paddingVertical: 8, borderRadius: 10, backgroundColor: '#F4EFEA' },
-  lessonNew: {
+  lessonSpotlight: {
+    gap: 6,
+    paddingHorizontal: 8,
+    paddingVertical: 7.5,
+    borderRadius: 12,
     borderWidth: 1.5,
-    borderColor: '#D97706',
-    backgroundColor: '#FFFBEB',
+    borderColor: '#E6C27A',
+    backgroundColor: COLORS.ivoryCard,
   },
-  lessonRow: { flexDirection: 'row', alignItems: 'center', gap: 9 },
-  lessonIcon: { width: 32, height: 32, borderRadius: 8, backgroundColor: COLORS.canvasWhite, alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
-  lessonIconNew: { backgroundColor: '#FEF3C7' },
-  lessonBody: { flex: 1, minWidth: 0, gap: 1 },
-  lessonTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  lessonNewPill: { backgroundColor: COLORS.actionYellow, borderRadius: 4, paddingHorizontal: 5, paddingVertical: 1 },
-  lessonNewPillText: { fontSize: 11, fontWeight: '900', color: INK, letterSpacing: 0.4 },
-  lessonTitle: { flexShrink: 1, fontSize: 13.5, fontWeight: '900', color: INK },
+  lessonTopRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  lessonIconNew: {
+    width: 26,
+    height: 26,
+    borderRadius: 7,
+    backgroundColor: '#FEF3C7',
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  lessonTitleWrap: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'nowrap',
+    gap: 5,
+  },
+  lessonNewPill: {
+    backgroundColor: COLORS.actionYellow,
+    borderRadius: 4,
+    paddingHorizontal: 4.5,
+    paddingVertical: 1,
+    flexShrink: 0,
+  },
+  lessonNewPillText: { fontSize: 11, fontWeight: '900', color: INK, letterSpacing: 0.3 },
+  lessonTitle: { flex: 1, minWidth: 0, fontSize: 13, fontWeight: '900', color: INK },
+  lessonMoreChip: {
+    paddingHorizontal: 6,
+    paddingVertical: 3,
+    borderRadius: 6,
+    backgroundColor: 'rgba(15, 118, 110, 0.09)',
+    flexShrink: 0,
+  },
+  lessonMore: { fontSize: 11, fontWeight: '800', color: '#0F766E' },
+  lessonBodyStack: { gap: 5 },
+  lessonText: { flexShrink: 1, fontSize: 12, lineHeight: 16.5, fontWeight: '600', color: '#57534E' },
+  lessonChipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 3 },
+  lessonChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2.5,
+    backgroundColor: COLORS.paperBeige,
+    borderRadius: 7,
+    paddingHorizontal: 4.5,
+    paddingVertical: 3,
+  },
+  lessonChipText: { flexShrink: 1, fontSize: 11, fontWeight: '800', letterSpacing: -0.2, color: INK },
+  lessonHazardChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#FEF3C7',
+    borderRadius: 999,
+    paddingHorizontal: 8,
+    paddingVertical: 2.5,
+  },
+  lessonHazardChipText: { flexShrink: 1, fontSize: 11, fontWeight: '900', color: '#92400E', fontVariant: ['tabular-nums'] },
+  lessonQuiet: {
+    gap: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: 9,
+    backgroundColor: COLORS.paperBeige,
+    minHeight: 34,
+    justifyContent: 'center',
+  },
+  lessonQuietRow: { flexDirection: 'row', alignItems: 'center', gap: 7 },
+  lessonQuietBody: { flex: 1, minWidth: 0 },
+  lessonQuietTitle: { fontWeight: '900', color: INK },
+  lessonQuietText: { flexShrink: 1, fontSize: 12, lineHeight: 16, fontWeight: '600', color: '#57534E' },
+  lessonQuietMoreBtn: { paddingVertical: 2, paddingLeft: 4, flexShrink: 0 },
   lessonFooter: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
-  lessonMoreBtn: { paddingVertical: 4, paddingLeft: 4, flexShrink: 0 },
-  lessonMore: { fontSize: 12, fontWeight: '800', color: '#0F766E' },
-  lessonText: { flexShrink: 1, fontSize: 12, lineHeight: 16, fontWeight: '600', color: INK, opacity: 0.85 },
   bringing: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8 },
   bringingLabel: { fontWeight: '900', letterSpacing: 2, fontSize: 11, color: INK, opacity: 0.7 },
   bringingItem: { flexDirection: 'row', alignItems: 'center', gap: 4, minWidth: 0, maxWidth: '100%', backgroundColor: COLORS.paperBeige, borderRadius: 999, borderWidth: 1.5, borderColor: INK, paddingLeft: 4, paddingRight: 9, paddingVertical: 2 },
   bringingName: { flexShrink: 1, fontSize: 12, fontWeight: '800', color: INK },
   abilityText: { flex: 1, color: INK, fontSize: 13 },
   doneMark: { color: COLORS.logicTeal, fontWeight: '900', fontSize: 16 },
-  coinChip: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: TONE.coinPale, borderRadius: 999, borderWidth: 1.5, borderColor: TONE.coin, paddingHorizontal: 8, paddingVertical: 2 },
-  coinChipText: { fontWeight: '900', color: '#7A5600', fontSize: 13, fontVariant: ['tabular-nums'] },
-  unlockChip: { flexDirection: 'row', alignItems: 'center', gap: 6, minWidth: 0, backgroundColor: COLORS.deepOnyx, borderRadius: 999, paddingLeft: 3, paddingRight: 10, paddingVertical: 2, maxWidth: '100%' },
-  unlockText: { flexShrink: 1, fontWeight: '800', color: COLORS.actionYellow, fontSize: 12 },
+  coinChip: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: TONE.coinPale, borderRadius: 999, borderWidth: 1.5, borderColor: TONE.coin, paddingHorizontal: 7, paddingVertical: 1.5 },
+  coinChipText: { fontWeight: '900', color: '#7A5600', fontSize: 12, fontVariant: ['tabular-nums'] },
+  unlockChip: { flexDirection: 'row', alignItems: 'center', gap: 5, minWidth: 0, backgroundColor: COLORS.deepOnyx, borderRadius: 999, paddingLeft: 3, paddingRight: 9, paddingVertical: 1.5, maxWidth: '100%' },
+  unlockText: { flexShrink: 1, fontWeight: '800', color: COLORS.actionYellow, fontSize: 11.5 },
   chipDone: { backgroundColor: '#EAE5DD', borderColor: TONE.spentEdge, paddingLeft: 8 },
   section: { fontWeight: '900', letterSpacing: 2, fontSize: 12, color: INK, marginTop: 4 },
   sectionHint: { fontWeight: '600', letterSpacing: 0, fontSize: 11, opacity: 0.7 },

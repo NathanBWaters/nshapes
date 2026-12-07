@@ -334,23 +334,21 @@ const Lesson: React.FC<LessonProps> = ({ steps, speaker = 'Orange Tabby', onDone
           </TouchableOpacity>
           <Animated.View style={[{ flexShrink: 1, minHeight: 0 }, contentStyle]}>
             <ScrollView style={{ flexShrink: 1, minHeight: 0 }} contentContainerStyle={st.scroll} bounces={false}>
-              <Animated.View style={[{ gap: 14 }, anim]}>
+              <Animated.View style={[{ gap: 12 }, anim]}>
                 {step.type === 'page' ? (
                   <>
-                    <Text style={st.eyebrow} numberOfLines={1}>{speaker} · {step.eyebrow}</Text>
+                    <View style={st.eyebrowRow}>
+                      {step.icon && <Icon name={step.icon} size={13} color={GOLD} noShadow />}
+                      <Text style={st.eyebrow}>{speaker} · {step.eyebrow}</Text>
+                    </View>
                     <View style={st.titleRow}>
-                      <LivingBreath seedKey={`lesson-${speaker}`} size={48}>
-                        <FighterAvatar character={speaker} size={48} mood="victory" framed animate={false} />
+                      <LivingBreath seedKey={`lesson-${speaker}`} size={42}>
+                        <FighterAvatar character={speaker} size={42} mood="victory" framed animate={false} />
                       </LivingBreath>
-                      <View style={{ flex: 1 }}>
+                      <View style={{ flex: 1, minWidth: 0 }}>
                         <Text style={st.title}>{step.title}</Text>
                         {step.tagline && <Text style={st.tagline}>“{companionVoice(speaker).hello} {step.tagline}”</Text>}
                       </View>
-                      {step.icon && (
-                        <View style={st.titleIcon}>
-                          <Icon name={step.icon} size={24} color={INK} />
-                        </View>
-                      )}
                     </View>
                     {step.demo && <View style={st.stage}><DemoView demo={step.demo} /></View>}
                     <View style={st.speechBox}>
@@ -359,7 +357,7 @@ const Lesson: React.FC<LessonProps> = ({ steps, speaker = 'Orange Tabby', onDone
                   </>
                 ) : (
                   <>
-                    <Text style={st.eyebrow} numberOfLines={1}>{speaker} · Check {step.index + 1} of {step.total}</Text>
+                    <Text style={st.eyebrow}>{speaker} · Check {step.index + 1} of {step.total}</Text>
                     <View style={st.titleRow}>
                       <LivingBreath seedKey={`lesson-quiz-${speaker}`} size={44}>
                         <FighterAvatar character={speaker} size={44} mood={answer === null ? 'curious' : answer === correctAnswer ? 'victory' : 'anticipation'} framed animate={false} />
@@ -474,15 +472,15 @@ const st = StyleSheet.create({
     justifyContent: 'center',
   },
   skipPillText: { color: TEXT, fontWeight: '800', fontSize: 13, letterSpacing: 0.4 },
-  scroll: { padding: 20, paddingTop: 22, paddingBottom: 8 },
-  eyebrow: { color: GOLD, fontWeight: '800', letterSpacing: 1.1, fontSize: 11, textTransform: 'uppercase', paddingRight: 60 },
-  titleRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  titleIcon: { width: 54, height: 54, borderRadius: 12, backgroundColor: GOLD, alignItems: 'center', justifyContent: 'center' },
-  title: { color: COLORS.canvasWhite, fontSize: 26, fontWeight: '900', lineHeight: 30 },
-  tagline: { color: GOLD, fontSize: 14, fontWeight: '700', marginTop: 2 },
-  speechBox: { gap: 8, backgroundColor: 'rgba(255, 251, 235, 0.08)', borderRadius: 12, borderWidth: 1, borderColor: 'rgba(253, 224, 71, 0.35)', padding: 12 },
-  stage: { backgroundColor: STAGE, borderRadius: 12, paddingVertical: 16, paddingHorizontal: 10, borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)' },
-  body: { color: TEXT, fontSize: 16, lineHeight: 23 },
+  scroll: { padding: 18, paddingTop: 18, paddingBottom: 8 },
+  eyebrowRow: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingRight: 64 },
+  eyebrow: { flexShrink: 1, color: GOLD, fontWeight: '800', letterSpacing: 1.1, fontSize: 11, textTransform: 'uppercase' },
+  titleRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  title: { color: COLORS.canvasWhite, fontSize: 22, fontWeight: '900', lineHeight: 26 },
+  tagline: { color: GOLD, fontSize: 13, fontWeight: '700', marginTop: 2, lineHeight: 18 },
+  speechBox: { gap: 8, backgroundColor: 'rgba(255, 253, 247, 0.05)', borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10 },
+  stage: { backgroundColor: STAGE, borderRadius: 12, paddingVertical: 14, paddingHorizontal: 10, borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)' },
+  body: { color: TEXT, fontSize: 14.5, lineHeight: 21 },
   cardsRow: { flexDirection: 'row', gap: 8, justifyContent: 'center' },
   cardSlot: { width: 80, height: 107 },
   cardSlotCompact: { width: 62, height: 83 },
