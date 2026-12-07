@@ -21,6 +21,7 @@ import { band, setSfxOverride, unlockAudio } from '@/audio';
 import { playSounds, soundsFor } from '@/audio/fightAudio';
 import type { SongId } from '@/audio/types';
 import Card from '@/components/Card';
+import CardMotion from '@/components/CardMotion';
 import Icon from '@/components/Icon';
 import { EnemyAvatar } from '@/components/enemies';
 import { FighterAvatar } from '@/components/fighters';
@@ -30,19 +31,27 @@ import { useEnemyConductor } from '@/hooks/useEnemyConductor';
 import { useFighterConductor } from '@/hooks/useFighterConductor';
 import {
   EdgeBounceStorage,
+  FINISHER_BANNER_DELAY_OFF,
   FINISHER_SLOWMO_BASE_HOLD_MS,
   FINISHER_SLOWMO_HOLD_MAX_MS,
   FINISHER_SLOWMO_HOLD_MIN_MS,
+  FinisherBannerDelayMsStorage,
   FinisherBulletSpeedStorage,
   FinisherDamageMultStorage,
+  FinisherNormalLeadMsStorage,
+  FinisherSlowMoEaseMsStorage,
   FinisherSlowMoHoldMsStorage,
   useEdgeBounceEnabled,
+  useFinisherBannerDelayMs,
   useFinisherBulletSpeed,
   useFinisherDamageMult,
+  useFinisherNormalLeadMs,
+  useFinisherSlowMoEaseMs,
   useFinisherSlowMoHoldMs,
 } from '@/utils/fxSettingsStorage';
 import { EASE, MS } from '@/utils/motion';
 import { registerInterval } from '@/utils/perfWatchdog';
+import { playSelect, playSound } from '@/utils/sounds';
 import type { Card as CardType, Weapon } from '@/types';
 import { COLORS, RADIUS } from '@/utils/colors';
 import { getArmoryWeapon } from '@/adventure/data/armory';
@@ -77,16 +86,59 @@ export const FX_PREVIEW_SPEEDS = [0.1, 0.5, 1, 2, 4] as const;
 export type FxPreviewSpeed = (typeof FX_PREVIEW_SPEEDS)[number];
 export const FX_PREVIEW_DAMAGES = [30, 100, 1000, 10000] as const;
 export type FxPreviewDamage = (typeof FX_PREVIEW_DAMAGES)[number];
+/** Full 1-2-3 card tap light-up span before Tap 3 resolves the match (1.0 s at 1×). */
+export const FX_PREVIEW_TAP_SEQUENCE_MS = 1000;
 const PREVIEW_FINISHER_HOLD_PRESETS: readonly { ms: number; label: string }[] = [
-  { ms: 1280, label: '1.3s' },
-  { ms: 2280, label: '2.3s' },
-  { ms: 4280, label: '4.3s (+3s)' },
+  { ms: 2300, label: '2.3s' },
+  { ms: 3300, label: '3.3s' },
+  { ms: 4280, label: '4.3s' },
   { ms: 6280, label: '6.3s' },
 ];
 const PREVIEW_FINISHER_SPEED_PRESETS = [0.05, 0.1, 0.15, 0.25] as const;
 const PREVIEW_FINISHER_MULT_PRESETS = [1, 2, 3, 5] as const;
-const PREVIEW_FINISHER_LEAD_PRESETS = [120, 220, 320] as const;
+const PREVIEW_FINISHER_NORMAL_LEAD_PRESETS = [80, 160, 260, 400, 600] as const;
+const PREVIEW_FINISHER_EASE_PRESETS: readonly { ms: number; label: string }[] = [
+  { ms: 0, label: 'Snap' },
+  { ms: 150, label: '150ms' },
+  { ms: 220, label: '220ms' },
+  { ms: 380, label: '380ms' },
+  { ms: 600, label: '600ms' },
+];
+const PREVIEW_FINISHER_BANNER_DELAY_PRESETS: readonly { ms: number; label: string }[] = [
+  { ms: 1000, label: '1.0s' },
+  { ms: 1800, label: '1.8s' },
+  { ms: 2300, label: '2.3s' },
+  { ms: 3200, label: '3.2s' },
+  { ms: FINISHER_BANNER_DELAY_OFF, label: 'Off' },
+];
+const FOE_ONLY_PREVIEW_EVENTS: ReadonlySet<RunEventType> = new Set([
+  'foe_strike',
+  'trap_placed',
+  'dud',
+  'shuffle',
+]);
 export type FinisherLoopMode = 'every' | 'ab';
+
+/** Pick 3 distinct board card slots to highlight 1 -> 2 -> 3 before the match resolves. */
+export function resolvePreviewTapSlots(item: FxFeedbackCatalogItem): readonly [number, number, number] {
+  const picked: number[] = [];
+  for (const s of item.fxSpec.slots) {
+    if (Number.isInteger(s) && s >= 0 && s < 12 && !picked.includes(s)) {
+      picked.push(s);
+      if (picked.length === 3) break;
+    }
+  }
+  const fallback = [0, 4, 8, 1, 5, 9];
+  for (const f of fallback) {
+    if (picked.length === 3) break;
+    if (!picked.includes(f)) picked.push(f);
+  }
+  return [picked[0] ?? 0, picked[1] ?? 4, picked[2] ?? 8];
+}
+
+export function shouldRunTapSequence(item: FxFeedbackCatalogItem): boolean {
+  return !FOE_ONLY_PREVIEW_EVENTS.has(item.fxSpec.eventType);
+}
 
 let previewFinisherIgnitionSeq = 1;
 
@@ -117,13 +169,15 @@ export function loopIntervalMsForSpeed(
     finisherDamageMult?: number;
     finisherHoldMs?: number;
     finisherLeadMs?: number;
+    tapLeadMs?: number;
   },
 ): number {
+  const tapLeadMs = Math.max(0, opts.tapLeadMs ?? 0);
+  const stretch = 1 / Math.max(0.1, speed);
   if (opts.isFinishingBlow && typeof opts.finisherHoldMs === 'number' && opts.finisherHoldMs > 0) {
-    const leadMs = Math.max(0, opts.finisherLeadMs ?? 220);
-    const stretch = 1 / Math.max(0.1, speed);
+    const leadMs = Math.max(0, opts.finisherLeadMs ?? 260);
     const restGapMs = speed <= 0.5 ? 900 : 780;
-    return Math.round((leadMs + opts.finisherHoldMs + SLOWMO_RELEASE_MS) * stretch + restGapMs);
+    return Math.round((tapLeadMs + leadMs + opts.finisherHoldMs + SLOWMO_RELEASE_MS) * stretch + restGapMs);
   }
   const isLongAudio = opts.sfxMode === 'riff' || opts.sfxMode.startsWith('evo_');
   const baseActiveSpanMs = isLongAudio
@@ -150,7 +204,7 @@ export function loopIntervalMsForSpeed(
             : 300;
   // Riffs & evo fanfares clamp internal note stretch at 4× slower (0.25×) so chimes never drone
   const effectiveStretch = isLongAudio && speed < 0.25 ? 4 : 1 / speed;
-  return Math.round(activeSpanMs * effectiveStretch + restGapMs);
+  return Math.round(tapLeadMs * stretch + activeSpanMs * effectiveStretch + restGapMs);
 }
 
 export function formatPlaybackSpeedLabel(speed: FxPreviewSpeed): string {
@@ -352,13 +406,17 @@ export const FxPreviewStage: React.FC<FxPreviewStageProps> = ({
   const [previewDamage, setPreviewDamage] = useState<FxPreviewDamage>(30);
   const [finisherPreview, setFinisherPreview] = useState(false);
   const [finisherLoopMode, setFinisherLoopMode] = useState<FinisherLoopMode>('every');
-  const [finisherLeadMs, setFinisherLeadMs] = useState<number>(220);
   const [finisherCinema, setFinisherCinema] = useState<{ id: number; dmg: number } | null>(null);
   const [finisherLanded, setFinisherLanded] = useState(false);
+  const [tappedSlots, setTappedSlots] = useState<number[]>([]);
+  const [missedSlots, setMissedSlots] = useState<number[]>([]);
   const [finisherLiveCycle, setFinisherLiveCycle] = useState<{
     isFinisherHit: boolean;
     startedAt: number;
+    tapMs: number;
     leadMs: number;
+    easeMs: number;
+    bannerDelayMs: number;
     holdMs: number;
     releaseMs: number;
   } | null>(null);
@@ -369,6 +427,9 @@ export const FxPreviewStage: React.FC<FxPreviewStageProps> = ({
   const finisherMult = useFinisherDamageMult();
   const finisherHoldMs = useFinisherSlowMoHoldMs();
   const finisherBulletSpeed = useFinisherBulletSpeed();
+  const finisherNormalLeadMs = useFinisherNormalLeadMs();
+  const finisherEaseMs = useFinisherSlowMoEaseMs();
+  const finisherBannerDelayMs = useFinisherBannerDelayMs();
   const [loopTick, setLoopTick] = useState(0);
   const [stageResetKey, setStageResetKey] = useState(0);
   const speedRef = useRef<FxPreviewSpeed>(1);
@@ -379,14 +440,19 @@ export const FxPreviewStage: React.FC<FxPreviewStageProps> = ({
   finisherPreviewRef.current = finisherPreview;
   const finisherLoopModeRef = useRef<FinisherLoopMode>('every');
   finisherLoopModeRef.current = finisherLoopMode;
-  const finisherLeadMsRef = useRef<number>(220);
-  finisherLeadMsRef.current = finisherLeadMs;
+  const finisherNormalLeadMsRef = useRef<number>(finisherNormalLeadMs);
+  finisherNormalLeadMsRef.current = finisherNormalLeadMs;
+  const finisherEaseMsRef = useRef<number>(finisherEaseMs);
+  finisherEaseMsRef.current = finisherEaseMs;
+  const finisherBannerDelayMsRef = useRef<number>(finisherBannerDelayMs);
+  finisherBannerDelayMsRef.current = finisherBannerDelayMs;
   const finisherHoldMsRef = useRef<number>(finisherHoldMs);
   finisherHoldMsRef.current = finisherHoldMs;
   const musicPlayingRef = useRef<boolean>(musicPlaying);
   musicPlayingRef.current = musicPlaying;
   const abStepRef = useRef<number>(0);
   const sfxTimersRef = useRef<Set<ReturnType<typeof setTimeout>>>(new Set());
+  const tapTimersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
   const finisherTimersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
   const replayTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const loopTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -397,6 +463,11 @@ export const FxPreviewStage: React.FC<FxPreviewStageProps> = ({
   const clearPendingSfxTimers = useCallback(() => {
     sfxTimersRef.current.forEach(clearTimeout);
     sfxTimersRef.current.clear();
+  }, []);
+
+  const clearTapTimers = useCallback(() => {
+    tapTimersRef.current.forEach(clearTimeout);
+    tapTimersRef.current = [];
   }, []);
 
   const clearFinisherTimers = useCallback(() => {
@@ -415,9 +486,12 @@ export const FxPreviewStage: React.FC<FxPreviewStageProps> = ({
 
   const stopFinisherCinema = useCallback(
     (unmuffle = true) => {
+      clearTapTimers();
       clearFinisherTimers();
       resetFinisherCamera();
       setBulletTime(false);
+      setTappedSlots([]);
+      setMissedSlots([]);
       setFinisherCinema(null);
       setFinisherLanded(false);
       setFinisherLiveCycle(null);
@@ -425,7 +499,7 @@ export const FxPreviewStage: React.FC<FxPreviewStageProps> = ({
         band.unmuffleMusic(0.12, 0.96);
       }
     },
-    [clearFinisherTimers, resetFinisherCamera],
+    [clearTapTimers, clearFinisherTimers, resetFinisherCamera],
   );
 
   const clearReplayTimer = useCallback(() => {
@@ -658,17 +732,23 @@ export const FxPreviewStage: React.FC<FxPreviewStageProps> = ({
   );
 
   const fireOnce = useCallback(
-    (opts?: { fromUserGesture?: boolean; overrideMode?: SfxAuditionMode; forceFinisherHit?: boolean }): number => {
+    (opts?: {
+      fromUserGesture?: boolean;
+      overrideMode?: SfxAuditionMode;
+      forceFinisherHit?: boolean;
+      skipTapSequence?: boolean;
+    }): number => {
       const activeSpeed = speedRef.current;
       const slowFactor = fxClockSlowForSpeed(activeSpeed);
       fxClock.slow = slowFactor;
       if (typeof band.setSfxPace === 'function') band.setSfxPace(activeSpeed);
       anchors.measure();
 
-      // Always restore normal 1× speed & crisp unmuffled music at the start of every match hit!
+      // Always restore normal 1× speed & crisp unmuffled music at the start of every cycle!
       stopFinisherCinema(musicPlayingRef.current);
 
-      const isFinisherMode = finisherPreviewRef.current;
+      const isMistakeItem = item.fxSpec.eventType === 'mistake';
+      const isFinisherMode = finisherPreviewRef.current && !isMistakeItem;
       let isFinisherHit = false;
       if (isFinisherMode) {
         if (opts?.forceFinisherHit) {
@@ -681,129 +761,203 @@ export const FxPreviewStage: React.FC<FxPreviewStageProps> = ({
         }
       }
 
-      // On finisher hits for weapons, include the Set match hit so you feel hitting the match at 1× -> slow-mo!
-      const useSetChain = chainWithSet || (isFinisherHit && item.fxSpec.kind === 'weapon');
-      const events = buildShowcaseEvents(item, useSetChain, previewDamageRef.current);
-      const gridMs = typeof band.gridMs === 'number' && band.gridMs >= 30 ? band.gridMs : undefined;
-      const script = scriptFor(events, {
-        weapons: stageWeapons,
-        gridMs,
-        reduced: false,
-        forceBanner: true,
-        isFinishingBlow: isFinisherHit,
-      });
-      fx.play(script);
-      if (loopSfx || opts?.fromUserGesture) {
-        playAudioForMode(opts?.overrideMode ?? sfxMode, script, Boolean(opts?.fromUserGesture));
-      }
-      setLoopTick(c => c + 1);
+      const runTaps = !opts?.skipTapSequence && shouldRunTapSequence(item);
+      const tapSlots = resolvePreviewTapSlots(item);
+      const tapTotalMs = runTaps ? FX_PREVIEW_TAP_SEQUENCE_MS : 0;
+      const tapRealMs = Math.round(tapTotalMs * slowFactor);
+      const stepGapRealMs = Math.round((FX_PREVIEW_TAP_SEQUENCE_MS / 2) * slowFactor);
+      const rawLeadMs = finisherNormalLeadMsRef.current;
+      const rawEaseMs = finisherEaseMsRef.current;
+      const rawBannerDelayMs = finisherBannerDelayMsRef.current;
+      const rawHoldMs = finisherHoldMsRef.current;
 
+      // Never inject synthetic red-circle `hit` beats on Finisher — only play the user's actual match!
+      const useSetChain = chainWithSet;
+
+      const executeResolution = () => {
+        setFinisherNowMs(Date.now());
+        setLoopTick(c => c + 1);
+
+        if (isMistakeItem) {
+          // Instant invalid-match X stamp + sideways shake on all 3 tapped cards!
+          setMissedSlots([...tapSlots]);
+          fighterConductor.triggerMistake();
+          enemyConductor.triggerReaction('taunt');
+          if (loopSfx || opts?.fromUserGesture) {
+            if (typeof setSfxOverride === 'function') setSfxOverride(true);
+            try {
+              void playSound('matchInvalid');
+            } catch {
+              // ignore in headless envs
+            }
+          }
+          tapTimersRef.current.push(
+            setTimeout(() => {
+              setTappedSlots([]);
+            }, Math.round(380 * slowFactor)),
+          );
+          tapTimersRef.current.push(
+            setTimeout(() => {
+              setMissedSlots([]);
+            }, Math.round(860 * slowFactor)),
+          );
+          return;
+        }
+
+        // Valid match: clear tap highlights and immediately erupt particles out of the matched cards!
+        setTappedSlots([]);
+        const events = buildShowcaseEvents(item, useSetChain, previewDamageRef.current);
+        const gridMs = typeof band.gridMs === 'number' && band.gridMs >= 30 ? band.gridMs : undefined;
+        const script = scriptFor(events, {
+          weapons: stageWeapons,
+          gridMs,
+          reduced: false,
+          forceBanner: true,
+          isFinishingBlow: isFinisherHit,
+        });
+        fx.play(script);
+        if (loopSfx || opts?.fromUserGesture) {
+          playAudioForMode(opts?.overrideMode ?? sfxMode, script, Boolean(opts?.fromUserGesture));
+        }
+
+        if (isFinisherHit) {
+          const leadRealMs = Math.round(rawLeadMs * slowFactor);
+          const holdRealMs = Math.round(rawHoldMs * slowFactor);
+          const releaseRealMs = Math.round(SLOWMO_RELEASE_MS * slowFactor);
+          const id = previewFinisherIgnitionSeq++;
+          const dmg = previewDamageRef.current === 30 ? (item.fxSpec.amount ?? 30) : previewDamageRef.current;
+          setFinisherCinema({ id, dmg });
+          setFinisherLanded(false);
+
+          // 1. After full-speed 1× normal explosion window (`leadRealMs`), smoothly EASE into bullet-time slow-mo!
+          finisherTimersRef.current.push(
+            setTimeout(() => {
+              setFinisherNowMs(Date.now());
+              setFinisherLanded(true);
+              triggerCombatShake('medium', stage.w || 360);
+              const pushMs = Math.round(MS.hero * 0.72 * slowFactor);
+              finisherZoom.value = withSequence(
+                withTiming(1.06, { duration: pushMs, easing: EASE.enterSoft }),
+                withDelay(
+                  Math.max(40, holdRealMs - pushMs),
+                  withTiming(1, { duration: releaseRealMs, easing: EASE.exitSoft }),
+                ),
+              );
+              finisherPanY.value = withSequence(
+                withTiming(8, { duration: pushMs, easing: EASE.enterSoft }),
+                withDelay(
+                  Math.max(40, holdRealMs - pushMs),
+                  withTiming(0, { duration: releaseRealMs, easing: EASE.exitSoft }),
+                ),
+              );
+              finisherTilt.value = withSequence(
+                withTiming(-0.9, { duration: pushMs, easing: EASE.enterSoft }),
+                withDelay(
+                  Math.max(40, holdRealMs - pushMs),
+                  withTiming(0, { duration: releaseRealMs, easing: EASE.exitSoft }),
+                ),
+              );
+            }, leadRealMs),
+          );
+
+          // 2. Right as slow-mo releases, bloom battle music back open to crisp hi-fi (without halting the song!)
+          finisherTimersRef.current.push(
+            setTimeout(() => {
+              setFinisherNowMs(Date.now());
+              if (typeof band.unmuffleMusic === 'function') {
+                band.unmuffleMusic(0.18, 0.96);
+              }
+            }, leadRealMs + holdRealMs),
+          );
+
+          // 3. Clean release back to calm 1× board ready for the next 1-2-3 loop repeat
+          finisherTimersRef.current.push(
+            setTimeout(() => {
+              setBulletTime(false);
+              setFinisherCinema(null);
+              setFinisherLanded(false);
+              setFinisherLiveCycle(null);
+            }, leadRealMs + holdRealMs + releaseRealMs + 40),
+          );
+        }
+      };
+
+      // Initialize live phase tracker immediately so 1-2-3 taps + 1× pop + slow-mo ease + banner delay are all visible
       if (isFinisherHit) {
-        const rawLeadMs = finisherLeadMsRef.current;
-        const rawHoldMs = finisherHoldMsRef.current;
-        const leadRealMs = Math.round(rawLeadMs * slowFactor);
-        const holdRealMs = Math.round(rawHoldMs * slowFactor);
-        const releaseRealMs = Math.round(SLOWMO_RELEASE_MS * slowFactor);
-        const id = previewFinisherIgnitionSeq++;
-        const dmg = previewDamageRef.current === 30 ? (item.fxSpec.amount ?? 30) : previewDamageRef.current;
-        setFinisherCinema({ id, dmg });
-        setFinisherLanded(false);
         setFinisherLiveCycle({
           isFinisherHit: true,
           startedAt: Date.now(),
-          leadMs: leadRealMs,
-          holdMs: holdRealMs,
-          releaseMs: releaseRealMs,
+          tapMs: tapRealMs,
+          leadMs: Math.round(rawLeadMs * slowFactor),
+          easeMs: Math.round(rawEaseMs * slowFactor),
+          bannerDelayMs:
+            rawBannerDelayMs === FINISHER_BANNER_DELAY_OFF
+              ? FINISHER_BANNER_DELAY_OFF
+              : Math.round(rawBannerDelayMs * slowFactor),
+          holdMs: Math.round(rawHoldMs * slowFactor),
+          releaseMs: Math.round(SLOWMO_RELEASE_MS * slowFactor),
         });
-
-        // 1. After the crisp 1× match strike lead-in, SNAP into Tarantino bullet-time + KillCam + muffled music!
-        finisherTimersRef.current.push(
-          setTimeout(() => {
-            setFinisherNowMs(Date.now());
-            setFinisherLanded(true);
-            triggerCombatShake('medium', stage.w || 360);
-            const pushMs = Math.round(MS.hero * 0.72 * slowFactor);
-            finisherZoom.value = withSequence(
-              withTiming(1.06, { duration: pushMs, easing: EASE.enterSoft }),
-              withDelay(
-                Math.max(40, holdRealMs - pushMs),
-                withTiming(1, { duration: releaseRealMs, easing: EASE.exitSoft }),
-              ),
-            );
-            finisherPanY.value = withSequence(
-              withTiming(8, { duration: pushMs, easing: EASE.enterSoft }),
-              withDelay(
-                Math.max(40, holdRealMs - pushMs),
-                withTiming(0, { duration: releaseRealMs, easing: EASE.exitSoft }),
-              ),
-            );
-            finisherTilt.value = withSequence(
-              withTiming(-0.9, { duration: pushMs, easing: EASE.enterSoft }),
-              withDelay(
-                Math.max(40, holdRealMs - pushMs),
-                withTiming(0, { duration: releaseRealMs, easing: EASE.exitSoft }),
-              ),
-            );
-          }, leadRealMs),
-        );
-
-        // 2. Right as slow-mo releases, bloom battle music back open to crisp hi-fi (without halting the song!)
-        finisherTimersRef.current.push(
-          setTimeout(() => {
-            setFinisherNowMs(Date.now());
-            if (typeof band.unmuffleMusic === 'function') {
-              band.unmuffleMusic(0.18, 0.96);
-            }
-          }, leadRealMs + holdRealMs),
-        );
-
-        // 3. Clean release back to calm 1× board ready for the next loop repeat
-        finisherTimersRef.current.push(
-          setTimeout(() => {
-            setBulletTime(false);
-            setFinisherCinema(null);
-            setFinisherLanded(false);
-            setFinisherLiveCycle(null);
-          }, leadRealMs + holdRealMs + releaseRealMs + 40),
-        );
-
-        return loopIntervalMsForSpeed(activeSpeed, {
-          sfxMode,
-          hasCascade: Boolean(item.fxSpec.cascadeKey),
-          chainWithSet: useSetChain,
-          previewDamage: previewDamageRef.current,
-          isFinishingBlow: true,
-          finisherDamageMult: finisherMult,
-          finisherHoldMs: rawHoldMs,
-          finisherLeadMs: rawLeadMs,
-        });
-      }
-
-      if (isFinisherMode) {
-        // Normal 1× comparison cycle inside A/B mode
+      } else if (isFinisherMode) {
         const normalMs = loopIntervalMsForSpeed(activeSpeed, {
           sfxMode,
           hasCascade: Boolean(item.fxSpec.cascadeKey),
           chainWithSet: useSetChain,
           previewDamage: previewDamageRef.current,
           isFinishingBlow: false,
+          tapLeadMs: tapTotalMs,
         });
         setFinisherLiveCycle({
           isFinisherHit: false,
           startedAt: Date.now(),
+          tapMs: tapRealMs,
           leadMs: normalMs,
+          easeMs: 0,
+          bannerDelayMs: FINISHER_BANNER_DELAY_OFF,
           holdMs: 0,
           releaseMs: 0,
         });
-        return normalMs;
+      }
+
+      if (runTaps) {
+        const playTapTone = (n: number) => {
+          if (!loopSfx && !opts?.fromUserGesture) return;
+          try {
+            playSelect(n);
+          } catch {
+            // ignore in headless envs
+          }
+        };
+        // Tap 1 at t = 0 ms, Tap 2 at t = 500 ms, Tap 3 + IMMEDIATE resolution at t = 1000 ms!
+        setTappedSlots([tapSlots[0]]);
+        playTapTone(1);
+        tapTimersRef.current.push(
+          setTimeout(() => {
+            setFinisherNowMs(Date.now());
+            setTappedSlots([tapSlots[0], tapSlots[1]]);
+            playTapTone(2);
+          }, stepGapRealMs),
+        );
+        tapTimersRef.current.push(
+          setTimeout(() => {
+            setTappedSlots([tapSlots[0], tapSlots[1], tapSlots[2]]);
+            playTapTone(3);
+            executeResolution();
+          }, tapRealMs),
+        );
+      } else {
+        executeResolution();
       }
 
       return loopIntervalMsForSpeed(activeSpeed, {
         sfxMode,
         hasCascade: Boolean(item.fxSpec.cascadeKey),
-        chainWithSet,
+        chainWithSet: useSetChain,
         previewDamage: previewDamageRef.current,
-        isFinishingBlow: false,
+        isFinishingBlow: isFinisherHit,
+        finisherDamageMult: finisherMult,
+        finisherHoldMs: isFinisherHit ? rawHoldMs : undefined,
+        finisherLeadMs: isFinisherHit ? rawLeadMs : undefined,
+        tapLeadMs: tapTotalMs,
       });
     },
     [
@@ -817,6 +971,8 @@ export const FxPreviewStage: React.FC<FxPreviewStageProps> = ({
       playAudioForMode,
       stopFinisherCinema,
       triggerCombatShake,
+      fighterConductor,
+      enemyConductor,
       stage.w,
       finisherZoom,
       finisherPanY,
@@ -924,10 +1080,28 @@ export const FxPreviewStage: React.FC<FxPreviewStageProps> = ({
     [triggerRestartReplay],
   );
 
-  const handlePreviewFinisherLeadChange = useCallback(
+  const handlePreviewFinisherNormalLeadChange = useCallback(
     (nextLead: number) => {
-      finisherLeadMsRef.current = nextLead;
-      setFinisherLeadMs(nextLead);
+      finisherNormalLeadMsRef.current = nextLead;
+      FinisherNormalLeadMsStorage.set(nextLead);
+      triggerRestartReplay(true);
+    },
+    [triggerRestartReplay],
+  );
+
+  const handlePreviewFinisherEaseChange = useCallback(
+    (nextEase: number) => {
+      finisherEaseMsRef.current = nextEase;
+      FinisherSlowMoEaseMsStorage.set(nextEase);
+      triggerRestartReplay(true);
+    },
+    [triggerRestartReplay],
+  );
+
+  const handlePreviewFinisherBannerDelayChange = useCallback(
+    (nextDelay: number) => {
+      finisherBannerDelayMsRef.current = nextDelay;
+      FinisherBannerDelayMsStorage.set(nextDelay);
       triggerRestartReplay(true);
     },
     [triggerRestartReplay],
@@ -1039,7 +1213,12 @@ export const FxPreviewStage: React.FC<FxPreviewStageProps> = ({
   const handleAuditionSelect = (mode: SfxAuditionMode) => {
     onSelectSfxMode(mode);
     clearLoopTimer();
-    const nextDelay = fireOnce({ fromUserGesture: true, overrideMode: mode, forceFinisherHit: finisherPreview });
+    const nextDelay = fireOnce({
+      fromUserGesture: true,
+      overrideMode: mode,
+      forceFinisherHit: finisherPreview,
+      skipTapSequence: true,
+    });
     if (isRunningRef.current) {
       scheduleLoopChainRef.current(nextDelay);
     }
@@ -1164,12 +1343,17 @@ export const FxPreviewStage: React.FC<FxPreviewStageProps> = ({
             ) : null}
           </View>
 
-          {/* Compact 4x3 Card Board */}
+          {/* Compact 4x3 Card Board with real 1-2-3 tap light-up & full-card X mistake stamp */}
           <View ref={anchors.ref('board')} collapsable={false} style={st.board}>
             {[0, 1, 2, 3].map(r => (
               <View key={r} style={st.cardRow}>
                 {[0, 1, 2].map(c => {
                   const idx = r * 3 + c;
+                  const tapOrder = tappedSlots.indexOf(idx) + 1;
+                  const isTapped = tapOrder > 0;
+                  const isMissed = missedSlots.includes(idx);
+                  const previewCard =
+                    isTapped && !isMissed ? { ...PREVIEW_BOARD[idx], selected: true } : PREVIEW_BOARD[idx];
                   return (
                     <View
                       key={idx}
@@ -1178,7 +1362,25 @@ export const FxPreviewStage: React.FC<FxPreviewStageProps> = ({
                       onLayout={anchors.measure}
                       style={st.slot}
                     >
-                      <Card card={PREVIEW_BOARD[idx]} onClick={() => {}} disabled />
+                      <CardMotion
+                        selected={isTapped}
+                        pointedOut={false}
+                        dealDelayMs={0}
+                        missed={isMissed}
+                        keepVisibleOnMiss
+                        effects
+                      >
+                        <Card card={previewCard} onClick={() => {}} disabled />
+                      </CardMotion>
+                      {isTapped && !isMissed ? (
+                        <View
+                          testID={`fx-preview-tap-badge-${tapOrder}`}
+                          pointerEvents="none"
+                          style={st.tapOrderBadge}
+                        >
+                          <Text style={st.tapOrderText}>{tapOrder}</Text>
+                        </View>
+                      ) : null}
                     </View>
                   );
                 })}
@@ -1207,6 +1409,8 @@ export const FxPreviewStage: React.FC<FxPreviewStageProps> = ({
             heartsLeft={4}
             isBoss={false}
             holdMs={finisherHoldMs}
+            bannerDelayMs={finisherBannerDelayMs}
+            easeInMs={finisherEaseMs}
             cinemaMode="full"
             triggerNow={finisherCinema ? finisherLanded : false}
             preserveMusicLoop
@@ -1231,29 +1435,60 @@ export const FxPreviewStage: React.FC<FxPreviewStageProps> = ({
         </Animated.View>
       </AnchorsProvider>
 
-      {/* Live Tempo & Phase Bar directly under the stage so 1× -> 0.1× slow-mo -> release is visible above the fold */}
+      {/* Live Tempo & Phase Bar directly under the stage so 1-2-3 tap -> 1× pop -> ease -> slow-mo -> banner delay stays above the fold */}
       {finisherPreview
         ? (() => {
             const c = finisherLiveCycle;
             const elapsed = c ? Math.max(0, finisherNowMs - c.startedAt) : 0;
-            const total = c ? c.leadMs + c.holdMs + c.releaseMs : 0;
-            const inLead = Boolean(c && c.isFinisherHit && elapsed < c.leadMs);
-            const inHold = Boolean(c && c.isFinisherHit && !inLead && elapsed < c.leadMs + c.holdMs);
-            const inRelease = Boolean(c && c.isFinisherHit && !inLead && !inHold && elapsed < total);
-            const holdRemSec = c && inHold ? Math.max(0, (c.leadMs + c.holdMs - elapsed) / 1000) : 0;
+            const total = c ? c.tapMs + c.leadMs + c.holdMs + c.releaseMs : 0;
+            const inTaps = Boolean(c && c.tapMs > 0 && elapsed < c.tapMs);
+            const postTap = c ? Math.max(0, elapsed - c.tapMs) : 0;
+            const inLead = Boolean(c && c.isFinisherHit && !inTaps && postTap < c.leadMs);
+            const inSlow = Boolean(c && c.isFinisherHit && !inTaps && !inLead && postTap < c.leadMs + c.holdMs);
+            const slowElapsed = c && inSlow ? Math.max(0, postTap - c.leadMs) : 0;
+            const inEase = Boolean(inSlow && c && c.easeMs > 0 && slowElapsed < c.easeMs);
+            const bannerShown = Boolean(
+              inSlow &&
+                c &&
+                c.bannerDelayMs !== FINISHER_BANNER_DELAY_OFF &&
+                c.bannerDelayMs >= 0 &&
+                c.bannerDelayMs < c.holdMs - 140 &&
+                slowElapsed >= c.bannerDelayMs,
+            );
+            const bannerRemSec =
+              inSlow &&
+              c &&
+              c.bannerDelayMs !== FINISHER_BANNER_DELAY_OFF &&
+              c.bannerDelayMs >= 0 &&
+              c.bannerDelayMs < c.holdMs - 140 &&
+              slowElapsed < c.bannerDelayMs
+                ? Math.max(0, (c.bannerDelayMs - slowElapsed) / 1000)
+                : null;
+            const inRelease = Boolean(c && c.isFinisherHit && !inTaps && !inLead && !inSlow && elapsed < total);
+            const holdRemSec = c && inSlow ? Math.max(0, (c.leadMs + c.holdMs - postTap) / 1000) : 0;
             const pct = c && total > 0 ? Math.max(0.02, Math.min(1, elapsed / total)) : 0;
 
             const phaseLabel = !c
               ? `↺ Returning to ${formatPlaybackSpeedLabel(speed)} normal match…`
-              : !c.isFinisherHit
-                ? `⚡ ${formatPlaybackSpeedLabel(speed)} NORMAL MATCH (A/B contrast — Finisher next)`
-                : inLead
-                  ? `⚡ ${formatPlaybackSpeedLabel(speed)} MATCH HIT → snapping to ${finisherBulletSpeed}× slow-mo…`
-                  : inHold
-                    ? `🎬 ${finisherBulletSpeed}× SLOW-MO · ${holdRemSec.toFixed(1)}s left${musicPlaying ? ' · Music Muffled' : ''}`
-                    : inRelease
-                      ? `✨ ${formatPlaybackSpeedLabel(speed)} RELEASE${musicPlaying ? ' · Music Blooming Back' : ''}`
-                      : `↺ Returning to ${formatPlaybackSpeedLabel(speed)} normal match…`;
+              : inTaps
+                ? `👆 1-2-3 TAPPING (${Math.max(1, tappedSlots.length)}/3 · 1.0s)`
+                : !c.isFinisherHit
+                  ? `⚡ ${formatPlaybackSpeedLabel(speed)} NORMAL MATCH (A/B contrast — Finisher next)`
+                  : inLead
+                    ? `⚡ ${formatPlaybackSpeedLabel(speed)} MATCH POP! (Normal ${finisherNormalLeadMs}ms → slow-mo)`
+                    : inEase
+                      ? `🌊 EASING ${formatPlaybackSpeedLabel(speed)} → ${finisherBulletSpeed}× (${finisherEaseMs}ms)…`
+                      : inSlow
+                        ? bannerShown
+                          ? `🏆 ${finisherBulletSpeed}× VICTORY SEAL · ${holdRemSec.toFixed(1)}s left`
+                          : `🎬 ${finisherBulletSpeed}× SLOW-MO CHAOS · ${
+                              bannerRemSec !== null
+                                ? `Screen in ${bannerRemSec.toFixed(1)}s`
+                                : `${holdRemSec.toFixed(1)}s left`
+                            }${musicPlaying ? ' · Muffled' : ''}`
+                        : inRelease
+                          ? `✨ ${formatPlaybackSpeedLabel(speed)} RELEASE${musicPlaying ? ' · Music Blooming Back' : ''}`
+                          : `↺ Returning to ${formatPlaybackSpeedLabel(speed)} normal match…`;
 
             return (
               <View style={st.finisherPhaseBox} testID="fx-preview-finisher-phase">
@@ -1271,6 +1506,7 @@ export const FxPreviewStage: React.FC<FxPreviewStageProps> = ({
                   <View
                     style={[
                       st.finisherTrackFill,
+                      inTaps && st.finisherTrackTap,
                       inLead && st.finisherTrackLead,
                       inRelease && st.finisherTrackRelease,
                       { transform: [{ scaleX: Math.max(0.001, pct) }] },
@@ -1522,17 +1758,54 @@ export const FxPreviewStage: React.FC<FxPreviewStageProps> = ({
           </View>
 
           <View style={st.finisherTuneRow}>
-            <Text style={st.finisherTuneLabel}>1× Lead</Text>
-            {PREVIEW_FINISHER_LEAD_PRESETS.map(ms => {
-              const on = finisherLeadMs === ms;
+            <Text style={st.finisherTuneLabel}>1× Normal</Text>
+            {PREVIEW_FINISHER_NORMAL_LEAD_PRESETS.map(ms => {
+              const on = Math.abs(finisherNormalLeadMs - ms) < 20;
               return (
                 <TouchableOpacity
                   key={ms}
                   testID={`fx-preview-finisher-lead-${ms}`}
-                  onPress={() => handlePreviewFinisherLeadChange(ms)}
+                  onPress={() => handlePreviewFinisherNormalLeadChange(ms)}
                   style={[st.finisherMiniChip, on && st.finisherMiniChipOn]}
                 >
                   <Text style={[st.finisherMiniText, on && st.finisherMiniTextOn]}>{ms}ms</Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+
+          <View style={st.finisherTuneRow}>
+            <Text style={st.finisherTuneLabel}>Slow Ease</Text>
+            {PREVIEW_FINISHER_EASE_PRESETS.map(preset => {
+              const on = Math.abs(finisherEaseMs - preset.ms) < 20;
+              return (
+                <TouchableOpacity
+                  key={preset.ms}
+                  testID={`fx-preview-finisher-ease-${preset.ms}`}
+                  onPress={() => handlePreviewFinisherEaseChange(preset.ms)}
+                  style={[st.finisherMiniChip, on && st.finisherMiniChipOn]}
+                >
+                  <Text style={[st.finisherMiniText, on && st.finisherMiniTextOn]}>{preset.label}</Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+
+          <View style={st.finisherTuneRow}>
+            <Text style={st.finisherTuneLabel}>Screen Delay</Text>
+            {PREVIEW_FINISHER_BANNER_DELAY_PRESETS.map(preset => {
+              const on =
+                preset.ms === FINISHER_BANNER_DELAY_OFF
+                  ? finisherBannerDelayMs === FINISHER_BANNER_DELAY_OFF
+                  : Math.abs(finisherBannerDelayMs - preset.ms) < 50;
+              return (
+                <TouchableOpacity
+                  key={preset.ms}
+                  testID={`fx-preview-finisher-banner-${preset.ms === FINISHER_BANNER_DELAY_OFF ? 'off' : preset.ms}`}
+                  onPress={() => handlePreviewFinisherBannerDelayChange(preset.ms)}
+                  style={[st.finisherMiniChip, on && st.finisherMiniChipOn]}
+                >
+                  <Text style={[st.finisherMiniText, on && st.finisherMiniTextOn]}>{preset.label}</Text>
                 </TouchableOpacity>
               );
             })}
@@ -1829,6 +2102,27 @@ const st = StyleSheet.create({
   slot: {
     flex: 1,
     aspectRatio: 1.38,
+    position: 'relative',
+  },
+  tapOrderBadge: {
+    position: 'absolute',
+    top: -4,
+    left: -4,
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    backgroundColor: '#161412',
+    borderWidth: 1.5,
+    borderColor: '#FFE84D',
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 35,
+  },
+  tapOrderText: {
+    fontSize: 10,
+    fontWeight: '900',
+    color: '#FFE84D',
+    fontVariant: ['tabular-nums'],
   },
   controlsBar: {
     flexDirection: 'row',
@@ -1937,6 +2231,9 @@ const st = StyleSheet.create({
     bottom: 0,
     backgroundColor: '#F5B800',
     transformOrigin: 'left center',
+  },
+  finisherTrackTap: {
+    backgroundColor: '#38BDF8',
   },
   finisherTrackLead: {
     backgroundColor: '#FB923C',

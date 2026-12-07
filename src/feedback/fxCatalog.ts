@@ -313,7 +313,18 @@ interface BoardFxDefinition {
 }
 
 const BOARD_FX_DEFINITIONS: readonly BoardFxDefinition[] = [
-  // ── Core Match & Cascades (8) ────────────────────────────────────────────
+  // ── Core Match, Mistakes & Cascades (9) ──────────────────────────────────
+  {
+    id: 'mistake',
+    name: 'Wrong Match (X)',
+    category: 'Core Cascades',
+    summary: 'Invalid 3-card selection: full-card comic-inked crimson X stamp slams onto all 3 wrong cards with geometric sideways shake, red wash, and fighter flinch.',
+    icon: 'lorc/cross-mark',
+    eventType: 'mistake',
+    slots: [0, 1, 4],
+    profile: EVENT_DOPAMINE_PROFILES.mistake,
+    audioWhy: 'Low dissonant error buzzer (`matchInvalid`) landing on the exact frame the 3rd invalid card stamps its crimson X.',
+  },
   {
     id: 'hyper-cascade',
     name: 'Hyper-Cascade (8-Weapon Chain)',
@@ -913,7 +924,7 @@ function buildAllStudioCatalogs(): void {
     });
   });
 
-  // 2. All 43 Board / Event / Cascade / Fighter Passive FX (`board_fx`) & Sound FX (`board_sfx`)
+  // 2. All 44 Board / Event / Cascade / Fighter Passive FX (`board_fx`) & Sound FX (`board_sfx`)
   for (const def of BOARD_FX_DEFINITIONS) {
     const profile =
       def.profile ??

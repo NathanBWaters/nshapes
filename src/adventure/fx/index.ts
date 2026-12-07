@@ -6,6 +6,7 @@ export {
   fxClock,
   fxClockSlowForSpeed,
   fxMs,
+  sampleBulletTimeSlow,
   setBulletTime,
   TARANTINO_BULLET_TIME_SLOW,
   TARANTINO_BULLET_TIME_SPEED,

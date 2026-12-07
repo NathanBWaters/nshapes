@@ -31,6 +31,7 @@ import Animated, {
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
+import Svg, { Line } from 'react-native-svg';
 import Icon from '@/components/Icon';
 import { useAppActive } from '@/hooks/useAppActive';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
@@ -79,8 +80,13 @@ export const CARD_MOTION = {
   missShakePx: MISS_SHAKE_PX,
   missShakeMs: [40, 56, 56, 68],
   /** ...is washed red (never a border: borders are for selection) */
-  missWashOpacity: 0.3,
+  missWashOpacity: 0.34,
   missWashColor: '#EF4444',
+  /** Crisp full-card crimson X mistake stamp slam & hold timings */
+  missXPopScale: 1.38,
+  missXPopMs: 96,
+  missXHoldMs: 320,
+  missXFadeMs: 140,
   /** ...and steps out before the board replaces it (Adventure replaces a wrong pick 380 ms after it) */
   missLeaveAtMs: 240,
   missLeaveScale: 0.88,
@@ -153,14 +159,86 @@ export const GraceSaveOverlay: React.FC<{ effects?: boolean }> = ({ effects = tr
   );
 };
 
+/**
+ * Bold comic-inked crimson `X` token taking up ~78% of the card face whenever a player
+ * selects an invalid 3-card match — unmistakable at a glance (colorblind-proof shape +
+ * thick `#161412` papercraft outline + crisp `#FFF1F2` specular sheen).
+ * Pure GPU transform/opacity with `cancelAnimation(...)` cleanup; Reduced Motion keeps
+ * full opacity with zero scale slam or rotation.
+ */
+export const MistakeXOverlay: React.FC<{
+  effects?: boolean;
+  /** Hold the giant X slightly longer when the card isn't replaced immediately (e.g. Classic / Preview). */
+  holdMs?: number;
+}> = ({ effects = true, holdMs = CARD_MOTION.missXHoldMs }) => {
+  const reduced = useReducedMotion();
+  const allowMotion = effects && !reduced;
+  const xOp = useSharedValue(0);
+  const xScale = useSharedValue(allowMotion ? CARD_MOTION.missXPopScale : 1);
+  const xRot = useSharedValue(allowMotion ? -7 : 0);
+
+  useEffect(() => {
+    const safeHold = Math.max(160, holdMs);
+    xOp.value = withSequence(
+      withTiming(1, { duration: 42, easing: EASE.ui, ...STAYS }),
+      withDelay(
+        safeHold,
+        withTiming(0, { duration: CARD_MOTION.missXFadeMs, easing: EASE.exitSoft, ...STAYS }),
+        STAYS.reduceMotion
+      )
+    );
+    if (allowMotion) {
+      xScale.value = CARD_MOTION.missXPopScale;
+      xScale.value = withTiming(1, { duration: CARD_MOTION.missXPopMs, easing: EASE.pop });
+      xRot.value = -7;
+      xRot.value = withTiming(0, { duration: CARD_MOTION.missXPopMs, easing: EASE.pop });
+    } else {
+      xScale.value = 1;
+      xRot.value = 0;
+    }
+    return () => {
+      cancelAnimation(xOp);
+      cancelAnimation(xScale);
+      cancelAnimation(xRot);
+    };
+  }, [allowMotion, holdMs, xOp, xScale, xRot]);
+
+  const xStyle = useAnimatedStyle(() => ({
+    opacity: xOp.value,
+    transform: [{ scale: xScale.value }, { rotate: `${xRot.value}deg` }],
+  }));
+
+  return (
+    <View testID="card-miss-x" pointerEvents="none" style={st.missXWrap}>
+      <Animated.View style={[st.missXBadge, xStyle]}>
+        <Svg width="100%" height="100%" viewBox="0 0 100 100">
+          {/* Comic papercraft ink outline — guarantees 100% contrast against red, green, purple, light & dark stock */}
+          <Line x1={17} y1={17} x2={83} y2={83} stroke="#161412" strokeWidth={24} strokeLinecap="round" />
+          <Line x1={83} y1={17} x2={17} y2={83} stroke="#161412" strokeWidth={24} strokeLinecap="round" />
+          {/* Bold crimson X body */}
+          <Line x1={17} y1={17} x2={83} y2={83} stroke="#DC2626" strokeWidth={15.5} strokeLinecap="round" />
+          <Line x1={83} y1={17} x2={17} y2={83} stroke="#DC2626" strokeWidth={15.5} strokeLinecap="round" />
+          {/* Bright scarlet upper gleam + crisp specular core */}
+          <Line x1={18} y1={18} x2={82} y2={82} stroke="#F87171" strokeWidth={5.5} strokeLinecap="round" />
+          <Line x1={82} y1={18} x2={18} y2={82} stroke="#F87171" strokeWidth={5.5} strokeLinecap="round" />
+          <Line x1={21} y1={17} x2={79} y2={75} stroke="#FFF1F2" strokeWidth={2.2} strokeLinecap="round" opacity={0.75} />
+          <Line x1={79} y1={17} x2={21} y2={75} stroke="#FFF1F2" strokeWidth={2.2} strokeLinecap="round" opacity={0.75} />
+        </Svg>
+      </Animated.View>
+    </View>
+  );
+};
+
 interface Props {
   selected: boolean;
   /** The card is being pointed out (a hint, a guided step, a rescue) */
   pointedOut: boolean;
   /** When this card starts to be dealt, after it arrives (ms): GameBoard sweeps the cards dealt together from the top left */
   dealDelayMs: number;
-  /** This card was one of three that are not a Set: it shakes, washes red and steps out */
+  /** This card was one of three that are not a Set: it shakes, washes red, stamps a full-card X, and steps out */
   missed?: boolean;
+  /** Keep the card visible while showing the X & shake (e.g. FX preview or non-replacing boards). */
+  keepVisibleOnMiss?: boolean;
   /** This card was forgiven by a Grace save: pop emerald clover shimmer directly on it */
   graceSaved?: boolean;
   /** Adventure's Effects switch: off keeps the colour and the fades, drops the shake and the scale */
@@ -173,6 +251,7 @@ const CardMotion: React.FC<Props> = ({
   pointedOut,
   dealDelayMs,
   missed = false,
+  keepVisibleOnMiss = false,
   graceSaved = false,
   effects = true,
   children,
@@ -290,24 +369,29 @@ const CardMotion: React.FC<Props> = ({
         ReduceMotion.Never
       )
     );
-    const leaveMs = exitMs(MS.quick);
-    missLeaveOp.value = withSequence(
-      withDelay(CARD_MOTION.missLeaveAtMs, withTiming(1, { duration: leaveMs, easing: EASE.exitSoft, ...keep }), ReduceMotion.Never),
-      withDelay(
-        CARD_MOTION.missReturnAtMs - CARD_MOTION.missLeaveAtMs - leaveMs,
-        withTiming(0, { duration: MS.feedback, easing: EASE.ui, ...keep }),
-        ReduceMotion.Never
-      )
-    );
-    // Ease-out scale deceleration so shrink never clips into a hard stop on its last frame
-    missLeaveScale.value = withSequence(
-      withDelay(CARD_MOTION.missLeaveAtMs, withTiming(1, { duration: leaveMs, easing: EASE.ui, ...keep }), ReduceMotion.Never),
-      withDelay(
-        CARD_MOTION.missReturnAtMs - CARD_MOTION.missLeaveAtMs - leaveMs,
-        withTiming(0, { duration: MS.feedback, easing: EASE.ui, ...keep }),
-        ReduceMotion.Never
-      )
-    );
+    if (!keepVisibleOnMiss) {
+      const leaveMs = exitMs(MS.quick);
+      missLeaveOp.value = withSequence(
+        withDelay(CARD_MOTION.missLeaveAtMs, withTiming(1, { duration: leaveMs, easing: EASE.exitSoft, ...keep }), ReduceMotion.Never),
+        withDelay(
+          CARD_MOTION.missReturnAtMs - CARD_MOTION.missLeaveAtMs - leaveMs,
+          withTiming(0, { duration: MS.feedback, easing: EASE.ui, ...keep }),
+          ReduceMotion.Never
+        )
+      );
+      // Ease-out scale deceleration so shrink never clips into a hard stop on its last frame
+      missLeaveScale.value = withSequence(
+        withDelay(CARD_MOTION.missLeaveAtMs, withTiming(1, { duration: leaveMs, easing: EASE.ui, ...keep }), ReduceMotion.Never),
+        withDelay(
+          CARD_MOTION.missReturnAtMs - CARD_MOTION.missLeaveAtMs - leaveMs,
+          withTiming(0, { duration: MS.feedback, easing: EASE.ui, ...keep }),
+          ReduceMotion.Never
+        )
+      );
+    } else {
+      missLeaveOp.value = 0;
+      missLeaveScale.value = 0;
+    }
     if (moves) {
       const last = CARD_MOTION.missShakePx.length - 1;
       missX.value = withSequence(
@@ -326,7 +410,7 @@ const CardMotion: React.FC<Props> = ({
       missLeaveOp.value = 0;
       missLeaveScale.value = 0;
     };
-  }, [missed, moves, missX, missWash, missLeaveOp, missLeaveScale]);
+  }, [missed, keepVisibleOnMiss, moves, missX, missWash, missLeaveOp, missLeaveScale]);
 
   useEffect(() => {
     mounted.current = true;
@@ -351,6 +435,12 @@ const CardMotion: React.FC<Props> = ({
     <Animated.View style={[st.fill, style]}>
       {children}
       {missed && <Animated.View pointerEvents="none" style={[st.wash, washStyle]} />}
+      {missed && (
+        <MistakeXOverlay
+          effects={effects}
+          holdMs={keepVisibleOnMiss ? 540 : CARD_MOTION.missXHoldMs}
+        />
+      )}
       {graceSaved && <GraceSaveOverlay effects={effects} />}
     </Animated.View>
   );
@@ -389,6 +479,18 @@ export const CardLeaving: React.FC<{
 const st = StyleSheet.create({
   fill: { flex: 1 },
   wash: { ...StyleSheet.absoluteFillObject, borderRadius: RADIUS.module, backgroundColor: CARD_MOTION.missWashColor },
+  missXWrap: {
+    ...StyleSheet.absoluteFillObject,
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 25,
+  },
+  missXBadge: {
+    width: '80%',
+    height: '80%',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   graceWrap: {
     ...StyleSheet.absoluteFillObject,
     alignItems: 'center',

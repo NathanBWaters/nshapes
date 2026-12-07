@@ -200,31 +200,31 @@ describe('Dopamine Max mode — persistence, reactive hook & SettingsSheet toggl
     expect(view.getByTestId('settings-dopamine-max-toggle')).toHaveTextContent('OFF');
   });
 
-  it('defaults EdgeBounceStorage to false, persists toggles, and syncs useEdgeBounceEnabled reactively', () => {
+  it('defaults EdgeBounceStorage to true, persists toggles, and syncs useEdgeBounceEnabled reactively', () => {
     expect(EDGE_BOUNCE_STORAGE_KEY).toBe('dopamine_edge_bounce_enabled');
     expect(EdgeBounceStorage.hasValue()).toBe(false);
-    expect(EdgeBounceStorage.get()).toBe(false);
+    expect(EdgeBounceStorage.get()).toBe(true);
 
     const view = render(<HookProbe />);
-    expect(view.getByTestId('edge-bounce-hook-value')).toHaveTextContent('OFF');
+    expect(view.getByTestId('edge-bounce-hook-value')).toHaveTextContent('ON');
 
     const listener = jest.fn();
     const unsub = EdgeBounceStorage.subscribe(listener);
 
     act(() => {
-      EdgeBounceStorage.set(true);
-    });
-    expect(EdgeBounceStorage.hasValue()).toBe(true);
-    expect(EdgeBounceStorage.get()).toBe(true);
-    expect(storage.getBoolean(EDGE_BOUNCE_STORAGE_KEY)).toBe(true);
-    expect(listener).toHaveBeenLastCalledWith(true);
-    expect(view.getByTestId('edge-bounce-hook-value')).toHaveTextContent('ON');
-
-    act(() => {
       EdgeBounceStorage.set(false);
     });
+    expect(EdgeBounceStorage.hasValue()).toBe(true);
     expect(EdgeBounceStorage.get()).toBe(false);
+    expect(storage.getBoolean(EDGE_BOUNCE_STORAGE_KEY)).toBe(false);
+    expect(listener).toHaveBeenLastCalledWith(false);
     expect(view.getByTestId('edge-bounce-hook-value')).toHaveTextContent('OFF');
+
+    act(() => {
+      EdgeBounceStorage.set(true);
+    });
+    expect(EdgeBounceStorage.get()).toBe(true);
+    expect(view.getByTestId('edge-bounce-hook-value')).toHaveTextContent('ON');
 
     unsub();
   });

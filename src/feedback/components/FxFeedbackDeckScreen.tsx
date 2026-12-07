@@ -75,8 +75,8 @@ interface CategoryTabSpec {
 }
 
 const CATEGORY_TABS: readonly CategoryTabSpec[] = [
-  { id: 'weapon', label: 'Weapons', fxType: 'weapon_fx', sfxType: 'weapon_sfx', icon: 'lorc/bright-explosion' },
   { id: 'board', label: 'Board FX', fxType: 'board_fx', sfxType: 'board_sfx', icon: 'delapouite/sparkles' },
+  { id: 'weapon', label: 'Weapons', fxType: 'weapon_fx', sfxType: 'weapon_sfx', icon: 'lorc/bright-explosion' },
 ];
 
 const FILTERS: readonly { id: FilterId; label: string }[] = [
@@ -177,7 +177,7 @@ export interface FxFeedbackDeckScreenProps {
 }
 
 export const FxFeedbackDeckScreen: React.FC<FxFeedbackDeckScreenProps> = ({
-  initialType = 'weapon_fx',
+  initialType = 'board_fx',
   initialItemId,
   onClose,
   onSwitchToItems,

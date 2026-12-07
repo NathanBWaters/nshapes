@@ -564,11 +564,12 @@ export const buildDopamineBursts = (
             r => dominance.dominantBeatKeyBySlotKey.get(slotRectKey(r)) === beat.key
           );
 
-    // Act 1 → Act 2 sync: 85 ms delay on non-lead player weapon/passive procs with an artwork/icon
-    // so the card weapon stamp is clearly visible before transforming into particles.
+    // Act 1 → Act 2 sync: 85 ms delay on regular non-lead weapon procs so the weapon stamp reads first.
+    // On finishing blows, erupt IMMEDIATELY (`0 ms`) right as the 3rd card hits so particles are already
+    // flying across the screen BEFORE Tarantino slow-mo eases in (icons stay on top at zIndex 40).
     const beatArtwork = !beat.lead && !foeOrSour ? resolveBeatWeaponArtwork(beat) : null;
     const explosionDelayMs =
-      !beat.lead && !foeOrSour && Boolean(beatArtwork || effectiveProfile.icon)
+      !beat.lead && !beat.finishingBlow && !foeOrSour && Boolean(beatArtwork || effectiveProfile.icon)
         ? ACT1_EXPLOSION_DELAY_MS
         : 0;
 

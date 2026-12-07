@@ -20,6 +20,8 @@ import {
   fxClock,
   fxMs,
   KillCamOverlay,
+  sampleBulletTimeSlow,
+  scriptFor,
   setBulletTime,
   SLOWMO_HOLD_MS,
   SLOWMO_RELEASE_MS,
@@ -27,25 +29,34 @@ import {
   type Anchors,
 } from '@/adventure/fx';
 import {
+  SLOWMO_BANNER_DELAY_MS,
   SLOWMO_BOSS_EXTRA_HOLD_MS,
+  SLOWMO_EASE_IN_MS,
   SLOWMO_SKIP_GUARD_MS,
   SLOWMO_SKIP_HINT_MS,
 } from '@/adventure/fx/KillCamOverlay';
 import { scaleCanvasFrameDtMs } from '@/adventure/fx/dopamineMax/DopamineCanvas.web';
-import { cardLaunchScaleForDamage, effectiveVfxDamage } from '@/adventure/fx/dopamineMax';
+import { buildDopamineBursts, cardLaunchScaleForDamage, effectiveVfxDamage } from '@/adventure/fx/dopamineMax';
 import DefeatFreezeOverlay, {
   DEFEAT_BULLET_TIME_MS,
   DEFEAT_FREEZE_REDUCED_MS,
 } from '@/adventure/components/DefeatFreezeOverlay';
 import {
+  FINISHER_BANNER_DELAY_OFF,
+  FINISHER_DEFAULT_BANNER_DELAY_MS,
+  FINISHER_DEFAULT_EASE_MS,
+  FINISHER_DEFAULT_NORMAL_LEAD_MS,
   FINISHER_DEFEAT_BASE_HOLD_MS,
   FINISHER_SLOWMO_BASE_HOLD_MS,
   FINISHER_SLOWMO_DEFAULT_EXTRA_MS,
   FINISHER_SLOWMO_DEFAULT_HOLD_MS,
   FINISHER_SLOWMO_HOLD_MAX_MS,
   FINISHER_SLOWMO_HOLD_MIN_MS,
+  FinisherBannerDelayMsStorage,
   FinisherBulletSpeedStorage,
   FinisherDamageMultStorage,
+  FinisherNormalLeadMsStorage,
+  FinisherSlowMoEaseMsStorage,
   FinisherSlowMoHoldMsStorage,
   resetFinisherTuningDefaults,
   resolveDefeatBulletTimeMs,
@@ -507,6 +518,103 @@ describe('Tarantino 0.1× Battle-End Finisher', () => {
     });
     expect(onComplete).toHaveBeenCalledTimes(1);
     defeatView.unmount();
+
+    resetFinisherTuningDefaults();
+  });
+
+  it('eases bullet-time smoothly from 1× to 0.1×, pops finishing blows with 0ms explosion delay, and keeps KillCam unobstructed for 2.3s before banner', () => {
+    jest.useFakeTimers();
+    resetFinisherTuningDefaults();
+    expect(SLOWMO_BANNER_DELAY_MS).toBe(2300);
+    expect(SLOWMO_EASE_IN_MS).toBe(220);
+    expect(FinisherNormalLeadMsStorage.get()).toBe(FINISHER_DEFAULT_NORMAL_LEAD_MS);
+    expect(FinisherSlowMoEaseMsStorage.get()).toBe(FINISHER_DEFAULT_EASE_MS);
+    expect(FinisherBannerDelayMsStorage.get()).toBe(FINISHER_DEFAULT_BANNER_DELAY_MS);
+
+    // 1. Smooth cubic ease-out ramp in sampleBulletTimeSlow()
+    const perfSpy = jest.spyOn(performance, 'now').mockReturnValue(1000);
+    setBulletTime(true, 220);
+    expect(fxClock.bulletTime).toBe(TARANTINO_BULLET_TIME_SLOW);
+    expect(sampleBulletTimeSlow(1000)).toBeCloseTo(1, 3);
+    const midSlow = sampleBulletTimeSlow(1110);
+    expect(midSlow).toBeGreaterThan(1.5);
+    expect(midSlow).toBeLessThan(TARANTINO_BULLET_TIME_SLOW);
+    expect(sampleBulletTimeSlow(1220)).toBeCloseTo(TARANTINO_BULLET_TIME_SLOW, 4);
+    perfSpy.mockRestore();
+    setBulletTime(false);
+
+    // 2. Finishing-blow weapon bursts erupt immediately (0 ms explosionDelayMs) right on Tap 3!
+    const anchors = makeStubAnchors();
+    const finScript = scriptFor(
+      [{ id: 901, type: 'blast', amount: 30, slots: [4], source: 'weapon:blast-powder' }],
+      { weapons: [{ id: 'blast-powder', name: 'Blast Powder' }], isFinishingBlow: true },
+    );
+    const finBeats = finScript.segments.flatMap(s => (s.kind === 'beats' ? s.beats : []));
+    const { bursts } = buildDopamineBursts(finBeats, anchors);
+    expect(bursts[0]?.explosionDelayMs).toBe(0);
+
+    // 3. KillCamOverlay hides FLAWLESS VICTORY for 2.3s by default while showing Tap to continue!
+    jest.spyOn(band, 'slowMoDefeat').mockImplementation(() => {});
+    jest.spyOn(band, 'playKillCamRiser').mockImplementation(() => {});
+    jest.spyOn(band, 'playKillCamShatter').mockImplementation(() => {});
+    const view = render(
+      <KillCamOverlay
+        ignition={makeIgnition({ id: 707 })}
+        victory
+        stars={3}
+        endReason="defeated"
+        damageReceived={0}
+        mistakes={0}
+        isBoss={false}
+        cinemaMode="full"
+        triggerNow={true}
+        anchors={anchors}
+        stageSize={{ w: 390, h: 844 }}
+        enabled
+      />,
+    );
+    // At t = 500ms & t = 2200ms: pure unobstructed slow-mo chaos (Tap to continue visible, NO FLAWLESS VICTORY!)
+    act(() => {
+      jest.advanceTimersByTime(500);
+    });
+    expect(view.getByTestId('kill-cam-skip-hint')).toBeTruthy();
+    expect(view.queryByTestId('kill-cam-headline')).toBeNull();
+    act(() => {
+      jest.advanceTimersByTime(1700);
+    });
+    expect(view.queryByTestId('kill-cam-headline')).toBeNull();
+
+    // Right after 2.3s (t = 2320ms): Victory Seal glides in cleanly!
+    act(() => {
+      jest.advanceTimersByTime(120);
+    });
+    expect(view.getByTestId('kill-cam-headline')).toHaveTextContent('FLAWLESS VICTORY!');
+    view.unmount();
+
+    // 4. When Screen Delay is set to Off (-1), mid-screen banner stays hidden for the entire hold!
+    FinisherBannerDelayMsStorage.set(FINISHER_BANNER_DELAY_OFF);
+    const offView = render(
+      <KillCamOverlay
+        ignition={makeIgnition({ id: 708 })}
+        victory
+        stars={3}
+        endReason="defeated"
+        damageReceived={0}
+        mistakes={0}
+        isBoss={false}
+        cinemaMode="full"
+        triggerNow={true}
+        anchors={anchors}
+        stageSize={{ w: 390, h: 844 }}
+        enabled
+      />,
+    );
+    act(() => {
+      jest.advanceTimersByTime(3500);
+    });
+    expect(offView.queryByTestId('kill-cam-headline')).toBeNull();
+    expect(offView.getByTestId('kill-cam-skip-hint')).toBeTruthy();
+    offView.unmount();
 
     resetFinisherTuningDefaults();
   });

@@ -32,7 +32,12 @@ import Svg, { Polygon } from 'react-native-svg';
 import { band } from '@/audio';
 import { COLORS } from '@/utils/colors';
 import {
+  FINISHER_BANNER_DELAY_OFF,
+  FINISHER_DEFAULT_BANNER_DELAY_MS,
+  FINISHER_DEFAULT_EASE_MS,
   FINISHER_SLOWMO_DEFAULT_HOLD_MS,
+  useFinisherBannerDelayMs,
+  useFinisherSlowMoEaseMs,
   useFinisherSlowMoHoldMs,
 } from '@/utils/fxSettingsStorage';
 import { EASE, MS, exitMs, viewportShakeScale } from '@/utils/motion';
@@ -61,6 +66,10 @@ export const SLOWMO_BRISK_TOTAL_MS = 350;
 export const SLOWMO_SKIP_GUARD_MS = 250;
 /** Subtle bottom-right "Tap to continue" whisper reveal time */
 export const SLOWMO_SKIP_HINT_MS = 350;
+/** Default unobstructed slow-mo delay before the victory banner appears (2,300 ms). */
+export const SLOWMO_BANNER_DELAY_MS = FINISHER_DEFAULT_BANNER_DELAY_MS;
+/** Default smooth deceleration ease from 1.0× down into bullet-time (220 ms). */
+export const SLOWMO_EASE_IN_MS = FINISHER_DEFAULT_EASE_MS;
 
 export type KillCamMode = 'full' | 'brisk';
 
@@ -109,6 +118,10 @@ interface Props {
   impactDelayMs?: number;
   /** Override base slow-mo hold duration (ms) before Boss bonus; defaults to reactive `useFinisherSlowMoHoldMs()` */
   holdMs?: number;
+  /** Override unobstructed slow-mo delay before victory banner appears (ms; -1 = Off). Defaults to `useFinisherBannerDelayMs()`. */
+  bannerDelayMs?: number;
+  /** Override smooth deceleration ease from 1.0× down into slow-mo (ms; 0 = instant snap). Defaults to `useFinisherSlowMoEaseMs()`. */
+  easeInMs?: number;
   /** 'full' ceremonial cinema vs 'brisk' 350 ms routine slash (default 'full') */
   cinemaMode?: KillCamMode;
   /** When provided, starts on exact lethal `Beat.onLand` instead of wall-clock guess */
@@ -151,14 +164,14 @@ const CHROMA_SHARDS = [
   { deg: 128, dist: 168, lift: 44, size: 15, color: '#FFE84D', delay: 16, spin: -95 },
 ] as const;
 
-/** 6 deterministic outer gold-and-crimson Boss KO shards (total 20 shards <= 24 particle cap ) */
+/** 6 deterministic outer golden-star Boss KO shards (total 20 shards <= 24 particle cap; zero red circles) */
 const BOSS_EXTRA_SHARDS = [
-  { deg: -174, dist: 182, lift: -24, size: 19, color: '#DC2626', delay: 12, spin: -140 },
-  { deg: -118, dist: 166, lift: -48, size: 18, color: '#FFE84D', delay: 20, spin: 130 },
-  { deg: -52, dist: 174, lift: -28, size: 19, color: '#DC2626', delay: 16, spin: -125 },
-  { deg: 6, dist: 184, lift: 12, size: 17, color: '#F5B800', delay: 24, spin: 135 },
-  { deg: 64, dist: 172, lift: 38, size: 19, color: '#DC2626', delay: 18, spin: -130 },
-  { deg: 158, dist: 188, lift: 22, size: 18, color: '#FFE84D', delay: 28, spin: 145 },
+  { deg: -174, dist: 182, lift: -24, size: 19, color: '#FFE84D', delay: 12, spin: -140 },
+  { deg: -118, dist: 166, lift: -48, size: 18, color: '#FFFDF5', delay: 20, spin: 130 },
+  { deg: -52, dist: 174, lift: -28, size: 19, color: '#F5B800', delay: 16, spin: -125 },
+  { deg: 6, dist: 184, lift: 12, size: 17, color: '#FFE84D', delay: 24, spin: 135 },
+  { deg: 64, dist: 172, lift: 38, size: 19, color: '#F5B800', delay: 18, spin: -130 },
+  { deg: 158, dist: 188, lift: 22, size: 18, color: '#FFFDF5', delay: 28, spin: 145 },
 ] as const;
 
 export const KILL_CAM_SHARD_COUNTS = {
@@ -223,7 +236,12 @@ const ChromaShard: React.FC<{
   return (
     <Animated.View pointerEvents="none" style={[st.shardWrap, { width: size, height: size }, anim]}>
       <Svg width={size} height={size} viewBox="0 0 20 20">
-        <Polygon points="10,1 16,10 10,19 4,10" fill={color} stroke="#161412" strokeWidth="2" />
+        <Polygon
+          points="10,0.6 12.6,7.4 19.4,10 12.6,12.6 10,19.4 7.4,12.6 0.6,10 7.4,7.4"
+          fill={color}
+          stroke="#161412"
+          strokeWidth="1.8"
+        />
       </Svg>
     </Animated.View>
   );
@@ -255,6 +273,8 @@ const KillCamOverlay: React.FC<Props> = ({
   flawless = false,
   impactDelayMs = SLOWMO_IMPACT_DELAY_MS,
   holdMs: holdMsProp,
+  bannerDelayMs: bannerDelayMsProp,
+  easeInMs: easeInMsProp,
   cinemaMode = 'full',
   triggerNow,
   onSkip,
@@ -273,6 +293,7 @@ const KillCamOverlay: React.FC<Props> = ({
   const [origin, setOrigin] = useState({ x: 260, y: 120 });
   const [canSkip, setCanSkip] = useState(false);
   const [showSkipHint, setShowSkipHint] = useState(false);
+  const [showBanner, setShowBanner] = useState(false);
 
   const firedKey = useRef<string | null>(null);
   const riserKey = useRef<string | null>(null);
@@ -295,12 +316,20 @@ const KillCamOverlay: React.FC<Props> = ({
   const ruleScale = useSharedValue(0);
 
   const configuredHoldMs = useFinisherSlowMoHoldMs();
+  const configuredBannerDelayMs = useFinisherBannerDelayMs();
+  const configuredEaseInMs = useFinisherSlowMoEaseMs();
   const baseHoldMs = holdMsProp ?? configuredHoldMs;
+  const resolvedBannerDelayMs = bannerDelayMsProp ?? configuredBannerDelayMs;
+  const resolvedEaseInMs = Math.max(0, easeInMsProp ?? configuredEaseInMs);
   const isQuiet = !enabled || reduced;
   const effectiveBoss = isBoss || Boolean(ignition?.isBossOrElite && !isElite);
   const isFullCinema = !isQuiet && cinemaMode === 'full';
   const isBriskCinema = !isQuiet && cinemaMode === 'brisk';
   const holdDurationMs = Math.max(400, baseHoldMs) + (effectiveBoss ? SLOWMO_BOSS_EXTRA_HOLD_MS : 0);
+  const shouldShowFullBanner =
+    resolvedBannerDelayMs !== FINISHER_BANNER_DELAY_OFF &&
+    resolvedBannerDelayMs >= 0 &&
+    resolvedBannerDelayMs < holdDurationMs - 140;
   const distScale = viewportShakeScale(stageSize.w);
   const letterboxH =
     stageSize.h > 0 && stageSize.h < 520
@@ -343,6 +372,7 @@ const KillCamOverlay: React.FC<Props> = ({
     cancelAllAnims();
     setCanSkip(false);
     setShowSkipHint(false);
+    setShowBanner(false);
     setActiveKey(null);
     if (!muteAudio) {
       if (preserveMusicLoop) {
@@ -380,6 +410,7 @@ const KillCamOverlay: React.FC<Props> = ({
       skippedRef.current = false;
       setCanSkip(false);
       setShowSkipHint(false);
+      setShowBanner(false);
       setActiveKey(null);
     }
   }, [victory, clearAllTimers, cancelAllAnims]);
@@ -435,6 +466,7 @@ const KillCamOverlay: React.FC<Props> = ({
       setShowSlash(knockedOut);
       setCanSkip(false);
       setShowSkipHint(false);
+      setShowBanner(isQuiet || cinemaMode === 'brisk');
       setActiveKey(triggerKey);
       onImpactRef.current?.();
 
@@ -489,9 +521,9 @@ const KillCamOverlay: React.FC<Props> = ({
         return;
       }
 
-      // Full cinema: snap live battlefield particles into TRUE 0.1× Tarantino bullet-time
+      // Full cinema: ease live battlefield particles smoothly from 1.0× down into Tarantino bullet-time
       // AND muffle the full-tempo battle soundtrack underwater right on the lethal impact frame!
-      setBulletTime(true);
+      setBulletTime(true, resolvedEaseInMs);
       if (!muteAudio) {
         if (typeof band?.slowMoDefeat === 'function') {
           band.slowMoDefeat({
@@ -551,30 +583,52 @@ const KillCamOverlay: React.FC<Props> = ({
         slash2Op.value = 0;
       }
 
-      // 4. Ceremonial Victory Seal (scales DOWN from 1.14 → 1.0, never up; holds still to read)
+      // 4. Delayed Ceremonial Victory Seal: keep the center of the board 100% unobstructed for
+      // `resolvedBannerDelayMs` (default 2.3 s) so players savor their slow-mo match chaos & golden
+      // stars first; when Off (`-1`) or past `holdMs`, stays hidden cleanly until Results opens!
       ruleScale.value = 0;
-      ruleScale.value = withDelay(
-        fxMs(48),
-        withSequence(
-          withTiming(1, { duration: fxMs(MS.move), easing: EASE.enterSoft }),
-          withDelay(Math.max(40, holdMs - fxMs(MS.move + 48)), withTiming(0, { duration: fxMs(exitMs(MS.quick)), easing: EASE.exitSoft }))
-        )
-      );
+      bannerOp.value = 0;
       bannerScale.value = 1.14;
-      bannerScale.value = withDelay(fxMs(48), withTiming(1, { duration: fxMs(MS.move), easing: EASE.enterSoft }));
-      bannerOp.value = withDelay(
-        fxMs(48),
-        withSequence(
-          withTiming(1, { duration: fxMs(MS.feedback), easing: EASE.ui }),
-          withDelay(Math.max(40, holdMs - fxMs(MS.feedback + 48)), withTiming(0, { duration: fxMs(exitMs(MS.quick)), easing: EASE.exitSoft }))
-        )
-      );
+      if (shouldShowFullBanner) {
+        const bannerAtMs = fxMs(Math.max(48, resolvedBannerDelayMs));
+        const bannerHoldLeft = Math.max(120, holdMs - bannerAtMs);
+        timers.current.push(
+          setTimeout(() => {
+            setShowBanner(true);
+          }, bannerAtMs)
+        );
+        ruleScale.value = withDelay(
+          bannerAtMs,
+          withSequence(
+            withTiming(1, { duration: fxMs(MS.move), easing: EASE.enterSoft }),
+            withDelay(
+              Math.max(40, bannerHoldLeft - fxMs(MS.move)),
+              withTiming(0, { duration: fxMs(exitMs(MS.quick)), easing: EASE.exitSoft })
+            )
+          )
+        );
+        bannerScale.value = withDelay(
+          bannerAtMs,
+          withTiming(1, { duration: fxMs(MS.move), easing: EASE.enterSoft })
+        );
+        bannerOp.value = withDelay(
+          bannerAtMs,
+          withSequence(
+            withTiming(1, { duration: fxMs(MS.feedback), easing: EASE.ui }),
+            withDelay(
+              Math.max(40, bannerHoldLeft - fxMs(MS.feedback)),
+              withTiming(0, { duration: fxMs(exitMs(MS.quick)), easing: EASE.exitSoft })
+            )
+          )
+        );
+      }
 
       timers.current.push(
         setTimeout(() => {
           setBulletTime(false);
           setCanSkip(false);
           setShowSkipHint(false);
+          setShowBanner(false);
           setActiveKey(cur => (cur === triggerKey ? null : cur));
         }, holdMs + relMs)
       );
@@ -713,24 +767,26 @@ const KillCamOverlay: React.FC<Props> = ({
           />
         ))}
 
-      {/* Single undisputed ceremonial Victory banner in open mid-board space */}
-      <View pointerEvents="none" style={st.bannerCenter}>
-        <Animated.View style={[st.goldRule, ruleStyle]} />
-        <Animated.View style={[st.banner, isBriskCinema && st.bannerBrisk, bannerStyle]}>
-          <Text testID="kill-cam-eyebrow" style={st.eyebrowText} numberOfLines={1}>
-            {eyebrow}
-          </Text>
-          <Text
-            testID="kill-cam-headline"
-            style={[st.bannerText, (headline.length > 15 || isBriskCinema) && st.bannerTextCompact]}
-            numberOfLines={1}
-            adjustsFontSizeToFit
-          >
-            {headline}
-          </Text>
-        </Animated.View>
-        <Animated.View style={[st.goldRule, ruleStyle]} />
-      </View>
+      {/* Ceremonial Victory banner: stays hidden during the unobstructed 2.3s slow-mo chaos window */}
+      {showBanner && (
+        <View pointerEvents="none" style={st.bannerCenter}>
+          <Animated.View style={[st.goldRule, ruleStyle]} />
+          <Animated.View style={[st.banner, isBriskCinema && st.bannerBrisk, bannerStyle]}>
+            <Text testID="kill-cam-eyebrow" style={st.eyebrowText} numberOfLines={1}>
+              {eyebrow}
+            </Text>
+            <Text
+              testID="kill-cam-headline"
+              style={[st.bannerText, (headline.length > 15 || isBriskCinema) && st.bannerTextCompact]}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+            >
+              {headline}
+            </Text>
+          </Animated.View>
+          <Animated.View style={[st.goldRule, ruleStyle]} />
+        </View>
+      )}
 
       {/* Subtle tap-to-skip whisper after 350 ms on full KillCam */}
       {isFullCinema && canSkip && showSkipHint && (

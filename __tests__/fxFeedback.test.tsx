@@ -43,8 +43,12 @@ import {
 } from '@/feedback/store';
 import { fxClock, fxClockSlowForSpeed, SLOWMO_RELEASE_MS } from '@/adventure/fx';
 import {
+  FINISHER_BANNER_DELAY_OFF,
+  FinisherBannerDelayMsStorage,
   FinisherBulletSpeedStorage,
   FinisherDamageMultStorage,
+  FinisherNormalLeadMsStorage,
+  FinisherSlowMoEaseMsStorage,
   FinisherSlowMoHoldMsStorage,
   resetFinisherTuningDefaults,
 } from '@/utils/fxSettingsStorage';
@@ -194,11 +198,58 @@ describe('Visual FX & Sound FX Feedback Catalog', () => {
 });
 
 describe('FxFeedbackDeckScreen (Unified Visual FX + Sound FX + Battle Music)', () => {
+  it('opens on Wrong Match (X) first by default, runs 1-2-3 card taps over 1s, and stamps full-card crimson Xs on tap 3', () => {
+    jest.useFakeTimers({ doNotFake: ['requestAnimationFrame', 'cancelAnimationFrame'] });
+    try {
+      const boardFx = getFxFeedbackCatalogByType('board_fx');
+      expect(boardFx[0]?.targetId).toBe('mistake');
+      expect(boardFx[0]?.name).toBe('Wrong Match (X)');
+
+      const view = render(wrap(<FxFeedbackDeckScreen />));
+      expect(view.getByTestId('fx-feedback-deck-counter')).toHaveTextContent(
+        new RegExp(`1 of ${boardFx.length}`),
+      );
+      expect(view.getAllByText(/Wrong Match \(X\)/).length).toBeGreaterThan(0);
+
+      // Measure stage so live loop starts
+      fireEvent(view.getByTestId('fx-preview-stage'), 'layout', {
+        nativeEvent: { layout: { width: 360, height: 390 } },
+      });
+
+      // Startup 140ms -> Tap 1 lights up (no X yet)
+      act(() => {
+        jest.advanceTimersByTime(160);
+      });
+      expect(view.getByTestId('fx-preview-tap-badge-1')).toBeTruthy();
+      expect(view.queryAllByTestId('card-miss-x')).toHaveLength(0);
+
+      // +500ms -> Tap 2 lights up
+      act(() => {
+        jest.advanceTimersByTime(500);
+      });
+      expect(view.getByTestId('fx-preview-tap-badge-2')).toBeTruthy();
+      expect(view.queryAllByTestId('card-miss-x')).toHaveLength(0);
+
+      // +500ms (exact 1.0s span) -> Tap 3 lands & immediately stamps full-card X on all 3 wrong cards!
+      act(() => {
+        jest.advanceTimersByTime(500);
+      });
+      expect(view.getAllByTestId('card-miss-x')).toHaveLength(3);
+
+      jest.clearAllTimers();
+      jest.useRealTimers();
+      view.unmount();
+    } finally {
+      jest.clearAllTimers();
+      jest.useRealTimers();
+    }
+  });
+
   it('supports looping Visuals & Sound FX, live Battle Music song selection, per-weapon sound layers, and independent Visual vs Sound grading with Song Context', () => {
     const firstWeaponId = ALL_ARMORY_WEAPON_IDS[0];
     const secondWeaponId = ALL_ARMORY_WEAPON_IDS[1];
 
-    const view = render(wrap(<FxFeedbackDeckScreen />));
+    const view = render(wrap(<FxFeedbackDeckScreen initialType="weapon_fx" />));
 
     expect(view.getByTestId('fx-feedback-deck-screen')).toBeTruthy();
     expect(view.getByTestId('fx-preview-stage')).toBeTruthy();
@@ -269,12 +320,13 @@ describe('FxFeedbackDeckScreen (Unified Visual FX + Sound FX + Battle Music)', (
     expect(view.getByTestId('fx-preview-finisher-toggle').props.accessibilityState?.selected).toBe(false);
 
     const bounceBtn = view.getByTestId('fx-preview-bounce-toggle');
-    expect(bounceBtn.props.accessibilityState?.selected).toBe(false);
+    expect(bounceBtn.props.accessibilityState?.selected).toBe(true);
+    expect(bounceBtn).toHaveTextContent('⇄ Edge Bounce ON');
     fireEvent.press(bounceBtn);
+    expect(view.getByTestId('fx-preview-bounce-toggle').props.accessibilityState?.selected).toBe(false);
+    fireEvent.press(view.getByTestId('fx-preview-bounce-toggle'));
     expect(view.getByTestId('fx-preview-bounce-toggle').props.accessibilityState?.selected).toBe(true);
     expect(view.getByTestId('fx-preview-bounce-toggle')).toHaveTextContent('⇄ Edge Bounce ON');
-    fireEvent.press(view.getByTestId('fx-preview-bounce-toggle'));
-    expect(view.getByTestId('fx-preview-bounce-toggle').props.accessibilityState?.selected).toBe(false);
 
     fireEvent.press(view.getByTestId('fx-preview-loop-toggle'));
     expect(view.getByTestId('fx-preview-loop-status')).toHaveTextContent('PAUSED');
@@ -659,18 +711,18 @@ describe('FxFeedbackDeckScreen (Unified Visual FX + Sound FX + Battle Music)', (
     }
   });
 
-  it('plays the full 1× match -> slow-mo transition -> unmuffle release -> normal 1× repeat when Finisher mode is toggled ON in FxPreviewStage', () => {
+  it('plays 1-2-3 taps (1s) -> immediate 1× pop -> eased 0.1× unobstructed slow-mo -> 2.3s delayed banner -> unmuffle release when Finisher mode is ON', () => {
     jest.useFakeTimers({ doNotFake: ['requestAnimationFrame', 'cancelAnimationFrame'] });
     resetFinisherTuningDefaults();
     try {
-      const view = render(wrap(<FxFeedbackDeckScreen />));
+      const view = render(wrap(<FxFeedbackDeckScreen initialType="weapon_fx" />));
 
       // Measure stage so stageReady === true and live loops run
       fireEvent(view.getByTestId('fx-preview-stage'), 'layout', {
         nativeEvent: { layout: { width: 360, height: 390 } },
       });
 
-      // Set playback to 0.1× first -> toggling Finisher ON must snap speed back to 1× so you feel the real 1×->0.1× transition!
+      // Set playback to 0.1× first -> toggling Finisher ON must snap speed back to 1×!
       fireEvent.press(view.getByTestId('fx-preview-speed-0.1'));
       expect(fxClock.slow).toBeCloseTo(10, 5);
 
@@ -686,46 +738,68 @@ describe('FxFeedbackDeckScreen (Unified Visual FX + Sound FX + Battle Music)', (
       expect(view.getByTestId('fx-preview-finisher-drawer')).toBeTruthy();
       expect(view.getByTestId('fx-preview-finisher-phase')).toBeTruthy();
 
-      // Advance past 28ms restart delay -> match hits at normal 1× speed (bulletTime still 1!)
+      // Advance past 28ms restart delay -> 1-2-3 tap phase begins at 1× speed!
       act(() => {
         jest.advanceTimersByTime(40);
       });
       expect(fxClock.bulletTime).toBe(1);
+      expect(view.getByTestId('fx-preview-tap-badge-1')).toBeTruthy();
+      expect(view.getByTestId('fx-preview-finisher-phase')).toHaveTextContent(/1-2-3 TAPPING/);
+
+      // Mid-taps (+500ms) -> Tap 2 lights up
+      act(() => {
+        jest.advanceTimersByTime(500);
+      });
+      expect(view.getByTestId('fx-preview-tap-badge-2')).toBeTruthy();
+
+      // Exact 1.0s tap span (+500ms) -> Tap 3 lands & IMMEDIATELY pops match at full 1× normal speed!
+      act(() => {
+        jest.advanceTimersByTime(500);
+      });
+      expect(fxClock.bulletTime).toBe(1);
       expect(view.queryByTestId('kill-cam-overlay')).toBeNull();
-      expect(view.getByTestId('fx-preview-finisher-phase')).toHaveTextContent(/1× MATCH HIT/);
+      expect(view.getByTestId('fx-preview-finisher-phase')).toHaveTextContent(/1× MATCH POP/);
 
-      // Advance past 220ms ninja-strike lead-in -> SNAP into 0.1× bullet-time + KillCamOverlay + underwater music muffle!
+      // After 260ms 1× normal window -> eases into 0.1× bullet-time + KillCamOverlay (NO FLAWLESS VICTORY yet!)
       act(() => {
-        jest.advanceTimersByTime(220);
+        jest.advanceTimersByTime(260);
       });
       expect(fxClock.bulletTime).toBeCloseTo(10, 5);
       expect(view.getByTestId('kill-cam-overlay')).toBeTruthy();
+      expect(view.queryByTestId('kill-cam-headline')).toBeNull();
       expect(band.slowMoDefeat).toHaveBeenCalled();
-      expect(view.getByTestId('fx-preview-finisher-phase')).toHaveTextContent(/0\.1× SLOW-MO/);
+      expect(view.getByTestId('fx-preview-finisher-phase')).toHaveTextContent(/EASING|SLOW-MO CHAOS/);
 
-      // Still suspended in 0.1× slow-mo halfway through the 4.28s hold!
+      // Still unobstructed at +1.5s into slow-mo (0.8s left until 2.3s screen reveal!)
       act(() => {
-        jest.advanceTimersByTime(2500);
+        jest.advanceTimersByTime(1500);
       });
-      expect(fxClock.bulletTime).toBeCloseTo(10, 5);
-      expect(view.getByTestId('kill-cam-overlay')).toBeTruthy();
+      expect(view.queryByTestId('kill-cam-headline')).toBeNull();
+      expect(view.getByTestId('fx-preview-finisher-phase')).toHaveTextContent(/SLOW-MO CHAOS/);
 
-      // At hold end (4280ms total hold) -> music blooms back bright via unmuffleMusic (NEVER halts via finale!)
+      // After 2.3s (+850ms more = 2350ms into slow-mo): victory banner arrives cleanly!
+      act(() => {
+        jest.advanceTimersByTime(850);
+      });
+      expect(view.getByTestId('kill-cam-headline')).toHaveTextContent('FLAWLESS VICTORY!');
+      expect(view.getByTestId('fx-preview-finisher-phase')).toHaveTextContent(/VICTORY SEAL/);
+
+      // At hold end (4280ms total hold) -> music blooms back via unmuffleMusic (NEVER halts via finale!)
       (band.unmuffleMusic as jest.Mock).mockClear();
       act(() => {
-        jest.advanceTimersByTime(1820);
+        jest.advanceTimersByTime(1960);
       });
       expect(band.unmuffleMusic).toHaveBeenCalled();
       expect(band.finale).not.toHaveBeenCalled();
 
-      // After release fade completes -> restores 1× speed cleanly & unmounts KillCamOverlay before next loop repeat
+      // After release fade completes -> restores 1× cleanly & unmounts KillCamOverlay before next 1-2-3 loop
       act(() => {
         jest.advanceTimersByTime(SLOWMO_RELEASE_MS + 60);
       });
       expect(fxClock.bulletTime).toBe(1);
       expect(view.queryByTestId('kill-cam-overlay')).toBeNull();
 
-      // Inline Finisher Feel controls update MMKV prefs cleanly
+      // All inline MMKV tuners persist cleanly
       fireEvent.press(view.getByTestId('fx-preview-finisher-hold-minus'));
       expect(FinisherSlowMoHoldMsStorage.get()).toBe(3780);
       fireEvent.press(view.getByTestId('fx-preview-finisher-speed-0.05'));
@@ -733,21 +807,28 @@ describe('FxFeedbackDeckScreen (Unified Visual FX + Sound FX + Battle Music)', (
       fireEvent.press(view.getByTestId('fx-preview-finisher-mult-3'));
       expect(FinisherDamageMultStorage.get()).toBe(3);
       expect(view.getByTestId('fx-preview-finisher-toggle')).toHaveTextContent('★ Finisher 3×');
+      fireEvent.press(view.getByTestId('fx-preview-finisher-lead-400'));
+      expect(FinisherNormalLeadMsStorage.get()).toBe(400);
+      fireEvent.press(view.getByTestId('fx-preview-finisher-ease-380'));
+      expect(FinisherSlowMoEaseMsStorage.get()).toBe(380);
+      fireEvent.press(view.getByTestId('fx-preview-finisher-banner-off'));
+      expect(FinisherBannerDelayMsStorage.get()).toBe(FINISHER_BANNER_DELAY_OFF);
 
       // Loop mode toggles between Every Hit and Normal <-> Finisher A/B
       fireEvent.press(view.getByTestId('fx-preview-finisher-loop-mode'));
       expect(view.getByTestId('fx-preview-finisher-loop-mode')).toHaveTextContent('Loop: Normal ↔ Finisher');
 
-      // loopIntervalMsForSpeed allocates full lead + hold + release + calm rest room for finisher loops
+      // loopIntervalMsForSpeed allocates full 1s tap lead + normal lead + hold + release + calm rest room
       const finisherLoopMs = loopIntervalMsForSpeed(1, {
         sfxMode: 'full_proc',
         hasCascade: false,
-        chainWithSet: true,
+        chainWithSet: false,
         isFinishingBlow: true,
         finisherHoldMs: 4280,
-        finisherLeadMs: 220,
+        finisherLeadMs: 260,
+        tapLeadMs: 1000,
       });
-      expect(finisherLoopMs).toBeGreaterThanOrEqual(5400);
+      expect(finisherLoopMs).toBeGreaterThanOrEqual(6400);
 
       jest.clearAllTimers();
       jest.useRealTimers();

@@ -29,11 +29,15 @@ import { registerInterval } from '@/utils/perfWatchdog';
 import {
   DopamineMaxStorage,
   EdgeBounceStorage,
+  FINISHER_BANNER_DELAY_OFF,
   FINISHER_SLOWMO_BASE_HOLD_MS,
   FINISHER_SLOWMO_HOLD_MAX_MS,
   FINISHER_SLOWMO_HOLD_MIN_MS,
+  FinisherBannerDelayMsStorage,
   FinisherBulletSpeedStorage,
   FinisherDamageMultStorage,
+  FinisherNormalLeadMsStorage,
+  FinisherSlowMoEaseMsStorage,
   FinisherSlowMoHoldMsStorage,
   resetFinisherTuningDefaults,
   resolveDefeatBulletTimeMs,
@@ -41,8 +45,11 @@ import {
   ScreenShakeStorage,
   useDopamineMaxEnabled,
   useEdgeBounceEnabled,
+  useFinisherBannerDelayMs,
   useFinisherBulletSpeed,
   useFinisherDamageMult,
+  useFinisherNormalLeadMs,
+  useFinisherSlowMoEaseMs,
   useFinisherSlowMoHoldMs,
   useScreenFlashEnabled,
   useScreenShakeEnabled,
@@ -251,7 +258,22 @@ const FINISHER_HOLD_PRESETS: readonly { ms: number; label: string }[] = [
 ];
 const FINISHER_SPEED_PRESETS = [0.05, 0.1, 0.15, 0.25, 0.5] as const;
 const FINISHER_MULT_PRESETS = [1, 2, 3, 5, 10] as const;
-const FINISHER_LEAD_PRESETS = [80, 150, 220, 320, 450] as const;
+const FINISHER_LEAD_PRESETS = [80, 160, 260, 400, 600] as const;
+const FINISHER_EASE_PRESETS: readonly { ms: number; label: string }[] = [
+  { ms: 0, label: '0ms (Snap)' },
+  { ms: 150, label: '150ms' },
+  { ms: 220, label: '220ms' },
+  { ms: 380, label: '380ms' },
+  { ms: 600, label: '600ms' },
+];
+const FINISHER_BANNER_PRESETS: readonly { ms: number; label: string }[] = [
+  { ms: 1000, label: '1.0s' },
+  { ms: 1800, label: '1.8s' },
+  { ms: 2300, label: '2.3s (Default)' },
+  { ms: 3200, label: '3.2s' },
+  { ms: 4000, label: '4.0s' },
+  { ms: FINISHER_BANNER_DELAY_OFF, label: 'Off (No Banner)' },
+];
 type FinisherDmgTier = 'default' | 300 | 1000 | 10000;
 const FINISHER_DMG_PRESETS: readonly { value: FinisherDmgTier; label: string }[] = [
   { value: 'default', label: 'Default' },
@@ -285,7 +307,6 @@ export default function FxStudio() {
   const [tarantinoWin, setTarantinoWin] = useState<{ id: number; boss: boolean } | null>(null);
   const [tarantinoWinLanded, setTarantinoWinLanded] = useState(false);
   const [tarantinoLoss, setTarantinoLoss] = useState<FatalSourceInfo | null>(null);
-  const [finisherLeadMs, setFinisherLeadMs] = useState<number>(220);
   const [finisherDmgTier, setFinisherDmgTier] = useState<FinisherDmgTier>('default');
   const [finisherAutoReplay, setFinisherAutoReplay] = useState<boolean>(true);
   const [lastFinisherKind, setLastFinisherKind] = useState<'win' | 'boss' | 'loss' | null>(null);
@@ -306,6 +327,9 @@ export default function FxStudio() {
   const finisherHoldMs = useFinisherSlowMoHoldMs();
   const finisherBulletSpeed = useFinisherBulletSpeed();
   const finisherDamageMult = useFinisherDamageMult();
+  const finisherLeadMs = useFinisherNormalLeadMs();
+  const finisherEaseMs = useFinisherSlowMoEaseMs();
+  const finisherBannerDelayMs = useFinisherBannerDelayMs();
   const defeatHoldMs = resolveDefeatBulletTimeMs(finisherHoldMs);
   const shakePref = useScreenShakeEnabled();
   const flashPref = useScreenFlashEnabled();
@@ -610,14 +634,23 @@ export default function FxStudio() {
   };
 
   const applyFinisherLeadMs = (nextLeadMs: number) => {
-    setFinisherLeadMs(nextLeadMs);
+    FinisherNormalLeadMsStorage.set(nextLeadMs);
     maybeAutoReplayFinisher({ leadMs: nextLeadMs });
+  };
+
+  const applyFinisherEaseMs = (nextEaseMs: number) => {
+    FinisherSlowMoEaseMsStorage.set(nextEaseMs);
+    maybeAutoReplayFinisher();
+  };
+
+  const applyFinisherBannerDelayMs = (nextDelayMs: number) => {
+    FinisherBannerDelayMsStorage.set(nextDelayMs);
+    maybeAutoReplayFinisher();
   };
 
   const handleResetFinisherLab = () => {
     resetFinisherTuningDefaults();
-    EdgeBounceStorage.set(false);
-    setFinisherLeadMs(220);
+    EdgeBounceStorage.set(true);
     setFinisherDmgTier('default');
   };
 
@@ -831,6 +864,8 @@ export default function FxStudio() {
             heartsLeft={4}
             isBoss={Boolean(tarantinoWin?.boss)}
             holdMs={finisherHoldMs}
+            bannerDelayMs={finisherBannerDelayMs}
+            easeInMs={finisherEaseMs}
             cinemaMode="full"
             triggerNow={tarantinoWin ? tarantinoWinLanded : false}
             onSkip={() => {
@@ -1054,15 +1089,49 @@ export default function FxStudio() {
             </View>
 
             <View style={st.finisherParamBlock}>
-              <Text style={st.finisherParamLabel}>Ninja-Strike Lead-In (Full-Speed Before Slow-Mo)</Text>
+              <Text style={st.finisherParamLabel}>1× Normal Speed Before Slow-Mo</Text>
               <View style={st.wrap}>
                 {FINISHER_LEAD_PRESETS.map(ms => (
                   <Chip
                     key={ms}
                     label={`${ms}ms`}
-                    on={finisherLeadMs === ms}
+                    on={Math.abs(finisherLeadMs - ms) < 20}
                     onPress={() => applyFinisherLeadMs(ms)}
                     testID={`fx-finisher-lead-${ms}`}
+                  />
+                ))}
+              </View>
+            </View>
+
+            <View style={st.finisherParamBlock}>
+              <Text style={st.finisherParamLabel}>Slow-Mo Deceleration Easing (1× → {finisherBulletSpeed}×)</Text>
+              <View style={st.wrap}>
+                {FINISHER_EASE_PRESETS.map(p => (
+                  <Chip
+                    key={p.ms}
+                    label={p.label}
+                    on={Math.abs(finisherEaseMs - p.ms) < 20}
+                    onPress={() => applyFinisherEaseMs(p.ms)}
+                    testID={`fx-finisher-ease-${p.ms}`}
+                  />
+                ))}
+              </View>
+            </View>
+
+            <View style={st.finisherParamBlock}>
+              <Text style={st.finisherParamLabel}>Victory Screen Delay (Unobstructed Chaos Before Banner)</Text>
+              <View style={st.wrap}>
+                {FINISHER_BANNER_PRESETS.map(p => (
+                  <Chip
+                    key={p.ms}
+                    label={p.label}
+                    on={
+                      p.ms === FINISHER_BANNER_DELAY_OFF
+                        ? finisherBannerDelayMs === FINISHER_BANNER_DELAY_OFF
+                        : Math.abs(finisherBannerDelayMs - p.ms) < 50
+                    }
+                    onPress={() => applyFinisherBannerDelayMs(p.ms)}
+                    testID={`fx-finisher-banner-${p.ms === FINISHER_BANNER_DELAY_OFF ? 'off' : p.ms}`}
                   />
                 ))}
               </View>

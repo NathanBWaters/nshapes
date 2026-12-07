@@ -609,6 +609,8 @@ interface CardProps {
   emberWhiteHotMs?: number;
   /** Optional direct Mimic Octopus free Peek handler (`PEEK_SHELL`) */
   onPeekShell?: (cardId: string) => void;
+  /** Hide the yellow ✓ selection badge while a full-card crimson X mistake stamp owns the card */
+  hideSelectionCheck?: boolean;
 }
 
 /** Icon + optional compact counter for the unified crimson Mark chip across all 7 Mark flavors. */
@@ -656,6 +658,7 @@ const Card: React.FC<CardProps> = ({
   allowLockedCurseMatch = false,
   emberWhiteHotMs,
   onPeekShell,
+  hideSelectionCheck = false,
 }) => {
   const { shape, color, number, shading, selected, isHint, isDud, isFaceDown, hasCountdown, countdownTimer, hasBomb, bombTimer } = card;
   // Enemy effects store countdownTimer in milliseconds (15000 -> 100 -> 0) while Adventure bombs store seconds.
@@ -1456,7 +1459,7 @@ const Card: React.FC<CardProps> = ({
       )}
 
       {/* Double-stroke high-contrast selection inner yellow ring + crisp #121212 checkmark pip */}
-      {selected && visible && (
+      {selected && visible && !hideSelectionCheck && (
         <>
           <View testID="card-selected-ring" pointerEvents="none" style={styles.selectedInnerRing} />
           <View testID="card-selected-check" pointerEvents="none" style={styles.selectedCheckPip}>

@@ -855,6 +855,7 @@ const GameBoard: React.FC<GameBoardProps> = ({
                           bounty={bounty}
                           effects={effects}
                           allowLockedCurseMatch={allowLockedCurseMatch}
+                          hideSelectionCheck={missedCardIds.includes(card.id)}
                         />
                       </CardMotion>
                     )}

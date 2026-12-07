@@ -48,7 +48,13 @@ import { formatCardTraitValue, formatChallengeText, getColorblindMode, useColorb
 import { MONO_FONT } from '@/utils/fonts';
 import { EASE, MS, OVERLAP } from '@/utils/motion';
 import { recordComponentRender, registerInterval } from '@/utils/perfWatchdog';
-import { resolveDefeatBulletTimeMs, useFinisherSlowMoHoldMs } from '@/utils/fxSettingsStorage';
+import {
+  resolveDefeatBulletTimeMs,
+  useFinisherBannerDelayMs,
+  useFinisherNormalLeadMs,
+  useFinisherSlowMoEaseMs,
+  useFinisherSlowMoHoldMs,
+} from '@/utils/fxSettingsStorage';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import type { Card, CardReward, CharacterName, Weapon } from '@/types';
 import { getAdjacentIndices, type WeaponEffectResult } from '@/utils/weaponEffects';
@@ -110,7 +116,7 @@ import StageBubble from './StageBubble';
 import TraitChecks, { TRAIT_CHECKS_HEIGHT } from './TraitChecks';
 import { EVOLUTION_CHASSIS, activeWeaponEvolutions } from '../engine/sources';
 import { isCardSticky } from '../engine/cardPredicates';
-import { Anchor, AnchorsProvider, EVENT_FX, EvolutionCutIn, FX_TIMING, FxStage, GearBelt, KillCamOverlay, MultiplierIgnition, SLOWMO_IMPACT_DELAY_MS, SLOWMO_REDUCED_TOTAL_MS, SLOWMO_RELEASE_MS, SLOWMO_SETTLE_PAD_MS, fxClock, scriptFor, setBulletTime, useAnchors, useFightFx, type Beat } from '../fx';
+import { Anchor, AnchorsProvider, EVENT_FX, EvolutionCutIn, FX_TIMING, FxStage, GearBelt, KillCamOverlay, MultiplierIgnition, SLOWMO_REDUCED_TOTAL_MS, SLOWMO_RELEASE_MS, SLOWMO_SETTLE_PAD_MS, fxClock, scriptFor, setBulletTime, useAnchors, useFightFx, type Beat } from '../fx';
 import { fxMs } from '../fx/clock';
 import type { EvolutionCutInEntry } from '../fx/EvolutionCutIn';
 import { combatShakeKindOf, hitKindOf } from '../fx/catalog';
@@ -408,7 +414,6 @@ const AdventureRun: React.FC<Props> = ({
   // Unified Beat.onLand sync bus state for MultiplierIgnition & KillCamOverlay
   const [leadLandSeq, setLeadLandSeq] = useState(0);
   const [leadImpactMs, setLeadImpactMs] = useState<number>(FX_TIMING.flightMs);
-  const [lethalLanded, setLethalLanded] = useState(false);
   const pendingDamageRef = useRef(0);
   // Dynamic 1-4D Back Field resolves only traits & features unlocked in save
   const effectiveLevel = useMemo(() => resolvePracticeLevel(level, startSave), [level, startSave]);
@@ -757,12 +762,6 @@ const AdventureRun: React.FC<Props> = ({
     if (beat.damage > 0) {
       pendingDamageRef.current = Math.max(0, pendingDamageRef.current - beat.damage);
     }
-    if (
-      runRef.current.status === 'won' &&
-      ((beat.damage > 0 && pendingDamageRef.current <= 0) || evType === 'foe_defeated')
-    ) {
-      setLethalLanded(true);
-    }
 
     const shakeKind = evType === 'board_wipe' ? 'large' : combatShakeKindOf(evType, tier);
     if (!beat.quiet && shakeKind) {
@@ -999,19 +998,17 @@ const AdventureRun: React.FC<Props> = ({
   // End of run → Tarantino 0.1× bullet-time finisher on EVERY battle win (KillCamOverlay) and loss (DefeatFreezeOverlay)
   const endedAtRef = useRef<number | null>(null);
   const slowMoCinema = effects && !reducedMotion && !practice;
-  // Quick ninja-strike beat at full 1.0× speed before snapping into 0.1× bullet-time:
-  // lethal Set flights wait for `lethalLanded` (~220–290 ms); burn/weapon/passive KOs wait 120 ms so explosions fill the board first.
-  const victoryImpactDelay = run.lastSetIgnition?.lethal
-    ? SLOWMO_IMPACT_DELAY_MS
-    : slowMoCinema
-      ? 120
-      : 0;
+  const finisherHoldMs = useFinisherSlowMoHoldMs();
+  const finisherNormalLeadMs = useFinisherNormalLeadMs();
+  const finisherEaseMs = useFinisherSlowMoEaseMs();
+  const finisherBannerDelayMs = useFinisherBannerDelayMs();
+  // Full-speed 1.0× window after match pop before easing into slow-mo (live-tunable via FinisherNormalLeadMsStorage):
+  const victoryImpactDelay = slowMoCinema ? finisherNormalLeadMs : 0;
   const isVictoryRun = (s: RunState) => s.status === 'won' && (!chrome?.requireKnockoutToWin || s.endReason === 'defeated');
   const fightVictory = isVictoryRun(run);
   const victoryStars = chrome?.starlessVictory ? null : computeStars(run);
   const isEliteFight = Boolean(chrome?.isEliteEncounter || level.branchOf);
   const killCamMode = slowMoCinema ? 'full' : 'brisk';
-  const finisherHoldMs = useFinisherSlowMoHoldMs();
   const killCamHoldMs = finisherHoldMs + (level.isBoss ? SLOWMO_BOSS_EXTRA_HOLD_MS : 0);
   const defeatBulletTimeMs = resolveDefeatBulletTimeMs(finisherHoldMs);
   const fatalSource = useMemo(
@@ -1304,7 +1301,6 @@ const AdventureRun: React.FC<Props> = ({
       setRun(nextRun);
       setDefeatOverlay(null);
       setDefeatFreezeActive(false);
-      setLethalLanded(false);
       setLeadLandSeq(0);
       setLeadImpactMs(FX_TIMING.flightMs);
       setMegaFlash(0);
@@ -3935,14 +3931,14 @@ const AdventureRun: React.FC<Props> = ({
         isElite={isEliteFight}
         impactDelayMs={victoryImpactDelay}
         holdMs={finisherHoldMs}
+        bannerDelayMs={finisherBannerDelayMs}
+        easeInMs={finisherEaseMs}
         cinemaMode={killCamMode}
         triggerNow={
           fightVictory && !practice
-            ? run.lastSetIgnition?.lethal && slowMoCinema
-              ? lethalLanded
-              : slowMoCinema
-                ? undefined
-                : true
+            ? slowMoCinema
+              ? undefined
+              : true
             : false
         }
         onImpact={handleKillCamImpact}

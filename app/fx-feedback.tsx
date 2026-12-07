@@ -13,7 +13,7 @@ export default function FxFeedbackRoute() {
   const params = useLocalSearchParams<{ type?: string; id?: string }>();
   const initialType: StudioFeedbackTargetType = isStudioFeedbackTargetType(params.type)
     ? params.type
-    : 'weapon_fx';
+    : 'board_fx';
   const initialItemId = typeof params.id === 'string' && params.id.trim() ? params.id.trim() : undefined;
 
   return (

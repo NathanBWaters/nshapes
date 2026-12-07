@@ -25,6 +25,7 @@ import Icon, { type IconName } from '@/components/Icon';
 import { COLORS } from '@/utils/colors';
 import {
   FINISHER_SLOWMO_DEFAULT_HOLD_MS,
+  FinisherSlowMoEaseMsStorage,
   resolveDefeatBulletTimeMs,
   useFinisherSlowMoHoldMs,
 } from '@/utils/fxSettingsStorage';
@@ -200,7 +201,7 @@ const DefeatFreezeOverlay: React.FC<Props> = ({
     setShowSkipHint(false);
 
     if (isTarantinoLoss) {
-      setBulletTime(true);
+      setBulletTime(true, FinisherSlowMoEaseMsStorage.get());
     }
 
     if (isQuiet) {
