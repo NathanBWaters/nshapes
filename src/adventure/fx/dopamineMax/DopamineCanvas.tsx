@@ -25,9 +25,12 @@ import { EASE } from '@/utils/motion';
 import { fxMs } from '../clock';
 import {
   createSeededRng,
+  damageDistanceScale,
+  damageTtlScale,
   ENEMY_IMPACT_MAX_RADIUS_PX,
   ENEMY_IMPACT_MAX_TTL_MS,
   HOMING_FLIGHT_MIN_MS,
+  MAX_HIGH_DAMAGE_TTL_MS,
 } from './particleEngine';
 import type { DopamineBurstPayload, DopamineCanvasProps, Point, Rect } from './types';
 
@@ -207,20 +210,26 @@ const NativeBurstLayer: React.FC<{
 }> = React.memo(({ burst, width, height }) => {
   const progress = useSharedValue(0);
   const totalDelayMs = Math.max(0, burst.delayMs) + Math.max(0, burst.explosionDelayMs ?? 0);
+  const ttlScale = damageTtlScale(burst.damage);
+  const distScale = damageDistanceScale(burst.damage);
+  const scaledTtl = Math.min(
+    MAX_HIGH_DAMAGE_TTL_MS,
+    Math.round(Math.min(520, Math.max(240, burst.profile.particles.ttlMs)) * ttlScale)
+  );
+  const scaleSpan = 0.28 + Math.min(0.42, Math.max(0, distScale - 1) * 0.21);
 
   useEffect(() => {
-    const ttl = Math.min(520, Math.max(240, burst.profile.particles.ttlMs));
-    const timing = withTiming(1, { duration: fxMs(ttl), easing: EASE.enter });
+    const timing = withTiming(1, { duration: fxMs(scaledTtl), easing: EASE.enter });
     progress.value = totalDelayMs > 0 ? withDelay(fxMs(totalDelayMs), timing) : timing;
     return () => {
       cancelAnimation(progress);
     };
-  }, [totalDelayMs, burst.profile.particles.ttlMs, progress]);
+  }, [totalDelayMs, scaledTtl, progress]);
 
   const animStyle = useAnimatedStyle(() => {
     const t = progress.value;
     const opacity = t <= 0 || t >= 1 ? 0 : t < 0.65 ? 1 : (1 - t) / 0.35;
-    const scale = 0.84 + t * 0.28;
+    const scale = 0.84 + t * scaleSpan;
     return {
       opacity,
       transform: [{ scale }],

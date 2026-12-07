@@ -12,6 +12,7 @@
 import { createMulberry32 } from '@/utils/prng';
 import type {
   BoardSignatureKind,
+  CardDestructionStyle,
   DopamineBurstPayload,
   ParticleBurstPattern,
   ParticleShape,
@@ -23,6 +24,8 @@ import type {
 
 export const MAX_LIVE_PARTICLES = 260;
 export const MAX_EFFECT_TTL_MS = 820;
+/** Strict upper TTL ceiling for 10,000+ damage moves (3× base TTL, still guaranteed calm-at-rest). */
+export const MAX_HIGH_DAMAGE_TTL_MS = MAX_EFFECT_TTL_MS * 3;
 export const ACT1_EXPLOSION_DELAY_MS = 85;
 export const HOMING_SCATTER_RATIO = 0.22;
 export const HOMING_FLIGHT_MIN_MS = 155;
@@ -75,6 +78,53 @@ export const PARTICLE_SHAPES: readonly ParticleShape[] = [
   'rune',
 ] as const;
 
+/** All 25 crisp comic-inked particle geometries rendered by Canvas2D (24 weapon shapes + flying torn card shards). */
+export const ALL_PARTICLE_GEOMETRIES: readonly ParticleShape[] = [
+  ...PARTICLE_SHAPES,
+  'card-shard',
+] as const;
+
+/**
+ * Logarithmic on-screen duration multiplier driven by beat damage:
+ * - `<= 100 dmg`: `1.00×` (base crisp duration)
+ * - `1,000 dmg`: `2.00×`
+ * - `10,000+ dmg`: `3.00×` (clamped at `MAX_HIGH_DAMAGE_TTL_MS = 2460 ms`)
+ */
+export function damageTtlScale(damage?: number): number {
+  const d = typeof damage === 'number' && Number.isFinite(damage) ? damage : 0;
+  if (d <= 100) return 1.0;
+  return Math.min(3.0, 1.0 + Math.log10(d / 100));
+}
+
+/**
+ * Logarithmic ballistic travel-distance multiplier driven by beat damage:
+ * - `0 dmg`: `0.90×`
+ * - `30 dmg`: `1.00×`
+ * - `100 dmg`: `~1.41×`
+ * - `1,000 dmg`: `~2.19×`
+ * - `10,000 dmg`: `~2.97×`
+ * - `20,000+ dmg`: `3.20×`
+ */
+export function damageDistanceScale(damage?: number): number {
+  const d = typeof damage === 'number' && Number.isFinite(damage) ? damage : 0;
+  if (d <= 0) return 0.9;
+  if (d <= 30) return 0.88 + 0.12 * (d / 30);
+  return Math.min(3.2, 1.0 + 0.78 * Math.log10(d / 30));
+}
+
+/**
+ * Logarithmic particle density multiplier driven by beat damage:
+ * - `<= 30 dmg`: `1.00×`
+ * - `100 dmg`: `~1.19×`
+ * - `1,000 dmg`: `~1.55×`
+ * - `10,000 dmg`: `~1.91×` (capped at `1.95×`)
+ */
+export function damageCountScale(damage?: number): number {
+  const d = typeof damage === 'number' && Number.isFinite(damage) ? damage : 0;
+  if (d <= 30) return 1.0;
+  return Math.min(1.95, 1.0 + 0.36 * Math.log10(d / 30));
+}
+
 export const BOARD_SIGNATURES: readonly BoardSignatureKind[] = [
   'blast-crater',
   'prism-beam',
@@ -113,7 +163,7 @@ const easeOutBack = (t: number): number => {
 const rectCenter = (r: Rect): Point => ({ x: r.x + r.w * 0.5, y: r.y + r.h * 0.5 });
 const rectUnit = (r: Rect): number => Math.max(24, Math.min(r.w, r.h));
 
-export type LiveParticleKind = 'burst' | 'homing' | 'impact';
+export type LiveParticleKind = 'burst' | 'homing' | 'impact' | 'card-shard';
 
 interface EnemyImpactBurstSpec {
   target: Point;
@@ -180,6 +230,10 @@ export interface LiveParticle {
   swirlPull: number;
   kind?: LiveParticleKind;
   homing?: HomingFlightState;
+  /** High-damage velocity streak weight (`0` below 100 dmg, `0.35..1.0` for `100..10,000+` dmg). */
+  streakWeight?: number;
+  /** Optional remaining viewport wall bounces for ricochet card shards. */
+  bouncesLeft?: number;
 }
 
 interface LiveSignature {
@@ -384,6 +438,8 @@ export class DopamineParticleEngine {
   private speedLines: LiveSpeedLines[] = [];
   private prismPulses: LivePrismPulse[] = [];
   private impactRings: LiveEnemyImpactRing[] = [];
+  private viewportW = 0;
+  private viewportH = 0;
 
   public enqueue(payload: DopamineBurstPayload): void {
     const baseDelay = Math.max(0, Number.isFinite(payload.delayMs) ? payload.delayMs : 0);
@@ -452,6 +508,10 @@ export class DopamineParticleEngine {
     return this.particles.filter(p => p.kind === 'impact');
   }
 
+  public getCardShardParticles(): LiveParticle[] {
+    return this.particles.filter(p => p.kind === 'card-shard');
+  }
+
   public getImpactRings(): readonly LiveEnemyImpactRing[] {
     return this.impactRings;
   }
@@ -500,6 +560,20 @@ export class DopamineParticleEngine {
         p.vy = p.vy * damping + p.gravity * dtSec;
         p.x += p.vx * dtSec;
         p.y += p.vy * dtSec;
+        if (p.bouncesLeft && p.bouncesLeft > 0 && this.viewportW > 0 && this.viewportH > 0) {
+          const margin = 10;
+          if ((p.x < margin && p.vx < 0) || (p.x > this.viewportW - margin && p.vx > 0)) {
+            p.x = clamp(p.x, margin, this.viewportW - margin);
+            p.vx = -p.vx * 0.78;
+            p.spin = -p.spin * 1.35;
+            p.bouncesLeft -= 1;
+          } else if (p.y < margin && p.vy < 0) {
+            p.y = margin;
+            p.vy = -p.vy * 0.74;
+            p.spin = -p.spin * 1.25;
+            p.bouncesLeft -= 1;
+          }
+        }
         p.rotation += p.spin * dtSec;
         p.phase += p.phaseSpeed * dtSec;
       }
@@ -546,6 +620,18 @@ export class DopamineParticleEngine {
     const intensity = clamp(profile.intensity ?? 1, 0.6, 1.8);
     const isRainbow = Boolean(payload.isRainbow || profile.rainbow);
 
+    // Logarithmic damage ballistics (`30 -> 100 -> 1,000 -> 10,000+`)
+    const dmg =
+      typeof payload.damage === 'number' && Number.isFinite(payload.damage)
+        ? Math.max(0, payload.damage)
+        : 0;
+    const ttlMult = damageTtlScale(dmg);
+    const distMult = damageDistanceScale(dmg);
+    const countMult = damageCountScale(dmg);
+    const maxBurstTtl = Math.min(MAX_HIGH_DAMAGE_TTL_MS, Math.round(MAX_EFFECT_TTL_MS * ttlMult));
+    const streakWeight =
+      dmg >= 100 ? clamp(0.35 + 0.325 * Math.log10(dmg / 100), 0.35, 1.0) : 0;
+
     // Resolve anchor rectangles to burst from
     const effectiveRects: Rect[] =
       payload.slotRects.length > 0
@@ -571,7 +657,13 @@ export class DopamineParticleEngine {
           older.ageMs = Math.max(older.ageMs, older.ttlMs * 0.72);
         }
       }
-      const sigTtl = clamp(Math.round(350 + payload.bigTier * 24), 260, 480);
+      const baseSigTtl = clamp(Math.round(350 + payload.bigTier * 24), 260, 480);
+      const sigTtl = Math.min(1400, Math.round(baseSigTtl * Math.min(1.8, ttlMult)));
+      const sigIntensity = clamp(
+        intensity * (1 + Math.min(0.28, Math.max(0, distMult - 1) * 0.14)),
+        0.6,
+        2.0
+      );
       this.signatures.push({
         kind: profile.signature,
         slotRects: effectiveRects.slice(0, 12),
@@ -581,7 +673,7 @@ export class DopamineParticleEngine {
         coreColor,
         inkColor,
         slashAngleRad: ((profile.slashAngleDeg ?? -35) * Math.PI) / 180,
-        intensity,
+        intensity: sigIntensity,
         isRainbow,
         seed: (payload.seed ^ 0x9e3779b9) >>> 0,
         ageMs: 0,
@@ -644,23 +736,26 @@ export class DopamineParticleEngine {
       }
     }
 
-    // 4. Chain Fever Twitch-Hype Escalation (strictly bounded & clear center 75%)
-    if (payload.step >= 2 || payload.bigTier >= 2) {
+    // 4. Chain Fever & High-Damage (1,000+ / 10,000+) Twitch-Hype Escalation (strictly clear center 75%)
+    if (payload.step >= 2 || payload.bigTier >= 2 || dmg >= 1000) {
+      const dmgLineBonus = dmg >= 10000 ? 10 : dmg >= 1000 ? 6 : 0;
+      const speedLineTtl = Math.min(540, Math.round(260 * Math.min(1.8, ttlMult)));
       this.speedLines.push({
         bounds: payload.boardRect,
-        color: isRainbow ? '#F5B800' : profile.primaryColor,
+        color: isRainbow ? '#F5B800' : dmg >= 10000 ? '#FFD60A' : profile.primaryColor,
         inkColor,
-        count: Math.min(36, 22 + payload.step * 2 + payload.bigTier * 2),
+        count: Math.min(44, 22 + payload.step * 2 + payload.bigTier * 2 + dmgLineBonus),
         seed: (payload.seed ^ 0x517cc1b7) >>> 0,
         ageMs: 0,
-        ttlMs: 260,
+        ttlMs: speedLineTtl,
       });
       if (this.speedLines.length > MAX_LIVE_SPEED_LINES) {
         this.speedLines.splice(0, this.speedLines.length - MAX_LIVE_SPEED_LINES);
       }
     }
 
-    if (payload.step >= 4 || payload.bigTier >= 3) {
+    if (payload.step >= 4 || payload.bigTier >= 3 || dmg >= 10000) {
+      const prismTtl = Math.min(520, Math.round(280 * Math.min(1.8, ttlMult)));
       this.prismPulses.push({
         bounds: payload.boardRect,
         primaryColor: profile.primaryColor,
@@ -668,17 +763,46 @@ export class DopamineParticleEngine {
         inkColor,
         seed: (payload.seed ^ 0x27d4eb2d) >>> 0,
         ageMs: 0,
-        ttlMs: 280,
+        ttlMs: prismTtl,
       });
       if (this.prismPulses.length > MAX_LIVE_PRISM_PULSES) {
         this.prismPulses.splice(0, this.prismPulses.length - MAX_LIVE_PRISM_PULSES);
       }
     }
 
-    // 5. Spawn Weapon Particles per affected slot (respecting hard 260 cap)
-    this.spawnParticles(effectiveRects, profile, isRainbow, intensity, payload.bigTier, rng);
+    // 5. Spawn Weapon Particles per affected slot (scaled by logarithmic damage ballistics)
+    this.spawnParticles(
+      effectiveRects,
+      profile,
+      isRainbow,
+      intensity,
+      payload.bigTier,
+      distMult,
+      ttlMult,
+      countMult,
+      maxBurstTtl,
+      streakWeight,
+      rng
+    );
 
-    // 6. Act 3: Weapon-Specific Homing Particle Volley → Enemy Contact Impact Burst
+    // 5.5. Spawn Canvas2D Flying Torn Card Shards on non-foe dominant slot bursts
+    if (!payload.isFoeOrSour && payload.slotRects.length > 0 && payload.isDominantOnSlot !== false) {
+      const destruction: CardDestructionStyle = payload.cardDestruction ?? profile.destruction;
+      this.spawnCardShards(
+        payload.slotRects,
+        profile,
+        destruction,
+        isRainbow,
+        dmg,
+        distMult,
+        ttlMult,
+        maxBurstTtl,
+        streakWeight,
+        (payload.seed ^ 0x3b8a2f71) >>> 0
+      );
+    }
+
+    // 6. Act 3: Weapon-Specific Homing Particle Volley → Enemy Contact Impact Burst (always snappy 155..255ms)
     if (payload.homingTargetPoint) {
       const homingOrigins: Rect[] =
         effectiveRects.length > 0
@@ -711,6 +835,11 @@ export class DopamineParticleEngine {
     isRainbow: boolean,
     intensity: number,
     bigTier: number,
+    distMult: number,
+    ttlMult: number,
+    countMult: number,
+    maxBurstTtl: number,
+    streakWeight: number,
     rng: () => number
   ): void {
     if (rects.length === 0) return;
@@ -729,10 +858,13 @@ export class DopamineParticleEngine {
     const perSlotScale = slotsToEmit.length <= 3 ? 1 : Math.max(0.35, 3 / slotsToEmit.length);
     const countPerSlot = Math.max(
       3,
-      Math.round(spec.count * perSlotScale * tierBoost * Math.min(1.3, intensity))
+      Math.round(spec.count * perSlotScale * tierBoost * Math.min(1.3, intensity) * countMult)
     );
 
-    const drag = clamp(spec.drag ?? 0.94, 0.78, 0.995);
+    const baseDrag = clamp(spec.drag ?? 0.94, 0.78, 0.995);
+    const drag = lerp(baseDrag, 0.986, clamp((distMult - 1) / 2.0, 0, 1));
+    const gravity = spec.gravity * lerp(1, 0.72, clamp((ttlMult - 1) / 2.0, 0, 1));
+    const sizeScale = 1 + Math.min(0.38, Math.max(0, distMult - 1) * 0.19);
     const baseTtl = clamp(spec.ttlMs, 140, MAX_EFFECT_TTL_MS - 40);
     const spinRange = spec.spinSpeed ?? 7.5;
     const slashRad = ((profile.slashAngleDeg ?? -35) * Math.PI) / 180;
@@ -745,9 +877,9 @@ export class DopamineParticleEngine {
       for (let i = 0; i < countPerSlot; i++) {
         const useSecondary = Boolean(spec.secondary) && i % 3 === 2;
         const shape: ParticleShape = useSecondary && spec.secondary ? spec.secondary : spec.primary;
-        const speed = lerp(spec.speedMin, spec.speedMax, rng()) * (0.85 + 0.3 * rng());
-        const size = clamp(lerp(spec.sizeMin, spec.sizeMax, rng()) * (unit / 78), 3.5, 22);
-        const ttlMs = clamp(Math.round(baseTtl * (0.76 + rng() * 0.32)), 120, MAX_EFFECT_TTL_MS);
+        const speed = lerp(spec.speedMin, spec.speedMax, rng()) * (0.85 + 0.3 * rng()) * distMult;
+        const size = clamp(lerp(spec.sizeMin, spec.sizeMax, rng()) * (unit / 78) * sizeScale, 3.5, 28);
+        const ttlMs = clamp(Math.round(baseTtl * (0.76 + rng() * 0.32) * ttlMult), 120, maxBurstTtl);
         const color = palette[Math.floor(rng() * palette.length) % palette.length];
 
         const launch = this.computeLaunch(
@@ -767,7 +899,7 @@ export class DopamineParticleEngine {
           y: launch.y,
           vx: launch.vx,
           vy: launch.vy,
-          gravity: spec.gravity,
+          gravity,
           drag,
           size,
           rotation: rng() * Math.PI * 2,
@@ -785,6 +917,168 @@ export class DopamineParticleEngine {
           swirlCenterY: center.y,
           swirlPull: spec.pattern === 'swirl' ? 420 : 0,
           kind: 'burst',
+          streakWeight,
+        });
+      }
+    }
+
+    this.enforceParticleCap();
+  }
+
+  private spawnCardShards(
+    rects: readonly Rect[],
+    profile: WeaponVfxProfile,
+    destruction: CardDestructionStyle,
+    isRainbow: boolean,
+    damage: number,
+    distMult: number,
+    ttlMult: number,
+    maxBurstTtl: number,
+    streakWeight: number,
+    seed: number
+  ): void {
+    const rng = createSeededRng(seed);
+    const inkColor = profile.inkColor || DEFAULT_INK;
+    const coreColor = profile.coreColor || DEFAULT_CORE;
+    const palette: readonly string[] = isRainbow
+      ? RAINBOW_PALETTE
+      : [profile.primaryColor, profile.secondaryColor];
+    const slashRad = ((profile.slashAngleDeg ?? -35) * Math.PI) / 180;
+
+    // Style-specific torn playing-card geometry & count (`2..6` pieces per slot)
+    let baseCount = 3;
+    let shardVariant = 4;
+    let sizeFactor = 0.18;
+    let bounces = 0;
+
+    switch (destruction) {
+      case 'slice-diagonal':
+      case 'mirror-fracture':
+        baseCount = 2;
+        shardVariant = 0; // Clean diagonal / mirror halves
+        sizeFactor = 0.24;
+        break;
+      case 'shatter-blast':
+      case 'frost-shatter':
+      case 'pinata-confetti':
+      case 'botanical-bloom':
+        baseCount = 4;
+        shardVariant = 1; // Jagged torn quarters
+        sizeFactor = 0.19;
+        break;
+      case 'prism-vaporise':
+      case 'chrono-rewind':
+        baseCount = 3;
+        shardVariant = 2; // Horizontal laser-cut strips
+        sizeFactor = 0.21;
+        break;
+      case 'inferno-char':
+        baseCount = 4;
+        shardVariant = 3; // Rising charred scraps (#26211E soot + #FF7A1A ember bottom edge)
+        sizeFactor = 0.19;
+        break;
+      case 'pinball-ricochet':
+        baseCount = 3;
+        shardVariant = 4; // Spinning launched chunks with wall ricochets
+        sizeFactor = 0.18;
+        bounces = 2;
+        break;
+      case 'magnet-collapse':
+        baseCount = 2;
+        shardVariant = 4;
+        sizeFactor = 0.19;
+        break;
+      case 'chain-yank':
+      case 'sonic-bass':
+      case 'coin-mint':
+      case 'vortex-abyss':
+      case 'echo-ripple':
+      default:
+        baseCount = 3;
+        shardVariant = 4; // Spinning launched playing-card chunks
+        sizeFactor = 0.18;
+        break;
+    }
+
+    const extraShards = damage >= 10000 ? 2 : damage >= 1000 ? 1 : 0;
+    const piecesPerSlot = clamp(baseCount + extraShards, 2, 6);
+    const slotsToEmit = rects.slice(0, 6);
+    const shardDrag = lerp(0.968, 0.992, clamp((distMult - 1) / 2.0, 0, 1));
+    const shardSizeBoost = 1 + Math.min(0.24, Math.max(0, distMult - 1) * 0.12);
+    const isChar = destruction === 'inferno-char';
+    const gravity = isChar ? -170 : lerp(340, 210, clamp((ttlMult - 1) / 2.0, 0, 1));
+
+    for (let s = 0; s < slotsToEmit.length; s++) {
+      const rect = slotsToEmit[s];
+      const center = rectCenter(rect);
+      const unit = rectUnit(rect);
+      const shardSize = clamp(unit * sizeFactor * shardSizeBoost, 10, 28);
+
+      for (let i = 0; i < piecesPerSlot; i++) {
+        // Launch speed scales directly with `distMult`: 140..240 px/s @ 30 dmg -> 420..760 px/s @ 10,000+ dmg
+        const speed = lerp(140, 240, rng()) * distMult;
+        const baseShardTtl = 460 * (0.88 + rng() * 0.24);
+        const ttlMs = clamp(Math.round(baseShardTtl * ttlMult), 200, maxBurstTtl);
+        const color = palette[i % palette.length];
+
+        let ox = center.x + (rng() - 0.5) * rect.w * 0.44;
+        let oy = center.y + (rng() - 0.5) * rect.h * 0.44;
+        let angle = (i / piecesPerSlot) * Math.PI * 2 + (rng() - 0.5) * 0.52;
+
+        if (destruction === 'slice-diagonal' || destruction === 'mirror-fracture') {
+          const side = i % 2 === 0 ? 1 : -1;
+          const perp = slashRad + (side > 0 ? Math.PI * 0.5 : -Math.PI * 0.5);
+          angle = perp + (rng() - 0.5) * 0.32;
+          ox = center.x + Math.cos(perp) * rect.w * 0.16;
+          oy = center.y + Math.sin(perp) * rect.h * 0.16;
+        } else if (destruction === 'prism-vaporise' || destruction === 'chrono-rewind') {
+          const rowFrac = piecesPerSlot > 1 ? i / (piecesPerSlot - 1) - 0.5 : 0;
+          oy = center.y + rowFrac * rect.h * 0.62;
+          const dir = i % 2 === 0 ? 0 : Math.PI;
+          angle = dir + (rng() - 0.5) * 0.36;
+        } else if (destruction === 'inferno-char') {
+          // Charred scraps drift & rocket upward out of the burning card
+          angle = -Math.PI * 0.5 + (rng() - 0.5) * 1.15;
+          oy = center.y + rect.h * 0.12 + (rng() - 0.5) * rect.h * 0.28;
+        } else if (destruction === 'pinata-confetti' || destruction === 'coin-mint') {
+          angle = -Math.PI * 0.5 + (rng() - 0.5) * 1.65;
+        } else if (destruction === 'shatter-blast' || destruction === 'frost-shatter') {
+          const quadAngle = ((i % 4) + 0.5) * (Math.PI * 0.5);
+          angle = quadAngle + (rng() - 0.5) * 0.38;
+          ox = center.x + Math.cos(quadAngle) * rect.w * 0.22;
+          oy = center.y + Math.sin(quadAngle) * rect.h * 0.22;
+        }
+
+        const vx = Math.cos(angle) * speed;
+        const vy = Math.sin(angle) * speed;
+        const spin = (rng() >= 0.5 ? 1 : -1) * (5.5 + rng() * 9.5) * (0.9 + Math.min(0.6, (distMult - 1) * 0.25));
+
+        this.particles.push({
+          shape: 'card-shard',
+          x: ox,
+          y: oy,
+          vx,
+          vy,
+          gravity,
+          drag: shardDrag,
+          size: shardSize * (0.88 + rng() * 0.24),
+          rotation: destruction === 'slice-diagonal' ? slashRad : rng() * Math.PI * 2,
+          spin,
+          phase: rng() * Math.PI * 2,
+          phaseSpeed: 7 + rng() * 7,
+          ageMs: 0,
+          ttlMs,
+          color,
+          secondaryColor: profile.secondaryColor,
+          coreColor,
+          inkColor,
+          variant: shardVariant,
+          swirlCenterX: center.x,
+          swirlCenterY: center.y,
+          swirlPull: destruction === 'vortex-abyss' ? 180 : 0,
+          kind: 'card-shard',
+          streakWeight: Math.max(streakWeight, damage >= 100 ? 0.35 : 0),
+          bouncesLeft: bounces,
         });
       }
     }
@@ -795,9 +1089,20 @@ export class DopamineParticleEngine {
   private enforceParticleCap(): void {
     let excess = this.particles.length - MAX_LIVE_PARTICLES;
     if (excess <= 0) return;
-    // Evict oldest board burst particles first so active homing volleys & enemy impacts stay sharp
+    // Evict oldest generic board 'burst' particles first so torn card-shards,
+    // active homing volleys, and enemy impacts stay vividly visible.
     for (let i = 0; i < this.particles.length && excess > 0; ) {
-      if (this.particles[i].kind !== 'homing' && this.particles[i].kind !== 'impact') {
+      const kind = this.particles[i].kind;
+      if (kind !== 'card-shard' && kind !== 'homing' && kind !== 'impact') {
+        this.particles.splice(i, 1);
+        excess -= 1;
+      } else {
+        i += 1;
+      }
+    }
+    // Secondary eviction: oldest card-shards before touching homing volleys or enemy impacts.
+    for (let i = 0; i < this.particles.length && excess > 0; ) {
+      if (this.particles[i].kind === 'card-shard') {
         this.particles.splice(i, 1);
         excess -= 1;
       } else {
@@ -1087,6 +1392,8 @@ export class DopamineParticleEngine {
   }
 
   public render(ctx: CanvasRenderingContext2D, width: number, height: number): void {
+    this.viewportW = width;
+    this.viewportH = height;
     ctx.clearRect(0, 0, width, height);
     if (!this.hasLiveVisuals()) return;
 
@@ -1123,11 +1430,13 @@ export class DopamineParticleEngine {
       this.drawEnemyImpactRing(ctx, this.impactRings[i]);
     }
 
-    // Layer 5: Crisp Ink-Outlined Vector Particles (plus curved comic homing trails)
+    // Layer 5: Crisp Ink-Outlined Vector Particles, Flying Torn Card Shards & Speed-Streak Tails
     for (let i = 0; i < this.particles.length; i++) {
       const p = this.particles[i];
       if (p.kind === 'homing' && p.homing) {
         this.drawHomingTrail(ctx, p);
+      } else if (p.streakWeight && p.streakWeight > 0) {
+        this.drawVelocityStreak(ctx, p);
       }
       this.drawParticle(ctx, p);
     }
@@ -2576,7 +2885,59 @@ export class DopamineParticleEngine {
     ctx.restore();
   }
 
-  // ─── Layer 5: 24 Bespoke Sakurai Ink-Outlined Vector Particles ────────────
+  /**
+   * Tapered comic-ink velocity speed-streak tail rendered behind high-damage
+   * (`100+` / `1,000+` / `10,000+`) burst particles and flying torn card shards.
+   */
+  private drawVelocityStreak(ctx: CanvasRenderingContext2D, p: LiveParticle): void {
+    const weight = p.streakWeight ?? 0;
+    if (weight <= 0) return;
+    const t = clamp(p.ageMs / p.ttlMs, 0, 1);
+    if (t >= 1) return;
+    const speed = Math.hypot(p.vx, p.vy);
+    if (speed < 140) return;
+
+    const fade = t < 0.62 ? 1 : 1 - (t - 0.62) / 0.38;
+    const alpha = clamp(fade * (0.68 + weight * 0.28), 0, 1);
+    if (alpha <= 0.02) return;
+
+    const invSpeed = 1 / speed;
+    const dirX = p.vx * invSpeed;
+    const dirY = p.vy * invSpeed;
+    const nx = -dirY;
+    const ny = dirX;
+    const tailLen = clamp(speed * (0.042 + weight * 0.062), 10, 74);
+    const halfW = clamp(p.size * (0.28 + weight * 0.2), 2.0, 7.5) * fade;
+    const tx = p.x - dirX * tailLen;
+    const ty = p.y - dirY * tailLen;
+
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.beginPath();
+    ctx.moveTo(p.x + nx * halfW, p.y + ny * halfW);
+    ctx.lineTo(tx, ty);
+    ctx.lineTo(p.x - nx * halfW, p.y - ny * halfW);
+    ctx.closePath();
+    ctx.fillStyle = p.color;
+    ctx.fill();
+    ctx.strokeStyle = p.inkColor;
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    // Hot white centerline needle for 1,000+ / 10,000+ rockets
+    if (weight >= 0.55) {
+      ctx.beginPath();
+      ctx.moveTo(p.x, p.y);
+      ctx.lineTo(p.x - dirX * tailLen * 0.72, p.y - dirY * tailLen * 0.72);
+      ctx.strokeStyle = p.coreColor;
+      ctx.lineWidth = Math.max(1.2, halfW * 0.55);
+      ctx.stroke();
+    }
+
+    ctx.restore();
+  }
+
+  // ─── Layer 5: 25 Bespoke Sakurai Ink-Outlined Vector Particles ────────────
 
   private drawParticle(ctx: CanvasRenderingContext2D, p: LiveParticle): void {
     const t = clamp(p.ageMs / p.ttlMs, 0, 1);
@@ -3241,6 +3602,214 @@ export class DopamineParticleEngine {
         ctx.strokeStyle = p.coreColor;
         ctx.lineWidth = Math.max(1.2, inkW * 0.85);
         ctx.stroke();
+        break;
+      }
+
+      case 'card-shard': {
+        const shardVariant = Math.abs(p.variant) % 5;
+        const flutter = 0.72 + 0.28 * Math.abs(Math.cos(p.phase * 0.6));
+        const cardInkW = Math.max(1.8, inkW);
+        ctx.rotate(p.rotation);
+        ctx.scale(1, flutter);
+        ctx.lineWidth = cardInkW;
+        ctx.strokeStyle = p.inkColor;
+
+        if (shardVariant === 0) {
+          // Clean diagonal-cut half-card (`slice-diagonal` / `mirror-fracture`)
+          const hw = r * 0.92;
+          const hh = r * 1.18;
+          ctx.beginPath();
+          ctx.moveTo(-hw, -hh);
+          ctx.lineTo(hw * 0.88, -hh);
+          ctx.lineTo(hw, hh * 0.24);
+          ctx.lineTo(-hw * 0.52, hh);
+          ctx.lineTo(-hw, hh * 0.78);
+          ctx.closePath();
+          ctx.fillStyle = DEFAULT_CORE;
+          ctx.fill();
+          ctx.stroke();
+
+          // Colored inner weapon/card pip stripe
+          ctx.beginPath();
+          ctx.moveTo(-hw * 0.56, -hh * 0.56);
+          ctx.lineTo(hw * 0.42, -hh * 0.56);
+          ctx.lineTo(hw * 0.42, -hh * 0.14);
+          ctx.lineTo(-hw * 0.56, -hh * 0.14);
+          ctx.closePath();
+          ctx.fillStyle = p.color;
+          ctx.fill();
+
+          // Razor specular highlight along the clean diagonal cut seam
+          ctx.beginPath();
+          ctx.moveTo(hw * 0.86, hh * 0.18);
+          ctx.lineTo(-hw * 0.44, hh * 0.88);
+          ctx.strokeStyle = '#FFFFFF';
+          ctx.lineWidth = Math.max(1.4, cardInkW * 0.75);
+          ctx.stroke();
+        } else if (shardVariant === 1) {
+          // Jagged torn playing-card quarter (`shatter-blast` / `frost-shatter` / `pinata-confetti` / `botanical-bloom`)
+          const hw = r * 0.96;
+          const hh = r * 1.06;
+          ctx.beginPath();
+          ctx.moveTo(-hw, -hh);
+          ctx.lineTo(hw * 0.85, -hh);
+          ctx.lineTo(hw, -hh * 0.35);
+          ctx.lineTo(hw * 0.56, 0);
+          ctx.lineTo(hw * 0.92, hh * 0.46);
+          ctx.lineTo(hw * 0.28, hh * 0.94);
+          ctx.lineTo(-hw * 0.18, hh * 0.58);
+          ctx.lineTo(-hw * 0.72, hh);
+          ctx.lineTo(-hw, hh * 0.62);
+          ctx.closePath();
+          ctx.fillStyle = DEFAULT_CORE;
+          ctx.fill();
+          ctx.stroke();
+
+          // Weapon/card pip diamond & stripe
+          ctx.beginPath();
+          ctx.moveTo(-hw * 0.22, -hh * 0.62);
+          ctx.lineTo(hw * 0.24, -hh * 0.18);
+          ctx.lineTo(-hw * 0.22, hh * 0.26);
+          ctx.lineTo(-hw * 0.68, -hh * 0.18);
+          ctx.closePath();
+          ctx.fillStyle = p.color;
+          ctx.fill();
+
+          // Crisp white paper-edge gleam
+          ctx.beginPath();
+          ctx.moveTo(-hw * 0.72, -hh * 0.76);
+          ctx.lineTo(hw * 0.45, -hh * 0.76);
+          ctx.strokeStyle = '#FFFFFF';
+          ctx.lineWidth = Math.max(1.1, cardInkW * 0.6);
+          ctx.stroke();
+        } else if (shardVariant === 2) {
+          // Horizontal laser-cut playing-card strip (`prism-vaporise` / `chrono-rewind`)
+          const hw = r * 1.38;
+          const hh = r * 0.44;
+          ctx.beginPath();
+          ctx.moveTo(-hw, -hh);
+          ctx.lineTo(hw, -hh);
+          ctx.lineTo(hw * 0.92, hh);
+          ctx.lineTo(-hw * 0.94, hh);
+          ctx.closePath();
+          ctx.fillStyle = DEFAULT_CORE;
+          ctx.fill();
+          ctx.stroke();
+
+          // Colored inner pip ribbon
+          ctx.fillStyle = p.color;
+          ctx.fillRect(-hw * 0.58, -hh * 0.42, hw * 1.16, hh * 0.84);
+
+          // Luminous laser-cut edge highlight
+          ctx.beginPath();
+          ctx.moveTo(-hw * 0.88, -hh * 0.72);
+          ctx.lineTo(hw * 0.88, -hh * 0.72);
+          ctx.strokeStyle = '#FFFFFF';
+          ctx.lineWidth = Math.max(1.2, cardInkW * 0.65);
+          ctx.stroke();
+        } else if (shardVariant === 3) {
+          // Rising charred card scrap (`inferno-char`): ivory card stock + #26211E soot + glowing #FF7A1A ember bottom seam
+          const hw = r * 0.95;
+          const hh = r * 1.05;
+          ctx.beginPath();
+          ctx.moveTo(-hw, -hh);
+          ctx.lineTo(hw, -hh);
+          ctx.lineTo(hw * 0.96, hh * 0.35);
+          ctx.lineTo(hw * 0.44, hh * 0.88);
+          ctx.lineTo(0, hh * 0.42);
+          ctx.lineTo(-hw * 0.48, hh * 0.94);
+          ctx.lineTo(-hw, hh * 0.38);
+          ctx.closePath();
+          ctx.fillStyle = DEFAULT_CORE;
+          ctx.fill();
+
+          // Charred soot lower band (uses real Canvas2D gradient when available, solid #26211E fallback)
+          ctx.beginPath();
+          ctx.moveTo(-hw * 0.96, hh * 0.02);
+          ctx.lineTo(hw * 0.96, -hh * 0.06);
+          ctx.lineTo(hw * 0.96, hh * 0.35);
+          ctx.lineTo(hw * 0.44, hh * 0.88);
+          ctx.lineTo(0, hh * 0.42);
+          ctx.lineTo(-hw * 0.48, hh * 0.94);
+          ctx.lineTo(-hw, hh * 0.38);
+          ctx.closePath();
+          if (typeof ctx.createLinearGradient === 'function') {
+            const grad = ctx.createLinearGradient(0, -hh * 0.08, 0, hh * 0.95);
+            grad.addColorStop(0, 'rgba(38, 33, 30, 0.25)');
+            grad.addColorStop(0.55, '#26211E');
+            grad.addColorStop(1, '#1A1512');
+            ctx.fillStyle = grad;
+          } else {
+            ctx.fillStyle = '#26211E';
+          }
+          ctx.fill();
+
+          // Colored inner pip dot near top unburned stock
+          ctx.beginPath();
+          ctx.arc(-hw * 0.25, -hh * 0.48, r * 0.24, 0, Math.PI * 2);
+          ctx.fillStyle = p.color;
+          ctx.fill();
+
+          // Thick outer comic ink border
+          ctx.beginPath();
+          ctx.moveTo(-hw, -hh);
+          ctx.lineTo(hw, -hh);
+          ctx.lineTo(hw * 0.96, hh * 0.35);
+          ctx.lineTo(hw * 0.44, hh * 0.88);
+          ctx.lineTo(0, hh * 0.42);
+          ctx.lineTo(-hw * 0.48, hh * 0.94);
+          ctx.lineTo(-hw, hh * 0.38);
+          ctx.closePath();
+          ctx.strokeStyle = p.inkColor;
+          ctx.lineWidth = cardInkW;
+          ctx.stroke();
+
+          // Glowing #FF7A1A ember border along the torn bottom seam
+          ctx.beginPath();
+          ctx.moveTo(hw * 0.92, hh * 0.34);
+          ctx.lineTo(hw * 0.44, hh * 0.86);
+          ctx.lineTo(0, hh * 0.42);
+          ctx.lineTo(-hw * 0.48, hh * 0.9);
+          ctx.lineTo(-hw * 0.94, hh * 0.38);
+          ctx.strokeStyle = '#FF7A1A';
+          ctx.lineWidth = Math.max(1.8, cardInkW * 0.9);
+          ctx.stroke();
+        } else {
+          // Spinning launched playing-card chunk (ricochet / chain / sonic / coin / vortex / magnet / echo)
+          const hw = r * 0.88;
+          const hh = r * 1.12;
+          ctx.beginPath();
+          ctx.moveTo(-hw, -hh);
+          ctx.lineTo(hw, -hh);
+          ctx.lineTo(hw, hh * 0.48);
+          ctx.lineTo(hw * 0.22, hh * 0.98);
+          ctx.lineTo(-hw * 0.36, hh * 0.62);
+          ctx.lineTo(-hw, hh * 0.88);
+          ctx.closePath();
+          ctx.fillStyle = DEFAULT_CORE;
+          ctx.fill();
+          ctx.stroke();
+
+          // Bold colored inner pip stripe + mini diamond
+          ctx.fillStyle = p.color;
+          ctx.fillRect(-hw * 0.62, -hh * 0.56, hw * 1.24, hh * 0.34);
+          ctx.beginPath();
+          ctx.moveTo(0, -hh * 0.04);
+          ctx.lineTo(hw * 0.34, hh * 0.28);
+          ctx.lineTo(0, hh * 0.6);
+          ctx.lineTo(-hw * 0.34, hh * 0.28);
+          ctx.closePath();
+          ctx.fillStyle = p.secondaryColor;
+          ctx.fill();
+
+          // Crisp white paper highlight
+          ctx.beginPath();
+          ctx.moveTo(-hw * 0.7, -hh * 0.78);
+          ctx.lineTo(hw * 0.55, -hh * 0.78);
+          ctx.strokeStyle = '#FFFFFF';
+          ctx.lineWidth = Math.max(1.1, cardInkW * 0.6);
+          ctx.stroke();
+        }
         break;
       }
     }

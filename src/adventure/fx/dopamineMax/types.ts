@@ -48,7 +48,7 @@ export const CARD_DESTRUCTION_STYLES: readonly CardDestructionStyle[] = [
   'botanical-bloom',
 ] as const;
 
-/** 24 crisp vector particle shapes drawn with Sakurai dark-ink outlines. */
+/** 25 crisp vector particle shapes drawn with Sakurai dark-ink outlines (24 weapon shapes + flying torn card shards). */
 export type ParticleShape =
   | 'shard'
   | 'spark'
@@ -73,7 +73,8 @@ export type ParticleShape =
   | 'feather'
   | 'petal'
   | 'bubble'
-  | 'rune';
+  | 'rune'
+  | 'card-shard';
 
 /** 18 Vampire-Survivors-inspired multi-stage board signature effects. */
 export type BoardSignatureKind =
@@ -172,6 +173,14 @@ export interface DopamineBurstPayload {
    * and streak along curved Bézier arcs into `homingTargetPoint` (typically 6–10).
    */
   homingCount?: number;
+  /** Actual damage dealt by this beat (`0` for utility/non-damage procs). Drives logarithmic ballistics & TTL scaling. */
+  damage?: number;
+  /** True when this beat is the highest-damage effect taking charge of its slot(s); false if superseded on every slot. */
+  isDominantOnSlot?: boolean;
+  /** Optional card destruction override for torn flying card shards (defaults to `profile.destruction`). */
+  cardDestruction?: CardDestructionStyle;
+  /** True for foe attacks or sour drawbacks (suppresses player torn card shards). */
+  isFoeOrSour?: boolean;
   seed: number;
 }
 

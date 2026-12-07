@@ -41,12 +41,17 @@ export interface WeaponStampBeat {
   beat: Beat;
   profile: WeaponVfxProfile;
   icon: IconName;
-  /** Resolved card slot rects matching Act 2's board burst 1:1. */
+  /** Resolved card slot rects owned by this dominant weapon stamper. */
   slotRects: Rect[];
-  /** Subset of `slotRects` without a breaking Ghost card (which renders its own icon stamp). */
+  /** Subset of `slotRects` without a breaking Ghost card. */
   nonGhostSlotRects: Rect[];
   /** Synchronized Act 1 → Act 2 explosion delay (`85` ms). */
   explosionDelayMs: number;
+}
+
+export interface SlotDominanceResult {
+  dominantBeatKeyBySlotKey: Map<string, string>;
+  dominantBeatKeys: Set<string>;
 }
 
 const UTILITY_EVENT_TYPES: ReadonlySet<string> = new Set([
@@ -96,6 +101,79 @@ export const FOE_OR_SOUR_EVENT_TYPES: ReadonlySet<string> = new Set([
 ]);
 
 const centerOf = (r: Rect): Point => ({ x: r.x + r.w / 2, y: r.y + r.h / 2 });
+
+/** Stable geometric slot key (`x:y:w:h`) for deduplicating competing beats on the same card. */
+export const slotRectKey = (r: Rect): string =>
+  `${Math.round(r.x)}:${Math.round(r.y)}:${Math.round(r.w)}:${Math.round(r.h)}`;
+
+const bespokeDominanceRank = (beat: Beat): number => {
+  if (beat.lead) return 0;
+  const ref = beat.source?.ref;
+  if (ref && (ref.startsWith('weapon:') || ref.startsWith('evo:'))) return 2;
+  return 1;
+};
+
+/**
+ * Deterministic dominance comparator between two player beats competing on the same card slot:
+ * 1. Highest `beat.damage`
+ * 2. Bespoke non-lead weapon/evo beat over plain Set throw
+ * 3. Higher `bigTier` (`beat.bigTier ?? beat.tier`)
+ * 4. Later `step`
+ */
+export const compareBeatDominance = (a: Beat, b: Beat): number => {
+  const dmgA = Number.isFinite(a.damage) ? a.damage : 0;
+  const dmgB = Number.isFinite(b.damage) ? b.damage : 0;
+  if (dmgA !== dmgB) return dmgA - dmgB;
+
+  const rankDiff = bespokeDominanceRank(a) - bespokeDominanceRank(b);
+  if (rankDiff !== 0) return rankDiff;
+
+  const tierA = a.bigTier ?? a.tier;
+  const tierB = b.bigTier ?? b.tier;
+  if (tierA !== tierB) return tierA - tierB;
+
+  return a.step - b.step;
+};
+
+/**
+ * Pure slot-index helper electing the single highest-damage player Beat taking charge
+ * of a given board `slot` (used by `useFightFx` and card-destruction consumers).
+ */
+export const dominantBeatForSlot = (beats: readonly Beat[], slot: number): Beat | null => {
+  let leadSlots: readonly number[] = [];
+  let winner: Beat | null = null;
+
+  for (let i = 0; i < beats.length; i++) {
+    const beat = beats[i];
+    if (beat.quiet || beat.row.ambient) continue;
+
+    const explicitSlots = beat.slots.length > 0 ? beat.slots : beat.launch;
+    if (beat.lead && explicitSlots.length > 0) {
+      leadSlots = explicitSlots;
+    }
+
+    if (isFoeOrSourBeat(beat)) continue;
+
+    const isFollowUpUtility =
+      !beat.lead &&
+      beat.slots.length === 0 &&
+      !beat.ghosts.some(Boolean) &&
+      UTILITY_EVENT_TYPES.has(beat.event.type);
+
+    const rawSlots = explicitSlots.length > 0 ? explicitSlots : leadSlots;
+    const touchedSlots =
+      isFollowUpUtility && rawSlots.length > 1
+        ? [rawSlots[Math.floor(rawSlots.length / 2)]]
+        : rawSlots;
+
+    if (!touchedSlots.includes(slot)) continue;
+    if (!winner || compareBeatDominance(beat, winner) >= 0) {
+      winner = beat;
+    }
+  }
+
+  return winner;
+};
 
 /** HUD-safe enemy contact edge (keeps HP bar and enemy face unobstructed). */
 export const foeContactEdgeOf = (foeRect: Rect): Point => ({
@@ -214,9 +292,54 @@ const resolveBeatSlots = (
 };
 
 /**
+ * Resolve which single dominant player beat owns each card slot key (`x:y:w:h`)
+ * across a combat beat batch. Highest `beat.damage` takes leadership (tie-breaking:
+ * bespoke non-lead weapon/evo beat > plain Set throw > higher `bigTier` > later `step`).
+ */
+export const resolveSlotDominantBeats = (
+  beats: readonly Beat[],
+  anchors: Anchors,
+  initialLeadRects: readonly Rect[] = []
+): SlotDominanceResult => {
+  const boardRect = anchors.rect('board');
+  let leadRects: readonly Rect[] = initialLeadRects;
+  const winnerBySlotKey = new Map<string, Beat>();
+
+  for (let i = 0; i < beats.length; i++) {
+    const beat = beats[i];
+    if (beat.quiet || beat.row.ambient) continue;
+
+    const resolved = resolveBeatSlots(beat, anchors, leadRects, boardRect);
+    if (beat.lead && resolved.launchSlots.length > 0) {
+      leadRects = resolved.launchSlots;
+    }
+
+    if (isFoeOrSourBeat(beat)) continue;
+
+    for (let s = 0; s < resolved.slotRects.length; s++) {
+      const sk = slotRectKey(resolved.slotRects[s]);
+      const prior = winnerBySlotKey.get(sk);
+      if (!prior || compareBeatDominance(beat, prior) >= 0) {
+        winnerBySlotKey.set(sk, beat);
+      }
+    }
+  }
+
+  const dominantBeatKeyBySlotKey = new Map<string, string>();
+  const dominantBeatKeys = new Set<string>();
+  winnerBySlotKey.forEach((beat, sk) => {
+    dominantBeatKeyBySlotKey.set(sk, beat.key);
+    dominantBeatKeys.add(beat.key);
+  });
+
+  return { dominantBeatKeyBySlotKey, dominantBeatKeys };
+};
+
+/**
  * Identify every non-lead, non-foe player beat that carries a weapon/item/passive
- * icon and resolve its card slot rects so Act-1 `<WeaponIconStamp>` mounts cleanly
- * in exact sync with Act-2's `explosionDelayMs` (`85` ms).
+ * icon and resolve its card slot rects so `<WeaponIconStamp>` mounts cleanly ABOVE
+ * Canvas2D particles. When multiple weapon beats target the same card slot in one
+ * batch, ONLY the highest-damage dominant weapon stamps that slot.
  */
 export const weaponStampBeatsOf = (
   beats: readonly Beat[],
@@ -225,7 +348,8 @@ export const weaponStampBeatsOf = (
 ): WeaponStampBeat[] => {
   const boardRect = anchors.rect('board');
   let leadRects: readonly Rect[] = initialLeadRects;
-  const out: WeaponStampBeat[] = [];
+  const candidates: WeaponStampBeat[] = [];
+  const stampWinnerBySlotKey = new Map<string, Beat>();
 
   for (let i = 0; i < beats.length; i++) {
     const beat = beats[i];
@@ -258,7 +382,15 @@ export const weaponStampBeatsOf = (
       }
     }
 
-    out.push({
+    for (let s = 0; s < resolved.slotRects.length; s++) {
+      const sk = slotRectKey(resolved.slotRects[s]);
+      const prior = stampWinnerBySlotKey.get(sk);
+      if (!prior || compareBeatDominance(beat, prior) >= 0) {
+        stampWinnerBySlotKey.set(sk, beat);
+      }
+    }
+
+    candidates.push({
       key: beat.key,
       beat,
       profile,
@@ -266,6 +398,42 @@ export const weaponStampBeatsOf = (
       slotRects: resolved.slotRects,
       nonGhostSlotRects,
       explosionDelayMs: ACT1_EXPLOSION_DELAY_MS,
+    });
+  }
+
+  // Deduplicate competing weapon icons per card slot in favor of the highest-damage weapon
+  const out: WeaponStampBeat[] = [];
+  for (let i = 0; i < candidates.length; i++) {
+    const cand = candidates[i];
+    const seenSlotKeys = new Set<string>();
+    const ownedSlotRects: Rect[] = [];
+    for (let s = 0; s < cand.slotRects.length; s++) {
+      const rect = cand.slotRects[s];
+      const sk = slotRectKey(rect);
+      if (seenSlotKeys.has(sk)) continue;
+      if (stampWinnerBySlotKey.get(sk)?.key === cand.key) {
+        seenSlotKeys.add(sk);
+        ownedSlotRects.push(rect);
+      }
+    }
+    if (ownedSlotRects.length === 0) continue;
+
+    const seenNonGhostKeys = new Set<string>();
+    const ownedNonGhostRects: Rect[] = [];
+    for (let s = 0; s < cand.nonGhostSlotRects.length; s++) {
+      const rect = cand.nonGhostSlotRects[s];
+      const sk = slotRectKey(rect);
+      if (seenNonGhostKeys.has(sk)) continue;
+      if (stampWinnerBySlotKey.get(sk)?.key === cand.key) {
+        seenNonGhostKeys.add(sk);
+        ownedNonGhostRects.push(rect);
+      }
+    }
+
+    out.push({
+      ...cand,
+      slotRects: ownedSlotRects,
+      nonGhostSlotRects: ownedNonGhostRects,
     });
   }
 
@@ -281,6 +449,7 @@ export const buildDopamineBursts = (
   const boardRect = anchors.rect('board');
   const foeRect = anchors.rect('foe');
   const fighterRect = anchors.rect('fighter');
+  const dominance = resolveSlotDominantBeats(beats, anchors, initialLeadRects);
   let leadRects: Rect[] = [...initialLeadRects];
   const out: DopamineBurstPayload[] = [];
 
@@ -330,6 +499,16 @@ export const buildDopamineBursts = (
     const bigTier = beat.bigTier ?? beat.tier;
     const foeOrSour = isFoeOrSourBeat(beat);
 
+    // Dominant-damage ownership: true when this beat wins >= 1 of its slots (or is a solo beat);
+    // false ONLY when a higher-damage effect owns EVERY slot this beat touches (or on foe/sour beats).
+    const isDominantOnSlot = foeOrSour
+      ? false
+      : resolved.slotRects.length === 0
+        ? true
+        : resolved.slotRects.some(
+            r => dominance.dominantBeatKeyBySlotKey.get(slotRectKey(r)) === beat.key
+          );
+
     // Act 1 → Act 2 sync: 85 ms delay on non-lead player weapon procs with an icon
     // so the card weapon stamp is clearly visible before transforming into particles.
     const explosionDelayMs =
@@ -362,6 +541,10 @@ export const buildDopamineBursts = (
       explosionDelayMs,
       homingTargetPoint,
       homingCount,
+      damage: beat.damage,
+      isDominantOnSlot,
+      cardDestruction: effectiveProfile.destruction,
+      isFoeOrSour: foeOrSour,
       seed: hashBeatSeed(beat.key),
     });
   }
@@ -411,23 +594,25 @@ export const DopamineMaxLayer: React.FC<DopamineMaxLayerProps> = ({
         active={active}
         reduced={reduced}
       />
-      {stampBeats.flatMap(stamp =>
-        stamp.nonGhostSlotRects.map((rect, idx) => (
-          <WeaponIconStamp
-            key={`stamp-${stamp.key}-${idx}`}
-            rect={rect}
-            icon={stamp.icon}
-            primaryColor={stamp.profile.primaryColor}
-            secondaryColor={stamp.profile.secondaryColor}
-            coreColor={stamp.profile.coreColor}
-            inkColor={stamp.profile.inkColor}
-            ms={ACT1_ICON_STAMP_MS}
-            delayMs={0}
-            reduced={reduced}
-            testID="dopamine-weapon-icon-stamp"
-          />
-        ))
-      )}
+      <View style={st.iconOverlay} pointerEvents="none" testID="dopamine-icon-top-layer">
+        {stampBeats.flatMap(stamp =>
+          stamp.slotRects.map(rect => (
+            <WeaponIconStamp
+              key={`stamp-${stamp.key}-${slotRectKey(rect)}`}
+              rect={rect}
+              icon={stamp.icon}
+              primaryColor={stamp.profile.primaryColor}
+              secondaryColor={stamp.profile.secondaryColor}
+              coreColor={stamp.profile.coreColor}
+              inkColor={stamp.profile.inkColor}
+              ms={ACT1_ICON_STAMP_MS}
+              delayMs={0}
+              reduced={reduced}
+              testID="dopamine-weapon-icon-stamp"
+            />
+          ))
+        )}
+      </View>
     </View>
   );
 };
@@ -436,6 +621,10 @@ const st = StyleSheet.create({
   layer: {
     ...StyleSheet.absoluteFillObject,
     zIndex: 18,
+  },
+  iconOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    zIndex: 26,
   },
 });
 

@@ -29,6 +29,11 @@ import {
   type Rect,
   type WeaponVfxProfile,
 } from '@/adventure/fx/dopamineMax';
+import {
+  dominantBeatForSlot,
+  resolveSlotDominantBeats,
+  slotRectKey,
+} from '@/adventure/fx/dopamineMax/DopamineMaxLayer';
 import type { AnchorName, Beat } from '@/adventure/fx/types';
 import type { RunEvent, RunEventType } from '@/adventure/types';
 import type { Card } from '@/types';
@@ -597,37 +602,167 @@ describe('Act 1 -> Act 2 -> Act 3 Dopamine Max Enemy Homing & Impact Bursts', ()
     expect(MAX_EFFECT_TTL_MS).toBe(820);
   });
 
-  it('exports weaponStampBeatsOf(beats, anchors) cleanly for Act-1 WeaponIconStamp mounting', () => {
+  it('exports weaponStampBeatsOf(beats, anchors) cleanly and deduplicates overlapping weapon stamps by highest damage', () => {
     const anchors = makeAnchors();
     const events: RunEvent[] = [
       // Lead Set (excluded from weaponStampBeatsOf, supplies fallback lead slots)
       { id: 1, type: 'hit', amount: 15, slots: [0, 4, 8], cards: [sampleCard('c0'), sampleCard('c4'), sampleCard('c8')] },
-      // Breaking weapon on slot 4 (has 1 breaking ghost on slot 4, 1 non-ghost on slot 8)
+      // Breaking weapon on slot 4 (has 1 breaking ghost on slot 4, 1 non-ghost on slot 8; 18 dmg)
       { id: 2, type: 'blast', amount: 18, slots: [4, 8], cards: [sampleCard('g4'), null], source: 'weapon:blast-powder' },
-      // Non-breaking utility weapon omitting slots (falls back to center lead slot)
+      // Non-breaking utility weapon omitting slots (falls back to center lead slot 4; 0 dmg -> superseded by Blast Powder on slot 4)
       { id: 3, type: 'coins', amount: 10, source: 'weapon:fortunes-favor' },
+      // Non-overlapping weapon on slot 0 (keeps its own slot!)
+      { id: 4, type: 'heal', amount: 1, slots: [0], source: 'weapon:mending-charm' },
       // Foe attack (excluded)
-      { id: 4, type: 'dud', slots: [1] },
+      { id: 5, type: 'dud', slots: [1] },
     ];
     const beats = beatsOf(events, [
       { id: 'blast-powder', name: 'Blast Powder' },
       { id: 'fortunes-favor', name: "Fortune's Favor" },
+      { id: 'mending-charm', name: 'Mending Charm' },
     ]);
 
     const stamps = weaponStampBeatsOf(beats, anchors);
+    // Blast Powder wins slot 4 & slot 8 (deduplicating Fortune's Favor on slot 4); Mending Charm wins slot 0
     expect(stamps).toHaveLength(2);
 
-    const [blastStamp, coinStamp] = stamps;
+    const [blastStamp, mendingStamp] = stamps;
     expect(blastStamp.icon).toBe(WEAPON_DOPAMINE_PROFILES['blast-powder'].icon);
     expect(blastStamp.explosionDelayMs).toBe(85);
     expect(blastStamp.slotRects).toEqual([DEFAULT_RECTS['slot:4'], DEFAULT_RECTS['slot:8']]);
     expect(blastStamp.nonGhostSlotRects).toEqual([DEFAULT_RECTS['slot:8']]);
 
-    expect(coinStamp.icon).toBe(WEAPON_DOPAMINE_PROFILES['fortunes-favor'].icon);
-    expect(coinStamp.explosionDelayMs).toBe(85);
-    // Single hero slot fallback from lead Set ([0, 4, 8] -> middle slot 4)
-    expect(coinStamp.slotRects).toEqual([DEFAULT_RECTS['slot:4']]);
-    expect(coinStamp.nonGhostSlotRects).toEqual([DEFAULT_RECTS['slot:4']]);
+    expect(mendingStamp.icon).toBe(WEAPON_DOPAMINE_PROFILES['mending-charm'].icon);
+    expect(mendingStamp.slotRects).toEqual([DEFAULT_RECTS['slot:0']]);
+
+    // When Fortune's Favor fires without another weapon competing on slot 4, it falls back to center lead slot 4 cleanly
+    const soloUtilityBeats = beatsOf(
+      [
+        { id: 10, type: 'hit', amount: 15, slots: [0, 4, 8], cards: [sampleCard('c0'), sampleCard('c4'), sampleCard('c8')] },
+        { id: 11, type: 'coins', amount: 10, source: 'weapon:fortunes-favor' },
+      ],
+      [{ id: 'fortunes-favor', name: "Fortune's Favor" }]
+    );
+    const soloStamps = weaponStampBeatsOf(soloUtilityBeats, anchors);
+    expect(soloStamps).toHaveLength(1);
+    expect(soloStamps[0].icon).toBe(WEAPON_DOPAMINE_PROFILES['fortunes-favor'].icon);
+    expect(soloStamps[0].slotRects).toEqual([DEFAULT_RECTS['slot:4']]);
+    expect(soloStamps[0].nonGhostSlotRects).toEqual([DEFAULT_RECTS['slot:4']]);
+  });
+
+  it('elects the highest-damage beat per card slot via dominantBeatForSlot and resolveSlotDominantBeats', () => {
+    const anchors = makeAnchors();
+    const events: RunEvent[] = [
+      // Lead Set: 14 dmg across slots 0, 4, 8
+      { id: 1, type: 'hit', amount: 14, slots: [0, 4, 8], cards: [sampleCard('c0'), sampleCard('c4'), sampleCard('c8')] },
+      // Flint Spark burn hit: 8 dmg on slot 4
+      { id: 2, type: 'hit', text: 'Flint Spark', amount: 8, slots: [4], source: 'weapon:flint-spark' },
+      // Glass Sword: 1,200 dmg on slot 4 -> undisputed dominant beat on slot 4!
+      { id: 3, type: 'hit', text: 'Glass Sword', amount: 1200, slots: [4], source: 'weapon:glass-sword' },
+      // Foe attack on slot 4 must NEVER steal player card leadership
+      { id: 4, type: 'dud', slots: [4], amount: 9999 },
+    ];
+    const beats = beatsOf(events, [
+      { id: 'flint-spark', name: 'Flint Spark' },
+      { id: 'glass-sword', name: 'Glass Sword' },
+    ]);
+    const [leadBeat, flintBeat, glassBeat] = beats;
+
+    // Pure slot-index helper (`dominantBeatForSlot`)
+    expect(dominantBeatForSlot(beats, 4)?.key).toBe(glassBeat.key);
+    expect(dominantBeatForSlot(beats, 0)?.key).toBe(leadBeat.key);
+    expect(dominantBeatForSlot(beats, 8)?.key).toBe(leadBeat.key);
+    expect(dominantBeatForSlot(beats, 1)).toBeNull();
+
+    // Anchor-resolved dominance (`resolveSlotDominantBeats`)
+    const dominance = resolveSlotDominantBeats(beats, anchors);
+    expect(dominance.dominantBeatKeyBySlotKey.get(slotRectKey(DEFAULT_RECTS['slot:4']!))).toBe(glassBeat.key);
+    expect(dominance.dominantBeatKeyBySlotKey.get(slotRectKey(DEFAULT_RECTS['slot:0']!))).toBe(leadBeat.key);
+    expect(dominance.dominantBeatKeyBySlotKey.get(slotRectKey(DEFAULT_RECTS['slot:8']!))).toBe(leadBeat.key);
+    expect(dominance.dominantBeatKeys.has(glassBeat.key)).toBe(true);
+    expect(dominance.dominantBeatKeys.has(leadBeat.key)).toBe(true);
+    expect(dominance.dominantBeatKeys.has(flintBeat.key)).toBe(false);
+
+    // `buildDopamineBursts` forwards `damage` & `isDominantOnSlot` accurately
+    const { bursts } = buildDopamineBursts(beats, anchors);
+    const leadBurst = bursts.find(b => b.id === leadBeat.key)!;
+    const flintBurst = bursts.find(b => b.id === flintBeat.key)!;
+    const glassBurst = bursts.find(b => b.id === glassBeat.key)!;
+    expect(leadBurst.damage).toBe(14);
+    expect(leadBurst.isDominantOnSlot).toBe(true); // owns slots 0 and 8
+    expect(flintBurst.damage).toBe(8);
+    expect(flintBurst.isDominantOnSlot).toBe(false); // superseded by Glass Sword on its only slot (4)
+    expect(flintBurst.homingTargetPoint).toEqual(EXPECTED_FOE_CONTACT); // still sends homing volley!
+    expect(glassBurst.damage).toBe(1200);
+    expect(glassBurst.isDominantOnSlot).toBe(true); // undisputed leader on slot 4
+
+    // Tie-breaking: equal damage prefers bespoke non-lead weapon over plain Lead Set
+    const tiedBeats = beatsOf(
+      [
+        { id: 20, type: 'hit', amount: 25, slots: [4], cards: [sampleCard('t4')] },
+        { id: 21, type: 'blast', amount: 25, slots: [4], source: 'weapon:blast-powder' },
+      ],
+      [{ id: 'blast-powder', name: 'Blast Powder' }]
+    );
+    expect(dominantBeatForSlot(tiedBeats, 4)?.key).toBe(tiedBeats[1].key);
+  });
+
+  it('mounts dopamine-icon-top-layer ABOVE DopamineCanvas for BOTH breaking ghost and non-ghost slots and deduplicates competing slot icons', () => {
+    const anchors = makeAnchors();
+    const events: RunEvent[] = [
+      // Breaking Ghost on slot 4 + non-ghost on slot 8 (Blast Powder 18 dmg)
+      { id: 1, type: 'blast', amount: 18, slots: [4, 8], cards: [sampleCard('g4'), null], source: 'weapon:blast-powder' },
+      // Higher-damage weapon competing on slot 4 (Glass Sword 1,200 dmg beats Blast Powder on slot 4!)
+      { id: 2, type: 'hit', text: 'Glass Sword', amount: 1200, slots: [4], cards: [sampleCard('g4b')], source: 'weapon:glass-sword' },
+      // Lower-damage weapon competing on slot 4 (Flint Spark 8 dmg -> deduplicated out)
+      { id: 3, type: 'fire', amount: 8, slots: [4], source: 'weapon:flint-spark' },
+    ];
+    const beats = beatsOf(events, [
+      { id: 'blast-powder', name: 'Blast Powder' },
+      { id: 'glass-sword', name: 'Glass Sword' },
+      { id: 'flint-spark', name: 'Flint Spark' },
+    ]);
+
+    const view = render(
+      React.createElement(DopamineMaxLayer, {
+        beats,
+        anchors,
+        width: 375,
+        height: 700,
+        active: true,
+        reduced: false,
+      })
+    );
+
+    const canvasNode = view.getByTestId('dopamine-max-canvas');
+    const iconTopLayer = view.getByTestId('dopamine-icon-top-layer');
+
+    // `dopamine-icon-top-layer` is mounted AFTER (above) `DopamineCanvas` with zIndex: 26
+    const tree = view.toJSON();
+    expect(tree && !Array.isArray(tree)).toBe(true);
+    const hostChildren =
+      tree && !Array.isArray(tree) && Array.isArray(tree.children) ? tree.children : [];
+    const childTestIds: (string | undefined)[] = [];
+    for (const child of hostChildren) {
+      if (typeof child !== 'string') {
+        childTestIds.push(child.props.testID as string | undefined);
+      }
+    }
+    expect(childTestIds.indexOf('dopamine-max-canvas')).toBeGreaterThanOrEqual(0);
+    expect(childTestIds.indexOf('dopamine-icon-top-layer')).toBeGreaterThan(
+      childTestIds.indexOf('dopamine-max-canvas')
+    );
+    expect(canvasNode).toBeTruthy();
+    expect(iconTopLayer.props.style).toMatchObject({ zIndex: 26 });
+
+    // Exactly 2 stamps rendered inside top overlay:
+    // - slot 4 (breaking Ghost slot!) -> Glass Sword (1,200 dmg winner over Blast Powder & Flint Spark)
+    // - slot 8 (non-ghost slot!) -> Blast Powder
+    const stamps = view.getAllByTestId('dopamine-weapon-icon-stamp');
+    expect(stamps).toHaveLength(2);
+    expect(view.getByText(WEAPON_DOPAMINE_PROFILES['glass-sword'].icon!)).toBeTruthy();
+    expect(view.getByText(WEAPON_DOPAMINE_PROFILES['blast-powder'].icon!)).toBeTruthy();
+    expect(view.queryByText(WEAPON_DOPAMINE_PROFILES['flint-spark'].icon!)).toBeNull();
   });
 
   it('renders native/Jest homing impact bursts for 0-damage weapons and omits them for foe moves', () => {

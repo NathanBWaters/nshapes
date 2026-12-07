@@ -1,8 +1,13 @@
 import {
+  ALL_PARTICLE_GEOMETRIES,
   BOARD_SIGNATURES,
   createSeededRng,
+  damageCountScale,
+  damageDistanceScale,
+  damageTtlScale,
   DopamineParticleEngine,
   MAX_EFFECT_TTL_MS,
+  MAX_HIGH_DAMAGE_TTL_MS,
   MAX_LIVE_PARTICLES,
   PARTICLE_SHAPES,
 } from '@/adventure/fx/dopamineMax/particleEngine';
@@ -139,15 +144,19 @@ function makeBurst(overrides: Partial<DopamineBurstPayload> = {}): DopamineBurst
 }
 
 describe('DopamineParticleEngine', () => {
-  it('exposes the exact catalog cardinalities (24 shapes, 18 signatures, 16 destructions, 6 tethers)', () => {
+  it('exposes the exact catalog cardinalities (24 weapon shapes + card-shard = 25 geometries, 18 signatures, 16 destructions, 6 tethers)', () => {
     expect(PARTICLE_SHAPES).toHaveLength(24);
     expect(new Set(PARTICLE_SHAPES).size).toBe(24);
+    expect(ALL_PARTICLE_GEOMETRIES).toHaveLength(25);
+    expect(ALL_PARTICLE_GEOMETRIES).toContain('card-shard');
+    expect(new Set(ALL_PARTICLE_GEOMETRIES).size).toBe(25);
     expect(BOARD_SIGNATURES).toHaveLength(18);
     expect(new Set(BOARD_SIGNATURES).size).toBe(18);
     expect(CARD_DESTRUCTION_STYLES).toHaveLength(16);
     expect(TETHER_STYLES).toHaveLength(6);
     expect(MAX_LIVE_PARTICLES).toBe(260);
     expect(MAX_EFFECT_TTL_MS).toBeLessThanOrEqual(820);
+    expect(MAX_HIGH_DAMAGE_TTL_MS).toBe(MAX_EFFECT_TTL_MS * 3);
   });
 
   it('produces deterministic seeded RNG streams and byte-identical simulation snapshots', () => {
@@ -183,9 +192,9 @@ describe('DopamineParticleEngine', () => {
     expect(engineA.getStats()).toEqual(engineB.getStats());
   });
 
-  it('spawns and renders all 24 ParticleShapes with dark-ink anti-haze outlines without throwing', () => {
-    for (let i = 0; i < PARTICLE_SHAPES.length; i++) {
-      const shape: ParticleShape = PARTICLE_SHAPES[i];
+  it('spawns and renders all 25 ParticleShape geometries (24 weapon shapes + card-shard) with dark-ink anti-haze outlines without throwing', () => {
+    for (let i = 0; i < ALL_PARTICLE_GEOMETRIES.length; i++) {
+      const shape: ParticleShape = ALL_PARTICLE_GEOMETRIES[i];
       const engine = new DopamineParticleEngine();
       const mock = createMockCanvasContext();
 
@@ -211,8 +220,9 @@ describe('DopamineParticleEngine', () => {
         })
       );
 
-      expect(engine.getParticles().length).toBeGreaterThan(0);
-      expect(engine.getParticles().every(p => p.shape === shape)).toBe(true);
+      const burstParticles = engine.getParticles().filter(p => p.kind === 'burst');
+      expect(burstParticles.length).toBeGreaterThan(0);
+      expect(burstParticles.every(p => p.shape === shape)).toBe(true);
 
       // Render frame 0, mid-flight, and late fade
       for (const dt of [0, 80, 180, 180]) {
@@ -507,5 +517,206 @@ describe('DopamineParticleEngine', () => {
       const normDist = Math.hypot((pt.x - cx) / rx, (pt.y - cy) / ry);
       expect(normDist).toBeGreaterThanOrEqual(0.75);
     }
+  });
+
+  it('computes exact logarithmic damageTtlScale, damageDistanceScale, and damageCountScale anchors', () => {
+    // damageTtlScale exact anchors: 30->1.0, 100->1.0, 1000->2.0, 10000->3.0, 100000->3.0
+    expect(damageTtlScale(undefined)).toBe(1.0);
+    expect(damageTtlScale(0)).toBe(1.0);
+    expect(damageTtlScale(30)).toBe(1.0);
+    expect(damageTtlScale(100)).toBe(1.0);
+    expect(damageTtlScale(1000)).toBeCloseTo(2.0, 5);
+    expect(damageTtlScale(10000)).toBeCloseTo(3.0, 5);
+    expect(damageTtlScale(100000)).toBe(3.0);
+
+    // damageDistanceScale monotonicity & exact anchors: 30->1.00, 100->1.41, 1000->2.19, 10000->2.97, 20000+->3.20
+    const d0 = damageDistanceScale(0);
+    const d30 = damageDistanceScale(30);
+    const d100 = damageDistanceScale(100);
+    const d1000 = damageDistanceScale(1000);
+    const d10000 = damageDistanceScale(10000);
+    const d50000 = damageDistanceScale(50000);
+
+    expect(d0).toBeCloseTo(0.9, 5);
+    expect(d30).toBeCloseTo(1.0, 5);
+    expect(d100).toBeCloseTo(1.41, 2);
+    expect(d1000).toBeCloseTo(2.19, 2);
+    expect(d10000).toBeCloseTo(2.97, 2);
+    expect(d50000).toBe(3.2);
+    expect(d0).toBeLessThan(d30);
+    expect(d30).toBeLessThan(d100);
+    expect(d100).toBeLessThan(d1000);
+    expect(d1000).toBeLessThan(d10000);
+    expect(d10000).toBeLessThan(d50000);
+
+    // damageCountScale anchors
+    expect(damageCountScale(0)).toBe(1.0);
+    expect(damageCountScale(30)).toBe(1.0);
+    expect(damageCountScale(100)).toBeCloseTo(1.19, 2);
+    expect(damageCountScale(1000)).toBeCloseTo(1.55, 2);
+    expect(damageCountScale(10000)).toBeCloseTo(1.91, 2);
+    expect(damageCountScale(100000)).toBe(1.95);
+  });
+
+  it('scales real particle displacement & on-screen lifetime across 30 -> 100 -> 1,000 -> 10,000 damage and still returns cleanly to idle', () => {
+    const slot = SAMPLE_SLOTS[1];
+    const originX = slot.x + slot.w * 0.5;
+    const originY = slot.y + slot.h * 0.5;
+
+    const simulate = (damage: number) => {
+      const engine = new DopamineParticleEngine();
+      const mock = createMockCanvasContext();
+      engine.enqueue(
+        makeBurst({
+          id: `dmg-${damage}`,
+          seed: 77742,
+          slotRects: [slot],
+          sourcePoint: null,
+          targetPoint: null,
+          damage,
+          profile: makeProfile({
+            particles: {
+              primary: 'shard',
+              secondary: 'spark',
+              count: 10,
+              pattern: 'radial',
+              speedMin: 160,
+              speedMax: 260,
+              gravity: 160,
+              drag: 0.94,
+              sizeMin: 6,
+              sizeMax: 11,
+              ttlMs: 600,
+            },
+          }),
+        })
+      );
+
+      let maxRadialDist = 0;
+      let lastAliveMs = 0;
+      const initialStats = engine.getStats();
+
+      for (let elapsed = 20; elapsed <= MAX_HIGH_DAMAGE_TTL_MS + 100; elapsed += 20) {
+        engine.step(20);
+        const live = engine.getParticles();
+        if (live.length > 0) {
+          lastAliveMs = elapsed;
+          for (const p of live) {
+            const d = Math.hypot(p.x - originX, p.y - originY);
+            if (d > maxRadialDist) maxRadialDist = d;
+          }
+        }
+        if (elapsed === 120 || elapsed === 400) {
+          expect(() => engine.render(mock.ctx, 420, 740)).not.toThrow();
+        }
+      }
+
+      expect(engine.isIdle()).toBe(true);
+      expect(mock.calls.save).toBe(mock.calls.restore);
+      return { maxRadialDist, lastAliveMs, initialStats };
+    };
+
+    const r30 = simulate(30);
+    const r100 = simulate(100);
+    const r1000 = simulate(1000);
+    const r10000 = simulate(10000);
+
+    // Distance shoots dramatically further with damage: 30 < 100 < 1,000 < 10,000
+    expect(r30.maxRadialDist).toBeLessThan(r100.maxRadialDist);
+    expect(r100.maxRadialDist).toBeLessThan(r1000.maxRadialDist);
+    expect(r1000.maxRadialDist).toBeLessThan(r10000.maxRadialDist);
+    expect(r10000.maxRadialDist).toBeGreaterThan(r30.maxRadialDist * 3.5);
+
+    // On-screen lifetime: 100 stays <= 820 ms, 1,000 lasts ~2x, 10,000 lasts ~3x (and <= MAX_HIGH_DAMAGE_TTL_MS)
+    expect(r100.lastAliveMs).toBeLessThanOrEqual(MAX_EFFECT_TTL_MS);
+    expect(r1000.lastAliveMs).toBeGreaterThan(r100.lastAliveMs * 1.7);
+    expect(r10000.lastAliveMs).toBeGreaterThan(r100.lastAliveMs * 2.5);
+    expect(r10000.lastAliveMs).toBeLessThanOrEqual(MAX_HIGH_DAMAGE_TTL_MS);
+
+    // High-damage 1,000+ / 10,000+ bursts trigger outer speed-lines & prism flare
+    expect(r30.initialStats.speedLines).toBe(0);
+    expect(r1000.initialStats.speedLines).toBe(1);
+    expect(r10000.initialStats.speedLines).toBe(1);
+    expect(r10000.initialStats.prismPulses).toBe(1);
+  });
+
+  it('spawns deterministic flying torn card-shard particles across all 16 CardDestructionStyles while enforcing MAX_LIVE_PARTICLES = 260', () => {
+    for (let i = 0; i < CARD_DESTRUCTION_STYLES.length; i++) {
+      const style = CARD_DESTRUCTION_STYLES[i];
+      const engineA = new DopamineParticleEngine();
+      const engineB = new DopamineParticleEngine();
+      const mock = createMockCanvasContext();
+
+      const burst = makeBurst({
+        id: `card-shard-${style}`,
+        seed: 88000 + i,
+        slotRects: [SAMPLE_SLOTS[0]],
+        sourcePoint: null,
+        damage: 1000,
+        cardDestruction: style,
+        profile: makeProfile({ destruction: style }),
+      });
+
+      engineA.enqueue(burst);
+      engineB.enqueue(burst);
+
+      const shards = engineA.getCardShardParticles();
+      expect(shards.length).toBeGreaterThanOrEqual(2);
+      expect(shards.length).toBeLessThanOrEqual(6);
+      expect(shards.every(p => p.shape === 'card-shard' && p.kind === 'card-shard')).toBe(true);
+
+      if (style === 'inferno-char') {
+        expect(shards.every(p => p.gravity < 0 && p.variant === 3)).toBe(true);
+      }
+
+      for (let f = 0; f < 5; f++) {
+        engineA.step(40);
+        engineB.step(40);
+        expect(() => engineA.render(mock.ctx, 420, 740)).not.toThrow();
+      }
+      expect(engineA.getParticles()).toEqual(engineB.getParticles());
+      expect(mock.calls.save).toBe(mock.calls.restore);
+      expect(mock.strokeStyles).toContain('#161412');
+      if (style === 'inferno-char') {
+        expect(mock.strokeStyles).toContain('#FF7A1A');
+      }
+    }
+
+    // Non-dominant and foe/sour bursts do NOT spawn torn card shards
+    const suppressed = new DopamineParticleEngine();
+    suppressed.enqueue(makeBurst({ id: 'non-dom', isDominantOnSlot: false }));
+    suppressed.enqueue(makeBurst({ id: 'foe-burst', isFoeOrSour: true }));
+    expect(suppressed.getCardShardParticles()).toHaveLength(0);
+
+    // Under heavy burst flood, generic 'burst' particles are evicted before 'card-shard' particles
+    const flood = new DopamineParticleEngine();
+    flood.enqueue(makeBurst({ id: 'shards-first', slotRects: [SAMPLE_SLOTS[0]], seed: 101 }));
+    const initialShardCount = flood.getCardShardParticles().length;
+    expect(initialShardCount).toBeGreaterThan(0);
+
+    for (let i = 0; i < 30; i++) {
+      flood.enqueue(
+        makeBurst({
+          id: `generic-flood-${i}`,
+          isDominantOnSlot: false,
+          seed: 500 + i,
+          profile: makeProfile({
+            particles: {
+              primary: 'spark',
+              count: 16,
+              pattern: 'radial',
+              speedMin: 120,
+              speedMax: 240,
+              gravity: 200,
+              sizeMin: 5,
+              sizeMax: 9,
+              ttlMs: 500,
+            },
+          }),
+        })
+      );
+      expect(flood.getParticles().length).toBeLessThanOrEqual(MAX_LIVE_PARTICLES);
+    }
+    expect(flood.getCardShardParticles().length).toBe(initialShardCount);
   });
 });
