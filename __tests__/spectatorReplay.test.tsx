@@ -579,7 +579,7 @@ describe('Social UI: RivalComparisonCard, LeaderboardModal & SpectatorReplayModa
 
     const capSpy = jest.spyOn(videoCapture, 'getVideoCaptureCapability');
 
-    // Case 1: Unsupported video recording (e.g. Safari taint), PNG supported -> hides broken Save Video, offers PNG + Share Link + note
+    // Case 1: Replay WITHOUT a portable replayBundle + PNG supported -> hides Save Video, offers PNG + Share Link + honest note
     capSpy.mockResolvedValueOnce({
       canRecordVideo: false,
       canCaptureDomPng: true,
@@ -587,8 +587,13 @@ describe('Social UI: RivalComparisonCard, LeaderboardModal & SpectatorReplayModa
       reason: 'Unsupported in Safari',
     });
 
+    const replayWithoutBundle: SocialReplayResponse = {
+      ...replay,
+      replayBundle: null,
+    };
+
     const unsupportedView = render(
-      <ReplayTheaterModal visible replay={replay} initialMode="highlights" onClose={jest.fn()} />,
+      <ReplayTheaterModal visible replay={replayWithoutBundle} initialMode="highlights" onClose={jest.fn()} />,
     );
     await waitFor(() => {
       expect(unsupportedView.getByTestId('replay-theater-capability-note')).toBeTruthy();
@@ -598,11 +603,11 @@ describe('Social UI: RivalComparisonCard, LeaderboardModal & SpectatorReplayModa
     expect(unsupportedView.queryByTestId('highlight-reel-save-video')).toBeNull();
     unsupportedView.unmount();
 
-    // Case 2: Supported video recording -> shows primary Save Video button and hides fallback note
+    // Case 2: Replay WITH a portable replayBundle -> universal 60 FPS server Save Video + format picker shown on ALL browsers (even Safari!)
     capSpy.mockResolvedValueOnce({
-      canRecordVideo: true,
+      canRecordVideo: false,
       canCaptureDomPng: true,
-      mimeType: 'video/webm',
+      mimeType: null,
     });
 
     const supportedView = render(
@@ -610,6 +615,8 @@ describe('Social UI: RivalComparisonCard, LeaderboardModal & SpectatorReplayModa
     );
     await waitFor(() => {
       expect(supportedView.getByTestId('highlight-reel-save-video')).toBeTruthy();
+      expect(supportedView.getByTestId('clip-format-vertical')).toBeTruthy();
+      expect(supportedView.getByTestId('clip-format-match')).toBeTruthy();
     });
     expect(supportedView.queryByTestId('replay-theater-capability-note')).toBeNull();
     supportedView.unmount();

@@ -8,6 +8,7 @@ declare global {
       SOCIAL_HUB: DurableObjectNamespace<SocialHub>;
       APP_BASE_URL?: string;
       FEEDBACK_ADMIN_KEY?: string;
+      CLIP_RENDERER_URL?: string;
     }
   }
 }

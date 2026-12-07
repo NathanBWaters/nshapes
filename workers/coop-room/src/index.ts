@@ -13,6 +13,11 @@ import type {
   ResolveItemFeedbackRequest,
   SubmitItemFeedbackRequest,
 } from '../../../src/feedback/protocol';
+import {
+  buildClipCacheKey,
+  resolveClipViewport,
+  type ClipRenderRequest,
+} from '../../../src/social/clipRenderProtocol';
 import { CoopRoom } from './coopRoom';
 import { SocialHub, type SocialEnv } from './socialHub';
 import { renderReplayOgSvg, renderReplayShareHtml } from './ogCard';
@@ -21,11 +26,14 @@ export { CoopRoom, SocialHub };
 export type Env = SocialEnv;
 
 const SOCIAL_HUB_INSTANCE_NAME = 'global-v1';
+const DEFAULT_CLIP_RENDERER_URL = 'https://nshapes-clip-renderer.nshapes-coop-room.workers.dev';
 
 const CORS_HEADERS: Record<string, string> = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, POST, PATCH, DELETE, OPTIONS',
   'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Admin-Key',
+  'Access-Control-Expose-Headers':
+    'X-Clip-Fps, X-Clip-Width, X-Clip-Height, X-Clip-Duration-Ms, X-Clip-Render-Ms, X-Clip-Format, X-Clip-Cache',
 };
 
 function withCors(response: Response): Response {
@@ -89,7 +97,7 @@ function safeDecodeUriComponent(raw: string): string | null {
 }
 
 export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
+  async fetch(request: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {
     if (request.method === 'OPTIONS') {
       return new Response(null, { status: 204, headers: CORS_HEADERS });
     }
@@ -206,6 +214,74 @@ export default {
         const res = await socialHub.getReplay(replayId);
         if (!res.ok) return jsonResponse({ error: res.error }, res.status);
         return jsonResponse(res.data);
+      }
+
+      // ─── Server-Side 60 FPS Clip Rendering (Cloudflare Container / Mac Tunnel) ─
+      if (request.method === 'POST' && path === '/social/clips/render') {
+        let bodyText: string;
+        let parsed: ClipRenderRequest;
+        try {
+          bodyText = await request.text();
+          parsed = JSON.parse(bodyText) as ClipRenderRequest;
+        } catch {
+          return jsonResponse({ error: 'Invalid JSON body.' }, 400);
+        }
+        if (!parsed?.replayBundle?.recordingJson || !parsed?.replayBundle?.saveSnapshotJson) {
+          return jsonResponse({ error: 'Missing replayBundle.recordingJson or saveSnapshotJson.' }, 400);
+        }
+
+        const vp = resolveClipViewport({
+          format: parsed.format,
+          viewportWidth: parsed.viewportWidth,
+          viewportHeight: parsed.viewportHeight,
+          fps: parsed.fps,
+        });
+        const edgeCache =
+          typeof caches !== 'undefined'
+            ? ((caches as unknown as { default?: Cache }).default ?? null)
+            : null;
+        const cacheReq =
+          edgeCache && parsed.replayId
+            ? new Request(`https://clips.nshapes.internal/${buildClipCacheKey(parsed.replayId, vp)}`, {
+                method: 'GET',
+              })
+            : null;
+        if (edgeCache && cacheReq) {
+          const hit = await edgeCache.match(cacheReq);
+          if (hit) {
+            const hitHeaders = new Headers(hit.headers);
+            hitHeaders.set('X-Clip-Cache', 'EDGE-HIT');
+            return withCors(new Response(hit.body, { status: hit.status, headers: hitHeaders }));
+          }
+        }
+
+        const rendererBase = (env.CLIP_RENDERER_URL || DEFAULT_CLIP_RENDERER_URL).replace(/\/+$/, '');
+        try {
+          const upstream = await fetch(`${rendererBase}/render`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: bodyText,
+          });
+          if (!upstream.ok) {
+            const errText = await upstream.text().catch(() => 'Clip renderer unavailable.');
+            return jsonResponse({ error: errText || 'Clip renderer unavailable.' }, upstream.status || 502);
+          }
+          const out = withCors(upstream);
+          if (edgeCache && cacheReq && ctx && typeof ctx.waitUntil === 'function') {
+            ctx.waitUntil(edgeCache.put(cacheReq, out.clone()));
+          }
+          return out;
+        } catch (err) {
+          return jsonResponse(
+            {
+              error:
+                err instanceof Error
+                  ? `Clip renderer unreachable: ${err.message}`
+                  : 'Clip renderer unreachable.',
+            },
+            502,
+          );
+        }
       }
 
       // ─── Item Feedback Routes (Weapons, Evolutions, Passives & Fighters) ─

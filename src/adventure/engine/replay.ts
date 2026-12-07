@@ -220,6 +220,8 @@ export interface MoveSnapshot {
   replacingIds?: string[];
   /** Authentic post-refill board once subsequent `REPLACE` actions finish dealing fresh cards. */
   boardReplaced?: Card[];
+  /** Exact inflated `RunAction` that triggered this move (powers bit-exact replay through real `AdventureRun`). */
+  action?: RunAction;
 }
 
 /** Attach real `Card` objects from `board` onto emitted events so `FxStage` throws authentic Cards (never red placeholder dots). */
@@ -237,6 +239,7 @@ const snapshotOfStep = (
   after: RunState,
   prevEventSeq: number,
   biomeId: LevelDef['biome'],
+  action?: RunAction,
 ): MoveSnapshot => ({
   moveIndex,
   entry: after.log[moveIndex],
@@ -264,6 +267,7 @@ const snapshotOfStep = (
   stateBefore: before,
   stateAfter: after,
   replacingIds: after.replacing.length > 0 ? [...after.replacing] : undefined,
+  action,
 });
 
 /**
@@ -281,10 +285,16 @@ export const replayMoveSnapshots = (
   const relief = resolveRunReliefOptions(level, save);
   let s = createRun(level, save, { seed: rec.seed, relief });
 
-  const captureNewlyLogged = (before: RunState, after: RunState, prevLogLen: number, prevEventSeq: number) => {
+  const captureNewlyLogged = (
+    before: RunState,
+    after: RunState,
+    prevLogLen: number,
+    prevEventSeq: number,
+    action?: RunAction,
+  ) => {
     for (let idx = prevLogLen; idx < after.log.length; idx++) {
       if (wanted.has(idx) && !snapshots.has(idx)) {
-        snapshots.set(idx, snapshotOfStep(idx, before, after, prevEventSeq, level.biome));
+        snapshots.set(idx, snapshotOfStep(idx, before, after, prevEventSeq, level.biome, action));
       }
     }
   };
@@ -323,7 +333,7 @@ export const replayMoveSnapshots = (
         const prevEventSeq = before.eventSeq;
         s = runReducer(s, { type: 'TICK', ms: recEntry.ms });
         if (s.log.length > prevLogLen) {
-          captureNewlyLogged(before, s, prevLogLen, prevEventSeq);
+          captureNewlyLogged(before, s, prevLogLen, prevEventSeq, { type: 'TICK', ms: recEntry.ms });
         }
       }
       continue;
@@ -342,7 +352,7 @@ export const replayMoveSnapshots = (
       }
     }
     if (s.log.length > prevLogLen) {
-      captureNewlyLogged(before, s, prevLogLen, prevEventSeq);
+      captureNewlyLogged(before, s, prevLogLen, prevEventSeq, inflated);
       const latestIdx = s.log.length - 1;
       if (wanted.has(latestIdx) && s.replacing.length > 0) {
         pendingReplaceIdx = latestIdx;
@@ -608,12 +618,13 @@ export const buildReplayTimeline = (
     after: RunState,
     prevLogLen: number,
     prevEventSeq: number,
+    action?: RunAction,
   ) => {
     for (let idx = prevLogLen; idx < after.log.length; idx++) {
       if (!snapshotsByMoveIndex.has(idx)) {
         snapshotsByMoveIndex.set(
           idx,
-          attachLoadout(snapshotOfStep(idx, before, after, prevEventSeq, level.biome)),
+          attachLoadout(snapshotOfStep(idx, before, after, prevEventSeq, level.biome, action)),
         );
       }
     }
@@ -646,7 +657,7 @@ export const buildReplayTimeline = (
           batchEvents.push(...stepEvs);
         }
         if (state.log.length > prevLogLen) {
-          recordSnapshots(before, state, prevLogLen, prevEventSeqOr(prevSeq));
+          recordSnapshots(before, state, prevLogLen, prevEventSeqOr(prevSeq), { type: 'TICK', ms: tickMs });
           batchLogIdx = state.log.length - 1;
           for (let li = prevLogLen; li < state.log.length; li++) {
             batchDmg += Math.max(0, state.log[li].damage);
@@ -698,7 +709,7 @@ export const buildReplayTimeline = (
         before.board,
       );
       if (state.log.length > prevLogLen) {
-        recordSnapshots(before, state, prevLogLen, prevSeq);
+        recordSnapshots(before, state, prevLogLen, prevSeq, inflated);
         const latestLogIdxForReplace = state.log.length - 1;
         if (state.replacing.length > 0) {
           pendingTimelineReplaceIdx = latestLogIdxForReplace;

@@ -2,7 +2,13 @@
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "nshapes-coop-room",
   "main": "src/index.ts",
-  "compatibility_date": "2025-05-01",
+  "compatibility_date": "2026-12-04",
+  "observability": {
+    "enabled": true,
+    "traces": {
+      "enabled": true
+    }
+  },
   "durable_objects": {
     "bindings": [
       {

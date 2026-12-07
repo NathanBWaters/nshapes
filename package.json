@@ -1,6 +1,6 @@
 {
   "name": "nshapes",
-  "version": "0.1.311",
+  "version": "0.1.312",
   "private": true,
   "main": "expo-router/entry",
   "scripts": {
@@ -29,6 +29,7 @@
     "test:e2e:prism": "playwright test e2e/prism-deck.spec.ts --project=chromium --reporter=list",
     "test:e2e:ci": "playwright test e2e/battery-budget.spec.ts e2e/layout-text-visibility.spec.ts e2e/orientation-rotation.spec.ts e2e/spire-and-parry.spec.ts e2e/menu-resume-integration.spec.ts e2e/prism-deck.spec.ts --project=chromium",
     "verify:guardrails": "npm run typecheck && npm run lint && npm run validate:icons && npm run validate:synergies && npm run validate:balance-eras && npm run validate:store && npm run test:perf",
+    "clip-renderer:mac": "CLIP_RENDER_MODE=mac CLIP_ALLOW_LOCAL_APP=true node workers/clip-renderer/container/server.mjs",
     "verify:ci": "node scripts/agy-ci-hook.js check",
     "typecheck": "tsc --noEmit",
     "validate:icons": "npx tsx scripts/validate-icons.ts",

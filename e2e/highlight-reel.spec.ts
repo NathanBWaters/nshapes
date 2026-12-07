@@ -21,6 +21,42 @@ test.describe('Real-React Highlight Reel & Live DOM-to-Video Capture E2E', () =>
     page.on('pageerror', err => pageErrors.push(err.message));
 
     await page.setViewportSize({ width: 390, height: 844 });
+
+    // Intercept server clip render endpoint BEFORE navigation (handling CORS preflight cleanly)
+    const clipRequests: Array<{ format?: string; viewportWidth?: number; viewportHeight?: number; fps?: number; hasBundle: boolean }> = [];
+    await page.route('**/social/clips/render', async (route) => {
+      const corsHeaders = {
+        'Access-Control-Allow-Origin': '*',
+        'Access-Control-Allow-Methods': 'POST, OPTIONS',
+        'Access-Control-Allow-Headers': 'Content-Type',
+        'Access-Control-Expose-Headers': 'X-Clip-Fps, X-Clip-Width, X-Clip-Height, X-Clip-Format',
+      };
+      if (route.request().method() === 'OPTIONS') {
+        await route.fulfill({ status: 204, headers: corsHeaders });
+        return;
+      }
+      const body = JSON.parse(route.request().postData() || '{}');
+      clipRequests.push({
+        format: body.format,
+        viewportWidth: body.viewportWidth,
+        viewportHeight: body.viewportHeight,
+        fps: body.fps,
+        hasBundle: Boolean(body.replayBundle?.recordingJson && body.replayBundle?.saveSnapshotJson),
+      });
+      await route.fulfill({
+        status: 200,
+        headers: {
+          ...corsHeaders,
+          'Content-Type': 'video/mp4',
+          'X-Clip-Fps': '60',
+          'X-Clip-Width': body.format === 'match' ? '586' : '720',
+          'X-Clip-Height': body.format === 'match' ? '1266' : '1280',
+          'X-Clip-Format': body.format || 'vertical',
+        },
+        body: Buffer.from([0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70]),
+      });
+    });
+
     // Maxed save on 2-4 with autoplay so the real engine plays a multi-set fight with weapons & reaches LevelResults
     await page.goto('/dev/adventure?save=maxed&level=2-4&seed=4242&autoplay=true');
 
@@ -41,9 +77,32 @@ test.describe('Real-React Highlight Reel & Live DOM-to-Video Capture E2E', () =>
     await expect(reelStage.getByTestId('run-board-wrap')).toBeVisible({ timeout: 10_000 });
     await expect(page.getByTestId('replay-theater-share-link')).toBeVisible({ timeout: 10_000 });
 
-    // Honest capability UX: Chromium supports on-device video recording, so Save Video is visible (not fallback note)
+    // Universal server-side 60 FPS Save Video + format picker (9:16 Reels/TikTok default + Match Screen)
     await expect(page.getByTestId('highlight-reel-save-video')).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByTestId('clip-format-vertical')).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByTestId('clip-format-match')).toBeVisible({ timeout: 10_000 });
     await expect(page.getByTestId('replay-theater-capability-note')).toHaveCount(0);
+
+    // Click Save 60fps Video with default 9:16 Reels/TikTok format (if autoRecord didn't already trigger it)
+    if (clipRequests.length === 0) {
+      await page.getByTestId('highlight-reel-save-video').click();
+    }
+    await expect.poll(() => clipRequests.length, { timeout: 10_000 }).toBeGreaterThanOrEqual(1);
+    expect(clipRequests[0]).toMatchObject({ format: 'vertical', fps: 60, hasBundle: true });
+
+    // Switch to Match Screen format and verify user viewport dimensions are forwarded
+    await page.getByTestId('clip-format-match').click();
+    await expect(page.getByTestId('highlight-reel-save-video')).toBeEnabled({ timeout: 10_000 });
+    const countBeforeMatch = clipRequests.length;
+    await page.getByTestId('highlight-reel-save-video').click();
+    await expect.poll(() => clipRequests.length, { timeout: 10_000 }).toBeGreaterThan(countBeforeMatch);
+    expect(clipRequests[clipRequests.length - 1]).toMatchObject({
+      format: 'match',
+      viewportWidth: 390,
+      viewportHeight: 844,
+      fps: 60,
+      hasBundle: true,
+    });
 
     // Wait briefly so FX cascade & enemy sprites are live on Act 1
     await page.waitForTimeout(550);

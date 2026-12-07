@@ -24,12 +24,14 @@ import {
   type FightRecording,
   type MoveSnapshot,
 } from '@/adventure/engine/replay';
+import { extractReplaySaveSnapshot } from './pace';
 import { fightReplayOf } from '@/adventure/history';
 import type { AdventureSave, FightLogEntry, LevelDef, RunState } from '@/adventure/types';
 import { formatBattleTitle } from '@/adventure/battleLabels';
 import { safeDisplayNameForViewer } from './moderation';
 import type {
   SocialBuildSnapshot,
+  SocialReplayBundle,
   SocialReplayResponse,
   SocialRunStats,
 } from './protocol';
@@ -92,6 +94,8 @@ export interface HighlightReelPlan {
   damageStory: DamageStory | null;
   /** Optional frozen wardrobe loadout captured with this run (`null` = explicit bare rig; `undefined` = local). */
   loadout?: WardrobeLoadout | null;
+  /** Portable deterministic replay bundle for Cloudflare / Mac 60 FPS MP4 clip rendering. */
+  replayBundle?: SocialReplayBundle;
 }
 
 const HIGHLIGHT_CASCADE_TYPES = new Set([
@@ -318,6 +322,8 @@ export interface BuildFightHighlightReelInput {
   damageStoryOverride?: DamageStory | null;
   unlockedEvolutionIds?: readonly string[];
   allEvolutionsUnlocked?: boolean;
+  /** Optional pre-serialized portable replay bundle (forwarded directly for social replays). */
+  replayBundleOverride?: SocialReplayBundle;
 }
 
 /**
@@ -420,6 +426,19 @@ export function buildHighlightReelFromFight(input: BuildFightHighlightReelInput)
   const foeName = finalReplayedRun?.foeName ?? build.foeName ?? 'Foe';
   const fighter = (finalReplayedRun?.fighter ?? build.fighter ?? 'Orange Tabby') as CharacterName;
 
+  let replayBundle: SocialReplayBundle | undefined = input.replayBundleOverride;
+  if (!replayBundle && recording && startSave) {
+    try {
+      const saveSnap = extractReplaySaveSnapshot(startSave);
+      replayBundle = {
+        recordingJson: JSON.stringify(recording),
+        saveSnapshotJson: JSON.stringify(saveSnap),
+      };
+    } catch {
+      replayBundle = undefined;
+    }
+  }
+
   return {
     displayName,
     mode,
@@ -450,6 +469,7 @@ export function buildHighlightReelFromFight(input: BuildFightHighlightReelInput)
     markers,
     damageStory,
     ...(loadout !== undefined ? { loadout } : {}),
+    ...(replayBundle ? { replayBundle } : {}),
   };
 }
 
@@ -500,5 +520,6 @@ export function buildHighlightReelFromSocialReplay(replay: SocialReplayResponse)
     stats: replay.stats,
     build: replay.build,
     allEvolutionsUnlocked: replay.mode === 'summit',
+    replayBundleOverride: replay.replayBundle ?? undefined,
   });
 }

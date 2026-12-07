@@ -56,7 +56,7 @@ import {
   useReplayPlaybackInterval,
   useReplayStageController,
 } from '@/adventure/fx/useReplayStageController';
-import BattleDamageStory, { STORY_SWEEP_MS } from '@/adventure/components/BattleDamageStory';
+import BattleDamageStory from '@/adventure/components/BattleDamageStory';
 import BattleReplayStage from '@/adventure/components/BattleReplayStage';
 import {
   BattleResultsHeroBand,
@@ -78,12 +78,12 @@ import {
   type SocialReplayResponse,
 } from '../protocol';
 import { captureElementPngBlob, shareRunResult } from '../share';
+import { renderAndDeliverServerClip } from '../clipRenderClient';
+import { resolveClipViewport, type ClipRenderFormat } from '../clipRenderProtocol';
 import {
   getVideoCaptureCapability,
   isOnDeviceVideoCaptureSupported,
-  startLiveElementVideoRecording,
   type HighlightVideoResult,
-  type LiveElementRecordingHandle,
   type VideoCaptureCapability,
 } from '../videoCapture';
 
@@ -121,8 +121,6 @@ export interface ReplayTheaterModalProps {
 
 const REEL_W = 360;
 const REEL_H = 640;
-const SUMMARY_HOLD_AFTER_CRESCENDO_MS = 950;
-const SUMMARY_FALLBACK_HOLD_MS = 2800;
 const EMPTY_WARDROBE_LOADOUT: WardrobeLoadout = createEmptyLoadout();
 const HIT_SLOP = { top: 8, bottom: 8, left: 8, right: 8 } as const;
 
@@ -296,8 +294,7 @@ const ReplayTheaterModal: React.FC<ReplayTheaterModalProps> = ({
   const [leadLandSeq, setLeadLandSeq] = useState(0);
   const [recording, setRecording] = useState(false);
   const [recordingProgress, setRecordingProgress] = useState(0);
-  const [framesCaptured, setFramesCaptured] = useState(0);
-  const lastFrameUiUpdateRef = useRef(0);
+  const [clipFormat, setClipFormat] = useState<ClipRenderFormat>('vertical');
   const [statusNote, setStatusNote] = useState<string | null>(null);
   const [savingPng, setSavingPng] = useState(false);
   const [sharingLink, setSharingLink] = useState(false);
@@ -332,7 +329,8 @@ const ReplayTheaterModal: React.FC<ReplayTheaterModalProps> = ({
 
   const stageContainerRef = useRef<View | null>(null);
   const reelStageRef = useRef<View | null>(null);
-  const recorderRef = useRef<LiveElementRecordingHandle | null>(null);
+  const serverAbortRef = useRef<AbortController | null>(null);
+  const progressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const timersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
   const recordingRef = useRef(false);
   const autoStartedKeyRef = useRef<string | null>(null);
@@ -410,16 +408,18 @@ const ReplayTheaterModal: React.FC<ReplayTheaterModalProps> = ({
   }, []);
 
   const stopRecorder = useCallback((cancelOnly: boolean) => {
-    const handle = recorderRef.current;
-    recorderRef.current = null;
+    if (progressTimerRef.current) {
+      clearTimeout(progressTimerRef.current);
+      progressTimerRef.current = null;
+    }
+    const ctrl = serverAbortRef.current;
+    serverAbortRef.current = null;
+    if (cancelOnly && ctrl) {
+      ctrl.abort();
+    }
     recordingRef.current = false;
     setRecording(false);
-    if (!handle) return null;
-    if (cancelOnly) {
-      handle.cancel();
-      return null;
-    }
-    return handle.stopAndExport();
+    return null;
   }, []);
 
   // Reset modal mode & playback state when a new replay/plan opens
@@ -595,71 +595,114 @@ const ReplayTheaterModal: React.FC<ReplayTheaterModalProps> = ({
     opacity: actOpacity.value,
   }));
 
-  const finalizeRecordingIfActive = useCallback(async () => {
-    if (!recordingRef.current) return;
-    setStatusNote('Finalizing video…');
-    setRecordingProgress(0.98);
-    const promise = stopRecorder(false);
-    if (!promise) return;
-    const result = await promise;
-    setRecordingProgress(result.ok ? 1 : 0);
-    setStatusNote(result.message);
-    onVideoExportedRef.current?.(result);
-    onShareStatusRef.current?.(result.message);
-  }, [stopRecorder]);
+  const effectiveReplayBundle = effectivePlan?.replayBundle ?? replay?.replayBundle ?? null;
+  const canRenderServerVideo = Boolean(effectiveReplayBundle);
+
+  const exportServerClip = useCallback(
+    async (formatOverride?: ClipRenderFormat) => {
+      if (!effectivePlan || !effectiveReplayBundle || recordingRef.current) return;
+      const chosenFormat = formatOverride ?? clipFormat;
+      const vp = resolveClipViewport({
+        format: chosenFormat,
+        viewportWidth: Math.round(winW),
+        viewportHeight: Math.round(winH),
+        fps: 60,
+      });
+
+      const controllerAbort = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      serverAbortRef.current = controllerAbort;
+      recordingRef.current = true;
+      setRecording(true);
+      setRecordingProgress(0.12);
+      setStatusNote(
+        chosenFormat === 'match'
+          ? `Rendering 60 FPS HD clip (${vp.outputWidth}×${vp.outputHeight} Match Screen)…`
+          : 'Rendering 60 FPS HD clip (9:16 Reels / TikTok)…',
+      );
+
+      // Smooth staged progress feedback while Cloudflare Container / Mac renders the 60 FPS MP4
+      let step = 0;
+      const tickProgress = () => {
+        if (!recordingRef.current) return;
+        step += 1;
+        const pct = Math.min(0.9, 0.12 + step * 0.08);
+        setRecordingProgress(pct);
+        if (pct < 0.9) {
+          progressTimerRef.current = setTimeout(tickProgress, 1100);
+        }
+      };
+      progressTimerRef.current = setTimeout(tickProgress, 900);
+
+      try {
+        const result = await renderAndDeliverServerClip(
+          {
+            replayBundle: effectiveReplayBundle,
+            replayId: effectivePlan.replayId ?? replay?.replayId ?? null,
+            displayName: effectivePlan.displayName,
+            mode: effectivePlan.mode,
+            stars: effectivePlan.stars,
+            won: effectivePlan.won,
+            stats: effectivePlan.stats,
+            build: effectivePlan.build,
+            wardrobe: replay?.appearance?.wardrobe ?? null,
+            format: chosenFormat,
+            viewportWidth: Math.round(winW),
+            viewportHeight: Math.round(winH),
+            fps: 60,
+          },
+          {
+            serverBaseUrl,
+            fileBaseName: `nshapes-highlight-${effectivePlan.replayId ?? effectivePlan.build.levelId ?? effectivePlan.mode}`,
+            signal: controllerAbort?.signal,
+          },
+        );
+        if (progressTimerRef.current) {
+          clearTimeout(progressTimerRef.current);
+          progressTimerRef.current = null;
+        }
+        serverAbortRef.current = null;
+        recordingRef.current = false;
+        setRecording(false);
+        setRecordingProgress(result.ok ? 1 : 0);
+        setStatusNote(result.message);
+        onVideoExportedRef.current?.(result);
+        onShareStatusRef.current?.(result.message);
+      } catch {
+        if (progressTimerRef.current) {
+          clearTimeout(progressTimerRef.current);
+          progressTimerRef.current = null;
+        }
+        serverAbortRef.current = null;
+        recordingRef.current = false;
+        setRecording(false);
+        setRecordingProgress(0);
+        setStatusNote('Could not render 60 FPS clip right now — try Share Link instead.');
+      }
+    },
+    [effectivePlan, effectiveReplayBundle, clipFormat, winW, winH, replay?.replayId, replay?.appearance?.wardrobe, serverBaseUrl],
+  );
 
   const beginReelPlayback = useCallback(
-    (shouldRecord: boolean) => {
+    (shouldRecord: boolean, formatOverride?: ClipRenderFormat) => {
       if (!effectivePlan) return;
       clearTimers();
-      stopRecorder(true);
+      if (!shouldRecord) {
+        stopRecorder(true);
+      }
       resetControllerRef.current();
-      setFramesCaptured(0);
-      setRecordingProgress(0);
-      setStatusNote(shouldRecord ? 'Preparing 9:16 highlight video…' : null);
+      if (!shouldRecord) {
+        setRecordingProgress(0);
+        setStatusNote(null);
+      }
 
       const startAct: HighlightReelAct = effectivePlan.clips.length > 0 ? 'highlights' : 'summary';
       setAct(startAct);
       setClipIdx(0);
       setClipPhase('select');
       setPlayNonce(n => n + 1);
-      lastFrameUiUpdateRef.current = 0;
 
-      const totalBeats = effectivePlan.clips.length + 1;
-
-      if (shouldRecord && Platform.OS === 'web' && capability.canRecordVideo) {
-        timersRef.current.push(
-          setTimeout(() => {
-            const domEl = reelStageRef.current as unknown as HTMLElement | null;
-            if (!domEl || typeof domEl.getBoundingClientRect !== 'function') {
-              setStatusNote('Stage unavailable for video capture.');
-              return;
-            }
-            const handle = startLiveElementVideoRecording({
-              element: domEl,
-              fileBaseName: `nshapes-highlight-${effectivePlan.replayId ?? effectivePlan.build.levelId ?? effectivePlan.mode}`,
-              width: 720,
-              height: 1280,
-              fps: 30,
-              onFrame: n => {
-                // Throttle UI counter updates to <= ~2 Hz so recording never triggers 30fps full-modal React re-renders
-                const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
-                if (n <= 1 || now - lastFrameUiUpdateRef.current >= 450) {
-                  lastFrameUiUpdateRef.current = now;
-                  setFramesCaptured(n);
-                }
-              },
-            });
-            if (!handle) {
-              setStatusNote('Video recorder unavailable on this browser.');
-              return;
-            }
-            recorderRef.current = handle;
-            recordingRef.current = true;
-            setRecording(true);
-            setRecordingProgress(0.05);
-          }, 80),
-        );
+      if (shouldRecord && canRenderServerVideo) {
+        void exportServerClip(formatOverride);
       }
 
       let cursorMs = 120;
@@ -670,13 +713,7 @@ const ReplayTheaterModal: React.FC<ReplayTheaterModalProps> = ({
             setClipIdx(idx);
             setClipPhase('select');
             setPlayNonce(n => n + 1);
-            if (recordingRef.current) {
-              setStatusNote(`Recording clip ${idx + 1}/${effectivePlan.clips.length} (${clip.badge})…`);
-              setRecordingProgress(Math.min(0.85, (idx + 0.5) / totalBeats));
-            }
             setPlaybackSpeedRef.current(clip.speed);
-            // Warm any newly mounted clip sprites/images immediately without per-frame DOM scans
-            recorderRef.current?.refreshAssets();
 
             // Authentic live-game cadence: briefly highlight the 3 picked cards, then launch them off the board -> refill fresh cards
             const launchDelayMs = 120;
@@ -713,28 +750,13 @@ const ReplayTheaterModal: React.FC<ReplayTheaterModalProps> = ({
           fxClock.slow = 1;
           setAct('summary');
           setPlayNonce(n => n + 1);
-          if (recordingRef.current) {
-            setStatusNote('Recording animated graphs & build stats…');
-            setRecordingProgress(0.88);
-          }
-          recorderRef.current?.refreshAssets();
           if (effectivePlan.won && typeof band?.cue === 'function') {
             band.cue('star', { amount: Math.max(1, effectivePlan.stars) });
           }
         }, cursorMs),
       );
-
-      const summaryDurationMs = effectivePlan.damageStory
-        ? STORY_SWEEP_MS + 220 + SUMMARY_HOLD_AFTER_CRESCENDO_MS
-        : SUMMARY_FALLBACK_HOLD_MS;
-
-      timersRef.current.push(
-        setTimeout(() => {
-          void finalizeRecordingIfActive();
-        }, cursorMs + summaryDurationMs),
-      );
     },
-    [effectivePlan, clearTimers, stopRecorder, capability.canRecordVideo, finalizeRecordingIfActive],
+    [effectivePlan, clearTimers, stopRecorder, canRenderServerVideo, exportServerClip],
   );
 
   // Auto-start highlights choreography ONCE when entering Highlights mode
@@ -743,8 +765,8 @@ const ReplayTheaterModal: React.FC<ReplayTheaterModalProps> = ({
     const key = `${sessionKey}:${effectivePlan.replayId ?? ''}:${effectivePlan.clips.length}`;
     if (autoStartedKeyRef.current === key) return;
     autoStartedKeyRef.current = key;
-    beginReelPlayback(autoRecord && capability.canRecordVideo);
-  }, [visible, mode, effectivePlan, controller.appActive, sessionKey, autoRecord, capability.canRecordVideo, beginReelPlayback]);
+    beginReelPlayback(autoRecord && canRenderServerVideo);
+  }, [visible, mode, effectivePlan, controller.appActive, sessionKey, autoRecord, canRenderServerVideo, beginReelPlayback]);
 
   // Diagnostic Web hook for Playwright E2E frame verification while Highlights stage is mounted
   useEffect(() => {
@@ -782,14 +804,14 @@ const ReplayTheaterModal: React.FC<ReplayTheaterModalProps> = ({
         autoStartedKeyRef.current = `${sessionKey}:${effectivePlan?.replayId ?? ''}:${effectivePlan?.clips.length ?? 0}`;
         timersRef.current.push(
           setTimeout(() => {
-            beginReelPlayback(startRecording && capability.canRecordVideo);
+            beginReelPlayback(startRecording && canRenderServerVideo);
           }, 40),
         );
       } else {
         setPlaying(true);
       }
     },
-    [recording, clearTimers, stopRecorder, sessionKey, effectivePlan, beginReelPlayback, capability.canRecordVideo],
+    [recording, clearTimers, stopRecorder, sessionKey, effectivePlan, beginReelPlayback, canRenderServerVideo],
   );
 
   const handleShareLink = useCallback(async () => {
@@ -1016,7 +1038,7 @@ const ReplayTheaterModal: React.FC<ReplayTheaterModalProps> = ({
               <View style={st.headerTextCol}>
                 <Text style={st.eyebrow}>
                   {recording
-                    ? `RECORDING LIVE GAMEPLAY (${framesCaptured} FRAMES)`
+                    ? 'RENDERING 60 FPS HD CLIP…'
                     : mode === 'highlights'
                       ? replay
                         ? `HIGHLIGHT VIDEO · #${replay.replayId}`
@@ -1559,15 +1581,67 @@ const ReplayTheaterModal: React.FC<ReplayTheaterModalProps> = ({
                       >
                         <Icon name="lorc/cycle" size={13} color={INK} />
                         <Text style={st.ctrlText}>
-                          {capability.canRecordVideo ? 'Replay' : 'Play Highlights'}
+                          {canRenderServerVideo ? 'Replay' : 'Play Highlights'}
                         </Text>
                       </TouchableOpacity>
                     </View>
 
-                    {/* Honest Capability Fallback Note when browser cannot record video directly */}
-                    {!capability.canRecordVideo && (
+                    {/* Output Aspect Selector (Default: 9:16 TikTok/Instagram Reels vs Match User Screen) */}
+                    {canRenderServerVideo && (
+                      <View style={st.formatRow} testID="clip-format-picker">
+                        <TouchableOpacity
+                          testID="clip-format-vertical"
+                          disabled={recording}
+                          onPress={() => {
+                            sfx('click');
+                            setClipFormat('vertical');
+                          }}
+                          style={[
+                            st.formatPill,
+                            clipFormat === 'vertical' && st.formatPillActive,
+                            recording && st.disabledOpacity,
+                          ]}
+                          activeOpacity={0.85}
+                        >
+                          <Text
+                            style={[
+                              st.formatPillText,
+                              clipFormat === 'vertical' && st.formatPillTextActive,
+                            ]}
+                          >
+                            9:16 Reels / TikTok
+                          </Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          testID="clip-format-match"
+                          disabled={recording}
+                          onPress={() => {
+                            sfx('click');
+                            setClipFormat('match');
+                          }}
+                          style={[
+                            st.formatPill,
+                            clipFormat === 'match' && st.formatPillActive,
+                            recording && st.disabledOpacity,
+                          ]}
+                          activeOpacity={0.85}
+                        >
+                          <Text
+                            style={[
+                              st.formatPillText,
+                              clipFormat === 'match' && st.formatPillTextActive,
+                            ]}
+                          >
+                            Match Screen
+                          </Text>
+                        </TouchableOpacity>
+                      </View>
+                    )}
+
+                    {/* Honest Capability Fallback Note when no portable replay tape is attached */}
+                    {!canRenderServerVideo && (
                       <Text style={st.capabilityNote} testID="replay-theater-capability-note">
-                        Direct video save isn&apos;t available in this browser — share the interactive replay link
+                        Full 60 FPS video export requires a recorded fight tape — share the interactive replay link
                         {capability.canCaptureDomPng ? ' or save a Card PNG instead.' : ' instead.'}
                       </Text>
                     )}
@@ -1603,12 +1677,12 @@ const ReplayTheaterModal: React.FC<ReplayTheaterModalProps> = ({
                   if (next > 0) setFooterH(prev => (prev === next ? prev : next));
                 }}
               >
-                {mode === 'highlights' && effectivePlan && capability.canRecordVideo && (
+                {mode === 'highlights' && effectivePlan && canRenderServerVideo && (
                   <TouchableOpacity
                     testID="highlight-reel-save-video"
                     onPress={() => {
                       sfx('confirm');
-                      beginReelPlayback(true);
+                      void exportServerClip(clipFormat);
                     }}
                     disabled={recording}
                     style={[st.footerBtn, st.footerBtnGold, recording && st.disabledOpacity]}
@@ -1616,11 +1690,13 @@ const ReplayTheaterModal: React.FC<ReplayTheaterModalProps> = ({
                     activeOpacity={0.85}
                   >
                     <Icon name="delapouite/sparkles" size={14} color={INK} />
-                    <Text style={st.footerBtnText}>{recording ? 'Recording…' : 'Save Video'}</Text>
+                    <Text style={st.footerBtnText}>
+                      {recording ? 'Rendering 60fps…' : 'Save 60fps Video'}
+                    </Text>
                   </TouchableOpacity>
                 )}
 
-                {mode === 'highlights' && effectivePlan && !capability.canRecordVideo && capability.canCaptureDomPng && (
+                {mode === 'highlights' && effectivePlan && !canRenderServerVideo && capability.canCaptureDomPng && (
                   <TouchableOpacity
                     testID="replay-theater-save-png"
                     onPress={() => void handleSaveCardPng()}
@@ -1646,7 +1722,7 @@ const ReplayTheaterModal: React.FC<ReplayTheaterModalProps> = ({
                         });
                         return;
                       }
-                      switchMode('highlights', capability.canRecordVideo);
+                      switchMode('highlights', canRenderServerVideo);
                     }}
                     disabled={savingVideo || recording}
                     style={[st.footerBtn, (savingVideo || recording) && st.disabledOpacity]}
@@ -1657,8 +1733,8 @@ const ReplayTheaterModal: React.FC<ReplayTheaterModalProps> = ({
                     <Text style={st.footerBtnText}>
                       {savingVideo
                         ? `Saving ${Math.round(videoProgress * 100)}%…`
-                        : capability.canRecordVideo
-                          ? 'Save Highlight Video'
+                        : canRenderServerVideo
+                          ? 'Save 60fps Video'
                           : 'Highlight Reel'}
                     </Text>
                   </TouchableOpacity>
@@ -2275,6 +2351,32 @@ const st = StyleSheet.create({
     fontSize: 13,
     fontWeight: '900',
     color: INK,
+  },
+  formatRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    marginTop: 4,
+  },
+  formatPill: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 999,
+    borderWidth: 1.5,
+    borderColor: INK,
+    backgroundColor: COLORS.canvasWhite,
+  },
+  formatPillActive: {
+    backgroundColor: INK,
+  },
+  formatPillText: {
+    fontSize: 10.5,
+    fontWeight: '800',
+    color: INK,
+  },
+  formatPillTextActive: {
+    color: COLORS.actionYellow,
   },
 });
 

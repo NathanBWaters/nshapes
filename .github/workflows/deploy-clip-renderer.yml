@@ -1,0 +1,42 @@
+name: Deploy 60 FPS Clip Renderer (Cloudflare Containers)
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'workers/clip-renderer/**'
+      - 'src/social/clipRenderProtocol.ts'
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install clip-renderer dependencies
+        working-directory: workers/clip-renderer
+        run: npm install
+
+      - name: Typecheck Worker
+        working-directory: workers/clip-renderer
+        run: npm run typecheck
+
+      - name: Deploy Cloudflare Container Worker
+        working-directory: workers/clip-renderer
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID || '04ed37e54ce1f4da0cdfc9a5dbb8d8c0' }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "CLOUDFLARE_API_TOKEN secret not configured; skipping container deploy."
+            exit 0
+          fi
+          npx wrangler deploy

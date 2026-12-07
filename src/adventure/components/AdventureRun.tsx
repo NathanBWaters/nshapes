@@ -24,6 +24,8 @@ import { SongSwitcherPill } from '@/components/SongSwitcherPill';
 import { EnemyAvatar } from '@/components/enemies';
 import { FighterAvatar } from '@/components/fighters';
 import { FighterBuildAura, deriveBuildTheme } from '@/components/fighters/FighterBuildAura';
+import { createEmptyLoadout } from '@/rig/wardrobeStore';
+import type { WardrobeLoadout } from '@/rig/types';
 import { WeaponAvatar } from '@/components/weapons';
 import { useAppActive } from '@/hooks/useAppActive';
 import { useItemFeedback } from '@/feedback/FeedbackContext';
@@ -233,6 +235,37 @@ export interface FightChromeOptions {
   quitHint?: string;
 }
 
+/** Explicit empty wardrobe used when `replayDriver.loadoutOverride === null` so local cosmetics never leak. */
+const EMPTY_REPLAY_WARDROBE: WardrobeLoadout = createEmptyLoadout();
+
+/**
+ * Deterministic highlight-clip driver for rendering a recorded match directly
+ * through the REAL `AdventureRun` component (exact same HUD, board, cards,
+ * anchors, `FxStage`, `DopamineMaxLayer`, conductors, and audio — zero replica).
+ */
+export interface AdventureRunReplayDriver {
+  /** Authentic pre-match `RunState` positioned right before the highlighted move. */
+  initialState: RunState;
+  /** Exact recorded `RunAction` (`MATCH`, `GRACE_SAVE`, etc.) to fire bit-for-bit deterministically. */
+  action?: RunAction;
+  /** Board slot indices (`0..17`) of the matched Set cards to visibly tap/highlight before firing. */
+  selectedSlots?: readonly number[];
+  /** Optional frozen wardrobe loadout (`null` = bare rig, `undefined` = viewer's local wardrobe). */
+  loadoutOverride?: WardrobeLoadout | null;
+  /** Optional compact highlight badge displayed in the top-right HUD slot. */
+  highlightBadge?: {
+    badge: string;
+    damage: number;
+    isClincher?: boolean;
+  } | null;
+  /** Playback speed multiplier (`1` normal, `0.7` dramatic clincher). */
+  speed?: number;
+  /** Hide Pause/Hint/Dev chrome and suppress taunts, coach tips, and finish navigation. */
+  cleanStage?: boolean;
+  /** Skip looping background music track (used by offline clip renderer to keep SFX/fanfares crisp). */
+  suppressMusic?: boolean;
+}
+
 interface Props {
   level: LevelDef;
   save: AdventureSave;
@@ -281,6 +314,8 @@ interface Props {
     displayName: string;
     paceTrace: readonly PaceTracePoint[];
   } | null;
+  /** Optional deterministic replay driver so clip rendering mounts the real `AdventureRun` verbatim. */
+  replayDriver?: AdventureRunReplayDriver | null;
 }
 
 const parryCounterForDummyMode = (mode?: DummyMode): ParryRequirement => {
@@ -344,8 +379,11 @@ const AdventureRun: React.FC<Props> = ({
   onSandboxReturn,
   coopSession,
   challengeRival,
+  replayDriver = null,
 }) => {
   recordComponentRender('AdventureRun');
+  const isReplay = Boolean(replayDriver);
+  const isReplayClean = Boolean(replayDriver?.cleanStage);
   const isCoop = Boolean(coopSession || runOverrides?.isCoop);
   const insets = useSafeAreaInsets();
   const appActive = useAppActive();
@@ -355,7 +393,7 @@ const AdventureRun: React.FC<Props> = ({
   // The save the fight started from and every action sent to it: enough to replay the fight (engine/replay.ts)
   const [startSave, setStartSave] = useState(save);
   const [activeRelief, setActiveRelief] = useState(relief);
-  const [isRetry, setIsRetry] = useState(initialIsRetry);
+  const [isRetry, setIsRetry] = useState(initialIsRetry || Boolean(replayDriver));
   const [attemptKey, setAttemptKey] = useState(0);
   const [defeatOverlay, setDefeatOverlay] = useState<{ run: RunState; recorded: RecordedDefeat } | null>(null);
   const [defeatFreezeActive, setDefeatFreezeActive] = useState(false);
@@ -378,6 +416,7 @@ const AdventureRun: React.FC<Props> = ({
     return isCoop ? { ...runOverrides, isCoop: true } : runOverrides;
   }, [runOverrides, isCoop]);
   const [run, setRun] = useState(() => {
+    if (replayDriver?.initialState) return replayDriver.initialState;
     const resolved = resolvePracticeLevel(level, save);
     const resolvedFeatures = featuresOverride ?? resolvePracticeFeatures(level, save);
     return createRun(resolved, save, {
@@ -460,8 +499,11 @@ const AdventureRun: React.FC<Props> = ({
   }, [liveBoardRowsForFloor]);
   const anchors = useAnchors();
   const [tips, setTips] = useState<Tip[]>([]);
-  const tip = tips[0] ?? null;
-  const pushTip = useCallback((t: Tip) => setTips(q => (q.some(x => x.id === t.id) ? q : [...q, t])), []);
+  const tip = isReplayClean ? null : (tips[0] ?? null);
+  const pushTip = useCallback((t: Tip) => {
+    if (isReplayClean) return;
+    setTips(q => (q.some(x => x.id === t.id) ? q : [...q, t]));
+  }, [isReplayClean]);
   const seenCoach = useRef(new Set(save.seenCoachMarks));
   /** Evolutions that already showed their cut-in once (repeat awakenings use non-blocking banner) */
   const seenCutInEvosRef = useRef<Set<string>>(new Set(save.discoveredEvolutions));
@@ -576,9 +618,10 @@ const AdventureRun: React.FC<Props> = ({
   const moodNow = (r: RunState, halted: boolean) =>
     moodOf(r, { arrangement, paused: halted, timeTotal: timeTotal.current, glassWindowMs: gearModifiers(r).glassWindowMs });
   useEffect(() => {
+    if (replayDriver?.suppressMusic) return;
     band.enterFight(moodNow(runRef.current, false));
     return () => band.leaveFight();
-  }, [arrangement]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [arrangement, replayDriver?.suppressMusic]); // eslint-disable-line react-hooks/exhaustive-deps
   const spotlight = useSpotlightOptional();
   const spotlightFrozen = Boolean(spotlight?.isActive);
   const stageOriginRef = useRef<View | null>(null);
@@ -814,17 +857,21 @@ const AdventureRun: React.FC<Props> = ({
   const ticking = appActive && playing && (isCoop || !fx.busy);
   const clockHeld = !isCoop && fx.busy;
   useEffect(() => {
-    if (!ticking) return;
+    if (!ticking || isReplay) return;
     const stopTrack = registerInterval('AdventureRun.clock');
     const iv = setInterval(() => dispatch({ type: 'TICK', ms: TICK_MS }), TICK_MS);
     return () => {
       clearInterval(iv);
       stopTrack();
     };
-  }, [ticking, dispatch]);
+  }, [ticking, isReplay, dispatch]);
 
   // Fresh events → a script for the stage, and first-time coach marks
-  const lastEventId = useRef(0);
+  const lastEventId = useRef(
+    replayDriver?.initialState
+      ? replayDriver.initialState.events.reduce((m, e) => Math.max(m, e.id), replayDriver.initialState.eventSeq ?? 0)
+      : 0,
+  );
   useEffect(() => {
     const fresh = run.events.filter(e => e.id > lastEventId.current);
     if (fresh.length === 0) return;
@@ -1049,7 +1096,7 @@ const AdventureRun: React.FC<Props> = ({
   }, [practice, onDefeatRecorded, onFinish, recordingOf, fireFinaleOnce, victoryZoom, victoryPanY, victoryTiltDeg]);
 
   useEffect(() => {
-    if (!ended) return;
+    if (!ended || isReplayClean) return;
     if (firstMismatchCardsRef.current) {
       firstMismatchCardsRef.current = null;
       setFirstMismatchCards(null);
@@ -1147,7 +1194,7 @@ const AdventureRun: React.FC<Props> = ({
   }, [ended]);
   useEffect(() => {
     // The last cascade plays out first; hand off right as KillCam finishes or trigger reduced-motion DefeatFreezeOverlay
-    if (!ended || fx.busy || finishedFiredRef.current) return;
+    if (!ended || fx.busy || finishedFiredRef.current || isReplayClean) return;
     const won = isVictoryRun(runRef.current);
     if (!won && !practice) {
       // Live Tarantino defeats are launched directly by the quick-strike timer above so particles freeze mid-explosion!
@@ -1367,6 +1414,62 @@ const AdventureRun: React.FC<Props> = ({
     const ids = cards.map(c => c.id);
     later(() => dispatch({ type: 'REPLACE', ids }), REPLACE_DELAY_MS);
   }, [dispatch, triggerMatch, later]);
+
+  // Deterministic highlight replay driver: taps the first two cards with real GameBoard pop/SFX,
+  // then fires the exact recorded match action through `handleMatch` / `handleGraceSave` / `dispatch`.
+  const replayFiredRef = useRef(false);
+  useEffect(() => {
+    if (!replayDriver || replayFiredRef.current) return;
+    replayFiredRef.current = true;
+    const prevSlow = fxClock.slow;
+    const speed = replayDriver.speed && replayDriver.speed > 0 ? replayDriver.speed : 1;
+    fxClock.slow = 1 / speed;
+    const slots = replayDriver.selectedSlots ?? [];
+    const localTimers: ReturnType<typeof setTimeout>[] = [];
+
+    // Tap first 2 slots through GameBoard's real selection spring + SFX so viewers see the pick
+    if (slots.length >= 1) {
+      localTimers.push(
+        setTimeout(() => {
+          anchors.measure();
+          setKeyCardSlot({ index: slots[0], seq: 1 });
+        }, 110),
+      );
+    }
+    if (slots.length >= 2) {
+      localTimers.push(
+        setTimeout(() => {
+          setKeyCardSlot({ index: slots[1], seq: 2 });
+        }, 200),
+      );
+    }
+
+    // Fire the exact recorded action (bit-for-bit identical damage, blasts, lasers, evos, parries, KO)
+    localTimers.push(
+      setTimeout(() => {
+        anchors.measure();
+        setClearSelectionTrigger(c => c + 1);
+        const action = replayDriver.action;
+        if (action?.type === 'MATCH') {
+          handleMatch(
+            action.cards,
+            action.rewards ?? [],
+            action.effects,
+            action.hinted !== undefined ? { hinted: action.hinted } : undefined,
+          );
+        } else if (action?.type === 'GRACE_SAVE') {
+          handleGraceSave(action.cards);
+        } else if (action) {
+          dispatch(action);
+        }
+      }, 300),
+    );
+
+    return () => {
+      localTimers.forEach(clearTimeout);
+      fxClock.slow = prevSlow;
+    };
+  }, [replayDriver, anchors, handleMatch, handleGraceSave, dispatch]);
 
   const handleInvalid = useCallback((cards: Card[]) => {
     const prevRun = runRef.current;
@@ -1653,7 +1756,7 @@ const AdventureRun: React.FC<Props> = ({
     level: effectiveLevel,
     anchors,
     stageOriginRef,
-    autoPlayer,
+    autoPlayer: Boolean(autoPlayer || isReplayClean),
     isCoop,
     isSpire: Boolean(chrome),
     practice,
@@ -1661,6 +1764,7 @@ const AdventureRun: React.FC<Props> = ({
     opening,
     fxBusy: fx.busy,
     blockedByModal:
+      isReplayClean ||
       paused ||
       Boolean(tip) ||
       Boolean(inspect) ||
@@ -1745,7 +1849,7 @@ const AdventureRun: React.FC<Props> = ({
   }, [hasAlmostReadyEvo, ended, practice, colorblind]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Tactical Sacrifice / Redraw: unlocked from 2-6 onward (and practice) when hearts > 1
-  const sacrificeUnlocked = isSacrificeUnlocked(level) && run.hearts !== null && run.maxHearts !== null;
+  const sacrificeUnlocked = !isReplayClean && isSacrificeUnlocked(level) && run.hearts !== null && run.maxHearts !== null;
   const sacrificeTimed = run.timeLeft !== null;
   const sacrificeCdSec = Math.ceil((run.sacrificeCooldownMs ?? 0) / 1000);
   const sacrificeOnCooldown = sacrificeTimed ? sacrificeCdSec > 0 : Boolean(run.sacrificeUsedThisWave);
@@ -1854,19 +1958,21 @@ const AdventureRun: React.FC<Props> = ({
     (seenCoach.current.has(COACH_KEYS.surgeGuided2) ? 1 : 0);
   const liveGuidance = useMemo(
     () =>
-      computeLiveGuidance(run, {
-        selectedCount: boardSelectedCount,
-        selectedCards: boardSelectedCards,
-        mistakeNote: effectiveMistakeNote,
-        mistakeCards,
-        seenIntro: coachDismissed || Boolean(chrome),
-        noAssist: ui.disableAutoHint === true,
-        colorblind,
-        consecutiveLosses,
-        surgeGuidedCount,
-        assistsUsed,
-      }),
-    [run, boardSelectedCount, boardSelectedCards, effectiveMistakeNote, mistakeCards, coachDismissed, chrome, ui.disableAutoHint, colorblind, consecutiveLosses, surgeGuidedCount, assistsUsed]
+      isReplayClean
+        ? null
+        : computeLiveGuidance(run, {
+            selectedCount: boardSelectedCount,
+            selectedCards: boardSelectedCards,
+            mistakeNote: effectiveMistakeNote,
+            mistakeCards,
+            seenIntro: coachDismissed || Boolean(chrome),
+            noAssist: ui.disableAutoHint === true,
+            colorblind,
+            consecutiveLosses,
+            surgeGuidedCount,
+            assistsUsed,
+          }),
+    [isReplayClean, run, boardSelectedCount, boardSelectedCards, effectiveMistakeNote, mistakeCards, coachDismissed, chrome, ui.disableAutoHint, colorblind, consecutiveLosses, surgeGuidedCount, assistsUsed]
   );
   useEffect(() => {
     if (liveGuidance?.kind === 'rescue') {
@@ -2068,7 +2174,7 @@ const AdventureRun: React.FC<Props> = ({
   // On roomy wide desktop, render fighter tip (left) and foe taunt/bark (right) simultaneously!
   // On narrow short-landscape rails, show one bubble at a time so speech never squishes into a tall column.
   // Suppress StageBubble while a Spotlight Coach overlay is open to prevent stacked double-popups.
-  const coachBubble = spotlightFrozen
+  const coachBubble = spotlightFrozen || isReplayClean
     ? null
     : isWide && !isShortLandscape && fighterBubbleNode && foeBubbleNode
       ? (
@@ -2427,16 +2533,18 @@ const AdventureRun: React.FC<Props> = ({
       >
         {/* Band 1: Top Perimeter Bar — Pause, Foe Name, Goal/Clock, and sleek HP bar */}
         <View style={st.hudTop}>
-          <TouchableOpacity
-            testID="run-pause"
-            onPress={() => setPaused(true)}
-            hitSlop={hitSlopFor(34, 34)}
-            style={st.pauseBtn}
-            accessibilityRole="button"
-            accessibilityLabel="Pause"
-          >
-            <Text style={st.pauseText}>II</Text>
-          </TouchableOpacity>
+          {!isReplayClean && (
+            <TouchableOpacity
+              testID="run-pause"
+              onPress={() => setPaused(true)}
+              hitSlop={hitSlopFor(34, 34)}
+              style={st.pauseBtn}
+              accessibilityRole="button"
+              accessibilityLabel="Pause"
+            >
+              <Text style={st.pauseText}>II</Text>
+            </TouchableOpacity>
+          )}
           <SpotlightTarget id="combat:foe-bar" style={{ flex: 1, minWidth: 0 }}>
             {challengeInTopBar || (!usePortrait4Band && collapseChallengeToTopBar) ? (
               <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
@@ -2461,6 +2569,38 @@ const AdventureRun: React.FC<Props> = ({
                     )}
                   </TouchableOpacity>
                   <View style={st.hudTopRight}>
+                    {replayDriver?.highlightBadge ? (
+                      <View style={st.replayBadgeGroup} testID="replay-stage-highlight-badge">
+                        <View
+                          style={[
+                            st.replayBadgePill,
+                            replayDriver.highlightBadge.isClincher && st.replayBadgePillClincher,
+                          ]}
+                        >
+                          <Icon
+                            name={replayDriver.highlightBadge.isClincher ? 'lorc/crown' : 'lorc/bright-explosion'}
+                            size={11}
+                            color={replayDriver.highlightBadge.isClincher ? COLORS.actionYellow : INK}
+                            noShadow
+                          />
+                          <Text
+                            style={[
+                              st.replayBadgeText,
+                              replayDriver.highlightBadge.isClincher && st.replayBadgeTextClincher,
+                            ]}
+                            numberOfLines={1}
+                          >
+                            {replayDriver.highlightBadge.badge}
+                          </Text>
+                        </View>
+                        <View style={st.replayDmgPill}>
+                          <Text style={st.replayDmgText} numberOfLines={1}>
+                            {Math.round(replayDriver.highlightBadge.damage)} DMG
+                          </Text>
+                        </View>
+                      </View>
+                    ) : (
+                    <>
                     {challengeInTopBar ? (
                       <SpotlightTarget id="combat:goal-chip">
                         <CompactChallengePill
@@ -2531,6 +2671,8 @@ const AdventureRun: React.FC<Props> = ({
                         </View>
                       </Anchor>
                     )}
+                    </>
+                    )}
                   </View>
                 </View>
                 <TouchableOpacity
@@ -2591,7 +2733,37 @@ const AdventureRun: React.FC<Props> = ({
                     )}
                   </View>
                   <View style={st.hudTopRight}>
-                    {chrome?.statusBanner ? (
+                    {replayDriver?.highlightBadge ? (
+                      <View style={st.replayBadgeGroup} testID="replay-stage-highlight-badge">
+                        <View
+                          style={[
+                            st.replayBadgePill,
+                            replayDriver.highlightBadge.isClincher && st.replayBadgePillClincher,
+                          ]}
+                        >
+                          <Icon
+                            name={replayDriver.highlightBadge.isClincher ? 'lorc/crown' : 'lorc/bright-explosion'}
+                            size={11}
+                            color={replayDriver.highlightBadge.isClincher ? COLORS.actionYellow : INK}
+                            noShadow
+                          />
+                          <Text
+                            style={[
+                              st.replayBadgeText,
+                              replayDriver.highlightBadge.isClincher && st.replayBadgeTextClincher,
+                            ]}
+                            numberOfLines={1}
+                          >
+                            {replayDriver.highlightBadge.badge}
+                          </Text>
+                        </View>
+                        <View style={st.replayDmgPill}>
+                          <Text style={st.replayDmgText} numberOfLines={1}>
+                            {Math.round(replayDriver.highlightBadge.damage)} DMG
+                          </Text>
+                        </View>
+                      </View>
+                    ) : chrome?.statusBanner ? (
                       <View style={st.statusPill} testID={chrome.statusBanner.testID}>
                         <Icon name={chrome.statusBanner.icon} size={11} color={TONE.upside} />
                         <Text style={st.statusPillText} numberOfLines={1}>{chrome.statusBanner.text}</Text>
@@ -2730,9 +2902,16 @@ const AdventureRun: React.FC<Props> = ({
                       isParryWindow={isParryWindup}
                       hasShield={hasShieldBuffer}
                       cheerReleaseMs={leadImpactMs}
+                      loadoutOverride={
+                        replayDriver
+                          ? replayDriver.loadoutOverride === null
+                            ? EMPTY_REPLAY_WARDROBE
+                            : replayDriver.loadoutOverride
+                          : undefined
+                      }
                       animate={appActive}
                       quiet={!effects}
-                      interactive
+                      interactive={!isReplayClean}
                     />
                   </View>
                 </Anchor>
@@ -3002,7 +3181,7 @@ const AdventureRun: React.FC<Props> = ({
                       </TouchableOpacity>
                     </SpotlightTarget>
                   )}
-                  {run.features.has('hints') && (
+                  {run.features.has('hints') && !isReplayClean && (
                     <Anchor name="hint">
                       <HintButton
                         testID="run-hint"
@@ -3389,7 +3568,7 @@ const AdventureRun: React.FC<Props> = ({
                     </TouchableOpacity>
                     </SpotlightTarget>
                   )}
-                  {run.features.has('hints') && (
+                  {run.features.has('hints') && !isReplayClean && (
                     <Anchor name="hint">
                       <HintButton
                         testID="run-hint"
@@ -3696,7 +3875,8 @@ const AdventureRun: React.FC<Props> = ({
               effects={effects}
               triggerCardSlot={keyCardSlot}
               triggerClearSelection={clearSelectionTrigger}
-              disableSleepyIdle={practice || isFirstLevel}
+              externalMatchedCardIds={replayDriver ? run.replacing : undefined}
+              disableSleepyIdle={practice || isFirstLevel || isReplay}
             />
           </CardBoardProvider>
           {/* Pixel-aligned non-interactive board socket & Sticky overlay (zero hitbox impact!) */}
@@ -3734,9 +3914,10 @@ const AdventureRun: React.FC<Props> = ({
 
       {/* Everything that is playing right now */}
       {!(isDevBuild && devOverrides.layers.hideFx) && (
-        <FxStage fx={fx} anchors={anchors} size={stage} effects={effects} hideWeaponNameTags suppressKoBanner={fightVictory && !practice} />
+        <FxStage fx={fx} anchors={anchors} size={stage} effects={effects} hideWeaponNameTags suppressKoBanner={fightVictory && !practice && !isReplayClean} />
       )}
-      <KillCamOverlay
+      {!isReplayClean && (
+        <KillCamOverlay
         ignition={run.lastSetIgnition}
         victory={fightVictory && !practice}
         stars={victoryStars}
@@ -3765,8 +3946,10 @@ const AdventureRun: React.FC<Props> = ({
         enabled={effects && !practice}
         reduced={reducedMotion}
       />
+      )}
       {/* Tarantino 0.1× bullet-time defeat freeze-frame + crimson fatal-source ring handing off into DefeatOverlay */}
-      <DefeatFreezeOverlay
+      {!isReplayClean && (
+        <DefeatFreezeOverlay
         active={defeatFreezeActive}
         fatal={fatalSource}
         anchors={anchors}
@@ -3778,6 +3961,7 @@ const AdventureRun: React.FC<Props> = ({
         durationMs={slowMoCinema ? DEFEAT_BULLET_TIME_MS : DEFEAT_FREEZE_MS}
         onComplete={handleDefeatFreezeComplete}
       />
+      )}
       {opening && effects && !practice && anchors.rect('board') && (
         <View style={st.openingLayer} pointerEvents="none" testID="run-opening">
           <Banner rect={anchors.rect('board')!} text={level.isBoss ? 'BOSS FIGHT!' : 'FIGHT!'} color={level.isBoss ? '#9F1239' : COLORS.deepOnyx} delay={120} />
@@ -4170,7 +4354,7 @@ const AdventureRun: React.FC<Props> = ({
       </MotionModal>
 
       {/* Dev-only live fight tuning drawer */}
-      {isDevBuild && (
+      {isDevBuild && !isReplayClean && (
         <FightDebugDrawer
           run={run}
           clockFrozen={Boolean(run.devClockFrozen)}
@@ -4574,6 +4758,52 @@ const st = StyleSheet.create({
     color: '#57534E',
     textAlign: 'center',
     lineHeight: 17,
+  },
+  replayBadgeGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    flexShrink: 1,
+  },
+  replayBadgePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    paddingHorizontal: 6,
+    paddingVertical: 1.5,
+    borderRadius: 999,
+    backgroundColor: COLORS.actionYellow,
+    borderWidth: 1.5,
+    borderColor: INK,
+    flexShrink: 1,
+  },
+  replayBadgePillClincher: {
+    backgroundColor: INK,
+  },
+  replayBadgeText: {
+    flexShrink: 1,
+    fontSize: 9.5,
+    fontWeight: '900',
+    letterSpacing: 0.4,
+    color: INK,
+  },
+  replayBadgeTextClincher: {
+    color: COLORS.actionYellow,
+  },
+  replayDmgPill: {
+    paddingHorizontal: 6,
+    paddingVertical: 1.5,
+    borderRadius: 999,
+    backgroundColor: COLORS.impactRed,
+    borderWidth: 1.5,
+    borderColor: INK,
+    flexShrink: 0,
+  },
+  replayDmgText: {
+    fontSize: 9.5,
+    fontWeight: '900',
+    color: COLORS.canvasWhite,
+    fontVariant: ['tabular-nums'],
   },
 });
 

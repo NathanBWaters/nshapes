@@ -75,6 +75,8 @@ export interface SocialEnv {
   SOCIAL_HUB: DurableObjectNamespace<SocialHub>;
   APP_BASE_URL?: string;
   FEEDBACK_ADMIN_KEY?: string;
+  /** Cloudflare Container or Mac Tunnel base URL for 60 FPS clip rendering. */
+  CLIP_RENDERER_URL?: string;
 }
 
 interface ProfileRow {

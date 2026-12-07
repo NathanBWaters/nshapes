@@ -88,6 +88,8 @@ interface GameBoardProps {
   skipEchoRoll?: boolean;
   /** Active Bounty Poster ("Wanted") target trait so matching cards render the unified Wanted Mark chip */
   bounty?: BountyState | null;
+  /** Optional external card IDs currently being replaced (used by AdventureRun replayDriver to empty matched slots synchronously). */
+  externalMatchedCardIds?: readonly string[];
 }
 
 const GameBoard: React.FC<GameBoardProps> = ({
@@ -131,6 +133,7 @@ const GameBoard: React.FC<GameBoardProps> = ({
   disableSleepyIdle = false,
   skipEchoRoll = false,
   bounty = null,
+  externalMatchedCardIds,
 }) => {
   recordComponentRender('GameBoard');
   const rngRef = useRef<(() => number) | undefined>(rng);
@@ -785,7 +788,9 @@ const GameBoard: React.FC<GameBoardProps> = ({
             <View key={rowIndex} nativeID={`card-row-${rowIndex}`} style={styles.row}>
               {row.map((card, colIndex) => {
                 const isSelected = selectedCards.some(c => c.id === card.id);
-                const isMatched = matchedCardIds.includes(card.id);
+                const isMatched =
+                  matchedCardIds.includes(card.id) ||
+                  Boolean(externalMatchedCardIds?.includes(card.id));
                 const isHint =
                   effectiveManualHintIds.includes(card.id) ||
                   Boolean(card.isHint) ||

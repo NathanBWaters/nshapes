@@ -84,8 +84,34 @@ export const useAnchors = (): Anchors => {
       const stage = root.current;
       if (!stage) return;
       windowRect(stage, origin => {
+        // On Web, when an ancestor applies CSS `transform: scale(s)` (e.g. scaled preview modals),
+        // `getBoundingClientRect()` returns scaled screen pixels while layout & `FxStage` coordinates
+        // live in unscaled stage space (`offsetWidth` × `offsetHeight`). Divide out the CSS scale so
+        // anchors stay 0.0px pixel-aligned with cards at any preview zoom.
+        const domStage = stage as unknown as { offsetWidth?: number; offsetHeight?: number };
+        const scaleX =
+          Platform.OS === 'web' &&
+          typeof domStage.offsetWidth === 'number' &&
+          domStage.offsetWidth > 0 &&
+          origin.w > 0
+            ? origin.w / domStage.offsetWidth
+            : 1;
+        const scaleY =
+          Platform.OS === 'web' &&
+          typeof domStage.offsetHeight === 'number' &&
+          domStage.offsetHeight > 0 &&
+          origin.h > 0
+            ? origin.h / domStage.offsetHeight
+            : 1;
         for (const [name, node] of nodes.current) {
-          windowRect(node, r => rects.current.set(name, { x: r.x - origin.x, y: r.y - origin.y, w: r.w, h: r.h }));
+          windowRect(node, r =>
+            rects.current.set(name, {
+              x: (r.x - origin.x) / scaleX,
+              y: (r.y - origin.y) / scaleY,
+              w: r.w / scaleX,
+              h: r.h / scaleY,
+            }),
+          );
         }
       });
     };
