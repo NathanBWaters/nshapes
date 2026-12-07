@@ -136,7 +136,7 @@ const HighlightStageModal: React.FC<Props> = ({
         pointerEvents={closing ? 'none' : 'auto'}
       >
         <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, st.backdropScrim, backdropStyle]} />
-        <AnchorsProvider value={anchors}>
+        <AnchorsProvider value={anchors} skipFoeJump>
           <Animated.View style={[st.card, panelStyle]}>
             {/* Header */}
             <View style={st.header}>

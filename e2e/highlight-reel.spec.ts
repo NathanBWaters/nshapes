@@ -34,6 +34,11 @@ test.describe('Real-React Highlight Reel & Live DOM-to-Video Capture E2E', () =>
     await expect(page.getByTestId('highlight-reel-act-highlights')).toBeVisible({ timeout: 10_000 });
     await expect(page.getByTestId('highlight-reel-battle-stage')).toBeVisible({ timeout: 10_000 });
     await expect(page.getByTestId('replay-stage-highlight-badge')).toBeVisible({ timeout: 10_000 });
+    // Real-game AdventureRun UI parity: painted diorama stage + backdrop + sky-framed board inside the 9:16 clip stage
+    const reelStage = page.getByTestId('highlight-reel-battle-stage');
+    await expect(reelStage.getByTestId('run-stage')).toBeVisible({ timeout: 10_000 });
+    await expect(reelStage.getByTestId('run-stage-backdrop')).toBeVisible({ timeout: 10_000 });
+    await expect(reelStage.getByTestId('run-board-wrap')).toBeVisible({ timeout: 10_000 });
     await expect(page.getByTestId('replay-theater-share-link')).toBeVisible({ timeout: 10_000 });
 
     // Honest capability UX: Chromium supports on-device video recording, so Save Video is visible (not fallback note)

@@ -311,6 +311,7 @@ export const BattleResultsHeroBand: React.FC<BattleResultsHeroBandProps> = ({
                   mood={matchup.foeMood ?? (matchup.foeKnockedOut ? 'cornered' : 'idle')}
                   reaction={null}
                   framed={false}
+                  animate={!reduced}
                   interactive
                 />
               </View>
@@ -368,6 +369,7 @@ export const BattleResultsHeroBand: React.FC<BattleResultsHeroBandProps> = ({
                       loadoutOverride={matchup.loadoutOverride ?? undefined}
                       closeup="full"
                       framed={false}
+                      animate={!reduced}
                       interactive={false}
                     />
                   </View>
@@ -404,6 +406,7 @@ export const BattleResultsHeroBand: React.FC<BattleResultsHeroBandProps> = ({
                   }
                   loadoutOverride={matchup.loadoutOverride ?? undefined}
                   framed
+                  animate={!reduced}
                   interactive
                 />
               </View>
@@ -430,6 +433,7 @@ export const BattleResultsHeroBand: React.FC<BattleResultsHeroBandProps> = ({
                   mood={matchup.foeMood ?? (won && matchup.foeKnockedOut ? 'cornered' : won ? 'idle' : 'victory')}
                   reaction={!won ? { type: 'taunt', id: 1 } : null}
                   framed
+                  animate={!reduced}
                   interactive
                 />
               </View>

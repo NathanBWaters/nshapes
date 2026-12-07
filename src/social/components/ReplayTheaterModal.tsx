@@ -291,10 +291,13 @@ const ReplayTheaterModal: React.FC<ReplayTheaterModalProps> = ({
   // Highlight Video (9:16) state
   const [act, setAct] = useState<HighlightReelAct>('highlights');
   const [clipIdx, setClipIdx] = useState(0);
+  const [clipPhase, setClipPhase] = useState<'select' | 'launch' | 'refill'>('select');
   const [playNonce, setPlayNonce] = useState(0);
+  const [leadLandSeq, setLeadLandSeq] = useState(0);
   const [recording, setRecording] = useState(false);
   const [recordingProgress, setRecordingProgress] = useState(0);
   const [framesCaptured, setFramesCaptured] = useState(0);
+  const lastFrameUiUpdateRef = useRef(0);
   const [statusNote, setStatusNote] = useState<string | null>(null);
   const [savingPng, setSavingPng] = useState(false);
   const [sharingLink, setSharingLink] = useState(false);
@@ -374,6 +377,12 @@ const ReplayTheaterModal: React.FC<ReplayTheaterModalProps> = ({
       : speed;
 
   // ── 3. Shared Live-Audio & Creature-Reaction Stage Controller ─────────────
+  const handleReplayBeatLand = useCallback((beat: { lead?: boolean }) => {
+    if (beat.lead) {
+      setLeadLandSeq(s => s + 1);
+    }
+  }, []);
+
   const controller = useReplayStageController({
     active: visible && Boolean(replay || effectivePlan),
     speed: activeClockSpeed,
@@ -382,6 +391,7 @@ const ReplayTheaterModal: React.FC<ReplayTheaterModalProps> = ({
     weaponIds: activeWeaponIds,
     combo: activeCombo,
     stageWidth: mode === 'highlights' ? REEL_W : 360,
+    onLand: handleReplayBeatLand,
   });
 
   const playEventsRef = useRef(controller.playEvents);
@@ -431,6 +441,7 @@ const ReplayTheaterModal: React.FC<ReplayTheaterModalProps> = ({
     setPlaying(true);
     setAct(effectivePlan && effectivePlan.clips.length > 0 ? 'highlights' : 'summary');
     setClipIdx(0);
+    setClipPhase('select');
     setStatusNote(null);
     setRecordingProgress(0);
   }, [visible, sessionKey, resolvedInitialMode, effectivePlan, clearTimers, stopRecorder]);
@@ -567,6 +578,7 @@ const ReplayTheaterModal: React.FC<ReplayTheaterModalProps> = ({
   }, [timeline, effectivePlan?.markers]);
 
   // ── 6. Highlight Video (9:16) Choreography & Real-DOM Recording ───────────
+  // Only crossfade on Act 1 ↔ Act 2 transitions (not between Act 1 highlight clips, so GPU backdrop & real-game HUD never dim between clips)
   const actOpacity = useSharedValue(1);
   useEffect(() => {
     cancelAnimation(actOpacity);
@@ -577,7 +589,7 @@ const ReplayTheaterModal: React.FC<ReplayTheaterModalProps> = ({
     actOpacity.value = 0.01;
     actOpacity.value = withTiming(1, { duration: MS.quick, easing: EASE.enter });
     return () => cancelAnimation(actOpacity);
-  }, [act, clipIdx, mode, controller.reducedMotion, actOpacity]);
+  }, [act, mode, controller.reducedMotion, actOpacity]);
 
   const actFadeStyle = useAnimatedStyle(() => ({
     opacity: actOpacity.value,
@@ -609,7 +621,9 @@ const ReplayTheaterModal: React.FC<ReplayTheaterModalProps> = ({
       const startAct: HighlightReelAct = effectivePlan.clips.length > 0 ? 'highlights' : 'summary';
       setAct(startAct);
       setClipIdx(0);
+      setClipPhase('select');
       setPlayNonce(n => n + 1);
+      lastFrameUiUpdateRef.current = 0;
 
       const totalBeats = effectivePlan.clips.length + 1;
 
@@ -626,8 +640,15 @@ const ReplayTheaterModal: React.FC<ReplayTheaterModalProps> = ({
               fileBaseName: `nshapes-highlight-${effectivePlan.replayId ?? effectivePlan.build.levelId ?? effectivePlan.mode}`,
               width: 720,
               height: 1280,
-              fps: 24,
-              onFrame: n => setFramesCaptured(n),
+              fps: 30,
+              onFrame: n => {
+                // Throttle UI counter updates to <= ~2 Hz so recording never triggers 30fps full-modal React re-renders
+                const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+                if (n <= 1 || now - lastFrameUiUpdateRef.current >= 450) {
+                  lastFrameUiUpdateRef.current = now;
+                  setFramesCaptured(n);
+                }
+              },
             });
             if (!handle) {
               setStatusNote('Video recorder unavailable on this browser.');
@@ -647,6 +668,7 @@ const ReplayTheaterModal: React.FC<ReplayTheaterModalProps> = ({
           setTimeout(() => {
             setAct('highlights');
             setClipIdx(idx);
+            setClipPhase('select');
             setPlayNonce(n => n + 1);
             if (recordingRef.current) {
               setStatusNote(`Recording clip ${idx + 1}/${effectivePlan.clips.length} (${clip.badge})…`);
@@ -656,9 +678,12 @@ const ReplayTheaterModal: React.FC<ReplayTheaterModalProps> = ({
             // Warm any newly mounted clip sprites/images immediately without per-frame DOM scans
             recorderRef.current?.refreshAssets();
 
+            // Authentic live-game cadence: briefly highlight the 3 picked cards, then launch them off the board -> refill fresh cards
+            const launchDelayMs = 120;
             timersRef.current.push(
               setTimeout(() => {
                 anchorsMeasureRef.current();
+                setClipPhase('launch');
                 playEventsRef.current(clip.snapshot.events, {
                   weapons: clip.snapshot.weapons,
                   combo: clip.snapshot.entry.set?.combo ?? 0,
@@ -666,8 +691,17 @@ const ReplayTheaterModal: React.FC<ReplayTheaterModalProps> = ({
                   speed: clip.speed,
                   resetFirst: true,
                 });
-              }, 75),
+              }, launchDelayMs),
             );
+
+            const refillDelayMs = launchDelayMs + Math.round(240 / Math.max(0.5, clip.speed));
+            if (refillDelayMs < clip.holdMs - 140) {
+              timersRef.current.push(
+                setTimeout(() => {
+                  setClipPhase('refill');
+                }, refillDelayMs),
+              );
+            }
           }, cursorMs),
         );
         cursorMs += clip.holdMs;
@@ -833,6 +867,37 @@ const ReplayTheaterModal: React.FC<ReplayTheaterModalProps> = ({
     };
   }, [activeClip?.snapshot.ignition, playNonce]);
 
+  const activeClipSelectedSlots = useMemo(() => {
+    if (!activeClip || clipPhase !== 'select') return undefined;
+    const lead = activeClip.snapshot.events.find(
+      ev => (ev.type === 'hit' || ev.type === 'rainbow' || ev.type === 'surge_hit') && ev.slots && ev.slots.length > 0,
+    );
+    return lead?.slots;
+  }, [activeClip, clipPhase]);
+
+  const activeClipEmptiedIds = useMemo(() => {
+    if (!activeClip || clipPhase !== 'launch') return null;
+    if (activeClip.snapshot.replacingIds && activeClip.snapshot.replacingIds.length > 0) {
+      return new Set(activeClip.snapshot.replacingIds);
+    }
+    const lead = activeClip.snapshot.events.find(
+      ev => (ev.type === 'hit' || ev.type === 'rainbow' || ev.type === 'surge_hit') && ev.slots && ev.slots.length > 0,
+    );
+    if (!lead?.slots) return null;
+    const ids = lead.slots
+      .map(slot => activeClip.snapshot.boardBefore[slot]?.id)
+      .filter((id): id is string => Boolean(id));
+    return ids.length > 0 ? new Set(ids) : null;
+  }, [activeClip, clipPhase]);
+
+  const activeClipBoardCards = useMemo(() => {
+    if (!activeClip) return [];
+    if (clipPhase === 'refill') {
+      return activeClip.snapshot.boardReplaced ?? activeClip.snapshot.boardAfter ?? activeClip.snapshot.boardBefore;
+    }
+    return activeClip.snapshot.boardBefore;
+  }, [activeClip, clipPhase]);
+
   const scoreTiles = useMemo<ResultsScoreTile[]>(() => {
     if (!effectivePlan) return [];
     return [
@@ -933,7 +998,7 @@ const ReplayTheaterModal: React.FC<ReplayTheaterModalProps> = ({
       >
         <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, st.backdropScrim, backdropStyle]} />
 
-        <AnchorsProvider value={controller.anchors}>
+        <AnchorsProvider value={controller.anchors} skipFoeJump>
           <Animated.View style={[st.card, panelStyle]}>
             {/* Unified Header Chrome */}
             <View
@@ -1074,6 +1139,7 @@ const ReplayTheaterModal: React.FC<ReplayTheaterModalProps> = ({
                         reducedMotion={controller.reducedMotion}
                         shakeStyle={controller.shakeStyle}
                         onInspectWeapon={w => setInspectedWeapon(w)}
+                        leadLandSeq={leadLandSeq}
                         testID="spectator-fx-stage"
                       />
                     )}
@@ -1239,19 +1305,6 @@ const ReplayTheaterModal: React.FC<ReplayTheaterModalProps> = ({
                           {act === 'highlights' && activeClip ? (
                             <View style={st.act1Wrap} testID="highlight-reel-act-highlights">
                               <View style={st.act1Masthead}>
-                                <View style={st.act1TopRow}>
-                                  <Text style={st.act1Eyebrow} numberOfLines={1}>
-                                    {effectivePlan.bannerText}
-                                  </Text>
-                                  <View style={st.clipCountPill}>
-                                    <Text style={st.clipCountText} numberOfLines={1}>
-                                      CLIP {activeClip.clipNumber}/{activeClip.totalClips}
-                                    </Text>
-                                  </View>
-                                </View>
-                                <Text style={st.act1Subtitle} numberOfLines={1}>
-                                  {effectivePlan.subtitle}
-                                </Text>
                                 <View style={st.stepTrack}>
                                   {Array.from({ length: totalSteps }).map((_, i) => (
                                     <View
@@ -1263,6 +1316,16 @@ const ReplayTheaterModal: React.FC<ReplayTheaterModalProps> = ({
                                       ]}
                                     />
                                   ))}
+                                </View>
+                                <View style={st.act1TopRow}>
+                                  <Text style={st.act1Eyebrow} numberOfLines={1}>
+                                    {effectivePlan.bannerText}
+                                  </Text>
+                                  <View style={st.clipCountPill}>
+                                    <Text style={st.clipCountText} numberOfLines={1}>
+                                      CLIP {activeClip.clipNumber}/{activeClip.totalClips}
+                                    </Text>
+                                  </View>
                                 </View>
                               </View>
 
@@ -1282,7 +1345,9 @@ const ReplayTheaterModal: React.FC<ReplayTheaterModalProps> = ({
                                 foeMaxHp={activeClip.snapshot.foeMaxHp}
                                 weapons={activeClip.snapshot.weapons}
                                 weaponEvolutions={activeClip.snapshot.weaponEvolutions}
-                                boardCards={activeClip.snapshot.boardBefore}
+                                boardCards={activeClipBoardCards}
+                                emptiedCardIds={activeClipEmptiedIds}
+                                selectedSlots={activeClipSelectedSlots}
                                 connections={activeClip.snapshot.connections}
                                 slotBonus={activeClip.snapshot.slotBonus}
                                 surgeActive={Boolean(activeClip.snapshot.surge?.active)}
@@ -1300,6 +1365,7 @@ const ReplayTheaterModal: React.FC<ReplayTheaterModalProps> = ({
                                 shakeStyle={controller.shakeStyle}
                                 compact
                                 playNonce={playNonce}
+                                leadLandSeq={leadLandSeq}
                                 onInspectWeapon={w => setInspectedWeapon(w)}
                                 style={st.act1Stage}
                                 testID="highlight-reel-battle-stage"
@@ -1323,6 +1389,7 @@ const ReplayTheaterModal: React.FC<ReplayTheaterModalProps> = ({
                                   won: effectivePlan.won,
                                   cheer: effectivePlan.won,
                                   stars: effectivePlan.stars,
+                                  loadoutOverride: effectiveLoadout ?? undefined,
                                   foe: {
                                     name: effectivePlan.foeName,
                                     icon: effectivePlan.foeIcon,
@@ -1958,12 +2025,12 @@ const st = StyleSheet.create({
   },
   act1Masthead: {
     backgroundColor: '#1C1917',
-    paddingHorizontal: 12,
-    paddingTop: 10,
-    paddingBottom: 8,
-    borderBottomWidth: 3,
+    paddingHorizontal: 8,
+    paddingTop: 3,
+    paddingBottom: 3,
+    borderBottomWidth: 1.5,
     borderColor: '#F5B800',
-    gap: 4,
+    gap: 2.5,
   },
   act1TopRow: {
     flexDirection: 'row',
@@ -1972,38 +2039,32 @@ const st = StyleSheet.create({
     gap: 6,
   },
   act1Eyebrow: {
-    fontSize: 11,
+    fontSize: 9.5,
     fontWeight: '900',
-    letterSpacing: 0.9,
+    letterSpacing: 0.8,
     color: COLORS.actionYellow,
     flex: 1,
     minWidth: 0,
   },
   clipCountPill: {
     backgroundColor: '#F5B800',
-    paddingHorizontal: 7,
-    paddingVertical: 2,
+    paddingHorizontal: 6,
+    paddingVertical: 1,
     borderRadius: 999,
   },
   clipCountText: {
-    fontSize: 11,
+    fontSize: 9.5,
     fontWeight: '900',
     color: INK,
   },
-  act1Subtitle: {
-    fontSize: 12,
-    fontWeight: '800',
-    color: '#F5EFE6',
-  },
   stepTrack: {
     flexDirection: 'row',
-    gap: 4,
-    marginTop: 2,
+    gap: 3,
   },
   stepSeg: {
     flex: 1,
-    height: 4,
-    borderRadius: 2,
+    height: 2.5,
+    borderRadius: 1.5,
     backgroundColor: 'rgba(255,255,255,0.22)',
   },
   stepSegDone: {
@@ -2014,7 +2075,6 @@ const st = StyleSheet.create({
   },
   act1Stage: {
     flex: 1,
-    justifyContent: 'space-between',
   },
   act2Wrap: {
     flex: 1,
@@ -2046,21 +2106,21 @@ const st = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 3,
     backgroundColor: '#1C1917',
-    borderTopWidth: 2,
+    borderTopWidth: 1.5,
     borderColor: '#F5B800',
   },
   reelBrand: {
-    fontSize: 11,
+    fontSize: 9.5,
     fontWeight: '900',
-    letterSpacing: 1.4,
+    letterSpacing: 1.3,
     color: COLORS.actionYellow,
     flexShrink: 1,
   },
   reelFooterCode: {
-    fontSize: 11,
+    fontSize: 9.5,
     fontWeight: '800',
     color: '#E7E0D5',
     flexShrink: 1,

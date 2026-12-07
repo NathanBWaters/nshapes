@@ -602,11 +602,13 @@ const LevelResults: React.FC<Props> = ({
     </>
   );
 
+  const modalOverlayOpen = Boolean(highlightReelPlan || replayOpen);
+
   return (
     <BattleResultsShell
       backgroundColor={biome.colors.sky}
       cardMaxWidth={440}
-      reduced={reduced}
+      reduced={reduced || modalOverlayOpen}
       stampStars={won && !practice ? stars : 0}
       onScrollBeginDrag={onUserInspecting}
       footer={footerNode}
@@ -646,7 +648,7 @@ const LevelResults: React.FC<Props> = ({
       <BattleResultsHeroBand
         won={won}
         sunburstStars={won && !practice ? stars : 0}
-        reduced={reduced}
+        reduced={reduced || modalOverlayOpen}
         bannerText={
           practice
             ? 'PRACTICE RESULTS'

@@ -212,6 +212,14 @@ export interface MoveSnapshot {
   unlockedWeaponEvolutions?: string[];
   /** Optional frozen cosmetic loadout captured when this run was recorded. */
   loadout?: WardrobeLoadout | null;
+  /** Full authentic `RunState` right before this move fired (powers live-identical HUD). */
+  stateBefore?: RunState;
+  /** Full authentic `RunState` right after this move fired (powers live-identical HUD). */
+  stateAfter?: RunState;
+  /** Card IDs scheduled for replacement on this move (`after.replacing`) so emptied slots match live `GameBoard`. */
+  replacingIds?: string[];
+  /** Authentic post-refill board once subsequent `REPLACE` actions finish dealing fresh cards. */
+  boardReplaced?: Card[];
 }
 
 /** Attach real `Card` objects from `board` onto emitted events so `FxStage` throws authentic Cards (never red placeholder dots). */
@@ -253,6 +261,9 @@ const snapshotOfStep = (
   surge: before.surge,
   equippedEvolutions: { ...after.equippedEvolutions },
   unlockedWeaponEvolutions: [...after.unlockedWeaponEvolutions],
+  stateBefore: before,
+  stateAfter: after,
+  replacingIds: after.replacing.length > 0 ? [...after.replacing] : undefined,
 });
 
 /**
@@ -298,9 +309,12 @@ export const replayMoveSnapshots = (
       foeMaxHp: s.foeMaxHp,
       heartsBefore: s.hearts,
       maxHearts: s.maxHearts,
+      stateBefore: s,
+      stateAfter: s,
     });
   }
 
+  let pendingReplaceIdx: number | null = null;
   for (const recEntry of rec.actions) {
     if ('type' in recEntry) {
       for (let i = 0; i < recEntry.n; i++) {
@@ -318,9 +332,23 @@ export const replayMoveSnapshots = (
     const before = s;
     const prevLogLen = before.log.length;
     const prevEventSeq = before.eventSeq;
-    s = runReducer(s, inflate(recEntry.a, s) as RunAction);
+    const inflated = inflate(recEntry.a, s) as RunAction;
+    s = runReducer(s, inflated);
+    if (inflated.type === 'REPLACE' && pendingReplaceIdx !== null) {
+      const snap = snapshots.get(pendingReplaceIdx);
+      if (snap) {
+        snap.boardReplaced = [...s.board];
+        if (s.replacing.length === 0) pendingReplaceIdx = null;
+      }
+    }
     if (s.log.length > prevLogLen) {
       captureNewlyLogged(before, s, prevLogLen, prevEventSeq);
+      const latestIdx = s.log.length - 1;
+      if (wanted.has(latestIdx) && s.replacing.length > 0) {
+        pendingReplaceIdx = latestIdx;
+      } else if (inflated.type !== 'REPLACE') {
+        pendingReplaceIdx = null;
+      }
     }
   }
 
@@ -551,6 +579,8 @@ export const buildReplayTimeline = (
         surge: state.surge,
         equippedEvolutions: { ...state.equippedEvolutions },
         unlockedWeaponEvolutions: [...state.unlockedWeaponEvolutions],
+        stateBefore: state,
+        stateAfter: state,
       }),
     );
   }
@@ -571,6 +601,7 @@ export const buildReplayTimeline = (
 
   let peakDmg = -1;
   let peakFrameIndex = 0;
+  let pendingTimelineReplaceIdx: number | null = null;
 
   const recordSnapshots = (
     before: RunState,
@@ -655,12 +686,25 @@ export const buildReplayTimeline = (
       const prevLogLen = before.log.length;
       const inflated = inflateAction(entry.a, before) as RunAction;
       state = runReducer(before, inflated);
+      if (inflated.type === 'REPLACE' && pendingTimelineReplaceIdx !== null) {
+        const snap = snapshotsByMoveIndex.get(pendingTimelineReplaceIdx);
+        if (snap) {
+          snap.boardReplaced = [...state.board];
+          if (state.replacing.length === 0) pendingTimelineReplaceIdx = null;
+        }
+      }
       const evs = attachEventCards(
         state.events.filter(ev => ev.id > prevSeq),
         before.board,
       );
       if (state.log.length > prevLogLen) {
         recordSnapshots(before, state, prevLogLen, prevSeq);
+        const latestLogIdxForReplace = state.log.length - 1;
+        if (state.replacing.length > 0) {
+          pendingTimelineReplaceIdx = latestLogIdxForReplace;
+        } else if (inflated.type !== 'REPLACE') {
+          pendingTimelineReplaceIdx = null;
+        }
       }
       const isSetAction = inflated.type === 'MATCH' || state.log.length > prevLogLen;
       const latestLogIdx = state.log.length > prevLogLen ? state.log.length - 1 : null;
@@ -938,6 +982,26 @@ export function buildPreviewRunState(
     level?: LevelDef;
   },
 ): RunState {
+  // Fast path: when a full authentic `RunState` was captured during replay, reuse it verbatim!
+  const authentic = snapshot.stateAfter ?? snapshot.stateBefore;
+  if (authentic) {
+    return {
+      ...authentic,
+      ...(overrides?.level ? { level: overrides.level } : {}),
+      equippedEvolutions: {
+        ...authentic.equippedEvolutions,
+        ...(snapshot.equippedEvolutions ?? {}),
+        ...(overrides?.equippedEvolutions ?? {}),
+      },
+      unlockedWeaponEvolutions: [
+        ...(overrides?.unlockedWeaponEvolutions ??
+          snapshot.unlockedWeaponEvolutions ??
+          authentic.unlockedWeaponEvolutions),
+      ],
+      lastSetIgnition: snapshot.ignition ?? authentic.lastSetIgnition,
+    };
+  }
+
   const boardSize = Math.max(1, snapshot.boardBefore.length);
   const zeroSynergy = createEmptySynergyCounters();
   const metrics = createInitialFightMetrics(boardSize);

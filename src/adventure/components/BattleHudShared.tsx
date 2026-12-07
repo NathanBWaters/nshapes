@@ -1,0 +1,1130 @@
+/**
+ * Canonical Shared Battle HUD Primitives & Layout Styles (`BattleHudShared.tsx`).
+ *
+ * Single source of truth imported by BOTH:
+ *   - `AdventureRun.tsx` (live gameplay)
+ *   - `BattleReplayStage.tsx` (Full Fight replay, Highlight Stage 0.5× inspector,
+ *     and 9:16 Save Clip / Highlight Reel video exporter)
+ *
+ * Keeping `HpBar`, `Hearts`, `MovesLeftBadge`, `ChallengeStrip`,
+ * `CompactChallengePill`, stage sizing metrics, and the 4-band HUD + sky-framed
+ * board styles in ONE shared module guarantees that every visual refinement to
+ * live gameplay automatically appears verbatim in replays and exported clips.
+ */
+import React, { useEffect, useRef } from 'react';
+import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import Animated, {
+  cancelAnimation,
+  useAnimatedStyle,
+  useSharedValue,
+  withDelay,
+  withSequence,
+  withSpring,
+  withTiming,
+} from 'react-native-reanimated';
+import Icon from '@/components/Icon';
+import { RollingNumber } from '@/components/RollingNumber';
+import { band } from '@/audio';
+import { useAppActive } from '@/hooks/useAppActive';
+import { useReducedMotion } from '@/hooks/useReducedMotion';
+import { COLORS } from '@/utils/colors';
+import { MONO_FONT } from '@/utils/fonts';
+import { EASE, MS, SPRING } from '@/utils/motion';
+import { scaleText, useTextScale } from '@/utils/textSizeStorage';
+import type { ChallengeProgress } from '../engine/challenges';
+import { fxClock, fxMs } from '../fx/clock';
+import { hitSlopFor, NOOP } from './PassiveChips';
+import { Heart, INK } from './ui';
+
+/**
+ * The foe's HP bar: GPU-composited `scaleX` fill + delayed pale damage trail
+ * (zero per-frame Yoga/CSS layout `width` recalculation). A practice dummy's bar reads ∞.
+ *
+ * In live gameplay (`fromHp === undefined`), drains reactively whenever `hp` drops.
+ * In single-move / highlight replay (`fromHp !== undefined`), animates smoothly
+ * from `fromHp` → `hp` whenever `playNonce` or values change.
+ */
+export const HpBar: React.FC<{
+  hp: number;
+  max: number;
+  endless?: boolean;
+  rivalPacePct?: number | null;
+  rivalName?: string;
+  /** Optional starting HP for highlight clip drain playback (`fromHp -> hp`). */
+  fromHp?: number;
+  /** Monotonic trigger to re-run highlight clip drain animation when replaying. */
+  playNonce?: number;
+  /** Explicit reduced-motion override (combined with OS preference). */
+  reduced?: boolean;
+  /** Optional unit suffix appended to the numeric readout (e.g. `""` in live, `" HP"` if desired). */
+  hpSuffix?: string;
+}> = ({
+  hp,
+  max,
+  endless,
+  rivalPacePct = null,
+  rivalName,
+  fromHp,
+  playNonce = 0,
+  reduced = false,
+  hpSuffix = '',
+}) => {
+  const appActive = useAppActive();
+  const osReducedMotion = useReducedMotion();
+  const reducedMotion = reduced || osReducedMotion;
+  const safeMax = Math.max(1, max);
+  const pct = max > 0 ? Math.max(0, Math.min(1, hp / safeMax)) : 0;
+  const fromPct =
+    fromHp !== undefined ? Math.max(0, Math.min(1, fromHp / safeMax)) : pct;
+  const isHighlightDrain = fromHp !== undefined;
+
+  const fill = useSharedValue(isHighlightDrain ? fromPct : pct);
+  const trail = useSharedValue(isHighlightDrain ? fromPct : pct);
+  const trailTargetRef = useRef(pct);
+  const trailTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    if (isHighlightDrain) {
+      if (trailTimerRef.current) {
+        clearTimeout(trailTimerRef.current);
+        trailTimerRef.current = null;
+      }
+      cancelAnimation(fill);
+      cancelAnimation(trail);
+      if (!appActive || reducedMotion || Math.abs(fromPct - pct) < 0.001) {
+        fill.value = pct;
+        trail.value = pct;
+        return;
+      }
+      fill.value = fromPct;
+      trail.value = fromPct;
+      fill.value = withDelay(
+        180,
+        withTiming(pct, { duration: fxMs(MS.move), easing: EASE.impact })
+      );
+      trail.value = withDelay(
+        420,
+        withTiming(pct, { duration: fxMs(MS.hero), easing: EASE.ui })
+      );
+      return;
+    }
+
+    const prevTarget = trailTargetRef.current;
+    trailTargetRef.current = pct;
+
+    if (!appActive || reducedMotion) {
+      if (trailTimerRef.current) {
+        clearTimeout(trailTimerRef.current);
+        trailTimerRef.current = null;
+      }
+      cancelAnimation(fill);
+      cancelAnimation(trail);
+      fill.value = pct;
+      trail.value = pct;
+      return;
+    }
+
+    const rising = pct > prevTarget;
+    fill.value = withTiming(pct, { duration: fxMs(MS.feedback), easing: EASE.enter });
+    if (rising) {
+      if (trailTimerRef.current) {
+        clearTimeout(trailTimerRef.current);
+        trailTimerRef.current = null;
+      }
+      cancelAnimation(trail);
+      trail.value = pct;
+    } else if (!trailTimerRef.current) {
+      // Non-resetting catch-up timer so rapid multi-beat cascades smoothly drain trail instead of freezing forever
+      trailTimerRef.current = setTimeout(() => {
+        trailTimerRef.current = null;
+        trail.value = withTiming(trailTargetRef.current, { duration: fxMs(MS.move), easing: EASE.ui });
+      }, fxMs(220));
+    }
+  }, [isHighlightDrain, fromPct, pct, playNonce, appActive, reducedMotion, fill, trail]);
+
+  useEffect(() => () => {
+    if (trailTimerRef.current) {
+      clearTimeout(trailTimerRef.current);
+      trailTimerRef.current = null;
+    }
+    cancelAnimation(fill);
+    cancelAnimation(trail);
+  }, [fill, trail]);
+
+  const fillStyle = useAnimatedStyle(() => ({
+    opacity: fill.value <= 0.001 ? 0 : 1,
+    transform: [{ scaleX: Math.max(0.0001, fill.value) }],
+  }));
+  const trailStyle = useAnimatedStyle(() => ({
+    opacity: trail.value <= 0.001 ? 0 : 1,
+    transform: [{ scaleX: Math.max(0.0001, trail.value) }],
+  }));
+
+  const shownHp = Math.max(0, Math.round(hp));
+  const shownMax = Math.round(max);
+
+  return (
+    <View
+      testID="run-foe-hp"
+      style={battleHudStyles.hpTrack}
+      accessibilityLabel={endless ? 'Foe health: endless' : `Foe health ${shownHp} of ${shownMax}`}
+    >
+      <Animated.View testID="run-foe-hp-trail" style={[battleHudStyles.hpFill, battleHudStyles.hpTrail, trailStyle]} />
+      <Animated.View
+        testID="run-foe-hp-fill"
+        style={[
+          battleHudStyles.hpFill,
+          {
+            backgroundColor: endless
+              ? COLORS.redSurface
+              : pct > 0.5
+                ? COLORS.redSurface
+                : pct > 0.25
+                  ? COLORS.orangeSurface
+                  : '#B91C1C',
+          },
+          fillStyle,
+        ]}
+      />
+      {!endless && rivalPacePct !== null && (
+        <View
+          testID="run-rival-pace-pip"
+          pointerEvents="none"
+          accessibilityLabel={rivalName ? `${rivalName}'s pace marker` : 'Rival pace marker'}
+          style={[
+            battleHudStyles.rivalPacePip,
+            { left: `${Math.max(2, Math.min(98, Math.round(rivalPacePct * 100)))}%` },
+          ]}
+        />
+      )}
+      {endless ? (
+        <Text style={[battleHudStyles.hpText, battleHudStyles.hpEndless]}>∞</Text>
+      ) : (
+        <View style={battleHudStyles.hpTextPill} pointerEvents="none">
+          <RollingNumber
+            value={shownHp}
+            format={n => `${Math.round(n)} / ${shownMax}${hpSuffix}`}
+            durationMs={fxMs(MS.feedback)}
+            style={battleHudStyles.hpText}
+          />
+        </View>
+      )}
+    </View>
+  );
+};
+
+/**
+ * The ★★★ goal, under the fight. It jumps each time it moves forward ("1/2"),
+ * and turns teal with a tick when it is met.
+ */
+export const ChallengeStrip: React.FC<{
+  text: string;
+  met: boolean;
+  failed: boolean;
+  /** Optional ★★ goal shown alongside ★★★ on dual-goal levels (e.g. 1-2) */
+  secondaryGoal?: ChallengeProgress;
+  guardPress?: boolean;
+  noBottomBleed?: boolean;
+  onPress?: () => void;
+}> = ({ text, met, failed, secondaryGoal, guardPress = false, noBottomBleed = false, onPress }) => {
+  const reducedMotion = useReducedMotion();
+  const textScale = useTextScale();
+  const pop = useSharedValue(1);
+  const first = useRef(true);
+  const prevMetRef = useRef({ star2: Boolean(secondaryGoal?.met), star3: met });
+  const secText = secondaryGoal?.text ?? '';
+  const secMet = secondaryGoal?.met ?? false;
+  const secFailed = secondaryGoal?.failed ?? false;
+  useEffect(() => {
+    if (first.current) {
+      first.current = false;
+      prevMetRef.current = { star2: secMet, star3: met };
+      return;
+    }
+    const prev = prevMetRef.current;
+    prevMetRef.current = { star2: secMet, star3: met };
+    const newlyStar2 = Boolean(secondaryGoal) && secMet && !prev.star2;
+    const newlyStar3 = met && !prev.star3;
+    const allMetNow = secondaryGoal ? secMet && met : met;
+    if (failed && (!secondaryGoal || secFailed)) return;
+    if (!reducedMotion) {
+      cancelAnimation(pop);
+      const settle =
+        fxClock.slow > 1
+          ? withTiming(1, { duration: fxMs(MS.quick), easing: EASE.enterSoft })
+          : withSpring(1, SPRING.snappy);
+      pop.value = withSequence(
+        withTiming(allMetNow || newlyStar2 || newlyStar3 ? 1.08 : 1.04, { duration: fxMs(80), easing: EASE.enter }),
+        settle
+      );
+    }
+    if (secondaryGoal) {
+      if (allMetNow && (newlyStar2 || newlyStar3)) band.cue('star', { amount: 3 });
+      else if (newlyStar2 || newlyStar3) band.cue('star', { amount: 2 });
+    } else if (newlyStar3) {
+      band.cue('star', { amount: 3 });
+    }
+    return () => cancelAnimation(pop);
+  }, [text, met, failed, secText, secMet, secFailed, secondaryGoal, reducedMotion, pop]);
+
+  const style = useAnimatedStyle(() => ({ transform: [{ scale: pop.value }] }));
+  const a11yLabel = secondaryGoal
+    ? `Two star goal: ${secText}${secMet ? ', done' : ''}. Three star goal: ${text}${met ? ', done' : ''}`
+    : `Three star goal: ${text}${met ? ', done' : ''}`;
+
+  if (secondaryGoal) {
+    return (
+      <TouchableOpacity
+        testID="run-challenge"
+        onPress={guardPress ? NOOP : onPress}
+        onLongPress={guardPress ? onPress : undefined}
+        delayLongPress={250}
+        hitSlop={hitSlopFor(180, 44, noBottomBleed)}
+        disabled={!onPress}
+        activeOpacity={guardPress ? 1 : 0.75}
+        accessibilityRole={onPress ? 'button' : undefined}
+        accessibilityLabel={a11yLabel}
+      >
+        <Animated.View style={[battleHudStyles.dualChallengeWrap, style]}>
+          <View testID="run-challenge-star2" style={[battleHudStyles.challenge, secMet && battleHudStyles.challengeMet, secFailed && { opacity: 0.55 }]}>
+            <Text style={battleHudStyles.challengeStar}>★★</Text>
+            <Text style={[battleHudStyles.challengeText, { fontSize: scaleText(11, textScale) }, secFailed && { textDecorationLine: 'line-through' }]} numberOfLines={1}>
+              {secText}
+            </Text>
+            {secMet && <Icon name="lorc/checked-shield" size={13} color={COLORS.tealSurface} />}
+          </View>
+          <View testID="run-challenge-star3" style={[battleHudStyles.challenge, met && battleHudStyles.challengeMet, failed && { opacity: 0.55 }]}>
+            <Text style={battleHudStyles.challengeStar}>★★★</Text>
+            <Text style={[battleHudStyles.challengeText, { fontSize: scaleText(11, textScale) }, failed && { textDecorationLine: 'line-through' }]} numberOfLines={1}>
+              {text}
+            </Text>
+            {met && <Icon name="lorc/checked-shield" size={13} color={COLORS.tealSurface} />}
+          </View>
+        </Animated.View>
+      </TouchableOpacity>
+    );
+  }
+
+  return (
+    <TouchableOpacity
+      testID="run-challenge"
+      onPress={guardPress ? NOOP : onPress}
+      onLongPress={guardPress ? onPress : undefined}
+      delayLongPress={250}
+      hitSlop={hitSlopFor(180, 24, noBottomBleed)}
+      disabled={!onPress}
+      activeOpacity={guardPress ? 1 : 0.75}
+      accessibilityRole={onPress ? 'button' : undefined}
+      accessibilityLabel={a11yLabel}
+    >
+      <Animated.View style={[battleHudStyles.challenge, met && battleHudStyles.challengeMet, failed && { opacity: 0.55 }, style]}>
+        <Text style={battleHudStyles.challengeStar}>★★★</Text>
+        <Text style={[battleHudStyles.challengeText, { fontSize: scaleText(11, textScale) }, failed && { textDecorationLine: 'line-through' }]} numberOfLines={1}>{text}</Text>
+        {met && <Icon name="lorc/checked-shield" size={14} color={COLORS.tealSurface} />}
+      </Animated.View>
+    </TouchableOpacity>
+  );
+};
+
+/** Your hearts, under your fighter on a roomy stage or beside them on a compact stage. */
+export const Hearts: React.FC<{
+  hearts: number;
+  max: number;
+  compact?: boolean;
+  showYouLabel?: boolean;
+  inlineCompact?: boolean;
+}> = ({
+  hearts,
+  max,
+  compact = false,
+  showYouLabel = false,
+  inlineCompact = compact,
+}) => {
+  if (max > 5 || (compact && max > 3)) {
+    return (
+      <View
+        style={[
+          battleHudStyles.heartsPill,
+          compact && battleHudStyles.heartsPillCompact,
+          inlineCompact && battleHudStyles.heartsPillInline,
+        ]}
+        accessibilityLabel={`Your hearts: ${hearts} of ${max}`}
+      >
+        {showYouLabel && <Text style={battleHudStyles.heartsYouTag}>YOU</Text>}
+        <Heart size={compact ? 11 : 13} />
+        <Text style={[battleHudStyles.heartsText, compact && battleHudStyles.heartsTextCompact]}>{hearts}/{max}</Text>
+      </View>
+    );
+  }
+  return (
+    <View
+      style={[
+        battleHudStyles.heartsPill,
+        compact && battleHudStyles.heartsPillCompact,
+        inlineCompact && battleHudStyles.heartsPillInline,
+      ]}
+      accessibilityLabel={`Your hearts: ${hearts} of ${max}`}
+    >
+      {showYouLabel && <Text style={battleHudStyles.heartsYouTag}>YOU</Text>}
+      {Array.from({ length: max }).map((_, i) => (
+        <Heart key={i} size={compact ? 11 : 13} filled={i < hearts} />
+      ))}
+    </View>
+  );
+};
+
+/** Concise 1-token summary for the compact portrait ★★★ pill (full text always opens on tap). */
+export const shortChallengeBadge = (text: string, met: boolean, failed: boolean): string => {
+  if (met) return '✓';
+  if (failed) return '✕';
+  const frac = text.match(/\b(\d+\s*\/\s*\d+)\b/);
+  if (frac) return frac[1].replace(/\s+/g, '');
+  const secs = text.match(/\b(\d+s)\b/i);
+  if (secs) return secs[1];
+  return 'Goal';
+};
+
+/** Compact ★★★ progress pill used in Band 1 (when Parry is active) or Band 4 (beside Damage). */
+export const CompactChallengePill: React.FC<{
+  text: string;
+  met: boolean;
+  failed: boolean;
+  guardPress?: boolean;
+  noBottomBleed?: boolean;
+  tall?: boolean;
+  onPress?: () => void;
+}> = ({ text, met, failed, guardPress = false, noBottomBleed = false, tall = false, onPress }) => {
+  const reducedMotion = useReducedMotion();
+  const pop = useSharedValue(1);
+  const first = useRef(true);
+  const prevMet = useRef(met);
+  useEffect(() => {
+    if (first.current) {
+      first.current = false;
+      prevMet.current = met;
+      return;
+    }
+    const newlyMet = !prevMet.current && met;
+    prevMet.current = met;
+    if (failed) return;
+    if (!reducedMotion) {
+      cancelAnimation(pop);
+      const settle =
+        fxClock.slow > 1
+          ? withTiming(1, { duration: fxMs(MS.quick), easing: EASE.enterSoft })
+          : withSpring(1, SPRING.snappy);
+      pop.value = withSequence(
+        withTiming(met ? 1.12 : 1.06, { duration: fxMs(80), easing: EASE.enter }),
+        settle
+      );
+    }
+    if (newlyMet) band.cue('star', { amount: 3 });
+    return () => cancelAnimation(pop);
+  }, [text, met, failed, reducedMotion, pop]);
+  const style = useAnimatedStyle(() => ({ transform: [{ scale: pop.value }] }));
+  const badge = shortChallengeBadge(text, met, failed);
+  return (
+    <TouchableOpacity
+      testID="run-challenge"
+      onPress={guardPress ? NOOP : onPress}
+      onLongPress={guardPress ? onPress : undefined}
+      delayLongPress={250}
+      hitSlop={hitSlopFor(56, tall ? 29 : 22, noBottomBleed)}
+      disabled={!onPress}
+      activeOpacity={guardPress ? 1 : 0.75}
+      accessibilityRole={onPress ? 'button' : undefined}
+      accessibilityLabel={`Three star goal: ${text}${met ? ', done' : ''}`}
+    >
+      <Animated.View
+        style={[
+          battleHudStyles.compactChallengePill,
+          tall && battleHudStyles.compactChallengePillTall,
+          met && battleHudStyles.challengeMet,
+          failed && { opacity: 0.55 },
+          style,
+        ]}
+      >
+        <Text style={battleHudStyles.challengeStar}>★★★</Text>
+        <Text
+          style={[
+            battleHudStyles.compactChallengeVal,
+            met && battleHudStyles.compactChallengeValMet,
+            failed && { textDecorationLine: 'line-through' },
+          ]}
+          numberOfLines={1}
+        >
+          {badge}
+        </Text>
+      </Animated.View>
+    </TouchableOpacity>
+  );
+};
+
+/**
+ * Prominent 3-tier remaining-moves badge so players never miss a move limit (e.g. 8 moves on 1-3).
+ * Escalates visually at <= 4 (orange) and <= 2 (crimson) with a 1-shot GPU spring pop on decrement.
+ */
+export const MovesLeftBadge: React.FC<{ movesLeft: number; effects: boolean; compact?: boolean }> = ({
+  movesLeft,
+  effects,
+  compact = false,
+}) => {
+  const reducedMotion = useReducedMotion();
+  const pop = useSharedValue(1);
+  const prevMovesRef = useRef(movesLeft);
+
+  useEffect(() => {
+    const prev = prevMovesRef.current;
+    prevMovesRef.current = movesLeft;
+    if (movesLeft >= prev || !effects || reducedMotion) return;
+    cancelAnimation(pop);
+    pop.value = withSequence(
+      withTiming(movesLeft <= 2 ? 1.16 : 1.09, { duration: 75, easing: EASE.enter }),
+      withSpring(1, SPRING.snappy)
+    );
+    return () => cancelAnimation(pop);
+  }, [movesLeft, effects, reducedMotion, pop]);
+
+  useEffect(() => () => cancelAnimation(pop), [pop]);
+
+  const animStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: pop.value }],
+  }));
+
+  const isCritical = movesLeft <= 2;
+  const isLow = !isCritical && movesLeft <= 4;
+  const label = compact
+    ? movesLeft === 1
+      ? 'LAST!'
+      : 'MOVES'
+    : movesLeft === 1
+      ? 'LAST MATCH!'
+      : isCritical
+        ? 'MATCHES LEFT!'
+        : 'MATCHES LEFT';
+
+  return (
+    <Animated.View
+      testID="run-moves-left"
+      style={[
+        battleHudStyles.movesBadge,
+        compact && battleHudStyles.movesBadgeCompact,
+        isLow && battleHudStyles.movesBadgeLow,
+        isCritical && battleHudStyles.movesBadgeCritical,
+        animStyle,
+      ]}
+      accessibilityLabel={`${movesLeft} ${movesLeft === 1 ? 'Match' : 'Matches'} left`}
+    >
+      <View
+        style={[
+          battleHudStyles.movesCountPill,
+          compact && battleHudStyles.movesCountPillCompact,
+          isLow && battleHudStyles.movesCountPillLow,
+          isCritical && battleHudStyles.movesCountPillCritical,
+        ]}
+      >
+        <Text
+          style={[
+            battleHudStyles.movesCountText,
+            isLow && battleHudStyles.movesCountTextLow,
+            isCritical && battleHudStyles.movesCountTextCritical,
+          ]}
+        >
+          {movesLeft}
+        </Text>
+      </View>
+      <Text
+        style={[
+          battleHudStyles.movesLabelText,
+          isLow && battleHudStyles.movesLabelTextLow,
+          isCritical && battleHudStyles.movesLabelTextCritical,
+        ]}
+        numberOfLines={1}
+      >
+        {label}
+      </Text>
+    </Animated.View>
+  );
+};
+
+/** Exact canonical portrait/battle HUD styles shared between `AdventureRun` and `BattleReplayStage`. */
+export const battleHudStyles = StyleSheet.create({
+  root: { flex: 1 },
+  hud: {
+    backgroundColor: COLORS.canvasWhite,
+    borderBottomWidth: 1.5,
+    borderBottomColor: '#2B2623',
+    paddingHorizontal: 8,
+    paddingTop: 3,
+    paddingBottom: 3,
+    gap: 3,
+    zIndex: 20,
+  },
+  hudCompact: {
+    paddingTop: 2.5,
+    paddingBottom: 2,
+    gap: 2,
+  },
+  hudTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  foeNameRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 5,
+  },
+  foeNameGroup: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  foeName: {
+    fontWeight: '900',
+    fontSize: 13.5,
+    color: INK,
+    flexShrink: 1,
+  },
+  bossTag: {
+    fontWeight: '900',
+    fontSize: 11,
+    letterSpacing: 0.8,
+    color: INK,
+    backgroundColor: COLORS.actionYellow,
+    borderWidth: 1,
+    borderColor: INK,
+    borderRadius: 4,
+    paddingHorizontal: 4,
+    overflow: 'hidden',
+  },
+  wave: {
+    fontWeight: '900',
+    fontSize: 11,
+    color: '#57534E',
+    letterSpacing: 0.3,
+    fontVariant: ['tabular-nums'],
+  },
+  hudTopRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    flexShrink: 0,
+  },
+  topClockPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 2.5,
+    minWidth: 42,
+    height: 20,
+    paddingHorizontal: 5,
+    borderRadius: 999,
+    backgroundColor: COLORS.paperBeige,
+    borderWidth: 1,
+    borderColor: '#C9C2B8',
+    flexShrink: 0,
+  },
+  topClockText: {
+    fontSize: 11,
+    fontWeight: '900',
+    color: INK,
+    fontVariant: ['tabular-nums'],
+  },
+  topClockTextWarn: { color: '#B91C1C' },
+  hpTrack: {
+    height: 16,
+    borderRadius: 4,
+    borderWidth: 1.5,
+    borderColor: '#2B2623',
+    backgroundColor: '#F1E9E0',
+    overflow: 'hidden',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  hpFill: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    top: 0,
+    bottom: 0,
+    transformOrigin: 'left center',
+  },
+  rivalPacePip: {
+    position: 'absolute',
+    top: 1,
+    bottom: 1,
+    width: 4,
+    marginLeft: -2,
+    borderRadius: 2,
+    backgroundColor: COLORS.actionYellow,
+    borderWidth: 1,
+    borderColor: INK,
+    zIndex: 4,
+  },
+  hpTrail: { backgroundColor: '#FFE9A8' },
+  hpTextPill: {
+    backgroundColor: 'rgba(255, 253, 247, 0.9)',
+    paddingHorizontal: 6,
+    borderRadius: 3,
+  },
+  hpText: {
+    textAlign: 'center',
+    fontWeight: '900',
+    fontSize: 11,
+    color: INK,
+    fontVariant: ['tabular-nums'],
+  },
+  hpEndless: {
+    fontSize: 15,
+    lineHeight: 16,
+    color: COLORS.canvasWhite,
+  },
+  stage: {
+    borderRadius: 11,
+    borderWidth: 1.5,
+    borderColor: '#2B2623',
+    paddingHorizontal: 8,
+    paddingTop: 3,
+    paddingBottom: 2.5,
+    overflow: 'visible',
+  },
+  stageCompact: {
+    borderRadius: 9,
+    paddingHorizontal: 7,
+    paddingTop: 2,
+    paddingBottom: 2,
+  },
+  stageClip: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    top: 0,
+    bottom: 0,
+    borderRadius: 10,
+    overflow: 'hidden',
+  },
+  stageFloor: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    gap: 4,
+  },
+  stageSide: {
+    alignItems: 'center',
+    gap: 2,
+  },
+  stageSideCompact: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    gap: 4,
+  },
+  heroStageMeta: {
+    flexDirection: 'column',
+    alignItems: 'flex-start',
+    justifyContent: 'flex-end',
+    gap: 2.5,
+    paddingBottom: 2,
+    flexShrink: 1,
+  },
+  heroStageChips: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    flexWrap: 'nowrap',
+  },
+  stageMicroChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2.5,
+    height: 22,
+    paddingHorizontal: 5,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: '#B8B0A4',
+    backgroundColor: 'rgba(255, 253, 245, 0.92)',
+  },
+  stageMiddle: {
+    flex: 1,
+    minWidth: 0,
+    alignSelf: 'stretch',
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingBottom: 3,
+  },
+  stageMiddleCompact: {
+    justifyContent: 'flex-start',
+    paddingTop: 2,
+    paddingBottom: 10,
+  },
+  counters: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexWrap: 'wrap',
+    columnGap: 5,
+    rowGap: 1,
+    paddingHorizontal: 4,
+  },
+  comboPill: {
+    backgroundColor: COLORS.orangeSurface,
+    borderRadius: 999,
+    borderWidth: 1.5,
+    borderColor: INK,
+    paddingHorizontal: 6,
+    paddingVertical: 0.5,
+  },
+  comboText: {
+    fontSize: 11.5,
+    fontWeight: '900',
+    color: COLORS.canvasWhite,
+    fontVariant: ['tabular-nums'],
+  },
+  foeStageWrap: {
+    position: 'relative',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+  },
+  bossShadowHalo: {
+    position: 'absolute',
+    bottom: -1,
+    backgroundColor: 'rgba(18, 18, 18, 0.32)',
+  },
+  heartsPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
+    paddingHorizontal: 5.5,
+    paddingVertical: 1,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: '#6B655D',
+    backgroundColor: 'rgba(255, 253, 245, 0.94)',
+  },
+  heartsPillCompact: {
+    paddingHorizontal: 4.5,
+    paddingVertical: 0.5,
+  },
+  heartsPillInline: {
+    marginBottom: 3,
+    marginLeft: 2,
+  },
+  heartsYouTag: {
+    fontSize: 8.5,
+    fontWeight: '900',
+    letterSpacing: 0.5,
+    color: COLORS.tealSurface,
+    marginRight: 2,
+  },
+  heartsText: {
+    fontWeight: '900',
+    color: INK,
+    fontSize: 11,
+    fontVariant: ['tabular-nums'],
+  },
+  heartsTextCompact: { fontSize: 11 },
+  actionDockRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 6,
+  },
+  actionDockRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    flexShrink: 0,
+  },
+  coinChipQuiet: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2.5,
+    paddingHorizontal: 3,
+  },
+  coinChipText: {
+    flexShrink: 1,
+    fontFamily: MONO_FONT,
+    fontWeight: '900',
+    color: INK,
+    fontSize: 11,
+    fontVariant: ['tabular-nums'],
+  },
+  statusParryRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  statText: {
+    flexShrink: 1,
+    fontWeight: '900',
+    color: INK,
+    fontSize: 11,
+    fontVariant: ['tabular-nums'],
+  },
+  statWarn: {
+    backgroundColor: '#FFE1DE',
+    borderColor: COLORS.impactRed,
+  },
+  shieldChip: {
+    backgroundColor: '#DBEAFE',
+    borderColor: '#1D4ED8',
+  },
+  shieldChipText: { color: '#1E3A8A' },
+  synergyRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3.5,
+    flexWrap: 'wrap',
+  },
+  purityChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    minHeight: 22,
+    maxWidth: '100%',
+    backgroundColor: COLORS.paperBeige,
+    borderRadius: 999,
+    borderWidth: 1.5,
+    borderColor: INK,
+    paddingHorizontal: 6.5,
+    paddingVertical: 1.5,
+  },
+  purityChipHot: {
+    backgroundColor: '#CCFBF1',
+    borderColor: '#0F766E',
+  },
+  purityChipText: {
+    flexShrink: 1,
+    fontSize: 11,
+    fontWeight: '800',
+    color: INK,
+    fontVariant: ['tabular-nums'],
+  },
+  shadingOverrideChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    minHeight: 22,
+    maxWidth: '100%',
+    backgroundColor: '#EDE9FE',
+    borderRadius: 999,
+    borderWidth: 1.5,
+    borderColor: '#6D28D9',
+    paddingHorizontal: 6.5,
+    paddingVertical: 1.5,
+  },
+  shadingOverrideText: {
+    flexShrink: 1,
+    fontSize: 11,
+    fontWeight: '900',
+    color: '#4C1D95',
+    fontVariant: ['tabular-nums'],
+  },
+  slotPowerHudChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    minHeight: 22,
+    maxWidth: '100%',
+    backgroundColor: '#FEF3C7',
+    borderRadius: 999,
+    borderWidth: 1.5,
+    borderColor: '#B45309',
+    paddingHorizontal: 6.5,
+    paddingVertical: 1.5,
+  },
+  slotPowerHudText: {
+    flexShrink: 1,
+    fontSize: 11,
+    fontWeight: '900',
+    color: '#78350F',
+    fontVariant: ['tabular-nums'],
+  },
+  dualChallengeWrap: { gap: 2.5 },
+  challenge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    minHeight: 22,
+    backgroundColor: COLORS.paperBeige,
+    borderRadius: 4,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+  },
+  challengeMet: { backgroundColor: '#D4F4EE' },
+  challengeStar: { color: '#E0A800', fontSize: 11, fontWeight: '900' },
+  challengeText: {
+    flex: 1,
+    fontSize: 11,
+    fontWeight: '700',
+    color: INK,
+    fontVariant: ['tabular-nums'],
+  },
+  compactChallengePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 3,
+    height: 20,
+    paddingHorizontal: 5,
+    borderRadius: 999,
+    backgroundColor: COLORS.paperBeige,
+    borderWidth: 1,
+    borderColor: '#C9C2B8',
+    flexShrink: 0,
+  },
+  compactChallengePillTall: {
+    height: 29,
+    borderRadius: 8,
+    paddingHorizontal: 8,
+    borderWidth: 1.5,
+    borderColor: '#C9C2B8',
+  },
+  compactChallengeVal: {
+    flexShrink: 1,
+    fontSize: 11,
+    fontWeight: '900',
+    color: INK,
+    fontVariant: ['tabular-nums'],
+  },
+  compactChallengeValMet: { color: '#0F766E' },
+  movesBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    minHeight: 28,
+    paddingLeft: 4,
+    paddingRight: 8,
+    paddingVertical: 2,
+    borderRadius: 999,
+    borderWidth: 2,
+    borderBottomWidth: 3,
+    borderColor: INK,
+    backgroundColor: '#FEF3C7',
+    flexShrink: 0,
+  },
+  movesBadgeCompact: {
+    gap: 4,
+    minHeight: 20,
+    paddingLeft: 2,
+    paddingRight: 6,
+    paddingVertical: 1,
+    borderWidth: 1.5,
+    borderBottomWidth: 1.5,
+  },
+  movesBadgeLow: {
+    backgroundColor: '#FFEDD5',
+    borderColor: '#C2410C',
+  },
+  movesBadgeCritical: {
+    backgroundColor: '#DC2626',
+    borderColor: '#7F1D1D',
+  },
+  movesCountPill: {
+    minWidth: 22,
+    height: 20,
+    borderRadius: 10,
+    paddingHorizontal: 5,
+    backgroundColor: INK,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  movesCountPillCompact: {
+    minWidth: 18,
+    height: 16,
+    borderRadius: 8,
+    paddingHorizontal: 4,
+  },
+  movesCountPillLow: { backgroundColor: '#EA580C' },
+  movesCountPillCritical: { backgroundColor: COLORS.canvasWhite },
+  movesCountText: {
+    fontSize: 12,
+    fontWeight: '900',
+    color: COLORS.actionYellow,
+    fontVariant: ['tabular-nums'],
+  },
+  movesCountTextLow: { color: COLORS.canvasWhite },
+  movesCountTextCritical: { color: '#B91C1C' },
+  movesLabelText: {
+    flexShrink: 1,
+    fontSize: 10.5,
+    fontWeight: '900',
+    letterSpacing: 0.4,
+    color: INK,
+  },
+  movesLabelTextLow: { color: '#9A3412' },
+  movesLabelTextCritical: { color: COLORS.canvasWhite },
+  boardWrap: {
+    flex: 1,
+    minWidth: 0,
+    minHeight: 0,
+    paddingHorizontal: 4,
+    paddingTop: 8,
+    paddingBottom: 4,
+  },
+  boardWrapCompact: {
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  boardInner: {
+    flex: 1,
+    width: '100%',
+    minHeight: 0,
+    position: 'relative',
+  },
+  boardInnerPortraitClip: {
+    overflow: 'hidden',
+  },
+  boardGrid: {
+    flex: 1,
+    flexDirection: 'column',
+    padding: 5,
+    gap: 5,
+    backgroundColor: COLORS.paperBeige,
+    minHeight: 0,
+  },
+  boardRow: {
+    flex: 1,
+    flexDirection: 'row',
+    gap: 5,
+    minHeight: 0,
+  },
+  cardSlot: {
+    flex: 1,
+    minWidth: 0,
+    minHeight: 0,
+    height: '100%',
+    maxHeight: '100%',
+    position: 'relative',
+  },
+  emptiedSlot: {
+    flex: 1,
+    borderRadius: 12,
+    backgroundColor: 'rgba(56, 56, 56, 0.05)',
+  },
+  frozen: {
+    position: 'absolute',
+    top: 10,
+    alignSelf: 'center',
+    zIndex: 60,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#DBEAFE',
+    borderWidth: 2,
+    borderColor: '#1D4ED8',
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 4,
+  },
+  frozenText: {
+    fontWeight: '900',
+    fontSize: 12,
+    color: '#1D4ED8',
+    letterSpacing: 1,
+    fontVariant: ['tabular-nums'],
+  },
+});

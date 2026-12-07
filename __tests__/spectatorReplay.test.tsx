@@ -427,7 +427,7 @@ describe('Social UI: RivalComparisonCard, LeaderboardModal & SpectatorReplayModa
     const view = render(
       <SpectatorReplayModal visible replay={wagerReplay} onClose={jest.fn()} />,
     );
-    expect(view.getByText(new RegExp(`/ ${live.foeMaxHp} HP`))).toBeTruthy();
+    expect(view.getByText(new RegExp(`/ ${live.foeMaxHp}\\b`))).toBeTruthy();
     view.unmount();
   });
 

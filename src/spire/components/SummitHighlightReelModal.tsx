@@ -1392,14 +1392,21 @@ export function SummitHighlightReelModal({
 
     clearScheduledTimers();
     const safeSeed = recap.seed.replace(/[^a-zA-Z0-9_-]/g, '-');
+    let lastFrameUiAt = 0;
     const handle = startLiveElementVideoRecording({
       element: domEl,
       fileBaseName: `nshapes-summit-reel-${safeSeed}`,
       width: 720,
       height: 1280,
-      fps: 24,
+      fps: 30,
       skipDelivery: true,
-      onFrame: count => setRecordingFrames(count),
+      onFrame: count => {
+        const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+        if (count <= 1 || now - lastFrameUiAt >= 450) {
+          lastFrameUiAt = now;
+          setRecordingFrames(count);
+        }
+      },
     });
 
     if (!handle) {

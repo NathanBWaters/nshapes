@@ -342,7 +342,7 @@ const SpireEndScreen: React.FC<Props> = ({
   );
   const leadMember = recap.crew[0];
   const crestCrew = useMemo(() => recap.crew.slice(0, 4), [recap.crew]);
-  const modalOverlayOpen = showSummitReel || showGroupPhoto;
+  const modalOverlayOpen = showSummitReel || showGroupPhoto || Boolean(highlightReelPlan) || replayOpen;
   const animateEndAvatars = !motionReduced && !modalOverlayOpen;
   const victorSubject = recap.isCoop ? `Your ${recap.crew.length}-hero crew` : run.fighter;
   const victorySubtitle = run.isDaily
