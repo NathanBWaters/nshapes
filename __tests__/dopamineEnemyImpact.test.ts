@@ -627,11 +627,13 @@ describe('Act 1 -> Act 2 -> Act 3 Dopamine Max Enemy Homing & Impact Bursts', ()
     expect(stamps).toHaveLength(2);
 
     const [blastStamp, mendingStamp] = stamps;
+    expect(blastStamp.weaponName).toBe('Blast Powder');
     expect(blastStamp.icon).toBe(WEAPON_DOPAMINE_PROFILES['blast-powder'].icon);
     expect(blastStamp.explosionDelayMs).toBe(85);
     expect(blastStamp.slotRects).toEqual([DEFAULT_RECTS['slot:4'], DEFAULT_RECTS['slot:8']]);
     expect(blastStamp.nonGhostSlotRects).toEqual([DEFAULT_RECTS['slot:8']]);
 
+    expect(mendingStamp.weaponName).toBe('Mending Charm');
     expect(mendingStamp.icon).toBe(WEAPON_DOPAMINE_PROFILES['mending-charm'].icon);
     expect(mendingStamp.slotRects).toEqual([DEFAULT_RECTS['slot:0']]);
 
@@ -645,6 +647,7 @@ describe('Act 1 -> Act 2 -> Act 3 Dopamine Max Enemy Homing & Impact Bursts', ()
     );
     const soloStamps = weaponStampBeatsOf(soloUtilityBeats, anchors);
     expect(soloStamps).toHaveLength(1);
+    expect(soloStamps[0].weaponName).toBe("Fortune's Favor");
     expect(soloStamps[0].icon).toBe(WEAPON_DOPAMINE_PROFILES['fortunes-favor'].icon);
     expect(soloStamps[0].slotRects).toEqual([DEFAULT_RECTS['slot:4']]);
     expect(soloStamps[0].nonGhostSlotRects).toEqual([DEFAULT_RECTS['slot:4']]);
@@ -755,14 +758,15 @@ describe('Act 1 -> Act 2 -> Act 3 Dopamine Max Enemy Homing & Impact Bursts', ()
     expect(canvasNode).toBeTruthy();
     expect(iconTopLayer.props.style).toMatchObject({ zIndex: 26 });
 
-    // Exactly 2 stamps rendered inside top overlay:
+    // Exactly 2 stamps rendered inside top overlay using the weapons' real <WeaponArtwork> SVGs:
     // - slot 4 (breaking Ghost slot!) -> Glass Sword (1,200 dmg winner over Blast Powder & Flint Spark)
     // - slot 8 (non-ghost slot!) -> Blast Powder
     const stamps = view.getAllByTestId('dopamine-weapon-icon-stamp');
     expect(stamps).toHaveLength(2);
-    expect(view.getByText(WEAPON_DOPAMINE_PROFILES['glass-sword'].icon!)).toBeTruthy();
-    expect(view.getByText(WEAPON_DOPAMINE_PROFILES['blast-powder'].icon!)).toBeTruthy();
-    expect(view.queryByText(WEAPON_DOPAMINE_PROFILES['flint-spark'].icon!)).toBeNull();
+    expect(view.getAllByTestId('dopamine-weapon-icon-stamp-weapon-artwork')).toHaveLength(2);
+    expect(view.getByLabelText('Glass Sword')).toBeTruthy();
+    expect(view.getByLabelText('Blast Powder')).toBeTruthy();
+    expect(view.queryByLabelText('Flint Spark')).toBeNull();
   });
 
   it('renders native/Jest homing impact bursts for 0-damage weapons and omits them for foe moves', () => {
@@ -852,5 +856,50 @@ describe('Act 1 -> Act 2 -> Act 3 Dopamine Max Enemy Homing & Impact Bursts', ()
     expect(afterStamps).toHaveLength(1);
     // Flat sibling keys keep the exact mounted Fiber instance intact (zero zombie replay)
     expect(afterStamps[0]).toBe(mendingNodeBefore);
+  });
+
+  it('never retroactively mounts a late weapon stamp on a slot vacated when an earlier higher-damage beat expires', () => {
+    const anchors = makeAnchors();
+    const beats = beatsOf(
+      [
+        // Higher-damage Blast Powder (24 dmg) owns slot 4 initially
+        { id: 1, type: 'blast', amount: 24, slots: [4], source: 'weapon:blast-powder' },
+        // Lower-damage Prismatic Ray (22 dmg) shares slot 4 + owns slot 8
+        { id: 2, type: 'laser', amount: 22, slots: [4, 8], source: 'weapon:prismatic-ray' },
+      ],
+      [
+        { id: 'blast-powder', name: 'Blast Powder' },
+        { id: 'prismatic-ray', name: 'Prismatic Ray' },
+      ]
+    );
+
+    const view = render(
+      React.createElement(DopamineMaxLayer, {
+        beats,
+        anchors,
+        width: 375,
+        height: 700,
+        active: true,
+        reduced: false,
+      })
+    );
+    // Initial: slot 4 = Blast Powder, slot 8 = Prismatic Ray
+    expect(view.getAllByTestId('dopamine-weapon-icon-stamp')).toHaveLength(2);
+    expect(view.getAllByLabelText('Prismatic Ray')).toHaveLength(1);
+
+    // Blast Powder expires from `beats` while Prismatic Ray lingers for a few frames:
+    // Prismatic Ray must keep ONLY its originally owned slot 8 — never spawning a late ghost stamp on slot 4!
+    view.rerender(
+      React.createElement(DopamineMaxLayer, {
+        beats: [beats[1]],
+        anchors,
+        width: 375,
+        height: 700,
+        active: true,
+        reduced: false,
+      })
+    );
+    expect(view.getAllByTestId('dopamine-weapon-icon-stamp')).toHaveLength(1);
+    expect(view.getAllByLabelText('Prismatic Ray')).toHaveLength(1);
   });
 });

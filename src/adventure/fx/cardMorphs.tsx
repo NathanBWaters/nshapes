@@ -37,9 +37,11 @@
  *   shading        → Layered Hatched Shading Shield
  */
 import React from 'react';
+import { View } from 'react-native';
 import Svg, { Circle, G, Line, Path, Polygon, Rect } from 'react-native-svg';
 import type { IconName } from '@/components/Icon';
-import type { Card } from '@/types';
+import { WeaponArtwork, hasWeaponArtwork } from '@/components/weapons/WeaponArtwork';
+import type { Card, WeaponRarity } from '@/types';
 import { getWeaponSynergyProfile, SYNERGY_ATTR_META } from '../data/synergy';
 import {
   isCardCrackedSticky,
@@ -206,13 +208,24 @@ export function resolveCardExitMorph(
 }
 
 /**
- * Bold, comic-inked SVG morph glyph rendered directly over the squashed departing
- * card center (`viewBox="0 0 80 80"`). Pure vector geometry, zero bitmap weight.
+ * Bold, comic-inked morph visual rendered directly over the squashed departing
+ * card center (`viewBox="0 0 80 80"`). When `weaponName` is provided, renders
+ * the weapon's own colorful `<WeaponArtwork>` SVG directly; otherwise renders
+ * the synergy glyph for non-weapon card state morphs (burn, holo, traps, etc.).
  */
 export const CardMorphGlyph: React.FC<{
   synergy: SynergyAttrId;
   size: number;
-}> = ({ synergy, size }) => {
+  weaponName?: string | null;
+  weaponRarity?: WeaponRarity;
+}> = ({ synergy, size, weaponName, weaponRarity }) => {
+  if (hasWeaponArtwork(weaponName)) {
+    return (
+      <View pointerEvents="none" style={{ width: size, height: size }}>
+        <WeaponArtwork name={weaponName} rarity={weaponRarity} />
+      </View>
+    );
+  }
   const accent = SYNERGY_CARD_MORPHS[synergy]?.accent ?? SYNERGY_ATTR_META[synergy].color;
 
   switch (synergy) {

@@ -17,6 +17,10 @@
  */
 import React, { useMemo, useRef } from 'react';
 import { StyleSheet, View } from 'react-native';
+import { hasWeaponArtwork } from '@/components/weapons/WeaponArtwork';
+import type { WeaponRarity } from '@/types';
+import { armoryBaseWeapon } from '../../data/armory';
+import { getWeaponEvolution } from '../../data/evolutions';
 import type { Anchors } from '../anchors';
 import type { AnchorName, Beat, Point, Rect } from '../types';
 import { DopamineCanvas } from './DopamineCanvas';
@@ -26,6 +30,12 @@ import type { DopamineBurstPayload, IconName, WeaponVfxProfile } from './types';
 import { TOP_ICON_STAMP_MS, WeaponIconStamp } from './WeaponIconStamp';
 
 export { ACT1_EXPLOSION_DELAY_MS };
+
+export interface ResolvedWeaponArtwork {
+  weaponId: string;
+  weaponName: string;
+  weaponRarity: WeaponRarity;
+}
 
 export interface DopamineMaxLayerProps {
   beats: readonly Beat[];
@@ -40,7 +50,12 @@ export interface WeaponStampBeat {
   key: string;
   beat: Beat;
   profile: WeaponVfxProfile;
-  icon: IconName;
+  /** Canonical weapon name for `<WeaponArtwork>` (populated for all 60 weapons & evolutions). */
+  weaponName?: string | null;
+  /** Rarity trim forwarded to `<WeaponArtwork>` (`'legendary'` on active evolutions). */
+  weaponRarity?: WeaponRarity;
+  /** Fallback `ICON_REGISTRY` icon for non-weapon fighter passives / board events. */
+  icon?: IconName;
   /** Resolved card slot rects owned by this dominant weapon stamper. */
   slotRects: Rect[];
   /** Subset of `slotRects` without a breaking Ghost card. */
@@ -221,6 +236,40 @@ export const extractBeatSourceIds = (
   return { sourceWeaponId, sourceEvoId, sourcePassiveId };
 };
 
+/**
+ * Resolve the canonical `<WeaponArtwork>` (`name` + `rarity`) for any combat Beat
+ * caused by a weapon or weapon evolution. Returns `null` for non-weapon procs
+ * (fighter passives, generic board events, foe moves), which cleanly fall back to `<Icon>`.
+ */
+export const resolveBeatWeaponArtwork = (
+  beat: Pick<Beat, 'event' | 'source' | 'row'>
+): ResolvedWeaponArtwork | null => {
+  const { sourceWeaponId, sourceEvoId } = extractBeatSourceIds(beat);
+  const evo = sourceEvoId ? getWeaponEvolution(sourceEvoId) : undefined;
+  let weaponId = sourceWeaponId ?? evo?.weaponId ?? null;
+
+  // Fallback for synthetic/preview events that set `event.source` without a populated `beat.source`
+  if (!weaponId && beat.event.source) {
+    const base = beat.event.source.split('#')[0];
+    if (base.startsWith('weapon:')) weaponId = base.slice('weapon:'.length);
+    else if (base.startsWith('evo:')) weaponId = getWeaponEvolution(base.slice('evo:'.length))?.weaponId ?? null;
+    else {
+      const held = /^w\d+:(.*)$/.exec(base);
+      if (held) weaponId = held[1];
+    }
+  }
+
+  if (!weaponId) return null;
+  const weapon = armoryBaseWeapon(weaponId);
+  if (!weapon || !hasWeaponArtwork(weapon.name)) return null;
+
+  return {
+    weaponId: weapon.id,
+    weaponName: weapon.name,
+    weaponRarity: evo ? 'legendary' : weapon.rarity,
+  };
+};
+
 /** Resolve the full Dopamine Max VFX profile for any live combat Beat. */
 export const profileForBeat = (beat: Pick<Beat, 'event' | 'source' | 'row'>): WeaponVfxProfile => {
   const { sourceWeaponId, sourceEvoId, sourcePassiveId } = extractBeatSourceIds(beat);
@@ -363,7 +412,8 @@ export const weaponStampBeatsOf = (
     if (beat.lead || isFoeOrSourBeat(beat)) continue;
 
     const profile = profileForBeat(beat);
-    if (!profile.icon || resolved.slotRects.length === 0) continue;
+    const artwork = resolveBeatWeaponArtwork(beat);
+    if ((!artwork && !profile.icon) || resolved.slotRects.length === 0) continue;
 
     const ghostSlotSet = new Set<number>();
     for (let g = 0; g < beat.slots.length; g++) {
@@ -394,6 +444,8 @@ export const weaponStampBeatsOf = (
       key: beat.key,
       beat,
       profile,
+      weaponName: artwork?.weaponName ?? null,
+      weaponRarity: artwork?.weaponRarity,
       icon: profile.icon,
       slotRects: resolved.slotRects,
       nonGhostSlotRects,
@@ -509,10 +561,11 @@ export const buildDopamineBursts = (
             r => dominance.dominantBeatKeyBySlotKey.get(slotRectKey(r)) === beat.key
           );
 
-    // Act 1 → Act 2 sync: 85 ms delay on non-lead player weapon procs with an icon
+    // Act 1 → Act 2 sync: 85 ms delay on non-lead player weapon/passive procs with an artwork/icon
     // so the card weapon stamp is clearly visible before transforming into particles.
+    const beatArtwork = !beat.lead && !foeOrSour ? resolveBeatWeaponArtwork(beat) : null;
     const explosionDelayMs =
-      !beat.lead && !foeOrSour && Boolean(effectiveProfile.icon)
+      !beat.lead && !foeOrSour && Boolean(beatArtwork || effectiveProfile.icon)
         ? ACT1_EXPLOSION_DELAY_MS
         : 0;
 
@@ -564,12 +617,16 @@ export const DopamineMaxLayer: React.FC<DopamineMaxLayerProps> = ({
   // that omit explicit `slots` (e.g. Glass Sword, Snowball, War Drum, Fortune's Favor)
   // erupt vividly on those exact matched cards!
   const lastLeadRectsRef = useRef<Rect[]>([]);
+  // Lock each beat's initially awarded stamp slots so pruning an earlier higher-damage beat
+  // 1+ second later NEVER retroactively spawns a late ghost stamp for a surviving lower-damage beat.
+  const lockedStampSlotsRef = useRef<Map<string, Rect[]>>(new Map());
 
   const { bursts, stampBeats } = useMemo<{
     bursts: DopamineBurstPayload[];
     stampBeats: WeaponStampBeat[];
   }>(() => {
     if (!active || reduced || beats.length === 0) {
+      lockedStampSlotsRef.current.clear();
       return { bursts: [], stampBeats: [] };
     }
     const prevLeadRects = lastLeadRectsRef.current;
@@ -578,7 +635,30 @@ export const DopamineMaxLayer: React.FC<DopamineMaxLayerProps> = ({
       anchors,
       prevLeadRects
     );
-    const nextStampBeats = weaponStampBeatsOf(beats, anchors, prevLeadRects);
+    const rawStampBeats = weaponStampBeatsOf(beats, anchors, prevLeadRects);
+    const activeBeatKeys = new Set(beats.map(b => b.key));
+    const locked = lockedStampSlotsRef.current;
+    for (const k of Array.from(locked.keys())) {
+      if (!activeBeatKeys.has(k)) locked.delete(k);
+    }
+    const nextStampBeats: WeaponStampBeat[] = [];
+    for (let i = 0; i < rawStampBeats.length; i++) {
+      const stamp = rawStampBeats[i];
+      const existing = locked.get(stamp.key);
+      if (existing) {
+        if (existing.length > 0) {
+          nextStampBeats.push({ ...stamp, slotRects: existing });
+        }
+      } else {
+        locked.set(stamp.key, stamp.slotRects);
+        nextStampBeats.push(stamp);
+      }
+    }
+    // Also record active beats that lost ALL slots on entry so they never retroactively claim a vacated slot later
+    for (let i = 0; i < beats.length; i++) {
+      const k = beats[i].key;
+      if (!locked.has(k)) locked.set(k, []);
+    }
     lastLeadRectsRef.current = lastLeadRects;
     return { bursts: nextBursts, stampBeats: nextStampBeats };
   }, [beats, anchors, active, reduced]);
@@ -600,6 +680,8 @@ export const DopamineMaxLayer: React.FC<DopamineMaxLayerProps> = ({
             <WeaponIconStamp
               key={`stamp-${stamp.key}-${slotRectKey(rect)}`}
               rect={rect}
+              weaponName={stamp.weaponName}
+              weaponRarity={stamp.weaponRarity}
               icon={stamp.icon}
               primaryColor={stamp.profile.primaryColor}
               secondaryColor={stamp.profile.secondaryColor}

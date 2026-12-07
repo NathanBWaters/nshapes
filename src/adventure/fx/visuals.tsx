@@ -23,7 +23,8 @@ import Animated, {
 import { Svg, Circle, Line, Path, Polygon } from 'react-native-svg';
 import Card from '@/components/Card';
 import { CARD_MOTION } from '@/components/CardMotion';
-import type { Card as CardType } from '@/types';
+import type { Card as CardType, WeaponRarity } from '@/types';
+import { WeaponArtwork, hasWeaponArtwork } from '@/components/weapons/WeaponArtwork';
 import { COLORS } from '@/utils/colors';
 import { ACCESSIBLE, EASE, MS, STAGGER, STAYS, exitMs, sampleArcPoint } from '@/utils/motion';
 import type { SynergyAttrId } from '../types';
@@ -1432,6 +1433,10 @@ export const Ghost: React.FC<{
   dopamineMax?: boolean;
   /** Resolved Dopamine Max profile for the firing weapon/event. */
   dopamineProfile?: WeaponVfxProfile | null;
+  /** Canonical weapon name for rendering the weapon's own `<WeaponArtwork>` SVG on the card. */
+  weaponName?: string | null;
+  /** Weapon rarity trim forwarded to `<WeaponArtwork>` (`'legendary'` on active evolutions). */
+  weaponRarity?: WeaponRarity;
   /** Effective damage dealt by the dominant effect taking charge of this card (scales launch velocity). */
   damage?: number;
   /** True when DopamineMaxLayer renders the weapon icon ON TOP of the 2D particle canvas. */
@@ -1451,6 +1456,8 @@ export const Ghost: React.FC<{
   morphSynergy = null,
   dopamineMax = false,
   dopamineProfile = null,
+  weaponName = null,
+  weaponRarity,
   damage,
   suppressEmbeddedIcon = false,
   dominantOverride = false,
@@ -1550,25 +1557,28 @@ export const Ghost: React.FC<{
       : { opacity: seg(rawT, [0, 0.45, 1], [1, 1, 0]), transform: [{ scale: seg(rawT, [0, 0.3, 1], [1, 1.14, 0.35]) }, { rotate: `${rawT * 16}deg` }] };
   });
 
+  const showClassicWeapon = !thrown && hasWeaponArtwork(weaponName);
+  const showClassicMorph = Boolean(morphSynergy || showClassicWeapon);
+
   // Original card shapes recede as the Disney morph silhouette emerges
   const cardShapesStyle = useAnimatedStyle(() => {
-    if (!morphSynergy || thrown) return { opacity: 1 };
+    if (!showClassicMorph || thrown) return { opacity: 1 };
     return { opacity: seg(p.value, [0, 0.08, 0.24, 1], [1, 0.85, 0.14, 0.05]) };
   });
 
   // A thrown card flies as itself (no wash); a broken one washes out (or tints into its morph backdrop)
   const tint = useAnimatedStyle(() => {
     if (thrown) return { opacity: 0 };
-    if (morphSynergy) {
+    if (showClassicMorph) {
       return { opacity: seg(p.value, [0, 0.08, 0.22, 0.86, 1], [0, 0.55, 0.95, 0.92, 0]) };
     }
     return { opacity: seg(p.value, [0, 0.25, 1], [0, 0.85, 0.6]) };
   });
 
-  // Comic-inked Synergy Morph Glyph popping out of the squashed card center
+  // Weapon artwork (or fallback Synergy Morph Glyph) popping out of the squashed card center
   const morphStyle = useAnimatedStyle(() => {
     const t = p.value;
-    if (!morphSynergy) return { opacity: 0 };
+    if (!showClassicMorph) return { opacity: 0 };
     if (thrown) {
       if (reduced) {
         return { opacity: seg(t, [0, 0.15, 0.4, 0.55], [0, 0.85, 0.85, 0]) };
@@ -1607,6 +1617,8 @@ export const Ghost: React.FC<{
           secondaryColor={dopamineProfile.secondaryColor}
           coreColor={dopamineProfile.coreColor}
           inkColor={dopamineProfile.inkColor}
+          weaponName={weaponName}
+          weaponRarity={weaponRarity}
           icon={dopamineProfile.icon}
           damage={damage}
           suppressEmbeddedIcon={suppressEmbeddedIcon}
@@ -1645,13 +1657,24 @@ export const Ghost: React.FC<{
           tint,
         ]}
       />
-      {morphSynergy && (
+      {showClassicMorph && (
         <Animated.View
           pointerEvents="none"
-          testID={`fx-card-morph-${morphSynergy}`}
+          testID={morphSynergy ? `fx-card-morph-${morphSynergy}` : 'fx-card-morph-weapon'}
           style={[StyleSheet.absoluteFill, st.morphCenter, morphStyle]}
         >
-          <CardMorphGlyph synergy={morphSynergy} size={glyphSize} />
+          {showClassicWeapon ? (
+            <View
+              pointerEvents="none"
+              testID="fx-card-morph-weapon-artwork"
+              accessibilityLabel={weaponName!}
+              style={{ width: glyphSize, height: glyphSize }}
+            >
+              <WeaponArtwork name={weaponName!} rarity={weaponRarity} />
+            </View>
+          ) : morphSynergy ? (
+            <CardMorphGlyph synergy={morphSynergy} size={glyphSize} />
+          ) : null}
         </Animated.View>
       )}
     </Animated.View>

@@ -104,6 +104,22 @@ describe('Disney-style 30-node Synergy Card Exit Morphs', () => {
     expect(ghostView.getByTestId('fx-ghost')).toBeTruthy();
     expect(ghostView.getByTestId('fx-card-morph-destruction')).toBeTruthy();
 
+    // When a weapon breaks a card in Classic mode, Ghost renders the weapon's own <WeaponArtwork> SVG
+    const weaponGhostView = render(
+      <Ghost
+        rect={rect}
+        card={BASE_CARD}
+        broken
+        how="shatter"
+        color="#DC2626"
+        morphSynergy="destruction"
+        weaponName="Blast Powder"
+        weaponRarity="rare"
+      />,
+    );
+    expect(weaponGhostView.getByTestId('fx-card-morph-weapon-artwork').props.accessibilityLabel).toBe('Blast Powder');
+    weaponGhostView.unmount();
+
     const popView = render(<CardMorphPop rect={rect} synergy="burn" />);
     expect(popView.getByTestId('fx-card-morph-pop-burn')).toBeTruthy();
 

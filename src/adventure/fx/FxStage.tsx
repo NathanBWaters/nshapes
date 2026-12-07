@@ -421,6 +421,8 @@ export const FxStage: React.FC<{
             morphSynergy={g.morphSynergy}
             dopamineMax={dopamineActive}
             dopamineProfile={g.dopamineProfile}
+            weaponName={g.weaponName}
+            weaponRarity={g.weaponRarity}
             damage={g.damage}
             dominantOverride={g.dominantOverride}
             suppressEmbeddedIcon={dopamineActive}

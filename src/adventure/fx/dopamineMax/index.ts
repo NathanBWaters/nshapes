@@ -35,10 +35,12 @@ export {
   hashBeatSeed,
   isFoeOrSourBeat,
   profileForBeat,
+  resolveBeatWeaponArtwork,
   resolveSlotDominantBeats,
   slotRectKey,
   weaponStampBeatsOf,
   type DopamineMaxLayerProps,
+  type ResolvedWeaponArtwork,
   type SlotDominanceResult,
   type WeaponStampBeat,
 } from './DopamineMaxLayer';

@@ -1,5 +1,8 @@
 import React from 'react';
 import { render } from '@testing-library/react-native';
+import { ALL_ARMORY_WEAPON_IDS, armoryBaseWeapon } from '@/adventure/data/armory';
+import { WEAPON_EVOLUTIONS } from '@/adventure/data/evolutions';
+import { resolveBeatWeaponArtwork } from '@/adventure/fx/dopamineMax/DopamineMaxLayer';
 import {
   ACT1_ICON_STAMP_MS,
   evalStampFlashRingOpacity,
@@ -317,6 +320,65 @@ describe('WeaponIconStamp component', () => {
       'top-stamp-medallion',
     ]);
     utils.unmount();
+  });
+
+  it('renders the real <WeaponArtwork> SVG when weaponName matches a weapon and skips monochrome <Icon>', () => {
+    const utils = render(
+      <WeaponIconStamp
+        rect={SAMPLE_RECT}
+        weaponName="Glass Sword"
+        weaponRarity="rare"
+        icon="lorc/bright-explosion"
+        primaryColor="#38BDF8"
+        secondaryColor="#0284C7"
+        coreColor="#FFFDF5"
+        variant="over-particles"
+        testID="weapon-art-stamp"
+      />,
+    );
+
+    const artNode = utils.getByTestId('weapon-art-stamp-weapon-artwork');
+    expect(artNode.props.accessibilityLabel).toBe('Glass Sword');
+    expect(artNode.props.pointerEvents).toBe('none');
+    expect(mockIconCalls).toHaveLength(0);
+    utils.unmount();
+  });
+
+  it('resolves real <WeaponArtwork> for 100% of all 60 Armory weapons and their evolutions', () => {
+    expect(ALL_ARMORY_WEAPON_IDS.length).toBeGreaterThanOrEqual(60);
+    for (const id of ALL_ARMORY_WEAPON_IDS) {
+      const base = armoryBaseWeapon(id)!;
+      const art = resolveBeatWeaponArtwork({
+        event: { id: 1, type: 'hit', source: `weapon:${id}` },
+        source: { ref: `weapon:${id}`, name: base.name, anchor: `weapon:${id}` },
+        row: { color: '#FF5A1F' },
+      });
+      expect(art).not.toBeNull();
+      expect(art?.weaponName).toBe(base.name);
+      expect(art?.weaponRarity).toBe(base.rarity);
+    }
+
+    // Active evolutions resolve to their parent weapon's SVG with 'legendary' trim
+    const sampleEvo = WEAPON_EVOLUTIONS[0];
+    const parent = armoryBaseWeapon(sampleEvo.weaponId)!;
+    const evoArt = resolveBeatWeaponArtwork({
+      event: { id: 2, type: 'evolution_start', source: `evo:${sampleEvo.id}` },
+      source: { ref: `evo:${sampleEvo.id}`, name: sampleEvo.name, anchor: `weapon:${sampleEvo.weaponId}` },
+      row: { color: '#F5B800' },
+    });
+    expect(evoArt).toEqual({
+      weaponId: parent.id,
+      weaponName: parent.name,
+      weaponRarity: 'legendary',
+    });
+
+    // Non-weapon fighter passives cleanly return null so <Icon> fallback is used
+    const passiveArt = resolveBeatWeaponArtwork({
+      event: { id: 3, type: 'heal' },
+      source: { ref: 'node:nine_lives', name: 'Nine Lives', anchor: 'fighter' },
+      row: { color: '#16AA98', bump: ['passive:nine_lives'] },
+    });
+    expect(passiveArt).toBeNull();
   });
 });
 

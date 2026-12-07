@@ -57,9 +57,13 @@ const GENERIC_GEM_RELIC: WeaponRelic = {
 /** Weapons with their own illustration. */
 export const ALL_CUSTOM_WEAPON_NAMES: readonly string[] = Object.keys(WEAPON_RELICS);
 
+/** True when `weaponName` has dedicated custom SVG artwork in `WEAPON_RELICS`. */
+export function hasWeaponArtwork(weaponName: string | null | undefined): weaponName is string {
+  return Boolean(weaponName && Object.prototype.hasOwnProperty.call(WEAPON_RELICS, weaponName));
+}
 
 function getWeaponRelic(weaponName: string): WeaponRelic {
-  return Object.prototype.hasOwnProperty.call(WEAPON_RELICS, weaponName)
+  return hasWeaponArtwork(weaponName)
     ? WEAPON_RELICS[weaponName]
     : GENERIC_GEM_RELIC;
 }

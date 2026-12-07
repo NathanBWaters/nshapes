@@ -4,12 +4,17 @@
  * what stops the fight clock while a cascade runs.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { Card } from '@/types';
+import type { Card, WeaponRarity } from '@/types';
 import type { SynergyAttrId } from '../types';
 import type { Anchors } from './anchors';
 import { resolveCardExitMorph } from './cardMorphs';
 import { fxMs } from './clock';
-import { dominantBeatForSlot, profileForBeat, type WeaponVfxProfile } from './dopamineMax';
+import {
+  dominantBeatForSlot,
+  profileForBeat,
+  resolveBeatWeaponArtwork,
+  type WeaponVfxProfile,
+} from './dopamineMax';
 import { FX_BUDGET, scriptDamage } from './script';
 import type { Beat, Script, Segment } from './types';
 import { GHOST_BREAK_MS, type GhostBreak } from './visuals';
@@ -41,6 +46,10 @@ export interface LiveGhost {
   morphSynergy?: SynergyAttrId | null;
   /** Optional Dopamine Max visual identity driving bespoke physical card destruction */
   dopamineProfile?: WeaponVfxProfile | null;
+  /** Canonical weapon name for rendering the weapon's own `<WeaponArtwork>` SVG on the card */
+  weaponName?: string | null;
+  /** Weapon rarity trim forwarded to `<WeaponArtwork>` (`'legendary'` on active evolutions) */
+  weaponRarity?: WeaponRarity;
   /** Effective damage dealt by the dominant effect taking charge of this card (scales launch distance) */
   damage?: number;
   /** True when a higher-damage weapon/effect took visual charge of a lead Set's card slot */
@@ -195,6 +204,7 @@ export const useFightFx = (options: FightFxOptions): FightFx => {
           // Whichever interacting effect deals the MOST damage on this slot takes visual charge of the card!
           const dominant = dominantBeatForSlot(all, slot) ?? b;
           const dominantProfile = dominant.key === b.key ? dopamineProfile : profileForBeat(dominant);
+          const dominantArtwork = resolveBeatWeaponArtwork(dominant);
           const dominantOverride =
             b.lead &&
             dominant.key !== b.key &&
@@ -212,6 +222,8 @@ export const useFightFx = (options: FightFxOptions): FightFx => {
             ms: GHOST_BREAK_MS[how],
             morphSynergy: resolveCardExitMorph(b.event, card, sourceWeaponId),
             dopamineProfile: dominantProfile,
+            weaponName: dominantArtwork?.weaponName ?? null,
+            weaponRarity: dominantArtwork?.weaponRarity,
             damage: dominant.damage,
             dominantOverride,
           });

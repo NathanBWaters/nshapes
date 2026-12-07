@@ -1,10 +1,12 @@
 /**
  * Act 1 → Act 2 Weapon Icon Stamp & Morph Component for NShapes "Dopamine Max".
  *
- * Renders the firing weapon's real `<Icon>` inside a bold papercraft comic
- * medallion directly over the affected card slot, holds briefly so the player
- * unmistakably reads which weapon is hitting the card, and flashes white-hot
- * while imploding into Act 2's physical card break & particle explosion.
+ * Renders the firing weapon's real colorful `<WeaponArtwork>` SVG (the exact
+ * relic artwork shown on the weapon belt, Armory, and WeaponExplainer) inside
+ * a crisp comic-sticker circular backing directly over the affected card slot,
+ * falling back to `<Icon>` strictly for non-weapon fighter passives / events.
+ * Holds clearly above erupting particles (`variant="over-particles"`) or
+ * flashes white-hot into Act 2's physical card break (`variant="morph"`).
  *
  * Strict Guardrails:
  *  - Pure GPU-composited `transform` and `opacity` inside every `useAnimatedStyle`.
@@ -24,8 +26,10 @@ import Animated, {
   withDelay,
   withTiming,
 } from 'react-native-reanimated';
-import { Svg, Circle, Line, Polygon } from 'react-native-svg';
+import { Svg, Circle, Line } from 'react-native-svg';
 import Icon, { type IconName } from '@/components/Icon';
+import { WeaponArtwork, hasWeaponArtwork } from '@/components/weapons/WeaponArtwork';
+import type { WeaponRarity } from '@/types';
 import { ACCESSIBLE, EASE, STAYS } from '@/utils/motion';
 import { fxMs } from '../clock';
 import type { Rect } from '../types';
@@ -68,7 +72,12 @@ export const TOP_ICON_STAMP_PHASES = {
 
 export interface WeaponIconStampProps {
   rect: Rect;
-  icon: IconName;
+  /** Canonical weapon name matching `<WeaponArtwork>` (used for all 60 weapons & evolutions). */
+  weaponName?: string | null;
+  /** Weapon rarity tint forwarded to `<WeaponArtwork>` (evolutions use `'legendary'`). */
+  weaponRarity?: WeaponRarity;
+  /** Fallback monochrome `ICON_REGISTRY` icon for non-weapon procs (passives, board events). */
+  icon?: IconName;
   primaryColor: string;
   secondaryColor: string;
   coreColor: string;
@@ -90,11 +99,6 @@ export interface WeaponIconStampProps {
 const DEFAULT_INK = '#161412';
 const WHITE_HOT = '#FFFDF5';
 const ON_MOUNT = 1e-4;
-
-// Chamfered 8-sided papercraft medallion geometry inside viewBox `0 0 64 64`
-const OUTER_OCTAGON_POINTS = '20.4,4 43.6,4 60,20.4 60,43.6 43.6,60 20.4,60 4,43.6 4,20.4';
-const SHADOW_OCTAGON_POINTS = '21.9,6 45.1,6 61.5,22.4 61.5,45.6 45.1,62 21.9,62 5.5,45.6 5.5,22.4';
-const INNER_OCTAGON_POINTS = '23.1,10.5 40.9,10.5 53.5,23.1 53.5,40.9 40.9,53.5 23.1,53.5 10.5,40.9 10.5,23.1';
 
 /* -------------------------------------------------------------------------- */
 /* Zero-Allocation Pure Scalar Worklet Math (shared by UI thread & unit tests) */
@@ -354,6 +358,8 @@ export const evalTopStampMorphWashOpacity = (t: number, reduced: boolean): numbe
 
 export const WeaponIconStamp: React.FC<WeaponIconStampProps> = ({
   rect,
+  weaponName,
+  weaponRarity = 'common',
   icon,
   primaryColor,
   secondaryColor,
@@ -368,6 +374,7 @@ export const WeaponIconStamp: React.FC<WeaponIconStampProps> = ({
   const systemReduced = useReducedMotion();
   const isReduced = reduced ?? systemReduced;
   const isOverParticles = variant === 'over-particles';
+  const showWeaponArt = hasWeaponArtwork(weaponName);
 
   const w = Math.max(1, Number.isFinite(rect.w) ? rect.w : 1);
   const h = Math.max(1, Number.isFinite(rect.h) ? rect.h : 1);
@@ -380,7 +387,12 @@ export const WeaponIconStamp: React.FC<WeaponIconStampProps> = ({
   const effectiveMs = isReduced ? Math.min(Math.max(60, safeMs), ACCESSIBLE.fadeMs) : safeMs;
 
   const unit = Math.max(28, Math.min(w, h));
-  const medallionSize = Math.round(Math.max(36, Math.min(72, unit * 0.64)));
+  const medallionSize = Math.round(
+    showWeaponArt
+      ? Math.max(44, Math.min(76, unit * 0.72))
+      : Math.max(36, Math.min(72, unit * 0.64))
+  );
+  const artworkSize = Math.round(medallionSize * 0.88);
   const iconSize = Math.round(medallionSize * 0.48);
 
   const p = useSharedValue(safeDelay > 0 ? 0 : ON_MOUNT);
@@ -546,52 +558,64 @@ export const WeaponIconStamp: React.FC<WeaponIconStampProps> = ({
       {/* In `'over-particles'` mode, shock ring erupts BEHIND the medallion so the icon stays uncovered */}
       {isOverParticles && flashRingNode}
 
-      {/* Papercraft octagonal comic medallion carrying the real weapon `<Icon>` */}
+      {/* Clean comic-sticker circular backing carrying the real `<WeaponArtwork>` SVG (or fallback `<Icon>`) */}
       <Animated.View
         pointerEvents="none"
         testID={`${testID}-medallion`}
         style={[st.layer, { width: medallionSize, height: medallionSize }, medallionStyle]}
       >
         <Svg width={medallionSize} height={medallionSize} viewBox="0 0 64 64" pointerEvents="none">
-          {/* Hard papercraft ink shadow plate */}
-          <Polygon points={SHADOW_OCTAGON_POINTS} fill={inkColor} opacity={isOverParticles ? 0.56 : 0.42} />
-          {/* Saturated weapon-colored octagonal comic bezel with bold ink border */}
-          <Polygon
-            points={OUTER_OCTAGON_POINTS}
-            fill={primaryColor}
+          {/* Soft comic ink drop shadow */}
+          <Circle cx="33.5" cy="34" r="28" fill={inkColor} opacity={isOverParticles ? 0.52 : 0.36} />
+          {/* Weapon-colored outer ring + crisp comic ink border */}
+          <Circle
+            cx="32"
+            cy="32"
+            r="28"
+            fill={showWeaponArt ? WHITE_HOT : primaryColor}
             stroke={inkColor}
-            strokeWidth={isOverParticles ? '3.2' : '2.5'}
-            strokeLinejoin="round"
+            strokeWidth={isOverParticles ? '3.4' : '2.8'}
           />
-          {/* Luminous `coreColor` inner rim & face well so dark `#161412` icon always pops */}
-          <Polygon
-            points={INNER_OCTAGON_POINTS}
-            fill={coreColor}
-            stroke={inkColor}
-            strokeWidth={isOverParticles ? '2' : '1.6'}
-            strokeLinejoin="round"
-          />
-          {/* Crisp comic specular bevel glint */}
-          <Line
-            x1="13.5"
-            y1="16"
-            x2="21.5"
-            y2="8.5"
-            stroke={WHITE_HOT}
-            strokeWidth="2.2"
-            strokeLinecap="round"
-            opacity={0.85}
-          />
+          {showWeaponArt ? (
+            <Circle
+              cx="32"
+              cy="32"
+              r="24.5"
+              fill={WHITE_HOT}
+              stroke={primaryColor}
+              strokeWidth="3"
+            />
+          ) : (
+            <Circle
+              cx="32"
+              cy="32"
+              r="21.5"
+              fill={coreColor}
+              stroke={inkColor}
+              strokeWidth={isOverParticles ? '2' : '1.6'}
+            />
+          )}
         </Svg>
 
         <View pointerEvents="none" style={st.iconCenter}>
-          <Icon name={icon} size={iconSize} color={DEFAULT_INK} noShadow />
+          {showWeaponArt ? (
+            <View
+              pointerEvents="none"
+              testID={`${testID}-weapon-artwork`}
+              accessibilityLabel={weaponName!}
+              style={{ width: artworkSize, height: artworkSize }}
+            >
+              <WeaponArtwork name={weaponName!} rarity={weaponRarity} />
+            </View>
+          ) : icon ? (
+            <Icon name={icon} size={iconSize} color={DEFAULT_INK} noShadow />
+          ) : null}
         </View>
 
-        {/* White-hot morph glaze flashing across the icon right before detonation / exit */}
+        {/* White-hot morph glaze flashing across the badge right before detonation / exit */}
         <Animated.View pointerEvents="none" style={[st.absFill, morphWashStyle]}>
           <Svg width={medallionSize} height={medallionSize} viewBox="0 0 64 64" pointerEvents="none">
-            <Polygon points={OUTER_OCTAGON_POINTS} fill={coreColor} stroke={WHITE_HOT} strokeWidth="2" />
+            <Circle cx="32" cy="32" r="28" fill={coreColor} stroke={WHITE_HOT} strokeWidth="2" />
           </Svg>
         </Animated.View>
       </Animated.View>

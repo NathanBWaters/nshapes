@@ -27,7 +27,7 @@ import Animated, {
 import { Svg, Circle, G, Line, Path, Polygon, Rect as SvgRect } from 'react-native-svg';
 import Card from '@/components/Card';
 import type { IconName } from '@/components/Icon';
-import type { Card as CardType } from '@/types';
+import type { Card as CardType, WeaponRarity } from '@/types';
 import { RADIUS } from '@/utils/colors';
 import { ACCESSIBLE, EASE } from '@/utils/motion';
 import { fxMs } from '../clock';
@@ -64,7 +64,11 @@ export interface DopamineCardDestructionProps {
   secondaryColor: string;
   coreColor: string;
   inkColor?: string;
-  /** Optional weapon icon stamped over the card in Act 1 before physical destruction erupts. */
+  /** Canonical weapon name rendered via `<WeaponArtwork>` in Act 1 before physical destruction erupts. */
+  weaponName?: string | null;
+  /** Rarity trim forwarded to `<WeaponArtwork>` (`'legendary'` on active evolutions). */
+  weaponRarity?: WeaponRarity;
+  /** Optional fallback `ICON_REGISTRY` icon for non-weapon procs (passives, board events). */
   icon?: IconName;
   /** Optional damage dealt by this beat — logarithmically scales piece launch & screen-shoot trajectories. */
   damage?: number;
@@ -2158,6 +2162,8 @@ export const DopamineCardDestruction: React.FC<DopamineCardDestructionProps> = (
   secondaryColor,
   coreColor,
   inkColor = DEFAULT_INK,
+  weaponName,
+  weaponRarity,
   icon,
   damage,
   suppressEmbeddedIcon = false,
@@ -2178,9 +2184,9 @@ export const DopamineCardDestruction: React.FC<DopamineCardDestructionProps> = (
     ? Math.min(clampDestructionMs(ms, allowThrowCeiling), ACCESSIBLE.fadeMs)
     : clampDestructionMs(ms, allowThrowCeiling);
 
-  // When a weapon `icon` is provided, hold physical break across `0..0.34` (~54 ms on 160 ms)
+  // When a weapon artwork or fallback `icon` is provided, hold physical break across `0..0.34` (~54 ms on 160 ms)
   // while the card trembles in anticipation under the top-stacked or embedded `<WeaponIconStamp>`.
-  const hasIconMorph = Boolean(icon) && !isReduced;
+  const hasIconMorph = Boolean(weaponName || icon) && !isReduced;
   const shiftStartT = hasIconMorph ? ICON_STAMP_BREAK_SHIFT_T : 0;
   const stampMs = Math.min(CARD_ICON_STAMP_MS, Math.max(40, Math.round(durationMs * 0.56)));
 
@@ -2267,9 +2273,11 @@ export const DopamineCardDestruction: React.FC<DopamineCardDestructionProps> = (
         </Animated.View>
       )}
 
-      {broken && icon && !suppressEmbeddedIcon && (
+      {broken && (weaponName || icon) && !suppressEmbeddedIcon && (
         <WeaponIconStamp
           rect={{ x: 0, y: 0, w, h }}
+          weaponName={weaponName}
+          weaponRarity={weaponRarity}
           icon={icon}
           primaryColor={primaryColor}
           secondaryColor={secondaryColor}
