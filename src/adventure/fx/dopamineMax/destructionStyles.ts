@@ -834,21 +834,74 @@ export const DESTRUCTION_STYLE_SPECS: Readonly<Record<CardDestructionStyle, Dest
 export const isCardDestructionStyle = (value: string): value is CardDestructionStyle =>
   Object.prototype.hasOwnProperty.call(DESTRUCTION_STYLE_SPECS, value);
 
+/** Finishing-blow simulated damage multiplier for physical card destruction launch scale. */
+export const FINISHING_BLOW_CARD_DAMAGE_MULT = 2;
+
 /**
  * Logarithmic damage-to-launch multiplier for physical card destruction.
  *
  * Keeps `<= 30` damage at `1.00×` baseline while violently scaling card-piece
  * separation and screen-shooting trajectories across `100` (`1.41×`),
  * `1,000` (`2.19×`), `10,000` (`2.97×`), and `20,000+` (`3.10×` cap) damage.
+ * When `isFinishingBlow` is true, simulates `2×` damage for extra final-blow weight.
  *
  * Pure scalar worklet-safe math — adds 0 ms to `FX_BUDGET.ghostBreakMs`.
  */
-export const cardLaunchScaleForDamage = (damage?: number): number => {
+export const cardLaunchScaleForDamage = (damage?: number, isFinishingBlow = false): number => {
   'worklet';
-  if (damage === undefined || !Number.isFinite(damage) || damage <= 30) {
+  if (damage === undefined || !Number.isFinite(damage) || damage <= 0) {
     return 1.0;
   }
-  return Math.min(3.1, 1.0 + 0.78 * Math.log10(damage / 30));
+  const effective = isFinishingBlow ? damage * FINISHING_BLOW_CARD_DAMAGE_MULT : damage;
+  if (effective <= 30) {
+    return 1.0;
+  }
+  return Math.min(3.1, 1.0 + 0.78 * Math.log10(effective / 30));
+};
+
+/**
+ * Pure O(1) worklet screen-edge bounce reflection along one axis (`< 6` float ops,
+ * zero allocations, 60/120fps on mobile UI thread). Reflects a flying card piece's
+ * displacement cleanly off `[halfSpan, bound - halfSpan]` with elastic restitution.
+ */
+export const bounceDelta1D = (
+  origin: number,
+  delta: number,
+  halfSpan: number,
+  bound: number,
+  restitution = 0.78,
+): number => {
+  'worklet';
+  if (bound <= halfSpan * 2 + 4 || delta === 0) return delta;
+  const minP = halfSpan;
+  const maxP = bound - halfSpan;
+  const raw = origin + delta;
+  if (raw >= minP && raw <= maxP) return delta;
+  if (raw < minP) {
+    const over = minP - raw;
+    const bounced = minP + over * restitution;
+    const second = bounced > maxP ? maxP - (bounced - maxP) * restitution : bounced;
+    const clamped = second < minP ? minP : second > maxP ? maxP : second;
+    return clamped - origin;
+  }
+  const over = raw - maxP;
+  const bounced = maxP - over * restitution;
+  const second = bounced < minP ? minP + (minP - bounced) * restitution : bounced;
+  const clamped = second < minP ? minP : second > maxP ? maxP : second;
+  return clamped - origin;
+};
+
+/** Returns `-1` when a flying piece's displacement has crossed a viewport wall (flips spin on rebound). */
+export const bounceSpinSign = (
+  origin: number,
+  delta: number,
+  halfSpan: number,
+  bound: number,
+): number => {
+  'worklet';
+  if (bound <= halfSpan * 2 + 4 || delta === 0) return 1;
+  const raw = origin + delta;
+  return raw < halfSpan || raw > bound - halfSpan ? -1 : 1;
 };
 
 /**

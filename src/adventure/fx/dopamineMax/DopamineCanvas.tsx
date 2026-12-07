@@ -27,6 +27,7 @@ import {
   createSeededRng,
   damageDistanceScale,
   damageTtlScale,
+  effectiveVfxDamage,
   ENEMY_IMPACT_MAX_RADIUS_PX,
   ENEMY_IMPACT_MAX_TTL_MS,
   HOMING_FLIGHT_MIN_MS,
@@ -210,8 +211,9 @@ const NativeBurstLayer: React.FC<{
 }> = React.memo(({ burst, width, height }) => {
   const progress = useSharedValue(0);
   const totalDelayMs = Math.max(0, burst.delayMs) + Math.max(0, burst.explosionDelayMs ?? 0);
-  const ttlScale = damageTtlScale(burst.damage);
-  const distScale = damageDistanceScale(burst.damage);
+  const simDamage = effectiveVfxDamage(burst.damage, burst.isFinishingBlow);
+  const ttlScale = damageTtlScale(simDamage);
+  const distScale = damageDistanceScale(simDamage);
   const scaledTtl = Math.min(
     MAX_HIGH_DAMAGE_TTL_MS,
     Math.round(Math.min(520, Math.max(240, burst.profile.particles.ttlMs)) * ttlScale)

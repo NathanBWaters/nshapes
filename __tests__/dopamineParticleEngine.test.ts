@@ -6,6 +6,8 @@ import {
   damageDistanceScale,
   damageTtlScale,
   DopamineParticleEngine,
+  effectiveVfxDamage,
+  FINISHING_BLOW_VFX_DAMAGE_MULT,
   MAX_EFFECT_TTL_MS,
   MAX_HIGH_DAMAGE_TTL_MS,
   MAX_LIVE_PARTICLES,
@@ -718,5 +720,167 @@ describe('DopamineParticleEngine', () => {
       expect(flood.getParticles().length).toBeLessThanOrEqual(MAX_LIVE_PARTICLES);
     }
     expect(flood.getCardShardParticles().length).toBe(initialShardCount);
+  });
+
+  it('doubles simulated VFX damage on finishing blows (2× TTL, velocity/distance, count, and high-tier flares)', () => {
+    expect(FINISHING_BLOW_VFX_DAMAGE_MULT).toBe(2);
+    expect(effectiveVfxDamage(undefined, false)).toBe(0);
+    expect(effectiveVfxDamage(undefined, true)).toBe(0);
+    expect(effectiveVfxDamage(50, false)).toBe(50);
+    expect(effectiveVfxDamage(50, true)).toBe(100);
+    expect(effectiveVfxDamage(500, true)).toBe(1000);
+    expect(effectiveVfxDamage(5000, true)).toBe(10000);
+
+    // 500 dmg finishing blow produces byte-identical particles & stats to a 1,000 dmg regular burst
+    const finisherEngine = new DopamineParticleEngine();
+    const doubleDmgEngine = new DopamineParticleEngine();
+    const normalEngine = new DopamineParticleEngine();
+
+    const baseBurst = makeBurst({
+      id: 'finisher-parity',
+      seed: 424242,
+      slotRects: [SAMPLE_SLOTS[0]],
+      sourcePoint: null,
+      cardDestruction: 'shatter-blast',
+      profile: makeProfile({
+        particles: {
+          primary: 'spark',
+          count: 14,
+          pattern: 'radial',
+          speedMin: 140,
+          speedMax: 240,
+          gravity: 220,
+          sizeMin: 6,
+          sizeMax: 11,
+          ttlMs: 520,
+        },
+      }),
+    });
+
+    finisherEngine.enqueue({ ...baseBurst, damage: 500, isFinishingBlow: true });
+    doubleDmgEngine.enqueue({ ...baseBurst, damage: 1000, isFinishingBlow: false });
+    normalEngine.enqueue({ ...baseBurst, damage: 500, isFinishingBlow: false });
+
+    expect(finisherEngine.getParticles()).toEqual(doubleDmgEngine.getParticles());
+    expect(finisherEngine.getStats()).toEqual(doubleDmgEngine.getStats());
+
+    // Finisher 500 dmg strictly beats normal 500 dmg in speed, lifetime, count, AND unlocks outer speed-lines (at simulated 1000 dmg)
+    const finParts = finisherEngine.getParticles().filter(p => p.kind === 'burst');
+    const normParts = normalEngine.getParticles().filter(p => p.kind === 'burst');
+    const avg = (arr: number[]) => arr.reduce((a, b) => a + b, 0) / Math.max(1, arr.length);
+
+    expect(finParts.length).toBeGreaterThanOrEqual(normParts.length);
+    expect(avg(finParts.map(p => p.ttlMs))).toBeGreaterThan(avg(normParts.map(p => p.ttlMs)) * 1.12);
+    expect(avg(finParts.map(p => Math.hypot(p.vx, p.vy)))).toBeGreaterThan(
+      avg(normParts.map(p => Math.hypot(p.vx, p.vy))) * 1.08,
+    );
+    expect(normalEngine.getStats().speedLines).toBe(0);
+    expect(finisherEngine.getStats().speedLines).toBe(1);
+  });
+
+  it('reflects particles and torn card shards cleanly off all 4 viewport edges when edgeBounce is enabled', () => {
+    const W = 360;
+    const H = 640;
+
+    // 1. With edgeBounce OFF, high-damage radial burst particles fly past viewport boundaries
+    const offEngine = new DopamineParticleEngine();
+    offEngine.setViewport(W, H);
+    offEngine.setEdgeBounce(false);
+    offEngine.enqueue(
+      makeBurst({
+        id: 'bounce-off',
+        seed: 777001,
+        slotRects: [{ x: 140, y: 260, w: 80, h: 110 }],
+        sourcePoint: null,
+        damage: 10000,
+        cardDestruction: 'shatter-blast',
+        profile: makeProfile({
+          particles: {
+            primary: 'spark',
+            count: 24,
+            pattern: 'radial',
+            speedMin: 420,
+            speedMax: 520,
+            gravity: 0,
+            sizeMin: 5,
+            sizeMax: 8,
+            ttlMs: 560,
+          },
+        }),
+      }),
+    );
+
+    let offEscaped = false;
+    for (let f = 0; f < 35; f++) {
+      offEngine.step(16.67);
+      if (offEngine.getParticles().some(p => p.x < -10 || p.x > W + 10 || p.y < -10 || p.y > H + 10)) {
+        offEscaped = true;
+      }
+    }
+    expect(offEscaped).toBe(true);
+
+    // 2. With edgeBounce ON, particles & torn card shards bounce off left, right, top, AND bottom edges without escaping!
+    const onEngine = new DopamineParticleEngine();
+    onEngine.setViewport(W, H);
+    onEngine.setEdgeBounce(true);
+    onEngine.enqueue(
+      makeBurst({
+        id: 'bounce-on',
+        seed: 777001,
+        slotRects: [{ x: 140, y: 260, w: 80, h: 110 }],
+        sourcePoint: null,
+        damage: 10000,
+        cardDestruction: 'shatter-blast',
+        profile: makeProfile({
+          particles: {
+            primary: 'spark',
+            count: 28,
+            pattern: 'radial',
+            speedMin: 500,
+            speedMax: 620,
+            gravity: 0,
+            sizeMin: 5,
+            sizeMax: 8,
+            ttlMs: 600,
+          },
+        }),
+      }),
+    );
+
+    const initial = onEngine.getParticles();
+    expect(initial.every(p => (p.bouncesLeft ?? 0) >= 2)).toBe(true);
+    const initialShards = onEngine.getCardShardParticles();
+    expect(initialShards.length).toBeGreaterThanOrEqual(2);
+    expect(initialShards.every(p => (p.bouncesLeft ?? 0) >= 3)).toBe(true);
+
+    let hitLeft = false;
+    let hitRight = false;
+    let hitTop = false;
+    let hitBottom = false;
+    let anyBounceConsumed = false;
+
+    for (let f = 0; f < 60; f++) {
+      onEngine.step(16.67);
+      for (const p of onEngine.getParticles()) {
+        if ((p.bouncesLeft ?? 0) < 2) anyBounceConsumed = true;
+        if (p.x <= p.size + 4 && p.vx > 0) hitLeft = true;
+        if (p.x >= W - p.size - 4 && p.vx < 0) hitRight = true;
+        if (p.y <= p.size + 4 && p.vy > 0) hitTop = true;
+        if (p.y >= H - p.size - 4 && p.vy < 0) hitBottom = true;
+        // While bounces remain, particles stay inside viewport bounds
+        if ((p.bouncesLeft ?? 0) > 0) {
+          expect(p.x).toBeGreaterThanOrEqual(0);
+          expect(p.x).toBeLessThanOrEqual(W);
+          expect(p.y).toBeGreaterThanOrEqual(0);
+          expect(p.y).toBeLessThanOrEqual(H);
+        }
+      }
+    }
+
+    expect(anyBounceConsumed).toBe(true);
+    expect(hitLeft).toBe(true);
+    expect(hitRight).toBe(true);
+    expect(hitTop).toBe(true);
+    expect(hitBottom).toBe(true);
   });
 });

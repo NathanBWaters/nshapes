@@ -44,6 +44,8 @@ export interface DopamineMaxLayerProps {
   height: number;
   active: boolean;
   reduced: boolean;
+  /** Optional screen-edge bounce physics toggle for particles & torn card shards. */
+  edgeBounce?: boolean;
 }
 
 export interface WeaponStampBeat {
@@ -496,7 +498,8 @@ export const weaponStampBeatsOf = (
 export const buildDopamineBursts = (
   beats: readonly Beat[],
   anchors: Anchors,
-  initialLeadRects: readonly Rect[] = []
+  initialLeadRects: readonly Rect[] = [],
+  opts?: { edgeBounce?: boolean }
 ): { bursts: DopamineBurstPayload[]; lastLeadRects: Rect[] } => {
   const boardRect = anchors.rect('board');
   const foeRect = anchors.rect('foe');
@@ -598,6 +601,8 @@ export const buildDopamineBursts = (
       isDominantOnSlot,
       cardDestruction: effectiveProfile.destruction,
       isFoeOrSour: foeOrSour,
+      isFinishingBlow: Boolean(beat.finishingBlow),
+      edgeBounce: Boolean(opts?.edgeBounce),
       seed: hashBeatSeed(beat.key),
     });
   }
@@ -612,6 +617,7 @@ export const DopamineMaxLayer: React.FC<DopamineMaxLayerProps> = ({
   height,
   active,
   reduced,
+  edgeBounce = false,
 }) => {
   // Remember the most recent lead Set's slot rects so follow-up weapon procs
   // that omit explicit `slots` (e.g. Glass Sword, Snowball, War Drum, Fortune's Favor)
@@ -633,7 +639,8 @@ export const DopamineMaxLayer: React.FC<DopamineMaxLayerProps> = ({
     const { bursts: nextBursts, lastLeadRects } = buildDopamineBursts(
       beats,
       anchors,
-      prevLeadRects
+      prevLeadRects,
+      { edgeBounce }
     );
     const rawStampBeats = weaponStampBeatsOf(beats, anchors, prevLeadRects);
     const activeBeatKeys = new Set(beats.map(b => b.key));
@@ -661,7 +668,7 @@ export const DopamineMaxLayer: React.FC<DopamineMaxLayerProps> = ({
     }
     lastLeadRectsRef.current = lastLeadRects;
     return { bursts: nextBursts, stampBeats: nextStampBeats };
-  }, [beats, anchors, active, reduced]);
+  }, [beats, anchors, active, reduced, edgeBounce]);
 
   if (!active || reduced) return null;
 
@@ -673,6 +680,7 @@ export const DopamineMaxLayer: React.FC<DopamineMaxLayerProps> = ({
         height={height}
         active={active}
         reduced={reduced}
+        edgeBounce={edgeBounce}
       />
       <View style={st.iconOverlay} pointerEvents="none" testID="dopamine-icon-top-layer">
         {stampBeats.flatMap(stamp =>

@@ -42,9 +42,13 @@ export const useScreenFlashEnabled = (): boolean => {
 // ─── Dopamine Max (removable mode preference) ───────────────────────────────
 
 export const DOPAMINE_MAX_STORAGE_KEY = 'dopamine_max_enabled';
+export const EDGE_BOUNCE_STORAGE_KEY = 'dopamine_edge_bounce_enabled';
 
 /** Dopamine Max visual overdrive preference helper (default ON; removable feature gate). */
 export const DopamineMaxStorage = createBoolPref(storage, DOPAMINE_MAX_STORAGE_KEY, true);
+
+/** Experimental Dopamine Max screen-edge bounce preference for particles & card remnants (default OFF; toggle in VFX debugger). */
+export const EdgeBounceStorage = createBoolPref(storage, EDGE_BOUNCE_STORAGE_KEY, false);
 
 /** Reactive hook for the Dopamine Max user preference (default ON). */
 export const useDopamineMaxEnabled = (): boolean => {
@@ -52,6 +56,16 @@ export const useDopamineMaxEnabled = (): boolean => {
   useEffect(() => {
     setEnabled(DopamineMaxStorage.get());
     return DopamineMaxStorage.subscribe(setEnabled);
+  }, []);
+  return enabled;
+};
+
+/** Reactive hook for Dopamine Max screen-edge particle & card-remnant bouncing (default OFF). */
+export const useEdgeBounceEnabled = (): boolean => {
+  const [enabled, setEnabled] = useState<boolean>(() => EdgeBounceStorage.get());
+  useEffect(() => {
+    setEnabled(EdgeBounceStorage.get());
+    return EdgeBounceStorage.subscribe(setEnabled);
   }, []);
   return enabled;
 };

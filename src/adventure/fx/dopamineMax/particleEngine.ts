@@ -26,6 +26,8 @@ export const MAX_LIVE_PARTICLES = 260;
 export const MAX_EFFECT_TTL_MS = 820;
 /** Strict upper TTL ceiling for 10,000+ damage moves (3× base TTL, still guaranteed calm-at-rest). */
 export const MAX_HIGH_DAMAGE_TTL_MS = MAX_EFFECT_TTL_MS * 3;
+/** Finishing-blow visual damage multiplier (simulates 2× damage strictly for VFX ballistics & duration). */
+export const FINISHING_BLOW_VFX_DAMAGE_MULT = 2;
 export const ACT1_EXPLOSION_DELAY_MS = 85;
 export const HOMING_SCATTER_RATIO = 0.22;
 export const HOMING_FLIGHT_MIN_MS = 155;
@@ -83,6 +85,16 @@ export const ALL_PARTICLE_GEOMETRIES: readonly ParticleShape[] = [
   ...PARTICLE_SHAPES,
   'card-shard',
 ] as const;
+
+/**
+ * Effective simulated damage used solely for Dopamine Max visual ballistics,
+ * particle count, velocity streaks, and on-screen duration. Finishing blows
+ * simulate `2×` damage so the final strike delivers unmistakable extra oomph.
+ */
+export function effectiveVfxDamage(damage?: number, isFinishingBlow?: boolean): number {
+  const d = typeof damage === 'number' && Number.isFinite(damage) ? Math.max(0, damage) : 0;
+  return isFinishingBlow ? d * FINISHING_BLOW_VFX_DAMAGE_MULT : d;
+}
 
 /**
  * Logarithmic on-screen duration multiplier driven by beat damage:
@@ -440,6 +452,18 @@ export class DopamineParticleEngine {
   private impactRings: LiveEnemyImpactRing[] = [];
   private viewportW = 0;
   private viewportH = 0;
+  private edgeBounceEnabled = false;
+
+  /** Update viewport dimensions used by screen-edge bounce physics (safe to call before first render). */
+  public setViewport(width: number, height: number): void {
+    this.viewportW = Number.isFinite(width) && width > 0 ? width : 0;
+    this.viewportH = Number.isFinite(height) && height > 0 ? height : 0;
+  }
+
+  /** Toggle 4-wall viewport edge bouncing for explosion particles & torn card shards. */
+  public setEdgeBounce(enabled: boolean): void {
+    this.edgeBounceEnabled = Boolean(enabled);
+  }
 
   public enqueue(payload: DopamineBurstPayload): void {
     const baseDelay = Math.max(0, Number.isFinite(payload.delayMs) ? payload.delayMs : 0);
@@ -561,15 +585,27 @@ export class DopamineParticleEngine {
         p.x += p.vx * dtSec;
         p.y += p.vy * dtSec;
         if (p.bouncesLeft && p.bouncesLeft > 0 && this.viewportW > 0 && this.viewportH > 0) {
-          const margin = 10;
-          if ((p.x < margin && p.vx < 0) || (p.x > this.viewportW - margin && p.vx > 0)) {
-            p.x = clamp(p.x, margin, this.viewportW - margin);
-            p.vx = -p.vx * 0.78;
-            p.spin = -p.spin * 1.35;
-            p.bouncesLeft -= 1;
-          } else if (p.y < margin && p.vy < 0) {
+          const margin = Math.max(6, Math.min(18, p.size * 0.5));
+          let bounced = false;
+          if (p.x < margin && p.vx < 0) {
+            p.x = margin;
+            p.vx = Math.abs(p.vx) * 0.8;
+            bounced = true;
+          } else if (p.x > this.viewportW - margin && p.vx > 0) {
+            p.x = this.viewportW - margin;
+            p.vx = -Math.abs(p.vx) * 0.8;
+            bounced = true;
+          }
+          if (p.y < margin && p.vy < 0) {
             p.y = margin;
-            p.vy = -p.vy * 0.74;
+            p.vy = Math.abs(p.vy) * 0.76;
+            bounced = true;
+          } else if (p.y > this.viewportH - margin && p.vy > 0) {
+            p.y = this.viewportH - margin;
+            p.vy = -Math.abs(p.vy) * 0.72;
+            bounced = true;
+          }
+          if (bounced) {
             p.spin = -p.spin * 1.25;
             p.bouncesLeft -= 1;
           }
@@ -620,11 +656,14 @@ export class DopamineParticleEngine {
     const intensity = clamp(profile.intensity ?? 1, 0.6, 1.8);
     const isRainbow = Boolean(payload.isRainbow || profile.rainbow);
 
-    // Logarithmic damage ballistics (`30 -> 100 -> 1,000 -> 10,000+`)
-    const dmg =
+    // Logarithmic damage ballistics (`30 -> 100 -> 1,000 -> 10,000+`),
+    // boosted by 2× simulated VFX damage on battle-ending finishing blows
+    const rawDmg =
       typeof payload.damage === 'number' && Number.isFinite(payload.damage)
         ? Math.max(0, payload.damage)
         : 0;
+    const dmg = effectiveVfxDamage(rawDmg, payload.isFinishingBlow);
+    const bounceAll = Boolean(payload.edgeBounce ?? this.edgeBounceEnabled);
     const ttlMult = damageTtlScale(dmg);
     const distMult = damageDistanceScale(dmg);
     const countMult = damageCountScale(dmg);
@@ -782,6 +821,7 @@ export class DopamineParticleEngine {
       countMult,
       maxBurstTtl,
       streakWeight,
+      bounceAll,
       rng
     );
 
@@ -798,6 +838,7 @@ export class DopamineParticleEngine {
         ttlMult,
         maxBurstTtl,
         streakWeight,
+        bounceAll,
         (payload.seed ^ 0x3b8a2f71) >>> 0
       );
     }
@@ -840,6 +881,7 @@ export class DopamineParticleEngine {
     countMult: number,
     maxBurstTtl: number,
     streakWeight: number,
+    bounceAll: boolean,
     rng: () => number
   ): void {
     if (rects.length === 0) return;
@@ -918,6 +960,7 @@ export class DopamineParticleEngine {
           swirlPull: spec.pattern === 'swirl' ? 420 : 0,
           kind: 'burst',
           streakWeight,
+          ...(bounceAll ? { bouncesLeft: 2 } : {}),
         });
       }
     }
@@ -935,6 +978,7 @@ export class DopamineParticleEngine {
     ttlMult: number,
     maxBurstTtl: number,
     streakWeight: number,
+    bounceAll: boolean,
     seed: number
   ): void {
     const rng = createSeededRng(seed);
@@ -1078,7 +1122,7 @@ export class DopamineParticleEngine {
           swirlPull: destruction === 'vortex-abyss' ? 180 : 0,
           kind: 'card-shard',
           streakWeight: Math.max(streakWeight, damage >= 100 ? 0.35 : 0),
-          bouncesLeft: bounces,
+          bouncesLeft: bounceAll ? Math.max(bounces, 3) : bounces,
         });
       }
     }

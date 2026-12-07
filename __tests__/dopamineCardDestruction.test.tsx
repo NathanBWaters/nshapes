@@ -2,10 +2,13 @@ import React from 'react';
 import { render } from '@testing-library/react-native';
 import { FX_BUDGET } from '@/adventure/fx/script';
 import {
+  bounceDelta1D,
+  bounceSpinSign,
   CARD_DESTRUCTION_STYLES,
   cardLaunchScaleForDamage,
   clampDestructionMs,
   DESTRUCTION_STYLE_SPECS,
+  FINISHING_BLOW_CARD_DAMAGE_MULT,
   isCardDestructionStyle,
   type CardDestructionStyle,
   type DestructionMode,
@@ -181,6 +184,52 @@ describe('DESTRUCTION_STYLE_SPECS choreography catalog', () => {
     expect(DESTRUCTION_STYLE_SPECS['slice-diagonal'].motion.pieceSpreadX * s1000).toBeGreaterThanOrEqual(180);
     expect(DESTRUCTION_STYLE_SPECS['shatter-blast'].motion.quadDx[1] * s10000).toBeGreaterThanOrEqual(250);
     expect(Math.abs(DESTRUCTION_STYLE_SPECS['prism-vaporise'].motion.bandDx[2] * s10000)).toBeGreaterThanOrEqual(300);
+
+    // Finishing blow simulates 2× damage for card piece launch velocity
+    expect(FINISHING_BLOW_CARD_DAMAGE_MULT).toBe(2);
+    expect(cardLaunchScaleForDamage(30, true)).toBeCloseTo(cardLaunchScaleForDamage(60, false), 5);
+    expect(cardLaunchScaleForDamage(100, true)).toBeCloseTo(cardLaunchScaleForDamage(200, false), 5);
+    expect(cardLaunchScaleForDamage(500, true)).toBeCloseTo(cardLaunchScaleForDamage(1000, false), 5);
+    expect(cardLaunchScaleForDamage(100, true)).toBeGreaterThan(cardLaunchScaleForDamage(100, false));
+    expect(cardLaunchScaleForDamage(10000, true)).toBe(3.1);
+  });
+
+  it('reflects card piece deltas cleanly off screen edges in O(1) via bounceDelta1D and bounceSpinSign', () => {
+    const bound = 375;
+    const half = 48;
+
+    // 1. In-bounds passthrough (zero bounce)
+    expect(bounceDelta1D(180, 40, half, bound)).toBe(40);
+    expect(bounceSpinSign(180, 40, half, bound)).toBe(1);
+
+    // 2. Right/bottom edge reflection stays strictly inside [half, bound - half] and flips spin
+    const rightReflected = bounceDelta1D(300, 120, half, bound, 0.78);
+    expect(300 + rightReflected).toBeLessThanOrEqual(bound - half);
+    expect(300 + rightReflected).toBeGreaterThanOrEqual(half);
+    // Expected: maxPos=327, target=420, excess=93 -> pos = 327 - 93*0.78 = 254.46 -> delta = -45.54
+    expect(rightReflected).toBeCloseTo(-45.54, 2);
+    expect(bounceSpinSign(300, 120, half, bound)).toBe(-1);
+
+    // 3. Left/top edge reflection stays strictly inside [half, bound - half] and flips spin
+    const leftReflected = bounceDelta1D(80, -140, half, bound, 0.78);
+    expect(80 + leftReflected).toBeGreaterThanOrEqual(half);
+    expect(80 + leftReflected).toBeLessThanOrEqual(bound - half);
+    // Expected: minPos=48, target=-60, excess=108 -> pos = 48 + 108*0.78 = 132.24 -> delta = +52.24
+    expect(leftReflected).toBeCloseTo(52.24, 2);
+    expect(bounceSpinSign(80, -140, half, bound)).toBe(-1);
+
+    // 4. Extreme 10K velocity double-rebound stays safely inside stage bounds
+    const extremeRight = bounceDelta1D(300, 900, half, bound, 0.78);
+    expect(300 + extremeRight).toBeGreaterThanOrEqual(half);
+    expect(300 + extremeRight).toBeLessThanOrEqual(bound - half);
+
+    const extremeLeft = bounceDelta1D(80, -900, half, bound, 0.78);
+    expect(80 + extremeLeft).toBeGreaterThanOrEqual(half);
+    expect(80 + extremeLeft).toBeLessThanOrEqual(bound - half);
+
+    // 5. Degenerate/zero bound falls back cleanly to raw delta
+    expect(bounceDelta1D(100, 50, half, 0)).toBe(50);
+    expect(bounceSpinSign(100, 50, half, 0)).toBe(1);
   });
 
   it('clamps requested durations strictly within FX_BUDGET.ghostBreakMs', () => {
@@ -440,4 +489,29 @@ describe('DopamineCardDestruction component', () => {
     expect(suppressed.getAllByTestId('card-diamond-red-2-solid')).toHaveLength(4);
     suppressed.unmount();
   });
+
+  it.each(['slice-diagonal', 'shatter-blast', 'prism-vaporise', 'pinball-ricochet'] as const)(
+    'renders %s cleanly with isFinishingBlow=true and edgeBounce=true inside viewport stage bounds',
+    styleKind => {
+      const utils = render(
+        <DopamineCardDestruction
+          rect={SAMPLE_RECT}
+          stageRect={SAMPLE_RECT}
+          stageSize={{ w: 375, h: 700 }}
+          card={SAMPLE_CARD}
+          styleKind={styleKind}
+          primaryColor="#EF4444"
+          secondaryColor="#FACC15"
+          coreColor="#FFFDF5"
+          damage={1000}
+          isFinishingBlow={true}
+          edgeBounce={true}
+          ms={FX_BUDGET.ghostBreakMs.shatter}
+          broken={true}
+        />,
+      );
+      expect(utils.getByTestId(`dopamine-destruct-${styleKind}`).props.pointerEvents).toBe('none');
+      utils.unmount();
+    },
+  );
 });

@@ -46,6 +46,7 @@ export const DopamineCanvas: React.FC<DopamineCanvasProps> = ({
   height,
   active,
   reduced,
+  edgeBounce = false,
 }) => {
   const appActive = useAppActive();
   const canRun = active && appActive && !reduced && width > 0 && height > 0;
@@ -70,6 +71,10 @@ export const DopamineCanvas: React.FC<DopamineCanvasProps> = ({
         ? Math.min(2, Math.max(1, window.devicePixelRatio))
         : 1;
     dimsRef.current = { width, height, dpr };
+    if (engineRef.current) {
+      engineRef.current.setViewport(width, height);
+      engineRef.current.setEdgeBounce(edgeBounce);
+    }
 
     const canvas = canvasRef.current;
     if (canvas && width > 0 && height > 0) {
@@ -94,7 +99,7 @@ export const DopamineCanvas: React.FC<DopamineCanvasProps> = ({
         }
       }
     }
-  }, [canRun, width, height]);
+  }, [canRun, width, height, edgeBounce]);
 
   // Enqueue newly arrived bursts and wake the dormant rAF loop on demand
   useEffect(() => {
@@ -105,6 +110,8 @@ export const DopamineCanvas: React.FC<DopamineCanvasProps> = ({
       engine = new DopamineParticleEngine();
       engineRef.current = engine;
     }
+    engine.setViewport(dimsRef.current.width, dimsRef.current.height);
+    engine.setEdgeBounce(edgeBounce);
 
     const seen = seenIdsRef.current;
     let enqueuedAny = false;
@@ -180,7 +187,7 @@ export const DopamineCanvas: React.FC<DopamineCanvasProps> = ({
     };
 
     rafIdRef.current = requestAnimationFrame(tick);
-  }, [bursts, canRun]);
+  }, [bursts, canRun, edgeBounce]);
 
   // Guaranteed cleanup on unmount
   useEffect(() => {

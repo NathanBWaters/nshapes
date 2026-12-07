@@ -135,6 +135,8 @@ export interface Beat {
   sour: boolean;
   /** Text only (effects are off, or the chain is too long to draw it all) */
   quiet: boolean;
+  /** True when this beat is part of a battle-ending lethal finishing blow (simulates 2× VFX damage weight). */
+  finishingBlow?: boolean;
 }
 
 /** A stretch of beats that plays through, a blocking first-time cut-in, or a non-blocking repeat/post-pick banner. */

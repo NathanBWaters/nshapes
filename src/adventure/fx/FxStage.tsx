@@ -9,7 +9,7 @@ import React from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useAppActive } from '@/hooks/useAppActive';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
-import { useDopamineMaxEnabled } from '@/utils/fxSettingsStorage';
+import { useDopamineMaxEnabled, useEdgeBounceEnabled } from '@/utils/fxSettingsStorage';
 import { MS } from '@/utils/motion';
 import type { Anchors } from './anchors';
 import { BIG_HIT_ACCENT, FX_COLOR } from './catalog';
@@ -366,12 +366,16 @@ export const FxStage: React.FC<{
   effects?: boolean;
   /** Optional explicit override for Dopamine Max mode (defaults to `DopamineMaxStorage`). */
   dopamineMax?: boolean;
-}> = ({ fx, anchors, size, hideWeaponNameTags, suppressKoBanner, effects = true, dopamineMax }) => {
+  /** Optional explicit override for screen-edge particle & card-remnant bouncing (defaults to `EdgeBounceStorage`). */
+  edgeBounce?: boolean;
+}> = ({ fx, anchors, size, hideWeaponNameTags, suppressKoBanner, effects = true, dopamineMax, edgeBounce }) => {
   const appActive = useAppActive();
   const reducedMotion = useReducedMotion();
   const dopaminePref = useDopamineMaxEnabled();
+  const edgeBouncePref = useEdgeBounceEnabled();
   const showSwishes = effects && !reducedMotion;
   const dopamineActive = (dopamineMax ?? dopaminePref) && effects && !reducedMotion;
+  const effectiveEdgeBounce = (edgeBounce ?? edgeBouncePref) && dopamineActive;
 
   if (!appActive) {
     return <View style={st.stage} pointerEvents="none" testID="fx-stage" />;
@@ -424,6 +428,9 @@ export const FxStage: React.FC<{
             weaponName={g.weaponName}
             weaponRarity={g.weaponRarity}
             damage={g.damage}
+            isFinishingBlow={g.finishingBlow}
+            edgeBounce={effectiveEdgeBounce}
+            stageSize={size}
             dominantOverride={g.dominantOverride}
             suppressEmbeddedIcon={dopamineActive}
           />
@@ -437,6 +444,7 @@ export const FxStage: React.FC<{
           height={size.h}
           active={dopamineActive}
           reduced={Boolean(reducedMotion || !effects)}
+          edgeBounce={effectiveEdgeBounce}
         />
       )}
       <View style={[StyleSheet.absoluteFill, st.beatsOverlay]} pointerEvents="none">

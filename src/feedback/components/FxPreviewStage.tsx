@@ -21,6 +21,7 @@ import { useAppActive } from '@/hooks/useAppActive';
 import { useCombatShake } from '@/hooks/useCombatShake';
 import { useEnemyConductor } from '@/hooks/useEnemyConductor';
 import { useFighterConductor } from '@/hooks/useFighterConductor';
+import { EdgeBounceStorage, useEdgeBounceEnabled } from '@/utils/fxSettingsStorage';
 import { registerInterval } from '@/utils/perfWatchdog';
 import type { Card as CardType, Weapon } from '@/types';
 import { COLORS, RADIUS } from '@/utils/colors';
@@ -40,6 +41,7 @@ import {
   useFightFx,
 } from '@/adventure/fx';
 import { combatShakeKindOf, EVENT_FX, hitKindOf } from '@/adventure/fx/catalog';
+import { FINISHING_BLOW_VFX_DAMAGE_MULT } from '@/adventure/fx/dopamineMax';
 import type { Beat } from '@/adventure/fx/types';
 import {
   describeWeaponForSong,
@@ -69,6 +71,7 @@ export function loopIntervalMsForSpeed(
     hasCascade: boolean;
     chainWithSet: boolean;
     previewDamage?: FxPreviewDamage;
+    isFinishingBlow?: boolean;
   },
 ): number {
   const isLongAudio = opts.sfxMode === 'riff' || opts.sfxMode.startsWith('evo_');
@@ -79,7 +82,8 @@ export function loopIntervalMsForSpeed(
       : opts.chainWithSet
         ? 1150
         : 880;
-  const dmg = opts.previewDamage ?? 30;
+  const rawDmg = opts.previewDamage ?? 30;
+  const dmg = opts.isFinishingBlow ? rawDmg * FINISHING_BLOW_VFX_DAMAGE_MULT : rawDmg;
   const damageTailMult = dmg >= 10000 ? 1.85 : dmg >= 1000 ? 1.4 : 1;
   const activeSpanMs = Math.min(2800, Math.round(baseActiveSpanMs * damageTailMult));
   const restGapMs =
@@ -291,14 +295,18 @@ export const FxPreviewStage: React.FC<FxPreviewStageProps> = ({
   const [looping, setLooping] = useState(true);
   const [speed, setSpeed] = useState<FxPreviewSpeed>(1);
   const [previewDamage, setPreviewDamage] = useState<FxPreviewDamage>(30);
+  const [finisherPreview, setFinisherPreview] = useState(false);
   const [dopaminePreview, setDopaminePreview] = useState(true);
   const [chainWithSet, setChainWithSet] = useState(false);
+  const edgeBouncePref = useEdgeBounceEnabled();
   const [loopTick, setLoopTick] = useState(0);
   const [stageResetKey, setStageResetKey] = useState(0);
   const speedRef = useRef<FxPreviewSpeed>(1);
   speedRef.current = speed;
   const previewDamageRef = useRef<FxPreviewDamage>(30);
   previewDamageRef.current = previewDamage;
+  const finisherPreviewRef = useRef(false);
+  finisherPreviewRef.current = finisherPreview;
   const sfxTimersRef = useRef<Set<ReturnType<typeof setTimeout>>>(new Set());
   const replayTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -517,6 +525,7 @@ export const FxPreviewStage: React.FC<FxPreviewStageProps> = ({
         gridMs,
         reduced: false,
         forceBanner: true,
+        isFinishingBlow: finisherPreviewRef.current,
       });
       fx.play(script);
       if (loopSfx || opts?.fromUserGesture) {
@@ -570,6 +579,39 @@ export const FxPreviewStage: React.FC<FxPreviewStageProps> = ({
     [appActive, stageReady, resetFx, clearPendingSfxTimers, clearReplayTimer],
   );
 
+  const handleToggleFinisher = useCallback(() => {
+    if (typeof unlockAudio === 'function') unlockAudio();
+    const next = !finisherPreviewRef.current;
+    finisherPreviewRef.current = next;
+    clearPendingSfxTimers();
+    clearReplayTimer();
+    resetFx?.();
+    setStageResetKey(k => k + 1);
+    setFinisherPreview(next);
+    if (appActive && stageReady) {
+      replayTimerRef.current = setTimeout(() => {
+        replayTimerRef.current = null;
+        fireRef.current({ fromUserGesture: false });
+      }, 24);
+    }
+  }, [appActive, stageReady, resetFx, clearPendingSfxTimers, clearReplayTimer]);
+
+  const handleToggleEdgeBounce = useCallback(() => {
+    if (typeof unlockAudio === 'function') unlockAudio();
+    const next = !edgeBouncePref;
+    EdgeBounceStorage.set(next);
+    clearPendingSfxTimers();
+    clearReplayTimer();
+    resetFx?.();
+    setStageResetKey(k => k + 1);
+    if (appActive && stageReady) {
+      replayTimerRef.current = setTimeout(() => {
+        replayTimerRef.current = null;
+        fireRef.current({ fromUserGesture: false });
+      }, 24);
+    }
+  }, [edgeBouncePref, appActive, stageReady, resetFx, clearPendingSfxTimers, clearReplayTimer]);
+
   // Reset HP, wipe any lingering slow-mo particles/audio, and play immediately on item/mode switch
   useEffect(() => {
     setHp(PREVIEW_MAX_HP);
@@ -590,6 +632,7 @@ export const FxPreviewStage: React.FC<FxPreviewStageProps> = ({
     hasCascade: Boolean(item.fxSpec.cascadeKey),
     chainWithSet,
     previewDamage,
+    isFinishingBlow: finisherPreview,
   });
   const isRunning = appActive && looping && stageReady;
 
@@ -606,7 +649,7 @@ export const FxPreviewStage: React.FC<FxPreviewStageProps> = ({
       clearInterval(iv);
       stopTrack();
     };
-  }, [isRunning, loopIntervalMs, item.key, chainWithSet, sfxMode, speed, previewDamage, clearPendingSfxTimers]);
+  }, [isRunning, loopIntervalMs, item.key, chainWithSet, sfxMode, speed, previewDamage, finisherPreview, edgeBouncePref, clearPendingSfxTimers]);
 
   const handleAuditionSelect = (mode: SfxAuditionMode) => {
     onSelectSfxMode(mode);
@@ -665,7 +708,7 @@ export const FxPreviewStage: React.FC<FxPreviewStageProps> = ({
                   >
                     <Text style={[st.loopPillText, isRunning ? st.loopPillTextLive : st.loopPillTextPaused]}>
                       {isRunning
-                        ? `${speed !== 1 ? `${formatPlaybackSpeedLabel(speed)} · ` : ''}${previewDamage !== 30 ? `${formatDamagePillLabel(previewDamage)} DMG · ` : ''}LOOP #${Math.max(1, loopTick)}`
+                        ? `${speed !== 1 ? `${formatPlaybackSpeedLabel(speed)} · ` : ''}${previewDamage !== 30 ? `${formatDamagePillLabel(previewDamage)} · ` : ''}${finisherPreview ? 'FIN 2× · ' : ''}${edgeBouncePref ? '⇄ · ' : ''}LOOP #${Math.max(1, loopTick)}`
                         : 'PAUSED'}
                     </Text>
                   </View>
@@ -761,6 +804,7 @@ export const FxPreviewStage: React.FC<FxPreviewStageProps> = ({
             size={stage}
             effects
             dopamineMax={dopaminePreview}
+            edgeBounce={edgeBouncePref}
             suppressKoBanner={false}
           />
           <ChiaroscuroFlash
@@ -866,6 +910,32 @@ export const FxPreviewStage: React.FC<FxPreviewStageProps> = ({
             );
           })}
         </View>
+
+        <TouchableOpacity
+          testID="fx-preview-finisher-toggle"
+          accessibilityRole="button"
+          accessibilityState={{ selected: finisherPreview }}
+          onPress={handleToggleFinisher}
+          activeOpacity={0.8}
+          style={[st.ctrlBtn, finisherPreview ? st.ctrlBtnFinisher : null]}
+        >
+          <Text style={[st.ctrlBtnText, finisherPreview ? st.ctrlBtnFinisherText : null]}>
+            {finisherPreview ? '★ Finisher 2×' : 'Finisher 2×'}
+          </Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          testID="fx-preview-bounce-toggle"
+          accessibilityRole="button"
+          accessibilityState={{ selected: edgeBouncePref }}
+          onPress={handleToggleEdgeBounce}
+          activeOpacity={0.8}
+          style={[st.ctrlBtn, edgeBouncePref ? st.ctrlBtnBounce : null]}
+        >
+          <Text style={[st.ctrlBtnText, edgeBouncePref ? st.ctrlBtnBounceText : null]}>
+            {edgeBouncePref ? '⇄ Edge Bounce ON' : '⇄ Edge Bounce'}
+          </Text>
+        </TouchableOpacity>
 
         <TouchableOpacity
           testID="fx-preview-dopamine-toggle"
@@ -1217,6 +1287,20 @@ const st = StyleSheet.create({
   },
   ctrlBtnDopamineText: {
     color: '#5B21B6',
+  },
+  ctrlBtnFinisher: {
+    backgroundColor: '#FEF3C7',
+    borderColor: '#B45309',
+  },
+  ctrlBtnFinisherText: {
+    color: '#92400E',
+  },
+  ctrlBtnBounce: {
+    backgroundColor: '#E0F2FE',
+    borderColor: '#0369A1',
+  },
+  ctrlBtnBounceText: {
+    color: '#075985',
   },
   speedGroup: {
     flexDirection: 'row',

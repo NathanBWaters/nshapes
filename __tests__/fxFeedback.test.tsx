@@ -244,6 +244,23 @@ describe('FxFeedbackDeckScreen (Unified Visual FX + Sound FX + Battle Music)', (
     expect(fxClock.slow).toBeCloseTo(1, 5);
     expect(band.setSfxPace).toHaveBeenCalledWith(1);
 
+    // Finisher 2× and Edge Bounce toggles work cleanly in the VFX debugger bar
+    const finisherBtn = view.getByTestId('fx-preview-finisher-toggle');
+    expect(finisherBtn.props.accessibilityState?.selected).toBe(false);
+    fireEvent.press(finisherBtn);
+    expect(view.getByTestId('fx-preview-finisher-toggle').props.accessibilityState?.selected).toBe(true);
+    expect(view.getByTestId('fx-preview-finisher-toggle')).toHaveTextContent('★ Finisher 2×');
+    fireEvent.press(view.getByTestId('fx-preview-finisher-toggle'));
+    expect(view.getByTestId('fx-preview-finisher-toggle').props.accessibilityState?.selected).toBe(false);
+
+    const bounceBtn = view.getByTestId('fx-preview-bounce-toggle');
+    expect(bounceBtn.props.accessibilityState?.selected).toBe(false);
+    fireEvent.press(bounceBtn);
+    expect(view.getByTestId('fx-preview-bounce-toggle').props.accessibilityState?.selected).toBe(true);
+    expect(view.getByTestId('fx-preview-bounce-toggle')).toHaveTextContent('⇄ Edge Bounce ON');
+    fireEvent.press(view.getByTestId('fx-preview-bounce-toggle'));
+    expect(view.getByTestId('fx-preview-bounce-toggle').props.accessibilityState?.selected).toBe(false);
+
     fireEvent.press(view.getByTestId('fx-preview-loop-toggle'));
     expect(view.getByTestId('fx-preview-loop-status')).toHaveTextContent('PAUSED');
     fireEvent.press(view.getByTestId('fx-preview-loop-toggle'));

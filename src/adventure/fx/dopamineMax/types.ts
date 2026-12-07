@@ -181,6 +181,10 @@ export interface DopamineBurstPayload {
   cardDestruction?: CardDestructionStyle;
   /** True for foe attacks or sour drawbacks (suppresses player torn card shards). */
   isFoeOrSour?: boolean;
+  /** True when part of a battle-winning finishing blow (simulates 2× VFX damage weight). */
+  isFinishingBlow?: boolean;
+  /** When true, explosion particles & torn card shards bounce off all four viewport edges. */
+  edgeBounce?: boolean;
   seed: number;
 }
 
@@ -190,4 +194,6 @@ export interface DopamineCanvasProps {
   height: number;
   active: boolean;
   reduced: boolean;
+  /** Optional screen-edge bounce physics toggle for particles & torn card shards. */
+  edgeBounce?: boolean;
 }

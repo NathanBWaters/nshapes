@@ -34,6 +34,8 @@ import { fxMs } from '../clock';
 import { FX_BUDGET } from '../script';
 import type { Rect } from '../types';
 import {
+  bounceDelta1D,
+  bounceSpinSign,
   cardLaunchScaleForDamage,
   clampDestructionMs,
   DESTRUCTION_STYLE_SPECS,
@@ -72,6 +74,14 @@ export interface DopamineCardDestructionProps {
   icon?: IconName;
   /** Optional damage dealt by this beat — logarithmically scales piece launch & screen-shoot trajectories. */
   damage?: number;
+  /** True when part of a battle-winning finishing blow (simulates 2× damage for extra launch weight). */
+  isFinishingBlow?: boolean;
+  /** When true, flying card pieces bounce cleanly off the viewport edges (`stageSize`). */
+  edgeBounce?: boolean;
+  /** Card's real position in stage coordinates (used by `edgeBounce` wall reflections). */
+  stageRect?: Rect;
+  /** Stage viewport dimensions (used by `edgeBounce` wall reflections). */
+  stageSize?: { w: number; h: number };
   /**
    * When `true`, skips rendering the embedded `<WeaponIconStamp>` inside the card
    * (used when `<DopamineMaxLayer>` stacks the icon ON TOP of Canvas2D particles),
@@ -612,6 +622,11 @@ interface SubDestructionProps {
   p: SharedValue<number>;
   shiftStartT: number;
   launchScale: number;
+  edgeBounce: boolean;
+  originX: number;
+  originY: number;
+  stageW: number;
+  stageH: number;
   spec: DestructionStyleSpec;
   ghostCard: CardType;
   w: number;
@@ -630,6 +645,11 @@ const SplitHalvesDestruction: React.FC<SubDestructionProps> = ({
   p,
   shiftStartT,
   launchScale,
+  edgeBounce,
+  originX,
+  originY,
+  stageW,
+  stageH,
   spec,
   ghostCard,
   w,
@@ -641,6 +661,9 @@ const SplitHalvesDestruction: React.FC<SubDestructionProps> = ({
 }) => {
   const cx = w / 2;
   const cy = h / 2;
+  const halfBounceX = w * 0.34;
+  const halfBounceY = h * 0.34;
+  const canBounce = edgeBounce && stageW > w && stageH > h;
   const radius = Math.ceil(Math.hypot(w, h) / 2) + 4;
   const box = radius * 2;
   const cutAngle = spec.cutAngleDeg;
@@ -681,14 +704,21 @@ const SplitHalvesDestruction: React.FC<SubDestructionProps> = ({
       };
     }
     const moveU = easeOutCubic(ramp(t, splitStart, 1));
+    const rawTx = halfASignX * spreadX * moveU;
+    const rawTy = halfASignY * spreadY * moveU;
+    const tx = canBounce ? bounceDelta1D(originX, rawTx, halfBounceX, stageW) : rawTx;
+    const ty = canBounce ? bounceDelta1D(originY, rawTy, halfBounceY, stageH) : rawTy;
+    const spinFlip = canBounce
+      ? bounceSpinSign(originX, rawTx, halfBounceX, stageW) * bounceSpinSign(originY, rawTy, halfBounceY, stageH)
+      : 1;
     return {
       opacity,
       transform: [
-        { translateX: halfASignX * spreadX * moveU },
-        { translateY: halfASignY * spreadY * moveU },
+        { translateX: tx },
+        { translateY: ty },
         { scaleX: lerp(antSx, endSx, moveU) },
         { scaleY: lerp(antSy, endSy, moveU) },
-        { rotate: `${halfASignX * pieceRot * moveU}deg` },
+        { rotate: `${halfASignX * pieceRot * moveU * spinFlip}deg` },
       ],
     };
   });
@@ -710,14 +740,21 @@ const SplitHalvesDestruction: React.FC<SubDestructionProps> = ({
       };
     }
     const moveU = easeOutCubic(ramp(t, splitStart, 1));
+    const rawTx = -halfASignX * spreadX * moveU;
+    const rawTy = -halfASignY * spreadY * moveU;
+    const tx = canBounce ? bounceDelta1D(originX, rawTx, halfBounceX, stageW) : rawTx;
+    const ty = canBounce ? bounceDelta1D(originY, rawTy, halfBounceY, stageH) : rawTy;
+    const spinFlip = canBounce
+      ? bounceSpinSign(originX, rawTx, halfBounceX, stageW) * bounceSpinSign(originY, rawTy, halfBounceY, stageH)
+      : 1;
     return {
       opacity,
       transform: [
-        { translateX: -halfASignX * spreadX * moveU },
-        { translateY: -halfASignY * spreadY * moveU },
+        { translateX: tx },
+        { translateY: ty },
         { scaleX: lerp(antSx, endSx, moveU) },
         { scaleY: lerp(antSy, endSy, moveU) },
-        { rotate: `${-halfASignX * pieceRot * moveU}deg` },
+        { rotate: `${-halfASignX * pieceRot * moveU * spinFlip}deg` },
       ],
     };
   });
@@ -1017,6 +1054,11 @@ const QuadShatterDestruction: React.FC<SubDestructionProps> = ({
   p,
   shiftStartT,
   launchScale,
+  edgeBounce,
+  originX,
+  originY,
+  stageW,
+  stageH,
   spec,
   ghostCard,
   w,
@@ -1028,6 +1070,17 @@ const QuadShatterDestruction: React.FC<SubDestructionProps> = ({
 }) => {
   const hw = w / 2;
   const hh = h / 2;
+  const quadBounceX = hw * 0.52;
+  const quadBounceY = hh * 0.52;
+  const canBounce = edgeBounce && stageW > w && stageH > h;
+  const ox0 = originX - hw * 0.5;
+  const oy0 = originY - hh * 0.5;
+  const ox1 = originX + hw * 0.5;
+  const oy1 = originY - hh * 0.5;
+  const ox2 = originX - hw * 0.5;
+  const oy2 = originY + hh * 0.5;
+  const ox3 = originX + hw * 0.5;
+  const oy3 = originY + hh * 0.5;
   const splitStart = spec.timings.splitStartT;
   const fadeStart = spec.timings.fadeStartT;
   const overlayFade = spec.timings.overlayFadeT;
@@ -1098,9 +1151,16 @@ const QuadShatterDestruction: React.FC<SubDestructionProps> = ({
     const opacity = t <= fadeStart ? 1 : lerp(1, 0, easeInCubic(ramp(t, fadeStart, 1)));
     const u = easeOutCubic(ramp(t, splitStart, 1));
     const scale = t < splitStart ? 1 : lerp(1, endS, u);
+    const rx = dx0 * u;
+    const ry = dy0 * u;
+    const tx = canBounce ? bounceDelta1D(ox0, rx, quadBounceX, stageW) : rx;
+    const ty = canBounce ? bounceDelta1D(oy0, ry, quadBounceY, stageH) : ry;
+    const flip = canBounce
+      ? bounceSpinSign(ox0, rx, quadBounceX, stageW) * bounceSpinSign(oy0, ry, quadBounceY, stageH)
+      : 1;
     return {
       opacity,
-      transform: [{ translateX: dx0 * u }, { translateY: dy0 * u }, { scale }, { rotate: `${r0 * u}deg` }],
+      transform: [{ translateX: tx }, { translateY: ty }, { scale }, { rotate: `${r0 * u * flip}deg` }],
     };
   });
 
@@ -1109,9 +1169,16 @@ const QuadShatterDestruction: React.FC<SubDestructionProps> = ({
     const opacity = t <= fadeStart ? 1 : lerp(1, 0, easeInCubic(ramp(t, fadeStart, 1)));
     const u = easeOutCubic(ramp(t, splitStart, 1));
     const scale = t < splitStart ? 1 : lerp(1, endS, u);
+    const rx = dx1 * u;
+    const ry = dy1 * u;
+    const tx = canBounce ? bounceDelta1D(ox1, rx, quadBounceX, stageW) : rx;
+    const ty = canBounce ? bounceDelta1D(oy1, ry, quadBounceY, stageH) : ry;
+    const flip = canBounce
+      ? bounceSpinSign(ox1, rx, quadBounceX, stageW) * bounceSpinSign(oy1, ry, quadBounceY, stageH)
+      : 1;
     return {
       opacity,
-      transform: [{ translateX: dx1 * u }, { translateY: dy1 * u }, { scale }, { rotate: `${r1 * u}deg` }],
+      transform: [{ translateX: tx }, { translateY: ty }, { scale }, { rotate: `${r1 * u * flip}deg` }],
     };
   });
 
@@ -1120,9 +1187,16 @@ const QuadShatterDestruction: React.FC<SubDestructionProps> = ({
     const opacity = t <= fadeStart ? 1 : lerp(1, 0, easeInCubic(ramp(t, fadeStart, 1)));
     const u = easeOutCubic(ramp(t, splitStart, 1));
     const scale = t < splitStart ? 1 : lerp(1, endS, u);
+    const rx = dx2 * u;
+    const ry = dy2 * u;
+    const tx = canBounce ? bounceDelta1D(ox2, rx, quadBounceX, stageW) : rx;
+    const ty = canBounce ? bounceDelta1D(oy2, ry, quadBounceY, stageH) : ry;
+    const flip = canBounce
+      ? bounceSpinSign(ox2, rx, quadBounceX, stageW) * bounceSpinSign(oy2, ry, quadBounceY, stageH)
+      : 1;
     return {
       opacity,
-      transform: [{ translateX: dx2 * u }, { translateY: dy2 * u }, { scale }, { rotate: `${r2 * u}deg` }],
+      transform: [{ translateX: tx }, { translateY: ty }, { scale }, { rotate: `${r2 * u * flip}deg` }],
     };
   });
 
@@ -1131,9 +1205,16 @@ const QuadShatterDestruction: React.FC<SubDestructionProps> = ({
     const opacity = t <= fadeStart ? 1 : lerp(1, 0, easeInCubic(ramp(t, fadeStart, 1)));
     const u = easeOutCubic(ramp(t, splitStart, 1));
     const scale = t < splitStart ? 1 : lerp(1, endS, u);
+    const rx = dx3 * u;
+    const ry = dy3 * u;
+    const tx = canBounce ? bounceDelta1D(ox3, rx, quadBounceX, stageW) : rx;
+    const ty = canBounce ? bounceDelta1D(oy3, ry, quadBounceY, stageH) : ry;
+    const flip = canBounce
+      ? bounceSpinSign(ox3, rx, quadBounceX, stageW) * bounceSpinSign(oy3, ry, quadBounceY, stageH)
+      : 1;
     return {
       opacity,
-      transform: [{ translateX: dx3 * u }, { translateY: dy3 * u }, { scale }, { rotate: `${r3 * u}deg` }],
+      transform: [{ translateX: tx }, { translateY: ty }, { scale }, { rotate: `${r3 * u * flip}deg` }],
     };
   });
 
@@ -1279,6 +1360,11 @@ const ScanlineBandsDestruction: React.FC<SubDestructionProps> = ({
   p,
   shiftStartT,
   launchScale,
+  edgeBounce,
+  originX,
+  originY,
+  stageW,
+  stageH,
   spec,
   ghostCard,
   w,
@@ -1291,6 +1377,9 @@ const ScanlineBandsDestruction: React.FC<SubDestructionProps> = ({
   const h0 = Math.floor(h / 3);
   const h1 = Math.floor(h / 3);
   const h2 = Math.max(1, h - h0 - h1);
+  const bandHalfX = w * 0.44;
+  const bandHalfY = h * 0.18;
+  const canBounce = edgeBounce && stageW > w && stageH > h;
 
   const isChrono = spec.id === 'chrono-rewind';
   const b0 = spec.motion.bandDx[0] * launchScale;
@@ -1334,17 +1423,37 @@ const ScanlineBandsDestruction: React.FC<SubDestructionProps> = ({
 
   const band0Style = useAnimatedStyle(() => {
     const u = easeOutCubic(mapBreakProgress(p.value, shiftStartT));
-    return { transform: [{ translateX: b0 * u }, { translateY: -fanY * u }] };
+    const rx = b0 * u;
+    const ry = -fanY * u;
+    return {
+      transform: [
+        { translateX: canBounce ? bounceDelta1D(originX, rx, bandHalfX, stageW) : rx },
+        { translateY: canBounce ? bounceDelta1D(originY - h / 3, ry, bandHalfY, stageH) : ry },
+      ],
+    };
   });
 
   const band1Style = useAnimatedStyle(() => {
     const u = easeOutCubic(mapBreakProgress(p.value, shiftStartT));
-    return { transform: [{ translateX: b1 * u }, { translateY: 0 }] };
+    const rx = b1 * u;
+    return {
+      transform: [
+        { translateX: canBounce ? bounceDelta1D(originX, rx, bandHalfX, stageW) : rx },
+        { translateY: 0 },
+      ],
+    };
   });
 
   const band2Style = useAnimatedStyle(() => {
     const u = easeOutCubic(mapBreakProgress(p.value, shiftStartT));
-    return { transform: [{ translateX: b2 * u }, { translateY: fanY * u }] };
+    const rx = b2 * u;
+    const ry = fanY * u;
+    return {
+      transform: [
+        { translateX: canBounce ? bounceDelta1D(originX, rx, bandHalfX, stageW) : rx },
+        { translateY: canBounce ? bounceDelta1D(originY + h / 3, ry, bandHalfY, stageH) : ry },
+      ],
+    };
   });
 
   const bandTintStyle = useAnimatedStyle(() => ({
@@ -1696,6 +1805,11 @@ const PinballShootDestruction: React.FC<SubDestructionProps> = ({
   p,
   shiftStartT,
   launchScale,
+  edgeBounce,
+  originX,
+  originY,
+  stageW,
+  stageH,
   spec,
   ghostCard,
   w,
@@ -1706,6 +1820,9 @@ const PinballShootDestruction: React.FC<SubDestructionProps> = ({
   inkColor,
 }) => {
   const id = spec.id;
+  const canBounce = edgeBounce && stageW > w && stageH > h;
+  const cardHalfX = w * 0.46;
+  const cardHalfY = h * 0.46;
   const isSonic = id === 'sonic-bass';
   const isChain = id === 'chain-yank';
   const impactEnd = spec.timings.impactEndT; // 0.22 punchy squash/compression window
@@ -1768,14 +1885,22 @@ const PinballShootDestruction: React.FC<SubDestructionProps> = ({
       sy = lerp(peakSy, endSy, tailU);
     }
 
+    const rawTx = lerp(startX, endTx, shootU);
+    const rawTy = lerp(startY, endTy, shootU);
+    const tx = canBounce ? bounceDelta1D(originX, rawTx, cardHalfX, stageW) : rawTx;
+    const ty = canBounce ? bounceDelta1D(originY, rawTy, cardHalfY, stageH) : rawTy;
+    const spinFlip = canBounce
+      ? bounceSpinSign(originX, rawTx, cardHalfX, stageW) * bounceSpinSign(originY, rawTy, cardHalfY, stageH)
+      : 1;
+
     return {
       opacity,
       transform: [
-        { translateX: lerp(startX, endTx, shootU) },
-        { translateY: lerp(startY, endTy, shootU) },
+        { translateX: tx },
+        { translateY: ty },
         { scaleX: sx },
         { scaleY: sy },
-        { rotate: `${lerp(startRot, endRot, shootU)}deg` },
+        { rotate: `${lerp(startRot, endRot, shootU) * spinFlip}deg` },
       ],
     };
   });
@@ -2166,6 +2291,10 @@ export const DopamineCardDestruction: React.FC<DopamineCardDestructionProps> = (
   weaponRarity,
   icon,
   damage,
+  isFinishingBlow = false,
+  edgeBounce = false,
+  stageRect,
+  stageSize,
   suppressEmbeddedIcon = false,
   ms,
   broken,
@@ -2176,7 +2305,11 @@ export const DopamineCardDestruction: React.FC<DopamineCardDestructionProps> = (
   const spec = DESTRUCTION_STYLE_SPECS[styleKind] ?? DESTRUCTION_STYLE_SPECS['shatter-blast'];
   const w = Math.max(1, rect.w);
   const h = Math.max(1, rect.h);
-  const launchScale = cardLaunchScaleForDamage(damage);
+  const launchScale = cardLaunchScaleForDamage(damage, isFinishingBlow);
+  const originX = (stageRect ? stageRect.x : rect.x) + w * 0.5;
+  const originY = (stageRect ? stageRect.y : rect.y) + h * 0.5;
+  const stageW = stageSize?.w ?? 0;
+  const stageH = stageSize?.h ?? 0;
 
   // Strictly obey FX_BUDGET.ghostBreakMs (<= 160 ms collateral, <= 240 ms throw) — 0 ms added!
   const allowThrowCeiling = ms > FX_BUDGET.ghostBreakMs.shatter;
@@ -2229,6 +2362,11 @@ export const DopamineCardDestruction: React.FC<DopamineCardDestructionProps> = (
     p,
     shiftStartT,
     launchScale,
+    edgeBounce: Boolean(edgeBounce),
+    originX,
+    originY,
+    stageW,
+    stageH,
     spec,
     ghostCard,
     w,

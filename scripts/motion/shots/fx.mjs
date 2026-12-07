@@ -46,4 +46,12 @@ export default {
   'tarantino-loss': studio('tarantino-loss', 'fx-tarantino-loss', 'Tarantino 0.1× battle loss: full-speed fatal bomb eruption snapping into 0.1× noir-crimson bullet-time + crimson letterbox + slash + fatal ring (effects studio)', {
     maxFrames: 110,
   }),
+  'dopamine-edge-bounce': studio('dopamine-edge-bounce', 'fx-dopamine-finisher-cascade', 'Dopamine Max 2× Finishing Blow cascade with 4-wall screen-edge bouncing particles and card remnants enabled (effects studio)', {
+    prepare: (page, h) => h.tap('fx-toggle-edge-bounce'),
+    maxFrames: 120,
+  }),
+  'tarantino-win-bounce': studio('tarantino-win-bounce', 'fx-tarantino-win', 'Tarantino 0.1× Finishing Blow (2× simulated VFX damage) with 4-wall screen-edge bouncing enabled (effects studio)', {
+    prepare: (page, h) => h.tap('fx-toggle-edge-bounce'),
+    maxFrames: 130,
+  }),
 };

@@ -12,11 +12,15 @@ import { SettingsSheet } from '@/components/SettingsSheet';
 import {
   DOPAMINE_MAX_STORAGE_KEY,
   DopamineMaxStorage,
+  EDGE_BOUNCE_STORAGE_KEY,
+  EdgeBounceStorage,
   FightEffectsStorage,
   ScreenFlashStorage,
   ScreenShakeStorage,
   useDopamineMaxEnabled,
+  useEdgeBounceEnabled,
 } from '@/utils/fxSettingsStorage';
+import { scriptFor } from '@/adventure/fx/script';
 import { storage } from '@/utils/storage';
 
 jest.mock('@react-native-async-storage/async-storage', () => ({
@@ -90,7 +94,13 @@ const wrap = (ui: React.ReactElement) => (
 
 const HookProbe: React.FC = () => {
   const enabled = useDopamineMaxEnabled();
-  return <Text testID="dopamine-hook-value">{enabled ? 'ON' : 'OFF'}</Text>;
+  const bounce = useEdgeBounceEnabled();
+  return (
+    <>
+      <Text testID="dopamine-hook-value">{enabled ? 'ON' : 'OFF'}</Text>
+      <Text testID="edge-bounce-hook-value">{bounce ? 'ON' : 'OFF'}</Text>
+    </>
+  );
 };
 
 describe('Dopamine Max mode — persistence, reactive hook & SettingsSheet toggle', () => {
@@ -188,5 +198,55 @@ describe('Dopamine Max mode — persistence, reactive hook & SettingsSheet toggl
       false
     );
     expect(view.getByTestId('settings-dopamine-max-toggle')).toHaveTextContent('OFF');
+  });
+
+  it('defaults EdgeBounceStorage to false, persists toggles, and syncs useEdgeBounceEnabled reactively', () => {
+    expect(EDGE_BOUNCE_STORAGE_KEY).toBe('dopamine_edge_bounce_enabled');
+    expect(EdgeBounceStorage.hasValue()).toBe(false);
+    expect(EdgeBounceStorage.get()).toBe(false);
+
+    const view = render(<HookProbe />);
+    expect(view.getByTestId('edge-bounce-hook-value')).toHaveTextContent('OFF');
+
+    const listener = jest.fn();
+    const unsub = EdgeBounceStorage.subscribe(listener);
+
+    act(() => {
+      EdgeBounceStorage.set(true);
+    });
+    expect(EdgeBounceStorage.hasValue()).toBe(true);
+    expect(EdgeBounceStorage.get()).toBe(true);
+    expect(storage.getBoolean(EDGE_BOUNCE_STORAGE_KEY)).toBe(true);
+    expect(listener).toHaveBeenLastCalledWith(true);
+    expect(view.getByTestId('edge-bounce-hook-value')).toHaveTextContent('ON');
+
+    act(() => {
+      EdgeBounceStorage.set(false);
+    });
+    expect(EdgeBounceStorage.get()).toBe(false);
+    expect(view.getByTestId('edge-bounce-hook-value')).toHaveTextContent('OFF');
+
+    unsub();
+  });
+
+  it('stamps finishingBlow on player beats when scriptFor runs with isFinishingBlow: true', () => {
+    const events = [
+      { id: 1, type: 'hit' as const, amount: 42, slots: [0, 4, 8] },
+      { id: 2, type: 'blast' as const, amount: 24, slots: [1, 3, 7], source: 'weapon:blast-powder' },
+      { id: 3, type: 'foe_strike' as const, amount: 1 },
+    ];
+
+    const normal = scriptFor(events, { weapons: [], reduced: false, isFinishingBlow: false });
+    const finisher = scriptFor(events, { weapons: [], reduced: false, isFinishingBlow: true });
+
+    const normalBeats = normal.segments.flatMap(s => (s.kind === 'beats' ? s.beats : []));
+    const finisherBeats = finisher.segments.flatMap(s => (s.kind === 'beats' ? s.beats : []));
+
+    expect(normalBeats.every(b => !b.finishingBlow)).toBe(true);
+    const playerFinisherBeats = finisherBeats.filter(b => b.event.type !== 'foe_strike');
+    const foeFinisherBeats = finisherBeats.filter(b => b.event.type === 'foe_strike');
+    expect(playerFinisherBeats.length).toBeGreaterThanOrEqual(2);
+    expect(playerFinisherBeats.every(b => b.finishingBlow === true)).toBe(true);
+    expect(foeFinisherBeats.every(b => !b.finishingBlow)).toBe(true);
   });
 });

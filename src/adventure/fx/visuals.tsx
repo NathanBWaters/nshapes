@@ -1439,6 +1439,12 @@ export const Ghost: React.FC<{
   weaponRarity?: WeaponRarity;
   /** Effective damage dealt by the dominant effect taking charge of this card (scales launch velocity). */
   damage?: number;
+  /** True when part of a battle-winning finishing blow (simulates 2× damage for extra launch weight). */
+  isFinishingBlow?: boolean;
+  /** When true, flying card pieces bounce off the stage viewport edges (`stageSize`). */
+  edgeBounce?: boolean;
+  /** Stage viewport dimensions for `edgeBounce` reflections. */
+  stageSize?: { w: number; h: number };
   /** True when DopamineMaxLayer renders the weapon icon ON TOP of the 2D particle canvas. */
   suppressEmbeddedIcon?: boolean;
   /** True when a higher-damage weapon out-damaged the lead Set and took charge of breaking this card. */
@@ -1459,6 +1465,9 @@ export const Ghost: React.FC<{
   weaponName = null,
   weaponRarity,
   damage,
+  isFinishingBlow = false,
+  edgeBounce = false,
+  stageSize,
   suppressEmbeddedIcon = false,
   dominantOverride = false,
 }) => {
@@ -1621,6 +1630,10 @@ export const Ghost: React.FC<{
           weaponRarity={weaponRarity}
           icon={dopamineProfile.icon}
           damage={damage}
+          isFinishingBlow={isFinishingBlow}
+          edgeBounce={edgeBounce}
+          stageRect={rect}
+          stageSize={stageSize}
           suppressEmbeddedIcon={suppressEmbeddedIcon}
           ms={dominantOverride ? FX_BUDGET.ghostBreakMs.shatter : totalDuration}
           broken={broken}

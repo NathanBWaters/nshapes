@@ -845,6 +845,7 @@ const AdventureRun: React.FC<Props> = ({
           : e
       );
     const fightEnded = run.status === 'won' || run.status === 'lost';
+    const isFinishingBlow = run.status === 'won' && (!chrome?.requireKnockoutToWin || run.endReason === 'defeated');
     // Repeat awakenings use non-blocking EvolutionBanner (first awakening plays full Cut-In)
     const bannerOnlyEvolutions = new Set(seenCutInEvosRef.current);
     const nextScript = scriptFor(staged, {
@@ -855,6 +856,7 @@ const AdventureRun: React.FC<Props> = ({
       bannerOnlyEvolutions,
       bannerOnlyRecipes: bannerOnlyEvolutions,
       forceBanner: isCoop,
+      isFinishingBlow,
     });
     const addedDamage = nextScript.segments.reduce(
       (sum, seg) => sum + (seg.kind === 'beats' ? seg.beats.reduce((d, b) => d + b.damage, 0) : 0),

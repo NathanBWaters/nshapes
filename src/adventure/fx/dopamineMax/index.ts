@@ -45,9 +45,12 @@ export {
   type WeaponStampBeat,
 } from './DopamineMaxLayer';
 export {
+  bounceDelta1D,
+  bounceSpinSign,
   cardLaunchScaleForDamage,
   clampDestructionMs,
   DESTRUCTION_STYLE_SPECS,
+  FINISHING_BLOW_CARD_DAMAGE_MULT,
   type DestructionMode,
   type DestructionOverlayKind,
   type DestructionStyleSpec,
@@ -66,8 +69,10 @@ export {
   damageDistanceScale,
   damageTtlScale,
   DopamineParticleEngine,
+  effectiveVfxDamage,
   ENEMY_IMPACT_MAX_RADIUS_PX,
   ENEMY_IMPACT_MAX_TTL_MS,
+  FINISHING_BLOW_VFX_DAMAGE_MULT,
   HOMING_FLIGHT_MAX_MS,
   HOMING_FLIGHT_MIN_MS,
   HOMING_SCATTER_RATIO,

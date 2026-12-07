@@ -75,6 +75,8 @@ export interface ScriptContext {
   bannerOnlyRecipes?: ReadonlySet<string>;
   /** Force non-blocking EvolutionBanner for all evolutions in this script */
   forceBanner?: boolean;
+  /** True when this cascade delivers a battle-winning finishing blow (simulates 2× VFX damage weight). */
+  isFinishingBlow?: boolean;
 }
 
 /** The per-weapon evolution an event refers to (resolved from `source: evo:<id>` or `text` id/name). */
@@ -258,6 +260,7 @@ const beatsOf = (events: RunEvent[], ctx: ScriptContext): Segment => {
       flies,
       sour,
       quiet: !!ctx.reduced || (takes && index >= FX_TIMING.maxSteps),
+      ...(ctx.isFinishingBlow && !sour && row.from !== 'foe' && row.fighter !== 'pain' ? { finishingBlow: true } : {}),
     });
   }
 

@@ -52,6 +52,8 @@ export interface LiveGhost {
   weaponRarity?: WeaponRarity;
   /** Effective damage dealt by the dominant effect taking charge of this card (scales launch distance) */
   damage?: number;
+  /** True when part of a battle-winning finishing blow (simulates 2× damage for extra launch weight) */
+  finishingBlow?: boolean;
   /** True when a higher-damage weapon/effect took visual charge of a lead Set's card slot */
   dominantOverride?: boolean;
 }
@@ -225,6 +227,7 @@ export const useFightFx = (options: FightFxOptions): FightFx => {
             weaponName: dominantArtwork?.weaponName ?? null,
             weaponRarity: dominantArtwork?.weaponRarity,
             damage: dominant.damage,
+            finishingBlow: Boolean(b.finishingBlow || dominant.finishingBlow),
             dominantOverride,
           });
         }

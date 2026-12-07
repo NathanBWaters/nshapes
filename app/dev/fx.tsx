@@ -27,9 +27,11 @@ import { COLORS } from '@/utils/colors';
 import { EASE, MS } from '@/utils/motion';
 import {
   DopamineMaxStorage,
+  EdgeBounceStorage,
   ScreenFlashStorage,
   ScreenShakeStorage,
   useDopamineMaxEnabled,
+  useEdgeBounceEnabled,
   useScreenFlashEnabled,
   useScreenShakeEnabled,
 } from '@/utils/fxSettingsStorage';
@@ -249,6 +251,7 @@ export default function FxStudio() {
   const tarantinoPanY = useSharedValue(0);
   const tarantinoTilt = useSharedValue(0);
   const dopaminePref = useDopamineMaxEnabled();
+  const edgeBouncePref = useEdgeBounceEnabled();
   const shakePref = useScreenShakeEnabled();
   const flashPref = useScreenFlashEnabled();
 
@@ -351,7 +354,8 @@ export default function FxStudio() {
     [weapons, beltEvoMode]
   );
 
-  const playEvents = (events: RunEvent[]) => fx.play(scriptFor(events, { weapons, reduced: effectiveReduced }));
+  const playEvents = (events: RunEvent[], opts?: { isFinishingBlow?: boolean }) =>
+    fx.play(scriptFor(events, { weapons, reduced: effectiveReduced, isFinishingBlow: opts?.isFinishingBlow }));
   const play = (types: RunEventType[]) => playEvents(types.map(t => sampleEvent(t)));
   const playWeaponShowcase = (weaponId: string, eventType: RunEventType = 'blast', slots: number[] = [1, 4, 7], amount = 22) =>
     playEvents([
@@ -363,17 +367,20 @@ export default function FxStudio() {
         source: `weapon:${weaponId}`,
       }),
     ]);
-  const playDopamineHyperCascade = () =>
-    playEvents([
-      sampleEvent('rainbow', { amount: 54, slots: [0, 4, 8], cards: [BOARD[0], BOARD[4], BOARD[8]] }),
-      sampleEvent('blast', { amount: 24, text: '3', slots: [1, 3, 7], cards: [BOARD[1], BOARD[3], BOARD[7]], source: 'w0:blast-powder#0' }),
-      sampleEvent('laser', { amount: 22, text: '3', slots: [3, 4, 5], cards: [BOARD[3], BOARD[4], BOARD[5]], source: 'w1:prismatic-ray#0' }),
-      sampleEvent('ricochet', { amount: 18, text: '3', slots: [2, 6, 11], cards: [BOARD[2], BOARD[6], BOARD[11]], source: 'w2:chaos-shard#0' }),
-      sampleEvent('fire', { amount: 2, slots: [5, 9], cards: [BOARD[5], BOARD[9]], source: 'w3:flint-spark#0' }),
-      sampleEvent('pinata_break', { amount: 34, slots: [10], cards: [BOARD[10]], source: 'weapon:pinata' }),
-      sampleEvent('coins', { amount: 18, slots: [0, 4, 8], source: 'w5:fortunes-favor#0' }),
-      sampleEvent('heal', { amount: 2, slots: [4], source: 'w4:mending-charm#0' }),
-    ]);
+  const playDopamineHyperCascade = (isFinishingBlow = false) =>
+    playEvents(
+      [
+        sampleEvent('rainbow', { amount: 54, slots: [0, 4, 8], cards: [BOARD[0], BOARD[4], BOARD[8]] }),
+        sampleEvent('blast', { amount: 24, text: '3', slots: [1, 3, 7], cards: [BOARD[1], BOARD[3], BOARD[7]], source: 'w0:blast-powder#0' }),
+        sampleEvent('laser', { amount: 22, text: '3', slots: [3, 4, 5], cards: [BOARD[3], BOARD[4], BOARD[5]], source: 'w1:prismatic-ray#0' }),
+        sampleEvent('ricochet', { amount: 18, text: '3', slots: [2, 6, 11], cards: [BOARD[2], BOARD[6], BOARD[11]], source: 'w2:chaos-shard#0' }),
+        sampleEvent('fire', { amount: 2, slots: [5, 9], cards: [BOARD[5], BOARD[9]], source: 'w3:flint-spark#0' }),
+        sampleEvent('pinata_break', { amount: 34, slots: [10], cards: [BOARD[10]], source: 'weapon:pinata' }),
+        sampleEvent('coins', { amount: 18, slots: [0, 4, 8], source: 'w5:fortunes-favor#0' }),
+        sampleEvent('heal', { amount: 2, slots: [4], source: 'w4:mending-charm#0' }),
+      ],
+      { isFinishingBlow },
+    );
   const playFireCascade = () =>
     playEvents([
       sampleEvent('hit', { amount: 14, slots: [0, 4, 8] }),
@@ -402,8 +409,9 @@ export default function FxStudio() {
     setTarantinoWinLanded(false);
     setBulletTime(false);
     const id = nextId++;
-    // Fire a lush full-speed 1.0× explosion cascade first, then snap into 0.1× Tarantino bullet-time at impact!
-    playDopamineHyperCascade();
+    // Fire a lush full-speed 1.0× finishing-blow (2× simulated VFX damage) explosion cascade first,
+    // then snap into 0.1× Tarantino bullet-time at impact!
+    playDopamineHyperCascade(true);
     setTarantinoWin({ id, boss });
     const holdMs = SLOWMO_HOLD_MS + (boss ? SLOWMO_BOSS_EXTRA_HOLD_MS : 0);
     tarantinoTimersRef.current.push(
@@ -668,7 +676,7 @@ export default function FxStudio() {
             ))}
           </View>
 
-          <FxStage fx={fx} anchors={anchors} size={stage} effects={!effectiveReduced} />
+          <FxStage fx={fx} anchors={anchors} size={stage} effects={!effectiveReduced} edgeBounce={edgeBouncePref} />
           <KillCamOverlay
             ignition={tarantinoWinIgnition}
             victory={Boolean(tarantinoWin)}
@@ -731,6 +739,7 @@ export default function FxStudio() {
             {SPEEDS.map(s => <Chip key={s} label={s === 1 ? 'Real time' : `${s}× slower`} on={speed === s} onPress={() => changeSpeed(s)} testID={`fx-speed-${s}`} />)}
             <Chip label={reduced ? 'Effects off' : 'Effects on'} on={!reduced} onPress={() => setReduced(r => !r)} testID="fx-reduced" />
             <Chip label={dopaminePref ? 'Dopamine Max ON' : 'Dopamine Max OFF'} on={dopaminePref} onPress={() => DopamineMaxStorage.set(!dopaminePref)} testID="fx-toggle-dopamine" />
+            <Chip label={edgeBouncePref ? 'Edge Bounce ON' : 'Edge Bounce OFF'} on={edgeBouncePref} onPress={() => EdgeBounceStorage.set(!edgeBouncePref)} testID="fx-toggle-edge-bounce" />
             <Chip label={shakePref ? 'Shake on' : 'Shake off'} on={shakePref} onPress={() => ScreenShakeStorage.set(!shakePref)} testID="fx-toggle-shake" />
             <Chip label={flashPref ? 'Flash on' : 'Flash off'} on={flashPref} onPress={() => ScreenFlashStorage.set(!flashPref)} testID="fx-toggle-flash" />
             <Chip label="Reset HP" onPress={() => setHp(STUDIO_MAX_HP)} testID="fx-reset-hp" />
@@ -781,8 +790,13 @@ export default function FxStudio() {
             <Chip
               label="HYPER-CASCADE (8-Weapon Chain!)"
               on
-              onPress={playDopamineHyperCascade}
+              onPress={() => playDopamineHyperCascade(false)}
               testID="fx-dopamine-hyper-cascade"
+            />
+            <Chip
+              label="HYPER-CASCADE · Finisher 2×"
+              onPress={() => playDopamineHyperCascade(true)}
+              testID="fx-dopamine-finisher-cascade"
             />
             {DOPAMINE_SHOWCASE_WEAPONS.map(item => (
               <Chip
