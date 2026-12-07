@@ -33,6 +33,11 @@ import type { Rect } from '../types';
 /** Default Act 1 icon-stamp-to-morph duration in ms (synced with Act 2 `explosionDelayMs = 85`). */
 export const ACT1_ICON_STAMP_MS = 95;
 
+/** Default top-stacked over-particles duration in ms (holds bold & opaque while Act 2 erupts from behind). */
+export const TOP_ICON_STAMP_MS = 235;
+
+export type WeaponIconStampVariant = 'morph' | 'over-particles';
+
 /** Normalized `[0..1]` phase milestones for the Act 1 anticipation → hold → morph choreography. */
 export const WEAPON_ICON_STAMP_PHASES = {
   /** End of snappy anticipation pop-in (`0.00 -> 0.42`, ~40 ms on 95 ms). */
@@ -45,6 +50,22 @@ export const WEAPON_ICON_STAMP_PHASES = {
   endT: 1.0,
 } as const;
 
+/** Normalized `[0..1]` phase milestones for the top-stacked `'over-particles'` curve (`235 ms`). */
+export const TOP_ICON_STAMP_PHASES = {
+  /** Peak of snappy Act-1 anticipation pop-in (`0.00 -> 0.18`, ~42 ms on 235 ms). */
+  popPeakT: 0.18,
+  /** Exact Act-2 particle eruption beat (`85 ms / 235 ms ≈ 0.36`). */
+  act2BurstT: 0.36,
+  /** Peak of punchy burst-recoil pulse as particles erupt behind the icon (`~99 ms`). */
+  recoilPeakT: 0.42,
+  /** End of 100%-opaque over-particles hold (`185 ms / 235 ms ≈ 0.79`). */
+  exitStartT: 0.79,
+  /** Peak of snappy exit pop before dissolve (`~204 ms`). */
+  exitPeakT: 0.87,
+  /** End of exit pop-dissolve (`235 ms`). */
+  endT: 1.0,
+} as const;
+
 export interface WeaponIconStampProps {
   rect: Rect;
   icon: IconName;
@@ -52,7 +73,13 @@ export interface WeaponIconStampProps {
   secondaryColor: string;
   coreColor: string;
   inkColor?: string;
-  /** Total Act-1 stamp-to-morph duration in ms (default 95 ms, scaled via fxMs). */
+  /**
+   * Presentation variant:
+   * - `'morph'` (default): Act 1 stamp that flashes white-hot and implodes into Act 2 (`95 ms`).
+   * - `'over-particles'`: Stays 100% opaque on top while Act 2 particles erupt from behind (`235 ms`).
+   */
+  variant?: WeaponIconStampVariant;
+  /** Total stamp duration in ms (defaults to `95` for `'morph'`, `235` for `'over-particles'`, scaled via fxMs). */
   ms?: number;
   /** Optional stagger delay before stamp appears (ms, scaled via fxMs). */
   delayMs?: number;
@@ -195,6 +222,136 @@ export const evalStampMorphWashOpacity = (t: number, reduced: boolean): number =
   return lerp(0.92, 0, easeInCubic(ramp(t, 0.85, 1)));
 };
 
+/* -------------------------------------------------------------------------- */
+/* Top-Stacked `'over-particles'` Scalar Worklet Curves (`235 ms`)            */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Top-stacked medallion scale curve (`variant="over-particles"`):
+ * - `0.00 -> 0.18`: snappy anticipation pop-in `0.28 -> 1.18`
+ * - `0.18 -> 0.36`: crisp settle `1.18 -> 1.05` before Act 2 explodes at `85 ms`
+ * - `0.36 -> 0.42`: punchy burst-recoil pulse `1.05 -> 1.24` as particles erupt behind
+ * - `0.42 -> 0.79`: bold authoritative hold `1.24 -> 1.08` on top of particles
+ * - `0.79 -> 0.87`: snappy exit pop `1.08 -> 1.28`
+ * - `0.87 -> 1.00`: crisp implode vanish `1.28 -> 0.18`
+ */
+export const evalTopStampScale = (t: number, reduced: boolean): number => {
+  'worklet';
+  if (reduced) return 1;
+  if (t <= 0) return 0.28;
+  if (t <= 0.18) {
+    return lerp(0.28, 1.18, easeOutCubic(ramp(t, 0, 0.18)));
+  }
+  if (t <= 0.36) {
+    return lerp(1.18, 1.05, easeOutCubic(ramp(t, 0.18, 0.36)));
+  }
+  if (t <= 0.42) {
+    return lerp(1.05, 1.24, easeOutCubic(ramp(t, 0.36, 0.42)));
+  }
+  if (t <= 0.79) {
+    return lerp(1.24, 1.08, easeOutCubic(ramp(t, 0.42, 0.79)));
+  }
+  if (t <= 0.87) {
+    return lerp(1.08, 1.28, easeOutCubic(ramp(t, 0.79, 0.87)));
+  }
+  return lerp(1.28, 0.18, easeInCubic(ramp(t, 0.87, 1)));
+};
+
+/**
+ * Top-stacked medallion opacity curve: rapid pop-in, **100% opaque (`1.0`)**
+ * across the entire `0.36..0.79` Act-2 particle eruption window, then crisp dissolve.
+ */
+export const evalTopStampOpacity = (t: number, reduced: boolean): number => {
+  'worklet';
+  if (t <= 0 || t >= 1) return 0;
+  if (reduced) {
+    if (t <= 0.12) return lerp(0, 0.96, ramp(t, 0, 0.12));
+    if (t <= 0.82) return 0.96;
+    return lerp(0.96, 0, easeInCubic(ramp(t, 0.82, 1)));
+  }
+  if (t <= 0.08) return lerp(0, 1, easeOutCubic(ramp(t, 0, 0.08)));
+  if (t <= 0.79) return 1;
+  return lerp(1, 0, easeInCubic(ramp(t, 0.79, 1)));
+};
+
+/** Top-stacked medallion tilt curve (`-8deg -> 0deg`, subtle recoil kick at `0.36`, crisp exit snap). */
+export const evalTopStampTiltDeg = (t: number, reduced: boolean): number => {
+  'worklet';
+  if (reduced) return 0;
+  if (t <= 0) return -8;
+  if (t <= 0.18) return lerp(-8, 0, easeOutCubic(ramp(t, 0, 0.18)));
+  if (t <= 0.36) return 0;
+  if (t <= 0.44) return lerp(0, 3.5, easeOutCubic(ramp(t, 0.36, 0.44)));
+  if (t <= 0.62) return lerp(3.5, 0, easeOutCubic(ramp(t, 0.44, 0.62)));
+  if (t <= 0.79) return 0;
+  return lerp(0, 8, easeInCubic(ramp(t, 0.79, 1)));
+};
+
+/** Outer anticipation telegraph ring scale (`0.00 -> 0.38`, BEFORE Act 2 explodes). */
+export const evalTopStampTelegraphScale = (t: number, reduced: boolean): number => {
+  'worklet';
+  if (reduced) return 1;
+  if (t <= 0) return 0.56;
+  return lerp(0.56, 1.48, easeOutCubic(ramp(t, 0, 0.38)));
+};
+
+/** Outer anticipation telegraph ring opacity (`0.00 -> 0.40`, clears as Act 2 erupts). */
+export const evalTopStampTelegraphOpacity = (t: number, reduced: boolean): number => {
+  'worklet';
+  if (t <= 0 || t >= 1) return 0;
+  if (reduced) {
+    if (t <= 0.12) return lerp(0, 0.72, ramp(t, 0, 0.12));
+    if (t <= 0.76) return 0.72;
+    return lerp(0.72, 0, ramp(t, 0.76, 1));
+  }
+  if (t >= 0.4) return 0;
+  if (t <= 0.08) return lerp(0, 0.95, ramp(t, 0, 0.08));
+  if (t <= 0.24) return 0.95;
+  return lerp(0.95, 0, easeInCubic(ramp(t, 0.24, 0.4)));
+};
+
+/** Radial contrast halo rim scale BEHIND the ink border (`0.36 -> 1.00`) over dense particles. */
+export const evalTopStampHaloScale = (t: number, reduced: boolean): number => {
+  'worklet';
+  if (reduced || t <= 0.36) return 1;
+  if (t <= 0.48) return lerp(1, 1.38, easeOutCubic(ramp(t, 0.36, 0.48)));
+  if (t <= 0.79) return lerp(1.38, 1.24, easeOutCubic(ramp(t, 0.48, 0.79)));
+  return lerp(1.24, 1.56, easeOutCubic(ramp(t, 0.79, 1)));
+};
+
+/** Radial contrast halo rim opacity BEHIND the ink border (`0.36 -> 1.00`). */
+export const evalTopStampHaloOpacity = (t: number, reduced: boolean): number => {
+  'worklet';
+  if (reduced || t < 0.36 || t >= 1) return 0;
+  if (t <= 0.42) return lerp(0, 0.96, easeOutCubic(ramp(t, 0.36, 0.42)));
+  if (t <= 0.79) return lerp(0.96, 0.72, ramp(t, 0.42, 0.79));
+  return lerp(0.72, 0, easeInCubic(ramp(t, 0.79, 1)));
+};
+
+/** Act-2 eruption shock ring bursting out from behind the medallion (`0.36 -> 0.60`). */
+export const evalTopStampFlashRingScale = (t: number, reduced: boolean): number => {
+  'worklet';
+  if (reduced || t <= 0.36) return 1;
+  return lerp(1, 1.95, easeOutCubic(ramp(t, 0.36, 0.6)));
+};
+
+/** Act-2 eruption shock ring opacity (`0.36 -> 0.60`). */
+export const evalTopStampFlashRingOpacity = (t: number, reduced: boolean): number => {
+  'worklet';
+  if (reduced || t < 0.36 || t >= 0.6) return 0;
+  if (t <= 0.41) return lerp(0, 1, ramp(t, 0.36, 0.41));
+  if (t <= 0.46) return 1;
+  return lerp(1, 0, easeInCubic(ramp(t, 0.46, 0.6)));
+};
+
+/** Keeps icon face 100% uncovered throughout `0..0.79`; subtle sheen only on exit pop (`0.79..1.00`). */
+export const evalTopStampMorphWashOpacity = (t: number, reduced: boolean): number => {
+  'worklet';
+  if (reduced || t < 0.79 || t >= 1) return 0;
+  if (t <= 0.87) return lerp(0, 0.55, easeOutCubic(ramp(t, 0.79, 0.87)));
+  return lerp(0.55, 0, easeInCubic(ramp(t, 0.87, 1)));
+};
+
 export const WeaponIconStamp: React.FC<WeaponIconStampProps> = ({
   rect,
   icon,
@@ -202,20 +359,23 @@ export const WeaponIconStamp: React.FC<WeaponIconStampProps> = ({
   secondaryColor,
   coreColor,
   inkColor = DEFAULT_INK,
-  ms = ACT1_ICON_STAMP_MS,
+  variant = 'morph',
+  ms,
   delayMs = 0,
   reduced,
   testID = 'weapon-icon-stamp',
 }) => {
   const systemReduced = useReducedMotion();
   const isReduced = reduced ?? systemReduced;
+  const isOverParticles = variant === 'over-particles';
 
   const w = Math.max(1, Number.isFinite(rect.w) ? rect.w : 1);
   const h = Math.max(1, Number.isFinite(rect.h) ? rect.h : 1);
   const x = Number.isFinite(rect.x) ? rect.x : 0;
   const y = Number.isFinite(rect.y) ? rect.y : 0;
 
-  const safeMs = Number.isFinite(ms) && ms > 0 ? ms : ACT1_ICON_STAMP_MS;
+  const defaultMs = isOverParticles ? TOP_ICON_STAMP_MS : ACT1_ICON_STAMP_MS;
+  const safeMs = ms !== undefined && Number.isFinite(ms) && ms > 0 ? ms : defaultMs;
   const safeDelay = Number.isFinite(delayMs) && delayMs > 0 ? delayMs : 0;
   const effectiveMs = isReduced ? Math.min(Math.max(60, safeMs), ACCESSIBLE.fadeMs) : safeMs;
 
@@ -245,46 +405,110 @@ export const WeaponIconStamp: React.FC<WeaponIconStampProps> = ({
 
   const telegraphStyle = useAnimatedStyle(() => {
     const t = p.value;
-    const opacity = evalStampTelegraphOpacity(t, isReduced);
-    if (isReduced) {
-      return { opacity };
-    }
-    return {
-      opacity,
-      transform: [{ scale: evalStampTelegraphScale(t, false) }],
-    };
-  });
-
-  const medallionStyle = useAnimatedStyle(() => {
-    const t = p.value;
-    const opacity = evalStampMedallionOpacity(t, isReduced);
+    const opacity = isOverParticles
+      ? evalTopStampTelegraphOpacity(t, isReduced)
+      : evalStampTelegraphOpacity(t, isReduced);
     if (isReduced) {
       return { opacity };
     }
     return {
       opacity,
       transform: [
-        { scale: evalStampMedallionScale(t, false) },
-        { rotate: `${evalStampMedallionTiltDeg(t, false)}deg` },
+        {
+          scale: isOverParticles
+            ? evalTopStampTelegraphScale(t, false)
+            : evalStampTelegraphScale(t, false),
+        },
+      ],
+    };
+  });
+
+  const haloStyle = useAnimatedStyle(() => {
+    const t = p.value;
+    if (!isOverParticles || isReduced) {
+      return { opacity: 0, transform: [{ scale: 1 }] };
+    }
+    return {
+      opacity: evalTopStampHaloOpacity(t, false),
+      transform: [{ scale: evalTopStampHaloScale(t, false) }],
+    };
+  });
+
+  const medallionStyle = useAnimatedStyle(() => {
+    const t = p.value;
+    const opacity = isOverParticles
+      ? evalTopStampOpacity(t, isReduced)
+      : evalStampMedallionOpacity(t, isReduced);
+    if (isReduced) {
+      return { opacity };
+    }
+    return {
+      opacity,
+      transform: [
+        {
+          scale: isOverParticles
+            ? evalTopStampScale(t, false)
+            : evalStampMedallionScale(t, false),
+        },
+        {
+          rotate: `${
+            isOverParticles
+              ? evalTopStampTiltDeg(t, false)
+              : evalStampMedallionTiltDeg(t, false)
+          }deg`,
+        },
       ],
     };
   });
 
   const morphWashStyle = useAnimatedStyle(() => ({
-    opacity: evalStampMorphWashOpacity(p.value, isReduced),
+    opacity: isOverParticles
+      ? evalTopStampMorphWashOpacity(p.value, isReduced)
+      : evalStampMorphWashOpacity(p.value, isReduced),
   }));
 
   const flashRingStyle = useAnimatedStyle(() => {
     const t = p.value;
-    const opacity = evalStampFlashRingOpacity(t, isReduced);
+    const opacity = isOverParticles
+      ? evalTopStampFlashRingOpacity(t, isReduced)
+      : evalStampFlashRingOpacity(t, isReduced);
     if (isReduced) {
       return { opacity: 0 };
     }
     return {
       opacity,
-      transform: [{ scale: evalStampFlashRingScale(t, false) }],
+      transform: [
+        {
+          scale: isOverParticles
+            ? evalTopStampFlashRingScale(t, false)
+            : evalStampFlashRingScale(t, false),
+        },
+      ],
     };
   });
+
+  const flashRingNode = (
+    <Animated.View
+      pointerEvents="none"
+      testID={`${testID}-flash`}
+      style={[st.layer, { width: medallionSize, height: medallionSize }, flashRingStyle]}
+    >
+      <Svg width={medallionSize} height={medallionSize} viewBox="0 0 64 64" pointerEvents="none">
+        <Circle cx="32" cy="32" r="26" fill="none" stroke={inkColor} strokeWidth="6" />
+        <Circle cx="32" cy="32" r="26" fill="none" stroke={primaryColor} strokeWidth="3.8" />
+        <Circle cx="32" cy="32" r="22.5" fill="none" stroke={coreColor} strokeWidth="3" />
+        {/* 4 cardinal comic energy sparks heralding the particle explosion */}
+        <Line x1="32" y1="2" x2="32" y2="9" stroke={inkColor} strokeWidth="4.4" strokeLinecap="round" />
+        <Line x1="32" y1="55" x2="32" y2="62" stroke={inkColor} strokeWidth="4.4" strokeLinecap="round" />
+        <Line x1="2" y1="32" x2="9" y2="32" stroke={inkColor} strokeWidth="4.4" strokeLinecap="round" />
+        <Line x1="55" y1="32" x2="62" y2="32" stroke={inkColor} strokeWidth="4.4" strokeLinecap="round" />
+        <Line x1="32" y1="2.5" x2="32" y2="8.5" stroke={WHITE_HOT} strokeWidth="2.2" strokeLinecap="round" />
+        <Line x1="32" y1="55.5" x2="32" y2="61.5" stroke={WHITE_HOT} strokeWidth="2.2" strokeLinecap="round" />
+        <Line x1="2.5" y1="32" x2="8.5" y2="32" stroke={WHITE_HOT} strokeWidth="2.2" strokeLinecap="round" />
+        <Line x1="55.5" y1="32" x2="61.5" y2="32" stroke={WHITE_HOT} strokeWidth="2.2" strokeLinecap="round" />
+      </Svg>
+    </Animated.View>
+  );
 
   return (
     <View
@@ -304,6 +528,24 @@ export const WeaponIconStamp: React.FC<WeaponIconStampProps> = ({
         </Svg>
       </Animated.View>
 
+      {/* Over-particles contrast halo rim sitting directly BEHIND the medallion's ink border */}
+      {isOverParticles && (
+        <Animated.View
+          pointerEvents="none"
+          testID={`${testID}-halo`}
+          style={[st.layer, { width: medallionSize, height: medallionSize }, haloStyle]}
+        >
+          <Svg width={medallionSize} height={medallionSize} viewBox="0 0 64 64" pointerEvents="none">
+            <Circle cx="32" cy="32" r="29" fill="none" stroke={inkColor} strokeWidth="7.2" opacity={0.85} />
+            <Circle cx="32" cy="32" r="28.5" fill="none" stroke={coreColor} strokeWidth="4.4" />
+            <Circle cx="32" cy="32" r="25" fill="none" stroke={WHITE_HOT} strokeWidth="2" opacity={0.9} />
+          </Svg>
+        </Animated.View>
+      )}
+
+      {/* In `'over-particles'` mode, shock ring erupts BEHIND the medallion so the icon stays uncovered */}
+      {isOverParticles && flashRingNode}
+
       {/* Papercraft octagonal comic medallion carrying the real weapon `<Icon>` */}
       <Animated.View
         pointerEvents="none"
@@ -312,13 +554,13 @@ export const WeaponIconStamp: React.FC<WeaponIconStampProps> = ({
       >
         <Svg width={medallionSize} height={medallionSize} viewBox="0 0 64 64" pointerEvents="none">
           {/* Hard papercraft ink shadow plate */}
-          <Polygon points={SHADOW_OCTAGON_POINTS} fill={inkColor} opacity={0.42} />
-          {/* Saturated weapon-colored octagonal comic bezel with 2.5px ink border */}
+          <Polygon points={SHADOW_OCTAGON_POINTS} fill={inkColor} opacity={isOverParticles ? 0.56 : 0.42} />
+          {/* Saturated weapon-colored octagonal comic bezel with bold ink border */}
           <Polygon
             points={OUTER_OCTAGON_POINTS}
             fill={primaryColor}
             stroke={inkColor}
-            strokeWidth="2.5"
+            strokeWidth={isOverParticles ? '3.2' : '2.5'}
             strokeLinejoin="round"
           />
           {/* Luminous `coreColor` inner rim & face well so dark `#161412` icon always pops */}
@@ -326,7 +568,7 @@ export const WeaponIconStamp: React.FC<WeaponIconStampProps> = ({
             points={INNER_OCTAGON_POINTS}
             fill={coreColor}
             stroke={inkColor}
-            strokeWidth="1.6"
+            strokeWidth={isOverParticles ? '2' : '1.6'}
             strokeLinejoin="round"
           />
           {/* Crisp comic specular bevel glint */}
@@ -346,7 +588,7 @@ export const WeaponIconStamp: React.FC<WeaponIconStampProps> = ({
           <Icon name={icon} size={iconSize} color={DEFAULT_INK} noShadow />
         </View>
 
-        {/* White-hot morph glaze flashing across the icon right before detonation */}
+        {/* White-hot morph glaze flashing across the icon right before detonation / exit */}
         <Animated.View pointerEvents="none" style={[st.absFill, morphWashStyle]}>
           <Svg width={medallionSize} height={medallionSize} viewBox="0 0 64 64" pointerEvents="none">
             <Polygon points={OUTER_OCTAGON_POINTS} fill={coreColor} stroke={WHITE_HOT} strokeWidth="2" />
@@ -354,27 +596,8 @@ export const WeaponIconStamp: React.FC<WeaponIconStampProps> = ({
         </Animated.View>
       </Animated.View>
 
-      {/* Act 1 → Act 2 white-hot expanding morph flash ring (`scale 1.0 -> 1.9`) */}
-      <Animated.View
-        pointerEvents="none"
-        testID={`${testID}-flash`}
-        style={[st.layer, { width: medallionSize, height: medallionSize }, flashRingStyle]}
-      >
-        <Svg width={medallionSize} height={medallionSize} viewBox="0 0 64 64" pointerEvents="none">
-          <Circle cx="32" cy="32" r="26" fill="none" stroke={inkColor} strokeWidth="6" />
-          <Circle cx="32" cy="32" r="26" fill="none" stroke={primaryColor} strokeWidth="3.8" />
-          <Circle cx="32" cy="32" r="22.5" fill="none" stroke={coreColor} strokeWidth="3" />
-          {/* 4 cardinal comic energy sparks heralding the particle explosion */}
-          <Line x1="32" y1="2" x2="32" y2="9" stroke={inkColor} strokeWidth="4.4" strokeLinecap="round" />
-          <Line x1="32" y1="55" x2="32" y2="62" stroke={inkColor} strokeWidth="4.4" strokeLinecap="round" />
-          <Line x1="2" y1="32" x2="9" y2="32" stroke={inkColor} strokeWidth="4.4" strokeLinecap="round" />
-          <Line x1="55" y1="32" x2="62" y2="32" stroke={inkColor} strokeWidth="4.4" strokeLinecap="round" />
-          <Line x1="32" y1="2.5" x2="32" y2="8.5" stroke={WHITE_HOT} strokeWidth="2.2" strokeLinecap="round" />
-          <Line x1="32" y1="55.5" x2="32" y2="61.5" stroke={WHITE_HOT} strokeWidth="2.2" strokeLinecap="round" />
-          <Line x1="2.5" y1="32" x2="8.5" y2="32" stroke={WHITE_HOT} strokeWidth="2.2" strokeLinecap="round" />
-          <Line x1="55.5" y1="32" x2="61.5" y2="32" stroke={WHITE_HOT} strokeWidth="2.2" strokeLinecap="round" />
-        </Svg>
-      </Animated.View>
+      {/* In `'morph'` mode, Act 1 -> Act 2 white-hot expanding morph flash ring (`scale 1.0 -> 1.9`) */}
+      {!isOverParticles && flashRingNode}
     </View>
   );
 };

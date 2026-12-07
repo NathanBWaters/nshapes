@@ -10,6 +10,18 @@ import {
   evalStampMorphWashOpacity,
   evalStampTelegraphOpacity,
   evalStampTelegraphScale,
+  evalTopStampFlashRingOpacity,
+  evalTopStampFlashRingScale,
+  evalTopStampHaloOpacity,
+  evalTopStampHaloScale,
+  evalTopStampMorphWashOpacity,
+  evalTopStampOpacity,
+  evalTopStampScale,
+  evalTopStampTelegraphOpacity,
+  evalTopStampTelegraphScale,
+  evalTopStampTiltDeg,
+  TOP_ICON_STAMP_MS,
+  TOP_ICON_STAMP_PHASES,
   WEAPON_ICON_STAMP_PHASES,
   WeaponIconStamp,
 } from '@/adventure/fx/dopamineMax/WeaponIconStamp';
@@ -155,6 +167,72 @@ describe('WeaponIconStamp choreography math', () => {
     expect(evalStampMedallionOpacity(0.5, true)).toBeCloseTo(0.96, 3);
     expect(evalStampMedallionOpacity(1, true)).toBe(0);
   });
+
+  it('exposes TOP_ICON_STAMP_MS = 235 and keeps over-particles variant 100% opaque across Act-2 eruption (0.36..0.79)', () => {
+    expect(TOP_ICON_STAMP_MS).toBe(235);
+    expect(TOP_ICON_STAMP_PHASES).toEqual({
+      popPeakT: 0.18,
+      act2BurstT: 0.36,
+      recoilPeakT: 0.42,
+      exitStartT: 0.79,
+      exitPeakT: 0.87,
+      endT: 1.0,
+    });
+
+    // 0.00 -> 0.36 (0..85 ms): snappy anticipation pop-in (0.28 -> 1.18 -> 1.05, tilt -8 -> 0) + outer telegraph ring
+    expect(evalTopStampScale(0, false)).toBeCloseTo(0.28, 3);
+    expect(evalTopStampOpacity(0, false)).toBe(0);
+    expect(evalTopStampTiltDeg(0, false)).toBeCloseTo(-8, 3);
+    expect(evalTopStampScale(0.18, false)).toBeCloseTo(1.18, 3);
+    expect(evalTopStampTiltDeg(0.18, false)).toBeCloseTo(0, 3);
+    expect(evalTopStampScale(0.36, false)).toBeCloseTo(1.05, 3);
+    expect(evalTopStampTelegraphScale(0, false)).toBeCloseTo(0.56, 3);
+    expect(evalTopStampTelegraphOpacity(0.18, false)).toBeCloseTo(0.95, 3);
+    expect(evalTopStampTelegraphOpacity(0.4, false)).toBe(0);
+
+    // 0.36 -> 0.79 (85..185 ms): stays 100% opaque on top while particles erupt from behind!
+    for (const t of [0.36, 0.4, 0.42, 0.5, 0.6, 0.7, 0.79]) {
+      expect(evalTopStampOpacity(t, false)).toBe(1);
+      // Icon face never washed out during over-particles hold
+      expect(evalTopStampMorphWashOpacity(t, false)).toBe(0);
+    }
+
+    // Punchy burst-recoil pulse peaks right at t ≈ 0.42 (1.05 -> 1.24 -> 1.08)
+    expect(evalTopStampScale(0.42, false)).toBeCloseTo(1.24, 3);
+    expect(evalTopStampScale(0.42, false)).toBeGreaterThan(evalTopStampScale(0.36, false));
+    expect(evalTopStampScale(0.79, false)).toBeCloseTo(1.08, 3);
+
+    // Radial contrast halo & shock ring trigger right at t = 0.36 behind the medallion
+    expect(evalTopStampHaloOpacity(0.2, false)).toBe(0);
+    expect(evalTopStampHaloOpacity(0.42, false)).toBeCloseTo(0.96, 3);
+    expect(evalTopStampHaloScale(0.48, false)).toBeCloseTo(1.38, 3);
+    expect(evalTopStampFlashRingOpacity(0.3, false)).toBe(0);
+    expect(evalTopStampFlashRingOpacity(0.43, false)).toBe(1);
+    expect(evalTopStampFlashRingScale(0.6, false)).toBeCloseTo(1.95, 3);
+    expect(evalTopStampFlashRingOpacity(0.6, false)).toBe(0);
+
+    // 0.79 -> 1.00 (185..235 ms): snappy exit pop-dissolve (1.08 -> 1.28 -> 0.18, opacity 1 -> 0)
+    expect(evalTopStampScale(0.87, false)).toBeCloseTo(1.28, 3);
+    expect(evalTopStampScale(1, false)).toBeCloseTo(0.18, 3);
+    expect(evalTopStampOpacity(0.9, false)).toBeLessThan(1);
+    expect(evalTopStampOpacity(0.9, false)).toBeGreaterThan(0);
+    expect(evalTopStampOpacity(1, false)).toBe(0);
+    expect(evalTopStampHaloOpacity(1, false)).toBe(0);
+  });
+
+  it('uses static opacity-only flash for over-particles variant under reduced motion', () => {
+    for (const t of [0, 0.18, 0.36, 0.42, 0.6, 0.79, 0.87, 1]) {
+      expect(evalTopStampScale(t, true)).toBe(1);
+      expect(evalTopStampTiltDeg(t, true)).toBe(0);
+      expect(evalTopStampTelegraphScale(t, true)).toBe(1);
+      expect(evalTopStampHaloOpacity(t, true)).toBe(0);
+      expect(evalTopStampFlashRingOpacity(t, true)).toBe(0);
+      expect(evalTopStampMorphWashOpacity(t, true)).toBe(0);
+    }
+    expect(evalTopStampOpacity(0, true)).toBe(0);
+    expect(evalTopStampOpacity(0.5, true)).toBeCloseTo(0.96, 3);
+    expect(evalTopStampOpacity(1, true)).toBe(0);
+  });
 });
 
 describe('WeaponIconStamp component', () => {
@@ -206,6 +284,38 @@ describe('WeaponIconStamp component', () => {
     expect(utils.getByTestId('custom-stamp').props.pointerEvents).toBe('none');
     expect(utils.getByTestId('custom-stamp-medallion').props.pointerEvents).toBe('none');
     expect(utils.getByTestId('mock-icon-lorc/clover')).toBeTruthy();
+    utils.unmount();
+  });
+
+  it('renders variant="over-particles" with contrast halo & shock ring BEHIND the topmost medallion', () => {
+    const utils = render(
+      <WeaponIconStamp
+        rect={SAMPLE_RECT}
+        icon="lorc/bright-explosion"
+        primaryColor="#38BDF8"
+        secondaryColor="#0284C7"
+        coreColor="#FFFDF5"
+        variant="over-particles"
+        testID="top-stamp"
+      />,
+    );
+
+    expect(utils.getByTestId('top-stamp').props.pointerEvents).toBe('none');
+    expect(utils.getByTestId('top-stamp-telegraph').props.pointerEvents).toBe('none');
+    expect(utils.getByTestId('top-stamp-halo').props.pointerEvents).toBe('none');
+    expect(utils.getByTestId('top-stamp-flash').props.pointerEvents).toBe('none');
+    expect(utils.getByTestId('top-stamp-medallion').props.pointerEvents).toBe('none');
+    expect(utils.getByTestId('mock-icon-lorc/bright-explosion')).toBeTruthy();
+
+    // Medallion must be the LAST child so halo, telegraph, and burst ring sit strictly BEHIND the icon
+    const tree = utils.toJSON() as { children?: { props?: { testID?: string } }[] } | null;
+    const childTestIds = (tree?.children ?? []).map(c => c?.props?.testID);
+    expect(childTestIds).toEqual([
+      'top-stamp-telegraph',
+      'top-stamp-halo',
+      'top-stamp-flash',
+      'top-stamp-medallion',
+    ]);
     utils.unmount();
   });
 });
