@@ -1754,7 +1754,7 @@ export class SynthwaveConductor {
       drumLayerEnabled,
     } = opts;
 
-    // Collect up to 4 unique equipped weapons (or the single soloed weapon in Audio Studio)
+    // Collect up to 6 unique equipped weapons (or the single soloed weapon in Audio Studio)
     let activeIds: string[];
     if (soloWeaponId) {
       activeIds = [soloWeaponId];
@@ -1764,16 +1764,16 @@ export class SynthwaveConductor {
         if (!unique.includes(id)) unique.push(id);
       }
       if (unique.length === 0) return;
-      if (unique.length <= 4) {
+      if (unique.length <= 6) {
         activeIds = unique;
       } else {
-        // Prioritize hot weapons while rotating the rest over bars
+        // Prioritize hot weapons while rotating any overflow beyond 6 across bars
         const sorted = [...unique].sort((a, b) => (heat.get(b) ?? 0) - (heat.get(a) ?? 0));
         const hot = sorted.filter(id => (heat.get(id) ?? 0) > 0.2).slice(0, 2);
         const rest = unique.filter(id => !hot.includes(id));
         const rot = Math.floor(bar / 2) % Math.max(1, rest.length);
         const rotated = [...rest.slice(rot), ...rest.slice(0, rot)];
-        activeIds = [...hot, ...rotated].slice(0, 4);
+        activeIds = [...hot, ...rotated].slice(0, 6);
       }
     }
 
@@ -1799,6 +1799,8 @@ export class SynthwaveConductor {
     const secondHalf = s16 >= 8;
     const oddBar = bar % 2 === 1;
     const swapHalves = Math.floor(bar / 2) % 2 === 1;
+    const calmSpread5 = [-0.58, 0.58, -0.32, 0.32, 0] as const;
+    const calmSpread6 = [-0.62, 0.62, -0.38, 0.38, -0.14, 0.14] as const;
 
     for (let idx = 0; idx < count; idx++) {
       const id = activeIds[idx];
@@ -1817,17 +1819,22 @@ export class SynthwaveConductor {
       };
 
       // In Before Battle (`intro`) / Camp Armory (`overworld`) loadout previews,
-      // EVERY equipped weapon repeats its complete riff calmly on every bar so
+      // EVERY equipped weapon (1-6) repeats its complete riff calmly on every bar so
       // swapping any weapon adds/removes a distinct, continuous repeating instrument.
       // In Active Battle, multiple weapons interlock in stereo call-and-response
-      // while protecting half-bar-only riffs across 2, 3, AND 4-weapon loadouts!
+      // while protecting half-bar-only riffs across 2, 3, 4, 5, AND 6-weapon loadouts!
       let ownsSlot = false;
       let pan = wv.pan;
       let slotScale = 1;
 
       if (isCalmPreview || count === 1) {
         ownsSlot = true;
-        pan = Math.max(-0.56, Math.min(0.56, wv.pan * 0.85));
+        if (isCalmPreview && count >= 5) {
+          const spread = count === 5 ? calmSpread5 : calmSpread6;
+          pan = spread[idx] ?? Math.max(-0.56, Math.min(0.56, wv.pan * 0.85));
+        } else {
+          pan = Math.max(-0.56, Math.min(0.56, wv.pan * 0.85));
+        }
         // Newly added weapon gets a gentle welcoming spotlight bloom
         if (isCalmPreview && wHeat > 0.05) {
           slotScale = 1 + Math.min(0.38, wHeat * 0.45);
@@ -1850,7 +1857,7 @@ export class SynthwaveConductor {
           pan = 0;
           slotScale = 0.62;
         }
-      } else {
+      } else if (count === 4) {
         // 4 weapons: Pair (0,1) trades on even bars; Pair (2,3) trades on odd bars,
         // alternating halves every 2 bars and preserving all half-bar-only riffs.
         const inActivePair = oddBar ? idx >= 2 : idx < 2;
@@ -1863,6 +1870,32 @@ export class SynthwaveConductor {
           ownsSlot = resolveHalfOwnership(assignedSecondHalf);
           pan = isLeft ? -0.34 : 0.34;
           slotScale = 0.68;
+        }
+      } else {
+        // 5-6 weapons: alternate full trios every bar (even bars: slots 0,1,2; odd bars: slots 3,4,5)
+        // with balanced L/R/Center stereo staging + hot override so all 6 distinct weapon instruments
+        // shine inside a single ~3.2s spotlight beat while staying safely within MAX_VOICES (56).
+        const inActiveTrio = oddBar ? idx >= 3 : idx < 3;
+        const trioIdx = idx % 3;
+        const activeGroupSize = oddBar ? count - 3 : 3;
+        if (inActiveTrio) {
+          if (trioIdx === 0) {
+            ownsSlot = resolveHalfOwnership(swapHalves);
+            pan = activeGroupSize === 2 ? -0.52 : -0.56;
+            slotScale = activeGroupSize === 2 ? 0.9 : 0.84;
+          } else if (trioIdx === 1) {
+            ownsSlot = resolveHalfOwnership(!swapHalves);
+            pan = activeGroupSize === 2 ? 0.52 : 0.56;
+            slotScale = activeGroupSize === 2 ? 0.9 : 0.84;
+          } else {
+            ownsSlot = true;
+            pan = 0;
+            slotScale = 0.72;
+          }
+        } else if (wHeat >= 0.45) {
+          ownsSlot = resolveHalfOwnership(trioIdx === 1 ? !swapHalves : swapHalves);
+          pan = trioIdx === 0 ? -0.34 : trioIdx === 1 ? 0.34 : 0;
+          slotScale = 0.58;
         }
       }
 
