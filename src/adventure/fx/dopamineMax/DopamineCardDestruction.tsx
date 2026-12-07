@@ -29,6 +29,7 @@ import Card from '@/components/Card';
 import type { IconName } from '@/components/Icon';
 import type { Card as CardType, WeaponRarity } from '@/types';
 import { RADIUS } from '@/utils/colors';
+import { useFinisherDamageMult } from '@/utils/fxSettingsStorage';
 import { ACCESSIBLE, EASE } from '@/utils/motion';
 import { fxMs } from '../clock';
 import { FX_BUDGET } from '../script';
@@ -2302,10 +2303,11 @@ export const DopamineCardDestruction: React.FC<DopamineCardDestructionProps> = (
 }) => {
   const systemReduced = useReducedMotion();
   const isReduced = reduced ?? systemReduced;
+  const finisherMult = useFinisherDamageMult();
   const spec = DESTRUCTION_STYLE_SPECS[styleKind] ?? DESTRUCTION_STYLE_SPECS['shatter-blast'];
   const w = Math.max(1, rect.w);
   const h = Math.max(1, rect.h);
-  const launchScale = cardLaunchScaleForDamage(damage, isFinishingBlow);
+  const launchScale = cardLaunchScaleForDamage(damage, isFinishingBlow, finisherMult);
   const originX = (stageRect ? stageRect.x : rect.x) + w * 0.5;
   const originY = (stageRect ? stageRect.y : rect.y) + h * 0.5;
   const stageW = stageSize?.w ?? 0;

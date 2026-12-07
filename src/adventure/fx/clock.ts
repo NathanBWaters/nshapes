@@ -1,8 +1,16 @@
+import { FinisherBulletSpeedStorage } from '@/utils/fxSettingsStorage';
 import { getDevOverrides, subscribeDevOverrides } from '../engine/devOverrides';
 
-/** Tarantino battle-end slow-motion playback speed (`0.1×` = 10× slower particle/VFX time). */
+/** Default Tarantino battle-end slow-motion playback speed (`0.1×` = 10× slower particle/VFX time). */
 export const TARANTINO_BULLET_TIME_SPEED = 0.1;
 export const TARANTINO_BULLET_TIME_SLOW = 1 / TARANTINO_BULLET_TIME_SPEED;
+
+/** Active bullet-time slow divisor derived from the tunable Finisher Feel Lab speed (`1 / speed`). */
+export const activeBulletTimeSlow = (): number => {
+  const speed = FinisherBulletSpeedStorage.get();
+  if (!Number.isFinite(speed) || speed <= 0) return TARANTINO_BULLET_TIME_SLOW;
+  return 1 / Math.max(0.04, Math.min(0.5, speed));
+};
 
 /** Convert a human playback speed multiplier (`0.1×`..`4×`) into `fxClock.slow` (`10`..`0.25`). */
 export const fxClockSlowForSpeed = (speed: number): number => {
@@ -27,7 +35,7 @@ subscribeDevOverrides(s => {
 });
 
 export const setBulletTime = (active: boolean): void => {
-  fxClock.bulletTime = active ? TARANTINO_BULLET_TIME_SLOW : 1;
+  fxClock.bulletTime = active ? activeBulletTimeSlow() : 1;
 };
 
 /** Combined duration multiplier applied to live battlefield Canvas2D particle physics. */

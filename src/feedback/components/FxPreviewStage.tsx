@@ -21,7 +21,11 @@ import { useAppActive } from '@/hooks/useAppActive';
 import { useCombatShake } from '@/hooks/useCombatShake';
 import { useEnemyConductor } from '@/hooks/useEnemyConductor';
 import { useFighterConductor } from '@/hooks/useFighterConductor';
-import { EdgeBounceStorage, useEdgeBounceEnabled } from '@/utils/fxSettingsStorage';
+import {
+  EdgeBounceStorage,
+  useEdgeBounceEnabled,
+  useFinisherDamageMult,
+} from '@/utils/fxSettingsStorage';
 import { registerInterval } from '@/utils/perfWatchdog';
 import type { Card as CardType, Weapon } from '@/types';
 import { COLORS, RADIUS } from '@/utils/colors';
@@ -72,6 +76,7 @@ export function loopIntervalMsForSpeed(
     chainWithSet: boolean;
     previewDamage?: FxPreviewDamage;
     isFinishingBlow?: boolean;
+    finisherDamageMult?: number;
   },
 ): number {
   const isLongAudio = opts.sfxMode === 'riff' || opts.sfxMode.startsWith('evo_');
@@ -83,7 +88,8 @@ export function loopIntervalMsForSpeed(
         ? 1150
         : 880;
   const rawDmg = opts.previewDamage ?? 30;
-  const dmg = opts.isFinishingBlow ? rawDmg * FINISHING_BLOW_VFX_DAMAGE_MULT : rawDmg;
+  const mult = opts.finisherDamageMult ?? FINISHING_BLOW_VFX_DAMAGE_MULT;
+  const dmg = opts.isFinishingBlow ? rawDmg * mult : rawDmg;
   const damageTailMult = dmg >= 10000 ? 1.85 : dmg >= 1000 ? 1.4 : 1;
   const activeSpanMs = Math.min(2800, Math.round(baseActiveSpanMs * damageTailMult));
   const restGapMs =
@@ -274,6 +280,8 @@ export interface FxPreviewStageProps {
   /** Which weapon audio layer is selected for looping & DB context tracking */
   sfxMode: SfxAuditionMode;
   onSelectSfxMode: (mode: SfxAuditionMode) => void;
+  /** Optional shortcut straight to the dedicated Finishing Blow Feel Lab (`/dev/fx?focus=finisher`). */
+  onOpenFinisherLab?: () => void;
 }
 
 export const FxPreviewStage: React.FC<FxPreviewStageProps> = ({
@@ -286,6 +294,7 @@ export const FxPreviewStage: React.FC<FxPreviewStageProps> = ({
   onToggleLoopSfx,
   sfxMode,
   onSelectSfxMode,
+  onOpenFinisherLab,
 }) => {
   const appActive = useAppActive();
   const anchors = useAnchors();
@@ -299,6 +308,7 @@ export const FxPreviewStage: React.FC<FxPreviewStageProps> = ({
   const [dopaminePreview, setDopaminePreview] = useState(true);
   const [chainWithSet, setChainWithSet] = useState(false);
   const edgeBouncePref = useEdgeBounceEnabled();
+  const finisherMult = useFinisherDamageMult();
   const [loopTick, setLoopTick] = useState(0);
   const [stageResetKey, setStageResetKey] = useState(0);
   const speedRef = useRef<FxPreviewSpeed>(1);
@@ -633,6 +643,7 @@ export const FxPreviewStage: React.FC<FxPreviewStageProps> = ({
     chainWithSet,
     previewDamage,
     isFinishingBlow: finisherPreview,
+    finisherDamageMult: finisherMult,
   });
   const isRunning = appActive && looping && stageReady;
 
@@ -708,7 +719,7 @@ export const FxPreviewStage: React.FC<FxPreviewStageProps> = ({
                   >
                     <Text style={[st.loopPillText, isRunning ? st.loopPillTextLive : st.loopPillTextPaused]}>
                       {isRunning
-                        ? `${speed !== 1 ? `${formatPlaybackSpeedLabel(speed)} · ` : ''}${previewDamage !== 30 ? `${formatDamagePillLabel(previewDamage)} · ` : ''}${finisherPreview ? 'FIN 2× · ' : ''}${edgeBouncePref ? '⇄ · ' : ''}LOOP #${Math.max(1, loopTick)}`
+                        ? `${speed !== 1 ? `${formatPlaybackSpeedLabel(speed)} · ` : ''}${previewDamage !== 30 ? `${formatDamagePillLabel(previewDamage)} · ` : ''}${finisherPreview ? `FIN ${finisherMult}× · ` : ''}${edgeBouncePref ? '⇄ · ' : ''}LOOP #${Math.max(1, loopTick)}`
                         : 'PAUSED'}
                     </Text>
                   </View>
@@ -920,9 +931,21 @@ export const FxPreviewStage: React.FC<FxPreviewStageProps> = ({
           style={[st.ctrlBtn, finisherPreview ? st.ctrlBtnFinisher : null]}
         >
           <Text style={[st.ctrlBtnText, finisherPreview ? st.ctrlBtnFinisherText : null]}>
-            {finisherPreview ? '★ Finisher 2×' : 'Finisher 2×'}
+            {finisherPreview ? `★ Finisher ${finisherMult}×` : `Finisher ${finisherMult}×`}
           </Text>
         </TouchableOpacity>
+
+        {onOpenFinisherLab ? (
+          <TouchableOpacity
+            testID="fx-preview-finisher-lab-btn"
+            accessibilityRole="button"
+            onPress={onOpenFinisherLab}
+            activeOpacity={0.8}
+            style={[st.ctrlBtn, st.ctrlBtnFinisher]}
+          >
+            <Text style={[st.ctrlBtnText, st.ctrlBtnFinisherText]}>🎬 Finisher Lab →</Text>
+          </TouchableOpacity>
+        ) : null}
 
         <TouchableOpacity
           testID="fx-preview-bounce-toggle"

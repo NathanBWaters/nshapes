@@ -23,6 +23,11 @@ import Animated, {
 } from 'react-native-reanimated';
 import Icon, { type IconName } from '@/components/Icon';
 import { COLORS } from '@/utils/colors';
+import {
+  FINISHER_SLOWMO_DEFAULT_HOLD_MS,
+  resolveDefeatBulletTimeMs,
+  useFinisherSlowMoHoldMs,
+} from '@/utils/fxSettingsStorage';
 import { EASE, MS, STAYS, exitMs, viewportShakeScale } from '@/utils/motion';
 import { formatRemainingTimeLeft } from '@/utils/timeFormat';
 import type { Anchors, AnchorName } from '../fx';
@@ -32,8 +37,8 @@ import type { RunState } from '../types';
 
 /** Default defeat freeze-frame hold (preserved for unit-test backward compatibility). */
 export const DEFEAT_FREEZE_MS = 300;
-/** Tarantino 0.1× bullet-time defeat hold used in live battles (tap / Enter / Space skip after 250 ms). */
-export const DEFEAT_BULLET_TIME_MS = 1050;
+/** Default Tarantino 0.1× bullet-time defeat hold (4,050 ms = original 1,050 ms + 3.0 s; tap/Enter/Space skip after 250 ms). */
+export const DEFEAT_BULLET_TIME_MS = resolveDefeatBulletTimeMs(FINISHER_SLOWMO_DEFAULT_HOLD_MS);
 /** Crisp reduced-motion / effects-off defeat ring hold before 0 ms handoff */
 export const DEFEAT_FREEZE_REDUCED_MS = 180;
 
@@ -127,11 +132,12 @@ const DefeatFreezeOverlay: React.FC<Props> = ({
   bulletTime = false,
   onComplete,
 }) => {
+  const configuredWinHoldMs = useFinisherSlowMoHoldMs();
   const isQuiet = !enabled || reduced;
   const isTarantinoLoss = bulletTime && !isQuiet;
   const durationMs = isQuiet
     ? DEFEAT_FREEZE_REDUCED_MS
-    : (durationOverrideMs ?? (bulletTime ? DEFEAT_BULLET_TIME_MS : DEFEAT_FREEZE_MS));
+    : (durationOverrideMs ?? (bulletTime ? resolveDefeatBulletTimeMs(configuredWinHoldMs) : DEFEAT_FREEZE_MS));
 
   const [canSkip, setCanSkip] = useState(false);
   const [showSkipHint, setShowSkipHint] = useState(false);

@@ -32,10 +32,24 @@ import {
   SLOWMO_SKIP_HINT_MS,
 } from '@/adventure/fx/KillCamOverlay';
 import { scaleCanvasFrameDtMs } from '@/adventure/fx/dopamineMax/DopamineCanvas.web';
+import { cardLaunchScaleForDamage, effectiveVfxDamage } from '@/adventure/fx/dopamineMax';
 import DefeatFreezeOverlay, {
   DEFEAT_BULLET_TIME_MS,
   DEFEAT_FREEZE_REDUCED_MS,
 } from '@/adventure/components/DefeatFreezeOverlay';
+import {
+  FINISHER_DEFEAT_BASE_HOLD_MS,
+  FINISHER_SLOWMO_BASE_HOLD_MS,
+  FINISHER_SLOWMO_DEFAULT_EXTRA_MS,
+  FINISHER_SLOWMO_DEFAULT_HOLD_MS,
+  FINISHER_SLOWMO_HOLD_MAX_MS,
+  FINISHER_SLOWMO_HOLD_MIN_MS,
+  FinisherBulletSpeedStorage,
+  FinisherDamageMultStorage,
+  FinisherSlowMoHoldMsStorage,
+  resetFinisherTuningDefaults,
+  resolveDefeatBulletTimeMs,
+} from '@/utils/fxSettingsStorage';
 import type { Rect } from '@/adventure/fx/types';
 import type { SetIgnition } from '@/adventure/types';
 
@@ -384,5 +398,116 @@ describe('Tarantino 0.1× Battle-End Finisher', () => {
     expect(filterSpy).toHaveBeenCalledWith(18000, 0.18);
     expect(levelSpy).toHaveBeenCalledWith(0.76, 0.22);
     expect(haltSpy).not.toHaveBeenCalled();
+  });
+
+  it('extends finishing-blow slow-mo by +3.0s in real time by default and persists tunable Finisher Lab parameters', () => {
+    resetFinisherTuningDefaults();
+
+    // Default +3.0s real-time extension on both Win and Loss finishers
+    expect(FINISHER_SLOWMO_DEFAULT_EXTRA_MS).toBe(3000);
+    expect(SLOWMO_HOLD_MS).toBe(FINISHER_SLOWMO_BASE_HOLD_MS + 3000);
+    expect(SLOWMO_HOLD_MS).toBe(4280);
+    expect(FINISHER_SLOWMO_DEFAULT_HOLD_MS).toBe(4280);
+    expect(DEFEAT_BULLET_TIME_MS).toBe(FINISHER_DEFEAT_BASE_HOLD_MS + 3000);
+    expect(DEFEAT_BULLET_TIME_MS).toBe(4050);
+
+    // Hold duration storage clamps [600..10000], persists, and shifts defeat hold proportionally
+    expect(FinisherSlowMoHoldMsStorage.get()).toBe(4280);
+    FinisherSlowMoHoldMsStorage.set(6280);
+    expect(FinisherSlowMoHoldMsStorage.get()).toBe(6280);
+    expect(resolveDefeatBulletTimeMs(6280)).toBe(6050);
+    FinisherSlowMoHoldMsStorage.set(100);
+    expect(FinisherSlowMoHoldMsStorage.get()).toBe(FINISHER_SLOWMO_HOLD_MIN_MS);
+    FinisherSlowMoHoldMsStorage.set(99999);
+    expect(FinisherSlowMoHoldMsStorage.get()).toBe(FINISHER_SLOWMO_HOLD_MAX_MS);
+
+    // Bullet-time speed storage drives setBulletTime(true) dynamically
+    expect(FinisherBulletSpeedStorage.get()).toBe(0.1);
+    FinisherBulletSpeedStorage.set(0.05);
+    setBulletTime(true);
+    expect(fxClock.bulletTime).toBeCloseTo(20, 5);
+    FinisherBulletSpeedStorage.set(0.25);
+    setBulletTime(true);
+    expect(fxClock.bulletTime).toBeCloseTo(4, 5);
+    setBulletTime(false);
+    expect(fxClock.bulletTime).toBe(1);
+
+    // Finishing VFX damage weight storage drives effectiveVfxDamage & cardLaunchScaleForDamage
+    expect(FinisherDamageMultStorage.get()).toBe(2);
+    FinisherDamageMultStorage.set(5);
+    expect(effectiveVfxDamage(100, true)).toBe(500);
+    expect(effectiveVfxDamage(100, false)).toBe(100);
+    expect(cardLaunchScaleForDamage(100, true, FinisherDamageMultStorage.get())).toBeCloseTo(
+      cardLaunchScaleForDamage(500, false),
+      5,
+    );
+
+    // Reset restores shipped defaults cleanly
+    resetFinisherTuningDefaults();
+    expect(FinisherSlowMoHoldMsStorage.get()).toBe(4280);
+    expect(FinisherBulletSpeedStorage.get()).toBe(0.1);
+    expect(FinisherDamageMultStorage.get()).toBe(2);
+  });
+
+  it('honors live FinisherSlowMoHoldMsStorage changes in KillCamOverlay and DefeatFreezeOverlay', () => {
+    jest.useFakeTimers();
+    jest.spyOn(band, 'slowMoDefeat').mockImplementation(() => {});
+    jest.spyOn(band, 'playKillCamRiser').mockImplementation(() => {});
+    jest.spyOn(band, 'playKillCamShatter').mockImplementation(() => {});
+
+    // Tune hold duration to 2,280 ms in Finisher Lab
+    FinisherSlowMoHoldMsStorage.set(2280);
+    const anchors = makeStubAnchors();
+    const view = render(
+      <KillCamOverlay
+        ignition={makeIgnition({ id: 505 })}
+        victory
+        stars={3}
+        endReason="defeated"
+        isBoss={false}
+        cinemaMode="full"
+        triggerNow={true}
+        anchors={anchors}
+        stageSize={{ w: 390, h: 844 }}
+        enabled
+      />,
+    );
+    expect(fxClock.bulletTime).toBe(TARANTINO_BULLET_TIME_SLOW);
+
+    act(() => {
+      jest.advanceTimersByTime(2280 + SLOWMO_RELEASE_MS - 40);
+    });
+    expect(fxClock.bulletTime).toBe(TARANTINO_BULLET_TIME_SLOW);
+
+    act(() => {
+      jest.advanceTimersByTime(60);
+    });
+    expect(fxClock.bulletTime).toBe(1);
+    view.unmount();
+
+    // DefeatFreezeOverlay defaults bullet-time hold to resolveDefeatBulletTimeMs(2280) === 2050 ms
+    const onComplete = jest.fn();
+    const defeatView = render(
+      <DefeatFreezeOverlay
+        active
+        fatal={{ anchor: 'slot:4', tag: 'BOMB!', icon: 'lorc/time-bomb' }}
+        anchors={anchors}
+        stageSize={{ w: 390, h: 844 }}
+        enabled
+        bulletTime
+        onComplete={onComplete}
+      />,
+    );
+    act(() => {
+      jest.advanceTimersByTime(2000);
+    });
+    expect(onComplete).not.toHaveBeenCalled();
+    act(() => {
+      jest.advanceTimersByTime(80);
+    });
+    expect(onComplete).toHaveBeenCalledTimes(1);
+    defeatView.unmount();
+
+    resetFinisherTuningDefaults();
   });
 });

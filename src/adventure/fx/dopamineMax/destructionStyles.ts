@@ -847,12 +847,17 @@ export const FINISHING_BLOW_CARD_DAMAGE_MULT = 2;
  *
  * Pure scalar worklet-safe math — adds 0 ms to `FX_BUDGET.ghostBreakMs`.
  */
-export const cardLaunchScaleForDamage = (damage?: number, isFinishingBlow = false): number => {
+export const cardLaunchScaleForDamage = (
+  damage?: number,
+  isFinishingBlow = false,
+  finisherMult = FINISHING_BLOW_CARD_DAMAGE_MULT,
+): number => {
   'worklet';
   if (damage === undefined || !Number.isFinite(damage) || damage <= 0) {
     return 1.0;
   }
-  const effective = isFinishingBlow ? damage * FINISHING_BLOW_CARD_DAMAGE_MULT : damage;
+  const safeMult = Number.isFinite(finisherMult) && finisherMult > 0 ? finisherMult : FINISHING_BLOW_CARD_DAMAGE_MULT;
+  const effective = isFinishingBlow ? damage * safeMult : damage;
   if (effective <= 30) {
     return 1.0;
   }

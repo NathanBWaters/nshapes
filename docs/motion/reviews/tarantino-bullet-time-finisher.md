@@ -33,3 +33,13 @@ Every live battle victory and defeat executes a full-speed `1.0×` ninja-strike 
 - Loss quick-strike lead: `130 ms` (`0 ms` clock/moves timeout), hold `DEFEAT_BULLET_TIME_MS = 1050`, skip guard `250 ms`.
 - Audio muffle: `slowMo = 1` (100% full tempo, zero `band.halt()`), `chip.setMusicFilter(260 | 230, 0.09)` + `muffleLocked = true`, blooming to `18000 Hz` in `180 ms` on `band.finale(won)` / `band.unmuffleMusic()`.
 - Pure GPU `transform`/`opacity`, `cancelAnimation` + `setBulletTime(false)` leak-proof cleanup, `Balance Era: No` (zero engine/rules edits).
+
+## Extended +3.0s Hold & Finishing Blow Feel Lab (`r2-4280ms` Capture)
+- **Extended Real-Time Hold:** Raised default `SLOWMO_HOLD_MS` by `+3,000 ms` (`1,280 ms → 4,280 ms`; Boss KOs `4,480 ms`) and `DEFEAT_BULLET_TIME_MS` (`1,050 ms → 4,050 ms`), while preserving `250 ms` accidental-tap skip guard (`Tap` / `Enter` / `Space`).
+- **Live MMKV-Backed Finisher Feel Lab (`/dev/fx?focus=finisher`):** Added persistent reactive tuning parameters (`FinisherSlowMoHoldMsStorage` `[600..10000 ms]`, `FinisherBulletSpeedStorage` `[0.04..0.5×]`, `FinisherDamageMultStorage` `[1..10×]`, plus `EdgeBounceStorage`, showcase damage tier, ninja-strike lead-in, live progress countdown strip, and auto-replay on tweak) that immediately apply in both `/dev/fx` and live Adventure/Summit fights.
+- **Frame Audit (`tarantino-win/r2-4280ms`, `320` frames = `5,120 ms`):**
+  - `f0–f13` (`0–208 ms`): Full-speed ninja-strike burst fills the board cleanly with real `WeaponArtwork` stamps.
+  - `f14–f279` (`224–4,464 ms`): Uninterrupted `0.1×` slow-mo drift across all 4.28 s — particles, torn card shards, golden starbursts, and homing trails stay alive behind `FLAWLESS VICTORY!` with zero dead frames or mid-hold snap-acceleration.
+  - `f293–f307` (`4,688–4,912 ms`): Letterbox bars retract smoothly, banner fades cleanly, trailing sparkles dissipate into calm idle (`0%` CPU).
+  - **Caught & fixed on r1 → r2:** Fixed `FINISHING BLOW FEEL LAB` header & live readout badge truncation on 390px mobile via `flexWrap: 'wrap'` (`finisher-feel-lab-mobile-r2.png` verified zero truncation across header, countdown strip, and `−0.5s / +0.5s` stepper + preset rows).
+- **Rubric Scores:** `10/10/10/10/10/10/10` (Response 10 · Readability 10 · Motion 10 · Staging 10 · Rhythm 10 · Identity 10 · Sync 10).

@@ -9,7 +9,7 @@
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import { router, type Href } from 'expo-router';
+import { router, useLocalSearchParams, type Href } from 'expo-router';
 import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withDelay, withSequence, withTiming } from 'react-native-reanimated';
 import { band } from '@/audio';
 import { NO_ALERTS } from '@/audio/director';
@@ -25,13 +25,25 @@ import { useReducedMotion } from '@/hooks/useReducedMotion';
 import type { Card as CardType } from '@/types';
 import { COLORS } from '@/utils/colors';
 import { EASE, MS } from '@/utils/motion';
+import { registerInterval } from '@/utils/perfWatchdog';
 import {
   DopamineMaxStorage,
   EdgeBounceStorage,
+  FINISHER_SLOWMO_BASE_HOLD_MS,
+  FINISHER_SLOWMO_HOLD_MAX_MS,
+  FINISHER_SLOWMO_HOLD_MIN_MS,
+  FinisherBulletSpeedStorage,
+  FinisherDamageMultStorage,
+  FinisherSlowMoHoldMsStorage,
+  resetFinisherTuningDefaults,
+  resolveDefeatBulletTimeMs,
   ScreenFlashStorage,
   ScreenShakeStorage,
   useDopamineMaxEnabled,
   useEdgeBounceEnabled,
+  useFinisherBulletSpeed,
+  useFinisherDamageMult,
+  useFinisherSlowMoHoldMs,
   useScreenFlashEnabled,
   useScreenShakeEnabled,
 } from '@/utils/fxSettingsStorage';
@@ -46,7 +58,7 @@ import {
 } from '@/adventure/data/evolutions';
 import { PASSIVES } from '@/adventure/data/passives';
 import { ChiaroscuroFlash, EvolutionBanner, type EvolutionBannerEntry } from '@/adventure/components/RunFx';
-import DefeatFreezeOverlay, { DEFEAT_BULLET_TIME_MS, type FatalSourceInfo } from '@/adventure/components/DefeatFreezeOverlay';
+import DefeatFreezeOverlay, { type FatalSourceInfo } from '@/adventure/components/DefeatFreezeOverlay';
 import type { RunEvent, RunEventType, SetIgnition, WeaponEvolutionDef } from '@/adventure/types';
 import type { EvolutionLiveStateVM } from '@/adventure/ui/evolutionViewModel';
 import {
@@ -57,7 +69,6 @@ import {
   FxStage,
   GearBelt,
   KillCamOverlay,
-  SLOWMO_HOLD_MS,
   SLOWMO_RELEASE_MS,
   fxClock,
   scriptFor,
@@ -230,7 +241,35 @@ const previewEvoState = (evo: WeaponEvolutionDef, mode: BeltEvoPreview): Evoluti
   };
 };
 
+const FINISHER_HOLD_PRESETS: readonly { ms: number; label: string }[] = [
+  { ms: 1280, label: '1.28s (Old)' },
+  { ms: 2280, label: '2.28s (+1s)' },
+  { ms: 3280, label: '3.28s (+2s)' },
+  { ms: 4280, label: '4.28s (+3s)' },
+  { ms: 5280, label: '5.28s (+4s)' },
+  { ms: 7280, label: '7.28s (+6s)' },
+];
+const FINISHER_SPEED_PRESETS = [0.05, 0.1, 0.15, 0.25, 0.5] as const;
+const FINISHER_MULT_PRESETS = [1, 2, 3, 5, 10] as const;
+const FINISHER_LEAD_PRESETS = [80, 150, 220, 320, 450] as const;
+type FinisherDmgTier = 'default' | 300 | 1000 | 10000;
+const FINISHER_DMG_PRESETS: readonly { value: FinisherDmgTier; label: string }[] = [
+  { value: 'default', label: 'Default' },
+  { value: 300, label: '300' },
+  { value: 1000, label: '1K' },
+  { value: 10000, label: '10K' },
+];
+
+const formatHoldSeconds = (ms: number): string => `${(ms / 1000).toFixed(2)}s`;
+const formatDeltaSeconds = (ms: number): string => {
+  const diffSec = (ms - FINISHER_SLOWMO_BASE_HOLD_MS) / 1000;
+  if (Math.abs(diffSec) < 0.05) return 'base';
+  return `${diffSec > 0 ? '+' : ''}${diffSec.toFixed(1)}s`;
+};
+
 export default function FxStudio() {
+  const params = useLocalSearchParams<{ focus?: string }>();
+  const isFinisherFocus = params.focus === 'finisher';
   const appActive = useAppActive();
   const osReduced = useReducedMotion();
   const anchors = useAnchors();
@@ -246,12 +285,28 @@ export default function FxStudio() {
   const [tarantinoWin, setTarantinoWin] = useState<{ id: number; boss: boolean } | null>(null);
   const [tarantinoWinLanded, setTarantinoWinLanded] = useState(false);
   const [tarantinoLoss, setTarantinoLoss] = useState<FatalSourceInfo | null>(null);
+  const [finisherLeadMs, setFinisherLeadMs] = useState<number>(220);
+  const [finisherDmgTier, setFinisherDmgTier] = useState<FinisherDmgTier>('default');
+  const [finisherAutoReplay, setFinisherAutoReplay] = useState<boolean>(true);
+  const [lastFinisherKind, setLastFinisherKind] = useState<'win' | 'boss' | 'loss' | null>(null);
+  const [finisherLive, setFinisherLive] = useState<{
+    kind: 'win' | 'boss' | 'loss';
+    startedAt: number;
+    leadMs: number;
+    holdMs: number;
+    releaseMs: number;
+  } | null>(null);
+  const [finisherNowMs, setFinisherNowMs] = useState<number>(0);
   const tarantinoTimersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
   const tarantinoZoom = useSharedValue(1);
   const tarantinoPanY = useSharedValue(0);
   const tarantinoTilt = useSharedValue(0);
   const dopaminePref = useDopamineMaxEnabled();
   const edgeBouncePref = useEdgeBounceEnabled();
+  const finisherHoldMs = useFinisherSlowMoHoldMs();
+  const finisherBulletSpeed = useFinisherBulletSpeed();
+  const finisherDamageMult = useFinisherDamageMult();
+  const defeatHoldMs = resolveDefeatBulletTimeMs(finisherHoldMs);
   const shakePref = useScreenShakeEnabled();
   const flashPref = useScreenFlashEnabled();
 
@@ -302,6 +357,20 @@ export default function FxStudio() {
     resetTarantinoCamera();
     band.unmuffleMusic(0.12, 0.96);
   }, [clearTarantinoTimers, resetTarantinoCamera]);
+
+  // Live countdown ticker ONLY while a finishing blow is actively playing in the lab (0% idle CPU at rest)
+  useEffect(() => {
+    if (!appActive || !finisherLive) return;
+    setFinisherNowMs(Date.now());
+    const stopTrack = registerInterval('FxStudio.finisherCountdown');
+    const iv = setInterval(() => {
+      setFinisherNowMs(Date.now());
+    }, 100);
+    return () => {
+      clearInterval(iv);
+      stopTrack();
+    };
+  }, [appActive, finisherLive]);
 
   const handleLand = useCallback(
     (beat: Beat) => {
@@ -367,20 +436,23 @@ export default function FxStudio() {
         source: `weapon:${weaponId}`,
       }),
     ]);
-  const playDopamineHyperCascade = (isFinishingBlow = false) =>
-    playEvents(
+  const playDopamineHyperCascade = (isFinishingBlow = false, dmgOverride: FinisherDmgTier = 'default') => {
+    const scale = dmgOverride === 'default' ? 1 : dmgOverride / 54;
+    const scaled = (base: number) => (dmgOverride === 'default' ? base : Math.max(base, Math.round(base * scale)));
+    return playEvents(
       [
-        sampleEvent('rainbow', { amount: 54, slots: [0, 4, 8], cards: [BOARD[0], BOARD[4], BOARD[8]] }),
-        sampleEvent('blast', { amount: 24, text: '3', slots: [1, 3, 7], cards: [BOARD[1], BOARD[3], BOARD[7]], source: 'w0:blast-powder#0' }),
-        sampleEvent('laser', { amount: 22, text: '3', slots: [3, 4, 5], cards: [BOARD[3], BOARD[4], BOARD[5]], source: 'w1:prismatic-ray#0' }),
-        sampleEvent('ricochet', { amount: 18, text: '3', slots: [2, 6, 11], cards: [BOARD[2], BOARD[6], BOARD[11]], source: 'w2:chaos-shard#0' }),
+        sampleEvent('rainbow', { amount: scaled(54), slots: [0, 4, 8], cards: [BOARD[0], BOARD[4], BOARD[8]] }),
+        sampleEvent('blast', { amount: scaled(24), text: '3', slots: [1, 3, 7], cards: [BOARD[1], BOARD[3], BOARD[7]], source: 'w0:blast-powder#0' }),
+        sampleEvent('laser', { amount: scaled(22), text: '3', slots: [3, 4, 5], cards: [BOARD[3], BOARD[4], BOARD[5]], source: 'w1:prismatic-ray#0' }),
+        sampleEvent('ricochet', { amount: scaled(18), text: '3', slots: [2, 6, 11], cards: [BOARD[2], BOARD[6], BOARD[11]], source: 'w2:chaos-shard#0' }),
         sampleEvent('fire', { amount: 2, slots: [5, 9], cards: [BOARD[5], BOARD[9]], source: 'w3:flint-spark#0' }),
-        sampleEvent('pinata_break', { amount: 34, slots: [10], cards: [BOARD[10]], source: 'weapon:pinata' }),
+        sampleEvent('pinata_break', { amount: scaled(34), slots: [10], cards: [BOARD[10]], source: 'weapon:pinata' }),
         sampleEvent('coins', { amount: 18, slots: [0, 4, 8], source: 'w5:fortunes-favor#0' }),
         sampleEvent('heal', { amount: 2, slots: [4], source: 'w4:mending-charm#0' }),
       ],
       { isFinishingBlow },
     );
+  };
   const playFireCascade = () =>
     playEvents([
       sampleEvent('hit', { amount: 14, slots: [0, 4, 8] }),
@@ -401,7 +473,10 @@ export default function FxStudio() {
         { weapons, reduced, forceBanner }
       )
     );
-  const playTarantinoWin = (boss: boolean) => {
+  const playTarantinoWin = (
+    boss: boolean,
+    overrides?: { holdMs?: number; leadMs?: number; dmgTier?: FinisherDmgTier },
+  ) => {
     clearTarantinoTimers();
     resetTarantinoCamera();
     setTarantinoLoss(null);
@@ -409,50 +484,72 @@ export default function FxStudio() {
     setTarantinoWinLanded(false);
     setBulletTime(false);
     const id = nextId++;
-    // Fire a lush full-speed 1.0× finishing-blow (2× simulated VFX damage) explosion cascade first,
-    // then snap into 0.1× Tarantino bullet-time at impact!
-    playDopamineHyperCascade(true);
+    const baseHoldMs = overrides?.holdMs ?? FinisherSlowMoHoldMsStorage.get();
+    const leadMs = overrides?.leadMs ?? finisherLeadMs;
+    const dmgTier = overrides?.dmgTier ?? finisherDmgTier;
+    const holdMs = baseHoldMs + (boss ? SLOWMO_BOSS_EXTRA_HOLD_MS : 0);
+    setLastFinisherKind(boss ? 'boss' : 'win');
+    setFinisherLive({
+      kind: boss ? 'boss' : 'win',
+      startedAt: Date.now(),
+      leadMs,
+      holdMs,
+      releaseMs: SLOWMO_RELEASE_MS,
+    });
+    // Fire a lush full-speed 1.0× finishing-blow (simulated damage mult) explosion cascade first,
+    // then snap into Tarantino bullet-time after `leadMs`!
+    playDopamineHyperCascade(true, dmgTier);
     setTarantinoWin({ id, boss });
-    const holdMs = SLOWMO_HOLD_MS + (boss ? SLOWMO_BOSS_EXTRA_HOLD_MS : 0);
     tarantinoTimersRef.current.push(
       setTimeout(() => {
         setTarantinoWinLanded(true);
         triggerCombatShake(boss ? 'large' : 'medium', stage.w || 375);
         tarantinoZoom.value = withSequence(
           withTiming(1.06, { duration: MS.hero * 0.72, easing: EASE.enterSoft }),
-          withDelay(holdMs - MS.hero * 0.72, withTiming(1, { duration: SLOWMO_RELEASE_MS, easing: EASE.exitSoft }))
+          withDelay(Math.max(40, holdMs - MS.hero * 0.72), withTiming(1, { duration: SLOWMO_RELEASE_MS, easing: EASE.exitSoft }))
         );
         tarantinoPanY.value = withSequence(
           withTiming(10, { duration: MS.hero * 0.72, easing: EASE.enterSoft }),
-          withDelay(holdMs - MS.hero * 0.72, withTiming(0, { duration: SLOWMO_RELEASE_MS, easing: EASE.exitSoft }))
+          withDelay(Math.max(40, holdMs - MS.hero * 0.72), withTiming(0, { duration: SLOWMO_RELEASE_MS, easing: EASE.exitSoft }))
         );
         tarantinoTilt.value = withSequence(
           withTiming(-0.9, { duration: MS.hero * 0.72, easing: EASE.enterSoft }),
-          withDelay(holdMs - MS.hero * 0.72, withTiming(0, { duration: SLOWMO_RELEASE_MS, easing: EASE.exitSoft }))
+          withDelay(Math.max(40, holdMs - MS.hero * 0.72), withTiming(0, { duration: SLOWMO_RELEASE_MS, easing: EASE.exitSoft }))
         );
-      }, 220)
+      }, leadMs)
     );
     tarantinoTimersRef.current.push(
       setTimeout(() => {
         band.finale(true);
-      }, 220 + holdMs)
+      }, leadMs + holdMs)
     );
     tarantinoTimersRef.current.push(
       setTimeout(() => {
         setTarantinoWin(null);
         setTarantinoWinLanded(false);
-      }, 220 + holdMs + SLOWMO_RELEASE_MS + 40)
+        setFinisherLive(null);
+      }, leadMs + holdMs + SLOWMO_RELEASE_MS + 40)
     );
   };
 
-  const playTarantinoLoss = () => {
+  const playTarantinoLoss = (overrides?: { holdMs?: number; leadMs?: number }) => {
     clearTarantinoTimers();
     resetTarantinoCamera();
     setTarantinoWin(null);
     setTarantinoWinLanded(false);
     setTarantinoLoss(null);
     setBulletTime(false);
-    // Quick full-speed fatal bomb eruption (0 ms Act-1 delay), then snap into 0.1× noir-crimson bullet-time!
+    const lossHoldMs = resolveDefeatBulletTimeMs(overrides?.holdMs ?? FinisherSlowMoHoldMsStorage.get());
+    const leadMs = Math.min(overrides?.leadMs ?? finisherLeadMs, 260);
+    setLastFinisherKind('loss');
+    setFinisherLive({
+      kind: 'loss',
+      startedAt: Date.now(),
+      leadMs,
+      holdMs: lossHoldMs,
+      releaseMs: SLOWMO_RELEASE_MS,
+    });
+    // Quick full-speed fatal bomb eruption, then snap into noir-crimson bullet-time!
     playEvents([
       sampleEvent('bomb', { amount: 24, slots: [1, 3, 4, 5, 7], cards: [BOARD[1], BOARD[3], BOARD[4], BOARD[5], BOARD[7]] }),
       sampleEvent('foe_strike', { text: 'FATAL STRIKE' }),
@@ -463,19 +560,65 @@ export default function FxStudio() {
         triggerCombatShake('medium', stage.w || 375);
         tarantinoZoom.value = withSequence(
           withTiming(1.045, { duration: MS.hero * 0.65, easing: EASE.enterSoft }),
-          withDelay(DEFEAT_BULLET_TIME_MS - MS.hero * 0.65 - SLOWMO_RELEASE_MS, withTiming(1, { duration: SLOWMO_RELEASE_MS, easing: EASE.exitSoft }))
+          withDelay(Math.max(80, lossHoldMs - MS.hero * 0.65 - SLOWMO_RELEASE_MS), withTiming(1, { duration: SLOWMO_RELEASE_MS, easing: EASE.exitSoft }))
         );
         tarantinoPanY.value = withSequence(
           withTiming(6, { duration: MS.hero * 0.65, easing: EASE.enterSoft }),
-          withDelay(DEFEAT_BULLET_TIME_MS - MS.hero * 0.65 - SLOWMO_RELEASE_MS, withTiming(0, { duration: SLOWMO_RELEASE_MS, easing: EASE.exitSoft }))
+          withDelay(Math.max(80, lossHoldMs - MS.hero * 0.65 - SLOWMO_RELEASE_MS), withTiming(0, { duration: SLOWMO_RELEASE_MS, easing: EASE.exitSoft }))
         );
         tarantinoTilt.value = withSequence(
           withTiming(1.2, { duration: MS.hero * 0.65, easing: EASE.enterSoft }),
-          withDelay(DEFEAT_BULLET_TIME_MS - MS.hero * 0.65 - SLOWMO_RELEASE_MS, withTiming(0, { duration: SLOWMO_RELEASE_MS, easing: EASE.exitSoft }))
+          withDelay(Math.max(80, lossHoldMs - MS.hero * 0.65 - SLOWMO_RELEASE_MS), withTiming(0, { duration: SLOWMO_RELEASE_MS, easing: EASE.exitSoft }))
         );
         setTarantinoLoss({ anchor: 'slot:4', tag: 'BOMB!', icon: 'lorc/time-bomb' });
-      }, 130)
+      }, leadMs)
     );
+  };
+
+  const maybeAutoReplayFinisher = (overrides?: {
+    holdMs?: number;
+    leadMs?: number;
+    dmgTier?: FinisherDmgTier;
+  }) => {
+    if (!finisherAutoReplay || !lastFinisherKind) return;
+    if (lastFinisherKind === 'loss') {
+      playTarantinoLoss(overrides);
+    } else {
+      playTarantinoWin(lastFinisherKind === 'boss', overrides);
+    }
+  };
+
+  const applyFinisherHoldMs = (nextMs: number) => {
+    const clamped = Math.max(FINISHER_SLOWMO_HOLD_MIN_MS, Math.min(FINISHER_SLOWMO_HOLD_MAX_MS, Math.round(nextMs)));
+    FinisherSlowMoHoldMsStorage.set(clamped);
+    maybeAutoReplayFinisher({ holdMs: clamped });
+  };
+
+  const applyFinisherSpeed = (nextSpeed: number) => {
+    FinisherBulletSpeedStorage.set(nextSpeed);
+    maybeAutoReplayFinisher();
+  };
+
+  const applyFinisherMult = (nextMult: number) => {
+    FinisherDamageMultStorage.set(nextMult);
+    maybeAutoReplayFinisher();
+  };
+
+  const applyFinisherDmgTier = (nextTier: FinisherDmgTier) => {
+    setFinisherDmgTier(nextTier);
+    maybeAutoReplayFinisher({ dmgTier: nextTier });
+  };
+
+  const applyFinisherLeadMs = (nextLeadMs: number) => {
+    setFinisherLeadMs(nextLeadMs);
+    maybeAutoReplayFinisher({ leadMs: nextLeadMs });
+  };
+
+  const handleResetFinisherLab = () => {
+    resetFinisherTuningDefaults();
+    EdgeBounceStorage.set(false);
+    setFinisherLeadMs(220);
+    setFinisherDmgTier('default');
   };
 
   const toggleTarantinoMusic = () => {
@@ -687,6 +830,7 @@ export default function FxStudio() {
             hasHearts
             heartsLeft={4}
             isBoss={Boolean(tarantinoWin?.boss)}
+            holdMs={finisherHoldMs}
             cinemaMode="full"
             triggerNow={tarantinoWin ? tarantinoWinLanded : false}
             onSkip={() => {
@@ -694,6 +838,7 @@ export default function FxStudio() {
               resetTarantinoCamera();
               setTarantinoWin(null);
               setTarantinoWinLanded(false);
+              setFinisherLive(null);
             }}
             anchors={anchors}
             stageSize={stage}
@@ -708,11 +853,12 @@ export default function FxStudio() {
             enabled={!effectiveReduced}
             reduced={effectiveReduced}
             bulletTime={!effectiveReduced}
-            durationMs={DEFEAT_BULLET_TIME_MS}
+            durationMs={defeatHoldMs}
             onComplete={() => {
               clearTarantinoTimers();
               resetTarantinoCamera();
               setTarantinoLoss(null);
+              setFinisherLive(null);
               band.finale(false);
             }}
           />
@@ -734,6 +880,212 @@ export default function FxStudio() {
         </Animated.View>
 
         <ScrollView style={st.controls} contentContainerStyle={st.controlsBody}>
+          {/* Dedicated Finishing Blow Feel Lab (persists directly into live fights!) */}
+          <View
+            style={[st.finisherLabCard, isFinisherFocus && st.finisherLabCardFocused]}
+            testID="fx-finisher-feel-lab"
+          >
+            <View style={st.finisherHeaderRow}>
+              <Text style={st.finisherLabTitle}>FINISHING BLOW FEEL LAB</Text>
+              <Text style={st.finisherLabBadge} testID="fx-finisher-readout">
+                {formatHoldSeconds(finisherHoldMs)} ({formatDeltaSeconds(finisherHoldMs)}) · {finisherBulletSpeed}× · {finisherDamageMult}× DMG
+              </Text>
+            </View>
+            <Text style={st.finisherSubcopy}>
+              Tweak real-time slow-mo hold, bullet-time speed, VFX damage weight &amp; edge bounce — changes apply live here and in real battles.
+            </Text>
+
+            {finisherLive ? (() => {
+              const elapsed = Math.max(0, finisherNowMs - finisherLive.startedAt);
+              const total = finisherLive.leadMs + finisherLive.holdMs + finisherLive.releaseMs;
+              const inLead = elapsed < finisherLive.leadMs;
+              const inHold = !inLead && elapsed < finisherLive.leadMs + finisherLive.holdMs;
+              const holdRemSec = Math.max(0, (finisherLive.leadMs + finisherLive.holdMs - elapsed) / 1000);
+              const pct = total > 0 ? Math.max(0.01, Math.min(1, elapsed / total)) : 1;
+              return (
+                <View style={st.finisherLiveBox} testID="fx-finisher-live-status">
+                  <View style={st.finisherLiveTop}>
+                    <Text style={st.finisherLivePhase} numberOfLines={1}>
+                      {inLead
+                        ? `⚡ STRIKE LEAD-IN (${finisherLive.leadMs}ms)`
+                        : inHold
+                          ? `🎬 ${finisherBulletSpeed}× SLOW-MO · ${holdRemSec.toFixed(1)}s left`
+                          : '✨ RELEASING → REWARDS'}
+                    </Text>
+                    <Text style={st.finisherLiveTimer}>
+                      {(elapsed / 1000).toFixed(1)}s / {(total / 1000).toFixed(1)}s
+                    </Text>
+                  </View>
+                  <View style={st.finisherProgressTrack}>
+                    <View
+                      style={[
+                        st.finisherProgressFill,
+                        finisherLive.kind === 'loss' && st.finisherProgressFillLoss,
+                        { transform: [{ scaleX: pct }] },
+                      ]}
+                    />
+                  </View>
+                </View>
+              );
+            })() : null}
+
+            <View style={st.wrap}>
+              <Chip
+                label="▶ Win Finisher"
+                on={Boolean(tarantinoWin && !tarantinoWin.boss)}
+                onPress={() => playTarantinoWin(false)}
+                testID="fx-tarantino-win"
+              />
+              <Chip
+                label="★ Boss KO"
+                on={Boolean(tarantinoWin?.boss)}
+                onPress={() => playTarantinoWin(true)}
+                testID="fx-tarantino-boss-win"
+              />
+              <Chip
+                label="✕ Loss Finisher"
+                on={Boolean(tarantinoLoss)}
+                onPress={() => playTarantinoLoss()}
+                testID="fx-tarantino-loss"
+              />
+              <Chip
+                label={tarantinoMusicOn ? '♪ Music ON' : '♪ Music OFF'}
+                on={tarantinoMusicOn}
+                onPress={toggleTarantinoMusic}
+                testID="fx-tarantino-music"
+              />
+              <Chip
+                label={finisherAutoReplay ? '↻ Auto-Replay ON' : '↻ Auto-Replay OFF'}
+                on={finisherAutoReplay}
+                onPress={() => setFinisherAutoReplay(v => !v)}
+                testID="fx-finisher-auto-replay"
+              />
+            </View>
+
+            {/* 1. Slow-Mo Hold Duration (Real Time) */}
+            <View style={st.finisherParamBlock}>
+              <View style={st.finisherParamRow}>
+                <Text style={st.finisherParamLabel} numberOfLines={1}>
+                  Slow-Mo Hold (Real Time)
+                </Text>
+                <View style={st.stepperGroup}>
+                  <TouchableOpacity
+                    testID="fx-finisher-hold-minus"
+                    accessibilityRole="button"
+                    onPress={() => applyFinisherHoldMs(finisherHoldMs - 500)}
+                    style={st.stepperBtn}
+                  >
+                    <Text style={st.stepperBtnText}>−0.5s</Text>
+                  </TouchableOpacity>
+                  <View style={st.stepperValBox}>
+                    <Text style={st.stepperValText} testID="fx-finisher-hold-value">
+                      {formatHoldSeconds(finisherHoldMs)} ({formatDeltaSeconds(finisherHoldMs)})
+                    </Text>
+                  </View>
+                  <TouchableOpacity
+                    testID="fx-finisher-hold-plus"
+                    accessibilityRole="button"
+                    onPress={() => applyFinisherHoldMs(finisherHoldMs + 500)}
+                    style={st.stepperBtn}
+                  >
+                    <Text style={st.stepperBtnText}>+0.5s</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+              <View style={st.wrap}>
+                {FINISHER_HOLD_PRESETS.map(p => (
+                  <Chip
+                    key={p.ms}
+                    label={p.label}
+                    on={Math.abs(finisherHoldMs - p.ms) < 50}
+                    onPress={() => applyFinisherHoldMs(p.ms)}
+                    testID={`fx-finisher-hold-${p.ms}`}
+                  />
+                ))}
+              </View>
+            </View>
+
+            {/* 2. Bullet-Time Speed */}
+            <View style={st.finisherParamBlock}>
+              <Text style={st.finisherParamLabel}>Bullet-Time Speed (Particle Slow-Mo)</Text>
+              <View style={st.wrap}>
+                {FINISHER_SPEED_PRESETS.map(s => (
+                  <Chip
+                    key={s}
+                    label={`${s}×`}
+                    on={Math.abs(finisherBulletSpeed - s) < 0.005}
+                    onPress={() => applyFinisherSpeed(s)}
+                    testID={`fx-finisher-speed-${s}`}
+                  />
+                ))}
+              </View>
+            </View>
+
+            {/* 3. Finishing VFX Damage Weight */}
+            <View style={st.finisherParamBlock}>
+              <Text style={st.finisherParamLabel}>Finisher VFX Weight (Simulated Damage Mult)</Text>
+              <View style={st.wrap}>
+                {FINISHER_MULT_PRESETS.map(m => (
+                  <Chip
+                    key={m}
+                    label={`${m}×`}
+                    on={finisherDamageMult === m}
+                    onPress={() => applyFinisherMult(m)}
+                    testID={`fx-finisher-mult-${m}`}
+                  />
+                ))}
+              </View>
+            </View>
+
+            {/* 4. Showcase Hit Damage & Ninja-Strike Lead-In */}
+            <View style={st.finisherParamBlock}>
+              <Text style={st.finisherParamLabel}>Test Hit Damage Tier (Lab Cascade)</Text>
+              <View style={st.wrap}>
+                {FINISHER_DMG_PRESETS.map(p => (
+                  <Chip
+                    key={String(p.value)}
+                    label={p.label}
+                    on={finisherDmgTier === p.value}
+                    onPress={() => applyFinisherDmgTier(p.value)}
+                    testID={`fx-finisher-dmg-${p.value}`}
+                  />
+                ))}
+              </View>
+            </View>
+
+            <View style={st.finisherParamBlock}>
+              <Text style={st.finisherParamLabel}>Ninja-Strike Lead-In (Full-Speed Before Slow-Mo)</Text>
+              <View style={st.wrap}>
+                {FINISHER_LEAD_PRESETS.map(ms => (
+                  <Chip
+                    key={ms}
+                    label={`${ms}ms`}
+                    on={finisherLeadMs === ms}
+                    onPress={() => applyFinisherLeadMs(ms)}
+                    testID={`fx-finisher-lead-${ms}`}
+                  />
+                ))}
+              </View>
+            </View>
+
+            <View style={st.wrap}>
+              <Chip
+                label={edgeBouncePref ? '⇄ Edge Bounce ON' : '⇄ Edge Bounce OFF'}
+                on={edgeBouncePref}
+                onPress={() => {
+                  EdgeBounceStorage.set(!edgeBouncePref);
+                  maybeAutoReplayFinisher();
+                }}
+                testID="fx-finisher-edge-bounce"
+              />
+              <Chip
+                label="Reset Finisher Defaults"
+                onPress={handleResetFinisherLab}
+                testID="fx-finisher-reset"
+              />
+            </View>
+          </View>
+
           <View style={st.wrap}>
             <Text style={st.heading}>Speed & Accessibility</Text>
             {SPEEDS.map(s => <Chip key={s} label={s === 1 ? 'Real time' : `${s}× slower`} on={speed === s} onPress={() => changeSpeed(s)} testID={`fx-speed-${s}`} />)}
@@ -759,33 +1111,6 @@ export default function FxStudio() {
             ))}
           </View>
           <View style={st.wrap}>
-            <Text style={st.heading}>Tarantino 0.1× Battle-End Finisher (Full-Tempo Muffled Music)</Text>
-            <Chip
-              label="Tarantino Win (0.1×)"
-              on={Boolean(tarantinoWin && !tarantinoWin.boss)}
-              onPress={() => playTarantinoWin(false)}
-              testID="fx-tarantino-win"
-            />
-            <Chip
-              label="Tarantino Boss KO (0.1×)"
-              on={Boolean(tarantinoWin?.boss)}
-              onPress={() => playTarantinoWin(true)}
-              testID="fx-tarantino-boss-win"
-            />
-            <Chip
-              label="Tarantino Loss (0.1×)"
-              on={Boolean(tarantinoLoss)}
-              onPress={playTarantinoLoss}
-              testID="fx-tarantino-loss"
-            />
-            <Chip
-              label={tarantinoMusicOn ? 'Battle Music ON' : 'Battle Music OFF'}
-              on={tarantinoMusicOn}
-              onPress={toggleTarantinoMusic}
-              testID="fx-tarantino-music"
-            />
-          </View>
-          <View style={st.wrap}>
             <Text style={st.heading}>Dopamine Max · Vampire Survivors Showcase</Text>
             <Chip
               label="HYPER-CASCADE (8-Weapon Chain!)"
@@ -794,8 +1119,8 @@ export default function FxStudio() {
               testID="fx-dopamine-hyper-cascade"
             />
             <Chip
-              label="HYPER-CASCADE · Finisher 2×"
-              onPress={() => playDopamineHyperCascade(true)}
+              label={`HYPER-CASCADE · Finisher ${finisherDamageMult}×`}
+              onPress={() => playDopamineHyperCascade(true, finisherDmgTier)}
               testID="fx-dopamine-finisher-cascade"
             />
             {DOPAMINE_SHOWCASE_WEAPONS.map(item => (
@@ -919,4 +1244,139 @@ const st = StyleSheet.create({
   chipOn: { backgroundColor: COLORS.actionYellow },
   chipText: { fontSize: 12, fontWeight: '800', color: INK },
   chipTextOn: { color: INK },
+  finisherLabCard: {
+    backgroundColor: '#FFFBF0',
+    borderWidth: 2,
+    borderColor: INK,
+    borderRadius: 10,
+    padding: 10,
+    gap: 8,
+  },
+  finisherLabCardFocused: {
+    borderColor: '#B45309',
+    borderWidth: 2.5,
+    backgroundColor: '#FFF8E1',
+  },
+  finisherHeaderRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 6,
+  },
+  finisherLabTitle: {
+    fontSize: 12,
+    fontWeight: '900',
+    letterSpacing: 1.1,
+    color: '#92400E',
+  },
+  finisherLabBadge: {
+    fontSize: 10.5,
+    fontWeight: '800',
+    color: INK,
+    backgroundColor: '#FEF3C7',
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 999,
+    overflow: 'hidden',
+    fontVariant: ['tabular-nums'],
+  },
+  finisherSubcopy: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: '#57534E',
+    lineHeight: 15,
+  },
+  finisherLiveBox: {
+    backgroundColor: '#1C1917',
+    borderRadius: 7,
+    paddingHorizontal: 9,
+    paddingVertical: 6,
+    gap: 5,
+  },
+  finisherLiveTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  finisherLivePhase: {
+    fontSize: 11,
+    fontWeight: '900',
+    color: '#FDE68A',
+    flex: 1,
+  },
+  finisherLiveTimer: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#E7E5E4',
+    fontVariant: ['tabular-nums'],
+  },
+  finisherProgressTrack: {
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: '#44403C',
+    overflow: 'hidden',
+  },
+  finisherProgressFill: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    top: 0,
+    bottom: 0,
+    backgroundColor: '#F5B800',
+    transformOrigin: 'left center',
+  },
+  finisherProgressFillLoss: {
+    backgroundColor: '#EF4444',
+  },
+  finisherParamBlock: {
+    gap: 5,
+    paddingTop: 2,
+  },
+  finisherParamRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    flexWrap: 'wrap',
+  },
+  finisherParamLabel: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: INK,
+    flexShrink: 1,
+  },
+  stepperGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderWidth: 2,
+    borderColor: INK,
+    borderRadius: 7,
+    overflow: 'hidden',
+    backgroundColor: COLORS.canvasWhite,
+  },
+  stepperBtn: {
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    backgroundColor: COLORS.actionYellow,
+  },
+  stepperBtnText: {
+    fontSize: 11.5,
+    fontWeight: '900',
+    color: INK,
+  },
+  stepperValBox: {
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderLeftWidth: 1.5,
+    borderRightWidth: 1.5,
+    borderColor: INK,
+  },
+  stepperValText: {
+    fontSize: 11.5,
+    fontWeight: '900',
+    color: INK,
+    fontVariant: ['tabular-nums'],
+  },
 });

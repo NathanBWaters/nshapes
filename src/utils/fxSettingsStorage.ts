@@ -4,7 +4,7 @@
  */
 import { useEffect, useState } from 'react';
 import { storage } from '@/utils/storage';
-import { createBoolPref } from '@/utils/storageHelpers';
+import { createBoolPref, createNumberPref } from '@/utils/storageHelpers';
 
 export const SCREEN_SHAKE_STORAGE_KEY = 'screen_shake_enabled';
 export const SCREEN_FLASH_STORAGE_KEY = 'screen_flash_enabled';
@@ -68,4 +68,103 @@ export const useEdgeBounceEnabled = (): boolean => {
     return EdgeBounceStorage.subscribe(setEnabled);
   }, []);
   return enabled;
+};
+
+// ─── Finishing Blow Slow-Mo Feel Lab Parameters ─────────────────────────────
+
+/** Original baseline victory bullet-time hold before the +3.0 s real-time extension. */
+export const FINISHER_SLOWMO_BASE_HOLD_MS = 1280;
+/** Default extra real-time slow-mo duration added to finishing blows (+3.0 s). */
+export const FINISHER_SLOWMO_DEFAULT_EXTRA_MS = 3000;
+/** Default victory slow-mo hold in real time (4,280 ms = 1,280 ms base + 3,000 ms). */
+export const FINISHER_SLOWMO_DEFAULT_HOLD_MS =
+  FINISHER_SLOWMO_BASE_HOLD_MS + FINISHER_SLOWMO_DEFAULT_EXTRA_MS;
+/** Original baseline defeat bullet-time hold before the +3.0 s real-time extension. */
+export const FINISHER_DEFEAT_BASE_HOLD_MS = 1050;
+/** Clamped tuning range for real-time slow-mo hold duration (0.6 s .. 10.0 s). */
+export const FINISHER_SLOWMO_HOLD_MIN_MS = 600;
+export const FINISHER_SLOWMO_HOLD_MAX_MS = 10000;
+
+/** Default Tarantino bullet-time playback speed (0.1× = 10× slower particle/VFX time). */
+export const FINISHER_DEFAULT_BULLET_SPEED = 0.1;
+export const FINISHER_BULLET_SPEED_MIN = 0.04;
+export const FINISHER_BULLET_SPEED_MAX = 0.5;
+
+/** Default simulated VFX damage multiplier on finishing blows (2×). */
+export const FINISHER_DEFAULT_DAMAGE_MULT = 2;
+export const FINISHER_DAMAGE_MULT_MIN = 1;
+export const FINISHER_DAMAGE_MULT_MAX = 10;
+
+export const FINISHER_SLOWMO_HOLD_MS_STORAGE_KEY = 'finisher_slowmo_hold_ms';
+export const FINISHER_BULLET_SPEED_STORAGE_KEY = 'finisher_bullet_speed';
+export const FINISHER_DAMAGE_MULT_STORAGE_KEY = 'finisher_vfx_damage_mult';
+
+/** Real-time finishing-blow slow-mo hold duration (ms, default 4,280 ms = +3.0 s over original 1,280 ms). */
+export const FinisherSlowMoHoldMsStorage = createNumberPref(
+  storage,
+  FINISHER_SLOWMO_HOLD_MS_STORAGE_KEY,
+  FINISHER_SLOWMO_DEFAULT_HOLD_MS,
+  { min: FINISHER_SLOWMO_HOLD_MIN_MS, max: FINISHER_SLOWMO_HOLD_MAX_MS }
+);
+
+/** Tarantino bullet-time playback speed during battle-end finishers (default 0.1×). */
+export const FinisherBulletSpeedStorage = createNumberPref(
+  storage,
+  FINISHER_BULLET_SPEED_STORAGE_KEY,
+  FINISHER_DEFAULT_BULLET_SPEED,
+  { min: FINISHER_BULLET_SPEED_MIN, max: FINISHER_BULLET_SPEED_MAX }
+);
+
+/** Visual-only simulated damage multiplier on finishing blows (default 2×; zero gameplay impact). */
+export const FinisherDamageMultStorage = createNumberPref(
+  storage,
+  FINISHER_DAMAGE_MULT_STORAGE_KEY,
+  FINISHER_DEFAULT_DAMAGE_MULT,
+  { min: FINISHER_DAMAGE_MULT_MIN, max: FINISHER_DAMAGE_MULT_MAX }
+);
+
+/** Derive the matching defeat bullet-time hold from the victory slow-mo hold (4,050 ms at default). */
+export const resolveDefeatBulletTimeMs = (winHoldMs: number = FinisherSlowMoHoldMsStorage.get()): number => {
+  const delta = winHoldMs - FINISHER_SLOWMO_BASE_HOLD_MS;
+  return Math.max(
+    FINISHER_SLOWMO_HOLD_MIN_MS,
+    Math.min(FINISHER_SLOWMO_HOLD_MAX_MS, Math.round(FINISHER_DEFEAT_BASE_HOLD_MS + delta))
+  );
+};
+
+/** Reset all Finishing Blow Feel Lab parameters back to shipped defaults. */
+export const resetFinisherTuningDefaults = (): void => {
+  FinisherSlowMoHoldMsStorage.reset();
+  FinisherBulletSpeedStorage.reset();
+  FinisherDamageMultStorage.reset();
+};
+
+/** Reactive hook for the real-time finishing-blow slow-mo hold duration (ms). */
+export const useFinisherSlowMoHoldMs = (): number => {
+  const [ms, setMs] = useState<number>(() => FinisherSlowMoHoldMsStorage.get());
+  useEffect(() => {
+    setMs(FinisherSlowMoHoldMsStorage.get());
+    return FinisherSlowMoHoldMsStorage.subscribe(setMs);
+  }, []);
+  return ms;
+};
+
+/** Reactive hook for the Tarantino bullet-time playback speed (e.g. 0.1 = 0.1×). */
+export const useFinisherBulletSpeed = (): number => {
+  const [speed, setSpeed] = useState<number>(() => FinisherBulletSpeedStorage.get());
+  useEffect(() => {
+    setSpeed(FinisherBulletSpeedStorage.get());
+    return FinisherBulletSpeedStorage.subscribe(setSpeed);
+  }, []);
+  return speed;
+};
+
+/** Reactive hook for the visual-only finishing-blow simulated damage multiplier (default 2×). */
+export const useFinisherDamageMult = (): number => {
+  const [mult, setMult] = useState<number>(() => FinisherDamageMultStorage.get());
+  useEffect(() => {
+    setMult(FinisherDamageMultStorage.get());
+    return FinisherDamageMultStorage.subscribe(setMult);
+  }, []);
+  return mult;
 };

@@ -5,7 +5,7 @@
  * with live Battle Music and 6-song selector).
  */
 import React from 'react';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams, type Href } from 'expo-router';
 import { FxFeedbackDeckScreen } from '@/feedback/components/FxFeedbackDeckScreen';
 import { isStudioFeedbackTargetType, type StudioFeedbackTargetType } from '@/feedback/protocol';
 
@@ -21,6 +21,7 @@ export default function FxFeedbackRoute() {
       initialType={initialType}
       initialItemId={initialItemId}
       onSwitchToItems={() => router.replace('/feedback')}
+      onOpenFinisherLab={() => router.push('/dev/fx?focus=finisher' as Href)}
       onClose={() => {
         if (router.canGoBack()) {
           router.back();

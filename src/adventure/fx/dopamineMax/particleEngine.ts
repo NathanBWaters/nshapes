@@ -9,6 +9,7 @@
  * - Strict Calm-at-Rest & 60fps Caps: `MAX_LIVE_PARTICLES = 260`, every TTL <= 820 ms,
  *   and `isIdle()` flips true the instant the last piece expires so the canvas sleeps at 0% CPU.
  */
+import { FinisherDamageMultStorage } from '@/utils/fxSettingsStorage';
 import { createMulberry32 } from '@/utils/prng';
 import type {
   BoardSignatureKind,
@@ -89,11 +90,20 @@ export const ALL_PARTICLE_GEOMETRIES: readonly ParticleShape[] = [
 /**
  * Effective simulated damage used solely for Dopamine Max visual ballistics,
  * particle count, velocity streaks, and on-screen duration. Finishing blows
- * simulate `2×` damage so the final strike delivers unmistakable extra oomph.
+ * simulate `2×` damage by default (live-tunable `1×–10×` via `FinisherDamageMultStorage`).
  */
-export function effectiveVfxDamage(damage?: number, isFinishingBlow?: boolean): number {
+export function effectiveVfxDamage(
+  damage?: number,
+  isFinishingBlow?: boolean,
+  finisherMult?: number
+): number {
   const d = typeof damage === 'number' && Number.isFinite(damage) ? Math.max(0, damage) : 0;
-  return isFinishingBlow ? d * FINISHING_BLOW_VFX_DAMAGE_MULT : d;
+  if (!isFinishingBlow) return d;
+  const mult =
+    typeof finisherMult === 'number' && Number.isFinite(finisherMult) && finisherMult > 0
+      ? finisherMult
+      : FinisherDamageMultStorage.get();
+  return d * mult;
 }
 
 /**

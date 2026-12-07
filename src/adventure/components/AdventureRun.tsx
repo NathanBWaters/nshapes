@@ -48,6 +48,7 @@ import { formatCardTraitValue, formatChallengeText, getColorblindMode, useColorb
 import { MONO_FONT } from '@/utils/fonts';
 import { EASE, MS, OVERLAP } from '@/utils/motion';
 import { recordComponentRender, registerInterval } from '@/utils/perfWatchdog';
+import { resolveDefeatBulletTimeMs, useFinisherSlowMoHoldMs } from '@/utils/fxSettingsStorage';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import type { Card, CardReward, CharacterName, Weapon } from '@/types';
 import { getAdjacentIndices, type WeaponEffectResult } from '@/utils/weaponEffects';
@@ -109,7 +110,7 @@ import StageBubble from './StageBubble';
 import TraitChecks, { TRAIT_CHECKS_HEIGHT } from './TraitChecks';
 import { EVOLUTION_CHASSIS, activeWeaponEvolutions } from '../engine/sources';
 import { isCardSticky } from '../engine/cardPredicates';
-import { Anchor, AnchorsProvider, EVENT_FX, EvolutionCutIn, FX_TIMING, FxStage, GearBelt, KillCamOverlay, MultiplierIgnition, SLOWMO_HOLD_MS, SLOWMO_IMPACT_DELAY_MS, SLOWMO_REDUCED_TOTAL_MS, SLOWMO_RELEASE_MS, SLOWMO_SETTLE_PAD_MS, fxClock, scriptFor, setBulletTime, useAnchors, useFightFx, type Beat } from '../fx';
+import { Anchor, AnchorsProvider, EVENT_FX, EvolutionCutIn, FX_TIMING, FxStage, GearBelt, KillCamOverlay, MultiplierIgnition, SLOWMO_IMPACT_DELAY_MS, SLOWMO_REDUCED_TOTAL_MS, SLOWMO_RELEASE_MS, SLOWMO_SETTLE_PAD_MS, fxClock, scriptFor, setBulletTime, useAnchors, useFightFx, type Beat } from '../fx';
 import { fxMs } from '../fx/clock';
 import type { EvolutionCutInEntry } from '../fx/EvolutionCutIn';
 import { combatShakeKindOf, hitKindOf } from '../fx/catalog';
@@ -128,7 +129,7 @@ import {
   MovesLeftBadge,
 } from './BattleHudShared';
 import { EvolutionBanner, MegaFlash, type EvolutionBannerEntry } from './RunFx';
-import DefeatFreezeOverlay, { DEFEAT_BULLET_TIME_MS, DEFEAT_FREEZE_MS, resolveFatalSource } from './DefeatFreezeOverlay';
+import DefeatFreezeOverlay, { DEFEAT_FREEZE_MS, resolveFatalSource } from './DefeatFreezeOverlay';
 import DefeatOverlay from './DefeatOverlay';
 import WeaponExplainer from './WeaponExplainer';
 import HudInspector, { type HudInspectTarget } from './HudInspector';
@@ -1010,7 +1011,9 @@ const AdventureRun: React.FC<Props> = ({
   const victoryStars = chrome?.starlessVictory ? null : computeStars(run);
   const isEliteFight = Boolean(chrome?.isEliteEncounter || level.branchOf);
   const killCamMode = slowMoCinema ? 'full' : 'brisk';
-  const killCamHoldMs = SLOWMO_HOLD_MS + (level.isBoss ? SLOWMO_BOSS_EXTRA_HOLD_MS : 0);
+  const finisherHoldMs = useFinisherSlowMoHoldMs();
+  const killCamHoldMs = finisherHoldMs + (level.isBoss ? SLOWMO_BOSS_EXTRA_HOLD_MS : 0);
+  const defeatBulletTimeMs = resolveDefeatBulletTimeMs(finisherHoldMs);
   const fatalSource = useMemo(
     () => (ended && !fightVictory && !practice ? resolveFatalSource(run) : null),
     [ended, fightVictory, practice, run]
@@ -1131,7 +1134,7 @@ const AdventureRun: React.FC<Props> = ({
         defeatFreezeStartedRef.current = true;
         band.slowMoDefeat({ defeat: true });
         triggerCombatShake('medium', stageWidthRef.current);
-        const holdMs = DEFEAT_BULLET_TIME_MS;
+        const holdMs = defeatBulletTimeMs;
         victoryZoom.value = withSequence(
           withTiming(1.045, { duration: MS.hero * 0.65, easing: EASE.enterSoft }),
           withDelay(
@@ -3931,6 +3934,7 @@ const AdventureRun: React.FC<Props> = ({
         isBoss={Boolean(level.isBoss)}
         isElite={isEliteFight}
         impactDelayMs={victoryImpactDelay}
+        holdMs={finisherHoldMs}
         cinemaMode={killCamMode}
         triggerNow={
           fightVictory && !practice
@@ -3960,7 +3964,7 @@ const AdventureRun: React.FC<Props> = ({
         reduced={reducedMotion}
         timeLeft={run.timeLeft}
         bulletTime={slowMoCinema}
-        durationMs={slowMoCinema ? DEFEAT_BULLET_TIME_MS : DEFEAT_FREEZE_MS}
+        durationMs={slowMoCinema ? defeatBulletTimeMs : DEFEAT_FREEZE_MS}
         onComplete={handleDefeatFreezeComplete}
       />
       )}

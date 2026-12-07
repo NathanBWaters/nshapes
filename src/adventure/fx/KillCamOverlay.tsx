@@ -31,6 +31,10 @@ import Animated, {
 import Svg, { Polygon } from 'react-native-svg';
 import { band } from '@/audio';
 import { COLORS } from '@/utils/colors';
+import {
+  FINISHER_SLOWMO_DEFAULT_HOLD_MS,
+  useFinisherSlowMoHoldMs,
+} from '@/utils/fxSettingsStorage';
 import { EASE, MS, exitMs, viewportShakeScale } from '@/utils/motion';
 import type { Anchors } from './anchors';
 import { fxMs, setBulletTime } from './clock';
@@ -39,9 +43,9 @@ import { resolveVictoryCallout } from '../victoryCallout';
 
 /** Let the lethal Set's cards reach the foe before time slows (matches FX_TIMING.flightMs + audio-grid slip ≈ 290 ms) */
 export const SLOWMO_IMPACT_DELAY_MS = 290;
-/** How long the suspended Tarantino 0.1× bullet-time hold savors flying particles before releasing into Results */
-export const SLOWMO_HOLD_MS = 1280;
-/** Extra ceremonial hold granted to Boss KOs (: 780 -> 980 ms) */
+/** Default real-time duration of the suspended Tarantino 0.1× bullet-time hold (4,280 ms = original 1,280 ms + 3.0 s) */
+export const SLOWMO_HOLD_MS = FINISHER_SLOWMO_DEFAULT_HOLD_MS;
+/** Extra ceremonial hold granted to Boss KOs (+200 ms) */
 export const SLOWMO_BOSS_EXTRA_HOLD_MS = 200;
 /** Smooth release back to color as the victory fanfare swells and hands off */
 export const SLOWMO_RELEASE_MS = 240;
@@ -103,6 +107,8 @@ interface Props {
   flawless?: boolean;
   /** Override impact wait (0 for instant / burn kills; defaults to SLOWMO_IMPACT_DELAY_MS) */
   impactDelayMs?: number;
+  /** Override base slow-mo hold duration (ms) before Boss bonus; defaults to reactive `useFinisherSlowMoHoldMs()` */
+  holdMs?: number;
   /** 'full' ceremonial cinema vs 'brisk' 350 ms routine slash (default 'full') */
   cinemaMode?: KillCamMode;
   /** When provided, starts on exact lethal `Beat.onLand` instead of wall-clock guess */
@@ -244,6 +250,7 @@ const KillCamOverlay: React.FC<Props> = ({
   isElite = false,
   flawless = false,
   impactDelayMs = SLOWMO_IMPACT_DELAY_MS,
+  holdMs: holdMsProp,
   cinemaMode = 'full',
   triggerNow,
   onSkip,
@@ -281,11 +288,13 @@ const KillCamOverlay: React.FC<Props> = ({
   const bannerScale = useSharedValue(1);
   const ruleScale = useSharedValue(0);
 
+  const configuredHoldMs = useFinisherSlowMoHoldMs();
+  const baseHoldMs = holdMsProp ?? configuredHoldMs;
   const isQuiet = !enabled || reduced;
   const effectiveBoss = isBoss || Boolean(ignition?.isBossOrElite && !isElite);
   const isFullCinema = !isQuiet && cinemaMode === 'full';
   const isBriskCinema = !isQuiet && cinemaMode === 'brisk';
-  const holdDurationMs = SLOWMO_HOLD_MS + (effectiveBoss ? SLOWMO_BOSS_EXTRA_HOLD_MS : 0);
+  const holdDurationMs = Math.max(400, baseHoldMs) + (effectiveBoss ? SLOWMO_BOSS_EXTRA_HOLD_MS : 0);
   const distScale = viewportShakeScale(stageSize.w);
 
   // Trigger strictly on a decisive fight victory (never on mid-wave trash kills)
@@ -490,13 +499,13 @@ const KillCamOverlay: React.FC<Props> = ({
       // 1. Tarantino selective-color high-contrast cinema framing (vibrant 0.1× particles stay saturated!)
       noirOp.value = withSequence(
         withTiming(1, { duration: fxMs(MS.feedback), easing: EASE.enter }),
-        withDelay(holdMs - fxMs(MS.feedback), withTiming(0, { duration: relMs, easing: EASE.exitSoft }))
+        withDelay(Math.max(40, holdMs - fxMs(MS.feedback)), withTiming(0, { duration: relMs, easing: EASE.exitSoft }))
       );
 
       // 2. Ink + gold cinematic letterbox bars glide smoothly in and retract on release
       barIn.value = withSequence(
         withTiming(1, { duration: fxMs(MS.move), easing: EASE.enterSoft }),
-        withDelay(holdMs - fxMs(MS.move), withTiming(0, { duration: fxMs(exitMs(MS.move)), easing: EASE.exitSoft }))
+        withDelay(Math.max(40, holdMs - fxMs(MS.move)), withTiming(0, { duration: fxMs(exitMs(MS.move)), easing: EASE.exitSoft }))
       );
 
       // 3. Golden chiaroscuro ink slash across the defeated foe (NO white full-screen flash!)
@@ -528,7 +537,7 @@ const KillCamOverlay: React.FC<Props> = ({
         fxMs(48),
         withSequence(
           withTiming(1, { duration: fxMs(MS.move), easing: EASE.enterSoft }),
-          withDelay(holdMs - fxMs(MS.move + 48), withTiming(0, { duration: fxMs(exitMs(MS.quick)), easing: EASE.exitSoft }))
+          withDelay(Math.max(40, holdMs - fxMs(MS.move + 48)), withTiming(0, { duration: fxMs(exitMs(MS.quick)), easing: EASE.exitSoft }))
         )
       );
       bannerScale.value = 1.14;
@@ -537,7 +546,7 @@ const KillCamOverlay: React.FC<Props> = ({
         fxMs(48),
         withSequence(
           withTiming(1, { duration: fxMs(MS.feedback), easing: EASE.ui }),
-          withDelay(holdMs - fxMs(MS.feedback + 48), withTiming(0, { duration: fxMs(exitMs(MS.quick)), easing: EASE.exitSoft }))
+          withDelay(Math.max(40, holdMs - fxMs(MS.feedback + 48)), withTiming(0, { duration: fxMs(exitMs(MS.quick)), easing: EASE.exitSoft }))
         )
       );
 

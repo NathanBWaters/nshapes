@@ -65,7 +65,7 @@ export const DEV_STUDIOS: readonly StudioCard[] = [
     title: 'Victory, Rewards & Summit Studio',
     route: '/dev/rewards',
     icon: 'lorc/trophy',
-    blurb: 'Interactive 1-tap menu for Adventure Win/Rewards (1★–3★, outfits, fighter unlock), Summit Floor Drafts, 1P–4P End Screens, Highlight Reel & Crew Photo.',
+    blurb: 'Interactive 1-tap menu for Adventure Win/Rewards (1★–3★, outfits, fighter unlock), Summit Floor Drafts, 1P–8P End Screens, Highlight Reel & Crew Photo.',
     presets: [
       { label: '3★ Adventure', href: '/dev/rewards?tab=adventure&preset=star3', testID: 'dev-preset-rewards-adv' },
       { label: 'Boss Floor Draft', href: '/dev/rewards?tab=floor&floor=boss', testID: 'dev-preset-rewards-boss' },
@@ -79,7 +79,11 @@ export const DEV_STUDIOS: readonly StudioCard[] = [
     title: 'Effects & Slow-Mo Studio',
     route: '/dev/fx',
     icon: 'lorc/bright-explosion',
-    blurb: 'Inspect every combat RunEvent, cascade beat, and Evolution cut-in at 1× / 4× / 10× slow motion.',
+    blurb: 'Tune the Finishing Blow Feel Lab (real-time slow-mo duration, speed, VFX weight, edge bounce) and inspect every combat event.',
+    presets: [
+      { label: 'Finisher Feel Lab', href: '/dev/fx?focus=finisher', testID: 'dev-preset-finisher-lab' },
+      { label: 'FX & Audio Grading', href: '/fx-feedback', testID: 'dev-preset-fx-feedback' },
+    ],
   },
   {
     id: 'sound',

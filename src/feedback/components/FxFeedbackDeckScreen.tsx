@@ -173,6 +173,7 @@ export interface FxFeedbackDeckScreenProps {
   initialItemId?: string;
   onClose?: () => void;
   onSwitchToItems?: () => void;
+  onOpenFinisherLab?: () => void;
 }
 
 export const FxFeedbackDeckScreen: React.FC<FxFeedbackDeckScreenProps> = ({
@@ -180,6 +181,7 @@ export const FxFeedbackDeckScreen: React.FC<FxFeedbackDeckScreenProps> = ({
   initialItemId,
   onClose,
   onSwitchToItems,
+  onOpenFinisherLab,
 }) => {
   const insets = useSafeAreaInsets();
   const { width: winW } = useWindowDimensions();
@@ -1039,6 +1041,7 @@ export const FxFeedbackDeckScreen: React.FC<FxFeedbackDeckScreenProps> = ({
                   onToggleLoopSfx={() => setLoopSfx(v => !v)}
                   sfxMode={sfxMode}
                   onSelectSfxMode={setSfxMode}
+                  onOpenFinisherLab={onOpenFinisherLab}
                 />
               </View>
 
