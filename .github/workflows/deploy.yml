@@ -42,12 +42,15 @@ jobs:
 
       - name: Run browser CPU, battery & mobile text-visibility budgets
         run: npm run test:e2e:ci
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
 
       - name: Build web app
         run: npx expo export --platform web
         env:
           NODE_ENV: production
           EXPO_BASE_URL: /nshapes
+          NODE_OPTIONS: --max-old-space-size=4096
 
       - name: Verify production export excludes /dev routes and includes legal pages
         run: |
