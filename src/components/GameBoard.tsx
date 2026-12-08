@@ -26,10 +26,15 @@ const DEFAULT_ATTRIBUTES: AttributeName[] = ['shape', 'color', 'number', 'shadin
 
 interface GameBoardProps {
   cards: CardType[];
-  /** `info.hinted`: one of the picked cards was being pointed out (a hint, an auto-hint or a glow) */
-  onMatch: (cards: CardType[], rewards: CardReward[], weaponEffects?: WeaponEffectResult, info?: { hinted: boolean }) => void;
+  /** `info.hinted`: one of the picked cards was being pointed out (a hint, an auto-hint or a glow); `info.pickOffsetsMs`: exact relative ms timestamps `[0, dt1, dt2]` for each card tap in the Set */
+  onMatch: (
+    cards: CardType[],
+    rewards: CardReward[],
+    weaponEffects?: WeaponEffectResult,
+    info?: { hinted: boolean; pickOffsetsMs?: [number, number, number] },
+  ) => void;
   /** Defensive Grace Save: skips offensive resolveMatch rolls and hands the 3 cards to the parent */
-  onGraceSave?: (cards: CardType[]) => void;
+  onGraceSave?: (cards: CardType[], info?: { pickOffsetsMs?: [number, number, number] }) => void;
   /** Bandit Raccoon Forgery Stamp: allows 1-trait near-misses to route to `onGraceSave` even when `graces === 0` */
   canForgeNearMiss?: boolean;
   /** Allow selecting clogged cards (dud, locked, face-down) to target them for Sacrifice */
@@ -90,6 +95,8 @@ interface GameBoardProps {
   bounty?: BountyState | null;
   /** Optional external card IDs currently being replaced (used by AdventureRun replayDriver to empty matched slots synchronously). */
   externalMatchedCardIds?: readonly string[];
+  /** When true (highlight replay driver), visibly select/chime all 3 cards without auto-committing via fresh RNG. */
+  suppressAutoCommit?: boolean;
 }
 
 const GameBoard: React.FC<GameBoardProps> = ({
@@ -134,6 +141,7 @@ const GameBoard: React.FC<GameBoardProps> = ({
   skipEchoRoll = false,
   bounty = null,
   externalMatchedCardIds,
+  suppressAutoCommit = false,
 }) => {
   recordComponentRender('GameBoard');
   const rngRef = useRef<(() => number) | undefined>(rng);
@@ -243,6 +251,19 @@ const GameBoard: React.FC<GameBoardProps> = ({
   // Synchronous mirror refs so rapid sequential / two-thumb taps within the same React batch
   // never read stale closure state and overwrite/drop earlier taps.
   const selectedCardsRef = useRef<CardType[]>(selectedCards);
+  // Monotonic timestamp (ms) when each currently-selected card was tapped (for authentic replay pacing)
+  const selectedAtMsRef = useRef<Map<string, number>>(new Map());
+  const nowTapMs = () =>
+    typeof performance !== 'undefined' && typeof performance.now === 'function'
+      ? performance.now()
+      : Date.now();
+  const computePickOffsetsMs = (trio: readonly CardType[]): [number, number, number] => {
+    const fallbackNow = nowTapMs();
+    const raw0 = selectedAtMsRef.current.get(trio[0]?.id ?? '') ?? fallbackNow;
+    const raw1 = Math.max(raw0, selectedAtMsRef.current.get(trio[1]?.id ?? '') ?? raw0);
+    const raw2 = Math.max(raw1, selectedAtMsRef.current.get(trio[2]?.id ?? '') ?? raw1);
+    return [0, Math.round(raw1 - raw0), Math.round(raw2 - raw0)];
+  };
   const matchedCardIdsRef = useRef<string[]>(matchedCardIds);
   const isPlayerTurnRef = useRef(isPlayerTurn);
   isPlayerTurnRef.current = isPlayerTurn;
@@ -544,6 +565,8 @@ const GameBoard: React.FC<GameBoardProps> = ({
       return { valid: false, consumedIds: new Set() };
     }
     const trioIds = new Set(trio.map(c => c.id));
+    const pickOffsetsMs = computePickOffsetsMs(trio);
+    trio.forEach(c => selectedAtMsRef.current.delete(c.id));
     // A selection that is exactly one attribute off still counts if a grace (or Bandit Raccoon's Forgery Stamp) can cover it
     const validation = isValidCombination(trio, activeAttributes);
     const graceUsed =
@@ -563,7 +586,7 @@ const GameBoard: React.FC<GameBoardProps> = ({
         const removedIds = trio.filter(c => !isCardSticky(c)).map(c => c.id);
         setMatchedCardIdsSync(prev => [...prev, ...removedIds]);
         setSelectedCardsSync(prev => prev.filter(c => !trioIds.has(c.id)));
-        onGraceSave(trio);
+        onGraceSave(trio, { pickOffsetsMs });
         return { valid: true, consumedIds: new Set(removedIds) };
       }
       onMatchStart?.();
@@ -612,7 +635,7 @@ const GameBoard: React.FC<GameBoardProps> = ({
           (glowingCardIds?.includes(c.id) ?? false)
         );
       });
-      onMatch(affectedCards, rewards, weaponEffects, { hinted });
+      onMatch(affectedCards, rewards, weaponEffects, { hinted, pickOffsetsMs });
 
       const rewardTimer = setTimeout(() => {
         rewardTimersRef.current.delete(rewardTimer);
@@ -675,6 +698,7 @@ const GameBoard: React.FC<GameBoardProps> = ({
 
       // Tapping one of the 3 pending cards cancels confirmation and deselects it cleanly
       if (pending.cards.some(c => c.id === card.id)) {
+        selectedAtMsRef.current.delete(card.id);
         setSelectedCardsSync(pending.cards.filter(c => c.id !== card.id));
         playSelect(0);
         return;
@@ -693,6 +717,7 @@ const GameBoard: React.FC<GameBoardProps> = ({
         return;
       }
       playSelect(1);
+      selectedAtMsRef.current.set(card.id, nowTapMs());
       setSelectedCardsSync([card]);
       return;
     }
@@ -701,6 +726,8 @@ const GameBoard: React.FC<GameBoardProps> = ({
     if (invalidTrioIdsRef.current) {
       clearInvalidTrioState();
       playSelect(1);
+      selectedAtMsRef.current.clear();
+      selectedAtMsRef.current.set(card.id, nowTapMs());
       setSelectedCardsSync([card]);
       return;
     }
@@ -709,22 +736,28 @@ const GameBoard: React.FC<GameBoardProps> = ({
 
     // If card is already selected, deselect it (finger-down haptic already fired in Card.onPressIn)
     if (currentSelected.some(c => c.id === card.id)) {
+      selectedAtMsRef.current.delete(card.id);
       setSelectedCardsSync(currentSelected.filter(c => c.id !== card.id));
       playSelect(0);
       return;
     }
 
     playSelect(Math.min(3, currentSelected.length + 1));
+    selectedAtMsRef.current.set(card.id, nowTapMs());
 
     // If already have 3 cards selected (e.g. clogged cards held for Sacrifice), replace the first one
     let newSelectedCards: CardType[];
     if (currentSelected.length === 3) {
+      selectedAtMsRef.current.delete(currentSelected[0].id);
       newSelectedCards = [...currentSelected.slice(1), card];
     } else {
       newSelectedCards = [...currentSelected, card];
     }
 
     setSelectedCardsSync(newSelectedCards);
+
+    // Highlight replay mode visibly pops all 3 cards with ascending chimes, then commits the exact recorded action
+    if (suppressAutoCommit) return;
 
     // If any selected card is clogged (not normally selectable), keep them selected for tactical Sacrifice instead of auto-judging
     if (newSelectedCards.some(c => !isCardSelectable(c, allowLockedCurseMatch))) return;
@@ -763,6 +796,7 @@ const GameBoard: React.FC<GameBoardProps> = ({
       pendingConfirmRef.current = null;
     }
     invalidTrioIdsRef.current = null;
+    selectedAtMsRef.current.clear();
     setSelectedCardsSync(prev => (prev.length === 0 ? prev : []));
   }, [triggerClearSelection, setSelectedCardsSync]);
 

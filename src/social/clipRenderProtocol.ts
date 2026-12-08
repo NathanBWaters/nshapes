@@ -148,5 +148,5 @@ export function buildClipCacheKey(
   vp: Pick<ResolvedClipViewport, 'format' | 'outputWidth' | 'outputHeight' | 'fps'>,
 ): string {
   const safeId = replayId.replace(/[^a-zA-Z0-9_-]/g, '').toUpperCase() || 'CLIP';
-  return `clip-v1-${safeId}-${vp.format}-${vp.outputWidth}x${vp.outputHeight}-${vp.fps}fps.mp4`;
+  return `clip-v2-${safeId}-${vp.format}-${vp.outputWidth}x${vp.outputHeight}-${vp.fps}fps.mp4`;
 }

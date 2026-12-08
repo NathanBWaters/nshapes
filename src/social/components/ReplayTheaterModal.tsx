@@ -67,10 +67,12 @@ import { INK, StarRow } from '@/adventure/components/ui';
 import WeaponExplainer from '@/adventure/components/WeaponExplainer';
 import {
   buildHighlightReelFromFight,
+  resolveClipPickSchedule,
   type HighlightMarker,
   type HighlightMarkerKind,
   type HighlightReelPlan,
 } from '../highlightReel';
+import { playSelect } from '@/utils/sounds';
 import { safeDisplayNameForViewer } from '../moderation';
 import {
   formatClearTime,
@@ -290,6 +292,8 @@ const ReplayTheaterModal: React.FC<ReplayTheaterModalProps> = ({
   const [act, setAct] = useState<HighlightReelAct>('highlights');
   const [clipIdx, setClipIdx] = useState(0);
   const [clipPhase, setClipPhase] = useState<'select' | 'launch' | 'refill'>('select');
+  const [revealedPickCount, setRevealedPickCount] = useState(0);
+  const [previewClockOffsetSec, setPreviewClockOffsetSec] = useState(0);
   const [playNonce, setPlayNonce] = useState(0);
   const [leadLandSeq, setLeadLandSeq] = useState(0);
   const [recording, setRecording] = useState(false);
@@ -699,26 +703,65 @@ const ReplayTheaterModal: React.FC<ReplayTheaterModalProps> = ({
       setAct(startAct);
       setClipIdx(0);
       setClipPhase('select');
+      setRevealedPickCount(0);
+      setPreviewClockOffsetSec(0);
       setPlayNonce(n => n + 1);
 
       if (shouldRecord && canRenderServerVideo) {
         void exportServerClip(formatOverride);
       }
 
-      let cursorMs = 120;
+      let cursorMs = 0;
       effectivePlan.clips.forEach((clip, idx) => {
+        const action = clip.snapshot.action;
+        const slotCount =
+          action && (action.type === 'MATCH' || action.type === 'GRACE_SAVE')
+            ? Math.min(3, action.cards.length)
+            : 3;
+        const schedule = resolveClipPickSchedule(clip, slotCount);
+        const startOffsetSec =
+          clip.snapshot.stateBefore?.timeLeft !== null && clip.snapshot.stateBefore?.timeLeft !== undefined
+            ? schedule.commitAtMs / 1000
+            : 0;
+
         timersRef.current.push(
           setTimeout(() => {
             setAct('highlights');
             setClipIdx(idx);
             setClipPhase('select');
+            setRevealedPickCount(0);
+            setPreviewClockOffsetSec(startOffsetSec);
             setPlayNonce(n => n + 1);
             setPlaybackSpeedRef.current(clip.speed);
 
-            // Authentic live-game cadence: briefly highlight the 3 picked cards, then launch them off the board -> refill fresh cards
-            const launchDelayMs = 120;
+            // Count live timer down across the 500 ms pre-roll + player card selection window
+            if (startOffsetSec > 0) {
+              for (let elapsed = 100; elapsed < schedule.commitAtMs; elapsed += 100) {
+                const rem = Math.max(0, startOffsetSec - elapsed / 1000);
+                timersRef.current.push(
+                  setTimeout(() => {
+                    setPreviewClockOffsetSec(rem);
+                  }, elapsed),
+                );
+              }
+            }
+
+            // Reveal Card 1 → Card 2 → Card 3 at the player's actual recorded cadence + ascending 1-2-3 chimes
+            schedule.tapTimesMs.forEach((tapAtMs, tapIdx) => {
+              timersRef.current.push(
+                setTimeout(() => {
+                  if (tapIdx === 0) anchorsMeasureRef.current();
+                  setRevealedPickCount(tapIdx + 1);
+                  playSelect(Math.min(3, tapIdx + 1));
+                }, tapAtMs),
+              );
+            });
+
+            // Commit the completed Set right at the 80 ms 3-card pop peak → explosions + card refills
+            const launchDelayMs = schedule.commitAtMs;
             timersRef.current.push(
               setTimeout(() => {
+                setPreviewClockOffsetSec(0);
                 anchorsMeasureRef.current();
                 setClipPhase('launch');
                 playEventsRef.current(clip.snapshot.events, {
@@ -732,7 +775,7 @@ const ReplayTheaterModal: React.FC<ReplayTheaterModalProps> = ({
             );
 
             const refillDelayMs = launchDelayMs + Math.round(240 / Math.max(0.5, clip.speed));
-            if (refillDelayMs < clip.holdMs - 140) {
+            if (refillDelayMs < schedule.totalHoldMs - 140) {
               timersRef.current.push(
                 setTimeout(() => {
                   setClipPhase('refill');
@@ -741,7 +784,7 @@ const ReplayTheaterModal: React.FC<ReplayTheaterModalProps> = ({
             }
           }, cursorMs),
         );
-        cursorMs += clip.holdMs;
+        cursorMs += schedule.totalHoldMs;
       });
 
       // Transition into Act 2: Hero Band + Score Strip + Animated BattleDamageStory
@@ -875,11 +918,18 @@ const ReplayTheaterModal: React.FC<ReplayTheaterModalProps> = ({
   // ── 8. Strongly-typed Preview RunState & Act 2 Score Tiles ────────────────
   const previewRun = useMemo(() => {
     if (!activeClip) return undefined;
-    return buildPreviewRunState(activeClip.snapshot, {
+    const base = buildPreviewRunState(activeClip.snapshot, {
       equippedEvolutions: effectivePlan?.equippedEvolutions,
       unlockedWeaponEvolutions: effectivePlan?.unlockedEvolutionIds,
     });
-  }, [activeClip, effectivePlan?.equippedEvolutions, effectivePlan?.unlockedEvolutionIds]);
+    if (base && base.timeLeft !== null && previewClockOffsetSec > 0) {
+      return {
+        ...base,
+        timeLeft: base.timeLeft + previewClockOffsetSec,
+      };
+    }
+    return base;
+  }, [activeClip, effectivePlan?.equippedEvolutions, effectivePlan?.unlockedEvolutionIds, previewClockOffsetSec]);
 
   const activeIgnition = useMemo(() => {
     if (!activeClip?.snapshot.ignition) return null;
@@ -890,12 +940,24 @@ const ReplayTheaterModal: React.FC<ReplayTheaterModalProps> = ({
   }, [activeClip?.snapshot.ignition, playNonce]);
 
   const activeClipSelectedSlots = useMemo(() => {
-    if (!activeClip || clipPhase !== 'select') return undefined;
-    const lead = activeClip.snapshot.events.find(
-      ev => (ev.type === 'hit' || ev.type === 'rainbow' || ev.type === 'surge_hit') && ev.slots && ev.slots.length > 0,
-    );
-    return lead?.slots;
-  }, [activeClip, clipPhase]);
+    if (!activeClip || clipPhase !== 'select' || revealedPickCount <= 0) return undefined;
+    const action = activeClip.snapshot.action;
+    const boardBefore = activeClip.snapshot.boardBefore;
+    const actionSlots =
+      action && (action.type === 'MATCH' || action.type === 'GRACE_SAVE')
+        ? action.cards
+            .slice(0, 3)
+            .map(c => boardBefore.findIndex(bc => bc.id === c.id))
+            .filter(idx => idx >= 0)
+        : [];
+    const leadSlots =
+      actionSlots.length > 0
+        ? actionSlots
+        : activeClip.snapshot.events.find(
+            ev => (ev.type === 'hit' || ev.type === 'rainbow' || ev.type === 'surge_hit') && ev.slots && ev.slots.length > 0,
+          )?.slots;
+    return leadSlots ? leadSlots.slice(0, revealedPickCount) : undefined;
+  }, [activeClip, clipPhase, revealedPickCount]);
 
   const activeClipEmptiedIds = useMemo(() => {
     if (!activeClip || clipPhase !== 'launch') return null;
@@ -1343,10 +1405,28 @@ const ReplayTheaterModal: React.FC<ReplayTheaterModalProps> = ({
                                   <Text style={st.act1Eyebrow} numberOfLines={1}>
                                     {effectivePlan.bannerText}
                                   </Text>
-                                  <View style={st.clipCountPill}>
-                                    <Text style={st.clipCountText} numberOfLines={1}>
-                                      CLIP {activeClip.clipNumber}/{activeClip.totalClips}
-                                    </Text>
+                                  <View style={st.act1MastheadBadges} testID="replay-stage-highlight-badge">
+                                    <View
+                                      style={[
+                                        st.act1HighlightPill,
+                                        activeClip.role === 'clincher' && st.act1HighlightPillClincher,
+                                      ]}
+                                    >
+                                      <Text
+                                        style={[
+                                          st.act1HighlightText,
+                                          activeClip.role === 'clincher' && st.act1HighlightTextClincher,
+                                        ]}
+                                        numberOfLines={1}
+                                      >
+                                        {activeClip.badge} · {Math.round(activeClip.damage)} DMG
+                                      </Text>
+                                    </View>
+                                    <View style={st.clipCountPill}>
+                                      <Text style={st.clipCountText} numberOfLines={1}>
+                                        {activeClip.clipNumber}/{activeClip.totalClips}
+                                      </Text>
+                                    </View>
                                   </View>
                                 </View>
                               </View>
@@ -1375,12 +1455,7 @@ const ReplayTheaterModal: React.FC<ReplayTheaterModalProps> = ({
                                 surgeActive={Boolean(activeClip.snapshot.surge?.active)}
                                 ignition={activeIgnition}
                                 previewRun={previewRun}
-                                highlightBadge={{
-                                  badge: activeClip.badge,
-                                  damage: activeClip.damage,
-                                  clipLabel: activeClip.role === 'clincher' ? 'FINISHER' : undefined,
-                                  isClincher: activeClip.role === 'clincher',
-                                }}
+                                highlightBadge={null}
                                 animateAvatars
                                 cardsPaused={false}
                                 reducedMotion={controller.reducedMotion}
@@ -2117,10 +2192,36 @@ const st = StyleSheet.create({
   act1Eyebrow: {
     fontSize: 9.5,
     fontWeight: '900',
-    letterSpacing: 0.8,
+    letterSpacing: 0.7,
     color: COLORS.actionYellow,
     flex: 1,
     minWidth: 0,
+  },
+  act1MastheadBadges: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    flexShrink: 0,
+  },
+  act1HighlightPill: {
+    backgroundColor: 'rgba(255,255,255,0.14)',
+    borderWidth: 1,
+    borderColor: 'rgba(253,224,71,0.55)',
+    borderRadius: 999,
+    paddingHorizontal: 6,
+    paddingVertical: 1,
+  },
+  act1HighlightPillClincher: {
+    backgroundColor: '#9F1239',
+    borderColor: COLORS.actionYellow,
+  },
+  act1HighlightText: {
+    fontSize: 9,
+    fontWeight: '900',
+    color: COLORS.canvasWhite,
+  },
+  act1HighlightTextClincher: {
+    color: COLORS.actionYellow,
   },
   clipCountPill: {
     backgroundColor: '#F5B800',

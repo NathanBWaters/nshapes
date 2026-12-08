@@ -12,6 +12,17 @@ import {
   resolveClipRenderEndpoint,
 } from '@/social/clipRenderClient';
 import { encodeAudioBufferToWavBytes } from '@/social/clipOfflineAudio';
+import {
+  CLIP_CONFIRM_HOLD_MS,
+  CLIP_MAX_PICK_SPAN_MS,
+  CLIP_PRE_ROLL_MS,
+  resolveClipPickSchedule,
+} from '@/social/highlightReel';
+import { buildReplayTimeline, FightRecorder, type MoveSnapshot } from '@/adventure/engine/replay';
+import { createRun, runReducer, baseCardReward, type RunAction } from '@/adventure/engine/run';
+import { allSets } from '@/adventure/engine/sets';
+import { getLevel } from '@/adventure/data/levels';
+import { createMaxedSave } from '@/adventure/progress';
 
 describe('Cloudflare / Mac 60 FPS Clip Renderer Protocol & Client', () => {
   it('defaults to crisp 9:16 TikTok / Instagram Reels vertical dimensions at 60 FPS', () => {
@@ -66,8 +77,8 @@ describe('Cloudflare / Mac 60 FPS Clip Renderer Protocol & Client', () => {
       'rby6n8k',
       resolveClipViewport({ format: 'match', viewportWidth: 1280, viewportHeight: 720 }),
     );
-    expect(kVert).toBe('clip-v1-RBY6N8K-vertical-720x1280-60fps.mp4');
-    expect(kMatch).toBe('clip-v1-RBY6N8K-match-1280x720-60fps.mp4');
+    expect(kVert).toBe('clip-v2-RBY6N8K-vertical-720x1280-60fps.mp4');
+    expect(kMatch).toBe('clip-v2-RBY6N8K-match-1280x720-60fps.mp4');
     expect(kVert).not.toBe(kMatch);
   });
 
@@ -142,5 +153,55 @@ describe('Cloudflare / Mac 60 FPS Clip Renderer Protocol & Client', () => {
     expect(String.fromCharCode(wav[0], wav[1], wav[2], wav[3])).toBe('RIFF');
     expect(String.fromCharCode(wav[8], wav[9], wav[10], wav[11])).toBe('WAVE');
     expect(String.fromCharCode(wav[36], wav[37], wav[38], wav[39])).toBe('data');
+  });
+
+  it('schedules 500 ms pre-roll + exact recorded 1-2-3 card pick cadence and caps extreme pauses', () => {
+    const snap = { pickOffsetsMs: [0, 145, 320] } as unknown as MoveSnapshot;
+    const fast = resolveClipPickSchedule({ role: 'top_cool', holdMs: 1400, snapshot: snap }, 3);
+    expect(fast.preRollMs).toBe(CLIP_PRE_ROLL_MS);
+    expect(fast.isRecordedTiming).toBe(true);
+    expect(fast.tapTimesMs).toEqual([500, 645, 820]);
+    expect(fast.commitAtMs).toBe(820 + CLIP_CONFIRM_HOLD_MS);
+    expect(fast.totalHoldMs).toBeGreaterThanOrEqual(fast.commitAtMs + 1250);
+
+    // Extreme AFK pause compresses proportionally inside CLIP_MAX_PICK_SPAN_MS while keeping 500ms pre-roll
+    const slowSnap = { pickOffsetsMs: [0, 4000, 9000] } as unknown as MoveSnapshot;
+    const slow = resolveClipPickSchedule({ role: 'clincher', holdMs: 1800, snapshot: slowSnap }, 3);
+    expect(slow.tapTimesMs[0]).toBe(CLIP_PRE_ROLL_MS);
+    expect(slow.tapTimesMs[2] - slow.tapTimesMs[0]).toBeLessThanOrEqual(CLIP_MAX_PICK_SPAN_MS);
+    expect(slow.commitAtMs).toBe(slow.tapTimesMs[2] + CLIP_CONFIRM_HOLD_MS);
+
+    // Legacy recording without pickOffsetsMs derives natural pace from moveGapMs
+    const legacySnap = { moveGapMs: 1100 } as unknown as MoveSnapshot;
+    const legacy = resolveClipPickSchedule({ role: 'peak_hit', holdMs: 1400, snapshot: legacySnap }, 3);
+    expect(legacy.isRecordedTiming).toBe(false);
+    expect(legacy.tapTimesMs[0]).toBe(CLIP_PRE_ROLL_MS);
+    expect(legacy.tapTimesMs).toHaveLength(3);
+  });
+
+  it('persists recorded per-card pickOffsetsMs through FightRecorder and buildReplayTimeline', () => {
+    const level = getLevel('2-4');
+    const save = createMaxedSave();
+    const recorder = new FightRecorder(4242);
+    let state = createRun(level, save, { seed: 4242 });
+    const sets = allSets(state.board, state.attributes);
+    expect(sets.length).toBeGreaterThan(0);
+    const cards = sets[0];
+    const matchAction: RunAction = {
+      type: 'MATCH',
+      cards,
+      rewards: cards.map(baseCardReward),
+    };
+    recorder.record(matchAction, state, { pickOffsetsMs: [0, 165, 390] });
+    state = runReducer(state, matchAction);
+
+    const rec = recorder.toJSON();
+    expect(rec.actions[0]).toMatchObject({ picks: [0, 165, 390] });
+    const timeline = buildReplayTimeline(level, save, rec);
+    const matchSnap = Array.from(timeline.snapshotsByMoveIndex.values()).find(
+      s => s.action?.type === 'MATCH',
+    );
+    expect(matchSnap).toBeDefined();
+    expect(matchSnap?.pickOffsetsMs).toEqual([0, 165, 390]);
   });
 });

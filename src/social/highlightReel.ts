@@ -68,6 +68,90 @@ export interface HighlightReelClip extends SelectedHighlight {
   snapshot: MoveSnapshot;
 }
 
+/** Authentic pre-roll before Card 1 is tapped so viewers take in the live board & timer. */
+export const CLIP_PRE_ROLL_MS = 500;
+/** Exact 3-card pop hold matching `CARD_MOTION.confirmMs` so the completed Set shines together before launch. */
+export const CLIP_CONFIRM_HOLD_MS = 80;
+/** Cap any single inter-card gap so long mid-pick pauses never stall a highlight clip. */
+export const CLIP_MAX_INTER_PICK_MS = 1400;
+/** Cap total Card 1 → Card 3 span so a 6-clip highlight reel stays snappy and watchable. */
+export const CLIP_MAX_PICK_SPAN_MS = 2200;
+
+export interface ClipPickSchedule {
+  /** Pre-roll hold before Card 1 is tapped (`500 ms`). */
+  preRollMs: number;
+  /** Exact timestamps (ms from clip start) when Card 1, Card 2, and Card 3 are tapped. */
+  tapTimesMs: readonly number[];
+  /** Exact timestamp (ms from clip start) when the completed 3-card Set commits (`tapTimesMs[last] + 80 ms`). */
+  commitAtMs: number;
+  /** Total clip duration (ms): pre-roll + authentic card selection + full post-match cascade & refill. */
+  totalHoldMs: number;
+  /** True when `tapTimesMs` came from real recorded player tap timestamps (`snapshot.pickOffsetsMs`). */
+  isRecordedTiming: boolean;
+}
+
+const clampMs = (n: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, Math.round(n)));
+
+/**
+ * Compute the canonical 1-2-3 card selection schedule + 500 ms pre-roll for any highlight clip.
+ * Shared verbatim by BOTH the 60 FPS server/Mac renderer (`/clip-render` → `AdventureRun`)
+ * AND the in-app `ReplayTheaterModal` preview so timing matches 1:1 everywhere.
+ */
+export function resolveClipPickSchedule(
+  clip: Pick<HighlightReelClip, 'role' | 'holdMs' | 'snapshot'>,
+  slotCount = 3,
+): ClipPickSchedule {
+  const preRollMs = CLIP_PRE_ROLL_MS;
+  const count = Math.max(0, Math.min(3, Math.round(slotCount)));
+  const recorded = clip.snapshot.pickOffsetsMs;
+
+  let tapTimesMs: number[] = [];
+  let isRecordedTiming = false;
+
+  if (count > 0) {
+    if (recorded && recorded.length >= 2) {
+      isRecordedTiming = true;
+      let g1 = clampMs((recorded[1] ?? 0) - (recorded[0] ?? 0), 55, CLIP_MAX_INTER_PICK_MS);
+      let g2 =
+        count >= 3
+          ? clampMs((recorded[2] ?? recorded[1] ?? 0) - (recorded[1] ?? 0), 55, CLIP_MAX_INTER_PICK_MS)
+          : 0;
+      const totalSpan = g1 + g2;
+      if (totalSpan > CLIP_MAX_PICK_SPAN_MS && totalSpan > 0) {
+        const scale = CLIP_MAX_PICK_SPAN_MS / totalSpan;
+        g1 = Math.max(55, Math.round(g1 * scale));
+        g2 = count >= 3 ? Math.max(55, Math.round(g2 * scale)) : 0;
+      }
+      if (count === 1) tapTimesMs = [preRollMs];
+      else if (count === 2) tapTimesMs = [preRollMs, preRollMs + g1];
+      else tapTimesMs = [preRollMs, preRollMs + g1, preRollMs + g1 + g2];
+    } else {
+      // Legacy recordings without per-card timestamps: match the player's actual move pace
+      const gap = clip.snapshot.moveGapMs ?? 2000;
+      const [g1, g2] =
+        gap <= 1400 ? [155, 165] : gap <= 2800 ? [210, 230] : [280, 320];
+      if (count === 1) tapTimesMs = [preRollMs];
+      else if (count === 2) tapTimesMs = [preRollMs, preRollMs + g1];
+      else tapTimesMs = [preRollMs, preRollMs + g1, preRollMs + g1 + g2];
+    }
+  }
+
+  const lastTapMs = tapTimesMs.length > 0 ? tapTimesMs[tapTimesMs.length - 1] : preRollMs;
+  const commitAtMs = lastTapMs + (tapTimesMs.length > 0 ? CLIP_CONFIRM_HOLD_MS : 0);
+  const postMatchHoldMs =
+    clip.role === 'clincher'
+      ? Math.max(1750, clip.holdMs)
+      : Math.max(1300, clip.holdMs - 150);
+
+  return {
+    preRollMs,
+    tapTimesMs,
+    commitAtMs,
+    totalHoldMs: commitAtMs + postMatchHoldMs,
+    isRecordedTiming,
+  };
+}
+
 export interface HighlightReelPlan {
   displayName: string;
   mode: 'adventure' | 'summit';

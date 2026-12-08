@@ -34,6 +34,8 @@ import type { WardrobeLoadout } from '@/rig/types';
 import { fetchSocialReplay } from '@/social/client';
 import {
   buildHighlightReelFromFight,
+  resolveClipPickSchedule,
+  type ClipPickSchedule,
   type HighlightReelPlan,
 } from '@/social/highlightReel';
 import {
@@ -57,6 +59,9 @@ interface ClipRenderStepDescriptor {
   clipIdx: number;
   startMs: number;
   endMs: number;
+  preRollMs: number;
+  tapTimesMs: readonly number[];
+  commitAtMs: number;
   badge: string;
   damage: number;
 }
@@ -229,14 +234,24 @@ export default function ClipRenderScreen() {
       });
 
       const clips: ClipRenderStepDescriptor[] = [];
+      const schedules: ClipPickSchedule[] = [];
       let cursorMs = 0;
       plan.clips.forEach((clip, idx) => {
-        // Give real AdventureRun enough beat time for 300ms card pick + full cascade + refill
-        const holdMs = Math.max(clip.holdMs, clip.role === 'clincher' ? 1950 : 1550);
+        const action = clip.snapshot.action;
+        const slotCount =
+          action && (action.type === 'MATCH' || action.type === 'GRACE_SAVE')
+            ? Math.min(3, action.cards.length)
+            : 3;
+        const schedule = resolveClipPickSchedule(clip, slotCount);
+        schedules.push(schedule);
+        const holdMs = schedule.totalHoldMs;
         clips.push({
           clipIdx: idx,
           startMs: cursorMs,
           endMs: cursorMs + holdMs,
+          preRollMs: schedule.preRollMs,
+          tapTimesMs: schedule.tapTimesMs,
+          commitAtMs: schedule.commitAtMs,
           badge: clip.badge,
           damage: clip.damage,
         });
@@ -255,6 +270,7 @@ export default function ClipRenderScreen() {
         frozenWardrobe,
         plan,
         clips,
+        schedules,
         act2StartMs,
         totalDurationMs,
       } as const;
@@ -357,6 +373,11 @@ export default function ClipRenderScreen() {
       ? hydrated.plan.clips[Math.min(clipIdx, hydrated.plan.clips.length - 1)]
       : null;
 
+  const activeSchedule =
+    hydrated?.ok && hydrated.schedules.length > 0
+      ? hydrated.schedules[Math.min(clipIdx, hydrated.schedules.length - 1)]
+      : null;
+
   const replayDriver = useMemo<AdventureRunReplayDriver | null>(() => {
     if (!hydrated?.ok || !activeClip?.snapshot.stateBefore) return null;
     const action = activeClip.snapshot.action;
@@ -376,17 +397,16 @@ export default function ClipRenderScreen() {
       initialState: activeClip.snapshot.stateBefore,
       action,
       selectedSlots,
+      pickSchedule: activeSchedule,
       loadoutOverride: hydrated.frozenWardrobe,
-      highlightBadge: {
-        badge: activeClip.badge,
-        damage: activeClip.damage,
-        isClincher: activeClip.role === 'clincher',
-      },
+      // Keep AdventureRun's top-right HUD 100% 1:1 (real timer, ★★★ goal & move counter stay untouched;
+      // the highlight callout badge lives cleanly in our dark top masthead bar).
+      highlightBadge: null,
       speed: activeClip.speed,
       cleanStage: true,
       suppressMusic: true,
     };
-  }, [hydrated, activeClip]);
+  }, [hydrated, activeClip, activeSchedule]);
 
   const scoreTiles = useMemo<ResultsScoreTile[]>(() => {
     if (!hydrated?.ok) return [];
@@ -441,10 +461,28 @@ export default function ClipRenderScreen() {
               <Text style={st.mastheadEyebrow} numberOfLines={1}>
                 {plan.bannerText}
               </Text>
-              <View style={st.clipPill}>
-                <Text style={st.clipPillText} numberOfLines={1}>
-                  CLIP {activeClip.clipNumber}/{activeClip.totalClips}
-                </Text>
+              <View style={st.mastheadBadges} testID="replay-stage-highlight-badge">
+                <View
+                  style={[
+                    st.mastheadHighlightPill,
+                    activeClip.role === 'clincher' && st.mastheadHighlightPillClincher,
+                  ]}
+                >
+                  <Text
+                    style={[
+                      st.mastheadHighlightText,
+                      activeClip.role === 'clincher' && st.mastheadHighlightTextClincher,
+                    ]}
+                    numberOfLines={1}
+                  >
+                    {activeClip.badge} · {Math.round(activeClip.damage)} DMG
+                  </Text>
+                </View>
+                <View style={st.clipPill}>
+                  <Text style={st.clipPillText} numberOfLines={1}>
+                    {activeClip.clipNumber}/{activeClip.totalClips}
+                  </Text>
+                </View>
               </View>
             </View>
           </View>
@@ -618,7 +656,34 @@ const st = StyleSheet.create({
     flexShrink: 1,
     fontSize: 10,
     fontWeight: '900',
-    letterSpacing: 1.1,
+    letterSpacing: 1.0,
+    color: COLORS.actionYellow,
+  },
+  mastheadBadges: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    flexShrink: 0,
+  },
+  mastheadHighlightPill: {
+    backgroundColor: 'rgba(255,255,255,0.14)',
+    borderWidth: 1,
+    borderColor: 'rgba(253,224,71,0.55)',
+    borderRadius: 999,
+    paddingHorizontal: 7,
+    paddingVertical: 1.5,
+  },
+  mastheadHighlightPillClincher: {
+    backgroundColor: '#9F1239',
+    borderColor: COLORS.actionYellow,
+  },
+  mastheadHighlightText: {
+    fontSize: 9.5,
+    fontWeight: '900',
+    letterSpacing: 0.4,
+    color: COLORS.canvasWhite,
+  },
+  mastheadHighlightTextClincher: {
     color: COLORS.actionYellow,
   },
   clipPill: {

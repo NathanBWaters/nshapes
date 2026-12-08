@@ -35,7 +35,12 @@ export const RECORDING_FORMAT = 1;
 
 export type RecordedAction =
   | { type: 'TICK'; ms: number; n: number }
-  | { at: number; a: Record<string, unknown> };
+  | {
+      at: number;
+      a: Record<string, unknown>;
+      /** Exact relative card-tap timestamps `[0, dt1, dt2]` (ms from 1st tap) for authentic highlight replay cadence. */
+      picks?: number[];
+    };
 
 export interface FightRecording {
   format: typeof RECORDING_FORMAT;
@@ -134,7 +139,8 @@ export class FightRecorder {
   /** Call with the state the action is applied to (for the fight clock). */
   record(
     action: RunAction,
-    before: Pick<RunState, 'elapsedMs' | 'board' | 'deck'>
+    before: Pick<RunState, 'elapsedMs' | 'board' | 'deck'>,
+    meta?: { pickOffsetsMs?: readonly number[] },
   ) {
     if (action.type === 'CLEAR_EVENTS') return;
     if (action.type === 'TICK') {
@@ -144,7 +150,15 @@ export class FightRecorder {
       return;
     }
 
-    this.actions.push({ at: before.elapsedMs, a: squeeze(action, before, placesOf(before)) as Record<string, unknown> });
+    const picks =
+      meta?.pickOffsetsMs && meta.pickOffsetsMs.length >= 2
+        ? meta.pickOffsetsMs.map(v => Math.max(0, Math.round(Number(v) || 0)))
+        : undefined;
+    this.actions.push({
+      at: before.elapsedMs,
+      a: squeeze(action, before, placesOf(before)) as Record<string, unknown>,
+      ...(picks ? { picks } : {}),
+    });
   }
 
   get length() {
@@ -222,6 +236,10 @@ export interface MoveSnapshot {
   boardReplaced?: Card[];
   /** Exact inflated `RunAction` that triggered this move (powers bit-exact replay through real `AdventureRun`). */
   action?: RunAction;
+  /** Recorded relative card-tap timestamps `[0, dt1, dt2]` (ms from 1st tap) for authentic player selection pacing. */
+  pickOffsetsMs?: number[];
+  /** Fight clock delta (ms) since the previous logged move (fallback pace signal for legacy recordings without `pickOffsetsMs`). */
+  moveGapMs?: number;
 }
 
 /** Attach real `Card` objects from `board` onto emitted events so `FxStage` throws authentic Cards (never red placeholder dots). */
@@ -240,35 +258,44 @@ const snapshotOfStep = (
   prevEventSeq: number,
   biomeId: LevelDef['biome'],
   action?: RunAction,
-): MoveSnapshot => ({
-  moveIndex,
-  entry: after.log[moveIndex],
-  boardBefore: [...before.board],
-  boardAfter: [...after.board],
-  events: attachEventCards(after.events.filter(ev => ev.id > prevEventSeq), before.board),
-  ignition: after.lastSetIgnition,
-  weapons: [...after.weapons],
-  weaponEvolutions: [...after.weaponEvolutions],
-  fighter: after.fighter,
-  foeName: after.foeName,
-  foeIcon: after.foeIcon,
-  foeTier: after.foe.tier,
-  biomeId,
-  foeHpBefore: before.foeHp,
-  foeHpAfter: after.foeHp,
-  foeMaxHp: after.foeMaxHp,
-  heartsBefore: before.hearts,
-  maxHearts: after.maxHearts,
-  connections: [...before.connections],
-  slotBonus: before.slotBonus ? [...before.slotBonus] : undefined,
-  surge: before.surge,
-  equippedEvolutions: { ...after.equippedEvolutions },
-  unlockedWeaponEvolutions: [...after.unlockedWeaponEvolutions],
-  stateBefore: before,
-  stateAfter: after,
-  replacingIds: after.replacing.length > 0 ? [...after.replacing] : undefined,
-  action,
-});
+  pickOffsetsMs?: readonly number[],
+): MoveSnapshot => {
+  const entry = after.log[moveIndex];
+  const prevEntry = moveIndex > 0 ? after.log[moveIndex - 1] : null;
+  const moveGapMs =
+    entry && prevEntry ? Math.max(0, entry.t - prevEntry.t) : entry ? Math.max(0, entry.t) : undefined;
+  return {
+    moveIndex,
+    entry,
+    boardBefore: [...before.board],
+    boardAfter: [...after.board],
+    events: attachEventCards(after.events.filter(ev => ev.id > prevEventSeq), before.board),
+    ignition: after.lastSetIgnition,
+    weapons: [...after.weapons],
+    weaponEvolutions: [...after.weaponEvolutions],
+    fighter: after.fighter,
+    foeName: after.foeName,
+    foeIcon: after.foeIcon,
+    foeTier: after.foe.tier,
+    biomeId,
+    foeHpBefore: before.foeHp,
+    foeHpAfter: after.foeHp,
+    foeMaxHp: after.foeMaxHp,
+    heartsBefore: before.hearts,
+    maxHearts: after.maxHearts,
+    connections: [...before.connections],
+    slotBonus: before.slotBonus ? [...before.slotBonus] : undefined,
+    surge: before.surge,
+    equippedEvolutions: { ...after.equippedEvolutions },
+    unlockedWeaponEvolutions: [...after.unlockedWeaponEvolutions],
+    stateBefore: before,
+    stateAfter: after,
+    replacingIds: after.replacing.length > 0 ? [...after.replacing] : undefined,
+    action,
+    ...(pickOffsetsMs && pickOffsetsMs.length >= 2 ? { pickOffsetsMs: [...pickOffsetsMs] } : {}),
+    ...(moveGapMs !== undefined ? { moveGapMs } : {}),
+  };
+};
 
 /**
  * Single-pass batch replay: replays `rec` once and captures exact `MoveSnapshot`s
@@ -291,10 +318,11 @@ export const replayMoveSnapshots = (
     prevLogLen: number,
     prevEventSeq: number,
     action?: RunAction,
+    pickOffsetsMs?: readonly number[],
   ) => {
     for (let idx = prevLogLen; idx < after.log.length; idx++) {
       if (wanted.has(idx) && !snapshots.has(idx)) {
-        snapshots.set(idx, snapshotOfStep(idx, before, after, prevEventSeq, level.biome, action));
+        snapshots.set(idx, snapshotOfStep(idx, before, after, prevEventSeq, level.biome, action, pickOffsetsMs));
       }
     }
   };
@@ -352,7 +380,7 @@ export const replayMoveSnapshots = (
       }
     }
     if (s.log.length > prevLogLen) {
-      captureNewlyLogged(before, s, prevLogLen, prevEventSeq, inflated);
+      captureNewlyLogged(before, s, prevLogLen, prevEventSeq, inflated, recEntry.picks);
       const latestIdx = s.log.length - 1;
       if (wanted.has(latestIdx) && s.replacing.length > 0) {
         pendingReplaceIdx = latestIdx;
@@ -619,12 +647,13 @@ export const buildReplayTimeline = (
     prevLogLen: number,
     prevEventSeq: number,
     action?: RunAction,
+    pickOffsetsMs?: readonly number[],
   ) => {
     for (let idx = prevLogLen; idx < after.log.length; idx++) {
       if (!snapshotsByMoveIndex.has(idx)) {
         snapshotsByMoveIndex.set(
           idx,
-          attachLoadout(snapshotOfStep(idx, before, after, prevEventSeq, level.biome, action)),
+          attachLoadout(snapshotOfStep(idx, before, after, prevEventSeq, level.biome, action, pickOffsetsMs)),
         );
       }
     }
@@ -709,7 +738,7 @@ export const buildReplayTimeline = (
         before.board,
       );
       if (state.log.length > prevLogLen) {
-        recordSnapshots(before, state, prevLogLen, prevSeq, inflated);
+        recordSnapshots(before, state, prevLogLen, prevSeq, inflated, entry.picks);
         const latestLogIdxForReplace = state.log.length - 1;
         if (state.replacing.length > 0) {
           pendingTimelineReplaceIdx = latestLogIdxForReplace;

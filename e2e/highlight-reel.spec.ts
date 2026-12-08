@@ -23,7 +23,7 @@ test.describe('Real-React Highlight Reel & Live DOM-to-Video Capture E2E', () =>
     await page.setViewportSize({ width: 390, height: 844 });
 
     // Intercept server clip render endpoint BEFORE navigation (handling CORS preflight cleanly)
-    const clipRequests: Array<{ format?: string; viewportWidth?: number; viewportHeight?: number; fps?: number; hasBundle: boolean }> = [];
+    const clipRequests: { format?: string; viewportWidth?: number; viewportHeight?: number; fps?: number; hasBundle: boolean }[] = [];
     await page.route('**/social/clips/render', async (route) => {
       const corsHeaders = {
         'Access-Control-Allow-Origin': '*',
@@ -70,8 +70,9 @@ test.describe('Real-React Highlight Reel & Live DOM-to-Video Capture E2E', () =>
     await expect(page.getByTestId('highlight-reel-act-highlights')).toBeVisible({ timeout: 10_000 });
     await expect(page.getByTestId('highlight-reel-battle-stage')).toBeVisible({ timeout: 10_000 });
     await expect(page.getByTestId('replay-stage-highlight-badge')).toBeVisible({ timeout: 10_000 });
-    // Real-game AdventureRun UI parity: painted diorama stage + backdrop + sky-framed board inside the 9:16 clip stage
+    // Real-game AdventureRun UI parity: live countdown timer + painted diorama stage + backdrop + sky-framed board
     const reelStage = page.getByTestId('highlight-reel-battle-stage');
+    await expect(reelStage.getByTestId('run-clock')).toBeVisible({ timeout: 10_000 });
     await expect(reelStage.getByTestId('run-stage')).toBeVisible({ timeout: 10_000 });
     await expect(reelStage.getByTestId('run-stage-backdrop')).toBeVisible({ timeout: 10_000 });
     await expect(reelStage.getByTestId('run-board-wrap')).toBeVisible({ timeout: 10_000 });

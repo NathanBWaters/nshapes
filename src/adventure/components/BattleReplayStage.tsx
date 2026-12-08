@@ -448,54 +448,52 @@ const BattleReplayStage: React.FC<BattleReplayStageProps> = ({
                       </Text>
                     </View>
                   </View>
-                ) : (
-                  <>
-                    {challengeInfo && (
-                      <CompactChallengePill
-                        text={formatChallengeText(challengeInfo.text, colorblind)}
-                        met={challengeInfo.met}
-                        failed={challengeInfo.failed}
-                        noBottomBleed={false}
-                      />
-                    )}
-                    {movesLeft !== null && (
-                      <Anchor name="clock">
-                        <MovesLeftBadge movesLeft={movesLeft} effects={effects} compact />
-                      </Anchor>
-                    )}
-                    {secondsLeft !== null ? (
-                      <Anchor name="clock">
-                        <View
-                          style={[
-                            battleHudStyles.topClockPill,
-                            secondsLeft <= 10 && battleHudStyles.statWarn,
-                          ]}
-                        >
-                          <Icon
-                            name="lorc/stopwatch"
-                            size={12}
-                            color={secondsLeft <= 10 ? '#B91C1C' : INK}
-                          />
-                          <Text
-                            style={[
-                              battleHudStyles.topClockText,
-                              secondsLeft <= 10 && battleHudStyles.topClockTextWarn,
-                            ]}
-                          >
-                            {secondsLeft}s
-                          </Text>
-                        </View>
-                      </Anchor>
-                    ) : clockText ? (
-                      <Anchor name="clock">
-                        <View style={battleHudStyles.topClockPill}>
-                          <Icon name="lorc/stopwatch" size={11} color={INK} />
-                          <Text style={battleHudStyles.topClockText}>{clockText}</Text>
-                        </View>
-                      </Anchor>
-                    ) : null}
-                  </>
+                ) : challengeInfo ? (
+                  <CompactChallengePill
+                    text={formatChallengeText(challengeInfo.text, colorblind)}
+                    met={challengeInfo.met}
+                    failed={challengeInfo.failed}
+                    noBottomBleed={false}
+                  />
+                ) : null}
+                {/* Always keep real countdown timer & move counter 1:1 visible (never hidden by highlightBadge!) */}
+                {movesLeft !== null && (
+                  <Anchor name="clock">
+                    <MovesLeftBadge movesLeft={movesLeft} effects={effects} compact />
+                  </Anchor>
                 )}
+                {secondsLeft !== null ? (
+                  <Anchor name="clock">
+                    <View
+                      testID="run-clock"
+                      style={[
+                        battleHudStyles.topClockPill,
+                        secondsLeft <= 10 && battleHudStyles.statWarn,
+                      ]}
+                    >
+                      <Icon
+                        name="lorc/stopwatch"
+                        size={12}
+                        color={secondsLeft <= 10 ? '#B91C1C' : INK}
+                      />
+                      <Text
+                        style={[
+                          battleHudStyles.topClockText,
+                          secondsLeft <= 10 && battleHudStyles.topClockTextWarn,
+                        ]}
+                      >
+                        {secondsLeft}s
+                      </Text>
+                    </View>
+                  </Anchor>
+                ) : clockText ? (
+                  <Anchor name="clock">
+                    <View testID="run-clock" style={battleHudStyles.topClockPill}>
+                      <Icon name="lorc/stopwatch" size={11} color={INK} />
+                      <Text style={battleHudStyles.topClockText}>{clockText}</Text>
+                    </View>
+                  </Anchor>
+                ) : null}
               </View>
             </View>
 

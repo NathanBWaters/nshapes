@@ -161,7 +161,7 @@ describe('Match Rewards Display', () => {
       ]),
       expect.any(Array), // rewards
       expect.any(Object), // weaponEffects
-      { hinted: false } // none of the picked cards was being pointed out
+      expect.objectContaining({ hinted: false, pickOffsetsMs: expect.any(Array) }) // none of the picked cards was being pointed out
     );
   });
 

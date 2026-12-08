@@ -257,6 +257,12 @@ export interface AdventureRunReplayDriver {
   action?: RunAction;
   /** Board slot indices (`0..17`) of the matched Set cards to visibly tap/highlight before firing. */
   selectedSlots?: readonly number[];
+  /** Authentic pre-roll + exact 1-2-3 card selection tap schedule (ms from clip start). */
+  pickSchedule?: {
+    preRollMs: number;
+    tapTimesMs: readonly number[];
+    commitAtMs: number;
+  } | null;
   /** Optional frozen wardrobe loadout (`null` = bare rig, `undefined` = viewer's local wardrobe). */
   loadoutOverride?: WardrobeLoadout | null;
   /** Optional compact highlight badge displayed in the top-right HUD slot. */
@@ -437,9 +443,9 @@ const AdventureRun: React.FC<Props> = ({
   const recorder = useRef(new FightRecorder(seed));
   const notifyCoopOutboundRef = useRef<((action: RunAction, before: RunState, next: RunState) => void) | null>(null);
   // Reduce here, synchronously, so each recorded action is paired with exactly the state it was applied to
-  const dispatch = useCallback((a: RunAction) => {
+  const dispatch = useCallback((a: RunAction, meta?: { pickOffsetsMs?: readonly number[] }) => {
     const before = runRef.current;
-    recorder.current.record(a, before);
+    recorder.current.record(a, before, meta);
     const next = runReducer(before, a);
     runRef.current = next;
     if (next !== before) {
@@ -678,8 +684,20 @@ const AdventureRun: React.FC<Props> = ({
     }
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // In highlight replay mode, visually tick the live countdown clock down across the 500 ms pre-roll
+  // and player card-selection window so the real timer counts down live and lands on exact `stateBefore.timeLeft`.
+  const [replayClockOffsetSec, setReplayClockOffsetSec] = useState<number>(() => {
+    if (!replayDriver?.pickSchedule || replayDriver.initialState.timeLeft === null) return 0;
+    const rawLeadSec = Math.max(0, replayDriver.pickSchedule.commitAtMs / 1000);
+    const maxLimit = replayDriver.initialState.timeCap ?? Infinity;
+    const headroom = Math.max(0, maxLimit - replayDriver.initialState.timeLeft);
+    return Math.min(rawLeadSec, headroom);
+  });
+
   // Low-time tick sound
-  const secondsLeft = run.timeLeft !== null ? Math.ceil(run.timeLeft) : null;
+  const effectiveTimeLeft =
+    run.timeLeft !== null ? run.timeLeft + (isReplay ? replayClockOffsetSec : 0) : null;
+  const secondsLeft = effectiveTimeLeft !== null ? Math.ceil(effectiveTimeLeft) : null;
   const hasHearts = run.hearts !== null && run.maxHearts !== null && run.maxHearts > 0;
   const fighterHealth = hasHearts ? run.hearts! : (run.status === 'lost' ? 0 : 3);
   const fighterMaxHealth = hasHearts ? run.maxHearts! : 3;
@@ -1364,58 +1382,79 @@ const AdventureRun: React.FC<Props> = ({
     prevSurgeActiveRef.current = active;
   }, [run.surge?.active, markSurgeGuidedProgress]);
 
-  const handleMatch = useCallback((cards: Card[], rewards: CardReward[], effects?: WeaponEffectResult, info?: { hinted: boolean }) => {
-    setMistakeNote(null);
-    setMistakeCards(null);
-    setEventBannerNote(null);
-    if (assistShownThisMatchRef.current) {
-      assistShownThisMatchRef.current = false;
-      setAssistsUsed(c => c + 1);
-    }
-    if (runRef.current.surge?.active) markSurgeGuidedProgress();
-    const graceUsed = rewards.some(r => r.effectType === 'grace');
-    const isMegaMatch =
-      Boolean(effects?.explosiveCards.length) ||
-      Boolean(effects?.laserCards.length) ||
-      Boolean(effects?.ricochetCards.length) ||
-      cards.length > 3;
-    const didHeal = rewards.some(r => (r.healing ?? 0) > 0) || Boolean(effects?.bonusHealing);
-    triggerMatch({
-      isGraceMatch: graceUsed,
-      isMegaMatch,
-      didHeal,
-      useThrow: !graceUsed && !didHeal && !isMegaMatch,
-    });
-    dispatch({ type: 'MATCH', cards, rewards, effects, hinted: info?.hinted });
-    // Picked Set cards refill right after thrown flight (260 ms); collateral weapon blasts refill at 460 ms
-    const picked = cards.slice(0, 3);
-    const pickedIds = picked.map(c => c.id);
-    const collateralIds = cards.slice(3).map(c => c.id);
-    later(() => dispatch({ type: 'REPLACE', ids: pickedIds }), REPLACE_DELAY_MS);
-    if (collateralIds.length > 0) {
-      later(() => dispatch({ type: 'REPLACE', ids: collateralIds }), REPLACE_COLLATERAL_DELAY_MS);
-    }
-    setLastSet(picked);
-    later(() => setLastSet(cur => (cur === picked ? null : cur)), LAST_SET_MS);
-  }, [dispatch, triggerMatch, later, markSurgeGuidedProgress]);
+  const handleMatch = useCallback(
+    (
+      cards: Card[],
+      rewards: CardReward[],
+      effects?: WeaponEffectResult,
+      info?: { hinted: boolean; pickOffsetsMs?: [number, number, number] },
+    ) => {
+      setMistakeNote(null);
+      setMistakeCards(null);
+      setEventBannerNote(null);
+      if (assistShownThisMatchRef.current) {
+        assistShownThisMatchRef.current = false;
+        setAssistsUsed(c => c + 1);
+      }
+      if (runRef.current.surge?.active) markSurgeGuidedProgress();
+      const graceUsed = rewards.some(r => r.effectType === 'grace');
+      const isMegaMatch =
+        Boolean(effects?.explosiveCards.length) ||
+        Boolean(effects?.laserCards.length) ||
+        Boolean(effects?.ricochetCards.length) ||
+        cards.length > 3;
+      const didHeal = rewards.some(r => (r.healing ?? 0) > 0) || Boolean(effects?.bonusHealing);
+      triggerMatch({
+        isGraceMatch: graceUsed,
+        isMegaMatch,
+        didHeal,
+        useThrow: !graceUsed && !didHeal && !isMegaMatch,
+      });
+      dispatch(
+        { type: 'MATCH', cards, rewards, effects, hinted: info?.hinted },
+        info?.pickOffsetsMs ? { pickOffsetsMs: info.pickOffsetsMs } : undefined,
+      );
+      // Picked Set cards refill right after thrown flight (260 ms); collateral weapon blasts refill at 460 ms
+      const picked = cards.slice(0, 3);
+      const pickedIds = picked.map(c => c.id);
+      const collateralIds = cards.slice(3).map(c => c.id);
+      later(() => dispatch({ type: 'REPLACE', ids: pickedIds }), REPLACE_DELAY_MS);
+      if (collateralIds.length > 0) {
+        later(() => dispatch({ type: 'REPLACE', ids: collateralIds }), REPLACE_COLLATERAL_DELAY_MS);
+      }
+      setLastSet(picked);
+      later(() => setLastSet(cur => (cur === picked ? null : cur)), LAST_SET_MS);
+    },
+    [dispatch, triggerMatch, later, markSurgeGuidedProgress],
+  );
 
   // Defensive Grace Save: consumes 1 Grace, spares heart, cycles 3 cards, 0 base Set damage
-  const handleGraceSave = useCallback((cards: Card[]) => {
-    setMistakeNote(null);
-    setMistakeCards(null);
-    setEventBannerNote(null);
-    if (assistShownThisMatchRef.current) {
-      assistShownThisMatchRef.current = false;
-      setAssistsUsed(c => c + 1);
-    }
-    triggerMatch({ isGraceMatch: true, isMegaMatch: false, didHeal: false });
-    dispatch({ type: 'GRACE_SAVE', cards });
-    const ids = cards.map(c => c.id);
-    later(() => dispatch({ type: 'REPLACE', ids }), REPLACE_DELAY_MS);
-  }, [dispatch, triggerMatch, later]);
+  const handleGraceSave = useCallback(
+    (cards: Card[], info?: { pickOffsetsMs?: [number, number, number] }) => {
+      setMistakeNote(null);
+      setMistakeCards(null);
+      setEventBannerNote(null);
+      if (assistShownThisMatchRef.current) {
+        assistShownThisMatchRef.current = false;
+        setAssistsUsed(c => c + 1);
+      }
+      triggerMatch({ isGraceMatch: true, isMegaMatch: false, didHeal: false });
+      dispatch(
+        { type: 'GRACE_SAVE', cards },
+        info?.pickOffsetsMs ? { pickOffsetsMs: info.pickOffsetsMs } : undefined,
+      );
+      const ids = cards.map(c => c.id);
+      later(() => dispatch({ type: 'REPLACE', ids }), REPLACE_DELAY_MS);
+    },
+    [dispatch, triggerMatch, later],
+  );
 
-  // Deterministic highlight replay driver: taps the first two cards with real GameBoard pop/SFX,
-  // then fires the exact recorded match action through `handleMatch` / `handleGraceSave` / `dispatch`.
+  // Deterministic highlight replay driver:
+  //   1. Holds ~500 ms pre-roll on the live board while the real timer counts down.
+  //   2. Taps Card 1 → Card 2 → Card 3 at the player's ACTUAL recorded cadence through GameBoard's
+  //      real selection spring, yellow highlight/checkmark, and 1-2-3 ascending chimes.
+  //   3. After the 80 ms 3-card confirmation peak, fires the bit-exact recorded RunAction through
+  //      `handleMatch` / `handleGraceSave` / `dispatch`.
   const replayFiredRef = useRef(false);
   useEffect(() => {
     if (!replayDriver || replayFiredRef.current) return;
@@ -1424,28 +1463,48 @@ const AdventureRun: React.FC<Props> = ({
     const speed = replayDriver.speed && replayDriver.speed > 0 ? replayDriver.speed : 1;
     fxClock.slow = 1 / speed;
     const slots = replayDriver.selectedSlots ?? [];
+    const schedule = replayDriver.pickSchedule;
+    const tapTimes = schedule?.tapTimesMs ?? (slots.length >= 3 ? [500, 680, 860] : [500, 680]);
+    const commitAtMs =
+      schedule?.commitAtMs ??
+      (tapTimes.length > 0 ? tapTimes[tapTimes.length - 1] + 80 : 500);
     const localTimers: ReturnType<typeof setTimeout>[] = [];
 
-    // Tap first 2 slots through GameBoard's real selection spring + SFX so viewers see the pick
-    if (slots.length >= 1) {
-      localTimers.push(
-        setTimeout(() => {
-          anchors.measure();
-          setKeyCardSlot({ index: slots[0], seq: 1 });
-        }, 110),
+    // Visually count the real countdown timer down during the pre-roll + card-selection window
+    if (replayDriver.initialState.timeLeft !== null && commitAtMs > 0) {
+      const maxLimit = replayDriver.initialState.timeCap ?? Infinity;
+      const startOffsetSec = Math.min(
+        commitAtMs / 1000,
+        Math.max(0, maxLimit - replayDriver.initialState.timeLeft),
       );
+      for (let elapsed = 100; elapsed < commitAtMs; elapsed += 100) {
+        const remaining = Math.max(0, startOffsetSec - elapsed / 1000);
+        localTimers.push(
+          setTimeout(() => {
+            setReplayClockOffsetSec(remaining);
+          }, elapsed),
+        );
+      }
     }
-    if (slots.length >= 2) {
+
+    // Tap Card 1, Card 2, AND Card 3 at the exact player cadence through real GameBoard
+    const tapCount = Math.min(3, slots.length, tapTimes.length);
+    for (let i = 0; i < tapCount; i++) {
+      const slotIdx = slots[i];
+      const atMs = Math.max(0, Math.round(tapTimes[i]));
+      const seq = i + 1;
       localTimers.push(
         setTimeout(() => {
-          setKeyCardSlot({ index: slots[1], seq: 2 });
-        }, 200),
+          if (i === 0) anchors.measure();
+          setKeyCardSlot({ index: slotIdx, seq });
+        }, atMs),
       );
     }
 
     // Fire the exact recorded action (bit-for-bit identical damage, blasts, lasers, evos, parries, KO)
     localTimers.push(
       setTimeout(() => {
+        setReplayClockOffsetSec(0);
         anchors.measure();
         setClearSelectionTrigger(c => c + 1);
         const action = replayDriver.action;
@@ -1461,7 +1520,7 @@ const AdventureRun: React.FC<Props> = ({
         } else if (action) {
           dispatch(action);
         }
-      }, 300),
+      }, Math.max(0, Math.round(commitAtMs))),
     );
 
     return () => {
@@ -2600,9 +2659,7 @@ const AdventureRun: React.FC<Props> = ({
                           </Text>
                         </View>
                       </View>
-                    ) : (
-                    <>
-                    {challengeInTopBar ? (
+                    ) : challengeInTopBar ? (
                       <SpotlightTarget id="combat:goal-chip">
                         <CompactChallengePill
                           text={formatChallengeText(challenge.text, colorblind)}
@@ -2632,6 +2689,7 @@ const AdventureRun: React.FC<Props> = ({
                         </TouchableOpacity>
                       </SpotlightTarget>
                     )}
+                    {/* Always keep real countdown timer & move counter 1:1 visible in portrait (never hidden by replayDriver!) */}
                     {usePortrait4Band && run.movesLeft !== null && (
                       secondsLeft === null ? (
                         <Anchor name="clock">
@@ -2671,8 +2729,6 @@ const AdventureRun: React.FC<Props> = ({
                           </Text>
                         </View>
                       </Anchor>
-                    )}
-                    </>
                     )}
                   </View>
                 </View>
@@ -3877,6 +3933,7 @@ const AdventureRun: React.FC<Props> = ({
               triggerCardSlot={keyCardSlot}
               triggerClearSelection={clearSelectionTrigger}
               externalMatchedCardIds={replayDriver ? run.replacing : undefined}
+              suppressAutoCommit={isReplay}
               disableSleepyIdle={practice || isFirstLevel || isReplay}
             />
           </CardBoardProvider>

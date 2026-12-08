@@ -480,7 +480,7 @@ export async function renderClipJob(job) {
       throw new Error('Clip timeline was empty.');
     }
 
-    const totalDurationMs = Math.min(28_000, Math.max(2_000, Math.round(timeline.totalDurationMs)));
+    const totalDurationMs = Math.min(38_000, Math.max(2_000, Math.round(timeline.totalDurationMs)));
     const totalFrames = Math.ceil((totalDurationMs / 1000) * vp.fps);
 
     // Precompute exact transition timestamps so clip/act switches get an extra image/anchor settle pass
