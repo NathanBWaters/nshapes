@@ -746,7 +746,10 @@ describe('Phase-B Onboarding: Campaign, Lessons, Coach, Mechanics, FieldGuide & 
     expect(MECHANICS.fighter_raccoon.body.join(' ')).toContain('every 4 honest matches');
     expect(MECHANICS.fighter_raccoon.body.join(' ')).toContain('+6 & ×1.15');
     expect(MECHANICS.fighter_octopus.body.join(' ')).toContain('2.5s');
-    expect(MECHANICS.fighter_octopus.body.join(' ')).toContain('+7 & ×1.18');
+    expect(MECHANICS.fighter_octopus.body.join(' ')).toContain('×1.30');
+    expect(MECHANICS.fighter_octopus.body.join(' ')).toContain('+30%');
+    expect(MECHANICS.fighter_monkey.body.join(' ')).toContain('0.5×');
+    expect(MECHANICS.fighter_monkey.body.join(' ')).toContain('3×');
     expect(MECHANICS.fighter_storm.body.join(' ')).toContain('+7 & ×1.35');
     expect(MECHANICS.fighter_storm.body.join(' ')).toContain('+14 & ×1.70');
     expect(MECHANICS.fighter_hare.body.join(' ')).toContain('2.2s–4.4s');

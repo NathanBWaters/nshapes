@@ -4,7 +4,7 @@
  *
  * Clearing the battle node awards its Golden Key and opens the Friend Rescue
  * picker so the player can choose which caged friend to free.
- * Every key redeems one friend permanently, and the 13 keys match the 13
+ * Every key redeems one friend permanently, and the 14 keys match the 14
  * rescuable friends one-to-one.
  */
 import type { CharacterName } from '@/types';
@@ -24,13 +24,13 @@ export interface MapKeyDef {
 }
 
 /**
- * 13 Golden Keys anchored on main battle nodes across Worlds 1–5, matching the
- * 13 rescuable friends one-to-one:
+ * 14 Golden Keys anchored on main battle nodes across Worlds 1–5, matching the
+ * 14 rescuable friends one-to-one:
  *   World 1 (keys 1–2): 1-4 (2nd fighter!) & 1-6 (3rd fighter right after 1-6!)
  *   World 2 (keys 3–4): 2-5 & 2-9
  *   World 3 (keys 5–7): 3-5, 3-7, 3-9
  *   World 4 (keys 8–11): 4-2, 4-5, 4-8, 4-10
- *   World 5 (keys 12–13): 5-1, 5-3 (all 14 crew ready before 5-5 Boss!)
+ *   World 5 (keys 12–14): 5-1, 5-2, 5-3 (all 15 crew ready before 5-5 Boss!)
  */
 export const MAP_KEYS: readonly MapKeyDef[] = [
   { id: 'key-1', afterLevel: '1-4', beforeLevel: '1-5', defaultFighter: 'Sly Fox', location: 'Sunny Meadow Glade' },
@@ -45,6 +45,7 @@ export const MAP_KEYS: readonly MapKeyDef[] = [
   { id: 'key-10', afterLevel: '4-8', beforeLevel: '4-9', defaultFighter: 'Crafty Platypus', location: 'Glacier Hollow' },
   { id: 'key-11', afterLevel: '4-10', beforeLevel: '4-11', defaultFighter: 'Chill Capybara', location: "Dragon's Approach" },
   { id: 'key-12', afterLevel: '5-1', beforeLevel: '5-2', defaultFighter: 'Sleepy Sloth', location: 'Starfall Outpost' },
+  { id: 'key-14', afterLevel: '5-2', beforeLevel: '5-3', defaultFighter: 'Monkey', location: 'Summit Canopy' },
   { id: 'key-13', afterLevel: '5-3', beforeLevel: '5-4', defaultFighter: 'March Hare', location: 'Starlight Ridge' },
 ];
 

@@ -24,16 +24,18 @@ import { MAP_KEYS, RESCUABLE_FIGHTERS } from '@/adventure/data/mapKeys';
 import { PASSIVE_TUNING } from '@/adventure/data/passives';
 import {
   ACTIVE_TREE_CAP,
+  FIGHTER_ARCHETYPES,
   SEALED_AT,
   SKILL_NODES,
   TREE_BUDGET,
+  archetypesOf,
   skillTreeOf,
   skillTreeRoots,
 } from '@/adventure/data/skillTrees';
 import { auditSynergyGraph } from '@/adventure/data/synergyAudit';
 import { SYNERGY_ATTR_IDS, type SynergyAttrId } from '@/adventure/data/synergyIds';
 import { isCardWhiteHotEmber } from '@/adventure/engine/passives';
-import { runReducer } from '@/adventure/engine/run';
+import { baseCardReward, runReducer } from '@/adventure/engine/run';
 import { allSets, countDifferentAttributes, hasAnySet, isSelectable } from '@/adventure/engine/sets';
 import {
   COOP_FIGHTER_NAMES,
@@ -75,6 +77,8 @@ const NEW_EIGHT_FIGHTERS: readonly CharacterName[] = [
   'Sleepy Sloth',
   'March Hare',
 ];
+
+const SINGLE_ROOT_FIGHTERS: readonly CharacterName[] = [...NEW_EIGHT_FIGHTERS, 'Monkey'];
 
 const mkCard = (
   id: string,
@@ -611,92 +615,164 @@ describe('4. Bandit Raccoon (counterfeit_stamp)', () => {
 
 // ─── 5. Crafty Platypus ─────────────────────────────────────────────────────
 
-describe('5. Crafty Platypus (three_shell_finale)', () => {
+describe('5. Crafty Platypus (three_shell_finale — Shell Game)', () => {
   const T = PASSIVE_TUNING.three_shell_finale;
-  const startOctopus = () =>
+  const startPlatypus = (skillNodes: string[] = []) =>
     startFight({
-      save: { selectedFighter: 'Crafty Platypus' },
+      save: {
+        selectedFighter: 'Crafty Platypus',
+        ...(skillNodes.length > 0 ? { skillNodes: { 'Crafty Platypus': skillNodes } } : {}),
+      },
       level: testLevel({ rules: { timer: 90, hearts: 5 } }),
       features: ['hearts', 'gear', 'coins'],
     });
 
-  it('doubles 3rd-tapped focal bonuses (×2) and penalizes plain 3rd taps (×0.80)', () => {
-    const board = makeStructuredBoard({
-      0: { bonusPoints: 5, holo: true, bonusMoney: 3 }, // Special card
+  it('previews 1 new card for 2.5s after every manual match before flipping face-down, chains ×1.30 → ×1.60 → ×1.90 → ×2.20, and is card-order commutative (zero 3rd-tap focal bonus)', () => {
+    expect(T['mimic.shellFlashMs']).toBe(2500);
+    expect(T['mimic.blindChainStep']).toBe(0.3);
+    expect(T['mimic.refillShellCount']).toBe(1);
+    expect(T['mimic.shellMax']).toBe(9);
+
+    // 1) ZERO 3rd-tap focal bonus: placing a loaded special card 1st vs 3rd deals identical damage & coins!
+    const orderBoard = makeStructuredBoard({
+      0: { bonusPoints: 5, holo: true, bonusMoney: 3 },
     });
-    const base = clearEvents({ ...startOctopus(), board });
+    const orderBase = clearEvents({ ...startPlatypus(), board: orderBoard });
+    const firstOrder = matchAndReplace(orderBase, [orderBase.board[0], orderBase.board[1], orderBase.board[2]]);
+    const thirdOrder = matchAndReplace(orderBase, [orderBase.board[1], orderBase.board[2], orderBase.board[0]]);
+    expect(orderBase.foeHp - firstOrder.foeHp).toBe(orderBase.foeHp - thirdOrder.foeHp);
+    expect(firstOrder.coins - orderBase.coins).toBe(thirdOrder.coins - orderBase.coins);
+    expect(Boolean(lastSetEntry(firstOrder)!.set?.multItems?.some(m => m.label === 'Plain Tell'))).toBe(false);
+    expect(Boolean(lastSetEntry(thirdOrder)!.set?.flatItems?.some(f => f.label === '3rd-Tap Finale'))).toBe(false);
 
-    // Special tapped 1st, plain tapped 3rd → Plain Tell ×0.80, no 3rd-Tap Finale
-    const firstTap = matchAndReplace(base, [base.board[0], base.board[1], base.board[2]]);
-    const dmgFirst = base.foeHp - firstTap.foeHp;
-    const coinsFirst = firstTap.coins - base.coins;
-    expect(lastSetEntry(firstTap)!.set?.multItems?.some(m => m.label === 'Plain Tell' && m.amount === 0.8)).toBe(true);
-    expect(Boolean(lastSetEntry(firstTap)!.set?.flatItems?.some(f => f.label === '3rd-Tap Finale'))).toBe(false);
+    // 2) Manual match refill spawns exactly 1 preview card flashing for 2.5s before flipping veiled
+    const flashingCards = firstOrder.board.filter(c => c.veiledFlashUntilMs !== undefined && !c.veiled);
+    expect(flashingCards).toHaveLength(1);
+    expect(flashingCards[0].veiledFlashUntilMs).toBe(firstOrder.elapsedMs + 2500);
 
-    // Special tapped 3rd → 3rd-Tap Finale doubles Power (+5), Holo (+4 & +0.20×), and Gold (+3¢), zero Plain Tell!
-    const thirdTap = matchAndReplace(base, [base.board[1], base.board[2], base.board[0]]);
-    const dmgThird = base.foeHp - thirdTap.foeHp;
-    const coinsThird = thirdTap.coins - base.coins;
-    expect(Boolean(lastSetEntry(thirdTap)!.set?.multItems?.some(m => m.label === 'Plain Tell'))).toBe(false);
-    expect(lastSetEntry(thirdTap)!.set?.flatItems?.some(f => f.label === '3rd-Tap Finale' && f.amount === 9)).toBe(true);
-    expect(dmgThird).toBeGreaterThan(dmgFirst);
-    expect(coinsThird).toBe(coinsFirst + 3);
+    // Still face-up at 2.25s, then flips face-down (`veiled: true`) at 2.5s
+    const beforeFlip = tick(firstOrder, 2250);
+    expect(beforeFlip.board.find(c => c.id === flashingCards[0].id)?.veiled).toBeFalsy();
+    const afterFlip = tick(beforeFlip, 250);
+    expect(afterFlip.board.find(c => c.id === flashingCards[0].id)?.veiled).toBe(true);
+
+    // 3) Consecutive face-down matches climb blind chain: 1.30× → 1.60× → 1.90× → 2.20×
+    let s: RunState = clearEvents({ ...startPlatypus(), board: makeStructuredBoard() });
+    const expectedMults = [1.3, 1.6, 1.9, 2.2];
+    for (let chain = 1; chain <= expectedMults.length; chain++) {
+      s = clearEvents({
+        ...s,
+        board: makeStructuredBoard({ 0: { veiled: true } }),
+      });
+      s = matchAndReplace(s, [s.board[0], s.board[1], s.board[2]]);
+      expect(s.passive.platypusBlindChain).toBe(chain);
+      expect(
+        lastSetEntry(s)!.set?.multItems?.some(
+          m => m.label === 'Shell Game' && Math.abs(m.amount - expectedMults[chain - 1]) < 0.001
+        )
+      ).toBe(true);
+      expect(eventsOf(s, 'shell_match')).toHaveLength(1);
+    }
+
+    // 4) Skipping face-down cards (0 veiled in manual match) resets blind chain to 0
+    s = clearEvents({ ...s, board: makeStructuredBoard({ 11: { veiled: true } }) });
+    s = matchAndReplace(s, [s.board[0], s.board[1], s.board[2]]);
+    expect(s.passive.platypusBlindChain).toBe(0);
   });
 
-  it('keeps veiled shells selectable, supports PEEK_SHELL, enforces Shell Snap −3s, and auto-lifts when 0 visible Sets remain', () => {
-    const blindFlat = T['mimic.blindFlat'];
-    const blindMult = T['mimic.blindMult'];
-
-    // 1) Selectability & Blind 3rd Finale (2 × blindFlat & blindMult)
-    const veiledBoard = makeStructuredBoard({
-      2: { veiled: true },
+  it('supports Safety Net chainKeepSkip wave guard, PEEK_SHELL, Shell Snap −3s + chain reset on mistake, veiled pile-up sweeps, and strict Echo isolation', () => {
+    // 1) Safety Net (`octopus-b6-2`, mimic.chainKeepSkip=1) saves the 1st skip per wave, 2nd skip resets chain
+    let guarded = clearEvents({
+      ...startPlatypus(['octopus-b6-2']),
+      board: makeStructuredBoard({ 0: { veiled: true } }),
     });
+    guarded = matchAndReplace(guarded, [guarded.board[0], guarded.board[1], guarded.board[2]]);
+    expect(guarded.passive.platypusBlindChain).toBe(1);
+
+    // 1st skip preserved!
+    guarded = clearEvents({ ...guarded, board: makeStructuredBoard({ 11: { veiled: true } }) });
+    guarded = matchAndReplace(guarded, [guarded.board[0], guarded.board[1], guarded.board[2]]);
+    expect(guarded.passive.platypusBlindChain).toBe(1);
+
+    // 2nd skip in the same wave resets chain to 0
+    guarded = clearEvents({ ...guarded, board: makeStructuredBoard({ 11: { veiled: true } }) });
+    guarded = matchAndReplace(guarded, [guarded.board[0], guarded.board[1], guarded.board[2]]);
+    expect(guarded.passive.platypusBlindChain).toBe(0);
+
+    // 2) Selectability, PEEK_SHELL (0 heart/time penalty), and Shell Snap −3s + blindChain reset on INVALID
+    const veiledBoard = makeStructuredBoard({ 2: { veiled: true } });
     expect(isSelectable(veiledBoard[2])).toBe(true);
     expect(allSets(veiledBoard, ['shape', 'color', 'number']).some(set => set.some(c => c.id === 'c2'))).toBe(true);
 
-    const s: RunState = clearEvents({ ...startOctopus(), board: veiledBoard });
-    const blindThird = matchAndReplace(s, [s.board[0], s.board[1], s.board[2]]);
-    expect(
-      lastSetEntry(blindThird)!.set?.flatItems?.some(
-        f => f.label === 'Blind 3rd Finale!' && f.amount === blindFlat * 2
-      )
-    ).toBe(true);
-    expect(
-      lastSetEntry(blindThird)!.set?.multItems?.some(
-        m => m.label === 'Three-Shell Finale' && Math.abs(m.amount - blindMult) < 0.001
-      )
-    ).toBe(true);
-    expect(eventsOf(blindThird, 'shell_match')).toHaveLength(1);
-
-    // 2) PEEK_SHELL flips a veiled shell face-up with zero heart/time penalty
+    let s: RunState = clearEvents({ ...startPlatypus(), board: veiledBoard });
     const peeked = runReducer(s, { type: 'PEEK_SHELL', cardId: 'c2' });
     expect(peeked.board[2].veiled).toBe(false);
     expect(peeked.hearts).toBe(s.hearts);
     expect(peeked.timeLeft).toBe(s.timeLeft);
     expect(eventsOf(peeked, 'shell_peek')).toHaveLength(1);
 
-    // 3) Shell Snap −3s on INVALID containing a veiled shell
+    // Build blind chain = 1, then trigger INVALID containing a veiled shell → Shell Snap −3s, flips up, resets chain!
+    s = matchAndReplace(s, [s.board[0], s.board[1], s.board[2]]);
+    expect(s.passive.platypusBlindChain).toBe(1);
+    s = clearEvents({ ...s, board: makeStructuredBoard({ 2: { veiled: true } }) });
     const timeBefore = s.timeLeft!;
     const snapped = runReducer(s, { type: 'INVALID', cards: [s.board[0], s.board[3], s.board[2]] });
     expect(snapped.board[2].veiled).toBe(false);
     expect(snapped.timeLeft).toBe(timeBefore - 3);
+    expect(snapped.passive.platypusBlindChain).toBe(0);
     expect(eventsOf(snapped, 'shell_snap')).toHaveLength(1);
 
-    // 4) Zero-visible-set auto-lift: board with ONLY 1 valid Set (slots 0, 1, 2); slot 2 flips veiled -> auto-lifted!
-    const singleSetBoard: Card[] = [
-      mkCard('v0', 'oval', 'red', 1),
-      mkCard('v1', 'diamond', 'red', 1),
-      mkCard('v2', 'squiggle', 'red', 1, { veiled: false, veiledFlashUntilMs: 500 }),
-      mkCard('v3', 'oval', 'green', 2),
-      mkCard('v4', 'oval', 'green', 2),
-      mkCard('v5', 'diamond', 'purple', 3),
-    ];
-    expect(hasAnySet(singleSetBoard.filter(c => c.id !== 'v2'), ['shape', 'color', 'number'])).toBe(false);
-    let lift: RunState = clearEvents({ ...startOctopus(), board: singleSetBoard });
-    lift = tick(lift, 750);
-    expect(lift.board[2].veiled).toBe(false);
-    expect(eventsOf(lift, 'shell_peek').some(e => e.text === 'Auto-Lift')).toBe(true);
-    expect(hasAnySet(lift.board.filter(c => !c.veiled), lift.attributes)).toBe(true);
+    // 3) Skipped face-down cards pile up (up to shellMax = 9 / board.length - 2) and can be swept 2–3 at once!
+    const piledBoard = makeStructuredBoard({
+      0: { veiled: true },
+      1: { veiled: true },
+      2: { veiled: true },
+      3: { veiled: true },
+      4: { veiled: true },
+      5: { veiled: true },
+      6: { veiled: true },
+      7: { veiled: true },
+      8: { veiled: true },
+    });
+    let piled: RunState = clearEvents({
+      ...startPlatypus(['octopus-x-2']), // Board Sweeper: +35% per extra veiled card
+      board: piledBoard,
+    });
+    piled = tick(piled, 500);
+    expect(piled.board.filter(c => c.veiled)).toHaveLength(9);
+    expect(hasAnySet(piled.board, piled.attributes)).toBe(true);
+    piled = matchAndReplace(piled, [piled.board[0], piled.board[1], piled.board[2]]);
+    expect(piled.passive.platypusBlindChain).toBe(1);
+    expect(
+      lastSetEntry(piled)!.set?.multItems?.some(
+        m => m.label === 'Multi-Shell Sweep' && Math.abs(m.amount - 1.7) < 0.001
+      )
+    ).toBe(true);
+
+    // 4) Strict Echo isolation: Echo Match hitting veiled cards must NOT increment or reset platypusBlindChain
+    const echoBoard = makeStructuredBoard({
+      3: { veiled: true },
+      4: { veiled: true },
+      5: { veiled: true },
+      6: { veiled: true },
+      7: { veiled: true },
+      8: { veiled: true },
+      9: { veiled: true },
+      10: { veiled: true },
+      11: { veiled: true },
+    });
+    let echoRun: RunState = withWeapons(
+      clearEvents({ ...startPlatypus(), board: echoBoard }),
+      relic([{ trigger: { on: 'manualSet' }, effects: [{ do: 'autoSet' }] }], undefined, 'echo-test')
+    );
+    // Manual Set 1 has 0 veiled cards -> chain stays 0; Echo auto-matches one of the all-veiled Sets -> MUST stay 0!
+    const hpBeforeEcho = echoRun.foeHp;
+    echoRun = matchAndReplace(echoRun, [echoRun.board[0], echoRun.board[1], echoRun.board[2]]);
+    expect(echoRun.fightMetrics.echoes).toBe(1);
+    expect(eventsOf(echoRun, 'shell_match')).toHaveLength(0);
+    expect(echoRun.passive.platypusBlindChain).toBe(0);
+    // Manual Set (6) + neutral Echo Set (6) = 12 (zero 1.30× Shell Game mult on Echo!)
+    expect(hpBeforeEcho - echoRun.foeHp).toBe(12);
   });
 });
 
@@ -997,14 +1073,176 @@ describe('8. March Hare (four_four_pocket)', () => {
   });
 });
 
-// ─── 9. Cross-System 14-Fighter Integrity ───────────────────────────────────
+// ─── 9. Monkey (Fighter #15 — Third-Card Crown) ─────────────────────────────
 
-describe('9. 14-Fighter Cross-System Integrity (Map Keys, Migration, Co-Op, Rigs, 8 Skill Webs)', () => {
-  it('places Golden Rescue Keys key-6..key-13 across Worlds 3–5 matching all 8 new fighters 1:1 before 5-5 Boss', () => {
-    expect(FIGHTERS).toHaveLength(14);
+describe('9. Monkey (third_card_crown — Third-Card Crown)', () => {
+  const T = PASSIVE_TUNING.third_card_crown;
+  const startMonkey = (skillNodes: string[] = []) =>
+    startFight({
+      save: {
+        selectedFighter: 'Monkey',
+        ...(skillNodes.length > 0 ? { skillNodes: { Monkey: skillNodes } } : {}),
+      },
+      level: testLevel({ rules: { timer: 90, hearts: 5 } }),
+      features: ['hearts', 'gear', 'coins'],
+    });
+
+  it('weights 1st & 2nd cards at 0.5× and 3rd card at 3× across card power, permanent slot power, Holo mult, and Gold coins, while isolating Echoes', () => {
+    expect(T['monkey.earlyMult']).toBe(0.5);
+    expect(T['monkey.thirdMult']).toBe(3);
+
+    // 1) Plain [2, 2, 2] -> 1 + 1 + 6 = 8 (baseline 6, earlyDelta -2, thirdDelta +4)
+    const plainBase = clearEvents({ ...startMonkey(), board: makeStructuredBoard() });
+    const afterPlain = matchAndReplace(plainBase, [plainBase.board[0], plainBase.board[1], plainBase.board[2]]);
+    expect(plainBase.foeHp - afterPlain.foeHp).toBe(8);
+    expect(lastSetEntry(afterPlain)!.set?.flatItems?.some(f => f.label === '1st & 2nd Card (×0.5)' && f.amount === -2)).toBe(true);
+    expect(lastSetEntry(afterPlain)!.set?.flatItems?.some(f => f.label === 'Third-Card Crown (×3)' && f.amount === 4)).toBe(true);
+
+    // 2) Smart order [2, 2, 8] (+6 Power on 3rd) -> 1 + 1 + 24 = 26
+    const smartBase = clearEvents({
+      ...startMonkey(),
+      board: makeStructuredBoard({ 2: { bonusPoints: 6 } }),
+    });
+    const afterSmart = matchAndReplace(smartBase, [smartBase.board[0], smartBase.board[1], smartBase.board[2]]);
+    expect(smartBase.foeHp - afterSmart.foeHp).toBe(26);
+    expect(eventsOf(afterSmart, 'monkey_crown')).toHaveLength(1);
+
+    // 3) Bad order [8, 8, 2] (+6 Power on 1st & 2nd) -> 4 + 4 + 6 = 14
+    const badBase = clearEvents({
+      ...startMonkey(),
+      board: makeStructuredBoard({ 0: { bonusPoints: 6 }, 1: { bonusPoints: 6 } }),
+    });
+    const afterBad = matchAndReplace(badBase, [badBase.board[0], badBase.board[1], badBase.board[2]]);
+    expect(badBase.foeHp - afterBad.foeHp).toBe(14);
+
+    // 4) Permanent Slot Power is weighted too! slotBonus[2] = 4 -> 3rd card val = 6 -> 1 + 1 + 18 = 20
+    const slotBase = clearEvents({
+      ...startMonkey(),
+      board: makeStructuredBoard(),
+      slotBonus: [0, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+    });
+    const afterSlot = matchAndReplace(slotBase, [slotBase.board[0], slotBase.board[1], slotBase.board[2]]);
+    expect(slotBase.foeHp - afterSlot.foeHp).toBe(20);
+
+    // 5) Holo multiplier 0.5× / 0.5× / 3×: 1st Holo = 1.10× & flat 2+4=6 -> 3; 3rd Holo = 1.60× & flat 6 -> 18
+    const holoBase = clearEvents({
+      ...startMonkey(),
+      board: makeStructuredBoard({ 0: { holo: true } }),
+    });
+    const holoFirst = matchAndReplace(holoBase, [holoBase.board[0], holoBase.board[1], holoBase.board[2]]);
+    const holoThird = matchAndReplace(holoBase, [holoBase.board[1], holoBase.board[2], holoBase.board[0]]);
+    // 1st Holo: base (3 + 1 + 6 = 10) × 1.10 = 11
+    expect(holoBase.foeHp - holoFirst.foeHp).toBe(11);
+    // 3rd Holo: base (1 + 1 + 18 = 20) × 1.60 = 32
+    expect(holoBase.foeHp - holoThird.foeHp).toBe(32);
+
+    // 6) Gold card coin weighting 0.5× / 0.5× / 3× (3 base coins + bonusMoney 4 -> +2 when 1st [5] vs +12 when 3rd [15]!)
+    const goldBase = clearEvents({
+      ...startMonkey(),
+      board: makeStructuredBoard({ 0: { bonusMoney: 4 } }),
+    });
+    const goldCards1 = [goldBase.board[0], goldBase.board[1], goldBase.board[2]];
+    const goldFirst = runReducer(goldBase, {
+      type: 'MATCH',
+      cards: goldCards1,
+      rewards: goldCards1.map(baseCardReward),
+    });
+    const goldCards3 = [goldBase.board[1], goldBase.board[2], goldBase.board[0]];
+    const goldThird = runReducer(goldBase, {
+      type: 'MATCH',
+      cards: goldCards3,
+      rewards: goldCards3.map(baseCardReward),
+    });
+    expect(goldFirst.coins - goldBase.coins).toBe(5);
+    expect(goldThird.coins - goldBase.coins).toBe(15);
+
+    // 7) Strict Echo isolation: Echo Match stays completely neutral (no 0.5×/3× weighting)
+    let echoRun: RunState = withWeapons(
+      clearEvents({ ...startMonkey(), board: makeStructuredBoard() }),
+      relic([{ trigger: { on: 'manualSet' }, effects: [{ do: 'autoSet' }] }], undefined, 'monkey-echo-test')
+    );
+    const hpBeforeEcho = echoRun.foeHp;
+    echoRun = matchAndReplace(echoRun, [echoRun.board[0], echoRun.board[1], echoRun.board[2]]);
+    expect(echoRun.fightMetrics.echoes).toBe(1);
+    expect(eventsOf(echoRun, 'monkey_crown')).toHaveLength(0);
+    // Manual plain Set [2,2,2] = 8 + neutral plain Echo Set [2,2,2] = 6 -> exact total 14 (NOT 8 + 8 = 16!)
+    expect(hpBeforeEcho - echoRun.foeHp).toBe(14);
+  });
+
+  it('fires focalCardTagged on 3rd card, supports thirdInstaCrack, thirdSlotPaint, thirdEchoOnce, Glass Crown, and 28-node skill web + 4 archetypes', () => {
+    // 1) focalCardTagged ('monkey-b1-3': ×1.30 when Holo is picked 3rd, NOT when picked 1st)
+    const focalBase = clearEvents({
+      ...startMonkey(['monkey-b1-3']),
+      board: makeStructuredBoard({ 0: { holo: true } }),
+    });
+    const focal1 = matchAndReplace(focalBase, [focalBase.board[0], focalBase.board[1], focalBase.board[2]]);
+    const focal3 = matchAndReplace(focalBase, [focalBase.board[1], focalBase.board[2], focalBase.board[0]]);
+    expect(Boolean(lastSetEntry(focal1)!.set?.multItems?.some(m => Math.abs(m.amount - 1.3) < 0.001))).toBe(false);
+    expect(lastSetEntry(focal3)!.set?.multItems?.some(m => Math.abs(m.amount - 1.3) < 0.001)).toBe(true);
+
+    // 2) monkey.thirdInstaCrack ('monkey-b5-1'): Sticky 3rd card cracks immediately (wasSticky, replaced), 1st stays alive
+    const stickyBase = clearEvents({
+      ...startMonkey(['monkey-b5-1']),
+      board: makeStructuredBoard({ 0: { health: 2 } }),
+    });
+    const sticky1 = matchAndReplace(stickyBase, [stickyBase.board[0], stickyBase.board[1], stickyBase.board[2]]);
+    expect(sticky1.board[0].id).toBe('c0');
+    expect(sticky1.board[0].wasSticky).toBe(true);
+    expect(sticky1.board[0].health).toBeUndefined();
+    const sticky3 = matchAndReplace(stickyBase, [stickyBase.board[1], stickyBase.board[2], stickyBase.board[0]]);
+    expect(sticky3.board[0].id).not.toBe('c0'); // cracked instantly & replaced!
+
+    // 3) monkey.thirdSlotPaint ('monkey-x-3'): special 3rd card stamps +2 permanent Slot Power onto slot 2
+    const paintBase = clearEvents({
+      ...startMonkey(['monkey-x-3']),
+      board: makeStructuredBoard({ 2: { bonusPoints: 4 } }),
+    });
+    const afterPaint = matchAndReplace(paintBase, [paintBase.board[0], paintBase.board[1], paintBase.board[2]]);
+    expect(afterPaint.slotBonus?.[2]).toBe(2);
+
+    // 4) monkey.thirdEchoOnce ('monkey-x-4'): Holo/Marked/Sticky/Hazard 3rd triggers 1 Echo/wave (not 2nd)
+    let encore = clearEvents({
+      ...startMonkey(['monkey-x-4']),
+      board: makeStructuredBoard({ 2: { holo: true } }),
+    });
+    encore = matchAndReplace(encore, [encore.board[0], encore.board[1], encore.board[2]]);
+    expect(encore.fightMetrics.echoes).toBe(1);
+    encore = clearEvents({ ...encore, board: makeStructuredBoard({ 2: { holo: true } }) });
+    encore = matchAndReplace(encore, [encore.board[0], encore.board[1], encore.board[2]]);
+    expect(encore.fightMetrics.echoes).toBe(1); // capped at once per wave!
+
+    // 5) monkey-glass-1 (Glass Crown): maxHearts=1, 4.5× 3rd card value, and ×1.50 on special 3rd card
+    const glassBase = clearEvents({
+      ...startMonkey(['monkey-glass-1']),
+      board: makeStructuredBoard({ 2: { bonusPoints: 6 } }), // val = 8 -> 4.5× = 36; early = 1 + 1 -> 38 × 1.5 = 57
+    });
+    expect(glassBase.maxHearts).toBe(1);
+    expect(glassBase.hearts).toBe(1);
+    const afterGlass = matchAndReplace(glassBase, [glassBase.board[0], glassBase.board[1], glassBase.board[2]]);
+    expect(lastSetEntry(afterGlass)!.set?.flatItems?.some(f => f.label === 'Third-Card Crown (×4.5)' && f.amount === 28)).toBe(true);
+    expect(lastSetEntry(afterGlass)!.set?.multItems?.some(m => m.label === 'Glass Crown' && m.amount === 1.5)).toBe(true);
+    expect(glassBase.foeHp - afterGlass.foeHp).toBe(57);
+
+    // 6) Skill tree structure & FIGHTER_ARCHETYPES['Monkey'] (28 nodes, 4 archetypes covering 28/28)
+    const tree = skillTreeOf('Monkey');
+    expect(tree).toHaveLength(28);
+    expect(FIGHTER_ARCHETYPES.Monkey).toHaveLength(4);
+    const archs = archetypesOf('Monkey');
+    expect(archs).toHaveLength(4);
+    expect(archs.some(a => a.id === 'glass-1hp')).toBe(true);
+    const covered = new Set(archs.flatMap(a => a.nodeIds));
+    for (const n of tree) expect(covered.has(n.id)).toBe(true);
+  });
+});
+
+// ─── 10. Cross-System 15-Fighter Integrity ──────────────────────────────────
+
+describe('10. 15-Fighter Cross-System Integrity (Map Keys, Migration, Co-Op, Rigs, 9 Skill Webs)', () => {
+  it('places Golden Rescue Keys key-6..key-14 across Worlds 3–5 matching all 9 single-root fighters 1:1 before 5-5 Boss', () => {
+    expect(FIGHTERS).toHaveLength(15);
     expect(STARTING_FIGHTERS).toEqual(['Orange Tabby']);
-    expect(RESCUABLE_FIGHTERS).toHaveLength(13);
-    expect(MAP_KEYS).toHaveLength(13);
+    expect(RESCUABLE_FIGHTERS).toHaveLength(14);
+    expect(MAP_KEYS).toHaveLength(14);
 
     const lateKeys = MAP_KEYS.slice(5);
     expect(lateKeys.map(k => k.id)).toEqual([
@@ -1015,9 +1253,20 @@ describe('9. 14-Fighter Cross-System Integrity (Map Keys, Migration, Co-Op, Rigs
       'key-10',
       'key-11',
       'key-12',
+      'key-14',
       'key-13',
     ]);
-    expect(lateKeys.map(k => k.defaultFighter)).toEqual([...NEW_EIGHT_FIGHTERS]);
+    expect(lateKeys.map(k => k.defaultFighter)).toEqual([
+      'Cairn Turtle',
+      'Ember Tiger',
+      'Plump Pig',
+      'Bandit Raccoon',
+      'Crafty Platypus',
+      'Chill Capybara',
+      'Sleepy Sloth',
+      'Monkey',
+      'March Hare',
+    ]);
 
     const mainLevels = LEVELS.filter(l => !l.branchOf);
     const bossIndex = mainLevels.findIndex(l => l.id === '5-5');
@@ -1031,7 +1280,7 @@ describe('9. 14-Fighter Cross-System Integrity (Map Keys, Migration, Co-Op, Rigs
     }
   });
 
-  it('preserves all 14 canonical fighters in Save Migration and Co-Op protocol allowlists', () => {
+  it('preserves all 15 canonical fighters in Save Migration and Co-Op protocol allowlists', () => {
     const allNames = FIGHTERS.map(f => f.name);
     for (const name of allNames) {
       expect(normalizeFighterName(name)).toBe(name);
@@ -1050,21 +1299,22 @@ describe('9. 14-Fighter Cross-System Integrity (Map Keys, Migration, Co-Op, Rigs
     expect(normalizeCoopFighterName('Mimic Octopus')).toBe('Crafty Platypus');
     expect(normalizeCoopFighterName('Storm Jellyfish')).toBe('Chill Capybara');
     expect(normalizeCoopFighterName('Snap Viper')).toBe('Sleepy Sloth');
-    expect(migrateFighterList(['Badger', 'Cinder Drake', 'Prism Frog', ...NEW_EIGHT_FIGHTERS])).toEqual([
+    expect(migrateFighterList(['Badger', 'Cinder Drake', 'Prism Frog', ...SINGLE_ROOT_FIGHTERS])).toEqual([
       'Panda',
       'Ember Tiger',
       'Plump Pig',
-      ...NEW_EIGHT_FIGHTERS.filter(n => n !== 'Ember Tiger' && n !== 'Plump Pig'),
+      ...SINGLE_ROOT_FIGHTERS.filter(n => n !== 'Ember Tiger' && n !== 'Plump Pig'),
     ]);
-    expect(migrateClaimedMapKeys({ 'key-6': 'Cairn Turtle', 'key-13': 'March Hare' })).toEqual({
+    expect(migrateClaimedMapKeys({ 'key-6': 'Cairn Turtle', 'key-14': 'Monkey', 'key-13': 'March Hare' })).toEqual({
       'key-6': 'Cairn Turtle',
+      'key-14': 'Monkey',
       'key-13': 'March Hare',
     });
 
-    // Co-Op wire allowlist contains all 14 canonical fighters and validates UPDATE_LOBBY payloads for all 8 new fighters
-    expect(COOP_FIGHTER_NAMES).toHaveLength(14);
+    // Co-Op wire allowlist contains all 15 canonical fighters and validates UPDATE_LOBBY payloads for all 9 single-root fighters
+    expect(COOP_FIGHTER_NAMES).toHaveLength(15);
     expect(new Set(COOP_FIGHTER_NAMES)).toEqual(new Set(allNames));
-    for (const fighter of NEW_EIGHT_FIGHTERS) {
+    for (const fighter of SINGLE_ROOT_FIGHTERS) {
       expect(isCoopFighterName(fighter)).toBe(true);
       expect(normalizeCoopFighterName(fighter)).toBe(fighter);
       const msg = parseClientMessage({
@@ -1076,9 +1326,9 @@ describe('9. 14-Fighter Cross-System Integrity (Map Keys, Migration, Co-Op, Rigs
     }
   });
 
-  it('validates all 14 Mashimaro 16-bone skeletal rigs with zero socket errors', () => {
-    expect(CHARACTERS).toHaveLength(14);
-    expect(RIG_CHARACTER_IDS).toHaveLength(14);
+  it('validates all 15 Mashimaro 16-bone skeletal rigs with zero socket errors', () => {
+    expect(CHARACTERS).toHaveLength(15);
+    expect(RIG_CHARACTER_IDS).toHaveLength(15);
     for (const rig of CHARACTERS) {
       expect(CHARACTERS_BY_ID[rig.id]).toBe(rig);
       expect(CHARACTER_NAME_TO_RIG_ID[rig.name]).toBe(rig.id);
@@ -1089,8 +1339,8 @@ describe('9. 14-Fighter Cross-System Integrity (Map Keys, Migration, Co-Op, Rigs
     }
   });
 
-  it('enforces 8 24-node 6-branch skill web invariants (TREE_BUDGET, ACTIVE_TREE_CAP, SEALED_AT, 2 exclusivePairs, 0 lasers, 30/30 SYNERGY_ATTR_IDS)', () => {
-    for (const fighter of NEW_EIGHT_FIGHTERS) {
+  it('enforces 9 24-node 6-branch skill web invariants (TREE_BUDGET, ACTIVE_TREE_CAP, SEALED_AT, 2 exclusivePairs, 0 lasers, 30/30 SYNERGY_ATTR_IDS)', () => {
+    for (const fighter of SINGLE_ROOT_FIGHTERS) {
       const nodes = skillTreeOf(fighter);
       const roots = skillTreeRoots(fighter);
       expect(roots).toHaveLength(1);
@@ -1138,7 +1388,7 @@ describe('9. 14-Fighter Cross-System Integrity (Map Keys, Migration, Co-Op, Rigs
       diamond: 'shape_triangle',
       squiggle: 'shape_bolt',
     };
-    const newNodes = NEW_EIGHT_FIGHTERS.flatMap(f => skillTreeOf(f));
+    const newNodes = SINGLE_ROOT_FIGHTERS.flatMap(f => skillTreeOf(f));
     for (const node of newNodes) {
       for (const r of node.rules ?? []) {
         const tr = r.trigger;

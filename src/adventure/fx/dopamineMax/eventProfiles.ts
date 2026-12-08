@@ -57,7 +57,7 @@ const makeFoeProfile = (
 });
 
 // ═════════════════════════════════════════════════════════════════════════════
-// FIGHTER PASSIVE PROFILES (all 20 core PassiveIds)
+// FIGHTER PASSIVE PROFILES (all 21 core PassiveIds)
 // ═════════════════════════════════════════════════════════════════════════════
 
 export const PASSIVE_DOPAMINE_PROFILES: Record<PassiveId, WeaponVfxProfile> & Record<string, WeaponVfxProfile> = {
@@ -604,6 +604,33 @@ export const PASSIVE_DOPAMINE_PROFILES: Record<PassiveId, WeaponVfxProfile> & Re
     },
     icon: 'delapouite/metronome',
     intensity: 1.2,
+  },
+
+  third_card_crown: {
+    primaryColor: '#D97706',
+    secondaryColor: '#FACC15',
+    coreColor: '#FFFDF0',
+    inkColor: '#261706',
+    destruction: 'pinata-confetti',
+    signature: 'gold-fountain',
+    tether: 'ribbon',
+    particles: {
+      primary: 'star4',
+      secondary: 'confetti',
+      count: 26,
+      pattern: 'fountain',
+      speedMin: 145,
+      speedMax: 335,
+      gravity: 170,
+      drag: 0.94,
+      sizeMin: 6,
+      sizeMax: 13,
+      ttlMs: 640,
+      spinSpeed: 8.5,
+      palette: ['#D97706', '#FACC15', '#F97316', '#FEF08A', '#FFFDF5'],
+    },
+    icon: 'lorc/crown',
+    intensity: 1.3,
   },
 };
 
@@ -2313,7 +2340,7 @@ export const EVENT_DOPAMINE_PROFILES: Record<RunEventType, WeaponVfxProfile> = {
     intensity: 1.25,
   },
 
-  // ── 8 Brotato Fighters ───────────────────────────────────────────────────
+  // ── 9 Brotato Fighters ───────────────────────────────────────────────────
 
   cairn_petrify: {
     ...PASSIVE_DOPAMINE_PROFILES.living_monument,
@@ -2451,6 +2478,8 @@ export const EVENT_DOPAMINE_PROFILES: Record<RunEventType, WeaponVfxProfile> = {
     icon: 'delapouite/metronome',
     particles: { primary: 'note', secondary: 'smoke', count: 14, ttlMs: 460 },
   }),
+
+  monkey_crown: PASSIVE_DOPAMINE_PROFILES.third_card_crown,
 };
 
 // ═════════════════════════════════════════════════════════════════════════════

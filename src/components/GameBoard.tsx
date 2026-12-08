@@ -821,7 +821,9 @@ const GameBoard: React.FC<GameBoardProps> = ({
           return (
             <View key={rowIndex} nativeID={`card-row-${rowIndex}`} style={styles.row}>
               {row.map((card, colIndex) => {
-                const isSelected = selectedCards.some(c => c.id === card.id);
+                const selectedIdx = selectedCards.findIndex(c => c.id === card.id);
+                const isSelected = selectedIdx >= 0;
+                const selectionOrder = isSelected ? selectedIdx + 1 : undefined;
                 const isMatched =
                   matchedCardIds.includes(card.id) ||
                   Boolean(externalMatchedCardIds?.includes(card.id));
@@ -890,6 +892,7 @@ const GameBoard: React.FC<GameBoardProps> = ({
                           effects={effects}
                           allowLockedCurseMatch={allowLockedCurseMatch}
                           hideSelectionCheck={missedCardIds.includes(card.id)}
+                          selectionOrder={selectionOrder}
                         />
                       </CardMotion>
                     )}

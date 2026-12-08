@@ -1009,6 +1009,7 @@ export const FACTORY_AUDIO_CONFIG: AudioConfig = {
       'Chill Capybara': { enabled: true, gain: 1, pan: 0.21, primaryInst: 'saw', secondary: 'bell' },
       'Sleepy Sloth': { enabled: true, gain: 1, pan: -0.23, primaryInst: 'pluck', secondary: 'rim' },
       'March Hare': { enabled: true, gain: 1, pan: 0.23, primaryInst: 'toy', secondary: 'tick' },
+      Monkey: { enabled: true, gain: 1, pan: -0.22, primaryInst: 'steel', secondary: 'tom' },
     },
   },
   instruments: DEFAULT_INSTRUMENT_PATCHES,

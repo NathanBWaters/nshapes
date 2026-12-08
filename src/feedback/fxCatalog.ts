@@ -120,6 +120,7 @@ const EVENT_CUE_MAP: Partial<Record<RunEventType, CueName | 'payout' | 'evoCutIn
   cairn_shatter: 'pinataBreak',
   ladder_climb: 'purity',
   beat_hit: 'ding',
+  monkey_crown: 'ricochet',
   empowered: 'warDrum',
 };
 
@@ -828,6 +829,32 @@ const BOARD_FX_DEFINITIONS: readonly BoardFxDefinition[] = [
     amount: 4,
     eventText: 'HARMONY 4',
     profile: PASSIVE_DOPAMINE_PROFILES.four_four_pocket,
+  },
+  {
+    id: 'passive:three_shell_finale',
+    name: 'Shell Game Blind Chain',
+    category: 'Fighter Passives',
+    summary: 'Plum & gold mirror-fracture swirl rewarding consecutive face-down shell matches.',
+    icon: 'lorc/drama-masks',
+    eventType: 'shell_match',
+    passiveId: 'three_shell_finale',
+    slots: [1, 4, 7],
+    amount: 2,
+    eventText: '×1.60 (CHAIN 2)',
+    profile: PASSIVE_DOPAMINE_PROFILES.three_shell_finale,
+  },
+  {
+    id: 'passive:third_card_crown',
+    name: 'Third-Card Crown (3×)',
+    category: 'Fighter Passives',
+    summary: 'Canopy amber & gold confetti crown burst crowning Monkey’s 3rd selected card at triple value.',
+    icon: 'lorc/crown',
+    eventType: 'monkey_crown',
+    passiveId: 'third_card_crown',
+    slots: [8],
+    amount: 16,
+    eventText: '3× CROWN!',
+    profile: PASSIVE_DOPAMINE_PROFILES.third_card_crown,
   },
 ];
 

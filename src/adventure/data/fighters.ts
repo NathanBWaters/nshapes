@@ -30,10 +30,11 @@ export const FIGHTER_RESCUE_BADGES: Readonly<Partial<Record<CharacterName, strin
   'Ember Tiger': 'Ember Harvester',
   'Plump Pig': 'Chromatic Climber',
   'Bandit Raccoon': 'Contraband Forger',
-  'Crafty Platypus': 'Three-Shell Illusionist',
+  'Crafty Platypus': 'Shell Game',
   'Chill Capybara': 'Voltaic Stormcaller',
   'Sleepy Sloth': 'Slow Stretch',
   'March Hare': 'Beat Conductor',
+  Monkey: '3rd-Card 3×',
 };
 
 /**
@@ -48,6 +49,7 @@ export const FIGHTER_COMPLEXITY_ORDER: readonly CharacterName[] = [
   'Cairn Turtle',
   'Panda',
   'Bandit Raccoon',
+  'Monkey',
   'Axolotl',
   'Ember Tiger',
   'Plump Pig',
@@ -163,7 +165,7 @@ export const FIGHTERS: FighterDef[] = [
     shortName: 'Platypus',
     icon: 'ui/platypus',
     signature: 'fighter_octopus',
-    blurb: 'Sleight-of-hand trickster: the 3rd card you tap doubles its bonuses, and new Shells flash face-up for 2.5s before flipping face-down for blind-match damage — tapping an ordinary card 3rd deals 20% less.',
+    blurb: 'Memory trickster: after every match, 1 new card flashes face-up for 2.5s before flipping face-down. Matching a face-down card deals ×1.30 and adds +30% per consecutive face-down match (resets if skipped).',
     passives: ['three_shell_finale'],
     scalingPassives: ['octopus_grand_prestige', 'octopus_ink_mirror', 'octopus_kraken_choreography'],
   },
@@ -193,6 +195,15 @@ export const FIGHTERS: FighterDef[] = [
     blurb: 'Rhythm conductor: match inside the pulsing beat window (2.2s–4.4s) to build Harmony for rising damage and doubled triggers at Peak Harmony (4+ stacks), but rushing or dragging deals 25% less and resets.',
     passives: ['four_four_pocket'],
     scalingPassives: ['hare_symphonic_crescendo', 'hare_double_time_echo', 'hare_fermata_overture'],
+  },
+  {
+    name: 'Monkey',
+    shortName: 'Monkey',
+    icon: 'lorc/monkey',
+    signature: 'fighter_monkey',
+    blurb: 'Tap-order trickster: your 1st and 2nd selected cards are worth half (0.5×), while your 3rd selected card is worth triple (3×) — save your best Power, Holo, or Gold card for last!',
+    passives: ['third_card_crown'],
+    scalingPassives: ['monkey_golden_finale', 'monkey_bounty_king', 'monkey_trickster_hoard'],
   },
 ];
 

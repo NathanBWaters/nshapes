@@ -253,8 +253,8 @@ export type Trigger =
   | { on: 'ladderClimb'; minRung?: 2 | 3 | 4 }
   /** Bandit Raccoon: forged an exact 1-trait near-miss into a full Contraband Set */
   | { on: 'contrabandSet' }
-  /** Mimic Octopus: matched 1+ Veiled blind-memory shells */
-  | { on: 'blindShellMatched'; focalOnly?: boolean }
+  /** Crafty Platypus: matched 1+ Veiled blind-memory shells (optionally requiring `minVeiled` shells) */
+  | { on: 'blindShellMatched'; focalOnly?: boolean; minVeiled?: number }
   /** Storm Jellyfish: Voltaic Storm phase transition */
   | { on: 'stormChanged'; phase: 'start' | 'escalate' | 'satisfied' | 'end' }
   /** Snap Viper: Coiled Ambush / Fang Chain strike step */
@@ -353,8 +353,12 @@ export type Condition =
   | { kind: 'ladderRungAtLeast'; n: number }
   /** Bandit Raccoon: current Set is a Contraband Set */
   | { kind: 'contrabandSet' }
-  /** Mimic Octopus: focal 3rd-tapped (or 1st with Kraken Finale) card carries `tag` */
+  /** Monkey: 3rd-tapped focal card carries `tag` */
   | { kind: 'focalCardTagged'; tag: 'any_special' | 'holo' | 'marked' | 'sticky' | 'hazard' | 'veiled' }
+  /** Crafty Platypus: consecutive manual blind-shell match chain >= `n` (Echo-safe) */
+  | { kind: 'blindChainAtLeast'; n: number }
+  /** Crafty Platypus: current manual Set contains at least `min` face-down Veiled shells (Echo-safe) */
+  | { kind: 'veiledInSetAtLeast'; min: number }
   /** Storm Jellyfish: active (or just-ended) Storm tier >= `n` */
   | { kind: 'stormTierAtLeast'; n: 1 | 2 }
   /** Snap Viper: current or just-spent Coil multiplier >= `mult` */
@@ -389,6 +393,7 @@ export type Scale =
   | 'slotsBelow12'
   | 'maxHearts'
   | 'coinsDiv5'
+  | 'coinsDiv10'
   | 'orangeOnBoard'
   | 'banishedColors'
   | 'tightropeStreak'

@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "currentEraId": "E50",
-  "currentAppVersion": "0.1.315",
+  "currentEraId": "E51",
+  "currentAppVersion": "0.1.322",
   "eras": [
     {
       "id": "E0",
@@ -1018,24 +1018,45 @@
           "spire"
         ]
       }
+    },
+    {
+      "id": "E51",
+      "minVersion": "0.1.322",
+      "date": "2026-12-08",
+      "commit": "8e5142ad",
+      "summary": "Overhaul Crafty Platypus blind-shell chain (1.3x +0.3x) and add 15th fighter Monkey (0.5x/0.5x/3x tap order)",
+      "scope": "global",
+      "invalidated": {
+        "global": true,
+        "modes": [
+          "adventure",
+          "spire"
+        ],
+        "categories": [
+          "weapons",
+          "evolutions",
+          "fighters",
+          "levels"
+        ]
+      }
     }
   ],
   "fingerprints": {
     "engineFiles": {
       "virtual:globalConstants": "99822dc06414c072",
-      "src/adventure/engine/run.ts": "23682fa1d7ce9f21",
-      "src/adventure/engine/fight.ts": "4be7ce4a6b2a3892",
+      "src/adventure/engine/run.ts": "ccbb21c76ae852b5",
+      "src/adventure/engine/fight.ts": "08564536b065cccb",
       "src/adventure/engine/gear.ts": "463efb46e0613b4f",
       "src/adventure/engine/evolutions.ts": "4c1bf4e48a017304",
       "src/adventure/engine/growth.ts": "90074cad01b02533",
       "src/adventure/engine/hazards.ts": "c7375a01e4f273ca",
       "src/adventure/engine/parry.ts": "c2130ff7b0dbc296",
-      "src/adventure/engine/passives.ts": "8a1a308cdbcae1b0",
+      "src/adventure/engine/passives.ts": "a715c0ede3a8cf93",
       "src/adventure/engine/sets.ts": "2defaa712c409d5e",
       "src/adventure/engine/sources.ts": "54a1a34ffa36f049",
       "src/adventure/engine/dealer.ts": "8891c498f5d93724",
       "src/adventure/engine/surge.ts": "8f7d4336d30f57d8",
-      "src/adventure/rules/engine.ts": "0c0e24411fc6491c",
+      "src/adventure/rules/engine.ts": "f6395dd568552c9d",
       "src/adventure/loadout.ts": "371dba4bc56cf1e2",
       "src/adventure/weaponLevels.ts": "c6f8f1e231e7b346",
       "src/adventure/data/rules.ts": "164156e4753848e2",
@@ -1050,10 +1071,10 @@
       "src/utils/enemyEffects.ts": "34b2fc43b88e0c3f",
       "src/utils/enemyFactory.ts": "c88dd0a864aac082",
       "src/spire/data/ascensions.ts": "e41dfa087ef66cf1",
-      "src/spire/data/encounters.ts": "b43468b95872db29",
+      "src/spire/data/encounters.ts": "6fdadc46c3284c28",
       "src/spire/data/events.ts": "217b18e688ac2313",
       "src/spire/engine/bridge.ts": "0536ee1d24d58d62",
-      "src/spire/engine/runState.ts": "380da95d5683211f",
+      "src/spire/engine/runState.ts": "44d1c47793928962",
       "src/spire/engine/mapGen.ts": "217402b6d6a9cfdd"
     },
     "items": {
@@ -1307,10 +1328,11 @@
         "Cairn Turtle": "8814c4d325840626",
         "Chill Capybara": "5de9efd42c11cd10",
         "Corgi": "c08fcbd8bdf99046",
-        "Crafty Platypus": "353e3625c7ab77f6",
+        "Crafty Platypus": "36a43013665b70f9",
         "Ember Tiger": "86ee64c4c8183fad",
         "Emperor Penguin": "b1b3a079772b53bb",
         "March Hare": "9b9dbc4c7b328051",
+        "Monkey": "e34a261ed6c6efdd",
         "Orange Tabby": "a392ba78a67a8c3f",
         "Panda": "fbd059523fd33a6f",
         "Plump Pig": "487ee5d574faf963",

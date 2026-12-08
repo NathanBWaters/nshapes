@@ -46,6 +46,7 @@ export const testSave = (over: Partial<AdventureSave> = {}): AdventureSave => ({
     'Chill Capybara',
     'Sleepy Sloth',
     'March Hare',
+    'Monkey',
   ],
   ...over,
 });

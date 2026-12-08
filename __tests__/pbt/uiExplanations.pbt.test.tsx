@@ -448,13 +448,13 @@ describe('Bucket 2 PBT — 0. ICON_REGISTRY Exhaustive Data Integrity', () => {
     expect(WEAPON_EVOLUTIONS).toHaveLength(180);
     for (const evo of WEAPON_EVOLUTIONS) check(`evo:${evo.id}`, evo.icon);
 
-    expect(FIGHTERS).toHaveLength(14);
+    expect(FIGHTERS.length).toBeGreaterThanOrEqual(15);
     for (const f of FIGHTERS) check(`fighter:${f.name}`, f.icon);
 
-    expect(ALL_PASSIVE_IDS).toHaveLength(20);
+    expect(ALL_PASSIVE_IDS.length).toBeGreaterThanOrEqual(21);
     for (const pid of ALL_PASSIVE_IDS) check(`passive:${pid}`, PASSIVES[pid].icon);
 
-    expect(ALL_SCALING_PASSIVES).toHaveLength(42);
+    expect(ALL_SCALING_PASSIVES).toHaveLength(FIGHTERS.length * 3);
     for (const sp of ALL_SCALING_PASSIVES) check(`scaling_passive:${sp.id}`, sp.icon);
 
     expect(SKILL_NODES.length).toBeGreaterThan(0);

@@ -522,15 +522,14 @@ describe('BUG-ENG-10: Dynamic attribute cleanup (Double Clarity also, Storm numb
   });
 });
 
-describe('BUG-ENG-11: Mimic Octopus insta-crack 3rd-Tap Finale scales the insta-cracked Piñata bounty', () => {
-  it('doubles the bounty of a Sticky Piñata tapped 3rd under Eight-Arm Encore', () => {
+describe('BUG-ENG-11: Monkey Sticky Mischief insta-crack folds the insta-cracked Piñata bounty on the 3rd-tapped card', () => {
+  it('insta-cracks and pays the bounty of a Sticky Piñata tapped 3rd under monkey-b5-1 (Sticky Mischief)', () => {
     let s = createRun(
       testLevel({ foes: [{ name: 'Dummy', hp: 500 }] }),
-      testSave({ selectedFighter: 'Crafty Platypus' }),
+      testSave({ selectedFighter: 'Monkey', skillNodes: { Monkey: ['monkey-b5-1'] } }),
       {
         seed: 9,
         features: new Set(['hearts', 'gear']),
-        overrides: { scalingPassive: 'octopus_kraken_choreography' },
       }
     );
 
@@ -546,9 +545,12 @@ describe('BUG-ENG-11: Mimic Octopus insta-crack 3rd-Tap Finale scales the insta-
     const matched = set.map(c => s.board.find(b => b.id === c.id)!);
     const after = runReducer(s, { type: 'MATCH', cards: matched, rewards: plainRewards(matched) });
     const entry = after.log[after.log.length - 1];
-    // 3rd-Tap Finale MUST include +10 extra from doubling the insta-cracked Piñata's 10 bounty!
-    const finaleItem = entry.set?.flatItems?.find(it => it.label === '3rd-Tap Finale');
-    expect(finaleItem?.amount).toBeGreaterThanOrEqual(10);
+    // Sticky Mischief cracks the 3rd-tapped Piñata immediately so its +10 bounty folds into this exact match!
+    const pinataItem = entry.set?.flatItems?.find(it => it.label === 'Piñata');
+    expect(pinataItem?.amount).toBe(10);
+    const crownItem = entry.set?.flatItems?.find(it => it.label === 'Third-Card Crown (×3)');
+    expect(crownItem?.amount).toBe(4);
+    expect(after.fightMetrics.pinatasBroken).toBe(1);
   });
 });
 

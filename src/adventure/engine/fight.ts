@@ -121,6 +121,7 @@ export interface FightEvent {
   whiteHot?: boolean;
   rung?: number;
   focal?: boolean;
+  veiledCount?: number;
   stormPhase?: 'start' | 'escalate' | 'satisfied' | 'end';
   viperStep?: 1 | 2 | 3 | 4;
   harmony?: number;
@@ -228,9 +229,10 @@ export interface SetContext {
   ladderRepeat?: boolean;
   /** Bandit Raccoon: true when this Set was forged from a 1-trait near-miss */
   contraband?: boolean;
-  /** Mimic Octopus: focal card(s) (3rd tap, plus 1st with Kraken Finale) & 3rd slot */
+  /** Monkey: focal 3rd-tapped card(s) & 3rd slot */
   focalCards?: readonly Card[];
   focalSlot?: number;
+  /** Crafty Platypus: number of face-down Veiled shells matched in this Set */
   veiledInSet?: number;
   /** Snap Viper: Coil multiplier spent & Fang Chain strike step on this Set */
   viperCoilUsed?: number;
@@ -863,6 +865,7 @@ export const enqueue = (
     whiteHot?: boolean;
     rung?: number;
     focal?: boolean;
+    veiledCount?: number;
     stormPhase?: 'start' | 'escalate' | 'satisfied' | 'end';
     viperStep?: 1 | 2 | 3 | 4;
     harmony?: number;
@@ -881,6 +884,7 @@ export const enqueue = (
     ...(extra?.whiteHot !== undefined ? { whiteHot: extra.whiteHot } : {}),
     ...(extra?.rung !== undefined ? { rung: extra.rung } : {}),
     ...(extra?.focal !== undefined ? { focal: extra.focal } : {}),
+    ...(extra?.veiledCount !== undefined ? { veiledCount: extra.veiledCount } : {}),
     ...(extra?.stormPhase ? { stormPhase: extra.stormPhase } : {}),
     ...(extra?.viperStep !== undefined ? { viperStep: extra.viperStep } : {}),
     ...(extra?.harmony !== undefined ? { harmony: extra.harmony } : {}),

@@ -334,6 +334,14 @@ const DEFAULT_PERSONALITIES: Readonly<Record<RigCharacterId, PersonalityProfile>
     idleQuirk: 'hare_ear_beat_bob',
     defaultAdditiveTilt: 1.2,
   },
+  monkey: {
+    tempoScale: 1.15,
+    squashElasticity: 1.16,
+    secondaryStiffness: 1.12,
+    secondaryDamping: 0.84,
+    idleQuirk: 'monkey_tail_swing',
+    defaultAdditiveTilt: 1.4,
+  },
 };
 
 export function resolvePersonality(character: CharacterAppearanceDef): PersonalityProfile {
@@ -443,6 +451,9 @@ const NORMALIZED_CHAR_LOOKUP: Record<string, RigCharacterId> = {
   'march-hare': 'march_hare',
   marchhare: 'march_hare',
   hare: 'march_hare',
+  monkey: 'monkey',
+  'canopy monkey': 'monkey',
+  'cheeky monkey': 'monkey',
 };
 
 /**

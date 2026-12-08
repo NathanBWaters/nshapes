@@ -128,6 +128,9 @@ const fmt = (n: number): string => {
   return Number.isInteger(rounded) ? rounded.toLocaleString() : rounded.toFixed(1);
 };
 
+/** Signed flat delta with crisp typographic minus (`−2`, `+16`, never `+−2`). */
+const signedFmt = (n: number): string => (n >= 0 ? `+${fmt(n)}` : `−${fmt(Math.abs(n))}`);
+
 export const heatTierFor = (total: number): HeatTier =>
   total >= 200 ? 3 : total >= 60 ? 2 : total >= 20 ? 1 : 0;
 
@@ -175,8 +178,15 @@ export const buildIgnitionPlan = (ignition: SetIgnition): IgnitionPlan => {
 
   if (legacyPreSurge > 1) {
     steps.push({ key: 'surge', label: 'SURGE', value: `×${fmt(legacyPreSurge)}`, color: '#FFFFFF', bg: '#DB2777', kind: 'mult' });
-    if (m.flatBonus > 0) {
-      steps.push({ key: 'flat', label: 'GEAR', value: `+${fmt(m.flatBonus)}`, color: INK, bg: '#FEF3C7', kind: 'extra' });
+    if (m.flatBonus !== 0) {
+      steps.push({
+        key: 'flat',
+        label: 'GEAR',
+        value: signedFmt(m.flatBonus),
+        color: m.flatBonus < 0 ? '#B45309' : INK,
+        bg: '#FEF3C7',
+        kind: 'extra',
+      });
     }
   }
 
@@ -197,6 +207,7 @@ export const buildIgnitionPlan = (ignition: SetIgnition): IgnitionPlan => {
     else if (lower.includes('stagger')) { short = 'STAGGER'; bg = '#0D9488'; }
     else if (lower.includes('evolution') || lower.includes('evolved')) { short = 'EVOLVED'; bg = '#C2410C'; sawEvo = true; }
     else if (lower.includes('hot streak')) { short = 'STREAK'; bg = '#EA580C'; }
+    else if (lower.includes('shell game')) { short = 'SHELL GAME'; bg = '#7C3AED'; }
     else if (lower.length > 12) short = item.label.slice(0, 10).toUpperCase();
     steps.push({ key: `m-${i}`, label: short, value: `×${fmt(item.amount)}`, color, bg, kind: 'mult' });
   }
@@ -309,7 +320,7 @@ export const buildBalatroBreakdown = (ignition: SetIgnition): BalatroBreakdown =
       const item = m.flatItems[i];
       if (item.amount === 0) continue;
       base += item.amount;
-      const signedVal = `${item.amount > 0 ? '+' : ''}${fmt(item.amount)}`;
+      const signedVal = signedFmt(item.amount);
       steps.push({
         key: `flat-${i}`,
         label: shortLabel(item.label),
@@ -321,13 +332,16 @@ export const buildBalatroBreakdown = (ignition: SetIgnition): BalatroBreakdown =
         bonusAfter: bonus,
         note: item.note,
         ...(item.sourceRef ? { sourceRef: item.sourceRef } : {}),
-        explain: `${item.label} added ${signedVal} base damage before multipliers${item.note ? ` (${item.note})` : ''}.`,
+        explain:
+          item.amount < 0
+            ? `${item.label} reduced base damage by ${signedVal} before multipliers${item.note ? ` (${item.note})` : ''}.`
+            : `${item.label} added ${signedVal} base damage before multipliers${item.note ? ` (${item.note})` : ''}.`,
       });
     }
     base = Math.max(0, base);
   } else if (m.flatBonus !== 0) {
     base = Math.max(0, base + m.flatBonus);
-    const signedVal = `${m.flatBonus > 0 ? '+' : ''}${fmt(m.flatBonus)}`;
+    const signedVal = signedFmt(m.flatBonus);
     steps.push({
       key: 'flat-0',
       label: 'Gear',
@@ -339,7 +353,10 @@ export const buildBalatroBreakdown = (ignition: SetIgnition): BalatroBreakdown =
       bonusAfter: bonus,
       note: 'per-match bonuses',
       sourceRef: 'bonus:flat',
-      explain: `Flat per-match bonuses from your weapons, skills, passives, and upgrades added ${signedVal} base damage before multipliers.`,
+      explain:
+        m.flatBonus < 0
+          ? `Per-match adjustments from your weapons, skills, passives, and upgrades changed base damage by ${signedVal} before multipliers.`
+          : `Flat per-match bonuses from your weapons, skills, passives, and upgrades added ${signedVal} base damage before multipliers.`,
     });
   }
 
@@ -650,6 +667,7 @@ const scaleCountForState = (run: RunState, per: Scale, ownerWeaponId?: string): 
     case 'cardsAbove12': return Math.max(0, run.board.length - 12);
     case 'slotsBelow12': return Math.max(0, 12 - run.board.length);
     case 'coinsDiv5': return Math.floor((run.coins ?? 0) / 5);
+    case 'coinsDiv10': return Math.floor((run.coins ?? 0) / 10);
     case 'orangeOnBoard': return run.board.filter(c => c.color === 'red').length;
     case 'banishedColors': return 0;
     case 'cairnTier': return run.board.reduce((mx, c) => Math.max(mx, c.cairnTier ?? 0), 0);
@@ -771,6 +789,11 @@ const primedConditionsHold = (
       }
       case 'synergyAtLeast':
         return (run.synergy?.[c.attr] ?? 0) >= c.n;
+      case 'blindChainAtLeast':
+        return (run.passive.platypusBlindChain ?? 0) >= c.n;
+      // Depends on the exact cards picked in the next match — don't promise in NEXT
+      case 'veiledInSetAtLeast':
+        return false;
       // Chance, Rainbow, Hinted, and timing depend on the exact Set played — don't promise them in NEXT
       default: return false;
     }
@@ -885,14 +908,14 @@ export const computePrimedEquation = (run: RunState): PrimedEquation => {
   for (const [srcRef, entry] of Object.entries(run.fightScaling?.baseDamageBySource ?? {})) {
     if (!Number.isFinite(entry.amount) || entry.amount === 0) continue;
     base += entry.amount;
-    const val = `${entry.amount > 0 ? '+' : ''}${fmt(entry.amount)}`;
+    const val = signedFmt(entry.amount);
     items.push({
       label: entry.label,
       value: val,
       kind: 'base',
       note: 'Fight-long base scaling',
       sourceRef: srcRef,
-      explain: `${entry.label} permanently adds ${val} base damage to every match this fight.`,
+      explain: `${entry.label} permanently adjusts every match by ${val} base damage this fight.`,
     });
   }
 
@@ -914,14 +937,17 @@ export const computePrimedEquation = (run: RunState): PrimedEquation => {
       base += sd;
       const lbl = primedRuleLabel(run, key);
       const ref = primedRuleSourceRef(run, key);
-      const val = `${sd > 0 ? '+' : ''}${fmt(sd)}`;
+      const val = signedFmt(sd);
       items.push({
         label: lbl,
         value: val,
         kind: 'base',
         note: ref?.startsWith('node:') ? 'Skill tree bonus' : ref?.startsWith('evo:') ? 'Active Evolution' : 'Standing weapon bonus',
         ...(ref ? { sourceRef: ref } : {}),
-        explain: `${lbl} adds ${val} standing base damage to every match before multipliers.`,
+        explain:
+          sd < 0
+            ? `${lbl} reduces standing base damage by ${val} on every match before multipliers.`
+            : `${lbl} adds ${val} standing base damage to every match before multipliers.`,
       });
     }
     const hh = (source.modifiers?.hintHeldDamage ?? 0) * run.stats.hints;
@@ -943,14 +969,14 @@ export const computePrimedEquation = (run: RunState): PrimedEquation => {
       base += gh;
       const lbl = primedRuleLabel(run, key);
       const ref = primedRuleSourceRef(run, key);
-      const val = `${gh > 0 ? '+' : ''}${fmt(gh)}`;
+      const val = signedFmt(gh);
       items.push({
         label: lbl,
         value: val,
         kind: 'base',
         note: `${run.stats.graces} Grace${run.stats.graces === 1 ? '' : 's'} held`,
         ...(ref ? { sourceRef: ref } : {}),
-        explain: `${lbl} adds ${val} base damage from holding ${run.stats.graces} Grace${run.stats.graces === 1 ? '' : 's'}.`,
+        explain: `${lbl} adjusts base damage by ${val} from holding ${run.stats.graces} Grace${run.stats.graces === 1 ? '' : 's'}.`,
       });
     }
     const ownerWeaponId = ownerWeaponIdForPrimedKey(run, key);
@@ -959,14 +985,14 @@ export const computePrimedEquation = (run: RunState): PrimedEquation => {
         base += cd.amount;
         const lbl = primedRuleLabel(run, key);
         const ref = primedRuleSourceRef(run, key);
-        const val = `${cd.amount > 0 ? '+' : ''}${fmt(cd.amount)}`;
+        const val = signedFmt(cd.amount);
         items.push({
           label: lbl,
           value: val,
           kind: 'base',
           note: 'Conditional match bonus',
           ...(ref ? { sourceRef: ref } : {}),
-          explain: `${lbl} currently meets its condition and adds ${val} base damage to your next match.`,
+          explain: `${lbl} currently meets its condition and adjusts base damage by ${val} on your next match.`,
         });
       }
     }
@@ -981,7 +1007,7 @@ export const computePrimedEquation = (run: RunState): PrimedEquation => {
         base += amt;
         const lbl = primedRuleLabel(run, key);
         const ref = primedRuleSourceRef(run, key);
-        const val = `${amt > 0 ? '+' : ''}${fmt(amt)}`;
+        const val = signedFmt(amt);
         items.push({
           label: lbl,
           value: val,
@@ -1002,7 +1028,7 @@ export const computePrimedEquation = (run: RunState): PrimedEquation => {
     const sd = (def.mods.setDamage ?? 0) * track.stacks;
     if (sd !== 0) {
       base += sd;
-      const val = `${sd > 0 ? '+' : ''}${fmt(sd)}`;
+      const val = signedFmt(sd);
       items.push({
         label: wName,
         value: val,
@@ -1027,14 +1053,14 @@ export const computePrimedEquation = (run: RunState): PrimedEquation => {
     const gh = (def.mods.graceHeldDamage ?? 0) * track.stacks * run.stats.graces;
     if (gh !== 0) {
       base += gh;
-      const val = `${gh > 0 ? '+' : ''}${fmt(gh)}`;
+      const val = signedFmt(gh);
       items.push({
         label: wName,
         value: val,
         kind: 'base',
         note: `${run.stats.graces} Grace${run.stats.graces === 1 ? '' : 's'} held`,
         sourceRef: `weapon:${wId}`,
-        explain: `${wName} adds ${val} base damage from held Graces.`,
+        explain: `${wName} adjusts base damage by ${val} from held Graces.`,
       });
     }
   }

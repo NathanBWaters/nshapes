@@ -1059,15 +1059,15 @@ export const MECHANICS: Record<string, MechanicDef> = {
     coachMark: { on: 'contraband', text: 'Contraband Match! Exact 1-trait near-misses hit for full +6 & ×1.15 while keeping your streaks alive.' },
   },
   fighter_octopus: {
-    id: 'fighter_octopus', kind: 'fighter', title: 'Crafty Platypus: Three-Shell Finale',
-    tagline: 'Double your 3rd-tapped card and cash in selectable blind shells.',
+    id: 'fighter_octopus', kind: 'fighter', title: 'Crafty Platypus: Shell Game',
+    tagline: 'Remember newly flipped face-down cards to build a rising blind-match chain.',
     body: [
-      '+ Your 3rd tapped card doubles (×2) its Card Power, Holo, Gold, and trick bonuses! Newly dealt cards flash for 2.5s, then flip Veiled (+7 & ×1.18 matched blind — +14 tapped 3rd!).',
-      '− Ordinary 3rd taps with no shell deal 20% less damage (×0.80), and a mistake on a Veiled card snaps −3s. Tap Peek anytime for a free face-up flip.',
+      '+ After every match, 1 new card flashes face-up for 2.5s before flipping face-down. Matching a face-down card deals ×1.30 damage and adds +30% for every consecutive face-down match (×1.60, ×1.90, ×2.20...)',
+      '− Skipping face-down cards resets your chain (and lets more cards flip face-down so you can sweep 3 at once!). A wrong guess on a face-down card flips it up and costs 3s — Free Peek anytime.',
     ],
     icon: 'ui/platypus',
-    demo: { type: 'icons', items: [{ icon: 'delapouite/sparkles', label: '3rd Tap ×2' }, { icon: 'lorc/drama-masks', label: 'Veiled +7 ×1.18' }, { icon: 'lorc/eyeball', label: 'Free Peek' }] },
-    coachMark: { on: 'shell_veil', text: 'Shell Trick! Remember it before it flips Veiled, then tap it 3rd for +14 & ×1.18 — or tap Peek anytime.' },
+    demo: { type: 'icons', items: [{ icon: 'lorc/drama-masks', label: '2.5s Flash → Flip' }, { icon: 'delapouite/sparkles', label: '×1.30 (+30% Chain)' }, { icon: 'lorc/eyeball', label: 'Free Peek' }] },
+    coachMark: { on: 'shell_veil', text: 'Shell Game! Remember this card before it flips face-down, then match it for ×1.30 (+30% per consecutive face-down match) — or Free Peek anytime.' },
   },
   fighter_storm: {
     id: 'fighter_storm', kind: 'fighter', title: 'Chill Capybara: Voltaic Storm',
@@ -1101,6 +1101,17 @@ export const MECHANICS: Record<string, MechanicDef> = {
     icon: 'delapouite/rabbit',
     demo: { type: 'icons', items: [{ icon: 'delapouite/metronome', label: '2.2–4.4s Pocket' }, { icon: 'lorc/echo-ripples', label: 'Max +10 ×1.25' }, { icon: 'delapouite/rabbit', label: 'No Rush/Drag' }] },
     coachMark: { on: 'beat_hit', text: 'On-Beat! Stay inside the emerald beat pocket to climb Harmony up to +10 & ×1.25.' },
+  },
+  fighter_monkey: {
+    id: 'fighter_monkey', kind: 'fighter', title: 'Monkey: Third-Card Crown',
+    tagline: 'Tap two cheap cards first, then crown your strongest card 3rd for 3× value!',
+    body: [
+      '+ Your 3rd selected card in a match counts for triple (3×) damage, Holo shine, and Gold coins! Save your biggest Power, Holo, Board-Slot Power, or Gold card for last.',
+      '− Your 1st and 2nd selected cards count for half (0.5×) — tapping a strong card early wastes its bonus!',
+    ],
+    icon: 'lorc/monkey',
+    demo: { type: 'icons', items: [{ icon: 'lorc/crown', label: '3rd Card = 3×' }, { icon: 'delapouite/sparkles', label: '1st & 2nd = 0.5×' }, { icon: 'lorc/crown-coin', label: 'Power, Holo & Gold' }] },
+    coachMark: { on: 'monkey_crown', text: 'Third-Card Crown! Tap two ordinary cards first, then finish on your strongest card for 3× damage, Holo shine, and Gold!' },
   },
 
   // ── Advanced Systems (Workshop, Purity, Evolutions, Bounties) ──

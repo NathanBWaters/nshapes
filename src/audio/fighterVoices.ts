@@ -1,5 +1,5 @@
 /**
- * Short, distinct procedural vocal timbre signatures for all 14 animal fighters.
+ * Short, distinct procedural vocal timbre signatures for all 15 animal fighters.
  *
  * Sakurai Ep. #107 ("Voice Recording"):
  *   - Short (60-130 ms), infrequent (1.8 s per-fighter cooldown) character calls
@@ -32,6 +32,7 @@ export const FIGHTER_VOICE_IDS: readonly FighterVoiceId[] = [
   'Chill Capybara',
   'Sleepy Sloth',
   'March Hare',
+  'Monkey',
 ];
 
 /** Minimum gap between two vocal calls from the same fighter (ms) so fast chains never spam. */
@@ -158,6 +159,14 @@ export const FIGHTER_VOICE_META: Record<FighterVoiceId, FighterVoiceMeta> = {
     primaryInst: 'toy',
     secondary: 'tick',
     pan: 0.23,
+  },
+  Monkey: {
+    id: 'Monkey',
+    label: 'Monkey',
+    summary: 'Cheeky canopy bounce & rhythmic bongo pop (steel + tom)',
+    primaryInst: 'steel',
+    secondary: 'tom',
+    pan: -0.22,
   },
 };
 
@@ -392,6 +401,30 @@ export const playFighterVoice = (
       else note(sVoice, f(0, 5), c.t, 0.042, { ...opt, vol: 0.76 * g });
       note(pInst, f(isHurt ? 2 : 0, 5), c.t + 0.008, 0.056, { ...opt, vol: 1.05 * g });
       note(pInst, f(isHurt ? 0 : isCheer ? 7 : 4, 5), c.t + 0.056, 0.078, { ...opt, vol: 1.1 * g });
+      return true;
+    }
+    case 'Monkey': {
+      if (isHurt) {
+        if (isDrumId(sVoice)) drum(sVoice, c.t, 0.58 * g, 'sfx', voiceCfg.pan, false, 'B', 'dry');
+        else note(sVoice, f(2, 4), c.t, 0.048, { ...opt, vol: 0.58 * g });
+        note(pInst, f(4, 4), c.t + 0.008, 0.052, { ...opt, vol: 0.72 * g });
+        note(pInst, f(0, 4), c.t + 0.054, 0.068, { ...opt, vol: 0.66 * g });
+      } else if (isCheer) {
+        if (isDrumId(sVoice)) {
+          drum(sVoice, c.t, 0.66 * g, 'sfx', voiceCfg.pan, false, 'B', 'dry');
+          drum(sVoice, c.t + 0.044, 0.54 * g, 'sfx', voiceCfg.pan, false, 'B', 'dry');
+        } else {
+          note(sVoice, f(0, 4), c.t, 0.048, { ...opt, vol: 0.64 * g });
+        }
+        note(pInst, f(0, 5), c.t, 0.048, { ...opt, vol: 0.84 * g });
+        note(pInst, f(4, 5), c.t + 0.042, 0.052, { ...opt, vol: 0.88 * g });
+        note(pInst, f(7, 5), c.t + 0.082, 0.076, { ...opt, vol: 0.96 * g });
+      } else {
+        note(pInst, f(0, 5), c.t, 0.056, { ...opt, vol: 0.86 * g });
+        if (isDrumId(sVoice)) drum(sVoice, c.t + 0.022, 0.68 * g, 'sfx', voiceCfg.pan, false, 'B', 'dry');
+        else note(sVoice, f(2, 4), c.t + 0.022, 0.05, { ...opt, vol: 0.66 * g });
+        note(pInst, f(4, 5), c.t + 0.048, 0.072, { ...opt, vol: 0.92 * g });
+      }
       return true;
     }
   }

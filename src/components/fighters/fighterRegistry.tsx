@@ -310,6 +310,27 @@ const FIGHTER_CREATURES: Record<string, FighterCreatureMeta> = {
       signatureMotif: 'hearts',
     },
   },
+  Monkey: {
+    massClass: 'nimble',
+    pivots: {
+      head: { x: 50, y: 56 },
+      leftEar: { x: 25, y: 37.8 },
+      rightEar: { x: 75, y: 37.8 },
+      tail: { x: 73.2, y: 79.4 },
+      paws: { x: 50, y: 86 },
+    },
+    personality: {
+      name: 'Monkey',
+      auraColor: '#D97706',
+      breathCycleMs: 1780,
+      breathIntensity: 0.04,
+      earSwayDeg: 8,
+      tailCycleMs: 920,
+      tailWagDeg: 14,
+      idleTiltDeg: 2.5,
+      signatureMotif: 'stars',
+    },
+  },
 };
 
 function getFighterCreature(characterName?: string | null): FighterCreatureMeta | undefined {

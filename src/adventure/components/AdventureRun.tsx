@@ -73,7 +73,7 @@ import type {
 } from '../types';
 import { activeEnemyCounters, computeStars, createRun, HINT_COOLDOWN_MS, isSacrificeUnlocked, passiveTuningOf, runReducer, type RunAction, type RunOverrides } from '../engine/run';
 import { COOP_GIFT_CHARGE_MAX, useCoopFightSync } from '../hooks/useCoopFightSync';
-import { PassiveChip, comboWindowMs, hitSlopFor, NOOP } from './PassiveChips';
+import { PassiveChip, comboWindowMs, formatMonkeyTapMult, hitSlopFor, monkeyTapWeightsOf, NOOP } from './PassiveChips';
 import { BoardCueFlash, BoardSlotOverlay, EvolutionGlow, SurgeBar, SurgeGlow } from './BoardOverlays';
 import { boardHasCounterSet } from '../engine/parry';
 import { PARRY_RULES } from '../data/parry';
@@ -1717,6 +1717,17 @@ const AdventureRun: React.FC<Props> = ({
     !run.caged &&
     !halted &&
     !fx.cutIn;
+  const hasMonkeyCrown = run.passives.includes('third_card_crown');
+  const monkeyWeights = hasMonkeyCrown ? monkeyTapWeightsOf(run) : null;
+  const monkeyEarlyLabel = monkeyWeights ? formatMonkeyTapMult(monkeyWeights.earlyW) : undefined;
+  const monkeyThirdLabel = monkeyWeights ? formatMonkeyTapMult(monkeyWeights.thirdW) : undefined;
+  const trioTapLabels = useMemo<readonly [string, string, string] | undefined>(
+    () =>
+      monkeyEarlyLabel && monkeyThirdLabel
+        ? [monkeyEarlyLabel, monkeyEarlyLabel, monkeyThirdLabel]
+        : undefined,
+    [monkeyEarlyLabel, monkeyThirdLabel]
+  );
   const cardBoardOverlay = useMemo<CardBoardOverlay>(
     () => ({
       mirrorCardIds,
@@ -1726,6 +1737,7 @@ const AdventureRun: React.FC<Props> = ({
       bounty: run.gear.bounty,
       emberWhiteHotMs,
       onPeekShell: canPeekShell ? handlePeekShell : undefined,
+      trioTapLabels,
     }),
     [
       mirrorCardIds,
@@ -1736,6 +1748,7 @@ const AdventureRun: React.FC<Props> = ({
       emberWhiteHotMs,
       canPeekShell,
       handlePeekShell,
+      trioTapLabels,
     ]
   );
   // Adventure delegates ALL Echo Sets to `run.ts`'s canonical `autoSet` funnel (live-UI / headless parity).

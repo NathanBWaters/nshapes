@@ -70,7 +70,7 @@ export const STORY_CAPTIVE_FRIENDS: readonly CharacterName[] = [
   'Axolotl',
 ] as const;
 
-/** Later-campaign caged friends rescued via Golden Keys across Worlds 3–5 (`key-6..key-13`). */
+/** Later-campaign caged friends rescued via Golden Keys across Worlds 3–5 (`key-6..key-14`). */
 export const STORY_LATE_CAPTIVE_FRIENDS: readonly CharacterName[] = [
   'Cairn Turtle',
   'Ember Tiger',
@@ -80,6 +80,7 @@ export const STORY_LATE_CAPTIVE_FRIENDS: readonly CharacterName[] = [
   'Chill Capybara',
   'Sleepy Sloth',
   'March Hare',
+  'Monkey',
 ] as const;
 
 /** Raider story callbacks acknowledging the cold-open abduction & stolen Golden Keys. */

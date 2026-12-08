@@ -891,8 +891,9 @@ describe('6. Summit Progression, Economy & 1-Act Pacing Overhaul', () => {
       expect(run.weaponLevels[kit.starterWeapon]).toBe(2);
       starterSet.add(kit.starterWeapon);
     }
-    // Every one of the 14 fighters has its own distinct thematic starter weapon!
+    // Every one of the 15 fighters has its own distinct thematic starter weapon!
     expect(starterSet.size).toBe(FIGHTERS.length);
+    expect(FIGHTERS).toHaveLength(15);
   });
 
   it('grants Evolutions ONLY from Elites (never Skirmishes, Bosses, or Shops) and supports $150 Evolution Reroll', () => {

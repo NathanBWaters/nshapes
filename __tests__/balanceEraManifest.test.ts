@@ -156,7 +156,7 @@ describe('balanceEras manifest & semver helpers', () => {
     const fp = computeBalanceFingerprints(REPO_ROOT);
     expect(Object.keys(fp.items.weapons).length).toBe(60);
     expect(Object.keys(fp.items.evolutions).length).toBe(180);
-    expect(Object.keys(fp.items.fighters).length).toBe(14);
+    expect(Object.keys(fp.items.fighters).length).toBe(15);
     expect(Object.keys(fp.items.levels).length).toBeGreaterThanOrEqual(55);
 
     const checkCurrent = validateManifestIntegrity(BALANCE_ERA_MANIFEST, PKG_VERSION, REPO_ROOT);

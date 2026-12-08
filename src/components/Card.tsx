@@ -41,7 +41,7 @@ import { isCardSelectable } from '@/adventure/engine/sets';
 import { CardstockRim } from './CardstockSurface';
 import Icon, { type IconName } from './Icon';
 
-/** Board-level static visual overlays (Mirror Shard, Tightrope, Hot Potato timestamp, 5th background attribute, Wanted bounty, Mimic peek, Ember white-hot threshold). */
+/** Board-level static visual overlays (Mirror Shard, Tightrope, Hot Potato timestamp, 5th background attribute, Wanted bounty, Crafty Platypus peek, Ember white-hot threshold, Monkey tap-order labels). */
 export interface CardBoardOverlay {
   mirrorCardIds?: ReadonlySet<string>;
   tightropeCardIds?: ReadonlySet<string>;
@@ -52,8 +52,10 @@ export interface CardBoardOverlay {
   bounty?: BountyState | null;
   /** Cinder Drake: White-Hot window before Ember expiry (ms; defaults to 2500). */
   emberWhiteHotMs?: number;
-  /** Mimic Octopus: free Peek callback triggering `PEEK_SHELL` for a veiled shell card. */
+  /** Crafty Platypus: free Peek callback triggering `PEEK_SHELL` for a veiled shell card. */
   onPeekShell?: (cardId: string) => void;
+  /** Monkey (`third_card_crown`): per-tap-order multiplier badges (e.g. `['½×', '½×', '3×']`) shown on selected cards. */
+  trioTapLabels?: readonly [string, string, string];
 }
 
 const DEFAULT_CARD_BOARD_OVERLAY: CardBoardOverlay = {};
@@ -483,7 +485,7 @@ const AshDudTimerLabel: React.FC<{ ashUntil?: number; elapsedMsOverride?: number
   }
 );
 
-/** Mimic Octopus: countdown micro-badge on cards about to flip veiled (or X-Ray peeked). */
+/** Crafty Platypus: countdown micro-badge on cards about to flip veiled (or X-Ray peeked). */
 const ShellFlashBadge: React.FC<{ targetMs: number; elapsedMsOverride?: number; xray?: boolean }> = memo(
   function ShellFlashBadge({ targetMs, elapsedMsOverride, xray = false }) {
     const ctxClock = useContext(CardBoardClockContext);
@@ -495,7 +497,7 @@ const ShellFlashBadge: React.FC<{ targetMs: number; elapsedMsOverride?: number; 
         style={[styles.shellPreviewBadge, xray && styles.shellXrayBadge]}
         pointerEvents="none"
       >
-        <Icon name="lorc/octopus" size={10} color="#FDF4FF" noShadow />
+        <Icon name="ui/platypus" size={10} color="#FDF4FF" noShadow />
         <Text style={styles.shellPreviewText}>
           {secs !== null ? `${secs}s` : xray ? 'X-RAY' : 'SHELL'}
         </Text>
@@ -505,7 +507,7 @@ const ShellFlashBadge: React.FC<{ targetMs: number; elapsedMsOverride?: number; 
 );
 
 /**
- * Mimic Octopus: cute plum octopus-shell card-back concealing the face while staying
+ * Crafty Platypus: plum shell card-back concealing the face while staying
  * 100% tappable/selectable, plus a subtle corner Peek pill triggering `PEEK_SHELL`.
  * Automatically reveals shapes while an X-Ray (`veiledFlashUntilMs > nowMs`) is active.
  */
@@ -548,7 +550,7 @@ const VeiledShellContent: React.FC<{
     <View testID="card-veiled-shell" style={styles.veiledShellRoot}>
       <View style={styles.veiledShellInner} pointerEvents="none">
         <View style={styles.veiledShellCrest}>
-          <Icon name="lorc/octopus" size={24} color="#F5D0FE" noShadow />
+          <Icon name="ui/platypus" size={24} color="#F5D0FE" noShadow />
         </View>
         <Text style={styles.veiledShellLabel}>SHELL</Text>
       </View>
@@ -607,10 +609,12 @@ interface CardProps {
   allowLockedCurseMatch?: boolean;
   /** Optional direct White-Hot Ember threshold (ms) override */
   emberWhiteHotMs?: number;
-  /** Optional direct Mimic Octopus free Peek handler (`PEEK_SHELL`) */
+  /** Optional direct Crafty Platypus free Peek handler (`PEEK_SHELL`) */
   onPeekShell?: (cardId: string) => void;
   /** Hide the yellow ✓ selection badge while a full-card crimson X mistake stamp owns the card */
   hideSelectionCheck?: boolean;
+  /** 1-based tap order (1, 2, or 3) within the active trio selection (used by Monkey's Third-Card Crown) */
+  selectionOrder?: number;
 }
 
 /** Icon + optional compact counter for the unified crimson Mark chip across all 7 Mark flavors. */
@@ -659,6 +663,7 @@ const Card: React.FC<CardProps> = ({
   emberWhiteHotMs,
   onPeekShell,
   hideSelectionCheck = false,
+  selectionOrder,
 }) => {
   const { shape, color, number, shading, selected, isHint, isDud, isFaceDown, hasCountdown, countdownTimer, hasBomb, bombTimer } = card;
   // Enemy effects store countdownTimer in milliseconds (15000 -> 100 -> 0) while Adventure bombs store seconds.
@@ -1458,15 +1463,38 @@ const Card: React.FC<CardProps> = ({
         />
       )}
 
-      {/* Double-stroke high-contrast selection inner yellow ring + crisp #121212 checkmark pip */}
-      {selected && visible && !hideSelectionCheck && (
-        <>
-          <View testID="card-selected-ring" pointerEvents="none" style={styles.selectedInnerRing} />
-          <View testID="card-selected-check" pointerEvents="none" style={styles.selectedCheckPip}>
-            <Text style={styles.selectedCheckText}>✓</Text>
-          </View>
-        </>
-      )}
+      {/* Double-stroke high-contrast selection inner yellow ring + crisp #121212 checkmark pip (or Monkey tap-order multiplier pill) */}
+      {selected && visible && !hideSelectionCheck && (() => {
+        const trioTapLabel =
+          boardOverlay.trioTapLabels && selectionOrder && selectionOrder >= 1 && selectionOrder <= 3
+            ? boardOverlay.trioTapLabels[selectionOrder - 1]
+            : null;
+        const isTrioThird = trioTapLabel !== null && selectionOrder === 3;
+        return (
+          <>
+            <View testID="card-selected-ring" pointerEvents="none" style={styles.selectedInnerRing} />
+            <View
+              testID="card-selected-check"
+              pointerEvents="none"
+              style={[
+                styles.selectedCheckPip,
+                trioTapLabel === null ? styles.selectedCheckPipCircle : styles.selectedTapPill,
+                trioTapLabel !== null && (isTrioThird ? styles.selectedTapThird : styles.selectedTapEarly),
+              ]}
+            >
+              <Text
+                style={[
+                  styles.selectedCheckText,
+                  trioTapLabel !== null && (isTrioThird ? styles.selectedTapThirdText : styles.selectedTapEarlyText),
+                ]}
+                numberOfLines={trioTapLabel === null ? 1 : undefined}
+              >
+                {trioTapLabel ?? '✓'}
+              </Text>
+            </View>
+          </>
+        );
+      })()}
     </Pressable>
     </Animated.View>
     </Animated.View>
@@ -1802,8 +1830,6 @@ const styles = StyleSheet.create({
     position: 'absolute',
     bottom: 2,
     alignSelf: 'center',
-    width: 16,
-    height: 16,
     borderRadius: 8,
     backgroundColor: COLORS.deepOnyx,
     borderWidth: 1,
@@ -1812,11 +1838,45 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     zIndex: 16,
   },
+  selectedCheckPipCircle: {
+    width: 16,
+    height: 16,
+  },
   selectedCheckText: {
     fontSize: 10,
     lineHeight: 11,
     fontWeight: '900',
     color: COLORS.actionYellow,
+  },
+  selectedTapPill: {
+    minWidth: 34,
+    height: 18,
+    paddingHorizontal: 6,
+    borderRadius: 9,
+  },
+  selectedTapEarly: {
+    backgroundColor: '#292524',
+    borderColor: '#D6D3D1',
+    borderWidth: 1,
+  },
+  selectedTapEarlyText: {
+    fontSize: 10,
+    lineHeight: 12,
+    color: '#E7E5E4',
+    fontVariant: ['tabular-nums'],
+    textAlign: 'center',
+  },
+  selectedTapThird: {
+    backgroundColor: '#FBBF24',
+    borderColor: '#78350F',
+    borderWidth: 1.5,
+  },
+  selectedTapThirdText: {
+    fontSize: 10,
+    lineHeight: 12,
+    color: COLORS.deepOnyx,
+    fontVariant: ['tabular-nums'],
+    textAlign: 'center',
   },
   // Pointed out: a warm fill on light cards, golden rim on dark charcoal cards
   hint: {
@@ -2148,7 +2208,7 @@ const styles = StyleSheet.create({
     letterSpacing: 0.4,
     fontVariant: ['tabular-nums'],
   },
-  // Mimic Octopus selectable veiled shell + peek pill + preview countdown
+  // Crafty Platypus selectable veiled shell + peek pill + preview countdown
   veiledShellCard: {
     backgroundColor: '#4C1D4B',
   },
@@ -2268,6 +2328,8 @@ const areCardPropsEqual = (prev: CardProps, next: CardProps): boolean =>
   prev.allowLockedCurseMatch === next.allowLockedCurseMatch &&
   prev.emberWhiteHotMs === next.emberWhiteHotMs &&
   prev.onPeekShell === next.onPeekShell &&
+  prev.hideSelectionCheck === next.hideSelectionCheck &&
+  prev.selectionOrder === next.selectionOrder &&
   prev.onClick === next.onClick &&
   prev.onBurnComplete === next.onBurnComplete &&
   areCardsShallowEqual(prev.card, next.card);

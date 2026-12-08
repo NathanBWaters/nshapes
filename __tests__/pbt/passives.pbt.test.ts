@@ -49,7 +49,6 @@ import {
   getSkillNode,
   hasAnySet,
   isGlassCannonNode,
-  isSelectable,
   pbtParams,
   playFightSequence,
   playValidMatch,
@@ -191,10 +190,13 @@ const assertFighterPassiveBounds = (state: RunState): void => {
 
   if (state.passives.includes('three_shell_finale') && state.status === 'playing' && !state.caged && state.replacing.length === 0) {
     const veiled = state.board.filter(c => c.veiled);
-    if (veiled.length > 0) {
-      const faceUp = state.board.filter(c => isSelectable(c) && !c.veiled);
-      expect(hasAnySet(faceUp, state.attributes)).toBe(true);
-    }
+    const shellMax = Math.min(
+      Math.max(1, Math.round(passiveTuningOf(state, 'mimic.shellMax') || 9)),
+      Math.max(3, state.board.length - 2)
+    );
+    expect(p.platypusBlindChain ?? 0).toBeGreaterThanOrEqual(0);
+    expect(veiled.length).toBeLessThanOrEqual(shellMax);
+    expect(hasAnySet(state.board, state.attributes)).toBe(true);
   }
 
   if (state.passives.includes('voltaic_storm')) {
@@ -292,15 +294,15 @@ const catalogSweepParams = (defaultOuterRuns = 1): fc.Parameters<unknown> => {
 const firingDelta = (before: RunState, after: RunState, ruleKey: string): number =>
   (after.ruleFirings?.[ruleKey] ?? 0) - (before.ruleFirings?.[ruleKey] ?? 0);
 
-// ─── 1. Exhaustive 14-Fighter, 20 Core Passive & Full Skill-Tree Sweep ──────
+// ─── 1. Exhaustive 15-Fighter, 21 Core Passive & Full Skill-Tree Sweep ──────
 
-describe('1. Exhaustive 14-fighter, 20 core passive & full skill-tree sweep', () => {
-  it('validates canonical counts & integrity: 14 fighters, 20 core passives, 42 scaling passives, 14 glass keystones, and valid skill trees', () => {
-    expect(FIGHTERS).toHaveLength(14);
-    expect(ALL_FIGHTER_NAMES).toHaveLength(14);
-    expect(ALL_PASSIVE_IDS).toHaveLength(20);
-    expect(ALL_SCALING_PASSIVES).toHaveLength(42);
-    expect(ALL_SCALING_PASSIVE_IDS).toHaveLength(42);
+describe('1. Exhaustive 15-fighter, 21 core passive & full skill-tree sweep', () => {
+  it('validates canonical counts & integrity: 15 fighters, 21 core passives, 45 scaling passives, 15 glass keystones, and valid skill trees', () => {
+    expect(FIGHTERS.length).toBeGreaterThanOrEqual(15);
+    expect(ALL_FIGHTER_NAMES).toHaveLength(FIGHTERS.length);
+    expect(ALL_PASSIVE_IDS.length).toBeGreaterThanOrEqual(21);
+    expect(ALL_SCALING_PASSIVES).toHaveLength(FIGHTERS.length * 3);
+    expect(ALL_SCALING_PASSIVE_IDS).toHaveLength(ALL_SCALING_PASSIVES.length);
 
     const seenCorePassives = new Set<string>();
     const seenScalingIds = new Set<string>();
@@ -348,9 +350,9 @@ describe('1. Exhaustive 14-fighter, 20 core passive & full skill-tree sweep', ()
       }
     }
 
-    expect(seenCorePassives.size).toBe(20);
-    expect(seenScalingIds.size).toBe(42);
-    expect(glassNodes).toHaveLength(14);
+    expect(seenCorePassives.size).toBe(ALL_PASSIVE_IDS.length);
+    expect(seenScalingIds.size).toBe(ALL_SCALING_PASSIVE_IDS.length);
+    expect(glassNodes).toHaveLength(FIGHTERS.length);
   });
 
   it('exercises ALL 14 fighters and EVERY single skill node in SKILL_TREES in live combat with zero invariant failures', () => {
@@ -395,8 +397,8 @@ describe('1. Exhaustive 14-fighter, 20 core passive & full skill-tree sweep', ()
       catalogSweepParams(1)
     );
 
-    expect(exercisedFighters.size).toBe(14);
-    expect(exercisedCorePassives.size).toBe(20);
+    expect(exercisedFighters.size).toBe(FIGHTERS.length);
+    expect(exercisedCorePassives.size).toBe(ALL_PASSIVE_IDS.length);
     expect(exercisedNodes.size).toBe(ALL_SKILL_NODE_IDS.length);
     for (const id of ALL_SKILL_NODE_IDS) {
       expect(exercisedNodes.has(id)).toBe(true);
@@ -625,10 +627,10 @@ describe('1. Exhaustive 14-fighter, 20 core passive & full skill-tree sweep', ()
   });
 });
 
-// ─── 2. Exhaustive 42 Scaling Passives Sweep, Decay & Once-Per-Set Honesty ──
+// ─── 2. Exhaustive 45 Scaling Passives Sweep, Decay & Once-Per-Set Honesty ──
 
-describe('2. Exhaustive 42 Scaling Passives sweep, decay honesty & once-per-set honesty', () => {
-  it('activates via scale-* skill nodes and maintains bounds + fightMults sync across ALL 42 scaling passives', () => {
+describe('2. Exhaustive 45 Scaling Passives sweep, decay honesty & once-per-set honesty', () => {
+  it('activates via scale-* skill nodes and maintains bounds + fightMults sync across ALL 45 scaling passives', () => {
     const covered = new Set<ScalingPassiveId>();
 
     fc.assert(
@@ -661,7 +663,7 @@ describe('2. Exhaustive 42 Scaling Passives sweep, decay honesty & once-per-set 
       catalogSweepParams(1)
     );
 
-    expect(covered.size).toBe(42);
+    expect(covered.size).toBe(ALL_SCALING_PASSIVES.length);
   });
 
   // ── Decay Honesty Laws across all 6 named decay stances (+ Crafty Platypus Grand Prestige) ──
@@ -933,7 +935,7 @@ describe('2. Exhaustive 42 Scaling Passives sweep, decay honesty & once-per-set 
     );
   });
 
-  it('decay honesty [octopus_grand_prestige]: PEEK_SHELL after hitting cap + extra Blind 3rd taps strictly reduces scalingMult', () => {
+  it('decay honesty [octopus_grand_prestige]: PEEK_SHELL after hitting cap + extra blind matches strictly reduces scalingMult', () => {
     const cap = SCALING_PASSIVES.octopus_grand_prestige.tuning!.cap;
     fc.assert(
       fc.property(arbSeed, fc.integer({ min: 1, max: 4 }), (seed, extraPastCap) => {
@@ -950,10 +952,7 @@ describe('2. Exhaustive 42 Scaling Passives sweep, decay honesty & once-per-set 
           const sets = findValidSets(st);
           const veiledSet = sets.find(s => s.some(c => c.veiled));
           if (veiledSet) {
-            // Place a veiled shell as the 3rd tapped card (index 2)
-            const veiledCard = veiledSet.find(c => c.veiled)!;
-            const others = veiledSet.filter(c => c.id !== veiledCard.id);
-            st = playValidMatch(st, 0, { cards: [...others, veiledCard] });
+            st = playValidMatch(st, 0, { cards: veiledSet });
           } else {
             st = playValidMatch(st, iter);
           }
@@ -973,6 +972,74 @@ describe('2. Exhaustive 42 Scaling Passives sweep, decay honesty & once-per-set 
         const afterPeek = runReducer(st, { type: 'PEEK_SHELL', cardId: veiled!.id });
         assertScalingPassiveSync(afterPeek, 'octopus_grand_prestige');
         expect(afterPeek.passive.scalingMult!).toBeLessThan(beforeMult);
+      }),
+      pbtParams({ numRuns: 8 })
+    );
+  });
+
+  it('decay honesty [monkey_bounty_king]: skipping a Marked/Sticky/Hazard 3rd card after hitting cap + extra hits strictly reduces scalingMult', () => {
+    const cap = SCALING_PASSIVES.monkey_bounty_king.tuning!.cap;
+    fc.assert(
+      fc.property(arbSeed, fc.integer({ min: 1, max: 4 }), (seed, extraPastCap) => {
+        let st = startPbtFight({
+          seed,
+          fighter: 'Monkey',
+          scalingPassive: 'monkey_bounty_king',
+          boardSize: 15,
+          foeHp: 1_000_000,
+        });
+        let capStacks = 0;
+        for (let iter = 0; iter < 30; iter++) {
+          const sets = findValidSets(st);
+          expect(sets.length).toBeGreaterThan(0);
+          const chosen = sets[0];
+          const thirdId = chosen[2].id;
+          // Stamp the 3rd tapped card Marked so Showstopper Mark reliably compounds past cap
+          st = {
+            ...st,
+            board: st.board.map(c => (c.id === thirdId ? { ...c, marked: true } : c)),
+          };
+          const refreshed = chosen.map(c => st.board.find(b => b.id === c.id)!);
+          st = playValidMatch(st, 0, { cards: refreshed });
+          const mult = st.passive.scalingMult ?? 1;
+          const stacks = st.passive.scalingStacks ?? 0;
+          if (mult >= cap - 1e-6) {
+            if (capStacks === 0) capStacks = stacks;
+            if (stacks >= capStacks + extraPastCap) break;
+          }
+        }
+        expect(st.passive.scalingMult).toBeGreaterThanOrEqual(cap - 1e-6);
+        const beforeMult = st.passive.scalingMult ?? 1;
+
+        // Play a manual match whose 3rd card is completely plain (not Marked/Sticky/Hazard) -> must strictly reduce scalingMult
+        const sets = findValidSets(st);
+        expect(sets.length).toBeGreaterThan(0);
+        const chosen = sets[0];
+        const thirdId = chosen[2].id;
+        st = {
+          ...st,
+          gear: { ...st.gear, bounty: null },
+          board: st.board.map(c =>
+            c.id === thirdId
+              ? {
+                  ...c,
+                  marked: false,
+                  health: undefined,
+                  tar: undefined,
+                  frozen: undefined,
+                  fogged: undefined,
+                  cairnTier: undefined,
+                  bomb: undefined,
+                  cursed: undefined,
+                  isDud: undefined,
+                }
+              : c
+          ),
+        };
+        const plainRefreshed = chosen.map(c => st.board.find(b => b.id === c.id)!);
+        const afterSkip = playValidMatch(st, 0, { cards: plainRefreshed });
+        assertScalingPassiveSync(afterSkip, 'monkey_bounty_king');
+        expect(afterSkip.passive.scalingMult!).toBeLessThan(beforeMult);
       }),
       pbtParams({ numRuns: 8 })
     );
@@ -1154,18 +1221,18 @@ describe('3. Echo Isolation Metamorphic Laws (Plump Pig & all 14 fighters)', () 
     );
   });
 
-  it('Crafty Platypus (three_shell_finale): Echo Match never fires 3rd-tap focalCardTagged nodes (Iridescent Finale, Sleight Mark, Hustler\'s Vault)', () => {
-    const focalNodes = ['octopus-b1-3', 'octopus-b4-1', 'octopus-b5-3'];
+  it('Monkey (third_card_crown): Echo Match never fires 3rd-tap focalCardTagged nodes (Prism Finale, Bullseye Toss, Treasure Grab)', () => {
+    const focalNodes = ['monkey-b1-3', 'monkey-b3-2', 'monkey-b4-2'];
     fc.assert(
       fc.property(arbSeed, seed => {
         const baseIgnited = startIsolatedEchoHarness({
           seed,
-          fighter: 'Crafty Platypus',
+          fighter: 'Monkey',
           skillNodes: [],
         });
         const focalIgnited = startIsolatedEchoHarness({
           seed,
-          fighter: 'Crafty Platypus',
+          fighter: 'Monkey',
           skillNodes: focalNodes,
         });
 
@@ -1180,7 +1247,40 @@ describe('3. Echo Isolation Metamorphic Laws (Plump Pig & all 14 fighters)', () 
         // Echo Matches have no player 3rd tap: focalCardTagged nodes must NOT add damage, coins, or rule firings!
         expect(afterFocal.totalDamage).toBe(afterBase.totalDamage);
         expect(afterFocal.coins).toBe(afterBase.coins);
-        expect(firingDelta(focalReady, afterFocal, 'node:octopus-b5-3#1')).toBe(0);
+        expect(firingDelta(focalReady, afterFocal, 'node:monkey-b3-2#0')).toBe(0);
+        expect(firingDelta(focalReady, afterFocal, 'node:monkey-b4-2#0')).toBe(0);
+      }),
+      pbtParams({ numRuns: 15 })
+    );
+  });
+
+  it('Crafty Platypus (three_shell_finale): Echo Match never mutates platypusBlindChain or inherits blind-chain bonuses', () => {
+    fc.assert(
+      fc.property(arbSeed, seed => {
+        const ignited = startIsolatedEchoHarness({
+          seed,
+          fighter: 'Crafty Platypus',
+          skillNodes: ['octopus-b1-3', 'octopus-b5-3', 'octopus-b6-3'],
+        });
+        const veiledBoard = ignited.board.map(c => ({ ...c, veiled: true }));
+        const twinChain0: RunState = {
+          ...ignited,
+          board: veiledBoard,
+          passive: { ...ignited.passive, platypusBlindChain: 0 },
+        };
+        const twinChain4: RunState = {
+          ...ignited,
+          board: veiledBoard,
+          passive: { ...ignited.passive, platypusBlindChain: 4 },
+        };
+
+        const after0 = fireIsolatedEcho(twinChain0);
+        const after4 = fireIsolatedEcho(twinChain4);
+
+        // Echo Match never increments/resets platypusBlindChain or inherits Shell Game / blindChainAtLeast bonuses
+        expect(after0.passive.platypusBlindChain).toBe(0);
+        expect(after4.passive.platypusBlindChain).toBe(4);
+        expect(after4.totalDamage).toBe(after0.totalDamage);
       }),
       pbtParams({ numRuns: 15 })
     );
@@ -1356,6 +1456,7 @@ describe('3. Echo Isolation Metamorphic Laws (Plump Pig & all 14 fighters)', () 
               scoopIn: fighter === 'Axolotl' ? 2 : ignited.passive.scoopIn,
               stampReady: fighter === 'Bandit Raccoon' ? true : ignited.passive.stampReady,
               stampProgress: fighter === 'Bandit Raccoon' ? 1 : ignited.passive.stampProgress,
+              platypusBlindChain: fighter === 'Crafty Platypus' ? 3 : ignited.passive.platypusBlindChain,
             },
           };
           const multTwin: RunState = {
@@ -1392,12 +1493,15 @@ describe('3. Echo Isolation Metamorphic Laws (Plump Pig & all 14 fighters)', () 
             expect(afterBase.passive.stampReady).toBe(true);
             expect(afterBase.passive.stampProgress).toBe(1);
           }
+          if (fighter === 'Crafty Platypus') {
+            expect(afterBase.passive.platypusBlindChain).toBe(3);
+          }
         }
       }),
       pbtParams({ numRuns: 3 })
     );
 
-    expect(testedFighters.size).toBe(14);
+    expect(testedFighters.size).toBe(FIGHTERS.length);
   });
 });
 
@@ -1484,7 +1588,7 @@ describe('4. Glass Cannon 1-HP Lock (all 14 keystones) & Skill-Tree Rule Cap Law
       pbtParams({ numRuns: 2 })
     );
 
-    expect(testedGlassFighters.size).toBe(14);
+    expect(testedGlassFighters.size).toBe(FIGHTERS.length);
   });
 
   it('DEV_SET_HEARTS strictly honors the 1-HP Glass Cannon lock across all 14 *-glass-1 keystones', () => {

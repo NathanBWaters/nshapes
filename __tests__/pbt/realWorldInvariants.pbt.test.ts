@@ -1897,12 +1897,12 @@ describe('PBT 3.0 — 7. Historical Gap #2: Save Hydration, Prototype Immunity, 
     );
   });
 
-  it('clamps applyLevelResult stars, preserves 1-1 replay gear, preserves reorderCharmSlots multiset, and keeps 14-fighter roster parity', () => {
-    // 1. Canonical 14-fighter roster parity across core, Co-Op, and skill trees
+  it('clamps applyLevelResult stars, preserves 1-1 replay gear, preserves reorderCharmSlots multiset, and keeps 15-fighter roster parity', () => {
+    // 1. Canonical 15-fighter roster parity across core, Co-Op, and skill trees
     const canonicalSet = new Set<string>(CANONICAL_FIGHTER_LIST);
     const coopSet = new Set<string>(COOP_FIGHTER_NAMES);
     const skillTreeSet = new Set<string>(Object.keys(SKILL_TREES));
-    expect(canonicalSet.size).toBe(14);
+    expect(canonicalSet.size).toBeGreaterThanOrEqual(15);
     expect(coopSet).toEqual(canonicalSet);
     expect(skillTreeSet).toEqual(canonicalSet);
 

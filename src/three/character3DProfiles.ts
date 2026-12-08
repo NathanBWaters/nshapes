@@ -1,5 +1,5 @@
 /**
- * Unified 3D Toon Character Profiles for all 14 playable NShapes fighters (Track A · Blender 5.3 + Three.js).
+ * Unified 3D Toon Character Profiles for all 15 playable NShapes fighters (Track A · Blender 5.3 + Three.js).
  *
  * Maps every `RigCharacterId` to its exact Mashimaro vintage storybook cel palette,
  * 2D vector FaceDecal styling (`mouthKind`, `cheekStyle`, `darkEyeMask`, whiskers/nose),
@@ -367,6 +367,27 @@ export const CHARACTER_3D_PROFILES: Readonly<Record<RigCharacterId, Character3DP
     extra: { base: '#F5EDE0', shadow: '#DCD0BE', lit: '#FFFDF8', outline: INK },
     extra2: { base: '#7A6352', shadow: '#5C493C', lit: '#967D6B', outline: INK },
   },
+
+  monkey: {
+    id: 'monkey',
+    name: 'Monkey',
+    defaultEyeStyle: 'cozy_dots',
+    headGloss: 0.44,
+    face: {
+      mouthKind: 'panda_smile',
+      cheekStyle: 'oval',
+      cheekColor: '#E68F88',
+      darkEyeMask: false,
+      noseColor: '#3A2417',
+    },
+    head: { base: '#8B5A2B', shadow: '#6E431E', lit: '#A8723E', outline: '#231710' },
+    body: { base: '#8B5A2B', shadow: '#6E431E', lit: '#A8723E', outline: '#231710' },
+    arm: { base: '#8B5A2B', shadow: '#6E431E', lit: '#A8723E', outline: '#231710' },
+    ear: { base: '#8B5A2B', shadow: '#6E431E', lit: '#A8723E', outline: '#231710' },
+    tail: { base: '#8B5A2B', shadow: '#6E431E', lit: '#A8723E', outline: '#231710' },
+    extra: { base: '#F6DEC2', shadow: '#DFBF9B', lit: '#FFF3E2', outline: '#231710' },
+    extra2: { base: '#F59E0B', shadow: '#D97706', lit: '#FBBF24', outline: '#231710' },
+  },
 };
 
 export interface Slot3DFit {
@@ -494,6 +515,13 @@ export const CHARACTER_3D_COSMETIC_FITS: Readonly<Record<RigCharacterId, Charact
     neck: { offset: [0, -0.012, 0.014], scale: [1.10, 1.0, 1.08] },
     outfit: { scale: [1.14, 1.02, 1.12] },
     cape: { offset: [0, 0.0, -0.052] },
+  },
+  monkey: {
+    hat: { offset: [0, -0.014, 0.030], scale: [0.91, 0.92, 0.92] },
+    eyewear: { offset: [0, -0.016, 0.010], scale: [1.05, 1.0, 1.0] },
+    neck: { offset: [0, -0.012, 0.010], scale: [1.06, 1.0, 1.05] },
+    outfit: { scale: [1.10, 1.02, 1.09] },
+    cape: { offset: [0, 0.0, -0.040] },
   },
 };
 

@@ -5,7 +5,7 @@ import type { FighterAmbientMood, FighterReactionType } from '@/utils/fighterAni
 import type { HitTier, MassClass } from '@/utils/motion';
 
 /* -------------------------------------------------------------------------- */
-/* Canonical Playable Fighter IDs (14 Playable Fighters)                      */
+/* Canonical Playable Fighter IDs (15 Playable Fighters)                      */
 /* -------------------------------------------------------------------------- */
 
 export const RIG_CHARACTER_IDS = [
@@ -23,6 +23,7 @@ export const RIG_CHARACTER_IDS = [
   'chill_capybara',
   'sleepy_sloth',
   'march_hare',
+  'monkey',
 ] as const;
 
 export type RigCharacterId = (typeof RIG_CHARACTER_IDS)[number];
@@ -41,7 +42,8 @@ export type RigCharacterName =
   | 'Crafty Platypus'
   | 'Chill Capybara'
   | 'Sleepy Sloth'
-  | 'March Hare';
+  | 'March Hare'
+  | 'Monkey';
 
 export const CHARACTER_NAME_TO_RIG_ID: Readonly<Record<RigCharacterName, RigCharacterId>> = {
   'Orange Tabby': 'orange_tabby',
@@ -58,6 +60,7 @@ export const CHARACTER_NAME_TO_RIG_ID: Readonly<Record<RigCharacterName, RigChar
   'Chill Capybara': 'chill_capybara',
   'Sleepy Sloth': 'sleepy_sloth',
   'March Hare': 'march_hare',
+  Monkey: 'monkey',
 };
 
 export const RIG_ID_TO_CHARACTER_NAME: Readonly<Record<RigCharacterId, RigCharacterName>> = {
@@ -75,6 +78,7 @@ export const RIG_ID_TO_CHARACTER_NAME: Readonly<Record<RigCharacterId, RigCharac
   chill_capybara: 'Chill Capybara',
   sleepy_sloth: 'Sleepy Sloth',
   march_hare: 'March Hare',
+  monkey: 'Monkey',
 };
 
 /* -------------------------------------------------------------------------- */
@@ -553,7 +557,8 @@ export type IdleQuirkKind =
   | 'platypus_tail_paddle'
   | 'capybara_zen_sway'
   | 'sloth_cozy_doze'
-  | 'hare_ear_beat_bob';
+  | 'hare_ear_beat_bob'
+  | 'monkey_tail_swing';
 
 /** Per-species retargeting multipliers so one shared animation library feels uniquely alive per animal! */
 export interface PersonalityProfile {

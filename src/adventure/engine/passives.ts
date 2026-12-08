@@ -76,6 +76,7 @@ export const restingPassiveState = (): PassiveState => ({
   hareBeatElapsedMs: 0,
   hareFermataShield: false,
   harePeakToggle: false,
+  platypusBlindChain: 0,
   scalingStacks: 0,
   scalingMult: 1,
   scalingAux: 0,
@@ -314,6 +315,31 @@ export const onBoardReadyPassives = (d: Draft) => {
   if (hasPassive(d, 'chromatic_ladder')) {
     updatePrismFreeNote(d);
   }
+  if (hasPassive(d, 'three_shell_finale') && tuning(d, 'mimic.waveStartShells') > 0) {
+    const count = Math.max(0, Math.round(tuning(d, 'mimic.waveStartShells')));
+    const maxShells = Math.min(
+      Math.max(1, Math.round(tuning(d, 'mimic.shellMax') || 9)),
+      Math.max(3, d.board.length - 2)
+    );
+    const currentShells = d.board.filter(
+      (c, i) => touchable(d, i) && (c.veiled || c.veiledFlashUntilMs !== undefined)
+    ).length;
+    const toSpawn = Math.min(count, Math.max(0, maxShells - currentShells));
+    if (toSpawn > 0) {
+      const candidates = d.board
+        .map((c, i) =>
+          touchable(d, i) && isSelectable(c) && !isCardHazard(c) && !c.veiled && c.veiledFlashUntilMs === undefined ? i : -1
+        )
+        .filter(i => i >= 0);
+      const chosen = d._rng.shuffle(candidates).slice(0, toSpawn);
+      if (chosen.length > 0) {
+        const baseFlash = tuning(d, 'mimic.shellFlashMs') || tuning(d, 'mimic.flashMs') || 2500;
+        const flashMs = Math.max(3000, baseFlash) + 500 * Math.max(0, d.attributes.length - 3);
+        updateCards(d, chosen, c => ({ ...c, veiled: false, veiledFlashUntilMs: d.elapsedMs + flashMs }));
+        emit(d, 'shell_veil', flashMs, undefined, { slots: chosen });
+      }
+    }
+  }
   // Cinder Drake Stance II (`drake_ash_phoenix`): start each wave with 1 safe temporary Ash Dud
   if (hasScaling(d, 'drake_ash_phoenix')) {
     const candidates = d.board
@@ -365,6 +391,9 @@ export const onWaveStartPassives = (d: Draft) => {
       d.passive.hareFermataShield = true;
     }
   }
+  if (hasPassive(d, 'three_shell_finale')) {
+    d.passive.platypusBlindChain = 0;
+  }
   // Strip any lingering timed Embers, temporary Ash/Rubble Duds, and Veiled shells across wave transitions
   if (
     d.board.some(
@@ -393,6 +422,8 @@ export const onWaveStartPassives = (d: Draft) => {
   }
   delete d.ruleState.__stormMoveRefunds;
   delete d.ruleState.__viperMoveRefunds;
+  delete d.ruleState.__shellChainSavedThisWave;
+  delete d.ruleState.__monkeyThirdEchoThisWave;
 };
 
 /** Safely disarm active lethal countdowns when a foe is KO'd or stage ends (zero unfair backlash!). */
@@ -803,20 +834,29 @@ export const isCardSpecialForMimic = (c: Card | undefined, bounty?: BountyState 
   );
 };
 
-/** Mimic Octopus: Anti-Soft-Lock Valve #3 — auto-lift oldest Veiled card whenever 0 fully face-up Sets exist. */
+/**
+ * Crafty Platypus: enforce the veiled shell cap (`shellMax`, clamped to `board.length - 2` min 3)
+ * without forcing face-up-only Sets — veiled cards stay selectable (`isSelectable` is true, so
+ * `hasAnySet(board, attrs)` already prevents softlock) and skipped shells pile up for 3-at-a-time sweeps.
+ */
 export const enforceMimicFaceUpSet = (d: Draft): void => {
   if (!hasPassive(d, 'three_shell_finale')) return;
+  const maxShells = Math.min(
+    Math.max(1, Math.round(tuning(d, 'mimic.shellMax') || 9)),
+    Math.max(3, d.board.length - 2)
+  );
   while (true) {
-    const veiledIdx = d.board.findIndex(c => c.veiled && !d.replacing.includes(c.id));
-    if (veiledIdx < 0) return;
-    const faceUp = d.board.filter(c => isSelectable(c) && !c.veiled && !d.replacing.includes(c.id));
-    if (hasAnySet(faceUp, d.attributes)) return;
-    updateCards(d, [veiledIdx], c => ({ ...c, veiled: false, veiledFlashUntilMs: undefined }));
-    emit(d, 'shell_peek', undefined, 'Auto-Lift', { slots: [veiledIdx] });
+    const veiledIndices = d.board
+      .map((c, i) => (c.veiled && !d.replacing.includes(c.id) ? i : -1))
+      .filter(i => i >= 0);
+    if (veiledIndices.length <= maxShells) return;
+    const oldest = veiledIndices[0];
+    updateCards(d, [oldest], c => ({ ...c, veiled: false, veiledFlashUntilMs: undefined }));
+    emit(d, 'shell_peek', undefined, 'Auto-Lift', { slots: [oldest] });
   }
 };
 
-/** Mimic Octopus: Free Peek action (`PEEK_SHELL`) — flips a veiled card face-up (loses 1 Prestige stack if The Prestige is active). */
+/** Crafty Platypus: Free Peek action (`PEEK_SHELL`) — flips a veiled card face-up cleanly (with Grand Prestige decay / Shell Mirage 2s cost). */
 export const peekVeiledShell = (d: Draft, cardId: string): boolean => {
   const idx = d.board.findIndex(c => c.id === cardId && c.veiled);
   if (idx < 0) return false;
@@ -824,11 +864,19 @@ export const peekVeiledShell = (d: Draft, cardId: string): boolean => {
   if (hasScaling(d, 'octopus_grand_prestige') && (d.passive.scalingStacks ?? 0) > 0) {
     decayScalingPassive(d, 'octopus_grand_prestige', { kind: 'sub', amount: 1 });
   }
+  if (hasScaling(d, 'octopus_ink_mirror')) {
+    const costSec = Math.max(0, spTune('octopus_ink_mirror', 'peekCostSec', 2));
+    if (d.timeLeft !== null && costSec > 0) {
+      d.timeLeft = Math.max(0, d.timeLeft - costSec);
+    } else if (d.movesLeft !== null && d.movesLeft > 0) {
+      d.movesLeft = Math.max(0, d.movesLeft - 1);
+    }
+  }
   emit(d, 'shell_peek', undefined, 'Peek', { slots: [idx] });
   return true;
 };
 
-/** Mimic Octopus: rule effect `revealShells(ms, bonusPower)` — X-rays all Veiled shells without breaking blind bonus. */
+/** Crafty Platypus: rule effect `revealShells(ms, bonusPower)` — X-rays all Veiled shells without breaking blind bonus. */
 export const revealAllShells = (d: Draft, ms: number, bonusPower = 0): boolean => {
   if (ms <= 0) return false;
   const slots = d.board
@@ -846,40 +894,30 @@ export const revealAllShells = (d: Draft, ms: number, bonusPower = 0): boolean =
   return true;
 };
 
-/** Mimic Octopus: spawn 1 previewing Shell on newly refilled slots after a manual Set (up to shellMax). */
+/** Crafty Platypus: spawn `refillShellCount` (base 1; 2 with Triple Sweep) previewing Shells on newly refilled slots after a manual match. */
 export const onRefillPassives = (d: Draft, refilledSlots: readonly number[], scope?: string) => {
   enforceOneHpLock(d);
   if (hasPassive(d, 'three_shell_finale') && (scope === 'matched_slots' || scope === 'general')) {
-    // Mimic Octopus Stance II (`octopus_ink_mirror`): accumulated +5% Holo chance on newly refilled cards
-    if (hasScaling(d, 'octopus_ink_mirror') && (d.passive.scalingAux ?? 0) > 0) {
-      const holoPct = d.passive.scalingAux ?? 0;
-      const holoSlots: number[] = [];
-      for (const i of refilledSlots) {
-        const c = d.board[i];
-        if (c && touchable(d, i) && isSelectable(c) && !c.holo && !isCardHazard(c) && d._rng.next() * 100 < holoPct) {
-          holoSlots.push(i);
-        }
-      }
-      if (holoSlots.length > 0) {
-        updateCards(d, holoSlots, c => ({ ...c, holo: true, holoBy: 'scaling_passive:octopus_ink_mirror' }));
-        syncLiveSynergy(d);
-      }
-    }
-    const maxShells = Math.max(1, Math.round(tuning(d, 'mimic.shellMax') || 3));
+    const maxShells = Math.min(
+      Math.max(1, Math.round(tuning(d, 'mimic.shellMax') || 9)),
+      Math.max(3, d.board.length - 2)
+    );
+    const refillCount = Math.max(1, Math.round(tuning(d, 'mimic.refillShellCount') || 1));
     const currentShells = d.board.filter(
       (c, i) => touchable(d, i) && (c.veiled || c.veiledFlashUntilMs !== undefined)
     ).length;
-    if (currentShells < maxShells) {
+    const slotsToSpawn = Math.min(refillCount, Math.max(0, maxShells - currentShells));
+    if (slotsToSpawn > 0) {
       const candidates = refilledSlots.filter(i => {
         const c = d.board[i];
         return c && touchable(d, i) && isSelectable(c) && !isCardHazard(c) && !c.veiled && c.veiledFlashUntilMs === undefined;
       });
       if (candidates.length > 0) {
-        const slot = d._rng.pick(candidates);
-        const flashMs =
-          Math.max(1000, tuning(d, 'mimic.flashMs') || 2500) + 500 * Math.max(0, d.attributes.length - 3);
-        updateCards(d, [slot], c => ({ ...c, veiled: false, veiledFlashUntilMs: d.elapsedMs + flashMs }));
-        emit(d, 'shell_veil', flashMs, undefined, { slots: [slot] });
+        const chosen = d._rng.shuffle(candidates).slice(0, slotsToSpawn);
+        const baseFlash = tuning(d, 'mimic.shellFlashMs') || tuning(d, 'mimic.flashMs') || 2500;
+        const flashMs = Math.max(1000, baseFlash) + 500 * Math.max(0, d.attributes.length - 3);
+        updateCards(d, chosen, c => ({ ...c, veiled: false, veiledFlashUntilMs: d.elapsedMs + flashMs }));
+        emit(d, 'shell_veil', flashMs, undefined, { slots: chosen });
       }
     }
     enforceMimicFaceUpSet(d);
@@ -1967,37 +2005,104 @@ export const evaluateNewPassivesOnSet = (d: Draft, inp: PassiveSetEvalInput): Pa
     }
   }
 
-  // ── 5. Mimic Octopus (`three_shell_finale`) ──
-  if (hasPassive(d, 'three_shell_finale')) {
-    const doubleBoth = tuning(d, 'mimic.doubleFirstAndThird') > 0;
-    const baseFocalMult = Math.max(2, tuning(d, 'mimic.focalMult') || 2);
-    const prestigeExtra = hasScaling(d, 'octopus_grand_prestige')
-      ? Math.min(
-          spTune('octopus_grand_prestige', 'focalCap', 5) - baseFocalMult,
-          (d.passive.scalingStacks ?? 0) * spTune('octopus_grand_prestige', 'focalAddStep', 0.5)
-        )
-      : 0;
-    const focalScale = Math.max(1, baseFocalMult + Math.max(0, prestigeExtra)) - 1;
-    const focalCards = doubleBoth
-      ? [inp.matched[0], inp.matched[2]].filter((c): c is Card => Boolean(c))
-      : [inp.matched[2]].filter((c): c is Card => Boolean(c));
-    const veiledInSet = inp.matched.filter(c => c.veiled);
-    const focalVeiled = focalCards.some(c => c.veiled);
-
-    if (d._setCtx && !inp.auto) {
-      d._setCtx.focalCards = focalCards;
-      d._setCtx.focalSlot = inp.slots[2] ?? inp.slots[inp.slots.length - 1];
-      d._setCtx.veiledInSet = veiledInSet.length;
+  // ── 5. Crafty Platypus (`three_shell_finale` — Shell Game) ──
+  // 100% card-order commutative & Echo-isolated: manual matches with >=1 face-down Veiled card
+  // increment `platypusBlindChain` for ×(1 + step * chain) (`1.30×, 1.60×, 1.90×...`); skipping resets chain.
+  if (hasPassive(d, 'three_shell_finale') && !inp.auto) {
+    const veiledInSet = inp.matched.filter(c => Boolean(c.veiled));
+    const veiledCount = veiledInSet.length;
+    if (d._setCtx) {
+      d._setCtx.veiledInSet = veiledCount;
     }
 
-    const thirdCard = inp.matched[2];
-    const krakenActive = hasScaling(d, 'octopus_kraken_choreography');
-    const krakenThirdTrigger = !inp.auto && krakenActive && Boolean(thirdCard && (isCardSticky(thirdCard) || isCardHazard(thirdCard)));
+    if (veiledCount > 0) {
+      const nextChain = (d.passive.platypusBlindChain ?? 0) + 1;
+      d.passive.platypusBlindChain = nextChain;
+      const glassBonus = hasOneHpLock(d) && hasGlassKeystone(d, 'glass.octopus') ? 0.30 : 0;
+      const step = Math.max(0.05, (tuning(d, 'mimic.blindChainStep') || 0.30) + glassBonus);
+      const blindMult = Math.round((1 + step * nextChain) * 100) / 100;
+      addMult('Shell Game', blindMult, `blind chain #${nextChain}`, 'passive:three_shell_finale');
 
-    // Shell Cracker (b4-2) or Eight-Arm Encore: tapping a Sticky card 3rd cracks/breaks it immediately
+      const multiStep = Math.max(0, tuning(d, 'mimic.multiShellStep') || 0);
+      if (veiledCount >= 2 && multiStep > 0) {
+        const sweepMult = Math.round((1 + (veiledCount - 1) * multiStep) * 100) / 100;
+        addMult('Multi-Shell Sweep', sweepMult, `${veiledCount} face-down cards swept`, 'passive:three_shell_finale');
+      }
+
+      const veiledSlots = veiledInSet
+        .map(c => d.board.findIndex(b => b.id === c.id))
+        .filter(i => i >= 0);
+
+      postTasks.push(() => {
+        if (hasScaling(d, 'octopus_grand_prestige')) {
+          const factor =
+            veiledCount >= 2
+              ? spTune('octopus_grand_prestige', 'boostStep', 1.35)
+              : spTune('octopus_grand_prestige', 'step', 1.15);
+          compoundScalingPassive(d, 'octopus_grand_prestige', {
+            factor,
+            emitLabel: veiledCount >= 2 ? 'Grand Prestige!' : 'Prestige!',
+          });
+        } else if (hasScaling(d, 'octopus_ink_mirror')) {
+          const slotPow = spTune('octopus_ink_mirror', 'slotPower', 2);
+          if (slotPow > 0 && veiledSlots.length > 0) {
+            empowerSlotsByIndices(d, veiledSlots, slotPow, {
+              sourceRef: 'scaling_passive:octopus_ink_mirror',
+            });
+          }
+          const factor =
+            veiledCount >= 3
+              ? spTune('octopus_ink_mirror', 'fullStep', 1.40)
+              : spTune('octopus_ink_mirror', 'step', 1.15);
+          compoundScalingPassive(d, 'octopus_ink_mirror', {
+            factor,
+            emitLabel: veiledCount >= 3 ? 'Triple Mirage!' : 'Shell Mirage!',
+          });
+        } else if (hasScaling(d, 'octopus_kraken_choreography') && veiledCount >= 2) {
+          compoundScalingPassive(d, 'octopus_kraken_choreography', { emitLabel: 'Triple Sweep!' });
+          d._hooks.autoSet(d, { source: 'scaling_passive:octopus_kraken_choreography' });
+        }
+
+        emit(
+          d,
+          'shell_match',
+          veiledCount,
+          `×${blindMult.toFixed(2)} (Chain ${nextChain})`,
+          veiledSlots.length > 0 ? { slots: veiledSlots } : undefined
+        );
+        enqueue(d, 'blindShellMatched', undefined, undefined, { veiledCount });
+      });
+    } else if ((d.passive.platypusBlindChain ?? 0) > 0) {
+      if (tuning(d, 'mimic.chainKeepSkip') > 0 && !d.ruleState.__shellChainSavedThisWave?.fired) {
+        d.ruleState.__shellChainSavedThisWave = { fired: true };
+        postTasks.push(() => {
+          emit(d, 'rule', undefined, 'Shell Chain Saved!');
+        });
+      } else {
+        d.passive.platypusBlindChain = 0;
+      }
+    }
+  }
+
+  // ── 5b. Monkey (`third_card_crown` — Third-Card Crown) ──
+  // Echo-isolated: manual matches weight 1st & 2nd selected cards at `earlyW` (0.5×)
+  // and 3rd selected card at `thirdW` (3.0×; 4.5× with Glass Crown) across damage, Holo shine, and Gold coins.
+  if (hasPassive(d, 'third_card_crown') && !inp.auto && inp.matched.length === 3) {
+    const [c0, c1, c2] = inp.matched;
+    const slot0 = inp.slots[0];
+    const slot1 = inp.slots[1];
+    const slot2 = inp.slots[2];
     const m = mods(d);
-    if (!inp.auto && thirdCard && isCardSticky(thirdCard) && (tuning(d, 'mimic.focalInstaCrack') > 0 || krakenActive)) {
-      const s3 = d.board.findIndex(b => b.id === thirdCard.id);
+    const bountySnap = d._setCtx?.bounty ?? d.gear.bounty;
+
+    if (d._setCtx) {
+      d._setCtx.focalCards = [c2];
+      d._setCtx.focalSlot = slot2;
+    }
+
+    // Sticky Mischief (`monkey.thirdInstaCrack`): picking a Sticky/Armored card 3rd cracks it instantly
+    if (isCardSticky(c2) && tuning(d, 'monkey.thirdInstaCrack') > 0) {
+      const s3 = d.board.findIndex(b => b.id === c2.id);
       const snowHoloCrack = Boolean(m.stickyProtectsSnowball);
       if (s3 >= 0) {
         updateCards(d, [s3], c => ({
@@ -2010,88 +2115,147 @@ export const evaluateNewPassivesOnSet = (d: Draft, inp: PassiveSetEvalInput): Pa
       }
     }
 
-    if (!inp.auto) {
-      if (krakenActive) {
-        let firstTwoBonus = 0;
-        for (const earlyCard of [inp.matched[0], inp.matched[1]]) {
-          if (!earlyCard) continue;
-          firstTwoBonus += (earlyCard.bonusPoints ?? 0) + (earlyCard.holo ? (BASE_RULES.holoCardBonus ?? 4) : 0);
-        }
-        if (firstTwoBonus > 0) {
-          addFlat(
-            'Eight-Arm Encore',
-            -firstTwoBonus,
-            '1st & 2nd cards give 0 bonus power',
-            'scaling_passive:octopus_kraken_choreography',
-            'base'
-          );
-        }
-      }
+    const earlyW = Math.max(0, Math.min(1.5, tuning(d, 'monkey.earlyMult') || 0.50));
+    const glassThirdBonus = hasOneHpLock(d) && hasGlassKeystone(d, 'glass.monkey') ? 1.50 : 0;
+    const thirdW = Math.max(1, (tuning(d, 'monkey.thirdMult') || 3.00) + glassThirdBonus);
 
-      const bountySnap = d.gear.bounty;
-      let focalFlatExtra = 0;
-      for (const fc of focalCards) {
-        const liveFc = d.board.find(b => b.id === fc.id) ?? fc;
-        if ((fc.bonusPoints ?? 0) > 0) focalFlatExtra += fc.bonusPoints! * focalScale;
-        if (liveFc.holo) {
-          focalFlatExtra += (BASE_RULES.holoCardBonus ?? 4) * focalScale;
-          holoMultExtra += (BASE_RULES.holoCardMult ?? 0.2) * focalScale;
-        }
-        if ((fc.bonusMoney ?? 0) > 0) bonusCoins += Math.round(fc.bonusMoney! * focalScale);
-        if ((liveFc.bounty ?? 0) > 0 && !isCardSticky(liveFc)) focalFlatExtra += liveFc.bounty! * focalScale;
-        if ((fc.chest ?? 0) > 0) focalFlatExtra += fc.chest! * focalScale;
-        if (fc.magnet && (m.magnetDamage ?? 0) > 0) {
-          focalFlatExtra += ((m.magnetDamage ?? 0) + (d.fightScaling?.magnetDamageBonus ?? 0)) * focalScale;
-        }
-        if (fc.isWild) focalFlatExtra += 4 * focalScale;
-      }
-      if (focalFlatExtra > 0) {
-        addFlat('3rd-Tap Finale', focalFlatExtra, doubleBoth ? '1st & 3rd card bonuses ×2' : `3rd card bonuses ×${Math.round((focalScale + 1) * 10) / 10}`);
-      }
+    const cardBase = BASE_RULES.cardBasePoints ?? 2;
+    const holoFlat = BASE_RULES.holoCardBonus ?? 4;
+    const cardPowerMult = Math.max(0.1, d.fightScaling?.cardPowerMult ?? 1);
+    const slotPowerMult = Math.max(0.1, d.fightScaling?.slotPowerMult ?? 1);
+    const goldenFinale = hasScaling(d, 'monkey_golden_finale');
 
-      if (hasScaling(d, 'octopus_ink_mirror') && thirdCard && (thirdCard.holo || thirdCard.isWild || isCardMarked(thirdCard, bountySnap))) {
+    const rawBonusPts = (c: Card) => Math.round((c.bonusPoints ?? 0) * cardPowerMult * 10) / 10;
+    const rawSlotPts = (sl: number | undefined) =>
+      sl !== undefined && sl >= 0 ? Math.round((d.slotBonus?.[sl] ?? 0) * slotPowerMult * 10) / 10 : 0;
+
+    // Effective card damage value contributed in run.ts (points + slotBonusTotal)
+    const fullVal = (c: Card, sl: number | undefined) =>
+      cardBase + (c.holo ? holoFlat : 0) + rawBonusPts(c) + rawSlotPts(sl);
+    // Unweighted value including Gold coins for Triple Jackpot comparison
+    const compareVal = (c: Card, sl: number | undefined) => fullVal(c, sl) + (c.bonusMoney ?? 0);
+
+    const earlyDeltaFor = (c: Card, sl: number | undefined): number => {
+      const bp = rawBonusPts(c);
+      const baseNoBonus = cardBase + (c.holo ? holoFlat : 0) + rawSlotPts(sl);
+      if (goldenFinale) {
+        // Golden Finale zeroes 1st & 2nd bonusPoints completely before applying earlyW to remaining card/holo/slot value
+        return baseNoBonus * (earlyW - 1) - bp;
+      }
+      return (baseNoBonus + bp) * (earlyW - 1);
+    };
+
+    const earlyDelta = Math.round((earlyDeltaFor(c0, slot0) + earlyDeltaFor(c1, slot1)) * 10) / 10;
+    const thirdDelta = Math.round(fullVal(c2, slot2) * (thirdW - 1) * 10) / 10;
+
+    const earlyDisp = Math.round(earlyW * 100) / 100;
+    const thirdDisp = Math.round(thirdW * 100) / 100;
+    if (earlyDelta !== 0) {
+      addFlat(
+        `1st & 2nd Card (×${earlyDisp})`,
+        earlyDelta,
+        goldenFinale ? 'first two cards halved, 0 bonus power' : 'first two cards halved',
+        'passive:third_card_crown'
+      );
+    }
+    if (thirdDelta !== 0) {
+      addFlat(
+        `Third-Card Crown (×${thirdDisp})`,
+        thirdDelta,
+        '3rd selected card boosted',
+        'passive:third_card_crown'
+      );
+    }
+
+    // Holo multiplier weighting (0.5× on early Holos, 3× on 3rd Holo — clamped >= 1.0 in run.ts)
+    const perHoloMult = (BASE_RULES.holoCardMult ?? 0.2) + (d.fightScaling?.holoMultBonus ?? 0) + (m.holoMultBonus ?? 0);
+    const earlyHolos = (c0.holo ? 1 : 0) + (c1.holo ? 1 : 0);
+    const thirdHolo = c2.holo ? 1 : 0;
+    if (earlyHolos > 0) holoMultExtra += earlyHolos * perHoloMult * (earlyW - 1);
+    if (thirdHolo > 0) holoMultExtra += thirdHolo * perHoloMult * (thirdW - 1);
+    holoMultExtra = Math.round(holoMultExtra * 1000) / 1000;
+
+    // Gold card coin weighting (0.5× floored on 1st/2nd, 3× rounded on 3rd)
+    for (const earlyCard of [c0, c1]) {
+      const g = earlyCard.bonusMoney ?? 0;
+      if (g > 0) bonusCoins += Math.floor(g * earlyW) - g;
+    }
+    const g3 = c2.bonusMoney ?? 0;
+    if (g3 > 0) bonusCoins += Math.round(g3 * thirdW) - g3;
+
+    const thirdHasSlotBonus = slot2 !== undefined && slot2 >= 0 && (d.slotBonus?.[slot2] ?? 0) > 0;
+    const thirdIsSpecial = isCardSpecialForMimic(c2, bountySnap) || thirdHasSlotBonus;
+    const thirdIsMarkedStickyOrHazard =
+      isCardMarked(c2, bountySnap) || isCardStickyOrCracked(c2) || isCardHazard(c2);
+    const thirdBeatsBoth = compareVal(c2, slot2) > compareVal(c0, slot0) && compareVal(c2, slot2) > compareVal(c1, slot1);
+
+    // Monkey Scaling Passives
+    if (goldenFinale) {
+      const thirdIsPowerHoloOrGold =
+        (c2.bonusPoints ?? 0) > 0 || Boolean(c2.holo) || (c2.bonusMoney ?? 0) > 0 || thirdHasSlotBonus;
+      if (thirdIsPowerHoloOrGold) {
         postTasks.push(() => {
-          const holoStep = spTune('octopus_ink_mirror', 'holoChanceStep', 5);
-          const holoCap = spTune('octopus_ink_mirror', 'holoChanceCap', 40);
-          d.passive.scalingAux = Math.min(holoCap, (d.passive.scalingAux ?? 0) + holoStep);
-          const fs = ensureFightScaling(d);
-          const pStep = spTune('octopus_ink_mirror', 'refillPowerStep', 2);
-          const pCap = spTune('octopus_ink_mirror', 'refillPowerCap', 12);
-          fs.refillCardPowerBonus = Math.min(pCap, (fs.refillCardPowerBonus ?? 0) + pStep);
-          fs.refillCardPowerSource = 'scaling_passive:octopus_ink_mirror';
-          compoundScalingPassive(d, 'octopus_ink_mirror', { emitLabel: 'Chameleon Ink!' });
+          compoundScalingPassive(d, 'monkey_golden_finale', { emitLabel: 'Golden Finale!' });
         });
       }
-
-      if (krakenThirdTrigger) {
+    } else if (hasScaling(d, 'monkey_bounty_king')) {
+      if (thirdIsMarkedStickyOrHazard) {
+        const slotPow = spTune('monkey_bounty_king', 'slotPower', 2);
         postTasks.push(() => {
-          compoundScalingPassive(d, 'octopus_kraken_choreography', { emitLabel: 'Eight-Arm Encore!' });
-          d._hooks.autoSet(d, { source: 'scaling_passive:octopus_kraken_choreography' });
-        });
-      }
-
-      if (veiledInSet.length > 0) {
-        const blindFlat = Math.max(0, tuning(d, 'mimic.blindFlat') || 14);
-        const blindMult = Math.max(1, tuning(d, 'mimic.blindMult') || 1.3);
-        const focalVeiledCount = focalCards.filter(c => c.veiled).length;
-        const totalBlindFlat = (veiledInSet.length + focalVeiledCount * focalScale) * blindFlat;
-        addFlat(
-          focalVeiled ? 'Blind 3rd Finale!' : 'Blind Shell',
-          totalBlindFlat,
-          focalVeiled ? 'veiled card tapped 3rd!' : `${veiledInSet.length} blind shell${veiledInSet.length === 1 ? '' : 's'}`
-        );
-        addMult('Three-Shell Finale', blindMult, 'matched Veiled shell');
-        postTasks.push(() => {
-          if (hasScaling(d, 'octopus_grand_prestige') && focalVeiled) {
-            compoundScalingPassive(d, 'octopus_grand_prestige', { emitLabel: 'The Prestige!' });
+          if (slotPow > 0 && slot2 !== undefined && slot2 >= 0) {
+            empowerSlotsByIndices(d, [slot2], slotPow, { sourceRef: 'scaling_passive:monkey_bounty_king' });
           }
-          emit(d, 'shell_match', totalBlindFlat, focalVeiled ? 'BLIND ×2!' : 'Blind Shell!');
-          enqueue(d, 'blindShellMatched', undefined, undefined, { focal: focalVeiled });
+          compoundScalingPassive(d, 'monkey_bounty_king', { emitLabel: 'Showstopper!' });
         });
-      } else if (!focalCards.some(c => isCardSpecialForMimic(c, bountySnap))) {
-        const plainMult = Math.min(1, Math.max(0.5, tuning(d, 'mimic.plainTellMult') || 0.8));
-        addMult('Plain Tell', plainMult, 'ordinary 3rd card with no shell');
+      } else if ((d.passive.scalingStacks ?? 0) > 0) {
+        decayScalingPassive(d, 'monkey_bounty_king', { kind: 'sub', amount: 1 });
       }
+    } else if (hasScaling(d, 'monkey_trickster_hoard')) {
+      if (!thirdIsSpecial) {
+        addMult(
+          'Triple Jackpot',
+          spTune('monkey_trickster_hoard', 'taxMult', 0.80),
+          'ordinary 3rd card',
+          'scaling_passive:monkey_trickster_hoard',
+          'base'
+        );
+      }
+      if (thirdBeatsBoth) {
+        bonusCoins += spTune('monkey_trickster_hoard', 'bonusCoins', 2);
+        postTasks.push(() => {
+          compoundScalingPassive(d, 'monkey_trickster_hoard', { emitLabel: 'Triple Jackpot!' });
+        });
+      }
+    }
+
+    // Skill-tree exclusive hooks: Crown Spotlight (`monkey.thirdSlotPaint`) & Encore Tail (`monkey.thirdEchoOnce`)
+    const thirdSlotPaint = Math.max(0, Math.round(tuning(d, 'monkey.thirdSlotPaint')));
+    if (thirdSlotPaint > 0 && slot2 !== undefined && slot2 >= 0 && thirdIsSpecial) {
+      postTasks.push(() => {
+        empowerSlotsByIndices(d, [slot2], thirdSlotPaint, { sourceRef: 'node:monkey-x-3' });
+      });
+    }
+    if (
+      tuning(d, 'monkey.thirdEchoOnce') > 0 &&
+      !d.ruleState.__monkeyThirdEchoThisWave?.fired &&
+      (Boolean(c2.holo) || thirdIsMarkedStickyOrHazard)
+    ) {
+      d.ruleState.__monkeyThirdEchoThisWave = { fired: true };
+      postTasks.push(() => {
+        d._hooks.autoSet(d, { source: 'node:monkey-x-4' });
+      });
+    }
+
+    if (thirdDelta > 0 && (thirdIsSpecial || thirdBeatsBoth)) {
+      postTasks.push(() => {
+        emit(
+          d,
+          'monkey_crown',
+          thirdDelta,
+          `${thirdDisp}× CROWN!`,
+          slot2 !== undefined && slot2 >= 0 ? { slots: [slot2] } : undefined
+        );
+      });
     }
   }
 
@@ -2568,18 +2732,11 @@ export const evaluateNewPassivesOnSet = (d: Draft, inp: PassiveSetEvalInput): Pa
       }
     }
 
-    // 11. Mimic Octopus — Glass Illusion (`octopus-glass-1`): Blind Shell hits ×2 (×3 if 3rd tap); special 3rd ×1.6
+    // 11. Crafty Platypus — Glass Illusion (`octopus-glass-1`): blind chain steps +60% each (in core); 2+ face-down cards deal ×1.50
     if (hasGlassKeystone(d, 'glass.octopus') && !inp.auto) {
-      const focal = inp.matched[inp.matched.length - 1];
-      const hasBlindShell = inp.matched.some(c => Boolean(c.veiled));
-      const focalIsShell = Boolean(focal?.veiled);
-      const focalIsSpecial = isCardSpecialForMimic(focal, d._setCtx?.bounty);
-      if (focalIsShell) {
-        addMult('Glass Illusion', 3.0, '1-HP Blind Shell 3rd tap!', 'node:octopus-glass-1', 'scaling');
-      } else if (hasBlindShell) {
-        addMult('Glass Illusion', 2.0, '1-HP Blind Shell match!', 'node:octopus-glass-1', 'scaling');
-      } else if (focalIsSpecial) {
-        addMult('Glass Illusion', 1.6, '1-HP Special 3rd tap!', 'node:octopus-glass-1', 'base');
+      const veiledCount = inp.matched.filter(c => Boolean(c.veiled)).length;
+      if (veiledCount >= 2) {
+        addMult('Glass Illusion', 1.5, `1-HP ${veiledCount}-shell sweep!`, 'node:octopus-glass-1', 'scaling');
       }
     }
 
@@ -2618,6 +2775,18 @@ export const evaluateNewPassivesOnSet = (d: Draft, inp: PassiveSetEvalInput): Pa
       );
       if (stacks >= 4) {
         addMult('Glass Metronome', 1.5, '1-HP Peak Harmony!', 'node:hare-glass-1', 'scaling');
+      }
+    }
+
+    // 15. Monkey — Glass Crown (`monkey-glass-1`): 3rd card hits 4.5× value (in core); special 3rd card adds ×1.50
+    if (hasGlassKeystone(d, 'glass.monkey') && !inp.auto && inp.matched.length === 3) {
+      const thirdCard = inp.matched[2];
+      const slot2 = inp.slots[2];
+      const thirdSpecial =
+        isCardSpecialForMimic(thirdCard, d._setCtx?.bounty) ||
+        (slot2 !== undefined && slot2 >= 0 && (d.slotBonus?.[slot2] ?? 0) > 0);
+      if (thirdSpecial) {
+        addMult('Glass Crown', 1.5, '1-HP special 3rd card!', 'node:monkey-glass-1', 'scaling');
       }
     }
   }
@@ -2810,6 +2979,9 @@ export const onMistakePassives = (d: Draft): void => {
     d.passive.hareHarmony = 0;
     d.passive.harePeakToggle = false;
     d.passive.hareBeatElapsedMs = 0;
+  }
+  if (hasPassive(d, 'three_shell_finale')) {
+    d.passive.platypusBlindChain = 0;
   }
   syncLiveSynergy(d);
 };

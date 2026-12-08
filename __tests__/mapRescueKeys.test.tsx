@@ -170,7 +170,7 @@ describe('Golden Rescue Keys — data & progression', () => {
     expect(isMapKeyReached(save, MAP_KEYS[0])).toBe(true);
     expect(isMapKeyClaimed(save, MAP_KEYS[0])).toBe(false);
     expect(readyMapKeys(save).map(k => k.id)).toEqual(['key-1']);
-    expect(lockedFighters(save)).toHaveLength(13);
+    expect(lockedFighters(save)).toHaveLength(14);
 
     // Choose Axolotl FIRST (last of original 6!) on key-1
     save = claimMapKey(save, 'key-1', 'Axolotl');
@@ -197,6 +197,7 @@ describe('Golden Rescue Keys — data & progression', () => {
         '4-8': 1,
         '4-10': 1,
         '5-1': 1,
+        '5-2': 1,
         '5-3': 1,
       },
     };
@@ -214,6 +215,7 @@ describe('Golden Rescue Keys — data & progression', () => {
     save = claimMapKey(save, 'key-10', 'Bandit Raccoon');
     save = claimMapKey(save, 'key-11', 'Plump Pig');
     save = claimMapKey(save, 'key-12', 'Ember Tiger');
+    save = claimMapKey(save, 'key-14', 'Monkey');
     save = claimMapKey(save, 'key-13', 'Cairn Turtle');
 
     expect(save.unlockedFighters).toHaveLength(FIGHTERS.length);

@@ -209,10 +209,10 @@ describe('FeedbackDeckScreen & In-Game Entry Points', () => {
 
     // Switch to Passives (single-item tab) and Fighters (4-section grouped tab)
     fireEvent.press(view.getByTestId('feedback-tab-passive'));
-    expect(view.getByTestId('feedback-deck-counter')).toHaveTextContent(/1 of 42/);
+    expect(view.getByTestId('feedback-deck-counter')).toHaveTextContent(/1 of 45/);
 
     fireEvent.press(view.getByTestId('feedback-tab-fighter'));
-    expect(view.getByTestId('feedback-deck-counter')).toHaveTextContent(/1 of 14/);
+    expect(view.getByTestId('feedback-deck-counter')).toHaveTextContent(/1 of 15/);
     const firstFighter = FIGHTERS[0];
     const firstFighterPassives = scalingPassivesForFighter(firstFighter.name);
     expect(view.getByTestId(`feedback-composer-fighter-${firstFighter.name}`)).toBeTruthy();

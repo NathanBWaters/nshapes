@@ -56,7 +56,194 @@ export const beatPocketWindowOf = (run: RunState): { minMs: number; maxMs: numbe
     run.scalingPassive === 'hare_fermata_overture' ? 0.25 : 0
   );
 
+/** Monkey (`third_card_crown`) live effective tap weights matching engine `evaluateNewPassivesOnSet`. */
+export const monkeyTapWeightsOf = (run: RunState): { earlyW: number; thirdW: number } => {
+  const earlyW = Math.max(0, Math.min(1.5, passiveTuningOf(run, 'monkey.earlyMult') || 0.5));
+  const hasGlassMonkey =
+    passiveTuningOf(run, 'glass.lockOneHp') > 0 && passiveTuningOf(run, 'glass.monkey') > 0;
+  const thirdW = Math.max(
+    1,
+    (passiveTuningOf(run, 'monkey.thirdMult') || 3.0) + (hasGlassMonkey ? 1.5 : 0)
+  );
+  return {
+    earlyW: Math.round(earlyW * 100) / 100,
+    thirdW: Math.round(thirdW * 100) / 100,
+  };
+};
+
+/** Compact fraction/number formatter without trailing `×` (e.g. `0.25 -> '¼'`, `0.5 -> '½'`, `0.75 -> '¾'`, `3.5 -> '3.5'`). */
+export const formatMonkeyWeightFraction = (weight: number): string => {
+  if (Math.abs(weight - 0.25) < 0.005) return '¼';
+  if (Math.abs(weight - 0.5) < 0.005) return '½';
+  if (Math.abs(weight - 0.75) < 0.005) return '¾';
+  const rounded = Math.round(weight * 100) / 100;
+  return Number.isInteger(rounded) ? `${rounded}` : `${rounded}`;
+};
+
+/** Card-pill tap-order multiplier label (e.g. `'½×'`, `'¼×'`, `'¾×'`, `'3×'`, `'4.5×'`). */
+export const formatMonkeyTapMult = (weight: number): string =>
+  `${formatMonkeyWeightFraction(weight)}×`;
+
+const fmtPlainMult = (mult: number): string => {
+  const rounded = Math.round(mult * 100) / 100;
+  return Number.isInteger(rounded) ? `${rounded}` : `${rounded}`;
+};
+
+const plainMonkeyWord = (weight: number): string => {
+  if (Math.abs(weight - 0.25) < 0.005) return 'a quarter (0.25×)';
+  if (Math.abs(weight - 0.5) < 0.005) return 'half (0.5×)';
+  if (Math.abs(weight - 0.75) < 0.005) return 'three-quarters (0.75×)';
+  if (Math.abs(weight - 3) < 0.005) return 'triple (3×)';
+  return `${fmtPlainMult(weight)}×`;
+};
+
 type PassiveChipTone = 'default' | 'lit' | 'hot' | 'safe' | 'warn' | 'danger';
+
+/**
+ * Crafty Platypus live `Shell Game` HUD chip:
+ * Shows active face-down `SHELLS: N` count plus a live `CHAIN ×1.3` / `×1.6` badge
+ * that transitions from plum to gold as consecutive face-down matches climb.
+ */
+export const ShellChip: React.FC<{
+  run: RunState;
+  guardPress?: boolean;
+  noBottomBleed?: boolean;
+  onPress?: () => void;
+}> = ({ run, guardPress = false, noBottomBleed = false, onPress }) => {
+  const textScale = useTextScale();
+  const def = getPassive('three_shell_finale');
+  const veiledCount = run.board.filter(c => !c.isDud && c.veiled).length;
+  const previewCount = run.board.filter(
+    c => !c.isDud && !c.veiled && c.veiledFlashUntilMs !== undefined
+  ).length;
+  const chain = run.passive.platypusBlindChain ?? 0;
+  const hasGlassPlatypus =
+    passiveTuningOf(run, 'glass.lockOneHp') > 0 && passiveTuningOf(run, 'glass.octopus') > 0;
+  const step = Math.max(
+    0.05,
+    (passiveTuningOf(run, 'mimic.blindChainStep') || 0.3) + (hasGlassPlatypus ? 0.3 : 0)
+  );
+  const firstMult = Math.round((1 + step) * 100) / 100;
+  const liveChainMult = chain > 0 ? Math.round((1 + step * chain) * 100) / 100 : 0;
+  const nextMult = Math.round((1 + step * (chain + 1)) * 100) / 100;
+  const stepPct = Math.round(step * 100);
+
+  const shellLabel =
+    veiledCount === 0 && previewCount > 0
+      ? `SHELLS: 0 · ${previewCount} FLASH`
+      : `SHELLS: ${veiledCount}`;
+  const chainLabel = chain > 0 ? `CHAIN ×${fmtPlainMult(liveChainMult)}` : null;
+
+  const chipToneStyle =
+    chain >= 3
+      ? st.shellChainGold
+      : chain === 2
+        ? st.shellChainPlumGold
+        : chain === 1
+          ? st.shellChainPlum
+          : veiledCount > 0
+            ? st.shellVeiledTone
+            : previewCount > 0
+              ? st.passiveToneLit
+              : null;
+  const iconColor = chain >= 3 ? '#78350F' : chain >= 1 || veiledCount > 0 ? '#581C87' : INK;
+  const lit = chain > 0 || veiledCount > 0 || previewCount > 0;
+
+  return (
+    <TouchableOpacity
+      testID="run-passive-three_shell_finale"
+      onPress={guardPress ? NOOP : onPress}
+      onLongPress={guardPress ? onPress : undefined}
+      delayLongPress={250}
+      hitSlop={hitSlopFor(92, 22, noBottomBleed)}
+      disabled={!onPress}
+      activeOpacity={guardPress ? 1 : 0.75}
+      accessibilityRole={onPress ? 'button' : undefined}
+      accessibilityState={{ expanded: true }}
+      accessibilityLabel={`Shell Game: ${veiledCount} face-down shell${veiledCount === 1 ? '' : 's'}${
+        chain > 0
+          ? `, blind chain ×${fmtPlainMult(liveChainMult)} (next ×${fmtPlainMult(nextMult)})`
+          : `, next face-down match ×${fmtPlainMult(firstMult)}`
+      }. Matching a face-down card gives ×${fmtPlainMult(firstMult)} damage and +${stepPct}% per consecutive face-down match.`}
+      style={[st.stat, chipToneStyle, !lit && { opacity: 0.88 }]}
+    >
+      <Icon name={def.icon} size={13} color={iconColor} />
+      <Text
+        style={[st.statText, { fontSize: scaleText(11, textScale), color: iconColor }]}
+        numberOfLines={1}
+      >
+        {shellLabel}
+      </Text>
+      {chainLabel && (
+        <View
+          testID="run-shell-chain-badge"
+          style={[
+            st.shellChainBadge,
+            chain >= 3
+              ? st.shellChainBadgeGold
+              : chain === 2
+                ? st.shellChainBadgeWarm
+                : st.shellChainBadgePlum,
+          ]}
+        >
+          <Text
+            style={[
+              st.shellChainBadgeText,
+              { fontSize: scaleText(10, textScale) },
+              chain >= 3 && st.shellChainBadgeTextGold,
+            ]}
+            numberOfLines={1}
+          >
+            {chainLabel}
+          </Text>
+        </View>
+      )}
+    </TouchableOpacity>
+  );
+};
+
+/**
+ * Monkey live `Third-Card Crown` HUD chip:
+ * Compact pill displaying dynamic `½ · ½ · 3×` tap-order weights (reflecting skill-tree
+ * and Glass Crown tuning) with Mom-readable tooltip copy.
+ */
+export const MonkeyCrownChip: React.FC<{
+  run: RunState;
+  guardPress?: boolean;
+  noBottomBleed?: boolean;
+  onPress?: () => void;
+}> = ({ run, guardPress = false, noBottomBleed = false, onPress }) => {
+  const textScale = useTextScale();
+  const def = getPassive('third_card_crown');
+  const { earlyW, thirdW } = monkeyTapWeightsOf(run);
+  const earlyStr = formatMonkeyWeightFraction(earlyW);
+  const thirdStr = formatMonkeyTapMult(thirdW);
+
+  return (
+    <TouchableOpacity
+      testID="run-passive-third_card_crown"
+      onPress={guardPress ? NOOP : onPress}
+      onLongPress={guardPress ? onPress : undefined}
+      delayLongPress={250}
+      hitSlop={hitSlopFor(84, 22, noBottomBleed)}
+      disabled={!onPress}
+      activeOpacity={guardPress ? 1 : 0.75}
+      accessibilityRole={onPress ? 'button' : undefined}
+      accessibilityState={{ expanded: true }}
+      accessibilityLabel={`Third-Card Crown: ${earlyStr} · ${earlyStr} · ${thirdStr}. Your 1st and 2nd selected cards are worth ${plainMonkeyWord(earlyW)}, and your 3rd selected card is worth ${plainMonkeyWord(thirdW)}.`}
+      style={[st.stat, st.monkeyCrownTone]}
+    >
+      <Icon name={def.icon} size={13} color="#B45309" />
+      <Text
+        style={[st.statText, { fontSize: scaleText(11, textScale), color: '#78350F' }]}
+        numberOfLines={1}
+      >
+        {`${earlyStr} · ${earlyStr} · `}
+        <Text style={st.monkeyCrownThirdText}>{thirdStr}</Text>
+      </Text>
+    </TouchableOpacity>
+  );
+};
 
 /**
  * March Hare live pulsing Beat Pocket meter (`RUSH / ON BEAT / DRAG` + Harmony 0–5).
@@ -233,6 +420,26 @@ export const PassiveChip: React.FC<{
       />
     );
   }
+  if (id === 'three_shell_finale') {
+    return (
+      <ShellChip
+        run={run}
+        guardPress={guardPress}
+        noBottomBleed={noBottomBleed}
+        onPress={onPress}
+      />
+    );
+  }
+  if (id === 'third_card_crown') {
+    return (
+      <MonkeyCrownChip
+        run={run}
+        guardPress={guardPress}
+        noBottomBleed={noBottomBleed}
+        onPress={onPress}
+      />
+    );
+  }
   const def = getPassive(id);
   const p = run.passive;
   const sinceSet = run.elapsedMs - run.lastMatchAtMs;
@@ -403,26 +610,6 @@ export const PassiveChip: React.FC<{
         label = `Stamp ${p.stampProgress}/${every} · ${graces}G`;
         lit = graces > 0 || p.stampProgress > 0;
         tone = lit ? 'lit' : 'default';
-      }
-      break;
-    }
-    case 'three_shell_finale': {
-      alwaysExpanded = true;
-      const veiledCount = run.board.filter(c => !c.isDud && c.veiled).length;
-      const previewCount = run.board.filter(
-        c => !c.isDud && !c.veiled && c.veiledFlashUntilMs !== undefined
-      ).length;
-      if (veiledCount > 0) {
-        label = `3rd ×2 · ${veiledCount} Shell${veiledCount === 1 ? '' : 's'}`;
-        lit = true;
-        tone = 'hot';
-      } else if (previewCount > 0) {
-        label = `3rd ×2 · ${previewCount} Flash`;
-        lit = true;
-        tone = 'lit';
-      } else {
-        label = '3rd Tap ×2';
-        lit = false;
       }
       break;
     }
@@ -610,6 +797,28 @@ const st = StyleSheet.create({
   passiveToneWarn: { backgroundColor: '#FEE2E2', borderColor: '#DC2626' },
   passiveToneDanger: { backgroundColor: COLORS.redSurface, borderColor: '#7F1D1D' },
   scalingToneLit: { backgroundColor: '#FFFBEB' },
+  shellVeiledTone: { backgroundColor: '#FAF5FF', borderColor: '#7E22CE' },
+  shellChainPlum: { backgroundColor: '#F3E8FF', borderColor: '#7C3AED' },
+  shellChainPlumGold: { backgroundColor: '#FEF3C7', borderColor: '#9333EA' },
+  shellChainGold: { backgroundColor: '#FEF08A', borderColor: '#B45309' },
+  shellChainBadge: {
+    borderRadius: 999,
+    paddingHorizontal: 5,
+    paddingVertical: 0.5,
+    borderWidth: 1,
+  },
+  shellChainBadgePlum: { backgroundColor: '#7C3AED', borderColor: '#581C87' },
+  shellChainBadgeWarm: { backgroundColor: '#9333EA', borderColor: '#D97706' },
+  shellChainBadgeGold: { backgroundColor: '#F59E0B', borderColor: '#78350F' },
+  shellChainBadgeText: {
+    fontWeight: '900',
+    color: '#FFFFFF',
+    fontVariant: ['tabular-nums'],
+    letterSpacing: 0.2,
+  },
+  shellChainBadgeTextGold: { color: '#1F1205' },
+  monkeyCrownTone: { backgroundColor: '#FFFBEB', borderColor: '#D97706' },
+  monkeyCrownThirdText: { color: '#B45309', fontWeight: '900' },
   hareBeatChip: {
     gap: 6,
     minHeight: 34,

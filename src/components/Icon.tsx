@@ -20,6 +20,7 @@ import TigerHead from '../../assets/icons/delapouite/tiger-head.svg';
 import PigFace from '../../assets/icons/lorc/pig-face.svg';
 import Platypus from '../../assets/icons/ui/platypus.svg';
 import Capybara from '../../assets/icons/caro-asercion/capybara.svg';
+import Monkey from '../../assets/icons/lorc/monkey.svg';
 
 import JumpingDog from '../../assets/icons/delapouite/jumping-dog.svg';
 import Jellyfish from '../../assets/icons/lorc/jellyfish.svg';
@@ -448,6 +449,7 @@ const ICON_REGISTRY = {
   'lorc/turtle': Turtle,
   'lorc/turtle-shell': TurtleShell,
   'darkzaitzev/chameleon-glyph': ChameleonGlyph,
+  'lorc/monkey': Monkey,
 
   // Tier 2 Enemies
   'caro-asercion/boar': Boar,

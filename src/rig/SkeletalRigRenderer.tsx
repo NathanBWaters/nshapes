@@ -965,6 +965,7 @@ const SPECIES_CODE: Readonly<Record<RigCharacterId, number>> = {
   chill_capybara: 11,
   sleepy_sloth: 12,
   march_hare: 13,
+  monkey: 14,
 };
 
 function resolveSpringParams(
@@ -2989,6 +2990,17 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
                   idleEarRBonus -= Math.sin(u * TAU * 3 + 0.7) * 16 * env;
                   idleLegLTy = -2.2 * Math.max(0, Math.sin(u * TAU * 1.5));
                   idleLegRTy = -2.2 * Math.max(0, -Math.sin(u * TAU * 1.5));
+                } else if (speciesCode === 14) {
+                  // Monkey cheeky canopy mini-hop, bouncy head-bob, playful cupped-ear wiggle & arm swing!
+                  const sHop = Math.sin(u * Math.PI);
+                  const hop = sHop * sHop;
+                  idleBodyTy = -2.6 * hop;
+                  idleBodySy = 1 + (hop - 0.35) * 0.08;
+                  idleHeadRot = Math.sin(u * TAU) * 5.8 * env;
+                  idleArmLRot = 26 * Math.sin(u * TAU * 1.5) * env;
+                  idleArmRRot = -26 * Math.sin(u * TAU * 1.5 - 0.8) * env;
+                  idleEarLBonus += Math.sin(u * TAU * 2) * 12 * env;
+                  idleEarRBonus -= Math.sin(u * TAU * 2 + 0.6) * 12 * env;
                 } else {
                   // Tabby crisp ear twitch + happy stretch!
                   idleEarLBonus += Math.sin(u * TAU * 2) * 18 * (u < 0.5 ? 1 : 0);
@@ -3216,6 +3228,12 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
             buf[52] += Math.sin(bPhase * 2.5) * 7.5 * idleScale;
             buf[57] -= Math.sin(bPhase * 2.5 + 0.65) * 7.5 * idleScale;
             buf[47] += Math.sin(wPhase * 1.8) * 16.0 * idleScale;
+          } else if (speciesCode === 14) {
+            // Monkey: jaunty curly-tail spiral sway, playful cupped-ear wiggle & bouncy canopy head-bob
+            buf[47] += (Math.sin(elapsedSec * 2.8) * 9.0 + Math.sin(wPhase * 1.4 - 0.5) * 6.5) * idleScale;
+            buf[12] += Math.sin(bPhase * 1.35) * 2.8 * idleScale;
+            buf[52] += Math.sin(bPhase * 1.9) * 5.8 * idleScale;
+            buf[57] -= Math.sin(bPhase * 1.9 + 0.7) * 5.8 * idleScale;
           }
 
           // ---- Single-Authority 2nd-Order Damped Secondary Springs ----

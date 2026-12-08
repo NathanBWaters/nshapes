@@ -106,10 +106,10 @@ const playMatchedSet = (state: RunState, cards?: Card[], opts?: { hinted?: boole
   return next;
 };
 
-describe('Late-Term Scaling Passives — Catalog Integrity (14 × 3 = 42)', () => {
-  it('defines exactly 42 unique scaling passives (3 per fighter) with unique names, unique icons & crisp copy', () => {
-    expect(FIGHTERS).toHaveLength(14);
-    expect(ALL_SCALING_PASSIVES).toHaveLength(42);
+describe('Late-Term Scaling Passives — Catalog Integrity (15 × 3 = 45)', () => {
+  it('defines exactly 45 unique scaling passives (3 per fighter) with unique names, unique icons & crisp copy', () => {
+    expect(FIGHTERS).toHaveLength(15);
+    expect(ALL_SCALING_PASSIVES).toHaveLength(45);
 
     const ids = new Set<string>();
     const names = new Set<string>();
@@ -442,20 +442,77 @@ describe('Late-Term Scaling Passives — Engine Mechanics & Compounding Math', (
     ).toBe(true);
   });
 
-  it('Crafty Platypus Eight-Arm Encore zeroes 1st & 2nd card bonus power and triggers Echo + compounds on 3rd-tap Sticky/Hazard', () => {
-    const trio = validTrio('m', [
-      { bonusPoints: 10 },
-      { bonusPoints: 5 },
-      { health: 2, bounty: 12 }, // Sticky card tapped 3rd!
-    ]);
+  it('Crafty Platypus Triple Sweep flips 2 veiled refills per match and triggers Echo + ×1.25 compound on 2+ veiled sweep', () => {
+    const trio = validTrio('m', [{ veiled: true }, { veiled: true }, {}]);
     let s = startFighterRun('Crafty Platypus', 'octopus_kraken_choreography', '2-10');
     s = { ...s, board: [...trio, ...s.board.slice(3)] };
     const after = playMatchedSet(s, trio);
-    const firstSetLog = after.log.find(e => e.kind === 'set');
-    expect(firstSetLog?.set?.flatItems?.some(f => f.label === 'Eight-Arm Encore' && f.amount === -15)).toBe(true);
     expect(after.passive.scalingStacks).toBeGreaterThanOrEqual(1);
-    expect(after.passive.scalingMult).toBeCloseTo(1.2, 2);
+    expect(after.passive.scalingMult).toBeCloseTo(1.25, 2);
     expect(after.fightMetrics.echoes).toBeGreaterThanOrEqual(1);
+    // Refill flips 2 newly refilled cards into 2.5s preview shells instead of 1!
+    const flashingCount = after.board.filter(c => c.veiledFlashUntilMs !== undefined && !c.veiled).length;
+    expect(flashingCount).toBeGreaterThanOrEqual(2);
+  });
+
+  it('Monkey Golden Finale zeroes 1st & 2nd card bonus power and compounds ×1.20 on a Power, Holo, or Gold 3rd card', () => {
+    const trio = validTrio('mg', [
+      { bonusPoints: 10 },
+      { bonusPoints: 6 },
+      { bonusPoints: 4 }, // Power card tapped 3rd!
+    ]);
+    let s = startFighterRun('Monkey', 'monkey_golden_finale', '2-10');
+    s = { ...s, board: [...trio, ...s.board.slice(3)] };
+    const after = playMatchedSet(s, trio);
+    const setLog = after.log.find(e => e.kind === 'set');
+    // 1st & 2nd: base 2 halved (-1 each = -2) plus full bonusPoints zeroed (-10 - 6 = -16) => -18 total early delta!
+    expect(
+      setLog?.set?.flatItems?.some(f => f.label === '1st & 2nd Card (×0.5)' && f.amount === -18)
+    ).toBe(true);
+    expect(after.passive.scalingStacks).toBe(1);
+    expect(after.passive.scalingMult).toBeCloseTo(1.2, 2);
+  });
+
+  it('Monkey Showstopper Mark compounds ×1.25 + paints +2 Slot Power on Marked/Sticky/Hazard 3rd and decays 1 stack when skipped', () => {
+    const markedTrio = validTrio('mb', [{}, {}, { health: 2 }]);
+    let s = startFighterRun('Monkey', 'monkey_bounty_king', '2-10');
+    s = { ...s, board: [...markedTrio, ...s.board.slice(3)] };
+    s = playMatchedSet(s, markedTrio);
+    expect(s.passive.scalingStacks).toBe(1);
+    expect(s.passive.scalingMult).toBeCloseTo(1.25, 2);
+    expect(s.slotBonus?.[2] ?? 0).toBeGreaterThanOrEqual(2);
+
+    // Skipping a Marked/Sticky/Hazard 3rd card drops 1 stack (1 -> 0)
+    const plainTrio = validTrio('mp', [{}, {}, {}]);
+    s = { ...s, board: [...plainTrio, ...s.board.slice(3)] };
+    s = playMatchedSet(s, plainTrio);
+    expect(s.passive.scalingStacks).toBe(0);
+    expect(s.passive.scalingMult).toBe(1);
+  });
+
+  it('Monkey Triple Jackpot taxes ordinary 3rd cards ×0.80 and compounds ×1.15 + 2 coins when 3rd card beats both earlier cards', () => {
+    // 1) Ordinary 3rd card pays ×0.80 tax and does NOT compound when tied
+    const plainTrio = validTrio('mj', [{}, {}, {}]);
+    let s = startFighterRun('Monkey', 'monkey_trickster_hoard', '2-10');
+    s = { ...s, board: [...plainTrio, ...s.board.slice(3)] };
+    const afterPlain = playMatchedSet(s, plainTrio);
+    const plainLog = afterPlain.log.find(e => e.kind === 'set');
+    expect(
+      plainLog?.set?.multItems?.some(
+        m => m.sourceRef === 'scaling_passive:monkey_trickster_hoard' && m.amount === 0.8 && m.scalingTier === 'base'
+      )
+    ).toBe(true);
+    expect(afterPlain.passive.scalingStacks).toBe(0);
+
+    // 2) 3rd card strictly beating both earlier cards compounds ×1.15 and grants +2 bonus coins!
+    const jackpotTrio = validTrio('mjw', [{}, {}, { bonusPoints: 5 }]);
+    let s2 = startFighterRun('Monkey', 'monkey_trickster_hoard', '2-10');
+    s2 = { ...s2, board: [...jackpotTrio, ...s2.board.slice(3)] };
+    const coinsBefore = s2.coins;
+    const afterWin = playMatchedSet(s2, jackpotTrio);
+    expect(afterWin.passive.scalingStacks).toBe(1);
+    expect(afterWin.passive.scalingMult).toBeCloseTo(1.15, 2);
+    expect(afterWin.coins - coinsBefore).toBeGreaterThanOrEqual(2);
   });
 
   it('Ember Tiger Ash Phoenix starts wave with a safe Ash Dud (zero softlock) and compounds on clearing it', () => {
@@ -521,7 +578,7 @@ describe('Late-Term Scaling Passives — Engine Mechanics & Compounding Math', (
     expect(s.slotBonus?.[targetIdx] ?? 0).toBeGreaterThanOrEqual(2);
   });
 
-  it('Headless bot pilots all 42 late-game exclusive passives (14 fighters × 3) cleanly without errors', () => {
+  it('Headless bot pilots all 45 late-game exclusive passives (15 fighters × 3) cleanly without errors', () => {
     const level = getLevel('2-10');
     for (const f of FIGHTERS) {
       const scaleNodes = skillTreeOf(f.name).filter(n => n.scalingPassiveId);

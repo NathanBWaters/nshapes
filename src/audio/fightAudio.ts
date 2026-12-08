@@ -145,6 +145,8 @@ export const EVENT_CUE: Record<RunEventType, CueName | null> = {
   viper_overextend: 'hurt',
   beat_hit: 'ding',
   beat_miss: 'sour',
+  // Monkey (Fighter #15)
+  monkey_crown: 'ricochet',
 };
 
 /** Events whose `amount` is damage to the foe: together they size the hit */

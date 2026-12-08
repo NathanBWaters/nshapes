@@ -1762,16 +1762,16 @@ describe('PBT 2.0 — Metamorphic Combat Laws', () => {
     );
   });
 
-  it('Card-Order Commutativity: all 13 non-Platypus fighters yield identical set.hit across permutations [c0,c1,c2], [c2,c0,c1], [c1,c2,c0]', () => {
-    const nonPlatypusFighters = ALL_FIGHTER_NAMES.filter(f => f !== 'Crafty Platypus');
-    const arbNonPlatypus = fc.constantFrom(
-      ...(nonPlatypusFighters as [CharacterName, ...CharacterName[]])
+  it('Card-Order Commutativity: all 14 non-Monkey fighters (including Crafty Platypus) yield identical set.hit across permutations [c0,c1,c2], [c2,c0,c1], [c1,c2,c0]', () => {
+    const nonMonkeyFighters = ALL_FIGHTER_NAMES.filter(f => f !== 'Monkey');
+    const arbNonMonkey = fc.constantFrom(
+      ...(nonMonkeyFighters as [CharacterName, ...CharacterName[]])
     );
 
     fc.assert(
       fc.property(
         arbSeed,
-        arbNonPlatypus,
+        arbNonMonkey,
         arbWeaponLoadout(0, 4),
         fc.integer({ min: 0, max: 15 }),
         (seed, fighter, weapons, setIdx) => {
@@ -1809,32 +1809,26 @@ describe('PBT 2.0 — Metamorphic Combat Laws', () => {
     );
   });
 
-  it('Crafty Platypus (three_shell_finale) Focal Sensitivity: placing a special/veiled/power card in the 3rd focal slot strictly out-damages placing a plain card 3rd', () => {
+  it('Monkey (third_card_crown) Focal Sensitivity: placing a high-value Holo/Power card in the 3rd slot (3×) strictly out-damages placing a plain card 3rd (0.5×)', () => {
     fc.assert(
       fc.property(arbSeed, fc.integer({ min: 0, max: 15 }), (seed, setIdx) => {
         const config: PbtFightConfig = {
           seed,
-          fighter: 'Crafty Platypus',
+          fighter: 'Monkey',
           levelId: SANDBOX_LEVEL_ID,
           weapons: [],
           equippedEvolutions: {},
         };
 
-        // Advance 3s so newly flashed Veiled shells flip face-down and become blind-match eligible
-        const prep = (): RunState => {
-          let s = startPbtFight(config);
-          s = runReducer(deepFreeze(s), { type: 'TICK', ms: 3000 });
-          return s;
-        };
+        const prep = (): RunState => startPbtFight(config);
 
         const probe = prep();
         const sets = findValidSets(probe);
         expect(sets.length).toBeGreaterThan(0);
 
-        // Find a Set containing a mix of special (veiled / bonusPoints / holo / wild) and plain cards
-        const isSpecial = (c: Card) =>
-          Boolean(c.veiled || c.holo || c.isWild || (c.bonusPoints ?? 0) > 0);
-        const mixedSets = sets.filter(set => set.some(isSpecial) && set.some(c => !isSpecial(c)));
+        // Find a Set containing a mix of higher-value (Holo / Power) and plain cards
+        const isHighValue = (c: Card) => Boolean(c.holo || (c.bonusPoints ?? 0) > 0);
+        const mixedSets = sets.filter(set => set.some(isHighValue) && set.some(c => !isHighValue(c)));
 
         const chosenBase =
           mixedSets.length > 0
@@ -1844,13 +1838,13 @@ describe('PBT 2.0 — Metamorphic Combat Laws', () => {
         const runOrder = (specialInThirdSlot: boolean) => {
           const base = prep();
           const baseSets = findValidSets(base);
-          const mixed = baseSets.filter(set => set.some(isSpecial) && set.some(c => !isSpecial(c)));
+          const mixed = baseSets.filter(set => set.some(isHighValue) && set.some(c => !isHighValue(c)));
           const targetSet =
             mixed.length > 0
               ? mixed[setIdx % mixed.length]
               : baseSets[setIdx % baseSets.length];
           const specialCard =
-            mixed.length > 0 ? targetSet.find(isSpecial)! : targetSet[0];
+            mixed.length > 0 ? targetSet.find(isHighValue)! : targetSet[0];
           const s =
             mixed.length > 0
               ? base
@@ -1862,8 +1856,8 @@ describe('PBT 2.0 — Metamorphic Combat Laws', () => {
                 };
           const refreshed = targetSet.map(c => s.board.find(b => b.id === c.id)!);
           const special = refreshed.find(c => c.id === specialCard.id)!;
-          // Guarantee an explicitly non-special card for the plain-3rd control branch
-          const plain = refreshed.find(c => c.id !== special.id && !isSpecial(c))!;
+          // Guarantee an explicitly non-boosted card for the plain-3rd control branch
+          const plain = refreshed.find(c => c.id !== special.id && !isHighValue(c))!;
           const middle = refreshed.find(c => c.id !== special.id && c.id !== plain.id)!;
           const ordered = specialInThirdSlot
             ? [plain, middle, special]

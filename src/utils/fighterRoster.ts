@@ -22,6 +22,7 @@ export const CANONICAL_FIGHTER_LIST = [
   'Chill Capybara',
   'Sleepy Sloth',
   'March Hare',
+  'Monkey',
 ] as const;
 
 export type CanonicalFighterName = (typeof CANONICAL_FIGHTER_LIST)[number];

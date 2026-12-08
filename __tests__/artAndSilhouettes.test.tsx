@@ -217,12 +217,12 @@ describe('[UI-01..UI-07] Visual Cohesion, Typography, Lighting & Silhouettes', (
         view.unmount();
       }
 
-      // Every one of the 14 fighters renders a unique vector silhouette & geometry tree
-      expect(CHARACTERS).toHaveLength(14);
+      // Every one of the 15 fighters renders a unique vector silhouette & geometry tree
+      expect(CHARACTERS).toHaveLength(15);
       expect(rigSignatures.size).toBe(CHARACTERS.length);
     });
 
-    it('flattens all 14 fighters to solid #121212 silhouette mode cleanly', () => {
+    it('flattens all 15 fighters to solid #121212 silhouette mode cleanly', () => {
       for (const char of CHARACTERS) {
         const view = render(
           <FighterAvatar

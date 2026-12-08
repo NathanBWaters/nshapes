@@ -831,7 +831,7 @@ export interface FighterDef {
   scalingPassives?: readonly [ScalingPassiveId, ScalingPassiveId, ScalingPassiveId];
 }
 
-/** All 42 mutually-exclusive late-game Passives (14 playable fighters × 3; 1 active at a time). */
+/** All 45 mutually-exclusive late-game Passives (15 playable fighters × 3; 1 active at a time). */
 export type ScalingPassiveId =
   | 'tabby_scar_ledger' | 'tabby_demolition_fervor' | 'tabby_cataclysm_purr'
   | 'fox_afterburner' | 'fox_wildfire_sly' | 'fox_phantom_heist'
@@ -846,7 +846,8 @@ export type ScalingPassiveId =
   | 'octopus_grand_prestige' | 'octopus_ink_mirror' | 'octopus_kraken_choreography'
   | 'jellyfish_eye_of_supercell' | 'jellyfish_voltaic_conduit' | 'jellyfish_tempest_conductor'
   | 'viper_neurotoxin_fangs' | 'viper_serpent_parry' | 'viper_hydra_shedding'
-  | 'hare_symphonic_crescendo' | 'hare_double_time_echo' | 'hare_fermata_overture';
+  | 'hare_symphonic_crescendo' | 'hare_double_time_echo' | 'hare_fermata_overture'
+  | 'monkey_golden_finale' | 'monkey_bounty_king' | 'monkey_trickster_hoard';
 
 export interface ScalingPassiveDef extends RuleSource {
   id: ScalingPassiveId;
@@ -960,7 +961,8 @@ export type PassiveId =
   | 'three_shell_finale'
   | 'voltaic_storm'
   | 'coiled_ambush'
-  | 'four_four_pocket';
+  | 'four_four_pocket'
+  | 'third_card_crown';
 
 export interface PassiveDef {
   id: PassiveId;
@@ -1206,6 +1208,7 @@ export type RunEventType =
   | 'storm_start' | 'storm_escalate' | 'storm_satisfied' | 'storm_end' | 'storm_backlash'
   | 'viper_strike' | 'viper_overextend'
   | 'beat_hit' | 'beat_miss'
+  | 'monkey_crown'
   /** A mistake was forgiven by a free-mistake modifier */
   | 'free_mistake'
   // rule effects
@@ -1473,6 +1476,8 @@ export interface PassiveState {
   hareFermataShield: boolean;
   /** March Hare: toggles every 2nd Peak Harmony On-Beat to deterministically queue doubleNext */
   harePeakToggle: boolean;
+  /** Crafty Platypus: consecutive manual matches containing >=1 face-down Veiled card (resets on skip or mistake) */
+  platypusBlindChain: number;
   /** Generic JSON-safe runtime slots for selectable late-term Scaling Passives */
   scalingStacks?: number;
   scalingMult?: number;

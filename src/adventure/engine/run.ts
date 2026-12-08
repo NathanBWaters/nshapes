@@ -1670,7 +1670,7 @@ const applyMatch = (
   // Rewards (including dynamic Bounty Atlas `markedCardBonusCoins` across ALL Mark flavors)
   const markedBonusCoins = markedInSet > 0 ? markedInSet * (m.markedCardBonusCoins ?? 0) : 0;
   const rewardMoney = rewards.reduce((sum, r) => sum + (r.money ?? 0), 0);
-  const money = rewardMoney + markedBonusCoins + (fx?.bonusCoins ?? 0) + purity.coins + newPassives.bonusCoins;
+  const money = Math.max(0, rewardMoney + markedBonusCoins + (fx?.bonusCoins ?? 0) + purity.coins + newPassives.bonusCoins);
   addCoins(d, money);
   heal(d, rewards.reduce((sum, r) => sum + (r.healing ?? 0), 0) + (fx?.bonusHealing ?? 0));
   const baseHints = rewards.reduce((sum, r) => sum + (r.hint ?? 0), 0) + (fx?.bonusHints ?? 0);

@@ -109,15 +109,15 @@ const LABEL: Partial<Record<RunEventType, (l: FightLogLine) => string | null>> =
   contraband: l => `Contraband Match (+${l.amount ?? 0} forged heist)`,
   stamp_ready: () => 'Forgery Stamp recharged',
   felony_bust: l => (l.text ? `Felony Bust (${l.text})` : 'Felony Bust (−2 hearts, −1 Grace)'),
-  shell_veil: () => 'Shell flipped Veiled',
-  shell_match: l => (l.text ? `Blind Shell matched (${l.text})` : 'Blind Shell matched'),
+  shell_veil: () => 'Shell flipped face-down',
+  shell_match: l => (l.text ? `Shell Game blind chain (${l.text})` : 'Shell Game blind match'),
   shell_peek: l =>
     l.text === 'X-Ray!'
-      ? 'X-Ray peeked all Veiled shells'
+      ? 'X-Ray peeked all face-down shells'
       : l.text === 'Auto-Lift'
-        ? 'Veiled shell auto-lifted'
-        : 'Peeked a Veiled shell',
-  shell_snap: l => (l.text ? `Shell Snap (${l.text})` : 'Veiled miss (−3s)'),
+        ? 'Face-down shell auto-lifted'
+        : 'Peeked a face-down shell',
+  shell_snap: l => (l.text ? `Shell Snap (${l.text})` : 'Face-down miss (−3s)'),
   storm_start: () => 'Voltaic Storm Tier 1 (+1 trait, 10s)',
   storm_escalate: l => (l.text ? `Voltaic Storm: ${l.text}` : 'Voltaic Storm Tier 2 (+2 traits, +10s)'),
   storm_satisfied: () => 'Storm survival satisfied (Safe!)',
@@ -138,6 +138,12 @@ const LABEL: Partial<Record<RunEventType, (l: FightLogLine) => string | null>> =
   viper_overextend: () => 'Slow Stretch: Missed 2nd match (−1 heart)',
   beat_hit: l => (l.text ? `On-Beat (${l.text})` : `On-Beat Harmony ${l.amount ?? 1}`),
   beat_miss: l => (l.text ? `Off-Beat (${l.text})` : 'Off-Beat (Harmony reset)'),
+  monkey_crown: l =>
+    l.text
+      ? `Third-Card Crown: ${l.text}${l.amount ? ` (+${fmt(l.amount)})` : ''}`
+      : l.amount
+        ? `Third-Card Crown (+${fmt(l.amount)})`
+        : 'Third-Card Crown (3×)',
 };
 
 const humanize = (t: string) => t.charAt(0).toUpperCase() + t.slice(1).replace(/_/g, ' ');
@@ -368,9 +374,14 @@ export const setMathRows = (
         value: signed(item.amount),
         ...(item.note ? { sub: item.note } : {}),
         ...(item.sourceRef ? { sourceRef: item.sourceRef } : {}),
-        explain: item.sourceRef
-          ? `${item.label} added ${signed(item.amount)} flat base damage to this match${item.note ? ` (${item.note})` : ''}. Tap below to inspect the source.`
-          : `${item.label} added ${signed(item.amount)} flat base damage to this match${item.note ? ` (${item.note})` : ''}.`,
+        explain:
+          item.amount < 0
+            ? item.sourceRef
+              ? `${item.label} reduced base damage by ${signed(item.amount)} on this match${item.note ? ` (${item.note})` : ''}. Tap below to inspect the source.`
+              : `${item.label} reduced base damage by ${signed(item.amount)} on this match${item.note ? ` (${item.note})` : ''}.`
+            : item.sourceRef
+              ? `${item.label} added ${signed(item.amount)} flat base damage to this match${item.note ? ` (${item.note})` : ''}. Tap below to inspect the source.`
+              : `${item.label} added ${signed(item.amount)} flat base damage to this match${item.note ? ` (${item.note})` : ''}.`,
       });
     }
     const diff = Math.round((m.flatBonus - accounted) * 10) / 10;

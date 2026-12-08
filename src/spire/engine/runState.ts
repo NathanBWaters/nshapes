@@ -172,6 +172,7 @@ export const FIGHTER_WANTED_TAGS: Readonly<Record<CharacterName, readonly Synerg
   'Chill Capybara': ['shape_bolt', 'shading'],
   'Sleepy Sloth': ['streaks', 'time'],
   'March Hare': ['time', 'echoes'],
+  Monkey: ['board_power', 'holo', 'marks', 'coins', 'sticky', 'hazards'],
 };
 
 /**

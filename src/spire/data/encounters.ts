@@ -140,7 +140,7 @@ export const STARTER_KITS: Record<CharacterName, FighterStarterKit> = {
     startingCoins: 100,
     startingHints: 2,
     startingGraces: 2,
-    tagline: 'Three-Shell blind magician — doubles 3rd-tap Magnet strikes and cashes in Veiled memory shells.',
+    tagline: 'Shell-game memory trickster — pairs Magnet Marks with rising face-down blind chains.',
   },
   'Chill Capybara': {
     fighter: 'Chill Capybara',
@@ -168,6 +168,15 @@ export const STARTER_KITS: Record<CharacterName, FighterStarterKit> = {
     startingHints: 2,
     startingGraces: 2,
     tagline: '4/4 Beat Pocket conductor — builds on-beat Harmony stacks to empower razor-sharp Glass Sword hits.',
+  },
+  Monkey: {
+    fighter: 'Monkey',
+    starterWeapon: 'bounty-poster',
+    maxHearts: 7,
+    startingCoins: 115,
+    startingHints: 2,
+    startingGraces: 2,
+    tagline: 'Start with Bounty Poster — tap two plain cards first, then finish on a Wanted Mark for 3× damage!',
   },
 };
 

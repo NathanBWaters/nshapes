@@ -420,8 +420,19 @@ export const resolveDamageSourceMeta = (
   if (low.includes('contraband') || low.includes('counterfeit stamp') || low === 'honest tax') {
     return { id: 'passive:counterfeit_stamp', name: PASSIVES.counterfeit_stamp.name, kind: 'passive', icon: PASSIVES.counterfeit_stamp.icon };
   }
-  if (low.includes('3rd-tap finale') || low.includes('blind 3rd finale') || low === 'blind shell' || low.includes('three-shell finale') || low === 'plain tell') {
+  if (
+    low.includes('shell game') ||
+    low.includes('multi-shell sweep') ||
+    low.includes('3rd-tap finale') ||
+    low.includes('blind 3rd finale') ||
+    low === 'blind shell' ||
+    low.includes('three-shell finale') ||
+    low === 'plain tell'
+  ) {
     return { id: 'passive:three_shell_finale', name: PASSIVES.three_shell_finale.name, kind: 'passive', icon: PASSIVES.three_shell_finale.icon };
+  }
+  if (low.includes('third-card crown') || low.includes('1st & 2nd card')) {
+    return { id: 'passive:third_card_crown', name: PASSIVES.third_card_crown.name, kind: 'passive', icon: PASSIVES.third_card_crown.icon };
   }
   if (low.includes('voltaic') || low.includes('supercell') || low === 'calm damper') {
     return { id: 'passive:voltaic_storm', name: PASSIVES.voltaic_storm.name, kind: 'passive', icon: PASSIVES.voltaic_storm.icon };

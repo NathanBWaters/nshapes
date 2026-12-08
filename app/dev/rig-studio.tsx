@@ -118,8 +118,8 @@ function findSwatchColor(
 }
 
 /**
- * Builds each character's reference showcase outfit across all 14 fighters
- * (original 6 Google Doc looks + thematic Wave-2 showcase kits).
+ * Builds each character's reference showcase outfit across all 15 fighters
+ * (original 6 Google Doc looks + thematic Wave-2 & Canopy showcase kits).
  */
 function buildDocReferenceLook(charId: RigCharacterId): {
   equipped: Partial<Record<CosmeticSlot, CosmeticItemDef | null>>;
@@ -249,6 +249,20 @@ function buildDocReferenceLook(charId: RigCharacterId): {
         equipped: { hat: beanie, neck: bowtie },
         colorOverrides: mustard ? { neck: mustard } : {},
         label: 'Wave 2 · Conductor Bowtie',
+      };
+    }
+    case 'monkey': {
+      const crown = findCosmeticByKeywords(hats, ['royal_crown', 'crown']);
+      const scarf = findCosmeticByKeywords(necks, ['striped_fringe_scarf', 'star_bandana']);
+      const gold = findSwatchColor(crown, ['sovereign_gold', 'gold']);
+      const ochre = findSwatchColor(scarf, ['honey_ochre', 'amber', 'terracotta_red']);
+      return {
+        equipped: { hat: crown, neck: scarf },
+        colorOverrides: {
+          ...(gold ? { hat: gold } : {}),
+          ...(ochre ? { neck: ochre } : {}),
+        },
+        label: 'Canopy · Third-Card Crown',
       };
     }
     case 'axolotl':

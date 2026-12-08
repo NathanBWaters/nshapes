@@ -258,7 +258,7 @@ export const EVENT_FX: Record<RunEventType, FxRow | null> = {
   shield_gained: { color: C.shield, aura: true, fighter: 'powerup', label: e => `+${n(e) || 1} SHIELD` },
   shield_blocked: { color: C.shield, aura: true, bump: ['hearts'], fighter: 'powerup', label: e => (e.text ? e.text.toUpperCase() : 'SHIELDED!') },
 
-  // ── 8 Brotato Fighters: Cairn, Ember, Ladder, Contraband, Shell, Storm, Viper, Beat ──
+  // ── 9 Brotato Fighters: Cairn, Ember, Ladder, Contraband, Shell, Storm, Viper, Beat, Monkey ──
   cairn_petrify: { color: '#6F7A82', board: 'sparkle', bump: ['passive:living_monument'], label: () => 'CAIRN T1' },
   cairn_chisel: { color: '#7DAE8A', board: 'sparkle', bump: ['passive:living_monument'], fighter: 'powerup', label: e => e.text ?? `CAIRN T${n(e)}` },
   cairn_shatter: { color: C.pinata, board: 'burst', orb: 'damage', to: 'foe', bump: ['passive:living_monument'], shake: true, fighter: 'ecstatic', enemy: 'criticalHit', label: e => (e.text ?? 'SHATTER!').toUpperCase() },
@@ -272,7 +272,7 @@ export const EVENT_FX: Record<RunEventType, FxRow | null> = {
   stamp_ready: { color: C.grace, aura: true, bump: ['passive:counterfeit_stamp'], fighter: 'powerup', label: () => 'STAMP READY!' },
   felony_bust: { color: C.sour, orb: 'dark', from: 'foe', to: 'hearts', bump: ['hearts', 'graces'], fighter: 'pain', enemy: 'gloat', labelColor: C.sour, label: e => e.text ?? 'FELONY BUST!' },
   shell_veil: { color: '#6A3256', board: 'puff' },
-  shell_match: { color: C.evo, board: 'sparkle', orb: 'spark', from: 'passive:three_shell_finale', to: 'foe', bump: ['passive:three_shell_finale'], fighter: 'ecstatic', enemy: 'hit', label: e => (e.text ?? 'BLIND SHELL!').toUpperCase() },
+  shell_match: { color: C.evo, board: 'sparkle', orb: 'spark', from: 'passive:three_shell_finale', to: 'foe', bump: ['passive:three_shell_finale'], fighter: 'ecstatic', enemy: 'hit', label: e => (e.text ?? 'SHELL GAME!').toUpperCase() },
   shell_peek: { color: C.purity, board: 'sparkle', label: () => 'PEEK' },
   shell_snap: { color: C.sour, board: 'puff', bump: ['clock'], fighter: 'pain', labelColor: C.sour, label: e => e.text ?? 'SHELL SNAP!' },
   storm_start: { color: C.surge, sweep: 'surge', bump: ['passive:voltaic_storm'], fighter: 'powerup', label: () => 'STORM T1! 10s' },
@@ -284,4 +284,5 @@ export const EVENT_FX: Record<RunEventType, FxRow | null> = {
   viper_overextend: { color: C.sour, orb: 'dark', from: 'foe', to: 'hearts', bump: ['hearts', 'passive:coiled_ambush'], fighter: 'pain', labelColor: C.sour, label: () => 'OVEREXTENDED −1♥' },
   beat_hit: { color: C.time, aura: true, bump: ['passive:four_four_pocket'], fighter: 'ecstatic', label: e => e.text ?? `HARMONY ${n(e)}` },
   beat_miss: { color: C.sour, bump: ['passive:four_four_pocket'], labelColor: C.sour, label: e => (e.text ?? 'OFF-BEAT').toUpperCase() },
+  monkey_crown: { color: C.coin, board: 'burst', orb: 'spark', from: 'passive:third_card_crown', to: 'foe', bump: ['passive:third_card_crown'], fighter: 'ecstatic', enemy: 'criticalHit', labelColor: C.coinText, label: e => (e.text ?? '3× CROWN!').toUpperCase() },
 };

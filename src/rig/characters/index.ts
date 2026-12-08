@@ -9,6 +9,7 @@ import { CRAFTY_PLATYPUS_RIG } from './craftyPlatypus';
 import { EMBER_TIGER_RIG } from './emberTiger';
 import { EMPEROR_PENGUIN } from './emperorPenguin';
 import { MARCH_HARE_RIG } from './marchHare';
+import { MONKEY } from './monkey';
 import { ORANGE_TABBY } from './orangeTabby';
 import { PANDA } from './panda';
 import { PLUMP_PIG_RIG } from './plumpPig';
@@ -31,6 +32,8 @@ export {
   EMPEROR_PENGUIN,
   MARCH_HARE_RIG,
   MARCH_HARE_RIG as MARCH_HARE,
+  MONKEY,
+  MONKEY as MONKEY_RIG,
   ORANGE_TABBY,
   PANDA,
   PLUMP_PIG_RIG,
@@ -41,7 +44,7 @@ export {
 };
 
 /**
- * All 14 playable NShapes fighters on the unified front-facing 100x100 Mashimaro /
+ * All 15 playable NShapes fighters on the unified front-facing 100x100 Mashimaro /
  * mochi plush mannequin, ordered identically to `FIGHTERS` in `src/adventure/data/fighters.ts`.
  */
 export const CHARACTERS: readonly CharacterAppearanceDef[] = [
@@ -59,6 +62,7 @@ export const CHARACTERS: readonly CharacterAppearanceDef[] = [
   CHILL_CAPYBARA_RIG,
   SLEEPY_SLOTH_RIG,
   MARCH_HARE_RIG,
+  MONKEY,
 ] as const;
 
 export const CHARACTERS_BY_ID: Readonly<Record<RigCharacterId, CharacterAppearanceDef>> = {
@@ -76,6 +80,7 @@ export const CHARACTERS_BY_ID: Readonly<Record<RigCharacterId, CharacterAppearan
   chill_capybara: CHILL_CAPYBARA_RIG,
   sleepy_sloth: SLEEPY_SLOTH_RIG,
   march_hare: MARCH_HARE_RIG,
+  monkey: MONKEY,
 };
 
 /**

@@ -128,7 +128,7 @@ export const CHARACTERS: Character[] = [
   },
   {
     name: 'Crafty Platypus',
-    description: 'Three-shell illusionist who doubles the 3rd-tapped card and cashes in blind shells',
+    description: 'Shell-game trickster who flashes new cards before flipping them face-down for rising blind-match chains',
     startingWeapons: ['Echo Stone', "Fortune's Favor"],
     icon: 'ui/platypus',
     baseStats: {}
@@ -152,6 +152,13 @@ export const CHARACTERS: Character[] = [
     description: 'Beat-window conductor climbing Harmony inside the pulsing emerald pocket',
     startingWeapons: ['Chrono Shard', 'Echo Stone'],
     icon: 'delapouite/rabbit',
+    baseStats: {}
+  },
+  {
+    name: 'Monkey',
+    description: 'Tap-order trickster whose 1st and 2nd cards count half while the 3rd selected card hits for triple',
+    startingWeapons: ["Fortune's Favor", 'Echo Stone'],
+    icon: 'lorc/monkey',
     baseStats: {}
   },
 ];
@@ -737,7 +744,6 @@ export const LEGACY_WEAPON_IDS: Readonly<Record<string, { id: string; tier: numb
   'prismatic-perfection': null,
   'tabula-rasa': null,
   'desperate-measures': null,
-  snowball: null,
 };
 
 /** What an old weapon's rarity was, so a refund of its Workshop tiers uses the price it was bought at. */
@@ -751,7 +757,7 @@ export const LEGACY_WEAPON_RARITY: Readonly<Record<string, WeaponRarity>> = {
   'temporal-core': 'epic', 'vital-core': 'epic', 'prophets-vision': 'epic', 'life-bloom': 'epic',
   'enlightened-eye': 'epic', 'hourglass-of-ages': 'epic', 'entropy-engine': 'epic',
   'mystic-sight-legendary': 'legendary', 'chain-reaction-legendary': 'legendary', 'fortunes-eye': 'rare',
-  'prismatic-perfection': 'legendary', 'tabula-rasa': 'legendary', 'desperate-measures': 'legendary', snowball: 'legendary',
+  'prismatic-perfection': 'legendary', 'tabula-rasa': 'legendary', 'desperate-measures': 'legendary',
   ...Object.fromEntries(
     Object.entries(LEGACY_WEAPON_IDS)
       .filter(([id, to]) => (to === null && !id.endsWith('-mastery') ? false : to === null || id.endsWith('-rare')))

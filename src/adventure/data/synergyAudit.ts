@@ -181,6 +181,7 @@ const addScale = (out: Set<SynergyAttrId>, scale: Scale) => {
       out.add('max_hearts');
       break;
     case 'coinsDiv5':
+    case 'coinsDiv10':
       out.add('coins');
       break;
     case 'orangeOnBoard':
@@ -585,6 +586,13 @@ const addCondition = (out: Set<SynergyAttrId>, c: Condition) => {
       else if (c.tag === 'sticky') out.add('sticky');
       else if (c.tag === 'hazard') out.add('hazards');
       else out.add('board_power');
+      break;
+    case 'blindChainAtLeast':
+      out.add('streaks');
+      break;
+    case 'veiledInSetAtLeast':
+      out.add('board_power');
+      out.add('streaks');
       break;
     case 'stormTierAtLeast':
       out.add('shape_bolt');

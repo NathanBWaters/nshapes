@@ -732,9 +732,13 @@ describe('Adventure Data & Persistence bugfix regressions', () => {
     expect(MECHANICS.fighter_raccoon.body.join(' ')).toContain('every 4 honest matches');
     expect(MECHANICS.fighter_raccoon.body.join(' ')).toContain('+6 & ×1.15');
     expect(MECHANICS.fighter_raccoon.body.join(' ')).toContain('×0.80');
-    // Crafty Platypus: +7 & ×1.18, +14 tapped 3rd
-    expect(MECHANICS.fighter_octopus.body.join(' ')).toContain('+7 & ×1.18');
-    expect(MECHANICS.fighter_octopus.body.join(' ')).toContain('+14 tapped 3rd');
+    // Crafty Platypus (Shell Game): 2.5s preview, ×1.30 blind start, +30% consecutive chain
+    expect(MECHANICS.fighter_octopus.body.join(' ')).toContain('2.5s');
+    expect(MECHANICS.fighter_octopus.body.join(' ')).toContain('×1.30');
+    expect(MECHANICS.fighter_octopus.body.join(' ')).toContain('+30%');
+    // Monkey (Third-Card Crown): 0.5× early cards, 3× 3rd card
+    expect(MECHANICS.fighter_monkey.body.join(' ')).toContain('0.5×');
+    expect(MECHANICS.fighter_monkey.body.join(' ')).toContain('3×');
     // Chill Capybara: +7 & ×1.35, +14 & ×1.70, calm ×0.80
     expect(MECHANICS.fighter_storm.body.join(' ')).toContain('+7 & ×1.35');
     expect(MECHANICS.fighter_storm.body.join(' ')).toContain('+14 & ×1.70');

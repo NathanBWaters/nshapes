@@ -27,7 +27,7 @@ import type { CharacterName } from '@/types';
 import type { IconName } from '@/components/Icon';
 import { migrateSkillNodeId, normalizeFighterName } from '@/utils/fighterMigration';
 import type { PassiveId, SkillNode, TreePos } from '../types';
-import type { Area, Condition, Effect, Modifiers, Rule, SlotPowerTarget, TraitPredicate, Trigger } from '../rules/types';
+import type { Area, CardInSetTag, Condition, Effect, Modifiers, Rule, SlotPowerTarget, TraitPredicate, Trigger } from '../rules/types';
 import { FIGHTERS } from './fighters';
 import { LEVELS } from './levels';
 import { getBiome } from './biomes';
@@ -92,6 +92,7 @@ const SLUG: Record<CharacterName, string> = {
   'Chill Capybara': 'jellyfish',
   'Sleepy Sloth': 'viper',
   'March Hare': 'hare',
+  Monkey: 'monkey',
 };
 
 // ─── Tiny authoring helpers ─────────────────────────────────────────────────
@@ -153,8 +154,8 @@ const T = {
   ladderClimb: (minRung?: 2 | 3 | 4): Trigger =>
     minRung ? { on: 'ladderClimb', minRung } : { on: 'ladderClimb' },
   contrabandSet: { on: 'contrabandSet' } as Trigger,
-  blindShellMatched: (focalOnly?: boolean): Trigger =>
-    focalOnly ? { on: 'blindShellMatched', focalOnly: true } : { on: 'blindShellMatched' },
+  blindShellMatched: (minVeiled?: number): Trigger =>
+    minVeiled && minVeiled > 1 ? { on: 'blindShellMatched', minVeiled } : { on: 'blindShellMatched' },
   stormChanged: (phase: 'start' | 'escalate' | 'satisfied' | 'end'): Trigger => ({ on: 'stormChanged', phase }),
   viperStrike: (step: 1 | 2 | 3 | 4): Trigger => ({ on: 'viperStrike', step }),
   onBeat: (minHarmony?: number): Trigger =>
@@ -212,11 +213,21 @@ const C = {
   ladderRungAtLeast: (n: number): Condition => ({ kind: 'ladderRungAtLeast', n }),
   /** Bandit Raccoon: current Set is a Contraband Set */
   contrabandSet: { kind: 'contrabandSet' } as Condition,
-  /** Mimic Octopus: focal 3rd-tapped (or 1st with Kraken Finale) card carries `tag` */
+  /** Matched cards include at least `min` (default 1) card carrying `tag` */
+  cardInSet: (tag: CardInSetTag, min?: number): Condition => ({
+    kind: 'cardInSet',
+    tag,
+    ...(min !== undefined ? { min } : {}),
+  }),
+  /** Monkey: 3rd-tapped focal card carries `tag` */
   focalCardTagged: (tag: 'any_special' | 'holo' | 'marked' | 'sticky' | 'hazard' | 'veiled'): Condition => ({
     kind: 'focalCardTagged',
     tag,
   }),
+  /** Crafty Platypus: consecutive manual blind-shell match chain >= `n` (Echo-safe) */
+  blindChainAtLeast: (n: number): Condition => ({ kind: 'blindChainAtLeast', n }),
+  /** Crafty Platypus: current manual match contains at least `min` face-down shells (Echo-safe) */
+  veiledInSetAtLeast: (min: number): Condition => ({ kind: 'veiledInSetAtLeast', min }),
   /** Storm Jellyfish: active (or just-ended) Storm tier >= `n` */
   stormTierAtLeast: (n: 1 | 2): Condition => ({ kind: 'stormTierAtLeast', n }),
   /** Snap Viper: current or just-spent Coil multiplier >= `mult` */
@@ -1618,156 +1629,247 @@ const TREES: Record<CharacterName, TreeSpec> = {
     ],
   },
 
-  // Crafty Platypus: six-spoke star centered on Three-Shell Finale (`[3,4]`).
-  // 6 spokes branch into Holo/Prism, Echoes/Links, Hazards, Marks/Sticky,
-  // Board-Power/Coins, and Hints/Time up to the sealed finale apex.
+  // Crafty Platypus: six-spoke star centered on Shell Game (`[3,4]`).
+  // 6 spokes branch into Holo, Board-Power, Hints, Marks, Coins, and Streaks
+  // across blind-chain & multi-shell sweeps up to the sealed Grand Shell Finale apex.
   'Crafty Platypus': {
     roots: [[3, 4]],
     nodes: {
       'b1-1': [
         'Pearl Sheen',
         'delapouite/sparkles',
-        'Blind Shell matches turn 1 card Holo (40%, or 100% when tapped 3rd!).',
-        {
-          rules: [
-            on(T.blindShellMatched(), [E.convert('holo', 1)], [C.chance(40)]),
-            on(T.blindShellMatched(true), [E.convert('holo', 1)], undefined, 'Pearl Sheen!'),
-          ],
-        },
+        '+5% Holo card chance on dealt cards.',
+        { modifiers: { holoChance: 5 } },
         1,
         [2, 3],
       ],
       'b1-2': [
-        'Prism Trick',
+        'Prism Shell',
         'lorc/rainbow-star',
-        '+1 max Veiled Shell cap; Rainbows deal +8 and turn 1 board card Holo.',
-        {
-          modifiers: { passiveTuning: { 'mimic.shellMax': 1 } },
-          rules: [on(T.rainbow, [E.damage(8), E.convert('holo', 1)], undefined, 'Prism Trick!')],
-        },
+        'Face-down matches turn 1 random card Holo.',
+        rule(T.blindShellMatched(), [E.convert('holo', 1)], undefined, 'Prism Shell!'),
         2,
         [1, 2],
       ],
       'b1-3': [
-        'Iridescent Finale',
+        'Iridescent Chain',
         'lorc/crystal-shine',
-        'Tapping a Holo 3rd multiplies match damage by ×1.2 and powers up active evolutions.',
+        'At blind chain 2+, face-down matches hit ×1.4 and turn 1 card Holo.',
         {
-          modifiers: { conditionalMultiplier: [{ when: [C.focalCardTagged('holo')], multiplier: 1.20 }] },
-          rules: [on(T.manualSet, [E.extend(2500)], [C.focalCardTagged('holo')], 'Iridescent!')],
+          modifiers: {
+            conditionalMultiplier: [{ when: [C.veiledInSetAtLeast(1), C.blindChainAtLeast(2)], multiplier: 1.40 }],
+          },
+          rules: [on(T.blindShellMatched(), [E.convert('holo', 1)], [C.blindChainAtLeast(2)], 'Iridescent!')],
         },
         5,
         [2, 1],
       ],
-      'b2-1': ['Phantom Flip', 'lorc/echo-ripples', 'Tapping a Blind Shell 3rd has a 40% chance to fire an Echo Match.', rule(T.blindShellMatched(true), [E.autoSet], [C.chance(40)], 'Phantom Flip!'), 1, [4, 3]],
+      'b2-1': [
+        'Memory Slots',
+        'lorc/anvil-impact',
+        'Face-down matches stamp +2 permanent Board-Slot Power on matched spots.',
+        rule(T.blindShellMatched(), [E.empowerSlots(2, 'matched')], undefined, 'Memory Slots!'),
+        1,
+        [4, 3],
+      ],
       'b2-2': [
-        'Paddle Tether',
-        'lorc/linked-rings',
-        'Blind Shell matches Link 2 cards; Echo Matches deal +10 bonus damage.',
-        {
-          rules: [
-            on(T.blindShellMatched(), [E.link(1)]),
-            on(T.echoSet, [E.damage(10)], undefined, 'Tether!'),
-          ],
-        },
+        'Double Sweep',
+        'lorc/anvil',
+        'Matching 2+ face-down cards at once adds +2 Card Power to the board.',
+        rule(T.blindShellMatched(2), [E.empower(2)], undefined, 'Double Sweep!'),
         2,
         [5, 2],
       ],
-      'b2-3': ['Paddle-Tail Relay', 'lorc/two-shadows', 'Every 2nd Blind Shell match fires an Echo Match and doubles next trigger.', { rules: [{ trigger: T.blindShellMatched(), everyNth: 2, effects: [E.autoSet, E.doubleNext], callout: 'Paddle-Tail!' }] }, 5, [4, 1]],
-      'b3-1': ['Fog Diver', 'lorc/lantern-flame', 'Fog Lantern cards count as face-down Shells; blind Shell bonus rises +4 damage.', { modifiers: { passiveTuning: { 'mimic.blindFlat': 4, 'mimic.fogAsShell': 1 } } }, 1, [2, 4]],
-      'b3-2': ['Smoke Trick', 'darkzaitzev/smoke-bomb', 'Tapping a Hazard or Fog card 3rd deals +12 and cleanses 1 Hazard.', rule(T.manualSet, [E.damage(12), E.cleanseOneHazard], [C.focalCardTagged('hazard')], 'Smoke Trick!'), 2, [1, 4]],
-      'b3-3': ['Phantom Trap', 'delapouite/plastic-duck', 'Defusing a Hazard turns 1 card Holo and blasts 2 random cards.', rule(T.trapDefused, [E.convert('holo', 1), E.explode(A.random(2))], undefined, 'Phantom Trap!'), 4, [0, 5]],
+      'b2-3': [
+        'Shell Momentum',
+        'lorc/two-shadows',
+        'Face-down chain steps grow +15% stronger per consecutive match.',
+        tune('mimic.blindChainStep', 0.15),
+        5,
+        [4, 1],
+      ],
+      'b3-1': [
+        'Sharp Eye',
+        'lorc/light-bulb',
+        'Using a Hint X-Rays all face-down cards for 4s.',
+        rule(T.hintUsed, [E.revealShells(4000, 0)], undefined, 'X-Ray!'),
+        1,
+        [2, 4],
+      ],
+      'b3-2': [
+        'Photographic Peek',
+        'lorc/eyeball',
+        'New face-down cards flash face-up +1.5s longer before flipping.',
+        tune('mimic.shellFlashMs', 1500),
+        2,
+        [1, 4],
+      ],
+      'b3-3': [
+        'Card Shark Peek',
+        'lorc/third-eye',
+        'Every 3rd match X-Rays face-down cards for 2.5s and adds +1 Card Power.',
+        { rules: [{ trigger: T.nth(3), effects: [E.revealShells(2500, 1)], callout: 'X-Ray!' }] },
+        4,
+        [0, 5],
+      ],
       'b4-1': [
-        'Sleight Mark',
+        'Shell Mark',
         'lorc/archery-target',
-        'Blind Shell matches Mark 2 cards; tapping a Mark 3rd deals +10.',
-        {
-          modifiers: { conditionalDamage: [{ when: [C.focalCardTagged('marked')], amount: 10 }] },
-          rules: [on(T.blindShellMatched(), [E.mark(2)])],
-        },
+        'Face-down matches Mark 1 random card and deal +4 bonus damage.',
+        rule(T.blindShellMatched(), [E.mark(1), E.damage(4)], undefined, 'Shell Mark!'),
         1,
         [4, 4],
       ],
       'b4-2': [
-        'Shell Cracker',
-        'delapouite/sticky-boot',
-        'Tapping a Sticky card 3rd cracks it instantly and deals +10 bonus damage.',
+        'Marked Shell',
+        'delapouite/wanted-reward',
+        'Matching a face-down card with a Marked card hits ×1.25 damage.',
         {
-          modifiers: { passiveTuning: { 'mimic.focalInstaCrack': 1 } },
-          rules: [on(T.manualSet, [E.damage(10)], [C.focalCardTagged('sticky')], 'Shell Cracker!')],
+          modifiers: {
+            conditionalMultiplier: [{ when: [C.veiledInSetAtLeast(1), C.cardInSet('marked')], multiplier: 1.25 }],
+          },
         },
         2,
         [5, 4],
       ],
-      'b4-3': ['Bounty Illusion', 'delapouite/pinata', 'Every 3rd Blind Shell spawns a Sticky Piñata (+18) and Marks 1 card.', { rules: [{ trigger: T.blindShellMatched(), everyNth: 3, effects: [E.makeSticky(1, { bounty: 18, asPinata: true }), E.mark(1)], callout: 'Piñata!' }] }, 4, [6, 5]],
-      'b5-1': ['Three-Card Monte', 'lorc/crown-coin', 'Blind Shell matches drop +3 coins and add +2 Card Power to board.', rule(T.blindShellMatched(), [E.coins(3), E.empower(2)], undefined, 'Monte!'), 1, [2, 5]],
-      'b5-2': ['Weighted Shell', 'lorc/anvil-impact', 'Tapping any special card 3rd stamps +1 permanent Board-Slot Power there.', rule(T.manualSet, [E.empowerSlots(1, 'last_slot')], [C.focalCardTagged('any_special')], 'Weighted!'), 3, [1, 7]],
+      'b4-3': [
+        'Bounty Sweep',
+        'delapouite/pinata',
+        'Matching 2+ face-down cards at once Marks 2 cards and deals +14 damage.',
+        rule(T.blindShellMatched(2), [E.mark(2), E.damage(14)], undefined, 'Bounty Sweep!'),
+        4,
+        [6, 5],
+      ],
+      'b5-1': [
+        'Three-Card Monte',
+        'lorc/crown-coin',
+        'Face-down matches award +2 battle coins.',
+        rule(T.blindShellMatched(), [E.coins(2)], undefined, 'Monte!'),
+        1,
+        [2, 5],
+      ],
+      'b5-2': [
+        'Double Hustle',
+        'delapouite/two-coins',
+        'Matching 2+ face-down cards at once awards +5 bonus coins.',
+        rule(T.blindShellMatched(2), [E.coins(5)], undefined, 'Jackpot!'),
+        3,
+        [1, 7],
+      ],
       'b5-3': [
-        "Hustler's Vault",
+        'Shell Hustle',
         'delapouite/coins-pile',
-        'Blind 3rd taps drop +5 coins & +3 Card Power; special bonus matches drop +3 coins.',
-        {
-          rules: [
-            on(T.blindShellMatched(true), [E.coins(5), E.empower(3)], undefined, 'Vault!'),
-            on(T.bonusCard, [E.coins(3)], [C.focalCardTagged('any_special')]),
-          ],
-        },
+        'At blind chain 2+, face-down matches add +1 damage per 5 coins (max +15).',
+        rule(
+          T.blindShellMatched(),
+          [{ do: 'damage', amount: 1, per: 'coinsDiv5', cap: 15 }],
+          [C.blindChainAtLeast(2)],
+          'Shell Hustle!'
+        ),
         4,
         [2, 9],
       ],
       'b6-1': [
-        'Photographic Peek',
-        'lorc/eyeball',
-        'Shells stay face-up +1.0s longer before flipping; wave start +1 Hint.',
+        'Chain Rhythm',
+        'lorc/stopwatch',
+        'Combo window +2s, and face-down matches add +1 Combo step.',
         {
-          modifiers: { passiveTuning: { 'mimic.flashMs': 1000 } },
-          rules: [on(T.waveStart, [E.hint(1)])],
+          modifiers: { passiveTuning: { 'combo.windowMs': 2000 } },
+          rules: [on(T.blindShellMatched(), [E.combo(1)])],
         },
         1,
         [4, 5],
       ],
-      'b6-2': ['Card Shark Peek', 'lorc/light-bulb', 'Every 4th match X-rays all Shells 1.5s (+4 Card Power) staying blind.', { rules: [{ trigger: T.manualSet, everyNth: 4, effects: [E.revealShells(1500, 4)], callout: 'X-Ray!' }] }, 3, [5, 7]],
+      'b6-2': [
+        'Safety Net',
+        'lorc/checked-shield',
+        'Your first skipped face-down match each wave keeps your blind chain intact.',
+        tune('mimic.chainKeepSkip', 1),
+        3,
+        [5, 7],
+      ],
       'b6-3': [
-        'Sleight Clock',
+        'Chain Master',
         'lorc/hourglass',
-        'Spending a Hint X-rays Shells 2s & freezes 2s; Blind +1.5s (max 10×).',
+        'At blind chain 3+, face-down matches add +2s to the clock (max +20s).',
         {
           rules: [
-            on(T.hintUsed, [E.revealShells(2000, 0), E.freeze(2000)], undefined, 'Sleight!'),
-            { trigger: T.blindShellMatched(), effects: [E.time(1.5)], maxPerFight: 10 },
+            {
+              trigger: T.blindShellMatched(),
+              when: [C.blindChainAtLeast(3)],
+              effects: [E.time(2)],
+              maxPerFight: 10,
+              callout: 'Chain Time!',
+            },
           ],
         },
         4,
         [4, 9],
       ],
-      'x-1': ['Mirage Shine', 'lorc/mirror-mirror', 'Blind Shell multiplier rises +0.15×; Plain Tell softens (+0.10×).', { modifiers: { passiveTuning: { 'mimic.blindMult': 0.15, 'mimic.plainTellMult': 0.10 } } }, 3, [3, 2]],
+      'x-1': [
+        'Deep Chain',
+        'lorc/mirror-mirror',
+        'Face-down chain steps rise +15% more, but wrong face-down guesses cost +2s.',
+        { modifiers: { passiveTuning: { 'mimic.blindChainStep': 0.15, 'mimic.veiledMistakeSec': 2 } } },
+        3,
+        [3, 2],
+      ],
       'x-2': [
-        "Joker's Shell",
+        'Board Sweeper',
         'delapouite/card-joker',
-        'Every 5th Blind Shell converts 1 board card into a Wild Holo card!',
-        {
-          rules: [
-            {
-              trigger: T.blindShellMatched(),
-              everyNth: 5,
-              effects: [{ do: 'transformBoardCards', target: 'random', count: 1, makeWild: true, makeHolo: true }],
-              callout: 'Wild Shell!',
-            },
-          ],
-        },
+        'Matching 2+ face-down cards adds +35% damage for each extra face-down card.',
+        tune('mimic.multiShellStep', 0.35),
         3,
         [0, 3],
       ],
-      'x-3': ['Ripple Screen', 'lorc/checked-shield', 'Tapping a face-down Shell 3rd grants 1 wave Shield (up to twice per wave).', { rules: [{ trigger: T.blindShellMatched(true), maxPerWave: 2, effects: [E.shield(1, 'wave')], callout: 'Ripple Screen!' }] }, 3, [6, 3]],
-      'x-4': ['Sneak Punch', 'lorc/fist', 'Any match tapping a special card 3rd deals +6 base and +1 Combo step.', rule(T.manualSet, [E.damage(6), E.combo(1)], [C.focalCardTagged('any_special')], 'Sneak Punch!'), 3, [3, 6]],
-      'x-5': ['Golden Shell', 'lorc/shining-heart', 'Every 3rd Blind Shell heals 1 heart and turns 1 card into Card Power.', { rules: [{ trigger: T.blindShellMatched(), everyNth: 3, effects: [E.heal(1), E.convert('power', 1)], callout: 'Golden Shell!' }] }, 3, [3, 8]],
+      'x-3': [
+        'Fog Diver',
+        'lorc/lantern-flame',
+        'Fog Lantern cards act as face-down shells; face-down matches X-Ray 1s.',
+        {
+          modifiers: { passiveTuning: { 'mimic.fogAsShell': 1 } },
+          rules: [on(T.blindShellMatched(), [E.revealShells(1000, 0)], undefined, 'Fog Peek!')],
+        },
+        3,
+        [6, 3],
+      ],
+      'x-4': [
+        'Quick Peek',
+        'lorc/drama-masks',
+        'Each wave starts with 2 flashed face-down cards; face-down matches hit +25%.',
+        {
+          modifiers: {
+            passiveTuning: { 'mimic.waveStartShells': 2 },
+            conditionalMultiplier: [{ when: [C.veiledInSetAtLeast(1)], multiplier: 1.25 }],
+          },
+        },
+        3,
+        [3, 6],
+      ],
+      'x-5': [
+        'Steady Flash',
+        'lorc/shining-heart',
+        'Face-down cards flash +1s longer; every 3rd face-down match heals 1 heart.',
+        {
+          modifiers: { passiveTuning: { 'mimic.shellFlashMs': 1000 } },
+          rules: [{ trigger: T.blindShellMatched(), everyNth: 3, effects: [E.heal(1)], callout: 'Shell Mend!' }],
+        },
+        3,
+        [3, 8],
+      ],
       'cap-1': [
         'Grand Shell Finale',
         'ui/platypus',
-        'BOTH your 1st and 3rd tapped cards get ×2 Focal; Blind 3rd fires Echo!',
+        'At blind chain 2+, face-down matches fire an Echo Match and X-Ray shells for 2s.',
         {
-          modifiers: { passiveTuning: { 'mimic.doubleFirstAndThird': 1 } },
-          rules: [on(T.blindShellMatched(true), [E.autoSet], undefined, 'Grand Finale!')],
+          rules: [
+            on(
+              T.blindShellMatched(),
+              [E.autoSet, E.revealShells(2000, 0)],
+              [C.blindChainAtLeast(2)],
+              'Grand Finale!'
+            ),
+          ],
         },
         6,
         [3, 0],
@@ -1776,7 +1878,7 @@ const TREES: Record<CharacterName, TreeSpec> = {
       'glass-1': [
         'Glass Illusion',
         'lorc/glass-heart',
-        'Max Hearts locked at 1. Blind Shell matches hit ×2 (×3 if tapped 3rd); special 3rd ×1.6!',
+        'Max 1 Heart. Face-down chain steps add +60% each; 2+ face-down cards hit ×1.5.',
         {
           modifiers: {
             maxHearts: -999,
@@ -2434,6 +2536,260 @@ const TREES: Record<CharacterName, TreeSpec> = {
       ['b5-3', 'b6-3'],
     ],
   },
+
+  // Monkey: six-branch canopy web centered on Third-Card Crown (`[3,4]`).
+  // 6 spokes branch into Holo, Board-Power, Marks, Coins, Sticky, and Hazards
+  // with 2 symmetric exclusive pairs (All-In Finale vs Balanced Swing,
+  // Crown Spotlight vs Encore Tail) up to the sealed King of the Canopy apex.
+  Monkey: {
+    roots: [[3, 4]],
+    nodes: {
+      'b1-1': [
+        'Shiny Peel',
+        'delapouite/sparkles',
+        '+10% Holo card chance on dealt cards.',
+        { modifiers: { holoChance: 10 } },
+        1,
+        [2, 3],
+      ],
+      'b1-2': [
+        'Prism Crown',
+        'lorc/rainbow-star',
+        'Picking a Holo card 3rd turns 1 random board card Holo.',
+        rule(T.manualSet, [E.convert('holo', 1)], [C.focalCardTagged('holo')], 'Prism Crown!'),
+        2,
+        [1, 2],
+      ],
+      'b1-3': [
+        'Sunburst Finale',
+        'lorc/crystal-shine',
+        'Picking a Holo card 3rd multiplies match damage by ×1.3.',
+        { modifiers: { conditionalMultiplier: [{ when: [C.focalCardTagged('holo')], multiplier: 1.30 }] } },
+        5,
+        [2, 1],
+      ],
+      'b2-1': [
+        'Canopy Perch',
+        'lorc/anvil-impact',
+        "Every manual match stamps +2 permanent Board-Slot Power on the 3rd card's spot.",
+        rule(T.manualSet, [E.empowerSlots(2, 'last_slot')], undefined, 'Perch!'),
+        1,
+        [4, 3],
+      ],
+      'b2-2': [
+        'Canopy Boost',
+        'lorc/anvil',
+        'Picking any special card 3rd adds +2 Card Power to the board.',
+        rule(T.manualSet, [E.empower(2)], [C.focalCardTagged('any_special')], 'Canopy Boost!'),
+        2,
+        [5, 2],
+      ],
+      'b2-3': [
+        'Heavy Crown',
+        'lorc/crown',
+        'Your 3rd selected card gains +0.5× extra value.',
+        tune('monkey.thirdMult', 0.50),
+        5,
+        [4, 1],
+      ],
+      'b3-1': [
+        'Cheeky Target',
+        'lorc/archery-target',
+        'Start every wave with 2 random cards Marked.',
+        rule(T.waveStart, [E.mark(2)], undefined, 'Marked!'),
+        1,
+        [2, 4],
+      ],
+      'b3-2': [
+        'Bullseye Toss',
+        'delapouite/wanted-reward',
+        'Picking a Marked card 3rd deals +10 bonus damage and Marks 1 card.',
+        rule(T.manualSet, [E.damage(10), E.mark(1)], [C.focalCardTagged('marked')], 'Bullseye!'),
+        2,
+        [1, 4],
+      ],
+      'b3-3': [
+        'Marked Finale',
+        'lorc/sword-clash',
+        'Picking a Marked card 3rd multiplies match damage by ×1.25.',
+        { modifiers: { conditionalMultiplier: [{ when: [C.focalCardTagged('marked')], multiplier: 1.25 }] } },
+        4,
+        [0, 5],
+      ],
+      'b4-1': [
+        'Gold Rush',
+        'lorc/crown-coin',
+        '+15% coins earned, and start every wave with 2 Gold cards.',
+        {
+          modifiers: { coinPercent: 15 },
+          rules: [on(T.waveStart, [E.convert('gold', 2)])],
+        },
+        1,
+        [4, 4],
+      ],
+      'b4-2': [
+        'Treasure Grab',
+        'delapouite/two-coins',
+        'Picking any special card 3rd awards +3 bonus coins.',
+        rule(T.manualSet, [E.coins(3)], [C.focalCardTagged('any_special')], 'Treasure!'),
+        2,
+        [5, 4],
+      ],
+      'b4-3': [
+        'Golden Hoard',
+        'delapouite/coins-pile',
+        'Manual matches deal +2 damage per 10 coins held (max +20).',
+        { modifiers: { setDamagePerScale: [{ scale: 'coinsDiv10', amount: 2, cap: 20, when: [C.manualOnly] }] } },
+        4,
+        [6, 5],
+      ],
+      'b5-1': [
+        'Sticky Mischief',
+        'delapouite/sticky-boot',
+        'Picking a Sticky or Armored card 3rd cracks it instantly.',
+        tune('monkey.thirdInstaCrack', 1),
+        1,
+        [2, 5],
+      ],
+      'b5-2': [
+        'Sap Splash',
+        'delapouite/pinata',
+        'Picking a Sticky card 3rd adds +3 Card Power to the board.',
+        rule(T.manualSet, [E.empower(3)], [C.focalCardTagged('sticky')], 'Sap Splash!'),
+        3,
+        [1, 7],
+      ],
+      'b5-3': [
+        'Glue Breaker',
+        'lorc/fist',
+        'Picking a Sticky card 3rd multiplies match damage by ×1.3.',
+        { modifiers: { conditionalMultiplier: [{ when: [C.focalCardTagged('sticky')], multiplier: 1.30 }] } },
+        4,
+        [2, 9],
+      ],
+      'b6-1': [
+        'Daredevil Guard',
+        'lorc/checked-shield',
+        'Picking a Hazard card 3rd grants +1 wave Shield (once per wave).',
+        {
+          rules: [
+            {
+              trigger: T.manualSet,
+              when: [C.focalCardTagged('hazard')],
+              maxPerWave: 1,
+              effects: [E.shield(1, 'wave')],
+              callout: 'Daredevil!',
+            },
+          ],
+        },
+        1,
+        [4, 5],
+      ],
+      'b6-2': [
+        'Thrill Seeker',
+        'lorc/hourglass',
+        'Picking a Hazard card 3rd deals +8 damage and adds +2s (max +16s).',
+        {
+          rules: [
+            on(T.manualSet, [E.damage(8)], [C.focalCardTagged('hazard')], 'Daredevil!'),
+            { trigger: T.manualSet, when: [C.focalCardTagged('hazard')], maxPerFight: 8, effects: [E.time(2)] },
+          ],
+        },
+        3,
+        [5, 7],
+      ],
+      'b6-3': [
+        'Daredevil Swing',
+        'lorc/sparky-bomb',
+        'Picking a Hazard card 3rd multiplies match damage by ×1.35.',
+        { modifiers: { conditionalMultiplier: [{ when: [C.focalCardTagged('hazard')], multiplier: 1.35 }] } },
+        4,
+        [4, 9],
+      ],
+      'x-1': [
+        'All-In Finale',
+        'lorc/trophy',
+        '1st & 2nd cards drop -0.25× value, while your 3rd card gains +1× value!',
+        { modifiers: { passiveTuning: { 'monkey.earlyMult': -0.25, 'monkey.thirdMult': 1.00 } } },
+        3,
+        [0, 3],
+      ],
+      'x-2': [
+        'Balanced Swing',
+        'lorc/shield-reflect',
+        '1st & 2nd cards gain +0.25× value, while your 3rd card drops -0.5× value.',
+        { modifiers: { passiveTuning: { 'monkey.earlyMult': 0.25, 'monkey.thirdMult': -0.50 } } },
+        3,
+        [6, 3],
+      ],
+      'x-3': [
+        'Crown Spotlight',
+        'lorc/light-bulb',
+        'Picking any special card 3rd stamps +2 permanent Board-Slot Power there.',
+        tune('monkey.thirdSlotPaint', 2),
+        3,
+        [0, 7],
+      ],
+      'x-4': [
+        'Encore Tail',
+        'lorc/echo-ripples',
+        'Picking a Holo, Marked, Sticky, or Hazard 3rd fires an Echo Match once per wave.',
+        tune('monkey.thirdEchoOnce', 1),
+        3,
+        [6, 7],
+      ],
+      'x-5': [
+        'Canopy Stash',
+        'lorc/power-lightning',
+        'Start every wave with 2 random cards turned into Power cards.',
+        rule(T.waveStart, [E.convert('power', 2)], undefined, 'Canopy Stash!'),
+        3,
+        [3, 2],
+      ],
+      'cap-1': [
+        'King of the Canopy',
+        'lorc/monkey',
+        'Picking a special card 3rd hits ×1.35 damage and turns 1 random card into Power.',
+        {
+          modifiers: { conditionalMultiplier: [{ when: [C.focalCardTagged('any_special')], multiplier: 1.35 }] },
+          rules: [on(T.manualSet, [E.convert('power', 1)], [C.focalCardTagged('any_special')], 'Canopy King!')],
+        },
+        6,
+        [3, 0],
+        'sealed',
+      ],
+      'glass-1': [
+        'Glass Crown',
+        'lorc/glass-heart',
+        'Max 1 Heart. Your 3rd card hits for 4.5× value, and special 3rd cards add ×1.5.',
+        {
+          modifiers: {
+            maxHearts: -999,
+            passiveTuning: { 'glass.lockOneHp': 1, 'glass.monkey': 1 },
+          },
+        },
+        5,
+        [3, 7],
+      ],
+    },
+    paths: [
+      ['P1', 'b1-1', 'b1-2', 'b1-3', 'cap-1', 'b2-3', 'b2-2', 'b2-1', 'P1'],
+      ['b1-2', 'x-5', 'b2-2'],
+      ['b1-2', 'x-1', 'b3-2'],
+      ['b2-2', 'x-2', 'b4-2'],
+      ['P1', 'b3-1', 'b3-2', 'b3-3', 'b5-2'],
+      ['P1', 'b4-1', 'b4-2', 'b4-3', 'b6-2'],
+      ['b3-3', 'x-3', 'b5-2'],
+      ['b4-3', 'x-4', 'b6-2'],
+      ['P1', 'b5-1', 'b5-2', 'b5-3', 'b6-3', 'b6-2', 'b6-1', 'P1'],
+      ['b5-1', 'glass-1', 'b6-1'],
+      ['b5-2', 'glass-1', 'b6-2'],
+    ],
+    exclusivePairs: [
+      ['x-1', 'x-2'],
+      ['x-3', 'x-4'],
+    ],
+  },
 };
 
 // ─── Build the node list ────────────────────────────────────────────────────
@@ -2915,36 +3271,36 @@ export const FIGHTER_ARCHETYPES: Readonly<Record<CharacterName, readonly Fighter
   ],
   'Crafty Platypus': [
     {
-      id: 'holo-echo',
-      label: 'Holo & Echoes',
-      summary: 'Tap Holos and Blind Shells 3rd for huge focal loops and Echoes.',
+      id: 'blind-chain',
+      label: 'Blind Chain',
+      summary: 'Keep your face-down chain rolling with bigger steps, Combo extensions, and Echo finales.',
       color: '#7C3AED',
-      icon: 'lorc/crystal-shine',
-      nodeKeys: ['b1-1', 'b1-2', 'b1-3', 'b2-1', 'b2-2', 'b2-3', 'x-1', 'x-2', 'cap-1', 'scale-2'],
+      icon: 'lorc/drama-masks',
+      nodeKeys: ['b1-1', 'b1-2', 'b1-3', 'b6-1', 'b6-2', 'b6-3', 'x-1', 'x-5', 'cap-1', 'scale-1'],
     },
     {
-      id: 'traps-bounties',
-      label: 'Traps & Marks',
-      summary: 'Turn Fog, Marks, and Sticky cards into instant-crack 3rd-tap payoffs.',
+      id: 'triple-sweep',
+      label: 'Triple Sweep',
+      summary: 'Stack face-down cards and sweep 2 or 3 at once for Slot Power, Marks, and huge bursts.',
       color: '#EA580C',
-      icon: 'lorc/archery-target',
-      nodeKeys: ['b3-1', 'b3-2', 'b3-3', 'b4-1', 'b4-2', 'b4-3', 'x-3', 'scale-3'],
+      icon: 'delapouite/jester-hat',
+      nodeKeys: ['b2-1', 'b2-2', 'b2-3', 'b4-1', 'b4-2', 'b4-3', 'x-2', 'x-4', 'cap-1', 'scale-2', 'scale-3'],
     },
     {
-      id: 'xray-monte',
-      label: 'X-Ray & Gold',
-      summary: 'Longer Shell flashes, Hint X-rays, coins, and Board-Slot Power.',
+      id: 'xray-hustler',
+      label: 'X-Ray Hustler',
+      summary: 'Longer face-up previews, Hint X-Rays, Fog shells, and coin-scaled payoffs.',
       color: '#0284C7',
       icon: 'lorc/eyeball',
-      nodeKeys: ['b5-1', 'b5-2', 'b5-3', 'b6-1', 'b6-2', 'b6-3', 'x-4', 'x-5', 'scale-1'],
+      nodeKeys: ['b3-1', 'b3-2', 'b3-3', 'b5-1', 'b5-2', 'b5-3', 'x-3', 'x-4', 'scale-1', 'scale-2'],
     },
     {
       id: 'glass-1hp',
       label: '1-HP Glass',
-      summary: 'Lock Max Hearts at 1: ×3 Blind Shell 3rd-tap finishers!',
+      summary: 'Lock Max Hearts at 1: +60% blind chain steps & ×1.5 multi-shell sweeps!',
       color: '#DC2626',
       icon: 'lorc/glass-heart',
-      nodeKeys: ['glass-1', 'b6-1', 'b6-2', 'x-1', 'x-3', 'cap-1'],
+      nodeKeys: ['glass-1', 'b3-1', 'b3-2', 'b6-2', 'x-1', 'x-2', 'cap-1'],
     },
   ],
   'Chill Capybara': [
@@ -3047,6 +3403,40 @@ export const FIGHTER_ARCHETYPES: Readonly<Record<CharacterName, readonly Fighter
       color: '#DC2626',
       icon: 'lorc/glass-heart',
       nodeKeys: ['glass-1', 'b1-1', 'x-1', 'b4-1', 'b4-2', 'b2-3'],
+    },
+  ],
+  Monkey: [
+    {
+      id: 'all-in-crown',
+      label: 'All-In Crown',
+      summary: 'Crank your 3rd card up to 4× value with Holo shine, Power cards, and Slot Power.',
+      color: '#D97706',
+      icon: 'lorc/crown',
+      nodeKeys: ['b1-1', 'b1-2', 'b1-3', 'b2-1', 'b2-2', 'b2-3', 'x-1', 'x-3', 'x-5', 'cap-1', 'scale-1'],
+    },
+    {
+      id: 'bounty-showstopper',
+      label: 'Bounty Showstopper',
+      summary: 'Finish every match on a Marked or Sticky card for instant cracks and Echo tails.',
+      color: '#7C3AED',
+      icon: 'lorc/archery-target',
+      nodeKeys: ['b3-1', 'b3-2', 'b3-3', 'b5-1', 'b5-2', 'b5-3', 'x-4', 'cap-1', 'scale-2'],
+    },
+    {
+      id: 'daredevil-hoard',
+      label: 'Daredevil Hoard',
+      summary: 'Balance early picks, stack Gold coins, and turn Hazards picked 3rd into Shields and bursts.',
+      color: '#0D9488',
+      icon: 'lorc/crown-coin',
+      nodeKeys: ['b4-1', 'b4-2', 'b4-3', 'b6-1', 'b6-2', 'b6-3', 'x-2', 'x-5', 'scale-3'],
+    },
+    {
+      id: 'glass-1hp',
+      label: '1-HP Glass',
+      summary: 'Lock Max Hearts at 1: 4.5× 3rd-card value & ×1.5 special finishers!',
+      color: '#DC2626',
+      icon: 'lorc/glass-heart',
+      nodeKeys: ['glass-1', 'b2-1', 'b2-3', 'b3-1', 'x-1', 'x-3', 'cap-1'],
     },
   ],
 };

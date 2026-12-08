@@ -134,31 +134,33 @@ const countChargingEvosAdvanced = (
   return hits;
 };
 
-/** Mimic Octopus: reorder `[c0, c1, c2]` so the optimal focal card lands at index 2 (3rd tap) for the active stance. */
+/** Monkey: reorder `[c0, c1, c2]` ascending by value so the highest-value / stance-synergistic card lands at index 2 (3rd tap). */
 const orderSetForFighter = (s: RunState, set: Card[]): Card[] => {
-  if (!s.passives.includes('three_shell_finale') || set.length !== 3) return set;
+  if (!s.passives.includes('third_card_crown') || set.length !== 3) return set;
   const sp = s.scalingPassive;
+  const slotById = new Map<string, number>();
+  s.board.forEach((c, i) => slotById.set(c.id, i));
   const rank = (c: Card): number => {
-    let r = 0;
-    if (sp === 'octopus_kraken_choreography') {
-      if (isCardSticky(c) || isCardHazard(c)) r += 60;
-    } else if (sp === 'octopus_ink_mirror') {
-      if (c.holo || c.isWild || isCardMarked(c, s.gear.bounty)) r += 45;
-    } else if (sp === 'octopus_grand_prestige') {
-      if (c.veiled) r += 55;
-    }
-    if (c.veiled) r += 30;
-    if (c.holo) r += 20;
+    const slot = slotById.get(c.id) ?? -1;
+    const slotPow = slot >= 0 ? (s.slotBonus?.[slot] ?? 0) : 0;
+    let r = (c.bonusPoints ?? 0) * 3 + slotPow * 3 + (c.bonusMoney ?? 0) * 2;
+    if (c.holo) r += 26;
     if ((c.bounty ?? 0) > 0) r += 16;
     if ((c.chest ?? 0) > 0) r += 14;
-    if ((c.bonusPoints ?? 0) > 0) r += 10 + (c.bonusPoints ?? 0);
-    if ((c.bonusMoney ?? 0) > 0) r += 8;
-    if (isCardMarked(c, s.gear.bounty)) r += 8;
-    if (c.isWild) r += 6;
+    if (isCardMarked(c, s.gear.bounty)) r += 12;
+    if (isCardSticky(c)) r += 10;
+    if (isCardHazard(c)) r += 10;
+    if (c.isWild) r += 8;
+    if (sp === 'monkey_golden_finale') {
+      if ((c.bonusPoints ?? 0) > 0 || c.holo || (c.bonusMoney ?? 0) > 0 || slotPow > 0) r += 45;
+    } else if (sp === 'monkey_bounty_king') {
+      if (isCardMarked(c, s.gear.bounty) || isCardSticky(c) || isCardHazard(c)) r += 55;
+    } else if (sp === 'monkey_trickster_hoard') {
+      if (c.holo || (c.bonusPoints ?? 0) > 0 || (c.bonusMoney ?? 0) > 0 || slotPow > 0) r += 30;
+    }
     return r;
   };
-  const ranked = [...set].sort((a, b) => rank(a) - rank(b));
-  return ranked;
+  return [...set].sort((a, b) => rank(a) - rank(b));
 };
 
 /** March Hare beat pocket bounds mirrored for bot pacing (accounts for skill-tree widening & Conductor's Encore). */
@@ -274,6 +276,9 @@ export const chooseSet = (s: RunState, sets: Card[][], bot: BotProfile, rng: Rng
   const hasEmberOnBoard = hasEmberPassive && s.board.some(isCardEmber);
   const hasLadderPassive = s.passives.includes('chromatic_ladder');
   const hasMimicPassive = s.passives.includes('three_shell_finale');
+  const hasVeiledOnBoard = hasMimicPassive && s.board.some(c => Boolean(c.veiled));
+  const veiledCountOnBoard = hasMimicPassive ? s.board.filter(c => Boolean(c.veiled)).length : 0;
+  const hasMonkeyPassive = s.passives.includes('third_card_crown');
   const hasStormPassive = s.passives.includes('voltaic_storm');
 
   const mirrorHeld = (m.mirrorDamage ?? 0) > 0;
@@ -427,24 +432,36 @@ export const chooseSet = (s: RunState, sets: Card[][], bot: BotProfile, rng: Rng
       }
     }
     if (hasMimicPassive) {
-      let specialCount = 0;
-      for (const c of set) {
-        if (c.veiled) {
-          specialCount += 1;
-          score += 24;
-        } else if (
-          c.holo ||
-          (c.bonusPoints ?? 0) > 0 ||
-          (c.bonusMoney ?? 0) > 0 ||
-          (c.bounty ?? 0) > 0 ||
-          isCardMarked(c, s.gear.bounty) ||
-          c.isWild
-        ) {
-          specialCount += 1;
-          score += 12;
+      const veiledInSet = set.filter(c => Boolean(c.veiled)).length;
+      const chain = s.passive.platypusBlindChain ?? 0;
+      const multiWanted =
+        veiledCountOnBoard >= 3 ||
+        (m.passiveTuning?.['mimic.multiShellStep'] ?? 0) > 0 ||
+        (m.passiveTuning?.['glass.octopus'] ?? 0) > 0 ||
+        s.scalingPassive === 'octopus_kraken_choreography' ||
+        s.scalingPassive === 'octopus_grand_prestige' ||
+        s.scalingPassive === 'octopus_ink_mirror';
+      if (veiledInSet > 0) {
+        score += 28 + Math.min(4, chain) * 6;
+        if (veiledInSet >= 2) {
+          score += (multiWanted ? 22 : 10) * (veiledInSet - 1);
         }
+      } else if (hasVeiledOnBoard) {
+        score -= chain > 0 ? 22 : 14;
       }
-      if (specialCount === 0) score -= 10;
+    }
+    if (hasMonkeyPassive && set.length === 3) {
+      const vals = set
+        .map((c, idx) => {
+          const sl = slots[idx];
+          const slotPow = sl >= 0 ? (s.slotBonus?.[sl] ?? 0) : 0;
+          return 2 + (c.holo ? 6 : 0) + (c.bonusPoints ?? 0) + slotPow + (c.bonusMoney ?? 0) * 1.5;
+        })
+        .sort((a, b) => a - b);
+      // Reward high-variance Sets where 1 strong 3rd card dwarfs 2 cheap early cards
+      const crownLift = vals[2] * 2 - (vals[0] + vals[1]) * 0.5;
+      score += Math.max(0, crownLift * 1.4);
+      if (set.some(c => Boolean(c.holo))) score += 10;
     }
     if (hasStormPassive) {
       const isAllBolt = set.every(c => c.isWild || c.shape === 'squiggle');
@@ -464,6 +481,10 @@ export const chooseSet = (s: RunState, sets: Card[][], bot: BotProfile, rng: Rng
       if ((pt?.['glass.penguin'] ?? 0) > 0 && isRb) score += 22;
       if ((pt?.['glass.frog'] ?? 0) > 0 && isRb) score += 16;
       if ((pt?.['glass.jellyfish'] ?? 0) > 0 && set.every(c => c.isWild || c.shape === 'squiggle')) score += 20;
+      if ((pt?.['glass.octopus'] ?? 0) > 0 && set.filter(c => Boolean(c.veiled)).length >= 2) score += 26;
+      if ((pt?.['glass.monkey'] ?? 0) > 0 && set.some(c => Boolean(c.holo) || (c.bonusPoints ?? 0) > 0 || (c.bonusMoney ?? 0) > 0 || isCardMarked(c, s.gear.bounty))) {
+        score += 20;
+      }
     }
 
     // Late-term Scaling Passive-aware Set piloting (all 14 fighters)
@@ -521,11 +542,32 @@ export const chooseSet = (s: RunState, sets: Card[][], bot: BotProfile, rng: Rng
         case 'raccoon_black_market_syndicate':
           if (hasMarked) score += s.passive.stampReady ? 22 : 30;
           break;
-        case 'octopus_ink_mirror':
-          if (set.some(c => c.holo || c.isWild || isCardMarked(c, s.gear.bounty))) score += 24;
+        case 'octopus_grand_prestige': {
+          const vc = set.filter(c => Boolean(c.veiled)).length;
+          if (vc >= 2) score += 24;
           break;
-        case 'octopus_kraken_choreography':
-          if (set.some(c => isCardSticky(c) || isCardHazard(c))) score += 30;
+        }
+        case 'octopus_ink_mirror': {
+          const vc = set.filter(c => Boolean(c.veiled)).length;
+          if (vc >= 3) score += 32;
+          else if (vc >= 1) score += 16;
+          break;
+        }
+        case 'octopus_kraken_choreography': {
+          const vc = set.filter(c => Boolean(c.veiled)).length;
+          if (vc >= 2) score += 34;
+          break;
+        }
+        case 'monkey_golden_finale':
+          if (hasBonus) score += 26;
+          break;
+        case 'monkey_bounty_king':
+          if (set.some(c => isCardMarked(c, s.gear.bounty) || isCardSticky(c) || isCardHazard(c))) score += 30;
+          else score -= 12;
+          break;
+        case 'monkey_trickster_hoard':
+          if (hasBonus || hasMarked) score += 22;
+          else score -= 14;
           break;
         case 'jellyfish_voltaic_conduit':
           if (isAllBolt) score += 24;
@@ -547,7 +589,7 @@ export const chooseSet = (s: RunState, sets: Card[][], bot: BotProfile, rng: Rng
   }
 
   const passiveAware =
-    hasCairnPassive || hasEmberPassive || hasLadderPassive || hasMimicPassive || hasStormPassive || Boolean(s.scalingPassive);
+    hasCairnPassive || hasEmberPassive || hasLadderPassive || hasMimicPassive || hasMonkeyPassive || hasStormPassive || Boolean(s.scalingPassive);
   const pickChance = ropeHeld
     ? Math.max(care, 0.8)
     : passiveAware
@@ -840,15 +882,17 @@ const playRun = (level: LevelDef, save: AdventureSave, bot: BotProfile, seed: nu
       continue;
     }
     let sets = allSets(s.board, s.attributes, allowCurse);
-    // Mimic Octopus: model realistic human short-term memory on Veiled shells (avoid oracle memory)
+    // Crafty Platypus: model realistic human short-term memory on Veiled shells (avoid oracle memory; peek sparingly when stuck or clogged)
     if (s.passives.includes('three_shell_finale') && s.board.some(c => c.veiled)) {
-      const shellMemory = bot.name === 'expert' ? 0.78 : bot.name === 'novice' ? 0.35 : 0.52;
+      const shellMemory = bot.name === 'expert' ? 0.80 : bot.name === 'novice' ? 0.42 : 0.62;
+      const veiledCards = s.board.filter(c => c.veiled);
+      const peekPunished = s.scalingPassive === 'octopus_grand_prestige' || s.scalingPassive === 'octopus_ink_mirror';
       if (rng.next() >= shellMemory) {
         const faceUpSets = sets.filter(set => set.every(c => !c.veiled));
-        if (faceUpSets.length > 0) {
+        if (faceUpSets.length > 0 && (veiledCards.length < 5 || peekPunished)) {
           sets = faceUpSets;
-        } else {
-          const veiled = s.board.find(c => c.veiled);
+        } else if (faceUpSets.length === 0 || (!peekPunished && veiledCards.length >= 5)) {
+          const veiled = veiledCards[0];
           if (veiled) s = runReducer(s, { type: 'PEEK_SHELL', cardId: veiled.id });
         }
       }

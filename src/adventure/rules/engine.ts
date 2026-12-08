@@ -408,6 +408,12 @@ const holds = (d: Draft, c: Condition, ownerWeaponId?: string): boolean => {
         case 'veiled': return focals.some(fc => Boolean(fc.veiled));
       }
     }
+    case 'blindChainAtLeast':
+      if (d._setCtx?.isEcho) return false;
+      return (d.passive.platypusBlindChain ?? 0) >= c.n;
+    case 'veiledInSetAtLeast':
+      if (d._setCtx?.isEcho) return false;
+      return (d._setCtx?.veiledInSet ?? 0) >= c.min;
     case 'stormTierAtLeast':
       return Math.max(d.passive.stormTier, d._lastEndedStormTier) >= c.n;
     case 'viperCoilAtLeast':
@@ -502,7 +508,11 @@ const triggerMatches = (d: Draft, key: string, t: Trigger, ev: FightEvent): bool
     case 'ladderClimb':
       return ev.on === 'ladderClimb' && (ev.rung ?? 0) >= (t.minRung ?? 2);
     case 'blindShellMatched':
-      return ev.on === 'blindShellMatched' && (!t.focalOnly || !!ev.focal);
+      return (
+        ev.on === 'blindShellMatched' &&
+        (!t.focalOnly || !!ev.focal) &&
+        (ev.veiledCount ?? 1) >= (t.minVeiled ?? 1)
+      );
     case 'stormChanged':
       return ev.on === 'stormChanged' && ev.stormPhase === t.phase;
     case 'viperStrike':
@@ -727,6 +737,7 @@ export const scaleCount = (d: Draft, per: Scale, ownerWeaponId?: string): number
     case 'shields': return totalShields(d);
     case 'maxHearts': return d.maxHearts ?? 0;
     case 'coinsDiv5': return Math.floor(d.coins / 5);
+    case 'coinsDiv10': return Math.floor(d.coins / 10);
     case 'orangeOnBoard': return d.board.filter((c, i) => touchableIdx(d, i) && c.color === 'red').length;
     case 'banishedColors': return effectiveBanishedColors(d).length;
     case 'tightropeStreak': return d.tightropeStreak ?? 0;

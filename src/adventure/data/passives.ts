@@ -62,15 +62,15 @@ export const PASSIVE_TUNING = {
     'contraband.bailBondCoins': 0,
   },
   three_shell_finale: {
-    'mimic.shellMax': 3,
-    'mimic.flashMs': 2500,
-    'mimic.blindFlat': 7,
-    'mimic.blindMult': 1.18,
-    'mimic.plainTellMult': 0.80,
-    'mimic.focalMult': 2,
-    'mimic.doubleFirstAndThird': 0,
+    'mimic.shellFlashMs': 2500,
+    'mimic.blindChainStep': 0.30,
+    'mimic.shellMax': 9,
+    'mimic.refillShellCount': 1,
+    'mimic.veiledMistakeSec': 3,
+    'mimic.multiShellStep': 0,
     'mimic.fogAsShell': 0,
-    'mimic.focalInstaCrack': 0,
+    'mimic.chainKeepSkip': 0,
+    'mimic.waveStartShells': 0,
   },
   voltaic_storm: {
     'storm.durationMs': 10000,
@@ -106,6 +106,13 @@ export const PASSIVE_TUNING = {
     'beat.everyPeakDoubles': 0,
     'beat.rainbowFermata': 0,
     'beat.waveStartFermata': 0,
+  },
+  third_card_crown: {
+    'monkey.earlyMult': 0.50,
+    'monkey.thirdMult': 3.00,
+    'monkey.thirdInstaCrack': 0,
+    'monkey.thirdSlotPaint': 0,
+    'monkey.thirdEchoOnce': 0,
   },
 } as const satisfies Record<PassiveId, Record<string, number>>;
 
@@ -231,12 +238,13 @@ const TEXT: Record<PassiveId, (t: Tuning) => string> = {
     return `+ Start with ${graces} Graces and a Stamp (recharges every ${every} matches) so 1-feature near-misses count as full matches (+${flat} damage and ×${mult}). − Honest matches deal ${taxPart}, and mistakes off by 2+ features cost ${felony} hearts and 1 Grace.`;
   },
   three_shell_finale: t => {
-    const blind = Math.round(t['mimic.blindFlat']);
-    const bMult = Math.round(t['mimic.blindMult'] * 100) / 100;
-    const lessPct = Math.round((1 - Math.min(1, t['mimic.plainTellMult'])) * 100);
-    const focal = Math.round(t['mimic.focalMult']);
-    const flash = secs(t['mimic.flashMs']);
-    return `+ The 3rd card you tap multiplies its bonuses by ×${focal}, and 1 new card each match becomes a Shell (flashes face-up for ${flash} before flipping face-down; +${blind} damage and ×${bMult} matched blind). − Tapping an ordinary card 3rd deals ${lessPct}% less, and missing with a Shell costs 3s.`;
+    const flash = secs(t['mimic.shellFlashMs'] ?? 2500);
+    const step = t['mimic.blindChainStep'] ?? 0.30;
+    const firstMult = Math.round((1 + step) * 100) / 100;
+    const stepPct = Math.round(step * 100);
+    const count = Math.max(1, Math.round(t['mimic.refillShellCount'] ?? 1));
+    const snap = Math.max(0, Math.round(t['mimic.veiledMistakeSec'] ?? 3));
+    return `+ After every match, ${count} new card${s(count)} flashes face-up for ${flash} before flipping face-down. Matching a face-down card deals ×${firstMult} and adds +${stepPct}% per face-down match in a row. − Skipping face-down cards resets your chain, and missing on one flips it up and costs ${snap}s (Free Peek anytime).`;
   },
   voltaic_storm: t => {
     const dur = secs(t['storm.durationMs']);
@@ -264,6 +272,11 @@ const TEXT: Record<PassiveId, (t: Tuning) => string> = {
     const lessPct = Math.round((1 - Math.min(1, t['beat.offBeatMult'])) * 100);
     return `+ Match inside the beat window (${lo}–${hi}; Perfect Parries always count) to build Harmony (+${flat} damage and +${pct}% per stack, up to ${max}); at Peak Harmony (4+ stacks), every 2nd beat doubles your next weapon trigger. − Matching too early or too late deals ${lessPct}% less and resets Harmony.`;
   },
+  third_card_crown: t => {
+    const early = Math.round((t['monkey.earlyMult'] ?? 0.50) * 100) / 100;
+    const third = Math.round((t['monkey.thirdMult'] ?? 3.00) * 100) / 100;
+    return `+ Your 3rd selected card in a match is worth ${third}× damage, Holo shine, and Gold coins! − Your 1st and 2nd selected cards are worth ${early}× — pick your strongest card 3rd.`;
+  },
 };
 
 const META: Record<PassiveId, Pick<PassiveDef, 'name' | 'icon'>> = {
@@ -283,10 +296,11 @@ const META: Record<PassiveId, Pick<PassiveDef, 'name' | 'icon'>> = {
   crucible_blaze: { name: 'Crucible Blaze', icon: 'lorc/fireball' },
   chromatic_ladder: { name: 'Chromatic Ladder', icon: 'lorc/rainbow-star' },
   counterfeit_stamp: { name: 'Counterfeit Stamp', icon: 'delapouite/post-stamp' },
-  three_shell_finale: { name: 'Three-Shell Finale', icon: 'lorc/drama-masks' },
+  three_shell_finale: { name: 'Shell Game', icon: 'lorc/drama-masks' },
   voltaic_storm: { name: 'Voltaic Storm', icon: 'lorc/power-lightning' },
   coiled_ambush: { name: 'Slow Stretch', icon: 'caro-asercion/sloth' },
   four_four_pocket: { name: 'The 4/4 Pocket', icon: 'delapouite/metronome' },
+  third_card_crown: { name: 'Third-Card Crown', icon: 'lorc/crown' },
 };
 
 /** Player-facing text for a passive with (possibly node-adjusted) tuning. */
@@ -306,7 +320,7 @@ export const PASSIVES = Object.fromEntries(
 
 export const getPassive = (id: PassiveId): PassiveDef => PASSIVES[id];
 
-// ─── Late-Game Exclusive Passives (14 fighters × 3 = 42; 1 active at a time) ───
+// ─── Late-Game Exclusive Passives (15 fighters × 3 = 45; 1 active at a time) ───
 
 /** Legacy star milestone constants (Adventure unlock is now gated by the fighter's sealed Skill Tree capstone). */
 export const SCALING_PASSIVE_UNLOCK_STARS = [10, 24, 46] as const;
@@ -737,41 +751,40 @@ export const SCALING_PASSIVES: Readonly<Record<ScalingPassiveId, ScalingPassiveD
     fighter: 'Crafty Platypus',
     slotIndex: 0,
     unlockStars: SCALING_PASSIVE_UNLOCK_STARS[0],
-    name: 'The Prestige',
+    name: 'Grand Prestige',
     icon: 'lorc/drama-masks',
     accent: '#7C3AED',
-    tagline: 'Ordinary 3rd cards deal 30% less and peeking loses a boost, but tapping a face-down Shell 3rd makes all future matches ×1.25 stronger.',
+    tagline: 'Peeking loses 1 boost; matching 1 face-down card makes future matches ×1.15 stronger (×1.35 when matching 2 or more face-down cards at once).',
     shortHudLabel: 'Prestige',
-    synergyTags: ['board_power', 'holo'],
-    modifiers: { passiveTuning: { 'mimic.plainTellMult': -0.10 } },
-    tuning: { step: 1.25, cap: 8.0, focalAddStep: 0, focalCap: 5.0 },
+    synergyTags: ['streaks', 'board_power'],
+    tuning: { step: 1.15, boostStep: 1.35, cap: 3.5 },
   }),
   sp({
     id: 'octopus_ink_mirror',
     fighter: 'Crafty Platypus',
     slotIndex: 1,
     unlockStars: SCALING_PASSIVE_UNLOCK_STARS[1],
-    name: 'Shell Mirror',
+    name: 'Shell Mirage',
     icon: 'lorc/mirror-mirror',
     accent: '#0891B2',
-    tagline: 'Hold 1 fewer face-down Shell on the board, but tapping a Holo, Marked, or Wild card 3rd makes all future matches ×1.2 stronger.',
-    shortHudLabel: 'Mirror',
-    synergyTags: ['holo', 'marks'],
-    modifiers: { passiveTuning: { 'mimic.shellMax': -1 } },
-    tuning: { step: 1.20, cap: 8.0, holoChanceStep: 0, holoChanceCap: 40, refillPowerStep: 0, refillPowerCap: 12 },
+    tagline: 'Free Peek costs 2s; every face-down match adds +2 Board-Slot Power and makes future matches ×1.15 stronger (×1.4 if all 3 cards are face-down).',
+    shortHudLabel: 'Mirage',
+    synergyTags: ['board_power', 'time'],
+    tuning: { step: 1.15, fullStep: 1.40, cap: 4.0, peekCostSec: 2, slotPower: 2 },
   }),
   sp({
     id: 'octopus_kraken_choreography',
     fighter: 'Crafty Platypus',
     slotIndex: 2,
     unlockStars: SCALING_PASSIVE_UNLOCK_STARS[2],
-    name: 'Paddle-Tail Encore',
+    name: 'Triple Sweep',
     icon: 'delapouite/jester-hat',
     accent: '#BE185D',
-    tagline: 'Your 1st and 2nd cards give no bonus power; tapping a Sticky or trap card 3rd breaks it, fires an Echo Match, and makes future matches ×1.2 stronger.',
-    shortHudLabel: 'Encore',
-    synergyTags: ['sticky', 'echoes'],
-    tuning: { step: 1.20, cap: 10.0 },
+    tagline: 'Refills flip 2 cards face-down instead of 1; every match with 2 or more face-down cards fires an Echo Match and makes future matches ×1.25 stronger.',
+    shortHudLabel: 'Sweep',
+    synergyTags: ['echoes', 'streaks'],
+    modifiers: { passiveTuning: { 'mimic.refillShellCount': 1 } },
+    tuning: { step: 1.25, cap: 3.5 },
   }),
 
   // 12. Chill Capybara
@@ -897,6 +910,47 @@ export const SCALING_PASSIVES: Readonly<Record<ScalingPassiveId, ScalingPassiveD
     shortHudLabel: 'Fermata',
     synergyTags: ['parries', 'number_same'],
     tuning: { step: 1.20, cap: 10.0, pocketNarrowPct: 0.25 },
+  }),
+
+  // 15. Monkey
+  sp({
+    id: 'monkey_golden_finale',
+    fighter: 'Monkey',
+    slotIndex: 0,
+    unlockStars: SCALING_PASSIVE_UNLOCK_STARS[0],
+    name: 'Golden Finale',
+    icon: 'lorc/crown',
+    accent: '#D97706',
+    tagline: 'Your 1st and 2nd cards give no bonus power; every match with a Power, Holo, or Gold card picked 3rd makes all future matches ×1.2 stronger.',
+    shortHudLabel: 'Finale',
+    synergyTags: ['board_power', 'holo', 'coins'],
+    tuning: { step: 1.20, cap: 4.0 },
+  }),
+  sp({
+    id: 'monkey_bounty_king',
+    fighter: 'Monkey',
+    slotIndex: 1,
+    unlockStars: SCALING_PASSIVE_UNLOCK_STARS[1],
+    name: 'Showstopper Mark',
+    icon: 'lorc/archery-target',
+    accent: '#DC2626',
+    tagline: 'Skipping a special 3rd card loses 1 boost; picking a Marked, Sticky, or trap card 3rd adds +2 Board-Slot Power and makes future matches ×1.25 stronger.',
+    shortHudLabel: 'Showstopper',
+    synergyTags: ['marks', 'sticky', 'hazards'],
+    tuning: { step: 1.25, cap: 4.0, slotPower: 2 },
+  }),
+  sp({
+    id: 'monkey_trickster_hoard',
+    fighter: 'Monkey',
+    slotIndex: 2,
+    unlockStars: SCALING_PASSIVE_UNLOCK_STARS[2],
+    name: 'Triple Jackpot',
+    icon: 'delapouite/rolling-dices',
+    accent: '#CA8A04',
+    tagline: 'Ordinary 3rd cards deal 20% less; whenever your 3rd card beats both earlier cards in value, gain 2 coins and make future matches ×1.15 stronger.',
+    shortHudLabel: 'Jackpot',
+    synergyTags: ['coins', 'board_power', 'echoes'],
+    tuning: { step: 1.15, cap: 3.5, taxMult: 0.80, bonusCoins: 2 },
   }),
 ]) as Readonly<Record<ScalingPassiveId, ScalingPassiveDef>>;
 

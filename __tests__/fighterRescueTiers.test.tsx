@@ -127,12 +127,13 @@ const SLUGS: Record<CharacterName, string> = {
   'Chill Capybara': 'jellyfish',
   'Sleepy Sloth': 'viper',
   'March Hare': 'hare',
+  Monkey: 'monkey',
 };
 
 const clearEvents = (s: RunState): RunState => ({ ...s, events: [] });
 
 describe('Curated 3-Fighter Rescue Tiers & Complexity Ordering', () => {
-  it('orders all 13 rescuable fighters from simplest to most complex, starting with Sly Fox, Emperor Penguin, Corgi', () => {
+  it('orders all 14 rescuable fighters from simplest to most complex, starting with Sly Fox, Emperor Penguin, Corgi', () => {
     expect(RESCUE_OFFER_LIMIT).toBe(3);
     expect(FIGHTER_COMPLEXITY_ORDER).toEqual([
       'Sly Fox',
@@ -141,6 +142,7 @@ describe('Curated 3-Fighter Rescue Tiers & Complexity Ordering', () => {
       'Cairn Turtle',
       'Panda',
       'Bandit Raccoon',
+      'Monkey',
       'Axolotl',
       'Ember Tiger',
       'Plump Pig',
@@ -209,12 +211,12 @@ describe('Curated 3-Fighter Rescue Tiers & Complexity Ordering', () => {
     // When only 2 friends remain (Chill Capybara & March Hare), shows those final 2 without "next key reveals more"
     const saveFinal2: AdventureSave = {
       ...save1,
-      unlockedFighters: ['Orange Tabby', ...FIGHTER_COMPLEXITY_ORDER.slice(0, 11)],
+      unlockedFighters: ['Orange Tabby', ...FIGHTER_COMPLEXITY_ORDER.slice(0, 12)],
     };
     const screenFinal = render(
       wrap(
         <FriendRescueModal
-          keyDef={MAP_KEYS[11]}
+          keyDef={MAP_KEYS[12]}
           save={saveFinal2}
           onRescue={() => {}}
           onUseFighter={() => {}}
@@ -242,7 +244,7 @@ describe('Camp Roster Silhouettes, Star Nudges, and Armory Fixes', () => {
     expect(preHub.queryByTestId('camp-badge-fighters')).toBeNull();
     expect(preHub.queryByText(/Spend .*★ on .* Skill Tree/i)).toBeNull();
     expect(preHub.queryByText(/unspent — tap to upgrade skills/i)).toBeNull();
-    expect(preHub.getByText(/1\/14 friends rescued/i)).toBeTruthy();
+    expect(preHub.getByText(/1\/15 friends rescued/i)).toBeTruthy();
     preHub.unmount();
 
     const preFighters = render(
@@ -524,6 +526,11 @@ describe('Fighter & Passive Copy Clarity (zero "set"/"sets" + concrete explanati
 
     expect(getFighter('Crafty Platypus').blurb).toMatch(/2\.5s/i);
     expect(getPassive('three_shell_finale').text).toMatch(/2\.5s/i);
+
+    expect(getFighter('Monkey').blurb).toMatch(/0\.5×/);
+    expect(getFighter('Monkey').blurb).toMatch(/3×/);
+    expect(getPassive('third_card_crown').text).toMatch(/0\.5×/);
+    expect(getPassive('third_card_crown').text).toMatch(/3×/);
 
     expect(getFighter('Chill Capybara').blurb).toMatch(/Shading/i);
     expect(getFighter('Chill Capybara').blurb).toMatch(/Background Color/i);

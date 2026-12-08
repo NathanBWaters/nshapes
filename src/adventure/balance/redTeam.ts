@@ -587,9 +587,9 @@ export const ARCHETYPE_SHELLS: readonly RedTeamShell[] = [
   },
   {
     id: 'octopus-three-shell',
-    name: 'Crafty Platypus Finale',
+    name: 'Crafty Platypus Shell Game',
     fighter: 'Crafty Platypus',
-    archetype: '3rd-Tap Focal ×2 / Veiled Shell / Marks',
+    archetype: 'Blind Shell Chain (×1.30 + 30%) / Multi-Shell Sweep',
     charms: ['fog-lantern', 'magnet', 'mirror-shard', 'echo-stone'],
     equippedEvolutions: {
       'fog-lantern': 'fog-lantern:lighthouse-beam',
@@ -611,7 +611,7 @@ export const ARCHETYPE_SHELLS: readonly RedTeamShell[] = [
       'octopus-b6-1',
     ],
     synergyFocus: ['marks', 'board_power', 'holo'],
-    notes: 'Stacks Veiled Shells, Fog Lanterns, and Magnet Marks onto the 3rd-tapped focal card for doubled bonuses.',
+    notes: 'Chains consecutive face-down Shell matches for rising ×1.30/+30% multipliers and multi-shell sweeps.',
   },
   {
     id: 'jellyfish-voltaic-storm',
@@ -696,6 +696,34 @@ export const ARCHETYPE_SHELLS: readonly RedTeamShell[] = [
     ],
     synergyFocus: ['time', 'echoes', 'parries'],
     notes: 'Locks inside the 2.2s–4.4s Beat Pocket to climb Harmony 0→5 and double Echo/Encore procs at Peak.',
+  },
+  {
+    id: 'monkey-third-crown',
+    name: 'Monkey Third-Card Crown',
+    fighter: 'Monkey',
+    archetype: '0.5× / 0.5× / 3× Tap Order / Power & Marks',
+    charms: ['bounty-poster', 'mirror-shard', 'pinata', 'echo-stone'],
+    equippedEvolutions: {
+      'bounty-poster': 'bounty-poster:dead-or-alive',
+      'mirror-shard': 'mirror-shard:hall-of-mirrors',
+      pinata: 'pinata:candy-barrage',
+      'echo-stone': 'echo-stone:resonance-wave',
+    },
+    skillNodes: [
+      'monkey-b1-1',
+      'monkey-b1-2',
+      'monkey-b1-3',
+      'monkey-b2-1',
+      'monkey-b2-2',
+      'monkey-b3-1',
+      'monkey-b3-2',
+      'monkey-b4-1',
+      'monkey-b4-2',
+      'monkey-b5-1',
+      'monkey-b6-1',
+    ],
+    synergyFocus: ['board_power', 'holo', 'marks'],
+    notes: 'Taps two cheap cards first and crowns a high-power, Holo, or Wanted Mark card 3rd for 3× value.',
   },
 ];
 
@@ -1142,6 +1170,7 @@ const FIGHTER_SIGNATURE_SYNERGIES: Readonly<Record<CharacterName, readonly Syner
   'Chill Capybara': ['shape_bolt', 'shading', 'prism'],
   'Sleepy Sloth': ['streaks', 'time', 'parries'],
   'March Hare': ['time', 'echoes', 'parries'],
+  Monkey: ['board_power', 'holo', 'marks', 'coins'],
 };
 
 /** Pick the evolution for `weaponId` whose synergy tags best align with `targetSynergies` (falling back to Slot A). */

@@ -1,5 +1,5 @@
 /**
- * Single source of truth for all 14 playable NShapes 3D character GLB assets (Track A · Blender 5.3).
+ * Single source of truth for all 15 playable NShapes 3D character GLB assets (Track A · Blender 5.3).
  *
  * Each static `require(...)` lets Metro emit a standalone `.glb` static asset that is fetched
  * on-demand ONLY when the user selects that fighter in Style Store 3D mode or `/dev/3d-sandbox`
@@ -28,6 +28,8 @@ export const CHARACTER_3D_GLBS: Record<RigCharacterId, unknown> = {
   plump_pig: require('../../assets/3d/plump-pig-blender.glb'),
   march_hare: require('../../assets/3d/march-hare-blender.glb'),
   sleepy_sloth: require('../../assets/3d/sleepy-sloth-blender.glb'),
+  // TODO(blender): export assets/3d/monkey-blender.glb when Blender 5.3 is installed locally
+  monkey: require('../../assets/3d/orange-tabby-blender.glb'),
 };
 
 export const COSMETIC_3D_PACKS: Record<CosmeticSlot, unknown> = {

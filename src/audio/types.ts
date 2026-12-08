@@ -77,7 +77,8 @@ export type FighterVoiceId =
   | 'Crafty Platypus'
   | 'Chill Capybara'
   | 'Sleepy Sloth'
-  | 'March Hare';
+  | 'March Hare'
+  | 'Monkey';
 
 export type FighterCallKind = 'cheer' | 'hurt' | 'signature';
 

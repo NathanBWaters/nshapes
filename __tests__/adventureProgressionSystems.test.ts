@@ -231,6 +231,7 @@ describe('Skill trees', () => {
     'Chill Capybara': 'jellyfish',
     'Sleepy Sloth': 'viper',
     'March Hare': 'hare',
+    Monkey: 'monkey',
   };
 
   it('every fighter has a connected web: symmetric links, unique cells, reachable from the passives, with loops', () => {
