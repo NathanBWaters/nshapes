@@ -41,6 +41,7 @@ import { useModalMotion } from '@/components/ScreenTransition';
 import { createEmptyLoadout } from '@/rig/wardrobeStore';
 import type { WardrobeLoadout } from '@/rig/types';
 import { COLORS } from '@/utils/colors';
+import { copyToClipboard } from '@/utils/clipboard';
 import { EASE, MS } from '@/utils/motion';
 import { band, sfx } from '@/audio';
 import { DEFAULT_SHARE_BASE_URL } from '@/adventure/dailySeed';
@@ -1123,6 +1124,31 @@ const ReplayTheaterModal: React.FC<ReplayTheaterModalProps> = ({
   const availH = Math.max(160, cardMaxH - reservedChromeH);
   const previewScale = Math.min(1, availW / REEL_W, availH / REEL_H);
 
+  const [copiedReplayId, setCopiedReplayId] = useState(false);
+  const copyIdTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const activeReplayId = (replay?.replayId ?? effectivePlan?.replayId ?? '').trim() || null;
+
+  useEffect(() => () => {
+    if (copyIdTimerRef.current) {
+      clearTimeout(copyIdTimerRef.current);
+      copyIdTimerRef.current = null;
+    }
+  }, []);
+
+  const handleCopyReplayId = useCallback(async () => {
+    if (!activeReplayId) return;
+    sfx('click');
+    if (await copyToClipboard(activeReplayId)) {
+      setCopiedReplayId(true);
+      setStatusNote(`Copied Game ID: ${activeReplayId}`);
+      if (copyIdTimerRef.current) clearTimeout(copyIdTimerRef.current);
+      copyIdTimerRef.current = setTimeout(() => {
+        copyIdTimerRef.current = null;
+        setCopiedReplayId(false);
+      }, 1500);
+    }
+  }, [activeReplayId]);
+
   const { rendered, closing, backdropStyle, panelStyle, contentStyle } = useModalMotion(
     visible && Boolean(replay || effectivePlan),
     { travelY: 28 },
@@ -1214,6 +1240,29 @@ const ReplayTheaterModal: React.FC<ReplayTheaterModalProps> = ({
                   </Text>
                 ) : null}
               </View>
+              {activeReplayId && (
+                <TouchableOpacity
+                  testID="replay-theater-copy-id"
+                  onPress={handleCopyReplayId}
+                  style={[st.copyIdPill, copiedReplayId && st.copyIdPillCopied]}
+                  hitSlop={HIT_SLOP}
+                  accessibilityRole="button"
+                  accessibilityLabel={copiedReplayId ? 'Copied Game ID' : `Copy Game ID ${activeReplayId}`}
+                >
+                  <Icon
+                    name={copiedReplayId ? 'lorc/checked-shield' : 'delapouite/ticket'}
+                    size={13}
+                    color={copiedReplayId ? '#0F766E' : INK}
+                    noShadow
+                  />
+                  <Text
+                    style={[st.copyIdPillText, copiedReplayId && st.copyIdPillTextCopied]}
+                    numberOfLines={1}
+                  >
+                    {copiedReplayId ? 'Copied!' : 'Copy ID'}
+                  </Text>
+                </TouchableOpacity>
+              )}
               <TouchableOpacity
                 testID={resolvedCloseTestID}
                 onPress={handleClose}
@@ -2185,6 +2234,30 @@ const st = StyleSheet.create({
     fontWeight: '900',
     color: INK,
     flexShrink: 1,
+  },
+  copyIdPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 9,
+    paddingVertical: 6,
+    borderRadius: 999,
+    borderWidth: 2,
+    borderColor: INK,
+    backgroundColor: COLORS.canvasWhite,
+  },
+  copyIdPillCopied: {
+    backgroundColor: '#CCFBF1',
+    borderColor: '#0F766E',
+  },
+  copyIdPillText: {
+    flexShrink: 1,
+    fontSize: 11,
+    fontWeight: '900',
+    color: INK,
+  },
+  copyIdPillTextCopied: {
+    color: '#0F766E',
   },
   closeBtn: {
     width: 34,

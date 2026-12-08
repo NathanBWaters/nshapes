@@ -19,6 +19,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { createRequire } from 'node:module';
 import { loadLocalEnv } from './lib/loadEnv';
+import { classifyGameId, fetchGameFromPostHogById } from './lib/fetchGameById';
 import {
   DIRECTOR_VIDEO_HEIGHT,
   DIRECTOR_VIDEO_WIDTH,
@@ -295,14 +296,31 @@ export async function resolveDirectorInput(
 
   if (!args.input) {
     throw new Error(
-      'Missing replay input. Provide a replayId, https://trioevo.com/r/<id>, or path to a replay JSON file.',
+      'Missing replay input. Provide a Game ID (fight_id), replayId, https://trioevo.com/r/<id>, PostHog UUID, or path to a replay JSON file.',
     );
+  }
+
+  // Support PostHog fight_id (`1796739123456-483768846`) or PostHog event UUID directly
+  const classified = classifyGameId(args.input);
+  if (classified && (classified.kind === 'fight_id' || classified.kind === 'posthog_uuid')) {
+    const fetched = await fetchGameFromPostHogById(classified.id, classified.kind, {
+      durationSec: args.durationSec,
+      fps: args.fpsExplicit ? args.fps : undefined,
+      offline: args.offline,
+      fetchImpl,
+    });
+    return {
+      ...fetched.request,
+      durationSec: args.durationSec,
+      fps: args.fpsExplicit ? args.fps : (fetched.request.fps ?? args.fps),
+      offlineFallback: Boolean(args.offline || fetched.request.offlineFallback),
+    };
   }
 
   const replayId = extractReplayIdFromInput(args.input);
   if (!replayId) {
     throw new Error(
-      `Could not find file "${args.input}" or extract a TrioEvo replay ID from it.`,
+      `Could not find file "${args.input}" or extract a TrioEvo Game ID or replay ID from it.`,
     );
   }
 

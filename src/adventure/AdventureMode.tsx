@@ -1006,6 +1006,7 @@ const AdventureMode: React.FC<Props> = ({
       <LevelResults
         level={level}
         run={screen.run}
+        fightId={screen.fightId}
         stars={screen.stars}
         result={screen.result}
         recording={screen.recording}

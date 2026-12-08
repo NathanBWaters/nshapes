@@ -553,6 +553,8 @@ export interface SpireLastFightSnapshot {
   run: RunState;
   weapons: Weapon[];
   builds: WeaponBuilds;
+  /** Stable fight ID matching PostHog `fight_ended.fight_id` for 1-tap Copy Game ID. */
+  fightId?: string;
   recording?: FightRecording | null;
   level?: LevelDef;
   saveSnapshot?: AdventureSave;

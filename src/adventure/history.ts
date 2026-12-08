@@ -38,6 +38,8 @@ export interface FightMetricsSummary {
 /** Snapshot of a finished fight used to render FightReplay after the RunState is gone (e.g. from Camp -> History). */
 export interface FightReplayData {
   appVersion?: string;
+  /** Stable fight ID matching PostHog `fight_ended.fight_id` for 1-tap ID sharing & analysis. */
+  fightId?: string;
   levelId: string;
   levelName?: string;
   foeName: string;
@@ -222,7 +224,7 @@ const serializeParryCounter = (req: ParryRequirement): string => {
 };
 
 /** Pack the parts of RunState that FightReplay needs into a JSON-safe snapshot. */
-export const fightReplayOf = (run: RunState): FightReplayData => {
+export const fightReplayOf = (run: RunState, opts?: { fightId?: string }): FightReplayData => {
   const equippedEvos = heldEquippedEvolutions(run);
   const peakBaseDamage = run.fightMetrics?.maxBaseDamage ?? 0;
   const evosTriggered = run.evolutionsTriggered ?? 0;
@@ -254,6 +256,7 @@ export const fightReplayOf = (run: RunState): FightReplayData => {
     : undefined;
   return {
     appVersion: APP_VERSION,
+    ...(opts?.fightId ? { fightId: opts.fightId } : {}),
     levelId: run.level.id,
     levelName: run.level.name,
     foeName: run.foeName,
@@ -321,6 +324,7 @@ export interface FightDebugWeaponDetail {
 
 export interface FightDebugJson {
   appVersion: string;
+  fightId?: string;
   level: string;
   levelName?: string;
   foe: string;
@@ -416,6 +420,7 @@ export const buildFightDebugJson = (
 
   return {
     appVersion: data.appVersion ?? APP_VERSION,
+    ...(data.fightId ? { fightId: data.fightId } : {}),
     level: data.levelId,
     ...(data.levelName !== undefined ? { levelName: data.levelName } : {}),
     foe: data.foeName,
@@ -528,7 +533,7 @@ export const battleRecord = (
     weapons: run.weapons.map(w => w.id),
     ...(Object.keys(equippedEvos).length > 0 ? { equippedEvolutions: equippedEvos } : {}),
     ...(o.fightId ? { fightId: o.fightId } : {}),
-    ...(run.log.length > 1 ? { replay: fightReplayOf(run) } : {}),
+    ...(run.log.length > 1 ? { replay: fightReplayOf(run, { fightId: o.fightId }) } : {}),
   };
 };
 
@@ -725,6 +730,9 @@ const sanitizeFightReplayData = (replay: FightReplayData): FightReplayData => {
     } else {
       out[key] = null;
     }
+  }
+  if ('fightId' in out && (typeof out.fightId !== 'string' || !out.fightId.trim())) {
+    delete out.fightId;
   }
   return out as unknown as FightReplayData;
 };

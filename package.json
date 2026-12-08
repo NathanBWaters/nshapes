@@ -1,6 +1,6 @@
 {
   "name": "nshapes",
-  "version": "0.1.332",
+  "version": "0.1.333",
   "private": true,
   "main": "expo-router/entry",
   "scripts": {
@@ -31,6 +31,7 @@
     "verify:guardrails": "npm run typecheck && npm run lint && npm run validate:icons && npm run validate:synergies && npm run validate:balance-eras && npm run validate:store && npm run test:perf",
     "clip-renderer:mac": "CLIP_RENDER_MODE=mac CLIP_ALLOW_LOCAL_APP=true node workers/clip-renderer/container/server.mjs",
     "director:render": "npx tsx scripts/director-cut.ts",
+    "game:inspect": "npx tsx scripts/fetch-game.ts",
     "director:bundle": "npm --prefix remotion run bundle",
     "director:studio": "npm --prefix remotion run studio",
     "director:typecheck": "npm --prefix remotion run typecheck",

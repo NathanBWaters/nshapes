@@ -398,6 +398,8 @@ const SpireEndScreen: React.FC<Props> = ({
             <FightReplay
               visible={replayOpen}
               run={lastFight.run}
+              fightId={lastFight.fightId}
+              replayId={socialResult?.replayId ?? null}
               recording={lastFight.recording ?? undefined}
               save={lastFight.saveSnapshot}
               unlockedEvolutionIds={run.unlockedEvolutions}

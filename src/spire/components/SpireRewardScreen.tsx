@@ -641,6 +641,9 @@ const SpireRewardScreen: React.FC<Props> = ({
           <FightReplay
             visible={replayOpen}
             run={lastFight.run}
+            fightId={lastFight.fightId}
+            recording={lastFight.recording ?? undefined}
+            save={lastFight.saveSnapshot}
             unlockedEvolutionIds={run.unlockedEvolutions}
             allEvolutionsUnlocked={run.unlockedEvolutions === undefined}
             evolutionUnlockContext="summit"

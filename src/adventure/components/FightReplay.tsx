@@ -19,6 +19,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import Svg, { Rect, Path, Line, Circle, Text as SvgText } from 'react-native-svg';
 import { copyToClipboard } from '@/utils/clipboard';
+import { commitStagedEvent, getAnalyticsInspectorState } from '@/analytics/posthog';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Card from '@/components/Card';
 import Icon, { type IconName } from '@/components/Icon';
@@ -194,6 +195,10 @@ const toCard = (c: FightLogCard, i: number): CardType => ({
 interface Props {
   run?: RunState;
   replay?: FightReplayData;
+  /** Stable fight ID matching PostHog `fight_ended.fight_id` for 1-tap Copy Game ID. */
+  fightId?: string | null;
+  /** Optional SocialHub 7-char replay code fallback when opened from a shared replay. */
+  replayId?: string | null;
   /** Optional deterministic action tape & save for exact board reconstruction in Highlight Replay */
   recording?: FightRecording;
   save?: AdventureSave;
@@ -303,11 +308,29 @@ const ReplayReveal: React.FC<{
 };
 
 /** Emil-Kowalski tactile copy button: scroll/copy icon morphs into check icon + teal pill pop via SPRING.snappy. */
-const CopyJsonButton: React.FC<{
+const CopyActionButton: React.FC<{
+  testID: string;
   copied: boolean;
+  label: string;
+  copiedLabel: string;
+  accessibilityIdleLabel?: string;
+  icon: IconName;
+  primary?: boolean;
+  iconTestIdPrefix?: string;
   onPress: () => void;
   style?: StyleProp<ViewStyle>;
-}> = ({ copied, onPress, style }) => {
+}> = ({
+  testID,
+  copied,
+  label,
+  copiedLabel,
+  accessibilityIdleLabel,
+  icon,
+  primary = false,
+  iconTestIdPrefix,
+  onPress,
+  style,
+}) => {
   const reduced = useReducedMotion();
   const pressed = useSharedValue(0);
   const morph = useSharedValue(copied ? 1 : 0);
@@ -385,31 +408,56 @@ const CopyJsonButton: React.FC<{
 
   return (
     <AnimatedPressable
-      testID="replay-copy-json"
+      testID={testID}
       accessibilityRole="button"
-      accessibilityLabel={copied ? 'Copied!' : 'Copy log as JSON'}
+      accessibilityLabel={copied ? copiedLabel : (accessibilityIdleLabel ?? label)}
       accessibilityState={{ selected: copied }}
       onPress={onPress}
       onPressIn={handlePressIn}
       onPressOut={handlePressOut}
-      style={[st.copyBtn, copied && st.copyBtnCopied, style, buttonStyle]}
+      style={[st.copyBtn, primary && st.copyBtnPrimary, copied && st.copyBtnCopied, style, buttonStyle]}
     >
       <View style={st.copyIconSlot} pointerEvents="none">
-        <Animated.View testID="replay-copy-icon" style={[st.copyIconLayer, copyIconStyle]}>
-          <Icon name="lorc/scroll-unfurled" size={14} color={INK} />
+        <Animated.View
+          testID={iconTestIdPrefix ? `${iconTestIdPrefix}-copy-icon` : undefined}
+          style={[st.copyIconLayer, copyIconStyle]}
+        >
+          <Icon name={icon} size={14} color={INK} />
         </Animated.View>
-        <Animated.View testID="replay-check-icon" style={[st.copyIconLayer, checkIconStyle]}>
+        <Animated.View
+          testID={iconTestIdPrefix ? `${iconTestIdPrefix}-check-icon` : undefined}
+          style={[st.copyIconLayer, checkIconStyle]}
+        >
           <Icon name="lorc/checked-shield" size={14} color="#0F766E" noShadow />
         </Animated.View>
       </View>
-      <Text style={[st.copyBtnText, copied && st.copyBtnTextCopied]}>
-        {copied ? 'Copied!' : 'Copy log as JSON'}
+      <Text style={[st.copyBtnText, copied && st.copyBtnTextCopied]} numberOfLines={1}>
+        {copied ? copiedLabel : label}
       </Text>
     </AnimatedPressable>
   );
 };
 
-const FightReplay: React.FC<Props> = ({ run, replay, recording, save, unlockedEvolutionIds, allEvolutionsUnlocked = false, evolutionUnlockContext, visible, onClose }) => {
+const CopyJsonButton: React.FC<{
+  copied: boolean;
+  compact?: boolean;
+  onPress: () => void;
+  style?: StyleProp<ViewStyle>;
+}> = ({ copied, compact = false, onPress, style }) => (
+  <CopyActionButton
+    testID="replay-copy-json"
+    copied={copied}
+    label={compact ? 'JSON' : 'Copy log as JSON'}
+    copiedLabel="Copied!"
+    accessibilityIdleLabel="Copy log as JSON"
+    icon="lorc/scroll-unfurled"
+    iconTestIdPrefix="replay"
+    onPress={onPress}
+    style={style}
+  />
+);
+
+const FightReplay: React.FC<Props> = ({ run, replay, fightId, replayId, recording, save, unlockedEvolutionIds, allEvolutionsUnlocked = false, evolutionUnlockContext, visible, onClose }) => {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const freshData = useMemo(() => replay ?? (run ? fightReplayOf(run) : null), [replay, run]);
@@ -427,16 +475,25 @@ const FightReplay: React.FC<Props> = ({ run, replay, recording, save, unlockedEv
   const scrollRef = useRef<ScrollView>(null);
   const inspectorY = useRef(0);
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const copyIdTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const mountedRef = useRef(true);
   const visibleRef = useRef(visible);
   visibleRef.current = visible;
   const [copied, setCopied] = useState(false);
+  const [copiedId, setCopiedId] = useState(false);
+
+  const resolvedFightId = (fightId ?? data?.fightId ?? '').trim() || null;
+  const resolvedGameId = resolvedFightId ?? ((replayId ?? '').trim() || null);
 
   useEffect(() => () => {
     mountedRef.current = false;
     if (copyTimerRef.current) {
       clearTimeout(copyTimerRef.current);
       copyTimerRef.current = null;
+    }
+    if (copyIdTimerRef.current) {
+      clearTimeout(copyIdTimerRef.current);
+      copyIdTimerRef.current = null;
     }
   }, []);
 
@@ -473,7 +530,12 @@ const FightReplay: React.FC<Props> = ({ run, replay, recording, save, unlockedEv
         clearTimeout(copyTimerRef.current);
         copyTimerRef.current = null;
       }
+      if (copyIdTimerRef.current) {
+        clearTimeout(copyIdTimerRef.current);
+        copyIdTimerRef.current = null;
+      }
       setCopied(false);
+      setCopiedId(false);
       setHighlightIndex(null);
     }
   }, [visible]);
@@ -485,6 +547,7 @@ const FightReplay: React.FC<Props> = ({ run, replay, recording, save, unlockedEv
     setOpenChip(null);
     setOpenSeries(null);
     setCopied(false);
+    setCopiedId(false);
   }, [data, biggest]);
 
   const sel = Math.min(Math.max(0, selected), Math.max(0, log.length - 1));
@@ -624,9 +687,27 @@ const FightReplay: React.FC<Props> = ({ run, replay, recording, save, unlockedEv
     return fightSummary({ totalDamage: data.totalDamage, ms: data.elapsedMs, sets: data.matches, mistakes: data.mistakes, setDamage: totals.set, timeLeft: data.timeLeft, best });
   }, [gear, others, data, totals.set]);
 
+  const copyGameId = async () => {
+    if (!resolvedGameId) return;
+    // Flush the single staged `fight_ended` event immediately if still staged so the ID resolves right away in PostHog
+    if (resolvedFightId && getAnalyticsInspectorState().stagedFightId === resolvedFightId) {
+      commitStagedEvent('copy_game_id', true);
+    }
+    if (await copyToClipboard(resolvedGameId)) {
+      if (!mountedRef.current || !visibleRef.current) return;
+      setCopiedId(true);
+      if (copyIdTimerRef.current) clearTimeout(copyIdTimerRef.current);
+      copyIdTimerRef.current = setTimeout(() => {
+        copyIdTimerRef.current = null;
+        if (mountedRef.current) setCopiedId(false);
+      }, 1500);
+    }
+  };
+
   const copyJson = async () => {
     if (!data) return;
-    const payload = buildFightDebugJson(data, heldWeapons, save);
+    const enrichedData = resolvedFightId && !data.fightId ? { ...data, fightId: resolvedFightId } : data;
+    const payload = buildFightDebugJson(enrichedData, heldWeapons, save);
     if (await copyToClipboard(JSON.stringify(payload, null, 1))) {
       if (!mountedRef.current || !visibleRef.current) return;
       setCopied(true);
@@ -1371,8 +1452,44 @@ const FightReplay: React.FC<Props> = ({ run, replay, recording, save, unlockedEv
               })}
             </View>
 
+            {resolvedGameId && (
+              <TouchableOpacity
+                testID="replay-game-id-pill"
+                onPress={copyGameId}
+                activeOpacity={0.75}
+                accessibilityRole="button"
+                accessibilityLabel={`Game ID ${resolvedGameId}, tap to copy`}
+                style={st.gameIdBar}
+              >
+                <Icon name="delapouite/ticket" size={14} color={INK} />
+                <Text style={st.gameIdLabel}>GAME ID</Text>
+                <Text style={st.gameIdValue} numberOfLines={1} ellipsizeMode="middle">
+                  {resolvedGameId}
+                </Text>
+                <Text style={[st.gameIdHint, copiedId && st.copyBtnTextCopied]}>
+                  {copiedId ? 'Copied!' : 'Tap to copy'}
+                </Text>
+              </TouchableOpacity>
+            )}
+
             <View style={{ flexDirection: 'row', gap: 8 }}>
-              <CopyJsonButton copied={copied} onPress={copyJson} style={{ flex: 1 }} />
+              {resolvedGameId ? (
+                <>
+                  <CopyActionButton
+                    testID="replay-copy-id"
+                    copied={copiedId}
+                    label="Copy Game ID"
+                    copiedLabel="Copied ID!"
+                    icon="delapouite/ticket"
+                    primary
+                    onPress={copyGameId}
+                    style={{ flex: 2 }}
+                  />
+                  <CopyJsonButton copied={copied} compact onPress={copyJson} style={{ minWidth: 74 }} />
+                </>
+              ) : (
+                <CopyJsonButton copied={copied} onPress={copyJson} style={{ flex: 1 }} />
+              )}
               <Btn label="Close" small onPress={onClose} style={{ flex: 1 }} />
             </View>
           </View>
@@ -1574,6 +1691,37 @@ const st = StyleSheet.create({
   splitItem: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   splitDot: { width: 8, height: 8, borderRadius: 2 },
   splitText: { fontSize: 11, fontWeight: '700', color: MUTED, fontVariant: ['tabular-nums'] },
+  gameIdBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: '#FFFDF7',
+    borderRadius: 8,
+    borderWidth: 1.5,
+    borderColor: INK,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+  },
+  gameIdLabel: {
+    fontSize: 9.5,
+    fontWeight: '900',
+    letterSpacing: 1,
+    color: MUTED,
+  },
+  gameIdValue: {
+    flex: 1,
+    flexShrink: 1,
+    fontSize: 12,
+    fontWeight: '800',
+    fontFamily: MONO_FONT,
+    fontVariant: ['tabular-nums'],
+    color: INK,
+  },
+  gameIdHint: {
+    fontSize: 10.5,
+    fontWeight: '800',
+    color: MUTED,
+  },
   copyBtn: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1586,6 +1734,9 @@ const st = StyleSheet.create({
     borderBottomWidth: 3,
     borderColor: INK,
     backgroundColor: COLORS.canvasWhite,
+  },
+  copyBtnPrimary: {
+    backgroundColor: COLORS.actionYellow,
   },
   copyBtnCopied: {
     backgroundColor: '#CCFBF1',
@@ -1604,6 +1755,7 @@ const st = StyleSheet.create({
     justifyContent: 'center',
   },
   copyBtnText: {
+    flexShrink: 1,
     fontFamily: DISPLAY_FONT,
     fontWeight: '800',
     fontSize: 12,

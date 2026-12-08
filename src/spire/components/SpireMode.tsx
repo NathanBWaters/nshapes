@@ -625,6 +625,7 @@ const SpireMode: React.FC<Props> = ({
       run: effectiveFightRun,
       weapons: spireHeldWeapons(run),
       builds: buildSpireWeaponBuilds(run),
+      fightId,
       recording: tape.recording,
       level,
       saveSnapshot: spireRunToVirtualSave(run),

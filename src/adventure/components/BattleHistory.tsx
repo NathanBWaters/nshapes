@@ -3,7 +3,7 @@
  * Tap a battle (or a bar on the chart) to expand its damage split, gear,
  * and open the full FightReplay breakdown.
  */
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, Pressable, useWindowDimensions } from 'react-native';
 import Svg, { Line, Path, Text as SvgText } from 'react-native-svg';
 import Icon from '@/components/Icon';
@@ -11,6 +11,7 @@ import RoundFunPrompt from '@/components/RoundFunPrompt';
 import { WeaponAvatar } from '@/components/weapons';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import type { FunRating, FunTag } from '@/analytics/fightEvent';
+import { copyToClipboard } from '@/utils/clipboard';
 import { COLORS } from '@/utils/colors';
 import { sfx } from '@/audio';
 import type { AdventureSave } from '../types';
@@ -75,7 +76,31 @@ const BattleHistory: React.FC<Props> = ({ history, save, now, onRateBattle }) =>
   const reducedMotion = useReducedMotion();
   const [shown, setShown] = useState(PAGE);
   const [open, setOpen] = useState<string | null>(null);
-  const [replay, setReplay] = useState<FightReplayData | null>(null);
+  const [replay, setReplay] = useState<{ data: FightReplayData; fightId?: string } | null>(null);
+  const [copiedIdKey, setCopiedIdKey] = useState<string | null>(null);
+  const copyIdTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const mountedRef = useRef(true);
+
+  useEffect(() => () => {
+    mountedRef.current = false;
+    if (copyIdTimerRef.current) {
+      clearTimeout(copyIdTimerRef.current);
+      copyIdTimerRef.current = null;
+    }
+  }, []);
+
+  const handleCopyBattleId = async (rowKey: string, id: string) => {
+    sfx('click');
+    if (await copyToClipboard(id)) {
+      if (!mountedRef.current) return;
+      setCopiedIdKey(rowKey);
+      if (copyIdTimerRef.current) clearTimeout(copyIdTimerRef.current);
+      copyIdTimerRef.current = setTimeout(() => {
+        copyIdTimerRef.current = null;
+        if (mountedRef.current) setCopiedIdKey(null);
+      }, 1500);
+    }
+  };
   const clock = useMemo(() => now ?? Date.now(), [now]);
   const totals = useMemo(() => summarize(history), [history]);
   // Newest first for the list
@@ -340,15 +365,46 @@ const BattleHistory: React.FC<Props> = ({ history, save, now, onRateBattle }) =>
                 )}
 
                 {hasReplay ? (
-                  <Btn
-                    testID="history-replay"
-                    label="Detailed Game View"
-                    icon="lorc/magnifying-glass"
-                    small
-                    onPress={() => { sfx('click'); setReplay(b.replay!); }}
-                  />
+                  <View style={st.historyActionRow}>
+                    <Btn
+                      testID="history-replay"
+                      label="Detailed Game View"
+                      icon="lorc/magnifying-glass"
+                      small
+                      style={{ flex: 1 }}
+                      onPress={() => {
+                        sfx('click');
+                        setReplay({ data: b.replay!, fightId: b.fightId ?? b.replay?.fightId });
+                      }}
+                    />
+                    {b.fightId && (
+                      <Btn
+                        testID="history-copy-id"
+                        label={copiedIdKey === key ? 'Copied ID!' : 'Copy ID'}
+                        icon={copiedIdKey === key ? 'lorc/checked-shield' : 'delapouite/ticket'}
+                        variant={copiedIdKey === key ? 'secondary' : 'primary'}
+                        small
+                        onPress={() => {
+                          void handleCopyBattleId(key, b.fightId!);
+                        }}
+                      />
+                    )}
+                  </View>
                 ) : (
-                  heldWeapons.length > 0 && (
+                  <>
+                    {b.fightId && (
+                      <Btn
+                        testID="history-copy-id"
+                        label={copiedIdKey === key ? 'Copied ID!' : 'Copy Game ID'}
+                        icon={copiedIdKey === key ? 'lorc/checked-shield' : 'delapouite/ticket'}
+                        variant={copiedIdKey === key ? 'secondary' : 'primary'}
+                        small
+                        onPress={() => {
+                          void handleCopyBattleId(key, b.fightId!);
+                        }}
+                      />
+                    )}
+                    {heldWeapons.length > 0 && (
                     <View style={st.legacyGear} testID="history-legacy-gear">
                       {heldWeapons.map(w => (
                         <WeaponExplainer
@@ -363,7 +419,8 @@ const BattleHistory: React.FC<Props> = ({ history, save, now, onRateBattle }) =>
                         />
                       ))}
                     </View>
-                  )
+                    )}
+                  </>
                 )}
                 </View>
               </PopIn>
@@ -382,7 +439,13 @@ const BattleHistory: React.FC<Props> = ({ history, save, now, onRateBattle }) =>
         />
       )}
 
-      <FightReplay replay={replay ?? undefined} save={save} visible={replay !== null} onClose={() => setReplay(null)} />
+      <FightReplay
+        replay={replay?.data}
+        fightId={replay?.fightId}
+        save={save}
+        visible={replay !== null}
+        onClose={() => setReplay(null)}
+      />
     </>
   );
 };
@@ -460,6 +523,7 @@ const st = StyleSheet.create({
   dpm: { fontWeight: '900', fontSize: 22, color: INK, fontVariant: ['tabular-nums'] },
   dpmLabel: { fontSize: 9, fontWeight: '800', letterSpacing: 0.5, color: INK, opacity: 0.65, textTransform: 'uppercase' },
   details: { gap: 8, borderTopWidth: 1, borderTopColor: '#E2DBCF', paddingTop: 8 },
+  historyActionRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   legacyGear: { gap: 6, marginTop: 2 },
   facts: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   fact: { backgroundColor: COLORS.paperBeige, borderRadius: 6, paddingHorizontal: 8, paddingVertical: 4, alignItems: 'center', minWidth: 62 },

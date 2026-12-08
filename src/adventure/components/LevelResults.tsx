@@ -122,6 +122,8 @@ interface Props {
   result: ResultApplication;
   /** Deterministic action tape + pre-fight save for exact Highlight Reel & FightReplay reconstruction */
   recording?: FightRecording | null;
+  /** Stable fight ID matching PostHog `fight_ended.fight_id` for 1-tap Copy Game ID. */
+  fightId?: string | null;
   startSave?: AdventureSave | null;
   /** The best damage per minute on this level before this battle (null: it had not been fought) */
   bestDpm?: number | null;
@@ -165,6 +167,7 @@ const LevelResults: React.FC<Props> = ({
   stars,
   result,
   recording = null,
+  fightId = null,
   startSave = null,
   bestDpm = null,
   unlocksRevealed,
@@ -636,6 +639,8 @@ const LevelResults: React.FC<Props> = ({
           {replayOpen && (
             <FightReplay
               run={run}
+              fightId={fightId}
+              replayId={socialResult?.replayId ?? null}
               recording={recording ?? undefined}
               save={startSave ?? result.save}
               visible
