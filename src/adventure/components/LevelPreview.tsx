@@ -479,19 +479,19 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
   // Smart-gated Level Preview & Starfall Cauldron spotlights
   useEffect(() => {
     if (!triggerTour || !seenIds || closing || lock || practice || totalEarnedStars < 1) return;
-    if (!seenIds.includes('adv_level_preview')) {
+    if (!deferCharmLesson && !seenIds.includes('adv_level_preview')) {
       const t = setTimeout(() => {
         triggerTour('adv_level_preview', { speaker: save.selectedFighter });
       }, 360);
       return () => clearTimeout(t);
     }
-    if (cauldronAvailable && !tailwindOn && !seenIds.includes('adv_cauldron_wager')) {
+    if (cauldronAvailable && !tailwindOn && save.coins >= 50 && !seenIds.includes('adv_cauldron_wager')) {
       const t = setTimeout(() => {
         triggerTour('adv_cauldron_wager', { speaker: save.selectedFighter });
       }, 360);
       return () => clearTimeout(t);
     }
-  }, [triggerTour, seenIds, closing, lock, practice, totalEarnedStars, cauldronAvailable, tailwindOn, save.selectedFighter]);
+  }, [triggerTour, seenIds, closing, lock, practice, totalEarnedStars, deferCharmLesson, cauldronAvailable, tailwindOn, save.coins, save.selectedFighter]);
   const trialFighter = isFighterTrial(level) ? FIGHTERS.find(f => f.signature === level.introduces) : undefined;
   const hasWeaponChoices =
     save.armory.length > slots ||
@@ -867,7 +867,7 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
               ) : null
             ) : practice ? null : deferCharmLesson ? (
               level.id === '1-4' ? (
-                <SpotlightTarget id="preview:lesson" scrollRef={previewScrollRef}>
+                <SpotlightTarget id="preview:lesson" enabled={!deferCharmLesson} scrollRef={previewScrollRef}>
                   <View style={st.geckoCallout} testID="preview-lesson">
                     <View style={st.geckoCalloutInner} testID="preview-gecko-callout">
                       <Icon name="caro-asercion/barn-owl" size={18} color={INK} />

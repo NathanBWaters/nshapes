@@ -2,13 +2,14 @@ import React from 'react';
 import { render, fireEvent, act, within } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import AdventureMode from '@/adventure/AdventureMode';
-import LevelResults from '@/adventure/components/LevelResults';
+import LevelResults, { resetRetryNudgeForTest } from '@/adventure/components/LevelResults';
 import { MAIN_LEVELS, PRACTICE_LEVELS, getLevel } from '@/adventure/data/levels';
-import { applyLevelResult, createMaxedSave, createNewSave, createSaveBefore, equipCharm, isMapAndCampUnlocked } from '@/adventure/progress';
+import { applyLevelResult, COACH_KEYS, createMaxedSave, createNewSave, createSaveBefore, equipCharm, isMapAndCampUnlocked } from '@/adventure/progress';
 import { getFeaturesForLevel, isBareTutorialRun, startingLoadout } from '@/adventure/loadout';
 import { baseCardReward, createRun, runReducer, computeStars } from '@/adventure/engine/run';
 import { explainStarBreakdown } from '@/adventure/engine/challenges';
 import {
+  FIRST_MISMATCH_PAUSE_COACH_KEY,
   assistCardsFor,
   assistStepsFor,
   companionMapGreeting,
@@ -988,5 +989,81 @@ describe('Adventure first minutes: the screens', () => {
     ));
     expect(boss.getByTestId('results-boss-clear')).toBeTruthy();
     expect(boss.getByText(/New region unlocked/)).toBeTruthy();
+  });
+
+  it('suppresses results-retry-nudge on 1-1, clears it on Next, and registers FIRST_MISMATCH_PAUSE_COACH_KEY in COACH_KEYS', () => {
+    expect(FIRST_MISMATCH_PAUSE_COACH_KEY).toBe(COACH_KEYS.firstMismatchPause);
+    expect(createMaxedSave().seenCoachMarks).toContain(FIRST_MISMATCH_PAUSE_COACH_KEY);
+
+    resetRetryNudgeForTest();
+
+    // 1-1 (<3★) suppresses retry nudge so beginners flow smoothly into 1-2
+    const save11 = createNewSave();
+    const lvl11 = getLevel('1-1');
+    const run11 = { ...createRun(lvl11, save11, { seed: 2 }), status: 'won' as const, endReason: 'defeated' as const, foeHp: 0 };
+    const view11 = render(wrap(
+      <LevelResults
+        level={lvl11}
+        run={run11}
+        stars={2}
+        result={applyLevelResult(save11, lvl11, 2, 0, run11)}
+        unlocksRevealed
+        nextLevel={getLevel('1-2')}
+        nextUnlocked
+        onRetry={() => {}}
+        onNext={() => {}}
+        onMap={() => {}}
+        onCamp={() => {}}
+      />
+    ));
+    expect(view11.queryByTestId('results-retry-nudge')).toBeNull();
+    view11.unmount();
+
+    // 1-2 (<3★) shows retry nudge once, and pressing Next permanently marks it seen
+    const save12 = createSaveBefore('1-2');
+    const lvl12 = getLevel('1-2');
+    const run12 = { ...createRun(lvl12, save12, { seed: 3 }), status: 'won' as const, endReason: 'defeated' as const, foeHp: 0 };
+    const onNext = jest.fn();
+    const view12 = render(wrap(
+      <LevelResults
+        level={lvl12}
+        run={run12}
+        stars={2}
+        result={applyLevelResult(save12, lvl12, 2, 0, run12)}
+        unlocksRevealed
+        nextLevel={getLevel('1-3')}
+        nextUnlocked
+        onRetry={() => {}}
+        onNext={onNext}
+        onMap={() => {}}
+        onCamp={() => {}}
+      />
+    ));
+    expect(view12.getByTestId('results-retry-nudge')).toBeTruthy();
+    fireEvent.press(view12.getByTestId('results-next'));
+    expect(onNext).toHaveBeenCalledTimes(1);
+    view12.unmount();
+
+    // Subsequent 1-3 (<3★) win must NOT nag again after player dismissed via Next
+    const save13 = createSaveBefore('1-3');
+    const lvl13 = getLevel('1-3');
+    const run13 = { ...createRun(lvl13, save13, { seed: 4 }), status: 'won' as const, endReason: 'defeated' as const, foeHp: 0 };
+    const view13 = render(wrap(
+      <LevelResults
+        level={lvl13}
+        run={run13}
+        stars={2}
+        result={applyLevelResult(save13, lvl13, 2, 0, run13)}
+        unlocksRevealed
+        nextLevel={getLevel('1-4')}
+        nextUnlocked
+        onRetry={() => {}}
+        onNext={() => {}}
+        onMap={() => {}}
+        onCamp={() => {}}
+      />
+    ));
+    expect(view13.queryByTestId('results-retry-nudge')).toBeNull();
+    view13.unmount();
   });
 });

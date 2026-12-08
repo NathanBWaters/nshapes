@@ -32,7 +32,7 @@ import { levelFoe } from '../data/foes';
 import { getMechanic } from '../data/mechanics';
 import { getFighter } from '../data/fighters';
 import { starRewards, unlockablesOf } from '../data/rewards';
-import { freshPaths, hasUnspentStars, getFrontierLevel, getLockReason, isMapAndCampUnlocked, isMechanicKnown, maxStars, openPaths, refundableCoins, totalStars, isBiomeOpen } from '../progress';
+import { freshPaths, hasUnspentStars, getFrontierLevel, getLockReason, isMapAndCampUnlocked, isSkillTreeKnown, maxStars, openPaths, refundableCoins, totalStars, isBiomeOpen } from '../progress';
 import { companionMapGreeting } from '../coach';
 import { BiomeScenery } from './BiomeScenery';
 import CompanionBubble from './CompanionBubble';
@@ -249,10 +249,7 @@ const AdventureMap: React.FC<Props> = ({
   const stars = totalStars(save);
   const fighter = getFighter(save.selectedFighter);
   const campUnlocked = isMapAndCampUnlocked(save);
-  const skillTreeKnown =
-    isMechanicKnown(save, 'skill_tree') ||
-    (save.stars['1-6'] ?? 0) >= 1 ||
-    Object.keys(save.skillNodes).length > 0;
+  const skillTreeKnown = isSkillTreeKnown(save);
   const showSkillNudge = skillTreeKnown && hasUnspentStars(save) && Object.keys(save.skillNodes).length === 0;
   const readyKeys = readyMapKeys(save);
   const firstReadyKey = readyKeys[0] ?? null;
@@ -355,23 +352,15 @@ const AdventureMap: React.FC<Props> = ({
   const isNarrow = winW < 420;
   const isShortLandscape = winH > 0 && winH < 500;
 
-  // Smart-gated post-1-3 Adventure Map spotlight chain: `adv_map_intro` -> `adv_camp_nudge` -> Camp Hub -> Workshop!
+  // Smart-gated post-1-3 Adventure Map spotlight (`adv_map_intro` calmly covers Stars + Camp in one tour)
   useEffect(() => {
     if (!triggerTour || !seenSpotlightIds || spotlightActive || !active || !appActive || stars < 1 || walkingKey || !campUnlocked) return;
+    if (seenSpotlightIds.includes('adv_map_intro')) return;
     const t = setTimeout(() => {
-      if (!seenSpotlightIds.includes('adv_map_intro')) {
-        triggerTour('adv_map_intro', { speaker: fighter.name });
-        return;
-      }
-      if (
-        ((skillTreeKnown && hasUnspentStars(save)) || save.armory.length > 0 || save.workshopUnlocked) &&
-        !seenSpotlightIds.includes('adv_camp_nudge')
-      ) {
-        triggerTour('adv_camp_nudge', { speaker: fighter.name });
-      }
+      triggerTour('adv_map_intro', { speaker: fighter.name });
     }, 340);
     return () => clearTimeout(t);
-  }, [triggerTour, seenSpotlightIds, spotlightActive, active, appActive, stars, walkingKey, campUnlocked, skillTreeKnown, save, fighter.name]);
+  }, [triggerTour, seenSpotlightIds, spotlightActive, active, appActive, stars, walkingKey, campUnlocked, fighter.name]);
 
   return (
     <View style={[s.root, { paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right }]}>
@@ -389,7 +378,7 @@ const AdventureMap: React.FC<Props> = ({
           <Icon name="ui/back-arrow" size={18} color={INK} noShadow />
         </TouchableOpacity>
         <Text style={[s.title, isNarrow && s.titleNarrow]} numberOfLines={1}>ADVENTURE</Text>
-        {!isReturningCampaign && <SpotlightHelpButton tourId="adv_map_intro" compact testID="map-help-btn" />}
+        {!spotlight?.persisted.disabledAll && <SpotlightHelpButton tourId="adv_map_intro" compact testID="map-help-btn" />}
         <View style={s.resourceCluster}>
           <SpotlightTarget id="map:stars">
             <View style={s.resourceItem} testID="map-stars" accessibilityLabel={`${stars} of ${maxStars()} stars`}>

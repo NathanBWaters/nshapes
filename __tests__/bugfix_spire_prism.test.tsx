@@ -40,6 +40,8 @@ import SpireRewardScreen from '@/spire/components/SpireRewardScreen';
 import { SpireCrossfadeSwap } from '@/spire/components/SpireMotion';
 import { Text } from 'react-native';
 import {
+  CHARM_BY_ID,
+  PRISM_TUTORIAL_KEY,
   castSpell,
   createInitialPrismMeta,
   createRun as createPrismRun,
@@ -50,6 +52,7 @@ import {
   playSelectedSet,
   recordPrismRunEnd,
   resetPrismStorage,
+  resetPrismTutorialCompleted,
   scoreSet,
   selectBlind,
   type CardEdition,
@@ -59,9 +62,18 @@ import {
   type PrismRun,
   type PrismShape,
 } from '@/prism';
+import PrismBlindSelect from '@/prism/components/PrismBlindSelect';
+import PrismJokerBelt from '@/prism/components/PrismJokerBelt';
+import PrismMode from '@/prism/components/PrismMode';
 import PrismPlayScreen from '@/prism/components/PrismPlayScreen';
 import PrismSetup from '@/prism/components/PrismSetup';
 import PrismTutorial from '@/prism/components/PrismTutorial';
+import Notification from '@/components/Notification';
+import { SettingsSheet } from '@/components/SettingsSheet';
+import { createNewSave } from '@/adventure/progress';
+import { resetAdventureSave, writeAdventureSave } from '@/adventure/save';
+import { SpotlightProvider, SpotlightStorage } from '@/spotlight';
+import { storage } from '@/utils/storage';
 import * as clipboardUtil from '@/utils/clipboard';
 
 jest.mock('react-native-svg', () => {
@@ -1329,5 +1341,143 @@ describe('Prism Deck Bug Fixes (BUG-SP-15..BUG-SP-23)', () => {
       ? Object.assign({}, ...playTextNode.props.style.filter(Boolean))
       : playTextNode.props.style;
     expect(flatStyle.color).not.toBe('#071916');
+  });
+
+  it('[ONBOARDING-PRISM] respects SpotlightStorage.isDisabled & veteran status, adapts Step 2 hint dynamically, fixes Step 3 direction, and shows L->R & Skip tradeoff', () => {
+    try {
+      // 1. Canonical Rainbow Charm specifies True Rainbow
+      expect(CHARM_BY_ID['rainbow-charm'].description).toContain('True Rainbow');
+
+      // 2. resetPrismTutorialCompleted clears PRISM_TUTORIAL_KEY
+      storage.set(PRISM_TUTORIAL_KEY, true);
+      expect(storage.getBoolean(PRISM_TUTORIAL_KEY)).toBe(true);
+      resetPrismTutorialCompleted();
+      expect(storage.getBoolean(PRISM_TUTORIAL_KEY)).toBeUndefined();
+
+      // 3. PrismMode skips auto-opening tutorial when Guided Spotlights are disabled
+      resetAdventureSave();
+      resetSpireStorage();
+      SpotlightStorage.setDisabled(true);
+      const disabledView = render(wrap(<PrismMode onExit={() => {}} />));
+      expect(disabledView.queryByTestId('prism-tutorial-skip')).toBeNull();
+      expect(disabledView.getByTestId('prism-start-run')).toBeTruthy();
+      disabledView.unmount();
+      SpotlightStorage.setDisabled(false);
+
+      // 4. PrismMode skips auto-opening tutorial for veteran Adventure players (stars > 0)
+      const vetSave = { ...createNewSave(), stars: { '1-1': 3 } };
+      writeAdventureSave(vetSave);
+      const vetView = render(wrap(<PrismMode onExit={() => {}} />));
+      expect(vetView.queryByTestId('prism-tutorial-skip')).toBeNull();
+      expect(vetView.getByTestId('prism-start-run')).toBeTruthy();
+      vetView.unmount();
+
+      // 5. PrismTutorial: Step 1 clarifies no timer/no hearts & PLAY MATCH!, Step 2 adapts hint dynamically, Step 3 says "above"
+      const tut = render(wrap(<PrismTutorial onComplete={() => {}} />));
+      expect(collectText(tut.toJSON())).toContain('No timer, no hearts');
+      fireEvent.press(tut.getByTestId('prism-tutorial-card-0'));
+      fireEvent.press(tut.getByTestId('prism-tutorial-card-1'));
+      fireEvent.press(tut.getByTestId('prism-tutorial-card-2'));
+      expect(collectText(tut.getByTestId('prism-tutorial-play'))).toContain('PLAY MATCH!');
+      fireEvent.press(tut.getByTestId('prism-tutorial-play'));
+      fireEvent.press(tut.getByTestId('prism-tutorial-next'));
+
+      // Step 2: pick [0, 2, 3] (already includes 3 Pink Triangles!) -> hint must ask for 2 Blue Bolts, NOT 3 Pink Triangles!
+      fireEvent.press(tut.getByTestId('prism-tutorial-card-0'));
+      fireEvent.press(tut.getByTestId('prism-tutorial-card-2'));
+      fireEvent.press(tut.getByTestId('prism-tutorial-card-3'));
+      fireEvent.press(tut.getByTestId('prism-tutorial-play'));
+      expect(collectText(tut.toJSON())).toContain('2 Blue Bolts');
+      expect(collectText(tut.toJSON())).not.toContain('out for the 3 Pink Triangles');
+
+      // Swap card 2 for card 1 to finish Step 2 -> advance to Step 3
+      fireEvent.press(tut.getByTestId('prism-tutorial-card-2'));
+      fireEvent.press(tut.getByTestId('prism-tutorial-card-1'));
+      fireEvent.press(tut.getByTestId('prism-tutorial-play'));
+      fireEvent.press(tut.getByTestId('prism-tutorial-next'));
+
+      // Step 3: activate Repaint and pick a card -> hint directs player "above" (where color picker renders)
+      fireEvent.press(tut.getByTestId('prism-tutorial-spell-repaint'));
+      fireEvent.press(tut.getByTestId('prism-tutorial-card-2'));
+      const step3Text = collectText(tut.toJSON());
+      expect(step3Text).toContain('Pick a new Color above');
+      expect(step3Text).not.toContain('Pick a new Color below');
+      tut.unmount();
+
+      // 6. Compact PrismJokerBelt keeps "Scores L → R" visible with 2+ Charms
+      const twoCharmRun = makePlayingPrismRun({
+        charms: [
+          { instanceId: 'c1', charmId: 'rainbow-charm', state: { counter: 0 } },
+          { instanceId: 'c2', charmId: 'magnet', state: { counter: 0 } },
+        ],
+      });
+      const beltView = render(wrap(<PrismJokerBelt run={twoCharmRun} compact />));
+      expect(collectText(beltView.toJSON())).toContain('Scores L → R');
+      beltView.unmount();
+
+      // 7. PrismBlindSelect states that skipping skips Gold & Shop
+      const blindRun = createPrismRun({ seed: 'SKIPNOTE1' });
+      const blindView = render(
+        wrap(
+          <PrismBlindSelect
+            run={blindRun}
+            onPlayBlind={() => {}}
+            onSkipBlind={() => {}}
+            onReorderCharm={() => {}}
+            onSellCharm={() => {}}
+            onOpenPause={() => {}}
+          />
+        )
+      );
+      expect(collectText(blindView.getByTestId('prism-skip-blind'))).toContain('Skips Gold & Shop');
+      blindView.unmount();
+
+      // 8. SettingsSheet routes Guided Spotlights toggle through SpotlightProvider and resets PRISM_TUTORIAL_KEY
+      storage.set(PRISM_TUTORIAL_KEY, true);
+      const settingsView = render(
+        wrap(
+          <SpotlightProvider>
+            <SettingsSheet visible onClose={() => {}} />
+          </SpotlightProvider>
+        )
+      );
+      fireEvent.press(settingsView.getByTestId('options-spotlight-guides-toggle'));
+      expect(SpotlightStorage.isDisabled()).toBe(true);
+      fireEvent.press(settingsView.getByTestId('options-spotlight-guides-toggle'));
+      expect(SpotlightStorage.isDisabled()).toBe(false);
+      fireEvent.press(settingsView.getByTestId('options-spotlight-guides-reset'));
+      expect(storage.getBoolean(PRISM_TUTORIAL_KEY)).toBeUndefined();
+      settingsView.unmount();
+
+      // 9. Notification uses 2600ms default readable duration without forced uppercase
+      jest.useFakeTimers();
+      try {
+        const onClose = jest.fn();
+        const notifView = render(
+          <Notification message="Colors: 2 orange + 1 blue" type="info" onClose={onClose} />
+        );
+        act(() => {
+          jest.advanceTimersByTime(1000);
+        });
+        expect(onClose).not.toHaveBeenCalled();
+        const msgNode = notifView.getByText('Colors: 2 orange + 1 blue');
+        const msgStyle = Array.isArray(msgNode.props.style)
+          ? Object.assign({}, ...msgNode.props.style.filter(Boolean))
+          : msgNode.props.style;
+        expect(msgStyle.textTransform).toBeUndefined();
+        act(() => {
+          jest.advanceTimersByTime(2200);
+        });
+        expect(onClose).toHaveBeenCalledTimes(1);
+        notifView.unmount();
+      } finally {
+        jest.useRealTimers();
+      }
+    } finally {
+      SpotlightStorage.resetAll();
+      resetAdventureSave();
+      resetSpireStorage();
+      resetPrismStorage();
+    }
   });
 });

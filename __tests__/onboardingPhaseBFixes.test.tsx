@@ -9,8 +9,10 @@ import { act, fireEvent, render } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import AdventureMode from '@/adventure/AdventureMode';
 import AdventureMap from '@/adventure/components/AdventureMap';
+import Camp from '@/adventure/components/Camp';
 import DefeatOverlay from '@/adventure/components/DefeatOverlay';
 import LevelPreview from '@/adventure/components/LevelPreview';
+import SkillTree from '@/adventure/components/SkillTree';
 import UnlockReveal, { groupUnlockSteps } from '@/adventure/components/UnlockReveal';
 import FieldGuide from '@/adventure/components/FieldGuide';
 import BountyBoard from '@/adventure/components/BountyBoard';
@@ -28,6 +30,7 @@ import {
   createNewSave,
   createSaveBefore,
   hasUnspentStars,
+  isSkillTreeKnown,
   reconcileUnlocks,
   STARTER_EVOLUTION_ID,
 } from '@/adventure/progress';
@@ -53,6 +56,8 @@ import { buildAdaptiveEvolutionMechanic, lessonsDueBefore } from '@/adventure/le
 import { createRun } from '@/adventure/engine/run';
 import { resolveParrySpec } from '@/adventure/data/parry';
 import { SPOTLIGHT_CATALOG } from '@/spotlight/catalog';
+import * as SpotlightContextModule from '@/spotlight/SpotlightContext';
+import type { SpotlightContextValue } from '@/spotlight/SpotlightContext';
 import { specialBonusKindOfCard, specialBonusTourIdForKind } from '@/spotlight/useCombatSpotlights';
 import { createSunnyGecko } from '@/utils/enemies/tier1/sunnyGecko';
 import { createGoldenMole } from '@/utils/enemies/tier1/goldenMole';
@@ -823,5 +828,311 @@ describe('Phase-B Onboarding: Campaign, Lessons, Coach, Mechanics, FieldGuide & 
     const mainMenuSrc = fs.readFileSync(path.join(process.cwd(), 'src/components/MainMenu.tsx'), 'utf8');
     expect(mainMenuSrc).toContain('Summit Roguelike');
     expect(mainMenuSrc).not.toMatch(/3-Act Roguelike/i);
+  });
+});
+
+describe('Adventure UI Tips & Onboarding Gating Overhaul', () => {
+  beforeEach(() => {
+    jest.useFakeTimers();
+    mockKvStore.clear();
+  });
+
+  afterEach(() => {
+    act(() => {
+      jest.clearAllTimers();
+    });
+    jest.useRealTimers();
+    jest.restoreAllMocks();
+  });
+
+  const makeMockSpotlight = (opts?: { seenIds?: string[]; disabledAll?: boolean }) => {
+    const seen = new Set<string>(opts?.seenIds ?? []);
+    const registered = new Set<string>();
+    const triggered: string[] = [];
+    const ctx: SpotlightContextValue = {
+      persisted: {
+        version: 1,
+        seenIds: [...seen],
+        disabledAll: Boolean(opts?.disabledAll),
+      },
+      isActive: false,
+      session: null,
+      speaker: 'Orange Tabby',
+      setSpeaker: jest.fn(),
+      autoEnabled: true,
+      setAutoEnabled: jest.fn(),
+      triggerTour: jest.fn((tourId: string, triggerOpts?: { force?: boolean }) => {
+        if (!triggerOpts?.force && (opts?.disabledAll || seen.has(tourId))) {
+          return false;
+        }
+        triggered.push(tourId);
+        seen.add(tourId);
+        return true;
+      }),
+      next: jest.fn(),
+      back: jest.fn(),
+      skip: jest.fn(),
+      exitAllTutorials: jest.fn(),
+      dismissTransient: jest.fn(),
+      setGuidesDisabled: jest.fn(),
+      resetAllGuides: jest.fn(),
+      markSeen: jest.fn((id: string) => { seen.add(id); }),
+      registerTarget: jest.fn(entry => { registered.add(entry.id); }),
+      unregisterTarget: jest.fn((id: string) => { registered.delete(id); }),
+      hasTarget: (id: string) => registered.has(id),
+      notifyTargetActivated: jest.fn(),
+      remeasure: jest.fn(),
+      registerPortalHost: jest.fn(),
+      unregisterPortalHost: jest.fn(),
+      activePortalHostId: null,
+      tourState: { status: 'idle' } as unknown as SpotlightContextValue['tourState'],
+    };
+    jest.spyOn(SpotlightContextModule, 'useSpotlightOptional').mockReturnValue(ctx);
+    return { ctx, registered, triggered };
+  };
+
+  it('disables premature camp:tab-fighters, camp:tab-bounties, and camp:tab-armory targets after 1-3 (1 fighter, 3 weapons) and never fires adv_camp_fighters', () => {
+    const { registered, triggered } = makeMockSpotlight();
+    const saveAfter13: AdventureSave = {
+      ...createSaveBefore('1-4'),
+      unlockedFighters: ['Orange Tabby'],
+      armory: ['blast-powder', 'pinata', 'prismatic-ray'],
+      charms: ['blast-powder', 'pinata', 'prismatic-ray'],
+      workshopUnlocked: true,
+      bountiesUnlocked: false,
+    };
+
+    const view = render(wrap(<Camp save={saveAfter13} onChange={jest.fn()} onClose={jest.fn()} />));
+    act(() => {
+      jest.advanceTimersByTime(400);
+    });
+
+    expect(registered.has('camp:tab-workshop')).toBe(true);
+    expect(registered.has('camp:tab-fighters')).toBe(false);
+    expect(registered.has('camp:tab-armory')).toBe(false);
+    expect(registered.has('camp:tab-bounties')).toBe(false);
+    expect(triggered).toEqual(['adv_camp_hub']);
+    expect(triggered).not.toContain('adv_camp_fighters');
+    view.unmount();
+  });
+
+  it('enables camp:tab-fighters and triggers adv_camp_fighters once a 2nd fighter is rescued (1-4), and keeps Camp Help (?) visible even after seen', () => {
+    const { registered, triggered } = makeMockSpotlight({ seenIds: ['adv_camp_hub'] });
+    const saveAfter14: AdventureSave = {
+      ...createSaveBefore('1-5'),
+      unlockedFighters: ['Orange Tabby', 'Sly Fox'],
+      workshopUnlocked: true,
+    };
+
+    const view = render(wrap(<Camp save={saveAfter14} onChange={jest.fn()} onClose={jest.fn()} />));
+    act(() => {
+      jest.advanceTimersByTime(400);
+    });
+
+    expect(registered.has('camp:tab-fighters')).toBe(true);
+    expect(triggered).toContain('adv_camp_fighters');
+    // Help button remains visible even though adv_camp_hub is already seen
+    expect(view.getByTestId('camp-help-btn')).toBeTruthy();
+    view.unmount();
+  });
+
+  it('triggers adv_armory_evolutions when focusing a weapon with unlocked evolutions after adv_armory_and_evolutions is seen', () => {
+    const { registered, triggered } = makeMockSpotlight({ seenIds: ['adv_armory_and_evolutions'] });
+    const saveWithEvo: AdventureSave = {
+      ...createSaveBefore('2-1'),
+      unlockedWeaponEvolutions: [STARTER_EVOLUTION_ID],
+      equippedEvolutions: { 'blast-powder': STARTER_EVOLUTION_ID },
+    };
+
+    const view = render(wrap(<Camp save={saveWithEvo} initialTab="armory" onChange={jest.fn()} onClose={jest.fn()} />));
+    act(() => {
+      jest.advanceTimersByTime(400);
+    });
+    expect(triggered).not.toContain('adv_armory_evolutions');
+
+    fireEvent.press(view.getByTestId('camp-armory-blast-powder'));
+    act(() => {
+      jest.advanceTimersByTime(400);
+    });
+    expect(registered.has('armory:evolutions')).toBe(true);
+    expect(triggered).toContain('adv_armory_evolutions');
+    view.unmount();
+  });
+
+  it('mounts skill-tree-help-btn inside Camp SkillTree and prevents SkillTree walkthrough from burning before 1-6 or with 0 stars', () => {
+    // 1. Pre-1-6 save: SkillTree does NOT auto-trigger walkthrough even with unspent stars
+    const pre = makeMockSpotlight();
+    const savePre16: AdventureSave = {
+      ...createSaveBefore('1-4'),
+      seenMechanics: ['all_same', 'hearts', 'all_different'],
+    };
+    const vPre = render(wrap(<SkillTree save={savePre16} fighter="Orange Tabby" onChange={jest.fn()} onBack={jest.fn()} />));
+    act(() => {
+      jest.advanceTimersByTime(400);
+    });
+    expect(pre.triggered).toEqual([]);
+    vPre.unmount();
+    jest.restoreAllMocks();
+
+    // 2. Post-1-6 save with 0 unspent stars (all spent / 0 stars): does NOT burn walkthrough
+    const zeroStars = makeMockSpotlight();
+    const saveZeroStars: AdventureSave = {
+      ...createNewSave(),
+      stars: {},
+      seenMechanics: ['skill_tree'],
+    };
+    const vZero = render(wrap(<SkillTree save={saveZeroStars} fighter="Orange Tabby" onChange={jest.fn()} onBack={jest.fn()} />));
+    act(() => {
+      jest.advanceTimersByTime(400);
+    });
+    expect(zeroStars.triggered).toEqual([]);
+    vZero.unmount();
+    jest.restoreAllMocks();
+
+    // 3. Post-1-6 save with unspent stars inside Camp: mounts skill-tree-help-btn and triggers walkthrough
+    const ready = makeMockSpotlight({ seenIds: ['adv_camp_hub', 'adv_camp_fighters'] });
+    const saveReady = createSaveBefore('1-7');
+    const vCamp = render(wrap(<Camp save={saveReady} initialTab="fighters" onChange={jest.fn()} onClose={jest.fn()} />));
+    fireEvent.press(vCamp.getByTestId('camp-open-tree-Orange Tabby'));
+    act(() => {
+      jest.advanceTimersByTime(400);
+    });
+    expect(vCamp.getByTestId('skill-tree-help-btn')).toBeTruthy();
+    expect(ready.triggered).toContain('adv_skill_tree_walkthrough');
+    vCamp.unmount();
+  });
+
+  it('does not auto-chain adv_camp_nudge on AdventureMap and keeps map-help-btn visible on returning campaigns', () => {
+    const { triggered } = makeMockSpotlight({ seenIds: ['adv_map_intro'] });
+    const saveReturning = createSaveBefore('1-7');
+
+    const view = render(
+      wrap(
+        <AdventureMap
+          save={saveReturning}
+          onSelectLevel={jest.fn()}
+          onOpenCamp={jest.fn()}
+          onOpenGuide={jest.fn()}
+          onExit={jest.fn()}
+        />
+      )
+    );
+    act(() => {
+      jest.advanceTimersByTime(500);
+    });
+
+    expect(triggered).not.toContain('adv_camp_nudge');
+    expect(view.getByTestId('map-help-btn')).toBeTruthy();
+    view.unmount();
+  });
+
+  it('gates adv_cauldron_wager on coins >= 50 and skips adv_level_preview on 1-4 deferCharmLesson', () => {
+    // 1. 1-4 with <4 weapons (deferCharmLesson): preview:lesson disabled and adv_level_preview suppressed
+    const p14 = makeMockSpotlight();
+    const save14: AdventureSave = {
+      ...createSaveBefore('1-4'),
+      armory: ['blast-powder', 'pinata', 'snowball'],
+      charms: ['blast-powder', 'pinata', 'snowball'],
+    };
+    const v14 = render(
+      wrap(
+        <LevelPreview
+          level={getLevel('1-4')}
+          save={save14}
+          onClose={jest.fn()}
+          onPlay={jest.fn()}
+          onSelectFighter={jest.fn()}
+          onSelectCharm={jest.fn()}
+          onShowMechanic={jest.fn()}
+        />
+      )
+    );
+    act(() => {
+      jest.advanceTimersByTime(450);
+    });
+    expect(p14.registered.has('preview:lesson')).toBe(false);
+    expect(p14.triggered).not.toContain('adv_level_preview');
+    v14.unmount();
+    jest.restoreAllMocks();
+
+    // 2. 2-1 with <50 coins: adv_cauldron_wager does NOT trigger
+    const pPoor = makeMockSpotlight({ seenIds: ['adv_level_preview'] });
+    const savePoor21: AdventureSave = {
+      ...createSaveBefore('2-1'),
+      coins: 20,
+      coinsUnlocked: true,
+    };
+    const vPoor = render(
+      wrap(
+        <LevelPreview
+          level={getLevel('2-1')}
+          save={savePoor21}
+          onClose={jest.fn()}
+          onPlay={jest.fn()}
+          onSelectFighter={jest.fn()}
+          onSelectCharm={jest.fn()}
+          onShowMechanic={jest.fn()}
+        />
+      )
+    );
+    act(() => {
+      jest.advanceTimersByTime(450);
+    });
+    expect(pPoor.triggered).not.toContain('adv_cauldron_wager');
+    vPoor.unmount();
+    jest.restoreAllMocks();
+
+    // 3. 2-1 with >=50 coins: adv_cauldron_wager DOES trigger
+    const pRich = makeMockSpotlight({ seenIds: ['adv_level_preview'] });
+    const saveRich21: AdventureSave = {
+      ...createSaveBefore('2-1'),
+      coins: 60,
+      coinsUnlocked: true,
+    };
+    const vRich = render(
+      wrap(
+        <LevelPreview
+          level={getLevel('2-1')}
+          save={saveRich21}
+          onClose={jest.fn()}
+          onPlay={jest.fn()}
+          onSelectFighter={jest.fn()}
+          onSelectCharm={jest.fn()}
+          onShowMechanic={jest.fn()}
+        />
+      )
+    );
+    act(() => {
+      jest.advanceTimersByTime(450);
+    });
+    expect(pRich.triggered).toContain('adv_cauldron_wager');
+    vRich.unmount();
+  });
+
+  it('registers bounty:first-card on focusedBounty when deep-linked and keeps bounty-help-btn visible after seen', () => {
+    const { registered } = makeMockSpotlight({ seenIds: ['adv_bounty_board'] });
+    const save: AdventureSave = {
+      ...createSaveBefore('2-1'),
+      bountiesUnlocked: true,
+      armory: ['blast-powder'],
+    };
+    const view = render(
+      wrap(<BountyBoard save={save} highlightBountyId="bounty_blast_powder_1" onClose={jest.fn()} />)
+    );
+    expect(view.getByTestId('bounty-focused-rail')).toBeTruthy();
+    expect(registered.has('bounty:first-card')).toBe(true);
+    expect(view.getByTestId('bounty-help-btn')).toBeTruthy();
+    view.unmount();
+  });
+
+  it('unifies isSkillTreeKnown across 1-6/1-7/skill_tree/skillNodes and removes hardcoded Sly Fox assumption in mechanics.ts', () => {
+    const fresh = createNewSave();
+    expect(isSkillTreeKnown(fresh)).toBe(false);
+    expect(isSkillTreeKnown({ ...fresh, stars: { '1-3': 3 } })).toBe(false);
+    expect(isSkillTreeKnown({ ...fresh, stars: { '1-6': 1 } })).toBe(true);
+    expect(isSkillTreeKnown({ ...fresh, stars: { '1-7': 1 } })).toBe(true);
+    expect(isSkillTreeKnown({ ...fresh, seenMechanics: ['skill_tree'] })).toBe(true);
+    expect(isSkillTreeKnown({ ...fresh, skillNodes: { 'Orange Tabby': ['node-1'] } })).toBe(true);
+    expect(MECHANICS.skill_tree.lessons?.[0].body.join(' ')).not.toMatch(/Sly Fox/i);
   });
 });

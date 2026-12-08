@@ -11,8 +11,6 @@ import Icon from '@/components/Icon';
 import { sfx } from '@/audio';
 import { COLORS } from '@/utils/colors';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
-import { useColorblind } from '@/utils/cardColors';
-import { formatParryCounterMeta } from '@/utils/cardVisuals';
 import { formatRemainingTime } from '@/utils/timeFormat';
 import { formatVsFoe } from '@/adventure/battleLabels';
 import { getBiome } from '@/adventure/data/biomes';
@@ -47,12 +45,6 @@ import SpireBeltBar from './SpireBeltBar';
 
 const SUMMIT_ATTRIBUTES = ['shape', 'color', 'number'] as const;
 
-const formatCounterSetPhrase = (shortLabel: string): string => {
-  const trimmed = shortLabel.trim();
-  const article = /^[aeiou]/i.test(trimmed) ? 'an' : 'a';
-  return `${article} ${trimmed} match`;
-};
-
 interface Props {
   run: SpireRun;
   encounter: SpireEncounter;
@@ -77,7 +69,6 @@ const SpireEncounterPreview: React.FC<Props> = ({
   onBack,
 }) => {
   const textScale = useTextScale();
-  const colorblind = useColorblind();
   const { width: winW, height: winH } = useWindowDimensions();
   const isShortLandscape = winH > 0 && winH < 500;
   const wideFrame = winW > 540;
@@ -97,9 +88,6 @@ const SpireEncounterPreview: React.FC<Props> = ({
   );
   const isFirstSpecificCounter =
     encounter.parry.counter.kind !== 'any' && !run.seenSpecificCounter;
-  const counterMeta = isFirstSpecificCounter
-    ? formatParryCounterMeta(encounter.parry.counter, colorblind)
-    : null;
   const challenges = encounter.challenges ?? [];
 
   const summarySlots = useMemo<LoadoutSummarySlot[]>(
@@ -114,11 +102,13 @@ const SpireEncounterPreview: React.FC<Props> = ({
   );
 
   const scrollRef = useRef<ScrollView | null>(null);
+  const hasParryPreview = Boolean(encounter.parry);
   useAutoSpotlight({
     tourId: 'spire_encounter_preview',
     speaker: run.fighter,
-    enabled: !coopReady,
+    enabled: !coopReady && tab === 'briefing' && hasParryPreview,
     delayMs: 360,
+    dismissWhenDisabled: true,
     dismissOnUnmount: true,
   });
 
@@ -228,17 +218,12 @@ const SpireEncounterPreview: React.FC<Props> = ({
               <FoeAbilityCard foe={foe} />
 
               <SpotlightTarget id="spire:preview-parry" scrollRef={scrollRef}>
-                <ParryPreviewCard spec={encounter.parry} testID="spire-preview-parry" />
+                <ParryPreviewCard
+                  spec={encounter.parry}
+                  isNew={isFirstSpecificCounter}
+                  testID="spire-preview-parry"
+                />
               </SpotlightTarget>
-
-              {counterMeta && (
-                <View style={st.firstCounterCallout} testID="spire-first-counter-callout">
-                  <Text style={st.firstCounterText}>
-                    FIRST COUNTER-PARRY: Match {formatCounterSetPhrase(counterMeta.shortLabel)} while{' '}
-                    {foe.name} winds up to break their strike and Stagger them (×1.35 damage)!
-                  </Text>
-                </View>
-              )}
 
               {encounter.hazards && (
                 <HazardNotices hazards={encounter.hazards} testID="spire-preview-hazards" />
@@ -447,13 +432,6 @@ const st = StyleSheet.create({
     borderColor: INK,
   },
   sheetCompactLandscape: { maxWidth: 640 },
-  firstCounterCallout: {
-    backgroundColor: '#FFFBEB',
-    borderRadius: 10,
-    paddingHorizontal: 10,
-    paddingVertical: 7,
-  },
-  firstCounterText: { fontSize: 12, fontWeight: '800', color: '#92400E', lineHeight: 16 },
   spoilsSection: { gap: 6 },
   lootStrip: {
     flexDirection: 'row',

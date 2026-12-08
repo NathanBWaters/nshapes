@@ -32,9 +32,12 @@ import {
 import { getLevel } from '@/adventure/data/levels';
 import { createRun } from '@/adventure/engine/run';
 import { createNewSave, createSaveBefore } from '@/adventure/progress';
+import { decodeFullSaveBackup, encodeFullSaveBackup, importFullSaveBackup } from '@/adventure/saveShare';
+import { createInitialSpireMeta } from '@/spire/save';
+import { useAutoSpotlight } from '@/spire/hooks/useAutoSpotlight';
 import type { Anchors } from '@/adventure/fx/anchors';
 import type { LevelDef, RunState } from '@/adventure/types';
-import type { Card } from '@/types';
+import type { Card, CharacterName } from '@/types';
 
 jest.mock('@/components/Icon', () => {
   const ReactActual = require('react');
@@ -112,11 +115,13 @@ describe('Spotlight Coach System', () => {
       }
     });
 
-    it('covers all 44 Adventure, Roguelike, Combat, Per-Hazard, Skills, Evolutions, Upgrades, Counter Bar, Bonus Cards, and Marked Cards topics', () => {
+    it('covers all 44 active Adventure, Summit, Combat, Per-Hazard, Skills, Evolutions, Upgrades, Counter Bar, Bonus Cards, and Marked Cards topics with zero pushy menu tap-targets', () => {
       expect(SPOTLIGHT_CATALOG).toHaveLength(44);
-      const ids = new Set(SPOTLIGHT_CATALOG.map(t => t.id));
+      const ids = new Set<string>(SPOTLIGHT_CATALOG.map(t => t.id));
       expect(ids.has('combat_midfight_shop')).toBe(false);
       expect(ids.has('combat_midfight_levelup')).toBe(false);
+      expect(ids.has('combat_special_cards')).toBe(false);
+      expect(ids.has('combat_hazards_board')).toBe(false);
       for (const required of [
         'combat_first_battle',
         'combat_hearts_and_goals',
@@ -127,7 +132,6 @@ describe('Spotlight Coach System', () => {
         'combat_gold_card',
         'combat_power_holo_card',
         'combat_wild_card',
-        'combat_special_cards',
         'combat_snare_card',
         'combat_weapon_belt',
         'combat_score_equation',
@@ -138,7 +142,6 @@ describe('Spotlight Coach System', () => {
         'combat_hazard_bomb',
         'combat_hazard_armor',
         'combat_hazard_dud',
-        'combat_hazards_board',
         'combat_inactivity_bar',
         'combat_hints',
         'combat_graces',
@@ -149,9 +152,11 @@ describe('Spotlight Coach System', () => {
         'adv_level_preview',
         'adv_cauldron_wager',
         'adv_camp_hub',
+        'adv_camp_fighters',
         'adv_bounty_board',
         'adv_skill_tree_walkthrough',
         'adv_armory_and_evolutions',
+        'adv_armory_evolutions',
         'adv_workshop_upgrades',
         'spire_setup_intro',
         'spire_map_intro',
@@ -166,49 +171,88 @@ describe('Spotlight Coach System', () => {
         expect(ids.has(required)).toBe(true);
       }
 
-      // 1-1 Step 2 stays short & kid-friendly before Match 1 (no jargon wall overlapping top cards on 375px)
-      const firstBattle = SPOTLIGHT_CATALOG.find(t => t.id === 'combat_first_battle')!;
-      const boardBody = firstBattle.steps.find(s => s.stepId === 'board')!.body;
-      expect(boardBody).toContain('Shape and Color');
-      expect(boardBody).toContain('all the same or all different');
-      expect(boardBody.length).toBeLessThanOrEqual(110);
+      // Zero pushy tap-target lockouts on any Adventure or Summit menu tour
+      for (const tour of SPOTLIGHT_CATALOG) {
+        if (tour.category !== 'combat') {
+          expect(tour.steps.every(s => s.interaction === 'pause')).toBe(true);
+        }
+      }
 
-      // 1-4 Gold card tour ONLY explains Gold coins (never spoils Holo, +5 Power, or Wild cards!)
+      // 1-1 First Battle is trimmed to 1 crisp step on the foe HP bar
+      const firstBattle = SPOTLIGHT_CATALOG.find(t => t.id === 'combat_first_battle')!;
+      expect(firstBattle.steps).toHaveLength(1);
+      expect(firstBattle.steps[0].targetId).toBe('combat:foe-bar');
+      expect(firstBattle.steps[0].body.length).toBeLessThanOrEqual(105);
+
+      // Gold card tour ONLY explains Gold coins (no +3¢ / for Camp! / Holo / Power / Wild)
       const goldTour = SPOTLIGHT_CATALOG.find(t => t.id === 'combat_gold_card')!;
       const goldCopy = `${goldTour.steps[0].title} ${goldTour.steps[0].body}`;
       expect(goldCopy).toMatch(/gold/i);
-      expect(goldCopy).not.toMatch(/Holo|Power|Wild/i);
+      expect(goldCopy).not.toMatch(/Holo|Power|Wild|\+3¢|for Camp/i);
 
-      // 1-4 Face-Down hazard tour ONLY describes Face-Down cards (never Bombs, Countdowns, Armor, or Duds!)
+      // Counter Bar Step 2 uses plain Mom-readable English (no math soup)
+      const counterTour = SPOTLIGHT_CATALOG.find(t => t.id === 'combat_counter_bar')!;
+      expect(counterTour.steps[1].body).not.toMatch(/\+16|×1\.35|\+8/);
+
+      // Face-Down hazard tour ONLY describes Face-Down cards (never Bombs, Countdowns, Armor, or Duds!)
       const faceDownTour = SPOTLIGHT_CATALOG.find(t => t.id === 'combat_hazard_face_down')!;
       const faceDownCopy = `${faceDownTour.steps[0].title} ${faceDownTour.steps[0].body}`;
       expect(faceDownCopy).toMatch(/face-down/i);
       expect(faceDownCopy).not.toMatch(/Bomb|Countdown|Armor|Dud/i);
     });
 
-    it('keeps spire_reward_draft non-trapping, spire:first-node rounded, and bounty-tabs non-floating', () => {
+    it('enforces calm non-pushy Camp Hub, Summit Setup, Map, Build, Bounty, and Preview tours', () => {
+      // User Nit #1: adv_camp_hub focuses on Workshop + Armory (Fighters moved to adv_camp_fighters)
+      const campHub = SPOTLIGHT_CATALOG.find(t => t.id === 'adv_camp_hub')!;
+      expect(campHub.steps.map(s => s.targetId)).toEqual(['camp:tab-workshop', 'camp:tab-armory']);
+      const campFighters = SPOTLIGHT_CATALOG.find(t => t.id === 'adv_camp_fighters')!;
+      expect(campFighters.steps).toHaveLength(1);
+      expect(campFighters.steps[0].targetId).toBe('camp:tab-fighters');
+      expect(campFighters.steps[0].interaction).toBe('pause');
+
+      const armoryEvos = SPOTLIGHT_CATALOG.find(t => t.id === 'adv_armory_evolutions')!;
+      expect(armoryEvos.steps).toHaveLength(1);
+      expect(armoryEvos.steps[0].targetId).toBe('armory:evolutions');
+      expect(armoryEvos.steps[0].interaction).toBe('pause');
+
+      // User Nit #2: spire_setup_intro is 1 calm pause step on spire:setup-fighters (NO spire:setup-start!)
+      const spireSetup = SPOTLIGHT_CATALOG.find(t => t.id === 'spire_setup_intro')!;
+      expect(spireSetup.steps).toHaveLength(1);
+      expect(spireSetup.steps[0].targetId).toBe('spire:setup-fighters');
+      expect(spireSetup.steps[0].interaction).toBe('pause');
+      expect(spireSetup.steps[0].ctaLabel).toBe('Browse Fighters');
+
       const rewardTour = SPOTLIGHT_CATALOG.find(t => t.id === 'spire_reward_draft')!;
-      expect(rewardTour.steps.every(s => s.interaction !== 'tap-target')).toBe(true);
+      expect(rewardTour.steps.every(s => s.interaction === 'pause')).toBe(true);
       expect(rewardTour.steps.some(s => s.targetId === 'spire:reward-first-pick')).toBe(false);
       expect(rewardTour.steps[0].body).toContain('color-coded Synergy');
       expect(rewardTour.steps[0].body).toContain('20¢');
 
       const spireMapTour = SPOTLIGHT_CATALOG.find(t => t.id === 'spire_map_intro')!;
-      const firstNodeStep = spireMapTour.steps.find(s => s.stepId === 'first-node')!;
-      expect(firstNodeStep.cutout?.shape).toBe('rounded');
+      expect(spireMapTour.steps.map(s => s.targetId)).toEqual(['spire:header-stats', 'spire:build-btn']);
+      expect(spireMapTour.steps[1].body).not.toMatch(/all 3 are unlocked|reorder/i);
+
+      const spireBuildTour = SPOTLIGHT_CATALOG.find(t => t.id === 'spire_build_evolutions')!;
+      const spireBuildCopy = spireBuildTour.steps.map(s => `${s.title} ${s.body}`).join(' ');
+      expect(spireBuildCopy).not.toMatch(/reorder|all 3 Evolutions per weapon are unlocked/i);
+      expect(spireBuildCopy).toContain('Elite');
+
+      const spirePreview = SPOTLIGHT_CATALOG.find(t => t.id === 'spire_encounter_preview')!;
+      expect(spirePreview.steps).toHaveLength(1);
+      expect(spirePreview.steps[0].targetId).toBe('spire:preview-parry');
+      expect(spirePreview.steps[0].allowFloatingFallback).toBe(false);
 
       const bountyTour = SPOTLIGHT_CATALOG.find(t => t.id === 'adv_bounty_board')!;
-      const bountyTabsStep = bountyTour.steps.find(s => s.stepId === 'bounty-tabs')!;
-      expect(bountyTabsStep.allowFloatingFallback).toBeFalsy();
+      expect(bountyTour.steps).toHaveLength(1);
+      expect(bountyTour.steps[0].targetId).toBe('bounty:first-card');
+      expect(bountyTour.steps[0].allowFloatingFallback).toBe(true);
 
       const cauldronTour = SPOTLIGHT_CATALOG.find(t => t.id === 'adv_cauldron_wager')!;
       expect(cauldronTour.steps[0].body).toContain('2×');
+      expect(cauldronTour.steps[0].body.length).toBeLessThanOrEqual(105);
 
       const hintsTour = SPOTLIGHT_CATALOG.find(t => t.id === 'combat_hints')!;
       expect(hintsTour.steps[0].body).toContain('full 3-card match');
-
-      const hazardsTour = SPOTLIGHT_CATALOG.find(t => t.id === 'combat_hazards_board')!;
-      expect(hazardsTour.steps[0].body).toContain('Duds');
     });
 
     it('classifies Piñata, Snare, friendly weapons (Flint Spark, Fog Lantern, Thorn Bush), enemy hazards, and WILD special cards accurately', () => {
@@ -285,7 +329,7 @@ describe('Spotlight Coach System', () => {
         pickRelevantCombatTour({ parryPhase: 'windup', parryCounterKind: 'color', hasMarked: true })
       ).toBe('combat_counter_specific');
 
-      // Calm or Staggered Parry must NOT block fallthrough to Surge, Evolved, Snare, Hazard, Marked, or Belt
+      // Calm or Staggered Parry must NOT block fallthrough to Surge, Evolved, Snare, Hazard, Inactivity, Piñata, Marked, Charging Evo, Special, or Belt
       expect(
         pickRelevantCombatTour({ parryPhase: 'calm', surgeActive: true, hasMarked: true })
       ).toBe('combat_shading_surge');
@@ -293,18 +337,35 @@ describe('Spotlight Coach System', () => {
         pickRelevantCombatTour({ parryPhase: 'staggered', hasEvolvedWeapon: true, hasSnare: true })
       ).toBe('combat_evolution_ignited');
       expect(
-        pickRelevantCombatTour({ parryPhase: 'calm', hasSnare: true, hasHazard: true })
+        pickRelevantCombatTour({ parryPhase: 'calm', hasSnare: true, hasHazard: true, hazardKind: 'bomb' })
       ).toBe('combat_snare_card');
       expect(
-        pickRelevantCombatTour({ parryPhase: 'calm', hasHazard: true, hasMarked: true })
-      ).toBe('combat_hazards_board');
+        pickRelevantCombatTour({ parryPhase: 'calm', hasHazard: true, hazardKind: 'bomb', hasMarked: true })
+      ).toBe('combat_hazard_bomb');
+      expect(
+        pickRelevantCombatTour({ parryPhase: 'calm', hasInactivityBar: true, hasMarked: true })
+      ).toBe('combat_inactivity_bar');
+      expect(
+        pickRelevantCombatTour({ parryPhase: 'calm', hasPinata: true, hasMarked: true })
+      ).toBe('combat_pinata_card');
       expect(
         pickRelevantCombatTour({ parryPhase: 'calm', hasMarked: true, hasWeapons: true })
       ).toBe('combat_marked_cards');
       expect(
+        pickRelevantCombatTour({ parryPhase: 'calm', hasChargingEvolution: true, hasWeapons: true })
+      ).toBe('combat_evolution_charging');
+      expect(
+        pickRelevantCombatTour({ parryPhase: 'calm', hasSpecial: true, specialKind: 'wild', hasWeapons: true })
+      ).toBe('combat_wild_card');
+      expect(
         pickRelevantCombatTour({ parryPhase: 'calm', hasWeapons: true })
       ).toBe('combat_weapon_belt');
-      expect(pickRelevantCombatTour({ parryPhase: 'calm' })).toBe('combat_first_battle');
+      expect(pickRelevantCombatTour({ parryPhase: 'calm', isFirstLevel: true })).toBe('combat_first_battle');
+      // Non-1-1 levels NEVER fall back to combat_first_battle
+      expect(pickRelevantCombatTour({ parryPhase: 'calm', isFirstLevel: false })).toBe('combat_score_equation');
+      expect(pickRelevantCombatTour({ parryPhase: 'calm', isFirstLevel: false, hasHearts: true })).toBe(
+        'combat_hearts_and_goals'
+      );
     });
   });
 
@@ -373,12 +434,35 @@ describe('Spotlight Coach System', () => {
   });
 
   describe('Shared MMKV persistence', () => {
-    it('tracks seen guides, supports disabling all guides, and resets cleanly', () => {
+    it('tracks seen guides, supports disabling all guides, restores cleanly, and round-trips through saveShare', () => {
       expect(SpotlightStorage.hasSeen('combat_counter_bar')).toBe(false);
       SpotlightStorage.markSeen('combat_counter_bar');
       expect(SpotlightStorage.hasSeen('combat_counter_bar')).toBe(true);
 
       SpotlightStorage.setDisabled(true);
+      expect(SpotlightStorage.isDisabled()).toBe(true);
+
+      // Save backup code preserves Spotlight seenIds + disabledAll across restore
+      const code = encodeFullSaveBackup(
+        createNewSave(),
+        createInitialSpireMeta(),
+        null,
+        SpotlightStorage.get()
+      );
+      const decoded = decodeFullSaveBackup(code);
+      expect(decoded.ok).toBe(true);
+      if (decoded.ok) {
+        expect(decoded.spotlight?.seenIds).toContain('combat_counter_bar');
+        expect(decoded.spotlight?.disabledAll).toBe(true);
+      }
+
+      SpotlightStorage.resetAll();
+      expect(SpotlightStorage.hasSeen('combat_counter_bar')).toBe(false);
+      expect(SpotlightStorage.isDisabled()).toBe(false);
+
+      const imported = importFullSaveBackup(code);
+      expect(imported.ok).toBe(true);
+      expect(SpotlightStorage.hasSeen('combat_counter_bar')).toBe(true);
       expect(SpotlightStorage.isDisabled()).toBe(true);
 
       SpotlightStorage.resetAll();
@@ -473,13 +557,12 @@ describe('Spotlight Coach System', () => {
       });
     });
 
-    it('runs an interactive tap-target menu tour with speaker on the RIGHT, animated PointingHand, and real target click-through', async () => {
+    it('runs a calm pause menu tour with speaker on the RIGHT, no voice.hello prefix, and smart gating', async () => {
       let api!: SpotlightContextValue;
-      const onCampPress = jest.fn();
       const utils = render(
         <SafeAreaProvider initialMetrics={SAFE_METRICS}>
           <SpotlightAppProvider initialSpeaker="Corgi">
-            <Harness onReady={c => { api = c; }} onCampPress={onCampPress} />
+            <Harness onReady={c => { api = c; }} />
           </SpotlightAppProvider>
         </SafeAreaProvider>
       );
@@ -494,15 +577,17 @@ describe('Spotlight Coach System', () => {
       });
 
       await waitFor(() => {
-        expect(utils.getByTestId('spotlight-pointing-hand')).toBeTruthy();
+        expect(utils.getByTestId('spotlight-overlay')).toBeTruthy();
       });
 
       expect(utils.getByTestId('spotlight-speaker-right')).toBeTruthy();
-      expect(utils.getByTestId('spotlight-tap-prompt')).toBeTruthy();
+      expect(utils.queryByTestId('spotlight-pointing-hand')).toBeNull();
+      // Exact body text without auto-prepended voice.hello greeting
+      expect(
+        utils.getByText('You unlocked Coins and the Workshop! Visit Camp anytime to power up your Weapons and spend Coins.')
+      ).toBeTruthy();
 
-      // Clicking the real target executes its handler AND completes the guide!
-      fireEvent.press(utils.getByTestId('harness-camp-btn'));
-      expect(onCampPress).toHaveBeenCalledTimes(1);
+      fireEvent.press(utils.getByTestId('spotlight-next'));
 
       await waitFor(() => {
         expect(utils.queryByTestId('spotlight-overlay')).toBeNull();
@@ -510,7 +595,141 @@ describe('Spotlight Coach System', () => {
       expect(SpotlightStorage.hasSeen('adv_camp_nudge')).toBe(true);
     });
 
-    it('lets the player exit tutorials completely via "Exit guides" and blocks all future auto-guides', async () => {
+    it('enforces 280ms scrim-tap debounce while keeping explicit Next immediate', async () => {
+      let now = 10_000;
+      const nowSpy = jest.spyOn(Date, 'now').mockImplementation(() => now);
+      try {
+        let api!: SpotlightContextValue;
+        const utils = render(
+          <SafeAreaProvider initialMetrics={SAFE_METRICS}>
+            <SpotlightAppProvider initialSpeaker="Sly Fox">
+              <Harness onReady={c => { api = c; }} />
+            </SpotlightAppProvider>
+          </SafeAreaProvider>
+        );
+
+        act(() => {
+          expect(api.triggerTour('combat_counter_bar')).toBe(true);
+        });
+
+        await waitFor(() => {
+          expect(utils.getByTestId('spotlight-scrim')).toBeTruthy();
+        });
+
+        // Stray scrim tap 50ms after opening must NOT advance past Step 1
+        now += 50;
+        fireEvent.press(utils.getByTestId('spotlight-scrim'));
+        expect(utils.getByText('Incoming Enemy Attack!')).toBeTruthy();
+
+        // After >= 280ms, scrim tap advances cleanly to Step 2
+        now += 300;
+        fireEvent.press(utils.getByTestId('spotlight-scrim'));
+        await waitFor(() => {
+          expect(utils.getByText(/Gold Zone = Perfect Parry/)).toBeTruthy();
+        });
+
+        // Explicit Next button works immediately at 0ms elapsed
+        fireEvent.press(utils.getByTestId('spotlight-next'));
+        await waitFor(() => {
+          expect(utils.queryByTestId('spotlight-overlay')).toBeNull();
+        });
+      } finally {
+        nowSpy.mockRestore();
+      }
+    });
+
+    it('never marks a tour seen when target measurement fails, scopes dismissTransient(tourId), stacks targets, and shields forced tours', async () => {
+      const UnmeasurableHarness: React.FC<{
+        onReady: (ctx: SpotlightContextValue) => void;
+        mountSecondCamp?: boolean;
+      }> = ({ onReady, mountSecondCamp = false }) => {
+        const ctx = useSpotlight();
+        useEffect(() => {
+          onReady(ctx);
+        }, [ctx, onReady]);
+
+        const ghostRef = useSpotlightTarget('camp:tab-fighters', {
+          measure: async () => null,
+        });
+        const parryRef = useSpotlightTarget('combat:parry-bar', {
+          measure: async () => ({ x: 16, y: 260, width: 343, height: 26 }),
+        });
+        const campRefA = useSpotlightTarget('map:camp-btn', {
+          measure: async () => ({ x: 240, y: 580, width: 110, height: 52 }),
+        });
+        const campRefB = useSpotlightTarget('map:camp-btn', {
+          enabled: mountSecondCamp,
+          measure: async () => ({ x: 120, y: 500, width: 110, height: 52 }),
+        });
+
+        return (
+          <View>
+            <View ref={ghostRef} />
+            <View ref={parryRef} />
+            <View ref={campRefA} />
+            <View ref={campRefB} />
+          </View>
+        );
+      };
+
+      let api!: SpotlightContextValue;
+      const utils = render(
+        <SafeAreaProvider initialMetrics={SAFE_METRICS}>
+          <SpotlightAppProvider>
+            <UnmeasurableHarness onReady={c => { api = c; }} mountSecondCamp />
+          </SpotlightAppProvider>
+        </SafeAreaProvider>
+      );
+
+      // 1. Stack-based targetsRef: unmounting second duplicate target preserves the first
+      expect(api.hasTarget('map:camp-btn')).toBe(true);
+      utils.rerender(
+        <SafeAreaProvider initialMetrics={SAFE_METRICS}>
+          <SpotlightAppProvider>
+            <UnmeasurableHarness onReady={c => { api = c; }} mountSecondCamp={false} />
+          </SpotlightAppProvider>
+        </SafeAreaProvider>
+      );
+      expect(api.hasTarget('map:camp-btn')).toBe(true);
+
+      // 2. Failed measurement (never displayed) must NOT poison seenIds
+      act(() => {
+        expect(api.triggerTour('adv_camp_fighters')).toBe(true);
+      });
+      await waitFor(
+        () => {
+          expect(api.isActive).toBe(false);
+        },
+        { timeout: 2500 }
+      );
+      expect(SpotlightStorage.hasSeen('adv_camp_fighters')).toBe(false);
+
+      // 3. Forced (? Help) tour cannot be preempted by a higher-priority auto tour
+      act(() => {
+        expect(api.triggerTour('adv_camp_nudge', { force: true })).toBe(true);
+      });
+      await waitFor(() => {
+        expect(api.session?.tour.id).toBe('adv_camp_nudge');
+      });
+      act(() => {
+        // combat_counter_bar has priority 98 > adv_camp_nudge priority 93, but forced wins!
+        expect(api.triggerTour('combat_counter_bar')).toBe(false);
+      });
+      expect(api.session?.tour.id).toBe('adv_camp_nudge');
+
+      // 4. dismissTransient(tourId) only dismisses when tourId matches (or omitted)
+      act(() => {
+        api.dismissTransient('combat_counter_bar');
+      });
+      expect(api.isActive).toBe(true);
+      act(() => {
+        api.dismissTransient('adv_camp_nudge');
+      });
+      expect(api.isActive).toBe(false);
+      expect(SpotlightStorage.hasSeen('adv_camp_nudge')).toBe(false);
+    });
+
+    it('lets the player turn off tips via "Turn off tips" and blocks all future auto-guides', async () => {
       let api!: SpotlightContextValue;
       const utils = render(
         <SafeAreaProvider initialMetrics={SAFE_METRICS}>
@@ -527,6 +746,7 @@ describe('Spotlight Coach System', () => {
       await waitFor(() => {
         expect(utils.getByTestId('spotlight-exit-all')).toBeTruthy();
       });
+      expect(utils.getByText('Turn off tips')).toBeTruthy();
 
       fireEvent.press(utils.getByTestId('spotlight-exit-all'));
 
@@ -547,7 +767,7 @@ describe('Spotlight Coach System', () => {
       expect(SpotlightStorage.isDisabled()).toBe(false);
     });
 
-    it('excludes run.replacing slots, skips special/equation spotlights on 1-1, and fires ONLY combat_hazard_face_down on 1-4', async () => {
+    it('paces 1-1 after first match, unblocks Piñata after Marked, skips Evo spotlight after CutIn, excludes run.replacing, and fires ONLY combat_hazard_face_down on 1-4', async () => {
       const mockAnchors: Anchors = {
         ref: () => () => undefined,
         rootRef: () => undefined,
@@ -562,15 +782,19 @@ describe('Spotlight Coach System', () => {
         } as unknown as View,
       };
 
-      const Probe: React.FC<{ run: RunState; level: LevelDef; onApi?: (c: SpotlightContextValue) => void }> = ({
-        run,
-        level,
-        onApi,
-      }) => {
+      const Probe: React.FC<{
+        run: RunState;
+        level: LevelDef;
+        evolutionCutInActive?: boolean;
+        onApi?: (c: SpotlightContextValue) => void;
+      }> = ({ run, level, evolutionCutInActive = false, onApi }) => {
         const ctx = useSpotlight();
         useEffect(() => {
           onApi?.(ctx);
         }, [ctx, onApi]);
+        const foeRef = useSpotlightTarget('combat:foe-bar', {
+          measure: async () => ({ x: 20, y: 40, width: 320, height: 32 }),
+        });
         useCombatSpotlights({
           run,
           level,
@@ -582,10 +806,11 @@ describe('Spotlight Coach System', () => {
           opening: false,
           fxBusy: false,
           blockedByModal: false,
+          evolutionCutInActive,
           showPassivesHud: false,
           showDamageHud: true,
         });
-        return null;
+        return <View ref={foeRef} />;
       };
 
       const stripSpecials = (c: Card): Card => ({
@@ -604,10 +829,43 @@ describe('Spotlight Coach System', () => {
         health: undefined,
       });
 
-      // 1. On 1-1: even if a Gold card and lastSetIgnition are present, neither combat_special_cards nor combat_score_equation fires!
-      SpotlightStorage.markSeen('combat_first_battle');
+      // 0. On 1-1 at matches === 0, combat_first_battle waits so players land their first glowing match immediately!
       const lvl11 = getLevel('1-1');
       const run11Base = createRun(lvl11, createNewSave(), { seed: 11 });
+      const run11Zero: RunState = {
+        ...run11Base,
+        matches: 0,
+        board: run11Base.board.map(stripSpecials),
+      };
+      let api!: SpotlightContextValue;
+      const u11Zero = render(
+        <SafeAreaProvider initialMetrics={SAFE_METRICS}>
+          <SpotlightAppProvider>
+            <Probe run={run11Zero} level={lvl11} onApi={c => { api = c; }} />
+          </SpotlightAppProvider>
+        </SafeAreaProvider>
+      );
+      await waitFor(() => {
+        expect(api.isActive).toBe(false);
+      });
+      expect(SpotlightStorage.hasSeen('combat_first_battle')).toBe(false);
+
+      // Once matches >= 1 on 1-1, combat_first_battle fires cleanly!
+      u11Zero.rerender(
+        <SafeAreaProvider initialMetrics={SAFE_METRICS}>
+          <SpotlightAppProvider>
+            <Probe run={{ ...run11Zero, matches: 1 }} level={lvl11} onApi={c => { api = c; }} />
+          </SpotlightAppProvider>
+        </SafeAreaProvider>
+      );
+      await waitFor(() => {
+        expect(u11Zero.getByText('Knock Out the Foe!')).toBeTruthy();
+      });
+      u11Zero.unmount();
+
+      // 1. On 1-1 after seeing combat_first_battle: even if a Gold card and lastSetIgnition are present, neither combat_gold_card nor combat_score_equation fires!
+      SpotlightStorage.resetAll();
+      SpotlightStorage.markSeen('combat_first_battle');
       const run11: RunState = {
         ...run11Base,
         matches: 1,
@@ -632,7 +890,6 @@ describe('Spotlight Coach System', () => {
           foeName: 'Dozy Bunny',
         },
       };
-      let api!: SpotlightContextValue;
       const u11 = render(
         <SafeAreaProvider initialMetrics={SAFE_METRICS}>
           <SpotlightAppProvider>
@@ -643,11 +900,36 @@ describe('Spotlight Coach System', () => {
       await waitFor(() => {
         expect(api.isActive).toBe(false);
       });
-      expect(SpotlightStorage.hasSeen('combat_special_cards')).toBe(false);
+      expect(SpotlightStorage.hasSeen('combat_gold_card')).toBe(false);
       expect(SpotlightStorage.hasSeen('combat_score_equation')).toBe(false);
       u11.unmount();
 
-      // 2. On 1-4: a special bonus card inside `run.replacing` must NOT trigger `combat_special_cards`!
+      // 2. Piñata spotlight still fires even when combat_marked_cards was already seen in another mode!
+      SpotlightStorage.resetAll();
+      SpotlightStorage.markSeen('combat_marked_cards');
+      const lvl12 = getLevel('1-2');
+      const run12Base = createRun(lvl12, createSaveBefore('1-2'), { seed: 12 });
+      const run12Pinata: RunState = {
+        ...run12Base,
+        matches: 0,
+        weapons: [],
+        board: run12Base.board.map((c, idx) =>
+          idx === 1 ? { ...stripSpecials(c), bounty: 3, health: 2 } : stripSpecials(c)
+        ),
+      };
+      const uPinata = render(
+        <SafeAreaProvider initialMetrics={SAFE_METRICS}>
+          <SpotlightAppProvider>
+            <Probe run={run12Pinata} level={lvl12} onApi={c => { api = c; }} />
+          </SpotlightAppProvider>
+        </SafeAreaProvider>
+      );
+      await waitFor(() => {
+        expect(uPinata.getByText('Match This Piñata Twice!')).toBeTruthy();
+      });
+      uPinata.unmount();
+
+      // 3. On 1-4: a special bonus card inside `run.replacing` must NOT trigger `combat_gold_card`!
       SpotlightStorage.resetAll();
       SpotlightStorage.markSeen('combat_hearts_and_goals');
       SpotlightStorage.markSeen('combat_weapon_belt');
@@ -673,10 +955,10 @@ describe('Spotlight Coach System', () => {
       await waitFor(() => {
         expect(api.isActive).toBe(false);
       });
-      expect(SpotlightStorage.hasSeen('combat_special_cards')).toBe(false);
+      expect(SpotlightStorage.hasSeen('combat_gold_card')).toBe(false);
       uRep.unmount();
 
-      // 3. On 1-4: an active enemy Face-Down card fires ONLY `combat_hazard_face_down` (NEVER `combat_hazards_board`)!
+      // 4. On 1-4: an active enemy Face-Down card fires ONLY `combat_hazard_face_down`!
       const run14FaceDown: RunState = {
         ...run14Base,
         matches: 3,
@@ -694,8 +976,236 @@ describe('Spotlight Coach System', () => {
         expect(uFd.getByText('Face-Down Card!')).toBeTruthy();
       });
       expect(uFd.queryByText(/Bomb|Armor|Dud/i)).toBeNull();
-      expect(SpotlightStorage.hasSeen('combat_hazards_board')).toBe(false);
       uFd.unmount();
+
+      // 5. Evolution awakened skips redundant spotlight if EvolutionCutIn already played for that weapon!
+      SpotlightStorage.resetAll();
+      SpotlightStorage.markSeen('combat_hearts_and_goals');
+      SpotlightStorage.markSeen('combat_weapon_belt');
+      SpotlightStorage.markSeen('combat_score_equation');
+      const run14Evo: RunState = {
+        ...run14Base,
+        matches: 2,
+        replacing: [],
+        board: cleanBoard14,
+        weaponEvolutions: [
+          {
+            weaponId: 'blast-powder',
+            evoId: 'blast-powder:chain-fuse',
+            phase: 'active',
+            progress: 1,
+            target: 1,
+            almostReady: false,
+            activeRemainingMs: 10_000,
+            durationMs: 10_000,
+            cooldownRemainingMs: 0,
+            triggersCount: 1,
+            permanent: false,
+            ascensionTier: 0,
+          },
+        ],
+      };
+      const uEvo = render(
+        <SafeAreaProvider initialMetrics={SAFE_METRICS}>
+          <SpotlightAppProvider>
+            <Probe run={run14Evo} level={lvl14} evolutionCutInActive onApi={c => { api = c; }} />
+          </SpotlightAppProvider>
+        </SafeAreaProvider>
+      );
+      // CutIn closes -> combat_evolution_ignited stays suppressed because the CutIn already announced it!
+      uEvo.rerender(
+        <SafeAreaProvider initialMetrics={SAFE_METRICS}>
+          <SpotlightAppProvider>
+            <Probe run={run14Evo} level={lvl14} evolutionCutInActive={false} onApi={c => { api = c; }} />
+          </SpotlightAppProvider>
+        </SafeAreaProvider>
+      );
+      await waitFor(() => {
+        expect(api.isActive).toBe(false);
+      });
+      expect(SpotlightStorage.hasSeen('combat_evolution_ignited')).toBe(false);
+      uEvo.unmount();
+
+      // 6. On 1-2: combat_score_equation is deferred, and non-urgent HUD intros cap at <= 2 per fight!
+      SpotlightStorage.resetAll();
+      SpotlightStorage.markSeen('combat_pinata_card');
+      SpotlightStorage.markSeen('combat_marked_cards');
+      const run12Hud: RunState = {
+        ...run12Base,
+        matches: 1,
+        hearts: 3,
+        maxHearts: 3,
+        features: new Set([...run12Base.features, 'gear', 'hints']),
+        stats: { ...run12Base.stats, hints: 2 },
+        board: run12Base.board.map((c, idx) =>
+          idx === 0 ? { ...stripSpecials(c), bonusMoney: 3 } : stripSpecials(c)
+        ),
+        lastSetIgnition: run11.lastSetIgnition,
+      };
+      const HudProbe: React.FC<{ run: RunState; level: LevelDef; onApi?: (c: SpotlightContextValue) => void }> = ({
+        run,
+        level,
+        onApi,
+      }) => {
+        const ctx = useSpotlight();
+        useEffect(() => {
+          onApi?.(ctx);
+        }, [ctx, onApi]);
+        const beltRef = useSpotlightTarget('combat:weapon-belt', {
+          measure: async () => ({ x: 10, y: 160, width: 320, height: 48 }),
+        });
+        const scoreRef = useSpotlightTarget('combat:score-bar', {
+          measure: async () => ({ x: 10, y: 120, width: 320, height: 28 }),
+        });
+        useCombatSpotlights({
+          run,
+          level,
+          anchors: mockAnchors,
+          stageOriginRef,
+          isCoop: false,
+          practice: false,
+          ended: false,
+          opening: false,
+          fxBusy: false,
+          blockedByModal: false,
+          showPassivesHud: false,
+          showDamageHud: true,
+        });
+        return (
+          <View>
+            <View ref={beltRef} />
+            <View ref={scoreRef} />
+          </View>
+        );
+      };
+
+      const uHud = render(
+        <SafeAreaProvider initialMetrics={SAFE_METRICS}>
+          <SpotlightAppProvider>
+            <HudProbe run={run12Hud} level={lvl12} onApi={c => { api = c; }} />
+          </SpotlightAppProvider>
+        </SafeAreaProvider>
+      );
+      // HUD intro #1: combat_hearts_and_goals
+      await waitFor(() => {
+        expect(api.session?.tour.id).toBe('combat_hearts_and_goals');
+      });
+      act(() => {
+        api.skip();
+      });
+
+      // Next match -> HUD intro #2: combat_weapon_belt (not combat_score_equation!)
+      uHud.rerender(
+        <SafeAreaProvider initialMetrics={SAFE_METRICS}>
+          <SpotlightAppProvider>
+            <HudProbe run={{ ...run12Hud, matches: 2 }} level={lvl12} onApi={c => { api = c; }} />
+          </SpotlightAppProvider>
+        </SafeAreaProvider>
+      );
+      await waitFor(() => {
+        expect(api.session?.tour.id).toBe('combat_weapon_belt');
+      });
+      act(() => {
+        api.skip();
+      });
+
+      // Match 3 -> cap of 2 non-urgent HUD intros reached (neither gold nor hints nor score equation fires!)
+      uHud.rerender(
+        <SafeAreaProvider initialMetrics={SAFE_METRICS}>
+          <SpotlightAppProvider>
+            <HudProbe run={{ ...run12Hud, matches: 3 }} level={lvl12} onApi={c => { api = c; }} />
+          </SpotlightAppProvider>
+        </SafeAreaProvider>
+      );
+      await waitFor(() => {
+        expect(api.isActive).toBe(false);
+      });
+      expect(SpotlightStorage.hasSeen('combat_score_equation')).toBe(false);
+      expect(SpotlightStorage.hasSeen('combat_gold_card')).toBe(false);
+      expect(SpotlightStorage.hasSeen('combat_hints')).toBe(false);
+      uHud.unmount();
+    });
+
+    it('useAutoSpotlight keeps its delay timer stable when speaker changes and scopes dismissTransient by tourId', async () => {
+      jest.useFakeTimers();
+      try {
+        const AutoProbe: React.FC<{
+          speaker: CharacterName;
+          enabled: boolean;
+          onApi: (c: SpotlightContextValue) => void;
+        }> = ({ speaker, enabled, onApi }) => {
+          const ctx = useSpotlight();
+          useEffect(() => {
+            onApi(ctx);
+          }, [ctx, onApi]);
+          const fightersRef = useSpotlightTarget('spire:setup-fighters', {
+            measure: async () => ({ x: 16, y: 120, width: 340, height: 220 }),
+          });
+          const parryRef = useSpotlightTarget('combat:parry-bar', {
+            measure: async () => ({ x: 16, y: 260, width: 340, height: 26 }),
+          });
+          useAutoSpotlight({
+            tourId: 'spire_setup_intro',
+            speaker,
+            enabled,
+            delayMs: 450,
+            dismissWhenDisabled: true,
+            dismissOnUnmount: true,
+          });
+          return (
+            <View>
+              <View ref={fightersRef} />
+              <View ref={parryRef} />
+            </View>
+          );
+        };
+
+        let api!: SpotlightContextValue;
+        const u = render(
+          <SafeAreaProvider initialMetrics={SAFE_METRICS}>
+            <SpotlightAppProvider>
+              <AutoProbe speaker="Orange Tabby" enabled onApi={c => { api = c; }} />
+            </SpotlightAppProvider>
+          </SafeAreaProvider>
+        );
+
+        // Advance 300ms, then browse to another fighter (speaker changes!)
+        act(() => {
+          jest.advanceTimersByTime(300);
+        });
+        u.rerender(
+          <SafeAreaProvider initialMetrics={SAFE_METRICS}>
+            <SpotlightAppProvider>
+              <AutoProbe speaker="Sly Fox" enabled onApi={c => { api = c; }} />
+            </SpotlightAppProvider>
+          </SafeAreaProvider>
+        );
+
+        // Only 160ms more (460ms total) fires the tour with the LATEST speaker without resetting the 450ms timer!
+        act(() => {
+          jest.advanceTimersByTime(160);
+        });
+        expect(api.isActive).toBe(true);
+        expect(api.session?.tour.id).toBe('spire_setup_intro');
+        expect(api.session?.speaker).toBe('Sly Fox');
+
+        // Start a different tour, then disable AutoProbe — scoped dismissTransient must NOT close the unrelated tour!
+        act(() => {
+          api.skip();
+          api.triggerTour('combat_counter_bar', { force: true });
+        });
+        u.rerender(
+          <SafeAreaProvider initialMetrics={SAFE_METRICS}>
+            <SpotlightAppProvider>
+              <AutoProbe speaker="Sly Fox" enabled={false} onApi={c => { api = c; }} />
+            </SpotlightAppProvider>
+          </SafeAreaProvider>
+        );
+        expect(api.session?.tour.id).toBe('combat_counter_bar');
+        u.unmount();
+      } finally {
+        jest.useRealTimers();
+      }
     });
   });
 });

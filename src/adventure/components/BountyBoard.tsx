@@ -112,8 +112,7 @@ const BountyBoard: React.FC<BountyBoardProps> = ({
   const dismissTransient = spotlight?.dismissTransient;
   const showBountyHelp = Boolean(
     spotlight &&
-      !spotlight.persisted.disabledAll &&
-      !spotlight.persisted.seenIds.includes('adv_bounty_board')
+      !spotlight.persisted.disabledAll
   );
 
   useEffect(() => {
@@ -125,7 +124,7 @@ const BountyBoard: React.FC<BountyBoardProps> = ({
   }, [triggerTour, save.selectedFighter]);
 
   useEffect(() => () => {
-    dismissTransient?.();
+    dismissTransient?.('adv_bounty_board');
   }, [dismissTransient]);
 
   const doneSet = useMemo(() => new Set(save.completedBounties), [save.completedBounties]);
@@ -383,7 +382,12 @@ const BountyBoard: React.FC<BountyBoardProps> = ({
               <Icon name="lorc/cross-mark" size={10} color={TONE.onDusk} noShadow />
             </TouchableOpacity>
           </View>
-          {renderBountyCard(focusedBounty, 0, `focused-${focusedBounty.id}`, true)}
+          <SpotlightTarget
+            id="bounty:first-card"
+            scrollRef={listRef as React.RefObject<FlatList<unknown> | null>}
+          >
+            {renderBountyCard(focusedBounty, 0, `focused-${focusedBounty.id}`, true)}
+          </SpotlightTarget>
         </View>
       );
     }
@@ -700,7 +704,7 @@ const BountyBoard: React.FC<BountyBoardProps> = ({
           renderItem={({ item, index }) => (
             <SpotlightTarget
               id="bounty:first-card"
-              enabled={heroBounties.length === 0 && index === 0}
+              enabled={!focusedBounty && heroBounties.length === 0 && index === 0}
               scrollRef={listRef as React.RefObject<FlatList<unknown> | null>}
             >
               {renderBountyCard(item, index, `${tab}-${item.id}`, false)}

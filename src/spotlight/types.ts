@@ -78,9 +78,55 @@ export interface SpotlightStepSpec {
   allowFloatingFallback?: boolean;
 }
 
+export type SpotlightTourId =
+  | 'combat_first_battle'
+  | 'combat_hearts_and_goals'
+  | 'combat_weapon_belt'
+  | 'combat_counter_bar'
+  | 'combat_counter_specific'
+  | 'combat_pinata_card'
+  | 'combat_marked_cards'
+  | 'combat_gold_card'
+  | 'combat_power_holo_card'
+  | 'combat_wild_card'
+  | 'combat_hazard_face_down'
+  | 'combat_hazard_bomb'
+  | 'combat_hazard_armor'
+  | 'combat_hazard_dud'
+  | 'combat_snare_card'
+  | 'combat_shading_surge'
+  | 'combat_evolution_charging'
+  | 'combat_evolution_ignited'
+  | 'combat_hints'
+  | 'combat_graces'
+  | 'combat_sacrifice_redraw'
+  | 'combat_score_equation'
+  | 'combat_inactivity_bar'
+  | 'combat_passives_hud'
+  | 'adv_map_intro'
+  | 'adv_camp_nudge'
+  | 'adv_level_preview'
+  | 'adv_camp_hub'
+  | 'adv_camp_fighters'
+  | 'adv_cauldron_wager'
+  | 'adv_bounty_board'
+  | 'adv_skill_tree_walkthrough'
+  | 'adv_armory_and_evolutions'
+  | 'adv_armory_evolutions'
+  | 'adv_workshop_upgrades'
+  | 'spire_setup_intro'
+  | 'spire_map_intro'
+  | 'spire_reward_draft'
+  | 'spire_shop_intro'
+  | 'spire_campfire_intro'
+  | 'spire_build_evolutions'
+  | 'spire_encounter_preview'
+  | 'spire_mystery_event'
+  | 'spire_treasure_vault';
+
 export interface SpotlightTourSpec {
   /** Stable unique ID persisted in seen-guides storage once completed or skipped. */
-  id: string;
+  id: SpotlightTourId;
   /** Logical grouping for Settings / Dev Previewer. */
   category: SpotlightCategory;
   /** Modes where this tour applies (`adventure`, `spire`, or both). */

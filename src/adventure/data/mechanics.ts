@@ -218,7 +218,7 @@ export const MECHANICS: Record<string, MechanicDef> = {
     lessons: [
       {
         title: 'Build a big hit',
-        body: ['Old Quillback has thick skin. The third star wants a single match that deals 12 or more.', 'Try the Scrappy side of Tabby\'s tree or the Combo side of Sly Fox\'s, then come back swinging.'],
+        body: ['Old Quillback has thick skin. The third star wants a single match that deals 12 or more.', 'Try the Scrappy side of Tabby’s tree or a fighter’s Combo branch, then come back swinging.'],
         demo: { type: 'icons', items: [{ icon: 'lorc/cat', label: 'Scrappy' }, { icon: 'caro-asercion/fox', label: 'Combo' }, { icon: 'lorc/fist', label: '12+ in one match' }] },
       },
     ],

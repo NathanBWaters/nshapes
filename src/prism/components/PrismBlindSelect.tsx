@@ -194,7 +194,7 @@ const PrismBlindSelect: React.FC<PrismBlindSelectProps> = ({
                   <Text style={styles.skipBlindText}>Skip for {tagDef.name}</Text>
                 </View>
                 <Text style={styles.skipBlindSub}>
-                  {tagDef.description}
+                  {tagDef.description} · Skips Gold &amp; Shop
                 </Text>
               </Pressable>
             )}

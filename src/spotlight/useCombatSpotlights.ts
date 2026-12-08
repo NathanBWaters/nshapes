@@ -159,12 +159,21 @@ export interface RelevantCombatTourContext {
   parryCounterKind?: string | null;
   surgeActive?: boolean;
   hasEvolvedWeapon?: boolean;
+  hasChargingEvolution?: boolean;
   hasSnare?: boolean;
   hasHazard?: boolean;
   /** Specific hazard kind currently on screen (if known), so the guide explains only that hazard */
   hazardKind?: BoardHazardKind | null;
+  hasInactivityBar?: boolean;
+  hasPinata?: boolean;
   hasMarked?: boolean;
+  hasSpecial?: boolean;
+  specialKind?: SpecialBonusCardKind | null;
   hasWeapons?: boolean;
+  showDamageHud?: boolean;
+  hasHearts?: boolean;
+  /** True only on Adventure 1-1; non-1-1 fights never fall back to `combat_first_battle`. */
+  isFirstLevel?: boolean;
 }
 
 /** Pick the highest-priority on-screen tour for Pause -> "Explain what's on screen". */
@@ -177,11 +186,22 @@ export const pickRelevantCombatTour = (ctx: RelevantCombatTourContext): string =
   if (ctx.surgeActive) return 'combat_shading_surge';
   if (ctx.hasEvolvedWeapon) return 'combat_evolution_ignited';
   if (ctx.hasSnare) return 'combat_snare_card';
-  if (ctx.hasHazard) {
-    return ctx.hazardKind ? hazardTourIdForKind(ctx.hazardKind) : 'combat_hazards_board';
+  if (ctx.hasHazard && ctx.hazardKind) {
+    return hazardTourIdForKind(ctx.hazardKind);
   }
+  if (ctx.hasInactivityBar) return 'combat_inactivity_bar';
+  if (ctx.hasPinata) return 'combat_pinata_card';
   if (ctx.hasMarked) return 'combat_marked_cards';
+  if (ctx.hasChargingEvolution) return 'combat_evolution_charging';
+  if (ctx.hasSpecial && ctx.specialKind) {
+    return specialBonusTourIdForKind(ctx.specialKind);
+  }
   if (ctx.hasWeapons) return 'combat_weapon_belt';
+  if (ctx.isFirstLevel === false) {
+    if (ctx.showDamageHud) return 'combat_score_equation';
+    if (ctx.hasHearts) return 'combat_hearts_and_goals';
+    return 'combat_score_equation';
+  }
   return 'combat_first_battle';
 };
 
@@ -222,11 +242,15 @@ export interface UseCombatSpotlightsParams {
   blockedByModal: boolean;
   /** True while the full-screen EvolutionCutIn banner is visible so combat_evolution_ignited waits for it. */
   evolutionCutInActive?: boolean;
+  /** Optional explicit flag indicating the full-screen EvolutionCutIn already played for this awakening. */
+  evoCutInShown?: boolean;
   showPassivesHud: boolean;
   showDamageHud?: boolean;
   sacrificeUnlocked?: boolean;
   showInactivityBar?: boolean;
 }
+
+const MAX_HUD_INTROS_PER_FIGHT = 2;
 
 export function useCombatSpotlights({
   run,
@@ -242,6 +266,7 @@ export function useCombatSpotlights({
   fxBusy,
   blockedByModal,
   evolutionCutInActive = false,
+  evoCutInShown = false,
   showPassivesHud,
   showDamageHud = false,
   sacrificeUnlocked = false,
@@ -251,12 +276,17 @@ export function useCombatSpotlights({
   const setSpeaker = spotlight?.setSpeaker;
   const dismissTransient = spotlight?.dismissTransient;
   const triggerTour = spotlight?.triggerTour;
-  // Pace non-urgent HUD introductions to at most 1 per completed Set so battles
-  // never back-to-back freeze the player before they can make a single move.
+  // Pace non-urgent HUD introductions to at most 1 per completed match and at most 2 per fight
+  // so battles never pile on back-to-back freezes before the player gets into a flow.
   const lastHudIntroMatchRef = useRef<number>(-999);
+  const hudIntrosShownRef = useRef<number>(0);
+  // Track weapons whose dramatic EvolutionCutIn already played so we skip redundant spotlight chatter.
+  const cutInPlayedWeaponsRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     lastHudIntroMatchRef.current = -999;
+    hudIntrosShownRef.current = 0;
+    cutInPlayedWeaponsRef.current.clear();
   }, [level.id]);
 
   // Keep active speaker portrait matched to the live fighter
@@ -352,7 +382,7 @@ export function useCombatSpotlights({
     if (powerHoloSlotIdx >= 0 && !isSeen('combat_power_holo_card')) {
       return { specialSlotIdx: powerHoloSlotIdx, activeSpecialKind: 'power_holo' };
     }
-    if (goldSlotIdx >= 0 && !isSeen('combat_gold_card') && !isSeen('combat_special_cards')) {
+    if (goldSlotIdx >= 0 && !isSeen('combat_gold_card')) {
       return { specialSlotIdx: goldSlotIdx, activeSpecialKind: 'gold' };
     }
     if (wildSlotIdx >= 0) return { specialSlotIdx: wildSlotIdx, activeSpecialKind: 'wild' };
@@ -374,6 +404,11 @@ export function useCombatSpotlights({
     () => run.weaponEvolutions.find(t => t.phase === 'active')?.weaponId ?? null,
     [run.weaponEvolutions]
   );
+  useEffect(() => {
+    if (evolutionCutInActive && evolvedWeaponId) {
+      cutInPlayedWeaponsRef.current.add(evolvedWeaponId);
+    }
+  }, [evolutionCutInActive, evolvedWeaponId]);
   const passiveIds = useMemo(
     () => (showPassivesHud ? run.passives : []),
     [showPassivesHud, run.passives]
@@ -485,6 +520,11 @@ export function useCombatSpotlights({
   useEffect(() => {
     if (!canTrigger || !spotlight || !triggerTour) return;
     const isFirstLevel = !isSpire && level.id === MAIN_LEVELS[0].id;
+    const isSecondLevel = !isSpire && level.id === MAIN_LEVELS[1]?.id;
+    const spireFloorMatch = isSpire ? /^spire-(\d+)-(\d+)-/.exec(level.id) : null;
+    const isSpireFirstFloor =
+      isSpire &&
+      (!spireFloorMatch || (Number(spireFloorMatch[1]) <= 1 && Number(spireFloorMatch[2]) <= 1));
     const seen = (id: string) => spotlight.persisted.seenIds.includes(id);
 
     const fireUrgent = (tourId: string): boolean => {
@@ -507,8 +547,16 @@ export function useCombatSpotlights({
       }
     }
 
-    // 2. Weapon Evolution just awakened! (Waits for EvolutionCutIn via evolutionCutInActive)
-    if (evolvedWeaponId && !evolutionCutInActive && !seen('combat_evolution_ignited')) {
+    // 2. Weapon Evolution just awakened! Skip auto-firing if the dramatic EvolutionCutIn already played.
+    const skipIgnitedAfterCutIn =
+      Boolean(evoCutInShown) ||
+      (Boolean(evolvedWeaponId) && cutInPlayedWeaponsRef.current.has(evolvedWeaponId!));
+    if (
+      evolvedWeaponId &&
+      !evolutionCutInActive &&
+      !skipIgnitedAfterCutIn &&
+      !seen('combat_evolution_ignited')
+    ) {
       if (fireUrgent('combat_evolution_ignited')) return;
     }
 
@@ -518,11 +566,11 @@ export function useCombatSpotlights({
     }
 
     // 4. Marked / Piñata / Magnet / Hot / Chest card appeared on the board!
-    // On 1-2 (or whenever the marked card is a Sticky Piñata without Magnet), explain 2-hit Sticky crack cleanly!
+    // Always explain Sticky 2-hit Piñata even if the player already saw combat_marked_cards elsewhere.
     const hasMagnetEquipped = run.weapons.some(w => w.id === 'magnet');
     if (markedSlotIdx >= 0) {
       if (pinataSlotIdx >= 0 && !hasMagnetEquipped) {
-        if (!seen('combat_pinata_card') && !seen('combat_marked_cards')) {
+        if (!seen('combat_pinata_card')) {
           if (fireUrgent('combat_pinata_card')) return;
         }
       } else if (!seen('combat_marked_cards')) {
@@ -536,8 +584,8 @@ export function useCombatSpotlights({
     }
 
     // 6. Enemy Hazard card landed — fire ONLY the tour matching the specific hazard on the board!
-    if (hazardSlotIdx >= 0) {
-      const hazardTourId = activeHazardKind ? hazardTourIdForKind(activeHazardKind) : 'combat_hazards_board';
+    if (hazardSlotIdx >= 0 && activeHazardKind) {
+      const hazardTourId = hazardTourIdForKind(activeHazardKind);
       if (!seen(hazardTourId)) {
         if (fireUrgent(hazardTourId)) return;
       }
@@ -548,17 +596,19 @@ export function useCombatSpotlights({
       if (fireUrgent('combat_inactivity_bar')) return;
     }
 
-    // 8. Very first battle basics (1-1 after FIGHT! banner clears)
-    if (isFirstLevel && !seen('combat_first_battle')) {
+    // 8. Very first battle basics (1-1 AFTER landing the first glowing match so play starts immediately!)
+    if (isFirstLevel && run.matches >= 1 && !seen('combat_first_battle')) {
       if (fireUrgent('combat_first_battle')) return;
     }
 
-    // ── NON-URGENT HUD INTRODUCTIONS (paced to at most 1 per completed Set!) ──
+    // ── NON-URGENT HUD INTRODUCTIONS (paced to at most 1 per match & 2 per fight!) ──
+    if (hudIntrosShownRef.current >= MAX_HUD_INTROS_PER_FIGHT) return;
     if (run.matches <= lastHudIntroMatchRef.current) return;
 
     const fireHudIntro = (tourId: string): boolean => {
       if (triggerTour(tourId, { speaker: run.fighter })) {
         lastHudIntroMatchRef.current = run.matches;
+        hudIntrosShownRef.current += 1;
         return true;
       }
       return false;
@@ -574,10 +624,11 @@ export function useCombatSpotlights({
       if (fireHudIntro('combat_weapon_belt')) return;
     }
 
-    // 11. Score Equation Bar (skip on 1-1 / bare noGear tutorial so first battle stays focused on matching!)
+    // 11. Score Equation Bar (skip on 1-1 & 1-2 / bare noGear tutorial so early fights stay crisp!)
     const skipEarlyBonuses = isFirstLevel || !run.features.has('gear');
     if (
       !skipEarlyBonuses &&
+      !isSecondLevel &&
       showDamageHud &&
       run.matches >= 1 &&
       Boolean(run.lastSetIgnition) &&
@@ -594,19 +645,18 @@ export function useCombatSpotlights({
     // 13. Special bonus card (Gold / Power & Holo / Wild) appeared — fire ONLY the specific card kind on board!
     if (!skipEarlyBonuses && specialSlotIdx >= 0 && activeSpecialKind) {
       const specialTourId = specialBonusTourIdForKind(activeSpecialKind);
-      const alreadyCovered = seen(specialTourId) || (activeSpecialKind === 'gold' && seen('combat_special_cards'));
-      if (!alreadyCovered) {
+      if (!seen(specialTourId)) {
         if (fireHudIntro(specialTourId)) return;
       }
     }
 
-    // 14. Hints available (separate from Graces so Graces aren't spoiled 4 levels early!)
-    if (run.features.has('hints') && run.stats.hints > 0 && !seen('combat_hints')) {
+    // 14. Hints available (defer off Summit Floor 1 so opening climb fight stays snappy!)
+    if (!isSpireFirstFloor && run.features.has('hints') && run.stats.hints > 0 && !seen('combat_hints')) {
       if (fireHudIntro('combat_hints')) return;
     }
 
-    // 15. Grace Shields available (2-8+)
-    if (run.features.has('graces') && run.stats.graces > 0 && !seen('combat_graces')) {
+    // 15. Grace Shields available (2-8+, deferred off Summit Floor 1)
+    if (!isSpireFirstFloor && run.features.has('graces') && run.stats.graces > 0 && !seen('combat_graces')) {
       if (fireHudIntro('combat_graces')) return;
     }
 
@@ -615,8 +665,8 @@ export function useCombatSpotlights({
       if (fireHudIntro('combat_sacrifice_redraw')) return;
     }
 
-    // 17. Fighter passives chips shown on HUD
-    if (passiveIds.length > 0 && !seen('combat_passives_hud')) {
+    // 17. Fighter passives chips shown on HUD (deferred off Summit Floor 1)
+    if (!isSpireFirstFloor && passiveIds.length > 0 && !seen('combat_passives_hud')) {
       if (fireHudIntro('combat_passives_hud')) return;
     }
   }, [
@@ -624,6 +674,7 @@ export function useCombatSpotlights({
     spotlight,
     triggerTour,
     evolutionCutInActive,
+    evoCutInShown,
     isSpire,
     level.id,
     run.fighter,
@@ -653,30 +704,48 @@ export function useCombatSpotlights({
 
   const replayRelevantCombatGuide = useCallback(() => {
     if (!triggerTour) return;
+    const isFirstLevel = !isSpire && level.id === MAIN_LEVELS[0].id;
     const tourId = pickRelevantCombatTour({
       parryPhase: run.parry?.phase ?? null,
       parryCounterKind: run.parry?.spec.counter.kind ?? null,
       surgeActive: Boolean(run.surge?.active),
       hasEvolvedWeapon: Boolean(evolvedWeaponId),
+      hasChargingEvolution: Boolean(evolvingWeaponId),
       hasSnare: snareSlotIdx >= 0,
       hasHazard: hazardSlotIdx >= 0,
       hazardKind: activeHazardKind,
+      hasInactivityBar: showInactivityBar,
+      hasPinata: pinataSlotIdx >= 0,
       hasMarked: markedSlotIdx >= 0,
+      hasSpecial: specialSlotIdx >= 0,
+      specialKind: activeSpecialKind,
       hasWeapons: run.weapons.length > 0,
+      showDamageHud,
+      hasHearts: run.hearts !== null,
+      isFirstLevel,
     });
     triggerTour(tourId, { force: true, speaker: run.fighter });
   }, [
     triggerTour,
+    isSpire,
+    level.id,
     run.parry?.phase,
     run.parry?.spec.counter.kind,
     run.surge?.active,
     run.fighter,
+    run.hearts,
     run.weapons.length,
     evolvedWeaponId,
+    evolvingWeaponId,
     snareSlotIdx,
     hazardSlotIdx,
     activeHazardKind,
+    showInactivityBar,
+    pinataSlotIdx,
     markedSlotIdx,
+    specialSlotIdx,
+    activeSpecialKind,
+    showDamageHud,
   ]);
 
   return {

@@ -25,6 +25,8 @@ import {
   writeSpireMeta,
   writeSpireRun,
 } from '@/spire/save';
+import { SpotlightStorage, sanitizeSpotlightState } from '@/spotlight/storage';
+import type { SpotlightPersistedState } from '@/spotlight/types';
 
 export const SAVE_BACKUP_PREFIX = 'NSHAPES1';
 
@@ -37,23 +39,32 @@ export interface FullSaveBackupPayload {
   adventure: AdventureSave;
   spireMeta: SpireMeta;
   spireRun: SpireRun | null;
+  spotlight?: SpotlightPersistedState;
 }
 
 export type DecodeFullSaveResult =
-  | { ok: true; adventure: AdventureSave; spireMeta: SpireMeta; spireRun: SpireRun | null }
+  | {
+      ok: true;
+      adventure: AdventureSave;
+      spireMeta: SpireMeta;
+      spireRun: SpireRun | null;
+      spotlight?: SpotlightPersistedState;
+    }
   | { ok: false; error: string };
 
-/** Encode Adventure Mode progress + Starfall Summit meta (+ optional active climb) into a checksummed code. */
+/** Encode Adventure Mode progress + Starfall Summit meta (+ optional active climb & spotlight state) into a checksummed code. */
 export const encodeFullSaveBackup = (
   adventure: AdventureSave,
   spireMeta: SpireMeta,
-  spireRun: SpireRun | null = null
+  spireRun: SpireRun | null = null,
+  spotlight?: SpotlightPersistedState
 ): string => {
   const payload: FullSaveBackupPayload = {
     v: 1,
     adventure,
     spireMeta,
     spireRun,
+    ...(spotlight ? { spotlight: sanitizeSpotlightState(spotlight) } : {}),
   };
   const b64 = encodeBase64Url(JSON.stringify(payload));
   const checksum = computeBackupChecksum(b64);
@@ -102,15 +113,19 @@ export const decodeFullSaveBackup = (rawCode: string): DecodeFullSaveResult => {
         return { ok: false, error: 'Backup code contains an invalid Starfall Summit climb.' };
       }
     }
-    return { ok: true, adventure, spireMeta, spireRun };
+    const spotlight =
+      parsed.spotlight && typeof parsed.spotlight === 'object' && !Array.isArray(parsed.spotlight)
+        ? sanitizeSpotlightState(parsed.spotlight)
+        : undefined;
+    return { ok: true, adventure, spireMeta, spireRun, ...(spotlight ? { spotlight } : {}) };
   } catch {
     return { ok: false, error: 'Backup code JSON could not be parsed.' };
   }
 };
 
-/** Export current live Adventure Mode + Starfall Summit saves into a portable checksummed Backup Code. */
+/** Export current live Adventure Mode + Starfall Summit saves (and Spotlight progress) into a portable checksummed Backup Code. */
 export const exportFullSaveBackup = (): string =>
-  encodeFullSaveBackup(loadAdventureSave(), loadSpireMeta(), loadSpireRun());
+  encodeFullSaveBackup(loadAdventureSave(), loadSpireMeta(), loadSpireRun(), SpotlightStorage.get());
 
 /**
  * Validate and restore a portable Backup Code into MMKV storage.
@@ -125,5 +140,8 @@ export const importFullSaveBackup = (rawCode: string): DecodeFullSaveResult => {
   writeAdventureSave(decoded.adventure);
   writeSpireMeta(decoded.spireMeta);
   writeSpireRun(decoded.spireRun);
+  if (decoded.spotlight) {
+    SpotlightStorage.restore(decoded.spotlight);
+  }
   return decoded;
 };

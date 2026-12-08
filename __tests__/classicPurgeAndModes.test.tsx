@@ -130,7 +130,7 @@ describe('Wave 1 Classic Purge, Mode Gating & Free Play 1-Tap Launch', () => {
       const first = render(wrap(<DifficultySelection onStart={onStart} onExitGame={() => {}} />));
       expect(first.getByTestId('freeplay-badge-easy')).toHaveTextContent('RECOMMENDED');
       expect(first.getByTestId('freeplay-rule-reminder')).toHaveTextContent(
-        'Match 3 cards: each feature must be ALL THE SAME or ALL DIFFERENT — never 2 alike and 1 odd! No clock, no hearts.'
+        'Match 3 cards: each trait must be ALL THE SAME or ALL DIFFERENT — never 2 alike and 1 odd! Relaxed boards have no clock and no hearts.'
       );
       expect(first.getAllByLabelText('icon-ui/back-arrow').length).toBeGreaterThanOrEqual(1);
       expect(first.queryByText('Start Free Play')).toBeNull();

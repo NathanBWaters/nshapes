@@ -22,7 +22,7 @@ const Notification: React.FC<NotificationProps> = ({
   message,
   type,
   onClose,
-  duration = 500,
+  duration = 2600,
 }) => {
   const reduced = useReducedMotion();
   const opacity = useSharedValue(0);
@@ -102,7 +102,7 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     borderRadius: RADIUS.button,
     zIndex: 100,
-    maxWidth: 220,
+    maxWidth: 340,
     borderWidth: 1,
     borderColor: COLORS.slateCharcoal,
     shadowColor: COLORS.deepOnyx,
@@ -116,8 +116,7 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '700',
     textAlign: 'center',
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
+    letterSpacing: 0.2,
   },
   success: {
     backgroundColor: COLORS.logicTeal,

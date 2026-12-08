@@ -166,7 +166,7 @@ const PrismTutorial: React.FC<PrismTutorialProps> = ({ onComplete }) => {
     if (step === 3 && repaintMode) {
       playPrismSfx('select');
       setRepaintTargetIdx(idx);
-      setHintBanner('Pick a new Color below to repaint this card!');
+      setHintBanner('Pick a new Color above to repaint this card!');
       return;
     }
 
@@ -194,18 +194,27 @@ const PrismTutorial: React.FC<PrismTutorialProps> = ({ onComplete }) => {
     setRepaintAvailable(false);
     setRepaintMode(false);
     setRepaintTargetIdx(null);
-    setHintBanner(`Repainted card to ${COLOR_LABELS[color]}! Now tap 3 cards and hit PLAY TRIO!`);
+    setHintBanner(`Repainted card to ${COLOR_LABELS[color]}! Now tap 3 cards and hit PLAY MATCH!`);
   };
 
   const handlePlaySet = () => {
     if (stepCleared || selected.length !== 3) return;
     if (!evaluation?.isValid || !previewMath) {
       playPrismSfx('invalid');
-      setHintBanner(
-        step === 2
-          ? 'Zero penalty! Check the red X pill — swap the trap card out for the 3 Pink Triangles.'
-          : 'Not a valid Set yet — every trait must be ALL SAME or ALL DIFFERENT.'
-      );
+      if (step === 2) {
+        const missingLabel = !selected.includes(3)
+          ? '3 Pink Triangles'
+          : !selected.includes(0)
+            ? '1 Orange Circle'
+            : '2 Blue Bolts';
+        setHintBanner(
+          `Zero penalty! Check the red X pill — swap the trap card out for the ${missingLabel}.`
+        );
+      } else {
+        setHintBanner(
+          'Not a valid Match yet — every trait must be ALL SAME or ALL DIFFERENT.'
+        );
+      }
       return;
     }
 
@@ -268,10 +277,10 @@ const PrismTutorial: React.FC<PrismTutorialProps> = ({ onComplete }) => {
   const stepMeta =
     step === 1
       ? {
-          eyebrow: 'STEP 1 OF 3 · YOUR FIRST TRIO',
+          eyebrow: 'STEP 1 OF 3 · YOUR FIRST MATCH',
           title: 'Same Color, Same Shape, 1-2-3',
           prompt:
-            'In Prism Deck, a Trio is 3 cards where each trait (Color, Shape, Number) is ALL THE SAME or ALL DIFFERENT. Tap all 3 Orange Triangles and hit PLAY TRIO!',
+            'No timer, no hearts — take your time! A Match is 3 cards where each trait (Color, Shape, Number) is ALL THE SAME or ALL DIFFERENT. Tap all 3 Orange Triangles and hit PLAY MATCH!',
         }
       : step === 2
         ? {
@@ -284,7 +293,7 @@ const PrismTutorial: React.FC<PrismTutorialProps> = ({ onComplete }) => {
             eyebrow: 'STEP 3 OF 3 · COMBOS, CHARMS & SPELLS',
             title: 'Smash the Blind Target (250)',
             prompt:
-              'Charms multiply your Trios! Match a True Rainbow (all traits different) — or cast Repaint on the top-right 3 Orange Triangles → Pink to forge a Prismatic Crown!',
+              'Charms multiply your Matches! Match a True Rainbow (all traits different) — or cast Repaint on the top-right 3 Orange Triangles → Pink to forge a Prismatic Crown!',
           };
 
   const cardWidthStyle =
@@ -409,7 +418,7 @@ const PrismTutorial: React.FC<PrismTutorialProps> = ({ onComplete }) => {
                     } else if (selected.length === 1) {
                       setRepaintMode(true);
                       setRepaintTargetIdx(selected[0]);
-                      setHintBanner('Pick a new Color below to repaint this card!');
+                      setHintBanner('Pick a new Color above to repaint this card!');
                     } else {
                       setRepaintMode(true);
                       setRepaintTargetIdx(null);
@@ -504,7 +513,7 @@ const PrismTutorial: React.FC<PrismTutorialProps> = ({ onComplete }) => {
           {!stepCleared && evaluation && !evaluation.isValid && (
             <View style={styles.diagnosticCard} testID="prism-tutorial-diagnostic">
               <Text style={styles.diagnosticTitle}>
-                Not a Set yet — zero punishment! Check the traits:
+                Not a Match yet — zero punishment! Check the traits:
               </Text>
               <View style={styles.traitPillRow}>
                 {orderedTraitChecks.map(tc => {
@@ -580,7 +589,7 @@ const PrismTutorial: React.FC<PrismTutorialProps> = ({ onComplete }) => {
                 />
                 <Text style={styles.celebrationTitle}>
                   {step === 1
-                    ? 'Crisp Set! You Got It!'
+                    ? 'Crisp Match! You Got It!'
                     : step === 2
                       ? 'True Rainbow Mastered!'
                       : 'Blind Smashed! Ready to Play!'}
@@ -672,8 +681,8 @@ const PrismTutorial: React.FC<PrismTutorialProps> = ({ onComplete }) => {
                   {selected.length < 3
                     ? `Select ${3 - selected.length} More`
                     : evaluation?.isValid
-                      ? 'PLAY TRIO!'
-                      : 'Check Set'}
+                      ? 'PLAY MATCH!'
+                      : 'Check Match'}
                 </Text>
               </Pressable>
             </View>

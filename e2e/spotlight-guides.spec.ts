@@ -20,7 +20,7 @@ function attachErrorGuard(page: Page): () => void {
 test.describe('Spotlight Coach — Just-in-Time Guided Learning E2E', () => {
   test.use({ viewport: MOBILE_VIEWPORT });
 
-  test('Studio sandbox: Combat Top-Left freeze, Menu Bottom-Right interactive tap-through + PointingHand, and Exit guides', async ({ page }) => {
+  test('Studio sandbox: Combat Top-Left freeze, calm Menu Bottom-Right pause guide, and Turn off tips', async ({ page }) => {
     const assertNoErrors = attachErrorGuard(page);
 
     await page.goto('/dev/spotlight', { waitUntil: 'domcontentloaded' });
@@ -43,21 +43,22 @@ test.describe('Spotlight Coach — Just-in-Time Guided Learning E2E', () => {
     await expect(page.getByTestId('spotlight-overlay')).toBeHidden({ timeout: 4000 });
     await expect(page.getByText(/CATALOG \(1\/\d+ SEEN/)).toBeVisible();
 
-    // 2. Menu Bottom-Right interactive tap-target + animated PointingHand
+    // 2. Menu Bottom-Right calm pause guide (no pushy tap-target lockout)
     await page.getByTestId('sandbox-launch-menu').click();
     await expect(page.getByTestId('spotlight-overlay')).toBeVisible({ timeout: 5000 });
     await expect(page.getByTestId('spotlight-speaker-right')).toBeVisible();
-    await expect(page.getByTestId('spotlight-pointing-hand')).toBeVisible();
-    await expect(page.getByTestId('spotlight-tap-prompt')).toBeVisible();
-
-    // Clicking the REAL underlying Camp button through the cutout hole triggers its handler AND completes guide!
-    await page.getByTestId('sandbox-interactive-btn').click();
-    await expect(page.getByText(/tapped 1×/)).toBeVisible({ timeout: 3000 });
+    await expect(page.getByText('Spend Your Coins at Camp!')).toBeVisible();
+    await page.getByTestId('spotlight-next').click();
     await expect(page.getByTestId('spotlight-overlay')).toBeHidden({ timeout: 4000 });
 
-    // 3. 1-tap "Exit guides" escape hatch disables tutorials globally until Reset
+    // Underlying Camp button works freely once dismissed
+    await page.getByTestId('sandbox-interactive-btn').click();
+    await expect(page.getByText(/tapped 1×/)).toBeVisible({ timeout: 3000 });
+
+    // 3. 1-tap "Turn off tips" escape hatch disables tutorials globally until Reset
     await page.getByTestId('sandbox-launch-marked').click();
     await expect(page.getByTestId('spotlight-exit-all')).toBeVisible({ timeout: 5000 });
+    await expect(page.getByTestId('spotlight-exit-all')).toContainText('Turn off tips');
     await page.getByTestId('spotlight-exit-all').click();
     await expect(page.getByTestId('spotlight-overlay')).toBeHidden({ timeout: 4000 });
     await expect(page.getByText(/MUTED/)).toBeVisible();
@@ -69,69 +70,60 @@ test.describe('Spotlight Coach — Just-in-Time Guided Learning E2E', () => {
     assertNoErrors();
   });
 
-  test('Adventure Mode (?guides=true): Map -> real tap-through Camp -> Armory -> Skill Tree Modal PortalHost', async ({ page }) => {
+  test('Adventure Mode (?guides=true): Map -> Camp -> Skill Tree calm pause guides', async ({ page }) => {
     const assertNoErrors = attachErrorGuard(page);
 
     await page.goto('/dev/adventure?save=before:1-7&guides=true', { waitUntil: 'domcontentloaded' });
 
-    // Map Intro auto-triggers with Menu Bottom-Right speaker
+    // Map Intro auto-triggers with Menu Bottom-Right speaker (2 calm pause steps: Stars -> Camp)
     await expect(page.getByTestId('spotlight-overlay')).toBeVisible({ timeout: 20000 });
     await expect(page.getByTestId('spotlight-speaker-right')).toBeVisible();
     await expect(page.getByText('Your Stars Unlock Everything!')).toBeVisible();
 
-    // Step 2 is an interactive tap-target on PLAY 1-7 with auto-dodged dialogue & PointingHand; skip it to advance to Camp Nudge!
     await page.getByTestId('spotlight-next').click();
-    await expect(page.getByText('Tap Here for Your Next Fight!')).toBeVisible();
-    await expect(page.getByTestId('spotlight-pointing-hand')).toBeVisible({ timeout: 5000 });
-    await page.getByTestId('spotlight-skip').click();
+    await expect(page.getByText('Power Up at Camp!')).toBeVisible({ timeout: 5000 });
+    await page.getByTestId('spotlight-next').click();
+    await expect(page.getByTestId('spotlight-overlay')).toBeHidden({ timeout: 4000 });
 
-    await expect(page.getByText('Let’s Power Up at Camp!')).toBeVisible({ timeout: 6000 });
-    await expect(page.getByTestId('spotlight-pointing-hand')).toBeVisible({ timeout: 5000 });
-
-    // Click the REAL Camp dock button right through the spotlight cutout!
+    // Open Camp freely -> Camp Hub opens focused on Workshop
     await page.getByTestId('map-dock-camp').click();
-
-    // Camp Hub auto-triggers
     await expect(page.getByTestId('spotlight-overlay')).toBeVisible({ timeout: 6000 });
-    await expect(page.getByText(/Fighters & Skill Trees/)).toBeVisible();
+    await expect(page.getByText('Spend Your Coins Here!')).toBeVisible();
     await page.getByTestId('spotlight-skip').click();
     await expect(page.getByTestId('spotlight-overlay')).toBeHidden({ timeout: 4000 });
 
-    // Open Fighters -> Skill Tree -> interactive Skill Circle -> Modal PortalHost over Buy button!
+    // Open Fighters -> Skill Tree -> calm 3-step pause walkthrough
     await page.getByTestId('camp-tab-fighters').click();
     await page.getByTestId('camp-open-tree-Orange Tabby').click();
 
     await expect(page.getByTestId('spotlight-overlay')).toBeVisible({ timeout: 6000 });
-    await expect(page.getByText('Every Fighter Gets ALL Your Stars!')).toBeVisible();
-    // Advance past Stars & Roots to the interactive glowing skill node step
+    await expect(page.getByText('Every Fighter Gets All Your Stars!')).toBeVisible();
     await page.getByTestId('spotlight-next').click();
     await expect(page.getByText('Branch Out From Your Passives')).toBeVisible();
     await page.getByTestId('spotlight-next').click();
-
-    // Interactive pick-node (with PointingHand) appears because before:1-7 has unspent stars!
-    await expect(page.getByTestId('spotlight-pointing-hand')).toBeVisible({ timeout: 5000 });
-    await expect(page.getByText('Tap a Glowing Skill Circle!')).toBeVisible();
-    await page.getByTestId('spotlight-skip').click();
+    await expect(page.getByText('Tap Any Glowing Skill Circle!')).toBeVisible();
+    await page.getByTestId('spotlight-next').click();
     await expect(page.getByTestId('spotlight-overlay')).toBeHidden({ timeout: 4000 });
 
     assertNoErrors();
   });
 
-  test('Starfall Summit Roguelike (?guides=true): Map Intro, Build Modal PortalHost & Combat Top-Left Freeze', async ({ page }) => {
+  test('Starfall Summit Roguelike (?guides=true): Map Intro, Build Modal Help PortalHost & Combat Top-Left Freeze', async ({ page }) => {
     const assertNoErrors = attachErrorGuard(page);
 
-    // 1. Summit Map Intro + Build Modal Evolutions PortalHost
+    // 1. Summit Map Intro (2 calm pause steps)
     await page.goto('/dev/summit?start=true&guides=true', { waitUntil: 'domcontentloaded' });
     await expect(page.getByTestId('spotlight-overlay')).toBeVisible({ timeout: 20000 });
     await expect(page.getByTestId('spotlight-speaker-right')).toBeVisible();
-    await expect(page.getByText('Hearts Carry Between Fights!')).toBeVisible();
+    await expect(page.getByText('Hearts Carry Between Fights!', { exact: true })).toBeVisible();
     await page.getByTestId('spotlight-skip').click();
     await expect(page.getByTestId('spotlight-overlay')).toBeHidden({ timeout: 4000 });
 
-    // Open Build Modal -> Evolutions guide renders ABOVE the modal via SpotlightPortalHost
+    // Open Build Modal -> trigger on-demand ? Help guide ABOVE the modal via SpotlightPortalHost
     await page.getByTestId('spire-open-build').click();
+    await page.getByTestId('spire-build-help-btn').click({ timeout: 6000 });
     await expect(page.getByTestId('spotlight-overlay')).toBeVisible({ timeout: 6000 });
-    await expect(page.getByText('Inspect & Reorder Your Weapons')).toBeVisible();
+    await expect(page.getByText('Your Summit Weapons')).toBeVisible();
     await page.getByTestId('spotlight-skip').click();
     await expect(page.getByTestId('spotlight-overlay')).toBeHidden({ timeout: 4000 });
 

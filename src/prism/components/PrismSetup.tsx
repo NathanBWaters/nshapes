@@ -659,7 +659,7 @@ const PrismSetup: React.FC<PrismSetupProps> = ({
                   <View style={styles.careerDivider} />
                   <View style={styles.careerCell}>
                     <Text style={styles.careerVal}>{formatScore(meta.bestSingleSet)}</Text>
-                    <Text style={styles.careerKey}>TOP SET</Text>
+                    <Text style={styles.careerKey}>TOP MATCH</Text>
                   </View>
                   <View style={styles.careerDivider} />
                   <View style={styles.careerCell}>

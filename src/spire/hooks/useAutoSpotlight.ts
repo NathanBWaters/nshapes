@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import type { CharacterName } from '@/types';
 import { useSpotlightOptional } from '@/spotlight';
 
@@ -13,7 +13,7 @@ export interface UseAutoSpotlightOptions {
 }
 
 /**
- * Shared auto-trigger hook for Starfall Summit Spotlight onboarding tours.
+ * Shared auto-trigger hook for Spotlight onboarding tours.
  * Returns the optional Spotlight context so callers can still inspect state,
  * notify target activation, or dismiss on exit.
  */
@@ -30,24 +30,41 @@ export const useAutoSpotlight = ({
   const triggerTour = spotlight?.triggerTour;
   const dismissTransient = spotlight?.dismissTransient;
   const seenIds = spotlight?.persisted.seenIds;
+  const reqSeen = !requireSeenTourId || Boolean(seenIds?.includes(requireSeenTourId));
+  const alreadySeen = Boolean(seenIds?.includes(tourId));
+
+  const speakerRef = useRef(speaker);
+  speakerRef.current = speaker;
+  const tourIdRef = useRef(tourId);
+  tourIdRef.current = tourId;
+  const sessionRef = useRef(spotlight?.session ?? null);
+  sessionRef.current = spotlight?.session ?? null;
 
   useEffect(() => {
-    const seenOk = !requireSeenTourId || Boolean(seenIds?.includes(requireSeenTourId));
-    if (!enabled || !seenOk) {
-      if (dismissWhenDisabled && !enabled) dismissTransient?.();
+    if (!enabled || !reqSeen) {
+      if (dismissWhenDisabled && !enabled) {
+        const cur = sessionRef.current;
+        if (!(cur && cur.tour.id === tourId && cur.step.advanceOnUnmount)) {
+          dismissTransient?.(tourId);
+        }
+      }
       return;
     }
-    if (!triggerTour) return;
+    if (!triggerTour || alreadySeen) return;
     const t = setTimeout(() => {
-      triggerTour(tourId, { speaker });
+      triggerTour(tourId, { speaker: speakerRef.current });
     }, delayMs);
     return () => clearTimeout(t);
-  }, [enabled, triggerTour, dismissTransient, dismissWhenDisabled, tourId, speaker, delayMs, requireSeenTourId, seenIds]);
+  }, [enabled, reqSeen, alreadySeen, triggerTour, dismissTransient, dismissWhenDisabled, tourId, delayMs]);
 
   useEffect(() => {
     if (!dismissOnUnmount) return;
     return () => {
-      dismissTransient?.();
+      const cur = sessionRef.current;
+      if (cur && cur.tour.id === tourIdRef.current && cur.step.advanceOnUnmount) {
+        return;
+      }
+      dismissTransient?.(tourIdRef.current);
     };
   }, [dismissOnUnmount, dismissTransient]);
 

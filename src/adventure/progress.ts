@@ -155,6 +155,15 @@ export const isMapAndCampUnlocked = (
   Boolean(save.workshopUnlocked) ||
   (save.unlockedFighters?.length ?? 0) > 1;
 
+/** True once Skill Trees have been introduced (after clearing 1-6, seeing the lesson, or owning any node). */
+export const isSkillTreeKnown = (
+  save: Pick<AdventureSave, 'stars' | 'seenMechanics' | 'skillNodes'>
+): boolean =>
+  save.seenMechanics.includes('skill_tree') ||
+  (save.stars['1-6'] ?? 0) >= 1 ||
+  (save.stars['1-7'] ?? 0) >= 1 ||
+  Object.values(save.skillNodes).some(nodes => nodes.length > 0);
+
 /** Every star ever earned (best result per level). Star gates read this, so spending never re-locks a world. */
 export const totalStarsEarned = (save: AdventureSave): number =>
   Object.values(save.stars).reduce((a, b) => a + b, 0);
@@ -1539,6 +1548,8 @@ export const COACH_KEYS = {
   /** First two Shading Surge 5s onboarding nudges */
   surgeGuided1: 'surge_guided_1',
   surgeGuided2: 'surge_guided_2',
+  /** First-ever non-fatal wrong pick paused trait breakdown */
+  firstMismatchPause: 'match:first_mismatch_pause',
 } as const;
 
 export const markMechanicSeen = (save: AdventureSave, key: string): AdventureSave =>
@@ -1586,6 +1597,7 @@ export const createMaxedSave = (): AdventureSave => {
       COACH_KEYS.counterParryFirst,
       COACH_KEYS.surgeGuided1,
       COACH_KEYS.surgeGuided2,
+      COACH_KEYS.firstMismatchPause,
     ],
     endingSeen: true,
     coins: 50000,

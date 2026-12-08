@@ -26,7 +26,7 @@ import { reachableNodeIds } from '../engine/mapGen';
 import type { SpireCoopMapVotes, SpireNode, SpireNodeKind, SpireRun } from '../types';
 import SpireBeltBar from './SpireBeltBar';
 import { SpireModalShell, SpireStaggerItem, SpireTactilePressable } from './SpireMotion';
-import { useSpotlightTarget } from '@/spotlight';
+import { SpotlightHelpButton, useSpotlightTarget } from '@/spotlight';
 import { useAutoSpotlight } from '../hooks/useAutoSpotlight';
 
 interface Props {
@@ -107,7 +107,8 @@ const SpireMap: React.FC<Props> = ({ run, onSelectNode, onReorderWeapon, onSelec
     speaker: run.fighter,
     enabled: !coopVotes && !bossModalOpen && run.floor <= 0,
     delayMs: 420,
-    dismissWhenDisabled: bossModalOpen,
+    dismissWhenDisabled: true,
+    dismissOnUnmount: true,
   });
   const spotlightActive = Boolean(spotlight?.isActive);
   const firstReachableNodeId = useMemo(
@@ -122,6 +123,9 @@ const SpireMap: React.FC<Props> = ({ run, onSelectNode, onReorderWeapon, onSelec
           <Text style={st.actTitle} numberOfLines={1}>
             {run.endless ? `Endless Act ${map.act} · ${biome.name}` : `Act ${map.act} · ${biome.name}`}
           </Text>
+          {!coopVotes && (
+            <SpotlightHelpButton tourId="spire_map_intro" compact testID="spire-map-help-btn" />
+          )}
           {bossFoe && bossEncounter && (
             <SpireTactilePressable
               testID="spire-map-boss-preview"

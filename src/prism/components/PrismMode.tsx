@@ -26,7 +26,12 @@ import { useKeepAwake } from '@/hooks/useKeepAwake';
 import { band, music, setMusicEnabled, setSfxOverride } from '@/audio';
 import { setAudioEnabled } from '@/utils/sounds';
 import { ColorblindStorage, MusicStorage, SoundStorage, storage } from '@/utils/storage';
+import { loadAdventureSave } from '@/adventure/save';
+import { totalStars } from '@/adventure/progress';
+import { loadSpireMeta } from '@/spire/save';
+import { SpotlightStorage, useSpotlightOptional } from '@/spotlight';
 import {
+  PRISM_TUTORIAL_KEY,
   STARTER_DECK_BY_ID,
   buyShopCharm,
   buySpell,
@@ -68,13 +73,12 @@ export interface PrismModeProps {
   initialDeckId?: StarterDeckId;
 }
 
-const TUTORIAL_KEY = 'prism_v1_tutorial_completed';
 const BLUEPRINT_KEY = 'prism_v1_blueprint_assist';
 
 const readTutorialCompleted = (meta: PrismMeta): boolean => {
   if (meta.totalRuns > 0) return true;
   try {
-    return storage.getBoolean(TUTORIAL_KEY) === true;
+    return storage.getBoolean(PRISM_TUTORIAL_KEY) === true;
   } catch {
     return false;
   }
@@ -82,10 +86,32 @@ const readTutorialCompleted = (meta: PrismMeta): boolean => {
 
 const writeTutorialCompleted = (): void => {
   try {
-    storage.set(TUTORIAL_KEY, true);
+    storage.set(PRISM_TUTORIAL_KEY, true);
   } catch {
     // ignore storage errors
   }
+};
+
+const isGuidedTipsDisabled = (): boolean => {
+  try {
+    return typeof SpotlightStorage?.isDisabled === 'function' ? SpotlightStorage.isDisabled() : false;
+  } catch {
+    return false;
+  }
+};
+
+const isVeteranNShapesPlayer = (): boolean => {
+  try {
+    if (totalStars(loadAdventureSave()) > 0) return true;
+  } catch {
+    // ignore storage errors
+  }
+  try {
+    if (loadSpireMeta().totalRuns > 0) return true;
+  } catch {
+    // ignore storage errors
+  }
+  return false;
 };
 
 const readBlueprintAssist = (): boolean => {
@@ -136,9 +162,19 @@ const PrismMode: React.FC<PrismModeProps> = ({
   );
 
   const [showTutorial, setShowTutorial] = useState<boolean>(
-    () => !hasUrlLaunch && !hasInitialActiveRun && !readTutorialCompleted(meta)
+    () =>
+      !hasUrlLaunch &&
+      !hasInitialActiveRun &&
+      !isGuidedTipsDisabled() &&
+      !readTutorialCompleted(meta) &&
+      !isVeteranNShapesPlayer()
   );
   const [inSetup, setInSetup] = useState<boolean>(true);
+  const spotlight = useSpotlightOptional();
+  const dismissSpotlight = spotlight?.dismissTransient;
+  useEffect(() => {
+    dismissSpotlight?.();
+  }, [dismissSpotlight]);
   const [newlyUnlockedDecks, setNewlyUnlockedDecks] = useState<StarterDeckId[]>([]);
   const [storageWarning, setStorageWarning] = useState<string | null>(() => getPrismStorageError());
 
@@ -700,7 +736,7 @@ const PrismMode: React.FC<PrismModeProps> = ({
                   ]}
                 >
                   <Icon name="lorc/light-bulb" size={16} color={blueprintAssist ? PRISM_THEME.gold : PRISM_THEME.textMuted} />
-                  <Text style={styles.toggleLabel} numberOfLines={1}>Blueprint Aid</Text>
+                  <Text style={styles.toggleLabel} numberOfLines={1}>Match Helper</Text>
                   <Text style={[styles.toggleState, blueprintAssist && styles.toggleStateOn]}>
                     {blueprintAssist ? 'ON' : 'OFF'}
                   </Text>

@@ -2,7 +2,7 @@
  * Starfall Summit — unit, map integrity, uniqueness invariants, event coverage, UI reuse, and persistence tests.
  */
 import React from 'react';
-import { fireEvent, render } from '@testing-library/react-native';
+import { act, fireEvent, render } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { FIGHTERS } from '@/adventure/data/fighters';
 import { ALL_ARMORY_WEAPON_IDS } from '@/adventure/data/armory';
@@ -73,6 +73,7 @@ import {
 } from '@/spire/engine/runState';
 import { applyCoopReceivedHeal } from '@/spire/engine/coopHelpers';
 import { SpotlightProvider, useSpotlight } from '@/spotlight/SpotlightContext';
+import { SpotlightStorage } from '@/spotlight/storage';
 import { simulateSpireClimb } from '@/spire/engine/bot';
 import {
   ALL_EVOLUTION_IDS,
@@ -111,11 +112,27 @@ import SpireBuildModal from '@/spire/components/SpireBuildModal';
 import SpireRewardScreen from '@/spire/components/SpireRewardScreen';
 import SpireEndScreen from '@/spire/components/SpireEndScreen';
 import SpireCoopLobby from '@/spire/components/SpireCoopLobby';
+import SpireMode from '@/spire/components/SpireMode';
 import {
   formatAscensionDescription,
   formatSpireEventDisplay,
   formatSpireEventOutcomeText,
 } from '@/spire/data/displayCopy';
+
+let lastMockAdventureRunProps: {
+  save: { seenCoachMarks: string[] };
+  onCoachMarkSeen: (key: string) => void;
+} | null = null;
+jest.mock('@/adventure/components/AdventureRun', () => {
+  const { View: RNView } = require('react-native');
+  return function MockAdventureRun(props: {
+    save: { seenCoachMarks: string[] };
+    onCoachMarkSeen: (key: string) => void;
+  }) {
+    lastMockAdventureRunProps = props;
+    return <RNView testID="mock-adventure-run" />;
+  };
+});
 
 jest.mock('@/components/Icon', () => {
   const { Text: RNText } = require('react-native');
@@ -2069,7 +2086,8 @@ describe('[GP-25] & [TP-19] Parry Ramp, Brotato Draft Weighting, Amber Clash Pil
         onReorderWeapon={() => {}}
       />
     );
-    expect(previewFirst.getByTestId('spire-first-counter-callout')).toBeTruthy();
+    expect(previewFirst.getByTestId('parry-new-badge')).toBeTruthy();
+    expect(previewFirst.queryByTestId('spire-first-counter-callout')).toBeNull();
     fireEvent.press(previewFirst.getByTestId('spire-preview-tab-gear'));
     expect(previewFirst.getByTestId('spire-preview-belt')).toBeTruthy();
     expect(previewFirst.getByTestId('spire-preview-belt-copied-target')).toBeTruthy();
@@ -2090,6 +2108,7 @@ describe('[GP-25] & [TP-19] Parry Ramp, Brotato Draft Weighting, Amber Clash Pil
         onInspectBuild={() => {}}
       />
     );
+    expect(previewSecond.queryByTestId('parry-new-badge')).toBeNull();
     expect(previewSecond.queryByTestId('spire-first-counter-callout')).toBeNull();
 
     // 2. Prominent amber CLASHES WITH [Name] badge on SpireRewardScreen & SpireShop
@@ -2461,9 +2480,9 @@ describe('Starfall Summit — Disney-12 Motion Primitives & Tactile Choreography
     );
     const previewText = collectText(previewView.toJSON());
     expect(previewText).toContain(`${Math.round(rawHp * 2).toLocaleString()} HP`);
-    expect(previewText).toContain('an ALL ORANGE match');
-    expect(previewText).toContain('Stagger');
-    expect(previewText).not.toContain('Stun');
+    expect(previewText).toContain('COUNTER: ALL ORANGE');
+    expect(previewText).toContain('Make an All Orange Match');
+    expect(previewView.getByTestId('parry-new-badge')).toBeTruthy();
     expect(previewText).toContain('My Gear (1/6)');
 
     // 4. SpireEndScreen NEVER shows Ascension 21, and suppresses unlock banner on Daily / lower-Ascension replays
@@ -2930,5 +2949,339 @@ describe('Phase-B Summit Audit Regressions (Bugs #8, #9, #10, #11, #13, #14)', (
     expect(reloaded?.maxHearts).toBe(1);
     expect(reloaded?.hearts).toBe(1);
     resetSpireStorage();
+  });
+
+  describe('Starfall Summit onboarding & spotlight polish regressions', () => {
+    beforeEach(() => {
+      jest.useFakeTimers();
+      SpotlightStorage.resetAll();
+      resetSpireStorage();
+      lastMockAdventureRunProps = null;
+    });
+
+    afterEach(() => {
+      jest.useRealTimers();
+      SpotlightStorage.resetAll();
+      resetSpireStorage();
+    });
+
+    it('SpireSetup never pushes spire:setup-start, wraps full fighter picker, exposes ?, and removes Lab Tier 1 jargon', () => {
+      let checkTargets = () => ({ fighters: false, start: false, activeTourId: null as string | null });
+      const Probe: React.FC = () => {
+        const ctx = useSpotlight();
+        checkTargets = () => ({
+          fighters: ctx.hasTarget('spire:setup-fighters'),
+          start: ctx.hasTarget('spire:setup-start'),
+          activeTourId: ctx.tourState.activeTourId,
+        });
+        return null;
+      };
+
+      const view = render(
+        <SafeAreaProvider initialMetrics={safeMetrics}>
+          <SpotlightProvider>
+            <SpireSetup
+              activeRun={null}
+              meta={createInitialSpireMeta()}
+              onStartNew={() => {}}
+              onResume={() => {}}
+              onAbandonActive={() => {}}
+              onExit={() => {}}
+            />
+            <Probe />
+          </SpotlightProvider>
+        </SafeAreaProvider>
+      );
+
+      expect(checkTargets().fighters).toBe(true);
+      expect(checkTargets().start).toBe(false);
+      expect(view.getByTestId('spire-setup-help-btn')).toBeTruthy();
+      expect(view.getByText('A0 Standard · A1 Unlocked')).toBeTruthy();
+      expect(view.getByTestId('spire-setup-evo-bonus')).toBeTruthy();
+      expect(view.getByText(/Evolutions last \+2s longer/)).toBeTruthy();
+      expect(view.queryByText(/Lab Tier 1/)).toBeNull();
+    });
+
+    it('SpireRewardScreen only triggers spire_reward_draft on weapon stage and stays silent in Co-Op', () => {
+      const base = createSpireRun('Orange Tabby', 0, 7711);
+      const reward = {
+        nodeKind: 'skirmish' as const,
+        foeName: 'Crow',
+        coinsEarned: 40,
+        parryBonusCoins: 0,
+        dpm: 300,
+        biggestHit: 40,
+        parries: 1,
+        perfectParries: 0,
+        weaponOptions: [
+          { weaponId: 'snowball', level: 1 },
+          { weaponId: 'magnet', level: 1 },
+          { weaponId: 'echo-stone', level: 1 },
+        ],
+        weaponClaimed: false,
+        weaponRerolled: false,
+        skillOptions: [],
+        skillClaimed: true,
+        isActBoss: false,
+      };
+
+      let activeTourId: string | null = null;
+      const Probe: React.FC = () => {
+        const ctx = useSpotlight();
+        activeTourId = ctx.tourState.activeTourId;
+        return null;
+      };
+
+      // 1. Solo: silent on stage='results', triggers once player advances to stage='weapon'
+      const soloView = render(
+        <SafeAreaProvider initialMetrics={safeMetrics}>
+          <SpotlightProvider>
+            <SpireRewardScreen
+              run={{ ...base, phase: 'reward', reward }}
+              reward={reward}
+              lastFight={null}
+              onClaimWeapon={() => {}}
+              onRerollWeapons={() => {}}
+              onSkipWeapon={() => {}}
+              onClaimSkill={() => {}}
+              onSkipSkill={() => {}}
+              onContinue={() => {}}
+            />
+            <Probe />
+          </SpotlightProvider>
+        </SafeAreaProvider>
+      );
+
+      act(() => {
+        jest.advanceTimersByTime(600);
+      });
+      expect(activeTourId).toBeNull();
+
+      fireEvent.press(soloView.getByTestId('spire-reward-next-stage'));
+      expect(soloView.getByTestId('spire-reward-help-btn')).toBeTruthy();
+      act(() => {
+        jest.advanceTimersByTime(600);
+      });
+      expect(activeTourId).toBe('spire_reward_draft');
+      soloView.unmount();
+
+      // 2. Co-Op: stays silent even on weapon stage and hides solo help button
+      SpotlightStorage.resetAll();
+      activeTourId = null;
+      const coopView = render(
+        <SafeAreaProvider initialMetrics={safeMetrics}>
+          <SpotlightProvider>
+            <SpireRewardScreen
+              run={{ ...base, phase: 'reward', reward, coopPartySize: 2 }}
+              reward={reward}
+              lastFight={null}
+              coopReady={{
+                allyName: 'Ally',
+                localReady: false,
+                allyReady: false,
+                allyConnected: true,
+              }}
+              onClaimWeapon={() => {}}
+              onRerollWeapons={() => {}}
+              onSkipWeapon={() => {}}
+              onClaimSkill={() => {}}
+              onSkipSkill={() => {}}
+              onContinue={() => {}}
+            />
+            <Probe />
+          </SpotlightProvider>
+        </SafeAreaProvider>
+      );
+      fireEvent.press(coopView.getByTestId('spire-reward-next-stage'));
+      expect(coopView.queryByTestId('spire-reward-help-btn')).toBeNull();
+      act(() => {
+        jest.advanceTimersByTime(600);
+      });
+      expect(activeTourId).toBeNull();
+    });
+
+    it('SpireBuildModal skips auto-trigger on 1-weapon/0-evo start and in Co-Op, triggers with 2+ weapons in solo', () => {
+      const base = createSpireRun('Orange Tabby', 0, 7722);
+      let activeTourId: string | null = null;
+      const Probe: React.FC = () => {
+        const ctx = useSpotlight();
+        activeTourId = ctx.tourState.activeTourId;
+        return null;
+      };
+
+      // 1. Fresh 1-weapon / 0-evo run: no auto-trigger, ? button still available
+      const earlyView = render(
+        <SafeAreaProvider initialMetrics={safeMetrics}>
+          <SpotlightProvider>
+            <SpireBuildModal visible run={base} onClose={() => {}} />
+            <Probe />
+          </SpotlightProvider>
+        </SafeAreaProvider>
+      );
+      expect(earlyView.getByTestId('spire-build-help-btn')).toBeTruthy();
+      act(() => {
+        jest.advanceTimersByTime(600);
+      });
+      expect(activeTourId).toBeNull();
+      earlyView.unmount();
+
+      // 2. Co-Op with 2+ weapons: stays silent
+      const twoWeaponRun = grantSpireWeapon(base, 'snowball', 1);
+      const coopView = render(
+        <SafeAreaProvider initialMetrics={safeMetrics}>
+          <SpotlightProvider>
+            <SpireBuildModal
+              visible
+              run={{ ...twoWeaponRun, coopPartySize: 2 }}
+              onClose={() => {}}
+            />
+            <Probe />
+          </SpotlightProvider>
+        </SafeAreaProvider>
+      );
+      act(() => {
+        jest.advanceTimersByTime(600);
+      });
+      expect(activeTourId).toBeNull();
+      coopView.unmount();
+
+      // 3. Solo with 2+ weapons: triggers spire_build_evolutions cleanly
+      const soloView = render(
+        <SafeAreaProvider initialMetrics={safeMetrics}>
+          <SpotlightProvider>
+            <SpireBuildModal visible run={twoWeaponRun} onClose={() => {}} />
+            <Probe />
+          </SpotlightProvider>
+        </SafeAreaProvider>
+      );
+      act(() => {
+        jest.advanceTimersByTime(600);
+      });
+      expect(activeTourId).toBe('spire_build_evolutions');
+      soloView.unmount();
+    });
+
+    it('SpireCampfire, SpireEvent, and SpireTreasure do not auto-trigger spotlights and provide ? Help in solo', () => {
+      const base = createSpireRun('Orange Tabby', 0, 7733);
+      let activeTourId: string | null = null;
+      const Probe: React.FC = () => {
+        const ctx = useSpotlight();
+        activeTourId = ctx.tourState.activeTourId;
+        return null;
+      };
+
+      const campView = render(
+        <SafeAreaProvider initialMetrics={safeMetrics}>
+          <SpotlightProvider>
+            <SpireCampfire
+              run={base}
+              campfire={{ healAmount: 2, skillOptions: [], resolved: false }}
+              onRest={() => {}}
+              onForge={() => {}}
+              onMeditate={() => {}}
+              onLeave={() => {}}
+            />
+            <Probe />
+          </SpotlightProvider>
+        </SafeAreaProvider>
+      );
+      expect(campView.getByTestId('spire-campfire-help-btn')).toBeTruthy();
+      act(() => {
+        jest.advanceTimersByTime(600);
+      });
+      expect(activeTourId).toBeNull();
+      campView.unmount();
+
+      const eventView = render(
+        <SafeAreaProvider initialMetrics={safeMetrics}>
+          <SpotlightProvider>
+            <SpireEvent
+              run={base}
+              eventState={{ eventId: SPIRE_EVENTS[0].id, resolved: false }}
+              onChoose={() => {}}
+              onPickWeapon={() => {}}
+              onPickSkill={() => {}}
+              onPickForge={() => {}}
+              onLeave={() => {}}
+            />
+            <Probe />
+          </SpotlightProvider>
+        </SafeAreaProvider>
+      );
+      expect(eventView.getByTestId('spire-event-help-btn')).toBeTruthy();
+      act(() => {
+        jest.advanceTimersByTime(600);
+      });
+      expect(activeTourId).toBeNull();
+      eventView.unmount();
+
+      const treasureView = render(
+        <SafeAreaProvider initialMetrics={safeMetrics}>
+          <SpotlightProvider>
+            <SpireTreasure
+              run={base}
+              treasure={{
+                coins: 120,
+                weaponOffer: { weaponId: 'snowball', level: 2 },
+                claimed: false,
+              }}
+              onClaim={() => {}}
+              onLeave={() => {}}
+            />
+            <Probe />
+          </SpotlightProvider>
+        </SafeAreaProvider>
+      );
+      expect(treasureView.getByTestId('spire-treasure-help-btn')).toBeTruthy();
+      act(() => {
+        jest.advanceTimersByTime(600);
+      });
+      expect(activeTourId).toBeNull();
+      treasureView.unmount();
+    });
+
+    it('SpireMode persists AdventureRun onCoachMarkSeen (e.g. match:first_mismatch_pause) across floors and save', () => {
+      writeAdventureSave(createNewSave());
+      const base = createSpireRun('Orange Tabby', 0, 7744);
+      const firstNode = reachableNodeIds(base.map, null)[0];
+      const fightRun = startSpireEncounter(selectSpireNode(base, firstNode));
+
+      const view = render(
+        <SafeAreaProvider initialMetrics={safeMetrics}>
+          <SpotlightProvider>
+            <SpireMode initialRun={fightRun} onExit={() => {}} />
+          </SpotlightProvider>
+        </SafeAreaProvider>
+      );
+
+      expect(lastMockAdventureRunProps).not.toBeNull();
+      expect(lastMockAdventureRunProps!.save.seenCoachMarks).not.toContain(
+        'match:first_mismatch_pause'
+      );
+
+      act(() => {
+        lastMockAdventureRunProps!.onCoachMarkSeen('match:first_mismatch_pause');
+      });
+
+      expect(lastMockAdventureRunProps!.save.seenCoachMarks).toContain(
+        'match:first_mismatch_pause'
+      );
+      expect(loadAdventureSave().seenCoachMarks).toContain('match:first_mismatch_pause');
+      view.unmount();
+
+      // A subsequent Summit fight hydrates the persisted coach mark so it never re-fires
+      lastMockAdventureRunProps = null;
+      const secondView = render(
+        <SafeAreaProvider initialMetrics={safeMetrics}>
+          <SpotlightProvider>
+            <SpireMode initialRun={fightRun} onExit={() => {}} />
+          </SpotlightProvider>
+        </SafeAreaProvider>
+      );
+      expect(lastMockAdventureRunProps!.save.seenCoachMarks).toContain(
+        'match:first_mismatch_pause'
+      );
+      secondView.unmount();
+    });
   });
 });

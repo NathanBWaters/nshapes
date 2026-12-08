@@ -30,7 +30,7 @@ import { MAX_ASCENSION } from '../data/ascensions';
 import { dailyMutatorModifiers } from '../data/dailyModifiers';
 import { formatAscensionDescription } from '../data/displayCopy';
 import { STARTER_KITS } from '../data/encounters';
-import { SpotlightTarget } from '@/spotlight';
+import { SpotlightHelpButton, SpotlightTarget } from '@/spotlight';
 import { useAutoSpotlight } from '../hooks/useAutoSpotlight';
 import { MAX_SUMMIT_WEAPONS, type CreateSpireRunOptions } from '../engine/runState';
 import type { SpireMeta, SpireRun } from '../types';
@@ -180,9 +180,10 @@ const SpireSetup: React.FC<SpireSetupProps> = ({
   const spotlight = useAutoSpotlight({
     tourId: 'spire_setup_intro',
     speaker: fighter,
-    enabled: showSetupHelp && !activeRun,
-    delayMs: 340,
-    dismissWhenDisabled: !showSetupHelp,
+    enabled: showSetupHelp && !activeRun && !initialCoopCode && !hasSharedLaunch,
+    delayMs: 450,
+    dismissWhenDisabled: true,
+    dismissOnUnmount: true,
   });
 
   const selectSoloStandard = () => {
@@ -228,6 +229,9 @@ const SpireSetup: React.FC<SpireSetupProps> = ({
         <View style={{ flex: 1, minWidth: 0 }}>
           <Text style={st.headerTitle} numberOfLines={1}>STARFALL SUMMIT</Text>
         </View>
+        {showSetupHelp && (
+          <SpotlightHelpButton tourId="spire_setup_intro" compact testID="spire-setup-help-btn" />
+        )}
         {onOpenLeaderboard ? (
           <SpireTactilePressable
             testID="spire-setup-leaderboard-btn"
@@ -417,23 +421,20 @@ const SpireSetup: React.FC<SpireSetupProps> = ({
           {tab === 'standard' ? (
             <View style={{ gap: 12 }}>
               {/* Unified Fighter Selection & Live Starter Kit Stats */}
-              <SpireFighterPicker
-                selectedFighter={fighter}
-                onSelectFighter={next => {
-                  sfx('click');
-                  setFighter(next);
-                }}
-                fighterWins={meta.fighterWins}
-                testIdPrefix="spire-fighter"
-                kitTestID="spire-starter-kit"
-                title="CHOOSE YOUR CLIMBER"
-                showSummitBonus
-                gridWrapper={grid => (
-                  <SpotlightTarget id="spire:setup-fighters" scrollRef={setupScrollRef}>
-                    {grid}
-                  </SpotlightTarget>
-                )}
-              />
+              <SpotlightTarget id="spire:setup-fighters" scrollRef={setupScrollRef}>
+                <SpireFighterPicker
+                  selectedFighter={fighter}
+                  onSelectFighter={next => {
+                    sfx('click');
+                    setFighter(next);
+                  }}
+                  fighterWins={meta.fighterWins}
+                  testIdPrefix="spire-fighter"
+                  kitTestID="spire-starter-kit"
+                  title="CHOOSE YOUR CLIMBER"
+                  showSummitBonus
+                />
+              </SpotlightTarget>
 
               {/* Compact Ascension Selector */}
               <View style={st.ascCard}>
@@ -456,7 +457,9 @@ const SpireSetup: React.FC<SpireSetupProps> = ({
                       </Text>
                     </SpireStatPop>
                     <Text style={st.ascUnlockHint} numberOfLines={1}>
-                      Unlocked up to A{maxSelectableAsc} · Tiers stack
+                      {maxSelectableAsc <= 1
+                        ? 'A0 Standard · A1 Unlocked'
+                        : `Unlocked up to A${maxSelectableAsc} · Tiers stack`}
                     </Text>
                   </View>
                   <SpireTactilePressable
@@ -625,18 +628,15 @@ const SpireSetup: React.FC<SpireSetupProps> = ({
               onPress={startDailyClimb}
             />
           ) : (
-            <SpotlightTarget id="spire:setup-start">
-              <Btn
-                testID="spire-start-climb"
-                label={activeRun && activeRun.phase !== 'defeat' && activeRun.phase !== 'victory' ? 'Start Fresh Climb' : 'Begin Summit Climb'}
-                icon="lorc/mountaintop"
-                onPress={() => {
-                  sfx('confirm');
-                  spotlight?.notifyTargetActivated('spire:setup-start');
-                  onStartNew(fighter, ascension, seed);
-                }}
-              />
-            </SpotlightTarget>
+            <Btn
+              testID="spire-start-climb"
+              label={activeRun && activeRun.phase !== 'defeat' && activeRun.phase !== 'victory' ? 'Start Fresh Climb' : 'Begin Summit Climb'}
+              icon="lorc/mountaintop"
+              onPress={() => {
+                sfx('confirm');
+                onStartNew(fighter, ascension, seed);
+              }}
+            />
           )}
         </View>
       )}

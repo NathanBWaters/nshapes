@@ -12,7 +12,7 @@ import { decodeSaveBackup, encodeSaveBackup, type DecodeBackupResult } from './e
 const RUN_KEY = 'prism_v1_run';
 const META_KEY = 'prism_v1_meta';
 const RECORDED_RUNS_KEY = 'prism_v1_recorded_runs';
-const TUTORIAL_COMPLETED_KEY = 'prism_v1_tutorial_completed';
+export const PRISM_TUTORIAL_KEY = 'prism_v1_tutorial_completed';
 const BLUEPRINT_ASSIST_KEY = 'prism_v1_blueprint_assist';
 
 interface RecordedRunCheckpoint {
@@ -296,12 +296,20 @@ export const importPrismBackupCode = (code: string): DecodeBackupResult & { stor
   return decoded;
 };
 
+export const resetPrismTutorialCompleted = (): void => {
+  try {
+    storage.remove(PRISM_TUTORIAL_KEY);
+  } catch {
+    // Non-fatal
+  }
+};
+
 export const resetPrismStorage = (): void => {
   try {
     storage.remove(RUN_KEY);
     storage.remove(META_KEY);
     storage.remove(RECORDED_RUNS_KEY);
-    storage.remove(TUTORIAL_COMPLETED_KEY);
+    storage.remove(PRISM_TUTORIAL_KEY);
     storage.remove(BLUEPRINT_ASSIST_KEY);
     lastStorageError = null;
   } catch (err) {

@@ -68,7 +68,7 @@ import { Btn, INK, TONE } from '@/adventure/components/ui';
 import { band, sfx } from '@/audio';
 import type { WardrobeLoadout } from '@/rig/types';
 import type { Weapon } from '@/types';
-import { SpotlightTarget } from '@/spotlight';
+import { SpotlightHelpButton, SpotlightTarget } from '@/spotlight';
 import { useAutoSpotlight } from '../hooks/useAutoSpotlight';
 import { FINAL_SUMMIT_ACT } from '../data/encounters';
 import {
@@ -273,8 +273,9 @@ const SpireRewardScreen: React.FC<Props> = ({
   useAutoSpotlight({
     tourId: 'spire_reward_draft',
     speaker: run.fighter,
-    enabled: !isFinalAct3Win && stages.length > 1,
+    enabled: !isFinalAct3Win && !coopReady && stage === 'weapon' && !reward.weaponClaimed,
     delayMs: 360,
+    dismissWhenDisabled: true,
     dismissOnUnmount: true,
   });
 
@@ -826,28 +827,33 @@ const SpireRewardScreen: React.FC<Props> = ({
                 )}
               </View>
               {!reward.weaponClaimed && (
-                <SpireTactilePressable
-                  testID="spire-draft-reroll"
-                  small
-                  disabled={!canReroll}
-                  onPress={() => {
-                    band.cue('reelSpin');
-                    setSwapIdx(null);
-                    setInspectWeaponId(null);
-                    setConfirmSkip(false);
-                    onRerollWeapons();
-                  }}
-                  style={[
-                    st.rerollBtn,
-                    rerollCost === 0 && st.freeRerollBtn,
-                    !canReroll && { opacity: 0.4 },
-                  ]}
-                >
-                  <Icon name="lorc/cycle" size={13} color={INK} />
-                  <Text style={st.rerollText}>
-                    {rerollCost === 0 ? 'Free Reroll!' : `Reroll (${rerollCost}¢)`}
-                  </Text>
-                </SpireTactilePressable>
+                <View style={st.secHeadActions}>
+                  {!coopReady && (
+                    <SpotlightHelpButton tourId="spire_reward_draft" compact testID="spire-reward-help-btn" />
+                  )}
+                  <SpireTactilePressable
+                    testID="spire-draft-reroll"
+                    small
+                    disabled={!canReroll}
+                    onPress={() => {
+                      band.cue('reelSpin');
+                      setSwapIdx(null);
+                      setInspectWeaponId(null);
+                      setConfirmSkip(false);
+                      onRerollWeapons();
+                    }}
+                    style={[
+                      st.rerollBtn,
+                      rerollCost === 0 && st.freeRerollBtn,
+                      !canReroll && { opacity: 0.4 },
+                    ]}
+                  >
+                    <Icon name="lorc/cycle" size={13} color={INK} />
+                    <Text style={st.rerollText}>
+                      {rerollCost === 0 ? 'Free Reroll!' : `Reroll (${rerollCost}¢)`}
+                    </Text>
+                  </SpireTactilePressable>
+                </View>
               )}
             </View>
 
@@ -1370,6 +1376,11 @@ const st = StyleSheet.create({
     gap: 6,
     flexShrink: 1,
     minWidth: 0,
+  },
+  secHeadActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
   },
   secTitle: {
     flexShrink: 1,

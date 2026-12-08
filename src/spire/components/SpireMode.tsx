@@ -20,6 +20,7 @@ import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { useAndroidBackHandler } from '@/hooks/useAndroidBackHandler';
 import { useKeepAwake } from '@/hooks/useKeepAwake';
 import { loadAdventureSave, writeAdventureSave } from '@/adventure/save';
+import { markCoachMarkSeen } from '@/adventure/progress';
 import { WardrobeUnlockModal } from '@/components/wardrobe/WardrobeUnlockModal';
 import { useCharacterLoadout } from '@/context/WardrobeContext';
 import { evaluateSpireWardrobeUnlocks, type WardrobeAssetKey } from '@/rig/cosmeticUnlocks';
@@ -187,6 +188,13 @@ const SpireMode: React.FC<Props> = ({
         : adv.musicOn && (typeof MusicStorage?.get === 'function' ? MusicStorage.get() : true);
     const sfxOn = typeof SoundStorage?.get === 'function' ? SoundStorage.get() : adv.musicOn;
     return { musicOn, sfxOn, effectsOn: adv.effectsOn };
+  });
+  const [seenCoachMarks, setSeenCoachMarks] = useState<string[]>(() => {
+    try {
+      return [...loadAdventureSave().seenCoachMarks];
+    } catch {
+      return [];
+    }
   });
   const [meta, setMeta] = useState<SpireMeta>(loadSpireMeta);
   const [savedRun, setSavedRun] = useState<SpireRun | null>(() => initialRun ?? loadSpireRun());
@@ -731,6 +739,17 @@ const SpireMode: React.FC<Props> = ({
     }
   }, [coop, recordRunEndOnce, run, screenTx, roomTx, updateRun]);
 
+  const handleCoachMarkSeen = useCallback((key: string) => {
+    setSeenCoachMarks(prev => (prev.includes(key) ? prev : [...prev, key]));
+    try {
+      const adv = loadAdventureSave();
+      const next = markCoachMarkSeen(adv, key);
+      if (next !== adv) writeAdventureSave(next);
+    } catch {
+      // storage unavailable
+    }
+  }, []);
+
   const activeLevel = useMemo(
     () =>
       run && run.activeEncounter
@@ -738,10 +757,15 @@ const SpireMode: React.FC<Props> = ({
         : null,
     [run]
   );
-  const virtualSave = useMemo(
-    () => (run ? spireRunToVirtualSave(run, prefs) : null),
-    [run, prefs]
-  );
+  const virtualSave = useMemo(() => {
+    if (!run) return null;
+    const base = spireRunToVirtualSave(run, prefs);
+    if (seenCoachMarks.length === 0) return base;
+    return {
+      ...base,
+      seenCoachMarks: Array.from(new Set([...base.seenCoachMarks, ...seenCoachMarks])),
+    };
+  }, [run, prefs, seenCoachMarks]);
   const overrides = useMemo(
     () => (run ? spireRunOverrides(run) : undefined),
     [run]
@@ -870,7 +894,7 @@ const SpireMode: React.FC<Props> = ({
           }, 'descend');
         }}
         onRestart={() => {}}
-        onCoachMarkSeen={() => {}}
+        onCoachMarkSeen={handleCoachMarkSeen}
         effects={prefs.effectsOn && !reducedMotion}
         onToggleEffects={reducedMotion ? undefined : handleToggleEffects}
         runOverrides={overrides}

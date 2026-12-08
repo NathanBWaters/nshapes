@@ -206,7 +206,7 @@ const DifficultySelection: React.FC<DifficultySelectionProps> = ({ onStart, onEx
 
         <View style={styles.infoSection} testID="freeplay-rule-reminder">
           <Text style={styles.infoText}>
-            Match 3 cards: each feature must be ALL THE SAME or ALL DIFFERENT — never 2 alike and 1 odd! No clock, no hearts.
+            Match 3 cards: each trait must be ALL THE SAME or ALL DIFFERENT — never 2 alike and 1 odd! Relaxed boards have no clock and no hearts.
           </Text>
           {showKeyboardHint && (
             <Text style={styles.keyboardHint}>

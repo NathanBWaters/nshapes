@@ -305,8 +305,8 @@ const PrismJokerBelt: React.FC<PrismJokerBeltProps> = ({
 
   return (
     <View style={[styles.container, compact && styles.containerCompact]}>
-      {/* Header row (shown full on desktop; on compact mobile shown inline with scroll strip unless Synergies exist) */}
-      {(!compact || activeSynergies.length > 0) && (
+      {/* Header row (shown on desktop, and on compact mobile when Synergies or 2+ Charms exist so L → R order stays visible) */}
+      {(!compact || activeSynergies.length > 0 || run.charms.length >= 2) && (
         <View style={styles.headerRow}>
           <View style={styles.headerLeft}>
             <Icon name="lorc/belt-buckles" size={14} color={PRISM_THEME.gold} noShadow />
@@ -314,7 +314,7 @@ const PrismJokerBelt: React.FC<PrismJokerBeltProps> = ({
             <Text style={styles.countText}>
               {run.charms.length}/{run.maxCharms}
             </Text>
-            {run.charms.length >= 2 && !compact && (
+            {run.charms.length >= 2 && (
               <Text style={styles.orderHint}>· Scores L → R</Text>
             )}
           </View>
@@ -376,7 +376,7 @@ const PrismJokerBelt: React.FC<PrismJokerBeltProps> = ({
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={[styles.beltScroll, compact && styles.beltScrollCompact]}
       >
-        {compact && activeSynergies.length === 0 && (
+        {compact && activeSynergies.length === 0 && run.charms.length < 2 && (
           <View style={styles.compactInlineBadge}>
             <Icon name="lorc/belt-buckles" size={12} color={PRISM_THEME.gold} noShadow />
             <Text style={styles.compactInlineCount}>

@@ -267,7 +267,7 @@ test.describe('Prism Deck — Real-Browser E2E & Visual QA Suite', () => {
     await page.getByTestId('prism-tutorial-card-0').click();
     await page.getByTestId('prism-tutorial-card-1').click();
     await page.getByTestId('prism-tutorial-card-2').click();
-    await expect(page.getByTestId('prism-tutorial-play')).toContainText('PLAY TRIO!');
+    await expect(page.getByTestId('prism-tutorial-play')).toContainText('PLAY MATCH!');
     await page.getByTestId('prism-tutorial-play').click();
     await expect(page.getByTestId('prism-tutorial-celebration')).toBeVisible();
     await page.getByTestId('prism-tutorial-next').click();
@@ -290,7 +290,7 @@ test.describe('Prism Deck — Real-Browser E2E & Visual QA Suite', () => {
     // Swap out trap card (idx 2) for 3 Purple Diamonds (idx 3) → valid True Rainbow!
     await page.getByTestId('prism-tutorial-card-2').click();
     await page.getByTestId('prism-tutorial-card-3').click();
-    await expect(page.getByTestId('prism-tutorial-play')).toContainText('PLAY TRIO!');
+    await expect(page.getByTestId('prism-tutorial-play')).toContainText('PLAY MATCH!');
     await page.getByTestId('prism-tutorial-play').click();
     await expect(page.getByTestId('prism-tutorial-celebration')).toBeVisible();
     await expect(page.getByTestId('prism-tutorial-celebration')).toContainText('True Rainbow');
@@ -402,7 +402,7 @@ test.describe('Prism Deck — Real-Browser E2E & Visual QA Suite', () => {
 
     const playBtn = page.getByTestId('prism-play-set');
     await expect(playBtn).toBeEnabled();
-    await expect(playBtn).toContainText('PLAY TRIO (+');
+    await expect(playBtn).toContainText('PLAY MATCH (+');
     await page.waitForTimeout(350);
 
     // Capture desktop Play Screen screenshot showing 9-card felt table, fixed Squiggle, live preview, and Belt

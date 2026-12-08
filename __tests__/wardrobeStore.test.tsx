@@ -499,7 +499,7 @@ describe('Free Wardrobe Store, Persistence, Legacy Migration & StyleStoreModal',
 
       expect(view.getByTestId('style-store-modal')).toBeTruthy();
       expect(view.getByTestId('style-store-free-banner')).toBeTruthy();
-      expect(view.getByText('100% FREE')).toBeTruthy();
+      expect(view.getByText('EARN BY PLAYING')).toBeTruthy();
       expect(view.getByText('0/6 WORN')).toBeTruthy();
 
       // Equip first hat (100% free) -> updates worn counter & opens colorway swatch bar

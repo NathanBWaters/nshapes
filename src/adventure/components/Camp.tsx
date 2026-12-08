@@ -71,7 +71,7 @@ import {
   equippedEvolutionOf,
   getUnlockedUpgrades,
   hasUnspentStars,
-  isMechanicKnown,
+  isSkillTreeKnown,
   refundAllCamp,
   refundTuning,
   refundUpgrade,
@@ -272,27 +272,47 @@ const Camp: React.FC<Props> = ({
   const dockScrollRef = useRef<ScrollView | null>(null);
   const spotlight = useSpotlightOptional();
   const triggerTour = spotlight?.triggerTour;
-  const seenSpotlightIds = spotlight?.persisted.seenIds;
   const spotlightsDisabled = Boolean(spotlight?.persisted.disabledAll);
+  const spotlightActiveRef = useRef(Boolean(spotlight?.isActive));
+  spotlightActiveRef.current = Boolean(spotlight?.isActive);
   const hasAnyUnlockedEvo = (save.unlockedWeaponEvolutions?.length ?? 0) > 0;
-  const skillTreeKnown =
-    isMechanicKnown(save, 'skill_tree') ||
-    (save.stars['1-6'] ?? 0) >= 1 ||
-    Object.values(save.skillNodes).some(nodes => nodes.length > 0);
+  const focusedWeaponHasUnlockedEvo = Boolean(
+    armoryFocus && hasAnyUnlockedEvo && unlockedEvolutionsForWeapon(save, armoryFocus).length > 0
+  );
+  const skillTreeKnown = isSkillTreeKnown(save);
 
   useEffect(() => {
     if (!triggerTour || treeFighter) return;
     const t = setTimeout(() => {
+      if (spotlightActiveRef.current) return;
       if (tab === null) {
-        triggerTour('adv_camp_hub', { speaker: save.selectedFighter });
+        let started = false;
+        if (save.workshopUnlocked) {
+          started = triggerTour('adv_camp_hub', { speaker: save.selectedFighter });
+        }
+        if (!started && save.unlockedFighters.length > 1) {
+          triggerTour('adv_camp_fighters', { speaker: save.selectedFighter });
+        }
       } else if (tab === 'armory' && save.armory.length > 0) {
-        triggerTour('adv_armory_and_evolutions', { speaker: save.selectedFighter });
+        const started = triggerTour('adv_armory_and_evolutions', { speaker: save.selectedFighter });
+        if (!started && focusedWeaponHasUnlockedEvo) {
+          triggerTour('adv_armory_evolutions', { speaker: save.selectedFighter });
+        }
       } else if (tab === 'workshop' && save.workshopUnlocked) {
         triggerTour('adv_workshop_upgrades', { speaker: save.selectedFighter });
       }
     }, 320);
     return () => clearTimeout(t);
-  }, [triggerTour, tab, treeFighter, save.selectedFighter, save.armory.length, save.workshopUnlocked]);
+  }, [
+    triggerTour,
+    tab,
+    treeFighter,
+    save.selectedFighter,
+    save.armory.length,
+    save.workshopUnlocked,
+    save.unlockedFighters.length,
+    focusedWeaponHasUnlockedEvo,
+  ]);
 
   // Crisp vertical section transition across Camp menu ↔ sections ↔ SkillTree (exitMs(MS.feedback) + MS.feedback = 199ms, 0px horizontal drift)
   const viewTransition = useScreenTransition({
@@ -847,9 +867,7 @@ const Camp: React.FC<Props> = ({
   const showTourHelpBtn = Boolean(
     activeTourId &&
       !treeFighter &&
-      !spotlightsDisabled &&
-      seenSpotlightIds &&
-      !seenSpotlightIds.includes(activeTourId)
+      !spotlightsDisabled
   );
   const wornCosmeticsCount = countEquippedCosmetics(getLoadout(save.selectedFighter));
 
@@ -874,6 +892,13 @@ const Camp: React.FC<Props> = ({
               {fighterStarsSpent(save, treeFighter)}/{ACTIVE_TREE_CAP}★ spent
             </Text>
           </View>
+          {!spotlightsDisabled && (
+            <SpotlightHelpButton
+              tourId="adv_skill_tree_walkthrough"
+              compact
+              testID="skill-tree-help-btn"
+            />
+          )}
           <SpotlightTarget id="skill:stars">
             <View testID="camp-stars">
               <StarPool save={save} fighter={treeFighter} testID="skill-tree-stars" />
@@ -965,9 +990,17 @@ const Camp: React.FC<Props> = ({
                     : x.id === 'workshop'
                       ? 'camp:tab-workshop'
                       : 'camp:tab-bounties';
+              const tabTargetEnabled =
+                x.id === 'fighters'
+                  ? save.unlockedFighters.length > 1
+                  : x.id === 'armory'
+                    ? save.armory.length > slots
+                    : x.id === 'workshop'
+                      ? save.workshopUnlocked
+                      : save.bountiesUnlocked;
               return (
                 <PopIn key={x.id} delay={staggerDelay(idx, 6, STAGGER.card)} style={st.hubTileWrap}>
-                  <SpotlightTarget id={tabTargetId} scrollRef={campScrollRef}>
+                  <SpotlightTarget id={tabTargetId} enabled={tabTargetEnabled} scrollRef={campScrollRef}>
                     <CampMenuTile
                       id={x.id}
                       title={x.title}

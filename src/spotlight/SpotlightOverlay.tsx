@@ -12,7 +12,7 @@
  *    - Combat (board out): your active Fighter's expressive face stays in the TOP-LEFT.
  *    - Menus: your active Fighter's expressive face appears in the BOTTOM-RIGHT.
  *    - Smart vertical auto-dodge ensures the dialogue never obscures the spotlighted target.
- *    - Always includes a crisp `Skip` button AND a 1-tap `Exit guides` escape hatch.
+ *    - Always includes a crisp `Skip` button AND a 1-tap `Turn off tips` escape hatch.
  */
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
@@ -40,10 +40,11 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Icon from '@/components/Icon';
 import { FighterAvatar } from '@/components/fighters';
 import { LivingBreath } from '@/adventure/components/CompanionBubble';
-import { companionVoice } from '@/adventure/coach';
 import { FIGHTERS } from '@/adventure/data/fighters';
 import { sfx } from '@/audio';
+import { useAndroidBackHandler } from '@/hooks/useAndroidBackHandler';
 import { useAppActive } from '@/hooks/useAppActive';
+import { KEY_PRIORITY, useKeyboardNav } from '@/hooks/useKeyboardNav';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { COLORS } from '@/utils/colors';
 import { ACCESSIBLE, EASE, MS, OVERLAP, SCALE, SPRING, STAYS, exitMs, reducedMs } from '@/utils/motion';
@@ -61,7 +62,9 @@ import {
 } from './geometry';
 import type { TargetRect } from './types';
 
-const SCRIM_COLOR = 'rgba(11, 11, 15, 0.78)';
+const COMBAT_SCRIM_COLOR = 'rgba(11, 11, 15, 0.78)';
+const MENU_SCRIM_COLOR = 'rgba(11, 11, 15, 0.56)';
+const SCRIM_TAP_DEBOUNCE_MS = 280;
 const CARD_BG = '#1D1A17';
 const CARD_BORDER = '#121212';
 const GOLD = COLORS.actionYellow;
@@ -189,6 +192,7 @@ export const SpotlightOverlay: React.FC = () => {
   const textO = useSharedValue(1);
   const nodY = useSharedValue(0);
   const prevStepKey = useRef<string>('');
+  const openedAtRef = useRef<number>(0);
 
   const clearExitTimer = () => {
     if (exitTimerRef.current) {
@@ -223,6 +227,9 @@ export const SpotlightOverlay: React.FC = () => {
 
       const stepKey = `${session.tour.id}::${session.step.stepId}`;
       const isFreshOpen = prevStepKey.current === '' || !prevStepKey.current.startsWith(`${session.tour.id}::`);
+      if (prevStepKey.current !== stepKey) {
+        openedAtRef.current = Date.now();
+      }
       prevStepKey.current = stepKey;
 
       if (isFreshOpen) {
@@ -350,34 +357,32 @@ export const SpotlightOverlay: React.FC = () => {
     nodY,
   ]);
 
-  // Web keyboard shortcuts: Enter / Space advances pause steps, Escape skips
-  useEffect(() => {
-    if (!liveVisible || !session || !spotlight || Platform.OS !== 'web' || typeof window === 'undefined') {
-      return;
-    }
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.repeat || e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented) return;
-      const target = e.target as { tagName?: string; isContentEditable?: boolean } | null;
-      const tag = target?.tagName?.toUpperCase();
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable) {
-        return;
-      }
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        e.stopPropagation();
-        spotlight.skip();
-      } else if (
-        (e.key === 'Enter' || e.key === ' ') &&
-        session.step.interaction === 'pause'
-      ) {
-        e.preventDefault();
-        e.stopPropagation();
-        spotlight.next();
-      }
-    };
-    window.addEventListener('keydown', onKeyDown, true);
-    return () => window.removeEventListener('keydown', onKeyDown, true);
-  }, [liveVisible, session, spotlight]);
+  // Unified Web keyboard nav (honors custom keybinds & blocks leaks to lower screens)
+  const canConfirmStep =
+    liveVisible &&
+    Boolean(session && spotlight && !exiting && !session.measuring && session.step.interaction === 'pause');
+
+  useKeyboardNav({
+    enabled: liveVisible && Boolean(session && spotlight && !exiting),
+    priority: KEY_PRIORITY.OVERLAY + 10,
+    onCancel: () => {
+      if (!spotlight || exiting) return;
+      spotlight.skip();
+    },
+    onConfirm: canConfirmStep
+      ? () => {
+          if (!spotlight || exiting || Boolean(session?.measuring)) return;
+          spotlight.next();
+        }
+      : undefined,
+  });
+
+  // Android hardware back button dismisses the active spotlight cleanly
+  useAndroidBackHandler(() => {
+    if (!liveVisible || !spotlight || exiting) return false;
+    spotlight.skip();
+    return true;
+  }, liveVisible && Boolean(spotlight && !exiting));
 
   const scrimAnim = useAnimatedStyle(() => ({
     opacity: scrimO.value,
@@ -440,8 +445,8 @@ export const SpotlightOverlay: React.FC = () => {
 
   if (!spotlight || !activeSession || !dock) return null;
 
-  const voice = companionVoice(activeSession.speaker);
   const { step, stepIndex, totalSteps, isFirst, isLast } = activeSession;
+  const scrimFill = activeSession.tour.category === 'combat' ? COMBAT_SCRIM_COLOR : MENU_SCRIM_COLOR;
   const ctaLabel =
     isLast && (!step.ctaLabel || step.ctaLabel === 'Next')
       ? 'Got it!'
@@ -449,7 +454,8 @@ export const SpotlightOverlay: React.FC = () => {
   const speakerShort = SHORT_SPEAKER_NAME[activeSession.speaker] ?? activeSession.speaker;
 
   const handleScrimPress = () => {
-    if (exiting) return;
+    if (exiting || Boolean(session?.measuring)) return;
+    if (Date.now() - openedAtRef.current < SCRIM_TAP_DEBOUNCE_MS) return;
     if (isTapTarget) {
       setNudgeTap(true);
       if (nudgeTimerRef.current) clearTimeout(nudgeTimerRef.current);
@@ -457,6 +463,16 @@ export const SpotlightOverlay: React.FC = () => {
       return;
     }
     spotlight.next();
+  };
+
+  const handleNext = () => {
+    if (exiting || Boolean(session?.measuring)) return;
+    spotlight.next();
+  };
+
+  const handleBack = () => {
+    if (exiting || Boolean(session?.measuring)) return;
+    spotlight.back();
   };
 
   const isShortLandscape = screen.width > screen.height && screen.height < 500;
@@ -528,7 +544,7 @@ export const SpotlightOverlay: React.FC = () => {
         style={[StyleSheet.absoluteFill, scrimAnim]}
       >
         <Svg width={screen.width} height={screen.height} style={StyleSheet.absoluteFill}>
-          <Path d={svgPath} fill={SCRIM_COLOR} fillRule="evenodd" />
+          <Path d={svgPath} fill={scrimFill} fillRule="evenodd" />
         </Svg>
       </Animated.View>
 
@@ -651,9 +667,7 @@ export const SpotlightOverlay: React.FC = () => {
                       { fontSize: bodyFontSize, lineHeight: Math.round(bodyFontSize * 1.35) },
                     ]}
                   >
-                    {isFirst && activeSession.tour.category !== 'combat'
-                      ? `${voice.hello} ${step.body}`
-                      : step.body}
+                    {step.body}
                   </Text>
                 </Animated.View>
               </ScrollView>
@@ -683,10 +697,10 @@ export const SpotlightOverlay: React.FC = () => {
                   style={[st.exitAllBtn, compactFooter && st.exitAllBtnCompact]}
                   activeOpacity={0.75}
                   accessibilityRole="button"
-                  accessibilityLabel="Exit tutorials completely"
+                  accessibilityLabel="Turn off all tips — re-enable anytime in Settings"
                 >
                   <Text style={[st.exitAllText, compactFooter && st.exitAllTextCompact]} numberOfLines={1}>
-                    Exit guides
+                    Turn off tips
                   </Text>
                 </TouchableOpacity>
 
@@ -694,7 +708,7 @@ export const SpotlightOverlay: React.FC = () => {
                   {!isFirst ? (
                     <TouchableOpacity
                       testID="spotlight-back"
-                      onPress={spotlight.back}
+                      onPress={handleBack}
                       style={[st.backBtn, compactFooter && st.backBtnCompact]}
                       activeOpacity={0.8}
                       accessibilityRole="button"
@@ -723,7 +737,7 @@ export const SpotlightOverlay: React.FC = () => {
                   ) : (
                     <TouchableOpacity
                       testID="spotlight-next"
-                      onPress={spotlight.next}
+                      onPress={handleNext}
                       style={[st.nextBtn, compactFooter && st.nextBtnCompact]}
                       activeOpacity={0.85}
                       accessibilityRole="button"

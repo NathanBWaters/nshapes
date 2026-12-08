@@ -344,7 +344,7 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
     captionTimerRef.current = setTimeout(() => {
       captionTimerRef.current = null;
       setStageCaption('');
-    }, 2400);
+    }, 4000);
   }, []);
 
   const triggerReaction = useCallback((type: RigReactionType) => {
@@ -481,13 +481,17 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
       const target = CHARACTERS_BY_ID[charId];
       if (renderMode === '3d') {
         flashCaption(
-          target ? `3D ${target.name} · Drag to orbit or tap!` : '3D Track A · Drag to orbit or tap!'
+          target ? `3D ${target.name} · Drag to orbit or tap!` : '3D Preview · Drag to orbit or tap!'
         );
       } else if (target) {
-        flashCaption(`Styling ${target.name}`);
+        flashCaption(
+          rescuedFighterIds.has(charId)
+            ? `Styling ${target.name}`
+            : `Previewing ${target.name} · Rescue in Adventure Mode`
+        );
       }
     },
-    [activeTab, renderMode, setStoreCharacter, triggerReaction, flashCaption]
+    [activeTab, renderMode, rescuedFighterIds, setStoreCharacter, triggerReaction, flashCaption]
   );
 
   const handleEquipItem = useCallback(
@@ -526,7 +530,7 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
       if (renderMode === '3d') {
         flashCaption(`Equipped ${item.name} — 3D LIVE!`);
       } else {
-        flashCaption(`Equipped ${item.name} — FREE!`);
+        flashCaption(`Equipped ${item.name}`);
       }
     },
     [activeCharId, activeLoadout, equipCosmetic, isCosmeticUnlocked, pulseStagePop, triggerReaction, renderMode, flashCaption]
@@ -576,7 +580,7 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
         setThreeDClip('neutral');
         flashCaption(`3D Eyes: ${eyeDef?.name ?? selection}`);
       } else {
-        flashCaption(`Eyes: ${eyeDef?.name ?? selection} — FREE!`);
+        flashCaption(`Eyes: ${eyeDef?.name ?? selection}`);
       }
     },
     [activeCharId, activeCharacter.defaultEyeStyle, activeCharacter.name, activeEyeStyle, isEyeStyleUnlocked, setEyeStyle, pulseStagePop, renderMode, flashCaption]
@@ -665,7 +669,7 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
       } else {
         // Clear any locked 3D-preview emote when returning to 2D so locked emotes never leak into 2D mode
         setActiveEmote((prev) => (prev && !isEmoteUnlocked(prev.id) ? null : prev));
-        flashCaption('Back to 2D SVG Style Store');
+        flashCaption('Back to 2D Style Store');
       }
     },
     [supports3DPreview, renderMode, activeCharacter.name, isEmoteUnlocked, flashCaption]
@@ -792,7 +796,7 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
         activeOpacity={0.85}
         accessibilityRole="button"
         accessibilityState={{ selected: !is3DMode }}
-        accessibilityLabel="2D SVG mode"
+        accessibilityLabel="2D mode"
         style={[st.modeToggleBtn, !is3DMode && st.modeToggleBtnActive]}
       >
         <Text style={[st.modeToggleText, !is3DMode && st.modeToggleTextActive]}>2D</Text>
@@ -875,18 +879,20 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
           {threeDAutoSpin ? 'Spinning' : 'Spin'}
         </Text>
       </TouchableOpacity>
-      <TouchableOpacity
-        testID="style-store-3d-sockets"
-        onPress={() => {
-          sfx('click');
-          setThreeDShowSockets((v) => !v);
-        }}
-        style={[st.quickEmoChip, threeDShowSockets && st.quickEmoChipActive]}
-      >
-        <Text style={[st.quickEmoText, threeDShowSockets && st.quickEmoTextActive]}>
-          Sockets
-        </Text>
-      </TouchableOpacity>
+      {__DEV__ && (
+        <TouchableOpacity
+          testID="style-store-3d-sockets"
+          onPress={() => {
+            sfx('click');
+            setThreeDShowSockets((v) => !v);
+          }}
+          style={[st.quickEmoChip, threeDShowSockets && st.quickEmoChipActive]}
+        >
+          <Text style={[st.quickEmoText, threeDShowSockets && st.quickEmoTextActive]}>
+            Sockets
+          </Text>
+        </TouchableOpacity>
+      )}
     </ScrollView>
   );
 
@@ -984,8 +990,8 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
         accessibilityState={{ selected: isSelected }}
         accessibilityLabel={
           hideUnrescuedIdentity
-            ? `Unrescued friend (locked in Story Mode)${wornCount > 0 ? `, ${wornCount} cosmetics equipped` : ''}`
-            : `Switch to ${char.name}${!isRescued ? ' (not yet rescued in Story Mode)' : ''}${wornCount > 0 ? `, ${wornCount} cosmetics equipped` : ''}`
+            ? `Unrescued friend (locked in Adventure Mode)${wornCount > 0 ? `, ${wornCount} cosmetics equipped` : ''}`
+            : `Switch to ${char.name}${!isRescued ? ' (not yet rescued in Adventure Mode)' : ''}${wornCount > 0 ? `, ${wornCount} cosmetics equipped` : ''}`
         }
         style={[
           st.charPill,
@@ -1096,7 +1102,9 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
               </Text>
               <Text style={st.stageCharTag} numberOfLines={1}>
                 {is3DMode
-                  ? `${active3DTrackMeta.label} · 14 clips · 23 faces · 10 eyes`
+                  ? __DEV__
+                    ? `${active3DTrackMeta.label} · 14 clips · 23 faces · 10 eyes`
+                    : '3D Preview · 14 clips · 23 faces · 10 eyes'
                   : activeCharacter.tagline}
               </Text>
             </View>
@@ -1228,7 +1236,7 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
                 {((!is3DMode && selectedEmotion) || stageCaption.length > 0) && (
                   <Text
                     style={isWide ? st.captionText : st.captionTextCompact}
-                    numberOfLines={1}
+                    numberOfLines={2}
                   >
                     {!is3DMode && selectedEmotion
                       ? `Face: ${EMOTION_META[selectedEmotion].label}`
@@ -1312,10 +1320,12 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
               <View style={st.stripLabelRow}>
                 <Text style={st.quickEmotionLabel}>
                   {is3DMode
-                    ? `3D ANIMATIONS · ${active3DTrackMeta.label.toUpperCase()}`
+                    ? __DEV__
+                      ? `3D ANIMATIONS · ${active3DTrackMeta.label.toUpperCase()}`
+                      : '3D ANIMATIONS'
                     : 'LIVE EMOTIONS'}
                 </Text>
-                {is3DMode && THREE_D_TRACKS.length > 1 && (
+                {__DEV__ && is3DMode && THREE_D_TRACKS.length > 1 && (
                   <View style={st.trackSwitchRow}>
                     {THREE_D_TRACKS.map((tr) => (
                       <TouchableOpacity
@@ -1917,7 +1927,7 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
                 STYLE
               </Text>
               <Text style={st.freeHeaderMeta} testID="style-store-free-banner">
-                100% FREE
+                EARN BY PLAYING
               </Text>
               <Text style={st.unlockCountText} testID="style-store-unlock-count">
                 {`${unlockedCount}/${ALL_WARDROBE_ASSET_KEYS.length}`}

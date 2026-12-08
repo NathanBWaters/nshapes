@@ -74,8 +74,8 @@ import { useFeedbackStore } from '@/feedback/store';
 import { resetAdventureSave } from '@/adventure/save';
 import { exportFullSaveBackup, importFullSaveBackup } from '@/adventure/saveShare';
 import { resetSpireStorage } from '@/spire/save';
-import { resetPrismStorage } from '@/prism/save';
-import { SPOTLIGHT_CATALOG, SpotlightStorage } from '@/spotlight';
+import { resetPrismStorage, resetPrismTutorialCompleted } from '@/prism/save';
+import { SPOTLIGHT_CATALOG, SpotlightStorage, useSpotlightOptional } from '@/spotlight';
 import SvgDefault from 'react-native-svg';
 import { version as BUILD_VERSION } from '../../package.json';
 import { cardBgPatternMeta, cardColorCode, cardColorHex } from '@/utils/cardColors';
@@ -362,6 +362,7 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
   const [showKeybindings, setShowKeybindings] = useState(false);
   const [showAudioStudio, setShowAudioStudio] = useState(false);
   const audioSnap = useAudioConfig();
+  const spotlight = useSpotlightOptional();
   const [spotlightState, setSpotlightState] = useState(() => SpotlightStorage.get());
   const [guidesResetDone, setGuidesResetDone] = useState(false);
   const [analyticsOn, setAnalyticsOn] = useState(() => !analyticsOptedOut());
@@ -1231,7 +1232,12 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
                   onPress={() => {
                     triggerHaptic('light');
                     setGuidesResetDone(false);
-                    SpotlightStorage.setDisabled(!spotlightState.disabledAll);
+                    const nextDisabled = !spotlightState.disabledAll;
+                    if (spotlight) {
+                      spotlight.setGuidesDisabled(nextDisabled);
+                    } else {
+                      SpotlightStorage.setDisabled(nextDisabled);
+                    }
                   }}
                 >
                   <Text
@@ -1264,6 +1270,7 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
                   onPress={() => {
                     triggerHaptic('light');
                     SpotlightStorage.resetAll();
+                    resetPrismTutorialCompleted();
                     setGuidesResetDone(true);
                   }}
                 >

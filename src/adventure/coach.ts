@@ -38,7 +38,10 @@ import { ASSIST_RULES, SURGE_RULES } from './data/rules';
 import { getArmoryWeapon } from './data/armory';
 import { evolutionConditionShort, getWeaponEvolution } from './data/evolutions';
 import { ACTIVE_TREE_CAP, skillTreeOf } from './data/skillTrees';
-import { availableStars, canBuyNode, COACH_KEYS, fighterStarsSpent, hasUnspentStars } from './progress';
+import { availableStars, canBuyNode, COACH_KEYS, fighterStarsSpent, hasUnspentStars, isSkillTreeKnown } from './progress';
+
+/** Canonical coach key for the 1-time paused mismatch breakdown modal. */
+export const FIRST_MISMATCH_PAUSE_COACH_KEY = COACH_KEYS.firstMismatchPause;
 
 /** One trait's check across the cards in question (the fight shows them in a strip above the board: TraitChecks.tsx). */
 export interface TraitCheckPill {
@@ -1133,10 +1136,7 @@ export const diagnoseResultTip = (
     }
 
     // Priority 3: Unspent Skill Tree Stars (ONLY once Skill Trees are unlocked AND stars are spendable!)
-    const treeUnlocked =
-      save.seenMechanics.includes('skill_tree') ||
-      (save.stars['1-7'] ?? 0) >= 1 ||
-      Object.keys(save.skillNodes).length > 0;
+    const treeUnlocked = isSkillTreeKnown(save);
     if (treeUnlocked && hasUnspentStars(save)) {
       const hasBuyable = (f: CharacterName): boolean =>
         skillTreeOf(f).some(n => canBuyNode(save, n.id));

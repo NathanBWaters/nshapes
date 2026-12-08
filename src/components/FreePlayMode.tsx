@@ -89,7 +89,7 @@ const explainFreePlayInvalid = (
   const validation = isValidCombination(cards, activeAttributes);
   const bad = validation.invalidAttributes as AttributeName[];
   if (cards.length !== 3 || bad.length === 0) {
-    return 'Not a match — each feature must be all the same or all different';
+    return 'Not a match — each trait must be all the same or all different';
   }
   if (bad.length >= 2) {
     const names = bad.map(a => FP_ATTR_LABELS[a]).join(' & ');
@@ -254,6 +254,7 @@ const FreePlayMode: React.FC<FreePlayModeProps> = ({
   const [notification, setNotification] = useState<{
     message: string;
     type: 'success' | 'error' | 'info' | 'warning';
+    duration?: number;
   } | null>(null);
 
   const sessionRef = useRef<{
@@ -770,6 +771,7 @@ const FreePlayMode: React.FC<FreePlayModeProps> = ({
       setNotification({
         message: explainFreePlayInvalid(cardsToReplace, state.activeAttributes, colorblind),
         type: 'info',
+        duration: 3200,
       });
       if (cardsToReplace.length === 3) {
         replaceMatchedCards(cardsToReplace);
@@ -831,7 +833,7 @@ const FreePlayMode: React.FC<FreePlayModeProps> = ({
               <Text style={styles.zenBestText} numberOfLines={1}>
                 Best Streak {records.zen.bestStreak}
                 {records.zen.totalSets >= 10 && records.zen.fastestTenSetMs !== null
-                  ? ` · 10-Set ${formatSprintTime(records.zen.fastestTenSetMs)}`
+                  ? ` · 10-Match ${formatSprintTime(records.zen.fastestTenSetMs)}`
                   : ''}
                 {' · '}
                 {records.zen.totalSets} Total
@@ -887,6 +889,14 @@ const FreePlayMode: React.FC<FreePlayModeProps> = ({
         ]}
         testID="freeplay-daily-results"
       >
+        {notification && (
+          <Notification
+            message={notification.message}
+            type={notification.type}
+            duration={notification.duration}
+            onClose={() => setNotification(null)}
+          />
+        )}
         <View style={styles.resultsTopBar}>
           <TouchableOpacity
             testID="freeplay-daily-back"
@@ -1033,6 +1043,7 @@ const FreePlayMode: React.FC<FreePlayModeProps> = ({
         <Notification
           message={notification.message}
           type={notification.type}
+          duration={notification.duration}
           onClose={() => setNotification(null)}
         />
       )}

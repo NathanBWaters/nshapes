@@ -26,7 +26,7 @@ const defaultState = (): SpotlightPersistedState => ({
 
 let memoryFallback: SpotlightPersistedState = defaultState();
 
-const sanitize = (raw: unknown): SpotlightPersistedState => {
+export const sanitizeSpotlightState = (raw: unknown): SpotlightPersistedState => {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return defaultState();
   const rec = raw as Record<string, unknown>;
   const seenIds: string[] = [];
@@ -77,7 +77,7 @@ const read = (): SpotlightPersistedState => {
     try {
       const raw = storage.getString(SPOTLIGHT_STORAGE_KEY);
       if (!raw) return defaultState();
-      const parsed = sanitize(JSON.parse(raw));
+      const parsed = sanitizeSpotlightState(JSON.parse(raw));
       memoryFallback = parsed;
       return parsed;
     } catch {
@@ -118,6 +118,9 @@ export const SpotlightStorage = {
     if (cur.disabledAll === disabledAll) return cur;
     return write({ ...cur, disabledAll });
   },
+
+  restore: (raw: Partial<SpotlightPersistedState> | SpotlightPersistedState): SpotlightPersistedState =>
+    write(sanitizeSpotlightState(raw)),
 
   resetAll: (): SpotlightPersistedState => {
     if (hasMmkv(storage, 'string')) {

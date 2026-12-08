@@ -22,6 +22,7 @@ import type { AdventureSave, PassiveId, RunState } from '../types';
 import { getFighter } from '../data/fighters';
 import { foeDisplay } from '../data/foes';
 import { describePassive, getPassive, getScalingPassive } from '../data/passives';
+import { isSkillTreeKnown } from '../progress';
 import { evaluateChallenge, starGoals, type ChallengeProgress } from '../engine/challenges';
 import { passiveTuningOf } from '../engine/run';
 import { EVOLUTION_CHASSIS } from '../engine/sources';
@@ -120,7 +121,7 @@ const HudInspector: React.FC<Props> = ({
   const skillTreeUnlocked = isSpire
     || run.skillNodes.length > 0
     || (save
-      ? save.seenMechanics.includes('skill_tree') || (save.stars['1-6'] ?? 0) >= 1
+      ? isSkillTreeKnown(save)
       : !earlyPreSkillTreeLevel);
   const hasEvoUnlocked =
     isSpire ||

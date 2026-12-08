@@ -21,7 +21,7 @@ export {
   SpotlightHelpButton,
 } from './SpotlightOverlay';
 export { default as PointingHand } from './PointingHand';
-export { SpotlightStorage, SPOTLIGHT_STORAGE_KEY } from './storage';
+export { SpotlightStorage, SPOTLIGHT_STORAGE_KEY, sanitizeSpotlightState } from './storage';
 export {
   DEFAULT_CUTOUT,
   buildRoundedRectSubpath,
@@ -49,6 +49,7 @@ export type {
   SpotlightPersistedState,
   SpotlightStepSpec,
   SpotlightTargetEntry,
+  SpotlightTourId,
   SpotlightTourSpec,
   StepInteraction,
   TargetRect,

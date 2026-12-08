@@ -291,15 +291,33 @@ const LevelResults: React.FC<Props> = ({
   const showBank = Boolean(result.save.coinsUnlocked) && totalCoins > 0 && !isFirstTimeNoGear;
   const showHeroScoreStrip = !isFirstTimeNoGear;
   const [showFirstSub3RetryNudge, setShowFirstSub3RetryNudge] = useState(
-    () => won && !practice && stars > 0 && stars < 3 && !isRetryNudgeSeen()
+    () => won && !practice && level.id !== '1-1' && stars > 0 && stars < 3 && !isRetryNudgeSeen()
   );
-  const handleRetryPress = useCallback(() => {
+  const dismissRetryNudge = useCallback(() => {
     if (showFirstSub3RetryNudge) {
       markRetryNudgeSeen();
       setShowFirstSub3RetryNudge(false);
     }
+  }, [showFirstSub3RetryNudge]);
+  const handleRetryPress = useCallback(() => {
+    dismissRetryNudge();
     onRetry();
-  }, [showFirstSub3RetryNudge, onRetry]);
+  }, [dismissRetryNudge, onRetry]);
+  const handleNextPress = useCallback(() => {
+    dismissRetryNudge();
+    onNext();
+  }, [dismissRetryNudge, onNext]);
+  const handleMapPress = useCallback(() => {
+    dismissRetryNudge();
+    onMap();
+  }, [dismissRetryNudge, onMap]);
+  const handleCampPress = useCallback(
+    (tab?: 'fighters' | 'workshop' | 'armory' | 'bounties') => {
+      dismissRetryNudge();
+      onCamp(tab);
+    },
+    [dismissRetryNudge, onCamp]
+  );
   const rollAmount = coinRollAmount(totalCoins);
 
   const clearMs = Math.max(100, Math.round(run.elapsedMs));
@@ -556,7 +574,7 @@ const LevelResults: React.FC<Props> = ({
       {canGoOn && nextLevel && nextFoe ? (
         <TouchableOpacity
           testID="results-next"
-          onPress={onNext}
+          onPress={handleNextPress}
           activeOpacity={0.85}
           style={st.nextBtn}
           accessibilityRole="button"
@@ -593,10 +611,10 @@ const LevelResults: React.FC<Props> = ({
           />
         )}
         {mapUnlocked && (
-          <Btn testID="results-map" small label="Map" variant="secondary" icon="lorc/field" onPress={onMap} style={{ flex: 1 }} />
+          <Btn testID="results-map" small label="Map" variant="secondary" icon="lorc/field" onPress={handleMapPress} style={{ flex: 1 }} />
         )}
         {campUnlocked && (
-          <Btn testID="results-camp" small label="Camp" variant="secondary" icon="lorc/campfire" onPress={() => onCamp()} style={{ flex: 1 }} />
+          <Btn testID="results-camp" small label="Camp" variant="secondary" icon="lorc/campfire" onPress={() => handleCampPress()} style={{ flex: 1 }} />
         )}
       </View>
     </>

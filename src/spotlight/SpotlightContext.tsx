@@ -21,6 +21,7 @@ import React, {
   useState,
 } from 'react';
 import { Platform, useWindowDimensions, type FlatList, type ScrollView, type View } from 'react-native';
+import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import {
   createTourState,
   tourReducer,
@@ -142,7 +143,8 @@ function clipRectToWebViewportAndAncestors(
 
 /** Measure a registered target's raw window rect before Web ancestor clipping. */
 async function measureRawSpotlightEntry(
-  entry: SpotlightTargetEntry | undefined
+  entry: SpotlightTargetEntry | undefined,
+  androidTopOffset = 0
 ): Promise<{ rect: TargetRect; node: WebElementLike | null } | null> {
   if (!entry) return null;
   const node = (entry.ref.current as unknown as WebElementLike | null | undefined) ?? null;
@@ -153,8 +155,9 @@ async function measureRawSpotlightEntry(
       if (r && Number.isFinite(r.x) && Number.isFinite(r.y) && r.width > 0 && r.height > 0) {
         return { rect: r, node: null };
       }
+      return null;
     } catch {
-      // fall through to ref measurement
+      return null;
     }
   }
 
@@ -176,16 +179,25 @@ async function measureRawSpotlightEntry(
 
   if (typeof node.measureInWindow === 'function') {
     return new Promise<{ rect: TargetRect; node: WebElementLike | null } | null>(resolve => {
+      let settled = false;
+      const done = (val: { rect: TargetRect; node: WebElementLike | null } | null) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(guardTimer);
+        resolve(val);
+      };
+      const guardTimer = setTimeout(() => done(null), 250);
       try {
         node.measureInWindow!((x, y, width, height) => {
           if (Number.isFinite(x) && Number.isFinite(y) && width > 0 && height > 0) {
-            resolve({ rect: { x, y, width, height }, node });
+            const adjustedY = Platform.OS === 'android' ? y + androidTopOffset : y;
+            done({ rect: { x, y: adjustedY, width, height }, node });
           } else {
-            resolve(null);
+            done(null);
           }
         });
       } catch {
-        resolve(null);
+        done(null);
       }
     });
   }
@@ -195,9 +207,10 @@ async function measureRawSpotlightEntry(
 
 /** Measure a registered target in visible window coordinates across Web, iOS, Android, and Jest. */
 export async function measureSpotlightEntry(
-  entry: SpotlightTargetEntry | undefined
+  entry: SpotlightTargetEntry | undefined,
+  androidTopOffset = 0
 ): Promise<TargetRect | null> {
-  const raw = await measureRawSpotlightEntry(entry);
+  const raw = await measureRawSpotlightEntry(entry, androidTopOffset);
   if (!raw) return null;
   return clipRectToWebViewportAndAncestors(raw.rect, raw.node);
 }
@@ -205,12 +218,13 @@ export async function measureSpotlightEntry(
 /** Attempt to scroll an off-screen or clipped ScrollView target into view before measuring. */
 async function maybeScrollEntryIntoView(
   entry: SpotlightTargetEntry | undefined,
-  viewportHeight: number
+  viewportHeight: number,
+  androidTopOffset = 0
 ): Promise<boolean> {
   if (!entry) return false;
 
   const target = entry.ref.current as unknown as WebElementLike | null | undefined;
-  const raw = await measureRawSpotlightEntry(entry);
+  const raw = await measureRawSpotlightEntry(entry, androidTopOffset);
 
   // Web DOM fast path: works even when `entry.scrollRef` was not passed by walking up to
   // any scrollable ancestor (`overflowY: auto|scroll`) and scrolling instantly (0ms drift!).
@@ -438,8 +452,8 @@ export interface SpotlightContextValue {
   skip: () => void;
   /** Exit all tutorials globally (persists `disabledAll = true`, recoverable in Settings). */
   exitAllTutorials: () => void;
-  /** Stop the current tour immediately without marking seen (e.g. mode exit). */
-  dismissTransient: () => void;
+  /** Stop the current tour immediately without marking seen (optionally scoped to `tourId`). */
+  dismissTransient: (tourId?: string) => void;
   /** Re-enable or disable automatic guides globally. */
   setGuidesDisabled: (disabled: boolean) => void;
   /** Clear all seen guides and re-enable tutorials. */
@@ -485,6 +499,10 @@ export const SpotlightProvider: React.FC<SpotlightProviderProps> = ({
   renderOverlay,
 }) => {
   const { width, height } = useWindowDimensions();
+  const safeInsets = useContext(SafeAreaInsetsContext);
+  const androidTopOffset = Platform.OS === 'android' ? (safeInsets?.top ?? 0) : 0;
+  const androidTopOffsetRef = useRef(androidTopOffset);
+  androidTopOffsetRef.current = androidTopOffset;
   const [tourState, dispatch] = useReducer(tourReducer, GUIDEWAY_TOURS, createTourState);
   const [persisted, setPersisted] = useState<SpotlightPersistedState>(() => SpotlightStorage.get());
   const [speaker, setSpeaker] = useState<CharacterName>(initialSpeaker);
@@ -500,7 +518,7 @@ export const SpotlightProvider: React.FC<SpotlightProviderProps> = ({
   const [targetsVersion, setTargetsVersion] = useState(0);
   const [portalStack, setPortalStack] = useState<string[]>([]);
 
-  const targetsRef = useRef<Map<string, SpotlightTargetEntry>>(new Map());
+  const targetsRef = useRef<Map<string, SpotlightTargetEntry[]>>(new Map());
   const hasShownStepRef = useRef<boolean>(false);
   const tourStateRef = useRef(tourState);
   tourStateRef.current = tourState;
@@ -512,6 +530,16 @@ export const SpotlightProvider: React.FC<SpotlightProviderProps> = ({
   speakerRef.current = speaker;
   const sessionOverrideRef = useRef(sessionOverride);
   sessionOverrideRef.current = sessionOverride;
+
+  const getActiveTarget = useCallback((id: string): SpotlightTargetEntry | undefined => {
+    const stack = targetsRef.current.get(id);
+    return stack && stack.length > 0 ? stack[stack.length - 1] : undefined;
+  }, []);
+
+  const hasActiveTarget = useCallback((id: string): boolean => {
+    const stack = targetsRef.current.get(id);
+    return Boolean(stack && stack.length > 0);
+  }, []);
 
   // Keep persisted state synced across storage writes (SettingsSheet, reset, etc.)
   useEffect(() => SpotlightStorage.subscribe(setPersisted), []);
@@ -528,8 +556,9 @@ export const SpotlightProvider: React.FC<SpotlightProviderProps> = ({
 
   const completeCurrentTour = useCallback(() => {
     const id = tourStateRef.current.activeTourId;
-    if (id) SpotlightStorage.markSeen(id);
+    if (id && hasShownStepRef.current) SpotlightStorage.markSeen(id);
     dispatch({ type: 'STOP' });
+    setSessionOverride({});
     setCurrentRect(null);
     setMeasuring(false);
   }, []);
@@ -540,6 +569,7 @@ export const SpotlightProvider: React.FC<SpotlightProviderProps> = ({
     const spec = SPOTLIGHT_BY_ID[st.activeTourId];
     if (!spec) {
       dispatch({ type: 'STOP' });
+      setSessionOverride({});
       return;
     }
     sfx('click');
@@ -552,7 +582,7 @@ export const SpotlightProvider: React.FC<SpotlightProviderProps> = ({
       let nextIdx = -1;
       for (let i = st.stepIndex + 1; i < spec.steps.length; i++) {
         const s = spec.steps[i];
-        if (targetsRef.current.has(s.targetId) || s.allowFloatingFallback || !s.optional) {
+        if (hasActiveTarget(s.targetId) || s.allowFloatingFallback || !s.optional) {
           nextIdx = i;
           break;
         }
@@ -560,6 +590,7 @@ export const SpotlightProvider: React.FC<SpotlightProviderProps> = ({
       if (nextIdx < 0) {
         SpotlightStorage.markSeen(spec.id);
         dispatch({ type: 'STOP' });
+        setSessionOverride({});
         setCurrentRect(null);
         setMeasuring(false);
         return;
@@ -573,12 +604,13 @@ export const SpotlightProvider: React.FC<SpotlightProviderProps> = ({
     if (st.stepIndex >= spec.steps.length - 1) {
       SpotlightStorage.markSeen(spec.id);
       dispatch({ type: 'NEXT' });
+      setSessionOverride({});
       setCurrentRect(null);
       setMeasuring(false);
       return;
     }
     dispatch({ type: 'NEXT' });
-  }, []);
+  }, [hasActiveTarget]);
 
   const back = useCallback(() => {
     const st = tourStateRef.current;
@@ -593,7 +625,7 @@ export const SpotlightProvider: React.FC<SpotlightProviderProps> = ({
     for (let i = st.stepIndex - 1; i >= 0; i--) {
       const s = spec.steps[i];
       if (
-        targetsRef.current.has(s.targetId) ||
+        hasActiveTarget(s.targetId) ||
         s.allowFloatingFallback ||
         (!s.optional && isForced)
       ) {
@@ -604,13 +636,14 @@ export const SpotlightProvider: React.FC<SpotlightProviderProps> = ({
     if (prevIdx < 0) return;
     sfx('back');
     dispatch({ type: 'GOTO', stepId: `${spec.id}::${spec.steps[prevIdx].stepId}` });
-  }, []);
+  }, [hasActiveTarget]);
 
   const skip = useCallback(() => {
     const id = tourStateRef.current.activeTourId;
     sfx('back');
     if (id) SpotlightStorage.markSeen(id);
     dispatch({ type: 'SKIP' });
+    setSessionOverride({});
     setCurrentRect(null);
     setMeasuring(false);
   }, []);
@@ -621,13 +654,16 @@ export const SpotlightProvider: React.FC<SpotlightProviderProps> = ({
     if (id) SpotlightStorage.markSeen(id);
     SpotlightStorage.setDisabled(true);
     dispatch({ type: 'STOP' });
+    setSessionOverride({});
     setCurrentRect(null);
     setMeasuring(false);
   }, []);
 
-  const dismissTransient = useCallback(() => {
+  const dismissTransient = useCallback((tourId?: string) => {
     if (tourStateRef.current.status !== 'active') return;
+    if (tourId && tourStateRef.current.activeTourId !== tourId) return;
     dispatch({ type: 'STOP' });
+    setSessionOverride({});
     setCurrentRect(null);
     setMeasuring(false);
   }, []);
@@ -636,6 +672,7 @@ export const SpotlightProvider: React.FC<SpotlightProviderProps> = ({
     SpotlightStorage.setDisabled(disabled);
     if (disabled && tourStateRef.current.status === 'active') {
       dispatch({ type: 'STOP' });
+      setSessionOverride({});
       setCurrentRect(null);
       setMeasuring(false);
     }
@@ -663,6 +700,7 @@ export const SpotlightProvider: React.FC<SpotlightProviderProps> = ({
       if (persistedRef.current.disabledAll) return false;
       if (persistedRef.current.seenIds.includes(tourId)) return false;
       if (tourStateRef.current.status === 'active') {
+        if (sessionOverrideRef.current.forced) return false;
         const curId = tourStateRef.current.activeTourId;
         const curPriority = curId ? (SPOTLIGHT_BY_ID[curId]?.priority ?? 0) : 0;
         const nextPriority = spec.priority ?? 0;
@@ -677,7 +715,7 @@ export const SpotlightProvider: React.FC<SpotlightProviderProps> = ({
     let startIdx = -1;
     for (let i = 0; i < spec.steps.length; i++) {
       const s = spec.steps[i];
-      if (targetsRef.current.has(s.targetId) || s.allowFloatingFallback) {
+      if (hasActiveTarget(s.targetId) || s.allowFloatingFallback) {
         startIdx = i;
         break;
       }
@@ -700,7 +738,7 @@ export const SpotlightProvider: React.FC<SpotlightProviderProps> = ({
     setMeasuring(true);
     dispatch({ type: 'START', tourId, fromIndex: startIdx });
     return true;
-  }, []);
+  }, [hasActiveTarget]);
 
   // Measure active step target with instant Web auto-scroll, 80ms stability settle loop
   // (up to 640ms), and clean skipping of unmounted optional steps.
@@ -718,10 +756,10 @@ export const SpotlightProvider: React.FC<SpotlightProviderProps> = ({
 
     const attemptMeasure = async (attemptIdx: number) => {
       if (cancelled) return;
-      const entry = targetsRef.current.get(activeStep.targetId);
+      const entry = getActiveTarget(activeStep.targetId);
 
       if (entry && attemptIdx === 0 && (Platform.OS === 'web' || entry.scrollRef?.current)) {
-        const didScroll = await maybeScrollEntryIntoView(entry, height);
+        const didScroll = await maybeScrollEntryIntoView(entry, height, androidTopOffsetRef.current);
         if (cancelled) return;
         if (didScroll) {
           const scrollSettleMs = Platform.OS === 'web' ? 32 : 280;
@@ -733,7 +771,7 @@ export const SpotlightProvider: React.FC<SpotlightProviderProps> = ({
         }
       }
 
-      const rect = await measureSpotlightEntry(entry);
+      const rect = await measureSpotlightEntry(entry, androidTopOffsetRef.current);
       if (cancelled) return;
 
       if (rect) {
@@ -755,7 +793,8 @@ export const SpotlightProvider: React.FC<SpotlightProviderProps> = ({
                 if (cancelled) return;
                 elapsedMs += SETTLE_INTERVAL_MS;
                 const settled = await measureSpotlightEntry(
-                  targetsRef.current.get(activeStep.targetId)
+                  getActiveTarget(activeStep.targetId),
+                  androidTopOffsetRef.current
                 );
                 if (cancelled || !settled) return;
                 const delta = Math.max(
@@ -800,7 +839,7 @@ export const SpotlightProvider: React.FC<SpotlightProviderProps> = ({
         .slice(tourState.stepIndex + 1)
         .some(
           s =>
-            targetsRef.current.has(s.targetId) ||
+            hasActiveTarget(s.targetId) ||
             Boolean(s.allowFloatingFallback) ||
             (!s.optional && isForced)
         );
@@ -839,6 +878,8 @@ export const SpotlightProvider: React.FC<SpotlightProviderProps> = ({
     height,
     measureNonce,
     completeCurrentTour,
+    getActiveTarget,
+    hasActiveTarget,
   ]);
 
   // Live Web re-measurement on window resize and passive scroll while a spotlight is active
@@ -859,9 +900,9 @@ export const SpotlightProvider: React.FC<SpotlightProviderProps> = ({
     const flushMeasure = () => {
       rafId = null;
       if (disposed) return;
-      const entry = targetsRef.current.get(activeStep.targetId);
+      const entry = getActiveTarget(activeStep.targetId);
       if (!entry) return;
-      void measureSpotlightEntry(entry).then(nextRect => {
+      void measureSpotlightEntry(entry, androidTopOffsetRef.current).then(nextRect => {
         if (disposed || !nextRect) return;
         setCurrentRect(prev => {
           if (
@@ -912,12 +953,20 @@ export const SpotlightProvider: React.FC<SpotlightProviderProps> = ({
       }
       if (resizeSettleTimer) clearTimeout(resizeSettleTimer);
     };
-  }, [tourState.status, activeStep]);
+  }, [tourState.status, activeStep, getActiveTarget]);
 
   const registerTarget = useCallback((entry: SpotlightTargetEntry) => {
-    const prev = targetsRef.current.get(entry.id);
-    targetsRef.current.set(entry.id, entry);
-    if (prev && prev.ref === entry.ref) return;
+    const existing = targetsRef.current.get(entry.id);
+    if (existing) {
+      const sameIdx = existing.findIndex(e => e.ref === entry.ref);
+      if (sameIdx >= 0) {
+        existing[sameIdx] = entry;
+        return;
+      }
+      existing.push(entry);
+    } else {
+      targetsRef.current.set(entry.id, [entry]);
+    }
     const st = tourStateRef.current;
     if (st.status === 'active' && st.activeTourId) {
       const spec = SPOTLIGHT_BY_ID[st.activeTourId];
@@ -933,8 +982,18 @@ export const SpotlightProvider: React.FC<SpotlightProviderProps> = ({
 
   const unregisterTarget = useCallback((id: string, ref: React.RefObject<View | null>) => {
     const existing = targetsRef.current.get(id);
-    if (existing && existing.ref === ref) {
-      targetsRef.current.delete(id);
+    let wasTop = false;
+    let remaining = 0;
+    if (existing) {
+      const idx = existing.findIndex(e => e.ref === ref);
+      if (idx >= 0) {
+        wasTop = idx === existing.length - 1;
+        existing.splice(idx, 1);
+      }
+      remaining = existing.length;
+      if (remaining === 0) {
+        targetsRef.current.delete(id);
+      }
     }
     const st = tourStateRef.current;
     if (st.status === 'active' && st.activeTourId) {
@@ -943,20 +1002,25 @@ export const SpotlightProvider: React.FC<SpotlightProviderProps> = ({
         setTargetsVersion(v => v + 1);
       }
       const cur = spec?.steps[st.stepIndex];
-      if (cur && cur.targetId === id && cur.advanceOnUnmount) {
-        if (st.stepIndex >= spec.steps.length - 1) {
-          SpotlightStorage.markSeen(spec.id);
-          dispatch({ type: 'NEXT' });
-          setCurrentRect(null);
-          setMeasuring(false);
-        } else {
-          dispatch({ type: 'NEXT' });
+      if (cur && cur.targetId === id) {
+        if (remaining === 0 && cur.advanceOnUnmount) {
+          if (st.stepIndex >= spec.steps.length - 1) {
+            SpotlightStorage.markSeen(spec.id);
+            dispatch({ type: 'NEXT' });
+            setSessionOverride({});
+            setCurrentRect(null);
+            setMeasuring(false);
+          } else {
+            dispatch({ type: 'NEXT' });
+          }
+        } else if (wasTop && remaining > 0) {
+          setMeasureNonce(n => n + 1);
         }
       }
     }
   }, []);
 
-  const hasTarget = useCallback((id: string) => targetsRef.current.has(id), []);
+  const hasTarget = useCallback((id: string) => hasActiveTarget(id), [hasActiveTarget]);
 
   const notifyTargetActivated = useCallback((targetId: string) => {
     const st = tourStateRef.current;
@@ -968,6 +1032,7 @@ export const SpotlightProvider: React.FC<SpotlightProviderProps> = ({
     if (st.stepIndex >= spec.steps.length - 1) {
       SpotlightStorage.markSeen(spec.id);
       dispatch({ type: 'NEXT' });
+      setSessionOverride({});
       setCurrentRect(null);
       setMeasuring(false);
     } else {
@@ -994,7 +1059,7 @@ export const SpotlightProvider: React.FC<SpotlightProviderProps> = ({
 
     for (let i = 0; i < activeTour.steps.length; i++) {
       const s = activeTour.steps[i];
-      const mounted = targetsRef.current.has(s.targetId);
+      const mounted = hasActiveTarget(s.targetId);
       const directlyAvailable =
         i === tourState.stepIndex ||
         mounted ||
@@ -1042,6 +1107,7 @@ export const SpotlightProvider: React.FC<SpotlightProviderProps> = ({
     currentRect,
     measuring,
     targetsVersion,
+    hasActiveTarget,
   ]);
 
   const value = useMemo<SpotlightContextValue>(

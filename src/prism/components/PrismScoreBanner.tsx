@@ -359,7 +359,7 @@ const PrismScoreBanner: React.FC<PrismScoreBannerProps> = ({
             <View testID="prism-blueprint-pill" style={styles.blueprintRowCompact}>
               <Icon name="lorc/light-bulb" size={14} color={PRISM_THEME.gold} noShadow />
               <Text style={styles.blueprintTitleCompact} numberOfLines={1}>
-                Need: {preview.blueprintNeed.summary} (
+                Helper: {preview.blueprintNeed.summary} (
                 {preview.blueprintNeed.matchingBoardIndices.length > 0
                   ? `${preview.blueprintNeed.matchingBoardIndices.length} on board`
                   : 'none on board'}
@@ -543,7 +543,7 @@ const PrismScoreBanner: React.FC<PrismScoreBannerProps> = ({
             <Icon name="lorc/light-bulb" size={15} color={PRISM_THEME.gold} noShadow />
             <View style={styles.blueprintCopy}>
               <Text style={styles.blueprintTitle} numberOfLines={2}>
-                Blueprint Need: {preview.blueprintNeed.summary}
+                Match Helper: {preview.blueprintNeed.summary}
               </Text>
               <Text style={styles.blueprintSub}>
                 {preview.blueprintNeed.matchingBoardIndices.length > 0

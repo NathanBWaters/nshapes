@@ -49,7 +49,7 @@ const ROLE_LABELS: Record<CharmRole, string> = {
   chips: '+Chips',
   mult: '+Mult',
   xmult: '×Mult',
-  econ: 'Econ',
+  econ: 'Gold',
   utility: 'Utility',
 };
 

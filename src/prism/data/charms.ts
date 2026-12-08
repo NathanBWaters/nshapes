@@ -23,8 +23,8 @@ export const CHARMS: readonly CharmDef[] = [
     cost: 7,
     icon: 'lorc/rainbow-star',
     artworkWeaponId: 'Rainbow Charm',
-    description: '×2 Mult on Rainbow or Prismatic Crown matches.',
-    flavorText: 'Three different colors — every hue singing its own note.',
+    description: '×2 Mult on True Rainbow or Prismatic Crown matches.',
+    flavorText: 'All three traits different — every piece singing its own note.',
     accentColor: '#9333EA',
   },
   {

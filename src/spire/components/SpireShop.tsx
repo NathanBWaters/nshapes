@@ -39,7 +39,7 @@ import {
 } from '@/adventure/components/SharedCards';
 import { Btn, Heart, INK, TONE } from '@/adventure/components/ui';
 import { band, sfx } from '@/audio';
-import { SpotlightTarget } from '@/spotlight';
+import { SpotlightHelpButton, SpotlightTarget } from '@/spotlight';
 import { useAutoSpotlight } from '../hooks/useAutoSpotlight';
 import {
   buildSpireWeaponBuilds,
@@ -233,8 +233,9 @@ const SpireShop: React.FC<Props> = ({
   useAutoSpotlight({
     tourId: 'spire_shop_intro',
     speaker: run.fighter,
-    enabled: !coopShop,
+    enabled: !coopShop && !inspectWeaponId,
     delayMs: 420,
+    dismissWhenDisabled: true,
     dismissOnUnmount: true,
   });
 
@@ -262,22 +263,27 @@ const SpireShop: React.FC<Props> = ({
               </SpireStatPop>
             )}
           </View>
-          <SpireTactilePressable
-            testID="spire-shop-reroll"
-            small
-            disabled={run.coins < shop.rerollCost}
-            hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
-            onPress={() => {
-              band.cue('reelSpin');
-              setSwapIdx(null);
-              if (lastUpgraded?.source === 'wares') setLastUpgraded(null);
-              onReroll();
-            }}
-            style={[st.rerollBtn, run.coins < shop.rerollCost && { opacity: 0.45 }]}
-          >
-            <Icon name="lorc/cycle" size={13} color={INK} noShadow />
-            <Text style={st.rerollText}>Reroll {shop.rerollCost}¢</Text>
-          </SpireTactilePressable>
+          <View style={st.headerActions}>
+            {!coopShop && (
+              <SpotlightHelpButton tourId="spire_shop_intro" compact dark testID="spire-shop-help-btn" />
+            )}
+            <SpireTactilePressable
+              testID="spire-shop-reroll"
+              small
+              disabled={run.coins < shop.rerollCost}
+              hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
+              onPress={() => {
+                band.cue('reelSpin');
+                setSwapIdx(null);
+                if (lastUpgraded?.source === 'wares') setLastUpgraded(null);
+                onReroll();
+              }}
+              style={[st.rerollBtn, run.coins < shop.rerollCost && { opacity: 0.45 }]}
+            >
+              <Icon name="lorc/cycle" size={13} color={INK} noShadow />
+              <Text style={st.rerollText}>Reroll {shop.rerollCost}¢</Text>
+            </SpireTactilePressable>
+          </View>
         </View>
 
         {coopShop && (
@@ -966,6 +972,11 @@ const st = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
+  },
+  headerActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
   },
   title: { flexShrink: 1, fontSize: 19, fontWeight: '900', color: COLORS.ivoryCard },
   coopGiftWrap: { gap: 6 },

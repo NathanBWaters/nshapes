@@ -489,6 +489,9 @@ const Game: React.FC<GameProps> = ({
               visible={showOptionsModal}
               onClose={() => setShowOptionsModal(false)}
               onResetGame={handleResetGame}
+              onReplayWalkthrough={() => {
+                goPhase('adventure', 1, () => setAdventureLaunchParams({ levelId: '1-1' }));
+              }}
             />
           </>
         );

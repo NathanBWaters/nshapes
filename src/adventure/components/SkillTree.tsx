@@ -48,6 +48,7 @@ import {
   buyNode,
   canBuyNode,
   fighterStarsSpent,
+  isSkillTreeKnown,
   nodeStatus,
   refundBlockers,
   refundFighter,
@@ -222,9 +223,9 @@ const SkillTree: React.FC<Props> = ({ save, fighter, onChange, onBack, scrollRef
   const spotlight = useSpotlightOptional();
   const triggerTour = spotlight?.triggerTour;
   const dismissTransient = spotlight?.dismissTransient;
-  const seenSpotlightIds = spotlight?.persisted.seenIds;
-  const skillTourPending = Boolean(seenSpotlightIds && !seenSpotlightIds.includes('adv_skill_tree_walkthrough'));
+  const showSkillHelp = Boolean(spotlight && !spotlight.persisted.disabledAll);
   const firstBuyableNodeId = nodes.find(n => status.get(n.id) === 'buyable')?.id ?? null;
+  const canGuideSkillTree = isSkillTreeKnown(save) && availableStars(save, fighter) > 0 && Boolean(firstBuyableNodeId);
 
   const rootBounds = useMemo(() => {
     if (roots.length === 0) return null;
@@ -244,15 +245,15 @@ const SkillTree: React.FC<Props> = ({ save, fighter, onChange, onBack, scrollRef
   const rootsTargetRef = useSpotlightTarget('skill:roots', { enabled: Boolean(rootBounds), scrollRef });
 
   useEffect(() => {
-    if (!triggerTour) return;
+    if (!triggerTour || !canGuideSkillTree) return;
     const t = setTimeout(() => {
       triggerTour('adv_skill_tree_walkthrough', { speaker: fighter });
     }, 320);
     return () => clearTimeout(t);
-  }, [triggerTour, fighter]);
+  }, [triggerTour, canGuideSkillTree, fighter]);
 
   useEffect(() => () => {
-    dismissTransient?.();
+    dismissTransient?.('adv_skill_tree_walkthrough');
   }, [dismissTransient]);
 
   return (
@@ -269,7 +270,7 @@ const SkillTree: React.FC<Props> = ({ save, fighter, onChange, onBack, scrollRef
             <Text style={st.title} numberOfLines={1}>{fighter}</Text>
             <Text style={st.sub} numberOfLines={1}>{spentHere}/{ACTIVE_TREE_CAP}★ spent</Text>
           </View>
-          {skillTourPending && (
+          {showSkillHelp && (
             <SpotlightHelpButton tourId="adv_skill_tree_walkthrough" compact testID="skill-tree-help-btn" />
           )}
           <SpotlightTarget id="skill:stars">

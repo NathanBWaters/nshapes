@@ -28,7 +28,6 @@ import { WeaponOfferRow, type OfferBadge } from '@/adventure/components/SharedCa
 import { Btn, Eyebrow, INK, TONE } from '@/adventure/components/ui';
 import { band, sfx } from '@/audio';
 import { SpotlightHelpButton, SpotlightTarget } from '@/spotlight';
-import { useAutoSpotlight } from '../hooks/useAutoSpotlight';
 import { clashesWithBelt, spireWeaponSynergyOverlap } from '../engine/bridge';
 import { MAX_SUMMIT_WEAPONS, vaultBonusCoins } from '../engine/runState';
 import type { SpireCoopReadyBarrier, SpireRun, SpireTreasureState } from '../types';
@@ -54,13 +53,6 @@ const SpireTreasure: React.FC<Props> = ({ run, treasure, coopReady, onClaim, onL
   const [swapping, setSwapping] = useState(false);
   const [doubledCoins, setDoubledCoins] = useState(false);
   const treasureScrollRef = useRef<ScrollView | null>(null);
-  useAutoSpotlight({
-    tourId: 'spire_treasure_vault',
-    speaker: run.fighter,
-    enabled: !treasure.claimed,
-    delayMs: 420,
-    dismissOnUnmount: true,
-  });
 
   // Chest reveal choreography: anticipation crouch → pop-open leap → playful spring settle + open-center gold ring
   const chestScaleX = useSharedValue(1);
@@ -264,7 +256,9 @@ const SpireTreasure: React.FC<Props> = ({ run, treasure, coopReady, onClaim, onL
               <View style={st.card}>
                 <View style={st.secRow}>
                   <Text style={st.sec}>CHOOSE YOUR BONUS TREASURE</Text>
-                  <SpotlightHelpButton tourId="spire_treasure_vault" compact testID="spire-treasure-help-btn" />
+                  {!coopReady && (
+                    <SpotlightHelpButton tourId="spire_treasure_vault" compact testID="spire-treasure-help-btn" />
+                  )}
                 </View>
 
                 <SpotlightTarget id="spire:treasure-choices" scrollRef={treasureScrollRef}>

@@ -190,7 +190,7 @@ export const SpireFighterKitCard: React.FC<SpireFighterKitCardProps> = ({
           <View style={st.summitBonusRow} testID="spire-setup-evo-bonus">
             <Icon name="lorc/crystal-shine" size={13} color={TONE.evoReady} noShadow />
             <Text style={st.summitBonusText}>
-              Elites awaken 1 of 3 Weapon Evolutions · Lab Tier 1 (+2s) active
+              Elites unlock Weapon Evolutions (1 of 3) · Evolutions last +2s longer
             </Text>
           </View>
         )}

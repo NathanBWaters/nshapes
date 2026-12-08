@@ -30,7 +30,7 @@ import { SpotlightHelpButton, SpotlightTarget } from '@/spotlight';
 import { useAutoSpotlight } from '../hooks/useAutoSpotlight';
 import { formatAscensionDescription } from '../data/displayCopy';
 import { getSummitDailyMutator } from '../data/dailyModifiers';
-import { buildSpireWeaponBuilds, spireEquippedEvolutions, spireHeldWeapons } from '../engine/bridge';
+import { buildSpireWeaponBuilds, isCoopPartySize, spireEquippedEvolutions, spireHeldWeapons } from '../engine/bridge';
 import { MAX_SUMMIT_WEAPONS } from '../engine/runState';
 import type { SpireRun } from '../types';
 import {
@@ -78,10 +78,12 @@ const SpireBuildModal: React.FC<Props> = ({
   const bonusDmg = heavyTier > 0 ? (getUpgrade('heavy_hitter').bonusDamage?.(heavyTier) ?? heavyTier) : 0;
   const bonusClock = (run.upgrades?.hourglass ?? 0) * 8;
   const buildScrollRef = useRef<ScrollView | null>(null);
+  const hasMeaningfulBuildIntro =
+    run.weapons.length > 1 || (run.unlockedEvolutions?.length ?? 0) > 0;
   useAutoSpotlight({
     tourId: 'spire_build_evolutions',
     speaker: run.fighter,
-    enabled: visible,
+    enabled: visible && !isCoopPartySize(run.coopPartySize) && hasMeaningfulBuildIntro,
     delayMs: 360,
     dismissWhenDisabled: true,
     dismissOnUnmount: true,

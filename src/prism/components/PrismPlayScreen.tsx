@@ -424,7 +424,7 @@ const PrismPlayScreen: React.FC<PrismPlayScreenProps> = ({
       <TouchableOpacity
         testID="prism-toggle-blueprint"
         accessibilityRole="button"
-        accessibilityLabel={`Blueprint Assist ${blueprintAssist ? 'on' : 'off'}`}
+        accessibilityLabel={`Match Helper ${blueprintAssist ? 'on' : 'off'}`}
         hitSlop={4}
         onPress={onToggleBlueprint}
         style={[
@@ -444,11 +444,12 @@ const PrismPlayScreen: React.FC<PrismPlayScreenProps> = ({
         <Text
           style={[
             styles.headerToggleText,
+            compactHeader && styles.headerToggleTextCompact,
             blueprintAssist && styles.headerToggleTextActive,
           ]}
           numberOfLines={1}
         >
-          Hint
+          Helper
         </Text>
       </TouchableOpacity>
 
@@ -473,10 +474,14 @@ const PrismPlayScreen: React.FC<PrismPlayScreenProps> = ({
           noShadow
         />
         <Text
-          style={[styles.headerToggleText, colorblind && styles.headerToggleTextActive]}
+          style={[
+            styles.headerToggleText,
+            compactHeader && styles.headerToggleTextCompact,
+            colorblind && styles.headerToggleTextActive,
+          ]}
           numberOfLines={1}
         >
-          CB
+          Color
         </Text>
       </TouchableOpacity>
 
@@ -617,8 +622,8 @@ const PrismPlayScreen: React.FC<PrismPlayScreenProps> = ({
         accessibilityRole="button"
         accessibilityLabel={
           canPlay
-            ? `Play Trio for ${formatScore(preview.estimatedTotal)} points`
-            : 'Play Trio'
+            ? `Play Match for ${formatScore(preview.estimatedTotal)} points`
+            : 'Play Match'
         }
         accessibilityState={{ disabled: !canPlay }}
         disabled={!canPlay}
@@ -648,8 +653,8 @@ const PrismPlayScreen: React.FC<PrismPlayScreenProps> = ({
           numberOfLines={1}
         >
           {canPlay
-            ? `PLAY TRIO (+${formatScore(preview.estimatedTotal)})`
-            : `PLAY TRIO (${run.selectedIndices.length}/3)`}
+            ? `PLAY MATCH (+${formatScore(preview.estimatedTotal)})`
+            : `PLAY MATCH (${run.selectedIndices.length}/3)`}
         </Text>
       </TouchableOpacity>
 
@@ -894,7 +899,7 @@ const PrismPlayScreen: React.FC<PrismPlayScreenProps> = ({
             <View style={styles.hotkeyLegend}>
               <Text style={styles.hotkeyLegendTitle}>SHORTCUTS</Text>
               <Text style={styles.hotkeyLegendText}>
-                {run.board.length <= 9 ? '1–9' : '1–9, 0, -, ='} Select • Space/Enter Play • D Discard • C Clear • H Hint • Esc Menu
+                {run.board.length <= 9 ? '1–9' : '1–9, 0, -, ='} Select • Space/Enter Play • D Discard • C Clear • H Helper • Esc Menu
               </Text>
             </View>
           )}
@@ -1082,7 +1087,7 @@ const styles = StyleSheet.create({
   togglesRowCompact: {
     flex: 1,
     justifyContent: 'flex-end',
-    gap: 4,
+    gap: 3,
   },
   togglesRowSpread: {
     width: '100%',
@@ -1102,10 +1107,10 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(255, 253, 247, 0.05)',
   },
   headerToggleBtnMobile: {
-    minWidth: 30,
+    minWidth: 28,
     minHeight: 30,
-    paddingHorizontal: 6,
-    gap: 3,
+    paddingHorizontal: 5,
+    gap: 2,
     borderRadius: 7,
     flexShrink: 1,
   },
@@ -1122,6 +1127,9 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     color: PRISM_THEME.textMuted,
     flexShrink: 1,
+  },
+  headerToggleTextCompact: {
+    fontSize: 10.5,
   },
   headerToggleTextActive: {
     color: PRISM_THEME.gold,
@@ -1394,24 +1402,24 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     flexWrap: 'nowrap',
-    gap: 4,
-    paddingHorizontal: 10,
+    gap: 3,
+    paddingHorizontal: 8,
     paddingTop: 4,
     paddingBottom: 4,
   },
   mobileHeaderLeft: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
+    gap: 3,
     flexShrink: 1,
   },
   mobileDeckBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 3,
-    minWidth: 30,
+    gap: 2,
+    minWidth: 28,
     minHeight: 30,
-    paddingHorizontal: 7,
+    paddingHorizontal: 6,
     borderRadius: 7,
     backgroundColor: 'rgba(255, 253, 247, 0.05)',
     flexShrink: 1,

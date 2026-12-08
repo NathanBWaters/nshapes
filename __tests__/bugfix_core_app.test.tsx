@@ -820,20 +820,13 @@ describe('Core App Bugfix Regressions', () => {
           ctrl = useSpotlight();
           React.useEffect(() => {
             const refA = { current: null };
-            const refB = { current: null };
             ctrl!.registerTarget({
-              id: 'combat:foe-bar',
+              id: 'combat:parry-bar',
               ref: refA,
-              measure: () => Promise.resolve({ x: 10, y: 20, width: 120, height: 32 }),
-            });
-            ctrl!.registerTarget({
-              id: 'combat:board',
-              ref: refB,
-              measure: () => Promise.resolve({ x: 10, y: 120, width: 300, height: 300 }),
+              measure: () => Promise.resolve({ x: 10, y: 20, width: 280, height: 32 }),
             });
             return () => {
-              ctrl!.unregisterTarget('combat:foe-bar', refA);
-              ctrl!.unregisterTarget('combat:board', refB);
+              ctrl!.unregisterTarget('combat:parry-bar', refA);
             };
           }, []);
           return <View />;
@@ -848,7 +841,7 @@ describe('Core App Bugfix Regressions', () => {
         );
 
         await act(async () => {
-          ctrl!.triggerTour('combat_first_battle', { force: true });
+          ctrl!.triggerTour('combat_counter_bar', { force: true });
           await Promise.resolve();
           await Promise.resolve();
         });

@@ -95,6 +95,7 @@ import { consecutiveLossesFor } from '../data/relief';
 import { COACH_KEYS, isMapAndCampUnlocked, type ResultApplication } from '../progress';
 import {
   EVO_ALMOST_COACH_KEY,
+  FIRST_MISMATCH_PAUSE_COACH_KEY,
   checksOfSet,
   computeLiveGuidance,
   describeSingleCardTraits,
@@ -149,9 +150,8 @@ import { SpotlightTarget, useSpotlightOptional } from '@/spotlight';
 import { useCombatSpotlights } from '@/spotlight/useCombatSpotlights';
 import { samplePaceHpPct, type PaceTracePoint } from '@/social/protocol';
 
-/** 1-time local coach keys for plain-English Stagger explanation & paused first mismatch breakdown */
-const FIRST_STAGGER_COACH_KEY = 'parry:first_stagger';
-const FIRST_MISMATCH_PAUSE_COACH_KEY = 'match:first_mismatch_pause';
+/** 1-time coach key for plain-English Stagger explanation */
+const FIRST_STAGGER_COACH_KEY = COACH_KEYS.parryFirstStagger;
 
 /** True when default-imported react-native-svg `Svg` is a real/mocked component (guards Jest suites using bare jest.setup.js SVG mock). */
 const CAN_RENDER_SVG_CARDS =
@@ -494,6 +494,11 @@ const AdventureRun: React.FC<Props> = ({
   const [assistsUsed, setAssistsUsed] = useState(0);
   const assistShownThisMatchRef = useRef(false);
   const [eventBannerNote, setEventBannerNote] = useState<string | null>(null);
+  const eventBannerTtlRef = useRef(4500);
+  const showEventBanner = useCallback((text: string, ttlMs = 4500) => {
+    eventBannerTtlRef.current = ttlMs;
+    setEventBannerNote(text);
+  }, []);
   const [boardCue, setBoardCue] = useState<{
     seq: number;
     kind: 'board_wipe' | 'slot_empower' | 'shading_on' | 'shading_quenched';
@@ -512,10 +517,6 @@ const AdventureRun: React.FC<Props> = ({
   const anchors = useAnchors();
   const [tips, setTips] = useState<Tip[]>([]);
   const tip = isReplayClean ? null : (tips[0] ?? null);
-  const pushTip = useCallback((t: Tip) => {
-    if (isReplayClean) return;
-    setTips(q => (q.some(x => x.id === t.id) ? q : [...q, t]));
-  }, [isReplayClean]);
   const seenCoach = useRef(new Set(save.seenCoachMarks));
   /** Evolutions that already showed their cut-in once (repeat awakenings use non-blocking banner) */
   const seenCutInEvosRef = useRef<Set<string>>(new Set(save.discoveredEvolutions));
@@ -636,6 +637,16 @@ const AdventureRun: React.FC<Props> = ({
   }, [arrangement, replayDriver?.suppressMusic]); // eslint-disable-line react-hooks/exhaustive-deps
   const spotlight = useSpotlightOptional();
   const spotlightFrozen = Boolean(spotlight?.isActive);
+
+  // Auto-dismiss transient StageBubble notes only while the fight is live (never expire unseen behind a Spotlight overlay)
+  useEffect(() => {
+    if (!eventBannerNote || spotlightFrozen || paused || !appActive) return;
+    const text = eventBannerNote;
+    const t = setTimeout(() => {
+      setEventBannerNote(prev => (prev === text ? null : prev));
+    }, eventBannerTtlRef.current);
+    return () => clearTimeout(t);
+  }, [eventBannerNote, spotlightFrozen, paused, appActive]);
   const stageOriginRef = useRef<View | null>(null);
   const attachStageRootRef = useCallback(
     (node: View | null) => {
@@ -965,33 +976,13 @@ const AdventureRun: React.FC<Props> = ({
       if (!fightEnded && !isCoop && e.type === 'evolution_start' && !seenCoach.current.has(COACH_KEYS.evolution)) {
         seenCoach.current.add(COACH_KEYS.evolution);
         onCoachMarkSeen(COACH_KEYS.evolution);
-        const eid = evolutionIdOfEvent(e);
-        const evoDef = eid ? getWeaponEvolution(eid) : undefined;
-        const lc = evoDef ? resolveEvolutionLifecycle(evoDef) : 'permanent';
-        // With effects on, the cut-in itself explains the evolution
+        // With effects on, the cut-in itself explains the evolution (with effects off, combat_evolution_ignited handles it without double-modal stacking)
         if (effects) setEvolutionHint(true);
-        else {
-          const durSec = Math.max(1, Math.round((evoDef?.durationMs ?? 18_000) / 1000));
-          pushTip({
-            id: COACH_KEYS.evolution,
-            title: `${evoDef?.name ?? 'Evolution'} awakened!`,
-            text: lc === 'one_shot'
-              ? `One-Shot Finisher: ${evoDef?.tagline ?? 'your evolved weapon is armed.'} Watch the badge on your weapon belt.`
-              : lc === 'permanent'
-                ? `Stays all fight: ${evoDef?.tagline ?? 'your evolved weapon is live.'} Keep triggering it to boost its Tier on your weapon belt!`
-                : `For ${durSec} seconds: ${evoDef?.tagline ?? 'your evolved weapon is live.'} Watch the gold bar on your weapon belt.`,
-            icon: evoDef?.icon ?? 'lorc/crystal-shine',
-            anchor: 'top',
-            label: 'Evolution',
-          });
-        }
       }
       if (e.type === 'power_up' && !seenCoach.current.has(COACH_KEYS.weaponGrowth)) {
         seenCoach.current.add(COACH_KEYS.weaponGrowth);
         onCoachMarkSeen(COACH_KEYS.weaponGrowth);
-        const msg = 'Weapon grew stronger for this fight! Tap your belt to see how.';
-        setEventBannerNote(msg);
-        later(() => setEventBannerNote(prev => (prev === msg ? null : prev)), 4500);
+        showEventBanner('Weapon grew stronger for this fight! Tap your belt to see how.');
       }
       for (const cm of COACH_BY_EVENT.get(e.type) ?? []) {
         // A fighter's own tip is for that fighter (everyone chains Combos; only Sly Fox is paid for them)
@@ -1000,8 +991,7 @@ const AdventureRun: React.FC<Props> = ({
         seenCoach.current.add(cm.id);
         onCoachMarkSeen(cm.id);
         // Show reactive tips in the live non-blocking coach banner instead of freezing the board
-        setEventBannerNote(cm.text);
-        later(() => setEventBannerNote(prev => (prev === cm.text ? null : prev)), 4500);
+        showEventBanner(cm.text);
       }
     }
     dispatch({ type: 'CLEAR_EVENTS', upTo: lastEventId.current - 20 });
@@ -1888,8 +1878,7 @@ const AdventureRun: React.FC<Props> = ({
       const staggerMsg = `Attack blocked! Foe is STAGGERED — your next matches deal +${PARRY_RULES.staggerFlatBonus} & ×${PARRY_RULES.staggerDamageMult} bonus damage!`;
       seenCoach.current.add(FIRST_STAGGER_COACH_KEY);
       onCoachMarkSeen(FIRST_STAGGER_COACH_KEY);
-      setEventBannerNote(staggerMsg);
-      later(() => setEventBannerNote(prev => (prev === staggerMsg ? null : prev)), 5200);
+      showEventBanner(staggerMsg, 5200);
       return;
     }
     const callout = parryOnboardingCallout(run.parry, {
@@ -1901,9 +1890,8 @@ const AdventureRun: React.FC<Props> = ({
     if (!callout) return;
     seenCoach.current.add(callout.key);
     onCoachMarkSeen(callout.key);
-    setEventBannerNote(callout.text);
-    later(() => setEventBannerNote(prev => (prev === callout.text ? null : prev)), 4500);
-  }, [run.parry?.phase, run.parry?.warned, run.parry?.msLeft, ended, practice, colorblind]); // eslint-disable-line react-hooks/exhaustive-deps
+    showEventBanner(callout.text, 4500);
+  }, [run.parry?.phase, run.parry?.warned, run.parry?.msLeft, ended, practice, colorblind, showEventBanner]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Non-blocking StageBubble callout the first time any equipped weapon hits Almost-Ready
   const hasAlmostReadyEvo = run.weaponEvolutions.some(e => e.phase === 'charging' && e.almostReady);
@@ -1916,9 +1904,8 @@ const AdventureRun: React.FC<Props> = ({
     if (!callout) return;
     seenCoach.current.add(callout.key);
     onCoachMarkSeen(callout.key);
-    setEventBannerNote(callout.text);
-    later(() => setEventBannerNote(prev => (prev === callout.text ? null : prev)), 4500);
-  }, [hasAlmostReadyEvo, ended, practice, colorblind]); // eslint-disable-line react-hooks/exhaustive-deps
+    showEventBanner(callout.text, 4500);
+  }, [hasAlmostReadyEvo, ended, practice, colorblind, showEventBanner]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Tactical Sacrifice / Redraw: unlocked from 2-6 onward (and practice) when hearts > 1
   const sacrificeUnlocked = !isReplayClean && isSacrificeUnlocked(level) && run.hearts !== null && run.maxHearts !== null;

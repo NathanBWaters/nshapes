@@ -212,7 +212,7 @@ const PrismResults: React.FC<PrismResultsProps> = ({
                 <Text style={[styles.statValue, { color: PRISM_THEME.gold }]}>
                   {formatScore(run.stats.bestSingleSet)}
                 </Text>
-                <Text style={styles.statLabel}>BEST SET</Text>
+                <Text style={styles.statLabel}>BEST MATCH</Text>
               </View>
               <View style={styles.statVertDivider} />
               <View style={styles.statCell}>
@@ -228,7 +228,7 @@ const PrismResults: React.FC<PrismResultsProps> = ({
             <View style={styles.statsRow}>
               <View style={styles.statCell}>
                 <Text style={styles.statValue}>{run.stats.setsPlayed}</Text>
-                <Text style={styles.statLabel}>SETS</Text>
+                <Text style={styles.statLabel}>MATCHES</Text>
               </View>
               <View style={styles.statVertDivider} />
               <View style={styles.statCell}>

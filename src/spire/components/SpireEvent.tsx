@@ -14,8 +14,7 @@ import { getSynergyAttrMeta } from '@/adventure/ui/synergyMeta';
 import { SkillNodeRow, WeaponOfferRow, type OfferBadge } from '@/adventure/components/SharedCards';
 import { Btn, DARK, Eyebrow, INK, TONE } from '@/adventure/components/ui';
 import { band, sfx } from '@/audio';
-import { SpotlightTarget } from '@/spotlight';
-import { useAutoSpotlight } from '../hooks/useAutoSpotlight';
+import { SpotlightHelpButton, SpotlightTarget } from '@/spotlight';
 import { formatSpireEventDisplay, formatSpireEventOutcomeText } from '../data/displayCopy';
 import { getSpireEvent } from '../data/events';
 import { clashesWithBelt, isCoopPartySize, spireHeldWeapons, spireWeaponSynergyOverlap } from '../engine/bridge';
@@ -51,13 +50,6 @@ const SpireEvent: React.FC<Props> = ({
   const eventScrollRef = useRef<ScrollView | null>(null);
   const def = formatSpireEventDisplay(getSpireEvent(eventState.eventId));
   const formattedOutcomeText = formatSpireEventOutcomeText(eventState.eventId, eventState.outcomeText);
-  useAutoSpotlight({
-    tourId: 'spire_mystery_event',
-    speaker: run.fighter,
-    enabled: !eventState.resolved && !coopReady,
-    delayMs: 380,
-    dismissOnUnmount: true,
-  });
   const held = spireHeldWeapons(run);
   const oneHpLocked = hasSpireOneHpLock(run);
   const isCoopEvent = Boolean(coopReady || isCoopPartySize(run.coopPartySize));
@@ -83,6 +75,9 @@ const SpireEvent: React.FC<Props> = ({
               <Eyebrow text="MYSTERY ENCOUNTER" color={COLORS.actionYellow} />
               <Text style={st.title}>{def.title}</Text>
             </View>
+            {!eventState.resolved && !coopReady && (
+              <SpotlightHelpButton tourId="spire_mystery_event" compact dark testID="spire-event-help-btn" />
+            )}
           </View>
           <Text style={st.storyText}>{def.story}</Text>
         </SpireStaggerItem>

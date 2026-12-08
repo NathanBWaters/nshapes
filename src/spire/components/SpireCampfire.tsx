@@ -31,8 +31,7 @@ import {
 import { SkillNodeRow, WeaponOfferRow } from '@/adventure/components/SharedCards';
 import { Btn, DARK, Eyebrow, INK, TONE } from '@/adventure/components/ui';
 import { band, sfx } from '@/audio';
-import { SpotlightTarget } from '@/spotlight';
-import { useAutoSpotlight } from '../hooks/useAutoSpotlight';
+import { SpotlightHelpButton, SpotlightTarget } from '@/spotlight';
 import { buildSpireWeaponBuilds, spireEquippedEvolutions, spireHeldWeapons } from '../engine/bridge';
 import { hasSpireOneHpLock } from '../engine/runState';
 import type { SpireCampfireState, SpireCoopCampfireConfig, SpireRun } from '../types';
@@ -143,13 +142,6 @@ const SpireCampfire: React.FC<Props> = ({
 
   const swapKey = campfire.resolved ? 'resolved' : subMode;
   const campfireScrollRef = useRef<ScrollView | null>(null);
-  useAutoSpotlight({
-    tourId: 'spire_campfire_intro',
-    speaker: run.fighter,
-    enabled: !campfire.resolved && subMode === 'main' && !coopCampfire,
-    delayMs: 420,
-    dismissOnUnmount: true,
-  });
 
   return (
     <View style={st.root} testID="spire-campfire">
@@ -169,6 +161,9 @@ const SpireCampfire: React.FC<Props> = ({
               <Text style={st.title}>Crackling Embers</Text>
               <Text style={st.sub}>Take one action before ascending the Summit.</Text>
             </View>
+            {!campfire.resolved && subMode === 'main' && !coopCampfire && (
+              <SpotlightHelpButton tourId="spire_campfire_intro" compact dark testID="spire-campfire-help-btn" />
+            )}
             <View style={st.fireStage}>
               <Animated.View pointerEvents="none" style={[st.fireRing, ringAnim]}>
                 <Svg width={56} height={56} viewBox="0 0 56 56">
