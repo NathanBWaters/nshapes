@@ -8,20 +8,33 @@
  * Zero risk to the live game: strictly inside `app/dev/`, auto-stripped from ALL production
  * bundles by `metro.config.js` (`blockList` + dev-only `.glb` assetExt).
  */
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Image,
   Platform,
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   TouchableOpacity,
   View,
+  useWindowDimensions,
   type ImageSourcePropType,
 } from 'react-native';
 import { router } from 'expo-router';
 import Icon from '@/components/Icon';
+import { EnemyAvatar } from '@/components/enemies';
+import {
+  Enemy3DPreview,
+  getClipsForEnemy3D,
+  getNextEnemy3DClip,
+  type Enemy3DClipId,
+  type Enemy3DTelemetry,
+} from '@/components/enemies/Enemy3DPreview';
+import { hasEnemySpriteAtlas } from '@/components/enemies/enemySpriteRegistry';
+import { useAppActive } from '@/hooks/useAppActive';
 import { COLORS, RADIUS } from '@/utils/colors';
+import type { EnemyAmbientMood } from '@/utils/enemyAnimations';
 import { MONO_FONT } from '@/utils/fonts';
 import { MOCHI_INK } from '@/rig/mannequin';
 import { CHARACTERS, CHARACTERS_BY_ID } from '@/rig/characters';
@@ -29,6 +42,15 @@ import { COSMETICS_BY_SLOT } from '@/rig/cosmetics';
 import { EYE_STYLES } from '@/rig/emotions';
 import type { CosmeticSlot, EyeStyleId, RigCharacterId } from '@/rig/types';
 import { resolveCharacter3DGlbUrl } from '@/three/character3DAssets';
+import {
+  ALL_ENEMY_3D_NAMES,
+  ENEMY_3D_PROFILES,
+  getEnemy3DProfile,
+  type Enemy3DFamily,
+  type Enemy3DProfile,
+} from '@/three/enemy3DProfiles';
+import { getAvailableEnemy3DNames, hasEnemy3DAsset } from '@/three/enemy3DAssets';
+import { DEFAULT_ENEMY_TOON_STYLE } from '@/three/enemyToonRenderer';
 import {
   AxolotlToonController,
   DEFAULT_TOON_STYLE,
@@ -265,7 +287,672 @@ const PROGRESSION_TABS: readonly { id: ProgressionTab; label: string; img: Image
   },
 ];
 
+type SandboxMode = 'fighters' | 'enemies';
+type EnemyFilterId = 'all' | 'bosses_only' | Enemy3DFamily;
+
+const ENEMY_FILTER_TABS: readonly { id: EnemyFilterId; label: string }[] = [
+  { id: 'all', label: 'All' },
+  { id: 'bosses_only', label: 'Bosses' },
+  { id: 'rodents', label: 'Rodents' },
+  { id: 'beasts', label: 'Beasts' },
+  { id: 'winged', label: 'Winged' },
+  { id: 'reptiles', label: 'Reptiles' },
+  { id: 'bosses', label: 'Arcane & Aquatic' },
+];
+
+const ENEMY_CAMERA_PRESETS: readonly { label: string; yaw: number; pitch: number; zoom: number }[] = [
+  { label: '0°', yaw: 0, pitch: 0, zoom: 1.0 },
+  { label: '3/4', yaw: 32, pitch: 4, zoom: 1.0 },
+  { label: 'Side', yaw: 90, pitch: 0, zoom: 0.92 },
+  { label: 'Back', yaw: 180, pitch: 0, zoom: 1.0 },
+  { label: 'Hero 3/4', yaw: -26, pitch: 8, zoom: 1.05 },
+];
+
+function clipToEnemy2DMood(clip: Enemy3DClipId): EnemyAmbientMood {
+  switch (clip) {
+    case 'sleepy':
+      return 'sleepy';
+    case 'hurt':
+      return 'cornered';
+    case 'defeat':
+      return 'defeat';
+    case 'windup':
+    case 'attack':
+      return 'enraged';
+    default:
+      return 'menacing';
+  }
+}
+
+function matchesEnemyFilter(profile: Enemy3DProfile, filter: EnemyFilterId): boolean {
+  if (filter === 'all') return true;
+  if (filter === 'bosses_only') return profile.isBoss;
+  return profile.family === filter;
+}
+
 export default function ThreeDSandboxScreen() {
+  const [sandboxMode, setSandboxMode] = useState<SandboxMode>('fighters');
+  const [headerSubject, setHeaderSubject] = useState<string>(
+    (CHARACTERS_BY_ID.axolotl ?? CHARACTERS[0]).name
+  );
+  const availableEnemyCount = useMemo(() => getAvailableEnemy3DNames().length, []);
+
+  return (
+    <View style={st.root} testID="dev-3d-sandbox">
+      {/* Shared Header + Mutual-Exclusion Fighters | Enemies (84) Mode Switch */}
+      <View style={st.header}>
+        <TouchableOpacity
+          testID="sandbox3d-back"
+          onPress={() => router.push('/dev')}
+          style={st.backBtn}
+          accessibilityLabel="Back to Dev Studio Hub"
+        >
+          <Icon name="ui/back-arrow" size={18} color={INK} noShadow />
+        </TouchableOpacity>
+        <View style={{ flex: 1, minWidth: 160 }}>
+          <Text style={st.eyebrow} numberOfLines={1}>
+            {sandboxMode === 'enemies'
+              ? `ALL ${ALL_ENEMY_3D_NAMES.length} ENEMIES · 3D TOON BESTIARY SANDBOX · SINGLE WEBGL2 CONTEXT`
+              : `ALL ${CHARACTERS.length} FIGHTERS · 3D TOON SANDBOX · TRACK A (BLENDER 5.3 + THREE.JS)`}
+          </Text>
+          <Text style={st.title} numberOfLines={1}>
+            {headerSubject.toUpperCase()} · 3D CEL STUDIO
+          </Text>
+        </View>
+        <View style={st.modeSwitchBar} testID="sandbox3d-mode-bar">
+          <TouchableOpacity
+            testID="sandbox3d-tab-fighters"
+            onPress={() => setSandboxMode('fighters')}
+            style={[st.modeSwitchBtn, sandboxMode === 'fighters' && st.modeSwitchBtnActive]}
+          >
+            <Text
+              style={[
+                st.modeSwitchText,
+                sandboxMode === 'fighters' && st.modeSwitchTextActive,
+              ]}
+            >
+              Fighters ({CHARACTERS.length})
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            testID="sandbox3d-tab-enemies"
+            onPress={() => setSandboxMode('enemies')}
+            style={[st.modeSwitchBtn, sandboxMode === 'enemies' && st.modeSwitchBtnTeal]}
+          >
+            <Text
+              style={[
+                st.modeSwitchText,
+                sandboxMode === 'enemies' && st.modeSwitchTextActive,
+              ]}
+            >
+              Enemies ({ALL_ENEMY_3D_NAMES.length})
+            </Text>
+          </TouchableOpacity>
+        </View>
+        <View style={st.passPill}>
+          <Text style={st.passPillText}>
+            {sandboxMode === 'enemies'
+              ? `${availableEnemyCount} / ${ALL_ENEMY_3D_NAMES.length} GLBS LIVE`
+              : `${CHARACTERS.length} / ${CHARACTERS.length} ROSTER LIVE`}
+          </Text>
+        </View>
+      </View>
+
+      {/* Strictly mount ONLY one WebGL2 panel at a time so switching disposes the other context! */}
+      {sandboxMode === 'enemies' ? (
+        <EnemySandboxPanel onSubjectChange={setHeaderSubject} />
+      ) : (
+        <FighterSandboxPanel onSubjectChange={setHeaderSubject} />
+      )}
+    </View>
+  );
+}
+
+const EnemySandboxPanel: React.FC<{ onSubjectChange: (name: string) => void }> = ({
+  onSubjectChange,
+}) => {
+  const appActive = useAppActive();
+  const { width: viewportW } = useWindowDimensions();
+  const preview3DSize = Math.min(340, Math.max(240, Math.round(viewportW - 76)));
+  const initialEnemy = useMemo(
+    () => getAvailableEnemy3DNames()[0] ?? 'Training Dummy',
+    []
+  );
+  const [activeEnemyName, setActiveEnemyName] = useState<string>(initialEnemy);
+  const [familyFilter, setFamilyFilter] = useState<EnemyFilterId>('all');
+  const [tierFilter, setTierFilter] = useState<0 | 1 | 2 | 3 | 4>(0);
+  const [searchQuery, setSearchQuery] = useState<string>('');
+  const [enemyFacing, setEnemyFacing] = useState<'left' | 'front'>('left');
+
+  // Playback & Pose state
+  const [activeClip, setActiveClip] = useState<Enemy3DClipId>('idle');
+  const [isPlaying, setIsPlaying] = useState<boolean>(true);
+  const [scrubT, setScrubT] = useState<number>(0.25);
+
+  // Camera & Style state
+  const [yawDeg, setYawDeg] = useState<number>(0);
+  const [pitchDeg, setPitchDeg] = useState<number>(0);
+  const [zoom, setZoom] = useState<number>(1.0);
+  const [autoSpin, setAutoSpin] = useState<boolean>(false);
+  const [showOutlines, setShowOutlines] = useState<boolean>(DEFAULT_ENEMY_TOON_STYLE.showOutlines);
+  const [outlinePx, setOutlinePx] = useState<number>(DEFAULT_ENEMY_TOON_STYLE.outlinePx);
+  const [wireframe, setWireframe] = useState<boolean>(false);
+  const [showGroundShadow, setShowGroundShadow] = useState<boolean>(true);
+
+  // Telemetry state
+  const [telemetry, setTelemetry] = useState<Enemy3DTelemetry | null>(null);
+  const [liveFps, setLiveFps] = useState<number>(60);
+  const [liveFrameMs, setLiveFrameMs] = useState<number>(0);
+
+  useEffect(() => {
+    onSubjectChange(activeEnemyName);
+  }, [activeEnemyName, onSubjectChange]);
+
+  const activeProfile = getEnemy3DProfile(activeEnemyName);
+  const activeClips = useMemo(
+    () => getClipsForEnemy3D(activeProfile.naturallySleepy),
+    [activeProfile.naturallySleepy]
+  );
+  const effectiveClip: Enemy3DClipId =
+    activeClip === 'sleepy' && !activeProfile.naturallySleepy ? 'idle' : activeClip;
+  const activeClipMeta =
+    activeClips.find((c) => c.id === effectiveClip) ?? activeClips[0];
+  const has3DAsset = hasEnemy3DAsset(activeEnemyName);
+  const has2DAtlas = hasEnemySpriteAtlas(activeEnemyName);
+  const syncedMood = clipToEnemy2DMood(effectiveClip);
+
+  const filterCounts = useMemo(() => {
+    const out: Record<EnemyFilterId, number> = {
+      all: ALL_ENEMY_3D_NAMES.length,
+      bosses_only: 0,
+      rodents: 0,
+      beasts: 0,
+      winged: 0,
+      reptiles: 0,
+      bosses: 0,
+    };
+    for (const name of ALL_ENEMY_3D_NAMES) {
+      const p = ENEMY_3D_PROFILES[name];
+      if (!p) continue;
+      if (p.isBoss) out.bosses_only += 1;
+      out[p.family] += 1;
+    }
+    return out;
+  }, []);
+
+  const filteredEnemies = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return ALL_ENEMY_3D_NAMES.filter((name) => {
+      const p = getEnemy3DProfile(name);
+      if (!matchesEnemyFilter(p, familyFilter)) return false;
+      if (tierFilter !== 0 && p.defaultTier !== tierFilter) return false;
+      if (!q) return true;
+      return (
+        p.enemyName.toLowerCase().includes(q) ||
+        p.glbSlug.toLowerCase().includes(q) ||
+        p.bodyPlan.toLowerCase().includes(q) ||
+        p.family.toLowerCase().includes(q)
+      );
+    });
+  }, [familyFilter, tierFilter, searchQuery]);
+
+  const handleSelectEnemy = useCallback((enemyName: string) => {
+    setActiveEnemyName(enemyName);
+    const p = getEnemy3DProfile(enemyName);
+    if (!p.naturallySleepy) {
+      setActiveClip((prev) => (prev === 'sleepy' ? 'idle' : prev));
+    }
+  }, []);
+
+  const handleSelectClip = useCallback(
+    (clipId: Enemy3DClipId) => {
+      setActiveClip(clipId);
+      if (!isPlaying) {
+        const meta = activeClips.find((c) => c.id === clipId);
+        setScrubT(meta ? meta.peakT : 0.5);
+      }
+    },
+    [activeClips, isPlaying]
+  );
+
+  const handleOrbitChange = useCallback((yaw: number, pitch: number) => {
+    setAutoSpin(false);
+    setYawDeg(yaw);
+    setPitchDeg(pitch);
+  }, []);
+
+  const handleTap3D = useCallback(() => {
+    setActiveClip((prev) => getNextEnemy3DClip(prev, activeProfile.naturallySleepy));
+  }, [activeProfile.naturallySleepy]);
+
+  const handleFrameMetrics = useCallback((fps: number, frameMs: number, normT: number) => {
+    setLiveFps(fps);
+    setLiveFrameMs(frameMs);
+    setScrubT(normT);
+  }, []);
+
+  const overrideEntries = useMemo(
+    () =>
+      activeProfile.paletteOverrides
+        ? Object.entries(activeProfile.paletteOverrides)
+        : [],
+    [activeProfile.paletteOverrides]
+  );
+
+  return (
+    <ScrollView contentContainerStyle={st.body} testID="sandbox3d-enemies-panel">
+      {/* Enemy Roster Filter & Picker Card */}
+      <View style={st.bannerCard}>
+        <Text style={st.bannerLead}>
+          All 84 NShapes 3D Enemies (67 Bespoke GLBs + 17 Palette-Override Siblings)
+        </Text>
+        <Text style={st.bannerSub}>
+          Single reused WebGL2 context (`EnemyToonController`) comparing live 2D-cel 3D enemies side-by-side
+          with their 2D `EnemyAvatar` (Wave 1 `8×8` WebP atlas or procedural SVG rig).
+        </Text>
+
+        {/* Family / Boss Filter Chips */}
+        <View style={st.chipRow} testID="sandbox3d-enemy-family-bar">
+          {ENEMY_FILTER_TABS.map((tab) => {
+            const isOn = familyFilter === tab.id;
+            return (
+              <TouchableOpacity
+                key={tab.id}
+                testID={`sandbox3d-enemy-filter-${tab.id}`}
+                onPress={() => setFamilyFilter(tab.id)}
+                style={[st.smallChip, isOn && st.smallChipActive]}
+              >
+                <Text style={[st.smallChipText, isOn && st.smallChipTextActive]}>
+                  {tab.label} ({filterCounts[tab.id]})
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+
+        {/* Search + Tier Filter Row */}
+        <View style={st.enemySearchRow}>
+          <TextInput
+            testID="sandbox3d-enemy-search"
+            value={searchQuery}
+            onChangeText={setSearchQuery}
+            placeholder="Filter 84 enemies (name, slug, bodyPlan)…"
+            placeholderTextColor="rgba(35, 26, 22, 0.45)"
+            style={st.enemySearchInput}
+          />
+          <View style={st.chipRow}>
+            {([0, 1, 2, 3, 4] as const).map((tier) => (
+              <TouchableOpacity
+                key={tier}
+                testID={`sandbox3d-enemy-tier-${tier}`}
+                onPress={() => setTierFilter(tier)}
+                style={[st.smallChip, tierFilter === tier && st.smallChipTeal]}
+              >
+                <Text style={[st.smallChipText, tierFilter === tier && st.smallChipTextActive]}>
+                  {tier === 0 ? 'All Tiers' : `T${tier}`}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+        </View>
+
+        {/* Scrollable 84-Enemy Picker */}
+        <ScrollView
+          nestedScrollEnabled
+          style={st.enemyPickerScroll}
+          contentContainerStyle={st.chipRow}
+          testID="sandbox3d-enemy-picker"
+        >
+          {filteredEnemies.map((name) => {
+            const p = getEnemy3DProfile(name);
+            const isOn = activeEnemyName === name;
+            const ready = hasEnemy3DAsset(name);
+            return (
+              <TouchableOpacity
+                key={name}
+                testID={`sandbox3d-enemy-${name}`}
+                onPress={() => handleSelectEnemy(name)}
+                style={[
+                  st.smallChip,
+                  st.enemyChip,
+                  isOn && st.smallChipActive,
+                  !isOn && ready && st.enemyChipReady,
+                ]}
+              >
+                {ready && <View style={st.liveDot} />}
+                <Text style={[st.smallChipText, isOn && st.smallChipTextActive]}>
+                  {name}
+                </Text>
+                {p.isBoss && (
+                  <Text style={[st.enemyChipTag, st.enemyChipBossTag]}>BOSS</Text>
+                )}
+                {!p.isBespoke && (
+                  <Text style={[st.enemyChipTag, st.enemyChipVarTag]}>VAR</Text>
+                )}
+              </TouchableOpacity>
+            );
+          })}
+          {filteredEnemies.length === 0 && (
+            <Text style={st.clipNote}>No enemies match “{searchQuery}”.</Text>
+          )}
+        </ScrollView>
+      </View>
+
+      {/* Primary Side-by-Side Comparison Stage: Live 3D Enemy3DPreview vs Live 2D EnemyAvatar */}
+      <View style={st.stageGrid}>
+        {/* LEFT: Live Interactive 3D Enemy Viewport */}
+        <View style={st.stageCard}>
+          <View style={st.stageCardHead}>
+            <Text style={st.stageCardTitle}>LIVE THREE.JS 2D-CEL (60 FPS)</Text>
+            <Text style={st.stageCardBadge} testID="sandbox3d-enemy-telemetry-pill">
+              {has3DAsset && telemetry
+                ? `${liveFps} FPS · ${liveFrameMs}ms · ${telemetry.drawCalls} draws`
+                : has3DAsset
+                  ? 'Loading GLB…'
+                  : 'GLB Pending'}
+            </Text>
+          </View>
+
+          <View style={[st.viewportFrame, st.enemyViewportCenter]}>
+            <Enemy3DPreview
+              enemyName={activeEnemyName}
+              clip={effectiveClip}
+              active={appActive}
+              yawDeg={yawDeg}
+              pitchDeg={pitchDeg}
+              autoSpin={autoSpin}
+              size={preview3DSize}
+              zoom={zoom}
+              backgroundHex={PARCHMENT}
+              showStageBackdrop={false}
+              showOutlines={showOutlines}
+              outlinePx={outlinePx}
+              wireframe={wireframe}
+              showGroundShadow={showGroundShadow}
+              paused={!isPlaying}
+              seekNormT={isPlaying ? null : scrubT}
+              onOrbitChange={handleOrbitChange}
+              onTap={handleTap3D}
+              onTelemetry={setTelemetry}
+              onFrameMetrics={handleFrameMetrics}
+              onZoomChange={setZoom}
+              testID="sandbox3d-enemy-preview"
+            />
+            <View style={st.orbitHintPill} pointerEvents="none">
+              <Text style={st.orbitHintText}>
+                Drag 360° · Tap to act · Yaw {yawDeg}° · Pitch {pitchDeg}° · {Math.round(zoom * 100)}%
+              </Text>
+            </View>
+          </View>
+
+          {/* Camera Angle Presets */}
+          <View style={st.chipRow}>
+            {ENEMY_CAMERA_PRESETS.map((preset) => {
+              const isOn = !autoSpin && yawDeg === preset.yaw && pitchDeg === preset.pitch;
+              return (
+                <TouchableOpacity
+                  key={preset.label}
+                  testID={`sandbox3d-enemy-cam-${preset.label.toLowerCase().replace(/[^a-z0-9]/g, '')}`}
+                  onPress={() => {
+                    setAutoSpin(false);
+                    setYawDeg(preset.yaw);
+                    setPitchDeg(preset.pitch);
+                    setZoom(preset.zoom);
+                  }}
+                  style={[st.smallChip, isOn && st.smallChipActive]}
+                >
+                  <Text style={[st.smallChipText, isOn && st.smallChipTextActive]}>
+                    {preset.label}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+            <TouchableOpacity
+              testID="sandbox3d-enemy-autospin"
+              onPress={() => setAutoSpin((s) => !s)}
+              style={[st.smallChip, autoSpin && st.smallChipTeal]}
+            >
+              <Text style={[st.smallChipText, autoSpin && st.smallChipTextActive]}>
+                {autoSpin ? 'Spinning 360°' : 'Auto-Spin'}
+              </Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+
+        {/* RIGHT: Live 2D EnemyAvatar Target (WebP Atlas or Multi-Part SVG Rig) */}
+        <View style={st.stageCard}>
+          <View style={st.stageCardHead}>
+            <Text style={st.stageCardTitle}>
+              2D TARGET · {has2DAtlas ? '8×8 WEBP ATLAS' : '2D SVG RIG'}
+            </Text>
+            <View style={st.inlineToggle}>
+              <TouchableOpacity
+                testID="sandbox3d-enemy-facing-left"
+                onPress={() => setEnemyFacing('left')}
+                style={[st.miniTab, enemyFacing === 'left' && st.miniTabActive]}
+              >
+                <Text style={[st.miniTabText, enemyFacing === 'left' && st.miniTabTextActive]}>
+                  3/4 Left
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                testID="sandbox3d-enemy-facing-front"
+                onPress={() => setEnemyFacing('front')}
+                style={[st.miniTab, enemyFacing === 'front' && st.miniTabActive]}
+              >
+                <Text style={[st.miniTabText, enemyFacing === 'front' && st.miniTabTextActive]}>
+                  Front
+                </Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+
+          <View style={[st.viewportFrame, st.enemyViewportCenter]}>
+            <EnemyAvatar
+              enemy={activeEnemyName}
+              size={220}
+              facing={enemyFacing}
+              mood={syncedMood}
+              framed
+              interactive
+              testID="sandbox3d-enemy-2d-avatar"
+            />
+            <View style={st.orbitHintPill} pointerEvents="none">
+              <Text style={st.orbitHintText}>
+                {has2DAtlas ? 'Wave 1 8×8 WebP Atlas' : 'Procedural SVG Rig'} · Mood: {syncedMood}
+              </Text>
+            </View>
+          </View>
+
+          <Text style={st.clipNote}>
+            <Text style={st.codeInline}>{activeProfile.glbSlug}.glb</Text> · plan{' '}
+            <Text style={st.codeInline}>{activeProfile.bodyPlan}</Text> · family{' '}
+            <Text style={st.codeInline}>{activeProfile.family}</Text> · Tier{' '}
+            {activeProfile.defaultTier}
+            {activeProfile.hover ? ' · hover' : ''}
+            {activeProfile.isBoss ? ' · BOSS' : ''}
+            {activeProfile.naturallySleepy ? ' · naturallySleepy' : ''}
+          </Text>
+
+          {overrideEntries.length > 0 && (
+            <View style={st.chipRow} testID="sandbox3d-enemy-palette-overrides">
+              {overrideEntries.map(([role, hex]) => (
+                <View key={role} style={st.swatchChip}>
+                  <View style={[st.swatchDot, { backgroundColor: hex }]} />
+                  <Text style={st.swatchLabel}>
+                    {role.replace(/^Mat_/, '')} {hex}
+                  </Text>
+                </View>
+              ))}
+            </View>
+          )}
+        </View>
+      </View>
+
+      {/* Enemy Animation Clips & 2D-Cel Shader Controls */}
+      <View style={st.card}>
+        <Text style={st.sectionTitle}>ENEMY CLIPS, TIMELINE &amp; 2D-CEL SHADER</Text>
+
+        <View style={st.controlGroup}>
+          <View style={st.controlRowHead}>
+            <Text style={st.controlLabel}>
+              Animation Clips ({activeClips.length} Baked Tracks
+              {activeProfile.naturallySleepy ? ' · Includes Sleepy' : ''})
+            </Text>
+            <TouchableOpacity
+              testID="sandbox3d-enemy-play-toggle"
+              onPress={() => setIsPlaying((p) => !p)}
+              style={[st.smallChip, isPlaying ? st.smallChipTeal : st.smallChipActive]}
+            >
+              <Text style={[st.smallChipText, st.smallChipTextActive]}>
+                {isPlaying ? 'Pause' : 'Play Loop'}
+              </Text>
+            </TouchableOpacity>
+          </View>
+
+          <View style={st.chipRow}>
+            {activeClips.map((c) => (
+              <TouchableOpacity
+                key={c.id}
+                testID={`sandbox3d-enemy-clip-${c.id}`}
+                onPress={() => handleSelectClip(c.id)}
+                style={[st.chip, effectiveClip === c.id && st.chipActive]}
+              >
+                <Text style={[st.chipText, effectiveClip === c.id && st.chipTextActive]}>
+                  {c.label}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+
+          <View style={st.sliderRow}>
+            <Text style={st.sliderLabel}>Timeline: {Math.round(scrubT * 100)}%</Text>
+            {Platform.OS === 'web' && (
+              <input
+                type="range"
+                min={0}
+                max={0.99}
+                step={0.01}
+                value={scrubT}
+                onChange={(e) => {
+                  setIsPlaying(false);
+                  setScrubT(parseFloat(e.target.value));
+                }}
+                style={{ flex: 1, accentColor: CORAL }}
+                aria-label="Enemy animation timeline scrubber"
+              />
+            )}
+            <TouchableOpacity
+              testID="sandbox3d-enemy-peak-pose"
+              onPress={() => {
+                setIsPlaying(false);
+                setScrubT(activeClipMeta.peakT);
+              }}
+              style={st.smallChip}
+            >
+              <Text style={st.smallChipText}>Freeze Peak</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+
+        <View style={st.dualSliders}>
+          <View style={st.sliderBox}>
+            <Text style={st.controlLabel}>Inverted-Hull Ink Width: {outlinePx.toFixed(1)} px</Text>
+            {Platform.OS === 'web' && (
+              <input
+                type="range"
+                min={0}
+                max={8}
+                step={0.5}
+                value={outlinePx}
+                onChange={(e) => setOutlinePx(parseFloat(e.target.value))}
+                style={{ width: '100%', accentColor: INK }}
+                aria-label="Enemy inverted-hull outline thickness"
+              />
+            )}
+          </View>
+        </View>
+
+        <View style={st.chipRow}>
+          <TouchableOpacity
+            testID="sandbox3d-enemy-toggle-outlines"
+            onPress={() => setShowOutlines((v) => !v)}
+            style={[st.smallChip, showOutlines && st.smallChipActive]}
+          >
+            <Text style={[st.smallChipText, showOutlines && st.smallChipTextActive]}>
+              Ink Outlines: {showOutlines ? 'ON' : 'OFF'}
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            testID="sandbox3d-enemy-toggle-wireframe"
+            onPress={() => setWireframe((v) => !v)}
+            style={[st.smallChip, wireframe && st.smallChipTeal]}
+          >
+            <Text style={[st.smallChipText, wireframe && st.smallChipTextActive]}>
+              Wireframe: {wireframe ? 'ON' : 'OFF'}
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            testID="sandbox3d-enemy-toggle-shadow"
+            onPress={() => setShowGroundShadow((v) => !v)}
+            style={[st.smallChip, showGroundShadow && st.smallChipActive]}
+          >
+            <Text style={[st.smallChipText, showGroundShadow && st.smallChipTextActive]}>
+              Ground Shadow: {showGroundShadow ? 'ON' : 'OFF'}
+            </Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+
+      {/* Live Geometry, Bone & Clip Telemetry */}
+      <View style={st.card} testID="sandbox3d-enemy-telemetry-card">
+        <Text style={st.sectionTitle}>ENEMY 3D TELEMETRY &amp; PROFILE METADATA</Text>
+        <View style={st.statGrid}>
+          <View style={st.statCell}>
+            <Text style={st.statLabel}>TRIANGLES</Text>
+            <Text style={st.statValue}>
+              {telemetry ? telemetry.triangles.toLocaleString() : '—'}
+            </Text>
+          </View>
+          <View style={st.statCell}>
+            <Text style={st.statLabel}>VERTICES</Text>
+            <Text style={st.statValue}>
+              {telemetry ? telemetry.vertices.toLocaleString() : '—'}
+            </Text>
+          </View>
+          <View style={st.statCell}>
+            <Text style={st.statLabel}>BONES</Text>
+            <Text style={st.statValue}>{telemetry ? telemetry.bones : '—'}</Text>
+          </View>
+          <View style={st.statCell}>
+            <Text style={st.statLabel}>DRAW CALLS</Text>
+            <Text style={st.statValue}>{telemetry ? telemetry.drawCalls : '—'}</Text>
+          </View>
+          <View style={st.statCell}>
+            <Text style={st.statLabel}>CLIPS</Text>
+            <Text style={st.statValue}>{telemetry ? telemetry.clips.length : '—'}</Text>
+          </View>
+          <View style={st.statCell}>
+            <Text style={st.statLabel}>GLB STATUS</Text>
+            <Text style={[st.statValue, { color: has3DAsset ? PASS_GREEN : '#B45309' }]}>
+              {has3DAsset ? 'LIVE' : 'PENDING'}
+            </Text>
+          </View>
+        </View>
+        <Text style={st.socketList}>
+          Loaded Clips:{' '}
+          {telemetry && telemetry.clips.length > 0
+            ? telemetry.clips.join(' · ')
+            : 'Pending GLB load'}
+        </Text>
+      </View>
+    </ScrollView>
+  );
+};
+
+const FighterSandboxPanel: React.FC<{ onSubjectChange: (name: string) => void }> = ({
+  onSubjectChange,
+}) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const ctrlRef = useRef<AxolotlToonController | null>(null);
 
@@ -678,31 +1365,11 @@ export default function ThreeDSandboxScreen() {
   const activeClipDef = CLIPS.find((c) => c.id === activeClip) ?? CLIPS[0];
   const activeProgDef = PROGRESSION_TABS.find((t) => t.id === progTab) ?? PROGRESSION_TABS[0];
 
-  return (
-    <View style={st.root} testID="dev-3d-sandbox">
-      {/* Header */}
-      <View style={st.header}>
-        <TouchableOpacity
-          testID="sandbox3d-back"
-          onPress={() => router.push('/dev')}
-          style={st.backBtn}
-          accessibilityLabel="Back to Dev Studio Hub"
-        >
-          <Icon name="ui/back-arrow" size={18} color={INK} noShadow />
-        </TouchableOpacity>
-        <View style={{ flex: 1, minWidth: 0 }}>
-          <Text style={st.eyebrow} numberOfLines={1}>
-            ALL 14 FIGHTERS · 3D TOON SANDBOX · TRACK A (BLENDER 5.3 + THREE.JS)
-          </Text>
-          <Text style={st.title} numberOfLines={1}>
-            {activeCharDef.name.toUpperCase()} · 3D CEL STUDIO
-          </Text>
-        </View>
-        <View style={st.passPill}>
-          <Text style={st.passPillText}>14 / 14 ROSTER LIVE</Text>
-        </View>
-      </View>
+  useEffect(() => {
+    onSubjectChange(activeCharDef.name);
+  }, [activeCharDef.name, onSubjectChange]);
 
+  return (
       <ScrollView contentContainerStyle={st.body}>
         {/* Intro Strip + 14-Fighter Roster Switcher */}
         <View style={st.bannerCard}>
@@ -1203,9 +1870,8 @@ export default function ThreeDSandboxScreen() {
           </View>
         </View>
       </ScrollView>
-    </View>
   );
-}
+};
 
 const st = StyleSheet.create({
   root: {
@@ -1214,6 +1880,7 @@ const st = StyleSheet.create({
   },
   header: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     gap: 10,
     paddingHorizontal: 14,
@@ -1221,6 +1888,35 @@ const st = StyleSheet.create({
     backgroundColor: COLORS.actionYellow,
     borderBottomWidth: 2,
     borderBottomColor: INK,
+  },
+  modeSwitchBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: COLORS.canvasWhite,
+    borderRadius: 999,
+    borderWidth: 2,
+    borderColor: INK,
+    padding: 2,
+    gap: 2,
+  },
+  modeSwitchBtn: {
+    paddingHorizontal: 11,
+    paddingVertical: 5,
+    borderRadius: 999,
+  },
+  modeSwitchBtnActive: {
+    backgroundColor: INK,
+  },
+  modeSwitchBtnTeal: {
+    backgroundColor: TEAL,
+  },
+  modeSwitchText: {
+    fontSize: 11.5,
+    fontWeight: '900',
+    color: INK,
+  },
+  modeSwitchTextActive: {
+    color: '#FFFFFF',
   },
   backBtn: {
     width: 36,
@@ -1651,5 +2347,88 @@ const st = StyleSheet.create({
     fontWeight: '700',
     color: INK,
     opacity: 0.78,
+  },
+  enemySearchRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 2,
+  },
+  enemySearchInput: {
+    flex: 1,
+    minWidth: 200,
+    backgroundColor: COLORS.paperBeige,
+    borderRadius: 8,
+    borderWidth: 1.5,
+    borderColor: INK,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: INK,
+  },
+  enemyPickerScroll: {
+    maxHeight: 168,
+    marginTop: 2,
+  },
+  enemyChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  enemyChipReady: {
+    borderColor: PASS_GREEN,
+    backgroundColor: '#ECFDF5',
+  },
+  liveDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: PASS_GREEN,
+  },
+  enemyChipTag: {
+    fontFamily: MONO_FONT,
+    fontSize: 9,
+    fontWeight: '900',
+    paddingHorizontal: 4,
+    paddingVertical: 1,
+    borderRadius: 4,
+    overflow: 'hidden',
+    color: '#FFFFFF',
+  },
+  enemyChipBossTag: {
+    backgroundColor: '#B91C1C',
+  },
+  enemyChipVarTag: {
+    backgroundColor: TEAL,
+  },
+  enemyViewportCenter: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  swatchChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: COLORS.paperBeige,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: INK,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+  },
+  swatchDot: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    borderWidth: 1,
+    borderColor: INK,
+  },
+  swatchLabel: {
+    fontFamily: MONO_FONT,
+    fontSize: 10,
+    fontWeight: '700',
+    color: INK,
   },
 });
