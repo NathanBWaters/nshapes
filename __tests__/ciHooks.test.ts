@@ -7,6 +7,7 @@ const {
   handlePostToolUse,
   handleStop,
   summarizeRunJobs,
+  extractCommandPathCandidates,
 } = require('../scripts/agy-ci-hook.js');
 
 const REPO_ROOT = path.resolve(__dirname, '..');
@@ -379,5 +380,132 @@ describe('CI & Antigravity verification hooks', () => {
     });
     expect(stopYield.status).toBe(0);
     expect(JSON.parse(stopYield.stdout.trim())).toEqual({ decision: 'allow' });
+  });
+
+  it('scopes dirty/ahead/CI checks to a linked worktree and ignores dirty main checkout', async () => {
+    const artifactDir = nextArtifactDir();
+    const linkedWorktree = path.resolve(REPO_ROOT, '..', 'nshapes-wt-parallel-task');
+
+    const findLinkedWorktreeForPath = (targetPath: string) =>
+      targetPath.startsWith(linkedWorktree) ? linkedWorktree : null;
+
+    handlePostToolUse(
+      {
+        toolCall: { name: 'edit_file', args: { Path: path.join(linkedWorktree, 'AGENTS.md') } },
+        artifactDirectoryPath: artifactDir,
+      },
+      {
+        repoRoot: REPO_ROOT,
+        dirExists: (d: string) => d === linkedWorktree,
+        findLinkedWorktreeForPath,
+        getHeadSha: () => SHA_A,
+      }
+    );
+
+    // Main checkout is dirty from another parallel agent, but linkedWorktree is dirty too -> bounces on linkedWorktree
+    const dirtyRes = await handleStop(
+      { terminationReason: 'NO_TOOL_CALL', fullyIdle: true, artifactDirectoryPath: artifactDir },
+      {
+        repoRoot: REPO_ROOT,
+        dirExists: (d: string) => d === linkedWorktree,
+        getGitStatusPorcelain: (dir: string) => (dir === linkedWorktree ? ' M AGENTS.md\n' : ' M unrelated.ts\n'),
+        getAheadCount: () => 0,
+        getHeadSha: () => SHA_A,
+      }
+    );
+    expect(dirtyRes.decision).toBe('continue');
+    expect(dirtyRes.reason).toContain(linkedWorktree);
+    expect(dirtyRes.reason).toContain('git push origin HEAD:main');
+
+    // Once linkedWorktree is committed, pushed, and cleaned up, Stop verifies pushedSha even if main checkout is dirty
+    handlePostToolUse(
+      {
+        toolCall: {
+          name: 'run_command',
+          args: { CommandLine: `cd "${linkedWorktree}" && git push origin HEAD:main` },
+        },
+        artifactDirectoryPath: artifactDir,
+      },
+      {
+        repoRoot: REPO_ROOT,
+        dirExists: (d: string) => d === linkedWorktree,
+        findLinkedWorktreeForPath,
+        getHeadSha: (dir: string) => (dir === linkedWorktree ? SHA_B : SHA_A),
+        now: () => 2_000_000,
+      }
+    );
+
+    const fetchJson = jest.fn(async (url: string) => {
+      if (url.includes('/jobs')) {
+        return { jobs: [{ name: 'build', status: 'completed', conclusion: 'success', steps: [] }] };
+      }
+      return {
+        workflow_runs: [
+          {
+            run_number: 210,
+            head_sha: SHA_B,
+            status: 'completed',
+            conclusion: 'success',
+            html_url: 'https://github.com/NathanBWaters/nshapes/actions/runs/2010',
+            jobs_url: 'https://api.github.com/repos/NathanBWaters/nshapes/actions/runs/2010/jobs',
+          },
+        ],
+      };
+    });
+
+    const getGitStatusPorcelain = jest.fn(() => ' M other-agent-file.ts\n');
+
+    const cleanedStop = await handleStop(
+      { terminationReason: 'NO_TOOL_CALL', fullyIdle: true, artifactDirectoryPath: artifactDir },
+      {
+        repoRoot: REPO_ROOT,
+        dirExists: () => false, // worktree already removed
+        getGitStatusPorcelain,
+        getHeadSha: () => SHA_A, // main checkout is still on old SHA_A
+        fetchJson,
+      }
+    );
+    expect(cleanedStop).toEqual({ decision: 'allow' });
+    expect(getGitStatusPorcelain).not.toHaveBeenCalled();
+    expect(fetchJson).toHaveBeenCalledTimes(2);
+  });
+
+  it('extracts linked worktree path candidates from git -C, cd, and WT assignments', () => {
+    expect(
+      extractCommandPathCandidates('WT="../nshapes-wt-fix" && cd "$WT" && git -C ../nshapes-wt-fix push origin HEAD:main')
+    ).toEqual(['../nshapes-wt-fix', '../nshapes-wt-fix']);
+    expect(extractCommandPathCandidates("cd '/Users/nathan/repo/nshapes-wt-demo' && git commit -m 'hi'")).toEqual([
+      '/Users/nathan/repo/nshapes-wt-demo',
+    ]);
+  });
+
+  it('allows cleanly when an unpushed linked worktree is discarded before Stop', async () => {
+    const artifactDir = nextArtifactDir();
+    const linkedWorktree = path.resolve(REPO_ROOT, '..', 'nshapes-wt-discarded');
+
+    handlePostToolUse(
+      {
+        toolCall: { name: 'edit_file', args: { Path: path.join(linkedWorktree, 'AGENTS.md') } },
+        artifactDirectoryPath: artifactDir,
+      },
+      {
+        repoRoot: REPO_ROOT,
+        dirExists: (d: string) => d === linkedWorktree,
+        findLinkedWorktreeForPath: () => linkedWorktree,
+        getHeadSha: () => SHA_A,
+      }
+    );
+
+    const getGitStatusPorcelain = jest.fn(() => ' M other-agent-dirty.ts\n');
+    const res = await handleStop(
+      { terminationReason: 'NO_TOOL_CALL', fullyIdle: true, artifactDirectoryPath: artifactDir },
+      {
+        repoRoot: REPO_ROOT,
+        dirExists: () => false,
+        getGitStatusPorcelain,
+      }
+    );
+    expect(res).toEqual({ decision: 'allow' });
+    expect(getGitStatusPorcelain).not.toHaveBeenCalled();
   });
 });

@@ -2,7 +2,7 @@
 
 A roguelike deckbuilding match-three puzzle game for iOS, Android, and Web, built with Expo/React Native.
 
-> **Git & Shipping Rule (CRITICAL):** Nothing is live in production and rapid iteration is expected. **Always** increment the patch version in `package.json`, run `npm run verify:guardrails && npm run test:fast`, commit, `git push`, and confirm `npm run verify:ci` succeeds on GitHub Actions (enforced by `.githooks/pre-push` and `.agents/hooks.json`) before finishing—never leave completed work uncommitted or ask permission to push.
+> **Git, Worktree & Shipping Rule (CRITICAL):** Multiple agents work on this repo in parallel. **Before making any file edit**, follow the **Parallel Worktree Flow** in [AGENTS.md](./AGENTS.md): if you are in the shared main checkout (`[ -d .git ]`), never edit files there — create an isolated sibling worktree (`../nshapes-wt-<slug>` from `origin/main`, cloning `node_modules` with `cp -c -R` and copying `.env*`), rebase onto `origin/main`, increment the patch version in `package.json`, run `npm run verify:guardrails && npm run test:fast`, commit, push via `git push origin HEAD:main`, confirm `npm run verify:ci -- <pushed-sha>` succeeds on GitHub Actions (enforced by `.githooks/pre-push` and `.agents/hooks.json`), and clean up the temporary worktree before finishing. Nothing is live in production — never leave completed work uncommitted or ask permission to push.
 
 ## Game Overview
 

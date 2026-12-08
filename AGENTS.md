@@ -1,12 +1,41 @@
 # NShapes Workspace Rules
 
+## Parallel Worktree Flow (CRITICAL)
+
+Multiple chats and agents regularly run in parallel against this repository. Always isolate file edits in a Git worktree so parallel agents never clobber each other's working trees or git index:
+
+- **Read-only conversations** (Q&A, code reading, audits, planning): stay in the current checkout; do not create a worktree.
+- **Before making ANY file edit, check whether you are already in a linked worktree** (`[ -f .git ]` is true in a linked worktree; `[ -d .git ]` is true in the shared main checkout):
+  - **Already in a linked worktree** (e.g., launched via Jetski "New Worktree" on a non-`main` branch): work there directly — do not create a nested/second worktree. Ensure `node_modules` and `.env*` exist, and if clean and behind `origin/main`, run `git fetch origin main && git rebase origin/main`.
+  - **In the shared main checkout** (`[ -d .git ]`, e.g., `/Users/nathan/repo/nshapes`): **NEVER** edit, stage, commit, pull, checkout, reset, or clean files in the shared main checkout (even if it looks clean right now — another agent may be editing it concurrently). Create an isolated **sibling** worktree (never nested inside the repo root, or ESLint/Jest/Metro/TypeScript will scan and bundle it):
+    ```bash
+    git fetch origin main
+    WT="../nshapes-wt-<short-slug>"
+    git worktree add -b "wt/<short-slug>" "$WT" origin/main
+    [ -d "$WT/node_modules" ] || cp -c -R node_modules "$WT/node_modules" 2>/dev/null || (cd "$WT" && npm ci)
+    for f in .env .env.local; do [ -f "$f" ] && [ ! -f "$WT/$f" ] && cp "$f" "$WT/$f"; done
+    ```
+    If editing `workers/coop-room`, also clone `workers/coop-room/node_modules` (`cp -c -R`).
+- **Keep all edits, tests, and servers isolated inside `$WT`:** use absolute paths inside `$WT` for file edits, run `npm`/`git` commands inside `$WT`, pass `-- --maxWorkers=4` to Jest when sharing the machine with parallel agents, and pick a non-default `--port` (`8101–8199`) for any dev/E2E server so ports don't collide.
+- **Rebase, version-bump, and push from `$WT` to `origin/main`:**
+  1. `git fetch origin main && git rebase origin/main` inside `$WT` before bumping `package.json` (`0.1.X` → `0.1.X+1` relative to latest `origin/main`, plus `balanceEras.json` if combat/balance changed).
+  2. Run `npm run verify:guardrails && npm run test:fast` inside `$WT`, commit with `(v0.1.Y)` in the subject, and push directly via `git push origin HEAD:main` (never `--force` or `--force-with-lease`).
+  3. If `git push` is rejected because another parallel agent shipped first, run `git fetch origin main && git rebase origin/main`, re-bump `package.json` to `origin/main` + 1 (updating the commit subject `(v0.1.Z)` and `balanceEras.json` if touched), re-verify if anything changed, and push again.
+  4. Verify CI for the pushed commit: `PUSHED_SHA=$(git -C "$WT" rev-parse HEAD)`, wait via `schedule`, and check `npm run verify:ci -- "$PUSHED_SHA"`.
+- **Clean up only worktrees you created:** once `PUSHED_SHA` is on `origin/main` and CI is green, remove the temporary worktree and branch (never delete a worktree that Jetski or the user explicitly opened for the conversation, and never touch the shared main checkout):
+  ```bash
+  git merge-base --is-ancestor "wt/<short-slug>" origin/main \
+    && git worktree remove "$WT" \
+    && git branch -D "wt/<short-slug>"
+  ```
+
 ## Git Workflow: Always Commit, Push & Verify CI (CRITICAL)
 
 - **Nothing in this repository is live in production.** The user iterates rapidly and expects completed changes to land on `origin/main` as soon as they are verified.
 - **Always commit and push immediately** once local checks pass (`npm run verify:guardrails && npm run test:fast` — also enforced automatically on `git push` by `.githooks/pre-push`).
 - **Never** leave finished work uncommitted in the working tree, and **never** stop to ask the user whether to commit or push.
-- **Version bump on every commit:** Increment the patch version in `package.json` (`0.1.X` → `0.1.X+1`) and include `(v0.1.Y)` in the commit subject.
-- **Verify GitHub Actions before finishing:** After `git push`, wait via the `schedule` tool (never shell `sleep`) and check `npm run verify:ci` until the workflow run for `HEAD` completes with `success` across both `build` and `deploy` (enforced by `.agents/hooks.json`).
+- **Version bump on every commit:** Increment the patch version in `package.json` (`0.1.X` → `0.1.X+1` relative to `origin/main`) and include `(v0.1.Y)` in the commit subject.
+- **Verify GitHub Actions before finishing:** After `git push` (or `git push origin HEAD:main` from a worktree), wait via the `schedule` tool (never shell `sleep`) and check `npm run verify:ci -- <pushed-sha>` until the workflow run completes with `success` across both `build` and `deploy` (enforced by `.agents/hooks.json`).
 - **Always report the shipped version** at the end of your response:
   ```
   ✓ Pushed version X.Y.Z
