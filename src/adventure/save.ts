@@ -69,10 +69,13 @@ const LEGACY_SYNERGY_KEYS = [
   'synergyLoadouts',
 ] as const;
 
+const resolveWeaponId = (id: string): { id: string; tier: number } | null =>
+  getArmoryWeapon(id) ? { id, tier: 0 } : resolveLegacyWeapon(id);
+
 /** Some id in this list or record's keys names a weapon that was merged or removed. */
 const hasLegacyWeapon = (ids: unknown): boolean => {
   const list = Array.isArray(ids) ? ids : isRecord(ids) ? Object.keys(ids) : [];
-  return list.some(id => typeof id === 'string' && resolveLegacyWeapon(id)?.id !== id);
+  return list.some(id => typeof id === 'string' && resolveWeaponId(id)?.id !== id);
 };
 
 /** True when a legacy list holds old pair evolution IDs (which lack the `<weaponId>:<slug>` separator). */
@@ -110,15 +113,30 @@ const validTuningKeysFor = (weaponId: string): Set<string> => {
   return new Set(weaponStatLines(w, { level: 1, tuning: {} }).filter(l => l.tunable).map(l => l.key));
 };
 
-/** True when `weaponTuning` contains a stat key that was removed from a weapon (e.g. Field Stone's old `holoChance`). */
-const hasRemovedWeaponTuning = (raw: unknown): boolean => {
+/** True when `weaponTuning` contains a stat key that was removed, invalid/out-of-range tier, or unowned weapon. */
+const hasRemovedWeaponTuning = (raw: unknown, rawArmory?: unknown): boolean => {
   if (!isRecord(raw)) return false;
+  const ownedSet = Array.isArray(rawArmory)
+    ? new Set(
+        rawArmory
+          .filter((id): id is string => typeof id === 'string')
+          .map(id => resolveWeaponId(id)?.id ?? id)
+      )
+    : null;
   for (const [wId, statMap] of Object.entries(raw)) {
     if (!isRecord(statMap)) return true;
-    const resolved = resolveLegacyWeapon(wId)?.id ?? wId;
+    const resolved = resolveWeaponId(wId)?.id ?? wId;
+    if (ownedSet && !ownedSet.has(resolved)) return true;
     const validKeys = validTuningKeysFor(resolved);
     for (const [statKey, tier] of Object.entries(statMap)) {
-      if (!validKeys.has(statKey) || typeof tier !== 'number' || !Number.isFinite(tier) || tier <= 0) {
+      if (
+        !validKeys.has(statKey) ||
+        typeof tier !== 'number' ||
+        !Number.isFinite(tier) ||
+        tier <= 0 ||
+        tier > MAX_TUNING_TIER ||
+        Math.floor(tier) !== tier
+      ) {
         return true;
       }
     }
@@ -172,7 +190,7 @@ const needsMigration = (stored: Record<string, unknown>): boolean =>
   hasLegacyWeapon(stored.charms) ||
   hasLegacyWeapon(stored.weaponTuning) ||
   (isRecord(stored.weaponUpgrades) && Object.keys(stored.weaponUpgrades).length > 0) ||
-  hasRemovedWeaponTuning(stored.weaponTuning) ||
+  hasRemovedWeaponTuning(stored.weaponTuning, stored.armory) ||
   (isRecord(stored.upgrades) && typeof stored.upgrades.charm_belt === 'number' && stored.upgrades.charm_belt > 1) ||
   (Array.isArray(stored.completedBounties) &&
     stored.completedBounties.some(
@@ -269,15 +287,21 @@ const sanitizeValidEvolutionList = (raw: unknown): string[] =>
 const sanitizeValidCosmeticList = (raw: unknown): WardrobeAssetKey[] =>
   sanitizeStringList(raw).filter(isValidWardrobeAssetKey);
 
-/** Prune dead/removed Workshop tuning keys and refund their exact coin cost. */
+/**
+ * Prune dead/removed Workshop tuning keys (refunding their exact coin cost) and
+ * strip tuning for unowned weapons (without printing free refund coins), clamping
+ * every remaining tier to an integer in `1..MAX_TUNING_TIER`.
+ */
 const pruneRemovedWeaponTuning = (
-  raw: unknown
+  raw: unknown,
+  ownedArmory?: ReadonlySet<string>
 ): { weaponTuning: Record<string, Record<string, number>>; refundCoins: number } => {
   if (!isRecord(raw)) return { weaponTuning: {}, refundCoins: 0 };
   const weaponTuning: Record<string, Record<string, number>> = {};
   let refundCoins = 0;
   for (const [weaponId, statMap] of Object.entries(raw)) {
     if (!isRecord(statMap)) continue;
+    if (ownedArmory && !ownedArmory.has(weaponId)) continue;
     const validKeys = validTuningKeysFor(weaponId);
     const kept: Record<string, number> = {};
     for (const [statKey, val] of Object.entries(statMap)) {
@@ -422,8 +446,8 @@ export const hydrateAdventureSave = (parsed: unknown): AdventureSave | null => {
   // & charm_belt refunded, single charm into slots, merged weapon ids, veteran evolution goodwill credit)
   let save = reconcileUnlocks(withDefaults(createNewSave(), normalized) as AdventureSave);
   if (!Array.isArray(parsed.revealedPaths)) save = { ...save, revealedPaths: pathsSeenBeforeSecrets(save) };
-  // Prune any Workshop tuning keys removed in weapon reworks and refund their coins
-  const { weaponTuning, refundCoins } = pruneRemovedWeaponTuning(save.weaponTuning);
+  // Prune any Workshop tuning keys removed in weapon reworks (and unowned weapons) and refund removed-key coins
+  const { weaponTuning, refundCoins } = pruneRemovedWeaponTuning(save.weaponTuning, new Set(save.armory));
   // Sanitize persisted numeric, evolution, bounty, and relief/wager fields defensively
   const rawStats = save.bountyStats;
   const cleanFighterWins: Partial<Record<CharacterName, number>> = {};

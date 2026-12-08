@@ -165,7 +165,7 @@ export const isValidCombination = (
     checkAttribute('shading', card => card.shading);
   }
   if (activeAttributes.includes('background')) {
-    checkAttribute('background', card => card.background);
+    checkAttribute('background', card => card.background ?? 'white');
   }
 
   // Generate a specific error message if not valid
@@ -189,7 +189,7 @@ export const isValidCombination = (
       },
       background: {
         label: 'backgrounds',
-        values: cards.map(card => card.background)
+        values: cards.map(card => card.background ?? 'white')
       }
     };
 

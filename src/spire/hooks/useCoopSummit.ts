@@ -29,7 +29,7 @@ import { migrateCharacterName } from '@/utils/fighterMigration';
 import { normalizeCoopRoomCode } from '@/adventure/dailySeed';
 import { storage } from '@/utils/storage';
 import { CoopClient } from '@/coop/client';
-import { COOP_PLAYER_PALETTE } from '@/coop/protocol';
+import { COOP_DEFAULT_MAX_HEARTS, COOP_PLAYER_PALETTE } from '@/coop/protocol';
 import { createRng, randomSeed } from '@/adventure/engine/rng';
 import type { WardrobeLoadout } from '@/rig/types';
 import {
@@ -282,17 +282,18 @@ export const serializeSpireBuildForCoop = (
   run: SpireRun,
   opts?: { wardrobe?: WardrobeLoadout; climbHighlights?: SpireClimbHighlights },
 ): CoopPlayerBuildState => {
+  const phaseTag = { nodeId: run.currentNodeId, act: run.act, floor: run.floor };
   let phaseState: Record<string, unknown> | null = null;
   if (run.phase === 'reward' && run.reward) {
-    phaseState = { reward: run.reward };
+    phaseState = { ...phaseTag, reward: run.reward };
   } else if (run.phase === 'shop' && run.shop) {
-    phaseState = { shop: run.shop };
+    phaseState = { ...phaseTag, shop: run.shop };
   } else if (run.phase === 'campfire' && run.campfire) {
-    phaseState = { campfire: run.campfire };
+    phaseState = { ...phaseTag, campfire: run.campfire };
   } else if (run.phase === 'event' && run.event) {
-    phaseState = { event: run.event };
+    phaseState = { ...phaseTag, event: run.event };
   } else if (run.phase === 'treasure' && run.treasure) {
-    phaseState = { treasure: run.treasure };
+    phaseState = { ...phaseTag, treasure: run.treasure };
   }
 
   const resolvedWardrobe = opts?.wardrobe ?? getLocalWardrobeSafe(run.fighter);
@@ -483,6 +484,7 @@ export const reconstructCoopRunFromSnapshot = (
     };
     next = {
       ...next,
+      floor: Math.max(next.floor, build.floor ?? 0),
       hearts: Math.max(0, Math.min(build.maxHearts, build.hearts)),
       maxHearts: Math.max(1, build.maxHearts),
       coins: Math.max(0, build.coins),
@@ -516,6 +518,7 @@ export const reconstructCoopRunFromSnapshot = (
     next = {
       ...next,
       act: snapshot.act,
+      endless: true,
       maxHearts,
       hearts: build ? Math.min(maxHearts, next.hearts) : maxHearts,
       map: generateActMap(
@@ -575,12 +578,25 @@ export const reconstructCoopRunFromSnapshot = (
     }
   }
 
-  // Restore exact sub-screen phase state when rejoining on reward/shop/campfire/event/treasure/end
-  const ps = build?.phaseState ?? null;
+  // Restore exact sub-screen phase state ONLY when its recorded (nodeId, act) matches
+  // the authoritative snapshot so stale phaseState from an earlier node can never hijack
+  // a newer room (e.g. an Act 1 skirmish reward overriding the Final Boss victory screen!).
+  const rawPs = build?.phaseState ?? null;
+  const phaseStateMatchesNode = Boolean(
+    rawPs &&
+      typeof rawPs.nodeId === 'string' &&
+      snapshot.currentNodeId !== null &&
+      rawPs.nodeId === snapshot.currentNodeId &&
+      typeof rawPs.act === 'number' &&
+      rawPs.act === snapshot.act,
+  );
+  const ps = phaseStateMatchesNode ? rawPs : null;
   if (snapshot.phase === 'map') {
     next = {
       ...next,
       phase: 'map',
+      activeEncounter: null,
+      prevNodeId: null,
       reward: null,
       shop: null,
       campfire: null,
@@ -703,28 +719,64 @@ export const reconstructCoopRunFromSnapshot = (
     snapshot.act > 1 ||
     snapshot.floor > 1 ||
     snapshot.phase !== 'map';
+  const inLiveOrDefeat = snapshot.phase === 'fight' || snapshot.phase === 'defeat';
+  const hasDefaultPlaceholderHp =
+    localPlayer.hearts === COOP_DEFAULT_MAX_HEARTS &&
+    localPlayer.maxHearts === COOP_DEFAULT_MAX_HEARTS;
 
   const oneHpLocked = hasSpireOneHpLock(next);
   const resolvedMaxHearts = oneHpLocked
     ? 1
     : build
       ? Math.max(1, build.maxHearts)
-      : isMidClimb
-        ? Math.max(1, localPlayer.maxHearts || next.maxHearts)
-        : next.maxHearts;
-  const resolvedHearts = oneHpLocked
-    ? Math.max(0, Math.min(1, localPlayer.hearts ?? build?.hearts ?? next.hearts))
-    : build
-      ? Math.max(0, Math.min(resolvedMaxHearts, localPlayer.hearts ?? build.hearts))
-      : isMidClimb
-        ? Math.max(0, Math.min(resolvedMaxHearts, localPlayer.hearts ?? next.hearts))
-        : next.hearts;
+      : next.maxHearts;
+
+  let resolvedHearts: number;
+  if (oneHpLocked) {
+    const rawH = inLiveOrDefeat
+      ? localPlayer.caged
+        ? 0
+        : localPlayer.hearts
+      : build
+        ? build.hearts === 0 && localPlayer.hearts > 0
+          ? localPlayer.hearts
+          : build.hearts
+        : localPlayer.hearts === 0
+          ? 0
+          : 1;
+    resolvedHearts = Math.max(0, Math.min(1, rawH));
+  } else if (build) {
+    if (inLiveOrDefeat) {
+      const liveH = localPlayer.caged
+        ? 0
+        : hasDefaultPlaceholderHp && build.maxHearts !== COOP_DEFAULT_MAX_HEARTS
+          ? build.hearts
+          : localPlayer.hearts;
+      resolvedHearts = Math.max(0, Math.min(resolvedMaxHearts, liveH));
+    } else {
+      const nonFightH =
+        build.hearts === 0 && localPlayer.hearts > 0
+          ? localPlayer.hearts
+          : build.hearts;
+      resolvedHearts = Math.max(0, Math.min(resolvedMaxHearts, nonFightH));
+    }
+  } else {
+    // Early reconnect before SYNC_PLAYER_STATE: keep real STARTER_KITS hearts instead of
+    // clobbering with DO's COOP_DEFAULT_MAX_HEARTS (5/5), unless the climber already took damage or hit 0 HP.
+    const rawH =
+      localPlayer.hearts === 0
+        ? 0
+        : isMidClimb && !hasDefaultPlaceholderHp && localPlayer.hearts < localPlayer.maxHearts
+          ? localPlayer.hearts
+          : next.hearts;
+    resolvedHearts = Math.max(0, Math.min(resolvedMaxHearts, rawH));
+  }
 
   return clampSpireRunHearts({
     ...next,
     hearts: resolvedHearts,
     maxHearts: resolvedMaxHearts,
-    floor: Math.max(next.floor, snapshot.floor),
+    floor: Math.max(next.floor, snapshot.floor ?? 0, build?.floor ?? 0),
     coopPartySize: partySize,
     coopRoomCode: snapshot.code,
   });

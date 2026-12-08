@@ -33,9 +33,13 @@ export const ANTE_SMALL_TARGETS: readonly number[] = [
 ];
 
 export const VICTORY_ANTE = 8;
+export const MAX_SMALL_BLIND_TARGET = 1e15;
 
 /** Compute Small Blind target score for any Ante (1-8 curated, 9+ Balatro-style super-exponential Endless). */
 export const getSmallBlindTarget = (ante: number): number => {
+  if (!Number.isFinite(ante)) {
+    return ante === Number.POSITIVE_INFINITY ? MAX_SMALL_BLIND_TARGET : ANTE_SMALL_TARGETS[0];
+  }
   const clamped = Math.max(1, Math.floor(ante));
   if (clamped <= ANTE_SMALL_TARGETS.length) {
     return ANTE_SMALL_TARGETS[clamped - 1];
@@ -45,9 +49,13 @@ export const getSmallBlindTarget = (ante: number): number => {
     ANTE_SMALL_TARGETS[ANTE_SMALL_TARGETS.length - 1] *
     Math.pow(3.2, depth) *
     Math.pow(1.45, (depth * (depth - 1)) / 2);
+  if (!Number.isFinite(raw) || raw >= MAX_SMALL_BLIND_TARGET) {
+    return MAX_SMALL_BLIND_TARGET;
+  }
   // Round cleanly to 3 significant figures for readable huge numbers
   const mag = Math.pow(10, Math.max(2, Math.floor(Math.log10(raw)) - 2));
-  return Math.round(raw / mag) * mag;
+  const rounded = Math.round(raw / mag) * mag;
+  return Number.isFinite(rounded) ? Math.min(MAX_SMALL_BLIND_TARGET, rounded) : MAX_SMALL_BLIND_TARGET;
 };
 
 export const getBlindTarget = (
@@ -62,8 +70,9 @@ export const getBlindTarget = (
   else if (kind === 'boss') {
     mult = bossId ? BOSS_BLIND_BY_ID[bossId].targetMultiplier : 2.0;
   }
-  const scaled = small * mult * extraMultiplier;
-  if (scaled >= 10000) return Math.round(scaled / 100) * 100;
+  const safeExtra = Number.isFinite(extraMultiplier) && extraMultiplier > 0 ? extraMultiplier : 1;
+  const scaled = Math.min(Number.MAX_SAFE_INTEGER, small * mult * safeExtra);
+  if (scaled >= 10000) return Math.min(Number.MAX_SAFE_INTEGER, Math.round(scaled / 100) * 100);
   if (scaled >= 1000) return Math.round(scaled / 25) * 25;
   return Math.round(scaled / 5) * 5;
 };

@@ -441,37 +441,38 @@ export const processWeaponEffects = (
     }
   }
 
-  // Laser effect - each laser weapon rolls independently, scaled by playerStats.laserChance
-  // so Second Chance luck, weaponChanceScale.laser (Searchlight / Cascade Beam), and enemy counters all apply!
+  // Laser effect - each laser weapon rolls independently, scaled by capped.laser
+  // so effectCaps.laser, Second Chance luck, weaponChanceScale.laser (Searchlight / Cascade Beam), and enemy counters all apply!
   const laserWeapons = weapons && weapons.length > 0
     ? weapons.filter(w => w.specialEffect === 'laser' && (w.effects.laserChance ?? 0) > 0)
     : [];
   if (laserWeapons.length > 0) {
     const rawLaserSum = laserWeapons.reduce((sum, w) => sum + (w.effects.laserChance || 0), 0);
-    // When playerStats.laserChance > 0 (all real runs), scale each weapon proportionally to effective playerStats.laserChance;
-    // when playerStats.laserChance === 0 (legacy unit tests passing bare DEFAULT_PLAYER_STATS + mock weapons), fall back to raw chance.
-    const laserScale = playerStats.laserChance > 0 && rawLaserSum > 0 ? playerStats.laserChance / rawLaserSum : 1;
+    // Scale proportionally to capped.laser; when capped.laser <= 0 (zeroed/disabled by enemy counters or 0 stat), never fire.
+    const laserScale = capped.laser > 0 && rawLaserSum > 0 ? capped.laser / rawLaserSum : 0;
     const laserCardIdSet = new Set<string>();
     let lasersActivated = 0;
 
-    laserWeapons.forEach(weapon => {
-      const chance = Math.min(100, (weapon.effects.laserChance || 0) * laserScale);
-      const channel = laserWeapons.length === 1 ? 'laser' : `laser:${weapon.id}`;
-      if (rollProc(channel, chance)) {
-        // This laser fires! Get cards for this laser
-        const thisLaserCards = getLaserCards(board, matchedCards, rng);
-        thisLaserCards.forEach(card => {
-          // Only add if not already exploded, already lasered, or part of echo set
-          if (!result.explosiveCards.some(ec => ec.id === card.id) &&
-              !laserCardIdSet.has(card.id) &&
-              !echoCardIds.has(card.id)) {
-            laserCardIdSet.add(card.id);
-            result.laserCards.push(card);
-          }
-        });
-        lasersActivated++;
-      }
-    });
+    if (laserScale > 0) {
+      laserWeapons.forEach(weapon => {
+        const chance = Math.min(100, (weapon.effects.laserChance || 0) * laserScale);
+        const channel = laserWeapons.length === 1 ? 'laser' : `laser:${weapon.id}`;
+        if (chance > 0 && rollProc(channel, chance)) {
+          // This laser fires! Get cards for this laser
+          const thisLaserCards = getLaserCards(board, matchedCards, rng);
+          thisLaserCards.forEach(card => {
+            // Only add if not already exploded, already lasered, or part of echo set
+            if (!result.explosiveCards.some(ec => ec.id === card.id) &&
+                !laserCardIdSet.has(card.id) &&
+                !echoCardIds.has(card.id)) {
+              laserCardIdSet.add(card.id);
+              result.laserCards.push(card);
+            }
+          });
+          lasersActivated++;
+        }
+      });
+    }
 
     result.laserCount = lasersActivated;
     if (lasersActivated > 0 && result.laserCards.length > 0) {
@@ -630,6 +631,7 @@ export const processWeaponEffects = (
             lc =>
               !result.explosiveCards.some(ec => ec.id === lc.id) &&
               !result.laserCards.some(existing => existing.id === lc.id) &&
+              !result.ricochetCards.some(rc => rc.id === lc.id) &&
               !echoCardIds.has(lc.id)
           );
           result.laserCount += 1;

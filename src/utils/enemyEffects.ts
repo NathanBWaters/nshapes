@@ -500,21 +500,26 @@ export const AttributeChangeEffect: EffectBehavior = {
     config: unknown,
     rng?: () => number
   ): Partial<EnemyTickResult> => {
-    const { intervalMs } = config as { intervalMs: number };
+    const { intervalMs, allowedAttributes } = config as {
+      intervalMs: number;
+      allowedAttributes?: readonly ('shape' | 'color' | 'number' | 'shading')[];
+    };
     const state = internalState as { timeSinceAttributeChange: number };
     state.timeSinceAttributeChange = (state.timeSinceAttributeChange || 0) + deltaMs;
 
     if (state.timeSinceAttributeChange >= intervalMs) {
       state.timeSinceAttributeChange = 0;
 
-      // Pick a random non-dud, non-face-down card
-      const validCards = board.filter((c) => !c.isDud && !c.isFaceDown);
+      // Pick a random non-dud, non-face-down, non-locked card
+      const validCards = board.filter((c) => !c.isDud && !c.isFaceDown && !c.locked);
       if (validCards.length === 0) return {};
 
       const target = validCards[Math.floor(nextRandom(rng) * validCards.length)];
 
-      // Pick a random attribute to change
-      const attributes = ['shape', 'color', 'number', 'shading'] as const;
+      // Pick a random attribute to change (constrained to allowedAttributes when provided)
+      const defaultAttributes = ['shape', 'color', 'number', 'shading'] as const;
+      const attributes =
+        allowedAttributes && allowedAttributes.length > 0 ? allowedAttributes : defaultAttributes;
       const attribute = attributes[Math.floor(nextRandom(rng) * attributes.length)];
 
       // Pick a different value than current
@@ -595,30 +600,41 @@ export const BombEffect: EffectBehavior = {
 
     const cardsToRemove: string[] = [];
     const events: EnemyEvent[] = [];
-    const cardModifications: Array<{ cardId: string; changes: Partial<Card> }> = [];
+    const cardModifications: { cardId: string; changes: Partial<Card> }[] = [];
 
     // Decrement bomb timers and write remaining seconds to Card.bombTimer
     for (const cardId of Object.keys(bombTimers)) {
       bombTimers[cardId] -= deltaMs;
-
-      // Update card's bomb timer (in seconds) for UI display & audio alerts
       const card = board.find((c) => c.id === cardId);
-      if (card) {
-        cardModifications.push({
-          cardId,
-          changes: { bombTimer: Math.max(0, bombTimers[cardId] / 1000) },
-        });
-      }
 
       // Explode when timer reaches 0 (account for bombs already exploding this tick so minBoardSize holds)
       if (bombTimers[cardId] <= 0) {
         if (board.length - cardsToRemove.length > minBoardSize) {
+          if (card) {
+            cardModifications.push({
+              cardId,
+              changes: { bombTimer: 0 },
+            });
+          }
           cardsToRemove.push(cardId);
           events.push({ type: 'bomb_exploded', cardId });
           delete bombTimers[cardId];
         } else {
-          bombTimers[cardId] = 0;
+          // Board is at or below minBoardSize: disarm the expired bomb cleanly instead of leaving a 0s zombie
+          delete bombTimers[cardId];
+          if (card) {
+            cardModifications.push({
+              cardId,
+              changes: { hasBomb: false, bombTimer: undefined },
+            });
+          }
         }
+      } else if (card) {
+        // Update card's bomb timer (in seconds) for UI display & audio alerts
+        cardModifications.push({
+          cardId,
+          changes: { bombTimer: Math.max(0, bombTimers[cardId] / 1000) },
+        });
       }
     }
 
@@ -738,7 +754,7 @@ export const CountdownEffect: EffectBehavior = {
     timer -= deltaMs;
     internalState.countdownTimer = timer;
 
-    const cardModifications: Array<{ cardId: string; changes: Partial<Card> }> = [
+    const cardModifications: { cardId: string; changes: Partial<Card> }[] = [
       {
         cardId: countdownCardId,
         changes: { countdownTimer: Math.max(0, timer) },
@@ -871,7 +887,7 @@ export const TripleCardEffect: EffectBehavior = {
  */
 export function composeEffects(
   base: Partial<EnemyInstance>,
-  effects: Array<{ behavior: EffectBehavior; config: unknown }>,
+  effects: { behavior: EffectBehavior; config: unknown }[],
   checkDefeatCondition?: EnemyInstance['checkDefeatCondition']
 ): EnemyInstance {
   // Internal state for all effects

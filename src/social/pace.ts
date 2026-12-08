@@ -99,22 +99,30 @@ export function buildFrozenAppearanceSnapshot(params: {
 
 /** Extract compact enemy-HP% + cumulative damage trace from a completed fight. */
 export function extractPaceTrace(run: RunState): PaceTracePoint[] {
-  const maxHp = Math.max(1, run.foeMaxHp);
+  const maxHp = Math.max(1, Number.isFinite(run.foeMaxHp) ? run.foeMaxHp : 1);
   const points: PaceTracePoint[] = [{ tMs: 0, foeHpPct: 1, dmg: 0 }];
   let cumDmg = 0;
+  let maxT = 0;
   for (const entry of run.log) {
-    cumDmg += Math.max(0, Math.round(entry.damage));
-    const entryMax = Math.max(1, entry.foeMaxHp || maxHp);
-    const pct = Math.max(0, Math.min(1, entry.foeHp / entryMax));
+    const entryDmg = Number.isFinite(entry.damage) ? Math.max(0, Math.round(entry.damage)) : 0;
+    cumDmg += entryDmg;
+    const entryMax = Math.max(1, Number.isFinite(entry.foeMaxHp) && entry.foeMaxHp > 0 ? entry.foeMaxHp : maxHp);
+    const safeFoeHp = Number.isFinite(entry.foeHp) ? entry.foeHp : entryMax;
+    const pct = Math.max(0, Math.min(1, safeFoeHp / entryMax));
+    const tMs = Number.isFinite(entry.t) ? Math.max(0, Math.round(entry.t)) : maxT;
+    if (tMs > maxT) maxT = tMs;
     points.push({
-      tMs: Math.max(0, Math.round(entry.t)),
+      tMs,
       foeHpPct: pct,
       dmg: cumDmg,
     });
   }
-  const finalPct = Math.max(0, Math.min(1, run.foeHp / maxHp));
-  const endT = Math.max(points[points.length - 1]?.tMs ?? 0, Math.round(run.elapsedMs));
-  points.push({ tMs: endT, foeHpPct: finalPct, dmg: Math.max(cumDmg, Math.round(run.totalDamage)) });
+  const safeRunFoeHp = Number.isFinite(run.foeHp) ? run.foeHp : 0;
+  const finalPct = Math.max(0, Math.min(1, safeRunFoeHp / maxHp));
+  const safeElapsed = Number.isFinite(run.elapsedMs) ? Math.max(0, Math.round(run.elapsedMs)) : 0;
+  const endT = Math.max(maxT, safeElapsed);
+  const safeTotalDamage = Number.isFinite(run.totalDamage) ? Math.max(0, Math.round(run.totalDamage)) : 0;
+  points.push({ tMs: endT, foeHpPct: finalPct, dmg: Math.max(cumDmg, safeTotalDamage) });
   return sanitizePaceTrace(points);
 }
 

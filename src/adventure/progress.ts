@@ -64,6 +64,7 @@ import {
   canAffordCauldronWager,
   computeHiddenPurseDeposit,
   computeRetreatCoins,
+  getCauldronWager,
   isCauldronAvailable,
   isTailwindOffered,
   settleCauldronWager,
@@ -302,9 +303,17 @@ const normalizeSkillNodes = (save: AdventureSave): AdventureSave => {
   // Without tree data (a partial build) leave the save alone rather than wiping it
   if (SKILL_NODES.length === 0) return save;
   const migrated = migrateSkillNodesRecord(save.skillNodes);
+  const unlocked = new Set<CharacterName>(save.unlockedFighters);
+  const starBudget = Math.min(totalStarsEarned(save), ACTIVE_TREE_CAP);
   const skillNodes: Record<string, string[]> = {};
   for (const [fighter, ids] of Object.entries(migrated)) {
-    const owned = new Set(ids.filter(id => findNode(id)?.fighter === fighter));
+    if (!unlocked.has(fighter as CharacterName)) continue;
+    const owned = new Set(
+      ids.filter(id => {
+        const node = findNode(id);
+        return !!node && node.fighter === fighter && !isNodeSealed(save, node);
+      })
+    );
     const connected = connectedFromRoots(owned);
     const afterExclusive: string[] = [];
     for (const id of owned) {
@@ -316,7 +325,7 @@ const normalizeSkillNodes = (save: AdventureSave): AdventureSave => {
     const stillConnected = connectedFromRoots(new Set(afterExclusive));
     const keep = afterExclusive.filter(id => stillConnected.has(id));
     const spent = keep.reduce((sum, id) => sum + (findNode(id)?.cost ?? 0), 0);
-    if (keep.length > 0 && spent <= totalStarsEarned(save)) skillNodes[fighter] = keep;
+    if (keep.length > 0 && spent <= starBudget) skillNodes[fighter] = keep;
   }
   return { ...save, skillNodes };
 };
@@ -456,11 +465,14 @@ const legacyRarityOf = (id: string) =>
  *   are found in the world now, and the Workshop sells tuning instead.
  * Safe to run more than once.
  */
+const resolveWeaponId = (id: string): { id: string; tier: number } | null =>
+  getArmoryWeapon(id) ? { id, tier: 0 } : resolveLegacyWeapon(id);
+
 export const migrateWeaponIds = (save: AdventureSave): AdventureSave => {
   const legacyWeaponTiers: Record<string, number> = { ...(save.legacyWeaponTiers ?? {}) };
   const armory: string[] = [];
   for (const old of save.armory) {
-    const to = resolveLegacyWeapon(old);
+    const to = resolveWeaponId(old);
     if (!to) continue;
     if (!armory.includes(to.id)) armory.push(to.id);
     if (to.tier > 0) legacyWeaponTiers[to.id] = Math.min(MAX_WEAPON_LEVEL - 1, Math.max(legacyWeaponTiers[to.id] ?? 0, to.tier));
@@ -472,13 +484,13 @@ export const migrateWeaponIds = (save: AdventureSave): AdventureSave => {
   }
   const charms: string[] = [];
   for (const old of save.charms) {
-    const to = resolveLegacyWeapon(old);
+    const to = resolveWeaponId(old);
     if (to && !charms.includes(to.id)) charms.push(to.id);
   }
   const weaponTuning: Record<string, Record<string, number>> = {};
   for (const [old, tuning] of Object.entries(save.weaponTuning ?? {})) {
     if (!tuning || typeof tuning !== 'object' || Array.isArray(tuning)) continue;
-    const to = resolveLegacyWeapon(old);
+    const to = resolveWeaponId(old);
     if (to) {
       const target = weaponTuning[to.id] ?? {};
       for (const [statKey, rawVal] of Object.entries(tuning)) {
@@ -536,13 +548,27 @@ const normalizeCoachMarks = (keys: readonly string[] | undefined): string[] => {
   return out;
 };
 
-/**
- * Bring an older save to the current shape: fighter levels, removed `tarot_deck`,
- * and legacy `charm_belt` tiers 2-3 are refunded in full, single charm joins its
- * slot array, legacy completed bounties map to successors, and old weapon ids
- * become their one weapon (migrateWeaponIds). Safe to run more than once.
- */
-export const migrateSave = (save: AdventureSave): AdventureSave => {
+/** Sanitize `weaponTuning`: keep only owned armory weapons and integer tiers in `1..MAX_TUNING_TIER`. */
+const pruneWeaponTuningToArmory = (
+  weaponTuning: Record<string, Record<string, number>> | undefined,
+  armory: readonly string[]
+): Record<string, Record<string, number>> => {
+  const owned = new Set(armory);
+  const clean: Record<string, Record<string, number>> = {};
+  for (const [weaponId, statMap] of Object.entries(weaponTuning ?? {})) {
+    if (!owned.has(weaponId) || !statMap || typeof statMap !== 'object' || Array.isArray(statMap)) continue;
+    const kept: Record<string, number> = {};
+    for (const [statKey, rawVal] of Object.entries(statMap)) {
+      if (typeof rawVal !== 'number' || !Number.isFinite(rawVal) || rawVal <= 0) continue;
+      const tier = Math.min(MAX_TUNING_TIER, Math.floor(rawVal));
+      if (tier > 0) kept[statKey] = tier;
+    }
+    if (Object.keys(kept).length > 0) clean[weaponId] = kept;
+  }
+  return clean;
+};
+
+const migrateSaveCore = (save: AdventureSave): AdventureSave => {
   const beltRefund = legacyCharmBeltRefund(save.upgrades?.charm_belt);
   const deckRefund = legacyTarotDeckRefund(save.upgrades?.tarot_deck);
   const upgrades: Record<string, number> = { ...(save.upgrades ?? {}) };
@@ -587,13 +613,27 @@ export const migrateSave = (save: AdventureSave): AdventureSave => {
     charm: null,
     consecutiveLosses: save.consecutiveLosses ?? {},
     hiddenPurse: save.hiddenPurse ?? 0,
-    cauldronWager: save.cauldronWager ?? 0,
+    cauldronWager: save.cauldronWager === 1 || save.cauldronWager === 2 ? save.cauldronWager : 0,
     tailwindActive: save.tailwindActive ?? false,
     bestFoeHpPct: save.bestFoeHpPct ?? {},
     endingSeen: save.endingSeen ?? false,
   };
   if (save.charm && !next.charms.includes(save.charm)) next.charms = [save.charm, ...next.charms];
-  return normalizeSkillNodes(migrateWeaponIds(next));
+  return migrateWeaponIds(next);
+};
+
+/**
+ * Bring an older save to the current shape: fighter levels, removed `tarot_deck`,
+ * and legacy `charm_belt` tiers 2-3 are refunded in full, single charm joins its
+ * slot array, legacy completed bounties map to successors, and old weapon ids
+ * become their one weapon (migrateWeaponIds). Safe to run more than once.
+ */
+export const migrateSave = (save: AdventureSave): AdventureSave => {
+  const migrated = migrateSaveCore(save);
+  return normalizeSkillNodes({
+    ...migrated,
+    weaponTuning: pruneWeaponTuningToArmory(migrated.weaponTuning, migrated.armory),
+  });
 };
 
 type LockReason =
@@ -704,8 +744,22 @@ export const setTailwindActive = (save: AdventureSave, active: boolean): Adventu
   cauldronWager: active ? 0 : (save.cauldronWager ?? 0),
 });
 
+const resolveEffectiveWagerTier = (
+  save: AdventureSave,
+  level: LevelDef,
+  tailwindActive: boolean,
+  requestedTier: unknown
+): CauldronWagerTier => {
+  if (tailwindActive) return 0;
+  if (requestedTier !== 1 && requestedTier !== 2) return 0;
+  if (!isCauldronAvailable(level, save)) return 0;
+  if (!canAffordCauldronWager(save, requestedTier)) return 0;
+  return requestedTier;
+};
+
 /** Select a Starfall Cauldron upward wager tier (0, 1, or 2) when affordable. */
 export const setCauldronWager = (save: AdventureSave, tier: CauldronWagerTier): AdventureSave => {
+  if (tier !== 0 && tier !== 1 && tier !== 2) return save;
   if (tier !== 0 && !canAffordCauldronWager(save, tier)) return save;
   return {
     ...save,
@@ -717,22 +771,46 @@ export const setCauldronWager = (save: AdventureSave, tier: CauldronWagerTier): 
 /**
  * Retreat coin retention: quitting a fight after >=5 Sets retains 50% of
  * earned fight coins so mid-fight retreats never feel completely wasted.
+ * Retreating from an active Cauldron Wager forfeits the wager stake so
+ * retreating cannot dodge a wager loss.
  */
 export const applyRetreatResult = (
   save: AdventureSave,
   level: LevelDef,
-  run: Pick<RunState, 'matches' | 'coins'>
-): { save: AdventureSave; coinsRetained: number } => {
+  run: Pick<RunState, 'matches' | 'coins'> & Partial<Pick<RunState, 'cauldronWager' | 'tailwindActive'>>,
+  opts?: ApplyLevelResultOptions
+): { save: AdventureSave; coinsRetained: number; wagerStakeDelta?: number } => {
   if (level.rules.sandbox) return { save, coinsRetained: 0 };
   const coinsRetained = computeRetreatCoins(run.matches, run.coins, save.coinsUnlocked);
-  if (coinsRetained <= 0) return { save, coinsRetained: 0 };
+  const tailwindActive = Boolean(
+    opts?.tailwindActive ?? run.tailwindActive ?? (save.tailwindActive && isTailwindOffered(level, save))
+  );
+  const requestedWager = opts?.cauldronWager ?? run.cauldronWager ?? save.cauldronWager ?? 0;
+  const wagerTier = resolveEffectiveWagerTier(save, level, tailwindActive, requestedWager);
+  const stakeLoss =
+    wagerTier > 0
+      ? Math.min(Number.isFinite(save.coins) ? Math.max(0, Math.floor(save.coins)) : 0, getCauldronWager(wagerTier).stakeCoins)
+      : 0;
+  const wagerStakeDelta = stakeLoss > 0 ? -stakeLoss : 0;
+
+  if (coinsRetained <= 0 && wagerStakeDelta === 0) return { save, coinsRetained: 0 };
+
+  const nextCoins = Math.max(0, save.coins + coinsRetained + wagerStakeDelta);
+  const nextWager: CauldronWagerTier =
+    (save.cauldronWager === 1 || save.cauldronWager === 2) &&
+    canAffordCauldronWager({ coins: nextCoins }, save.cauldronWager)
+      ? save.cauldronWager
+      : 0;
+
   return {
     save: {
       ...save,
-      coins: save.coins + coinsRetained,
+      coins: nextCoins,
       lifetimeCoins: save.lifetimeCoins + coinsRetained,
+      cauldronWager: nextWager,
     },
     coinsRetained,
+    ...(wagerStakeDelta !== 0 ? { wagerStakeDelta } : {}),
   };
 };
 
@@ -899,13 +977,8 @@ export const applyLevelResult = (
     opts?.tailwindActive ?? run?.tailwindActive ?? (save.tailwindActive && isTailwindOffered(level, save))
   );
   const effectiveStars = applyTailwindStarCap(stars, tailwindActive);
-  const wagerTier: CauldronWagerTier = tailwindActive
-    ? 0
-    : (opts?.cauldronWager ??
-        run?.cauldronWager ??
-        (isCauldronAvailable(level, save) && canAffordCauldronWager(save, save.cauldronWager ?? 0)
-          ? (save.cauldronWager ?? 0)
-          : 0));
+  const requestedWager = opts?.cauldronWager ?? run?.cauldronWager ?? save.cauldronWager ?? 0;
+  const wagerTier: CauldronWagerTier = resolveEffectiveWagerTier(save, level, tailwindActive, requestedWager);
   const { adjustedRunCoins, stakeDelta } = settleCauldronWager(wagerTier, effectiveStars, safeRunCoins, save.coins);
 
   // Update consecutive loss counter (resets on any >=★ clear; increments on 0★ defeat)
@@ -951,9 +1024,11 @@ export const applyLevelResult = (
     // Clear Tailwind after clearing a level so the next stage starts at full strength
     tailwindActive: effectiveStars >= 1 ? false : Boolean(save.tailwindActive),
     // Reset wager if the player can no longer afford its stake
-    cauldronWager: canAffordCauldronWager({ coins: nextCoinsBase }, save.cauldronWager ?? 0)
-      ? (save.cauldronWager ?? 0)
-      : 0,
+    cauldronWager:
+      (save.cauldronWager === 1 || save.cauldronWager === 2) &&
+      canAffordCauldronWager({ coins: nextCoinsBase }, save.cauldronWager)
+        ? save.cauldronWager
+        : 0,
   };
   if (run) {
     next = recordRunBountyStats(next, level, effectiveStars, run);
@@ -1136,7 +1211,7 @@ export const claimMapKey = (save: AdventureSave, keyId: string, fighter: Charact
  *   gets a valid default equipped automatically.
  */
 export const reconcileUnlocks = (save: AdventureSave): AdventureSave => {
-  let next = migrateSave(save);
+  let next = migrateSaveCore(save);
   const prevArmory = new Set(next.armory);
   const starRewardWeapons = new Set<string>();
   const regrant = (reward: RewardDef) => {
@@ -1179,22 +1254,33 @@ export const reconcileUnlocks = (save: AdventureSave): AdventureSave => {
   // were introduced count against the earliest unclaimed map keys so players keep
   // every friend they earned and still have one key per remaining locked friend.
   const validFighterNames = new Set<CharacterName>(FIGHTERS.map(f => f.name));
+  const startingFighterSet = new Set<CharacterName>(STARTING_FIGHTERS);
   const claimedMapKeys: Record<string, CharacterName> = {};
+  const recordedFighters = new Set<CharacterName>();
   for (const [keyId, fighter] of Object.entries(next.claimedMapKeys ?? {})) {
-    if (getMapKey(keyId) && validFighterNames.has(fighter)) {
+    if (
+      getMapKey(keyId) &&
+      validFighterNames.has(fighter) &&
+      !startingFighterSet.has(fighter) &&
+      !recordedFighters.has(fighter)
+    ) {
       claimedMapKeys[keyId] = fighter;
+      recordedFighters.add(fighter);
     }
   }
-  const recordedFighters = new Set<CharacterName>(Object.values(claimedMapKeys));
   const unrecordedUnlocked = next.unlockedFighters.filter(
-    f => validFighterNames.has(f) && !STARTING_FIGHTERS.includes(f) && !recordedFighters.has(f)
+    f => validFighterNames.has(f) && !startingFighterSet.has(f) && !recordedFighters.has(f)
   );
   if (unrecordedUnlocked.length > 0) {
     for (const fighter of unrecordedUnlocked) {
+      if (recordedFighters.has(fighter)) continue;
       const slot =
         MAP_KEYS.find(k => !claimedMapKeys[k.id] && isMapKeyReached(next, k)) ??
         MAP_KEYS.find(k => !claimedMapKeys[k.id]);
-      if (slot) claimedMapKeys[slot.id] = fighter;
+      if (slot) {
+        claimedMapKeys[slot.id] = fighter;
+        recordedFighters.add(fighter);
+      }
     }
   }
   const unlockedFighters: CharacterName[] = [];
@@ -1294,6 +1380,7 @@ export const reconcileUnlocks = (save: AdventureSave): AdventureSave => {
 
   next = {
     ...next,
+    weaponTuning: pruneWeaponTuningToArmory(next.weaponTuning, next.armory),
     unlockedWeaponEvolutions: validUnlockedEvos,
     unlockedCosmetics: validUnlockedCosmetics,
     equippedEvolutions: cleanEquippedEvos,
@@ -1393,15 +1480,20 @@ export {
   refundTuning,
 } from './weaponLevels';
 
-/** Total coins currently refundable across mechanic upgrades and weapon tuning. */
-export const refundableCoins = (save: AdventureSave): number =>
-  sum(UPGRADES.map(u => upgradeSpentCoins(save, u.id))) +
-  sum(Object.keys(save.weaponTuning ?? {}).map(id => tuningSpent(save, id)));
+/** Total coins currently refundable across mechanic upgrades and owned weapon tuning. */
+export const refundableCoins = (save: AdventureSave): number => {
+  const ownedArmory = new Set(save.armory);
+  return (
+    sum(UPGRADES.map(u => upgradeSpentCoins(save, u.id))) +
+    sum(Object.keys(save.weaponTuning ?? {}).filter(id => ownedArmory.has(id)).map(id => tuningSpent(save, id)))
+  );
+};
 
 /** One-tap respec: refund 100% of coins spent on every Workshop item and all weapon tuning. */
 export const refundAllCamp = (save: AdventureSave): AdventureSave => {
   const refund = refundableCoins(save);
-  if (refund <= 0) return save;
+  const hasUnownedTuning = Object.keys(save.weaponTuning ?? {}).some(id => !save.armory.includes(id));
+  if (refund <= 0 && !hasUnownedTuning) return save;
   return trimEquipped({ ...save, coins: save.coins + refund, upgrades: {}, weaponTuning: {} });
 };
 

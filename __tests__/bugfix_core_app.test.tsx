@@ -1017,11 +1017,15 @@ describe('Core App Bugfix Regressions', () => {
         mkCard('c6'),
         mkCard('c7'),
       ];
-      // board.length=7, minBoardSize=6 -> at most 1 bomb may remove a card
+      // board.length=7, minBoardSize=6 -> at most 1 bomb may remove a card; the blocked bomb disarms cleanly (no 0s zombie)
       const res = BombEffect.onTick!(1000, board, state, { minBoardSize: 6 });
       expect(res.cardsToRemove?.length).toBe(1);
+      expect(res.cardModifications).toContainEqual({
+        cardId: 'b2',
+        changes: { hasBomb: false, bombTimer: undefined },
+      });
       const ui = BombEffect.getUIModifiers!(state, { minBoardSize: 6 });
-      expect(ui.showBombCards?.[0]?.timeRemaining).toBe(0);
+      expect(ui.showBombCards).toBeUndefined();
     });
 
     it('CountdownEffect recovers when valid cards return after an all-dud board and handles timer === 0', () => {

@@ -53,8 +53,12 @@ export const COOP_REVIVE_HEARTS = 1;
 /** Sanity clamp for any single reported Set damage hit (supports exponential Act 3 & Endless scaling). */
 export const COOP_MAX_SINGLE_HIT_DAMAGE = 100_000_000;
 
-/** Sanity clamp for authoritative shared Co-Op Boss Max HP (supports 2P–8P Act 3 & Endless scaling). */
-export const COOP_MAX_BOSS_HP = 10_000_000_000;
+/** Sanity clamp for authoritative shared Co-Op Boss Max HP (supports 2P–8P Act 3 & deep Endless scaling up to Act 20 × Asc 20 × 8P). */
+export const COOP_MAX_BOSS_HP = 1_000_000_000_000_000;
+
+/** Shared upper bound for fight clock seconds/ms across protocol validation and DO timer updates. */
+export const COOP_MAX_FIGHT_TIMER_SEC = 900;
+export const COOP_MAX_FIGHT_TIMER_MS = COOP_MAX_FIGHT_TIMER_SEC * 1000;
 
 /** Reconnect grace period (ms) before a disconnected slot can be reclaimed. */
 export const COOP_RECONNECT_GRACE_MS = 60_000;
@@ -1300,7 +1304,10 @@ export function parseClientMessage(raw: unknown): CoopClientMessage | null {
         nodeId,
       };
       if (isCoopNodeKind(obj.nodeKind)) msg.nodeKind = obj.nodeKind;
-      if (isCoopPhase(obj.nextPhase) && obj.nextPhase !== 'lobby' && obj.nextPhase !== 'map') {
+      if (obj.nextPhase !== undefined) {
+        if (!isCoopPhase(obj.nextPhase) || obj.nextPhase === 'lobby' || obj.nextPhase === 'map') {
+          return null;
+        }
         msg.nextPhase = obj.nextPhase;
       }
       if (typeof obj.confirm === 'boolean') msg.confirm = obj.confirm;
@@ -1341,7 +1348,7 @@ export function parseClientMessage(raw: unknown): CoopClientMessage | null {
         msg.totalWaves = Math.max(1, Math.min(20, Math.round(obj.totalWaves)));
       }
       if (isFiniteNumber(obj.timerSec)) {
-        msg.timerSec = Math.max(10, Math.min(900, Math.round(obj.timerSec)));
+        msg.timerSec = Math.max(10, Math.min(COOP_MAX_FIGHT_TIMER_SEC, Math.round(obj.timerSec)));
       }
       if (isFiniteNumber(obj.parryCooldownMs)) {
         msg.parryCooldownMs = Math.max(500, Math.min(60_000, Math.round(obj.parryCooldownMs)));

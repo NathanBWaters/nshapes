@@ -93,10 +93,15 @@ export const buyTuning = (save: AdventureSave, id: string, key: string): Adventu
   if (!canTune(save, id, key)) return save;
   const cost = tuningCost(save, id, key)!;
   const current = weaponTuning(save, id);
+  const rawPrev = current[key];
+  const prevTier =
+    typeof rawPrev === 'number' && Number.isFinite(rawPrev)
+      ? Math.max(0, Math.min(MAX_TUNING_TIER, Math.floor(rawPrev)))
+      : 0;
   return {
     ...save,
     coins: save.coins - cost,
-    weaponTuning: { ...save.weaponTuning, [id]: { ...current, [key]: (current[key] ?? 0) + 1 } },
+    weaponTuning: { ...save.weaponTuning, [id]: { ...current, [key]: prevTier + 1 } },
   };
 };
 

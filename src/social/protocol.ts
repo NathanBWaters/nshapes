@@ -325,13 +325,17 @@ export function normalizeReplayId(raw?: string | null): string | undefined {
   return cleaned;
 }
 
+const DISPLAY_NAME_INVISIBLE_GLOBAL_RE =
+  /[\u0000-\u001F\u007F-\u009F\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF]/g;
+
 export function sanitizeDisplayName(raw?: string | null): string {
   if (!raw || typeof raw !== 'string') return 'Trail Critter';
   const cleaned = raw
-    .replace(/[\u0000-\u001F\u007F]/g, '')
+    .replace(DISPLAY_NAME_INVISIBLE_GLOBAL_RE, '')
     .replace(/\s+/g, ' ')
     .trim()
-    .slice(0, SOCIAL_MAX_DISPLAY_NAME_LEN);
+    .slice(0, SOCIAL_MAX_DISPLAY_NAME_LEN)
+    .trim();
   return cleaned || 'Trail Critter';
 }
 
@@ -531,18 +535,24 @@ export function formatClearTime(ms: number): string {
 
 /** Sample remaining enemy HP ratio (0..1) at `elapsedMs` along a pace trace. */
 export function samplePaceHpPct(trace: readonly PaceTracePoint[], elapsedMs: number): number | null {
-  if (!trace || trace.length === 0) return null;
-  if (elapsedMs <= trace[0].tMs) return trace[0].foeHpPct;
+  if (!trace || trace.length === 0 || !Number.isFinite(elapsedMs)) return null;
+  const clampPct = (v: number): number | null =>
+    Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : null;
+  if (!Number.isFinite(trace[0].tMs)) return null;
+  if (elapsedMs <= trace[0].tMs) return clampPct(trace[0].foeHpPct);
   const last = trace[trace.length - 1];
-  if (elapsedMs >= last.tMs) return last.foeHpPct;
+  if (!Number.isFinite(last.tMs)) return null;
+  if (elapsedMs >= last.tMs) return clampPct(last.foeHpPct);
   for (let i = 1; i < trace.length; i++) {
     const prev = trace[i - 1];
     const curr = trace[i];
+    if (!Number.isFinite(prev.tMs) || !Number.isFinite(curr.tMs)) continue;
     if (elapsedMs <= curr.tMs) {
-      const span = Math.max(1, curr.tMs - prev.tMs);
-      const ratio = (elapsedMs - prev.tMs) / span;
-      return prev.foeHpPct + (curr.foeHpPct - prev.foeHpPct) * ratio;
+      const span = curr.tMs - prev.tMs;
+      if (span <= 0) return clampPct(curr.foeHpPct);
+      const ratio = Math.max(0, Math.min(1, (elapsedMs - prev.tMs) / span));
+      return clampPct(prev.foeHpPct + (curr.foeHpPct - prev.foeHpPct) * ratio);
     }
   }
-  return last.foeHpPct;
+  return clampPct(last.foeHpPct);
 }

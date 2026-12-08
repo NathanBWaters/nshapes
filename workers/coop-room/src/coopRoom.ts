@@ -3,6 +3,7 @@ import {
   COOP_CAGE_RESCUE_SETS,
   COOP_DEFAULT_MAX_HEARTS,
   COOP_DEFAULT_PARRY_STAGGER_MS,
+  COOP_MAX_FIGHT_TIMER_MS,
   COOP_MAX_PLAYERS,
   COOP_MAX_SINGLE_HIT_DAMAGE,
   COOP_PERFECT_PARRY_STAGGER_MS,
@@ -104,6 +105,20 @@ const ALLOWED_BARRIER_NEXT_PHASES: Readonly<Record<CoopPhase, readonly CoopPhase
   victory: [],
   defeat: [],
 };
+
+const ALLOWED_MAP_NODE_NEXT_PHASES: ReadonlySet<CoopPhase> = new Set([
+  'preview',
+  'fight',
+  'shop',
+  'campfire',
+  'event',
+  'treasure',
+]);
+
+function isSummitBossNodeId(nodeId: string | null): boolean {
+  if (!nodeId) return false;
+  return /^a\d+-r8-c\d+$/i.test(nodeId) || /(?:^|-)boss(?:$|-)/i.test(nodeId);
+}
 
 function generateToken(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
@@ -367,6 +382,14 @@ export class CoopRoom extends DurableObject<Env> {
       if (expired) {
         this.ctx.storage.sql.exec(`DELETE FROM players WHERE player_id = ?`, expired.player_id);
         activePlayers = this.getPlayerRows();
+        if (expired.role === 'host' && activePlayers.length > 0) {
+          // Promote the existing lowest joined_order player rather than the newly joining player.
+          this.ctx.storage.sql.exec(
+            `UPDATE players SET role = 'host' WHERE player_id = ?`,
+            activePlayers[0].player_id,
+          );
+          activePlayers = this.getPlayerRows();
+        }
       }
     }
 
@@ -594,6 +617,39 @@ export class CoopRoom extends DurableObject<Env> {
       );
     }
 
+    // If the last uncaged climber disconnects mid-fight while all remaining connected
+    // teammates are already caged, end the fight cleanly so caged climbers are not stranded.
+    if (room.phase === 'fight') {
+      const fight = safeJsonParse<CoopFightSnapshot | null>(room.fight_json, null);
+      if (fight && fight.outcome === 'active') {
+        const remainingConnected = this.getPlayerRows().filter(p => p.connected === 1);
+        if (remainingConnected.length > 0 && remainingConnected.every(p => p.caged === 1)) {
+          fight.outcome = 'defeat';
+          fight.defeatReason = 'both_caged';
+          fight.endedAt = now;
+          fight.timerRemainingMs = this.computeLiveFightTimerMs(fight, now);
+          fight.timerUpdatedAt = now;
+          fight.serverNow = now;
+          this.ctx.storage.sql.exec(
+            `UPDATE room_state SET phase = 'defeat', fight_json = ?, updated_at = ? WHERE id = 1`,
+            JSON.stringify(fight),
+            now,
+          );
+          const defeatSeq = this.bumpRoomSeq(now);
+          const defeatSnap = this.loadSnapshotOrThrow();
+          this.broadcast({
+            type: 'FIGHT_ENDED',
+            outcome: 'defeat',
+            reason: 'both_caged',
+            fight,
+            nextPhase: 'defeat',
+            seq: defeatSeq,
+          });
+          this.broadcastSnapshots(defeatSnap);
+        }
+      }
+    }
+
     await this.scheduleIdleCleanup(now);
   }
 
@@ -691,7 +747,7 @@ export class CoopRoom extends DurableObject<Env> {
         this.onEmote(sender, msg, now);
         return;
       case 'SET_PHASE':
-        this.onSetPhase(room, msg, now);
+        this.onSetPhase(ws, room, sender, msg, now);
         return;
       case 'REQUEST_SNAPSHOT':
         this.sendSnapshotTo(ws, sender);
@@ -914,6 +970,14 @@ export class CoopRoom extends DurableObject<Env> {
       this.sendError(ws, 'INVALID_PHASE', 'Map voting is only allowed on the map phase.');
       return;
     }
+    if (msg.nextPhase !== undefined && !ALLOWED_MAP_NODE_NEXT_PHASES.has(msg.nextPhase)) {
+      this.sendError(
+        ws,
+        'INVALID_PHASE',
+        `Map voting cannot transition directly to phase '${msg.nextPhase}'.`,
+      );
+      return;
+    }
 
     this.ctx.storage.sql.exec(
       `UPDATE players SET voted_node_id = ?, last_seen_at = ? WHERE player_id = ?`,
@@ -923,6 +987,7 @@ export class CoopRoom extends DurableObject<Env> {
     );
 
     const players = this.getPlayerRows();
+    const connectedPlayers = players.filter(p => p.connected === 1);
     const unanimous =
       msg.nodeId !== null &&
       players.length > 0 &&
@@ -931,7 +996,10 @@ export class CoopRoom extends DurableObject<Env> {
       msg.confirm &&
         msg.nodeId !== null &&
         (sender.role === 'host' ||
-          (players.some(p => p.connected === 0) && this.isEffectiveLeader(sender, players))),
+          (players.some(p => p.connected === 0) &&
+            this.isEffectiveLeader(sender, players) &&
+            connectedPlayers.length > 0 &&
+            connectedPlayers.every(p => p.voted_node_id === msg.nodeId))),
     );
 
     if (unanimous || leaderConfirmed) {
@@ -990,6 +1058,20 @@ export class CoopRoom extends DurableObject<Env> {
           JSON.stringify(fight),
           now,
         );
+        for (const p of this.getPlayerRows()) {
+          if (p.caged === 1 || p.hearts <= 0) {
+            const revivedHearts = Math.max(
+              1,
+              Math.min(Math.max(p.hearts, COOP_REVIVE_HEARTS), p.max_hearts),
+            );
+            this.ctx.storage.sql.exec(
+              `UPDATE players SET caged = 0, rescue_progress = 0, hearts = ? WHERE player_id = ?`,
+              revivedHearts,
+              p.player_id,
+            );
+          }
+        }
+        this.ctx.storage.sql.exec(`UPDATE players SET phase_ready = 0`);
         currentPhase = 'reward';
       }
     }
@@ -1032,13 +1114,29 @@ export class CoopRoom extends DurableObject<Env> {
     );
 
     if (allReady || leaderForced) {
-      const toPhase: CoopPhase = msg.nextPhase ?? defaultNextPhaseAfterBarrier(currentPhase);
+      let toPhase: CoopPhase = msg.nextPhase ?? defaultNextPhaseAfterBarrier(currentPhase);
       if (!allowedNext.includes(toPhase)) {
         this.sendSnapshotTo(ws, sender);
         return;
       }
-      const nextAct = typeof msg.act === 'number' ? msg.act : room.act;
+      let nextAct = typeof msg.act === 'number' ? msg.act : room.act;
       const nextFloor = typeof msg.floor === 'number' ? msg.floor : room.floor;
+
+      // Never strand a party on a dead-end Act Boss node on 'map' without advancing Act or winning:
+      // Act 1 Final Boss reward promotes to 'victory'; Endless Act 2+ Boss advances into the next Act.
+      if (
+        currentPhase === 'reward' &&
+        toPhase === 'map' &&
+        nextAct <= room.act &&
+        isSummitBossNodeId(room.current_node_id)
+      ) {
+        if (room.act === 1) {
+          toPhase = 'victory';
+        } else {
+          nextAct = room.act + 1;
+        }
+      }
+
       const nextNodeId = nextAct > room.act ? null : room.current_node_id;
       const nextFightJson =
         toPhase === 'victory' || toPhase === 'defeat' ? room.fight_json : null;
@@ -1116,7 +1214,10 @@ export class CoopRoom extends DurableObject<Env> {
         const bonusSec = Math.min(120, msg.timerSec - existingFight.timerSec);
         const currentRemainingMs = this.computeLiveFightTimerMs(existingFight, now);
         existingFight.timerSec = msg.timerSec;
-        existingFight.timerRemainingMs = Math.min(600_000, currentRemainingMs + bonusSec * 1000);
+        existingFight.timerRemainingMs = Math.min(
+          COOP_MAX_FIGHT_TIMER_MS,
+          currentRemainingMs + bonusSec * 1000,
+        );
         existingFight.timerUpdatedAt = now;
         existingFight.serverNow = now;
         this.saveFight(existingFight, now);
@@ -1146,6 +1247,22 @@ export class CoopRoom extends DurableObject<Env> {
       const identity = this.getSocketIdentity(ws);
       const player = identity ? this.getPlayerRow(identity.playerId) : null;
       if (player) this.sendSnapshotTo(ws, player);
+      return;
+    }
+
+    // Strict phase & node authorization guard: fights can only start from 'preview' or 'fight'
+    // and must match the room's active nodeId whenever one is selected.
+    if (
+      (room.phase !== 'preview' && room.phase !== 'fight') ||
+      (room.current_node_id !== null && msg.nodeId !== room.current_node_id)
+    ) {
+      this.sendError(
+        ws,
+        'INVALID_PHASE',
+        room.phase !== 'preview' && room.phase !== 'fight'
+          ? `Cannot start a fight during phase '${room.phase}'.`
+          : `Fight node '${msg.nodeId}' does not match current room node '${room.current_node_id}'.`,
+      );
       return;
     }
 
@@ -1509,11 +1626,24 @@ export class CoopRoom extends DurableObject<Env> {
     now: number,
   ): void {
     const maxHearts = typeof msg.maxHearts === 'number' ? msg.maxHearts : sender.max_hearts;
-    const clampedHearts = Math.max(0, Math.min(maxHearts, msg.hearts));
+    const rawClampedHearts = Math.max(0, Math.min(maxHearts, msg.hearts));
     const nextCombo = typeof msg.combo === 'number' ? msg.combo : sender.combo;
 
     const fight = safeJsonParse<CoopFightSnapshot | null>(room.fight_json, null);
     const inActiveFight = room.phase === 'fight' && fight !== null && fight.outcome === 'active';
+
+    // Pure Brotato Co-Op invariant: a caged climber during an active fight MUST stay at 0 hearts
+    // until victory revives them — reject non-zero heart updates while caged!
+    if (inActiveFight && sender.caged === 1 && rawClampedHearts > 0) {
+      return;
+    }
+
+    // Outside active fights and defeat, never let a trailing 0-heart packet overwrite a living
+    // or newly-revived climber back to 0 hearts.
+    const clampedHearts =
+      room.phase !== 'fight' && room.phase !== 'defeat' && sender.caged === 0
+        ? Math.max(1, rawClampedHearts)
+        : rawClampedHearts;
 
     let newlyCaged = false;
     let cagedFlag = sender.caged;
@@ -1660,10 +1790,16 @@ export class CoopRoom extends DurableObject<Env> {
       this.sendError(ws, 'INVALID_PHASE', 'No active fight for timer update.');
       return;
     }
+    if (sender.caged === 1) {
+      return;
+    }
 
     const currentRemainingMs = this.computeLiveFightTimerMs(fight, now);
     const deltaMs = Math.round(msg.deltaSec * 1000);
-    const nextRemainingMs = Math.max(0, Math.min(600_000, currentRemainingMs + deltaMs));
+    const nextRemainingMs = Math.max(
+      0,
+      Math.min(COOP_MAX_FIGHT_TIMER_MS, currentRemainingMs + deltaMs),
+    );
     fight.timerRemainingMs = nextRemainingMs;
     fight.timerUpdatedAt = now;
     fight.serverNow = now;
@@ -1706,7 +1842,13 @@ export class CoopRoom extends DurableObject<Env> {
     };
 
     const maxHearts = Math.max(1, Math.min(50, Math.round(storedBuild.maxHearts)));
-    const hearts = Math.max(0, Math.min(maxHearts, Math.round(storedBuild.hearts)));
+    const rawHearts = Math.max(0, Math.min(maxHearts, Math.round(storedBuild.hearts)));
+    const hearts =
+      room.phase !== 'fight' && room.phase !== 'defeat' && sender.caged === 0
+        ? Math.max(1, rawHearts)
+        : rawHearts;
+    storedBuild.hearts = hearts;
+    storedBuild.maxHearts = maxHearts;
     const nextWardrobeJson = storedBuild.wardrobe
       ? JSON.stringify(storedBuild.wardrobe)
       : sender.wardrobe_json;
@@ -1874,17 +2016,32 @@ export class CoopRoom extends DurableObject<Env> {
   }
 
   private onSetPhase(
+    ws: WebSocket,
     room: RoomStateRow,
+    sender: PlayerRow,
     msg: Extract<CoopClientMessage, { type: 'SET_PHASE' }>,
     now: number,
   ): void {
+    const players = this.getPlayerRows();
+    if (!this.isEffectiveLeader(sender, players)) {
+      this.sendError(ws, 'NOT_HOST', 'Only the host can change room phase directly.');
+      return;
+    }
+
     const fromPhase = room.phase as CoopPhase;
     const nextAct = typeof msg.act === 'number' ? msg.act : room.act;
     const nextFloor = typeof msg.floor === 'number' ? msg.floor : room.floor;
     const nextNodeId =
       msg.currentNodeId !== undefined ? msg.currentNodeId : room.current_node_id;
+    const existingFight = safeJsonParse<CoopFightSnapshot | null>(room.fight_json, null);
     const preserveFight =
-      msg.phase === 'fight' || msg.phase === 'victory' || msg.phase === 'defeat';
+      msg.phase === 'victory' ||
+      msg.phase === 'defeat' ||
+      (msg.phase === 'fight' &&
+        fromPhase === 'fight' &&
+        existingFight !== null &&
+        existingFight.outcome === 'active' &&
+        (nextNodeId === null || existingFight.nodeId === nextNodeId));
     const resetFight = preserveFight ? room.fight_json : null;
 
     this.ctx.storage.sql.exec(
@@ -1905,6 +2062,10 @@ export class CoopRoom extends DurableObject<Env> {
       );
       this.ctx.storage.sql.exec(
         `UPDATE players SET ready = 0, phase_ready = 0, voted_node_id = NULL, caged = 0, rescue_progress = 0, hearts = max_hearts, combo = 0, build_json = NULL`,
+      );
+    } else if (msg.phase !== 'fight' && msg.phase !== 'defeat') {
+      this.ctx.storage.sql.exec(
+        `UPDATE players SET phase_ready = 0, voted_node_id = NULL, caged = 0, rescue_progress = 0, hearts = CASE WHEN hearts <= 0 THEN 1 ELSE hearts END`,
       );
     } else {
       this.ctx.storage.sql.exec(`UPDATE players SET phase_ready = 0, voted_node_id = NULL`);

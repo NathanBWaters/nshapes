@@ -8,6 +8,7 @@
  * deterministic `EvolutionCondition` kinds.
  */
 import type { AttributeName, Card, Color, Shape, Weapon } from '@/types';
+import { getBoardSizeForAttributes } from '@/utils/gameConfig';
 import type {
   EvolutionCondition,
   RunState,
@@ -70,10 +71,13 @@ export const resolveEquippedEvoId = (
   })?.id ?? null;
 
 const leftNeighborWeapon = (weapons: readonly Weapon[], weaponId: string): Weapon | null => {
-  const slot = weapons.findIndex(w => w.id === weaponId);
-  if (slot <= 0) return null;
-  const left = weapons[slot - 1];
-  return left && left.id !== UNDERSTUDY_ID ? left : null;
+  for (let i = 1; i < weapons.length; i++) {
+    if (weapons[i].id === weaponId) {
+      const left = weapons[i - 1];
+      if (left && left.id !== UNDERSTUDY_ID) return left;
+    }
+  }
+  return null;
 };
 
 const WEAPON_SPECIAL_TO_PROC: Partial<Record<NonNullable<Weapon['specialEffect']>, WeaponTriggerKind>> = {
@@ -82,12 +86,32 @@ const WEAPON_SPECIAL_TO_PROC: Partial<Record<NonNullable<Weapon['specialEffect']
   fire: 'fire',
   ricochet: 'ricochet',
   echo: 'echo',
+  chainReaction: 'echo',
   healing: 'heal',
   coinGain: 'coin',
   timeGain: 'time',
   hintGain: 'hint',
   graceGain: 'grace',
   boardGrowth: 'growth',
+};
+
+/** True when `weapon` natively produces or triggers `kind` (via `specialEffect` or proc chance in `effects`). */
+const weaponMatchesProcKind = (weapon: Weapon, kind: WeaponTriggerKind): boolean => {
+  if (weapon.specialEffect && WEAPON_SPECIAL_TO_PROC[weapon.specialEffect] === kind) return true;
+  const eff = weapon.effects;
+  switch (kind) {
+    case 'explosion': return (eff.explosionChance ?? 0) > 0;
+    case 'laser': return (eff.laserChance ?? 0) > 0;
+    case 'fire': return (eff.fireSpreadChance ?? 0) > 0;
+    case 'ricochet': return (eff.ricochetChance ?? 0) > 0;
+    case 'echo': return (eff.echoChance ?? 0) > 0 || (eff.chainReactionChance ?? 0) > 0;
+    case 'heal': return (eff.healingChance ?? 0) > 0;
+    case 'coin': return (eff.coinGainChance ?? 0) > 0;
+    case 'time': return (eff.timeGainChance ?? 0) > 0;
+    case 'hint': return (eff.hintGainChance ?? 0) > 0;
+    case 'grace': return (eff.graceGainChance ?? 0) > 0;
+    case 'growth': return (eff.boardGrowthChance ?? 0) > 0;
+  }
 };
 
 const TRICK_BY_WEAPON_ID: Partial<Record<string, TrickKind>> = {
@@ -438,6 +462,7 @@ const triggerEncoreFinale = (
   } finally {
     d._chain = prevChain;
   }
+  notifyEvoEvent(d, { on: 'own', weaponId: 'encore-mask' });
   fireOpening(d, evoId);
 };
 
@@ -1054,6 +1079,25 @@ export const evaluateWeaponEvolutionsOnSet = (d: Draft, tel: SetEvalTelemetry) =
         if (delta > curProg) updateTrackerProgress(d, i, delta, def);
         break;
       }
+      case 'understudy_mirror': {
+        const left = leftNeighborWeapon(d.weapons, t.weaponId);
+        if (!left) break;
+        const baseBoardSize =
+          d.level.rules.boardSize ?? getBoardSizeForAttributes(d.level.rules.attributes.length);
+        const setContributed =
+          (left.id === 'field-stone' && d.board.length > baseBoardSize) ||
+          (left.id === 'second-chance' && (d.stats.graces > 0 || tel.graceUsed)) ||
+          (left.id === 'chrono-shard' && (d.timeLeft !== null || tel.sinceLastMs <= 5000)) ||
+          (left.id === 'rainbow-charm' && !tel.graceUsed && tel.rainbow) ||
+          (left.id === 'snowball' && d.gear.snowball > 0) ||
+          (left.id === 'glass-sword' && !d.gear.glassBroken) ||
+          (left.id === 'devils-bargain' &&
+            d.hearts !== null &&
+            d.maxHearts !== null &&
+            d.hearts < d.maxHearts);
+        if (setContributed) updateTrackerProgress(d, i, curProg + step, def);
+        break;
+      }
       default:
         break;
     }
@@ -1097,7 +1141,7 @@ export const evaluateWeaponEvolutionsOnEvent = (d: Draft, ev: EvoHookEvent) => {
       }
       if (cond.kind === 'understudy_mirror') {
         const left = leftNeighborWeapon(d.weapons, t.weaponId);
-        if (left && left.specialEffect && WEAPON_SPECIAL_TO_PROC[left.specialEffect] === ev.kind) {
+        if (left && weaponMatchesProcKind(left, ev.kind)) {
           updateTrackerProgress(d, i, curProg + step, def);
         }
         continue;
@@ -1152,10 +1196,30 @@ export const evaluateWeaponEvolutionsOnEvent = (d: Draft, ev: EvoHookEvent) => {
       continue;
     }
 
-    if (ev.on === 'resource' && cond.kind === 'resource_action' && cond.action === ev.action) {
-      if (ev.action === 'any_evolution_started' && ev.sourceWeaponId === t.weaponId) continue;
-      updateTrackerProgress(d, i, curProg + step, def);
-      continue;
+    if (ev.on === 'resource') {
+      if (cond.kind === 'resource_action' && cond.action === ev.action) {
+        if (ev.action === 'any_evolution_started' && ev.sourceWeaponId === t.weaponId) continue;
+        updateTrackerProgress(d, i, curProg + step, def);
+        continue;
+      }
+      if (cond.kind === 'understudy_mirror') {
+        const left = leftNeighborWeapon(d.weapons, t.weaponId);
+        if (!left) continue;
+        const linkMatch =
+          (ev.action === 'link_created' && (left.id === 'connector' || left.id === 'neural-network')) ||
+          (ev.action === 'link_destroyed' &&
+            (left.id === 'connector' || left.id === 'web-weaver' || left.id === 'echo-chamber'));
+        const resourceMatch =
+          linkMatch ||
+          (ev.action === 'hurt' && left.id === 'devils-bargain') ||
+          (ev.action === 'any_evolution_started' &&
+            left.id === 'encore-mask' &&
+            ev.sourceWeaponId !== t.weaponId);
+        if (resourceMatch) {
+          updateTrackerProgress(d, i, curProg + step, def);
+        }
+        continue;
+      }
     }
   }
 };

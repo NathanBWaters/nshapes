@@ -126,6 +126,8 @@ export const isCauldronAvailable = (level: LevelDef, save: Pick<AdventureSave, '
 
 /** True when the player can afford the chosen wager tier's upfront stake. */
 export const canAffordCauldronWager = (save: Pick<AdventureSave, 'coins'>, tier: CauldronWagerTier): boolean =>
+  (tier === 0 || tier === 1 || tier === 2) &&
+  Number.isFinite(save.coins) &&
   save.coins >= getCauldronWager(tier).stakeCoins;
 
 /** Number of consecutive defeats recorded on a level. */
@@ -183,7 +185,9 @@ export const resolveRunReliefOptions = (
 
   const requestedTier = overrides?.cauldronWager ?? save.cauldronWager ?? 0;
   const wagerTier: CauldronWagerTier =
-    requestedTier > 0 && isCauldronAvailable(level, save) && canAffordCauldronWager(save, requestedTier)
+    (requestedTier === 1 || requestedTier === 2) &&
+    isCauldronAvailable(level, save) &&
+    canAffordCauldronWager(save, requestedTier)
       ? requestedTier
       : 0;
   const wager = getCauldronWager(wagerTier);

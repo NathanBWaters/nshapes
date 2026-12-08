@@ -967,7 +967,10 @@ function assignUniqueTitles(crew: readonly MemberSignals[]): TitleArchetype[] {
   const m = TITLE_ARCHETYPES.length;
   if (n === 0) return [];
   const scoreMatrix: number[][] = crew.map(member =>
-    TITLE_ARCHETYPES.map(arch => arch.score(member, crew)),
+    TITLE_ARCHETYPES.map(arch => {
+      const raw = arch.score(member, crew);
+      return Number.isFinite(raw) ? Math.max(-1e9, Math.min(1e9, raw)) : 0;
+    }),
   );
 
   if (n <= m) {
@@ -979,19 +982,25 @@ function assignUniqueTitles(crew: readonly MemberSignals[]): TitleArchetype[] {
     }
     // Exact integer minimization cost matrix; small +j bias deterministically breaks ties toward earlier archetypes
     const cost: number[][] = scoreMatrix.map(row =>
-      row.map((val, j) => Math.round((maxScore - val) * 10_000) + j),
+      row.map((val, j) => {
+        const diff = maxScore - val;
+        const scaled = Number.isFinite(diff) ? Math.round(diff * 10_000) : 10_000_000_000;
+        return scaled + j;
+      }),
     );
 
     const u = new Array<number>(n + 1).fill(0);
     const v = new Array<number>(m + 1).fill(0);
     const p = new Array<number>(m + 1).fill(0);
     const way = new Array<number>(m + 1).fill(0);
+    const maxLoopSteps = m + 2;
 
     for (let i = 1; i <= n; i++) {
       p[0] = i;
       let j0 = 0;
       const minv = new Array<number>(m + 1).fill(Infinity);
       const used = new Array<boolean>(m + 1).fill(false);
+      let steps = 0;
       do {
         used[j0] = true;
         const i0 = p[j0];
@@ -1010,6 +1019,7 @@ function assignUniqueTitles(crew: readonly MemberSignals[]): TitleArchetype[] {
             }
           }
         }
+        if (j1 === 0 || !Number.isFinite(delta)) break;
         for (let j = 0; j <= m; j++) {
           if (used[j]) {
             u[p[j]] += delta;
@@ -1019,18 +1029,32 @@ function assignUniqueTitles(crew: readonly MemberSignals[]): TitleArchetype[] {
           }
         }
         j0 = j1;
-      } while (p[j0] !== 0);
+        steps += 1;
+      } while (p[j0] !== 0 && steps < maxLoopSteps);
+      let backSteps = 0;
       do {
         const j1 = way[j0];
         p[j0] = p[j1];
         j0 = j1;
-      } while (j0 !== 0);
+        backSteps += 1;
+      } while (j0 !== 0 && backSteps < maxLoopSteps);
     }
 
-    const assigned = new Array<number>(n).fill(0);
+    const assigned = new Array<number>(n).fill(-1);
+    const taken = new Set<number>();
     for (let j = 1; j <= m; j++) {
-      if (p[j] > 0) {
+      if (p[j] > 0 && p[j] <= n) {
         assigned[p[j] - 1] = j - 1;
+        taken.add(j - 1);
+      }
+    }
+    // Defensive fill if a degenerate matrix ever left a row unassigned
+    for (let i = 0; i < n; i++) {
+      if (assigned[i] < 0) {
+        let pick = 0;
+        while (taken.has(pick) && pick < m - 1) pick += 1;
+        assigned[i] = pick;
+        taken.add(pick);
       }
     }
     return assigned.map(idx => TITLE_ARCHETYPES[idx]);
@@ -1400,6 +1424,14 @@ function buildGreatestHitsTimeline(
 // Main Entrypoint: buildSummitRecap
 // ---------------------------------------------------------------------------
 
+function finiteOrUndef(v: number | undefined): number | undefined {
+  return typeof v === 'number' && Number.isFinite(v) ? v : undefined;
+}
+
+function finiteOrZero(v: number | undefined): number {
+  return typeof v === 'number' && Number.isFinite(v) ? v : 0;
+}
+
 function readStatNum(stats: Record<string, unknown> | undefined, key: string): number {
   const val = stats?.[key];
   return typeof val === 'number' && Number.isFinite(val) ? val : 0;
@@ -1482,17 +1514,17 @@ export function buildSummitRecap(input: BuildSummitRecapInput): SummitRecapBundl
       const totalDamage = Math.max(
         0,
         Math.round(
-          comp?.totalDamage ??
-            (isLocal ? run.stats.totalDamage : 0) ??
-            breakdown?.totalDamage ??
+          finiteOrUndef(comp?.totalDamage) ??
+            (isLocal ? finiteOrUndef(run.stats.totalDamage) : undefined) ??
+            finiteOrUndef(breakdown?.totalDamage) ??
             readStatNum(buildStats, 'totalDamage'),
         ),
       );
       const sets = Math.max(
         0,
         Math.round(
-          comp?.sets ??
-            (isLocal ? run.stats.totalSets : 0) ??
+          finiteOrUndef(comp?.sets) ??
+            (isLocal ? finiteOrUndef(run.stats.totalSets) : undefined) ??
             readStatNum(buildStats, 'totalSets'),
         ),
       );
@@ -1500,9 +1532,9 @@ export function buildSummitRecap(input: BuildSummitRecapInput): SummitRecapBundl
         0,
         Math.round(
           Math.max(
-            hl?.biggestHit ?? 0,
-            peakHitSourceObj?.biggestHit ?? 0,
-            isLocal ? run.stats.biggestHit : readStatNum(buildStats, 'biggestHit'),
+            finiteOrZero(hl?.biggestHit),
+            finiteOrZero(peakHitSourceObj?.biggestHit),
+            isLocal ? finiteOrZero(run.stats.biggestHit) : readStatNum(buildStats, 'biggestHit'),
           ),
         ),
       );
@@ -1555,32 +1587,32 @@ export function buildSummitRecap(input: BuildSummitRecapInput): SummitRecapBundl
         biggestHitSource,
         biggestHitFloor: isLocal ? (highlights?.biggestHitFloor ?? 0) : 0,
         biggestHitEnemy: isLocal ? (highlights?.biggestHitEnemy ?? '') : '',
-        fastestSetMs: hl?.fastestSetMs,
+        fastestSetMs: finiteOrUndef(hl?.fastestSetMs),
         fastestSetFloor: isLocal ? highlights?.fastestSetFloor : undefined,
-        maxCombo: hl?.maxCombo ?? info?.combo ?? 0,
-        maxCleanStreak: hl?.maxCleanStreak ?? 0,
-        parries: Math.max(hl?.parries ?? 0, isLocal ? run.stats.parries : readStatNum(buildStats, 'parries')),
+        maxCombo: finiteOrZero(hl?.maxCombo ?? info?.combo),
+        maxCleanStreak: finiteOrZero(hl?.maxCleanStreak),
+        parries: Math.max(finiteOrZero(hl?.parries), isLocal ? finiteOrZero(run.stats.parries) : readStatNum(buildStats, 'parries')),
         perfectParries: Math.max(
-          hl?.perfectParries ?? 0,
-          isLocal ? run.stats.perfectParries : readStatNum(buildStats, 'perfectParries'),
+          finiteOrZero(hl?.perfectParries),
+          isLocal ? finiteOrZero(run.stats.perfectParries) : readStatNum(buildStats, 'perfectParries'),
         ),
-        heals: hl?.heals ?? 0,
-        shields: hl?.shields ?? 0,
-        rainbows: hl?.rainbows ?? 0,
-        overkillDamage: hl?.overkillDamage ?? 0,
-        mistakes: hl?.mistakes ?? 0,
-        clutchWins: hl?.clutchWins ?? 0,
+        heals: finiteOrZero(hl?.heals),
+        shields: finiteOrZero(hl?.shields),
+        rainbows: finiteOrZero(hl?.rainbows),
+        overkillDamage: finiteOrZero(hl?.overkillDamage),
+        mistakes: finiteOrZero(hl?.mistakes),
+        clutchWins: finiteOrZero(hl?.clutchWins),
         evolutionsForged: Math.max(
-          hl?.evolutionsForged ?? 0,
-          isLocal ? run.stats.evolutionsForged : readStatNum(buildStats, 'evolutionsForged'),
+          finiteOrZero(hl?.evolutionsForged),
+          isLocal ? finiteOrZero(run.stats.evolutionsForged) : readStatNum(buildStats, 'evolutionsForged'),
         ),
         topWeaponName:
           hl?.topWeaponName ||
           topSource?.name ||
           (isLocal ? topWeaponNameFromRun(run) : undefined) ||
           fighter,
-        elapsedMs: hl?.elapsedMs ?? breakdown?.durationMs ?? 0,
-        peakDpm: isLocal ? run.stats.peakDpm : readStatNum(buildStats, 'peakDpm'),
+        elapsedMs: finiteOrZero(hl?.elapsedMs ?? breakdown?.durationMs),
+        peakDpm: isLocal ? finiteOrZero(run.stats.peakDpm) : readStatNum(buildStats, 'peakDpm'),
         hasMistakeTelemetry: Boolean(hl !== undefined),
       });
     });
@@ -1612,29 +1644,29 @@ export function buildSummitRecap(input: BuildSummitRecapInput): SummitRecapBundl
       isLocal: true,
       ...(localWardrobe ? { wardrobe: localWardrobe } : {}),
       weapons,
-      totalDamage: Math.max(0, Math.round(run.stats.totalDamage)),
+      totalDamage: Math.max(0, Math.round(finiteOrZero(run.stats.totalDamage))),
       damageSharePct: 100,
-      sets: Math.max(0, Math.round(run.stats.totalSets)),
-      biggestHit: Math.max(0, Math.round(hl.biggestHit)),
+      sets: Math.max(0, Math.round(finiteOrZero(run.stats.totalSets))),
+      biggestHit: Math.max(0, Math.round(finiteOrZero(hl.biggestHit))),
       biggestHitSource,
       biggestHitFloor: highlights?.biggestHitFloor ?? 0,
       biggestHitEnemy: highlights?.biggestHitEnemy ?? '',
-      fastestSetMs: hl.fastestSetMs,
+      fastestSetMs: finiteOrUndef(hl.fastestSetMs),
       fastestSetFloor: highlights?.fastestSetFloor,
-      maxCombo: hl.maxCombo,
-      maxCleanStreak: hl.maxCleanStreak,
-      parries: hl.parries,
-      perfectParries: hl.perfectParries,
-      heals: hl.heals,
-      shields: hl.shields,
-      rainbows: hl.rainbows,
-      overkillDamage: hl.overkillDamage,
-      mistakes: hl.mistakes,
-      clutchWins: hl.clutchWins,
-      evolutionsForged: hl.evolutionsForged,
+      maxCombo: finiteOrZero(hl.maxCombo),
+      maxCleanStreak: finiteOrZero(hl.maxCleanStreak),
+      parries: finiteOrZero(hl.parries),
+      perfectParries: finiteOrZero(hl.perfectParries),
+      heals: finiteOrZero(hl.heals),
+      shields: finiteOrZero(hl.shields),
+      rainbows: finiteOrZero(hl.rainbows),
+      overkillDamage: finiteOrZero(hl.overkillDamage),
+      mistakes: finiteOrZero(hl.mistakes),
+      clutchWins: finiteOrZero(hl.clutchWins),
+      evolutionsForged: finiteOrZero(hl.evolutionsForged),
       topWeaponName: hl.topWeaponName || fighter,
-      elapsedMs: hl.elapsedMs ?? 0,
-      peakDpm: run.stats.peakDpm,
+      elapsedMs: finiteOrZero(hl.elapsedMs),
+      peakDpm: finiteOrZero(run.stats.peakDpm),
       hasMistakeTelemetry: Boolean(highlights && highlights.floors.length > 0),
     });
   }

@@ -9,7 +9,7 @@
 import { ATTRIBUTE_VALUES } from '@/utils/gameUtils';
 import { SURGE_RULES } from '../data/rules';
 import type { SurgeState } from '../types';
-import { allSets, hasAnySet, isSelectable } from './sets';
+import { allSets, canMatchLockedCurse, hasAnySet, isCardSelectable } from './sets';
 import { bumpSynergy, emit, pruneSimplifiedAttributes, reflashVeiledShells, type Draft } from './fight';
 
 const SOLID = ATTRIBUTE_VALUES.shading[0];
@@ -22,18 +22,34 @@ export const surgeMultiplier = (d: Draft): number => (d.surge?.active ? SURGE_RU
 /** Elevated flat base damage added on every Set made during an active Shading Surge (+12). */
 export const surgeFlatBonus = (d: Draft): number => (d.surge?.active ? (SURGE_RULES.flatBonus ?? 12) : 0);
 
-/** Give every board card a shading, keeping at least one Set on the board. */
+/** Give every live (non-replacing) board card a shading, keeping at least one Set on the board. */
 export const shadeBoard = (d: Draft) => {
   const base = d.board;
+  const allowLockedCurse = canMatchLockedCurse(d);
+  const liveOf = (board: typeof d.board) => board.filter(c => !d.replacing.includes(c.id));
   for (let attempt = 0; attempt < 20; attempt++) {
-    d.board = base.map(c => ({ ...c, shading: d._rng.pick(ATTRIBUTE_VALUES.shading) }));
-    if (hasAnySet(d.board, d.attributes)) return;
+    d.board = base.map(c =>
+      d.replacing.includes(c.id) ? c : { ...c, shading: d._rng.pick(ATTRIBUTE_VALUES.shading) }
+    );
+    const live = liveOf(d.board);
+    if (
+      hasAnySet(live, d.attributes, allowLockedCurse) &&
+      (live.length === 0 || live.some(c => c.shading !== SOLID))
+    ) {
+      return;
+    }
   }
   const baseAttrs = d.attributes.filter(a => a !== 'shading');
-  const sets = allSets(base.filter(isSelectable), baseAttrs.length > 0 ? baseAttrs : d.level.rules.attributes);
+  const liveBase = liveOf(base);
+  const sets = allSets(
+    liveBase.filter(c => isCardSelectable(c, allowLockedCurse)),
+    baseAttrs.length > 0 ? baseAttrs : d.level.rules.attributes,
+    allowLockedCurse
+  );
   if (sets.length === 0) return;
   const ids = new Set(d._rng.pick(sets).map(c => c.id));
-  const shading = d._rng.pick(ATTRIBUTE_VALUES.shading);
+  const nonSolidShadings = ATTRIBUTE_VALUES.shading.filter(s => s !== SOLID);
+  const shading = d._rng.pick(nonSolidShadings.length > 0 ? nonSolidShadings : ATTRIBUTE_VALUES.shading);
   d.board = d.board.map(c => (ids.has(c.id) ? { ...c, shading } : c));
 };
 
@@ -71,15 +87,14 @@ const endSurge = (d: Draft, surge: SurgeState) => {
  */
 export const triggerShading = (d: Draft, ms: number): boolean => {
   if (ms <= 0) return false;
-  const wasActive =
-    Boolean(d.surge?.active) ||
-    (d.shadingOverrideUntilMs !== undefined && d.elapsedMs < d.shadingOverrideUntilMs) ||
-    d.attributes.includes('shading');
+  const alreadyShaded =
+    d.attributes.includes('shading') &&
+    d.board.some(c => !d.replacing.includes(c.id) && c.shading !== SOLID);
   d.shadingOverrideUntilMs = Math.max(d.shadingOverrideUntilMs ?? 0, d.elapsedMs + ms);
   if (!d.attributes.includes('shading')) {
     d.attributes = [...d.attributes, 'shading'];
   }
-  if (!wasActive) {
+  if (!alreadyShaded) {
     shadeBoard(d);
     reflashVeiledShells(d, 1500);
   }

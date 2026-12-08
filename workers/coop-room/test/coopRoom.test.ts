@@ -253,7 +253,7 @@ describe('CoopRoom lobby, join limits, map voting, and phase barriers', () => {
 
     // 8 players join into separate room to test 8-player max + distinct default fighters + 9th rejection
     const { code: code8p } = await createRoomViaHttp();
-    const clients8p: TestClient[] = [];
+    const clients8p: TestWsClient[] = [];
     let lastSnap8p: Extract<CoopServerMessage, { type: 'SNAPSHOT' }> | null = null;
     for (let i = 1; i <= 8; i++) {
       const c = await connectClient(
@@ -1414,7 +1414,7 @@ describe('CoopRoom reconnect SNAPSHOT resilience & SQLite alarm cleanup', () => 
 
   it('orchestrates full 8-player Co-Op raids: unanimous 8P vote, 8× Boss HP combat, targeted & lowest-HP gifts, and 8P cage wipe', async () => {
     const { code } = await createRoomViaHttp();
-    const party: TestClient[] = [];
+    const party: TestWsClient[] = [];
     for (let i = 1; i <= 8; i++) {
       const c = await connectClient(code, `r${i}`, `Raider${i}`);
       await c.nextMessage('SNAPSHOT');

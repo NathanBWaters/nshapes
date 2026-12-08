@@ -10,12 +10,12 @@
  * the live rules (rules/engine.ts `drain`), per-weapon timed evolutions are
  * evaluated, then `resolve` decides what's next.
  */
-import type { Card, CardReward, Color, PlayerStats, Shape, Weapon } from '@/types';
+import type { AttributeName, BoardConnection, Card, CardReward, Color, PlayerStats, Shape, Weapon } from '@/types';
 import type { EnemyEvent } from '@/types/enemy';
 import type { WeaponEffectResult } from '@/utils/weaponEffects';
 import { MATCH_REWARDS, getBoardSizeForAttributes } from '@/utils/gameConfig';
 import { getAdjacentIndices } from '@/utils/weaponEffects';
-import { isValidCombination } from '@/utils/gameUtils';
+import { ATTRIBUTE_VALUES, isValidCombination } from '@/utils/gameUtils';
 import { resolveMatch } from '@/utils/matchResolution';
 import { getLinkedDestructionPositions, selectPositionsToConnect } from '@/utils/connectionUtils';
 import { DEFAULT_PLAYER_STATS, rollBridgeEffects } from '@/utils/gameDefinitions';
@@ -74,7 +74,7 @@ import {
   addCoins, addConnection, addGraces, addHints, addRandomConnections, addTime, areaIndices, begin, bumpSynergy,
   chanceStatsOf, clearCardLocks, COLLATERAL_DAMAGE, consumeShieldHit, dealDamage, destroyCards, drawCard, emit,
   empowerBoard, enqueue, ensureBoardHasSet, ensureSlotBonus, ensureSlotBonusBySource, finish, foeMultiplier, GRID_COLS, growBoard, heal, hurt,
-  igniteCardSlots, isCardEmber, isShadingActiveNow, MAX_ECHOES_PER_ACTION, MAX_SHIELDS, mods, newLinkSlots, notifyEvoEvent, notifyScalingPassiveEvent,
+  igniteCardSlots, isCardEmber, isShadingActiveNow, MAX_ECHOES_PER_ACTION, MAX_SHIELDS, mods, newLinkSlots, notifyBridgeTriggered, notifyEvoEvent, notifyScalingPassiveEvent,
   passiveTuningOf, pruneSimplifiedAttributes, recordDestroyedLink, recycle, refill, reflashVeiledShells, refreshSources, removeBoardSlots, returnToDeck, rollBridges, setSynergy,
   syncEnemyCounters, syncLiveSynergy, syncTraps, toDeckCard, totalShields, touchable, updateCards,
   MAX_BOARD, MAX_BURNS_PER_ACTION, type AutoSetOptions, type Draft, type FightHooks, type ScalingPassiveEventType, type SetDamageFold, TIME_HEADROOM,
@@ -851,6 +851,7 @@ const applyMatch = (
     scalingPassive: d.scalingPassive,
     growth: growthModifiers(d.growth ?? {}),
     boardLength: d.board.length,
+    weaponBuilds: d.weaponBuilds,
     blankEvolutionRules: d.blankEvolutionRules,
   });
 
@@ -1661,7 +1662,10 @@ const applyMatch = (
     for (let k = 0; k < directCollateralCount; k++) {
       for (const bw of rollBridges(d, 'onDestruction')) {
         if (bw.bridgeEffect?.effect === 'heal') {
-          if (heal(d, bw.bridgeEffect.amount ?? 1)) enqueue(d, 'weapon', 'heal');
+          if (heal(d, bw.bridgeEffect.amount ?? 1)) {
+            enqueue(d, 'weapon', 'heal');
+            notifyBridgeTriggered(d, bw);
+          }
         }
       }
     }
@@ -1795,7 +1799,10 @@ const applyMatch = (
     for (const bw of rollBridges(d, 'onGraceUse')) {
       if (bw.bridgeEffect?.effect === 'triggerLaser') {
         const lHit = destroyCards(d, areaIndices(d, { shape: 'row' }), 'laser');
-        if (lHit > 0) enqueue(d, 'weapon', 'laser');
+        if (lHit > 0) {
+          enqueue(d, 'weapon', 'laser');
+          notifyBridgeTriggered(d, bw);
+        }
       }
     }
   }
@@ -2006,12 +2013,19 @@ const triggerEffectFor = (kind: WeaponTriggerKind): Effect => {
 /** Re-fire Understudy's left neighbor weapon (`refireLeftWeapon` / `understudyDoubleLeftInShading`). */
 const refireLeftWeapon = (d: Draft, times: number): boolean => {
   if (times <= 0) return false;
-  const usIdx = d.weapons.findIndex(w => w.id === UNDERSTUDY_ID);
+  let usIdx = -1;
+  for (let i = 1; i < d.weapons.length; i++) {
+    if (d.weapons[i].id === UNDERSTUDY_ID && d.weapons[i - 1]?.id !== UNDERSTUDY_ID) {
+      usIdx = i;
+      break;
+    }
+  }
   if (usIdx <= 0) return false;
   const left = d.weapons[usIdx - 1];
   if (!left || left.id === UNDERSTUDY_ID) return false;
   let firedAny = false;
   const trigKind = left.specialEffect ? WEAPON_TRIGGER[left.specialEffect] : undefined;
+  const leftRuleKey = `w${usIdx - 1}:${left.id}#0`;
   for (let t = 0; t < times; t++) {
     if (trigKind) {
       applyEffect(d, triggerEffectFor(trigKind), left.name, left.id);
@@ -2020,6 +2034,20 @@ const refireLeftWeapon = (d: Draft, times: number): boolean => {
       const adv = left as AdventureWeapon;
       const firstRule = adv.rules?.[0];
       if (firstRule?.effects?.length) {
+        const rs = d.ruleState[leftRuleKey];
+        if (firstRule.maxPerFight !== undefined && (rs?.fightFirings ?? 0) >= firstRule.maxPerFight) break;
+        if (firstRule.maxPerWave !== undefined && (rs?.waveFirings ?? 0) >= firstRule.maxPerWave) break;
+        if (firstRule.maxPerTurn !== undefined && (d._turnRuleFirings.get(leftRuleKey) ?? 0) >= firstRule.maxPerTurn) break;
+        if (firstRule.maxPerFight !== undefined || firstRule.maxPerWave !== undefined) {
+          d.ruleState[leftRuleKey] = {
+            ...(rs ?? {}),
+            fightFirings: (rs?.fightFirings ?? 0) + 1,
+            waveFirings: (rs?.waveFirings ?? 0) + 1,
+          };
+        }
+        if (firstRule.maxPerTurn !== undefined) {
+          d._turnRuleFirings.set(leftRuleKey, (d._turnRuleFirings.get(leftRuleKey) ?? 0) + 1);
+        }
         for (const eff of firstRule.effects) {
           if (applyEffect(d, eff, left.name, left.id)) firedAny = true;
         }
@@ -2118,12 +2146,15 @@ const autoSet = (d: Draft, sourceOrOpts?: string | AutoSetOptions): boolean => {
       for (const b of rollBridgeEffects('onEcho', combatLoadout.weapons, d._weaponRng.next)) {
         if (b.effect === 'fireCard') {
           const count = b.amount ?? 1;
+          let addedAny = false;
           for (let i = 0; i < count && candidates.length > 0; i++) {
             const pickIdx = Math.floor(d._weaponRng.next() * candidates.length);
             const [picked] = candidates.splice(pickIdx, 1);
             busyIds.add(picked.id);
             echoFx.fireCards.push(picked);
+            addedAny = true;
           }
+          if (addedAny) notifyEvoEvent(d, { on: 'own', weaponId: 'cascade-core' });
         }
       }
     }
@@ -2357,7 +2388,10 @@ const burnPendingCards = (d: Draft, onlyCardId?: string): number => {
   for (let k = 0; k < burnedCount; k++) {
     for (const bw of rollBridges(d, 'onDestruction')) {
       if (bw.bridgeEffect?.effect === 'heal') {
-        if (heal(d, bw.bridgeEffect.amount ?? 1)) enqueue(d, 'weapon', 'heal');
+        if (heal(d, bw.bridgeEffect.amount ?? 1)) {
+          enqueue(d, 'weapon', 'heal');
+          notifyBridgeTriggered(d, bw);
+        }
       }
     }
   }
@@ -2861,7 +2895,10 @@ const applyGraceSave = (d: Draft, cards: Card[]) => {
   for (const bw of rollBridges(d, 'onGraceUse')) {
     if (bw.bridgeEffect?.effect === 'triggerLaser') {
       const hit = destroyCards(d, areaIndices(d, { shape: 'row' }), 'laser');
-      if (hit > 0) enqueue(d, 'weapon', 'laser');
+      if (hit > 0) {
+        enqueue(d, 'weapon', 'laser');
+        notifyBridgeTriggered(d, bw);
+      }
     }
   }
 };
@@ -3465,12 +3502,29 @@ export const runReducer = (state: RunState, action: RunAction): RunState => {
       d.nextSetBonusDamage = 0;
       d._lastMatchedNumber = null;
       d._lastReusedSlots = undefined;
-      // Clear stale hint flags and orphaned previous-wave enemy bombs (`hasBomb`/`bombTimer`)
-      if (d.board.some(c => c.isHint || c.hasBomb || c.bombTimer !== undefined)) {
+      // Clear stale hint flags, orphaned previous-wave enemy bombs (`hasBomb`/`bombTimer`),
+      // and orphaned enemy countdowns (`hasCountdown`/`countdownTimer` not belonging to stage `timeBombIds`)
+      const timeBombSet = new Set(d.timeBombIds);
+      if (
+        d.board.some(
+          c =>
+            c.isHint ||
+            c.hasBomb ||
+            c.bombTimer !== undefined ||
+            ((c.hasCountdown || c.countdownTimer !== undefined) && !timeBombSet.has(c.id))
+        )
+      ) {
         d.board = d.board.map(c => {
-          if (!c.isHint && !c.hasBomb && c.bombTimer === undefined) return c;
-          const { hasBomb: _hb, bombTimer: _bt, ...rest } = c;
-          return { ...rest, isHint: false };
+          const isOrphanCountdown = (c.hasCountdown || c.countdownTimer !== undefined) && !timeBombSet.has(c.id);
+          if (!c.isHint && !c.hasBomb && c.bombTimer === undefined && !isOrphanCountdown) return c;
+          const next: Card = { ...c, isHint: false };
+          delete next.hasBomb;
+          delete next.bombTimer;
+          if (isOrphanCountdown) {
+            delete next.hasCountdown;
+            delete next.countdownTimer;
+          }
+          return next;
         });
       }
       if (!(mods(d).keepLinks ?? 0)) d.connections = [];
@@ -3697,6 +3751,7 @@ export const runReducer = (state: RunState, action: RunAction): RunState => {
       d.manualHintCardIds = [];
       d.slotBonus = Array(d.board.length).fill(0);
       d.slotBonusBySource = Array.from({ length: d.board.length }, () => ({}));
+      d.burnMults = {};
       d.burnIgnitedBy = {};
       d.growthStatDeltas = {};
       d.refillBias = null;
@@ -3709,7 +3764,24 @@ export const runReducer = (state: RunState, action: RunAction): RunState => {
       d.evoCounters = {};
       d.destroyedLinksHistory = [];
       d.coinsEarnedThisFight = 0;
-      d.shadingOverrideUntilMs = undefined;
+      if (
+        d.shadingOverrideUntilMs !== undefined ||
+        (d.attributes.includes('shading') &&
+          !d.surge?.active &&
+          !d.level.rules.attributes.includes('shading') &&
+          !(d.passive.stormAddedAttrs ?? []).includes('shading'))
+      ) {
+        d.shadingOverrideUntilMs = undefined;
+        const keepShading =
+          Boolean(d.surge?.active) ||
+          d.level.rules.attributes.includes('shading') ||
+          (d.passive.stormAddedAttrs ?? []).includes('shading');
+        if (!keepShading) {
+          d.attributes = d.attributes.filter(a => a !== 'shading');
+          d.board = d.board.map(c => (c.shading === 'solid' ? c : { ...c, shading: 'solid' }));
+          pruneSimplifiedAttributes(d, ['shading']);
+        }
+      }
       d.purityChain = 0;
       d.lastDiffCount = 0;
       d.elapsedMs = 0;
@@ -4059,20 +4131,105 @@ const tickClock = (d: Draft, ms: number) => {
     syncLiveSynergy(d);
     if (!tick.events.some(e => e.type === 'card_removed')) emit(d, 'card_removed');
   }
-  for (const mod of tick.cardModifications) {
-    d.board = d.board.map(c => (c.id === mod.cardId ? { ...c, ...mod.changes } : c));
+  if (tick.cardModifications.length) {
+    const simplifiedSet = new Set<AttributeName>();
+    if (d.simplified) {
+      simplifiedSet.add(d.simplified.attribute);
+      if (d.simplified.also) simplifiedSet.add(d.simplified.also.attribute);
+    }
+    const mutableTraits = d.attributes.filter(
+      a => a !== 'background' && !simplifiedSet.has(a)
+    ) as ('shape' | 'color' | 'number' | 'shading')[];
+    const traitKeys: readonly ('shape' | 'color' | 'number' | 'shading' | 'background')[] = [
+      'shape',
+      'color',
+      'number',
+      'shading',
+      'background',
+    ];
+    for (const mod of tick.cardModifications) {
+      const targetIdx = d.board.findIndex(c => c.id === mod.cardId);
+      if (targetIdx < 0) continue;
+      const target = d.board[targetIdx];
+      const hasTraitChange = traitKeys.some(k => mod.changes[k] !== undefined);
+      let safeChanges: Partial<Card> = mod.changes;
+      if (hasTraitChange) {
+        if (target.locked || d.replacing.includes(target.id)) {
+          // Never mutate traits on locked or leaving (replacing) cards
+          const stripped: Partial<Card> = { ...mod.changes };
+          for (const k of traitKeys) delete stripped[k];
+          safeChanges = stripped;
+        } else {
+          let blockedAny = false;
+          let keptAnyTrait = false;
+          const nextChanges: Partial<Card> = { ...mod.changes };
+          for (const k of traitKeys) {
+            if (nextChanges[k] === undefined) continue;
+            if (!d.attributes.includes(k) || simplifiedSet.has(k)) {
+              delete nextChanges[k];
+              blockedAny = true;
+            } else {
+              keptAnyTrait = true;
+            }
+          }
+          // If an enemy tried to mutate an inactive/simplified trait (e.g. shading on 3-trait board),
+          // redirect cleanly onto an active, non-simplified trait instead of corrupting the board.
+          if (blockedAny && !keptAnyTrait && mutableTraits.length > 0) {
+            const attr = mutableTraits[Math.floor(d._foeRng.next() * mutableTraits.length)];
+            const curVal = target[attr];
+            const vals = (ATTRIBUTE_VALUES[attr] as readonly (string | number)[]).filter(v => v !== curVal);
+            if (vals.length > 0) {
+              (nextChanges as Record<string, unknown>)[attr] = vals[Math.floor(d._foeRng.next() * vals.length)];
+            }
+          }
+          safeChanges = nextChanges;
+        }
+      }
+      if (Object.keys(safeChanges).length === 0) continue;
+      d.board = d.board.map((c, idx) => (idx === targetIdx ? { ...c, ...safeChanges } : c));
+    }
   }
   if (tick.cardsToFlip.length) {
     const flip = new Set(tick.cardsToFlip);
     d.board = d.board.map(c => (flip.has(c.id) ? { ...c, isFaceDown: false } : c));
   }
-  if (tick.events.some(e => e.type === 'positions_shuffled')) d.board = d._rng.shuffle(d.board);
-  if (!hasAnySet(d.board, d.attributes) && d.board.length >= 3) {
+  if (tick.events.some(e => e.type === 'positions_shuffled')) {
+    const prevBoard = d.board;
+    const shuffled = d._rng.shuffle(prevBoard);
+    const idToNewIdx = new Map<string, number>();
+    shuffled.forEach((c, idx) => idToNewIdx.set(c.id, idx));
+    const oldToNew = prevBoard.map(c => idToNewIdx.get(c.id) ?? -1);
+    d.board = shuffled;
+    if (d.connections.length > 0) {
+      const seenPairs = new Set<string>();
+      const remapped: BoardConnection[] = [];
+      for (const conn of d.connections) {
+        const a = oldToNew[conn.positionA] ?? -1;
+        const b = oldToNew[conn.positionB] ?? -1;
+        if (a >= 0 && b >= 0 && a !== b) {
+          const key = `${Math.min(a, b)}:${Math.max(a, b)}`;
+          if (!seenPairs.has(key)) {
+            seenPairs.add(key);
+            remapped.push({ ...conn, positionA: a, positionB: b });
+          }
+        }
+      }
+      d.connections = remapped;
+    }
+    syncTraps(d);
+    syncLiveSynergy(d);
+  }
+  const allowLockedCurse = canMatchLockedCurse(d);
+  const liveBoard = d.board.filter(c => !d.replacing.includes(c.id));
+  if (!hasAnySet(liveBoard, d.attributes, allowLockedCurse) && liveBoard.length >= 3) {
     const recyclable = d.board
       .map((_, i) => i)
       .filter(i => !isCardSticky(d.board[i]) && !d.replacing.includes(d.board[i].id));
-    const stuck = d._rng.shuffle(recyclable.filter(i => !isSelectable(d.board[i])));
-    const open = d._rng.shuffle(recyclable.filter(i => isSelectable(d.board[i])));
+    const fallback = recyclable.length > 0
+      ? recyclable
+      : d.board.map((_, i) => i).filter(i => !d.replacing.includes(d.board[i].id));
+    const stuck = d._rng.shuffle(fallback.filter(i => !isSelectable(d.board[i])));
+    const open = d._rng.shuffle(fallback.filter(i => isSelectable(d.board[i])));
     const count = open.length < 6 ? Math.max(3, stuck.length) : 3;
     recycle(d, [...stuck, ...open].slice(0, count));
   }

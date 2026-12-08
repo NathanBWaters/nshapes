@@ -61,8 +61,9 @@ export const createProcAccumulator = (): ProcAccumulatorState => ({});
 export const seedProcAccumulator = (rand: () => number): ProcAccumulatorState => {
   const seeded: Record<string, number> = {};
   for (const ch of ENTROPY_CHANNELS) {
-    const u = Math.max(0, Math.min(0.999999999999, rand()));
-    seeded[ch] = tidy(u * 100);
+    const rawU = rand();
+    const u = Number.isFinite(rawU) ? Math.max(0, Math.min(0.999999999999, rawU)) : 0;
+    seeded[ch] = Math.min(99.9999, tidy(u * 100));
   }
   return seeded;
 };
@@ -85,23 +86,32 @@ export const rollEntropyProc = (
   rand: () => number,
   jitterFraction: number = ENTROPY_JITTER_FRACTION
 ): EntropyRollResult => {
-  const prev = Math.max(0, state[kind] ?? 0);
+  const rawPrev = state[kind];
+  const prev = typeof rawPrev === 'number' && Number.isFinite(rawPrev) ? Math.max(0, rawPrev) : 0;
   if (!Number.isFinite(effectivePct) || effectivePct <= 0) {
+    const safePrev = prev >= 100 ? 99.9999 : prev;
     return {
       triggered: false,
       triggers: 0,
-      nextAccum: prev,
-      nextState: state,
-      chargeRatio: Math.min(1, prev / 100),
+      nextAccum: safePrev,
+      nextState: rawPrev !== undefined && rawPrev !== safePrev ? { ...state, [kind]: safePrev } : state,
+      chargeRatio: Math.min(1, safePrev / 100),
     };
   }
-  const clampedJitter = Math.max(0, Math.min(0.5, jitterFraction));
+  const clampedJitter = Number.isFinite(jitterFraction)
+    ? Math.max(0, Math.min(0.5, jitterFraction))
+    : ENTROPY_JITTER_FRACTION;
   // Symmetric uniform jitter in [-pct * jitter, +pct * jitter], zero mean
-  const u = Math.max(0, Math.min(0.999999999999, rand()));
+  const rawU = rand();
+  const u = Number.isFinite(rawU) ? Math.max(0, Math.min(0.999999999999, rawU)) : 0;
   const jitter = (u * 2 - 1) * effectivePct * clampedJitter;
   const accum = Math.max(0, prev + effectivePct + jitter);
-  const triggers = Math.floor(accum / 100);
-  const nextAccum = tidy(Math.max(0, accum - triggers * 100));
+  let triggers = Math.floor(accum / 100);
+  let nextAccum = tidy(Math.max(0, accum - triggers * 100));
+  if (nextAccum >= 100) {
+    triggers += 1;
+    nextAccum = 0;
+  }
   const nextState: ProcAccumulatorState = { ...state, [kind]: nextAccum };
   return {
     triggered: triggers > 0,

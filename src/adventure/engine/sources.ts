@@ -4,12 +4,12 @@
  * Pure: shared by the engine and by pre-fight loadout previews.
  */
 import type { Weapon } from '@/types';
-import type { ScalingPassiveDef, ScalingPassiveId, WeaponEvolutionRuntime } from '../types';
+import type { ScalingPassiveDef, ScalingPassiveId, WeaponBuilds, WeaponEvolutionRuntime } from '../types';
 import type { EchoPriorityMode, Modifiers, RefillBiasSpec, Rule, RuleSource } from '../rules/types';
 import { getSkillNode, SKILL_NODES } from '../data/skillTrees';
 import { getWeaponEvolution } from '../data/evolutions';
 import * as passivesData from '../data/passives';
-import { weaponRuleSource } from '../data/armory';
+import { getArmoryWeapon, weaponRuleSource } from '../data/armory';
 import { UNDERSTUDY_ID } from '../data/adventureWeapons';
 import { mergeRefillBias } from './dealer';
 
@@ -81,6 +81,8 @@ export interface SourceInputs {
   growth?: Modifiers;
   /** Optional current board length (for compact-board Understudy Tight Stage copying both neighbors) */
   boardLength?: number;
+  /** Optional Adventure weapon builds (levels & tuning) so Tight Stage matches `understudyOf`/`understudyRightCopies` level resolution */
+  weaponBuilds?: WeaponBuilds;
   /** Lab-only override: omit each active Evolution's bespoke rules/modifiers */
   blankEvolutionRules?: boolean;
 }
@@ -127,10 +129,18 @@ export const liveSources = (s: SourceInputs): { key: string; source: RuleSource 
     }
 
     // Understudy Tight Stage: while board < 12, also copy the immediate right neighbor weapon
+    // at max(understudy.level, right.level) untuned (matching `understudyOf` & `understudyRightCopies`).
     if (compactCopyBoth && w.id === UNDERSTUDY_ID && i + 1 < s.weapons.length) {
       const right = s.weapons[i + 1];
       if (right && right.id !== UNDERSTUDY_ID) {
-        const rightSrc = weaponRuleSource(right);
+        let rightCopy = right;
+        if (s.weaponBuilds) {
+          const understudyLevel = s.weaponBuilds[UNDERSTUDY_ID]?.level ?? w.level ?? 1;
+          const rightLevel = s.weaponBuilds[right.id]?.level ?? right.level ?? 1;
+          const level = Math.max(understudyLevel, rightLevel);
+          rightCopy = getArmoryWeapon(right.id, { [right.id]: { level, tuning: {} } }) ?? right;
+        }
+        const rightSrc = weaponRuleSource(rightCopy);
         const rightRules = rightSrc.rules;
         const rightMods = rightSrc.modifiers;
         if (rightRules?.length || (rightMods && Object.keys(rightMods).length > 0)) {

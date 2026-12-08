@@ -900,7 +900,11 @@ describe('D10 — Key P0 Bugfixes', () => {
       ...sLaser,
       board: cleanBoard(),
       baseChances: { ...sLaser.baseChances, laserChance: 100 },
-      stats: { ...sLaser.stats, laserChance: 100 },
+      stats: {
+        ...sLaser.stats,
+        laserChance: 100,
+        effectCaps: { ...sLaser.stats.effectCaps!, laser: 100 },
+      },
     };
     const afterLaser = matchAndReplace(sLaser, [sLaser.board[0], sLaser.board[1], sLaser.board[2]]);
     const dulled = afterLaser.board.filter(c => c.marked && (c.bonusPoints ?? 0) >= 10);
@@ -1143,7 +1147,11 @@ describe('D10 — Key P0 Bugfixes', () => {
       ...refr,
       board: rBoard,
       baseChances: { ...refr.baseChances, laserChance: 100 },
-      stats: { ...refr.stats, laserChance: 100 },
+      stats: {
+        ...refr.stats,
+        laserChance: 100,
+        effectCaps: { ...refr.stats.effectCaps!, laser: 100 },
+      },
     };
     const afterRefr = matchAndReplace(refr, [refr.board[0], refr.board[1], refr.board[2]]);
     expect(afterRefr.fightScaling?.blastMult ?? 1).toBeGreaterThanOrEqual(1.35);

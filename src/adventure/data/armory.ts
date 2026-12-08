@@ -130,6 +130,7 @@ export const weaponRuleSource = (w: Weapon): RuleSource => {
  * removed. Current ids map to themselves at tier 0.
  */
 export const resolveLegacyWeapon = (id: string): { id: string; tier: number } | null => {
+  if (ARMORY_BASE_MAP.has(id)) return { id, tier: 0 };
   if (Object.prototype.hasOwnProperty.call(LEGACY_WEAPON_IDS, id)) return LEGACY_WEAPON_IDS[id];
   if (Object.prototype.hasOwnProperty.call(LEGACY_ADVENTURE_WEAPON_IDS, id)) return LEGACY_ADVENTURE_WEAPON_IDS[id];
   return { id, tier: 0 };

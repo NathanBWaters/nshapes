@@ -101,7 +101,10 @@ export const resolveMatch = (input: ResolveMatchParams): MatchResolution => {
 
   const cards = [...selected];
   const rewards = [...selectedRewards];
+  const seenCardIds = new Set<string>(selected.map(c => c.id));
   const add = (card: Card, effectType: CollateralEffect) => {
+    if (seenCardIds.has(card.id)) return;
+    seenCardIds.add(card.id);
     cards.push(card);
     rewards.push(collateralReward(card, effectType, playerStats));
   };
@@ -154,8 +157,9 @@ export const resolveMatch = (input: ResolveMatchParams): MatchResolution => {
     const futureEchoIds = new Set(weaponEffects.autoMatchedSets.slice(ei + 1).flat().map(c => c.id));
     const echoAdded: Card[] = [];
     for (const c of echoSet) {
-      if (alreadyHitIds.has(c.id)) continue;
+      if (alreadyHitIds.has(c.id) || seenCardIds.has(c.id)) continue;
       alreadyHitIds.add(c.id);
+      seenCardIds.add(c.id);
       echoAdded.push(c);
       cards.push(c);
       rewards.push({

@@ -644,8 +644,10 @@ export const standaloneWeaponShopPrice = (
   onSale = false
 ): number => {
   const w = getArmoryWeapon(weaponId);
-  const base = Math.max(40, Math.round(((w?.price ?? 25) * 2.1 + (level - 1) * 22) * priceScale));
-  return onSale ? Math.max(25, Math.round(base * 0.55)) : base;
+  const lv = Math.max(1, Math.min(MAX_WEAPON_LEVEL, Math.round(level)));
+  const sellFloor = spireWeaponSellValue(weaponId, lv) + 5;
+  const base = Math.max(40, sellFloor, Math.round(((w?.price ?? 25) * 2.1 + (lv - 1) * 22) * priceScale));
+  return onSale ? Math.max(25, sellFloor, Math.round(base * 0.55)) : base;
 };
 
 export const buildShopState = (
@@ -1078,8 +1080,8 @@ export const retreatSpireBattle = (run: SpireRun, foeName?: string): SpireRun =>
  * clear the floor—running out of time OR hearts ends the run!
  */
 export const completeSpireBattle = (run: SpireRun, fight: RunState): SpireRun => {
+  if ((run.phase !== 'fight' && run.phase !== 'preview') || !run.activeEncounter) return run;
   const enc = run.activeEncounter;
-  if (!enc) return run;
 
   const won = fight.status === 'won' && fight.endReason === 'defeated';
   const seenEnemies = recordSeenEnemy(run.seenEnemies, enc.name);
@@ -2040,7 +2042,7 @@ export const chooseEventOption = (run: SpireRun, optionId: string): SpireRun => 
       }
       case 'cursed_anvil:salvage':
         next = bumpUpgrade(next, 'heavy_hitter', 1);
-        outcomeText = 'Reinforced your strike: +1 flat damage on every match!';
+        outcomeText = 'Reinforced your strike: +2 flat damage on every match!';
         break;
 
       case 'mirror_pond:study': {
@@ -2234,7 +2236,7 @@ export const chooseEventOption = (run: SpireRun, optionId: string): SpireRun => 
         break;
       case 'bounty_camp:spar':
         next = bumpUpgrade(next, 'heavy_hitter', 2);
-        outcomeText = 'Sharpened form! +2 flat damage on every match.';
+        outcomeText = 'Sharpened form! +4 flat damage on every match.';
         break;
 
       case 'shady_peddler:buy_crate': {
@@ -2297,7 +2299,7 @@ export const chooseEventOption = (run: SpireRun, optionId: string): SpireRun => 
           outcomeText = `Prism overdrive (−1 ♥) — Starforged ${getArmoryWeapon(starTarget)?.name ?? starTarget} & etched +2 permanent Board-Slot Power!`;
         } else {
           next = bumpUpgrade(next, 'heavy_hitter', 2);
-          outcomeText = 'Your belt is already maxed — gained +2 flat match damage instead!';
+          outcomeText = 'Your belt is already maxed — gained +4 flat match damage instead!';
         }
         break;
       }
@@ -2307,7 +2309,7 @@ export const chooseEventOption = (run: SpireRun, optionId: string): SpireRun => 
           summitSlotPower: (next.summitSlotPower ?? 0) + 1,
           extraEvolutionDurationMs: next.extraEvolutionDurationMs + 3000,
         };
-        outcomeText = 'Prism resonance! +2 flat match damage, +1 opening Board-Slot Power & +3s evolution boost.';
+        outcomeText = 'Prism resonance! +4 flat match damage, +1 opening Board-Slot Power & +3s evolution boost.';
         break;
       case 'prism_obelisk:bask':
         if (oneHpLocked) {
@@ -2382,7 +2384,7 @@ export const chooseEventOption = (run: SpireRun, optionId: string): SpireRun => 
         break;
       case 'echoing_cavern:strike':
         next = bumpUpgrade(next, 'heavy_hitter', 1);
-        outcomeText = 'Resonance crystal shattered! +1 flat damage on every match.';
+        outcomeText = 'Resonance crystal shattered! +2 flat damage on every match.';
         break;
     }
 

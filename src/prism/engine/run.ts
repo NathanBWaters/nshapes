@@ -254,8 +254,11 @@ export const createRun = (options: CreateRunOptions = {}): PrismRun => {
     ? getDailySeed(dailyDate)
     : normalizeSeed(options.seed) || generateRandomSeed(options.startedAt);
 
-  const deckId: StarterDeckId = options.deckId ?? 'classic_prism';
-  const deckDef = STARTER_DECK_BY_ID[deckId] ?? STARTER_DECK_BY_ID.classic_prism;
+  const deckId: StarterDeckId =
+    options.deckId && Object.prototype.hasOwnProperty.call(STARTER_DECK_BY_ID, options.deckId)
+      ? options.deckId
+      : 'classic_prism';
+  const deckDef = STARTER_DECK_BY_ID[deckId];
 
   let rngState = hashStringToSeed(`${seed}:${deckId}`);
   let nextSeq = 1;
@@ -731,7 +734,7 @@ export const skipBlind = (run: PrismRun): PrismRun => {
 /** Toggle selection of a board card index (up to 3 selected). */
 export const toggleCard = (run: PrismRun, boardIndex: number): PrismRun => {
   if (run.phase !== 'playing') return run;
-  if (boardIndex < 0 || boardIndex >= run.board.length) return run;
+  if (!Number.isInteger(boardIndex) || boardIndex < 0 || boardIndex >= run.board.length) return run;
 
   const existingPos = run.selectedIndices.indexOf(boardIndex);
   if (existingPos >= 0) {
@@ -833,9 +836,10 @@ const generateShopOffers = (
     const pick = pickOne(pool, state);
     state = pick.state;
     pickedCharmIds.add(pick.item.id);
+    const discountedPrice = applyDiscount(pick.item.cost, hasClearance, options.couponDiscount);
     charms.push({
       charmId: pick.item.id,
-      price: forceRare ? 0 : applyDiscount(pick.item.cost, hasClearance, options.couponDiscount),
+      price: forceRare ? 0 : Math.max(getCharmSellValue(pick.item.id), discountedPrice),
       sold: false,
       freeFromTag: forceRare || undefined,
     });
@@ -1272,6 +1276,7 @@ export const castSpell = (
   targetValue?: PrismColor | PrismShape | PrismNumber | string | number
 ): PrismRun => {
   if (run.phase !== 'playing') return run;
+  if (!Number.isInteger(spellIndex) || spellIndex < 0 || spellIndex >= run.spells.length) return run;
   const ownedSpell = run.spells[spellIndex];
   if (!ownedSpell) return run;
 
@@ -1282,7 +1287,7 @@ export const castSpell = (
     boardSlot = run.selectedIndices[0];
   }
 
-  if (boardSlot < 0 || boardSlot >= run.board.length) {
+  if (!Number.isInteger(boardSlot) || boardSlot < 0 || boardSlot >= run.board.length) {
     return { ...run, lastToast: 'Select 1 card on the board to cast this Spell.' };
   }
 
@@ -1458,6 +1463,8 @@ export const useSpell = castSpell;
 /** Reorder a Charm in the Charm bar (left-to-right order directly changes scoring!). */
 export const reorderCharm = (run: PrismRun, fromIndex: number, toIndex: number): PrismRun => {
   if (
+    !Number.isInteger(fromIndex) ||
+    !Number.isInteger(toIndex) ||
     fromIndex === toIndex ||
     fromIndex < 0 ||
     toIndex < 0 ||
@@ -1475,6 +1482,7 @@ export const reorderCharm = (run: PrismRun, fromIndex: number, toIndex: number):
 /** Sell an owned Charm for half its purchase cost (minimum $1). */
 export const sellCharm = (run: PrismRun, charmIndex: number): PrismRun => {
   if (run.phase === 'victory' || run.phase === 'defeat') return run;
+  if (!Number.isInteger(charmIndex) || charmIndex < 0 || charmIndex >= run.charms.length) return run;
   const owned = run.charms[charmIndex];
   if (!owned) return run;
 
@@ -1496,6 +1504,7 @@ export const sellCharm = (run: PrismRun, charmIndex: number): PrismRun => {
 /** Purchase a Charm from the active Shop. */
 export const buyShopCharm = (run: PrismRun, offerIndex: number): PrismRun => {
   if (run.phase !== 'shop' || !run.shop) return run;
+  if (!Number.isInteger(offerIndex) || offerIndex < 0 || offerIndex >= run.shop.charms.length) return run;
   const offer = run.shop.charms[offerIndex];
   if (!offer || offer.sold) return run;
   if (run.charms.length >= run.maxCharms) {
@@ -1523,6 +1532,7 @@ export const buyShopCharm = (run: PrismRun, offerIndex: number): PrismRun => {
 /** Purchase a Star Chart from the active Shop to permanently level up a Pattern Hand. */
 export const buyStarChart = (run: PrismRun, offerIndex: number): PrismRun => {
   if (run.phase !== 'shop' || !run.shop) return run;
+  if (!Number.isInteger(offerIndex) || offerIndex < 0 || offerIndex >= run.shop.starCharts.length) return run;
   const offer = run.shop.starCharts[offerIndex];
   if (!offer || offer.sold) return run;
   if (run.gold < offer.price) {
@@ -1549,6 +1559,7 @@ export const buyStarChart = (run: PrismRun, offerIndex: number): PrismRun => {
 /** Purchase a Consumable Spell from the active Shop. */
 export const buySpell = (run: PrismRun, offerIndex: number): PrismRun => {
   if (run.phase !== 'shop' || !run.shop) return run;
+  if (!Number.isInteger(offerIndex) || offerIndex < 0 || offerIndex >= run.shop.spells.length) return run;
   const offer = run.shop.spells[offerIndex];
   if (!offer || offer.sold) return run;
   if (run.spells.length >= run.maxSpells) {
@@ -1607,7 +1618,9 @@ export const buyVoucher = (run: PrismRun): PrismRun => {
         ...shop,
         rerollCost: Math.max(1, Math.floor(shop.rerollCost * 0.75)),
         charms: shop.charms.map(c =>
-          c.sold || c.freeFromTag ? c : { ...c, price: Math.max(1, Math.floor(c.price * 0.75)) }
+          c.sold || c.freeFromTag
+            ? c
+            : { ...c, price: Math.max(getCharmSellValue(c.charmId), Math.floor(c.price * 0.75)) }
         ),
         starCharts: shop.starCharts.map(s =>
           s.sold ? s : { ...s, price: Math.max(1, Math.floor(s.price * 0.75)) }

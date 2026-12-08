@@ -24,6 +24,9 @@ export type UsernameValidationResult =
 
 /** Control chars, zero-width spaces, and Unicode bidi-override spoofing characters. */
 const DISALLOWED_INVISIBLE_RE = /[\u0000-\u001F\u007F-\u009F\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF]/;
+/** Global variant for `.replace(...)` — never share a `/g` regex with `.test(...)`. */
+const DISALLOWED_INVISIBLE_GLOBAL_RE =
+  /[\u0000-\u001F\u007F-\u009F\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF]/g;
 
 /** Letters (any script), combining marks, digits, spaces, and _ - . ' */
 const ALLOWED_USERNAME_CHARS_RE = /^[\p{L}\p{M}\p{N} _.'-]+$/u;
@@ -147,7 +150,8 @@ const LEET_MAP: Readonly<Record<string, string>> = {
 const WORD_SET = new Set<string>(BLOCKED_WORD_TERMS);
 
 function normalizeForFilter(raw: string): string {
-  const lowered = raw.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '');
+  const stripped = raw.replace(DISALLOWED_INVISIBLE_GLOBAL_RE, '');
+  const lowered = stripped.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '');
   let mapped = '';
   for (let i = 0; i < lowered.length; i++) {
     const ch = lowered[i];
@@ -160,6 +164,14 @@ function collapseRepeats(token: string): string {
   return token.replace(/(.)\1{2,}/g, '$1$1');
 }
 
+function matchesBlockedWord(candidate: string): boolean {
+  if (!candidate) return false;
+  if (WORD_SET.has(candidate)) return true;
+  if (WORD_SET.has(collapseRepeats(candidate))) return true;
+  if (WORD_SET.has(candidate.replace(/(.)\1+/g, '$1'))) return true;
+  return false;
+}
+
 /** Returns true when text contains severe profanity, hate speech, or explicit slurs. */
 export function isProfaneText(raw?: string | null): boolean {
   if (!raw || typeof raw !== 'string') return false;
@@ -170,19 +182,39 @@ export function isProfaneText(raw?: string | null): boolean {
     .filter(Boolean);
 
   for (const token of tokens) {
-    const collapsed = collapseRepeats(token);
-    if (WORD_SET.has(token) || WORD_SET.has(collapsed)) {
-      return true;
-    }
-    // Also check collapsing all repeats down to single chars (e.g. "fuuuuck" -> "fuck")
-    const singleCollapsed = token.replace(/(.)\1+/g, '$1');
-    if (WORD_SET.has(singleCollapsed)) {
+    if (matchesBlockedWord(token)) {
       return true;
     }
   }
 
-  // Catch spaced-out or concatenated severe slurs/profanity (e.g. "f.u.c.k" or "superfuck99")
+  // Catch punctuation-split words within whitespace chunks (e.g. "c.u.n.t", "p_o_r_n", "Mr c.u.n.t")
+  // without false-positiving on normal words like "Scunthorpe", "Assessor", or "Classic".
+  for (const chunk of normalized.split(/\s+/)) {
+    const chunkCompact = chunk.replace(/[^a-z]/g, '');
+    if (matchesBlockedWord(chunkCompact)) {
+      return true;
+    }
+  }
+
+  // Catch space-separated single-letter spelling (e.g. "c u n t", "Super p o r n")
+  let letterRun = '';
+  for (const token of tokens) {
+    if (token.length === 1) {
+      letterRun += token;
+    } else {
+      if (letterRun.length >= 3 && matchesBlockedWord(letterRun)) return true;
+      letterRun = '';
+    }
+  }
+  if (letterRun.length >= 3 && matchesBlockedWord(letterRun)) {
+    return true;
+  }
+
+  // Catch spaced-out or concatenated severe slurs/profanity (e.g. "f.u.c.k", "c.u.n.t", "superfuck99")
   const compact = normalized.replace(/[^a-z]/g, '');
+  if (matchesBlockedWord(compact)) {
+    return true;
+  }
   const compactCollapsed = collapseRepeats(compact);
   const compactSingle = compact.replace(/(.)\1+/g, '$1');
   for (const root of BLOCKED_SUBSTRING_TERMS) {
@@ -209,12 +241,13 @@ export const containsObjectionableLanguage = isProfaneText;
 export function safeDisplayNameForViewer(raw?: string | null): string {
   if (!raw || typeof raw !== 'string') return DEFAULT_FALLBACK_DISPLAY_NAME;
   const cleaned = raw
-    .replace(DISALLOWED_INVISIBLE_RE, '')
+    .replace(DISALLOWED_INVISIBLE_GLOBAL_RE, '')
     .replace(/\s+/g, ' ')
     .trim()
-    .slice(0, 24);
+    .slice(0, 24)
+    .trim();
   if (!cleaned) return DEFAULT_FALLBACK_DISPLAY_NAME;
-  return isProfaneText(cleaned) ? DEFAULT_FALLBACK_DISPLAY_NAME : cleaned;
+  return isProfaneText(cleaned) || isProfaneText(raw) ? DEFAULT_FALLBACK_DISPLAY_NAME : cleaned;
 }
 
 function isReservedUsername(normalized: string): boolean {

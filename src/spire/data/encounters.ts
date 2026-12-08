@@ -187,21 +187,22 @@ export interface ActTheme {
 }
 
 export const actThemeFor = (act: number): ActTheme => {
-  if (act === 1) {
+  const safeAct = Math.max(1, Math.floor(Number.isFinite(act) ? act : 1));
+  if (safeAct === 1) {
     return {
       title: `Starfall Summit · ${getBiome('woods').name}`,
       subtitle: 'Build your 6-weapon deck, awaken Elite Evolutions, and topple the Final Boss.',
       biome: 'woods',
     };
   }
-  if (act === 2) {
+  if (safeAct === 2) {
     return {
       title: `Endless Act 2 · ${getBiome('canyon').name}`,
       subtitle: 'Counter-Parries intensify and builds catch fire.',
       biome: 'canyon',
     };
   }
-  if (act === 3) {
+  if (safeAct === 3) {
     return {
       title: `Endless Act 3 · ${getBiome('summit').name}`,
       subtitle: 'Shading Surge & Summit Titans stand at the peak.',
@@ -209,9 +210,9 @@ export const actThemeFor = (act: number): ActTheme => {
     };
   }
   const endlessBiomes: BiomeId[] = ['peaks', 'canyon', 'summit'];
-  const biome = endlessBiomes[(act - 4) % endlessBiomes.length];
+  const biome = endlessBiomes[(safeAct - 4) % endlessBiomes.length];
   return {
-    title: `Endless Act ${act} · ${getBiome(biome).name}`,
+    title: `Endless Act ${safeAct} · ${getBiome(biome).name}`,
     subtitle: 'Infinite Starfall scaling — push your build past all limits!',
     biome,
   };
@@ -289,19 +290,47 @@ export const SUMMIT_HP_CURVE: Readonly<Record<1 | 2 | 3, SpireActCurve>> = {
 
 export const SUMMIT_ENDLESS_ACT_SCALE = 8.0;
 
+/**
+ * Maximum safe 1P Endless curve base HP so even Ascension 20 × 8P Co-Op Boss HP
+ * stays strictly below `1e15` (`COOP_MAX_BOSS_HP`) and `Number.MAX_SAFE_INTEGER`
+ * while preserving strict `Boss > Elite > Row6Skirmish > Row0Skirmish` ordering.
+ */
+export const MAX_SAFE_ENDLESS_HP = 1_000_000_000_000_000;
+const MAX_SAFE_ENDLESS_BASE = 20_000_000_000_000;
+const DEEP_ENDLESS_ACT_GROWTH = 2.15;
+
 export const spireActCurve = (act: number): SpireActCurve => {
-  if (act <= 1) return SUMMIT_HP_CURVE[1];
-  if (act === 2) return SUMMIT_HP_CURVE[2];
-  if (act === 3) return SUMMIT_HP_CURVE[3];
-  const endlessStep = act - 3;
-  const scale = Math.pow(SUMMIT_ENDLESS_ACT_SCALE, endlessStep);
+  const safeAct = Math.max(1, Math.floor(Number.isFinite(act) ? act : 1));
+  if (safeAct <= 1) return SUMMIT_HP_CURVE[1];
+  if (safeAct === 2) return SUMMIT_HP_CURVE[2];
+  if (safeAct === 3) return SUMMIT_HP_CURVE[3];
+  const endlessStep = safeAct - 3;
+  if (safeAct === 4) {
+    const scale = SUMMIT_ENDLESS_ACT_SCALE;
+    return {
+      start: Math.round(SUMMIT_HP_CURVE[3].end * 1.15 * scale),
+      end: Math.round(SUMMIT_HP_CURVE[3].boss * 1.15 * scale),
+      eliteMult: 1.48,
+      // Row 6 Elite = end * eliteMult (1.15 * 1.48 = 1.702x), so Boss sits cleanly
+      // above Row 6 Elite (~1.32x) while staying below Act+1 Floor 1.
+      boss: Math.round(SUMMIT_HP_CURVE[3].boss * 2.25 * scale),
+      timer: Math.max(135, 160 - endlessStep * 4),
+      skirmishTimer: Math.max(125, 148 - endlessStep * 4),
+    };
+  }
+  // Deep Endless (Act 5+): taper per-act growth cleanly so Acts 5..20+ stay strictly
+  // monotonic (`nextStart > prevBoss` and `Boss > Elite > Skirmish`) without ever
+  // overflowing `Number.MAX_SAFE_INTEGER` or `COOP_MAX_BOSS_HP` even at Asc 20 × 8P.
+  const act4Boss = Math.round(SUMMIT_HP_CURVE[3].boss * 2.25 * SUMMIT_ENDLESS_ACT_SCALE);
+  const deepStep = safeAct - 5;
+  const rawBase = act4Boss * 1.12 * Math.pow(DEEP_ENDLESS_ACT_GROWTH, deepStep);
+  const base = Number.isFinite(rawBase) ? Math.min(MAX_SAFE_ENDLESS_BASE, rawBase) : MAX_SAFE_ENDLESS_BASE;
   return {
-    start: Math.round(SUMMIT_HP_CURVE[3].end * 1.15 * scale),
-    end: Math.round(SUMMIT_HP_CURVE[3].boss * 1.15 * scale),
-    eliteMult: 1.48,
-    // Row 6 Elite = end * eliteMult (1.15 * 1.48 = 1.702x), so Boss sits cleanly
-    // above Row 6 Elite (~1.32x) while staying below Act+1 Floor 1 (~1.60x Boss).
-    boss: Math.round(SUMMIT_HP_CURVE[3].boss * 2.25 * scale),
+    start: Math.round(base),
+    end: Math.round(base * 1.35),
+    eliteMult: 1.25,
+    // Row 6 Elite = end * eliteMult = 1.6875 * base < 1.92 * base = Boss < 2.15 * base = Act+1 Start
+    boss: Math.round(base * 1.92),
     timer: Math.max(135, 160 - endlessStep * 4),
     skirmishTimer: Math.max(125, 148 - endlessStep * 4),
   };
@@ -318,7 +347,7 @@ export const expectedSpireEncounterBudget = (opts: {
   kind: 'skirmish' | 'elite' | 'boss';
   ascension?: number;
 }): { hp: number; timer: number } => {
-  const act = Math.max(1, Math.floor(opts.act));
+  const act = Math.max(1, Math.floor(Number.isFinite(opts.act) ? opts.act : 1));
   const curve = spireActCurve(act);
   const asc = ascensionModifiers(opts.ascension ?? 0);
   const rowFrac = Math.max(0, Math.min(1, opts.row / 6));
@@ -327,7 +356,10 @@ export const expectedSpireEncounterBudget = (opts: {
     opts.kind === 'boss'
       ? curve.boss
       : Math.round(geometricRowHp * (opts.kind === 'elite' ? curve.eliteMult : 1));
-  hp = Math.round(hp * asc.foeHpScale * (opts.kind === 'skirmish' ? 1 : asc.bossHpScale));
+  hp = Math.min(
+    MAX_SAFE_ENDLESS_HP,
+    Math.max(1, Math.round(hp * asc.foeHpScale * (opts.kind === 'skirmish' ? 1 : asc.bossHpScale)))
+  );
 
   const timerBase =
     opts.kind === 'boss'

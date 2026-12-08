@@ -90,7 +90,8 @@ export interface ClipPickSchedule {
   isRecordedTiming: boolean;
 }
 
-const clampMs = (n: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, Math.round(n)));
+const clampMs = (n: number, lo: number, hi: number): number =>
+  Number.isFinite(n) ? Math.max(lo, Math.min(hi, Math.round(n))) : lo;
 
 /**
  * Compute the canonical 1-2-3 card selection schedule + 500 ms pre-roll for any highlight clip.
@@ -102,14 +103,19 @@ export function resolveClipPickSchedule(
   slotCount = 3,
 ): ClipPickSchedule {
   const preRollMs = CLIP_PRE_ROLL_MS;
-  const count = Math.max(0, Math.min(3, Math.round(slotCount)));
+  const count = Number.isFinite(slotCount) ? Math.max(0, Math.min(3, Math.round(slotCount))) : 3;
   const recorded = clip.snapshot.pickOffsetsMs;
 
   let tapTimesMs: number[] = [];
   let isRecordedTiming = false;
 
   if (count > 0) {
-    if (recorded && recorded.length >= 2) {
+    const neededRecorded = Math.max(2, Math.min(3, count));
+    const hasFiniteRecorded =
+      Array.isArray(recorded) &&
+      recorded.length >= 2 &&
+      recorded.slice(0, Math.min(recorded.length, neededRecorded)).every(v => typeof v === 'number' && Number.isFinite(v));
+    if (hasFiniteRecorded) {
       isRecordedTiming = true;
       let g1 = clampMs((recorded[1] ?? 0) - (recorded[0] ?? 0), 55, CLIP_MAX_INTER_PICK_MS);
       let g2 =
@@ -127,7 +133,8 @@ export function resolveClipPickSchedule(
       else tapTimesMs = [preRollMs, preRollMs + g1, preRollMs + g1 + g2];
     } else {
       // Legacy recordings without per-card timestamps: match the player's actual move pace
-      const gap = clip.snapshot.moveGapMs ?? 2000;
+      const rawGap = clip.snapshot.moveGapMs;
+      const gap = typeof rawGap === 'number' && Number.isFinite(rawGap) ? rawGap : 2000;
       const [g1, g2] =
         gap <= 1400 ? [155, 165] : gap <= 2800 ? [210, 230] : [280, 320];
       if (count === 1) tapTimesMs = [preRollMs];
@@ -138,10 +145,11 @@ export function resolveClipPickSchedule(
 
   const lastTapMs = tapTimesMs.length > 0 ? tapTimesMs[tapTimesMs.length - 1] : preRollMs;
   const commitAtMs = lastTapMs + (tapTimesMs.length > 0 ? CLIP_CONFIRM_HOLD_MS : 0);
+  const safeHoldMs = Number.isFinite(clip.holdMs) ? Math.max(0, Math.round(clip.holdMs)) : 1450;
   const postMatchHoldMs =
     clip.role === 'clincher'
-      ? Math.max(1750, clip.holdMs)
-      : Math.max(1300, clip.holdMs - 150);
+      ? Math.max(1750, safeHoldMs)
+      : Math.max(1300, safeHoldMs - 150);
 
   return {
     preRollMs,
@@ -210,19 +218,25 @@ export function scoreMatchCoolness(entry: FightLogEntry): {
   hasRainbow: boolean;
   cascadeCount: number;
 } {
-  const dmg = Math.max(0, entry.damage);
-  const triggeredDmg = Math.max(0, dmg - Math.max(0, entry.setDamage));
-  const hasEvo = entry.lines.some(l => l.type === 'evolution_start');
-  const hasPerfectParry = entry.lines.some(l => l.type === 'perfect_parry');
-  const hasParry = hasPerfectParry || entry.lines.some(l => l.type === 'parry');
-  const hasSurge = (entry.set?.surgeMultiplier ?? 1) > 1;
+  const dmg = Number.isFinite(entry.damage) ? Math.max(0, entry.damage) : 0;
+  const setDmg = Number.isFinite(entry.setDamage) ? Math.max(0, entry.setDamage) : 0;
+  const triggeredDmg = Math.max(0, dmg - setDmg);
+  const lines = Array.isArray(entry.lines) ? entry.lines : [];
+  const hasEvo = lines.some(l => l.type === 'evolution_start');
+  const hasPerfectParry = lines.some(l => l.type === 'perfect_parry');
+  const hasParry = hasPerfectParry || lines.some(l => l.type === 'parry');
+  const surgeMult = entry.set?.surgeMultiplier;
+  const hasSurge = typeof surgeMult === 'number' && Number.isFinite(surgeMult) && surgeMult > 1;
   const hasRainbow = Boolean(entry.set?.rainbow);
-  const cascadeCount = entry.lines.filter(
+  const cascadeCount = lines.filter(
     l =>
       HIGHLIGHT_CASCADE_TYPES.has(l.type) &&
-      ((l.amount ?? 0) > 0 || l.type === 'link_burst' || l.type === 'echo'),
+      ((typeof l.amount === 'number' && Number.isFinite(l.amount) && l.amount > 0) ||
+        l.type === 'link_burst' ||
+        l.type === 'echo'),
   ).length;
-  const combo = entry.set?.combo ?? 0;
+  const rawCombo = entry.set?.combo;
+  const combo = typeof rawCombo === 'number' && Number.isFinite(rawCombo) ? Math.max(0, rawCombo) : 0;
 
   let mult = 1;
   if (hasEvo) mult += 0.45;
@@ -250,22 +264,38 @@ export function selectHighlightMoments(
   log: readonly FightLogEntry[],
   options: { maxTopMatches?: number } = {},
 ): SelectedHighlight[] {
-  const maxTopMatches = Math.max(1, options.maxTopMatches ?? 5);
+  const maxTopMatches =
+    typeof options.maxTopMatches === 'number' && Number.isFinite(options.maxTopMatches)
+      ? Math.max(1, Math.floor(options.maxTopMatches))
+      : 5;
 
   const candidates = log
     .map((entry, moveIndex) => ({ entry, moveIndex }))
-    .filter(({ entry }) => entry.kind === 'set' && entry.damage > 0);
+    .filter(({ entry }) => entry.kind === 'set' && Number.isFinite(entry.damage) && entry.damage > 0);
 
   if (candidates.length === 0) return [];
 
-  // Identify the Final Clincher: prefer the last killing blow (`foeHp <= 0`), else the final Set match
-  let clincher = candidates[candidates.length - 1];
-  for (let i = candidates.length - 1; i >= 0; i--) {
-    if (candidates[i].entry.foeHp <= 0) {
-      clincher = candidates[i];
-      break;
-    }
+  // Identify the fight's final wave so an earlier-wave KO on a multi-wave defeat
+  // is never promoted out of chronological order or falsely badged "KNOCKOUT BLOW".
+  let finalWave = 0;
+  for (const entry of log) {
+    const w = typeof entry.wave === 'number' && Number.isFinite(entry.wave) ? entry.wave : 0;
+    if (w > finalWave) finalWave = w;
   }
+
+  // The Final Clincher is always the final Set match so the highlight reel stays
+  // strictly chronological (`moveIndex` strictly increasing).
+  const clincher = candidates[candidates.length - 1];
+  const clincherWave =
+    typeof clincher.entry.wave === 'number' && Number.isFinite(clincher.entry.wave) ? clincher.entry.wave : 0;
+  const hasLaterLivingFoe = log
+    .slice(clincher.moveIndex + 1)
+    .some(e => Number.isFinite(e.foeHp) && e.foeHp > 0);
+  const clincherIsKo =
+    Number.isFinite(clincher.entry.foeHp) &&
+    clincher.entry.foeHp <= 0 &&
+    clincherWave >= finalWave &&
+    !hasLaterLivingFoe;
 
   // Find the overall highest single-Set damage match (for "PEAK HIT" crown)
   let peakMoveIndex = candidates[0].moveIndex;
@@ -337,7 +367,6 @@ export function selectHighlightMoments(
 
   // Append the Final Clincher as the climactic closing gameplay beat
   const clincherMeta = scoreMatchCoolness(clincher.entry);
-  const clincherIsKo = clincher.entry.foeHp <= 0;
   out.push({
     moveIndex: clincher.moveIndex,
     role: 'clincher',

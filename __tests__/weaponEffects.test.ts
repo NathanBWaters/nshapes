@@ -836,7 +836,11 @@ describe('Multi-Laser Independent Rolls', () => {
   it('should roll each laser weapon independently', () => {
     const board = createTestBoard();
     const matchedCards = [board[4]];
-    const stats: PlayerStats = { ...DEFAULT_PLAYER_STATS };
+    const stats: PlayerStats = {
+      ...DEFAULT_PLAYER_STATS,
+      laserChance: 300,
+      effectCaps: { ...UNCAPPED_EFFECT_CAPS, laser: 300 },
+    };
 
     // Create 3 laser weapons with 100% chance each
     const weapons: Weapon[] = [
@@ -854,7 +858,11 @@ describe('Multi-Laser Independent Rolls', () => {
   it('should track laserCount correctly', () => {
     const board = createTestBoard();
     const matchedCards = [board[4]];
-    const stats: PlayerStats = { ...DEFAULT_PLAYER_STATS };
+    const stats: PlayerStats = {
+      ...DEFAULT_PLAYER_STATS,
+      laserChance: 200,
+      effectCaps: { ...UNCAPPED_EFFECT_CAPS, laser: 200 },
+    };
 
     // Create 2 laser weapons with 100% chance
     const weapons: Weapon[] = [
@@ -871,7 +879,11 @@ describe('Multi-Laser Independent Rolls', () => {
   it('should show single laser notification for 1 laser', () => {
     const board = createTestBoard();
     const matchedCards = [board[4]];
-    const stats: PlayerStats = { ...DEFAULT_PLAYER_STATS };
+    const stats: PlayerStats = {
+      ...DEFAULT_PLAYER_STATS,
+      laserChance: 100,
+      effectCaps: UNCAPPED_EFFECT_CAPS,
+    };
 
     // Create 1 laser weapon with 100% chance
     const weapons: Weapon[] = [
@@ -887,7 +899,11 @@ describe('Multi-Laser Independent Rolls', () => {
   it('should not duplicate laser card rewards for overlapping lasers', () => {
     const board = createTestBoard();
     const matchedCards = [board[4]];
-    const stats: PlayerStats = { ...DEFAULT_PLAYER_STATS };
+    const stats: PlayerStats = {
+      ...DEFAULT_PLAYER_STATS,
+      laserChance: 300,
+      effectCaps: { ...UNCAPPED_EFFECT_CAPS, laser: 300 },
+    };
 
     // Create 3 laser weapons with 100% chance
     const weapons: Weapon[] = [
@@ -924,7 +940,11 @@ describe('Multi-Laser Independent Rolls', () => {
     try {
       const board = createTestBoard();
       const matchedCards = [board[4]];
-      const stats: PlayerStats = { ...DEFAULT_PLAYER_STATS };
+      const stats: PlayerStats = {
+        ...DEFAULT_PLAYER_STATS,
+        laserChance: 150,
+        effectCaps: { ...UNCAPPED_EFFECT_CAPS, laser: 150 },
+      };
 
       // Create 3 laser weapons with 50% chance each
       const weapons: Weapon[] = [
@@ -966,7 +986,11 @@ describe('Multi-Laser Independent Rolls', () => {
   it('should only count weapons with specialEffect laser', () => {
     const board = createTestBoard();
     const matchedCards = [board[4]];
-    const stats: PlayerStats = { ...DEFAULT_PLAYER_STATS };
+    const stats: PlayerStats = {
+      ...DEFAULT_PLAYER_STATS,
+      laserChance: 100,
+      effectCaps: UNCAPPED_EFFECT_CAPS,
+    };
 
     // Create mixed weapons
     const weapons: Weapon[] = [
@@ -993,7 +1017,11 @@ describe('Multi-Laser Independent Rolls', () => {
   it('should work correctly with actual WEAPONS laser definitions', () => {
     const board = createTestBoard();
     const matchedCards = [board[4]];
-    const stats: PlayerStats = { ...DEFAULT_PLAYER_STATS };
+    const stats: PlayerStats = {
+      ...DEFAULT_PLAYER_STATS,
+      laserChance: 140,
+      effectCaps: { ...UNCAPPED_EFFECT_CAPS, laser: 140 },
+    };
 
     // The one laser weapon in WEAPONS
     const laser = WEAPONS.find(w => w.id === 'prismatic-ray');

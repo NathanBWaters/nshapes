@@ -199,19 +199,25 @@ export const sculptRefillCards = (
       c = { ...c, number: spreadOrder[idx % spreadOrder.length] };
     }
 
-    // 3. Apply explicit sculpting to up to `limit` cards
+    // 3. Apply explicit sculpting to up to `limit` cards (strictly constrained by banishments)
     if (idx < limit) {
       if (bias.triColorHolo) {
-        const triColor = ALL_COLORS[idx % ALL_COLORS.length];
+        const triColor = allowedColors[idx % allowedColors.length];
         c = { ...c, color: triColor, holo: true };
       } else if (bias.forceColor) {
-        c = { ...c, color: bias.forceColor };
+        const forcedColor = allowedColors.includes(bias.forceColor)
+          ? bias.forceColor
+          : pickFrom(allowedColors, ctx.rng);
+        c = { ...c, color: forcedColor };
       }
       if (bias.forceShape) {
-        c = { ...c, shape: bias.forceShape };
+        const forcedShape = allowedShapes.includes(bias.forceShape)
+          ? bias.forceShape
+          : pickFrom(allowedShapes, ctx.rng);
+        c = { ...c, shape: forcedShape };
       }
       if (hasNumber && bias.balanced123) {
-        c = { ...c, number: ALL_NUMBERS[idx % ALL_NUMBERS.length] };
+        c = { ...c, number: allowedNumbers[idx % allowedNumbers.length] };
       } else if (hasNumber && resolvedForceNumber !== undefined) {
         c = { ...c, number: resolvedForceNumber };
       }

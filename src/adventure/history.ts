@@ -154,8 +154,11 @@ export const REPLAY_LIMIT = 50;
  * Damage dealt per minute of fight clock. The clock stands still while effects
  * play and while the fight is paused, so this measures play, not waiting.
  */
-export const damagePerMinute = (run: Pick<RunState, 'totalDamage' | 'elapsedMs'>): number =>
-  Math.round((run.totalDamage / Math.max(run.elapsedMs, 1000)) * 60000);
+export const damagePerMinute = (run: Pick<RunState, 'totalDamage' | 'elapsedMs'>): number => {
+  if (!Number.isFinite(run.totalDamage) || !Number.isFinite(run.elapsedMs)) return 0;
+  if (run.totalDamage <= 0 || run.elapsedMs < 0) return 0;
+  return Math.round((run.totalDamage / Math.max(run.elapsedMs, 1000)) * 60000);
+};
 
 const outcomeOf = (level: LevelDef, run: RunState, left: boolean): BattleOutcome => {
   if (level.rules.sandbox) return 'practice';
@@ -483,7 +486,7 @@ export const buildReplayWeapons = (
   const seen = new Set<string>();
   const out: Weapon[] = [];
   for (let i = 0; i < ids.length; i++) {
-    const resolved = resolveLegacyWeapon(ids[i]);
+    const resolved = getArmoryWeapon(ids[i]) ? { id: ids[i], tier: 0 } : resolveLegacyWeapon(ids[i]);
     if (!resolved || seen.has(resolved.id)) continue;
     seen.add(resolved.id);
     const grown = growth ? growthStatBonus(growth, resolved.id) : undefined;
@@ -578,9 +581,12 @@ export const withBattleFeedback = (
   return changed ? next : [...history];
 };
 
+const safeNonNeg = (n: unknown): number =>
+  typeof n === 'number' && Number.isFinite(n) ? Math.max(0, n) : 0;
+
 /** The best damage per minute on this level so far, or null if it has not been fought. */
 export const bestDpmOn = (history: readonly BattleRecord[], levelId: string): number | null => {
-  const scores = history.filter(b => b.levelId === levelId && b.outcome !== 'left').map(b => b.dpm);
+  const scores = history.filter(b => b.levelId === levelId && b.outcome !== 'left').map(b => safeNonNeg(b.dpm));
   return scores.length > 0 ? Math.max(...scores) : null;
 };
 
@@ -592,9 +598,6 @@ export interface HistorySummary {
   biggestHit: number;
   totalDamage: number;
 }
-
-const safeNonNeg = (n: unknown): number =>
-  typeof n === 'number' && Number.isFinite(n) ? Math.max(0, n) : 0;
 
 export const summarize = (history: readonly BattleRecord[]): HistorySummary => ({
   battles: history.length,
@@ -612,8 +615,12 @@ export const formatWhen = (at: number, now: number): string => {
   if (!Number.isFinite(at) || !Number.isFinite(now)) return '—';
   const d = new Date(at);
   const today = new Date(now);
+  if (Number.isNaN(d.getTime()) || Number.isNaN(today.getTime())) return '—';
   const dayOf = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
-  const days = Math.round((dayOf(today) - dayOf(d)) / 86_400_000);
+  const dDay = dayOf(d);
+  const tDay = dayOf(today);
+  if (!Number.isFinite(dDay) || !Number.isFinite(tDay)) return '—';
+  const days = Math.round((tDay - dDay) / 86_400_000);
   const time = `${two(d.getHours())}:${two(d.getMinutes())}`;
   if (days === 0) return `Today ${time}`;
   if (days === 1) return `Yesterday ${time}`;
@@ -634,7 +641,7 @@ const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object
 const isFightLogEntryLike = (v: unknown): boolean =>
   isObj(v) && typeof v.t === 'number' && Number.isFinite(v.t) && typeof v.kind === 'string' && typeof v.damage === 'number' && Number.isFinite(v.damage) && Array.isArray(v.lines);
 
-export const isFightReplayData = (v: unknown): v is FightReplayData => {
+const isFightReplayShell = (v: unknown): v is FightReplayData => {
   if (!isObj(v)) return false;
   return (
     typeof v.levelId === 'string' && typeof v.foeName === 'string' && typeof v.fighter === 'string' &&
@@ -646,6 +653,80 @@ export const isFightReplayData = (v: unknown): v is FightReplayData => {
     isObj(v.weaponBuilds) && Array.isArray(v.skillNodes) &&
     Array.isArray(v.log) && v.log.every(isFightLogEntryLike)
   );
+};
+
+export const isFightReplayData = (v: unknown): v is FightReplayData => {
+  if (!isFightReplayShell(v)) return false;
+  return (
+    v.totalDamage >= 0 &&
+    v.elapsedMs >= 0 &&
+    v.matches >= 0 &&
+    v.mistakes >= 0 &&
+    v.skillNodes.every(s => typeof s === 'string')
+  );
+};
+
+const REPLAY_OPTIONAL_NONNEG_FIELDS = [
+  'foeBaseHp',
+  'foeMaxHp',
+  'boardSize',
+  'cauldronWager',
+  'foeHpScale',
+  'parryWindupScale',
+  'parriesLanded',
+  'perfectParriesLanded',
+  'evolutionLabTier',
+  'bonusDamagePerMatch',
+  'coinBonusPercent',
+  'biggestHit',
+  'overkillDamage',
+  'coins',
+  'evosTriggered',
+  'maxSimultaneousEvos',
+  'peakBaseDamage',
+  'power',
+] as const;
+
+const REPLAY_NULLABLE_NONNEG_FIELDS = [
+  'startingTimer',
+  'timeLeft',
+  'startingMoves',
+  'movesLeft',
+  'hearts',
+] as const;
+
+const sanitizeFightReplayData = (replay: FightReplayData): FightReplayData => {
+  const out: Record<string, unknown> = {
+    ...replay,
+    fighter: normalizeFighterName(replay.fighter) as CharacterName,
+    maxHearts: replay.maxHearts === null ? null : Math.floor(safeNonNeg(replay.maxHearts)),
+    totalDamage: safeNonNeg(replay.totalDamage),
+    elapsedMs: safeNonNeg(replay.elapsedMs),
+    matches: Math.floor(safeNonNeg(replay.matches)),
+    mistakes: Math.floor(safeNonNeg(replay.mistakes)),
+    skillNodes: migrateSkillNodeIdList(
+      replay.skillNodes.filter((s): s is string => typeof s === 'string')
+    ),
+  };
+  for (const key of REPLAY_OPTIONAL_NONNEG_FIELDS) {
+    if (!(key in out) || out[key] === undefined) continue;
+    const val = out[key];
+    if (typeof val === 'number' && Number.isFinite(val)) {
+      out[key] = Math.max(0, val);
+    } else {
+      delete out[key];
+    }
+  }
+  for (const key of REPLAY_NULLABLE_NONNEG_FIELDS) {
+    if (!(key in out) || out[key] === undefined || out[key] === null) continue;
+    const val = out[key];
+    if (typeof val === 'number' && Number.isFinite(val)) {
+      out[key] = Math.max(0, val);
+    } else {
+      out[key] = null;
+    }
+  }
+  return out as unknown as FightReplayData;
 };
 
 const isCoreRecord = (v: unknown): v is BattleRecord => {
@@ -699,18 +780,17 @@ export const sanitizeBattleRecord = (v: unknown): BattleRecord | null => {
     weapons: rec.weapons.filter((w): w is string => typeof w === 'string' && w.length > 0),
   };
   if (rec.replay !== undefined) {
-    if (!isFightReplayData(rec.replay)) {
+    if (!isFightReplayShell(rec.replay)) {
       const { replay: _drop, ...rest } = clean;
       clean = rest;
     } else {
-      clean = {
-        ...clean,
-        replay: {
-          ...rec.replay,
-          fighter: normalizeFighterName(rec.replay.fighter) as CharacterName,
-          skillNodes: migrateSkillNodeIdList(rec.replay.skillNodes),
-        },
-      };
+      const sanitizedReplay = sanitizeFightReplayData(rec.replay);
+      if (isFightReplayData(sanitizedReplay)) {
+        clean = { ...clean, replay: sanitizedReplay };
+      } else {
+        const { replay: _drop, ...rest } = clean;
+        clean = rest;
+      }
     }
   }
   const raw = clean as unknown as Record<string, unknown>;
@@ -731,13 +811,21 @@ export const sanitizeBattleRecord = (v: unknown): BattleRecord | null => {
     const { equippedEvolutions: _dropEvos, ...rest } = clean;
     clean = cleanedEvos ? { ...rest, equippedEvolutions: cleanedEvos } : rest;
   }
-  if (raw.evosTriggered !== undefined && (typeof raw.evosTriggered !== 'number' || !Number.isFinite(raw.evosTriggered))) {
-    const { evosTriggered: _dropCount, ...rest } = clean;
-    clean = rest;
+  if (raw.evosTriggered !== undefined) {
+    if (typeof raw.evosTriggered === 'number' && Number.isFinite(raw.evosTriggered)) {
+      clean = { ...clean, evosTriggered: Math.floor(safeNonNeg(raw.evosTriggered)) };
+    } else {
+      const { evosTriggered: _dropCount, ...rest } = clean;
+      clean = rest;
+    }
   }
-  if (raw.peakBaseDamage !== undefined && (typeof raw.peakBaseDamage !== 'number' || !Number.isFinite(raw.peakBaseDamage))) {
-    const { peakBaseDamage: _dropBase, ...rest } = clean;
-    clean = rest;
+  if (raw.peakBaseDamage !== undefined) {
+    if (typeof raw.peakBaseDamage === 'number' && Number.isFinite(raw.peakBaseDamage)) {
+      clean = { ...clean, peakBaseDamage: safeNonNeg(raw.peakBaseDamage) };
+    } else {
+      const { peakBaseDamage: _dropBase, ...rest } = clean;
+      clean = rest;
+    }
   }
   return clean;
 };

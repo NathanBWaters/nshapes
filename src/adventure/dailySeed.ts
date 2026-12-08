@@ -539,8 +539,14 @@ export const parseShareUrlParams = (urlOrSearch: string): ParsedShareUrlParams =
   const seedNumeric = parseNumericSeed(seedRaw);
 
   const rawDaily = map.get('daily')?.trim();
-  const daily = valuelessFlags.has('daily') || Boolean(rawDaily && rawDaily !== '0' && rawDaily.toLowerCase() !== 'false');
   const dailyDate = rawDaily && isValidDateKey(rawDaily) ? rawDaily : undefined;
+  const rawDailyLower = rawDaily?.toLowerCase();
+  const daily =
+    valuelessFlags.has('daily') ||
+    rawDailyLower === '1' ||
+    rawDailyLower === 'true' ||
+    rawDailyLower === 'yes' ||
+    Boolean(dailyDate);
 
   const levelId = map.get('level')?.trim() || undefined;
   const fighter = matchFighterName(map.get('fighter'));
@@ -643,10 +649,14 @@ export const formatSummitShareCard = (input: {
       endless: input.endless,
     });
 
+  const safeSeed = Math.max(1, Math.floor(safeFinite(input.seed, 1)));
+  const safeAscension = Math.max(0, Math.min(20, Math.floor(safeFinite(input.ascension, 0))));
+  const validDailyDate = input.isDaily && isValidDateKey(input.dailyDate) ? input.dailyDate!.trim() : undefined;
+
   const headerTag =
-    input.isDaily && input.dailyDate
-      ? `Daily ${input.dailyDate}${input.dailyMutatorName ? ` (${input.dailyMutatorName})` : ''}`
-      : `Seed #${input.seed}${input.ascension > 0 ? ` · A${input.ascension}` : ''}`;
+    validDailyDate
+      ? `Daily ${validDailyDate}${input.dailyMutatorName ? ` (${input.dailyMutatorName})` : ''}`
+      : `Seed #${safeSeed}${safeAscension > 0 ? ` · A${safeAscension}` : ''}`;
 
   const safeAct = Math.max(1, Math.floor(safeFinite(input.act, 1)));
   const safeFloor = Math.max(1, Math.floor(safeFinite(input.floor, 1)));
@@ -666,10 +676,10 @@ export const formatSummitShareCard = (input: {
   }
 
   const url = buildSummitShareUrl({
-    seed: input.seed,
-    dailyDate: input.isDaily ? input.dailyDate : undefined,
+    seed: safeSeed,
+    dailyDate: validDailyDate,
     fighter: input.fighter,
-    ascension: input.ascension,
+    ascension: safeAscension,
     baseUrl: input.baseUrl,
   });
 
@@ -694,15 +704,16 @@ export const formatAdventureShareCard = (input: {
   const clampedStars = Math.max(0, Math.min(3, Math.floor(safeFinite(input.stars))));
   const safeBiggestHit = Math.max(0, Math.round(safeFinite(input.biggestHit)));
   const safeDpm = Math.max(0, Math.round(safeFinite(input.dpm)));
+  const safeSeed = Math.max(1, Math.floor(safeFinite(input.seed, 1)));
   const starStr = '★'.repeat(clampedStars) + '☆'.repeat(3 - clampedStars);
   const url = buildAdventureShareUrl({
     levelId: input.levelId,
-    seed: input.seed,
+    seed: safeSeed,
     baseUrl: input.baseUrl,
   });
   return [
     `TrioEvo Adventure · ${input.levelId} ${input.levelName} · ${starStr}`,
-    `Best Hit ${safeBiggestHit.toLocaleString('en-US')} · DPM ${safeDpm.toLocaleString('en-US')} · Seed #${input.seed}`,
+    `Best Hit ${safeBiggestHit.toLocaleString('en-US')} · DPM ${safeDpm.toLocaleString('en-US')} · Seed #${safeSeed}`,
     url,
   ].join('\n');
 };

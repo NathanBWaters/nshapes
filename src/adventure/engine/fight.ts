@@ -40,13 +40,23 @@ import type {
 import { BASE_RULES, DECK_RULES, TRICK_RULES } from '../data/rules';
 import { PASSIVE_TUNING } from '../data/passives';
 import { understudyRightCopies } from '../data/armory';
+import { UNDERSTUDY_ID } from '../data/adventureWeapons';
 import { createRng, type Rng } from './rng';
-import { allSets, countDifferentAttributes, hasAnySet, isAllUniqueMatch, isSelectable } from './sets';
+import {
+  allSets,
+  canMatchLockedCurse,
+  countDifferentAttributes,
+  hasAnySet,
+  isAllUniqueMatch,
+  isCardSelectable,
+  isSelectable,
+} from './sets';
 import { buildDeck, deckCopies, mergeRefillBias, MIN_BOARD, sculptRefillCards, variedDeal } from './dealer';
 import { growthModifiers } from '../data/weaponGrowth';
 import {
   activeBlastShields,
   activeWipeInterceptors,
+  effectiveWeaponIdAt,
   liveRules,
   modifiersOf,
   type KeyedRule,
@@ -1042,6 +1052,7 @@ const sourceInputs = (d: RunState) => ({
   scalingPassive: d.scalingPassive,
   growth: growthModifiers(d.growth ?? {}),
   boardLength: d.board.length,
+  weaponBuilds: d.weaponBuilds,
   blankEvolutionRules: d.blankEvolutionRules,
 });
 
@@ -1215,6 +1226,26 @@ export interface DrawOptions {
  * lower part, and never among the cards about to take their places.
  */
 export const returnToDeck = (d: Draft, cards: readonly Card[]) => {
+  if (cards.length === 0) return;
+  const returnedIds = new Set(cards.map(c => c.id));
+  if (d.burnMults && Object.keys(d.burnMults).length > 0) {
+    let changed = false;
+    const nextMults: Record<string, number> = {};
+    for (const [k, v] of Object.entries(d.burnMults)) {
+      if (returnedIds.has(k)) changed = true;
+      else nextMults[k] = v;
+    }
+    if (changed) d.burnMults = nextMults;
+  }
+  if (d.burnIgnitedBy && Object.keys(d.burnIgnitedBy).length > 0) {
+    let changed = false;
+    const nextIgn: Record<string, string> = {};
+    for (const [k, v] of Object.entries(d.burnIgnitedBy)) {
+      if (returnedIds.has(k)) changed = true;
+      else nextIgn[k] = v;
+    }
+    if (changed) d.burnIgnitedBy = nextIgn;
+  }
   for (const c of cards) {
     const from = Math.min(d.deck.length, Math.max(cards.length, Math.ceil(d.deck.length * DECK_RULES.returnDepth)));
     d.deck.splice(from + Math.floor(d._rng.next() * (d.deck.length - from + 1)), 0, toDeckCard(c));
@@ -1485,6 +1516,7 @@ export const clearCardLocks = (card: Card): Card => ({
   isDud: false,
   isFaceDown: false,
   locked: false,
+  frozen: undefined,
   fogFlipAt: undefined,
   fogBonus: undefined,
   cursedUntil: undefined,
@@ -1550,7 +1582,9 @@ export const ensureBoardHasSet = (
   slots: readonly number[],
   opts?: DrawOptions
 ): boolean => {
-  if (hasAnySet(candidate, d.attributes)) return true;
+  const allowLockedCurse = canMatchLockedCurse(d);
+  const liveCards = () => candidate.filter(c => !d.replacing.includes(c.id));
+  if (hasAnySet(liveCards(), d.attributes, allowLockedCurse)) return true;
   const validSlots = slots.filter(i => i >= 0 && i < candidate.length);
   if (validSlots.length === 0 || candidate.length < 3) return false;
 
@@ -1559,12 +1593,12 @@ export const ensureBoardHasSet = (
   const slotSet = new Set(validSlots);
 
   const stayingSelectable = candidate
-    .map((c, i) => (!slotSet.has(i) && isSelectable(c) && !d.replacing.includes(c.id) ? i : -1))
+    .map((c, i) => (!slotSet.has(i) && isCardSelectable(c, allowLockedCurse) && !d.replacing.includes(c.id) ? i : -1))
     .filter(i => i >= 0);
 
   const extraPartners: number[] = [];
   for (const s of partnerSlots) {
-    if (isSelectable(candidate[s])) {
+    if (isCardSelectable(candidate[s], allowLockedCurse)) {
       extraPartners.push(s);
     } else if (stayingSelectable.length + extraPartners.length < 2) {
       candidate[s] = clearCardLocks(candidate[s]);
@@ -1572,12 +1606,29 @@ export const ensureBoardHasSet = (
     }
   }
 
-  const pool = [...stayingSelectable, ...extraPartners].map(i => candidate[i]);
+  // Heavy-lock / compact-board rescue: if fewer than 2 non-replacing partners are selectable,
+  // unlock the minimum locked/face-down/frozen (and as last resort dud) staying cards.
+  const extraStaying: number[] = [];
+  if (stayingSelectable.length + extraPartners.length < 2) {
+    const lockedStaying = candidate
+      .map((c, i) =>
+        !slotSet.has(i) && !d.replacing.includes(c.id) && !isCardSelectable(c, allowLockedCurse) ? i : -1
+      )
+      .filter(i => i >= 0)
+      .sort((a, b) => Number(Boolean(candidate[a].isDud)) - Number(Boolean(candidate[b].isDud)));
+    for (const s of lockedStaying) {
+      if (stayingSelectable.length + extraPartners.length + extraStaying.length >= 2) break;
+      candidate[s] = clearCardLocks(candidate[s]);
+      extraStaying.push(s);
+    }
+  }
+
+  const pool = [...stayingSelectable, ...extraPartners, ...extraStaying].map(i => candidate[i]);
   if (pool.length < 2) return false;
 
   if (pool.some(c => c.isWild)) {
     candidate[targetSlot] = clearCardLocks(candidate[targetSlot]);
-    return hasAnySet(candidate, d.attributes);
+    return hasAnySet(liveCards(), d.attributes, allowLockedCurse);
   }
 
   const shuffled = d._rng.shuffle(pool);
@@ -1598,7 +1649,7 @@ export const ensureBoardHasSet = (
     target[attr] = completingValue(pairA, pairB, attr);
   }
   placeTargetedCard(d, candidate, targetSlot, target, opts);
-  return hasAnySet(candidate, d.attributes);
+  return hasAnySet(liveCards(), d.attributes, allowLockedCurse);
 };
 
 interface CounterPattern {
@@ -1812,10 +1863,13 @@ export const refill = (d: Draft, indices: number[], opts?: RefillOptions) => {
   const { bias, targetedBias, targetedPositions, consumeQueued } = resolveActiveRefillBias(d, indices, linkedSlotSet, opts);
   const matchedNumber = d._setCtx?.numberValue ?? d._lastMatchedNumber ?? null;
 
+  const allowLockedCurse = canMatchLockedCurse(d);
+  const liveOf = (cand: Card[]) => cand.filter(c => !d.replacing.includes(c.id));
   let candidate: Card[] = d.board;
   for (let attempt = 0; attempt < 12; attempt++) {
     const picks = attempt === 0 && deckCopies(d.level) > 1 ? variedDeal(d.board, indices, d.deck, d.attributes, bias) : null;
-    const rawDrawn = picks ? takeFromDeck(d, picks).map(base => dress(d, base, opts)) : indices.map(() => drawCard(d, opts));
+    const baseDrawn = picks ? takeFromDeck(d, picks) : indices.map(() => takeFromDeck(d)[0]);
+    const rawDrawn = baseDrawn.map(base => dress(d, base, opts));
     let sculpted = bias
       ? sculptRefillCards(rawDrawn, bias, { matchedNumber, attributes: d.attributes, rng: () => d._rng.next() })
       : rawDrawn;
@@ -1853,12 +1907,13 @@ export const refill = (d: Draft, indices: number[], opts?: RefillOptions) => {
       }
       candidate[idx] = c;
     });
-    if (hasAnySet(candidate, d.attributes) || attempt === 11) {
+    if (hasAnySet(liveOf(candidate), d.attributes, allowLockedCurse) || attempt === 11) {
       break;
     }
-    returnToDeck(d, rawDrawn);
+    // Return unmutated base cards to deck so dressed traits/modifiers never pollute d.deck
+    returnToDeck(d, baseDrawn);
   }
-  if (!hasAnySet(candidate, d.attributes)) {
+  if (!hasAnySet(liveOf(candidate), d.attributes, allowLockedCurse)) {
     ensureBoardHasSet(d, candidate, indices, opts);
   }
   ensureParryCounterOnRefill(d, candidate, indices, opts);
@@ -2017,6 +2072,7 @@ export const addCoins = (d: Draft, base: number) => {
         addHints(d, bw.bridgeEffect.amount ?? 1);
         d.roundStats.weaponEffectsTriggered.add('hint');
         enqueue(d, 'weapon', 'hint');
+        notifyBridgeTriggered(d, bw);
       }
     }
   }
@@ -2066,6 +2122,12 @@ const bridgeWeaponsOf = (d: Draft): readonly Weapon[] => {
     if (extras.length > 0) return [...d.weapons, ...extras];
   }
   return d.weapons;
+};
+
+export const notifyBridgeTriggered = (d: Draft, bw: Weapon) => {
+  const idx = d.weapons.indexOf(bw);
+  const wid = idx >= 0 ? effectiveWeaponIdAt(d.weapons, idx) : bw.id;
+  if (wid && wid !== UNDERSTUDY_ID) notifyEvoEvent(d, { on: 'own', weaponId: wid });
 };
 
 export const rollBridges = (d: Draft, trigger: BridgeTriggerType): Weapon[] => {
@@ -2187,7 +2249,10 @@ export const hurt = (d: Draft, amount: number, opts?: { bypassShield?: boolean }
     for (const w of rollBridges(d, 'onHealthLoss')) {
       if (w.bridgeEffect?.effect === 'explosion') {
         const hit = destroyCards(d, areaIndices(d, { shape: 'random', count: 4 }), 'explosion');
-        if (hit > 0) enqueue(d, 'weapon', 'explosion');
+        if (hit > 0) {
+          enqueue(d, 'weapon', 'explosion');
+          notifyBridgeTriggered(d, w);
+        }
       }
     }
   }
@@ -2221,6 +2286,7 @@ export const addTime = (
           })
         ) {
           d._riftEchoedThisAction = true;
+          notifyBridgeTriggered(d, bw);
           break;
         }
       }
@@ -2291,7 +2357,9 @@ export const liftFogSlots = (
   rawSlots: readonly number[],
   opts?: { silent?: boolean }
 ): number[] => {
-  const slots = [...new Set(rawSlots)].filter(i => i >= 0 && i < d.board.length && d.board[i]?.isFaceDown);
+  const slots = [...new Set(rawSlots)].filter(
+    i => i >= 0 && i < d.board.length && touchable(d, i) && d.board[i]?.isFaceDown
+  );
   if (slots.length === 0) return [];
   const m = mods(d);
   for (const slot of slots) {
@@ -2757,13 +2825,17 @@ export const destroyCards = (
       if (bw.bridgeEffect?.effect === 'gainGrace') {
         addGraces(d, bw.bridgeEffect.amount ?? 1);
         enqueue(d, 'weapon', 'grace');
+        notifyBridgeTriggered(d, bw);
       }
     }
   }
   for (let k = 0; k < gone.length; k++) {
     for (const bw of rollBridges(d, 'onDestruction')) {
       if (bw.bridgeEffect?.effect === 'heal') {
-        if (heal(d, bw.bridgeEffect.amount ?? 1)) enqueue(d, 'weapon', 'heal');
+        if (heal(d, bw.bridgeEffect.amount ?? 1)) {
+          enqueue(d, 'weapon', 'heal');
+          notifyBridgeTriggered(d, bw);
+        }
       }
     }
   }

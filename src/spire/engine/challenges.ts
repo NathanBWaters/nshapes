@@ -7,6 +7,8 @@
 import type { Weapon } from '@/types';
 import type { ChallengeDef, LevelDef, RunState, SynergyAttrId } from '@/adventure/types';
 import { challengeProgress, describeChallenge } from '@/adventure/engine/challenges';
+import { createFoe } from '@/adventure/data/foes';
+import { createEnemy, isEnemyRegistered } from '@/utils/enemyFactory';
 import { getArmoryWeapon } from '@/adventure/data/armory';
 import { weaponSynergyAttrs } from '@/adventure/data/synergy';
 import { liveSources } from '@/adventure/engine/sources';
@@ -44,7 +46,8 @@ interface CandidateChallenge {
 /**
  * True iff `w` can proactively trigger board explosions during normal Sets
  * (never non-explosive Destruction weapons like Twin Seed, Prismatic Ray,
- * Chaos Shard, Soul Harvest, Grace Conduit, or hurt-only Revenge Linker).
+ * Chaos Shard, Soul Harvest, Grace Conduit, hurt-only Revenge Linker, or
+ * full-heart-gated Life Link whose own `+maxHealth` makes climbers start below full HP).
  */
 export const weaponCanTriggerExplosions = (w: Weapon): boolean => {
   if (w.specialEffect === 'explosive') return true;
@@ -55,9 +58,28 @@ export const weaponCanTriggerExplosions = (w: Weapon): boolean => {
       r =>
         r.trigger.on !== 'hurt' &&
         r.trigger.on !== 'graceUsed' &&
+        !(r.when ?? []).some(cond => cond.kind === 'heartsFull') &&
         r.effects.some(e => e.do === 'explode')
     )
   );
+};
+
+const METADATA_RNG = (): number => 0;
+
+/** True iff any foe in `encounter` disables manual Hints (e.g. The Reaper, Creeping Shadow). */
+const encounterDisablesManualHints = (encounter: SpireEncounter): boolean => {
+  for (const foeDef of encounter.foes ?? []) {
+    const { foe, sparring } = createFoe(foeDef, METADATA_RNG);
+    if (!sparring && foe.getUIModifiers().disableManualHint) return true;
+    const fallbackName = foeDef.enemy ?? foeDef.name;
+    if (sparring && fallbackName && isEnemyRegistered(fallbackName)) {
+      if (createEnemy(fallbackName, METADATA_RNG).getUIModifiers().disableManualHint) return true;
+    }
+  }
+  if (encounter.name && isEnemyRegistered(encounter.name)) {
+    if (createEnemy(encounter.name, METADATA_RNG).getUIModifiers().disableManualHint) return true;
+  }
+  return false;
 };
 
 const buildWeaponInspiredCandidates = (
@@ -168,7 +190,12 @@ export const generateSpireChallenges = (
   run: Pick<
     SpireRun,
     'weapons' | 'act' | 'hearts' | 'maxHearts' | 'endless' | 'stats' | 'unlockedEvolutions' | 'equippedEvolutions'
-  > & { weaponLevels?: SpireRun['weaponLevels']; lastChallengeKinds?: readonly string[] },
+  > & {
+    weaponLevels?: SpireRun['weaponLevels'];
+    lastChallengeKinds?: readonly string[];
+    startingHints?: SpireRun['startingHints'];
+    upgrades?: SpireRun['upgrades'];
+  },
   encounter: SpireEncounter,
   rng: Rng
 ): SpireBattleChallenge[] => {
@@ -184,6 +211,11 @@ export const generateSpireChallenges = (
     ? weaponPool[Math.floor(rng.next() * Math.min(3, weaponPool.length))]
     : { challenge: { kind: 'allDiffSets', n: 2 } as ChallengeDef, inspiredBy: 'Pattern Mastery' };
 
+  const effectiveStartingHints =
+    (run.startingHints ?? 2) + Math.max(0, run.upgrades?.sharp_eyes ?? 0);
+  const canUseHintsLeft =
+    effectiveStartingHints >= 1 && !encounterDisablesManualHints(encounter);
+
   const masteryRaw: CandidateChallenge[] = [
     { challenge: { kind: 'fullHearts' }, inspiredBy: 'Clean Defense' },
     { challenge: { kind: 'noMistakes' }, inspiredBy: 'Precision Play' },
@@ -193,7 +225,9 @@ export const generateSpireChallenges = (
     },
     { challenge: { kind: 'noGrace' }, inspiredBy: 'Pure Mastery' },
     { challenge: { kind: 'streak', n: run.act >= 2 ? 5 : 4 }, inspiredBy: 'Hot Streak' },
-    { challenge: { kind: 'hintsLeft', n: 1 }, inspiredBy: 'Sharp Eyes' },
+    ...(canUseHintsLeft
+      ? [{ challenge: { kind: 'hintsLeft', n: 1 } as ChallengeDef, inspiredBy: 'Sharp Eyes' }]
+      : []),
   ];
   const freshMastery = masteryRaw.filter(
     c => c.challenge.kind !== firstPick.challenge.kind && !recentKinds.has(c.challenge.kind)

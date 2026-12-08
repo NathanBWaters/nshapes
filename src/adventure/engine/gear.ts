@@ -47,7 +47,7 @@ import {
 import { effectiveWeaponIdAt } from './sources';
 import { isCardSticky, isCardWanted } from './cardPredicates';
 import { arePositionsConnected } from '@/utils/connectionUtils';
-import { allSets, differingAttributes, hasAnySet, isSelectable } from './sets';
+import { allSets, canMatchLockedCurse, differingAttributes, hasAnySet, isSelectable } from './sets';
 
 /** Traits the Collector's Album has a page for (background is a board dressing, not a page) */
 const ALBUM_TRAITS: readonly AttributeName[] = ['shape', 'color', 'number', 'shading'];
@@ -704,7 +704,7 @@ export const afterSetGear = (d: Draft, set: GearSet) => {
   // Ice Block: every Set (including Echo Sets) chips at it; thawing grants Holo shine & unleashes banked Echoes!
   const effIceDmg = Math.round((m.frozenDamage ?? 0) + (d.fightScaling?.iceDamageBonus ?? 0));
   let thawedCount = 0;
-  updateCards(d, d.board.map((c, i) => ((c.frozen ?? 0) > 0 ? i : -1)).filter(i => i >= 0), c => {
+  updateCards(d, d.board.map((c, i) => (touchable(d, i) && (c.frozen ?? 0) > 0 ? i : -1)).filter(i => i >= 0), c => {
     const frozen = (c.frozen ?? 0) - 1;
     if (frozen > 0) return { ...c, frozen };
     thawedCount += 1;
@@ -756,8 +756,8 @@ export const onMistakeGear = (d: Draft) => {
   d.gear.glassReforgeStreak = 0;
   // Greedy Chest: a mistake loses what the chest grew, never its floor. Hot Potato: a mistake costs more while it is out.
   const floor = chestFloor(d);
-  updateCards(d, d.board.map((c, i) => ((c.chest ?? 0) > floor ? i : -1)).filter(i => i >= 0), c => ({ ...c, chest: floor }));
-  if (on(m.potatoDamage) && d.board.some(c => c.hot)) hurt(d, TRICK_RULES.potatoHearts);
+  updateCards(d, d.board.map((c, i) => (touchable(d, i) && (c.chest ?? 0) > floor ? i : -1)).filter(i => i >= 0), c => ({ ...c, chest: floor }));
+  if (on(m.potatoDamage) && d.board.some((c, i) => touchable(d, i) && c.hot)) hurt(d, TRICK_RULES.potatoHearts);
   if (on(m.glassDamage) && !d.gear.glassBroken) shatterGlass(d, 'mistake');
 };
 
@@ -780,7 +780,9 @@ export const onWaveStartGear = (d: Draft) => {
 export const tickGear = (d: Draft) => {
   const m = mods(d);
   if (on(m.glassDamage) && !d.gear.glassBroken && d.elapsedMs - d.gear.glassSinceMs > glassWindowMsFor(d)) shatterGlass(d, 'too slow');
-  const due = d.board.map((c, i) => (c.fogFlipAt !== undefined && d.elapsedMs >= c.fogFlipAt ? i : -1)).filter(i => i >= 0);
+  const due = d.board
+    .map((c, i) => (touchable(d, i) && c.fogFlipAt !== undefined && d.elapsedMs >= c.fogFlipAt ? i : -1))
+    .filter(i => i >= 0);
   if (due.length) {
     liftFogSlots(d, due);
   }
@@ -842,7 +844,7 @@ export const tickGear = (d: Draft) => {
 
   // Hot Potato: jumps to a neighbour
   if (on(m.potatoDamage) && d.elapsedMs >= d.gear.potatoAtMs) {
-    const i = d.board.findIndex(c => c.hot);
+    const i = d.board.findIndex((c, idx) => touchable(d, idx) && c.hot);
     const next = i < 0 ? [] : getAdjacentIndices(i, d.board.length).filter(j => touchable(d, j) && isSelectable(d.board[j]));
     if (next.length) {
       updateCards(d, [i], c => ({ ...c, hot: false }));
@@ -876,7 +878,13 @@ const keepOne = (d: Draft, active: boolean, has: (c: Card) => boolean, place: (c
  */
 const ensureSet = (d: Draft): boolean => {
   let recycled = false;
-  const none = () => !hasAnySet(d.board, d.attributes);
+  const allowLockedCurse = canMatchLockedCurse(d);
+  const none = () =>
+    !hasAnySet(
+      d.board.filter(c => !d.replacing.includes(c.id)),
+      d.attributes,
+      allowLockedCurse
+    );
   const duds = d.board.map((c, i) => (c.fuseDud && touchable(d, i) ? i : -1)).filter(i => i >= 0);
   if (duds.length > TRICK_RULES.fuseDuds) {
     recycle(d, duds.slice(0, duds.length - TRICK_RULES.fuseDuds), { quiet: true });
@@ -889,15 +897,46 @@ const ensureSet = (d: Draft): boolean => {
     recycled = true;
   }
   if (!none()) return recycled;
-  updateCards(d, d.board.map((c, i) => (c.cursedUntil !== undefined ? i : -1)).filter(i => i >= 0), c => {
-    const { cursedUntil: _u, locked: _l, ...rest } = c;
-    return rest;
-  });
+  updateCards(
+    d,
+    d.board.map((c, i) => (touchable(d, i) && c.cursedUntil !== undefined ? i : -1)).filter(i => i >= 0),
+    c => {
+      const { cursedUntil: _u, locked: _l, ...rest } = c;
+      return rest;
+    }
+  );
   if (!none()) return recycled;
+  // Unlock frozen, locked, or face-down touchable cards when the board is still deadlocked
+  const lockedOrHidden = d.board
+    .map((c, i) => (touchable(d, i) && ((c.frozen ?? 0) > 0 || c.locked || c.isFaceDown) ? i : -1))
+    .filter(i => i >= 0);
+  if (lockedOrHidden.length) {
+    updateCards(d, lockedOrHidden, c => {
+      const { frozen: _f, locked: _l, cursedUntil: _u, fogFlipAt: _at, fogBonus: _fb, ...rest } = c;
+      return { ...rest, isFaceDown: false };
+    });
+  }
+  if (!none()) return recycled;
+  // Last-resort deadlock rescue on tiny boards (e.g. 4-card World Eater + Ash Dud + Ice Block):
+  // clear non-fuse duds on minimum touchable cards until a Set exists or we can recycle.
+  const nonFuseDuds = d.board
+    .map((c, i) => (touchable(d, i) && c.isDud && !c.fuseDud ? i : -1))
+    .filter(i => i >= 0);
+  for (const dudIdx of nonFuseDuds) {
+    updateCards(d, [dudIdx], c => ({ ...c, isDud: false }));
+    if (!none()) return recycled;
+  }
   const plain = d._rng.shuffle(freeSlots(d)).slice(0, 3);
   if (plain.length) {
     recycle(d, plain, { quiet: true });
     recycled = true;
+  }
+  if (none()) {
+    const anyTouchable = d._rng.shuffle(d.board.map((_, i) => i).filter(i => touchable(d, i))).slice(0, 3);
+    if (anyTouchable.length) {
+      recycle(d, anyTouchable, { quiet: true });
+      recycled = true;
+    }
   }
   return recycled;
 };
@@ -1053,7 +1092,7 @@ export const advanceTricks = (d: Draft, ms: number) => {
   const steps = Math.max(1, Math.floor(ms / 3000));
 
   // 1. Fog Lantern: shorten fogFlipAt and lift any fog that reaches due time via shared liftFogSlots
-  const fogIdx = d.board.map((c, i) => (c.fogFlipAt !== undefined ? i : -1)).filter(i => i >= 0);
+  const fogIdx = d.board.map((c, i) => (touchable(d, i) && c.fogFlipAt !== undefined ? i : -1)).filter(i => i >= 0);
   if (fogIdx.length) {
     const liftedFog: number[] = [];
     const shortenFog: number[] = [];
@@ -1072,7 +1111,7 @@ export const advanceTricks = (d: Draft, ms: number) => {
 
   // 2. Cursed Idol: shorten cursedUntil; any curse that finishes becomes a guaranteed boosted card (no penalty spread)
   const pinkHexActive = Boolean(m.curseFlipPink);
-  const cursedIdx = d.board.map((c, i) => (c.cursedUntil !== undefined ? i : -1)).filter(i => i >= 0);
+  const cursedIdx = d.board.map((c, i) => (touchable(d, i) && c.cursedUntil !== undefined ? i : -1)).filter(i => i >= 0);
   const liftedCurse: number[] = [];
   if (cursedIdx.length) {
     updateCards(d, cursedIdx, c => {
@@ -1103,7 +1142,7 @@ export const advanceTricks = (d: Draft, ms: number) => {
   }
 
   // 4. Ice Block: chip frozen counter toward thaw (honoring iceDamageBonus & Frozen Echo Bank)
-  const iceIdx = d.board.map((c, i) => ((c.frozen ?? 0) > 0 ? i : -1)).filter(i => i >= 0);
+  const iceIdx = d.board.map((c, i) => (touchable(d, i) && (c.frozen ?? 0) > 0 ? i : -1)).filter(i => i >= 0);
   if (iceIdx.length) {
     const effIceDmg = Math.round((m.frozenDamage ?? 0) + (d.fightScaling?.iceDamageBonus ?? 0));
     let thawed = 0;

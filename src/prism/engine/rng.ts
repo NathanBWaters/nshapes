@@ -91,9 +91,24 @@ export const getTodayDateString = (now: Date = new Date()): string => {
   return `${y}-${m}-${d}`;
 };
 
+/** True when `dateStr` is a real calendar date in `YYYY-MM-DD` format (rejects e.g. `2026-02-30`, `2026-99-99`). */
+export const isValidCalendarDate = (dateStr?: string | null): boolean => {
+  if (!dateStr || typeof dateStr !== 'string') return false;
+  const trimmed = dateStr.trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return false;
+  const [y, m, d] = trimmed.split('-').map(n => Number.parseInt(n, 10));
+  if (m < 1 || m > 12 || d < 1 || d > 31) return false;
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return (
+    dt.getUTCFullYear() === y &&
+    dt.getUTCMonth() === m - 1 &&
+    dt.getUTCDate() === d
+  );
+};
+
 /** Validate and normalize a YYYY-MM-DD date string (falls back to today UTC). */
 export const normalizeDailyDate = (dateStr?: string | null): string => {
-  if (dateStr && /^\d{4}-\d{2}-\d{2}$/.test(dateStr.trim())) {
+  if (dateStr && isValidCalendarDate(dateStr)) {
     return dateStr.trim();
   }
   return getTodayDateString();

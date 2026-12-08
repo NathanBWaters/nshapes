@@ -719,7 +719,7 @@ const AdventureMode: React.FC<Props> = ({
   const handleLeft = (level: LevelDef, run: RunState, tape: FightTape) => {
     if (!wasFought(run)) return;
     const { save: nextSave, coinsRetained } = applyRetreatResult(saveRef.current, level, run);
-    if (coinsRetained > 0) setSave(nextSave);
+    if (nextSave !== saveRef.current) setSave(nextSave);
     const at = Date.now();
     const fightId = `${at}-${tape.recording.seed}`;
     const record = battleRecord(level, run, { at, left: true, coins: coinsRetained, fightId });

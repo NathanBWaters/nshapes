@@ -14,13 +14,14 @@ import {
   hasSpireOneHpLock,
   MAX_SUMMIT_WEAPONS,
   reconcileShopOffersWithRun,
+  spireWeaponSellValue,
   starforgeSpireWeapon,
   upgradeSpireWeapon,
 } from './runState';
 import type { SpireRun } from '../types';
 
 export const COOP_SHOP_GIFT_HEAL_AMOUNT = 2;
-export const COOP_WEAPON_GIFT_FALLBACK_COINS = 50;
+export const COOP_WEAPON_GIFT_FALLBACK_COINS = 20;
 export const COOP_DUO_FORGE_FALLBACK_COINS = 35;
 
 export interface MapVoteConsensus {
@@ -129,12 +130,28 @@ export const applyCoopShopGiftWeapon = (
 ): { run: SpireRun; weaponId: string; level: number; spent: number } | null => {
   if (run.phase !== 'shop' || !run.shop) return null;
   const offer = run.shop.weapons[offerIndex];
-  if (!offer || offer.sold || run.coins < offer.price) return null;
+  if (!offer || offer.sold) return null;
+  const heldLv = run.weaponLevels?.[offer.weaponId];
+  if (offer.isUpgradeOffer && heldLv !== undefined && heldLv >= MAX_WEAPON_LEVEL) {
+    return null;
+  }
+  // Upgrade offers are priced as a +1 level bump (not a standalone Lv 5 weapon): transmit level 1
+  // so an ally who already holds the weapon receives +1 Lv while an ally who does not gets Lv 1,
+  // and floor the price strictly above both the fallback payout and the gifted level's sell value.
+  const giftedLevel = offer.isUpgradeOffer
+    ? 1
+    : Math.max(1, Math.min(MAX_WEAPON_LEVEL, Math.round(offer.level)));
+  const minSafePrice = Math.max(
+    COOP_WEAPON_GIFT_FALLBACK_COINS + 1,
+    spireWeaponSellValue(offer.weaponId, giftedLevel) + 1
+  );
+  const cost = Math.max(offer.price, minSafePrice);
+  if (run.coins < cost) return null;
   return {
     run: {
       ...run,
-      coins: run.coins - offer.price,
-      stats: { ...run.stats, coinsSpent: run.stats.coinsSpent + offer.price },
+      coins: run.coins - cost,
+      stats: { ...run.stats, coinsSpent: run.stats.coinsSpent + cost },
       shop: {
         ...run.shop,
         weapons: run.shop.weapons.map((w, i) =>
@@ -143,8 +160,8 @@ export const applyCoopShopGiftWeapon = (
       },
     },
     weaponId: offer.weaponId,
-    level: offer.level,
-    spent: offer.price,
+    level: giftedLevel,
+    spent: cost,
   };
 };
 

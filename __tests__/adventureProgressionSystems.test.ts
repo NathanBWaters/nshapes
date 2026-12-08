@@ -397,9 +397,12 @@ describe('Skill trees', () => {
     const fox = rootAdjacent('Sly Fox')[0];
     const overspent: AdventureSave = {
       ...withStars(createNewSave(), fox.cost),
+      unlockedFighters: [fighter, 'Sly Fox'],
       skillNodes: { [fighter]: [tabby('0-1').id, tabby('1-2').id, tabby('0-3').id], 'Sly Fox': [fox.id] },
     };
     expect(reconcileUnlocks(overspent).skillNodes).toEqual({ 'Sly Fox': [fox.id] });
+    // Locked fighters cannot retain active skill nodes on reconciliation
+    expect(reconcileUnlocks({ ...overspent, unlockedFighters: [fighter] }).skillNodes).toEqual({});
   });
 
   it('a full tree costs the campaign\'s stars minus a little slack, and stays tied to the level list', () => {

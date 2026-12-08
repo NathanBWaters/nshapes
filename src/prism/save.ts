@@ -104,9 +104,20 @@ export const loadPrismMeta = (): PrismMeta => {
 
 export const writePrismMeta = (meta: PrismMeta): { ok: boolean; error?: string } => {
   try {
-    const normalized: PrismMeta = {
+    const safeMeta: PrismMeta = {
+      ...createInitialPrismMeta(),
       ...meta,
-      unlockedDecks: computeUnlockedDecks(meta),
+      unlockedDecks: Array.isArray(meta.unlockedDecks) ? meta.unlockedDecks : ['classic_prism'],
+      completedDailyDates: Array.isArray(meta.completedDailyDates) ? meta.completedDailyDates : [],
+      deckWins: meta.deckWins && typeof meta.deckWins === 'object' && !Array.isArray(meta.deckWins) ? meta.deckWins : {},
+      dailyBestScores:
+        meta.dailyBestScores && typeof meta.dailyBestScores === 'object' && !Array.isArray(meta.dailyBestScores)
+          ? meta.dailyBestScores
+          : {},
+    };
+    const normalized: PrismMeta = {
+      ...safeMeta,
+      unlockedDecks: computeUnlockedDecks(safeMeta),
     };
     storage.set(META_KEY, JSON.stringify(normalized));
     lastStorageError = null;
@@ -188,8 +199,8 @@ export const recordPrismRunEnd = (run: PrismRun, victoryOverride?: boolean): Pri
       run.ante > VICTORY_ANTE ||
       run.anteHistory.some(a => a.ante === VICTORY_ANTE && a.boss === 'cleared'));
 
-  const alreadyRecordedRun = Boolean(prior) || (run.isEndless && !victoryOverride);
-  const shouldCountVictory = wonAnte8 && !run.isEndless && !prior?.recordedVictory;
+  const alreadyRecordedRun = Boolean(prior);
+  const shouldCountVictory = wonAnte8 && !prior?.recordedVictory;
 
   const setsDelta = Math.max(0, run.stats.setsPlayed - (prior?.setsPlayed ?? 0));
   const spellsDelta = Math.max(0, run.stats.spellsUsed - (prior?.spellsUsed ?? 0));

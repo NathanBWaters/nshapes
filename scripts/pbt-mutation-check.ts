@@ -3,15 +3,15 @@
  * PBT Mutation-Test Proof & Deep-Fuzz Harness (`scripts/pbt-mutation-check.ts`).
  *
  * Proves that NShapes' fast-check Property-Based Testing (PBT) suite (`__tests__/pbt/`)
- * catches real, subtle future regressions across every subsystem by injecting 23 surgical
+ * catches real, subtle future regressions across every subsystem by injecting 35 surgical
  * single-concern mutants into the current working tree ONE at a time, running each
  * mutant's paired PBT suite with `--bail`, and immediately restoring the exact original
  * file contents in a `finally` block (with `SIGINT`/`SIGTERM`/`SIGHUP` + exception
  * cleanup traps so `src/` is NEVER left dirty even on Ctrl-C).
  *
  * Modes:
- *   npx tsx scripts/pbt-mutation-check.ts               # Run all 23 mutants (exits 0 iff 23/23 KILLED)
- *   npx tsx scripts/pbt-mutation-check.ts --dry-run     # Verify all 23 mutant patterns match cleanly (read-only)
+ *   npx tsx scripts/pbt-mutation-check.ts               # Run all 35 mutants (exits 0 iff 35/35 KILLED)
+ *   npx tsx scripts/pbt-mutation-check.ts --dry-run     # Verify all 35 mutant patterns match cleanly (read-only)
  *   npx tsx scripts/pbt-mutation-check.ts --only 1,4,11 # Run a subset of mutants by ID
  *   npx tsx scripts/pbt-mutation-check.ts --verbose     # Print killing failure snippets for each mutant
  *   npx tsx scripts/pbt-mutation-check.ts --deep-fuzz   # Soak unmodified __tests__/pbt across high PBT_NUM_RUNS & seeds
@@ -51,8 +51,8 @@ interface MutantResult {
 }
 
 /**
- * 23 realistic, subtle regression mutants spanning every NShapes subsystem
- * (15 PBT 2.0 core mutants + 8 PBT 3.0 live PostHog bug-regression mutants):
+ * 35 realistic, subtle regression mutants spanning every NShapes subsystem
+ * (15 PBT 2.0 core + 8 PBT 3.0 PostHog + 12 PBT 4.0 Combat/Summit/Economy/Prism/Social):
  *   1. Weapon growth cap            (`growth.ts`                -> `weapons.pbt.test.ts`)
  *   2. Untimed free Ascension       (`fight.ts`                 -> `evolutions.pbt.test.ts`)
  *   3. Uncapped holoMultBonus       (`rules/engine.ts`          -> `evolutions.pbt.test.ts`)
@@ -76,6 +76,18 @@ interface MutantResult {
  *  21. Encore! provenance strip     (`evolutions.ts`            -> `realWorldInvariants.pbt.test.ts`)
  *  22. Sticky causedByEvoId poison  (`fight.ts`                 -> `realWorldInvariants.pbt.test.ts`)
  *  23. replay.ts RN/MMKV leak       (`replay.ts`                -> `realWorldInvariants.pbt.test.ts`)
+ *  24. 5-trait background split     (`gameUtils.ts`             -> `combatSoundness.pbt.test.ts`)
+ *  25. Entropy nextAccum=100 leak   (`entropy.ts`               -> `combatSoundness.pbt.test.ts`)
+ *  26. Sculptor banishment bypass   (`dealer.ts`                -> `combatSoundness.pbt.test.ts`)
+ *  27. Replacing Hot Potato hurt    (`gear.ts`                  -> `combatSoundness.pbt.test.ts`)
+ *  28. Summit shop buy<sell profit  (`spire/engine/runState.ts` -> `summitAndCoopSoundness.pbt.test.ts`)
+ *  29. Co-Op gift 50c cash printer  (`spire/engine/coopHelpers` -> `summitAndCoopSoundness.pbt.test.ts`)
+ *  30. Impossible hintsLeft roll    (`spire/engine/challenges`  -> `summitAndCoopSoundness.pbt.test.ts`)
+ *  31. Recap ally damage dead ??    (`spire/engine/summitRecap` -> `summitAndCoopSoundness.pbt.test.ts`)
+ *  32. normalizeSkillNodes cap skip (`adventure/progress.ts`    -> `economyPrismSocial.pbt.test.ts`)
+ *  33. Prism Ante 68 NaN overflow   (`prism/data/blinds.ts`     -> `economyPrismSocial.pbt.test.ts`)
+ *  34. Username invisible /g drop   (`social/username.ts`       -> `economyPrismSocial.pbt.test.ts`)
+ *  35. Highlight wave-1 KO clincher (`social/highlightReel.ts`  -> `economyPrismSocial.pbt.test.ts`)
  */
 export const MUTANTS: readonly MutantSpec[] = [
   {
@@ -490,6 +502,201 @@ export const MUTANTS: readonly MutantSpec[] = [
       {
         find: "import { normalizeLoadout } from '@/rig/loadout';",
         replace: "import { normalizeLoadout } from '@/rig/wardrobeStore';",
+      },
+    ],
+  },
+  {
+    id: 24,
+    name: '5-trait background undefined vs white split',
+    subsystem: 'Combat/SetAlgebra',
+    file: 'src/utils/gameUtils.ts',
+    testFile: '__tests__/pbt/combatSoundness.pbt.test.ts',
+    patches: [
+      {
+        find: "    checkAttribute('background', card => card.background ?? 'white');",
+        replace: "    checkAttribute('background', card => card.background); // [MUTANT-24]",
+      },
+    ],
+  },
+  {
+    id: 25,
+    name: 'Entropy nextAccum === 100 rounding leak',
+    subsystem: 'Combat/Entropy',
+    file: 'src/adventure/engine/entropy.ts',
+    testFile: '__tests__/pbt/combatSoundness.pbt.test.ts',
+    patches: [
+      {
+        find: [
+          '  if (nextAccum >= 100) {',
+          '    triggers += 1;',
+          '    nextAccum = 0;',
+          '  }',
+        ].join('\n'),
+        replace: '  // [MUTANT-25] removed >= 100 post-tidy rollover',
+      },
+    ],
+  },
+  {
+    id: 26,
+    name: 'sculptRefillCards forceColor banishment bypass',
+    subsystem: 'Combat/Dealer',
+    file: 'src/adventure/engine/dealer.ts',
+    testFile: '__tests__/pbt/combatSoundness.pbt.test.ts',
+    patches: [
+      {
+        find: [
+          '        const forcedColor = allowedColors.includes(bias.forceColor)',
+          '          ? bias.forceColor',
+          '          : pickFrom(allowedColors, ctx.rng);',
+        ].join('\n'),
+        replace: '        const forcedColor = bias.forceColor; // [MUTANT-26]',
+      },
+    ],
+  },
+  {
+    id: 27,
+    name: 'Hot Potato hurts player from d.replacing',
+    subsystem: 'Combat/Replacing',
+    file: 'src/adventure/engine/gear.ts',
+    testFile: '__tests__/pbt/combatSoundness.pbt.test.ts',
+    patches: [
+      {
+        find: '  if (on(m.potatoDamage) && d.board.some((c, i) => touchable(d, i) && c.hot)) hurt(d, TRICK_RULES.potatoHearts);',
+        replace: '  if (on(m.potatoDamage) && d.board.some(c => c.hot)) hurt(d, TRICK_RULES.potatoHearts); // [MUTANT-27]',
+      },
+    ],
+  },
+  {
+    id: 28,
+    name: 'Summit standalone shop buy<sell arbitrage',
+    subsystem: 'Summit/Economy',
+    file: 'src/spire/engine/runState.ts',
+    testFile: '__tests__/pbt/summitAndCoopSoundness.pbt.test.ts',
+    patches: [
+      {
+        find: [
+          '  const sellFloor = spireWeaponSellValue(weaponId, lv) + 5;',
+          '  const base = Math.max(40, sellFloor, Math.round(((w?.price ?? 25) * 2.1 + (lv - 1) * 22) * priceScale));',
+          '  return onSale ? Math.max(25, sellFloor, Math.round(base * 0.55)) : base;',
+        ].join('\n'),
+        replace: [
+          '  const base = Math.max(40, Math.round(((w?.price ?? 25) * 2.1 + (lv - 1) * 22) * priceScale));',
+          '  return onSale ? Math.max(25, Math.round(base * 0.55)) : base; // [MUTANT-28]',
+        ].join('\n'),
+      },
+    ],
+  },
+  {
+    id: 29,
+    name: 'Co-Op full-belt weapon gift 50c cash printer',
+    subsystem: 'CoOp/Gifting',
+    file: 'src/spire/engine/coopHelpers.ts',
+    testFile: '__tests__/pbt/summitAndCoopSoundness.pbt.test.ts',
+    patches: [
+      {
+        find: 'export const COOP_WEAPON_GIFT_FALLBACK_COINS = 20;',
+        replace: 'export const COOP_WEAPON_GIFT_FALLBACK_COINS = 50; // [MUTANT-29]',
+      },
+      {
+        find: '  const cost = Math.max(offer.price, minSafePrice);',
+        replace: '  const cost = offer.price; // [MUTANT-29]',
+      },
+    ],
+  },
+  {
+    id: 30,
+    name: 'Impossible hintsLeft challenge vs 0 hints / Reaper',
+    subsystem: 'Summit/Challenges',
+    file: 'src/spire/engine/challenges.ts',
+    testFile: '__tests__/pbt/summitAndCoopSoundness.pbt.test.ts',
+    patches: [
+      {
+        find: [
+          '  const canUseHintsLeft =',
+          '    effectiveStartingHints >= 1 && !encounterDisablesManualHints(encounter);',
+        ].join('\n'),
+        replace: '  const canUseHintsLeft = true; // [MUTANT-30]',
+      },
+    ],
+  },
+  {
+    id: 31,
+    name: 'Summit recap dead ?? zeroing ally damage',
+    subsystem: 'Summit/Recap',
+    file: 'src/spire/engine/summitRecap.ts',
+    testFile: '__tests__/pbt/summitAndCoopSoundness.pbt.test.ts',
+    patches: [
+      {
+        find: '            (isLocal ? finiteOrUndef(run.stats.totalDamage) : undefined) ??',
+        replace: '            (isLocal ? finiteOrUndef(run.stats.totalDamage) : 0) ?? // [MUTANT-31]',
+      },
+    ],
+  },
+  {
+    id: 32,
+    name: 'normalizeSkillNodes ACTIVE_TREE_CAP bypass',
+    subsystem: 'Adventure/Progress',
+    file: 'src/adventure/progress.ts',
+    testFile: '__tests__/pbt/economyPrismSocial.pbt.test.ts',
+    patches: [
+      {
+        find: '  const starBudget = Math.min(totalStarsEarned(save), ACTIVE_TREE_CAP);',
+        replace: '  const starBudget = totalStarsEarned(save); // [MUTANT-32]',
+      },
+    ],
+  },
+  {
+    id: 33,
+    name: 'Prism Endless Ante 68+ NaN target overflow',
+    subsystem: 'Prism/Blinds',
+    file: 'src/prism/data/blinds.ts',
+    testFile: '__tests__/pbt/economyPrismSocial.pbt.test.ts',
+    patches: [
+      {
+        find: [
+          '  if (!Number.isFinite(raw) || raw >= MAX_SMALL_BLIND_TARGET) {',
+          '    return MAX_SMALL_BLIND_TARGET;',
+          '  }',
+        ].join('\n'),
+        replace: '  // [MUTANT-33] removed Endless finite/safe-int target cap',
+      },
+      {
+        find: '  return Number.isFinite(rounded) ? Math.min(MAX_SMALL_BLIND_TARGET, rounded) : MAX_SMALL_BLIND_TARGET;',
+        replace: '  return rounded; // [MUTANT-33]',
+      },
+    ],
+  },
+  {
+    id: 34,
+    name: 'Username invisible regex missing /g flag',
+    subsystem: 'Social/Moderation',
+    file: 'src/social/username.ts',
+    testFile: '__tests__/pbt/economyPrismSocial.pbt.test.ts',
+    patches: [
+      {
+        find: [
+          'const DISALLOWED_INVISIBLE_GLOBAL_RE =',
+          '  /[\\u0000-\\u001F\\u007F-\\u009F\\u200B-\\u200F\\u202A-\\u202E\\u2060-\\u206F\\uFEFF]/g;',
+        ].join('\n'),
+        replace: 'const DISALLOWED_INVISIBLE_GLOBAL_RE = DISALLOWED_INVISIBLE_RE; // [MUTANT-34]',
+      },
+    ],
+  },
+  {
+    id: 35,
+    name: 'Highlight reel wave-1 KO clincher out-of-order',
+    subsystem: 'Social/HighlightReel',
+    file: 'src/social/highlightReel.ts',
+    testFile: '__tests__/pbt/economyPrismSocial.pbt.test.ts',
+    patches: [
+      {
+        find: '  const clincher = candidates[candidates.length - 1];',
+        replace: [
+          '  let clincher = candidates[candidates.length - 1]; // [MUTANT-35]',
+          '  for (let i = candidates.length - 1; i >= 0; i--) {',
+          '    if (candidates[i].entry.foeHp <= 0) { clincher = candidates[i]; break; }',
+          '  }',
+        ].join('\n'),
       },
     ],
   },
@@ -952,7 +1159,7 @@ const printUsage = (): void => {
 Usage: npx tsx scripts/pbt-mutation-check.ts [options]
 
 Options:
-  --dry-run              Verify all 23 mutant search patterns match uniquely in src/ (read-only)
+  --dry-run              Verify all 35 mutant search patterns match uniquely in src/ (read-only)
   --only <ids>           Run only the comma-separated mutant IDs (e.g. --only 1,4,11)
   --verbose, -v          Show failure excerpts for each mutant
   --runs, --num-runs <N> Override PBT_NUM_RUNS passed to Jest
