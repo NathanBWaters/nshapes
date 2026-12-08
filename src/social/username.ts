@@ -48,6 +48,13 @@ const RESERVED_COMPACT_NAMES: ReadonlySet<string> = new Set([
   'nshapessupport',
   'nshapesstaff',
   'nshapesofficial',
+  'trioevo',
+  'trioevodev',
+  'trioevoadmin',
+  'trioevomod',
+  'trioevosupport',
+  'trioevostaff',
+  'trioevoofficial',
   'system',
   'support',
   'staff',
@@ -215,9 +222,9 @@ function isReservedUsername(normalized: string): boolean {
   const compact = asciiFolded.replace(/[^a-z0-9]/g, '');
   if (!compact) return false;
   if (RESERVED_COMPACT_NAMES.has(compact)) return true;
-  if (compact.startsWith('nshapes')) return true;
+  if (compact.startsWith('nshapes') || compact.startsWith('trioevo')) return true;
   const words = asciiFolded.split(/[^a-z0-9]+/).filter(Boolean);
-  if (words.includes('nshapes')) return true;
+  if (words.includes('nshapes') || words.includes('trioevo')) return true;
   if (
     words.length <= 2 &&
     words.some(w => w === 'admin' || w === 'administrator' || w === 'moderator') &&

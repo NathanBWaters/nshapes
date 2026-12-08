@@ -900,7 +900,7 @@ const LeaderboardModal: React.FC<Props> = ({
                     {scopeLocked ? lockedScopeMeta.emptyFriendsTitle : 'Challenge your friends!'}
                   </Text>
                   <Text style={st.emptyFriendsBody}>
-                    Send NShapes to your friends or partner to compare DPM, Fastest Wins, Biggest Hits, and watch each other’s replays.
+                    Send TrioEvo to your friends or partner to compare DPM, Fastest Wins, Biggest Hits, and watch each other’s replays.
                   </Text>
                   <TouchableOpacity
                     testID="empty-friends-invite-btn"
@@ -909,7 +909,7 @@ const LeaderboardModal: React.FC<Props> = ({
                     activeOpacity={0.85}
                   >
                     <Icon name="lorc/star-swirl" size={16} color={INK} noShadow />
-                    <Text style={st.inviteHeroText}>Send NShapes to Friends</Text>
+                    <Text style={st.inviteHeroText}>Send TrioEvo to Friends</Text>
                   </TouchableOpacity>
                   <View style={st.emptyCodeRow}>
                     <TextInput

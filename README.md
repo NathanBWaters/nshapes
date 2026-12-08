@@ -1,12 +1,13 @@
-# NShapes
+# TrioEvo
 
-Spot 3-card Sets to fire explosive combos, parry boss attacks, and build screen-clearing critter loadouts in a fast pattern-matching roguelike.
+Spot 3-card trios to fire explosive combos, parry boss attacks, and awaken 180+ weapon evolutions in a fast pattern-matching roguelike.
 
-Built for iOS, Android, and Web with Expo and React Native. Features **Adventure Mode** (a 5-world, 59-level campaign with 6 critter fighters, 64 Armory weapons, 192 evolutions, skill trees, Camp, Training Lab, and battle history replays), **Starfall Summit** (roguelike Ascension climbs & Daily Seeds), and **Free Play** (Classic & Daily 3-Minute Score Attack).
+Built for iOS, Android, and Web with Expo, React Native, and Cloudflare Workers. Features **Adventure Mode** (a 5-world, 59-level campaign with 14 critter fighters, 60+ Armory weapons, 180+ evolutions, skill trees, Camp, Training Lab, and battle history replays), **Starfall Summit** (roguelike Ascension climbs, Daily Seeds & Online Co-Op), and **Free Play** (Classic & Daily 3-Minute Score Attack).
 
-- **Play Free in Browser:** https://nathanbwaters.github.io/nshapes/
-- **Official DOJO Landing & Primer:** https://nathanbwaters.github.io/nshapes/dojo/ ([public/dojo/index.html](./public/dojo/index.html))
+- **Play Free in Browser:** https://trioevo.com/
+- **Official Guide & Primer:** https://trioevo.com/guide ([public/guide/index.html](./public/guide/index.html))
 - **Community Discord:** https://discord.gg/JFkUmp54Sp
+- **Contact:** nathan@trioevo.com
 
 ## Quick Start & Verification
 
@@ -36,7 +37,7 @@ Open `/dev` in development mode for the one-click **Studio Hub**, or jump direct
 
 ## PR Clips, 15s Trailer & Human Playtesting
 
-- **DOJO Landing Page:** [public/dojo/index.html](./public/dojo/index.html) & [public/dojo/styles.css](./public/dojo/styles.css)
+- **Guide & SEO Pages:** [public/guide/index.html](./public/guide/index.html) & [public/guide/styles.css](./public/guide/styles.css) (zero `/dojo` URLs; served on `https://trioevo.com/` via Cloudflare Workers with Static Assets)
 - **OpenGraph Hero Card (`1200×630`):** Regenerate [public/og-hero.png](./public/og-hero.png) via `node scripts/store/generate-og-hero.mjs`
 - **Combo-of-the-Day PR Clips (`pr:cascade`, `pr:parry`, `pr:rainbow`, `pr:boss-ko`):**
   ```bash

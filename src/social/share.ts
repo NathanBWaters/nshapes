@@ -71,7 +71,7 @@ export function formatRunShareText(payload: ShareRunPayload): string {
   const stars = '★'.repeat(Math.max(0, Math.min(3, stats.stars))) + '☆'.repeat(Math.max(0, 3 - Math.max(0, Math.min(3, stats.stars))));
   const levelLabel = `${build.levelId ?? ''} ${build.levelName ?? ''}`.trim();
   return [
-    `${displayName} · NShapes ${levelLabel} ${stars}`,
+    `${displayName} · TrioEvo ${levelLabel} ${stars}`,
     `${build.fighter} · ${stats.dpm.toLocaleString('en-US')} DPM · Time ${formatClearTime(stats.clearMs)} · Best Hit ${stats.biggestHit.toLocaleString('en-US')}`,
     ...(weaponNames ? [`Build: ${weaponNames}`] : []),
     `Watch replay, copy build, or challenge me → ${shareUrl}`,
@@ -130,7 +130,7 @@ async function renderHeadlessFallbackBadgePng(payload: ShareRunPayload): Promise
     ctx.fillStyle = '#0F766E';
     ctx.font = '900 18px system-ui, -apple-system, sans-serif';
     ctx.fillText(
-      payload.replayId ? `NShapes · Replay #${payload.replayId}` : 'NShapes · Watch replay & challenge this run!',
+      payload.replayId ? `TrioEvo · Replay #${payload.replayId}` : 'TrioEvo · Watch replay & challenge this run!',
       44,
       364,
     );
@@ -171,13 +171,13 @@ export async function shareRunResult(payload: ShareRunPayload): Promise<ShareOut
       try {
         const png = await renderShareCardPngBlob(payload);
         if (png && typeof File !== 'undefined' && typeof nav.canShare === 'function') {
-          const file = new File([png], `nshapes-${payload.replayId ?? 'run'}.png`, { type: 'image/png' });
+          const file = new File([png], `trioevo-${payload.replayId ?? 'run'}.png`, { type: 'image/png' });
           if (nav.canShare({ files: [file] })) {
-            await nav.share({ title: 'NShapes Run Replay', text, url, files: [file] });
+            await nav.share({ title: 'TrioEvo Run Replay', text, url, files: [file] });
             return { ok: true, channel: 'web_share_file', message: 'Shared card & replay link!' };
           }
         }
-        await nav.share({ title: 'NShapes Run Replay', text, url });
+        await nav.share({ title: 'TrioEvo Run Replay', text, url });
         return { ok: true, channel: 'web_share', message: 'Shared replay link!' };
       } catch (err) {
         if (err instanceof Error && err.name === 'AbortError') {
@@ -193,7 +193,7 @@ export async function shareRunResult(payload: ShareRunPayload): Promise<ShareOut
 
   try {
     const res = await Share.share({
-      title: 'NShapes Run Replay',
+      title: 'TrioEvo Run Replay',
       message: text,
       url,
     });
@@ -216,13 +216,13 @@ export async function shareFriendInvite(params: {
 }): Promise<ShareOutcome> {
   const url = buildFriendInviteUrl(params.friendCode);
   const prettyCode = formatFriendCodeDisplay(params.friendCode);
-  const text = `Add me on NShapes so we can race each other's scores & replays!\nFriend Code: ${prettyCode}\n${url}`;
+  const text = `Add me on TrioEvo so we can race each other's scores & replays!\nFriend Code: ${prettyCode}\n${url}`;
 
   if (Platform.OS === 'web') {
     const nav = typeof navigator !== 'undefined' ? navigator : undefined;
     if (nav && typeof nav.share === 'function') {
       try {
-        await nav.share({ title: `${params.displayName} invited you to NShapes!`, text, url });
+        await nav.share({ title: `${params.displayName} invited you to TrioEvo!`, text, url });
         return { ok: true, channel: 'web_share', message: 'Invite sent!' };
       } catch (err) {
         if (err instanceof Error && err.name === 'AbortError') {
@@ -238,7 +238,7 @@ export async function shareFriendInvite(params: {
 
   try {
     const res = await Share.share({
-      title: `${params.displayName} invited you to NShapes!`,
+      title: `${params.displayName} invited you to TrioEvo!`,
       message: text,
       url,
     });
@@ -273,7 +273,7 @@ export async function shareImageBlob(
   blob: Blob,
   options: ShareImageBlobOptions,
 ): Promise<ShareOutcome> {
-  const safeBase = options.fileName.trim().replace(/[^A-Za-z0-9._-]/g, '-') || 'nshapes-photo.png';
+  const safeBase = options.fileName.trim().replace(/[^A-Za-z0-9._-]/g, '-') || 'trioevo-photo.png';
   const safeFileName = safeBase.toLowerCase().endsWith('.png') ? safeBase : `${safeBase}.png`;
 
   if (Platform.OS === 'web') {

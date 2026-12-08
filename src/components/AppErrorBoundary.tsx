@@ -94,7 +94,7 @@ export class AppErrorBoundary extends React.Component<Props, State> {
               testID="app-error-boundary"
             >
               <View style={styles.card}>
-                <Text style={styles.eyebrow}>NSHAPES</Text>
+                <Text style={styles.eyebrow}>TRIOEVO</Text>
                 <Text style={styles.title}>Something went wrong</Text>
                 <Text style={styles.body}>
                   Your saved progress is safe on your device. Tap below to restart the screen cleanly.

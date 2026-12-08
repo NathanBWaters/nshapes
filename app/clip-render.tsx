@@ -542,10 +542,10 @@ export default function ClipRenderScreen() {
         </View>
       )}
 
-      {/* Slim NShapes Watermark Footer */}
+      {/* Slim TrioEvo Watermark Footer */}
       <View style={st.footer}>
         <Text style={st.footerBrand} numberOfLines={1}>
-          NSHAPES
+          TRIOEVO
         </Text>
         <Text style={st.footerCode} numberOfLines={1}>
           {plan.replayId && plan.replayId !== 'CLIP'

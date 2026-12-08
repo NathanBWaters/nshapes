@@ -1680,7 +1680,7 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
               )}
 
               <Text style={styles.versionCaption} testID="options-version">
-                NShapes v{displayStoreVersion} (build {displayBuildVersion})
+                TrioEvo v{displayStoreVersion} (build {displayBuildVersion})
               </Text>
             </ScrollView>
 

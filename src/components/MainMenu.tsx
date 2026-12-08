@@ -66,19 +66,19 @@ const START_HERE_QUIPS: readonly string[] = [
   'First time? Learn the ropes before the big climb!',
 ];
 
-const DOJO_WEB_PATH = '/dojo/index.html';
-const DOJO_PUBLIC_URL = 'https://nathanbwaters.github.io/nshapes/dojo/index.html';
+const GUIDE_WEB_PATH = '/guide';
+const GUIDE_PUBLIC_URL = 'https://trioevo.com/guide';
 
-/** Resolve Dojo URL respecting GitHub Pages `/nshapes/` subpath deployments on Web. */
+/** Resolve Guide URL for Web and native builds (no `/dojo` in URLs). */
 export const resolveDojoUrl = (pathname?: string): string => {
-  if (Platform.OS !== 'web') return DOJO_PUBLIC_URL;
+  if (Platform.OS !== 'web') return GUIDE_PUBLIC_URL;
   const path =
     pathname ??
     (typeof window !== 'undefined' && window.location ? window.location.pathname : '');
   if (path === '/nshapes' || path.startsWith('/nshapes/')) {
-    return '/nshapes/dojo/index.html';
+    return '/nshapes/guide/';
   }
-  return DOJO_WEB_PATH;
+  return GUIDE_WEB_PATH;
 };
 const NO_INSETS = { top: 0, bottom: 0, left: 0, right: 0 };
 
@@ -728,7 +728,7 @@ const MainMenu: React.FC<MainMenuProps> = ({
                 onPress={handleOpenDojo}
                 hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
                 accessibilityRole="link"
-                accessibilityLabel="Open NShapes Guide"
+                accessibilityLabel="Open TrioEvo Guide"
                 style={({ pressed }) => [
                   styles.utilityIconBtn,
                   pressed && styles.menuButtonPressed,
@@ -787,9 +787,11 @@ const MainMenu: React.FC<MainMenuProps> = ({
           </View>
         </View>
 
-        {/* Title & Unified 1-Sentence Pitch (Title "NSHAPES" preserved untouched) */}
+        {/* Title & Unified 1-Sentence Pitch (two-tone TRIO + EVO wordmark) */}
         <Animated.View style={[styles.titleSection, titleStyle]}>
-          <Text style={[styles.title, WEB_TEXT_BALANCE]}>NSHAPES</Text>
+          <Text style={[styles.title, WEB_TEXT_BALANCE]} accessibilityLabel="TrioEvo">
+            TRIO<Text style={styles.titleAccent}>EVO</Text>
+          </Text>
           <Text style={[styles.pitch, WEB_TEXT_PRETTY]} testID="menu-pitch">
             {UNIFIED_ELEVATOR_PITCH}
           </Text>
@@ -1023,7 +1025,7 @@ const MainMenu: React.FC<MainMenuProps> = ({
                   onPress={handleOpenDojo}
                   hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
                   accessibilityRole="link"
-                  accessibilityLabel="Open NShapes Guide"
+                  accessibilityLabel="Open TrioEvo Guide"
                   style={({ pressed }) => [
                     styles.quietFooterLink,
                     pressed && { opacity: 0.65 },
@@ -1133,6 +1135,9 @@ const styles = StyleSheet.create({
     color: COLORS.slateCharcoal,
     letterSpacing: 3.2,
     textTransform: 'uppercase',
+  },
+  titleAccent: {
+    color: '#DF5A00',
   },
   pitch: {
     fontFamily: BODY_FONT,

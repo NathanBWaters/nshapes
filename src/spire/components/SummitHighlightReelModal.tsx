@@ -1193,7 +1193,7 @@ export function SummitHighlightReelModal({
           finalizeTimerRef.current = null;
           void (async () => {
             const safeSeed = recap.seed.replace(/[^a-zA-Z0-9_-]/g, '-');
-            const fileBaseName = `nshapes-summit-reel-${safeSeed}`;
+            const fileBaseName = `trioevo-summit-reel-${safeSeed}`;
             setStatusNote('Finalizing highlight video…');
             const exportRes = await stopActiveRecorder(false);
             if (!exportRes) return;
@@ -1354,9 +1354,9 @@ export function SummitHighlightReelModal({
       const safeSeed = recap.seed.replace(/[^a-zA-Z0-9_-]/g, '-');
       const crewSummary = recap.crew.map(m => `${m.playerName} (${m.title})`).join(' · ');
       const outcome = await shareImageBlob(blob, {
-        title: `NShapes Starfall Summit · ${recap.headline}`,
+        title: `TrioEvo Starfall Summit · ${recap.headline}`,
         text: `${recap.headline} · ${recap.crewTagline} · ${crewSummary} (Ascent ${recap.ascent})`,
-        fileName: `nshapes-summit-card-${safeSeed}.png`,
+        fileName: `trioevo-summit-card-${safeSeed}.png`,
       });
       setStatusNote(outcome.message);
     } catch {
@@ -1396,7 +1396,7 @@ export function SummitHighlightReelModal({
     let lastFrameUiAt = 0;
     const handle = startLiveElementVideoRecording({
       element: domEl,
-      fileBaseName: `nshapes-summit-reel-${safeSeed}`,
+      fileBaseName: `trioevo-summit-reel-${safeSeed}`,
       width: 720,
       height: 1280,
       fps: 30,
@@ -2205,7 +2205,7 @@ export function SummitHighlightReelModal({
                   {/* Crisp Broadcast Watermark Footer (always crisp in PNG & Video exports) */}
                   <View style={st.stageWatermark} pointerEvents="none">
                     <Text style={st.watermarkText} numberOfLines={1}>
-                      NSHAPES • STARFALL SUMMIT
+                      TRIOEVO • STARFALL SUMMIT
                     </Text>
                     <Text style={st.watermarkSeed} numberOfLines={1}>
                       A{recap.ascent} · {recap.seed}

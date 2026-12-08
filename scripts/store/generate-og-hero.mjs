@@ -269,9 +269,9 @@ export function buildOgHeroHtml() {
       <text x="190" y="27" text-anchor="middle" font-size="16" font-weight="900" letter-spacing="2" fill="${INK}">PATTERN-MATCHING ROGUELIKE</text>
     </g>
 
-    <!-- Main Wordmark (with crisp ink offset shadow) -->
-    <text x="4" y="152" font-size="100" font-weight="900" letter-spacing="4" fill="${INK}">NSHAPES</text>
-    <text x="0" y="147" font-size="100" font-weight="900" letter-spacing="4" fill="#FFFFFF" stroke="${INK}" stroke-width="5" paint-order="stroke">NSHAPES</text>
+    <!-- Main Wordmark (two-tone TRIO + EVO with crisp ink offset shadow) -->
+    <text x="4" y="152" font-size="100" font-weight="900" letter-spacing="4" fill="${INK}">TRIOEVO</text>
+    <text x="0" y="147" font-size="100" font-weight="900" letter-spacing="4" fill="#FFFFFF" stroke="${INK}" stroke-width="5" paint-order="stroke">TRIO<tspan fill="${ACTION_YELLOW}">EVO</tspan></text>
 
     <!-- Accent Rule in Orange / Blue / Pink -->
     <rect x="2" y="170" width="144" height="8" rx="4" fill="${COLOR_ORANGE}" />
@@ -280,7 +280,7 @@ export function buildOgHeroHtml() {
 
     <!-- High-Contrast Tagline -->
     <text x="2" y="224" font-size="26" font-weight="800" fill="${INK}">
-      Spot 3-card Sets. Fire explosive combos.
+      Spot 3-card trios. Awaken 180+ evolutions.
     </text>
     <text x="2" y="259" font-size="22.5" font-weight="700" fill="#4B5563">
       Parry boss attacks &amp; build wild critter loadouts.
@@ -289,13 +289,13 @@ export function buildOgHeroHtml() {
     <!-- Feature Chips Row -->
     <g transform="translate(0 296)">
       <rect x="0" y="0" width="166" height="44" rx="10" fill="#FFFFFF" stroke="${INK}" stroke-width="3" />
-      <text x="83" y="28" text-anchor="middle" font-size="15" font-weight="900" letter-spacing="0.8" fill="${INK}">59 LEVELS</text>
+      <text x="83" y="28" text-anchor="middle" font-size="15" font-weight="900" letter-spacing="0.8" fill="${INK}">14 CRITTERS</text>
 
       <rect x="180" y="0" width="174" height="44" rx="10" fill="#FFFFFF" stroke="${INK}" stroke-width="3" />
-      <text x="267" y="28" text-anchor="middle" font-size="15" font-weight="900" letter-spacing="0.8" fill="${INK}">64 WEAPONS</text>
+      <text x="267" y="28" text-anchor="middle" font-size="15" font-weight="900" letter-spacing="0.8" fill="${INK}">180+ EVOS</text>
 
       <rect x="368" y="0" width="164" height="44" rx="10" fill="#FFFFFF" stroke="${INK}" stroke-width="3" />
-      <text x="450" y="28" text-anchor="middle" font-size="15" font-weight="900" letter-spacing="0.8" fill="${INK}">6 CRITTERS</text>
+      <text x="450" y="28" text-anchor="middle" font-size="15" font-weight="900" letter-spacing="0.8" fill="${INK}">SOLO &amp; CO-OP</text>
     </g>
 
     <!-- Play Free CTA Pill -->

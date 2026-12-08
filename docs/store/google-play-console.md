@@ -1,6 +1,6 @@
-# Google Play Console Metadata — NShapes
+# Google Play Console Metadata — TrioEvo
 
-Ready-to-paste metadata, verified character counts, graphics manifest, Data Safety form answers, IARC content rating guide, Target Audience guidance, and Closed Testing playbook for publishing **NShapes** (`com.nshapes.app`, Store Version `1.0.0`) on Google Play.
+Ready-to-paste metadata, verified character counts, graphics manifest, Data Safety form answers, IARC content rating guide, Target Audience guidance, and Closed Testing playbook for publishing **TrioEvo** (`com.trioevo.app`, Store Version `1.0.0`) on Google Play.
 
 ---
 
@@ -8,8 +8,8 @@ Ready-to-paste metadata, verified character counts, graphics manifest, Data Safe
 
 | Field | Value |
 |---|---|
-| **App Name** *(max 30 chars)* | `NShapes` *(7 / 30 chars)* |
-| **Package Name** | `com.nshapes.app` |
+| **App Name** *(max 30 chars)* | `TrioEvo` *(7 / 30 chars)* |
+| **Package Name** | `com.trioevo.app` |
 | **Default Language** | English (United States) — `en-US` |
 | **App or Game** | **Game** |
 | **Category** | **Puzzle** |
@@ -33,7 +33,7 @@ Match 3-card trios, evolve 60 weapons & climb solo or 2-4P Co-Op! 100% free.
 ```text
 Spot 3-card trios. Parry boss attacks. Build screen-clearing critter combos.
 
-NShapes is a tactile, offline-first pattern-matching roguelike inspired by classic trio-matching card puzzles — packed with 14 playable animal fighters, 60 Armory weapons, 180 weapon evolutions, and a 30-node synergy web. 100% free with zero ads, zero paywalls, zero in-app purchases, and zero account required.
+TrioEvo is a tactile, offline-first pattern-matching roguelike inspired by classic trio-matching card puzzles — packed with 14 playable animal fighters, 60 Armory weapons, 180 weapon evolutions, and a 30-node synergy web. 100% free with zero ads, zero paywalls, zero in-app purchases, and zero account required.
 
 THREE COMPLETE WAYS TO PLAY
 • Adventure Mode: Battle across 5 handcrafted worlds and 59 campaign stages from Sunny Meadow to Starfall Summit. Collect Golden Keys to rescue 13 caged animal friends, master real-time Counter-Parries, customize fighter Skill Webs, and awaken weapon evolutions at Camp.
@@ -51,10 +51,10 @@ DESIGNED FOR CLARITY, ACCESSIBILITY & GAME FEEL
 ```
 *(Verified: **2,263 / 4,000** characters)*
 
-### Contact & Legal URLs *(all verified HTTP 200 live on GitHub Pages)*
-- **Privacy Policy URL:** `https://nathanbwaters.github.io/nshapes/privacy.html`
-- **Website / Support URL:** `https://nathanbwaters.github.io/nshapes/support.html`
-- **Developer Email:** Enter your Google Play Console developer support email in Play Console **Grow users → Store presence → Store settings**.
+### Contact & Legal URLs *(all verified HTTP 200 live on Cloudflare Workers — `trioevo.com`)*
+- **Privacy Policy URL:** `https://trioevo.com/privacy`
+- **Website / Support URL:** `https://trioevo.com/support`
+- **Developer Email:** `nathan@trioevo.com`
 
 ---
 
@@ -80,8 +80,8 @@ All assets are pre-generated in the repository (reproducible via `npm run store:
 | Question | Answer |
 |---|---|
 | Does your app collect or share any of the required user data types? | **Yes** |
-| Is all of the user data collected by your app encrypted in transit? | **Yes** *(HTTPS/WSS to `us.i.posthog.com`, `nshapes-coop-room.nshapes-coop-room.workers.dev`, and `u.expo.dev`)* |
-| Do you provide a way for users to request that their data is deleted? | **Yes** *(No account is created; users can opt out of analytics in **Settings → Gameplay Analytics**, delete Item Feedback via **Clear**, erase local saves via **Settings → Reset Game**, or request server-side deletion using their **Player ID** via `https://nathanbwaters.github.io/nshapes/support.html`.)* |
+| Is all of the user data collected by your app encrypted in transit? | **Yes** *(HTTPS/WSS to `us.i.posthog.com`, `api.trioevo.com`, and `u.expo.dev`)* |
+| Do you provide a way for users to request that their data is deleted? | **Yes** *(No account is created; users can opt out of analytics in **Settings → Gameplay Analytics**, delete Item Feedback via **Clear**, erase local saves via **Settings → Reset Game**, or request server-side deletion using their **Player ID** via `https://trioevo.com/support` or `nathan@trioevo.com`.)* |
 | Does your app allow users to create an account? | **No** *(zero login, zero passwords/emails)* |
 | Advertising ID (`AD_ID`) permission declaration | **No** *(app does not use advertising ID or serve ads)* |
 
@@ -101,9 +101,9 @@ All assets are pre-generated in the repository (reproducible via `npm run store:
 ### Target Audience & Google Play Families Policy (CRITICAL)
 - **Target Age Group:** Check **13–15, 16–17, and 18 and over** ONLY.
 - **Do NOT check any age band under 13** (Under 5, 6–8, 9–12).
-  - *Why:* Including under-13 age bands automatically opts NShapes into the **Google Play Families Policy**, which enforces strict restrictions on third-party analytics SDKs (PostHog is not on Google's Families Self-Certified Ads/Analytics SDK list), external community links (Discord), and user-editable public leaderboard display names — causing automatic review rejection.
+  - *Why:* Including under-13 age bands automatically opts TrioEvo into the **Google Play Families Policy**, which enforces strict restrictions on third-party analytics SDKs (PostHog is not on Google's Families Self-Certified Ads/Analytics SDK list), external community links (Discord), and user-editable public leaderboard display names — causing automatic review rejection.
 - **"Could your store listing unintentionally appeal to children?":** Select **No**.
-  - *If Google Play questions the cute animal art style during review:* Point out that NShapes is a deep strategic roguelike deckbuilder / pattern-logic puzzle game (60 weapons, 180 evolutions, 30-node synergy web, 20 Ascension tiers) designed for teen and adult strategy/roguelike players, with zero children-oriented marketing copy or kids-focused onboarding.
+  - *If Google Play questions the cute animal art style during review:* Point out that TrioEvo is a deep strategic roguelike deckbuilder / pattern-logic puzzle game (60 weapons, 180 evolutions, 30-node synergy web, 20 Ascension tiers) designed for teen and adult strategy/roguelike players, with zero children-oriented marketing copy or kids-focused onboarding.
 
 ### IARC Content Rating Questionnaire
 - **Category:** Game

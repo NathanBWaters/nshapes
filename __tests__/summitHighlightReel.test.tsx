@@ -442,7 +442,7 @@ describe('SummitHighlightReelModal', () => {
     expect(getByTestId('summit-reel-cold-crest')).toBeTruthy();
     expect(getByText('SUMMIT CONQUERED!')).toBeTruthy();
     expect(getByText(recap.crewTagline)).toBeTruthy();
-    expect(getByText('NSHAPES • STARFALL SUMMIT')).toBeTruthy();
+    expect(getByText('TRIOEVO • STARFALL SUMMIT')).toBeTruthy();
     expect(mockFighterAvatar).toHaveBeenCalledWith(
       expect.objectContaining({
         character: 'Orange Tabby',
@@ -499,7 +499,7 @@ describe('SummitHighlightReelModal', () => {
     expect(getByText('BOSS MELTER')).toBeTruthy();
     expect(getByText('CHAIN-REACTION MENACE')).toBeTruthy();
     expect(getByText('IRON AEGIS')).toBeTruthy();
-    expect(getByText('NSHAPES • STARFALL SUMMIT')).toBeTruthy();
+    expect(getByText('TRIOEVO • STARFALL SUMMIT')).toBeTruthy();
     expect(queryByText(/\bMVP\b/i)).toBeNull();
 
     // Equal stature: all 3 finale rigs share the exact same size
@@ -673,7 +673,7 @@ describe('SummitHighlightReelModal', () => {
     expect(mockDeliverVideoBlob).toHaveBeenCalledWith(
       fakeVideoBlob,
       'video/mp4',
-      expect.stringContaining('nshapes-summit-reel-'),
+      expect.stringContaining('trioevo-summit-reel-'),
       72,
     );
 

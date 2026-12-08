@@ -3,12 +3,19 @@
   "name": "nshapes-coop-room",
   "main": "src/index.ts",
   "compatibility_date": "2026-12-04",
+  "workers_dev": true,
   "observability": {
     "enabled": true,
     "traces": {
       "enabled": true
     }
   },
+  "routes": [
+    {
+      "pattern": "api.trioevo.com",
+      "custom_domain": true
+    }
+  ],
   "durable_objects": {
     "bindings": [
       {

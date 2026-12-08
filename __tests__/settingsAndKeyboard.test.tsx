@@ -597,8 +597,8 @@ describe('Wave 5 Lane C — Menu Hierarchy, Global Settings & Desktop Keyboard C
         )
       );
 
-      // Preserves NSHAPES title, unified pitch, Hero live avatars, and AU-20 title music
-      expect(view.getByText('NSHAPES')).toBeTruthy();
+      // Renders TRIOEVO title, unified pitch, Hero live avatars, and AU-20 title music
+      expect(view.getByLabelText('TrioEvo')).toBeTruthy();
       expect(view.getByTestId('menu-pitch')).toHaveTextContent(UNIFIED_ELEVATOR_PITCH);
       expect(view.getByTestId('main-menu-mascot')).toBeTruthy();
       expect(view.getByTestId('menu-frontier-foe')).toBeTruthy();
@@ -609,9 +609,9 @@ describe('Wave 5 Lane C — Menu Hierarchy, Global Settings & Desktop Keyboard C
       expect(view.getByTestId('menu-spire').props.accessibilityState?.disabled).toBe(false);
       expect(view.getByTestId('menu-freeplay')).toBeTruthy();
 
-      // DOJO link opens cleanly
+      // Guide link opens cleanly at /guide (zero /dojo)
       fireEvent.press(view.getByTestId('menu-dojo-link'));
-      expect(openUrlSpy).toHaveBeenCalledWith(expect.stringContaining('/dojo/index.html'));
+      expect(openUrlSpy).toHaveBeenCalledWith(expect.stringContaining('/guide'));
 
       // Zero raw OS pictographic emojis anywhere in MainMenu tree
       const serialized = JSON.stringify(view.toJSON());

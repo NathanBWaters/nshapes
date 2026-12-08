@@ -122,7 +122,7 @@ async function requestJson<T>(
     return {
       ok: false,
       status: 0,
-      error: err instanceof Error ? err.message : 'Unable to reach NShapes server.',
+      error: err instanceof Error ? err.message : 'Unable to reach TrioEvo server.',
     };
   }
 }
@@ -419,7 +419,7 @@ export async function pairSocialFriend(
   if (!cleanCode) return { ok: false, error: 'Enter a valid 6-character Friend Code.' };
 
   const profile = await ensureSocialProfile(fighter, undefined, options);
-  if (!profile) return { ok: false, error: 'Unable to connect to NShapes server.' };
+  if (!profile) return { ok: false, error: 'Unable to connect to TrioEvo server.' };
 
   const res = await requestJson<PairFriendResponse>(
     '/social/friends/pair',

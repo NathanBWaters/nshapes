@@ -232,11 +232,11 @@ function buildPhotoShareMeta(recap: SummitRecapBundle): {
 } {
   const squadTag = recap.isCoop ? `${recap.crew.length}P Co-Op` : 'Solo';
   const ascentTag = recap.ascent > 0 ? `Ascension ${recap.ascent}` : 'Starfall Summit';
-  const title = `NShapes ${ascentTag} Group Photo`;
+  const title = `TrioEvo ${ascentTag} Group Photo`;
   const crewLine = recap.crew.map(m => `${m.playerName} (${m.title})`).join(' · ');
   const cleanSeed = (recap.seed || 'summit').replace(/^#/, '');
   const text = [
-    `${recap.headline} — NShapes ${ascentTag} (${squadTag}, Floor ${recap.floorsCleared}/${recap.totalFloors})`,
+    `${recap.headline} — TrioEvo ${ascentTag} (${squadTag}, Floor ${recap.floorsCleared}/${recap.totalFloors})`,
     recap.crewTagline,
     crewLine ? `Crew: ${crewLine}` : '',
     `Seed #${cleanSeed} · Total Damage ${formatBigNumber(recap.totalCrewDamage)}`,
@@ -247,7 +247,7 @@ function buildPhotoShareMeta(recap: SummitRecapBundle): {
   return {
     title,
     text,
-    fileName: `nshapes-summit-photo-${safeSeed}.png`,
+    fileName: `trioevo-summit-photo-${safeSeed}.png`,
   };
 }
 
@@ -1339,7 +1339,7 @@ export function SummitGroupPhotoModal({
                 ]}
                 numberOfLines={1}
               >
-                NSHAPES • STARFALL SUMMIT
+                TRIOEVO • STARFALL SUMMIT
               </Text>
             </View>
           </View>

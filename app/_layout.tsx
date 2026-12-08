@@ -77,7 +77,7 @@ export default function RootLayout() {
     <SafeAreaProvider>
       {Platform.OS === "web" && (
         <Head>
-          <title>NShapes — Pattern-Matching Roguelike</title>
+          <title>TrioEvo — Pattern-Matching Roguelike</title>
         </Head>
       )}
       {isWebSsr ? (
@@ -90,7 +90,7 @@ export default function RootLayout() {
                 <Stack
                   screenOptions={{
                     headerShown: false,
-                    title: "NShapes — Pattern-Matching Roguelike",
+                    title: "TrioEvo — Pattern-Matching Roguelike",
                   }}
                 />
                 <StatusBar style="dark" />

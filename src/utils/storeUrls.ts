@@ -1,7 +1,7 @@
 import Constants from 'expo-constants';
 
-export const DEFAULT_PRIVACY_POLICY_URL = 'https://nathanbwaters.github.io/nshapes/privacy.html';
-export const DEFAULT_SUPPORT_URL = 'https://nathanbwaters.github.io/nshapes/support.html';
+export const DEFAULT_PRIVACY_POLICY_URL = 'https://trioevo.com/privacy';
+export const DEFAULT_SUPPORT_URL = 'https://trioevo.com/support';
 export const DISCORD_URL = 'https://discord.gg/JFkUmp54Sp';
 export const DEFAULT_STORE_VERSION = '1.0.0';
 

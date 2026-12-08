@@ -64,6 +64,7 @@ describe('Shared Username Validation & Profanity Module (src/social/username.ts)
     expect(validateUsername('play.gg')).toMatchObject({ ok: false, reason: 'url_or_email' });
     expect(validateUsername('Admin')).toMatchObject({ ok: false, reason: 'reserved' });
     expect(validateUsername('NShapes Official')).toMatchObject({ ok: false, reason: 'reserved' });
+    expect(validateUsername('TrioEvo Official')).toMatchObject({ ok: false, reason: 'reserved' });
     expect(validateUsername('Moderator')).toMatchObject({ ok: false, reason: 'reserved' });
     expect(validateUsername('System')).toMatchObject({ ok: false, reason: 'reserved' });
     expect(validateUsername('SuperFuck99')).toMatchObject({ ok: false, reason: 'profanity' });

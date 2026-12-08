@@ -37,17 +37,17 @@ function withAndroidGameCategory(config) {
 }
 
 const STORE_VERSION = '1.0.0';
-const PRIVACY_POLICY_URL = 'https://nathanbwaters.github.io/nshapes/privacy.html';
-const SUPPORT_URL = 'https://nathanbwaters.github.io/nshapes/support.html';
+const PRIVACY_POLICY_URL = 'https://trioevo.com/privacy';
+const SUPPORT_URL = 'https://trioevo.com/support';
 
 export default {
   expo: {
-    name: 'NShapes',
-    slug: 'nshapes',
+    name: 'TrioEvo',
+    slug: 'trioevo',
     version: STORE_VERSION,
     orientation: 'portrait',
     icon: './assets/icon.png',
-    scheme: 'nshapes',
+    scheme: 'trioevo',
     userInterfaceStyle: 'light',
     newArchEnabled: true,
     runtimeVersion: {
@@ -66,7 +66,7 @@ export default {
     ios: {
       supportsTablet: true,
       requireFullScreen: true,
-      bundleIdentifier: 'com.nshapes.app',
+      bundleIdentifier: 'com.trioevo.app',
       infoPlist: {
         ITSAppUsesNonExemptEncryption: false,
         CFBundleAllowMixedLocalizations: false,
@@ -130,7 +130,7 @@ export default {
       },
     },
     android: {
-      package: 'com.nshapes.app',
+      package: 'com.trioevo.app',
       edgeToEdgeEnabled: true,
       adaptiveIcon: {
         foregroundImage: './assets/adaptive-icon.png',
@@ -150,9 +150,9 @@ export default {
       output: 'static',
       favicon: './assets/favicon.png',
       icon: './assets/icon.png',
-      name: 'NShapes',
-      shortName: 'NShapes',
-      description: 'Spot 3-card Sets to fire explosive combos, parry boss attacks, and build screen-clearing critter loadouts in a fast pattern-matching roguelike.',
+      name: 'TrioEvo',
+      shortName: 'TrioEvo',
+      description: 'Spot 3-card trios to fire explosive combos, parry boss attacks, and awaken 180+ weapon evolutions in a fast pattern-matching roguelike.',
       backgroundColor: '#145CA8',
       themeColor: '#145CA8',
       display: 'standalone',

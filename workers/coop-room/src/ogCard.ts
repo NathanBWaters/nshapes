@@ -1,7 +1,7 @@
 import { formatClearTime, type SocialReplayResponse } from '../../../src/social/protocol';
 import { safeDisplayNameForViewer } from '../../../src/social/username';
 
-const DEFAULT_APP_URL = 'https://nathanbwaters.github.io/nshapes';
+const DEFAULT_APP_URL = 'https://trioevo.com';
 
 function escXml(str: string): string {
   return str
@@ -107,7 +107,7 @@ export function renderReplayOgSvg(replay: SocialReplayResponse): string {
   ${weaponChips}
 
   <!-- Footer CTA -->
-  <text x="64" y="576" font-family="system-ui, -apple-system, sans-serif" font-size="22" font-weight="900" fill="#1A1715">NShapes · Can you beat ${player}'s run?</text>
+  <text x="64" y="576" font-family="system-ui, -apple-system, sans-serif" font-size="22" font-weight="900" fill="#1A1715">TrioEvo · Can you beat ${player}'s run?</text>
   <text x="1136" y="576" text-anchor="end" font-family="system-ui, -apple-system, sans-serif" font-size="20" font-weight="800" fill="#0F766E">WATCH &amp; CHALLENGE →</text>
 </svg>`;
 }
@@ -154,7 +154,7 @@ export function renderReplayShareHtml(
 </head>
 <body>
   <div class="card">
-    <h1>${escXml(safeName)}'s NShapes Run</h1>
+    <h1>${escXml(safeName)}'s TrioEvo Run</h1>
     <p>${escXml(desc)}</p>
     <a class="btn" href="${escXml(targetUrl)}">Open Replay &amp; Challenge →</a>
   </div>

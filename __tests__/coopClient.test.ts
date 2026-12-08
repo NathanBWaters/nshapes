@@ -240,8 +240,8 @@ describe('Co-Op server URL config resolution', () => {
       envUrl: '',
     });
     expect(fromDefault).toEqual({
-      httpBaseUrl: 'https://nshapes-coop-room.nshapes-coop-room.workers.dev',
-      wsBaseUrl: 'wss://nshapes-coop-room.nshapes-coop-room.workers.dev',
+      httpBaseUrl: 'https://api.trioevo.com',
+      wsBaseUrl: 'wss://api.trioevo.com',
       source: 'default',
     });
   });

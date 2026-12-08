@@ -185,7 +185,7 @@ export async function renderAndDeliverServerClip(
   const framesCaptured = durationMs > 0 ? Math.round((durationMs / 1000) * fps) : fps * 10;
   const fileBaseName =
     options.fileBaseName ??
-    `nshapes-highlight-${request.replayId ?? request.build?.levelId ?? request.mode ?? 'clip'}`;
+    `trioevo-highlight-${request.replayId ?? request.build?.levelId ?? request.mode ?? 'clip'}`;
 
   if (options.skipDelivery) {
     return {

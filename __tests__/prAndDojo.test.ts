@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 
 const ROOT = path.resolve(__dirname, '..');
 const UNIFIED_PITCH =
-  'Spot 3-card Sets to fire explosive combos, parry boss attacks, and build screen-clearing critter loadouts in a fast pattern-matching roguelike.';
+  'Spot 3-card trios to fire explosive combos, parry boss attacks, and awaken 180+ weapon evolutions in a fast pattern-matching roguelike.';
 
 function readText(relPath: string): string {
   return fs.readFileSync(path.join(ROOT, relPath), 'utf8');
@@ -40,57 +40,76 @@ describe('PR, OpenGraph, DOJO Landing, Trailer & Playtest Suite ([TP-06..09, TP-
       expect(genSrc).toContain('public/og-hero.png');
     });
 
-    it('upgrades app/+html.tsx to summary_large_image, og-hero.png (1200x630), #F4EFE6 theme-color, NShapes title, and unified pitch', () => {
+    it('upgrades app/+html.tsx to summary_large_image, og-hero.png (1200x630), #F4EFE6 theme-color, TrioEvo title, VideoGame JSON-LD, and unified pitch', () => {
       const html = readText('app/+html.tsx');
       expect(html).toContain('name="twitter:card" content="summary_large_image"');
-      expect(html).toContain('property="og:image" content="https://nathanbwaters.github.io/nshapes/og-hero.png"');
-      expect(html).toContain('name="twitter:image" content="https://nathanbwaters.github.io/nshapes/og-hero.png"');
+      expect(html).toContain('property="og:image" content="https://trioevo.com/og-hero.png"');
+      expect(html).toContain('name="twitter:image" content="https://trioevo.com/og-hero.png"');
       expect(html).toContain('property="og:image:width" content="1200"');
       expect(html).toContain('property="og:image:height" content="630"');
       expect(html).toContain('name="theme-color" content="#F4EFE6"');
-      expect(html).toContain('NShapes — Pattern-Matching Roguelike');
+      expect(html).toContain('TrioEvo — Pattern-Matching Roguelike');
+      expect(html).toContain('"@type": "VideoGame"');
       expect(html).toContain(UNIFIED_PITCH);
     });
 
-    it('keeps NShapes name untouched in app.config.js and uses the unified pitch for web.description', () => {
+    it('configures TrioEvo branding & com.trioevo.app in app.config.js with unified pitch for web.description', () => {
       const prevBase = process.env.EXPO_BASE_URL;
       delete process.env.EXPO_BASE_URL;
       const cfg = require(path.join(ROOT, 'app.config.js'));
       if (prevBase !== undefined) process.env.EXPO_BASE_URL = prevBase;
 
       const expo = (cfg.default ?? cfg).expo;
-      expect(expo.name).toBe('NShapes');
-      expect(expo.web.name).toBe('NShapes');
+      expect(expo.name).toBe('TrioEvo');
+      expect(expo.web.name).toBe('TrioEvo');
       expect(expo.web.description).toBe(UNIFIED_PITCH);
-      expect(expo.ios.bundleIdentifier).toBe('com.nshapes.app');
-      expect(expo.android.package).toBe('com.nshapes.app');
+      expect(expo.ios.bundleIdentifier).toBe('com.trioevo.app');
+      expect(expo.android.package).toBe('com.trioevo.app');
     });
   });
 
-  describe('[TP-08] Fast, zero-bloat 1-page DOJO landing page', () => {
-    it('ships public/dojo/index.html and styles.css with hero card, unified pitch, Play CTA, 3 visual pillars, 6 critters, and Discord', () => {
-      const html = readText('public/dojo/index.html');
-      const css = readText('public/dojo/styles.css');
+  describe('[TP-08] Clean top-level Guide & Move-2 SEO/AEO pages (zero /dojo URLs)', () => {
+    it('ships public/guide/index.html, styles.css, 4 SEO/AEO pages, sitemap.xml, robots.txt, and Wrangler Static Assets config with zero public/dojo directory', () => {
+      expect(fs.existsSync(path.join(ROOT, 'public/dojo'))).toBe(false);
 
-      expect(html).toContain('../og-hero.png');
-      expect(html).toContain('./styles.css');
+      const html = readText('public/guide/index.html');
+      const css = readText('public/guide/styles.css');
+
+      expect(html).toContain('/og-hero.png');
+      expect(html).toContain('/guide/styles.css');
       expect(html).toContain(UNIFIED_PITCH);
       expect(html).toContain('Play Free in Browser');
-      expect(html).toContain('href="../"');
+      expect(html).toContain('href="/"');
       expect(html).toContain('https://discord.gg/JFkUmp54Sp');
 
       // 3 visual one-liner cards + verified Circle/Triangle/Bolt × Orange/Blue/Pink palette
-      expect(html).toContain('1. Spot a 3-Card Set');
+      expect(html).toContain('1. Spot a 3-Card Trio');
       expect(html).toContain('2. Fire Explosive Weapons');
       expect(html).toContain('3. Parry &amp; Evolve');
       expect(html).toContain('#DF5A00');
       expect(html).toContain('#007ED9');
       expect(html).toContain('#940E65');
 
-      // All 6 Critters showcased
+      // Core 6 Critters showcased
       for (const critter of ['Orange Tabby', 'Sly Fox', 'Panda', 'Emperor Penguin', 'Corgi', 'Axolotl']) {
         expect(html).toContain(critter);
       }
+
+      // Top-level SEO/AEO pages + sitemap/robots + Cloudflare Workers config
+      for (const slug of [
+        'pattern-matching-roguelike',
+        'daily-trio-puzzle',
+        'games-like-balatro',
+        'colorblind-friendly-card-puzzle',
+      ]) {
+        const page = readText(`public/${slug}/index.html`);
+        expect(page).toContain(`https://trioevo.com/${slug}`);
+        expect(page).toContain('"@type": "FAQPage"');
+        expect(page).not.toContain('/dojo');
+      }
+      expect(readText('public/sitemap.xml')).toContain('https://trioevo.com/guide');
+      expect(readText('public/robots.txt')).toContain('https://trioevo.com/sitemap.xml');
+      expect(readText('wrangler.jsonc')).toContain('"trioevo.com"');
 
       // Responsive Storybook styles + reduced-motion respect
       expect(css).toContain('#F4EFE6');

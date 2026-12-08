@@ -1,4 +1,4 @@
-name: Deploy to GitHub Pages
+name: Deploy TrioEvo to Cloudflare Workers
 
 on:
   push:
@@ -8,11 +8,9 @@ on:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
-  group: "pages"
+  group: "trioevo-web"
   cancel-in-progress: true
 
 jobs:
@@ -45,37 +43,62 @@ jobs:
         env:
           NODE_OPTIONS: --max-old-space-size=4096
 
-      - name: Build web app
+      - name: Build web app at root /
         run: npx expo export --platform web
         env:
           NODE_ENV: production
-          EXPO_BASE_URL: /nshapes
           NODE_OPTIONS: --max-old-space-size=4096
 
-      - name: Verify production export excludes /dev routes and includes legal pages
+      - name: Verify production export excludes /dev and /dojo and includes top-level pages
         run: |
           test ! -d dist/dev
+          test ! -d dist/dojo
+          test -f dist/index.html
           test -f dist/privacy.html
           test -f dist/support.html
+          test -f dist/guide/index.html
+          test -f dist/pattern-matching-roguelike/index.html
+          test -f dist/daily-trio-puzzle/index.html
+          test -f dist/games-like-balatro/index.html
+          test -f dist/colorblind-friendly-card-puzzle/index.html
+          test -f dist/robots.txt
+          test -f dist/sitemap.xml
 
-      - name: Setup Pages
-        uses: actions/configure-pages@v4
-
-      - name: Upload artifact
-        uses: actions/upload-pages-artifact@v3
+      - name: Upload static web dist artifact
+        uses: actions/upload-artifact@v4
         with:
-          path: './dist'
+          name: trioevo-web-dist
+          path: dist
+          retention-days: 1
 
   deploy:
     environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+      name: production
+      url: https://trioevo.com/
     runs-on: ubuntu-24.04
     needs: build
-    permissions:
-      pages: write
-      id-token: write
     steps:
-      - name: Deploy to GitHub Pages
-        id: deployment
-        uses: actions/deploy-pages@v4
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Download static web dist artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: trioevo-web-dist
+          path: dist
+
+      - name: Deploy TrioEvo to Cloudflare Workers with Static Assets
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID || '04ed37e54ce1f4da0cdfc9a5dbb8d8c0' }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "::error::CLOUDFLARE_API_TOKEN secret is not configured in repository Actions secrets."
+            exit 1
+          fi
+          npx --yes wrangler@4 deploy

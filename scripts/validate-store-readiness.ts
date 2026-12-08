@@ -139,7 +139,7 @@ if (!expo) {
   }
 
   // iOS Store Compliance
-  if (expo.ios?.bundleIdentifier !== 'com.nshapes.app') {
+  if (expo.ios?.bundleIdentifier !== 'com.trioevo.app') {
     fail(`ios.bundleIdentifier mismatch: ${expo.ios?.bundleIdentifier}`);
   }
   if (expo.ios?.supportsTablet && expo.ios?.requireFullScreen !== true) {
@@ -185,7 +185,7 @@ if (!expo) {
   }
 
   // Android Store Compliance
-  if (expo.android?.package !== 'com.nshapes.app') {
+  if (expo.android?.package !== 'com.trioevo.app') {
     fail(`android.package mismatch: ${expo.android?.package}`);
   }
   if (expo.android?.edgeToEdgeEnabled !== true) {

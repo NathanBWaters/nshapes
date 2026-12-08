@@ -43,45 +43,76 @@ export default function Root({ children }: PropsWithChildren) {
         {/* Page <title> is populated via expo-router/head in app/_layout.tsx so static HTML emits a single non-empty <title> */}
         <meta
           name="description"
-          content="Spot 3-card Sets to fire explosive combos, parry boss attacks, and build screen-clearing critter loadouts in a fast pattern-matching roguelike."
+          content="Spot 3-card trios to fire explosive combos, parry boss attacks, and awaken 180+ weapon evolutions in a fast pattern-matching roguelike."
         />
+        <link rel="canonical" href="https://trioevo.com/" />
 
         {/* Open Graph social preview */}
-        <meta property="og:title" content="NShapes — Pattern-Matching Roguelike" />
+        <meta property="og:title" content="TrioEvo — Pattern-Matching Roguelike" />
         <meta
           property="og:description"
-          content="Spot 3-card Sets to fire explosive combos, parry boss attacks, and build screen-clearing critter loadouts in a fast pattern-matching roguelike."
+          content="Spot 3-card trios to fire explosive combos, parry boss attacks, and awaken 180+ weapon evolutions in a fast pattern-matching roguelike."
         />
         <meta property="og:type" content="website" />
-        <meta property="og:url" content="https://nathanbwaters.github.io/nshapes/" />
-        <meta property="og:image" content="https://nathanbwaters.github.io/nshapes/og-hero.png" />
+        <meta property="og:site_name" content="TrioEvo" />
+        <meta property="og:url" content="https://trioevo.com/" />
+        <meta property="og:image" content="https://trioevo.com/og-hero.png" />
         <meta property="og:image:width" content="1200" />
         <meta property="og:image:height" content="630" />
         <meta property="og:image:type" content="image/png" />
         <meta
           property="og:image:alt"
-          content="NShapes — Orange Tabby hero and glowing Circle, Triangle, and Bolt cards erupting in an explosive combo starburst"
+          content="TrioEvo — Orange Tabby hero and glowing Circle, Triangle, and Bolt cards erupting in an explosive combo starburst"
         />
 
         {/* Twitter Card */}
         <meta name="twitter:card" content="summary_large_image" />
-        <meta name="twitter:title" content="NShapes — Pattern-Matching Roguelike" />
+        <meta name="twitter:title" content="TrioEvo — Pattern-Matching Roguelike" />
         <meta
           name="twitter:description"
-          content="Spot 3-card Sets to fire explosive combos, parry boss attacks, and build screen-clearing critter loadouts in a fast pattern-matching roguelike."
+          content="Spot 3-card trios to fire explosive combos, parry boss attacks, and awaken 180+ weapon evolutions in a fast pattern-matching roguelike."
         />
-        <meta name="twitter:image" content="https://nathanbwaters.github.io/nshapes/og-hero.png" />
+        <meta name="twitter:image" content="https://trioevo.com/og-hero.png" />
 
-        <link rel="manifest" href="/nshapes/manifest.json" />
+        <link rel="manifest" href="/manifest.json" />
 
         {/* Apple touch icons for iOS */}
-        <link rel="apple-touch-icon" sizes="180x180" href="/nshapes/icons/apple-touch-icon.png" />
+        <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png" />
         <meta name="apple-mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-        <meta name="apple-mobile-web-app-title" content="NShapes" />
+        <meta name="apple-mobile-web-app-title" content="TrioEvo" />
 
         {/* Theme color for mobile browsers */}
         <meta name="theme-color" content="#F4EFE6" />
+
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{
+            __html: JSON.stringify({
+              "@context": "https://schema.org",
+              "@type": "VideoGame",
+              name: "TrioEvo",
+              url: "https://trioevo.com/",
+              image: "https://trioevo.com/og-hero.png",
+              description:
+                "TrioEvo is a 100% free, offline-first pattern-matching roguelike for Web, iOS, and Android where players spot 3-card trios to fire 60+ Armory weapons, awaken 180+ weapon evolutions, parry bosses, and rescue 14 cute animal fighters — solo or in online Co-Op.",
+              genre: ["Puzzle", "Roguelike", "Card Game"],
+              playMode: ["SinglePlayer", "CoOp", "MultiPlayer"],
+              operatingSystem: "Web, iOS, Android",
+              applicationCategory: "Game",
+              accessibilityFeature: ["colorblindSafePalette", "highContrastDisplay"],
+              offers: {
+                "@type": "Offer",
+                price: "0",
+                priceCurrency: "USD",
+              },
+              author: {
+                "@type": "Person",
+                name: "Nathan Waters",
+              },
+            }),
+          }}
+        />
 
         <style id="nshapes-craft-css" dangerouslySetInnerHTML={{ __html: NSHAPES_CRAFT_CSS }} />
 

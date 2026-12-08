@@ -123,7 +123,7 @@ const server = http.createServer(async (req, res) => {
       mode: MODE,
       platform: process.platform,
       cacheSize: memoryCache.size,
-      appBaseUrl: process.env.CLIP_APP_BASE_URL || 'https://nathanbwaters.github.io/nshapes',
+      appBaseUrl: process.env.CLIP_APP_BASE_URL || 'https://trioevo.com',
     });
     return;
   }
@@ -222,7 +222,7 @@ server.listen(PORT, HOST, () => {
       event: 'clip_renderer_listening',
       mode: MODE,
       url: `http://${HOST}:${PORT}`,
-      appBaseUrl: process.env.CLIP_APP_BASE_URL || 'https://nathanbwaters.github.io/nshapes',
+      appBaseUrl: process.env.CLIP_APP_BASE_URL || 'https://trioevo.com',
     }),
   );
 });

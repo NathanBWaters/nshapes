@@ -1235,10 +1235,10 @@ describe('Prism Deck — Audit Regression Guards (#31)', () => {
     expect(storage.getBoolean('prism_v1_tutorial_completed')).toBeUndefined();
     expect(storage.getBoolean('prism_v1_blueprint_assist')).toBeUndefined();
 
-    // Nit (e): Default share URL points to GitHub Pages subpath & parsePrismUrlParams supports daily=1
+    // Nit (e): Default share URL points to trioevo.com & parsePrismUrlParams supports daily=1
     const defaultUrl = buildPrismShareUrl('ABC123');
-    expect(defaultUrl).toBe('https://nathanbwaters.github.io/nshapes/?mode=prism&seed=ABC123');
-    const dailyFlag = parsePrismUrlParams('https://nathanbwaters.github.io/nshapes/?mode=prism&daily=1');
+    expect(defaultUrl).toBe('https://trioevo.com/?mode=prism&seed=ABC123');
+    const dailyFlag = parsePrismUrlParams('https://trioevo.com/?mode=prism&daily=1');
     expect(dailyFlag?.isPrism).toBe(true);
     expect(dailyFlag?.dailyDate).toBe(getTodayDateString());
   });

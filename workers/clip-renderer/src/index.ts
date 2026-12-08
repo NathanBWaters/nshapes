@@ -15,7 +15,7 @@ export class ClipRendererContainer extends Container<Env> {
   sleepAfter = '2m';
   envVars = {
     CLIP_RENDER_MODE: 'cloudflare',
-    CLIP_APP_BASE_URL: 'https://nathanbwaters.github.io/nshapes',
+    CLIP_APP_BASE_URL: 'https://trioevo.com',
   };
 
   override onStart() {

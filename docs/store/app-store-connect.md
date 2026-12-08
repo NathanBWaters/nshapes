@@ -1,6 +1,6 @@
-# Apple App Store Connect Metadata — NShapes
+# Apple App Store Connect Metadata — TrioEvo
 
-Ready-to-paste metadata, verified character counts, privacy declarations, age rating answers, and App Review notes for submitting **NShapes** (`com.nshapes.app`, Store Version `1.0.0`) to the Apple App Store.
+Ready-to-paste metadata, verified character counts, privacy declarations, age rating answers, and App Review notes for submitting **TrioEvo** (`com.trioevo.app`, Store Version `1.0.0`) to the Apple App Store.
 
 ---
 
@@ -8,10 +8,10 @@ Ready-to-paste metadata, verified character counts, privacy declarations, age ra
 
 | Field | Value |
 |---|---|
-| **Name** *(max 30 chars)* | `NShapes` *(7 / 30 chars)* |
+| **Name** *(max 30 chars)* | `TrioEvo` *(7 / 30 chars)* |
 | **Subtitle** *(max 30 chars)* | `Pattern-Matching Roguelike` *(26 / 30 chars)* |
-| **Bundle ID** | `com.nshapes.app` |
-| **SKU** | `com.nshapes.app` |
+| **Bundle ID** | `com.trioevo.app` |
+| **SKU** | `com.trioevo.app` |
 | **Primary Language** | English (U.S.) |
 | **Primary Category** | Games — **Puzzle** |
 | **Secondary Category** | Games — **Card** |
@@ -40,7 +40,7 @@ puzzle,card,deckbuilder,trio,combo,coop,multiplayer,offline,brain,logic,indie,sh
 ```text
 Spot 3-card trios. Parry boss attacks. Build screen-clearing critter combos.
 
-NShapes is a fast, tactile pattern-matching roguelike inspired by classic trio-matching card puzzles — supercharged with 14 playable animal fighters, 60 Armory weapons, 180 weapon evolutions, and a 30-node synergy web. Play 100% free with zero ads, zero paywalls, zero in-app purchases, and zero accounts required.
+TrioEvo is a fast, tactile pattern-matching roguelike inspired by classic trio-matching card puzzles — supercharged with 14 playable animal fighters, 60 Armory weapons, 180 weapon evolutions, and a 30-node synergy web. Play 100% free with zero ads, zero paywalls, zero in-app purchases, and zero accounts required.
 
 THREE COMPLETE WAYS TO PLAY
 • Adventure Mode — Journey across 5 handcrafted worlds and 59 campaign stages from Sunny Meadow to Starfall Summit. Collect Golden Keys to rescue 13 caged animal friends, land timed Counter-Parries to stagger bosses, invest in personal fighter Skill Webs, and awaken weapon evolutions at Camp.
@@ -60,7 +60,7 @@ BUILT FOR CLARITY, ACCESSIBILITY & GAME FEEL
 
 ### What's New in Version 1.0.0 *(max 4,000 chars)*
 ```text
-Welcome to NShapes v1.0!
+Welcome to TrioEvo v1.0!
 • Full 5-World Adventure Campaign (59 stages) with 14 playable animal fighters, Golden Key rescues, Skill Webs, and Camp
 • 60 Armory weapons, 180 weapon evolutions, real-time Counter-Parries, and a 30-node Synergy Graph
 • Starfall Summit Roguelike Climb with 20 Ascension tiers, Daily Climbs, Endless Mode, and 2–4 Player Online Co-Op
@@ -69,10 +69,11 @@ Welcome to NShapes v1.0!
 ```
 *(Verified: **581 / 4,000** characters)*
 
-### URLs *(all verified HTTP 200 live on GitHub Pages)*
-- **Support URL:** `https://nathanbwaters.github.io/nshapes/support.html`
-- **Marketing URL:** `https://nathanbwaters.github.io/nshapes/`
-- **Privacy Policy URL:** `https://nathanbwaters.github.io/nshapes/privacy.html`
+### URLs *(all verified HTTP 200 live on Cloudflare Workers — `trioevo.com`)*
+- **Support URL:** `https://trioevo.com/support`
+- **Marketing URL:** `https://trioevo.com/`
+- **Privacy Policy URL:** `https://trioevo.com/privacy`
+- **Developer Contact Email:** `nathan@trioevo.com`
 
 ---
 
@@ -100,11 +101,11 @@ Must stay 100% aligned with `ios.privacyManifests` in `app.config.js` (`PrivacyI
 |---|---|---|---|---|---|
 | **Usage Data → Product Interaction** | `NSPrivacyCollectedDataTypeProductInteraction` | **Analytics** | **No** | **No** | Anonymous PostHog balance telemetry (`app_opened`, `fight_ended`, rare `fight_rated` via `us.i.posthog.com/batch/`); opt-out anytime via **Settings → Gameplay Analytics → OFF**. |
 | **Identifiers → User ID** | `NSPrivacyCollectedDataTypeUserID` | **App Functionality**, **Analytics** | **No** | **No** | Random anonymous `installId`, derived `player_code` (`NSH-...`), zero-login device `playerId` & 6-char `friendCode`, and transient Co-Op session ID (never linked to real name, email, or Apple ID). |
-| **User Content → Gameplay Content** | `NSPrivacyCollectedDataTypeGameplayContent` | **App Functionality** | **No** | **No** | Automatic background ranked run scores, equipped builds, and compact watchable replays uploaded to SocialHub (`nshapes-coop-room.nshapes-coop-room.workers.dev`), plus opt-in 2–4P Co-Op combat sync (auto-purged after 30 min idle). |
+| **User Content → Gameplay Content** | `NSPrivacyCollectedDataTypeGameplayContent` | **App Functionality** | **No** | **No** | Automatic background ranked run scores, equipped builds, and compact watchable replays uploaded to SocialHub (`api.trioevo.com`), plus opt-in online Co-Op combat sync (auto-purged after 30 min idle). |
 | **User Content → Other User Content** | `NSPrivacyCollectedDataTypeOtherUserContent` | **App Functionality** | **No** | **No** | Optional custom leaderboard display name (≤24 chars, defaults to random 2-word critter name, profanity-filtered) and optional private in-app Item Feedback notes (≤1,200 chars, deletable via **Clear**). |
 
 - **Tracking / ATT:** `NSPrivacyTracking: false`, zero IDFA, zero third-party ad SDKs, zero cross-app tracking → **App Tracking Transparency (ATT) prompt is NOT required**.
-- **Privacy Policy URL:** `https://nathanbwaters.github.io/nshapes/privacy.html`
+- **Privacy Policy URL:** `https://trioevo.com/privacy`
 
 ---
 
@@ -141,18 +142,18 @@ Apple's updated age rating scale uses **4+**, **9+**, **13+**, **16+**, and **18
 ## 6. Export Compliance
 
 - `ITSAppUsesNonExemptEncryption` is set to `false` in `app.config.js` (`Info.plist`), so App Store Connect skips manual encryption questionnaires on every upload.
-- NShapes uses only standard OS HTTPS/WSS (TLS) for anonymous gameplay analytics, optional leaderboards/replays, optional Co-Op rooms, optional feedback submissions, and Expo OTA updates (all standard exempt encryption).
+- TrioEvo uses only standard OS HTTPS/WSS (TLS) for anonymous gameplay analytics, optional leaderboards/replays, optional Co-Op rooms, optional feedback submissions, and Expo OTA updates (all standard exempt encryption).
 
 ---
 
 ## 7. App Review Information & Notes
 
 - **Sign-In Required:** **No** (leave unchecked — zero accounts or login anywhere in the app).
-- **Contact Information:** Enter Nathan Waters' contact phone number and email address in the App Store Connect form.
+- **Contact Information:** Enter Nathan Waters' contact phone number and `nathan@trioevo.com` in the App Store Connect form.
 - **Notes for Reviewer:**
 
 ```text
-NShapes is a 100% free, offline-first pattern-matching roguelike puzzle game with no accounts, no ads, and no in-app purchases.
+TrioEvo is a 100% free, offline-first pattern-matching roguelike puzzle game with no accounts, no ads, and no in-app purchases.
 
 Quick test path (no sign-in required):
 1. Main Menu -> Tap "Play" to enter Adventure Mode. World 1-1 walks through the 3-card trio-matching rules interactively (for each active card feature, select 3 cards that are all the same or all different).

@@ -385,9 +385,9 @@ function buildFeatureGraphicHtml() {
       <text x="148" y="23.5" text-anchor="middle" font-size="14" font-weight="900" letter-spacing="1.6" fill="${INK}">PATTERN-MATCHING ROGUELIKE</text>
     </g>
 
-    <!-- Main Wordmark -->
-    <text x="3" y="129" font-size="86" font-weight="900" letter-spacing="4.5" fill="rgba(4, 14, 34, 0.55)">NSHAPES</text>
-    <text x="0" y="124" font-size="86" font-weight="900" letter-spacing="4.5" fill="#FFFFFF">NSHAPES</text>
+    <!-- Main Wordmark (two-tone TRIO + EVO) -->
+    <text x="3" y="129" font-size="86" font-weight="900" letter-spacing="4.5" fill="rgba(4, 14, 34, 0.55)">TRIOEVO</text>
+    <text x="0" y="124" font-size="86" font-weight="900" letter-spacing="4.5" fill="#FFFFFF">TRIO<tspan fill="${ACTION_YELLOW}">EVO</tspan></text>
 
     <!-- Verified Triad Color Accent Bar -->
     <rect x="2" y="142" width="140" height="7" rx="3.5" fill="${COLOR_ORANGE}" />

@@ -24,7 +24,7 @@ import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 
 const EPOCH = Date.UTC(2026, 0, 15, 20, 0, 0);
-const DEFAULT_APP_BASE_URL = process.env.CLIP_APP_BASE_URL || 'https://nathanbwaters.github.io/nshapes';
+const DEFAULT_APP_BASE_URL = process.env.CLIP_APP_BASE_URL || 'https://trioevo.com';
 const VERTICAL_CSS_W = 450;
 const VERTICAL_CSS_H = 800;
 const VERTICAL_DPR = 1.6;
@@ -112,7 +112,9 @@ export function resolveAllowedAppBaseUrl(requestedUrl) {
       parsed.hostname === '127.0.0.1' ||
       parsed.hostname === '[::1]';
     const isOfficialProd =
-      parsed.hostname === 'nathanbwaters.github.io' && parsed.pathname.startsWith('/nshapes');
+      parsed.hostname === 'trioevo.com' ||
+      parsed.hostname === 'www.trioevo.com' ||
+      (parsed.hostname === 'nathanbwaters.github.io' && parsed.pathname.startsWith('/nshapes'));
     if (isOfficialProd || (allowLocal && isLocalHost)) {
       return `${parsed.origin}${parsed.pathname}`.replace(/\/+$/, '');
     }

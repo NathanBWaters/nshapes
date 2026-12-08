@@ -174,8 +174,8 @@ async function deliverPngBlob(blob: Blob, fileName: string): Promise<string> {
       const file = new File([blob], fileName, { type: 'image/png' });
       if (nav.canShare({ files: [file] })) {
         await nav.share({
-          title: 'NShapes Highlight Card',
-          text: 'Check out this NShapes run!',
+          title: 'TrioEvo Highlight Card',
+          text: 'Check out this TrioEvo run!',
           files: [file],
         });
         return 'Shared highlight card PNG!';
@@ -652,7 +652,7 @@ const ReplayTheaterModal: React.FC<ReplayTheaterModalProps> = ({
           },
           {
             serverBaseUrl,
-            fileBaseName: `nshapes-highlight-${effectivePlan.replayId ?? effectivePlan.build.levelId ?? effectivePlan.mode}`,
+            fileBaseName: `trioevo-highlight-${effectivePlan.replayId ?? effectivePlan.build.levelId ?? effectivePlan.mode}`,
             signal: controllerAbort?.signal,
           },
         );
@@ -862,7 +862,7 @@ const ReplayTheaterModal: React.FC<ReplayTheaterModalProps> = ({
         return;
       }
       const idPart = (replay?.replayId ?? effectivePlan?.replayId ?? 'run').replace(/[^a-zA-Z0-9_-]/g, '-');
-      const msg = await deliverPngBlob(blob, `nshapes-${idPart}.png`);
+      const msg = await deliverPngBlob(blob, `trioevo-${idPart}.png`);
       setStatusNote(msg);
       onShareStatusRef.current?.(msg);
     } catch {
@@ -1469,10 +1469,10 @@ const ReplayTheaterModal: React.FC<ReplayTheaterModalProps> = ({
                           )}
                         </Animated.View>
 
-                        {/* Crisp NShapes Watermark Footer inside the 9:16 frame */}
+                        {/* Crisp TrioEvo Watermark Footer inside the 9:16 frame */}
                         <View style={st.reelFooter}>
                           <Text style={st.reelBrand} numberOfLines={1}>
-                            NSHAPES
+                            TRIOEVO
                           </Text>
                           <Text style={st.reelFooterCode} numberOfLines={1}>
                             {effectivePlan.replayId

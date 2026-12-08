@@ -977,15 +977,15 @@ describe('Core App Bugfix Regressions', () => {
 
   // ── BUG-CORE-13: MainMenu Dojo URL subpath resolution ─────────────────────
 
-  describe('BUG-CORE-13: MainMenu resolveDojoUrl respects /nshapes/ subpath on Web', () => {
-    it('resolves /nshapes/dojo/index.html when hosted under /nshapes/ and /dojo/index.html at root', () => {
+  describe('BUG-CORE-13: MainMenu resolveDojoUrl resolves clean /guide URL without /dojo', () => {
+    it('resolves /nshapes/guide/ when hosted under /nshapes/ and /guide at root', () => {
       const origOs = Platform.OS;
       (Platform as { OS: string }).OS = 'web';
       try {
-        expect(resolveDojoUrl('/nshapes/')).toBe('/nshapes/dojo/index.html');
-        expect(resolveDojoUrl('/nshapes')).toBe('/nshapes/dojo/index.html');
-        expect(resolveDojoUrl('/nshapes/dev/adventure')).toBe('/nshapes/dojo/index.html');
-        expect(resolveDojoUrl('/')).toBe('/dojo/index.html');
+        expect(resolveDojoUrl('/nshapes/')).toBe('/nshapes/guide/');
+        expect(resolveDojoUrl('/nshapes')).toBe('/nshapes/guide/');
+        expect(resolveDojoUrl('/nshapes/dev/adventure')).toBe('/nshapes/guide/');
+        expect(resolveDojoUrl('/')).toBe('/guide');
       } finally {
         (Platform as { OS: string }).OS = origOs;
       }

@@ -7,7 +7,7 @@
  */
 import { normalizeRoomCode, type CoopFighterName } from './protocol';
 
-export const DEFAULT_PROD_COOP_SERVER = 'https://nshapes-coop-room.nshapes-coop-room.workers.dev';
+export const DEFAULT_PROD_COOP_SERVER = 'https://api.trioevo.com';
 
 export type CoopServerConfigSource =
   | 'explicit'

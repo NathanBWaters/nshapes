@@ -1215,8 +1215,8 @@ export async function deliverVideoBlob(
       const file = new File([blob], fileName, { type: mimeType });
       if (nav.canShare({ files: [file] })) {
         await nav.share({
-          title: 'NShapes Highlight Reel',
-          text: 'Check out my NShapes Highlight Reel!',
+          title: 'TrioEvo Highlight Reel',
+          text: 'Check out my TrioEvo Highlight Reel!',
           files: [file],
         });
         return {
@@ -1712,7 +1712,7 @@ export function startLiveElementVideoRecording(
       return await deliverVideoBlob(
         blob,
         mimeType,
-        options.fileBaseName ?? 'nshapes-highlight-reel',
+        options.fileBaseName ?? 'trioevo-highlight-reel',
         framesCaptured,
       );
     },

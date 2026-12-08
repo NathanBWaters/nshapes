@@ -1,0 +1,47 @@
+{
+  "$schema": "workers/coop-room/node_modules/wrangler/config-schema.json",
+  "name": "trioevo-web",
+  "main": "workers/web/index.ts",
+  "compatibility_date": "2026-12-07",
+  "observability": {
+    "enabled": true,
+    "traces": {
+      "enabled": true
+    }
+  },
+  "routes": [
+    {
+      "pattern": "trioevo.com",
+      "custom_domain": true
+    },
+    {
+      "pattern": "www.trioevo.com",
+      "custom_domain": true
+    }
+  ],
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "html_handling": "drop-trailing-slash",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": [
+      "/",
+      "/guide",
+      "/guide/*",
+      "/dojo",
+      "/dojo/*",
+      "/privacy",
+      "/privacy.html",
+      "/support",
+      "/support.html",
+      "/pattern-matching-roguelike",
+      "/pattern-matching-roguelike/*",
+      "/daily-trio-puzzle",
+      "/daily-trio-puzzle/*",
+      "/games-like-balatro",
+      "/games-like-balatro/*",
+      "/colorblind-friendly-card-puzzle",
+      "/colorblind-friendly-card-puzzle/*"
+    ]
+  }
+}

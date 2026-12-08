@@ -17,7 +17,7 @@ COPY container/server.mjs ./container/server.mjs
 ENV PORT=8788
 ENV HOST=0.0.0.0
 ENV CLIP_RENDER_MODE=cloudflare
-ENV CLIP_APP_BASE_URL=https://nathanbwaters.github.io/nshapes
+ENV CLIP_APP_BASE_URL=https://trioevo.com
 
 EXPOSE 8788
 

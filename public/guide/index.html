@@ -3,35 +3,62 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>NShapes DOJO — Pattern-Matching Roguelike</title>
+  <title>TrioEvo Guide — Pattern-Matching Roguelike</title>
   <meta
     name="description"
-    content="Spot 3-card Sets to fire explosive combos, parry boss attacks, and build screen-clearing critter loadouts in a fast pattern-matching roguelike."
+    content="Spot 3-card trios to fire explosive combos, parry boss attacks, and awaken 180+ weapon evolutions in a fast pattern-matching roguelike."
   />
+  <link rel="canonical" href="https://trioevo.com/guide" />
 
   <!-- Open Graph & Social Preview -->
-  <meta property="og:title" content="NShapes — Pattern-Matching Roguelike" />
+  <meta property="og:title" content="TrioEvo — Pattern-Matching Roguelike" />
   <meta
     property="og:description"
-    content="Spot 3-card Sets to fire explosive combos, parry boss attacks, and build screen-clearing critter loadouts in a fast pattern-matching roguelike."
+    content="Spot 3-card trios to fire explosive combos, parry boss attacks, and awaken 180+ weapon evolutions in a fast pattern-matching roguelike."
   />
   <meta property="og:type" content="website" />
-  <meta property="og:url" content="https://nathanbwaters.github.io/nshapes/dojo/" />
-  <meta property="og:image" content="https://nathanbwaters.github.io/nshapes/og-hero.png" />
+  <meta property="og:site_name" content="TrioEvo" />
+  <meta property="og:url" content="https://trioevo.com/guide" />
+  <meta property="og:image" content="https://trioevo.com/og-hero.png" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content="NShapes — Pattern-Matching Roguelike" />
+  <meta name="twitter:title" content="TrioEvo — Pattern-Matching Roguelike" />
   <meta
     name="twitter:description"
-    content="Spot 3-card Sets to fire explosive combos, parry boss attacks, and build screen-clearing critter loadouts in a fast pattern-matching roguelike."
+    content="Spot 3-card trios to fire explosive combos, parry boss attacks, and awaken 180+ weapon evolutions in a fast pattern-matching roguelike."
   />
-  <meta name="twitter:image" content="https://nathanbwaters.github.io/nshapes/og-hero.png" />
+  <meta name="twitter:image" content="https://trioevo.com/og-hero.png" />
   <meta name="theme-color" content="#F4EFE6" />
 
-  <link rel="icon" type="image/png" href="../icons/icon-192.png" />
-  <link rel="apple-touch-icon" sizes="180x180" href="../icons/apple-touch-icon.png" />
-  <link rel="stylesheet" href="./styles.css" />
+  <link rel="icon" type="image/png" href="/icons/icon-192.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png" />
+  <link rel="stylesheet" href="/guide/styles.css" />
+
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "VideoGame",
+    "name": "TrioEvo",
+    "url": "https://trioevo.com/",
+    "image": "https://trioevo.com/og-hero.png",
+    "description": "TrioEvo is a 100% free, offline-first pattern-matching roguelike for Web, iOS, and Android where players spot 3-card trios to fire 60+ Armory weapons, awaken 180+ weapon evolutions, parry bosses, and rescue 14 cute animal fighters — solo or in online Co-Op.",
+    "genre": ["Puzzle", "Roguelike", "Card Game"],
+    "playMode": ["SinglePlayer", "CoOp", "MultiPlayer"],
+    "operatingSystem": "Web, iOS, Android",
+    "applicationCategory": "Game",
+    "accessibilityFeature": ["colorblindSafePalette", "highContrastDisplay"],
+    "offers": {
+      "@type": "Offer",
+      "price": "0",
+      "priceCurrency": "USD"
+    },
+    "author": {
+      "@type": "Person",
+      "name": "Nathan Waters"
+    }
+  }
+  </script>
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -39,7 +66,7 @@
   <!-- Top Navigation -->
   <header class="site-nav">
     <div class="container nav-inner">
-      <a class="brand" href="./" aria-label="NShapes DOJO Home">
+      <a class="brand" href="/guide" aria-label="TrioEvo Guide Home">
         <svg class="brand-emblem" viewBox="0 0 64 64" width="34" height="34" aria-hidden="true">
           <rect x="3" y="3" width="58" height="58" rx="14" fill="#FAF7F0" stroke="#2C2C2C" stroke-width="4" />
           <polygon points="32,10 43,30 21,30" fill="#007ED9" stroke="#007ED9" stroke-width="1.5" stroke-linejoin="round" />
@@ -48,14 +75,15 @@
             <polygon points="14.8,1.8 12.5,11.8 22.4,9.2 9.2,28.2 11.5,18.2 1.6,20.8" fill="#DF5A00" stroke="#DF5A00" stroke-width="1.4" stroke-linejoin="round" />
           </g>
         </svg>
-        <span class="brand-text">NSHAPES <span class="brand-tag">DOJO</span></span>
+        <span class="brand-text">TRIO<span class="brand-accent">EVO</span> <span class="brand-tag">GUIDE</span></span>
       </a>
       <nav class="nav-links" aria-label="Primary">
         <a href="#how-to-play">How to Play</a>
         <a href="#critters">Critters</a>
-        <a href="#combo-spotlight">Combos</a>
+        <a href="#combo-spotlight">Evolutions</a>
+        <a href="/daily-trio-puzzle">Daily Puzzle</a>
         <a href="https://discord.gg/JFkUmp54Sp" target="_blank" rel="noopener noreferrer">Discord</a>
-        <a class="btn btn-primary btn-sm" href="../">Play Free</a>
+        <a class="btn btn-primary btn-sm" href="/">Play Free</a>
       </nav>
     </div>
   </header>
@@ -66,12 +94,12 @@
       <div class="container hero-grid">
         <div class="hero-copy">
           <div class="eyebrow">PLAYABLE IN BROWSER · ZERO INSTALL</div>
-          <h1>NSHAPES</h1>
+          <h1>TRIO<span class="brand-accent">EVO</span></h1>
           <p class="lead">
-            Spot 3-card Sets to fire explosive combos, parry boss attacks, and build screen-clearing critter loadouts in a fast pattern-matching roguelike.
+            Spot 3-card trios to fire explosive combos, parry boss attacks, and awaken 180+ weapon evolutions in a fast pattern-matching roguelike.
           </p>
           <div class="hero-cta">
-            <a class="btn btn-primary btn-lg" href="../">
+            <a class="btn btn-primary btn-lg" href="/">
               <span>Play Free in Browser</span>
               <span class="btn-arrow" aria-hidden="true">▶</span>
             </a>
@@ -81,22 +109,23 @@
           </div>
           <ul class="proof-pills" aria-label="Game highlights">
             <li>59 Campaign Levels</li>
-            <li>64 Armory Weapons</li>
-            <li>208 Evolutions</li>
+            <li>60+ Armory Weapons</li>
+            <li>180+ Evolutions</li>
+            <li>14 Animal Fighters</li>
             <li>Colorblind-Safe Palette</li>
-            <li>Works Offline</li>
+            <li>100% Free &amp; Offline</li>
           </ul>
         </div>
 
         <figure class="hero-art">
           <img
-            src="../og-hero.png"
+            src="/og-hero.png"
             width="1200"
             height="630"
-            alt="NShapes combat key art showing Orange Tabby cheering beside a glowing starburst of Circle, Triangle, and Bolt cards"
+            alt="TrioEvo combat key art showing Orange Tabby cheering beside a glowing starburst of Circle, Triangle, and Bolt cards"
           />
           <figcaption class="hero-caption">
-            Match <strong>Circles, Triangles &amp; Bolts</strong> in <strong>Orange, Blue &amp; Pink</strong> to ignite weapon chains.
+            Match <strong>Circles, Triangles &amp; Bolts</strong> in <strong>Orange, Blue &amp; Pink</strong> to ignite weapon chains and evolutions.
           </figcaption>
         </figure>
       </div>
@@ -107,18 +136,18 @@
       <div class="container">
         <div class="section-head">
           <span class="section-kicker">LEARN IN 10 SECONDS</span>
-          <h2>How NShapes Plays</h2>
-          <p>Classic SET pattern-spotting fused with real-time roguelike weapons, parries, and evolutions.</p>
+          <h2>How TrioEvo Plays</h2>
+          <p>Classic 3-card attribute pattern-spotting fused with real-time roguelike weapons, parries, and evolutions.</p>
         </div>
 
         <div class="pillar-grid">
-          <!-- Pillar 1: Spot a 3-Card Set -->
+          <!-- Pillar 1: Spot a 3-Card Trio -->
           <article class="pillar-card">
             <div class="pillar-step">1</div>
-            <div class="diagram-box" aria-label="Three cards forming an all-different Set: 1 Orange Outlined Circle, 2 Blue Hatched Triangles, and 3 Pink Solid Bolts">
+            <div class="diagram-box" aria-label="Three cards forming an all-different trio: 1 Orange Outlined Circle, 2 Blue Hatched Triangles, and 3 Pink Solid Bolts">
               <svg viewBox="0 0 320 156" width="100%" height="156" role="img">
                 <defs>
-                  <pattern id="dojoBlueHatch" patternUnits="userSpaceOnUse" width="5" height="5" patternTransform="rotate(45)">
+                  <pattern id="guideBlueHatch" patternUnits="userSpaceOnUse" width="5" height="5" patternTransform="rotate(45)">
                     <rect x="0" y="0" width="5" height="2.5" fill="#007ED9" />
                   </pattern>
                 </defs>
@@ -132,10 +161,10 @@
                 <g transform="translate(118 14)">
                   <rect width="84" height="114" rx="12" fill="#E2ECF7" stroke="#2C2C2C" stroke-width="3.2" />
                   <g transform="translate(26 15) scale(1.35)">
-                    <polygon points="12,2.2 22,26.8 2,26.8" fill="url(#dojoBlueHatch)" stroke="#007ED9" stroke-width="2" stroke-linejoin="round" />
+                    <polygon points="12,2.2 22,26.8 2,26.8" fill="url(#guideBlueHatch)" stroke="#007ED9" stroke-width="2" stroke-linejoin="round" />
                   </g>
                   <g transform="translate(26 62) scale(1.35)">
-                    <polygon points="12,2.2 22,26.8 2,26.8" fill="url(#dojoBlueHatch)" stroke="#007ED9" stroke-width="2" stroke-linejoin="round" />
+                    <polygon points="12,2.2 22,26.8 2,26.8" fill="url(#guideBlueHatch)" stroke="#007ED9" stroke-width="2" stroke-linejoin="round" />
                   </g>
                   <text x="42" y="132" text-anchor="middle" font-size="11" font-weight="800" fill="#007ED9">2 · TRIANGLES</text>
                 </g>
@@ -156,9 +185,9 @@
                 </g>
               </svg>
             </div>
-            <h3>1. Spot a 3-Card Set</h3>
+            <h3>1. Spot a 3-Card Trio</h3>
             <p>
-              Pick 3 cards where every trait — <strong>Shape, Color, Count, Shading</strong> — is all the same or all different. Instant Rainbow Sets deal double punch.
+              Pick 3 cards where every trait — <strong>Shape, Color, Count, Shading</strong> — is all the same or all different. Instant Rainbow Trios deal double punch.
             </p>
           </article>
 
@@ -167,41 +196,30 @@
             <div class="pillar-step">2</div>
             <div class="diagram-box" aria-label="Diagram of Blast Powder explosions, Prismatic Ray laser beams, and Echo Stone repeats firing across the board">
               <svg viewBox="0 0 320 156" width="100%" height="156" role="img">
-                <!-- Mini 3x3 board -->
                 <g transform="translate(18 16)">
                   <rect x="0" y="0" width="44" height="34" rx="6" fill="#FFFFFF" stroke="#2C2C2C" stroke-width="2.2" />
                   <rect x="52" y="0" width="44" height="34" rx="6" fill="#FFDE00" stroke="#DF5A00" stroke-width="2.6" />
                   <rect x="104" y="0" width="44" height="34" rx="6" fill="#FFFFFF" stroke="#2C2C2C" stroke-width="2.2" />
-
                   <rect x="0" y="42" width="44" height="34" rx="6" fill="#E2ECF7" stroke="#007ED9" stroke-width="2.6" />
                   <rect x="52" y="42" width="44" height="34" rx="6" fill="#FF9538" stroke="#2C2C2C" stroke-width="2.6" />
                   <rect x="104" y="42" width="44" height="34" rx="6" fill="#E2ECF7" stroke="#007ED9" stroke-width="2.6" />
-
                   <rect x="0" y="84" width="44" height="34" rx="6" fill="#FFFFFF" stroke="#2C2C2C" stroke-width="2.2" />
                   <rect x="52" y="84" width="44" height="34" rx="6" fill="#FFDE00" stroke="#940E65" stroke-width="2.6" />
                   <rect x="104" y="84" width="44" height="34" rx="6" fill="#FFFFFF" stroke="#2C2C2C" stroke-width="2.2" />
-
-                  <!-- Prismatic Ray row laser beam -->
                   <rect x="-4" y="55" width="156" height="8" rx="4" fill="#007ED9" opacity="0.88" />
                   <rect x="-4" y="57.5" width="156" height="3" rx="1.5" fill="#FFFFFF" />
-                  <!-- Blast Powder burst -->
                   <polygon points="74,34 80,48 95,49 83,59 88,74 74,65 60,74 65,59 53,49 68,48" fill="#FFDE00" stroke="#2C2C2C" stroke-width="2.2" stroke-linejoin="round" />
-                  <!-- Tiny shapes on remaining cards -->
                   <circle cx="22" cy="17" r="7" fill="#940E65" />
                   <polygon points="126,9 133,24 119,24" fill="#007ED9" />
                   <g transform="translate(14.8 92) scale(0.6)">
                     <polygon points="14.8,1.8 12.5,11.8 22.4,9.2 9.2,28.2 11.5,18.2 1.6,20.8" fill="#DF5A00" />
                   </g>
                 </g>
-
-                <!-- Weapon Callout Stack -->
                 <g transform="translate(182 18)">
                   <rect x="0" y="0" width="122" height="32" rx="8" fill="#FFF7ED" stroke="#DF5A00" stroke-width="2.4" />
                   <text x="12" y="20" font-size="12" font-weight="900" fill="#2C2C2C">Blast Powder</text>
-
                   <rect x="0" y="42" width="122" height="32" rx="8" fill="#EBF6FF" stroke="#007ED9" stroke-width="2.4" />
                   <text x="12" y="62" font-size="12" font-weight="900" fill="#2C2C2C">Prismatic Ray</text>
-
                   <rect x="0" y="84" width="122" height="32" rx="8" fill="#FDF2F8" stroke="#940E65" stroke-width="2.4" />
                   <text x="12" y="104" font-size="12" font-weight="900" fill="#2C2C2C">Echo Stone</text>
                 </g>
@@ -209,7 +227,7 @@
             </div>
             <h3>2. Fire Explosive Weapons</h3>
             <p>
-              Every valid Set fires your equipped belt — chaining <strong>Blast Powder</strong> explosions, <strong>Prismatic Ray</strong> beams, and <strong>Echo Stone</strong> repeats as <code>POWER ×N</code> climbs.
+              Every valid trio fires your equipped belt — chaining <strong>Blast Powder</strong> explosions, <strong>Prismatic Ray</strong> beams, and <strong>Echo Stone</strong> repeats as <code>POWER ×N</code> climbs.
             </p>
           </article>
 
@@ -218,59 +236,49 @@
             <div class="pillar-step">3</div>
             <div class="diagram-box" aria-label="Diagram of an All Orange Counter-Parry shattering a boss wind-up and triggering Phoenix Pyre Evolution">
               <svg viewBox="0 0 320 156" width="100%" height="156" role="img">
-                <!-- Boss windup bar -->
                 <rect x="16" y="16" width="288" height="34" rx="9" fill="#2C2C2C" />
                 <rect x="20" y="20" width="206" height="26" rx="6" fill="#DF5A00" />
                 <rect x="226" y="20" width="74" height="26" rx="6" fill="#FFDE00" />
                 <text x="116" y="37" text-anchor="middle" font-size="12" font-weight="900" fill="#FFFFFF" letter-spacing="0.8">COUNTER: ALL ORANGE</text>
                 <text x="263" y="37" text-anchor="middle" font-size="11" font-weight="900" fill="#2C2C2C">GOLD</text>
-
-                <!-- 3 Orange shapes snapping the parry -->
                 <g transform="translate(26 62)">
                   <rect x="0" y="0" width="46" height="44" rx="8" fill="#FFFFFF" stroke="#DF5A00" stroke-width="2.6" />
                   <circle cx="23" cy="22" r="11" fill="#DF5A00" />
-
                   <rect x="54" y="0" width="46" height="44" rx="8" fill="#FFFFFF" stroke="#DF5A00" stroke-width="2.6" />
                   <polygon points="77,10 88,33 66,33" fill="#DF5A00" stroke="#DF5A00" stroke-width="1.5" stroke-linejoin="round" />
-
                   <rect x="108" y="0" width="46" height="44" rx="8" fill="#FFFFFF" stroke="#DF5A00" stroke-width="2.6" />
                   <g transform="translate(120 8) scale(0.92)">
                     <polygon points="14.8,1.8 12.5,11.8 22.4,9.2 9.2,28.2 11.5,18.2 1.6,20.8" fill="#DF5A00" />
                   </g>
                 </g>
-
-                <!-- Perfect Parry + Evolution badges -->
                 <g transform="translate(194 62)">
                   <rect x="0" y="0" width="110" height="44" rx="10" fill="#FFDE00" stroke="#2C2C2C" stroke-width="2.6" />
                   <text x="55" y="20" text-anchor="middle" font-size="11" font-weight="900" fill="#2C2C2C">PERFECT PARRY</text>
                   <text x="55" y="36" text-anchor="middle" font-size="12" font-weight="900" fill="#DF5A00">2× STAGGER</text>
                 </g>
-
-                <!-- Phoenix Pyre bar -->
                 <rect x="16" y="116" width="288" height="28" rx="8" fill="#16AA98" stroke="#2C2C2C" stroke-width="2.4" />
                 <text x="160" y="135" text-anchor="middle" font-size="12.5" font-weight="900" fill="#FFFFFF" letter-spacing="0.6">★ EVOLUTION: PHOENIX PYRE (3×2 BLAST + HEAL)</text>
               </svg>
             </div>
             <h3>3. Parry &amp; Evolve</h3>
             <p>
-              Shatter boss attacks in the golden final window for <strong>2× Stagger</strong>, then match a Catalyst to unleash <strong>208 bespoke Evolutions</strong> like <em>Phoenix Pyre</em>.
+              Shatter boss attacks in the golden final window for <strong>2× Stagger</strong>, then match a Catalyst to unleash <strong>180+ bespoke Weapon Evolutions</strong> like <em>Phoenix Pyre</em>.
             </p>
           </article>
         </div>
       </div>
     </section>
 
-    <!-- Meet the 6 Critters -->
+    <!-- Meet the Critters -->
     <section id="critters" class="section section-alt">
       <div class="container">
         <div class="section-head">
-          <span class="section-kicker">6 PLAYABLE FIGHTERS</span>
-          <h2>Meet the 6 Critters</h2>
-          <p>Rescue woodland allies across 5 worlds — each brings two signature passives and a dedicated star skill tree.</p>
+          <span class="section-kicker">14 PLAYABLE ANIMAL FIGHTERS</span>
+          <h2>Meet the Core Critters</h2>
+          <p>Rescue 13 woodland allies across 5 worlds — every fighter brings signature passives, a dedicated skill web, and 58 free cosmetics.</p>
         </div>
 
         <div class="critter-grid">
-          <!-- 1. Orange Tabby -->
           <article class="critter-card">
             <div class="critter-portrait portrait-orange">
               <svg viewBox="0 0 100 100" width="84" height="84" aria-hidden="true">
@@ -298,7 +306,6 @@
             <p>Hits harder every time hearts drop, starts every Wave 1 with a Pounce Shield, and shrugs off defeat with Nine Lives.</p>
           </article>
 
-          <!-- 2. Sly Fox -->
           <article class="critter-card">
             <div class="critter-portrait portrait-fox">
               <svg viewBox="0 0 100 100" width="84" height="84" aria-hidden="true">
@@ -322,10 +329,9 @@
             </div>
             <span class="critter-role">Speed Combo</span>
             <h3>Sly Fox</h3>
-            <p>Chains Sets inside 5 seconds to stack Combo speed, then cashes out a max Hot Streak for explosive double damage.</p>
+            <p>Chains trios inside 5 seconds to stack Combo speed, then cashes out a max Hot Streak for explosive double damage.</p>
           </article>
 
-          <!-- 3. Panda -->
           <article class="critter-card">
             <div class="critter-portrait portrait-panda">
               <svg viewBox="0 0 100 100" width="84" height="84" aria-hidden="true">
@@ -350,10 +356,9 @@
             </div>
             <span class="critter-role">Bold Gambler</span>
             <h3>Panda</h3>
-            <p>Plush, unbothered tank who turns risky misses into loaded Grudge ammo (first slip per wave is free), then detonates every Grudge on your next real Set.</p>
+            <p>Plush, unbothered tank who turns risky misses into loaded Grudge ammo (first slip per wave is free), then detonates every Grudge on your next real trio.</p>
           </article>
 
-          <!-- 4. Emperor Penguin -->
           <article class="critter-card">
             <div class="critter-portrait portrait-penguin">
               <svg viewBox="0 0 100 100" width="84" height="84" aria-hidden="true">
@@ -376,7 +381,6 @@
             <p>Charges Patience for massive methodical crits and freezes the battle clock solid whenever a Rainbow Strike lands.</p>
           </article>
 
-          <!-- 5. Corgi -->
           <article class="critter-card">
             <div class="critter-portrait portrait-corgi">
               <svg viewBox="0 0 100 100" width="84" height="84" aria-hidden="true">
@@ -398,7 +402,6 @@
             <p>Fetches empowered and golden cards straight onto the board, then tears across the table with Zoomies clears.</p>
           </article>
 
-          <!-- 6. Axolotl -->
           <article class="critter-card">
             <div class="critter-portrait portrait-axolotl">
               <svg viewBox="0 0 100 100" width="84" height="84" aria-hidden="true">
@@ -416,7 +419,7 @@
             </div>
             <span class="critter-role">Relaxed &amp; Helpful</span>
             <h3>Axolotl</h3>
-            <p>Dreamy pond helper who softly glows hidden Sets with Keen Eye and scoops up bonus free Sets — cozy, rhythmic, and great for steady clears.</p>
+            <p>Dreamy pond helper who softly glows hidden trios with Keen Eye and scoops up bonus free clears — cozy, rhythmic, and great for steady runs.</p>
           </article>
         </div>
       </div>
@@ -426,10 +429,10 @@
     <section id="combo-spotlight" class="section">
       <div class="container spotlight-grid">
         <div class="spotlight-card">
-          <span class="section-kicker">COMBO OF THE WEEK</span>
+          <span class="section-kicker">EVOLUTION SPOTLIGHT</span>
           <h2>Phoenix Pyre Cascade</h2>
           <p>
-            Pair <strong>Blast Powder</strong> + <strong>Mending Charm</strong> to arm <em>Phoenix Pyre</em>. Match the glowing Catalyst and every 2nd Set heals <code>+1 ♥</code> while detonating a <code>3×2</code> board explosion — amplified by <strong>Prismatic Ray</strong> and <strong>Echo Stone</strong>.
+            Pair <strong>Blast Powder</strong> + <strong>Mending Charm</strong> to arm <em>Phoenix Pyre</em>. Match the glowing Catalyst and every 2nd trio heals <code>+1 ♥</code> while detonating a <code>3×2</code> board explosion — amplified by <strong>Prismatic Ray</strong> and <strong>Echo Stone</strong>.
           </p>
           <div class="combo-formula">
             <span class="chip chip-orange">Blast Powder</span>
@@ -448,17 +451,46 @@
           <ul class="mode-list">
             <li>
               <strong>Adventure Mode</strong>
-              <span>59 hand-crafted levels across 5 worlds, boss showdowns, secret branches, skill trees, and 208 evolutions.</span>
+              <span>59 hand-crafted levels across 5 worlds, boss showdowns, Golden Key rescues, skill webs, and 180+ evolutions.</span>
             </li>
             <li>
-              <strong>Starfall Summit</strong>
-              <span>Draft-as-you-climb roguelike runs with Ascension 0–20 and shareable UTC Daily Climbs.</span>
+              <strong>Starfall Summit (Solo &amp; Online Co-Op)</strong>
+              <span>Draft-as-you-climb roguelike runs with Ascension 0–20, shareable UTC Daily Climbs, and Co-Op party rooms.</span>
             </li>
             <li>
               <strong>Free Play</strong>
-              <span>Jump straight into pure SET boards (2–5 traits) or the Daily 3-Minute Score Attack.</span>
+              <span>Jump straight into pure 3-card trio boards (2–5 traits) or the Daily 3-Minute Score Attack.</span>
             </li>
           </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- Explore More Guides -->
+    <section class="section section-alt">
+      <div class="container">
+        <div class="section-head">
+          <span class="section-kicker">EXPLORE TRIOEVO</span>
+          <h2>Deep Dives &amp; Guides</h2>
+          <p>Explore how TrioEvo blends classic 3-card pattern matching with deep roguelike buildcraft and accessible design.</p>
+        </div>
+        <div class="topic-links">
+          <a class="topic-link" href="/pattern-matching-roguelike">
+            <strong>Pattern-Matching Roguelike</strong>
+            <span>How 3-card trios drive 60+ weapons, parries, and 180+ evolutions.</span>
+          </a>
+          <a class="topic-link" href="/daily-trio-puzzle">
+            <strong>Daily Trio Puzzle</strong>
+            <span>Play today's 3-Minute Score Attack &amp; Daily Starfall Summit seed.</span>
+          </a>
+          <a class="topic-link" href="/games-like-balatro">
+            <strong>Games Like Balatro</strong>
+            <span>Why TrioEvo scratches that multiplicative combo-building itch for free.</span>
+          </a>
+          <a class="topic-link" href="/colorblind-friendly-card-puzzle">
+            <strong>Colorblind-Friendly Card Puzzle</strong>
+            <span>High-contrast Orange/Blue/Pink shapes + corner badges out of the box.</span>
+          </a>
         </div>
       </div>
     </section>
@@ -467,16 +499,16 @@
     <section class="cta-band">
       <div class="container cta-inner">
         <div>
-          <h2>Ready to spot your first Set?</h2>
+          <h2>Ready to spot your first trio?</h2>
           <p>Opens instantly in any mobile or desktop browser — no signup, no ads, 100% offline-ready.</p>
         </div>
         <div class="hero-cta">
-          <a class="btn btn-primary btn-lg" href="../">
+          <a class="btn btn-primary btn-lg" href="/">
             <span>Play Free in Browser</span>
             <span class="btn-arrow" aria-hidden="true">▶</span>
           </a>
           <a class="btn btn-discord btn-lg" href="https://discord.gg/JFkUmp54Sp" target="_blank" rel="noopener noreferrer">
-            Join the NShapes Discord
+            Join the TrioEvo Discord
           </a>
         </div>
       </div>
@@ -485,13 +517,13 @@
 
   <footer class="site-footer">
     <div class="container footer-inner">
-      <span>&copy; 2026 Nathan Waters &middot; NShapes</span>
+      <span>&copy; 2026 Nathan Waters &middot; TrioEvo</span>
       <div class="footer-links">
-        <a href="../">Play on Web</a>
-        <a href="../support.html">Support &amp; FAQ</a>
-        <a href="../privacy.html">Privacy Policy</a>
+        <a href="/">Play on Web</a>
+        <a href="/support">Support &amp; FAQ</a>
+        <a href="/privacy">Privacy Policy</a>
         <a href="https://discord.gg/JFkUmp54Sp" target="_blank" rel="noopener noreferrer">Discord</a>
-        <a href="https://github.com/NathanBWaters/nshapes" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <a href="mailto:nathan@trioevo.com">Contact</a>
       </div>
     </div>
   </footer>

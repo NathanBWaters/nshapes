@@ -1,6 +1,6 @@
-# NShapes Mobile Store Release Guide (Apple App Store & Google Play)
+# TrioEvo Mobile Store Release Guide (Apple App Store & Google Play)
 
-End-to-end, zero-ambiguity submission playbook for shipping **NShapes** (`com.nshapes.app`, Store Version `1.0.0`) from freshly approved **Apple Developer Program** and **Google Play Console** accounts using **Expo Application Services (EAS Build, EAS Submit, and EAS Update)** with Continuous Native Generation (CNG — `ios/` and `android/` are never committed).
+End-to-end, zero-ambiguity submission playbook for shipping **TrioEvo** (`com.trioevo.app`, Store Version `1.0.0`) from freshly approved **Apple Developer Program** and **Google Play Console** accounts using **Expo Application Services (EAS Build, EAS Submit, and EAS Update)** with Continuous Native Generation (CNG — `ios/` and `android/` are never committed).
 
 ---
 
@@ -11,20 +11,20 @@ Before running EAS commands, create the bare app records once in each console:
 1. **Expo / EAS Account:** Sign up or sign in at [expo.dev](https://expo.dev) (free tier supports EAS Build, Submit, and Update).
 2. **Apple Developer & App Store Connect:**
    - Confirm membership is active at [developer.apple.com](https://developer.apple.com).
-   - Register App ID **`com.nshapes.app`** under **Certificates, Identifiers & Profiles → Identifiers** (default capabilities only — no Push, HealthKit, or iCloud needed).
+   - Register App ID **`com.trioevo.app`** under **Certificates, Identifiers & Profiles → Identifiers** (default capabilities only — no Push, HealthKit, or iCloud needed).
    - Open [appstoreconnect.apple.com](https://appstoreconnect.apple.com) → **Apps → + → New App**:
      - Platforms: **iOS** *(supports iPhone & iPad)*
-     - Name: **`NShapes`**
+     - Name: **`TrioEvo`**
      - Primary Language: **English (U.S.)**
-     - Bundle ID: **`com.nshapes.app`**
-     - SKU: **`com.nshapes.app`**
+     - Bundle ID: **`com.trioevo.app`**
+     - SKU: **`com.trioevo.app`**
 3. **Google Play Console:**
    - Open [play.google.com/console](https://play.google.com/console) → **All apps → Create app**:
-     - App name: **`NShapes`**
+     - App name: **`TrioEvo`**
      - Default language: **English (United States)**
      - App or game: **Game**
      - Free or paid: **Free**
-   - *(Google Play locks package name `com.nshapes.app` automatically on your very first `.aab` upload.)*
+   - *(Google Play locks package name `com.trioevo.app` automatically on your very first `.aab` upload.)*
 
 ---
 
@@ -84,8 +84,8 @@ npm run mobile:doctor
 npm run mobile:prebuild:check
 
 # 5. Confirm live legal & support pages return HTTP 200
-curl -sI https://nathanbwaters.github.io/nshapes/privacy.html | head -n 1
-curl -sI https://nathanbwaters.github.io/nshapes/support.html | head -n 1
+curl -sI https://trioevo.com/privacy | head -n 1
+curl -sI https://trioevo.com/support | head -n 1
 ```
 
 If UI visuals changed since the last capture, refresh store icons, Play feature graphic, and all 6 screenshot classes:

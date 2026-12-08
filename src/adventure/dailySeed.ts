@@ -13,7 +13,7 @@ import { normalizeFighterName } from '@/utils/fighterMigration';
 import { fnv1a32 } from '@/utils/prng';
 import { FIGHTERS } from './data/fighters';
 
-export const DEFAULT_SHARE_BASE_URL = 'https://nathanbwaters.github.io/nshapes';
+export const DEFAULT_SHARE_BASE_URL = 'https://trioevo.com';
 
 /** Standard 3-minute countdown for Free Play Daily Score Attack. */
 export const FREE_PLAY_DAILY_DURATION_SEC = 180;
@@ -701,7 +701,7 @@ export const formatAdventureShareCard = (input: {
     baseUrl: input.baseUrl,
   });
   return [
-    `NShapes Adventure · ${input.levelId} ${input.levelName} · ${starStr}`,
+    `TrioEvo Adventure · ${input.levelId} ${input.levelName} · ${starStr}`,
     `Best Hit ${safeBiggestHit.toLocaleString('en-US')} · DPM ${safeDpm.toLocaleString('en-US')} · Seed #${input.seed}`,
     url,
   ].join('\n');

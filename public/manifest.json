@@ -1,22 +1,22 @@
 {
-  "name": "NShapes",
-  "short_name": "NShapes",
-  "description": "A pattern-matching roguelike — match trios, bend the rules, and build wild combos.",
-  "start_url": "/nshapes/",
-  "scope": "/nshapes/",
+  "name": "TrioEvo",
+  "short_name": "TrioEvo",
+  "description": "Spot 3-card trios to fire explosive combos, parry boss attacks, and awaken 180+ weapon evolutions in a fast pattern-matching roguelike.",
+  "start_url": "/",
+  "scope": "/",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#ffffff",
-  "theme_color": "#000000",
+  "background_color": "#F4EFE6",
+  "theme_color": "#F4EFE6",
   "icons": [
     {
-      "src": "/nshapes/icons/icon-192.png",
+      "src": "/icons/icon-192.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any maskable"
     },
     {
-      "src": "/nshapes/icons/icon-512.png",
+      "src": "/icons/icon-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any maskable"

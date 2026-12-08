@@ -229,7 +229,7 @@ describe('SummitGroupPhotoModal', () => {
     expect(getByText('Nathan')).toBeTruthy();
     expect(getByText('BOSS MELTER')).toBeTruthy();
     expect(getByText('2.4K')).toBeTruthy();
-    expect(getByText('NSHAPES • STARFALL SUMMIT')).toBeTruthy();
+    expect(getByText('TRIOEVO • STARFALL SUMMIT')).toBeTruthy();
     expect(queryByTestId('summit-photo-mvp-badge')).toBeNull();
     expect(queryByText(/\bMVP\b/i)).toBeNull();
     // No Highlight Reel button when onBackToReel is omitted
