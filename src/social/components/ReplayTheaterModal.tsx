@@ -83,6 +83,14 @@ import { captureElementPngBlob, shareRunResult } from '../share';
 import { renderAndDeliverServerClip } from '../clipRenderClient';
 import { resolveClipViewport, type ClipRenderFormat } from '../clipRenderProtocol';
 import {
+  DIRECTOR_DURATIONS,
+  type DirectorDurationSec,
+} from '@/director/protocol';
+import {
+  formatDirectorStageLabel,
+  renderAndDeliverDirectorsCut,
+} from '../directorClient';
+import {
   getVideoCaptureCapability,
   isOnDeviceVideoCaptureSupported,
   type HighlightVideoResult,
@@ -299,6 +307,10 @@ const ReplayTheaterModal: React.FC<ReplayTheaterModalProps> = ({
   const [recording, setRecording] = useState(false);
   const [recordingProgress, setRecordingProgress] = useState(0);
   const [clipFormat, setClipFormat] = useState<ClipRenderFormat>('vertical');
+  const [directorDuration, setDirectorDuration] = useState<DirectorDurationSec>(60);
+  const [directorExporting, setDirectorExporting] = useState(false);
+  const [directorProgress, setDirectorProgress] = useState(0);
+  const [directorStageLabel, setDirectorStageLabel] = useState<string>('');
   const [statusNote, setStatusNote] = useState<string | null>(null);
   const [savingPng, setSavingPng] = useState(false);
   const [sharingLink, setSharingLink] = useState(false);
@@ -334,9 +346,11 @@ const ReplayTheaterModal: React.FC<ReplayTheaterModalProps> = ({
   const stageContainerRef = useRef<View | null>(null);
   const reelStageRef = useRef<View | null>(null);
   const serverAbortRef = useRef<AbortController | null>(null);
+  const directorAbortRef = useRef<AbortController | null>(null);
   const progressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const timersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
   const recordingRef = useRef(false);
+  const directorExportingRef = useRef(false);
   const autoStartedKeyRef = useRef<string | null>(null);
   const onVideoExportedRef = useRef(onVideoExported);
   onVideoExportedRef.current = onVideoExported;
@@ -421,8 +435,16 @@ const ReplayTheaterModal: React.FC<ReplayTheaterModalProps> = ({
     if (cancelOnly && ctrl) {
       ctrl.abort();
     }
+    const dirCtrl = directorAbortRef.current;
+    directorAbortRef.current = null;
+    if (cancelOnly && dirCtrl) {
+      dirCtrl.abort();
+    }
     recordingRef.current = false;
+    directorExportingRef.current = false;
     setRecording(false);
+    setDirectorExporting(false);
+    setDirectorStageLabel('');
     return null;
   }, []);
 
@@ -435,6 +457,8 @@ const ReplayTheaterModal: React.FC<ReplayTheaterModalProps> = ({
       stopRecorder(true);
       setStatusNote(null);
       setRecordingProgress(0);
+      setDirectorProgress(0);
+      setDirectorStageLabel('');
       setInspectedWeapon(null);
       return;
     }
@@ -448,6 +472,8 @@ const ReplayTheaterModal: React.FC<ReplayTheaterModalProps> = ({
     setClipPhase('select');
     setStatusNote(null);
     setRecordingProgress(0);
+    setDirectorProgress(0);
+    setDirectorStageLabel('');
   }, [visible, sessionKey, resolvedInitialMode, effectivePlan, clearTimers, stopRecorder]);
 
   // Cleanup on unmount
@@ -601,10 +627,11 @@ const ReplayTheaterModal: React.FC<ReplayTheaterModalProps> = ({
 
   const effectiveReplayBundle = effectivePlan?.replayBundle ?? replay?.replayBundle ?? null;
   const canRenderServerVideo = Boolean(effectiveReplayBundle);
+  const busyExporting = recording || directorExporting;
 
   const exportServerClip = useCallback(
     async (formatOverride?: ClipRenderFormat) => {
-      if (!effectivePlan || !effectiveReplayBundle || recordingRef.current) return;
+      if (!effectivePlan || !effectiveReplayBundle || recordingRef.current || directorExportingRef.current) return;
       const chosenFormat = formatOverride ?? clipFormat;
       const vp = resolveClipViewport({
         format: chosenFormat,
@@ -684,6 +711,71 @@ const ReplayTheaterModal: React.FC<ReplayTheaterModalProps> = ({
       }
     },
     [effectivePlan, effectiveReplayBundle, clipFormat, winW, winH, replay?.replayId, replay?.appearance?.wardrobe, serverBaseUrl],
+  );
+
+  const exportDirectorsCut = useCallback(
+    async (durationOverride?: DirectorDurationSec) => {
+      if (!effectiveReplayBundle || recordingRef.current || directorExportingRef.current) return;
+      const chosenDuration = durationOverride ?? directorDuration;
+      const controllerAbort = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      directorAbortRef.current = controllerAbort;
+      directorExportingRef.current = true;
+      setDirectorExporting(true);
+      setDirectorProgress(0.05);
+      setDirectorStageLabel('Analyzing moves…');
+      setStatusNote(`Director's Cut (${chosenDuration}s): Analyzing moves…`);
+
+      const targetReplayId = effectivePlan?.replayId ?? replay?.replayId ?? null;
+      const targetDisplayName = safeDisplayNameForViewer(replay?.displayName ?? effectivePlan?.displayName);
+      const targetMode = effectivePlan?.mode ?? replay?.mode ?? 'adventure';
+      const targetStats = effectivePlan?.stats ?? replay?.stats;
+      const targetBuild = effectivePlan?.build ?? replay?.build;
+
+      try {
+        const result = await renderAndDeliverDirectorsCut(
+          {
+            replayBundle: effectiveReplayBundle,
+            replayId: targetReplayId,
+            displayName: targetDisplayName,
+            mode: targetMode,
+            stars: effectivePlan?.stars ?? replay?.stats.stars,
+            won: effectivePlan?.won ?? replay?.stats.victory,
+            stats: targetStats,
+            build: targetBuild,
+            wardrobe: replay?.appearance?.wardrobe ?? null,
+            durationSec: chosenDuration,
+          },
+          {
+            serverBaseUrl,
+            fileBaseName: `trioevo-directors-cut-${targetReplayId ?? targetBuild?.levelId ?? targetMode}-${chosenDuration}s`,
+            signal: controllerAbort?.signal,
+            onProgress: job => {
+              if (!directorExportingRef.current) return;
+              const label = formatDirectorStageLabel(job);
+              setDirectorProgress(Math.max(0.06, Math.min(1, job.progress || 0.06)));
+              setDirectorStageLabel(label);
+              setStatusNote(`Director's Cut (${chosenDuration}s): ${label}`);
+            },
+          },
+        );
+        directorAbortRef.current = null;
+        directorExportingRef.current = false;
+        setDirectorExporting(false);
+        setDirectorProgress(result.ok ? 1 : 0);
+        setDirectorStageLabel('');
+        setStatusNote(result.message);
+        onVideoExportedRef.current?.(result);
+        onShareStatusRef.current?.(result.message);
+      } catch {
+        directorAbortRef.current = null;
+        directorExportingRef.current = false;
+        setDirectorExporting(false);
+        setDirectorProgress(0);
+        setDirectorStageLabel('');
+        setStatusNote("Could not render Director's Cut right now — try Save 60fps Video instead.");
+      }
+    },
+    [effectiveReplayBundle, directorDuration, effectivePlan, replay, serverBaseUrl],
   );
 
   const beginReelPlayback = useCallback(
@@ -837,7 +929,7 @@ const ReplayTheaterModal: React.FC<ReplayTheaterModalProps> = ({
   // ── 7. Tab Switching & Unified Share / PNG / Save Actions ─────────────────
   const switchMode = useCallback(
     (next: ReplayTheaterMode, startRecording = false) => {
-      if (recording) return;
+      if (busyExporting) return;
       sfx('click');
       clearTimers();
       stopRecorder(true);
@@ -854,7 +946,7 @@ const ReplayTheaterModal: React.FC<ReplayTheaterModalProps> = ({
         setPlaying(true);
       }
     },
-    [recording, clearTimers, stopRecorder, sessionKey, effectivePlan, beginReelPlayback, canRenderServerVideo],
+    [busyExporting, clearTimers, stopRecorder, sessionKey, effectivePlan, beginReelPlayback, canRenderServerVideo],
   );
 
   const handleShareLink = useCallback(async () => {
@@ -1099,13 +1191,15 @@ const ReplayTheaterModal: React.FC<ReplayTheaterModalProps> = ({
               />
               <View style={st.headerTextCol}>
                 <Text style={st.eyebrow}>
-                  {recording
-                    ? 'RENDERING 60 FPS HD CLIP…'
-                    : mode === 'highlights'
-                      ? replay
-                        ? `HIGHLIGHT VIDEO · #${replay.replayId}`
-                        : 'HIGHLIGHT REEL'
-                      : `REPLAY THEATER · #${replay?.replayId ?? ''}`}
+                  {directorExporting
+                    ? `DIRECTOR'S CUT · ${Math.max(5, Math.round(directorProgress * 100))}%`
+                    : recording
+                      ? 'RENDERING 60 FPS HD CLIP…'
+                      : mode === 'highlights'
+                        ? replay
+                          ? `HIGHLIGHT VIDEO · #${replay.replayId}`
+                          : 'HIGHLIGHT REEL'
+                        : `REPLAY THEATER · #${replay?.replayId ?? ''}`}
                 </Text>
                 {mode === 'highlights' && effectivePlan ? (
                   /* No numberOfLines={1} here so multi-word titles wrap cleanly on compact phones */
@@ -1144,9 +1238,9 @@ const ReplayTheaterModal: React.FC<ReplayTheaterModalProps> = ({
               >
                 <TouchableOpacity
                   testID="replay-theater-tab-full"
-                  disabled={recording}
+                  disabled={busyExporting}
                   onPress={() => switchMode('full')}
-                  style={[st.modeTab, mode === 'full' && st.modeTabActive, recording && st.disabledOpacity]}
+                  style={[st.modeTab, mode === 'full' && st.modeTabActive, busyExporting && st.disabledOpacity]}
                   hitSlop={HIT_SLOP}
                   activeOpacity={0.85}
                 >
@@ -1162,9 +1256,9 @@ const ReplayTheaterModal: React.FC<ReplayTheaterModalProps> = ({
 
                 <TouchableOpacity
                   testID="replay-theater-tab-highlights"
-                  disabled={recording}
+                  disabled={busyExporting}
                   onPress={() => switchMode('highlights')}
-                  style={[st.modeTab, mode === 'highlights' && st.modeTabActive, recording && st.disabledOpacity]}
+                  style={[st.modeTab, mode === 'highlights' && st.modeTabActive, busyExporting && st.disabledOpacity]}
                   hitSlop={HIT_SLOP}
                   activeOpacity={0.85}
                 >
@@ -1567,14 +1661,20 @@ const ReplayTheaterModal: React.FC<ReplayTheaterModalProps> = ({
                       if (next > 0) setHighlightsControlsH(prev => (prev === next ? prev : next));
                     }}
                   >
-                    {/* Live Recording Progress Bar */}
-                    {recording && (
+                    {/* Live Recording / Director's Cut Progress Bar */}
+                    {busyExporting && (
                       <View style={st.recordProgressWrap} testID="replay-theater-recording-progress">
                         <View style={st.recordProgressTrack}>
                           <View
                             style={[
                               st.recordProgressFill,
-                              { width: `${Math.max(6, Math.round(recordingProgress * 100))}%` },
+                              directorExporting && st.directorProgressFill,
+                              {
+                                width: `${Math.max(
+                                  6,
+                                  Math.round((directorExporting ? directorProgress : recordingProgress) * 100),
+                                )}%`,
+                              },
                             ]}
                           />
                         </View>
@@ -1586,9 +1686,9 @@ const ReplayTheaterModal: React.FC<ReplayTheaterModalProps> = ({
                       {effectivePlan.clips.length > 0 && (
                         <TouchableOpacity
                           testID="highlight-reel-tab-highlights"
-                          disabled={recording}
+                          disabled={busyExporting}
                           onPress={() => {
-                            if (recording) return;
+                            if (busyExporting) return;
                             sfx('click');
                             clearTimers();
                             setAct('highlights');
@@ -1598,7 +1698,7 @@ const ReplayTheaterModal: React.FC<ReplayTheaterModalProps> = ({
                           style={[
                             st.ctrlPill,
                             act === 'highlights' && st.ctrlPillActive,
-                            recording && st.disabledOpacity,
+                            busyExporting && st.disabledOpacity,
                           ]}
                           hitSlop={HIT_SLOP}
                           activeOpacity={0.85}
@@ -1616,9 +1716,9 @@ const ReplayTheaterModal: React.FC<ReplayTheaterModalProps> = ({
 
                       <TouchableOpacity
                         testID="highlight-reel-tab-summary"
-                        disabled={recording}
+                        disabled={busyExporting}
                         onPress={() => {
-                          if (recording) return;
+                          if (busyExporting) return;
                           sfx('click');
                           clearTimers();
                           fxClock.slow = 1;
@@ -1628,7 +1728,7 @@ const ReplayTheaterModal: React.FC<ReplayTheaterModalProps> = ({
                         style={[
                           st.ctrlPill,
                           act === 'summary' && st.ctrlPillActive,
-                          recording && st.disabledOpacity,
+                          busyExporting && st.disabledOpacity,
                         ]}
                         hitSlop={HIT_SLOP}
                         activeOpacity={0.85}
@@ -1649,8 +1749,8 @@ const ReplayTheaterModal: React.FC<ReplayTheaterModalProps> = ({
                           sfx('click');
                           beginReelPlayback(false);
                         }}
-                        disabled={recording}
-                        style={[st.ctrlPill, recording && st.disabledOpacity]}
+                        disabled={busyExporting}
+                        style={[st.ctrlPill, busyExporting && st.disabledOpacity]}
                         hitSlop={HIT_SLOP}
                         activeOpacity={0.85}
                       >
@@ -1661,12 +1761,12 @@ const ReplayTheaterModal: React.FC<ReplayTheaterModalProps> = ({
                       </TouchableOpacity>
                     </View>
 
-                    {/* Output Aspect Selector (Default: 9:16 TikTok/Instagram Reels vs Match User Screen) */}
+                    {/* Output Aspect Selector + Compact Director's Cut Duration Pills */}
                     {canRenderServerVideo && (
                       <View style={st.formatRow} testID="clip-format-picker">
                         <TouchableOpacity
                           testID="clip-format-vertical"
-                          disabled={recording}
+                          disabled={busyExporting}
                           onPress={() => {
                             sfx('click');
                             setClipFormat('vertical');
@@ -1674,7 +1774,7 @@ const ReplayTheaterModal: React.FC<ReplayTheaterModalProps> = ({
                           style={[
                             st.formatPill,
                             clipFormat === 'vertical' && st.formatPillActive,
-                            recording && st.disabledOpacity,
+                            busyExporting && st.disabledOpacity,
                           ]}
                           activeOpacity={0.85}
                         >
@@ -1689,7 +1789,7 @@ const ReplayTheaterModal: React.FC<ReplayTheaterModalProps> = ({
                         </TouchableOpacity>
                         <TouchableOpacity
                           testID="clip-format-match"
-                          disabled={recording}
+                          disabled={busyExporting}
                           onPress={() => {
                             sfx('click');
                             setClipFormat('match');
@@ -1697,7 +1797,7 @@ const ReplayTheaterModal: React.FC<ReplayTheaterModalProps> = ({
                           style={[
                             st.formatPill,
                             clipFormat === 'match' && st.formatPillActive,
-                            recording && st.disabledOpacity,
+                            busyExporting && st.disabledOpacity,
                           ]}
                           activeOpacity={0.85}
                         >
@@ -1710,6 +1810,38 @@ const ReplayTheaterModal: React.FC<ReplayTheaterModalProps> = ({
                             Match Screen
                           </Text>
                         </TouchableOpacity>
+
+                        <View style={st.directorDurationGroup} testID="director-duration-picker">
+                          {DIRECTOR_DURATIONS.map(sec => {
+                            const active = directorDuration === sec;
+                            return (
+                              <TouchableOpacity
+                                key={sec}
+                                testID={`director-duration-${sec}`}
+                                disabled={busyExporting}
+                                onPress={() => {
+                                  sfx('click');
+                                  setDirectorDuration(sec);
+                                }}
+                                style={[
+                                  st.durationPill,
+                                  active && st.durationPillActive,
+                                  busyExporting && st.disabledOpacity,
+                                ]}
+                                activeOpacity={0.85}
+                              >
+                                <Text
+                                  style={[
+                                    st.durationPillText,
+                                    active && st.durationPillTextActive,
+                                  ]}
+                                >
+                                  {sec}s
+                                </Text>
+                              </TouchableOpacity>
+                            );
+                          })}
+                        </View>
                       </View>
                     )}
 
@@ -1724,7 +1856,22 @@ const ReplayTheaterModal: React.FC<ReplayTheaterModalProps> = ({
                 </View>
               ) : null}
 
-              {/* Status Banner (Recording, PNG Capture, Share Link Feedback) */}
+              {/* Live Director's Cut Progress Bar in Full Fight mode */}
+              {mode === 'full' && directorExporting && (
+                <View style={st.fullModeProgressWrap} testID="replay-theater-recording-progress">
+                  <View style={st.recordProgressTrack}>
+                    <View
+                      style={[
+                        st.recordProgressFill,
+                        st.directorProgressFill,
+                        { width: `${Math.max(6, Math.round(directorProgress * 100))}%` },
+                      ]}
+                    />
+                  </View>
+                </View>
+              )}
+
+              {/* Status Banner (Recording, Director's Cut, PNG Capture, Share Link Feedback) */}
               {statusNote ? (
                 <Text
                   style={st.statusNote}
@@ -1753,22 +1900,43 @@ const ReplayTheaterModal: React.FC<ReplayTheaterModalProps> = ({
                 }}
               >
                 {mode === 'highlights' && effectivePlan && canRenderServerVideo && (
-                  <TouchableOpacity
-                    testID="highlight-reel-save-video"
-                    onPress={() => {
-                      sfx('confirm');
-                      void exportServerClip(clipFormat);
-                    }}
-                    disabled={recording}
-                    style={[st.footerBtn, st.footerBtnGold, recording && st.disabledOpacity]}
-                    hitSlop={HIT_SLOP}
-                    activeOpacity={0.85}
-                  >
-                    <Icon name="delapouite/sparkles" size={14} color={INK} />
-                    <Text style={st.footerBtnText}>
-                      {recording ? 'Rendering 60fps…' : 'Save 60fps Video'}
-                    </Text>
-                  </TouchableOpacity>
+                  <>
+                    <TouchableOpacity
+                      testID="highlight-reel-save-video"
+                      onPress={() => {
+                        sfx('confirm');
+                        void exportServerClip(clipFormat);
+                      }}
+                      disabled={busyExporting}
+                      style={[st.footerBtn, st.footerBtnGold, busyExporting && st.disabledOpacity]}
+                      hitSlop={HIT_SLOP}
+                      activeOpacity={0.85}
+                    >
+                      <Icon name="delapouite/sparkles" size={14} color={INK} />
+                      <Text style={st.footerBtnText}>
+                        {recording ? 'Rendering 60fps…' : 'Save 60fps Video'}
+                      </Text>
+                    </TouchableOpacity>
+
+                    <TouchableOpacity
+                      testID="highlight-reel-directors-cut"
+                      onPress={() => {
+                        sfx('confirm');
+                        void exportDirectorsCut(directorDuration);
+                      }}
+                      disabled={busyExporting}
+                      style={[st.footerBtn, st.footerBtnDirector, busyExporting && st.disabledOpacity]}
+                      hitSlop={HIT_SLOP}
+                      activeOpacity={0.85}
+                    >
+                      <Icon name="delapouite/theater" size={14} color={COLORS.canvasWhite} noShadow />
+                      <Text style={st.footerBtnDirectorText}>
+                        {directorExporting
+                          ? directorStageLabel || "Director's Cut…"
+                          : `Director's Cut · ${directorDuration}s`}
+                      </Text>
+                    </TouchableOpacity>
+                  </>
                 )}
 
                 {mode === 'highlights' && effectivePlan && !canRenderServerVideo && capability.canCaptureDomPng && (
@@ -1799,8 +1967,8 @@ const ReplayTheaterModal: React.FC<ReplayTheaterModalProps> = ({
                       }
                       switchMode('highlights', canRenderServerVideo);
                     }}
-                    disabled={savingVideo || recording}
-                    style={[st.footerBtn, (savingVideo || recording) && st.disabledOpacity]}
+                    disabled={savingVideo || busyExporting}
+                    style={[st.footerBtn, (savingVideo || busyExporting) && st.disabledOpacity]}
                     hitSlop={HIT_SLOP}
                     activeOpacity={0.85}
                   >
@@ -1813,6 +1981,64 @@ const ReplayTheaterModal: React.FC<ReplayTheaterModalProps> = ({
                           : 'Highlight Reel'}
                     </Text>
                   </TouchableOpacity>
+                )}
+
+                {mode === 'full' && replay && canRenderServerVideo && (
+                  <View style={st.fullDirectorCluster}>
+                    <TouchableOpacity
+                      testID="spectator-directors-cut"
+                      onPress={() => {
+                        sfx('confirm');
+                        void exportDirectorsCut(directorDuration);
+                      }}
+                      disabled={savingVideo || busyExporting}
+                      style={[
+                        st.footerBtn,
+                        st.footerBtnDirector,
+                        (savingVideo || busyExporting) && st.disabledOpacity,
+                      ]}
+                      hitSlop={HIT_SLOP}
+                      activeOpacity={0.85}
+                    >
+                      <Icon name="delapouite/theater" size={14} color={COLORS.canvasWhite} noShadow />
+                      <Text style={st.footerBtnDirectorText}>
+                        {directorExporting
+                          ? directorStageLabel || "Director's Cut…"
+                          : `Director's Cut · ${directorDuration}s`}
+                      </Text>
+                    </TouchableOpacity>
+                    <View style={st.directorDurationGroup} testID="spectator-director-duration-picker">
+                      {DIRECTOR_DURATIONS.map(sec => {
+                        const active = directorDuration === sec;
+                        return (
+                          <TouchableOpacity
+                            key={sec}
+                            testID={`spectator-director-duration-${sec}`}
+                            disabled={savingVideo || busyExporting}
+                            onPress={() => {
+                              sfx('click');
+                              setDirectorDuration(sec);
+                            }}
+                            style={[
+                              st.durationPill,
+                              active && st.durationPillActive,
+                              (savingVideo || busyExporting) && st.disabledOpacity,
+                            ]}
+                            activeOpacity={0.85}
+                          >
+                            <Text
+                              style={[
+                                st.durationPillText,
+                                active && st.durationPillTextActive,
+                              ]}
+                            >
+                              {sec}s
+                            </Text>
+                          </TouchableOpacity>
+                        );
+                      })}
+                    </View>
+                  </View>
                 )}
 
                 <TouchableOpacity
@@ -2319,6 +2545,17 @@ const st = StyleSheet.create({
     height: '100%',
     backgroundColor: COLORS.impactRed,
   },
+  directorProgressFill: {
+    backgroundColor: COLORS.logicTeal,
+  },
+  fullModeProgressWrap: {
+    alignSelf: 'stretch',
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    backgroundColor: COLORS.paperBeige,
+    borderTopWidth: 1,
+    borderColor: '#E5DDD0',
+  },
   reelControlsRow: {
     alignSelf: 'stretch',
     flexDirection: 'row',
@@ -2411,10 +2648,23 @@ const st = StyleSheet.create({
   footerBtnGold: {
     backgroundColor: COLORS.actionYellow,
   },
+  footerBtnDirector: {
+    backgroundColor: COLORS.logicTeal,
+  },
   footerBtnText: {
     fontSize: 12,
     fontWeight: '900',
     color: INK,
+  },
+  footerBtnDirectorText: {
+    fontSize: 12,
+    fontWeight: '900',
+    color: COLORS.canvasWhite,
+  },
+  fullDirectorCluster: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
   },
   disabledOpacity: {
     opacity: 0.55,
@@ -2455,13 +2705,16 @@ const st = StyleSheet.create({
   },
   formatRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
+    gap: 5,
     marginTop: 4,
+    paddingHorizontal: 6,
+    paddingBottom: 4,
   },
   formatPill: {
-    paddingHorizontal: 10,
+    paddingHorizontal: 9,
     paddingVertical: 4,
     borderRadius: 999,
     borderWidth: 1.5,
@@ -2478,6 +2731,32 @@ const st = StyleSheet.create({
   },
   formatPillTextActive: {
     color: COLORS.actionYellow,
+  },
+  directorDurationGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    paddingLeft: 4,
+  },
+  durationPill: {
+    paddingHorizontal: 7,
+    paddingVertical: 3.5,
+    borderRadius: 999,
+    borderWidth: 1.5,
+    borderColor: INK,
+    backgroundColor: COLORS.canvasWhite,
+  },
+  durationPillActive: {
+    backgroundColor: COLORS.logicTeal,
+  },
+  durationPillText: {
+    fontSize: 10,
+    fontWeight: '900',
+    fontVariant: ['tabular-nums'],
+    color: INK,
+  },
+  durationPillTextActive: {
+    color: COLORS.canvasWhite,
   },
 });
 

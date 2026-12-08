@@ -18,6 +18,10 @@ e2e-screenshots/
 # Frames, sheets and reports of the motion loop (scripts/motion)
 motion-out/
 
+# Remotion build artifacts & isolated workspace dependencies
+remotion/build/
+remotion/node_modules/
+
 # Ralph generated files
 .circuit_breaker_history
 .circuit_breaker_state

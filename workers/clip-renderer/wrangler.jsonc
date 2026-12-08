@@ -9,10 +9,19 @@
       "enabled": true
     }
   },
+  // Set Gemini API secret via: `npx wrangler secret put GEMINI_API_KEY`
+  // Optional durable cross-POP cache for Director's Cut MP4 artifacts:
+  // "r2_buckets": [
+  //   {
+  //     "binding": "DIRECTOR_BUCKET",
+  //     "bucket_name": "nshapes-directors-cut"
+  //   }
+  // ],
   "containers": [
     {
       "class_name": "ClipRendererContainer",
       "image": "./Dockerfile",
+      "image_build_context": "../..",
       "instance_type": "standard-2",
       "max_instances": 5
     }

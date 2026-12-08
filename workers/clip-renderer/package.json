@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev:mac": "CLIP_RENDER_MODE=mac CLIP_ALLOW_LOCAL_APP=true node container/server.mjs",
+    "dev:director": "CLIP_RENDER_MODE=mac CLIP_ALLOW_LOCAL_APP=true node container/server.mjs",
     "deploy": "wrangler deploy",
     "typecheck": "tsc --noEmit",
     "cf-typegen": "wrangler types"

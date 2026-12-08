@@ -16,6 +16,7 @@ module.exports = defineConfig([
       'specs/*',
       'motion-out/*',
       'workers/**',
+      'remotion/**',
     ],
   },
   {

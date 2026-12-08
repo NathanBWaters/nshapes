@@ -33,7 +33,7 @@ const CORS_HEADERS: Record<string, string> = {
   'Access-Control-Allow-Methods': 'GET, POST, PATCH, DELETE, OPTIONS',
   'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Admin-Key',
   'Access-Control-Expose-Headers':
-    'X-Clip-Fps, X-Clip-Width, X-Clip-Height, X-Clip-Duration-Ms, X-Clip-Render-Ms, X-Clip-Format, X-Clip-Cache',
+    'X-Clip-Fps, X-Clip-Width, X-Clip-Height, X-Clip-Duration-Ms, X-Clip-Render-Ms, X-Clip-Format, X-Clip-Cache, X-Director-Cache, X-Director-Cache-Key, X-Director-Duration-Sec, X-Director-Fps, X-Director-Width, X-Director-Height, X-Director-Render-Ms, Retry-After',
 };
 
 function withCors(response: Response): Response {
@@ -278,6 +278,131 @@ export default {
                 err instanceof Error
                   ? `Clip renderer unreachable: ${err.message}`
                   : 'Clip renderer unreachable.',
+            },
+            502,
+          );
+        }
+      }
+
+      // ─── Director's Cut Async Proxy (`/social/director/*` → `CLIP_RENDERER_URL`) ─
+      if (request.method === 'POST' && path === '/social/director/jobs') {
+        let bodyText: string;
+        let parsed: { replayBundle?: { recordingJson?: string; saveSnapshotJson?: string } };
+        try {
+          bodyText = await request.text();
+          parsed = JSON.parse(bodyText) as typeof parsed;
+        } catch {
+          return jsonResponse({ error: 'Invalid JSON body.' }, 400);
+        }
+        if (!parsed?.replayBundle?.recordingJson || !parsed?.replayBundle?.saveSnapshotJson) {
+          return jsonResponse({ error: 'Missing replayBundle.recordingJson or saveSnapshotJson.' }, 400);
+        }
+
+        const rendererBase = (env.CLIP_RENDERER_URL || DEFAULT_CLIP_RENDERER_URL).replace(/\/+$/, '');
+        const forwardIp =
+          request.headers.get('CF-Connecting-IP') ||
+          request.headers.get('X-Forwarded-For') ||
+          '';
+        try {
+          const upstream = await fetch(`${rendererBase}/director/jobs${url.search}`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              ...(forwardIp ? { 'X-Forwarded-For': forwardIp } : {}),
+            },
+            body: bodyText,
+          });
+          const upstreamType = upstream.headers.get('Content-Type') || '';
+          if (upstream.ok && upstreamType.includes('application/json')) {
+            const data = (await upstream.json()) as {
+              job?: { jobId?: string; videoPath?: string };
+              pollUrl?: string;
+              videoUrl?: string;
+            };
+            const rewriteUrl = (u?: string) =>
+              typeof u === 'string' && u.startsWith('/director/jobs/')
+                ? `/social${u}`
+                : u;
+            const rewritten = {
+              ...data,
+              ...(data.job
+                ? {
+                    job: {
+                      ...data.job,
+                      ...(data.job.videoPath
+                        ? { videoPath: rewriteUrl(data.job.videoPath) }
+                        : {}),
+                    },
+                  }
+                : {}),
+              ...(data.pollUrl ? { pollUrl: rewriteUrl(data.pollUrl) } : {}),
+              ...(data.videoUrl ? { videoUrl: rewriteUrl(data.videoUrl) } : {}),
+            };
+            const headers = new Headers(upstream.headers);
+            headers.delete('Content-Length');
+            return withCors(
+              new Response(JSON.stringify(rewritten), {
+                status: upstream.status,
+                headers,
+              }),
+            );
+          }
+          return withCors(upstream);
+        } catch (err) {
+          return jsonResponse(
+            {
+              error:
+                err instanceof Error
+                  ? `Director renderer unreachable: ${err.message}`
+                  : 'Director renderer unreachable.',
+            },
+            502,
+          );
+        }
+      }
+
+      const directorVideoMatch = /^\/social\/director\/jobs\/([^/]+)\/video$/i.exec(path);
+      if (request.method === 'GET' && directorVideoMatch) {
+        const jobId = safeDecodeUriComponent(directorVideoMatch[1]);
+        if (!jobId) return jsonResponse({ error: 'Invalid jobId encoding.' }, 400);
+        const rendererBase = (env.CLIP_RENDERER_URL || DEFAULT_CLIP_RENDERER_URL).replace(/\/+$/, '');
+        try {
+          const upstream = await fetch(
+            `${rendererBase}/director/jobs/${encodeURIComponent(jobId)}/video`,
+            { method: 'GET' },
+          );
+          return withCors(upstream);
+        } catch (err) {
+          return jsonResponse(
+            {
+              error:
+                err instanceof Error
+                  ? `Director renderer unreachable: ${err.message}`
+                  : 'Director renderer unreachable.',
+            },
+            502,
+          );
+        }
+      }
+
+      const directorPollMatch = /^\/social\/director\/jobs\/([^/]+)$/i.exec(path);
+      if (request.method === 'GET' && directorPollMatch) {
+        const jobId = safeDecodeUriComponent(directorPollMatch[1]);
+        if (!jobId) return jsonResponse({ error: 'Invalid jobId encoding.' }, 400);
+        const rendererBase = (env.CLIP_RENDERER_URL || DEFAULT_CLIP_RENDERER_URL).replace(/\/+$/, '');
+        try {
+          const upstream = await fetch(
+            `${rendererBase}/director/jobs/${encodeURIComponent(jobId)}`,
+            { method: 'GET' },
+          );
+          return withCors(upstream);
+        } catch (err) {
+          return jsonResponse(
+            {
+              error:
+                err instanceof Error
+                  ? `Director renderer unreachable: ${err.message}`
+                  : 'Director renderer unreachable.',
             },
             502,
           );
