@@ -587,21 +587,47 @@ describe('3D Enemy Profile Registry (84/84 parity with ALL_CUSTOM_ENEMY_RIG_NAME
 // ============================================================================
 
 describe('enemy3DAssets & EnemyToonController logic', () => {
-  it('resolves bundled Wave 1 training-dummy GLB and sibling overrides, and returns null gracefully for unregistered slugs', async () => {
-    expect(ENEMY_3D_GLBS['training-dummy']).toBeDefined();
-    expect(hasEnemy3DGlbSlug('training-dummy')).toBe(true);
-    expect(hasEnemy3DAsset('Training Dummy')).toBe(true);
-    expect(hasEnemy3DAsset('Sparring Foe')).toBe(true);
-    expect(hasEnemy3DAsset('Dummy')).toBe(true);
-    expect(getAvailableEnemy3DSlugs()).toContain('training-dummy');
-    expect(getAvailableEnemy3DNames()).toEqual(
-      expect.arrayContaining(['Training Dummy', 'Sparring Foe', 'Dummy'])
-    );
+  it('registers all 67/67 unique GLB assets on disk, resolves all 84/84 enemies including sibling overrides, and returns null gracefully for unknown slugs', async () => {
+    const diskDir = path.join(process.cwd(), 'assets/3d/enemies');
+    const diskGlbs = fs
+      .readdirSync(diskDir)
+      .filter((f) => f.endsWith('.glb'))
+      .map((f) => f.replace(/\.glb$/, ''))
+      .sort();
 
+    expect(diskGlbs).toHaveLength(67);
+    expect(ALL_ENEMY_3D_SLUGS).toHaveLength(67);
+    expect([...ALL_ENEMY_3D_SLUGS].sort()).toEqual(diskGlbs);
+
+    const availableSlugs = getAvailableEnemy3DSlugs().sort();
+    expect(availableSlugs).toHaveLength(67);
+    expect(availableSlugs).toEqual(diskGlbs);
+
+    for (const slug of ALL_ENEMY_3D_SLUGS) {
+      expect(ENEMY_3D_GLBS[slug]).toBeDefined();
+      expect(hasEnemy3DGlbSlug(slug)).toBe(true);
+      const glbStat = fs.statSync(path.join(diskDir, `${slug}.glb`));
+      expect(glbStat.size).toBeGreaterThan(1024);
+    }
+
+    const availableNames = getAvailableEnemy3DNames();
+    expect(availableNames).toHaveLength(84);
+    expect(new Set(availableNames)).toEqual(new Set(ALL_CUSTOM_ENEMY_RIG_NAMES));
+    for (const enemyName of ALL_CUSTOM_ENEMY_RIG_NAMES) {
+      expect(hasEnemy3DAsset(enemyName)).toBe(true);
+    }
+
+    // Verify sibling palette variants resolve cleanly to their parent GLB URL
     const dummyUrl = await resolveEnemy3DGlbUrl('Training Dummy');
     const sparringUrl = await resolveEnemy3DGlbUrl('Sparring Foe');
+    const burrowingUrl = await resolveEnemy3DGlbUrl('Burrowing Mole');
+    const goldenMoleUrl = await resolveEnemy3DGlbUrl('Golden Mole');
+    const dragonUrl = await resolveEnemy3DGlbUrl('Ancient Dragon');
     expect(typeof dummyUrl).toBe('string');
     expect(sparringUrl).toBe(dummyUrl);
+    expect(typeof burrowingUrl).toBe('string');
+    expect(goldenMoleUrl).toBe(burrowingUrl);
+    expect(typeof dragonUrl).toBe('string');
 
     expect(hasEnemy3DGlbSlug('nonexistent-future-foe')).toBe(false);
     const missing = await resolveEnemy3DGlbUrlBySlug('nonexistent-future-foe' as Enemy3DGlbSlug);

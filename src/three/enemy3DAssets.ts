@@ -4,11 +4,8 @@
  * IMPORTANT (Metro / TypeScript bundler invariant):
  *   Every static `require('../../assets/3d/enemies/<slug>.glb')` MUST point to an existing `.glb`
  *   file on disk or Metro/TypeScript will fail to bundle.
- *   As each Wave 2 family merges its sculpted `.glb` files into `assets/3d/enemies/`, add 1 line
- *   per built slug inside `ENEMY_3D_GLBS` below:
- *       '<slug>': require('../../assets/3d/enemies/<slug>.glb'),
- *   Any enemy whose slug is not yet listed gracefully returns `null` from `resolveEnemy3DGlbUrl`
- *   so callers can fall back cleanly to the 2D SVG rig with zero runtime or bundler errors.
+ *   All 67 bespoke enemy GLBs (covering all 84 playable enemies via 17 palette-override siblings)
+ *   are statically registered below in `ENEMY_3D_GLBS`.
  */
 import { Asset } from 'expo-asset';
 import {
@@ -20,15 +17,85 @@ import { resolveWebRelativeUrl } from './webglResilience';
 
 export { fetchGlbArrayBuffer } from './webglResilience';
 
-export const ENEMY_3D_GLBS: Partial<Record<Enemy3DGlbSlug, unknown>> = {
-  // Wave 1 smoke test (owned by core-arch)
+export const ENEMY_3D_GLBS: Record<Enemy3DGlbSlug, unknown> = {
+  // Built-in smoke & training dummy (1 GLB -> 3 enemies)
   'training-dummy': require('../../assets/3d/enemies/training-dummy.glb'),
 
-  // Wave 2 — rodents (add 1 line per built GLB slug upon merge)
-  // Wave 2 — beasts (add 1 line per built GLB slug upon merge)
-  // Wave 2 — winged (add 1 line per built GLB slug upon merge)
-  // Wave 2 — reptiles (add 1 line per built GLB slug upon merge)
-  // Wave 2 — bosses (add 1 line per built GLB slug upon merge)
+  // Rodents & Woodland (14 GLBs -> 20 enemies)
+  'junk-rat': require('../../assets/3d/enemies/junk-rat.glb'),
+  'sneaky-mouse': require('../../assets/3d/enemies/sneaky-mouse.glb'),
+  'greedy-squirrel': require('../../assets/3d/enemies/greedy-squirrel.glb'),
+  'dozy-bunny': require('../../assets/3d/enemies/dozy-bunny.glb'),
+  'rabbit': require('../../assets/3d/enemies/rabbit.glb'),
+  'spiny-hedgehog': require('../../assets/3d/enemies/spiny-hedgehog.glb'),
+  'prickle': require('../../assets/3d/enemies/prickle.glb'),
+  'old-quillback': require('../../assets/3d/enemies/old-quillback.glb'),
+  'burrowing-mole': require('../../assets/3d/enemies/burrowing-mole.glb'),
+  'hoarding-beaver': require('../../assets/3d/enemies/hoarding-beaver.glb'),
+  'punishing-ermine': require('../../assets/3d/enemies/punishing-ermine.glb'),
+  'masked-bandit': require('../../assets/3d/enemies/masked-bandit.glb'),
+  'lazy-sloth': require('../../assets/3d/enemies/lazy-sloth.glb'),
+  'chihuahua': require('../../assets/3d/enemies/chihuahua.glb'),
+
+  // Beasts & Predators (12 GLBs -> 18 enemies)
+  'stalking-wolf': require('../../assets/3d/enemies/stalking-wolf.glb'),
+  'cackling-hyena': require('../../assets/3d/enemies/cackling-hyena.glb'),
+  'haggling-hyena': require('../../assets/3d/enemies/haggling-hyena.glb'),
+  'hyena-boss': require('../../assets/3d/enemies/hyena-boss.glb'),
+  'charging-boar': require('../../assets/3d/enemies/charging-boar.glb'),
+  'armored-tusks': require('../../assets/3d/enemies/armored-tusks.glb'),
+  'raging-bear': require('../../assets/3d/enemies/raging-bear.glb'),
+  'fierce-wolverine': require('../../assets/3d/enemies/fierce-wolverine.glb'),
+  'ravenous-tapir': require('../../assets/3d/enemies/ravenous-tapir.glb'),
+  'dusty-mammoth': require('../../assets/3d/enemies/dusty-mammoth.glb'),
+  'feral-fangs': require('../../assets/3d/enemies/feral-fangs.glb'),
+  'savage-claws': require('../../assets/3d/enemies/savage-claws.glb'),
+
+  // Winged & Avian (11 GLBs -> 11 enemies)
+  'thieving-raven': require('../../assets/3d/enemies/thieving-raven.glb'),
+  'magpie': require('../../assets/3d/enemies/magpie.glb'),
+  'night-owl': require('../../assets/3d/enemies/night-owl.glb'),
+  'wild-goose': require('../../assets/3d/enemies/wild-goose.glb'),
+  'circling-vulture': require('../../assets/3d/enemies/circling-vulture.glb'),
+  'diving-hawk': require('../../assets/3d/enemies/diving-hawk.glb'),
+  'hunting-eagle': require('../../assets/3d/enemies/hunting-eagle.glb'),
+  'shadow-bat': require('../../assets/3d/enemies/shadow-bat.glb'),
+  'prism-moth': require('../../assets/3d/enemies/prism-moth.glb'),
+  'swift-bee': require('../../assets/3d/enemies/swift-bee.glb'),
+  'bumble-bomber': require('../../assets/3d/enemies/bumble-bomber.glb'),
+
+  // Reptiles, Amphibians & Bugs (14 GLBs -> 17 enemies)
+  'foggy-frog': require('../../assets/3d/enemies/foggy-frog.glb'),
+  'clover-frog': require('../../assets/3d/enemies/clover-frog.glb'),
+  'sunny-gecko': require('../../assets/3d/enemies/sunny-gecko.glb'),
+  'shifting-chameleon': require('../../assets/3d/enemies/shifting-chameleon.glb'),
+  'iron-shell': require('../../assets/3d/enemies/iron-shell.glb'),
+  'ticking-viper': require('../../assets/3d/enemies/ticking-viper.glb'),
+  'venomous-cobra': require('../../assets/3d/enemies/venomous-cobra.glb'),
+  'snake': require('../../assets/3d/enemies/snake.glb'),
+  'stinging-scorpion': require('../../assets/3d/enemies/stinging-scorpion.glb'),
+  'trap-weaver': require('../../assets/3d/enemies/trap-weaver.glb'),
+  'swarming-ants': require('../../assets/3d/enemies/swarming-ants.glb'),
+  'scout-ant': require('../../assets/3d/enemies/scout-ant.glb'),
+  'soldier-ant': require('../../assets/3d/enemies/soldier-ant.glb'),
+  'queen-ant': require('../../assets/3d/enemies/queen-ant.glb'),
+
+  // Bosses, Arcane & Aquatic (15 GLBs -> 15 enemies)
+  'wet-crab': require('../../assets/3d/enemies/wet-crab.glb'),
+  'lurking-shark': require('../../assets/3d/enemies/lurking-shark.glb'),
+  'jellyfish': require('../../assets/3d/enemies/jellyfish.glb'),
+  'abyssal-octopus': require('../../assets/3d/enemies/abyssal-octopus.glb'),
+  'nightmare-squid': require('../../assets/3d/enemies/nightmare-squid.glb'),
+  'goblin-saboteur': require('../../assets/3d/enemies/goblin-saboteur.glb'),
+  'wicked-imp': require('../../assets/3d/enemies/wicked-imp.glb'),
+  'creeping-shadow': require('../../assets/3d/enemies/creeping-shadow.glb'),
+  'one-eyed-terror': require('../../assets/3d/enemies/one-eyed-terror.glb'),
+  'stone-sentinel': require('../../assets/3d/enemies/stone-sentinel.glb'),
+  'ancient-dragon': require('../../assets/3d/enemies/ancient-dragon.glb'),
+  'the-hydra': require('../../assets/3d/enemies/the-hydra.glb'),
+  'krakens-grasp': require('../../assets/3d/enemies/krakens-grasp.glb'),
+  'the-reaper': require('../../assets/3d/enemies/the-reaper.glb'),
+  'world-eater': require('../../assets/3d/enemies/world-eater.glb'),
 };
 
 async function resolveAssetModuleUrl(mod: unknown): Promise<string> {
