@@ -1859,7 +1859,37 @@ def build_the_reaper(out_path):
     bind_rigid([sleeve_r, sleeve_r_drape, hand_r_palm, *hand_r_fingers], arm_obj, "Arm_R")
     bind_rigid([scythe_haft, scythe_pommel, scythe_collar, scythe_blade, scythe_soul_edge], arm_obj, "Scythe")
 
-    bake_enemy_animations(arm_obj, body_plan="boss_floating", hover=True, anim_cfg={"amp": 0.90})
+    def _reaper_custom_pose(arm, clip, t):
+        # Override Arm_L & Scythe during windup/attack so the colossal crescent scythe
+        # performs a wide dramatic diagonal reaper cleave cleanly clear of the hood & eyes!
+        if clip == "windup":
+            wu = min(1.0, t / 0.55)
+            wu = wu * wu * (3.0 - 2.0 * wu)
+            _set_world_rot(arm, "Arm_L", rx_deg=-34.0 * wu, ry_deg=-18.0 * wu, rz_deg=+14.0 * wu)
+            _set_world_rot(arm, "Scythe", rx_deg=-16.0 * wu, ry_deg=+26.0 * wu, rz_deg=+12.0 * wu)
+        elif clip == "attack":
+            u_coil = (t - 0.16) / 0.16
+            coil = 0.0 if abs(u_coil) >= 1.0 else 0.5 * (1.0 + math.cos(u_coil * math.pi))
+            if t < 0.24:
+                strike = 0.0
+            elif t < 0.42:
+                s = (t - 0.24) / 0.18
+                strike = 1.0 - (1.0 - s) ** 3
+            elif t < 0.64:
+                strike = 1.0
+            else:
+                u = (t - 0.64) / 0.36
+                strike = 1.0 - (u * u * (3.0 - 2.0 * u))
+            # Keep Body & Head facing menacingly forward with cyan eyes unobstructed
+            _set_world_rot(arm, "Body", rx_deg=-14.0 * coil + 18.0 * strike, rz_deg=+14.0 * coil - 16.0 * strike)
+            _set_world_rot(arm, "Head", rx_deg=+10.0 * coil - 10.0 * strike, rz_deg=+12.0 * strike)
+            # Left arm holds haft firmly forward-right, clear of face & chest midline
+            _set_world_rot(arm, "Arm_L", rx_deg=-36.0 * coil - 26.0 * strike, ry_deg=-18.0 * coil - 10.0 * strike, rz_deg=+16.0 * coil + 6.0 * strike)
+            # Scythe swings in a wide dramatic diagonal arc with full flat silver crescent silhouette!
+            _set_world_rot(arm, "Scythe", rx_deg=-18.0 * coil + 16.0 * strike, ry_deg=+24.0 * coil - 58.0 * strike, rz_deg=+10.0 * coil + 24.0 * strike)
+            _set_world_rot(arm, "Arm_R", rx_deg=-28.0 * coil - 18.0 * strike, ry_deg=+20.0 * coil - 14.0 * strike, rz_deg=-16.0 * coil + 22.0 * strike)
+
+    bake_enemy_animations(arm_obj, body_plan="boss_floating", hover=True, anim_cfg={"amp": 0.90}, custom_pose_fn=_reaper_custom_pose)
     return export_enemy_glb(out_path, arm_obj)
 
 
