@@ -68,18 +68,32 @@ const START_HERE_QUIPS: readonly string[] = [
 
 const GUIDE_WEB_PATH = '/guide';
 const GUIDE_PUBLIC_URL = 'https://trioevo.com/guide';
+const ABOUT_WEB_PATH = '/about';
+const ABOUT_PUBLIC_URL = 'https://trioevo.com/about';
+const SUPPORT_WEB_PATH = '/support';
+const SUPPORT_PUBLIC_URL = 'https://trioevo.com/support';
+const PRIVACY_WEB_PATH = '/privacy';
+const PRIVACY_PUBLIC_URL = 'https://trioevo.com/privacy';
 
-/** Resolve Guide URL for Web and native builds (no `/dojo` in URLs). */
-export const resolveDojoUrl = (pathname?: string): string => {
-  if (Platform.OS !== 'web') return GUIDE_PUBLIC_URL;
+/** Resolve a static site page URL for Web and native builds. */
+const resolveStaticSiteUrl = (
+  webPath: string,
+  publicUrl: string,
+  pathname?: string
+): string => {
+  if (Platform.OS !== 'web') return publicUrl;
   const path =
     pathname ??
     (typeof window !== 'undefined' && window.location ? window.location.pathname : '');
   if (path === '/nshapes' || path.startsWith('/nshapes/')) {
-    return '/nshapes/guide/';
+    return `/nshapes${webPath}/`;
   }
-  return GUIDE_WEB_PATH;
+  return webPath;
 };
+
+/** Resolve Guide URL for Web and native builds (no `/dojo` in URLs). */
+export const resolveDojoUrl = (pathname?: string): string =>
+  resolveStaticSiteUrl(GUIDE_WEB_PATH, GUIDE_PUBLIC_URL, pathname);
 const NO_INSETS = { top: 0, bottom: 0, left: 0, right: 0 };
 
 interface MainMenuProps {
@@ -691,6 +705,15 @@ const MainMenu: React.FC<MainMenuProps> = ({
     });
   };
 
+  const handleOpenStaticPage = (webPath: string, publicUrl: string) => {
+    triggerHaptic('light');
+    playSound('click');
+    const url = resolveStaticSiteUrl(webPath, publicUrl);
+    void Linking.openURL(url).catch(() => {
+      /* ignore if browser handler unavailable */
+    });
+  };
+
   const insets = useContext(SafeAreaInsetsContext) ?? NO_INSETS;
 
   return (
@@ -1081,6 +1104,57 @@ const MainMenu: React.FC<MainMenuProps> = ({
             <Text style={styles.footerDot}>·</Text>
             <Text style={styles.footerText}>v{version}</Text>
           </View>
+
+          {Platform.OS === 'web' && (
+            <View style={styles.footerLegalRow} testID="menu-web-legal-footer">
+              <Text style={styles.footerLegalText}>© 2026 PlayAid LLC</Text>
+              <Text style={styles.footerDot}>·</Text>
+              <Pressable
+                testID="menu-about-link"
+                onPress={() => handleOpenStaticPage(ABOUT_WEB_PATH, ABOUT_PUBLIC_URL)}
+                hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                accessibilityRole="link"
+                accessibilityLabel="About PlayAid LLC"
+                style={({ pressed }) => [
+                  styles.quietLegalLink,
+                  pressed && { opacity: 0.65 },
+                  WEB_POINTER,
+                ]}
+              >
+                <Text style={styles.quietLegalLinkText}>About</Text>
+              </Pressable>
+              <Text style={styles.footerDot}>·</Text>
+              <Pressable
+                testID="menu-support-link"
+                onPress={() => handleOpenStaticPage(SUPPORT_WEB_PATH, SUPPORT_PUBLIC_URL)}
+                hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                accessibilityRole="link"
+                accessibilityLabel="Player Support and FAQ"
+                style={({ pressed }) => [
+                  styles.quietLegalLink,
+                  pressed && { opacity: 0.65 },
+                  WEB_POINTER,
+                ]}
+              >
+                <Text style={styles.quietLegalLinkText}>Support</Text>
+              </Pressable>
+              <Text style={styles.footerDot}>·</Text>
+              <Pressable
+                testID="menu-privacy-link"
+                onPress={() => handleOpenStaticPage(PRIVACY_WEB_PATH, PRIVACY_PUBLIC_URL)}
+                hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                accessibilityRole="link"
+                accessibilityLabel="Privacy Policy"
+                style={({ pressed }) => [
+                  styles.quietLegalLink,
+                  pressed && { opacity: 0.65 },
+                  WEB_POINTER,
+                ]}
+              >
+                <Text style={styles.quietLegalLinkText}>Privacy</Text>
+              </Pressable>
+            </View>
+          )}
         </View>
       </ScrollView>
     </View>
@@ -1543,6 +1617,37 @@ const styles = StyleSheet.create({
     color: COLORS.slateCharcoal,
     opacity: 0.52,
     letterSpacing: 0.6,
+  },
+  footerLegalRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'center',
+    maxWidth: '100%',
+    gap: 8,
+    marginTop: 2,
+  },
+  footerLegalText: {
+    fontFamily: BODY_FONT,
+    fontSize: 11,
+    fontWeight: '600',
+    color: COLORS.slateCharcoal,
+    opacity: 0.62,
+  },
+  quietLegalLink: {
+    minHeight: 28,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 4,
+    paddingVertical: 4,
+  },
+  quietLegalLinkText: {
+    fontFamily: BODY_FONT,
+    fontSize: 11,
+    fontWeight: '700',
+    color: COLORS.slateCharcoal,
+    opacity: 0.72,
+    textDecorationLine: 'underline',
   },
 });
 

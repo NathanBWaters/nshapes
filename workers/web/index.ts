@@ -38,7 +38,10 @@ export default {
       return redirectPermanent(`https://${CANONICAL_HOST}/guide`);
     }
 
-    // 3. Canonicalize legacy .html legal links -> clean extensionless URLs
+    // 3. Canonicalize legacy .html legal & company links -> clean extensionless URLs
+    if (url.pathname === '/about.html') {
+      return redirectPermanent(`https://${CANONICAL_HOST}/about`);
+    }
     if (url.pathname === '/privacy.html') {
       return redirectPermanent(`https://${CANONICAL_HOST}/privacy`);
     }

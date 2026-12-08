@@ -107,8 +107,16 @@ export default function Root({ children }: PropsWithChildren) {
                 priceCurrency: "USD",
               },
               author: {
-                "@type": "Person",
-                name: "Nathan Waters",
+                "@type": "Organization",
+                name: "PlayAid LLC",
+                url: "https://trioevo.com/about",
+                duns: "150143418",
+              },
+              publisher: {
+                "@type": "Organization",
+                name: "PlayAid LLC",
+                url: "https://trioevo.com/about",
+                duns: "150143418",
               },
             }),
           }}
@@ -118,7 +126,25 @@ export default function Root({ children }: PropsWithChildren) {
 
         <ScrollViewStyleReset />
       </head>
-      <body>{children}</body>
+      <body>
+        {children}
+        <noscript>
+          <main style={{ maxWidth: 680, margin: "40px auto", padding: "0 20px", fontFamily: "system-ui, sans-serif", color: "#2C2C2C" }}>
+            <h1>TrioEvo by PlayAid LLC</h1>
+            <p>
+              TrioEvo is a free, offline-first pattern-matching roguelike developed and published by
+              PlayAid LLC (San Francisco, California). Enable JavaScript to play TrioEvo directly in
+              your browser, or explore our pages below:
+            </p>
+            <p>
+              <a href="/about">About PlayAid LLC</a> &middot;{" "}
+              <a href="/guide">TrioEvo Game Guide</a> &middot;{" "}
+              <a href="/support">Player Support &amp; FAQ</a> &middot;{" "}
+              <a href="/privacy">Privacy Policy</a>
+            </p>
+          </main>
+        </noscript>
+      </body>
     </html>
   );
 }

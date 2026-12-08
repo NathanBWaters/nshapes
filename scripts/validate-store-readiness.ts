@@ -287,6 +287,7 @@ if (!fs.existsSync(easPath)) {
 
 // 4. Validate Legal / Support Pages & Store Docs
 for (const reqFile of [
+  'public/about/index.html',
   'public/privacy.html',
   'public/support.html',
   'docs/store/app-store-connect.md',

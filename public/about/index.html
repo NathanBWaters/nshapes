@@ -1,0 +1,871 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>About PlayAid LLC — Developers of TrioEvo</title>
+  <meta
+    name="description"
+    content="PlayAid LLC is an independent software and game studio in San Francisco, California — developer and publisher of TrioEvo (com.trioevo.app) for Web, iOS, and Android."
+  >
+  <link rel="canonical" href="https://trioevo.com/about">
+
+  <!-- Open Graph & Social Preview -->
+  <meta property="og:title" content="About PlayAid LLC — Developers of TrioEvo">
+  <meta
+    property="og:description"
+    content="PlayAid LLC is an independent software and game studio in San Francisco, California — developer and publisher of TrioEvo, a free offline-first pattern-matching roguelike."
+  >
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="PlayAid LLC · TrioEvo">
+  <meta property="og:url" content="https://trioevo.com/about">
+  <meta property="og:image" content="https://trioevo.com/og-hero.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="About PlayAid LLC — Developers of TrioEvo">
+  <meta
+    name="twitter:description"
+    content="PlayAid LLC (San Francisco, CA) — developer and publisher of TrioEvo for Web, iOS, and Android."
+  >
+  <meta name="twitter:image" content="https://trioevo.com/og-hero.png">
+  <meta name="theme-color" content="#F4EFE6">
+
+  <link rel="icon" type="image/png" href="/icons/icon-192.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png">
+
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "Organization",
+        "@id": "https://trioevo.com/about#organization",
+        "name": "PlayAid LLC",
+        "legalName": "PlayAid LLC",
+        "url": "https://trioevo.com/about",
+        "duns": "150143418",
+        "email": "nathan@playaid.app",
+        "logo": "https://trioevo.com/icons/icon-512.png",
+        "address": {
+          "@type": "PostalAddress",
+          "addressLocality": "San Francisco",
+          "addressRegion": "CA",
+          "addressCountry": "US"
+        },
+        "contactPoint": [
+          {
+            "@type": "ContactPoint",
+            "contactType": "customer support",
+            "email": "nathan@trioevo.com",
+            "url": "https://trioevo.com/support"
+          },
+          {
+            "@type": "ContactPoint",
+            "contactType": "corporate",
+            "email": "nathan@playaid.app",
+            "url": "https://trioevo.com/about"
+          }
+        ]
+      },
+      {
+        "@type": "VideoGame",
+        "@id": "https://trioevo.com/#game",
+        "name": "TrioEvo",
+        "url": "https://trioevo.com/",
+        "image": "https://trioevo.com/og-hero.png",
+        "description": "TrioEvo is a 100% free, offline-first pattern-matching roguelike developed and published by PlayAid LLC for Web, iOS, and Android.",
+        "genre": ["Puzzle", "Roguelike", "Card Game"],
+        "playMode": ["SinglePlayer", "CoOp", "MultiPlayer"],
+        "operatingSystem": "Web, iOS, Android",
+        "applicationCategory": "Game",
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "USD"
+        },
+        "author": {
+          "@id": "https://trioevo.com/about#organization"
+        },
+        "publisher": {
+          "@id": "https://trioevo.com/about#organization"
+        }
+      }
+    ]
+  }
+  </script>
+
+  <style>
+    :root {
+      --paper: #F4EFE6;
+      --paper-deep: #EAE2D3;
+      --surface: #FFFFFF;
+      --ink: #2C2C2C;
+      --muted: #525760;
+      --blue: #145CA8;
+      --blue-dark: #0E4B94;
+      --teal: #0F766E;
+      --orange: #DF5A00;
+      --yellow: #FFDE00;
+      --yellow-hover: #F5CE00;
+      --border: #D9D3C7;
+      --radius-sm: 8px;
+      --radius-md: 14px;
+      --radius-lg: 20px;
+      --shadow-ink: 0 5px 0 #2C2C2C;
+      --shadow-soft: 0 12px 28px rgba(44, 44, 44, 0.12);
+    }
+
+    *,
+    *::before,
+    *::after {
+      box-sizing: border-box;
+    }
+
+    html {
+      scroll-behavior: smooth;
+    }
+
+    body {
+      margin: 0;
+      background: var(--paper);
+      color: var(--ink);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    img,
+    svg {
+      display: block;
+      max-width: 100%;
+    }
+
+    a {
+      color: inherit;
+    }
+
+    a:focus-visible {
+      outline: 3px solid var(--blue);
+      outline-offset: 2px;
+      border-radius: 4px;
+    }
+
+    .skip-link {
+      position: absolute;
+      left: -9999px;
+      top: 8px;
+      background: var(--yellow);
+      color: var(--ink);
+      font-weight: 800;
+      padding: 10px 14px;
+      border: 2px solid var(--ink);
+      border-radius: var(--radius-sm);
+      z-index: 100;
+      text-decoration: none;
+    }
+
+    .skip-link:focus {
+      left: 12px;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 1080px;
+      margin: 0 auto;
+      padding: 0 20px;
+    }
+
+    /* Header & Primary Navigation */
+    .site-nav {
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      background: rgba(244, 239, 230, 0.96);
+      backdrop-filter: blur(8px);
+      border-bottom: 3px solid var(--ink);
+    }
+
+    .nav-inner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 14px;
+      min-height: 64px;
+      padding: 8px 0;
+    }
+
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      text-decoration: none;
+      font-weight: 900;
+      letter-spacing: 0.8px;
+      font-size: 18px;
+    }
+
+    .brand-accent {
+      color: var(--orange);
+    }
+
+    .brand-tag {
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      background: var(--paper-deep);
+      border: 1.5px solid var(--ink);
+      border-radius: 6px;
+      padding: 2px 7px;
+      margin-left: 4px;
+    }
+
+    .nav-links {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 16px;
+      list-style: none;
+      margin: 0;
+      padding: 0;
+    }
+
+    .nav-links a {
+      text-decoration: none;
+      font-weight: 700;
+      font-size: 14px;
+    }
+
+    .nav-links a:hover {
+      color: var(--blue);
+    }
+
+    .nav-links a[aria-current="page"] {
+      color: var(--blue);
+      text-decoration: underline;
+      text-underline-offset: 4px;
+    }
+
+    /* Buttons */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 12px 20px;
+      border-radius: 12px;
+      border: 2.5px solid var(--ink);
+      font-weight: 800;
+      font-size: 15px;
+      text-decoration: none;
+      box-shadow: 0 3px 0 var(--ink);
+      transition: transform 140ms ease, background-color 140ms ease;
+    }
+
+    .btn:hover {
+      transform: translateY(-1px);
+    }
+
+    .btn-sm {
+      padding: 8px 14px;
+      font-size: 13px;
+      border-width: 2px;
+      box-shadow: 0 2px 0 var(--ink);
+    }
+
+    .btn-primary {
+      background: var(--yellow);
+      color: var(--ink);
+    }
+
+    .btn-primary:hover {
+      background: var(--yellow-hover);
+    }
+
+    .btn-secondary {
+      background: var(--surface);
+      color: var(--ink);
+    }
+
+    .btn-secondary:hover {
+      background: var(--paper-deep);
+    }
+
+    /* Hero Banner */
+    .hero {
+      background: linear-gradient(135deg, #166CC2 0%, #0E4B94 100%);
+      color: #FFFFFF;
+      padding: 52px 0 48px;
+      border-bottom: 4px solid var(--ink);
+    }
+
+    .hero-eyebrow {
+      display: inline-block;
+      background: var(--yellow);
+      color: var(--ink);
+      font-weight: 900;
+      font-size: 11px;
+      letter-spacing: 1.2px;
+      text-transform: uppercase;
+      padding: 5px 11px;
+      border-radius: 6px;
+      border: 2px solid var(--ink);
+      margin-bottom: 14px;
+    }
+
+    .hero h1 {
+      margin: 0 0 12px;
+      font-size: clamp(32px, 5vw, 46px);
+      line-height: 1.12;
+      letter-spacing: -0.01em;
+    }
+
+    .hero-lead {
+      max-width: 740px;
+      margin: 0 0 24px;
+      font-size: clamp(16px, 2.2vw, 19px);
+      line-height: 1.55;
+      color: rgba(255, 255, 255, 0.94);
+    }
+
+    .hero-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 28px;
+    }
+
+    .hero-facts {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 12px;
+    }
+
+    .hero-fact {
+      background: rgba(255, 255, 255, 0.12);
+      border: 1.5px solid rgba(255, 255, 255, 0.28);
+      border-radius: 12px;
+      padding: 12px 14px;
+    }
+
+    .hero-fact strong {
+      display: block;
+      font-size: 15px;
+      margin-bottom: 2px;
+    }
+
+    .hero-fact span {
+      font-size: 13px;
+      color: rgba(255, 255, 255, 0.88);
+    }
+
+    /* Sections */
+    .section {
+      padding: 48px 0;
+    }
+
+    .section-alt {
+      background: var(--paper-deep);
+      border-top: 2px solid var(--border);
+      border-bottom: 2px solid var(--border);
+    }
+
+    .section-kicker {
+      display: inline-block;
+      color: var(--teal);
+      font-weight: 900;
+      font-size: 12px;
+      letter-spacing: 1.3px;
+      text-transform: uppercase;
+      margin-bottom: 6px;
+    }
+
+    .section-head {
+      max-width: 760px;
+      margin-bottom: 26px;
+    }
+
+    .section-head h2 {
+      margin: 0 0 10px;
+      font-size: clamp(24px, 3.6vw, 32px);
+      line-height: 1.2;
+      color: var(--ink);
+    }
+
+    .section-head p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 16px;
+    }
+
+    /* Cards */
+    .feature-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+      gap: 18px;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 2.5px solid var(--ink);
+      border-radius: var(--radius-md);
+      padding: 22px 24px;
+      box-shadow: var(--shadow-ink);
+    }
+
+    .card h3 {
+      margin: 0 0 8px;
+      font-size: 18px;
+      color: var(--blue);
+    }
+
+    .card p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 14.5px;
+    }
+
+    /* Screenshots Gallery */
+    .screenshots-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 18px;
+    }
+
+    .shot-card {
+      margin: 0;
+      background: var(--surface);
+      border: 2.5px solid var(--ink);
+      border-radius: var(--radius-md);
+      overflow: hidden;
+      box-shadow: var(--shadow-soft);
+      display: flex;
+      flex-direction: column;
+    }
+
+    .shot-card img {
+      width: 100%;
+      height: auto;
+      background: #103260;
+    }
+
+    .shot-card figcaption {
+      padding: 12px 14px;
+      font-size: 13.5px;
+      line-height: 1.45;
+      color: var(--muted);
+      border-top: 2px solid var(--ink);
+    }
+
+    .shot-card figcaption strong {
+      display: block;
+      color: var(--ink);
+      font-size: 14px;
+      margin-bottom: 2px;
+    }
+
+    /* Company Details Grid */
+    .company-layout {
+      display: grid;
+      grid-template-columns: 1.15fr 1fr;
+      gap: 22px;
+      align-items: start;
+    }
+
+    .company-story p {
+      margin: 0 0 14px;
+      color: var(--ink);
+      font-size: 15.5px;
+    }
+
+    .company-story p:last-child {
+      margin-bottom: 0;
+    }
+
+    .entity-dl {
+      margin: 0;
+      display: grid;
+      gap: 12px;
+    }
+
+    .entity-row {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      padding-bottom: 11px;
+      border-bottom: 1.5px solid var(--border);
+    }
+
+    .entity-row:last-child {
+      padding-bottom: 0;
+      border-bottom: none;
+    }
+
+    .entity-row dt {
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: 0.9px;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+
+    .entity-row dd {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--ink);
+    }
+
+    .inline-link {
+      color: var(--teal);
+      font-weight: 700;
+      text-decoration: none;
+    }
+
+    .inline-link:hover {
+      text-decoration: underline;
+    }
+
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.9em;
+      background: var(--paper);
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      padding: 1px 6px;
+    }
+
+    /* Footer */
+    .site-footer {
+      border-top: 3px solid var(--ink);
+      background: var(--surface);
+      padding: 26px 0 34px;
+      color: var(--muted);
+      font-size: 13.5px;
+    }
+
+    .footer-inner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 14px;
+    }
+
+    .footer-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 16px;
+    }
+
+    .footer-links a {
+      color: var(--teal);
+      font-weight: 700;
+      text-decoration: none;
+    }
+
+    .footer-links a:hover {
+      text-decoration: underline;
+    }
+
+    @media (max-width: 920px) {
+      .screenshots-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+
+      .company-layout {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    @media (max-width: 560px) {
+      .screenshots-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .hero {
+        padding: 36px 0 34px;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      html {
+        scroll-behavior: auto;
+      }
+
+      .btn {
+        transition: none;
+      }
+    }
+  </style>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <header class="site-nav">
+    <div class="container nav-inner">
+      <a class="brand" href="/about" aria-label="PlayAid LLC and TrioEvo About Page">
+        <svg viewBox="0 0 64 64" width="34" height="34" aria-hidden="true">
+          <rect x="3" y="3" width="58" height="58" rx="14" fill="#FAF7F0" stroke="#2C2C2C" stroke-width="4" />
+          <polygon points="32,10 43,30 21,30" fill="#007ED9" stroke="#007ED9" stroke-width="1.5" stroke-linejoin="round" />
+          <circle cx="20" cy="44" r="9.5" fill="#940E65" />
+          <g transform="translate(34 32) scale(0.75)">
+            <polygon points="14.8,1.8 12.5,11.8 22.4,9.2 9.2,28.2 11.5,18.2 1.6,20.8" fill="#DF5A00" stroke="#DF5A00" stroke-width="1.4" stroke-linejoin="round" />
+          </g>
+        </svg>
+        <span>TRIO<span class="brand-accent">EVO</span> <span class="brand-tag">PlayAid LLC</span></span>
+      </a>
+      <nav aria-label="Primary">
+        <ul class="nav-links">
+          <li><a href="/about" aria-current="page">About</a></li>
+          <li><a href="/guide">Game Guide</a></li>
+          <li><a href="/support">Support</a></li>
+          <li><a href="/privacy">Privacy Policy</a></li>
+          <li><a class="btn btn-primary btn-sm" href="/">Play Free</a></li>
+        </ul>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="hero">
+      <div class="container">
+        <div class="hero-eyebrow">PlayAid LLC &middot; San Francisco, California</div>
+        <h1>TrioEvo, developed by PlayAid LLC</h1>
+        <p class="hero-lead">
+          PlayAid LLC is an independent software and game studio based in San Francisco, California.
+          We design, engineer, and publish <strong>TrioEvo</strong> (<code>com.trioevo.app</code>) —
+          a fast, offline-first pattern-matching roguelike for Web, iOS, and Android with zero ads,
+          zero in-app purchases, and zero accounts required.
+        </p>
+        <div class="hero-actions">
+          <a class="btn btn-primary" href="/">Play TrioEvo Free on Web</a>
+          <a class="btn btn-secondary" href="/guide">Explore the Game Guide</a>
+          <a class="btn btn-secondary" href="/support">Support &amp; Contact</a>
+        </div>
+        <div class="hero-facts">
+          <div class="hero-fact">
+            <strong>PlayAid LLC</strong>
+            <span>Developer &amp; publisher &middot; San Francisco, CA</span>
+          </div>
+          <div class="hero-fact">
+            <strong>Web, iOS &amp; Android</strong>
+            <span>Play instantly in browser or on mobile</span>
+          </div>
+          <div class="hero-fact">
+            <strong>100% Free &amp; Offline-First</strong>
+            <span>Zero ads, zero microtransactions, local saves</span>
+          </div>
+          <div class="hero-fact">
+            <strong>Colorblind-Safe Design</strong>
+            <span>High-contrast shapes, badges &amp; large text</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" aria-labelledby="what-trioevo-does">
+      <div class="container">
+        <div class="section-head">
+          <span class="section-kicker">OUR FLAGSHIP GAME</span>
+          <h2 id="what-trioevo-does">What TrioEvo Does</h2>
+          <p>
+            TrioEvo pairs classic 3-card attribute pattern matching with deep roguelike buildcraft.
+            Spot 3 cards whose active traits (Shape, Color, Number, Shading, and Background) are each
+            all the same or all different to trigger weapon combos, counter-parry boss wind-ups, and
+            evolve your loadout across solo and co-op runs.
+          </p>
+        </div>
+
+        <div class="feature-grid">
+          <article class="card">
+            <h3>5-World Adventure Campaign</h3>
+            <p>
+              Battle through 59 handcrafted campaign stages, rescue 14 playable animal fighters with
+              Golden Keys, unlock personal fighter Skill Webs, and upgrade gear at Camp.
+            </p>
+          </article>
+          <article class="card">
+            <h3>60 Weapons &amp; 180+ Evolutions</h3>
+            <p>
+              Pair Armory weapons into synergistic evolutions with real-time Counter-Parries,
+              burn/freeze/lightning cascades, and a 30-node synergy web built for replayable runs.
+            </p>
+          </article>
+          <article class="card">
+            <h3>Starfall Summit &amp; 2&ndash;4P Co-Op</h3>
+            <p>
+              Draft builds across branching roguelike climbs with 20 Ascension tiers, daily mutator
+              seeds, and optional 2&ndash;4 player online Co-Op rooms with shared boss HP and Quick-Gifts.
+            </p>
+          </article>
+          <article class="card">
+            <h3>Free Play, Style &amp; Accessibility</h3>
+            <p>
+              Relax in untimed Zen Endless or chase Daily 3-Minute Score Attack medals, dress up
+              fighters with 58 free cosmetics, and customize colorblind badges, text size, and audio.
+            </p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section section-alt" aria-labelledby="screenshots-heading">
+      <div class="container">
+        <div class="section-head">
+          <span class="section-kicker">IN-GAME SCREENSHOTS</span>
+          <h2 id="screenshots-heading">Inside TrioEvo on Mobile</h2>
+          <p>
+            Captured directly from TrioEvo's production iOS interface — featuring live synthesized
+            audio, custom 16-bone animal fighter rigs, and crisp colorblind-safe cards.
+          </p>
+        </div>
+
+        <div class="screenshots-grid">
+          <figure class="shot-card">
+            <img
+              src="/about/01-combat-combos.webp"
+              alt="TrioEvo live battle showing a 3-card trio match firing weapon combos against an animated boss"
+              width="560"
+              height="1217"
+              fetchpriority="high"
+            >
+            <figcaption>
+              <strong>Real-Time Trio Combat</strong>
+              Match 3-card trios to unleash Armory combos and Counter-Parry incoming boss attacks.
+            </figcaption>
+          </figure>
+
+          <figure class="shot-card">
+            <img
+              src="/about/02-adventure-map.webp"
+              alt="TrioEvo Adventure Mode world map with handcrafted campaign stages and Golden Key rescues"
+              width="560"
+              height="1217"
+              loading="lazy"
+            >
+            <figcaption>
+              <strong>5-World Adventure Map</strong>
+              Journey across 59 handcrafted stages, rescue caged animal friends, and master boss fights.
+            </figcaption>
+          </figure>
+
+          <figure class="shot-card">
+            <img
+              src="/about/03-armory-evolutions.webp"
+              alt="TrioEvo Armory screen highlighting weapon pairs and awakened weapon evolutions"
+              width="560"
+              height="1217"
+              loading="lazy"
+            >
+            <figcaption>
+              <strong>60 Weapons &amp; 180+ Evolutions</strong>
+              Combine synergistic Armory relics into powerful late-run weapon evolutions.
+            </figcaption>
+          </figure>
+
+          <figure class="shot-card">
+            <img
+              src="/about/04-starfall-summit.webp"
+              alt="TrioEvo Starfall Summit roguelike climb map supporting solo climbs, daily runs, and 2-4P Co-Op"
+              width="560"
+              height="1217"
+              loading="lazy"
+            >
+            <figcaption>
+              <strong>Starfall Summit &amp; Co-Op</strong>
+              Climb branching roguelike routes solo or team up with 2&ndash;4 players via room codes.
+            </figcaption>
+          </figure>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="company" aria-labelledby="company-heading">
+      <div class="container">
+        <div class="section-head">
+          <span class="section-kicker">PUBLISHER &amp; LEGAL ENTITY</span>
+          <h2 id="company-heading">About PlayAid LLC</h2>
+          <p>
+            Official organization, publishing, and contact details for PlayAid LLC and TrioEvo.
+          </p>
+        </div>
+
+        <div class="company-layout">
+          <div class="card company-story">
+            <h3>Independent Craft, Privacy-First Design</h3>
+            <p>
+              <strong>TrioEvo is developed and published by PlayAid LLC</strong>, a California
+              limited liability company headquartered in San Francisco, California.
+            </p>
+            <p>
+              We build tactile, approachable games that respect players' time and privacy: TrioEvo
+              runs completely offline for solo play, requires no user accounts or personal data,
+              contains no ads or in-app purchases, and keeps all cosmetics and modes 100% free.
+            </p>
+            <p>
+              Need help with TrioEvo, want to report a bug, or have a privacy or data-deletion
+              request? Visit our <a class="inline-link" href="/support">Player Support &amp; FAQ</a>
+              page, review our <a class="inline-link" href="/privacy">Privacy Policy</a>, or reach
+              our team directly by email.
+            </p>
+          </div>
+
+          <div class="card">
+            <h3>Organization Details</h3>
+            <dl class="entity-dl">
+              <div class="entity-row">
+                <dt>Legal Entity</dt>
+                <dd>PlayAid LLC</dd>
+              </div>
+              <div class="entity-row">
+                <dt>Headquarters</dt>
+                <dd>San Francisco, California, United States</dd>
+              </div>
+              <div class="entity-row">
+                <dt>D-U-N-S Number</dt>
+                <dd><code>150143418</code></dd>
+              </div>
+              <div class="entity-row">
+                <dt>Published App</dt>
+                <dd>TrioEvo (<code>com.trioevo.app</code>)</dd>
+              </div>
+              <div class="entity-row">
+                <dt>Corporate Contact</dt>
+                <dd><a class="inline-link" href="mailto:nathan@playaid.app">nathan@playaid.app</a></dd>
+              </div>
+              <div class="entity-row">
+                <dt>TrioEvo Support &amp; Privacy</dt>
+                <dd><a class="inline-link" href="mailto:nathan@trioevo.com">nathan@trioevo.com</a></dd>
+              </div>
+              <div class="entity-row">
+                <dt>Policies &amp; Documentation</dt>
+                <dd>
+                  <a class="inline-link" href="/privacy">Privacy Policy</a> &middot;
+                  <a class="inline-link" href="/support">Support &amp; FAQ</a> &middot;
+                  <a class="inline-link" href="/guide">Game Guide</a>
+                </dd>
+              </div>
+            </dl>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <span>&copy; 2026 PlayAid LLC &middot; San Francisco, CA &middot; All rights reserved.</span>
+      <div class="footer-links">
+        <a href="/">Play TrioEvo</a>
+        <a href="/guide">Guide</a>
+        <a href="/support">Support</a>
+        <a href="/privacy">Privacy Policy</a>
+        <a href="mailto:nathan@trioevo.com">Contact</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

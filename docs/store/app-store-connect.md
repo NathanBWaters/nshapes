@@ -17,8 +17,8 @@ Ready-to-paste metadata, verified character counts, privacy declarations, age ra
 | **Secondary Category** | Games — **Card** |
 | **Made for Kids** | **No** (General Audience) |
 | **Pricing & Availability** | **Free** (No In-App Purchases, No Ads) |
-| **Copyright** | `2026 Nathan Waters` |
-| **Content Rights** | Contains third-party content? **Yes** → Have all necessary rights? **Yes** *(Select UI/ability icons from Game-icons.net under CC BY 3.0 with attribution on `support.html`; all code, 16-bone skeletal character rigs, cosmetics, and procedural audio synthesis are original to Nathan Waters.)* |
+| **Copyright** | `2026 PlayAid LLC` |
+| **Content Rights** | Contains third-party content? **Yes** → Have all necessary rights? **Yes** *(Select UI/ability icons from Game-icons.net under CC BY 3.0 with attribution on `support.html`; all code, 16-bone skeletal character rigs, cosmetics, and procedural audio synthesis are original to PlayAid LLC.)* |
 
 ---
 
@@ -72,8 +72,9 @@ Welcome to TrioEvo v1.0!
 ### URLs *(all verified HTTP 200 live on Cloudflare Workers — `trioevo.com`)*
 - **Support URL:** `https://trioevo.com/support`
 - **Marketing URL:** `https://trioevo.com/`
+- **About / Publisher URL:** `https://trioevo.com/about`
 - **Privacy Policy URL:** `https://trioevo.com/privacy`
-- **Developer Contact Email:** `nathan@trioevo.com`
+- **Developer Contact Email:** `nathan@trioevo.com` *(PlayAid LLC corporate: `nathan@playaid.app`)*
 
 ---
 
@@ -149,7 +150,7 @@ Apple's updated age rating scale uses **4+**, **9+**, **13+**, **16+**, and **18
 ## 7. App Review Information & Notes
 
 - **Sign-In Required:** **No** (leave unchecked — zero accounts or login anywhere in the app).
-- **Contact Information:** Enter Nathan Waters' contact phone number and `nathan@trioevo.com` in the App Store Connect form.
+- **Contact Information:** Enter PlayAid LLC's contact phone number and `nathan@trioevo.com` in the App Store Connect form.
 - **Notes for Reviewer:**
 
 ```text

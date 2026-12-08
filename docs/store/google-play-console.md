@@ -53,7 +53,8 @@ DESIGNED FOR CLARITY, ACCESSIBILITY & GAME FEEL
 
 ### Contact & Legal URLs *(all verified HTTP 200 live on Cloudflare Workers — `trioevo.com`)*
 - **Privacy Policy URL:** `https://trioevo.com/privacy`
-- **Website / Support URL:** `https://trioevo.com/support`
+- **Website / About Publisher URL:** `https://trioevo.com/about` *(PlayAid LLC)*
+- **Support URL:** `https://trioevo.com/support`
 - **Developer Email:** `nathan@trioevo.com`
 
 ---

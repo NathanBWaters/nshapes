@@ -1687,7 +1687,7 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
               )}
 
               <Text style={styles.versionCaption} testID="options-version">
-                TrioEvo v{displayStoreVersion} (build {displayBuildVersion})
+                TrioEvo v{displayStoreVersion} (build {displayBuildVersion}) · © 2026 PlayAid LLC
               </Text>
             </ScrollView>
 

@@ -107,9 +107,32 @@ describe('PR, OpenGraph, DOJO Landing, Trailer & Playtest Suite ([TP-06..09, TP-
         expect(page).toContain('"@type": "FAQPage"');
         expect(page).not.toContain('/dojo');
       }
+      expect(readText('public/sitemap.xml')).toContain('https://trioevo.com/about');
       expect(readText('public/sitemap.xml')).toContain('https://trioevo.com/guide');
       expect(readText('public/robots.txt')).toContain('https://trioevo.com/sitemap.xml');
       expect(readText('wrangler.jsonc')).toContain('"trioevo.com"');
+      expect(readText('wrangler.jsonc')).toContain('"/about"');
+
+      // PlayAid LLC About page & consistent legal attribution across public pages
+      const aboutHtml = readText('public/about/index.html');
+      expect(aboutHtml).toContain('PlayAid LLC');
+      expect(aboutHtml).toContain('San Francisco');
+      expect(aboutHtml).toContain('150143418');
+      expect(aboutHtml).toContain('nathan@playaid.app');
+      expect(aboutHtml).toContain('nathan@trioevo.com');
+      expect(aboutHtml).toContain('/about/01-combat-combos.webp');
+      expect(fs.existsSync(path.join(ROOT, 'public/about/01-combat-combos.webp'))).toBe(true);
+      for (const publicFile of [
+        'public/about/index.html',
+        'public/privacy.html',
+        'public/support.html',
+        'public/guide/index.html',
+        'app/+html.tsx',
+      ]) {
+        const content = readText(publicFile);
+        expect(content).toContain('PlayAid LLC');
+        expect(content).not.toContain('Nathan Waters');
+      }
 
       // Responsive Storybook styles + reduced-motion respect
       expect(css).toContain('#F4EFE6');

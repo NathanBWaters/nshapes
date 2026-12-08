@@ -53,6 +53,8 @@ jobs:
           test ! -d dist/dev
           test ! -d dist/dojo
           test -f dist/index.html
+          test -f dist/about/index.html
+          test -f dist/about/01-combat-combos.webp
           test -f dist/privacy.html
           test -f dist/support.html
           test -f dist/guide/index.html
