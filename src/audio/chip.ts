@@ -273,6 +273,10 @@ export class Chip {
   private dyingVoices: DyingVoice[] = [];
   private dyingTimer: ReturnType<typeof setTimeout> | null = null;
   private gestureUnlocked = false;
+  private autoplayBlocked = false;
+  private lastAwaitingGesture = false;
+  private autoplayListeners = new Set<() => void>();
+  private stateChangeWatched = new WeakSet<AudioContext>();
   private sidechainPrimed = false;
   private lastMusicDuckAt = -Infinity;
   private lastMusicDuckEnd = -Infinity;
@@ -405,26 +409,92 @@ export class Chip {
     };
   }
 
-  private canActivateWebAudio(): boolean {
-    if (Platform.OS !== 'web') return true;
-    if (this.gestureUnlocked) return true;
-    const ua =
-      typeof navigator !== 'undefined'
-        ? (navigator as unknown as { userActivation?: { hasBeenActive?: boolean } }).userActivation
-        : undefined;
-    if (ua && ua.hasBeenActive === false) return false;
-    return true;
+  /**
+   * True on Web when playback was attempted while the browser's autoplay policy
+   * held Web Audio suspended/disallowed until a user gesture.
+   */
+  get isAwaitingUserGesture(): boolean {
+    if (Platform.OS !== 'web') return false;
+    if (this.live && this.live.state === 'running') return false;
+    return this.autoplayBlocked || (this.live?.state === 'suspended' && !this.gestureUnlocked);
   }
 
-  /** Create the context lazily (must happen after a user gesture on the web). */
-  ensure(fromUserGesture = false): boolean {
-    if (fromUserGesture) this.gestureUnlocked = true;
+  /** Subscribe to autoplay/running state transitions on the live AudioContext. */
+  subscribeAutoplayState(listener: () => void): () => void {
+    this.autoplayListeners.add(listener);
+    return () => {
+      this.autoplayListeners.delete(listener);
+    };
+  }
+
+  private notifyAutoplayState(force = false): void {
+    const awaiting = this.isAwaitingUserGesture;
+    if (!force && awaiting === this.lastAwaitingGesture) return;
+    this.lastAwaitingGesture = awaiting;
+    this.autoplayListeners.forEach((fn) => {
+      try {
+        fn();
+      } catch {
+        /* ignore subscriber errors */
+      }
+    });
+  }
+
+  /** Mark the live hardware context as running (clears awaiting-gesture flag & notifies listeners). */
+  markLiveRunning(ctx?: AudioContext | null): void {
+    if (ctx && this.live && ctx !== this.live) return;
+    const live = ctx ?? this.live;
+    if (!live || live.state !== 'running') return;
+    const changed = !this.gestureUnlocked || this.autoplayBlocked || this.lastAwaitingGesture;
+    this.gestureUnlocked = true;
+    this.autoplayBlocked = false;
+    this.notifyAutoplayState(changed);
+  }
+
+  private watchLiveContextState(ctx: AudioContext): void {
+    if (this.stateChangeWatched.has(ctx)) return;
+    this.stateChangeWatched.add(ctx);
+    if (typeof ctx.addEventListener !== 'function') return;
+    try {
+      ctx.addEventListener('statechange', () => {
+        if (this.live !== ctx) return;
+        if (ctx.state === 'running') {
+          this.markLiveRunning(ctx);
+        } else if (ctx.state === 'suspended' || (ctx.state as string) === 'interrupted') {
+          this.notifyAutoplayState(true);
+        }
+      });
+    } catch {
+      /* ignore non-standard AudioContext EventTarget */
+    }
+  }
+
+  private getWebAutoplayPolicy(): 'allowed' | 'allowed-muted' | 'disallowed' | null {
+    if (Platform.OS !== 'web' || typeof navigator === 'undefined') return null;
+    const nav = navigator as unknown as {
+      getAutoplayPolicy?: (type: string) => 'allowed' | 'allowed-muted' | 'disallowed';
+    };
+    if (typeof nav.getAutoplayPolicy !== 'function') return null;
+    try {
+      return nav.getAutoplayPolicy('audiocontext');
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Create or check the AudioContext lazily.
+   *
+   * On Web before a user gesture, probes at most once (unless `navigator.getAutoplayPolicy`
+   * explicitly reports disallowed) so returning players with Chrome MEI, installed PWAs, and
+   * autoplay-enabled browsers get title music immediately on load, while strict autoplay
+   * browsers avoid repeated `AudioContext` construction, `resume()` spam, or scheduling
+   * voices onto a frozen `currentTime === 0` clock.
+   */
+  ensure(fromUserGesture = false, resumeIfSuspended = true): boolean {
     // Offline rendering swaps `ctx` temporarily via `useContext` — never block or resume hardware audio.
     if (this.ctx && this.ctx !== this.live) return true;
     if (!getIsAppActive()) return false;
-    // On Web before the first user gesture, avoid constructing AudioContext or spamming resume()
-    // (which logs autoplay warnings and queues voices onto a frozen currentTime === 0 clock).
-    if (!fromUserGesture && !this.canActivateWebAudio()) return false;
     if (this.ctx) {
       if (this.live && this.live.state === 'closed') {
         // Recover cleanly from a closed AudioContext instead of scheduling onto a dead context forever
@@ -438,15 +508,30 @@ export class Chip {
         // iOS reports 'interrupted' after calls/app switches, not just 'suspended'
         if (this.live && this.live.state !== 'running') {
           if (Platform.OS !== 'web') configureNativeSession(true);
-          if (fromUserGesture || this.canActivateWebAudio()) {
+          if (resumeIfSuspended && (fromUserGesture || Platform.OS !== 'web' || this.gestureUnlocked)) {
             void Promise.resolve(this.live.resume()).catch(() => undefined);
           }
           // On Web, do not queue live voices onto a suspended context (they burst simultaneously on first click)
           if (Platform.OS === 'web' && !fromUserGesture && this.live.state === 'suspended') {
+            if (!this.gestureUnlocked) {
+              this.autoplayBlocked = true;
+              this.notifyAutoplayState();
+            }
             return false;
           }
+        } else if (this.live && this.live.state === 'running') {
+          this.markLiveRunning(this.live);
         }
         return true;
+      }
+    }
+    if (Platform.OS === 'web' && !fromUserGesture && !this.gestureUnlocked) {
+      if (this.autoplayBlocked) return false;
+      const policy = this.getWebAutoplayPolicy();
+      if (policy === 'disallowed' || policy === 'allowed-muted') {
+        this.autoplayBlocked = true;
+        this.notifyAutoplayState();
+        return false;
       }
     }
     const Ctor = getAudioContextCtor();
@@ -463,7 +548,14 @@ export class Chip {
       }
       this.live = ctx;
       this.wire(ctx);
+      this.watchLiveContextState(ctx);
+      if (ctx.state === 'running') {
+        this.markLiveRunning(ctx);
+        return true;
+      }
       if (Platform.OS === 'web' && !fromUserGesture && ctx.state === 'suspended') {
+        this.autoplayBlocked = true;
+        this.notifyAutoplayState();
         return false;
       }
       return true;

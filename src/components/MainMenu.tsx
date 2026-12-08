@@ -16,7 +16,7 @@ import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
 import { DISCORD_URL } from '@/utils/storeUrls';
 import { triggerHaptic } from '@/utils/haptics';
 import { playSound } from '@/utils/sounds';
-import { band } from '@/audio';
+import { band, isAudioAwaitingGesture, subscribeAudioUnlock, unlockAudio } from '@/audio';
 import { useKeyboardActive } from '@/utils/keybindings';
 import { KEY_PRIORITY, useKeyboardNav } from '@/hooks/useKeyboardNav';
 import { usePointerTilt } from '@/hooks/usePointerTilt';
@@ -276,6 +276,9 @@ const MainMenu: React.FC<MainMenuProps> = ({
   const [outgoingMascotIndex, setOutgoingMascotIndex] = useState<number | null>(null);
   const outgoingSwapTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [heroPressed, setHeroPressed] = useState(false);
+  const [awaitingAudioGesture, setAwaitingAudioGesture] = useState<boolean>(() =>
+    typeof isAudioAwaitingGesture === 'function' ? isAudioAwaitingGesture() : false
+  );
   const [mascotReaction, setMascotReaction] = useState<FighterReactionEvent | null>(() =>
     reducedMotion ? null : { type: 'entrance', id: 1 }
   );
@@ -359,7 +362,16 @@ const MainMenu: React.FC<MainMenuProps> = ({
     if (typeof band?.playScreenMusic === 'function') {
       band.playScreenMusic('title');
     }
+    const syncAwaiting = () => {
+      if (typeof isAudioAwaitingGesture === 'function') {
+        setAwaitingAudioGesture(isAudioAwaitingGesture());
+      }
+    };
+    syncAwaiting();
+    const unsub =
+      typeof subscribeAudioUnlock === 'function' ? subscribeAudioUnlock(syncAwaiting) : undefined;
     return () => {
+      unsub?.();
       if (typeof band?.releaseScreenMusic === 'function') {
         band.releaseScreenMusic('title');
       } else if (typeof band?.stop === 'function' && band.current === 'title') {
@@ -740,6 +752,34 @@ const MainMenu: React.FC<MainMenuProps> = ({
             )}
           </View>
 
+          {Platform.OS === 'web' && awaitingAudioGesture && (
+            <Pressable
+              testID="menu-tap-for-music"
+              onPress={() => {
+                triggerHaptic('light');
+                if (typeof unlockAudio === 'function') {
+                  unlockAudio();
+                }
+                if (typeof isAudioAwaitingGesture === 'function') {
+                  setAwaitingAudioGesture(isAudioAwaitingGesture());
+                }
+              }}
+              hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+              accessibilityRole="button"
+              accessibilityLabel="Play music"
+              style={({ pressed }) => [
+                styles.musicUnlockPill,
+                pressed && styles.menuButtonPressed,
+                WEB_POINTER,
+              ]}
+            >
+              <Icon name="delapouite/sound-on" size={13} color={COLORS.slateCharcoal} noShadow />
+              <Text style={styles.musicUnlockPillText} numberOfLines={1}>
+                Play music
+              </Text>
+            </Pressable>
+          )}
+
           <View style={styles.utilityRightGroup}>
             <Pressable
               testID="menu-style-store"
@@ -1101,6 +1141,26 @@ const styles = StyleSheet.create({
   },
   styleUtilityBtn: {
     backgroundColor: '#FFF6D6',
+  },
+  musicUnlockPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 1,
+    gap: 4,
+    height: 36,
+    paddingHorizontal: 9,
+    borderRadius: 999,
+    backgroundColor: '#FFF6D6',
+    borderWidth: 1.5,
+    borderBottomWidth: 3,
+    borderColor: 'rgba(56, 56, 56, 0.28)',
+  },
+  musicUnlockPillText: {
+    fontFamily: BODY_FONT,
+    fontSize: 11,
+    fontWeight: '800',
+    color: COLORS.slateCharcoal,
   },
   styleCountDot: {
     position: 'absolute',

@@ -7,6 +7,7 @@
  *
  * Everything is synthesized by the chip (src/audio/chip.ts) — no audio files.
  */
+import { Platform } from 'react-native';
 import { getIsAppActive, subscribeAppActive } from '@/utils/appLifecycle';
 import { registerAudioInspector } from '@/utils/perfWatchdog';
 import { ambience } from './ambience';
@@ -75,12 +76,14 @@ export const setMusicEnabled = (on: boolean) => {
     band.halt();
     suspendIfSilent();
   } else if (prev && band.isPlaying) {
+    notifyAudioUnlockListeners();
     return;
   } else if (band.current) {
     band.play(band.current);
   } else {
     ambience.sync();
   }
+  notifyAudioUnlockListeners();
 };
 let sfxSetting = true;
 let sfxOverride: boolean | null = null;
@@ -101,6 +104,74 @@ export const setSfxOverride = (on: boolean | null) => {
 };
 
 let unlockedLiveCtx: AudioContext | null = null;
+let syncingPlayback = false;
+const audioUnlockListeners = new Set<() => void>();
+
+const notifyAudioUnlockListeners = () => {
+  audioUnlockListeners.forEach((fn) => {
+    try {
+      fn();
+    } catch {
+      /* ignore subscriber errors */
+    }
+  });
+};
+
+/**
+ * True on Web while music is enabled and the browser's autoplay policy is holding
+ * Web Audio suspended until the player's first interaction.
+ */
+export const isAudioAwaitingGesture = (): boolean =>
+  Platform.OS === 'web' && audioFlags.music && chip.isAwaitingUserGesture;
+
+/** Subscribe to Web Audio autoplay-lock / unlock state changes (for subtle UI cues). */
+export const subscribeAudioUnlock = (listener: () => void): (() => void) => {
+  audioUnlockListeners.add(listener);
+  return () => {
+    audioUnlockListeners.delete(listener);
+  };
+};
+
+const startPendingPlayback = (ctx: AudioContext, cushionSec = 2.2) => {
+  if (syncingPlayback) return;
+  if (!getIsAppActive() || ctx.state !== 'running') return;
+  syncingPlayback = true;
+  try {
+    setAudioSessionType('playback');
+    const alreadyUnlocked = unlockedLiveCtx === ctx;
+    unlockedLiveCtx = ctx;
+    chip.markLiveRunning(ctx);
+    if (band.current && audioFlags.music) {
+      if (!band.isPlaying) band.play(band.current);
+      else if (!alreadyUnlocked) band.cushion(cushionSec);
+    }
+    if (!alreadyUnlocked || !ambience.isPlaying) {
+      ambience.sync();
+    }
+  } finally {
+    syncingPlayback = false;
+  }
+  notifyAudioUnlockListeners();
+};
+
+/**
+ * Probe whether Web Audio is allowed to run immediately on load (Chrome MEI,
+ * installed PWA, Safari Allow Auto-Play) without calling `ctx.resume()` before a gesture.
+ */
+export const probeAutoplay = (): boolean => {
+  if (!getIsAppActive()) return false;
+  if (!audioFlags.music && !audioFlags.sfx) return false;
+  if (!chip.ensure(false, false)) {
+    notifyAudioUnlockListeners();
+    return false;
+  }
+  const ctx = chip.liveContext;
+  if (ctx && ctx.state === 'running') {
+    startPendingPlayback(ctx, 2.2);
+    return true;
+  }
+  return Platform.OS !== 'web';
+};
 
 /**
  * Unlock audio inside a real user gesture. iOS (Safari, Chrome, and installed
@@ -111,33 +182,24 @@ let unlockedLiveCtx: AudioContext | null = null;
 export const unlockAudio = () => {
   if (!getIsAppActive()) return;
   if (!audioFlags.music && !audioFlags.sfx) return;
-  if (!chip.ensure(true)) return;
-  const ctx = chip.liveContext;
-  if (!ctx) return;
   // Web Audio is "ambient" on iOS by default, so the ring/silent switch mutes
   // it. Mark this as playback audio while actively playing (Safari 16.4+).
   setAudioSessionType('playback');
+  if (!chip.ensure(true, false)) return;
+  const ctx = chip.liveContext;
+  if (!ctx) return;
   const needsSilentNudge = unlockedLiveCtx !== ctx || ctx.state !== 'running';
   if (ctx.state !== 'running') {
     unlockedLiveCtx = null;
     void Promise.resolve(ctx.resume())
       .then(() => {
         if (getIsAppActive() && ctx.state === 'running') {
-          unlockedLiveCtx = ctx;
-          if (band.current && audioFlags.music) {
-            if (!band.isPlaying) band.play(band.current);
-            else band.cushion(2.2);
-          }
-          ambience.sync();
+          startPendingPlayback(ctx, 2.2);
         }
       })
       .catch(() => undefined);
   } else {
-    const alreadyUnlocked = unlockedLiveCtx === ctx;
-    unlockedLiveCtx = ctx;
-    if (!alreadyUnlocked || !ambience.isPlaying) {
-      ambience.sync();
-    }
+    startPendingPlayback(ctx, 2.2);
   }
   if (needsSilentNudge) {
     try {
@@ -152,6 +214,19 @@ export const unlockAudio = () => {
 };
 
 const installGestureUnlock = () => {
+  // React to async AudioContext statechange transitions (e.g. iOS WebKit resuming after gesture or interruption)
+  chip.subscribeAutoplayState(() => {
+    const ctx = chip.liveContext;
+    if (ctx && ctx.state === 'running') {
+      if (getIsAppActive() && (audioFlags.music || audioFlags.sfx)) {
+        startPendingPlayback(ctx, 1.8);
+      }
+    } else if (ctx && ctx.state !== 'running') {
+      unlockedLiveCtx = null;
+    }
+    notifyAudioUnlockListeners();
+  });
+
   // Always monitor app foreground/background lifecycle so backgrounded apps never
   // keep Web Audio DSP or Band sequencers running (even on iOS 'playback' audioSession).
   subscribeAppActive((active) => {
@@ -167,20 +242,13 @@ const installGestureUnlock = () => {
     if (ctx && ctx.state !== 'closed') {
       setAudioSessionType('playback');
       if (ctx.state === 'running') {
-        if (audioFlags.music && band.current) {
-          if (!band.isPlaying) band.play(band.current);
-          else band.cushion(1.6);
-        }
-        ambience.sync();
+        startPendingPlayback(ctx, 1.6);
       } else {
+        unlockedLiveCtx = null;
         void Promise.resolve(ctx.resume())
           .then(() => {
             if (getIsAppActive() && ctx.state === 'running') {
-              if (audioFlags.music && band.current) {
-                if (!band.isPlaying) band.play(band.current);
-                else band.cushion(1.6);
-              }
-              ambience.sync();
+              startPendingPlayback(ctx, 1.6);
             }
           })
           .catch(() => undefined);
@@ -197,14 +265,21 @@ const installGestureUnlock = () => {
 
   if (typeof window === 'undefined' || typeof document === 'undefined') return;
   if (!chip.available) return;
-  const events = ['touchend', 'pointerup', 'click', 'keydown'];
+  // Include down-events for immediate desktop/Android unlock AND activation up/click/key events required by iOS WebKit.
+  const events = ['pointerdown', 'touchstart', 'mousedown', 'touchend', 'pointerup', 'click', 'keydown'];
   const handler = () => {
     if (!getIsAppActive()) return;
     if (!audioFlags.music && !audioFlags.sfx) return;
-    unlockAudio();
-    if (chip.liveContext?.state === 'running' && band.current && audioFlags.music && !band.isPlaying) {
-      band.play(band.current);
+    const live = chip.liveContext;
+    if (
+      live &&
+      live.state === 'running' &&
+      unlockedLiveCtx === live &&
+      (!audioFlags.music || !band.current || band.isPlaying)
+    ) {
+      return;
     }
+    unlockAudio();
   };
   // Keep listening: iOS can interrupt the context again later (calls, Siri, app switch)
   events.forEach(e => document.addEventListener(e, handler, { capture: true, passive: true }));

@@ -9,12 +9,17 @@
  */
 import fs from 'fs';
 import path from 'path';
+import { Platform } from 'react-native';
 import { __setAppActiveForTests } from '@/utils/appLifecycle';
 import {
   ambience,
   band,
+  isAudioAwaitingGesture,
+  probeAutoplay,
   setMusicEnabled,
   setSfxEnabled,
+  subscribeAudioUnlock,
+  unlockAudio,
 } from '@/audio';
 import { chip } from '@/audio/chip';
 import { resetAudioConfigForTests } from '@/audio/config';
@@ -497,5 +502,153 @@ describe('Phase-B Audio & Music Regressions (#84 #21–#26)', () => {
     );
     expect(src).toContain('Fighter Voices (14 Characters)');
     expect(src).not.toContain('Fighter Voices (6 Characters)');
+  });
+
+  it('[#27] Title music starts immediately on Web when browser permits autoplay (hasBeenActive=false, ctx.state=running)', () => {
+    const origOS = Platform.OS;
+    const g = globalThis as unknown as {
+      AudioContext?: unknown;
+      window?: { AudioContext?: unknown };
+      navigator?: { userActivation?: { hasBeenActive?: boolean } };
+    };
+    const origCtor = g.AudioContext;
+    const origWinCtor = g.window?.AudioContext;
+    const origNav = g.navigator;
+
+    const spy = makeSpyLiveContext();
+    spy.ctx.state = 'running';
+    class RunningWebAudioContext {
+      constructor() {
+        return spy.ctx as unknown as RunningWebAudioContext;
+      }
+    }
+
+    const c = chip as unknown as {
+      live: AudioContext | null;
+      ctx: BaseAudioContext | null;
+      gestureUnlocked: boolean;
+      autoplayBlocked: boolean;
+      lastAwaitingGesture: boolean;
+    };
+    const prev = { ...c };
+    c.live = null;
+    c.ctx = null;
+    c.gestureUnlocked = false;
+    c.autoplayBlocked = false;
+    c.lastAwaitingGesture = false;
+
+    Object.defineProperty(Platform, 'OS', { value: 'web', configurable: true });
+    g.AudioContext = RunningWebAudioContext;
+    if (g.window) g.window.AudioContext = RunningWebAudioContext;
+    Object.defineProperty(globalThis, 'navigator', {
+      value: { userActivation: { hasBeenActive: false } },
+      configurable: true,
+    });
+
+    try {
+      band.playScreenMusic('title');
+      expect(band.current).toBe('title');
+      expect(band.isPlaying).toBe(true);
+      expect(isAudioAwaitingGesture()).toBe(false);
+      expect(probeAutoplay()).toBe(true);
+    } finally {
+      band.stop();
+      Object.defineProperty(Platform, 'OS', { value: origOS, configurable: true });
+      g.AudioContext = origCtor;
+      if (g.window) g.window.AudioContext = origWinCtor;
+      Object.defineProperty(globalThis, 'navigator', { value: origNav, configurable: true });
+      c.live = prev.live;
+      c.ctx = prev.ctx;
+      c.gestureUnlocked = prev.gestureUnlocked;
+      c.autoplayBlocked = prev.autoplayBlocked;
+      c.lastAwaitingGesture = prev.lastAwaitingGesture;
+    }
+  });
+
+  it('[#28] unlockAudio() starts pending title music even when ctx is already running and reacts to async statechange', () => {
+    const origOS = Platform.OS;
+    const g = globalThis as unknown as {
+      AudioContext?: unknown;
+      window?: { AudioContext?: unknown };
+      navigator?: { userActivation?: { hasBeenActive?: boolean } };
+    };
+    const origCtor = g.AudioContext;
+    const origWinCtor = g.window?.AudioContext;
+    const origNav = g.navigator;
+
+    const spy = makeSpyLiveContext({ autoResolveResume: false });
+    const stateListeners: (() => void)[] = [];
+    (spy.ctx as unknown as { addEventListener: (ev: string, fn: () => void) => void }).addEventListener = (
+      ev: string,
+      fn: () => void
+    ) => {
+      if (ev === 'statechange') stateListeners.push(fn);
+    };
+    spy.ctx.state = 'suspended';
+
+    class SuspendedWebAudioContext {
+      constructor() {
+        return spy.ctx as unknown as SuspendedWebAudioContext;
+      }
+    }
+
+    const c = chip as unknown as {
+      live: AudioContext | null;
+      ctx: BaseAudioContext | null;
+      gestureUnlocked: boolean;
+      autoplayBlocked: boolean;
+      lastAwaitingGesture: boolean;
+    };
+    const prev = { ...c };
+    c.live = null;
+    c.ctx = null;
+    c.gestureUnlocked = false;
+    c.autoplayBlocked = false;
+    c.lastAwaitingGesture = false;
+
+    Object.defineProperty(Platform, 'OS', { value: 'web', configurable: true });
+    g.AudioContext = SuspendedWebAudioContext;
+    if (g.window) g.window.AudioContext = SuspendedWebAudioContext;
+    Object.defineProperty(globalThis, 'navigator', {
+      value: { userActivation: { hasBeenActive: false } },
+      configurable: true,
+    });
+
+    const unlockNotifications = jest.fn();
+    const unsub = subscribeAudioUnlock(unlockNotifications);
+
+    try {
+      // 1. Blocked on load -> awaits gesture, band not playing yet
+      band.playScreenMusic('title');
+      expect(band.current).toBe('title');
+      expect(band.isPlaying).toBe(false);
+      expect(isAudioAwaitingGesture()).toBe(true);
+
+      // 2. Async WebKit statechange transitions context to running -> automatically starts title music!
+      spy.ctx.state = 'running';
+      stateListeners.forEach((fn) => fn());
+      expect(band.isPlaying).toBe(true);
+      expect(isAudioAwaitingGesture()).toBe(false);
+      expect(unlockNotifications).toHaveBeenCalled();
+
+      // 3. If band was halted while ctx is running, calling unlockAudio() directly restarts band.play('title')!
+      band.halt();
+      expect(band.isPlaying).toBe(false);
+      expect(band.current).toBe('title');
+      unlockAudio();
+      expect(band.isPlaying).toBe(true);
+    } finally {
+      unsub();
+      band.stop();
+      Object.defineProperty(Platform, 'OS', { value: origOS, configurable: true });
+      g.AudioContext = origCtor;
+      if (g.window) g.window.AudioContext = origWinCtor;
+      Object.defineProperty(globalThis, 'navigator', { value: origNav, configurable: true });
+      c.live = prev.live;
+      c.ctx = prev.ctx;
+      c.gestureUnlocked = prev.gestureUnlocked;
+      c.autoplayBlocked = prev.autoplayBlocked;
+      c.lastAwaitingGesture = prev.lastAwaitingGesture;
+    }
   });
 });

@@ -1,7 +1,16 @@
 import { Platform } from 'react-native';
 import { getIsAppActive } from './appLifecycle';
-import { SettingsStorage, SoundStorage } from './storage';
-import { sfx, band, audioSupported, setSfxEnabled, unlockAudio, type SfxName } from '@/audio';
+import { MusicStorage, SettingsStorage, SoundStorage } from './storage';
+import {
+  sfx,
+  band,
+  audioSupported,
+  probeAutoplay,
+  setMusicEnabled,
+  setSfxEnabled,
+  unlockAudio,
+  type SfxName,
+} from '@/audio';
 
 export type SoundCategory =
   | 'cardSlide'
@@ -59,11 +68,27 @@ try {
   audioEnabled = true;
 }
 
+try {
+  if (typeof SettingsStorage?.getMusicEnabled === 'function' && typeof setMusicEnabled === 'function') {
+    setMusicEnabled(SettingsStorage.getMusicEnabled());
+  }
+} catch {
+  /* default audioFlags.music stays true */
+}
+
 if (typeof SoundStorage?.subscribe === 'function') {
   SoundStorage.subscribe((enabled) => {
     audioEnabled = enabled;
     if (typeof setSfxEnabled === 'function') {
       setSfxEnabled(enabled);
+    }
+  });
+}
+
+if (typeof MusicStorage?.subscribe === 'function') {
+  MusicStorage.subscribe((enabled) => {
+    if (typeof setMusicEnabled === 'function') {
+      setMusicEnabled(enabled);
     }
   });
 }
@@ -84,14 +109,19 @@ export const playSelect = (selectedCount: number): void => {
 export const initAudio = async (): Promise<void> => {
   // Always unlock the shared AudioContext even when SFX is muted so Music still plays on iOS/Web.
   if (!isChipReady() || !getIsAppActive()) return;
-  // On Web, avoid eagerly constructing/resuming AudioContext from mount effects before a user gesture
-  // (installGestureUnlock in src/audio/index.ts unlocks cleanly on the first real interaction).
   if (Platform.OS === 'web') {
     const ua =
       typeof navigator !== 'undefined'
         ? (navigator as unknown as { userActivation?: { hasBeenActive?: boolean } }).userActivation
         : undefined;
-    if (ua && ua.hasBeenActive === false) return;
+    if (ua && ua.hasBeenActive === false) {
+      // Probe once without calling resume(): immediately starts music if the browser allows autoplay
+      // (Chrome MEI, installed PWA, Safari Allow Auto-Play), and otherwise waits cleanly for first gesture.
+      if (typeof probeAutoplay === 'function') {
+        probeAutoplay();
+      }
+      return;
+    }
   }
   if (typeof unlockAudio === 'function') {
     unlockAudio();

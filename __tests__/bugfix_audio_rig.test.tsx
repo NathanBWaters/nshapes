@@ -1016,24 +1016,28 @@ describe('Audio engine regression fixes (BUG-AR-01 .. BUG-AR-09, BUG-AR-30)', ()
     }
   });
 
-  it('BUG-AR-30 (RT-09): ChipEngine.ensure() avoids pre-gesture Web AudioContext creation/resume spam and unlocks on unlockAudio()', () => {
+  it('BUG-AR-30 (RT-09): ChipEngine.ensure() probes autoplay at most once without pre-gesture resume spam, starts immediately when running, and unlocks on unlockAudio()', () => {
     const origOS = Platform.OS;
     const g = globalThis as unknown as {
       AudioContext?: unknown;
       window?: { AudioContext?: unknown };
-      navigator?: { userActivation?: { hasBeenActive?: boolean } };
+      navigator?: {
+        userActivation?: { hasBeenActive?: boolean };
+        getAutoplayPolicy?: (type: string) => 'allowed' | 'allowed-muted' | 'disallowed';
+      };
     };
     const origCtor = g.AudioContext;
     const origWinCtor = g.window?.AudioContext;
     const origNav = g.navigator;
 
     const ctorSpy = jest.fn();
+    let nextInitialState: AudioContextState = 'suspended';
     let createdMock: StrictMockAudioContext | null = null;
     class WebAudioContextMock {
       constructor() {
         ctorSpy();
         createdMock = makeStrictAudioContext({ initialTime: 0 });
-        createdMock.state = 'suspended';
+        createdMock.state = nextInitialState;
         return createdMock.ctx as unknown as WebAudioContextMock;
       }
     }
@@ -1042,26 +1046,60 @@ describe('Audio engine regression fixes (BUG-AR-01 .. BUG-AR-09, BUG-AR-30)', ()
       live: AudioContext | null;
       ctx: AudioContext | null;
       gestureUnlocked: boolean;
+      autoplayBlocked: boolean;
+      lastAwaitingGesture: boolean;
     };
     const prevLive = chipInternals.live;
     const prevCtx = chipInternals.ctx;
     const prevUnlocked = chipInternals.gestureUnlocked;
-    chipInternals.live = null;
-    chipInternals.ctx = null;
-    chipInternals.gestureUnlocked = false;
+    const prevBlocked = chipInternals.autoplayBlocked;
+    const prevAwaiting = chipInternals.lastAwaitingGesture;
+    const resetChip = () => {
+      chipInternals.live = null;
+      chipInternals.ctx = null;
+      chipInternals.gestureUnlocked = false;
+      chipInternals.autoplayBlocked = false;
+      chipInternals.lastAwaitingGesture = false;
+      ctorSpy.mockClear();
+      createdMock = null;
+    };
 
     Object.defineProperty(Platform, 'OS', { value: 'web', configurable: true });
     g.AudioContext = WebAudioContextMock;
     if (g.window) g.window.AudioContext = WebAudioContextMock;
-    Object.defineProperty(globalThis, 'navigator', {
-      value: { userActivation: { hasBeenActive: false } },
-      configurable: true,
-    });
 
     try {
+      // 1. Explicit getAutoplayPolicy('audiocontext') === 'disallowed': zero AudioContext constructed before gesture
+      resetChip();
+      Object.defineProperty(globalThis, 'navigator', {
+        value: {
+          userActivation: { hasBeenActive: false },
+          getAutoplayPolicy: () => 'disallowed',
+        },
+        configurable: true,
+      });
       expect(chip.ensure()).toBe(false);
       expect(chip.ensure()).toBe(false);
       expect(ctorSpy).not.toHaveBeenCalled();
+      expect(chip.isAwaitingUserGesture).toBe(true);
+
+      unlockAudio();
+      expect(ctorSpy).toHaveBeenCalledTimes(1);
+      expect(createdMock!.resume).toHaveBeenCalledTimes(1);
+
+      // 2. Unknown policy + browser enforces autoplay (ctx starts 'suspended'):
+      //    probes once without calling resume(), does not re-construct or queue at t=0, and unlocks cleanly on unlockAudio()
+      resetChip();
+      nextInitialState = 'suspended';
+      Object.defineProperty(globalThis, 'navigator', {
+        value: { userActivation: { hasBeenActive: false } },
+        configurable: true,
+      });
+      expect(chip.ensure()).toBe(false);
+      expect(chip.ensure()).toBe(false);
+      expect(ctorSpy).toHaveBeenCalledTimes(1);
+      expect(createdMock!.resume).not.toHaveBeenCalled();
+      expect(chip.isAwaitingUserGesture).toBe(true);
 
       unlockAudio();
       expect(ctorSpy).toHaveBeenCalledTimes(1);
@@ -1072,6 +1110,16 @@ describe('Audio engine regression fixes (BUG-AR-01 .. BUG-AR-09, BUG-AR-30)', ()
 
       createdMock!.state = 'running';
       expect(chip.ensure()).toBe(true);
+      expect(chip.isAwaitingUserGesture).toBe(false);
+
+      // 3. Browser permits autoplay (Chrome MEI / installed PWA / Safari Allow Auto-Play):
+      //    ctx starts 'running' even with hasBeenActive === false -> starts immediately on load!
+      resetChip();
+      nextInitialState = 'running';
+      expect(chip.ensure()).toBe(true);
+      expect(ctorSpy).toHaveBeenCalledTimes(1);
+      expect(createdMock!.resume).not.toHaveBeenCalled();
+      expect(chip.isAwaitingUserGesture).toBe(false);
     } finally {
       Object.defineProperty(Platform, 'OS', { value: origOS, configurable: true });
       g.AudioContext = origCtor;
@@ -1083,6 +1131,8 @@ describe('Audio engine regression fixes (BUG-AR-01 .. BUG-AR-09, BUG-AR-30)', ()
       chipInternals.live = prevLive;
       chipInternals.ctx = prevCtx;
       chipInternals.gestureUnlocked = prevUnlocked;
+      chipInternals.autoplayBlocked = prevBlocked;
+      chipInternals.lastAwaitingGesture = prevAwaiting;
     }
   });
 });
