@@ -847,6 +847,10 @@ function nextWorkletUnit(sim: number[]): number {
   return sim[32] / 4294967296;
 }
 
+/** Authentic hand-animated anime "on-twos" stop-motion cadence (12 FPS = 83.33ms per procedural rig pose). */
+const RIG_STEP_FPS = 12;
+const RIG_STEP_SEC = 1 / RIG_STEP_FPS;
+
 function stepSpring(
   state: number[],
   posIdx: number,
@@ -861,15 +865,11 @@ function stepSpring(
   'worklet';
   let pos = state[posIdx];
   let vel = state[velIdx];
-  if (dt > 0.022) {
-    const h = dt * 0.5;
+  const substeps = dt > 0.022 ? Math.ceil(dt / 0.02) : 1;
+  const h = dt / substeps;
+  for (let i = 0; i < substeps; i++) {
     vel += (k * (target - pos) - c * vel) * h;
     pos += vel * h;
-    vel += (k * (target - pos) - c * vel) * h;
-    pos += vel * h;
-  } else {
-    vel += (k * (target - pos) - c * vel) * dt;
-    pos += vel * dt;
   }
   if (pos < minVal) {
     pos = minVal;
@@ -1360,6 +1360,7 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
       0, 0, // 56..57: capeLagTx (pos, vel) for asymmetric cloth trailing!
       0, // 58: prevHeadYaw for rotational spin ear/gill aerodynamic lag!
       0, 0, 0, 0, 0, // 59..63: armInit, smArmLRot, smForeLRot, smArmRRot, smForeRRot (slew-limited continuous arm arcs!)
+      RIG_STEP_SEC, -1, // 64..65: 12 FPS stop-motion accumulator & last quantized step index
     ]);
 
     // Fire 120ms elastic face-plane squash-pop & contextual blink whenever emotion transitions (never hijack emote blinks!)
@@ -2596,7 +2597,7 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
     ]);
 
     /* -------------------------------------------------------------------- */
-    /* SINGLE UI-THREAD 60FPS ANIMATION LOOP (Zero Allocations!)            */
+    /* SINGLE UI-THREAD 12 FPS STEPPED POSE / 60 FPS VFX LOOP (0 Allocs!)   */
     /* -------------------------------------------------------------------- */
     useGuardedFrameCallback(
       (frameInfo) => {
@@ -2604,22 +2605,16 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
         const dtMs = frameInfo.timeSincePreviousFrame;
         if (dtMs === null || dtMs <= 0) return;
         const clampedMs = (dtMs > 50 ? 50 : dtMs) * safeTimeScale;
-        const dt = clampedMs / 1000;
+        const rawDt = clampedMs / 1000;
 
         const sim = simBuf.value;
-        const bPhase = (sim[0] + TAU * breathHz * moodRateMult * dt) % TAU;
-        const wPhase = (sim[1] + TAU * tailHz * moodRateMult * dt) % TAU;
-        const sPhase = (sim[2] + TAU * breathHz * IDLE_LOOP.goldenSwayRatio * moodRateMult * dt) % TAU;
-        const elapsedSec = (sim[3] + dt) % 10000;
-        sim[0] = bPhase;
-        sim[1] = wPhase;
-        sim[2] = sPhase;
-        sim[3] = elapsedSec;
 
-        // Step BOTH concurrent VFX channels independently (Slot A [0..5]: ground dust_puff, Slot B [6..11]: air VFX)
+        // Step BOTH concurrent VFX channels at snappy 60 FPS (Slot A [0..5]: ground dust_puff, Slot B [6..11]: air VFX)
         const vfx = vfxBuf.value;
+        let vfxActive = false;
         if (vfx[0] > 0 && vfx[1] < 1) {
-          const nextE = vfx[4] + dt;
+          vfxActive = true;
+          const nextE = vfx[4] + rawDt;
           vfx[4] = nextE;
           const dur = vfx[3] > 0.05 ? vfx[3] : 0.48;
           const p = nextE / dur;
@@ -2627,7 +2622,8 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
           if (p >= 1) vfx[0] = 0;
         }
         if (vfx[6] > 0 && vfx[7] < 1) {
-          const nextE = vfx[10] + dt;
+          vfxActive = true;
+          const nextE = vfx[10] + rawDt;
           vfx[10] = nextE;
           const dur = vfx[9] > 0.05 ? vfx[9] : 0.68;
           const p = nextE / dur;
@@ -2635,20 +2631,55 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
           if (p >= 1) vfx[6] = 0;
         }
 
-        // Advance compiled emote clock & detect keyframe VFX crossings
+        // Advance continuous master clock & emote clock, then quantize character pose updates to 12 FPS
+        const rawElapsedSec = (sim[3] + rawDt) % 10000;
+        sim[3] = rawElapsedSec;
+
         const em = compiledEmoteSV.value;
-        let emT = 0;
+        let emNextMs = 0;
         let hasEmote = false;
         if (em !== null) {
           hasEmote = true;
-          let nextMs = emoteElapsedMsSV.value + clampedMs;
+          emNextMs = emoteElapsedMsSV.value + clampedMs;
           if (em.loop) {
-            nextMs = nextMs % em.durationMs;
-          } else if (nextMs > em.durationMs) {
-            nextMs = em.durationMs;
+            emNextMs = emNextMs % em.durationMs;
+          } else if (emNextMs > em.durationMs) {
+            emNextMs = em.durationMs;
           }
-          emoteElapsedMsSV.value = nextMs;
-          emT = nextMs / em.durationMs;
+          emoteElapsedMsSV.value = emNextMs;
+        }
+
+        sim[64] += rawDt;
+        const currStepIdx = Math.floor(rawElapsedSec * RIG_STEP_FPS);
+        const shouldStepPose =
+          sim[4] < 0.5 || currStepIdx !== sim[65] || sim[64] >= RIG_STEP_SEC;
+        if (!shouldStepPose) {
+          if (vfxActive) {
+            frameTick.value = (frameTick.value + 1) % 1000000;
+          }
+          return;
+        }
+
+        const dt = sim[4] < 0.5 ? rawDt : sim[64] > 0.1 ? 0.1 : sim[64];
+        sim[64] = 0;
+        sim[65] = currStepIdx;
+        const elapsedSec = Math.floor(rawElapsedSec * RIG_STEP_FPS) * RIG_STEP_SEC;
+
+        const bPhase = (sim[0] + TAU * breathHz * moodRateMult * dt) % TAU;
+        const wPhase = (sim[1] + TAU * tailHz * moodRateMult * dt) % TAU;
+        const sPhase = (sim[2] + TAU * breathHz * IDLE_LOOP.goldenSwayRatio * moodRateMult * dt) % TAU;
+        sim[0] = bPhase;
+        sim[1] = wPhase;
+        sim[2] = sPhase;
+
+        // Quantize compiled emote playback time to 12 FPS & detect keyframe VFX crossings
+        let emT = 0;
+        if (hasEmote && em !== null) {
+          const steppedEmSec = Math.floor((emNextMs / 1000) * RIG_STEP_FPS) * RIG_STEP_SEC;
+          const steppedEmMs = steppedEmSec * 1000;
+          emT = em.loop
+            ? (((steppedEmMs % em.durationMs) + em.durationMs) % em.durationMs) / em.durationMs
+            : Math.min(1, steppedEmMs / em.durationMs);
 
           const prevT = sim[41];
           const wrapped = prevT > emT + 0.2;

@@ -40,7 +40,8 @@ import { MotionModal } from '@/components/MotionModal';
 import { useModalMotion } from '@/components/ScreenTransition';
 import { createEmptyLoadout } from '@/rig/wardrobeStore';
 import type { WardrobeLoadout } from '@/rig/types';
-import { COLORS } from '@/utils/colors';
+import { COLORS, PAPER } from '@/utils/colors';
+import { CorrugatedFrame, PaperTextureLayer } from '@/components/papercraft';
 import { copyToClipboard } from '@/utils/clipboard';
 import { EASE, MS } from '@/utils/motion';
 import { band, sfx } from '@/audio';
@@ -1111,8 +1112,8 @@ const ReplayTheaterModal: React.FC<ReplayTheaterModalProps> = ({
   // so Act tabs (Highlights | Graphs & Build | Replay) AND bottom Save Video / Share Link bar
   // are ALWAYS 100% visible without clipping on 390x844, 375x667, and compact phones.
   const showModeTabs = canShowFullTab && canShowHighlightsTab;
-  const cardMaxH = Math.floor((winH - insets.top - insets.bottom - 16) * 0.94) - 6;
-  const cardInnerW = Math.min(460, winW - Math.max(8, insets.left) - Math.max(8, insets.right)) - 6;
+  const cardMaxH = Math.floor((winH - insets.top - insets.bottom - 16) * 0.94) - 18;
+  const cardInnerW = Math.min(468, winW - Math.max(8, insets.left) - Math.max(8, insets.right)) - 18;
   const reservedChromeH =
     headerH +
     (showModeTabs ? modeTabsH : 0) +
@@ -1201,79 +1202,89 @@ const ReplayTheaterModal: React.FC<ReplayTheaterModalProps> = ({
         <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, st.backdropScrim, backdropStyle]} />
 
         <AnchorsProvider value={controller.anchors} skipFoeJump>
-          <Animated.View style={[st.card, panelStyle]}>
-            {/* Unified Header Chrome */}
-            <View
-              style={st.header}
-              onLayout={e => {
-                const next = Math.ceil(e.nativeEvent.layout.height);
-                if (next > 0) setHeaderH(prev => (prev === next ? prev : next));
-              }}
+          <Animated.View style={[st.cardOuter, panelStyle]}>
+            <CorrugatedFrame
+              framePadding={6}
+              corrugatedDepth={5}
+              innerTone="cream"
+              showStackedPages={false}
+              style={st.cardCorrugated}
+              innerStyle={[st.card, { maxHeight: cardMaxH }]}
             >
-              <Icon
-                name={mode === 'highlights' ? 'delapouite/sparkles' : 'delapouite/eye-target'}
-                size={18}
-                color={INK}
-              />
-              <View style={st.headerTextCol}>
-                <Text style={st.eyebrow}>
-                  {directorExporting
-                    ? `DIRECTOR'S CUT · ${Math.max(5, Math.round(directorProgress * 100))}%`
-                    : recording
-                      ? 'RENDERING 60 FPS HD CLIP…'
-                      : mode === 'highlights'
-                        ? replay
-                          ? `HIGHLIGHT VIDEO · #${replay.replayId}`
-                          : 'HIGHLIGHT REEL'
-                        : `REPLAY THEATER · #${replay?.replayId ?? ''}`}
-                </Text>
-                {mode === 'highlights' && effectivePlan ? (
-                  /* No numberOfLines={1} here so multi-word titles wrap cleanly on compact phones */
-                  <Text style={st.title}>
-                    {effectivePlan.clips.length > 0
-                      ? `${effectivePlan.clips.length} Highlight ${effectivePlan.clips.length === 1 ? 'Match' : 'Matches'} + Stats`
-                      : 'Animated Battle Stats'}
+              {/* Unified Header Chrome */}
+              <View
+                style={st.header}
+                onLayout={e => {
+                  const next = Math.ceil(e.nativeEvent.layout.height);
+                  if (next > 0) setHeaderH(prev => (prev === next ? prev : next));
+                }}
+              >
+                <PaperTextureLayer tone="cream" opacity={0.22} blendMode="multiply" />
+                <View pointerEvents="none" style={st.headerStitch} />
+                <Icon
+                  name={mode === 'highlights' ? 'delapouite/sparkles' : 'delapouite/eye-target'}
+                  size={18}
+                  color={PAPER.ink}
+                />
+                <View style={st.headerTextCol}>
+                  <Text style={st.eyebrow}>
+                    {directorExporting
+                      ? `DIRECTOR'S CUT · ${Math.max(5, Math.round(directorProgress * 100))}%`
+                      : recording
+                        ? 'RENDERING 60 FPS HD CLIP…'
+                        : mode === 'highlights'
+                          ? replay
+                            ? `HIGHLIGHT VIDEO · #${replay.replayId}`
+                            : 'HIGHLIGHT REEL'
+                          : `REPLAY THEATER · #${replay?.replayId ?? ''}`}
                   </Text>
-                ) : replay ? (
-                  <Text style={st.title} numberOfLines={2}>
-                    {safeViewerName} · {replay.stats.dpm.toLocaleString('en-US')} DPM · {formatClearTime(replay.stats.clearMs)}
-                  </Text>
-                ) : null}
-              </View>
-              {activeReplayId && (
+                  {mode === 'highlights' && effectivePlan ? (
+                    /* No numberOfLines={1} here so multi-word titles wrap cleanly on compact phones */
+                    <Text style={st.title}>
+                      {effectivePlan.clips.length > 0
+                        ? `${effectivePlan.clips.length} Highlight ${effectivePlan.clips.length === 1 ? 'Match' : 'Matches'} + Stats`
+                        : 'Animated Battle Stats'}
+                    </Text>
+                  ) : replay ? (
+                    <Text style={st.title} numberOfLines={2}>
+                      {safeViewerName} · {replay.stats.dpm.toLocaleString('en-US')} DPM · {formatClearTime(replay.stats.clearMs)}
+                    </Text>
+                  ) : null}
+                </View>
+                {activeReplayId && (
+                  <TouchableOpacity
+                    testID="replay-theater-copy-id"
+                    onPress={handleCopyReplayId}
+                    style={[st.copyIdPill, copiedReplayId && st.copyIdPillCopied]}
+                    hitSlop={HIT_SLOP}
+                    accessibilityRole="button"
+                    accessibilityLabel={copiedReplayId ? 'Copied Game ID' : `Copy Game ID ${activeReplayId}`}
+                  >
+                    <Icon
+                      name={copiedReplayId ? 'lorc/checked-shield' : 'delapouite/ticket'}
+                      size={13}
+                      color={copiedReplayId ? PAPER.teal : PAPER.ink}
+                      noShadow
+                    />
+                    <Text
+                      style={[st.copyIdPillText, copiedReplayId && st.copyIdPillTextCopied]}
+                      numberOfLines={1}
+                    >
+                      {copiedReplayId ? 'Copied!' : 'Copy ID'}
+                    </Text>
+                  </TouchableOpacity>
+                )}
                 <TouchableOpacity
-                  testID="replay-theater-copy-id"
-                  onPress={handleCopyReplayId}
-                  style={[st.copyIdPill, copiedReplayId && st.copyIdPillCopied]}
+                  testID={resolvedCloseTestID}
+                  onPress={handleClose}
+                  style={st.closeBtn}
                   hitSlop={HIT_SLOP}
                   accessibilityRole="button"
-                  accessibilityLabel={copiedReplayId ? 'Copied Game ID' : `Copy Game ID ${activeReplayId}`}
+                  accessibilityLabel="Close replay theater"
                 >
-                  <Icon
-                    name={copiedReplayId ? 'lorc/checked-shield' : 'delapouite/ticket'}
-                    size={13}
-                    color={copiedReplayId ? '#0F766E' : INK}
-                    noShadow
-                  />
-                  <Text
-                    style={[st.copyIdPillText, copiedReplayId && st.copyIdPillTextCopied]}
-                    numberOfLines={1}
-                  >
-                    {copiedReplayId ? 'Copied!' : 'Copy ID'}
-                  </Text>
+                  <Icon name="lorc/cross-mark" size={16} color={PAPER.ink} noShadow />
                 </TouchableOpacity>
-              )}
-              <TouchableOpacity
-                testID={resolvedCloseTestID}
-                onPress={handleClose}
-                style={st.closeBtn}
-                hitSlop={HIT_SLOP}
-                accessibilityRole="button"
-                accessibilityLabel="Close replay theater"
-              >
-                <Icon name="lorc/cross-mark" size={16} color={INK} />
-              </TouchableOpacity>
-            </View>
+              </View>
 
             {/* Seamless Mode Switcher Tabs (Full Fight <-> Highlight Video 9:16) */}
             {showModeTabs && (
@@ -2125,12 +2136,13 @@ const ReplayTheaterModal: React.FC<ReplayTheaterModalProps> = ({
                     hitSlop={HIT_SLOP}
                     activeOpacity={0.85}
                   >
-                    <Icon name="lorc/crossed-swords" size={14} color={INK} />
+                    <Icon name="lorc/crossed-swords" size={14} color={PAPER.ink} noShadow />
                     <Text style={st.footerBtnText}>Challenge {safeViewerName}</Text>
                   </TouchableOpacity>
                 )}
               </ScrollView>
             </Animated.View>
+            </CorrugatedFrame>
           </Animated.View>
         </AnchorsProvider>
       </View>
@@ -2149,7 +2161,14 @@ const ReplayTheaterModal: React.FC<ReplayTheaterModalProps> = ({
               },
             ]}
           >
-            <View style={st.explainerCard}>
+            <CorrugatedFrame
+              framePadding={6}
+              corrugatedDepth={4}
+              innerTone="cream"
+              showStackedPages={false}
+              style={st.explainerOuter}
+              innerStyle={[st.explainerCard, { maxHeight: Math.floor(winH * 0.82) }]}
+            >
               <ScrollView style={st.bodyScroll} bounces={false}>
                 <WeaponExplainer
                   weapon={getArmoryWeapon(inspectedWeapon.id) ?? inspectedWeapon}
@@ -2178,7 +2197,7 @@ const ReplayTheaterModal: React.FC<ReplayTheaterModalProps> = ({
               >
                 <Text style={st.explainerCloseText}>Close</Text>
               </TouchableOpacity>
-            </View>
+            </CorrugatedFrame>
           </View>
         </MotionModal>
       )}
@@ -2193,46 +2212,61 @@ const st = StyleSheet.create({
     justifyContent: 'center',
   },
   backdropScrim: {
-    backgroundColor: 'rgba(18,18,18,0.82)',
+    backgroundColor: 'rgba(24, 18, 14, 0.8)',
+  },
+  cardOuter: {
+    width: '100%',
+    maxWidth: 468,
+    flexShrink: 1,
+  },
+  cardCorrugated: {
+    width: '100%',
+    flexShrink: 1,
   },
   card: {
     width: '100%',
-    maxWidth: 460,
-    maxHeight: '94%',
     flexShrink: 1,
-    backgroundColor: COLORS.canvasWhite,
-    borderRadius: 18,
-    borderWidth: 3,
-    borderColor: INK,
+    backgroundColor: PAPER.cream,
     overflow: 'hidden',
   },
   header: {
+    position: 'relative',
     flexDirection: 'row',
     alignItems: 'center',
     flexShrink: 0,
     gap: 8,
     paddingHorizontal: 12,
     paddingVertical: 10,
-    backgroundColor: COLORS.actionYellow,
+    backgroundColor: PAPER.gold,
     borderBottomWidth: 2,
-    borderColor: INK,
+    borderColor: PAPER.kraftDark,
+    overflow: 'hidden',
+  },
+  headerStitch: {
+    position: 'absolute',
+    left: 4,
+    right: 4,
+    bottom: 3,
+    height: 0,
+    borderBottomWidth: 1.2,
+    borderStyle: 'dashed',
+    borderColor: 'rgba(92, 61, 20, 0.42)',
   },
   headerTextCol: {
     flex: 1,
     minWidth: 0,
   },
   eyebrow: {
-    fontSize: 11,
+    fontSize: 10.5,
     fontWeight: '900',
-    letterSpacing: 0.8,
-    color: INK,
-    opacity: 0.78,
+    letterSpacing: 0.9,
+    color: PAPER.inkMuted,
   },
   title: {
     fontSize: 14,
     lineHeight: 18,
     fontWeight: '900',
-    color: INK,
+    color: PAPER.ink,
     flexShrink: 1,
   },
   copyIdPill: {
@@ -2242,30 +2276,32 @@ const st = StyleSheet.create({
     paddingHorizontal: 9,
     paddingVertical: 6,
     borderRadius: 999,
-    borderWidth: 2,
-    borderColor: INK,
-    backgroundColor: COLORS.canvasWhite,
+    borderWidth: 1.5,
+    borderBottomWidth: 2.5,
+    borderColor: PAPER.kraftDark,
+    backgroundColor: PAPER.cream,
   },
   copyIdPillCopied: {
-    backgroundColor: '#CCFBF1',
-    borderColor: '#0F766E',
+    backgroundColor: '#D4F0EC',
+    borderColor: PAPER.teal,
   },
   copyIdPillText: {
     flexShrink: 1,
     fontSize: 11,
     fontWeight: '900',
-    color: INK,
+    color: PAPER.ink,
   },
   copyIdPillTextCopied: {
-    color: '#0F766E',
+    color: PAPER.teal,
   },
   closeBtn: {
     width: 34,
     height: 34,
     borderRadius: 17,
-    borderWidth: 2,
-    borderColor: INK,
-    backgroundColor: COLORS.canvasWhite,
+    borderWidth: 1.5,
+    borderBottomWidth: 2.5,
+    borderColor: PAPER.kraftDark,
+    backgroundColor: PAPER.cream,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -2275,9 +2311,9 @@ const st = StyleSheet.create({
     gap: 6,
     paddingHorizontal: 10,
     paddingVertical: 7,
-    backgroundColor: COLORS.paperBeige,
+    backgroundColor: PAPER.creamDeep,
     borderBottomWidth: 1.5,
-    borderColor: INK,
+    borderColor: PAPER.kraftDark,
   },
   modeTab: {
     flex: 1,
@@ -2290,19 +2326,21 @@ const st = StyleSheet.create({
     paddingVertical: 6,
     borderRadius: 10,
     borderWidth: 1.5,
-    borderColor: INK,
-    backgroundColor: COLORS.canvasWhite,
+    borderBottomWidth: 2.5,
+    borderColor: PAPER.kraftDark,
+    backgroundColor: PAPER.cream,
   },
   modeTabActive: {
-    backgroundColor: INK,
+    backgroundColor: PAPER.ink,
+    borderColor: '#1B140F',
   },
   modeTabText: {
     fontSize: 12,
     fontWeight: '900',
-    color: INK,
+    color: PAPER.ink,
   },
   modeTabTextActive: {
-    color: COLORS.canvasWhite,
+    color: PAPER.cream,
   },
   bodyWrap: {
     flexShrink: 1,
@@ -2316,22 +2354,22 @@ const st = StyleSheet.create({
     padding: 28,
     alignItems: 'center',
     gap: 8,
-    backgroundColor: COLORS.paperBeige,
+    backgroundColor: PAPER.creamDeep,
   },
   emptyTitle: {
     fontSize: 15,
     fontWeight: '900',
-    color: INK,
+    color: PAPER.ink,
   },
   emptySub: {
     fontSize: 12.5,
-    color: '#57534E',
+    color: PAPER.inkMuted,
     textAlign: 'center',
   },
   scrubberWrap: {
-    backgroundColor: COLORS.paperBeige,
+    backgroundColor: PAPER.creamDeep,
     borderTopWidth: 1.5,
-    borderColor: INK,
+    borderColor: PAPER.kraftDark,
     paddingHorizontal: 10,
     paddingTop: 6,
     paddingBottom: 4,
@@ -2343,16 +2381,16 @@ const st = StyleSheet.create({
     height: 22,
   },
   progressTrack: {
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: '#DDD5C8',
+    height: 7,
+    borderRadius: 4,
+    backgroundColor: PAPER.kraftLight,
     overflow: 'hidden',
-    borderWidth: 1,
-    borderColor: INK,
+    borderWidth: 1.5,
+    borderColor: PAPER.kraftDark,
   },
   progressFill: {
     height: '100%',
-    backgroundColor: COLORS.logicTeal,
+    backgroundColor: PAPER.teal,
   },
   markerPin: {
     position: 'absolute',
@@ -2362,7 +2400,7 @@ const st = StyleSheet.create({
     height: 14,
     borderRadius: 3,
     borderWidth: 1.5,
-    borderColor: INK,
+    borderColor: PAPER.ink,
   },
   markerChipsRow: {
     flexDirection: 'row',
@@ -2378,7 +2416,7 @@ const st = StyleSheet.create({
     paddingVertical: 4,
     borderRadius: 999,
     borderWidth: 1.5,
-    borderColor: INK,
+    borderColor: PAPER.ink,
   },
   markerChipActive: {
     borderWidth: 2.5,
@@ -2394,9 +2432,9 @@ const st = StyleSheet.create({
     justifyContent: 'space-between',
     paddingHorizontal: 10,
     paddingVertical: 8,
-    backgroundColor: COLORS.paperBeige,
+    backgroundColor: PAPER.creamDeep,
     borderTopWidth: 1,
-    borderColor: '#D6CEC2',
+    borderColor: PAPER.kraftLight,
     gap: 6,
   },
   controlGroup: {
@@ -2412,28 +2450,31 @@ const st = StyleSheet.create({
     minHeight: 34,
     paddingHorizontal: 10,
     paddingVertical: 6,
-    borderRadius: 8,
+    borderRadius: 9,
     borderWidth: 1.5,
-    borderColor: INK,
-    backgroundColor: COLORS.canvasWhite,
+    borderBottomWidth: 2.5,
+    borderColor: PAPER.kraftDark,
+    backgroundColor: PAPER.cream,
   },
   pillBtnActive: {
-    backgroundColor: COLORS.logicTeal,
+    backgroundColor: PAPER.teal,
+    borderColor: PAPER.tealDark,
   },
   pillBtnText: {
     fontSize: 11.5,
     fontWeight: '900',
-    color: INK,
+    color: PAPER.ink,
   },
   pillBtnTextActive: {
-    color: COLORS.canvasWhite,
+    color: PAPER.cream,
   },
   peakBtn: {
-    backgroundColor: COLORS.actionYellow,
+    backgroundColor: PAPER.gold,
+    borderColor: PAPER.goldDark,
   },
   highlightsOuter: {
     alignItems: 'center',
-    backgroundColor: COLORS.canvasWhite,
+    backgroundColor: PAPER.cream,
     flexShrink: 1,
     minHeight: 0,
   },
@@ -2448,7 +2489,7 @@ const st = StyleSheet.create({
     borderRadius: 14,
     overflow: 'hidden',
     borderWidth: 2,
-    borderColor: INK,
+    borderColor: PAPER.ink,
     backgroundColor: '#1C1917',
   },
   scaleWrap: {
@@ -2609,25 +2650,25 @@ const st = StyleSheet.create({
   recordProgressTrack: {
     height: 6,
     borderRadius: 3,
-    backgroundColor: '#E5DDD0',
+    backgroundColor: PAPER.kraftLight,
     borderWidth: 1,
-    borderColor: INK,
+    borderColor: PAPER.kraftDark,
     overflow: 'hidden',
   },
   recordProgressFill: {
     height: '100%',
-    backgroundColor: COLORS.impactRed,
+    backgroundColor: PAPER.crimson,
   },
   directorProgressFill: {
-    backgroundColor: COLORS.logicTeal,
+    backgroundColor: PAPER.teal,
   },
   fullModeProgressWrap: {
     alignSelf: 'stretch',
     paddingHorizontal: 12,
     paddingVertical: 5,
-    backgroundColor: COLORS.paperBeige,
+    backgroundColor: PAPER.creamDeep,
     borderTopWidth: 1,
-    borderColor: '#E5DDD0',
+    borderColor: PAPER.kraftLight,
   },
   reelControlsRow: {
     alignSelf: 'stretch',
@@ -2637,9 +2678,9 @@ const st = StyleSheet.create({
     gap: 5,
     paddingHorizontal: 8,
     paddingVertical: 7,
-    backgroundColor: COLORS.paperBeige,
+    backgroundColor: PAPER.creamDeep,
     borderTopWidth: 1.5,
-    borderColor: INK,
+    borderColor: PAPER.kraftDark,
   },
   ctrlPill: {
     flexDirection: 'row',
@@ -2650,19 +2691,21 @@ const st = StyleSheet.create({
     paddingVertical: 5,
     borderRadius: 9,
     borderWidth: 1.5,
-    borderColor: INK,
-    backgroundColor: COLORS.canvasWhite,
+    borderBottomWidth: 2.5,
+    borderColor: PAPER.kraftDark,
+    backgroundColor: PAPER.cream,
   },
   ctrlPillActive: {
-    backgroundColor: COLORS.logicTeal,
+    backgroundColor: PAPER.teal,
+    borderColor: PAPER.tealDark,
   },
   ctrlText: {
     fontSize: 11.5,
     fontWeight: '900',
-    color: INK,
+    color: PAPER.ink,
   },
   ctrlTextActive: {
-    color: COLORS.canvasWhite,
+    color: PAPER.cream,
   },
   capabilityNote: {
     alignSelf: 'stretch',
@@ -2670,9 +2713,9 @@ const st = StyleSheet.create({
     paddingBottom: 6,
     fontSize: 11,
     fontWeight: '700',
-    color: '#57534E',
+    color: PAPER.inkMuted,
     textAlign: 'center',
-    backgroundColor: COLORS.paperBeige,
+    backgroundColor: PAPER.creamDeep,
   },
   statusNote: {
     alignSelf: 'stretch',
@@ -2681,18 +2724,18 @@ const st = StyleSheet.create({
     paddingVertical: 5,
     fontSize: 11.5,
     fontWeight: '800',
-    color: COLORS.logicTeal,
+    color: PAPER.teal,
     textAlign: 'center',
-    backgroundColor: COLORS.canvasWhite,
+    backgroundColor: PAPER.cream,
     borderTopWidth: 1,
-    borderColor: '#E5DDD0',
+    borderColor: PAPER.kraftLight,
   },
   footerScroll: {
     flexGrow: 0,
     flexShrink: 0,
-    backgroundColor: COLORS.canvasWhite,
+    backgroundColor: PAPER.cream,
     borderTopWidth: 1.5,
-    borderColor: INK,
+    borderColor: PAPER.kraftDark,
   },
   footerActions: {
     flexDirection: 'row',
@@ -2712,27 +2755,29 @@ const st = StyleSheet.create({
     minHeight: 36,
     paddingHorizontal: 11,
     paddingVertical: 7,
-    borderRadius: 9,
-    borderWidth: 2,
+    borderRadius: 10,
+    borderWidth: 1.5,
     borderBottomWidth: 3,
-    borderColor: INK,
-    backgroundColor: COLORS.canvasWhite,
+    borderColor: PAPER.kraftDark,
+    backgroundColor: PAPER.cream,
   },
   footerBtnGold: {
-    backgroundColor: COLORS.actionYellow,
+    backgroundColor: PAPER.gold,
+    borderColor: PAPER.goldDark,
   },
   footerBtnDirector: {
-    backgroundColor: COLORS.logicTeal,
+    backgroundColor: PAPER.teal,
+    borderColor: PAPER.tealDark,
   },
   footerBtnText: {
     fontSize: 12,
     fontWeight: '900',
-    color: INK,
+    color: PAPER.ink,
   },
   footerBtnDirectorText: {
     fontSize: 12,
     fontWeight: '900',
-    color: COLORS.canvasWhite,
+    color: PAPER.cream,
   },
   fullDirectorCluster: {
     flexDirection: 'row',
@@ -2744,37 +2789,39 @@ const st = StyleSheet.create({
   },
   explainerOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(18,18,18,0.72)',
+    backgroundColor: 'rgba(24, 18, 14, 0.74)',
     alignItems: 'center',
     justifyContent: 'center',
     padding: 16,
   },
+  explainerOuter: {
+    width: '100%',
+    maxWidth: 428,
+    flexShrink: 1,
+  },
   explainerCard: {
     width: '100%',
-    maxWidth: 420,
-    maxHeight: '86%',
-    backgroundColor: COLORS.paperBeige,
-    borderRadius: 16,
-    borderWidth: 3,
-    borderColor: INK,
+    flexShrink: 1,
+    backgroundColor: PAPER.cream,
     padding: 12,
     gap: 10,
   },
   explainerClose: {
     alignSelf: 'center',
     minHeight: 38,
-    paddingHorizontal: 22,
+    paddingHorizontal: 24,
     paddingVertical: 8,
-    borderRadius: 10,
-    borderWidth: 2,
-    borderColor: INK,
-    backgroundColor: COLORS.actionYellow,
+    borderRadius: 11,
+    borderWidth: 1.5,
+    borderBottomWidth: 3,
+    borderColor: PAPER.goldDark,
+    backgroundColor: PAPER.gold,
     justifyContent: 'center',
   },
   explainerCloseText: {
     fontSize: 13,
     fontWeight: '900',
-    color: INK,
+    color: PAPER.ink,
   },
   formatRow: {
     flexDirection: 'row',
@@ -2791,19 +2838,20 @@ const st = StyleSheet.create({
     paddingVertical: 4,
     borderRadius: 999,
     borderWidth: 1.5,
-    borderColor: INK,
-    backgroundColor: COLORS.canvasWhite,
+    borderColor: PAPER.kraftDark,
+    backgroundColor: PAPER.cream,
   },
   formatPillActive: {
-    backgroundColor: INK,
+    backgroundColor: PAPER.ink,
+    borderColor: '#1B140F',
   },
   formatPillText: {
     fontSize: 10.5,
     fontWeight: '800',
-    color: INK,
+    color: PAPER.ink,
   },
   formatPillTextActive: {
-    color: COLORS.actionYellow,
+    color: PAPER.gold,
   },
   directorDurationGroup: {
     flexDirection: 'row',
@@ -2816,20 +2864,21 @@ const st = StyleSheet.create({
     paddingVertical: 3.5,
     borderRadius: 999,
     borderWidth: 1.5,
-    borderColor: INK,
-    backgroundColor: COLORS.canvasWhite,
+    borderColor: PAPER.kraftDark,
+    backgroundColor: PAPER.cream,
   },
   durationPillActive: {
-    backgroundColor: COLORS.logicTeal,
+    backgroundColor: PAPER.teal,
+    borderColor: PAPER.tealDark,
   },
   durationPillText: {
     fontSize: 10,
     fontWeight: '900',
     fontVariant: ['tabular-nums'],
-    color: INK,
+    color: PAPER.ink,
   },
   durationPillTextActive: {
-    color: COLORS.canvasWhite,
+    color: PAPER.cream,
   },
 });
 

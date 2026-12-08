@@ -65,14 +65,14 @@ function walkJson(node: JsonNode | JsonNode[] | string | null | undefined, visit
 }
 
 describe('[UI-01..UI-07] Visual Cohesion, Typography, Lighting & Silhouettes', () => {
-  describe('[UI-01] Tactile Tabletop Storybook Tokens', () => {
-    it('exposes harmonized Storybook color tokens without breaking existing COLORS', () => {
-      expect(COLORS.ivoryCard).toBe('#FFFDF7');
-      expect(COLORS.walnutFrame).toBe('#322E2B');
-      expect(COLORS.walnutSurface).toBe('#3E3833');
-      expect(COLORS.paperBeige).toBe('#F4EFEA');
-      expect(COLORS.slateCharcoal).toBe('#383838');
-      expect(COLORS.actionYellow).toBe('#FFDE00');
+  describe('[UI-01] Tactile Tabletop Papercraft Tokens', () => {
+    it('exposes harmonized Papercraft color tokens without breaking existing COLORS', () => {
+      expect(COLORS.ivoryCard).toBe('#FBF6EA');
+      expect(COLORS.walnutFrame).toBe('#46382C');
+      expect(COLORS.walnutSurface).toBe('#564537');
+      expect(COLORS.paperBeige).toBe('#F3EAD8');
+      expect(COLORS.slateCharcoal).toBe('#362920');
+      expect(COLORS.actionYellow).toBe('#F2C744');
     });
   });
 
@@ -178,11 +178,11 @@ describe('[UI-01..UI-07] Visual Cohesion, Typography, Lighting & Silhouettes', (
         'utf8'
       );
       expect(campSrc).not.toContain('#2B2118');
-      expect(campSrc).toContain('COLORS.walnutFrame');
+      expect(campSrc).toMatch(/COLORS\.walnutFrame|PAPER\.walnut/);
       expect(bountySrc).not.toContain('#231D18');
-      expect(bountySrc).toContain('COLORS.walnutFrame');
-      expect(PRISM_THEME.cardWhite).toBe('#FFFDF7');
-      expect(PRISM_THEME.cardBorder).toBe('#383838');
+      expect(bountySrc).toMatch(/COLORS\.walnutFrame|PAPER\.walnut/);
+      expect(PRISM_THEME.cardWhite).toBe('#FBF6EA');
+      expect(PRISM_THEME.cardBorder).toBe('#362920');
       expect(PRISM_THEME.gold).toBe(COLORS.actionYellow);
     });
   });

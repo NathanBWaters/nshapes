@@ -23,13 +23,23 @@ import Animated, {
 import Svg, { Polygon } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Icon from '@/components/Icon';
+import {
+  CorrugatedFrame,
+  PaperRibbon,
+  PaperSurface,
+  PaperTitle,
+  StitchedButton,
+  TheaterCurtain,
+  WashiTape,
+} from '@/components/papercraft';
 import { EnemyAvatar } from '@/components/enemies';
 import { FighterAvatar } from '@/components/fighters';
 import { MotionModal } from '@/components/MotionModal';
 import { useModalMotion } from '@/components/ScreenTransition';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { KEY_PRIORITY, useKeyboardNav } from '@/hooks/useKeyboardNav';
-import { COLORS } from '@/utils/colors';
+import { PAPER, PAPER_SHADOW } from '@/utils/colors';
+import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
 import {
   EASE,
   MS,
@@ -46,14 +56,13 @@ import type { AdventureSave } from '../types';
 import { STORY_ENDING_BEATS } from '../data/story';
 import { maxStars, totalStarsEarned } from '../progress';
 import { LivingBreath } from './CompanionBubble';
-import { DARK, INK } from './ui';
+import { DARK } from './ui';
 
 const STORY_ENDING_PLATE = require('../../../assets/backdrops/story-ending-plate.png');
 
-const NIGHT = '#141B33';
-const SUMMIT_DUSK = '#26214D';
-const MEADOW_SKY = '#1D3E36';
-const GOLD = COLORS.actionYellow;
+const NIGHT = PAPER.navy;
+const SUMMIT_DUSK = '#2A4056';
+const GOLD = PAPER.gold;
 
 const SKY_STARS: [number, number, number][] = [
   [0.1, 0.12, 3], [0.24, 0.22, 2], [0.38, 0.09, 2], [0.5, 0.16, 3],
@@ -78,8 +87,9 @@ const StoryEndingModal: React.FC<Props> = ({ visible, save, onDone, onOpenSummit
   const insets = useSafeAreaInsets();
   const reduced = useReducedMotion();
   const { width: winW, height: winH } = useWindowDimensions();
-  const width = Math.min(winW, 480);
-  const stageH = Math.round(Math.max(220, Math.min(320, winH * 0.36)));
+  const stageFrameW = Math.max(260, Math.min(winW - 32, 460));
+  const stageInnerW = Math.max(240, stageFrameW - 18);
+  const stageH = Math.round(Math.max(216, Math.min(310, winH * 0.35)));
 
   const [i, setI] = useState(0);
   const [paused, setPaused] = useState(false);
@@ -203,12 +213,23 @@ const StoryEndingModal: React.FC<Props> = ({ visible, save, onDone, onOpenSummit
           st.root,
           modal.backdropStyle,
           {
-            backgroundColor: beat.scene === 'reunion' ? MEADOW_SKY : NIGHT,
+            backgroundColor: NIGHT,
             paddingTop: insets.top + 8,
             paddingBottom: Math.max(insets.bottom, 16),
           },
         ]}
       >
+        {/* Deep-navy Paper Theater curtain stage backdrop */}
+        <View pointerEvents="none" style={StyleSheet.absoluteFillObject}>
+          <TheaterCurtain
+            curtainIntensity="compact"
+            showPedestal={false}
+            showSpotlight
+            showStars
+            style={StyleSheet.absoluteFillObject}
+          />
+        </View>
+
         <View style={st.topRow}>
           <TouchableOpacity
             testID="ending-pause"
@@ -218,6 +239,7 @@ const StoryEndingModal: React.FC<Props> = ({ visible, save, onDone, onOpenSummit
             accessibilityRole="button"
             accessibilityLabel={paused ? 'Resume ending' : 'Pause ending'}
           >
+            <View pointerEvents="none" style={st.pauseBtnStitch} />
             <Text style={st.pauseText}>{paused ? '▶' : 'II'}</Text>
           </TouchableOpacity>
           <View style={st.dots}>
@@ -233,6 +255,7 @@ const StoryEndingModal: React.FC<Props> = ({ visible, save, onDone, onOpenSummit
             accessibilityRole="button"
             accessibilityLabel="Skip ending ceremony"
           >
+            <View pointerEvents="none" style={st.skipBtnStitch} />
             <Text style={st.skipText}>Skip</Text>
           </TouchableOpacity>
         </View>
@@ -249,15 +272,23 @@ const StoryEndingModal: React.FC<Props> = ({ visible, save, onDone, onOpenSummit
           </TouchableOpacity>
         )}
 
-        <ScrollView contentContainerStyle={st.scroll} bounces={false}>
-          <View style={[st.stage, { width, height: activeStageH }]}>
+        <ScrollView style={st.scrollView} contentContainerStyle={st.scroll} bounces={false}>
+          <CorrugatedFrame
+            innerTone="navy"
+            framePadding={7}
+            corrugatedDepth={6}
+            radius={18}
+            showStackedPages={false}
+            style={{ width: stageFrameW, alignSelf: 'center' }}
+            innerStyle={[st.stageInner, { height: activeStageH }]}
+          >
             {beat.scene === 'star_restored' && (
-              <StarRestoredScene width={width} height={activeStageH} reduced={reduced} paused={paused} />
+              <StarRestoredScene width={stageInnerW} height={activeStageH} reduced={reduced} paused={paused} />
             )}
             {beat.scene === 'reunion' && (
               <ReunionScene
                 crew={rescuedCrew}
-                width={width}
+                width={stageInnerW}
                 height={activeStageH}
                 reduced={reduced}
                 paused={paused}
@@ -266,73 +297,131 @@ const StoryEndingModal: React.FC<Props> = ({ visible, save, onDone, onOpenSummit
             {beat.scene === 'credits' && (
               <CreditsScene fighter={favoriteFighter} reduced={reduced} paused={paused} />
             )}
-          </View>
+          </CorrugatedFrame>
 
           <Animated.View style={[st.words, beatCopyStyle]}>
-            <Text style={st.eyebrow}>{beat.eyebrow}</Text>
-            <Text testID="ending-title" style={st.title}>{beat.title}</Text>
+            <PaperRibbon
+              tone="gold"
+              size="xs"
+              stitched
+              label={beat.eyebrow.toUpperCase()}
+              style={st.eyebrowRibbon}
+              textStyle={st.eyebrowRibbonText}
+            />
+            <PaperTitle
+              testID="ending-title"
+              text={beat.title}
+              size={24}
+              color={PAPER.goldLight}
+              outlineColor={PAPER.ink}
+              extrudeColor={PAPER.corrugatedDark}
+              outlineWidth={2.4}
+              extrudeDepth={2.4}
+              wrap
+            />
             <Text style={st.body}>{beat.body}</Text>
           </Animated.View>
 
           {beat.scene === 'reunion' && (
             <Animated.View testID="ending-stats" style={[st.statsGrid, beatCopyStyle]}>
-              <View testID="ending-stat-stars" style={st.statCard}>
-                <Icon name="lorc/flat-star" size={18} color={GOLD} />
+              <PaperSurface
+                testID="ending-stat-stars"
+                tone="cream"
+                stitched
+                elevation="sm"
+                radius={12}
+                style={st.statCard}
+                contentStyle={st.statCardContent}
+              >
+                <View style={st.statIconChip}>
+                  <Icon name="lorc/flat-star" size={16} color={PAPER.goldDark} />
+                </View>
                 <Text style={st.statValue}>{earnedStars} / {totalPossibleStars}</Text>
                 <Text style={st.statLabel}>Stars</Text>
-              </View>
-              <View testID="ending-stat-favorite" style={st.statCard}>
-                <Icon name="lorc/crown" size={18} color={GOLD} />
+              </PaperSurface>
+              <PaperSurface
+                testID="ending-stat-favorite"
+                tone="cream"
+                stitched
+                elevation="sm"
+                radius={12}
+                style={st.statCard}
+                contentStyle={st.statCardContent}
+              >
+                <View style={st.statIconChip}>
+                  <Icon name="lorc/crown" size={16} color={PAPER.goldDark} />
+                </View>
                 <Text style={st.statValue} numberOfLines={1}>{favoriteFighter}</Text>
                 <Text style={st.statLabel}>Favorite Fighter</Text>
-              </View>
-              <View testID="ending-stat-sets" style={st.statCard}>
-                <Icon name="lorc/checked-shield" size={18} color={GOLD} />
+              </PaperSurface>
+              <PaperSurface
+                testID="ending-stat-sets"
+                tone="cream"
+                stitched
+                elevation="sm"
+                radius={12}
+                style={st.statCard}
+                contentStyle={st.statCardContent}
+              >
+                <View style={st.statIconChip}>
+                  <Icon name="lorc/checked-shield" size={16} color={PAPER.teal} />
+                </View>
                 <Text style={st.statValue}>{save.bountyStats.totalSets.toLocaleString()}</Text>
                 <Text style={st.statLabel}>Matches Made</Text>
-              </View>
+              </PaperSurface>
             </Animated.View>
           )}
 
           {beat.scene === 'credits' && (
-            <Animated.View testID="ending-credits-card" style={[st.creditsCard, beatCopyStyle]}>
-              <Text style={st.creditsTitle}>TRIOEVO · STARFALL VALLEY</Text>
-              <Text style={st.creditsLine}>
-                59 Campaign Levels · 60 Armory Weapons · {rescuedCount} Rescued {rescuedCount === 1 ? 'Friend' : 'Friends'}
-              </Text>
-              <Text style={st.creditsNote}>Built with joy for fast eyes, bold builds, and clever Matches.</Text>
+            <Animated.View testID="ending-credits-card" style={[st.creditsWrap, beatCopyStyle]}>
+              <WashiTape variant="gold" angle={-3} width={64} height={15} style={st.creditsTape} />
+              <PaperSurface
+                tone="cream"
+                stitched
+                foldedCorner="br"
+                elevation="md"
+                radius={14}
+                style={st.creditsPaper}
+                contentStyle={st.creditsContent}
+              >
+                <Text style={st.creditsTitle}>TRIOEVO · STARFALL VALLEY</Text>
+                <Text style={st.creditsLine}>
+                  59 Campaign Levels · 60 Armory Weapons · {rescuedCount} Rescued {rescuedCount === 1 ? 'Friend' : 'Friends'}
+                </Text>
+                <Text style={st.creditsNote}>Built with joy for fast eyes, bold builds, and clever Matches.</Text>
+              </PaperSurface>
             </Animated.View>
           )}
         </ScrollView>
 
         <View style={st.footer}>
-          {last && onOpenSummit && (
-            <TouchableOpacity
-              testID="ending-summit"
-              onPress={() => {
-                if (doneFiredRef.current || modal.closing) return;
-                sfx('confirm');
-                finishOnce(onOpenSummit);
-              }}
-              style={st.summitBtn}
-              activeOpacity={0.85}
-              accessibilityRole="button"
-            >
-              <Icon name="delapouite/falling-star" size={18} color={INK} />
-              <Text style={st.ctaText}>Climb Starfall Summit</Text>
-            </TouchableOpacity>
-          )}
-          <TouchableOpacity
-            testID={last ? 'ending-done' : 'ending-next'}
-            onPress={advance}
-            style={[st.cta, last && onOpenSummit && st.ctaSecondary]}
-            activeOpacity={0.85}
-            accessibilityRole="button"
-          >
-            <Text style={[st.ctaText, last && onOpenSummit && st.ctaSecondaryText]}>
-              {last ? 'Back to Map' : 'Continue'}
-            </Text>
-          </TouchableOpacity>
+          <View style={st.footerInner}>
+            {last && onOpenSummit && (
+              <StitchedButton
+                testID="ending-summit"
+                onPress={() => {
+                  if (doneFiredRef.current || modal.closing) return;
+                  sfx('confirm');
+                  finishOnce(onOpenSummit);
+                }}
+                variant="gold"
+                size="lg"
+                fullWidth
+                icon="delapouite/falling-star"
+                label="Climb Starfall Summit"
+                textStyle={st.ctaText}
+              />
+            )}
+            <StitchedButton
+              testID={last ? 'ending-done' : 'ending-next'}
+              onPress={advance}
+              variant={last && onOpenSummit ? 'cream' : 'gold'}
+              size={last && onOpenSummit ? 'md' : 'lg'}
+              fullWidth
+              label={last ? 'Back to Map' : 'Continue'}
+              textStyle={[st.ctaText, last && onOpenSummit && st.ctaSecondaryText]}
+            />
+          </View>
         </View>
       </Animated.View>
     </MotionModal>
@@ -379,13 +468,37 @@ const StarRestoredScene: React.FC<{ width: number; height: number; reduced: bool
   return (
     <View style={st.sceneFill}>
       {SKY_STARS.map(([x, y, s], k) => (
-        <View key={k} style={[st.skyStar, { left: x * width, top: y * height, width: s, height: s, borderRadius: s / 2 }]} />
+        <View
+          key={k}
+          style={[
+            st.skyStar,
+            {
+              left: x * width,
+              top: y * height,
+              width: s + 1,
+              height: s + 1,
+              borderRadius: (s + 1) / 2,
+              backgroundColor: k % 2 === 0 ? PAPER.goldLight : PAPER.cream,
+            },
+          ]}
+        />
       ))}
       <Svg width={width} height={height} style={StyleSheet.absoluteFill} pointerEvents="none">
-        <Polygon points={`0,${height} ${width * 0.28},${height * 0.42} ${width * 0.6},${height}`} fill={SUMMIT_DUSK} />
-        <Polygon points={`${width * 0.42},${height} ${width * 0.78},${height * 0.36} ${width},${height}`} fill="#1F2954" />
+        <Polygon
+          points={`0,${height} ${width * 0.28},${height * 0.42} ${width * 0.6},${height}`}
+          fill={SUMMIT_DUSK}
+          stroke="#55748D"
+          strokeWidth={1.6}
+        />
+        <Polygon
+          points={`${width * 0.42},${height} ${width * 0.78},${height * 0.36} ${width},${height}`}
+          fill="#223549"
+          stroke="#49657D"
+          strokeWidth={1.6}
+        />
       </Svg>
       <Animated.View style={[st.starMedallion, starStyle]}>
+        <View pointerEvents="none" style={st.starMedallionStitch} />
         <Icon name="delapouite/star-formation" size={64} color={GOLD} />
       </Animated.View>
       <Animated.View style={[st.hydraFadeWrap, hydraStyle]}>
@@ -621,21 +734,29 @@ const CreditsScene: React.FC<{ fighter: CharacterName; reduced: boolean; paused:
         style={[st.backdropImage, { opacity: 0.34 }]}
       />
       <Animated.View style={[st.trophyRing, ringStyle]}>
+        <View pointerEvents="none" style={st.trophyRingStitch} />
         <LivingBreath seedKey={`ending-champion-${fighter}`} size={92} active={!paused} amplitude={0.036}>
           <FighterAvatar character={fighter} size={92} mood="victory" animate={false} />
         </LivingBreath>
       </Animated.View>
-      <Animated.View style={[st.crownPill, pillStyle]}>
-        <Icon name="lorc/trophy" size={16} color={INK} />
-        <Text style={st.crownPillText}>CHAMPION OF STARFALL VALLEY</Text>
+      <Animated.View style={pillStyle}>
+        <PaperRibbon
+          tone="gold"
+          size="sm"
+          stitched
+          icon="lorc/trophy"
+          label="CHAMPION OF STARFALL VALLEY"
+          style={st.crownRibbon}
+          textStyle={st.crownPillText}
+        />
       </Animated.View>
     </View>
   );
 };
 
 const st = StyleSheet.create({
-  root: { flex: 1, alignItems: 'center' },
-  topRow: { alignSelf: 'stretch', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', minHeight: 44, paddingHorizontal: 12 },
+  root: { flex: 1, alignItems: 'center', position: 'relative' },
+  topRow: { alignSelf: 'stretch', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', minHeight: 44, paddingHorizontal: 12, zIndex: 3 },
   pauseBtn: {
     position: 'absolute',
     left: 10,
@@ -643,148 +764,208 @@ const st = StyleSheet.create({
     minHeight: 44,
     borderRadius: 22,
     borderWidth: 1.5,
-    borderColor: 'rgba(255,255,255,0.24)',
-    backgroundColor: 'rgba(255,255,255,0.08)',
+    borderBottomWidth: 3,
+    borderColor: PAPER.kraft,
+    borderBottomColor: PAPER.corrugated,
+    backgroundColor: PAPER.navySurface,
     alignItems: 'center',
     justifyContent: 'center',
+    ...PAPER_SHADOW.sm,
   },
-  pauseText: { color: '#E8ECFF', fontWeight: '900', fontSize: 13 },
-  dots: { flexDirection: 'row', gap: 6 },
-  dot: { width: 7, height: 7, borderRadius: 4, backgroundColor: 'rgba(255,255,255,0.22)' },
-  dotOn: { width: 20, backgroundColor: GOLD },
-  dotDone: { backgroundColor: 'rgba(255,222,0,0.55)' },
-  skipBtn: { position: 'absolute', right: 10, minWidth: 44, minHeight: 44, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center' },
-  skipText: { color: '#D5DAF2', fontWeight: '800', fontSize: 14 },
+  pauseBtnStitch: {
+    position: 'absolute',
+    top: 3,
+    right: 3,
+    bottom: 3,
+    left: 3,
+    borderRadius: 19,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: PAPER.stitchLight,
+  },
+  pauseText: { fontFamily: DISPLAY_FONT, color: PAPER.cream, fontWeight: '900', fontSize: 13 },
+  dots: { flexDirection: 'row', gap: 6, alignItems: 'center' },
+  dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: 'rgba(251, 246, 234, 0.25)', borderWidth: 1, borderColor: 'rgba(251, 246, 234, 0.14)' },
+  dotOn: { width: 22, backgroundColor: GOLD, borderColor: PAPER.goldEdge },
+  dotDone: { backgroundColor: PAPER.goldDark, borderColor: PAPER.goldEdge },
+  skipBtn: {
+    position: 'absolute',
+    right: 10,
+    minWidth: 52,
+    minHeight: 44,
+    paddingHorizontal: 14,
+    borderRadius: 22,
+    borderWidth: 1.5,
+    borderBottomWidth: 3,
+    borderColor: PAPER.navyBorder,
+    borderBottomColor: '#121B24',
+    backgroundColor: PAPER.navySurface,
+    alignItems: 'center',
+    justifyContent: 'center',
+    ...PAPER_SHADOW.sm,
+  },
+  skipBtnStitch: {
+    position: 'absolute',
+    top: 3,
+    right: 3,
+    bottom: 3,
+    left: 3,
+    borderRadius: 18,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: PAPER.stitchLight,
+  },
+  skipText: { fontFamily: DISPLAY_FONT, color: PAPER.cream, fontWeight: '800', fontSize: 13.5 },
   pausedPill: {
     marginTop: 4,
-    backgroundColor: 'rgba(255,222,0,0.16)',
+    backgroundColor: PAPER.navySurface,
     borderWidth: 1.5,
+    borderBottomWidth: 3,
     borderColor: GOLD,
     borderRadius: 999,
     paddingHorizontal: 14,
     paddingVertical: 6,
+    zIndex: 3,
+    ...PAPER_SHADOW.sm,
   },
-  pausedPillText: { color: GOLD, fontWeight: '900', fontSize: 12, letterSpacing: 1 },
-  scroll: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', gap: 14, paddingHorizontal: 16, paddingBottom: 12 },
-  stage: { overflow: 'hidden', borderRadius: 16, borderWidth: 2, borderColor: DARK.goldEdge(0.5), backgroundColor: 'rgba(10,12,24,0.35)' },
+  pausedPillText: { fontFamily: DISPLAY_FONT, color: PAPER.goldLight, fontWeight: '900', fontSize: 12, letterSpacing: 1 },
+  scrollView: { flex: 1, width: '100%', zIndex: 2 },
+  scroll: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', gap: 14, paddingHorizontal: 16, paddingVertical: 8 },
+  stageInner: { overflow: 'hidden', borderColor: DARK.goldEdge(0.45) },
   sceneFill: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   backdropImage: { ...StyleSheet.absoluteFillObject, width: '100%', height: '100%' },
-  reunionScrim: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(18, 22, 16, 0.14)' },
-  skyStar: { position: 'absolute', backgroundColor: '#E8ECFF', opacity: 0.85 },
+  reunionScrim: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(28, 24, 18, 0.14)' },
+  skyStar: { position: 'absolute', backgroundColor: PAPER.goldLight, opacity: 0.88 },
   starMedallion: {
     width: 112,
     height: 112,
     borderRadius: 56,
-    backgroundColor: 'rgba(255,222,0,0.18)',
+    backgroundColor: 'rgba(242, 199, 68, 0.16)',
     borderWidth: 3,
     borderColor: GOLD,
     alignItems: 'center',
     justifyContent: 'center',
+    ...PAPER_SHADOW.md,
+  },
+  starMedallionStitch: {
+    position: 'absolute',
+    top: 5,
+    right: 5,
+    bottom: 5,
+    left: 5,
+    borderRadius: 51,
+    borderWidth: 1.2,
+    borderStyle: 'dashed',
+    borderColor: 'rgba(249, 223, 123, 0.65)',
   },
   hydraFadeWrap: { position: 'absolute', bottom: 10, right: 16 },
   reunionWrap: { paddingHorizontal: 12, paddingTop: 44, justifyContent: 'flex-end', paddingBottom: 8 },
   crewRow: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', rowGap: 6, columnGap: 8 },
   crewChip: { alignItems: 'center', width: 92, gap: 3 },
   crewNamePill: {
-    backgroundColor: 'rgba(22, 20, 18, 0.78)',
+    backgroundColor: 'rgba(70, 56, 44, 0.9)',
     borderRadius: 999,
-    borderWidth: 1,
-    borderColor: 'rgba(255, 253, 247, 0.28)',
+    borderWidth: 1.2,
+    borderColor: PAPER.goldLight,
     paddingHorizontal: 7,
     paddingVertical: 1.5,
     maxWidth: 92,
   },
-  crewName: { color: COLORS.ivoryCard, fontWeight: '800', fontSize: 10.5 },
-  creditsStage: { gap: 12 },
+  crewName: { fontFamily: DISPLAY_FONT, color: PAPER.cream, fontWeight: '800', fontSize: 10.5 },
+  creditsStage: { gap: 12, paddingHorizontal: 8 },
   trophyRing: {
-    width: 124,
-    height: 124,
-    borderRadius: 62,
-    backgroundColor: 'rgba(28, 33, 56, 0.9)',
+    width: 122,
+    height: 122,
+    borderRadius: 61,
+    backgroundColor: PAPER.navySurface,
     borderWidth: 3,
     borderColor: GOLD,
     alignItems: 'center',
     justifyContent: 'center',
+    ...PAPER_SHADOW.md,
   },
-  crownPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    backgroundColor: GOLD,
-    borderRadius: 999,
-    borderWidth: 2,
-    borderColor: INK,
-    paddingHorizontal: 12,
-    paddingVertical: 5,
+  trophyRingStitch: {
+    position: 'absolute',
+    top: 5,
+    right: 5,
+    bottom: 5,
+    left: 5,
+    borderRadius: 56,
+    borderWidth: 1.2,
+    borderStyle: 'dashed',
+    borderColor: 'rgba(249, 223, 123, 0.6)',
   },
-  crownPillText: { color: INK, fontWeight: '900', fontSize: 11, letterSpacing: 1 },
+  crownRibbon: { alignSelf: 'center', maxWidth: '100%' },
+  crownPillText: { fontFamily: DISPLAY_FONT, color: PAPER.ink, fontWeight: '900', fontSize: 11, letterSpacing: 0.8 },
   words: { alignItems: 'center', gap: 6, maxWidth: 420 },
-  eyebrow: { color: GOLD, fontWeight: '900', letterSpacing: 2.2, fontSize: 11, textTransform: 'uppercase' },
-  title: { color: COLORS.canvasWhite, fontWeight: '900', fontSize: 25, lineHeight: 30, textAlign: 'center' },
-  body: { color: '#D5DAF2', fontSize: 15, lineHeight: 21, textAlign: 'center' },
+  eyebrowRibbon: { alignSelf: 'center' },
+  eyebrowRibbonText: { fontSize: 10.5, letterSpacing: 1.4 },
+  body: { fontFamily: BODY_FONT, color: PAPER.creamMuted, fontSize: 15, lineHeight: 21, textAlign: 'center', flexShrink: 1 },
   statsGrid: { flexDirection: 'row', gap: 8, width: '100%', maxWidth: 440 },
-  statCard: {
-    flex: 1,
+  statCard: { flex: 1, minWidth: 0 },
+  statCardContent: {
     alignItems: 'center',
     gap: 4,
-    backgroundColor: 'rgba(28,27,25,0.75)',
-    borderRadius: 12,
-    borderWidth: 1.5,
-    borderColor: DARK.goldEdge(0.35),
-    paddingVertical: 10,
+    paddingVertical: 11,
     paddingHorizontal: 6,
   },
-  statValue: { color: COLORS.canvasWhite, fontWeight: '900', fontSize: 15, textAlign: 'center', fontVariant: ['tabular-nums'] },
-  statLabel: { color: DARK.muted, fontWeight: '700', fontSize: 11, textAlign: 'center' },
-  creditsCard: {
+  statIconChip: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: PAPER.creamDeep,
+    borderWidth: 1.2,
+    borderColor: PAPER.kraftDark,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  statValue: {
+    fontFamily: MONO_FONT,
+    color: PAPER.ink,
+    fontWeight: '900',
+    fontSize: 14,
+    textAlign: 'center',
+    fontVariant: ['tabular-nums'],
+    flexShrink: 1,
+  },
+  statLabel: { fontFamily: BODY_FONT, color: PAPER.inkMuted, fontWeight: '700', fontSize: 10.5, textAlign: 'center', flexShrink: 1 },
+  creditsWrap: {
+    position: 'relative',
     width: '100%',
     maxWidth: 440,
-    backgroundColor: DARK.panel,
-    borderRadius: 14,
-    borderWidth: 1.5,
-    borderColor: DARK.goldEdge(0.4),
+    paddingTop: 8,
+  },
+  creditsTape: {
+    position: 'absolute',
+    top: 0,
+    alignSelf: 'center',
+    zIndex: 12,
+  },
+  creditsPaper: {
+    width: '100%',
+  },
+  creditsContent: {
     padding: 16,
+    paddingTop: 18,
     alignItems: 'center',
     gap: 6,
   },
-  creditsTitle: { color: GOLD, fontWeight: '900', letterSpacing: 1.8, fontSize: 13 },
-  creditsLine: { color: DARK.text, fontWeight: '800', fontSize: 13, textAlign: 'center' },
-  creditsNote: { color: DARK.muted, fontSize: 12, textAlign: 'center', fontStyle: 'italic' },
-  footer: { alignSelf: 'stretch', paddingHorizontal: 20, alignItems: 'center', gap: 8 },
-  summitBtn: {
+  creditsTitle: { fontFamily: DISPLAY_FONT, color: PAPER.teal, fontWeight: '900', letterSpacing: 1.6, fontSize: 13.5, textAlign: 'center' },
+  creditsLine: { fontFamily: BODY_FONT, color: PAPER.ink, fontWeight: '800', fontSize: 13, textAlign: 'center', flexShrink: 1 },
+  creditsNote: { fontFamily: BODY_FONT, color: PAPER.inkMuted, fontSize: 12, textAlign: 'center', fontStyle: 'italic', flexShrink: 1 },
+  footer: {
     alignSelf: 'stretch',
-    maxWidth: 440,
-    width: '100%',
-    flexDirection: 'row',
+    paddingHorizontal: 20,
+    paddingTop: 8,
     alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    backgroundColor: GOLD,
-    borderRadius: 10,
-    borderWidth: 2,
-    borderBottomWidth: 5,
-    borderColor: INK,
-    paddingVertical: 14,
+    backgroundColor: 'rgba(30, 44, 58, 0.9)',
+    borderTopWidth: 1,
+    borderTopColor: 'rgba(242, 199, 68, 0.16)',
+    zIndex: 3,
   },
-  cta: {
-    alignSelf: 'stretch',
-    maxWidth: 440,
-    width: '100%',
-    backgroundColor: GOLD,
-    borderRadius: 10,
-    borderWidth: 2,
-    borderBottomWidth: 5,
-    borderColor: INK,
-    paddingVertical: 14,
-    alignItems: 'center',
-  },
-  ctaSecondary: {
-    backgroundColor: 'rgba(255,255,255,0.1)',
-    borderColor: DARK.goldEdge(0.45),
-    borderBottomWidth: 3,
-  },
-  ctaText: { color: INK, fontWeight: '900', fontSize: 16, letterSpacing: 1.4, textTransform: 'uppercase' },
-  ctaSecondaryText: { color: COLORS.canvasWhite },
+  footerInner: { width: '100%', maxWidth: 440, gap: 8 },
+  ctaText: { fontFamily: DISPLAY_FONT, color: PAPER.ink, fontWeight: '900', fontSize: 16, letterSpacing: 1.2, textTransform: 'uppercase' },
+  ctaSecondaryText: { fontSize: 14.5 },
 });
 
 export default StoryEndingModal;

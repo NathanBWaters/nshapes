@@ -7,12 +7,21 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, Pressable, useWindowDimensions } from 'react-native';
 import Svg, { Line, Path, Text as SvgText } from 'react-native-svg';
 import Icon from '@/components/Icon';
+import {
+  PaperRibbon,
+  PaperSticker,
+  PaperSurface,
+  StitchedButton,
+  WashiTape,
+  type PaperRibbonTone,
+} from '@/components/papercraft';
 import RoundFunPrompt from '@/components/RoundFunPrompt';
 import { WeaponAvatar } from '@/components/weapons';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import type { FunRating, FunTag } from '@/analytics/fightEvent';
 import { copyToClipboard } from '@/utils/clipboard';
-import { COLORS } from '@/utils/colors';
+import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
+import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
 import { sfx } from '@/audio';
 import type { AdventureSave } from '../types';
 import { FIGHTERS } from '../data/fighters';
@@ -30,7 +39,7 @@ import BattleDamageStory from './BattleDamageStory';
 import FightReplay, { DamageSplitBar, REPLAY_SERIES, barPath, niceMax, splitLogDamage } from './FightReplay';
 import WeaponExplainer from './WeaponExplainer';
 import { beltSynergyAttrSet } from '../ui/synergyMeta';
-import { Btn, INK, PopIn, StarRow, TONE } from './ui';
+import { INK, PopIn, StarRow } from './ui';
 import { STAGGER, staggerDelay } from '@/utils/motion';
 
 /** Battles shown at first, and added by each "show older" */
@@ -38,22 +47,22 @@ const PAGE = 30;
 /** Most recent battles shown in the DPM timeline chart */
 const CHART_CAP = 24;
 
-const OUTCOME: Record<Exclude<BattleOutcome, 'won' | 'survived'>, { label: string; bg: string; fg: string }> = {
-  lost: { label: 'DEFEATED', bg: '#FFE1DE', fg: COLORS.impactRed },
-  practice: { label: 'PRACTICE', bg: '#F6E3A8', fg: '#6B4E12' },
-  left: { label: 'LEFT EARLY', bg: '#EAE5DD', fg: TONE.spent },
+const OUTCOME: Record<Exclude<BattleOutcome, 'won' | 'survived'>, { label: string; tone: PaperRibbonTone }> = {
+  lost: { label: 'DEFEATED', tone: 'crimson' },
+  practice: { label: 'PRACTICE', tone: 'gold' },
+  left: { label: 'LEFT EARLY', tone: 'cream' },
 };
 
 const BAR_COLOR: Record<BattleOutcome, string> = {
   won: REPLAY_SERIES.clock.color,
   survived: REPLAY_SERIES.clock.color,
-  lost: '#d03b3b',
+  lost: PAPER.crimson,
   practice: REPLAY_SERIES.triggered.color,
-  left: '#9ca3af',
+  left: '#9B8E80',
 };
 
-const MUTED = 'rgba(56,56,56,0.62)';
-const GRID = '#E6E0D7';
+const MUTED = PAPER.inkMuted;
+const GRID = '#E2D6C2';
 const CHART_AXIS_W = 34;
 const CHART_TOP = 12;
 const CHART_H = 104;
@@ -118,10 +127,25 @@ const BattleHistory: React.FC<Props> = ({ history, save, now, onRateBattle }) =>
 
   if (battles.length === 0) {
     return (
-      <View style={st.empty} testID="history-empty">
-        <Icon name="delapouite/scroll-quill" size={34} color={INK} />
-        <Text style={st.emptyTitle}>No battles yet</Text>
-        <Text style={st.emptyText}>Every fight you finish is written down here, with its damage per minute.</Text>
+      <View style={st.emptyHost}>
+        <WashiTape variant="cream" angle={-3} width={66} height={15} opacity={0.86} style={st.emptyTape} />
+        <PaperSurface
+          testID="history-empty"
+          tone="cream"
+          stitched
+          elevation="md"
+          radius={14}
+          borderWidth={1.75}
+          borderColor={PAPER.kraftRim}
+          style={st.cardLedge}
+          contentStyle={st.empty}
+        >
+          <View style={st.emptyIconPlate}>
+            <Icon name="delapouite/scroll-quill" size={30} color={INK} />
+          </View>
+          <Text style={st.emptyTitle}>No battles yet</Text>
+          <Text style={st.emptyText}>Every fight you finish is written down here, with its damage per minute.</Text>
+        </PaperSurface>
       </View>
     );
   }
@@ -151,11 +175,20 @@ const BattleHistory: React.FC<Props> = ({ history, save, now, onRateBattle }) =>
         <Total label="Biggest hit" value={totals.biggestHit} />
       </View>
 
-      <View style={st.chartCard}>
+      <PaperSurface
+        tone="cream"
+        stitched
+        elevation="sm"
+        radius={14}
+        borderWidth={1.75}
+        borderColor={PAPER.kraftRim}
+        style={st.cardLedge}
+        contentStyle={st.chartCard}
+      >
         <View style={st.chartHead}>
-          <Text style={st.chartTitle}>Damage / min timeline</Text>
-          <Text style={st.chartSub}>
-            {chartItems.length === 1 ? 'Latest fight' : `Last ${chartItems.length} fights · tap a bar`}
+          <PaperRibbon tone="cream" size="xs" notches="right" stitched label="Damage / min timeline" />
+          <Text style={st.chartSub} numberOfLines={1}>
+            {chartItems.length === 1 ? 'Latest fight' : `Last ${chartItems.length} · tap bar`}
           </Text>
         </View>
         <View style={{ flexDirection: 'row' }}>
@@ -232,7 +265,7 @@ const BattleHistory: React.FC<Props> = ({ history, save, now, onRateBattle }) =>
           <LegendDot color={BAR_COLOR.practice} label="Practice" />
           <LegendDot color={BAR_COLOR.left} label="Left" />
         </View>
-      </View>
+      </PaperSurface>
 
       {battles.slice(0, shown).map((b, i) => {
         // (two battles cannot end in the same millisecond, but a key should not depend on that)
@@ -247,193 +280,219 @@ const BattleHistory: React.FC<Props> = ({ history, save, now, onRateBattle }) =>
           <PopIn
             key={key}
             delay={i < 8 ? staggerDelay(i, Math.min(battles.length, 8), STAGGER.card) : 0}
-            style={[st.card, expanded && st.cardOpen]}
           >
-            <TouchableOpacity
-              testID="history-battle"
-              onPress={() => { sfx('click'); setOpen(expanded ? null : key); }}
-              activeOpacity={0.9}
-              accessibilityState={{ expanded }}
-              accessibilityLabel={`${b.levelName}, ${b.dpm} damage per minute`}
+            <PaperSurface
+              tone="cream"
+              stitched
+              stitchInset={4}
+              elevation={expanded ? 'md' : 'sm'}
+              radius={13}
+              borderWidth={expanded ? 2 : 1.75}
+              borderColor={expanded ? PAPER.goldDark : PAPER.kraftRim}
+              style={[st.cardLedge, expanded && st.cardSurfaceOpen]}
+              contentStyle={st.cardContent}
             >
-              <View style={st.row}>
-                <View style={st.portrait}><Icon name={fighterIcon(b.fighter)} size={26} color={INK} /></View>
-                <View style={{ flex: 1, gap: 2 }}>
-                  <View style={st.titleRow}>
-                    <Text style={st.level} numberOfLines={1}>
-                      {b.outcome === 'practice' ? '' : `${b.levelId} · `}{b.levelName}
-                    </Text>
-                    {hasReplay && (
-                      <View style={st.replayBadge}>
-                        <Icon name="lorc/magnifying-glass" size={11} color={INK} />
-                      </View>
-                    )}
+              <TouchableOpacity
+                testID="history-battle"
+                onPress={() => { sfx('click'); setOpen(expanded ? null : key); }}
+                activeOpacity={0.9}
+                accessibilityState={{ expanded }}
+                accessibilityLabel={`${b.levelName}, ${b.dpm} damage per minute`}
+              >
+                <View style={st.row}>
+                  <View style={st.portrait}>
+                    <PaperSticker borderPx={1.4} showShadow={false}>
+                      <Icon name={fighterIcon(b.fighter)} size={25} color={INK} />
+                    </PaperSticker>
                   </View>
-                  <Text style={st.sub} numberOfLines={1}>vs {b.foe} · {formatWhen(b.at, clock)}</Text>
-                  <View style={st.metaRow}>
-                    {badge ? (
-                      <View style={[st.badge, { backgroundColor: badge.bg }]}><Text style={[st.badgeText, { color: badge.fg }]}>{badge.label}</Text></View>
-                    ) : (
-                      <StarRow stars={b.stars} size={14} />
-                    )}
-                    {b.funRating && (
-                      <View
-                        testID="history-fun-badge"
-                        style={[st.funBadge, b.funRating === 'up' ? st.funBadgeUp : st.funBadgeDown]}
-                      >
-                        <Icon
-                          name={b.funRating === 'up' ? 'delapouite/thumb-up' : 'delapouite/thumb-down'}
-                          size={11}
-                          color={COLORS.canvasWhite}
-                          noShadow
-                        />
-                      </View>
-                    )}
-                    {heldWeapons.length > 0 && (
-                      <View style={st.weaponIcons}>
-                        {heldWeapons.slice(0, 5).map(w => (
-                          <WeaponAvatar key={w.id} weapon={w} size={18} />
-                        ))}
-                        {heldWeapons.length > 5 && <Text style={st.moreWeapons}>+{heldWeapons.length - 5}</Text>}
-                      </View>
-                    )}
-                  </View>
-                </View>
-                <View style={st.score}>
-                  <Text style={st.dpm}>{b.dpm.toLocaleString()}</Text>
-                  <Text style={st.dpmLabel}>damage / min</Text>
-                </View>
-              </View>
-            </TouchableOpacity>
-
-            {expanded && (
-              <PopIn style={st.details}>
-                <View testID="history-details" style={{ gap: 8 }}>
-                <View style={st.facts}>
-                  <Fact label="Damage" value={b.damage.toLocaleString()} />
-                  <Fact label="Biggest hit" value={`${b.biggestHit}`} />
-                  {(b.peakBaseDamage ?? 0) > 0 && (
-                    <Fact testID="history-peak-base" label="Best Base Hit" value={`${Math.round(b.peakBaseDamage!)}`} />
-                  )}
-                  <Fact label="Matches" value={`${b.sets}`} />
-                  <Fact label="Mistakes" value={`${b.mistakes}`} />
-                  <Fact label="Fight clock" value={formatDuration(b.durationMs)} />
-                  {b.coins > 0 && <Fact label="Coins" value={`+${b.coins}`} />}
-                  {(b.evosTriggered ?? b.evolutions) > 0 && (
-                    <Fact testID="history-evos" label="Evolutions" value={`${b.evosTriggered ?? b.evolutions}`} />
-                  )}
-                </View>
-
-                {b.replay && b.replay.totalDamage > 0 && (
-                  <BattleDamageStory
-                    story={buildDamageStoryFromReplay(b.replay)}
-                    weaponBuilds={b.replay.weaponBuilds}
-                    equippedEvolutions={b.replay.equippedEvolutions}
-                    unlockedEvolutionIds={save?.unlockedWeaponEvolutions}
-                    evolutionUnlockContext={b.levelId.startsWith('spire-') ? 'summit' : 'adventure'}
-                    defaultExpanded
-                    startDelayMs={80}
-                    active={expanded}
-                    reduced={reducedMotion}
-                    muted
-                    testID="history-damage-story"
-                  />
-                )}
-
-                {damageSplit && b.replay && b.replay.totalDamage > 0 && (
-                  <DamageSplitBar
-                    totals={damageSplit}
-                    totalDamage={b.replay.totalDamage}
-                    showLegend
-                    testID="history-damage-split"
-                  />
-                )}
-
-                <Text style={st.sub}>
-                  {b.fighter}{weapons.length > 0 ? ` with ${weapons.join(', ')}` : ', no weapons'}
-                </Text>
-
-                {onRateBattle && (
-                  <RoundFunPrompt
-                    compact
-                    title="Was this round fun?"
-                    rating={b.funRating ?? null}
-                    tags={b.funTags ?? []}
-                    onChange={(rating, tags) => onRateBattle(b, rating, tags)}
-                    testIDPrefix="history-fun"
-                  />
-                )}
-
-                {hasReplay ? (
-                  <View style={st.historyActionRow}>
-                    <Btn
-                      testID="history-replay"
-                      label="Detailed Game View"
-                      icon="lorc/magnifying-glass"
-                      small
-                      style={{ flex: 1 }}
-                      onPress={() => {
-                        sfx('click');
-                        setReplay({ data: b.replay!, fightId: b.fightId ?? b.replay?.fightId });
-                      }}
-                    />
-                    {b.fightId && (
-                      <Btn
-                        testID="history-copy-id"
-                        label={copiedIdKey === key ? 'Copied ID!' : 'Copy ID'}
-                        icon={copiedIdKey === key ? 'lorc/checked-shield' : 'delapouite/ticket'}
-                        variant={copiedIdKey === key ? 'secondary' : 'primary'}
-                        small
-                        onPress={() => {
-                          void handleCopyBattleId(key, b.fightId!);
-                        }}
-                      />
-                    )}
-                  </View>
-                ) : (
-                  <>
-                    {b.fightId && (
-                      <Btn
-                        testID="history-copy-id"
-                        label={copiedIdKey === key ? 'Copied ID!' : 'Copy Game ID'}
-                        icon={copiedIdKey === key ? 'lorc/checked-shield' : 'delapouite/ticket'}
-                        variant={copiedIdKey === key ? 'secondary' : 'primary'}
-                        small
-                        onPress={() => {
-                          void handleCopyBattleId(key, b.fightId!);
-                        }}
-                      />
-                    )}
-                    {heldWeapons.length > 0 && (
-                    <View style={st.legacyGear} testID="history-legacy-gear">
-                      {heldWeapons.map(w => (
-                        <WeaponExplainer
-                          key={w.id}
-                          weapon={w}
-                          evolutionMode={(save?.unlockedWeaponEvolutions?.length ?? 0) > 0 ? 'preview' : 'none'}
-                          equippedEvolutionId={b.equippedEvolutions?.[w.id] ?? null}
-                          unlockedEvolutionIds={save?.unlockedWeaponEvolutions}
-                          evolutionUnlockContext={b.levelId.startsWith('spire-') ? 'summit' : 'adventure'}
-                          saveContext={save ?? undefined}
-                          beltSynergyIds={beltSynergyAttrSet(b.weapons, w.id)}
-                        />
-                      ))}
+                  <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
+                    <View style={st.titleRow}>
+                      <Text style={st.level} numberOfLines={1}>
+                        {b.outcome === 'practice' ? '' : `${b.levelId} · `}{b.levelName}
+                      </Text>
+                      {hasReplay && (
+                        <View style={st.replayBadge}>
+                          <Icon name="lorc/magnifying-glass" size={11} color={INK} noShadow />
+                        </View>
+                      )}
                     </View>
-                    )}
-                  </>
-                )}
+                    <Text style={st.sub} numberOfLines={1}>vs {b.foe} · {formatWhen(b.at, clock)}</Text>
+                    <View style={st.metaRow}>
+                      {badge ? (
+                        <PaperRibbon
+                          tone={badge.tone}
+                          size="xs"
+                          notches="right"
+                          stitched
+                          label={badge.label}
+                          textStyle={st.ribbonBadgeText}
+                        />
+                      ) : (
+                        <StarRow stars={b.stars} size={14} />
+                      )}
+                      {b.funRating && (
+                        <View
+                          testID="history-fun-badge"
+                          style={[st.funBadge, b.funRating === 'up' ? st.funBadgeUp : st.funBadgeDown]}
+                        >
+                          <Icon
+                            name={b.funRating === 'up' ? 'delapouite/thumb-up' : 'delapouite/thumb-down'}
+                            size={11}
+                            color={COLORS.canvasWhite}
+                            noShadow
+                          />
+                        </View>
+                      )}
+                      {heldWeapons.length > 0 && (
+                        <View style={st.weaponIcons}>
+                          {heldWeapons.slice(0, 5).map(w => (
+                            <WeaponAvatar key={w.id} weapon={w} size={18} />
+                          ))}
+                          {heldWeapons.length > 5 && <Text style={st.moreWeapons}>+{heldWeapons.length - 5}</Text>}
+                        </View>
+                      )}
+                    </View>
+                  </View>
+                  <View style={st.score}>
+                    <Text style={st.dpm}>{b.dpm.toLocaleString()}</Text>
+                    <Text style={st.dpmLabel}>damage / min</Text>
+                  </View>
                 </View>
-              </PopIn>
-            )}
+              </TouchableOpacity>
+
+              {expanded && (
+                <PopIn style={st.details}>
+                  <View testID="history-details" style={{ gap: 8 }}>
+                    <View style={st.facts}>
+                      <Fact label="Damage" value={b.damage.toLocaleString()} />
+                      <Fact label="Biggest hit" value={`${b.biggestHit}`} />
+                      {(b.peakBaseDamage ?? 0) > 0 && (
+                        <Fact testID="history-peak-base" label="Best Base Hit" value={`${Math.round(b.peakBaseDamage!)}`} />
+                      )}
+                      <Fact label="Matches" value={`${b.sets}`} />
+                      <Fact label="Mistakes" value={`${b.mistakes}`} />
+                      <Fact label="Fight clock" value={formatDuration(b.durationMs)} />
+                      {b.coins > 0 && <Fact label="Coins" value={`+${b.coins}`} />}
+                      {(b.evosTriggered ?? b.evolutions) > 0 && (
+                        <Fact testID="history-evos" label="Evolutions" value={`${b.evosTriggered ?? b.evolutions}`} />
+                      )}
+                    </View>
+
+                    {b.replay && b.replay.totalDamage > 0 && (
+                      <BattleDamageStory
+                        story={buildDamageStoryFromReplay(b.replay)}
+                        weaponBuilds={b.replay.weaponBuilds}
+                        equippedEvolutions={b.replay.equippedEvolutions}
+                        unlockedEvolutionIds={save?.unlockedWeaponEvolutions}
+                        evolutionUnlockContext={b.levelId.startsWith('spire-') ? 'summit' : 'adventure'}
+                        defaultExpanded
+                        startDelayMs={80}
+                        active={expanded}
+                        reduced={reducedMotion}
+                        muted
+                        testID="history-damage-story"
+                      />
+                    )}
+
+                    {damageSplit && b.replay && b.replay.totalDamage > 0 && (
+                      <DamageSplitBar
+                        totals={damageSplit}
+                        totalDamage={b.replay.totalDamage}
+                        showLegend
+                        testID="history-damage-split"
+                      />
+                    )}
+
+                    <Text style={st.sub}>
+                      {b.fighter}{weapons.length > 0 ? ` with ${weapons.join(', ')}` : ', no weapons'}
+                    </Text>
+
+                    {onRateBattle && (
+                      <RoundFunPrompt
+                        compact
+                        title="Was this round fun?"
+                        rating={b.funRating ?? null}
+                        tags={b.funTags ?? []}
+                        onChange={(rating, tags) => onRateBattle(b, rating, tags)}
+                        testIDPrefix="history-fun"
+                      />
+                    )}
+
+                    {hasReplay ? (
+                      <View style={st.historyActionRow}>
+                        <View style={{ flex: 1, minWidth: 0 }}>
+                          <StitchedButton
+                            testID="history-replay"
+                            label="Detailed Game View"
+                            icon="lorc/magnifying-glass"
+                            variant="gold"
+                            size="sm"
+                            fullWidth
+                            onPress={() => {
+                              sfx('click');
+                              setReplay({ data: b.replay!, fightId: b.fightId ?? b.replay?.fightId });
+                            }}
+                          />
+                        </View>
+                        {b.fightId && (
+                          <StitchedButton
+                            testID="history-copy-id"
+                            label={copiedIdKey === key ? 'Copied ID!' : 'Copy ID'}
+                            icon={copiedIdKey === key ? 'lorc/checked-shield' : 'delapouite/ticket'}
+                            variant={copiedIdKey === key ? 'teal' : 'cream'}
+                            size="sm"
+                            onPress={() => {
+                              void handleCopyBattleId(key, b.fightId!);
+                            }}
+                          />
+                        )}
+                      </View>
+                    ) : (
+                      <>
+                        {b.fightId && (
+                          <StitchedButton
+                            testID="history-copy-id"
+                            label={copiedIdKey === key ? 'Copied ID!' : 'Copy Game ID'}
+                            icon={copiedIdKey === key ? 'lorc/checked-shield' : 'delapouite/ticket'}
+                            variant={copiedIdKey === key ? 'teal' : 'cream'}
+                            size="sm"
+                            onPress={() => {
+                              void handleCopyBattleId(key, b.fightId!);
+                            }}
+                          />
+                        )}
+                        {heldWeapons.length > 0 && (
+                          <View style={st.legacyGear} testID="history-legacy-gear">
+                            {heldWeapons.map(w => (
+                              <WeaponExplainer
+                                key={w.id}
+                                weapon={w}
+                                evolutionMode={(save?.unlockedWeaponEvolutions?.length ?? 0) > 0 ? 'preview' : 'none'}
+                                equippedEvolutionId={b.equippedEvolutions?.[w.id] ?? null}
+                                unlockedEvolutionIds={save?.unlockedWeaponEvolutions}
+                                evolutionUnlockContext={b.levelId.startsWith('spire-') ? 'summit' : 'adventure'}
+                                saveContext={save ?? undefined}
+                                beltSynergyIds={beltSynergyAttrSet(b.weapons, w.id)}
+                              />
+                            ))}
+                          </View>
+                        )}
+                      </>
+                    )}
+                  </View>
+                </PopIn>
+              )}
+            </PaperSurface>
           </PopIn>
         );
       })}
 
       {battles.length > shown && (
-        <Btn
+        <StitchedButton
           testID="history-more"
-          small
-          variant="secondary"
+          size="sm"
+          variant="cream"
+          fullWidth
           label={`Show older battles (${battles.length - shown} more)`}
           onPress={() => setShown(n => n + PAGE)}
         />
@@ -458,10 +517,20 @@ const LegendDot: React.FC<{ color: string; label: string }> = ({ color, label })
 );
 
 const Total: React.FC<{ label: string; value: number; hot?: boolean }> = ({ label, value, hot }) => (
-  <View style={[st.total, hot && { backgroundColor: COLORS.actionYellow }]}>
-    <Text style={st.totalValue}>{value.toLocaleString()}</Text>
-    <Text style={st.totalLabel}>{label}</Text>
-  </View>
+  <PaperSurface
+    tone={hot ? 'gold' : 'cream'}
+    stitched
+    stitchInset={3}
+    elevation="sm"
+    radius={10}
+    borderWidth={1.5}
+    borderColor={hot ? PAPER.goldEdge : PAPER.kraftRim}
+    style={st.totalOuter}
+    contentStyle={st.total}
+  >
+    <Text style={st.totalValue} numberOfLines={1}>{value.toLocaleString()}</Text>
+    <Text style={st.totalLabel} numberOfLines={2}>{label}</Text>
+  </PaperSurface>
 );
 
 const Fact: React.FC<{ label: string; value: string; testID?: string; active?: boolean; onPress?: () => void }> = ({ label, value, testID, active, onPress }) => {
@@ -469,7 +538,7 @@ const Fact: React.FC<{ label: string; value: string; testID?: string; active?: b
     return (
       <TouchableOpacity
         testID={testID}
-        style={[st.fact, st.factButton, active && { backgroundColor: COLORS.actionYellow }]}
+        style={[st.fact, st.factButton, active && { backgroundColor: PAPER.gold }]}
         onPress={onPress}
         activeOpacity={0.75}
         accessibilityRole="button"
@@ -488,48 +557,92 @@ const Fact: React.FC<{ label: string; value: string; testID?: string; active?: b
 };
 
 const st = StyleSheet.create({
-  empty: { alignItems: 'center', gap: 6, backgroundColor: COLORS.canvasWhite, borderRadius: 12, borderWidth: 2.5, borderBottomWidth: 5, borderColor: INK, padding: 20, marginTop: 8 },
-  emptyTitle: { fontWeight: '900', fontSize: 16, color: INK },
-  emptyText: { fontSize: 12, color: INK, opacity: 0.8, textAlign: 'center' },
+  emptyHost: { position: 'relative', marginTop: 10 },
+  emptyTape: { position: 'absolute', top: -6, alignSelf: 'center', zIndex: 20 },
+  empty: { alignItems: 'center', gap: 8, padding: 22 },
+  emptyIconPlate: {
+    width: 56,
+    height: 56,
+    borderRadius: 14,
+    backgroundColor: PAPER.creamDeep,
+    borderWidth: 1.5,
+    borderColor: '#D6C4A6',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  emptyTitle: { fontFamily: DISPLAY_FONT, fontWeight: '900', fontSize: 17, color: INK },
+  emptyText: { fontFamily: BODY_FONT, fontSize: 12.5, color: PAPER.inkMuted, textAlign: 'center', lineHeight: 18 },
   totals: { flexDirection: 'row', gap: 6 },
-  total: { flex: 1, alignItems: 'center', backgroundColor: COLORS.canvasWhite, borderRadius: 8, borderWidth: 2, borderColor: INK, paddingVertical: 8, paddingHorizontal: 2 },
-  totalValue: { fontWeight: '900', fontSize: 18, color: INK, fontVariant: ['tabular-nums'] },
-  totalLabel: { fontSize: 10, fontWeight: '700', color: INK, opacity: 0.7, textAlign: 'center' },
-  card: { backgroundColor: COLORS.canvasWhite, borderRadius: 12, borderWidth: 2.5, borderBottomWidth: 5, borderColor: INK, padding: 10, gap: 8 },
-  cardOpen: { backgroundColor: '#FFFDF7' },
-  chartCard: { backgroundColor: COLORS.canvasWhite, borderRadius: 12, borderWidth: 2, borderColor: INK, padding: 12, gap: 6 },
-  chartHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 },
-  chartTitle: { fontWeight: '900', fontSize: 13, color: INK },
-  chartSub: { fontSize: 11, color: MUTED },
+  totalOuter: { flex: 1, minWidth: 0, borderBottomWidth: 3, borderBottomColor: PAPER.kraftRim },
+  total: { alignItems: 'center', paddingVertical: 8, paddingHorizontal: 4, gap: 1 },
+  totalValue: { fontFamily: MONO_FONT, fontWeight: '900', fontSize: 17, color: INK, fontVariant: ['tabular-nums'], flexShrink: 1 },
+  totalLabel: { fontFamily: DISPLAY_FONT, fontSize: 9.5, fontWeight: '800', color: PAPER.inkMuted, textAlign: 'center', flexShrink: 1 },
+  cardLedge: { borderBottomWidth: 3.5, borderBottomColor: PAPER.kraftRim },
+  cardSurfaceOpen: { borderBottomColor: PAPER.goldEdge },
+  cardContent: { padding: 12, gap: 8 },
+  chartCard: { padding: 13, gap: 8 },
+  chartHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' },
+  chartSub: { fontFamily: BODY_FONT, fontSize: 11, fontWeight: '700', color: MUTED, flexShrink: 1 },
   legend: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, paddingTop: 2 },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  legendSwatch: { width: 8, height: 8, borderRadius: 2 },
-  legendText: { fontSize: 10, fontWeight: '700', color: MUTED },
+  legendSwatch: { width: 8, height: 8, borderRadius: 2.5 },
+  legendText: { fontFamily: BODY_FONT, fontSize: 10, fontWeight: '700', color: MUTED },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  replayBadge: { backgroundColor: TONE.coinPale, borderRadius: 4, paddingHorizontal: 4, paddingVertical: 2 },
+  replayBadge: {
+    backgroundColor: '#FBF0C9',
+    borderRadius: 5,
+    borderWidth: 1,
+    borderColor: '#D6B15B',
+    paddingHorizontal: 4,
+    paddingVertical: 2,
+  },
   metaRow: { flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginTop: 1 },
+  ribbonBadgeText: { fontSize: 9.5, letterSpacing: 0.7 },
   weaponIcons: { flexDirection: 'row', alignItems: 'center', gap: 2 },
-  moreWeapons: { fontSize: 10, fontWeight: '800', color: MUTED, marginLeft: 2 },
-  portrait: { width: 44, height: 44, borderRadius: 22, borderWidth: 2, borderColor: INK, backgroundColor: COLORS.paperBeige, alignItems: 'center', justifyContent: 'center' },
-  level: { flexShrink: 1, fontWeight: '900', fontSize: 14, color: INK },
-  sub: { fontSize: 11, color: INK, opacity: 0.75 },
-  badge: { alignSelf: 'flex-start', borderRadius: 4, paddingHorizontal: 6, paddingVertical: 1 },
-  badgeText: { fontSize: 9, fontWeight: '900', letterSpacing: 1 },
-  funBadge: { borderRadius: 4, paddingHorizontal: 5, paddingVertical: 2 },
-  funBadgeUp: { backgroundColor: COLORS.logicTeal },
-  funBadgeDown: { backgroundColor: COLORS.impactOrange },
-  score: { alignItems: 'flex-end' },
-  dpm: { fontWeight: '900', fontSize: 22, color: INK, fontVariant: ['tabular-nums'] },
-  dpmLabel: { fontSize: 9, fontWeight: '800', letterSpacing: 0.5, color: INK, opacity: 0.65, textTransform: 'uppercase' },
-  details: { gap: 8, borderTopWidth: 1, borderTopColor: '#E2DBCF', paddingTop: 8 },
-  historyActionRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  moreWeapons: { fontFamily: MONO_FONT, fontSize: 10, fontWeight: '800', color: MUTED, marginLeft: 2 },
+  portrait: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    borderWidth: 1.75,
+    borderColor: PAPER.kraftRim,
+    backgroundColor: PAPER.creamDeep,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+    ...PAPER_SHADOW.sm,
+  },
+  level: { flexShrink: 1, fontFamily: DISPLAY_FONT, fontWeight: '900', fontSize: 14, color: INK },
+  sub: { fontFamily: BODY_FONT, fontSize: 11.5, color: PAPER.inkMuted, flexShrink: 1 },
+  funBadge: {
+    borderRadius: 6,
+    borderWidth: 1,
+    paddingHorizontal: 5,
+    paddingVertical: 2,
+  },
+  funBadgeUp: { backgroundColor: PAPER.teal, borderColor: PAPER.tealDark },
+  funBadgeDown: { backgroundColor: PAPER.terracotta, borderColor: '#8F360F' },
+  score: { alignItems: 'flex-end', flexShrink: 0 },
+  dpm: { fontFamily: MONO_FONT, fontWeight: '900', fontSize: 21, color: INK, fontVariant: ['tabular-nums'] },
+  dpmLabel: { fontFamily: DISPLAY_FONT, fontSize: 9, fontWeight: '800', letterSpacing: 0.5, color: PAPER.inkSoft, textTransform: 'uppercase' },
+  details: { gap: 8, borderTopWidth: 1, borderStyle: 'dashed', borderTopColor: '#D6C4A6', paddingTop: 9 },
+  historyActionRow: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
   legacyGear: { gap: 6, marginTop: 2 },
   facts: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  fact: { backgroundColor: COLORS.paperBeige, borderRadius: 6, paddingHorizontal: 8, paddingVertical: 4, alignItems: 'center', minWidth: 62 },
-  factButton: { borderWidth: 1.5, borderColor: INK },
-  factValue: { fontWeight: '900', fontSize: 14, color: INK, fontVariant: ['tabular-nums'] },
-  factLabel: { fontSize: 9, fontWeight: '700', color: INK, opacity: 0.7 },
+  fact: {
+    backgroundColor: PAPER.creamDeep,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#D6C4A6',
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+    alignItems: 'center',
+    minWidth: 62,
+  },
+  factButton: { borderWidth: 1.5, borderColor: PAPER.kraftRim },
+  factValue: { fontFamily: MONO_FONT, fontWeight: '900', fontSize: 13.5, color: INK, fontVariant: ['tabular-nums'] },
+  factLabel: { fontFamily: BODY_FONT, fontSize: 9.5, fontWeight: '700', color: PAPER.inkMuted },
 });
 
 export default BattleHistory;

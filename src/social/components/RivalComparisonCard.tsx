@@ -10,7 +10,9 @@ import Svg, { Circle, Line, Path } from 'react-native-svg';
 import type { CharacterName } from '@/types';
 import Icon from '@/components/Icon';
 import { FighterAvatar } from '@/components/fighters';
-import { COLORS } from '@/utils/colors';
+import { PaperRibbon, PaperSurface } from '@/components/papercraft';
+import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
+import { DISPLAY_FONT } from '@/utils/fonts';
 import { INK } from '@/adventure/components/ui';
 import { safeDisplayNameForViewer } from '../moderation';
 import { useSocialProfile } from '../profile';
@@ -107,12 +109,25 @@ const RivalComparisonCard: React.FC<Props> = ({
         : 'NEXT FRIEND TO BEAT';
 
   return (
-    <View style={[st.card, wonHeadToHead ? st.cardWin : st.cardChase]} testID={testID}>
+    <PaperSurface
+      testID={testID}
+      tone={wonHeadToHead ? 'sage' : 'cream'}
+      stitched
+      elevation="md"
+      radius={14}
+      borderWidth={1.5}
+      borderColor={wonHeadToHead ? '#9BB894' : '#D6C6AC'}
+      style={st.card}
+      contentStyle={st.cardContent}
+    >
       <View style={st.header}>
-        <View style={[st.badge, wonHeadToHead ? st.badgeWin : st.badgeChase]}>
-          <Icon name="lorc/crossed-swords" size={12} color={wonHeadToHead ? INK : COLORS.canvasWhite} />
-          <Text style={[st.badgeText, !wonHeadToHead && { color: COLORS.canvasWhite }]}>{badgeLabel}</Text>
-        </View>
+        <PaperRibbon
+          tone={wonHeadToHead ? 'gold' : 'terracotta'}
+          size="xs"
+          icon="lorc/crossed-swords"
+          label={badgeLabel}
+          style={st.badgeRibbon}
+        />
         <Text style={st.headline} numberOfLines={2}>
           {headline}
         </Text>
@@ -121,7 +136,7 @@ const RivalComparisonCard: React.FC<Props> = ({
       {/* Dual Avatars + Stat Comparison */}
       <View style={st.matchup}>
         <View style={st.side}>
-          <FighterAvatar character={selfFighter} size={36} framed animate={false} closeup="face" />
+          <FighterAvatar character={selfFighter} size={38} animate={false} closeup="face" showStandeeBase={false} />
           <Text style={st.playerName} numberOfLines={1}>{effectiveSelfName}</Text>
         </View>
         <View style={st.deltas}>
@@ -147,10 +162,10 @@ const RivalComparisonCard: React.FC<Props> = ({
         <View style={st.side}>
           <FighterAvatar
             character={entry.fighter as CharacterName}
-            size={36}
-            framed
+            size={38}
             animate={false}
             closeup="face"
+            showStandeeBase={false}
             loadoutOverride={rivalWardrobe}
           />
           <Text style={st.playerName} numberOfLines={1}>{rivalDisplayName}</Text>
@@ -212,13 +227,13 @@ const RivalComparisonCard: React.FC<Props> = ({
         {onWatchRival && entry.hasRecording && (
           <TouchableOpacity
             testID="rival-watch-btn"
-            style={st.actionBtn}
+            style={[st.actionBtn, st.actionBtnTeal]}
             onPress={() => onWatchRival(entry.replayId)}
             activeOpacity={0.85}
             accessibilityRole="button"
           >
-            <Icon name="delapouite/eye-target" size={14} color={INK} />
-            <Text style={st.actionText}>Watch {rivalDisplayName}</Text>
+            <Icon name="delapouite/eye-target" size={14} color={COLORS.canvasWhite} noShadow />
+            <Text style={[st.actionText, st.actionTextLight]}>Watch {rivalDisplayName}</Text>
           </TouchableOpacity>
         )}
         {onCopyRivalBuild && (
@@ -229,7 +244,7 @@ const RivalComparisonCard: React.FC<Props> = ({
             activeOpacity={0.85}
             accessibilityRole="button"
           >
-            <Icon name="lorc/belt-buckles" size={14} color={INK} />
+            <Icon name="lorc/belt-buckles" size={14} color={PAPER.ink} noShadow />
             <Text style={st.actionText}>Copy Build</Text>
           </TouchableOpacity>
         )}
@@ -241,12 +256,12 @@ const RivalComparisonCard: React.FC<Props> = ({
             activeOpacity={0.85}
             accessibilityRole="button"
           >
-            <Icon name="lorc/crossed-swords" size={14} color={INK} />
+            <Icon name="lorc/crossed-swords" size={14} color={PAPER.ink} noShadow />
             <Text style={st.actionText}>Rematch</Text>
           </TouchableOpacity>
         )}
       </View>
-    </View>
+    </PaperSurface>
   );
 };
 
@@ -266,49 +281,23 @@ const DeltaRow: React.FC<{ label: string; left: string; right: string; win: bool
 const st = StyleSheet.create({
   card: {
     alignSelf: 'stretch',
-    borderRadius: 14,
-    borderWidth: 2,
-    borderBottomWidth: 4,
-    borderColor: INK,
-    padding: 10,
+  },
+  cardContent: {
+    padding: 11,
     gap: 8,
-  },
-  cardWin: {
-    backgroundColor: '#ECFDF5',
-  },
-  cardChase: {
-    backgroundColor: '#FFF7ED',
   },
   header: {
     alignItems: 'center',
-    gap: 4,
+    gap: 5,
   },
-  badge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 8,
-    paddingVertical: 2.5,
-    borderRadius: 999,
-    borderWidth: 1.5,
-    borderColor: INK,
-  },
-  badgeWin: {
-    backgroundColor: COLORS.actionYellow,
-  },
-  badgeChase: {
-    backgroundColor: COLORS.impactOrange,
-  },
-  badgeText: {
-    fontSize: 9.5,
-    fontWeight: '900',
-    letterSpacing: 1,
-    color: INK,
+  badgeRibbon: {
+    alignSelf: 'center',
   },
   headline: {
+    fontFamily: DISPLAY_FONT,
     fontSize: 13.5,
     fontWeight: '900',
-    color: INK,
+    color: PAPER.ink,
     textAlign: 'center',
   },
   matchup: {
@@ -324,15 +313,15 @@ const st = StyleSheet.create({
   playerName: {
     fontSize: 10.5,
     fontWeight: '800',
-    color: INK,
+    color: PAPER.ink,
   },
   deltas: {
     flex: 1,
     gap: 3,
-    backgroundColor: COLORS.canvasWhite,
+    backgroundColor: PAPER.cream,
     borderRadius: 10,
-    borderWidth: 1.5,
-    borderColor: INK,
+    borderWidth: 1.25,
+    borderColor: '#D6C6AC',
     paddingHorizontal: 8,
     paddingVertical: 5,
   },
@@ -344,27 +333,27 @@ const st = StyleSheet.create({
   deltaVal: {
     fontSize: 11.5,
     fontWeight: '900',
-    color: '#57534E',
+    color: PAPER.inkMuted,
     minWidth: 46,
     textAlign: 'center',
   },
   deltaWin: {
-    color: '#0F766E',
+    color: PAPER.teal,
   },
   deltaRival: {
-    color: '#C2410C',
+    color: '#C24E1A',
   },
   deltaLabel: {
     fontSize: 9.5,
     fontWeight: '800',
-    color: '#78716C',
+    color: PAPER.inkSoft,
     textTransform: 'uppercase',
   },
   chartBox: {
-    backgroundColor: COLORS.canvasWhite,
+    backgroundColor: PAPER.cream,
     borderRadius: 10,
-    borderWidth: 1.5,
-    borderColor: INK,
+    borderWidth: 1.25,
+    borderColor: '#D6C6AC',
     paddingHorizontal: 8,
     paddingTop: 6,
     paddingBottom: 2,
@@ -379,7 +368,7 @@ const st = StyleSheet.create({
     fontSize: 9.5,
     fontWeight: '900',
     letterSpacing: 0.9,
-    color: '#78716C',
+    color: PAPER.inkSoft,
   },
   legendItems: {
     flexDirection: 'row',
@@ -398,7 +387,7 @@ const st = StyleSheet.create({
   legendLabel: {
     fontSize: 9.5,
     fontWeight: '800',
-    color: INK,
+    color: PAPER.ink,
   },
   actions: {
     flexDirection: 'row',
@@ -412,19 +401,29 @@ const st = StyleSheet.create({
     gap: 4,
     paddingHorizontal: 10,
     paddingVertical: 6,
-    borderRadius: 8,
+    borderRadius: 9,
     borderWidth: 1.5,
     borderBottomWidth: 3,
-    borderColor: INK,
-    backgroundColor: COLORS.canvasWhite,
+    borderColor: PAPER.kraftDark,
+    backgroundColor: PAPER.cream,
+    ...PAPER_SHADOW.sm,
+  },
+  actionBtnTeal: {
+    backgroundColor: PAPER.teal,
+    borderColor: PAPER.tealDark,
   },
   actionBtnPrimary: {
-    backgroundColor: COLORS.actionYellow,
+    backgroundColor: PAPER.gold,
+    borderColor: PAPER.goldEdge,
   },
   actionText: {
+    fontFamily: DISPLAY_FONT,
     fontSize: 11,
     fontWeight: '900',
-    color: INK,
+    color: PAPER.ink,
+  },
+  actionTextLight: {
+    color: COLORS.canvasWhite,
   },
 });
 

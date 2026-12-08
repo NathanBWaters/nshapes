@@ -18,10 +18,20 @@ import Animated, {
 } from 'react-native-reanimated';
 import Icon from '@/components/Icon';
 import { FighterAvatar } from '@/components/fighters';
+import {
+  CorrugatedFrame,
+  PaperRibbon,
+  PaperSticker,
+  PaperSurface,
+  PaperTextureLayer,
+  StitchedButton,
+  TornBanner,
+  WashiTape,
+} from '@/components/papercraft';
 import { WeaponAvatar } from '@/components/weapons';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
-import { COLORS } from '@/utils/colors';
-import { MONO_FONT } from '@/utils/fonts';
+import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
+import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
 import { EASE, MS, OVERLAP, SCALE, SPRING, STAGGER, STAYS, reducedMs } from '@/utils/motion';
 import { armoryBaseWeapon, getArmoryWeapon } from '@/adventure/data/armory';
 import { getUpgrade } from '@/adventure/data/upgrades';
@@ -37,7 +47,7 @@ import {
   WeaponOfferRow,
   type OfferBadge,
 } from '@/adventure/components/SharedCards';
-import { Btn, Heart, INK, TONE } from '@/adventure/components/ui';
+import { Heart, INK } from '@/adventure/components/ui';
 import { band, sfx } from '@/audio';
 import { SpotlightHelpButton, SpotlightTarget } from '@/spotlight';
 import { useAutoSpotlight } from '../hooks/useAutoSpotlight';
@@ -249,6 +259,8 @@ const SpireShop: React.FC<Props> = ({
 
   return (
     <View style={st.root} testID="spire-shop">
+      <PaperTextureLayer tone="walnut" opacity={0.78} />
+      <View pointerEvents="none" style={st.tableStitch} />
       <ScrollView ref={shopScrollRef} contentContainerStyle={st.body}>
         {/* Crisp single-line Merchant Header Strip (coins already live in SpireHeader!) */}
         <View style={st.headerStrip}>
@@ -257,7 +269,7 @@ const SpireShop: React.FC<Props> = ({
             {lockedCount > 0 && (
               <SpireStatPop value={lockedCount}>
                 <View style={st.lockSummary} testID="spire-shop-lock-count">
-                  <Icon name="lorc/padlock" size={11} color="#93C5FD" noShadow />
+                  <Icon name="lorc/padlock" size={11} color={PAPER.skyBanner} noShadow />
                   <Text style={st.lockSummaryText}>{`${lockedCount}/${MAX_SHOP_LOCKS}`}</Text>
                 </View>
               </SpireStatPop>
@@ -280,7 +292,7 @@ const SpireShop: React.FC<Props> = ({
               }}
               style={[st.rerollBtn, run.coins < shop.rerollCost && { opacity: 0.45 }]}
             >
-              <Icon name="lorc/cycle" size={13} color={INK} noShadow />
+              <Icon name="lorc/cycle" size={13} color={PAPER.ink} noShadow />
               <Text style={st.rerollText}>Reroll {shop.rerollCost}¢</Text>
             </SpireTactilePressable>
           </View>
@@ -306,7 +318,7 @@ const SpireShop: React.FC<Props> = ({
               <Icon
                 name="delapouite/present"
                 size={14}
-                color={giftMode ? COLORS.canvasWhite : '#0F766E'}
+                color={giftMode ? '#FFFFFF' : PAPER.teal}
                 noShadow
               />
               <Text style={[st.giftToggleText, giftMode && st.giftToggleTextActive]} numberOfLines={1}>
@@ -349,25 +361,35 @@ const SpireShop: React.FC<Props> = ({
 
         {/* Weapons Shelf */}
         <SpireStaggerItem index={0} count={3} baseDelayMs={OVERLAP.secondaryMs} gapMs={STAGGER.item}>
-          <View style={st.card}>
-            <View style={st.secHead}>
-              <View style={st.secTitleRow}>
-                <Text style={st.secTitle}>ARMORY WARES</Text>
-                {beltFull && (
-                  <View style={st.fullPill} testID="spire-shop-belt-full">
-                    <Text style={st.fullPillText}>
-                      {`BELT ${run.weapons.length}/${MAX_SUMMIT_WEAPONS}`}
-                    </Text>
-                  </View>
-                )}
+          <View style={st.cardTapeHost}>
+            <WashiTape variant="cream" angle={-20} width={42} height={13} style={st.cardTapeTL} />
+            <PaperSurface
+              tone="cream"
+              stitched
+              elevation="md"
+              radius={14}
+              borderWidth={2}
+              borderColor={PAPER.kraftRim}
+              contentStyle={st.cardInner}
+            >
+              <View style={st.secHead}>
+                <View style={st.secTitleRow}>
+                  <PaperRibbon tone="gold" size="xs" notches="right" label="ARMORY WARES" />
+                  {beltFull && (
+                    <View style={st.fullPill} testID="spire-shop-belt-full">
+                      <Text style={st.fullPillText}>
+                        {`BELT ${run.weapons.length}/${MAX_SUMMIT_WEAPONS}`}
+                      </Text>
+                    </View>
+                  )}
+                </View>
+                <Text style={st.tapHint}>Tap item for details</Text>
               </View>
-              <Text style={st.tapHint}>Tap item for details</Text>
-            </View>
-            {giftingWeapons && (
-              <Text style={st.shelfHint}>
-                {`Tap Gift to send any weapon directly to ${targetAllyName}.`}
-              </Text>
-            )}
+              {giftingWeapons && (
+                <Text style={st.shelfHint}>
+                  {`Tap Gift to send any weapon directly to ${targetAllyName}.`}
+                </Text>
+              )}
 
             {lastUpgraded?.source === 'wares' && (() => {
               const upgradedBase = armoryBaseWeapon(lastUpgraded.weaponId);
@@ -570,13 +592,22 @@ const SpireShop: React.FC<Props> = ({
                 })}
               </View>
             </SpireCrossfadeSwap>
+            </PaperSurface>
           </View>
         </SpireStaggerItem>
 
         {/* Workshop Upgrades & Forge */}
         <SpireStaggerItem index={1} count={3} baseDelayMs={OVERLAP.secondaryMs} gapMs={STAGGER.item}>
-          <View style={st.card}>
-            <Text style={st.secTitle}>UPGRADES &amp; FORGE</Text>
+          <PaperSurface
+            tone="cream"
+            stitched
+            elevation="md"
+            radius={14}
+            borderWidth={2}
+            borderColor={PAPER.kraftRim}
+            contentStyle={st.cardInner}
+          >
+            <PaperRibbon tone="terracotta" size="xs" notches="right" label="UPGRADES & FORGE" />
             <View style={{ gap: 8 }}>
               {shop.upgrades.map((u, i) => {
                 const def = getUpgrade(u.upgradeId);
@@ -636,8 +667,8 @@ const SpireShop: React.FC<Props> = ({
                     ]}
                   >
                     <View style={st.serviceLeft}>
-                      <View style={[st.iconBox, { backgroundColor: '#CCFBF1' }]}>
-                        <Icon name="delapouite/present" size={20} color="#0F766E" noShadow />
+                      <View style={[st.iconBox, { backgroundColor: PAPER.sageHeader, borderColor: PAPER.teal }]}>
+                        <Icon name="delapouite/present" size={20} color={PAPER.teal} noShadow />
                       </View>
                       <View style={{ flex: 1, minWidth: 0 }}>
                         <Text style={st.itemName}>
@@ -734,7 +765,9 @@ const SpireShop: React.FC<Props> = ({
                           style={st.forgeOptionCard}
                         >
                           <View style={st.forgeOptionHead}>
-                            <WeaponAvatar weapon={w} size={32} />
+                            <PaperSticker borderPx={1.5}>
+                              <WeaponAvatar weapon={w} size={32} />
+                            </PaperSticker>
                             <View style={{ flex: 1, minWidth: 0 }}>
                               <Text style={st.itemName} numberOfLines={1}>{w.name}</Text>
                               <Text style={st.forgeLevelLabel}>
@@ -781,7 +814,7 @@ const SpireShop: React.FC<Props> = ({
                 );
               })()}
             </View>
-          </View>
+          </PaperSurface>
         </SpireStaggerItem>
 
         {/* Held Belt: Reorder & Sell (50% refund) */}
@@ -815,15 +848,18 @@ const SpireShop: React.FC<Props> = ({
 
       {/* Slim Sticky Bottom Dock: Quick Trail Tonic Heal + Dominant Leave Shop CTA */}
       <View style={[st.bottomDock, { paddingBottom: Math.max(insets.bottom, 10) }]}>
+        <PaperTextureLayer tone="walnut" opacity={0.7} />
+        <View pointerEvents="none" style={st.dockTopStitch} />
         {coopShop && (coopShop.localReady || coopShop.allyReady) && (
-          <View style={st.coopReadyStrip} testID="spire-shop-coop-status">
-            <Icon
-              name={coopShop.localReady && !coopShop.allyReady ? 'lorc/hourglass' : 'lorc/checked-shield'}
-              size={14}
-              color="#0F766E"
-              noShadow
-            />
-            <Text style={st.coopReadyText}>{coopWaitText}</Text>
+          <View style={st.coopBannerHost}>
+            <TornBanner
+              tone="sage"
+              icon={coopShop.localReady && !coopShop.allyReady ? 'lorc/hourglass' : 'lorc/checked-shield'}
+              testID="spire-shop-coop-status"
+              contentStyle={st.coopBannerInner}
+            >
+              <Text style={st.coopReadyText}>{coopWaitText}</Text>
+            </TornBanner>
           </View>
         )}
         <View style={st.dockRow}>
@@ -842,8 +878,11 @@ const SpireShop: React.FC<Props> = ({
             </SpireTactilePressable>
           )}
 
-          <Btn
+          <StitchedButton
             testID="spire-shop-leave"
+            variant="gold"
+            size="md"
+            fullWidth
             label={
               coopShop
                 ? coopShop.localReady && !coopShop.allyReady
@@ -877,10 +916,11 @@ const SpireShop: React.FC<Props> = ({
         overlayTestID="spire-shop-inspect-modal"
         footer={
           <View style={st.detailFooter}>
-            <Btn
+            <StitchedButton
               testID="spire-shop-inspect-close"
-              small
-              variant="secondary"
+              variant="cream"
+              size="sm"
+              fullWidth
               label="Done"
               onPress={() => {
                 sfx('click');
@@ -891,20 +931,29 @@ const SpireShop: React.FC<Props> = ({
         }
       >
         {inspectedWeapon && inspectedOffer && !inspectedOffer.sold && (
-          <ScrollView contentContainerStyle={st.detailBody}>
-            <WeaponExplainer
-              weapon={inspectedWeapon}
-              build={inspectedBuild}
-              upgradeToLevel={inspectedUpgradeToLevel}
-              defaultOpen
-              evolutionMode="preview"
-              unlockedEvolutionIds={run.unlockedEvolutions}
-              allEvolutionsUnlocked={run.unlockedEvolutions === undefined}
-              evolutionUnlockContext="summit"
-              beltSynergyIds={beltSynergyAttrSet(run.weapons, inspectedOffer.weaponId)}
-              evolutionLabTier={run.upgrades?.evolution_lab ?? 0}
-            />
-          </ScrollView>
+          <CorrugatedFrame
+            innerTone="cream"
+            stitched
+            showStackedPages={false}
+            framePadding={6}
+            corrugatedDepth={5}
+            style={st.detailFrame}
+          >
+            <ScrollView contentContainerStyle={st.detailBody}>
+              <WeaponExplainer
+                weapon={inspectedWeapon}
+                build={inspectedBuild}
+                upgradeToLevel={inspectedUpgradeToLevel}
+                defaultOpen
+                evolutionMode="preview"
+                unlockedEvolutionIds={run.unlockedEvolutions}
+                allEvolutionsUnlocked={run.unlockedEvolutions === undefined}
+                evolutionUnlockContext="summit"
+                beltSynergyIds={beltSynergyAttrSet(run.weapons, inspectedOffer.weaponId)}
+                evolutionLabTier={run.upgrades?.evolution_lab ?? 0}
+              />
+            </ScrollView>
+          </CorrugatedFrame>
         )}
       </SpireModalShell>
     </View>
@@ -957,7 +1006,19 @@ const SoldStampPill: React.FC<{ testID: string; label: string }> = ({ testID, la
 };
 
 const st = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#2B2118' },
+  root: { flex: 1, backgroundColor: PAPER.walnut, position: 'relative' },
+  tableStitch: {
+    position: 'absolute',
+    top: 6,
+    right: 6,
+    bottom: 6,
+    left: 6,
+    borderRadius: 14,
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+    borderColor: 'rgba(255, 250, 238, 0.14)',
+    zIndex: 0,
+  },
   body: { padding: 14, gap: 12, maxWidth: 520, width: '100%', alignSelf: 'center', paddingBottom: 24 },
   headerStrip: {
     flexDirection: 'row',
@@ -978,82 +1039,104 @@ const st = StyleSheet.create({
     alignItems: 'center',
     gap: 6,
   },
-  title: { flexShrink: 1, fontSize: 19, fontWeight: '900', color: COLORS.ivoryCard },
+  title: { flexShrink: 1, fontFamily: DISPLAY_FONT, fontSize: 19, fontWeight: '900', color: PAPER.cream },
   coopGiftWrap: { gap: 6 },
   upgradeSlot: { minHeight: 74, justifyContent: 'center' },
   soldStamp: {
-    backgroundColor: '#FEF3C7',
+    backgroundColor: PAPER.roseBanner,
     borderRadius: 7,
     borderWidth: 1.5,
-    borderColor: '#B45309',
+    borderStyle: 'dashed',
+    borderColor: PAPER.crimson,
     paddingHorizontal: 9,
     paddingVertical: 5,
     minWidth: 56,
     alignItems: 'center',
   },
-  soldStampText: { fontSize: 11, fontWeight: '900', color: '#92400E', letterSpacing: 0.7 },
-  card: {
-    backgroundColor: COLORS.canvasWhite,
-    borderRadius: 14,
-    borderWidth: 1.5,
-    borderBottomWidth: 3,
-    borderColor: INK,
-    padding: 12,
+  soldStampText: { fontFamily: DISPLAY_FONT, fontSize: 11, fontWeight: '900', color: PAPER.crimsonDark, letterSpacing: 0.7 },
+  cardTapeHost: { position: 'relative', paddingTop: 4 },
+  cardTapeTL: { position: 'absolute', top: -2, left: 10, zIndex: 10 },
+  cardInner: {
+    padding: 13,
     gap: 10,
   },
   secHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 },
   secTitleRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6, flexShrink: 1, minWidth: 0 },
-  secTitle: { flexShrink: 1, fontSize: 11, fontWeight: '900', letterSpacing: 1.2, color: TONE.spent },
-  tapHint: { fontSize: 11, fontWeight: '700', color: TONE.spent },
-  shelfHint: { fontSize: 11.5, fontWeight: '700', color: '#0F766E', lineHeight: 15, marginTop: -4 },
-  fullPill: { backgroundColor: '#FEF3C7', borderRadius: 5, paddingHorizontal: 6, paddingVertical: 1.5 },
-  fullPillText: { fontSize: 10, fontWeight: '900', letterSpacing: 0.5, color: '#92400E' },
+  secTitle: { flexShrink: 1, fontFamily: DISPLAY_FONT, fontSize: 11, fontWeight: '900', letterSpacing: 1.1, color: PAPER.inkMuted },
+  tapHint: { fontFamily: BODY_FONT, fontSize: 11, fontWeight: '700', color: PAPER.inkMuted },
+  shelfHint: { fontFamily: BODY_FONT, fontSize: 11.5, fontWeight: '700', color: PAPER.teal, lineHeight: 15, marginTop: -4 },
+  fullPill: {
+    backgroundColor: PAPER.goldBanner,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: PAPER.goldDark,
+    borderRadius: 6,
+    paddingHorizontal: 6,
+    paddingVertical: 1.5,
+  },
+  fullPillText: { fontFamily: DISPLAY_FONT, fontSize: 10, fontWeight: '900', letterSpacing: 0.5, color: '#6D460A' },
   rerollBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    backgroundColor: COLORS.paperBeige,
+    backgroundColor: PAPER.cream,
     borderRadius: 9,
     borderWidth: 1.5,
     borderBottomWidth: 3,
-    borderColor: INK,
+    borderColor: PAPER.kraftRim,
+    borderBottomColor: PAPER.kraftDark,
     paddingHorizontal: 10,
     paddingVertical: 6,
+    ...PAPER_SHADOW.sm,
   },
-  rerollText: { fontFamily: MONO_FONT, fontSize: 11.5, fontWeight: '900', color: INK, fontVariant: ['tabular-nums'] },
+  rerollText: { fontFamily: MONO_FONT, fontSize: 11.5, fontWeight: '900', color: PAPER.ink, fontVariant: ['tabular-nums'] },
   serviceRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    backgroundColor: COLORS.paperBeige,
+    backgroundColor: PAPER.creamDeep,
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+    borderColor: PAPER.kraftDark,
     borderRadius: 10,
     padding: 9,
   },
   serviceLeft: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 8 },
-  iconBox: { width: 40, height: 40, borderRadius: 8, backgroundColor: COLORS.canvasWhite, alignItems: 'center', justifyContent: 'center' },
-  itemName: { flexShrink: 1, fontSize: 13.5, fontWeight: '900', color: INK },
-  itemDesc: { fontSize: 12, color: INK, opacity: 0.85, lineHeight: 16 },
+  iconBox: {
+    width: 40,
+    height: 40,
+    borderRadius: 9,
+    borderWidth: 1.5,
+    borderColor: PAPER.kraftDark,
+    backgroundColor: PAPER.cream,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  itemName: { flexShrink: 1, fontFamily: DISPLAY_FONT, fontSize: 13.5, fontWeight: '900', color: PAPER.ink },
+  itemDesc: { fontFamily: BODY_FONT, fontSize: 12, color: PAPER.inkMuted, lineHeight: 16 },
   buyBtn: {
-    backgroundColor: '#FEF3C7',
+    backgroundColor: PAPER.gold,
     borderRadius: 8,
     borderWidth: 1.5,
     borderBottomWidth: 3,
-    borderColor: '#B45309',
+    borderColor: PAPER.goldEdge,
+    borderBottomColor: '#9B7012',
     paddingHorizontal: 10,
     paddingVertical: 7,
     minWidth: 56,
     alignItems: 'center',
+    ...PAPER_SHADOW.sm,
   },
-  buyBtnDisabled: { backgroundColor: '#E5E0D8', borderColor: '#B8B0A4', opacity: 0.55 },
-  buyBtnText: { fontFamily: MONO_FONT, fontSize: 12, fontWeight: '900', color: INK, fontVariant: ['tabular-nums'] },
+  buyBtnDisabled: { backgroundColor: PAPER.creamMuted, borderColor: PAPER.kraftDark, borderBottomColor: PAPER.kraftDark, opacity: 0.55 },
+  buyBtnText: { fontFamily: MONO_FONT, fontSize: 12, fontWeight: '900', color: PAPER.ink, fontVariant: ['tabular-nums'] },
   offerActions: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   lockBtn: {
     width: 32,
     height: 32,
     borderRadius: 8,
     borderWidth: 1.5,
-    borderColor: '#B8AEA2',
-    backgroundColor: COLORS.canvasWhite,
+    borderColor: PAPER.kraftDark,
+    backgroundColor: PAPER.cream,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1062,12 +1145,14 @@ const st = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: 'rgba(37, 99, 235, 0.25)',
+    backgroundColor: PAPER.navySurface,
+    borderWidth: 1,
+    borderColor: PAPER.navyBorder,
     borderRadius: 999,
     paddingHorizontal: 7,
     paddingVertical: 2.5,
   },
-  lockSummaryText: { fontSize: 11, fontWeight: '900', color: '#DBEAFE', fontVariant: ['tabular-nums'] },
+  lockSummaryText: { fontFamily: MONO_FONT, fontSize: 11, fontWeight: '900', color: PAPER.skyBanner, fontVariant: ['tabular-nums'] },
   synergyStrip: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1075,24 +1160,37 @@ const st = StyleSheet.create({
     paddingLeft: 6,
     paddingVertical: 1,
   },
-  synergyText: { flexShrink: 1, fontSize: 11, fontWeight: '800' },
+  synergyText: { flexShrink: 1, fontFamily: BODY_FONT, fontSize: 11, fontWeight: '800' },
   clashBox: {
-    backgroundColor: '#FFFBEB',
+    backgroundColor: '#FBF2D6',
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: PAPER.goldDark,
     borderRadius: 8,
     paddingHorizontal: 9,
     paddingVertical: 6,
     gap: 2,
   },
-  clashText: { fontSize: 11.5, fontWeight: '800', color: '#92400E', lineHeight: 16 },
-  forgePicker: { backgroundColor: '#FFFBEB', borderRadius: 10, padding: 10, gap: 8 },
+  clashText: { fontFamily: BODY_FONT, fontSize: 11.5, fontWeight: '800', color: '#7C4B0C', lineHeight: 16 },
+  forgePicker: {
+    backgroundColor: PAPER.creamDeep,
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+    borderColor: PAPER.goldDark,
+    borderRadius: 11,
+    padding: 10,
+    gap: 8,
+  },
   forgeOptionCard: {
-    backgroundColor: COLORS.canvasWhite,
+    backgroundColor: PAPER.cream,
     borderRadius: 10,
     borderWidth: 1.5,
     borderBottomWidth: 3,
-    borderColor: INK,
+    borderColor: PAPER.kraftRim,
+    borderBottomColor: PAPER.kraftDark,
     padding: 9,
     gap: 7,
+    ...PAPER_SHADOW.sm,
   },
   forgeOptionHead: {
     flexDirection: 'row',
@@ -1100,16 +1198,17 @@ const st = StyleSheet.create({
     gap: 8,
   },
   forgeLevelLabel: {
+    fontFamily: BODY_FONT,
     fontSize: 11.5,
     fontWeight: '800',
-    color: '#B45309',
+    color: '#8A5A10',
     fontVariant: ['tabular-nums'],
   },
   forgeCostPill: {
-    backgroundColor: '#FEF3C7',
+    backgroundColor: PAPER.gold,
     borderRadius: 7,
     borderWidth: 1.5,
-    borderColor: '#B45309',
+    borderColor: PAPER.goldEdge,
     paddingHorizontal: 9,
     paddingVertical: 5,
   },
@@ -1117,49 +1216,75 @@ const st = StyleSheet.create({
     fontFamily: MONO_FONT,
     fontSize: 11.5,
     fontWeight: '900',
-    color: INK,
+    color: PAPER.ink,
     fontVariant: ['tabular-nums'],
   },
   giftToggleBar: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 7,
-    backgroundColor: '#F0FDFA',
-    borderRadius: 10,
+    backgroundColor: '#EEF7F2',
+    borderRadius: 11,
     borderWidth: 1.5,
-    borderColor: '#0F766E',
+    borderBottomWidth: 3,
+    borderColor: PAPER.teal,
+    borderBottomColor: PAPER.tealDark,
     paddingHorizontal: 10,
-    paddingVertical: 7,
+    paddingVertical: 8,
+    ...PAPER_SHADOW.sm,
   },
-  giftToggleBarActive: { backgroundColor: '#0F766E', borderColor: INK },
-  giftToggleText: { flex: 1, fontSize: 12, fontWeight: '900', color: '#0F766E' },
-  giftToggleTextActive: { color: COLORS.canvasWhite },
+  giftToggleBarActive: { backgroundColor: PAPER.teal, borderColor: PAPER.tealDark },
+  giftToggleText: { flex: 1, fontFamily: DISPLAY_FONT, fontSize: 12, fontWeight: '900', color: PAPER.teal },
+  giftToggleTextActive: { color: '#FFFFFF' },
   giftTargetsRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 },
-  giftTargetsLabel: { fontSize: 10.5, fontWeight: '900', letterSpacing: 0.7, color: '#99F6E4' },
+  giftTargetsLabel: { fontFamily: DISPLAY_FONT, fontSize: 10.5, fontWeight: '900', letterSpacing: 0.7, color: PAPER.sageHeader },
   giftTargetPill: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: COLORS.paperBeige,
+    backgroundColor: PAPER.cream,
     borderRadius: 999,
     borderWidth: 1.5,
-    borderColor: '#0F766E',
+    borderColor: PAPER.teal,
     paddingHorizontal: 8,
     paddingVertical: 3,
   },
-  giftTargetPillActive: { backgroundColor: '#0F766E', borderColor: INK },
-  giftTargetText: { flexShrink: 1, fontSize: 11, fontWeight: '900', color: '#0F766E', fontVariant: ['tabular-nums'] },
-  giftTargetTextActive: { color: COLORS.canvasWhite },
-  giftServiceRow: { backgroundColor: '#F0FDFA' },
+  giftTargetPillActive: { backgroundColor: PAPER.teal, borderColor: PAPER.tealDark },
+  giftTargetText: { flexShrink: 1, fontFamily: BODY_FONT, fontSize: 11, fontWeight: '900', color: PAPER.teal, fontVariant: ['tabular-nums'] },
+  giftTargetTextActive: { color: '#FFFFFF' },
+  giftServiceRow: { backgroundColor: '#EEF7F2', borderColor: PAPER.teal },
   bottomDock: {
-    backgroundColor: '#362A20',
+    position: 'relative',
+    overflow: 'hidden',
+    backgroundColor: PAPER.walnut,
     borderTopWidth: 2,
-    borderTopColor: INK,
+    borderTopColor: PAPER.corrugatedDark,
     paddingHorizontal: 14,
     paddingTop: 10,
     gap: 8,
   },
+  dockTopStitch: {
+    position: 'absolute',
+    top: 2,
+    left: 6,
+    right: 6,
+    height: 0,
+    borderTopWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: PAPER.stitchLight,
+    zIndex: 2,
+  },
+  coopBannerHost: {
+    position: 'relative',
+    zIndex: 2,
+    maxWidth: 520,
+    width: '100%',
+    alignSelf: 'center',
+  },
+  coopBannerInner: { justifyContent: 'center', paddingVertical: 4 },
   dockRow: {
+    position: 'relative',
+    zIndex: 2,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
@@ -1168,22 +1293,25 @@ const st = StyleSheet.create({
     alignSelf: 'center',
   },
   healDockBtn: {
-    minHeight: 46,
+    minHeight: 44,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 5,
-    backgroundColor: '#FEF2F2',
-    borderRadius: 10,
-    borderWidth: 2,
+    backgroundColor: PAPER.roseBanner,
+    borderRadius: 9,
+    borderWidth: 1.5,
     borderBottomWidth: 4,
-    borderColor: '#DC2626',
+    borderColor: PAPER.crimson,
+    borderBottomColor: PAPER.crimsonDark,
     paddingHorizontal: 11,
     paddingVertical: 8,
+    ...PAPER_SHADOW.sm,
   },
   healDockBtnDisabled: {
-    backgroundColor: '#E5E0D8',
-    borderColor: '#B8B0A4',
+    backgroundColor: PAPER.creamMuted,
+    borderColor: PAPER.kraftDark,
+    borderBottomColor: PAPER.kraftDark,
     opacity: 0.65,
   },
   healDockText: {
@@ -1191,26 +1319,13 @@ const st = StyleSheet.create({
     fontFamily: MONO_FONT,
     fontSize: 12,
     fontWeight: '900',
-    color: INK,
+    color: PAPER.ink,
     fontVariant: ['tabular-nums'],
   },
-  coopReadyStrip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    backgroundColor: '#CCFBF1',
-    borderRadius: 8,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    maxWidth: 520,
-    width: '100%',
-    alignSelf: 'center',
-  },
-  coopReadyText: { fontSize: 11.5, fontWeight: '900', color: '#115E59' },
+  coopReadyText: { fontFamily: BODY_FONT, fontSize: 11.5, fontWeight: '900', color: PAPER.tealDark },
   modalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(18,18,18,0.65)',
+    backgroundColor: 'rgba(34, 24, 16, 0.72)',
     justifyContent: 'center',
     alignItems: 'center',
     padding: 14,
@@ -1219,19 +1334,18 @@ const st = StyleSheet.create({
     width: '100%',
     maxWidth: 460,
     maxHeight: '85%',
-    backgroundColor: COLORS.canvasWhite,
-    borderRadius: 16,
-    borderWidth: 2,
-    borderBottomWidth: 5,
-    borderColor: INK,
+    backgroundColor: 'transparent',
+    borderRadius: 18,
     overflow: 'hidden',
+  },
+  detailFrame: {
+    flexShrink: 1,
   },
   detailBody: { padding: 12 },
   detailFooter: {
-    padding: 12,
-    borderTopWidth: 1.5,
-    borderTopColor: '#E5DFD5',
-    backgroundColor: COLORS.paperBeige,
+    paddingHorizontal: 10,
+    paddingTop: 8,
+    paddingBottom: 4,
   },
 });
 

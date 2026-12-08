@@ -11,9 +11,10 @@ import React from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import Icon from '@/components/Icon';
 import { FighterAvatar } from '@/components/fighters';
-import { COLORS } from '@/utils/colors';
-import { MONO_FONT } from '@/utils/fonts';
-import { Heart, INK, TONE } from '@/adventure/components/ui';
+import { PaperTextureLayer } from '@/components/papercraft';
+import { PAPER, PAPER_SHADOW } from '@/utils/colors';
+import { BODY_FONT, MONO_FONT } from '@/utils/fonts';
+import { Heart } from '@/adventure/components/ui';
 import type { SpireCoopConnectionState, SpireCoopPlayerView } from '../types';
 import { SpireStatPop } from './SpireMotion';
 
@@ -61,21 +62,21 @@ const SpireCoopBanner: React.FC<SpireCoopBannerProps> = ({
 
   const getStatusPill = (member: SpireCoopPlayerView | null) => {
     if (!member) {
-      return { label: 'WAITING', bg: '#E5E0D8', fg: TONE.spent, border: '#B8B0A4' };
+      return { label: 'WAITING', bg: PAPER.creamMuted, fg: PAPER.inkMuted, border: PAPER.kraftDark };
     }
     const ready = phaseReadyByPlayer
       ? Boolean(phaseReadyByPlayer[member.playerId])
       : allyPhaseReady;
     if (!member.connected) {
-      return { label: 'OFFLINE', bg: '#FFEDD5', fg: '#C2410C', border: '#EA580C' };
+      return { label: 'OFFLINE', bg: PAPER.roseBanner, fg: PAPER.crimsonDark, border: PAPER.crimson };
     }
     if (member.caged) {
-      return { label: 'KO', bg: '#FEF3C7', fg: '#92400E', border: '#D97706' };
+      return { label: 'KO', bg: PAPER.goldBanner, fg: '#6D460A', border: PAPER.goldDark };
     }
     if (ready) {
-      return { label: 'READY ✓', bg: '#CCFBF1', fg: '#0F766E', border: '#0F766E' };
+      return { label: 'READY ✓', bg: PAPER.sageHeader, fg: PAPER.tealDark, border: PAPER.teal };
     }
-    return { label: 'ONLINE', bg: '#E0F2FE', fg: '#0369A1', border: '#0284C7' };
+    return { label: 'ONLINE', bg: PAPER.skyBanner, fg: '#1E4D6B', border: '#5A93B8' };
   };
 
   const singleStatusPill = getStatusPill(primaryAlly);
@@ -88,9 +89,10 @@ const SpireCoopBanner: React.FC<SpireCoopBannerProps> = ({
 
   return (
     <View style={st.wrap} testID="coop-banner">
+      <PaperTextureLayer tone="walnut" opacity={0.62} />
       <View style={[st.bar, isLargeSquad && st.barLargeSquad]}>
         <View style={st.roomPill} testID="coop-banner-room-code">
-          <Icon name="lorc/two-shadows" size={12} color={COLORS.actionYellow} noShadow />
+          <Icon name="lorc/two-shadows" size={12} color={PAPER.goldLight} noShadow />
           <Text style={st.roomCodeText}>{`${roomCode} · ${partyCount}P`}</Text>
         </View>
 
@@ -237,7 +239,7 @@ const SpireCoopBanner: React.FC<SpireCoopBannerProps> = ({
           ]}
           testID="coop-reconnecting-banner"
         >
-          <Icon name="lorc/laser-warning" size={12} color="#9A3412" noShadow />
+          <Icon name="lorc/laser-warning" size={12} color={PAPER.crimsonDark} noShadow />
           <Text
             style={[
               st.reconnectText,
@@ -283,7 +285,7 @@ const SpireCoopBanner: React.FC<SpireCoopBannerProps> = ({
 
       {!showReconnectBar && errorMessage ? (
         <View style={st.reconnectBar} testID="coop-banner-error">
-          <Icon name="lorc/laser-warning" size={12} color="#9A3412" noShadow />
+          <Icon name="lorc/laser-warning" size={12} color={PAPER.crimsonDark} noShadow />
           <Text style={st.reconnectText} numberOfLines={2}>
             {errorMessage}
           </Text>
@@ -292,102 +294,130 @@ const SpireCoopBanner: React.FC<SpireCoopBannerProps> = ({
 
       {notice ? (
         <View style={st.noticeBar} testID="coop-banner-notice">
-          <Icon name="delapouite/present" size={12} color="#0F766E" noShadow />
+          <Icon name="delapouite/present" size={12} color={PAPER.tealDark} noShadow />
           <Text style={st.noticeText} numberOfLines={1}>
             {notice}
           </Text>
         </View>
       ) : null}
+
+      <View pointerEvents="none" style={st.bottomStitch} />
     </View>
   );
 };
 
 const st = StyleSheet.create({
   wrap: {
-    backgroundColor: '#231A13',
+    position: 'relative',
+    overflow: 'hidden',
+    backgroundColor: PAPER.walnut,
     borderBottomWidth: 2,
-    borderBottomColor: INK,
+    borderBottomColor: PAPER.corrugatedDark,
+  },
+  bottomStitch: {
+    position: 'absolute',
+    left: 6,
+    right: 6,
+    bottom: 1.5,
+    height: 0,
+    borderBottomWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: PAPER.stitchLight,
   },
   bar: {
+    position: 'relative',
+    zIndex: 2,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 8,
     paddingHorizontal: 10,
-    paddingVertical: 5,
+    paddingVertical: 6,
   },
   barLargeSquad: {
-    paddingVertical: 4,
+    paddingVertical: 5,
   },
   largeSummaryPill: {
-    backgroundColor: 'rgba(255,255,255,0.1)',
+    backgroundColor: PAPER.walnutSurface,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: PAPER.walnutBorder,
     borderRadius: 999,
     paddingHorizontal: 8,
     paddingVertical: 2,
   },
   largeSummaryText: {
+    fontFamily: BODY_FONT,
     fontSize: 10,
     fontWeight: '900',
-    color: TONE.onDusk,
+    color: PAPER.cream,
     fontVariant: ['tabular-nums'],
   },
   largeSquadWrap: {
+    position: 'relative',
+    zIndex: 2,
     flexDirection: 'row',
     flexWrap: 'wrap',
     alignItems: 'center',
     gap: 4,
     paddingHorizontal: 10,
-    paddingBottom: 5,
+    paddingBottom: 6,
   },
   largeSquadChip: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 3,
-    backgroundColor: 'rgba(255,255,255,0.08)',
+    backgroundColor: PAPER.walnutSurface,
+    borderWidth: 1,
+    borderColor: PAPER.walnutBorder,
     borderRadius: 999,
-    paddingHorizontal: 4,
+    paddingHorizontal: 5,
     paddingVertical: 1.5,
     maxWidth: 112,
   },
   largeAllyName: {
     flexShrink: 1,
+    fontFamily: BODY_FONT,
     fontSize: 10,
     fontWeight: '900',
-    color: TONE.onDusk,
+    color: PAPER.cream,
     maxWidth: 44,
   },
   largeHeartsWrap: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 1.5,
-    backgroundColor: 'rgba(255,255,255,0.1)',
+    backgroundColor: 'rgba(251, 246, 234, 0.14)',
     borderRadius: 999,
     paddingHorizontal: 4,
     paddingVertical: 0.5,
   },
   largeHeartsText: {
+    fontFamily: MONO_FONT,
     fontSize: 9.5,
     fontWeight: '900',
-    color: COLORS.canvasWhite,
+    color: PAPER.cream,
     fontVariant: ['tabular-nums'],
   },
   roomPill: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: '#3A2D21',
-    borderRadius: 6,
+    backgroundColor: PAPER.walnutSurface,
+    borderRadius: 7,
     borderWidth: 1.5,
-    borderColor: COLORS.actionYellow,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
+    borderStyle: 'dashed',
+    borderColor: PAPER.gold,
+    paddingHorizontal: 7,
+    paddingVertical: 2.5,
+    ...PAPER_SHADOW.sm,
   },
   roomCodeText: {
     fontFamily: MONO_FONT,
     fontSize: 11,
     fontWeight: '900',
     letterSpacing: 1.4,
-    color: COLORS.actionYellow,
+    color: PAPER.goldLight,
   },
   allyRow: {
     flex: 1,
@@ -408,70 +438,82 @@ const st = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: 'rgba(255,255,255,0.07)',
+    backgroundColor: PAPER.walnutSurface,
+    borderWidth: 1,
+    borderColor: PAPER.walnutBorder,
     borderRadius: 999,
-    paddingHorizontal: 5,
+    paddingHorizontal: 6,
     paddingVertical: 2,
   },
   statusPillCompact: {
     borderRadius: 999,
     borderWidth: 1,
-    paddingHorizontal: 4,
+    borderStyle: 'dashed',
+    paddingHorizontal: 5,
     paddingVertical: 1,
   },
   statusTextCompact: {
+    fontFamily: BODY_FONT,
     fontSize: 8,
     fontWeight: '900',
     letterSpacing: 0.3,
   },
   allyName: {
     flexShrink: 1,
+    fontFamily: BODY_FONT,
     fontSize: 11.5,
     fontWeight: '900',
-    color: TONE.onDusk,
+    color: PAPER.cream,
   },
   heartsWrap: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 2,
-    backgroundColor: 'rgba(255,255,255,0.1)',
+    backgroundColor: 'rgba(251, 246, 234, 0.14)',
     borderRadius: 999,
     paddingHorizontal: 6,
     paddingVertical: 1,
   },
   heartsText: {
+    fontFamily: MONO_FONT,
     fontSize: 11,
     fontWeight: '900',
-    color: COLORS.canvasWhite,
+    color: PAPER.cream,
     fontVariant: ['tabular-nums'],
   },
   waitingText: {
     flex: 1,
+    fontFamily: BODY_FONT,
     fontSize: 11,
     fontWeight: '700',
-    color: TONE.spent,
+    color: PAPER.kraftLight,
   },
   statusPill: {
     borderRadius: 999,
     borderWidth: 1.5,
-    paddingHorizontal: 7,
+    borderStyle: 'dashed',
+    paddingHorizontal: 8,
     paddingVertical: 2,
   },
   statusText: {
+    fontFamily: BODY_FONT,
     fontSize: 9,
     fontWeight: '900',
     letterSpacing: 0.6,
   },
   reconnectBar: {
+    position: 'relative',
+    zIndex: 2,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 5,
-    backgroundColor: '#FFEDD5',
-    borderTopWidth: 1,
-    borderTopColor: '#EA580C',
+    backgroundColor: PAPER.roseBanner,
+    borderTopWidth: 1.5,
+    borderStyle: 'dashed',
+    borderTopColor: PAPER.crimson,
     paddingHorizontal: 10,
-    paddingVertical: 3,
+    paddingVertical: 4,
   },
   reconnectBarSpread: {
     justifyContent: 'space-between',
@@ -479,40 +521,47 @@ const st = StyleSheet.create({
   },
   reconnectText: {
     flexShrink: 1,
+    fontFamily: BODY_FONT,
     fontSize: 10.5,
     fontWeight: '900',
-    color: '#9A3412',
+    color: PAPER.crimsonDark,
   },
   continueOfflineBtn: {
     flexShrink: 0,
-    backgroundColor: COLORS.actionYellow,
-    borderRadius: 6,
+    backgroundColor: PAPER.gold,
+    borderRadius: 7,
     borderWidth: 1.5,
-    borderColor: INK,
+    borderBottomWidth: 2.5,
+    borderColor: PAPER.goldEdge,
     paddingHorizontal: 8,
-    paddingVertical: 2,
+    paddingVertical: 2.5,
   },
   continueOfflineText: {
+    fontFamily: BODY_FONT,
     fontSize: 10,
     fontWeight: '900',
-    color: INK,
+    color: PAPER.ink,
   },
   noticeBar: {
+    position: 'relative',
+    zIndex: 2,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 5,
-    backgroundColor: '#CCFBF1',
-    borderTopWidth: 1,
-    borderTopColor: '#0F766E',
+    backgroundColor: PAPER.sageHeader,
+    borderTopWidth: 1.5,
+    borderStyle: 'dashed',
+    borderTopColor: PAPER.teal,
     paddingHorizontal: 10,
-    paddingVertical: 3,
+    paddingVertical: 4,
   },
   noticeText: {
     flexShrink: 1,
+    fontFamily: BODY_FONT,
     fontSize: 10.5,
     fontWeight: '900',
-    color: '#115E59',
+    color: PAPER.tealDark,
   },
 });
 

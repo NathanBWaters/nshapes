@@ -112,6 +112,8 @@ export interface Enemy3DPreviewProps {
   outlinePx?: number;
   wireframe?: boolean;
   showGroundShadow?: boolean;
+  /** Render via OrthographicCamera -> 512x512 FBO + 12-tap GLSL die-cut border & paper grain (default `true`). */
+  paperCutout?: boolean;
   /** Pause clip advancement (used by `/dev/3d-sandbox` scrubber); still renders orbit/style updates. */
   paused?: boolean;
   /** Normalized `[0..1]` timeline seek position when scrubbing. */
@@ -145,6 +147,7 @@ export const Enemy3DPreview: React.FC<Enemy3DPreviewProps> = ({
   outlinePx = 6.2,
   wireframe = false,
   showGroundShadow = true,
+  paperCutout = true,
   paused = false,
   seekNormT = null,
   showStageBackdrop = true,
@@ -181,6 +184,7 @@ export const Enemy3DPreview: React.FC<Enemy3DPreviewProps> = ({
     outlinePx,
     wireframe,
     showGroundShadow,
+    paperCutout,
   });
   const onOrbitChangeRef = useRef(onOrbitChange);
   const onTapRef = useRef(onTap);
@@ -314,6 +318,7 @@ export const Enemy3DPreview: React.FC<Enemy3DPreviewProps> = ({
       outlinePx,
       wireframe,
       showGroundShadow,
+      paperCutout,
     };
     if (ctrlRef.current) {
       ctrlRef.current.setStyle(styleRef.current);
@@ -321,7 +326,7 @@ export const Enemy3DPreview: React.FC<Enemy3DPreviewProps> = ({
         ctrlRef.current.renderOnce();
       }
     }
-  }, [backgroundHex, showOutlines, outlinePx, wireframe, showGroundShadow]);
+  }, [backgroundHex, showOutlines, outlinePx, wireframe, showGroundShadow, paperCutout]);
 
   useEffect(() => {
     sizeRef.current = size;

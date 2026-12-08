@@ -27,9 +27,11 @@ import Animated, {
   withSequence,
   withTiming,
 } from 'react-native-reanimated';
+import { Polygon, Svg } from 'react-native-svg';
+import { WashiTape } from '@/components/papercraft';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import type { AttributeName } from '@/types';
-import { COLORS } from '@/utils/colors';
+import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
 import {
   ACCESSIBLE,
   EASE,
@@ -190,16 +192,50 @@ const TraitChecks: React.FC<Props> = ({ attributes, checks, added }) => {
   if (!live) {
     const names = traits.map(a => TITLE[a].toLowerCase()).join(', ');
     return (
-      <View testID="run-trait-checks" style={[st.strip, st.rule]} accessibilityLabel={`Match rule for ${names}: each one all the same or all different`}>
-        <View style={st.names}>
-          {traits.map((attr, i) => (
-            <React.Fragment key={attr}>
-              {i > 0 && added !== attr && <Text style={st.title}>·</Text>}
-              {title(attr)}
-            </React.Fragment>
-          ))}
+      <View
+        testID="run-trait-checks"
+        style={[st.strip, st.ribbonHost]}
+        accessibilityLabel={`Match rule for ${names}: each one all the same or all different`}
+      >
+        {/* Left swallowtail V-notch paper ribbon wing (t1_out_03.jpg) */}
+        <View pointerEvents="none" style={st.ribbonWingLeft}>
+          <Svg width={14} height={TRAIT_CHECKS_HEIGHT} viewBox="0 0 14 38" preserveAspectRatio="none">
+            <Polygon
+              points="0,0 14,0 14,38 0,38 7,19"
+              fill={PAPER.cream}
+              stroke="#CEBE9F"
+              strokeWidth={1.3}
+              strokeLinejoin="round"
+            />
+            <Polygon points="11,1.2 14,1.2 14,36.8 11,36.8" fill={PAPER.cream} />
+          </Svg>
         </View>
-        <Text testID="coach-trait-rule" style={st.ruleText} numberOfLines={1}>Each one: ALL THE SAME or ALL DIFFERENT</Text>
+        <View style={st.ribbonCenter}>
+          <View style={st.names}>
+            {traits.map((attr, i) => (
+              <React.Fragment key={attr}>
+                {i > 0 && added !== attr && <Text style={st.title}>·</Text>}
+                {title(attr)}
+              </React.Fragment>
+            ))}
+          </View>
+          <Text testID="coach-trait-rule" style={st.ruleText} numberOfLines={1}>
+            Each one: ALL THE SAME or ALL DIFFERENT
+          </Text>
+        </View>
+        {/* Right swallowtail V-notch paper ribbon wing */}
+        <View pointerEvents="none" style={st.ribbonWingRight}>
+          <Svg width={14} height={TRAIT_CHECKS_HEIGHT} viewBox="0 0 14 38" preserveAspectRatio="none">
+            <Polygon
+              points="0,0 14,0 7,19 14,38 0,38"
+              fill={PAPER.cream}
+              stroke="#CEBE9F"
+              strokeWidth={1.3}
+              strokeLinejoin="round"
+            />
+            <Polygon points="0,1.2 3,1.2 3,36.8 0,36.8" fill={PAPER.cream} />
+          </Svg>
+        </View>
       </View>
     );
   }
@@ -234,6 +270,7 @@ const TraitChecks: React.FC<Props> = ({ attributes, checks, added }) => {
             </Text>
           </View>
         </View>
+        <WashiTape variant="cream" width={34} height={10} angle={-2} opacity={0.82} style={st.centerTape} />
       </View>
     );
   }
@@ -269,28 +306,64 @@ const TraitChecks: React.FC<Props> = ({ attributes, checks, added }) => {
           />
         ))}
       </View>
+      {/* Center washi tape pinning the pastel trait feedback strips together (t1_out_04.jpg) */}
+      <WashiTape variant="cream" width={34} height={10} angle={-1.5} opacity={0.84} style={st.centerTape} />
     </View>
   );
 };
 
 const st = StyleSheet.create({
-  strip: { height: TRAIT_CHECKS_HEIGHT, borderRadius: 8, overflow: 'hidden' },
-  rule: { borderWidth: 1.5, borderColor: INK, backgroundColor: COLORS.paperBeige, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8 },
+  strip: { height: TRAIT_CHECKS_HEIGHT, position: 'relative', overflow: 'visible' },
+  ribbonHost: {
+    flexDirection: 'row',
+    alignItems: 'stretch',
+    ...PAPER_SHADOW.sm,
+  },
+  ribbonWingLeft: { width: 14, height: TRAIT_CHECKS_HEIGHT, marginRight: -1 },
+  ribbonWingRight: { width: 14, height: TRAIT_CHECKS_HEIGHT, marginLeft: -1 },
+  ribbonCenter: {
+    flex: 1,
+    minWidth: 0,
+    backgroundColor: PAPER.cream,
+    borderTopWidth: 1.3,
+    borderBottomWidth: 2,
+    borderTopColor: '#CEBE9F',
+    borderBottomColor: '#B8A280',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 6,
+  },
   names: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  ruleText: { flexShrink: 1, fontSize: 12, lineHeight: 16, fontWeight: '800', color: INK },
+  ruleText: { flexShrink: 1, fontSize: 11.5, lineHeight: 15.5, fontWeight: '900', color: INK },
   cells: {},
-  cellRow: { flex: 1, flexDirection: 'row', gap: 4 },
-  cell: { flex: 1, minWidth: 0, borderRadius: 8, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 },
-  title: { flexShrink: 1, fontSize: 9, lineHeight: 12, fontWeight: '900', letterSpacing: 1, color: INK, opacity: 0.6 },
-  titleNew: { opacity: 1, color: COLORS.impactOrange },
-  value: { flexShrink: 1, fontSize: 12, lineHeight: 16, fontWeight: '900' },
-  cellPass: { backgroundColor: '#D4F4EE', borderColor: COLORS.logicTeal },
-  cellFail: { backgroundColor: '#FFE1DE', borderColor: COLORS.impactRed },
-  cellHint: { backgroundColor: '#FEF3C7', borderColor: '#D97706' },
-  cellInfo: { backgroundColor: '#FFFBEB', borderColor: INK },
-  valuePass: { color: '#0F766E' },
-  valueFail: { color: '#B91C1C' },
-  valueHint: { color: '#92400E' },
+  cellRow: { flex: 1, flexDirection: 'row', gap: 5 },
+  cell: {
+    flex: 1,
+    minWidth: 0,
+    borderRadius: 7,
+    borderWidth: 1.3,
+    borderBottomWidth: 2.2,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 5,
+    ...PAPER_SHADOW.sm,
+  },
+  centerTape: {
+    position: 'absolute',
+    top: -5,
+    alignSelf: 'center',
+    zIndex: 10,
+  },
+  title: { flexShrink: 1, fontSize: 9, lineHeight: 11.5, fontWeight: '900', letterSpacing: 0.9, color: INK, opacity: 0.72 },
+  titleNew: { opacity: 1, color: COLORS.orangeSurface },
+  value: { flexShrink: 1, fontSize: 12, lineHeight: 15.5, fontWeight: '900' },
+  cellPass: { backgroundColor: '#D6E9F2', borderColor: '#97BDD3', borderBottomColor: '#76A2BD' },
+  cellFail: { backgroundColor: '#FAE0DC', borderColor: '#D98B84', borderBottomColor: '#BC665E' },
+  cellHint: { backgroundColor: '#FAF0CA', borderColor: '#D5B05A', borderBottomColor: '#B58D35' },
+  cellInfo: { backgroundColor: PAPER.cream, borderColor: PAPER.kraftDark, borderBottomColor: PAPER.kraftRim },
+  valuePass: { color: PAPER.tealDark },
+  valueFail: { color: PAPER.crimsonDark },
+  valueHint: { color: '#7D4E10' },
   valueInfo: { color: INK },
 });
 

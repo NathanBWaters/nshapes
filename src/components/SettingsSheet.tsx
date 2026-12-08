@@ -18,10 +18,9 @@
  * Also exports `<PauseAudioPills>` (`pause-toggle-music`, `pause-toggle-sfx`,
  * `pause-toggle-haptics`, `"All Settings"`) for 1-line drop-in inside AdventureRun Pause & Camp.
  */
-import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useContext, useEffect, useState } from 'react';
 import {
   Linking,
-  PanResponder,
   Platform,
   ScrollView,
   StyleSheet,
@@ -29,11 +28,11 @@ import {
   TextInput,
   TouchableOpacity,
   View,
-  type LayoutChangeEvent,
+  useWindowDimensions,
 } from 'react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import type { Card as CardType } from '@/types';
-import { COLORS, RADIUS } from '@/utils/colors';
+import { COLORS, PAPER, PAPER_SHADOW, RADIUS } from '@/utils/colors';
 import { copyToClipboard } from '@/utils/clipboard';
 import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
 import { getStoreConfig } from '@/utils/storeUrls';
@@ -76,7 +75,7 @@ import { exportFullSaveBackup, importFullSaveBackup } from '@/adventure/saveShar
 import { resetSpireStorage } from '@/spire/save';
 import { resetPrismStorage, resetPrismTutorialCompleted } from '@/prism/save';
 import { SPOTLIGHT_CATALOG, SpotlightStorage, useSpotlightOptional } from '@/spotlight';
-import SvgDefault from 'react-native-svg';
+import SvgDefault, { Path, Svg } from 'react-native-svg';
 import { version as BUILD_VERSION } from '../../package.json';
 import { cardBgPatternMeta, cardColorCode, cardColorHex } from '@/utils/cardColors';
 import { getCardStockBackground } from '@/utils/cardVisuals';
@@ -85,6 +84,13 @@ import Card, { CardBoardProvider } from './Card';
 import Icon from './Icon';
 import KeybindingSheet from './KeybindingSheet';
 import { MotionModal } from './MotionModal';
+import {
+  CorrugatedFrame,
+  PaperSlider,
+  PaperTextureLayer,
+  ScallopedHeader,
+  StitchedButton,
+} from './papercraft';
 import { useModalMotion } from './ScreenTransition';
 import { SongSwitcherPill } from './SongSwitcherPill';
 import { AudioStudioSheet } from './audio-studio';
@@ -92,11 +98,12 @@ import { openRewardsStudio } from '@/dev/RewardsStudioHost';
 import { useSocialProfile } from '@/social/profile';
 import UsernameModal from '@/social/components/UsernameModal';
 
-const snapVolumeStep = (val: number, step = 0.05): number => {
-  const clamped = Math.max(0, Math.min(1, val));
-  const snapped = Math.round(clamped / step) * step;
-  return Number(Math.max(0, Math.min(1, snapped)).toFixed(2));
-};
+const SOUNDTRACK_PAPER_TONES: readonly { bg: string; border: string }[] = [
+  { bg: PAPER.cream, border: '#D4C3A8' },
+  { bg: '#F7E3E2', border: '#DFB6B4' },
+  { bg: '#F7C998', border: '#D4985A' },
+  { bg: '#DCECF7', border: '#A8C7DF' },
+];
 
 const SettingsVolumeRow: React.FC<{
   label: string;
@@ -105,118 +112,30 @@ const SettingsVolumeRow: React.FC<{
   onChange: (val: number) => void;
   testID: string;
 }> = ({ label, value, disabled = false, onChange, testID }) => {
-  const trackWidthRef = useRef(180);
-  const trackXRef = useRef(0);
-  const trackViewRef = useRef<View>(null);
-  const valueRef = useRef(value);
-  const disabledRef = useRef(disabled);
-  const onChangeRef = useRef(onChange);
-  useEffect(() => {
-    valueRef.current = value;
-    disabledRef.current = disabled;
-    onChangeRef.current = onChange;
-  }, [value, disabled, onChange]);
-
   const ratio = Math.max(0, Math.min(1, value));
   const pctText = `${Math.round(ratio * 100)}%`;
 
-  const commitRatio = useCallback((r: number) => {
-    if (disabledRef.current) return;
-    const next = snapVolumeStep(r);
-    if (Math.abs(next - valueRef.current) > 1e-6) {
-      valueRef.current = next;
-      onChangeRef.current(next);
-    }
-  }, []);
-
-  const panResponder = useMemo(
-    () =>
-      PanResponder.create({
-        onStartShouldSetPanResponder: () => !disabledRef.current,
-        onMoveShouldSetPanResponder: () => !disabledRef.current,
-        onPanResponderGrant: (evt) => {
-          const { locationX, pageX } = evt.nativeEvent;
-          // Seed trackXRef synchronously from pageX - locationX so drags before measureInWindow
-          // resolves never divide against trackXRef=0 and jump to 100%.
-          if (Number.isFinite(pageX) && Number.isFinite(locationX)) {
-            trackXRef.current = pageX - locationX;
-          }
-          if (trackViewRef.current && typeof trackViewRef.current.measureInWindow === 'function') {
-            trackViewRef.current.measureInWindow((x, _y, w) => {
-              if (w > 0) {
-                trackXRef.current = x;
-                trackWidthRef.current = w;
-                commitRatio((pageX - x) / w);
-              } else {
-                commitRatio(locationX / Math.max(1, trackWidthRef.current));
-              }
-            });
-          } else {
-            commitRatio(locationX / Math.max(1, trackWidthRef.current));
-          }
-        },
-        onPanResponderMove: (evt) => {
-          const w = Math.max(1, trackWidthRef.current);
-          commitRatio((evt.nativeEvent.pageX - trackXRef.current) / w);
-        },
-      }),
-    [commitRatio]
-  );
-
-  const handleLayout = (e: LayoutChangeEvent) => {
-    trackWidthRef.current = Math.max(1, e.nativeEvent.layout.width);
-  };
-
   return (
-    <View style={[styles.slimVolRow, disabled && styles.slimVolDisabled]} testID={testID}>
-      <Text style={styles.slimVolLabel} numberOfLines={1}>
-        {label}
-      </Text>
-      <TouchableOpacity
-        testID={`${testID}-dec`}
-        onPress={() => !disabled && onChange(snapVolumeStep(value - 0.05))}
+    <View style={[styles.slimVolRow, disabled && styles.slimVolDisabled]}>
+      <PaperSlider
+        testID={testID}
+        label={label}
+        value={value}
+        min={0}
+        max={1}
+        step={0.05}
         disabled={disabled}
-        hitSlop={{ top: 9, bottom: 9, left: 6, right: 6 }}
-        style={styles.slimNudgeBtn}
-        accessibilityRole="button"
-        accessibilityLabel={`Decrease ${label} Volume`}
-      >
-        <Text style={styles.slimNudgeText}>−</Text>
-      </TouchableOpacity>
-
-      <View
-        ref={trackViewRef}
-        onLayout={handleLayout}
-        style={styles.slimTrackTouch}
-        accessibilityRole="adjustable"
+        showStepButtons
+        showValueBadge={false}
         accessibilityLabel={`${label} Volume`}
-        accessibilityValue={{ min: 0, max: 100, now: Math.round(ratio * 100), text: pctText }}
-        {...panResponder.panHandlers}
-      >
-        <View style={styles.slimTrackRail}>
-          <View style={[styles.slimTrackFill, { width: `${Math.round(ratio * 1000) / 10}%` }]} />
-        </View>
-        <View
-          pointerEvents="none"
-          style={[styles.slimThumb, { left: `${Math.round(ratio * 1000) / 10}%` }]}
-        />
+        onChange={onChange}
+        style={styles.paperSliderFlex}
+      />
+      <View style={styles.volTicketBadge}>
+        <Text testID={`${testID}-value`} style={styles.slimVolValue} numberOfLines={1}>
+          {pctText}
+        </Text>
       </View>
-
-      <TouchableOpacity
-        testID={`${testID}-inc`}
-        onPress={() => !disabled && onChange(snapVolumeStep(value + 0.05))}
-        disabled={disabled}
-        hitSlop={{ top: 9, bottom: 9, left: 6, right: 6 }}
-        style={styles.slimNudgeBtn}
-        accessibilityRole="button"
-        accessibilityLabel={`Increase ${label} Volume`}
-      >
-        <Text style={styles.slimNudgeText}>+</Text>
-      </TouchableOpacity>
-
-      <Text testID={`${testID}-value`} style={styles.slimVolValue}>
-        {pctText}
-      </Text>
     </View>
   );
 };
@@ -338,6 +257,8 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
 }) => {
   const osReducedMotion = useReducedMotion();
   const insets = useContext(SafeAreaInsetsContext) ?? NO_INSETS;
+  const { height: winH } = useWindowDimensions();
+  const maxInnerSheetH = Math.max(260, Math.floor((winH - insets.top - insets.bottom - 20) * 0.92) - 22);
   const storeConfig = getStoreConfig();
   const displayStoreVersion = storeConfig.storeVersion;
   const displayBuildVersion = storeConfig.buildVersion ?? BUILD_VERSION;
@@ -656,28 +577,52 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
         >
           <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.overlayBackdrop, backdropStyle]} />
           <Animated.View style={[styles.container, panelStyle]}>
-            <View style={styles.header}>
-              <View style={styles.headerTitleRow}>
-                <Icon name="lorc/gear-hammer" size={20} color={COLORS.canvasWhite} noShadow />
-                <Text style={styles.headerText}>SETTINGS</Text>
-              </View>
-              <TouchableOpacity
-                testID="options-close"
-                onPress={onClose}
-                accessibilityRole="button"
-                accessibilityLabel="Close Settings"
-                style={styles.closeButton}
-              >
-                <Icon name="lorc/cross-mark" size={16} color={COLORS.canvasWhite} noShadow />
-              </TouchableOpacity>
-            </View>
-
-            <Animated.View style={[{ flexShrink: 1 }, contentStyle]}>
-            <ScrollView
-              style={styles.scrollArea}
-              contentContainerStyle={styles.content}
-              bounces={false}
+            <CorrugatedFrame
+              framePadding={7}
+              corrugatedDepth={6}
+              innerTone="cream"
+              stitched
+              showStackedPages={false}
+              style={styles.frameOuter}
+              innerStyle={[styles.frameInner, { maxHeight: maxInnerSheetH }]}
             >
+              <PaperTextureLayer tone="cream" opacity={0.55} />
+              <ScallopedHeader
+                tone="teal"
+                title="SETTINGS"
+                usePaperTitle
+                icon="lorc/gear-hammer"
+                rightSlot={
+                  <TouchableOpacity
+                    testID="options-close"
+                    onPress={onClose}
+                    accessibilityRole="button"
+                    accessibilityLabel="Close Settings"
+                    style={styles.closeButton}
+                  >
+                    <View pointerEvents="none" style={styles.closeButtonStitch} />
+                    {Svg && Path ? (
+                      <Svg width={15} height={15} viewBox="0 0 16 16">
+                        <Path
+                          d="M3.5 3.5L12.5 12.5M12.5 3.5L3.5 12.5"
+                          stroke={PAPER.cream}
+                          strokeWidth={2.4}
+                          strokeLinecap="round"
+                        />
+                      </Svg>
+                    ) : (
+                      <Text style={styles.closeFallbackText}>X</Text>
+                    )}
+                  </TouchableOpacity>
+                }
+              />
+
+              <Animated.View style={[{ flexShrink: 1, minHeight: 0 }, contentStyle]}>
+              <ScrollView
+                style={styles.scrollArea}
+                contentContainerStyle={styles.content}
+                bounces={false}
+              >
               {/* ─── Audio & Touch ─── */}
               <Text style={[styles.groupHeading, styles.groupHeadingFirst]}>AUDIO &amp; TOUCH</Text>
 
@@ -694,6 +639,10 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
                   ]}
                   onPress={handleToggleMusic}
                 >
+                  <View
+                    pointerEvents="none"
+                    style={[styles.chipStitch, musicEnabled ? styles.chipStitchLight : styles.chipStitchDark]}
+                  />
                   <Icon
                     name="delapouite/harp"
                     size={15}
@@ -723,6 +672,10 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
                   ]}
                   onPress={handleToggleSfx}
                 >
+                  <View
+                    pointerEvents="none"
+                    style={[styles.chipStitch, soundEnabled ? styles.chipStitchLight : styles.chipStitchDark]}
+                  />
                   <Icon
                     name="delapouite/sound-on"
                     size={15}
@@ -752,6 +705,10 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
                   ]}
                   onPress={handleToggleHaptics}
                 >
+                  <View
+                    pointerEvents="none"
+                    style={[styles.chipStitch, hapticsEnabled ? styles.chipStitchLight : styles.chipStitchDark]}
+                  />
                   <Icon
                     name="lorc/echo-ripples"
                     size={15}
@@ -814,9 +771,10 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
                   showsHorizontalScrollIndicator={false}
                   contentContainerStyle={styles.soundtrackChipRow}
                 >
-                  {SONG_IDS.map((id) => {
+                  {SONG_IDS.map((id, idx) => {
                     const meta = SONG_CATALOG[id];
                     const selected = audioSnap.draft.soundtrack.activeSong === id;
+                    const paperTone = SOUNDTRACK_PAPER_TONES[idx % SOUNDTRACK_PAPER_TONES.length];
                     return (
                       <TouchableOpacity
                         key={id}
@@ -825,8 +783,19 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
                         accessibilityState={{ selected }}
                         accessibilityLabel={`${meta.title}, ${meta.bpm} BPM, ${meta.genre}`}
                         onPress={() => handleSelectSong(id)}
-                        style={[styles.songChip, selected && styles.songChipSelected]}
+                        style={[
+                          styles.songChip,
+                          !selected && {
+                            backgroundColor: paperTone.bg,
+                            borderColor: paperTone.border,
+                          },
+                          selected && styles.songChipSelected,
+                        ]}
                       >
+                        <View
+                          pointerEvents="none"
+                          style={[styles.songChipStitch, selected && styles.songChipStitchSelected]}
+                        />
                         <View
                           style={[
                             styles.songDot,
@@ -930,6 +899,10 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
                   ]}
                   onPress={handleToggleShake}
                 >
+                  <View
+                    pointerEvents="none"
+                    style={[styles.chipStitch, shakeEnabled ? styles.chipStitchLight : styles.chipStitchDark]}
+                  />
                   <Icon
                     name="lorc/big-wave"
                     size={15}
@@ -959,6 +932,10 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
                   ]}
                   onPress={handleToggleFlash}
                 >
+                  <View
+                    pointerEvents="none"
+                    style={[styles.chipStitch, flashEnabled ? styles.chipStitchLight : styles.chipStitchDark]}
+                  />
                   <Icon
                     name="lorc/sun"
                     size={15}
@@ -1691,15 +1668,18 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
               </Text>
             </ScrollView>
 
-            <TouchableOpacity
-              testID="options-done"
-              style={styles.doneButton}
-              onPress={onClose}
-              accessibilityRole="button"
-            >
-              <Text style={styles.doneButtonText}>DONE</Text>
-            </TouchableOpacity>
-            </Animated.View>
+              <View style={styles.doneBar}>
+                <StitchedButton
+                  testID="options-done"
+                  variant="gold"
+                  size="md"
+                  fullWidth
+                  label="DONE"
+                  onPress={onClose}
+                />
+              </View>
+              </Animated.View>
+            </CorrugatedFrame>
           </Animated.View>
         </View>
       </MotionModal>
@@ -1908,19 +1888,22 @@ const pillStyles = StyleSheet.create({
     gap: 5,
     paddingHorizontal: 8,
     paddingVertical: 8,
-    borderRadius: 8,
+    borderRadius: 10,
     borderWidth: 1.5,
-    borderColor: COLORS.slateCharcoal,
+    borderBottomWidth: 3,
+    borderColor: PAPER.kraftRim,
   },
   pillOn: {
-    backgroundColor: COLORS.tealSurface,
-    borderColor: COLORS.tealSurface,
+    backgroundColor: PAPER.teal,
+    borderColor: PAPER.tealDark,
   },
   pillOff: {
-    backgroundColor: COLORS.paperBeige,
+    backgroundColor: PAPER.creamDeep,
+    borderColor: PAPER.kraftDark,
   },
   pillText: {
     flexShrink: 1,
+    fontFamily: DISPLAY_FONT,
     fontSize: 12,
     fontWeight: '800',
   },
@@ -1928,12 +1911,12 @@ const pillStyles = StyleSheet.create({
     color: COLORS.canvasWhite,
   },
   textOff: {
-    color: COLORS.slateCharcoal,
+    color: PAPER.ink,
   },
   songSwitcher: {
     width: '100%',
     minHeight: 42,
-    borderRadius: 8,
+    borderRadius: 10,
     justifyContent: 'center',
   },
   allSettingsBtn: {
@@ -1942,19 +1925,20 @@ const pillStyles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    backgroundColor: COLORS.canvasWhite,
-    borderRadius: 8,
+    backgroundColor: PAPER.cream,
+    borderRadius: 10,
     borderWidth: 1.5,
     borderBottomWidth: 3,
-    borderColor: COLORS.slateCharcoal,
+    borderColor: PAPER.kraftRim,
     paddingHorizontal: 14,
     paddingVertical: 8,
   },
   allSettingsText: {
     flexShrink: 1,
+    fontFamily: DISPLAY_FONT,
     fontSize: 13,
     fontWeight: '800',
-    color: COLORS.deepOnyx,
+    color: PAPER.ink,
   },
 });
 
@@ -1966,94 +1950,113 @@ const styles = StyleSheet.create({
     padding: 10,
   },
   overlayBackdrop: {
-    backgroundColor: 'rgba(18, 18, 18, 0.72)',
+    backgroundColor: 'rgba(24, 18, 14, 0.72)',
   },
   container: {
-    backgroundColor: COLORS.canvasWhite,
-    borderRadius: RADIUS.module,
-    borderWidth: 2.5,
-    borderBottomWidth: 6,
-    borderColor: COLORS.slateCharcoal,
     width: '100%',
-    maxWidth: 440,
-    maxHeight: '92%',
+    maxWidth: 448,
+    maxHeight: '94%',
+  },
+  frameOuter: {
+    width: '100%',
+  },
+  frameInner: {
+    flexShrink: 1,
     overflow: 'hidden',
   },
   scrollArea: {
     flexShrink: 1,
-  },
-  header: {
-    backgroundColor: COLORS.tealSurface,
-    paddingVertical: 10,
-    paddingHorizontal: 14,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    gap: 10,
-  },
-  headerTitleRow: {
-    flex: 1,
-    minWidth: 0,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  headerText: {
-    fontFamily: DISPLAY_FONT,
-    flexShrink: 1,
-    color: COLORS.canvasWhite,
-    fontSize: 17,
-    fontWeight: '900',
-    letterSpacing: 1,
+    minHeight: 0,
   },
   closeButton: {
+    position: 'relative',
     minWidth: 44,
     minHeight: 44,
     borderRadius: 22,
-    backgroundColor: 'rgba(0, 0, 0, 0.22)',
+    backgroundColor: PAPER.walnut,
+    borderWidth: 2,
+    borderColor: PAPER.cream,
     justifyContent: 'center',
     alignItems: 'center',
+    ...PAPER_SHADOW.sm,
+  },
+  closeButtonStitch: {
+    position: 'absolute',
+    top: 3,
+    right: 3,
+    bottom: 3,
+    left: 3,
+    borderRadius: 19,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: PAPER.stitchLight,
+  },
+  closeFallbackText: {
+    fontFamily: DISPLAY_FONT,
+    fontSize: 14,
+    fontWeight: '900',
+    color: PAPER.cream,
   },
   content: {
-    paddingHorizontal: 16,
-    paddingVertical: 10,
+    paddingHorizontal: 15,
+    paddingVertical: 7,
   },
   groupHeading: {
     fontFamily: DISPLAY_FONT,
     fontSize: 11,
     fontWeight: '900',
     letterSpacing: 1.1,
-    color: COLORS.tealSurface,
-    marginTop: 9,
-    marginBottom: 5,
+    color: PAPER.teal,
+    marginTop: 6,
+    marginBottom: 4,
   },
   groupHeadingFirst: {
     marginTop: 0,
   },
   sectionDivider: {
     height: StyleSheet.hairlineWidth,
-    backgroundColor: 'rgba(56, 56, 56, 0.14)',
-    marginTop: 7,
+    backgroundColor: 'rgba(92, 68, 44, 0.22)',
+    marginTop: 4,
   },
   quickToggleGrid: {
     flexDirection: 'row',
     gap: 8,
-    marginBottom: 6,
+    marginBottom: 5,
   },
   quickToggleChip: {
+    position: 'relative',
     flex: 1,
-    minHeight: 36,
+    minHeight: 34,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
     borderRadius: 10,
+    borderWidth: 1.5,
+    borderBottomWidth: 3,
     paddingHorizontal: 8,
-    paddingVertical: 6,
+    paddingVertical: 4,
+    ...PAPER_SHADOW.sm,
+  },
+  chipStitch: {
+    position: 'absolute',
+    top: 3,
+    right: 3,
+    bottom: 3,
+    left: 3,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+  },
+  chipStitchLight: {
+    borderColor: PAPER.stitchLight,
+  },
+  chipStitchDark: {
+    borderColor: PAPER.stitchDark,
   },
   quickToggleLabel: {
     flexShrink: 1,
-    fontFamily: BODY_FONT,
+    fontFamily: DISPLAY_FONT,
     fontSize: 12.5,
     fontWeight: '800',
   },
@@ -2065,72 +2068,37 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    height: 26,
+    minHeight: 30,
   },
   slimVolDisabled: {
-    opacity: 0.42,
+    opacity: 0.45,
   },
-  slimVolLabel: {
-    width: 64,
-    fontFamily: BODY_FONT,
-    fontSize: 12,
-    fontWeight: '700',
-    color: COLORS.slateCharcoal,
+  paperSliderFlex: {
+    flex: 1,
+    minWidth: 0,
   },
-  slimNudgeBtn: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    backgroundColor: COLORS.paperBeige,
+  volTicketBadge: {
+    minWidth: 44,
+    paddingHorizontal: 6,
+    paddingVertical: 4,
+    borderRadius: 6,
+    backgroundColor: PAPER.creamDeep,
+    borderWidth: 1,
+    borderColor: '#D6C6AC',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  slimNudgeText: {
-    fontFamily: MONO_FONT,
-    fontSize: 13,
-    fontWeight: '900',
-    color: COLORS.slateCharcoal,
-    lineHeight: 15,
-  },
-  slimTrackTouch: {
-    flex: 1,
-    height: 28,
-    justifyContent: 'center',
-    position: 'relative',
-  },
-  slimTrackRail: {
-    height: 5,
-    borderRadius: 3,
-    backgroundColor: '#E6DFD5',
-    overflow: 'hidden',
-  },
-  slimTrackFill: {
-    height: '100%',
-    backgroundColor: COLORS.tealSurface,
-    borderRadius: 3,
-  },
-  slimThumb: {
-    position: 'absolute',
-    width: 14,
-    height: 14,
-    marginLeft: -7,
-    borderRadius: 7,
-    backgroundColor: COLORS.canvasWhite,
-    borderWidth: 2,
-    borderColor: COLORS.tealSurface,
-  },
   slimVolValue: {
-    width: 38,
-    textAlign: 'right',
+    textAlign: 'center',
     fontFamily: MONO_FONT,
     fontVariant: ['tabular-nums'],
     fontSize: 11.5,
-    fontWeight: '700',
-    color: COLORS.slateCharcoal,
+    fontWeight: '800',
+    color: PAPER.ink,
   },
   soundtrackSection: {
-    marginTop: 6,
-    gap: 4,
+    marginTop: 5,
+    gap: 3,
   },
   soundtrackHeader: {
     flexDirection: 'row',
@@ -2143,8 +2111,7 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: '900',
     letterSpacing: 0.9,
-    color: COLORS.slateCharcoal,
-    opacity: 0.72,
+    color: PAPER.teal,
   },
   soundtrackChipRow: {
     flexDirection: 'row',
@@ -2153,17 +2120,36 @@ const styles = StyleSheet.create({
     paddingVertical: 1,
   },
   songChip: {
+    position: 'relative',
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    minHeight: 32,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
+    minHeight: 31,
+    paddingHorizontal: 11,
+    paddingVertical: 4,
     borderRadius: 999,
-    backgroundColor: COLORS.paperBeige,
+    borderWidth: 1.5,
+    borderColor: '#D4C3A8',
+    backgroundColor: PAPER.cream,
+    ...PAPER_SHADOW.sm,
   },
   songChipSelected: {
-    backgroundColor: COLORS.tealSurface,
+    backgroundColor: PAPER.teal,
+    borderColor: PAPER.tealDark,
+  },
+  songChipStitch: {
+    position: 'absolute',
+    top: 2.5,
+    right: 2.5,
+    bottom: 2.5,
+    left: 2.5,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: PAPER.stitchDark,
+  },
+  songChipStitchSelected: {
+    borderColor: PAPER.stitchLight,
   },
   songDot: {
     width: 8,
@@ -2173,14 +2159,14 @@ const styles = StyleSheet.create({
   },
   songDotSelected: {
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.8)',
+    borderColor: 'rgba(255, 255, 255, 0.85)',
   },
   songChipTitle: {
     flexShrink: 1,
     fontFamily: BODY_FONT,
     fontSize: 12,
     fontWeight: '800',
-    color: COLORS.deepOnyx,
+    color: PAPER.ink,
   },
   songChipTitleSelected: {
     color: COLORS.canvasWhite,
@@ -2188,46 +2174,51 @@ const styles = StyleSheet.create({
   comfortChipsRow: {
     flexDirection: 'row',
     gap: 8,
-    paddingVertical: 5,
+    paddingVertical: 4,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: 'rgba(56, 56, 56, 0.12)',
+    borderBottomColor: 'rgba(92, 68, 44, 0.2)',
   },
   comfortHalfChip: {
+    position: 'relative',
     flex: 1,
-    minHeight: 34,
+    minHeight: 33,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
     borderRadius: 10,
+    borderWidth: 1.5,
+    borderBottomWidth: 3,
     paddingHorizontal: 10,
-    paddingVertical: 5,
+    paddingVertical: 4,
+    ...PAPER_SHADOW.sm,
   },
   settingRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     gap: 10,
-    paddingVertical: 5,
+    paddingVertical: 4,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: 'rgba(56, 56, 56, 0.12)',
+    borderBottomColor: 'rgba(92, 68, 44, 0.2)',
   },
   settingRowNoBorder: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     gap: 10,
-    paddingVertical: 4,
+    paddingVertical: 3,
   },
   studioLaunchButton: {
-    backgroundColor: COLORS.paperBeige,
+    backgroundColor: PAPER.creamDeep,
+    borderColor: PAPER.kraftDark,
   },
   studioLaunchText: {
-    fontFamily: BODY_FONT,
+    fontFamily: DISPLAY_FONT,
     fontSize: 12,
     fontWeight: '800',
     letterSpacing: 0.5,
-    color: COLORS.slateCharcoal,
+    color: PAPER.ink,
   },
   settingLabel: {
     flex: 1,
@@ -2241,31 +2232,32 @@ const styles = StyleSheet.create({
     minWidth: 0,
   },
   settingText: {
-    fontFamily: BODY_FONT,
+    fontFamily: DISPLAY_FONT,
     flexShrink: 1,
     fontSize: 14,
-    fontWeight: '700',
-    color: COLORS.deepOnyx,
+    fontWeight: '800',
+    color: PAPER.ink,
   },
   settingSubtext: {
     fontFamily: BODY_FONT,
     flexShrink: 1,
     fontSize: 11,
     fontWeight: '500',
-    color: COLORS.slateCharcoal,
-    opacity: 0.78,
+    color: PAPER.inkMuted,
     marginTop: 1,
   },
   colorblindBlock: {
-    paddingVertical: 6,
+    paddingVertical: 4,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: 'rgba(56, 56, 56, 0.12)',
-    gap: 6,
+    borderBottomColor: 'rgba(92, 68, 44, 0.2)',
+    gap: 4,
   },
   previewStrip: {
-    backgroundColor: COLORS.paperBeige,
-    borderRadius: 10,
-    padding: 6,
+    backgroundColor: PAPER.creamDeep,
+    borderRadius: 12,
+    borderWidth: 1.25,
+    borderColor: '#D6C6AC',
+    padding: 5,
   },
   previewCardsRow: {
     flexDirection: 'row',
@@ -2279,7 +2271,7 @@ const styles = StyleSheet.create({
   },
   previewCardFrame: {
     width: '100%',
-    height: 50,
+    height: 46,
   },
   previewFallbackCard: {
     flex: 1,
@@ -2339,29 +2331,35 @@ const styles = StyleSheet.create({
   },
   toggleButton: {
     paddingHorizontal: 14,
-    minHeight: 38,
+    minHeight: 34,
     minWidth: 64,
     borderRadius: 10,
+    borderWidth: 1.5,
+    borderBottomWidth: 3,
     alignItems: 'center',
     justifyContent: 'center',
+    ...PAPER_SHADOW.sm,
   },
   toggleButtonOn: {
-    backgroundColor: COLORS.tealSurface,
+    backgroundColor: PAPER.teal,
+    borderColor: PAPER.tealDark,
   },
   toggleButtonOff: {
-    backgroundColor: COLORS.paperBeige,
+    backgroundColor: PAPER.creamDeep,
+    borderColor: PAPER.kraftDark,
   },
   actionOutlineButton: {
-    backgroundColor: COLORS.paperBeige,
+    backgroundColor: PAPER.creamDeep,
+    borderColor: PAPER.kraftDark,
   },
   actionOutlineText: {
-    fontFamily: BODY_FONT,
+    fontFamily: DISPLAY_FONT,
     fontSize: 12.5,
     fontWeight: '800',
-    color: COLORS.deepOnyx,
+    color: PAPER.ink,
   },
   toggleButtonText: {
-    fontFamily: BODY_FONT,
+    fontFamily: DISPLAY_FONT,
     fontSize: 12.5,
     fontWeight: '800',
   },
@@ -2369,11 +2367,13 @@ const styles = StyleSheet.create({
     color: COLORS.canvasWhite,
   },
   toggleTextOff: {
-    color: COLORS.slateCharcoal,
+    color: PAPER.ink,
   },
   backupBox: {
-    backgroundColor: COLORS.paperBeige,
-    borderRadius: 10,
+    backgroundColor: PAPER.creamDeep,
+    borderRadius: 12,
+    borderWidth: 1.25,
+    borderColor: '#D6C6AC',
     padding: 10,
     gap: 8,
     marginBottom: 6,
@@ -2561,25 +2561,10 @@ const styles = StyleSheet.create({
     paddingTop: 6,
     paddingBottom: 10,
   },
-  doneButton: {
-    backgroundColor: COLORS.actionYellow,
-    marginHorizontal: 16,
-    marginBottom: 14,
-    marginTop: 4,
-    minHeight: 46,
-    borderRadius: RADIUS.module,
-    borderWidth: 2,
-    borderBottomWidth: 4,
-    borderColor: COLORS.slateCharcoal,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  doneButtonText: {
-    fontFamily: DISPLAY_FONT,
-    color: COLORS.deepOnyx,
-    fontSize: 15,
-    fontWeight: '900',
-    letterSpacing: 0.8,
+  doneBar: {
+    paddingHorizontal: 14,
+    paddingTop: 6,
+    paddingBottom: 12,
   },
 });
 

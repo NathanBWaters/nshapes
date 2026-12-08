@@ -1,7 +1,9 @@
 import React from 'react';
 import { Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import Icon from '@/components/Icon';
-import { MONO_FONT } from '@/utils/fonts';
+import { PaperTextureLayer, StitchedButton } from '@/components/papercraft';
+import { PAPER_RIM, PAPER_SHADOW } from '@/utils/colors';
+import { DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
 import {
   COLOR_LABELS,
   PRISM_COLORS as CARD_COLOR_LIST,
@@ -68,6 +70,10 @@ const PrismSpellPocket: React.FC<PrismSpellPocketProps> = ({
 
   return (
     <View style={[styles.container, compact && styles.containerCompact]}>
+      <PaperTextureLayer tone="felt" opacity={0.42} />
+      <View style={styles.trayTopRim} pointerEvents="none" />
+      <View style={[styles.trayStitch, compact && styles.trayStitchCompact]} pointerEvents="none" />
+
       {/* Targeting Banner (when a spell is armed) */}
       {activeDef && (
         <View testID="prism-spell-targeting-bar" style={styles.targetBanner}>
@@ -78,18 +84,17 @@ const PrismSpellPocket: React.FC<PrismSpellPocketProps> = ({
                 ? `${activeDef.name} on ${formatCardLabel(pendingTargetCard)} — pick new value:`
                 : `Casting ${activeDef.name}: Tap a highlighted card on the board`}
             </Text>
-            <TouchableOpacity
+            <StitchedButton
               testID="prism-spell-cancel"
-              accessibilityRole="button"
               accessibilityLabel="Cancel spell targeting"
+              variant="kraft"
+              size="sm"
+              label="Cancel"
               onPress={() => {
                 playPrismSfx('click');
                 onCancel();
               }}
-              style={[styles.cancelBtn, webCursor]}
-            >
-              <Text style={styles.cancelBtnText}>Cancel</Text>
-            </TouchableOpacity>
+            />
           </View>
 
           {/* 3-option value picker for Repaint / Reshape / Renumber */}
@@ -213,6 +218,21 @@ const PrismSpellPocket: React.FC<PrismSpellPocketProps> = ({
                   webCursor,
                 ]}
               >
+                {/* Ticket stub left color accent & dashed paper seam */}
+                <View
+                  style={[
+                    styles.ticketStub,
+                    { backgroundColor: isActive ? PRISM_THEME.gold : def.accentColor },
+                  ]}
+                  pointerEvents="none"
+                />
+                <View
+                  style={[
+                    styles.ticketStitch,
+                    isActive && styles.ticketStitchActive,
+                  ]}
+                  pointerEvents="none"
+                />
                 <Icon
                   name={def.icon}
                   size={compact ? 14 : 16}
@@ -247,19 +267,53 @@ const PrismSpellPocket: React.FC<PrismSpellPocketProps> = ({
 
 const styles = StyleSheet.create({
   container: {
+    position: 'relative',
     backgroundColor: PRISM_THEME.feltSurface,
     borderRadius: 12,
-    borderWidth: 1,
-    borderColor: 'rgba(56, 94, 86, 0.55)',
+    borderWidth: 1.5,
+    borderColor: PRISM_THEME.feltBorder,
+    borderBottomWidth: 3,
+    borderBottomColor: PRISM_THEME.feltDeep,
     paddingHorizontal: 10,
     paddingVertical: 7,
     gap: 8,
+    overflow: 'hidden',
+    ...PAPER_SHADOW.sm,
   },
   containerCompact: {
     paddingHorizontal: 8,
     paddingVertical: 5,
     borderRadius: 10,
+    borderBottomWidth: 2.5,
     gap: 5,
+  },
+  trayTopRim: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 1.5,
+    backgroundColor: PAPER_RIM.dark,
+    zIndex: 5,
+  },
+  trayStitch: {
+    position: 'absolute',
+    top: 3,
+    right: 3,
+    bottom: 3,
+    left: 3,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: PRISM_THEME.stitchFelt,
+    zIndex: 1,
+  },
+  trayStitchCompact: {
+    top: 2,
+    right: 2,
+    bottom: 2,
+    left: 2,
+    borderRadius: 7,
   },
   compactEmptyStrip: {
     minHeight: 22,
@@ -296,10 +350,14 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(45, 212, 191, 0.35)',
   },
   targetBanner: {
-    backgroundColor: '#0E332B',
-    borderRadius: 9,
+    backgroundColor: PRISM_THEME.feltDeep,
+    borderRadius: 10,
+    borderWidth: 1.25,
+    borderStyle: 'dashed',
+    borderColor: PRISM_THEME.stitchGold,
     padding: 8,
     gap: 8,
+    zIndex: 2,
   },
   targetHeaderRow: {
     flexDirection: 'row',
@@ -313,19 +371,6 @@ const styles = StyleSheet.create({
     color: PRISM_THEME.textPrimary,
     lineHeight: 16,
   },
-  cancelBtn: {
-    minHeight: 36,
-    paddingHorizontal: 12,
-    borderRadius: 8,
-    backgroundColor: PRISM_THEME.feltElevated,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  cancelBtnText: {
-    fontSize: 12,
-    fontWeight: '800',
-    color: PRISM_THEME.textPrimary,
-  },
   valuePickerRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -334,10 +379,12 @@ const styles = StyleSheet.create({
   valueChoiceBtn: {
     flex: 1,
     minHeight: 44,
-    borderRadius: 8,
-    backgroundColor: PRISM_THEME.feltDeep,
+    borderRadius: 9,
+    backgroundColor: PRISM_THEME.feltSurface,
     borderWidth: 1.5,
     borderColor: PRISM_THEME.feltBorder,
+    borderBottomWidth: 3,
+    borderBottomColor: PRISM_THEME.feltBg,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -355,6 +402,7 @@ const styles = StyleSheet.create({
   valueChoiceText: {
     fontSize: 12,
     fontWeight: '900',
+    fontFamily: DISPLAY_FONT,
     color: PRISM_THEME.textPrimary,
   },
   pocketRow: {
@@ -362,6 +410,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 8,
     flexWrap: 'wrap',
+    zIndex: 2,
   },
   pocketLabelWrap: {
     flexDirection: 'row',
@@ -384,25 +433,53 @@ const styles = StyleSheet.create({
     minWidth: 180,
   },
   spellBtn: {
+    position: 'relative',
     flex: 1,
     minHeight: 44,
     borderRadius: 9,
     backgroundColor: PRISM_THEME.feltElevated,
     borderWidth: 1.5,
-    paddingHorizontal: 9,
+    borderBottomWidth: 3,
+    borderBottomColor: PRISM_THEME.feltDeep,
+    paddingLeft: 12,
+    paddingRight: 9,
     paddingVertical: 5,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 7,
+    overflow: 'hidden',
   },
   spellBtnCompact: {
     minHeight: 36,
-    paddingHorizontal: 8,
+    paddingLeft: 11,
+    paddingRight: 8,
     paddingVertical: 4,
   },
   spellBtnActive: {
-    backgroundColor: '#1E4A3E',
+    backgroundColor: '#215246',
     borderWidth: 2,
+    borderBottomColor: PRISM_THEME.goldEdge,
+  },
+  ticketStub: {
+    position: 'absolute',
+    left: 0,
+    top: 0,
+    bottom: 0,
+    width: 4,
+  },
+  ticketStitch: {
+    position: 'absolute',
+    top: 2.5,
+    right: 2.5,
+    bottom: 2.5,
+    left: 6,
+    borderRadius: 5,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: PRISM_THEME.stitchFelt,
+  },
+  ticketStitchActive: {
+    borderColor: PRISM_THEME.stitchGold,
   },
   spellCopy: {
     flex: 1,
@@ -410,6 +487,7 @@ const styles = StyleSheet.create({
   spellName: {
     fontSize: 12,
     fontWeight: '900',
+    fontFamily: DISPLAY_FONT,
     color: PRISM_THEME.textPrimary,
   },
   spellSub: {
@@ -421,10 +499,10 @@ const styles = StyleSheet.create({
     flex: 1,
     minHeight: 44,
     borderRadius: 9,
-    borderWidth: 1,
+    borderWidth: 1.5,
     borderStyle: 'dashed',
-    borderColor: 'rgba(44, 89, 75, 0.55)',
-    backgroundColor: 'rgba(7, 22, 17, 0.25)',
+    borderColor: PRISM_THEME.stitchFelt,
+    backgroundColor: 'rgba(11, 32, 28, 0.35)',
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 8,
@@ -432,7 +510,7 @@ const styles = StyleSheet.create({
   emptySpellText: {
     fontSize: 11,
     fontWeight: '700',
-    color: 'rgba(159, 184, 174, 0.42)',
+    color: 'rgba(189, 209, 200, 0.45)',
   },
 });
 

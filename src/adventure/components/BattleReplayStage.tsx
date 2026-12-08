@@ -27,6 +27,7 @@ import { Circle, Line, Svg } from 'react-native-svg';
 import type { BoardConnection, Card as CardType, CharacterName, Weapon } from '@/types';
 import Card, { CardBoardProvider, type CardBoardOverlay } from '@/components/Card';
 import Icon, { type IconName } from '@/components/Icon';
+import { PaperTextureLayer } from '@/components/papercraft';
 import { RollingNumber } from '@/components/RollingNumber';
 import { EnemyAvatar } from '@/components/enemies';
 import type { EnemyAvatarReactionEvent } from '@/components/enemies/EnemyAvatar';
@@ -36,7 +37,8 @@ import { FighterBuildAura, deriveBuildTheme } from '@/components/fighters/Fighte
 import { createEmptyLoadout } from '@/rig/wardrobeStore';
 import type { WardrobeLoadout } from '@/rig/types';
 import { useAppActive } from '@/hooks/useAppActive';
-import { COLORS } from '@/utils/colors';
+import { COLORS, PAPER } from '@/utils/colors';
+import { DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
 import { formatCardTraitValue, formatChallengeText, useColorblind } from '@/utils/cardColors';
 import { MS } from '@/utils/motion';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
@@ -411,6 +413,7 @@ const BattleReplayStage: React.FC<BattleReplayStageProps> = ({
       <View style={st.hudShell}>
         {/* Band 1: Top Perimeter Bar — Foe Name, Boss/Wave, Highlight/Goal/Clock + Real HpBar */}
         <View style={[st.hudBandTop, compactBoardRows && st.hudBandTopCompact]}>
+        <PaperTextureLayer tone="cream" opacity={0.34} />
         <View style={battleHudStyles.hudTop}>
           <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
             <View style={battleHudStyles.foeNameRow}>
@@ -662,9 +665,10 @@ const BattleReplayStage: React.FC<BattleReplayStageProps> = ({
         <View style={st.hudStageGutter} />
         </View>
 
-        {/* Bands 3 & 4: Clean White-Backed Action Dock + Synergy + Score/Parry */}
+        {/* Bands 3 & 4: Clean Warm-Cream Action Dock + Synergy + Score/Parry */}
         <View style={[st.hudBandBottom, compactBoardRows && st.hudBandBottomCompact]}>
-        {/* Band 3: Action Dock — Clean White-Backed GearBelt + Coins */}
+        <PaperTextureLayer tone="cream" opacity={0.34} />
+        {/* Band 3: Action Dock — Warm Cream-Backed GearBelt + Coins */}
         {(weapons.length > 0 || showCoins) && (
           <View style={battleHudStyles.actionDockRow}>
             {weapons.length > 0 ? (
@@ -1065,10 +1069,12 @@ const st = StyleSheet.create({
     zIndex: 20,
   },
   hudBandTop: {
-    backgroundColor: COLORS.canvasWhite,
+    position: 'relative',
+    backgroundColor: PAPER.cream,
     paddingHorizontal: 8,
     paddingTop: 3,
     paddingBottom: 3,
+    overflow: 'hidden',
   },
   hudBandTopCompact: {
     paddingTop: 2.5,
@@ -1080,20 +1086,22 @@ const st = StyleSheet.create({
   },
   hudStageGutter: {
     width: 8,
-    backgroundColor: COLORS.canvasWhite,
+    backgroundColor: PAPER.cream,
   },
   hudStageFlex: {
     flex: 1,
     minWidth: 0,
   },
   hudBandBottom: {
-    backgroundColor: COLORS.canvasWhite,
+    position: 'relative',
+    backgroundColor: PAPER.cream,
     borderBottomWidth: 1.5,
-    borderBottomColor: '#2B2623',
+    borderBottomColor: PAPER.kraftRim,
     paddingHorizontal: 8,
     paddingTop: 3,
     paddingBottom: 3,
     gap: 3,
+    overflow: 'hidden',
   },
   hudBandBottomCompact: {
     paddingTop: 2,
@@ -1116,33 +1124,36 @@ const st = StyleSheet.create({
     paddingHorizontal: 6,
     paddingVertical: 1.5,
     borderRadius: 999,
-    backgroundColor: COLORS.actionYellow,
-    borderWidth: 1.5,
-    borderColor: INK,
+    backgroundColor: PAPER.gold,
+    borderWidth: 1.25,
+    borderColor: PAPER.goldEdge,
     flexShrink: 1,
   },
   badgePillClincher: {
-    backgroundColor: INK,
+    backgroundColor: PAPER.walnut,
+    borderColor: PAPER.kraftRim,
   },
   badgePillText: {
     flexShrink: 1,
+    fontFamily: DISPLAY_FONT,
     fontSize: 9.5,
     fontWeight: '900',
     letterSpacing: 0.5,
     color: INK,
   },
   badgePillTextClincher: {
-    color: COLORS.actionYellow,
+    color: PAPER.goldLight,
   },
   dmgBadge: {
     paddingHorizontal: 6,
     paddingVertical: 1.5,
     borderRadius: 999,
-    backgroundColor: COLORS.impactRed,
-    borderWidth: 1.5,
-    borderColor: INK,
+    backgroundColor: PAPER.crimson,
+    borderWidth: 1.25,
+    borderColor: PAPER.crimsonDark,
   },
   dmgBadgeText: {
+    fontFamily: MONO_FONT,
     fontSize: 9.5,
     fontWeight: '900',
     color: COLORS.canvasWhite,

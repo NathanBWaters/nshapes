@@ -13,10 +13,12 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import Icon, { type IconName } from '@/components/Icon';
+import { PaperSurface, WashiTape } from '@/components/papercraft';
 import { PopIn } from '@/adventure/components/ui';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { sfx } from '@/audio';
-import { COLORS } from '@/utils/colors';
+import { COLORS, PAPER, PAPER_RIM, PAPER_SHADOW, RADIUS } from '@/utils/colors';
+import { BODY_FONT, DISPLAY_FONT } from '@/utils/fonts';
 import { BTN_PRESS, EASE, SPRING, STAGGER, STAYS, staggerDelay } from '@/utils/motion';
 import { triggerHaptic } from '@/utils/haptics';
 import {
@@ -86,6 +88,20 @@ const FunThumbButton: React.FC<{
         animStyle,
       ]}
     >
+      <View
+        pointerEvents="none"
+        style={[
+          st.thumbTopRim,
+          { backgroundColor: selected ? PAPER_RIM.dark : PAPER_RIM.light },
+        ]}
+      />
+      <View
+        pointerEvents="none"
+        style={[
+          st.thumbStitch,
+          { borderColor: selected ? PAPER.stitchLight : PAPER.stitchDark },
+        ]}
+      />
       <Icon
         name={icon}
         size={compact ? 18 : 20}
@@ -128,79 +144,97 @@ const RoundFunPrompt: React.FC<Props> = ({
   const availableTags = rating === 'up' ? POSITIVE_FUN_TAGS : rating === 'down' ? NEGATIVE_FUN_TAGS : [];
 
   return (
-    <View style={[st.box, compact && st.boxCompact]} testID={`${testIDPrefix}-prompt`}>
-      <View style={st.headerRow}>
-        <Text style={[st.question, compact && st.questionCompact]}>{title}</Text>
-        {rating !== null && (
-          <PopIn key={rating} style={st.savedBadge}>
-            <Text style={st.savedText} testID={`${testIDPrefix}-saved`}>Saved</Text>
-          </PopIn>
-        )}
-      </View>
-
-      <View style={st.thumbsRow}>
-        <FunThumbButton
-          testID={`${testIDPrefix}-up`}
-          accessibilityLabel="Thumbs up: this round was fun"
-          selected={rating === 'up'}
-          compact={compact}
-          activeStyle={st.thumbUpActive}
-          icon="delapouite/thumb-up"
-          label="Fun"
-          onPress={() => handleVote('up')}
-        />
-
-        <FunThumbButton
-          testID={`${testIDPrefix}-down`}
-          accessibilityLabel="Thumbs down: this round was not fun"
-          selected={rating === 'down'}
-          compact={compact}
-          activeStyle={st.thumbDownActive}
-          icon="delapouite/thumb-down"
-          label="Not fun"
-          onPress={() => handleVote('down')}
-        />
-      </View>
-
-      {availableTags.length > 0 && (
-        <View style={st.tagsWrap} testID={`${testIDPrefix}-tags`}>
-          {availableTags.map((tag, idx) => {
-            const selected = tags.includes(tag.id);
-            return (
-              <PopIn key={`${rating}-${tag.id}`} delay={staggerDelay(idx, availableTags.length, STAGGER.card)}>
-                <TouchableOpacity
-                  testID={`${testIDPrefix}-tag-${tag.id}`}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected }}
-                  activeOpacity={0.8}
-                  onPress={() => handleTag(tag.id)}
-                  style={[
-                    st.tagChip,
-                    compact && st.tagChipCompact,
-                    selected && (rating === 'up' ? st.tagChipUp : st.tagChipDown),
-                  ]}
-                >
-                  <Text style={[st.tagText, selected && st.tagTextActive]}>{tag.label}</Text>
-                </TouchableOpacity>
-              </PopIn>
-            );
-          })}
+    <View style={st.host} testID={`${testIDPrefix}-prompt`}>
+      <WashiTape variant="mint" angle={-2.5} width={54} height={14} style={st.tape} />
+      <PaperSurface
+        tone="cream"
+        stitched
+        stitchInset={4}
+        radius={RADIUS.module}
+        elevation="sm"
+        foldedCorner="br"
+        borderColor={PAPER.kraftDark}
+        contentStyle={[st.box, compact && st.boxCompact]}
+      >
+        <View style={st.headerRow}>
+          <Text style={[st.question, compact && st.questionCompact]}>{title}</Text>
+          {rating !== null && (
+            <PopIn key={rating} style={st.savedBadge}>
+              <Text style={st.savedText} testID={`${testIDPrefix}-saved`}>Saved</Text>
+            </PopIn>
+          )}
         </View>
-      )}
+
+        <View style={st.thumbsRow}>
+          <FunThumbButton
+            testID={`${testIDPrefix}-up`}
+            accessibilityLabel="Thumbs up: this round was fun"
+            selected={rating === 'up'}
+            compact={compact}
+            activeStyle={st.thumbUpActive}
+            icon="delapouite/thumb-up"
+            label="Fun"
+            onPress={() => handleVote('up')}
+          />
+
+          <FunThumbButton
+            testID={`${testIDPrefix}-down`}
+            accessibilityLabel="Thumbs down: this round was not fun"
+            selected={rating === 'down'}
+            compact={compact}
+            activeStyle={st.thumbDownActive}
+            icon="delapouite/thumb-down"
+            label="Not fun"
+            onPress={() => handleVote('down')}
+          />
+        </View>
+
+        {availableTags.length > 0 && (
+          <View style={st.tagsWrap} testID={`${testIDPrefix}-tags`}>
+            {availableTags.map((tag, idx) => {
+              const selected = tags.includes(tag.id);
+              return (
+                <PopIn key={`${rating}-${tag.id}`} delay={staggerDelay(idx, availableTags.length, STAGGER.card)}>
+                  <TouchableOpacity
+                    testID={`${testIDPrefix}-tag-${tag.id}`}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected }}
+                    activeOpacity={0.8}
+                    onPress={() => handleTag(tag.id)}
+                    style={[
+                      st.tagChip,
+                      compact && st.tagChipCompact,
+                      selected && (rating === 'up' ? st.tagChipUp : st.tagChipDown),
+                    ]}
+                  >
+                    <Text style={[st.tagText, selected && st.tagTextActive]}>{tag.label}</Text>
+                  </TouchableOpacity>
+                </PopIn>
+              );
+            })}
+          </View>
+        )}
+      </PaperSurface>
     </View>
   );
 };
 
 const st = StyleSheet.create({
-  box: {
+  host: {
+    position: 'relative',
     alignSelf: 'stretch',
     maxWidth: '100%',
     minWidth: 0,
-    backgroundColor: COLORS.paperBeige,
-    borderRadius: 12,
-    borderWidth: 2,
-    borderColor: INK,
-    padding: 12,
+    marginTop: 6,
+  },
+  tape: {
+    position: 'absolute',
+    top: -7,
+    alignSelf: 'center',
+    zIndex: 10,
+  },
+  box: {
+    padding: 13,
     gap: 10,
   },
   boxCompact: {
@@ -214,24 +248,26 @@ const st = StyleSheet.create({
     gap: 8,
   },
   question: {
-    fontSize: 13,
+    fontFamily: DISPLAY_FONT,
+    fontSize: 13.5,
     fontWeight: '900',
     color: INK,
     letterSpacing: 0.3,
     flexShrink: 1,
   },
   questionCompact: {
-    fontSize: 12,
+    fontSize: 12.5,
   },
   savedBadge: {
-    backgroundColor: COLORS.actionYellow,
+    backgroundColor: PAPER.gold,
     borderRadius: 6,
-    borderWidth: 1.5,
-    borderColor: INK,
+    borderWidth: 1.25,
+    borderColor: PAPER.goldEdge,
     paddingHorizontal: 7,
     paddingVertical: 2,
   },
   savedText: {
+    fontFamily: DISPLAY_FONT,
     fontSize: 10,
     fontWeight: '900',
     color: INK,
@@ -243,31 +279,57 @@ const st = StyleSheet.create({
     gap: 10,
   },
   thumbBtn: {
+    position: 'relative',
     flex: 1,
     minHeight: 48,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    backgroundColor: COLORS.canvasWhite,
+    backgroundColor: PAPER.stickerWhite,
     borderRadius: 10,
-    borderWidth: 2,
+    borderWidth: 1.5,
     borderBottomWidth: 4,
-    borderColor: INK,
+    borderColor: PAPER.kraftRim,
+    borderBottomColor: PAPER.kraftDark,
     paddingHorizontal: 12,
     paddingVertical: 8,
+    overflow: 'hidden',
+    ...PAPER_SHADOW.sm,
+  },
+  thumbTopRim: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 1.5,
+  },
+  thumbStitch: {
+    position: 'absolute',
+    top: 3,
+    right: 3,
+    bottom: 3,
+    left: 3,
+    borderRadius: 7,
+    borderWidth: 1.1,
+    borderStyle: 'dashed',
   },
   thumbBtnCompact: {
     minHeight: 44,
     paddingVertical: 6,
   },
   thumbUpActive: {
-    backgroundColor: COLORS.logicTeal,
+    backgroundColor: PAPER.teal,
+    borderColor: PAPER.tealDark,
+    borderBottomColor: '#113A34',
   },
   thumbDownActive: {
-    backgroundColor: COLORS.impactOrange,
+    backgroundColor: '#C24E1A',
+    borderColor: '#8E350E',
+    borderBottomColor: '#692508',
   },
   thumbLabel: {
+    fontFamily: DISPLAY_FONT,
     fontSize: 14,
     fontWeight: '900',
     color: INK,
@@ -286,10 +348,11 @@ const st = StyleSheet.create({
     minHeight: 34,
     maxWidth: '100%',
     justifyContent: 'center',
-    backgroundColor: COLORS.canvasWhite,
+    backgroundColor: PAPER.stickerWhite,
     borderRadius: 8,
-    borderWidth: 1.5,
-    borderColor: INK,
+    borderWidth: 1.25,
+    borderBottomWidth: 2.5,
+    borderColor: PAPER.kraftDark,
     paddingHorizontal: 10,
     paddingVertical: 5,
   },
@@ -298,21 +361,22 @@ const st = StyleSheet.create({
     paddingVertical: 4,
   },
   tagChipUp: {
-    backgroundColor: '#D6F5EF',
-    borderColor: COLORS.logicTeal,
+    backgroundColor: '#D7EFEA',
+    borderColor: PAPER.teal,
   },
   tagChipDown: {
-    backgroundColor: '#FFE8D2',
-    borderColor: COLORS.impactOrange,
+    backgroundColor: '#FCE5D4',
+    borderColor: '#C24E1A',
   },
   tagText: {
+    fontFamily: BODY_FONT,
     fontSize: 12,
     fontWeight: '800',
     color: INK,
     flexShrink: 1,
   },
   tagTextActive: {
-    color: COLORS.deepOnyx,
+    color: PAPER.ink,
   },
 });
 

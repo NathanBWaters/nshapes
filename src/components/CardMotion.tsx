@@ -46,7 +46,7 @@ import {
   geometricShakeKeyframes,
   volumeScale,
 } from '@/utils/motion';
-import { RADIUS } from '@/utils/colors';
+import { PAPER, PAPER_SHADOW, RADIUS } from '@/utils/colors';
 
 const MISS_SHAKE_PX = geometricShakeKeyframes(12, 3, SHAKE.decay, -1);
 
@@ -212,17 +212,19 @@ export const MistakeXOverlay: React.FC<{
     <View testID="card-miss-x" pointerEvents="none" style={st.missXWrap}>
       <Animated.View style={[st.missXBadge, xStyle]}>
         <Svg width="100%" height="100%" viewBox="0 0 100 100">
-          {/* Comic papercraft ink outline — guarantees 100% contrast against red, green, purple, light & dark stock */}
-          <Line x1={17} y1={17} x2={83} y2={83} stroke="#161412" strokeWidth={24} strokeLinecap="round" />
-          <Line x1={83} y1={17} x2={17} y2={83} stroke="#161412" strokeWidth={24} strokeLinecap="round" />
-          {/* Bold crimson X body */}
-          <Line x1={17} y1={17} x2={83} y2={83} stroke="#DC2626" strokeWidth={15.5} strokeLinecap="round" />
-          <Line x1={83} y1={17} x2={17} y2={83} stroke="#DC2626" strokeWidth={15.5} strokeLinecap="round" />
-          {/* Bright scarlet upper gleam + crisp specular core */}
-          <Line x1={18} y1={18} x2={82} y2={82} stroke="#F87171" strokeWidth={5.5} strokeLinecap="round" />
-          <Line x1={82} y1={18} x2={18} y2={82} stroke="#F87171" strokeWidth={5.5} strokeLinecap="round" />
-          <Line x1={21} y1={17} x2={79} y2={75} stroke="#FFF1F2" strokeWidth={2.2} strokeLinecap="round" opacity={0.75} />
-          <Line x1={79} y1={17} x2={21} y2={75} stroke="#FFF1F2" strokeWidth={2.2} strokeLinecap="round" opacity={0.75} />
+          {/* Warm-white die-cut sticker outline + sepia shadow + matte crimson paper X */}
+          <Line x1={18} y1={20} x2={84} y2={86} stroke="rgba(54, 41, 32, 0.28)" strokeWidth={27} strokeLinecap="round" />
+          <Line x1={84} y1={20} x2={18} y2={86} stroke="rgba(54, 41, 32, 0.28)" strokeWidth={27} strokeLinecap="round" />
+          <Line x1={17} y1={17} x2={83} y2={83} stroke={PAPER.stickerWhite} strokeWidth={26} strokeLinecap="round" />
+          <Line x1={83} y1={17} x2={17} y2={83} stroke={PAPER.stickerWhite} strokeWidth={26} strokeLinecap="round" />
+          <Line x1={17} y1={17} x2={83} y2={83} stroke={PAPER.ink} strokeWidth={20} strokeLinecap="round" />
+          <Line x1={83} y1={17} x2={17} y2={83} stroke={PAPER.ink} strokeWidth={20} strokeLinecap="round" />
+          {/* Bold matte crimson construction-paper X body */}
+          <Line x1={17} y1={17} x2={83} y2={83} stroke={PAPER.crimson} strokeWidth={14} strokeLinecap="round" />
+          <Line x1={83} y1={17} x2={17} y2={83} stroke={PAPER.crimson} strokeWidth={14} strokeLinecap="round" />
+          {/* Warm coral paper highlight */}
+          <Line x1={19} y1={18} x2={81} y2={80} stroke="#F07B72" strokeWidth={4.5} strokeLinecap="round" />
+          <Line x1={81} y1={18} x2={19} y2={80} stroke="#F07B72" strokeWidth={4.5} strokeLinecap="round" />
         </Svg>
       </Animated.View>
     </View>
@@ -503,14 +505,16 @@ const st = StyleSheet.create({
     backgroundColor: CARD_MOTION.graceWashColor,
   },
   graceDisc: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    backgroundColor: '#DCFCE7',
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: '#DFF4E8',
     borderWidth: 2,
-    borderColor: '#161412',
+    borderBottomWidth: 3,
+    borderColor: PAPER.teal,
     alignItems: 'center',
     justifyContent: 'center',
+    ...PAPER_SHADOW.sm,
   },
 });
 

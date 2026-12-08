@@ -9,8 +9,16 @@
 import React, { useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { FighterAvatar } from '@/components/fighters';
+import {
+  CorrugatedStrip,
+  PaperRibbon,
+  PaperSticker,
+  PaperTextureLayer,
+  StitchedButton,
+} from '@/components/papercraft';
 import { useColorblind } from '@/utils/cardColors';
-import { COLORS } from '@/utils/colors';
+import { PAPER, PAPER_SHADOW } from '@/utils/colors';
+import { BODY_FONT, DISPLAY_FONT } from '@/utils/fonts';
 import { OVERLAP, STAGGER } from '@/utils/motion';
 import { getWeaponEvolution } from '@/adventure/data/evolutions';
 import { getUpgrade } from '@/adventure/data/upgrades';
@@ -23,7 +31,7 @@ import {
   WeaponChip,
   WeaponEvolutionChip,
 } from '@/adventure/components/SharedCards';
-import { Btn, Eyebrow, INK, TONE } from '@/adventure/components/ui';
+import { Eyebrow } from '@/adventure/components/ui';
 import Icon from '@/components/Icon';
 import { sfx } from '@/audio';
 import { SpotlightHelpButton, SpotlightTarget } from '@/spotlight';
@@ -99,11 +107,21 @@ const SpireBuildModal: React.FC<Props> = ({
       sheetTestID="spire-build-modal"
       header={
         <View style={st.header}>
+          <PaperTextureLayer tone="kraft" opacity={0.48} />
           <SpireLightweightBreath keySeed={`build-${run.fighter}`} size={44} active={visible}>
-            <FighterAvatar character={run.fighter} size={44} health={run.hearts} maxHealth={run.maxHearts} animate={false} framed />
+            <PaperSticker borderPx={2.2}>
+              <FighterAvatar
+                character={run.fighter}
+                size={44}
+                health={run.hearts}
+                maxHealth={run.maxHearts}
+                animate={false}
+                framed
+              />
+            </PaperSticker>
           </SpireLightweightBreath>
-          <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-            <Eyebrow text={`YOUR GEAR · Seed ${run.seed}`} />
+          <View style={st.headerMeta}>
+            <Eyebrow text={`YOUR GEAR · Seed ${run.seed}`} color={PAPER.inkMuted} />
             <Text style={st.title} numberOfLines={1}>{run.fighter}</Text>
             <Text style={st.sub}>
               ♥ {run.hearts}/{run.maxHearts} · {run.coins}¢ · +{bonusDmg} dmg · +{bonusClock}s clock
@@ -117,213 +135,367 @@ const SpireBuildModal: React.FC<Props> = ({
             accessibilityLabel="Close"
             accessibilityRole="button"
           >
+            <View pointerEvents="none" style={st.closeStitch} />
             <Text style={st.closeText}>✕</Text>
           </SpireTactilePressable>
         </View>
       }
       footer={
         <View style={st.footer}>
-          <Btn label="Close" onPress={onClose} />
+          <StitchedButton
+            variant="gold"
+            size="md"
+            fullWidth
+            label="Close"
+            accessibilityLabel="Close gear inspector"
+            onPress={onClose}
+          />
+          <CorrugatedStrip height={6} style={st.footerCorrugated} />
         </View>
       }
     >
-      <ScrollView ref={buildScrollRef} contentContainerStyle={st.body}>
-        {/* Passives */}
-        <SpireStaggerItem index={0} count={4} baseDelayMs={OVERLAP.uiContentMs} gapMs={STAGGER.item} distance={10} style={st.secBlock}>
-          <Text style={st.section}>PASSIVES</Text>
-          <FighterPassivesList
-            fighter={run.fighter}
-            scalingPassive={run.scalingPassive}
-          />
-        </SpireStaggerItem>
+      <View style={st.bodyHost}>
+        <PaperTextureLayer tone="cream" opacity={0.55} />
+        <ScrollView ref={buildScrollRef} contentContainerStyle={st.body}>
+          {/* Passives */}
+          <SpireStaggerItem index={0} count={4} baseDelayMs={OVERLAP.uiContentMs} gapMs={STAGGER.item} distance={10} style={st.secBlock}>
+            <PaperRibbon label="PASSIVES" tone="cream" notches="right" stitched size="xs" />
+            <FighterPassivesList
+              fighter={run.fighter}
+              scalingPassive={run.scalingPassive}
+            />
+          </SpireStaggerItem>
 
-        {/* Held Weapons (tap to inspect with WeaponExplainer) */}
-        <SpireStaggerItem index={1} count={4} baseDelayMs={OVERLAP.uiContentMs} gapMs={STAGGER.item} distance={10} style={st.secBlock}>
-          <View style={st.sectionRow}>
-            <Text style={st.section}>
-              {`WEAPONS (${weapons.length}/${MAX_SUMMIT_WEAPONS})`}
-            </Text>
-            {weapons.length >= MAX_SUMMIT_WEAPONS && (
-              <View style={st.fullPill} testID="spire-build-full-badge">
-                <Text style={st.fullPillText}>FULL</Text>
-              </View>
-            )}
-          </View>
-          <SpotlightTarget id="spire:build-belt" scrollRef={buildScrollRef}>
-            <View style={{ gap: 8 }}>
-              <View style={st.weaponGrid}>
-                {weapons.map((w, i) => (
-                  <WeaponChip
-                    key={`${w.id}-${i}`}
-                    testID={`spire-build-weapon-${w.id}`}
-                    weapon={w}
-                    level={builds[w.id]?.level ?? 1}
-                    active={focusedWeapon?.id === w.id}
-                    onPress={() => setSelectedWeaponId(w.id)}
-                  />
-                ))}
-              </View>
-              {hasUnderstudy && onReorderWeapon && focusedWeapon && focusedIdx >= 0 && weapons.length > 1 && (
-                <View style={st.reorderRow} testID="spire-build-reorder-row">
-                  <Text style={st.reorderLabel}>
-                    Slot {focusedIdx + 1}/{weapons.length} · {focusedWeapon.name}
-                  </Text>
-                  <View style={st.reorderBtns}>
-                    <SpireTactilePressable
-                      testID="spire-build-move-left"
-                      small
-                      disabled={focusedIdx === 0}
-                      onPress={() => onReorderWeapon(focusedIdx, focusedIdx - 1)}
-                      style={[st.moveBtn, focusedIdx === 0 && { opacity: 0.35 }]}
-                    >
-                      <Text style={st.moveBtnText}>◀ Left</Text>
-                    </SpireTactilePressable>
-                    <SpireTactilePressable
-                      testID="spire-build-move-right"
-                      small
-                      disabled={focusedIdx === weapons.length - 1}
-                      onPress={() => onReorderWeapon(focusedIdx, focusedIdx + 1)}
-                      style={[st.moveBtn, focusedIdx === weapons.length - 1 && { opacity: 0.35 }]}
-                    >
-                      <Text style={st.moveBtnText}>Right ▶</Text>
-                    </SpireTactilePressable>
-                  </View>
+          {/* Held Weapons (tap to inspect with WeaponExplainer) */}
+          <SpireStaggerItem index={1} count={4} baseDelayMs={OVERLAP.uiContentMs} gapMs={STAGGER.item} distance={10} style={st.secBlock}>
+            <View style={st.sectionRow}>
+              <PaperRibbon
+                label={`WEAPONS (${weapons.length}/${MAX_SUMMIT_WEAPONS})`}
+                tone="cream"
+                notches="right"
+                stitched
+                size="xs"
+              />
+              {weapons.length >= MAX_SUMMIT_WEAPONS && (
+                <View style={st.fullPill} testID="spire-build-full-badge">
+                  <Text style={st.fullPillText}>FULL</Text>
                 </View>
               )}
             </View>
-          </SpotlightTarget>
-        </SpireStaggerItem>
-        {focusedWeapon && (
-          <SpireStaggerItem index={2} count={4} baseDelayMs={OVERLAP.uiContentMs} gapMs={STAGGER.item} distance={10}>
-            <SpireCrossfadeSwap swapKey={focusedWeapon.id}>
-              <WeaponExplainer
-                weapon={focusedWeapon}
-                build={builds[focusedWeapon.id]}
-                evolutionMode={onSelectEvolution ? 'select' : 'preview'}
-                unlockedEvolutionIds={run.unlockedEvolutions}
-                allEvolutionsUnlocked={run.unlockedEvolutions === undefined}
-                evolutionUnlockContext="summit"
-                showEvolutionsWhenClosed
-                equippedEvolutionId={equippedEvos[focusedWeapon.id]}
-                beltSynergyIds={beltSynergyAttrSet(run.weapons, focusedWeapon.id)}
-                evolutionLabTier={labTier}
-                evolutionSpotlightId="spire:build-evos"
-                evolutionScrollRef={buildScrollRef}
-                onSelectEvolution={onSelectEvolution}
-              />
-            </SpireCrossfadeSwap>
+            <SpotlightTarget id="spire:build-belt" scrollRef={buildScrollRef}>
+              <View style={st.beltStack}>
+                <View style={st.weaponGrid}>
+                  {weapons.map((w, i) => (
+                    <WeaponChip
+                      key={`${w.id}-${i}`}
+                      testID={`spire-build-weapon-${w.id}`}
+                      weapon={w}
+                      level={builds[w.id]?.level ?? 1}
+                      active={focusedWeapon?.id === w.id}
+                      onPress={() => setSelectedWeaponId(w.id)}
+                    />
+                  ))}
+                </View>
+                {hasUnderstudy && onReorderWeapon && focusedWeapon && focusedIdx >= 0 && weapons.length > 1 && (
+                  <View style={st.reorderRow} testID="spire-build-reorder-row">
+                    <Text style={st.reorderLabel}>
+                      Slot {focusedIdx + 1}/{weapons.length} · {focusedWeapon.name}
+                    </Text>
+                    <View style={st.reorderBtns}>
+                      <SpireTactilePressable
+                        testID="spire-build-move-left"
+                        small
+                        disabled={focusedIdx === 0}
+                        onPress={() => onReorderWeapon(focusedIdx, focusedIdx - 1)}
+                        style={[st.moveBtn, focusedIdx === 0 && st.moveBtnDisabled]}
+                      >
+                        <Text style={st.moveBtnText}>◀ Left</Text>
+                      </SpireTactilePressable>
+                      <SpireTactilePressable
+                        testID="spire-build-move-right"
+                        small
+                        disabled={focusedIdx === weapons.length - 1}
+                        onPress={() => onReorderWeapon(focusedIdx, focusedIdx + 1)}
+                        style={[st.moveBtn, focusedIdx === weapons.length - 1 && st.moveBtnDisabled]}
+                      >
+                        <Text style={st.moveBtnText}>Right ▶</Text>
+                      </SpireTactilePressable>
+                    </View>
+                  </View>
+                )}
+              </View>
+            </SpotlightTarget>
           </SpireStaggerItem>
-        )}
-
-        {/* Belt Synergy Graph & Equipped Weapon Evolutions */}
-        <SpireStaggerItem index={3} count={4} baseDelayMs={OVERLAP.uiContentMs} gapMs={STAGGER.item} distance={10} style={st.secBlock}>
-          <Text style={st.section}>BELT SYNERGY GRAPH ({beltSynergyLinks.length})</Text>
-          <SynergySummaryChips
-            links={beltSynergyLinks}
-            emptyText="Draft matching-tag weapons to link Synergy Graph scaling across your belt."
-            testID="spire-build-synergy"
-          />
-
-          <Text style={st.section}>EQUIPPED WEAPON EVOLUTIONS ({armedWeaponEvos.length})</Text>
-          {armedWeaponEvos.length === 0 ? (
-            <Text style={st.muted}>Defeat Elites to draft Weapon Evolutions (choose 1 of 3)!</Text>
-          ) : (
-            <View style={st.evoGrid}>
-              {armedWeaponEvos.map(({ weapon, evolution }) => (
-                <WeaponEvolutionChip
-                  key={`${weapon.id}-${evolution.id}`}
-                  testID={`spire-build-evo-${weapon.id}`}
-                  evolution={evolution}
-                  weapon={weapon}
-                  labTier={labTier}
-                  colorblind={colorblind}
-                  onPress={() => {
-                    sfx('click');
-                    setSelectedWeaponId(weapon.id);
-                  }}
+          {focusedWeapon && (
+            <SpireStaggerItem index={2} count={4} baseDelayMs={OVERLAP.uiContentMs} gapMs={STAGGER.item} distance={10}>
+              <SpireCrossfadeSwap swapKey={focusedWeapon.id}>
+                <WeaponExplainer
+                  weapon={focusedWeapon}
+                  build={builds[focusedWeapon.id]}
+                  evolutionMode={onSelectEvolution ? 'select' : 'preview'}
+                  unlockedEvolutionIds={run.unlockedEvolutions}
+                  allEvolutionsUnlocked={run.unlockedEvolutions === undefined}
+                  evolutionUnlockContext="summit"
+                  showEvolutionsWhenClosed
+                  equippedEvolutionId={equippedEvos[focusedWeapon.id]}
+                  beltSynergyIds={beltSynergyAttrSet(run.weapons, focusedWeapon.id)}
+                  evolutionLabTier={labTier}
+                  evolutionSpotlightId="spire:build-evos"
+                  evolutionScrollRef={buildScrollRef}
+                  onSelectEvolution={onSelectEvolution}
                 />
-              ))}
+              </SpireCrossfadeSwap>
+            </SpireStaggerItem>
+          )}
+
+          {/* Belt Synergy Graph & Equipped Weapon Evolutions */}
+          <SpireStaggerItem index={3} count={4} baseDelayMs={OVERLAP.uiContentMs} gapMs={STAGGER.item} distance={10} style={st.secBlock}>
+            <PaperRibbon
+              label={`BELT SYNERGY GRAPH (${beltSynergyLinks.length})`}
+              tone="teal"
+              notches="right"
+              size="xs"
+            />
+            <SynergySummaryChips
+              links={beltSynergyLinks}
+              emptyText="Draft matching-tag weapons to link Synergy Graph scaling across your belt."
+              testID="spire-build-synergy"
+            />
+
+            <PaperRibbon
+              label={`EQUIPPED WEAPON EVOLUTIONS (${armedWeaponEvos.length})`}
+              tone="lavender"
+              notches="right"
+              stitched
+              size="xs"
+            />
+            {armedWeaponEvos.length === 0 ? (
+              <Text style={st.muted}>Defeat Elites to draft Weapon Evolutions (choose 1 of 3)!</Text>
+            ) : (
+              <View style={st.evoGrid}>
+                {armedWeaponEvos.map(({ weapon, evolution }) => (
+                  <WeaponEvolutionChip
+                    key={`${weapon.id}-${evolution.id}`}
+                    testID={`spire-build-evo-${weapon.id}`}
+                    evolution={evolution}
+                    weapon={weapon}
+                    labTier={labTier}
+                    colorblind={colorblind}
+                    onPress={() => {
+                      sfx('click');
+                      setSelectedWeaponId(weapon.id);
+                    }}
+                  />
+                ))}
+              </View>
+            )}
+          </SpireStaggerItem>
+
+          {/* Drafted Skill Nodes */}
+          {run.skillNodes.length > 0 && (
+            <View style={st.secBlock}>
+              <PaperRibbon
+                label={`MASTERED SKILL NODES (${run.skillNodes.length})`}
+                tone="sage"
+                notches="right"
+                size="xs"
+              />
+              <View style={st.cardGroup}>
+                {run.skillNodes.map(id => (
+                  <SkillNodeRow key={id} nodeId={id} />
+                ))}
+              </View>
             </View>
           )}
-        </SpireStaggerItem>
 
-        {/* Drafted Skill Nodes */}
-        {run.skillNodes.length > 0 && (
-          <>
-            <Text style={st.section}>MASTERED SKILL NODES ({run.skillNodes.length})</Text>
-            <View style={st.cardGroup}>
-              {run.skillNodes.map(id => (
-                <SkillNodeRow key={id} nodeId={id} />
-              ))}
-            </View>
-          </>
-        )}
-
-        {/* Active Daily Mutator */}
-        {run.isDaily && run.dailyMutatorId && (
-          <>
-            <Text style={st.section}>DAILY CLIMB MUTATOR ({run.dailyDate})</Text>
-            {(() => {
-              const mut = getSummitDailyMutator(run.dailyMutatorId);
-              return (
-                <View style={[st.dailyMutatorCard, { borderColor: mut.accentColor }]}>
-                  <Icon name={mut.icon} size={18} color={mut.accentColor} />
-                  <View style={{ flex: 1, minWidth: 0 }}>
-                    <Text style={st.dailyMutatorTitle}>{mut.name}</Text>
-                    <Text style={st.dailyMutatorDesc}>{mut.description}</Text>
+          {/* Active Daily Mutator */}
+          {run.isDaily && run.dailyMutatorId && (
+            <View style={st.secBlock}>
+              <PaperRibbon
+                label={`DAILY CLIMB MUTATOR (${run.dailyDate})`}
+                tone="gold"
+                notches="right"
+                size="xs"
+              />
+              {(() => {
+                const mut = getSummitDailyMutator(run.dailyMutatorId);
+                return (
+                  <View style={[st.dailyMutatorCard, { borderColor: mut.accentColor }]}>
+                    <Icon name={mut.icon} size={18} color={mut.accentColor} />
+                    <View style={st.flexMinZero}>
+                      <Text style={st.dailyMutatorTitle}>{mut.name}</Text>
+                      <Text style={st.dailyMutatorDesc}>{mut.description}</Text>
+                    </View>
                   </View>
-                </View>
-              );
-            })()}
-          </>
-        )}
-
-        {/* Active Ascensions */}
-        {run.ascension > 0 && (
-          <>
-            <Text style={st.section}>ASCENSION {run.ascension} ACTIVE RULES</Text>
-            <View style={st.cardGroup}>
-              {Array.from({ length: run.ascension }, (_, idx) => (
-                <Text key={idx} style={st.ascLine}>
-                  • A{idx + 1}: {formatAscensionDescription(idx + 1)}
-                </Text>
-              ))}
+                );
+              })()}
             </View>
-          </>
-        )}
-      </ScrollView>
+          )}
+
+          {/* Active Ascensions */}
+          {run.ascension > 0 && (
+            <View style={st.secBlock}>
+              <PaperRibbon
+                label={`ASCENSION ${run.ascension} ACTIVE RULES`}
+                tone="crimson"
+                notches="right"
+                size="xs"
+              />
+              <View style={st.cardGroup}>
+                {Array.from({ length: run.ascension }, (_, idx) => (
+                  <Text key={idx} style={st.ascLine}>
+                    • A{idx + 1}: {formatAscensionDescription(idx + 1)}
+                  </Text>
+                ))}
+              </View>
+            </View>
+          )}
+        </ScrollView>
+      </View>
     </SpireModalShell>
   );
 };
 
 const st = StyleSheet.create({
-  overlay: { flex: 1, backgroundColor: 'rgba(18,18,18,0.62)', justifyContent: 'center', alignItems: 'center', padding: 12 },
-  sheet: { width: '100%', maxWidth: 460, maxHeight: '90%', backgroundColor: COLORS.canvasWhite, borderRadius: 14, borderWidth: 3, borderBottomWidth: 6, borderColor: INK, overflow: 'hidden' },
-  header: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, backgroundColor: COLORS.paperBeige, borderBottomWidth: 2, borderBottomColor: INK },
-  title: { fontSize: 18, fontWeight: '900', color: INK },
-  sub: { fontSize: 11, fontWeight: '800', color: INK, opacity: 0.78 },
-  closeBtn: { width: 30, height: 30, borderRadius: 6, borderWidth: 2, borderColor: INK, backgroundColor: COLORS.canvasWhite, alignItems: 'center', justifyContent: 'center' },
-  closeText: { fontWeight: '900', color: INK, fontSize: 14 },
-  body: { padding: 12, gap: 10 },
+  overlay: {
+    flex: 1,
+    backgroundColor: 'rgba(30, 22, 16, 0.68)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 12,
+  },
+  sheet: {
+    width: '100%',
+    maxWidth: 460,
+    maxHeight: '90%',
+    backgroundColor: PAPER.cream,
+    borderRadius: 16,
+    borderWidth: 3,
+    borderBottomWidth: 5,
+    borderColor: PAPER.kraftRim,
+    borderBottomColor: PAPER.corrugated,
+    overflow: 'hidden',
+    ...PAPER_SHADOW.lg,
+  },
+  header: {
+    position: 'relative',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    padding: 12,
+    backgroundColor: PAPER.kraftLight,
+    borderBottomWidth: 2,
+    borderBottomColor: PAPER.kraftDark,
+    overflow: 'hidden',
+  },
+  headerMeta: { flex: 1, minWidth: 0, gap: 2, zIndex: 2 },
+  flexMinZero: { flex: 1, minWidth: 0 },
+  title: { fontFamily: DISPLAY_FONT, fontSize: 18, fontWeight: '900', color: PAPER.ink },
+  sub: { fontFamily: BODY_FONT, fontSize: 11, fontWeight: '800', color: PAPER.inkMuted },
+  closeBtn: {
+    position: 'relative',
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    borderWidth: 1.5,
+    borderBottomWidth: 2.5,
+    borderColor: PAPER.kraftRim,
+    borderBottomColor: PAPER.corrugated,
+    backgroundColor: PAPER.cream,
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 2,
+    ...PAPER_SHADOW.sm,
+  },
+  closeStitch: {
+    position: 'absolute',
+    top: 2.5,
+    right: 2.5,
+    bottom: 2.5,
+    left: 2.5,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: 'rgba(116, 86, 52, 0.42)',
+  },
+  closeText: { fontWeight: '900', color: PAPER.ink, fontSize: 14 },
+  bodyHost: { flex: 1, minHeight: 0, position: 'relative' },
+  body: { padding: 12, gap: 11, zIndex: 2 },
   secBlock: { gap: 8 },
-  section: { fontSize: 10, fontWeight: '900', letterSpacing: 1.3, color: TONE.spent, marginTop: 4 },
-  sectionRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4 },
-  fullPill: { backgroundColor: '#FEF3C7', borderRadius: 4, borderWidth: 1, borderColor: '#D97706', paddingHorizontal: 5, paddingVertical: 1 },
-  fullPillText: { fontSize: 9, fontWeight: '900', letterSpacing: 0.6, color: '#92400E' },
+  beltStack: { gap: 8 },
+  sectionRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 2 },
+  fullPill: {
+    backgroundColor: PAPER.goldLight,
+    borderRadius: 5,
+    borderWidth: 1,
+    borderColor: PAPER.goldEdge,
+    paddingHorizontal: 6,
+    paddingVertical: 1.5,
+  },
+  fullPillText: {
+    fontFamily: DISPLAY_FONT,
+    fontSize: 9.5,
+    fontWeight: '900',
+    letterSpacing: 0.6,
+    color: PAPER.ink,
+  },
   cardGroup: { gap: 6 },
   evoGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  muted: { fontSize: 12, color: TONE.spent },
+  muted: { fontFamily: BODY_FONT, fontSize: 12, color: PAPER.inkMuted },
   weaponGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  reorderRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, backgroundColor: COLORS.paperBeige, borderRadius: 8, borderWidth: 1.5, borderColor: '#D6CFC4', paddingHorizontal: 8, paddingVertical: 6 },
-  reorderLabel: { flex: 1, fontSize: 11, fontWeight: '800', color: INK },
+  reorderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    backgroundColor: '#EFE4CE',
+    borderRadius: 9,
+    borderWidth: 1.25,
+    borderStyle: 'dashed',
+    borderColor: '#C5B091',
+    paddingHorizontal: 9,
+    paddingVertical: 6,
+  },
+  reorderLabel: { flex: 1, fontFamily: BODY_FONT, fontSize: 11, fontWeight: '800', color: PAPER.ink },
   reorderBtns: { flexDirection: 'row', gap: 6 },
-  moveBtn: { backgroundColor: COLORS.canvasWhite, borderRadius: 6, borderWidth: 1.5, borderColor: INK, paddingHorizontal: 8, paddingVertical: 4 },
-  moveBtnText: { fontSize: 10.5, fontWeight: '900', color: INK },
-  dailyMutatorCard: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#FFFBEB', borderRadius: 9, borderWidth: 1.5, paddingHorizontal: 10, paddingVertical: 7 },
-  dailyMutatorTitle: { fontSize: 12, fontWeight: '900', color: INK },
-  dailyMutatorDesc: { fontSize: 11, fontWeight: '700', color: INK, opacity: 0.85, lineHeight: 15 },
-  ascLine: { fontSize: 11, color: INK, opacity: 0.85, lineHeight: 16 },
-  footer: { padding: 12, borderTopWidth: 2, borderTopColor: INK, backgroundColor: COLORS.paperBeige },
+  moveBtn: {
+    backgroundColor: PAPER.cream,
+    borderRadius: 7,
+    borderWidth: 1.5,
+    borderBottomWidth: 2.5,
+    borderColor: PAPER.kraftRim,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+  },
+  moveBtnDisabled: { opacity: 0.35 },
+  moveBtnText: { fontFamily: DISPLAY_FONT, fontSize: 10.5, fontWeight: '900', color: PAPER.ink },
+  dailyMutatorCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: '#FAF1D6',
+    borderRadius: 10,
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+  },
+  dailyMutatorTitle: { fontFamily: DISPLAY_FONT, fontSize: 12.5, fontWeight: '900', color: PAPER.ink },
+  dailyMutatorDesc: { fontFamily: BODY_FONT, fontSize: 11, fontWeight: '700', color: PAPER.inkMuted, lineHeight: 15 },
+  ascLine: { fontFamily: BODY_FONT, fontSize: 11.5, color: PAPER.ink, lineHeight: 16 },
+  footer: {
+    paddingHorizontal: 12,
+    paddingTop: 10,
+    paddingBottom: 6,
+    gap: 8,
+    borderTopWidth: 1.5,
+    borderTopColor: '#D4C2A3',
+    backgroundColor: PAPER.creamDeep,
+  },
+  footerCorrugated: {
+    marginHorizontal: -12,
+    marginBottom: -6,
+  },
 });
 
 export default SpireBuildModal;

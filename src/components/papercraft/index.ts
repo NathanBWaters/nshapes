@@ -1,0 +1,86 @@
+/**
+ * TrioEvo Papercraft × Cel-Shaded Anime Component Library
+ *
+ * Reusable cross-platform (Web + iOS + Android + Jest) papercraft primitives
+ * built over `PAPER` color tokens (`@/utils/colors`) and seamless procedural
+ * craft textures (`@/utils/paperTextures`).
+ */
+
+export {
+  PaperSurface,
+  type PaperElevation,
+  type PaperSurfaceProps,
+  type PaperSurfaceTone,
+} from './PaperSurface';
+
+export { CorrugatedFrame, type CorrugatedFrameProps } from './CorrugatedFrame';
+
+export {
+  CorrugatedPedestal,
+  type CorrugatedPedestalProps,
+  type CorrugatedPedestalVariant,
+} from './CorrugatedPedestal';
+
+export { CardboardShadowbox, type CardboardShadowboxProps } from './CardboardShadowbox';
+
+export { ManilaTabs, type ManilaTabItem, type ManilaTabsProps } from './ManilaTabs';
+
+export { WashiTape, type WashiTapeProps, type WashiTapeVariant } from './WashiTape';
+
+export { TornBanner, type TornBannerProps, type TornBannerTone } from './TornBanner';
+
+export { PaperRibbon, type PaperRibbonProps, type PaperRibbonTone } from './PaperRibbon';
+
+export {
+  StitchedButton,
+  type StitchedButtonProps,
+  type StitchedButtonSize,
+  type StitchedButtonVariant,
+} from './StitchedButton';
+
+export {
+  PaperTitle,
+  type PaperTitleProps,
+  type PaperTitleSegment,
+  type PaperTitleSize,
+} from './PaperTitle';
+
+export {
+  TheaterCurtain,
+  TheaterPedestal,
+  type TheaterCurtainProps,
+} from './TheaterCurtain';
+
+export { PaperSlider, type PaperSliderProps } from './PaperSlider';
+
+export {
+  ScallopedHeader,
+  type ScallopedHeaderProps,
+  type ScallopedHeaderTone,
+} from './ScallopedHeader';
+
+export {
+  PAPER_STICKER_BORDER_COLOR,
+  PAPER_STICKER_SHADOW_COLOR,
+  PaperSticker,
+  buildPaperStickerWebFilter,
+  type PaperStickerProps,
+} from './PaperSticker';
+
+export {
+  PAPER_STANDEE_CREASE_COLOR,
+  PAPER_STANDEE_RIM_COLOR,
+  PaperStandee,
+  type PaperStandeeProps,
+} from './PaperStandee';
+
+export {
+  CorrugatedStrip,
+  PAPER_TEXTURE_ASSETS,
+  PAPER_TEXTURE_BASE_HEX,
+  PaperTextureLayer,
+  type CorrugatedStripProps,
+  type PaperTextureKey,
+  type PaperTextureLayerProps,
+  type PaperTextureTone,
+} from '@/utils/paperTextures';

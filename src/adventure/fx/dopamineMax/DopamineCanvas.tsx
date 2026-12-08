@@ -38,21 +38,33 @@ import type { DopamineBurstPayload, DopamineCanvasProps, Point, Rect } from './t
 export type { DopamineCanvasProps };
 
 const DEFAULT_INK = '#161412';
+const PAPER_CREAM = '#FBF8F1';
+const PAPER_SHADOW_FILL = 'rgba(54, 41, 32, 0.26)';
 const MAX_NATIVE_SLOTS_PER_BURST = 6;
 const MAX_NATIVE_BURSTS = 8;
 const MAX_NATIVE_HOMING_TRAILS = 5;
 
 const centerOf = (r: Rect): Point => ({ x: r.x + r.w * 0.5, y: r.y + r.h * 0.5 });
 
-const starPoints = (cx: number, cy: number, outerR: number, innerR: number, spikes: number): string => {
+const starPoints = (
+  cx: number,
+  cy: number,
+  outerR: number,
+  innerR: number,
+  spikes: number,
+  phaseRad = 0
+): string => {
   const parts: string[] = [];
   for (let i = 0; i < spikes * 2; i++) {
-    const ang = (i * Math.PI) / spikes - Math.PI * 0.5;
+    const ang = (i * Math.PI) / spikes - Math.PI * 0.5 + phaseRad;
     const rad = i % 2 === 0 ? outerR : innerR;
     parts.push(`${(cx + Math.cos(ang) * rad).toFixed(1)},${(cy + Math.sin(ang) * rad).toFixed(1)}`);
   }
   return parts.join(' ');
 };
+
+const diamondPoints = (cx: number, cy: number, r: number): string =>
+  `${cx.toFixed(1)},${(cy - r).toFixed(1)} ${(cx + r).toFixed(1)},${cy.toFixed(1)} ${cx.toFixed(1)},${(cy + r).toFixed(1)} ${(cx - r).toFixed(1)},${cy.toFixed(1)}`;
 
 interface NativeHomingTrailSpec {
   d: string;
@@ -168,8 +180,16 @@ const NativeEnemyImpactLayer: React.FC<{
           cy={target.y}
           r={ringR}
           fill="none"
+          stroke={PAPER_CREAM}
+          strokeWidth={6}
+        />
+        <Circle
+          cx={target.x}
+          cy={target.y}
+          r={ringR}
+          fill="none"
           stroke={ink}
-          strokeWidth={4.5}
+          strokeWidth={3.6}
         />
         <Circle
           cx={target.x}
@@ -177,25 +197,41 @@ const NativeEnemyImpactLayer: React.FC<{
           r={ringR}
           fill="none"
           stroke={burst.profile.primaryColor}
-          strokeWidth={2.2}
+          strokeWidth={2}
         />
         <Polygon
-          points={starPoints(target.x, target.y, 15, 6, 6)}
-          fill={burst.profile.coreColor}
-          stroke={ink}
-          strokeWidth={1.6}
+          points={starPoints(target.x + 1.5, target.y + 2, 16, 7, 8)}
+          fill={PAPER_SHADOW_FILL}
+        />
+        <Polygon
+          points={starPoints(target.x, target.y, 16, 7, 8)}
+          fill={burst.profile.primaryColor}
+          stroke={PAPER_CREAM}
+          strokeWidth={2.4}
           strokeLinejoin="round"
         />
+        <Polygon
+          points={starPoints(target.x, target.y, 10, 4.4, 6, 0.25)}
+          fill={burst.profile.coreColor}
+          stroke={ink}
+          strokeWidth={1.2}
+          strokeLinejoin="round"
+        />
+        {/* Folded origami paper diamond scraps with colored inner diamonds */}
         {specks.map((sp, idx) => (
-          <Circle
-            key={`impact-sp-${idx}`}
-            cx={sp.x}
-            cy={sp.y}
-            r={sp.r}
-            fill={sp.color}
-            stroke={ink}
-            strokeWidth={1.4}
-          />
+          <React.Fragment key={`impact-sp-${idx}`}>
+            <Polygon
+              points={diamondPoints(sp.x, sp.y, sp.r * 1.45)}
+              fill={PAPER_CREAM}
+              stroke={ink}
+              strokeWidth={1.1}
+              strokeLinejoin="round"
+            />
+            <Polygon
+              points={diamondPoints(sp.x, sp.y, sp.r * 0.78)}
+              fill={sp.color}
+            />
+          </React.Fragment>
         ))}
       </Svg>
     </Animated.View>
@@ -314,8 +350,16 @@ const NativeBurstLayer: React.FC<{
                   cy={c.y}
                   r={ringR}
                   fill="none"
+                  stroke={PAPER_CREAM}
+                  strokeWidth={6}
+                />
+                <Circle
+                  cx={c.x}
+                  cy={c.y}
+                  r={ringR}
+                  fill="none"
                   stroke={ink}
-                  strokeWidth={5}
+                  strokeWidth={4}
                 />
                 <Circle
                   cx={c.x}
@@ -323,14 +367,30 @@ const NativeBurstLayer: React.FC<{
                   r={ringR}
                   fill="none"
                   stroke={profile.primaryColor}
-                  strokeWidth={2.4}
+                  strokeWidth={2.2}
+                />
+                {/* Layered jagged cut-paper anime starburst */}
+                <Polygon
+                  points={starPoints(c.x + 2, c.y + 2.8, unit * 0.42, unit * 0.2, 10)}
+                  fill={PAPER_SHADOW_FILL}
                 />
                 <Polygon
-                  points={starPoints(c.x, c.y, unit * 0.34, unit * 0.14, 8)}
-                  fill={profile.coreColor}
-                  stroke={ink}
-                  strokeWidth={2}
+                  points={starPoints(c.x, c.y, unit * 0.42, unit * 0.2, 10)}
+                  fill={profile.primaryColor}
+                  stroke={PAPER_CREAM}
+                  strokeWidth={2.6}
                   strokeLinejoin="round"
+                />
+                <Polygon
+                  points={starPoints(c.x, c.y, unit * 0.3, unit * 0.14, 8, 0.22)}
+                  fill={profile.secondaryColor}
+                  stroke={ink}
+                  strokeWidth={1.4}
+                  strokeLinejoin="round"
+                />
+                <Polygon
+                  points={starPoints(c.x, c.y, unit * 0.17, unit * 0.08, 6)}
+                  fill={profile.coreColor}
                 />
               </React.Fragment>
             );

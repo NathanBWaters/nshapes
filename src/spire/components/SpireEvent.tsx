@@ -6,13 +6,21 @@
 import React, { useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import Icon from '@/components/Icon';
-import { COLORS } from '@/utils/colors';
+import {
+  PaperRibbon,
+  PaperSurface,
+  PaperTextureLayer,
+  StitchedButton,
+  TornBanner,
+  WashiTape,
+} from '@/components/papercraft';
+import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
+import { BODY_FONT, DISPLAY_FONT } from '@/utils/fonts';
 import { OVERLAP, STAGGER } from '@/utils/motion';
 import { getArmoryWeapon } from '@/adventure/data/armory';
 import { MAX_WEAPON_LEVEL } from '@/adventure/data/weaponStats';
 import { getSynergyAttrMeta } from '@/adventure/ui/synergyMeta';
 import { SkillNodeRow, WeaponOfferRow, type OfferBadge } from '@/adventure/components/SharedCards';
-import { Btn, DARK, Eyebrow, INK, TONE } from '@/adventure/components/ui';
 import { band, sfx } from '@/audio';
 import { SpotlightHelpButton, SpotlightTarget } from '@/spotlight';
 import { formatSpireEventDisplay, formatSpireEventOutcomeText } from '../data/displayCopy';
@@ -65,21 +73,37 @@ const SpireEvent: React.FC<Props> = ({
 
   return (
     <View style={st.root} testID="spire-event">
+      <PaperTextureLayer tone="walnut" opacity={0.78} />
+      <View pointerEvents="none" style={st.tableStitch} />
       <ScrollView ref={eventScrollRef} contentContainerStyle={st.body}>
-        <SpireStaggerItem index={0} count={1} distance={14} hero style={st.storyCard}>
-          <View style={st.storyHead}>
-            <View style={[st.iconBadge, { backgroundColor: def.accent }]}>
-              <Icon name={def.icon} size={28} color={COLORS.canvasWhite} />
-            </View>
-            <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-              <Eyebrow text="MYSTERY ENCOUNTER" color={COLORS.actionYellow} />
-              <Text style={st.title}>{def.title}</Text>
-            </View>
-            {!eventState.resolved && !coopReady && (
-              <SpotlightHelpButton tourId="spire_mystery_event" compact dark testID="spire-event-help-btn" />
-            )}
+        <SpireStaggerItem index={0} count={1} distance={14} hero>
+          <View style={st.storyTapeHost}>
+            <WashiTape variant="lavender" angle={18} width={44} height={14} style={st.storyTapeTR} />
+            <PaperSurface
+              tone="navy"
+              stitched
+              stitchColor="rgba(249, 223, 123, 0.32)"
+              borderColor={PAPER.goldDark}
+              borderWidth={2}
+              radius={14}
+              elevation="md"
+              contentStyle={st.storyCardInner}
+            >
+              <View style={st.storyHead}>
+                <View style={[st.iconBadge, { backgroundColor: def.accent }]}>
+                  <Icon name={def.icon} size={28} color={COLORS.canvasWhite} />
+                </View>
+                <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
+                  <PaperRibbon tone="gold" size="xs" notches="right" label="MYSTERY ENCOUNTER" />
+                  <Text style={st.title}>{def.title}</Text>
+                </View>
+                {!eventState.resolved && !coopReady && (
+                  <SpotlightHelpButton tourId="spire_mystery_event" compact dark testID="spire-event-help-btn" />
+                )}
+              </View>
+              <Text style={st.storyText}>{def.story}</Text>
+            </PaperSurface>
           </View>
-          <Text style={st.storyText}>{def.story}</Text>
         </SpireStaggerItem>
 
         <SpireCrossfadeSwap swapKey={eventState.resolved ? 'resolved' : 'choices'}>
@@ -145,6 +169,7 @@ const SpireEvent: React.FC<Props> = ({
                         disabled && { opacity: 0.45 },
                       ]}
                     >
+                      <View pointerEvents="none" style={st.optCardStitch} />
                       <View style={st.optHead}>
                         <Text style={st.optLabel}>{displayLabel}</Text>
                         {lockNote && <Text style={st.lockTag}>{lockNote}</Text>}
@@ -157,203 +182,221 @@ const SpireEvent: React.FC<Props> = ({
             </View>
             </SpotlightTarget>
           ) : (
-            <View style={st.outcomeCard} testID="spire-event-outcome">
-              <Text style={st.outcomeTitle}>{eventState.outcomeTitle ?? 'Outcome'}</Text>
-              <Text style={st.outcomeText}>{formattedOutcomeText}</Text>
+            <View style={st.outcomeTapeHost}>
+              <WashiTape variant="cream" angle={-2} width={58} height={14} style={st.outcomeTape} />
+              <PaperSurface
+                testID="spire-event-outcome"
+                tone="cream"
+                stitched
+                foldedCorner="br"
+                elevation="lg"
+                radius={14}
+                borderWidth={2}
+                borderColor={PAPER.kraftRim}
+                contentStyle={st.outcomeCardInner}
+              >
+                <Text style={st.outcomeTitle}>{eventState.outcomeTitle ?? 'Outcome'}</Text>
+                <Text style={st.outcomeText}>{formattedOutcomeText}</Text>
 
-              {/* Inline Weapon Pick */}
-              {eventState.pendingWeaponOptions && eventState.pendingWeaponOptions.length > 0 && (
-                <View style={{ gap: 8 }}>
-                  {eventState.pendingWeaponOptions.map((o, i) => {
-                    const w = getArmoryWeapon(o.weaponId, { [o.weaponId]: { level: o.level, tuning: {} } });
-                    if (!w) return null;
-                    const heldLv = run.weaponLevels[o.weaponId];
-                    const isUpgrade = heldLv !== undefined;
-                    const needsSwap = beltFull && !isUpgrade;
-                    const synergyAttrs = isUpgrade ? [] : spireWeaponSynergyOverlap(run, o.weaponId);
-                    const clashes = isUpgrade ? [] : clashesWithBelt(run.weapons, o.weaponId);
-                    const badges: OfferBadge[] = [];
-                    if (isUpgrade && heldLv !== undefined) {
-                      const nextLv = Math.min(MAX_WEAPON_LEVEL, Math.max(heldLv + 1, o.level));
-                      badges.push(
-                        heldLv >= MAX_WEAPON_LEVEL
-                          ? { text: `MAXED (Lv ${MAX_WEAPON_LEVEL})`, bg: '#6B7280' }
-                          : { icon: 'delapouite/upgrade', text: `LV ${heldLv} → ${nextLv}`, bg: '#D97706' }
-                      );
-                    }
-                    if (synergyAttrs.length > 0) {
-                      const top = getSynergyAttrMeta(synergyAttrs[0]);
-                      badges.push({
-                        icon: top.icon,
-                        text:
-                          synergyAttrs.length > 1
-                            ? `SYNERGY: ${top.label.toUpperCase()} +${synergyAttrs.length - 1}`
-                            : `SYNERGY: ${top.label.toUpperCase()}`,
-                        bg: top.color,
-                      });
-                    }
-                    if (clashes.length > 0) badges.push({ icon: 'lorc/laser-warning', text: 'CLASH', bg: '#B91C1C' });
-                    const handlePick = () => {
-                      if (needsSwap) {
-                        sfx('click');
-                        setSwapIdx(prev => (prev === i ? null : i));
-                        return;
+                {/* Inline Weapon Pick */}
+                {eventState.pendingWeaponOptions && eventState.pendingWeaponOptions.length > 0 && (
+                  <View style={{ gap: 8 }}>
+                    {eventState.pendingWeaponOptions.map((o, i) => {
+                      const w = getArmoryWeapon(o.weaponId, { [o.weaponId]: { level: o.level, tuning: {} } });
+                      if (!w) return null;
+                      const heldLv = run.weaponLevels[o.weaponId];
+                      const isUpgrade = heldLv !== undefined;
+                      const needsSwap = beltFull && !isUpgrade;
+                      const synergyAttrs = isUpgrade ? [] : spireWeaponSynergyOverlap(run, o.weaponId);
+                      const clashes = isUpgrade ? [] : clashesWithBelt(run.weapons, o.weaponId);
+                      const badges: OfferBadge[] = [];
+                      if (isUpgrade && heldLv !== undefined) {
+                        const nextLv = Math.min(MAX_WEAPON_LEVEL, Math.max(heldLv + 1, o.level));
+                        badges.push(
+                          heldLv >= MAX_WEAPON_LEVEL
+                            ? { text: `MAXED (Lv ${MAX_WEAPON_LEVEL})`, bg: '#6B7280' }
+                            : { icon: 'delapouite/upgrade', text: `LV ${heldLv} → ${nextLv}`, bg: '#D97706' }
+                        );
                       }
-                      band.cue(isUpgrade ? 'levelUp' : 'weaponGet');
-                      setSwapIdx(null);
-                      onPickWeapon(i);
-                    };
-                    return (
-                      <SpireStaggerItem key={`${o.weaponId}-${i}`} index={i} count={eventState.pendingWeaponOptions!.length} gapMs={STAGGER.card} distance={8}>
-                        <View style={{ gap: 5 }}>
-                          <WeaponOfferRow
-                            testID={`spire-event-weapon-${i}`}
-                            weapon={w}
-                            level={o.level}
-                            badges={badges.length > 0 ? badges : undefined}
-                            focused
-                            onPress={handlePick}
-                            right={
-                              <Btn
-                                testID={`spire-event-weapon-btn-${i}`}
-                                small
-                                label={isUpgrade ? 'Upgrade' : needsSwap ? 'Swap' : 'Claim'}
-                                onPress={handlePick}
-                              />
-                            }
-                          />
-                          {needsSwap && (
-                            <SpireSwapPicker
-                              visible={swapIdx === i}
-                              run={run}
-                              incomingWeaponId={o.weaponId}
-                              incomingLevel={o.level}
-                              testIDPrefix="spire-event-swap"
-                              onConfirmSwap={dropId => {
-                                band.cue('weaponGet');
-                                setSwapIdx(null);
-                                onPickWeapon(i, dropId);
-                              }}
-                              onCancel={() => {
-                                sfx('click');
-                                setSwapIdx(null);
-                              }}
-                            />
-                          )}
-                        </View>
-                      </SpireStaggerItem>
-                    );
-                  })}
-                  {beltFull && onSkipWeapon && (
-                    <Btn
-                      testID="spire-event-weapon-skip"
-                      small
-                      variant="ghost"
-                      label={`Keep current belt (+${SKIP_WEAPON_COINS}¢)`}
-                      onPress={() => {
-                        sfx('click');
+                      if (synergyAttrs.length > 0) {
+                        const top = getSynergyAttrMeta(synergyAttrs[0]);
+                        badges.push({
+                          icon: top.icon,
+                          text:
+                            synergyAttrs.length > 1
+                              ? `SYNERGY: ${top.label.toUpperCase()} +${synergyAttrs.length - 1}`
+                              : `SYNERGY: ${top.label.toUpperCase()}`,
+                          bg: top.color,
+                        });
+                      }
+                      if (clashes.length > 0) badges.push({ icon: 'lorc/laser-warning', text: 'CLASH', bg: '#B91C1C' });
+                      const handlePick = () => {
+                        if (needsSwap) {
+                          sfx('click');
+                          setSwapIdx(prev => (prev === i ? null : i));
+                          return;
+                        }
+                        band.cue(isUpgrade ? 'levelUp' : 'weaponGet');
                         setSwapIdx(null);
-                        onSkipWeapon();
-                      }}
-                    />
-                  )}
-                </View>
-              )}
-
-              {/* Inline Skill Node Pick */}
-              {availSkills.length > 0 && (
-                <View style={{ gap: 8 }}>
-                  {availSkills.map((id, i) => (
-                    <SpireStaggerItem key={id} index={i} count={availSkills.length} gapMs={STAGGER.card} distance={8}>
-                      <SkillNodeRow
-                        testID={`spire-event-skill-${i}`}
-                        nodeId={id}
-                        onPress={() => { band.cue('levelUp'); onPickSkill(id); }}
+                        onPickWeapon(i);
+                      };
+                      return (
+                        <SpireStaggerItem key={`${o.weaponId}-${i}`} index={i} count={eventState.pendingWeaponOptions!.length} gapMs={STAGGER.card} distance={8}>
+                          <View style={{ gap: 5 }}>
+                            <WeaponOfferRow
+                              testID={`spire-event-weapon-${i}`}
+                              weapon={w}
+                              level={o.level}
+                              badges={badges.length > 0 ? badges : undefined}
+                              focused
+                              onPress={handlePick}
+                              right={
+                                <StitchedButton
+                                  testID={`spire-event-weapon-btn-${i}`}
+                                  variant="gold"
+                                  size="sm"
+                                  label={isUpgrade ? 'Upgrade' : needsSwap ? 'Swap' : 'Claim'}
+                                  onPress={handlePick}
+                                />
+                              }
+                            />
+                            {needsSwap && (
+                              <SpireSwapPicker
+                                visible={swapIdx === i}
+                                run={run}
+                                incomingWeaponId={o.weaponId}
+                                incomingLevel={o.level}
+                                testIDPrefix="spire-event-swap"
+                                onConfirmSwap={dropId => {
+                                  band.cue('weaponGet');
+                                  setSwapIdx(null);
+                                  onPickWeapon(i, dropId);
+                                }}
+                                onCancel={() => {
+                                  sfx('click');
+                                  setSwapIdx(null);
+                                }}
+                              />
+                            )}
+                          </View>
+                        </SpireStaggerItem>
+                      );
+                    })}
+                    {beltFull && onSkipWeapon && (
+                      <StitchedButton
+                        testID="spire-event-weapon-skip"
+                        variant="cream"
+                        size="sm"
+                        fullWidth
+                        label={`Keep current belt (+${SKIP_WEAPON_COINS}¢)`}
+                        onPress={() => {
+                          sfx('click');
+                          setSwapIdx(null);
+                          onSkipWeapon();
+                        }}
                       />
-                    </SpireStaggerItem>
-                  ))}
-                </View>
-              )}
+                    )}
+                  </View>
+                )}
 
-              {/* Inline Forge (+1/+2 Levels, or Starforge ★ past Lv 5) */}
-              {eventState.pendingForge && forgeable.length > 0 && (
-                <View style={{ gap: 8 }}>
-                  {forgeable.map((w, i) => {
-                    const lv = run.weaponLevels[w.id] ?? 1;
-                    const delta = eventState.pendingForgeDelta ?? 2;
-                    const curStacks = run.weaponStarforge?.[w.id] ?? 0;
-                    const lvGain = Math.min(delta, Math.max(0, MAX_WEAPON_LEVEL - lv));
-                    const overflow = delta - lvGain;
-                    const subtitle =
-                      lv >= MAX_WEAPON_LEVEL
-                        ? `Lv ${MAX_WEAPON_LEVEL} · Starforge ★${curStacks} → ★${curStacks + delta}`
-                        : overflow > 0
-                          ? `Level ${lv} → Level ${MAX_WEAPON_LEVEL} + ★${curStacks + overflow}`
-                          : `Level ${lv} → Level ${lv + lvGain}`;
-                    return (
-                      <SpireStaggerItem key={w.id} index={i} count={forgeable.length} gapMs={STAGGER.card} distance={8}>
-                        <WeaponOfferRow
-                          testID={`spire-event-forge-${w.id}`}
-                          weapon={w}
-                          level={lv}
-                          subtitle={subtitle}
-                          focused
-                          onPress={() => { band.cue('levelUp'); onPickForge(w.id); }}
+                {/* Inline Skill Node Pick */}
+                {availSkills.length > 0 && (
+                  <View style={{ gap: 8 }}>
+                    {availSkills.map((id, i) => (
+                      <SpireStaggerItem key={id} index={i} count={availSkills.length} gapMs={STAGGER.card} distance={8}>
+                        <SkillNodeRow
+                          testID={`spire-event-skill-${i}`}
+                          nodeId={id}
+                          onPress={() => { band.cue('levelUp'); onPickSkill(id); }}
                         />
                       </SpireStaggerItem>
-                    );
-                  })}
-                </View>
-              )}
+                    ))}
+                  </View>
+                )}
 
-              {!hasPendingSubPick && (
-                <>
-                  {coopReady && (coopReady.localReady || coopReady.allyReady) && (
-                    <View style={st.coopReadyStrip} testID="spire-event-coop-status">
-                      <Icon
-                        name={coopReady.localReady && !coopReady.allyReady ? 'lorc/hourglass' : 'lorc/checked-shield'}
-                        size={14}
-                        color="#0F766E"
-                        noShadow
-                      />
-                      <Text style={st.coopReadyText}>
-                        {coopReady.localReady && !coopReady.allyReady
-                          ? (coopReady.totalPlayers ?? 2) > 2
-                            ? `Waiting for ${coopReady.allyName} (${coopReady.readyCount ?? 1}/${coopReady.totalPlayers} ready)…`
-                            : `Waiting for ${coopReady.allyName}…`
-                          : (coopReady.totalPlayers ?? 2) > 2
-                            ? 'All allies ready ✓'
-                            : `${coopReady.allyName} is ready ✓`}
-                      </Text>
-                    </View>
-                  )}
-                  <Btn
-                    testID="spire-event-leave"
-                    disabled={Boolean(coopReady && coopReady.localReady && !coopReady.allyReady)}
-                    label={
-                      coopReady
-                        ? coopReady.localReady && !coopReady.allyReady
-                          ? `Waiting for ${coopReady.allyName}…`
-                          : coopReady.allyReady
-                            ? 'Ready — Continue Together!'
-                            : 'Ready to Continue'
-                        : eventState.ambushEncounter
-                          ? 'Face the Guardian!'
-                          : 'Continue Climb'
-                    }
-                    icon={
-                      coopReady
-                        ? coopReady.localReady && !coopReady.allyReady
-                          ? 'lorc/hourglass'
-                          : 'lorc/checked-shield'
-                        : eventState.ambushEncounter
-                          ? 'lorc/crossed-swords'
-                          : 'lorc/mountaintop'
-                    }
-                    onPress={() => { sfx('confirm'); onLeave(); }}
-                  />
-                </>
-              )}
+                {/* Inline Forge (+1/+2 Levels, or Starforge ★ past Lv 5) */}
+                {eventState.pendingForge && forgeable.length > 0 && (
+                  <View style={{ gap: 8 }}>
+                    {forgeable.map((w, i) => {
+                      const lv = run.weaponLevels[w.id] ?? 1;
+                      const delta = eventState.pendingForgeDelta ?? 2;
+                      const curStacks = run.weaponStarforge?.[w.id] ?? 0;
+                      const lvGain = Math.min(delta, Math.max(0, MAX_WEAPON_LEVEL - lv));
+                      const overflow = delta - lvGain;
+                      const subtitle =
+                        lv >= MAX_WEAPON_LEVEL
+                          ? `Lv ${MAX_WEAPON_LEVEL} · Starforge ★${curStacks} → ★${curStacks + delta}`
+                          : overflow > 0
+                            ? `Level ${lv} → Level ${MAX_WEAPON_LEVEL} + ★${curStacks + overflow}`
+                            : `Level ${lv} → Level ${lv + lvGain}`;
+                      return (
+                        <SpireStaggerItem key={w.id} index={i} count={forgeable.length} gapMs={STAGGER.card} distance={8}>
+                          <WeaponOfferRow
+                            testID={`spire-event-forge-${w.id}`}
+                            weapon={w}
+                            level={lv}
+                            subtitle={subtitle}
+                            focused
+                            onPress={() => { band.cue('levelUp'); onPickForge(w.id); }}
+                          />
+                        </SpireStaggerItem>
+                      );
+                    })}
+                  </View>
+                )}
+
+                {!hasPendingSubPick && (
+                  <>
+                    {coopReady && (coopReady.localReady || coopReady.allyReady) && (
+                      <TornBanner
+                        tone="sage"
+                        icon={coopReady.localReady && !coopReady.allyReady ? 'lorc/hourglass' : 'lorc/checked-shield'}
+                        testID="spire-event-coop-status"
+                        contentStyle={st.coopBannerInner}
+                      >
+                        <Text style={st.coopReadyText}>
+                          {coopReady.localReady && !coopReady.allyReady
+                            ? (coopReady.totalPlayers ?? 2) > 2
+                              ? `Waiting for ${coopReady.allyName} (${coopReady.readyCount ?? 1}/${coopReady.totalPlayers} ready)…`
+                              : `Waiting for ${coopReady.allyName}…`
+                            : (coopReady.totalPlayers ?? 2) > 2
+                              ? 'All allies ready ✓'
+                              : `${coopReady.allyName} is ready ✓`}
+                        </Text>
+                      </TornBanner>
+                    )}
+                    <StitchedButton
+                      testID="spire-event-leave"
+                      variant={eventState.ambushEncounter && !coopReady ? 'terracotta' : 'gold'}
+                      size="md"
+                      fullWidth
+                      staples
+                      disabled={Boolean(coopReady && coopReady.localReady && !coopReady.allyReady)}
+                      label={
+                        coopReady
+                          ? coopReady.localReady && !coopReady.allyReady
+                            ? `Waiting for ${coopReady.allyName}…`
+                            : coopReady.allyReady
+                              ? 'Ready — Continue Together!'
+                              : 'Ready to Continue'
+                          : eventState.ambushEncounter
+                            ? 'Face the Guardian!'
+                            : 'Continue Climb'
+                      }
+                      icon={
+                        coopReady
+                          ? coopReady.localReady && !coopReady.allyReady
+                            ? 'lorc/hourglass'
+                            : 'lorc/checked-shield'
+                          : eventState.ambushEncounter
+                            ? 'lorc/crossed-swords'
+                            : 'lorc/mountaintop'
+                      }
+                      onPress={() => { sfx('confirm'); onLeave(); }}
+                    />
+                  </>
+                )}
+              </PaperSurface>
             </View>
           )}
         </SpireCrossfadeSwap>
@@ -363,26 +406,83 @@ const SpireEvent: React.FC<Props> = ({
 };
 
 const st = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#2B2118' },
+  root: { flex: 1, backgroundColor: PAPER.walnut, position: 'relative' },
+  tableStitch: {
+    position: 'absolute',
+    top: 6,
+    right: 6,
+    bottom: 6,
+    left: 6,
+    borderRadius: 14,
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+    borderColor: 'rgba(255, 250, 238, 0.14)',
+    zIndex: 0,
+  },
   body: { padding: 14, gap: 12, maxWidth: 500, width: '100%', alignSelf: 'center', paddingBottom: 32 },
-  storyCard: { backgroundColor: DARK.panel, borderRadius: 14, borderWidth: 1.5, borderColor: 'rgba(255, 222, 0, 0.45)', padding: 14, gap: 10 },
+  storyTapeHost: { position: 'relative', paddingTop: 4 },
+  storyTapeTR: { position: 'absolute', top: -2, right: 10, zIndex: 10 },
+  storyCardInner: { padding: 15, gap: 10 },
   storyHead: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  iconBadge: { width: 46, height: 46, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
-  title: { fontSize: 19, fontWeight: '900', color: DARK.text },
-  storyText: { fontSize: 14, lineHeight: 20, color: DARK.text, opacity: 0.92 },
+  iconBadge: {
+    width: 46,
+    height: 46,
+    borderRadius: 11,
+    borderWidth: 2,
+    borderColor: 'rgba(255, 250, 238, 0.45)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  title: { fontFamily: DISPLAY_FONT, fontSize: 19, fontWeight: '900', color: PAPER.cream },
+  storyText: { fontFamily: BODY_FONT, fontSize: 14, lineHeight: 20, color: PAPER.creamDeep },
   optList: { gap: 10 },
-  optCard: { backgroundColor: COLORS.canvasWhite, borderRadius: 14, borderWidth: 2, borderBottomWidth: 4, borderColor: INK, padding: 13, gap: 4 },
-  optBold: { borderColor: '#D97706', backgroundColor: '#FFFBEB' },
-  optSafe: { borderColor: TONE.upside, backgroundColor: '#F0FDFA' },
+  optCard: {
+    position: 'relative',
+    backgroundColor: PAPER.cream,
+    borderRadius: 14,
+    borderWidth: 2,
+    borderBottomWidth: 4,
+    borderColor: PAPER.kraftRim,
+    borderBottomColor: PAPER.corrugated,
+    padding: 14,
+    gap: 4,
+    ...PAPER_SHADOW.sm,
+  },
+  optCardStitch: {
+    position: 'absolute',
+    top: 4,
+    right: 4,
+    bottom: 4,
+    left: 4,
+    borderRadius: 9,
+    borderWidth: 1.2,
+    borderStyle: 'dashed',
+    borderColor: PAPER.stitchDark,
+  },
+  optBold: { borderColor: PAPER.goldDark, borderBottomColor: PAPER.goldEdge, backgroundColor: '#FBF2D6' },
+  optSafe: { borderColor: PAPER.teal, borderBottomColor: PAPER.tealDark, backgroundColor: '#EDF6EE' },
   optHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 },
-  optLabel: { fontSize: 15, fontWeight: '900', color: INK },
-  optDetail: { fontSize: 12, lineHeight: 17, color: INK, opacity: 0.85 },
-  lockTag: { fontSize: 11, fontWeight: '900', color: '#B91C1C', backgroundColor: '#FEE2E2', borderRadius: 5, paddingHorizontal: 6, paddingVertical: 1.5 },
-  outcomeCard: { backgroundColor: COLORS.canvasWhite, borderRadius: 14, borderWidth: 2, borderBottomWidth: 4, borderColor: INK, padding: 14, gap: 10 },
-  outcomeTitle: { fontSize: 19, fontWeight: '900', color: INK, textAlign: 'center' },
-  outcomeText: { fontSize: 13.5, lineHeight: 19, color: INK, textAlign: 'center' },
-  coopReadyStrip: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: '#CCFBF1', borderRadius: 8, paddingHorizontal: 10, paddingVertical: 6 },
-  coopReadyText: { fontSize: 11.5, fontWeight: '900', color: '#115E59' },
+  optLabel: { fontFamily: DISPLAY_FONT, fontSize: 15.5, fontWeight: '900', color: PAPER.ink },
+  optDetail: { fontFamily: BODY_FONT, fontSize: 12, lineHeight: 17, color: PAPER.inkMuted },
+  lockTag: {
+    fontFamily: BODY_FONT,
+    fontSize: 11,
+    fontWeight: '900',
+    color: PAPER.crimsonDark,
+    backgroundColor: PAPER.roseBanner,
+    borderWidth: 1,
+    borderColor: PAPER.crimson,
+    borderRadius: 6,
+    paddingHorizontal: 6,
+    paddingVertical: 1.5,
+  },
+  outcomeTapeHost: { position: 'relative', paddingTop: 6 },
+  outcomeTape: { position: 'absolute', top: 0, alignSelf: 'center', zIndex: 10 },
+  outcomeCardInner: { padding: 16, gap: 11 },
+  outcomeTitle: { fontFamily: DISPLAY_FONT, fontSize: 19, fontWeight: '900', color: PAPER.ink, textAlign: 'center' },
+  outcomeText: { fontFamily: BODY_FONT, fontSize: 13.5, lineHeight: 19, color: PAPER.ink, textAlign: 'center' },
+  coopBannerInner: { justifyContent: 'center', paddingVertical: 5 },
+  coopReadyText: { fontFamily: BODY_FONT, fontSize: 11.5, fontWeight: '900', color: PAPER.tealDark },
 });
 
 export default SpireEvent;

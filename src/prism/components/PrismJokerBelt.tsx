@@ -1,10 +1,18 @@
 import React, { memo, useEffect, useState } from 'react';
 import { Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import Animated, { useAnimatedStyle, useSharedValue, withSequence, withSpring } from 'react-native-reanimated';
+import Animated, {
+  cancelAnimation,
+  useAnimatedStyle,
+  useSharedValue,
+  withSequence,
+  withSpring,
+} from 'react-native-reanimated';
 import Icon from '@/components/Icon';
+import { PaperTextureLayer, StitchedButton } from '@/components/papercraft';
 import { WeaponArtwork } from '@/components/weapons/WeaponArtwork';
 import type { WeaponRarity } from '@/types';
-import { MONO_FONT } from '@/utils/fonts';
+import { PAPER, PAPER_RIM, PAPER_SHADOW } from '@/utils/colors';
+import { DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
 import { SPRING } from '@/utils/motion';
 import {
   CHARM_BY_ID,
@@ -77,6 +85,10 @@ const CharmSlotCard: React.FC<{
       popScale.value = withSpring(1, SPRING.snappy);
     }
   }, [triggered, disabled, popScale]);
+
+  useEffect(() => {
+    return () => cancelAnimation(popScale);
+  }, [popScale]);
 
   const animStyle = useAnimatedStyle(() => ({
     transform: [{ scale: popScale.value }],
@@ -157,6 +169,16 @@ const CharmSlotCard: React.FC<{
           webCursor,
         ]}
       >
+        {/* Warm top catchlight & subtle corner-stitched inner plaque seam */}
+        <View style={styles.slotTopRim} pointerEvents="none" />
+        <View
+          style={[
+            styles.slotStitch,
+            (triggered || selected) && !disabled && styles.slotStitchGold,
+          ]}
+          pointerEvents="none"
+        />
+
         {/* Slot order & Role pill */}
         <View style={styles.slotTopRow}>
           <Text style={styles.slotIndexText}>#{index + 1}</Text>
@@ -305,6 +327,10 @@ const PrismJokerBelt: React.FC<PrismJokerBeltProps> = ({
 
   return (
     <View style={[styles.container, compact && styles.containerCompact]}>
+      <PaperTextureLayer tone="felt" opacity={0.42} />
+      <View style={styles.trayTopRim} pointerEvents="none" />
+      <View style={[styles.trayStitch, compact && styles.trayStitchCompact]} pointerEvents="none" />
+
       {/* Header row (shown on desktop, and on compact mobile when Synergies or 2+ Charms exist so L → R order stays visible) */}
       {(!compact || activeSynergies.length > 0 || run.charms.length >= 2) && (
         <View style={styles.headerRow}>
@@ -495,51 +521,50 @@ const PrismJokerBelt: React.FC<PrismJokerBeltProps> = ({
             <View style={styles.inspectorActions}>
               {canReorder && onReorder && (
                 <>
-                  <TouchableOpacity
-                    testID="prism-charm-move-left"
-                    accessibilityRole="button"
-                    accessibilityLabel="Move charm left"
-                    disabled={safeSelectedIndex <= 0}
-                    onPress={handleMoveLeft}
-                    style={[
-                      styles.actionBtn,
-                      styles.reorderBtn,
-                      safeSelectedIndex <= 0 && styles.actionBtnDisabled,
-                    ]}
-                  >
-                    <Text style={styles.actionBtnText}>← Left</Text>
-                  </TouchableOpacity>
+                  <View style={styles.reorderBtnWrap}>
+                    <StitchedButton
+                      testID="prism-charm-move-left"
+                      accessibilityLabel="Move charm left"
+                      disabled={safeSelectedIndex <= 0}
+                      onPress={handleMoveLeft}
+                      variant="dark"
+                      size="md"
+                      fullWidth
+                      label="← Left"
+                      textStyle={styles.inspectorBtnText}
+                    />
+                  </View>
 
-                  <TouchableOpacity
-                    testID="prism-charm-move-right"
-                    accessibilityRole="button"
-                    accessibilityLabel="Move charm right"
-                    disabled={safeSelectedIndex >= run.charms.length - 1}
-                    onPress={handleMoveRight}
-                    style={[
-                      styles.actionBtn,
-                      styles.reorderBtn,
-                      safeSelectedIndex >= run.charms.length - 1 && styles.actionBtnDisabled,
-                    ]}
-                  >
-                    <Text style={styles.actionBtnText}>Right →</Text>
-                  </TouchableOpacity>
+                  <View style={styles.reorderBtnWrap}>
+                    <StitchedButton
+                      testID="prism-charm-move-right"
+                      accessibilityLabel="Move charm right"
+                      disabled={safeSelectedIndex >= run.charms.length - 1}
+                      onPress={handleMoveRight}
+                      variant="dark"
+                      size="md"
+                      fullWidth
+                      label="Right →"
+                      textStyle={styles.inspectorBtnText}
+                    />
+                  </View>
                 </>
               )}
 
               {canSell && onSell && (
-                <TouchableOpacity
-                  testID="prism-charm-sell"
-                  accessibilityRole="button"
-                  accessibilityLabel={`Sell ${inspectedDef.name} for $${getCharmSellValue(inspectedDef.id)}`}
-                  onPress={handleSell}
-                  style={[styles.actionBtn, styles.sellBtn]}
-                >
-                  <Icon name="lorc/cash" size={14} color="#FFFFFF" noShadow />
-                  <Text style={styles.sellBtnText}>
-                    Sell (+${getCharmSellValue(inspectedDef.id)})
-                  </Text>
-                </TouchableOpacity>
+                <View style={styles.sellBtnWrap}>
+                  <StitchedButton
+                    testID="prism-charm-sell"
+                    accessibilityLabel={`Sell ${inspectedDef.name} for $${getCharmSellValue(inspectedDef.id)}`}
+                    onPress={handleSell}
+                    variant="crimson"
+                    size="md"
+                    fullWidth
+                    icon="lorc/cash"
+                    label={`Sell (+$${getCharmSellValue(inspectedDef.id)})`}
+                    textStyle={styles.inspectorBtnText}
+                  />
+                </View>
               )}
             </View>
           )}
@@ -551,19 +576,75 @@ const PrismJokerBelt: React.FC<PrismJokerBeltProps> = ({
 
 const styles = StyleSheet.create({
   container: {
+    position: 'relative',
     backgroundColor: PRISM_THEME.feltSurface,
     borderRadius: 14,
-    borderWidth: 1,
-    borderColor: 'rgba(56, 94, 86, 0.55)',
+    borderWidth: 1.5,
+    borderColor: PRISM_THEME.feltBorder,
+    borderBottomWidth: 3.5,
+    borderBottomColor: PRISM_THEME.feltDeep,
     paddingHorizontal: 10,
     paddingVertical: 8,
     gap: 6,
+    overflow: 'hidden',
+    ...PAPER_SHADOW.sm,
   },
   containerCompact: {
     paddingHorizontal: 6,
     paddingVertical: 5,
     borderRadius: 10,
+    borderBottomWidth: 2.5,
     gap: 5,
+  },
+  trayTopRim: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 1.5,
+    backgroundColor: PAPER_RIM.dark,
+    zIndex: 5,
+  },
+  trayStitch: {
+    position: 'absolute',
+    top: 3,
+    right: 3,
+    bottom: 3,
+    left: 3,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: PRISM_THEME.stitchFelt,
+    zIndex: 1,
+  },
+  trayStitchCompact: {
+    top: 2,
+    right: 2,
+    bottom: 2,
+    left: 2,
+    borderRadius: 7,
+  },
+  slotTopRim: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 1,
+    backgroundColor: PAPER_RIM.dark,
+  },
+  slotStitch: {
+    position: 'absolute',
+    top: 3,
+    right: 3,
+    bottom: 3,
+    left: 3,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: PRISM_THEME.stitchFelt,
+  },
+  slotStitchGold: {
+    borderColor: PRISM_THEME.stitchGold,
   },
   compactEmptyStrip: {
     minHeight: 22,
@@ -632,7 +713,9 @@ const styles = StyleSheet.create({
     borderRadius: 9,
     backgroundColor: PRISM_THEME.feltElevated,
     borderWidth: 1.5,
-    borderColor: 'rgba(56, 94, 86, 0.7)',
+    borderColor: PRISM_THEME.feltBorder,
+    borderBottomWidth: 3,
+    borderBottomColor: PRISM_THEME.feltDeep,
     paddingHorizontal: 6,
     paddingVertical: 4,
     flexDirection: 'row',
@@ -745,14 +828,17 @@ const styles = StyleSheet.create({
     paddingVertical: 2,
   },
   slotCard: {
-    borderRadius: 10,
+    borderRadius: 11,
     backgroundColor: PRISM_THEME.feltElevated,
     borderWidth: 1.5,
-    borderColor: 'rgba(56, 94, 86, 0.7)',
-    padding: 6,
+    borderColor: PRISM_THEME.feltBorder,
+    borderBottomWidth: 3.5,
+    borderBottomColor: PRISM_THEME.feltDeep,
+    padding: 7,
     alignItems: 'center',
     justifyContent: 'space-between',
     position: 'relative',
+    overflow: 'hidden',
   },
   slotCardNormal: {
     width: 118,
@@ -760,8 +846,9 @@ const styles = StyleSheet.create({
   },
   slotCardTriggered: {
     borderColor: PRISM_THEME.gold,
+    borderBottomColor: PRISM_THEME.goldEdge,
     borderWidth: 2,
-    backgroundColor: '#25473A',
+    backgroundColor: '#254C42',
     shadowColor: PRISM_THEME.gold,
     shadowOffset: { width: 0, height: 0 },
     shadowOpacity: 0.45,
@@ -770,8 +857,9 @@ const styles = StyleSheet.create({
   },
   slotCardSelected: {
     borderColor: PRISM_THEME.brassLight,
+    borderBottomColor: PRISM_THEME.goldDark,
     borderWidth: 2,
-    backgroundColor: '#214A3D',
+    backgroundColor: '#224E42',
   },
   slotCardDisabled: {
     opacity: 0.48,
@@ -794,11 +882,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: 5,
     paddingVertical: 1,
     borderRadius: 4,
+    borderWidth: 0.8,
+    borderColor: 'rgba(255, 253, 245, 0.55)',
   },
   rolePillText: {
     fontSize: 10,
     fontWeight: '900',
-    color: '#071611',
+    fontFamily: DISPLAY_FONT,
+    color: PAPER.ink,
   },
   artBox: {
     width: 38,
@@ -878,10 +969,10 @@ const styles = StyleSheet.create({
   },
   emptySlot: {
     borderRadius: 10,
-    borderWidth: 1,
+    borderWidth: 1.5,
     borderStyle: 'dashed',
-    borderColor: 'rgba(44, 89, 75, 0.55)',
-    backgroundColor: 'rgba(7, 22, 17, 0.25)',
+    borderColor: PRISM_THEME.stitchFelt,
+    backgroundColor: 'rgba(11, 32, 28, 0.35)',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 4,
@@ -889,13 +980,16 @@ const styles = StyleSheet.create({
   emptySlotText: {
     fontSize: 11,
     fontWeight: '700',
-    color: 'rgba(159, 184, 174, 0.4)',
+    color: 'rgba(189, 209, 200, 0.45)',
   },
   inspector: {
     backgroundColor: PRISM_THEME.feltDeep,
-    borderRadius: 10,
+    borderRadius: 11,
+    borderWidth: 1,
+    borderColor: PRISM_THEME.stitchFelt,
     padding: 10,
     gap: 8,
+    zIndex: 2,
   },
   inspectorHeader: {
     flexDirection: 'row',
@@ -984,41 +1078,17 @@ const styles = StyleSheet.create({
     gap: 8,
     flexWrap: 'wrap',
   },
-  actionBtn: {
-    minHeight: 44,
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 5,
-  },
-  reorderBtn: {
+  reorderBtnWrap: {
     flex: 1,
-    minWidth: 88,
-    backgroundColor: PRISM_THEME.feltElevated,
-    borderBottomWidth: 3,
-    borderBottomColor: PRISM_THEME.feltBg,
+    minWidth: 92,
   },
-  sellBtn: {
-    flex: 1,
-    minWidth: 108,
-    backgroundColor: '#991B1B',
-    borderBottomWidth: 3,
-    borderBottomColor: '#7F1D1D',
+  sellBtnWrap: {
+    flex: 1.15,
+    minWidth: 114,
   },
-  actionBtnDisabled: {
-    opacity: 0.35,
-  },
-  actionBtnText: {
-    fontSize: 12,
-    fontWeight: '800',
-    color: PRISM_THEME.textPrimary,
-  },
-  sellBtnText: {
-    fontSize: 12,
-    fontWeight: '900',
-    color: '#FFFFFF',
+  inspectorBtnText: {
+    fontSize: 12.5,
+    letterSpacing: 0.3,
   },
 });
 

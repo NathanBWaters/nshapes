@@ -299,7 +299,7 @@ describe('Phase 0 rig channels, deterministic scheduling, and 3-step blinks', ()
     );
     expect(halfView.queryByTestId('open-eye-child')).toBeNull();
     const halfJson = JSON.stringify(halfView.toJSON());
-    expect(halfJson).toContain('#383838');
+    expect(halfJson).toContain('#362920');
 
     const shutView = render(
       <Svg viewBox="0 0 100 100">

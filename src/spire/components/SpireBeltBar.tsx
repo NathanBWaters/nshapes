@@ -7,11 +7,13 @@
  */
 import React, { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { COLORS } from '@/utils/colors';
+import { PaperRibbon, PaperSurface } from '@/components/papercraft';
+import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
+import { BODY_FONT, DISPLAY_FONT } from '@/utils/fonts';
 import { beltSynergyAttrSet } from '@/adventure/ui/synergyMeta';
 import WeaponExplainer from '@/adventure/components/WeaponExplainer';
 import { WeaponChip } from '@/adventure/components/SharedCards';
-import { INK, PopIn, TONE } from '@/adventure/components/ui';
+import { PopIn } from '@/adventure/components/ui';
 import { band, sfx } from '@/audio';
 import { buildSpireWeaponBuilds, spireEquippedEvolutions, spireHeldWeapons } from '../engine/bridge';
 import { MAX_SUMMIT_WEAPONS, spireWeaponSellValue } from '../engine/runState';
@@ -26,6 +28,7 @@ interface Props {
   title?: string;
   unlockedEvolutionIds?: readonly string[];
   compact?: boolean;
+  defaultInspectFirst?: boolean;
   testIDPrefix?: string;
 }
 
@@ -37,9 +40,12 @@ const SpireBeltBar: React.FC<Props> = ({
   title = 'MY BELT',
   unlockedEvolutionIds,
   compact = false,
+  defaultInspectFirst = false,
   testIDPrefix = 'spire-belt',
 }) => {
-  const [inspectId, setInspectId] = useState<string | null>(null);
+  const [inspectId, setInspectId] = useState<string | null>(() =>
+    defaultInspectFirst ? (run.weapons[0] ?? null) : null
+  );
   const [confirmSellId, setConfirmSellId] = useState<string | null>(null);
 
   useEffect(() => {
@@ -77,12 +83,26 @@ const SpireBeltBar: React.FC<Props> = ({
         .trim() || 'MY BELT';
 
   return (
-    <View style={[st.card, compact && st.cardCompact]} testID={testIDPrefix}>
+    <PaperSurface
+      testID={testIDPrefix}
+      tone="cream"
+      stitched
+      stitchInset={4}
+      radius={14}
+      elevation="sm"
+      borderColor="#CEBC9E"
+      contentStyle={[st.card, compact && st.cardCompact]}
+    >
       <View style={st.headRow}>
         <View style={st.titleRow}>
-          <Text style={st.secTitle}>
-            {`${displayTitle} (${held.length}/${MAX_SUMMIT_WEAPONS})`}
-          </Text>
+          <PaperRibbon
+            label={`${displayTitle} (${held.length}/${MAX_SUMMIT_WEAPONS})`}
+            tone="cream"
+            notches="right"
+            stitched
+            size="xs"
+            textStyle={st.secTitle}
+          />
           {isFull && (
             <View style={st.fullPill} testID={`${testIDPrefix}-full-badge`}>
               <Text style={st.fullPillText}>FULL</Text>
@@ -246,17 +266,12 @@ const SpireBeltBar: React.FC<Props> = ({
           </PopIn>
         );
       })()}
-    </View>
+    </PaperSurface>
   );
 };
 
 const st = StyleSheet.create({
   card: {
-    backgroundColor: COLORS.canvasWhite,
-    borderRadius: 14,
-    borderWidth: 1.5,
-    borderBottomWidth: 3,
-    borderColor: INK,
     padding: 12,
     gap: 8,
   },
@@ -280,39 +295,47 @@ const st = StyleSheet.create({
     minWidth: 0,
   },
   secTitle: {
-    flexShrink: 1,
-    fontSize: 11,
+    fontFamily: DISPLAY_FONT,
+    fontSize: 10.5,
     fontWeight: '900',
-    letterSpacing: 1.1,
-    color: TONE.spent,
+    letterSpacing: 0.9,
+    color: PAPER.ink,
   },
   fullPill: {
-    backgroundColor: '#FEF3C7',
+    backgroundColor: PAPER.goldLight,
+    borderWidth: 1,
+    borderColor: PAPER.goldEdge,
     borderRadius: 5,
     paddingHorizontal: 6,
     paddingVertical: 1.5,
   },
   fullPillText: {
+    fontFamily: DISPLAY_FONT,
     fontSize: 10,
     fontWeight: '900',
     letterSpacing: 0.5,
-    color: '#92400E',
+    color: PAPER.ink,
   },
   orderHint: {
+    fontFamily: BODY_FONT,
     fontSize: 11,
     fontWeight: '700',
-    color: TONE.spent,
+    color: PAPER.inkMuted,
   },
   understudyBanner: {
-    backgroundColor: '#FFFBEB',
+    backgroundColor: '#FAF1D6',
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: PAPER.goldDark,
     borderRadius: 8,
     paddingHorizontal: 9,
     paddingVertical: 6,
   },
   understudyText: {
+    fontFamily: BODY_FONT,
     fontSize: 11.5,
     fontWeight: '800',
-    color: '#92400E',
+    color: '#7C510C',
   },
   list: {
     gap: 6,
@@ -321,39 +344,46 @@ const st = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    backgroundColor: COLORS.paperBeige,
+    backgroundColor: '#EFE4CE',
+    borderWidth: 1.2,
+    borderColor: '#D4C1A0',
     borderRadius: 10,
     paddingHorizontal: 6,
     paddingVertical: 5,
   },
   rowFocused: {
     borderWidth: 1.5,
-    borderColor: INK,
-    backgroundColor: TONE.selected,
+    borderStyle: 'dashed',
+    borderColor: PAPER.goldEdge,
+    backgroundColor: '#FFF5D1',
   },
   rowCopiedTarget: {
     borderWidth: 1.5,
-    borderColor: '#D97706',
-    backgroundColor: '#FFFBEB',
+    borderColor: PAPER.goldDark,
+    backgroundColor: '#FAF1D6',
   },
   copiedPill: {
-    backgroundColor: '#FEF3C7',
+    backgroundColor: PAPER.goldLight,
+    borderWidth: 1,
+    borderColor: PAPER.goldEdge,
     borderRadius: 5,
     paddingHorizontal: 5,
     paddingVertical: 2,
   },
   copiedPillText: {
+    fontFamily: DISPLAY_FONT,
     fontSize: 9.5,
     fontWeight: '900',
     letterSpacing: 0.4,
-    color: '#92400E',
+    color: PAPER.ink,
   },
   slotNum: {
     width: 16,
     textAlign: 'center',
+    fontFamily: DISPLAY_FONT,
     fontSize: 11,
     fontWeight: '900',
-    color: TONE.spent,
+    color: PAPER.inkMuted,
     fontVariant: ['tabular-nums'],
   },
   chipWrap: {
@@ -371,28 +401,32 @@ const st = StyleSheet.create({
     borderRadius: 7,
     borderWidth: 1.5,
     borderBottomWidth: 2.5,
-    borderColor: INK,
-    backgroundColor: COLORS.canvasWhite,
+    borderColor: PAPER.kraftRim,
+    borderBottomColor: PAPER.corrugated,
+    backgroundColor: PAPER.cream,
     alignItems: 'center',
     justifyContent: 'center',
+    ...PAPER_SHADOW.sm,
   },
   moveText: {
     fontSize: 11,
     fontWeight: '900',
-    color: INK,
+    color: PAPER.ink,
   },
   sellBtn: {
-    backgroundColor: '#FEE2E2',
+    backgroundColor: PAPER.roseBanner,
     borderRadius: 7,
     borderWidth: 1.5,
-    borderColor: '#B91C1C',
+    borderBottomWidth: 2.5,
+    borderColor: PAPER.crimson,
     paddingHorizontal: 8,
     paddingVertical: 5,
   },
   sellText: {
+    fontFamily: DISPLAY_FONT,
     fontSize: 11,
     fontWeight: '900',
-    color: '#991B1B',
+    color: PAPER.crimsonDark,
     fontVariant: ['tabular-nums'],
   },
   sellGroup: {
@@ -402,27 +436,29 @@ const st = StyleSheet.create({
     marginLeft: 6,
   },
   sellCancelBtn: {
-    backgroundColor: COLORS.canvasWhite,
+    backgroundColor: PAPER.cream,
     borderRadius: 7,
     borderWidth: 1.5,
-    borderColor: INK,
+    borderColor: PAPER.kraftRim,
     paddingHorizontal: 7,
     paddingVertical: 5,
   },
   sellCancelText: {
+    fontFamily: DISPLAY_FONT,
     fontSize: 11,
     fontWeight: '900',
-    color: INK,
+    color: PAPER.ink,
   },
   sellConfirmBtn: {
-    backgroundColor: '#DC2626',
+    backgroundColor: PAPER.crimson,
     borderRadius: 7,
     borderWidth: 1.5,
-    borderColor: '#7F1D1D',
+    borderColor: PAPER.crimsonDark,
     paddingHorizontal: 8,
     paddingVertical: 5,
   },
   sellConfirmText: {
+    fontFamily: DISPLAY_FONT,
     fontSize: 11,
     fontWeight: '900',
     color: COLORS.canvasWhite,

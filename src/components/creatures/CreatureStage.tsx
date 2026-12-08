@@ -1,6 +1,7 @@
 import React from 'react';
 import { Platform, Pressable, StyleSheet, View, ViewStyle } from 'react-native';
 import Animated, { SharedValue, useAnimatedStyle } from 'react-native-reanimated';
+import { PaperStandee } from '@/components/papercraft/PaperStandee';
 import type { CreatureScaleTier } from './RigLayers';
 import type { PartStyle } from './useCreatureMotion';
 
@@ -33,6 +34,14 @@ interface CreatureStageProps {
   rigRootStyle: PartStyle;
   /** The creature rig and anything that should move with its body */
   rig: React.ReactNode;
+  /** Wrap the rig in a crisp off-white die-cut paper sticker border (`#FBF8F1`) */
+  paperCutout?: boolean;
+  /** Render the folded cardstock standee base tab beneath the creature (when `paperCutout` is enabled) */
+  showStandeeBase?: boolean;
+  /** Optional die-cut border thickness in px (defaults smoothly by stage `size`) */
+  cutoutBorderPx?: number;
+  /** Suppress paper border & standee base in `#121212` silhouette audit mode */
+  silhouetteMode?: boolean;
   /** Effects and badges drawn over the stage without moving with the body */
   children?: React.ReactNode;
 }
@@ -45,22 +54,22 @@ const SHADOW_SCALE: Record<
     widthRatio: 0.58,
     heightRatio: 0.11,
     minHeightBoost: 0,
-    coreAlpha: 'rgba(18, 22, 30, 0.30)',
-    haloAlpha: 'rgba(18, 22, 30, 0.14)',
+    coreAlpha: 'rgba(44, 30, 18, 0.28)',
+    haloAlpha: 'rgba(44, 30, 18, 0.13)',
   },
   elite: {
     widthRatio: 0.66,
     heightRatio: 0.128,
     minHeightBoost: 1,
-    coreAlpha: 'rgba(18, 22, 30, 0.34)',
-    haloAlpha: 'rgba(18, 22, 30, 0.16)',
+    coreAlpha: 'rgba(44, 30, 18, 0.32)',
+    haloAlpha: 'rgba(44, 30, 18, 0.15)',
   },
   boss: {
     widthRatio: 0.74,
     heightRatio: 0.145,
     minHeightBoost: 4,
-    coreAlpha: 'rgba(18, 22, 30, 0.40)',
-    haloAlpha: 'rgba(18, 22, 30, 0.20)',
+    coreAlpha: 'rgba(44, 30, 18, 0.38)',
+    haloAlpha: 'rgba(44, 30, 18, 0.19)',
   },
 };
 
@@ -81,6 +90,10 @@ export const CreatureStage: React.FC<CreatureStageProps> = ({
   scaleTier = 'standard',
   rigRootStyle,
   rig,
+  paperCutout = false,
+  showStandeeBase = false,
+  cutoutBorderPx,
+  silhouetteMode = false,
   children,
 }) => {
   const shadowBodyTy = shadow?.bodyTy;
@@ -275,7 +288,21 @@ export const CreatureStage: React.FC<CreatureStageProps> = ({
         </>
       )}
 
-      <Animated.View style={[StyleSheet.absoluteFill, webWillChange, rigRootStyle]}>{rig}</Animated.View>
+      <Animated.View style={[StyleSheet.absoluteFill, webWillChange, rigRootStyle]}>
+        {paperCutout && !silhouetteMode ? (
+          <PaperStandee
+            size={size}
+            showStandeeBase={showStandeeBase}
+            borderPx={cutoutBorderPx ?? (size >= 96 ? 3 : size >= 44 ? 2.5 : 1.8)}
+            silhouetteMode={silhouetteMode}
+            fill
+          >
+            {rig}
+          </PaperStandee>
+        ) : (
+          rig
+        )}
+      </Animated.View>
 
       {children}
     </View>
@@ -304,8 +331,8 @@ const styles = StyleSheet.create({
   },
   bossHalo: {
     position: 'absolute',
-    backgroundColor: 'rgba(148, 163, 184, 0.22)',
+    backgroundColor: 'rgba(215, 190, 150, 0.24)',
     borderWidth: 1.5,
-    borderColor: 'rgba(226, 232, 240, 0.35)',
+    borderColor: 'rgba(251, 248, 241, 0.42)',
   },
 });

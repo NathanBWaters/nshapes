@@ -28,7 +28,7 @@ import Animated, {
 import Icon from '@/components/Icon';
 import { useAppActive } from '@/hooks/useAppActive';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
-import { COLORS } from '@/utils/colors';
+import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { useColorblind } from '@/utils/cardColors';
 import { formatParryCounterMeta } from '@/utils/cardVisuals';
 import { ACCESSIBLE, EASE, MS, SPRING, STAYS, exitMs } from '@/utils/motion';
@@ -356,6 +356,17 @@ const ParryIntentBar: React.FC<Props> = ({
           testID="parry-bar-phase-flash"
           style={[st.phaseFlash, compact && st.radiusCompact, { backgroundColor: flashColor }, flashAnimStyle]}
         />
+        {/* Subtle inner dashed stitch seam matching papercraft combat HUD */}
+        <View
+          pointerEvents="none"
+          style={[
+            st.stitchInset,
+            compact && st.stitchInsetCompact,
+            windup && st.stitchWindup,
+            perfect && st.stitchPerfect,
+            staggered && st.stitchStaggered,
+          ]}
+        />
         {(perfect || staggered) && (
           <Animated.View
             pointerEvents="none"
@@ -406,14 +417,17 @@ const st = StyleSheet.create({
     height: 26,
     borderRadius: 999,
     borderWidth: 1.5,
-    borderColor: '#C9C2B8',
-    backgroundColor: '#F5F2EC',
+    borderBottomWidth: 2.5,
+    borderColor: PAPER.kraftDark,
+    borderBottomColor: PAPER.kraftRim,
+    backgroundColor: PAPER.creamDeep,
     overflow: 'hidden',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 8,
     gap: 4,
+    ...PAPER_SHADOW.sm,
   },
   barCompact: {
     height: 29,
@@ -424,16 +438,42 @@ const st = StyleSheet.create({
     borderRadius: 8,
   },
   barWindup: {
-    borderColor: '#B91C1C',
-    backgroundColor: '#FEE2E2',
+    borderColor: PAPER.crimson,
+    borderBottomColor: PAPER.crimsonDark,
+    backgroundColor: '#FAE2DF',
   },
   barPerfect: {
-    borderColor: INK,
-    backgroundColor: COLORS.actionYellow,
+    borderColor: PAPER.goldEdge,
+    borderBottomColor: INK,
+    backgroundColor: PAPER.gold,
   },
   barStaggered: {
-    borderColor: '#0F766E',
-    backgroundColor: '#CCFBF1',
+    borderColor: PAPER.teal,
+    borderBottomColor: PAPER.tealDark,
+    backgroundColor: '#D6EFE9',
+  },
+  stitchInset: {
+    position: 'absolute',
+    top: 2,
+    bottom: 2,
+    left: 3,
+    right: 3,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: 'rgba(140, 108, 68, 0.35)',
+  },
+  stitchInsetCompact: {
+    borderRadius: 5,
+  },
+  stitchWindup: {
+    borderColor: 'rgba(153, 41, 37, 0.45)',
+  },
+  stitchPerfect: {
+    borderColor: 'rgba(116, 79, 14, 0.55)',
+  },
+  stitchStaggered: {
+    borderColor: 'rgba(25, 77, 70, 0.45)',
   },
   fill: {
     position: 'absolute',
@@ -444,13 +484,13 @@ const st = StyleSheet.create({
     transformOrigin: 'left center',
   },
   fillWindup: {
-    backgroundColor: '#FCA5A5',
+    backgroundColor: '#E89B96',
   },
   fillPerfect: {
-    backgroundColor: '#F59E0B',
+    backgroundColor: '#E5AA22',
   },
   fillStaggered: {
-    backgroundColor: '#5EEAD4',
+    backgroundColor: '#76C7B7',
   },
   phaseFlash: {
     ...StyleSheet.absoluteFillObject,

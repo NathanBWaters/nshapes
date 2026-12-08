@@ -101,6 +101,8 @@ export interface Style3DAxolotlPreviewProps {
   pitchDeg: number;
   autoSpin: boolean;
   showSockets: boolean;
+  /** Render the 3D character as a die-cut paper standee via orthographic FBO + GLSL shader (default `true`). */
+  paperCutout?: boolean;
   size: number;
   onOrbitChange: (yawDeg: number, pitchDeg: number) => void;
   onTap?: () => void;
@@ -122,6 +124,7 @@ export const Style3DAxolotlPreview: React.FC<Style3DAxolotlPreviewProps> = ({
   pitchDeg,
   autoSpin,
   showSockets,
+  paperCutout = true,
   size,
   onOrbitChange,
   onTap,
@@ -149,6 +152,7 @@ export const Style3DAxolotlPreview: React.FC<Style3DAxolotlPreviewProps> = ({
   const emotionRef = useRef<RigEmotionId | null>(emotion);
   const eyeStyleRef = useRef<EyeStyleId>(eyeStyle);
   const showSocketsRef = useRef<boolean>(showSockets);
+  const paperCutoutRef = useRef<boolean>(paperCutout);
   const autoSpinRef = useRef(autoSpin);
   const onOrbitChangeRef = useRef(onOrbitChange);
   const onTapRef = useRef(onTap);
@@ -263,11 +267,17 @@ export const Style3DAxolotlPreview: React.FC<Style3DAxolotlPreviewProps> = ({
 
   useEffect(() => {
     showSocketsRef.current = showSockets;
+    paperCutoutRef.current = paperCutout;
     if (ctrlRef.current) {
-      ctrlRef.current.setStyle({ showSockets, backgroundHex: 'transparent', showGroundShadow: true });
+      ctrlRef.current.setStyle({
+        showSockets,
+        backgroundHex: 'transparent',
+        showGroundShadow: true,
+        paperCutout,
+      });
       if (!activeRef.current) ctrlRef.current.renderOnce();
     }
-  }, [showSockets]);
+  }, [showSockets, paperCutout]);
 
   useEffect(() => {
     sizeRef.current = size;
@@ -323,6 +333,7 @@ export const Style3DAxolotlPreview: React.FC<Style3DAxolotlPreviewProps> = ({
             backgroundHex: 'transparent',
             showGroundShadow: true,
             showSockets: showSocketsRef.current,
+            paperCutout: paperCutoutRef.current,
           },
           characterIdRef.current,
           { preserveDrawingBuffer: false }
@@ -399,6 +410,7 @@ export const Style3DAxolotlPreview: React.FC<Style3DAxolotlPreviewProps> = ({
           showSockets: showSocketsRef.current,
           backgroundHex: 'transparent',
           showGroundShadow: true,
+          paperCutout: paperCutoutRef.current,
         });
         ctrl.setEyeStyle(eyeStyleRef.current);
         ctrl.setEmotion(emotionRef.current);

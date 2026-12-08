@@ -1,5 +1,14 @@
-import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { View, Text, Pressable, ScrollView, StyleSheet, Platform, Linking } from 'react-native';
+import React, { useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
+import {
+  View,
+  Text,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Platform,
+  Linking,
+  useWindowDimensions,
+} from 'react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import Animated, {
   cancelAnimation,
@@ -10,7 +19,20 @@ import Animated, {
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
-import { COLORS, RADIUS, concentricRadius } from '@/utils/colors';
+import {
+  Circle,
+  Defs,
+  Ellipse,
+  G,
+  Line,
+  LinearGradient,
+  Path,
+  Polygon,
+  Rect,
+  Stop,
+  Svg,
+} from 'react-native-svg';
+import { COLORS, PAPER, PAPER_RIM, PAPER_SHADOW } from '@/utils/colors';
 import { WEB_POINTER, WEB_TEXT_BALANCE, WEB_TEXT_PRETTY } from '@/utils/webStyle';
 import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
 import { DISCORD_URL } from '@/utils/storeUrls';
@@ -34,7 +56,14 @@ import {
   reducedMs,
 } from '@/utils/motion';
 import { LivingBreath } from '@/adventure/components/CompanionBubble';
-import { CardstockRim, CardstockSurface } from './CardstockSurface';
+import {
+  CardboardShadowbox,
+  PaperRibbon,
+  PaperSticker,
+  PaperTextureLayer,
+  PaperTitle,
+  WashiTape,
+} from '@/components/papercraft';
 import Icon, { IconName } from './Icon';
 import { FighterAvatar } from './fighters';
 import type { FighterReactionEvent } from '@/utils/fighterAnimations';
@@ -96,6 +125,31 @@ export const resolveDojoUrl = (pathname?: string): string =>
   resolveStaticSiteUrl(GUIDE_WEB_PATH, GUIDE_PUBLIC_URL, pathname);
 const NO_INSETS = { top: 0, bottom: 0, left: 0, right: 0 };
 
+const TITLE_SEGMENTS = [
+  { text: 'TRIO', color: '#2A3746' },
+  { text: 'EVO', color: '#DF5A18' },
+] as const;
+
+const isRenderableSvg = (comp: unknown): boolean =>
+  typeof comp === 'function' ||
+  typeof comp === 'string' ||
+  (typeof comp === 'object' && comp !== null && '$$typeof' in comp);
+
+const HAS_SVG_CORE =
+  isRenderableSvg(Svg) &&
+  isRenderableSvg(Path) &&
+  isRenderableSvg(Polygon) &&
+  isRenderableSvg(Circle) &&
+  isRenderableSvg(Rect) &&
+  isRenderableSvg(Line) &&
+  isRenderableSvg(G) &&
+  isRenderableSvg(Ellipse);
+const HAS_SVG_GRADIENT =
+  HAS_SVG_CORE &&
+  isRenderableSvg(Defs) &&
+  isRenderableSvg(LinearGradient) &&
+  isRenderableSvg(Stop);
+
 interface MainMenuProps {
   onSelectAdventure: () => void;
   onSelectSpire?: () => void;
@@ -106,6 +160,465 @@ interface MainMenuProps {
   onSelectOptions: () => void;
   onSelectLeaderboard?: () => void;
 }
+
+/**
+ * Full-bleed cut-paper sky clouds, layered pine trees, stitched sage hills,
+ * and white paper daisies rising behind the logo & Hero Shadowbox (zero frame loops).
+ */
+const HomePaperScenery: React.FC = React.memo(function HomePaperScenery() {
+  const rawId = useId();
+  const uid = rawId.replace(/[^a-zA-Z0-9_-]/g, '');
+  if (!HAS_SVG_CORE) return null;
+
+  const renderDaisy = (cx: number, cy: number, r: number) => (
+    <G key={`d-${cx}-${cy}`}>
+      <Circle cx={cx} cy={cy + 2} r={r * 1.45} fill={PAPER.ink} fillOpacity={0.12} />
+      {[0, 60, 120, 180, 240, 300].map(deg => {
+        const rad = (deg * Math.PI) / 180;
+        const px = cx + Math.cos(rad) * r * 0.92;
+        const py = cy + Math.sin(rad) * r * 0.92;
+        return (
+          <Circle
+            key={deg}
+            cx={px}
+            cy={py}
+            r={r * 0.56}
+            fill={PAPER.stickerWhite}
+            stroke="#DDD2BC"
+            strokeWidth={0.6}
+          />
+        );
+      })}
+      <Circle cx={cx} cy={cy} r={r * 0.52} fill={PAPER.gold} stroke={PAPER.goldDark} strokeWidth={0.6} />
+    </G>
+  );
+
+  const renderPine = (cx: number, baseY: number, scale: number, shade: 'dark' | 'mid' | 'light') => {
+    const c1 = shade === 'dark' ? '#497446' : shade === 'mid' ? '#588753' : '#6D9C63';
+    const c2 = shade === 'dark' ? '#568552' : shade === 'mid' ? '#679860' : '#7DAD72';
+    const c3 = shade === 'dark' ? '#669861' : shade === 'mid' ? '#79AA70' : '#8FBE82';
+    return (
+      <G key={`p-${cx}-${baseY}`} transform={`translate(${cx}, ${baseY}) scale(${scale})`}>
+        {/* Ground cast shadow */}
+        <Ellipse cx={2} cy={4} rx={20} ry={4.5} fill={PAPER.ink} fillOpacity={0.18} />
+        {/* Kraft trunk */}
+        <Rect x={-4.5} y={-14} width={9} height={17} rx={2} fill="#7B5538" stroke="#533722" strokeWidth={1.1} />
+        {/* 3 layered cut-paper pine tiers */}
+        <Polygon points="0,-38 -22,-11 22,-11" fill={PAPER.ink} fillOpacity={0.14} transform="translate(2, 3)" />
+        <Polygon points="0,-40 -22,-12 22,-12" fill={c1} stroke="#3D613B" strokeWidth={1} strokeLinejoin="round" />
+        <Polygon points="0,-58 -17,-30 17,-30" fill={PAPER.ink} fillOpacity={0.13} transform="translate(1.5, 2.5)" />
+        <Polygon points="0,-59 -17,-31 17,-31" fill={c2} stroke="#497346" strokeWidth={1} strokeLinejoin="round" />
+        <Polygon points="0,-74 -12,-50 12,-50" fill={PAPER.ink} fillOpacity={0.12} transform="translate(1.2, 2)" />
+        <Polygon points="0,-75 -12,-51 12,-51" fill={c3} stroke="#578453" strokeWidth={1} strokeLinejoin="round" />
+        {/* Crisp left highlight bevel */}
+        <Line x1={-1} y1={-72} x2={-10} y2={-53} stroke="#DCECD0" strokeOpacity={0.55} strokeWidth={1.2} strokeLinecap="round" />
+      </G>
+    );
+  };
+
+  return (
+    <View pointerEvents="none" style={styles.sceneryBackdrop}>
+      <Svg width="100%" height={410} viewBox="0 0 400 410" preserveAspectRatio="xMidYMin slice">
+        {HAS_SVG_GRADIENT && (
+          <Defs>
+            <LinearGradient id={`hm-fade-${uid}`} x1="0" y1="0" x2="0" y2="1">
+              <Stop offset="0" stopColor={PAPER.creamDeep} stopOpacity="0" />
+              <Stop offset="0.58" stopColor={PAPER.creamDeep} stopOpacity="0" />
+              <Stop offset="0.88" stopColor={PAPER.creamDeep} stopOpacity="0.82" />
+              <Stop offset="1" stopColor={PAPER.creamDeep} stopOpacity="1" />
+            </LinearGradient>
+          </Defs>
+        )}
+
+        {/* Floating cut-paper clouds with soft drop shadows */}
+        <G>
+          {/* Upper-right cloud near Style tile */}
+          <Path
+            d="M 244 80 C 244 71, 255 68, 261 72 C 266 61, 284 61, 288 72 C 296 70, 304 75, 303 82 Z"
+            fill={PAPER.ink}
+            fillOpacity={0.11}
+            transform="translate(1.5, 3)"
+          />
+          <Path
+            d="M 244 80 C 244 71, 255 68, 261 72 C 266 61, 284 61, 288 72 C 296 70, 304 75, 303 82 Z"
+            fill={PAPER.stickerWhite}
+            stroke="#E4D9C4"
+            strokeWidth={1}
+          />
+          {/* Small center-left cloud above logo */}
+          <Path
+            d="M 114 96 C 114 88, 124 85, 130 89 C 136 79, 154 79, 159 89 C 166 88, 172 93, 170 98 Z"
+            fill={PAPER.ink}
+            fillOpacity={0.11}
+            transform="translate(1.5, 3)"
+          />
+          <Path
+            d="M 114 96 C 114 88, 124 85, 130 89 C 136 79, 154 79, 159 89 C 166 88, 172 93, 170 98 Z"
+            fill={PAPER.stickerWhite}
+            stroke="#E4D9C4"
+            strokeWidth={1}
+          />
+          {/* Left edge cloud */}
+          <Path
+            d="M -6 142 C -6 126, 12 120, 24 128 C 32 114, 52 118, 56 131 C 66 130, 74 136, 72 145 L -6 145 Z"
+            fill={PAPER.ink}
+            fillOpacity={0.1}
+            transform="translate(1.5, 3)"
+          />
+          <Path
+            d="M -6 142 C -6 126, 12 120, 24 128 C 32 114, 52 118, 56 131 C 66 130, 74 136, 72 145 L -6 145 Z"
+            fill={PAPER.stickerWhite}
+            stroke="#E4D9C4"
+            strokeWidth={1}
+          />
+          {/* Right edge cloud */}
+          <Path
+            d="M 342 152 C 342 142, 353 139, 360 143 C 367 132, 386 132, 393 142 C 400 142, 408 148, 408 156 L 342 156 Z"
+            fill={PAPER.ink}
+            fillOpacity={0.1}
+            transform="translate(1.5, 3)"
+          />
+          <Path
+            d="M 342 152 C 342 142, 353 139, 360 143 C 367 132, 386 132, 393 142 C 400 142, 408 148, 408 156 L 342 156 Z"
+            fill={PAPER.stickerWhite}
+            stroke="#E4D9C4"
+            strokeWidth={1}
+          />
+        </G>
+
+        {/* Distant muted sage-cream paper mountain hills */}
+        <Path
+          d="M -10 218 Q 78 176 168 208 Q 266 172 410 206 L 410 390 L -10 390 Z"
+          fill="#D3DFC8"
+          fillOpacity={0.78}
+        />
+
+        {/* Back pine cluster flanking left & right */}
+        {renderPine(46, 224, 0.72, 'light')}
+        {renderPine(22, 228, 0.92, 'dark')}
+        {renderPine(358, 224, 0.78, 'mid')}
+        {renderPine(386, 232, 0.95, 'dark')}
+
+        {/* Mid sage-green rolling paper hill with drop shadow & dashed stitched crest */}
+        <Path
+          d="M -10 232 Q 112 204 214 236 Q 312 204 410 230 L 410 400 L -10 400 Z"
+          fill={PAPER.ink}
+          fillOpacity={0.12}
+          transform="translate(0, -3)"
+        />
+        <Path
+          d="M -10 234 Q 112 206 214 238 Q 312 206 410 232 L 410 400 L -10 400 Z"
+          fill="#ABC396"
+        />
+        <Path
+          d="M -4 240 Q 112 212 214 244 Q 312 212 406 238"
+          fill="none"
+          stroke="#EAF2DE"
+          strokeOpacity={0.72}
+          strokeWidth={1.3}
+          strokeDasharray="4.5 3.5"
+        />
+
+        {/* Foreground darker sage-meadow cut-paper ridge */}
+        <Path
+          d="M -10 264 Q 96 230 202 272 Q 304 232 410 262 L 410 410 L -10 410 Z"
+          fill={PAPER.ink}
+          fillOpacity={0.14}
+          transform="translate(0, -3)"
+        />
+        <Path
+          d="M -10 266 Q 96 232 202 274 Q 304 234 410 264 L 410 410 L -10 410 Z"
+          fill="#92B07A"
+        />
+        <Path
+          d="M -4 272 Q 96 239 202 280 Q 304 240 406 270"
+          fill="none"
+          stroke="#DCE9CB"
+          strokeOpacity={0.74}
+          strokeWidth={1.3}
+          strokeDasharray="4.5 3.5"
+        />
+
+        {/* Cut-paper bushes & white meadow daisies */}
+        <Path
+          d="M 10 260 C 12 248, 26 246, 32 252 C 38 242, 54 244, 58 254 C 66 254, 70 260, 68 264 L 10 264 Z"
+          fill="#73955E"
+        />
+        <Path
+          d="M 332 260 C 334 250, 346 246, 354 252 C 362 242, 378 245, 382 254 C 390 254, 396 260, 394 264 L 332 264 Z"
+          fill="#73955E"
+        />
+        {renderDaisy(42, 268, 6.2)}
+        {renderDaisy(70, 276, 4.8)}
+        {renderDaisy(98, 256, 3.6)}
+        {renderDaisy(346, 272, 5.8)}
+        {renderDaisy(292, 252, 3.8)}
+
+        {/* Tiny cut-paper grass tufts */}
+        <Path
+          d="M 134 270 L 138 262 L 141 270 M 142 270 L 146 264 L 148 270"
+          fill="none"
+          stroke="#5B7D48"
+          strokeWidth={1.7}
+          strokeLinecap="round"
+        />
+        <Path
+          d="M 266 266 L 270 258 L 273 266 M 274 266 L 278 260 L 280 266"
+          fill="none"
+          stroke="#5B7D48"
+          strokeWidth={1.7}
+          strokeLinecap="round"
+        />
+
+        {/* Soft fade into warm cream paper behind lower half of Hero shadowbox */}
+        {HAS_SVG_GRADIENT && (
+          <Rect x="0" y="0" width="400" height="410" fill={`url(#hm-fade-${uid})`} />
+        )}
+      </Svg>
+    </View>
+  );
+});
+
+/** Cut-paper gold stars & confetti scraps orbiting the extruded TRIOEVO logo. */
+const LogoSparkles: React.FC = React.memo(function LogoSparkles() {
+  if (!HAS_SVG_CORE) return null;
+  return (
+    <View pointerEvents="none" style={styles.logoSparklesLayer}>
+      <Svg width="100%" height={84} viewBox="0 0 340 84" preserveAspectRatio="xMidYMid meet">
+        {/* Left 4-point gold sparkle + confetti */}
+        <Polygon
+          points="32,42 36,52 46,56 36,60 32,70 28,60 18,56 28,52"
+          fill={PAPER.gold}
+          stroke={PAPER.goldDark}
+          strokeWidth={0.9}
+        />
+        <Rect x={21} y={36} width={11} height={4} rx={2} fill={PAPER.goldLight} transform="rotate(18 26 38)" />
+        <Rect x={42} y={20} width={8} height={5} rx={1.2} fill="#88B685" transform="rotate(-24 46 22)" />
+        <Rect x={14} y={48} width={6} height={4} rx={1} fill="#88C0CE" transform="rotate(32 17 50)" />
+        <Rect x={39} y={67} width={9} height={3.5} rx={1.5} fill="#E08B67" transform="rotate(-40 43 68)" />
+
+        {/* Right cut-paper gold 5-point star + confetti */}
+        <Polygon
+          points="296,12 300,23 312,23 302,30 306,42 296,35 286,42 290,30 280,23 292,23"
+          fill={PAPER.ink}
+          fillOpacity={0.14}
+          transform="translate(1.5, 2.5)"
+        />
+        <Polygon
+          points="296,12 300,23 312,23 302,30 306,42 296,35 286,42 290,30 280,23 292,23"
+          fill={PAPER.gold}
+          stroke={PAPER.goldDark}
+          strokeWidth={1}
+          strokeLinejoin="round"
+        />
+        <Polygon
+          points="262,18 264.5,24 270.5,26.5 264.5,29 262,35 259.5,29 253.5,26.5 259.5,24"
+          fill={PAPER.gold}
+        />
+        <Polygon
+          points="244,8 245.5,12 249.5,13.5 245.5,15 244,19 242.5,15 238.5,13.5 242.5,12"
+          fill={PAPER.goldLight}
+        />
+        <Rect x={278} y={14} width={3.5} height={11} rx={1.5} fill={PAPER.goldDark} transform="rotate(14 280 19)" />
+        <Rect x={315} y={17} width={8} height={4.5} rx={1.2} fill="#7CAEB8" transform="rotate(-28 319 19)" />
+        <Rect x={300} y={53} width={6} height={6} rx={1.2} fill="#DF6E4B" transform="rotate(24 303 56)" />
+        <Rect x={304} y={39} width={11} height={3.5} rx={1.5} fill={PAPER.goldDark} transform="rotate(-20 309 40)" />
+      </Svg>
+    </View>
+  );
+});
+
+/** Miniature layered cut-paper meadow diorama inside the recessed Hero CardboardShadowbox. */
+const HeroDioramaBackdrop: React.FC = React.memo(function HeroDioramaBackdrop() {
+  if (!HAS_SVG_CORE) return null;
+  return (
+    <View pointerEvents="none" style={StyleSheet.absoluteFillObject}>
+      <Svg width="100%" height="100%" viewBox="0 0 320 140" preserveAspectRatio="xMidYMax slice">
+        {/* Warm recessed clouds */}
+        <Path
+          d="M 80 42 C 80 35, 90 32, 95 36 C 100 28, 116 28, 120 36 C 127 35, 132 40, 130 44 L 80 44 Z"
+          fill="#F5EEE0"
+          fillOpacity={0.92}
+        />
+        <Path
+          d="M 184 34 C 184 28, 193 26, 198 29 C 202 22, 214 22, 218 29 C 224 28, 228 32, 227 36 L 184 36 Z"
+          fill="#F5EEE0"
+          fillOpacity={0.9}
+        />
+        <Path
+          d="M 248 48 C 248 41, 258 38, 264 42 C 270 33, 286 33, 291 42 C 299 41, 305 46, 304 51 L 248 51 Z"
+          fill="#F5EEE0"
+          fillOpacity={0.9}
+        />
+
+        {/* Soft distant sage-beige hills inside box */}
+        <Path
+          d="M -6 104 Q 76 74 162 98 Q 248 72 326 98 L 326 144 L -6 144 Z"
+          fill="#B7C4AE"
+        />
+
+        {/* Miniature cut-paper pine trees flanking left & right */}
+        <G transform="translate(26, 108)">
+          <Rect x={-3} y={-10} width={6} height={12} fill="#6F4C32" />
+          <Polygon points="0,-32 -16,-8 16,-8" fill="#527B52" />
+          <Polygon points="0,-46 -12,-22 12,-22" fill="#638F60" />
+          <Polygon points="0,-58 -8,-36 8,-36" fill="#76A472" />
+        </G>
+        <G transform="translate(290, 108)">
+          <Rect x={-3} y={-10} width={6} height={12} fill="#6F4C32" />
+          <Polygon points="0,-30 -15,-8 15,-8" fill="#527B52" />
+          <Polygon points="0,-44 -11,-22 11,-22" fill="#638F60" />
+          <Polygon points="0,-55 -7.5,-35 7.5,-35" fill="#76A472" />
+        </G>
+
+        {/* Warm sandy kraft-meadow floor strip */}
+        <Path
+          d="M -6 112 Q 90 100 164 114 Q 246 102 326 112 L 326 144 L -6 144 Z"
+          fill="#DFD0B1"
+        />
+        {/* Left & right sage cut-paper hill mounds + grass blades */}
+        <Path
+          d="M -6 122 Q 46 98 118 124 L 118 144 L -6 144 Z"
+          fill="#8FAF7A"
+        />
+        <Path
+          d="M 192 126 Q 254 96 326 120 L 326 144 L 192 144 Z"
+          fill="#8FAF7A"
+        />
+        {/* Foreground cut-paper grass tufts */}
+        <Polygon points="0,144 4,114 14,132 22,110 30,134 38,118 46,144" fill="#668955" />
+        <Polygon points="266,144 274,118 282,134 292,108 302,132 312,112 322,144" fill="#668955" />
+        <Path
+          d="M 122 134 L 126 125 L 129 134 M 131 134 L 135 127 L 137 134"
+          fill="none"
+          stroke="#6A8C58"
+          strokeWidth={1.8}
+          strokeLinecap="round"
+        />
+        <Path
+          d="M 186 128 L 190 120 L 193 128 M 195 128 L 199 122 L 201 128"
+          fill="none"
+          stroke="#6A8C58"
+          strokeWidth={1.8}
+          strokeLinecap="round"
+        />
+      </Svg>
+    </View>
+  );
+});
+
+/** Cel-shaded cut-paper crossed swords die-cut sticker between Hero & Foe. */
+const CrossedSwordsSticker: React.FC = React.memo(function CrossedSwordsSticker() {
+  if (!HAS_SVG_CORE) return null;
+  return (
+    <PaperSticker borderPx={3} showShadow>
+      <Svg width={44} height={44} viewBox="0 0 48 48" pointerEvents="none">
+        {/* Back sword (bottom-left to top-right) */}
+        <G transform="rotate(45 24 24)">
+          <Path
+            d="M 21 5 L 24 1.5 L 27 5 L 27 31 L 21 31 Z"
+            fill="#CBD5E1"
+            stroke={PAPER.ink}
+            strokeWidth={2}
+            strokeLinejoin="round"
+          />
+          <Line x1={24} y1={5} x2={24} y2={29} stroke="#FFFFFF" strokeWidth={1.4} />
+          <Rect x={16} y={30} width={16} height={4.5} rx={2} fill="#D7B26A" stroke={PAPER.ink} strokeWidth={1.8} />
+          <Rect x={21.5} y={34.5} width={5} height={8} rx={1.5} fill="#8D5A36" stroke={PAPER.ink} strokeWidth={1.8} />
+          <Circle cx={24} cy={43.5} r={2.8} fill="#E6B84C" stroke={PAPER.ink} strokeWidth={1.6} />
+        </G>
+        {/* Front sword (bottom-right to top-left) */}
+        <G transform="rotate(-45 24 24)">
+          <Path
+            d="M 21 5 L 24 1.5 L 27 5 L 27 31 L 21 31 Z"
+            fill="#E2E8F0"
+            stroke={PAPER.ink}
+            strokeWidth={2}
+            strokeLinejoin="round"
+          />
+          <Line x1={24} y1={5} x2={24} y2={29} stroke="#FFFFFF" strokeWidth={1.5} />
+          <Rect x={16} y={30} width={16} height={4.5} rx={2} fill="#E6B84C" stroke={PAPER.ink} strokeWidth={1.8} />
+          <Rect x={21.5} y={34.5} width={5} height={8} rx={1.5} fill="#9C643C" stroke={PAPER.ink} strokeWidth={1.8} />
+          <Circle cx={24} cy={43.5} r={2.8} fill="#F2C744" stroke={PAPER.ink} strokeWidth={1.6} />
+        </G>
+      </Svg>
+    </PaperSticker>
+  );
+});
+
+/** Die-cut circular Starfall Summit mountain & shooting-star paper sticker medallion. */
+const SummitMedallion: React.FC = React.memo(function SummitMedallion() {
+  if (!HAS_SVG_CORE) return null;
+  return (
+    <PaperSticker borderPx={2.5} showShadow>
+      <Svg width={48} height={48} viewBox="0 0 52 52" pointerEvents="none">
+        <Circle cx={26} cy={26} r={23} fill="#25364A" stroke={PAPER.stickerWhite} strokeWidth={2.6} />
+        {/* Tiny night sky stars */}
+        <Circle cx={15} cy={14} r={1.3} fill="#FBF6EA" />
+        <Circle cx={23} cy={11} r={1.1} fill="#F9DF7B" />
+        <Circle cx={12} cy={22} r={1} fill="#FBF6EA" fillOpacity={0.8} />
+        {/* Layered cut-paper snowy peaks */}
+        <Polygon points="8,41 21,19 34,41" fill="#8FB1BC" />
+        <Polygon points="21,19 15,29 21,26 26,29" fill="#FBF8F1" />
+        <Polygon points="20,43 32,23 44,43" fill="#6F94A2" />
+        <Polygon points="32,23 27,31 32,29 37,31" fill="#FBF8F1" />
+        {/* Curved circle mask edge */}
+        <Circle cx={26} cy={26} r={22.4} fill="none" stroke={PAPER.stickerWhite} strokeWidth={2.4} />
+        {/* Golden shooting star + tail */}
+        <Path d="M 38 11 Q 44 8 48 6" stroke={PAPER.goldLight} strokeWidth={2.2} strokeLinecap="round" />
+        <Path d="M 38 14 Q 44 12 49 11" stroke={PAPER.gold} strokeWidth={1.4} strokeLinecap="round" />
+        <Polygon
+          points="36,8 38.2,13 43.5,13 39.2,16.2 40.8,21.2 36,18 31.2,21.2 32.8,16.2 28.5,13 33.8,13"
+          fill={PAPER.gold}
+          stroke="#B57F15"
+          strokeWidth={0.9}
+          strokeLinejoin="round"
+        />
+      </Svg>
+    </PaperSticker>
+  );
+});
+
+/** Die-cut circular concentric bullseye target sticker for Free Play. */
+const FreePlayTargetMedallion: React.FC = React.memo(function FreePlayTargetMedallion() {
+  if (!HAS_SVG_CORE) return null;
+  return (
+    <PaperSticker borderPx={2.5} showShadow>
+      <Svg width={46} height={46} viewBox="0 0 50 50" pointerEvents="none">
+        <Circle cx={24} cy={26} r={19} fill={PAPER.creamDeep} stroke="#D5C5AA" strokeWidth={1.4} />
+        <Circle cx={24} cy={26} r={15.5} fill="none" stroke="#2A3746" strokeWidth={3.6} />
+        <Circle cx={24} cy={26} r={9.5} fill="none" stroke="#2A3746" strokeWidth={3.4} />
+        <Circle cx={24} cy={26} r={4.2} fill="#2A3746" />
+        {/* Crisp arrow piercing center */}
+        <Line x1={25} y1={25} x2={41} y2={9} stroke="#2A3746" strokeWidth={3} strokeLinecap="round" />
+        <Polygon points="37,9 44,5 41,12" fill="#2A3746" />
+        <Polygon points="34,12 40,12 37,16" fill="#2A3746" />
+        <Polygon points="38,8 38,14 34,11" fill="#2A3746" />
+      </Svg>
+    </PaperSticker>
+  );
+});
+
+/** Tiny cut-paper 4-point sparkles accenting the right side of the Starfall Summit teal card. */
+const SummitCardSparkles: React.FC = React.memo(function SummitCardSparkles() {
+  if (!HAS_SVG_CORE) return null;
+  return (
+    <View pointerEvents="none" style={styles.summitSparkles}>
+      <Svg width={20} height={40} viewBox="0 0 24 44">
+        <Polygon
+          points="13,4 15.5,10.5 22,13 15.5,15.5 13,22 10.5,15.5 4,13 10.5,10.5"
+          fill={PAPER.goldLight}
+          stroke={PAPER.goldDark}
+          strokeWidth={0.6}
+        />
+        <Polygon
+          points="18,27 19.6,30.8 23.4,32.4 19.6,34 18,37.8 16.4,34 12.6,32.4 16.4,30.8"
+          fill={PAPER.gold}
+        />
+      </Svg>
+    </View>
+  );
+});
 
 function ModeCard({
   onPress,
@@ -128,7 +641,7 @@ function ModeCard({
 }) {
   const reducedMotion = useReducedMotion();
   const pressedSV = useSharedValue(0);
-  const pointerTilt = usePointerTilt({ maxDeg: 3, liftPx: 2, disabled });
+  const pointerTilt = usePointerTilt({ maxDeg: 2.5, liftPx: 2, disabled });
 
   useEffect(() => () => cancelAnimation(pressedSV), [pressedSV]);
 
@@ -171,34 +684,7 @@ function ModeCard({
     onPress();
   };
 
-  const variantStyles = {
-    spire: {
-      button: styles.spireButton,
-      iconBg: 'rgba(255, 255, 255, 0.16)',
-      iconColor: COLORS.canvasWhite,
-      textColor: COLORS.canvasWhite,
-      badgeBg: COLORS.deepOnyx,
-      badgeColor: COLORS.actionYellow,
-    },
-    prism: {
-      button: styles.prismButton,
-      iconBg: '#1E4C46',
-      iconColor: '#FFDE00',
-      textColor: COLORS.canvasWhite,
-      badgeBg: '#FFDE00',
-      badgeColor: '#121212',
-    },
-    freeplay: {
-      button: styles.freeplayButton,
-      iconBg: COLORS.paperBeige,
-      iconColor: COLORS.slateCharcoal,
-      textColor: COLORS.slateCharcoal,
-      badgeBg: COLORS.deepOnyx,
-      badgeColor: COLORS.actionYellow,
-    },
-  };
-
-  const v = variantStyles[variant];
+  const isDarkCard = variant === 'spire' || variant === 'prism';
 
   return (
     <Animated.View
@@ -215,45 +701,115 @@ function ModeCard({
         accessibilityLabel={accessibilityLabel ?? title}
         testID={`menu-${variant}`}
         style={[
-          styles.menuButton,
-          v.button,
+          styles.modeCardOuter,
+          isDarkCard ? styles.modeCardOuterFramed : styles.modeCardOuterCream,
+          PAPER_SHADOW.md,
           !disabled && WEB_POINTER,
           pressStyle,
         ]}
       >
-        <CardstockRim
-          tone={variant === 'freeplay' ? 'light' : 'dark'}
-          borderRadius={RADIUS.module}
+        {/* Preserved rim testID for backward compatibility */}
+        <View
+          pointerEvents="none"
           testID={`menu-${variant}-rim`}
+          style={[
+            styles.modeCardTopRim,
+            { backgroundColor: isDarkCard ? PAPER_RIM.light : PAPER_RIM.light },
+          ]}
         />
+
         <View
           style={[
-            styles.buttonIconContainer,
-            { backgroundColor: v.iconBg },
-            variant === 'prism' && styles.prismIconContainer,
-            variant === 'spire' && styles.spireIconContainer,
+            styles.modeCardInner,
+            variant === 'spire'
+              ? styles.spireInner
+              : variant === 'prism'
+                ? styles.prismInner
+                : styles.freeplayInner,
           ]}
         >
-          <Icon name={icon} size={22} color={v.iconColor} noShadow />
-        </View>
-        <View style={styles.buttonTextContainer}>
-          <View style={styles.buttonTitleRow}>
-            <Text style={[styles.menuButtonText, { color: v.textColor }]}>{title}</Text>
-            {badge && (
-              <View style={[styles.menuBadge, { backgroundColor: v.badgeBg }]}>
-                <Text style={[styles.menuBadgeText, { color: v.badgeColor }]}>{badge}</Text>
-              </View>
+          {/* Matte tactile paper grain overlay */}
+          <PaperTextureLayer
+            tone={isDarkCard ? 'felt' : 'cream'}
+            opacity={isDarkCard ? 0.44 : 0.58}
+          />
+
+          {/* Subtle saddle-stitch inset on dark construction-paper cards */}
+          {isDarkCard && (
+            <View
+              pointerEvents="none"
+              style={[
+                styles.modeCardStitch,
+                { borderColor: variant === 'spire' ? 'rgba(255, 250, 238, 0.24)' : 'rgba(249, 223, 123, 0.26)' },
+              ]}
+            />
+          )}
+
+          {/* Left die-cut sticker medallion */}
+          <View style={styles.modeMedallionSlot}>
+            {variant === 'spire' ? (
+              <SummitMedallion />
+            ) : variant === 'freeplay' ? (
+              <FreePlayTargetMedallion />
+            ) : (
+              <PaperSticker borderPx={2.5} showShadow>
+                <View style={styles.prismMedallion}>
+                  <Icon name={icon} size={22} color={PAPER.goldLight} noShadow />
+                </View>
+              </PaperSticker>
             )}
           </View>
-          <Text
-            style={[
-              styles.menuButtonSubtext,
-              WEB_TEXT_PRETTY,
-              { color: v.textColor, opacity: variant === 'spire' || variant === 'prism' ? 0.92 : 0.78 },
-            ]}
-          >
-            {subtitle}
-          </Text>
+
+          {/* Title + stitched patch + subtitle */}
+          <View style={styles.buttonTextContainer}>
+            <View style={styles.buttonTitleRow}>
+              <Text
+                style={[
+                  styles.menuButtonText,
+                  isDarkCard ? styles.menuButtonTextLight : styles.menuButtonTextDark,
+                ]}
+              >
+                {title}
+              </Text>
+              {badge && (
+                <View
+                  style={[
+                    styles.menuBadge,
+                    variant === 'spire'
+                      ? styles.spireBadgePatch
+                      : variant === 'prism'
+                        ? styles.prismBadgePatch
+                        : styles.freeplayBadgePatch,
+                  ]}
+                >
+                  <View pointerEvents="none" style={styles.menuBadgeStitch} />
+                  <Text
+                    style={[
+                      styles.menuBadgeText,
+                      variant === 'spire'
+                        ? styles.spireBadgeText
+                        : variant === 'prism'
+                          ? styles.prismBadgeText
+                          : styles.freeplayBadgeText,
+                    ]}
+                  >
+                    {badge}
+                  </Text>
+                </View>
+              )}
+            </View>
+            <Text
+              style={[
+                styles.menuButtonSubtext,
+                WEB_TEXT_PRETTY,
+                isDarkCard ? styles.menuButtonSubtextLight : styles.menuButtonSubtextDark,
+              ]}
+            >
+              {subtitle}
+            </Text>
+          </View>
+
+          {variant === 'spire' && <SummitCardSparkles />}
         </View>
       </AnimatedPressable>
     </Animated.View>
@@ -269,8 +825,12 @@ const MainMenu: React.FC<MainMenuProps> = ({
   onSelectOptions,
   onSelectLeaderboard,
 }) => {
+  const { width: winW } = useWindowDimensions();
+  const isNarrow = winW < 365;
   const reducedMotion = useReducedMotion();
   const { openStyleStore, getLoadout } = useWardrobe();
+  const heroTilt = usePointerTilt({ maxDeg: 2.5, liftPx: 2 });
+
   const adventureSave = useMemo(() => {
     try {
       return loadAdventureSave();
@@ -299,7 +859,7 @@ const MainMenu: React.FC<MainMenuProps> = ({
   const reactionSeq = useRef(1);
   const keyboardActive = useKeyboardActive();
 
-  // Choreographed mount entrance: title → hero card (primary hero) → mascot pop → subordinate shelf
+  // Choreographed mount entrance: title → hero card (primary hero) → subordinate shelf
   const titleO = useSharedValue(0);
   const titleY = useSharedValue(reducedMotion ? 0 : 10);
   const heroO = useSharedValue(0);
@@ -308,7 +868,7 @@ const MainMenu: React.FC<MainMenuProps> = ({
   const shelfO = useSharedValue(0);
   const shelfY = useSharedValue(reducedMotion ? 0 : 10);
 
-  // Tactile Hero CTA press (SCALE.press + bottom ledge push-down) & dual-layer mascot swap crossfade
+  // Tactile Hero CTA press & dual-layer mascot swap crossfade
   const heroPressSV = useSharedValue(0);
   const mascotSwapProgress = useSharedValue(1);
   const mascotLeanX = useSharedValue(0);
@@ -414,7 +974,6 @@ const MainMenu: React.FC<MainMenuProps> = ({
       ...(reducedMotion ? STAYS : {}),
     });
     if (!reducedMotion) {
-      // Mascot leans eagerly toward the Frontier Foe on Hero CTA press!
       mascotLeanX.value = withTiming(5, { duration: MS.feedback, easing: EASE.enter });
     }
   }, [heroPressSV, mascotLeanX, reducedMotion]);
@@ -508,6 +1067,7 @@ const MainMenu: React.FC<MainMenuProps> = ({
       return {
         title: 'Continue',
         subtitle: `${battleShort} · ${vsFoe}   ★ ${stars}`,
+        subtitlePrefix: `${battleShort} · ${vsFoe}`,
         isFresh: false,
         stars,
         frontierLevel: next,
@@ -662,15 +1222,11 @@ const MainMenu: React.FC<MainMenuProps> = ({
 
   const mascotOutWrapStyle = useAnimatedStyle(() => {
     const p = mascotSwapProgress.value;
-    // Lifted-floor crossfade preserves solid core opacity mid-swap and reaches 0 cleanly with zero white flash
     const outOpacity = p >= 0.999 ? 0 : (1 - p) * (1 + 0.55 * p);
     const outScale = reducedMotion ? 1 : 1 - 0.05 * p;
     return {
       opacity: outOpacity,
-      transform: [
-        { translateX: mascotLeanX.value },
-        { scale: outScale },
-      ],
+      transform: [{ translateX: mascotLeanX.value }, { scale: outScale }],
     };
   });
 
@@ -679,10 +1235,7 @@ const MainMenu: React.FC<MainMenuProps> = ({
     const inScale = reducedMotion ? 1 : 0.95 + 0.05 * p;
     return {
       opacity: p,
-      transform: [
-        { translateX: mascotLeanX.value },
-        { scale: inScale },
-      ],
+      transform: [{ translateX: mascotLeanX.value }, { scale: inScale }],
     };
   });
 
@@ -716,6 +1269,52 @@ const MainMenu: React.FC<MainMenuProps> = ({
 
   const insets = useContext(SafeAreaInsetsContext) ?? NO_INSETS;
 
+  const heroFooter = (
+    <Pressable
+      onPress={handleAdventurePress}
+      onPressIn={handleHeroPressIn}
+      onPressOut={handleHeroPressOut}
+      accessibilityRole="button"
+      accessibilityLabel={`Adventure: ${adventure.title}`}
+      testID="menu-adventure"
+      style={[styles.heroFooterPlaque, WEB_POINTER]}
+    >
+      <PaperTextureLayer tone="cream" opacity={0.22} blendMode="multiply" borderRadius={12} />
+      <View pointerEvents="none" style={styles.heroFooterCatchlight} />
+      <View pointerEvents="none" style={styles.heroFooterStitch} />
+
+      <View style={styles.heroTitleRow}>
+        <Text style={[styles.heroTitle, WEB_TEXT_BALANCE]}>{adventure.title}</Text>
+        {(adventure.isFresh || (keyboardActive && Platform.OS === 'web')) && (
+          <View style={styles.heroTitlePills}>
+            {adventure.isFresh && (
+              <View style={styles.heroBadge}>
+                <Text style={styles.heroBadgeText}>ADVENTURE</Text>
+              </View>
+            )}
+            {keyboardActive && Platform.OS === 'web' && (
+              <View style={styles.keycapBadge} testID="menu-enter-keycap">
+                <Text style={styles.keycapBadgeText}>ENTER</Text>
+              </View>
+            )}
+          </View>
+        )}
+      </View>
+      <Text style={[styles.heroSubtitle, WEB_TEXT_PRETTY]} numberOfLines={2}>
+        {'subtitlePrefix' in adventure && adventure.subtitlePrefix ? (
+          <>
+            {adventure.subtitlePrefix}
+            {'   '}
+            <Text style={styles.heroStarGlyph}>★</Text>
+            {` ${adventure.stars}`}
+          </>
+        ) : (
+          adventure.subtitle
+        )}
+      </Text>
+    </Pressable>
+  );
+
   return (
     <View
       style={[
@@ -728,12 +1327,18 @@ const MainMenu: React.FC<MainMenuProps> = ({
         },
       ]}
     >
+      {/* Full-bleed warm matte kraft-cream paper canvas */}
+      <PaperTextureLayer tone="cream" opacity={0.88} />
+
       <ScrollView
         style={styles.scroll}
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
       >
-        {/* Single-Row Top Perimeter Bar: compact icon-first controls (>=44x44 hit area, zero wrap on 320-390px) */}
+        {/* Cut-paper clouds, pines, stitched sage hills & white paper daisies */}
+        <HomePaperScenery />
+
+        {/* Single-Row Top Perimeter Bar: stitched warm-kraft/cream square paper tiles */}
         <View style={styles.topUtilityBar}>
           <View style={styles.utilityLeftGroup}>
             {onSelectLeaderboard && (
@@ -748,13 +1353,17 @@ const MainMenu: React.FC<MainMenuProps> = ({
                 accessibilityRole="button"
                 accessibilityLabel="Open Leaderboards and Friends"
                 style={({ pressed }) => [
-                  styles.utilityIconBtn,
-                  styles.ranksUtilityBtn,
+                  styles.utilityTile,
+                  styles.utilityTileGold,
+                  PAPER_SHADOW.sm,
                   pressed && styles.menuButtonPressed,
                   WEB_POINTER,
                 ]}
               >
-                <Icon name="lorc/trophy" size={18} color={COLORS.slateCharcoal} noShadow />
+                <View style={[styles.utilityTileInner, styles.utilityTileInnerGold]}>
+                  <View pointerEvents="none" style={styles.utilityTileStitch} />
+                  <Icon name="lorc/trophy" size={19} color="#B47C12" noShadow />
+                </View>
               </Pressable>
             )}
             {!adventure.isFresh && (
@@ -765,12 +1374,16 @@ const MainMenu: React.FC<MainMenuProps> = ({
                 accessibilityRole="link"
                 accessibilityLabel="Open TrioEvo Guide"
                 style={({ pressed }) => [
-                  styles.utilityIconBtn,
+                  styles.utilityTile,
+                  PAPER_SHADOW.sm,
                   pressed && styles.menuButtonPressed,
                   WEB_POINTER,
                 ]}
               >
-                <Icon name="lorc/open-book" size={18} color={COLORS.slateCharcoal} noShadow />
+                <View style={styles.utilityTileInner}>
+                  <View pointerEvents="none" style={styles.utilityTileStitch} />
+                  <Icon name="lorc/open-book" size={19} color="#A64B2A" noShadow />
+                </View>
               </Pressable>
             )}
           </View>
@@ -792,11 +1405,12 @@ const MainMenu: React.FC<MainMenuProps> = ({
               accessibilityLabel="Play music"
               style={({ pressed }) => [
                 styles.musicUnlockPill,
+                PAPER_SHADOW.sm,
                 pressed && styles.menuButtonPressed,
                 WEB_POINTER,
               ]}
             >
-              <Icon name="delapouite/sound-on" size={13} color={COLORS.slateCharcoal} noShadow />
+              <Icon name="delapouite/sound-on" size={13} color={PAPER.ink} noShadow />
               <Text style={styles.musicUnlockPillText} numberOfLines={1}>
                 Play music
               </Text>
@@ -815,13 +1429,16 @@ const MainMenu: React.FC<MainMenuProps> = ({
               accessibilityRole="button"
               accessibilityLabel={`Open Free Style Store for ${mascotCharacter.name}`}
               style={({ pressed }) => [
-                styles.utilityIconBtn,
-                styles.styleUtilityBtn,
+                styles.utilityTile,
+                PAPER_SHADOW.sm,
                 pressed && styles.menuButtonPressed,
                 WEB_POINTER,
               ]}
             >
-              <Icon name="delapouite/jester-hat" size={18} color={COLORS.slateCharcoal} noShadow />
+              <View style={styles.utilityTileInner}>
+                <View pointerEvents="none" style={styles.utilityTileStitch} />
+                <Icon name="delapouite/jester-hat" size={19} color="#9E3A2E" noShadow />
+              </View>
               {mascotEquippedCount > 0 && (
                 <View style={styles.styleCountDot}>
                   <Text style={styles.styleCountDotText}>{mascotEquippedCount}</Text>
@@ -840,29 +1457,57 @@ const MainMenu: React.FC<MainMenuProps> = ({
               accessibilityLabel="Options"
               testID="menu-options"
               style={({ pressed }) => [
-                styles.utilityIconBtn,
+                styles.utilityTile,
+                PAPER_SHADOW.sm,
                 pressed && styles.menuButtonPressed,
                 WEB_POINTER,
               ]}
             >
-              <Icon name="lorc/gear-hammer" size={18} color={COLORS.slateCharcoal} noShadow />
+              <View style={styles.utilityTileInner}>
+                <View pointerEvents="none" style={styles.utilityTileStitch} />
+                <Icon name="lorc/gear-hammer" size={19} color="#4A5564" noShadow />
+              </View>
             </Pressable>
           </View>
         </View>
 
-        {/* Title & Unified 1-Sentence Pitch (two-tone TRIO + EVO wordmark) */}
+        {/* Center Extruded Cut-Paper TRIOEVO Logo + Swallowtail Subtitle Ribbon */}
         <Animated.View style={[styles.titleSection, titleStyle]}>
-          <Text style={[styles.title, WEB_TEXT_BALANCE]} accessibilityLabel="TrioEvo">
-            TRIO<Text style={styles.titleAccent}>EVO</Text>
-          </Text>
-          <Text style={[styles.pitch, WEB_TEXT_PRETTY]} testID="menu-pitch">
-            {UNIFIED_ELEVATOR_PITCH}
-          </Text>
+          <View style={styles.logoFrame} accessibilityLabel="TrioEvo">
+            <LogoSparkles />
+            <PaperTitle
+              segments={TITLE_SEGMENTS}
+              size={isNarrow ? 42 : 52}
+              outlineColor={PAPER.stickerWhite}
+              extrudeColor={PAPER.kraftRim}
+              outlineWidth={isNarrow ? 4.5 : 5.5}
+              extrudeDepth={4}
+              textStyle={styles.logoPaperText}
+            />
+          </View>
+
+          <PaperRibbon
+            tone="cream"
+            foldedTails
+            size="md"
+            style={styles.subtitleRibbon}
+          >
+            <Text style={[styles.pitch, WEB_TEXT_PRETTY]} testID="menu-pitch">
+              {UNIFIED_ELEVATOR_PITCH}
+            </Text>
+          </PaperRibbon>
         </Animated.View>
 
-        {/* Dominant 2x Hero Play / Continue Storybook Card */}
+        {/* Dominant 3D Recessed Cardboard Shadowbox Hero Card */}
         <View style={styles.menuSection}>
-          <Animated.View style={[styles.heroStack, heroCardStyle]}>
+          <Animated.View
+            {...(heroTilt.pointerHandlers as Record<string, unknown>)}
+            style={[
+              styles.heroStack,
+              heroTilt.enabled ? heroTilt.tiltStyle : undefined,
+              heroCardStyle,
+            ]}
+          >
             {isBrandNewPlayer && (
               <Pressable
                 testID="menu-start-here"
@@ -877,9 +1522,17 @@ const MainMenu: React.FC<MainMenuProps> = ({
                   WEB_POINTER,
                 ]}
               >
-                <View style={styles.startHereBubble}>
+                <View style={[styles.startHereBubble, PAPER_SHADOW.sm]}>
+                  <WashiTape
+                    variant="gold"
+                    angle={14}
+                    width={36}
+                    height={11}
+                    opacity={0.82}
+                    style={styles.startHereTape}
+                  />
                   <View style={styles.startHerePill}>
-                    <Icon name="delapouite/sparkles" size={12} color={COLORS.deepOnyx} noShadow />
+                    <Icon name="delapouite/sparkles" size={12} color={PAPER.stickerWhite} noShadow />
                     <Text style={styles.startHerePillText}>START HERE!</Text>
                   </View>
                   <Text style={styles.startHereQuip}>{startHereQuip}</Text>
@@ -888,135 +1541,108 @@ const MainMenu: React.FC<MainMenuProps> = ({
               </Pressable>
             )}
 
-            <CardstockSurface
-              tone="light"
-              borderRadius={RADIUS.sheet}
-              tilt
-              maxDeg={3}
-              liftPx={2}
-              style={styles.heroCard}
-              testID="menu-hero-surface"
-            >
-            {/* Live Storybook Matchup Stage: Mascot (non-nested interactive swap/pop!) vs Living Frontier Foe */}
-            <View style={styles.heroStage} testID="menu-hero-stage">
-              <Pressable
-                testID="main-menu-mascot-tap"
-                onPress={handleMascotTap}
-                accessibilityRole="button"
-                accessibilityLabel={`Cheer ${mascotCharacter.name} and preview next companion`}
-                style={[
-                  styles.heroAvatarBadge,
-                  WEB_POINTER,
-                ]}
+            <View style={[styles.heroShadowWrap, PAPER_SHADOW.lg]}>
+              <CardboardShadowbox
+                testID="menu-hero-surface"
+                frameColor={PAPER.gold}
+                innerWallColor="#A68559"
+                backdropColor="#EDE0C7"
+                stageHeight={130}
+                radius={20}
+                bevelDepth={10}
+                style={styles.heroShadowboxClip}
+                footer={heroFooter}
               >
-                <Animated.View
-                  pointerEvents="none"
-                  style={[
-                    {
-                      position: 'absolute',
-                      width: 78,
-                      height: 78,
-                      borderRadius: 39,
-                      borderWidth: 3.5,
-                      borderColor: COLORS.actionYellow,
-                    },
-                    mascotRingStyle,
-                  ]}
-                />
-                {outgoingMascotCharacter && (
+              {/* Recessed miniature cut-paper meadow diorama stage */}
+              <View style={styles.heroStage} testID="menu-hero-stage">
+                <HeroDioramaBackdrop />
+
+                <Pressable
+                  testID="main-menu-mascot-tap"
+                  onPress={handleMascotTap}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Cheer ${mascotCharacter.name} and preview next companion`}
+                  style={[styles.heroAvatarBadge, WEB_POINTER]}
+                >
                   <Animated.View
                     pointerEvents="none"
-                    testID="main-menu-mascot-outgoing"
-                    style={[styles.mascotOutLayer, mascotOutWrapStyle]}
-                  >
+                    style={[
+                      {
+                        position: 'absolute',
+                        width: 82,
+                        height: 82,
+                        borderRadius: 41,
+                        borderWidth: 3.5,
+                        borderColor: PAPER.gold,
+                      },
+                      mascotRingStyle,
+                    ]}
+                  />
+                  {outgoingMascotCharacter && (
+                    <Animated.View
+                      pointerEvents="none"
+                      testID="main-menu-mascot-outgoing"
+                      style={[styles.mascotOutLayer, mascotOutWrapStyle]}
+                    >
+                      <FighterAvatar
+                        key={`out-${outgoingMascotCharacter.name}`}
+                        character={outgoingMascotCharacter}
+                        size={78}
+                        mood="idle"
+                        animate={false}
+                        lightweight
+                        paperCutout
+                        showStandeeBase
+                        testID="main-menu-mascot-prev"
+                      />
+                    </Animated.View>
+                  )}
+                  <Animated.View style={mascotWrapStyle}>
                     <FighterAvatar
-                      key={`out-${outgoingMascotCharacter.name}`}
-                      character={outgoingMascotCharacter}
-                      size={74}
-                      mood="idle"
-                      animate={false}
-                      lightweight
-                      testID="main-menu-mascot-prev"
+                      key={mascotCharacter.name}
+                      character={mascotCharacter}
+                      size={78}
+                      mood={heroPressed ? 'anticipation' : 'idle'}
+                      reaction={mascotReaction}
+                      paperCutout
+                      showStandeeBase
+                      testID="main-menu-mascot"
                     />
                   </Animated.View>
-                )}
-                <Animated.View style={mascotWrapStyle}>
-                  <FighterAvatar
-                    key={mascotCharacter.name}
-                    character={mascotCharacter}
-                    size={74}
-                    mood={heroPressed ? 'anticipation' : 'idle'}
-                    reaction={mascotReaction}
-                    testID="main-menu-mascot"
-                  />
-                </Animated.View>
-              </Pressable>
+                </Pressable>
 
-              <Pressable
-                onPress={handleAdventurePress}
-                onPressIn={handleHeroPressIn}
-                onPressOut={handleHeroPressOut}
-                accessibilityRole="button"
-                accessibilityLabel={`Next: ${formatBattleShort(adventure.frontierLevel.id)} ${formatVsFoe(adventure.frontierFoe.name, Boolean(adventure.frontierLevel.rules.sandbox))}`}
-                style={[
-                  styles.heroStageRight,
-                  WEB_POINTER,
-                ]}
-              >
-                <View style={styles.heroVsCenter}>
-                  <View style={styles.heroVsCrest}>
-                    <Icon name="lorc/crossed-swords" size={18} color={COLORS.slateCharcoal} noShadow />
+                <Pressable
+                  onPress={handleAdventurePress}
+                  onPressIn={handleHeroPressIn}
+                  onPressOut={handleHeroPressOut}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Next: ${formatBattleShort(adventure.frontierLevel.id)} ${formatVsFoe(adventure.frontierFoe.name, Boolean(adventure.frontierLevel.rules.sandbox))}`}
+                  style={[styles.heroStageRight, WEB_POINTER]}
+                >
+                  <View style={styles.heroVsCenter}>
+                    <CrossedSwordsSticker />
                   </View>
-                </View>
 
-                <View style={styles.heroFoeBadge} testID="menu-frontier-foe">
-                  <LivingBreath seedKey={`menu-foe-${adventure.frontierFoe.name}`} size={50} amplitude={0.038}>
-                    <EnemyAvatar
-                      enemy={adventure.frontierFoe}
-                      size={50}
-                      mood="idle"
-                      animate={false}
-                      lightweight
-                    />
-                  </LivingBreath>
-                </View>
-              </Pressable>
-            </View>
-
-            {/* Dominant Hero CTA Copy (non-nested Pressable compressing the entire Hero Card) */}
-            <Pressable
-              onPress={handleAdventurePress}
-              onPressIn={handleHeroPressIn}
-              onPressOut={handleHeroPressOut}
-              accessibilityRole="button"
-              accessibilityLabel={`Adventure: ${adventure.title}`}
-              testID="menu-adventure"
-              style={[
-                styles.heroBody,
-                WEB_POINTER,
-              ]}
-            >
-              <View style={styles.heroTitleRow}>
-                <Text style={[styles.heroTitle, WEB_TEXT_BALANCE]}>{adventure.title}</Text>
-                <View style={styles.heroTitlePills}>
-                  {adventure.isFresh && (
-                    <View style={styles.heroBadge}>
-                      <Text style={styles.heroBadgeText}>ADVENTURE</Text>
-                    </View>
-                  )}
-                  {keyboardActive && Platform.OS === 'web' && (
-                    <View style={styles.keycapBadge} testID="menu-enter-keycap">
-                      <Text style={styles.keycapBadgeText}>ENTER</Text>
-                    </View>
-                  )}
-                </View>
+                  <View style={styles.heroFoeBadge} testID="menu-frontier-foe">
+                    <LivingBreath seedKey={`menu-foe-${adventure.frontierFoe.name}`} size={60} amplitude={0.036}>
+                      <EnemyAvatar
+                        enemy={adventure.frontierFoe}
+                        size={60}
+                        mood="idle"
+                        animate={false}
+                        lightweight
+                        paperCutout
+                        showStandeeBase
+                      />
+                    </LivingBreath>
+                  </View>
+                </Pressable>
               </View>
-              <Text style={[styles.heroSubtitle, WEB_TEXT_PRETTY]}>{adventure.subtitle}</Text>
-            </Pressable>
-            </CardstockSurface>
+            </CardboardShadowbox>
+            </View>
           </Animated.View>
 
-          {/* Secondary Mode Shelf (Starfall Summit Roguelike immediately open from Day 1) */}
+          {/* Secondary Mode Shelf (Starfall Summit, Labs Prism Deck, Free Play) */}
           <Animated.View style={[styles.secondaryShelf, shelfStyle]}>
             <View style={styles.expandedModesStack}>
               {onSelectSpire && (
@@ -1054,7 +1680,7 @@ const MainMenu: React.FC<MainMenuProps> = ({
           </Animated.View>
         </View>
 
-        {/* Quiet Footer: subtle Discord & Guide links + Version (Ranks lives cleanly in top bar) */}
+        {/* Quiet Footer: Discord · Guide · Version on warm cream paper */}
         <View style={styles.bottomSection}>
           <View style={styles.footerActionRow}>
             <Pressable
@@ -1095,7 +1721,7 @@ const MainMenu: React.FC<MainMenuProps> = ({
                     WEB_POINTER,
                   ]}
                 >
-                  <Icon name="lorc/open-book" size={13} color={COLORS.slateCharcoal} noShadow />
+                  <Icon name="lorc/open-book" size={13} color={PAPER.ink} noShadow />
                   <Text style={styles.quietGuideText}>Guide</Text>
                 </Pressable>
               </>
@@ -1164,19 +1790,33 @@ const MainMenu: React.FC<MainMenuProps> = ({
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: COLORS.paperBeige,
+    backgroundColor: PAPER.creamDeep,
+    position: 'relative',
   },
   scroll: {
     flex: 1,
+    zIndex: 1,
   },
   content: {
+    position: 'relative',
     flexGrow: 1,
     justifyContent: 'space-between',
     paddingVertical: 14,
     paddingHorizontal: 16,
     gap: 14,
   },
+  sceneryBackdrop: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 410,
+    zIndex: 0,
+    overflow: 'hidden',
+  },
   topUtilityBar: {
+    position: 'relative',
+    zIndex: 4,
     flexDirection: 'row',
     flexWrap: 'nowrap',
     justifyContent: 'space-between',
@@ -1198,23 +1838,44 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 8,
   },
-  utilityIconBtn: {
+  utilityTile: {
     position: 'relative',
-    width: 40,
-    height: 40,
+    width: 44,
+    height: 44,
     borderRadius: 12,
+    padding: 3,
+    backgroundColor: PAPER.kraft,
+    borderWidth: 1.5,
+    borderBottomWidth: 3.5,
+    borderColor: PAPER.kraftRim,
+    borderBottomColor: PAPER.corrugated,
+  },
+  utilityTileGold: {
+    backgroundColor: PAPER.gold,
+    borderColor: PAPER.goldEdge,
+    borderBottomColor: '#A17415',
+  },
+  utilityTileInner: {
+    flex: 1,
+    borderRadius: 8.5,
+    backgroundColor: PAPER.cream,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: COLORS.ivoryCard,
-    borderWidth: 1.5,
-    borderBottomWidth: 3,
-    borderColor: 'rgba(56, 56, 56, 0.28)',
+    position: 'relative',
   },
-  ranksUtilityBtn: {
-    backgroundColor: '#FFF8DF',
+  utilityTileInnerGold: {
+    backgroundColor: '#FFF7D9',
   },
-  styleUtilityBtn: {
-    backgroundColor: '#FFF6D6',
+  utilityTileStitch: {
+    position: 'absolute',
+    top: 2,
+    right: 2,
+    bottom: 2,
+    left: 2,
+    borderRadius: 6.5,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: PAPER.stitchDark,
   },
   musicUnlockPill: {
     flexDirection: 'row',
@@ -1223,67 +1884,86 @@ const styles = StyleSheet.create({
     flexShrink: 1,
     gap: 4,
     height: 36,
-    paddingHorizontal: 9,
+    paddingHorizontal: 10,
     borderRadius: 999,
-    backgroundColor: '#FFF6D6',
+    backgroundColor: '#FFF6D8',
     borderWidth: 1.5,
     borderBottomWidth: 3,
-    borderColor: 'rgba(56, 56, 56, 0.28)',
+    borderColor: PAPER.kraftRim,
   },
   musicUnlockPillText: {
     fontFamily: BODY_FONT,
     fontSize: 11,
     fontWeight: '800',
-    color: COLORS.slateCharcoal,
+    color: PAPER.ink,
+    flexShrink: 1,
   },
   styleCountDot: {
     position: 'absolute',
-    top: -4,
-    right: -4,
-    minWidth: 16,
-    height: 16,
-    borderRadius: 8,
-    paddingHorizontal: 4,
-    backgroundColor: COLORS.deepOnyx,
+    top: -6,
+    right: -6,
+    minWidth: 20,
+    height: 20,
+    borderRadius: 10,
+    paddingHorizontal: 5,
+    backgroundColor: PAPER.crimson,
+    borderWidth: 2,
+    borderColor: PAPER.stickerWhite,
     alignItems: 'center',
     justifyContent: 'center',
+    zIndex: 6,
   },
   styleCountDotText: {
-    fontSize: 9.5,
+    fontSize: 10.5,
     fontWeight: '900',
     fontFamily: MONO_FONT,
     fontVariant: ['tabular-nums'],
-    color: COLORS.actionYellow,
+    color: '#FFFFFF',
   },
   titleSection: {
+    position: 'relative',
+    zIndex: 3,
     alignItems: 'center',
     width: '100%',
     maxWidth: 500,
     alignSelf: 'center',
-    gap: 4,
+    gap: 6,
+    marginTop: 2,
   },
-  title: {
-    fontFamily: DISPLAY_FONT,
-    fontSize: 38,
-    fontWeight: '900',
-    color: COLORS.slateCharcoal,
-    letterSpacing: 3.2,
-    textTransform: 'uppercase',
+  logoFrame: {
+    position: 'relative',
+    width: '100%',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 4,
   },
-  titleAccent: {
-    color: '#DF5A00',
+  logoSparklesLayer: {
+    position: 'absolute',
+    top: -8,
+    left: 0,
+    right: 0,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  logoPaperText: {
+    letterSpacing: 2.2,
+  },
+  subtitleRibbon: {
+    alignSelf: 'center',
+    maxWidth: '94%',
   },
   pitch: {
     fontFamily: BODY_FONT,
-    fontSize: 13,
-    lineHeight: 18,
-    fontWeight: '600',
-    color: COLORS.slateCharcoal,
-    opacity: 0.78,
+    fontSize: 12.5,
+    lineHeight: 16.5,
+    fontWeight: '800',
+    color: PAPER.ink,
     textAlign: 'center',
-    paddingHorizontal: 6,
+    flexShrink: 1,
   },
   menuSection: {
+    position: 'relative',
+    zIndex: 3,
     gap: 12,
     width: '100%',
     maxWidth: 520,
@@ -1292,39 +1972,54 @@ const styles = StyleSheet.create({
   heroStack: {
     width: '100%',
   },
+  heroShadowWrap: {
+    borderRadius: 20,
+  },
+  heroShadowboxClip: {
+    overflow: 'hidden',
+    shadowOpacity: 0,
+    elevation: 0,
+  },
   startHereWrap: {
     position: 'relative',
     alignSelf: 'flex-start',
     maxWidth: '100%',
-    marginHorizontal: 4,
-    marginBottom: -5,
-    zIndex: 3,
+    marginHorizontal: 6,
+    marginBottom: -4,
+    zIndex: 5,
   },
   startHereTilted: {
     transform: [{ rotate: '-1deg' }],
   },
   startHereBubble: {
+    position: 'relative',
     flexDirection: 'row',
     alignItems: 'center',
     flexWrap: 'wrap',
     gap: 6,
     maxWidth: '100%',
-    backgroundColor: '#FFFDF7',
+    backgroundColor: PAPER.cream,
     borderRadius: 12,
-    borderWidth: 2,
+    borderWidth: 1.5,
     borderBottomWidth: 3.5,
-    borderColor: COLORS.slateCharcoal,
+    borderColor: PAPER.kraftRim,
     paddingHorizontal: 10,
     paddingVertical: 6,
+  },
+  startHereTape: {
+    position: 'absolute',
+    top: -6,
+    right: 12,
+    zIndex: 6,
   },
   startHerePill: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: '#FF785A',
+    backgroundColor: PAPER.terracotta,
     borderRadius: 999,
-    borderWidth: 1.5,
-    borderColor: COLORS.slateCharcoal,
+    borderWidth: 1,
+    borderColor: '#9E4315',
     paddingHorizontal: 7,
     paddingVertical: 2,
   },
@@ -1332,14 +2027,14 @@ const styles = StyleSheet.create({
     fontSize: 10,
     fontWeight: '900',
     letterSpacing: 0.7,
-    color: COLORS.deepOnyx,
+    color: '#FFFFFF',
   },
   startHereQuip: {
     flexShrink: 1,
     fontSize: 12,
     lineHeight: 15.5,
     fontWeight: '800',
-    color: COLORS.deepOnyx,
+    color: PAPER.ink,
   },
   startHereTail: {
     position: 'absolute',
@@ -1347,82 +2042,102 @@ const styles = StyleSheet.create({
     bottom: -5,
     width: 11,
     height: 11,
-    backgroundColor: '#FFFDF7',
-    borderRightWidth: 2,
-    borderBottomWidth: 2,
-    borderColor: COLORS.slateCharcoal,
+    backgroundColor: PAPER.cream,
+    borderRightWidth: 1.5,
+    borderBottomWidth: 1.5,
+    borderColor: PAPER.kraftRim,
     transform: [{ rotate: '45deg' }],
   },
-  heroCard: {
-    minHeight: 144,
-    backgroundColor: COLORS.actionYellow,
-    borderRadius: RADIUS.sheet,
-    borderWidth: 2.5,
-    borderBottomWidth: 6,
-    borderColor: COLORS.slateCharcoal,
-    padding: 12,
-    gap: 10,
-  },
   heroStage: {
+    position: 'relative',
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-end',
     justifyContent: 'space-between',
-    backgroundColor: COLORS.ivoryCard,
-    borderRadius: concentricRadius(RADIUS.sheet, 12),
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    gap: 10,
+    minHeight: 114,
+    paddingHorizontal: 12,
+    paddingTop: 10,
+    paddingBottom: 8,
+    gap: 8,
+    overflow: 'hidden',
+    borderRadius: 8,
   },
   heroStageRight: {
     flex: 1,
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-end',
     justifyContent: 'space-between',
-    minHeight: 74,
+    minHeight: 82,
     gap: 8,
+    zIndex: 3,
   },
   heroAvatarBadge: {
     position: 'relative',
-    minWidth: 74,
-    minHeight: 74,
+    minWidth: 78,
+    minHeight: 82,
     alignItems: 'center',
-    justifyContent: 'center',
+    justifyContent: 'flex-end',
+    zIndex: 3,
   },
   mascotOutLayer: {
     ...StyleSheet.absoluteFillObject,
     alignItems: 'center',
-    justifyContent: 'center',
+    justifyContent: 'flex-end',
   },
   heroVsCenter: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  heroVsCrest: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    backgroundColor: COLORS.paperBeige,
-    alignItems: 'center',
-    justifyContent: 'center',
+    alignSelf: 'center',
   },
   heroFoeBadge: {
     alignItems: 'center',
-    justifyContent: 'center',
+    justifyContent: 'flex-end',
+    minWidth: 64,
+    minHeight: 74,
   },
-  heroBody: {
-    gap: 2,
-    paddingHorizontal: 4,
-    paddingVertical: 2,
-    minHeight: 50,
+  heroFooterPlaque: {
+    position: 'relative',
+    backgroundColor: PAPER.gold,
+    borderRadius: 13,
+    borderWidth: 1.5,
+    borderColor: PAPER.goldEdge,
+    borderBottomWidth: 4,
+    borderBottomColor: '#A17415',
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    alignItems: 'center',
     justifyContent: 'center',
+    gap: 2,
+    overflow: 'hidden',
+  },
+  heroFooterCatchlight: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 1.5,
+    backgroundColor: PAPER_RIM.light,
+    zIndex: 3,
+  },
+  heroFooterStitch: {
+    position: 'absolute',
+    top: 3.5,
+    right: 3.5,
+    bottom: 3.5,
+    left: 3.5,
+    borderRadius: 9,
+    borderWidth: 1.2,
+    borderStyle: 'dashed',
+    borderColor: 'rgba(116, 79, 14, 0.36)',
+    zIndex: 3,
   },
   heroTitleRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    justifyContent: 'center',
     flexWrap: 'wrap',
     gap: 8,
+    zIndex: 4,
   },
   heroTitlePills: {
     flexDirection: 'row',
@@ -1432,14 +2147,15 @@ const styles = StyleSheet.create({
   heroTitle: {
     fontFamily: DISPLAY_FONT,
     flexShrink: 1,
-    fontSize: 24,
+    fontSize: 25,
     fontWeight: '900',
-    color: COLORS.deepOnyx,
+    color: '#462D16',
     textTransform: 'uppercase',
-    letterSpacing: 1.1,
+    letterSpacing: 1.3,
+    textAlign: 'center',
   },
   heroBadge: {
-    backgroundColor: COLORS.deepOnyx,
+    backgroundColor: PAPER.ink,
     borderRadius: 6,
     paddingHorizontal: 8,
     paddingVertical: 3,
@@ -1448,14 +2164,14 @@ const styles = StyleSheet.create({
     fontSize: 10,
     fontWeight: '900',
     letterSpacing: 0.9,
-    color: COLORS.actionYellow,
+    color: PAPER.goldLight,
   },
   keycapBadge: {
-    backgroundColor: COLORS.canvasWhite,
+    backgroundColor: PAPER.cream,
     borderRadius: 5,
     borderWidth: 1.5,
     borderBottomWidth: 3,
-    borderColor: COLORS.slateCharcoal,
+    borderColor: PAPER.ink,
     paddingHorizontal: 7,
     paddingVertical: 2,
   },
@@ -1463,67 +2179,128 @@ const styles = StyleSheet.create({
     fontSize: 10,
     fontWeight: '900',
     fontFamily: MONO_FONT,
-    color: COLORS.deepOnyx,
+    color: PAPER.ink,
   },
   heroSubtitle: {
     fontFamily: BODY_FONT,
     fontSize: 13.5,
     lineHeight: 18,
-    fontWeight: '700',
-    color: COLORS.slateCharcoal,
-    opacity: 0.88,
+    fontWeight: '800',
+    color: '#4E341B',
+    textAlign: 'center',
+    zIndex: 4,
+    flexShrink: 1,
+  },
+  heroStarGlyph: {
+    color: '#FFF6B8',
+    textShadowColor: '#8A5C0C',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 1.2,
   },
   secondaryShelf: {
     gap: 10,
   },
   expandedModesStack: {
-    gap: 10,
+    gap: 11,
   },
-  menuButton: {
-    minHeight: 62,
+  modeCardOuter: {
+    position: 'relative',
+    borderRadius: 16,
+  },
+  modeCardOuterFramed: {
+    backgroundColor: PAPER.cream,
+    padding: 4,
+    borderWidth: 1.5,
+    borderColor: '#DACBB0',
+    borderBottomWidth: 3.5,
+    borderBottomColor: '#BDA988',
+  },
+  modeCardOuterCream: {
+    backgroundColor: PAPER.cream,
+    padding: 0,
+    borderWidth: 1.5,
+    borderColor: '#D8C9AE',
+    borderBottomWidth: 4,
+    borderBottomColor: '#BFA988',
+    overflow: 'hidden',
+  },
+  modeCardTopRim: {
+    position: 'absolute',
+    top: 0,
+    left: 10,
+    right: 10,
+    height: 1.2,
+    zIndex: 8,
+  },
+  modeCardInner: {
+    position: 'relative',
+    minHeight: 68,
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: COLORS.ivoryCard,
-    borderRadius: RADIUS.module,
-    borderWidth: 1.5,
-    borderBottomWidth: 3,
-    borderColor: 'rgba(56, 56, 56, 0.28)',
-    padding: 12,
-    gap: 12,
+    paddingHorizontal: 10,
+    paddingVertical: 11,
+    gap: 10,
     overflow: 'hidden',
+  },
+  spireInner: {
+    backgroundColor: PAPER.teal,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: PAPER.tealDark,
+  },
+  prismInner: {
+    backgroundColor: '#193D3B',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#102A28',
+  },
+  freeplayInner: {
+    backgroundColor: PAPER.cream,
+    borderRadius: 14,
+  },
+  modeCardStitch: {
+    position: 'absolute',
+    top: 3.5,
+    right: 3.5,
+    bottom: 3.5,
+    left: 3.5,
+    borderRadius: 9,
+    borderWidth: 1.2,
+    borderStyle: 'dashed',
+    zIndex: 3,
+  },
+  modeMedallionSlot: {
+    width: 48,
+    height: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+    zIndex: 4,
+  },
+  prismMedallion: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: '#254C49',
+    borderWidth: 2,
+    borderColor: PAPER.stickerWhite,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  summitSparkles: {
+    position: 'relative',
+    zIndex: 4,
+    flexShrink: 0,
+    marginLeft: -6,
   },
   menuButtonPressed: {
     transform: [{ scale: SCALE.press }, { translateY: 1.5 }],
     opacity: 0.94,
   },
-  spireButton: {
-    backgroundColor: COLORS.tealSurface,
-    borderColor: '#0A5852',
-  },
-  spireIconContainer: {
-    backgroundColor: 'rgba(255, 255, 255, 0.16)',
-  },
-  prismButton: {
-    backgroundColor: '#163A36',
-    borderColor: '#2B5B55',
-  },
-  prismIconContainer: {
-    backgroundColor: '#1E4C46',
-  },
-  freeplayButton: {
-    backgroundColor: COLORS.ivoryCard,
-  },
-  buttonIconContainer: {
-    width: 40,
-    height: 40,
-    borderRadius: concentricRadius(RADIUS.module, 12),
-    backgroundColor: COLORS.paperBeige,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
   buttonTextContainer: {
     flex: 1,
     minWidth: 0,
+    zIndex: 4,
   },
   buttonTitleRow: {
     flexDirection: 'row',
@@ -1534,36 +2311,82 @@ const styles = StyleSheet.create({
   },
   menuButtonText: {
     fontFamily: DISPLAY_FONT,
-    fontSize: 15.5,
-    fontWeight: '800',
-    color: COLORS.slateCharcoal,
+    fontSize: 15,
+    fontWeight: '900',
     textTransform: 'uppercase',
-    letterSpacing: 0.6,
+    letterSpacing: 0.35,
     flexShrink: 1,
   },
+  menuButtonTextLight: {
+    color: '#FFFDF7',
+  },
+  menuButtonTextDark: {
+    color: '#2A3746',
+  },
   menuBadge: {
-    backgroundColor: COLORS.deepOnyx,
-    borderRadius: 4,
-    paddingHorizontal: 6,
+    position: 'relative',
+    borderRadius: 6,
+    paddingHorizontal: 6.5,
     paddingVertical: 2,
+    borderWidth: 1.2,
+    overflow: 'hidden',
+  },
+  spireBadgePatch: {
+    backgroundColor: '#DF782E',
+    borderColor: '#A94F15',
+  },
+  prismBadgePatch: {
+    backgroundColor: PAPER.gold,
+    borderColor: PAPER.goldEdge,
+  },
+  freeplayBadgePatch: {
+    backgroundColor: PAPER.walnut,
+    borderColor: PAPER.ink,
+  },
+  menuBadgeStitch: {
+    position: 'absolute',
+    top: 1.5,
+    right: 1.5,
+    bottom: 1.5,
+    left: 1.5,
+    borderRadius: 4,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: 'rgba(255, 250, 238, 0.45)',
   },
   menuBadgeText: {
     fontFamily: MONO_FONT,
-    fontSize: 10,
+    fontSize: 9.5,
     fontWeight: '900',
-    letterSpacing: 0.6,
-    color: COLORS.actionYellow,
+    letterSpacing: 0.45,
+  },
+  spireBadgeText: {
+    color: '#341D0C',
+  },
+  prismBadgeText: {
+    color: PAPER.ink,
+  },
+  freeplayBadgeText: {
+    color: PAPER.goldLight,
   },
   menuButtonSubtext: {
     fontFamily: BODY_FONT,
     fontSize: 12.5,
-    fontWeight: '500',
-    color: COLORS.slateCharcoal,
+    lineHeight: 16.5,
+    fontWeight: '600',
     flexShrink: 1,
   },
+  menuButtonSubtextLight: {
+    color: '#E9F2EE',
+  },
+  menuButtonSubtextDark: {
+    color: '#5C4C3E',
+  },
   bottomSection: {
+    position: 'relative',
+    zIndex: 3,
     alignItems: 'center',
-    paddingTop: 2,
+    paddingTop: 4,
   },
   footerActionRow: {
     flexDirection: 'row',
@@ -1592,31 +2415,30 @@ const styles = StyleSheet.create({
   },
   quietDiscordText: {
     fontFamily: BODY_FONT,
-    fontSize: 12,
+    fontSize: 12.5,
     fontWeight: '700',
-    color: '#4F5BD5',
+    color: '#46526A',
   },
   quietGuideText: {
     fontFamily: BODY_FONT,
-    fontSize: 12,
+    fontSize: 12.5,
     fontWeight: '700',
-    color: COLORS.slateCharcoal,
-    opacity: 0.72,
+    color: PAPER.inkMuted,
   },
   footerDot: {
     fontSize: 12,
     fontWeight: '700',
-    color: COLORS.slateCharcoal,
-    opacity: 0.32,
+    color: PAPER.inkMuted,
+    opacity: 0.45,
   },
   footerText: {
     fontFamily: MONO_FONT,
     fontVariant: ['tabular-nums'],
-    fontSize: 11,
+    fontSize: 11.5,
     fontWeight: '600',
-    color: COLORS.slateCharcoal,
-    opacity: 0.52,
-    letterSpacing: 0.6,
+    color: PAPER.inkMuted,
+    opacity: 0.8,
+    letterSpacing: 0.5,
   },
   footerLegalRow: {
     flexDirection: 'row',
@@ -1631,8 +2453,8 @@ const styles = StyleSheet.create({
     fontFamily: BODY_FONT,
     fontSize: 11,
     fontWeight: '600',
-    color: COLORS.slateCharcoal,
-    opacity: 0.62,
+    color: PAPER.inkMuted,
+    opacity: 0.78,
   },
   quietLegalLink: {
     minHeight: 28,
@@ -1645,8 +2467,8 @@ const styles = StyleSheet.create({
     fontFamily: BODY_FONT,
     fontSize: 11,
     fontWeight: '700',
-    color: COLORS.slateCharcoal,
-    opacity: 0.72,
+    color: PAPER.inkMuted,
+    opacity: 0.85,
     textDecorationLine: 'underline',
   },
 });

@@ -2,12 +2,13 @@ import React from 'react';
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, { useAnimatedStyle } from 'react-native-reanimated';
 import { usePointerTilt } from '@/hooks/usePointerTilt';
-import { PAPER_RIM, RADIUS } from '@/utils/colors';
+import { PAPER, PAPER_RIM, PAPER_SHADOW, RADIUS, concentricRadius } from '@/utils/colors';
+import { PaperTextureLayer } from '@/utils/paperTextures';
 
 export type CardstockTone = 'light' | 'dark';
 
 export interface CardstockRimProps {
-  /** Warm catchlight contrast tone for light (ivory/yellow/mist) vs dark (walnut/onyx/teal) surfaces. */
+  /** Warm catchlight contrast tone for light (cream/gold/mist) vs dark (walnut/navy/teal) surfaces. */
   tone?: CardstockTone;
   /** Parent corner radius so the 1px top catchlight follows the curved edge cleanly. */
   borderRadius?: number;
@@ -42,7 +43,7 @@ export const CardstockRim: React.FC<CardstockRimProps> = ({
 
 export interface CardstockSurfaceProps {
   children: React.ReactNode;
-  /** Light cardstock vs dark walnut/onyx surface catchlight tone. */
+  /** Light cream cardstock vs dark walnut/navy surface catchlight tone. */
   tone?: CardstockTone;
   /** Outer surface corner radius (defaults to `RADIUS.module`). */
   borderRadius?: number;
@@ -54,13 +55,29 @@ export interface CardstockSurfaceProps {
   liftPx?: number;
   /** Disable tilt interaction while keeping the 1px papercraft rim. */
   disabled?: boolean;
+  /** Render a subtle seamless matte paper-fiber overlay inside the surface. Defaults to `true`. */
+  textured?: boolean;
+  /** Render an inset dashed saddle-stitch seam inside the card. Defaults to `false`. */
+  stitched?: boolean;
+  /** Optional custom stitch color (defaults to `PAPER.stitchDark` / `PAPER.stitchLight`). */
+  stitchColor?: string;
+  /** Optional warm tabletop shadow preset. Defaults to `'none'`. */
+  elevation?: 'none' | 'sm' | 'md' | 'lg';
   style?: StyleProp<ViewStyle>;
   testID?: string;
 }
 
+const ELEVATION_STYLES = {
+  none: undefined,
+  sm: PAPER_SHADOW.sm,
+  md: PAPER_SHADOW.md,
+  lg: PAPER_SHADOW.lg,
+} as const;
+
 /**
  * Tactile papercraft surface wrapper rendering a `pointerEvents="none"` 1px top-edge
- * warm cardstock catchlight (`PAPER_RIM`) plus optional `usePointerTilt` & sheen band
+ * warm cardstock catchlight (`PAPER_RIM`), subtle seamless paper-fiber grain,
+ * optional inset saddle-stitching, plus optional `usePointerTilt` & sheen band
  * on web fine-pointer devices.
  */
 export const CardstockSurface: React.FC<CardstockSurfaceProps> = ({
@@ -71,6 +88,10 @@ export const CardstockSurface: React.FC<CardstockSurfaceProps> = ({
   maxDeg = 3.5,
   liftPx = 2,
   disabled = false,
+  textured = true,
+  stitched = false,
+  stitchColor,
+  elevation = 'none',
   style,
   testID,
 }) => {
@@ -95,6 +116,7 @@ export const CardstockSurface: React.FC<CardstockSurfaceProps> = ({
   });
 
   const pointerProps = pointerTilt.pointerHandlers as Record<string, unknown>;
+  const resolvedStitch = stitchColor ?? (tone === 'dark' ? PAPER.stitchLight : PAPER.stitchDark);
 
   return (
     <Animated.View
@@ -102,16 +124,37 @@ export const CardstockSurface: React.FC<CardstockSurfaceProps> = ({
       {...pointerProps}
       style={[
         styles.surface,
+        ELEVATION_STYLES[elevation],
         { borderRadius },
         style,
         pointerTilt.enabled ? pointerTilt.tiltStyle : undefined,
       ]}
     >
+      {textured && (
+        <PaperTextureLayer
+          tone={tone === 'dark' ? 'walnut' : 'cream'}
+          opacity={tone === 'dark' ? 0.22 : 0.34}
+          blendMode={tone === 'dark' ? 'soft-light' : 'multiply'}
+          borderRadius={borderRadius}
+        />
+      )}
       <CardstockRim
         tone={tone}
         borderRadius={borderRadius}
         testID={testID ? `${testID}-rim` : 'cardstock-rim'}
       />
+      {stitched && (
+        <View
+          pointerEvents="none"
+          style={[
+            styles.stitchOverlay,
+            {
+              borderRadius: concentricRadius(borderRadius, 4, 4),
+              borderColor: resolvedStitch,
+            },
+          ]}
+        />
+      )}
       {pointerTilt.enabled && (
         <Animated.View
           pointerEvents="none"
@@ -140,6 +183,16 @@ const styles = StyleSheet.create({
     right: 0,
     height: 1,
     zIndex: 20,
+  },
+  stitchOverlay: {
+    position: 'absolute',
+    top: 4,
+    right: 4,
+    bottom: 4,
+    left: 4,
+    borderWidth: 1.25,
+    borderStyle: 'dashed',
+    zIndex: 18,
   },
   sheenBand: {
     position: 'absolute',

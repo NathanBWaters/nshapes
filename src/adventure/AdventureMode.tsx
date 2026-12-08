@@ -18,7 +18,7 @@ import { FightEffectsStorage } from '@/utils/fxSettingsStorage';
 import { SettingsSheet } from '@/components/SettingsSheet';
 import { SongSwitcherPill } from '@/components/SongSwitcherPill';
 import { WardrobeStorage } from '@/rig/wardrobeStore';
-import { COLORS } from '@/utils/colors';
+import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { MS } from '@/utils/motion';
 import { MusicStorage, SoundStorage } from '@/utils/storage';
 import { band, music, setMusicEnabled, setSfxOverride, sfx } from '@/audio';
@@ -1332,10 +1332,10 @@ const AdventureMode: React.FC<Props> = ({
             style={[
               st.mapUtilityRow,
               {
-                right: Math.max(12, insets.right + 8),
+                right: Math.max(8, insets.right + 6),
                 bottom: isShortLandscape
-                  ? Math.max(insets.bottom, 6) + 64
-                  : 88 + insets.bottom,
+                  ? Math.max(insets.bottom, 6) + 60
+                  : 82 + insets.bottom,
               },
             ]}
           >
@@ -1343,7 +1343,7 @@ const AdventureMode: React.FC<Props> = ({
               testID="adventure-leaderboard-trigger"
               accessibilityRole="button"
               accessibilityLabel="Leaderboards and Friends"
-              hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
+              hitSlop={{ top: 5, bottom: 5, left: 5, right: 5 }}
               activeOpacity={0.85}
               onPress={() => {
                 sfx('click');
@@ -1354,24 +1354,30 @@ const AdventureMode: React.FC<Props> = ({
                   { lockScope: false },
                 );
               }}
-              style={st.mapUtilityBtn}
+              style={[st.mapUtilityBtn, PAPER_SHADOW.sm]}
             >
-              <Icon name="lorc/trophy" size={17} color="#92400E" noShadow />
+              <View pointerEvents="none" style={st.mapUtilityStitch} />
+              <Icon name="lorc/trophy" size={16} color="#B47C12" noShadow />
             </TouchableOpacity>
-            <SongSwitcherPill iconOnly testID="map-song-switcher" />
+            <SongSwitcherPill
+              iconOnly
+              testID="map-song-switcher"
+              style={[st.mapUtilityBtn, PAPER_SHADOW.sm]}
+            />
             <TouchableOpacity
               testID="adventure-settings-trigger"
               accessibilityRole="button"
               accessibilityLabel="Settings"
-              hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
+              hitSlop={{ top: 5, bottom: 5, left: 5, right: 5 }}
               activeOpacity={0.85}
               onPress={() => {
                 sfx('click');
                 setOverlay({ kind: 'settings' });
               }}
-              style={st.mapUtilityBtn}
+              style={[st.mapUtilityBtn, PAPER_SHADOW.sm]}
             >
-              <Icon name="lorc/gear-hammer" size={17} color={COLORS.slateCharcoal} noShadow />
+              <View pointerEvents="none" style={st.mapUtilityStitch} />
+              <Icon name="lorc/gear-hammer" size={16} color={PAPER.ink} noShadow />
             </TouchableOpacity>
           </View>
         ) : (
@@ -1387,7 +1393,11 @@ const AdventureMode: React.FC<Props> = ({
                 },
               ]}
             >
-              <SongSwitcherPill compact testID="map-song-switcher" />
+              <SongSwitcherPill
+                compact
+                testID="map-song-switcher"
+                style={[st.songSwitcherCraftPill, PAPER_SHADOW.sm]}
+              />
             </View>
             <View
               pointerEvents="box-none"
@@ -1414,23 +1424,25 @@ const AdventureMode: React.FC<Props> = ({
                     { lockScope: false },
                   );
                 }}
-                style={st.mapUtilityBtn}
+                style={[st.mapUtilityBtn, PAPER_SHADOW.sm]}
               >
-                <Icon name="lorc/trophy" size={18} color="#92400E" noShadow />
+                <View pointerEvents="none" style={st.mapUtilityStitch} />
+                <Icon name="lorc/trophy" size={17} color="#B47C12" noShadow />
               </TouchableOpacity>
               <TouchableOpacity
                 testID="adventure-settings-trigger"
                 accessibilityRole="button"
                 accessibilityLabel="Settings"
-                hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
+                hitSlop={{ top: 5, bottom: 5, left: 5, right: 5 }}
                 activeOpacity={0.85}
                 onPress={() => {
                   sfx('click');
                   setOverlay({ kind: 'settings' });
                 }}
-                style={st.mapUtilityBtn}
+                style={[st.mapUtilityBtn, PAPER_SHADOW.sm]}
               >
-                <Icon name="lorc/gear-hammer" size={18} color={COLORS.slateCharcoal} noShadow />
+                <View pointerEvents="none" style={st.mapUtilityStitch} />
+                <Icon name="lorc/gear-hammer" size={17} color={PAPER.ink} noShadow />
               </TouchableOpacity>
             </View>
           </>
@@ -1497,19 +1509,37 @@ const st = StyleSheet.create({
     position: 'absolute',
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 5,
     zIndex: 40,
   },
   mapUtilityBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    backgroundColor: 'rgba(255, 253, 247, 0.94)',
+    position: 'relative',
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: PAPER.cream,
     borderWidth: 1.5,
-    borderBottomWidth: 2.5,
-    borderColor: COLORS.slateCharcoal,
+    borderBottomWidth: 3,
+    borderColor: PAPER.kraftDark,
+    borderBottomColor: PAPER.kraftRim,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  mapUtilityStitch: {
+    position: 'absolute',
+    top: 2.5,
+    right: 2.5,
+    bottom: 2.5,
+    left: 2.5,
+    borderRadius: 15,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: PAPER.stitchDark,
+  },
+  songSwitcherCraftPill: {
+    backgroundColor: PAPER.cream,
+    borderColor: PAPER.kraftDark,
+    borderBottomColor: PAPER.kraftRim,
   },
 });
 

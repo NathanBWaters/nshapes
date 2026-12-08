@@ -46,7 +46,7 @@ import {
 const MAX_ORBS = 3;
 /** Each orb leaves this long after the one before (and they all arrive together) */
 const ORB_GAP_MS = 45;
-const RAINBOW = ['#F0483E', '#F5B800', '#16AA98', '#3B82F6', '#9333EA'];
+const RAINBOW = ['#C93B36', '#F2C744', '#246960', '#1E73B8', '#8E62B8'];
 
 interface Size { w: number; h: number }
 

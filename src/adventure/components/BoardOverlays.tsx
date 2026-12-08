@@ -14,7 +14,7 @@ import Icon, { type IconName } from '@/components/Icon';
 import { useAppActive } from '@/hooks/useAppActive';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import type { Card } from '@/types';
-import { COLORS } from '@/utils/colors';
+import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { ACCESSIBLE, EASE, MS, SPRING, STAYS } from '@/utils/motion';
 import { SURGE_RULES } from '../data/rules';
 import { isCardSticky } from '../engine/cardPredicates';
@@ -332,18 +332,18 @@ const st = StyleSheet.create({
   slotOverlayGrid: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, padding: 5, gap: 5, zIndex: 24 },
   slotOverlayRow: { flex: 1, flexDirection: 'row', gap: 5, minHeight: 0 },
   slotOverlayCell: { flex: 1, minWidth: 0, minHeight: 0, position: 'relative' },
-  slotPowerSocketRim: { position: 'absolute', left: -1, right: -1, top: -1, bottom: -1, borderRadius: 12, borderWidth: 2, borderColor: '#D97706', backgroundColor: 'rgba(245, 158, 11, 0.08)' },
+  slotPowerSocketRim: { position: 'absolute', left: -1, right: -1, top: -1, bottom: -1, borderRadius: 12, borderWidth: 2, borderStyle: 'dashed', borderColor: PAPER.goldDark, backgroundColor: 'rgba(242, 199, 68, 0.10)' },
   slotPowerBadgeAnchor: { position: 'absolute', left: 0, right: 0, bottom: -3, alignItems: 'center' },
-  slotPowerBadge: { flexDirection: 'row', alignItems: 'center', gap: 2.5, backgroundColor: '#FEF3C7', borderRadius: 999, borderWidth: 1.5, borderBottomWidth: 2.5, borderColor: '#B45309', paddingHorizontal: 6, paddingVertical: 1 },
-  slotPowerBadgeText: { fontSize: 11, fontWeight: '900', color: '#78350F', fontVariant: ['tabular-nums'] },
-  stickyCardRim: { position: 'absolute', left: 1, right: 1, top: 1, bottom: 1, borderRadius: 11, borderWidth: 2.5, borderStyle: 'dashed', borderColor: '#B45309' },
+  slotPowerBadge: { flexDirection: 'row', alignItems: 'center', gap: 2.5, backgroundColor: PAPER.cream, borderRadius: 999, borderWidth: 1.5, borderBottomWidth: 2.5, borderColor: PAPER.goldEdge, paddingHorizontal: 6, paddingVertical: 1, ...PAPER_SHADOW.sm },
+  slotPowerBadgeText: { fontSize: 11, fontWeight: '900', color: '#78480E', fontVariant: ['tabular-nums'] },
+  stickyCardRim: { position: 'absolute', left: 2, right: 2, top: 2, bottom: 2, borderRadius: 10, borderWidth: 2, borderStyle: 'dashed', borderColor: PAPER.terracotta },
   boardCueOverlay: { position: 'absolute', left: 4, right: 4, top: 4, bottom: 4, borderRadius: 12, borderWidth: 2.5, alignItems: 'center', justifyContent: 'center', zIndex: 35 },
-  boardCuePill: { flexDirection: 'row', alignItems: 'center', gap: 5, borderRadius: 999, borderWidth: 2, borderColor: INK, paddingHorizontal: 12, paddingVertical: 5 },
-  boardCueText: { fontSize: 12.5, fontWeight: '900', color: COLORS.canvasWhite, letterSpacing: 0.8 },
-  surgeBar: { flex: 1, minWidth: 0, minHeight: 22, borderRadius: 999, borderWidth: 1.5, borderColor: INK, backgroundColor: TONE.surgePale, overflow: 'hidden', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8, paddingVertical: 1, gap: 4 },
+  boardCuePill: { flexDirection: 'row', alignItems: 'center', gap: 5, borderRadius: 10, borderWidth: 2.5, borderBottomWidth: 3.5, borderColor: PAPER.stickerWhite, paddingHorizontal: 13, paddingVertical: 5, ...PAPER_SHADOW.md },
+  boardCueText: { fontSize: 12.5, fontWeight: '900', color: '#FFFDF7', letterSpacing: 0.8 },
+  surgeBar: { flex: 1, minWidth: 0, minHeight: 22, borderRadius: 999, borderWidth: 1.5, borderBottomWidth: 2.5, borderColor: PAPER.kraftRim, backgroundColor: PAPER.roseBanner, overflow: 'hidden', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8, paddingVertical: 1, gap: 4, ...PAPER_SHADOW.sm },
   surgeBarCompact: { flex: 1, paddingHorizontal: 6 },
   surgeBarSoon: { borderColor: TONE.surge },
-  surgeBarLive: { borderColor: TONE.surge, backgroundColor: '#9D174D' },
+  surgeBarLive: { borderColor: PAPER.stickerWhite, backgroundColor: '#982152' },
   surgeFill: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: '#FBCFE8', transformOrigin: 'left center' },
   surgeFillLive: { backgroundColor: TONE.surge },
   surgePulseRing: { ...StyleSheet.absoluteFillObject, borderRadius: 999, borderWidth: 2, borderColor: TONE.surge },

@@ -24,7 +24,7 @@ import Animated, {
 import Icon, { IconName } from '@/components/Icon';
 import { useAppActive } from '@/hooks/useAppActive';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
-import { COLORS } from '@/utils/colors';
+import { PAPER, PAPER_RIM, PAPER_SHADOW, RADIUS } from '@/utils/colors';
 import { DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
 import { BTN_PRESS, EASE, MODAL_MOTION, MS, SPRING, STAYS, reducedMs } from '@/utils/motion';
 import { WEB_POINTER, WEB_TAP_CLEAN } from '@/utils/webStyle';
@@ -160,12 +160,43 @@ export const Btn: React.FC<{
   disabled?: boolean;
   style?: ViewStyle;
   small?: boolean;
+  stitched?: boolean;
   testID?: string;
-}> = ({ label, onPress, variant = 'primary', icon, disabled, style, small, testID }) => {
+}> = ({ label, onPress, variant = 'primary', icon, disabled, style, small, stitched, testID }) => {
   const reducedMotion = useReducedMotion();
   const pressed = useSharedValue(0);
-  const bg = variant === 'primary' ? COLORS.actionYellow : variant === 'dark' ? COLORS.deepOnyx : variant === 'ghost' ? 'transparent' : COLORS.canvasWhite;
-  const fg = variant === 'dark' ? COLORS.canvasWhite : INK;
+  const bg =
+    variant === 'primary'
+      ? PAPER.gold
+      : variant === 'dark'
+        ? PAPER.walnut
+        : variant === 'ghost'
+          ? 'transparent'
+          : PAPER.cream;
+  const fg = variant === 'dark' ? PAPER.cream : INK;
+  const borderColor =
+    variant === 'ghost'
+      ? 'transparent'
+      : variant === 'primary'
+        ? PAPER.goldEdge
+        : variant === 'dark'
+          ? PAPER.ink
+          : PAPER.kraftRim;
+  const bottomBorderColor =
+    variant === 'ghost'
+      ? 'transparent'
+      : variant === 'primary'
+        ? '#9B7012'
+        : variant === 'dark'
+          ? '#221A14'
+          : PAPER.kraftDark;
+  const showStitch = stitched ?? variant !== 'ghost';
+  const stitchColor =
+    variant === 'dark'
+      ? PAPER.stitchLight
+      : variant === 'primary'
+        ? 'rgba(116, 79, 14, 0.48)'
+        : PAPER.stitchDark;
   const pushY = small ? BTN_PRESS.smallTranslateY : BTN_PRESS.translateY;
 
   useEffect(() => {
@@ -224,24 +255,47 @@ export const Btn: React.FC<{
       onPressOut={handlePressOut}
       disabled={disabled}
       style={[
+        !disabled && WEB_POINTER,
+        WEB_TAP_CLEAN,
         styles.btn,
+        variant !== 'ghost' && PAPER_SHADOW.sm,
         small && styles.btnSmall,
         {
           backgroundColor: bg,
           opacity: disabled ? 0.45 : 1,
-          borderColor: variant === 'ghost' ? 'transparent' : INK,
+          borderColor,
+          borderBottomColor: bottomBorderColor,
         },
         style,
         pressStyle,
       ]}
     >
+      {variant !== 'ghost' && (
+        <View
+          pointerEvents="none"
+          style={[
+            styles.btnTopRim,
+            { backgroundColor: variant === 'dark' ? PAPER_RIM.dark : PAPER_RIM.light },
+          ]}
+        />
+      )}
+      {showStitch && (
+        <View
+          pointerEvents="none"
+          style={[
+            styles.btnStitch,
+            small && styles.btnStitchSmall,
+            { borderColor: stitchColor },
+          ]}
+        />
+      )}
       {icon && <Icon name={icon} size={small ? 14 : 18} color={fg} />}
       <Text style={[styles.btnText, small && styles.btnTextSmall, { color: fg }]}>{label}</Text>
     </AnimatedPressable>
   );
 };
 
-export const StarRow: React.FC<{ stars: number; size?: number; max?: number; animateFrom?: number; color?: string }> = ({ stars, size = 18, max = 3, animateFrom, color = '#F5B800' }) => (
+export const StarRow: React.FC<{ stars: number; size?: number; max?: number; animateFrom?: number; color?: string }> = ({ stars, size = 18, max = 3, animateFrom, color = PAPER.gold }) => (
   <View style={{ flexDirection: 'row', gap: 2 }}>
     {Array.from({ length: max }).map((_, i) => (
       <AnimatedStar key={i} filled={i < stars} size={size} delay={animateFrom !== undefined && i >= animateFrom && i < stars ? starPopDelayMs(i - animateFrom) : -1} color={color} />
@@ -286,9 +340,23 @@ export const AnimatedStar: React.FC<{ filled: boolean; size: number; delay: numb
   const glyph = { fontSize: size, lineHeight: size * 1.1, width: size * 1.05, textAlign: 'center' as const };
   return (
     <View style={{ width: size * 1.05, height: size * 1.1 }}>
-      <Text style={[glyph, StyleSheet.absoluteFillObject, { color: '#D9D2C7' }]}>★</Text>
+      <Text style={[glyph, StyleSheet.absoluteFillObject, { color: '#DDD0BC' }]}>★</Text>
       {filled && (
-        <Animated.Text style={[glyph, StyleSheet.absoluteFillObject, { color, textShadowColor: INK, textShadowRadius: size > 30 ? 2 : 0.5 }, st]}>★</Animated.Text>
+        <Animated.Text
+          style={[
+            glyph,
+            StyleSheet.absoluteFillObject,
+            {
+              color,
+              textShadowColor: INK,
+              textShadowOffset: { width: 0, height: 1 },
+              textShadowRadius: size > 30 ? 2 : 0.75,
+            },
+            st,
+          ]}
+        >
+          ★
+        </Animated.Text>
       )}
     </View>
   );
@@ -296,17 +364,45 @@ export const AnimatedStar: React.FC<{ filled: boolean; size: number; delay: numb
 
 /** Text heart — crisper than the icon set's heart at small sizes. */
 export const Heart: React.FC<{ size?: number; filled?: boolean }> = ({ size = 16, filled = true }) => (
-  <Text style={{ fontSize: size, lineHeight: size * 1.15, color: filled ? COLORS.impactRed : '#C9C2B8' }}>{filled ? '♥' : '♡'}</Text>
+  <Text
+    style={{
+      fontSize: size,
+      lineHeight: size * 1.15,
+      color: filled ? PAPER.crimson : '#CFC1AE',
+      textShadowColor: filled ? 'rgba(54, 41, 32, 0.22)' : 'transparent',
+      textShadowOffset: { width: 0, height: 1 },
+      textShadowRadius: filled ? 1 : 0,
+    }}
+  >
+    {filled ? '♥' : '♡'}
+  </Text>
 );
 
 export const CoinPill: React.FC<{ coins: number; style?: ViewStyle; dark?: boolean; compact?: boolean }> = ({ coins, style, dark, compact }) => (
-  <View style={[styles.pill, compact && styles.pillCompact, dark && { backgroundColor: COLORS.deepOnyx, borderColor: COLORS.deepOnyx }, style]}>
-    <Icon name="lorc/crown-coin" size={compact ? 13 : 16} color="#E0A800" />
-    <Text style={[styles.pillText, compact && styles.pillTextCompact, dark && { color: COLORS.canvasWhite }]}>{coins.toLocaleString()}</Text>
+  <View
+    style={[
+      styles.pill,
+      PAPER_SHADOW.sm,
+      compact && styles.pillCompact,
+      dark && { backgroundColor: PAPER.walnut, borderColor: PAPER.kraftDark },
+      style,
+    ]}
+  >
+    {!compact && (
+      <View
+        pointerEvents="none"
+        style={[
+          styles.pillStitch,
+          { borderColor: dark ? PAPER.stitchLight : PAPER.stitchDark },
+        ]}
+      />
+    )}
+    <Icon name="lorc/crown-coin" size={compact ? 13 : 16} color={dark ? PAPER.goldLight : PAPER.goldDark} />
+    <Text style={[styles.pillText, compact && styles.pillTextCompact, dark && { color: PAPER.cream }]}>{coins.toLocaleString()}</Text>
   </View>
 );
 
-export const Eyebrow: React.FC<{ text: string; color?: string }> = ({ text, color = COLORS.actionYellow }) => (
+export const Eyebrow: React.FC<{ text: string; color?: string }> = ({ text, color = PAPER.gold }) => (
   <View style={[styles.eyebrow, { backgroundColor: color }]}>
     <Text style={styles.eyebrowText}>{text}</Text>
   </View>
@@ -517,38 +613,83 @@ export const Skulls: React.FC<{ n: number; size?: number }> = ({ n, size = 14 })
 
 const styles = StyleSheet.create({
   btn: {
+    position: 'relative',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
     paddingVertical: 12,
     paddingHorizontal: 18,
-    borderRadius: 6,
-    borderWidth: 2,
+    borderRadius: RADIUS.button,
+    borderWidth: 1.5,
     borderBottomWidth: 4,
+    overflow: 'hidden',
   },
   btnSmall: { paddingVertical: 6, paddingHorizontal: 10, borderBottomWidth: 3 },
+  btnTopRim: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 1.5,
+  },
+  btnStitch: {
+    position: 'absolute',
+    top: 3,
+    right: 3,
+    bottom: 3,
+    left: 3,
+    borderRadius: Math.max(3, RADIUS.button - 3),
+    borderWidth: 1.1,
+    borderStyle: 'dashed',
+  },
+  btnStitchSmall: {
+    top: 2,
+    right: 2,
+    bottom: 2,
+    left: 2,
+  },
   btnText: { fontFamily: DISPLAY_FONT, fontWeight: '800', fontSize: 15, letterSpacing: 1, textTransform: 'uppercase' },
   btnTextSmall: { fontSize: 12 },
   pill: {
+    position: 'relative',
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
-    backgroundColor: COLORS.canvasWhite,
-    borderColor: INK,
-    borderWidth: 2,
+    gap: 5,
+    backgroundColor: PAPER.cream,
+    borderColor: PAPER.kraftRim,
+    borderWidth: 1.5,
+    borderBottomWidth: 2.5,
     borderRadius: 999,
-    paddingHorizontal: 10,
+    paddingHorizontal: 11,
     paddingVertical: 4,
+  },
+  pillStitch: {
+    position: 'absolute',
+    top: 2,
+    right: 3,
+    bottom: 2,
+    left: 3,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderStyle: 'dashed',
   },
   pillCompact: {
     gap: 3,
     borderWidth: 1.5,
-    paddingHorizontal: 6,
+    borderBottomWidth: 2,
+    paddingHorizontal: 7,
     paddingVertical: 1.5,
   },
   pillText: { fontFamily: MONO_FONT, fontWeight: '800', color: INK, fontSize: 14, fontVariant: ['tabular-nums'] },
   pillTextCompact: { fontSize: 11, fontWeight: '900' },
-  eyebrow: { alignSelf: 'flex-start', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 4, borderWidth: 1.5, borderColor: INK },
+  eyebrow: {
+    alignSelf: 'flex-start',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 5,
+    borderWidth: 1.5,
+    borderColor: PAPER.kraftRim,
+  },
   eyebrowText: { fontFamily: DISPLAY_FONT, fontWeight: '800', fontSize: 11, letterSpacing: 1.5, color: INK, textTransform: 'uppercase' },
 });

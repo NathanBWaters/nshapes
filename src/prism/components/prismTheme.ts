@@ -1,11 +1,12 @@
 /**
- * Prism Deck shared evening tabletop ink-teal & Storybook brass theme,
- * number formatters, Charm/Edition visual metadata, Colorblind shape palette,
- * and SFX gateway. Harmonized with NShapes' Tactile Tabletop Storybook ink
- * (`#383838`), ivory cardstock (`#FFFDF7`), and warm Action Yellow brass.
+ * Prism Deck shared dark forest-felt construction-paper & gold cardstock tabletop
+ * theme, number formatters, Charm/Edition visual metadata, Colorblind shape palette,
+ * and SFX gateway. Harmonized with TrioEvo's Papercraft × Cel-Shaded Anime `PAPER`
+ * tokens (`PAPER.cream`, `PAPER.kraft`, `PAPER.gold`, `PAPER.ink`, `PAPER.teal`,
+ * warm stitched seams, and `PaperTextureLayer tone="felt"`).
  */
 import { COLOR_BADGE_LETTER, getCardShapeColor } from '@/utils/cardVisuals';
-import { COLORS } from '@/utils/colors';
+import { PAPER } from '@/utils/colors';
 import { playSound, type SoundCategory } from '@/utils/sounds';
 import { selectionHaptic, triggerHaptic, type HapticType } from '@/utils/haptics';
 import { SoundStorage } from '@/utils/storage';
@@ -13,34 +14,55 @@ import { EDITIONS } from '../data/cards';
 import type { CardEdition, CharmRole, PrismColor } from '../types';
 
 export const PRISM_THEME = {
-  // Core contract palette — harmonized evening Storybook ink-teal tabletop
+  // Core contract palette — dark forest-felt construction-paper & gold cardstock tabletop
   feltBg: '#102B26',
-  feltSurface: '#163A36',
-  feltElevated: '#1E4942',
-  feltBorder: '#385E56',
-  gold: COLORS.actionYellow,
-  goldDark: '#C89B1E',
-  chipsBlue: '#38BDF8',
-  multRed: '#F43F5E',
-  xMultPurple: '#C084FC',
-  econGreen: '#34D399',
-  textPrimary: '#FFFDF7',
-  textMuted: '#B2C8C0',
-  danger: '#DC2626',
-  cardWhite: COLORS.ivoryCard,
-  cardBorder: COLORS.slateCharcoal,
+  feltSurface: '#173934',
+  feltElevated: '#1F4B44',
+  feltBorder: '#3C695F',
+  gold: PAPER.gold,
+  goldDark: PAPER.goldDark,
+  goldEdge: PAPER.goldEdge,
+  chipsBlue: '#4CC3F7',
+  multRed: '#F4506B',
+  xMultPurple: '#C68EFE',
+  econGreen: '#38D99B',
+  textPrimary: PAPER.cream,
+  textMuted: '#BDD1C8',
+  danger: PAPER.crimson,
+  dangerDark: PAPER.crimsonDark,
+  cardWhite: PAPER.cream,
+  cardBorder: PAPER.ink,
+  cardLedge: PAPER.kraftDark,
 
-  // Extended tabletop-ink accents
-  feltDeep: '#0B1F1C',
-  brassLight: '#FEF08A',
-  brassBg: 'rgba(255, 222, 0, 0.14)',
-  chipsBg: '#0C344D',
-  multBg: '#4C1124',
-  xMultBg: '#361554',
-  econBg: '#0E3A2B',
-  bossBg: '#360F1C',
+  // Papercraft kraft, cream, sepia ink & saddle-stitched thread tokens
+  cream: PAPER.cream,
+  creamDeep: PAPER.creamDeep,
+  creamMuted: PAPER.creamMuted,
+  kraft: PAPER.kraft,
+  kraftLight: PAPER.kraftLight,
+  kraftDark: PAPER.kraftDark,
+  kraftRim: PAPER.kraftRim,
+  corrugated: PAPER.corrugated,
+  ink: PAPER.ink,
+  inkMuted: PAPER.inkMuted,
+  teal: PAPER.teal,
+  tealDark: PAPER.tealDark,
+  stitchLight: PAPER.stitchLight,
+  stitchDark: PAPER.stitchDark,
+  stitchFelt: 'rgba(215, 190, 150, 0.34)',
+  stitchGold: 'rgba(242, 199, 68, 0.52)',
+
+  // Extended forest-felt & cardstock accents
+  feltDeep: '#0B201C',
+  brassLight: PAPER.goldLight,
+  brassBg: 'rgba(242, 199, 68, 0.16)',
+  chipsBg: '#0E364D',
+  multBg: '#4C1425',
+  xMultBg: '#371754',
+  econBg: '#0F3C2C',
+  bossBg: '#3A111D',
   bossBorder: '#E11D48',
-  utilityTeal: '#2DD4BF',
+  utilityTeal: '#32D8C4',
 } as const;
 
 export const PRISM_COLORBLIND_LETTER: Record<PrismColor, string> = COLOR_BADGE_LETTER;

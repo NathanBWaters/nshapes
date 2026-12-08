@@ -255,19 +255,19 @@ describe('[UI-08] [UI-09] [UI-14] WCAG Contrast, Universal CVD Triad & Blueprint
   });
 
   it('verifies >=4.5:1 WCAG AA contrast for all white-on-surface button tokens and high-contrast double-stroke selection', () => {
-    expect(COLORS.tealSurface).toBe('#0F766E');
-    expect(COLORS.redSurface).toBe('#DC2626');
-    expect(COLORS.orangeSurface).toBe('#C2410C');
+    expect(COLORS.tealSurface).toBe('#246960');
+    expect(COLORS.redSurface).toBe('#C93B36');
+    expect(COLORS.orangeSurface).toBe('#C24E1A');
 
     expect(contrastRatio('#FFFFFF', COLORS.tealSurface)).toBeGreaterThanOrEqual(4.5);
     expect(contrastRatio('#FFFFFF', COLORS.redSurface)).toBeGreaterThanOrEqual(4.5);
     expect(contrastRatio('#FFFFFF', COLORS.orangeSurface)).toBeGreaterThanOrEqual(4.5);
 
-    // Double-stroke selection: outer #121212 + inner #FFDE00
+    // Double-stroke selection: outer #121212 + inner #F2C744 (WCAG AAA >= 7:1)
     expect(contrastRatio(COLORS.deepOnyx, BACKGROUND_COLORS.white)).toBeGreaterThanOrEqual(15);
     expect(contrastRatio(COLORS.deepOnyx, BACKGROUND_COLORS.beige)).toBeGreaterThanOrEqual(14);
-    expect(contrastRatio(COLORS.deepOnyx, COLORS.actionYellow)).toBeGreaterThanOrEqual(13);
-    expect(contrastRatio(COLORS.actionYellow, BACKGROUND_COLORS.charcoal)).toBeGreaterThanOrEqual(8);
+    expect(contrastRatio(COLORS.deepOnyx, COLORS.actionYellow)).toBeGreaterThanOrEqual(11);
+    expect(contrastRatio(COLORS.actionYellow, BACKGROUND_COLORS.charcoal)).toBeGreaterThanOrEqual(7);
   });
 });
 

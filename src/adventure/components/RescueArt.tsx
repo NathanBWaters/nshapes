@@ -1,28 +1,32 @@
 /**
- * Shared custom SVG artwork for the Angry Birds 2–style Golden Rescue Keys
+ * Shared custom SVG papercraft artwork for the Angry Birds 2–style Golden Rescue Keys
  * and iron friend cages (used across AdventureMap, StoryIntro, FriendRescueModal, and Camp).
  */
 import React from 'react';
 import Svg, { Circle, G, Line, Path, Rect } from 'react-native-svg';
-import { COLORS } from '@/utils/colors';
+import { PaperSticker } from '@/components/papercraft';
+import { PAPER } from '@/utils/colors';
 
-const INK = COLORS.slateCharcoal;
+const INK = PAPER.ink;
 
 /**
- * Chunky retro-modern beveled Golden Rescue Key with NShapes ink outlines.
- * Renders in rich burnished gold when active, or cool silver-pewter when `dimmed`.
+ * Chunky cel-shaded papercraft Golden Rescue Key with warm sepia ink outlines
+ * and optional crisp off-white die-cut sticker border.
+ * Renders in rich sunny paper gold when active, or cool silver-pewter when `dimmed`.
  */
 export const GoldenKeyArt: React.FC<{
   size?: number;
   dimmed?: boolean;
-}> = ({ size = 34, dimmed = false }) => {
-  const fillMain = dimmed ? '#D4CFC7' : '#FFDE00';
-  const fillMid = dimmed ? '#B9B2A7' : '#F5B800';
-  const fillDeep = dimmed ? '#968E83' : '#C98A00';
-  const highlight = dimmed ? '#EFECE6' : '#FFF9CC';
-  const stroke = dimmed ? '#6E6860' : INK;
+  /** Wrap key in a crisp die-cut warm-white paper sticker border (defaults to `true`). */
+  paperSticker?: boolean;
+}> = ({ size = 34, dimmed = false, paperSticker = true }) => {
+  const fillMain = dimmed ? '#D6D0C6' : PAPER.gold;
+  const fillMid = dimmed ? '#B9B1A5' : '#DDA92A';
+  const fillDeep = dimmed ? '#968D80' : PAPER.goldEdge;
+  const highlight = dimmed ? '#F3EFE7' : '#FFF7C8';
+  const stroke = dimmed ? '#6E6458' : INK;
 
-  return (
+  const svg = (
     <Svg width={size} height={size} viewBox="0 0 64 64" pointerEvents="none">
       {/* Slight diagonal heroic angle inside the 64×64 box */}
       <G transform="rotate(-38 32 32)">
@@ -57,14 +61,22 @@ export const GoldenKeyArt: React.FC<{
           strokeLinecap="round"
         />
         {/* Cutout keyhole inside bow */}
-        <Circle cx={16} cy={31.5} r={5.2} fill={dimmed ? '#E9E4DC' : '#FFF6C2'} stroke={stroke} strokeWidth={2.6} />
+        <Circle cx={16} cy={31.5} r={5.2} fill={dimmed ? '#EDE7DD' : '#FFF7CF'} stroke={stroke} strokeWidth={2.6} />
       </G>
     </Svg>
+  );
+
+  if (!paperSticker) return svg;
+
+  return (
+    <PaperSticker borderPx={2.2} showShadow>
+      {svg}
+    </PaperSticker>
   );
 };
 
 /**
- * Forged iron cage overlay for trapped friends.
+ * Forged iron cage overlay for trapped friends (warm papercraft ink outlines).
  * `side="full"` renders the complete cage; `"left"` and `"right"` render split
  * halves so the cage can burst cleanly apart on unlock.
  */
@@ -73,11 +85,10 @@ export const CageBarsSvg: React.FC<{
   height: number;
   side?: 'full' | 'left' | 'right';
 }> = ({ width, height, side = 'full' }) => {
-  const barFill = '#4B5563';
-  const barLight = '#9CA3AF';
-  const barStroke = '#111827';
+  const barFill = '#4E5866';
+  const barLight = '#9BA6B4';
+  const barStroke = PAPER.ink;
 
-  // Bar x positions in normalized 120×120 viewBox
   const allBars = [18, 39, 60, 81, 102];
   const bars =
     side === 'left' ? [18, 39]
@@ -159,7 +170,7 @@ export const CagePadlockSvg: React.FC<{ size?: number; open?: boolean }> = ({ si
     <Path
       d={open ? 'M 15 22 L 15 11 A 9 9 0 0 1 33 11 L 33 16' : 'M 15 22 L 15 14 A 9 9 0 0 1 33 14 L 33 22'}
       fill="none"
-      stroke="#9CA3AF"
+      stroke="#A2ABB8"
       strokeWidth={5}
       strokeLinecap="round"
     />
@@ -171,8 +182,8 @@ export const CagePadlockSvg: React.FC<{ size?: number; open?: boolean }> = ({ si
       strokeLinecap="round"
     />
     {/* Brass body */}
-    <Rect x={9} y={20} width={30} height={23} rx={5} fill="#F5B800" stroke={INK} strokeWidth={3} />
-    <Rect x={12} y={23} width={24} height={5} rx={2} fill="#FFF6C2" opacity={0.75} />
+    <Rect x={9} y={20} width={30} height={23} rx={5} fill={PAPER.gold} stroke={INK} strokeWidth={3} />
+    <Rect x={12} y={23} width={24} height={5} rx={2} fill="#FFF6C8" opacity={0.8} />
     {/* Keyhole */}
     <Circle cx={24} cy={30} r={3.5} fill={INK} />
     <Path d="M 22 31 L 26 31 L 27 38 L 21 38 Z" fill={INK} />

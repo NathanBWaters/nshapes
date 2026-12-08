@@ -23,13 +23,15 @@ import Animated, {
 } from 'react-native-reanimated';
 import Icon from '@/components/Icon';
 import { WeaponAvatar } from '@/components/weapons';
+import { PaperRibbon, PaperSurface } from '@/components/papercraft';
 import { band, sfx } from '@/audio';
 import { INSTRUMENT_NAMES } from '@/audio/instruments';
 import { weaponVoice } from '@/audio/voices';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import type { Weapon } from '@/types';
 import { useColorblind } from '@/utils/cardColors';
-import { COLORS } from '@/utils/colors';
+import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
+import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
 import { EASE, MS, SCALE, SPRING } from '@/utils/motion';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import type { SynergyAttrId, SynergyEdgeRole, WeaponGrowthDef } from '../types';
@@ -382,8 +384,8 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
         });
       };
 
-  return (
-    <View style={[st.card, flat && st.cardFlat, style]} testID={testID ?? `weapon-explainer-${weapon.id}`}>
+  const cardBody = (
+    <>
       <TouchableOpacity
         onPress={() => setOpen(o => !o)}
         onLongPress={handleWeaponFeedback}
@@ -396,21 +398,25 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
         testID={`weapon-explainer-toggle-${weapon.id}`}
       >
         <View style={st.head}>
-          <WeaponAvatar weapon={weapon} size={44} />
+          <WeaponAvatar weapon={weapon} size={46} />
           <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
             <View style={st.nameRow}>
-              <Text style={[st.name, { fontSize: scaleText(16, textScale) }]} numberOfLines={1}>
+              <Text style={[st.name, { fontSize: scaleText(16.5, textScale) }]} numberOfLines={1}>
                 {weapon.name}{weaponLevelSuffix(build.level)}
               </Text>
               {badge && <Text style={st.badge}>{badge}</Text>}
             </View>
             <View style={st.tags}>
-              <Text style={[st.role, { fontSize: scaleText(11, textScale) }]} numberOfLines={1}>
-                {roleLabel(weapon.id)}
-              </Text>
+              <View style={st.rolePill}>
+                <Text style={[st.role, { fontSize: scaleText(11, textScale) }]} numberOfLines={1}>
+                  {roleLabel(weapon.id)}
+                </Text>
+              </View>
             </View>
           </View>
-          <Text style={st.caret}>{open ? '▲' : '▼'}</Text>
+          <View style={st.caretBtn}>
+            <Text style={st.caret}>{open ? '▲' : '▼'}</Text>
+          </View>
         </View>
 
         {highlightBaseMatch ? (
@@ -755,10 +761,14 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
         const evoSpotlightHead = (
           <View style={st.evoSpotlightGroup}>
             <View style={st.evoSectionHead}>
-              <Icon name="lorc/crystal-shine" size={14} color="#7C3AED" noShadow />
-              <Text style={st.evoSectionTitle} numberOfLines={1}>
-                {evoSectionTitle}
-              </Text>
+              <PaperRibbon
+                tone="lavender"
+                notches="right"
+                size="xs"
+                icon="lorc/crystal-shine"
+                label={evoSectionTitle}
+                textStyle={st.evoSectionTitle}
+              />
             </View>
             {firstOpt ? renderEvoOption(firstOpt) : showSummitLocked ? (
               <SummitLockedEvolutionsCard weaponId={weapon.id} lockedCount={lockedOptions.length} />
@@ -792,10 +802,14 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
           {evolutionMode === 'preview' && evoSummary && orderedOptions.length > 0 && (
             <View style={st.evoSection} testID={`weapon-explainer-evo-preview-${weapon.id}`}>
               <View style={st.evoSectionHead}>
-                <Icon name="lorc/crystal-shine" size={14} color="#7C3AED" noShadow />
-                <Text style={st.evoSectionTitle} numberOfLines={1}>
-                  {evoSectionTitle}
-                </Text>
+                <PaperRibbon
+                  tone="lavender"
+                  notches="right"
+                  size="xs"
+                  icon="lorc/crystal-shine"
+                  label={evoSectionTitle}
+                  textStyle={st.evoSectionTitle}
+                />
               </View>
               <View style={st.evoOptionList}>
                 {evolutionUnlockContext === 'summit' ? (
@@ -932,7 +946,33 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
           </TouchableOpacity>
         </View>
       )}
-    </View>
+    </>
+  );
+
+  if (flat) {
+    return (
+      <View style={[st.cardFlat, style]} testID={testID ?? `weapon-explainer-${weapon.id}`}>
+        {cardBody}
+      </View>
+    );
+  }
+
+  return (
+    <PaperSurface
+      testID={testID ?? `weapon-explainer-${weapon.id}`}
+      tone="cream"
+      stitched
+      stitchInset={4}
+      centerCrease
+      foldedCorner="br"
+      elevation="md"
+      radius={14}
+      borderColor="#D4C2A6"
+      style={style}
+      contentStyle={st.cardInner}
+    >
+      {cardBody}
+    </PaperSurface>
   );
 };
 
@@ -1381,14 +1421,9 @@ const Row: React.FC<{
 );
 
 const st = StyleSheet.create({
-  card: {
-    backgroundColor: COLORS.canvasWhite,
-    borderRadius: 12,
-    borderWidth: 2,
-    borderColor: INK,
-    borderBottomWidth: 4,
-    padding: 12,
-    gap: 8,
+  cardInner: {
+    padding: 13,
+    gap: 9,
   },
   cardFlat: {
     backgroundColor: 'transparent',
@@ -1399,32 +1434,55 @@ const st = StyleSheet.create({
     gap: 8,
   },
   head: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  autoNote: { fontSize: 11.5, fontWeight: '700', color: '#0F766E', marginTop: -3 },
+  autoNote: { fontFamily: BODY_FONT, fontSize: 12, fontWeight: '800', color: PAPER.teal, marginTop: -2 },
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  name: { flexShrink: 1, fontSize: 16, fontWeight: '900', color: INK },
+  name: { flexShrink: 1, fontFamily: DISPLAY_FONT, fontSize: 16.5, fontWeight: '900', color: PAPER.ink },
   badge: {
+    fontFamily: DISPLAY_FONT,
     fontSize: 11,
     fontWeight: '800',
-    color: INK,
-    backgroundColor: COLORS.actionYellow,
+    color: PAPER.ink,
+    backgroundColor: PAPER.gold,
     borderRadius: 6,
+    borderWidth: 1,
+    borderColor: PAPER.goldEdge,
     paddingHorizontal: 6,
-    paddingVertical: 2,
+    paddingVertical: 1.5,
     overflow: 'hidden',
   },
   tags: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  role: { flexShrink: 1, fontSize: 11, fontWeight: '600', color: INK, opacity: 0.65 },
-  caret: { fontSize: 12, color: INK, opacity: 0.6, paddingHorizontal: 4 },
-  what: { fontSize: 15, lineHeight: 21, color: INK, marginTop: 6 },
+  rolePill: {
+    alignSelf: 'flex-start',
+    backgroundColor: PAPER.creamDeep,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: '#D6C4A8',
+    paddingHorizontal: 7,
+    paddingVertical: 1.5,
+  },
+  role: { flexShrink: 1, fontFamily: BODY_FONT, fontSize: 11, fontWeight: '700', color: PAPER.inkMuted },
+  caretBtn: {
+    width: 26,
+    height: 26,
+    borderRadius: 7,
+    backgroundColor: PAPER.creamDeep,
+    borderWidth: 1,
+    borderColor: '#D6C4A8',
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  caret: { fontSize: 11, color: PAPER.inkMuted },
+  what: { fontFamily: BODY_FONT, fontSize: 15, lineHeight: 21, fontWeight: '600', color: PAPER.ink, marginTop: 6 },
   whatInMatchBox: { marginTop: 0 },
   baseMatchBox: {
     marginTop: 6,
-    backgroundColor: '#F0FDFA',
-    borderRadius: 9,
-    borderWidth: 2,
-    borderColor: COLORS.logicTeal,
-    paddingHorizontal: 9,
-    paddingVertical: 7,
+    backgroundColor: '#EAF6F2',
+    borderRadius: 10,
+    borderWidth: 1.5,
+    borderColor: PAPER.teal,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
     gap: 4,
   },
   baseMatchHead: { flexDirection: 'row', alignItems: 'center', gap: 6 },
@@ -1432,13 +1490,13 @@ const st = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 3,
-    backgroundColor: COLORS.tealSurface,
+    backgroundColor: PAPER.teal,
     borderRadius: 999,
     paddingHorizontal: 6,
     paddingVertical: 1.5,
   },
   baseFilterMatchText: { fontSize: 11, fontWeight: '900', color: COLORS.canvasWhite, letterSpacing: 0.4 },
-  baseMatchLabel: { flexShrink: 1, fontSize: 11, fontWeight: '800', color: COLORS.tealSurface },
+  baseMatchLabel: { flexShrink: 1, fontSize: 11, fontWeight: '800', color: PAPER.teal },
 
   // Synergy tag chips
   synergyStrip: { flexDirection: 'row', flexWrap: 'wrap', gap: 5 },
@@ -1447,16 +1505,17 @@ const st = StyleSheet.create({
     alignItems: 'center',
     gap: 3.5,
     borderRadius: 999,
-    borderWidth: 1,
-    paddingHorizontal: 7,
-    paddingVertical: 2,
+    borderWidth: 1.25,
+    paddingHorizontal: 8,
+    paddingVertical: 2.5,
+    ...PAPER_SHADOW.sm,
   },
   synergyChipAnti: { borderStyle: 'dashed' },
-  synergyChipMatch: { borderWidth: 1.5 },
+  synergyChipMatch: { borderWidth: 1.75 },
   synergyChipFilterMatch: { borderWidth: 2 },
-  synergyChipTappable: { borderBottomWidth: 2 },
+  synergyChipTappable: { borderBottomWidth: 2.5 },
   synergyGlyph: { fontSize: 11, fontWeight: '900' },
-  synergyChipLabel: { flexShrink: 1, fontSize: 11, fontWeight: '800' },
+  synergyChipLabel: { flexShrink: 1, fontFamily: DISPLAY_FONT, fontSize: 11, fontWeight: '800' },
   synergyRoleMicro: { fontSize: 11, fontWeight: '900', color: '#B45309', letterSpacing: 0.2 },
   mirrorSourceChip: {
     flexDirection: 'row',
@@ -1464,47 +1523,47 @@ const st = StyleSheet.create({
     gap: 4,
     borderRadius: 999,
     borderWidth: 1.5,
-    borderColor: '#0F766E',
-    backgroundColor: '#CCFBF1',
-    paddingHorizontal: 7,
+    borderColor: PAPER.teal,
+    backgroundColor: '#D2EFE6',
+    paddingHorizontal: 8,
     paddingVertical: 2.5,
     maxWidth: '100%',
   },
-  mirrorSourceText: { flexShrink: 1, fontSize: 11, fontWeight: '900', color: '#0F766E' },
+  mirrorSourceText: { flexShrink: 1, fontSize: 11, fontWeight: '900', color: PAPER.teal },
   mirrorWarnChip: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
     borderRadius: 999,
     borderWidth: 1.5,
-    borderColor: '#D97706',
-    backgroundColor: '#FEF3C7',
-    paddingHorizontal: 7,
+    borderColor: PAPER.goldDark,
+    backgroundColor: '#FDE8B0',
+    paddingHorizontal: 8,
     paddingVertical: 2.5,
     maxWidth: '100%',
   },
-  mirrorWarnText: { flexShrink: 1, fontSize: 11, fontWeight: '900', color: '#92400E' },
+  mirrorWarnText: { flexShrink: 1, fontSize: 11, fontWeight: '900', color: '#7C4B08' },
 
   // Closed 1-line equipped evolution bar
   closedEvoBar: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    borderRadius: 8,
+    borderRadius: 9,
     borderWidth: 1.5,
-    paddingHorizontal: 8,
-    paddingVertical: 5,
+    paddingHorizontal: 9,
+    paddingVertical: 6,
     overflow: 'hidden',
   },
-  closedEvoBarArmed: { backgroundColor: '#FAF5FF', borderColor: '#C4B5FD' },
-  closedEvoBarLocked: { backgroundColor: COLORS.paperBeige, borderColor: '#D6CFC4' },
-  closedEvoBarFilterMatch: { borderColor: COLORS.logicTeal, borderWidth: 2 },
-  closedEvoText: { flex: 1, minWidth: 0, flexShrink: 1, fontSize: 11.5, fontWeight: '700', color: INK },
-  closedEvoName: { fontWeight: '900', color: '#5B21B6' },
-  closedEvoLockedText: { flex: 1, minWidth: 0, flexShrink: 1, fontSize: 11.5, fontWeight: '700', color: '#78716C' },
-  closedEvoSwitch: { fontSize: 11, fontWeight: '900', color: '#6D28D9' },
+  closedEvoBarArmed: { backgroundColor: '#F3ECF9', borderColor: '#B397D6' },
+  closedEvoBarLocked: { backgroundColor: PAPER.creamDeep, borderColor: '#CEBC9E', borderStyle: 'dashed' },
+  closedEvoBarFilterMatch: { borderColor: PAPER.teal, borderWidth: 2 },
+  closedEvoText: { flex: 1, minWidth: 0, flexShrink: 1, fontSize: 11.5, fontWeight: '700', color: PAPER.ink },
+  closedEvoName: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: '#5B21B6' },
+  closedEvoLockedText: { flex: 1, minWidth: 0, flexShrink: 1, fontSize: 11.5, fontWeight: '700', color: PAPER.inkMuted },
+  closedEvoSwitch: { fontFamily: DISPLAY_FONT, fontSize: 11, fontWeight: '900', color: '#6D28D9' },
   filterMatchMini: {
-    backgroundColor: COLORS.tealSurface,
+    backgroundColor: PAPER.teal,
     borderRadius: 999,
     paddingHorizontal: 6,
     paddingVertical: 1.5,
@@ -1513,68 +1572,64 @@ const st = StyleSheet.create({
 
   // 1-of-3 Evolution Selector
   evoSection: {
-    gap: 6,
+    gap: 8,
     borderTopWidth: 1,
-    borderTopColor: '#E6E0D7',
-    paddingTop: 8,
+    borderStyle: 'dashed',
+    borderTopColor: '#D6C4A8',
+    paddingTop: 9,
   },
-  evoSpotlightGroup: { gap: 6 },
-  evoSectionHead: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  evoSectionTitle: { flex: 1, flexShrink: 1, fontSize: 11, fontWeight: '900', letterSpacing: 1.1, color: '#5B21B6' },
-  evoCountPill: {
-    backgroundColor: '#F3E8FF',
-    borderRadius: 999,
-    borderWidth: 1,
-    borderColor: '#C4B5FD',
-    paddingHorizontal: 7,
-    paddingVertical: 1,
-  },
-  evoCountText: { fontSize: 11, fontWeight: '900', color: '#5B21B6', fontVariant: ['tabular-nums'] },
+  evoSpotlightGroup: { gap: 7 },
+  evoSectionHead: { flexDirection: 'row', alignItems: 'center' },
+  evoSectionTitle: { fontSize: 11, fontWeight: '900', letterSpacing: 0.8, color: '#4C2A85' },
   evoOptionList: { gap: 8 },
   evoMainContent: { gap: 6 },
   evoCard: {
-    backgroundColor: '#FAF7F2',
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: '#DDD5C9',
-    padding: 9,
+    backgroundColor: PAPER.cream,
+    borderRadius: 11,
+    borderWidth: 1.5,
+    borderBottomWidth: 2.5,
+    borderColor: '#D6C4A8',
+    borderBottomColor: '#C2AE8E',
+    padding: 10,
     gap: 6,
+    ...PAPER_SHADOW.sm,
   },
   evoCardActive: {
-    backgroundColor: '#FFFBEB',
-    borderColor: INK,
+    backgroundColor: '#FFF6D6',
+    borderColor: PAPER.goldEdge,
     borderWidth: 2,
-    borderBottomWidth: 3,
+    borderBottomWidth: 3.5,
   },
   evoCardHighlighted: {
-    borderColor: COLORS.logicTeal,
+    borderColor: PAPER.teal,
     borderWidth: 2,
-    backgroundColor: '#F0FDFA',
+    backgroundColor: '#EAF6F2',
   },
   evoCardLocked: {
-    backgroundColor: COLORS.paperBeige,
-    borderColor: '#C8BFB2',
+    backgroundColor: PAPER.creamDeep,
+    borderColor: '#C4B195',
     borderStyle: 'dashed',
+    borderBottomWidth: 1.5,
   },
   evoCardTop: { flexDirection: 'row', alignItems: 'flex-start', gap: 7 },
   evoIconBox: {
-    width: 28,
-    height: 28,
-    borderRadius: 7,
-    borderWidth: 0,
-    borderColor: 'transparent',
-    backgroundColor: '#EFE7FA',
+    width: 30,
+    height: 30,
+    borderRadius: 8,
+    borderWidth: 1.25,
+    borderColor: '#C7B6E0',
+    backgroundColor: PAPER.lavenderBanner,
     alignItems: 'center',
     justifyContent: 'center',
   },
   evoTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 5, flexWrap: 'wrap' },
-  evoName: { flexShrink: 1, fontSize: 13.5, fontWeight: '900', color: INK },
-  evoNameLocked: { color: '#57534E' },
+  evoName: { flexShrink: 1, fontFamily: DISPLAY_FONT, fontSize: 14, fontWeight: '900', color: PAPER.ink },
+  evoNameLocked: { color: PAPER.inkMuted },
   evoFilterMatchPill: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 2.5,
-    backgroundColor: COLORS.tealSurface,
+    backgroundColor: PAPER.teal,
     borderRadius: 999,
     paddingHorizontal: 6,
     paddingVertical: 1.5,
@@ -1587,7 +1642,7 @@ const st = StyleSheet.create({
     paddingHorizontal: 2,
     paddingVertical: 1,
   },
-  evoOneShotText: { fontSize: 11, fontWeight: '800', color: '#991B1B', letterSpacing: 0.1 },
+  evoOneShotText: { fontSize: 11, fontWeight: '800', color: PAPER.crimsonDark, letterSpacing: 0.1 },
   evoPermPill: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1597,31 +1652,32 @@ const st = StyleSheet.create({
   },
   evoPermText: { fontSize: 11, fontWeight: '700', color: '#5B21B6', letterSpacing: 0.1 },
   evoMetaRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 1 },
-  evoCond: { flex: 1, flexShrink: 1, fontSize: 12, fontWeight: '800', color: '#4C1D95' },
-  evoTextMuted: { color: '#78716C' },
+  evoCond: { flex: 1, flexShrink: 1, fontSize: 12, fontWeight: '800', color: '#542B8C' },
+  evoTextMuted: { color: PAPER.inkSoft },
   evoRightCol: { alignItems: 'flex-end', gap: 4 },
   evoActiveBadge: {
-    backgroundColor: COLORS.actionYellow,
-    borderRadius: 5,
+    backgroundColor: PAPER.gold,
+    borderRadius: 6,
     borderWidth: 1.5,
-    borderColor: INK,
-    paddingHorizontal: 6,
-    paddingVertical: 1.5,
+    borderColor: PAPER.goldEdge,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
   },
-  evoActiveText: { fontSize: 11, fontWeight: '900', color: INK, letterSpacing: 0.4 },
+  evoActiveText: { fontFamily: DISPLAY_FONT, fontSize: 11, fontWeight: '900', color: PAPER.ink, letterSpacing: 0.4 },
   evoSelectPill: {
-    backgroundColor: COLORS.paperBeige,
-    borderRadius: 5,
+    backgroundColor: PAPER.creamDeep,
+    borderRadius: 6,
     borderWidth: 1.5,
-    borderColor: INK,
-    paddingHorizontal: 6,
-    paddingVertical: 1.5,
+    borderBottomWidth: 2,
+    borderColor: PAPER.kraftRim,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
   },
-  evoSelectText: { fontSize: 11, fontWeight: '900', color: INK, letterSpacing: 0.4 },
-  evoLockedTag: { fontSize: 11, fontWeight: '900', color: '#78716C', letterSpacing: 0.4 },
+  evoSelectText: { fontFamily: DISPLAY_FONT, fontSize: 11, fontWeight: '900', color: PAPER.ink, letterSpacing: 0.4 },
+  evoLockedTag: { fontSize: 11, fontWeight: '900', color: PAPER.inkSoft, letterSpacing: 0.4 },
   evoDurRow: { flexDirection: 'row', alignItems: 'center', gap: 2 },
-  evoDurText: { fontSize: 11, fontWeight: '800', color: INK, opacity: 0.72, fontVariant: ['tabular-nums'] },
-  evoEffect: { fontSize: 13.5, fontWeight: '600', color: INK, lineHeight: 19.5 },
+  evoDurText: { fontSize: 11, fontWeight: '800', color: PAPER.inkMuted, fontVariant: ['tabular-nums'] },
+  evoEffect: { fontFamily: BODY_FONT, fontSize: 13.5, fontWeight: '600', color: PAPER.ink, lineHeight: 19.5 },
   evoSynergyRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 4 },
   evoSynPill: {
     flexDirection: 'row',
@@ -1629,7 +1685,7 @@ const st = StyleSheet.create({
     gap: 3,
     borderRadius: 999,
     borderWidth: 1,
-    paddingHorizontal: 6.5,
+    paddingHorizontal: 7,
     paddingVertical: 2,
   },
   evoSynPillAnti: { borderStyle: 'dashed' },
@@ -1642,45 +1698,47 @@ const st = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    backgroundColor: '#FEF3C7',
-    borderRadius: 7,
+    backgroundColor: '#FDE8B0',
+    borderRadius: 8,
     borderWidth: 1.5,
-    borderColor: '#D97706',
+    borderBottomWidth: 2.5,
+    borderColor: PAPER.goldDark,
     paddingHorizontal: 8,
     paddingVertical: 5,
-    minHeight: 32,
+    minHeight: 34,
   },
-  bountyJumpText: { flex: 1, flexShrink: 1, fontSize: 11, fontWeight: '800', color: '#92400E' },
-  bountyJumpArrow: { fontSize: 14, fontWeight: '900', color: '#92400E' },
+  bountyJumpText: { flex: 1, flexShrink: 1, fontSize: 11, fontWeight: '800', color: '#7C4B08' },
+  bountyJumpArrow: { fontSize: 14, fontWeight: '900', color: '#7C4B08' },
   bountyHintRow: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingTop: 2 },
-  bountyHintText: { flex: 1, flexShrink: 1, fontSize: 11, fontWeight: '700', color: '#78716C' },
+  bountyHintText: { flex: 1, flexShrink: 1, fontSize: 11, fontWeight: '700', color: PAPER.inkSoft },
 
   // Live in-fight inspect evolution panel
   liveEvoCard: {
-    backgroundColor: '#FAF5FF',
-    borderRadius: 10,
-    borderWidth: 2,
-    borderColor: '#7C3AED',
-    padding: 9,
+    backgroundColor: '#F3ECF9',
+    borderRadius: 11,
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+    borderColor: '#8E62B8',
+    padding: 10,
     gap: 5,
   },
-  liveEvoActive: { backgroundColor: '#FFFBEB', borderColor: INK },
-  liveEvoAlmost: { backgroundColor: '#FEF3C7', borderColor: '#D97706' },
+  liveEvoActive: { backgroundColor: '#FFF6D6', borderColor: PAPER.goldEdge, borderStyle: 'solid' },
+  liveEvoAlmost: { backgroundColor: '#FDE8B0', borderColor: PAPER.goldDark },
   liveEvoHead: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   liveEvoPill: {
     marginLeft: 'auto',
-    backgroundColor: '#EDE9FE',
+    backgroundColor: PAPER.lavenderBanner,
     borderRadius: 999,
     borderWidth: 1.5,
-    borderColor: INK,
-    paddingHorizontal: 7,
+    borderColor: '#7C3AED',
+    paddingHorizontal: 8,
     paddingVertical: 1.5,
   },
-  liveEvoPillText: { fontSize: 11, fontWeight: '900', color: INK, fontVariant: ['tabular-nums'] },
+  liveEvoPillText: { fontFamily: MONO_FONT, fontSize: 11, fontWeight: '900', color: PAPER.ink, fontVariant: ['tabular-nums'] },
   liveTrack: {
     height: 7,
     borderRadius: 4,
-    backgroundColor: '#E5DFD5',
+    backgroundColor: '#DFD2BC',
     overflow: 'hidden',
   },
   liveFill: {
@@ -1697,60 +1755,79 @@ const st = StyleSheet.create({
   // In-Fight Growth box (always visible on weapons with growth tracks)
   scalingBox: {
     marginTop: 8,
-    backgroundColor: '#F0FDFA',
-    borderRadius: 9,
+    backgroundColor: '#EAF6F2',
+    borderRadius: 10,
     borderWidth: 1.5,
-    borderColor: '#0F766E',
-    paddingHorizontal: 9,
-    paddingVertical: 7,
+    borderStyle: 'dashed',
+    borderColor: PAPER.teal,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
     gap: 4,
   },
   scalingHead: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  scalingTitle: { flex: 1, flexShrink: 1, fontSize: 11, fontWeight: '900', letterSpacing: 1, color: '#0F766E' },
+  scalingTitle: { flex: 1, flexShrink: 1, fontFamily: DISPLAY_FONT, fontSize: 11, fontWeight: '900', letterSpacing: 1, color: PAPER.teal },
   growthEntry: { gap: 3 },
-  growthText: { fontSize: 12.5, color: INK, opacity: 0.9 },
-  growthActiveText: { fontSize: 12, fontWeight: '800', color: '#0F766E' },
+  growthText: { fontFamily: BODY_FONT, fontSize: 12.5, color: PAPER.ink, opacity: 0.92 },
+  growthActiveText: { fontSize: 12, fontWeight: '800', color: PAPER.teal },
 
   counterAlert: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
     marginTop: 8,
-    backgroundColor: '#FEE2E2',
-    borderRadius: 8,
+    backgroundColor: PAPER.roseBanner,
+    borderRadius: 9,
     borderWidth: 1.5,
-    borderColor: '#DC2626',
-    paddingHorizontal: 8,
+    borderColor: PAPER.crimson,
+    paddingHorizontal: 9,
     paddingVertical: 6,
   },
-  counterAlertText: { flex: 1, flexShrink: 1, fontSize: 12, lineHeight: 17, fontWeight: '800', color: '#991B1B' },
-  result: { marginTop: 8, backgroundColor: COLORS.paperBeige, borderRadius: 8, padding: 8, gap: 3 },
-  resultLabel: { fontSize: 11, fontWeight: '900', letterSpacing: 1.3, color: INK, opacity: 0.65 },
-  resultText: { fontSize: 14, fontWeight: '700', color: INK },
-  track: { height: 6, borderRadius: 3, backgroundColor: '#E6E0D7', overflow: 'hidden', marginTop: 2 },
-  bar: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: '#eb6834', transformOrigin: 'left center' },
-  more: { gap: 10, borderTopWidth: 1, borderTopColor: '#E6E0D7', paddingTop: 10 },
+  counterAlertText: { flex: 1, flexShrink: 1, fontSize: 12, lineHeight: 17, fontWeight: '800', color: PAPER.crimsonDark },
+  result: {
+    marginTop: 8,
+    backgroundColor: PAPER.creamDeep,
+    borderRadius: 9,
+    borderWidth: 1,
+    borderColor: '#D6C4A8',
+    padding: 9,
+    gap: 3,
+  },
+  resultLabel: { fontFamily: DISPLAY_FONT, fontSize: 11, fontWeight: '900', letterSpacing: 1.2, color: PAPER.inkMuted },
+  resultText: { fontSize: 14, fontWeight: '700', color: PAPER.ink },
+  track: { height: 6, borderRadius: 3, backgroundColor: '#DFD2BC', overflow: 'hidden', marginTop: 2 },
+  bar: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: PAPER.terracotta, transformOrigin: 'left center' },
+  more: { gap: 10, borderTopWidth: 1, borderStyle: 'dashed', borderTopColor: '#D6C4A8', paddingTop: 10 },
   row: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
   mark: {
     width: 28,
     height: 28,
     borderRadius: 8,
-    borderWidth: 2,
+    borderWidth: 1.5,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: COLORS.canvasWhite,
+    backgroundColor: PAPER.cream,
   },
-  rowText: { flex: 1, flexShrink: 1, fontSize: 14, lineHeight: 20, color: INK },
-  rowTitle: { fontWeight: '900' },
+  rowText: { flex: 1, flexShrink: 1, fontFamily: BODY_FONT, fontSize: 14, lineHeight: 20, color: PAPER.ink },
+  rowTitle: { fontFamily: DISPLAY_FONT, fontWeight: '900' },
   numbers: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  number: { backgroundColor: COLORS.paperBeige, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 6, minWidth: 92 },
+  number: {
+    backgroundColor: PAPER.creamDeep,
+    borderRadius: 9,
+    borderWidth: 1.25,
+    borderStyle: 'dashed',
+    borderColor: '#CEBC9E',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    minWidth: 92,
+  },
   numberHead: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  numberValue: { fontSize: 16, fontWeight: '900', color: INK },
+  numberValue: { fontFamily: MONO_FONT, fontSize: 16, fontWeight: '900', color: PAPER.ink, fontVariant: ['tabular-nums'] },
   upgradeNextTag: {
+    fontFamily: MONO_FONT,
     fontSize: 12,
     fontWeight: '900',
-    color: '#0F766E',
-    backgroundColor: '#CCFBF1',
+    color: PAPER.teal,
+    backgroundColor: '#D2EFE6',
     borderRadius: 4,
     paddingHorizontal: 5,
     paddingVertical: 1,
@@ -1759,22 +1836,26 @@ const st = StyleSheet.create({
   tierTag: {
     fontSize: 11,
     fontWeight: '900',
-    color: '#B45309',
-    backgroundColor: '#FEF3C7',
+    color: '#7C4B08',
+    backgroundColor: '#FDE8B0',
     borderRadius: 4,
     paddingHorizontal: 4,
     paddingVertical: 1,
     overflow: 'hidden',
   },
-  numberLabel: { fontSize: 11, color: INK, opacity: 0.7 },
+  numberLabel: { fontSize: 11, color: PAPER.inkMuted },
   sound: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    backgroundColor: COLORS.paperBeige,
-    borderRadius: 8,
+    backgroundColor: PAPER.creamDeep,
+    borderRadius: 9,
+    borderWidth: 1.25,
+    borderBottomWidth: 2.5,
+    borderColor: '#CEBC9E',
     padding: 10,
     minHeight: 44,
+    ...PAPER_SHADOW.sm,
   },
 });
 

@@ -1,8 +1,14 @@
 import React, { memo, useEffect, useState, useSyncExternalStore } from 'react';
 import { Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
+import Animated, {
+  cancelAnimation,
+  useAnimatedStyle,
+  useSharedValue,
+  withSpring,
+} from 'react-native-reanimated';
 import Svg, { Circle, Polygon } from 'react-native-svg';
 import Icon from '@/components/Icon';
+import { PaperTextureLayer } from '@/components/papercraft';
 import {
   CARD_SHAPE_GEOMETRY,
   CARD_STROKE_WIDTH,
@@ -11,6 +17,8 @@ import {
   formatColorName,
   formatShapeName,
 } from '@/utils/cardVisuals';
+import { PAPER, PAPER_RIM, PAPER_SHADOW } from '@/utils/colors';
+import { DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
 import { ColorblindStorage } from '@/utils/storage';
 import { SPRING } from '@/utils/motion';
 import { webHoverProps } from '@/utils/webStyle';
@@ -71,9 +79,11 @@ const canHoverWeb = (): boolean => {
 };
 
 // Compact 24x30 (1:1.25) viewBox matching src/components/Card.tsx (Circle / Triangle / Bolt)
+// with subtle cut-paper drop shadow & die-cut sticker halo (padded viewBox so shadow never clips).
 const SVG_WIDTH = CARD_SVG_WIDTH;
 const SVG_HEIGHT = CARD_SVG_HEIGHT;
 const STROKE_WIDTH = CARD_STROKE_WIDTH;
+const PAPER_VIEWBOX = `-1.8 -1.2 ${SVG_WIDTH + 3.6} ${SVG_HEIGHT + 4}`;
 
 const PrismShapeSvg: React.FC<{
   shape: PrismShape;
@@ -86,7 +96,25 @@ const PrismShapeSvg: React.FC<{
   if (shape === 'oval') {
     const { cx, cy, r } = CARD_SHAPE_GEOMETRY.circle;
     return (
-      <Svg width="100%" height="100%" viewBox={`0 0 ${SVG_WIDTH} ${SVG_HEIGHT}`} preserveAspectRatio="xMidYMid meet">
+      <Svg width="100%" height="100%" viewBox={PAPER_VIEWBOX} preserveAspectRatio="xMidYMid meet">
+        {/* Soft warm sepia cut-paper drop shadow */}
+        <Circle
+          cx={cx}
+          cy={cy + 1.5}
+          r={r + 0.6}
+          fill={PAPER.ink}
+          fillOpacity={0.2}
+        />
+        {/* Die-cut warm cream paper edge */}
+        <Circle
+          cx={cx}
+          cy={cy}
+          r={r}
+          fill={PAPER.stickerWhite}
+          stroke={PAPER.stickerWhite}
+          strokeWidth={STROKE_WIDTH + 2}
+        />
+        {/* Crisp CVD-safe cut-paper shape */}
         <Circle
           cx={cx}
           cy={cy}
@@ -95,13 +123,42 @@ const PrismShapeSvg: React.FC<{
           stroke={stroke}
           strokeWidth={STROKE_WIDTH}
         />
+        {/* Subtle embossed inner paper ring */}
+        <Circle
+          cx={cx}
+          cy={cy}
+          r={r * 0.68}
+          fill="none"
+          stroke="#FFFFFF"
+          strokeOpacity={0.24}
+          strokeWidth={1.1}
+        />
       </Svg>
     );
   }
 
   if (shape === 'diamond') {
     return (
-      <Svg width="100%" height="100%" viewBox={`0 0 ${SVG_WIDTH} ${SVG_HEIGHT}`} preserveAspectRatio="xMidYMid meet">
+      <Svg width="100%" height="100%" viewBox={PAPER_VIEWBOX} preserveAspectRatio="xMidYMid meet">
+        <Polygon
+          points={CARD_SHAPE_GEOMETRY.trianglePoints}
+          transform="translate(0, 1.5)"
+          fill={PAPER.ink}
+          fillOpacity={0.2}
+          stroke={PAPER.ink}
+          strokeOpacity={0.18}
+          strokeWidth={STROKE_WIDTH + 1.4}
+          strokeLinejoin="round"
+          strokeLinecap="round"
+        />
+        <Polygon
+          points={CARD_SHAPE_GEOMETRY.trianglePoints}
+          fill={PAPER.stickerWhite}
+          stroke={PAPER.stickerWhite}
+          strokeWidth={STROKE_WIDTH + 2}
+          strokeLinejoin="round"
+          strokeLinecap="round"
+        />
         <Polygon
           points={CARD_SHAPE_GEOMETRY.trianglePoints}
           fill={fill}
@@ -115,7 +172,26 @@ const PrismShapeSvg: React.FC<{
   }
 
   return (
-    <Svg width="100%" height="100%" viewBox={`0 0 ${SVG_WIDTH} ${SVG_HEIGHT}`} preserveAspectRatio="xMidYMid meet">
+    <Svg width="100%" height="100%" viewBox={PAPER_VIEWBOX} preserveAspectRatio="xMidYMid meet">
+      <Polygon
+        points={CARD_SHAPE_GEOMETRY.boltPoints}
+        transform="translate(0, 1.5)"
+        fill={PAPER.ink}
+        fillOpacity={0.2}
+        stroke={PAPER.ink}
+        strokeOpacity={0.18}
+        strokeWidth={STROKE_WIDTH + 1.2}
+        strokeLinejoin="round"
+        strokeLinecap="round"
+      />
+      <Polygon
+        points={CARD_SHAPE_GEOMETRY.boltPoints}
+        fill={PAPER.stickerWhite}
+        stroke={PAPER.stickerWhite}
+        strokeWidth={STROKE_WIDTH + 1.9}
+        strokeLinejoin="round"
+        strokeLinecap="round"
+      />
       <Polygon
         points={CARD_SHAPE_GEOMETRY.boltPoints}
         fill={fill}
@@ -131,25 +207,69 @@ const PrismShapeSvg: React.FC<{
 const getEditionCardSurface = (edition: CardEdition, tempWild?: boolean): {
   bg: string;
   border: string;
+  ledge: string;
+  emboss: string;
   stripe: readonly string[] | null;
 } => {
   const eff: CardEdition = edition !== 'none' ? edition : tempWild ? 'wild' : 'none';
   switch (eff) {
     case 'foil':
-      return { bg: '#EDF8FF', border: '#38BDF8', stripe: ['#0EA5E9', '#7DD3FC', '#38BDF8'] };
+      return {
+        bg: '#EEF7FD',
+        border: '#0284C7',
+        ledge: '#0369A1',
+        emboss: 'rgba(14, 165, 233, 0.42)',
+        stripe: ['#0EA5E9', '#7DD3FC', '#38BDF8'],
+      };
     case 'holo':
-      return { bg: '#FFF0F7', border: '#EC4899', stripe: ['#F43F5E', '#EC4899', '#F472B6'] };
+      return {
+        bg: '#FDF0F6',
+        border: '#DB2777',
+        ledge: '#9D174D',
+        emboss: 'rgba(236, 72, 153, 0.42)',
+        stripe: ['#F43F5E', '#EC4899', '#F472B6'],
+      };
     case 'poly':
-      return { bg: '#F7F1FF', border: '#A855F7', stripe: ['#F43F5E', '#F2C94C', '#38BDF8', '#A855F7'] };
+      return {
+        bg: '#F6F0FE',
+        border: '#9333EA',
+        ledge: '#6B21A8',
+        emboss: 'rgba(168, 85, 247, 0.45)',
+        stripe: ['#F43F5E', '#F2C744', '#38BDF8', '#A855F7'],
+      };
     case 'glass':
-      return { bg: '#E3F8FC', border: '#06B6D4', stripe: ['#67E8F9', '#CFFAFE', '#06B6D4'] };
+      return {
+        bg: '#E6F8FC',
+        border: '#0891B2',
+        ledge: '#155E75',
+        emboss: 'rgba(6, 182, 212, 0.42)',
+        stripe: ['#67E8F9', '#CFFAFE', '#06B6D4'],
+      };
     case 'gold':
-      return { bg: '#FEF9E1', border: '#D97706', stripe: ['#F59E0B', '#FDE68A', '#D97706'] };
+      return {
+        bg: '#FDF7DF',
+        border: '#C89B22',
+        ledge: '#9A6F10',
+        emboss: 'rgba(200, 155, 34, 0.5)',
+        stripe: ['#F2C744', '#F9DF7B', '#C89B22'],
+      };
     case 'wild':
-      return { bg: '#FFFBEB', border: '#B45309', stripe: ['#E05A04', '#007870', '#1E229E', '#F2C94C'] };
+      return {
+        bg: '#FEF8E4',
+        border: '#B45309',
+        ledge: '#78350F',
+        emboss: 'rgba(180, 83, 9, 0.45)',
+        stripe: ['#DF5A00', '#007ED9', '#940E65', '#F2C744'],
+      };
     case 'none':
     default:
-      return { bg: PRISM_THEME.cardWhite, border: PRISM_THEME.cardBorder, stripe: null };
+      return {
+        bg: PAPER.cream,
+        border: PAPER.ink,
+        ledge: PAPER.kraftDark,
+        emboss: PAPER.stitchDark,
+        stripe: null,
+      };
   }
 };
 
@@ -210,6 +330,16 @@ const PrismCardTile: React.FC<PrismCardTileProps> = memo(function PrismCardTile(
   }, []);
 
   useEffect(() => {
+    return () => {
+      cancelAnimation(dealScale);
+      cancelAnimation(dealY);
+      cancelAnimation(dealOpacity);
+      cancelAnimation(liftY);
+      cancelAnimation(scale);
+    };
+  }, [dealScale, dealY, dealOpacity, liftY, scale]);
+
+  useEffect(() => {
     const targetY = selected ? (compact ? -4 : dense ? -4 : -7) : hovered ? -2 : 0;
     const targetScale = selected ? 1.03 : hovered ? 1.015 : 1;
     liftY.value = withSpring(targetY, SPRING.snappy);
@@ -245,6 +375,28 @@ const PrismCardTile: React.FC<PrismCardTileProps> = memo(function PrismCardTile(
           ? PRISM_THEME.danger
           : surface.border;
 
+  const ledgeColor = selected
+    ? PRISM_THEME.goldEdge
+    : highlightTarget
+      ? PAPER.tealDark
+      : isBlueprintMatch
+        ? PRISM_THEME.goldDark
+        : debuffed
+          ? PRISM_THEME.dangerDark
+          : surface.ledge;
+
+  const showEmbossSeam =
+    !hidden &&
+    (selected || highlightTarget || isBlueprintMatch || effectiveEdition !== 'none');
+
+  const embossColor = selected
+    ? PRISM_THEME.goldDark
+    : highlightTarget
+      ? PAPER.teal
+      : isBlueprintMatch
+        ? PRISM_THEME.goldDark
+        : surface.emboss;
+
   const a11yLabel = hidden
     ? 'Hidden card'
     : `${wild ? 'Wild' : `${card.number} ${formatColorName(card.color)} ${formatShapeName(card.shape, card.number !== 1)}`}${effectiveEdition !== 'none' ? `, ${edMeta.label}` : ''}${debuffed ? ', debuffed' : ''}${selected ? ', selected' : ''}`;
@@ -271,13 +423,15 @@ const PrismCardTile: React.FC<PrismCardTileProps> = memo(function PrismCardTile(
         )}
         style={[
           styles.card,
+          PAPER_SHADOW.sm,
           compact ? styles.cardCompact : dense ? styles.cardDense : styles.cardNormal,
           spaciousShapes && styles.cardSpacious,
           minHeightOverride !== undefined && { minHeight: minHeightOverride },
           {
             backgroundColor: hidden ? PRISM_THEME.feltElevated : surface.bg,
             borderColor,
-            borderWidth: selected || highlightTarget ? 3 : 2,
+            borderBottomColor: hidden ? PRISM_THEME.feltDeep : ledgeColor,
+            borderWidth: selected || highlightTarget ? 2.5 : 2,
           },
           selected && styles.cardSelectedShadow,
           highlightTarget && styles.cardTargetShadow,
@@ -288,6 +442,7 @@ const PrismCardTile: React.FC<PrismCardTileProps> = memo(function PrismCardTile(
       >
         {hidden ? (
           <View style={styles.hiddenBack}>
+            <PaperTextureLayer tone="felt" opacity={0.55} />
             <View style={styles.hiddenInnerFrame}>
               <Icon name="delapouite/prism" size={compact ? 22 : 30} color={PRISM_THEME.gold} noShadow />
               <Text style={[styles.hiddenQuestion, compact && styles.hiddenQuestionCompact]}>?</Text>
@@ -295,13 +450,38 @@ const PrismCardTile: React.FC<PrismCardTileProps> = memo(function PrismCardTile(
           </View>
         ) : (
           <>
-            {/* Prismatic / Edition top shimmer ribbon */}
+            {/* Seamless matte cream cardstock paper grain */}
+            <PaperTextureLayer
+              tone="cream"
+              opacity={Platform.OS === 'web' ? 0.34 : 0.24}
+              blendMode="multiply"
+            />
+
+            {/* Warm 1px top catchlight rim */}
+            <View style={styles.cardTopRim} pointerEvents="none" />
+
+            {/* Subtle layered cardstock paper thickness inner edge */}
+            <View style={styles.cardBottomBevel} pointerEvents="none" />
+
+            {/* Prismatic / Edition top paper ribbon */}
             {surface.stripe && (
               <View style={styles.editionStripeRow} pointerEvents="none">
                 {surface.stripe.map((segColor, idx) => (
                   <View key={idx} style={[styles.editionStripeSeg, { backgroundColor: segColor }]} />
                 ))}
               </View>
+            )}
+
+            {/* Subtle inner dashed/embossed paper seam when enhanced, selected, or hinted */}
+            {showEmbossSeam && (
+              <View
+                style={[
+                  styles.embossSeam,
+                  compact && styles.embossSeamCompact,
+                  { borderColor: embossColor },
+                ]}
+                pointerEvents="none"
+              />
             )}
 
             {/* Glass diagonal glint */}
@@ -312,11 +492,6 @@ const PrismCardTile: React.FC<PrismCardTileProps> = memo(function PrismCardTile(
             {/* Foil subtle sheen bar */}
             {effectiveEdition === 'foil' && (
               <View style={styles.foilSheen} pointerEvents="none" />
-            )}
-
-            {/* Gold double hairline frame */}
-            {effectiveEdition === 'gold' && (
-              <View style={styles.goldInnerRim} pointerEvents="none" />
             )}
 
             {/* Top-left: Desktop hotkey cap OR selection check */}
@@ -458,7 +633,7 @@ const styles = StyleSheet.create({
     position: 'relative',
     justifyContent: 'center',
     alignItems: 'center',
-    borderBottomWidth: 4,
+    borderBottomWidth: 5,
   },
   cardNormal: {
     minHeight: 82,
@@ -475,14 +650,51 @@ const styles = StyleSheet.create({
     paddingHorizontal: 4,
     paddingVertical: 5,
     borderRadius: 10,
-    borderBottomWidth: 3,
+    borderBottomWidth: 4,
   },
   cardCompact: {
     minHeight: 56,
     paddingHorizontal: 4,
     paddingVertical: 6,
     borderRadius: 8,
-    borderBottomWidth: 3,
+    borderBottomWidth: 4,
+  },
+  cardTopRim: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 1.5,
+    backgroundColor: PAPER_RIM.light,
+    zIndex: 8,
+  },
+  cardBottomBevel: {
+    position: 'absolute',
+    bottom: 0,
+    left: 0,
+    right: 0,
+    height: 2,
+    backgroundColor: 'rgba(140, 108, 68, 0.22)',
+    zIndex: 4,
+  },
+  embossSeam: {
+    position: 'absolute',
+    top: 4,
+    right: 4,
+    bottom: 4,
+    left: 4,
+    borderRadius: 8,
+    borderWidth: 1.4,
+    borderStyle: 'dashed',
+    zIndex: 6,
+  },
+  embossSeamCompact: {
+    top: 2.5,
+    right: 2.5,
+    bottom: 2.5,
+    left: 2.5,
+    borderRadius: 5,
+    borderWidth: 1.1,
   },
   cardSelectedShadow: {
     shadowColor: PRISM_THEME.gold,
@@ -501,7 +713,7 @@ const styles = StyleSheet.create({
   cardDisabled: {
     opacity: 0.72,
   },
-  // Keep Glass edition opaque #E3F8FC + translucent glassSheen glint so shapes stay WCAG >= 3.39:1
+  // Keep Glass edition opaque #E6F8FC + translucent glassSheen glint so shapes stay WCAG >= 3.39:1
   glassSurface: {
     opacity: 1,
   },
@@ -510,8 +722,9 @@ const styles = StyleSheet.create({
     top: 0,
     left: 0,
     right: 0,
-    height: 4,
+    height: 4.5,
     flexDirection: 'row',
+    zIndex: 7,
   },
   editionStripeSeg: {
     flex: 1,
@@ -534,38 +747,33 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(125, 211, 252, 0.25)',
     transform: [{ rotate: '18deg' }],
   },
-  goldInnerRim: {
-    position: 'absolute',
-    top: 4,
-    left: 4,
-    right: 4,
-    bottom: 4,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: 'rgba(217, 119, 6, 0.35)',
-  },
   hotkeyBadge: {
     position: 'absolute',
     top: 5,
     left: 5,
     minWidth: 18,
     height: 18,
-    borderRadius: 4,
+    borderRadius: 5,
     paddingHorizontal: 4,
-    backgroundColor: 'rgba(11, 31, 25, 0.14)',
+    backgroundColor: PAPER.creamDeep,
+    borderWidth: 1,
+    borderColor: PAPER.kraftDark,
     alignItems: 'center',
     justifyContent: 'center',
+    zIndex: 9,
   },
   hotkeyBadgeSelected: {
     backgroundColor: PRISM_THEME.gold,
+    borderColor: PRISM_THEME.goldEdge,
   },
   hotkeyText: {
     fontSize: 10,
     fontWeight: '800',
-    color: '#334155',
+    fontFamily: MONO_FONT,
+    color: PAPER.inkMuted,
   },
   hotkeyTextSelected: {
-    color: '#121212',
+    color: PAPER.ink,
   },
   topRightRow: {
     position: 'absolute',
@@ -574,12 +782,15 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 3,
+    zIndex: 9,
   },
   blueprintPip: {
     width: 18,
     height: 18,
     borderRadius: 9,
     backgroundColor: PRISM_THEME.gold,
+    borderWidth: 1,
+    borderColor: PAPER.stickerWhite,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -587,20 +798,23 @@ const styles = StyleSheet.create({
     paddingHorizontal: 5,
     paddingVertical: 1,
     borderRadius: 4,
-    backgroundColor: '#0F766E',
+    backgroundColor: PAPER.teal,
+    borderWidth: 1,
+    borderColor: PAPER.stickerWhite,
   },
   targetPipText: {
     fontSize: 9,
     fontWeight: '900',
+    fontFamily: DISPLAY_FONT,
     color: '#FFFFFF',
     letterSpacing: 0.4,
   },
   cbBadge: {
     minWidth: 18,
     height: 18,
-    borderRadius: 4,
+    borderRadius: 5,
     borderWidth: 1.5,
-    backgroundColor: 'rgba(255, 255, 255, 0.95)',
+    backgroundColor: PAPER.stickerWhite,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 3,
@@ -608,6 +822,7 @@ const styles = StyleSheet.create({
   cbText: {
     fontSize: 10,
     fontWeight: '900',
+    fontFamily: DISPLAY_FONT,
     lineHeight: 12,
   },
   shapesRow: {
@@ -616,6 +831,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 5,
     paddingVertical: 4,
+    zIndex: 5,
   },
   shapesDebuffed: {
     opacity: 0.35,
@@ -632,6 +848,7 @@ const styles = StyleSheet.create({
   wildTitle: {
     fontSize: 11,
     fontWeight: '900',
+    fontFamily: DISPLAY_FONT,
     color: '#92400E',
     letterSpacing: 1,
   },
@@ -647,6 +864,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 4,
+    zIndex: 9,
   },
   bottomLeftGroup: {
     flexDirection: 'row',
@@ -658,7 +876,9 @@ const styles = StyleSheet.create({
     width: 18,
     height: 18,
     borderRadius: 9,
-    backgroundColor: '#DC2626',
+    backgroundColor: PAPER.crimson,
+    borderWidth: 1,
+    borderColor: PAPER.stickerWhite,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -666,7 +886,7 @@ const styles = StyleSheet.create({
     width: 18,
     height: 18,
     borderRadius: 9,
-    backgroundColor: '#E0F2FE',
+    backgroundColor: PAPER.skyBanner,
     borderWidth: 1,
     borderColor: '#0284C7',
     alignItems: 'center',
@@ -679,11 +899,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: 5,
     paddingVertical: 1.5,
     borderRadius: 5,
+    borderWidth: 1,
+    borderColor: PAPER.stickerWhite,
     flexShrink: 1,
   },
   editionPillText: {
     fontSize: 9,
     fontWeight: '900',
+    fontFamily: DISPLAY_FONT,
     color: '#FFFFFF',
     letterSpacing: 0.3,
     flexShrink: 1,
@@ -692,13 +915,15 @@ const styles = StyleSheet.create({
     fontSize: 8,
   },
   editionPillTextDark: {
-    color: '#0B1F19',
+    color: PAPER.ink,
   },
   chestPill: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 2,
     backgroundColor: PRISM_THEME.gold,
+    borderWidth: 1,
+    borderColor: PAPER.stickerWhite,
     paddingHorizontal: 5,
     paddingVertical: 1.5,
     borderRadius: 5,
@@ -706,7 +931,8 @@ const styles = StyleSheet.create({
   chestText: {
     fontSize: 9,
     fontWeight: '900',
-    color: '#451A03',
+    fontFamily: DISPLAY_FONT,
+    color: PAPER.ink,
   },
   chestTextCompact: {
     fontSize: 8,
@@ -716,12 +942,15 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: 'rgba(127, 29, 29, 0.14)',
+    zIndex: 10,
   },
   debuffedBadge: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 3,
-    backgroundColor: 'rgba(185, 28, 28, 0.92)',
+    backgroundColor: PAPER.crimson,
+    borderWidth: 1.25,
+    borderColor: PAPER.stickerWhite,
     paddingHorizontal: 7,
     paddingVertical: 3,
     borderRadius: 6,
@@ -729,6 +958,7 @@ const styles = StyleSheet.create({
   debuffedText: {
     fontSize: 10,
     fontWeight: '900',
+    fontFamily: DISPLAY_FONT,
     color: '#FFFFFF',
     letterSpacing: 0.6,
   },
@@ -739,21 +969,24 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     padding: 4,
+    position: 'relative',
   },
   hiddenInnerFrame: {
     width: '100%',
     height: '100%',
     borderRadius: 8,
     borderWidth: 1.5,
-    borderColor: PRISM_THEME.goldDark,
+    borderColor: PRISM_THEME.stitchGold,
     borderStyle: 'dashed',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 2,
+    zIndex: 2,
   },
   hiddenQuestion: {
     fontSize: 13,
     fontWeight: '900',
+    fontFamily: DISPLAY_FONT,
     color: PRISM_THEME.gold,
   },
   hiddenQuestionCompact: {

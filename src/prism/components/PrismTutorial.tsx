@@ -16,7 +16,15 @@ import {
 } from 'react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import Icon from '@/components/Icon';
+import {
+  PaperRibbon,
+  PaperTextureLayer,
+  StitchedButton,
+  WashiTape,
+} from '@/components/papercraft';
 import { WeaponArtwork } from '@/components/weapons/WeaponArtwork';
+import { PAPER, PAPER_RIM, PAPER_SHADOW } from '@/utils/colors';
+import { DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
 import { ColorblindStorage } from '@/utils/storage';
 import {
   CHARM_BY_ID,
@@ -303,6 +311,10 @@ const PrismTutorial: React.FC<PrismTutorialProps> = ({ onComplete }) => {
 
   return (
     <View style={[styles.root, { paddingTop: insets.top, paddingBottom: Math.max(12, insets.bottom) }]}>
+      {/* Full-bleed dark forest-felt construction-paper tabletop */}
+      <PaperTextureLayer tone="felt" opacity={0.85} />
+      <View style={styles.tableTrimStitch} pointerEvents="none" />
+
       {/* Top Progress + Skip Bar */}
       <View style={styles.topBar}>
         <View style={styles.stepPills}>
@@ -332,19 +344,14 @@ const PrismTutorial: React.FC<PrismTutorialProps> = ({ onComplete }) => {
           <Text style={styles.topLabel}>45s Intro</Text>
         </View>
 
-        <Pressable
+        <StitchedButton
           testID="prism-tutorial-skip"
-          onPress={handleSkip}
-          accessibilityRole="button"
           accessibilityLabel="Skip Tutorial"
-          style={({ pressed }) => [
-            styles.skipBtn,
-            pressed && styles.pressed,
-            Platform.OS === 'web' && { cursor: 'pointer' as never },
-          ]}
-        >
-          <Text style={styles.skipBtnText}>Skip Tutorial</Text>
-        </Pressable>
+          variant="dark"
+          size="sm"
+          label="Skip Tutorial"
+          onPress={handleSkip}
+        />
       </View>
 
       <ScrollView
@@ -353,11 +360,24 @@ const PrismTutorial: React.FC<PrismTutorialProps> = ({ onComplete }) => {
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.stageWrap}>
-          {/* Prompt Banner */}
-          <View style={styles.promptCard}>
-            <Text style={styles.eyebrow}>{stepMeta.eyebrow}</Text>
-            <Text style={[styles.title, isCompact && styles.titleCompact]}>{stepMeta.title}</Text>
-            <Text style={styles.promptBody}>{stepMeta.prompt}</Text>
+          {/* Prompt Briefing Card pinned with Gold Washi Tape */}
+          <View style={styles.promptOuter}>
+            <WashiTape variant="gold" angle={-2} width={60} height={14} style={styles.cardTapeTop} />
+            <View style={styles.promptCard}>
+              <PaperTextureLayer tone="felt" opacity={0.45} />
+              <View style={styles.cardTopRim} pointerEvents="none" />
+              <View style={styles.cardStitchInner} pointerEvents="none" />
+              <PaperRibbon
+                tone="gold"
+                size="xs"
+                notches="right"
+                stitched
+                label={stepMeta.eyebrow}
+                textStyle={styles.eyebrowRibbonText}
+              />
+              <Text style={[styles.title, isCompact && styles.titleCompact]}>{stepMeta.title}</Text>
+              <Text style={styles.promptBody}>{stepMeta.prompt}</Text>
+            </View>
           </View>
 
           {/* Step 3: Mini Blind Target + Rainbow Charm + Repaint Spell */}
@@ -580,111 +600,105 @@ const PrismTutorial: React.FC<PrismTutorialProps> = ({ onComplete }) => {
 
           {/* Celebration Receipt Card */}
           {stepCleared && receipt && (
-            <View style={styles.celebrationCard} testID="prism-tutorial-celebration">
-              <View style={styles.celebrationHeader}>
-                <Icon
-                  name={step === 3 ? 'lorc/crown' : 'delapouite/sparkles'}
-                  size={24}
-                  color={PRISM_THEME.gold}
-                />
-                <Text style={styles.celebrationTitle}>
-                  {step === 1
-                    ? 'Crisp Match! You Got It!'
-                    : step === 2
-                      ? 'True Rainbow Mastered!'
-                      : 'Blind Smashed! Ready to Play!'}
-                </Text>
-              </View>
-
-              <View style={styles.receiptStepsRow}>
-                <View style={styles.receiptChip}>
-                  <Text style={styles.receiptChipText}>
-                    {receipt.handName}: {receipt.baseChips}C × {receipt.baseMult}M
+            <View style={styles.celebrationOuter}>
+              <WashiTape variant="gold" angle={-2} width={66} height={14} style={styles.cardTapeTop} />
+              <View style={styles.celebrationCard} testID="prism-tutorial-celebration">
+                <PaperTextureLayer tone="felt" opacity={0.5} />
+                <View style={styles.cardTopRim} pointerEvents="none" />
+                <View style={styles.celebrationHeader}>
+                  <Icon
+                    name={step === 3 ? 'lorc/crown' : 'delapouite/sparkles'}
+                    size={24}
+                    color={PRISM_THEME.gold}
+                  />
+                  <Text style={styles.celebrationTitle}>
+                    {step === 1
+                      ? 'Crisp Match! You Got It!'
+                      : step === 2
+                        ? 'True Rainbow Mastered!'
+                        : 'Blind Smashed! Ready to Play!'}
                   </Text>
                 </View>
-                <View style={styles.receiptChip}>
-                  <Text style={styles.receiptChipText}>Card Pips: +{receipt.pipChips}C</Text>
-                </View>
-                {receipt.rainbowTriggered && (
-                  <View style={[styles.receiptChip, styles.receiptChipRainbow]}>
-                    <Text style={[styles.receiptChipText, { color: PRISM_THEME.xMultPurple }]}>
-                      Rainbow Charm: ×2 Mult
+
+                <View style={styles.receiptStepsRow}>
+                  <View style={styles.receiptChip}>
+                    <Text style={styles.receiptChipText}>
+                      {receipt.handName}: {receipt.baseChips}C × {receipt.baseMult}M
                     </Text>
                   </View>
-                )}
-              </View>
-
-              <View style={styles.mathRow}>
-                <View style={styles.chipsBox}>
-                  <Text style={styles.chipsText}>{receipt.finalChips}</Text>
-                  <Text style={styles.boxSubLabel}>CHIPS</Text>
+                  <View style={styles.receiptChip}>
+                    <Text style={styles.receiptChipText}>Card Pips: +{receipt.pipChips}C</Text>
+                  </View>
+                  {receipt.rainbowTriggered && (
+                    <View style={[styles.receiptChip, styles.receiptChipRainbow]}>
+                      <Text style={[styles.receiptChipText, { color: PRISM_THEME.xMultPurple }]}>
+                        Rainbow Charm: ×2 Mult
+                      </Text>
+                    </View>
+                  )}
                 </View>
-                <Text style={styles.timesSign}>×</Text>
-                <View style={styles.multBox}>
-                  <Text style={styles.multText}>{receipt.finalMult}</Text>
-                  <Text style={styles.boxSubLabel}>MULT</Text>
-                </View>
-                <Text style={styles.timesSign}>=</Text>
-                <Text style={styles.totalWinText}>{formatScore(receipt.total)}</Text>
-              </View>
 
-              <Pressable
-                testID={step === 3 ? 'prism-tutorial-finish' : 'prism-tutorial-next'}
-                onPress={handleAdvanceStep}
-                style={({ pressed }) => [
-                  styles.primaryBtn,
-                  pressed && styles.pressed,
-                  Platform.OS === 'web' && { cursor: 'pointer' as never },
-                ]}
-              >
-                <Text style={styles.primaryBtnText}>
-                  {step === 3 ? 'Enter Prism Deck →' : `Next: Step ${step + 1} of 3 →`}
-                </Text>
-              </Pressable>
+                <View style={styles.mathRow}>
+                  <View style={styles.chipsBox}>
+                    <Text style={styles.chipsText}>{receipt.finalChips}</Text>
+                    <Text style={styles.boxSubLabel}>CHIPS</Text>
+                  </View>
+                  <Text style={styles.timesSign}>×</Text>
+                  <View style={styles.multBox}>
+                    <Text style={styles.multText}>{receipt.finalMult}</Text>
+                    <Text style={styles.boxSubLabel}>MULT</Text>
+                  </View>
+                  <Text style={styles.timesSign}>=</Text>
+                  <Text style={styles.totalWinText}>{formatScore(receipt.total)}</Text>
+                </View>
+
+                <StitchedButton
+                  testID={step === 3 ? 'prism-tutorial-finish' : 'prism-tutorial-next'}
+                  variant="gold"
+                  size="md"
+                  fullWidth
+                  staples
+                  label={step === 3 ? 'Enter Prism Deck →' : `Next: Step ${step + 1} of 3 →`}
+                  onPress={handleAdvanceStep}
+                />
+              </View>
             </View>
           )}
 
           {/* Action Row while playing step */}
           {!stepCleared && (
             <View style={styles.actionRow}>
-              <Pressable
+              <StitchedButton
                 testID="prism-tutorial-clear"
+                variant="dark"
+                size="md"
                 disabled={selected.length === 0}
+                label={`Clear (${selected.length}/3)`}
                 onPress={() => {
                   playPrismSfx('deselect');
                   setSelected([]);
                   setHintBanner(null);
                 }}
-                style={({ pressed }) => [
-                  styles.clearBtn,
-                  selected.length === 0 && styles.btnDisabled,
-                  pressed && selected.length > 0 && styles.pressed,
-                  Platform.OS === 'web' && selected.length > 0 && { cursor: 'pointer' as never },
-                ]}
-              >
-                <Text style={styles.clearBtnText}>Clear ({selected.length}/3)</Text>
-              </Pressable>
+              />
 
-              <Pressable
-                testID="prism-tutorial-play"
-                disabled={selected.length !== 3}
-                onPress={handlePlaySet}
-                style={({ pressed }) => [
-                  styles.playBtn,
-                  selected.length !== 3 && styles.btnDisabled,
-                  evaluation?.isValid && styles.playBtnReady,
-                  pressed && selected.length === 3 && styles.pressed,
-                  Platform.OS === 'web' && selected.length === 3 && { cursor: 'pointer' as never },
-                ]}
-              >
-                <Text style={[styles.playBtnText, evaluation?.isValid && styles.playBtnTextReady]}>
-                  {selected.length < 3
-                    ? `Select ${3 - selected.length} More`
-                    : evaluation?.isValid
-                      ? 'PLAY MATCH!'
-                      : 'Check Match'}
-                </Text>
-              </Pressable>
+              <View style={styles.playBtnFlexWrap}>
+                <StitchedButton
+                  testID="prism-tutorial-play"
+                  variant={evaluation?.isValid ? 'gold' : 'dark'}
+                  size="md"
+                  fullWidth
+                  staples={Boolean(evaluation?.isValid)}
+                  disabled={selected.length !== 3}
+                  label={
+                    selected.length < 3
+                      ? `Select ${3 - selected.length} More`
+                      : evaluation?.isValid
+                        ? 'PLAY MATCH!'
+                        : 'Check Match'
+                  }
+                  onPress={handlePlaySet}
+                />
+              </View>
             </View>
           )}
         </View>
@@ -697,6 +711,45 @@ const styles = StyleSheet.create({
   root: {
     flex: 1,
     backgroundColor: PRISM_THEME.feltBg,
+    position: 'relative',
+  },
+  tableTrimStitch: {
+    position: 'absolute',
+    top: 4,
+    right: 4,
+    bottom: 4,
+    left: 4,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: 'rgba(215, 190, 150, 0.16)',
+  },
+  cardTopRim: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 1.5,
+    backgroundColor: PAPER_RIM.dark,
+    zIndex: 5,
+  },
+  cardStitchInner: {
+    position: 'absolute',
+    top: 4,
+    right: 4,
+    bottom: 4,
+    left: 4,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: PRISM_THEME.stitchFelt,
+    zIndex: 1,
+  },
+  cardTapeTop: {
+    position: 'absolute',
+    top: -7,
+    alignSelf: 'center',
+    zIndex: 12,
   },
   topBar: {
     flexDirection: 'row',
@@ -704,9 +757,9 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingHorizontal: 16,
     paddingVertical: 10,
-    borderBottomWidth: 1,
-    borderBottomColor: PRISM_THEME.feltBorder,
-    backgroundColor: PRISM_THEME.feltSurface,
+    borderBottomWidth: 1.5,
+    borderBottomColor: PRISM_THEME.stitchFelt,
+    backgroundColor: 'rgba(11, 32, 28, 0.78)',
   },
   stepPills: {
     flexDirection: 'row',
@@ -725,15 +778,16 @@ const styles = StyleSheet.create({
   },
   stepPillActive: {
     borderColor: PRISM_THEME.gold,
-    backgroundColor: 'rgba(242, 201, 76, 0.16)',
+    backgroundColor: 'rgba(242, 199, 68, 0.2)',
   },
   stepPillDone: {
     borderColor: PRISM_THEME.econGreen,
-    backgroundColor: 'rgba(52, 211, 153, 0.2)',
+    backgroundColor: 'rgba(56, 217, 155, 0.24)',
   },
   stepPillText: {
     fontSize: 12,
     fontWeight: '800',
+    fontFamily: MONO_FONT,
     color: PRISM_THEME.textMuted,
   },
   stepPillTextActive: {
@@ -741,25 +795,11 @@ const styles = StyleSheet.create({
   },
   topLabel: {
     fontSize: 12,
-    fontWeight: '700',
+    fontWeight: '800',
+    fontFamily: DISPLAY_FONT,
     color: PRISM_THEME.textMuted,
     letterSpacing: 0.5,
     marginLeft: 4,
-  },
-  skipBtn: {
-    minHeight: 40,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: PRISM_THEME.feltBorder,
-    backgroundColor: PRISM_THEME.feltElevated,
-    justifyContent: 'center',
-  },
-  skipBtnText: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: PRISM_THEME.textPrimary,
   },
   scroll: {
     flex: 1,
@@ -774,24 +814,35 @@ const styles = StyleSheet.create({
     maxWidth: 640,
     gap: 12,
   },
+  promptOuter: {
+    position: 'relative',
+    marginTop: 4,
+  },
   promptCard: {
+    position: 'relative',
     backgroundColor: PRISM_THEME.feltSurface,
     borderRadius: 14,
     borderWidth: 1.5,
     borderColor: PRISM_THEME.feltBorder,
+    borderBottomWidth: 3.5,
+    borderBottomColor: PRISM_THEME.feltDeep,
     padding: 14,
-    gap: 4,
+    paddingTop: 16,
+    gap: 6,
+    overflow: 'hidden',
+    ...PAPER_SHADOW.sm,
   },
-  eyebrow: {
-    fontSize: 11,
-    fontWeight: '800',
-    letterSpacing: 1.1,
-    color: PRISM_THEME.gold,
+  eyebrowRibbonText: {
+    fontSize: 10,
+    letterSpacing: 0.7,
+    fontWeight: '900',
   },
   title: {
     fontSize: 20,
-    fontWeight: '800',
+    fontWeight: '900',
+    fontFamily: DISPLAY_FONT,
     color: PRISM_THEME.textPrimary,
+    zIndex: 2,
   },
   titleCompact: {
     fontSize: 18,
@@ -800,6 +851,7 @@ const styles = StyleSheet.create({
     fontSize: 13,
     lineHeight: 19,
     color: PRISM_THEME.textMuted,
+    zIndex: 2,
   },
   step3MetaRow: {
     gap: 10,
@@ -971,10 +1023,11 @@ const styles = StyleSheet.create({
     color: PRISM_THEME.textPrimary,
   },
   feltTable: {
-    backgroundColor: PRISM_THEME.feltSurface,
+    backgroundColor: PRISM_THEME.feltDeep,
     borderRadius: 16,
     borderWidth: 1.5,
-    borderColor: PRISM_THEME.feltBorder,
+    borderStyle: 'dashed',
+    borderColor: PRISM_THEME.stitchFelt,
     padding: 12,
   },
   cardGrid: {
@@ -1130,23 +1183,35 @@ const styles = StyleSheet.create({
     lineHeight: 17,
     color: PRISM_THEME.textPrimary,
   },
+  celebrationOuter: {
+    position: 'relative',
+    marginTop: 5,
+  },
   celebrationCard: {
+    position: 'relative',
     backgroundColor: PRISM_THEME.feltElevated,
     borderRadius: 16,
     borderWidth: 2,
     borderColor: PRISM_THEME.gold,
+    borderBottomWidth: 4,
+    borderBottomColor: PRISM_THEME.goldEdge,
     padding: 16,
+    paddingTop: 18,
     gap: 12,
     alignItems: 'center',
+    overflow: 'hidden',
+    ...PAPER_SHADOW.md,
   },
   celebrationHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
+    zIndex: 2,
   },
   celebrationTitle: {
     fontSize: 18,
     fontWeight: '900',
+    fontFamily: DISPLAY_FONT,
     color: PRISM_THEME.gold,
     textAlign: 'center',
   },
@@ -1155,83 +1220,33 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     justifyContent: 'center',
     gap: 6,
+    zIndex: 2,
   },
   receiptChip: {
-    backgroundColor: PRISM_THEME.feltSurface,
+    backgroundColor: PAPER.cream,
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: PRISM_THEME.feltBorder,
+    borderColor: PAPER.kraftDark,
     paddingHorizontal: 10,
     paddingVertical: 5,
   },
   receiptChipRainbow: {
     borderColor: PRISM_THEME.xMultPurple,
-    backgroundColor: 'rgba(192, 132, 252, 0.14)',
+    backgroundColor: '#2E1848',
   },
   receiptChipText: {
     fontSize: 12,
-    fontWeight: '700',
-    color: PRISM_THEME.textPrimary,
+    fontWeight: '800',
+    color: PAPER.ink,
   },
   actionRow: {
     flexDirection: 'row',
+    alignItems: 'center',
     gap: 10,
   },
-  clearBtn: {
-    minHeight: 48,
-    paddingHorizontal: 16,
-    borderRadius: 12,
-    borderWidth: 1.5,
-    borderColor: PRISM_THEME.feltBorder,
-    backgroundColor: PRISM_THEME.feltSurface,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  clearBtnText: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: PRISM_THEME.textPrimary,
-  },
-  playBtn: {
+  playBtnFlexWrap: {
     flex: 1,
-    minHeight: 48,
-    paddingHorizontal: 16,
-    borderRadius: 12,
-    borderWidth: 2,
-    borderColor: PRISM_THEME.feltBorder,
-    backgroundColor: PRISM_THEME.feltElevated,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  playBtnReady: {
-    backgroundColor: PRISM_THEME.gold,
-    borderColor: '#FFF3C4',
-  },
-  playBtnText: {
-    fontSize: 15,
-    fontWeight: '900',
-    letterSpacing: 0.6,
-    color: PRISM_THEME.textPrimary,
-  },
-  playBtnTextReady: {
-    color: PRISM_THEME.feltBg,
-  },
-  primaryBtn: {
-    width: '100%',
-    minHeight: 48,
-    borderRadius: 12,
-    backgroundColor: PRISM_THEME.gold,
-    borderWidth: 2,
-    borderColor: '#FFF3C4',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 16,
-  },
-  primaryBtnText: {
-    fontSize: 15,
-    fontWeight: '900',
-    color: PRISM_THEME.feltBg,
-    letterSpacing: 0.4,
+    minWidth: 0,
   },
   btnDisabled: {
     opacity: 0.45,

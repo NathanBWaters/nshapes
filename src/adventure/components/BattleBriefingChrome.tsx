@@ -6,7 +6,7 @@
  * cards, loadout summary strip, and sticky footer so visual restyles apply
  * identically across both modes.
  */
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback } from 'react';
 import {
   StyleSheet,
   Text,
@@ -15,21 +15,23 @@ import {
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
-import Animated, {
-  cancelAnimation,
-  useAnimatedStyle,
-  useSharedValue,
-  withSpring,
-} from 'react-native-reanimated';
-import { useReducedMotion } from '@/hooks/useReducedMotion';
+import { Path, Svg } from 'react-native-svg';
 import Icon, { type IconName } from '@/components/Icon';
 import { EnemyAvatar } from '@/components/enemies';
 import { FighterAvatar } from '@/components/fighters';
 import { WeaponAvatar } from '@/components/weapons';
+import {
+  ManilaTabs,
+  PaperRibbon,
+  PaperSurface,
+  PaperTextureLayer,
+  WashiTape,
+  type ManilaTabItem,
+} from '@/components/papercraft';
 import { sfx } from '@/audio';
 import type { AttributeName, CharacterName, Weapon } from '@/types';
-import { COLORS } from '@/utils/colors';
-import { SPRING } from '@/utils/motion';
+import { PAPER, PAPER_RIM, PAPER_SHADOW } from '@/utils/colors';
+import { BODY_FONT, DISPLAY_FONT } from '@/utils/fonts';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import type { FoeDisplay } from '../data/foes';
 import { getFighter } from '../data/fighters';
@@ -55,17 +57,31 @@ export const formatBattleAttributes = (attrs: readonly AttributeName[]): string 
 };
 
 export const BATTLE_BRIEFING_STYLES = StyleSheet.create({
-  bodyScroll: { flexShrink: 1, minHeight: 0 },
-  body: { paddingHorizontal: 14, paddingVertical: 10, gap: 8 },
+  bodyScroll: { flexShrink: 1, minHeight: 0, backgroundColor: PAPER.cream },
+  body: { paddingHorizontal: 14, paddingVertical: 8, gap: 7 },
   bodyCompactLandscape: { padding: 10, gap: 6 },
-  section: { fontWeight: '900', letterSpacing: 1.4, fontSize: 11, color: INK, opacity: 0.72, marginTop: 2 },
+  section: {
+    fontFamily: DISPLAY_FONT,
+    fontWeight: '900',
+    letterSpacing: 1.2,
+    fontSize: 11.5,
+    color: PAPER.inkMuted,
+    marginTop: 2,
+  },
   bubble: {
     alignSelf: 'flex-start',
     backgroundColor: 'transparent',
     paddingVertical: 1,
   },
   bubbleInline: { alignSelf: 'stretch' },
-  bubbleText: { fontStyle: 'italic', color: INK, opacity: 0.76, fontSize: 12, lineHeight: 16 },
+  bubbleText: {
+    fontFamily: BODY_FONT,
+    fontStyle: 'italic',
+    color: PAPER.ink,
+    opacity: 0.86,
+    fontSize: 12,
+    lineHeight: 16,
+  },
 });
 
 export interface BattleBriefingHeaderProps {
@@ -107,6 +123,31 @@ const cleanHpBadgeText = (raw: string | null | undefined, foeName: string): stri
   return trimmed;
 };
 
+/** Small swallowtail cream speech quote ribbon for enemy taunts (`t1_out_05.jpg`). */
+const TauntQuoteRibbon: React.FC<{ taunt: string; fontSize: number }> = ({ taunt, fontSize }) => (
+  <View style={st.tauntRibbonRow}>
+    <View style={st.tauntRibbonBody}>
+      <Text
+        style={[BATTLE_BRIEFING_STYLES.bubbleText, st.tauntRibbonText, { fontSize }]}
+        numberOfLines={2}
+      >
+        “{taunt}”
+      </Text>
+    </View>
+    <View pointerEvents="none" style={st.tauntRibbonNotch}>
+      <Svg width={10} height="100%" viewBox="0 0 10 22" preserveAspectRatio="none">
+        <Path
+          d="M 0 0 L 10 0 L 4 11 L 10 22 L 0 22 Z"
+          fill={PAPER.cream}
+          stroke="#D4C5AA"
+          strokeWidth={1}
+        />
+        <Path d="M 0 1 L 2 1 L 2 21 L 0 21 Z" fill={PAPER.cream} />
+      </Svg>
+    </View>
+  </View>
+);
+
 export const BattleBriefingHeader: React.FC<BattleBriefingHeaderProps> = ({
   biomeSky,
   biomeInk,
@@ -132,121 +173,168 @@ export const BattleBriefingHeader: React.FC<BattleBriefingHeaderProps> = ({
   const reaction = foeCue > 0 ? { type: 'entrance' as const, id: foeCue } : null;
   const slimMode = compactLandscape || compact;
   const displayHp = cleanHpBadgeText(hpBadgeText, foe.name);
+  const useShortRibbonEyebrow = eyebrow.trim().length <= 14;
+  const eyebrowRibbonTone =
+    foeTone === 'boss'
+      ? 'crimson'
+      : foeTone === 'elite'
+        ? 'purple'
+        : foeTone === 'practice'
+          ? 'gold'
+          : 'sage';
 
-  return (
-    <View
-      style={[
-        st.header,
-        slimMode && st.headerCompactLandscape,
-        { backgroundColor: biomeSky },
-      ]}
-    >
-      {slimMode ? (
-        <View style={st.compactHeaderRow}>
-          <View
-            style={[
-              st.foePortraitCompact,
-              foeTone === 'boss' && st.foeBossCompact,
-              foeTone === 'elite' && st.foeElite,
-              foeTone === 'practice' && st.foePractice,
-            ]}
-          >
-            <EnemyAvatar
-              testID={enemyTestID}
-              enemy={foe}
-              size={32}
-              mood={foeMood}
-              reaction={reaction}
-              lightweight={foeLightweight}
-              interactive
-            />
-          </View>
-          <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
-            <View style={st.compactTitleLine}>
-              <Text style={[st.levelIdCompact, { color: biomeInk }]} numberOfLines={1}>
-                {eyebrow}
-              </Text>
-              <Text style={st.levelNameCompact} numberOfLines={1}>
-                {title}
-              </Text>
-            </View>
-            <View style={st.metaRow}>
-              {displayHp ? (
-                <View style={[st.enemyHpBadge, st.enemyHpBadgeCompact]} testID={hpTestID}>
-                  <Icon name="lorc/crossed-swords" size={11} color="#991B1B" />
-                  <Text style={st.enemyHpTextCompact} numberOfLines={1}>
-                    {displayHp}
-                  </Text>
-                </View>
-              ) : subtitleTag ? (
-                <Text
-                  style={subtitleStyle === 'practice' ? st.practiceTag : st.foeName}
-                  numberOfLines={1}
-                >
-                  {subtitleTag}
-                </Text>
-              ) : null}
-              {metaExtra}
-            </View>
-          </View>
-          {headerRight && <View style={st.headerRightRow}>{headerRight}</View>}
-        </View>
-      ) : (
-        <>
-          <View style={st.foeRow}>
+  if (slimMode) {
+    return (
+      <View style={st.compactHeaderOuter}>
+        <PaperSurface
+          tone="cream"
+          stitched
+          stitchInset={3.5}
+          radius={13}
+          elevation="sm"
+          borderColor="#CEBC9E"
+          contentStyle={st.compactHeaderCard}
+        >
+          <View style={st.compactHeaderRow}>
             <View
               style={[
-                st.foePortrait,
-                foeTone === 'boss' && st.foeBoss,
-                foeTone === 'elite' && st.foeElite,
-                foeTone === 'practice' && st.foePractice,
+                st.foePortraitCompact,
+                foeTone === 'boss' && st.foeBossCompact,
+                foeTone === 'elite' && st.foeEliteCompact,
+                foeTone === 'practice' && st.foePracticeCompact,
               ]}
             >
               <EnemyAvatar
                 testID={enemyTestID}
                 enemy={foe}
-                size={foeTone === 'boss' ? 52 : 46}
+                size={36}
                 mood={foeMood}
                 reaction={reaction}
                 lightweight={foeLightweight}
+                showStandeeBase={false}
                 interactive
               />
             </View>
-            <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-              <View style={st.topEyebrowRow}>
-                <Text style={[st.levelId, { color: biomeInk }]} numberOfLines={1}>
+            <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
+              <View style={st.compactTitleLine}>
+                <Text style={[st.levelIdCompact, { color: PAPER.ink }]} numberOfLines={1}>
                   {eyebrow}
                 </Text>
-                {headerRight && <View style={st.headerRightRow}>{headerRight}</View>}
+                <Text style={st.levelNameCompact} numberOfLines={1}>
+                  {title}
+                </Text>
               </View>
-              <Text style={[st.levelName, { fontSize: scaleText(18, textScale) }]} numberOfLines={1}>
-                {title}
-              </Text>
               <View style={st.metaRow}>
                 {displayHp ? (
-                  <View style={st.enemyHpBadge} testID={hpTestID}>
-                    <Icon name="lorc/crossed-swords" size={11} color="#991B1B" />
-                    <Text style={st.enemyHpText} numberOfLines={1}>{displayHp}</Text>
-                  </View>
+                  <PaperRibbon
+                    testID={hpTestID}
+                    tone="crimson"
+                    notches="right"
+                    size="xs"
+                    icon="lorc/crossed-swords"
+                    label={displayHp}
+                    textStyle={st.hpRibbonTextCompact}
+                  />
                 ) : subtitleTag ? (
-                  <Text style={subtitleStyle === 'practice' ? st.practiceTag : st.foeName} numberOfLines={1}>
+                  <Text
+                    style={subtitleStyle === 'practice' ? st.practiceTag : st.foeName}
+                    numberOfLines={1}
+                  >
                     {subtitleTag}
                   </Text>
                 ) : null}
                 {metaExtra}
               </View>
             </View>
+            {headerRight && <View style={st.headerRightRow}>{headerRight}</View>}
           </View>
-          {taunt ? (
-            <Text
-              style={[BATTLE_BRIEFING_STYLES.bubbleText, { fontSize: scaleText(11.5, textScale) }]}
-              numberOfLines={2}
-            >
-              “{taunt}”
+        </PaperSurface>
+      </View>
+    );
+  }
+
+  return (
+    <View style={st.headerOuter}>
+      {/* Subtle peeking cream paper card edge tucked beneath the pastel header */}
+      <View pointerEvents="none" style={st.headerPeekingEdge} />
+
+      <View style={[st.header, { backgroundColor: biomeSky || PAPER.sageHeader }]}>
+        <PaperTextureLayer tone="cream" opacity={0.34} blendMode="multiply" />
+        <View pointerEvents="none" style={st.headerTopRim} />
+
+        <View style={st.foeRow}>
+          <View
+            style={[
+              st.foeStandeeWrap,
+              foeTone === 'boss' && st.foeBossStandee,
+              foeTone === 'elite' && st.foeEliteStandee,
+              foeTone === 'practice' && st.foePracticeStandee,
+            ]}
+          >
+            <EnemyAvatar
+              testID={enemyTestID}
+              enemy={foe}
+              size={foeTone === 'boss' ? 62 : 56}
+              mood={foeMood}
+              reaction={reaction}
+              lightweight={foeLightweight}
+              showStandeeBase={false}
+              interactive
+            />
+          </View>
+          <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
+            <View style={st.topEyebrowRow}>
+              {useShortRibbonEyebrow ? (
+                <PaperRibbon
+                  tone={eyebrowRibbonTone}
+                  notches="right"
+                  size="xs"
+                  label={eyebrow}
+                  textStyle={st.eyebrowRibbonText}
+                />
+              ) : (
+                <Text style={[st.levelId, { color: biomeInk }]} numberOfLines={1}>
+                  {eyebrow}
+                </Text>
+              )}
+              {headerRight && <View style={st.headerRightRow}>{headerRight}</View>}
+            </View>
+            <Text style={[st.levelName, { fontSize: scaleText(19, textScale) }]} numberOfLines={1}>
+              {title}
             </Text>
-          ) : null}
-        </>
-      )}
+            <View style={st.metaRow}>
+              {displayHp ? (
+                <PaperRibbon
+                  testID={hpTestID}
+                  tone="crimson"
+                  notches="right"
+                  size="xs"
+                  icon="lorc/crossed-swords"
+                  label={displayHp}
+                  textStyle={st.hpRibbonText}
+                />
+              ) : subtitleTag ? (
+                <Text style={subtitleStyle === 'practice' ? st.practiceTag : st.foeName} numberOfLines={1}>
+                  {subtitleTag}
+                </Text>
+              ) : null}
+              {metaExtra}
+            </View>
+            {taunt ? (
+              <TauntQuoteRibbon taunt={taunt} fontSize={scaleText(11.5, textScale)} />
+            ) : null}
+          </View>
+        </View>
+      </View>
+
+      {/* Diagonal pastel plaid washi tape pinning top-left corner (`t1_out_05.jpg`) */}
+      <WashiTape
+        variant="plaid"
+        angle={-28}
+        width={62}
+        height={16}
+        style={st.headerCornerTape}
+      />
     </View>
   );
 };
@@ -262,10 +350,8 @@ export function BattleBriefingTabs<T extends string>({
   tabs,
   activeTab,
   onSelectTab,
-  resetKey,
   compactLandscape = false,
   testID = 'preview-tabs',
-  indicatorTestID = 'preview-tab-indicator',
 }: {
   tabs: readonly BriefingTabItem<T>[];
   activeTab: T;
@@ -275,91 +361,33 @@ export function BattleBriefingTabs<T extends string>({
   testID?: string;
   indicatorTestID?: string;
 }) {
-  const reduced = useReducedMotion();
-  const [tabRects, setTabRects] = useState<Partial<Record<T, { x: number; width: number }>>>({});
-  const tabIndicatorX = useSharedValue(0);
-  const hasSnappedTabRef = useRef(false);
-
-  const handleTabLayout = useCallback((tab: T, x: number, width: number) => {
-    setTabRects(prev => {
-      const cur = prev[tab];
-      if (cur && Math.abs(cur.x - x) < 0.5 && Math.abs(cur.width - width) < 0.5) return prev;
-      return { ...prev, [tab]: { x, width } };
-    });
-  }, []);
-
-  useEffect(() => {
-    hasSnappedTabRef.current = false;
-  }, [resetKey]);
-
-  const activeTabRect = tabRects[activeTab];
-  const pillWidth = activeTabRect?.width ?? 0;
-
-  useEffect(() => {
-    if (!activeTabRect) return;
-    if (!hasSnappedTabRef.current || reduced) {
-      cancelAnimation(tabIndicatorX);
-      tabIndicatorX.value = activeTabRect.x;
-      hasSnappedTabRef.current = true;
-      return;
-    }
-    tabIndicatorX.value = withSpring(activeTabRect.x, SPRING.snappy);
-  }, [activeTabRect, reduced, tabIndicatorX]);
-
-  useEffect(() => () => cancelAnimation(tabIndicatorX), [tabIndicatorX]);
-
-  const tabIndicatorStyle = useAnimatedStyle(() => ({
-    transform: [{ translateX: tabIndicatorX.value }],
+  const manilaItems: ManilaTabItem[] = tabs.map(t => ({
+    key: t.id,
+    label: t.label,
+    icon: t.icon,
+    testID: t.testID,
   }));
 
+  const handleSelect = useCallback(
+    (key: string) => {
+      if (key === activeTab) return;
+      sfx('click');
+      onSelectTab(key as T);
+    },
+    [activeTab, onSelectTab]
+  );
+
   return (
-    <View style={[st.tabBar, compactLandscape && st.tabBarCompactLandscape]} testID={testID}>
-      {pillWidth > 0 && (
-        <Animated.View
-          pointerEvents="none"
-          testID={indicatorTestID}
-          style={[
-            st.tabIndicatorPill,
-            compactLandscape && st.tabIndicatorPillCompact,
-            { width: pillWidth },
-            tabIndicatorStyle,
-          ]}
-        />
-      )}
-      {tabs.map(t => {
-        const selected = activeTab === t.id;
-        return (
-          <TouchableOpacity
-            key={t.id}
-            testID={t.testID}
-            disabled={selected}
-            onLayout={e => handleTabLayout(t.id, e.nativeEvent.layout.x, e.nativeEvent.layout.width)}
-            onPress={() => {
-              sfx('click');
-              onSelectTab(t.id);
-            }}
-            style={[
-              st.tabBtn,
-              compactLandscape && st.tabBtnCompactLandscape,
-              selected
-                ? pillWidth > 0
-                  ? st.tabBtnActiveOverPill
-                  : st.tabBtnActive
-                : pillWidth > 0
-                  ? st.tabBtnInactiveOverPill
-                  : st.tabBtnInactive,
-            ]}
-            activeOpacity={0.85}
-            accessibilityRole="tab"
-            accessibilityState={{ selected, disabled: selected }}
-          >
-            <Icon name={t.icon} size={14} color={selected ? INK : '#57534E'} noShadow />
-            <Text style={[st.tabBtnText, !selected && st.tabBtnTextInactive]} numberOfLines={1}>
-              {t.label}
-            </Text>
-          </TouchableOpacity>
-        );
-      })}
+    <View style={[st.tabBarWrap, compactLandscape && st.tabBarCompactLandscape]}>
+      <ManilaTabs
+        testID={testID}
+        tabs={manilaItems}
+        activeKey={activeTab}
+        onSelect={handleSelect}
+        variant="cream"
+        compact={compactLandscape}
+        style={st.manilaTabsBar}
+      />
     </View>
   );
 }
@@ -396,29 +424,39 @@ export const BattleRulesStrip: React.FC<{
   const shortHearts = condenseHeartsLabel(heartsText);
   return (
     <View
-      style={st.rules}
+      style={st.rulesRibbonWrap}
       testID={testID}
       accessibilityLabel={`${primaryText}, ${heartsText}, ${formatBattleAttributes(attributes)}`}
     >
-      <View style={st.ruleItem}>
-        <Icon name={primaryIcon} size={14} color={INK} noShadow />
-        <Text style={st.ruleText} numberOfLines={1}>{primaryText}</Text>
-      </View>
-      <Text style={st.ruleDot}>·</Text>
-      <View style={st.ruleItem}>
-        <Heart size={13} />
-        <Text style={st.ruleText} numberOfLines={1}>{shortHearts}</Text>
-      </View>
-      <Text style={st.ruleDot}>·</Text>
-      <View style={st.ruleItem}>
-        <View style={st.attrIconRow}>
-          {attributes.map(a => (
-            <Icon key={a} name={BATTLE_ATTR_ICONS[a]} size={12} color={INK} noShadow />
-          ))}
+      <PaperRibbon
+        tone="cream"
+        notches="both"
+        stitched
+        size="md"
+        style={st.rulesRibbon}
+      >
+        <View style={st.rulesInner}>
+          <View style={st.ruleItem}>
+            <Icon name={primaryIcon} size={13} color={PAPER.ink} noShadow />
+            <Text style={st.ruleText} numberOfLines={1}>{primaryText}</Text>
+          </View>
+          <Text style={st.ruleDot}>•</Text>
+          <View style={st.ruleItem}>
+            <Heart size={13} />
+            <Text style={st.ruleText} numberOfLines={1}>{shortHearts}</Text>
+          </View>
+          <Text style={st.ruleDot}>•</Text>
+          <View style={st.ruleItem}>
+            <View style={st.attrIconRow}>
+              {attributes.map(a => (
+                <Icon key={a} name={BATTLE_ATTR_ICONS[a]} size={11} color={PAPER.ink} noShadow />
+              ))}
+            </View>
+            <Text style={st.ruleText} numberOfLines={1}>{`${attributes.length} traits`}</Text>
+          </View>
+          {extraPills}
         </View>
-        <Text style={st.ruleText} numberOfLines={1}>{`${attributes.length} traits`}</Text>
-      </View>
-      {extraPills}
+      </PaperRibbon>
     </View>
   );
 };
@@ -428,7 +466,10 @@ export const BattleGoalsHeader: React.FC<{
   hint?: string;
 }> = ({ title, hint }) => (
   <View style={st.rewardsHeader}>
-    <Text style={BATTLE_BRIEFING_STYLES.section}>{title}</Text>
+    <View style={st.rewardsTitleRow}>
+      <Text style={BATTLE_BRIEFING_STYLES.section}>{title}</Text>
+      <Icon name="delapouite/sparkles" size={14} color={PAPER.goldDark} noShadow />
+    </View>
     {hint ? <Text style={st.cumulativeHint}>{hint}</Text> : null}
   </View>
 );
@@ -442,7 +483,7 @@ export const BattleGoalCard: React.FC<{
   footer?: React.ReactNode;
   testID?: string;
 }> = ({ leading, text, subtext, trailing, done = false, footer, testID }) => (
-  <View style={[st.goal, done && st.goalDone]} testID={testID}>
+  <View style={[st.goal, !done && PAPER_SHADOW.sm, done && st.goalDone]} testID={testID}>
     <View style={st.goalTop}>
       {leading}
       <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
@@ -499,7 +540,16 @@ export const BattleLoadoutSummaryCard: React.FC<{
   const fighterDef = getFighter(fighter);
   const stance = getScalingPassive(scalingPassive);
   return (
-    <View style={st.summaryCard} testID={testID}>
+    <PaperSurface
+      testID={testID}
+      tone="creamDeep"
+      stitched
+      stitchInset={3.5}
+      radius={12}
+      elevation="sm"
+      borderColor="#CEBC9E"
+      contentStyle={st.summaryCard}
+    >
       <TouchableOpacity
         testID={headTestID}
         onPress={() => {
@@ -521,6 +571,7 @@ export const BattleLoadoutSummaryCard: React.FC<{
           </Text>
         </View>
         <View style={st.summaryCta}>
+          <View pointerEvents="none" style={st.summaryCtaStitch} />
           <Text style={st.summaryCtaText}>{ctaLabel}</Text>
         </View>
       </TouchableOpacity>
@@ -531,7 +582,7 @@ export const BattleLoadoutSummaryCard: React.FC<{
             const p = getPassive(id);
             return (
               <View key={id} style={st.summaryPassiveChip}>
-                <Icon name={p.icon} size={13} color={INK} />
+                <Icon name={p.icon} size={13} color={PAPER.ink} />
                 <Text style={st.summaryPassiveText} numberOfLines={1}>
                   {p.name}
                 </Text>
@@ -594,7 +645,7 @@ export const BattleLoadoutSummaryCard: React.FC<{
           )}
         </View>
       )}
-    </View>
+    </PaperSurface>
   );
 };
 
@@ -605,197 +656,245 @@ export const BattleBriefingFooter: React.FC<{
   children: React.ReactNode;
 }> = ({ statusBanner, compactLandscape = false, style, children }) => (
   <View style={[st.footer, compactLandscape && st.footerCompactLandscape, style]}>
+    <View pointerEvents="none" style={st.footerStitchTop} />
     {statusBanner}
     <View style={st.footerActions}>{children}</View>
   </View>
 );
 
 const st = StyleSheet.create({
-  header: {
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    gap: 4,
-    borderBottomWidth: 1.5,
-    borderBottomColor: '#DCD5CB',
+  headerOuter: {
+    position: 'relative',
+    marginBottom: 4,
   },
-  headerCompactLandscape: { paddingHorizontal: 12, paddingVertical: 6, gap: 0 },
+  headerPeekingEdge: {
+    position: 'absolute',
+    left: 6,
+    right: 6,
+    bottom: -3,
+    height: 10,
+    borderRadius: 6,
+    backgroundColor: PAPER.cream,
+    borderWidth: 1,
+    borderColor: '#C9B596',
+    transform: [{ rotate: '0.7deg' }],
+  },
+  header: {
+    position: 'relative',
+    paddingHorizontal: 14,
+    paddingTop: 12,
+    paddingBottom: 10,
+    borderRadius: 12,
+    borderWidth: 1.5,
+    borderColor: 'rgba(122, 98, 70, 0.36)',
+    borderBottomWidth: 2.5,
+    borderBottomColor: 'rgba(110, 86, 58, 0.44)',
+    overflow: 'hidden',
+    ...PAPER_SHADOW.sm,
+  },
+  headerTopRim: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 1.5,
+    backgroundColor: PAPER_RIM.light,
+    zIndex: 4,
+  },
+  headerCornerTape: {
+    position: 'absolute',
+    top: -4,
+    left: -12,
+    zIndex: 12,
+  },
+  compactHeaderOuter: {
+    marginBottom: 4,
+  },
+  compactHeaderCard: {
+    paddingHorizontal: 11,
+    paddingVertical: 8,
+  },
   topEyebrowRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 6,
   },
+  eyebrowRibbonText: {
+    fontSize: 11,
+    fontWeight: '900',
+    letterSpacing: 0.6,
+  },
   compactHeaderRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   compactTitleLine: {
     flexDirection: 'row',
     alignItems: 'baseline',
-    gap: 6,
+    gap: 5,
     flexWrap: 'nowrap',
   },
   levelId: {
     flex: 1,
     flexShrink: 1,
     marginRight: 4,
+    fontFamily: DISPLAY_FONT,
     fontWeight: '900',
-    letterSpacing: 1.2,
+    letterSpacing: 1.1,
     fontSize: 11,
   },
-  levelIdCompact: { fontWeight: '900', letterSpacing: 0.8, fontSize: 11, flexShrink: 1 },
-  levelNameCompact: { flex: 1, flexShrink: 1, fontSize: 15, fontWeight: '900', color: INK },
+  levelIdCompact: {
+    fontFamily: DISPLAY_FONT,
+    fontWeight: '900',
+    letterSpacing: 0.6,
+    fontSize: 12,
+    flexShrink: 1,
+  },
+  levelNameCompact: {
+    flex: 1,
+    flexShrink: 1,
+    fontFamily: DISPLAY_FONT,
+    fontSize: 14.5,
+    fontWeight: '900',
+    color: PAPER.ink,
+  },
   headerRightRow: { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 0 },
-  foeRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  foePortrait: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    borderWidth: 2.5,
-    borderBottomWidth: 4,
-    borderColor: INK,
-    backgroundColor: COLORS.canvasWhite,
+  foeRow: { flexDirection: 'row', alignItems: 'center', gap: 10, zIndex: 3 },
+  foeStandeeWrap: {
+    width: 64,
+    height: 64,
     alignItems: 'center',
     justifyContent: 'center',
     flexShrink: 0,
+    overflow: 'visible',
+  },
+  foeBossStandee: {
+    width: 68,
+    height: 68,
+    borderRadius: 34,
+    backgroundColor: 'rgba(242, 199, 68, 0.35)',
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+    borderColor: PAPER.goldEdge,
+  },
+  foeEliteStandee: {
+    borderRadius: 32,
+    backgroundColor: 'rgba(91, 35, 51, 0.22)',
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+    borderColor: PAPER.crimsonDark,
+  },
+  foePracticeStandee: {
+    borderRadius: 32,
+    backgroundColor: 'rgba(246, 227, 168, 0.45)',
   },
   foePortraitCompact: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    borderWidth: 2,
-    borderBottomWidth: 3,
-    borderColor: INK,
-    backgroundColor: COLORS.canvasWhite,
+    width: 40,
+    height: 40,
     alignItems: 'center',
     justifyContent: 'center',
     flexShrink: 0,
+    overflow: 'visible',
   },
-  foeBoss: {
-    width: 62,
-    height: 62,
-    borderRadius: 31,
-    backgroundColor: COLORS.actionYellow,
+  foeBossCompact: {
+    borderRadius: 20,
+    backgroundColor: 'rgba(242, 199, 68, 0.35)',
   },
-  foeBossCompact: { backgroundColor: COLORS.actionYellow },
-  foeElite: { backgroundColor: '#5B2333', borderColor: COLORS.deepOnyx },
-  foePractice: { backgroundColor: '#F6E3A8' },
+  foeEliteCompact: {
+    borderRadius: 20,
+    backgroundColor: 'rgba(91, 35, 51, 0.18)',
+  },
+  foePracticeCompact: {
+    borderRadius: 20,
+    backgroundColor: 'rgba(246, 227, 168, 0.4)',
+  },
   metaRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 },
-  enemyHpBadge: {
-    alignSelf: 'flex-start',
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    backgroundColor: 'rgba(254, 226, 226, 0.9)',
-    borderRadius: 999,
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-  },
-  enemyHpBadgeCompact: { paddingHorizontal: 6, paddingVertical: 1, gap: 3 },
-  enemyHpText: {
-    flexShrink: 1,
-    fontSize: 12,
+  hpRibbonText: {
+    fontSize: 11.5,
     fontWeight: '900',
-    color: '#991B1B',
+    letterSpacing: 0.4,
     fontVariant: ['tabular-nums'],
   },
-  enemyHpTextCompact: {
-    flexShrink: 1,
+  hpRibbonTextCompact: {
     fontSize: 11,
     fontWeight: '900',
-    color: '#991B1B',
+    letterSpacing: 0.3,
     fontVariant: ['tabular-nums'],
   },
   practiceTag: {
+    fontFamily: DISPLAY_FONT,
     fontSize: 11,
     fontWeight: '900',
     letterSpacing: 0.6,
-    color: INK,
+    color: PAPER.ink,
     opacity: 0.8,
   },
-  levelName: { fontSize: 19, fontWeight: '900', color: INK },
-  foeName: { fontSize: 13, fontWeight: '700', color: INK, opacity: 0.8 },
-
-  tabBar: {
-    position: 'relative',
+  levelName: {
+    fontFamily: DISPLAY_FONT,
+    fontSize: 19,
+    fontWeight: '900',
+    color: PAPER.ink,
+  },
+  foeName: { fontSize: 13, fontWeight: '700', color: PAPER.ink, opacity: 0.8 },
+  tauntRibbonRow: {
     flexDirection: 'row',
-    alignItems: 'flex-end',
-    gap: 6,
-    paddingHorizontal: 14,
-    paddingTop: 6,
-    paddingBottom: 0,
-    backgroundColor: '#E5DFD5',
-    borderBottomWidth: 2,
-    borderBottomColor: INK,
+    alignItems: 'stretch',
+    alignSelf: 'flex-start',
+    maxWidth: '100%',
+    marginTop: 2,
+    ...PAPER_SHADOW.sm,
   },
-  tabBarCompactLandscape: { paddingHorizontal: 10, paddingTop: 4 },
-  tabIndicatorPill: {
-    position: 'absolute',
-    left: 0,
-    top: 6,
-    bottom: -2,
-    borderTopLeftRadius: 10,
-    borderTopRightRadius: 10,
-    borderWidth: 2,
-    borderBottomWidth: 0,
-    borderColor: INK,
-    backgroundColor: COLORS.canvasWhite,
-    zIndex: 0,
+  tauntRibbonBody: {
+    flexShrink: 1,
+    backgroundColor: PAPER.cream,
+    borderTopWidth: 1,
+    borderBottomWidth: 1.5,
+    borderLeftWidth: 1,
+    borderColor: '#D4C5AA',
+    borderTopLeftRadius: 3,
+    borderBottomLeftRadius: 3,
+    paddingLeft: 10,
+    paddingRight: 22,
+    paddingVertical: 3.5,
   },
-  tabIndicatorPillCompact: { top: 4 },
-  tabBtn: {
-    flex: 1,
+  tauntRibbonText: {
+    color: PAPER.ink,
+    fontWeight: '600',
+    opacity: 0.9,
+  },
+  tauntRibbonNotch: {
+    width: 10,
+    justifyContent: 'center',
+    marginLeft: -1,
+  },
+
+  tabBarWrap: {
+    paddingTop: 5,
+    paddingHorizontal: 4,
+    backgroundColor: 'transparent',
+    zIndex: 5,
+  },
+  tabBarCompactLandscape: {
+    paddingTop: 3,
+  },
+  manilaTabsBar: {
+    paddingHorizontal: 4,
+  },
+
+  rulesRibbonWrap: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 1,
+  },
+  rulesRibbon: {
+    alignSelf: 'center',
+    maxWidth: '100%',
+  },
+  rulesInner: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 5,
-    minHeight: 38,
-    borderTopLeftRadius: 10,
-    borderTopRightRadius: 10,
-    borderBottomLeftRadius: 0,
-    borderBottomRightRadius: 0,
-    borderWidth: 2,
-    borderBottomWidth: 0,
-    paddingHorizontal: 6,
-  },
-  tabBtnCompactLandscape: { minHeight: 32, paddingHorizontal: 8 },
-  tabBtnActive: {
-    backgroundColor: COLORS.canvasWhite,
-    borderColor: INK,
-    marginBottom: -2,
-    paddingBottom: 2,
-  },
-  tabBtnActiveOverPill: {
-    backgroundColor: 'transparent',
-    borderColor: 'transparent',
-    marginBottom: -2,
-    paddingBottom: 2,
-    zIndex: 1,
-  },
-  tabBtnInactive: { backgroundColor: '#E5DFD5', borderColor: '#BDB5A8', marginBottom: 0 },
-  tabBtnInactiveOverPill: {
-    backgroundColor: 'transparent',
-    borderColor: 'transparent',
-    marginBottom: 0,
-    zIndex: 1,
-  },
-  tabBtnText: {
-    fontSize: 12.5,
-    fontWeight: '900',
-    letterSpacing: 0.1,
-    color: INK,
-    fontVariant: ['tabular-nums'],
-    flexShrink: 1,
-  },
-  tabBtnTextInactive: { color: '#57534E', fontWeight: '800' },
-
-  rules: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-around',
     flexWrap: 'wrap',
-    gap: 6,
-    backgroundColor: COLORS.paperBeige,
-    borderRadius: 9,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
+    gap: 5,
+    paddingVertical: 2,
   },
   ruleItem: {
     flexDirection: 'row',
@@ -806,20 +905,29 @@ const st = StyleSheet.create({
   ruleDot: {
     fontSize: 12,
     fontWeight: '900',
-    color: INK,
-    opacity: 0.35,
+    color: PAPER.kraftRim,
+    opacity: 0.7,
   },
   rule: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: COLORS.paperBeige,
+    backgroundColor: PAPER.creamDeep,
     paddingHorizontal: 7,
     paddingVertical: 3,
     borderRadius: 6,
+    borderWidth: 1,
+    borderColor: '#D8C7AE',
   },
-  ruleText: { flexShrink: 1, fontWeight: '800', fontSize: 12, color: INK, fontVariant: ['tabular-nums'] },
-  attrIconRow: { flexDirection: 'row', gap: 1 },
+  ruleText: {
+    flexShrink: 1,
+    fontFamily: BODY_FONT,
+    fontWeight: '800',
+    fontSize: 11.5,
+    color: PAPER.ink,
+    fontVariant: ['tabular-nums'],
+  },
+  attrIconRow: { flexDirection: 'row', gap: 1.5 },
 
   rewardsHeader: {
     flexDirection: 'row',
@@ -829,90 +937,135 @@ const st = StyleSheet.create({
     gap: 6,
     marginTop: 2,
   },
-  cumulativeHint: { fontSize: 11, fontWeight: '700', color: '#0F766E' },
+  rewardsTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  cumulativeHint: { fontSize: 11, fontWeight: '700', color: PAPER.teal },
   goal: {
     gap: 4,
-    paddingHorizontal: 10,
+    paddingHorizontal: 11,
     paddingVertical: 6.5,
-    borderRadius: 9,
-    borderWidth: 1,
-    borderColor: '#E5DDD2',
-    backgroundColor: COLORS.ivoryCard,
+    borderRadius: 11,
+    borderWidth: 1.25,
+    borderBottomWidth: 2.5,
+    borderColor: '#DDD0BA',
+    borderBottomColor: '#CBB89A',
+    backgroundColor: PAPER.cream,
   },
-  goalDone: { backgroundColor: '#F4F1EC', borderColor: '#E5DFD5' },
+  goalDone: {
+    backgroundColor: PAPER.creamDeep,
+    borderColor: '#D6C8B2',
+    borderBottomWidth: 1.5,
+  },
   goalTop: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  goalText: { fontWeight: '800', color: INK, fontSize: 13 },
-  goalTextDone: { opacity: 0.58 },
-  goalSubtext: { fontSize: 11, fontWeight: '700', color: '#0F766E' },
+  goalText: { fontFamily: BODY_FONT, fontWeight: '800', color: PAPER.ink, fontSize: 13 },
+  goalTextDone: { opacity: 0.56 },
+  goalSubtext: { fontSize: 11, fontWeight: '700', color: PAPER.teal },
   goalRewards: { flexDirection: 'row', gap: 5, flexWrap: 'wrap' },
 
   summaryCard: {
-    backgroundColor: COLORS.paperBeige,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: '#DCD5CB',
-    padding: 10,
+    padding: 11,
     gap: 8,
   },
   summaryHead: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44 },
-  summaryTitle: { fontSize: 14, fontWeight: '900', color: INK, flexShrink: 1 },
-  summaryHint: { fontSize: 11, fontWeight: '700', color: INK, opacity: 0.65, flexShrink: 1 },
+  summaryTitle: {
+    fontFamily: DISPLAY_FONT,
+    fontSize: 14.5,
+    fontWeight: '900',
+    color: PAPER.ink,
+    flexShrink: 1,
+  },
+  summaryHint: { fontSize: 11, fontWeight: '700', color: PAPER.inkMuted, flexShrink: 1 },
   summaryCta: {
-    backgroundColor: COLORS.canvasWhite,
+    position: 'relative',
+    backgroundColor: PAPER.goldLight,
     borderRadius: 8,
     borderWidth: 1.5,
-    borderColor: '#C5BCB0',
-    paddingHorizontal: 9,
+    borderBottomWidth: 2.5,
+    borderColor: PAPER.goldEdge,
+    paddingHorizontal: 10,
     paddingVertical: 5,
+    ...PAPER_SHADOW.sm,
   },
-  summaryCtaText: { fontSize: 11, fontWeight: '900', color: INK, letterSpacing: 0.4 },
+  summaryCtaStitch: {
+    position: 'absolute',
+    top: 2,
+    right: 2,
+    bottom: 2,
+    left: 2,
+    borderRadius: 5,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: 'rgba(116, 79, 14, 0.4)',
+  },
+  summaryCtaText: {
+    fontFamily: DISPLAY_FONT,
+    fontSize: 11,
+    fontWeight: '900',
+    color: PAPER.ink,
+    letterSpacing: 0.3,
+  },
   summaryPassives: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   summaryPassiveChip: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: COLORS.canvasWhite,
-    borderRadius: 6,
-    borderWidth: 1,
-    borderColor: '#C5BCB0',
+    backgroundColor: PAPER.cream,
+    borderRadius: 7,
+    borderWidth: 1.25,
+    borderColor: '#D4C3A8',
     paddingHorizontal: 7,
     paddingVertical: 3,
   },
   summaryScalingChip: {
-    backgroundColor: '#FFFBEB',
+    backgroundColor: '#FFF8DF',
     borderWidth: 1.5,
   },
-  summaryPassiveText: { fontSize: 11, fontWeight: '800', color: INK, flexShrink: 1 },
+  summaryPassiveText: { fontSize: 11, fontWeight: '800', color: PAPER.ink, flexShrink: 1 },
   summaryEvo: { fontSize: 11, fontWeight: '800', color: TONE.combo },
   slotRow: { flexDirection: 'row', gap: 6, flexWrap: 'wrap' },
   slot: {
     width: 42,
     height: 42,
-    borderRadius: 8,
-    borderWidth: 2,
+    borderRadius: 9,
+    borderWidth: 1.75,
     borderStyle: 'dashed',
-    borderColor: TONE.spentEdge,
+    borderColor: PAPER.kraftDark,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: COLORS.paperBeige,
+    backgroundColor: PAPER.kraftLight,
     position: 'relative',
   },
   slotSmall: { width: 38, height: 38 },
   slotEquippedBase: {
-    borderColor: '#0F766E',
+    borderColor: '#3D8C57',
     borderStyle: 'solid',
-    backgroundColor: '#ECFDF5',
+    backgroundColor: PAPER.cream,
+    borderBottomWidth: 2.5,
+    ...PAPER_SHADOW.sm,
   },
-  slotEmpty: { color: TONE.spent, fontWeight: '900', fontSize: 18 },
+  slotEmpty: { color: PAPER.kraftRim, fontWeight: '900', fontSize: 18 },
 
   footer: {
+    position: 'relative',
     paddingHorizontal: 14,
-    paddingVertical: 9,
+    paddingVertical: 10,
     gap: 8,
+    borderTopWidth: 1.5,
+    borderTopColor: '#D6C4A5',
+    backgroundColor: PAPER.creamDeep,
+  },
+  footerStitchTop: {
+    position: 'absolute',
+    top: 3,
+    left: 10,
+    right: 10,
     borderTopWidth: 1,
-    borderTopColor: '#DCD5CB',
-    backgroundColor: COLORS.paperBeige,
+    borderStyle: 'dashed',
+    borderColor: 'rgba(92, 68, 44, 0.24)',
   },
   footerCompactLandscape: { paddingHorizontal: 12, paddingVertical: 7 },
-  footerActions: { flexDirection: 'row', gap: 8 },
+  footerActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
 });

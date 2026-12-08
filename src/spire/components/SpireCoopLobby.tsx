@@ -12,8 +12,16 @@ import { Platform, StyleSheet, Text, TextInput, View } from 'react-native';
 import Icon from '@/components/Icon';
 import { copyToClipboard } from '@/utils/clipboard';
 import { FighterAvatar } from '@/components/fighters';
-import { COLORS } from '@/utils/colors';
-import { MONO_FONT } from '@/utils/fonts';
+import {
+  PaperRibbon,
+  PaperSticker,
+  PaperSurface,
+  StitchedButton,
+  TornBanner,
+  WashiTape,
+} from '@/components/papercraft';
+import { PAPER, PAPER_SHADOW } from '@/utils/colors';
+import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
 import type { CharacterName } from '@/types';
 import {
   buildSummitCoopShareUrl,
@@ -21,7 +29,6 @@ import {
   normalizeCoopRoomCode,
 } from '@/adventure/dailySeed';
 import { sfx } from '@/audio';
-import { Btn, Eyebrow, INK, TONE } from '@/adventure/components/ui';
 import { COOP_MAX_PLAYERS } from '@/coop/protocol';
 import { formatAscensionDescription } from '../data/displayCopy';
 import { scaleFoeHpForParty } from '../engine/bridge';
@@ -68,12 +75,12 @@ const CONNECTION_BADGE: Record<
   SpireCoopConnectionState,
   { label: string; bg: string; fg: string; border: string }
 > = {
-  idle: { label: 'OFFLINE', bg: COLORS.paperBeige, fg: TONE.spent, border: '#B8B0A4' },
-  creating: { label: 'CREATING…', bg: '#FEF3C7', fg: '#92400E', border: '#D97706' },
-  connecting: { label: 'CONNECTING…', bg: '#FEF3C7', fg: '#92400E', border: '#D97706' },
-  connected: { label: 'CONNECTED', bg: '#CCFBF1', fg: '#0F766E', border: '#0F766E' },
-  reconnecting: { label: 'RECONNECTING…', bg: '#FFEDD5', fg: '#C2410C', border: '#EA580C' },
-  error: { label: 'OFFLINE', bg: '#FEE2E2', fg: '#991B1B', border: '#DC2626' },
+  idle: { label: 'OFFLINE', bg: PAPER.creamMuted, fg: PAPER.inkMuted, border: PAPER.kraftDark },
+  creating: { label: 'CREATING…', bg: PAPER.goldBanner, fg: '#6D460A', border: PAPER.goldDark },
+  connecting: { label: 'CONNECTING…', bg: PAPER.goldBanner, fg: '#6D460A', border: PAPER.goldDark },
+  connected: { label: 'CONNECTED', bg: PAPER.sageHeader, fg: PAPER.tealDark, border: PAPER.teal },
+  reconnecting: { label: 'RECONNECTING…', bg: PAPER.roseBanner, fg: '#9A3412', border: PAPER.terracotta },
+  error: { label: 'OFFLINE', bg: PAPER.roseBanner, fg: PAPER.crimsonDark, border: PAPER.crimson },
 };
 
 const SpireCoopLobby: React.FC<SpireCoopLobbyProps> = ({
@@ -174,326 +181,370 @@ const SpireCoopLobby: React.FC<SpireCoopLobbyProps> = ({
 
   return (
     <View style={st.stack} testID="coop-lobby">
-      {/* Lobby Hero & Connection Header */}
-      <View style={st.card}>
-        <View style={st.headerRow}>
-          <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-            <Eyebrow text={`2–${COOP_MAX_PLAYERS}P CO-OP PARTY`} color={COLORS.actionYellow} />
-            <Text style={st.title}>Starfall Party Climb</Text>
-            <Text style={st.sub}>
-              Shared boss HP &amp; battle timer, 2×–{COOP_MAX_PLAYERS}× scaling, personal Counter-Parries, shared Synergy &amp; survive-to-revive!
-            </Text>
-          </View>
-          <View
-            testID="coop-connection-status"
-            style={[
-              st.connBadge,
-              { backgroundColor: connStyle.bg, borderColor: connStyle.border },
-            ]}
-          >
-            <Icon
-              name={connectionState === 'connected' ? 'lorc/linked-rings' : 'lorc/hourglass'}
-              size={11}
-              color={connStyle.fg}
-              noShadow
-            />
-            <Text style={[st.connText, { color: connStyle.fg }]}>{connStyle.label}</Text>
-          </View>
-        </View>
-
-        <View style={st.rulesBox} testID="coop-rules-summary">
-          <View style={st.ruleRow}>
-            <Icon name="delapouite/present" size={13} color="#6D28D9" noShadow />
-            <Text style={st.ruleText}>
-              <Text style={st.ruleBold}>Quick-Gifts:</Text> Every 3 matches charges a partner gift (Send Wild or +1 ♥).
-            </Text>
-          </View>
-          <View style={st.ruleRow}>
-            <Icon name="delapouite/bird-cage" size={13} color="#B45309" noShadow />
-            <Text style={st.ruleText}>
-              <Text style={st.ruleBold}>Knockout &amp; Revive:</Text> If a climber hits 0 ♥, they sit out the fight — win with any survivor and they return at 1 ♥!
-            </Text>
-          </View>
-        </View>
-
-        {errorMessage ? (
-          <View style={st.errorBox} testID="coop-error-banner">
-            <Icon name="lorc/laser-warning" size={14} color="#991B1B" noShadow />
-            <Text style={st.errorText}>{errorMessage}</Text>
-          </View>
-        ) : null}
-
-        {!roomCode ? (
-          /* Entry state: Create or Join a Duo Room */
-          <View style={st.entryWrap}>
-            <Btn
-              testID="coop-create-btn"
-              label={connectionState === 'creating' ? 'Creating Room…' : 'Create Co-Op Room'}
-              icon="lorc/two-shadows"
-              disabled={busyConnecting}
-              onPress={() => {
-                sfx('confirm');
-                onCreateRoom();
-              }}
-            />
-
-            <View style={st.dividerRow}>
-              <View style={st.dividerLine} />
-              <Text style={st.dividerText}>OR JOIN A PARTY</Text>
-              <View style={st.dividerLine} />
-            </View>
-
-            <View style={st.joinRow}>
-              <TextInput
-                testID="coop-join-input"
-                value={joinInput}
-                onChangeText={val =>
-                  setJoinInput(val.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4))
-                }
-                placeholder="FOX7"
-                placeholderTextColor={TONE.spent}
-                autoCapitalize="characters"
-                autoCorrect={false}
-                maxLength={4}
-                style={st.codeInput}
-                accessibilityLabel="4-character room code"
+      {/* Lobby Hero & Connection Header (Papercraft Cardstock Dossier with Corner Tape) */}
+      <View style={st.cardWrap}>
+        <WashiTape variant="cream" angle={-22} width={44} height={14} style={st.tapeTL} />
+        <WashiTape variant="kraft" angle={20} width={44} height={14} style={st.tapeTR} />
+        <PaperSurface
+          tone="cream"
+          stitched
+          elevation="md"
+          radius={14}
+          borderWidth={2}
+          borderColor={PAPER.kraftRim}
+          contentStyle={st.cardInner}
+        >
+          <View style={st.headerRow}>
+            <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
+              <PaperRibbon
+                tone="gold"
+                size="xs"
+                notches="right"
+                stitched
+                label={`2–${COOP_MAX_PLAYERS}P CO-OP PARTY`}
               />
-              <Btn
-                testID="coop-join-btn"
-                label={connectionState === 'connecting' ? 'Joining…' : 'Join Room'}
-                variant="secondary"
-                disabled={!normalizedInput || busyConnecting}
+              <Text style={st.title}>Starfall Party Climb</Text>
+              <Text style={st.sub}>
+                Shared boss HP &amp; battle timer, 2×–{COOP_MAX_PLAYERS}× scaling, personal Counter-Parries, shared Synergy &amp; survive-to-revive!
+              </Text>
+            </View>
+            <View
+              testID="coop-connection-status"
+              style={[
+                st.connBadge,
+                { backgroundColor: connStyle.bg, borderColor: connStyle.border },
+              ]}
+            >
+              <Icon
+                name={connectionState === 'connected' ? 'lorc/linked-rings' : 'lorc/hourglass'}
+                size={11}
+                color={connStyle.fg}
+                noShadow
+              />
+              <Text style={[st.connText, { color: connStyle.fg }]}>{connStyle.label}</Text>
+            </View>
+          </View>
+
+          <View style={st.rulesBox} testID="coop-rules-summary">
+            <View style={st.ruleRow}>
+              <Icon name="delapouite/present" size={13} color="#6D28D9" noShadow />
+              <Text style={st.ruleText}>
+                <Text style={st.ruleBold}>Quick-Gifts:</Text> Every 3 matches charges a partner gift (Send Wild or +1 ♥).
+              </Text>
+            </View>
+            <View style={st.ruleRow}>
+              <Icon name="delapouite/bird-cage" size={13} color="#9A4E16" noShadow />
+              <Text style={st.ruleText}>
+                <Text style={st.ruleBold}>Knockout &amp; Revive:</Text> If a climber hits 0 ♥, they sit out the fight — win with any survivor and they return at 1 ♥!
+              </Text>
+            </View>
+          </View>
+
+          {errorMessage ? (
+            <TornBanner tone="rose" icon="lorc/laser-warning" testID="coop-error-banner">
+              <Text style={st.errorText}>{errorMessage}</Text>
+            </TornBanner>
+          ) : null}
+
+          {!roomCode ? (
+            /* Entry state: Create or Join a Duo Room */
+            <View style={st.entryWrap}>
+              <StitchedButton
+                testID="coop-create-btn"
+                variant="gold"
+                size="md"
+                fullWidth
+                staples
+                label={connectionState === 'creating' ? 'Creating Room…' : 'Create Co-Op Room'}
+                icon="lorc/two-shadows"
+                disabled={busyConnecting}
                 onPress={() => {
-                  if (!normalizedInput) return;
                   sfx('confirm');
-                  onJoinRoom(normalizedInput);
+                  onCreateRoom();
                 }}
-                style={{ flex: 1 }}
               />
-            </View>
-          </View>
-        ) : (
-          /* Active Room State: Room Code Pill + Invite Link + Dual Fighter Stage */
-          <View style={st.roomWrap}>
-            <View style={st.codeBanner}>
-              <View style={{ gap: 2 }}>
-                <Text style={st.codeEyebrow}>ROOM CODE</Text>
-                <SpireStatPop value={roomCode}>
-                  <Text testID="coop-room-code" style={st.codeBig}>
-                    {roomCode}
-                  </Text>
-                </SpireStatPop>
-              </View>
-              <View style={st.codeActions}>
-                <SpireTactilePressable
-                  testID="coop-copy-invite-btn"
-                  small
-                  onPress={handleCopyInvite}
-                  style={st.copyBtn}
-                >
-                  <Icon name="lorc/scroll-unfurled" size={14} color={INK} noShadow />
-                  <Text style={st.copyBtnText}>
-                    {copiedInvite ? 'Copied ✓' : 'Copy Invite Link'}
-                  </Text>
-                </SpireTactilePressable>
-                <SpireTactilePressable
-                  testID="coop-leave-btn"
-                  small
-                  onPress={() => {
-                    sfx('click');
-                    onLeaveRoom();
-                  }}
-                  style={st.leaveBtn}
-                >
-                  <Text style={st.leaveBtnText}>Leave</Text>
-                </SpireTactilePressable>
-              </View>
-            </View>
 
-            <Text testID="coop-invite-url" style={st.invitePreview} numberOfLines={1} selectable>
-              {inviteUrl}
-            </Text>
+              <View style={st.dividerRow}>
+                <View style={st.dividerLine} />
+                <Text style={st.dividerText}>OR JOIN A PARTY</Text>
+                <View style={st.dividerLine} />
+              </View>
 
-            {/* 2–8 Player Party Grid */}
-            <View style={st.partyGrid} testID="coop-party-grid">
-              {/* Local Player Slot */}
-              <View style={[st.playerSlot, isLargeParty && st.playerSlotCompact, localReady && st.playerSlotReady]}>
-                <View style={st.roleRow}>
-                  <Text style={st.roleTag}>{isHost ? 'HOST · YOU' : 'GUEST · YOU'}</Text>
-                  {localReady && (
-                    <View style={st.readyMiniBadge}>
-                      <Text style={st.readyMiniText}>READY</Text>
-                    </View>
-                  )}
-                </View>
-                <FighterAvatar
-                  character={displayLocalFighter}
-                  size={isLargeParty ? 40 : 48}
-                  mood={localReady ? 'victory' : 'anticipation'}
-                  framed
+              <View style={st.joinRow}>
+                <TextInput
+                  testID="coop-join-input"
+                  value={joinInput}
+                  onChangeText={val =>
+                    setJoinInput(val.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4))
+                  }
+                  placeholder="FOX7"
+                  placeholderTextColor={PAPER.inkSoft}
+                  autoCapitalize="characters"
+                  autoCorrect={false}
+                  maxLength={4}
+                  style={st.codeInput}
+                  accessibilityLabel="4-character room code"
                 />
-                <Text style={st.slotName} numberOfLines={1}>
-                  {displayLocalFighter}
-                </Text>
-                <Text style={st.slotStatus}>
-                  {localReady ? 'Ready to climb ✓' : 'Tap Ready Up when set'}
-                </Text>
-              </View>
-
-              {/* Slots 2..8 (Joined allies + progressive open party slots) */}
-              {Array.from({ length: visibleAllySlots }, (_, idx) => {
-                const slotAlly = alliesList[idx] ?? null;
-                const slotNum = idx + 2;
-                const isFirstAlly = idx === 0;
-                const statusTestID = isFirstAlly ? 'coop-ally-status' : `coop-ally-status-${slotNum}`;
-                return (
-                  <View
-                    key={slotAlly?.playerId ?? `open-slot-${slotNum}`}
-                    testID={`coop-party-slot-${slotNum}`}
-                    style={[
-                      st.playerSlot,
-                      isLargeParty && st.playerSlotCompact,
-                      slotAlly?.ready && slotAlly.connected && st.playerSlotReady,
-                      !slotAlly && st.playerSlotEmpty,
-                    ]}
-                  >
-                    <View style={st.roleRow}>
-                      <Text style={st.roleTag}>
-                        {slotAlly
-                          ? slotAlly.role === 'host'
-                            ? 'HOST · ALLY'
-                            : `ALLY ${idx + 1}`
-                          : slotNum === 2
-                            ? 'PARTNER SLOT'
-                            : `OPEN ${slotNum}P`}
-                      </Text>
-                      {slotAlly?.ready && slotAlly.connected && (
-                        <View style={st.readyMiniBadge}>
-                          <Text style={st.readyMiniText}>READY</Text>
-                        </View>
-                      )}
-                    </View>
-                    {slotAlly ? (
-                      <>
-                        <FighterAvatar
-                          character={slotAlly.fighter}
-                          size={isLargeParty ? 40 : 48}
-                          mood={slotAlly.ready ? 'victory' : 'anticipation'}
-                          framed
-                        />
-                        <Text style={st.slotName} numberOfLines={1}>
-                          {slotAlly.fighter}
-                        </Text>
-                      </>
-                    ) : (
-                      <View style={[st.emptyAvatar, isLargeParty && st.emptyAvatarCompact]}>
-                        <Icon name="lorc/two-shadows" size={isLargeParty ? 20 : 24} color={TONE.spent} noShadow />
-                      </View>
-                    )}
-                    <Text testID={statusTestID} style={st.slotStatus} numberOfLines={2}>
-                      {renderAllyStatusText(slotAlly, idx + 1)}
-                    </Text>
-                  </View>
-                );
-              })}
-            </View>
-
-            {/* Party Size & Enemy Scaling Pill */}
-            <View style={st.scalingPill} testID="coop-scaling-pill">
-              <Icon name="lorc/crossed-swords" size={12} color="#92400E" noShadow />
-              <Text style={st.scalingPillText}>
-                {partySize >= 2
-                  ? `${partySize}P Party · ${foeHpScale}× Foe HP`
-                  : `Waiting for 1–${COOP_MAX_PLAYERS - 1} allies · 2×–${COOP_MAX_PLAYERS}× Foe HP`}
-              </Text>
-            </View>
-
-            {/* Ascension Selector (Host) / Read-Only Preview (Guest) with live description */}
-            <View style={st.ascMiniCard} testID="coop-asc-card">
-              <View style={st.ascMiniRow}>
-                <Text style={st.ascMiniLabel}>ASCENSION</Text>
-                {isHost && onChangeAscension && maxSelectableAsc > 0 ? (
-                  <View style={st.ascMiniControls}>
-                    <SpireTactilePressable
-                      testID="coop-asc-down"
-                      small
-                      disabled={ascension <= 0}
-                      onPress={() => {
-                        sfx('click');
-                        onChangeAscension(Math.max(0, ascension - 1));
-                      }}
-                      style={[st.ascStepBtn, ascension <= 0 && { opacity: 0.35 }]}
-                    >
-                      <Text style={st.ascStepText}>−</Text>
-                    </SpireTactilePressable>
-                    <Text testID="coop-asc-value" style={st.ascMiniVal}>A{ascension}</Text>
-                    <SpireTactilePressable
-                      testID="coop-asc-up"
-                      small
-                      disabled={ascension >= maxSelectableAsc}
-                      onPress={() => {
-                        sfx('click');
-                        onChangeAscension(Math.min(maxSelectableAsc, ascension + 1));
-                      }}
-                      style={[st.ascStepBtn, ascension >= maxSelectableAsc && { opacity: 0.35 }]}
-                    >
-                      <Text style={st.ascStepText}>+</Text>
-                    </SpireTactilePressable>
-                  </View>
-                ) : (
-                  <Text testID="coop-asc-value" style={st.ascMiniVal}>A{ascension}</Text>
-                )}
-              </View>
-              <Text testID="coop-asc-desc" style={st.ascMiniDesc}>
-                {ascension > 0 ? `A${ascension}: ${formatAscensionDescription(ascension)}` : formatAscensionDescription(0)}
-              </Text>
-              {ascension > 1 && (
-                <Text style={st.ascStackNote}>
-                  Cumulative: Ascensions 1–{ascension} all stack together.
-                </Text>
-              )}
-            </View>
-
-            {/* Ready & Launch Controls */}
-            <View style={st.actionRow}>
-              <Btn
-                testID="coop-ready-btn"
-                variant={localReady ? 'dark' : 'secondary'}
-                label={localReady ? 'Ready ✓' : 'Ready Up'}
-                icon="lorc/checked-shield"
-                disabled={connectionState !== 'connected'}
-                onPress={() => {
-                  sfx('click');
-                  onToggleReady();
-                }}
-                style={{ flex: 1 }}
-              />
-              {isHost && (
-                <Btn
-                  testID="coop-start-btn"
-                  label={partySize >= 2 ? `Start ${partySize}P Climb` : 'Start Co-Op Climb'}
-                  icon="lorc/mountaintop"
-                  disabled={!canStartClimb}
+                <StitchedButton
+                  testID="coop-join-btn"
+                  variant="cream"
+                  size="md"
+                  fullWidth
+                  label={connectionState === 'connecting' ? 'Joining…' : 'Join Room'}
+                  disabled={!normalizedInput || busyConnecting}
                   onPress={() => {
+                    if (!normalizedInput) return;
                     sfx('confirm');
-                    onStartClimb();
+                    onJoinRoom(normalizedInput);
                   }}
                   style={{ flex: 1 }}
                 />
+              </View>
+            </View>
+          ) : (
+            /* Active Room State: Taped Room Code Pill + Invite Link + Party Stage */
+            <View style={st.roomWrap}>
+              <View style={st.codeTapeHost}>
+                <WashiTape variant="gold" angle={-2} width={58} height={14} style={st.codeTape} />
+                <PaperSurface
+                  tone="creamDeep"
+                  stitched
+                  stitchColor="rgba(169, 125, 22, 0.35)"
+                  borderColor={PAPER.goldDark}
+                  borderWidth={2}
+                  radius={12}
+                  elevation="sm"
+                  contentStyle={st.codeBannerInner}
+                >
+                  <View style={{ gap: 2 }}>
+                    <Text style={st.codeEyebrow}>ROOM CODE</Text>
+                    <SpireStatPop value={roomCode}>
+                      <Text testID="coop-room-code" style={st.codeBig}>
+                        {roomCode}
+                      </Text>
+                    </SpireStatPop>
+                  </View>
+                  <View style={st.codeActions}>
+                    <StitchedButton
+                      testID="coop-copy-invite-btn"
+                      variant="gold"
+                      size="sm"
+                      icon="lorc/scroll-unfurled"
+                      label={copiedInvite ? 'Copied ✓' : 'Copy Invite Link'}
+                      onPress={() => void handleCopyInvite()}
+                    />
+                    <StitchedButton
+                      testID="coop-leave-btn"
+                      variant="cream"
+                      size="sm"
+                      label="Leave"
+                      onPress={() => {
+                        sfx('click');
+                        onLeaveRoom();
+                      }}
+                    />
+                  </View>
+                </PaperSurface>
+              </View>
+
+              <Text testID="coop-invite-url" style={st.invitePreview} numberOfLines={1} selectable>
+                {inviteUrl}
+              </Text>
+
+              {/* 2–8 Player Party Grid */}
+              <View style={st.partyGrid} testID="coop-party-grid">
+                {/* Local Player Slot */}
+                <View style={[st.playerSlot, isLargeParty && st.playerSlotCompact, localReady && st.playerSlotReady]}>
+                  <View style={st.roleRow}>
+                    <Text style={st.roleTag}>{isHost ? 'HOST · YOU' : 'GUEST · YOU'}</Text>
+                    {localReady && (
+                      <View style={st.readyMiniBadge}>
+                        <Text style={st.readyMiniText}>READY</Text>
+                      </View>
+                    )}
+                  </View>
+                  <PaperSticker borderPx={2}>
+                    <FighterAvatar
+                      character={displayLocalFighter}
+                      size={isLargeParty ? 40 : 48}
+                      mood={localReady ? 'victory' : 'anticipation'}
+                      framed
+                    />
+                  </PaperSticker>
+                  <Text style={st.slotName} numberOfLines={1}>
+                    {displayLocalFighter}
+                  </Text>
+                  <Text style={st.slotStatus}>
+                    {localReady ? 'Ready to climb ✓' : 'Tap Ready Up when set'}
+                  </Text>
+                </View>
+
+                {/* Slots 2..8 (Joined allies + progressive open party slots) */}
+                {Array.from({ length: visibleAllySlots }, (_, idx) => {
+                  const slotAlly = alliesList[idx] ?? null;
+                  const slotNum = idx + 2;
+                  const isFirstAlly = idx === 0;
+                  const statusTestID = isFirstAlly ? 'coop-ally-status' : `coop-ally-status-${slotNum}`;
+                  return (
+                    <View
+                      key={slotAlly?.playerId ?? `open-slot-${slotNum}`}
+                      testID={`coop-party-slot-${slotNum}`}
+                      style={[
+                        st.playerSlot,
+                        isLargeParty && st.playerSlotCompact,
+                        slotAlly?.ready && slotAlly.connected && st.playerSlotReady,
+                        !slotAlly && st.playerSlotEmpty,
+                      ]}
+                    >
+                      <View style={st.roleRow}>
+                        <Text style={st.roleTag}>
+                          {slotAlly
+                            ? slotAlly.role === 'host'
+                              ? 'HOST · ALLY'
+                              : `ALLY ${idx + 1}`
+                            : slotNum === 2
+                              ? 'PARTNER SLOT'
+                              : `OPEN ${slotNum}P`}
+                        </Text>
+                        {slotAlly?.ready && slotAlly.connected && (
+                          <View style={st.readyMiniBadge}>
+                            <Text style={st.readyMiniText}>READY</Text>
+                          </View>
+                        )}
+                      </View>
+                      {slotAlly ? (
+                        <>
+                          <PaperSticker borderPx={2}>
+                            <FighterAvatar
+                              character={slotAlly.fighter}
+                              size={isLargeParty ? 40 : 48}
+                              mood={slotAlly.ready ? 'victory' : 'anticipation'}
+                              framed
+                            />
+                          </PaperSticker>
+                          <Text style={st.slotName} numberOfLines={1}>
+                            {slotAlly.fighter}
+                          </Text>
+                        </>
+                      ) : (
+                        <View style={[st.emptyAvatar, isLargeParty && st.emptyAvatarCompact]}>
+                          <Icon name="lorc/two-shadows" size={isLargeParty ? 20 : 24} color={PAPER.inkSoft} noShadow />
+                        </View>
+                      )}
+                      <Text testID={statusTestID} style={st.slotStatus} numberOfLines={2}>
+                        {renderAllyStatusText(slotAlly, idx + 1)}
+                      </Text>
+                    </View>
+                  );
+                })}
+              </View>
+
+              {/* Party Size & Enemy Scaling Torn Paper Banner */}
+              <TornBanner
+                tone="gold"
+                icon="lorc/crossed-swords"
+                testID="coop-scaling-pill"
+                contentStyle={st.scalingBannerInner}
+              >
+                <Text style={st.scalingPillText}>
+                  {partySize >= 2
+                    ? `${partySize}P Party · ${foeHpScale}× Foe HP`
+                    : `Waiting for 1–${COOP_MAX_PLAYERS - 1} allies · 2×–${COOP_MAX_PLAYERS}× Foe HP`}
+                </Text>
+              </TornBanner>
+
+              {/* Ascension Selector (Host) / Read-Only Preview (Guest) with live description */}
+              <View style={st.ascMiniCard} testID="coop-asc-card">
+                <View style={st.ascMiniRow}>
+                  <Text style={st.ascMiniLabel}>ASCENSION</Text>
+                  {isHost && onChangeAscension && maxSelectableAsc > 0 ? (
+                    <View style={st.ascMiniControls}>
+                      <SpireTactilePressable
+                        testID="coop-asc-down"
+                        small
+                        disabled={ascension <= 0}
+                        onPress={() => {
+                          sfx('click');
+                          onChangeAscension(Math.max(0, ascension - 1));
+                        }}
+                        style={[st.ascStepBtn, ascension <= 0 && { opacity: 0.35 }]}
+                      >
+                        <Text style={st.ascStepText}>−</Text>
+                      </SpireTactilePressable>
+                      <Text testID="coop-asc-value" style={st.ascMiniVal}>A{ascension}</Text>
+                      <SpireTactilePressable
+                        testID="coop-asc-up"
+                        small
+                        disabled={ascension >= maxSelectableAsc}
+                        onPress={() => {
+                          sfx('click');
+                          onChangeAscension(Math.min(maxSelectableAsc, ascension + 1));
+                        }}
+                        style={[st.ascStepBtn, ascension >= maxSelectableAsc && { opacity: 0.35 }]}
+                      >
+                        <Text style={st.ascStepText}>+</Text>
+                      </SpireTactilePressable>
+                    </View>
+                  ) : (
+                    <Text testID="coop-asc-value" style={st.ascMiniVal}>A{ascension}</Text>
+                  )}
+                </View>
+                <Text testID="coop-asc-desc" style={st.ascMiniDesc}>
+                  {ascension > 0 ? `A${ascension}: ${formatAscensionDescription(ascension)}` : formatAscensionDescription(0)}
+                </Text>
+                {ascension > 1 && (
+                  <Text style={st.ascStackNote}>
+                    Cumulative: Ascensions 1–{ascension} all stack together.
+                  </Text>
+                )}
+              </View>
+
+              {/* Ready & Launch Controls */}
+              <View style={st.actionRow}>
+                <StitchedButton
+                  testID="coop-ready-btn"
+                  variant={localReady ? 'teal' : 'cream'}
+                  size="md"
+                  fullWidth
+                  label={localReady ? 'Ready ✓' : 'Ready Up'}
+                  icon="lorc/checked-shield"
+                  disabled={connectionState !== 'connected'}
+                  onPress={() => {
+                    sfx('click');
+                    onToggleReady();
+                  }}
+                  style={{ flex: 1 }}
+                />
+                {isHost && (
+                  <StitchedButton
+                    testID="coop-start-btn"
+                    variant="gold"
+                    size="md"
+                    fullWidth
+                    label={partySize >= 2 ? `Start ${partySize}P Climb` : 'Start Co-Op Climb'}
+                    icon="lorc/mountaintop"
+                    disabled={!canStartClimb}
+                    onPress={() => {
+                      sfx('confirm');
+                      onStartClimb();
+                    }}
+                    style={{ flex: 1 }}
+                  />
+                )}
+              </View>
+
+              {!isHost && (
+                <Text style={st.guestHint}>
+                  {localReady && allAlliesReady && partySize >= 2
+                    ? `All ${partySize} climbers ready! Waiting for Host to launch…`
+                    : localReady && !allAlliesReady
+                      ? 'Waiting for allies to ready up…'
+                      : 'Pick your climber and tap Ready Up when set.'}
+                </Text>
               )}
             </View>
-
-            {!isHost && (
-              <Text style={st.guestHint}>
-                {localReady && allAlliesReady && partySize >= 2
-                  ? `All ${partySize} climbers ready! Waiting for Host to launch…`
-                  : localReady && !allAlliesReady
-                    ? 'Waiting for allies to ready up…'
-                    : 'Pick your climber and tap Ready Up when set.'}
-              </Text>
-            )}
-          </View>
-        )}
+          )}
+        </PaperSurface>
       </View>
 
       {/* Fighter Picker & Live Stats/Kit Preview for Party Climb */}
@@ -517,123 +568,112 @@ const SpireCoopLobby: React.FC<SpireCoopLobbyProps> = ({
 
 const st = StyleSheet.create({
   stack: { gap: 12 },
-  card: {
-    backgroundColor: COLORS.canvasWhite,
-    borderRadius: 14,
-    borderWidth: 3,
-    borderBottomWidth: 6,
-    borderColor: INK,
-    padding: 14,
+  cardWrap: {
+    position: 'relative',
+    paddingTop: 5,
+  },
+  tapeTL: {
+    position: 'absolute',
+    top: -1,
+    left: 6,
+    zIndex: 10,
+  },
+  tapeTR: {
+    position: 'absolute',
+    top: -1,
+    right: 6,
+    zIndex: 10,
+  },
+  cardInner: {
+    padding: 15,
     gap: 12,
   },
   headerRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
-  title: { fontSize: 19, fontWeight: '900', color: INK, marginTop: 2 },
-  sub: { fontSize: 11.5, fontWeight: '600', color: TONE.spent, lineHeight: 16 },
+  title: { fontFamily: DISPLAY_FONT, fontSize: 19, fontWeight: '900', color: PAPER.ink, marginTop: 2 },
+  sub: { fontFamily: BODY_FONT, fontSize: 11.5, fontWeight: '600', color: PAPER.inkMuted, lineHeight: 16 },
   rulesBox: {
-    backgroundColor: COLORS.paperBeige,
+    backgroundColor: PAPER.creamDeep,
     borderRadius: 10,
     borderWidth: 1.5,
-    borderColor: '#D6CFC4',
+    borderStyle: 'dashed',
+    borderColor: PAPER.kraftDark,
     paddingHorizontal: 10,
     paddingVertical: 8,
-    gap: 5,
+    gap: 6,
   },
   ruleRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 6 },
-  ruleText: { flex: 1, fontSize: 11, fontWeight: '600', color: INK, lineHeight: 15 },
-  ruleBold: { fontWeight: '900', color: INK },
+  ruleText: { flex: 1, fontFamily: BODY_FONT, fontSize: 11, fontWeight: '600', color: PAPER.ink, lineHeight: 15 },
+  ruleBold: { fontWeight: '900', color: PAPER.ink },
   connBadge: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
     borderRadius: 999,
     borderWidth: 1.5,
+    borderStyle: 'dashed',
     paddingHorizontal: 8,
     paddingVertical: 4,
   },
-  connText: { fontSize: 9.5, fontWeight: '900', letterSpacing: 0.6 },
-  errorBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    backgroundColor: '#FEE2E2',
-    borderRadius: 8,
-    borderWidth: 1.5,
-    borderColor: '#DC2626',
-    paddingHorizontal: 10,
-    paddingVertical: 7,
-  },
-  errorText: { flex: 1, fontSize: 11.5, fontWeight: '800', color: '#991B1B' },
+  connText: { fontFamily: BODY_FONT, fontSize: 9.5, fontWeight: '900', letterSpacing: 0.6 },
+  errorText: { flex: 1, fontFamily: BODY_FONT, fontSize: 11.5, fontWeight: '800', color: PAPER.crimsonDark },
   entryWrap: { gap: 10 },
   dividerRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  dividerLine: { flex: 1, height: 1.5, backgroundColor: '#E5E0D8' },
-  dividerText: { fontSize: 10, fontWeight: '900', letterSpacing: 1, color: TONE.spent },
+  dividerLine: { flex: 1, height: 0, borderTopWidth: 1.5, borderStyle: 'dashed', borderColor: PAPER.kraftDark },
+  dividerText: { fontFamily: DISPLAY_FONT, fontSize: 10, fontWeight: '900', letterSpacing: 1, color: PAPER.inkMuted },
   joinRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   codeInput: {
-    width: 110,
+    width: 108,
     height: 46,
-    borderRadius: 8,
+    borderRadius: 9,
     borderWidth: 2,
-    borderColor: INK,
-    backgroundColor: COLORS.paperBeige,
+    borderColor: PAPER.kraftRim,
+    backgroundColor: PAPER.creamDeep,
     fontFamily: MONO_FONT,
     fontSize: 18,
     fontWeight: '900',
     letterSpacing: 3,
-    color: INK,
+    color: PAPER.ink,
     textAlign: 'center',
     paddingHorizontal: 8,
   },
   roomWrap: { gap: 10 },
-  codeBanner: {
+  codeTapeHost: {
+    position: 'relative',
+    paddingTop: 6,
+  },
+  codeTape: {
+    position: 'absolute',
+    top: 0,
+    alignSelf: 'center',
+    zIndex: 8,
+  },
+  codeBannerInner: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     flexWrap: 'wrap',
     gap: 8,
-    backgroundColor: '#FFFBEB',
-    borderRadius: 12,
-    borderWidth: 2,
-    borderColor: '#D97706',
-    paddingHorizontal: 12,
-    paddingVertical: 9,
+    paddingHorizontal: 13,
+    paddingVertical: 10,
   },
-  codeEyebrow: { fontSize: 9, fontWeight: '900', letterSpacing: 1.2, color: '#92400E' },
+  codeEyebrow: { fontFamily: DISPLAY_FONT, fontSize: 9.5, fontWeight: '900', letterSpacing: 1.2, color: '#7C510C' },
   codeBig: {
     fontFamily: MONO_FONT,
     fontSize: 26,
     fontWeight: '900',
     letterSpacing: 4,
-    color: INK,
+    color: PAPER.ink,
   },
-  codeActions: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  copyBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    backgroundColor: COLORS.actionYellow,
-    borderRadius: 8,
-    borderWidth: 2,
-    borderBottomWidth: 3,
-    borderColor: INK,
-    paddingHorizontal: 10,
-    paddingVertical: 7,
-  },
-  copyBtnText: { fontSize: 11.5, fontWeight: '900', color: INK },
-  leaveBtn: {
-    backgroundColor: COLORS.paperBeige,
-    borderRadius: 8,
-    borderWidth: 1.5,
-    borderColor: INK,
-    paddingHorizontal: 9,
-    paddingVertical: 7,
-  },
-  leaveBtnText: { fontSize: 11, fontWeight: '800', color: INK },
+  codeActions: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 },
   invitePreview: {
     fontSize: 10,
     fontFamily: MONO_FONT,
-    color: TONE.spent,
-    backgroundColor: COLORS.paperBeige,
-    borderRadius: 6,
+    color: PAPER.inkMuted,
+    backgroundColor: PAPER.creamDeep,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: PAPER.kraftDark,
+    borderRadius: 7,
     paddingHorizontal: 8,
     paddingVertical: 4,
   },
@@ -644,40 +684,37 @@ const st = StyleSheet.create({
     minWidth: 132,
     alignItems: 'center',
     gap: 4,
-    backgroundColor: COLORS.paperBeige,
+    backgroundColor: PAPER.creamDeep,
     borderRadius: 12,
     borderWidth: 2,
-    borderColor: '#D6CFC4',
+    borderBottomWidth: 3,
+    borderColor: PAPER.kraftDark,
     padding: 9,
+    ...PAPER_SHADOW.sm,
   },
   playerSlotCompact: {
     padding: 7,
     gap: 3,
   },
-  scalingPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
+  scalingBannerInner: {
     justifyContent: 'center',
-    gap: 6,
-    backgroundColor: '#FEF3C7',
-    borderRadius: 999,
-    borderWidth: 1.5,
-    borderColor: '#D97706',
-    paddingHorizontal: 10,
     paddingVertical: 5,
   },
   scalingPillText: {
+    fontFamily: BODY_FONT,
     fontSize: 11,
     fontWeight: '900',
-    color: '#92400E',
+    color: '#6D460A',
     fontVariant: ['tabular-nums'],
+    flexShrink: 1,
   },
   playerSlotReady: {
-    backgroundColor: '#F0FDFA',
-    borderColor: '#0F766E',
-    borderWidth: 2.5,
+    backgroundColor: '#EBF6F0',
+    borderColor: PAPER.teal,
+    borderWidth: 2,
+    borderBottomWidth: 3.5,
   },
-  playerSlotEmpty: { borderStyle: 'dashed' },
+  playerSlotEmpty: { borderStyle: 'dashed', borderBottomWidth: 2 },
   roleRow: {
     width: '100%',
     flexDirection: 'row',
@@ -685,22 +722,22 @@ const st = StyleSheet.create({
     justifyContent: 'space-between',
     gap: 4,
   },
-  roleTag: { fontSize: 9, fontWeight: '900', letterSpacing: 0.7, color: TONE.spent },
+  roleTag: { fontFamily: DISPLAY_FONT, fontSize: 9, fontWeight: '900', letterSpacing: 0.7, color: PAPER.inkMuted },
   readyMiniBadge: {
-    backgroundColor: '#0F766E',
+    backgroundColor: PAPER.teal,
     borderRadius: 4,
     paddingHorizontal: 5,
     paddingVertical: 1,
   },
-  readyMiniText: { fontSize: 8, fontWeight: '900', color: COLORS.canvasWhite, letterSpacing: 0.4 },
+  readyMiniText: { fontFamily: BODY_FONT, fontSize: 8, fontWeight: '900', color: '#FFFFFF', letterSpacing: 0.4 },
   emptyAvatar: {
     width: 54,
     height: 54,
     borderRadius: 27,
     borderWidth: 2,
     borderStyle: 'dashed',
-    borderColor: '#B8B0A4',
-    backgroundColor: COLORS.canvasWhite,
+    borderColor: PAPER.kraftDark,
+    backgroundColor: PAPER.cream,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -709,15 +746,16 @@ const st = StyleSheet.create({
     height: 46,
     borderRadius: 23,
   },
-  slotName: { fontSize: 13, fontWeight: '900', color: INK, textAlign: 'center' },
-  slotStatus: { fontSize: 10.5, fontWeight: '700', color: TONE.spent, textAlign: 'center' },
+  slotName: { fontFamily: DISPLAY_FONT, fontSize: 13, fontWeight: '900', color: PAPER.ink, textAlign: 'center' },
+  slotStatus: { fontFamily: BODY_FONT, fontSize: 10.5, fontWeight: '700', color: PAPER.inkMuted, textAlign: 'center' },
   ascMiniCard: {
-    backgroundColor: COLORS.paperBeige,
-    borderRadius: 8,
+    backgroundColor: PAPER.creamDeep,
+    borderRadius: 10,
     borderWidth: 1.5,
-    borderColor: '#D6CFC4',
+    borderStyle: 'dashed',
+    borderColor: PAPER.kraftDark,
     paddingHorizontal: 10,
-    paddingVertical: 7,
+    paddingVertical: 8,
     gap: 4,
   },
   ascMiniRow: {
@@ -725,34 +763,36 @@ const st = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
   },
-  ascMiniDesc: { fontSize: 11, fontWeight: '700', color: INK, lineHeight: 15 },
-  ascStackNote: { fontSize: 10, fontWeight: '800', color: '#92400E' },
-  ascMiniLabel: { fontSize: 10.5, fontWeight: '900', letterSpacing: 1, color: INK },
+  ascMiniDesc: { fontFamily: BODY_FONT, fontSize: 11, fontWeight: '700', color: PAPER.ink, lineHeight: 15 },
+  ascStackNote: { fontFamily: BODY_FONT, fontSize: 10, fontWeight: '800', color: '#8A5A10' },
+  ascMiniLabel: { fontFamily: DISPLAY_FONT, fontSize: 10.5, fontWeight: '900', letterSpacing: 1, color: PAPER.ink },
   ascMiniControls: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   ascStepBtn: {
-    width: 28,
-    height: 28,
-    borderRadius: 6,
+    width: 30,
+    height: 30,
+    borderRadius: 7,
     borderWidth: 1.5,
-    borderColor: INK,
-    backgroundColor: COLORS.actionYellow,
+    borderBottomWidth: 2.5,
+    borderColor: PAPER.goldEdge,
+    backgroundColor: PAPER.gold,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  ascStepText: { fontSize: 16, fontWeight: '900', color: INK, lineHeight: 18 },
+  ascStepText: { fontFamily: DISPLAY_FONT, fontSize: 16, fontWeight: '900', color: PAPER.ink, lineHeight: 18 },
   ascMiniVal: {
     fontFamily: MONO_FONT,
     fontSize: 13,
     fontWeight: '900',
-    color: INK,
+    color: PAPER.ink,
     minWidth: 28,
     textAlign: 'center',
   },
   actionRow: { flexDirection: 'row', gap: 8 },
   guestHint: {
+    fontFamily: BODY_FONT,
     fontSize: 11.5,
     fontWeight: '700',
-    color: TONE.spent,
+    color: PAPER.inkMuted,
     textAlign: 'center',
   },
 });

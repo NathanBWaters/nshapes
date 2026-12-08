@@ -19,8 +19,8 @@ import Icon from '@/components/Icon';
 import { WeaponAvatar } from '@/components/weapons';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import type { Weapon } from '@/types';
-import { COLORS } from '@/utils/colors';
-import { MONO_FONT } from '@/utils/fonts';
+import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
+import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
 import { EASE, MS, SCALE, SPRING, STAYS, reducedMs } from '@/utils/motion';
 import { armoryBaseWeapon, getArmoryWeapon } from '../data/armory';
 import { MAX_WEAPON_LEVEL } from '../data/weaponStats';
@@ -28,7 +28,6 @@ import {
   weaponLevelDiff,
   type WeaponStatDelta,
 } from '../ui/weaponUpgradeDiff';
-import { INK } from './ui';
 
 const MOTION_INSTANT =
   typeof process !== 'undefined' && process.env?.NODE_ENV === 'test';
@@ -330,12 +329,13 @@ const AnimatedDeltaStatRow: React.FC<{
 
 const st = StyleSheet.create({
   previewBox: {
-    backgroundColor: '#ECFDF5',
-    borderRadius: 9,
+    backgroundColor: '#EAF6F2',
+    borderRadius: 10,
     borderWidth: 1.5,
-    borderColor: '#0F766E',
-    paddingHorizontal: 9,
-    paddingVertical: 7,
+    borderStyle: 'dashed',
+    borderColor: PAPER.teal,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
     gap: 5,
   },
   previewBoxCompact: {
@@ -344,8 +344,8 @@ const st = StyleSheet.create({
     gap: 4,
   },
   previewBoxStep: {
-    backgroundColor: '#FFFBEB',
-    borderColor: '#D97706',
+    backgroundColor: '#FCF3D6',
+    borderColor: PAPER.goldDark,
   },
   previewHead: {
     flexDirection: 'row',
@@ -354,36 +354,37 @@ const st = StyleSheet.create({
     flexWrap: 'wrap',
   },
   previewEyebrow: {
+    fontFamily: DISPLAY_FONT,
     fontSize: 9.5,
     fontWeight: '900',
     letterSpacing: 0.7,
-    color: '#0F766E',
+    color: PAPER.teal,
   },
   previewEyebrowStep: {
-    color: '#92400E',
+    color: '#7C4B08',
   },
   previewLvPill: {
     marginLeft: 'auto',
-    backgroundColor: '#CCFBF1',
+    backgroundColor: '#D2EFE6',
     borderRadius: 999,
     borderWidth: 1,
-    borderColor: '#0F766E',
-    paddingHorizontal: 6,
-    paddingVertical: 1,
+    borderColor: PAPER.teal,
+    paddingHorizontal: 6.5,
+    paddingVertical: 1.5,
   },
   previewLvPillStep: {
-    backgroundColor: '#FEF3C7',
-    borderColor: '#D97706',
+    backgroundColor: '#FDE8B0',
+    borderColor: PAPER.goldDark,
   },
   previewLvText: {
     fontFamily: MONO_FONT,
     fontSize: 9.5,
     fontWeight: '900',
-    color: '#0F766E',
+    color: PAPER.teal,
     fontVariant: ['tabular-nums'],
   },
   previewLvTextStep: {
-    color: '#92400E',
+    color: '#7C4B08',
   },
   previewChips: {
     flexDirection: 'row',
@@ -395,30 +396,31 @@ const st = StyleSheet.create({
     alignItems: 'center',
     flexWrap: 'wrap',
     gap: 5,
-    backgroundColor: COLORS.canvasWhite,
+    backgroundColor: PAPER.cream,
     borderRadius: 7,
     borderWidth: 1,
-    borderColor: '#99F6E4',
+    borderColor: '#A9D6C9',
     paddingHorizontal: 7,
     paddingVertical: 3,
   },
   previewChipLabel: {
+    fontFamily: BODY_FONT,
     fontSize: 11,
     fontWeight: '700',
-    color: INK,
+    color: PAPER.ink,
   },
   previewChipOld: {
-    color: '#64748B',
+    color: PAPER.inkSoft,
     fontWeight: '700',
     fontVariant: ['tabular-nums'],
   },
   previewChipNew: {
-    color: '#0F766E',
+    color: PAPER.teal,
     fontWeight: '900',
     fontVariant: ['tabular-nums'],
   },
   previewDeltaBadge: {
-    backgroundColor: '#10B981',
+    backgroundColor: PAPER.teal,
     borderRadius: 5,
     paddingHorizontal: 5,
     paddingVertical: 1,
@@ -431,21 +433,23 @@ const st = StyleSheet.create({
     fontVariant: ['tabular-nums'],
   },
   stepNote: {
+    fontFamily: BODY_FONT,
     fontSize: 11,
     fontWeight: '700',
-    color: '#92400E',
+    color: '#7C4B08',
     lineHeight: 15.5,
   },
 
   // Celebratory Upgrade Card
   celebCard: {
-    backgroundColor: '#ECFDF5',
-    borderRadius: 12,
-    borderWidth: 2.5,
-    borderBottomWidth: 5,
-    borderColor: '#0F766E',
+    backgroundColor: '#EAF6F2',
+    borderRadius: 13,
+    borderWidth: 2,
+    borderBottomWidth: 4,
+    borderColor: PAPER.teal,
     padding: 12,
     gap: 10,
+    ...PAPER_SHADOW.md,
   },
   celebHeader: {
     flexDirection: 'row',
@@ -458,10 +462,11 @@ const st = StyleSheet.create({
     gap: 4,
   },
   celebEyebrow: {
+    fontFamily: DISPLAY_FONT,
     fontSize: 10,
     fontWeight: '900',
     letterSpacing: 1,
-    color: '#0F766E',
+    color: PAPER.teal,
   },
   celebTitleRow: {
     flexDirection: 'row',
@@ -471,15 +476,16 @@ const st = StyleSheet.create({
   },
   celebName: {
     flexShrink: 1,
+    fontFamily: DISPLAY_FONT,
     fontSize: 16,
     fontWeight: '900',
-    color: INK,
+    color: PAPER.ink,
   },
   celebLevelPill: {
-    backgroundColor: COLORS.actionYellow,
+    backgroundColor: PAPER.gold,
     borderRadius: 999,
     borderWidth: 1.5,
-    borderColor: INK,
+    borderColor: PAPER.goldEdge,
     paddingHorizontal: 8,
     paddingVertical: 2,
   },
@@ -487,52 +493,55 @@ const st = StyleSheet.create({
     fontFamily: MONO_FONT,
     fontSize: 11,
     fontWeight: '900',
-    color: INK,
+    color: PAPER.ink,
     fontVariant: ['tabular-nums'],
   },
   celebMaxPill: {
     backgroundColor: '#7C3AED',
     borderRadius: 999,
     borderWidth: 1.5,
-    borderColor: INK,
+    borderColor: '#5B21B6',
     paddingHorizontal: 7,
     paddingVertical: 2,
   },
   celebMaxText: {
+    fontFamily: DISPLAY_FONT,
     fontSize: 10,
     fontWeight: '900',
     color: COLORS.canvasWhite,
     letterSpacing: 0.6,
   },
   dismissBtn: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    backgroundColor: COLORS.canvasWhite,
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: PAPER.cream,
     borderWidth: 1.5,
-    borderColor: '#0F766E',
+    borderColor: PAPER.teal,
     alignItems: 'center',
     justifyContent: 'center',
   },
   dismissText: {
     fontSize: 13,
     fontWeight: '900',
-    color: '#0F766E',
+    color: PAPER.teal,
     lineHeight: 15,
   },
   celebRows: {
     gap: 8,
-    backgroundColor: COLORS.canvasWhite,
-    borderRadius: 9,
+    backgroundColor: PAPER.cream,
+    borderRadius: 10,
     borderWidth: 1.5,
-    borderColor: '#99F6E4',
-    padding: 9,
+    borderStyle: 'dashed',
+    borderColor: '#A9D6C9',
+    padding: 10,
   },
   celebStepBox: {
-    backgroundColor: '#FFFBEB',
-    borderRadius: 8,
+    backgroundColor: '#FCF3D6',
+    borderRadius: 9,
     borderWidth: 1.5,
-    borderColor: '#D97706',
+    borderStyle: 'dashed',
+    borderColor: PAPER.goldDark,
     padding: 8,
   },
   deltaRow: {
@@ -547,9 +556,10 @@ const st = StyleSheet.create({
   },
   deltaLabel: {
     flexShrink: 1,
+    fontFamily: BODY_FONT,
     fontSize: 12.5,
     fontWeight: '800',
-    color: INK,
+    color: PAPER.ink,
   },
   deltaValues: {
     flexDirection: 'row',
@@ -560,23 +570,23 @@ const st = StyleSheet.create({
     fontFamily: MONO_FONT,
     fontSize: 12.5,
     fontWeight: '700',
-    color: '#64748B',
+    color: PAPER.inkSoft,
     fontVariant: ['tabular-nums'],
   },
   deltaArrow: {
     fontSize: 12,
     fontWeight: '900',
-    color: '#0F766E',
+    color: PAPER.teal,
   },
   deltaNew: {
     fontFamily: MONO_FONT,
     fontSize: 13.5,
     fontWeight: '900',
-    color: '#0F766E',
+    color: PAPER.teal,
     fontVariant: ['tabular-nums'],
   },
   deltaPill: {
-    backgroundColor: '#10B981',
+    backgroundColor: PAPER.teal,
     borderRadius: 6,
     paddingHorizontal: 6,
     paddingVertical: 1.5,
@@ -591,7 +601,7 @@ const st = StyleSheet.create({
   barTrack: {
     height: 7,
     borderRadius: 4,
-    backgroundColor: '#E2E8F0',
+    backgroundColor: '#E5D9C3',
     overflow: 'hidden',
   },
   barGainFill: {
@@ -600,7 +610,7 @@ const st = StyleSheet.create({
     right: 0,
     top: 0,
     bottom: 0,
-    backgroundColor: '#10B981',
+    backgroundColor: PAPER.teal,
     borderRadius: 4,
     transformOrigin: 'left center',
   },
@@ -610,7 +620,7 @@ const st = StyleSheet.create({
     right: 0,
     top: 0,
     bottom: 0,
-    backgroundColor: '#94A3B8',
+    backgroundColor: '#BCA88A',
     borderRadius: 4,
     transformOrigin: 'left center',
   },

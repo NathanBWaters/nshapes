@@ -3,6 +3,8 @@ import type { PropsWithChildren } from "react";
 
 const NSHAPES_CRAFT_CSS = `
 html, body {
+  background-color: #F3EAD8;
+  color: #362920;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
@@ -11,19 +13,42 @@ button, [role="button"] {
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
 }
+.paper-sticker-outline {
+  filter:
+    drop-shadow(2px 0 0 #FBF8F1)
+    drop-shadow(-2px 0 0 #FBF8F1)
+    drop-shadow(0 2px 0 #FBF8F1)
+    drop-shadow(0 -2px 0 #FBF8F1)
+    drop-shadow(1.5px 1.5px 0 #FBF8F1)
+    drop-shadow(-1.5px 1.5px 0 #FBF8F1)
+    drop-shadow(1.5px -1.5px 0 #FBF8F1)
+    drop-shadow(-1.5px -1.5px 0 #FBF8F1)
+    drop-shadow(0 3px 4px rgba(54, 41, 32, 0.24));
+}
+.paper-shadow-soft {
+  box-shadow:
+    0 4px 10px rgba(54, 41, 32, 0.14),
+    0 1px 2px rgba(54, 41, 32, 0.1);
+}
 @media (hover: hover) and (pointer: fine) {
-  .nshapes-hover-lift {
+  .nshapes-hover-lift,
+  .paper-hover-lift {
     transition: transform 140ms cubic-bezier(0.33, 1, 0.68, 1);
   }
   .nshapes-hover-lift:hover {
     transform: translateY(-1.5px);
   }
+  .paper-hover-lift:hover {
+    transform: translateY(-2px);
+  }
 }
 @media (prefers-reduced-motion: reduce) {
-  .nshapes-hover-lift {
+  .nshapes-hover-lift,
+  .paper-hover-lift {
     transition: none;
   }
-  .nshapes-hover-lift:hover {
+  .nshapes-hover-lift:hover,
+  .paper-hover-lift:hover {
     transform: none;
   }
 }
@@ -83,7 +108,7 @@ export default function Root({ children }: PropsWithChildren) {
         <meta name="apple-mobile-web-app-title" content="TrioEvo" />
 
         {/* Theme color for mobile browsers */}
-        <meta name="theme-color" content="#F4EFE6" />
+        <meta name="theme-color" content="#F3EAD8" />
 
         <script
           type="application/ld+json"
@@ -126,10 +151,10 @@ export default function Root({ children }: PropsWithChildren) {
 
         <ScrollViewStyleReset />
       </head>
-      <body>
+      <body style={{ backgroundColor: "#F3EAD8" }}>
         {children}
         <noscript>
-          <main style={{ maxWidth: 680, margin: "40px auto", padding: "0 20px", fontFamily: "system-ui, sans-serif", color: "#2C2C2C" }}>
+          <main style={{ maxWidth: 680, margin: "40px auto", padding: "0 20px", fontFamily: "system-ui, sans-serif", color: "#362920" }}>
             <h1>TrioEvo by PlayAid LLC</h1>
             <p>
               TrioEvo is a free, offline-first pattern-matching roguelike developed and published by

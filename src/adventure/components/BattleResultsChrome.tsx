@@ -9,6 +9,7 @@
  */
 import React, { useContext, useMemo, useState } from 'react';
 import {
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -24,13 +25,22 @@ import Icon, { type IconName } from '@/components/Icon';
 import { AnimatedInkCheck } from '@/components/InkStrokeDraw';
 import { EnemyAvatar } from '@/components/enemies';
 import { FighterAvatar } from '@/components/fighters';
+import {
+  CorrugatedFrame,
+  PaperRibbon,
+  PaperSticker,
+  PaperSurface,
+  PaperTextureLayer,
+  PaperTitle,
+} from '@/components/papercraft';
 import { band, sfx } from '@/audio';
 import { useCharacterLoadout } from '@/context/WardrobeContext';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { getEmoteById } from '@/rig/emotes';
 import type { WardrobeLoadout } from '@/rig/types';
 import type { CharacterName } from '@/types';
-import { COLORS } from '@/utils/colors';
+import { PAPER, PAPER_RIM, PAPER_SHADOW, RADIUS } from '@/utils/colors';
+import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
 import { MS } from '@/utils/motion';
 import {
   HeroSpotlightHop,
@@ -69,7 +79,7 @@ export function resolveVictoryEmoteId(
   return 'hero_bow';
 }
 
-/** Tactile comic-inked golden laurel wreath + spotlight halo ring behind the Hero Medallion. */
+/** Tactile papercraft golden laurel wreath + spotlight halo ring behind the Hero Medallion. */
 const GoldenLaurelHalo: React.FC<{ perfect: boolean }> = ({ perfect }) => (
   <Svg
     width={148}
@@ -78,30 +88,30 @@ const GoldenLaurelHalo: React.FC<{ perfect: boolean }> = ({ perfect }) => (
     style={st.laurelSvg}
     pointerEvents="none"
   >
-    {/* Subtle luminous outer halo ring */}
+    {/* Subtle luminous outer stitched halo ring */}
     <Circle
       cx={74}
       cy={66}
       r={64}
       fill="none"
-      stroke={perfect ? '#FFE033' : '#F5B800'}
+      stroke={perfect ? PAPER.goldLight : PAPER.gold}
       strokeWidth={perfect ? 2.5 : 1.8}
       strokeDasharray="6 5"
-      opacity={perfect ? 0.72 : 0.45}
+      opacity={perfect ? 0.78 : 0.48}
     />
     {/* Left golden laurel sprig */}
-    <G fill="#F5B800" stroke="#1A1715" strokeWidth={1.7} strokeLinejoin="round">
+    <G fill={PAPER.gold} stroke={PAPER.ink} strokeWidth={1.7} strokeLinejoin="round">
       <Path d="M16 92 C7 82, 8 68, 17 72 C22 75, 22 86, 16 92 Z" />
-      <Path d="M10 74 C3 62, 7 48, 16 54 C21 58, 18 69, 10 74 Z" fill="#FFE033" />
+      <Path d="M10 74 C3 62, 7 48, 16 54 C21 58, 18 69, 10 74 Z" fill={PAPER.goldLight} />
       <Path d="M12 54 C8 40, 15 28, 23 36 C26 40, 21 51, 12 54 Z" />
-      <Path d="M22 36 C21 23, 30 15, 36 24 C38 29, 31 37, 22 36 Z" fill="#FFE033" />
+      <Path d="M22 36 C21 23, 30 15, 36 24 C38 29, 31 37, 22 36 Z" fill={PAPER.goldLight} />
     </G>
     {/* Right golden laurel sprig (mirrored) */}
-    <G fill="#F5B800" stroke="#1A1715" strokeWidth={1.7} strokeLinejoin="round">
+    <G fill={PAPER.gold} stroke={PAPER.ink} strokeWidth={1.7} strokeLinejoin="round">
       <Path d="M132 92 C141 82, 140 68, 131 72 C126 75, 126 86, 132 92 Z" />
-      <Path d="M138 74 C145 62, 141 48, 132 54 C127 58, 130 69, 138 74 Z" fill="#FFE033" />
+      <Path d="M138 74 C145 62, 141 48, 132 54 C127 58, 130 69, 138 74 Z" fill={PAPER.goldLight} />
       <Path d="M136 54 C140 40, 133 28, 125 36 C122 40, 127 51, 136 54 Z" />
-      <Path d="M126 36 C127 23, 118 15, 112 24 C110 29, 117 37, 126 36 Z" fill="#FFE033" />
+      <Path d="M126 36 C127 23, 118 15, 112 24 C110 29, 117 37, 126 36 Z" fill={PAPER.goldLight} />
     </G>
   </Svg>
 );
@@ -110,8 +120,8 @@ const NO_INSETS = { top: 0, bottom: 0, left: 0, right: 0 };
 
 export const BATTLE_RESULTS_BODY_STYLE: ViewStyle = {
   paddingHorizontal: 12,
-  paddingVertical: 8,
-  gap: 7,
+  paddingVertical: 10,
+  gap: 8,
   alignItems: 'stretch',
 };
 
@@ -147,12 +157,30 @@ export const BattleResultsShell: React.FC<BattleResultsShellProps> = ({
   children,
 }) => {
   const insets = useContext(SafeAreaInsetsContext) ?? NO_INSETS;
+  const ledgerCard = (
+    <CorrugatedFrame
+      radius={RADIUS.sheet}
+      framePadding={7}
+      corrugatedDepth={Platform.OS === 'web' ? 6 : 0}
+      innerTone="none"
+      showStackedPages
+      style={st.corrugatedHost}
+      innerStyle={st.ledgerSheet}
+    >
+      <View pointerEvents="none" style={st.ledgerTextureClip}>
+        <PaperTextureLayer tone="cream" opacity={0.55} />
+      </View>
+      <View pointerEvents="none" style={st.ledgerStitch} />
+      {children}
+    </CorrugatedFrame>
+  );
+
   const card = useResultsCard ? (
     <ResultsCard reduced={reduced} stampStars={stampStars} style={[st.card, { maxWidth: cardMaxWidth }]}>
-      {children}
+      {ledgerCard}
     </ResultsCard>
   ) : (
-    <View style={[st.card, { maxWidth: cardMaxWidth }]}>{children}</View>
+    <View style={[st.card, { maxWidth: cardMaxWidth }]}>{ledgerCard}</View>
   );
 
   return (
@@ -168,6 +196,7 @@ export const BattleResultsShell: React.FC<BattleResultsShellProps> = ({
         },
       ]}
     >
+      <PaperTextureLayer tone="kraft" opacity={0.28} />
       <ScrollView ref={scrollRef} contentContainerStyle={st.scroll} onScrollBeginDrag={onScrollBeginDrag}>
         {card}
       </ScrollView>
@@ -176,6 +205,10 @@ export const BattleResultsShell: React.FC<BattleResultsShellProps> = ({
           testID={footerTestID}
           style={[st.footer, { paddingBottom: Math.max(insets.bottom, 10) }]}
         >
+          <View pointerEvents="none" style={st.footerTextureClip}>
+            <PaperTextureLayer tone="cream" opacity={0.42} />
+            <View style={st.footerTopCatchlight} />
+          </View>
           <View style={[st.footerInner, { maxWidth: cardMaxWidth }]}>{footer}</View>
         </View>
       ) : null}
@@ -278,19 +311,29 @@ export const BattleResultsHeroBand: React.FC<BattleResultsHeroBandProps> = ({
     matchup.onHeroCelebrateTap?.();
   };
 
+  const heroTitleSize = reelCompact ? 19 : titleCompact || title.length > 15 ? 20 : 26;
+
   const inner = (
     <>
       <View style={[st.heroBgClip, !won && st.heroBgDefeat]} pointerEvents="none">
+        <PaperTextureLayer tone={won ? 'navy' : 'walnut'} opacity={0.58} />
+        <View style={st.heroTopCatchlight} />
+        <View style={st.heroInnerStitch} />
         {won && sunburstStars > 0 && <VictorySunburst stars={sunburstStars} reduced={reduced} />}
         <View style={[st.heroAccentBar, !won && st.heroAccentDefeat]} />
       </View>
 
       <View style={st.heroTopRow}>
-        <View style={st.levelPill} testID={bannerTestID}>
-          <Text style={st.levelId} numberOfLines={1}>
-            {bannerText}
-          </Text>
-        </View>
+        <PaperRibbon
+          testID={bannerTestID}
+          label={bannerText}
+          tone={won ? 'gold' : 'crimson'}
+          size="xs"
+          notches="both"
+          stitched
+          style={st.levelRibbon}
+          textStyle={st.levelId}
+        />
         {bannerRight ? <View style={st.heroTopRight}>{bannerRight}</View> : null}
       </View>
 
@@ -302,18 +345,20 @@ export const BattleResultsHeroBand: React.FC<BattleResultsHeroBandProps> = ({
             {/* Background depth layer: dwarfed, receded defeated enemy (~1/3 hero size) for Sakurai contrast */}
             <View style={st.spotlightFoeAnchor}>
               <View style={st.spotlightFoeBadge}>
-                <EnemyAvatar
-                  testID={matchup.foeTestID ?? 'results-enemy-avatar'}
-                  enemy={matchup.foe}
-                  size={36}
-                  hp={matchup.foeHp}
-                  maxHp={matchup.foeMaxHp}
-                  mood={matchup.foeMood ?? (matchup.foeKnockedOut ? 'cornered' : 'idle')}
-                  reaction={null}
-                  framed={false}
-                  animate={!reduced}
-                  interactive
-                />
+                <PaperSticker borderPx={2} showShadow={false}>
+                  <EnemyAvatar
+                    testID={matchup.foeTestID ?? 'results-enemy-avatar'}
+                    enemy={matchup.foe}
+                    size={36}
+                    hp={matchup.foeHp}
+                    maxHp={matchup.foeMaxHp}
+                    mood={matchup.foeMood ?? (matchup.foeKnockedOut ? 'cornered' : 'idle')}
+                    reaction={null}
+                    framed={false}
+                    animate={!reduced}
+                    interactive
+                  />
+                </PaperSticker>
               </View>
               {matchup.foeKnockedOut && (
                 <View testID="results-ko-tag" style={st.spotlightKoTag}>
@@ -346,7 +391,9 @@ export const BattleResultsHeroBand: React.FC<BattleResultsHeroBandProps> = ({
                       heroStars >= 3 && st.medallionDiscPerfect,
                     ]}
                     pointerEvents="none"
-                  />
+                  >
+                    <View style={st.medallionInnerStitch} />
+                  </View>
                   <View style={st.medallionRigWrap}>
                     <FighterAvatar
                       testID={matchup.fighterTestID ?? 'results-fighter-avatar'}
@@ -447,18 +494,33 @@ export const BattleResultsHeroBand: React.FC<BattleResultsHeroBandProps> = ({
         )
       ) : null}
 
-      <Text
-        testID={titleTestID}
-        style={[
-          st.title,
-          (titleCompact || reelCompact) && st.titleCompact,
-          !won && st.titleDefeat,
-        ]}
-        numberOfLines={1}
-        adjustsFontSizeToFit
-      >
-        {title}
-      </Text>
+      {Platform.OS === 'web' ? (
+        <PaperTitle
+          testID={titleTestID}
+          text={title}
+          size={heroTitleSize}
+          color={won ? '#C8640C' : PAPER.crimson}
+          outlineColor={PAPER.stickerWhite}
+          extrudeColor={won ? PAPER.goldEdge : PAPER.crimsonDark}
+          outlineWidth={2.5}
+          extrudeDepth={2.5}
+          wrap={title.length > 14}
+          style={st.paperTitleWrap}
+        />
+      ) : (
+        <Text
+          testID={titleTestID}
+          style={[
+            st.title,
+            (titleCompact || reelCompact) && st.titleCompact,
+            !won && st.titleDefeat,
+          ]}
+          numberOfLines={1}
+          adjustsFontSizeToFit
+        >
+          {title}
+        </Text>
+      )}
 
       {subtitle ? (
         <Text testID={subtitleTestID} style={st.heroSubtitle}>
@@ -563,7 +625,7 @@ export const BattleResultsSocialBar: React.FC<{
           activeOpacity={0.85}
           accessibilityRole="button"
         >
-          <Icon name="lorc/star-swirl" size={13} color="#FFFDF5" />
+          <Icon name="lorc/star-swirl" size={13} color={PAPER.cream} />
           <Text style={st.heroActionTextLight}>{shareLabel}</Text>
         </TouchableOpacity>
       )}
@@ -576,7 +638,7 @@ export const BattleResultsSocialBar: React.FC<{
           activeOpacity={0.85}
           accessibilityRole="button"
         >
-          <Icon name="delapouite/sparkles" size={13} color="#FFFDF5" />
+          <Icon name="delapouite/sparkles" size={13} color={PAPER.cream} />
           <Text style={st.heroActionTextLight}>
             {savingVideo ? `Saving ${Math.round(videoProgress * 100)}%` : videoLabel}
           </Text>
@@ -593,7 +655,7 @@ export const BattleResultsSocialBar: React.FC<{
           activeOpacity={0.85}
           accessibilityRole="button"
         >
-          <Icon name="lorc/trophy" size={13} color="#FFE033" />
+          <Icon name="lorc/trophy" size={13} color={PAPER.goldLight} />
           <Text style={st.heroActionTextLight}>{leaderboardLabel}</Text>
         </TouchableOpacity>
       )}
@@ -646,10 +708,23 @@ export const BattleOutcomeChecklist: React.FC<{
   const allDone = doneCount === rows.length;
   const noneDone = doneCount === 0;
   return (
-    <View style={st.breakdownBox} testID={testID}>
+    <PaperSurface
+      tone="creamDeep"
+      stitched
+      stitchInset={3}
+      radius={RADIUS.module}
+      elevation="sm"
+      style={st.breakdownSurface}
+      contentStyle={st.breakdownBox}
+      testID={testID}
+    >
       {(title || showTally) && (
         <View style={st.checklistHeader}>
-          {title ? <Text style={st.checklistTitle}>{title}</Text> : <View />}
+          {title ? (
+            <PaperRibbon label={title} tone="cream" size="xs" notches="right" stitched style={st.checklistRibbon} textStyle={st.checklistTitle} />
+          ) : (
+            <View />
+          )}
           {showTally && (
             <View
               testID={tallyTestID}
@@ -735,7 +810,7 @@ export const BattleOutcomeChecklist: React.FC<{
           </View>
         );
       })}
-    </View>
+    </PaperSurface>
   );
 };
 
@@ -764,7 +839,7 @@ export const BattleStatTile: React.FC<{
   if (onPress) {
     return (
       <TouchableOpacity
-        style={[st.stat, hot && { backgroundColor: COLORS.actionYellow }]}
+        style={[st.stat, hot && st.statHot]}
         testID={testID}
         onPress={onPress}
         activeOpacity={0.75}
@@ -775,39 +850,65 @@ export const BattleStatTile: React.FC<{
     );
   }
   return (
-    <View style={[st.stat, hot && { backgroundColor: COLORS.actionYellow }]} testID={testID}>
+    <View style={[st.stat, hot && st.statHot]} testID={testID}>
       {inner}
     </View>
   );
 };
 
 const st = StyleSheet.create({
-  root: { flex: 1 },
+  root: { flex: 1, position: 'relative' },
   scroll: {
     flexGrow: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
   },
   card: {
     width: '100%',
-    backgroundColor: COLORS.canvasWhite,
-    borderRadius: 16,
-    borderWidth: 2,
-    borderBottomWidth: 5,
-    borderColor: INK,
     alignItems: 'stretch',
     overflow: 'visible',
   },
+  corrugatedHost: {
+    width: '100%',
+    overflow: 'visible',
+  },
+  ledgerSheet: {
+    position: 'relative',
+    backgroundColor: PAPER.cream,
+    borderRadius: 12,
+    borderWidth: 1.5,
+    borderColor: '#D4C3A8',
+    alignItems: 'stretch',
+    overflow: 'visible',
+  },
+  ledgerTextureClip: {
+    ...StyleSheet.absoluteFillObject,
+    borderRadius: 10.5,
+    overflow: 'hidden',
+  },
+  ledgerStitch: {
+    position: 'absolute',
+    top: 4,
+    right: 4,
+    bottom: 4,
+    left: 4,
+    borderRadius: 8,
+    borderWidth: 1.25,
+    borderStyle: 'dashed',
+    borderColor: PAPER.stitchDark,
+    zIndex: 1,
+  },
   heroBand: {
     position: 'relative',
-    paddingTop: 7,
-    paddingBottom: 7,
-    paddingHorizontal: 11,
+    paddingTop: 10,
+    paddingBottom: 10,
+    paddingHorizontal: 12,
     alignItems: 'center',
-    gap: 3,
+    gap: 4,
     overflow: 'visible',
+    zIndex: 2,
   },
   heroBandCompact: {
     paddingTop: 6,
@@ -817,21 +918,43 @@ const st = StyleSheet.create({
   },
   heroBgClip: {
     ...StyleSheet.absoluteFillObject,
-    backgroundColor: '#1C1917',
-    borderTopLeftRadius: 14,
-    borderTopRightRadius: 14,
+    backgroundColor: PAPER.navy,
+    borderTopLeftRadius: 10.5,
+    borderTopRightRadius: 10.5,
     overflow: 'hidden',
   },
-  heroBgDefeat: { backgroundColor: '#25191A' },
+  heroBgDefeat: { backgroundColor: '#3A2322' },
+  heroTopCatchlight: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 1.5,
+    backgroundColor: PAPER_RIM.dark,
+    zIndex: 2,
+  },
+  heroInnerStitch: {
+    position: 'absolute',
+    top: 4,
+    right: 4,
+    bottom: 7,
+    left: 4,
+    borderTopLeftRadius: 8,
+    borderTopRightRadius: 8,
+    borderWidth: 1.2,
+    borderStyle: 'dashed',
+    borderColor: 'rgba(255, 250, 238, 0.24)',
+    zIndex: 2,
+  },
   heroAccentBar: {
     position: 'absolute',
     left: 0,
     right: 0,
     bottom: 0,
     height: 4,
-    backgroundColor: '#F5B800',
+    backgroundColor: PAPER.gold,
   },
-  heroAccentDefeat: { backgroundColor: COLORS.impactRed },
+  heroAccentDefeat: { backgroundColor: PAPER.crimson },
   heroTopRow: {
     alignSelf: 'stretch',
     flexDirection: 'row',
@@ -846,21 +969,16 @@ const st = StyleSheet.create({
     gap: 6,
     flexShrink: 0,
   },
-  levelPill: {
+  levelRibbon: {
     flexShrink: 1,
-    minWidth: 0,
-    backgroundColor: 'rgba(255, 253, 245, 0.1)',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 253, 245, 0.2)',
-    borderRadius: 999,
-    paddingHorizontal: 10,
-    paddingVertical: 2.5,
+    maxWidth: '100%',
+    alignSelf: 'center',
   },
   levelId: {
+    fontFamily: DISPLAY_FONT,
     fontWeight: '900',
-    letterSpacing: 1,
-    fontSize: 11,
-    color: '#FFF7E0',
+    letterSpacing: 0.7,
+    fontSize: 10.5,
     flexShrink: 1,
     fontVariant: ['tabular-nums'],
   },
@@ -898,21 +1016,32 @@ const st = StyleSheet.create({
     width: 122,
     height: 122,
     borderRadius: 61,
-    backgroundColor: '#FFF8E3',
+    backgroundColor: PAPER.cream,
     borderWidth: 3.5,
-    borderColor: INK,
-    shadowColor: '#F5B800',
-    shadowOffset: { width: 0, height: 0 },
+    borderColor: PAPER.kraftRim,
+    shadowColor: PAPER.gold,
+    shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.45,
     shadowRadius: 10,
     elevation: 5,
   },
   medallionDiscPerfect: {
-    backgroundColor: '#FFFDF0',
-    borderColor: '#F5B800',
-    shadowColor: '#FFE033',
+    backgroundColor: PAPER.stickerWhite,
+    borderColor: PAPER.gold,
+    shadowColor: PAPER.goldLight,
     shadowOpacity: 0.65,
     shadowRadius: 14,
+  },
+  medallionInnerStitch: {
+    position: 'absolute',
+    top: 4,
+    right: 4,
+    bottom: 4,
+    left: 4,
+    borderRadius: 56,
+    borderWidth: 1.2,
+    borderStyle: 'dashed',
+    borderColor: PAPER.stitchDark,
   },
   medallionRigWrap: {
     width: 118,
@@ -938,12 +1067,12 @@ const st = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: '#D6CEC4',
+    backgroundColor: PAPER.creamMuted,
     borderWidth: 2,
-    borderColor: INK,
+    borderColor: PAPER.kraftRim,
     alignItems: 'center',
     justifyContent: 'center',
-    opacity: 0.66,
+    opacity: 0.72,
     transform: [{ rotate: '8deg' }],
     overflow: 'visible',
   },
@@ -951,16 +1080,17 @@ const st = StyleSheet.create({
     position: 'absolute',
     bottom: -7,
     alignSelf: 'center',
-    backgroundColor: COLORS.impactRed,
+    backgroundColor: PAPER.crimson,
     borderWidth: 1.5,
-    borderColor: INK,
+    borderColor: PAPER.stickerWhite,
     borderRadius: 5,
     paddingHorizontal: 5,
     paddingVertical: 1,
     transform: [{ rotate: '-6deg' }],
   },
   spotlightKoTagText: {
-    color: COLORS.canvasWhite,
+    fontFamily: DISPLAY_FONT,
+    color: PAPER.stickerWhite,
     fontSize: 8.5,
     fontWeight: '900',
     letterSpacing: 0.4,
@@ -982,18 +1112,19 @@ const st = StyleSheet.create({
     borderRadius: 18,
     padding: 3,
     borderWidth: 2,
-    borderColor: 'rgba(255, 253, 245, 0.25)',
+    borderColor: 'rgba(251, 246, 234, 0.28)',
   },
   championRingGold: {
-    borderColor: '#F5B800',
-    backgroundColor: 'rgba(255, 222, 0, 0.12)',
+    borderColor: PAPER.gold,
+    backgroundColor: 'rgba(242, 199, 68, 0.14)',
   },
   vsBadge: {
+    fontFamily: DISPLAY_FONT,
     fontWeight: '900',
     fontSize: 12,
     letterSpacing: 1.5,
-    color: '#D6CFC5',
-    opacity: 0.8,
+    color: PAPER.kraftLight,
+    opacity: 0.88,
   },
   foeWrap: { position: 'relative', alignItems: 'center', justifyContent: 'center' },
   foeBeaten: { opacity: 0.72, transform: [{ rotate: '6deg' }] },
@@ -1001,36 +1132,44 @@ const st = StyleSheet.create({
     position: 'absolute',
     bottom: -7,
     alignSelf: 'center',
-    backgroundColor: COLORS.impactRed,
+    backgroundColor: PAPER.crimson,
     borderWidth: 1.5,
-    borderColor: INK,
+    borderColor: PAPER.stickerWhite,
     borderRadius: 5,
     paddingHorizontal: 6,
     paddingVertical: 1.5,
     transform: [{ rotate: '-4deg' }],
   },
   koTagText: {
-    color: COLORS.canvasWhite,
+    fontFamily: DISPLAY_FONT,
+    color: PAPER.stickerWhite,
     fontSize: 9,
     fontWeight: '900',
     letterSpacing: 0.4,
   },
+  paperTitleWrap: {
+    maxWidth: '100%',
+    paddingVertical: 1,
+  },
   title: {
+    fontFamily: DISPLAY_FONT,
     fontWeight: '900',
     fontSize: 25,
-    letterSpacing: 2,
-    color: COLORS.actionYellow,
-    textShadowColor: '#0B0908',
+    letterSpacing: 1.6,
+    color: PAPER.goldLight,
+    textShadowColor: PAPER.ink,
+    textShadowOffset: { width: 0, height: 2 },
     textShadowRadius: 3,
     textAlign: 'center',
     marginTop: 0,
   },
-  titleCompact: { fontSize: 20, letterSpacing: 1.3 },
-  titleDefeat: { color: '#FF7B73' },
+  titleCompact: { fontSize: 20, letterSpacing: 1.2 },
+  titleDefeat: { color: '#FF9B94' },
   heroSubtitle: {
+    fontFamily: BODY_FONT,
     fontSize: 12.5,
     fontWeight: '700',
-    color: '#E9DFD2',
+    color: PAPER.creamDeep,
     textAlign: 'center',
     lineHeight: 17,
   },
@@ -1040,31 +1179,45 @@ const st = StyleSheet.create({
     flex: 1,
     minWidth: 0,
     alignItems: 'center',
-    backgroundColor: 'rgba(255, 253, 245, 0.08)',
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: 'rgba(255, 253, 245, 0.16)',
-    paddingVertical: 4.5,
+    backgroundColor: 'rgba(251, 246, 234, 0.1)',
+    borderRadius: 9,
+    borderWidth: 1.2,
+    borderColor: 'rgba(251, 246, 234, 0.24)',
+    paddingVertical: 5,
     paddingHorizontal: 3,
   },
   heroScoreTileHot: {
-    backgroundColor: 'rgba(245, 184, 0, 0.14)',
-    borderColor: 'rgba(245, 184, 0, 0.55)',
+    backgroundColor: 'rgba(242, 199, 68, 0.18)',
+    borderColor: 'rgba(242, 199, 68, 0.65)',
   },
-  heroScoreLbl: { fontSize: 8.5, fontWeight: '800', letterSpacing: 0.5, color: '#D6CFC5' },
+  heroScoreLbl: {
+    fontFamily: DISPLAY_FONT,
+    fontSize: 8.5,
+    fontWeight: '800',
+    letterSpacing: 0.5,
+    color: PAPER.kraftLight,
+  },
   heroScoreVal: {
+    fontFamily: MONO_FONT,
     fontSize: 14,
     fontWeight: '900',
-    color: '#FFFDF5',
+    color: PAPER.stickerWhite,
     fontVariant: ['tabular-nums'],
   },
-  heroScoreValHot: { color: '#FFE033' },
-  heroScoreTag: { fontSize: 8, fontWeight: '900', color: '#FFE033', letterSpacing: 0.5 },
+  heroScoreValHot: { color: PAPER.goldLight },
+  heroScoreTag: {
+    fontFamily: DISPLAY_FONT,
+    fontSize: 8,
+    fontWeight: '900',
+    color: PAPER.goldLight,
+    letterSpacing: 0.5,
+  },
   heroScoreBest: {
+    fontFamily: MONO_FONT,
     fontSize: 8,
     fontWeight: '800',
-    color: '#D6CFC5',
-    opacity: 0.85,
+    color: PAPER.kraftLight,
+    opacity: 0.9,
     fontVariant: ['tabular-nums'],
   },
   heroSocialRow: {
@@ -1079,23 +1232,35 @@ const st = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 5,
-    paddingVertical: 5.5,
+    paddingVertical: 6,
     paddingHorizontal: 7,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: 'rgba(255, 253, 245, 0.22)',
-    backgroundColor: 'rgba(255, 253, 245, 0.09)',
+    borderRadius: 9,
+    borderWidth: 1.2,
+    borderBottomWidth: 2.5,
+    borderColor: 'rgba(251, 246, 234, 0.3)',
+    backgroundColor: 'rgba(251, 246, 234, 0.12)',
   },
   heroActionTextLight: {
+    fontFamily: DISPLAY_FONT,
     fontSize: 11,
     fontWeight: '800',
-    color: '#F5EFE6',
+    color: PAPER.cream,
     fontVariant: ['tabular-nums'],
   },
-  shareNote: { fontSize: 11, fontWeight: '800', color: '#A7F3D0', textAlign: 'center' },
+  shareNote: {
+    fontFamily: BODY_FONT,
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#A7F3D0',
+    textAlign: 'center',
+  },
 
+  breakdownSurface: {
+    alignSelf: 'stretch',
+  },
   breakdownBox: {
     alignSelf: 'stretch',
+    padding: 8,
     gap: 5,
   },
   checklistHeader: {
@@ -1104,14 +1269,18 @@ const st = StyleSheet.create({
     justifyContent: 'space-between',
     gap: 6,
     paddingHorizontal: 2,
-    paddingBottom: 2,
+    paddingBottom: 3,
+  },
+  checklistRibbon: {
+    flexShrink: 1,
+    maxWidth: '64%',
   },
   checklistTitle: {
+    fontFamily: DISPLAY_FONT,
     fontWeight: '900',
-    letterSpacing: 1.4,
-    fontSize: 10.5,
-    color: INK,
-    opacity: 0.72,
+    letterSpacing: 1,
+    fontSize: 10,
+    color: PAPER.ink,
   },
   tallyPill: {
     borderRadius: 999,
@@ -1119,13 +1288,13 @@ const st = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 2,
   },
-  tallyPillAll: { backgroundColor: '#0F766E', borderColor: '#0F766E' },
-  tallyPillPartial: { backgroundColor: '#CCFBF1', borderColor: '#0F766E' },
-  tallyPillNone: { backgroundColor: '#FEE2E2', borderColor: '#DC2626' },
-  tallyPillText: { fontSize: 9.5, fontWeight: '900', letterSpacing: 0.6 },
+  tallyPillAll: { backgroundColor: PAPER.teal, borderColor: PAPER.tealDark },
+  tallyPillPartial: { backgroundColor: '#D7EFEA', borderColor: PAPER.teal },
+  tallyPillNone: { backgroundColor: PAPER.roseBanner, borderColor: PAPER.crimson },
+  tallyPillText: { fontFamily: DISPLAY_FONT, fontSize: 9.5, fontWeight: '900', letterSpacing: 0.6 },
   tallyPillTextAll: { color: '#FFFFFF' },
-  tallyPillTextPartial: { color: '#0F766E' },
-  tallyPillTextNone: { color: '#991B1B' },
+  tallyPillTextPartial: { color: PAPER.tealDark },
+  tallyPillTextNone: { color: PAPER.crimsonDark },
   statusDot: {
     width: 24,
     height: 24,
@@ -1134,71 +1303,76 @@ const st = StyleSheet.create({
     justifyContent: 'center',
     flexShrink: 0,
   },
-  statusDotDone: { backgroundColor: '#0F766E' },
-  statusDotMiss: { backgroundColor: '#FEE2E2', borderWidth: 1.5, borderColor: '#DC2626' },
+  statusDotDone: { backgroundColor: PAPER.teal },
+  statusDotMiss: { backgroundColor: PAPER.roseBanner, borderWidth: 1.5, borderColor: PAPER.crimson },
   statusDotText: { fontSize: 13, fontWeight: '900', lineHeight: 15 },
   statusDotTextDone: { color: '#FFFFFF' },
-  statusDotTextMiss: { color: '#991B1B' },
+  statusDotTextMiss: { color: PAPER.crimsonDark },
   breakdownRow: {
     flexDirection: 'row',
     alignItems: 'center',
     minWidth: 0,
     gap: 8,
-    paddingVertical: 6,
+    paddingVertical: 6.5,
     paddingHorizontal: 9,
     borderRadius: 9,
-    borderWidth: 1,
+    borderWidth: 1.25,
   },
   breakdownRowEarned: {
-    backgroundColor: '#ECFDF5',
-    borderColor: '#A7F3D0',
+    backgroundColor: '#EDF6EB',
+    borderColor: '#98BE91',
   },
   breakdownRowMissed: {
-    backgroundColor: '#F7F4EE',
-    borderColor: '#E5DFD5',
+    backgroundColor: PAPER.cream,
+    borderColor: '#DDD0BA',
   },
   breakdownGoal: {
+    fontFamily: BODY_FONT,
     fontSize: 12.5,
     fontWeight: '800',
-    color: INK,
+    color: PAPER.ink,
     fontVariant: ['tabular-nums'],
   },
   breakdownGoalMissed: {
-    color: '#57534E',
+    color: PAPER.inkMuted,
     fontWeight: '700',
   },
   breakdownSubtext: {
+    fontFamily: BODY_FONT,
     fontSize: 11,
     fontWeight: '700',
-    color: '#57534E',
+    color: PAPER.inkMuted,
     marginTop: 1,
   },
   breakdownBadgeWrap: { flexShrink: 1, maxWidth: '46%' },
   breakdownBadge: { borderRadius: 12, paddingHorizontal: 8, paddingVertical: 3 },
   breakdownBadgeCheckRow: { flexDirection: 'row', alignItems: 'center', gap: 4, flexShrink: 1 },
   breakdownBadgeOk: {
-    backgroundColor: '#0F766E',
+    backgroundColor: PAPER.teal,
     paddingHorizontal: 8,
     paddingVertical: 3,
   },
   breakdownBadgeMiss: {
-    backgroundColor: '#FEE2E2',
+    backgroundColor: PAPER.roseBanner,
     borderWidth: 1,
-    borderColor: '#DC2626',
+    borderColor: PAPER.crimson,
   },
   breakdownBadgeText: {
-    fontSize: 11,
+    fontFamily: MONO_FONT,
+    fontSize: 10.5,
     fontWeight: '900',
     flexShrink: 1,
     fontVariant: ['tabular-nums'],
   },
   breakdownBadgeTextOk: { color: '#FFFFFF' },
-  breakdownBadgeTextMiss: { color: '#991B1B' },
+  breakdownBadgeTextMiss: { color: PAPER.crimsonDark },
   breakdownIconOk: {
     width: 22,
     height: 22,
     borderRadius: 11,
-    backgroundColor: '#0F766E',
+    backgroundColor: PAPER.teal,
+    borderWidth: 1,
+    borderColor: PAPER.tealDark,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1212,16 +1386,16 @@ const st = StyleSheet.create({
     width: 22,
     height: 22,
     borderRadius: 11,
-    backgroundColor: '#FEE2E2',
-    borderWidth: 1,
-    borderColor: '#DC2626',
+    backgroundColor: PAPER.roseBanner,
+    borderWidth: 1.25,
+    borderColor: PAPER.crimson,
     alignItems: 'center',
     justifyContent: 'center',
   },
   breakdownIconMissText: {
     fontSize: 11,
     fontWeight: '900',
-    color: '#991B1B',
+    color: PAPER.crimsonDark,
     lineHeight: 13,
   },
 
@@ -1229,32 +1403,66 @@ const st = StyleSheet.create({
   stat: {
     flex: 1,
     alignItems: 'center',
-    backgroundColor: COLORS.paperBeige,
-    borderRadius: 8,
+    backgroundColor: PAPER.cream,
+    borderRadius: 10,
     borderWidth: 1.5,
-    borderColor: INK,
-    paddingVertical: 5,
+    borderBottomWidth: 3,
+    borderColor: PAPER.kraftRim,
+    paddingVertical: 6,
+    paddingHorizontal: 3,
+    ...PAPER_SHADOW.sm,
+  },
+  statHot: {
+    backgroundColor: PAPER.goldLight,
+    borderColor: PAPER.goldEdge,
   },
   statValue: {
+    fontFamily: MONO_FONT,
     fontWeight: '900',
-    fontSize: 17,
-    color: INK,
+    fontSize: 16,
+    color: PAPER.ink,
     fontVariant: ['tabular-nums'],
   },
-  statLabel: { fontSize: 10.5, fontWeight: '700', color: INK, opacity: 0.72 },
-  statNote: { fontSize: 9, fontWeight: '900', letterSpacing: 0.5, color: INK, opacity: 0.75 },
+  statLabel: {
+    fontFamily: BODY_FONT,
+    fontSize: 10.5,
+    fontWeight: '800',
+    color: PAPER.inkMuted,
+  },
+  statNote: {
+    fontFamily: DISPLAY_FONT,
+    fontSize: 9,
+    fontWeight: '900',
+    letterSpacing: 0.5,
+    color: PAPER.inkSoft,
+  },
 
   footer: {
-    backgroundColor: COLORS.canvasWhite,
-    borderTopWidth: 1.5,
-    borderTopColor: '#D6CFC4',
+    position: 'relative',
+    backgroundColor: PAPER.creamDeep,
+    borderTopWidth: 2,
+    borderTopColor: PAPER.kraftDark,
     paddingHorizontal: 14,
-    paddingTop: 8,
+    paddingTop: 9,
     alignItems: 'center',
+    ...PAPER_SHADOW.md,
+  },
+  footerTextureClip: {
+    ...StyleSheet.absoluteFillObject,
+    overflow: 'hidden',
+  },
+  footerTopCatchlight: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 1.5,
+    backgroundColor: PAPER_RIM.light,
   },
   footerInner: {
     width: '100%',
     gap: 7,
     alignItems: 'stretch',
+    zIndex: 2,
   },
 });

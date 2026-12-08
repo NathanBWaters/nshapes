@@ -3,10 +3,10 @@ import { View, Text, StyleSheet, Pressable } from 'react-native';
 import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
 import Svg, { Circle, Defs, Line, Path, Pattern, Polygon, Rect } from 'react-native-svg';
 import { Card as CardType, Background } from '@/types';
-import { COLORS, RADIUS } from '@/utils/colors';
+import { COLORS, PAPER, PAPER_SHADOW, RADIUS } from '@/utils/colors';
 import { MONO_FONT } from '@/utils/fonts';
 import { selectionHaptic } from '@/utils/haptics';
-import { EASE, MS, SCALE } from '@/utils/motion';
+import { ACCESSIBLE, EASE, MS, SCALE, STAYS } from '@/utils/motion';
 import { WEB_POINTER, isFinePointerWeb, webHoverProps } from '@/utils/webStyle';
 import {
   cardBgPatternMeta,
@@ -797,8 +797,98 @@ const Card: React.FC<CardProps> = ({
     }
   }, [isClickDisabled, onClick, card]);
 
+  // Real 3D rotateY cardstock flip when transitioning into or out of `isFaceDown` (e.g., Sunny Gecko).
+  // `testID`, accessibility, and clickability always read live `isFaceDown` synchronously; visual content swaps at 90°.
+  const actualFaceDown = Boolean(isFaceDown);
+  const [displayFaceDown, setDisplayFaceDown] = useState(actualFaceDown);
+  const prevFaceDownRef = useRef({ cardId: card.id, faceDown: actualFaceDown });
+  const flipMidTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const flipDeg = useSharedValue(0);
+  const flipSheen = useSharedValue(0);
+  const flipFade = useSharedValue(1);
+
+  useEffect(() => {
+    const prev = prevFaceDownRef.current;
+    prevFaceDownRef.current = { cardId: card.id, faceDown: actualFaceDown };
+
+    if (flipMidTimerRef.current) {
+      clearTimeout(flipMidTimerRef.current);
+      flipMidTimerRef.current = null;
+    }
+
+    // Fresh card dealt into the slot: snap cleanly without a mid-slot flip
+    if (prev.cardId !== card.id) {
+      cancelAnimation(flipDeg);
+      cancelAnimation(flipSheen);
+      cancelAnimation(flipFade);
+      flipDeg.value = 0;
+      flipSheen.value = 0;
+      flipFade.value = 1;
+      setDisplayFaceDown(actualFaceDown);
+      return;
+    }
+
+    if (prev.faceDown === actualFaceDown) return;
+
+    cancelAnimation(flipDeg);
+    cancelAnimation(flipSheen);
+    cancelAnimation(flipFade);
+
+    if (!allowPressMotion) {
+      flipDeg.value = 0;
+      flipSheen.value = 0;
+      setDisplayFaceDown(actualFaceDown);
+      flipFade.value = 0.62;
+      flipFade.value = withTiming(1, { duration: ACCESSIBLE.fadeMs, easing: EASE.ui, ...STAYS });
+      return;
+    }
+
+    // Phase 1: 0deg -> 90deg edge-on with warm cardstock thickness sheen
+    const halfMs = 115;
+    const secondHalfMs = 130;
+    flipFade.value = 1;
+    flipDeg.value = 0;
+    flipSheen.value = 0;
+    flipDeg.value = withTiming(90, { duration: halfMs, easing: EASE.enter });
+    flipSheen.value = withTiming(0.32, { duration: halfMs, easing: EASE.enter });
+
+    flipMidTimerRef.current = setTimeout(() => {
+      flipMidTimerRef.current = null;
+      setDisplayFaceDown(actualFaceDown);
+      flipDeg.value = -90;
+      flipDeg.value = withTiming(0, { duration: secondHalfMs, easing: EASE.enterSoft });
+      flipSheen.value = withTiming(0, { duration: secondHalfMs, easing: EASE.exitSoft });
+    }, halfMs);
+
+    return () => {
+      if (flipMidTimerRef.current) {
+        clearTimeout(flipMidTimerRef.current);
+        flipMidTimerRef.current = null;
+      }
+    };
+  }, [card.id, actualFaceDown, allowPressMotion, flipDeg, flipSheen, flipFade]);
+
+  useEffect(() => () => {
+    if (flipMidTimerRef.current) {
+      clearTimeout(flipMidTimerRef.current);
+      flipMidTimerRef.current = null;
+    }
+    cancelAnimation(flipDeg);
+    cancelAnimation(flipSheen);
+    cancelAnimation(flipFade);
+  }, [flipDeg, flipSheen, flipFade]);
+
   const pressAnimStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: pressScale.value }],
+    opacity: flipFade.value,
+    transform: [
+      { perspective: 700 },
+      { rotateY: `${flipDeg.value}deg` },
+      { scale: pressScale.value * (1 + flipSheen.value * 0.14) },
+    ],
+  }));
+
+  const flipSheenStyle = useAnimatedStyle(() => ({
+    opacity: flipSheen.value,
   }));
 
   // 60fps GPU burn progress overlay opacity driven directly by Reanimated SharedValue
@@ -842,9 +932,18 @@ const Card: React.FC<CardProps> = ({
     setIsHovered(prev => (prev ? false : prev));
   }, []);
 
-  const visible = !isDud && !isFaceDown;
+  const visible = !isDud && !displayFaceDown;
   const isVeiledHidden = isVeiled && card.veiledFlashUntilMs === undefined;
   const faceVisible = visible && !isVeiledHidden;
+  const hasBuffStitch =
+    faceVisible &&
+    !selected &&
+    Boolean(
+      (card.bonusPoints ?? 0) > 0 ||
+        markFlavor ||
+        (card.bonusMoney && card.bonusMoney > 0) ||
+        card.holo
+    );
   const cbColorCode = colorblind && faceVisible && !card.isWild ? cardColorCode(color, true) : '';
   const cbShapeColor = cardColorHex(color, card.background, true);
   const bgMeta = cardBgPatternMeta(card.background, colorblind);
@@ -884,9 +983,23 @@ const Card: React.FC<CardProps> = ({
 
   const getCardStyle = () => {
     const stockBorder = card.background ? CARD_STOCK_BORDER[card.background] : undefined;
+    const isWhiteStock = !card.background || card.background === 'white';
+    const cardstockBg = isWhiteStock ? '#FDF9F0' : getCardBackgroundColor(card.background);
+    const cardstockRim = isWhiteStock ? '#B59C7A' : stockBorder ?? '#B59C7A';
+    const cardstockLedge = isWhiteStock
+      ? '#9A805D'
+      : card.background === 'beige'
+        ? '#587BA6'
+        : '#221912';
     const cardStyles: any[] = [
       styles.card,
-      { backgroundColor: getCardBackgroundColor(card.background) },
+      {
+        backgroundColor: cardstockBg,
+        borderTopColor: cardstockRim,
+        borderLeftColor: cardstockRim,
+        borderRightColor: cardstockRim,
+        borderBottomColor: cardstockLedge,
+      },
       stockBorder && { borderColor: stockBorder },
     ];
 
@@ -896,8 +1009,8 @@ const Card: React.FC<CardProps> = ({
       return cardStyles;
     }
 
-    // Face-down cards have card-back styling
-    if (isFaceDown) {
+    // Face-down cards have warm kraft-stitched card-back styling (follows 3D flip midpoint)
+    if (displayFaceDown) {
       cardStyles.push(styles.faceDownCard);
       return cardStyles;
     }
@@ -1429,10 +1542,18 @@ const Card: React.FC<CardProps> = ({
         </View>
       )}
 
+      {/* Warm terracotta dashed stitch frame on buffed / modified cards (t1_out_03.jpg; never overrides root borderColor) */}
+      {hasBuffStitch && (
+        <View testID="card-buff-stitch" pointerEvents="none" style={styles.buffStitchFrame} />
+      )}
+
+      {/* Cardstock thickness specular sheen during 3D rotateY card flip */}
+      <Animated.View pointerEvents="none" style={[styles.flipSheenOverlay, flipSheenStyle]} />
+
       {/* Card content - depends on state */}
       {isDud ? (
         renderDudContent()
-      ) : isFaceDown ? (
+      ) : displayFaceDown ? (
         renderFaceDownContent()
       ) : isVeiled ? (
         <VeiledShellContent
@@ -1472,7 +1593,14 @@ const Card: React.FC<CardProps> = ({
         const isTrioThird = trioTapLabel !== null && selectionOrder === 3;
         return (
           <>
-            <View testID="card-selected-ring" pointerEvents="none" style={styles.selectedInnerRing} />
+            <View
+              testID="card-selected-ring"
+              pointerEvents="none"
+              style={[
+                styles.selectedInnerRing,
+                card.background !== 'charcoal' && !card.holo && styles.selectedPaperWash,
+              ]}
+            />
             <View
               testID="card-selected-check"
               pointerEvents="none"
@@ -1536,10 +1664,14 @@ const getFill = (color: string, shading: string, patternId: string, background?:
   return 'transparent';
 };
 
-// Slot 'oval' → Circle (smooth symmetric convex archetype)
+const getCutPaperShadowColor = (background?: Background): string =>
+  background === 'charcoal' ? 'rgba(0, 0, 0, 0.44)' : 'rgba(44, 30, 18, 0.22)';
+
+// Slot 'oval' → Circle (smooth symmetric convex archetype with tactile cut-paper drop shadow)
 const Oval: React.FC<ShapeProps> = memo(function Oval({ color, shading, background }) {
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const strokeColor = getShapeColor(color, background);
+  const shadowColor = getCutPaperShadowColor(background);
   const patternId = `stripes-circle-${color}-${background || 'white'}-${uid}`;
   const { cx, cy, r } = CARD_SHAPE_GEOMETRY.circle;
   return (
@@ -1550,6 +1682,14 @@ const Oval: React.FC<ShapeProps> = memo(function Oval({ color, shading, backgrou
       preserveAspectRatio="xMidYMid meet"
     >
       {shading === 'striped' && <StripesPattern id={patternId} color={strokeColor} />}
+      <Circle
+        cx={cx + 0.8}
+        cy={cy + 1.1}
+        r={r}
+        stroke={shadowColor}
+        strokeWidth={STROKE_WIDTH}
+        fill={shading === 'solid' ? shadowColor : 'none'}
+      />
       <Circle
         cx={cx}
         cy={cy}
@@ -1562,10 +1702,11 @@ const Oval: React.FC<ShapeProps> = memo(function Oval({ color, shading, backgrou
   );
 });
 
-// Slot 'diamond' → Triangle (sharp straight-edge convex archetype)
+// Slot 'diamond' → Triangle (sharp straight-edge convex archetype with tactile cut-paper drop shadow)
 const Diamond: React.FC<ShapeProps> = memo(function Diamond({ color, shading, background }) {
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const strokeColor = getShapeColor(color, background);
+  const shadowColor = getCutPaperShadowColor(background);
   const patternId = `stripes-triangle-${color}-${background || 'white'}-${uid}`;
   return (
     <Svg
@@ -1575,6 +1716,15 @@ const Diamond: React.FC<ShapeProps> = memo(function Diamond({ color, shading, ba
       preserveAspectRatio="xMidYMid meet"
     >
       {shading === 'striped' && <StripesPattern id={patternId} color={strokeColor} />}
+      <Polygon
+        points={CARD_SHAPE_GEOMETRY.trianglePoints}
+        transform="translate(0.8, 1.1)"
+        stroke={shadowColor}
+        strokeWidth={STROKE_WIDTH}
+        strokeLinejoin="round"
+        strokeLinecap="round"
+        fill={shading === 'solid' ? shadowColor : 'none'}
+      />
       <Polygon
         points={CARD_SHAPE_GEOMETRY.trianglePoints}
         stroke={strokeColor}
@@ -1587,10 +1737,11 @@ const Diamond: React.FC<ShapeProps> = memo(function Diamond({ color, shading, ba
   );
 });
 
-// Slot 'squiggle' → Pointed 6-vertex Bolt (angled zigzag silhouette, crisp hatch/open interior, zero clip)
+// Slot 'squiggle' → Pointed 6-vertex Bolt (angled zigzag silhouette with tactile cut-paper drop shadow)
 const Squiggle: React.FC<ShapeProps> = memo(function Squiggle({ color, shading, background }) {
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const strokeColor = getShapeColor(color, background);
+  const shadowColor = getCutPaperShadowColor(background);
   const patternId = `stripes-bolt-${color}-${background || 'white'}-${uid}`;
   return (
     <Svg
@@ -1600,6 +1751,15 @@ const Squiggle: React.FC<ShapeProps> = memo(function Squiggle({ color, shading, 
       preserveAspectRatio="xMidYMid meet"
     >
       {shading === 'striped' && <StripesPattern id={patternId} color={strokeColor} />}
+      <Polygon
+        points={CARD_SHAPE_GEOMETRY.boltPoints}
+        transform="translate(0.8, 1.1)"
+        stroke={shadowColor}
+        strokeWidth={STROKE_WIDTH}
+        strokeLinejoin="round"
+        strokeLinecap="round"
+        fill={shading === 'solid' ? shadowColor : 'none'}
+      />
       <Polygon
         points={CARD_SHAPE_GEOMETRY.boltPoints}
         stroke={strokeColor}
@@ -1627,13 +1787,31 @@ const styles = StyleSheet.create({
   powerBadge: {
     bottom: 3,
     right: 3,
-    backgroundColor: '#383838',
-    borderColor: '#121212',
+    backgroundColor: PAPER.creamDeep,
+    borderColor: PAPER.kraftRim,
   },
   powerBadgeText: {
     fontSize: 10,
     fontWeight: '900',
-    color: '#FFDE00',
+    color: PAPER.ink,
+  },
+  buffStitchFrame: {
+    position: 'absolute',
+    top: 3.5,
+    right: 3.5,
+    bottom: 3.5,
+    left: 3.5,
+    borderRadius: RADIUS.module - 5,
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+    borderColor: 'rgba(217, 107, 43, 0.72)',
+    zIndex: 1,
+  },
+  flipSheenOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    borderRadius: RADIUS.module - 3,
+    backgroundColor: '#FFF8E7',
+    zIndex: 19,
   },
   topLeftRow: {
     position: 'absolute',
@@ -1791,28 +1969,33 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     padding: 4,
     borderRadius: RADIUS.module,
-    // Use consistent borderWidth to prevent Safari flex layout recalculation on selection
-    borderWidth: 3,
+    // Tactile 3D layered warm kraft-cardstock thickness ledge (bottom rim) with softer kraft outer rim
+    borderWidth: 2,
+    borderBottomWidth: 5,
     borderColor: COLORS.slateCharcoal,
-    backgroundColor: COLORS.canvasWhite,
+    borderTopColor: '#B59C7A',
+    borderLeftColor: '#B59C7A',
+    borderRightColor: '#B59C7A',
+    borderBottomColor: '#9A805D',
+    backgroundColor: '#FDF9F0',
     flex: 1,
     width: '100%',
     height: '100%',
     minWidth: 0,
     minHeight: 0,
-    shadowColor: '#000000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 2,
+    ...PAPER_SHADOW.sm,
   },
-  // High-contrast double-stroke selection frame: outer 3px #121212 + inset 3px #FFDE00 ring + ✓ pip
+  // High-contrast double-stroke selection frame: outer #121212 + inset #F2C744 ring + warm sunny paper wash + ✓ pip
   selected: {
     borderColor: COLORS.deepOnyx,
-    shadowColor: COLORS.deepOnyx,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.35,
-    shadowRadius: 6,
+    borderTopColor: COLORS.deepOnyx,
+    borderLeftColor: COLORS.deepOnyx,
+    borderRightColor: COLORS.deepOnyx,
+    borderBottomColor: COLORS.deepOnyx,
+    shadowColor: PAPER_SHADOW.color,
+    shadowOffset: { width: 0, height: 5 },
+    shadowOpacity: 0.28,
+    shadowRadius: 8,
     elevation: 8,
   },
   selectedInnerRing: {
@@ -1821,10 +2004,13 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
-    borderRadius: RADIUS.module - 3,
+    borderRadius: RADIUS.module - 2.5,
     borderWidth: 3,
     borderColor: COLORS.actionYellow,
     zIndex: 15,
+  },
+  selectedPaperWash: {
+    backgroundColor: 'rgba(242, 199, 68, 0.28)',
   },
   selectedCheckPip: {
     position: 'absolute',
@@ -1878,12 +2064,20 @@ const styles = StyleSheet.create({
     fontVariant: ['tabular-nums'],
     textAlign: 'center',
   },
-  // Pointed out: a warm fill on light cards, golden rim on dark charcoal cards
+  // Pointed out: a warm sunlit cardstock fill on light cards, golden rim on dark charcoal cards
   hint: {
-    backgroundColor: '#FFF3B0',
+    backgroundColor: '#FDF1B8',
+    borderTopColor: '#C99B2E',
+    borderLeftColor: '#C99B2E',
+    borderRightColor: '#C99B2E',
+    borderBottomColor: '#A97E1C',
   },
   hintDark: {
     borderColor: '#FDE047',
+    borderTopColor: '#FDE047',
+    borderLeftColor: '#FDE047',
+    borderRightColor: '#FDE047',
+    borderBottomColor: '#CA8A04',
     shadowColor: '#FDE047',
     shadowOpacity: 0.55,
     shadowRadius: 6,
@@ -2009,9 +2203,13 @@ const styles = StyleSheet.create({
   },
   // Dud card styling - blank/white unmatchable card
   dudCard: {
-    backgroundColor: '#E5E5E5',
-    borderColor: '#CCCCCC',
-    opacity: 0.5,
+    backgroundColor: '#E8E1D3',
+    borderColor: '#C4B8A4',
+    borderTopColor: '#C4B8A4',
+    borderLeftColor: '#C4B8A4',
+    borderRightColor: '#C4B8A4',
+    borderBottomColor: '#A89B86',
+    opacity: 0.55,
   },
   dudContent: {
     flex: 1,
@@ -2019,10 +2217,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  // Face-down card styling - card back with pattern
+  // Face-down card styling - warm walnut-kraft stitched papercraft card back
   faceDownCard: {
-    backgroundColor: COLORS.slateCharcoal,
-    borderColor: COLORS.deepOnyx,
+    backgroundColor: '#5B4533',
+    borderColor: '#3A2B1F',
+    borderTopColor: '#483526',
+    borderLeftColor: '#483526',
+    borderRightColor: '#483526',
+    borderBottomColor: '#2B1F15',
   },
   faceDownContent: {
     flex: 1,
@@ -2031,14 +2233,14 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   faceDownPattern: {
-    width: '80%',
-    height: '80%',
+    width: '82%',
+    height: '82%',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(255, 255, 255, 0.1)',
+    backgroundColor: 'rgba(251, 246, 234, 0.08)',
     borderRadius: RADIUS.button,
-    borderWidth: 2,
-    borderColor: 'rgba(255, 255, 255, 0.2)',
+    borderWidth: 1.5,
+    borderColor: 'rgba(251, 246, 234, 0.44)',
     borderStyle: 'dashed',
   },
   faceDownStack: {
@@ -2050,15 +2252,15 @@ const styles = StyleSheet.create({
   faceDownSymbol: {
     fontSize: 24,
     lineHeight: 26,
-    fontWeight: '800',
-    color: COLORS.canvasWhite,
-    opacity: 0.9,
+    fontWeight: '900',
+    color: PAPER.cream,
+    opacity: 0.95,
   },
   faceDownHint: {
     fontSize: 9.5,
     lineHeight: 11,
     fontWeight: '800',
-    color: 'rgba(255, 255, 255, 0.9)',
+    color: PAPER.kraftLight,
     textAlign: 'center',
   },
   // Timer overlay (shared by countdown and bomb — sits inside bottom-left badge tray, never overrides card border)
@@ -2180,6 +2382,10 @@ const styles = StyleSheet.create({
   ashDudCard: {
     backgroundColor: '#44403C',
     borderColor: '#292524',
+    borderTopColor: '#292524',
+    borderLeftColor: '#292524',
+    borderRightColor: '#292524',
+    borderBottomColor: '#1C1917',
     opacity: 0.88,
   },
   ashDudContent: {

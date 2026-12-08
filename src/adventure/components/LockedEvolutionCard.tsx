@@ -11,7 +11,8 @@ import React from 'react';
 import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import Icon from '@/components/Icon';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
-import { COLORS } from '@/utils/colors';
+import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
+import { BODY_FONT, DISPLAY_FONT } from '@/utils/fonts';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import type { AdventureSave } from '../types';
 import type { HintSaveContext, WeaponEvolutionVM } from '../ui/evolutionViewModel';
@@ -54,9 +55,10 @@ const LockedEvolutionCard: React.FC<LockedEvolutionCardProps> = ({
       style={[st.card, style]}
       accessibilityLabel={`Locked evolution. ${bounty ? `Bounty required: ${bounty.name}. ${bounty.description}` : option.unlockHintText ?? requirementLabel}`}
     >
+      <View pointerEvents="none" style={st.cardInnerStitch} />
       <View style={st.head}>
         <View style={st.lockIconBox} testID={`evo-lock-icon-${option.id}`}>
-          <Icon name="lorc/padlock" size={16} color="#57534E" noShadow />
+          <Icon name="lorc/padlock" size={16} color={PAPER.inkMuted} noShadow />
         </View>
         <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
           <Text style={[st.title, { fontSize: scaleText(13.5, textScale) }]} numberOfLines={1}>
@@ -67,7 +69,7 @@ const LockedEvolutionCard: React.FC<LockedEvolutionCardProps> = ({
           </Text>
         </View>
         <View style={st.lockedPill} testID={`evo-locked-${option.id}`}>
-          <Icon name="lorc/padlock" size={10} color="#57534E" noShadow />
+          <Icon name="lorc/padlock" size={10} color={PAPER.inkMuted} noShadow />
           <Text style={st.lockedPillText}>LOCKED</Text>
         </View>
       </View>
@@ -146,9 +148,10 @@ export const SummitLockedEvolutionsCard: React.FC<SummitLockedEvolutionsCardProp
       style={[st.card, style]}
       accessibilityLabel={`${title}. Defeat Elites during this Starfall Summit climb to draft and unlock Evolutions.`}
     >
+      <View pointerEvents="none" style={st.cardInnerStitch} />
       <View style={st.head}>
         <View style={st.lockIconBox} testID={`evo-summit-lock-icon-${weaponId}`}>
-          <Icon name="lorc/padlock" size={16} color="#57534E" noShadow />
+          <Icon name="lorc/padlock" size={16} color={PAPER.inkMuted} noShadow />
         </View>
         <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
           <Text style={[st.title, { fontSize: scaleText(13.5, textScale) }]} numberOfLines={1}>
@@ -159,7 +162,7 @@ export const SummitLockedEvolutionsCard: React.FC<SummitLockedEvolutionsCardProp
           </Text>
         </View>
         <View style={st.lockedPill} testID={`evo-summit-locked-pill-${weaponId}`}>
-          <Icon name="lorc/padlock" size={10} color="#57534E" noShadow />
+          <Icon name="lorc/padlock" size={10} color={PAPER.inkMuted} noShadow />
           <Text style={st.lockedPillText}>LOCKED</Text>
         </View>
       </View>
@@ -167,7 +170,7 @@ export const SummitLockedEvolutionsCard: React.FC<SummitLockedEvolutionsCardProp
       <View style={st.achBox} testID={`evo-summit-unlock-${weaponId}`}>
         <View style={st.achTop}>
           <View style={st.summitBadge}>
-            <Icon name="lorc/daemon-skull" size={11} color="#991B1B" noShadow />
+            <Icon name="delapouite/sparkles" size={11} color={PAPER.ink} noShadow />
             <Text style={st.summitBadgeText}>ELITE REWARD</Text>
           </View>
           <Text style={st.achStageTag} numberOfLines={1}>
@@ -192,13 +195,25 @@ export const SummitLockedEvolutionsCard: React.FC<SummitLockedEvolutionsCardProp
 
 const st = StyleSheet.create({
   card: {
-    borderRadius: 11,
+    position: 'relative',
+    borderRadius: 12,
     borderWidth: 1.5,
     borderStyle: 'dashed',
-    borderColor: '#B8B0A4',
-    backgroundColor: '#F5F2EC',
-    padding: 9,
-    gap: 8,
+    borderColor: '#BBA78B',
+    backgroundColor: PAPER.creamDeep,
+    padding: 11,
+    gap: 9,
+  },
+  cardInnerStitch: {
+    position: 'absolute',
+    top: 4,
+    right: 4,
+    bottom: 4,
+    left: 4,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: 'rgba(92, 68, 44, 0.2)',
   },
   head: {
     flexDirection: 'row',
@@ -206,52 +221,58 @@ const st = StyleSheet.create({
     gap: 8,
   },
   lockIconBox: {
-    width: 30,
-    height: 30,
+    width: 32,
+    height: 32,
     borderRadius: 8,
     borderWidth: 1.5,
-    borderColor: '#A8A29E',
-    backgroundColor: '#EAE4DA',
+    borderColor: '#C5B59B',
+    backgroundColor: '#E8DFCE',
     alignItems: 'center',
     justifyContent: 'center',
     flexShrink: 0,
   },
   title: {
+    fontFamily: DISPLAY_FONT,
     fontWeight: '900',
-    color: '#44403C',
+    color: PAPER.ink,
     flexShrink: 1,
   },
   sub: {
+    fontFamily: BODY_FONT,
     fontWeight: '700',
-    color: '#78716C',
+    color: PAPER.inkMuted,
     flexShrink: 1,
   },
   lockedPill: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: '#E7E2D8',
-    borderRadius: 5,
-    borderWidth: 1,
-    borderColor: '#A8A29E',
-    paddingHorizontal: 6,
-    paddingVertical: 2.5,
+    backgroundColor: PAPER.cream,
+    borderRadius: 6,
+    borderWidth: 1.25,
+    borderStyle: 'dashed',
+    borderColor: '#A9967B',
+    paddingHorizontal: 7,
+    paddingVertical: 3,
     flexShrink: 0,
   },
   lockedPillText: {
-    fontSize: 9.5,
+    fontFamily: DISPLAY_FONT,
+    fontSize: 11,
     fontWeight: '900',
-    letterSpacing: 0.7,
-    color: '#57534E',
+    letterSpacing: 0.6,
+    color: PAPER.inkMuted,
   },
   achBox: {
-    backgroundColor: COLORS.canvasWhite,
-    borderRadius: 9,
-    borderWidth: 1.5,
-    borderBottomWidth: 3,
-    borderColor: '#B8B0A4',
-    padding: 9,
+    backgroundColor: PAPER.cream,
+    borderRadius: 10,
+    borderWidth: 1.25,
+    borderBottomWidth: 2.5,
+    borderColor: '#D6C4A8',
+    borderBottomColor: '#C2AE8E',
+    padding: 10,
     gap: 7,
+    ...PAPER_SHADOW.sm,
   },
   achTop: {
     flexDirection: 'row',
@@ -263,44 +284,48 @@ const st = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: '#FEF3C7',
+    backgroundColor: '#F9DF7B',
     borderRadius: 5,
     borderWidth: 1,
-    borderColor: '#D97706',
-    paddingHorizontal: 6,
-    paddingVertical: 2,
+    borderColor: PAPER.goldDark,
+    paddingHorizontal: 7,
+    paddingVertical: 2.5,
   },
   achBadgeText: {
-    fontSize: 9.5,
+    fontFamily: DISPLAY_FONT,
+    fontSize: 11,
     fontWeight: '900',
-    letterSpacing: 0.6,
-    color: '#92400E',
+    letterSpacing: 0.5,
+    color: PAPER.ink,
   },
   summitBadge: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: '#FEE2E2',
+    backgroundColor: '#F49B87',
     borderRadius: 5,
     borderWidth: 1,
-    borderColor: '#991B1B',
-    paddingHorizontal: 6,
-    paddingVertical: 2,
+    borderColor: '#CF7460',
+    paddingHorizontal: 7,
+    paddingVertical: 2.5,
   },
   summitBadgeText: {
-    fontSize: 9.5,
+    fontFamily: DISPLAY_FONT,
+    fontSize: 11,
     fontWeight: '900',
-    letterSpacing: 0.6,
-    color: '#991B1B',
+    letterSpacing: 0.5,
+    color: PAPER.ink,
   },
   achStageTag: {
-    fontSize: 10,
-    fontWeight: '900',
-    color: '#78716C',
+    fontFamily: BODY_FONT,
+    fontSize: 11,
+    fontWeight: '800',
+    color: PAPER.inkMuted,
     flexShrink: 1,
   },
   achText: {
-    fontWeight: '800',
+    fontFamily: BODY_FONT,
+    fontWeight: '700',
     color: INK,
   },
 });

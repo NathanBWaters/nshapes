@@ -28,7 +28,8 @@ import {
   CARD_SVG_HEIGHT,
   CARD_SVG_WIDTH,
 } from '@/utils/cardVisuals';
-import { COLORS } from '@/utils/colors';
+import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
+import { BODY_FONT, DISPLAY_FONT } from '@/utils/fonts';
 import { EASE } from '@/utils/motion';
 import { INK } from './ui';
 
@@ -617,12 +618,15 @@ const WeaponDemoClip: React.FC<Props> = ({ weaponId, compact = false, testID }) 
 
 const st = StyleSheet.create({
   wrap: {
-    backgroundColor: COLORS.paperBeige,
-    borderRadius: 10,
+    backgroundColor: PAPER.cream,
+    borderRadius: 11,
     borderWidth: 1.5,
-    borderColor: INK,
-    padding: 8,
-    gap: 6,
+    borderBottomWidth: 2.5,
+    borderColor: '#D6C4A8',
+    borderBottomColor: '#C2AE8E',
+    padding: 9,
+    gap: 7,
+    ...PAPER_SHADOW.sm,
   },
   headerRow: {
     flexDirection: 'row',
@@ -636,9 +640,10 @@ const st = StyleSheet.create({
     gap: 4,
     borderRadius: 6,
     paddingHorizontal: 7,
-    paddingVertical: 2,
+    paddingVertical: 2.5,
   },
   badgeText: {
+    fontFamily: DISPLAY_FONT,
     fontSize: 10,
     fontWeight: '900',
     letterSpacing: 0.6,
@@ -646,11 +651,11 @@ const st = StyleSheet.create({
   },
   modeTag: {
     flexShrink: 1,
-    fontSize: 9,
+    fontFamily: DISPLAY_FONT,
+    fontSize: 9.5,
     fontWeight: '800',
-    letterSpacing: 1,
-    color: INK,
-    opacity: 0.6,
+    letterSpacing: 0.9,
+    color: PAPER.inkMuted,
   },
   stageRow: {
     flexDirection: 'row',
@@ -659,10 +664,10 @@ const st = StyleSheet.create({
   },
   boardBox: {
     padding: 4,
-    borderRadius: 8,
+    borderRadius: 9,
     borderWidth: 1.5,
-    borderColor: INK,
-    backgroundColor: '#E8E1D6',
+    borderColor: PAPER.kraftDark,
+    backgroundColor: PAPER.creamDeep,
     justifyContent: 'space-between',
     overflow: 'hidden',
   },
@@ -671,9 +676,9 @@ const st = StyleSheet.create({
     justifyContent: 'space-between',
   },
   miniCard: {
-    borderRadius: 4,
+    borderRadius: 4.5,
     borderWidth: 1.25,
-    borderColor: '#C5BCB0',
+    borderColor: '#CFC0A8',
     backgroundColor: COLORS.canvasWhite,
     alignItems: 'center',
     justifyContent: 'center',
@@ -717,17 +722,18 @@ const st = StyleSheet.create({
     gap: 3,
   },
   caption: {
+    fontFamily: BODY_FONT,
     fontSize: 12.5,
     lineHeight: 17,
     fontWeight: '800',
-    color: INK,
+    color: PAPER.ink,
   },
   schematicNote: {
+    fontFamily: BODY_FONT,
     fontSize: 11,
     lineHeight: 15,
     fontWeight: '600',
-    color: INK,
-    opacity: 0.72,
+    color: PAPER.inkMuted,
   },
 });
 

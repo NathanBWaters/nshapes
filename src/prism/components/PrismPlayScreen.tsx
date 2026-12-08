@@ -10,6 +10,9 @@ import {
 } from 'react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import Icon from '@/components/Icon';
+import { PaperTextureLayer, PaperTitle, StitchedButton } from '@/components/papercraft';
+import { PAPER, PAPER_SHADOW } from '@/utils/colors';
+import { DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
 import { BOSS_BLIND_BY_ID } from '../data/blinds';
 import { isCardWild } from '../data/cards';
 import { SPELL_BY_ID } from '../data/spells';
@@ -609,111 +612,114 @@ const PrismPlayScreen: React.FC<PrismPlayScreenProps> = ({
     </View>
   );
 
-  const renderActionBar = () => (
-    <View
-      style={[
-        styles.actionBar,
-        !isTallDesktop && styles.actionBarMobile,
-        isShortLandscape && styles.actionBarShortLandscape,
-      ]}
-    >
-      <TouchableOpacity
-        testID="prism-play-set"
-        accessibilityRole="button"
-        accessibilityLabel={
-          canPlay
-            ? `Play Match for ${formatScore(preview.estimatedTotal)} points`
-            : 'Play Match'
-        }
-        accessibilityState={{ disabled: !canPlay }}
-        disabled={!canPlay}
-        activeOpacity={0.88}
-        onPress={handlePlaySet}
+  const renderActionBar = () => {
+    const btnSize = isShortLandscape ? 'sm' : 'md';
+    return (
+      <View
         style={[
-          styles.playBtn,
-          isShortLandscape && styles.actionBtnShortLandscape,
-          canPlay && styles.playBtnArmed,
-          canPlay && preview.wouldClearBlind && styles.playBtnClear,
-          !canPlay && styles.btnDisabled,
-          webCursor,
+          styles.actionBar,
+          !isTallDesktop && styles.actionBarMobile,
+          isShortLandscape && styles.actionBarShortLandscape,
         ]}
       >
-        <Icon
-          name="lorc/bright-explosion"
-          size={isShortLandscape ? 15 : 17}
-          color={canPlay ? '#121212' : PRISM_THEME.textMuted}
-          noShadow
-        />
-        <Text
-          style={[
-            styles.playBtnText,
-            isShortLandscape && styles.playBtnTextShortLandscape,
-            !canPlay && styles.playBtnTextDisabled,
-          ]}
-          numberOfLines={1}
-        >
-          {canPlay
-            ? `PLAY MATCH (+${formatScore(preview.estimatedTotal)})`
-            : `PLAY MATCH (${run.selectedIndices.length}/3)`}
-        </Text>
-      </TouchableOpacity>
+        <View style={styles.playBtnWrap}>
+          <StitchedButton
+            testID="prism-play-set"
+            accessibilityLabel={
+              canPlay
+                ? `Play Match for ${formatScore(preview.estimatedTotal)} points`
+                : 'Play Match'
+            }
+            disabled={!canPlay}
+            onPress={handlePlaySet}
+            variant={canPlay ? 'gold' : 'dark'}
+            size={btnSize}
+            fullWidth
+            staples={canPlay && isTallDesktop}
+          >
+            <View style={styles.actionBtnInner}>
+              <Icon
+                name="lorc/bright-explosion"
+                size={isShortLandscape ? 13 : isTallDesktop ? 16 : 14}
+                color={canPlay ? PAPER.ink : PRISM_THEME.textMuted}
+                noShadow
+              />
+              <Text
+                style={[
+                  styles.playBtnText,
+                  !isTallDesktop && styles.playBtnTextMobile,
+                  isShortLandscape && styles.playBtnTextShortLandscape,
+                  !canPlay && styles.playBtnTextDisabled,
+                ]}
+                numberOfLines={1}
+              >
+                {canPlay
+                  ? `PLAY MATCH (+${formatScore(preview.estimatedTotal)})`
+                  : `PLAY MATCH (${run.selectedIndices.length}/3)`}
+              </Text>
+            </View>
+          </StitchedButton>
+        </View>
 
-      <TouchableOpacity
-        testID="prism-discard"
-        accessibilityRole="button"
-        accessibilityLabel={`Discard selected cards, ${run.discardsLeft} discards remaining`}
-        accessibilityState={{ disabled: !canDiscard }}
-        disabled={!canDiscard}
-        activeOpacity={0.85}
-        onPress={handleDiscard}
-        style={[
-          styles.discardBtn,
-          isShortLandscape && styles.actionBtnShortLandscape,
-          !canDiscard && styles.btnDisabled,
-          webCursor,
-        ]}
-      >
-        <Icon
-          name="lorc/recycle"
-          size={isShortLandscape ? 14 : 15}
-          color={canDiscard ? '#FFFFFF' : PRISM_THEME.textMuted}
-          noShadow
-        />
-        <Text
-          style={[
-            styles.discardBtnText,
-            isShortLandscape && styles.discardBtnTextShortLandscape,
-            !canDiscard && styles.btnTextDisabled,
-          ]}
-          numberOfLines={1}
-        >
-          {run.selectedIndices.length > 0
-            ? `DISCARD (${run.selectedIndices.length})`
-            : 'DISCARD'}
-        </Text>
-      </TouchableOpacity>
+        <View style={styles.discardBtnWrap}>
+          <StitchedButton
+            testID="prism-discard"
+            accessibilityLabel={`Discard selected cards, ${run.discardsLeft} discards remaining`}
+            disabled={!canDiscard}
+            onPress={handleDiscard}
+            variant={canDiscard ? 'crimson' : 'dark'}
+            size={btnSize}
+            fullWidth
+          >
+            <View style={styles.actionBtnInner}>
+              <Icon
+                name="lorc/recycle"
+                size={isShortLandscape ? 12 : isTallDesktop ? 15 : 12}
+                color={canDiscard ? '#FFFFFF' : PRISM_THEME.textMuted}
+                noShadow
+              />
+              <Text
+                style={[
+                  styles.discardBtnText,
+                  !isTallDesktop && styles.discardBtnTextMobile,
+                  isShortLandscape && styles.discardBtnTextShortLandscape,
+                  !canDiscard && styles.btnTextDisabled,
+                ]}
+                numberOfLines={1}
+              >
+                {run.selectedIndices.length > 0
+                  ? `DISCARD (${run.selectedIndices.length})`
+                  : 'DISCARD'}
+              </Text>
+            </View>
+          </StitchedButton>
+        </View>
 
-      <TouchableOpacity
-        testID="prism-clear"
-        accessibilityRole="button"
-        accessibilityLabel="Clear selection"
-        accessibilityState={{ disabled: !canClear }}
-        disabled={!canClear}
-        activeOpacity={0.85}
-        onPress={handleClear}
-        style={[
-          styles.clearBtn,
-          isShortLandscape && styles.clearBtnShortLandscape,
-          !canClear && styles.btnDisabled,
-          webCursor,
-        ]}
-      >
-        <Text style={[styles.clearBtnText, !canClear && styles.btnTextDisabled]}>
-          Clear
-        </Text>
-      </TouchableOpacity>
-    </View>
-  );
+        <View style={[styles.clearBtnWrap, isShortLandscape && styles.clearBtnWrapShort]}>
+          <StitchedButton
+            testID="prism-clear"
+            accessibilityLabel="Clear selection"
+            disabled={!canClear}
+            onPress={handleClear}
+            variant="kraft"
+            size={btnSize}
+            fullWidth
+            stitched={false}
+          >
+            <Text
+              style={[
+                styles.clearBtnText,
+                !canClear && styles.clearBtnTextDisabled,
+              ]}
+              numberOfLines={1}
+            >
+              Clear
+            </Text>
+          </StitchedButton>
+        </View>
+      </View>
+    );
+  };
 
   const renderToastBanner = () =>
     visibleToast ? (
@@ -742,6 +748,10 @@ const PrismPlayScreen: React.FC<PrismPlayScreenProps> = ({
         },
       ]}
     >
+      {/* Full-bleed dark forest-felt construction-paper tabletop backdrop */}
+      <PaperTextureLayer tone="felt" opacity={0.85} />
+      <View style={styles.tableTrimStitch} pointerEvents="none" />
+
       {/* Unified responsive layout tree: switches column (portrait) <-> row (landscape/desktop)
           without unmounting PrismScoreBanner, PrismJokerBelt, board cards, or PrismSpellPocket. */}
       <View
@@ -774,9 +784,16 @@ const PrismPlayScreen: React.FC<PrismPlayScreenProps> = ({
             <View style={styles.railBrandBar}>
               <View style={styles.brandTitleWrap}>
                 <Icon name="delapouite/prism" size={18} color={PRISM_THEME.gold} noShadow />
-                <Text style={styles.brandTitle} numberOfLines={1}>
-                  PRISM DECK
-                </Text>
+                <PaperTitle
+                  text="PRISM DECK"
+                  size={17}
+                  color={PAPER.gold}
+                  outlineColor={PAPER.ink}
+                  extrudeColor="#091916"
+                  outlineWidth={2}
+                  extrudeDepth={2}
+                  align="left"
+                />
               </View>
               <View style={styles.seedBadge}>
                 <Text style={styles.seedBadgeText}>
@@ -862,35 +879,37 @@ const PrismPlayScreen: React.FC<PrismPlayScreenProps> = ({
           {/* Deck & Pattern Hands Modal Buttons (tall desktop rail) */}
           {isTallDesktop && (
             <View style={styles.modalBtnRow}>
-              <TouchableOpacity
-                testID="prism-open-deck"
-                accessibilityRole="button"
-                accessibilityLabel="Open Deck viewer"
-                onPress={() => {
-                  playPrismSfx('click');
-                  setDeckModalTab('deck');
-                }}
-                style={[styles.secondaryModalBtn, webCursor]}
-              >
-                <Icon name="delapouite/stack" size={15} color={PRISM_THEME.gold} noShadow />
-                <Text style={styles.secondaryModalBtnText}>
-                  Deck ({run.drawPile.length}/{run.deck.length})
-                </Text>
-              </TouchableOpacity>
+              <View style={styles.modalBtnHalf}>
+                <StitchedButton
+                  testID="prism-open-deck"
+                  accessibilityLabel="Open Deck viewer"
+                  variant="teal"
+                  size="sm"
+                  fullWidth
+                  icon="delapouite/stack"
+                  label={`Deck (${run.drawPile.length}/${run.deck.length})`}
+                  onPress={() => {
+                    playPrismSfx('click');
+                    setDeckModalTab('deck');
+                  }}
+                />
+              </View>
 
-              <TouchableOpacity
-                testID="prism-open-hands"
-                accessibilityRole="button"
-                accessibilityLabel="Open Pattern Hands reference"
-                onPress={() => {
-                  playPrismSfx('click');
-                  setDeckModalTab('hands');
-                }}
-                style={[styles.secondaryModalBtn, webCursor]}
-              >
-                <Icon name="lorc/poker-hand" size={15} color={PRISM_THEME.chipsBlue} noShadow />
-                <Text style={styles.secondaryModalBtnText}>Hands</Text>
-              </TouchableOpacity>
+              <View style={styles.modalBtnHalf}>
+                <StitchedButton
+                  testID="prism-open-hands"
+                  accessibilityLabel="Open Pattern Hands reference"
+                  variant="dark"
+                  size="sm"
+                  fullWidth
+                  icon="lorc/poker-hand"
+                  label="Hands"
+                  onPress={() => {
+                    playPrismSfx('click');
+                    setDeckModalTab('hands');
+                  }}
+                />
+              </View>
             </View>
           )}
 
@@ -983,6 +1002,18 @@ const styles = StyleSheet.create({
   root: {
     flex: 1,
     backgroundColor: PRISM_THEME.feltBg,
+    position: 'relative',
+  },
+  tableTrimStitch: {
+    position: 'absolute',
+    top: 4,
+    right: 4,
+    bottom: 4,
+    left: 4,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: 'rgba(215, 190, 150, 0.16)',
   },
   layoutShell: {
     flex: 1,
@@ -1051,32 +1082,33 @@ const styles = StyleSheet.create({
     gap: 8,
     backgroundColor: PRISM_THEME.feltSurface,
     borderRadius: 12,
+    borderWidth: 1.5,
+    borderColor: PRISM_THEME.feltBorder,
+    borderBottomWidth: 3,
+    borderBottomColor: PRISM_THEME.feltDeep,
     paddingHorizontal: 12,
-    paddingVertical: 8,
+    paddingVertical: 7,
+    ...PAPER_SHADOW.sm,
   },
   brandTitleWrap: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 7,
-  },
-  brandTitle: {
-    flex: 1,
-    fontSize: 15,
-    fontWeight: '900',
-    color: PRISM_THEME.gold,
-    letterSpacing: 1.4,
+    gap: 6,
   },
   seedBadge: {
     backgroundColor: PRISM_THEME.feltDeep,
     borderRadius: 6,
+    borderWidth: 1,
+    borderColor: PRISM_THEME.stitchFelt,
     paddingHorizontal: 7,
     paddingVertical: 2,
   },
   seedBadgeText: {
     fontSize: 11,
     fontWeight: '800',
-    color: PRISM_THEME.textMuted,
+    fontFamily: MONO_FONT,
+    color: PRISM_THEME.kraftLight,
     letterSpacing: 0.6,
   },
   togglesRow: {
@@ -1104,7 +1136,11 @@ const styles = StyleSheet.create({
     minHeight: 34,
     paddingHorizontal: 8,
     borderRadius: 8,
-    backgroundColor: 'rgba(255, 253, 247, 0.05)',
+    backgroundColor: 'rgba(23, 57, 52, 0.82)',
+    borderWidth: 1,
+    borderColor: 'rgba(215, 190, 150, 0.25)',
+    borderBottomWidth: 2,
+    borderBottomColor: PRISM_THEME.feltDeep,
   },
   headerToggleBtnMobile: {
     minWidth: 28,
@@ -1120,7 +1156,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 4,
   },
   headerToggleBtnActive: {
-    backgroundColor: 'rgba(255, 222, 0, 0.18)',
+    backgroundColor: 'rgba(242, 199, 68, 0.2)',
+    borderColor: PRISM_THEME.goldDark,
   },
   headerToggleText: {
     fontSize: 11,
@@ -1142,25 +1179,15 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: 8,
   },
-  secondaryModalBtn: {
+  modalBtnHalf: {
     flex: 1,
-    minHeight: 42,
-    borderRadius: 10,
-    backgroundColor: PRISM_THEME.feltElevated,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    paddingHorizontal: 10,
-  },
-  secondaryModalBtnText: {
-    fontSize: 12,
-    fontWeight: '800',
-    color: PRISM_THEME.textPrimary,
   },
   hotkeyLegend: {
     backgroundColor: PRISM_THEME.feltDeep,
     borderRadius: 10,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: PRISM_THEME.stitchFelt,
     paddingHorizontal: 10,
     paddingVertical: 8,
     gap: 3,
@@ -1259,8 +1286,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    backgroundColor: '#1E3C30',
+    backgroundColor: PRISM_THEME.feltElevated,
     borderRadius: 10,
+    borderWidth: 1.25,
+    borderColor: PRISM_THEME.goldDark,
+    borderBottomWidth: 2.5,
+    borderBottomColor: PRISM_THEME.feltDeep,
     paddingHorizontal: 12,
     paddingVertical: 7,
   },
@@ -1286,113 +1317,81 @@ const styles = StyleSheet.create({
   },
   actionBar: {
     flexDirection: 'row',
-    alignItems: 'stretch',
-    gap: 10,
+    alignItems: 'center',
+    gap: 8,
     width: '100%',
     maxWidth: 740,
     alignSelf: 'center',
   },
   actionBarMobile: {
-    gap: 8,
-  },
-  actionBarShortLandscape: {
-    gap: 6,
-  },
-  actionBtnShortLandscape: {
-    minHeight: 40,
-    borderRadius: 10,
-    paddingHorizontal: 8,
     gap: 5,
   },
-  playBtn: {
-    flex: 2,
-    minHeight: 48,
-    borderRadius: 12,
-    backgroundColor: PRISM_THEME.feltElevated,
-    borderWidth: 1.5,
-    borderColor: PRISM_THEME.feltBorder,
+  actionBarShortLandscape: {
+    gap: 5,
+  },
+  playBtnWrap: {
+    flex: 1.65,
+    minWidth: 0,
+  },
+  discardBtnWrap: {
+    flex: 1.18,
+    minWidth: 0,
+  },
+  clearBtnWrap: {
+    width: 72,
+    flexShrink: 0,
+  },
+  clearBtnWrapShort: {
+    width: 62,
+  },
+  actionBtnInner: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 7,
-    paddingHorizontal: 12,
-  },
-  playBtnArmed: {
-    backgroundColor: PRISM_THEME.gold,
-    borderWidth: 2,
-    borderColor: PRISM_THEME.brassLight,
-    borderBottomWidth: 4,
-    borderBottomColor: PRISM_THEME.goldDark,
-  },
-  playBtnClear: {
-    backgroundColor: '#FDE047',
-    borderColor: '#FFFFFF',
+    gap: 4,
+    maxWidth: '100%',
   },
   playBtnText: {
-    fontSize: 14,
+    fontSize: 13.5,
     fontWeight: '900',
-    color: '#121212',
-    letterSpacing: 0.5,
+    fontFamily: DISPLAY_FONT,
+    color: PAPER.ink,
+    letterSpacing: 0.4,
     flexShrink: 1,
   },
+  playBtnTextMobile: {
+    fontSize: 11.5,
+    letterSpacing: 0.1,
+  },
   playBtnTextShortLandscape: {
-    fontSize: 12,
-    letterSpacing: 0.2,
+    fontSize: 11,
+    letterSpacing: 0.1,
   },
   playBtnTextDisabled: {
     color: PRISM_THEME.textMuted,
   },
-  discardBtn: {
-    flex: 1.15,
-    minHeight: 48,
-    borderRadius: 12,
-    backgroundColor: '#B91C1C',
-    borderWidth: 1.5,
-    borderColor: '#F87171',
-    borderBottomWidth: 4,
-    borderBottomColor: '#7F1D1D',
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 5,
-    paddingHorizontal: 10,
-  },
   discardBtnText: {
-    fontSize: 13,
+    fontSize: 12.5,
     fontWeight: '900',
+    fontFamily: DISPLAY_FONT,
     color: '#FFFFFF',
     flexShrink: 1,
   },
+  discardBtnTextMobile: {
+    fontSize: 10.5,
+    letterSpacing: 0.1,
+  },
   discardBtnTextShortLandscape: {
-    fontSize: 12,
-  },
-  clearBtn: {
-    minWidth: 62,
-    minHeight: 48,
-    borderRadius: 12,
-    backgroundColor: PRISM_THEME.feltElevated,
-    borderWidth: 1,
-    borderColor: PRISM_THEME.feltBorder,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 10,
-  },
-  clearBtnShortLandscape: {
-    minWidth: 54,
-    minHeight: 40,
-    borderRadius: 10,
-    paddingHorizontal: 8,
+    fontSize: 10.5,
   },
   clearBtnText: {
     fontSize: 12,
-    fontWeight: '800',
-    color: PRISM_THEME.textPrimary,
+    fontWeight: '900',
+    fontFamily: DISPLAY_FONT,
+    color: PAPER.ink,
   },
-  btnDisabled: {
-    opacity: 0.42,
-    backgroundColor: PRISM_THEME.feltSurface,
-    borderColor: PRISM_THEME.feltBorder,
-    borderBottomWidth: 1.5,
+  clearBtnTextDisabled: {
+    color: PAPER.inkMuted,
   },
   btnTextDisabled: {
     color: PRISM_THEME.textMuted,
@@ -1421,7 +1420,11 @@ const styles = StyleSheet.create({
     minHeight: 30,
     paddingHorizontal: 6,
     borderRadius: 7,
-    backgroundColor: 'rgba(255, 253, 247, 0.05)',
+    backgroundColor: 'rgba(23, 57, 52, 0.82)',
+    borderWidth: 1,
+    borderColor: 'rgba(215, 190, 150, 0.25)',
+    borderBottomWidth: 2,
+    borderBottomColor: PRISM_THEME.feltDeep,
     flexShrink: 1,
   },
   mobileDeckBtnText: {
@@ -1431,11 +1434,11 @@ const styles = StyleSheet.create({
     flexShrink: 1,
   },
   mobileActionFooter: {
-    paddingHorizontal: 12,
-    paddingTop: 8,
+    paddingHorizontal: 8,
+    paddingTop: 7,
     backgroundColor: PRISM_THEME.feltDeep,
-    borderTopWidth: 1,
-    borderTopColor: 'rgba(56, 94, 86, 0.5)',
+    borderTopWidth: 1.5,
+    borderTopColor: PRISM_THEME.stitchFelt,
   },
 });
 

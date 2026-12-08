@@ -20,7 +20,7 @@
  *   `MS.quick`) straight to the settled `FRIEND FREED!` celebration.
  */
 import React, { useContext, useEffect, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, View, useWindowDimensions } from 'react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import Animated, {
   cancelAnimation,
@@ -34,10 +34,21 @@ import Animated, {
 import { band, sfx } from '@/audio';
 import { FighterAvatar } from '@/components/fighters';
 import { MotionModal } from '@/components/MotionModal';
+import {
+  CorrugatedFrame,
+  PaperRibbon,
+  PaperSurface,
+  PaperTextureLayer,
+  PaperTitle,
+  StitchedButton,
+  TheaterPedestal,
+  WashiTape,
+} from '@/components/papercraft';
 import { useModalMotion } from '@/components/ScreenTransition';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { KEY_PRIORITY, useKeyboardNav } from '@/hooks/useKeyboardNav';
-import { COLORS } from '@/utils/colors';
+import { PAPER, PAPER_SHADOW } from '@/utils/colors';
+import { BODY_FONT, DISPLAY_FONT } from '@/utils/fonts';
 import {
   ARC,
   BTN_PRESS,
@@ -170,42 +181,54 @@ const FriendRescueModal: React.FC<Props> = ({ keyDef, save, onRescue, onUseFight
         <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, st.backdrop, backdropStyle]} />
 
         <Animated.View style={[st.frame, panelStyle]}>
-          <Animated.View style={[st.frameContent, contentStyle]}>
-            {rescued ? (
-              <RescueCelebration
-                key={rescued}
-                fighter={rescued}
-                currentFighter={save.selectedFighter}
-                location={activeKeyDef.location}
-                reduced={reduced}
-                onUse={() => {
-                  handleCloseOnce(false, () => {
-                    sfx('confirm');
-                    onUseFighter(rescued);
-                  });
-                }}
-                onKeep={() => {
-                  handleCloseOnce(false, () => sfx('click'));
-                }}
-              />
-            ) : (
-              <RescuePicker
-                keyDef={activeKeyDef}
-                caged={cagedList}
-                totalLockedCount={totalLockedCount}
-                selected={chosenFighter?.name ?? null}
-                reduced={reduced}
-                onSelect={name => {
-                  sfx('click');
-                  setSelected(name);
-                }}
-                onConfirm={handleConfirmRescue}
-                onLater={() => {
-                  handleCloseOnce(true, () => sfx('click'));
-                }}
-              />
-            )}
-          </Animated.View>
+          <CorrugatedFrame
+            innerTone="navy"
+            stitched
+            framePadding={7}
+            corrugatedDepth={6}
+            radius={18}
+            showStackedPages
+            style={st.corrugatedOuter}
+            innerStyle={st.corrugatedInner}
+          >
+            <PaperTextureLayer tone="navy" opacity={0.78} />
+            <Animated.View style={[st.frameContent, contentStyle]}>
+              {rescued ? (
+                <RescueCelebration
+                  key={rescued}
+                  fighter={rescued}
+                  currentFighter={save.selectedFighter}
+                  location={activeKeyDef.location}
+                  reduced={reduced}
+                  onUse={() => {
+                    handleCloseOnce(false, () => {
+                      sfx('confirm');
+                      onUseFighter(rescued);
+                    });
+                  }}
+                  onKeep={() => {
+                    handleCloseOnce(false, () => sfx('click'));
+                  }}
+                />
+              ) : (
+                <RescuePicker
+                  keyDef={activeKeyDef}
+                  caged={cagedList}
+                  totalLockedCount={totalLockedCount}
+                  selected={chosenFighter?.name ?? null}
+                  reduced={reduced}
+                  onSelect={name => {
+                    sfx('click');
+                    setSelected(name);
+                  }}
+                  onConfirm={handleConfirmRescue}
+                  onLater={() => {
+                    handleCloseOnce(true, () => sfx('click'));
+                  }}
+                />
+              )}
+            </Animated.View>
+          </CorrugatedFrame>
         </Animated.View>
       </View>
     </MotionModal>
@@ -213,47 +236,6 @@ const FriendRescueModal: React.FC<Props> = ({ keyDef, save, onRescue, onUseFight
 };
 
 // Phase 1: Choose ANY Caged Friend to Free
-
-/** Tactile storybook press button matching `BTN_PRESS` tokens. */
-const TactileGoldButton: React.FC<{
-  testID: string;
-  onPress: () => void;
-  accessibilityLabel?: string;
-  reduced: boolean;
-  children: React.ReactNode;
-}> = ({ testID, onPress, accessibilityLabel, reduced, children }) => {
-  const pressed = useSharedValue(0);
-  useEffect(() => () => cancelAnimation(pressed), [pressed]);
-  const animStyle = useAnimatedStyle(() =>
-    reduced
-      ? { opacity: 1 - pressed.value * (1 - BTN_PRESS.reducedOpacity) }
-      : {
-          transform: [
-            { translateY: pressed.value * BTN_PRESS.translateY },
-            { scale: 1 - pressed.value * (1 - BTN_PRESS.scale) },
-          ],
-        }
-  );
-  return (
-    <AnimatedPressable
-      testID={testID}
-      onPress={onPress}
-      onPressIn={() => {
-        pressed.value = withTiming(1, { duration: BTN_PRESS.pressInMs, easing: EASE.ui, ...(reduced ? STAYS : {}) });
-      }}
-      onPressOut={() => {
-        pressed.value = reduced
-          ? withTiming(0, { duration: BTN_PRESS.pressInMs, easing: EASE.ui, ...STAYS })
-          : withSpring(0, SPRING.snappy);
-      }}
-      accessibilityRole="button"
-      accessibilityLabel={accessibilityLabel}
-      style={[st.confirmBtn, animStyle]}
-    >
-      {children}
-    </AnimatedPressable>
-  );
-};
 
 /** One caged friend picker row with living GPU breath and eager select lean. */
 const RescuePickerCard: React.FC<{
@@ -309,54 +291,66 @@ const RescuePickerCard: React.FC<{
         accessibilityRole="button"
         accessibilityState={{ selected: isSelected }}
         accessibilityLabel={`Select ${f.name} to rescue: ${f.blurb}`}
-        style={[st.card, isSelected && st.cardSelected, cardAnimStyle]}
+        style={cardAnimStyle}
       >
-        <View style={st.cardTop}>
-          {/* Caged friend portrait — living GPU breath (0 frame loops) + eager lean on select */}
-          <View style={[st.cageThumb, isSelected && st.cageThumbSelected]}>
-            <Animated.View style={portraitLeanStyle}>
-              <LivingBreath seedKey={`rescue-pick-${f.name}`} size={52}>
-                <FighterAvatar
-                  character={f.name}
-                  size={52}
-                  mood={isSelected ? 'anticipation' : 'urgent'}
-                  animate={false}
-                />
-              </LivingBreath>
-            </Animated.View>
-            <View style={StyleSheet.absoluteFill} pointerEvents="none">
-              <CageBarsSvg width={66} height={66} side="full" />
+        <PaperSurface
+          tone={isSelected ? 'cream' : 'creamDeep'}
+          stitched
+          elevation={isSelected ? 'md' : 'sm'}
+          radius={12}
+          borderWidth={isSelected ? 2.5 : 1.5}
+          borderColor={isSelected ? PAPER.gold : PAPER.kraftDark}
+          stitchColor={isSelected ? PAPER.goldDark : PAPER.stitchDark}
+          style={[st.cardSurface, isSelected && st.cardSelectedSurface]}
+          contentStyle={st.cardSurfaceContent}
+        >
+          <View style={st.cardTop}>
+            {/* Caged friend portrait — living GPU breath (0 frame loops) + eager lean on select */}
+            <View style={[st.cageThumb, isSelected && st.cageThumbSelected]}>
+              <Animated.View style={portraitLeanStyle}>
+                <LivingBreath seedKey={`rescue-pick-${f.name}`} size={52}>
+                  <FighterAvatar
+                    character={f.name}
+                    size={52}
+                    mood={isSelected ? 'anticipation' : 'urgent'}
+                    animate={false}
+                  />
+                </LivingBreath>
+              </Animated.View>
+              <View style={StyleSheet.absoluteFill} pointerEvents="none">
+                <CageBarsSvg width={66} height={66} side="full" />
+              </View>
+              <View style={st.miniLock} pointerEvents="none">
+                <CagePadlockSvg size={18} />
+              </View>
             </View>
-            <View style={st.miniLock} pointerEvents="none">
-              <CagePadlockSvg size={18} />
+
+            <View style={st.cardInfo}>
+              <View style={st.cardNameRow}>
+                <Text style={st.cardName}>{f.name}</Text>
+                {FIGHTER_RESCUE_BADGES[f.name] && (
+                  <View style={st.rolePill}>
+                    <Text style={st.rolePillText}>{FIGHTER_RESCUE_BADGES[f.name]}</Text>
+                  </View>
+                )}
+                {isSelected && (
+                  <View style={st.selectedPill}>
+                    <Text style={st.selectedPillText}>PICKED</Text>
+                  </View>
+                )}
+              </View>
+              <Text style={st.cardBlurb}>{f.blurb}</Text>
             </View>
           </View>
 
-          <View style={st.cardInfo}>
-            <View style={st.cardNameRow}>
-              <Text style={st.cardName}>{f.name}</Text>
-              {FIGHTER_RESCUE_BADGES[f.name] && (
-                <View style={st.rolePill}>
-                  <Text style={st.rolePillText}>{FIGHTER_RESCUE_BADGES[f.name]}</Text>
-                </View>
-              )}
-              {isSelected && (
-                <View style={st.selectedPill}>
-                  <Text style={st.selectedPillText}>PICKED</Text>
-                </View>
-              )}
-            </View>
-            <Text style={st.cardBlurb}>{f.blurb}</Text>
-          </View>
-        </View>
-
-        {/* Reuse shared passives card (zero duplicate markup) */}
-        <FighterPassivesList
-          fighter={f.name}
-          compact
-          itemTestIdPrefix="rescue-passive"
-          style={st.passivesInset}
-        />
+          {/* Reuse shared passives card (zero duplicate markup) */}
+          <FighterPassivesList
+            fighter={f.name}
+            compact
+            itemTestIdPrefix="rescue-passive"
+            style={st.passivesInset}
+          />
+        </PaperSurface>
       </AnimatedPressable>
     </PopIn>
   );
@@ -372,6 +366,8 @@ const RescuePicker: React.FC<{
   onConfirm: () => void;
   onLater: () => void;
 }> = ({ keyDef, caged, totalLockedCount, selected, reduced, onSelect, onConfirm, onLater }) => {
+  const { height: winH } = useWindowDimensions();
+  const listMaxH = Math.max(140, Math.min(390, Math.round(winH * 0.44)));
   const chosen = caged.find(f => f.name === selected) ?? caged[0];
 
   // Web keyboard controls for Friend Rescue picker (Arrow cycle, Enter/Space confirm, Esc defer)
@@ -391,15 +387,31 @@ const RescuePicker: React.FC<{
 
   return (
     <View style={st.pickerRoot} testID="rescue-picker">
-      {/* Header crest */}
+      {/* Header crest with subtle craft tape corners */}
       <View style={st.header}>
+        <WashiTape variant="gold" angle={-14} width={44} height={13} style={st.tapeLeft} />
+        <WashiTape variant="cream" angle={12} width={42} height={13} style={st.tapeRight} />
         <View style={st.keyCrest}>
+          <View pointerEvents="none" style={st.keyCrestStitch} />
           <GoldenKeyArt size={38} />
         </View>
-        <View style={st.headerBadge}>
-          <Text style={st.headerBadgeText}>GOLDEN KEY · {keyDef.location.toUpperCase()}</Text>
-        </View>
-        <Text style={st.title}>FREE A FRIEND!</Text>
+        <PaperRibbon
+          tone="gold"
+          size="xs"
+          stitched
+          label={`GOLDEN KEY · ${keyDef.location.toUpperCase()}`}
+          style={st.headerRibbon}
+          textStyle={st.headerRibbonText}
+        />
+        <PaperTitle
+          text="FREE A FRIEND!"
+          size={23}
+          color={PAPER.goldLight}
+          outlineColor={PAPER.ink}
+          extrudeColor={PAPER.corrugatedDark}
+          outlineWidth={2.4}
+          extrudeDepth={2.4}
+        />
         <Text style={st.subtitle}>
           {caged.length === 1
             ? 'Your last caged friend is waiting—unlock their cage!'
@@ -411,7 +423,7 @@ const RescuePicker: React.FC<{
 
       {/* Scrollable roster of all remaining caged friends */}
       <ScrollView
-        style={st.list}
+        style={[st.list, { maxHeight: listMaxH }]}
         contentContainerStyle={st.listContent}
         showsVerticalScrollIndicator={false}
       >
@@ -430,17 +442,19 @@ const RescuePicker: React.FC<{
 
       {/* Pinned action bar */}
       <View style={st.footer}>
-        <TactileGoldButton
+        <StitchedButton
           testID="rescue-confirm-btn"
           onPress={onConfirm}
-          reduced={reduced}
+          variant="gold"
+          size="md"
+          fullWidth
           accessibilityLabel={chosen ? `Free ${chosen.name}` : 'Free friend'}
         >
-          <GoldenKeyArt size={24} />
-          <Text style={st.confirmBtnText}>
+          <GoldenKeyArt size={22} />
+          <Text numberOfLines={1} style={st.confirmBtnText}>
             {chosen ? `FREE ${chosen.name.toUpperCase()}!` : 'FREE FRIEND!'}
           </Text>
-        </TactileGoldButton>
+        </StitchedButton>
         <TouchableOpacity
           testID="rescue-later-btn"
           onPress={onLater}
@@ -467,6 +481,8 @@ const RescueCelebration: React.FC<{
   onUse: () => void;
   onKeep: () => void;
 }> = ({ fighter, currentFighter, location, reduced, onUse, onKeep }) => {
+  const { height: winH } = useWindowDimensions();
+  const celMaxH = Math.max(240, Math.round(winH * 0.86));
   const def = getFighter(fighter);
   const voice = companionVoice(fighter);
   const [freed, setFreed] = useState(reduced);
@@ -686,23 +702,33 @@ const RescueCelebration: React.FC<{
 
   return (
     <ScrollView
+      style={{ maxHeight: celMaxH }}
       contentContainerStyle={st.celRoot}
       showsVerticalScrollIndicator={false}
       testID="rescue-celebration"
     >
-      <View style={st.headerBadge}>
-        <Text style={st.headerBadgeText}>
-          {freed ? `FRIEND FREED · ${location.toUpperCase()}` : `GOLDEN KEY · ${location.toUpperCase()}`}
-        </Text>
-      </View>
+      <PaperRibbon
+        tone="gold"
+        size="xs"
+        stitched
+        label={freed ? `FRIEND FREED · ${location.toUpperCase()}` : `GOLDEN KEY · ${location.toUpperCase()}`}
+        style={st.headerRibbon}
+        textStyle={st.headerRibbonText}
+      />
 
-      {/* Spotlight stage: cage + padlock + key + freed friend */}
+      {/* Spotlight theater stage: golden pedestal + stitched medallion + cage + padlock + key */}
       <View style={st.stage}>
+        {/* Scalloped golden paper pedestal beneath the medallion */}
+        <View pointerEvents="none" style={st.pedestalUnder}>
+          <TheaterPedestal width={166} />
+        </View>
+
         {/* Single golden shockwave ring */}
         <Animated.View pointerEvents="none" style={[st.shockRing, ringStyle]} />
 
         {/* Medallion backdrop */}
         <View style={[st.medallion, freed && st.medallionFreed]}>
+          <View pointerEvents="none" style={st.medallionStitch} />
           <Animated.View style={heroStyle}>
             <FighterAvatar
               testID="rescue-celebration-avatar"
@@ -762,23 +788,25 @@ const RescueCelebration: React.FC<{
       </Animated.View>
 
       <Animated.View style={[st.celActions, d2Style]}>
-        <TactileGoldButton
+        <StitchedButton
           testID="rescue-use-fighter"
           onPress={onUse}
-          reduced={reduced}
+          variant="gold"
+          size="md"
+          fullWidth
+          label={`PLAY AS ${def.name.toUpperCase()}!`}
           accessibilityLabel={`Play as ${def.name}`}
-        >
-          <Text style={st.confirmBtnText}>PLAY AS {def.name.toUpperCase()}!</Text>
-        </TactileGoldButton>
-        <TouchableOpacity
+          textStyle={st.confirmBtnText}
+        />
+        <StitchedButton
           testID="rescue-keep-fighter"
           onPress={onKeep}
-          activeOpacity={0.8}
-          accessibilityRole="button"
-          style={st.keepBtn}
-        >
-          <Text style={st.keepBtnText}>Keep {currentFighter}</Text>
-        </TouchableOpacity>
+          variant="dark"
+          size="md"
+          fullWidth
+          label={`Keep ${currentFighter}`}
+          textStyle={st.keepBtnText}
+        />
       </Animated.View>
     </ScrollView>
   );
@@ -792,94 +820,112 @@ const st = StyleSheet.create({
     paddingHorizontal: 14,
   },
   backdrop: {
-    backgroundColor: 'rgba(18, 17, 15, 0.84)',
+    backgroundColor: 'rgba(14, 21, 29, 0.84)',
   },
   frame: {
     width: '100%',
-    maxWidth: 440,
+    maxWidth: 444,
     maxHeight: '94%',
-    backgroundColor: DARK.panel,
-    borderRadius: 16,
-    borderWidth: 2.5,
-    borderBottomWidth: 6,
-    borderColor: DARK.gold,
-    overflow: 'hidden',
+    flexShrink: 1,
+  },
+  corrugatedOuter: {
+    width: '100%',
+    maxHeight: '100%',
+    flexShrink: 1,
+  },
+  corrugatedInner: {
+    flexShrink: 1,
+    position: 'relative',
   },
   frameContent: {
     maxHeight: '100%',
+    flexShrink: 1,
   },
   pickerRoot: {
     maxHeight: '100%',
+    flexShrink: 1,
   },
   header: {
+    position: 'relative',
     alignItems: 'center',
     paddingTop: 14,
     paddingBottom: 10,
     paddingHorizontal: 16,
     borderBottomWidth: 1.5,
-    borderBottomColor: DARK.goldEdge(0.22),
-    backgroundColor: '#24221E',
-    gap: 4,
+    borderStyle: 'dashed',
+    borderBottomColor: DARK.goldEdge(0.32),
+    backgroundColor: 'rgba(18, 28, 38, 0.52)',
+    gap: 5,
+  },
+  tapeLeft: {
+    position: 'absolute',
+    top: 8,
+    left: 10,
+    zIndex: 6,
+  },
+  tapeRight: {
+    position: 'absolute',
+    top: 8,
+    right: 10,
+    zIndex: 6,
   },
   keyCrest: {
     width: 52,
     height: 52,
     borderRadius: 26,
-    backgroundColor: '#342F22',
+    backgroundColor: PAPER.navySurface,
     borderWidth: 2,
-    borderColor: DARK.gold,
+    borderColor: PAPER.gold,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 2,
+    ...PAPER_SHADOW.sm,
   },
-  headerBadge: {
-    backgroundColor: DARK.gold,
-    borderRadius: 999,
-    paddingHorizontal: 10,
-    paddingVertical: 2,
+  keyCrestStitch: {
+    position: 'absolute',
+    top: 3,
+    right: 3,
+    bottom: 3,
+    left: 3,
+    borderRadius: 23,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: 'rgba(249, 223, 123, 0.55)',
   },
-  headerBadgeText: {
-    color: INK,
+  headerRibbon: {
+    alignSelf: 'center',
+    maxWidth: '100%',
+  },
+  headerRibbonText: {
     fontSize: 10,
-    fontWeight: '900',
-    letterSpacing: 1.2,
-  },
-  title: {
-    color: COLORS.canvasWhite,
-    fontSize: 22,
-    fontWeight: '900',
-    letterSpacing: 1.2,
-    textAlign: 'center',
+    letterSpacing: 1,
   },
   subtitle: {
-    color: DARK.muted,
-    fontSize: 13,
+    fontFamily: BODY_FONT,
+    color: PAPER.creamMuted,
+    fontSize: 12.5,
     fontWeight: '600',
     textAlign: 'center',
-    lineHeight: 18,
+    lineHeight: 17.5,
+    flexShrink: 1,
   },
   list: {
     flexGrow: 0,
-    maxHeight: 420,
+    maxHeight: 400,
   },
   listContent: {
     padding: 12,
     gap: 10,
   },
-  card: {
-    backgroundColor: COLORS.canvasWhite,
-    borderRadius: 12,
-    borderWidth: 2,
+  cardSurface: {
+    width: '100%',
+  },
+  cardSelectedSurface: {
     borderBottomWidth: 4,
-    borderColor: INK,
+  },
+  cardSurfaceContent: {
     padding: 10,
     gap: 8,
-  },
-  cardSelected: {
-    backgroundColor: '#FFFCE6',
-    borderColor: DARK.gold,
-    borderWidth: 2.5,
-    borderBottomWidth: 5,
   },
   cardTop: {
     flexDirection: 'row',
@@ -890,16 +936,16 @@ const st = StyleSheet.create({
     width: 66,
     height: 66,
     borderRadius: 12,
-    backgroundColor: '#E5E7EB',
+    backgroundColor: PAPER.creamMuted,
     borderWidth: 2,
-    borderColor: INK,
+    borderColor: PAPER.kraftRim,
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
   },
   cageThumbSelected: {
-    backgroundColor: '#FEF3C7',
-    borderColor: INK,
+    backgroundColor: '#FBF0C9',
+    borderColor: PAPER.goldEdge,
   },
   miniLock: {
     position: 'absolute',
@@ -918,80 +964,79 @@ const st = StyleSheet.create({
     flexWrap: 'wrap',
   },
   cardName: {
+    fontFamily: DISPLAY_FONT,
     color: INK,
     fontSize: 16,
     fontWeight: '900',
   },
   rolePill: {
-    backgroundColor: COLORS.paperBeige,
-    borderRadius: 4,
+    backgroundColor: PAPER.creamMuted,
+    borderRadius: 5,
     borderWidth: 1,
-    borderColor: '#C5BCB0',
-    paddingHorizontal: 5,
-    paddingVertical: 1,
+    borderColor: PAPER.kraftDark,
+    paddingHorizontal: 6,
+    paddingVertical: 1.5,
   },
   rolePillText: {
-    color: '#57534E',
+    fontFamily: DISPLAY_FONT,
+    color: PAPER.inkMuted,
     fontSize: 9.5,
     fontWeight: '800',
     letterSpacing: 0.3,
   },
   selectedPill: {
-    backgroundColor: DARK.gold,
-    borderRadius: 4,
+    backgroundColor: PAPER.gold,
+    borderRadius: 5,
     borderWidth: 1.5,
-    borderColor: INK,
+    borderColor: PAPER.goldEdge,
     paddingHorizontal: 6,
     paddingVertical: 1,
   },
   selectedPillText: {
+    fontFamily: DISPLAY_FONT,
     color: INK,
     fontSize: 9,
     fontWeight: '900',
     letterSpacing: 1,
   },
   cardBlurb: {
-    color: '#4B5563',
+    fontFamily: BODY_FONT,
+    color: PAPER.inkMuted,
     fontSize: 12,
     fontWeight: '600',
     lineHeight: 16,
+    flexShrink: 1,
   },
   passivesInset: {
     marginTop: 0,
   },
   footer: {
     padding: 12,
+    paddingBottom: 10,
     borderTopWidth: 1.5,
-    borderTopColor: DARK.goldEdge(0.22),
-    backgroundColor: '#24221E',
-    gap: 6,
-  },
-  confirmBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    backgroundColor: DARK.gold,
-    borderRadius: 10,
-    borderWidth: 2,
-    borderBottomWidth: 5,
-    borderColor: INK,
-    paddingVertical: 12,
-    paddingHorizontal: 16,
+    borderStyle: 'dashed',
+    borderTopColor: DARK.goldEdge(0.32),
+    backgroundColor: 'rgba(18, 28, 38, 0.62)',
+    gap: 4,
   },
   confirmBtnText: {
+    fontFamily: DISPLAY_FONT,
     color: INK,
     fontSize: 15,
     fontWeight: '900',
-    letterSpacing: 1.1,
+    letterSpacing: 1,
+    flexShrink: 1,
   },
   laterBtn: {
     alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: 40,
     paddingVertical: 6,
   },
   laterBtnText: {
-    color: DARK.muted,
-    fontSize: 12,
+    fontFamily: BODY_FONT,
+    color: PAPER.creamMuted,
+    fontSize: 12.5,
     fontWeight: '700',
   },
   // Celebration phase
@@ -1004,11 +1049,18 @@ const st = StyleSheet.create({
   },
   stage: {
     width: 176,
-    height: 176,
+    height: 184,
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: 18,
-    marginBottom: 10,
+    marginTop: 12,
+    marginBottom: 12,
+    position: 'relative',
+  },
+  pedestalUnder: {
+    position: 'absolute',
+    bottom: -16,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   shockRing: {
     position: 'absolute',
@@ -1016,21 +1068,33 @@ const st = StyleSheet.create({
     height: 136,
     borderRadius: 68,
     borderWidth: 5,
-    borderColor: DARK.gold,
+    borderColor: PAPER.gold,
   },
   medallion: {
     width: 144,
     height: 144,
     borderRadius: 72,
-    backgroundColor: '#2D2B27',
+    backgroundColor: PAPER.navySurface,
     borderWidth: 3,
-    borderColor: '#6B7280',
+    borderColor: PAPER.kraftDark,
     alignItems: 'center',
     justifyContent: 'center',
+    ...PAPER_SHADOW.md,
   },
   medallionFreed: {
-    backgroundColor: '#3A321C',
-    borderColor: DARK.gold,
+    backgroundColor: '#3A3420',
+    borderColor: PAPER.gold,
+  },
+  medallionStitch: {
+    position: 'absolute',
+    top: 5,
+    right: 5,
+    bottom: 5,
+    left: 5,
+    borderRadius: 67,
+    borderWidth: 1.2,
+    borderStyle: 'dashed',
+    borderColor: 'rgba(249, 223, 123, 0.5)',
   },
   cageOverlay: {
     position: 'absolute',
@@ -1041,13 +1105,13 @@ const st = StyleSheet.create({
   },
   lockAnchor: {
     position: 'absolute',
-    bottom: 6,
+    bottom: 10,
     alignItems: 'center',
     justifyContent: 'center',
   },
   keyAnchor: {
     position: 'absolute',
-    bottom: -4,
+    bottom: 0,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1067,48 +1131,46 @@ const st = StyleSheet.create({
     gap: 3,
   },
   celEyebrow: {
-    color: DARK.gold,
+    fontFamily: DISPLAY_FONT,
+    color: PAPER.goldLight,
     fontSize: 12,
     fontWeight: '900',
     letterSpacing: 2,
   },
   celName: {
-    color: COLORS.canvasWhite,
+    fontFamily: DISPLAY_FONT,
+    color: PAPER.cream,
     fontSize: 25,
     fontWeight: '900',
     textAlign: 'center',
   },
   celBlurb: {
-    color: DARK.muted,
+    fontFamily: BODY_FONT,
+    color: PAPER.creamMuted,
     fontSize: 13,
     fontWeight: '600',
     textAlign: 'center',
     lineHeight: 18,
+    flexShrink: 1,
   },
   celDetails: {
     alignSelf: 'stretch',
     gap: 10,
   },
   celPassives: {
-    backgroundColor: COLORS.paperBeige,
+    backgroundColor: PAPER.cream,
   },
   celActions: {
     alignSelf: 'stretch',
     gap: 8,
     marginTop: 4,
   },
-  keepBtn: {
-    alignItems: 'center',
-    paddingVertical: 10,
-    borderRadius: 10,
-    borderWidth: 2,
-    borderColor: DARK.goldEdge(0.35),
-    backgroundColor: '#2A2825',
-  },
   keepBtnText: {
-    color: DARK.text,
-    fontSize: 13,
+    fontFamily: DISPLAY_FONT,
+    color: PAPER.cream,
+    fontSize: 13.5,
     fontWeight: '800',
+    letterSpacing: 0.4,
   },
 });
 

@@ -27,7 +27,8 @@ import Animated, {
 import { band } from '@/audio';
 import { useAppActive } from '@/hooks/useAppActive';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
-import { COLORS } from '@/utils/colors';
+import { PaperTextureLayer } from '@/components/papercraft';
+import { COLORS, PAPER, PAPER_RIM, PAPER_SHADOW } from '@/utils/colors';
 import { formatBigNumber } from '@/utils/bigNumber';
 import { cascadeDelay, EASE, MS, SCALE, SPRING, STAGGER } from '@/utils/motion';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
@@ -1989,12 +1990,15 @@ const MultiplierIgnition: React.FC<Props> = ({
     <View
       style={[
         st.bar,
+        !showingSet && st.barPrimed,
         isCompactBar && st.barCompact,
         showingSet && heatTier === 1 && st.barHot,
         showingSet && heatTier === 2 && st.barBlazing,
         showingSet && heatTier === 3 && st.barNuclear,
       ]}
     >
+      <PaperTextureLayer tone="kraft" opacity={showingSet && heatTier >= 2 ? 0.22 : 0.35} />
+      <View pointerEvents="none" style={st.barTopRim} />
       {/* Single crisp 3-zone fixed-geometry Balatro Equation — ZERO horizontal reflow */}
       {eqRowContent}
     </View>
@@ -2057,29 +2061,49 @@ const st = StyleSheet.create({
     width: '100%',
   },
   bar: {
-    backgroundColor: '#241E19',
+    position: 'relative',
+    backgroundColor: '#AE8D5E',
     borderRadius: 8,
     borderWidth: 1.5,
-    borderColor: INK,
+    borderBottomWidth: 2.5,
+    borderColor: PAPER.kraftRim,
+    borderBottomColor: PAPER.corrugated,
     paddingHorizontal: 6,
-    paddingVertical: 2,
+    paddingVertical: 2.5,
     overflow: 'hidden',
+    ...PAPER_SHADOW.sm,
+  },
+  barPrimed: {
+    backgroundColor: '#D6A83F',
+    borderColor: PAPER.goldEdge,
+    borderBottomColor: '#7F5C10',
+  },
+  barTopRim: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 1.2,
+    backgroundColor: PAPER_RIM.light,
   },
   barCompact: {
     paddingHorizontal: 4,
   },
   barHot: {
-    borderColor: '#D97706',
+    borderColor: '#B86314',
+    backgroundColor: '#C57B2E',
   },
   barBlazing: {
-    borderColor: '#F97316',
-    backgroundColor: '#2E1A12',
+    borderColor: PAPER.crimsonDark,
+    backgroundColor: '#7B2B1E',
   },
   barNuclear: {
-    borderColor: '#38BDF8',
-    backgroundColor: '#162436',
+    borderColor: '#1F6C9C',
+    backgroundColor: '#1E344D',
   },
   eqRow: {
+    position: 'relative',
+    zIndex: 2,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -2106,31 +2130,34 @@ const st = StyleSheet.create({
     minWidth: 50,
     flexShrink: 0,
     alignItems: 'center',
-    backgroundColor: '#3A2F26',
-    borderRadius: 4,
-    paddingHorizontal: 5,
+    backgroundColor: PAPER.cream,
+    borderRadius: 5,
+    borderWidth: 1.2,
+    borderColor: PAPER.kraftRim,
+    paddingHorizontal: 5.5,
     paddingVertical: 1.5,
   },
   tagPillCompact: {
-    minWidth: 32,
-    paddingHorizontal: 3.5,
+    minWidth: 34,
+    paddingHorizontal: 4,
   },
   tagPillLast: {
-    backgroundColor: '#4E3F33',
-    borderWidth: 1,
-    borderColor: '#A18B77',
+    backgroundColor: PAPER.cream,
+    borderWidth: 1.2,
+    borderColor: PAPER.kraftRim,
   },
   tagPillLive: {
-    backgroundColor: COLORS.actionYellow,
+    backgroundColor: PAPER.gold,
+    borderColor: PAPER.goldEdge,
   },
   tagText: {
     fontSize: 11,
     fontWeight: '900',
-    letterSpacing: 0.3,
-    color: '#E7E0D6',
+    letterSpacing: 0.35,
+    color: INK,
   },
   tagTextLast: {
-    color: '#FFFDF7',
+    color: INK,
   },
   tagTextLive: {
     color: INK,
@@ -2139,11 +2166,12 @@ const st = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 3,
-    backgroundColor: '#0E7490',
+    backgroundColor: '#1E6F9A',
     borderRadius: 5,
-    borderWidth: 1.5,
-    borderColor: '#164E63',
-    paddingHorizontal: 5,
+    borderWidth: 1.25,
+    borderBottomWidth: 2,
+    borderColor: '#134C6B',
+    paddingHorizontal: 5.5,
     paddingVertical: 1,
     minWidth: 46,
     justifyContent: 'center',
@@ -2152,25 +2180,27 @@ const st = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 3,
-    backgroundColor: '#9A3412',
+    backgroundColor: '#B5452A',
     borderRadius: 5,
-    borderWidth: 1.5,
-    borderColor: '#7C2D12',
-    paddingHorizontal: 5,
+    borderWidth: 1.25,
+    borderBottomWidth: 2,
+    borderColor: '#7D2C1A',
+    paddingHorizontal: 5.5,
     paddingVertical: 1,
     minWidth: 44,
     justifyContent: 'center',
   },
   multPillHot: {
-    backgroundColor: '#DC2626',
-    borderColor: '#991B1B',
+    backgroundColor: PAPER.crimson,
+    borderColor: PAPER.crimsonDark,
   },
   bonusPill: {
-    backgroundColor: '#B45309',
+    backgroundColor: PAPER.terracotta,
     borderRadius: 5,
-    borderWidth: 1.5,
-    borderColor: '#78350F',
-    paddingHorizontal: 4.5,
+    borderWidth: 1.25,
+    borderBottomWidth: 2,
+    borderColor: '#8E3E12',
+    paddingHorizontal: 5,
     paddingVertical: 1,
     justifyContent: 'center',
   },
@@ -2182,8 +2212,8 @@ const st = StyleSheet.create({
   pillCap: {
     fontSize: 11,
     fontWeight: '900',
-    color: 'rgba(255,255,255,0.85)',
-    letterSpacing: 0.2,
+    color: 'rgba(255,253,247,0.88)',
+    letterSpacing: 0.25,
   },
   pillVal: {
     flexShrink: 1,
@@ -2193,9 +2223,9 @@ const st = StyleSheet.create({
     fontVariant: ['tabular-nums'],
   },
   op: {
-    fontSize: 11,
+    fontSize: 11.5,
     fontWeight: '900',
-    color: '#E7E0D6',
+    color: '#FFFDF7',
   },
   totalWrap: {
     position: 'relative',
@@ -2218,10 +2248,11 @@ const st = StyleSheet.create({
     alignItems: 'baseline',
     justifyContent: 'center',
     gap: 3,
-    backgroundColor: COLORS.actionYellow,
+    backgroundColor: PAPER.gold,
     borderRadius: 6,
-    borderWidth: 1.5,
-    borderColor: INK,
+    borderWidth: 1.3,
+    borderBottomWidth: 2.2,
+    borderColor: PAPER.goldEdge,
     paddingHorizontal: 7,
     paddingVertical: 1,
     minWidth: 56,
@@ -2232,15 +2263,15 @@ const st = StyleSheet.create({
     gap: 2,
   },
   totalHot: {
-    backgroundColor: '#F59E0B',
+    backgroundColor: '#F3B42D',
   },
   totalBlazing: {
-    backgroundColor: '#EA580C',
-    borderColor: '#FDE047',
+    backgroundColor: PAPER.crimson,
+    borderColor: PAPER.goldLight,
   },
   totalNuclear: {
-    backgroundColor: '#0284C7',
-    borderColor: '#7DD3FC',
+    backgroundColor: '#1E73B8',
+    borderColor: '#9CD8F7',
   },
   totalText: {
     flexShrink: 1,
@@ -2263,8 +2294,11 @@ const st = StyleSheet.create({
   infoDot: {
     width: 20,
     height: 20,
-    borderRadius: 10,
-    backgroundColor: '#3A2F26',
+    borderRadius: 6,
+    backgroundColor: PAPER.cream,
+    borderWidth: 1.25,
+    borderBottomWidth: 2,
+    borderColor: PAPER.kraftRim,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -2275,7 +2309,7 @@ const st = StyleSheet.create({
   infoText: {
     fontSize: 11,
     fontWeight: '900',
-    color: '#E7E0D6',
+    color: INK,
   },
 });
 

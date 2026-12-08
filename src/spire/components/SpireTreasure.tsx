@@ -16,16 +16,26 @@ import Animated, {
 } from 'react-native-reanimated';
 import { Svg, Circle } from 'react-native-svg';
 import Icon from '@/components/Icon';
+import {
+  CorrugatedFrame,
+  PaperRibbon,
+  PaperTextureLayer,
+  PaperTitle,
+  StitchedButton,
+  TheaterCurtain,
+  TheaterPedestal,
+  TornBanner,
+} from '@/components/papercraft';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
-import { COLORS } from '@/utils/colors';
-import { MONO_FONT } from '@/utils/fonts';
+import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
+import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
 import { EASE, MS, OVERLAP, PHASE, SPRING, SQUASH_TIER, STAGGER, STAYS, reducedMs } from '@/utils/motion';
 import { getArmoryWeapon } from '@/adventure/data/armory';
 import { MAX_WEAPON_LEVEL } from '@/adventure/data/weaponStats';
 import { beltSynergyAttrSet, getSynergyAttrMeta } from '@/adventure/ui/synergyMeta';
 import WeaponExplainer from '@/adventure/components/WeaponExplainer';
 import { WeaponOfferRow, type OfferBadge } from '@/adventure/components/SharedCards';
-import { Btn, Eyebrow, INK, TONE } from '@/adventure/components/ui';
+import { INK, TONE } from '@/adventure/components/ui';
 import { band, sfx } from '@/audio';
 import { SpotlightHelpButton, SpotlightTarget } from '@/spotlight';
 import { clashesWithBelt, spireWeaponSynergyOverlap } from '../engine/bridge';
@@ -170,173 +180,222 @@ const SpireTreasure: React.FC<Props> = ({ run, treasure, coopReady, onClaim, onL
 
   return (
     <View style={st.root} testID="spire-treasure">
+      <PaperTextureLayer tone="walnut" opacity={0.78} />
       <ScrollView ref={treasureScrollRef} contentContainerStyle={st.body}>
-        <SpireStaggerItem index={0} count={1} distance={16} hero style={st.hero}>
-          <View style={st.chestStage}>
-            <Animated.View pointerEvents="none" style={[st.chestRing, ringAnim]}>
-              <Svg width={72} height={72} viewBox="0 0 72 72">
-                <Circle cx="36" cy="36" r="28" fill="none" stroke={INK} strokeWidth="5" />
-                <Circle cx="36" cy="36" r="28" fill="none" stroke={COLORS.actionYellow} strokeWidth="2.5" />
-              </Svg>
-            </Animated.View>
-            <Animated.View style={chestAnim} testID="spire-treasure-chest-icon">
-              <Icon name="skoll/open-treasure-chest" size={48} color="#E0A800" />
-            </Animated.View>
-          </View>
-          <SpireStaggerItem index={0} count={2} baseDelayMs={OVERLAP.secondaryMs} gapMs={STAGGER.card} distance={8} style={st.heroTextWrap}>
-            <Eyebrow text="STARFALL VAULT" color={COLORS.actionYellow} />
-            <Text style={st.title}>Golden Treasure Chest!</Text>
-          </SpireStaggerItem>
-          <SpireStaggerItem index={1} count={2} baseDelayMs={MS.feedback} gapMs={STAGGER.card} distance={8}>
-            <View style={st.coinRow}>
-              <Text style={st.sub}>{doubledCoins ? 'Total haul:' : 'Base haul:'}</Text>
-              <View style={st.coinCountPill}>
-                <Icon name="lorc/crown-coin" size={16} color={TONE.coinBright} />
-                <SpireCountUp
-                  target={doubledCoins ? treasure.coins + extraCoins : treasure.coins}
-                  delayMs={MS.feedback}
-                  ticks={8}
-                  animateChanges={doubledCoins}
-                  style={st.coinCountText}
+        {/* Deep Navy & Gold Paper Theater Vault Showcase */}
+        <SpireStaggerItem index={0} count={1} distance={16} hero style={st.theaterWrap}>
+          <TheaterCurtain
+            curtainIntensity="compact"
+            showPedestal={false}
+            showSpotlight
+            showStars
+            style={st.theaterCurtain}
+          >
+            <View style={st.theaterInner}>
+              <PaperRibbon
+                tone="gold"
+                size="sm"
+                foldedTails
+                stitched
+                label="STARFALL VAULT"
+                style={st.vaultRibbon}
+              />
+
+              <TheaterPedestal width={212} style={st.pedestal}>
+                <View style={st.chestStage}>
+                  <Animated.View pointerEvents="none" style={[st.chestRing, ringAnim]}>
+                    <Svg width={72} height={72} viewBox="0 0 72 72">
+                      <Circle cx="36" cy="36" r="28" fill="none" stroke={PAPER.goldEdge} strokeWidth="5" />
+                      <Circle cx="36" cy="36" r="28" fill="none" stroke={COLORS.actionYellow} strokeWidth="2.5" />
+                    </Svg>
+                  </Animated.View>
+                  <Animated.View style={chestAnim} testID="spire-treasure-chest-icon">
+                    <Icon name="skoll/open-treasure-chest" size={50} color={PAPER.goldLight} />
+                  </Animated.View>
+                </View>
+              </TheaterPedestal>
+
+              <SpireStaggerItem
+                index={0}
+                count={2}
+                baseDelayMs={OVERLAP.secondaryMs}
+                gapMs={STAGGER.card}
+                distance={8}
+                style={st.heroTextWrap}
+              >
+                <PaperTitle
+                  text="Golden Treasure Chest!"
+                  color={PAPER.goldLight}
+                  outlineColor={PAPER.ink}
+                  extrudeColor="#0D151D"
+                  size={21}
+                  wrap
                 />
-              </View>
+              </SpireStaggerItem>
+
+              <SpireStaggerItem index={1} count={2} baseDelayMs={MS.feedback} gapMs={STAGGER.card} distance={8}>
+                <View style={st.coinRow}>
+                  <Text style={st.sub}>{doubledCoins ? 'Total haul:' : 'Base haul:'}</Text>
+                  <View style={st.coinCountPill}>
+                    <Icon name="lorc/crown-coin" size={16} color={TONE.coinBright} />
+                    <SpireCountUp
+                      target={doubledCoins ? treasure.coins + extraCoins : treasure.coins}
+                      delayMs={MS.feedback}
+                      ticks={8}
+                      animateChanges={doubledCoins}
+                      style={st.coinCountText}
+                    />
+                  </View>
+                </View>
+              </SpireStaggerItem>
             </View>
-          </SpireStaggerItem>
+          </TheaterCurtain>
         </SpireStaggerItem>
 
-        {/* Stage choices container after chest pop-open so no hollow white card slab ever sits empty */}
+        {/* Stage choices container inside a corrugated cardboard clipboard frame */}
         <SpireStaggerItem index={0} count={1} baseDelayMs={MS.feedback} distance={14}>
           <SpireCrossfadeSwap swapKey={treasure.claimed ? 'claimed' : 'choices'}>
             {treasure.claimed ? (
-              <View style={st.card} testID="spire-treasure-claimed">
-                <Text style={st.claimedTitle}>Vault Claimed!</Text>
-                <Text style={st.claimedText}>{treasure.outcomeText}</Text>
-                {coopReady && (coopReady.localReady || coopReady.allyReady) && (
-                  <View style={st.coopReadyStrip} testID="spire-treasure-coop-status">
-                    <Icon
-                      name={coopReady.localReady && !coopReady.allyReady ? 'lorc/hourglass' : 'lorc/checked-shield'}
-                      size={14}
-                      color="#0F766E"
-                      noShadow
-                    />
-                    <Text style={st.coopReadyText}>
-                      {coopReady.localReady && !coopReady.allyReady
-                        ? (coopReady.totalPlayers ?? 2) > 2
-                          ? `Waiting for ${coopReady.allyName} (${coopReady.readyCount ?? 1}/${coopReady.totalPlayers} ready)…`
-                          : `Waiting for ${coopReady.allyName}…`
-                        : (coopReady.totalPlayers ?? 2) > 2
-                          ? 'All allies ready ✓'
-                          : `${coopReady.allyName} is ready ✓`}
-                    </Text>
-                  </View>
-                )}
-                <Btn
-                  testID="spire-treasure-leave"
-                  disabled={Boolean(coopReady && coopReady.localReady && !coopReady.allyReady)}
-                  label={
-                    coopReady
-                      ? coopReady.localReady && !coopReady.allyReady
-                        ? `Waiting for ${coopReady.allyName}…`
-                        : coopReady.allyReady
-                          ? 'Ready — Return Together!'
-                          : 'Ready to Return'
-                      : 'Return to Map'
-                  }
-                  icon={
-                    coopReady
-                      ? coopReady.localReady && !coopReady.allyReady
-                        ? 'lorc/hourglass'
-                        : 'lorc/checked-shield'
-                      : 'lorc/mountaintop'
-                  }
-                  onPress={() => { sfx('confirm'); onLeave(); }}
-                />
-              </View>
+              <CorrugatedFrame innerTone="cream" stitched radius={16} framePadding={7} corrugatedDepth={6}>
+                <View style={st.cardInner} testID="spire-treasure-claimed">
+                  <Text style={st.claimedTitle}>Vault Claimed!</Text>
+                  <Text style={st.claimedText}>{treasure.outcomeText}</Text>
+                  {coopReady && (coopReady.localReady || coopReady.allyReady) && (
+                    <TornBanner
+                      tone="sage"
+                      icon={coopReady.localReady && !coopReady.allyReady ? 'lorc/hourglass' : 'lorc/checked-shield'}
+                      testID="spire-treasure-coop-status"
+                      contentStyle={st.coopBannerInner}
+                    >
+                      <Text style={st.coopReadyText}>
+                        {coopReady.localReady && !coopReady.allyReady
+                          ? (coopReady.totalPlayers ?? 2) > 2
+                            ? `Waiting for ${coopReady.allyName} (${coopReady.readyCount ?? 1}/${coopReady.totalPlayers} ready)…`
+                            : `Waiting for ${coopReady.allyName}…`
+                          : (coopReady.totalPlayers ?? 2) > 2
+                            ? 'All allies ready ✓'
+                            : `${coopReady.allyName} is ready ✓`}
+                      </Text>
+                    </TornBanner>
+                  )}
+                  <StitchedButton
+                    testID="spire-treasure-leave"
+                    variant="gold"
+                    size="md"
+                    fullWidth
+                    staples
+                    disabled={Boolean(coopReady && coopReady.localReady && !coopReady.allyReady)}
+                    label={
+                      coopReady
+                        ? coopReady.localReady && !coopReady.allyReady
+                          ? `Waiting for ${coopReady.allyName}…`
+                          : coopReady.allyReady
+                            ? 'Ready — Return Together!'
+                            : 'Ready to Return'
+                        : 'Return to Map'
+                    }
+                    icon={
+                      coopReady
+                        ? coopReady.localReady && !coopReady.allyReady
+                          ? 'lorc/hourglass'
+                          : 'lorc/checked-shield'
+                        : 'lorc/mountaintop'
+                    }
+                    onPress={() => { sfx('confirm'); onLeave(); }}
+                  />
+                </View>
+              </CorrugatedFrame>
             ) : (
-              <View style={st.card}>
-                <View style={st.secRow}>
-                  <Text style={st.sec}>CHOOSE YOUR BONUS TREASURE</Text>
-                  {!coopReady && (
-                    <SpotlightHelpButton tourId="spire_treasure_vault" compact testID="spire-treasure-help-btn" />
+              <CorrugatedFrame innerTone="cream" stitched radius={16} framePadding={7} corrugatedDepth={6}>
+                <View style={st.cardInner}>
+                  <View style={st.secRow}>
+                    <PaperRibbon tone="gold" size="xs" notches="right" label="CHOOSE YOUR BONUS TREASURE" />
+                    {!coopReady && (
+                      <SpotlightHelpButton tourId="spire_treasure_vault" compact testID="spire-treasure-help-btn" />
+                    )}
+                  </View>
+
+                  <SpotlightTarget id="spire:treasure-choices" scrollRef={treasureScrollRef}>
+                    <View style={{ gap: 10 }}>
+                      {w && (
+                        <SpireStaggerItem index={0} count={2} baseDelayMs={MS.feedback + OVERLAP.uiContentMs} gapMs={STAGGER.card} distance={10}>
+                          <WeaponOfferRow
+                            testID="spire-treasure-weapon"
+                            weapon={w}
+                            level={treasure.weaponOffer.level}
+                            badges={badges.length > 0 ? badges : undefined}
+                            focused
+                            onPress={handleWeaponAction}
+                            right={
+                              <StitchedButton
+                                testID="spire-treasure-weapon-btn"
+                                variant="gold"
+                                size="sm"
+                                label={isUpgrade ? 'Upgrade' : needsSwap ? 'Swap' : 'Claim'}
+                                onPress={handleWeaponAction}
+                              />
+                            }
+                          />
+                        </SpireStaggerItem>
+                      )}
+
+                      <SpireStaggerItem index={1} count={2} baseDelayMs={MS.feedback + OVERLAP.uiContentMs} gapMs={STAGGER.card} distance={10}>
+                        <SpireTactilePressable
+                          testID="spire-treasure-coins"
+                          onPress={() => {
+                            band.cue('coinRoll', { amount: 14 });
+                            setDoubledCoins(true);
+                            playChestPop();
+                            onClaim('coins');
+                          }}
+                          style={st.choice}
+                        >
+                          <View pointerEvents="none" style={st.choiceStitch} />
+                          <View style={st.choiceIconBadge}>
+                            <Icon name="delapouite/coins-pile" size={24} color="#8A5A10" />
+                          </View>
+                          <View style={{ flex: 1, minWidth: 0 }}>
+                            <Text style={st.choiceTitle}>Double Coin Hoard (+{extraCoins}¢ extra)</Text>
+                            <Text style={st.choiceSub}>Walk out with {treasure.coins + extraCoins}¢ total for the next Shop.</Text>
+                          </View>
+                        </SpireTactilePressable>
+                      </SpireStaggerItem>
+                    </View>
+                  </SpotlightTarget>
+
+                  {w && needsSwap && (
+                    <SpireSwapPicker
+                      visible={swapping}
+                      run={run}
+                      incomingWeaponId={treasure.weaponOffer.weaponId}
+                      incomingLevel={treasure.weaponOffer.level}
+                      testIDPrefix="spire-treasure-swap"
+                      onConfirmSwap={dropId => {
+                        band.cue('weaponGet');
+                        setSwapping(false);
+                        onClaim('weapon', dropId);
+                      }}
+                      onCancel={() => {
+                        sfx('click');
+                        setSwapping(false);
+                      }}
+                    />
+                  )}
+
+                  {w && (
+                    <WeaponExplainer
+                      weapon={w}
+                      build={{ level: treasure.weaponOffer.level, tuning: {} }}
+                      evolutionMode="preview"
+                      unlockedEvolutionIds={run.unlockedEvolutions}
+                      allEvolutionsUnlocked={run.unlockedEvolutions === undefined}
+                      evolutionUnlockContext="summit"
+                      beltSynergyIds={beltSynergyAttrSet(run.weapons, treasure.weaponOffer.weaponId)}
+                      evolutionLabTier={run.upgrades?.evolution_lab ?? 0}
+                    />
                   )}
                 </View>
-
-                <SpotlightTarget id="spire:treasure-choices" scrollRef={treasureScrollRef}>
-                  <View style={{ gap: 10 }}>
-                    {w && (
-                      <SpireStaggerItem index={0} count={2} baseDelayMs={MS.feedback + OVERLAP.uiContentMs} gapMs={STAGGER.card} distance={10}>
-                        <WeaponOfferRow
-                          testID="spire-treasure-weapon"
-                          weapon={w}
-                          level={treasure.weaponOffer.level}
-                          badges={badges.length > 0 ? badges : undefined}
-                          focused
-                          onPress={handleWeaponAction}
-                          right={
-                            <Btn
-                              testID="spire-treasure-weapon-btn"
-                              small
-                              label={isUpgrade ? 'Upgrade' : needsSwap ? 'Swap' : 'Claim'}
-                              onPress={handleWeaponAction}
-                            />
-                          }
-                        />
-                      </SpireStaggerItem>
-                    )}
-
-                    <SpireStaggerItem index={1} count={2} baseDelayMs={MS.feedback + OVERLAP.uiContentMs} gapMs={STAGGER.card} distance={10}>
-                      <SpireTactilePressable
-                        testID="spire-treasure-coins"
-                        onPress={() => {
-                          band.cue('coinRoll', { amount: 14 });
-                          setDoubledCoins(true);
-                          playChestPop();
-                          onClaim('coins');
-                        }}
-                        style={[st.choice, { borderColor: '#B45309', backgroundColor: '#FFFBEB' }]}
-                      >
-                        <Icon name="delapouite/coins-pile" size={26} color="#B45309" />
-                        <View style={{ flex: 1, minWidth: 0 }}>
-                          <Text style={st.choiceTitle}>Double Coin Hoard (+{extraCoins}¢ extra)</Text>
-                          <Text style={st.choiceSub}>Walk out with {treasure.coins + extraCoins}¢ total for the next Shop.</Text>
-                        </View>
-                      </SpireTactilePressable>
-                    </SpireStaggerItem>
-                  </View>
-                </SpotlightTarget>
-
-                {w && needsSwap && (
-                  <SpireSwapPicker
-                    visible={swapping}
-                    run={run}
-                    incomingWeaponId={treasure.weaponOffer.weaponId}
-                    incomingLevel={treasure.weaponOffer.level}
-                    testIDPrefix="spire-treasure-swap"
-                    onConfirmSwap={dropId => {
-                      band.cue('weaponGet');
-                      setSwapping(false);
-                      onClaim('weapon', dropId);
-                    }}
-                    onCancel={() => {
-                      sfx('click');
-                      setSwapping(false);
-                    }}
-                  />
-                )}
-
-                {w && (
-                  <WeaponExplainer
-                    weapon={w}
-                    build={{ level: treasure.weaponOffer.level, tuning: {} }}
-                    evolutionMode="preview"
-                    unlockedEvolutionIds={run.unlockedEvolutions}
-                    allEvolutionsUnlocked={run.unlockedEvolutions === undefined}
-                    evolutionUnlockContext="summit"
-                    beltSynergyIds={beltSynergyAttrSet(run.weapons, treasure.weaponOffer.weaponId)}
-                    evolutionLabTier={run.upgrades?.evolution_lab ?? 0}
-                  />
-                )}
-              </View>
+              </CorrugatedFrame>
             )}
           </SpireCrossfadeSwap>
         </SpireStaggerItem>
@@ -346,38 +405,95 @@ const SpireTreasure: React.FC<Props> = ({ run, treasure, coopReady, onClaim, onL
 };
 
 const st = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#2B2118' },
+  root: { flex: 1, backgroundColor: PAPER.walnut, position: 'relative' },
   body: { padding: 14, gap: 12, maxWidth: 500, width: '100%', alignSelf: 'center', paddingBottom: 32 },
-  hero: { backgroundColor: COLORS.canvasWhite, borderRadius: 14, borderWidth: 3, borderBottomWidth: 6, borderColor: INK, padding: 16, alignItems: 'center', gap: 6 },
+  theaterWrap: {
+    borderRadius: 16,
+    overflow: 'hidden',
+    borderWidth: 2,
+    borderColor: PAPER.goldDark,
+    ...PAPER_SHADOW.lg,
+  },
+  theaterCurtain: {
+    borderRadius: 14,
+  },
+  theaterInner: {
+    alignItems: 'center',
+    paddingTop: 18,
+    paddingBottom: 16,
+    paddingHorizontal: 14,
+    gap: 6,
+  },
+  vaultRibbon: {
+    alignSelf: 'center',
+    marginBottom: 4,
+  },
+  pedestal: {
+    marginTop: 8,
+  },
   chestStage: { width: 72, height: 60, alignItems: 'center', justifyContent: 'center' },
   chestRing: { position: 'absolute', width: 72, height: 72, alignItems: 'center', justifyContent: 'center' },
-  heroTextWrap: { alignItems: 'center', gap: 4 },
-  title: { fontSize: 22, fontWeight: '900', color: INK, textAlign: 'center' },
-  sub: { fontSize: 13, fontWeight: '800', color: TONE.spent },
+  heroTextWrap: { alignItems: 'center', gap: 2, marginTop: 2 },
+  sub: { fontFamily: BODY_FONT, fontSize: 13, fontWeight: '800', color: PAPER.creamDeep },
   coinRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 2 },
   coinCountPill: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
-    backgroundColor: COLORS.canvasWhite,
-    borderColor: INK,
+    gap: 5,
+    backgroundColor: PAPER.cream,
+    borderColor: PAPER.goldEdge,
     borderWidth: 2,
+    borderBottomWidth: 3,
     borderRadius: 999,
-    paddingHorizontal: 10,
+    paddingHorizontal: 11,
     paddingVertical: 4,
-    minWidth: 60,
+    minWidth: 64,
+    ...PAPER_SHADOW.sm,
   },
-  coinCountText: { fontFamily: MONO_FONT, fontWeight: '800', color: INK, fontSize: 14, fontVariant: ['tabular-nums'] },
-  card: { backgroundColor: COLORS.canvasWhite, borderRadius: 14, borderWidth: 2.5, borderBottomWidth: 5, borderColor: INK, padding: 12, gap: 10 },
+  coinCountText: { fontFamily: MONO_FONT, fontWeight: '900', color: PAPER.ink, fontSize: 14, fontVariant: ['tabular-nums'] },
+  cardInner: { padding: 13, gap: 10 },
   secRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  sec: { fontSize: 11, fontWeight: '900', letterSpacing: 1.2, color: TONE.spent },
-  choice: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: COLORS.paperBeige, borderRadius: 10, borderWidth: 2, borderBottomWidth: 4, borderColor: INK, padding: 10 },
-  choiceTitle: { fontSize: 14, fontWeight: '900', color: INK },
-  choiceSub: { fontSize: 12, color: INK, opacity: 0.85, lineHeight: 16 },
-  claimedTitle: { fontSize: 19, fontWeight: '900', color: INK, textAlign: 'center' },
-  claimedText: { fontSize: 13, color: INK, textAlign: 'center', lineHeight: 19 },
-  coopReadyStrip: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: '#CCFBF1', borderRadius: 8, borderWidth: 1.5, borderColor: '#0F766E', paddingHorizontal: 10, paddingVertical: 6 },
-  coopReadyText: { fontSize: 11.5, fontWeight: '900', color: '#115E59' },
+  choice: {
+    position: 'relative',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: '#FBF2D6',
+    borderRadius: 11,
+    borderWidth: 2,
+    borderBottomWidth: 4,
+    borderColor: PAPER.goldDark,
+    borderBottomColor: PAPER.goldEdge,
+    padding: 11,
+    ...PAPER_SHADOW.sm,
+  },
+  choiceStitch: {
+    position: 'absolute',
+    top: 3.5,
+    right: 3.5,
+    bottom: 3.5,
+    left: 3.5,
+    borderRadius: 7,
+    borderWidth: 1.2,
+    borderStyle: 'dashed',
+    borderColor: 'rgba(169, 125, 22, 0.4)',
+  },
+  choiceIconBadge: {
+    width: 40,
+    height: 40,
+    borderRadius: 9,
+    backgroundColor: PAPER.goldBanner,
+    borderWidth: 1.5,
+    borderColor: PAPER.goldDark,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  choiceTitle: { fontFamily: DISPLAY_FONT, fontSize: 14, fontWeight: '900', color: INK },
+  choiceSub: { fontFamily: BODY_FONT, fontSize: 12, color: PAPER.inkMuted, lineHeight: 16 },
+  claimedTitle: { fontFamily: DISPLAY_FONT, fontSize: 20, fontWeight: '900', color: PAPER.ink, textAlign: 'center' },
+  claimedText: { fontFamily: BODY_FONT, fontSize: 13.5, color: PAPER.ink, textAlign: 'center', lineHeight: 19 },
+  coopBannerInner: { justifyContent: 'center', paddingVertical: 5 },
+  coopReadyText: { fontFamily: BODY_FONT, fontSize: 11.5, fontWeight: '900', color: PAPER.tealDark },
 });
 
 export default SpireTreasure;

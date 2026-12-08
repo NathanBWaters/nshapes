@@ -438,6 +438,7 @@ const EnemySandboxPanel: React.FC<{ onSubjectChange: (name: string) => void }> =
   const [outlinePx, setOutlinePx] = useState<number>(DEFAULT_ENEMY_TOON_STYLE.outlinePx);
   const [wireframe, setWireframe] = useState<boolean>(false);
   const [showGroundShadow, setShowGroundShadow] = useState<boolean>(true);
+  const [paperCutout, setPaperCutout] = useState<boolean>(true);
 
   // Telemetry state
   const [telemetry, setTelemetry] = useState<Enemy3DTelemetry | null>(null);
@@ -669,6 +670,7 @@ const EnemySandboxPanel: React.FC<{ onSubjectChange: (name: string) => void }> =
               outlinePx={outlinePx}
               wireframe={wireframe}
               showGroundShadow={showGroundShadow}
+              paperCutout={paperCutout}
               paused={!isPlaying}
               seekNormT={isPlaying ? null : scrubT}
               onOrbitChange={handleOrbitChange}
@@ -901,6 +903,15 @@ const EnemySandboxPanel: React.FC<{ onSubjectChange: (name: string) => void }> =
               Ground Shadow: {showGroundShadow ? 'ON' : 'OFF'}
             </Text>
           </TouchableOpacity>
+          <TouchableOpacity
+            testID="sandbox3d-enemy-toggle-papercutout"
+            onPress={() => setPaperCutout((v) => !v)}
+            style={[st.smallChip, paperCutout && st.smallChipTeal]}
+          >
+            <Text style={[st.smallChipText, paperCutout && st.smallChipTextActive]}>
+              Paper Cutout (12fps): {paperCutout ? 'ON' : 'OFF'}
+            </Text>
+          </TouchableOpacity>
         </View>
       </View>
 
@@ -983,6 +994,7 @@ const FighterSandboxPanel: React.FC<{ onSubjectChange: (name: string) => void }>
   const [wireframe, setWireframe] = useState<boolean>(false);
   const [showSockets, setShowSockets] = useState<boolean>(false);
   const [showGroundShadow, setShowGroundShadow] = useState<boolean>(false);
+  const [paperCutout, setPaperCutout] = useState<boolean>(true);
   const [autoTailTrail, setAutoTailTrail] = useState<boolean>(false);
 
   // Reference & Progression tabs
@@ -997,7 +1009,7 @@ const FighterSandboxPanel: React.FC<{ onSubjectChange: (name: string) => void }>
   const eyeStyleRef = useRef(eyeStyle);
   const manualCheekPuffRef = useRef(manualCheekPuff);
   const equippedRef = useRef<Cosmetic3DLoadout>(equippedCosmetics);
-  const styleRef = useRef({ showOutlines, outlinePx, wireframe, showSockets, showGroundShadow });
+  const styleRef = useRef({ showOutlines, outlinePx, wireframe, showSockets, showGroundShadow, paperCutout });
   const yawRef = useRef(yawDeg);
   const pitchRef = useRef(pitchDeg);
   const targetYawRef = useRef(yawDeg);
@@ -1035,8 +1047,8 @@ const FighterSandboxPanel: React.FC<{ onSubjectChange: (name: string) => void }>
     ctrlRef.current?.setCosmetics(equippedCosmetics);
   }, [equippedCosmetics]);
   useEffect(() => {
-    styleRef.current = { showOutlines, outlinePx, wireframe, showSockets, showGroundShadow };
-  }, [showOutlines, outlinePx, wireframe, showSockets, showGroundShadow]);
+    styleRef.current = { showOutlines, outlinePx, wireframe, showSockets, showGroundShadow, paperCutout };
+  }, [showOutlines, outlinePx, wireframe, showSockets, showGroundShadow, paperCutout]);
   useEffect(() => {
     zoomRef.current = zoom;
     if (yawDeg !== lastCommittedYawRef.current || pitchDeg !== lastCommittedPitchRef.current) {
@@ -1068,6 +1080,7 @@ const FighterSandboxPanel: React.FC<{ onSubjectChange: (name: string) => void }>
       {
         ...DEFAULT_TOON_STYLE,
         backgroundHex: PARCHMENT,
+        paperCutout: styleRef.current.paperCutout,
       },
       'axolotl'
     );
@@ -1190,10 +1203,11 @@ const FighterSandboxPanel: React.FC<{ onSubjectChange: (name: string) => void }>
       wireframe,
       showSockets,
       showGroundShadow,
+      paperCutout,
       backgroundHex: PARCHMENT,
     });
     ctrlRef.current?.renderOnce();
-  }, [showOutlines, outlinePx, wireframe, showSockets, showGroundShadow]);
+  }, [showOutlines, outlinePx, wireframe, showSockets, showGroundShadow, paperCutout]);
 
   useEffect(() => {
     ctrlRef.current?.setAutoTailTrail(autoTailTrail);
@@ -1756,6 +1770,15 @@ const FighterSandboxPanel: React.FC<{ onSubjectChange: (name: string) => void }>
             >
               <Text style={[st.smallChipText, showGroundShadow && st.smallChipTextActive]}>
                 Ground Shadow: {showGroundShadow ? 'ON' : 'OFF'}
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              testID="sandbox3d-toggle-papercutout"
+              onPress={() => setPaperCutout((v) => !v)}
+              style={[st.smallChip, paperCutout && st.smallChipTeal]}
+            >
+              <Text style={[st.smallChipText, paperCutout && st.smallChipTextActive]}>
+                Paper Cutout (12fps): {paperCutout ? 'ON' : 'OFF'}
               </Text>
             </TouchableOpacity>
             <TouchableOpacity

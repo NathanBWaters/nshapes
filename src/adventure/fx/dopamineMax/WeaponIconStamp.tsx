@@ -26,7 +26,7 @@ import Animated, {
   withDelay,
   withTiming,
 } from 'react-native-reanimated';
-import { Svg, Circle, Line } from 'react-native-svg';
+import { Svg, Circle, Polygon } from 'react-native-svg';
 import Icon, { type IconName } from '@/components/Icon';
 import { WeaponArtwork, hasWeaponArtwork } from '@/components/weapons/WeaponArtwork';
 import type { WeaponRarity } from '@/types';
@@ -97,7 +97,8 @@ export interface WeaponIconStampProps {
 }
 
 const DEFAULT_INK = '#161412';
-const WHITE_HOT = '#FFFDF5';
+const WHITE_HOT = '#FBF8F1';
+const PAPER_SHADOW = 'rgba(54, 41, 32, 0.34)';
 const ON_MOUNT = 1e-4;
 
 /* -------------------------------------------------------------------------- */
@@ -505,19 +506,23 @@ export const WeaponIconStamp: React.FC<WeaponIconStampProps> = ({
       testID={`${testID}-flash`}
       style={[st.layer, { width: medallionSize, height: medallionSize }, flashRingStyle]}
     >
+      {/* Layered jagged cut-paper anime starburst burst behind the weapon sticker (`t1_out_04.jpg`) */}
       <Svg width={medallionSize} height={medallionSize} viewBox="0 0 64 64" pointerEvents="none">
-        <Circle cx="32" cy="32" r="26" fill="none" stroke={inkColor} strokeWidth="6" />
-        <Circle cx="32" cy="32" r="26" fill="none" stroke={primaryColor} strokeWidth="3.8" />
+        <Polygon
+          points="32,2 38,16 53,10 47,25 62,32 47,39 53,54 38,48 32,62 26,48 11,54 17,39 2,32 17,25 11,10 26,16"
+          fill={WHITE_HOT}
+          stroke={inkColor}
+          strokeWidth="2.4"
+          strokeLinejoin="round"
+        />
+        <Polygon
+          points="32,7 37,19 49,14 44,26 57,32 44,38 49,50 37,45 32,57 27,45 15,50 20,38 7,32 20,26 15,14 27,19"
+          fill={primaryColor}
+          stroke={inkColor}
+          strokeWidth="1.6"
+          strokeLinejoin="round"
+        />
         <Circle cx="32" cy="32" r="22.5" fill="none" stroke={coreColor} strokeWidth="3" />
-        {/* 4 cardinal comic energy sparks heralding the particle explosion */}
-        <Line x1="32" y1="2" x2="32" y2="9" stroke={inkColor} strokeWidth="4.4" strokeLinecap="round" />
-        <Line x1="32" y1="55" x2="32" y2="62" stroke={inkColor} strokeWidth="4.4" strokeLinecap="round" />
-        <Line x1="2" y1="32" x2="9" y2="32" stroke={inkColor} strokeWidth="4.4" strokeLinecap="round" />
-        <Line x1="55" y1="32" x2="62" y2="32" stroke={inkColor} strokeWidth="4.4" strokeLinecap="round" />
-        <Line x1="32" y1="2.5" x2="32" y2="8.5" stroke={WHITE_HOT} strokeWidth="2.2" strokeLinecap="round" />
-        <Line x1="32" y1="55.5" x2="32" y2="61.5" stroke={WHITE_HOT} strokeWidth="2.2" strokeLinecap="round" />
-        <Line x1="2.5" y1="32" x2="8.5" y2="32" stroke={WHITE_HOT} strokeWidth="2.2" strokeLinecap="round" />
-        <Line x1="55.5" y1="32" x2="61.5" y2="32" stroke={WHITE_HOT} strokeWidth="2.2" strokeLinecap="round" />
       </Svg>
     </Animated.View>
   );
@@ -565,25 +570,33 @@ export const WeaponIconStamp: React.FC<WeaponIconStampProps> = ({
         style={[st.layer, { width: medallionSize, height: medallionSize }, medallionStyle]}
       >
         <Svg width={medallionSize} height={medallionSize} viewBox="0 0 64 64" pointerEvents="none">
-          {/* Soft comic ink drop shadow */}
-          <Circle cx="33.5" cy="34" r="28" fill={inkColor} opacity={isOverParticles ? 0.52 : 0.36} />
-          {/* Weapon-colored outer ring + crisp comic ink border */}
+          {/* Warm cast cut-paper shadow */}
+          <Circle cx="34" cy="35" r="28" fill={PAPER_SHADOW} />
+          {/* Die-cut warm cream paper sticker rim + crisp comic ink border */}
           <Circle
             cx="32"
             cy="32"
-            r="28"
+            r="28.5"
+            fill={WHITE_HOT}
+            stroke={WHITE_HOT}
+            strokeWidth="2.4"
+          />
+          <Circle
+            cx="32"
+            cy="32"
+            r="27.2"
             fill={showWeaponArt ? WHITE_HOT : primaryColor}
             stroke={inkColor}
-            strokeWidth={isOverParticles ? '3.4' : '2.8'}
+            strokeWidth={isOverParticles ? '3' : '2.4'}
           />
           {showWeaponArt ? (
             <Circle
               cx="32"
               cy="32"
-              r="24.5"
+              r="24"
               fill={WHITE_HOT}
               stroke={primaryColor}
-              strokeWidth="3"
+              strokeWidth="2.8"
             />
           ) : (
             <Circle

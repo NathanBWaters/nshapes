@@ -10,7 +10,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { CardReward } from '@/types';
-import { COLORS, RADIUS } from '@/utils/colors';
+import { COLORS, PAPER, PAPER_SHADOW, RADIUS } from '@/utils/colors';
 import { EASE, MS, SPRING, STAYS, reducedMs } from '@/utils/motion';
 import Icon, { type IconName } from './Icon';
 
@@ -51,15 +51,15 @@ const RewardReveal: React.FC<RewardRevealProps> = ({ reward }) => {
   const isConnected = reward.effectType === 'connected';
   const isSpecialEffect = isExplosion || isLaser || isFire || isGrace || isRicochet || isConnected;
 
-  // Get background color based on effect type
+  // Get warm matte construction-paper background color based on effect type
   const getBackgroundColor = () => {
-    if (isExplosion) return '#FF6B35'; // Orange-red for explosion
-    if (isLaser) return '#00D4FF'; // Cyan for laser
-    if (isFire) return '#FF4444'; // Red for fire
-    if (isGrace) return '#9B59B6'; // Purple for grace
-    if (isRicochet) return '#FFD700'; // Gold for ricochet
-    if (isConnected) return '#7B68EE'; // Medium slate blue for connected
-    return COLORS.canvasWhite;
+    if (isExplosion) return PAPER.terracotta;
+    if (isLaser) return '#1E73B8';
+    if (isFire) return PAPER.crimson;
+    if (isGrace) return PAPER.teal;
+    if (isRicochet) return PAPER.gold;
+    if (isConnected) return '#6F4E9E';
+    return PAPER.cream;
   };
 
   // Build reward items to display
@@ -158,11 +158,19 @@ const RewardReveal: React.FC<RewardRevealProps> = ({ reward }) => {
         styles.container,
         {
           backgroundColor: getBackgroundColor(),
-          borderColor: isSpecialEffect ? getBackgroundColor() : COLORS.slateCharcoal,
+          borderColor: isSpecialEffect ? PAPER.stickerWhite : PAPER.kraftRim,
+          borderBottomColor: isSpecialEffect ? PAPER.ink : '#B9A383',
         },
         animStyle,
       ]}
     >
+      <View
+        pointerEvents="none"
+        style={[
+          styles.stitchInner,
+          { borderColor: isSpecialEffect ? PAPER.stitchLight : PAPER.stitchDark },
+        ]}
+      />
       <View style={styles.rewardsContainer}>
         {rewardItems.map((item, index) => (
           <View key={index} style={styles.rewardItem}>
@@ -188,12 +196,26 @@ const RewardReveal: React.FC<RewardRevealProps> = ({ reward }) => {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: COLORS.canvasWhite,
+    position: 'relative',
+    backgroundColor: PAPER.cream,
     borderRadius: RADIUS.module,
     justifyContent: 'center',
     alignItems: 'center',
-    borderWidth: 1,
-    borderColor: COLORS.slateCharcoal,
+    borderWidth: 2,
+    borderBottomWidth: 5,
+    borderColor: PAPER.kraftRim,
+    borderBottomColor: '#B9A383',
+    ...PAPER_SHADOW.sm,
+  },
+  stitchInner: {
+    position: 'absolute',
+    top: 4,
+    right: 4,
+    bottom: 4,
+    left: 4,
+    borderRadius: RADIUS.module - 4,
+    borderWidth: 1.2,
+    borderStyle: 'dashed',
   },
   rewardsContainer: {
     alignItems: 'center',

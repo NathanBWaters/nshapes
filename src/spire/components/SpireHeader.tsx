@@ -4,11 +4,13 @@
  */
 import React, { useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Polygon, Svg } from 'react-native-svg';
 import Icon from '@/components/Icon';
 import { FighterAvatar } from '@/components/fighters';
-import { COLORS } from '@/utils/colors';
-import { MONO_FONT } from '@/utils/fonts';
-import { Heart, INK, TONE } from '@/adventure/components/ui';
+import { PaperSticker, PaperTextureLayer } from '@/components/papercraft';
+import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
+import { DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
+import { Heart, TONE } from '@/adventure/components/ui';
 import { summarizeBeltSynergies } from '@/adventure/ui/synergyMeta';
 import { MAX_SUMMIT_WEAPONS } from '../engine/runState';
 import type { SpireRun } from '../types';
@@ -48,7 +50,8 @@ const SpireHeader: React.FC<Props> = ({
   const gearLabel = ultraNarrow
     ? `${run.weapons.length}/${MAX_SUMMIT_WEAPONS}`
     : `Gear ${run.weapons.length}/${MAX_SUMMIT_WEAPONS}`;
-  const avatarSize = ultraNarrow ? 24 : compact ? 26 : 28;
+  const avatarSize = ultraNarrow ? 26 : compact ? 30 : 32;
+  const hpPct = Math.max(0, Math.min(100, (run.hearts / Math.max(1, run.maxHearts)) * 100));
   const audioAllOff = !musicOn && !sfxOn;
   const audioSfxOnly = !musicOn && sfxOn;
   const audioMusicOnly = musicOn && !sfxOn;
@@ -71,22 +74,33 @@ const SpireHeader: React.FC<Props> = ({
 
   return (
     <View style={[st.bar, ultraNarrow && st.barUltraNarrow]} testID="spire-header">
+      <PaperTextureLayer tone="cream" opacity={0.68} />
+
       <View style={[st.left, compact && st.leftCompact]}>
         {onExitToMenu && (
           <SpireTactilePressable
             testID="spire-back-menu"
             small
             onPress={onExitToMenu}
-            style={[st.backBtn, compact && st.iconBtnCompact, ultraNarrow && st.iconBtnUltra]}
+            style={[st.roundPaperBtn, compact && st.iconBtnCompact, ultraNarrow && st.iconBtnUltra]}
             hitSlop={{ top: 7, bottom: 7, left: 7, right: 7 }}
             accessibilityLabel="Save and return to menu"
             accessibilityRole="button"
           >
-            <Icon name="ui/back-arrow" size={ultraNarrow ? 14 : 16} color={INK} noShadow />
+            <View pointerEvents="none" style={st.roundPaperStitch} />
+            <Icon name="ui/back-arrow" size={ultraNarrow ? 14 : 16} color={PAPER.ink} noShadow />
           </SpireTactilePressable>
         )}
         <SpireLightweightBreath keySeed={`header-${run.fighter}`} size={avatarSize} pulseKey={portraitPulse}>
-          <FighterAvatar character={run.fighter} size={avatarSize} health={run.hearts} maxHealth={run.maxHearts} animate={false} />
+          <PaperSticker borderPx={2} showShadow>
+            <FighterAvatar
+              character={run.fighter}
+              size={avatarSize}
+              health={run.hearts}
+              maxHealth={run.maxHearts}
+              animate={false}
+            />
+          </PaperSticker>
         </SpireLightweightBreath>
         <SpotlightTarget id="spire:header-stats" style={[st.statsGroup, compact && st.statsGroupCompact]}>
           <View style={st.metaCol}>
@@ -101,23 +115,27 @@ const SpireHeader: React.FC<Props> = ({
                   <Text style={st.dailyText}>DAILY</Text>
                 </View>
               )}
-            </View>
-            <View style={st.heartsRow}>
-              <SpireStatPop value={run.hearts} style={st.heartsPopWrap} testID="spire-header-hearts">
-                <Heart size={ultraNarrow ? 11 : 13} />
-                <Text style={[st.heartsText, ultraNarrow && st.heartsTextCompact]}>
-                  {run.hearts}/{run.maxHearts}
-                </Text>
-              </SpireStatPop>
               {run.ascension > 0 && (
                 <View style={st.ascPill}>
                   <Text style={st.ascText}>{ultraNarrow ? `A${run.ascension}` : `Asc ${run.ascension}`}</Text>
                 </View>
               )}
+            </View>
+            <View style={st.heartsRow}>
+              <SpireStatPop value={run.hearts} style={st.heartsPopWrap} testID="spire-header-hearts">
+                <View style={st.heartIconLead}>
+                  <Heart size={ultraNarrow ? 11 : 13} />
+                </View>
+                <View style={[st.hpBarTrack, ultraNarrow && st.hpBarTrackCompact]}>
+                  <View style={[st.hpBarFill, { width: `${hpPct}%` }]} />
+                  <Text style={[st.heartsText, ultraNarrow && st.heartsTextCompact]} numberOfLines={1}>
+                    {run.hearts}/{run.maxHearts}
+                  </Text>
+                </View>
+              </SpireStatPop>
               {synergyCount > 0 && (
                 <SpireStatPop value={synergyCount} style={st.evoPopWrap} testID="spire-header-synergy">
-                  <Text style={st.evoText}>·</Text>
-                  <Icon name="lorc/linked-rings" size={11} color={TONE.upside} noShadow />
+                  <Icon name="lorc/linked-rings" size={11} color={PAPER.teal} noShadow />
                   <Text style={st.evoText} numberOfLines={1}>
                     {synergyCount}
                   </Text>
@@ -146,7 +164,7 @@ const SpireHeader: React.FC<Props> = ({
             small
             onPress={onToggleAudio}
             style={[
-              st.audioBtn,
+              st.roundPaperBtn,
               compact && st.iconBtnCompact,
               ultraNarrow && st.iconBtnUltra,
               audioSfxOnly && st.audioBtnSfxOnly,
@@ -156,10 +174,11 @@ const SpireHeader: React.FC<Props> = ({
             accessibilityLabel={audioLabel}
             accessibilityRole="button"
           >
+            <View pointerEvents="none" style={st.roundPaperStitch} />
             <Icon
               name={audioMusicOnly ? 'delapouite/harp' : 'delapouite/sound-on'}
               size={ultraNarrow ? 14 : 16}
-              color={audioAllOff ? TONE.spent : audioSfxOnly ? TONE.upside : INK}
+              color={audioAllOff ? PAPER.inkSoft : audioSfxOnly ? PAPER.teal : PAPER.ink}
               noShadow
             />
             {audioAllOff && <View pointerEvents="none" style={st.muteSlash} />}
@@ -171,15 +190,30 @@ const SpireHeader: React.FC<Props> = ({
               testID="spire-open-build"
               small
               onPress={onOpenBuild}
-              style={[st.buildBtn, compact && st.buildBtnCompact]}
+              style={st.gearRibbonHost}
               hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
               accessibilityLabel={`Inspect Summit gear (${run.weapons.length} of ${MAX_SUMMIT_WEAPONS})`}
               accessibilityRole="button"
             >
-              <Icon name="lorc/gems" size={ultraNarrow ? 12 : 14} color={COLORS.actionYellow} noShadow />
-              <Text style={[st.buildText, compact && st.buildTextCompact]}>
-                {gearLabel}
-              </Text>
+              <View style={[st.buildBtn, compact && st.buildBtnCompact]}>
+                <View pointerEvents="none" style={st.buildStitch} />
+                <Icon name="lorc/gems" size={ultraNarrow ? 12 : 14} color={PAPER.ink} noShadow />
+                <Text style={[st.buildText, compact && st.buildTextCompact]} numberOfLines={1}>
+                  {gearLabel}
+                </Text>
+              </View>
+              {/* Swallowtail ribbon end notch on right edge */}
+              <View pointerEvents="none" style={[st.ribbonTail, compact && st.ribbonTailCompact]}>
+                <Svg width={9} height={compact ? 30 : 32} viewBox="0 0 10 32" preserveAspectRatio="none">
+                  <Polygon
+                    points="0,0 10,0 5,16 10,32 0,32"
+                    fill={PAPER.gold}
+                    stroke={PAPER.goldEdge}
+                    strokeWidth={1.3}
+                  />
+                  <Polygon points="0,1 2,1 2,31 0,31" fill={PAPER.gold} />
+                </Svg>
+              </View>
             </SpireTactilePressable>
           </SpireStatPop>
         </SpotlightTarget>
@@ -190,15 +224,18 @@ const SpireHeader: React.FC<Props> = ({
 
 const st = StyleSheet.create({
   bar: {
+    position: 'relative',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 5,
-    backgroundColor: COLORS.canvasWhite,
+    backgroundColor: PAPER.cream,
     borderBottomWidth: 2,
-    borderBottomColor: INK,
+    borderBottomColor: '#CBB898',
     paddingHorizontal: 8,
     paddingVertical: 6,
+    overflow: 'hidden',
+    ...PAPER_SHADOW.sm,
   },
   barUltraNarrow: {
     gap: 4,
@@ -209,7 +246,8 @@ const st = StyleSheet.create({
     minWidth: 0,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
+    gap: 6,
+    zIndex: 2,
   },
   leftCompact: {
     gap: 4,
@@ -229,6 +267,7 @@ const st = StyleSheet.create({
   metaCol: {
     flexShrink: 1,
     minWidth: 0,
+    gap: 2,
   },
   actPopWrap: {
     flexShrink: 1,
@@ -237,15 +276,30 @@ const st = StyleSheet.create({
   coinsPopWrap: {
     flexShrink: 0,
   },
-  backBtn: {
+  roundPaperBtn: {
     width: 34,
     height: 34,
     borderRadius: 17,
     borderWidth: 1.5,
-    borderColor: '#C9C2B8',
-    backgroundColor: COLORS.paperBeige,
+    borderBottomWidth: 2.5,
+    borderColor: '#C5AF8E',
+    borderBottomColor: '#9A805D',
+    backgroundColor: PAPER.creamDeep,
     alignItems: 'center',
     justifyContent: 'center',
+    position: 'relative',
+    ...PAPER_SHADOW.sm,
+  },
+  roundPaperStitch: {
+    position: 'absolute',
+    top: 2.5,
+    right: 2.5,
+    bottom: 2.5,
+    left: 2.5,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: 'rgba(116, 86, 52, 0.36)',
   },
   iconBtnCompact: {
     width: 32,
@@ -264,27 +318,29 @@ const st = StyleSheet.create({
   },
   actText: {
     flexShrink: 1,
-    fontSize: 11.5,
+    fontFamily: DISPLAY_FONT,
+    fontSize: 12,
     fontWeight: '900',
-    color: INK,
-    letterSpacing: 0.3,
+    color: PAPER.ink,
+    letterSpacing: 0.2,
     fontVariant: ['tabular-nums'],
   },
   actTextCompact: {
     fontSize: 11,
-    letterSpacing: 0.2,
+    letterSpacing: 0.1,
   },
   ascPill: {
     flexShrink: 0,
-    backgroundColor: '#2B2118',
+    backgroundColor: PAPER.walnut,
     borderRadius: 4,
     paddingHorizontal: 4,
     paddingVertical: 1,
   },
   ascText: {
-    fontSize: 9.5,
+    fontFamily: DISPLAY_FONT,
+    fontSize: 9,
     fontWeight: '900',
-    color: COLORS.actionYellow,
+    color: PAPER.goldLight,
     fontVariant: ['tabular-nums'],
   },
   dailyPill: {
@@ -294,6 +350,7 @@ const st = StyleSheet.create({
     paddingVertical: 1,
   },
   dailyText: {
+    fontFamily: DISPLAY_FONT,
     fontSize: 9,
     fontWeight: '900',
     color: COLORS.canvasWhite,
@@ -302,12 +359,42 @@ const st = StyleSheet.create({
   heartsRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 3,
+    gap: 4,
   },
   heartsPopWrap: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 3,
+  },
+  heartIconLead: {
+    zIndex: 2,
+    marginRight: -5,
+  },
+  hpBarTrack: {
+    position: 'relative',
+    minWidth: 58,
+    height: 16,
+    borderRadius: 999,
+    backgroundColor: '#6E342E',
+    borderWidth: 1.2,
+    borderColor: '#52221D',
+    overflow: 'hidden',
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingLeft: 8,
+    paddingRight: 6,
+  },
+  hpBarTrackCompact: {
+    minWidth: 50,
+    height: 15,
+    paddingLeft: 7,
+    paddingRight: 5,
+  },
+  hpBarFill: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    left: 0,
+    backgroundColor: '#D24E48',
   },
   evoPopWrap: {
     flexDirection: 'row',
@@ -315,19 +402,22 @@ const st = StyleSheet.create({
     gap: 2,
   },
   heartsText: {
-    fontSize: 12,
+    fontFamily: DISPLAY_FONT,
+    fontSize: 11,
     fontWeight: '900',
-    color: INK,
+    color: '#FFFFFF',
     fontVariant: ['tabular-nums'],
+    zIndex: 2,
   },
   heartsTextCompact: {
-    fontSize: 11,
+    fontSize: 10.5,
   },
   evoText: {
     flexShrink: 1,
-    fontSize: 11,
+    fontFamily: DISPLAY_FONT,
+    fontSize: 10.5,
     fontWeight: '900',
-    color: TONE.upside,
+    color: PAPER.teal,
     fontVariant: ['tabular-nums'],
   },
   right: {
@@ -335,6 +425,7 @@ const st = StyleSheet.create({
     alignItems: 'center',
     gap: 5,
     flexShrink: 0,
+    zIndex: 2,
   },
   rightCompact: {
     gap: 4,
@@ -342,10 +433,14 @@ const st = StyleSheet.create({
   coinPill: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 3,
-    backgroundColor: COLORS.paperBeige,
+    gap: 3.5,
+    backgroundColor: '#EFE4CE',
+    borderWidth: 1.25,
+    borderColor: '#CBB692',
+    borderBottomWidth: 2,
+    borderBottomColor: '#AE956F',
     borderRadius: 999,
-    paddingHorizontal: 7,
+    paddingHorizontal: 8,
     paddingVertical: 3.5,
   },
   coinPillCompact: {
@@ -356,62 +451,84 @@ const st = StyleSheet.create({
     fontFamily: MONO_FONT,
     fontSize: 12,
     fontWeight: '900',
-    color: INK,
+    color: PAPER.ink,
     fontVariant: ['tabular-nums'],
   },
   coinTextCompact: {
     fontSize: 11,
   },
-  audioBtn: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    borderWidth: 1.5,
-    borderColor: '#C9C2B8',
-    backgroundColor: COLORS.paperBeige,
-    alignItems: 'center',
-    justifyContent: 'center',
-    position: 'relative',
-  },
   audioBtnSfxOnly: {
-    backgroundColor: '#CCFBF1',
-    borderColor: TONE.upside,
+    backgroundColor: '#D6EFEA',
+    borderColor: PAPER.teal,
   },
   audioBtnMuted: {
-    backgroundColor: '#E5E0D8',
-    borderColor: TONE.spent,
+    backgroundColor: '#E5DCCB',
+    borderColor: PAPER.kraftDark,
   },
   muteSlash: {
     position: 'absolute',
     width: 20,
     height: 2.5,
     borderRadius: 2,
-    backgroundColor: COLORS.impactRed,
+    backgroundColor: PAPER.crimson,
     transform: [{ rotate: '-45deg' }],
   },
+  gearRibbonHost: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    ...PAPER_SHADOW.sm,
+  },
   buildBtn: {
-    minHeight: 34,
+    position: 'relative',
+    minHeight: 32,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: '#2B2118',
-    borderWidth: 1.5,
+    backgroundColor: PAPER.gold,
+    borderWidth: 1.4,
+    borderRightWidth: 0,
     borderBottomWidth: 2.5,
-    borderColor: INK,
-    borderRadius: 999,
-    paddingHorizontal: 9,
+    borderColor: PAPER.goldEdge,
+    borderBottomColor: '#966A10',
+    borderTopLeftRadius: 8,
+    borderBottomLeftRadius: 8,
+    paddingLeft: 9,
+    paddingRight: 7,
     paddingVertical: 4,
   },
   buildBtnCompact: {
-    minHeight: 32,
+    minHeight: 30,
     gap: 3.5,
-    paddingHorizontal: 8,
+    paddingLeft: 7,
+    paddingRight: 5,
     paddingVertical: 3,
   },
+  buildStitch: {
+    position: 'absolute',
+    top: 2.5,
+    right: 2,
+    bottom: 2.5,
+    left: 2.5,
+    borderRadius: 5,
+    borderWidth: 1,
+    borderRightWidth: 0,
+    borderStyle: 'dashed',
+    borderColor: 'rgba(116, 79, 14, 0.5)',
+  },
+  ribbonTail: {
+    width: 9,
+    height: 32,
+    marginLeft: -1,
+  },
+  ribbonTailCompact: {
+    height: 30,
+  },
   buildText: {
+    flexShrink: 1,
+    fontFamily: DISPLAY_FONT,
     fontSize: 12,
     fontWeight: '900',
-    color: COLORS.ivoryCard,
+    color: PAPER.ink,
     fontVariant: ['tabular-nums'],
   },
   buildTextCompact: {

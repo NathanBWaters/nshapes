@@ -1,6 +1,7 @@
 /**
- * The adventure map — a winding path of foe nodes through the worlds
- * (Angry Birds / Bloons style). Tap a node to open the level preview.
+ * The adventure map — a winding papercraft stitched road of 3D corrugated-cardboard
+ * pedestals climbing upward through layered cut-paper biomes. Tap a node to open the
+ * level preview.
  *
  * Side paths (elite branches, fighter trials, practice) are secrets: a path is
  * not drawn at all until it opens, and the first time the map shows one its
@@ -8,8 +9,27 @@
  * A branch can lead on to further branches.
  */
 import React, { memo, useCallback, useEffect, useMemo, useRef } from 'react';
-import { View, Text, ScrollView, Pressable, TouchableOpacity, StyleSheet, useWindowDimensions, Platform, type ViewStyle } from 'react-native';
-import Animated, { useSharedValue, useAnimatedStyle, withDelay, withRepeat, withSequence, withSpring, withTiming, cancelAnimation } from 'react-native-reanimated';
+import {
+  View,
+  Text,
+  ScrollView,
+  Pressable,
+  TouchableOpacity,
+  StyleSheet,
+  useWindowDimensions,
+  Platform,
+  type ViewStyle,
+} from 'react-native';
+import Animated, {
+  useSharedValue,
+  useAnimatedStyle,
+  withDelay,
+  withRepeat,
+  withSequence,
+  withSpring,
+  withTiming,
+  cancelAnimation,
+} from 'react-native-reanimated';
 import { BTN_PRESS, EASE, MS, SCALE, SPRING, STAGGER, STAYS, reducedMs } from '@/utils/motion';
 import Svg, { Path, Circle } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -17,43 +37,71 @@ import Icon from '@/components/Icon';
 import { AnimatedInkLine } from '@/components/InkStrokeDraw';
 import { EnemyAvatar } from '@/components/enemies';
 import { FighterAvatar } from '@/components/fighters';
+import {
+  CorrugatedPedestal,
+  PaperRibbon,
+  PaperSticker,
+  PaperTextureLayer,
+  WashiTape,
+} from '@/components/papercraft';
 import { useAppActive } from '@/hooks/useAppActive';
-import { COLORS } from '@/utils/colors';
+import { COLORS, PAPER, PAPER_RIM, PAPER_SHADOW } from '@/utils/colors';
+import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
 import { recordComponentRender } from '@/utils/perfWatchdog';
 import { band, sfx } from '@/audio';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import type { CharacterName } from '@/types';
 import type { AdventureSave, LevelDef } from '../types';
 import { MAIN_LEVELS, branchesOf } from '../data/levels';
-import { MAP_KEYS, isMapKeyClaimed, isMapKeyReached, lockedFighters, mapKeyAfter, readyMapKeys, type MapKeyDef } from '../data/mapKeys';
+import {
+  MAP_KEYS,
+  isMapKeyClaimed,
+  isMapKeyReached,
+  lockedFighters,
+  mapKeyAfter,
+  readyMapKeys,
+  type MapKeyDef,
+} from '../data/mapKeys';
 import { BIOMES } from '../data/biomes';
 import { BOUNTIES, isBountyUnlocked } from '../data/bounties';
 import { levelFoe } from '../data/foes';
 import { getMechanic } from '../data/mechanics';
 import { getFighter } from '../data/fighters';
 import { starRewards, unlockablesOf } from '../data/rewards';
-import { freshPaths, hasUnspentStars, getFrontierLevel, getLockReason, isMapAndCampUnlocked, isSkillTreeKnown, maxStars, openPaths, refundableCoins, totalStars, isBiomeOpen } from '../progress';
+import {
+  freshPaths,
+  hasUnspentStars,
+  getFrontierLevel,
+  getLockReason,
+  isMapAndCampUnlocked,
+  isSkillTreeKnown,
+  maxStars,
+  openPaths,
+  refundableCoins,
+  totalStars,
+  isBiomeOpen,
+} from '../progress';
 import { companionMapGreeting } from '../coach';
 import { BiomeScenery } from './BiomeScenery';
 import CompanionBubble from './CompanionBubble';
 import { GoldenKeyArt } from './RescueArt';
-import { Bob, INK, StarRow, TONE } from './ui';
+import { Bob, INK, StarRow } from './ui';
 import { formatBattleShort, formatNodeBadge, formatVsFoe } from '../battleLabels';
 import { SpotlightHelpButton, SpotlightTarget, useSpotlightOptional } from '@/spotlight';
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
-const ELITE = '#5B2333';
-/** Practice paths: straw, not blood */
-const PRACTICE = '#8A6420';
-const ROW = 112;
+const ELITE = '#72263A';
+/** Practice paths: warm straw-amber, not blood */
+const PRACTICE = '#9A6E24';
+const ROW = 118;
 /** Vertical step between branches that chain off one another */
-const BRANCH_STEP = 92;
-const BANNER = 132;
-const BOTTOM_PAD = 24;
-const PEAK_PAD = 64;
+const BRANCH_STEP = 96;
+const BANNER = 136;
+const BOTTOM_PAD = 28;
+const PEAK_PAD = 72;
 /** Horizontal offset anchoring a Golden Rescue Key onto its battle node's flank */
-const NODE_KEY_OFFSET_X = 42;
+const NODE_KEY_OFFSET_X = 44;
 const NODE_KEY_OFFSET_Y = -6;
 
 /** A side path is drawn as dashes this far apart (the SVG trail and the arriving one share it) */
@@ -108,7 +156,7 @@ export const computeMapLayout = (width: number, isOpen: (l: LevelDef) => boolean
   const rawBands: { biomeIndex: number; startClimb: number }[] = [];
   let climb = BOTTOM_PAD;
   let lastBiome = '';
-  const amp = Math.min(120, width * 0.28);
+  const amp = Math.min(116, width * 0.27);
   MAIN_LEVELS.forEach((level, i) => {
     if (level.biome !== lastBiome) {
       const bi = BIOMES.findIndex(b => b.id === level.biome);
@@ -119,14 +167,11 @@ export const computeMapLayout = (width: number, isOpen: (l: LevelDef) => boolean
     const x = width / 2 + Math.sin(i * 0.95) * amp;
     const cyClimb = climb + ROW / 2;
     rawNodes.push({ level, x, climb: cyClimb });
-    // Elite side paths branch off sideways, toward whichever side has room; a
-    // second branch off the same level takes the other side. Chained branches
-    // step upward along the climb.
     let longest = 1;
     branchesOf(level.id).filter(isOpen).forEach((b, k) => {
       const roomy = x < width / 2 ? 1 : -1;
       const side = k % 2 === 0 ? roomy : -roomy;
-      const bx = Math.max(58, Math.min(width - 58, x + side * Math.min(150, width * 0.4)));
+      const bx = Math.max(60, Math.min(width - 60, x + side * Math.min(148, width * 0.38)));
       const chain = branchChain(b, isOpen);
       longest = Math.max(longest, chain.length);
       chain.forEach((c, depth) => {
@@ -165,12 +210,12 @@ export const computeMapLayout = (width: number, isOpen: (l: LevelDef) => boolean
   }
 
   // Upright biome bands: `y` is the TOP of each band so BiomeScenery stays sky-to-ground upright
-  const banners: BannerPos[] = rawBands.map((band, idx) => {
+  const banners: BannerPos[] = rawBands.map((bandItem, idx) => {
     const endClimb = idx + 1 < rawBands.length ? rawBands[idx + 1].startClimb : height;
     return {
-      biomeIndex: band.biomeIndex,
+      biomeIndex: bandItem.biomeIndex,
       y: toY(endClimb),
-      height: endClimb - band.startClimb,
+      height: endClimb - bandItem.startClimb,
     };
   });
 
@@ -290,7 +335,6 @@ const AdventureMap: React.FC<Props> = ({
   }, [arrivals, reducedMotion]);
 
   // Scroll synchronously on first layout (zero 120ms teleport jump!) and smoothly when target shifts afterward.
-  // Biased slightly toward the lower half of the viewport so the upward climb ahead stays visible above the player!
   const focusId = [...arrivals.keys()][0] ?? highlightLevelId ?? frontier.id;
   const targetY = useMemo(
     () => walkingKey?.y ?? [...nodes, ...branches].find(n => n.level.id === focusId)?.y,
@@ -318,7 +362,6 @@ const AdventureMap: React.FC<Props> = ({
   useEffect(() => {
     if (targetY === undefined) return;
     if (!didInitialScrollRef.current) {
-      // Fallback for test environments where onContentSizeChange does not fire
       didInitialScrollRef.current = true;
       lastFocusKeyRef.current = focusTargetKey;
       scrollRef.current?.scrollTo({ y: scrollYFor(targetY), animated: false });
@@ -364,46 +407,72 @@ const AdventureMap: React.FC<Props> = ({
 
   return (
     <View style={[s.root, { paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right }]}>
-      {/* Perimeter top bar: icon-only escape + understated title + frameless resource readouts */}
-      <View style={[s.topBar, isNarrow && s.topBarNarrow, isShortLandscape && s.topBarCompact]} testID="map-top-bar">
+      {/* Warm cream paper top header bar with dashed stitched bottom seam */}
+      <View style={[s.topBar, PAPER_SHADOW.sm, isNarrow && s.topBarNarrow, isShortLandscape && s.topBarCompact]} testID="map-top-bar">
+        <View pointerEvents="none" style={s.barTextureClip}>
+          <PaperTextureLayer tone="cream" opacity={0.78} />
+        </View>
+        <View pointerEvents="none" style={s.topBarStitch} />
+
         <TouchableOpacity
           onPress={onExit}
           hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
-          style={s.menuBtn}
+          style={[s.menuBtn, PAPER_SHADOW.sm]}
           activeOpacity={0.85}
           accessibilityRole="button"
           accessibilityLabel="Back to menu"
           testID="map-back-menu"
         >
-          <Icon name="ui/back-arrow" size={18} color={INK} noShadow />
+          <View pointerEvents="none" style={s.menuBtnStitch} />
+          <Icon name="ui/back-arrow" size={18} color="#6E5136" noShadow />
         </TouchableOpacity>
-        <Text style={[s.title, isNarrow && s.titleNarrow]} numberOfLines={1}>ADVENTURE</Text>
-        {!spotlight?.persisted.disabledAll && <SpotlightHelpButton tourId="adv_map_intro" compact testID="map-help-btn" />}
+
+        <Text style={[s.title, isNarrow && s.titleNarrow]} numberOfLines={1}>
+          ADVENTURE
+        </Text>
+
+        {!spotlight?.persisted.disabledAll && (
+          <View style={s.helpBadgeWrap}>
+            <SpotlightHelpButton tourId="adv_map_intro" compact testID="map-help-btn" />
+          </View>
+        )}
+
         <View style={s.resourceCluster}>
           <SpotlightTarget id="map:stars">
-            <View style={s.resourceItem} testID="map-stars" accessibilityLabel={`${stars} of ${maxStars()} stars`}>
+            <View
+              style={[s.resourceBadge, PAPER_SHADOW.sm]}
+              testID="map-stars"
+              accessibilityLabel={`${stars} of ${maxStars()} stars`}
+            >
               <Text style={s.starGlyph}>★</Text>
               <Text style={s.resourceCount}>{stars}</Text>
             </View>
           </SpotlightTarget>
           {save.coinsUnlocked && (
-            <View style={s.resourceItem} accessibilityLabel={`${save.coins.toLocaleString()} coins`}>
-              <Icon name="lorc/crown-coin" size={16} color="#D97706" noShadow />
+            <View
+              style={[s.resourceBadge, PAPER_SHADOW.sm]}
+              accessibilityLabel={`${save.coins.toLocaleString()} coins`}
+            >
+              <Icon name="lorc/crown-coin" size={16} color="#D48B14" noShadow />
               <Text style={s.resourceCount}>{save.coins.toLocaleString()}</Text>
             </View>
           )}
         </View>
       </View>
 
+      {/* Folded cream paper Companion Note pinned with washi tape */}
       {showGuideBanner && (
         <View style={[s.guideBanner, isShortLandscape && s.guideBannerCompact]}>
+          <View pointerEvents="none" style={s.barTextureClip}>
+            <PaperTextureLayer tone="cream" opacity={0.65} />
+          </View>
           <CompanionBubble
             testID="map-guide-banner"
             character={fighter.name}
             text={guideMessage}
             mood={firstReadyKey || stars === 0 ? 'victory' : 'curious'}
             animate={isLive}
-            avatarSize={38}
+            avatarSize={40}
             onPress={() =>
               firstReadyKey
                 ? handleOpenMapKey(firstReadyKey.id)
@@ -437,19 +506,37 @@ const AdventureMap: React.FC<Props> = ({
               <View key={biome.id} style={[s.band, { top: b.y, height: b.height, backgroundColor: biome.colors.sky }]}>
                 <BiomeScenery biome={biome} width={width} height={b.height} />
                 <View style={s.bannerWrap}>
-                  <View style={[s.banner, { borderColor: biome.colors.ink }]}>
-                    <Text style={[s.bannerTitle, { color: biome.colors.ink }]}>{biome.name.toUpperCase()}</Text>
-                    <Text style={[s.bannerSub, { color: biome.colors.ink }]}>{biome.subtitle}</Text>
+                  <View style={[s.banner, PAPER_SHADOW.sm]}>
+                    <WashiTape
+                      variant="cream"
+                      angle={-3}
+                      width={44}
+                      height={12}
+                      opacity={0.82}
+                      style={s.bannerTape}
+                    />
+                    <View pointerEvents="none" style={s.bannerStitch} />
+                    <Text style={[s.bannerTitle, { color: biome.colors.ink }]}>
+                      {biome.name.toUpperCase()}
+                    </Text>
+                    <Text style={[s.bannerSub, { color: PAPER.inkMuted }]}>{biome.subtitle}</Text>
                     {open ? (
-                      // How much of this region's star is back in one piece (GPU scaleX fill)
-                      <View style={s.worldProgress} testID={`map-world-progress-${biome.id}`} accessibilityLabel={`${earned} of ${here.length * 3} stars in ${biome.name}`}>
+                      <View
+                        style={s.worldProgress}
+                        testID={`map-world-progress-${biome.id}`}
+                        accessibilityLabel={`${earned} of ${here.length * 3} stars in ${biome.name}`}
+                      >
                         <WorldProgressBar ratio={earned / totalBiomeStars} reduced={reducedMotion} />
-                        <Text style={[s.worldCount, { color: biome.colors.ink }]}>★ {earned}/{here.length * 3}</Text>
+                        <Text style={[s.worldCount, { color: biome.colors.ink }]}>
+                          ★ {earned}/{here.length * 3}
+                        </Text>
                       </View>
                     ) : (
                       <View style={s.gate}>
-                        <Icon name="lorc/padlock" size={14} color={COLORS.canvasWhite} />
-                        <Text style={s.gateText}>{biome.starGate} ★ to enter · you have {stars}</Text>
+                        <Icon name="lorc/padlock" size={14} color={PAPER.goldLight} />
+                        <Text style={s.gateText}>
+                          {biome.starGate} ★ to enter · you have {stars}
+                        </Text>
                       </View>
                     )}
                   </View>
@@ -458,23 +545,89 @@ const AdventureMap: React.FC<Props> = ({
             );
           })}
 
+          {/* Winding stitched dashed cream/sunny-gold paper road */}
           <Svg width={width} height={height} style={StyleSheet.absoluteFill} pointerEvents="none">
-            <Path d={pathFor(nodes)} stroke="#FFFFFF" strokeWidth={14} fill="none" strokeLinecap="round" opacity={0.9} />
+            {/* Soft ground cast shadow beneath cut-paper road */}
+            <Path
+              d={pathFor(nodes)}
+              stroke={PAPER.ink}
+              strokeWidth={22}
+              fill="none"
+              strokeLinecap="round"
+              opacity={0.14}
+              transform="translate(0, 3)"
+            />
+            {/* Outer warm kraft road paper rim */}
+            <Path
+              d={pathFor(nodes)}
+              stroke="#C9B493"
+              strokeWidth={21}
+              fill="none"
+              strokeLinecap="round"
+            />
+            {/* Main cream cardstock road ribbon */}
+            <Path
+              d={pathFor(nodes)}
+              stroke={PAPER.cream}
+              strokeWidth={17}
+              fill="none"
+              strokeLinecap="round"
+            />
+            {/* Unlocked sunny-gold craft paper path overlay */}
             {lastUnlocked && (
-              <Path d={pathFor(unlockedNodes)} stroke={COLORS.actionYellow} strokeWidth={6} fill="none" strokeLinecap="round" />
-            )}
-            <Path d={pathFor(nodes)} stroke={INK} strokeWidth={2} fill="none" strokeDasharray="2 10" strokeLinecap="round" opacity={0.35} />
-            {nodes.map(n => <Circle key={n.level.id} cx={n.x} cy={n.y} r={6} fill={INK} opacity={0.15} />)}
-            {branches.filter(b => !arrivals.has(b.level.id)).map(b => (
               <Path
-                key={b.level.id}
-                d={`M ${b.parent!.x} ${b.parent!.y} L ${b.x} ${b.y}`}
-                stroke={pathColor(b.level)}
-                strokeWidth={5}
-                strokeDasharray={`3 ${DASH_STEP - 3}`}
-                strokeLinecap="round"
+                d={pathFor(unlockedNodes)}
+                stroke={PAPER.gold}
+                strokeWidth={13}
                 fill="none"
+                strokeLinecap="round"
               />
+            )}
+            {/* Center dashed saddle-stitched thread along entire road */}
+            <Path
+              d={pathFor(nodes)}
+              stroke="#9C7F58"
+              strokeWidth={1.8}
+              fill="none"
+              strokeDasharray="6 6"
+              strokeLinecap="round"
+              opacity={0.56}
+            />
+            {/* Warm cream top stitch along unlocked sunny-gold segment */}
+            {lastUnlocked && (
+              <Path
+                d={pathFor(unlockedNodes)}
+                stroke="#FFF7D4"
+                strokeWidth={1.8}
+                fill="none"
+                strokeDasharray="6 6"
+                strokeLinecap="round"
+                opacity={0.82}
+              />
+            )}
+            {nodes.map(n => (
+              <Circle key={n.level.id} cx={n.x} cy={n.y} r={5} fill={PAPER.kraftRim} opacity={0.18} />
+            ))}
+            {/* Side paths: cream paper ribbon underlay + stitched burgundy/straw dashes */}
+            {branches.filter(b => !arrivals.has(b.level.id)).map(b => (
+              <React.Fragment key={b.level.id}>
+                <Path
+                  d={`M ${b.parent!.x} ${b.parent!.y} L ${b.x} ${b.y}`}
+                  stroke={PAPER.cream}
+                  strokeWidth={11}
+                  strokeLinecap="round"
+                  fill="none"
+                  opacity={0.82}
+                />
+                <Path
+                  d={`M ${b.parent!.x} ${b.parent!.y} L ${b.x} ${b.y}`}
+                  stroke={pathColor(b.level)}
+                  strokeWidth={4}
+                  strokeDasharray={`4 ${DASH_STEP - 4}`}
+                  strokeLinecap="round"
+                  fill="none"
+                />
+              </React.Fragment>
             ))}
             {branches.map(b => {
               const arrival = arrivals.get(b.level.id);
@@ -488,7 +641,7 @@ const AdventureMap: React.FC<Props> = ({
                   y1={b.parent.y}
                   x2={b.x}
                   y2={b.y}
-                  stroke={COLORS.actionYellow}
+                  stroke={PAPER.gold}
                   strokeWidth={9}
                   durationMs={drawMs}
                   delayMs={arrival.startMs}
@@ -504,7 +657,14 @@ const AdventureMap: React.FC<Props> = ({
             if (!arrival) return null;
             const { points, angle } = dashesBetween(b.parent!, b);
             return points.map((pt, k) => (
-              <TrailDash key={`${b.level.id}-${k}`} at={pt} angle={angle} color={pathColor(b.level)} delay={arrival.startMs + k * ARRIVE.dashMs} still={reducedMotion} />
+              <TrailDash
+                key={`${b.level.id}-${k}`}
+                at={pt}
+                angle={angle}
+                color={pathColor(b.level)}
+                delay={arrival.startMs + k * ARRIVE.dashMs}
+                still={reducedMotion}
+              />
             ));
           })}
 
@@ -536,7 +696,7 @@ const AdventureMap: React.FC<Props> = ({
             );
           })}
 
-          {/* Main battle nodes */}
+          {/* Main battle nodes on 3D round corrugated-cardboard pedestals */}
           {nodes.map(n => {
             const lock = getLockReason(save, n.level);
             const locked = lock !== null;
@@ -582,7 +742,7 @@ const AdventureMap: React.FC<Props> = ({
             />
           ))}
 
-          {/* Fighter walking along the road right onto a newly reached Golden Key */}
+          {/* Fighter standee walking along the road right onto a newly reached Golden Key */}
           {walkingKey && (
             <KeyWalker
               key={walkingKey.keyDef.id}
@@ -599,51 +759,93 @@ const AdventureMap: React.FC<Props> = ({
         </View>
       </ScrollView>
 
+      {/* Bottom warm cream paper CTA dock with stitched top seam & overlapping Fighter standee */}
       <View
         style={[
           s.dock,
+          PAPER_SHADOW.md,
           isShortLandscape && s.dockCompact,
           {
-            paddingBottom: Math.max(insets.bottom, isShortLandscape ? 6 : Platform.OS === 'web' ? 12 : 8),
+            paddingBottom: Math.max(insets.bottom, isShortLandscape ? 6 : Platform.OS === 'web' ? 12 : 10),
             justifyContent: stars === 0 && !campUnlocked ? 'center' : 'space-between',
           },
         ]}
       >
-        {stars > 0 && <DockButton testID="map-dock-guide" icon="lorc/open-book" label="Guide" onPress={onOpenGuide} />}
-        <SpotlightTarget id="map:play-next" style={{ flex: 1, maxWidth: 260, minWidth: 0 }}>
-        <AnimatedPressable
-          testID="map-play-next"
-          onPress={() => {
-            spotlight?.notifyTargetActivated('map:play-next');
-            onSelectLevel(frontier);
-          }}
-          onPressIn={() => {
-            playPressed.value = withTiming(1, { duration: BTN_PRESS.pressInMs, easing: EASE.ui, ...(reducedMotion ? STAYS : {}) });
-          }}
-          onPressOut={() => {
-            playPressed.value = reducedMotion
-              ? withTiming(0, { duration: BTN_PRESS.pressInMs, easing: EASE.ui, ...STAYS })
-              : withSpring(0, SPRING.snappy);
-          }}
-          accessibilityRole="button"
-          style={[s.playNext, playNextAnimStyle]}
-        >
-          <FighterAvatar character={fighter.name} size={40} mood="anticipation" animate={isLive} lightweight />
-          <View style={{ flex: 1, minWidth: 0 }}>
-            <Text style={s.playNextLabel} numberOfLines={1}>
-              {frontier.rules.sandbox ? 'Practice Arena' : `Play ${formatBattleShort(frontier.id)}`}
-            </Text>
-            <Text style={s.playNextSub} numberOfLines={1}>
-              {formatVsFoe(levelFoe(frontier).name, !!frontier.rules.sandbox)}
-            </Text>
-          </View>
-        </AnimatedPressable>
+        <View pointerEvents="none" style={s.barTextureClip}>
+          <PaperTextureLayer tone="cream" opacity={0.82} />
+        </View>
+        <View pointerEvents="none" style={s.dockTopStitch} />
+
+        {stars > 0 && (
+          <DockButton
+            testID="map-dock-guide"
+            icon="lorc/open-book"
+            iconColor="#8D562E"
+            label="Guide"
+            onPress={onOpenGuide}
+          />
+        )}
+
+        <SpotlightTarget id="map:play-next" style={s.playNextSlot}>
+          <AnimatedPressable
+            testID="map-play-next"
+            onPress={() => {
+              spotlight?.notifyTargetActivated('map:play-next');
+              onSelectLevel(frontier);
+            }}
+            onPressIn={() => {
+              playPressed.value = withTiming(1, {
+                duration: BTN_PRESS.pressInMs,
+                easing: EASE.ui,
+                ...(reducedMotion ? STAYS : {}),
+              });
+            }}
+            onPressOut={() => {
+              playPressed.value = reducedMotion
+                ? withTiming(0, { duration: BTN_PRESS.pressInMs, easing: EASE.ui, ...STAYS })
+                : withSpring(0, SPRING.snappy);
+            }}
+            accessibilityRole="button"
+            style={[s.playNextOuter, PAPER_SHADOW.md, playNextAnimStyle]}
+          >
+            {/* Kraft-cream notched outer mat + textured sunny-gold inner plaque */}
+            <View style={s.playNextFace}>
+              <PaperTextureLayer tone="cream" opacity={0.2} blendMode="multiply" borderRadius={10} />
+              <View pointerEvents="none" style={s.playNextCatchlight} />
+              <View pointerEvents="none" style={s.playNextStitch} />
+            </View>
+
+            {/* Foreground row (overflow visible so die-cut Fighter standee peeks cheerfully above!) */}
+            <View style={s.playNextRow}>
+              <View style={s.playNextAvatarSlot}>
+                <FighterAvatar
+                  character={fighter.name}
+                  size={48}
+                  mood="anticipation"
+                  animate={isLive}
+                  lightweight
+                  paperCutout
+                  showStandeeBase={false}
+                />
+              </View>
+              <View style={s.playNextCopy}>
+                <Text style={s.playNextLabel} numberOfLines={1}>
+                  {frontier.rules.sandbox ? 'Practice Arena' : `Play ${formatBattleShort(frontier.id)}`}
+                </Text>
+                <Text style={s.playNextSub} numberOfLines={1}>
+                  {formatVsFoe(levelFoe(frontier).name, !!frontier.rules.sandbox)}
+                </Text>
+              </View>
+            </View>
+          </AnimatedPressable>
         </SpotlightTarget>
+
         {(stars > 0 || campUnlocked) && (
           <SpotlightTarget id="map:camp-btn" enabled={campUnlocked}>
             <DockButton
               testID="map-dock-camp"
               icon="lorc/campfire"
+              iconColor="#D96B2B"
               label="Camp"
               onPress={() => {
                 spotlight?.notifyTargetActivated('map:camp-btn');
@@ -654,7 +856,13 @@ const AdventureMap: React.FC<Props> = ({
                 campUnlocked && (
                   (skillTreeKnown && hasUnspentStars(save)) ||
                   (save.workshopUnlocked && refundableCoins(save) === 0 && save.coins >= 200) ||
-                  (save.bountiesUnlocked && BOUNTIES.some(b => isBountyUnlocked(save, b) && !save.completedBounties.includes(b.id) && b.progress(save) / b.target >= 0.75))
+                  (save.bountiesUnlocked &&
+                    BOUNTIES.some(
+                      b =>
+                        isBountyUnlocked(save, b) &&
+                        !save.completedBounties.includes(b.id) &&
+                        b.progress(save) / b.target >= 0.75
+                    ))
                 )
               }
             />
@@ -666,7 +874,10 @@ const AdventureMap: React.FC<Props> = ({
 };
 
 /** GPU-only scaleX region star progress fill (zero layout width animation). */
-const WorldProgressBar: React.FC<{ ratio: number; reduced: boolean }> = memo(function WorldProgressBar({ ratio, reduced }) {
+const WorldProgressBar: React.FC<{ ratio: number; reduced: boolean }> = memo(function WorldProgressBar({
+  ratio,
+  reduced,
+}) {
   const clamped = Math.max(0, Math.min(1, ratio));
   const fill = useSharedValue(reduced ? clamped : 0);
   useEffect(() => {
@@ -689,15 +900,24 @@ const WorldProgressBar: React.FC<{ ratio: number; reduced: boolean }> = memo(fun
   );
 });
 
-const DockButton: React.FC<{ testID?: string; icon: React.ComponentProps<typeof Icon>['name']; label: string; onPress: () => void; disabled?: boolean; badge?: boolean }> = ({ testID, icon, label, onPress, disabled, badge }) => {
+/** Stitched warm cream craft side tile for Guide & Camp on the bottom dock. */
+const DockButton: React.FC<{
+  testID?: string;
+  icon: React.ComponentProps<typeof Icon>['name'];
+  iconColor?: string;
+  label: string;
+  onPress: () => void;
+  disabled?: boolean;
+  badge?: boolean;
+}> = ({ testID, icon, iconColor = INK, label, onPress, disabled, badge }) => {
   const reduced = useReducedMotion();
   const pressed = useSharedValue(0);
   useEffect(() => () => cancelAnimation(pressed), [pressed]);
   const animStyle = useAnimatedStyle(() =>
     reduced
-      ? { opacity: disabled ? 0.35 : 1 - pressed.value * (1 - BTN_PRESS.reducedOpacity) }
+      ? { opacity: disabled ? 0.38 : 1 - pressed.value * (1 - BTN_PRESS.reducedOpacity) }
       : {
-          opacity: disabled ? 0.35 : 1,
+          opacity: disabled ? 0.38 : 1,
           transform: [{ scale: 1 - pressed.value * (1 - BTN_PRESS.scale) }],
         }
   );
@@ -708,7 +928,11 @@ const DockButton: React.FC<{ testID?: string; icon: React.ComponentProps<typeof 
       disabled={disabled}
       onPressIn={() => {
         if (disabled) return;
-        pressed.value = withTiming(1, { duration: BTN_PRESS.pressInMs, easing: EASE.ui, ...(reduced ? STAYS : {}) });
+        pressed.value = withTiming(1, {
+          duration: BTN_PRESS.pressInMs,
+          easing: EASE.ui,
+          ...(reduced ? STAYS : {}),
+        });
       }}
       onPressOut={() => {
         pressed.value = reduced
@@ -717,18 +941,27 @@ const DockButton: React.FC<{ testID?: string; icon: React.ComponentProps<typeof 
       }}
       accessibilityRole="button"
       accessibilityState={{ disabled: !!disabled }}
-      style={[s.dockBtn, animStyle]}
+      style={[s.dockBtn, PAPER_SHADOW.sm, animStyle]}
       accessibilityLabel={label}
     >
-      <Icon name={disabled ? 'lorc/padlock' : icon} size={26} color={INK} />
-      <Text style={s.dockLabel}>{label}</Text>
+      <View pointerEvents="none" style={s.dockBtnStitch} />
+      <Icon name={disabled ? 'lorc/padlock' : icon} size={24} color={disabled ? PAPER.inkSoft : iconColor} noShadow />
+      <Text style={s.dockLabel} numberOfLines={1}>
+        {label}
+      </Text>
       {badge && <View style={s.badgeDot} />}
     </AnimatedPressable>
   );
 };
 
 /** One dash of a side path, laid down as the path draws itself toward its node. */
-const TrailDash: React.FC<{ at: Point; angle: number; color: string; delay: number; still?: boolean }> = ({ at, angle, color, delay, still }) => {
+const TrailDash: React.FC<{ at: Point; angle: number; color: string; delay: number; still?: boolean }> = ({
+  at,
+  angle,
+  color,
+  delay,
+  still,
+}) => {
   const t = useSharedValue(still ? 1 : 0);
   useEffect(() => {
     if (!still) {
@@ -736,15 +969,27 @@ const TrailDash: React.FC<{ at: Point; angle: number; color: string; delay: numb
     }
     return () => cancelAnimation(t);
   }, [delay, still, t]);
-  const style = useAnimatedStyle(() => ({ opacity: t.value, transform: [{ rotate: `${angle}rad` }, { scale: 0.4 + 0.6 * t.value }] }));
-  return <Animated.View pointerEvents="none" style={[s.dash, { left: at.x - 4, top: at.y - 2.5, backgroundColor: color }, style]} />;
+  const style = useAnimatedStyle(() => ({
+    opacity: t.value,
+    transform: [{ rotate: `${angle}rad` }, { scale: 0.4 + 0.6 * t.value }],
+  }));
+  return (
+    <Animated.View
+      pointerEvents="none"
+      style={[s.dash, { left: at.x - 4, top: at.y - 2.5, backgroundColor: color }, style]}
+    />
+  );
 };
 
 /**
  * A node that was not on the map a moment ago: it pops in, a ring bursts from it, and a tag names the surprise.
- * `still` (reduced motion): node appears settled; tag gently crossfades in and clears cleanly via `STAYS`.
  */
-const Arrival: React.FC<{ delay: number; size: number; still?: boolean; children: React.ReactNode }> = ({ delay, size, still, children }) => {
+const Arrival: React.FC<{ delay: number; size: number; still?: boolean; children: React.ReactNode }> = ({
+  delay,
+  size,
+  still,
+  children,
+}) => {
   const pop = useSharedValue(still ? 1 : 0);
   const ring = useSharedValue(0);
   const tag = useSharedValue(0);
@@ -756,7 +1001,11 @@ const Arrival: React.FC<{ delay: number; size: number; still?: boolean; children
       tag.value = withSequence(
         STAYS.reduceMotion,
         withTiming<number>(1, { duration: fadeDur, easing: EASE.ui, ...STAYS }),
-        withDelay(Math.max(400, ARRIVE.tagMs - 500), withTiming<number>(0, { duration: fadeDur, easing: EASE.exitSoft, ...STAYS }), STAYS.reduceMotion)
+        withDelay(
+          Math.max(400, ARRIVE.tagMs - 500),
+          withTiming<number>(0, { duration: fadeDur, easing: EASE.exitSoft, ...STAYS }),
+          STAYS.reduceMotion
+        )
       );
       return () => {
         cancelAnimation(pop);
@@ -764,25 +1013,48 @@ const Arrival: React.FC<{ delay: number; size: number; still?: boolean; children
         cancelAnimation(tag);
       };
     }
-    pop.value = withDelay(delay, withSequence(withTiming(1.2, { duration: MS.screen, easing: EASE.enter }), withTiming(1, { duration: MS.quick - 20, easing: EASE.enterSoft })));
+    pop.value = withDelay(
+      delay,
+      withSequence(
+        withTiming(1.2, { duration: MS.screen, easing: EASE.enter }),
+        withTiming(1, { duration: MS.quick - 20, easing: EASE.enterSoft })
+      )
+    );
     ring.value = withDelay(delay, withTiming(1, { duration: MS.hero - 80, easing: EASE.enterSoft }));
-    tag.value = withDelay(delay + MS.feedback, withSequence(withTiming(1, { duration: MS.quick, easing: EASE.ui }), withDelay(ARRIVE.tagMs - 500, withTiming(0, { duration: MS.move, easing: EASE.exitSoft }))));
+    tag.value = withDelay(
+      delay + MS.feedback,
+      withSequence(
+        withTiming(1, { duration: MS.quick, easing: EASE.ui }),
+        withDelay(ARRIVE.tagMs - 500, withTiming(0, { duration: MS.move, easing: EASE.exitSoft }))
+      )
+    );
     return () => {
       cancelAnimation(pop);
       cancelAnimation(ring);
       cancelAnimation(tag);
     };
   }, [delay, still, pop, ring, tag]);
-  const popStyle = useAnimatedStyle(() => ({ opacity: Math.min(1, pop.value * 4), transform: [{ scale: pop.value }] }));
-  const ringStyle = useAnimatedStyle(() => ({ opacity: ring.value === 0 ? 0 : 1 - ring.value, transform: [{ scale: 0.6 + ring.value * 1.6 }] }));
+  const popStyle = useAnimatedStyle(() => ({
+    opacity: Math.min(1, pop.value * 4),
+    transform: [{ scale: pop.value }],
+  }));
+  const ringStyle = useAnimatedStyle(() => ({
+    opacity: ring.value === 0 ? 0 : 1 - ring.value,
+    transform: [{ scale: 0.6 + ring.value * 1.6 }],
+  }));
   const tagStyle = useAnimatedStyle(() => ({
     opacity: tag.value,
     transform: [{ translateY: still ? 0 : (1 - tag.value) * 6 }],
   }));
   return (
     <View style={s.arrival} pointerEvents="box-none">
-      <Animated.View pointerEvents="none" style={[s.arrivalRing, { width: size, height: size, borderRadius: size / 2, top: 6 }, ringStyle]} />
-      <Animated.View style={[s.arrival, popStyle]} pointerEvents="box-none">{children}</Animated.View>
+      <Animated.View
+        pointerEvents="none"
+        style={[s.arrivalRing, { width: size, height: size, borderRadius: size / 2, top: 6 }, ringStyle]}
+      />
+      <Animated.View style={[s.arrival, popStyle]} pointerEvents="box-none">
+        {children}
+      </Animated.View>
       <Animated.View testID="secret-path-reveal" pointerEvents="none" style={[s.secretTag, tagStyle]}>
         <Text style={s.secretTagText}>SECRET PATH!</Text>
       </Animated.View>
@@ -790,13 +1062,6 @@ const Arrival: React.FC<{ delay: number; size: number; still?: boolean; children
   );
 };
 
-/**
- * Angry Birds 2–style Golden Rescue Key sitting on the winding road between two
- * consecutive levels. Shows three clear states:
- *   1. Upcoming (silver-pewter preview ahead down the road)
- *   2. Ready & unclaimed (gleaming gold medallion + pulsing halo + "FREE FRIEND!")
- *   3. Claimed (gold badge celebrating the friend you freed right here)
- */
 /** Animated press + pulsing halo for a ready Golden Rescue Key (only mounted for ready keys). */
 const ReadyMapKeyNode: React.FC<{
   item: KeyPos;
@@ -806,7 +1071,6 @@ const ReadyMapKeyNode: React.FC<{
 }> = memo(function ReadyMapKeyNode({ item, isLive, still, onPress }) {
   const { keyDef, x, y } = item;
 
-  // Subtle expanding gold halo ring only while ready, active, and motion-enabled
   const halo = useSharedValue(0);
   const appActive = useAppActive();
   const haloLive = isLive && appActive && !still;
@@ -852,7 +1116,7 @@ const ReadyMapKeyNode: React.FC<{
         accessibilityRole="button"
         accessibilityState={{ disabled: false }}
         accessibilityLabel="Golden Key ready — tap to free a caged friend"
-        style={[s.keyCircle, s.keyCircleReady]}
+        style={[s.keyCircle, s.keyCircleReady, PAPER_SHADOW.sm]}
       >
         <GoldenKeyArt size={32} dimmed={false} />
       </TouchableOpacity>
@@ -860,10 +1124,12 @@ const ReadyMapKeyNode: React.FC<{
   );
 
   return (
-    <View style={[s.keyWrap, { left: x - 54, top: y - 25 }]} pointerEvents="box-none">
+    <View style={[s.keyWrap, { left: x - 54, top: y - 26 }]} pointerEvents="box-none">
       <Animated.View pointerEvents="none" style={[s.keyHalo, haloStyle]} />
-      <Bob active={isLive} amount={3} phase={Math.PI * 1.32} periodMs={1320}>{circle}</Bob>
-      <View style={s.keyReadyTag} pointerEvents="none">
+      <Bob active={isLive} amount={3} phase={Math.PI * 1.32} periodMs={1320}>
+        {circle}
+      </Bob>
+      <View style={[s.keyReadyTag, PAPER_SHADOW.sm]} pointerEvents="none">
         <Text style={s.keyReadyText}>FREE FRIEND!</Text>
       </View>
     </View>
@@ -879,7 +1145,16 @@ const MapKeyNode: React.FC<{
   isLive: boolean;
   still?: boolean;
   onPress: (keyId: string) => void;
-}> = memo(function MapKeyNode({ item, reached, claimed, rescuedFighter, hasLockedFriends, isLive, still, onPress }) {
+}> = memo(function MapKeyNode({
+  item,
+  reached,
+  claimed,
+  rescuedFighter,
+  hasLockedFriends,
+  isLive,
+  still,
+  onPress,
+}) {
   const { keyDef, x, y } = item;
   const ready = reached && !claimed && hasLockedFriends;
 
@@ -891,8 +1166,15 @@ const MapKeyNode: React.FC<{
         style={[s.keyWrap, { left: x - 54, top: y - 18 }]}
         pointerEvents="none"
       >
-        <View style={s.keyClaimed}>
-          <FighterAvatar character={rescuedFighter} size={24} mood="victory" animate={false} />
+        <View style={[s.keyClaimed, PAPER_SHADOW.sm]}>
+          <FighterAvatar
+            character={rescuedFighter}
+            size={26}
+            mood="victory"
+            animate={false}
+            paperCutout
+            showStandeeBase={false}
+          />
           <View style={s.keyClaimedDot}>
             <Text style={s.keyClaimedDotCheck}>✓</Text>
           </View>
@@ -906,7 +1188,7 @@ const MapKeyNode: React.FC<{
   }
 
   return (
-    <View style={[s.keyWrap, { left: x - 54, top: y - 20 }]} pointerEvents="box-none">
+    <View style={[s.keyWrap, { left: x - 54, top: y - 22 }]} pointerEvents="box-none">
       <TouchableOpacity
         testID={`map-key-${keyDef.id}`}
         disabled
@@ -915,18 +1197,18 @@ const MapKeyNode: React.FC<{
         accessibilityRole="button"
         accessibilityState={{ disabled: true }}
         accessibilityLabel={`Golden Key on ${keyDef.afterLevel} — beat this battle to unlock a friend`}
-        style={[s.keyCircle, s.keyCircleLocked]}
+        style={s.keyDieCutSlot}
       >
-        <GoldenKeyArt size={24} dimmed />
+        <GoldenKeyArt size={30} dimmed />
       </TouchableOpacity>
-      <View style={s.keyLockedTag} pointerEvents="none">
+      <View style={[s.keyLockedTag, PAPER_SHADOW.sm]} pointerEvents="none">
         <Text style={s.keyLockedText}>WIN KEY</Text>
       </View>
     </View>
   );
 });
 
-/** Fighter bubble smoothly walking from `afterLevel` onto a newly reached Golden Rescue Key. */
+/** Fighter standee smoothly walking from `afterLevel` onto a newly reached Golden Rescue Key. */
 const KeyWalker: React.FC<{
   from: Point;
   to: Point;
@@ -968,9 +1250,16 @@ const KeyWalker: React.FC<{
     <Animated.View
       testID="map-key-walker"
       pointerEvents="none"
-      style={[s.keyWalker, { left: to.x - 20, top: to.y - 20 }, style]}
+      style={[s.keyWalker, { left: to.x - 22, top: to.y - 26 }, style]}
     >
-      <FighterAvatar character={fighterName} size={32} mood="victory" animate={false} />
+      <FighterAvatar
+        character={fighterName}
+        size={44}
+        mood="victory"
+        animate={false}
+        paperCutout
+        showStandeeBase
+      />
     </Animated.View>
   );
 };
@@ -1010,9 +1299,7 @@ const MapNode: React.FC<{
   isLive: boolean;
   onSelectLevel: (level: LevelDef) => void;
   fighterName: CharacterName;
-  /** A secret path the map shows for the first time: when its node pops in */
   arriveAtMs?: number;
-  /** Reduced motion: arrive without animation */
   still?: boolean;
 }> = memo(function MapNode({
   node,
@@ -1035,8 +1322,39 @@ const MapNode: React.FC<{
   const side = !!level.branchOf;
   const practice = !!level.rules.sandbox;
   const elite = side && !practice;
-  const size = level.isBoss ? 78 : side ? 54 : 62;
+
+  // 3D round corrugated-cardboard platform proportions
+  const pedW = level.isBoss ? 94 : side ? 74 : 84;
+  const pedH = level.isBoss ? 38 : side ? 30 : 34;
+  const pedDepth = level.isBoss ? 11 : side ? 9 : 10;
+  const spriteSize = level.isBoss ? 64 : side ? 46 : 54;
+  const hitTopPad = level.isBoss ? 36 : side ? 24 : 30;
+  const roadAnchorOffsetY = Math.round(hitTopPad + pedH / 2 + 1);
   const mech = getMechanic(level.introduces);
+
+  const topColor = locked
+    ? PAPER.creamMuted
+    : practice
+      ? '#FAF0CC'
+      : elite
+        ? '#F6E2E6'
+        : stars === 3
+          ? '#FFF6D4'
+          : isFrontier
+            ? '#FFF9E2'
+            : PAPER.cream;
+
+  const accentColor = locked
+    ? PAPER.kraftDark
+    : practice
+      ? PRACTICE
+      : elite
+        ? ELITE
+        : isFrontier || hasKey
+          ? PAPER.gold
+          : stars === 3
+            ? '#DFB53A'
+            : PAPER.kraft;
 
   const renderNodeTouchable = (handlers?: { onPressIn: () => void; onPressOut: () => void }) => (
     <TouchableOpacity
@@ -1044,43 +1362,77 @@ const MapNode: React.FC<{
       onPress={() => onSelectLevel(level)}
       onPressIn={handlers?.onPressIn}
       onPressOut={handlers?.onPressOut}
-      activeOpacity={0.85}
+      activeOpacity={0.88}
       accessibilityLabel={`${formatBattleShort(level.id)} ${formatVsFoe(foe.name, practice)}${locked ? ' locked' : ''}`}
-      style={[
-        s.node,
-        { width: size, height: size, borderRadius: size / 2 },
-        locked ? s.nodeLocked : practice ? s.nodePractice : elite ? s.nodeElite : stars === 3 ? s.nodePerfect : stars > 0 ? s.nodeDone : s.nodeOpen,
-        hasKey && s.nodeHasKey,
-        isFrontier && s.nodeFrontier,
-      ]}
+      style={[s.pedestalHit, { width: pedW + 8, paddingTop: hitTopPad }]}
     >
-      {locked && comingUp ? (
-        <View style={s.comingUp}>
-          <EnemyAvatar enemy={foe} size={Math.round(size * 0.76)} mood="idle" lightweight animate={false} />
-        </View>
-      ) : locked ? (
-        <Icon name="lorc/padlock" size={size * 0.55} color="#A69F95" />
-      ) : (
-        <EnemyAvatar
-          enemy={foe}
-          size={Math.round(size * 0.76)}
-          mood={isFrontier ? 'menacing' : 'idle'}
-          lightweight={!isFrontier || !isLive}
-          animate={isFrontier && isLive}
-        />
-      )}
+      <CorrugatedPedestal
+        variant="round"
+        width={pedW}
+        height={pedH}
+        depth={pedDepth}
+        topColor={topColor}
+        accentColor={accentColor}
+        active={isFrontier || Boolean(hasKey && !locked)}
+        locked={locked}
+        stitched
+      >
+        {locked && comingUp ? (
+          <View style={s.comingUp}>
+            <EnemyAvatar
+              enemy={foe}
+              size={spriteSize}
+              mood="idle"
+              lightweight
+              animate={false}
+              paperCutout
+              showStandeeBase={false}
+            />
+          </View>
+        ) : locked ? (
+          <PaperSticker borderPx={2} showShadow={false}>
+            <View style={s.lockedPadlockChip}>
+              <Icon name="lorc/padlock" size={24} color="#8D8274" noShadow />
+            </View>
+          </PaperSticker>
+        ) : (
+          <EnemyAvatar
+            enemy={foe}
+            size={spriteSize}
+            mood={isFrontier ? 'menacing' : 'idle'}
+            lightweight={!isFrontier || !isLive}
+            animate={isFrontier && isLive}
+            paperCutout
+            showStandeeBase={false}
+          />
+        )}
+      </CorrugatedPedestal>
+
       {elite && (
-        <View style={s.skull}><Icon name="lorc/checked-shield" size={14} color={locked ? '#A69F95' : ELITE} /></View>
+        <View style={[s.skull, PAPER_SHADOW.sm]}>
+          <Icon name="lorc/checked-shield" size={14} color={locked ? '#A69F95' : ELITE} noShadow />
+        </View>
       )}
+
       {level.isBoss && (!locked || comingUp) && (
-        <View style={s.crown}><Icon name="lorc/crown-coin" size={18} color={locked ? '#A69F95' : '#E0A800'} /></View>
+        <View style={[s.crown, PAPER_SHADOW.sm]}>
+          <Icon name="lorc/crown-coin" size={18} color={locked ? '#A69F95' : '#D99B16'} noShadow />
+        </View>
       )}
+
       {locked && comingUp && (
-        <View style={s.lockBadge}><Icon name="lorc/padlock" size={11} color="#8E877D" /></View>
+        <View style={[s.lockBadge, PAPER_SHADOW.sm]}>
+          <Icon name="lorc/padlock" size={12} color="#6E655A" noShadow />
+        </View>
       )}
+
       {hidesLoot && (
-        <View style={[s.lootTag, locked && { opacity: 0.6 }]} testID={`map-loot-${level.id}`} accessibilityLabel="A reward is still hidden here">
-          <Icon name="lorc/locked-chest" size={13} color={INK} />
+        <View
+          style={[s.lootTag, PAPER_SHADOW.sm, locked && { opacity: 0.72 }]}
+          testID={`map-loot-${level.id}`}
+          accessibilityLabel="A reward is still hidden here"
+        >
+          <Icon name="lorc/locked-chest" size={14} color="#7A441A" noShadow />
         </View>
       )}
     </TouchableOpacity>
@@ -1094,27 +1446,52 @@ const MapNode: React.FC<{
 
   const content = (
     <>
-      {isFrontier ? <Bob active={isLive} phase={0} periodMs={1400}>{nodeButton}</Bob> : nodeButton}
-      <View style={s.nodeMeta} pointerEvents="none">
-        {/* Practice earns no stars */}
-        {!locked && !practice && <StarRow stars={stars} size={15} />}
-        <Text style={[s.nodeLabel, locked && { color: '#A69F95' }]}>
-          {formatNodeBadge(level.id)}
-        </Text>
-      </View>
+      {/* Golden swallowtail NEW ribbon perched above the frontier/new pedestal */}
       {isNew && arriveAtMs === undefined && (
-        <View style={[s.newTag, hasKey && s.newTagWithKey]} pointerEvents="none">
-          <Icon name={mech.icon} size={11} color={INK} />
-          <Text style={s.newTagText}>NEW</Text>
+        <View style={[s.newRibbonWrap, hasKey && s.newRibbonWithKey]} pointerEvents="none">
+          <PaperRibbon
+            tone="gold"
+            size="xs"
+            foldedTails
+            icon={mech.icon}
+            label="NEW"
+          />
         </View>
       )}
+
+      {isFrontier ? (
+        <Bob active={isLive} phase={0} periodMs={1400}>
+          {nodeButton}
+        </Bob>
+      ) : (
+        nodeButton
+      )}
+
+      {/* Star pips + swallowtail cream paper ribbon number tag (`1`, `2`, `3`, `4`...) */}
+      <View style={s.nodeMeta} pointerEvents="none">
+        {!locked && !practice && <StarRow stars={stars} size={15} />}
+        <PaperRibbon
+          tone="cream"
+          size="xs"
+          style={[s.nodeNumberRibbon, locked && s.nodeNumberRibbonLocked]}
+          textStyle={[s.nodeLabel, locked && { color: PAPER.inkSoft }]}
+          label={formatNodeBadge(level.id)}
+        />
+      </View>
+
+      {/* Die-cut white-bordered Fighter standee standing beside the active frontier pedestal */}
       {isFrontier && !hideAvatar && (
-        <View style={s.avatar} pointerEvents="none">
-          {/* Phase + period offset against frontier node so marker and node never bob in lockstep */}
+        <View style={[s.avatar, { top: Math.max(4, hitTopPad - 10) }]} pointerEvents="none">
           <Bob amount={3} active={isLive} phase={Math.PI * 0.78} periodMs={1540}>
-            <View style={s.avatarBubble}>
-              <FighterAvatar character={fighterName} size={40} mood="anticipation" animate={isLive} lightweight />
-            </View>
+            <FighterAvatar
+              character={fighterName}
+              size={54}
+              mood="anticipation"
+              animate={isLive}
+              lightweight
+              paperCutout
+              showStandeeBase
+            />
           </Bob>
         </View>
       )}
@@ -1122,8 +1499,14 @@ const MapNode: React.FC<{
   );
 
   return (
-    <View style={[s.nodeWrap, { left: x - 60, top: y - size / 2 - 6 }]} pointerEvents="box-none">
-      {arriveAtMs === undefined ? content : <Arrival delay={arriveAtMs} size={size} still={still}>{content}</Arrival>}
+    <View style={[s.nodeWrap, { left: x - 64, top: y - roadAnchorOffsetY }]} pointerEvents="box-none">
+      {arriveAtMs === undefined ? (
+        content
+      ) : (
+        <Arrival delay={arriveAtMs} size={pedW} still={still}>
+          {content}
+        </Arrival>
+      )}
     </View>
   );
 });
@@ -1131,125 +1514,550 @@ const MapNode: React.FC<{
 const s = StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: '#E8F6E3',
+    backgroundColor: '#C5DBAA',
     overflow: 'hidden',
     ...(Platform.OS === 'web' ? ({ contain: 'layout style' } as ViewStyle) : null),
   },
+  barTextureClip: {
+    ...StyleSheet.absoluteFillObject,
+    overflow: 'hidden',
+  },
   topBar: {
+    position: 'relative',
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
     paddingHorizontal: 14,
-    paddingVertical: 8,
-    backgroundColor: COLORS.ivoryCard,
-    borderBottomWidth: 1,
-    borderBottomColor: '#DCD5CB',
+    paddingVertical: 9,
+    backgroundColor: PAPER.cream,
+    borderBottomWidth: 1.5,
+    borderBottomColor: '#D2C0A4',
     zIndex: 10,
   },
-  topBarNarrow: { gap: 8, paddingHorizontal: 12 },
+  topBarStitch: {
+    position: 'absolute',
+    left: 6,
+    right: 6,
+    bottom: 2.5,
+    height: 0,
+    borderBottomWidth: 1.25,
+    borderStyle: 'dashed',
+    borderColor: PAPER.stitchDark,
+    zIndex: 2,
+  },
+  topBarNarrow: { gap: 7, paddingHorizontal: 11 },
   topBarCompact: { paddingVertical: 5 },
-  resourceCluster: { flexDirection: 'row', alignItems: 'center', gap: 12, flexShrink: 0 },
-  resourceItem: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  starGlyph: { color: '#E0A800', fontSize: 16 },
-  resourceCount: { fontWeight: '900', color: INK, fontSize: 14, fontVariant: ['tabular-nums'] },
+  helpBadgeWrap: {
+    flexShrink: 0,
+    zIndex: 3,
+  },
+  resourceCluster: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    flexShrink: 0,
+    zIndex: 3,
+  },
+  resourceBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: PAPER.stickerWhite,
+    borderRadius: 10,
+    borderWidth: 1.5,
+    borderColor: '#D6C4A6',
+    borderBottomWidth: 2.5,
+    borderBottomColor: '#B8A280',
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+  },
+  starGlyph: {
+    color: PAPER.gold,
+    fontSize: 16,
+    textShadowColor: '#9E6E10',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 0.8,
+  },
+  resourceCount: {
+    fontFamily: MONO_FONT,
+    fontWeight: '900',
+    color: PAPER.ink,
+    fontSize: 13.5,
+    fontVariant: ['tabular-nums'],
+  },
   menuBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+    position: 'relative',
+    width: 38,
+    height: 38,
+    borderRadius: 19,
     borderWidth: 1.5,
     borderBottomWidth: 2.5,
-    borderColor: INK,
-    backgroundColor: COLORS.paperBeige,
+    borderColor: '#CBB89A',
+    borderBottomColor: '#AD9674',
+    backgroundColor: PAPER.stickerWhite,
     alignItems: 'center',
     justifyContent: 'center',
+    zIndex: 3,
+  },
+  menuBtnStitch: {
+    position: 'absolute',
+    top: 2.5,
+    right: 2.5,
+    bottom: 2.5,
+    left: 2.5,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: PAPER.stitchDark,
   },
   // The title gives way first on a narrow screen, so the stars and coins are never cut off
-  title: { flex: 1, fontWeight: '900', letterSpacing: 1.6, color: INK, fontSize: 15, opacity: 0.88 },
-  titleNarrow: { fontSize: 13.5, letterSpacing: 1 },
+  title: {
+    flex: 1,
+    fontFamily: DISPLAY_FONT,
+    fontWeight: '900',
+    letterSpacing: 1.6,
+    color: '#6E5035',
+    fontSize: 16.5,
+    zIndex: 3,
+  },
+  titleNarrow: { fontSize: 14, letterSpacing: 1.1 },
   guideBanner: {
+    position: 'relative',
     width: '100%',
-    backgroundColor: '#FFFBEB',
-    borderBottomWidth: 1,
-    borderBottomColor: '#E5DCCB',
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    overflow: 'hidden',
+    backgroundColor: PAPER.creamDeep,
+    borderBottomWidth: 1.5,
+    borderBottomColor: '#D4C3A6',
+    paddingHorizontal: 14,
+    paddingVertical: 9,
     zIndex: 9,
     ...(Platform.OS === 'web' ? ({ contain: 'layout style' } as ViewStyle) : null),
   },
-  guideBannerCompact: { paddingVertical: 4 },
+  guideBannerCompact: { paddingVertical: 5 },
   band: { position: 'absolute', left: 0, right: 0, overflow: 'hidden' },
   worldProgress: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4 },
-  worldTrack: { width: 96, height: 8, borderRadius: 4, borderWidth: 1.5, borderColor: INK, backgroundColor: COLORS.paperBeige, overflow: 'hidden' },
-  worldFill: { width: '100%', height: '100%', backgroundColor: '#F5B800', transformOrigin: 'left center' },
-  worldCount: { fontSize: 11, fontWeight: '900', fontVariant: ['tabular-nums'] },
-  comingUp: { opacity: 0.38 },
-  lockBadge: { position: 'absolute', bottom: -4, right: -4, backgroundColor: COLORS.canvasWhite, borderRadius: 10, borderWidth: 1.5, borderColor: '#B8B0A4', padding: 2 },
-  lootTag: { position: 'absolute', bottom: -6, left: -8, backgroundColor: COLORS.actionYellow, borderRadius: 9, borderWidth: 1.5, borderColor: INK, paddingHorizontal: 3, paddingVertical: 2 },
+  worldTrack: {
+    width: 96,
+    height: 8,
+    borderRadius: 4,
+    borderWidth: 1.5,
+    borderColor: PAPER.kraftRim,
+    backgroundColor: PAPER.creamDeep,
+    overflow: 'hidden',
+  },
+  worldFill: { width: '100%', height: '100%', backgroundColor: PAPER.gold, transformOrigin: 'left center' },
+  worldCount: { fontFamily: MONO_FONT, fontSize: 11, fontWeight: '900', fontVariant: ['tabular-nums'] },
+  comingUp: { opacity: 0.62 },
+  lockedPadlockChip: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: PAPER.creamDeep,
+    borderWidth: 1.5,
+    borderColor: '#C5B49A',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  lockBadge: {
+    position: 'absolute',
+    bottom: 12,
+    right: 2,
+    backgroundColor: PAPER.stickerWhite,
+    borderRadius: 10,
+    borderWidth: 1.5,
+    borderColor: '#B5A58E',
+    padding: 3,
+    zIndex: 6,
+  },
+  lootTag: {
+    position: 'absolute',
+    bottom: 10,
+    left: -2,
+    backgroundColor: '#FBE6A6',
+    borderRadius: 10,
+    borderWidth: 1.5,
+    borderBottomWidth: 2.5,
+    borderColor: PAPER.goldEdge,
+    paddingHorizontal: 5,
+    paddingVertical: 3,
+    zIndex: 6,
+  },
   bannerWrap: { position: 'absolute', bottom: 18, left: 0, right: 0, alignItems: 'center' },
-  banner: { backgroundColor: 'rgba(255, 253, 247, 0.92)', borderWidth: 1.5, borderRadius: 10, paddingHorizontal: 16, paddingVertical: 7, alignItems: 'center', gap: 2 },
-  bannerTitle: { fontWeight: '900', letterSpacing: 1.8, fontSize: 15 },
-  bannerSub: { fontSize: 12, fontWeight: '600', opacity: 0.8 },
-  gate: { flexDirection: 'row', alignItems: 'center', gap: 6, maxWidth: '92%', backgroundColor: INK, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 4, marginTop: 4 },
-  gateText: { flexShrink: 1, color: COLORS.canvasWhite, fontWeight: '800', fontSize: 11, fontVariant: ['tabular-nums'] },
-  nodeWrap: { position: 'absolute', width: 120, alignItems: 'center' },
-  node: { alignItems: 'center', justifyContent: 'center', borderWidth: 3, borderBottomWidth: 6, borderColor: INK },
-  nodeLocked: { backgroundColor: '#E9E4DC', borderColor: '#B8B0A4' },
-  nodeOpen: { backgroundColor: COLORS.canvasWhite },
-  nodeDone: { backgroundColor: TONE.coinPale },
-  nodePerfect: { backgroundColor: COLORS.actionYellow },
-  nodeElite: { backgroundColor: ELITE, borderColor: COLORS.deepOnyx },
-  nodePractice: { backgroundColor: '#F6E3A8', borderColor: PRACTICE },
+  banner: {
+    position: 'relative',
+    backgroundColor: PAPER.cream,
+    borderWidth: 1.5,
+    borderBottomWidth: 3,
+    borderColor: '#CEBC9D',
+    borderBottomColor: '#B09B7A',
+    borderRadius: 12,
+    paddingHorizontal: 18,
+    paddingVertical: 8,
+    alignItems: 'center',
+    gap: 2,
+  },
+  bannerTape: {
+    position: 'absolute',
+    top: -7,
+    alignSelf: 'center',
+    zIndex: 6,
+  },
+  bannerStitch: {
+    position: 'absolute',
+    top: 3,
+    right: 3,
+    bottom: 3,
+    left: 3,
+    borderRadius: 9,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: PAPER.stitchDark,
+  },
+  bannerTitle: { fontFamily: DISPLAY_FONT, fontWeight: '900', letterSpacing: 1.8, fontSize: 14.5 },
+  bannerSub: { fontFamily: BODY_FONT, fontSize: 12, fontWeight: '600' },
+  gate: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    maxWidth: '92%',
+    backgroundColor: PAPER.walnut,
+    paddingHorizontal: 9,
+    paddingVertical: 3.5,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: PAPER.ink,
+    marginTop: 4,
+  },
+  gateText: {
+    flexShrink: 1,
+    color: PAPER.cream,
+    fontWeight: '800',
+    fontSize: 11,
+    fontVariant: ['tabular-nums'],
+  },
+  nodeWrap: { position: 'absolute', width: 128, alignItems: 'center' },
+  pedestalHit: {
+    position: 'relative',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+  },
   dash: { position: 'absolute', width: 8, height: 5, borderRadius: 2.5 },
   arrival: { width: '100%', alignItems: 'center' },
-  arrivalRing: { position: 'absolute', borderWidth: 4, borderColor: COLORS.actionYellow },
-  secretTag: { marginTop: 2, backgroundColor: COLORS.actionYellow, borderWidth: 1.5, borderColor: INK, borderRadius: 999, paddingHorizontal: 7, paddingVertical: 1.5 },
+  arrivalRing: { position: 'absolute', borderWidth: 4, borderColor: PAPER.gold },
+  secretTag: {
+    marginTop: 2,
+    backgroundColor: PAPER.gold,
+    borderWidth: 1.5,
+    borderColor: PAPER.goldEdge,
+    borderRadius: 999,
+    paddingHorizontal: 7,
+    paddingVertical: 1.5,
+  },
   secretTagText: { color: INK, fontSize: 9, fontWeight: '900', letterSpacing: 0.8 },
-  skull: { position: 'absolute', top: -10, right: -6, backgroundColor: COLORS.canvasWhite, borderRadius: 11, borderWidth: 2, borderColor: INK, padding: 1 },
-  nodeFrontier: { borderColor: COLORS.deepOnyx, shadowColor: '#000', shadowOpacity: 0.25, shadowRadius: 8, shadowOffset: { width: 0, height: 4 } },
-  nodeHasKey: { borderColor: '#D97706', shadowColor: '#F59E0B', shadowOpacity: 0.35, shadowRadius: 8, shadowOffset: { width: 0, height: 3 } },
-  crown: { position: 'absolute', top: -14, backgroundColor: COLORS.canvasWhite, borderRadius: 12, borderWidth: 2, borderColor: INK, padding: 1 },
-  nodeMeta: { alignItems: 'center', marginTop: 2, gap: 1 },
-  nodeLabel: { fontWeight: '900', color: INK, fontSize: 12, letterSpacing: 1, fontVariant: ['tabular-nums'] },
-  newTag: { position: 'absolute', top: -4, right: 6, flexDirection: 'row', alignItems: 'center', gap: 2, backgroundColor: COLORS.actionYellow, borderWidth: 1.5, borderColor: INK, borderRadius: 4, paddingHorizontal: 4, paddingVertical: 1 },
-  newTagWithKey: { right: undefined, left: 6 },
-  newTagText: { fontSize: 9, fontWeight: '900', color: INK, letterSpacing: 1 },
-  avatar: { position: 'absolute', left: -12, top: -2 },
-  avatarBubble: { width: 46, height: 46, borderRadius: 23, backgroundColor: COLORS.canvasWhite, borderWidth: 2.5, borderColor: INK, alignItems: 'center', justifyContent: 'center' },
+  skull: {
+    position: 'absolute',
+    top: 8,
+    right: 4,
+    backgroundColor: PAPER.stickerWhite,
+    borderRadius: 11,
+    borderWidth: 1.5,
+    borderColor: PAPER.kraftRim,
+    padding: 2,
+    zIndex: 6,
+  },
+  crown: {
+    position: 'absolute',
+    top: 2,
+    backgroundColor: PAPER.stickerWhite,
+    borderRadius: 12,
+    borderWidth: 1.5,
+    borderColor: PAPER.goldEdge,
+    padding: 2,
+    zIndex: 6,
+  },
+  nodeMeta: { alignItems: 'center', marginTop: -3, gap: 2 },
+  nodeNumberRibbon: {
+    alignSelf: 'center',
+  },
+  nodeNumberRibbonLocked: {
+    opacity: 0.86,
+  },
+  nodeLabel: {
+    fontFamily: MONO_FONT,
+    fontWeight: '900',
+    color: PAPER.ink,
+    fontSize: 11.5,
+    letterSpacing: 0.6,
+    fontVariant: ['tabular-nums'],
+  },
+  newRibbonWrap: {
+    position: 'absolute',
+    top: -8,
+    alignSelf: 'center',
+    zIndex: 8,
+  },
+  newRibbonWithKey: {
+    top: -10,
+  },
+  avatar: {
+    position: 'absolute',
+    left: -18,
+    top: 18,
+    zIndex: 7,
+  },
   // Golden Rescue Key nodes along the road
-  keyWrap: { position: 'absolute', width: 108, alignItems: 'center', zIndex: 4 },
-  keyHalo: { position: 'absolute', top: 0, width: 50, height: 50, borderRadius: 25, borderWidth: 3.5, borderColor: COLORS.actionYellow },
-  keyCircle: { alignItems: 'center', justifyContent: 'center', borderWidth: 2.5, borderBottomWidth: 5 },
-  keyCircleReady: { width: 50, height: 50, borderRadius: 25, backgroundColor: COLORS.actionYellow, borderColor: INK },
-  keyCircleLocked: { width: 40, height: 40, borderRadius: 20, backgroundColor: '#EFECE6', borderColor: '#A69F95', borderBottomWidth: 4 },
-  keyReadyTag: { marginTop: 3, backgroundColor: COLORS.deepOnyx, borderRadius: 999, borderWidth: 1.5, borderColor: COLORS.actionYellow, paddingHorizontal: 7, paddingVertical: 2 },
-  keyReadyText: { color: COLORS.actionYellow, fontSize: 9, fontWeight: '900', letterSpacing: 0.9 },
-  keyLockedTag: { marginTop: 2, backgroundColor: 'rgba(255,255,255,0.85)', borderRadius: 999, borderWidth: 1, borderColor: '#B8B0A4', paddingHorizontal: 6, paddingVertical: 1 },
-  keyLockedText: { color: '#7D766D', fontSize: 8, fontWeight: '900', letterSpacing: 1 },
-  keyClaimed: { width: 36, height: 36, borderRadius: 18, backgroundColor: TONE.coinPale, borderWidth: 2, borderBottomWidth: 3, borderColor: INK, alignItems: 'center', justifyContent: 'center', position: 'relative' },
-  keyClaimedDot: { position: 'absolute', bottom: -3, right: -3, width: 16, height: 16, borderRadius: 8, backgroundColor: COLORS.logicTeal, borderWidth: 1.5, borderColor: COLORS.canvasWhite, alignItems: 'center', justifyContent: 'center' },
+  keyWrap: { position: 'absolute', width: 108, alignItems: 'center', zIndex: 6 },
+  keyHalo: {
+    position: 'absolute',
+    top: 0,
+    width: 50,
+    height: 50,
+    borderRadius: 25,
+    borderWidth: 3.5,
+    borderColor: PAPER.gold,
+  },
+  keyDieCutSlot: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    minWidth: 38,
+    minHeight: 38,
+  },
+  keyCircle: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 2,
+    borderBottomWidth: 4,
+  },
+  keyCircleReady: {
+    width: 50,
+    height: 50,
+    borderRadius: 25,
+    backgroundColor: PAPER.gold,
+    borderColor: PAPER.goldEdge,
+  },
+  keyReadyTag: {
+    marginTop: 3,
+    backgroundColor: PAPER.walnut,
+    borderRadius: 8,
+    borderWidth: 1.5,
+    borderColor: PAPER.gold,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+  },
+  keyReadyText: {
+    fontFamily: DISPLAY_FONT,
+    color: PAPER.goldLight,
+    fontSize: 9,
+    fontWeight: '900',
+    letterSpacing: 0.8,
+  },
+  keyLockedTag: {
+    marginTop: 2,
+    backgroundColor: PAPER.cream,
+    borderRadius: 7,
+    borderWidth: 1.2,
+    borderColor: '#CBB89A',
+    borderBottomWidth: 2,
+    borderBottomColor: '#B29B79',
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+  },
+  keyLockedText: {
+    fontFamily: DISPLAY_FONT,
+    color: '#6E553B',
+    fontSize: 8.5,
+    fontWeight: '900',
+    letterSpacing: 0.8,
+  },
+  keyClaimed: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: PAPER.cream,
+    borderWidth: 1.5,
+    borderBottomWidth: 3,
+    borderColor: PAPER.kraftRim,
+    alignItems: 'center',
+    justifyContent: 'center',
+    position: 'relative',
+  },
+  keyClaimedDot: {
+    position: 'absolute',
+    bottom: -3,
+    right: -3,
+    width: 16,
+    height: 16,
+    borderRadius: 8,
+    backgroundColor: PAPER.teal,
+    borderWidth: 1.5,
+    borderColor: PAPER.stickerWhite,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   keyClaimedDotCheck: { color: COLORS.canvasWhite, fontSize: 9.5, fontWeight: '900', lineHeight: 11 },
-  keyWalker: { position: 'absolute', width: 40, height: 40, borderRadius: 20, backgroundColor: COLORS.canvasWhite, borderWidth: 2.5, borderColor: INK, alignItems: 'center', justifyContent: 'center', zIndex: 8 },
+  keyWalker: {
+    position: 'absolute',
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 8,
+  },
+  // Bottom CTA dock
   dock: {
+    position: 'relative',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 12,
-    paddingTop: 9,
-    backgroundColor: COLORS.ivoryCard,
-    borderTopWidth: 1,
-    borderTopColor: '#DCD5CB',
-    gap: 8,
-    overflow: 'hidden',
-    ...(Platform.OS === 'web' ? ({ contain: 'layout style' } as ViewStyle) : null),
+    paddingTop: 11,
+    backgroundColor: PAPER.cream,
+    borderTopWidth: 1.5,
+    borderTopColor: '#D0BE9E',
+    gap: 10,
+    zIndex: 12,
   },
-  dockCompact: { paddingTop: 5 },
-  dockBtn: { alignItems: 'center', width: 58 },
-  dockLabel: { fontSize: 10, fontWeight: '800', color: INK, marginTop: 2 },
-  badgeDot: { position: 'absolute', top: -2, right: 8, width: 12, height: 12, borderRadius: 6, backgroundColor: COLORS.impactRed, borderWidth: 2, borderColor: COLORS.canvasWhite },
-  playNext: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: COLORS.actionYellow, borderWidth: 2, borderBottomWidth: 5, borderColor: INK, borderRadius: 10, paddingVertical: 8, paddingHorizontal: 12, maxWidth: 260 },
-  playNextLabel: { fontWeight: '900', fontSize: 16, color: INK, letterSpacing: 1, fontVariant: ['tabular-nums'] },
-  playNextSub: { flexShrink: 1, fontSize: 12, fontWeight: '600', color: INK },
+  dockTopStitch: {
+    position: 'absolute',
+    top: 3,
+    left: 6,
+    right: 6,
+    height: 0,
+    borderTopWidth: 1.25,
+    borderStyle: 'dashed',
+    borderColor: PAPER.stitchDark,
+    zIndex: 2,
+  },
+  dockCompact: { paddingTop: 6 },
+  dockBtn: {
+    position: 'relative',
+    alignItems: 'center',
+    justifyContent: 'center',
+    minWidth: 62,
+    paddingHorizontal: 8,
+    paddingVertical: 7,
+    borderRadius: 12,
+    backgroundColor: PAPER.stickerWhite,
+    borderWidth: 1.5,
+    borderColor: '#D6C4A6',
+    borderBottomWidth: 3,
+    borderBottomColor: '#B8A280',
+    zIndex: 3,
+  },
+  dockBtnStitch: {
+    position: 'absolute',
+    top: 2.5,
+    right: 2.5,
+    bottom: 2.5,
+    left: 2.5,
+    borderRadius: 9,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: PAPER.stitchDark,
+  },
+  dockLabel: {
+    fontFamily: DISPLAY_FONT,
+    fontSize: 11,
+    fontWeight: '800',
+    color: PAPER.ink,
+    marginTop: 2,
+  },
+  badgeDot: {
+    position: 'absolute',
+    top: -4,
+    right: -3,
+    width: 13,
+    height: 13,
+    borderRadius: 6.5,
+    backgroundColor: PAPER.crimson,
+    borderWidth: 2,
+    borderColor: PAPER.stickerWhite,
+    zIndex: 6,
+  },
+  playNextSlot: {
+    flex: 1,
+    maxWidth: 272,
+    minWidth: 0,
+    zIndex: 4,
+  },
+  playNextOuter: {
+    position: 'relative',
+    flex: 1,
+    borderRadius: 13,
+    padding: 3,
+    backgroundColor: PAPER.kraft,
+    borderWidth: 1.5,
+    borderColor: PAPER.kraftRim,
+    borderBottomWidth: 4,
+    borderBottomColor: PAPER.corrugated,
+  },
+  playNextFace: {
+    ...StyleSheet.absoluteFillObject,
+    top: 3,
+    right: 3,
+    bottom: 3,
+    left: 3,
+    backgroundColor: PAPER.gold,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: PAPER.goldEdge,
+    overflow: 'hidden',
+  },
+  playNextCatchlight: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 1.5,
+    backgroundColor: PAPER_RIM.light,
+    zIndex: 2,
+  },
+  playNextStitch: {
+    position: 'absolute',
+    top: 3,
+    right: 3,
+    bottom: 3,
+    left: 3,
+    borderRadius: 7,
+    borderWidth: 1.15,
+    borderStyle: 'dashed',
+    borderColor: 'rgba(116, 79, 14, 0.42)',
+    zIndex: 3,
+  },
+  playNextRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingVertical: 7,
+    paddingHorizontal: 10,
+    zIndex: 4,
+  },
+  playNextAvatarSlot: {
+    marginTop: -12,
+    marginBottom: -4,
+    marginLeft: -2,
+    flexShrink: 0,
+    zIndex: 6,
+  },
+  playNextCopy: {
+    flex: 1,
+    minWidth: 0,
+  },
+  playNextLabel: {
+    fontFamily: DISPLAY_FONT,
+    fontWeight: '900',
+    fontSize: 16.5,
+    color: '#462D16',
+    letterSpacing: 0.6,
+    fontVariant: ['tabular-nums'],
+    flexShrink: 1,
+  },
+  playNextSub: {
+    fontFamily: BODY_FONT,
+    flexShrink: 1,
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#5A3B1E',
+  },
 });
 
 export default AdventureMap;

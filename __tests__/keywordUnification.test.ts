@@ -905,7 +905,7 @@ describe('3. Unified Sticky (wasSticky, stripSticky, Tar Pit, Piñata, burn/wipe
     const stickyBadge = pinataView.getByTestId('card-sticky-badge');
     expect(markBadge).toHaveTextContent('+18');
     expect(stickyBadge).toHaveTextContent('×2');
-    expect(StyleSheet.flatten(markBadge.props.style).backgroundColor).toBe('#DC2626');
+    expect(StyleSheet.flatten(markBadge.props.style).backgroundColor).toBe('#C93B36');
     expect(StyleSheet.flatten(stickyBadge.props.style).backgroundColor).toBe('#FEF3C7');
     expect(pinataView.getByTestId('mock-icon-delapouite/pinata')).toBeTruthy();
     expect(pinataView.getByTestId('mock-icon-delapouite/sticky-boot')).toBeTruthy();
@@ -922,7 +922,7 @@ describe('3. Unified Sticky (wasSticky, stripSticky, Tar Pit, Piñata, burn/wipe
       )
     );
     const wantedMark = wantedView.getByTestId('card-marked-badge');
-    expect(StyleSheet.flatten(wantedMark.props.style).backgroundColor).toBe('#DC2626');
+    expect(StyleSheet.flatten(wantedMark.props.style).backgroundColor).toBe('#C93B36');
     expect(wantedView.getByTestId('mock-icon-delapouite/wanted-reward')).toBeTruthy();
     wantedView.unmount();
 

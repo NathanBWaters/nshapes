@@ -331,6 +331,9 @@ interface SimTargets {
 const TAP_STREAK_WINDOW_MS = 2400;
 const TAP_STREAK_THRESHOLD = 5;
 const CENTRE_GAZE: GazeOffset = { x: 0, y: 0 };
+/** Authentic 12 FPS stop-motion cadence (83.33ms/step) for procedural creature idle & posture sampling. */
+const CREATURE_STEP_FPS = 12;
+const CREATURE_STEP_SEC = 1 / CREATURE_STEP_FPS;
 
 /**
  * The living-creature machine shared by fighters and enemies: a UI-thread phase
@@ -456,6 +459,8 @@ export function useCreatureMotion<Mood extends string, Reaction extends string>(
   const spriteIdleSec = useSharedValue(0);
   const spriteTempoSV = useSharedValue(spriteTempo);
   const targetSpriteTempoSV = useSharedValue(spriteTempo);
+  const stepAccumSec = useSharedValue(CREATURE_STEP_SEC);
+  const stepElapsedSec = useSharedValue(0);
   const reactionHitstopMs = useSharedValue<number>(
     hitstopHoldMs(reaction?.tier ?? reaction?.hitTier ?? hitTier ?? 0, reaction?.moveKind, 0)
   );
@@ -514,6 +519,8 @@ export function useCreatureMotion<Mood extends string, Reaction extends string>(
 
     if (!animate) {
       spriteTempoSV.value = spriteTempo;
+      stepAccumSec.value = CREATURE_STEP_SEC;
+      stepElapsedSec.value = 0;
       // Reduced-motion / backgrounded / skeletal-rig mode: halt pending motion lead/finish timers,
       // settle directly into the resting pose, and cancel impulse channels.
       // IMPORTANT: NEVER cancel `reactionTimerRef` here — `playReaction()` intentionally schedules
@@ -614,11 +621,13 @@ export function useCreatureMotion<Mood extends string, Reaction extends string>(
     spriteTempo,
     spriteTempoSV,
     targetSpriteTempoSV,
+    stepAccumSec,
+    stepElapsedSec,
   ]);
 
   const { easing, drift, poseSprings } = config;
 
-  // UI-thread continuous phase integrator + second-order posture solver.
+  // UI-thread 12 FPS stepped phase integrator + second-order posture solver (60 FPS hit/reaction channels stay snappy!).
   // Mutate the simulation state in place via `sim.modify` so each frame allocates zero objects.
   useGuardedFrameCallback((frameInfo) => {
     'worklet';
@@ -638,51 +647,67 @@ export function useCreatureMotion<Mood extends string, Reaction extends string>(
     spriteTempoSV.value = nextTempo;
     spriteIdleSec.value += dt * nextTempo;
 
+    // Quantize procedural rig sampling to 12 FPS (`Math.floor(t * 12) / 12`) for stop-motion paper standee feel
+    const prevStepIdx = Math.floor(stepElapsedSec.value * CREATURE_STEP_FPS);
+    const nextElapsed = (stepElapsedSec.value + dt) % 10000;
+    stepElapsedSec.value = nextElapsed;
+    const currStepIdx = Math.floor(nextElapsed * CREATURE_STEP_FPS);
+    stepAccumSec.value += dt;
+    if (currStepIdx === prevStepIdx && stepAccumSec.value < CREATURE_STEP_SEC) {
+      return;
+    }
+    const stepDt = stepAccumSec.value > 0.1 ? 0.1 : stepAccumSec.value;
+    stepAccumSec.value = 0;
+    const springHalfDt = stepDt * 0.5;
+
     const stepSim = <T extends SimState>(cur: T): T => {
       'worklet';
       const tgt = targets.value;
       if (atlasBakedIdle) {
         // Baked sprite-atlas rigs skip procedural idle breath/sway/posture springs; keep only urgency tremor
-        const wagHz = expApproach(cur.wagHz, tgt.rates.wagHz, easing.wagHz, dt);
+        const wagHz = expApproach(cur.wagHz, tgt.rates.wagHz, easing.wagHz, stepDt);
         cur.wagHz = wagHz;
-        cur.tremorBlend = expApproach(cur.tremorBlend, tgt.tremor, easing.tremor, dt);
-        cur.wagPhase = advancePhase(cur.wagPhase, wagHz, dt);
+        cur.tremorBlend = expApproach(cur.tremorBlend, tgt.tremor, easing.tremor, stepDt);
+        cur.wagPhase = advancePhase(cur.wagPhase, wagHz, stepDt);
         return cur;
       }
-      const breathHz = expApproach(cur.breathHz, tgt.rates.breathHz, easing.breathHz, dt);
-      const wagHz = expApproach(cur.wagHz, tgt.rates.wagHz, easing.wagHz, dt);
-      const swayHz = expApproach(cur.swayHz, tgt.rates.swayHz, easing.swayHz, dt);
+      const breathHz = expApproach(cur.breathHz, tgt.rates.breathHz, easing.breathHz, stepDt);
+      const wagHz = expApproach(cur.wagHz, tgt.rates.wagHz, easing.wagHz, stepDt);
+      const swayHz = expApproach(cur.swayHz, tgt.rates.swayHz, easing.swayHz, stepDt);
 
       cur.breathHz = breathHz;
       cur.wagHz = wagHz;
       cur.swayHz = swayHz;
-      cur.breathAmpScale = expApproach(cur.breathAmpScale, tgt.rates.breathAmpScale, easing.breathAmp, dt);
-      cur.wagAmpScale = expApproach(cur.wagAmpScale, tgt.rates.wagAmpScale, easing.wagAmp, dt);
-      cur.swayAmpScale = expApproach(cur.swayAmpScale, tgt.rates.swayAmpScale, easing.swayAmp, dt);
-      cur.bounceBlend = expApproach(cur.bounceBlend, tgt.bounce, easing.bounce, dt);
-      cur.tremorBlend = expApproach(cur.tremorBlend, tgt.tremor, easing.tremor, dt);
-      cur.breathPhase = advancePhase(cur.breathPhase, breathHz, dt);
-      cur.wagPhase = advancePhase(cur.wagPhase, wagHz, dt);
-      cur.swayPhase = advancePhase(cur.swayPhase, swayHz, dt);
-      cur.driftPhase = advancePhase(cur.driftPhase, drift.base + drift.perBreathHz * breathHz, dt);
+      cur.breathAmpScale = expApproach(cur.breathAmpScale, tgt.rates.breathAmpScale, easing.breathAmp, stepDt);
+      cur.wagAmpScale = expApproach(cur.wagAmpScale, tgt.rates.wagAmpScale, easing.wagAmp, stepDt);
+      cur.swayAmpScale = expApproach(cur.swayAmpScale, tgt.rates.swayAmpScale, easing.swayAmp, stepDt);
+      cur.bounceBlend = expApproach(cur.bounceBlend, tgt.bounce, easing.bounce, stepDt);
+      cur.tremorBlend = expApproach(cur.tremorBlend, tgt.tremor, easing.tremor, stepDt);
+      cur.breathPhase = advancePhase(cur.breathPhase, breathHz, stepDt);
+      cur.wagPhase = advancePhase(cur.wagPhase, wagHz, stepDt);
+      cur.swayPhase = advancePhase(cur.swayPhase, swayHz, stepDt);
+      cur.driftPhase = advancePhase(cur.driftPhase, drift.base + drift.perBreathHz * breathHz, stepDt);
 
       const p = tgt.pose;
       const k = poseSprings;
-      stepSecondOrderInPlace(cur.leanX, p.leanX, dt, k.leanX[0] * springFreqScale, k.leanX[1], k.leanX[2]);
-      stepSecondOrderInPlace(cur.leanY, p.leanY, dt, k.leanY[0] * springFreqScale, k.leanY[1], k.leanY[2]);
-      stepSecondOrderInPlace(cur.bodyTilt, p.bodyTiltDeg, dt, k.bodyTilt[0] * springFreqScale, k.bodyTilt[1], k.bodyTilt[2]);
-      stepSecondOrderInPlace(cur.headTilt, p.headTiltDeg, dt, k.headTilt[0] * springFreqScale, k.headTilt[1], k.headTilt[2]);
-      stepSecondOrderInPlace(cur.headY, p.headY, dt, k.headY[0] * springFreqScale, k.headY[1], k.headY[2]);
-      stepSecondOrderInPlace(cur.leftEar, p.leftEarDeg, dt, k.leftEar[0] * springFreqScale, k.leftEar[1], k.leftEar[2]);
-      stepSecondOrderInPlace(cur.rightEar, p.rightEarDeg, dt, k.rightEar[0] * springFreqScale, k.rightEar[1], k.rightEar[2]);
-      stepSecondOrderInPlace(
-        cur.postureStretchY,
-        p.postureStretchY,
-        dt,
-        k.postureStretchY[0] * springFreqScale,
-        k.postureStretchY[1],
-        k.postureStretchY[2]
-      );
+      // Two half-steps keep `springHalfDt <= 0.05s` so second-order springs track exact real-time velocity at 12 FPS
+      for (let sub = 0; sub < 2; sub++) {
+        stepSecondOrderInPlace(cur.leanX, p.leanX, springHalfDt, k.leanX[0] * springFreqScale, k.leanX[1], k.leanX[2]);
+        stepSecondOrderInPlace(cur.leanY, p.leanY, springHalfDt, k.leanY[0] * springFreqScale, k.leanY[1], k.leanY[2]);
+        stepSecondOrderInPlace(cur.bodyTilt, p.bodyTiltDeg, springHalfDt, k.bodyTilt[0] * springFreqScale, k.bodyTilt[1], k.bodyTilt[2]);
+        stepSecondOrderInPlace(cur.headTilt, p.headTiltDeg, springHalfDt, k.headTilt[0] * springFreqScale, k.headTilt[1], k.headTilt[2]);
+        stepSecondOrderInPlace(cur.headY, p.headY, springHalfDt, k.headY[0] * springFreqScale, k.headY[1], k.headY[2]);
+        stepSecondOrderInPlace(cur.leftEar, p.leftEarDeg, springHalfDt, k.leftEar[0] * springFreqScale, k.leftEar[1], k.leftEar[2]);
+        stepSecondOrderInPlace(cur.rightEar, p.rightEarDeg, springHalfDt, k.rightEar[0] * springFreqScale, k.rightEar[1], k.rightEar[2]);
+        stepSecondOrderInPlace(
+          cur.postureStretchY,
+          p.postureStretchY,
+          springHalfDt,
+          k.postureStretchY[0] * springFreqScale,
+          k.postureStretchY[1],
+          k.postureStretchY[2]
+        );
+      }
       return cur;
     };
 

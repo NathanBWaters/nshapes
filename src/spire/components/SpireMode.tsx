@@ -12,6 +12,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { StyleSheet, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { PAPER } from '@/utils/colors';
 import type { CharacterName } from '@/types';
 import { band, music, setMusicEnabled, setSfxOverride, sfx } from '@/audio';
 import { setAudioEnabled } from '@/utils/sounds';
@@ -1261,9 +1262,9 @@ const SpireMode: React.FC<Props> = ({
 };
 
 const st = StyleSheet.create({
-  shell: { flex: 1, backgroundColor: '#2B2118', overflow: 'hidden' },
+  shell: { flex: 1, backgroundColor: PAPER.walnut, overflow: 'hidden' },
   screenWrap: { flex: 1 },
-  root: { flex: 1, backgroundColor: '#2B2118' },
+  root: { flex: 1, backgroundColor: PAPER.walnut },
   roomViewport: { flex: 1, overflow: 'hidden' },
 });
 

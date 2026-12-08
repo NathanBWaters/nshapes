@@ -17,11 +17,13 @@ import {
   Text,
   TouchableOpacity,
   View,
+  useWindowDimensions,
 } from 'react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
-import { COLORS, RADIUS } from '@/utils/colors';
+import { Path, Svg } from 'react-native-svg';
+import { COLORS, PAPER, PAPER_SHADOW, RADIUS } from '@/utils/colors';
 import { WEB_POINTER } from '@/utils/webStyle';
-import { MONO_FONT } from '@/utils/fonts';
+import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
 import { playSound } from '@/utils/sounds';
 import { triggerHaptic } from '@/utils/haptics';
 import {
@@ -39,6 +41,12 @@ import Animated from 'react-native-reanimated';
 import { KEY_PRIORITY, useKeyboardNav } from '@/hooks/useKeyboardNav';
 import Icon from './Icon';
 import { MotionModal } from './MotionModal';
+import {
+  CorrugatedFrame,
+  PaperTextureLayer,
+  ScallopedHeader,
+  StitchedButton,
+} from './papercraft';
 import { useModalMotion } from './ScreenTransition';
 
 export interface KeybindingSheetProps {
@@ -72,6 +80,8 @@ const KeybindingSheet: React.FC<KeybindingSheetProps> = ({
   profileId = 'default',
 }) => {
   const insets = useContext(SafeAreaInsetsContext) ?? NO_INSETS;
+  const { height: winH } = useWindowDimensions();
+  const maxInnerSheetH = Math.max(260, Math.floor((winH - insets.top - insets.bottom - 20) * 0.92) - 22);
   const bindings = useKeybindings(profileId);
   const [listeningAction, setListeningAction] = useState<KeyAction | null>(null);
   const [bindMode, setBindMode] = useState<'replace' | 'add'>('replace');
@@ -200,23 +210,47 @@ const KeybindingSheet: React.FC<KeybindingSheetProps> = ({
       >
         <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.overlayBackdrop, backdropStyle]} />
         <Animated.View style={[styles.container, panelStyle]}>
-          <View style={styles.header}>
-            <View style={styles.headerTitleRow}>
-              <Icon name="lorc/gear-hammer" size={20} color={COLORS.canvasWhite} noShadow />
-              <Text style={styles.headerText}>KEYBOARD CONTROLS</Text>
-            </View>
-            <TouchableOpacity
-              testID="keybinding-close"
-              onPress={handleClose}
-              accessibilityRole="button"
-              accessibilityLabel="Close Keyboard Controls"
-              style={styles.closeButton}
-            >
-              <Icon name="lorc/cross-mark" size={16} color={COLORS.canvasWhite} noShadow />
-            </TouchableOpacity>
-          </View>
+          <CorrugatedFrame
+            framePadding={7}
+            corrugatedDepth={6}
+            innerTone="cream"
+            stitched
+            showStackedPages={false}
+            style={styles.frameOuter}
+            innerStyle={[styles.frameInner, { maxHeight: maxInnerSheetH }]}
+          >
+            <PaperTextureLayer tone="cream" opacity={0.55} />
+            <ScallopedHeader
+              tone="teal"
+              title="KEYBOARD CONTROLS"
+              usePaperTitle
+              icon="lorc/gear-hammer"
+              rightSlot={
+                <TouchableOpacity
+                  testID="keybinding-close"
+                  onPress={handleClose}
+                  accessibilityRole="button"
+                  accessibilityLabel="Close Keyboard Controls"
+                  style={styles.closeButton}
+                >
+                  <View pointerEvents="none" style={styles.closeButtonStitch} />
+                  {Svg && Path ? (
+                    <Svg width={15} height={15} viewBox="0 0 16 16">
+                      <Path
+                        d="M3.5 3.5L12.5 12.5M12.5 3.5L3.5 12.5"
+                        stroke={PAPER.cream}
+                        strokeWidth={2.4}
+                        strokeLinecap="round"
+                      />
+                    </Svg>
+                  ) : (
+                    <Text style={styles.closeFallbackText}>X</Text>
+                  )}
+                </TouchableOpacity>
+              }
+            />
 
-          <Animated.View style={[{ flexShrink: 1 }, contentStyle]}>
+            <Animated.View style={[{ flexShrink: 1, minHeight: 0 }, contentStyle]}>
           {listeningAction && (
             <View style={styles.listeningBanner} testID="keybinding-listening-banner">
               <View style={styles.listeningCol}>
@@ -390,15 +424,18 @@ const KeybindingSheet: React.FC<KeybindingSheetProps> = ({
             </TouchableOpacity>
           </ScrollView>
 
-          <TouchableOpacity
-            testID="keybinding-done"
-            style={styles.doneButton}
-            onPress={handleClose}
-            accessibilityRole="button"
-          >
-            <Text style={styles.doneButtonText}>DONE</Text>
-          </TouchableOpacity>
+          <View style={styles.doneBar}>
+            <StitchedButton
+              testID="keybinding-done"
+              variant="gold"
+              size="md"
+              fullWidth
+              label="DONE"
+              onPress={handleClose}
+            />
+          </View>
           </Animated.View>
+          </CorrugatedFrame>
         </Animated.View>
       </View>
     </MotionModal>
@@ -413,54 +450,53 @@ const styles = StyleSheet.create({
     padding: 12,
   },
   overlayBackdrop: {
-    backgroundColor: 'rgba(18, 18, 18, 0.74)',
+    backgroundColor: 'rgba(24, 18, 14, 0.74)',
   },
   container: {
-    backgroundColor: COLORS.canvasWhite,
-    borderRadius: RADIUS.module,
-    borderWidth: 2.5,
-    borderBottomWidth: 6,
-    borderColor: COLORS.slateCharcoal,
     width: '100%',
-    maxWidth: 460,
-    maxHeight: '92%',
+    maxWidth: 468,
+    maxHeight: '94%',
+  },
+  frameOuter: {
+    width: '100%',
+  },
+  frameInner: {
+    flexShrink: 1,
     overflow: 'hidden',
   },
-  header: {
-    backgroundColor: COLORS.tealSurface,
-    paddingVertical: 10,
-    paddingHorizontal: 14,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    gap: 10,
-  },
-  headerTitleRow: {
-    flex: 1,
-    minWidth: 0,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  headerText: {
-    flexShrink: 1,
-    color: COLORS.canvasWhite,
-    fontSize: 16,
-    fontWeight: '800',
-    letterSpacing: 0.8,
-  },
   closeButton: {
+    position: 'relative',
     minWidth: 44,
     minHeight: 44,
     borderRadius: 22,
-    backgroundColor: 'rgba(0, 0, 0, 0.22)',
+    backgroundColor: PAPER.walnut,
+    borderWidth: 2,
+    borderColor: PAPER.cream,
     justifyContent: 'center',
     alignItems: 'center',
+    ...PAPER_SHADOW.sm,
+  },
+  closeButtonStitch: {
+    position: 'absolute',
+    top: 3,
+    right: 3,
+    bottom: 3,
+    left: 3,
+    borderRadius: 19,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: PAPER.stitchLight,
+  },
+  closeFallbackText: {
+    fontFamily: DISPLAY_FONT,
+    fontSize: 14,
+    fontWeight: '900',
+    color: PAPER.cream,
   },
   listeningBanner: {
-    backgroundColor: COLORS.actionYellow,
+    backgroundColor: PAPER.gold,
     borderBottomWidth: 2,
-    borderBottomColor: COLORS.slateCharcoal,
+    borderBottomColor: PAPER.goldEdge,
     paddingHorizontal: 14,
     paddingVertical: 10,
     flexDirection: 'row',
@@ -474,15 +510,17 @@ const styles = StyleSheet.create({
   },
   listeningTitle: {
     flexShrink: 1,
+    fontFamily: DISPLAY_FONT,
     fontSize: 13,
     fontWeight: '800',
-    color: COLORS.deepOnyx,
+    color: PAPER.ink,
   },
   listeningSub: {
     flexShrink: 1,
+    fontFamily: BODY_FONT,
     fontSize: 11,
     fontWeight: '600',
-    color: COLORS.slateCharcoal,
+    color: PAPER.ink,
     marginTop: 2,
   },
   cancelListenBtn: {
@@ -490,41 +528,42 @@ const styles = StyleSheet.create({
     minWidth: 64,
     paddingHorizontal: 12,
     borderRadius: RADIUS.button,
-    backgroundColor: COLORS.canvasWhite,
+    backgroundColor: PAPER.cream,
     borderWidth: 1.5,
-    borderColor: COLORS.slateCharcoal,
+    borderColor: PAPER.kraftRim,
     justifyContent: 'center',
     alignItems: 'center',
   },
   cancelListenText: {
     fontSize: 12,
     fontWeight: '800',
-    color: COLORS.deepOnyx,
+    color: PAPER.ink,
   },
   statusBanner: {
-    backgroundColor: '#E6F4F1',
+    backgroundColor: '#E3F3EE',
     borderBottomWidth: 1,
-    borderBottomColor: COLORS.tealSurface,
+    borderBottomColor: PAPER.teal,
     paddingHorizontal: 14,
     paddingVertical: 8,
   },
   statusText: {
     fontSize: 12,
     fontWeight: '700',
-    color: COLORS.tealSurface,
+    color: PAPER.teal,
   },
   scrollArea: {
     flexShrink: 1,
+    minHeight: 0,
   },
   content: {
     padding: 14,
     gap: 12,
   },
   sectionBox: {
-    backgroundColor: COLORS.paperBeige,
+    backgroundColor: PAPER.creamDeep,
     borderRadius: RADIUS.module,
     borderWidth: 1.5,
-    borderColor: '#D6CFC4',
+    borderColor: '#D6C6AC',
     padding: 10,
     gap: 8,
   },
@@ -757,23 +796,10 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     color: COLORS.redSurface,
   },
-  doneButton: {
-    backgroundColor: COLORS.actionYellow,
-    margin: 14,
-    marginTop: 0,
-    minHeight: 48,
-    borderRadius: RADIUS.button,
-    borderWidth: 2,
-    borderBottomWidth: 4,
-    borderColor: COLORS.slateCharcoal,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  doneButtonText: {
-    color: COLORS.deepOnyx,
-    fontSize: 15,
-    fontWeight: '900',
-    letterSpacing: 0.8,
+  doneBar: {
+    paddingHorizontal: 14,
+    paddingTop: 4,
+    paddingBottom: 12,
   },
 });
 

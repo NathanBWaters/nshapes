@@ -130,6 +130,9 @@ const ATTACK_STEP_MS = 1000 / ENEMY_CLIPS.attack.fps; // 50ms
 const TAUNT_STEP_MS = 1000 / ENEMY_CLIPS.taunt.fps; // 62.5ms
 const HURT_STEP_MS = 1000 / ENEMY_CLIPS.hurt.fps; // 62.5ms
 const SLEEPY_STEP_MS = 1000 / ENEMY_CLIPS.sleepy.fps; // 125ms
+/** Authentic 12 FPS stop-motion anime cadence for idle paper-standee sprite sampling. */
+const SPRITE_STOP_MOTION_FPS = 12;
+const SPRITE_STOP_MOTION_STEP_SEC = 1 / SPRITE_STOP_MOTION_FPS;
 /** 2-frame living moving-hold cadence (8fps = 125ms/frame) for windup[34..35] & victory[46..47] */
 const MOVING_HOLD_STEP_MS = 125;
 /** Soft 2-frame entry blend into taunt[44] crouch/smirk */
@@ -179,14 +182,22 @@ function evaluateEnemySpriteFrame(
   }
 
   if (mode === MODE_IDLE) {
+    const safeIdleFps = idleFps > 0 ? idleFps : ENEMY_CLIPS.idle.fps;
     if (useLightweight === 1) {
+      const lwSec = (lightweightStep > 0 ? lightweightStep : 0) / safeIdleFps;
+      const steppedSec =
+        Math.floor(lwSec / SPRITE_STOP_MOTION_STEP_SEC) * SPRITE_STOP_MOTION_STEP_SEC;
+      const rawLwStep = Math.floor(steppedSec * safeIdleFps);
       const s =
-        ((Math.floor(lightweightStep) % ENEMY_IDLE_FRAME_COUNT) + ENEMY_IDLE_FRAME_COUNT) %
+        ((rawLwStep % ENEMY_IDLE_FRAME_COUNT) + ENEMY_IDLE_FRAME_COUNT) %
         ENEMY_IDLE_FRAME_COUNT;
       return (s + idleBaseFrame) % ENEMY_IDLE_FRAME_COUNT;
     }
-    const deltaSec = idleSec - idleEpochSec;
-    const rawStep = Math.floor((deltaSec > 0 ? deltaSec : 0) * idleFps);
+    const rawDeltaSec = idleSec - idleEpochSec;
+    const positiveSec = rawDeltaSec > 0 ? rawDeltaSec : 0;
+    const steppedSec =
+      Math.floor(positiveSec / SPRITE_STOP_MOTION_STEP_SEC) * SPRITE_STOP_MOTION_STEP_SEC;
+    const rawStep = Math.floor(steppedSec * safeIdleFps);
     const step =
       ((rawStep % ENEMY_IDLE_FRAME_COUNT) + ENEMY_IDLE_FRAME_COUNT) % ENEMY_IDLE_FRAME_COUNT;
     return (idleBaseFrame + step) % ENEMY_IDLE_FRAME_COUNT;
@@ -254,14 +265,22 @@ function evaluateEnemySpriteFrame(
 
   if (mode === MODE_WAKE) {
     if (elapsedMs < SLEEPY_STEP_MS) return 58;
+    const safeIdleFps = idleFps > 0 ? idleFps : ENEMY_CLIPS.idle.fps;
     if (useLightweight === 1) {
+      const lwSec = (lightweightStep > 0 ? lightweightStep : 0) / safeIdleFps;
+      const steppedSec =
+        Math.floor(lwSec / SPRITE_STOP_MOTION_STEP_SEC) * SPRITE_STOP_MOTION_STEP_SEC;
+      const rawLwStep = Math.floor(steppedSec * safeIdleFps);
       const s =
-        ((Math.floor(lightweightStep) % ENEMY_IDLE_FRAME_COUNT) + ENEMY_IDLE_FRAME_COUNT) %
+        ((rawLwStep % ENEMY_IDLE_FRAME_COUNT) + ENEMY_IDLE_FRAME_COUNT) %
         ENEMY_IDLE_FRAME_COUNT;
       return s;
     }
-    const deltaSec = idleSec - idleEpochSec;
-    const rawStep = Math.floor((deltaSec > 0 ? deltaSec : 0) * idleFps);
+    const rawDeltaSec = idleSec - idleEpochSec;
+    const positiveSec = rawDeltaSec > 0 ? rawDeltaSec : 0;
+    const steppedSec =
+      Math.floor(positiveSec / SPRITE_STOP_MOTION_STEP_SEC) * SPRITE_STOP_MOTION_STEP_SEC;
+    const rawStep = Math.floor(steppedSec * safeIdleFps);
     return ((rawStep % ENEMY_IDLE_FRAME_COUNT) + ENEMY_IDLE_FRAME_COUNT) % ENEMY_IDLE_FRAME_COUNT;
   }
 

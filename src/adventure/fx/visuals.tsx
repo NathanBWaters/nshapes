@@ -6,7 +6,7 @@
  * transforms and opacity move, so the pieces stay cheap on a phone.
  */
 import React, { useEffect } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Platform, StyleSheet, Text, View, type TextStyle } from 'react-native';
 import Animated, {
   cancelAnimation,
   ReduceMotion,
@@ -20,12 +20,13 @@ import Animated, {
   type EasingFunctionFactory,
   type SharedValue,
 } from 'react-native-reanimated';
-import { Svg, Circle, Line, Path, Polygon } from 'react-native-svg';
+import { Svg, Circle, Path, Polygon } from 'react-native-svg';
 import Card from '@/components/Card';
 import { CARD_MOTION } from '@/components/CardMotion';
 import type { Card as CardType, WeaponRarity } from '@/types';
 import { WeaponArtwork, hasWeaponArtwork } from '@/components/weapons/WeaponArtwork';
-import { COLORS } from '@/utils/colors';
+import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
+import { DISPLAY_FONT } from '@/utils/fonts';
 import { ACCESSIBLE, EASE, MS, STAGGER, STAYS, exitMs, sampleArcPoint } from '@/utils/motion';
 import type { SynergyAttrId } from '../types';
 import { CardMorphGlyph, SYNERGY_CARD_MORPHS } from './cardMorphs';
@@ -35,9 +36,28 @@ import { FX_BUDGET } from './script';
 import type { BigHitTier, HitTier, Point, Rect, SweepKind } from './types';
 
 const INK = COLORS.slateCharcoal;
-/** High-contrast dark ink outline for hit sparks, shockwaves & 4-stage explosions. */
+/** Legacy dark ring test token (`#161412`) kept on Ring's outer circle; cut-paper shards/bursts use warm sepia `SEPIA_INK`. */
 const CHARCOAL_INK = '#161412';
-const WHITE = COLORS.canvasWhite;
+const SEPIA_INK = PAPER.ink;
+const WHITE = PAPER.stickerWhite;
+const PAPER_CAST = 'rgba(54, 41, 32, 0.28)';
+
+/** Web-safe thick die-cut cream sticker outline + warm sepia-red comic paper shadow for bold impact numbers. */
+const WEB_PAPER_STAMP_SHADOW: TextStyle | undefined =
+  Platform.OS === 'web'
+    ? ({
+        textShadow:
+          '2px 0 0 #FBF8F1, -2px 0 0 #FBF8F1, 0 2px 0 #FBF8F1, 0 -2px 0 #FBF8F1, 1.5px 1.5px 0 #FBF8F1, -1.5px -1.5px 0 #FBF8F1, 1.5px -1.5px 0 #FBF8F1, -1.5px 1.5px 0 #FBF8F1, 2.5px 4px 0 rgba(54, 28, 18, 0.58)',
+      } as unknown as TextStyle)
+    : undefined;
+
+const WEB_PAPER_LEAD_SHADOW: TextStyle | undefined =
+  Platform.OS === 'web'
+    ? ({
+        textShadow:
+          '2.5px 0 0 #FBF8F1, -2.5px 0 0 #FBF8F1, 0 2.5px 0 #FBF8F1, 0 -2.5px 0 #FBF8F1, 2px 2px 0 #FBF8F1, -2px -2px 0 #FBF8F1, 2px -2px 0 #FBF8F1, -2px 2px 0 #FBF8F1, 3px 5px 0 rgba(74, 24, 18, 0.72)',
+      } as unknown as TextStyle)
+    : undefined;
 
 export const centerOf = (r: Rect): Point => ({ x: r.x + r.w / 2, y: r.y + r.h / 2 });
 
@@ -97,8 +117,21 @@ const Dot: React.FC<{ from: Point; to: Point; delay: number; ms: number; size: n
     };
   });
   return (
-    <Animated.View pointerEvents="none" style={[st.abs, { width: size, height: size, borderRadius: size / 2, backgroundColor: color }, head && st.inked, style]}>
-      {head && <View style={[st.core, { width: size * 0.36, height: size * 0.36, borderRadius: size * 0.18 }]} />}
+    <Animated.View
+      pointerEvents="none"
+      style={[
+        st.abs,
+        {
+          width: size,
+          height: size,
+          borderRadius: size / 2,
+          backgroundColor: color,
+        },
+        head ? st.paperOrbHead : st.paperOrbTail,
+        style,
+      ]}
+    >
+      {head && <View style={[st.core, { width: size * 0.34, height: size * 0.34, borderRadius: size * 0.17 }]} />}
     </Animated.View>
   );
 };
@@ -149,7 +182,7 @@ export const Ring: React.FC<{ at: Point; delay?: number; size: number; color: st
     };
   });
   const c = size / 2;
-  const outerStroke = width + 2.5;
+  const outerStroke = width + 1.8;
   const r = Math.max(2, c - outerStroke / 2 - 1);
   return (
     <Animated.View
@@ -158,7 +191,7 @@ export const Ring: React.FC<{ at: Point; delay?: number; size: number; color: st
       style={[st.abs, { left: at.x - c, top: at.y - c, width: size, height: size }, style]}
     >
       <Svg width={size} height={size}>
-        <Circle cx={c} cy={c} r={r} fill="none" stroke={CHARCOAL_INK} strokeWidth={outerStroke} />
+        <Circle cx={c} cy={c} r={r} fill="none" stroke={CHARCOAL_INK} strokeWidth={outerStroke} opacity={0.78} />
         <Circle cx={c} cy={c} r={r} fill="none" stroke={color} strokeWidth={width} />
       </Svg>
     </Animated.View>
@@ -212,7 +245,7 @@ export const TICK_RAYS: Record<HitTier, readonly TickRaySpec[]> = {
 };
 
 /**
- * Deterministic asymmetric comic-book impact sparks outlined in `#161412` ink.
+ * Deterministic asymmetric cut-paper anime speed wedges outlined in cream die-cut rim + ink.
  * Expands continuously across hitstop with an open center.
  */
 export const Ticks: React.FC<{ at: Point; delay?: number; size: number; color: string; ms?: number; tier?: HitTier; testID?: string }> = ({
@@ -231,7 +264,7 @@ export const Ticks: React.FC<{ at: Point; delay?: number; size: number; color: s
   }));
   const c = size / 2;
   const rays = TICK_RAYS[tier];
-  const innerR = c * 0.34;
+  const innerR = c * 0.32;
   return (
     <Animated.View
       pointerEvents="none"
@@ -243,31 +276,33 @@ export const Ticks: React.FC<{ at: Point; delay?: number; size: number; color: s
           const rad = (ray.deg * Math.PI) / 180;
           const cos = Math.cos(rad);
           const sin = Math.sin(rad);
+          const nx = -sin;
+          const ny = cos;
           const outerR = Math.min(c - 3, innerR + size * ray.len);
-          const x1 = c + cos * innerR;
-          const y1 = c + sin * innerR;
-          const x2 = c + cos * outerR;
-          const y2 = c + sin * outerR;
+          // Tapered cut-paper speed wedge: sharp needle at inner impact, flared cut-paper base at outer tip
+          const halfBase = ray.thick * 0.92;
+          const halfTip = Math.max(0.8, ray.thick * 0.22);
+          const tipX = c + cos * innerR;
+          const tipY = c + sin * innerR;
+          const outX = c + cos * outerR;
+          const outY = c + sin * outerR;
+          const pts = [
+            `${(tipX + nx * halfTip).toFixed(1)},${(tipY + ny * halfTip).toFixed(1)}`,
+            `${(outX + nx * halfBase).toFixed(1)},${(outY + ny * halfBase).toFixed(1)}`,
+            `${(outX - nx * halfBase).toFixed(1)},${(outY - ny * halfBase).toFixed(1)}`,
+            `${(tipX - nx * halfTip).toFixed(1)},${(tipY - ny * halfTip).toFixed(1)}`,
+          ].join(' ');
+          const shadowPts = [
+            `${(tipX + nx * halfTip + 1.5).toFixed(1)},${(tipY + ny * halfTip + 2).toFixed(1)}`,
+            `${(outX + nx * halfBase + 1.5).toFixed(1)},${(outY + ny * halfBase + 2).toFixed(1)}`,
+            `${(outX - nx * halfBase + 1.5).toFixed(1)},${(outY - ny * halfBase + 2).toFixed(1)}`,
+            `${(tipX - nx * halfTip + 1.5).toFixed(1)},${(tipY - ny * halfTip + 2).toFixed(1)}`,
+          ].join(' ');
           return (
             <React.Fragment key={idx}>
-              <Line
-                x1={x1}
-                y1={y1}
-                x2={x2}
-                y2={y2}
-                stroke={CHARCOAL_INK}
-                strokeWidth={ray.thick + 3}
-                strokeLinecap="round"
-              />
-              <Line
-                x1={x1}
-                y1={y1}
-                x2={x2}
-                y2={y2}
-                stroke={color}
-                strokeWidth={ray.thick}
-                strokeLinecap="round"
-              />
+              <Polygon points={shadowPts} fill={PAPER_CAST} />
+              <Polygon points={pts} fill={WHITE} stroke={WHITE} strokeWidth={3.2} strokeLinejoin="round" />
+              <Polygon points={pts} fill={idx % 2 === 0 ? color : PAPER.gold} stroke={SEPIA_INK} strokeWidth={1.2} strokeLinejoin="round" />
             </React.Fragment>
           );
         })}
@@ -276,12 +311,19 @@ export const Ticks: React.FC<{ at: Point; delay?: number; size: number; color: s
   );
 };
 
-const starPoints = (spikes: number, outer: number, inner: number, c: number): string => {
+const starPoints = (
+  spikes: number,
+  outer: number,
+  inner: number,
+  cx: number,
+  cy = cx,
+  phaseRad = 0
+): string => {
   const pts: string[] = [];
   for (let i = 0; i < spikes * 2; i++) {
     const r = i % 2 === 0 ? outer : inner;
-    const a = (Math.PI * i) / spikes - Math.PI / 2;
-    pts.push(`${(c + Math.cos(a) * r).toFixed(1)},${(c + Math.sin(a) * r).toFixed(1)}`);
+    const a = (Math.PI * i) / spikes - Math.PI / 2 + phaseRad;
+    pts.push(`${(cx + Math.cos(a) * r).toFixed(1)},${(cy + Math.sin(a) * r).toFixed(1)}`);
   }
   return pts.join(' ');
 };
@@ -290,9 +332,9 @@ const starPoints = (spikes: number, outer: number, inner: number, c: number): st
 export const STARBURST_DEFAULT_MS = 220;
 
 /**
- * Fast contracting comic impact burst: crisp full-opacity peak over
- * 0..48% (~105 ms), then fades while contracting `1.12 → 0.72` so the foe's
- * hitstop expression reads clearly right after impact.
+ * Layered jagged cut-paper anime starburst: cast paper drop shadow → cream die-cut rim →
+ * crimson/accent spikes → offset flame-orange spikes → sunny yellow core → cream highlight.
+ * Contracts cleanly over 220 ms so the foe's hitstop expression reads right after impact.
  */
 export const Starburst: React.FC<{ at: Point; delay?: number; size: number; color: string; ms?: number; bigTier?: BigHitTier; testID?: string }> = ({
   at,
@@ -315,8 +357,10 @@ export const Starburst: React.FC<{ at: Point; delay?: number; size: number; colo
     };
   });
   const c = size / 2;
-  const outerFill = bigTier >= 5 ? '#F5B800' : bigTier === 4 ? '#C084FC' : color;
-  const midFill = bigTier >= 5 ? '#DB2777' : '#FFE45C';
+  const spikes = bigTier >= 4 ? 13 : 11;
+  const outerFill = bigTier >= 5 ? '#E8A825' : bigTier === 4 ? '#9A5AC4' : color;
+  const midFill = bigTier >= 5 ? PAPER.crimson : '#E86B24';
+  const coreFill = '#F6C844';
   return (
     <Animated.View
       pointerEvents="none"
@@ -324,10 +368,36 @@ export const Starburst: React.FC<{ at: Point; delay?: number; size: number; colo
       style={[st.abs, { left: at.x - c, top: at.y - c, width: size, height: size }, style]}
     >
       <Svg width={size} height={size}>
-        <Polygon points={starPoints(bigTier >= 4 ? 13 : 11, c - 2, c * 0.58, c)} fill={outerFill} stroke={CHARCOAL_INK} strokeWidth={2.5} strokeLinejoin="round" />
-        <Polygon points={starPoints(9, c * 0.56, c * 0.3, c)} fill={midFill} />
-        {bigTier >= 4 && <Polygon points={starPoints(8, c * 0.42, c * 0.22, c)} fill="#FFE84D" />}
-        <Polygon points={starPoints(6, c * 0.26, c * 0.12, c)} fill={WHITE} />
+        {/* Cast cut-paper shadow */}
+        <Polygon points={starPoints(spikes, c - 3, c * 0.56, c + 2.2, c + 3)} fill={PAPER_CAST} />
+        {/* Warm cream die-cut outer paper edge */}
+        <Polygon
+          points={starPoints(spikes, c - 2.5, c * 0.56, c, c)}
+          fill={WHITE}
+          stroke={WHITE}
+          strokeWidth={4.5}
+          strokeLinejoin="round"
+        />
+        {/* Outer crimson / accent cut-paper starburst */}
+        <Polygon
+          points={starPoints(spikes, c - 3.5, c * 0.54, c, c)}
+          fill={outerFill}
+          stroke={SEPIA_INK}
+          strokeWidth={1.6}
+          strokeLinejoin="round"
+        />
+        {/* Offset flame-orange paper layer */}
+        <Polygon
+          points={starPoints(9, c * 0.72, c * 0.36, c, c, 0.19)}
+          fill={midFill}
+          stroke={SEPIA_INK}
+          strokeWidth={1.1}
+          strokeLinejoin="round"
+        />
+        {/* Sunny yellow paper inner star */}
+        <Polygon points={starPoints(8, c * 0.48, c * 0.24, c, c, -0.14)} fill={coreFill} />
+        {/* Crisp cream paper core */}
+        <Polygon points={starPoints(6, c * 0.25, c * 0.12, c, c)} fill={WHITE} />
       </Svg>
     </Animated.View>
   );
@@ -374,19 +444,19 @@ export const explosionSlotBudgets = (
 };
 
 const SMOKE_CLOUDS = [
-  { dx: -0.22, dy: -0.14, sizeShare: 0.56, fill: '#2D2926', delay: 0 },
-  { dx: 0.24, dy: -0.06, sizeShare: 0.50, fill: '#44403C', delay: 18 },
-  { dx: -0.04, dy: -0.26, sizeShare: 0.60, fill: '#1E1B18', delay: 32 },
-  { dx: 0.10, dy: 0.16, sizeShare: 0.46, fill: '#3B3632', delay: 44 },
+  { dx: -0.22, dy: -0.14, sizeShare: 0.58, fill: '#F1E9D8', shade: '#D6C7AC', delay: 0 },
+  { dx: 0.24, dy: -0.06, sizeShare: 0.52, fill: '#E8DEC9', shade: '#C9B799', delay: 18 },
+  { dx: -0.04, dy: -0.26, sizeShare: 0.62, fill: '#F6F0E4', shade: '#D9CBB2', delay: 32 },
+  { dx: 0.10, dy: 0.16, sizeShare: 0.48, fill: '#E2D6BE', shade: '#BFA98A', delay: 44 },
 ] as const;
 
 const EXPLOSION_EMBERS = [
-  { deg: -148, dist: 0.66, sizeShare: 0.19, fill: '#FFE84D', delay: 0, spin: -90 },
-  { deg: -96, dist: 0.72, sizeShare: 0.16, fill: '#FF7A1A', delay: 16, spin: 75 },
-  { deg: -36, dist: 0.68, sizeShare: 0.18, fill: '#FFF6C2', delay: 8, spin: 105 },
-  { deg: 28, dist: 0.60, sizeShare: 0.15, fill: '#FFE84D', delay: 24, spin: -80 },
-  { deg: 112, dist: 0.58, sizeShare: 0.17, fill: '#FF7A1A', delay: 12, spin: 95 },
-  { deg: 168, dist: 0.64, sizeShare: 0.15, fill: '#FFF6C2', delay: 28, spin: -110 },
+  { deg: -148, dist: 0.68, sizeShare: 0.21, fill: PAPER.crimson, delay: 0, spin: -90 },
+  { deg: -96, dist: 0.74, sizeShare: 0.18, fill: '#E86B24', delay: 16, spin: 75 },
+  { deg: -36, dist: 0.70, sizeShare: 0.20, fill: '#F2C744', delay: 8, spin: 105 },
+  { deg: 28, dist: 0.62, sizeShare: 0.17, fill: PAPER.teal, delay: 24, spin: -80 },
+  { deg: 112, dist: 0.60, sizeShare: 0.19, fill: '#E86B24', delay: 12, spin: 95 },
+  { deg: 168, dist: 0.66, sizeShare: 0.17, fill: PAPER.crimson, delay: 28, spin: -110 },
 ] as const;
 
 const ExplosionFlashStage: React.FC<{ at: Point; size: number; delay: number }> = ({ at, size, delay }) => {
@@ -394,7 +464,7 @@ const ExplosionFlashStage: React.FC<{ at: Point; size: number; delay: number }> 
   const style = useAnimatedStyle(() => {
     const t = p.value;
     return {
-      // High-contrast 2-frame flash with an instant cut at 32 ms
+      // High-contrast 2-frame cut-paper flash with an instant cut at 32 ms
       opacity: t <= 0 || t >= 0.99 ? 0 : 1,
       transform: [{ scale: 0.6 + 0.45 * t }],
     };
@@ -404,21 +474,18 @@ const ExplosionFlashStage: React.FC<{ at: Point; size: number; delay: number }> 
     <Animated.View
       pointerEvents="none"
       testID="fx-explosion-flash"
-      style={[
-        st.abs,
-        {
-          left: at.x - c,
-          top: at.y - c,
-          width: size,
-          height: size,
-          borderRadius: c,
-          backgroundColor: '#FFF6C2',
-          borderWidth: 3,
-          borderColor: CHARCOAL_INK,
-        },
-        style,
-      ]}
-    />
+      style={[st.abs, { left: at.x - c, top: at.y - c, width: size, height: size }, style]}
+    >
+      <Svg width={size} height={size}>
+        <Polygon
+          points={starPoints(10, c - 2, c * 0.66, c, c)}
+          fill="#FFF8D6"
+          stroke={SEPIA_INK}
+          strokeWidth={2}
+          strokeLinejoin="round"
+        />
+      </Svg>
+    </Animated.View>
   );
 };
 
@@ -442,21 +509,30 @@ const ExplosionFireballStage: React.FC<{ at: Point; size: number; color: string;
       style={[st.abs, { left: at.x - c, top: at.y - c, width: size, height: size }, style]}
     >
       <Svg width={size} height={size}>
-        <Polygon points={starPoints(10, c - 2, c * 0.62, c)} fill={color} stroke={CHARCOAL_INK} strokeWidth={2.5} strokeLinejoin="round" />
-        <Polygon points={starPoints(8, c * 0.58, c * 0.34, c)} fill="#FFE45C" />
-        <Polygon points={starPoints(6, c * 0.28, c * 0.14, c)} fill="#FFFDF5" />
+        {/* Cut-paper drop shadow */}
+        <Polygon points={starPoints(11, c - 3, c * 0.56, c + 2, c + 3)} fill={PAPER_CAST} />
+        {/* Warm cream die-cut rim */}
+        <Polygon points={starPoints(11, c - 2.5, c * 0.56, c, c)} fill={WHITE} stroke={WHITE} strokeWidth={4} strokeLinejoin="round" />
+        {/* Crimson outer jagged paper burst */}
+        <Polygon points={starPoints(11, c - 3.5, c * 0.54, c, c)} fill={PAPER.crimson} stroke={SEPIA_INK} strokeWidth={1.6} strokeLinejoin="round" />
+        {/* Accent / flame-orange secondary burst */}
+        <Polygon points={starPoints(9, c * 0.72, c * 0.38, c, c, 0.2)} fill={color} stroke={SEPIA_INK} strokeWidth={1.1} strokeLinejoin="round" />
+        {/* Sunny yellow inner burst + cream highlight */}
+        <Polygon points={starPoints(8, c * 0.5, c * 0.25, c, c, -0.15)} fill="#F6C844" />
+        <Polygon points={starPoints(6, c * 0.25, c * 0.12, c, c)} fill={WHITE} />
       </Svg>
     </Animated.View>
   );
 };
 
-const ExplosionSmokeCloud: React.FC<{ at: Point; u: number; dx: number; dy: number; size: number; fill: string; delay: number }> = ({
+const ExplosionSmokeCloud: React.FC<{ at: Point; u: number; dx: number; dy: number; size: number; fill: string; shade: string; delay: number }> = ({
   at,
   u,
   dx,
   dy,
   size,
   fill,
+  shade,
   delay,
 }) => {
   const p = useProgress(EXPLOSION_TIMING.smokeMs, delay, EASE.ui);
@@ -464,7 +540,7 @@ const ExplosionSmokeCloud: React.FC<{ at: Point; u: number; dx: number; dy: numb
   const style = useAnimatedStyle(() => {
     const t = p.value;
     return {
-      opacity: t <= 0 ? 0 : seg(t, [0, 0.22, 0.58, 1], [0.92, 0.95, 0.85, 0]),
+      opacity: t <= 0 ? 0 : seg(t, [0, 0.22, 0.58, 1], [0.94, 0.96, 0.86, 0]),
       transform: [
         { translateX: dx * t },
         { translateY: dy * t + rise * t },
@@ -477,21 +553,29 @@ const ExplosionSmokeCloud: React.FC<{ at: Point; u: number; dx: number; dy: numb
     <Animated.View
       pointerEvents="none"
       testID="fx-explosion-smoke"
-      style={[
-        st.abs,
-        {
-          left: at.x - half,
-          top: at.y - half,
-          width: size,
-          height: size,
-          borderRadius: half,
-          backgroundColor: fill,
-          borderWidth: 2,
-          borderColor: CHARCOAL_INK,
-        },
-        style,
-      ]}
-    />
+      style={[st.abs, { left: at.x - half, top: at.y - half, width: size, height: size }, style]}
+    >
+      {/* Layered scalloped cut-paper puff cloud */}
+      <Svg width={size} height={size} viewBox="0 0 40 40">
+        <Path
+          d="M11 31 C6 31 4 25 8 21 C6 15 12 10 18 12 C22 7 31 9 32 16 C37 18 37 27 31 29 C29 33 17 33 11 31 Z"
+          fill={PAPER_CAST}
+          transform="translate(1.5, 2.2)"
+        />
+        <Path
+          d="M11 31 C6 31 4 25 8 21 C6 15 12 10 18 12 C22 7 31 9 32 16 C37 18 37 27 31 29 C29 33 17 33 11 31 Z"
+          fill={fill}
+          stroke={SEPIA_INK}
+          strokeWidth={1.5}
+          strokeLinejoin="round"
+        />
+        <Path
+          d="M11 28 C16 30 26 29 31 26 C29 31 17 31 11 28 Z"
+          fill={shade}
+          opacity={0.75}
+        />
+      </Svg>
+    </Animated.View>
   );
 };
 
@@ -513,12 +597,12 @@ const ExplosionEmberShard: React.FC<{ at: Point; deg: number; dist: number; size
     const t = p.value;
     const inv = 1 - t;
     return {
-      opacity: t <= 0 ? 0 : seg(t, [0, 0.45, 1], [1, 0.88, 0]),
+      opacity: t <= 0 ? 0 : seg(t, [0, 0.45, 1], [1, 0.9, 0]),
       transform: [
         { translateX: dx * t },
         // subtle upward arc that settles to zero vertical velocity at t = 1 (no hard stop)
         { translateY: dy * t - 8 * t * inv * inv },
-        { scale: seg(t, [0, 0.18, 1], [0.95, 1, 0.12]) },
+        { scale: seg(t, [0, 0.18, 1], [0.95, 1.05, 0.14]) },
         { rotate: `${deg + spin * t}deg` },
       ],
     };
@@ -529,8 +613,11 @@ const ExplosionEmberShard: React.FC<{ at: Point; deg: number; dist: number; size
       testID="fx-explosion-ember"
       style={[st.abs, { left: at.x - half, top: at.y - half, width: size, height: size }, style]}
     >
-      <Svg width={size} height={size} viewBox="0 0 16 16">
-        <Polygon points="8,1 13,8 8,15 3,8" fill={fill} stroke={CHARCOAL_INK} strokeWidth={1.8} />
+      {/* Folded origami paper diamond scrap with colored inner diamond */}
+      <Svg width={size} height={size} viewBox="0 0 18 18">
+        <Polygon points="9.8,2.2 15.8,9.8 9.8,17.2 3.8,9.8" fill={PAPER_CAST} />
+        <Polygon points="9,1 15.5,9 9,17 2.5,9" fill={WHITE} stroke={SEPIA_INK} strokeWidth={1.2} strokeLinejoin="round" />
+        <Polygon points="9,4.2 12.6,9 9,13.8 5.4,9" fill={fill} />
       </Svg>
     </Animated.View>
   );
@@ -608,6 +695,7 @@ export const Explosion: React.FC<{
           dy={cl.dy * u}
           size={Math.max(18, Math.round(u * cl.sizeShare))}
           fill={cl.fill}
+          shade={cl.shade}
           delay={delay + EXPLOSION_TIMING.smokeDelayMs + cl.delay}
         />
       ))}
@@ -843,10 +931,30 @@ export const Sparkles: React.FC<{ rect: Rect; delay?: number; color: string; tes
 const Cloud: React.FC<{ at: Point; delay: number; size: number; color: string; dx: number; dy: number }> = ({ at, delay, size, color, dx, dy }) => {
   const p = useProgress(380, delay, EASE.ui);
   const style = useAnimatedStyle(() => ({
-    opacity: p.value <= 0 ? 0 : seg(p.value, [0, 0.4, 1], [0.85, 0.7, 0]),
+    opacity: p.value <= 0 ? 0 : seg(p.value, [0, 0.4, 1], [0.88, 0.74, 0]),
     transform: [{ translateX: dx * p.value }, { translateY: dy * p.value }, { scale: 0.4 + 0.8 * p.value }],
   }));
-  return <Animated.View pointerEvents="none" style={[st.abs, { left: at.x - size / 2, top: at.y - size / 2, width: size, height: size, borderRadius: size / 2, backgroundColor: color }, style]} />;
+  return (
+    <Animated.View
+      pointerEvents="none"
+      style={[st.abs, { left: at.x - size / 2, top: at.y - size / 2, width: size, height: size }, style]}
+    >
+      <Svg width={size} height={size} viewBox="0 0 40 40">
+        <Path
+          d="M11 31 C6 31 4 25 8 21 C6 15 12 10 18 12 C22 7 31 9 32 16 C37 18 37 27 31 29 C29 33 17 33 11 31 Z"
+          fill={PAPER_CAST}
+          transform="translate(1.5, 2)"
+        />
+        <Path
+          d="M11 31 C6 31 4 25 8 21 C6 15 12 10 18 12 C22 7 31 9 32 16 C37 18 37 27 31 29 C29 33 17 33 11 31 Z"
+          fill={color}
+          stroke={SEPIA_INK}
+          strokeWidth={1.4}
+          strokeLinejoin="round"
+        />
+      </Svg>
+    </Animated.View>
+  );
 };
 
 /** A dark puff: the foe did something to this card. */
@@ -1009,7 +1117,7 @@ export const Stamp: React.FC<{ at: Point; text: string; color: string; tier?: Hi
   const maxLeft = Math.max(minLeft, maxX - width - overhang);
   // `fromLeft`: the word starts at the point instead of being centred on it (a long word next to a small target)
   const left = Math.max(minLeft, Math.min(maxLeft, fromLeft ? at.x : at.x - width / 2));
-  const leadColor = effBigTier >= 5 ? '#FFF8CC' : effBigTier === 4 ? '#FFE84D' : WHITE;
+  const leadColor = effBigTier >= 5 ? '#FFF3B0' : effBigTier === 4 ? '#F6C844' : PAPER.crimson;
   const style = useAnimatedStyle(() => {
     const t = p.value;
     const l = land.value;
@@ -1028,11 +1136,12 @@ export const Stamp: React.FC<{ at: Point; text: string; color: string; tier?: Hi
       <View style={sticker ? st.sticker : undefined}>
         <Text
           numberOfLines={1}
-          // The Set's own number lands on top of its burst: white/gold with an ink edge reads over anything
+          // Bold comic cut-paper damage stamps with thick warm-white die-cut outline & sepia cast shadow
           style={[
             st.stamp,
             { color: lead ? leadColor : color, fontSize: size, lineHeight: size * 1.15 },
             !sticker && (lead ? (effBigTier >= 4 ? st.stampSupernova : st.stampLead) : st.stampGlow),
+            !sticker && (lead ? WEB_PAPER_LEAD_SHADOW : WEB_PAPER_STAMP_SHADOW),
             tier >= 2 && st.stampHeavy,
           ]}
         >
@@ -1102,6 +1211,7 @@ export const Banner: React.FC<{ rect: Rect; text: string; color: string; delay?:
 
   // As big as fits: a short shout ("K.O.!") fills the board, a longer one ("BOSS FIGHT!") is sized to stay on it
   const size = Math.max(26, Math.min(64, rect.w * 0.17, (rect.w - 40) / (text.length * 0.62 + 1)));
+  const isGoldBanner = color.toUpperCase() === PAPER.gold.toUpperCase() || color.toUpperCase() === '#FFDE00';
   const style = useAnimatedStyle(() => ({
     opacity: enterOp.value * (1 - leaveOp.value),
     transform: [
@@ -1116,8 +1226,38 @@ export const Banner: React.FC<{ rect: Rect; text: string; color: string; delay?:
       style={[st.abs, { left: rect.x, top: rect.y + rect.h * 0.34 - size, width: rect.w, alignItems: 'center' }, style]}
       testID="fx-banner"
     >
-      <View style={[st.bannerPlate, { backgroundColor: color, paddingHorizontal: size * 0.5, borderRadius: size * 0.28 }]}>
-        <Text numberOfLines={1} style={[st.bannerText, { fontSize: size, lineHeight: size * 1.16 }]}>{text}</Text>
+      <View
+        style={[
+          st.bannerPlate,
+          {
+            backgroundColor: color,
+            borderColor: isGoldBanner ? PAPER.goldEdge : WHITE,
+            borderBottomColor: isGoldBanner ? '#A07414' : PAPER.ink,
+            paddingHorizontal: size * 0.52,
+            borderRadius: size * 0.28,
+          },
+        ]}
+      >
+        <View
+          pointerEvents="none"
+          style={[
+            st.bannerStitch,
+            {
+              borderRadius: Math.max(4, size * 0.28 - 5),
+              borderColor: isGoldBanner ? 'rgba(130, 88, 12, 0.52)' : 'rgba(251, 248, 241, 0.58)',
+            },
+          ]}
+        />
+        <Text
+          numberOfLines={1}
+          style={[
+            st.bannerText,
+            isGoldBanner && st.bannerTextGold,
+            { fontSize: size, lineHeight: size * 1.16 },
+          ]}
+        >
+          {text}
+        </Text>
       </View>
     </Animated.View>
   );
@@ -1325,19 +1465,19 @@ export const SwishRibbon: React.FC<{
     >
       <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, tailStyle]}>
         <Svg width={w} height={h}>
-          <Path d={segTail} fill="none" stroke={CHARCOAL_INK} strokeWidth={4.5} strokeLinecap="round" opacity={0.42} />
+          <Path d={segTail} fill="none" stroke={SEPIA_INK} strokeWidth={4} strokeLinecap="round" opacity={0.38} />
           <Path d={segTail} fill="none" stroke={color} strokeWidth={2.2} strokeLinecap="round" opacity={0.55} />
         </Svg>
       </Animated.View>
       <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, midStyle]}>
         <Svg width={w} height={h}>
-          <Path d={segMid} fill="none" stroke={CHARCOAL_INK} strokeWidth={7.5} strokeLinecap="round" opacity={0.68} />
+          <Path d={segMid} fill="none" stroke={SEPIA_INK} strokeWidth={6.8} strokeLinecap="round" opacity={0.6} />
           <Path d={segMid} fill="none" stroke={color} strokeWidth={4.8} strokeLinecap="round" opacity={0.82} />
         </Svg>
       </Animated.View>
       <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, headStyle]}>
         <Svg width={w} height={h}>
-          <Path d={segHead} fill="none" stroke={CHARCOAL_INK} strokeWidth={10.5} strokeLinecap="round" opacity={0.86} />
+          <Path d={segHead} fill="none" stroke={SEPIA_INK} strokeWidth={9.5} strokeLinecap="round" opacity={0.76} />
           <Path d={segHead} fill="none" stroke={color} strokeWidth={7.5} strokeLinecap="round" opacity={0.92} />
           <Path d={segHead} fill="none" stroke="#FFFDF5" strokeWidth={2.2} strokeLinecap="round" opacity={0.8} />
         </Svg>
@@ -1696,17 +1836,73 @@ export const Ghost: React.FC<{
 
 const st = StyleSheet.create({
   abs: { position: 'absolute', left: 0, top: 0 },
-  inked: { borderWidth: 2, borderColor: CHARCOAL_INK },
-  core: { position: 'absolute', left: '18%', top: '16%', backgroundColor: WHITE, opacity: 0.9 },
-  stamp: { fontWeight: '900', textAlign: 'center' },
-  stampGlow: { textShadowColor: WHITE, textShadowRadius: 4, textShadowOffset: { width: 0, height: 0 } },
-  stampLead: { textShadowColor: INK, textShadowRadius: 3, textShadowOffset: { width: 1, height: 2 } },
-  stampSupernova: { textShadowColor: '#161412', textShadowRadius: 5, textShadowOffset: { width: 1.5, height: 2.5 } },
+  inked: { borderWidth: 1.8, borderColor: SEPIA_INK },
+  paperOrbHead: {
+    borderWidth: 2,
+    borderColor: WHITE,
+    ...PAPER_SHADOW.sm,
+  },
+  paperOrbTail: {
+    borderWidth: 1.5,
+    borderColor: WHITE,
+  },
+  core: { position: 'absolute', left: '18%', top: '16%', backgroundColor: WHITE, opacity: 0.92 },
+  stamp: { fontFamily: DISPLAY_FONT, fontWeight: '900', textAlign: 'center' },
+  stampGlow: { textShadowColor: WHITE, textShadowRadius: 4, textShadowOffset: { width: 0, height: 1 } },
+  stampLead: { textShadowColor: WHITE, textShadowRadius: 5, textShadowOffset: { width: 1.5, height: 2.5 } },
+  stampSupernova: { textShadowColor: '#2A1810', textShadowRadius: 5, textShadowOffset: { width: 1.5, height: 2.5 } },
   stampHeavy: { letterSpacing: 1 },
-  sticker: { backgroundColor: WHITE, borderRadius: 8, borderWidth: 2, borderColor: INK, paddingHorizontal: 7, paddingVertical: 1 },
-  bannerPlate: { borderWidth: 4, borderBottomWidth: 8, borderColor: INK, paddingVertical: 2 },
-  bannerText: { fontWeight: '900', letterSpacing: 2, color: WHITE, textShadowColor: INK, textShadowRadius: 0, textShadowOffset: { width: 2, height: 3 } },
-  tag: { backgroundColor: COLORS.deepOnyx, borderRadius: 6, paddingVertical: 2, alignItems: 'center' },
+  sticker: {
+    backgroundColor: WHITE,
+    borderRadius: 9,
+    borderWidth: 1.8,
+    borderBottomWidth: 3.2,
+    borderColor: PAPER.kraftDark,
+    paddingHorizontal: 8,
+    paddingVertical: 1.5,
+    ...PAPER_SHADOW.sm,
+  },
+  bannerPlate: {
+    position: 'relative',
+    borderWidth: 3.5,
+    borderBottomWidth: 7,
+    borderColor: WHITE,
+    paddingVertical: 4,
+    ...PAPER_SHADOW.lg,
+  },
+  bannerStitch: {
+    position: 'absolute',
+    top: 4,
+    left: 4,
+    right: 4,
+    bottom: 4,
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+  },
+  bannerText: {
+    fontFamily: DISPLAY_FONT,
+    fontWeight: '900',
+    letterSpacing: 2,
+    color: WHITE,
+    textShadowColor: SEPIA_INK,
+    textShadowRadius: 0,
+    textShadowOffset: { width: 2, height: 3 },
+  },
+  bannerTextGold: {
+    color: SEPIA_INK,
+    textShadowColor: 'rgba(255, 248, 224, 0.85)',
+    textShadowRadius: 0,
+    textShadowOffset: { width: 0, height: 1.5 },
+  },
+  tag: {
+    backgroundColor: PAPER.navy,
+    borderRadius: 7,
+    borderWidth: 1.2,
+    borderColor: PAPER.gold,
+    paddingVertical: 2,
+    alignItems: 'center',
+    ...PAPER_SHADOW.sm,
+  },
   tagText: { color: WHITE, fontSize: 10, fontWeight: '800', letterSpacing: 0.3 },
   morphCenter: { alignItems: 'center', justifyContent: 'center' },
 });

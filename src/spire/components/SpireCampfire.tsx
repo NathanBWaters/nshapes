@@ -17,8 +17,18 @@ import { Svg, Circle } from 'react-native-svg';
 import Icon from '@/components/Icon';
 import { FighterAvatar } from '@/components/fighters';
 import type { FighterAvatarReactionEvent } from '@/components/fighters/FighterAvatar';
+import {
+  PaperRibbon,
+  PaperSticker,
+  PaperSurface,
+  PaperTextureLayer,
+  StitchedButton,
+  TornBanner,
+  WashiTape,
+} from '@/components/papercraft';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
-import { COLORS } from '@/utils/colors';
+import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
+import { BODY_FONT, DISPLAY_FONT } from '@/utils/fonts';
 import { EASE, MS, OVERLAP, SCALE, SPRING, STAGGER } from '@/utils/motion';
 import { armoryBaseWeapon, getArmoryWeapon } from '@/adventure/data/armory';
 import { MAX_WEAPON_LEVEL } from '@/adventure/data/weaponStats';
@@ -29,7 +39,7 @@ import {
   WeaponUpgradePreviewStrip,
 } from '@/adventure/components/WeaponUpgradeDelta';
 import { SkillNodeRow, WeaponOfferRow } from '@/adventure/components/SharedCards';
-import { Btn, DARK, Eyebrow, INK, TONE } from '@/adventure/components/ui';
+import { TONE } from '@/adventure/components/ui';
 import { band, sfx } from '@/audio';
 import { SpotlightHelpButton, SpotlightTarget } from '@/spotlight';
 import { buildSpireWeaponBuilds, spireEquippedEvolutions, spireHeldWeapons } from '../engine/bridge';
@@ -145,108 +155,147 @@ const SpireCampfire: React.FC<Props> = ({
 
   return (
     <View style={st.root} testID="spire-campfire">
+      <PaperTextureLayer tone="walnut" opacity={0.78} />
+      <View pointerEvents="none" style={st.tableStitch} />
       <ScrollView ref={campfireScrollRef} contentContainerStyle={st.body}>
-        <SpireStaggerItem index={0} count={1} distance={14} hero style={st.heroCard}>
-          <View style={st.heroRow}>
-            <FighterAvatar
-              character={run.fighter}
-              size={56}
-              health={run.hearts}
-              maxHealth={run.maxHearts}
-              mood={campfire.resolved ? 'victory' : actedMood}
-              reaction={reaction}
-            />
-            <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-              <Eyebrow text="CAMPFIRE" color="#FED7AA" />
-              <Text style={st.title}>Crackling Embers</Text>
-              <Text style={st.sub}>Take one action before ascending the Summit.</Text>
-            </View>
-            {!campfire.resolved && subMode === 'main' && !coopCampfire && (
-              <SpotlightHelpButton tourId="spire_campfire_intro" compact dark testID="spire-campfire-help-btn" />
-            )}
-            <View style={st.fireStage}>
-              <Animated.View pointerEvents="none" style={[st.fireRing, ringAnim]}>
-                <Svg width={56} height={56} viewBox="0 0 56 56">
-                  <Circle cx="28" cy="28" r="22" fill="none" stroke="#F97316" strokeWidth="3.5" />
-                  <Circle cx="28" cy="28" r="18" fill="none" stroke={COLORS.actionYellow} strokeWidth="2" />
-                </Svg>
-              </Animated.View>
-              <Animated.View style={fireAnim}>
-                <Icon name="lorc/campfire" size={38} color="#F97316" />
-              </Animated.View>
-            </View>
-            {coopCampfire && (
-              <View style={st.allyFireWrap} testID="spire-campfire-ally-avatar">
-                <FighterAvatar
-                  character={targetAllyFighter!}
-                  size={48}
-                  health={targetAllyHearts}
-                  maxHealth={targetAllyMaxHearts}
-                  mood={coopCampfire.allyReady ? 'victory' : 'idle'}
-                />
-                <Text style={st.allyFireHearts}>
-                  ♥ {targetAllyHearts}/{targetAllyMaxHearts}
-                </Text>
+        <SpireStaggerItem index={0} count={1} distance={14} hero>
+          <View style={st.heroTapeHost}>
+            <WashiTape variant="kraft" angle={-16} width={44} height={14} style={st.heroTapeTL} />
+            <PaperSurface
+              tone="walnut"
+              stitched
+              stitchColor="rgba(249, 179, 114, 0.35)"
+              borderColor="#D96B2B"
+              borderWidth={2}
+              radius={14}
+              elevation="md"
+              contentStyle={st.heroCardInner}
+            >
+              <View style={st.heroRow}>
+                <PaperSticker borderPx={2}>
+                  <FighterAvatar
+                    character={run.fighter}
+                    size={56}
+                    health={run.hearts}
+                    maxHealth={run.maxHearts}
+                    mood={campfire.resolved ? 'victory' : actedMood}
+                    reaction={reaction}
+                  />
+                </PaperSticker>
+                <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
+                  <PaperRibbon tone="terracotta" size="xs" notches="right" label="CAMPFIRE" />
+                  <Text style={st.title}>Crackling Embers</Text>
+                  <Text style={st.sub}>Take one action before ascending the Summit.</Text>
+                </View>
+                {!campfire.resolved && subMode === 'main' && !coopCampfire && (
+                  <SpotlightHelpButton tourId="spire_campfire_intro" compact dark testID="spire-campfire-help-btn" />
+                )}
+                <View style={st.fireStage}>
+                  <Animated.View pointerEvents="none" style={[st.fireRing, ringAnim]}>
+                    <Svg width={56} height={56} viewBox="0 0 56 56">
+                      <Circle cx="28" cy="28" r="22" fill="none" stroke="#F97316" strokeWidth="3.5" />
+                      <Circle cx="28" cy="28" r="18" fill="none" stroke={COLORS.actionYellow} strokeWidth="2" />
+                    </Svg>
+                  </Animated.View>
+                  <Animated.View style={fireAnim}>
+                    <Icon name="lorc/campfire" size={38} color="#F97316" />
+                  </Animated.View>
+                </View>
+                {coopCampfire && (
+                  <View style={st.allyFireWrap} testID="spire-campfire-ally-avatar">
+                    <PaperSticker borderPx={1.5}>
+                      <FighterAvatar
+                        character={targetAllyFighter!}
+                        size={48}
+                        health={targetAllyHearts}
+                        maxHealth={targetAllyMaxHearts}
+                        mood={coopCampfire.allyReady ? 'victory' : 'idle'}
+                      />
+                    </PaperSticker>
+                    <Text style={st.allyFireHearts}>
+                      ♥ {targetAllyHearts}/{targetAllyMaxHearts}
+                    </Text>
+                  </View>
+                )}
               </View>
-            )}
+            </PaperSurface>
           </View>
         </SpireStaggerItem>
 
         <SpireCrossfadeSwap swapKey={swapKey} style={st.actionStage}>
           {campfire.resolved ? (
-            <View style={st.outcomeCard} testID="spire-campfire-outcome">
-              <View style={st.outcomeBadge}>
-                <Icon name="lorc/campfire" size={26} color="#EA580C" />
-              </View>
-              <Text style={st.outcomeTitle}>Ready to Climb!</Text>
-              <Text style={st.outcomeText}>{campfire.outcomeText}</Text>
-              {forgedUpgrade && (() => {
-                const forgedWeapon =
-                  armoryBaseWeapon(forgedUpgrade.weaponId) ??
-                  getArmoryWeapon(forgedUpgrade.weaponId);
-                if (!forgedWeapon) return null;
-                return (
-                  <WeaponUpgradeCelebration
-                    weapon={forgedWeapon}
-                    fromLevel={forgedUpgrade.fromLevel}
-                    toLevel={forgedUpgrade.toLevel}
-                    sourceLabel={forgedUpgrade.isDuo ? 'DUO FORGE!' : 'CAMPFIRE FORGE!'}
-                    testID="spire-campfire-upgrade-celebration"
-                  />
-                );
-              })()}
-              {coopCampfire && (coopCampfire.localReady || coopCampfire.allyReady) && (
-                <Text style={st.coopWaitNote} testID="spire-campfire-coop-status">
-                  {coopCampfire.localReady && !coopCampfire.allyReady
-                    ? (coopCampfire.totalPlayers ?? 2) > 2
-                      ? `Waiting for ${coopCampfire.allyName} (${coopCampfire.readyCount ?? 1}/${coopCampfire.totalPlayers} ready)…`
-                      : `Waiting for ${coopCampfire.allyName} by the fire…`
-                    : (coopCampfire.totalPlayers ?? 2) > 2
-                      ? 'All allies ready ✓'
-                      : `${coopCampfire.allyName} is ready ✓`}
-                </Text>
-              )}
-              <Btn
-                testID="spire-campfire-leave"
-                label={
-                  coopCampfire
-                    ? coopCampfire.localReady && !coopCampfire.allyReady
-                      ? `Waiting for ${coopCampfire.allyName}…`
-                      : coopCampfire.allyReady
-                        ? 'Ready — Climb Together!'
-                        : 'Ready to Climb'
-                    : 'Return to Map'
-                }
-                icon={
-                  coopCampfire
-                    ? coopCampfire.localReady && !coopCampfire.allyReady
-                      ? 'lorc/hourglass'
-                      : 'lorc/checked-shield'
-                    : 'lorc/mountaintop'
-                }
-                disabled={Boolean(coopCampfire && coopCampfire.localReady && !coopCampfire.allyReady)}
-                onPress={() => { sfx('confirm'); onLeave(); }}
-              />
+            <View style={st.outcomeTapeHost}>
+              <WashiTape variant="gold" angle={-2} width={58} height={14} style={st.outcomeTape} />
+              <PaperSurface
+                testID="spire-campfire-outcome"
+                tone="cream"
+                stitched
+                foldedCorner="tr"
+                elevation="lg"
+                radius={14}
+                borderWidth={2}
+                borderColor={PAPER.kraftRim}
+                contentStyle={st.outcomeCardInner}
+              >
+                <View style={st.outcomeBadge}>
+                  <Icon name="lorc/campfire" size={26} color={PAPER.terracotta} />
+                </View>
+                <Text style={st.outcomeTitle}>Ready to Climb!</Text>
+                <Text style={st.outcomeText}>{campfire.outcomeText}</Text>
+                {forgedUpgrade && (() => {
+                  const forgedWeapon =
+                    armoryBaseWeapon(forgedUpgrade.weaponId) ??
+                    getArmoryWeapon(forgedUpgrade.weaponId);
+                  if (!forgedWeapon) return null;
+                  return (
+                    <WeaponUpgradeCelebration
+                      weapon={forgedWeapon}
+                      fromLevel={forgedUpgrade.fromLevel}
+                      toLevel={forgedUpgrade.toLevel}
+                      sourceLabel={forgedUpgrade.isDuo ? 'DUO FORGE!' : 'CAMPFIRE FORGE!'}
+                      testID="spire-campfire-upgrade-celebration"
+                    />
+                  );
+                })()}
+                {coopCampfire && (coopCampfire.localReady || coopCampfire.allyReady) && (
+                  <TornBanner tone="sage" testID="spire-campfire-coop-status" contentStyle={st.coopBannerInner}>
+                    <Text style={st.coopWaitNote}>
+                      {coopCampfire.localReady && !coopCampfire.allyReady
+                        ? (coopCampfire.totalPlayers ?? 2) > 2
+                          ? `Waiting for ${coopCampfire.allyName} (${coopCampfire.readyCount ?? 1}/${coopCampfire.totalPlayers} ready)…`
+                          : `Waiting for ${coopCampfire.allyName} by the fire…`
+                        : (coopCampfire.totalPlayers ?? 2) > 2
+                          ? 'All allies ready ✓'
+                          : `${coopCampfire.allyName} is ready ✓`}
+                    </Text>
+                  </TornBanner>
+                )}
+                <StitchedButton
+                  testID="spire-campfire-leave"
+                  variant="gold"
+                  size="md"
+                  fullWidth
+                  staples
+                  label={
+                    coopCampfire
+                      ? coopCampfire.localReady && !coopCampfire.allyReady
+                        ? `Waiting for ${coopCampfire.allyName}…`
+                        : coopCampfire.allyReady
+                          ? 'Ready — Climb Together!'
+                          : 'Ready to Climb'
+                      : 'Return to Map'
+                  }
+                  icon={
+                    coopCampfire
+                      ? coopCampfire.localReady && !coopCampfire.allyReady
+                        ? 'lorc/hourglass'
+                        : 'lorc/checked-shield'
+                      : 'lorc/mountaintop'
+                  }
+                  disabled={Boolean(coopCampfire && coopCampfire.localReady && !coopCampfire.allyReady)}
+                  onPress={() => { sfx('confirm'); onLeave(); }}
+                />
+              </PaperSurface>
             </View>
           ) : subMode === 'main' ? (
             <View style={st.options}>
@@ -261,10 +310,11 @@ const SpireCampfire: React.FC<Props> = ({
                     pulseFire();
                     onRest();
                   }}
-                  style={[st.optCard, { borderColor: '#DC2626' }]}
+                  style={[st.optCard, st.optCardRest]}
                 >
-                  <View style={[st.optIcon, { backgroundColor: '#FEE2E2' }]}>
-                    <Icon name="lorc/shining-heart" size={26} color="#DC2626" />
+                  <View pointerEvents="none" style={st.optCardStitch} />
+                  <View style={[st.optIcon, { backgroundColor: PAPER.roseBanner, borderColor: PAPER.crimson }]}>
+                    <Icon name="lorc/shining-heart" size={26} color={PAPER.crimson} />
                   </View>
                   <View style={{ flex: 1, minWidth: 0 }}>
                     <Text style={st.optTitle}>{oneHpLocked ? 'Kindle Focus' : 'Rest'}</Text>
@@ -284,10 +334,11 @@ const SpireCampfire: React.FC<Props> = ({
                   testID="spire-campfire-forge-open"
                   disabled={forgeable.length === 0}
                   onPress={() => { sfx('click'); setSubMode('forge'); }}
-                  style={[st.optCard, { borderColor: '#D97706' }, forgeable.length === 0 && { opacity: 0.45 }]}
+                  style={[st.optCard, st.optCardForge, forgeable.length === 0 && { opacity: 0.45 }]}
                 >
-                  <View style={[st.optIcon, { backgroundColor: '#FEF3C7' }]}>
-                    <Icon name="lorc/anvil" size={26} color="#B45309" />
+                  <View pointerEvents="none" style={st.optCardStitch} />
+                  <View style={[st.optIcon, { backgroundColor: PAPER.goldBanner, borderColor: PAPER.goldDark }]}>
+                    <Icon name="lorc/anvil" size={26} color="#8A5A10" />
                   </View>
                   <View style={{ flex: 1, minWidth: 0 }}>
                     <Text style={st.optTitle}>{allMaxedForStarforge ? 'Starforge' : 'Forge'}</Text>
@@ -307,9 +358,10 @@ const SpireCampfire: React.FC<Props> = ({
                   testID="spire-campfire-meditate-open"
                   disabled={availSkills.length === 0}
                   onPress={() => { sfx('click'); setSubMode('meditate'); }}
-                  style={[st.optCard, { borderColor: TONE.upside }, availSkills.length === 0 && { opacity: 0.45 }]}
+                  style={[st.optCard, st.optCardMeditate, availSkills.length === 0 && { opacity: 0.45 }]}
                 >
-                  <View style={[st.optIcon, { backgroundColor: '#CCFBF1' }]}>
+                  <View pointerEvents="none" style={st.optCardStitch} />
+                  <View style={[st.optIcon, { backgroundColor: PAPER.sageHeader, borderColor: PAPER.teal }]}>
                     <Icon name="lorc/meditation" size={26} color={TONE.upside} />
                   </View>
                   <View style={{ flex: 1, minWidth: 0 }}>
@@ -323,7 +375,14 @@ const SpireCampfire: React.FC<Props> = ({
               {coopCampfire && (
                 <>
                   {coopAllies.length > 1 && (
-                    <View style={st.targetPickerCard} testID="spire-campfire-targets">
+                    <PaperSurface
+                      testID="spire-campfire-targets"
+                      tone="cream"
+                      stitched
+                      radius={11}
+                      borderColor={PAPER.teal}
+                      contentStyle={st.targetPickerCard}
+                    >
                       <Text style={st.targetPickerLabel}>ALLY TARGET FOR HEAL / DUO FORGE:</Text>
                       <View style={st.targetPickerRow}>
                         {coopAllies.map(ally => {
@@ -350,7 +409,7 @@ const SpireCampfire: React.FC<Props> = ({
                           );
                         })}
                       </View>
-                    </View>
+                    </PaperSurface>
                   )}
 
                   <SpireStaggerItem index={3} count={5} baseDelayMs={OVERLAP.secondaryMs} gapMs={STAGGER.item}>
@@ -374,8 +433,9 @@ const SpireCampfire: React.FC<Props> = ({
                         (!targetAllyConnected || targetAllyMaxHearts <= 1) && { opacity: 0.45 },
                       ]}
                     >
-                      <View style={[st.optIcon, { backgroundColor: '#CCFBF1', borderColor: '#0F766E' }]}>
-                        <Icon name="delapouite/present" size={26} color="#0F766E" />
+                      <View pointerEvents="none" style={st.optCardStitch} />
+                      <View style={[st.optIcon, { backgroundColor: PAPER.sageHeader, borderColor: PAPER.teal }]}>
+                        <Icon name="delapouite/present" size={26} color={PAPER.teal} />
                       </View>
                       <View style={{ flex: 1, minWidth: 0 }}>
                         <Text style={st.optTitle}>Heal Ally ({targetAllyName})</Text>
@@ -397,12 +457,13 @@ const SpireCampfire: React.FC<Props> = ({
                       onPress={() => { sfx('click'); setSubMode('duo_forge'); }}
                       style={[
                         st.optCard,
-                        { borderColor: '#7C3AED' },
+                        st.optCardDuoForge,
                         (forgeable.length === 0 || !targetAllyConnected) && { opacity: 0.45 },
                       ]}
                     >
-                      <View style={[st.optIcon, { backgroundColor: '#F5F3FF', borderColor: '#7C3AED' }]}>
-                        <Icon name="lorc/anvil" size={26} color="#7C3AED" />
+                      <View pointerEvents="none" style={st.optCardStitch} />
+                      <View style={[st.optIcon, { backgroundColor: PAPER.lavenderBanner, borderColor: '#7C3AED' }]}>
+                        <Icon name="lorc/anvil" size={26} color="#6D28D9" />
                       </View>
                       <View style={{ flex: 1, minWidth: 0 }}>
                         <Text style={st.optTitle}>
@@ -420,7 +481,27 @@ const SpireCampfire: React.FC<Props> = ({
               )}
             </View>
           ) : subMode === 'forge' || subMode === 'duo_forge' ? (
-            <View style={st.subCard}>
+            <PaperSurface
+              tone="cream"
+              stitched
+              elevation="md"
+              radius={14}
+              borderWidth={2}
+              borderColor={PAPER.kraftRim}
+              contentStyle={st.subCardInner}
+            >
+              <PaperRibbon
+                tone={subMode === 'duo_forge' ? 'purple' : 'gold'}
+                size="xs"
+                notches="right"
+                label={
+                  subMode === 'duo_forge'
+                    ? `DUO FORGE (+1 LEVEL / ★ + SPARK)`
+                    : allMaxedForStarforge
+                      ? 'STARFORGE (+1 ★ MASTERY)'
+                      : 'FORGE (+1 LEVEL / ★)'
+                }
+              />
               <Text style={st.secTitle}>
                 {subMode === 'duo_forge'
                   ? `DUO FORGE (+1 LEVEL / ★ + SPARK TO ${targetAllyName.toUpperCase()})`
@@ -452,9 +533,10 @@ const SpireCampfire: React.FC<Props> = ({
                           focused={focusedWeapon?.id === w.id}
                           onPress={() => setFocusedForgeId(w.id)}
                           right={
-                            <Btn
+                            <StitchedButton
                               testID={isDuo ? `spire-campfire-duo-forge-${w.id}` : `spire-campfire-forge-${w.id}`}
-                              small
+                              variant="gold"
+                              size="sm"
                               label={isDuo ? 'Duo Forge' : isStarforge ? 'Starforge' : 'Forge'}
                               onPress={() => {
                                 band.cue('levelUp');
@@ -516,11 +598,24 @@ const SpireCampfire: React.FC<Props> = ({
                   evolutionLabTier={labTier}
                 />
               )}
-              <Btn small variant="secondary" label="Back" onPress={() => setSubMode('main')} />
-            </View>
+              <StitchedButton variant="cream" size="sm" label="Back" onPress={() => setSubMode('main')} />
+            </PaperSurface>
           ) : (
-            <View style={st.subCard}>
-              <Text style={st.secTitle}>CHOOSE A {run.fighter.toUpperCase()} SKILL NODE</Text>
+            <PaperSurface
+              tone="cream"
+              stitched
+              elevation="md"
+              radius={14}
+              borderWidth={2}
+              borderColor={PAPER.kraftRim}
+              contentStyle={st.subCardInner}
+            >
+              <PaperRibbon
+                tone="teal"
+                size="xs"
+                notches="right"
+                label={`CHOOSE A ${run.fighter.toUpperCase()} SKILL NODE`}
+              />
               <View style={{ gap: 8 }}>
                 {availSkills.map((id, i) => (
                   <SpireStaggerItem key={id} index={i} count={availSkills.length} gapMs={STAGGER.card} distance={8}>
@@ -538,8 +633,8 @@ const SpireCampfire: React.FC<Props> = ({
                   </SpireStaggerItem>
                 ))}
               </View>
-              <Btn small variant="secondary" label="Back" onPress={() => setSubMode('main')} />
-            </View>
+              <StitchedButton variant="cream" size="sm" label="Back" onPress={() => setSubMode('main')} />
+            </PaperSurface>
           )}
         </SpireCrossfadeSwap>
 
@@ -561,37 +656,107 @@ const SpireCampfire: React.FC<Props> = ({
 };
 
 const st = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#2B2118' },
+  root: { flex: 1, backgroundColor: PAPER.walnut, position: 'relative' },
+  tableStitch: {
+    position: 'absolute',
+    top: 6,
+    right: 6,
+    bottom: 6,
+    left: 6,
+    borderRadius: 14,
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+    borderColor: 'rgba(255, 250, 238, 0.14)',
+    zIndex: 0,
+  },
   body: { padding: 14, gap: 12, maxWidth: 500, width: '100%', alignSelf: 'center', paddingBottom: 32 },
-  heroCard: { backgroundColor: DARK.panel, borderRadius: 14, borderWidth: 1.5, borderColor: 'rgba(249, 115, 22, 0.55)', padding: 14 },
+  heroTapeHost: { position: 'relative', paddingTop: 4 },
+  heroTapeTL: { position: 'absolute', top: -2, left: 10, zIndex: 10 },
+  heroCardInner: { padding: 14 },
   heroRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   fireStage: { width: 46, height: 46, alignItems: 'center', justifyContent: 'center' },
   fireRing: { position: 'absolute', width: 56, height: 56, alignItems: 'center', justifyContent: 'center' },
   actionStage: { minHeight: 260 },
-  title: { fontSize: 19, fontWeight: '900', color: DARK.text },
-  sub: { fontSize: 12, color: DARK.muted },
+  title: { fontFamily: DISPLAY_FONT, fontSize: 19, fontWeight: '900', color: PAPER.cream },
+  sub: { fontFamily: BODY_FONT, fontSize: 12, color: PAPER.kraftLight },
   options: { gap: 10 },
-  optCard: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: COLORS.canvasWhite, borderRadius: 14, borderWidth: 2, borderBottomWidth: 4, padding: 12 },
-  optIcon: { width: 46, height: 46, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
-  optTitle: { fontSize: 16.5, fontWeight: '900', color: INK },
-  optDesc: { fontSize: 12, color: INK, opacity: 0.85, lineHeight: 17 },
-  outcomeCard: { minHeight: 260, justifyContent: 'center', backgroundColor: COLORS.canvasWhite, borderRadius: 14, borderWidth: 2, borderBottomWidth: 4, borderColor: INK, padding: 18, gap: 12 },
-  outcomeBadge: { width: 52, height: 52, borderRadius: 26, backgroundColor: '#FFEDD5', alignItems: 'center', justifyContent: 'center', alignSelf: 'center' },
-  outcomeTitle: { fontSize: 20, fontWeight: '900', color: INK, textAlign: 'center' },
-  outcomeText: { fontSize: 14, color: INK, textAlign: 'center', lineHeight: 20 },
-  subCard: { backgroundColor: COLORS.canvasWhite, borderRadius: 14, borderWidth: 1.5, borderBottomWidth: 3, borderColor: INK, padding: 12, gap: 10 },
-  secTitle: { fontSize: 11, fontWeight: '900', letterSpacing: 1.2, color: TONE.spent },
+  optCard: {
+    position: 'relative',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    backgroundColor: PAPER.cream,
+    borderRadius: 14,
+    borderWidth: 2,
+    borderBottomWidth: 4,
+    padding: 13,
+    ...PAPER_SHADOW.sm,
+  },
+  optCardRest: { borderColor: PAPER.crimson, borderBottomColor: PAPER.crimsonDark },
+  optCardForge: { borderColor: PAPER.goldDark, borderBottomColor: PAPER.goldEdge },
+  optCardMeditate: { borderColor: PAPER.teal, borderBottomColor: PAPER.tealDark },
+  optCardDuoForge: { borderColor: '#7C3AED', borderBottomColor: '#5B21B6' },
+  optCardStitch: {
+    position: 'absolute',
+    top: 4,
+    right: 4,
+    bottom: 4,
+    left: 4,
+    borderRadius: 9,
+    borderWidth: 1.2,
+    borderStyle: 'dashed',
+    borderColor: PAPER.stitchDark,
+  },
+  optIcon: {
+    width: 46,
+    height: 46,
+    borderRadius: 10,
+    borderWidth: 1.5,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  optTitle: { fontFamily: DISPLAY_FONT, fontSize: 16.5, fontWeight: '900', color: PAPER.ink },
+  optDesc: { fontFamily: BODY_FONT, fontSize: 12, color: PAPER.inkMuted, lineHeight: 17 },
+  outcomeTapeHost: { position: 'relative', paddingTop: 6 },
+  outcomeTape: { position: 'absolute', top: 0, alignSelf: 'center', zIndex: 10 },
+  outcomeCardInner: { minHeight: 260, justifyContent: 'center', padding: 18, gap: 12 },
+  outcomeBadge: {
+    width: 54,
+    height: 54,
+    borderRadius: 27,
+    backgroundColor: PAPER.goldBanner,
+    borderWidth: 2,
+    borderColor: PAPER.goldDark,
+    alignItems: 'center',
+    justifyContent: 'center',
+    alignSelf: 'center',
+  },
+  outcomeTitle: { fontFamily: DISPLAY_FONT, fontSize: 20, fontWeight: '900', color: PAPER.ink, textAlign: 'center' },
+  outcomeText: { fontFamily: BODY_FONT, fontSize: 14, color: PAPER.ink, textAlign: 'center', lineHeight: 20 },
+  subCardInner: { padding: 13, gap: 10 },
+  secTitle: { fontFamily: BODY_FONT, fontSize: 11, fontWeight: '900', letterSpacing: 1.1, color: PAPER.inkMuted },
   allyFireWrap: { alignItems: 'center', gap: 2 },
-  allyFireHearts: { fontSize: 11, fontWeight: '900', color: '#FED7AA', fontVariant: ['tabular-nums'] },
-  duoOptCard: { borderColor: '#0F766E', backgroundColor: '#F0FDFA' },
-  targetPickerCard: { backgroundColor: '#F0FDFA', borderRadius: 10, padding: 10, gap: 6 },
-  targetPickerLabel: { fontSize: 10.5, fontWeight: '900', letterSpacing: 0.7, color: '#0F766E' },
+  allyFireHearts: { fontSize: 11, fontWeight: '900', color: PAPER.goldLight, fontVariant: ['tabular-nums'] },
+  duoOptCard: { borderColor: PAPER.teal, borderBottomColor: PAPER.tealDark, backgroundColor: '#F2FAF7' },
+  targetPickerCard: { padding: 10, gap: 6 },
+  targetPickerLabel: { fontFamily: DISPLAY_FONT, fontSize: 10.5, fontWeight: '900', letterSpacing: 0.7, color: PAPER.teal },
   targetPickerRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  targetPill: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: COLORS.canvasWhite, borderRadius: 999, borderWidth: 1.5, borderColor: '#0F766E', paddingHorizontal: 8, paddingVertical: 4 },
-  targetPillActive: { backgroundColor: '#0F766E', borderColor: INK },
-  targetPillText: { flexShrink: 1, fontSize: 11, fontWeight: '900', color: '#0F766E', fontVariant: ['tabular-nums'] },
-  targetPillTextActive: { color: COLORS.canvasWhite },
-  coopWaitNote: { fontSize: 12, fontWeight: '900', color: '#0F766E', textAlign: 'center' },
+  targetPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: PAPER.cream,
+    borderRadius: 999,
+    borderWidth: 1.5,
+    borderColor: PAPER.teal,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+  },
+  targetPillActive: { backgroundColor: PAPER.teal, borderColor: PAPER.tealDark },
+  targetPillText: { flexShrink: 1, fontFamily: BODY_FONT, fontSize: 11, fontWeight: '900', color: PAPER.teal, fontVariant: ['tabular-nums'] },
+  targetPillTextActive: { color: '#FFFFFF' },
+  coopBannerInner: { justifyContent: 'center', paddingVertical: 5 },
+  coopWaitNote: { fontFamily: BODY_FONT, fontSize: 12, fontWeight: '900', color: PAPER.tealDark, textAlign: 'center' },
 });
 
 export default SpireCampfire;

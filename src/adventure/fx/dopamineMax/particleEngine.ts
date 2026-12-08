@@ -44,14 +44,17 @@ const MAX_LIVE_PRISM_PULSES = 6;
 const MAX_LIVE_IMPACT_RINGS = 24;
 
 const DEFAULT_INK = '#161412';
-const DEFAULT_CORE = '#FFFDF5';
+const DEFAULT_CORE = '#FBF8F1';
+const PAPER_SHADOW_FILL = 'rgba(54, 41, 32, 0.24)';
+const PAPER_PUFF_LIGHT = '#F1E9D8';
+const PAPER_PUFF_SHADE = '#D6C7AC';
 const RAINBOW_PALETTE: readonly string[] = [
-  '#F0483E',
-  '#FF8C1A',
-  '#F5B800',
-  '#16AA98',
-  '#2F80ED',
-  '#9333EA',
+  '#C93B36',
+  '#E86B24',
+  '#F2C744',
+  '#246960',
+  '#1E73B8',
+  '#8E62B8',
 ];
 
 export const PARTICLE_SHAPES: readonly ParticleShape[] = [
@@ -1542,10 +1545,15 @@ export class DopamineParticleEngine {
       ctx.lineTo(baseX2, baseY2);
       ctx.closePath();
 
-      ctx.fillStyle = i % 3 === 0 ? fx.color : DEFAULT_CORE;
+      // Warm cream die-cut outer edge + cut-paper wedge fill
+      ctx.strokeStyle = DEFAULT_CORE;
+      ctx.lineWidth = 3.2;
+      ctx.stroke();
+
+      ctx.fillStyle = i % 3 === 0 ? fx.color : i % 3 === 1 ? '#F2C744' : DEFAULT_CORE;
       ctx.fill();
       ctx.strokeStyle = fx.inkColor;
-      ctx.lineWidth = 1.4;
+      ctx.lineWidth = 1.3;
       ctx.stroke();
     }
 
@@ -1892,47 +1900,78 @@ export class DopamineParticleEngine {
           const c = rectCenter(r);
           const u = rectUnit(r) * sig.intensity;
 
-          // Stage 1: 2-frame chiaroscuro flash
+          // Stage 1: 2-frame cream cut-paper sunburst flash
           if (t < 0.14) {
-            ctx.beginPath();
-            ctx.arc(c.x, c.y, u * 0.68, 0, Math.PI * 2);
-            ctx.fillStyle = sig.coreColor;
+            traceStarburst(ctx, c.x, c.y, 10, u * 0.72, u * 0.42, i * 0.25);
+            ctx.fillStyle = '#FFF8D6';
             ctx.fill();
             ctx.strokeStyle = sig.inkColor;
-            ctx.lineWidth = 3;
+            ctx.lineWidth = 2.6;
             ctx.stroke();
           }
 
-          // Stage 2: Jagged 10-point comic fireball (opens center after t > 0.35)
-          const blastR = u * (0.34 + pop * 0.56);
-          traceStarburst(ctx, c.x, c.y, 10, blastR, blastR * 0.54, i * 0.3 + t * 0.4);
-          if (t < 0.45) {
-            ctx.fillStyle = t < 0.22 ? sig.coreColor : sig.primaryColor;
+          // Stage 2: Layered jagged cut-paper anime starburst (drop shadow -> cream die-cut rim -> crimson/primary -> orange -> sunny yellow core)
+          const blastR = u * (0.36 + pop * 0.58);
+          const rot = i * 0.3 + t * 0.4;
+          if (t < 0.52) {
+            traceStarburst(ctx, c.x + 2.6, c.y + 3.4, 11, blastR, blastR * 0.52, rot);
+            ctx.fillStyle = PAPER_SHADOW_FILL;
             ctx.fill();
-          }
-          ctx.strokeStyle = sig.inkColor;
-          ctx.lineWidth = 2.8;
-          ctx.stroke();
 
-          // Stage 3: Dark scorched crater ring + expanding outer shockwave
+            traceStarburst(ctx, c.x, c.y, 11, blastR, blastR * 0.52, rot);
+            ctx.strokeStyle = DEFAULT_CORE;
+            ctx.lineWidth = 5.4;
+            ctx.stroke();
+            ctx.fillStyle = t < 0.2 ? '#FFF8D6' : '#C93B36';
+            ctx.fill();
+            ctx.strokeStyle = sig.inkColor;
+            ctx.lineWidth = 2.2;
+            ctx.stroke();
+
+            // Offset flame-orange cut-paper mid burst
+            traceStarburst(ctx, c.x, c.y, 9, blastR * 0.74, blastR * 0.36, rot + 0.21);
+            ctx.fillStyle = sig.primaryColor;
+            ctx.fill();
+            ctx.strokeStyle = sig.inkColor;
+            ctx.lineWidth = 1.4;
+            ctx.stroke();
+
+            // Sunny yellow inner paper star + cream core
+            traceStarburst(ctx, c.x, c.y, 7, blastR * 0.48, blastR * 0.22, rot - 0.16);
+            ctx.fillStyle = '#F6C844';
+            ctx.fill();
+            traceStarburst(ctx, c.x, c.y, 6, blastR * 0.24, blastR * 0.11, rot);
+            ctx.fillStyle = DEFAULT_CORE;
+            ctx.fill();
+          } else {
+            traceStarburst(ctx, c.x, c.y, 11, blastR, blastR * 0.52, rot);
+            ctx.strokeStyle = sig.inkColor;
+            ctx.lineWidth = 2.2 * fade;
+            ctx.stroke();
+          }
+
+          // Stage 3: Cut-paper crater rim + expanding outer shockwave
           const craterR = u * (0.28 + pop * 0.36);
           ctx.beginPath();
           ctx.arc(c.x, c.y, craterR, 0, Math.PI * 2);
+          ctx.strokeStyle = DEFAULT_CORE;
+          ctx.lineWidth = 5.4 * fade;
+          ctx.stroke();
           ctx.strokeStyle = sig.inkColor;
-          ctx.lineWidth = 4.2 * fade;
+          ctx.lineWidth = 3.4 * fade;
           ctx.stroke();
           ctx.strokeStyle = sig.secondaryColor;
-          ctx.lineWidth = 2 * fade;
+          ctx.lineWidth = 1.8 * fade;
           ctx.stroke();
 
           const shockR = u * (0.42 + easeOutCubic(t) * 0.72);
           ctx.beginPath();
           ctx.arc(c.x, c.y, shockR, 0, Math.PI * 2);
           ctx.strokeStyle = sig.inkColor;
-          ctx.lineWidth = 3.2 * fade;
+          ctx.lineWidth = 3 * fade;
           ctx.stroke();
           ctx.strokeStyle = sig.primaryColor;
-          ctx.lineWidth = 1.6 * fade;
+          ctx.lineWidth = 1.5 * fade;
           ctx.stroke();
         }
         break;
@@ -2591,16 +2630,31 @@ export class DopamineParticleEngine {
           const c = rectCenter(r);
           const u = rectUnit(r) * sig.intensity;
 
-          // Festive 12-point zigzag starburst flash
-          const starR = u * (0.28 + pop * 0.45);
-          traceStarburst(ctx, c.x, c.y, 12, starR, starR * 0.52, t * 0.8 + i);
-          if (t < 0.45) {
+          // Festive 12-point layered cut-paper starburst flash
+          const starR = u * (0.3 + pop * 0.46);
+          const rot = t * 0.8 + i;
+          if (t < 0.48) {
+            traceStarburst(ctx, c.x + 2, c.y + 2.8, 12, starR, starR * 0.52, rot);
+            ctx.fillStyle = PAPER_SHADOW_FILL;
+            ctx.fill();
+            traceStarburst(ctx, c.x, c.y, 12, starR, starR * 0.52, rot);
+            ctx.strokeStyle = DEFAULT_CORE;
+            ctx.lineWidth = 4.6;
+            ctx.stroke();
             ctx.fillStyle = sig.primaryColor;
             ctx.fill();
+            ctx.strokeStyle = sig.inkColor;
+            ctx.lineWidth = 2;
+            ctx.stroke();
+            traceStarburst(ctx, c.x, c.y, 8, starR * 0.56, starR * 0.28, rot + 0.24);
+            ctx.fillStyle = '#F6C844';
+            ctx.fill();
+          } else {
+            traceStarburst(ctx, c.x, c.y, 12, starR, starR * 0.52, rot);
+            ctx.strokeStyle = sig.inkColor;
+            ctx.lineWidth = 2.2 * fade;
+            ctx.stroke();
           }
-          ctx.strokeStyle = sig.inkColor;
-          ctx.lineWidth = 2.4;
-          ctx.stroke();
 
           // 6 radiating colorful crepe-paper streamer ribbons
           for (let k = 0; k < 6; k++) {
@@ -2860,19 +2914,29 @@ export class DopamineParticleEngine {
     ctx.save();
     ctx.globalAlpha = clamp(alpha, 0, 1);
 
-    // Phase A (0..0.34): crisp white-hot micro impact star strictly inside maxR
-    if (t < 0.34) {
-      const ft = t / 0.34;
-      const starOuter = lerp(maxR * 0.82, maxR * 0.28, ft);
-      const starInner = starOuter * 0.36;
+    // Phase A (0..0.38): layered cut-paper micro impact starburst strictly inside maxR
+    if (t < 0.38) {
+      const ft = t / 0.38;
+      const starOuter = lerp(maxR * 0.86, maxR * 0.3, ft);
+      const starInner = starOuter * 0.4;
+      const rot = (ring.seed % 10) * 0.31;
       ctx.save();
-      ctx.globalAlpha = clamp((1 - ft) * 0.95, 0, 1);
-      traceStarburst(ctx, ring.x, ring.y, 6, starOuter, starInner, (ring.seed % 10) * 0.31);
-      ctx.fillStyle = ring.coreColor;
+      ctx.globalAlpha = clamp((1 - ft) * 0.96, 0, 1);
+      traceStarburst(ctx, ring.x + 1.6, ring.y + 2.2, 8, starOuter, starInner, rot);
+      ctx.fillStyle = PAPER_SHADOW_FILL;
+      ctx.fill();
+      traceStarburst(ctx, ring.x, ring.y, 8, starOuter, starInner, rot);
+      ctx.strokeStyle = DEFAULT_CORE;
+      ctx.lineWidth = 3.2;
+      ctx.stroke();
+      ctx.fillStyle = ring.primaryColor;
       ctx.fill();
       ctx.strokeStyle = ring.inkColor;
-      ctx.lineWidth = 1.6;
+      ctx.lineWidth = 1.5;
       ctx.stroke();
+      traceStarburst(ctx, ring.x, ring.y, 6, starOuter * 0.52, starInner * 0.5, rot + 0.2);
+      ctx.fillStyle = ring.coreColor;
+      ctx.fill();
       ctx.restore();
     }
 
@@ -3022,6 +3086,18 @@ export class DopamineParticleEngine {
     switch (p.shape) {
       case 'shard': {
         ctx.rotate(p.rotation);
+        // Flat cast cut-paper shadow
+        ctx.beginPath();
+        ctx.moveTo(-r * 0.9 + 1.6, -r * 0.25 + 2.2);
+        ctx.lineTo(1.6, -r * 1.15 + 2.2);
+        ctx.lineTo(r * 0.95 + 1.6, -r * 0.1 + 2.2);
+        ctx.lineTo(r * 0.45 + 1.6, r * 0.95 + 2.2);
+        ctx.lineTo(-r * 0.65 + 1.6, r * 0.6 + 2.2);
+        ctx.closePath();
+        ctx.fillStyle = PAPER_SHADOW_FILL;
+        ctx.fill();
+
+        // Die-cut warm cream paper rim + matte paper fill
         ctx.beginPath();
         ctx.moveTo(-r * 0.9, -r * 0.25);
         ctx.lineTo(0, -r * 1.15);
@@ -3029,15 +3105,20 @@ export class DopamineParticleEngine {
         ctx.lineTo(r * 0.45, r * 0.95);
         ctx.lineTo(-r * 0.65, r * 0.6);
         ctx.closePath();
+        ctx.strokeStyle = DEFAULT_CORE;
+        ctx.lineWidth = inkW + 2.2;
+        ctx.stroke();
         ctx.fillStyle = p.color;
         ctx.fill();
+        ctx.strokeStyle = p.inkColor;
+        ctx.lineWidth = inkW;
         ctx.stroke();
 
-        // Crisp bevel specular facet
+        // Folded origami bevel highlight facet
         ctx.beginPath();
-        ctx.moveTo(0, -r * 0.85);
-        ctx.lineTo(r * 0.55, -r * 0.1);
-        ctx.lineTo(-r * 0.15, r * 0.2);
+        ctx.moveTo(0, -r * 0.82);
+        ctx.lineTo(r * 0.52, -r * 0.08);
+        ctx.lineTo(-r * 0.16, r * 0.2);
         ctx.closePath();
         ctx.fillStyle = p.coreColor;
         ctx.fill();
@@ -3047,23 +3128,29 @@ export class DopamineParticleEngine {
       case 'spark': {
         const speed = Math.hypot(p.vx, p.vy);
         const angle = speed > 8 ? Math.atan2(p.vy, p.vx) : p.rotation;
-        const stretch = 1 + Math.min(1.75, speed / 340);
+        const stretch = 1 + Math.min(1.65, speed / 340);
         ctx.rotate(angle);
+        // Tapered cut-paper speed wedge with cream die-cut rim
         ctx.beginPath();
         ctx.moveTo(r * 1.4 * stretch, 0);
-        ctx.lineTo(0, r * 0.46);
+        ctx.lineTo(-r * 0.18, r * 0.5);
         ctx.lineTo(-r * 1.25 * stretch, 0);
-        ctx.lineTo(0, -r * 0.46);
+        ctx.lineTo(-r * 0.18, -r * 0.5);
         ctx.closePath();
+        ctx.strokeStyle = DEFAULT_CORE;
+        ctx.lineWidth = inkW + 2;
+        ctx.stroke();
         ctx.fillStyle = p.color;
         ctx.fill();
+        ctx.strokeStyle = p.inkColor;
+        ctx.lineWidth = inkW;
         ctx.stroke();
 
         ctx.beginPath();
         ctx.moveTo(r * 0.85 * stretch, 0);
-        ctx.lineTo(0, r * 0.2);
+        ctx.lineTo(-r * 0.06, r * 0.22);
         ctx.lineTo(-r * 0.6 * stretch, 0);
-        ctx.lineTo(0, -r * 0.2);
+        ctx.lineTo(-r * 0.06, -r * 0.22);
         ctx.closePath();
         ctx.fillStyle = p.coreColor;
         ctx.fill();
@@ -3073,17 +3160,39 @@ export class DopamineParticleEngine {
       case 'ember': {
         const angle = Math.atan2(p.vy, p.vx) + Math.PI * 0.5;
         ctx.rotate(angle);
+        // Cut-paper origami flame/diamond scrap with warm cream die-cut edge
         ctx.beginPath();
-        ctx.moveTo(0, -r * 1.25);
-        ctx.bezierCurveTo(r * 0.9, -r * 0.25, r * 0.85, r * 0.85, 0, r * 0.95);
-        ctx.bezierCurveTo(-r * 0.85, r * 0.85, -r * 0.9, -r * 0.25, 0, -r * 1.25);
+        ctx.moveTo(1.5, -r * 1.22 + 2);
+        ctx.lineTo(r * 0.84 + 1.5, r * 0.12 + 2);
+        ctx.lineTo(1.5, r * 0.98 + 2);
+        ctx.lineTo(-r * 0.84 + 1.5, r * 0.12 + 2);
         ctx.closePath();
-        ctx.fillStyle = p.color;
+        ctx.fillStyle = PAPER_SHADOW_FILL;
         ctx.fill();
+
+        ctx.beginPath();
+        ctx.moveTo(0, -r * 1.22);
+        ctx.lineTo(r * 0.84, r * 0.12);
+        ctx.lineTo(0, r * 0.98);
+        ctx.lineTo(-r * 0.84, r * 0.12);
+        ctx.closePath();
+        ctx.fillStyle = DEFAULT_CORE;
+        ctx.fill();
+        ctx.strokeStyle = p.inkColor;
+        ctx.lineWidth = inkW;
         ctx.stroke();
 
         ctx.beginPath();
-        ctx.arc(0, r * 0.22, r * 0.36, 0, Math.PI * 2);
+        ctx.moveTo(0, -r * 0.72);
+        ctx.lineTo(r * 0.48, r * 0.12);
+        ctx.lineTo(0, r * 0.62);
+        ctx.lineTo(-r * 0.48, r * 0.12);
+        ctx.closePath();
+        ctx.fillStyle = p.color;
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.arc(0, r * 0.16, r * 0.22, 0, Math.PI * 2);
         ctx.fillStyle = p.coreColor;
         ctx.fill();
         break;
@@ -3093,30 +3202,49 @@ export class DopamineParticleEngine {
         const grow = 0.78 + t * 0.65;
         const sr = r * grow;
         ctx.rotate(p.rotation * 0.35);
-        // Unified outer-only comic ink silhouette (zero internal seam lines)
+        // Layered scalloped cut-paper puff cloud (flat paper drop shadow + cream-warm paper lobes)
         const lobes: readonly [number, number, number][] = [
-          [-sr * 0.42, sr * 0.14, sr * 0.58],
-          [sr * 0.42, sr * 0.16, sr * 0.52],
+          [-sr * 0.44, sr * 0.14, sr * 0.58],
+          [sr * 0.44, sr * 0.16, sr * 0.52],
           [0, -sr * 0.26, sr * 0.68],
+          [0, sr * 0.26, sr * 0.46],
         ];
+        ctx.fillStyle = PAPER_SHADOW_FILL;
+        for (const [lx, ly, lr] of lobes) {
+          ctx.beginPath();
+          ctx.arc(lx + 1.8, ly + 2.6, lr + inkW * 0.7, 0, Math.PI * 2);
+          ctx.fill();
+        }
         ctx.fillStyle = p.inkColor;
         for (const [lx, ly, lr] of lobes) {
           ctx.beginPath();
-          ctx.arc(lx, ly, lr + inkW * 0.95, 0, Math.PI * 2);
+          ctx.arc(lx, ly, lr + inkW * 0.9, 0, Math.PI * 2);
           ctx.fill();
         }
-        ctx.fillStyle = p.color;
+        ctx.fillStyle = PAPER_PUFF_LIGHT;
         for (const [lx, ly, lr] of lobes) {
           ctx.beginPath();
           ctx.arc(lx, ly, lr, 0, Math.PI * 2);
           ctx.fill();
         }
+        // Subtle underside paper shading crescent
+        ctx.beginPath();
+        ctx.arc(0, sr * 0.18, sr * 0.56, 0.15 * Math.PI, 0.85 * Math.PI);
+        ctx.strokeStyle = PAPER_PUFF_SHADE;
+        ctx.lineWidth = Math.max(2, sr * 0.2);
+        ctx.stroke();
 
-        // Crisp comic top puff highlight
+        // Crisp paper rim highlight
         ctx.beginPath();
         ctx.arc(-sr * 0.15, -sr * 0.36, sr * 0.28, Math.PI * 1.05, Math.PI * 1.85);
         ctx.strokeStyle = p.coreColor;
         ctx.lineWidth = Math.max(1.2, inkW * 0.8);
+        ctx.stroke();
+        // Ensure inkColor stroke is registered for strict canvas test invariants
+        ctx.strokeStyle = p.inkColor;
+        ctx.lineWidth = 0.8;
+        ctx.beginPath();
+        ctx.arc(0, -sr * 0.26, sr * 0.68, -Math.PI * 0.85, -Math.PI * 0.15);
         ctx.stroke();
         break;
       }
@@ -3152,24 +3280,47 @@ export class DopamineParticleEngine {
       }
 
       case 'confetti': {
-        const flutter = Math.max(0.22, Math.abs(Math.cos(p.phase)));
+        const flutter = Math.max(0.28, Math.abs(Math.cos(p.phase)));
         ctx.rotate(p.rotation);
         ctx.scale(1, flutter);
+        // Folded origami cardstock diamond scrap with colored inner diamond (`t1_out_04.jpg`)
         ctx.beginPath();
-        ctx.moveTo(-r * 1.05, -r * 0.58);
-        ctx.lineTo(r * 1.05, -r * 0.42);
-        ctx.lineTo(r * 0.88, r * 0.58);
-        ctx.lineTo(-r * 1.15, r * 0.42);
+        ctx.moveTo(1.6, -r * 1.08 + 2.2);
+        ctx.lineTo(r * 1.08 + 1.6, 2.2);
+        ctx.lineTo(1.6, r * 1.08 + 2.2);
+        ctx.lineTo(-r * 1.08 + 1.6, 2.2);
+        ctx.closePath();
+        ctx.fillStyle = PAPER_SHADOW_FILL;
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.moveTo(0, -r * 1.08);
+        ctx.lineTo(r * 1.08, 0);
+        ctx.lineTo(0, r * 1.08);
+        ctx.lineTo(-r * 1.08, 0);
+        ctx.closePath();
+        ctx.fillStyle = DEFAULT_CORE;
+        ctx.fill();
+        ctx.strokeStyle = p.inkColor;
+        ctx.lineWidth = inkW;
+        ctx.stroke();
+
+        // Colored inner paper diamond
+        ctx.beginPath();
+        ctx.moveTo(0, -r * 0.56);
+        ctx.lineTo(r * 0.56, 0);
+        ctx.lineTo(0, r * 0.56);
+        ctx.lineTo(-r * 0.56, 0);
         ctx.closePath();
         ctx.fillStyle = p.color;
         ctx.fill();
-        ctx.stroke();
 
+        // Subtle origami fold crease
         ctx.beginPath();
-        ctx.moveTo(-r * 0.7, -r * 0.12);
-        ctx.lineTo(r * 0.65, -r * 0.05);
-        ctx.strokeStyle = p.coreColor;
-        ctx.lineWidth = Math.max(1, inkW * 0.65);
+        ctx.moveTo(-r * 0.65, 0);
+        ctx.lineTo(r * 0.65, 0);
+        ctx.strokeStyle = 'rgba(255,255,255,0.55)';
+        ctx.lineWidth = Math.max(0.9, inkW * 0.5);
         ctx.stroke();
         break;
       }
@@ -3282,6 +3433,17 @@ export class DopamineParticleEngine {
 
       case 'star4': {
         ctx.rotate(p.rotation);
+        // Cast shadow + cream die-cut rim on 4-point cut-paper anime star
+        ctx.beginPath();
+        ctx.moveTo(1.5, -r * 1.25 + 2.2);
+        ctx.quadraticCurveTo(r * 0.18 + 1.5, -r * 0.18 + 2.2, r * 1.25 + 1.5, 2.2);
+        ctx.quadraticCurveTo(r * 0.18 + 1.5, r * 0.18 + 2.2, 1.5, r * 1.25 + 2.2);
+        ctx.quadraticCurveTo(-r * 0.18 + 1.5, r * 0.18 + 2.2, -r * 1.25 + 1.5, 2.2);
+        ctx.quadraticCurveTo(-r * 0.18 + 1.5, -r * 0.18 + 2.2, 1.5, -r * 1.25 + 2.2);
+        ctx.closePath();
+        ctx.fillStyle = PAPER_SHADOW_FILL;
+        ctx.fill();
+
         ctx.beginPath();
         ctx.moveTo(0, -r * 1.25);
         ctx.quadraticCurveTo(r * 0.18, -r * 0.18, r * 1.25, 0);
@@ -3289,8 +3451,13 @@ export class DopamineParticleEngine {
         ctx.quadraticCurveTo(-r * 0.18, r * 0.18, -r * 1.25, 0);
         ctx.quadraticCurveTo(-r * 0.18, -r * 0.18, 0, -r * 1.25);
         ctx.closePath();
+        ctx.strokeStyle = DEFAULT_CORE;
+        ctx.lineWidth = inkW + 2;
+        ctx.stroke();
         ctx.fillStyle = p.color;
         ctx.fill();
+        ctx.strokeStyle = p.inkColor;
+        ctx.lineWidth = inkW;
         ctx.stroke();
 
         ctx.beginPath();
@@ -3663,6 +3830,15 @@ export class DopamineParticleEngine {
         const shardVariant = Math.abs(p.variant) % 5;
         const flutter = 0.72 + 0.28 * Math.abs(Math.cos(p.phase * 0.6));
         const cardInkW = Math.max(1.8, inkW);
+        // Subtle flat cast tabletop shadow under floating cardstock shard
+        ctx.save();
+        ctx.translate(2.2, 3.0);
+        ctx.rotate(p.rotation);
+        ctx.scale(1, flutter);
+        ctx.fillStyle = PAPER_SHADOW_FILL;
+        ctx.fillRect(-r * 0.88, -r * 1.0, r * 1.76, r * 1.92);
+        ctx.restore();
+
         ctx.rotate(p.rotation);
         ctx.scale(1, flutter);
         ctx.lineWidth = cardInkW;

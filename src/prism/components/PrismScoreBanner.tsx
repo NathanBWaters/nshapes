@@ -1,13 +1,16 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, {
+  cancelAnimation,
   useAnimatedStyle,
   useSharedValue,
   withSequence,
   withSpring,
 } from 'react-native-reanimated';
 import Icon from '@/components/Icon';
-import { MONO_FONT } from '@/utils/fonts';
+import { PaperRibbon, PaperTextureLayer } from '@/components/papercraft';
+import { PAPER, PAPER_RIM, PAPER_SHADOW } from '@/utils/colors';
+import { DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
 import { SPRING } from '@/utils/motion';
 import { BOSS_BLIND_BY_ID } from '../data/blinds';
 import { PATTERN_HAND_BY_ID } from '../data/cards';
@@ -117,6 +120,14 @@ const PrismScoreBanner: React.FC<PrismScoreBannerProps> = ({
     }
     return undefined;
   }, [run.stats.setsPlayed, lastResult, igniteScale, handsPopScale, hitBadgeScale]);
+
+  useEffect(() => {
+    return () => {
+      cancelAnimation(igniteScale);
+      cancelAnimation(handsPopScale);
+      cancelAnimation(hitBadgeScale);
+    };
+  }, [igniteScale, handsPopScale, hitBadgeScale]);
 
   const igniteStyle = useAnimatedStyle(() => ({
     transform: [{ scale: igniteScale.value }],
@@ -305,6 +316,10 @@ const PrismScoreBanner: React.FC<PrismScoreBannerProps> = ({
   if (compact) {
     return (
       <View style={[styles.container, styles.containerCompact]}>
+        <PaperTextureLayer tone="felt" opacity={0.45} />
+        <View style={styles.plaqueTopRim} pointerEvents="none" />
+        <View style={[styles.plaqueStitch, styles.plaqueStitchCompact]} pointerEvents="none" />
+
         <View style={styles.compactTopRow}>
           <View style={styles.anteBadgeCompact}>
             <Text style={styles.anteBadgeText}>
@@ -320,7 +335,7 @@ const PrismScoreBanner: React.FC<PrismScoreBannerProps> = ({
           </View>
           {preview.isValidSet && preview.wouldClearBlind ? (
             <View testID="prism-clears-blind-badge" style={styles.clearsBadgeCompact}>
-              <Icon name="lorc/trophy" size={11} color="#121212" noShadow />
+              <Icon name="lorc/trophy" size={11} color={PAPER.ink} noShadow />
               <Text style={styles.clearsBadgeText}>CLEARS!</Text>
             </View>
           ) : (
@@ -441,13 +456,19 @@ const PrismScoreBanner: React.FC<PrismScoreBannerProps> = ({
 
   return (
     <View style={styles.container}>
+      <PaperTextureLayer tone="felt" opacity={0.5} />
+      <View style={styles.plaqueTopRim} pointerEvents="none" />
+      <View style={styles.plaqueStitch} pointerEvents="none" />
+
       <View style={styles.blindHeader}>
-        <View style={styles.anteBadge}>
-          <Text style={styles.anteBadgeText}>
-            ANTE {run.ante}
-            {run.isEndless ? ' ∞' : ''}
-          </Text>
-        </View>
+        <PaperRibbon
+          tone="gold"
+          size="xs"
+          notches="right"
+          stitched
+          label={`ANTE ${run.ante}${run.isEndless ? ' ∞' : ''}`}
+          textStyle={styles.anteRibbonText}
+        />
 
         <View style={styles.blindTitleWrap}>
           {bossDef && <Icon name={bossDef.icon} size={16} color={PRISM_THEME.gold} noShadow />}
@@ -637,27 +658,73 @@ const PrismScoreBanner: React.FC<PrismScoreBannerProps> = ({
 
 const styles = StyleSheet.create({
   container: {
+    position: 'relative',
     backgroundColor: PRISM_THEME.feltSurface,
     borderRadius: 14,
-    borderWidth: 1,
-    borderColor: 'rgba(56, 94, 86, 0.5)',
+    borderWidth: 1.5,
+    borderColor: PRISM_THEME.feltBorder,
+    borderBottomWidth: 3.5,
+    borderBottomColor: PRISM_THEME.feltDeep,
     padding: 12,
     gap: 10,
+    overflow: 'hidden',
+    ...PAPER_SHADOW.sm,
   },
   containerCompact: {
     paddingHorizontal: 10,
     paddingVertical: 7,
-    gap: 6,
+    gap: 5,
     borderRadius: 12,
+    borderBottomWidth: 3,
+  },
+  plaqueTopRim: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 1.5,
+    backgroundColor: PAPER_RIM.dark,
+    zIndex: 5,
+  },
+  plaqueStitch: {
+    position: 'absolute',
+    top: 3.5,
+    right: 3.5,
+    bottom: 3.5,
+    left: 3.5,
+    borderRadius: 10,
+    borderWidth: 1.1,
+    borderStyle: 'dashed',
+    borderColor: PRISM_THEME.stitchFelt,
+    zIndex: 1,
+  },
+  plaqueStitchCompact: {
+    top: 2.5,
+    right: 2.5,
+    bottom: 2.5,
+    left: 2.5,
+    borderRadius: 9,
+  },
+  anteRibbonText: {
+    fontFamily: MONO_FONT,
+    fontWeight: '900',
+    fontSize: 11,
+    letterSpacing: 0.6,
+    fontVariant: ['tabular-nums'],
   },
   compactTopRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
+    zIndex: 2,
   },
   anteBadgeCompact: {
     backgroundColor: PRISM_THEME.gold,
-    borderRadius: 5,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: PRISM_THEME.goldEdge,
+    borderBottomWidth: 2,
+    borderBottomColor: PRISM_THEME.goldEdge,
     paddingHorizontal: 6,
     paddingVertical: 1.5,
   },
@@ -665,6 +732,7 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 13,
     fontWeight: '900',
+    fontFamily: DISPLAY_FONT,
     color: PRISM_THEME.textPrimary,
   },
   compactScoreInline: {
@@ -686,31 +754,42 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 3,
     backgroundColor: PRISM_THEME.gold,
+    borderWidth: 1,
+    borderColor: PAPER.stickerWhite,
     borderRadius: 999,
     paddingHorizontal: 7,
     paddingVertical: 2,
   },
   progressTrackCompact: {
-    height: 5,
+    height: 6,
     borderRadius: 999,
     backgroundColor: PRISM_THEME.feltDeep,
+    borderWidth: 1,
+    borderColor: 'rgba(215, 190, 150, 0.2)',
     overflow: 'hidden',
     position: 'relative',
+    zIndex: 2,
   },
   bossRuleBannerCompact: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
     backgroundColor: PRISM_THEME.bossBg,
+    borderWidth: 1,
+    borderColor: 'rgba(225, 29, 72, 0.45)',
     borderRadius: 6,
     paddingHorizontal: 7,
     paddingVertical: 3,
+    zIndex: 2,
   },
   equationBoxCompact: {
     backgroundColor: PRISM_THEME.feltDeep,
     borderRadius: 9,
+    borderWidth: 1,
+    borderColor: 'rgba(215, 190, 150, 0.24)',
     paddingHorizontal: 6,
     paddingVertical: 4,
+    zIndex: 2,
   },
   compactEqWrap: {
     gap: 4,
@@ -725,11 +804,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: 6,
     paddingVertical: 1.5,
     borderRadius: 5,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 253, 245, 0.45)',
     maxWidth: '62%',
   },
   handNameTextCompact: {
     fontSize: 11,
     fontWeight: '900',
+    fontFamily: DISPLAY_FONT,
     color: '#FFFFFF',
     flexShrink: 1,
   },
@@ -762,6 +844,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 3,
     backgroundColor: PRISM_THEME.feltSurface,
+    borderWidth: 1,
+    borderColor: PRISM_THEME.feltBorder,
     borderRadius: 5,
     paddingHorizontal: 6,
     paddingVertical: 2,
@@ -787,7 +871,11 @@ const styles = StyleSheet.create({
   },
   chipsWashCompact: {
     flex: 1,
-    backgroundColor: 'rgba(56, 189, 248, 0.14)',
+    backgroundColor: 'rgba(76, 195, 247, 0.16)',
+    borderWidth: 1,
+    borderColor: 'rgba(76, 195, 247, 0.42)',
+    borderBottomWidth: 2,
+    borderBottomColor: '#0E364D',
     borderRadius: 6,
     paddingVertical: 3,
     paddingHorizontal: 6,
@@ -795,7 +883,11 @@ const styles = StyleSheet.create({
   },
   multWashCompact: {
     flex: 1,
-    backgroundColor: 'rgba(244, 63, 94, 0.15)',
+    backgroundColor: 'rgba(244, 80, 107, 0.17)',
+    borderWidth: 1,
+    borderColor: 'rgba(244, 80, 107, 0.45)',
+    borderBottomWidth: 2,
+    borderBottomColor: '#4C1425',
     borderRadius: 6,
     paddingVertical: 3,
     paddingHorizontal: 6,
@@ -803,7 +895,11 @@ const styles = StyleSheet.create({
   },
   totalWashCompact: {
     flex: 1.15,
-    backgroundColor: 'rgba(255, 222, 0, 0.12)',
+    backgroundColor: 'rgba(242, 199, 68, 0.16)',
+    borderWidth: 1,
+    borderColor: 'rgba(242, 199, 68, 0.48)',
+    borderBottomWidth: 2,
+    borderBottomColor: PRISM_THEME.goldEdge,
     borderRadius: 6,
     paddingVertical: 3,
     paddingHorizontal: 6,
@@ -901,17 +997,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-  },
-  anteBadge: {
-    backgroundColor: PRISM_THEME.gold,
-    borderRadius: 6,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
+    zIndex: 2,
   },
   anteBadgeText: {
     fontSize: 11,
     fontWeight: '900',
-    color: '#121212',
+    color: PAPER.ink,
     letterSpacing: 0.6,
     fontFamily: MONO_FONT,
     fontVariant: ['tabular-nums'],
@@ -926,6 +1017,7 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 15,
     fontWeight: '900',
+    fontFamily: DISPLAY_FONT,
     color: PRISM_THEME.textPrimary,
   },
   bossRuleBanner: {
@@ -933,9 +1025,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 6,
     backgroundColor: PRISM_THEME.bossBg,
+    borderWidth: 1,
+    borderColor: 'rgba(225, 29, 72, 0.5)',
     borderRadius: 8,
     paddingHorizontal: 9,
     paddingVertical: 6,
+    zIndex: 2,
   },
   bossRuleText: {
     flex: 1,
@@ -949,6 +1044,7 @@ const styles = StyleSheet.create({
   },
   progressSection: {
     gap: 5,
+    zIndex: 2,
   },
   scoreNumbersRow: {
     flexDirection: 'row',
@@ -991,6 +1087,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 4,
     backgroundColor: PRISM_THEME.gold,
+    borderWidth: 1,
+    borderColor: PAPER.stickerWhite,
     borderRadius: 999,
     paddingHorizontal: 9,
     paddingVertical: 3,
@@ -998,13 +1096,16 @@ const styles = StyleSheet.create({
   clearsBadgeText: {
     fontSize: 11,
     fontWeight: '900',
-    color: '#121212',
+    fontFamily: DISPLAY_FONT,
+    color: PAPER.ink,
     letterSpacing: 0.4,
   },
   progressTrack: {
-    height: 8,
+    height: 9,
     borderRadius: 999,
     backgroundColor: PRISM_THEME.feltDeep,
+    borderWidth: 1,
+    borderColor: 'rgba(215, 190, 150, 0.25)',
     overflow: 'hidden',
     position: 'relative',
   },
@@ -1013,7 +1114,7 @@ const styles = StyleSheet.create({
     left: 0,
     top: 0,
     bottom: 0,
-    backgroundColor: 'rgba(242, 201, 76, 0.35)',
+    backgroundColor: 'rgba(242, 199, 68, 0.36)',
     borderRadius: 999,
   },
   progressFill: {
@@ -1023,17 +1124,23 @@ const styles = StyleSheet.create({
   equationBox: {
     backgroundColor: PRISM_THEME.feltDeep,
     borderRadius: 11,
+    borderWidth: 1,
+    borderColor: 'rgba(215, 190, 150, 0.25)',
     padding: 9,
     gap: 7,
+    zIndex: 2,
   },
   equationBoxArmed: {
-    backgroundColor: '#0A242D',
+    backgroundColor: '#0A252E',
+    borderColor: 'rgba(76, 195, 247, 0.4)',
   },
   equationBoxClear: {
-    backgroundColor: '#1B2C18',
+    backgroundColor: '#1B2F1B',
+    borderColor: PRISM_THEME.stitchGold,
   },
   equationBoxInvalid: {
-    backgroundColor: '#2B1218',
+    backgroundColor: '#2B1319',
+    borderColor: 'rgba(201, 59, 54, 0.55)',
   },
   handBannerRow: {
     flexDirection: 'row',
@@ -1045,11 +1152,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 2.5,
     borderRadius: 6,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 253, 245, 0.45)',
     maxWidth: '68%',
   },
   handNameText: {
     fontSize: 12,
     fontWeight: '900',
+    fontFamily: DISPLAY_FONT,
     color: '#FFFFFF',
     flexShrink: 1,
   },
@@ -1075,7 +1185,11 @@ const styles = StyleSheet.create({
   },
   chipsBox: {
     flex: 1,
-    backgroundColor: 'rgba(56, 189, 248, 0.14)',
+    backgroundColor: 'rgba(76, 195, 247, 0.16)',
+    borderWidth: 1.5,
+    borderColor: 'rgba(76, 195, 247, 0.48)',
+    borderBottomWidth: 3,
+    borderBottomColor: '#0E364D',
     borderRadius: 8,
     paddingVertical: 6,
     paddingHorizontal: 6,
@@ -1083,7 +1197,11 @@ const styles = StyleSheet.create({
   },
   multBox: {
     flex: 1,
-    backgroundColor: 'rgba(244, 63, 94, 0.15)',
+    backgroundColor: 'rgba(244, 80, 107, 0.17)',
+    borderWidth: 1.5,
+    borderColor: 'rgba(244, 80, 107, 0.5)',
+    borderBottomWidth: 3,
+    borderBottomColor: '#4C1425',
     borderRadius: 8,
     paddingVertical: 6,
     paddingHorizontal: 6,
@@ -1091,7 +1209,11 @@ const styles = StyleSheet.create({
   },
   totalBox: {
     flex: 1.15,
-    backgroundColor: 'rgba(255, 222, 0, 0.12)',
+    backgroundColor: 'rgba(242, 199, 68, 0.16)',
+    borderWidth: 1.5,
+    borderColor: 'rgba(242, 199, 68, 0.52)',
+    borderBottomWidth: 3,
+    borderBottomColor: PRISM_THEME.goldEdge,
     borderRadius: 8,
     paddingVertical: 6,
     paddingHorizontal: 6,
@@ -1257,8 +1379,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     backgroundColor: PRISM_THEME.feltDeep,
     borderRadius: 10,
+    borderWidth: 1,
+    borderColor: 'rgba(215, 190, 150, 0.22)',
     paddingVertical: 6,
     paddingHorizontal: 4,
+    zIndex: 2,
   },
   statWell: {
     flex: 1,

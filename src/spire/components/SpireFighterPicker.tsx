@@ -18,15 +18,23 @@ import Animated, {
 } from 'react-native-reanimated';
 import Icon from '@/components/Icon';
 import { FighterAvatar } from '@/components/fighters';
+import {
+  PaperRibbon,
+  PaperSticker,
+  PaperSurface,
+  TornBanner,
+  WashiTape,
+} from '@/components/papercraft';
 import { WeaponAvatar } from '@/components/weapons';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import type { CharacterName } from '@/types';
-import { COLORS } from '@/utils/colors';
+import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
+import { BODY_FONT, DISPLAY_FONT } from '@/utils/fonts';
 import { EASE, MS, SCALE, SPRING } from '@/utils/motion';
-import { FIGHTERS } from '@/adventure/data/fighters';
+import { FIGHTERS, getFighter } from '@/adventure/data/fighters';
 import { getArmoryWeapon } from '@/adventure/data/armory';
-import { FighterPassivesList } from '@/adventure/components/SharedCards';
-import { Heart, INK, TONE } from '@/adventure/components/ui';
+import { getPassive } from '@/adventure/data/passives';
+import { Heart, TONE } from '@/adventure/components/ui';
 import { STARTER_KITS } from '../data/encounters';
 import {
   SPIRE_MOTION_INSTANT,
@@ -86,7 +94,7 @@ export const SpireFighterTile: React.FC<SpireFighterTileProps> = ({
     transform: [{ translateY: liftY.value }, { scale: popScale.value }],
   }));
 
-  const avatarSize = compact ? 28 : 32;
+  const avatarSize = compact ? 30 : 38;
 
   return (
     <Animated.View style={[compact ? st.tileSlotCompact : st.tileSlot, hopStyle]}>
@@ -94,10 +102,22 @@ export const SpireFighterTile: React.FC<SpireFighterTileProps> = ({
         testID={testID}
         small
         onPress={onSelect}
-        style={[st.tileBtn, compact && st.tileBtnCompact, selected && st.tileBtnSel]}
+        style={[
+          st.tileBtn,
+          compact && st.tileBtnCompact,
+          selected ? st.tileBtnSel : st.tileBtnIdle,
+        ]}
         accessibilityRole="button"
         accessibilityState={{ selected }}
       >
+        {/* Double-rimmed inner cardstock stitch */}
+        <View
+          pointerEvents="none"
+          style={[
+            st.tileInnerRim,
+            selected ? st.tileInnerRimSel : st.tileInnerRimIdle,
+          ]}
+        />
         {wins > 0 && (
           <View
             testID={`${testID}-wins`}
@@ -108,17 +128,19 @@ export const SpireFighterTile: React.FC<SpireFighterTileProps> = ({
           </View>
         )}
         <SpireLightweightBreath keySeed={`${testID}-${name}`} size={avatarSize} active={!selected}>
-          <FighterAvatar
-            character={name}
-            size={avatarSize}
-            mood={selected ? 'anticipation' : 'idle'}
-            reaction={selected && reactionSeq > 0 ? { type: 'joy', id: reactionSeq } : null}
-            animate={selected}
-          />
+          <PaperSticker borderPx={2.2} showShadow>
+            <FighterAvatar
+              character={name}
+              size={avatarSize}
+              mood={selected ? 'anticipation' : 'idle'}
+              reaction={selected && reactionSeq > 0 ? { type: 'joy', id: reactionSeq } : null}
+              animate={selected}
+            />
+          </PaperSticker>
         </SpireLightweightBreath>
         <Text
           style={[st.tileName, compact && st.tileNameCompact, selected && st.tileNameSel]}
-          numberOfLines={2}
+          numberOfLines={1}
           ellipsizeMode="tail"
         >
           {name}
@@ -141,61 +163,125 @@ export const SpireFighterKitCard: React.FC<SpireFighterKitCardProps> = ({
   showSummitBonus = false,
 }) => {
   const kit = STARTER_KITS[fighter];
+  const fighterDef = getFighter(fighter);
   const w1 = getArmoryWeapon(kit.starterWeapon, { [kit.starterWeapon]: { level: 2, tuning: {} } });
 
   return (
-    <SpireCrossfadeSwap swapKey={fighter} fast minOpacity={0.22} style={st.kitCard} testID={testID}>
-      <View style={st.kitInner}>
-        <View style={st.kitTop}>
-          <Text style={st.kitTitle} numberOfLines={1}>{fighter}</Text>
-          <View style={st.kitStats}>
-            <View style={st.statItem} accessibilityLabel={`${kit.maxHearts} Max Hearts`}>
-              <Heart size={12} />
-              <Text style={st.kitStatText}>{kit.maxHearts} HP</Text>
-            </View>
-            <Text style={st.statDot}>·</Text>
-            <View style={st.statItem} accessibilityLabel={`${kit.startingCoins} Starting Coins`}>
-              <Icon name="lorc/crown-coin" size={12} color={TONE.coinBright} noShadow />
-              <Text style={st.kitStatText}>{kit.startingCoins}¢</Text>
-            </View>
-            <Text style={st.statDot}>·</Text>
-            <View style={st.statItem} accessibilityLabel={`${kit.startingHints} Starting Hints`}>
-              <Icon name="lorc/light-bulb" size={12} color="#B45309" noShadow />
-              <Text style={st.kitStatText}>{kit.startingHints} Hints</Text>
-            </View>
-            <Text style={st.statDot}>·</Text>
-            <View style={st.statItem} accessibilityLabel={`${kit.startingGraces} Starting Graces`}>
-              <Icon name="lorc/clover" size={12} color={COLORS.tealSurface} noShadow />
-              <Text style={st.kitStatText}>{kit.startingGraces} Graces</Text>
-            </View>
-          </View>
-        </View>
+    <View style={st.dossierHost} testID={testID}>
+      {/* Diagonal translucent washi tape pinning both top corners onto the walnut craft board */}
+      <WashiTape
+        variant="cream"
+        angle={-36}
+        width={48}
+        height={15}
+        opacity={0.9}
+        style={st.tapeTopLeft}
+      />
+      <WashiTape
+        variant="cream"
+        angle={36}
+        width={48}
+        height={15}
+        opacity={0.9}
+        style={st.tapeTopRight}
+      />
 
-        <FighterPassivesList fighter={fighter} compact style={st.passivesFlat} />
-
-        <View style={st.starterSection}>
-          <Text style={st.subSection}>STARTER WEAPON (LEVEL 2)</Text>
-          {w1 ? (
-            <View key={w1.id} style={st.starterStrip}>
-              <WeaponAvatar weapon={w1} size={26} />
-              <View style={{ flex: 1, minWidth: 0 }}>
-                <Text style={st.starterName} numberOfLines={1}>{w1.name}</Text>
-                <Text style={st.starterDesc} numberOfLines={2}>{w1.shortDescription}</Text>
+      <PaperSurface
+        tone="cream"
+        elevation="md"
+        radius={14}
+        borderWidth={1.5}
+        borderColor="#D6C4A4"
+        style={st.kitCard}
+        contentStyle={st.kitCardContent}
+      >
+        <SpireCrossfadeSwap swapKey={fighter} fast minOpacity={0.22}>
+          <View style={st.kitInner}>
+            <View style={st.kitTop}>
+              <Text style={st.kitTitle} numberOfLines={1}>{fighter}</Text>
+              <View style={st.kitStats}>
+                <View style={st.statItem} accessibilityLabel={`${kit.maxHearts} Max Hearts`}>
+                  <Heart size={13} />
+                  <Text style={st.kitStatText}>{kit.maxHearts} HP</Text>
+                </View>
+                <Text style={st.statDot}>·</Text>
+                <View style={st.statItem} accessibilityLabel={`${kit.startingCoins} Starting Coins`}>
+                  <Icon name="lorc/crown-coin" size={13} color={TONE.coinBright} noShadow />
+                  <Text style={st.kitStatText}>{kit.startingCoins}¢</Text>
+                </View>
+                <Text style={st.statDot}>·</Text>
+                <View style={st.statItem} accessibilityLabel={`${kit.startingHints} Starting Hints`}>
+                  <Icon name="lorc/light-bulb" size={13} color="#C26A18" noShadow />
+                  <Text style={st.kitStatText}>{kit.startingHints} Hints</Text>
+                </View>
+                <Text style={st.statDot}>·</Text>
+                <View style={st.statItem} accessibilityLabel={`${kit.startingGraces} Starting Graces`}>
+                  <Icon name="lorc/clover" size={13} color={COLORS.tealSurface} noShadow />
+                  <Text style={st.kitStatText}>{kit.startingGraces} Graces</Text>
+                </View>
               </View>
             </View>
-          ) : null}
-        </View>
 
-        {showSummitBonus && (
-          <View style={st.summitBonusRow} testID="spire-setup-evo-bonus">
-            <Icon name="lorc/crystal-shine" size={13} color={TONE.evoReady} noShadow />
-            <Text style={st.summitBonusText}>
-              Elites unlock Weapon Evolutions (1 of 3) · Evolutions last +2s longer
-            </Text>
+            {/* Dashed-stitched passive callout boxes */}
+            <View style={st.passivesStack}>
+              {fighterDef.passives.map(pid => {
+                const passive = getPassive(pid);
+                return (
+                  <View key={pid} style={st.passiveCard}>
+                    <View style={st.passiveIconWrap}>
+                      <Icon name={passive.icon} size={15} color={PAPER.walnut} noShadow />
+                    </View>
+                    <View style={st.passiveCopy}>
+                      <Text style={st.passiveName}>{passive.name}</Text>
+                      <Text style={st.passiveText}>{passive.text}</Text>
+                    </View>
+                  </View>
+                );
+              })}
+            </View>
+
+            {/* Starter Weapon section with notched cream ribbon */}
+            <View style={st.starterSection}>
+              <PaperRibbon
+                label="STARTER WEAPON (LEVEL 2)"
+                tone="cream"
+                notches="right"
+                stitched
+                size="xs"
+                style={st.starterRibbon}
+                textStyle={st.starterRibbonText}
+              />
+              {w1 ? (
+                <View key={w1.id} style={st.starterStrip}>
+                  <PaperSticker borderPx={2} showShadow>
+                    <WeaponAvatar weapon={w1} size={32} />
+                  </PaperSticker>
+                  <View style={st.starterCopy}>
+                    <Text style={st.starterName} numberOfLines={1}>{w1.name}</Text>
+                    <Text style={st.starterDesc} numberOfLines={2}>{w1.shortDescription}</Text>
+                  </View>
+                </View>
+              ) : null}
+            </View>
+
+            {showSummitBonus && (
+              <View style={st.summitBonusWrap}>
+                <TornBanner
+                  testID="spire-setup-evo-bonus"
+                  tone="lavender"
+                  tape="cream"
+                  tapePosition="sides"
+                  icon="lorc/crystal-shine"
+                  text="Elites unlock Weapon Evolutions (1 of 3) · Evolutions last +2s longer"
+                  contentStyle={st.summitBonusContent}
+                  textStyle={st.summitBonusText}
+                />
+              </View>
+            )}
           </View>
-        )}
-      </View>
-    </SpireCrossfadeSwap>
+        </SpireCrossfadeSwap>
+      </PaperSurface>
+    </View>
   );
 };
 
@@ -212,7 +298,7 @@ export interface SpireFighterPickerProps {
   gridWrapper?: (grid: React.ReactNode) => React.ReactNode;
 }
 
-/** Unified 14-fighter compact 2-row horizontal rail + live Starter Kit & Stats preview card. */
+/** Unified 15-fighter compact 2-row horizontal rail + live Starter Kit & Stats preview card. */
 export const SpireFighterPicker: React.FC<SpireFighterPickerProps> = ({
   selectedFighter,
   onSelectFighter,
@@ -229,7 +315,7 @@ export const SpireFighterPicker: React.FC<SpireFighterPickerProps> = ({
   const selectSeqRef = useRef(0);
 
   // Pair fighters into 2-row columns so the first 6–8 fighters show immediately
-  // and the full 14-climber roster stays ~148px tall instead of 480px.
+  // and the full climber roster stays compact and browsable.
   const fighterColumns = useMemo(() => {
     const cols: (typeof FIGHTERS[number] | null)[][] = [];
     for (let i = 0; i < FIGHTERS.length; i += 2) {
@@ -284,7 +370,14 @@ export const SpireFighterPicker: React.FC<SpireFighterPickerProps> = ({
 
   if (darkFrame) {
     return (
-      <View style={st.darkFrame}>
+      <PaperSurface
+        tone="walnut"
+        stitched
+        radius={14}
+        elevation="sm"
+        borderColor={PAPER.walnutBorder}
+        contentStyle={st.darkFrameContent}
+      >
         <View style={st.titleBar}>
           <Text style={st.darkTitle}>{title}</Text>
           <Text style={st.swipeHint}>{`${FIGHTERS.length} · Swipe →`}</Text>
@@ -295,7 +388,7 @@ export const SpireFighterPicker: React.FC<SpireFighterPickerProps> = ({
           testID={kitTestID}
           showSummitBonus={showSummitBonus}
         />
-      </View>
+      </PaperSurface>
     );
   }
 
@@ -316,12 +409,8 @@ export const SpireFighterPicker: React.FC<SpireFighterPickerProps> = ({
 };
 
 const st = StyleSheet.create({
-  plainWrap: { gap: 8 },
-  darkFrame: {
-    backgroundColor: '#362A20',
-    borderRadius: 14,
-    borderWidth: 1.5,
-    borderColor: '#5B4B3C',
+  plainWrap: { gap: 10 },
+  darkFrameContent: {
     padding: 12,
     gap: 10,
   },
@@ -331,120 +420,274 @@ const st = StyleSheet.create({
     justifyContent: 'space-between',
     gap: 8,
   },
-  darkTitle: { fontSize: 11, fontWeight: '900', letterSpacing: 1.4, color: COLORS.actionYellow },
-  section: { fontSize: 11, fontWeight: '900', letterSpacing: 1.5, color: COLORS.actionYellow },
-  swipeHint: { fontSize: 11, fontWeight: '700', color: TONE.onDusk, opacity: 0.72, fontVariant: ['tabular-nums'] },
+  darkTitle: {
+    fontFamily: DISPLAY_FONT,
+    fontSize: 12,
+    fontWeight: '900',
+    letterSpacing: 1.2,
+    color: PAPER.goldLight,
+  },
+  section: {
+    fontFamily: DISPLAY_FONT,
+    fontSize: 12,
+    fontWeight: '900',
+    letterSpacing: 1.3,
+    color: PAPER.goldLight,
+  },
+  swipeHint: {
+    fontFamily: BODY_FONT,
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: PAPER.cream,
+    opacity: 0.85,
+    fontVariant: ['tabular-nums'],
+  },
   railScroll: { width: '100%' },
-  railContent: { flexDirection: 'row', gap: 7, paddingVertical: 2, paddingRight: 4 },
+  railContent: { flexDirection: 'row', gap: 8, paddingVertical: 3, paddingRight: 4 },
   railContentCompact: { gap: 6 },
-  railCol: { gap: 7 },
+  railCol: { gap: 8 },
   railColCompact: { gap: 6 },
   tileSlot: { width: 108 },
   tileSlotCompact: { width: 102 },
   tileBtn: {
     position: 'relative',
     width: '100%',
-    height: 74,
+    height: 80,
     justifyContent: 'center',
     alignItems: 'center',
-    gap: 2,
-    backgroundColor: '#382C21',
-    borderRadius: 10,
-    borderWidth: 1.5,
-    borderBottomWidth: 3,
-    borderColor: '#5E4E3F',
-    paddingVertical: 4,
-    paddingHorizontal: 3,
+    gap: 3,
+    borderRadius: 12,
+    paddingVertical: 6,
+    paddingHorizontal: 6,
+    ...PAPER_SHADOW.sm,
   },
   tileBtnCompact: {
-    backgroundColor: '#2B2118',
-    borderRadius: 9,
-    borderBottomWidth: 2,
-    height: 68,
+    borderRadius: 10,
+    height: 70,
     gap: 2,
-    paddingVertical: 3,
-    paddingHorizontal: 3,
+    paddingVertical: 4,
+    paddingHorizontal: 5,
+  },
+  tileBtnIdle: {
+    backgroundColor: '#EFE4CE',
+    borderWidth: 1.5,
+    borderBottomWidth: 3.5,
+    borderColor: '#C5AF8E',
+    borderBottomColor: '#9E825D',
   },
   tileBtnSel: {
-    backgroundColor: COLORS.canvasWhite,
-    borderColor: COLORS.actionYellow,
+    backgroundColor: '#FFF3C4',
+    borderColor: PAPER.gold,
+    borderBottomColor: PAPER.goldEdge,
     borderWidth: 2.5,
-    borderBottomWidth: 4,
+    borderBottomWidth: 4.5,
+    ...PAPER_SHADOW.md,
+  },
+  tileInnerRim: {
+    position: 'absolute',
+    top: 3.5,
+    right: 3.5,
+    bottom: 3.5,
+    left: 3.5,
+    borderRadius: 8,
+    borderWidth: 1.1,
+    borderStyle: 'dashed',
+  },
+  tileInnerRimIdle: {
+    borderColor: 'rgba(138, 108, 72, 0.34)',
+  },
+  tileInnerRimSel: {
+    borderColor: 'rgba(176, 122, 18, 0.62)',
   },
   tileName: {
-    fontSize: 11,
+    fontFamily: DISPLAY_FONT,
+    fontSize: 11.5,
     fontWeight: '800',
-    lineHeight: 12.5,
-    letterSpacing: -0.15,
-    color: TONE.onDusk,
+    lineHeight: 13.5,
+    letterSpacing: -0.1,
+    color: PAPER.ink,
     textAlign: 'center',
     width: '100%',
   },
-  tileNameCompact: { fontSize: 11, lineHeight: 12.5 },
-  tileNameSel: { color: INK },
+  tileNameCompact: { fontSize: 11, lineHeight: 13 },
+  tileNameSel: { color: PAPER.ink, fontWeight: '900' },
   winPill: {
     position: 'absolute',
-    top: 3,
-    right: 3,
-    backgroundColor: 'rgba(22, 20, 18, 0.78)',
+    top: 4,
+    right: 4,
+    backgroundColor: PAPER.walnut,
+    borderWidth: 1,
+    borderColor: PAPER.kraftDark,
     borderRadius: 999,
     paddingHorizontal: 5,
     paddingVertical: 1,
-    zIndex: 2,
+    zIndex: 4,
   },
   winPillSel: {
-    backgroundColor: '#FEF3C7',
+    backgroundColor: PAPER.gold,
+    borderColor: PAPER.goldEdge,
   },
-  winBadge: { fontSize: 9.5, fontWeight: '900', color: COLORS.actionYellow, fontVariant: ['tabular-nums'] },
-  winBadgeSel: { color: '#92400E' },
+  winBadge: {
+    fontFamily: DISPLAY_FONT,
+    fontSize: 9.5,
+    fontWeight: '900',
+    color: PAPER.goldLight,
+    fontVariant: ['tabular-nums'],
+  },
+  winBadgeSel: { color: PAPER.ink },
+  dossierHost: {
+    position: 'relative',
+    marginTop: 6,
+    overflow: 'visible',
+  },
+  tapeTopLeft: {
+    position: 'absolute',
+    top: -6,
+    left: -8,
+    zIndex: 16,
+  },
+  tapeTopRight: {
+    position: 'absolute',
+    top: -6,
+    right: -8,
+    zIndex: 16,
+  },
   kitCard: {
-    backgroundColor: COLORS.canvasWhite,
-    borderRadius: 14,
-    borderWidth: 2,
-    borderBottomWidth: 4,
-    borderColor: INK,
-    padding: 12,
+    borderBottomWidth: 3.5,
+    borderBottomColor: '#B89F7A',
   },
-  kitInner: { gap: 8 },
+  kitCardContent: {
+    paddingHorizontal: 14,
+    paddingVertical: 14,
+  },
+  kitInner: { gap: 9 },
   kitTop: { gap: 4 },
-  kitTitle: { fontSize: 17, fontWeight: '900', color: INK },
-  kitStats: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 5 },
+  kitTitle: {
+    fontFamily: DISPLAY_FONT,
+    fontSize: 20,
+    fontWeight: '900',
+    color: PAPER.ink,
+    letterSpacing: 0.2,
+  },
+  kitStats: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 5,
+  },
   statItem: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 3,
+    gap: 3.5,
   },
-  statDot: { fontSize: 11, fontWeight: '900', color: '#B8AEA2' },
-  kitStatText: { fontSize: 12, fontWeight: '800', color: INK, fontVariant: ['tabular-nums'] },
-  passivesFlat: {
-    backgroundColor: COLORS.paperBeige,
-    borderWidth: 0,
-    borderRadius: 8,
-    padding: 8,
+  statDot: { fontSize: 12, fontWeight: '900', color: '#BCA88C' },
+  kitStatText: {
+    fontFamily: BODY_FONT,
+    fontSize: 12.5,
+    fontWeight: '800',
+    color: PAPER.ink,
+    fontVariant: ['tabular-nums'],
   },
-  starterSection: { gap: 4 },
-  subSection: { fontSize: 11, fontWeight: '900', letterSpacing: 1, color: TONE.spent },
+  passivesStack: {
+    gap: 7,
+  },
+  passiveCard: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 9,
+    backgroundColor: '#F5ECDC',
+    borderRadius: 10,
+    borderWidth: 1.25,
+    borderStyle: 'dashed',
+    borderColor: '#C5B091',
+    paddingVertical: 8,
+    paddingHorizontal: 10,
+  },
+  passiveIconWrap: {
+    width: 24,
+    height: 24,
+    borderRadius: 7,
+    backgroundColor: '#EAE0CA',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 1,
+    flexShrink: 0,
+  },
+  passiveCopy: {
+    flex: 1,
+    minWidth: 0,
+    gap: 1.5,
+  },
+  passiveName: {
+    fontFamily: DISPLAY_FONT,
+    fontSize: 13,
+    fontWeight: '900',
+    color: PAPER.ink,
+  },
+  passiveText: {
+    fontFamily: BODY_FONT,
+    fontSize: 11.5,
+    fontWeight: '600',
+    color: PAPER.inkMuted,
+    lineHeight: 16,
+  },
+  starterSection: {
+    gap: 5,
+    marginTop: 2,
+  },
+  starterRibbon: {
+    alignSelf: 'flex-start',
+  },
+  starterRibbonText: {
+    fontSize: 10.5,
+    letterSpacing: 0.9,
+    color: PAPER.ink,
+  },
   starterStrip: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    backgroundColor: COLORS.paperBeige,
-    borderRadius: 8,
-    paddingHorizontal: 9,
-    paddingVertical: 7,
+    gap: 10,
+    backgroundColor: '#EFE3CE',
+    borderRadius: 10,
+    borderWidth: 1.25,
+    borderColor: '#D5C09F',
+    paddingHorizontal: 10,
+    paddingVertical: 8,
   },
-  starterName: { fontSize: 13, fontWeight: '900', color: INK },
-  starterDesc: { fontSize: 11.5, color: INK, opacity: 0.82, lineHeight: 15 },
-  summitBonusRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    backgroundColor: '#F5F3FF',
-    borderRadius: 8,
-    paddingHorizontal: 8,
+  starterCopy: {
+    flex: 1,
+    minWidth: 0,
+    gap: 1,
+  },
+  starterName: {
+    fontFamily: DISPLAY_FONT,
+    fontSize: 13.5,
+    fontWeight: '900',
+    color: PAPER.ink,
+  },
+  starterDesc: {
+    fontFamily: BODY_FONT,
+    fontSize: 11.5,
+    fontWeight: '600',
+    color: PAPER.inkMuted,
+    lineHeight: 15.5,
+  },
+  summitBonusWrap: {
+    paddingHorizontal: 6,
+    marginTop: 2,
+  },
+  summitBonusContent: {
     paddingVertical: 5,
+    paddingHorizontal: 10,
+    gap: 7,
   },
-  summitBonusText: { flex: 1, fontSize: 11, fontWeight: '700', color: '#4C1D95', lineHeight: 15 },
+  summitBonusText: {
+    fontFamily: BODY_FONT,
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#3F2768',
+    lineHeight: 15,
+  },
 });
 
 export default SpireFighterPicker;

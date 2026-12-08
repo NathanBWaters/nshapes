@@ -31,19 +31,22 @@ import Animated, {
   withTiming,
   type SharedValue,
 } from 'react-native-reanimated';
+import { Svg, Polygon } from 'react-native-svg';
 import Icon, { type IconName } from '@/components/Icon';
+import { PaperTextureLayer } from '@/components/papercraft';
 import { WeaponAvatar } from '@/components/weapons';
 import { useAppActive } from '@/hooks/useAppActive';
 import { KEY_PRIORITY, useKeyboardNav } from '@/hooks/useKeyboardNav';
 import type { Weapon } from '@/types';
 import { useColorblind } from '@/utils/cardColors';
-import { COLORS } from '@/utils/colors';
+import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
+import { DISPLAY_FONT } from '@/utils/fonts';
 import { ACCESSIBLE, EASE, MS, OVERLAP, SCALE, SPRING, STAGGER, STAYS } from '@/utils/motion';
 import { band } from '@/audio';
 import { evolutionConditionShort } from '../data/evolutions';
 import type { WeaponEvolutionDef } from '../types';
 import { resolveEvolutionLifecycle } from '../ui/evolutionViewModel';
-import { DARK, INK } from '../ui/theme';
+import { INK } from '../ui/theme';
 import { ChiaroscuroFlash } from './ChiaroscuroFlash';
 import { fxMs } from './clock';
 /** The cut rises to the right by this much */
@@ -57,16 +60,26 @@ const BAND_CLOSE_LAG_MS = 32;
 const PROMPT_REVEAL_MS = 320;
 
 const SPEED_LINES = [
-  { top: '12%', width: 220, ms: 580, delay: 0 },
-  { top: '34%', width: 150, ms: 710, delay: 140 },
-  { top: '58%', width: 270, ms: 830, delay: 290 },
-  { top: '80%', width: 180, ms: 970, delay: 440 },
+  { top: '12%', width: 230, height: 5, tone: 'cream', ms: 580, delay: 0 },
+  { top: '34%', width: 160, height: 3, tone: 'gold', ms: 710, delay: 140 },
+  { top: '58%', width: 280, height: 5, tone: 'cream', ms: 830, delay: 290 },
+  { top: '80%', width: 190, height: 3.5, tone: 'gold', ms: 970, delay: 440 },
 ] as const;
 
-const SpeedLine: React.FC<{ span: number; top: `${number}%`; width: number; ms: number; delay: number }> = ({
+const SpeedLine: React.FC<{
+  span: number;
+  top: `${number}%`;
+  width: number;
+  height: number;
+  tone: 'cream' | 'gold';
+  ms: number;
+  delay: number;
+}> = ({
   span,
   top,
   width,
+  height,
+  tone,
   ms,
   delay,
 }) => {
@@ -84,8 +97,42 @@ const SpeedLine: React.FC<{ span: number; top: `${number}%`; width: number; ms: 
   }, [appActive, reducedMotion, x, ms, delay]);
   const style = useAnimatedStyle(() => ({ transform: [{ translateX: span - (span + width) * x.value }] }));
   if (reducedMotion) return null;
-  return <Animated.View style={[st.speed, { top, width }, style]} />;
+  return (
+    <Animated.View
+      style={[
+        st.speed,
+        {
+          top,
+          width,
+          height,
+          backgroundColor: tone === 'gold' ? 'rgba(246, 200, 68, 0.24)' : 'rgba(251, 248, 241, 0.16)',
+        },
+        style,
+      ]}
+    />
+  );
 };
+
+/** Layered cut-paper anime starburst tucked behind the weapon + medallion cluster. */
+const CutInBurstBackdrop: React.FC = () => (
+  <View pointerEvents="none" style={st.emblemBurst}>
+    <Svg width={104} height={104} viewBox="0 0 104 104">
+      <Polygon
+        points="52,3 61,27 85,14 75,38 101,44 79,57 96,79 70,74 73,99 52,82 31,99 34,74 8,79 25,57 3,44 29,38 19,14 43,27"
+        fill={PAPER.stickerWhite}
+        opacity={0.92}
+      />
+      <Polygon
+        points="52,9 60,30 81,20 71,41 94,46 74,57 88,75 66,70 68,91 52,77 36,91 38,70 16,75 30,57 10,46 33,41 23,20 44,30"
+        fill="#E86B24"
+      />
+      <Polygon
+        points="52,20 58,36 74,31 66,46 82,52 66,59 73,74 58,68 52,84 46,68 31,74 38,59 22,52 38,46 30,31 46,36"
+        fill="#F6C844"
+      />
+    </Svg>
+  </View>
+);
 
 export interface EvolutionCutInEntry {
   /** Per-weapon evolution definition */
@@ -276,6 +323,7 @@ const AwakeningCard: React.FC<{
     <Animated.View style={[st.row, cardStyle]} testID="evolution-banner">
       <View style={st.head}>
         <View style={st.emblemCluster}>
+          <CutInBurstBackdrop />
           {weapon && (
             <Animated.View style={[st.weaponSlamBadge, weaponStyle]} testID="evolution-cutin-weapon">
               <WeaponAvatar weapon={weapon} size={46} interactive={false} />
@@ -627,6 +675,9 @@ export const EvolutionCutIn: React.FC<EvolutionCutInProps> = ({
         pointerEvents="none"
       >
         <Animated.View style={[st.band, bandStyle]}>
+          <PaperTextureLayer tone="navy" />
+          <View pointerEvents="none" style={st.bandInnerTrimTop} />
+          <View pointerEvents="none" style={st.bandInnerTrimBottom} />
           {SPEED_LINES.map((l, i) => (
             <SpeedLine key={i} span={span} {...l} />
           ))}
@@ -670,7 +721,7 @@ export const EvolutionCutIn: React.FC<EvolutionCutInProps> = ({
 
 const st = StyleSheet.create({
   root: { ...StyleSheet.absoluteFillObject, zIndex: 500, overflow: 'hidden' },
-  dim: { backgroundColor: COLORS.deepOnyx },
+  dim: { backgroundColor: '#1E1510' },
   slanted: {
     position: 'absolute',
     alignItems: 'center',
@@ -681,50 +732,80 @@ const st = StyleSheet.create({
     position: 'absolute',
     left: 0,
     right: 0,
-    height: 6,
-    backgroundColor: COLORS.canvasWhite,
+    height: 7,
+    backgroundColor: PAPER.stickerWhite,
     borderTopWidth: 2,
     borderBottomWidth: 2,
-    borderColor: COLORS.actionYellow,
+    borderColor: PAPER.gold,
     transformOrigin: 'left center',
   },
   band: {
     alignSelf: 'stretch',
     alignItems: 'center',
-    backgroundColor: DARK.panel,
+    backgroundColor: PAPER.navy,
     borderTopWidth: 5,
     borderBottomWidth: 5,
-    borderColor: COLORS.actionYellow,
+    borderColor: PAPER.gold,
     paddingVertical: 18,
     overflow: 'hidden',
+    ...PAPER_SHADOW.lg,
   },
-  speed: { position: 'absolute', left: 0, height: 3, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.14)' },
+  bandInnerTrimTop: {
+    position: 'absolute',
+    top: 3,
+    left: 0,
+    right: 0,
+    height: 1.5,
+    backgroundColor: 'rgba(251, 248, 241, 0.35)',
+  },
+  bandInnerTrimBottom: {
+    position: 'absolute',
+    bottom: 3,
+    left: 0,
+    right: 0,
+    height: 1.5,
+    backgroundColor: 'rgba(251, 248, 241, 0.35)',
+  },
+  speed: { position: 'absolute', left: 0, borderRadius: 2 },
   row: { gap: 12 },
   exitingRow: { position: 'absolute', left: 0, right: 0, top: 0 },
   head: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   emblemCluster: {
     flexDirection: 'row',
     alignItems: 'center',
+    position: 'relative',
+  },
+  emblemBurst: {
+    position: 'absolute',
+    left: -14,
+    top: -24,
+    width: 104,
+    height: 104,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   weaponSlamBadge: {
     width: 56,
     height: 56,
-    borderRadius: 12,
-    backgroundColor: COLORS.paperBeige,
+    borderRadius: 13,
+    backgroundColor: PAPER.cream,
     borderWidth: 2.5,
-    borderColor: COLORS.canvasWhite,
+    borderBottomWidth: 4,
+    borderColor: PAPER.stickerWhite,
     alignItems: 'center',
     justifyContent: 'center',
+    ...PAPER_SHADOW.md,
   },
   medal: {
     width: 56,
     height: 56,
     borderRadius: 28,
-    backgroundColor: COLORS.actionYellow,
+    backgroundColor: PAPER.gold,
     borderWidth: 3,
-    borderColor: COLORS.canvasWhite,
+    borderColor: PAPER.stickerWhite,
     alignItems: 'center',
     justifyContent: 'center',
+    ...PAPER_SHADOW.md,
   },
   medalOverlap: {
     marginLeft: -14,
@@ -737,33 +818,39 @@ const st = StyleSheet.create({
   },
   eyebrow: {
     flexShrink: 1,
-    color: COLORS.actionYellow,
+    color: PAPER.gold,
     fontWeight: '900',
     fontSize: 11,
     letterSpacing: 2.6,
   },
   queuePill: {
-    backgroundColor: '#7C3AED',
+    backgroundColor: PAPER.crimson,
+    borderWidth: 1.5,
+    borderColor: PAPER.stickerWhite,
     borderRadius: 999,
     paddingHorizontal: 6,
     paddingVertical: 1,
   },
   queuePillText: {
-    color: '#FFFFFF',
+    color: PAPER.stickerWhite,
     fontSize: 10,
     fontWeight: '900',
     fontVariant: ['tabular-nums'],
   },
   name: {
-    color: COLORS.canvasWhite,
+    fontFamily: DISPLAY_FONT,
+    color: PAPER.stickerWhite,
     fontWeight: '900',
     fontSize: 26,
-    lineHeight: 29,
+    lineHeight: 30,
     textTransform: 'uppercase',
-    letterSpacing: 0.4,
+    letterSpacing: 0.5,
+    textShadowColor: '#1B120C',
+    textShadowRadius: 0,
+    textShadowOffset: { width: 1.5, height: 2.5 },
   },
   weaponLabel: {
-    color: DARK.muted,
+    color: '#DFD2BC',
     fontSize: 12,
     fontWeight: '700',
     marginTop: 2,
@@ -774,24 +861,27 @@ const st = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    borderRadius: 6,
+    borderRadius: 7,
+    borderWidth: 1.5,
+    borderColor: PAPER.stickerWhite,
     paddingHorizontal: 8,
     paddingVertical: 3.5,
+    ...PAPER_SHADOW.sm,
   },
   chipTrigger: {
-    backgroundColor: '#CCFBF1',
+    backgroundColor: '#D8F1EC',
   },
   chipTriggerText: {
-    color: '#0F766E',
+    color: PAPER.teal,
   },
   chipActive: {
-    backgroundColor: COLORS.actionYellow,
+    backgroundColor: PAPER.gold,
   },
   chipOneShot: {
-    backgroundColor: '#FEE2E2',
+    backgroundColor: '#FCE0DC',
   },
   chipOneShotText: {
-    color: '#991B1B',
+    color: PAPER.crimson,
   },
   chipText: {
     flexShrink: 1,
@@ -801,18 +891,23 @@ const st = StyleSheet.create({
     letterSpacing: 0.3,
     fontVariant: ['tabular-nums'],
   },
-  what: { color: DARK.text, fontSize: 15, lineHeight: 21, fontWeight: '600' },
-  hint: { color: DARK.muted, fontSize: 13, lineHeight: 18 },
+  what: { color: PAPER.cream, fontSize: 15, lineHeight: 21, fontWeight: '600' },
+  hint: { color: '#D7C8AE', fontSize: 13, lineHeight: 18 },
   prompt: { position: 'absolute', left: 0, right: 0, bottom: 28, alignItems: 'center' },
   promptText: {
-    color: COLORS.actionYellow,
-    backgroundColor: DARK.panel,
+    color: PAPER.ink,
+    backgroundColor: PAPER.cream,
+    borderWidth: 2,
+    borderBottomWidth: 3.5,
+    borderColor: PAPER.kraftDark,
+    fontFamily: DISPLAY_FONT,
     fontWeight: '900',
-    letterSpacing: 3,
+    letterSpacing: 2.2,
     fontSize: 13,
-    paddingHorizontal: 14,
+    paddingHorizontal: 16,
     paddingVertical: 7,
     borderRadius: 999,
     overflow: 'hidden',
+    ...PAPER_SHADOW.md,
   },
 });

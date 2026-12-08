@@ -2,7 +2,8 @@ import React from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import Icon from '@/components/Icon';
 import { WeaponAvatar } from '@/components/weapons';
-import { COLORS } from '@/utils/colors';
+import { PAPER, PAPER_SHADOW } from '@/utils/colors';
+import { BODY_FONT, DISPLAY_FONT } from '@/utils/fonts';
 import type { Weapon } from '@/types';
 import { getArmoryWeapon } from '../../data/armory';
 import type { WeaponBuilds } from '../../data/weaponStats';
@@ -54,6 +55,7 @@ export const FocusedWeaponBar: React.FC<FocusedWeaponBarProps> = ({
         <View style={st.actionRow}>
           <View style={st.statusGroup}>
             <View style={st.equippedPill}>
+              <View pointerEvents="none" style={st.equippedPillStitch} />
               <Text style={st.equippedPillText}>
                 {testIdPrefix === 'camp' ? `✓ SLOT ${focusedSlotIdx + 1}` : 'Equipped ✓'}
               </Text>
@@ -91,6 +93,7 @@ export const FocusedWeaponBar: React.FC<FocusedWeaponBarProps> = ({
             accessibilityRole="button"
             accessibilityLabel={`Unequip ${weapon.name}`}
           >
+            <View pointerEvents="none" style={st.unequipCurl} />
             <Text style={st.unequipText}>Unequip</Text>
           </TouchableOpacity>
         </View>
@@ -107,6 +110,7 @@ export const FocusedWeaponBar: React.FC<FocusedWeaponBarProps> = ({
             accessibilityRole="button"
             accessibilityLabel={`Equip ${weapon.name}`}
           >
+            <View pointerEvents="none" style={st.equipBtnStitch} />
             <Icon name="lorc/crossed-swords" size={14} color={INK} noShadow />
             <Text style={st.equipText}>Equip</Text>
           </TouchableOpacity>
@@ -164,91 +168,143 @@ export const FocusedWeaponBar: React.FC<FocusedWeaponBarProps> = ({
 
 const st = StyleSheet.create({
   actionBar: {
-    backgroundColor: COLORS.canvasWhite,
-    borderRadius: 10,
-    borderWidth: 2,
-    borderColor: INK,
+    backgroundColor: PAPER.cream,
+    borderRadius: 11,
+    borderWidth: 1.5,
+    borderBottomWidth: 2.5,
+    borderColor: '#D6C4A8',
+    borderBottomColor: '#C2AE8E',
     paddingHorizontal: 10,
     paddingVertical: 8,
+    ...PAPER_SHADOW.sm,
   },
   actionBarFlat: {
     backgroundColor: 'transparent',
     borderRadius: 0,
     borderWidth: 0,
     borderBottomWidth: 1,
-    borderBottomColor: '#E6E0D7',
+    borderStyle: 'dashed',
+    borderBottomColor: '#D6C4A8',
     paddingHorizontal: 0,
     paddingTop: 0,
     paddingBottom: 8,
+    shadowOpacity: 0,
+    elevation: 0,
   },
   actionRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
-  statusGroup: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  statusGroup: { flexDirection: 'row', alignItems: 'center', gap: 7 },
   equippedPill: {
-    backgroundColor: '#DCFCE7',
-    borderRadius: 6,
-    borderWidth: 1.5,
-    borderColor: '#15803D',
-    paddingHorizontal: 8,
-    paddingVertical: 4,
+    position: 'relative',
+    backgroundColor: '#C7E4C1',
+    borderRadius: 7,
+    borderWidth: 1.25,
+    borderColor: '#569E6B',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    ...PAPER_SHADOW.sm,
   },
-  equippedPillText: { fontSize: 11.5, fontWeight: '900', color: '#15803D' },
-  actionStatus: { flex: 1, fontSize: 12, fontWeight: '700', color: '#57534E' },
+  equippedPillStitch: {
+    position: 'absolute',
+    top: 2,
+    right: 2,
+    bottom: 2,
+    left: 2,
+    borderRadius: 4.5,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: '#357949',
+  },
+  equippedPillText: { fontFamily: DISPLAY_FONT, fontSize: 12, fontWeight: '900', color: '#1B5630' },
+  actionStatus: { flex: 1, fontFamily: BODY_FONT, fontSize: 12, fontWeight: '700', color: PAPER.inkMuted },
   equipBtn: {
+    position: 'relative',
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    backgroundColor: COLORS.actionYellow,
+    backgroundColor: PAPER.gold,
     borderRadius: 8,
-    borderWidth: 2,
-    borderColor: INK,
+    borderWidth: 1.5,
+    borderBottomWidth: 3,
+    borderColor: PAPER.goldEdge,
+    paddingHorizontal: 13,
+    paddingVertical: 6,
+    ...PAPER_SHADOW.sm,
+  },
+  equipBtnStitch: {
+    position: 'absolute',
+    top: 2.5,
+    right: 2.5,
+    bottom: 2.5,
+    left: 2.5,
+    borderRadius: 5,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: 'rgba(116, 79, 14, 0.45)',
+  },
+  equipText: { fontFamily: DISPLAY_FONT, fontSize: 12.5, fontWeight: '900', color: PAPER.ink },
+  unequipBtn: {
+    position: 'relative',
+    backgroundColor: PAPER.creamDeep,
+    borderRadius: 8,
+    borderWidth: 1.25,
+    borderBottomWidth: 3,
+    borderColor: '#CEBC9E',
+    borderBottomColor: PAPER.kraftDark,
     paddingHorizontal: 12,
     paddingVertical: 6,
+    overflow: 'hidden',
+    ...PAPER_SHADOW.sm,
   },
-  equipText: { fontSize: 12.5, fontWeight: '900', color: INK },
-  unequipBtn: {
-    backgroundColor: '#F5F5F4',
-    borderRadius: 8,
-    borderWidth: 1.5,
-    borderColor: '#78716C',
-    paddingHorizontal: 10,
-    paddingVertical: 5,
+  unequipCurl: {
+    position: 'absolute',
+    right: 0,
+    bottom: 0,
+    width: 8,
+    height: 8,
+    backgroundColor: '#DFCFAF',
+    borderTopLeftRadius: 6,
   },
-  unequipText: { fontSize: 12, fontWeight: '800', color: '#57534E' },
+  unequipText: { fontFamily: DISPLAY_FONT, fontSize: 12, fontWeight: '800', color: PAPER.ink },
   fullBadgeBtn: {
-    backgroundColor: '#FEE2E2',
+    backgroundColor: PAPER.roseBanner,
     borderRadius: 6,
-    borderWidth: 1.5,
-    borderColor: '#DC2626',
+    borderWidth: 1.25,
+    borderColor: PAPER.crimson,
     paddingHorizontal: 8,
     paddingVertical: 3,
   },
-  fullBadgeText: { fontSize: 11, fontWeight: '900', color: '#991B1B' },
+  fullBadgeText: { fontFamily: DISPLAY_FONT, fontSize: 11, fontWeight: '900', color: PAPER.crimsonDark },
   swapWrap: { gap: 6 },
-  swapTitle: { flex: 1, fontSize: 11.5, fontWeight: '800', color: INK },
+  swapTitle: { flex: 1, fontFamily: BODY_FONT, fontSize: 11.5, fontWeight: '800', color: PAPER.ink },
   swapChipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   swapChip: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: '#FEF9C3',
+    backgroundColor: '#FCF0C8',
     borderRadius: 8,
     borderWidth: 1.5,
-    borderColor: INK,
+    borderBottomWidth: 2.5,
+    borderColor: PAPER.goldEdge,
     paddingHorizontal: 8,
-    paddingVertical: 4,
+    paddingVertical: 4.5,
+    ...PAPER_SHADOW.sm,
   },
-  swapChipText: { fontSize: 11.5, fontWeight: '800', color: INK, maxWidth: 115 },
-  nudgeRow: { flexDirection: 'row', gap: 4 },
+  swapChipText: { fontFamily: DISPLAY_FONT, fontSize: 11.5, fontWeight: '800', color: PAPER.ink, maxWidth: 115 },
+  nudgeRow: { flexDirection: 'row', gap: 5 },
   nudgeBtn: {
-    width: 24,
-    height: 22,
-    borderRadius: 5,
-    borderWidth: 1.5,
-    borderColor: INK,
-    backgroundColor: COLORS.canvasWhite,
+    width: 28,
+    height: 26,
+    borderRadius: 6,
+    borderWidth: 1.25,
+    borderBottomWidth: 2.5,
+    borderColor: '#CEBC9E',
+    borderBottomColor: PAPER.kraftDark,
+    backgroundColor: PAPER.creamDeep,
     alignItems: 'center',
     justifyContent: 'center',
+    ...PAPER_SHADOW.sm,
   },
-  nudgeBtnDisabled: { opacity: 0.35 },
-  nudgeText: { fontSize: 11, fontWeight: '900', color: INK },
+  nudgeBtnDisabled: { opacity: 0.38 },
+  nudgeText: { fontSize: 11, fontWeight: '900', color: PAPER.inkMuted },
 });

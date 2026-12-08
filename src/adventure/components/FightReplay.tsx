@@ -24,15 +24,22 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Card from '@/components/Card';
 import Icon, { type IconName } from '@/components/Icon';
 import { MotionModal } from '@/components/MotionModal';
+import {
+  PaperRibbon,
+  PaperSurface,
+  PaperTextureLayer,
+  ScallopedHeader,
+  StitchedButton,
+} from '@/components/papercraft';
 import { SCREEN_INSTANT, useModalMotion } from '@/components/ScreenTransition';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
-import { COLORS } from '@/utils/colors';
-import { DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
+import { COLORS, PAPER, PAPER_SHADOW, RADIUS } from '@/utils/colors';
+import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
 import { BTN_PRESS, EASE, MS, SPRING, STAYS } from '@/utils/motion';
 import { sfx } from '@/audio';
 import type { Card as CardType } from '@/types';
 import type { AdventureSave, FightLogCard, FightLogEntry, PassiveId, RunState } from '../types';
-import { Btn, INK, TONE } from './ui';
+import { INK, TONE } from './ui';
 import { getArmoryWeapon } from '../data/armory';
 import { getWeaponEvolution } from '../data/evolutions';
 import { LEVELS, PRACTICE_LEVELS } from '../data/levels';
@@ -68,9 +75,9 @@ export const REPLAY_SERIES = {
 const SERIES = REPLAY_SERIES;
 export type ReplaySeries = keyof typeof REPLAY_SERIES;
 type Series = ReplaySeries;
-const CRITICAL = '#d03b3b';
-const GRID = '#E6E0D7';
-const MUTED = 'rgba(56,56,56,0.62)';
+const CRITICAL = PAPER.crimson;
+const GRID = '#DFD1BA';
+const MUTED = PAPER.inkMuted;
 
 const PLOT_TOP = 18;
 const PLOT_H = 132;
@@ -417,6 +424,13 @@ const CopyActionButton: React.FC<{
       onPressOut={handlePressOut}
       style={[st.copyBtn, primary && st.copyBtnPrimary, copied && st.copyBtnCopied, style, buttonStyle]}
     >
+      <View
+        pointerEvents="none"
+        style={[
+          st.copyBtnStitch,
+          copied && { borderColor: 'rgba(36, 105, 96, 0.35)' },
+        ]}
+      />
       <View style={st.copyIconSlot} pointerEvents="none">
         <Animated.View
           testID={iconTestIdPrefix ? `${iconTestIdPrefix}-copy-icon` : undefined}
@@ -428,7 +442,7 @@ const CopyActionButton: React.FC<{
           testID={iconTestIdPrefix ? `${iconTestIdPrefix}-check-icon` : undefined}
           style={[st.copyIconLayer, checkIconStyle]}
         >
-          <Icon name="lorc/checked-shield" size={14} color="#0F766E" noShadow />
+          <Icon name="lorc/checked-shield" size={14} color={PAPER.teal} noShadow />
         </Animated.View>
       </View>
       <Text style={[st.copyBtnText, copied && st.copyBtnTextCopied]} numberOfLines={1}>
@@ -828,21 +842,32 @@ const FightReplay: React.FC<Props> = ({ run, replay, fightId, replayId, recordin
             modal.panelStyle,
           ]}
         >
-          <Animated.View style={[{ flex: 1 }, modal.contentStyle]}>
-        <View style={st.header}>
-          <View style={{ flex: 1, minWidth: 0 }}>
-            <Text style={st.eyebrow}>DETAILED GAME VIEW · {data.sandbox ? 'PRACTICE' : data.levelId}</Text>
-            <Text style={st.title} numberOfLines={1}>vs {data.foeName}</Text>
-          </View>
-          <TouchableOpacity testID="fight-replay-close" accessibilityRole="button" accessibilityLabel="Close detailed game view" onPress={onClose} style={st.close}>
-            <Icon name="lorc/cross-mark" size={18} color={INK} />
-          </TouchableOpacity>
+          <PaperTextureLayer tone="cream" opacity={0.5} />
+          <Animated.View style={[{ flex: 1, zIndex: 2 }, modal.contentStyle]}>
+        <View style={st.headerWrap}>
+          <ScallopedHeader
+            tone="gold"
+            icon="lorc/magnifying-glass"
+            eyebrow={`DETAILED GAME VIEW · ${data.sandbox ? 'PRACTICE' : data.levelId}`}
+            title={`vs ${data.foeName}`}
+            onClose={onClose}
+            closeTestID="fight-replay-close"
+          />
         </View>
 
         <ScrollView ref={scrollRef} contentContainerStyle={st.scroll}>
           <View style={[st.body, { width: contentW }]}>
             {/* 1. In plain words + clickable Power banner */}
-            <View style={st.panel} testID="replay-summary">
+            <PaperSurface
+              tone="cream"
+              stitched
+              stitchInset={4}
+              radius={RADIUS.module}
+              elevation="sm"
+              borderColor="#D4C3A8"
+              contentStyle={st.panel}
+              testID="replay-summary"
+            >
               <Text style={st.panelTitle}>In short</Text>
               <Text style={st.summary}>{summary}</Text>
               <DamageSplitBar totals={totals} totalDamage={data.totalDamage} />
@@ -857,7 +882,7 @@ const FightReplay: React.FC<Props> = ({ run, replay, fightId, replayId, recordin
                       activeOpacity={0.78}
                       accessibilityRole="button"
                       onPress={() => { sfx('click'); setOpenSeries(active ? null : k); }}
-                      style={[st.tile, active && { backgroundColor: TONE.selected }]}
+                      style={[st.tile, active && st.tileActive]}
                     >
                       <View style={st.tileHead}>
                         <View style={[st.swatch, { backgroundColor: SERIES[k].color }]} />
@@ -877,27 +902,24 @@ const FightReplay: React.FC<Props> = ({ run, replay, fightId, replayId, recordin
               )}
 
               {log[biggest] && log[biggest].damage > 0 && (
-                <TouchableOpacity
+                <StitchedButton
                   testID="replay-watch-biggest"
+                  variant="gold"
+                  size="sm"
+                  fullWidth
+                  icon="lorc/bright-explosion"
+                  label={`Replay Highlights · Biggest Hit (${log[biggest].damage} dmg)`}
+                  accessibilityLabel={`Watch biggest hit highlight (${log[biggest].damage} damage) in 0.5x slow motion`}
                   onPress={() => {
                     sfx('confirm');
                     setHighlightIndex(biggest);
                   }}
-                  style={st.highlightPill}
-                  activeOpacity={0.85}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Watch biggest hit highlight (${log[biggest].damage} damage) in 0.5x slow motion`}
-                >
-                  <Icon name="lorc/bright-explosion" size={16} color={INK} />
-                  <Text style={st.highlightPillText} numberOfLines={1}>
-                    Replay Highlights · Biggest Hit ({log[biggest].damage} dmg)
-                  </Text>
-                </TouchableOpacity>
+                />
               )}
 
               {evolutionTimeline.length > 0 && (
                 <View style={st.evoTimelineWrap} testID="replay-evos-triggered">
-                  <Text style={st.evoTimelineHead}>EVOLUTIONS TRIGGERED</Text>
+                  <PaperRibbon label="EVOLUTIONS TRIGGERED" tone="lavender" size="xs" notches="right" stitched textStyle={st.evoTimelineHead} />
                   <View style={st.evoChipRow}>
                     {evolutionTimeline.map((item, idx) => (
                       <TouchableOpacity
@@ -917,10 +939,18 @@ const FightReplay: React.FC<Props> = ({ run, replay, fightId, replayId, recordin
                   </View>
                 </View>
               )}
-            </View>
+            </PaperSurface>
 
             {/* 2. Damage per move timeline directly above Move Inspector */}
-            <View style={st.panel}>
+            <PaperSurface
+              tone="cream"
+              stitched
+              stitchInset={4}
+              radius={RADIUS.module}
+              elevation="sm"
+              borderColor="#D4C3A8"
+              contentStyle={st.panel}
+            >
               <View style={st.chartHead}>
                 <Text style={st.panelTitle}>Damage per move</Text>
                 <Text style={st.chartHint}>Tap any bar to inspect</Text>
@@ -1154,10 +1184,20 @@ const FightReplay: React.FC<Props> = ({ run, replay, fightId, replayId, recordin
                   </View>
                 </ScrollView>
               </View>
-            </View>
+            </PaperSurface>
 
             {/* 3. Interactive Move Inspector */}
-            <View style={st.panel} onLayout={ev => { inspectorY.current = ev.nativeEvent.layout.y; }} testID="replay-inspector">
+            <View onLayout={ev => { inspectorY.current = ev.nativeEvent.layout.y; }}>
+              <PaperSurface
+                tone="cream"
+                stitched
+                stitchInset={4}
+                radius={RADIUS.module}
+                elevation="sm"
+                borderColor="#D4C3A8"
+                contentStyle={st.panel}
+                testID="replay-inspector"
+              >
               <View style={st.inspectHead}>
                 <TouchableOpacity accessibilityRole="button" accessibilityLabel="Previous move" disabled={sel <= 0} onPress={() => select(sel - 1)} style={[st.step, sel <= 0 && { opacity: 0.3 }]}>
                   <Text style={st.stepText}>◀</Text>
@@ -1342,10 +1382,20 @@ const FightReplay: React.FC<Props> = ({ run, replay, fightId, replayId, recordin
                 )}
               </View>
               </ReplayReveal>
+              </PaperSurface>
             </View>
 
             {/* 4. Top sources */}
-            <View style={st.panel} testID="replay-sources">
+            <PaperSurface
+              tone="cream"
+              stitched
+              stitchInset={4}
+              radius={RADIUS.module}
+              elevation="sm"
+              borderColor="#D4C3A8"
+              contentStyle={st.panel}
+              testID="replay-sources"
+            >
               <Text style={st.panelTitle}>Where the damage came from</Text>
               {sources.map(src => (
                 <View key={`${src.series}${src.name}`} style={st.srcRow}>
@@ -1356,12 +1406,15 @@ const FightReplay: React.FC<Props> = ({ run, replay, fightId, replayId, recordin
                   <Text style={st.srcValue}>{src.damage}</Text>
                 </View>
               ))}
-            </View>
+            </PaperSurface>
 
             {/* 5. Gear & passives (reuses WeaponExplainer.tsx for all weapons) */}
             {(gear.length > 0 || others.length > 0 || passivesList.length > 0) && (
               <View style={{ gap: 8 }} testID="replay-gear">
-                <Text style={st.gearTitle}>YOUR GEAR THIS FIGHT <Text style={st.gearHint}>· tap one for how it works</Text></Text>
+                <View style={st.gearHeaderRow}>
+                  <PaperRibbon label="YOUR GEAR THIS FIGHT" tone="gold" size="xs" notches="right" stitched />
+                  <Text style={st.gearHint}>tap one for how it works</Text>
+                </View>
                 {gear.map(g => (
                   <WeaponExplainer
                     key={g.id}
@@ -1435,12 +1488,20 @@ const FightReplay: React.FC<Props> = ({ run, replay, fightId, replayId, recordin
             )}
 
             {/* 6. Full move table */}
-            <View style={st.panel}>
+            <PaperSurface
+              tone="cream"
+              stitched
+              stitchInset={4}
+              radius={RADIUS.module}
+              elevation="sm"
+              borderColor="#D4C3A8"
+              contentStyle={st.panel}
+            >
               <Text style={st.panelTitle}>Every move</Text>
               {log.map((e, i) => {
                 const moveSummary = entrySummary(e, heldIds);
                 return (
-                  <TouchableOpacity key={i} testID={`replay-row-${i}`} onPress={() => select(i, true)} style={[st.listRow, i === sel && { backgroundColor: TONE.selected }]}>
+                  <TouchableOpacity key={i} testID={`replay-row-${i}`} onPress={() => select(i, true)} style={[st.listRow, i > 0 && st.listRowDivider, i === sel && st.listRowSelected]}>
                     <Text style={st.listTime}>{fmtClock(e.t)}</Text>
                     <View style={{ flex: 1, minWidth: 0 }}>
                       <Text style={[st.listTitle, e.kind === 'mistake' && { color: CRITICAL }]} numberOfLines={1}>{entryTitle(e, setNos[i])}</Text>
@@ -1450,7 +1511,7 @@ const FightReplay: React.FC<Props> = ({ run, replay, fightId, replayId, recordin
                   </TouchableOpacity>
                 );
               })}
-            </View>
+            </PaperSurface>
 
             {resolvedGameId && (
               <TouchableOpacity
@@ -1490,7 +1551,7 @@ const FightReplay: React.FC<Props> = ({ run, replay, fightId, replayId, recordin
               ) : (
                 <CopyJsonButton copied={copied} onPress={copyJson} style={{ flex: 1 }} />
               )}
-              <Btn label="Close" small onPress={onClose} style={{ flex: 1 }} />
+              <StitchedButton label="Close" variant="cream" size="sm" fullWidth onPress={onClose} style={{ flex: 1 }} />
             </View>
           </View>
         </ScrollView>
@@ -1556,153 +1617,166 @@ const Chip: React.FC<{
 );
 
 const st = StyleSheet.create({
-  backdrop: { backgroundColor: 'rgba(18, 18, 18, 0.36)' },
-  summary: { fontSize: 14, lineHeight: 20, color: INK, fontVariant: ['tabular-nums'] },
-  gearTitle: { fontSize: 12, fontWeight: '900', letterSpacing: 2, color: INK },
-  gearHint: { fontSize: 11, fontWeight: '600', letterSpacing: 0, opacity: 0.7 },
+  backdrop: { backgroundColor: 'rgba(54, 41, 32, 0.42)' },
+  summary: { fontFamily: BODY_FONT, fontSize: 14, lineHeight: 20, color: INK, fontVariant: ['tabular-nums'] },
+  gearHeaderRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
+  gearHint: { fontFamily: BODY_FONT, fontSize: 11, fontWeight: '700', color: MUTED },
   lineBlock: { gap: 4 },
   lineDropdown: { paddingTop: 2, paddingBottom: 4 },
-  about: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, backgroundColor: COLORS.paperBeige, borderRadius: 8, padding: 8, marginTop: 4 },
-  aboutText: { flex: 1, fontSize: 12.5, lineHeight: 18, color: INK, fontVariant: ['tabular-nums'] },
-  root: { flex: 1, backgroundColor: COLORS.paperBeige },
-  header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingBottom: 8, gap: 10 },
-  eyebrow: { fontSize: 11, fontWeight: '900', letterSpacing: 1.5, color: MUTED, fontVariant: ['tabular-nums'] },
-  title: { fontSize: 20, fontWeight: '900', color: INK },
-  close: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: COLORS.canvasWhite, borderWidth: 1.5, borderColor: INK },
-  scroll: { alignItems: 'center', paddingBottom: 24 },
+  root: { flex: 1, position: 'relative', backgroundColor: PAPER.creamDeep },
+  headerWrap: { paddingHorizontal: 10, paddingBottom: 4 },
+  scroll: { alignItems: 'center', paddingTop: 4, paddingBottom: 24 },
   body: { gap: 12 },
   tiles: { flexDirection: 'row', gap: 6 },
-  tile: { flex: 1, minWidth: 0, backgroundColor: COLORS.paperBeige, borderRadius: 10, borderWidth: 1.5, borderColor: INK, paddingHorizontal: 6, paddingVertical: 7, gap: 2 },
+  tile: {
+    flex: 1,
+    minWidth: 0,
+    backgroundColor: PAPER.creamDeep,
+    borderRadius: 10,
+    borderWidth: 1.25,
+    borderBottomWidth: 2.5,
+    borderColor: PAPER.kraftDark,
+    paddingHorizontal: 6,
+    paddingVertical: 7,
+    gap: 2,
+  },
+  tileActive: {
+    backgroundColor: TONE.selected,
+    borderColor: PAPER.kraftRim,
+  },
   tileHead: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   swatch: { width: 8, height: 8, borderRadius: 2.5, flexShrink: 0 },
-  tileLabel: { flex: 1, flexShrink: 1, fontSize: 9.5, lineHeight: 12, fontWeight: '800', color: INK },
+  tileLabel: { flex: 1, flexShrink: 1, fontFamily: BODY_FONT, fontSize: 9.5, lineHeight: 12, fontWeight: '800', color: INK },
   tileValue: { fontSize: 19, fontWeight: '900', color: INK, fontFamily: MONO_FONT, fontVariant: ['tabular-nums'] },
-  tileSub: { fontSize: 10, color: MUTED, fontVariant: ['tabular-nums'] },
-  evoTimelineWrap: { gap: 5 },
-  evoTimelineHead: { fontSize: 10, fontWeight: '900', letterSpacing: 1.4, color: '#6D28D9' },
+  tileSub: { fontFamily: BODY_FONT, fontSize: 10, color: MUTED, fontVariant: ['tabular-nums'] },
+  evoTimelineWrap: { gap: 6 },
+  evoTimelineHead: { fontFamily: DISPLAY_FONT, fontSize: 9.5, fontWeight: '900', letterSpacing: 1, color: '#5B21B6' },
   evoChipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   evoChip: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    backgroundColor: '#F3E8FF',
+    backgroundColor: PAPER.lavenderBanner,
     borderRadius: 999,
-    borderWidth: 1.5,
-    borderColor: '#7C3AED',
+    borderWidth: 1.25,
+    borderColor: '#9C88BF',
     paddingHorizontal: 9,
     paddingVertical: 4,
     maxWidth: '100%',
   },
-  evoChipText: { flexShrink: 1, fontSize: 11.5, fontWeight: '900', color: '#5B21B6', fontVariant: ['tabular-nums'] },
-  highlightPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    backgroundColor: COLORS.actionYellow,
-    borderRadius: 10,
-    borderWidth: 2,
-    borderBottomWidth: 4,
-    borderColor: INK,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-  },
-  highlightPillText: { flexShrink: 1, fontSize: 12.5, fontWeight: '900', color: INK, fontVariant: ['tabular-nums'] },
-  highlightPillSmall: {
-    alignSelf: 'center',
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    backgroundColor: COLORS.actionYellow,
-    borderRadius: 999,
-    borderWidth: 1.5,
-    borderBottomWidth: 3,
-    borderColor: INK,
-    paddingHorizontal: 11,
-    paddingVertical: 5,
-  },
-  highlightPillSmallText: { fontSize: 11.5, fontWeight: '900', color: INK, fontVariant: ['tabular-nums'] },
-  panel: { backgroundColor: COLORS.canvasWhite, borderRadius: 12, borderWidth: 1.5, borderColor: INK, padding: 12, gap: 8 },
-  panelTitle: { fontSize: 15, fontWeight: '900', color: INK },
-  panelSub: { fontSize: 11, color: MUTED, fontVariant: ['tabular-nums'] },
+  evoChipText: { flexShrink: 1, fontFamily: BODY_FONT, fontSize: 11.5, fontWeight: '800', color: '#5B21B6', fontVariant: ['tabular-nums'] },
+  panel: { padding: 12, gap: 8 },
+  panelTitle: { fontFamily: DISPLAY_FONT, fontSize: 15.5, fontWeight: '900', color: INK },
+  panelSub: { fontFamily: BODY_FONT, fontSize: 11, color: MUTED, fontVariant: ['tabular-nums'] },
   chartHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 },
-  chartHint: { fontSize: 11, fontWeight: '700', color: MUTED },
+  chartHint: { fontFamily: BODY_FONT, fontSize: 11, fontWeight: '700', color: MUTED },
   chartLegend: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   lineDot: { width: 10, height: 3, borderRadius: 1.5 },
   inspectHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  inspectTitle: { fontSize: 17, fontWeight: '900', color: INK, textAlign: 'center', fontVariant: ['tabular-nums'] },
-  step: { width: 40, height: 40, borderRadius: 8, alignItems: 'center', justifyContent: 'center', backgroundColor: COLORS.paperBeige },
-  stepText: { fontSize: 16, color: INK },
+  inspectTitle: { fontFamily: DISPLAY_FONT, fontSize: 17, fontWeight: '900', color: INK, textAlign: 'center', fontVariant: ['tabular-nums'] },
+  step: {
+    width: 40,
+    height: 40,
+    borderRadius: 9,
+    borderWidth: 1.25,
+    borderBottomWidth: 2.5,
+    borderColor: PAPER.kraftDark,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: PAPER.creamDeep,
+  },
+  stepText: { fontSize: 15, fontWeight: '900', color: INK },
   cards: { flexDirection: 'row', justifyContent: 'center', gap: 10 },
-  cardPick: { alignItems: 'center', gap: 3, padding: 4, borderRadius: 8, borderWidth: 1.5, borderColor: 'transparent' },
-  cardPickActive: { borderColor: INK, backgroundColor: TONE.selected },
+  cardPick: { alignItems: 'center', gap: 3, padding: 4, borderRadius: 9, borderWidth: 1.5, borderColor: 'transparent' },
+  cardPickActive: { borderColor: PAPER.kraftRim, backgroundColor: TONE.selected },
   cardSlot: { width: 56, height: 75 },
-  cardDmg: { fontSize: 11, fontWeight: '900', color: INK, fontVariant: ['tabular-nums'] },
-  cardDmgHot: { color: TONE.upside },
-  cardTagPill: { backgroundColor: TONE.coinPale, borderRadius: 4, paddingHorizontal: 5, paddingVertical: 1, borderWidth: 1, borderColor: '#E0C770' },
-  cardTag: { fontSize: 9.5, fontWeight: '800', color: INK },
-  tapHint: { fontSize: 10.5, color: MUTED, textAlign: 'center' },
+  cardTagPill: { backgroundColor: TONE.coinPale, borderRadius: 5, paddingHorizontal: 5, paddingVertical: 1, borderWidth: 1, borderColor: PAPER.goldDark },
+  cardTag: { fontFamily: BODY_FONT, fontSize: 9.5, fontWeight: '800', color: INK },
+  tapHint: { fontFamily: BODY_FONT, fontSize: 10.5, color: MUTED, textAlign: 'center' },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  chip: { backgroundColor: COLORS.paperBeige, borderRadius: 8, paddingHorizontal: 8, paddingVertical: 5 },
-  chipDetail: { backgroundColor: '#FFFDF7', borderRadius: 8, borderWidth: 1, borderColor: GRID, padding: 8 },
-  chipLabel: { fontSize: 9.5, fontWeight: '800', color: MUTED, letterSpacing: 0.4 },
+  chip: {
+    backgroundColor: PAPER.creamDeep,
+    borderWidth: 1,
+    borderColor: '#D6C4A6',
+    borderRadius: 9,
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+  },
+  chipDetail: {
+    backgroundColor: PAPER.creamDeep,
+    borderRadius: 9,
+    borderWidth: 1.2,
+    borderStyle: 'dashed',
+    borderColor: PAPER.kraftDark,
+    padding: 8,
+  },
+  chipLabel: { fontFamily: DISPLAY_FONT, fontSize: 9.5, fontWeight: '800', color: MUTED, letterSpacing: 0.4 },
   chipValue: { fontSize: 14, fontWeight: '900', color: INK, fontFamily: MONO_FONT, fontVariant: ['tabular-nums'] },
   section: { gap: 4 },
-  sectionHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 6 },
-  sectionTitle: { fontSize: 10, fontWeight: '900', letterSpacing: 1.5, color: MUTED },
-  sectionHint: { fontSize: 10, color: MUTED },
+  sectionTitle: { fontFamily: DISPLAY_FONT, fontSize: 10, fontWeight: '900', letterSpacing: 1.3, color: MUTED },
   row: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 4, paddingHorizontal: 4, borderRadius: 6 },
-  rowOpen: { backgroundColor: TONE.selected },
-  rowTitleLine: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  rowCaret: {
-    fontSize: 9.5,
-    fontWeight: '900',
-    color: INK,
-    opacity: 0.6,
-    backgroundColor: COLORS.paperBeige,
-    borderRadius: 4,
-    paddingHorizontal: 4,
-    paddingVertical: 1,
-  },
-  rowSub: { fontSize: 11, color: MUTED, marginTop: 1, fontVariant: ['tabular-nums'] },
-  subtotalRow: { borderTopWidth: 1, borderTopColor: GRID, backgroundColor: '#FBF8F3', marginTop: 2, paddingTop: 5 },
-  totalRow: { borderTopWidth: 1.5, borderTopColor: INK, paddingTop: 6, marginTop: 2 },
-  rowLabel: { fontSize: 13, color: INK, fontVariant: ['tabular-nums'] },
+  rowLabel: { fontFamily: BODY_FONT, fontSize: 13, color: INK, fontVariant: ['tabular-nums'] },
   rowValue: { fontSize: 13, color: INK, fontVariant: ['tabular-nums'], fontFamily: MONO_FONT },
   bold: { fontWeight: '900' },
-  mathDetail: { paddingHorizontal: 6, paddingBottom: 6, gap: 4 },
-  explainBox: { backgroundColor: '#FFFDF7', borderRadius: 8, borderWidth: 1.5, borderColor: INK, padding: 9, gap: 4 },
-  explainTitle: { fontSize: 12, fontWeight: '900', color: INK, fontVariant: ['tabular-nums'] },
-  explainText: { fontSize: 12, lineHeight: 17, color: INK, fontVariant: ['tabular-nums'] },
-  explainBullet: { fontSize: 11.5, lineHeight: 16, color: INK, opacity: 0.88, fontVariant: ['tabular-nums'] },
-  source: { flexShrink: 1, fontSize: 11, color: MUTED, fontVariant: ['tabular-nums'] },
-  empty: { fontSize: 12, color: MUTED, fontStyle: 'italic' },
+  explainBox: {
+    backgroundColor: PAPER.creamDeep,
+    borderRadius: 9,
+    borderWidth: 1.25,
+    borderStyle: 'dashed',
+    borderColor: PAPER.kraftRim,
+    padding: 9,
+    gap: 4,
+  },
+  explainTitle: { fontFamily: DISPLAY_FONT, fontSize: 12, fontWeight: '900', color: INK, fontVariant: ['tabular-nums'] },
+  explainText: { fontFamily: BODY_FONT, fontSize: 12, lineHeight: 17, color: INK, fontVariant: ['tabular-nums'] },
+  explainBullet: { fontFamily: BODY_FONT, fontSize: 11.5, lineHeight: 16, color: PAPER.inkMuted, fontVariant: ['tabular-nums'] },
+  source: { flexShrink: 1, fontFamily: BODY_FONT, fontSize: 11, color: MUTED, fontVariant: ['tabular-nums'] },
+  empty: { fontFamily: BODY_FONT, fontSize: 12, color: MUTED, fontStyle: 'italic' },
   srcRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  srcName: { width: 120, fontSize: 12, fontWeight: '700', color: INK },
-  srcTrack: { flex: 1, height: 10, justifyContent: 'center' },
-  srcBar: { height: 10, borderTopRightRadius: 4, borderBottomRightRadius: 4 },
-  srcValue: { width: 40, textAlign: 'right', fontSize: 12, color: INK, fontFamily: MONO_FONT, fontVariant: ['tabular-nums'] },
-  listRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 6, paddingHorizontal: 6, borderRadius: 6, minWidth: 0 },
+  srcName: { width: 116, fontFamily: BODY_FONT, fontSize: 12, fontWeight: '700', color: INK },
+  srcTrack: {
+    flex: 1,
+    height: 10,
+    justifyContent: 'center',
+    backgroundColor: PAPER.creamMuted,
+    borderRadius: 999,
+    overflow: 'hidden',
+  },
+  srcBar: { height: 10, borderRadius: 999 },
+  srcValue: { width: 42, textAlign: 'right', fontSize: 12, fontWeight: '800', color: INK, fontFamily: MONO_FONT, fontVariant: ['tabular-nums'] },
+  listRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 6.5, paddingHorizontal: 6, borderRadius: 7, minWidth: 0 },
+  listRowDivider: { borderTopWidth: 1, borderStyle: 'dashed', borderTopColor: '#E1D2BC' },
+  listRowSelected: { backgroundColor: TONE.selected },
   listTime: { width: 44, flexShrink: 0, fontSize: 12, color: MUTED, fontFamily: MONO_FONT, fontVariant: ['tabular-nums'] },
-  listTitle: { flexShrink: 1, fontSize: 13, fontWeight: '800', color: INK, fontVariant: ['tabular-nums'] },
+  listTitle: { flexShrink: 1, fontFamily: BODY_FONT, fontSize: 13, fontWeight: '800', color: INK, fontVariant: ['tabular-nums'] },
   listDmg: { width: 38, flexShrink: 0, textAlign: 'right', fontSize: 13, fontWeight: '900', color: INK, fontFamily: MONO_FONT, fontVariant: ['tabular-nums'] },
-  splitTrack: { flexDirection: 'row', borderRadius: 5, overflow: 'hidden', backgroundColor: '#EAE5DD' },
+  splitTrack: {
+    flexDirection: 'row',
+    borderRadius: 999,
+    overflow: 'hidden',
+    backgroundColor: PAPER.creamMuted,
+    borderWidth: 0.75,
+    borderColor: '#D6C5AA',
+  },
   splitLegend: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   splitItem: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  splitDot: { width: 8, height: 8, borderRadius: 2 },
-  splitText: { fontSize: 11, fontWeight: '700', color: MUTED, fontVariant: ['tabular-nums'] },
+  splitDot: { width: 8, height: 8, borderRadius: 2.5 },
+  splitText: { fontFamily: BODY_FONT, fontSize: 11, fontWeight: '700', color: MUTED, fontVariant: ['tabular-nums'] },
   gameIdBar: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    backgroundColor: '#FFFDF7',
-    borderRadius: 8,
+    backgroundColor: PAPER.cream,
+    borderRadius: 10,
     borderWidth: 1.5,
-    borderColor: INK,
+    borderStyle: 'dashed',
+    borderColor: PAPER.kraftRim,
     paddingHorizontal: 10,
-    paddingVertical: 7,
+    paddingVertical: 8,
+    ...PAPER_SHADOW.sm,
   },
   gameIdLabel: {
+    fontFamily: DISPLAY_FONT,
     fontSize: 9.5,
     fontWeight: '900',
     letterSpacing: 1,
@@ -1718,29 +1792,48 @@ const st = StyleSheet.create({
     color: INK,
   },
   gameIdHint: {
+    fontFamily: DISPLAY_FONT,
     fontSize: 10.5,
     fontWeight: '800',
     color: MUTED,
   },
   copyBtn: {
+    position: 'relative',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    paddingVertical: 6,
+    paddingVertical: 7,
     paddingHorizontal: 10,
-    borderRadius: 6,
-    borderWidth: 2,
-    borderBottomWidth: 3,
-    borderColor: INK,
-    backgroundColor: COLORS.canvasWhite,
+    borderRadius: RADIUS.button,
+    borderWidth: 1.5,
+    borderBottomWidth: 3.5,
+    borderColor: PAPER.kraftRim,
+    borderBottomColor: PAPER.kraftDark,
+    backgroundColor: PAPER.cream,
+    overflow: 'hidden',
+    ...PAPER_SHADOW.sm,
+  },
+  copyBtnStitch: {
+    position: 'absolute',
+    top: 2.5,
+    right: 2.5,
+    bottom: 2.5,
+    left: 2.5,
+    borderRadius: Math.max(4, RADIUS.button - 3),
+    borderWidth: 1.1,
+    borderStyle: 'dashed',
+    borderColor: PAPER.stitchDark,
   },
   copyBtnPrimary: {
-    backgroundColor: COLORS.actionYellow,
+    backgroundColor: PAPER.gold,
+    borderColor: PAPER.goldEdge,
+    borderBottomColor: '#9B7012',
   },
   copyBtnCopied: {
-    backgroundColor: '#CCFBF1',
-    borderColor: '#0F766E',
+    backgroundColor: '#D7EFEA',
+    borderColor: PAPER.teal,
+    borderBottomColor: PAPER.tealDark,
   },
   copyIconSlot: {
     width: 16,
@@ -1759,12 +1852,12 @@ const st = StyleSheet.create({
     fontFamily: DISPLAY_FONT,
     fontWeight: '800',
     fontSize: 12,
-    letterSpacing: 1,
+    letterSpacing: 0.9,
     textTransform: 'uppercase',
     color: INK,
   },
   copyBtnTextCopied: {
-    color: '#0F766E',
+    color: PAPER.tealDark,
   },
 });
 

@@ -47,7 +47,8 @@ import {
 import { WeaponIconStamp } from './WeaponIconStamp';
 
 const DEFAULT_INK = '#161412';
-const WHITE_HOT = '#FFFDF5';
+const WHITE_HOT = '#FBF8F1';
+const PAPER_SHADOW = 'rgba(54, 41, 32, 0.28)';
 const noop = () => {};
 
 /**
@@ -239,7 +240,7 @@ const DestructionOverlaySvg: React.FC<OverlaySvgProps> = ({
       );
 
     case 'blast-fracture':
-      // Jagged radial fracture web + high-contrast 10-point charcoal-ink blast flash
+      // Jagged radial fracture web + layered die-cut cream-rimmed cut-paper anime blast starburst
       return (
         <Svg width={width} height={height} viewBox="0 0 120 140" pointerEvents="none">
           {/* Jagged fracture lines radiating to all 4 edges */}
@@ -248,19 +249,35 @@ const DestructionOverlaySvg: React.FC<OverlaySvgProps> = ({
           <Path d="M60 70 L36 65 L18 75 L4 69" fill="none" stroke={inkColor} strokeWidth="4.5" strokeLinecap="round" strokeLinejoin="round" />
           <Path d="M60 70 L84 74 L102 64 L116 71" fill="none" stroke={inkColor} strokeWidth="4.5" strokeLinecap="round" strokeLinejoin="round" />
           <Path d="M60 70 L32 38 L16 20 M60 70 L88 102 L106 122" fill="none" stroke={inkColor} strokeWidth="3" strokeLinecap="round" />
-          {/* Hot blast flash star */}
+          {/* Cast paper drop shadow + cream die-cut outer paper edge */}
+          <Polygon
+            points="62,29 70,55 96,47 78,69 102,83 75,85 80,115 62,91 44,115 49,85 22,83 46,69 28,47 54,55"
+            fill={PAPER_SHADOW}
+          />
           <Polygon
             points="60,26 68,52 94,44 76,66 100,80 73,82 78,112 60,88 42,112 47,82 20,80 44,66 26,44 52,52"
-            fill={primaryColor}
+            fill={WHITE_HOT}
+            stroke={WHITE_HOT}
+            strokeWidth="7"
+            strokeLinejoin="round"
+          />
+          {/* Layered crimson -> flame orange -> sunny yellow cut-paper burst */}
+          <Polygon
+            points="60,26 68,52 94,44 76,66 100,80 73,82 78,112 60,88 42,112 47,82 20,80 44,66 26,44 52,52"
+            fill="#C93B36"
             stroke={inkColor}
-            strokeWidth="3.5"
+            strokeWidth="2.8"
             strokeLinejoin="round"
           />
           <Polygon
-            points="60,44 65,61 82,58 70,70 80,84 64,78 60,96 56,78 40,84 50,70 38,58 55,61"
+            points="60,36 67,57 88,52 73,68 90,82 69,80 72,102 60,84 48,102 51,80 30,82 47,68 32,52 53,57"
+            fill={primaryColor}
+          />
+          <Polygon
+            points="60,46 65,61 80,58 69,70 78,83 64,78 60,94 56,78 42,83 51,70 40,58 55,61"
             fill={coreColor}
           />
-          <Circle cx="60" cy="70" r="8" fill={WHITE_HOT} />
+          <Circle cx="60" cy="70" r="7.5" fill={WHITE_HOT} />
         </Svg>
       );
 
@@ -366,27 +383,42 @@ const DestructionOverlaySvg: React.FC<OverlaySvgProps> = ({
       );
 
     case 'confetti-pop':
-      // Candy-colored festive piñata pop flash + streamer confetti bursts
+      // Festive cut-paper piñata burst + folded origami diamond scraps with colored inner diamonds
       return (
         <Svg width={width} height={height} viewBox="0 0 120 140" pointerEvents="none">
+          <Polygon
+            points="62,21 72,51 104,41 82,67 112,79 80,87 94,119 62,97 30,119 44,87 12,79 42,67 20,41 52,51"
+            fill={PAPER_SHADOW}
+          />
+          <Polygon
+            points="60,18 70,48 102,38 80,64 110,76 78,84 92,116 60,94 28,116 42,84 10,76 40,64 18,38 50,48"
+            fill={WHITE_HOT}
+            stroke={WHITE_HOT}
+            strokeWidth="6.5"
+            strokeLinejoin="round"
+          />
           <Polygon
             points="60,18 70,48 102,38 80,64 110,76 78,84 92,116 60,94 28,116 42,84 10,76 40,64 18,38 50,48"
             fill={primaryColor}
             stroke={inkColor}
-            strokeWidth="3.8"
+            strokeWidth="3"
             strokeLinejoin="round"
           />
           <Polygon
             points="60,36 67,58 90,56 72,72 82,94 60,82 38,94 48,72 30,56 53,58"
             fill={secondaryColor}
             stroke={inkColor}
-            strokeWidth="2.2"
+            strokeWidth="2"
           />
-          {/* Candy confetti tiles */}
-          <SvgRect x="14" y="20" width="12" height="7" rx="2" fill="#38BDF8" stroke={inkColor} strokeWidth="2" transform="rotate(-24 20 23)" />
-          <SvgRect x="94" y="22" width="12" height="7" rx="2" fill="#FACC15" stroke={inkColor} strokeWidth="2" transform="rotate(28 100 25)" />
-          <SvgRect x="12" y="106" width="12" height="7" rx="2" fill="#4ADE80" stroke={inkColor} strokeWidth="2" transform="rotate(20 18 110)" />
-          <SvgRect x="94" y="104" width="12" height="7" rx="2" fill="#F472B6" stroke={inkColor} strokeWidth="2" transform="rotate(-30 100 108)" />
+          {/* Folded origami paper diamond scraps with colored inner diamonds */}
+          <Polygon points="20,12 30,22 20,32 10,22" fill={WHITE_HOT} stroke={inkColor} strokeWidth="1.6" />
+          <Polygon points="20,16.5 25.5,22 20,27.5 14.5,22" fill="#246960" />
+          <Polygon points="100,14 110,24 100,34 90,24" fill={WHITE_HOT} stroke={inkColor} strokeWidth="1.6" />
+          <Polygon points="100,18.5 105.5,24 100,29.5 94.5,24" fill="#F2C744" />
+          <Polygon points="18,98 28,108 18,118 8,108" fill={WHITE_HOT} stroke={inkColor} strokeWidth="1.6" />
+          <Polygon points="18,102.5 23.5,108 18,113.5 12.5,108" fill="#C93B36" />
+          <Polygon points="100,96 110,106 100,116 90,106" fill={WHITE_HOT} stroke={inkColor} strokeWidth="1.6" />
+          <Polygon points="100,100.5 105.5,106 100,111.5 94.5,106" fill="#E86B24" />
           <Circle cx="60" cy="70" r="8" fill={WHITE_HOT} />
         </Svg>
       );

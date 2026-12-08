@@ -45,6 +45,8 @@ export interface EnemyToonStyleConfig {
   wireframe: boolean;
   showGroundShadow: boolean;
   backgroundHex: string;
+  /** Render via OrthographicCamera -> 512x512 FBO + 12-tap GLSL die-cut cardstock border, paper grain & 12 FPS stepped animation. */
+  paperCutout?: boolean;
 }
 
 export const DEFAULT_ENEMY_TOON_STYLE: EnemyToonStyleConfig = {
@@ -53,7 +55,11 @@ export const DEFAULT_ENEMY_TOON_STYLE: EnemyToonStyleConfig = {
   wireframe: false,
   showGroundShadow: true,
   backgroundHex: '#F4ECDA',
+  paperCutout: false,
 };
+
+const ENEMY_PAPER_ANIM_STEP_SEC = 1 / 12;
+const ENEMY_PAPER_FBO_SIZE = 512;
 
 export interface Enemy3DTelemetry {
   triangles: number;
@@ -293,6 +299,119 @@ const ENEMY_OUTLINE_FRAG = /* glsl */ `
   }
 `;
 
+const ENEMY_PAPER_CUTOUT_VERT = /* glsl */ `
+  varying vec2 vUv;
+  void main() {
+    vUv = uv;
+    gl_Position = vec4(position.xy, 0.0, 1.0);
+  }
+`;
+
+const ENEMY_PAPER_CUTOUT_FRAG = /* glsl */ `
+  uniform sampler2D uSceneTex;
+  uniform float uOutlineRadius;
+  uniform float uAspect;
+  uniform vec3 uPaperColor;
+  uniform vec3 uRimEdgeColor;
+  uniform vec3 uShadowColor;
+  uniform float uShadowAlpha;
+  uniform vec2 uShadowOffset;
+  uniform vec3 uBgColor;
+  uniform float uHasOpaqueBg;
+  uniform float uGrainStrength;
+
+  varying vec2 vUv;
+
+  float hash21(vec2 p) {
+    p = fract(p * vec2(123.34, 456.21));
+    p += dot(p, p + 45.32);
+    return fract(p.x * p.y);
+  }
+
+  float valueNoise(vec2 p) {
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    vec2 u = f * f * (3.0 - 2.0 * f);
+    float a = hash21(i);
+    float b = hash21(i + vec2(1.0, 0.0));
+    float c = hash21(i + vec2(0.0, 1.0));
+    float d = hash21(i + vec2(1.0, 1.0));
+    return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+  }
+
+  float paperFiberGrain(vec2 uv) {
+    float pulp = valueNoise(uv * 220.0) * 0.55 + valueNoise(uv * 95.0) * 0.45;
+    float fiberA = valueNoise(vec2(uv.x * 160.0 + uv.y * 28.0, uv.y * 36.0));
+    float fiberB = valueNoise(vec2(uv.x * 38.0, uv.y * 155.0 - uv.x * 24.0));
+    float combined = pulp * 0.55 + (fiberA + fiberB) * 0.225;
+    return (combined - 0.5) * 2.0;
+  }
+
+  void main() {
+    vec4 center = texture2D(uSceneTex, vUv);
+    float grain = paperFiberGrain(vUv);
+
+    vec3 charCol = clamp(
+      center.rgb * (vec3(1.0) + vec3(1.0, 0.96, 0.88) * (grain * uGrainStrength)),
+      0.0,
+      1.0
+    );
+    float charA = clamp(center.a, 0.0, 1.0);
+
+    vec2 aspectScale = vec2(1.0 / max(uAspect, 0.25), 1.0);
+    float maxNeighborA = 0.0;
+    float outerRingSum = 0.0;
+    for (int i = 0; i < 12; i++) {
+      float ang = float(i) * 0.52359878;
+      vec2 dir = vec2(cos(ang), sin(ang)) * aspectScale;
+      vec2 uvOuter = clamp(vUv + dir * uOutlineRadius, vec2(0.0), vec2(1.0));
+      vec2 uvInner = clamp(vUv + dir * (uOutlineRadius * 0.52), vec2(0.0), vec2(1.0));
+      float aOuter = texture2D(uSceneTex, uvOuter).a;
+      float aInner = texture2D(uSceneTex, uvInner).a;
+      maxNeighborA = max(maxNeighborA, max(aOuter, aInner));
+      outerRingSum += aOuter;
+    }
+
+    float borderMask = smoothstep(0.28, 0.42, maxNeighborA);
+    float outerEdgeTint = (1.0 - smoothstep(1.2, 4.2, outerRingSum)) * 0.16;
+    vec3 paperCol = mix(uPaperColor, uRimEdgeColor, outerEdgeTint);
+    paperCol = clamp(
+      paperCol * (vec3(1.0) + vec3(1.0, 0.97, 0.90) * (grain * uGrainStrength * 0.65)),
+      0.0,
+      1.0
+    );
+
+    vec2 shadowUv = vUv + uShadowOffset * aspectScale;
+    float shadowSum = texture2D(uSceneTex, clamp(shadowUv, vec2(0.0), vec2(1.0))).a * 0.30;
+    float shadowR = uOutlineRadius * 1.18;
+    for (int j = 0; j < 6; j++) {
+      float ang = float(j) * 1.04719755 + 0.26;
+      vec2 sUv = clamp(shadowUv + vec2(cos(ang), sin(ang)) * aspectScale * shadowR, vec2(0.0), vec2(1.0));
+      shadowSum += texture2D(uSceneTex, sUv).a * (0.70 / 6.0);
+    }
+    float dropShadowA = smoothstep(0.04, 0.58, shadowSum) * uShadowAlpha;
+
+    float fgA = borderMask + dropShadowA * (1.0 - borderMask);
+    vec3 fgCol = fgA > 0.0001
+      ? (paperCol * borderMask + uShadowColor * dropShadowA * (1.0 - borderMask)) / fgA
+      : vec3(0.0);
+
+    float outA = charA + fgA * (1.0 - charA);
+    vec3 outCol = outA > 0.0001
+      ? (charCol * charA + fgCol * fgA * (1.0 - charA)) / outA
+      : vec3(0.0);
+
+    if (uHasOpaqueBg > 0.5) {
+      vec3 finalCol = mix(uBgColor, outCol, outA);
+      gl_FragColor = vec4(finalCol, 1.0);
+    } else {
+      if (outA < 0.002) discard;
+      gl_FragColor = vec4(outCol, outA);
+    }
+    #include <colorspace_fragment>
+  }
+`;
+
 function ensureGeometryHasUv(geometry: THREE.BufferGeometry): void {
   if (geometry.attributes.uv) return;
   const posAttr = geometry.attributes.position;
@@ -356,6 +475,19 @@ export class EnemyToonController {
   private readonly hasAlpha: boolean;
   private readonly maxAnisotropy: number;
   private readonly fallbackWhiteTexture: THREE.DataTexture;
+
+  private paperFbo: THREE.WebGLRenderTarget | null = null;
+  private orthoCamera: THREE.OrthographicCamera | null = null;
+  private paperPostScene: THREE.Scene | null = null;
+  private paperPostCamera: THREE.OrthographicCamera | null = null;
+  private paperPostQuadGeo: THREE.PlaneGeometry | null = null;
+  private paperPostMat: THREE.ShaderMaterial | null = null;
+  private paperPostMesh: THREE.Mesh | null = null;
+  private mixerAccumSec = 0;
+  private mixerNeedsImmediateStep = true;
+  private readonly tmpClearColor = new THREE.Color();
+  private readonly tmpFboRes = new THREE.Vector2(ENEMY_PAPER_FBO_SIZE, ENEMY_PAPER_FBO_SIZE);
+  private readonly tmpScreenRes = new THREE.Vector2(ENEMY_PAPER_FBO_SIZE, ENEMY_PAPER_FBO_SIZE);
 
   public telemetry: Enemy3DTelemetry = {
     triangles: 0,
@@ -479,6 +611,84 @@ export class EnemyToonController {
     const effectiveZoom = Math.max(0.42, Math.min(2.4, this.zoom * scaleZoom));
     this.camera.position.set(0, targetY + 0.02, 6.74 / effectiveZoom);
     this.camera.lookAt(0, targetY, 0);
+    this.syncOrthoCamera();
+  }
+
+  private ensurePaperCutoutResources(): void {
+    if (this.paperFbo) return;
+    this.paperFbo = new THREE.WebGLRenderTarget(ENEMY_PAPER_FBO_SIZE, ENEMY_PAPER_FBO_SIZE, {
+      format: THREE.RGBAFormat,
+      type: THREE.UnsignedByteType,
+      minFilter: THREE.LinearFilter,
+      magFilter: THREE.LinearFilter,
+      depthBuffer: true,
+      stencilBuffer: false,
+    });
+    this.orthoCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 45);
+    this.syncOrthoCamera();
+
+    this.paperPostScene = new THREE.Scene();
+    this.paperPostCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+    this.paperPostQuadGeo = new THREE.PlaneGeometry(2, 2);
+    this.paperPostMat = new THREE.ShaderMaterial({
+      vertexShader: ENEMY_PAPER_CUTOUT_VERT,
+      fragmentShader: ENEMY_PAPER_CUTOUT_FRAG,
+      transparent: true,
+      depthTest: false,
+      depthWrite: false,
+      uniforms: {
+        uSceneTex: { value: this.paperFbo.texture },
+        uOutlineRadius: { value: 0.022 },
+        uAspect: { value: Math.max(0.25, this.camera.aspect || 1) },
+        uPaperColor: { value: new THREE.Color('#FBF8F1') },
+        uRimEdgeColor: { value: new THREE.Color('#DFD3BE') },
+        uShadowColor: { value: new THREE.Color('#2C1E12') },
+        uShadowAlpha: { value: 0.24 },
+        uShadowOffset: { value: new THREE.Vector2(-0.009, 0.017) },
+        uBgColor: { value: new THREE.Color('#F4ECDA') },
+        uHasOpaqueBg: { value: 0.0 },
+        uGrainStrength: { value: 0.035 },
+      },
+    });
+    this.paperPostMesh = new THREE.Mesh(this.paperPostQuadGeo, this.paperPostMat);
+    this.paperPostMesh.frustumCulled = false;
+    this.paperPostScene.add(this.paperPostMesh);
+  }
+
+  private syncOrthoCamera(): void {
+    if (!this.orthoCamera) return;
+    const aspect = Math.max(0.25, this.camera.aspect || 1);
+    const targetY = this.profile.cameraTargetY ?? (this.profile.isBoss ? 0.80 : 0.74);
+    const scaleZoom = this.profile.zoomScale ?? (this.profile.isBoss ? 0.86 : 1.0);
+    const effectiveZoom = Math.max(0.42, Math.min(2.4, this.zoom * scaleZoom));
+    const d = 6.74 / effectiveZoom;
+    const halfH = d * Math.tan(THREE.MathUtils.degToRad(9)) * 1.07;
+    this.orthoCamera.left = -halfH * aspect;
+    this.orthoCamera.right = halfH * aspect;
+    this.orthoCamera.top = halfH;
+    this.orthoCamera.bottom = -halfH;
+    this.orthoCamera.position.set(0, targetY + 0.02, 6.74);
+    this.orthoCamera.lookAt(0, targetY, 0);
+    this.orthoCamera.updateProjectionMatrix();
+  }
+
+  private disposePaperCutoutResources(): void {
+    if (this.paperFbo) {
+      this.paperFbo.dispose();
+      this.paperFbo = null;
+    }
+    if (this.paperPostQuadGeo) {
+      this.paperPostQuadGeo.dispose();
+      this.paperPostQuadGeo = null;
+    }
+    if (this.paperPostMat) {
+      this.paperPostMat.dispose();
+      this.paperPostMat = null;
+    }
+    this.paperPostMesh = null;
+    this.paperPostScene = null;
+    this.paperPostCamera = null;
+    this.orthoCamera = null;
   }
 
   private disposeMaterialWithUnusedMaps(
@@ -554,6 +764,7 @@ export class EnemyToonController {
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
+    this.syncOrthoCamera();
 
     const resVec = new THREE.Vector2(w * safeDpr, h * safeDpr);
     for (const om of this.outlineMaterials) {
@@ -842,7 +1053,13 @@ export class EnemyToonController {
   }
 
   public setStyle(patch: Partial<EnemyToonStyleConfig>): void {
+    const prevPaper = Boolean(this.style.paperCutout);
     this.style = { ...this.style, ...patch };
+    const nextPaper = Boolean(this.style.paperCutout);
+    if (nextPaper !== prevPaper) {
+      this.mixerAccumSec = 0;
+      this.mixerNeedsImmediateStep = true;
+    }
     this.applyBackground();
     this.groundShadow.visible = this.style.showGroundShadow;
     for (const om of this.outlineMeshes) om.visible = this.style.showOutlines;
@@ -877,6 +1094,8 @@ export class EnemyToonController {
     } else {
       next.reset().play();
     }
+    this.mixerAccumSec = 0;
+    this.mixerNeedsImmediateStep = true;
   }
 
   public seekClipNormalized(clipId: Enemy3DClipId, normT: number): void {
@@ -915,13 +1134,89 @@ export class EnemyToonController {
     if (this.disposed || this.contextLost) return;
     const safeDt = Number.isFinite(deltaSec) && deltaSec >= 0 ? deltaSec : 0;
     if (this.mixer) {
-      this.mixer.update(safeDt);
+      if (this.style?.paperCutout) {
+        this.mixerAccumSec = (this.mixerAccumSec ?? 0) + safeDt;
+        const immediate = this.mixerNeedsImmediateStep === true;
+        if (immediate || this.mixerAccumSec >= ENEMY_PAPER_ANIM_STEP_SEC) {
+          const stepDt = immediate
+            ? Math.max(0, this.mixerAccumSec)
+            : Math.floor(this.mixerAccumSec / ENEMY_PAPER_ANIM_STEP_SEC) * ENEMY_PAPER_ANIM_STEP_SEC;
+          this.mixerAccumSec = immediate ? 0 : this.mixerAccumSec - stepDt;
+          this.mixerNeedsImmediateStep = false;
+          this.mixer.update(stepDt);
+        }
+      } else {
+        this.mixer.update(safeDt);
+      }
     }
     this.renderOnce();
   }
 
   public renderOnce(): void {
     if (this.disposed || this.contextLost) return;
+    if (this.style?.paperCutout && typeof this.renderer.setRenderTarget === 'function') {
+      this.ensurePaperCutoutResources();
+      if (
+        this.paperFbo &&
+        this.orthoCamera &&
+        this.paperPostScene &&
+        this.paperPostCamera &&
+        this.paperPostMat
+      ) {
+        this.syncOrthoCamera();
+        const prevBg = this.scene.background;
+        const prevShadowVis = this.groundShadow.visible;
+        const prevClearAlpha = this.renderer.getClearAlpha();
+        this.renderer.getClearColor(this.tmpClearColor);
+
+        const aspect = Math.max(0.25, this.camera.aspect || 1);
+        this.tmpFboRes.set(ENEMY_PAPER_FBO_SIZE * aspect, ENEMY_PAPER_FBO_SIZE);
+        this.renderer.getDrawingBufferSize(this.tmpScreenRes);
+        if (this.tmpScreenRes.x < 1 || this.tmpScreenRes.y < 1) {
+          this.tmpScreenRes.set(ENEMY_PAPER_FBO_SIZE, ENEMY_PAPER_FBO_SIZE);
+        }
+        for (const om of this.outlineMaterials) {
+          om.uniforms.uResolution.value.copy(this.tmpFboRes);
+        }
+
+        this.scene.background = null;
+        this.groundShadow.visible = false;
+        this.renderer.setRenderTarget(this.paperFbo);
+        this.renderer.setClearColor(0x000000, 0);
+        this.renderer.clear(true, true, true);
+        this.renderer.render(this.scene, this.orthoCamera);
+        const pass1Calls = this.renderer.info.render.calls;
+
+        this.scene.background = prevBg;
+        this.groundShadow.visible = prevShadowVis;
+        for (const om of this.outlineMaterials) {
+          om.uniforms.uResolution.value.copy(this.tmpScreenRes);
+        }
+
+        const isTransparentCanvas = this.style.backgroundHex === 'transparent' && this.hasAlpha;
+        this.paperPostMat.uniforms.uSceneTex.value = this.paperFbo.texture;
+        this.paperPostMat.uniforms.uAspect.value = aspect;
+        this.paperPostMat.uniforms.uHasOpaqueBg.value = isTransparentCanvas ? 0.0 : 1.0;
+        this.paperPostMat.uniforms.uShadowAlpha.value = this.style.showGroundShadow ? 0.24 : 0.16;
+        if (!isTransparentCanvas) {
+          const bgHex =
+            this.style.backgroundHex === 'transparent' ? '#F5EEE0' : this.style.backgroundHex;
+          (this.paperPostMat.uniforms.uBgColor.value as THREE.Color).set(bgHex);
+        }
+
+        this.renderer.setRenderTarget(null);
+        if (isTransparentCanvas) {
+          this.renderer.setClearColor(0x000000, 0);
+        } else {
+          this.renderer.setClearColor(this.tmpClearColor, 1);
+        }
+        this.renderer.clear(true, true, true);
+        this.renderer.render(this.paperPostScene, this.paperPostCamera);
+        this.telemetry.drawCalls = pass1Calls + this.renderer.info.render.calls;
+        this.renderer.setClearColor(this.tmpClearColor, prevClearAlpha);
+        return;
+      }
+    }
     this.renderer.render(this.scene, this.camera);
     this.telemetry.drawCalls = this.renderer.info.render.calls;
   }
@@ -929,6 +1224,7 @@ export class EnemyToonController {
   public dispose(): void {
     this.disposed = true;
     this.clearActiveModel();
+    this.disposePaperCutoutResources();
     this.fallbackWhiteTexture.dispose();
     this.groundShadow.geometry.dispose();
     this.groundShadowMat.dispose();

@@ -13,7 +13,7 @@
  *   with GPU-only `transform`/`opacity` and `cancelAnimation(...)` cleanup.
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, {
   cancelAnimation,
   useAnimatedStyle,
@@ -24,9 +24,11 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import Icon from '@/components/Icon';
+import { CorrugatedFrame, PaperTextureLayer, StitchedButton } from '@/components/papercraft';
 import { useAppActive } from '@/hooks/useAppActive';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
-import { COLORS } from '@/utils/colors';
+import { PAPER } from '@/utils/colors';
+import { DISPLAY_FONT } from '@/utils/fonts';
 import { EASE, SPRING } from '@/utils/motion';
 import { INK } from './ui';
 
@@ -128,7 +130,16 @@ const CoopCageOverlay: React.FC<CoopCageOverlayProps> = ({
         ))}
       </View>
 
-      <View style={st.card}>
+      <CorrugatedFrame
+        innerTone="cream"
+        stitched
+        showStackedPages={false}
+        framePadding={7}
+        corrugatedDepth={6}
+        style={st.frameWrap}
+        innerStyle={st.card}
+      >
+        <PaperTextureLayer tone="cream" opacity={0.42} />
         <View style={st.goldTopRim} />
 
         <ScrollView
@@ -148,27 +159,23 @@ const CoopCageOverlay: React.FC<CoopCageOverlayProps> = ({
           </Text>
         </ScrollView>
 
-        <Animated.View style={cheerBtnAnimStyle}>
-          <TouchableOpacity
+        <Animated.View style={[st.cheerWrap, cheerBtnAnimStyle]}>
+          <StitchedButton
             testID="coop-cage-cheer-btn"
-            style={st.cheerBtn}
+            variant="gold"
+            size="md"
+            icon="delapouite/party-popper"
+            label={cheerFlash ? `Sent "${cheerFlash}"` : `Cheer for ${allyName}!`}
             onPress={handleCheer}
-            activeOpacity={0.82}
-            accessibilityRole="button"
             accessibilityLabel={`Send cheer emote to ${allyName}`}
-          >
-            <Icon name="delapouite/party-popper" size={18} color={INK} noShadow />
-            <Text style={st.cheerBtnText}>
-              {cheerFlash ? `Sent "${cheerFlash}"` : `Cheer for ${allyName}!`}
-            </Text>
-          </TouchableOpacity>
+          />
         </Animated.View>
 
         <View style={st.footerHint}>
-          <Icon name="lorc/shining-heart" size={12} color="#F59E0B" noShadow />
+          <Icon name="lorc/shining-heart" size={12} color={PAPER.goldDark} noShadow />
           <Text style={st.footerHintText}>Survive the fight with any teammate to revive at 1 ♥</Text>
         </View>
-      </View>
+      </CorrugatedFrame>
     </View>
   );
 };
@@ -198,21 +205,21 @@ const st = StyleSheet.create({
     borderRightWidth: 1,
     borderColor: 'rgba(254, 240, 138, 0.32)',
   },
+  frameWrap: {
+    width: '100%',
+    maxWidth: 344,
+    maxHeight: '100%',
+  },
   card: {
     width: '100%',
-    maxWidth: 340,
-    maxHeight: '100%',
-    backgroundColor: '#FFFDF7',
-    borderRadius: 16,
-    borderWidth: 3,
-    borderBottomWidth: 6,
-    borderColor: '#B45309',
     paddingHorizontal: 16,
-    paddingTop: 14,
-    paddingBottom: 12,
+    paddingTop: 16,
+    paddingBottom: 14,
     alignItems: 'center',
     gap: 8,
-    overflow: 'hidden',
+  },
+  cheerWrap: {
+    alignItems: 'center',
   },
   cardScroll: {
     width: '100%',
@@ -229,15 +236,15 @@ const st = StyleSheet.create({
     left: 0,
     right: 0,
     height: 6,
-    backgroundColor: COLORS.actionYellow,
+    backgroundColor: PAPER.gold,
   },
   emblem: {
     width: 58,
     height: 58,
     borderRadius: 29,
-    backgroundColor: '#FEF3C7',
-    borderWidth: 2.5,
-    borderColor: '#D97706',
+    backgroundColor: '#FAF0CA',
+    borderWidth: 2,
+    borderColor: PAPER.goldDark,
     alignItems: 'center',
     justifyContent: 'center',
     marginTop: 2,
@@ -246,9 +253,10 @@ const st = StyleSheet.create({
     fontSize: 10.5,
     fontWeight: '900',
     letterSpacing: 1.4,
-    color: '#B45309',
+    color: '#9A6312',
   },
   title: {
+    fontFamily: DISPLAY_FONT,
     fontSize: 20,
     fontWeight: '900',
     color: INK,
@@ -257,7 +265,7 @@ const st = StyleSheet.create({
   subtitle: {
     fontSize: 13.5,
     fontWeight: '700',
-    color: '#44403C',
+    color: PAPER.inkMuted,
     textAlign: 'center',
     lineHeight: 19,
   },
@@ -305,7 +313,7 @@ const st = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 7,
-    backgroundColor: COLORS.actionYellow,
+    backgroundColor: PAPER.gold,
     borderRadius: 10,
     borderWidth: 2,
     borderBottomWidth: 4,

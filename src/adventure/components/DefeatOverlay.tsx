@@ -17,12 +17,14 @@ import React, { useCallback, useEffect } from 'react';
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 import Icon from '@/components/Icon';
+import { CorrugatedFrame, PaperRibbon, PaperTextureLayer, StitchedButton } from '@/components/papercraft';
 import { EnemyAvatar } from '@/components/enemies';
 import { FighterAvatar } from '@/components/fighters';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { KEY_PRIORITY, useKeyboardNav } from '@/hooks/useKeyboardNav';
 import { useColorblind } from '@/utils/cardColors';
-import { COLORS } from '@/utils/colors';
+import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
+import { DISPLAY_FONT } from '@/utils/fonts';
 import { EASE, MODAL_MOTION, MS, STAYS, reducedMs } from '@/utils/motion';
 import { formatRemainingTimeLeft } from '@/utils/timeFormat';
 import { sfx } from '@/audio';
@@ -162,200 +164,206 @@ const DefeatOverlay: React.FC<DefeatOverlayProps> = ({
 
   return (
     <Animated.View testID="defeat-overlay" style={[st.backdrop, backdropStyle]}>
-      <Animated.View style={[st.panel, panelStyle]}>
-        <ScrollView contentContainerStyle={st.scroll} bounces={false}>
-          <View style={st.header}>
-            <View style={st.causePill}>
-              <Text testID="defeat-cause" style={st.causeText}>{causeOfDefeat(run).toUpperCase()}</Text>
+      <Animated.View style={[st.panelWrap, panelStyle]}>
+        <CorrugatedFrame
+          innerTone="cream"
+          showStackedPages={false}
+          framePadding={7}
+          corrugatedDepth={6}
+          style={st.frameOuter}
+          innerStyle={st.panel}
+        >
+          <PaperTextureLayer tone="cream" opacity={0.42} />
+          <ScrollView contentContainerStyle={st.scroll} bounces={false}>
+            <View style={st.header}>
+              <PaperTextureLayer tone="walnut" opacity={0.62} />
+              <PaperRibbon tone="crimson" size="xs" stitched style={st.causeRibbon}>
+                <Text testID="defeat-cause" style={st.causeText}>{causeOfDefeat(run).toUpperCase()}</Text>
+              </PaperRibbon>
+              <View style={st.matchup}>
+                <LivingBreath seedKey={`defeat-fighter-${run.fighter}`} size={46}>
+                  <FighterAvatar character={run.fighter} size={46} mood="defeat" animate={false} framed />
+                </LivingBreath>
+                <Text style={st.vsText}>VS</Text>
+                <LivingBreath seedKey={`defeat-foe-${run.foeName}`} size={46}>
+                  <EnemyAvatar
+                    enemy={{ name: run.foeName, icon: run.foeIcon, tier: run.foe.tier }}
+                    size={46}
+                    hp={run.foeHp}
+                    maxHp={run.foeMaxHp}
+                    mood="victory"
+                    animate={false}
+                    lightweight
+                    framed
+                  />
+                </LivingBreath>
+              </View>
+              <Text style={st.title}>{level.id} · {level.name}</Text>
+              {nearMiss ? (
+                <Text testID="defeat-near-miss" style={st.nearMiss}>
+                  So close! {run.foeName} had just {hpLeft} HP left!
+                </Text>
+              ) : (
+                <Text style={st.sub}>
+                  {run.foeName} survived with {hpLeft} / {run.foeMaxHp} HP ({dealtPct}% dealt)
+                </Text>
+              )}
+              {run.timeLeft !== null && (
+                <Text testID="defeat-time-left" style={st.timeLeftPill}>
+                  {run.timeLeft <= 0 ? '0:00 left (Time Up)' : formatRemainingTimeLeft(run.timeLeft)}
+                </Text>
+              )}
             </View>
-            <View style={st.matchup}>
-              <LivingBreath seedKey={`defeat-fighter-${run.fighter}`} size={46}>
-                <FighterAvatar character={run.fighter} size={46} mood="defeat" animate={false} framed />
-              </LivingBreath>
-              <Text style={st.vsText}>VS</Text>
-              <LivingBreath seedKey={`defeat-foe-${run.foeName}`} size={46}>
-                <EnemyAvatar
-                  enemy={{ name: run.foeName, icon: run.foeIcon, tier: run.foe.tier }}
-                  size={46}
-                  hp={run.foeHp}
-                  maxHp={run.foeMaxHp}
-                  mood="victory"
-                  animate={false}
-                  lightweight
-                  framed
+
+            {/* Pre-1-8 visible progress so early defeats feel forward-moving */}
+            {showPreCoinsProgress && (
+              <View testID="defeat-closest-bar" style={st.progressBox}>
+                <View style={st.progressHead}>
+                  <Text style={st.progressLabel}>
+                    {result.isClosestYet ? 'CLOSEST YET!' : 'ENEMY HEALTH DEALT'}
+                  </Text>
+                  <Text style={st.progressPct}>
+                    {dealtPct}% dealt{bestDealtPct > dealtPct ? ` · best ${bestDealtPct}%` : ''}
+                  </Text>
+                </View>
+                <View style={st.progressTrack}>
+                  {bestDealtPct > dealtPct && (
+                    <Animated.View style={[st.progressBestFill, bestBarStyle]} />
+                  )}
+                  <Animated.View style={[st.progressFill, fillBarStyle]} />
+                </View>
+              </View>
+            )}
+            {result.save.coinsUnlocked && (result.hiddenPurseDeposited ?? 0) > 0 && (
+              <Text testID="defeat-hidden-purse" style={st.purseNote}>
+                +{result.hiddenPurseDeposited}¢ quietly saved toward your Loot Purse!
+              </Text>
+            )}
+
+            {/* Context-aware diagnostic tip & 1-tap fix */}
+            {diagnostic && (
+              <View style={st.tipBlock}>
+                <CompanionBubble
+                  testID="defeat-tip"
+                  character={run.fighter}
+                  mood="anticipation"
+                  tone="warn"
+                  avatarSize={32}
+                  text={diagnostic.text}
+                  style={{ alignSelf: 'stretch' }}
                 />
-              </LivingBreath>
-            </View>
-            <Text style={st.title}>{level.id} · {level.name}</Text>
-            {nearMiss ? (
-              <Text testID="defeat-near-miss" style={st.nearMiss}>
-                So close! {run.foeName} had just {hpLeft} HP left!
-              </Text>
-            ) : (
-              <Text style={st.sub}>
-                {run.foeName} survived with {hpLeft} / {run.foeMaxHp} HP ({dealtPct}% dealt)
-              </Text>
-            )}
-            {run.timeLeft !== null && (
-              <Text testID="defeat-time-left" style={st.timeLeftPill}>
-                {run.timeLeft <= 0 ? '0:00 left (Time Up)' : formatRemainingTimeLeft(run.timeLeft)}
-              </Text>
-            )}
-          </View>
-
-          {/* Pre-1-8 visible progress so early defeats feel forward-moving */}
-          {showPreCoinsProgress && (
-            <View testID="defeat-closest-bar" style={st.progressBox}>
-              <View style={st.progressHead}>
-                <Text style={st.progressLabel}>
-                  {result.isClosestYet ? 'CLOSEST YET!' : 'ENEMY HEALTH DEALT'}
-                </Text>
-                <Text style={st.progressPct}>
-                  {dealtPct}% dealt{bestDealtPct > dealtPct ? ` · best ${bestDealtPct}%` : ''}
-                </Text>
-              </View>
-              <View style={st.progressTrack}>
-                {bestDealtPct > dealtPct && (
-                  <Animated.View style={[st.progressBestFill, bestBarStyle]} />
-                )}
-                <Animated.View style={[st.progressFill, fillBarStyle]} />
-              </View>
-            </View>
-          )}
-          {result.save.coinsUnlocked && (result.hiddenPurseDeposited ?? 0) > 0 && (
-            <Text testID="defeat-hidden-purse" style={st.purseNote}>
-              +{result.hiddenPurseDeposited}¢ quietly saved toward your Loot Purse!
-            </Text>
-          )}
-
-          {/* Context-aware diagnostic tip & 1-tap fix */}
-          {diagnostic && (
-            <View style={st.tipBlock}>
-              <CompanionBubble
-                testID="defeat-tip"
-                character={run.fighter}
-                mood="anticipation"
-                tone="warn"
-                avatarSize={32}
-                text={diagnostic.text}
-                style={{ alignSelf: 'stretch' }}
-              />
-              {mapAndCampOpen && diagnostic.quickAction && (
-                <TouchableOpacity
-                  testID="defeat-quick-action"
-                  onPress={handleQuickAction}
-                  style={st.quickActionBtn}
-                  activeOpacity={0.85}
-                  accessibilityRole="button"
-                >
-                  <Icon
-                    name={
+                {mapAndCampOpen && diagnostic.quickAction && (
+                  <StitchedButton
+                    testID="defeat-quick-action"
+                    variant="cream"
+                    size="sm"
+                    fullWidth
+                    icon={
                       diagnostic.quickAction.kind === 'open_armory'
                         ? 'lorc/crystal-shine'
                         : diagnostic.quickAction.kind === 'open_tree'
                           ? 'lorc/flat-star'
                           : 'lorc/gear-hammer'
                     }
-                    size={16}
-                    color={INK}
+                    label={diagnostic.quickAction.label}
+                    onPress={handleQuickAction}
                   />
-                  <Text style={st.quickActionText}>{diagnostic.quickAction.label}</Text>
+                )}
+              </View>
+            )}
+
+            {/* Optional Friendly Tailwind relief after 2 consecutive losses */}
+            {offerTailwind && onToggleTailwind && (
+              <TouchableOpacity
+                testID="defeat-tailwind-toggle"
+                onPress={() => {
+                  sfx('click');
+                  onToggleTailwind(!tailwindOn);
+                }}
+                style={[st.tailwindRow, tailwindOn && st.tailwindRowOn]}
+                activeOpacity={0.82}
+                accessibilityRole="switch"
+                accessibilityState={{ checked: tailwindOn }}
+              >
+                <Icon name="lorc/feather" size={16} color={tailwindOn ? COLORS.tealSurface : INK} />
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <Text style={st.tailwindTitle}>
+                    Friendly Tailwind: {tailwindOn ? 'ON' : 'OFF'}
+                  </Text>
+                  <Text style={st.tailwindSub}>
+                    Easier mode: {tailwindModifierText} (earns up to {TAILWIND_STAR_CAP}★)
+                  </Text>
+                </View>
+                <View style={[st.tailwindPill, tailwindOn && st.tailwindPillOn]}>
+                  <Text style={[st.tailwindPillText, tailwindOn && st.tailwindPillTextOn]}>
+                    {tailwindOn ? 'ON' : 'TRY'}
+                  </Text>
+                </View>
+              </TouchableOpacity>
+            )}
+          </ScrollView>
+
+          {/* Oversized instant-retry CTA + compact secondary navigation */}
+          <View style={st.actions}>
+            <StitchedButton
+              testID="defeat-retry"
+              variant="gold"
+              size="lg"
+              fullWidth
+              staples
+              icon="lorc/return-arrow"
+              label="RETRY"
+              onPress={() => {
+                sfx('confirm');
+                onRetry();
+              }}
+              accessibilityLabel="Retry level immediately"
+            />
+
+            <View style={st.secondaryRow}>
+              <TouchableOpacity
+                testID="defeat-breakdown"
+                onPress={() => {
+                  sfx('click');
+                  onFullBreakdown();
+                }}
+                style={st.secBtn}
+                activeOpacity={0.8}
+                accessibilityRole="button"
+              >
+                <Text style={st.secText}>Full Breakdown</Text>
+              </TouchableOpacity>
+              {mapAndCampOpen && (
+                <TouchableOpacity
+                  testID="defeat-camp"
+                  onPress={() => {
+                    sfx('click');
+                    onCamp();
+                  }}
+                  style={st.secBtn}
+                  activeOpacity={0.8}
+                  accessibilityRole="button"
+                >
+                  <Text style={st.secText}>Camp</Text>
+                </TouchableOpacity>
+              )}
+              {mapAndCampOpen && (
+                <TouchableOpacity
+                  testID="defeat-map"
+                  onPress={() => {
+                    sfx('click');
+                    onMap();
+                  }}
+                  style={st.secBtn}
+                  activeOpacity={0.8}
+                  accessibilityRole="button"
+                >
+                  <Text style={st.secText}>Map</Text>
                 </TouchableOpacity>
               )}
             </View>
-          )}
-
-          {/* Optional Friendly Tailwind relief after 2 consecutive losses */}
-          {offerTailwind && onToggleTailwind && (
-            <TouchableOpacity
-              testID="defeat-tailwind-toggle"
-              onPress={() => {
-                sfx('click');
-                onToggleTailwind(!tailwindOn);
-              }}
-              style={[st.tailwindRow, tailwindOn && st.tailwindRowOn]}
-              activeOpacity={0.82}
-              accessibilityRole="switch"
-              accessibilityState={{ checked: tailwindOn }}
-            >
-              <Icon name="lorc/feather" size={16} color={tailwindOn ? COLORS.tealSurface : INK} />
-              <View style={{ flex: 1, minWidth: 0 }}>
-                <Text style={st.tailwindTitle}>
-                  Friendly Tailwind: {tailwindOn ? 'ON' : 'OFF'}
-                </Text>
-                <Text style={st.tailwindSub}>
-                  Easier mode: {tailwindModifierText} (earns up to {TAILWIND_STAR_CAP}★)
-                </Text>
-              </View>
-              <View style={[st.tailwindPill, tailwindOn && st.tailwindPillOn]}>
-                <Text style={[st.tailwindPillText, tailwindOn && st.tailwindPillTextOn]}>
-                  {tailwindOn ? 'ON' : 'TRY'}
-                </Text>
-              </View>
-            </TouchableOpacity>
-          )}
-        </ScrollView>
-
-        {/* Oversized instant-retry CTA + compact secondary navigation */}
-        <View style={st.actions}>
-          <TouchableOpacity
-            testID="defeat-retry"
-            onPress={() => {
-              sfx('confirm');
-              onRetry();
-            }}
-            style={st.retryBtn}
-            activeOpacity={0.85}
-            accessibilityRole="button"
-            accessibilityLabel="Retry level immediately"
-          >
-            <Icon name="lorc/return-arrow" size={20} color={INK} />
-            <Text style={st.retryText}>RETRY</Text>
-          </TouchableOpacity>
-
-          <View style={st.secondaryRow}>
-            <TouchableOpacity
-              testID="defeat-breakdown"
-              onPress={() => {
-                sfx('click');
-                onFullBreakdown();
-              }}
-              style={st.secBtn}
-              activeOpacity={0.8}
-              accessibilityRole="button"
-            >
-              <Text style={st.secText}>Full Breakdown</Text>
-            </TouchableOpacity>
-            {mapAndCampOpen && (
-              <TouchableOpacity
-                testID="defeat-camp"
-                onPress={() => {
-                  sfx('click');
-                  onCamp();
-                }}
-                style={st.secBtn}
-                activeOpacity={0.8}
-                accessibilityRole="button"
-              >
-                <Text style={st.secText}>Camp</Text>
-              </TouchableOpacity>
-            )}
-            {mapAndCampOpen && (
-              <TouchableOpacity
-                testID="defeat-map"
-                onPress={() => {
-                  sfx('click');
-                  onMap();
-                }}
-                style={st.secBtn}
-                activeOpacity={0.8}
-                accessibilityRole="button"
-              >
-                <Text style={st.secText}>Map</Text>
-              </TouchableOpacity>
-            )}
           </View>
-        </View>
+        </CorrugatedFrame>
       </Animated.View>
     </Animated.View>
   );
@@ -365,46 +373,48 @@ const st = StyleSheet.create({
   backdrop: {
     ...StyleSheet.absoluteFillObject,
     zIndex: 480,
-    backgroundColor: 'rgba(18, 16, 16, 0.72)',
+    backgroundColor: 'rgba(34, 24, 16, 0.72)',
     alignItems: 'center',
     justifyContent: 'center',
     padding: 14,
   },
+  panelWrap: {
+    width: '100%',
+    maxWidth: 432,
+    maxHeight: '92%',
+  },
+  frameOuter: {
+    width: '100%',
+    maxHeight: '100%',
+  },
   panel: {
     width: '100%',
-    maxWidth: 430,
-    maxHeight: '92%',
-    backgroundColor: COLORS.canvasWhite,
-    borderRadius: 16,
-    borderWidth: 3,
-    borderBottomWidth: 7,
-    borderColor: INK,
+    maxHeight: '100%',
     overflow: 'hidden',
   },
-  scroll: { padding: 14, gap: 10 },
+  scroll: { padding: 14, gap: 10, zIndex: 2 },
   header: {
+    position: 'relative',
     alignItems: 'center',
     gap: 5,
-    backgroundColor: '#25191A',
+    backgroundColor: '#3D2923',
     margin: -14,
     marginBottom: 0,
     paddingVertical: 12,
     paddingHorizontal: 14,
     borderBottomWidth: 3,
-    borderBottomColor: COLORS.impactRed,
+    borderBottomColor: PAPER.crimson,
+    overflow: 'hidden',
   },
-  causePill: {
-    backgroundColor: COLORS.redSurface,
-    borderRadius: 999,
-    paddingHorizontal: 10,
-    paddingVertical: 2,
+  causeRibbon: {
+    alignSelf: 'center',
   },
-  causeText: { color: COLORS.canvasWhite, fontWeight: '900', fontSize: 11, letterSpacing: 1.5 },
+  causeText: { color: '#FFFDF7', fontWeight: '900', fontSize: 11, letterSpacing: 1.4 },
   matchup: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 2 },
   vsText: { color: DARK.muted, fontWeight: '900', fontSize: 11, letterSpacing: 1.4 },
-  title: { color: COLORS.canvasWhite, fontWeight: '900', fontSize: 18, textAlign: 'center' },
-  nearMiss: { color: COLORS.actionYellow, fontWeight: '900', fontSize: 13.5, textAlign: 'center' },
-  sub: { color: '#E5DDD5', fontWeight: '700', fontSize: 12.5, textAlign: 'center' },
+  title: { fontFamily: DISPLAY_FONT, color: '#FFFDF7', fontWeight: '900', fontSize: 18, textAlign: 'center' },
+  nearMiss: { color: PAPER.gold, fontWeight: '900', fontSize: 13.5, textAlign: 'center' },
+  sub: { color: '#E8DDD0', fontWeight: '700', fontSize: 12.5, textAlign: 'center' },
   timeLeftPill: {
     color: '#FDE68A',
     fontWeight: '900',
@@ -498,37 +508,27 @@ const st = StyleSheet.create({
   tailwindPillText: { fontSize: 10.5, fontWeight: '900', color: INK },
   tailwindPillTextOn: { color: COLORS.canvasWhite },
   actions: {
-    borderTopWidth: 2,
-    borderTopColor: INK,
-    backgroundColor: COLORS.paperBeige,
+    borderTopWidth: 1.5,
+    borderTopColor: PAPER.kraftDark,
+    borderStyle: 'dashed',
+    backgroundColor: PAPER.creamDeep,
     padding: 12,
     gap: 8,
+    zIndex: 2,
   },
-  retryBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    backgroundColor: COLORS.actionYellow,
-    borderRadius: 10,
-    borderWidth: 2.5,
-    borderBottomWidth: 5,
-    borderColor: INK,
-    paddingVertical: 14,
-  },
-  retryText: { color: INK, fontWeight: '900', fontSize: 18, letterSpacing: 1.6 },
   secondaryRow: { flexDirection: 'row', gap: 6 },
   secBtn: {
     flex: 1,
     minHeight: 40,
-    backgroundColor: COLORS.canvasWhite,
+    backgroundColor: PAPER.cream,
     borderRadius: 8,
     borderWidth: 1.5,
     borderBottomWidth: 3,
-    borderColor: INK,
+    borderColor: PAPER.kraftRim,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 6,
+    ...PAPER_SHADOW.sm,
   },
   secText: { color: INK, fontWeight: '800', fontSize: 12, textAlign: 'center' },
 });

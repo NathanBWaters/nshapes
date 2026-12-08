@@ -132,6 +132,10 @@ export interface EnemyAvatarProps {
   scaleTier?: CreatureScaleTier;
   /** Combat facing posture (`'left'` on battle stage, `'front'` for centered portraits) */
   facing?: 'front' | 'left';
+  /** Wrap enemy in a crisp off-white die-cut paper sticker border (`#FBF8F1`, default `true`; auto-disabled in silhouette mode). */
+  paperCutout?: boolean;
+  /** Render the folded cardstock standee foot tab beneath the enemy (defaults to `true` on unframed battle/map stages >= 36px). */
+  showStandeeBase?: boolean;
   /** Render the rig in solid-black `#121212` Silhouette Audit mode */
   silhouette?: boolean;
   /** Optional testID */
@@ -1210,6 +1214,8 @@ const LightweightEnemyAvatar: React.FC<EnemyAvatarProps> = memo(function Lightwe
   framed = false,
   scaleTier,
   facing,
+  paperCutout = true,
+  showStandeeBase,
   silhouette = false,
   testID,
 }) {
@@ -1314,6 +1320,10 @@ const LightweightEnemyAvatar: React.FC<EnemyAvatarProps> = memo(function Lightwe
       }
     : undefined;
 
+  const resolvedPaperCutout = paperCutout && !silhouette;
+  const resolvedStandeeBase =
+    resolvedPaperCutout && (showStandeeBase ?? (!framed && size >= 36));
+
   if (shouldLightweightBreathe) {
     return (
       <LightweightBreathStage
@@ -1331,6 +1341,9 @@ const LightweightEnemyAvatar: React.FC<EnemyAvatarProps> = memo(function Lightwe
             accessibilityLabel={`${enemyName} enemy (${healthState})`}
             interactive={false}
             onPress={NOOP}
+            paperCutout={resolvedPaperCutout}
+            showStandeeBase={resolvedStandeeBase}
+            silhouetteMode={silhouette}
             rigRootStyle={rigRootStyle}
             rig={rig}
           />
@@ -1348,6 +1361,9 @@ const LightweightEnemyAvatar: React.FC<EnemyAvatarProps> = memo(function Lightwe
       accessibilityLabel={`${enemyName} enemy (${healthState})`}
       interactive={false}
       onPress={NOOP}
+      paperCutout={resolvedPaperCutout}
+      showStandeeBase={resolvedStandeeBase}
+      silhouetteMode={silhouette}
       rigRootStyle={undefined}
       rig={rig}
     />
@@ -1379,6 +1395,8 @@ const FullEnemyAvatar: React.FC<EnemyAvatarProps> = memo(function FullEnemyAvata
   framed = false,
   scaleTier,
   facing,
+  paperCutout = true,
+  showStandeeBase,
   silhouette = false,
   testID,
 }) {
@@ -1588,6 +1606,9 @@ const FullEnemyAvatar: React.FC<EnemyAvatarProps> = memo(function FullEnemyAvata
 
   const attackTimings = useMemo(() => getEnemyAttackTimings(massClass), [massClass]);
   const entranceDropMs = Math.round(CREATURE_FX.entranceDropMs * MASS_CLASS[massClass].timeMult);
+  const resolvedPaperCutout = paperCutout && !silhouette;
+  const resolvedStandeeBase =
+    resolvedPaperCutout && (showStandeeBase ?? (!framed && size >= 36));
 
   return (
     <CreatureStage
@@ -1605,6 +1626,9 @@ const FullEnemyAvatar: React.FC<EnemyAvatarProps> = memo(function FullEnemyAvata
       accessibilityLabel={`${enemyName} enemy (${healthState})`}
       interactive={interactive}
       onPress={motion.handlePress}
+      paperCutout={resolvedPaperCutout}
+      showStandeeBase={resolvedStandeeBase}
+      silhouetteMode={silhouette}
       shadow={
         lightweight || silhouette
           ? undefined

@@ -10,20 +10,23 @@ import React, { useContext, useEffect } from 'react';
 import {
   ScrollView,
   StyleSheet,
-  Text,
-  TouchableOpacity,
   View,
   useWindowDimensions,
 } from 'react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import { MotionModal } from '@/components/MotionModal';
+import {
+  PaperRibbon,
+  PaperTitle,
+  StitchedButton,
+  TheaterCurtain,
+} from '@/components/papercraft';
 import { KEY_PRIORITY, useKeyboardNav } from '@/hooks/useKeyboardNav';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { sfx } from '@/audio';
-import { COLORS } from '@/utils/colors';
+import { PAPER } from '@/utils/colors';
 import type { CharacterName } from '@/types';
 import type { RigCharacterId, WardrobeAssetKey } from '@/rig';
-import { DARK, INK } from '@/adventure/components/ui';
 import { WardrobeUnlockView } from './WardrobeUnlockView';
 
 const NO_INSETS = { top: 0, bottom: 0, left: 0, right: 0 };
@@ -74,8 +77,10 @@ export const WardrobeUnlockModal: React.FC<WardrobeUnlockModalProps> = ({
 
   return (
     <MotionModal visible interactive transparent onRequestClose={onClose}>
-      <View
+      <TheaterCurtain
         testID="wardrobe-unlock-modal"
+        showPedestal={false}
+        curtainIntensity={isShortLandscape ? 'compact' : 'full'}
         style={[
           st.overlay,
           {
@@ -85,7 +90,6 @@ export const WardrobeUnlockModal: React.FC<WardrobeUnlockModalProps> = ({
           },
         ]}
       >
-        <View style={[StyleSheet.absoluteFill, st.backdrop]} pointerEvents="none" />
         <ScrollView
           style={st.scrollView}
           contentContainerStyle={[st.scroll, isShortLandscape && st.scrollCompact]}
@@ -93,10 +97,26 @@ export const WardrobeUnlockModal: React.FC<WardrobeUnlockModalProps> = ({
           showsVerticalScrollIndicator={false}
         >
           <View style={st.heads}>
-            <Text style={st.eyebrow}>{eyebrow}</Text>
-            <Text style={[st.headline, isShortLandscape && st.headlineCompact]}>
-              {resolvedHeadline}
-            </Text>
+            <PaperRibbon
+              tone="cream"
+              foldedTails
+              stitched
+              size="sm"
+              icon="lorc/flat-star"
+              label={eyebrow}
+              style={st.eyebrowRibbon}
+              textStyle={st.eyebrowText}
+            />
+            <PaperTitle
+              text={resolvedHeadline}
+              size={isShortLandscape ? 19 : 25}
+              color="#D84A32"
+              outlineColor={PAPER.stickerWhite}
+              extrudeColor={PAPER.goldDark}
+              outlineWidth={isShortLandscape ? 2.5 : 3}
+              extrudeDepth={isShortLandscape ? 2 : 3}
+              wrap
+            />
           </View>
 
           <WardrobeUnlockView
@@ -114,91 +134,71 @@ export const WardrobeUnlockModal: React.FC<WardrobeUnlockModalProps> = ({
             { paddingBottom: Math.max(insets.bottom, isShortLandscape ? 10 : 18) },
           ]}
         >
-          <TouchableOpacity
+          <StitchedButton
             testID="wardrobe-unlock-continue"
+            variant="gold"
+            size={isShortLandscape ? 'md' : 'lg'}
+            fullWidth
+            label="CONTINUE"
+            accessibilityLabel="Continue"
             onPress={() => {
               sfx('confirm');
               onClose();
             }}
-            style={st.cta}
-            activeOpacity={0.85}
-            accessibilityRole="button"
-            accessibilityLabel="Continue"
-          >
-            <Text style={st.ctaText}>Awesome!</Text>
-          </TouchableOpacity>
+          />
         </View>
-      </View>
+      </TheaterCurtain>
     </MotionModal>
   );
 };
 
 const st = StyleSheet.create({
   overlay: { flex: 1 },
-  backdrop: { backgroundColor: '#0B0B0C' },
   scrollView: { flex: 1, minHeight: 0 },
   scroll: {
     flexGrow: 1,
     alignItems: 'center',
     justifyContent: 'flex-start',
-    padding: 20,
-    paddingTop: 28,
+    padding: 18,
+    paddingTop: 22,
     paddingBottom: 12,
-    gap: 14,
+    gap: 10,
     maxWidth: 460,
     width: '100%',
     alignSelf: 'center',
   },
   scrollCompact: {
-    paddingTop: 10,
+    paddingTop: 8,
     paddingBottom: 8,
     paddingHorizontal: 16,
-    gap: 8,
+    gap: 6,
     maxWidth: 640,
   },
-  heads: { alignItems: 'center', gap: 6 },
-  eyebrow: {
-    color: DARK.gold,
-    fontWeight: '800',
-    letterSpacing: 2.2,
-    fontSize: 12,
+  heads: {
+    alignItems: 'center',
+    gap: 6,
+    maxWidth: '100%',
+  },
+  eyebrowRibbon: {
+    alignSelf: 'center',
+    marginHorizontal: 18,
+  },
+  eyebrowText: {
+    letterSpacing: 1.4,
     textTransform: 'uppercase',
-    textAlign: 'center',
+    fontSize: 11,
   },
-  headline: {
-    color: COLORS.canvasWhite,
-    fontWeight: '900',
-    fontSize: 26,
-    textAlign: 'center',
-  },
-  headlineCompact: { fontSize: 19 },
   footer: {
     alignSelf: 'center',
     width: '100%',
     maxWidth: 460,
     minHeight: 74,
-    paddingHorizontal: 20,
+    paddingHorizontal: 18,
     paddingTop: 10,
     borderTopWidth: 1,
-    borderTopColor: 'rgba(255,255,255,0.1)',
+    borderTopColor: 'rgba(249, 223, 123, 0.22)',
   },
   footerCompact: { maxWidth: 640, minHeight: 48, paddingTop: 6, paddingHorizontal: 16 },
-  cta: {
-    alignSelf: 'stretch',
-    backgroundColor: DARK.gold,
-    borderRadius: 8,
-    paddingVertical: 15,
-    paddingHorizontal: 12,
-    alignItems: 'center',
-  },
-  ctaText: {
-    color: INK,
-    fontWeight: '900',
-    fontSize: 15,
-    letterSpacing: 1.2,
-    textTransform: 'uppercase',
-    textAlign: 'center',
-  },
 });
 
 export default WardrobeUnlockModal;

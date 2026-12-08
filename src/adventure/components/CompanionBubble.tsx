@@ -1,6 +1,8 @@
 /**
- * Cute companion speech bubble — makes every tip, rule check, map nudge, and
- * post-fight recap feel like your adorable fighter buddy is cheering you on.
+ * Cute papercraft companion speech note — renders a folded cream paper note
+ * (with subtle vertical center fold crease) pinned with translucent washi tape
+ * on the right corner, pointing cleanly to the die-cut white-bordered Fighter
+ * cutout on the left.
  *
  * Also exports `LivingBreath`, a zero-frame-loop GPU-only volume-preserving
  * breathing wrapper (`scaleX = 1 / scaleY` anchored at the creature's feet,
@@ -9,7 +11,7 @@
  * `cancelAnimation`) so living Fighter portraits breathe organically on
  * menus, modals, pickers, and celebrations without breaking battery budgets.
  */
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useId, useRef } from 'react';
 import { Platform, View, Text, StyleSheet, TouchableOpacity, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, {
   cancelAnimation,
@@ -21,10 +23,13 @@ import Animated, {
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
+import { Defs, LinearGradient, Rect, Stop, Svg } from 'react-native-svg';
 import { FighterAvatar } from '@/components/fighters';
+import { PaperTextureLayer, WashiTape } from '@/components/papercraft';
 import { useAppActive } from '@/hooks/useAppActive';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
-import { COLORS } from '@/utils/colors';
+import { PAPER, PAPER_SHADOW } from '@/utils/colors';
+import { BODY_FONT, DISPLAY_FONT } from '@/utils/fonts';
 import {
   EASE,
   IDLE_LOOP,
@@ -73,12 +78,8 @@ export const LivingBreath: React.FC<{
       return;
     }
     const seed = seedFromKey(seedKey);
-    // Organic living-portrait breath period (~2.2–3.5s) derived from IDLE_LOOP.primePeriodsMs[0]
-    // so sibling creatures breathe at incommensurate tempos without sluggish 11s pauses.
     const periodMs = Math.round(IDLE_LOOP.primePeriodsMs[0] * (0.76 + (seed % 5) * 0.11));
     const halfMs = Math.max(MS.hero, Math.round(periodMs / 2));
-    // Start immediately at a deterministic hashed phase inside [-0.35, 0.85] so every portrait
-    // is visibly alive from frame 0 and siblings never breathe in lockstep.
     const startPhase = -0.35 + (((seed >>> 8) % 120) / 100);
     const goingUp = ((seed >>> 16) & 1) === 0;
     const low = -0.5;
@@ -108,7 +109,6 @@ export const LivingBreath: React.FC<{
   const animStyle = useAnimatedStyle(() => {
     const b = breath.value;
     const scaleY = 1 + b * clampedAmp;
-    // Slightly buoyant ribcage volume preservation (matches Disney SQUASH_TIER between ui & lively)
     const scaleX = Math.pow(1 / scaleY, 0.85);
     return {
       transform: [
@@ -213,13 +213,15 @@ const CompanionBubble: React.FC<Props> = ({
   testID,
   style,
 }) => {
+  const rawId = useId();
+  const safeId = rawId.replace(/[^a-zA-Z0-9_-]/g, '');
   const reducedMotion = useReducedMotion();
   const isDark = tone === 'dark';
   const isWarn = tone === 'warn';
   const isCheer = tone === 'cheer';
 
   // Enter softly from speaker tail origin (`EASE.popSoft`), reduced-motion safe fade
-  const bubbleO = useSharedValue(reducedMotion ? 0 : 0);
+  const bubbleO = useSharedValue(0);
   const bubbleS = useSharedValue(reducedMotion ? 1 : 0.93);
   const bubbleX = useSharedValue(reducedMotion ? 0 : -6);
 
@@ -263,7 +265,6 @@ const CompanionBubble: React.FC<Props> = ({
     textO.value = withTiming(1, { duration: MS.feedback, easing: EASE.ui, ...STAYS });
     textY.value = withTiming(0, { duration: MS.quick, easing: EASE.enter });
 
-    // Avatar gives a cheerful 1-beat nod trailing the bubble swap by OVERLAP.primaryMs
     nodY.value = withDelay(
       OVERLAP.primaryMs,
       withSequence(
@@ -294,43 +295,116 @@ const CompanionBubble: React.FC<Props> = ({
   }));
 
   const bubbleBg = isDark
-    ? 'rgba(255, 251, 235, 0.12)'
+    ? PAPER.navySurface
     : isWarn
-      ? '#FFF1F0'
+      ? '#FFF3EE'
       : isCheer
-        ? '#ECFDF5'
-        : '#FFFBEB';
+        ? '#EEF8F2'
+        : PAPER.cream;
 
   const bubbleBorder = isDark
-    ? 'rgba(253, 224, 71, 0.55)'
+    ? 'rgba(242, 199, 68, 0.55)'
     : isWarn
-      ? COLORS.impactOrange
+      ? PAPER.terracotta
       : isCheer
-        ? COLORS.logicTeal
-        : INK;
+        ? PAPER.teal
+        : '#D4C3A6';
+
+  const bubbleBottomBorder = isDark
+    ? '#141E28'
+    : isWarn
+      ? '#B44F1E'
+      : isCheer
+        ? PAPER.tealDark
+        : '#BCA582';
+
+  const cutoutSize = Math.max(42, avatarSize + 6);
 
   const content = (
     <>
       <Animated.View style={[st.avatarWrap, nodAnimStyle]}>
-        <FighterAvatar character={character} size={avatarSize} mood={mood} animate={animate} lightweight framed />
+        <FighterAvatar
+          character={character}
+          size={cutoutSize}
+          mood={mood}
+          animate={animate}
+          lightweight
+          framed={false}
+          paperCutout
+          showStandeeBase={false}
+        />
       </Animated.View>
-      <Animated.View style={[st.bubble, { backgroundColor: bubbleBg, borderColor: bubbleBorder }, bubbleAnimStyle]}>
-        <View style={[st.tail, { backgroundColor: bubbleBg, borderColor: bubbleBorder }]} />
+
+      {/* Folded cream paper note (preserves borderRadius: 12, flex: 1, flexShrink: 1, minWidth: 0, maxWidth: '100%') */}
+      <Animated.View
+        style={[
+          st.bubble,
+          PAPER_SHADOW.sm,
+          {
+            backgroundColor: bubbleBg,
+            borderColor: bubbleBorder,
+            borderBottomColor: bubbleBottomBorder,
+          },
+          bubbleAnimStyle,
+        ]}
+      >
+        {/* Clipped matte paper texture & subtle vertical fold crease */}
+        <View pointerEvents="none" style={st.paperClip}>
+          <PaperTextureLayer
+            tone={isDark ? 'navy' : 'cream'}
+            opacity={isDark ? 0.5 : 0.45}
+          />
+          {!isDark && Svg && Defs && LinearGradient && Stop && Rect && (
+            <View pointerEvents="none" style={st.foldCrease}>
+              <Svg width="100%" height="100%" viewBox="0 0 24 100" preserveAspectRatio="none">
+                <Defs>
+                  <LinearGradient id={`cb-fold-${safeId}`} x1="0" y1="0" x2="1" y2="0">
+                    <Stop offset="0" stopColor={PAPER.ink} stopOpacity="0" />
+                    <Stop offset="0.46" stopColor={PAPER.ink} stopOpacity="0.045" />
+                    <Stop offset="0.54" stopColor="#FFFFFF" stopOpacity="0.18" />
+                    <Stop offset="1" stopColor={PAPER.ink} stopOpacity="0" />
+                  </LinearGradient>
+                </Defs>
+                <Rect x="0" y="0" width="24" height="100" fill={`url(#cb-fold-${safeId})`} />
+              </Svg>
+            </View>
+          )}
+        </View>
+
+        {/* Left folded paper speech pointer */}
+        <View
+          pointerEvents="none"
+          style={[
+            st.tail,
+            { backgroundColor: bubbleBg, borderColor: bubbleBorder },
+          ]}
+        />
+
+        {/* Translucent washi tape pinning the upper-right note corner */}
+        <WashiTape
+          variant={isDark ? 'gold' : 'cream'}
+          angle={38}
+          width={42}
+          height={13}
+          opacity={isDark ? 0.65 : 0.84}
+          style={st.cornerTape}
+        />
+
         <View style={st.speakerRow}>
-          <Text style={[st.speaker, isDark && { color: COLORS.actionYellow }]} numberOfLines={1}>
+          <Text style={[st.speaker, isDark && { color: PAPER.goldLight }]} numberOfLines={1}>
             {character}
           </Text>
           {badge ? (
-            <View style={[st.badgePill, isDark && { backgroundColor: 'rgba(253,224,71,0.2)', borderColor: COLORS.actionYellow }]}>
-              <Text style={[st.badgeText, isDark && { color: COLORS.actionYellow }]}>{badge}</Text>
+            <View style={[st.badgePill, isDark && { backgroundColor: 'rgba(242,199,68,0.2)', borderColor: PAPER.gold }]}>
+              <Text style={[st.badgeText, isDark && { color: PAPER.goldLight }]}>{badge}</Text>
             </View>
           ) : null}
         </View>
-        <Animated.View style={textAnimStyle}>
+        <Animated.View style={[st.bodySlot, textAnimStyle]}>
           {title ? (
-            <Text style={[st.title, isDark && { color: COLORS.canvasWhite }]}>{title}</Text>
+            <Text style={[st.title, isDark && { color: PAPER.cream }]}>{title}</Text>
           ) : null}
-          <Text style={[st.text, isDark && { color: '#F5F1EB' }]}>{text}</Text>
+          <Text style={[st.text, isDark && { color: PAPER.creamDeep }]}>{text}</Text>
         </Animated.View>
         {pills && pills.length > 0 && (
           <View style={st.pillsRow} testID="coach-trait-pills">
@@ -367,41 +441,62 @@ const CompanionBubble: React.FC<Props> = ({
 const st = StyleSheet.create({
   row: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
+    alignItems: 'center',
     alignSelf: 'stretch',
     width: '100%',
     maxWidth: '100%',
     flexShrink: 1,
     minWidth: 0,
-    gap: 8,
+    gap: 10,
   },
   avatarWrap: {
-    alignSelf: 'flex-start',
-    marginTop: 2,
+    alignSelf: 'center',
     flexShrink: 0,
+    zIndex: 3,
   },
   bubble: {
     flex: 1,
     flexShrink: 1,
     minWidth: 0,
     maxWidth: '100%',
-    borderWidth: 2,
+    borderWidth: 1.5,
     borderBottomWidth: 3,
     borderRadius: 12,
-    paddingHorizontal: 10,
-    paddingVertical: 7,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    paddingRight: 18,
     gap: 3,
     position: 'relative',
+  },
+  paperClip: {
+    ...StyleSheet.absoluteFillObject,
+    borderRadius: 10.5,
+    overflow: 'hidden',
+  },
+  foldCrease: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    left: '48%',
+    width: 10,
+    marginLeft: -5,
+    opacity: 0.85,
   },
   tail: {
     position: 'absolute',
     left: -6,
-    top: 12,
+    top: 15,
     width: 10,
     height: 10,
-    borderLeftWidth: 2,
-    borderBottomWidth: 2,
+    borderLeftWidth: 1.5,
+    borderBottomWidth: 1.5,
     transform: [{ rotate: '45deg' }],
+  },
+  cornerTape: {
+    position: 'absolute',
+    top: -4,
+    right: -12,
+    zIndex: 8,
   },
   speakerRow: {
     flexDirection: 'row',
@@ -410,40 +505,49 @@ const st = StyleSheet.create({
     justifyContent: 'space-between',
     minWidth: 0,
     gap: 6,
+    zIndex: 2,
   },
   speaker: {
     flexShrink: 1,
-    fontSize: 10,
+    fontFamily: DISPLAY_FONT,
+    fontSize: 10.5,
     fontWeight: '900',
-    letterSpacing: 1,
+    letterSpacing: 0.9,
     textTransform: 'uppercase',
-    color: '#9A5B00',
+    color: '#A9591A',
   },
   badgePill: {
     flexShrink: 1,
     maxWidth: '100%',
-    backgroundColor: COLORS.actionYellow,
+    backgroundColor: PAPER.gold,
     borderRadius: 999,
     borderWidth: 1,
-    borderColor: INK,
+    borderColor: PAPER.goldEdge,
     paddingHorizontal: 6,
     paddingVertical: 1,
   },
   badgeText: {
+    flexShrink: 1,
     fontSize: 9,
     fontWeight: '900',
     letterSpacing: 0.6,
     color: INK,
     textTransform: 'uppercase',
   },
+  bodySlot: {
+    zIndex: 2,
+    minWidth: 0,
+  },
   title: {
     flexShrink: 1,
+    fontFamily: DISPLAY_FONT,
     fontSize: 14,
     fontWeight: '900',
     color: INK,
   },
   text: {
     flexShrink: 1,
+    fontFamily: BODY_FONT,
     fontSize: 12.5,
     fontWeight: '800',
     color: INK,
@@ -455,6 +559,7 @@ const st = StyleSheet.create({
     minWidth: 0,
     gap: 5,
     marginTop: 3,
+    zIndex: 2,
   },
   pill: {
     flexShrink: 1,
@@ -465,16 +570,16 @@ const st = StyleSheet.create({
     paddingVertical: 2,
   },
   pillPass: {
-    backgroundColor: '#D4F4EE',
-    borderColor: COLORS.logicTeal,
+    backgroundColor: '#D4F0E5',
+    borderColor: PAPER.teal,
   },
   pillFail: {
-    backgroundColor: '#FFE1DE',
-    borderColor: COLORS.impactRed,
+    backgroundColor: '#FCE0DE',
+    borderColor: PAPER.crimson,
   },
   pillHint: {
-    backgroundColor: '#FEF3C7',
-    borderColor: '#D97706',
+    backgroundColor: '#FBF0C9',
+    borderColor: PAPER.goldEdge,
   },
   pillText: {
     flexShrink: 1,
@@ -482,13 +587,13 @@ const st = StyleSheet.create({
     fontWeight: '900',
   },
   pillTextPass: {
-    color: '#0F766E',
+    color: PAPER.tealDark,
   },
   pillTextFail: {
-    color: '#B91C1C',
+    color: PAPER.crimsonDark,
   },
   pillTextHint: {
-    color: '#92400E',
+    color: '#805212',
   },
 });
 

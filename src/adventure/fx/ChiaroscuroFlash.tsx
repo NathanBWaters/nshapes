@@ -48,7 +48,7 @@ export const ChiaroscuroFlash: React.FC<ChiaroscuroFlashProps> = ({
   delayMs = 0,
   enabled = true,
   stageW,
-  accentColor = '#FFE84D',
+  accentColor = '#F2C744',
   testID = 'chiaroscuro-flash',
 }) => {
   const reducedMotion = useReducedMotion();
@@ -124,18 +124,18 @@ const st = StyleSheet.create({
   flashRoot: { zIndex: 240, elevation: 240 },
   flashDarkFrame: {
     borderWidth: 6,
-    borderColor: '#161412',
-    backgroundColor: 'rgba(22, 20, 18, 0.22)',
+    borderColor: '#231A14',
+    backgroundColor: 'rgba(35, 26, 20, 0.24)',
   },
   flashBrightFrame: {
     borderWidth: 4,
-    borderColor: '#FFE84D',
+    borderColor: '#F2C744',
     backgroundColor: 'transparent',
   },
   flashInnerRim: {
     flex: 1,
     borderWidth: 2,
-    borderColor: '#FFFDF5',
+    borderColor: '#FBF8F1',
     backgroundColor: 'transparent',
   },
 });

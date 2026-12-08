@@ -40,14 +40,14 @@ describe('PR, OpenGraph, DOJO Landing, Trailer & Playtest Suite ([TP-06..09, TP-
       expect(genSrc).toContain('public/og-hero.png');
     });
 
-    it('upgrades app/+html.tsx to summary_large_image, og-hero.png (1200x630), #F4EFE6 theme-color, TrioEvo title, VideoGame JSON-LD, and unified pitch', () => {
+    it('upgrades app/+html.tsx to summary_large_image, og-hero.png (1200x630), #F3EAD8 theme-color, TrioEvo title, VideoGame JSON-LD, and unified pitch', () => {
       const html = readText('app/+html.tsx');
       expect(html).toContain('name="twitter:card" content="summary_large_image"');
       expect(html).toContain('property="og:image" content="https://trioevo.com/og-hero.png"');
       expect(html).toContain('name="twitter:image" content="https://trioevo.com/og-hero.png"');
       expect(html).toContain('property="og:image:width" content="1200"');
       expect(html).toContain('property="og:image:height" content="630"');
-      expect(html).toContain('name="theme-color" content="#F4EFE6"');
+      expect(html).toContain('name="theme-color" content="#F3EAD8"');
       expect(html).toContain('TrioEvo — Pattern-Matching Roguelike');
       expect(html).toContain('"@type": "VideoGame"');
       expect(html).toContain(UNIFIED_PITCH);

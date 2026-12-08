@@ -3,22 +3,22 @@ import { Platform, type TextStyle } from 'react-native';
 import { WEB_TEXT_BALANCE, WEB_TEXT_PRETTY } from './webStyle';
 
 /**
- * Semantic Tactile Tabletop Storybook Typography Stack.
+ * Semantic Papercraft × Cel-Shaded Anime Typography Stack.
  *
  * Harmonizes with iOS/Android/Web native store readiness:
  * - Never emits invalid `'monospace'` on iOS (maps cleanly to `'Menlo'`).
  * - Exposes `DISPLAY_FONT`, `BODY_FONT`, `MONO_FONT`, `FONT`, and `TEXT_STYLE`
- *   tokens so every screen shares one cohesive tabletop hierarchy.
- * - Loads web Google Fonts (`Inter`, `Plus Jakarta Sans`, `JetBrains Mono`)
- *   non-blockingly via `useAppFonts` with instant, zero-flash system fallbacks
- *   for offline/native/Jest environments.
+ *   tokens so every screen shares one cohesive warm papercraft hierarchy.
+ * - Loads web Google Fonts (`Fredoka`, `Nunito`, `Inter`, `Plus Jakarta Sans`,
+ *   `JetBrains Mono`) non-blockingly via `useAppFonts` with instant, zero-flash
+ *   system fallbacks for offline/native/Jest environments.
  */
 
 export const DISPLAY_FONT: string =
   Platform.select({
     ios: 'AvenirNext-Heavy',
     android: 'sans-serif-black',
-    web: "'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
+    web: "'Fredoka', 'Nunito', 'Plus Jakarta Sans', system-ui, sans-serif",
     default: 'sans-serif',
   }) ?? 'sans-serif';
 
@@ -124,10 +124,10 @@ export const TEXT_STYLE: Record<TextStyleToken, TextStyle> = {
 
 const WEB_FONT_STYLESHEET_ID = 'nshapes-storybook-fonts';
 const WEB_FONT_URL =
-  'https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=JetBrains+Mono:wght@700;800&family=Plus+Jakarta+Sans:wght@800&display=swap';
+  'https://fonts.googleapis.com/css2?family=Fredoka:wght@600;700&family=Inter:wght@400;600;700;800&family=JetBrains+Mono:wght@700;800&family=Nunito:wght@700;800;900&family=Plus+Jakarta+Sans:wght@800&display=swap';
 
 /**
- * Ensures the Storybook web font stack is requested once without ever blocking
+ * Ensures the Papercraft web font stack is requested once without ever blocking
  * first paint, offline play, native builds, or Jest rendering.
  */
 export function ensureWebFontsLoaded(): boolean {

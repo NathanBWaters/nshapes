@@ -9,8 +9,15 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
-import Icon from '@/components/Icon';
 import { MotionModal } from '@/components/MotionModal';
+import {
+  CorrugatedFrame,
+  ManilaTabs,
+  PaperTextureLayer,
+  type ManilaTabItem,
+} from '@/components/papercraft';
+import { PAPER, PAPER_RIM, PAPER_SHADOW } from '@/utils/colors';
+import { DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
 import { ColorblindStorage } from '@/utils/storage';
 import {
   COLOR_LABELS,
@@ -106,7 +113,27 @@ const PrismDeckModal: React.FC<PrismDeckModalProps> = ({
   }, [deckFilter, run.deck, run.drawPile, run.discardPile]);
 
   const gridCols = width >= 720 ? 5 : 3;
+  const maxSheetHeight = Math.max(260, height - insets.top - insets.bottom - (isCompactHeight ? 36 : 56));
   const webCursor = Platform.OS === 'web' ? ({ cursor: 'pointer' } as const) : undefined;
+  const modalTabs = useMemo<readonly ManilaTabItem[]>(
+    () => [
+      {
+        key: 'deck',
+        label: 'Deck',
+        badge: summary.totalCards,
+        icon: 'delapouite/stack',
+        testID: 'prism-modal-tab-deck',
+      },
+      {
+        key: 'hands',
+        label: 'Pattern Hands',
+        badge: 7,
+        icon: 'lorc/poker-hand',
+        testID: 'prism-modal-tab-hands',
+      },
+    ],
+    [summary.totalCards]
+  );
 
   return (
     <MotionModal
@@ -126,80 +153,46 @@ const PrismDeckModal: React.FC<PrismDeckModalProps> = ({
           },
         ]}
       >
-        <View style={styles.sheet}>
-          {/* Header: Tabs + Close */}
-          <View style={[styles.header, isCompactHeight && styles.headerCompact]}>
-            <View style={styles.tabRow}>
-              <TouchableOpacity
-                testID="prism-modal-tab-deck"
-                accessibilityRole="tab"
-                accessibilityState={{ selected: activeTab === 'deck' }}
-                onPress={() => {
-                  playPrismSfx('click');
-                  setActiveTab('deck');
-                }}
-                style={[
-                  styles.tabBtn,
-                  isCompactHeight && styles.tabBtnCompact,
-                  activeTab === 'deck' && styles.tabBtnActive,
-                  webCursor,
-                ]}
-              >
-                <Icon
-                  name="delapouite/stack"
-                  size={15}
-                  color={activeTab === 'deck' ? '#121212' : PRISM_THEME.textMuted}
-                  noShadow
-                />
-                <Text
-                  style={[styles.tabText, activeTab === 'deck' && styles.tabTextActive]}
-                >
-                  Deck ({summary.totalCards})
-                </Text>
-              </TouchableOpacity>
+        <View style={styles.sheetFrame}>
+          <CorrugatedFrame
+            innerTone="none"
+            radius={18}
+            framePadding={isCompactHeight ? 5 : 7}
+            corrugatedDepth={6}
+            showStackedPages={!isCompactHeight}
+          >
+            <View style={[styles.sheet, { maxHeight: maxSheetHeight }]}>
+              <PaperTextureLayer tone="felt" opacity={0.78} />
+              <View style={styles.sheetTopRim} pointerEvents="none" />
 
-              <TouchableOpacity
-                testID="prism-modal-tab-hands"
-                accessibilityRole="tab"
-                accessibilityState={{ selected: activeTab === 'hands' }}
-                onPress={() => {
-                  playPrismSfx('click');
-                  setActiveTab('hands');
-                }}
-                style={[
-                  styles.tabBtn,
-                  isCompactHeight && styles.tabBtnCompact,
-                  activeTab === 'hands' && styles.tabBtnActive,
-                  webCursor,
-                ]}
-              >
-                <Icon
-                  name="lorc/poker-hand"
-                  size={15}
-                  color={activeTab === 'hands' ? '#121212' : PRISM_THEME.textMuted}
-                  noShadow
-                />
-                <Text
-                  style={[styles.tabText, activeTab === 'hands' && styles.tabTextActive]}
-                >
-                  Pattern Hands (7)
-                </Text>
-              </TouchableOpacity>
-            </View>
+              {/* Header: Manila Folder Tabs + Tactile Close Button */}
+              <View style={[styles.header, isCompactHeight && styles.headerCompact]}>
+                <View style={styles.tabsWrap}>
+                  <ManilaTabs
+                    tabs={modalTabs}
+                    activeKey={activeTab}
+                    variant="dark"
+                    compact={isCompactHeight || width < 380}
+                    onSelect={key => {
+                      playPrismSfx('click');
+                      setActiveTab(key === 'hands' ? 'hands' : 'deck');
+                    }}
+                  />
+                </View>
 
-            <TouchableOpacity
-              testID="prism-deck-modal-close"
-              accessibilityRole="button"
-              accessibilityLabel="Close modal"
-              onPress={() => {
-                playPrismSfx('click');
-                onClose();
-              }}
-              style={[styles.closeBtn, isCompactHeight && styles.closeBtnCompact, webCursor]}
-            >
-              <Text style={styles.closeBtnText}>✕</Text>
-            </TouchableOpacity>
-          </View>
+                <TouchableOpacity
+                  testID="prism-deck-modal-close"
+                  accessibilityRole="button"
+                  accessibilityLabel="Close modal"
+                  onPress={() => {
+                    playPrismSfx('click');
+                    onClose();
+                  }}
+                  style={[styles.closeBtn, isCompactHeight && styles.closeBtnCompact, webCursor]}
+                >
+                  <Text style={styles.closeBtnText}>✕</Text>
+                </TouchableOpacity>
+              </View>
 
           <ScrollView
             style={styles.bodyScroll}
@@ -429,6 +422,8 @@ const PrismDeckModal: React.FC<PrismDeckModalProps> = ({
               </View>
             )}
           </ScrollView>
+            </View>
+          </CorrugatedFrame>
         </View>
       </View>
     </MotionModal>
@@ -438,92 +433,87 @@ const PrismDeckModal: React.FC<PrismDeckModalProps> = ({
 const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(4, 14, 10, 0.84)',
+    backgroundColor: 'rgba(6, 18, 15, 0.84)',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  sheet: {
+  sheetFrame: {
     width: '100%',
-    maxWidth: 740,
+    maxWidth: 748,
     maxHeight: '92%',
+  },
+  corrugatedOuter: {
+    maxHeight: '100%',
+  },
+  sheet: {
+    position: 'relative',
+    width: '100%',
+    maxHeight: '100%',
     backgroundColor: PRISM_THEME.feltBg,
-    borderRadius: 18,
-    borderWidth: 2,
-    borderColor: PRISM_THEME.goldDark,
+    borderRadius: 12,
+    borderWidth: 1.5,
+    borderColor: PRISM_THEME.feltBorder,
     overflow: 'hidden',
+  },
+  sheetTopRim: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 1.5,
+    backgroundColor: PAPER_RIM.dark,
+    zIndex: 6,
   },
   header: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-end',
     justifyContent: 'space-between',
     gap: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
+    paddingHorizontal: 10,
+    paddingTop: 10,
+    paddingBottom: 6,
     backgroundColor: PRISM_THEME.feltSurface,
     borderBottomWidth: 1.5,
-    borderBottomColor: PRISM_THEME.feltBorder,
+    borderBottomColor: PRISM_THEME.stitchFelt,
+    zIndex: 3,
   },
   headerCompact: {
-    paddingHorizontal: 10,
-    paddingVertical: 6,
+    paddingHorizontal: 8,
+    paddingTop: 6,
+    paddingBottom: 4,
   },
-  tabRow: {
+  tabsWrap: {
     flex: 1,
-    flexDirection: 'row',
-    gap: 8,
-  },
-  tabBtn: {
-    flex: 1,
-    minHeight: 44,
-    borderRadius: 10,
-    backgroundColor: PRISM_THEME.feltDeep,
-    borderWidth: 1,
-    borderColor: PRISM_THEME.feltBorder,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    paddingHorizontal: 10,
-  },
-  tabBtnCompact: {
-    minHeight: 40,
-  },
-  tabBtnActive: {
-    backgroundColor: PRISM_THEME.gold,
-    borderColor: PRISM_THEME.brassLight,
-  },
-  tabText: {
-    fontSize: 13,
-    fontWeight: '800',
-    color: PRISM_THEME.textMuted,
-  },
-  tabTextActive: {
-    color: '#121212',
-    fontWeight: '900',
+    minWidth: 0,
   },
   closeBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: 10,
-    backgroundColor: PRISM_THEME.feltElevated,
-    borderWidth: 1,
-    borderColor: PRISM_THEME.feltBorder,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  closeBtnCompact: {
     width: 40,
     height: 40,
+    borderRadius: 10,
+    backgroundColor: PAPER.cream,
+    borderWidth: 1.5,
+    borderColor: PAPER.kraftRim,
+    borderBottomWidth: 3,
+    borderBottomColor: PAPER.kraftDark,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 2,
+    ...PAPER_SHADOW.sm,
+  },
+  closeBtnCompact: {
+    width: 36,
+    height: 36,
   },
   closeBtnText: {
-    fontSize: 18,
+    fontSize: 17,
     fontWeight: '900',
-    color: PRISM_THEME.textPrimary,
+    color: PAPER.ink,
   },
   bodyScroll: {
     flexGrow: 0,
     flexShrink: 1,
     minHeight: 0,
+    zIndex: 2,
   },
   bodyContent: {
     padding: 14,
@@ -537,8 +527,10 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: PRISM_THEME.feltSurface,
     borderRadius: 10,
-    borderWidth: 1,
+    borderWidth: 1.5,
     borderColor: PRISM_THEME.feltBorder,
+    borderBottomWidth: 3,
+    borderBottomColor: PRISM_THEME.feltDeep,
     paddingVertical: 8,
     paddingHorizontal: 6,
     alignItems: 'center',
@@ -546,19 +538,24 @@ const styles = StyleSheet.create({
   summaryLabel: {
     fontSize: 10,
     fontWeight: '800',
+    fontFamily: DISPLAY_FONT,
     color: PRISM_THEME.textMuted,
     letterSpacing: 0.5,
   },
   summaryValue: {
     fontSize: 19,
     fontWeight: '900',
+    fontFamily: MONO_FONT,
+    fontVariant: ['tabular-nums'],
     color: PRISM_THEME.textPrimary,
   },
   breakdownCard: {
     backgroundColor: PRISM_THEME.feltSurface,
     borderRadius: 12,
-    borderWidth: 1,
+    borderWidth: 1.5,
     borderColor: PRISM_THEME.feltBorder,
+    borderBottomWidth: 3,
+    borderBottomColor: PRISM_THEME.feltDeep,
     padding: 10,
     gap: 8,
   },
@@ -568,6 +565,7 @@ const styles = StyleSheet.create({
   breakdownTitle: {
     fontSize: 10,
     fontWeight: '900',
+    fontFamily: DISPLAY_FONT,
     color: PRISM_THEME.gold,
     letterSpacing: 0.9,
   },
@@ -582,7 +580,7 @@ const styles = StyleSheet.create({
     gap: 5,
     backgroundColor: PRISM_THEME.feltDeep,
     borderWidth: 1,
-    borderColor: PRISM_THEME.feltBorder,
+    borderColor: PRISM_THEME.stitchFelt,
     borderRadius: 7,
     paddingHorizontal: 8,
     paddingVertical: 4,
@@ -606,14 +604,17 @@ const styles = StyleSheet.create({
     minHeight: 36,
     borderRadius: 8,
     backgroundColor: PRISM_THEME.feltSurface,
-    borderWidth: 1,
+    borderWidth: 1.5,
     borderColor: PRISM_THEME.feltBorder,
+    borderBottomWidth: 3,
+    borderBottomColor: PRISM_THEME.feltDeep,
     paddingHorizontal: 11,
     justifyContent: 'center',
   },
   filterBtnActive: {
     backgroundColor: PRISM_THEME.feltElevated,
     borderColor: PRISM_THEME.gold,
+    borderBottomColor: PRISM_THEME.goldEdge,
   },
   filterText: {
     fontSize: 12,
@@ -632,6 +633,9 @@ const styles = StyleSheet.create({
   emptyBox: {
     backgroundColor: PRISM_THEME.feltSurface,
     borderRadius: 12,
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+    borderColor: PRISM_THEME.stitchFelt,
     padding: 20,
     alignItems: 'center',
   },
@@ -651,8 +655,10 @@ const styles = StyleSheet.create({
   handRowCard: {
     backgroundColor: PRISM_THEME.feltSurface,
     borderRadius: 12,
-    borderWidth: 1,
+    borderWidth: 1.5,
     borderColor: PRISM_THEME.feltBorder,
+    borderBottomWidth: 3,
+    borderBottomColor: PRISM_THEME.feltDeep,
     padding: 11,
     gap: 6,
   },
@@ -670,17 +676,21 @@ const styles = StyleSheet.create({
   },
   handAccentPill: {
     borderRadius: 6,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 253, 245, 0.5)',
     paddingHorizontal: 6,
     paddingVertical: 2,
   },
   handAccentRank: {
     fontSize: 11,
     fontWeight: '900',
+    fontFamily: MONO_FONT,
     color: '#FFFFFF',
   },
   handRowName: {
     fontSize: 14,
     fontWeight: '900',
+    fontFamily: DISPLAY_FONT,
     color: PRISM_THEME.textPrimary,
     flexShrink: 1,
   },
@@ -695,6 +705,7 @@ const styles = StyleSheet.create({
   handLevelText: {
     fontSize: 11,
     fontWeight: '900',
+    fontFamily: MONO_FONT,
     color: PRISM_THEME.gold,
   },
   handMathGroup: {
@@ -706,6 +717,7 @@ const styles = StyleSheet.create({
     backgroundColor: PRISM_THEME.chipsBg,
     borderWidth: 1,
     borderColor: PRISM_THEME.chipsBlue,
+    borderBottomWidth: 2,
     borderRadius: 6,
     paddingHorizontal: 7,
     paddingVertical: 2,
@@ -713,6 +725,7 @@ const styles = StyleSheet.create({
   miniChipsText: {
     fontSize: 12,
     fontWeight: '900',
+    fontFamily: MONO_FONT,
     color: PRISM_THEME.chipsBlue,
   },
   miniX: {
@@ -724,6 +737,7 @@ const styles = StyleSheet.create({
     backgroundColor: PRISM_THEME.multBg,
     borderWidth: 1,
     borderColor: PRISM_THEME.multRed,
+    borderBottomWidth: 2,
     borderRadius: 6,
     paddingHorizontal: 7,
     paddingVertical: 2,
@@ -731,6 +745,7 @@ const styles = StyleSheet.create({
   miniMultText: {
     fontSize: 12,
     fontWeight: '900',
+    fontFamily: MONO_FONT,
     color: PRISM_THEME.multRed,
   },
   handRuleText: {

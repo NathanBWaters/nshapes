@@ -7,13 +7,19 @@
  * `fxClock` at `0.5×`/`1×` with leak-proof restoration on close/unmount).
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Icon from '@/components/Icon';
 import { MotionModal } from '@/components/MotionModal';
+import {
+  CorrugatedFrame,
+  PaperTextureLayer,
+  ScallopedHeader,
+  StitchedButton,
+} from '@/components/papercraft';
 import { useModalMotion } from '@/components/ScreenTransition';
-import { COLORS } from '@/utils/colors';
+import { COLORS, PAPER, PAPER_SHADOW, RADIUS } from '@/utils/colors';
+import { DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
 import { AnchorsProvider } from '../fx';
 import { useReplayStageController } from '../fx/useReplayStageController';
 import { buildPreviewRunState, type MoveSnapshot } from '../engine/replay';
@@ -137,124 +143,121 @@ const HighlightStageModal: React.FC<Props> = ({
       >
         <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, st.backdropScrim, backdropStyle]} />
         <AnchorsProvider value={anchors} skipFoeJump>
-          <Animated.View style={[st.card, panelStyle]}>
-            {/* Header */}
-            <View style={st.header}>
-              <Icon name="lorc/bright-explosion" size={18} color={COLORS.impactOrange} />
-              <View style={{ flex: 1, minWidth: 0 }}>
-                <Text style={st.eyebrow}>
-                  HIGHLIGHT REPLAY{stepLabel ? ` · ${stepLabel}` : ''} · {reducedMotion ? 'STATIC' : `${speed}×`}
-                </Text>
-                <Text style={st.title} numberOfLines={1}>
-                  {activeSnapshot.entry.damage} dmg vs {activeSnapshot.foeName}
-                </Text>
-              </View>
-              <TouchableOpacity
-                testID="highlight-close"
-                onPress={onClose}
-                style={st.closeBtn}
-                accessibilityRole="button"
-                accessibilityLabel="Close highlight replay"
-              >
-                <Icon name="lorc/cross-mark" size={16} color={INK} />
-              </TouchableOpacity>
-            </View>
+          <Animated.View style={[st.cardShell, panelStyle]}>
+            <CorrugatedFrame
+              radius={RADIUS.sheet}
+              framePadding={7}
+              corrugatedDepth={Platform.OS === 'web' ? 6 : 0}
+              innerTone="cream"
+              showStackedPages={false}
+              style={st.cardFrame}
+              innerStyle={st.cardInner}
+            >
+              {/* Scalloped Papercraft Theater Header */}
+              <ScallopedHeader
+                tone="gold"
+                icon="lorc/bright-explosion"
+                eyebrow={`HIGHLIGHT REPLAY${stepLabel ? ` · ${stepLabel}` : ''} · ${reducedMotion ? 'STATIC' : `${speed}×`}`}
+                title={`${activeSnapshot.entry.damage} dmg vs ${activeSnapshot.foeName}`}
+                onClose={onClose}
+                closeTestID="highlight-close"
+              />
 
-            <Animated.View style={[st.bodyWrap, contentStyle]}>
-              <ScrollView style={st.bodyScroll} bounces={false}>
-                {/* Shared Unified Live-Fidelity Real-React Battle Replay Stage */}
-                <BattleReplayStage
-                  anchors={anchors}
-                  fx={fx}
-                  fighter={activeSnapshot.fighter}
-                  loadoutOverride={activeSnapshot.loadout}
-                  fighterReaction={fighterReaction}
-                  foeName={activeSnapshot.foeName}
-                  foeIcon={activeSnapshot.foeIcon}
-                  foeTier={activeSnapshot.foeTier ?? 1}
-                  enemyReaction={enemyReaction}
-                  biomeId={activeSnapshot.biomeId}
-                  foeHpBefore={activeSnapshot.foeHpBefore}
-                  foeHpAfter={activeSnapshot.foeHpAfter}
-                  foeMaxHp={activeSnapshot.foeMaxHp}
-                  weapons={activeSnapshot.weapons}
-                  weaponEvolutions={activeSnapshot.weaponEvolutions}
-                  boardCards={activeSnapshot.boardBefore}
-                  connections={activeSnapshot.connections}
-                  slotBonus={activeSnapshot.slotBonus}
-                  surgeActive={Boolean(activeSnapshot.surge?.active)}
-                  selectedSlots={selectedSlots}
-                  ignition={activeIgnition}
-                  previewRun={previewRun}
-                  playNonce={playNonce}
-                  shakeStyle={shakeStyle}
-                  animateAvatars
-                  cardsPaused
-                  reducedMotion={reducedMotion}
-                  testID="highlight-fx-stage"
-                />
-              </ScrollView>
+              <Animated.View style={[st.bodyWrap, contentStyle]}>
+                <ScrollView style={st.bodyScroll} bounces={false}>
+                  {/* Shared Unified Live-Fidelity Real-React Battle Replay Stage */}
+                  <BattleReplayStage
+                    anchors={anchors}
+                    fx={fx}
+                    fighter={activeSnapshot.fighter}
+                    loadoutOverride={activeSnapshot.loadout}
+                    fighterReaction={fighterReaction}
+                    foeName={activeSnapshot.foeName}
+                    foeIcon={activeSnapshot.foeIcon}
+                    foeTier={activeSnapshot.foeTier ?? 1}
+                    enemyReaction={enemyReaction}
+                    biomeId={activeSnapshot.biomeId}
+                    foeHpBefore={activeSnapshot.foeHpBefore}
+                    foeHpAfter={activeSnapshot.foeHpAfter}
+                    foeMaxHp={activeSnapshot.foeMaxHp}
+                    weapons={activeSnapshot.weapons}
+                    weaponEvolutions={activeSnapshot.weaponEvolutions}
+                    boardCards={activeSnapshot.boardBefore}
+                    connections={activeSnapshot.connections}
+                    slotBonus={activeSnapshot.slotBonus}
+                    surgeActive={Boolean(activeSnapshot.surge?.active)}
+                    selectedSlots={selectedSlots}
+                    ignition={activeIgnition}
+                    previewRun={previewRun}
+                    playNonce={playNonce}
+                    shakeStyle={shakeStyle}
+                    animateAvatars
+                    cardsPaused
+                    reducedMotion={reducedMotion}
+                    testID="highlight-fx-stage"
+                  />
+                </ScrollView>
 
-              {/* Controls: Prev/Next highlight stepping + 0.5×/1× toggle + Replay */}
-              <View style={st.controls}>
-                {(onPrev || onNext) && (
-                  <View style={st.stepRow}>
-                    <TouchableOpacity
-                      testID="highlight-prev"
-                      onPress={onPrev}
-                      disabled={!canPrev}
-                      style={[st.stepBtn, !canPrev && st.stepBtnDisabled]}
-                      activeOpacity={0.85}
-                      accessibilityRole="button"
-                      accessibilityLabel="Previous highlight"
-                    >
-                      <Text style={st.stepBtnText}>◀ Prev</Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                      testID="highlight-next"
-                      onPress={onNext}
-                      disabled={!canNext}
-                      style={[st.stepBtn, !canNext && st.stepBtnDisabled]}
-                      activeOpacity={0.85}
-                      accessibilityRole="button"
-                      accessibilityLabel="Next highlight"
-                    >
-                      <Text style={st.stepBtnText}>Next ▶</Text>
-                    </TouchableOpacity>
+                {/* Controls: Prev/Next highlight stepping + 0.5×/1× toggle + Replay */}
+                <View style={st.controls}>
+                  <PaperTextureLayer tone="cream" opacity={0.42} />
+                  {(onPrev || onNext) && (
+                    <View style={st.stepRow}>
+                      <TouchableOpacity
+                        testID="highlight-prev"
+                        onPress={onPrev}
+                        disabled={!canPrev}
+                        style={[st.stepBtn, !canPrev && st.stepBtnDisabled]}
+                        activeOpacity={0.85}
+                        accessibilityRole="button"
+                        accessibilityLabel="Previous highlight"
+                      >
+                        <Text style={st.stepBtnText}>◀ Prev</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        testID="highlight-next"
+                        onPress={onNext}
+                        disabled={!canNext}
+                        style={[st.stepBtn, !canNext && st.stepBtnDisabled]}
+                        activeOpacity={0.85}
+                        accessibilityRole="button"
+                        accessibilityLabel="Next highlight"
+                      >
+                        <Text style={st.stepBtnText}>Next ▶</Text>
+                      </TouchableOpacity>
+                    </View>
+                  )}
+                  <View style={st.speedRow}>
+                    {([0.5, 1] as const).map(s => (
+                      <TouchableOpacity
+                        key={s}
+                        testID={`highlight-speed-${s}`}
+                        onPress={() => {
+                          setSpeed(s);
+                          playOnce(s);
+                        }}
+                        style={[st.speedPill, speed === s && st.speedPillOn]}
+                        activeOpacity={0.85}
+                        accessibilityState={{ selected: speed === s }}
+                      >
+                        <Text style={[st.speedText, speed === s && st.speedTextOn]}>
+                          {s === 0.5 ? '0.5×' : '1×'}
+                        </Text>
+                      </TouchableOpacity>
+                    ))}
                   </View>
-                )}
-                <View style={st.speedRow}>
-                  {([0.5, 1] as const).map(s => (
-                    <TouchableOpacity
-                      key={s}
-                      testID={`highlight-speed-${s}`}
-                      onPress={() => {
-                        setSpeed(s);
-                        playOnce(s);
-                      }}
-                      style={[st.speedPill, speed === s && st.speedPillOn]}
-                      activeOpacity={0.85}
-                      accessibilityState={{ selected: speed === s }}
-                    >
-                      <Text style={[st.speedText, speed === s && st.speedTextOn]}>
-                        {s === 0.5 ? '0.5×' : '1×'}
-                      </Text>
-                    </TouchableOpacity>
-                  ))}
+                  <StitchedButton
+                    testID="highlight-replay"
+                    variant="gold"
+                    size="sm"
+                    icon="lorc/cycle"
+                    label="Replay"
+                    accessibilityLabel="Replay highlight"
+                    onPress={() => playOnce()}
+                  />
                 </View>
-                <TouchableOpacity
-                  testID="highlight-replay"
-                  onPress={() => playOnce()}
-                  style={st.replayBtn}
-                  activeOpacity={0.85}
-                  accessibilityRole="button"
-                  accessibilityLabel="Replay highlight"
-                >
-                  <Icon name="lorc/cycle" size={15} color={INK} />
-                  <Text style={st.replayBtnText}>Replay</Text>
-                </TouchableOpacity>
-              </View>
-            </Animated.View>
+              </Animated.View>
+            </CorrugatedFrame>
           </Animated.View>
         </AnchorsProvider>
       </View>
@@ -267,21 +270,25 @@ const st = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 12,
+    paddingHorizontal: 10,
   },
   backdropScrim: {
-    backgroundColor: 'rgba(18,18,18,0.72)',
+    backgroundColor: 'rgba(30, 22, 16, 0.72)',
   },
-  card: {
+  cardShell: {
     width: '100%',
     maxWidth: 460,
     maxHeight: '92%',
     flexShrink: 1,
-    backgroundColor: COLORS.canvasWhite,
-    borderRadius: 16,
-    borderWidth: 3,
-    borderColor: INK,
-    overflow: 'hidden',
+  },
+  cardFrame: {
+    width: '100%',
+    maxHeight: '100%',
+    flexShrink: 1,
+  },
+  cardInner: {
+    maxHeight: '100%',
+    flexShrink: 1,
   },
   bodyWrap: {
     flexShrink: 1,
@@ -291,66 +298,41 @@ const st = StyleSheet.create({
     flexShrink: 1,
     minHeight: 0,
   },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    backgroundColor: COLORS.actionYellow,
-    borderBottomWidth: 2,
-    borderBottomColor: INK,
-  },
-  eyebrow: {
-    fontSize: 9.5,
-    fontWeight: '900',
-    letterSpacing: 1.2,
-    color: INK,
-    opacity: 0.72,
-  },
-  title: {
-    flexShrink: 1,
-    fontSize: 15,
-    fontWeight: '900',
-    color: INK,
-  },
-  closeBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    borderWidth: 2,
-    borderColor: INK,
-    backgroundColor: COLORS.canvasWhite,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   controls: {
+    position: 'relative',
     flexDirection: 'row',
     flexWrap: 'wrap',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 8,
     padding: 10,
-    backgroundColor: COLORS.paperBeige,
-    borderTopWidth: 2,
-    borderTopColor: INK,
+    backgroundColor: PAPER.creamDeep,
+    borderTopWidth: 1.5,
+    borderStyle: 'dashed',
+    borderTopColor: PAPER.kraftDark,
+    overflow: 'hidden',
   },
   stepRow: {
     flexDirection: 'row',
     gap: 5,
+    zIndex: 2,
   },
   stepBtn: {
     paddingHorizontal: 9,
-    paddingVertical: 6,
+    paddingVertical: 6.5,
     borderRadius: 8,
     borderWidth: 1.5,
-    borderColor: INK,
-    backgroundColor: COLORS.canvasWhite,
+    borderBottomWidth: 2.5,
+    borderColor: PAPER.kraftRim,
+    borderBottomColor: PAPER.kraftDark,
+    backgroundColor: PAPER.cream,
+    ...PAPER_SHADOW.sm,
   },
   stepBtnDisabled: {
-    opacity: 0.35,
+    opacity: 0.38,
   },
   stepBtnText: {
+    fontFamily: DISPLAY_FONT,
     fontSize: 11.5,
     fontWeight: '900',
     color: INK,
@@ -358,42 +340,32 @@ const st = StyleSheet.create({
   speedRow: {
     flexDirection: 'row',
     gap: 6,
+    zIndex: 2,
   },
   speedPill: {
     paddingHorizontal: 10,
-    paddingVertical: 7,
+    paddingVertical: 6.5,
     borderRadius: 8,
     borderWidth: 1.5,
-    borderColor: INK,
-    backgroundColor: COLORS.canvasWhite,
+    borderBottomWidth: 2.5,
+    borderColor: PAPER.kraftRim,
+    borderBottomColor: PAPER.kraftDark,
+    backgroundColor: PAPER.cream,
+    ...PAPER_SHADOW.sm,
   },
   speedPillOn: {
-    backgroundColor: COLORS.logicTeal,
+    backgroundColor: PAPER.teal,
+    borderColor: PAPER.tealDark,
+    borderBottomColor: '#113A34',
   },
   speedText: {
+    fontFamily: MONO_FONT,
     fontSize: 11.5,
     fontWeight: '900',
     color: INK,
   },
   speedTextOn: {
     color: COLORS.canvasWhite,
-  },
-  replayBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 8,
-    borderWidth: 2,
-    borderBottomWidth: 3,
-    borderColor: INK,
-    backgroundColor: COLORS.actionYellow,
-  },
-  replayBtnText: {
-    fontSize: 12,
-    fontWeight: '900',
-    color: INK,
   },
 });
 

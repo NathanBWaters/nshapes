@@ -16,8 +16,15 @@ import {
 } from 'react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import Icon from '@/components/Icon';
+import {
+  PaperTextureLayer,
+  PaperTitle,
+  StitchedButton,
+  WashiTape,
+} from '@/components/papercraft';
 import { WeaponArtwork } from '@/components/weapons/WeaponArtwork';
-import { MONO_FONT } from '@/utils/fonts';
+import { PAPER, PAPER_RIM, PAPER_SHADOW } from '@/utils/colors';
+import { DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
 import {
   CHARM_BY_ID,
   PATTERN_HAND_BY_ID,
@@ -82,6 +89,7 @@ const PrismShop: React.FC<PrismShopProps> = ({
   const insets = useContext(SafeAreaInsetsContext) ?? NO_INSETS;
   const { width } = useWindowDimensions();
   const isWide = width >= 820;
+  const isNarrowPhone = width < 380;
 
   const [deckModalOpen, setDeckModalOpen] = useState(false);
 
@@ -112,12 +120,25 @@ const PrismShop: React.FC<PrismShopProps> = ({
         },
       ]}
     >
+      {/* Full-bleed dark forest-felt construction-paper tabletop */}
+      <PaperTextureLayer tone="felt" opacity={0.85} />
+      <View style={styles.tableTrimStitch} pointerEvents="none" />
+
       {/* Crisp Single-Row Top Shop Header */}
       <View style={styles.headerBar}>
         <View style={styles.headerLeft}>
           <Icon name="lorc/cash" size={18} color={PRISM_THEME.gold} noShadow />
-          <Text style={styles.shopTitle}>PRISM SHOP</Text>
-          <Text style={styles.shopSub}>
+          <PaperTitle
+            text="PRISM SHOP"
+            size={isNarrowPhone ? 15 : 18}
+            color={PAPER.gold}
+            outlineColor={PAPER.ink}
+            extrudeColor="#081A16"
+            outlineWidth={2}
+            extrudeDepth={2}
+            align="left"
+          />
+          <Text style={styles.shopSub} numberOfLines={1}>
             {run.isEndless ? `Endless A${run.ante}` : `Ante ${run.ante}/${VICTORY_ANTE}`}
           </Text>
           {shop.discountedFromTag && (
@@ -519,54 +540,63 @@ const PrismShop: React.FC<PrismShopProps> = ({
                 const vDef = VOUCHER_BY_ID[shop.voucher.voucherId];
                 const disabled = shop.voucher.sold || run.gold < shop.voucher.price;
                 return (
-                  <Pressable
-                    testID="prism-shop-voucher"
-                    accessibilityRole="button"
-                    accessibilityState={{ disabled }}
-                    disabled={disabled}
-                    onPress={() => {
-                      if (disabled) return;
-                      playPrismSfx('big_hit');
-                      onBuyVoucher();
-                    }}
-                    style={({ pressed }) => [
-                      styles.voucherCard,
-                      shop.voucher?.sold && styles.offerCardSold,
-                      !shop.voucher?.sold && disabled && styles.offerCardUnaffordable,
-                      pressed && !disabled && styles.pressed,
-                      !disabled && webPointer,
-                    ]}
-                  >
-                    <View style={styles.smallIconTile}>
-                      <Icon name={vDef.icon} size={22} color={vDef.accentColor} noShadow />
-                    </View>
-                    <View style={styles.compactMid}>
-                      <View style={styles.compactTitleRow}>
-                        <Text style={styles.offerName} numberOfLines={1}>
-                          {vDef.name}
-                        </Text>
-                        <Text style={styles.permInlineLabel}>PERMANENT</Text>
-                      </View>
-                      <Text style={styles.offerDescCompact}>
-                        {vDef.description}
-                      </Text>
-                    </View>
-                    <View
-                      style={[
-                        styles.priceTagPill,
-                        !shop.voucher.sold && !disabled && styles.priceBtnBuyable,
+                  <View style={styles.voucherOuter}>
+                    <WashiTape
+                      variant="lavender"
+                      angle={-3}
+                      width={58}
+                      height={14}
+                      style={styles.voucherTape}
+                    />
+                    <Pressable
+                      testID="prism-shop-voucher"
+                      accessibilityRole="button"
+                      accessibilityState={{ disabled }}
+                      disabled={disabled}
+                      onPress={() => {
+                        if (disabled) return;
+                        playPrismSfx('big_hit');
+                        onBuyVoucher();
+                      }}
+                      style={({ pressed }) => [
+                        styles.voucherCard,
+                        shop.voucher?.sold && styles.offerCardSold,
+                        !shop.voucher?.sold && disabled && styles.offerCardUnaffordable,
+                        pressed && !disabled && styles.pressed,
+                        !disabled && webPointer,
                       ]}
                     >
-                      <Text
+                      <View style={styles.smallIconTile}>
+                        <Icon name={vDef.icon} size={22} color={vDef.accentColor} noShadow />
+                      </View>
+                      <View style={styles.compactMid}>
+                        <View style={styles.compactTitleRow}>
+                          <Text style={styles.offerName} numberOfLines={1}>
+                            {vDef.name}
+                          </Text>
+                          <Text style={styles.permInlineLabel}>PERMANENT</Text>
+                        </View>
+                        <Text style={styles.offerDescCompact}>
+                          {vDef.description}
+                        </Text>
+                      </View>
+                      <View
                         style={[
-                          styles.priceTagText,
-                          !shop.voucher.sold && !disabled && styles.priceBtnTextBuyable,
+                          styles.priceTagPill,
+                          !shop.voucher.sold && !disabled && styles.priceBtnBuyable,
                         ]}
                       >
-                        {shop.voucher.sold ? 'OWNED' : `$${shop.voucher.price}`}
-                      </Text>
-                    </View>
-                  </Pressable>
+                        <Text
+                          style={[
+                            styles.priceTagText,
+                            !shop.voucher.sold && !disabled && styles.priceBtnTextBuyable,
+                          ]}
+                        >
+                          {shop.voucher.sold ? 'OWNED' : `$${shop.voucher.price}`}
+                        </Text>
+                      </View>
+                    </Pressable>
+                  </View>
                 );
               })()
             ) : (
@@ -588,58 +618,59 @@ const PrismShop: React.FC<PrismShopProps> = ({
           { paddingBottom: Math.max(10, insets.bottom) },
         ]}
       >
-        <Pressable
+        <StitchedButton
           testID="prism-shop-reroll"
-          accessibilityRole="button"
-          accessibilityState={{ disabled: !canReroll }}
+          accessibilityLabel={`Reroll shop for ${shop.rerollCost} dollars`}
+          variant="teal"
+          size="md"
           disabled={!canReroll}
           onPress={() => {
             if (!canReroll) return;
             playPrismSfx('reroll');
             onReroll();
           }}
-          style={({ pressed }) => [
-            styles.rerollBtn,
-            !canReroll && styles.btnDisabled,
-            pressed && canReroll && styles.pressed,
-            canReroll && webPointer,
-          ]}
         >
-          <Icon name="lorc/cycle" size={15} color={PRISM_THEME.chipsBlue} noShadow />
-          <Text style={styles.rerollBtnText} numberOfLines={1}>
-            Reroll ${shop.rerollCost}
-          </Text>
-        </Pressable>
+          <View style={styles.footerBtnInner}>
+            <Icon name="lorc/cycle" size={14} color="#FFFFFF" noShadow />
+            <Text style={styles.rerollBtnText} numberOfLines={1}>
+              Reroll ${shop.rerollCost}
+            </Text>
+          </View>
+        </StitchedButton>
 
-        <Pressable
+        <StitchedButton
           testID="prism-shop-deck"
-          accessibilityRole="button"
           accessibilityLabel="Open Deck and Pattern Hands viewer"
+          variant="dark"
+          size="md"
           onPress={() => {
             playPrismSfx('click');
             setDeckModalOpen(true);
           }}
-          style={({ pressed }) => [styles.deckBtn, pressed && styles.pressed, webPointer]}
         >
-          <Icon name="delapouite/stack" size={15} color={PRISM_THEME.textPrimary} noShadow />
-          <Text style={styles.deckBtnText} numberOfLines={1}>
-            Deck
-          </Text>
-        </Pressable>
+          <View style={styles.footerBtnInner}>
+            <Icon name="delapouite/stack" size={14} color={PAPER.cream} noShadow />
+            <Text style={styles.deckBtnText} numberOfLines={1}>
+              Deck
+            </Text>
+          </View>
+        </StitchedButton>
 
-        <Pressable
-          testID="prism-shop-leave"
-          accessibilityRole="button"
-          onPress={() => {
-            playPrismSfx('click');
-            onLeaveShop();
-          }}
-          style={({ pressed }) => [styles.leaveBtn, pressed && styles.pressed, webPointer]}
-        >
-          <Text style={styles.leaveBtnText} numberOfLines={1}>
-            {isAfterBoss ? `Next Ante ${run.ante + 1} →` : 'Next Blind →'}
-          </Text>
-        </Pressable>
+        <View style={styles.leaveBtnWrap}>
+          <StitchedButton
+            testID="prism-shop-leave"
+            variant="gold"
+            size="md"
+            fullWidth
+            staples={!isNarrowPhone}
+            label={isAfterBoss ? `Next Ante ${run.ante + 1} →` : 'Next Blind →'}
+            textStyle={styles.leaveBtnText}
+            onPress={() => {
+              playPrismSfx('click');
+              onLeaveShop();
+            }}
+          />
+        </View>
       </View>
 
       <PrismDeckModal
@@ -656,6 +687,18 @@ const styles = StyleSheet.create({
   root: {
     flex: 1,
     backgroundColor: PRISM_THEME.feltBg,
+    position: 'relative',
+  },
+  tableTrimStitch: {
+    position: 'absolute',
+    top: 4,
+    right: 4,
+    bottom: 4,
+    left: 4,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: 'rgba(215, 190, 150, 0.16)',
   },
   headerBar: {
     flexDirection: 'row',
@@ -664,21 +707,17 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 8,
     minHeight: 50,
-    backgroundColor: PRISM_THEME.feltDeep,
+    backgroundColor: 'rgba(11, 32, 28, 0.78)',
+    borderBottomWidth: 1.5,
+    borderBottomColor: PRISM_THEME.stitchFelt,
     gap: 8,
   },
   headerLeft: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 7,
+    gap: 6,
     flex: 1,
     minWidth: 0,
-  },
-  shopTitle: {
-    fontSize: 14,
-    fontWeight: '900',
-    letterSpacing: 1,
-    color: PRISM_THEME.gold,
   },
   shopSub: {
     fontSize: 11,
@@ -689,7 +728,9 @@ const styles = StyleSheet.create({
     flexShrink: 1,
   },
   discountChip: {
-    backgroundColor: 'rgba(52, 211, 153, 0.2)',
+    backgroundColor: 'rgba(56, 217, 155, 0.22)',
+    borderWidth: 1,
+    borderColor: PRISM_THEME.econGreen,
     borderRadius: 5,
     paddingHorizontal: 6,
     paddingVertical: 1.5,
@@ -709,12 +750,16 @@ const styles = StyleSheet.create({
     paddingHorizontal: 11,
     paddingVertical: 5,
     borderRadius: 9,
-    backgroundColor: 'rgba(255, 222, 0, 0.14)',
+    backgroundColor: PRISM_THEME.gold,
+    borderWidth: 1.5,
+    borderColor: PAPER.stickerWhite,
+    borderBottomWidth: 2.5,
+    borderBottomColor: PRISM_THEME.goldEdge,
   },
   goldPillText: {
     fontSize: 15,
     fontWeight: '900',
-    color: PRISM_THEME.gold,
+    color: PAPER.ink,
     fontFamily: MONO_FONT,
     fontVariant: ['tabular-nums'],
   },
@@ -722,7 +767,11 @@ const styles = StyleSheet.create({
     width: 36,
     height: 36,
     borderRadius: 9,
-    backgroundColor: 'rgba(255, 253, 247, 0.06)',
+    backgroundColor: PRISM_THEME.feltSurface,
+    borderWidth: 1,
+    borderColor: PRISM_THEME.feltBorder,
+    borderBottomWidth: 2.5,
+    borderBottomColor: PRISM_THEME.feltDeep,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -745,33 +794,41 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     alignItems: 'center',
     gap: 5,
-    backgroundColor: 'rgba(255, 222, 0, 0.08)',
+    backgroundColor: PAPER.cream,
+    borderWidth: 1.5,
+    borderColor: PAPER.kraftDark,
+    borderBottomWidth: 3,
+    borderBottomColor: PAPER.kraftRim,
     borderRadius: 10,
     paddingHorizontal: 10,
     paddingVertical: 6,
+    ...PAPER_SHADOW.sm,
   },
   payoutItem: {
     fontSize: 11,
     fontWeight: '700',
-    color: PRISM_THEME.textMuted,
+    color: PAPER.inkMuted,
     fontFamily: MONO_FONT,
     fontVariant: ['tabular-nums'],
   },
   payoutSep: {
     fontSize: 11,
-    color: 'rgba(178, 200, 192, 0.5)',
+    color: PAPER.kraftRim,
   },
   payoutTotal: {
     fontSize: 12,
     fontWeight: '900',
-    color: PRISM_THEME.gold,
+    color: '#8E620C',
     fontFamily: MONO_FONT,
     fontVariant: ['tabular-nums'],
   },
   emptyInventoryStrip: {
     minHeight: 32,
     borderRadius: 9,
-    backgroundColor: 'rgba(11, 31, 28, 0.55)',
+    backgroundColor: PRISM_THEME.feltDeep,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: PRISM_THEME.stitchFelt,
     paddingHorizontal: 12,
     paddingVertical: 6,
     flexDirection: 'row',
@@ -879,24 +936,27 @@ const styles = StyleSheet.create({
   charmOfferCard: {
     backgroundColor: PRISM_THEME.feltSurface,
     borderRadius: 13,
-    borderWidth: 1,
-    borderColor: 'rgba(56, 94, 86, 0.65)',
-    borderBottomWidth: 3,
+    borderWidth: 1.5,
+    borderColor: PRISM_THEME.feltBorder,
+    borderTopColor: PAPER_RIM.dark,
+    borderBottomWidth: 3.5,
     borderBottomColor: PRISM_THEME.feltDeep,
     padding: 10,
     gap: 7,
+    ...PAPER_SHADOW.sm,
   },
   charmOfferCardWide: {
     flex: 1,
   },
   synergyOfferCard: {
-    borderWidth: 1.5,
+    borderWidth: 2,
     borderColor: PRISM_THEME.gold,
+    borderBottomColor: PRISM_THEME.goldEdge,
     backgroundColor: PRISM_THEME.feltElevated,
   },
   offerCardSold: {
     opacity: 0.42,
-    borderBottomWidth: 1,
+    borderBottomWidth: 1.5,
   },
   offerCardUnaffordable: {
     opacity: 0.72,
@@ -906,6 +966,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 5,
     backgroundColor: PRISM_THEME.gold,
+    borderWidth: 1,
+    borderColor: PAPER.stickerWhite,
     borderRadius: 6,
     paddingHorizontal: 8,
     paddingVertical: 3,
@@ -914,7 +976,8 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 11,
     fontWeight: '900',
-    color: PRISM_THEME.feltBg,
+    fontFamily: DISPLAY_FONT,
+    color: PAPER.ink,
   },
   charmBodyRow: {
     flexDirection: 'row',
@@ -991,11 +1054,12 @@ const styles = StyleSheet.create({
     gap: 10,
     backgroundColor: PRISM_THEME.feltSurface,
     borderRadius: 13,
-    borderWidth: 1,
-    borderColor: 'rgba(56, 94, 86, 0.65)',
-    borderBottomWidth: 3,
+    borderWidth: 1.5,
+    borderColor: PRISM_THEME.feltBorder,
+    borderBottomWidth: 3.5,
     borderBottomColor: PRISM_THEME.feltDeep,
     padding: 10,
+    ...PAPER_SHADOW.sm,
   },
   smallIconTile: {
     width: 40,
@@ -1050,6 +1114,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     borderRadius: 9,
     backgroundColor: PRISM_THEME.feltDeep,
+    borderWidth: 1,
+    borderColor: PRISM_THEME.stitchFelt,
     alignItems: 'center',
     justifyContent: 'center',
     flexShrink: 0,
@@ -1059,11 +1125,11 @@ const styles = StyleSheet.create({
     width: '100%',
   },
   priceBtnBuyable: {
-    backgroundColor: 'rgba(255, 222, 0, 0.14)',
+    backgroundColor: PRISM_THEME.gold,
     borderWidth: 1.5,
-    borderColor: PRISM_THEME.gold,
+    borderColor: PAPER.stickerWhite,
     borderBottomWidth: 3,
-    borderBottomColor: PRISM_THEME.goldDark,
+    borderBottomColor: PRISM_THEME.goldEdge,
   },
   priceBtnSold: {
     backgroundColor: PRISM_THEME.feltDeep,
@@ -1077,7 +1143,17 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   priceBtnTextBuyable: {
-    color: PRISM_THEME.gold,
+    color: PAPER.ink,
+  },
+  voucherOuter: {
+    position: 'relative',
+    marginTop: 5,
+  },
+  voucherTape: {
+    position: 'absolute',
+    top: -7,
+    alignSelf: 'center',
+    zIndex: 10,
   },
   voucherCard: {
     flexDirection: 'row',
@@ -1086,10 +1162,12 @@ const styles = StyleSheet.create({
     backgroundColor: PRISM_THEME.feltElevated,
     borderRadius: 13,
     borderWidth: 1.5,
-    borderColor: 'rgba(192, 132, 252, 0.65)',
-    borderBottomWidth: 3,
+    borderColor: 'rgba(198, 142, 254, 0.72)',
+    borderBottomWidth: 3.5,
     borderBottomColor: PRISM_THEME.feltDeep,
     padding: 10,
+    paddingTop: 12,
+    ...PAPER_SHADOW.sm,
   },
   permInlineLabel: {
     fontSize: 11,
@@ -1103,7 +1181,10 @@ const styles = StyleSheet.create({
     gap: 8,
     padding: 10,
     borderRadius: 11,
-    backgroundColor: 'rgba(11, 31, 28, 0.5)',
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: PRISM_THEME.stitchFelt,
+    backgroundColor: PRISM_THEME.feltDeep,
   },
   voucherClaimedText: {
     fontSize: 12,
@@ -1113,75 +1194,41 @@ const styles = StyleSheet.create({
   footerBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    paddingHorizontal: 12,
-    paddingTop: 10,
+    gap: 6,
+    paddingHorizontal: 8,
+    paddingTop: 9,
     backgroundColor: PRISM_THEME.feltDeep,
-    borderTopWidth: 1,
-    borderTopColor: 'rgba(56, 94, 86, 0.5)',
+    borderTopWidth: 1.5,
+    borderTopColor: PRISM_THEME.stitchFelt,
   },
-  rerollBtn: {
-    minHeight: 46,
-    paddingHorizontal: 11,
-    borderRadius: 11,
-    borderWidth: 1,
-    borderColor: 'rgba(56, 189, 248, 0.55)',
-    borderBottomWidth: 3,
-    borderBottomColor: '#0C344D',
-    backgroundColor: PRISM_THEME.feltSurface,
+  footerBtnInner: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 5,
-    flexShrink: 0,
   },
   rerollBtnText: {
     fontSize: 12,
-    fontWeight: '800',
-    color: PRISM_THEME.chipsBlue,
+    fontWeight: '900',
+    color: '#FFFFFF',
     fontFamily: MONO_FONT,
     fontVariant: ['tabular-nums'],
-  },
-  deckBtn: {
-    minHeight: 46,
-    paddingHorizontal: 11,
-    borderRadius: 11,
-    backgroundColor: PRISM_THEME.feltSurface,
-    borderWidth: 1,
-    borderColor: PRISM_THEME.feltBorder,
-    borderBottomWidth: 3,
-    borderBottomColor: PRISM_THEME.feltBg,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 5,
-    flexShrink: 0,
+    flexShrink: 1,
   },
   deckBtnText: {
     fontSize: 12,
-    fontWeight: '800',
-    color: PRISM_THEME.textPrimary,
+    fontWeight: '900',
+    fontFamily: DISPLAY_FONT,
+    color: PAPER.cream,
+    flexShrink: 1,
   },
-  leaveBtn: {
+  leaveBtnWrap: {
     flex: 1,
-    minHeight: 46,
-    borderRadius: 11,
-    backgroundColor: PRISM_THEME.gold,
-    borderWidth: 2,
-    borderColor: '#FFF3C4',
-    borderBottomWidth: 4,
-    borderBottomColor: PRISM_THEME.goldDark,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 12,
+    minWidth: 0,
   },
   leaveBtnText: {
-    fontSize: 14,
-    fontWeight: '900',
-    color: PRISM_THEME.feltBg,
-  },
-  btnDisabled: {
-    opacity: 0.42,
+    fontSize: 13.5,
+    letterSpacing: 0.3,
   },
   pressed: {
     opacity: 0.88,

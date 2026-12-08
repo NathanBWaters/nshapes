@@ -14,7 +14,9 @@
 import React, { useState } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import Icon, { type IconName } from '@/components/Icon';
-import { COLORS } from '@/utils/colors';
+import { PaperSurface } from '@/components/papercraft';
+import { COLORS, PAPER, PAPER_SHADOW, RADIUS } from '@/utils/colors';
+import { BODY_FONT, DISPLAY_FONT } from '@/utils/fonts';
 import { getArmoryWeapon } from '../data/armory';
 import { getWeaponEvolution } from '../data/evolutions';
 import { FIGHTERS } from '../data/fighters';
@@ -904,7 +906,17 @@ const DamageSourceExplainer: React.FC<DamageSourceExplainerProps> = ({
   const barColor = accentColor ?? '#eb6834';
 
   return (
-    <View style={st.card} testID={testID ?? `damage-source-explainer-${sourceId}`}>
+    <PaperSurface
+      tone="cream"
+      stitched
+      stitchInset={4}
+      radius={RADIUS.module}
+      elevation="sm"
+      borderColor={PAPER.kraftRim}
+      style={st.cardOuter}
+      contentStyle={st.card}
+      testID={testID ?? `damage-source-explainer-${sourceId}`}
+    >
       <TouchableOpacity
         disabled={!hasMore}
         onPress={() => setOpen(o => !o)}
@@ -944,7 +956,11 @@ const DamageSourceExplainer: React.FC<DamageSourceExplainerProps> = ({
               )}
             </View>
           </View>
-          {hasMore && <Text style={st.caret}>{open ? '▲' : '▼'}</Text>}
+          {hasMore && (
+            <View style={st.caretPill}>
+              <Text style={st.caret}>{open ? '▲' : '▼'}</Text>
+            </View>
+          )}
         </View>
 
         <Text style={st.what} testID={`damage-source-what-${sourceId}`}>
@@ -981,7 +997,7 @@ const DamageSourceExplainer: React.FC<DamageSourceExplainerProps> = ({
           ))}
         </View>
       )}
-    </View>
+    </PaperSurface>
   );
 };
 
@@ -1003,16 +1019,13 @@ const DetailRow: React.FC<{
 );
 
 const st = StyleSheet.create({
-  card: {
-    backgroundColor: COLORS.canvasWhite,
-    borderRadius: 12,
-    borderWidth: 2,
-    borderColor: INK,
-    borderBottomWidth: 4,
-    padding: 12,
-    gap: 8,
+  cardOuter: {
     width: '100%',
     maxWidth: '100%',
+  },
+  card: {
+    padding: 12,
+    gap: 8,
   },
   head: {
     flexDirection: 'row',
@@ -1029,6 +1042,7 @@ const st = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     flexShrink: 0,
+    ...PAPER_SHADOW.sm,
   },
   titleBlock: {
     flex: 1,
@@ -1043,15 +1057,19 @@ const st = StyleSheet.create({
   },
   name: {
     flexShrink: 1,
+    fontFamily: DISPLAY_FONT,
     fontSize: 16,
     fontWeight: '900',
     color: INK,
   },
   badge: {
+    fontFamily: DISPLAY_FONT,
     fontSize: 10,
-    fontWeight: '800',
+    fontWeight: '900',
     color: INK,
-    backgroundColor: COLORS.actionYellow,
+    backgroundColor: PAPER.gold,
+    borderWidth: 1,
+    borderColor: PAPER.goldEdge,
     borderRadius: 6,
     paddingHorizontal: 6,
     paddingVertical: 2,
@@ -1071,6 +1089,7 @@ const st = StyleSheet.create({
     flexShrink: 0,
   },
   kindText: {
+    fontFamily: DISPLAY_FONT,
     fontSize: 10,
     fontWeight: '900',
     letterSpacing: 0.5,
@@ -1078,61 +1097,79 @@ const st = StyleSheet.create({
   },
   subtitle: {
     flexShrink: 1,
+    fontFamily: BODY_FONT,
     fontSize: 11,
-    fontWeight: '600',
-    color: INK,
-    opacity: 0.65,
+    fontWeight: '700',
+    color: PAPER.inkMuted,
   },
-  caret: {
-    fontSize: 12,
-    color: INK,
-    opacity: 0.6,
-    paddingHorizontal: 4,
+  caretPill: {
+    width: 24,
+    height: 24,
+    borderRadius: 7,
+    backgroundColor: PAPER.creamDeep,
+    borderWidth: 1,
+    borderColor: '#D4C3A8',
+    alignItems: 'center',
+    justifyContent: 'center',
     flexShrink: 0,
   },
+  caret: {
+    fontSize: 10,
+    fontWeight: '900',
+    color: INK,
+    opacity: 0.72,
+  },
   what: {
-    fontSize: 15,
-    lineHeight: 21,
+    fontFamily: BODY_FONT,
+    fontSize: 14.5,
+    lineHeight: 20.5,
     color: INK,
     marginTop: 8,
     flexShrink: 1,
   },
   result: {
     marginTop: 8,
-    backgroundColor: COLORS.paperBeige,
-    borderRadius: 8,
-    padding: 8,
+    backgroundColor: PAPER.creamDeep,
+    borderRadius: 9,
+    borderWidth: 1.2,
+    borderStyle: 'dashed',
+    borderColor: PAPER.kraftDark,
+    padding: 9,
     gap: 3,
   },
   resultLabel: {
+    fontFamily: DISPLAY_FONT,
     fontSize: 10,
     fontWeight: '900',
-    letterSpacing: 1.5,
-    color: INK,
-    opacity: 0.6,
+    letterSpacing: 1.3,
+    color: PAPER.inkSoft,
   },
   resultText: {
-    fontSize: 14,
+    fontFamily: BODY_FONT,
+    fontSize: 13.5,
     fontWeight: '700',
     color: INK,
     flexShrink: 1,
   },
   track: {
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: '#E6E0D7',
+    height: 7,
+    borderRadius: 999,
+    backgroundColor: PAPER.creamMuted,
+    borderWidth: 0.75,
+    borderColor: '#D6C5AA',
     overflow: 'hidden',
-    marginTop: 2,
+    marginTop: 3,
   },
   bar: {
-    height: 6,
-    borderRadius: 3,
+    height: 7,
+    borderRadius: 999,
     backgroundColor: '#eb6834',
   },
   more: {
     gap: 10,
-    borderTopWidth: 1,
-    borderTopColor: '#E6E0D7',
+    borderTopWidth: 1.2,
+    borderStyle: 'dashed',
+    borderTopColor: PAPER.kraftDark,
     paddingTop: 10,
   },
   row: {
@@ -1145,20 +1182,23 @@ const st = StyleSheet.create({
     width: 28,
     height: 28,
     borderRadius: 8,
-    borderWidth: 2,
+    borderWidth: 1.5,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: COLORS.canvasWhite,
+    backgroundColor: PAPER.stickerWhite,
     flexShrink: 0,
+    ...PAPER_SHADOW.sm,
   },
   rowText: {
     flex: 1,
     flexShrink: 1,
-    fontSize: 14,
-    lineHeight: 20,
+    fontFamily: BODY_FONT,
+    fontSize: 13.5,
+    lineHeight: 19.5,
     color: INK,
   },
   rowTitle: {
+    fontFamily: DISPLAY_FONT,
     fontWeight: '900',
   },
 });

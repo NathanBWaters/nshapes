@@ -11,7 +11,7 @@
  *   5. Share Link (OS Share Sheet / Clipboard)
  */
 import React, { useCallback, useContext, useMemo, useRef, useState } from 'react';
-import { Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View, useWindowDimensions } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import type { CharacterName, Weapon } from '@/types';
@@ -19,13 +19,19 @@ import Icon from '@/components/Icon';
 import { FighterAvatar } from '@/components/fighters';
 import { WeaponAvatar } from '@/components/weapons';
 import { MotionModal } from '@/components/MotionModal';
+import {
+  CorrugatedFrame,
+  PaperTextureLayer,
+  StitchedButton,
+} from '@/components/papercraft';
 import { useModalMotion } from '@/components/ScreenTransition';
 import type { WardrobeLoadout } from '@/rig/types';
-import { COLORS } from '@/utils/colors';
+import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
+import { DISPLAY_FONT } from '@/utils/fonts';
 import { sfx } from '@/audio';
 import { DEFAULT_SHARE_BASE_URL } from '@/adventure/dailySeed';
 import { getArmoryWeapon } from '@/adventure/data/armory';
-import { INK, StarRow } from '@/adventure/components/ui';
+import { StarRow } from '@/adventure/components/ui';
 import WeaponExplainer from '@/adventure/components/WeaponExplainer';
 import { safeDisplayNameForViewer } from '../moderation';
 import {
@@ -69,6 +75,8 @@ const SharedReplayLandingModal: React.FC<SharedReplayLandingModalProps> = ({
   onClose,
 }) => {
   const insets = useContext(SafeAreaInsetsContext) ?? NO_INSETS;
+  const { height: winH } = useWindowDimensions();
+  const maxInnerSheetH = Math.max(260, Math.floor((winH - insets.top - insets.bottom - 32) * 0.92) - 22);
   const cardRef = useRef<View | null>(null);
   const [inspected, setInspected] = useState<InspectedWeaponEntry | null>(null);
   const [sharing, setSharing] = useState(false);
@@ -179,30 +187,42 @@ const SharedReplayLandingModal: React.FC<SharedReplayLandingModalProps> = ({
         pointerEvents={closing ? 'none' : 'auto'}
       >
         <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, st.scrim, backdropStyle]} />
-        <Animated.View ref={cardRef} collapsable={false} style={[st.card, panelStyle]}>
-          <View style={st.hero}>
-            <View style={st.heroRow}>
-              <Text style={st.eyebrow} numberOfLines={1}>
-                {titleLine.toUpperCase()}
-              </Text>
-              <TouchableOpacity
-                testID="shared-replay-close-btn"
-                onPress={onClose}
-                style={st.closeBtn}
-                hitSlop={HIT_SLOP}
-                accessibilityRole="button"
-                accessibilityLabel="Close shared replay"
-              >
-                <Icon name="lorc/cross-mark" size={15} color={INK} />
-              </TouchableOpacity>
-            </View>
-            <View style={st.playerRow}>
-              <FighterAvatar
-                character={(replay.fighter || 'Orange Tabby') as CharacterName}
-                loadoutOverride={frozenWardrobe}
-                size={54}
-                framed
-              />
+        <Animated.View ref={cardRef} collapsable={false} style={[st.cardWrap, panelStyle]}>
+          <CorrugatedFrame
+            framePadding={7}
+            corrugatedDepth={6}
+            innerTone="creamDeep"
+            showStackedPages={false}
+            style={st.frameOuter}
+            innerStyle={[st.frameInner, { maxHeight: maxInnerSheetH }]}
+          >
+            <PaperTextureLayer tone="cream" opacity={0.55} />
+            <View style={st.hero}>
+              <PaperTextureLayer tone="navy" opacity={0.6} />
+              <View pointerEvents="none" style={st.heroStitch} />
+              <View style={st.heroRow}>
+                <Text style={st.eyebrow} numberOfLines={1}>
+                  {titleLine.toUpperCase()}
+                </Text>
+                <TouchableOpacity
+                  testID="shared-replay-close-btn"
+                  onPress={onClose}
+                  style={st.closeBtn}
+                  hitSlop={HIT_SLOP}
+                  accessibilityRole="button"
+                  accessibilityLabel="Close shared replay"
+                >
+                  <View pointerEvents="none" style={st.closeBtnStitch} />
+                  <Icon name="lorc/cross-mark" size={14} color={PAPER.ink} noShadow />
+                </TouchableOpacity>
+              </View>
+              <View style={st.playerRow}>
+                <FighterAvatar
+                  character={(replay.fighter || 'Orange Tabby') as CharacterName}
+                  loadoutOverride={frozenWardrobe}
+                  size={56}
+                  showStandeeBase={false}
+                />
               <View style={st.playerInfo}>
                 <View style={st.nameRow}>
                   <Text style={st.playerName} numberOfLines={1}>
@@ -281,74 +301,78 @@ const SharedReplayLandingModal: React.FC<SharedReplayLandingModalProps> = ({
               ) : null}
 
               <View style={st.actions}>
-                <TouchableOpacity
+                <StitchedButton
                   testID="shared-replay-challenge-btn"
-                  style={[st.btn, st.btnPrimary]}
+                  variant="gold"
+                  size="md"
+                  fullWidth
+                  icon="lorc/crossed-swords"
+                  label={`Challenge ${safeName} (Same Seed)`}
                   onPress={() => onChallenge(replay)}
-                  hitSlop={HIT_SLOP}
-                  activeOpacity={0.85}
-                >
-                  <Icon name="lorc/crossed-swords" size={16} color={INK} />
-                  <Text style={st.btnText}>Challenge {safeName} (Same Seed)</Text>
-                </TouchableOpacity>
+                />
 
                 {hasRecording && (
                   <View style={st.watchRow}>
-                    <TouchableOpacity
-                      testID="shared-replay-watch-btn"
-                      style={[st.btn, st.btnTeal, st.watchBtn]}
-                      onPress={() => onWatch(replay)}
-                      hitSlop={HIT_SLOP}
-                      activeOpacity={0.85}
-                    >
-                      <Icon name="delapouite/eye-target" size={16} color={COLORS.canvasWhite} />
-                      <Text style={[st.btnText, st.btnTextLight]}>Watch Replay</Text>
-                    </TouchableOpacity>
+                    <View style={st.watchBtn}>
+                      <StitchedButton
+                        testID="shared-replay-watch-btn"
+                        variant="teal"
+                        size="md"
+                        fullWidth
+                        icon="delapouite/eye-target"
+                        label="Watch Replay"
+                        onPress={() => onWatch(replay)}
+                      />
+                    </View>
 
                     {onWatchHighlights && (
-                      <TouchableOpacity
-                        testID="shared-replay-highlights-btn"
-                        style={[st.btn, st.btnOnyx, st.watchBtn]}
-                        onPress={() => onWatchHighlights(replay)}
-                        hitSlop={HIT_SLOP}
-                        activeOpacity={0.85}
-                      >
-                        <Icon name="delapouite/sparkles" size={16} color={COLORS.actionYellow} />
-                        <Text style={[st.btnText, st.btnTextGold]}>Highlight Reel</Text>
-                      </TouchableOpacity>
+                      <View style={st.watchBtn}>
+                        <StitchedButton
+                          testID="shared-replay-highlights-btn"
+                          variant="dark"
+                          size="md"
+                          fullWidth
+                          icon="delapouite/sparkles"
+                          label="Highlight Reel"
+                          onPress={() => onWatchHighlights(replay)}
+                        />
+                      </View>
                     )}
                   </View>
                 )}
 
                 <View style={st.secondaryRow}>
                   {onCopyBuild && replay.mode === 'adventure' && (
-                    <TouchableOpacity
-                      testID="shared-replay-copy-btn"
-                      style={[st.btn, st.secondaryBtn]}
-                      onPress={() => onCopyBuild(replay)}
-                      hitSlop={HIT_SLOP}
-                      activeOpacity={0.85}
-                    >
-                      <Icon name="lorc/belt-buckles" size={15} color={INK} />
-                      <Text style={st.btnText}>Copy Build</Text>
-                    </TouchableOpacity>
+                    <View style={st.secondaryBtn}>
+                      <StitchedButton
+                        testID="shared-replay-copy-btn"
+                        variant="cream"
+                        size="md"
+                        fullWidth
+                        icon="lorc/belt-buckles"
+                        label="Copy Build"
+                        onPress={() => onCopyBuild(replay)}
+                      />
+                    </View>
                   )}
 
-                  <TouchableOpacity
-                    testID="shared-replay-share-btn"
-                    style={[st.btn, st.secondaryBtn, sharing && st.disabledOpacity]}
-                    onPress={() => void handleShareLink()}
-                    disabled={sharing}
-                    hitSlop={HIT_SLOP}
-                    activeOpacity={0.85}
-                  >
-                    <Icon name="lorc/return-arrow" size={15} color={INK} />
-                    <Text style={st.btnText}>{sharing ? 'Sharing…' : 'Share Link'}</Text>
-                  </TouchableOpacity>
+                  <View style={st.secondaryBtn}>
+                    <StitchedButton
+                      testID="shared-replay-share-btn"
+                      variant="cream"
+                      size="md"
+                      fullWidth
+                      disabled={sharing}
+                      icon="lorc/return-arrow"
+                      label={sharing ? 'Sharing…' : 'Share Link'}
+                      onPress={() => void handleShareLink()}
+                    />
+                  </View>
                 </View>
               </View>
             </ScrollView>
           </Animated.View>
+          </CorrugatedFrame>
         </Animated.View>
       </View>
 
@@ -402,18 +426,19 @@ const st = StyleSheet.create({
     padding: 16,
   },
   scrim: {
-    backgroundColor: 'rgba(18,18,18,0.75)',
+    backgroundColor: 'rgba(24, 18, 14, 0.75)',
   },
-  card: {
+  cardWrap: {
     width: '100%',
-    maxWidth: 420,
-    maxHeight: '92%',
+    maxWidth: 428,
+    maxHeight: '94%',
     flexShrink: 1,
-    backgroundColor: COLORS.paperBeige,
-    borderRadius: 18,
-    borderWidth: 3,
-    borderBottomWidth: 6,
-    borderColor: INK,
+  },
+  frameOuter: {
+    width: '100%',
+  },
+  frameInner: {
+    flexShrink: 1,
     overflow: 'hidden',
   },
   bodyWrap: {
@@ -425,11 +450,24 @@ const st = StyleSheet.create({
     minHeight: 0,
   },
   hero: {
-    backgroundColor: '#1C1917',
+    position: 'relative',
+    backgroundColor: PAPER.navy,
     padding: 14,
     gap: 10,
-    borderBottomWidth: 4,
-    borderColor: '#F5B800',
+    borderBottomWidth: 3,
+    borderColor: PAPER.gold,
+    overflow: 'hidden',
+  },
+  heroStitch: {
+    position: 'absolute',
+    top: 4,
+    right: 4,
+    bottom: 4,
+    left: 4,
+    borderRadius: 6,
+    borderWidth: 1.25,
+    borderStyle: 'dashed',
+    borderColor: 'rgba(249, 223, 123, 0.42)',
   },
   heroRow: {
     flexDirection: 'row',
@@ -439,20 +477,33 @@ const st = StyleSheet.create({
   },
   eyebrow: {
     flex: 1,
+    fontFamily: DISPLAY_FONT,
     fontSize: 11,
     fontWeight: '900',
     letterSpacing: 1.1,
-    color: '#FFF7E0',
+    color: PAPER.goldLight,
   },
   closeBtn: {
+    position: 'relative',
     width: 34,
     height: 34,
     borderRadius: 17,
-    backgroundColor: COLORS.canvasWhite,
-    borderWidth: 1.5,
-    borderColor: INK,
+    backgroundColor: PAPER.cream,
+    borderWidth: 2,
+    borderColor: PAPER.goldEdge,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  closeBtnStitch: {
+    position: 'absolute',
+    top: 2.5,
+    right: 2.5,
+    bottom: 2.5,
+    left: 2.5,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: PAPER.stitchDark,
   },
   playerRow: {
     flexDirection: 'row',
@@ -504,23 +555,26 @@ const st = StyleSheet.create({
   },
   statTile: {
     flex: 1,
-    backgroundColor: COLORS.canvasWhite,
+    backgroundColor: PAPER.cream,
     borderRadius: 12,
-    borderWidth: 2,
-    borderColor: INK,
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+    borderColor: '#CBB89A',
     paddingVertical: 10,
     alignItems: 'center',
     gap: 2,
+    ...PAPER_SHADOW.sm,
   },
   statVal: {
+    fontFamily: DISPLAY_FONT,
     fontSize: 17,
     fontWeight: '900',
-    color: INK,
+    color: PAPER.ink,
   },
   statLbl: {
     fontSize: 11,
     fontWeight: '900',
-    color: '#57534E',
+    color: PAPER.inkMuted,
     letterSpacing: 0.6,
   },
   weaponsSection: {
@@ -529,7 +583,7 @@ const st = StyleSheet.create({
   weaponsHint: {
     fontSize: 11,
     fontWeight: '800',
-    color: '#57534E',
+    color: PAPER.inkMuted,
   },
   weapons: {
     flexDirection: 'row',
@@ -540,27 +594,28 @@ const st = StyleSheet.create({
     alignItems: 'center',
     gap: 5,
     minHeight: 34,
-    paddingHorizontal: 9,
+    paddingHorizontal: 10,
     paddingVertical: 6,
-    borderRadius: 9,
-    borderWidth: 1.5,
-    borderColor: INK,
-    backgroundColor: COLORS.canvasWhite,
+    borderRadius: 999,
+    borderWidth: 1.25,
+    borderStyle: 'dashed',
+    borderColor: '#C5B397',
+    backgroundColor: PAPER.cream,
   },
   weaponName: {
     fontSize: 11.5,
     fontWeight: '800',
-    color: INK,
+    color: PAPER.ink,
   },
   weaponLv: {
     fontSize: 11,
     fontWeight: '900',
-    color: COLORS.logicTeal,
+    color: PAPER.teal,
   },
   shareNote: {
     fontSize: 11.5,
     fontWeight: '800',
-    color: COLORS.logicTeal,
+    color: PAPER.teal,
     textAlign: 'center',
   },
   actions: {
@@ -580,46 +635,9 @@ const st = StyleSheet.create({
   secondaryBtn: {
     flex: 1,
   },
-  btn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 7,
-    minHeight: 44,
-    paddingVertical: 10,
-    paddingHorizontal: 10,
-    borderRadius: 11,
-    borderWidth: 2,
-    borderBottomWidth: 4,
-    borderColor: INK,
-    backgroundColor: COLORS.canvasWhite,
-  },
-  btnPrimary: {
-    backgroundColor: COLORS.actionYellow,
-  },
-  btnTeal: {
-    backgroundColor: COLORS.logicTeal,
-  },
-  btnOnyx: {
-    backgroundColor: '#1C1917',
-  },
-  btnText: {
-    fontSize: 13,
-    fontWeight: '900',
-    color: INK,
-  },
-  btnTextLight: {
-    color: COLORS.canvasWhite,
-  },
-  btnTextGold: {
-    color: COLORS.actionYellow,
-  },
-  disabledOpacity: {
-    opacity: 0.6,
-  },
   explainerOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(18,18,18,0.72)',
+    backgroundColor: 'rgba(24, 18, 14, 0.72)',
     alignItems: 'center',
     justifyContent: 'center',
     padding: 16,
@@ -628,12 +646,13 @@ const st = StyleSheet.create({
     width: '100%',
     maxWidth: 420,
     maxHeight: '86%',
-    backgroundColor: COLORS.paperBeige,
+    backgroundColor: PAPER.cream,
     borderRadius: 16,
     borderWidth: 3,
-    borderColor: INK,
+    borderColor: PAPER.kraftRim,
     padding: 12,
     gap: 10,
+    ...PAPER_SHADOW.lg,
   },
   explainerClose: {
     alignSelf: 'center',
@@ -641,15 +660,17 @@ const st = StyleSheet.create({
     paddingHorizontal: 22,
     paddingVertical: 8,
     borderRadius: 10,
-    borderWidth: 2,
-    borderColor: INK,
-    backgroundColor: COLORS.actionYellow,
+    borderWidth: 1.5,
+    borderBottomWidth: 3,
+    borderColor: PAPER.goldEdge,
+    backgroundColor: PAPER.gold,
     justifyContent: 'center',
   },
   explainerCloseText: {
+    fontFamily: DISPLAY_FONT,
     fontSize: 13,
     fontWeight: '900',
-    color: INK,
+    color: PAPER.ink,
   },
 });
 

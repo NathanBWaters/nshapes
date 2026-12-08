@@ -15,7 +15,6 @@ import {
   StyleSheet,
   Text,
   TextInput,
-  TouchableOpacity,
   View,
 } from 'react-native';
 import Animated from 'react-native-reanimated';
@@ -24,8 +23,14 @@ import type { CharacterName } from '@/types';
 import Icon from '@/components/Icon';
 import { FighterAvatar } from '@/components/fighters';
 import { MotionModal } from '@/components/MotionModal';
+import {
+  CorrugatedFrame,
+  PaperTextureLayer,
+  ScallopedHeader,
+  StitchedButton,
+} from '@/components/papercraft';
 import { useModalMotion } from '@/components/ScreenTransition';
-import { COLORS } from '@/utils/colors';
+import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
 import { sfx } from '@/audio';
 import { INK } from '@/adventure/components/ui';
@@ -148,43 +153,51 @@ const UsernameModal: React.FC<UsernameModalProps> = ({
         pointerEvents={closing ? 'none' : 'auto'}
       >
         <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, st.scrim, backdropStyle]} />
-        <Animated.View style={[st.card, panelStyle]}>
-          {/* Storybook Header */}
-          <View style={st.header}>
-            <View style={st.headerIcon}>
-              <Icon name="delapouite/scroll-quill" size={18} color={INK} noShadow />
-            </View>
-            <View style={st.headerCopy}>
-              <Text style={st.eyebrow}>LEADERBOARD IDENTITY</Text>
-              <Text style={st.title} numberOfLines={1} testID="username-modal-title">
-                {modalTitle}
-              </Text>
-            </View>
-            <TouchableOpacity
-              testID="username-modal-close"
-              onPress={() => {
+        <Animated.View style={[st.cardWrap, panelStyle]}>
+          <CorrugatedFrame
+            framePadding={7}
+            corrugatedDepth={6}
+            innerTone="cream"
+            stitched
+            showStackedPages={false}
+            style={st.frameOuter}
+            innerStyle={st.frameInner}
+          >
+            <PaperTextureLayer tone="cream" opacity={0.55} />
+            <ScallopedHeader
+              tone="gold"
+              title=""
+              closeTestID="username-modal-close"
+              onClose={() => {
                 if (saving) return;
                 sfx('click');
                 onClose();
               }}
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-              style={st.closeBtn}
-              accessibilityRole="button"
-              accessibilityLabel="Close username editor"
-            >
-              <Icon name="lorc/cross-mark" size={15} color={INK} noShadow />
-            </TouchableOpacity>
-          </View>
+              leftSlot={
+                <View style={st.headerLeft}>
+                  <View style={st.headerIcon}>
+                    <Icon name="delapouite/scroll-quill" size={18} color={PAPER.ink} noShadow />
+                  </View>
+                  <View style={st.headerCopy}>
+                    <Text style={st.eyebrow}>LEADERBOARD IDENTITY</Text>
+                    <Text style={st.title} numberOfLines={1} testID="username-modal-title">
+                      {modalTitle}
+                    </Text>
+                  </View>
+                </View>
+              }
+            />
 
           <Animated.View style={[st.body, contentStyle]}>
             {/* Live Leaderboard Preview Chip */}
-            <View style={st.previewCard} testID="username-modal-preview">
+            <View style={[st.previewCard, PAPER_SHADOW.sm]} testID="username-modal-preview">
+              <View pointerEvents="none" style={st.previewStitch} />
               <FighterAvatar
                 character={previewFighter}
                 size={44}
-                framed
                 animate={false}
                 closeup="face"
+                showStandeeBase={false}
               />
               <View style={st.previewTextCol}>
                 <View style={st.previewNameRow}>
@@ -286,40 +299,41 @@ const UsernameModal: React.FC<UsernameModalProps> = ({
 
             {/* Actions */}
             <View style={st.actionsRow}>
-              <TouchableOpacity
+              <StitchedButton
                 testID="username-modal-cancel"
+                variant="cream"
+                size="md"
                 disabled={saving}
+                label="Cancel"
+                accessibilityLabel="Cancel"
                 onPress={() => {
                   sfx('click');
                   onClose();
                 }}
-                style={st.cancelBtn}
-                activeOpacity={0.85}
-                accessibilityRole="button"
-                accessibilityLabel="Cancel"
-              >
-                <Text style={st.cancelBtnText}>Cancel</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                testID="username-modal-save"
-                disabled={!canSubmit}
-                onPress={() => void handleSave()}
-                style={[st.saveBtn, !canSubmit && st.saveBtnDisabled]}
-                activeOpacity={0.85}
-                accessibilityRole="button"
-                accessibilityLabel="Save Username"
-              >
-                {saving ? (
-                  <ActivityIndicator size="small" color={INK} />
-                ) : (
-                  <>
-                    <Icon name="delapouite/scroll-quill" size={15} color={INK} noShadow />
-                    <Text style={st.saveBtnText}>Save Username</Text>
-                  </>
-                )}
-              </TouchableOpacity>
+              />
+              <View style={st.saveBtnWrap}>
+                <StitchedButton
+                  testID="username-modal-save"
+                  variant="gold"
+                  size="md"
+                  fullWidth
+                  disabled={!canSubmit}
+                  accessibilityLabel="Save Username"
+                  onPress={() => void handleSave()}
+                >
+                  {saving ? (
+                    <ActivityIndicator size="small" color={INK} />
+                  ) : (
+                    <View style={st.saveBtnRow}>
+                      <Icon name="delapouite/scroll-quill" size={15} color={PAPER.ink} noShadow />
+                      <Text style={st.saveBtnText}>Save Username</Text>
+                    </View>
+                  )}
+                </StitchedButton>
+              </View>
             </View>
           </Animated.View>
+          </CorrugatedFrame>
         </Animated.View>
       </KeyboardAvoidingView>
     </MotionModal>
@@ -334,80 +348,77 @@ const st = StyleSheet.create({
     padding: 16,
   },
   scrim: {
-    backgroundColor: 'rgba(18,18,18,0.74)',
+    backgroundColor: 'rgba(24, 18, 14, 0.74)',
   },
-  card: {
+  cardWrap: {
     width: '100%',
-    maxWidth: 420,
-    backgroundColor: COLORS.ivoryCard,
-    borderRadius: 18,
-    borderWidth: 3,
-    borderBottomWidth: 6,
-    borderColor: INK,
+    maxWidth: 428,
+  },
+  frameOuter: {
+    width: '100%',
+  },
+  frameInner: {
     overflow: 'hidden',
   },
-  header: {
+  headerLeft: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    backgroundColor: COLORS.actionYellow,
-    borderBottomWidth: 2,
-    borderColor: INK,
+    maxWidth: 280,
   },
   headerIcon: {
     width: 34,
     height: 34,
     borderRadius: 10,
-    borderWidth: 2,
-    borderColor: INK,
-    backgroundColor: COLORS.ivoryCard,
+    borderWidth: 1.5,
+    borderColor: PAPER.goldEdge,
+    backgroundColor: PAPER.cream,
     alignItems: 'center',
     justifyContent: 'center',
   },
   headerCopy: {
-    flex: 1,
+    flexShrink: 1,
     minWidth: 0,
   },
   eyebrow: {
-    fontFamily: BODY_FONT,
-    fontSize: 11,
+    fontFamily: DISPLAY_FONT,
+    fontSize: 10.5,
     fontWeight: '800',
     letterSpacing: 0.9,
-    color: INK,
-    opacity: 0.78,
+    color: '#6E5015',
   },
   title: {
     fontFamily: DISPLAY_FONT,
     fontSize: 18,
     fontWeight: '900',
-    color: INK,
-  },
-  closeBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    borderWidth: 2,
-    borderColor: INK,
-    backgroundColor: COLORS.canvasWhite,
-    alignItems: 'center',
-    justifyContent: 'center',
+    color: PAPER.ink,
   },
   body: {
     padding: 14,
     gap: 12,
   },
   previewCard: {
+    position: 'relative',
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
     padding: 10,
     borderRadius: 12,
-    borderWidth: 2,
+    borderWidth: 1.5,
     borderBottomWidth: 3,
-    borderColor: INK,
-    backgroundColor: COLORS.paperBeige,
+    borderColor: '#D1C0A5',
+    backgroundColor: PAPER.creamDeep,
+  },
+  previewStitch: {
+    position: 'absolute',
+    top: 3,
+    right: 3,
+    bottom: 3,
+    left: 3,
+    borderRadius: 9,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: PAPER.stitchDark,
   },
   previewTextCol: {
     flex: 1,
@@ -560,45 +571,19 @@ const st = StyleSheet.create({
     gap: 8,
     marginTop: 2,
   },
-  cancelBtn: {
-    minHeight: 44,
-    paddingHorizontal: 16,
-    borderRadius: 10,
-    borderWidth: 2,
-    borderBottomWidth: 4,
-    borderColor: INK,
-    backgroundColor: COLORS.paperBeige,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  cancelBtnText: {
-    fontFamily: BODY_FONT,
-    fontSize: 13.5,
-    fontWeight: '900',
-    color: INK,
-  },
-  saveBtn: {
+  saveBtnWrap: {
     flex: 1,
-    minHeight: 44,
+  },
+  saveBtnRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
     gap: 6,
-    paddingHorizontal: 14,
-    borderRadius: 10,
-    borderWidth: 2,
-    borderBottomWidth: 4,
-    borderColor: INK,
-    backgroundColor: COLORS.actionYellow,
-  },
-  saveBtnDisabled: {
-    opacity: 0.45,
   },
   saveBtnText: {
-    fontFamily: BODY_FONT,
+    fontFamily: DISPLAY_FONT,
     fontSize: 14,
     fontWeight: '900',
-    color: INK,
+    color: PAPER.ink,
   },
 });
 

@@ -16,7 +16,16 @@ import {
 } from 'react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import Icon from '@/components/Icon';
-import { MONO_FONT } from '@/utils/fonts';
+import {
+  PaperRibbon,
+  PaperTextureLayer,
+  StitchedButton,
+  TornBanner,
+  WashiTape,
+  type PaperRibbonTone,
+} from '@/components/papercraft';
+import { PAPER_RIM, PAPER_SHADOW } from '@/utils/colors';
+import { DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
 import {
   BOSS_BLIND_BY_ID,
   DAILY_MUTATOR_BY_ID,
@@ -98,119 +107,147 @@ const PrismBlindSelect: React.FC<PrismBlindSelectProps> = ({
         ? PRISM_THEME.gold
         : PRISM_THEME.chipsBlue;
 
-    const statusBadge = isCurrent
-      ? { text: 'UP NEXT', bg: PRISM_THEME.gold, color: PRISM_THEME.feltBg }
+    const statusRibbon: { text: string; tone: PaperRibbonTone } = isCurrent
+      ? { text: 'UP NEXT', tone: 'gold' }
       : isCleared
-        ? { text: 'CLEARED ✓', bg: 'rgba(52, 211, 153, 0.2)', color: PRISM_THEME.econGreen }
+        ? { text: 'CLEARED ✓', tone: 'sage' }
         : isSkipped
-          ? { text: 'SKIPPED', bg: 'rgba(242, 201, 76, 0.16)', color: PRISM_THEME.gold }
-          : { text: isBoss ? 'BOSS' : 'UPCOMING', bg: 'rgba(11, 31, 28, 0.7)', color: isBoss ? '#FDA4AF' : PRISM_THEME.textMuted };
+          ? { text: 'SKIPPED', tone: 'cream' }
+          : { text: isBoss ? 'BOSS' : 'UPCOMING', tone: isBoss ? 'crimson' : 'navy' };
 
     return (
       <View
         key={`${offer.kind}-${idx}`}
-        testID={`prism-blind-card-${offer.kind}`}
-        style={[
-          styles.blindCard,
-          isWide && styles.blindCardWide,
-          isCurrent && styles.blindCardActive,
-          (isCleared || isSkipped) && styles.blindCardDone,
-          isLocked && styles.blindCardLocked,
-          isBoss && isCurrent && { borderColor: accent },
-        ]}
+        style={[styles.blindCardOuter, isWide && styles.blindCardWide]}
       >
-        {/* Single Crisp Header Row: Icon + Title + Status + Target Score inline */}
-        <View style={styles.blindHeaderRow}>
-          <View style={styles.blindIconTile}>
-            <Icon name={cardIcon} size={22} color={accent} noShadow />
-          </View>
-
-          <View style={styles.blindTitleBlock}>
-            <View style={styles.blindTitleLine}>
-              <Text style={styles.blindName} numberOfLines={1}>
-                {offer.name}
-              </Text>
-              <View style={[styles.statusPill, { backgroundColor: statusBadge.bg }]}>
-                <Text style={[styles.statusPillText, { color: statusBadge.color }]}>
-                  {statusBadge.text}
-                </Text>
-              </View>
-            </View>
-            <Text style={styles.blindRewardText}>
-              <Text style={styles.goldText}>+${offer.rewardGold}</Text>
-              {isCurrent ? ' + Hands & Interest' : ' reward'}
-            </Text>
-          </View>
-
-          <View style={styles.scoreCol}>
-            <Text style={styles.scoreCaption}>TARGET</Text>
-            <Text style={[styles.scoreVal, isBoss && styles.scoreValBoss]}>
-              {formatScore(offer.targetScore)}
-            </Text>
-          </View>
-        </View>
-
-        {/* Boss Rule (flat tinted strip, zero inner card border) */}
-        {isBoss && bossDef && (
-          <View style={styles.bossRuleStrip}>
-            <Icon name="lorc/laser-warning" size={14} color={bossDef.accentColor} noShadow />
-            <Text style={styles.bossRuleText}>
-              <Text style={styles.bossRuleShort}>{bossDef.shortRule}</Text>
-              {' — '}
-              {bossDef.description}
-            </Text>
-          </View>
+        {isCurrent && (
+          <WashiTape
+            variant={isBoss ? 'lavender' : 'gold'}
+            angle={-3}
+            width={62}
+            height={14}
+            style={styles.blindTapeTop}
+          />
         )}
+        <View
+          testID={`prism-blind-card-${offer.kind}`}
+          style={[
+            styles.blindCard,
+            isCurrent && styles.blindCardActive,
+            (isCleared || isSkipped) && styles.blindCardDone,
+            isLocked && styles.blindCardLocked,
+            isBoss && isCurrent && { borderColor: accent },
+          ]}
+        >
+          <PaperTextureLayer tone="felt" opacity={0.42} />
+          <View style={styles.cardTopRim} pointerEvents="none" />
+          <View
+            style={[
+              styles.cardStitchInner,
+              isCurrent && styles.cardStitchGold,
+            ]}
+            pointerEvents="none"
+          />
 
-        {/* Active Blind Actions (Skip Tag folded cleanly into secondary Skip button) */}
-        {isCurrent ? (
-          <View style={styles.blindBtnStack}>
-            <Pressable
-              testID="prism-play-blind"
-              accessibilityRole="button"
-              onPress={() => {
-                playPrismSfx('play');
-                onPlayBlind();
-              }}
-              style={({ pressed }) => [styles.playBlindBtn, pressed && styles.pressed, webPointer]}
-            >
-              <Text style={styles.playBlindText}>
-                Play {offer.kind === 'boss' ? 'Boss Blind' : offer.name}
-              </Text>
-            </Pressable>
-
-            {!isBoss && tagDef && (
-              <Pressable
-                testID="prism-skip-blind"
-                accessibilityRole="button"
-                onPress={() => {
-                  playPrismSfx('reroll');
-                  onSkipBlind();
-                }}
-                style={({ pressed }) => [styles.skipBlindBtn, pressed && styles.pressed, webPointer]}
-              >
-                <View style={styles.skipBtnTopLine}>
-                  <Icon name={tagDef.icon} size={15} color={tagDef.accentColor} noShadow />
-                  <Text style={styles.skipBlindText}>Skip for {tagDef.name}</Text>
-                </View>
-                <Text style={styles.skipBlindSub}>
-                  {tagDef.description} · Skips Gold &amp; Shop
-                </Text>
-              </Pressable>
-            )}
-          </View>
-        ) : !isBoss && tagDef ? (
-          /* Upcoming / Done Small or Big Blind: clean wrapping Skip Tag preview, zero inner box */
-          <View style={styles.upcomingTagRow}>
-            <View style={styles.upcomingTagIcon}>
-              <Icon name={tagDef.icon} size={14} color={tagDef.accentColor} noShadow />
+          {/* Single Crisp Header Row: Icon + Title + Status Ribbon + Target Score inline */}
+          <View style={styles.blindHeaderRow}>
+            <View style={styles.blindIconTile}>
+              <Icon name={cardIcon} size={22} color={accent} noShadow />
             </View>
-            <Text style={styles.upcomingTagText}>
-              <Text style={styles.upcomingTagName}>{tagDef.name}: </Text>
-              {tagDef.description}
-            </Text>
+
+            <View style={styles.blindTitleBlock}>
+              <View style={styles.blindTitleLine}>
+                <Text style={styles.blindName} numberOfLines={1}>
+                  {offer.name}
+                </Text>
+                <PaperRibbon
+                  tone={statusRibbon.tone}
+                  size="xs"
+                  notches="right"
+                  stitched={isCurrent}
+                  label={statusRibbon.text}
+                  textStyle={styles.statusRibbonText}
+                />
+              </View>
+              <Text style={styles.blindRewardText}>
+                <Text style={styles.goldText}>+${offer.rewardGold}</Text>
+                {isCurrent ? ' + Hands & Interest' : ' reward'}
+              </Text>
+            </View>
+
+            <View style={styles.scoreCol}>
+              <Text style={styles.scoreCaption}>TARGET</Text>
+              <Text style={[styles.scoreVal, isBoss && styles.scoreValBoss]}>
+                {formatScore(offer.targetScore)}
+              </Text>
+            </View>
           </View>
-        ) : null}
+
+          {/* Boss Rule (crimson construction-paper warning strip) */}
+          {isBoss && bossDef && (
+            <View style={styles.bossRuleStrip}>
+              <Icon name="lorc/laser-warning" size={14} color={bossDef.accentColor} noShadow />
+              <Text style={styles.bossRuleText}>
+                <Text style={styles.bossRuleShort}>{bossDef.shortRule}</Text>
+                {' — '}
+                {bossDef.description}
+              </Text>
+            </View>
+          )}
+
+          {/* Active Blind Actions */}
+          {isCurrent ? (
+            <View style={styles.blindBtnStack}>
+              <StitchedButton
+                testID="prism-play-blind"
+                variant="gold"
+                size="md"
+                fullWidth
+                staples
+                label={`Play ${offer.kind === 'boss' ? 'Boss Blind' : offer.name}`}
+                onPress={() => {
+                  playPrismSfx('play');
+                  onPlayBlind();
+                }}
+              />
+
+              {!isBoss && tagDef && (
+                <StitchedButton
+                  testID="prism-skip-blind"
+                  accessibilityLabel={`Skip for ${tagDef.name}`}
+                  variant="dark"
+                  size="md"
+                  fullWidth
+                  onPress={() => {
+                    playPrismSfx('reroll');
+                    onSkipBlind();
+                  }}
+                >
+                  <View style={styles.skipBtnInner}>
+                    <View style={styles.skipBtnTopLine}>
+                      <Icon name={tagDef.icon} size={15} color={tagDef.accentColor} noShadow />
+                      <Text style={styles.skipBlindText}>Skip for {tagDef.name}</Text>
+                    </View>
+                    <Text style={styles.skipBlindSub}>
+                      {tagDef.description} · Skips Gold &amp; Shop
+                    </Text>
+                  </View>
+                </StitchedButton>
+              )}
+            </View>
+          ) : !isBoss && tagDef ? (
+            /* Upcoming / Done Small or Big Blind: clean wrapping Skip Tag preview */
+            <View style={styles.upcomingTagRow}>
+              <View style={styles.upcomingTagIcon}>
+                <Icon name={tagDef.icon} size={14} color={tagDef.accentColor} noShadow />
+              </View>
+              <Text style={styles.upcomingTagText}>
+                <Text style={styles.upcomingTagName}>{tagDef.name}: </Text>
+                {tagDef.description}
+              </Text>
+            </View>
+          ) : null}
+        </View>
       </View>
     );
   };
@@ -227,6 +264,9 @@ const PrismBlindSelect: React.FC<PrismBlindSelectProps> = ({
         },
       ]}
     >
+      <PaperTextureLayer tone="felt" opacity={0.85} />
+      <View style={styles.tableTrimStitch} pointerEvents="none" />
+
       {/* Single-Row Top Header: Ante · $Gold on left; compact Deck, Hands, Gear on right */}
       <View style={styles.headerBar}>
         <View style={styles.headerLeft}>
@@ -290,15 +330,14 @@ const PrismBlindSelect: React.FC<PrismBlindSelectProps> = ({
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.innerWrap}>
-          {/* Daily Mutator Inline Strip (only on Daily runs) */}
+          {/* Daily Mutator Torn-Paper Banner (only on Daily runs) */}
           {mutator && (
-            <View style={styles.mutatorStrip}>
-              <Icon name={mutator.icon} size={14} color={mutator.accentColor} noShadow />
-              <Text style={styles.mutatorStripText}>
-                <Text style={styles.mutatorStripName}>{mutator.name}: </Text>
-                {mutator.description}
-              </Text>
-            </View>
+            <TornBanner
+              tone="gold"
+              tape="stripe"
+              icon={mutator.icon}
+              text={`${mutator.name}: ${mutator.description}`}
+            />
           )}
 
           {/* Ultra-Slim Empty Charm Dots OR Owned Reorderable Charm Belt */}
@@ -350,6 +389,18 @@ const styles = StyleSheet.create({
   root: {
     flex: 1,
     backgroundColor: PRISM_THEME.feltBg,
+    position: 'relative',
+  },
+  tableTrimStitch: {
+    position: 'absolute',
+    top: 4,
+    right: 4,
+    bottom: 4,
+    left: 4,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: 'rgba(215, 190, 150, 0.16)',
   },
   headerBar: {
     flexDirection: 'row',
@@ -360,7 +411,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 8,
     minHeight: 50,
-    backgroundColor: PRISM_THEME.feltDeep,
+    backgroundColor: 'rgba(11, 32, 28, 0.78)',
+    borderBottomWidth: 1.5,
+    borderBottomColor: PRISM_THEME.stitchFelt,
   },
   headerLeft: {
     flexDirection: 'row',
@@ -402,18 +455,27 @@ const styles = StyleSheet.create({
     minHeight: 34,
     paddingHorizontal: 9,
     borderRadius: 8,
-    backgroundColor: 'rgba(255, 253, 247, 0.06)',
+    backgroundColor: PRISM_THEME.feltSurface,
+    borderWidth: 1,
+    borderColor: PRISM_THEME.feltBorder,
+    borderBottomWidth: 2.5,
+    borderBottomColor: PRISM_THEME.feltDeep,
   },
   hudChipText: {
     fontSize: 12,
     fontWeight: '800',
+    fontFamily: DISPLAY_FONT,
     color: PRISM_THEME.textPrimary,
   },
   iconOnlyBtn: {
     width: 34,
     height: 34,
     borderRadius: 8,
-    backgroundColor: 'rgba(255, 253, 247, 0.06)',
+    backgroundColor: PRISM_THEME.feltSurface,
+    borderWidth: 1,
+    borderColor: PRISM_THEME.feltBorder,
+    borderBottomWidth: 2.5,
+    borderBottomColor: PRISM_THEME.feltDeep,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -422,7 +484,7 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     paddingHorizontal: 16,
-    paddingTop: 10,
+    paddingTop: 12,
     paddingBottom: 24,
     alignItems: 'center',
   },
@@ -431,26 +493,6 @@ const styles = StyleSheet.create({
     maxWidth: 1020,
     gap: 10,
   },
-  mutatorStrip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 8,
-    backgroundColor: 'rgba(255, 253, 247, 0.05)',
-  },
-  mutatorStripText: {
-    flex: 1,
-    flexShrink: 1,
-    fontSize: 12,
-    lineHeight: 16,
-    color: PRISM_THEME.textMuted,
-  },
-  mutatorStripName: {
-    fontWeight: '900',
-    color: PRISM_THEME.textPrimary,
-  },
   toastBar: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -458,7 +500,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 8,
     borderRadius: 10,
-    backgroundColor: 'rgba(255, 222, 0, 0.12)',
+    backgroundColor: PRISM_THEME.feltElevated,
+    borderWidth: 1.25,
+    borderColor: PRISM_THEME.goldDark,
   },
   toastText: {
     flex: 1,
@@ -475,7 +519,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: 9,
     paddingVertical: 4,
     borderRadius: 7,
-    backgroundColor: 'rgba(56, 189, 248, 0.14)',
+    backgroundColor: 'rgba(76, 195, 247, 0.16)',
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: 'rgba(76, 195, 247, 0.45)',
   },
   pendingChipText: {
     fontSize: 11,
@@ -483,19 +530,34 @@ const styles = StyleSheet.create({
     color: PRISM_THEME.chipsBlue,
   },
   blindsWrap: {
-    gap: 12,
+    gap: 14,
   },
   blindsWrapWide: {
     flexDirection: 'row',
     alignItems: 'stretch',
   },
+  blindCardOuter: {
+    position: 'relative',
+  },
+  blindTapeTop: {
+    position: 'absolute',
+    top: -7,
+    alignSelf: 'center',
+    zIndex: 12,
+  },
   blindCard: {
+    position: 'relative',
+    flex: 1,
     backgroundColor: PRISM_THEME.feltSurface,
     borderRadius: 16,
-    borderWidth: 1,
-    borderColor: 'rgba(56, 94, 86, 0.65)',
+    borderWidth: 1.5,
+    borderColor: PRISM_THEME.feltBorder,
+    borderBottomWidth: 4,
+    borderBottomColor: PRISM_THEME.feltDeep,
     padding: 14,
     gap: 12,
+    overflow: 'hidden',
+    ...PAPER_SHADOW.sm,
   },
   blindCardWide: {
     flex: 1,
@@ -503,31 +565,59 @@ const styles = StyleSheet.create({
   blindCardActive: {
     borderWidth: 2,
     borderColor: PRISM_THEME.gold,
+    borderBottomColor: PRISM_THEME.goldEdge,
     backgroundColor: PRISM_THEME.feltElevated,
   },
   blindCardDone: {
     opacity: 0.56,
   },
   blindCardLocked: {
-    opacity: 0.78,
+    opacity: 0.8,
+  },
+  cardTopRim: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 1.5,
+    backgroundColor: PAPER_RIM.dark,
+    zIndex: 5,
+  },
+  cardStitchInner: {
+    position: 'absolute',
+    top: 4,
+    right: 4,
+    bottom: 4,
+    left: 4,
+    borderRadius: 11,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: PRISM_THEME.stitchFelt,
+    zIndex: 1,
+  },
+  cardStitchGold: {
+    borderColor: PRISM_THEME.stitchGold,
   },
   blindHeaderRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
+    zIndex: 2,
   },
   blindIconTile: {
     width: 42,
     height: 42,
     borderRadius: 11,
     backgroundColor: PRISM_THEME.feltDeep,
+    borderWidth: 1,
+    borderColor: PRISM_THEME.stitchFelt,
     alignItems: 'center',
     justifyContent: 'center',
   },
   blindTitleBlock: {
     flex: 1,
     minWidth: 0,
-    gap: 3,
+    gap: 4,
   },
   blindTitleLine: {
     flexDirection: 'row',
@@ -538,18 +628,14 @@ const styles = StyleSheet.create({
   blindName: {
     fontSize: 16,
     fontWeight: '900',
+    fontFamily: DISPLAY_FONT,
     color: PRISM_THEME.textPrimary,
     flexShrink: 1,
   },
-  statusPill: {
-    paddingHorizontal: 7,
-    paddingVertical: 2,
-    borderRadius: 5,
-  },
-  statusPillText: {
-    fontSize: 11,
+  statusRibbonText: {
+    fontSize: 10,
     fontWeight: '900',
-    letterSpacing: 0.4,
+    letterSpacing: 0.5,
   },
   blindRewardText: {
     fontSize: 12,
@@ -586,9 +672,12 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
     gap: 7,
     borderRadius: 10,
-    backgroundColor: 'rgba(244, 63, 94, 0.12)',
+    backgroundColor: 'rgba(201, 59, 54, 0.18)',
+    borderWidth: 1,
+    borderColor: 'rgba(244, 80, 107, 0.45)',
     paddingHorizontal: 10,
     paddingVertical: 8,
+    zIndex: 2,
   },
   bossRuleText: {
     flex: 1,
@@ -603,37 +692,13 @@ const styles = StyleSheet.create({
   blindBtnStack: {
     marginTop: 'auto',
     gap: 8,
+    zIndex: 2,
   },
-  playBlindBtn: {
-    minHeight: 48,
-    borderRadius: 12,
-    backgroundColor: PRISM_THEME.gold,
-    borderWidth: 2,
-    borderColor: '#FFF3C4',
-    borderBottomWidth: 4,
-    borderBottomColor: PRISM_THEME.goldDark,
+  skipBtnInner: {
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 14,
-  },
-  playBlindText: {
-    fontSize: 15,
-    fontWeight: '900',
-    color: PRISM_THEME.feltBg,
-  },
-  skipBlindBtn: {
-    minHeight: 46,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: 'rgba(200, 155, 30, 0.45)',
-    borderBottomWidth: 3,
-    borderBottomColor: PRISM_THEME.feltDeep,
-    backgroundColor: PRISM_THEME.feltSurface,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 12,
-    paddingVertical: 8,
     gap: 2,
+    width: '100%',
   },
   skipBtnTopLine: {
     flexDirection: 'row',
@@ -643,7 +708,8 @@ const styles = StyleSheet.create({
   },
   skipBlindText: {
     fontSize: 13,
-    fontWeight: '800',
+    fontWeight: '900',
+    fontFamily: DISPLAY_FONT,
     color: PRISM_THEME.gold,
   },
   skipBlindSub: {
@@ -658,7 +724,9 @@ const styles = StyleSheet.create({
     gap: 6,
     paddingTop: 6,
     borderTopWidth: 1,
-    borderTopColor: 'rgba(56, 94, 86, 0.35)',
+    borderStyle: 'dashed',
+    borderTopColor: PRISM_THEME.stitchFelt,
+    zIndex: 2,
   },
   upcomingTagIcon: {
     marginTop: 1,

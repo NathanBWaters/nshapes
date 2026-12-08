@@ -16,11 +16,13 @@ import Animated, {
 } from 'react-native-reanimated';
 import { Svg, Circle } from 'react-native-svg';
 import Icon, { IconName } from '@/components/Icon';
+import { PaperTextureLayer } from '@/components/papercraft';
 import { WeaponAvatar } from '@/components/weapons';
 import { useAppActive } from '@/hooks/useAppActive';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import type { Weapon } from '@/types';
-import { COLORS } from '@/utils/colors';
+import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
+import { DISPLAY_FONT } from '@/utils/fonts';
 import { band } from '@/audio';
 import { ACCESSIBLE, EASE, MS, STAYS, exitMs } from '@/utils/motion';
 import {
@@ -33,7 +35,7 @@ import { fxMs } from '../fx/clock';
 import { getWeaponEvolution } from '../data/evolutions';
 import type { WeaponEvolutionLifecycle } from '../types';
 import { resolveEvolutionLifecycle } from '../ui/evolutionViewModel';
-import { DARK, INK, TONE } from './ui';
+import { INK, TONE } from './ui';
 
 export { HIT_TIERS, hitTier } from '../fx/script';
 export type { HitTier } from '../fx/types';
@@ -219,6 +221,7 @@ export const EvolutionBanner: React.FC<EvolutionBannerProps> = ({
 
   return (
     <Animated.View pointerEvents="none" style={[st.banner, style]} testID="evolution-banner">
+      <PaperTextureLayer tone="navy" />
       <View style={st.bannerVisual}>
         {!isMulti && first.weapon && (
           <View style={st.bannerWeapon}>
@@ -405,7 +408,7 @@ export const EvolutionRing: React.FC<{
     <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }} testID="evolution-ring-dial">
       {/* Static base track */}
       <Svg width={size} height={size} style={StyleSheet.absoluteFill} pointerEvents="none">
-        <Circle cx={half} cy={half} r={r} stroke="#E9D5FF" strokeWidth={strokeW} fill={COLORS.canvasWhite} />
+        <Circle cx={half} cy={half} r={r} stroke="#E4D2B4" strokeWidth={strokeW} fill={PAPER.cream} />
       </Svg>
       {/* Right-half GPU rotating semicircle */}
       <View
@@ -552,35 +555,83 @@ const st = StyleSheet.create({
     gap: 12,
     paddingHorizontal: 16,
     paddingVertical: 12,
-    backgroundColor: DARK.panel,
-    borderTopWidth: 3,
-    borderBottomWidth: 3,
-    borderColor: COLORS.actionYellow,
+    backgroundColor: PAPER.navy,
+    borderTopWidth: 3.5,
+    borderBottomWidth: 3.5,
+    borderColor: PAPER.gold,
+    overflow: 'hidden',
+    ...PAPER_SHADOW.lg,
   },
   bannerVisual: { flexDirection: 'row', alignItems: 'center' },
   bannerWeapon: {
     width: 34,
     height: 34,
-    borderRadius: 8,
-    backgroundColor: COLORS.paperBeige,
+    borderRadius: 9,
+    backgroundColor: PAPER.cream,
     borderWidth: 2,
-    borderColor: COLORS.canvasWhite,
+    borderColor: PAPER.stickerWhite,
     alignItems: 'center',
     justifyContent: 'center',
+    ...PAPER_SHADOW.sm,
   },
-  bannerIcon: { width: 42, height: 42, borderRadius: 21, backgroundColor: COLORS.actionYellow, borderWidth: 2, borderColor: COLORS.canvasWhite, alignItems: 'center', justifyContent: 'center' },
+  bannerIcon: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    backgroundColor: PAPER.gold,
+    borderWidth: 2.2,
+    borderColor: PAPER.stickerWhite,
+    alignItems: 'center',
+    justifyContent: 'center',
+    ...PAPER_SHADOW.sm,
+  },
   bannerIconOverlap: { marginLeft: -10 },
   bannerEyebrowRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  bannerEyebrow: { flexShrink: 1, color: COLORS.actionYellow, fontWeight: '900', letterSpacing: 1.8, fontSize: 10 },
-  bannerName: { color: COLORS.canvasWhite, fontWeight: '900', fontSize: 20 },
-  bannerText: { color: DARK.text, fontSize: 12 },
+  bannerEyebrow: { flexShrink: 1, color: PAPER.gold, fontWeight: '900', letterSpacing: 1.8, fontSize: 10 },
+  bannerName: {
+    fontFamily: DISPLAY_FONT,
+    color: PAPER.stickerWhite,
+    fontWeight: '900',
+    fontSize: 20,
+    textShadowColor: '#1B120C',
+    textShadowRadius: 0,
+    textShadowOffset: { width: 1, height: 2 },
+  },
+  bannerText: { color: PAPER.cream, fontSize: 12 },
   ring: { width: 34, height: 34, alignItems: 'center', justifyContent: 'center' },
   ringHalfClip: { position: 'absolute', top: 0, overflow: 'hidden' },
   ringCapDot: { position: 'absolute' },
-  ringSecs: { position: 'absolute', bottom: -6, fontSize: 9, fontWeight: '900', color: INK, backgroundColor: COLORS.canvasWhite, borderRadius: 4, paddingHorizontal: 2, overflow: 'hidden', fontVariant: ['tabular-nums'] },
-  ringSecsUrgent: { color: '#B91C1C' },
-  ringPill: { flexDirection: 'row', alignItems: 'center', gap: 3, backgroundColor: '#FEF3C7', borderRadius: 999, borderWidth: 1.5, borderColor: TONE.evoReady, paddingLeft: 1, paddingRight: 5, paddingVertical: 0.5, overflow: 'hidden' },
-  ringPillUrgent: { backgroundColor: '#FEE2E2', borderColor: COLORS.impactRed },
-  ringPillUrgentRim: { ...StyleSheet.absoluteFillObject, borderRadius: 999, borderWidth: 1.5, borderColor: '#FFFFFF' },
+  ringSecs: {
+    position: 'absolute',
+    bottom: -6,
+    fontSize: 9,
+    fontWeight: '900',
+    color: INK,
+    backgroundColor: PAPER.cream,
+    borderRadius: 4,
+    borderWidth: 1,
+    borderColor: PAPER.kraft,
+    paddingHorizontal: 2.5,
+    overflow: 'hidden',
+    fontVariant: ['tabular-nums'],
+  },
+  ringSecsUrgent: { color: PAPER.crimson },
+  ringPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    backgroundColor: PAPER.cream,
+    borderRadius: 999,
+    borderWidth: 1.5,
+    borderBottomWidth: 2.5,
+    borderColor: PAPER.gold,
+    paddingLeft: 1,
+    paddingRight: 6,
+    paddingVertical: 0.5,
+    overflow: 'hidden',
+    ...PAPER_SHADOW.sm,
+  },
+  ringPillUrgent: { backgroundColor: '#FCE0DC', borderColor: PAPER.crimson },
+  ringPillUrgentRim: { ...StyleSheet.absoluteFillObject, borderRadius: 999, borderWidth: 1.5, borderColor: PAPER.stickerWhite },
   ringPillSecs: { fontSize: 9.5, fontWeight: '900', color: INK, fontVariant: ['tabular-nums'] },
 });

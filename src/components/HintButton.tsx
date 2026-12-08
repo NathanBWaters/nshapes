@@ -20,7 +20,7 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
-import { COLORS, RADIUS } from '@/utils/colors';
+import { COLORS, PAPER, PAPER_SHADOW, RADIUS } from '@/utils/colors';
 import { MONO_FONT } from '@/utils/fonts';
 import { EASE, MS, SCALE, STAGGER } from '@/utils/motion';
 import Icon from './Icon';
@@ -233,6 +233,10 @@ const HintButton: React.FC<HintButtonProps> = ({
           </View>
         )}
 
+        {/* Subtle dashed inner saddle-stitch on ready / active paper hint tile */}
+        {!showCooldown && !disabled && (
+          <View pointerEvents="none" style={styles.stitchRim} />
+        )}
         <View style={[styles.contentRow, showCooldown && styles.contentRowCooldown]}>
           <Icon name="lorc/light-bulb" size={14} color={iconColor} noShadow />
           <Text
@@ -283,7 +287,7 @@ const styles = StyleSheet.create({
     minHeight: 30,
     paddingHorizontal: 8,
     paddingVertical: 2,
-    borderRadius: 6,
+    borderRadius: 8,
   },
   btnFreePlay: {
     height: 34,
@@ -292,35 +296,51 @@ const styles = StyleSheet.create({
     borderRadius: RADIUS.button,
   },
   btnReadyAdventure: {
-    backgroundColor: COLORS.actionYellow,
+    backgroundColor: PAPER.gold,
     borderWidth: 1.5,
-    borderBottomWidth: 2.5,
-    borderColor: INK,
+    borderBottomWidth: 3,
+    borderColor: PAPER.goldEdge,
+    borderBottomColor: '#8B6210',
+    ...PAPER_SHADOW.sm,
   },
   btnReadyFreePlay: {
-    backgroundColor: COLORS.actionYellow,
+    backgroundColor: PAPER.gold,
     borderWidth: 1.5,
-    borderBottomWidth: 3,
-    borderColor: INK,
+    borderBottomWidth: 3.5,
+    borderColor: PAPER.goldEdge,
+    borderBottomColor: '#8B6210',
+    ...PAPER_SHADOW.sm,
   },
   btnActiveHide: {
-    backgroundColor: COLORS.impactOrange,
+    backgroundColor: PAPER.terracotta,
     borderWidth: 1.5,
     borderBottomWidth: 3,
-    borderColor: INK,
+    borderColor: '#9E4A19',
+    ...PAPER_SHADOW.sm,
   },
   btnCooldown: {
-    backgroundColor: '#D4D0C8',
+    backgroundColor: PAPER.creamMuted,
     borderWidth: 1.5,
     borderBottomWidth: 1.5,
-    borderColor: '#52525B',
+    borderColor: PAPER.kraftRim,
   },
   btnDisabled: {
-    backgroundColor: '#D6D2C9',
+    backgroundColor: PAPER.creamMuted,
     borderWidth: 1.5,
     borderBottomWidth: 1.5,
-    borderColor: '#9CA3AF',
+    borderColor: '#C2B39B',
     opacity: 0.72,
+  },
+  stitchRim: {
+    position: 'absolute',
+    top: 2.5,
+    right: 2.5,
+    bottom: 2.5,
+    left: 2.5,
+    borderRadius: 5,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: 'rgba(116, 79, 14, 0.45)',
   },
   veilClip: {
     ...StyleSheet.absoluteFillObject,
@@ -376,9 +396,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 4,
     paddingVertical: 0.5,
     borderRadius: 6,
-    backgroundColor: '#18181B',
+    backgroundColor: PAPER.walnut,
     borderWidth: 1.5,
-    borderColor: COLORS.canvasWhite,
+    borderColor: PAPER.stickerWhite,
     alignItems: 'center',
     justifyContent: 'center',
     zIndex: 10,

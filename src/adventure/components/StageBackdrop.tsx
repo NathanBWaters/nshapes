@@ -12,6 +12,8 @@
 import React from 'react';
 import { Image, StyleSheet, View, type ImageSourcePropType } from 'react-native';
 import { Defs, LinearGradient, Rect, Stop, Svg } from 'react-native-svg';
+import { CorrugatedStrip } from '@/components/papercraft';
+import { PAPER } from '@/utils/colors';
 import type { BiomeId } from '../types';
 
 export const BIOME_BACKDROP_ASSETS: Readonly<Record<BiomeId, ImageSourcePropType>> = {
@@ -31,31 +33,31 @@ export interface StageBackdropProps {
 }
 
 /**
- * Per-biome subtle contrast veil opacity tuned so both light skies (Frozen Peaks,
- * Sunny Meadow) and deeper woodland/twilight palettes (Whispering Woods, Starfall Summit)
- * preserve effortless foreground silhouette separation for `#383838` ink actors.
+ * Per-biome ultra-light readability touch tuned so the new 960×420 papercraft-diorama
+ * plates (wood-plank stage floor, folded paper hills, corrugated lip) shine vibrantly
+ * without washing out, while keeping top shadowbox depth and actor readability crisp.
  */
-const BIOME_VEIL_TUNE: Readonly<Record<BiomeId, { midLift: number; floorShade: number }>> = {
-  meadow: { midLift: 0.12, floorShade: 0.14 },
-  woods: { midLift: 0.18, floorShade: 0.16 },
-  canyon: { midLift: 0.14, floorShade: 0.15 },
-  peaks: { midLift: 0.10, floorShade: 0.15 },
-  summit: { midLift: 0.14, floorShade: 0.16 },
+const BIOME_VEIL_TUNE: Readonly<Record<BiomeId, { sunKiss: number; topRim: number }>> = {
+  meadow: { sunKiss: 0.06, topRim: 0.18 },
+  woods: { sunKiss: 0.08, topRim: 0.22 },
+  canyon: { sunKiss: 0.07, topRim: 0.18 },
+  peaks: { sunKiss: 0.05, topRim: 0.16 },
+  summit: { sunKiss: 0.06, topRim: 0.24 },
 };
 
 const StageBackdrop: React.FC<StageBackdropProps> = ({
   biomeId,
   skyColor,
-  groundColor,
-  inkColor = '#383838',
+  inkColor = PAPER.ink,
   compact = false,
 }) => {
   const source = BIOME_BACKDROP_ASSETS[biomeId] ?? BIOME_BACKDROP_ASSETS.meadow;
   const tune = BIOME_VEIL_TUNE[biomeId] ?? BIOME_VEIL_TUNE.meadow;
-  const gradVeilId = `stageDioramaVeil-${biomeId}`;
+  const gradRimId = `stageDioramaRim-${biomeId}`;
   const gradSunId = `stageDioramaSun-${biomeId}`;
-  const midLift = compact ? tune.midLift + 0.04 : tune.midLift;
-  const floorShade = compact ? tune.floorShade + 0.03 : tune.floorShade;
+  const gradSideId = `stageDioramaSide-${biomeId}`;
+  const sunKiss = compact ? tune.sunKiss + 0.02 : tune.sunKiss;
+  const lipHeight = compact ? 5 : 7;
 
   return (
     <View
@@ -71,7 +73,7 @@ const StageBackdrop: React.FC<StageBackdropProps> = ({
         style={st.image}
       />
 
-      {/* Warm storybook readability veil + upper-left sunlight sheen + grounded horizon anchor */}
+      {/* Light warm sunlight sheen + shadowbox top/side inner rim shadow (keeps wood floor crisp) */}
       <Svg
         width="100%"
         height="100%"
@@ -80,21 +82,33 @@ const StageBackdrop: React.FC<StageBackdropProps> = ({
         style={StyleSheet.absoluteFill}
       >
         <Defs>
-          <LinearGradient id={gradSunId} x1="0" y1="0" x2="0.85" y2="0.95">
-            <Stop offset="0" stopColor="#FFFDF5" stopOpacity="0.16" />
-            <Stop offset="0.48" stopColor="#FFFDF7" stopOpacity="0.04" />
-            <Stop offset="1" stopColor="#1E293B" stopOpacity="0.08" />
+          <LinearGradient id={gradSunId} x1="0" y1="0" x2="0.75" y2="0.75">
+            <Stop offset="0" stopColor="#FFFDF5" stopOpacity={String(sunKiss)} />
+            <Stop offset="0.55" stopColor="#FFFDF7" stopOpacity="0.01" />
+            <Stop offset="1" stopColor={inkColor} stopOpacity="0.03" />
           </LinearGradient>
-          <LinearGradient id={gradVeilId} x1="0" y1="0" x2="0" y2="1">
-            <Stop offset="0" stopColor={skyColor} stopOpacity="0.14" />
-            <Stop offset="0.46" stopColor="#FFFDF7" stopOpacity={String(midLift)} />
-            <Stop offset="0.74" stopColor={groundColor} stopOpacity="0.08" />
-            <Stop offset="1" stopColor={inkColor} stopOpacity={String(floorShade)} />
+          <LinearGradient id={gradRimId} x1="0" y1="0" x2="0" y2="1">
+            <Stop offset="0" stopColor={PAPER.corrugatedDark} stopOpacity={String(tune.topRim)} />
+            <Stop offset="0.16" stopColor={PAPER.corrugatedDark} stopOpacity="0.04" />
+            <Stop offset="0.88" stopColor={PAPER.corrugatedDark} stopOpacity="0" />
+            <Stop offset="1" stopColor={PAPER.corrugatedDark} stopOpacity="0.12" />
+          </LinearGradient>
+          <LinearGradient id={gradSideId} x1="0" y1="0" x2="1" y2="0">
+            <Stop offset="0" stopColor={PAPER.corrugatedDark} stopOpacity="0.14" />
+            <Stop offset="0.05" stopColor={PAPER.corrugatedDark} stopOpacity="0" />
+            <Stop offset="0.95" stopColor={PAPER.corrugatedDark} stopOpacity="0" />
+            <Stop offset="1" stopColor={PAPER.corrugatedDark} stopOpacity="0.14" />
           </LinearGradient>
         </Defs>
         <Rect x="0" y="0" width="400" height="100" fill={`url(#${gradSunId})`} />
-        <Rect x="0" y="0" width="400" height="100" fill={`url(#${gradVeilId})`} />
+        <Rect x="0" y="0" width="400" height="100" fill={`url(#${gradRimId})`} />
+        <Rect x="0" y="0" width="400" height="100" fill={`url(#${gradSideId})`} />
       </Svg>
+
+      {/* Crisp bottom corrugated-cardboard diorama stage lip separating stage from board */}
+      <View style={[st.corrugatedEdge, { height: lipHeight }]}>
+        <CorrugatedStrip height={lipHeight} />
+      </View>
     </View>
   );
 };
@@ -104,6 +118,15 @@ const st = StyleSheet.create({
     ...StyleSheet.absoluteFillObject,
     width: '100%',
     height: '100%',
+  },
+  corrugatedEdge: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    overflow: 'hidden',
+    borderTopWidth: 1,
+    borderTopColor: 'rgba(84, 60, 34, 0.55)',
   },
 });
 

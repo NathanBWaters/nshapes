@@ -52,6 +52,12 @@ import { audioFlags } from '@/audio/settings';
 import { FighterAvatar } from '@/components/fighters';
 import Icon from '@/components/Icon';
 import { MotionModal } from '@/components/MotionModal';
+import {
+  PaperSurface,
+  PaperTextureLayer,
+  StitchedButton,
+  WashiTape,
+} from '@/components/papercraft';
 import { useAppActive } from '@/hooks/useAppActive';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { getEmoteById } from '@/rig/emotes';
@@ -60,8 +66,8 @@ import { captureElementPngBlob } from '@/social/videoCapture';
 import { COOP_MAX_PLAYERS } from '@/coop/protocol';
 import { getIsAppActive } from '@/utils/appLifecycle';
 import { formatBigNumber } from '@/utils/bigNumber';
-import { COLORS, RADIUS } from '@/utils/colors';
-import { DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
+import { COLORS, PAPER, PAPER_SHADOW, RADIUS } from '@/utils/colors';
+import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
 import { EASE, MODAL_MOTION, MS, SCALE, SPRING, STAYS, reducedMs } from '@/utils/motion';
 import { WEB_POINTER, WEB_TAP_CLEAN } from '@/utils/webStyle';
 import {
@@ -1585,9 +1591,17 @@ export function SummitGroupPhotoModal({
         </>
       ) : isWideDesktop ? (
         /* Polaroid Confirmation Card inside controls pane on wide desktop */
-        <View style={st.readyCard} testID="summit-photo-ready-panel">
+        <PaperSurface
+          testID="summit-photo-ready-panel"
+          tone="walnut"
+          stitched
+          borderColor={PAPER.goldDark}
+          radius={12}
+          elevation="sm"
+          contentStyle={st.readyCardInner}
+        >
           <View style={st.readyBadgeRow}>
-            <Icon name="delapouite/party-popper" size={18} color="#FFE033" noShadow />
+            <Icon name="delapouite/party-popper" size={18} color={PAPER.goldLight} noShadow />
             <Text style={st.readyTitle} numberOfLines={1}>
               Photo Ready!
             </Text>
@@ -1600,7 +1614,7 @@ export function SummitGroupPhotoModal({
               <Text style={st.shareNoteText}>{shareNote}</Text>
             </View>
           )}
-        </View>
+        </PaperSurface>
       ) : null}
     </View>
   );
@@ -1629,11 +1643,16 @@ export function SummitGroupPhotoModal({
             sheetAnimStyle,
           ]}
         >
+          <PaperTextureLayer tone="walnut" opacity={0.76} />
+          <View pointerEvents="none" style={st.sheetInnerStitch} />
+          <WashiTape variant="gold" angle={-18} width={38} height={11} style={st.sheetTapeTL} />
+          <WashiTape variant="cream" angle={16} width={38} height={11} style={st.sheetTapeTR} />
+
           {/* Compact Top Studio Header Bar */}
           <View style={st.topHeader}>
             <View style={st.topHeaderLeft}>
               <View style={st.studioDot}>
-                <Icon name="delapouite/sparkles" size={14} color="#1A1715" noShadow />
+                <Icon name="delapouite/sparkles" size={14} color={PAPER.ink} noShadow />
               </View>
               <View style={st.topHeaderTitles}>
                 <Text style={st.topTitle} numberOfLines={1}>
@@ -1658,7 +1677,7 @@ export function SummitGroupPhotoModal({
                   accessibilityRole="button"
                   accessibilityLabel="Back to Highlight Reel"
                 >
-                  <Icon name="delapouite/theater" size={13} color="#FEF9E7" noShadow />
+                  <Icon name="delapouite/theater" size={13} color={PAPER.cream} noShadow />
                   <Text style={st.reelPillText} numberOfLines={1}>
                     {winW < 420 ? 'Reel' : 'Highlight Reel'}
                   </Text>
@@ -1677,7 +1696,7 @@ export function SummitGroupPhotoModal({
                 accessibilityRole="button"
                 accessibilityLabel="Close Photo Studio"
               >
-                <Icon name="lorc/cross-mark" size={14} color="#E7E0D5" noShadow />
+                <Icon name="lorc/cross-mark" size={14} color={PAPER.ink} noShadow />
               </TouchableOpacity>
             </View>
           </View>
@@ -1712,30 +1731,23 @@ export function SummitGroupPhotoModal({
           {/* Sticky Tactile Camera Shutter / Photo Ready Confirmation Bar */}
           <View style={st.footerActionBar} testID="summit-photo-action-bar">
             {!photoReady ? (
-              <TouchableOpacity
+              <StitchedButton
                 testID="summit-photo-snap"
+                variant="gold"
+                size="md"
+                fullWidth
+                staples
                 disabled={isCapturing}
-                onPress={handleSnapPhoto}
-                activeOpacity={0.85}
-                style={[
-                  st.snapPrimaryBtn,
-                  isCapturing && st.btnDisabled,
-                  WEB_POINTER,
-                  WEB_TAP_CLEAN,
-                ]}
-                accessibilityRole="button"
+                icon="delapouite/eye-target"
+                label={isCapturing ? 'Snapping 1080×1350…' : 'Snap Photo'}
+                onPress={() => void handleSnapPhoto()}
                 accessibilityLabel="Snap Summit Group Photo"
-              >
-                <Icon name="delapouite/eye-target" size={18} color="#1A1715" noShadow />
-                <Text style={st.snapPrimaryText} numberOfLines={1}>
-                  {isCapturing ? 'Snapping 1080×1350…' : 'Snap Photo'}
-                </Text>
-              </TouchableOpacity>
+              />
             ) : (
               <View style={st.photoReadyFooter} testID="summit-photo-ready-bar">
                 {!isWideDesktop && (
                   <View style={st.photoReadyBannerRow}>
-                    <Icon name="delapouite/party-popper" size={15} color="#FFE033" noShadow />
+                    <Icon name="delapouite/party-popper" size={15} color={PAPER.goldLight} noShadow />
                     <Text style={st.photoReadyBannerText} numberOfLines={1}>
                       Photo Ready!
                     </Text>
@@ -1751,61 +1763,84 @@ export function SummitGroupPhotoModal({
                   </View>
                 )}
 
-                <View style={st.photoReadyBtnRow}>
-                  <TouchableOpacity
-                    testID="summit-photo-share"
-                    disabled={busyAction !== null}
-                    onPress={handleSharePhoto}
-                    activeOpacity={0.85}
-                    style={[
-                      st.sharePrimaryBtn,
-                      busyAction !== null && st.btnDisabled,
-                      WEB_POINTER,
-                      WEB_TAP_CLEAN,
-                    ]}
-                    accessibilityRole="button"
-                    accessibilityLabel="Share Group Photo"
-                  >
-                    <Icon name="delapouite/post-stamp" size={15} color="#1A1715" noShadow />
-                    <Text style={st.sharePrimaryText} numberOfLines={1}>
-                      {busyAction === 'share' ? 'Sharing…' : 'Share Photo'}
-                    </Text>
-                  </TouchableOpacity>
+                {winW < 400 ? (
+                  <View style={st.photoReadyCompactStack}>
+                    <StitchedButton
+                      testID="summit-photo-share"
+                      variant="gold"
+                      size="sm"
+                      fullWidth
+                      disabled={busyAction === 'share'}
+                      icon="delapouite/post-stamp"
+                      label={busyAction === 'share' ? 'Sharing…' : 'Share Photo'}
+                      onPress={() => void handleSharePhoto()}
+                      accessibilityLabel="Share Group Photo"
+                    />
+                    <View style={st.photoReadyBtnRow}>
+                      <StitchedButton
+                        testID="summit-photo-download"
+                        variant="teal"
+                        size="sm"
+                        fullWidth
+                        disabled={busyAction === 'download'}
+                        icon="delapouite/upgrade"
+                        label={busyAction === 'download' ? 'Saving…' : 'Save PNG'}
+                        onPress={() => void handleDownloadPng()}
+                        accessibilityLabel="Save Group Photo PNG"
+                        style={{ flex: 1 }}
+                      />
+                      <StitchedButton
+                        testID="summit-photo-retake"
+                        variant="cream"
+                        size="sm"
+                        fullWidth
+                        icon="lorc/cycle"
+                        label="Retake"
+                        onPress={handleRetake}
+                        accessibilityLabel="Retake Group Photo"
+                        style={{ flex: 1 }}
+                      />
+                    </View>
+                  </View>
+                ) : (
+                  <View style={st.photoReadyBtnRow}>
+                    <StitchedButton
+                      testID="summit-photo-share"
+                      variant="gold"
+                      size="sm"
+                      fullWidth
+                      disabled={busyAction === 'share'}
+                      icon="delapouite/post-stamp"
+                      label={busyAction === 'share' ? 'Sharing…' : 'Share Photo'}
+                      onPress={() => void handleSharePhoto()}
+                      accessibilityLabel="Share Group Photo"
+                      style={{ flex: 1.3 }}
+                    />
 
-                  <TouchableOpacity
-                    testID="summit-photo-download"
-                    disabled={busyAction !== null}
-                    onPress={handleDownloadPng}
-                    activeOpacity={0.85}
-                    style={[
-                      st.savePngBtn,
-                      busyAction !== null && st.btnDisabled,
-                      WEB_POINTER,
-                      WEB_TAP_CLEAN,
-                    ]}
-                    accessibilityRole="button"
-                    accessibilityLabel="Save Group Photo PNG"
-                  >
-                    <Icon name="delapouite/upgrade" size={14} color="#FFFFFF" noShadow />
-                    <Text style={st.savePngText} numberOfLines={1}>
-                      {busyAction === 'download' ? 'Saving…' : 'Save PNG'}
-                    </Text>
-                  </TouchableOpacity>
+                    <StitchedButton
+                      testID="summit-photo-download"
+                      variant="teal"
+                      size="sm"
+                      fullWidth
+                      disabled={busyAction === 'download'}
+                      icon="delapouite/upgrade"
+                      label={busyAction === 'download' ? 'Saving…' : 'Save PNG'}
+                      onPress={() => void handleDownloadPng()}
+                      accessibilityLabel="Save Group Photo PNG"
+                      style={{ flex: 1 }}
+                    />
 
-                  <TouchableOpacity
-                    testID="summit-photo-retake"
-                    onPress={handleRetake}
-                    activeOpacity={0.85}
-                    style={[st.retakeBtn, WEB_POINTER, WEB_TAP_CLEAN]}
-                    accessibilityRole="button"
-                    accessibilityLabel="Retake Group Photo"
-                  >
-                    <Icon name="lorc/cycle" size={14} color="#FEF9E7" noShadow />
-                    <Text style={st.retakeText} numberOfLines={1}>
-                      Retake
-                    </Text>
-                  </TouchableOpacity>
-                </View>
+                    <StitchedButton
+                      testID="summit-photo-retake"
+                      variant="cream"
+                      size="sm"
+                      icon="lorc/cycle"
+                      label="Retake"
+                      onPress={handleRetake}
+                      accessibilityLabel="Retake Group Photo"
+                    />
+                  </View>
+                )}
               </View>
             )}
           </View>
@@ -1820,23 +1855,46 @@ export default SummitGroupPhotoModal;
 const st = StyleSheet.create({
   backdropScrim: {
     flex: 1,
-    backgroundColor: 'rgba(10, 9, 9, 0.94)',
+    backgroundColor: 'rgba(26, 20, 15, 0.92)',
     justifyContent: 'center',
     alignItems: 'center',
     padding: 10,
   },
   modalSheet: {
+    position: 'relative',
     width: '100%',
-    backgroundColor: COLORS.walnutFrame,
+    backgroundColor: PAPER.walnut,
     borderRadius: RADIUS.sheet,
-    borderWidth: 2,
-    borderColor: COLORS.walnutBorder,
+    borderWidth: 2.5,
+    borderBottomWidth: 4,
+    borderColor: PAPER.kraftRim,
+    borderBottomColor: PAPER.corrugated,
     overflow: 'hidden',
-    shadowColor: '#000000',
-    shadowOffset: { width: 0, height: 14 },
-    shadowOpacity: 0.45,
-    shadowRadius: 24,
-    elevation: 16,
+    ...PAPER_SHADOW.lg,
+  },
+  sheetInnerStitch: {
+    position: 'absolute',
+    top: 4,
+    right: 4,
+    bottom: 4,
+    left: 4,
+    borderRadius: RADIUS.sheet - 4,
+    borderWidth: 1.2,
+    borderStyle: 'dashed',
+    borderColor: 'rgba(255, 250, 238, 0.16)',
+    zIndex: 1,
+  },
+  sheetTapeTL: {
+    position: 'absolute',
+    top: 2,
+    left: 10,
+    zIndex: 12,
+  },
+  sheetTapeTR: {
+    position: 'absolute',
+    top: 2,
+    right: 10,
+    zIndex: 12,
   },
   modalSheetCompact: {
     maxWidth: 460,
@@ -1847,15 +1905,18 @@ const st = StyleSheet.create({
 
   // Top Header
   topHeader: {
+    position: 'relative',
+    zIndex: 2,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 9,
-    backgroundColor: '#25201D',
-    borderBottomWidth: 1,
-    borderBottomColor: 'rgba(255, 253, 245, 0.1)',
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    backgroundColor: '#362A20',
+    borderBottomWidth: 1.5,
+    borderStyle: 'dashed',
+    borderBottomColor: 'rgba(255, 250, 238, 0.2)',
   },
   topHeaderLeft: {
     flexDirection: 'row',
@@ -1867,8 +1928,10 @@ const st = StyleSheet.create({
   studioDot: {
     width: 28,
     height: 28,
-    borderRadius: 9,
-    backgroundColor: COLORS.actionYellow,
+    borderRadius: 8,
+    backgroundColor: PAPER.gold,
+    borderWidth: 1.5,
+    borderColor: PAPER.goldEdge,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1880,13 +1943,14 @@ const st = StyleSheet.create({
     fontFamily: DISPLAY_FONT,
     fontSize: 13,
     fontWeight: '900',
-    color: '#FEF9E7',
+    color: PAPER.cream,
     letterSpacing: 0.8,
   },
   topSub: {
+    fontFamily: BODY_FONT,
     fontSize: 10.5,
     fontWeight: '700',
-    color: '#A8A29E',
+    color: PAPER.kraftLight,
   },
   topHeaderActions: {
     flexDirection: 'row',
@@ -1897,24 +1961,28 @@ const st = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    backgroundColor: '#3E3833',
-    borderWidth: 1,
-    borderColor: '#78716C',
+    backgroundColor: PAPER.walnutSurface,
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+    borderColor: PAPER.walnutBorder,
     borderRadius: 999,
     paddingHorizontal: 10,
     paddingVertical: 5,
   },
   reelPillText: {
+    fontFamily: BODY_FONT,
     fontSize: 11,
     fontWeight: '800',
-    color: '#FEF9E7',
+    color: PAPER.cream,
     flexShrink: 1,
   },
   closeBtn: {
     width: 28,
     height: 28,
     borderRadius: 999,
-    backgroundColor: 'rgba(255,255,255,0.08)',
+    backgroundColor: PAPER.cream,
+    borderWidth: 1.5,
+    borderColor: PAPER.kraftRim,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1965,13 +2033,11 @@ const st = StyleSheet.create({
     justifyContent: 'center',
   },
   stageOuterFrame: {
-    borderRadius: 14,
+    borderRadius: 16,
+    borderWidth: 3,
+    borderColor: PAPER.kraftLight,
     overflow: 'hidden',
-    shadowColor: '#000000',
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.42,
-    shadowRadius: 16,
-    elevation: 10,
+    ...PAPER_SHADOW.lg,
   },
   stageCanvas: {
     position: 'relative',
@@ -2512,11 +2578,7 @@ const st = StyleSheet.create({
   },
 
   // Photo Ready Panel (desktop companion box)
-  readyCard: {
-    backgroundColor: COLORS.walnutSurface,
-    borderRadius: 12,
-    borderWidth: 1.5,
-    borderColor: '#F5B800',
+  readyCardInner: {
     padding: 14,
     gap: 8,
   },
@@ -2529,62 +2591,47 @@ const st = StyleSheet.create({
     fontFamily: DISPLAY_FONT,
     fontSize: 16,
     fontWeight: '900',
-    color: '#FFE033',
+    color: PAPER.goldLight,
     flexShrink: 1,
   },
   readySub: {
+    fontFamily: BODY_FONT,
     fontSize: 12,
     lineHeight: 17,
     fontWeight: '600',
-    color: '#E7E0D5',
+    color: PAPER.creamDeep,
   },
   shareNoteBox: {
-    backgroundColor: 'rgba(22, 170, 152, 0.2)',
+    backgroundColor: 'rgba(36, 105, 96, 0.3)',
     borderWidth: 1,
-    borderColor: '#16AA98',
+    borderStyle: 'dashed',
+    borderColor: PAPER.sageHeader,
     borderRadius: 8,
     paddingHorizontal: 10,
     paddingVertical: 7,
   },
   shareNoteText: {
+    fontFamily: BODY_FONT,
     fontSize: 11.5,
     fontWeight: '800',
-    color: '#99F6E4',
+    color: PAPER.sageHeader,
   },
 
   // Sticky Footer Camera Action Bar
   footerActionBar: {
+    position: 'relative',
+    zIndex: 2,
     paddingHorizontal: 12,
     paddingVertical: 10,
-    backgroundColor: '#25201D',
-    borderTopWidth: 1,
-    borderTopColor: 'rgba(255, 253, 245, 0.1)',
-  },
-  snapPrimaryBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    backgroundColor: COLORS.actionYellow,
-    borderRadius: 12,
-    borderWidth: 2,
-    borderColor: '#1A1715',
-    borderBottomWidth: 4,
-    paddingVertical: 11,
-    paddingHorizontal: 18,
-  },
-  snapPrimaryText: {
-    fontFamily: DISPLAY_FONT,
-    fontSize: 15,
-    fontWeight: '900',
-    color: '#1A1715',
-    letterSpacing: 0.4,
-    flexShrink: 1,
-  },
-  btnDisabled: {
-    opacity: 0.65,
+    backgroundColor: '#362A20',
+    borderTopWidth: 1.5,
+    borderStyle: 'dashed',
+    borderTopColor: 'rgba(255, 250, 238, 0.2)',
   },
   photoReadyFooter: {
+    gap: 7,
+  },
+  photoReadyCompactStack: {
     gap: 7,
   },
   photoReadyBannerRow: {
@@ -2597,77 +2644,19 @@ const st = StyleSheet.create({
     fontFamily: DISPLAY_FONT,
     fontSize: 13,
     fontWeight: '900',
-    color: '#FFE033',
+    color: PAPER.goldLight,
     flexShrink: 1,
   },
   photoReadyInlineNote: {
+    fontFamily: BODY_FONT,
     fontSize: 11,
     fontWeight: '700',
-    color: '#99F6E4',
+    color: PAPER.sageHeader,
     flexShrink: 1,
   },
   photoReadyBtnRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-  },
-  sharePrimaryBtn: {
-    flex: 1.4,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    backgroundColor: COLORS.actionYellow,
-    borderRadius: 10,
-    borderWidth: 2,
-    borderColor: '#1A1715',
-    borderBottomWidth: 3.5,
-    paddingVertical: 9,
-    paddingHorizontal: 10,
-  },
-  sharePrimaryText: {
-    fontFamily: DISPLAY_FONT,
-    fontSize: 13,
-    fontWeight: '900',
-    color: '#1A1715',
-    flexShrink: 1,
-  },
-  savePngBtn: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 5,
-    backgroundColor: COLORS.tealSurface,
-    borderRadius: 10,
-    borderWidth: 1.5,
-    borderColor: '#14B8A6',
-    borderBottomWidth: 3,
-    paddingVertical: 9,
-    paddingHorizontal: 8,
-  },
-  savePngText: {
-    fontSize: 12.5,
-    fontWeight: '900',
-    color: '#FFFFFF',
-    flexShrink: 1,
-  },
-  retakeBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 5,
-    backgroundColor: COLORS.walnutSurface,
-    borderRadius: 10,
-    borderWidth: 1.5,
-    borderColor: COLORS.walnutBorder,
-    paddingVertical: 9,
-    paddingHorizontal: 10,
-  },
-  retakeText: {
-    fontSize: 12,
-    fontWeight: '800',
-    color: '#FEF9E7',
-    flexShrink: 1,
   },
 });

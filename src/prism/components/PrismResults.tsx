@@ -15,8 +15,16 @@ import {
 } from 'react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import Icon from '@/components/Icon';
+import {
+  PaperRibbon,
+  PaperTextureLayer,
+  PaperTitle,
+  StitchedButton,
+  WashiTape,
+} from '@/components/papercraft';
 import { copyToClipboard } from '@/utils/clipboard';
-import { MONO_FONT } from '@/utils/fonts';
+import { PAPER, PAPER_RIM, PAPER_SHADOW } from '@/utils/colors';
+import { DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
 import {
   DAILY_MUTATOR_BY_ID,
   STARTER_DECK_BY_ID,
@@ -115,7 +123,6 @@ const PrismResults: React.FC<PrismResultsProps> = ({
     copyTimerRef.current = setTimeout(() => setCopied(false), 3200);
   };
 
-  const webPointer = Platform.OS === 'web' ? ({ cursor: 'pointer' } as never) : undefined;
   const hasFinalBuild = run.charms.length > 0 || run.vouchers.length > 0;
 
   return (
@@ -129,6 +136,9 @@ const PrismResults: React.FC<PrismResultsProps> = ({
         },
       ]}
     >
+      <PaperTextureLayer tone="felt" opacity={0.85} />
+      <View style={styles.tableTrimStitch} pointerEvents="none" />
+
       <ScrollView
         style={styles.scroll}
         contentContainerStyle={styles.scrollContent}
@@ -154,52 +164,79 @@ const PrismResults: React.FC<PrismResultsProps> = ({
             </View>
           )}
 
-          {/* Open-Canvas Outcome Hero (zero heavy outer frame) */}
+          {/* Outcome Hero Medallion + Die-Cut PaperTitle + Victory/Daily Ribbon */}
           <View style={styles.heroBlock}>
-            <View style={styles.heroIconWrap}>
-              <Icon name={hero.icon} size={38} color={hero.accent} noShadow />
+            <View style={[styles.heroIconWrap, { borderColor: hero.accent }]}>
+              <Icon name={hero.icon} size={36} color={hero.accent} noShadow />
             </View>
-            <Text style={[styles.heroTitle, { color: hero.accent }]}>{hero.title}</Text>
-            <Text style={styles.heroSubtitle}>{hero.subtitle}</Text>
+            <PaperTitle
+              text={hero.title}
+              size="lg"
+              color={hero.accent}
+              outlineColor={PAPER.ink}
+              extrudeColor="#081A16"
+              wrap
+            />
+            {isVictory ? (
+              <PaperRibbon
+                tone="gold"
+                size="sm"
+                notches="both"
+                foldedTails
+                stitched
+                label={hero.subtitle}
+                textStyle={styles.victoryRibbonText}
+              />
+            ) : (
+              <Text style={styles.heroSubtitle}>{hero.subtitle}</Text>
+            )}
 
             {run.isDaily && run.dailyDate && (
-              <View style={styles.dailyBadge}>
-                <Icon name="lorc/rainbow-star" size={13} color={PRISM_THEME.gold} noShadow />
-                <Text style={styles.dailyBadgeText}>
-                  Daily {run.dailyDate}
-                  {mutatorDef ? ` · ${mutatorDef.name}` : ''}
-                </Text>
-              </View>
+              <PaperRibbon
+                tone="cream"
+                size="xs"
+                notches="both"
+                stitched
+                icon="lorc/rainbow-star"
+                label={`Daily ${run.dailyDate}${mutatorDef ? ` · ${mutatorDef.name}` : ''}`}
+                style={styles.dailyRibbon}
+              />
             )}
           </View>
 
           {/* Newly Unlocked Starter Decks */}
           {newlyUnlockedDecks.length > 0 && (
-            <View style={styles.unlockBanner} testID="prism-results-unlocks">
-              <View style={styles.unlockHeader}>
-                <Icon name="lorc/trophy" size={16} color={PRISM_THEME.gold} noShadow />
-                <Text style={styles.unlockTitle}>
-                  NEW STARTER DECK{newlyUnlockedDecks.length > 1 ? 'S' : ''} UNLOCKED!
-                </Text>
-              </View>
-              {newlyUnlockedDecks.map(deckId => {
-                const unlocked = STARTER_DECK_BY_ID[deckId];
-                if (!unlocked) return null;
-                return (
-                  <View key={deckId} style={styles.unlockRow}>
-                    <Icon name={unlocked.icon} size={18} color={unlocked.accentColor} noShadow />
-                    <View style={styles.unlockRowText}>
-                      <Text style={styles.unlockDeckName}>{unlocked.name}</Text>
-                      <Text style={styles.unlockDeckDesc}>{unlocked.description}</Text>
+            <View style={styles.unlockOuter}>
+              <WashiTape variant="gold" angle={-2} width={60} height={14} style={styles.cardTapeTop} />
+              <View style={styles.unlockBanner} testID="prism-results-unlocks">
+                <View style={styles.unlockHeader}>
+                  <Icon name="lorc/trophy" size={16} color={PRISM_THEME.gold} noShadow />
+                  <Text style={styles.unlockTitle}>
+                    NEW STARTER DECK{newlyUnlockedDecks.length > 1 ? 'S' : ''} UNLOCKED!
+                  </Text>
+                </View>
+                {newlyUnlockedDecks.map(deckId => {
+                  const unlocked = STARTER_DECK_BY_ID[deckId];
+                  if (!unlocked) return null;
+                  return (
+                    <View key={deckId} style={styles.unlockRow}>
+                      <Icon name={unlocked.icon} size={18} color={unlocked.accentColor} noShadow />
+                      <View style={styles.unlockRowText}>
+                        <Text style={styles.unlockDeckName}>{unlocked.name}</Text>
+                        <Text style={styles.unlockDeckDesc}>{unlocked.description}</Text>
+                      </View>
                     </View>
-                  </View>
-                );
-              })}
+                  );
+                })}
+              </View>
             </View>
           )}
 
-          {/* Unified 3×2 Tabular Run Stats Plate (zero 6-box grid clutter) */}
+          {/* Unified 3×2 Tabular Run Stats Plate */}
           <View style={styles.statsPlate}>
+            <PaperTextureLayer tone="felt" opacity={0.45} />
+            <View style={styles.cardTopRim} pointerEvents="none" />
+            <View style={styles.cardStitchInner} pointerEvents="none" />
             <View style={styles.statsRow}>
               <View style={styles.statCell}>
                 <Text style={styles.statValue}>
@@ -266,41 +303,34 @@ const PrismResults: React.FC<PrismResultsProps> = ({
             </View>
           )}
 
-          {/* Flattened 1-Tap Spoiler-Free Share Card (zero nested borders) */}
-          <View style={styles.shareCard}>
-            <View style={styles.shareHeaderRow}>
-              <Text style={styles.sectionLabel}>SPOILER-FREE SHARE CARD</Text>
-              <Text style={styles.shareSubNote}>Includes Seed link</Text>
-            </View>
-            <View style={styles.sharePreviewBox}>
-              <Text style={styles.sharePreviewText}>{shareText}</Text>
-            </View>
-            <Pressable
-              testID="prism-share-run"
-              accessibilityRole="button"
-              onPress={handleCopyShare}
-              style={({ pressed }) => [
-                styles.shareBtn,
-                copied && styles.shareBtnCopied,
-                pressed && styles.pressed,
-                webPointer,
-              ]}
-            >
-              <Icon
-                name={copied ? 'lorc/checked-shield' : 'delapouite/scroll-quill'}
-                size={16}
-                color={copied ? PRISM_THEME.feltBg : PRISM_THEME.gold}
-                noShadow
+          {/* 1-Tap Spoiler-Free Share Postcard pinned with Washi Tape */}
+          <View style={styles.shareOuter}>
+            <WashiTape variant="stripe" angle={2} width={64} height={15} style={styles.cardTapeTop} />
+            <View style={styles.shareCard}>
+              <PaperTextureLayer tone="felt" opacity={0.45} />
+              <View style={styles.cardTopRim} pointerEvents="none" />
+              <View style={styles.shareHeaderRow}>
+                <Text style={styles.sectionLabel}>SPOILER-FREE SHARE CARD</Text>
+                <Text style={styles.shareSubNote}>Includes Seed link</Text>
+              </View>
+              <View style={styles.sharePreviewBox}>
+                <Text style={styles.sharePreviewText}>{shareText}</Text>
+              </View>
+              <StitchedButton
+                testID="prism-share-run"
+                variant={copied ? 'teal' : 'kraft'}
+                size="md"
+                fullWidth
+                icon={copied ? 'lorc/checked-shield' : 'delapouite/scroll-quill'}
+                label={copied ? 'Copied Share Card!' : 'Copy Share Card'}
+                onPress={handleCopyShare}
               />
-              <Text style={[styles.shareBtnText, copied && styles.shareBtnTextCopied]}>
-                {copied ? 'Copied Share Card!' : 'Copy Share Card'}
-              </Text>
-            </Pressable>
+            </View>
           </View>
         </View>
       </ScrollView>
 
-      {/* Sticky Bottom Action Dock — Strictly ONE Action Yellow Primary CTA */}
+      {/* Sticky Bottom Action Dock — Strictly ONE Stitched Gold Primary CTA */}
       <View
         style={[
           styles.stickyDock,
@@ -309,77 +339,82 @@ const PrismResults: React.FC<PrismResultsProps> = ({
       >
         <View style={styles.stickyDockInner}>
           {showEndlessPrimary && onContinueEndless ? (
-            <Pressable
+            <StitchedButton
               testID="prism-continue-endless"
-              accessibilityRole="button"
+              variant="gold"
+              size="md"
+              fullWidth
+              staples
+              icon="various-artists/infinity"
+              label="Continue Endless (Ante 9+) →"
               onPress={() => {
                 playPrismSfx('big_hit');
                 onContinueEndless();
               }}
-              style={({ pressed }) => [styles.primaryCta, pressed && styles.pressed, webPointer]}
-            >
-              <Icon name="various-artists/infinity" size={20} color={PRISM_THEME.feltBg} noShadow />
-              <Text style={styles.primaryCtaText}>Continue Endless (Ante 9+) →</Text>
-            </Pressable>
+            />
           ) : (
-            <Pressable
+            <StitchedButton
               testID="prism-new-run"
-              accessibilityRole="button"
+              variant="gold"
+              size="md"
+              fullWidth
+              staples
+              label="New Run"
               onPress={() => {
                 playPrismSfx('click');
                 onNewRun();
               }}
-              style={({ pressed }) => [styles.primaryCta, pressed && styles.pressed, webPointer]}
-            >
-              <Text style={styles.primaryCtaText}>New Run</Text>
-            </Pressable>
+            />
           )}
 
           <View style={styles.secondaryRow}>
             {showEndlessPrimary && (
-              <Pressable
-                testID="prism-new-run"
-                accessibilityRole="button"
-                onPress={() => {
-                  playPrismSfx('click');
-                  onNewRun();
-                }}
-                style={({ pressed }) => [styles.secondaryCta, pressed && styles.pressed, webPointer]}
-              >
-                <Text style={styles.secondaryCtaText} numberOfLines={1}>
-                  New Run
-                </Text>
-              </Pressable>
+              <View style={styles.secondaryWrap}>
+                <StitchedButton
+                  testID="prism-new-run"
+                  variant="dark"
+                  size="md"
+                  fullWidth
+                  label="New Run"
+                  textStyle={styles.secondaryBtnText}
+                  onPress={() => {
+                    playPrismSfx('click');
+                    onNewRun();
+                  }}
+                />
+              </View>
             )}
 
-            <Pressable
-              testID="prism-replay-seed"
-              accessibilityRole="button"
-              onPress={() => {
-                playPrismSfx('play');
-                onReplaySeed();
-              }}
-              style={({ pressed }) => [styles.secondaryCta, pressed && styles.pressed, webPointer]}
-            >
-              <Icon name="lorc/cycle" size={14} color={PRISM_THEME.chipsBlue} noShadow />
-              <Text style={styles.secondaryCtaText} numberOfLines={1}>
-                Replay Seed
-              </Text>
-            </Pressable>
+            <View style={styles.secondaryWrap}>
+              <StitchedButton
+                testID="prism-replay-seed"
+                variant="teal"
+                size="md"
+                fullWidth
+                icon="lorc/cycle"
+                label="Replay Seed"
+                textStyle={styles.secondaryBtnText}
+                onPress={() => {
+                  playPrismSfx('play');
+                  onReplaySeed();
+                }}
+              />
+            </View>
 
-            <Pressable
-              testID="prism-results-menu"
-              accessibilityRole="button"
-              onPress={() => {
-                playPrismSfx('click');
-                onMainMenu();
-              }}
-              style={({ pressed }) => [styles.secondaryCta, pressed && styles.pressed, webPointer]}
-            >
-              <Text style={styles.secondaryCtaText} numberOfLines={1}>
-                Main Menu
-              </Text>
-            </Pressable>
+            <View style={styles.secondaryWrap}>
+              <StitchedButton
+                testID="prism-results-menu"
+                variant="dark"
+                size="md"
+                fullWidth
+                label="Main Menu"
+                textStyle={styles.secondaryBtnText}
+                onPress={() => {
+                  playPrismSfx('click');
+                  onMainMenu();
+                }}
+              />
+            </View>
           </View>
         </View>
       </View>
@@ -391,6 +426,45 @@ const styles = StyleSheet.create({
   root: {
     flex: 1,
     backgroundColor: PRISM_THEME.feltBg,
+    position: 'relative',
+  },
+  tableTrimStitch: {
+    position: 'absolute',
+    top: 4,
+    right: 4,
+    bottom: 4,
+    left: 4,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: 'rgba(215, 190, 150, 0.16)',
+  },
+  cardTopRim: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 1.5,
+    backgroundColor: PAPER_RIM.dark,
+    zIndex: 5,
+  },
+  cardStitchInner: {
+    position: 'absolute',
+    top: 4,
+    right: 4,
+    bottom: 4,
+    left: 4,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: PRISM_THEME.stitchFelt,
+    zIndex: 1,
+  },
+  cardTapeTop: {
+    position: 'absolute',
+    top: -7,
+    alignSelf: 'center',
+    zIndex: 12,
   },
   scroll: {
     flex: 1,
@@ -398,7 +472,7 @@ const styles = StyleSheet.create({
   scrollContent: {
     paddingHorizontal: 16,
     paddingTop: 18,
-    paddingBottom: 20,
+    paddingBottom: 22,
     alignItems: 'center',
   },
   innerWrap: {
@@ -412,7 +486,7 @@ const styles = StyleSheet.create({
     gap: 8,
     padding: 10,
     borderRadius: 12,
-    backgroundColor: 'rgba(242, 201, 76, 0.14)',
+    backgroundColor: 'rgba(242, 199, 68, 0.14)',
   },
   warningText: {
     flex: 1,
@@ -437,17 +511,15 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
   },
   heroIconWrap: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
+    width: 66,
+    height: 66,
+    borderRadius: 33,
     backgroundColor: PRISM_THEME.feltSurface,
+    borderWidth: 2,
+    borderBottomWidth: 4,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  heroTitle: {
-    fontSize: 28,
-    fontWeight: '900',
-    letterSpacing: 1.4,
+    ...PAPER_SHADOW.sm,
   },
   heroSubtitle: {
     fontSize: 14,
@@ -455,27 +527,27 @@ const styles = StyleSheet.create({
     color: PRISM_THEME.textMuted,
     textAlign: 'center',
   },
-  dailyBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 999,
-    backgroundColor: PRISM_THEME.feltSurface,
+  victoryRibbonText: {
+    fontSize: 12,
+    letterSpacing: 0.3,
+  },
+  dailyRibbon: {
+    alignSelf: 'center',
     marginTop: 2,
   },
-  dailyBadgeText: {
-    fontSize: 12,
-    fontWeight: '800',
-    color: PRISM_THEME.gold,
+  unlockOuter: {
+    position: 'relative',
+    marginTop: 5,
   },
   unlockBanner: {
-    backgroundColor: 'rgba(255, 222, 0, 0.12)',
+    backgroundColor: 'rgba(242, 199, 68, 0.14)',
     borderRadius: 14,
-    borderWidth: 1,
-    borderColor: 'rgba(255, 222, 0, 0.45)',
+    borderWidth: 1.5,
+    borderColor: PRISM_THEME.gold,
+    borderBottomWidth: 3.5,
+    borderBottomColor: PRISM_THEME.goldEdge,
     padding: 12,
+    paddingTop: 15,
     gap: 8,
   },
   unlockHeader: {
@@ -486,6 +558,7 @@ const styles = StyleSheet.create({
   unlockTitle: {
     fontSize: 11,
     fontWeight: '900',
+    fontFamily: DISPLAY_FONT,
     letterSpacing: 1,
     color: PRISM_THEME.gold,
   },
@@ -495,6 +568,8 @@ const styles = StyleSheet.create({
     gap: 10,
     backgroundColor: PRISM_THEME.feltSurface,
     borderRadius: 10,
+    borderWidth: 1,
+    borderColor: PRISM_THEME.stitchFelt,
     padding: 9,
   },
   unlockRowText: {
@@ -504,6 +579,7 @@ const styles = StyleSheet.create({
   unlockDeckName: {
     fontSize: 14,
     fontWeight: '900',
+    fontFamily: DISPLAY_FONT,
     color: PRISM_THEME.textPrimary,
   },
   unlockDeckDesc: {
@@ -512,14 +588,22 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   statsPlate: {
+    position: 'relative',
     backgroundColor: PRISM_THEME.feltSurface,
     borderRadius: 14,
-    paddingVertical: 10,
+    borderWidth: 1.5,
+    borderColor: PRISM_THEME.feltBorder,
+    borderBottomWidth: 3.5,
+    borderBottomColor: PRISM_THEME.feltDeep,
+    paddingVertical: 11,
     paddingHorizontal: 8,
+    overflow: 'hidden',
+    ...PAPER_SHADOW.sm,
   },
   statsRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    zIndex: 2,
   },
   statCell: {
     flex: 1,
@@ -530,13 +614,16 @@ const styles = StyleSheet.create({
   statVertDivider: {
     width: 1,
     height: 28,
-    backgroundColor: 'rgba(56, 94, 86, 0.45)',
+    backgroundColor: PRISM_THEME.stitchFelt,
   },
   statsHorizDivider: {
-    height: 1,
-    backgroundColor: 'rgba(56, 94, 86, 0.45)',
+    height: 0,
+    borderTopWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: PRISM_THEME.stitchFelt,
     marginVertical: 6,
     marginHorizontal: 8,
+    zIndex: 2,
   },
   statValue: {
     fontSize: 17,
@@ -564,6 +651,7 @@ const styles = StyleSheet.create({
   sectionLabel: {
     fontSize: 11,
     fontWeight: '900',
+    fontFamily: DISPLAY_FONT,
     letterSpacing: 1,
     color: PRISM_THEME.textMuted,
   },
@@ -580,23 +668,38 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
     borderRadius: 8,
     backgroundColor: PRISM_THEME.feltSurface,
+    borderWidth: 1,
+    borderColor: PRISM_THEME.stitchFelt,
   },
   voucherChipText: {
     fontSize: 11,
     fontWeight: '800',
     color: PRISM_THEME.textPrimary,
   },
+  shareOuter: {
+    position: 'relative',
+    marginTop: 5,
+  },
   shareCard: {
+    position: 'relative',
     backgroundColor: PRISM_THEME.feltSurface,
     borderRadius: 14,
+    borderWidth: 1.5,
+    borderColor: PRISM_THEME.feltBorder,
+    borderBottomWidth: 3.5,
+    borderBottomColor: PRISM_THEME.feltDeep,
     padding: 12,
+    paddingTop: 15,
     gap: 10,
+    overflow: 'hidden',
+    ...PAPER_SHADOW.sm,
   },
   shareHeaderRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 6,
+    zIndex: 2,
   },
   shareSubNote: {
     fontSize: 11,
@@ -604,49 +707,25 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   sharePreviewBox: {
-    backgroundColor: PRISM_THEME.feltDeep,
+    backgroundColor: PAPER.cream,
     borderRadius: 10,
+    borderWidth: 1.5,
+    borderColor: PAPER.kraftDark,
     padding: 11,
+    zIndex: 2,
   },
   sharePreviewText: {
     fontSize: 12,
     lineHeight: 18,
-    color: PRISM_THEME.textPrimary,
+    color: PAPER.ink,
     fontFamily: MONO_FONT,
-  },
-  shareBtn: {
-    minHeight: 44,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: 'rgba(200, 155, 30, 0.6)',
-    borderBottomWidth: 3,
-    borderBottomColor: PRISM_THEME.feltDeep,
-    backgroundColor: PRISM_THEME.feltElevated,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 7,
-    paddingHorizontal: 14,
-  },
-  shareBtnCopied: {
-    backgroundColor: PRISM_THEME.econGreen,
-    borderColor: PRISM_THEME.econGreen,
-    borderBottomColor: '#059669',
-  },
-  shareBtnText: {
-    fontSize: 13,
-    fontWeight: '900',
-    color: PRISM_THEME.gold,
-  },
-  shareBtnTextCopied: {
-    color: PRISM_THEME.feltBg,
   },
   stickyDock: {
     paddingHorizontal: 16,
     paddingTop: 10,
     backgroundColor: PRISM_THEME.feltDeep,
-    borderTopWidth: 1,
-    borderTopColor: 'rgba(56, 94, 86, 0.5)',
+    borderTopWidth: 1.5,
+    borderTopColor: PRISM_THEME.stitchFelt,
     alignItems: 'center',
   },
   stickyDockInner: {
@@ -654,50 +733,17 @@ const styles = StyleSheet.create({
     maxWidth: 640,
     gap: 8,
   },
-  primaryCta: {
-    minHeight: 50,
-    borderRadius: 13,
-    backgroundColor: PRISM_THEME.gold,
-    borderWidth: 2,
-    borderColor: '#FFF3C4',
-    borderBottomWidth: 4,
-    borderBottomColor: PRISM_THEME.goldDark,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    paddingHorizontal: 16,
-  },
-  primaryCtaText: {
-    fontSize: 15,
-    fontWeight: '900',
-    color: PRISM_THEME.feltBg,
-  },
   secondaryRow: {
     flexDirection: 'row',
     gap: 8,
   },
-  secondaryCta: {
+  secondaryWrap: {
     flex: 1,
-    minHeight: 42,
-    borderRadius: 10,
-    backgroundColor: PRISM_THEME.feltSurface,
-    borderWidth: 1,
-    borderColor: 'rgba(56, 94, 86, 0.6)',
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 5,
-    paddingHorizontal: 10,
+    minWidth: 0,
   },
-  secondaryCtaText: {
-    fontSize: 13,
-    fontWeight: '800',
-    color: PRISM_THEME.textPrimary,
-  },
-  pressed: {
-    opacity: 0.88,
-    transform: [{ scale: 0.97 }],
+  secondaryBtnText: {
+    fontSize: 12.5,
+    letterSpacing: 0.2,
   },
 });
 

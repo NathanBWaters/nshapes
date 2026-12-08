@@ -34,9 +34,18 @@ import { useParticles } from '@/hooks/useParticles';
 import type { AttributeName, Card, CardReward, FreePlayDifficulty, Shape } from '@/types';
 import { cardBgPatternMeta, cardColorLabel, useColorblind } from '@/utils/cardColors';
 import { formatShapeName } from '@/utils/cardVisuals';
-import { COLORS, RADIUS } from '@/utils/colors';
+import { PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { formatRemainingTimeLeft } from '@/utils/timeFormat';
 import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
+import {
+  PaperRibbon,
+  PaperSurface,
+  PaperTextureLayer,
+  ScallopedHeader,
+  StitchedButton,
+  WashiTape,
+  type PaperRibbonTone,
+} from '@/components/papercraft';
 import { FreePlayRecordsStorage, type FreePlayRecords } from '@/utils/freePlayStorage';
 import { ATTRIBUTE_SCALING } from '@/utils/gameConfig';
 import { calculatePlayerTotalStats, initializePlayer } from '@/utils/gameDefinitions';
@@ -828,6 +837,8 @@ const FreePlayMode: React.FC<FreePlayModeProps> = ({
           style={[styles.dailyDock, { paddingBottom: Math.max(12, insets.bottom + 8) }]}
           testID="freeplay-mode-dock"
         >
+          <PaperTextureLayer tone="cream" opacity={0.55} />
+          <View pointerEvents="none" style={styles.dailyDockStitch} />
           {hasZenStats && (
             <View style={styles.zenBestsRow} testID="freeplay-zen-bests">
               <Text style={styles.zenBestText} numberOfLines={1}>
@@ -851,27 +862,39 @@ const FreePlayMode: React.FC<FreePlayModeProps> = ({
               startDailyScoreAttack(dailyDateKey);
             }}
             style={({ pressed }) => [
-              styles.dailyCard,
+              styles.dailyPressable,
               pressed && styles.pressed,
               WEB_POINTER,
             ]}
           >
-            <View style={styles.dailyIconBox}>
-              <Icon name="lorc/stopwatch" size={20} color={COLORS.canvasWhite} noShadow />
-            </View>
-            <View style={styles.dailyTextWrap}>
-              <Text style={styles.dailyTitle} numberOfLines={1}>
-                Daily 3-Min
-              </Text>
-              <Text style={styles.dailySub} numberOfLines={1}>
-                {todayEntry
-                  ? `Best ${todayEntry.bestSets} (${todayEntry.bestSetsPerMin}/m) · ${records.dailyStreak}d streak`
-                  : `${dailyDateKey} · Same deck daily`}
-              </Text>
-            </View>
-            <View style={styles.dailyPlayBtn}>
-              <Text style={styles.dailyPlayBtnText}>3:00 ▶</Text>
-            </View>
+            <PaperSurface
+              tone="teal"
+              stitched
+              elevation="md"
+              radius={14}
+              borderWidth={1.5}
+              borderColor={PAPER.tealDark}
+              style={styles.dailySurface}
+              contentStyle={styles.dailyCardContent}
+            >
+              <View style={styles.dailyIconBox}>
+                <Icon name="lorc/stopwatch" size={20} color={PAPER.cream} noShadow />
+              </View>
+              <View style={styles.dailyTextWrap}>
+                <Text style={styles.dailyTitle} numberOfLines={1}>
+                  Daily 3-Min
+                </Text>
+                <Text style={styles.dailySub} numberOfLines={1}>
+                  {todayEntry
+                    ? `Best ${todayEntry.bestSets} (${todayEntry.bestSetsPerMin}/m) · ${records.dailyStreak}d streak`
+                    : `${dailyDateKey} · Same deck daily`}
+                </Text>
+              </View>
+              <View style={styles.dailyPlayBtn}>
+                <View pointerEvents="none" style={styles.dailyPlayBtnStitch} />
+                <Text style={styles.dailyPlayBtnText}>3:00 ▶</Text>
+              </View>
+            </PaperSurface>
           </Pressable>
         </View>
       </View>
@@ -881,6 +904,16 @@ const FreePlayMode: React.FC<FreePlayModeProps> = ({
   // ── 2. Daily 3-Minute Score Attack Results Screen ──
   if (subMode === 'daily' && dailyResults) {
     const { evaluation, shareCard, isNewBest } = dailyResults;
+    const medalRibbonTone: PaperRibbonTone =
+      evaluation.medal === 'starfall'
+        ? 'purple'
+        : evaluation.medal === 'gold'
+          ? 'gold'
+          : evaluation.medal === 'silver'
+            ? 'navy'
+            : evaluation.medal === 'bronze'
+              ? 'terracotta'
+              : 'teal';
     return (
       <View
         style={[
@@ -889,6 +922,7 @@ const FreePlayMode: React.FC<FreePlayModeProps> = ({
         ]}
         testID="freeplay-daily-results"
       >
+        <PaperTextureLayer tone="cream" opacity={0.78} />
         {notification && (
           <Notification
             message={notification.message}
@@ -897,53 +931,83 @@ const FreePlayMode: React.FC<FreePlayModeProps> = ({
             onClose={() => setNotification(null)}
           />
         )}
-        <View style={styles.resultsTopBar}>
-          <TouchableOpacity
-            testID="freeplay-daily-back"
-            onPress={returnToHub}
-            style={styles.resultsBackBtn}
-            accessibilityLabel="Back to Free Play hub"
-          >
-            <Icon name="ui/back-arrow" size={16} color={COLORS.canvasWhite} noShadow />
-            <Text style={styles.resultsBackText}>Hub</Text>
-          </TouchableOpacity>
-          <Text style={styles.resultsEyebrow}>DAILY MEADOW · {dailyDateKey}</Text>
-          <View style={{ width: 58 }} />
-        </View>
+        <ScallopedHeader
+          tone="teal"
+          eyebrow={`DAILY MEADOW · ${dailyDateKey}`}
+          title="Daily Results"
+          style={styles.resultsHeader}
+          leftSlot={
+            <TouchableOpacity
+              testID="freeplay-daily-back"
+              onPress={returnToHub}
+              hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+              style={styles.resultsBackBtn}
+              accessibilityRole="button"
+              accessibilityLabel="Back to Free Play hub"
+            >
+              <View pointerEvents="none" style={styles.resultsBackStitch} />
+              <Icon name="ui/back-arrow" size={15} color={PAPER.ink} noShadow />
+              <Text style={styles.resultsBackText}>Hub</Text>
+            </TouchableOpacity>
+          }
+        />
 
         <ScrollView
+          style={styles.resultsScroll}
           contentContainerStyle={[
             styles.resultsBody,
             { paddingBottom: Math.max(24, insets.bottom + 16) },
           ]}
         >
-          <View style={styles.medalHero}>
-            <Text style={styles.medalEmoji}>{evaluation.medalEmoji}</Text>
-            <View style={[styles.medalPill, { backgroundColor: evaluation.medalColor }]}>
-              <Text style={styles.medalPillText}>
-                {evaluation.medalLabel.toUpperCase()} MEDAL{isNewBest ? ' · NEW BEST!' : ''}
+          <View style={styles.medalHeroHost}>
+            <WashiTape variant="gold" angle={-3} width={66} height={15} style={styles.medalTape} />
+            <PaperSurface
+              tone="cream"
+              stitched
+              foldedCorner="br"
+              elevation="md"
+              radius={16}
+              style={styles.medalHeroSurface}
+              contentStyle={styles.medalHeroContent}
+            >
+              <Text style={styles.medalEmoji}>{evaluation.medalEmoji}</Text>
+              <PaperRibbon
+                tone={medalRibbonTone}
+                size="sm"
+                stitched
+                label={`${evaluation.medalLabel.toUpperCase()} MEDAL${isNewBest ? ' · NEW BEST!' : ''}`}
+                style={styles.medalRibbon}
+                textStyle={styles.medalPillText}
+              />
+              <Text style={styles.resultsBigSets}>
+                {evaluation.sets} {evaluation.sets === 1 ? 'Match' : 'Matches'} Found
               </Text>
-            </View>
-            <Text style={styles.resultsBigSets}>
-              {evaluation.sets} {evaluation.sets === 1 ? 'Match' : 'Matches'} Found
-            </Text>
-            <Text style={styles.resultsPace}>
-              {evaluation.setsPerMin} Matches/min · {evaluation.mistakes}{' '}
-              {evaluation.mistakes === 1 ? 'Mistake' : 'Mistakes'} · Best Streak {evaluation.bestStreak}
-            </Text>
-            <Text testID="freeplay-daily-time-left" style={styles.resultsTimeLeft}>
-              Timer: {formatRemainingTimeLeft(dailySecondsLeft)}
-            </Text>
-            {evaluation.nextMedalLabel && (
-              <Text style={styles.nextMedalHint}>
-                {evaluation.setsToNextMedal} more {evaluation.setsToNextMedal === 1 ? 'Match' : 'Matches'} to reach{' '}
-                {evaluation.nextMedalLabel}!
+              <Text style={styles.resultsPace}>
+                {evaluation.setsPerMin} Matches/min · {evaluation.mistakes}{' '}
+                {evaluation.mistakes === 1 ? 'Mistake' : 'Mistakes'} · Best Streak {evaluation.bestStreak}
               </Text>
-            )}
+              <Text testID="freeplay-daily-time-left" style={styles.resultsTimeLeft}>
+                Timer: {formatRemainingTimeLeft(dailySecondsLeft)}
+              </Text>
+              {evaluation.nextMedalLabel && (
+                <Text style={styles.nextMedalHint}>
+                  {evaluation.setsToNextMedal} more {evaluation.setsToNextMedal === 1 ? 'Match' : 'Matches'} to reach{' '}
+                  {evaluation.nextMedalLabel}!
+                </Text>
+              )}
+            </PaperSurface>
           </View>
 
           {/* GSP-Style Positive Percentile Framing Card */}
-          <View style={styles.powerCard} testID="freeplay-daily-power">
+          <PaperSurface
+            testID="freeplay-daily-power"
+            tone="navy"
+            stitched
+            elevation="md"
+            radius={14}
+            style={styles.powerCardSurface}
+            contentStyle={styles.powerCardContent}
+          >
             <Text style={styles.powerEyebrow}>{evaluation.tierName.toUpperCase()}</Text>
             <Text style={styles.powerValue}>
               Pattern Power {evaluation.patternPower.toLocaleString('en-US')}
@@ -954,50 +1018,57 @@ const FreePlayMode: React.FC<FreePlayModeProps> = ({
             <View style={styles.percentileTrack}>
               <View style={[styles.percentileFill, { width: `${evaluation.percentile}%` }]} />
             </View>
-          </View>
+          </PaperSurface>
 
           {/* Spoiler-Free Share Card */}
-          <View style={styles.shareBox} testID="freeplay-daily-share-card">
+          <PaperSurface
+            testID="freeplay-daily-share-card"
+            tone="cream"
+            centerCrease
+            stitched
+            elevation="sm"
+            radius={14}
+            style={styles.shareBoxSurface}
+            contentStyle={styles.shareBoxContent}
+          >
             <Text style={styles.shareLabel}>SPOILER-FREE SHARE CARD</Text>
             <Text style={styles.sharePreview}>{shareCard}</Text>
-            <TouchableOpacity
+            <StitchedButton
               testID="freeplay-daily-copy-share"
               onPress={handleCopyDailyShare}
-              style={[styles.copyBtn, copiedShare && styles.copyBtnDone]}
-              accessibilityRole="button"
+              variant={copiedShare ? 'teal' : 'gold'}
+              size="md"
+              fullWidth
+              icon="lorc/scroll-unfurled"
+              label={copiedShare ? 'Copied Share Card ✓' : 'Copy Share Card'}
               accessibilityLabel="Copy Daily Meadow share card"
-            >
-              <Icon
-                name="lorc/scroll-unfurled"
-                size={15}
-                color={copiedShare ? COLORS.canvasWhite : COLORS.deepOnyx}
-                noShadow
-              />
-              <Text style={[styles.copyBtnText, copiedShare && styles.copyBtnTextDone]}>
-                {copiedShare ? 'Copied Share Card ✓' : 'Copy Share Card'}
-              </Text>
-            </TouchableOpacity>
-          </View>
+            />
+          </PaperSurface>
 
           <View style={styles.resultsActions}>
-            <TouchableOpacity
+            <StitchedButton
               testID="freeplay-daily-replay"
               onPress={() => startDailyScoreAttack(dailyDateKey)}
-              style={styles.primaryActionBtn}
-            >
-              <Text style={styles.primaryActionText}>Replay Today&apos;s Cards</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
+              variant="gold"
+              size="md"
+              fullWidth
+              label="Replay Today's Cards"
+              textStyle={styles.primaryActionText}
+            />
+            <StitchedButton
               testID="freeplay-daily-to-zen"
               onPress={returnToHub}
-              style={styles.secondaryActionBtn}
-            >
-              <Text style={styles.secondaryActionText}>Switch to Relaxed Free Play</Text>
-            </TouchableOpacity>
+              variant="cream"
+              size="md"
+              fullWidth
+              label="Switch to Relaxed Free Play"
+              textStyle={styles.secondaryActionText}
+            />
             <TouchableOpacity
               testID="freeplay-daily-exit-menu"
               onPress={onExit}
               style={styles.ghostActionBtn}
+              accessibilityRole="button"
             >
               <Text style={styles.ghostActionText}>Return to Main Menu</Text>
             </TouchableOpacity>
@@ -1039,6 +1110,7 @@ const FreePlayMode: React.FC<FreePlayModeProps> = ({
       ]}
       testID="free-play-screen"
     >
+      <PaperTextureLayer tone="cream" opacity={0.72} />
       {notification && (
         <Notification
           message={notification.message}
@@ -1070,6 +1142,7 @@ const FreePlayMode: React.FC<FreePlayModeProps> = ({
 
       {subMode === 'daily' && liveDailyEval && (
         <View style={styles.dailyHudBar} testID="freeplay-daily-hud">
+          <View pointerEvents="none" style={styles.dailyHudStitch} />
           <View
             style={[
               styles.timerPill,
@@ -1077,15 +1150,15 @@ const FreePlayMode: React.FC<FreePlayModeProps> = ({
               dailySecondsLeft <= 10 && styles.timerPillUrgent,
             ]}
           >
-            <Icon name="lorc/stopwatch" size={14} color={COLORS.canvasWhite} noShadow />
+            <Icon name="lorc/stopwatch" size={14} color={PAPER.cream} noShadow />
             <Text style={styles.timerText} testID="freeplay-daily-timer">
               {formatClock(dailySecondsLeft)}
             </Text>
           </View>
-          <Text style={styles.hudChip}>
+          <Text style={styles.hudChip} numberOfLines={1}>
             {liveDailyEval.medalEmoji} {liveDailyEval.medalLabel}
           </Text>
-          <Text style={styles.hudChip}>{liveDailyEval.setsPerMin}/min</Text>
+          <Text style={styles.hudChip} numberOfLines={1}>{liveDailyEval.setsPerMin}/min</Text>
           <TouchableOpacity
             testID="freeplay-daily-finish-now"
             onPress={finalizeDailyRun}
@@ -1138,49 +1211,69 @@ const FreePlayMode: React.FC<FreePlayModeProps> = ({
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: COLORS.paperBeige,
+    position: 'relative',
+    backgroundColor: PAPER.creamDeep,
   },
   hubFlex: {
     flex: 1,
     minHeight: 0,
   },
   dailyDock: {
-    backgroundColor: COLORS.ivoryCard,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: 'rgba(56, 56, 56, 0.16)',
+    position: 'relative',
+    backgroundColor: PAPER.cream,
+    borderTopWidth: 1.5,
+    borderTopColor: PAPER.kraftDark,
     paddingHorizontal: 16,
-    paddingTop: 10,
+    paddingTop: 11,
     gap: 8,
     alignItems: 'center',
+    overflow: 'hidden',
+  },
+  dailyDockStitch: {
+    position: 'absolute',
+    top: 3,
+    left: 6,
+    right: 6,
+    height: 0,
+    borderTopWidth: 1.1,
+    borderStyle: 'dashed',
+    borderColor: PAPER.stitchDark,
   },
   zenBestsRow: {
     width: '100%',
     maxWidth: 540,
-    paddingHorizontal: 4,
-    paddingVertical: 1,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 999,
+    backgroundColor: PAPER.creamDeep,
+    borderWidth: 1,
+    borderColor: PAPER.kraft,
+    zIndex: 2,
   },
   zenBestText: {
     fontSize: 11,
     fontWeight: '700',
-    color: COLORS.slateCharcoal,
-    opacity: 0.72,
+    color: PAPER.inkMuted,
     textAlign: 'center',
     fontFamily: MONO_FONT,
     fontVariant: ['tabular-nums'],
   },
-  dailyCard: {
+  dailyPressable: {
     width: '100%',
     maxWidth: 540,
+    zIndex: 2,
+  },
+  dailySurface: {
+    width: '100%',
+    borderBottomWidth: 4,
+    borderBottomColor: '#113A34',
+  },
+  dailyCardContent: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    backgroundColor: COLORS.tealSurface,
-    borderRadius: RADIUS.module,
-    borderWidth: 1.5,
-    borderBottomWidth: 3,
-    borderColor: '#0A5852',
-    paddingHorizontal: 12,
-    paddingVertical: 10,
+    paddingHorizontal: 13,
+    paddingVertical: 11,
   },
   pressed: {
     transform: [{ scale: 0.98 }],
@@ -1189,10 +1282,13 @@ const styles = StyleSheet.create({
   dailyIconBox: {
     width: 38,
     height: 38,
-    borderRadius: 9,
-    backgroundColor: 'rgba(255, 255, 255, 0.16)',
+    borderRadius: 10,
+    backgroundColor: 'rgba(251, 246, 234, 0.16)',
+    borderWidth: 1,
+    borderColor: 'rgba(251, 246, 234, 0.34)',
     alignItems: 'center',
     justifyContent: 'center',
+    flexShrink: 0,
   },
   dailyTextWrap: {
     flex: 1,
@@ -1203,119 +1299,168 @@ const styles = StyleSheet.create({
     fontFamily: DISPLAY_FONT,
     fontSize: 14.5,
     fontWeight: '900',
-    color: COLORS.canvasWhite,
+    color: '#FFFFFF',
     textTransform: 'uppercase',
-    letterSpacing: 0.5,
+    letterSpacing: 0.6,
   },
   dailySub: {
     fontFamily: BODY_FONT,
     fontSize: 11.5,
     fontWeight: '600',
-    color: COLORS.canvasWhite,
-    opacity: 0.86,
+    color: '#E4F4F0',
   },
   dailyPlayBtn: {
-    backgroundColor: COLORS.actionYellow,
-    borderRadius: 8,
-    paddingHorizontal: 10,
+    position: 'relative',
+    backgroundColor: PAPER.gold,
+    borderRadius: 9,
+    borderWidth: 1.5,
+    borderBottomWidth: 3,
+    borderColor: PAPER.goldEdge,
+    borderBottomColor: '#9B7012',
+    paddingHorizontal: 11,
     paddingVertical: 7,
+    flexShrink: 0,
+    ...PAPER_SHADOW.sm,
+  },
+  dailyPlayBtnStitch: {
+    position: 'absolute',
+    top: 2.5,
+    right: 2.5,
+    bottom: 2.5,
+    left: 2.5,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: 'rgba(116, 79, 14, 0.48)',
   },
   dailyPlayBtnText: {
     fontSize: 12,
     fontWeight: '900',
-    color: COLORS.deepOnyx,
+    color: PAPER.ink,
     fontFamily: MONO_FONT,
     fontVariant: ['tabular-nums'],
   },
   dailyHudBar: {
+    position: 'relative',
     flexDirection: 'row',
     alignItems: 'center',
     flexWrap: 'nowrap',
     gap: 8,
-    backgroundColor: '#FFFBEB',
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: 'rgba(56, 56, 56, 0.16)',
+    backgroundColor: '#FAF1D6',
+    borderBottomWidth: 1.5,
+    borderBottomColor: PAPER.kraftDark,
     paddingHorizontal: 10,
-    paddingVertical: 5,
+    paddingVertical: 6,
+    zIndex: 2,
+  },
+  dailyHudStitch: {
+    position: 'absolute',
+    left: 6,
+    right: 6,
+    bottom: 2,
+    height: 0,
+    borderBottomWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: PAPER.stitchDark,
   },
   timerPill: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: COLORS.tealSurface,
+    backgroundColor: PAPER.teal,
+    borderWidth: 1,
+    borderColor: PAPER.tealDark,
     borderRadius: 999,
     paddingHorizontal: 9,
     paddingVertical: 3,
+    flexShrink: 0,
   },
   timerPillWarn: {
-    backgroundColor: '#C2410C',
+    backgroundColor: PAPER.terracotta,
+    borderColor: '#8E350E',
   },
   timerPillUrgent: {
-    backgroundColor: '#DC2626',
+    backgroundColor: PAPER.crimson,
+    borderColor: PAPER.crimsonDark,
   },
   timerText: {
-    color: COLORS.canvasWhite,
+    color: '#FFFFFF',
     fontSize: 12.5,
     fontWeight: '900',
     fontFamily: MONO_FONT,
     fontVariant: ['tabular-nums'],
   },
   hudChip: {
+    flexShrink: 1,
     fontSize: 11.5,
     fontWeight: '800',
-    color: COLORS.slateCharcoal,
+    color: PAPER.ink,
     fontFamily: MONO_FONT,
     fontVariant: ['tabular-nums'],
   },
   finishNowBtn: {
     marginLeft: 'auto',
-    backgroundColor: COLORS.paperBeige,
+    backgroundColor: PAPER.cream,
     borderRadius: 8,
-    paddingHorizontal: 9,
+    borderWidth: 1.25,
+    borderBottomWidth: 2.5,
+    borderColor: PAPER.kraftRim,
+    paddingHorizontal: 10,
     paddingVertical: 4,
+    flexShrink: 0,
   },
   finishNowText: {
-    fontFamily: BODY_FONT,
+    fontFamily: DISPLAY_FONT,
     fontSize: 11,
     fontWeight: '800',
-    color: COLORS.slateCharcoal,
+    color: PAPER.ink,
     textTransform: 'uppercase',
+    letterSpacing: 0.4,
   },
   boardContainer: {
     flex: 1,
     minHeight: 0,
+    zIndex: 1,
   },
-  resultsTopBar: {
-    minHeight: 48,
-    backgroundColor: COLORS.logicTeal,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderBottomWidth: 2,
-    borderBottomColor: COLORS.slateCharcoal,
+  resultsHeader: {
+    zIndex: 6,
   },
   resultsBackBtn: {
+    position: 'relative',
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: 'rgba(0,0,0,0.2)',
-    borderRadius: RADIUS.button,
+    backgroundColor: PAPER.cream,
+    borderRadius: 9,
+    borderWidth: 1.5,
+    borderBottomWidth: 3,
+    borderColor: PAPER.kraftRim,
+    borderBottomColor: PAPER.corrugated,
     paddingHorizontal: 10,
     paddingVertical: 6,
+    ...PAPER_SHADOW.sm,
+  },
+  resultsBackStitch: {
+    position: 'absolute',
+    top: 2.5,
+    right: 2.5,
+    bottom: 2.5,
+    left: 2.5,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: PAPER.stitchDark,
   },
   resultsBackText: {
-    color: COLORS.canvasWhite,
+    fontFamily: DISPLAY_FONT,
+    color: PAPER.ink,
     fontSize: 11.5,
     fontWeight: '800',
     textTransform: 'uppercase',
   },
-  resultsEyebrow: {
-    color: COLORS.canvasWhite,
-    fontSize: 12.5,
-    fontWeight: '900',
-    letterSpacing: 1.2,
+  resultsScroll: {
+    flex: 1,
+    zIndex: 1,
   },
   resultsBody: {
     padding: 16,
@@ -1324,186 +1469,164 @@ const styles = StyleSheet.create({
     width: '100%',
     alignSelf: 'center',
   },
-  medalHero: {
-    backgroundColor: COLORS.canvasWhite,
-    borderRadius: RADIUS.module,
-    borderWidth: 3,
-    borderBottomWidth: 6,
-    borderColor: COLORS.slateCharcoal,
+  medalHeroHost: {
+    position: 'relative',
+    paddingTop: 7,
+  },
+  medalTape: {
+    position: 'absolute',
+    top: 0,
+    alignSelf: 'center',
+    zIndex: 12,
+  },
+  medalHeroSurface: {
+    width: '100%',
+  },
+  medalHeroContent: {
     padding: 18,
+    paddingTop: 20,
     alignItems: 'center',
-    gap: 6,
+    gap: 7,
   },
   medalEmoji: {
     fontSize: 42,
   },
-  medalPill: {
-    borderRadius: 999,
-    paddingHorizontal: 12,
-    paddingVertical: 4,
+  medalRibbon: {
+    alignSelf: 'center',
+    maxWidth: '100%',
   },
   medalPillText: {
-    color: COLORS.canvasWhite,
     fontSize: 11,
-    fontWeight: '900',
-    letterSpacing: 1,
+    letterSpacing: 0.9,
   },
   resultsBigSets: {
+    fontFamily: DISPLAY_FONT,
     fontSize: 28,
     fontWeight: '900',
-    color: COLORS.deepOnyx,
+    color: PAPER.ink,
+    textAlign: 'center',
   },
   resultsPace: {
+    fontFamily: BODY_FONT,
     fontSize: 12.5,
     fontWeight: '700',
-    color: COLORS.slateCharcoal,
+    color: PAPER.inkMuted,
     textAlign: 'center',
+    flexShrink: 1,
   },
   resultsTimeLeft: {
     fontSize: 11.5,
     fontWeight: '900',
-    color: '#0F766E',
+    color: PAPER.teal,
     fontFamily: MONO_FONT,
     marginTop: 2,
   },
   nextMedalHint: {
+    fontFamily: BODY_FONT,
     fontSize: 11.5,
     fontWeight: '800',
-    color: '#0F766E',
+    color: PAPER.teal,
     marginTop: 2,
+    textAlign: 'center',
   },
-  powerCard: {
-    backgroundColor: '#1E293B',
-    borderRadius: RADIUS.module,
-    borderWidth: 2.5,
-    borderBottomWidth: 5,
-    borderColor: COLORS.deepOnyx,
-    padding: 14,
+  powerCardSurface: {
+    width: '100%',
+  },
+  powerCardContent: {
+    padding: 15,
     gap: 5,
     alignItems: 'center',
   },
   powerEyebrow: {
-    fontSize: 10,
+    fontFamily: DISPLAY_FONT,
+    fontSize: 10.5,
     fontWeight: '900',
     letterSpacing: 1.6,
-    color: COLORS.actionYellow,
+    color: PAPER.goldLight,
   },
   powerValue: {
     fontSize: 21,
     fontWeight: '900',
-    color: COLORS.canvasWhite,
+    color: PAPER.cream,
     fontFamily: MONO_FONT,
+    textAlign: 'center',
   },
   powerPercentile: {
+    fontFamily: BODY_FONT,
     fontSize: 13,
     fontWeight: '800',
-    color: '#99F6E4',
+    color: '#A7E8DC',
+    textAlign: 'center',
   },
   percentileTrack: {
     width: '100%',
-    height: 8,
+    height: 9,
     borderRadius: 999,
-    backgroundColor: 'rgba(255,255,255,0.16)',
+    backgroundColor: 'rgba(251, 246, 234, 0.16)',
+    borderWidth: 1,
+    borderColor: 'rgba(251, 246, 234, 0.2)',
     overflow: 'hidden',
     marginTop: 4,
   },
   percentileFill: {
     height: '100%',
-    backgroundColor: COLORS.actionYellow,
+    backgroundColor: PAPER.gold,
     borderRadius: 999,
   },
-  shareBox: {
-    backgroundColor: COLORS.canvasWhite,
-    borderRadius: RADIUS.module,
-    borderWidth: 2,
-    borderColor: COLORS.slateCharcoal,
-    padding: 12,
-    gap: 8,
+  shareBoxSurface: {
+    width: '100%',
+  },
+  shareBoxContent: {
+    padding: 13,
+    gap: 9,
   },
   shareLabel: {
-    fontSize: 10,
+    fontFamily: DISPLAY_FONT,
+    fontSize: 10.5,
     fontWeight: '900',
     letterSpacing: 1.2,
-    color: COLORS.slateCharcoal,
-    opacity: 0.7,
+    color: PAPER.inkMuted,
   },
   sharePreview: {
-    backgroundColor: COLORS.paperBeige,
-    borderRadius: 8,
+    backgroundColor: PAPER.creamDeep,
+    borderRadius: 9,
     borderWidth: 1.5,
-    borderColor: '#D6CFC4',
+    borderColor: PAPER.kraftDark,
     padding: 10,
     fontSize: 11.5,
     lineHeight: 17,
-    color: COLORS.deepOnyx,
+    color: PAPER.ink,
     fontFamily: MONO_FONT,
   },
-  copyBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    backgroundColor: COLORS.actionYellow,
-    borderRadius: RADIUS.button,
-    borderWidth: 2,
-    borderBottomWidth: 4,
-    borderColor: COLORS.slateCharcoal,
-    paddingVertical: 10,
-    paddingHorizontal: 14,
-  },
-  copyBtnDone: {
-    backgroundColor: '#0F766E',
-  },
-  copyBtnText: {
-    fontSize: 13,
-    fontWeight: '900',
-    color: COLORS.deepOnyx,
-  },
-  copyBtnTextDone: {
-    color: COLORS.canvasWhite,
-  },
   resultsActions: {
-    gap: 8,
-  },
-  primaryActionBtn: {
-    backgroundColor: COLORS.actionYellow,
-    borderRadius: RADIUS.button,
-    borderWidth: 2,
-    borderBottomWidth: 4,
-    borderColor: COLORS.slateCharcoal,
-    paddingVertical: 12,
-    alignItems: 'center',
+    gap: 9,
   },
   primaryActionText: {
-    fontSize: 14,
+    fontFamily: DISPLAY_FONT,
+    fontSize: 14.5,
     fontWeight: '900',
-    color: COLORS.deepOnyx,
+    color: PAPER.ink,
     textTransform: 'uppercase',
-    letterSpacing: 0.6,
-  },
-  secondaryActionBtn: {
-    backgroundColor: COLORS.canvasWhite,
-    borderRadius: RADIUS.button,
-    borderWidth: 2,
-    borderBottomWidth: 4,
-    borderColor: COLORS.slateCharcoal,
-    paddingVertical: 11,
-    alignItems: 'center',
+    letterSpacing: 0.7,
   },
   secondaryActionText: {
-    fontSize: 13,
+    fontFamily: DISPLAY_FONT,
+    fontSize: 13.5,
     fontWeight: '800',
-    color: COLORS.slateCharcoal,
+    color: PAPER.ink,
+    letterSpacing: 0.4,
   },
   ghostActionBtn: {
+    minHeight: 44,
     paddingVertical: 10,
     alignItems: 'center',
+    justifyContent: 'center',
   },
   ghostActionText: {
+    fontFamily: BODY_FONT,
     fontSize: 12.5,
     fontWeight: '700',
-    color: COLORS.slateCharcoal,
-    opacity: 0.78,
+    color: PAPER.inkMuted,
   },
 });
 

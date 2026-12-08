@@ -18,6 +18,7 @@ import GameBoard from '@/components/GameBoard';
 import HintButton from '@/components/HintButton';
 import Icon, { type IconName } from '@/components/Icon';
 import { MotionModal } from '@/components/MotionModal';
+import { CorrugatedFrame, PaperTextureLayer, PaperTitle } from '@/components/papercraft';
 import { RollingNumber } from '@/components/RollingNumber';
 import { PauseAudioPills, SettingsSheet } from '@/components/SettingsSheet';
 import { SongSwitcherPill } from '@/components/SongSwitcherPill';
@@ -35,7 +36,7 @@ import { KEY_PRIORITY, useKeyboardNav } from '@/hooks/useKeyboardNav';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { useEnemyConductor } from '@/hooks/useEnemyConductor';
 import { useFighterConductor } from '@/hooks/useFighterConductor';
-import { COLORS } from '@/utils/colors';
+import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
 import {
   triggerEvolutionHaptic,
   triggerHealHaptic,
@@ -45,7 +46,7 @@ import {
   triggerParryHaptic,
 } from '@/utils/haptics';
 import { formatCardTraitValue, formatChallengeText, getColorblindMode, useColorblind } from '@/utils/cardColors';
-import { MONO_FONT } from '@/utils/fonts';
+import { DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
 import { EASE, MS, OVERLAP } from '@/utils/motion';
 import { recordComponentRender, registerInterval } from '@/utils/perfWatchdog';
 import {
@@ -127,7 +128,7 @@ import { counterForWeapon } from '../fx/GearBelt';
 import { buildAllLiveEvolutions, isLiveEvoPermanent, resolveEvolutionLifecycle } from '../ui/evolutionViewModel';
 import { beltSynergyAttrSetWithOrder } from '../loadout';
 import { Banner } from '../fx/visuals';
-import { Btn, DARK, INK, PopIn, TONE } from './ui';
+import { Btn, INK, PopIn, TONE } from './ui';
 import {
   ChallengeStrip,
   CompactChallengePill,
@@ -2570,7 +2571,7 @@ const AdventureRun: React.FC<Props> = ({
         st.root,
         isWide && st.rootWide,
         {
-          backgroundColor: biome.colors.sky,
+          backgroundColor: PAPER.creamDeep,
           paddingTop: insets.top,
           paddingLeft: insets.left,
           paddingRight: insets.right,
@@ -2580,6 +2581,7 @@ const AdventureRun: React.FC<Props> = ({
       ]}
       onLayout={e => setStage({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}
     >
+      <PaperTextureLayer tone="cream" opacity={0.58} />
       {/* What every anchor is measured against: the stage's own top-left corner */}
       <View ref={attachStageRootRef} collapsable={false} pointerEvents="none" style={StyleSheet.absoluteFill} />
       {/* ── HUD ─────────────────────────────────────────── */}
@@ -2591,6 +2593,7 @@ const AdventureRun: React.FC<Props> = ({
         ]}
         onLayout={e => setHudHeight(e.nativeEvent.layout.height)}
       >
+        <PaperTextureLayer tone="cream" opacity={0.45} />
         {/* Band 1: Top Perimeter Bar — Pause, Foe Name, Goal/Clock, and sleek HP bar */}
         <View style={st.hudTop}>
           {!isReplayClean && (
@@ -2602,6 +2605,7 @@ const AdventureRun: React.FC<Props> = ({
               accessibilityRole="button"
               accessibilityLabel="Pause"
             >
+              <View pointerEvents="none" style={st.pauseStitch} />
               <Text style={st.pauseText}>II</Text>
             </TouchableOpacity>
           )}
@@ -4023,13 +4027,13 @@ const AdventureRun: React.FC<Props> = ({
       )}
       {opening && effects && !practice && anchors.rect('board') && (
         <View style={st.openingLayer} pointerEvents="none" testID="run-opening">
-          <Banner rect={anchors.rect('board')!} text={level.isBoss ? 'BOSS FIGHT!' : 'FIGHT!'} color={level.isBoss ? '#9F1239' : COLORS.deepOnyx} delay={120} />
+          <Banner rect={anchors.rect('board')!} text={level.isBoss ? 'BOSS FIGHT!' : 'FIGHT!'} color={level.isBoss ? PAPER.crimson : PAPER.gold} delay={120} />
         </View>
       )}
       {/* Non-blocking wave transition banner between waves */}
       {autoWaveIntermission && anchors.rect('board') && (
         <View style={st.openingLayer} pointerEvents="none" testID="run-wave-banner">
-          <Banner rect={anchors.rect('board')!} text={`WAVE ${run.wave + 2}!`} color={COLORS.deepOnyx} delay={0} />
+          <Banner rect={anchors.rect('board')!} text={`WAVE ${run.wave + 2}!`} color={PAPER.teal} delay={0} />
         </View>
       )}
       {!ended && fx.cutIn && (() => {
@@ -4138,6 +4142,8 @@ const AdventureRun: React.FC<Props> = ({
             >
               {aboutHud && !centerTip && <View style={st.tipArrow} />}
               <View style={[st.tipCard, maxTipH ? { maxHeight: maxTipH } : null]}>
+                <PaperTextureLayer tone="navy" opacity={0.68} />
+                <View pointerEvents="none" style={st.tipStitch} />
                 <View style={st.tipRule} />
                 <View style={st.tipBody}>
                   <ScrollView style={st.tipScroll} contentContainerStyle={st.tipScrollContent} bounces={false} showsVerticalScrollIndicator={false}>
@@ -4192,12 +4198,22 @@ const AdventureRun: React.FC<Props> = ({
       >
         <View style={st.overlay}>
           <TouchableOpacity testID="pause-backdrop" style={StyleSheet.absoluteFill} activeOpacity={1} onPress={() => setPaused(false)} accessibilityLabel="Resume fight" />
-          <PopIn style={[st.panel, { maxHeight: modalMaxH }]}>
-            <Text style={st.panelTitle}>PAUSED</Text>
-            <Text style={[st.panelSub, { fontSize: scaleText(14, textScale) }]}>
-              {chrome?.pauseSubtitle ?? `${formatBattleTitle(level.id)} · ${formatVsFoe(run.foeName, practice)}`}
-            </Text>
-            <ScrollView style={st.panelScroll} contentContainerStyle={st.panelScrollContent} bounces={false} showsVerticalScrollIndicator={false}>
+          <PopIn style={[st.panelWrap, { maxHeight: modalMaxH }]}>
+            <CorrugatedFrame
+              innerTone="cream"
+              stitched
+              showStackedPages={false}
+              framePadding={7}
+              corrugatedDepth={6}
+              style={st.frameOuter}
+              innerStyle={[st.panel, { maxHeight: modalMaxH - 16 }]}
+            >
+              <PaperTextureLayer tone="cream" opacity={0.42} />
+              <PaperTitle text="PAUSED" size="md" color={PAPER.ink} style={st.pauseTitleWrap} />
+              <Text style={[st.panelSub, { fontSize: scaleText(14, textScale) }]}>
+                {chrome?.pauseSubtitle ?? `${formatBattleTitle(level.id)} · ${formatVsFoe(run.foeName, practice)}`}
+              </Text>
+              <ScrollView style={st.panelScroll} contentContainerStyle={st.panelScrollContent} bounces={false} showsVerticalScrollIndicator={false}>
               {/* Fight stats moved out of active play into Pause summary with registered Icon */}
               {showDamageHud && (run.totalDamage > 0 || run.biggestHit > 0 || run.matches > 0) && (
                 <View style={st.pauseStatsRow} testID="pause-battle-summary">
@@ -4302,8 +4318,9 @@ const AdventureRun: React.FC<Props> = ({
                     : (effects ? 'Effects on: animations and battle bursts play in full.' : 'Effects off: numbers only, with instant hits.')}
                 </Text>
               )}
-            </ScrollView>
-            <Btn testID="pause-resume" label="Resume" onPress={() => setPaused(false)} />
+              </ScrollView>
+              <Btn testID="pause-resume" label="Resume" onPress={() => setPaused(false)} />
+            </CorrugatedFrame>
           </PopIn>
         </View>
       </MotionModal>
@@ -4316,42 +4333,53 @@ const AdventureRun: React.FC<Props> = ({
         onRequestClose={dismissFirstMismatch}
       >
         <View style={st.overlay} testID="first-mismatch-modal">
-          <PopIn style={[st.panel, st.mismatchPanel, { maxHeight: modalMaxH }]}>
-            <View style={st.mismatchHead}>
-              <Icon name="lorc/cross-mark" size={20} color="#B91C1C" />
-              <Text style={st.mismatchTitle}>Not a Match — Here’s Why</Text>
-            </View>
-            {firstMismatchCards && firstMismatchCards.length === 3 && (
-              <>
-                <View style={st.mismatchCardsRow} testID="first-mismatch-cards">
-                  {firstMismatchCards.map(c => (
-                    <View key={c.id} style={st.mismatchCardBox} pointerEvents="none">
-                      {CAN_RENDER_SVG_CARDS ? (
-                        <CardView card={{ ...c, selected: false }} onClick={NOOP} disabled effects={false} />
-                      ) : (
-                        <View style={st.mismatchFallbackCard}>
-                          <Text style={st.mismatchFallbackText} numberOfLines={2}>
-                            {describeSingleCardTraits(c, run.attributes, colorblind).map(p => p.label).join(' · ')}
-                          </Text>
-                        </View>
-                      )}
-                    </View>
-                  ))}
-                </View>
-                <TraitChecks
-                  attributes={run.attributes}
-                  checks={evaluateTripleTraits(firstMismatchCards, run.attributes, colorblind)}
-                  added={traitAddedBy(level)}
-                />
-                <Text style={st.mismatchExplain} testID="first-mismatch-explain">
-                  {explainInvalidPick(firstMismatchCards, run.attributes, run.fighter, colorblind)}
-                </Text>
-                <Text style={st.mismatchRule}>
-                  Each trait must be ALL the same or ALL different across the 3 cards — never 2 alike and 1 odd!
-                </Text>
-              </>
-            )}
-            <Btn testID="first-mismatch-dismiss" label="Got it!" onPress={() => { sfx('click'); dismissFirstMismatch(); }} />
+          <PopIn style={[st.panelWrap, { maxHeight: modalMaxH }]}>
+            <CorrugatedFrame
+              innerTone="cream"
+              stitched
+              showStackedPages={false}
+              framePadding={7}
+              corrugatedDepth={6}
+              style={st.frameOuter}
+              innerStyle={[st.panel, st.mismatchPanel, { maxHeight: modalMaxH - 16 }]}
+            >
+              <PaperTextureLayer tone="cream" opacity={0.42} />
+              <View style={st.mismatchHead}>
+                <Icon name="lorc/cross-mark" size={20} color={PAPER.crimsonDark} />
+                <Text style={st.mismatchTitle}>Not a Match — Here’s Why</Text>
+              </View>
+              {firstMismatchCards && firstMismatchCards.length === 3 && (
+                <>
+                  <View style={st.mismatchCardsRow} testID="first-mismatch-cards">
+                    {firstMismatchCards.map(c => (
+                      <View key={c.id} style={st.mismatchCardBox} pointerEvents="none">
+                        {CAN_RENDER_SVG_CARDS ? (
+                          <CardView card={{ ...c, selected: false }} onClick={NOOP} disabled effects={false} />
+                        ) : (
+                          <View style={st.mismatchFallbackCard}>
+                            <Text style={st.mismatchFallbackText} numberOfLines={2}>
+                              {describeSingleCardTraits(c, run.attributes, colorblind).map(p => p.label).join(' · ')}
+                            </Text>
+                          </View>
+                        )}
+                      </View>
+                    ))}
+                  </View>
+                  <TraitChecks
+                    attributes={run.attributes}
+                    checks={evaluateTripleTraits(firstMismatchCards, run.attributes, colorblind)}
+                    added={traitAddedBy(level)}
+                  />
+                  <Text style={st.mismatchExplain} testID="first-mismatch-explain">
+                    {explainInvalidPick(firstMismatchCards, run.attributes, run.fighter, colorblind)}
+                  </Text>
+                  <Text style={st.mismatchRule}>
+                    Each trait must be ALL the same or ALL different across the 3 cards — never 2 alike and 1 odd!
+                  </Text>
+                </>
+              )}
+              <Btn testID="first-mismatch-dismiss" label="Got it!" onPress={() => { sfx('click'); dismissFirstMismatch(); }} />
+            </CorrugatedFrame>
           </PopIn>
         </View>
       </MotionModal>
@@ -4371,43 +4399,54 @@ const AdventureRun: React.FC<Props> = ({
       <MotionModal visible={!!inspect} interactive={!!inspect} transparent onRequestClose={() => setInspect(null)}>
         <View style={st.overlay} testID="weapon-inspect-modal">
           <TouchableOpacity testID="inspect-backdrop" style={StyleSheet.absoluteFill} activeOpacity={1} onPress={() => setInspect(null)} accessibilityLabel="Close weapon details" />
-          <PopIn style={[st.panel, { padding: 12, maxHeight: modalMaxH }]}>
-            <ScrollView style={st.panelScroll} contentContainerStyle={st.panelScrollContent} bounces={false} showsVerticalScrollIndicator={false}>
-              {inspect && (() => {
-                const liveIdx = run.weapons.findIndex(w => w.id === inspect.id);
-                const liveWeapon = liveIdx >= 0 ? run.weapons[liveIdx] : inspect;
-                const inspectMirrorTarget =
-                  liveWeapon.id === UNDERSTUDY_ID
-                    ? liveIdx > 0 && run.weapons[liveIdx - 1]?.id !== UNDERSTUDY_ID
-                      ? run.weapons[liveIdx - 1]
-                      : null
-                    : undefined;
-                return (
-                  <WeaponExplainer
-                    weapon={liveWeapon}
-                    build={run.weaponBuilds[inspect.id]}
-                    growth={run.growth}
-                    counter={counterForWeapon(liveWeapon, enemyCounters)}
-                    evolutionMode={hasAnyEvoUnlocked ? 'live' : 'none'}
-                    liveEvolution={liveEvoByWeapon.get(liveWeapon.id) ?? null}
-                    equippedEvolutionId={run.equippedEvolutions?.[liveWeapon.id] ?? null}
-                    unlockedEvolutionIds={run.unlockedWeaponEvolutions}
-                    evolutionUnlockContext={run.level.id.startsWith('spire-') ? 'summit' : 'adventure'}
-                    beltSynergyIds={beltSynergyAttrSetWithOrder(beltWeaponIds, liveWeapon.id)}
-                    mirroredWeapon={inspectMirrorTarget}
-                    evolutionLabTier={startSave.upgrades?.evolution_lab ?? 0}
-                    defaultOpen
-                  />
-                );
-              })()}
-              {showInspectGuardTip && (
-                <View style={st.inspectGuardTip} testID="hud-inspect-guard-tip">
-                  <Icon name="lorc/light-bulb" size={14} color="#92400E" />
-                  <Text style={st.inspectGuardTipText}>Tip: Hold any chip or tap ? on the Score bar to inspect mid-Match.</Text>
-                </View>
-              )}
-            </ScrollView>
-            <Btn testID="inspect-close" label="Back to the fight" onPress={() => setInspect(null)} />
+          <PopIn style={[st.panelWrap, { maxHeight: modalMaxH }]}>
+            <CorrugatedFrame
+              innerTone="cream"
+              stitched
+              showStackedPages={false}
+              framePadding={7}
+              corrugatedDepth={6}
+              style={st.frameOuter}
+              innerStyle={[st.panel, { padding: 12, maxHeight: modalMaxH - 16 }]}
+            >
+              <PaperTextureLayer tone="cream" opacity={0.4} />
+              <ScrollView style={st.panelScroll} contentContainerStyle={st.panelScrollContent} bounces={false} showsVerticalScrollIndicator={false}>
+                {inspect && (() => {
+                  const liveIdx = run.weapons.findIndex(w => w.id === inspect.id);
+                  const liveWeapon = liveIdx >= 0 ? run.weapons[liveIdx] : inspect;
+                  const inspectMirrorTarget =
+                    liveWeapon.id === UNDERSTUDY_ID
+                      ? liveIdx > 0 && run.weapons[liveIdx - 1]?.id !== UNDERSTUDY_ID
+                        ? run.weapons[liveIdx - 1]
+                        : null
+                      : undefined;
+                  return (
+                    <WeaponExplainer
+                      weapon={liveWeapon}
+                      build={run.weaponBuilds[inspect.id]}
+                      growth={run.growth}
+                      counter={counterForWeapon(liveWeapon, enemyCounters)}
+                      evolutionMode={hasAnyEvoUnlocked ? 'live' : 'none'}
+                      liveEvolution={liveEvoByWeapon.get(liveWeapon.id) ?? null}
+                      equippedEvolutionId={run.equippedEvolutions?.[liveWeapon.id] ?? null}
+                      unlockedEvolutionIds={run.unlockedWeaponEvolutions}
+                      evolutionUnlockContext={run.level.id.startsWith('spire-') ? 'summit' : 'adventure'}
+                      beltSynergyIds={beltSynergyAttrSetWithOrder(beltWeaponIds, liveWeapon.id)}
+                      mirroredWeapon={inspectMirrorTarget}
+                      evolutionLabTier={startSave.upgrades?.evolution_lab ?? 0}
+                      defaultOpen
+                    />
+                  );
+                })()}
+                {showInspectGuardTip && (
+                  <View style={st.inspectGuardTip} testID="hud-inspect-guard-tip">
+                    <Icon name="lorc/light-bulb" size={14} color="#92400E" />
+                    <Text style={st.inspectGuardTipText}>Tip: Hold any chip or tap ? on the Score bar to inspect mid-Match.</Text>
+                  </View>
+                )}
+              </ScrollView>
+              <Btn testID="inspect-close" label="Back to the fight" onPress={() => setInspect(null)} />
+            </CorrugatedFrame>
           </PopIn>
         </View>
       </MotionModal>
@@ -4441,9 +4480,9 @@ const AdventureRun: React.FC<Props> = ({
 const st = StyleSheet.create({
   root: { flex: 1 },
   rootWide: { flexDirection: 'row' },
-  hud: { backgroundColor: COLORS.canvasWhite, borderBottomWidth: 1.5, borderBottomColor: '#2B2623', paddingHorizontal: 8, paddingTop: 3, paddingBottom: 3, gap: 3, zIndex: 20 },
-  hudCompact: { paddingTop: 2.5, paddingBottom: 2, gap: 2 },
-  hudWide: { borderBottomWidth: 0, borderRightWidth: 2, borderRightColor: INK, paddingHorizontal: 12, paddingTop: 12, paddingBottom: 12, gap: 8, justifyContent: 'flex-start', minHeight: 0, overflow: 'hidden' },
+  hud: { position: 'relative', backgroundColor: PAPER.cream, borderBottomWidth: 1.5, borderBottomColor: PAPER.kraftDark, paddingHorizontal: 8, paddingTop: 3, paddingBottom: 4, gap: 3, zIndex: 20, ...PAPER_SHADOW.sm },
+  hudCompact: { paddingTop: 2.5, paddingBottom: 2.5, gap: 2 },
+  hudWide: { borderBottomWidth: 0, borderRightWidth: 2, borderRightColor: PAPER.kraftRim, paddingHorizontal: 12, paddingTop: 12, paddingBottom: 12, gap: 8, justifyContent: 'flex-start', minHeight: 0, overflow: 'hidden' },
   hudWideShort: { paddingHorizontal: 8, paddingTop: 6, paddingBottom: 6, gap: 5 },
   hudPortraitBody: { flexGrow: 0, flexShrink: 0, overflow: 'visible' },
   hudWideScroll: { flex: 1, minHeight: 0 },
@@ -4463,45 +4502,51 @@ const st = StyleSheet.create({
     justifyContent: 'center',
     gap: 2.5,
     minWidth: 42,
-    height: 20,
-    paddingHorizontal: 5,
+    height: 21,
+    paddingHorizontal: 6,
     borderRadius: 999,
-    backgroundColor: COLORS.paperBeige,
-    borderWidth: 1,
-    borderColor: '#C9C2B8',
+    backgroundColor: PAPER.cream,
+    borderWidth: 1.25,
+    borderBottomWidth: 2,
+    borderColor: PAPER.kraftDark,
     flexShrink: 0,
+    ...PAPER_SHADOW.sm,
   },
   topClockText: { fontSize: 11, fontWeight: '900', color: INK, fontVariant: ['tabular-nums'] },
-  topClockTextWarn: { color: '#B91C1C' },
-  bossTag: { fontWeight: '900', fontSize: 11, letterSpacing: 0.8, color: INK, backgroundColor: COLORS.actionYellow, borderWidth: 1, borderColor: INK, borderRadius: 4, paddingHorizontal: 4, overflow: 'hidden' },
-  collapsedChallengePill: { marginLeft: 'auto', flexDirection: 'row', alignItems: 'center', gap: 2.5, backgroundColor: COLORS.paperBeige, borderRadius: 999, borderWidth: 1.5, borderColor: INK, paddingHorizontal: 6, paddingVertical: 1 },
+  topClockTextWarn: { color: PAPER.crimsonDark },
+  bossTag: { fontWeight: '900', fontSize: 11, letterSpacing: 0.8, color: INK, backgroundColor: PAPER.gold, borderWidth: 1.2, borderColor: PAPER.goldEdge, borderRadius: 4, paddingHorizontal: 4.5, overflow: 'hidden' },
+  collapsedChallengePill: { marginLeft: 'auto', flexDirection: 'row', alignItems: 'center', gap: 2.5, backgroundColor: PAPER.cream, borderRadius: 999, borderWidth: 1.5, borderBottomWidth: 2, borderColor: PAPER.kraftDark, paddingHorizontal: 6, paddingVertical: 1, ...PAPER_SHADOW.sm },
   compactChallengePill: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 3,
-    height: 20,
-    paddingHorizontal: 5,
+    height: 21,
+    paddingHorizontal: 6,
     borderRadius: 999,
-    backgroundColor: COLORS.paperBeige,
-    borderWidth: 1,
-    borderColor: '#C9C2B8',
+    backgroundColor: PAPER.cream,
+    borderWidth: 1.25,
+    borderBottomWidth: 2,
+    borderColor: PAPER.kraftDark,
     flexShrink: 0,
+    ...PAPER_SHADOW.sm,
   },
   compactChallengePillTall: {
     height: 29,
     borderRadius: 8,
     paddingHorizontal: 8,
     borderWidth: 1.5,
-    borderColor: '#C9C2B8',
+    borderBottomWidth: 2.5,
+    borderColor: PAPER.kraftDark,
+    backgroundColor: PAPER.cream,
   },
   compactChallengeVal: { flexShrink: 1, fontSize: 11, fontWeight: '900', color: INK, fontVariant: ['tabular-nums'] },
-  compactChallengeValMet: { color: '#0F766E' },
-  statusPill: { marginLeft: 'auto', flexDirection: 'row', alignItems: 'center', gap: 3, maxWidth: '58%', backgroundColor: COLORS.paperBeige, borderRadius: 999, borderWidth: 1, borderColor: '#C9C2B8', paddingHorizontal: 6, paddingVertical: 1 },
+  compactChallengeValMet: { color: PAPER.teal },
+  statusPill: { marginLeft: 'auto', flexDirection: 'row', alignItems: 'center', gap: 3, maxWidth: '58%', backgroundColor: PAPER.cream, borderRadius: 999, borderWidth: 1.2, borderBottomWidth: 2, borderColor: PAPER.kraftDark, paddingHorizontal: 6, paddingVertical: 1 },
   statusPillText: { flexShrink: 1, fontSize: 11, fontWeight: '800', color: INK, fontVariant: ['tabular-nums'] },
-  // The battle stage: a strip of the world the fight happens in
-  stage: { borderRadius: 11, borderWidth: 1.5, borderColor: '#2B2623', paddingHorizontal: 8, paddingTop: 3, paddingBottom: 2.5, overflow: 'visible' },
-  stageCompact: { borderRadius: 9, paddingHorizontal: 7, paddingTop: 2, paddingBottom: 2 },
+  // The battle stage: a 3D papercraft-diorama shadowbox window
+  stage: { borderRadius: 11, borderWidth: 2, borderBottomWidth: 3, borderColor: PAPER.kraftRim, borderBottomColor: PAPER.corrugated, paddingHorizontal: 8, paddingTop: 3, paddingBottom: 5, overflow: 'visible', ...PAPER_SHADOW.sm },
+  stageCompact: { borderRadius: 9, paddingHorizontal: 7, paddingTop: 2, paddingBottom: 4 },
   heroStageMeta: { flexDirection: 'column', alignItems: 'flex-start', justifyContent: 'flex-end', gap: 2.5, paddingBottom: 2, flexShrink: 1 },
   heroStageChips: { flexDirection: 'row', alignItems: 'center', gap: 3, flexWrap: 'nowrap' },
   stageMicroChip: {
@@ -4509,11 +4554,13 @@ const st = StyleSheet.create({
     alignItems: 'center',
     gap: 2.5,
     height: 22,
-    paddingHorizontal: 5,
+    paddingHorizontal: 6,
     borderRadius: 999,
-    borderWidth: 1,
-    borderColor: '#B8B0A4',
-    backgroundColor: 'rgba(255, 253, 245, 0.92)',
+    borderWidth: 1.5,
+    borderBottomWidth: 2,
+    borderColor: '#D2C0A4',
+    backgroundColor: PAPER.stickerWhite,
+    ...PAPER_SHADOW.sm,
   },
   // (the sky gradient, horizon silhouette, and ground are clipped cleanly to the stage's rounded corners)
   stageClip: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, borderRadius: 10, overflow: 'hidden' },
@@ -4534,18 +4581,19 @@ const st = StyleSheet.create({
   compactBubbleSlot: { width: '100%', zIndex: 25, alignItems: 'center', justifyContent: 'center' },
   foeStageWrap: { position: 'relative', alignItems: 'center', justifyContent: 'flex-end' },
   bossShadowHalo: { position: 'absolute', bottom: -1, backgroundColor: 'rgba(18, 18, 18, 0.32)' },
-  pauseBtn: { width: 34, height: 34, borderRadius: 8, borderWidth: 1.5, borderColor: '#2B2623', alignItems: 'center', justifyContent: 'center', backgroundColor: COLORS.paperBeige },
+  pauseBtn: { position: 'relative', width: 35, height: 35, borderRadius: 9, borderWidth: 1.5, borderBottomWidth: 3, borderColor: '#B89668', borderBottomColor: PAPER.kraftRim, alignItems: 'center', justifyContent: 'center', backgroundColor: '#F5EBD6', ...PAPER_SHADOW.sm },
+  pauseStitch: { position: 'absolute', top: 2.5, right: 2.5, bottom: 2.5, left: 2.5, borderRadius: 6, borderWidth: 1.1, borderStyle: 'dashed', borderColor: PAPER.stitchDark },
   pauseText: { fontWeight: '900', fontSize: 12.5, color: INK, letterSpacing: -1 },
-  heartsPill: { flexDirection: 'row', alignItems: 'center', gap: 2, paddingHorizontal: 5.5, paddingVertical: 1, borderRadius: 999, borderWidth: 1, borderColor: '#6B655D', backgroundColor: 'rgba(255, 253, 245, 0.94)' },
+  heartsPill: { flexDirection: 'row', alignItems: 'center', gap: 2.5, paddingHorizontal: 6.5, paddingVertical: 1.5, borderRadius: 999, borderWidth: 1.5, borderBottomWidth: 2, borderColor: '#D4C2A6', backgroundColor: PAPER.stickerWhite, ...PAPER_SHADOW.sm },
   heartsPillCompact: { paddingHorizontal: 4.5, paddingVertical: 0.5 },
   heartsPillInline: { marginBottom: 3, marginLeft: 2 },
   heartsYouTag: { fontSize: 8.5, fontWeight: '900', letterSpacing: 0.5, color: COLORS.tealSurface, marginRight: 2 },
-  youTagPill: { paddingHorizontal: 6, paddingVertical: 1, borderRadius: 999, borderWidth: 1.5, borderColor: INK, backgroundColor: '#FFFBEB' },
+  youTagPill: { paddingHorizontal: 6, paddingVertical: 1, borderRadius: 999, borderWidth: 1.5, borderColor: PAPER.kraftRim, backgroundColor: PAPER.cream },
   youTagText: { fontSize: 8.5, fontWeight: '900', letterSpacing: 0.7, color: COLORS.tealSurface },
   heartsText: { fontWeight: '900', color: INK, fontSize: 11, fontVariant: ['tabular-nums'] },
   heartsTextCompact: { fontSize: 11 },
-  foeName: { fontWeight: '900', fontSize: 13.5, color: INK, flexShrink: 1 },
-  wave: { fontWeight: '900', fontSize: 11, color: '#57534E', letterSpacing: 0.3, fontVariant: ['tabular-nums'] },
+  foeName: { fontFamily: DISPLAY_FONT, fontWeight: '900', fontSize: 14, color: INK, flexShrink: 1 },
+  wave: { fontWeight: '900', fontSize: 11, color: PAPER.inkMuted, letterSpacing: 0.3, fontVariant: ['tabular-nums'] },
   hpTrack: { height: 16, borderRadius: 4, borderWidth: 1.5, borderColor: '#2B2623', backgroundColor: '#F1E9E0', overflow: 'hidden', justifyContent: 'center', alignItems: 'center' },
   hpFill: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, transformOrigin: 'left center' },
   rivalPacePip: { position: 'absolute', top: 1, bottom: 1, width: 4, marginLeft: -2, borderRadius: 2, backgroundColor: COLORS.actionYellow, borderWidth: 1, borderColor: INK, zIndex: 4 },
@@ -4616,14 +4664,14 @@ const st = StyleSheet.create({
   threatRail: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   threatRailStacked: { flexDirection: 'column', gap: 5 },
   threatRowSlot: { flexDirection: 'row', width: '100%' },
-  wideConsole: { backgroundColor: COLORS.paperBeige, borderRadius: 10, borderWidth: 1.5, borderColor: '#D6CFC4', padding: 10, gap: 10 },
+  wideConsole: { backgroundColor: PAPER.creamDeep, borderRadius: 11, borderWidth: 1.5, borderBottomWidth: 2.5, borderColor: PAPER.kraftDark, padding: 10, gap: 10 },
   wideSongRow: { marginTop: 'auto', alignItems: 'flex-start', paddingTop: 4 },
   wideConsoleGrow: { flex: 1 },
   wideConsoleCompact: { flexShrink: 0, padding: 6, gap: 6 },
   wideConsoleBlock: { gap: 5 },
-  wideConsoleEyebrow: { fontSize: 11, fontWeight: '900', letterSpacing: 0.8, color: TONE.spent, fontVariant: ['tabular-nums'] },
+  wideConsoleEyebrow: { fontSize: 11, fontWeight: '900', letterSpacing: 0.8, color: PAPER.inkMuted, fontVariant: ['tabular-nums'] },
   wideWeaponGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 5 },
-  wideWeaponRow: { width: '48.5%', flexDirection: 'column', gap: 4, backgroundColor: COLORS.canvasWhite, borderRadius: 7, borderWidth: 1.5, borderColor: INK, paddingHorizontal: 6, paddingVertical: 5, minHeight: 38 },
+  wideWeaponRow: { width: '48.5%', flexDirection: 'column', gap: 4, backgroundColor: PAPER.cream, borderRadius: 8, borderWidth: 1.5, borderBottomWidth: 2.5, borderColor: PAPER.kraftDark, paddingHorizontal: 6, paddingVertical: 5, minHeight: 38, ...PAPER_SHADOW.sm },
   wideWeaponRowCompact: { paddingHorizontal: 5, paddingVertical: 3.5, minHeight: 30, gap: 2.5 },
   wideWeaponRowAlmost: { backgroundColor: '#FEF3C7', borderColor: '#D97706' },
   wideWeaponRowEvolved: { backgroundColor: COLORS.actionYellow, borderColor: INK },
@@ -4651,33 +4699,37 @@ const st = StyleSheet.create({
   tipDim: { position: 'absolute', left: 0, right: 0, zIndex: 299, backgroundColor: 'rgba(10,10,10,0.5)' },
   tipWrap: { position: 'absolute', left: 0, right: 0, zIndex: 300, alignItems: 'center', paddingHorizontal: 12 },
   tipArrow: { width: 18, height: 18, backgroundColor: COLORS.actionYellow, transform: [{ rotate: '45deg' }], marginBottom: -11, alignSelf: 'flex-start', marginLeft: 70 },
-  tipCard: { width: '100%', maxWidth: 460, backgroundColor: DARK.panel, borderRadius: 14, borderWidth: 1, borderColor: DARK.goldEdge(0.4), overflow: 'hidden', flexShrink: 1 },
-  tipRule: { height: 4, backgroundColor: COLORS.actionYellow },
-  tipBody: { padding: 16, gap: 12, flexShrink: 1 },
+  tipCard: { position: 'relative', width: '100%', maxWidth: 460, backgroundColor: PAPER.navy, borderRadius: 16, borderWidth: 2, borderBottomWidth: 4, borderColor: PAPER.goldDark, overflow: 'hidden', flexShrink: 1, ...PAPER_SHADOW.lg },
+  tipStitch: { position: 'absolute', top: 5, right: 5, bottom: 5, left: 5, borderRadius: 11, borderWidth: 1.5, borderStyle: 'dashed', borderColor: 'rgba(242, 199, 68, 0.45)', zIndex: 1 },
+  tipRule: { height: 4, backgroundColor: PAPER.gold },
+  tipBody: { position: 'relative', zIndex: 2, padding: 16, gap: 12, flexShrink: 1 },
   tipScroll: { flexShrink: 1, minHeight: 0 },
   tipScrollContent: { gap: 10 },
   tipHead: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  tipIcon: { width: 42, height: 42, borderRadius: 10, backgroundColor: COLORS.actionYellow, alignItems: 'center', justifyContent: 'center' },
-  tipEyebrow: { color: COLORS.actionYellow, fontWeight: '800', letterSpacing: 2, fontSize: 11, textTransform: 'uppercase' },
-  tipTitle: { color: COLORS.canvasWhite, fontWeight: '900', fontSize: 20 },
-  tipText: { color: DARK.text, fontSize: 16, lineHeight: 23 },
-  tipBtn: { backgroundColor: COLORS.actionYellow, borderRadius: 8, paddingVertical: 12, alignItems: 'center' },
-  tipBtnText: { color: INK, fontWeight: '900', letterSpacing: 1.5, textTransform: 'uppercase' },
-  overlay: { flex: 1, backgroundColor: 'rgba(18,18,18,0.6)', alignItems: 'center', justifyContent: 'center', padding: 12 },
+  tipIcon: { width: 42, height: 42, borderRadius: 10, backgroundColor: PAPER.gold, borderWidth: 1.5, borderColor: PAPER.goldEdge, alignItems: 'center', justifyContent: 'center' },
+  tipEyebrow: { color: PAPER.gold, fontWeight: '800', letterSpacing: 2, fontSize: 11, textTransform: 'uppercase' },
+  tipTitle: { fontFamily: DISPLAY_FONT, color: PAPER.cream, fontWeight: '900', fontSize: 20 },
+  tipText: { color: '#E8DFD2', fontSize: 15.5, lineHeight: 22.5 },
+  tipBtn: { backgroundColor: PAPER.gold, borderRadius: 9, borderWidth: 1.5, borderBottomWidth: 3.5, borderColor: PAPER.goldEdge, paddingVertical: 12, alignItems: 'center' },
+  tipBtnText: { fontFamily: DISPLAY_FONT, color: INK, fontWeight: '900', letterSpacing: 1.4, textTransform: 'uppercase' },
+  overlay: { flex: 1, backgroundColor: 'rgba(34, 24, 16, 0.62)', alignItems: 'center', justifyContent: 'center', padding: 12 },
+  panelWrap: { width: '100%', maxWidth: 424, flexShrink: 1 },
+  frameOuter: { width: '100%' },
   modalTargetWrap: { width: '100%', maxWidth: 420, maxHeight: '92%', flexShrink: 1 },
-  panel: { width: '100%', maxWidth: 420, maxHeight: '92%', backgroundColor: COLORS.canvasWhite, borderRadius: 14, borderWidth: 3, borderBottomWidth: 7, borderColor: INK, padding: 16, gap: 10, overflow: 'hidden' },
-  panelScroll: { flexShrink: 1, minHeight: 0 },
+  panel: { width: '100%', padding: 16, gap: 10, overflow: 'hidden' },
+  pauseTitleWrap: { alignSelf: 'center', zIndex: 2 },
+  panelScroll: { flexShrink: 1, minHeight: 0, zIndex: 2 },
   panelScrollContent: { gap: 10 },
-  panelTitle: { fontSize: 24, fontWeight: '900', color: INK, textAlign: 'center' },
-  panelSub: { fontSize: 14, color: INK, textAlign: 'center', opacity: 0.85 },
-  panelHint: { fontSize: 12, color: INK, opacity: 0.65, textAlign: 'center' },
+  panelTitle: { fontFamily: DISPLAY_FONT, fontSize: 24, fontWeight: '900', color: INK, textAlign: 'center' },
+  panelSub: { fontSize: 14, color: PAPER.inkMuted, textAlign: 'center', fontWeight: '700', zIndex: 2 },
+  panelHint: { fontSize: 12, color: PAPER.inkMuted, opacity: 0.8, textAlign: 'center' },
   pauseStatsRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: 6 },
-  pauseStatPill: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: COLORS.paperBeige, borderRadius: 999, borderWidth: 1.5, borderColor: INK, paddingHorizontal: 9, paddingVertical: 3 },
+  pauseStatPill: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: PAPER.creamDeep, borderRadius: 999, borderWidth: 1.5, borderColor: PAPER.kraftDark, paddingHorizontal: 9, paddingVertical: 3 },
   pauseStatText: { fontSize: 12, fontWeight: '900', color: INK, fontVariant: ['tabular-nums'] },
-  inspectGuardTip: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#FEF3C7', borderRadius: 8, borderWidth: 1.5, borderColor: '#D97706', paddingHorizontal: 10, paddingVertical: 6 },
-  inspectGuardTipText: { flex: 1, flexShrink: 1, fontSize: 11.5, fontWeight: '800', color: '#92400E' },
+  inspectGuardTip: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#FAF0CA', borderRadius: 8, borderWidth: 1.5, borderColor: PAPER.goldDark, paddingHorizontal: 10, paddingVertical: 6 },
+  inspectGuardTipText: { flex: 1, flexShrink: 1, fontSize: 11.5, fontWeight: '800', color: '#7D4E10' },
   gearRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, justifyContent: 'center' },
-  gearChip: { flexDirection: 'row', alignItems: 'center', gap: 4, borderWidth: 2, borderColor: INK, borderRadius: 6, paddingHorizontal: 7, paddingVertical: 4, maxWidth: 170, minHeight: 32 },
+  gearChip: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: PAPER.cream, borderWidth: 1.5, borderBottomWidth: 2.5, borderColor: PAPER.kraftDark, borderRadius: 8, paddingHorizontal: 7, paddingVertical: 4, maxWidth: 170, minHeight: 32 },
   gearText: { flexShrink: 1, fontSize: 11, fontWeight: '800', color: INK, fontVariant: ['tabular-nums'] },
   pickCard: { flexDirection: 'row', alignItems: 'center', gap: 10, borderWidth: 2.5, borderBottomWidth: 4, borderRadius: 10, padding: 10, backgroundColor: COLORS.canvasWhite },
   pickIcon: { width: 46, height: 46, borderRadius: 8, borderWidth: 1.5, borderColor: INK, alignItems: 'center', justifyContent: 'center', backgroundColor: COLORS.paperBeige },

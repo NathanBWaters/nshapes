@@ -22,6 +22,7 @@ import Animated, {
   withSpring,
 } from 'react-native-reanimated';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
+import { PAPER } from '@/utils/colors';
 import { SPRING } from '@/utils/motion';
 import { UNDERSTUDY_ID } from '../../data/adventureWeapons';
 
@@ -433,13 +434,13 @@ const st = StyleSheet.create({
     right: -3,
     bottom: -3,
     left: -3,
-    borderRadius: 10,
+    borderRadius: 11,
     borderWidth: 2.5,
     borderStyle: 'dashed',
-    borderColor: '#0F766E',
-    backgroundColor: 'rgba(255, 222, 0, 0.24)',
-    shadowColor: '#FFDE00',
-    shadowOpacity: 0.7,
+    borderColor: PAPER.teal,
+    backgroundColor: 'rgba(242, 199, 68, 0.28)',
+    shadowColor: PAPER.gold,
+    shadowOpacity: 0.65,
     shadowRadius: 4,
     shadowOffset: { width: 0, height: 0 },
   },

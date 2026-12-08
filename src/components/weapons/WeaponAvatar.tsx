@@ -12,6 +12,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { Circle, G, Line, Path, Polygon, Svg } from 'react-native-svg';
 import { Sparkle4 } from '@/components/illustration/primitives';
+import { PaperSticker } from '@/components/papercraft/PaperSticker';
 import { useAppActive } from '@/hooks/useAppActive';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { Weapon, WeaponRarity } from '@/types';
@@ -60,6 +61,8 @@ interface WeaponAvatarProps {
   triggerKey?: number;
   /** Optional callback when tapped in `interactive` mode */
   onPress?: () => void;
+  /** Wrap weapon artwork in a crisp `2px` `#FBF8F1` die-cut sticker border (default `true`). */
+  paperCutout?: boolean;
   /** Optional container style */
   style?: StyleProp<ViewStyle>;
   /** Optional testID */
@@ -429,6 +432,7 @@ export const WeaponAvatar: React.FC<WeaponAvatarProps> = ({
   interactive = false,
   triggerKey,
   onPress,
+  paperCutout = true,
   style,
   testID,
 }) => {
@@ -878,7 +882,9 @@ export const WeaponAvatar: React.FC<WeaponAvatarProps> = ({
       {!primaryInFront && primaryBurstNode}
 
       <Animated.View style={[StyleSheet.absoluteFill, artworkAnimatedStyle]}>
-        <WeaponArtwork name={weaponName} rarity={resolvedRarity} />
+        <PaperSticker borderPx={2} enabled={paperCutout} fill>
+          <WeaponArtwork name={weaponName} rarity={resolvedRarity} />
+        </PaperSticker>
       </Animated.View>
 
       {primaryInFront && primaryBurstNode}

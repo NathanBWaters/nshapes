@@ -27,7 +27,7 @@ import Icon from '@/components/Icon';
 import { WeaponAvatar } from '@/components/weapons';
 import { useAppActive } from '@/hooks/useAppActive';
 import type { Weapon } from '@/types';
-import { COLORS } from '@/utils/colors';
+import { COLORS, PAPER, PAPER_RIM, PAPER_SHADOW } from '@/utils/colors';
 import { EASE, exitMs, MS, SCALE, SPRING } from '@/utils/motion';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import { growthStacks, type GrowthState } from '../data/weaponGrowth';
@@ -46,9 +46,9 @@ export const FEEDBACK_HOLD_MS = 2000;
 const FEEDBACK_RING_DELAY_MS = 320;
 
 const BADGE_BG: Record<BeltBadge['kind'], string> = {
-  flat: '#0E7490',
-  mult: '#DC2626',
-  fx: '#D97706',
+  flat: '#1E6F9A',
+  mult: PAPER.crimson,
+  fx: PAPER.terracotta,
 };
 
 const SPECIAL_EFFECT_COUNTER: Partial<Record<NonNullable<Weapon['specialEffect']>, ActiveWeaponCounter['type']>> = {
@@ -516,6 +516,17 @@ const BeltItem: React.FC<BeltItemProps> = ({
           accessibilityLabel={`${a11yParts.join(', ')}: ${guardPress ? 'hold to inspect' : 'what it does'}`}
           testID={`belt-${weapon.id}`}
         >
+          {/* Warm top catchlight & stitched dashed inner kraft border (t1_out_03.jpg) */}
+          <View pointerEvents="none" style={st.tileTopRim} />
+          <View
+            pointerEvents="none"
+            style={[
+              st.stitchFrame,
+              isActive && st.stitchFrameEvolved,
+              isAlmostReady && st.stitchFrameAlmost,
+            ]}
+          />
+
           {/* GPU-composited top charging bar during sustained hold-for-feedback */}
           {onFeedback && !guardPress && (
             <Animated.View
@@ -800,28 +811,63 @@ const st = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     paddingBottom: 5,
-    borderRadius: 8,
+    borderRadius: 9,
     borderWidth: 1.5,
-    borderColor: '#57534E',
-    backgroundColor: COLORS.paperBeige,
+    borderBottomWidth: 3,
+    borderColor: PAPER.kraftDark,
+    borderBottomColor: PAPER.kraftRim,
+    backgroundColor: PAPER.cream,
     overflow: 'visible',
+    ...PAPER_SHADOW.sm,
+  },
+  tileTopRim: {
+    position: 'absolute',
+    top: 0,
+    left: 2,
+    right: 2,
+    height: 1,
+    backgroundColor: PAPER_RIM.light,
+    borderRadius: 8,
+  },
+  stitchFrame: {
+    position: 'absolute',
+    top: 2.5,
+    right: 2.5,
+    bottom: 2.5,
+    left: 2.5,
+    borderRadius: 6,
+    borderWidth: 1.1,
+    borderStyle: 'dashed',
+    borderColor: PAPER.stitchDark,
+    zIndex: 1,
+  },
+  stitchFrameEvolved: {
+    borderColor: 'rgba(130, 88, 12, 0.55)',
+  },
+  stitchFrameAlmost: {
+    borderColor: 'rgba(180, 83, 9, 0.55)',
   },
   itemAlmostReady: {
     backgroundColor: '#FEF3C7',
-    borderColor: '#D97706',
+    borderColor: '#C98A1A',
+    borderBottomColor: '#9E680E',
   },
   itemEvolved: {
-    backgroundColor: COLORS.actionYellow,
+    backgroundColor: PAPER.gold,
     borderWidth: 2,
-    borderColor: COLORS.slateCharcoal,
+    borderBottomWidth: 3.5,
+    borderColor: PAPER.goldEdge,
+    borderBottomColor: PAPER.ink,
   },
   itemCooldown: {
     backgroundColor: '#E5E7EB',
-    borderColor: '#9CA3AF',
+    borderColor: '#B5A690',
+    borderBottomColor: '#8E7F6B',
   },
   itemCountered: {
-    borderColor: '#DC2626',
-    backgroundColor: '#FEE2E2',
+    borderColor: PAPER.crimson,
+    borderBottomColor: PAPER.crimsonDark,
+    backgroundColor: '#FAE2E0',
   },
   anticipationRim: {
     ...StyleSheet.absoluteFillObject,

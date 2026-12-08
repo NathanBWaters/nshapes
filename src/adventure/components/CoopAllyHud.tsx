@@ -28,7 +28,7 @@ import { COOP_MAX_PLAYERS } from '@/coop/protocol';
 import { useAppActive } from '@/hooks/useAppActive';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import type { CharacterName } from '@/types';
-import { COLORS } from '@/utils/colors';
+import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { EASE, MS } from '@/utils/motion';
 import { parseCoopLoadout, type CoopWardrobeWirePayload } from '@/rig/wardrobeStore';
 import type { CoopAllyStatus, CoopCombatGiftKind } from '../types';
@@ -599,13 +599,15 @@ const st = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 3,
-    backgroundColor: 'rgba(255, 253, 247, 0.94)',
+    backgroundColor: PAPER.stickerWhite,
     borderRadius: 999,
-    borderWidth: 1.25,
-    borderColor: INK,
-    paddingHorizontal: 5,
+    borderWidth: 1.5,
+    borderBottomWidth: 2,
+    borderColor: '#D4C2A6',
+    paddingHorizontal: 5.5,
     paddingVertical: 1,
     maxWidth: '100%',
+    ...PAPER_SHADOW.sm,
   },
   chipRowCompact: {
     gap: 2.5,
@@ -660,18 +662,20 @@ const st = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 3,
-    backgroundColor: '#FEF08A',
+    backgroundColor: PAPER.goldLight,
     borderRadius: 999,
     borderWidth: 1.5,
-    borderColor: '#B45309',
+    borderBottomWidth: 2,
+    borderColor: PAPER.goldEdge,
     paddingHorizontal: 6,
     paddingVertical: 1.5,
+    ...PAPER_SHADOW.sm,
   },
   rescueText: {
     flexShrink: 1,
     fontSize: 9.5,
     fontWeight: '900',
-    color: '#78350F',
+    color: '#6C450B',
     letterSpacing: 0.2,
     fontVariant: ['tabular-nums'],
   },
@@ -684,17 +688,18 @@ const st = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 3,
-    backgroundColor: COLORS.actionYellow,
+    backgroundColor: PAPER.gold,
     borderRadius: 999,
     borderWidth: 1.5,
     borderBottomWidth: 2.5,
-    borderColor: INK,
-    paddingHorizontal: 6,
+    borderColor: PAPER.goldEdge,
+    paddingHorizontal: 6.5,
     paddingVertical: 2,
+    ...PAPER_SHADOW.sm,
   },
   giftHealBtn: {
-    backgroundColor: '#FFE4E6',
-    borderColor: '#9F1239',
+    backgroundColor: PAPER.roseBanner,
+    borderColor: PAPER.crimson,
   },
   giftBtnText: {
     flexShrink: 1,
@@ -706,11 +711,11 @@ const st = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 3,
-    backgroundColor: 'rgba(245, 243, 255, 0.92)',
+    backgroundColor: PAPER.lavenderBanner,
     borderRadius: 999,
-    borderWidth: 1,
-    borderColor: '#C4B5FD',
-    paddingHorizontal: 5,
+    borderWidth: 1.2,
+    borderColor: '#AE9ACC',
+    paddingHorizontal: 5.5,
     paddingVertical: 1,
   },
   chargeText: {

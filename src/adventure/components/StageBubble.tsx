@@ -20,23 +20,24 @@ import Animated, {
   withDelay,
   withTiming,
 } from 'react-native-reanimated';
+import { WashiTape } from '@/components/papercraft';
 import { useAppActive } from '@/hooks/useAppActive';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
-import { COLORS } from '@/utils/colors';
+import { PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { ACCESSIBLE, EASE, MS, STAYS } from '@/utils/motion';
 import type { GuidanceKind } from '../coach';
 import { INK } from './ui';
 
-/** How each kind of line looks: [background, edge] */
-const TONE: Record<GuidanceKind | 'event' | 'foe', [string, string]> = {
-  lesson: ['#FFFBEB', INK],
-  opening: ['#FFFBEB', INK],
-  pair: ['#FFFBEB', INK],
-  cheer: ['#ECFDF5', COLORS.logicTeal],
-  rescue: ['#EEF6FF', '#2563EB'],
-  mistake: ['#FFF1F0', COLORS.impactOrange],
-  event: ['#FFFBEB', INK],
-  foe: ['#FFF1F0', '#9F1239'],
+/** How each kind of line looks: [paperBg, kraftEdge, speakerTabBg, speakerText] */
+const TONE: Record<GuidanceKind | 'event' | 'foe', [string, string, string, string]> = {
+  lesson: [PAPER.cream, PAPER.kraftRim, PAPER.teal, '#FFFFFF'],
+  opening: [PAPER.cream, PAPER.kraftRim, PAPER.teal, '#FFFFFF'],
+  pair: [PAPER.cream, PAPER.kraftRim, PAPER.teal, '#FFFFFF'],
+  cheer: ['#F3FAF5', PAPER.teal, PAPER.teal, '#FFFFFF'],
+  rescue: ['#EFF7FD', '#4A7CA5', '#285F8E', '#FFFFFF'],
+  mistake: ['#FDF3EE', '#C24E1A', '#C24E1A', '#FFFFFF'],
+  event: [PAPER.cream, PAPER.kraftRim, '#B4691E', '#FFFFFF'],
+  foe: [PAPER.cream, PAPER.kraftRim, PAPER.crimson, '#FFFFFF'],
 };
 
 interface Props {
@@ -74,7 +75,7 @@ const StageBubble: React.FC<Props> = ({
 }) => {
   const appActive = useAppActive();
   const reducedMotion = useReducedMotion();
-  const [bg, edge] = TONE[kind];
+  const [bg, edge, tabBg, tabText] = TONE[kind];
   const foeSide = tail === 'right' || tail === 'down-right';
 
   const opacity = useSharedValue(appActive ? 0 : 1);
@@ -149,16 +150,38 @@ const StageBubble: React.FC<Props> = ({
           { backgroundColor: bg, borderColor: edge },
         ]}
       />
+      {/* Translucent kraft/cream washi tape pinning roomy speech placards (matching t1_out_04.jpg) */}
+      {!compact && (
+        <WashiTape
+          variant={foeSide ? 'cream' : 'kraft'}
+          width={32}
+          height={10}
+          angle={foeSide ? -28 : 26}
+          opacity={0.78}
+          style={foeSide ? st.tapeTopLeft : st.tapeTopRight}
+        />
+      )}
       {speaker ? (
-        <Text
-          testID="stage-bubble-speaker"
-          style={[st.speaker, compact && st.speakerCompact, foeSide && st.speakerFoe]}
-          numberOfLines={1}
+        <View
+          style={[
+            st.speakerTab,
+            compact && st.speakerTabCompact,
+            foeSide ? st.speakerTabRight : st.speakerTabLeft,
+            { backgroundColor: tabBg },
+          ]}
         >
-          {speaker}
-        </Text>
+          <Text
+            testID="stage-bubble-speaker"
+            style={[st.speaker, compact && st.speakerCompact, { color: tabText }]}
+            numberOfLines={1}
+          >
+            {speaker}
+          </Text>
+        </View>
       ) : null}
-      <Text style={[st.text, compact && st.textCompact]} numberOfLines={maxTextLines}>{text}</Text>
+      <Text style={[st.text, compact && st.textCompact, speaker && !compact && st.textWithTab]} numberOfLines={maxTextLines}>
+        {text}
+      </Text>
     </>
   );
 
@@ -197,46 +220,69 @@ const st = StyleSheet.create({
     flexShrink: 1,
     minWidth: 0,
     maxWidth: '100%',
-    borderWidth: 2,
+    borderWidth: 1.5,
     borderBottomWidth: 3,
-    borderRadius: 12,
-    paddingHorizontal: 9,
-    paddingVertical: 4.5,
-    gap: 1.5,
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    gap: 2,
+    overflow: 'visible',
+    ...PAPER_SHADOW.sm,
   },
   bubbleCompact: {
     alignSelf: 'flex-start',
     borderWidth: 1.5,
     borderBottomWidth: 2,
-    borderRadius: 9,
+    borderRadius: 8,
     paddingHorizontal: 7,
     paddingVertical: 2.5,
     marginLeft: 4,
-    gap: 0.5,
+    gap: 1,
   },
   bubbleRight: { alignSelf: 'flex-end', marginLeft: 0, marginRight: 4 },
   tail: { position: 'absolute', width: 10, height: 10, transform: [{ rotate: '45deg' }] },
   tailCompact: { width: 7, height: 7 },
-  tailLeft: { left: -6, top: 12, borderLeftWidth: 2, borderBottomWidth: 2 },
-  tailDown: { left: 22, bottom: -7, borderRightWidth: 2, borderBottomWidth: 3 },
-  tailRight: { right: -6, top: 12, borderRightWidth: 2, borderTopWidth: 2 },
-  tailDownRight: { right: 26, bottom: -7, borderRightWidth: 2, borderBottomWidth: 3 },
+  tailLeft: { left: -6, top: 12, borderLeftWidth: 1.5, borderBottomWidth: 1.5 },
+  tailDown: { left: 22, bottom: -6.5, borderRightWidth: 1.5, borderBottomWidth: 3 },
+  tailRight: { right: -6, top: 12, borderRightWidth: 1.5, borderTopWidth: 1.5 },
+  tailDownRight: { right: 26, bottom: -6.5, borderRightWidth: 1.5, borderBottomWidth: 3 },
   tailCompactLeft: { left: -4.5, top: 9, borderLeftWidth: 1.5, borderBottomWidth: 1.5 },
   tailCompactDown: { left: 14, bottom: -5, borderRightWidth: 1.5, borderBottomWidth: 2 },
   tailCompactRight: { right: -4.5, top: 9, borderRightWidth: 1.5, borderTopWidth: 1.5 },
   tailCompactDownRight: { right: 16, bottom: -5, borderRightWidth: 1.5, borderBottomWidth: 2 },
+  tapeTopLeft: { position: 'absolute', top: -5, left: -8, zIndex: 4 },
+  tapeTopRight: { position: 'absolute', top: -5, right: -8, zIndex: 4 },
+  speakerTab: {
+    alignSelf: 'flex-start',
+    borderRadius: 5,
+    paddingHorizontal: 6,
+    paddingVertical: 1.5,
+    marginTop: -11,
+    marginBottom: 1,
+    borderWidth: 1,
+    borderColor: 'rgba(54, 41, 32, 0.25)',
+    ...PAPER_SHADOW.sm,
+  },
+  speakerTabCompact: {
+    marginTop: 0,
+    marginBottom: 0.5,
+    paddingHorizontal: 4.5,
+    paddingVertical: 0.5,
+    borderRadius: 4,
+  },
+  speakerTabLeft: { alignSelf: 'flex-start' },
+  speakerTabRight: { alignSelf: 'flex-end' },
   speaker: {
     flexShrink: 1,
-    fontSize: 9.5,
+    fontSize: 9,
     lineHeight: 11,
     fontWeight: '900',
-    letterSpacing: 0.6,
+    letterSpacing: 0.65,
     textTransform: 'uppercase',
-    color: '#9A3412',
   },
-  speakerCompact: { fontSize: 8.5, lineHeight: 10, letterSpacing: 0.4 },
-  speakerFoe: { color: '#9F1239', textAlign: 'right' },
+  speakerCompact: { fontSize: 8, lineHeight: 9.5, letterSpacing: 0.45 },
   text: { flexShrink: 1, fontSize: 12.5, lineHeight: 15.5, fontWeight: '800', color: INK },
+  textWithTab: { paddingTop: 0.5 },
   textCompact: { fontSize: 10, lineHeight: 12, fontWeight: '800' },
 });
 

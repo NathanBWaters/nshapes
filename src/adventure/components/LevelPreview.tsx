@@ -19,10 +19,19 @@ import { SCREEN_INSTANT } from '@/components/ScreenTransition';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import { band, sfx } from '@/audio';
 import { BTN_PRESS, EASE, MS, STAYS, exitMs } from '@/utils/motion';
+import { Path, Svg } from 'react-native-svg';
 import Icon from '@/components/Icon';
 import { FighterAvatar } from '@/components/fighters';
 import { WeaponAvatar } from '@/components/weapons';
-import { COLORS } from '@/utils/colors';
+import {
+  CorrugatedFrame,
+  PaperRibbon,
+  PaperSurface,
+  StitchedButton,
+  TornBanner,
+} from '@/components/papercraft';
+import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
+import { BODY_FONT, DISPLAY_FONT } from '@/utils/fonts';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import type { AttributeName, CharacterName } from '@/types';
 import type { AdventureSave, LevelDef, MechanicDef, SynergyAttrId } from '../types';
@@ -307,8 +316,22 @@ const LevelPreview: React.FC<Props> = props => {
         pointerEvents={closing ? 'none' : 'box-none'}
       >
         <TouchableOpacity style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close" />
-        <Animated.View style={[st.sheet, isShortLandscape && st.sheetCompactLandscape, sheetStyle]}>
-          <SheetContent {...props} level={shown} foeCue={foeCue} closing={closing} isShortLandscape={isShortLandscape} />
+        <Animated.View style={[st.sheetWrap, isShortLandscape && st.sheetCompactLandscape, sheetStyle]}>
+          <CorrugatedFrame
+            showStackedPages
+            innerTone="none"
+            framePadding={8}
+            radius={20}
+            style={st.clipboardFrame}
+            innerStyle={[
+              st.clipboardInner,
+              winH > 0
+                ? { maxHeight: Math.max(320, Math.round(winH * (isShortLandscape ? 0.9 : 0.88)) - 22) }
+                : null,
+            ]}
+          >
+            <SheetContent {...props} level={shown} foeCue={foeCue} closing={closing} isShortLandscape={isShortLandscape} />
+          </CorrugatedFrame>
         </Animated.View>
       </View>
     </View>
@@ -708,6 +731,8 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
     transform: [{ translateY: explainerLift.value }],
   }));
 
+  const isLoadoutTab = effectiveTab === 'loadout';
+
   const foeTaunt = level.foes[level.foes.length - 1].taunt;
   const headerScoresBtn =
     !practice && mapAndCampOpen && onOpenLeaderboard ? (
@@ -717,7 +742,10 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
           sfx('click');
           onOpenLeaderboard(adventureLeaderboardScope(level.id), undefined, undefined, { lockScope: true });
         }}
-        style={[st.scoresBtn, isShortLandscape && st.scoresBtnCompact]}
+        style={[
+          isLoadoutTab || isShortLandscape ? st.scoresMedal : st.scoresBanner,
+          isShortLandscape && st.scoresBtnCompact,
+        ]}
         hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
         activeOpacity={0.85}
         accessibilityRole="button"
@@ -727,7 +755,11 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
             : `View high scores for ${level.id}`
         }
       >
-        <Icon name="lorc/trophy" size={isShortLandscape ? 15 : 17} color="#92400E" noShadow />
+        <View
+          pointerEvents="none"
+          style={isLoadoutTab || isShortLandscape ? st.scoresMedalStitch : st.scoresBannerStitch}
+        />
+        <Icon name="lorc/trophy" size={isShortLandscape ? 15 : 18} color="#B47B10" noShadow />
       </TouchableOpacity>
     ) : null;
 
@@ -740,11 +772,10 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
       accessibilityRole="button"
       accessibilityLabel="Close battle preview"
     >
+      <View pointerEvents="none" style={st.closeStitch} />
       <Text style={st.closeText}>✕</Text>
     </TouchableOpacity>
   );
-
-  const isLoadoutTab = effectiveTab === 'loadout';
 
   // Deduplication: when LessonCard explains the battle's signature threat, hazard, or Shading Surge,
   // suppress redundant copies below so the player reads each rule strictly once.
@@ -839,6 +870,8 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
         />
       )}
 
+      <View style={[st.sheetBodyCard, !hasLoadoutTab && st.sheetBodyCardSolo]}>
+        <View pointerEvents="none" style={st.sheetBodyStitch} />
       <ScrollView
         ref={previewScrollRef}
         style={BATTLE_BRIEFING_STYLES.bodyScroll}
@@ -868,14 +901,16 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
             ) : practice ? null : deferCharmLesson ? (
               level.id === '1-4' ? (
                 <SpotlightTarget id="preview:lesson" enabled={!deferCharmLesson} scrollRef={previewScrollRef}>
-                  <View style={st.geckoCallout} testID="preview-lesson">
+                  <TornBanner tone="sky" tape="plaid" testID="preview-lesson" contentStyle={st.geckoCalloutContent}>
                     <View style={st.geckoCalloutInner} testID="preview-gecko-callout">
-                      <Icon name="caro-asercion/barn-owl" size={18} color={INK} />
+                      <View style={st.owlStickerBadge}>
+                        <Icon name="caro-asercion/barn-owl" size={20} color="#6D4C2D" noShadow />
+                      </View>
                       <Text style={st.geckoCalloutText}>
                         Watch out! Sunny Gecko flips 1 card face-down every 3 matches — make any match to flip it back!
                       </Text>
                     </View>
-                  </View>
+                  </TornBanner>
                 </SpotlightTarget>
               ) : null
             ) : (
@@ -891,12 +926,14 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
                   />
                 </SpotlightTarget>
                 {level.id === '1-4' && (
-                  <View style={st.geckoCallout} testID="preview-gecko-callout">
-                    <Icon name="caro-asercion/barn-owl" size={18} color={INK} />
+                  <TornBanner tone="sky" tape="plaid" testID="preview-gecko-callout" contentStyle={st.geckoCalloutContent}>
+                    <View style={st.owlStickerBadge}>
+                      <Icon name="caro-asercion/barn-owl" size={20} color="#6D4C2D" noShadow />
+                    </View>
                     <Text style={st.geckoCalloutText}>
                       Watch out! Sunny Gecko flips 1 card face-down every 3 matches — make any match to flip it back!
                     </Text>
-                  </View>
+                  </TornBanner>
                 )}
               </>
             )}
@@ -933,15 +970,17 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
             />
 
             {visibleFoePassives.map(({ key, fd }) => (
-              <View key={key} style={st.foePassiveRow}>
-                <Icon name="lorc/crossed-swords" size={14} color="#991B1B" noShadow />
+              <TornBanner key={key} tone="sky" tape="plaid" contentStyle={st.geckoCalloutContent}>
+                <View style={st.owlStickerBadge}>
+                  <Icon name="caro-asercion/barn-owl" size={18} color="#6D4C2D" noShadow />
+                </View>
                 <Text style={st.foePassiveText}>
                   <Text style={st.foePassiveLabel}>
-                    {level.foes.length > 1 ? `${fd.name}: ` : 'Foe Passive: '}
+                    {level.foes.length > 1 ? `${fd.name}: ` : 'Foe Trick: '}
                   </Text>
                   {fd.ability}
                 </Text>
-              </View>
+              </TornBanner>
             ))}
 
             {parrySpec ? (
@@ -952,10 +991,12 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
             {level.rules.shadingSurge && !suppressShadingSurgeNotice && <ShadingSurgeNotice />}
 
             {battleKeyUnclaimed && (
-              <View style={st.keyStakesBanner} testID="preview-key-stakes">
-                <GoldenKeyArt size={20} dimmed={false} />
+              <TornBanner tone="gold" testID="preview-key-stakes" contentStyle={st.keyStakesContent}>
+                <View style={st.keyStickerBadge}>
+                  <GoldenKeyArt size={22} dimmed={false} />
+                </View>
                 <Text style={st.keyStakesText}>Win this battle to claim a Golden Key and free a new friend!</Text>
-              </View>
+              </TornBanner>
             )}
 
             {practice && (
@@ -1478,47 +1519,55 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
 
             {/* Belt Synergy & Equipped Per-Weapon Evolutions summary strip */}
             {(beltSynergyLinks.length > 0 || (evolutionsOn && (save.unlockedWeaponEvolutions?.length ?? 0) > 0)) && (
-              <View style={st.evoBox} testID="preview-evolutions">
+              <View style={st.evoBoxWrap} testID="preview-evolutions">
                 {beltSynergyLinks.length > 0 && (
-                  <View style={{ gap: 5 }}>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                      <Icon name="lorc/linked-rings" size={14} color="#0F766E" noShadow />
-                      <Text style={st.evoHintTitle}>BELT SYNERGY LINKS</Text>
-                    </View>
+                  <View style={st.evoRibbonHeader}>
+                    <PaperRibbon
+                      tone="purple"
+                      notches="right"
+                      size="xs"
+                      icon="lorc/linked-rings"
+                      label="BELT SYNERGY LINKS"
+                      textStyle={st.evoRibbonText}
+                    />
+                  </View>
+                )}
+                <View style={st.evoBox}>
+                  {beltSynergyLinks.length > 0 && (
                     <SynergySummaryChips links={beltSynergyLinks} />
-                  </View>
-                )}
-                {evolutionsOn && (save.unlockedWeaponEvolutions?.length ?? 0) > 0 && (
-                  <View style={{ gap: 6 }}>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                      <Icon name="lorc/crystal-shine" size={15} color={TONE.combo} noShadow />
-                      <Text style={st.evoHintTitle}>
-                        {armedWeaponEvos.length > 0
-                          ? `${armedWeaponEvos.length} armed evolution${armedWeaponEvos.length === 1 ? '' : 's'} (tap to switch)`
-                          : 'No evolution armed on current belt'}
-                      </Text>
-                    </View>
-                    {armedWeaponEvos.length > 0 ? (
-                      <View style={st.armedEvoStrip}>
-                        {armedWeaponEvos.map(({ weapon, evolution }) => (
-                          <WeaponEvolutionChip
-                            key={evolution.id}
-                            weapon={weapon}
-                            evolution={evolution}
-                            labTier={loadout.evolutionLabTier}
-                            colorblind={colorblind}
-                            onPress={() => setFocusCharm(weapon.id)}
-                            testID={`preview-evo-${evolution.id}`}
-                          />
-                        ))}
+                  )}
+                  {evolutionsOn && (save.unlockedWeaponEvolutions?.length ?? 0) > 0 && (
+                    <View style={{ gap: 6 }}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                        <Icon name="lorc/crystal-shine" size={15} color={TONE.combo} noShadow />
+                        <Text style={st.evoHintTitle}>
+                          {armedWeaponEvos.length > 0
+                            ? `${armedWeaponEvos.length} armed evolution${armedWeaponEvos.length === 1 ? '' : 's'} (tap to switch)`
+                            : 'No evolution armed on current belt'}
+                        </Text>
                       </View>
-                    ) : (
-                      <Text style={[st.evoHintSub, { fontSize: scaleText(11, textScale) }]}>
-                        Equip a weapon with an unlocked Evolution, or complete Weapon Bounties at Camp.
-                      </Text>
-                    )}
-                  </View>
-                )}
+                      {armedWeaponEvos.length > 0 ? (
+                        <View style={st.armedEvoStrip}>
+                          {armedWeaponEvos.map(({ weapon, evolution }) => (
+                            <WeaponEvolutionChip
+                              key={evolution.id}
+                              weapon={weapon}
+                              evolution={evolution}
+                              labTier={loadout.evolutionLabTier}
+                              colorblind={colorblind}
+                              onPress={() => setFocusCharm(weapon.id)}
+                              testID={`preview-evo-${evolution.id}`}
+                            />
+                          ))}
+                        </View>
+                      ) : (
+                        <Text style={[st.evoHintSub, { fontSize: scaleText(11, textScale) }]}>
+                          Equip a weapon with an unlocked Evolution, or complete Weapon Bounties at Camp.
+                        </Text>
+                      )}
+                    </View>
+                  )}
+                </View>
               </View>
             )}
           </View>
@@ -1540,34 +1589,80 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
         ) : (
           <>
             {onTestLoadout && !practice && (
-              <Btn
+              <StitchedButton
                 testID="preview-test-loadout"
-                small={isShortLandscape}
-                variant="secondary"
+                size={isShortLandscape ? 'sm' : 'md'}
+                variant="cream"
                 label="Practice"
                 icon="lorc/target-dummy"
                 onPress={onTestLoadout}
+                fullWidth
                 style={{ flex: 1 }}
               />
             )}
             <SpotlightTarget id="preview:play-btn" style={{ flex: 2.3 }}>
-              <Btn
-                testID="preview-play"
-                small={isShortLandscape}
-                label={practice ? 'Practice' : best > 0 ? 'Play again' : 'Fight!'}
-                icon={practice ? 'lorc/target-dummy' : 'lorc/crossed-swords'}
-                onPress={() => {
-                  spotlight?.notifyTargetActivated('preview:play-btn');
-                  onPlay(level);
-                }}
-              />
+              <View style={st.fightCtaWrap}>
+                {!isLoadoutTab && !onTestLoadout && !isShortLandscape && (
+                  <FightSparkles side="left" />
+                )}
+                <View style={st.fightCtaBtnWrap}>
+                  <StitchedButton
+                    testID="preview-play"
+                    variant="gold"
+                    size={isShortLandscape ? 'sm' : 'md'}
+                    notched={!isLoadoutTab}
+                    staples={isLoadoutTab}
+                    fullWidth
+                    label={practice ? 'Practice' : best > 0 ? 'Play again' : 'FIGHT!'}
+                    icon={practice ? 'lorc/target-dummy' : 'lorc/crossed-swords'}
+                    onPress={() => {
+                      spotlight?.notifyTargetActivated('preview:play-btn');
+                      onPlay(level);
+                    }}
+                  />
+                </View>
+                {!isLoadoutTab && !onTestLoadout && !isShortLandscape && (
+                  <FightSparkles side="right" />
+                )}
+              </View>
             </SpotlightTarget>
           </>
         )}
       </BattleBriefingFooter>
+      </View>
     </>
   );
 };
+
+/** Cut-paper 4-point gold sparkles flanking the Briefing FIGHT! CTA (`t1_out_05.jpg`). */
+const FightSparkles: React.FC<{ side: 'left' | 'right' }> = ({ side }) => (
+  <View pointerEvents="none" style={st.sparkleCluster}>
+    <Svg width={22} height={26} viewBox="0 0 22 26">
+      <Path
+        d={
+          side === 'left'
+            ? 'M 14 2 L 16 8 L 22 10 L 16 12 L 14 18 L 12 12 L 6 10 L 12 8 Z'
+            : 'M 8 4 L 10 10 L 16 12 L 10 14 L 8 20 L 6 14 L 0 12 L 6 10 Z'
+        }
+        fill={PAPER.gold}
+        stroke={PAPER.stickerWhite}
+        strokeWidth={1.6}
+        strokeLinejoin="round"
+      />
+      <Path
+        d={
+          side === 'left'
+            ? 'M 6 16 L 7.4 19.6 L 11 21 L 7.4 22.4 L 6 26 L 4.6 22.4 L 1 21 L 4.6 19.6 Z'
+            : 'M 16 15 L 17.4 18.6 L 21 20 L 17.4 21.4 L 16 25 L 14.6 21.4 L 11 20 L 14.6 18.6 Z'
+        }
+        fill={PAPER.goldLight}
+        stroke={PAPER.goldEdge}
+        strokeWidth={1}
+        strokeLinejoin="round"
+      />
+    </Svg>
+  </View>
+);
 
 const WHITE_FILL_ICONS = new Set<string>([
   'darkzaitzev/chameleon-glyph',
@@ -1657,377 +1752,701 @@ const LessonCard: React.FC<{
   const moreLabel = isSetDemo ? 'See example ›' : 'How it works ›';
 
   return (
-    <View
+    <PaperSurface
       testID="preview-lesson"
-      style={st.lessonSpotlight}
-      accessibilityLabel={`New mechanic: ${mech.title}. ${mech.tagline}`}
+      tone="cream"
+      elevation="sm"
+      radius={12}
+      borderColor="#DFCFAF"
+      contentStyle={st.lessonSpotlight}
     >
-      <View style={st.lessonTopRow}>
-        <View style={st.lessonIconNew}>
-          <LessonIconGlyph name={mech.icon} size={15} color="#1C1917" />
-        </View>
-        <View style={st.lessonTitleWrap}>
-          <View testID="preview-lesson-new-tag" style={st.lessonNewPill}>
-            <Text style={st.lessonNewPillText}>NEW</Text>
+      <View
+        accessibilityLabel={`New mechanic: ${mech.title}. ${mech.tagline}`}
+        style={{ gap: 5 }}
+      >
+        <View style={st.lessonTopRow}>
+          <View style={st.lessonTitleWrap}>
+            <View testID="preview-lesson-new-tag" style={st.lessonNewPill}>
+              <Text style={st.lessonNewPillText}>NEW</Text>
+            </View>
+            <Text style={st.lessonTitle}>{mech.title}</Text>
           </View>
-          <Text style={st.lessonTitle}>{mech.title}</Text>
+          <TouchableOpacity
+            testID="preview-lesson-more"
+            onPress={onMore}
+            activeOpacity={0.75}
+            hitSlop={{ top: 10, bottom: 10, left: 8, right: 8 }}
+            accessibilityRole="button"
+            accessibilityLabel={`Read full guide for ${mech.title}`}
+            style={st.lessonMoreChip}
+          >
+            <Text style={st.lessonMore}>{moreLabel}</Text>
+          </TouchableOpacity>
         </View>
-        <TouchableOpacity
-          testID="preview-lesson-more"
-          onPress={onMore}
-          activeOpacity={0.75}
-          hitSlop={{ top: 10, bottom: 10, left: 8, right: 8 }}
-          accessibilityRole="button"
-          accessibilityLabel={`Read full guide for ${mech.title}`}
-          style={st.lessonMoreChip}
-        >
-          <Text style={st.lessonMore}>{moreLabel}</Text>
-        </TouchableOpacity>
+
+        {showVisualChipsOnly && iconDemoItems ? (
+          <View style={st.lessonChipRow} testID={hazardsMergedTestID}>
+            {iconDemoItems.map((it, idx) => (
+              <View key={idx} style={st.lessonChip}>
+                <LessonIconGlyph name={it.icon} size={11} color={it.color ?? PAPER.ink} />
+                <Text style={st.lessonChipText} numberOfLines={1}>{it.label}</Text>
+              </View>
+            ))}
+          </View>
+        ) : (
+          <View style={st.lessonBodyStack}>
+            <Text style={st.lessonText}>{mech.tagline}</Text>
+            {iconDemoItems && iconDemoItems.length === 1 && (
+              <View style={st.lessonChipRow} testID={hazardsMergedTestID}>
+                <View style={st.lessonChip}>
+                  <LessonIconGlyph name={iconDemoItems[0].icon} size={12} color={iconDemoItems[0].color ?? PAPER.ink} />
+                  <Text style={st.lessonChipText}>{iconDemoItems[0].label}</Text>
+                </View>
+              </View>
+            )}
+            {mergedHazardBadge && (
+              <View style={st.lessonChipRow} testID={hazardsMergedTestID}>
+                <View style={st.lessonHazardChip}>
+                  <Icon name={mech.icon} size={12} color="#92400E" noShadow />
+                  <Text style={st.lessonHazardChipText}>{mergedHazardBadge}</Text>
+                </View>
+              </View>
+            )}
+          </View>
+        )}
+
+        {mech.camp && onOpenCamp && (
+          <View style={st.lessonFooter}>
+            <Btn testID="preview-lesson-camp" small variant="secondary" icon="lorc/campfire" label={mech.camp.label} onPress={() => onOpenCamp(mech.camp!.tab)} />
+          </View>
+        )}
       </View>
-
-      {showVisualChipsOnly && iconDemoItems ? (
-        <View style={st.lessonChipRow} testID={hazardsMergedTestID}>
-          {iconDemoItems.map((it, idx) => (
-            <View key={idx} style={st.lessonChip}>
-              <LessonIconGlyph name={it.icon} size={12} color={it.color ?? '#1C1917'} />
-              <Text style={st.lessonChipText}>{it.label}</Text>
-            </View>
-          ))}
-        </View>
-      ) : (
-        <View style={st.lessonBodyStack}>
-          <Text style={st.lessonText}>{mech.tagline}</Text>
-          {iconDemoItems && iconDemoItems.length === 1 && (
-            <View style={st.lessonChipRow} testID={hazardsMergedTestID}>
-              <View style={st.lessonChip}>
-                <LessonIconGlyph name={iconDemoItems[0].icon} size={12} color={iconDemoItems[0].color ?? '#1C1917'} />
-                <Text style={st.lessonChipText}>{iconDemoItems[0].label}</Text>
-              </View>
-            </View>
-          )}
-          {mergedHazardBadge && (
-            <View style={st.lessonChipRow} testID={hazardsMergedTestID}>
-              <View style={st.lessonHazardChip}>
-                <Icon name={mech.icon} size={12} color="#92400E" noShadow />
-                <Text style={st.lessonHazardChipText}>{mergedHazardBadge}</Text>
-              </View>
-            </View>
-          )}
-        </View>
-      )}
-
-      {mech.camp && onOpenCamp && (
-        <View style={st.lessonFooter}>
-          <Btn testID="preview-lesson-camp" small variant="secondary" icon="lorc/campfire" label={mech.camp.label} onPress={() => onOpenCamp(mech.camp!.tab)} />
-        </View>
-      )}
-    </View>
+    </PaperSurface>
   );
 };
 
 const st = StyleSheet.create({
   layer: { zIndex: 100, elevation: 100 },
-  backdrop: { position: 'absolute', backgroundColor: 'rgba(18,18,18,0.55)' },
+  backdrop: { position: 'absolute', backgroundColor: 'rgba(34, 24, 16, 0.56)' },
   overlay: { flex: 1, justifyContent: 'flex-end', alignItems: 'center' },
-  sheet: { width: '100%', maxWidth: 520, maxHeight: '94%', backgroundColor: COLORS.canvasWhite, borderTopLeftRadius: 18, borderTopRightRadius: 18, borderWidth: 3, borderColor: INK, overflow: 'hidden' },
-  sheetCompactLandscape: { maxWidth: 640, maxHeight: '96%' },
-  scoresBtn: {
+  sheetWrap: { width: '100%', maxWidth: 520 },
+  sheetCompactLandscape: { maxWidth: 640 },
+  clipboardFrame: { width: '100%' },
+  clipboardInner: { flexShrink: 1, minHeight: 0 },
+  sheetBodyCard: {
+    position: 'relative',
+    flexShrink: 1,
+    minHeight: 0,
+    backgroundColor: PAPER.cream,
+    borderRadius: 12,
+    borderWidth: 1.5,
+    borderColor: '#CBB89A',
+    overflow: 'hidden',
+  },
+  sheetBodyCardSolo: {
+    marginTop: 4,
+  },
+  sheetBodyStitch: {
+    position: 'absolute',
+    top: 4,
+    right: 4,
+    bottom: 4,
+    left: 4,
+    borderRadius: 9,
+    borderWidth: 1.25,
+    borderStyle: 'dashed',
+    borderColor: 'rgba(92, 68, 44, 0.24)',
+    zIndex: 8,
+  },
+  scoresBanner: {
+    position: 'relative',
     width: 36,
-    height: 36,
-    borderRadius: 18,
-    borderWidth: 2,
-    borderBottomWidth: 3,
-    borderColor: INK,
-    backgroundColor: '#FEF3C7',
+    height: 40,
+    borderTopLeftRadius: 4,
+    borderTopRightRadius: 4,
+    borderBottomLeftRadius: 14,
+    borderBottomRightRadius: 14,
+    borderWidth: 1.5,
+    borderBottomWidth: 2.5,
+    borderColor: '#CBB89A',
+    backgroundColor: PAPER.cream,
     alignItems: 'center',
     justifyContent: 'center',
+    ...PAPER_SHADOW.sm,
   },
-  scoresBtnCompact: { width: 32, height: 32, borderRadius: 16 },
-  close: { width: 34, height: 34, borderRadius: 17, borderWidth: 1.5, borderColor: INK, backgroundColor: COLORS.canvasWhite, alignItems: 'center', justifyContent: 'center' },
-  closeCompact: { width: 30, height: 30, borderRadius: 15 },
-  closeText: { fontSize: 14, fontWeight: '900', color: INK },
-  foePassiveRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    backgroundColor: '#FAF7F2',
+  scoresBannerStitch: {
+    position: 'absolute',
+    top: 2.5,
+    right: 2.5,
+    bottom: 3,
+    left: 2.5,
+    borderBottomLeftRadius: 11,
+    borderBottomRightRadius: 11,
     borderWidth: 1,
-    borderColor: '#E5DDD2',
-    borderRadius: 10,
-    paddingHorizontal: 10,
-    paddingVertical: 7,
+    borderStyle: 'dashed',
+    borderColor: PAPER.stitchDark,
   },
-  foePassiveText: { flex: 1, flexShrink: 1, fontSize: 12, lineHeight: 16.5, fontWeight: '600', color: INK },
-  foePassiveLabel: { fontWeight: '900', color: '#991B1B' },
+  scoresMedal: {
+    position: 'relative',
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    borderWidth: 2,
+    borderBottomWidth: 3,
+    borderColor: PAPER.goldEdge,
+    backgroundColor: PAPER.goldLight,
+    alignItems: 'center',
+    justifyContent: 'center',
+    ...PAPER_SHADOW.sm,
+  },
+  scoresMedalStitch: {
+    position: 'absolute',
+    top: 2,
+    right: 2,
+    bottom: 2,
+    left: 2,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: 'rgba(138, 96, 18, 0.5)',
+  },
+  scoresBtnCompact: { width: 30, height: 30, borderRadius: 15 },
+  close: {
+    position: 'relative',
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    borderWidth: 1.5,
+    borderBottomWidth: 2.5,
+    borderColor: PAPER.kraftRim,
+    backgroundColor: PAPER.cream,
+    alignItems: 'center',
+    justifyContent: 'center',
+    ...PAPER_SHADOW.sm,
+  },
+  closeStitch: {
+    position: 'absolute',
+    top: 2.5,
+    right: 2.5,
+    bottom: 2.5,
+    left: 2.5,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: PAPER.stitchDark,
+  },
+  closeCompact: { width: 30, height: 30, borderRadius: 15 },
+  closeText: { fontSize: 13.5, fontWeight: '900', color: PAPER.ink },
+  foePassiveText: { flex: 1, flexShrink: 1, fontFamily: BODY_FONT, fontSize: 12.5, lineHeight: 17, fontWeight: '700', color: PAPER.ink },
+  foePassiveLabel: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: PAPER.crimsonDark },
   abilitiesWrap: { gap: 6 },
   abilitiesSummaryRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 8,
-    backgroundColor: COLORS.paperBeige,
+    backgroundColor: PAPER.creamDeep,
     borderRadius: 9,
+    borderWidth: 1.25,
+    borderColor: '#D6C4A8',
     paddingHorizontal: 10,
     paddingVertical: 7,
     minHeight: 36,
   },
   abilitiesSummaryLeft: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 6 },
-  abilitiesSummaryText: { flexShrink: 1, fontSize: 12, fontWeight: '800', color: INK },
-  abilitiesSummaryCaret: { fontSize: 11.5, fontWeight: '800', color: '#0F766E', flexShrink: 0 },
-  keyStakesBanner: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#FEF3C7', borderRadius: 10, borderWidth: 2, borderColor: '#D97706', paddingHorizontal: 10, paddingVertical: 8 },
-  keyStakesText: { flex: 1, fontSize: 12.5, fontWeight: '900', color: '#92400E', lineHeight: 17 },
-  keyRewardPill: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: '#FEF3C7', borderRadius: 999, borderWidth: 1.5, borderColor: '#D97706', paddingHorizontal: 8, paddingVertical: 2 },
-  keyRewardPillText: { fontSize: 11, fontWeight: '900', color: '#92400E' },
-  geckoCallout: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#EFF6FF', borderRadius: 10, borderWidth: 1.5, borderColor: '#1D4ED8', paddingHorizontal: 10, paddingVertical: 8 },
-  geckoCalloutInner: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8 },
-  geckoCalloutText: { flex: 1, fontSize: 12.5, fontWeight: '800', color: INK, lineHeight: 17 },
-  practiceBox: { gap: 4, backgroundColor: '#FBF3D6', borderRadius: 8, padding: 10, borderWidth: 1.5, borderColor: '#8A6420' },
-  practiceTitle: { fontWeight: '900', fontSize: 14, color: INK },
-  beltInfoBanner: { backgroundColor: '#F0FDFA', borderRadius: 10, borderWidth: 1.5, borderColor: '#99F6E4', paddingHorizontal: 10, paddingVertical: 8 },
-  beltInfoText: { fontSize: 12.5, lineHeight: 17, fontWeight: '700', color: '#115E59' },
-  bringingCard: { backgroundColor: '#F8F6F1', borderRadius: 10, borderWidth: 1.5, borderColor: '#D6CFC4', padding: 10, gap: 6 },
-  bringingHint: { fontSize: 12, fontWeight: '700', color: '#57534E' },
-  beltHeaderRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  slotEquippedBase: { borderColor: '#0F766E', borderStyle: 'solid', backgroundColor: '#ECFDF5' },
-  slotSelected: { borderColor: INK, borderWidth: 3, backgroundColor: '#D1FAE5' },
-  nudgeRow: { flexDirection: 'row', gap: 4 },
-  nudgeBtn: { minWidth: 28, minHeight: 24, alignItems: 'center', justifyContent: 'center', backgroundColor: COLORS.actionYellow, borderRadius: 5, borderWidth: 1.5, borderColor: INK, paddingHorizontal: 6, paddingVertical: 2 },
-  nudgeBtnDisabled: { opacity: 0.35 },
-  nudgeText: { fontSize: 11, fontWeight: '900', color: INK },
-  understudyWarn: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#FEF3C7', borderRadius: 8, borderWidth: 1.5, borderColor: '#D97706', paddingHorizontal: 9, paddingVertical: 5 },
-  understudyWarnText: { flex: 1, flexShrink: 1, fontSize: 11, fontWeight: '800', color: '#92400E' },
-  understudyLink: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#CCFBF1', borderRadius: 8, borderWidth: 1.5, borderColor: '#0F766E', paddingHorizontal: 9, paddingVertical: 5 },
-  understudyLinkText: { flex: 1, flexShrink: 1, fontSize: 11, fontWeight: '800', color: '#0F766E' },
-  toolRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  autoEquipBtn: { flex: 1, minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: COLORS.actionYellow, borderRadius: 8, borderWidth: 2, borderBottomWidth: 3, borderColor: INK, paddingHorizontal: 10, paddingVertical: 7 },
-  autoEquipText: { flexShrink: 1, fontSize: 12, fontWeight: '900', color: INK },
-  undoBtn: { minHeight: 44, justifyContent: 'center', backgroundColor: COLORS.paperBeige, borderRadius: 8, borderWidth: 2, borderColor: INK, paddingHorizontal: 12, paddingVertical: 7 },
-  undoText: { fontSize: 12, fontWeight: '900', color: INK },
-  autoNote: { fontSize: 11, fontWeight: '800', color: '#0F766E' },
-  presetStrip: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  presetChip: { minHeight: 34, justifyContent: 'center', backgroundColor: COLORS.paperBeige, borderRadius: 7, borderWidth: 1.5, borderColor: INK, paddingHorizontal: 10, paddingVertical: 5 },
-  presetChipText: { fontSize: 11, fontWeight: '800', color: INK },
-  filterBox: { backgroundColor: COLORS.paperBeige, borderRadius: 9, borderWidth: 1.5, borderColor: '#C5BCB0', padding: 7, gap: 6 },
-  searchRow: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 36, backgroundColor: COLORS.canvasWhite, borderRadius: 7, borderWidth: 1, borderColor: '#C5BCB0', paddingHorizontal: 7, paddingVertical: 3 },
-  searchInput: { flex: 1, fontSize: 12, fontWeight: '600', color: INK, paddingVertical: 2 },
-  searchClear: { fontSize: 13, fontWeight: '900', color: INK, paddingHorizontal: 4 },
-  carouselMetaRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' },
-  carouselMetaLeft: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  carouselCount: { fontSize: 11, fontWeight: '800', color: INK, opacity: 0.78, fontVariant: ['tabular-nums'] },
-  carouselHint: { fontSize: 11, fontWeight: '700', color: INK, opacity: 0.65, flexShrink: 1 },
-  metaChipBtn: { backgroundColor: COLORS.paperBeige, borderRadius: 999, borderWidth: 1.5, borderColor: INK, paddingHorizontal: 8, paddingVertical: 2 },
-  metaChipBtnText: { fontSize: 11, fontWeight: '900', color: INK },
-  resortChipBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: COLORS.tealSurface, borderRadius: 999, borderWidth: 1.5, borderColor: INK, paddingHorizontal: 9, paddingVertical: 3 },
-  resortChipText: { fontSize: 11, fontWeight: '900', color: COLORS.canvasWhite },
-  chipStrip: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  filterChip: { flexDirection: 'row', alignItems: 'center', gap: 3, minHeight: 32, paddingHorizontal: 9, paddingVertical: 4, borderRadius: 999, borderWidth: 1.5, borderColor: INK, backgroundColor: COLORS.canvasWhite },
-  filterChipOn: { backgroundColor: COLORS.actionYellow },
-  filterChipText: { fontSize: 11, fontWeight: '800', color: INK },
-  sortChip: { minHeight: 32, justifyContent: 'center', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, borderWidth: 1.5, borderColor: '#B8B0A4', backgroundColor: COLORS.canvasWhite },
-  sortChipOn: { backgroundColor: COLORS.tealSurface, borderColor: INK },
-  sortChipText: { fontSize: 11, fontWeight: '800', color: INK },
-  sortChipTextOn: { color: COLORS.canvasWhite },
-  synergyFilterWrap: { gap: 6 },
-  synergyFilterChip: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 30, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 999, borderWidth: 1.5, borderColor: '#C5BCB0', backgroundColor: COLORS.canvasWhite },
-  synergyFilterChipOn: { borderWidth: 2, borderBottomWidth: 3 },
-  synergyFilterChipText: { flexShrink: 1, fontSize: 11, fontWeight: '800', color: INK },
-  synergyFilterChipTextOn: { fontWeight: '900', color: INK },
-  synergyChevron: { fontSize: 11, fontWeight: '900', color: '#78716C' },
-  synergySubRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 5, backgroundColor: COLORS.paperBeige, borderRadius: 8, borderWidth: 1, borderColor: '#D6CFC4', paddingHorizontal: 7, paddingVertical: 5 },
-  synergySubLabel: { fontSize: 11, fontWeight: '900', color: '#57534E', letterSpacing: 0.4, textTransform: 'uppercase' },
-  synergySubChip: { flexDirection: 'row', alignItems: 'center', gap: 3.5, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, borderWidth: 1.5, borderColor: '#C5BCB0', backgroundColor: COLORS.canvasWhite },
-  synergySubChipOn: { borderWidth: 2, borderBottomWidth: 2.5 },
-  synergySubChipAllOn: { backgroundColor: INK, borderColor: INK },
-  synergySubChipText: { fontSize: 11, fontWeight: '800', color: INK },
-  synergySubChipTextOn: { fontWeight: '900', color: INK },
-  synergySubChipTextAllOn: { fontWeight: '900', color: COLORS.canvasWhite },
-  synergyControlsRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 },
-  matchModeToggle: { flexDirection: 'row', alignItems: 'center', borderRadius: 8, borderWidth: 1.5, borderColor: INK, overflow: 'hidden', backgroundColor: COLORS.paperBeige },
-  matchModeBtn: { paddingHorizontal: 8, paddingVertical: 3 },
-  matchModeBtnOn: { backgroundColor: COLORS.logicTeal },
-  matchModeText: { fontSize: 11, fontWeight: '800', color: INK },
-  matchModeTextOn: { color: COLORS.canvasWhite, fontWeight: '900' },
-  synergyClearChip: { paddingHorizontal: 8, paddingVertical: 3.5, borderRadius: 999, borderWidth: 1.5, borderColor: '#B91C1C', backgroundColor: '#FEE2E2' },
-  synergyClearText: { fontSize: 11, fontWeight: '900', color: '#991B1B' },
-  emptyCarouselBox: { alignItems: 'center', gap: 6, backgroundColor: COLORS.paperBeige, borderRadius: 10, borderWidth: 1.5, borderColor: '#D6CFC4', padding: 12 },
-  emptyCarouselText: { fontSize: 12, fontWeight: '700', color: INK, textAlign: 'center' },
-  evoMatchCarouselTag: { flexDirection: 'row', alignItems: 'center', gap: 3, borderRadius: 999, borderWidth: 1, borderColor: INK, backgroundColor: COLORS.logicTeal, paddingHorizontal: 5.5, paddingVertical: 1, maxWidth: '100%' },
-  evoMatchCarouselText: { flexShrink: 1, fontSize: 11, fontWeight: '900', color: COLORS.canvasWhite },
-  lessonSpotlight: {
-    gap: 6,
-    paddingHorizontal: 8,
-    paddingVertical: 7.5,
-    borderRadius: 12,
+  abilitiesSummaryText: { flexShrink: 1, fontSize: 12, fontWeight: '800', color: PAPER.ink },
+  abilitiesSummaryCaret: { fontSize: 11.5, fontWeight: '800', color: PAPER.teal, flexShrink: 0 },
+  keyStakesContent: { paddingVertical: 6, paddingHorizontal: 12, gap: 10 },
+  keyStickerBadge: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: PAPER.stickerWhite,
     borderWidth: 1.5,
-    borderColor: '#E6C27A',
-    backgroundColor: COLORS.ivoryCard,
-  },
-  lessonTopRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  lessonIconNew: {
-    width: 26,
-    height: 26,
-    borderRadius: 7,
-    backgroundColor: '#FEF3C7',
+    borderColor: '#DDA743',
     alignItems: 'center',
     justifyContent: 'center',
     flexShrink: 0,
+    ...PAPER_SHADOW.sm,
   },
+  keyStakesText: { flex: 1, fontFamily: BODY_FONT, fontSize: 12.5, fontWeight: '800', color: PAPER.ink, lineHeight: 17.5 },
+  keyRewardPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#F9DF7B',
+    borderRadius: 999,
+    borderWidth: 1.25,
+    borderStyle: 'dashed',
+    borderColor: PAPER.goldDark,
+    paddingHorizontal: 9,
+    paddingVertical: 2.5,
+  },
+  keyRewardPillText: { fontFamily: BODY_FONT, fontSize: 11, fontWeight: '900', color: PAPER.ink },
+  geckoCalloutContent: { paddingVertical: 6, paddingHorizontal: 12, gap: 10 },
+  geckoCalloutInner: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  owlStickerBadge: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: PAPER.stickerWhite,
+    borderWidth: 1.5,
+    borderColor: '#AECDE4',
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+    ...PAPER_SHADOW.sm,
+  },
+  geckoCalloutText: { flex: 1, fontFamily: BODY_FONT, fontSize: 12.5, fontWeight: '800', color: PAPER.ink, lineHeight: 17.5 },
+  practiceBox: {
+    gap: 4,
+    backgroundColor: '#FBF0CC',
+    borderRadius: 10,
+    padding: 10,
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+    borderColor: PAPER.goldEdge,
+  },
+  practiceTitle: { fontFamily: DISPLAY_FONT, fontWeight: '900', fontSize: 14, color: PAPER.ink },
+  bringingCard: {
+    backgroundColor: PAPER.creamDeep,
+    borderRadius: 11,
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+    borderColor: '#CBB89A',
+    padding: 10,
+    gap: 6,
+  },
+  bringingHint: { fontSize: 12, fontWeight: '700', color: PAPER.inkMuted },
+  beltHeaderRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  slotEquippedBase: {
+    borderColor: '#3D8C57',
+    borderStyle: 'solid',
+    backgroundColor: PAPER.cream,
+    borderBottomWidth: 2.5,
+    ...PAPER_SHADOW.sm,
+  },
+  slotSelected: {
+    borderColor: '#2E7D4A',
+    borderWidth: 2.5,
+    backgroundColor: '#EAF7EA',
+  },
+  carouselMetaRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' },
+  carouselCount: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: PAPER.ink,
+    backgroundColor: PAPER.creamDeep,
+    borderRadius: 6,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    overflow: 'hidden',
+    fontVariant: ['tabular-nums'],
+  },
+  carouselHint: { fontSize: 11, fontWeight: '700', color: PAPER.inkMuted, flexShrink: 1 },
+  synergyFilterWrap: { gap: 6 },
+  synergyClearChip: {
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: 999,
+    borderWidth: 1.5,
+    borderColor: PAPER.crimsonDark,
+    backgroundColor: PAPER.roseBanner,
+  },
+  synergyClearText: { fontSize: 11, fontWeight: '900', color: PAPER.crimsonDark },
+  emptyCarouselBox: {
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: PAPER.creamDeep,
+    borderRadius: 11,
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+    borderColor: '#CBB89A',
+    padding: 12,
+  },
+  emptyCarouselText: { fontSize: 12, fontWeight: '700', color: PAPER.ink, textAlign: 'center' },
+  evoMatchCarouselTag: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: PAPER.tealDark,
+    backgroundColor: PAPER.teal,
+    paddingHorizontal: 5.5,
+    paddingVertical: 1,
+    maxWidth: '100%',
+  },
+  evoMatchCarouselText: { flexShrink: 1, fontSize: 11, fontWeight: '900', color: COLORS.canvasWhite },
+  lessonSpotlight: {
+    paddingHorizontal: 9,
+    paddingVertical: 7.5,
+  },
+  lessonTopRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   lessonTitleWrap: {
     flex: 1,
     minWidth: 0,
     flexDirection: 'row',
     alignItems: 'center',
     flexWrap: 'nowrap',
-    gap: 5,
+    gap: 6,
   },
   lessonNewPill: {
-    backgroundColor: COLORS.actionYellow,
-    borderRadius: 4,
-    paddingHorizontal: 4.5,
-    paddingVertical: 1,
+    backgroundColor: PAPER.gold,
+    borderRadius: 5,
+    borderWidth: 1,
+    borderColor: PAPER.goldEdge,
+    paddingHorizontal: 6,
+    paddingVertical: 1.5,
     flexShrink: 0,
   },
-  lessonNewPillText: { fontSize: 11, fontWeight: '900', color: INK, letterSpacing: 0.3 },
-  lessonTitle: { flex: 1, minWidth: 0, fontSize: 13, fontWeight: '900', color: INK },
+  lessonNewPillText: { fontFamily: DISPLAY_FONT, fontSize: 11, fontWeight: '900', color: PAPER.ink, letterSpacing: 0.4 },
+  lessonTitle: { flex: 1, minWidth: 0, fontFamily: DISPLAY_FONT, fontSize: 14, fontWeight: '900', color: PAPER.ink },
   lessonMoreChip: {
     paddingHorizontal: 6,
     paddingVertical: 3,
     borderRadius: 6,
-    backgroundColor: 'rgba(15, 118, 110, 0.09)',
     flexShrink: 0,
   },
-  lessonMore: { fontSize: 11, fontWeight: '800', color: '#0F766E' },
+  lessonMore: { fontSize: 12, fontWeight: '800', color: PAPER.teal },
   lessonBodyStack: { gap: 5 },
-  lessonText: { flexShrink: 1, fontSize: 12, lineHeight: 16.5, fontWeight: '600', color: '#57534E' },
-  lessonChipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 3 },
+  lessonText: { flexShrink: 1, fontFamily: BODY_FONT, fontSize: 12, lineHeight: 16.5, fontWeight: '600', color: PAPER.inkMuted },
+  lessonChipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 4 },
   lessonChip: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 2.5,
-    backgroundColor: COLORS.paperBeige,
-    borderRadius: 7,
-    paddingHorizontal: 4.5,
-    paddingVertical: 3,
+    gap: 3,
+    backgroundColor: PAPER.creamDeep,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: '#DFD2BC',
+    paddingHorizontal: 5.5,
+    paddingVertical: 2.5,
   },
-  lessonChipText: { flexShrink: 1, fontSize: 11, fontWeight: '800', letterSpacing: -0.2, color: INK },
+  lessonChipText: { flexShrink: 1, fontSize: 11, fontWeight: '800', letterSpacing: -0.2, color: PAPER.ink },
   lessonHazardChip: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: '#FEF3C7',
+    backgroundColor: '#FDE8B0',
     borderRadius: 999,
+    borderWidth: 1,
+    borderColor: PAPER.goldDark,
     paddingHorizontal: 8,
     paddingVertical: 2.5,
   },
-  lessonHazardChipText: { flexShrink: 1, fontSize: 11, fontWeight: '900', color: '#92400E', fontVariant: ['tabular-nums'] },
+  lessonHazardChipText: { flexShrink: 1, fontSize: 11, fontWeight: '900', color: '#7C4B08', fontVariant: ['tabular-nums'] },
   lessonQuiet: {
     gap: 6,
     paddingHorizontal: 10,
     paddingVertical: 7,
-    borderRadius: 9,
-    backgroundColor: COLORS.paperBeige,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#DFD2BC',
+    backgroundColor: PAPER.creamDeep,
     minHeight: 34,
     justifyContent: 'center',
   },
   lessonQuietRow: { flexDirection: 'row', alignItems: 'center', gap: 7 },
   lessonQuietBody: { flex: 1, minWidth: 0 },
-  lessonQuietTitle: { fontWeight: '900', color: INK },
-  lessonQuietText: { flexShrink: 1, fontSize: 12, lineHeight: 16, fontWeight: '600', color: '#57534E' },
+  lessonQuietTitle: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: PAPER.ink },
+  lessonQuietText: { flexShrink: 1, fontSize: 12, lineHeight: 16, fontWeight: '600', color: PAPER.inkMuted },
   lessonQuietMoreBtn: { paddingVertical: 2, paddingLeft: 4, flexShrink: 0 },
   lessonFooter: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
   bringing: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8 },
-  bringingLabel: { fontWeight: '900', letterSpacing: 2, fontSize: 11, color: INK, opacity: 0.7 },
-  bringingItem: { flexDirection: 'row', alignItems: 'center', gap: 4, minWidth: 0, maxWidth: '100%', backgroundColor: COLORS.paperBeige, borderRadius: 999, borderWidth: 1.5, borderColor: INK, paddingLeft: 4, paddingRight: 9, paddingVertical: 2 },
-  bringingName: { flexShrink: 1, fontSize: 12, fontWeight: '800', color: INK },
-  abilityText: { flex: 1, color: INK, fontSize: 13 },
-  doneMark: { color: COLORS.logicTeal, fontWeight: '900', fontSize: 16 },
-  coinChip: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: TONE.coinPale, borderRadius: 999, borderWidth: 1.5, borderColor: TONE.coin, paddingHorizontal: 7, paddingVertical: 1.5 },
-  coinChipText: { fontWeight: '900', color: '#7A5600', fontSize: 12, fontVariant: ['tabular-nums'] },
-  unlockChip: { flexDirection: 'row', alignItems: 'center', gap: 5, minWidth: 0, backgroundColor: COLORS.deepOnyx, borderRadius: 999, paddingLeft: 3, paddingRight: 9, paddingVertical: 1.5, maxWidth: '100%' },
-  unlockText: { flexShrink: 1, fontWeight: '800', color: COLORS.actionYellow, fontSize: 11.5 },
-  chipDone: { backgroundColor: '#EAE5DD', borderColor: TONE.spentEdge, paddingLeft: 8 },
-  section: { fontWeight: '900', letterSpacing: 2, fontSize: 12, color: INK, marginTop: 4 },
-  sectionHint: { fontWeight: '600', letterSpacing: 0, fontSize: 11, opacity: 0.7 },
-  note: { fontSize: 12, color: INK, opacity: 0.7 },
-  fighter: { width: 104, alignItems: 'center', paddingHorizontal: 5, paddingVertical: 6, borderRadius: 10, borderWidth: 1.5, borderColor: '#D6CFC4', backgroundColor: COLORS.paperBeige, gap: 2 },
-  fighterSel: { borderColor: INK, borderWidth: 2, backgroundColor: COLORS.actionYellow, borderBottomWidth: 3.5 },
-  fighterName: { fontSize: 11, fontWeight: '800', color: INK },
-  fighterLvl: { fontSize: 11, fontWeight: '700', color: INK, opacity: 0.75, fontVariant: ['tabular-nums'] },
-  rec: { position: 'absolute', top: -6, right: -4, backgroundColor: COLORS.tealSurface, borderRadius: 4, paddingHorizontal: 4, paddingVertical: 1, borderWidth: 1, borderColor: INK },
+  bringingLabel: { fontFamily: DISPLAY_FONT, fontWeight: '900', letterSpacing: 1.4, fontSize: 11, color: PAPER.inkMuted },
+  bringingItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    minWidth: 0,
+    maxWidth: '100%',
+    backgroundColor: PAPER.cream,
+    borderRadius: 999,
+    borderWidth: 1.5,
+    borderColor: '#CEBC9E',
+    paddingLeft: 4,
+    paddingRight: 9,
+    paddingVertical: 2.5,
+    ...PAPER_SHADOW.sm,
+  },
+  bringingName: { flexShrink: 1, fontSize: 12, fontWeight: '800', color: PAPER.ink },
+  abilityText: { flex: 1, color: PAPER.ink, fontSize: 13 },
+  doneMark: { color: PAPER.teal, fontWeight: '900', fontSize: 16 },
+  coinChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#F5E7C4',
+    borderRadius: 999,
+    borderWidth: 1.25,
+    borderColor: '#D6B668',
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+  },
+  coinChipText: { fontWeight: '900', color: PAPER.ink, fontSize: 11.5, fontVariant: ['tabular-nums'] },
+  unlockChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    minWidth: 0,
+    backgroundColor: PAPER.walnut,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: PAPER.ink,
+    paddingLeft: 4,
+    paddingRight: 9,
+    paddingVertical: 2,
+    maxWidth: '100%',
+  },
+  unlockText: { flexShrink: 1, fontWeight: '800', color: PAPER.cream, fontSize: 11.5 },
+  chipDone: { backgroundColor: '#E7DEC9', borderColor: '#C5B59B', paddingLeft: 8 },
+  section: { fontFamily: DISPLAY_FONT, fontWeight: '900', letterSpacing: 1.2, fontSize: 12, color: PAPER.ink, marginTop: 4 },
+  sectionHint: { fontWeight: '700', letterSpacing: 0, fontSize: 11.5, color: PAPER.inkMuted },
+  fighter: {
+    width: 104,
+    alignItems: 'center',
+    paddingHorizontal: 5,
+    paddingVertical: 7,
+    borderRadius: 11,
+    borderWidth: 1.5,
+    borderBottomWidth: 2.5,
+    borderColor: '#D4C3A8',
+    backgroundColor: PAPER.cream,
+    gap: 2,
+    ...PAPER_SHADOW.sm,
+  },
+  fighterSel: {
+    borderColor: PAPER.goldEdge,
+    borderWidth: 2,
+    backgroundColor: '#FFF3C7',
+    borderBottomWidth: 3.5,
+  },
+  fighterName: { fontFamily: DISPLAY_FONT, fontSize: 11.5, fontWeight: '800', color: PAPER.ink },
+  fighterLvl: { fontSize: 11, fontWeight: '700', color: PAPER.inkMuted, fontVariant: ['tabular-nums'] },
+  rec: {
+    position: 'absolute',
+    top: -6,
+    right: -4,
+    backgroundColor: PAPER.teal,
+    borderRadius: 5,
+    paddingHorizontal: 5,
+    paddingVertical: 1,
+    borderWidth: 1,
+    borderColor: PAPER.tealDark,
+  },
   recText: { fontSize: 11, fontWeight: '900', color: COLORS.canvasWhite, letterSpacing: 0.4 },
-  charm: { width: 96, alignItems: 'center', paddingHorizontal: 6, paddingVertical: 7, borderRadius: 10, borderWidth: 1.5, borderColor: '#D6CFC4', backgroundColor: COLORS.paperBeige, gap: 3, position: 'relative' },
-  charmSel: { backgroundColor: COLORS.actionYellow, borderColor: INK, borderBottomWidth: 4 },
-  charmEquipped: { backgroundColor: '#ECFDF5', borderColor: '#0F766E', borderWidth: 2 },
-  charmViewing: { borderColor: INK, borderWidth: 2.5 },
-  equippedBadge: { position: 'absolute', top: -5, right: -5, width: 18, height: 18, borderRadius: 9, backgroundColor: '#0F766E', alignItems: 'center', justifyContent: 'center', zIndex: 2 },
+  charm: {
+    width: 98,
+    alignItems: 'center',
+    paddingHorizontal: 6,
+    paddingVertical: 8,
+    borderRadius: 12,
+    borderWidth: 1.5,
+    borderBottomWidth: 2.5,
+    borderColor: '#DDD0BA',
+    borderBottomColor: '#CBB89A',
+    backgroundColor: PAPER.cream,
+    gap: 4,
+    position: 'relative',
+    ...PAPER_SHADOW.sm,
+  },
+  charmEquipped: {
+    backgroundColor: PAPER.cream,
+    borderColor: '#D4C3A8',
+    borderWidth: 1.5,
+  },
+  charmViewing: {
+    borderColor: PAPER.kraftRim,
+    borderWidth: 2.5,
+    borderBottomWidth: 3.5,
+    backgroundColor: '#FFFDF7',
+  },
+  equippedBadge: {
+    position: 'absolute',
+    top: -5,
+    right: -5,
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    backgroundColor: '#3D8C57',
+    borderWidth: 1.5,
+    borderColor: PAPER.stickerWhite,
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 2,
+    ...PAPER_SHADOW.sm,
+  },
   equippedBadgeText: { fontSize: 11, fontWeight: '900', color: COLORS.canvasWhite, lineHeight: 13 },
-  viewingBar: { marginTop: 2, width: 24, height: 3, borderRadius: 1.5, backgroundColor: INK },
-  focusedWeaponShell: { gap: 6 },
-  weaponActionBar: { backgroundColor: COLORS.paperBeige, borderRadius: 10, borderWidth: 2, borderColor: INK, paddingHorizontal: 10, paddingVertical: 8 },
-  actionBarRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' },
-  actionStatusGroup: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
-  actionStatusText: { flex: 1, minWidth: 0, fontSize: 12, fontWeight: '800', color: INK, opacity: 0.8 },
-  actionEquippedPill: { backgroundColor: '#0F766E', borderRadius: 999, borderWidth: 1.5, borderColor: INK, paddingHorizontal: 9, paddingVertical: 3 },
-  actionEquippedPillText: { fontSize: 11, fontWeight: '900', color: COLORS.canvasWhite, letterSpacing: 0.6 },
-  equipBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, minHeight: 38, backgroundColor: COLORS.actionYellow, borderRadius: 8, borderWidth: 2, borderBottomWidth: 4, borderColor: INK, paddingHorizontal: 14, paddingVertical: 6 },
-  equipBtnText: { fontSize: 13, fontWeight: '900', color: INK, letterSpacing: 0.6 },
-  unequipBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', minHeight: 38, backgroundColor: COLORS.canvasWhite, borderRadius: 8, borderWidth: 2, borderBottomWidth: 3, borderColor: '#B91C1C', paddingHorizontal: 13, paddingVertical: 6 },
-  unequipBtnText: { fontSize: 12.5, fontWeight: '900', color: '#B91C1C', letterSpacing: 0.4 },
-  swapBarWrap: { gap: 6 },
-  swapBarTitle: { fontSize: 11.5, fontWeight: '800', color: '#92400E', lineHeight: 16 },
-  swapChipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  swapChip: { flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 34, maxWidth: '100%', backgroundColor: COLORS.canvasWhite, borderRadius: 8, borderWidth: 1.5, borderBottomWidth: 3, borderColor: INK, paddingHorizontal: 8, paddingVertical: 4 },
-  swapChipText: { flexShrink: 1, fontSize: 11.5, fontWeight: '800', color: INK },
-  fusesTag: { flexDirection: 'row', alignItems: 'center', gap: 2, backgroundColor: TONE.combo, borderRadius: 4, paddingHorizontal: 5, paddingVertical: 1, borderWidth: 1, borderColor: INK },
-  fusesText: { fontSize: 11, fontWeight: '900', color: COLORS.canvasWhite, letterSpacing: 0.3 },
-  trialNudge: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8, padding: 10, borderRadius: 10, borderWidth: 2, borderColor: INK, backgroundColor: COLORS.actionYellow },
-  evoBox: { gap: 6, backgroundColor: TONE.comboPale, borderRadius: 8, borderWidth: 1.5, borderColor: TONE.combo, padding: 8 },
-  evoName: { fontSize: 12, fontWeight: '900', color: INK },
+  viewingBar: { marginTop: 2, width: 28, height: 3.5, borderRadius: 2, backgroundColor: '#3D8C57' },
+  focusedWeaponShell: { gap: 8 },
+  trialNudge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 8,
+    padding: 10,
+    borderRadius: 11,
+    borderWidth: 1.5,
+    borderBottomWidth: 3,
+    borderColor: PAPER.goldEdge,
+    backgroundColor: PAPER.goldLight,
+  },
+  evoBoxWrap: {
+    position: 'relative',
+    paddingTop: 10,
+  },
+  evoRibbonHeader: {
+    position: 'absolute',
+    top: 0,
+    left: 4,
+    zIndex: 5,
+  },
+  evoRibbonText: {
+    fontSize: 11,
+    fontWeight: '900',
+    letterSpacing: 0.7,
+  },
+  evoBox: {
+    gap: 7,
+    backgroundColor: '#EFEAF8',
+    borderRadius: 11,
+    borderWidth: 1.5,
+    borderColor: '#A98CD0',
+    paddingHorizontal: 10,
+    paddingTop: 18,
+    paddingBottom: 10,
+  },
+  evoName: { fontFamily: DISPLAY_FONT, fontSize: 12, fontWeight: '900', color: PAPER.ink },
   passiveIcons: { flexDirection: 'row', alignItems: 'center', gap: 3 },
-  slotRow: { flexDirection: 'row', gap: 6, flexWrap: 'wrap' },
-  slot: { width: 42, height: 42, borderRadius: 8, borderWidth: 2, borderStyle: 'dashed', borderColor: TONE.spentEdge, alignItems: 'center', justifyContent: 'center', backgroundColor: COLORS.paperBeige, position: 'relative' },
-  slotLockedGhost: { backgroundColor: '#EFEAE2', borderColor: '#B8B0A4', gap: 1 },
-  slotLockedGhostActive: { borderColor: '#D97706', backgroundColor: '#FFFBEB' },
-  slotLockedLabel: { fontSize: 11, fontWeight: '900', color: '#78716C', letterSpacing: 0.2 },
-  slotLockedLabelSmall: { fontSize: 11, fontWeight: '900', color: '#78716C' },
-  slotEvoDot: { position: 'absolute', top: -4, right: -4, width: 14, height: 14, borderRadius: 7, backgroundColor: '#F3E8FF', borderWidth: 1.5, borderColor: INK, alignItems: 'center', justifyContent: 'center' },
-  slotMilestoneTip: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#FFFBEB', borderRadius: 8, borderWidth: 1.5, borderColor: '#D97706', paddingHorizontal: 9, paddingVertical: 6 },
-  slotMilestoneText: { flex: 1, flexShrink: 1, fontSize: 11, fontWeight: '800', color: INK },
-  slotMilestoneBtn: { backgroundColor: COLORS.actionYellow, borderRadius: 6, borderWidth: 1.5, borderColor: INK, paddingHorizontal: 7, paddingVertical: 4 },
-  slotMilestoneBtnText: { fontSize: 11, fontWeight: '900', color: INK },
-  evoPips: { flexDirection: 'row', alignItems: 'center', gap: 2 },
-  evoPipDot: { width: 5, height: 5, borderRadius: 2.5, backgroundColor: '#DDD6CA', borderWidth: 1, borderColor: '#A8A29E' },
-  evoPipDotOn: { backgroundColor: '#7C3AED', borderColor: INK },
+  slotRow: { flexDirection: 'row', gap: 7, flexWrap: 'wrap' },
+  slot: {
+    width: 46,
+    height: 46,
+    borderRadius: 10,
+    borderWidth: 1.75,
+    borderStyle: 'dashed',
+    borderColor: PAPER.kraftDark,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: PAPER.kraftLight,
+    position: 'relative',
+  },
+  slotLockedGhost: { backgroundColor: PAPER.creamDeep, borderColor: '#BFA98A', gap: 1 },
+  slotLockedGhostActive: { borderColor: PAPER.goldDark, backgroundColor: '#FFF7DD' },
+  slotLockedLabel: { fontSize: 11, fontWeight: '900', color: PAPER.inkSoft, letterSpacing: 0.2 },
+  slotEvoDot: {
+    position: 'absolute',
+    top: -4,
+    right: -4,
+    width: 15,
+    height: 15,
+    borderRadius: 8,
+    backgroundColor: PAPER.lavenderBanner,
+    borderWidth: 1.5,
+    borderColor: '#7C3AED',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  evoPips: { flexDirection: 'row', alignItems: 'center', gap: 2.5 },
+  evoPipDot: { width: 5.5, height: 5.5, borderRadius: 3, backgroundColor: '#DDD0BA', borderWidth: 1, borderColor: '#B5A184' },
+  evoPipDotOn: { backgroundColor: '#7C3AED', borderColor: '#5B21B6' },
   armedEvoStrip: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  slotEmpty: { color: TONE.spent, fontWeight: '900', fontSize: 18 },
-  evoHintTitle: { flexShrink: 1, fontSize: 12, fontWeight: '900', color: INK },
-  evoHintSub: { fontSize: 11, color: INK, opacity: 0.85 },
-  reliefCard: { gap: 6, padding: 10, borderRadius: 12, borderWidth: 2, borderColor: '#0F766E', backgroundColor: '#F0FDFA' },
-  reliefCardOn: { backgroundColor: '#CCFBF1', borderBottomWidth: 4 },
+  slotEmpty: { color: PAPER.kraftRim, fontWeight: '900', fontSize: 18 },
+  evoHintTitle: { flexShrink: 1, fontFamily: DISPLAY_FONT, fontSize: 12, fontWeight: '900', color: PAPER.ink },
+  evoHintSub: { fontSize: 11, color: PAPER.inkMuted },
+  reliefCard: {
+    gap: 6,
+    padding: 11,
+    borderRadius: 12,
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+    borderColor: PAPER.teal,
+    backgroundColor: '#E9F5F1',
+  },
+  reliefCardOn: { backgroundColor: '#D6EFE7', borderStyle: 'solid', borderBottomWidth: 3 },
   reliefHeader: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  reliefIcon: { width: 32, height: 32, borderRadius: 8, borderWidth: 1.5, borderColor: INK, backgroundColor: COLORS.canvasWhite, alignItems: 'center', justifyContent: 'center' },
-  reliefEyebrow: { fontSize: 11, fontWeight: '900', letterSpacing: 0.8, color: '#0F766E' },
-  reliefTitle: { fontSize: 13, fontWeight: '900', color: INK },
-  reliefDesc: { fontSize: 12, lineHeight: 17, color: INK },
-  reliefNudge: { fontSize: 11, fontWeight: '800', color: '#0F766E' },
-  tailwindPill: { minWidth: 58, minHeight: 44, paddingHorizontal: 12, borderRadius: 999, borderWidth: 2, borderColor: INK, backgroundColor: COLORS.canvasWhite, alignItems: 'center', justifyContent: 'center' },
-  tailwindPillOn: { backgroundColor: '#0F766E' },
-  tailwindPillText: { fontSize: 12, fontWeight: '900', color: INK, letterSpacing: 0.8 },
+  reliefIcon: {
+    width: 32,
+    height: 32,
+    borderRadius: 8,
+    borderWidth: 1.5,
+    borderColor: PAPER.teal,
+    backgroundColor: PAPER.cream,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  reliefEyebrow: { fontFamily: DISPLAY_FONT, fontSize: 11, fontWeight: '900', letterSpacing: 0.7, color: PAPER.teal },
+  reliefTitle: { fontFamily: DISPLAY_FONT, fontSize: 13.5, fontWeight: '900', color: PAPER.ink },
+  reliefDesc: { fontSize: 12, lineHeight: 17, color: PAPER.ink },
+  reliefNudge: { fontSize: 11, fontWeight: '800', color: PAPER.teal },
+  tailwindPill: {
+    minWidth: 58,
+    minHeight: 44,
+    paddingHorizontal: 12,
+    borderRadius: 999,
+    borderWidth: 1.5,
+    borderBottomWidth: 2.5,
+    borderColor: PAPER.kraftRim,
+    backgroundColor: PAPER.cream,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  tailwindPillOn: { backgroundColor: PAPER.teal, borderColor: PAPER.tealDark },
+  tailwindPillText: { fontFamily: DISPLAY_FONT, fontSize: 12, fontWeight: '900', color: PAPER.ink, letterSpacing: 0.7 },
   tailwindPillTextOn: { color: COLORS.canvasWhite },
-  cauldronBox: { gap: 8, padding: 10, borderRadius: 12, borderWidth: 2, borderColor: '#B45309', backgroundColor: '#FFFBEB' },
+  cauldronBox: {
+    gap: 8,
+    padding: 11,
+    borderRadius: 12,
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+    borderColor: PAPER.goldEdge,
+    backgroundColor: '#FCF3D6',
+  },
   cauldronHead: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  cauldronTitle: { flex: 1, fontSize: 11, fontWeight: '900', letterSpacing: 1.4, color: INK },
-  cauldronPurse: { fontSize: 12, fontWeight: '900', color: '#92400E', fontVariant: ['tabular-nums'] },
+  cauldronTitle: { flex: 1, fontFamily: DISPLAY_FONT, fontSize: 11.5, fontWeight: '900', letterSpacing: 1.2, color: PAPER.ink },
+  cauldronPurse: { fontSize: 12, fontWeight: '900', color: '#8A5A0A', fontVariant: ['tabular-nums'] },
   wagerRow: { flexDirection: 'row', gap: 6 },
-  wagerBtn: { flex: 1, minHeight: 44, paddingHorizontal: 6, paddingVertical: 6, borderRadius: 9, borderWidth: 2, borderColor: TONE.spentEdge, backgroundColor: COLORS.canvasWhite, alignItems: 'center', justifyContent: 'center', gap: 2 },
-  wagerBtnSel: { borderColor: INK, borderBottomWidth: 4, backgroundColor: COLORS.actionYellow },
+  wagerBtn: {
+    flex: 1,
+    minHeight: 44,
+    paddingHorizontal: 6,
+    paddingVertical: 6,
+    borderRadius: 10,
+    borderWidth: 1.5,
+    borderBottomWidth: 2.5,
+    borderColor: '#CEBC9E',
+    backgroundColor: PAPER.cream,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 2,
+  },
+  wagerBtnSel: { borderColor: PAPER.goldEdge, borderBottomWidth: 3.5, backgroundColor: PAPER.gold },
   wagerBtnDisabled: { opacity: 0.45 },
-  wagerBtnTitle: { fontSize: 11, fontWeight: '900', color: INK, textAlign: 'center' },
-  wagerBtnTitleSel: { color: INK },
-  wagerBtnSub: { fontSize: 11, fontWeight: '700', color: INK, opacity: 0.8, textAlign: 'center', fontVariant: ['tabular-nums'] },
-  cauldronSummary: { fontSize: 11, fontWeight: '700', color: '#78350F', lineHeight: 16 },
+  wagerBtnTitle: { fontFamily: DISPLAY_FONT, fontSize: 11, fontWeight: '900', color: PAPER.ink, textAlign: 'center' },
+  wagerBtnTitleSel: { color: PAPER.ink },
+  wagerBtnSub: { fontSize: 11, fontWeight: '700', color: PAPER.inkMuted, textAlign: 'center', fontVariant: ['tabular-nums'] },
+  cauldronSummary: { fontSize: 11, fontWeight: '700', color: '#78480C', lineHeight: 16 },
   locked: { flexDirection: 'row', alignItems: 'center', gap: 8, justifyContent: 'center' },
-  lockedText: { color: INK, fontWeight: '700', flexShrink: 1 },
+  lockedText: { color: PAPER.ink, fontWeight: '700', flexShrink: 1 },
+  fightCtaWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  fightCtaBtnWrap: {
+    flex: 1,
+    minWidth: 0,
+  },
+  sparkleCluster: {
+    width: 22,
+    height: 26,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
 });
 
 export default LevelPreview;

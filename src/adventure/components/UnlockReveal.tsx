@@ -20,6 +20,14 @@ import { EASE, exitMs, MS, SCALE, SPRING, STAGGER } from '@/utils/motion';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { useColorblind } from '@/utils/cardColors';
 import Icon from '@/components/Icon';
+import {
+  PaperRibbon,
+  PaperTextureLayer,
+  PaperTitle,
+  StitchedButton,
+  TheaterCurtain,
+  TheaterPedestal,
+} from '@/components/papercraft';
 import { EnemyAvatar } from '@/components/enemies';
 import { FighterAvatar } from '@/components/fighters';
 import { WardrobeUnlockView } from '@/components/wardrobe/WardrobeUnlockView';
@@ -27,7 +35,8 @@ import { WeaponAvatar } from '@/components/weapons';
 import type { WardrobeAssetKey } from '@/rig/cosmeticUnlocks';
 import { useAppActive } from '@/hooks/useAppActive';
 import { KEY_PRIORITY, useKeyboardNav } from '@/hooks/useKeyboardNav';
-import { COLORS } from '@/utils/colors';
+import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
+import { BODY_FONT, DISPLAY_FONT } from '@/utils/fonts';
 import { band, sfx } from '@/audio';
 import type { CharacterName } from '@/types';
 import type { AdventureSave, UnlockableFeature } from '../types';
@@ -684,17 +693,24 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
           },
         ]}
       >
-        <Animated.View style={[StyleSheet.absoluteFill, st.backdrop, backdropStyle]} pointerEvents="none" />
+        <Animated.View style={[StyleSheet.absoluteFill, backdropStyle]} pointerEvents="none">
+          <TheaterCurtain
+            showPedestal={false}
+            curtainIntensity={isShortLandscape ? 'compact' : 'full'}
+            style={StyleSheet.absoluteFill}
+          />
+        </Animated.View>
         {showClaimAll && (
           <View style={[st.topActions, { top: Math.max(insets.top, 8) + 6, right: Math.max(insets.right, 14) }]}>
             <TouchableOpacity
               testID="unlock-claim-all"
               onPress={claimAll}
-              style={st.claimAllBtn}
-              activeOpacity={0.8}
+              style={[st.claimAllBtn, PAPER_SHADOW.sm]}
+              activeOpacity={0.85}
               accessibilityRole="button"
               accessibilityLabel={`Claim all ${steps.length - i} remaining rewards`}
             >
+              <View pointerEvents="none" style={st.claimAllStitch} />
               <Text style={st.claimAllText}>Claim All ({steps.length - i})</Text>
             </TouchableOpacity>
           </View>
@@ -711,10 +727,29 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
           bounces={false}
           keyboardShouldPersistTaps="handled"
         >
-          <Animated.View style={leaveStyle}>
+          <Animated.View style={[leaveStyle, st.headsHost]}>
           <Rise key={`heads-${i}`} delay={i === 0 ? OPEN_TEXT_MS : 0} reduced={reduced} style={st.heads}>
-            <Text style={st.eyebrow}>{sourceLabel}{steps.length > 1 ? `  ·  ${i + 1} of ${steps.length}` : ''}</Text>
-            <Text style={[st.headline, isCompactPortrait && st.headlineCompactPortrait, isShortLandscape && st.headlineCompact]}>{stepHeadline}</Text>
+            <PaperRibbon
+              tone="cream"
+              foldedTails
+              stitched
+              size="sm"
+              style={st.eyebrowRibbon}
+            >
+              <Text style={st.eyebrow}>
+                {sourceLabel}{steps.length > 1 ? `  ·  ${i + 1} of ${steps.length}` : ''}
+              </Text>
+            </PaperRibbon>
+            <PaperTitle
+              text={stepHeadline}
+              size={isShortLandscape ? 19 : isCompactPortrait ? 21 : 25}
+              color="#D84A32"
+              outlineColor={PAPER.stickerWhite}
+              extrudeColor={PAPER.goldDark}
+              outlineWidth={isShortLandscape ? 2 : 3}
+              extrudeDepth={isShortLandscape ? 2 : 3}
+              wrap
+            />
           </Rise>
           </Animated.View>
 
@@ -794,52 +829,70 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
             </Animated.View>
           ) : (
           <>
-          <Animated.View style={[st.heroWrap, isCompactPortrait && st.heroWrapCompactPortrait, isShortLandscape && st.heroWrapCompact, openStyle]}>
-            <Rays color={accent} still={reduced} />
-            <Animated.View pointerEvents="none" style={[st.revealRing, isCompactPortrait && st.revealRingCompactPortrait, { borderColor: accent }, ringStyle]} />
-            {revealed ? (
-              <Animated.View style={[st.hero, isCompactPortrait && st.heroCompactPortrait, isShortLandscape && st.heroCompact, { borderColor: accent, backgroundColor: COLORS.canvasWhite }, heroStyle]}>
-                {fighter ? (
-                  <FighterAvatar
-                    testID="unlock-revealed-fighter"
-                    character={fighter.name}
-                    size={isShortLandscape ? 72 : isCompactPortrait ? 92 : 116}
-                    mood="victory"
-                    reaction={acting ? { type: 'ecstatic', id: i + 1 } : null}
-                    interactive
-                  />
-                ) : w ? (
-                  <WeaponAvatar
-                    testID="unlock-revealed-weapon"
-                    weapon={w}
-                    size={isShortLandscape ? 66 : isCompactPortrait ? 84 : 108}
-                    interactive
-                  />
-                ) : evo && evoWeapon ? (
-                  <View style={st.evoHeroWrap} testID="unlock-revealed-evolution">
-                    <WeaponAvatar weapon={evoWeapon} size={isShortLandscape ? 58 : isCompactPortrait ? 72 : 86} interactive />
-                    <View style={[st.evoMedallion, { borderColor: accent }]}>
-                      <Icon name={evo.icon} size={isShortLandscape ? 18 : 24} color={COLORS.actionYellow} />
+          <Animated.View style={[st.heroStageWrap, openStyle]}>
+            <View style={[st.heroWrap, isCompactPortrait && st.heroWrapCompactPortrait, isShortLandscape && st.heroWrapCompact]}>
+              <Rays color={accent} still={reduced} />
+              <Animated.View pointerEvents="none" style={[st.revealRing, isCompactPortrait && st.revealRingCompactPortrait, { borderColor: accent }, ringStyle]} />
+              {revealed ? (
+                <Animated.View
+                  style={[
+                    fighter || w || evo || path ? st.heroStandee : st.heroFeatureSticker,
+                    isCompactPortrait && (fighter || w || evo || path ? st.heroStandeeCompactPortrait : st.heroCompactPortrait),
+                    isShortLandscape && (fighter || w || evo || path ? st.heroStandeeCompact : st.heroCompact),
+                    heroStyle,
+                  ]}
+                >
+                  {fighter ? (
+                    <FighterAvatar
+                      testID="unlock-revealed-fighter"
+                      character={fighter.name}
+                      size={isShortLandscape ? 78 : isCompactPortrait ? 104 : 128}
+                      mood="victory"
+                      reaction={acting ? { type: 'ecstatic', id: i + 1 } : null}
+                      showStandeeBase={false}
+                      interactive
+                    />
+                  ) : w ? (
+                    <WeaponAvatar
+                      testID="unlock-revealed-weapon"
+                      weapon={w}
+                      size={isShortLandscape ? 72 : isCompactPortrait ? 94 : 118}
+                      interactive
+                    />
+                  ) : evo && evoWeapon ? (
+                    <View style={st.evoHeroWrap} testID="unlock-revealed-evolution">
+                      <WeaponAvatar weapon={evoWeapon} size={isShortLandscape ? 64 : isCompactPortrait ? 80 : 98} interactive />
+                      <View style={[st.evoMedallion, { borderColor: accent }]}>
+                        <Icon name={evo.icon} size={isShortLandscape ? 18 : 24} color={COLORS.actionYellow} />
+                      </View>
                     </View>
-                  </View>
-                ) : path ? (
-                  <EnemyAvatar testID="unlock-revealed-path" enemy={levelFoe(path)} size={isShortLandscape ? 66 : isCompactPortrait ? 84 : 108} mood="idle" reaction={acting ? { type: 'entrance', id: i + 1 } : null} interactive />
-                ) : (
-                  <Icon name={icon} size={isShortLandscape ? 56 : isCompactPortrait ? 72 : 92} color={INK} />
-                )}
-              </Animated.View>
-            ) : (
-              <Pressable
-                onPress={reveal}
-                accessibilityRole="button"
-                accessibilityLabel="Reveal reward"
-              >
-                <Animated.View style={[st.hero, isCompactPortrait && st.heroCompactPortrait, isShortLandscape && st.heroCompact, { borderColor: accent, backgroundColor: '#151413' }, heroStyle]}>
-                  <Icon name={icon} size={isShortLandscape ? 56 : isCompactPortrait ? 72 : 92} color="#050505" />
-                  <Text style={st.heroQ}>?</Text>
+                  ) : path ? (
+                    <EnemyAvatar testID="unlock-revealed-path" enemy={levelFoe(path)} size={isShortLandscape ? 72 : isCompactPortrait ? 94 : 118} mood="idle" reaction={acting ? { type: 'entrance', id: i + 1 } : null} interactive />
+                  ) : (
+                    <Icon name={icon} size={isShortLandscape ? 52 : isCompactPortrait ? 66 : 84} color={INK} />
+                  )}
                 </Animated.View>
-              </Pressable>
-            )}
+              ) : (
+                <Pressable
+                  onPress={reveal}
+                  accessibilityRole="button"
+                  accessibilityLabel="Reveal reward"
+                >
+                  <Animated.View style={[st.hero, isCompactPortrait && st.heroCompactPortrait, isShortLandscape && st.heroCompact, { borderColor: PAPER.gold, backgroundColor: PAPER.navySurface }, heroStyle]}>
+                    <Icon name={icon} size={isShortLandscape ? 56 : isCompactPortrait ? 72 : 92} color="#121C26" />
+                    <Text style={st.heroQ}>?</Text>
+                  </Animated.View>
+                </Pressable>
+              )}
+            </View>
+            <TheaterPedestal
+              width={isShortLandscape ? 136 : isCompactPortrait ? 174 : 210}
+              style={[
+                st.heroPedestal,
+                isCompactPortrait && st.heroPedestalCompactPortrait,
+                isShortLandscape && st.heroPedestalCompact,
+              ]}
+            />
           </Animated.View>
 
           {!revealed ? (
@@ -877,7 +930,9 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
               </Rise>
 
               <Rise delay={detailAt(2, i > 0) - SWAP_MS} reduced={reduced} style={{ alignSelf: 'stretch' }}>
-              <View style={st.card}>
+              <View style={[st.card, PAPER_SHADOW.md]}>
+                <PaperTextureLayer tone="navy" opacity={0.45} borderRadius={12} />
+                <View pointerEvents="none" style={st.cardStitch} />
                 <Text style={st.cardTitle}>
                   {path ? 'What is it?' : slotUnlock ? 'Belt expansion' : 'How it works'}
                 </Text>
@@ -1042,23 +1097,23 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
         <View style={[st.footer, isShortLandscape && st.footerCompact, { paddingBottom: Math.max(insets.bottom, isShortLandscape ? 10 : 18) }]}>
           {!revealed && !isBatchedStep ? (
             <Rise key={`reveal-${i}`} delay={i === 0 ? OPEN_HERO_MS + MS.feedback : MS.feedback} reduced={reduced} style={st.footerInner}>
-            <TouchableOpacity testID="unlock-reveal" onPress={reveal} style={st.cta} activeOpacity={0.85}>
+            <StitchedButton testID="unlock-reveal" onPress={reveal} variant="gold" size={isShortLandscape ? 'md' : 'lg'} fullWidth accessibilityLabel="Reveal">
               <Text style={st.ctaText}>Reveal</Text>
-            </TouchableOpacity>
+            </StitchedButton>
             </Rise>
           ) : (
             <Animated.View style={[st.footerInner, leaveStyle]}>
             <Rise key={`act-${i}`} delay={isBatchedStep ? STAGGER.item : detailAt(2, i > 0) - SWAP_MS} reduced={reduced} style={st.footerInner}>
         {isBatchedStep && (
-          <TouchableOpacity testID="unlock-primary" onPress={() => { sfx('confirm'); advance(); }} style={st.cta} activeOpacity={0.85}>
+          <StitchedButton testID="unlock-primary" onPress={() => { sfx('confirm'); advance(); }} variant="gold" size={isShortLandscape ? 'md' : 'lg'} fullWidth>
             <Text style={st.ctaText}>{last ? 'Awesome!' : 'Continue'}</Text>
-          </TouchableOpacity>
+          </StitchedButton>
         )}
         {fighter && (
           <>
-            <TouchableOpacity testID="unlock-primary" onPress={() => { sfx('confirm'); onUseFighter(fighter.name); advance(); }} style={st.cta} activeOpacity={0.85}>
+            <StitchedButton testID="unlock-primary" onPress={() => { sfx('confirm'); onUseFighter(fighter.name); advance(); }} variant="gold" size={isShortLandscape ? 'md' : 'lg'} fullWidth>
               <Text style={st.ctaText}>Fight as {fighter.name}</Text>
-            </TouchableOpacity>
+            </StitchedButton>
             <TouchableOpacity onPress={advance} style={st.secondary}>
               <Text style={st.secondaryText}>Keep {save.selectedFighter} for now</Text>
             </TouchableOpacity>
@@ -1068,15 +1123,15 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
           charmEquipped || charmsFull ? (
             <>
               {!charmEquipped && <Text style={st.note}>Your weapon belt is full. Swap weapons on the level preview or at Camp.</Text>}
-              <TouchableOpacity testID="unlock-primary" onPress={() => { sfx('confirm'); advance(); }} style={st.cta} activeOpacity={0.85}>
+              <StitchedButton testID="unlock-primary" onPress={() => { sfx('confirm'); advance(); }} variant="gold" size={isShortLandscape ? 'md' : 'lg'} fullWidth>
                 <Text style={st.ctaText}>{charmEquipped ? 'Equipped ✓  Continue' : 'Continue'}</Text>
-              </TouchableOpacity>
+              </StitchedButton>
             </>
           ) : (
             <>
-              <TouchableOpacity testID="unlock-primary" onPress={() => { sfx('confirm'); onEquipCharm(w.id); advance(); }} style={st.cta} activeOpacity={0.85}>
+              <StitchedButton testID="unlock-primary" onPress={() => { sfx('confirm'); onEquipCharm(w.id); advance(); }} variant="gold" size={isShortLandscape ? 'md' : 'lg'} fullWidth>
                 <Text style={st.ctaText}>Equip on belt</Text>
-              </TouchableOpacity>
+              </StitchedButton>
               <TouchableOpacity onPress={advance} style={st.secondary}>
                 <Text style={st.secondaryText}>{mapAndCampOpen ? 'Leave it in the Armory' : 'Save for later'}</Text>
               </TouchableOpacity>
@@ -1086,117 +1141,122 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
         {evo && (
           evoWeapon && evoWeaponOwned && !evoAlreadyEquipped && onEquipEvolution ? (
             <>
-              <TouchableOpacity
+              <StitchedButton
                 testID="unlock-primary"
                 onPress={() => {
                   sfx('confirm');
                   handleEquipEvoAction();
                   advance();
                 }}
-                style={st.cta}
-                activeOpacity={0.85}
+                variant="gold"
+                size={isShortLandscape ? 'md' : 'lg'}
+                fullWidth
               >
                 <Text style={st.ctaText}>
                   {!evoWeaponOnBelt && !charmsFull
                     ? `Equip ${evoWeapon.name} + ${evo.name}`
                     : `Equip ${evo.name} on ${evoWeapon.name}`}
                 </Text>
-              </TouchableOpacity>
+              </StitchedButton>
               <TouchableOpacity onPress={advance} style={st.secondary}>
                 <Text style={st.secondaryText}>Keep current evolution</Text>
               </TouchableOpacity>
             </>
           ) : evoWeapon && evoWeaponOwned && !evoWeaponOnBelt && !charmsFull ? (
             <>
-              <TouchableOpacity
+              <StitchedButton
                 testID="unlock-primary"
                 onPress={() => {
                   sfx('confirm');
                   onEquipCharm(evoWeapon.id);
                   advance();
                 }}
-                style={st.cta}
-                activeOpacity={0.85}
+                variant="gold"
+                size={isShortLandscape ? 'md' : 'lg'}
+                fullWidth
               >
                 <Text style={st.ctaText}>Equip {evoWeapon.name} on belt</Text>
-              </TouchableOpacity>
+              </StitchedButton>
               <TouchableOpacity onPress={advance} style={st.secondary}>
                 <Text style={st.secondaryText}>Leave in Armory</Text>
               </TouchableOpacity>
             </>
           ) : (
-            <TouchableOpacity testID="unlock-primary" onPress={() => { sfx('confirm'); advance(); }} style={st.cta} activeOpacity={0.85}>
+            <StitchedButton testID="unlock-primary" onPress={() => { sfx('confirm'); advance(); }} variant="gold" size={isShortLandscape ? 'md' : 'lg'} fullWidth>
               <Text style={st.ctaText}>{evoAlreadyEquipped ? 'Equipped ✓  Continue' : last ? 'Awesome!' : 'Continue'}</Text>
-            </TouchableOpacity>
+            </StitchedButton>
           )
         )}
         {slotUnlock && (
           last && onOpenArmory ? (
             <>
-              <TouchableOpacity
+              <StitchedButton
                 testID="unlock-primary"
                 onPress={() => {
                   sfx('confirm');
                   finishAndNavigate(onOpenArmory);
                 }}
-                style={st.cta}
-                activeOpacity={0.85}
+                variant="gold"
+                size={isShortLandscape ? 'md' : 'lg'}
+                fullWidth
               >
                 <Text style={st.ctaText}>Equip a {slotUnlock.slotNumber === 4 ? '4th' : '5th'} Weapon</Text>
-              </TouchableOpacity>
+              </StitchedButton>
               <TouchableOpacity testID="unlock-later" onPress={advance} style={st.secondary}>
                 <Text style={st.secondaryText}>Back to Results</Text>
               </TouchableOpacity>
             </>
           ) : (
-            <TouchableOpacity testID="unlock-primary" onPress={() => { sfx('confirm'); advance(); }} style={st.cta} activeOpacity={0.85}>
+            <StitchedButton testID="unlock-primary" onPress={() => { sfx('confirm'); advance(); }} variant="gold" size={isShortLandscape ? 'md' : 'lg'} fullWidth>
               <Text style={st.ctaText}>{last ? 'Awesome!' : 'Continue'}</Text>
-            </TouchableOpacity>
+            </StitchedButton>
           )
         )}
         {feature && (
           openFeature ? (
             <>
-              <TouchableOpacity
+              <StitchedButton
                 testID="unlock-primary"
                 onPress={() => {
                   sfx('confirm');
                   finishAndNavigate(() => onOpenFeature?.(feature.id));
                 }}
-                style={st.cta}
-                activeOpacity={0.85}
+                variant="gold"
+                size={isShortLandscape ? 'md' : 'lg'}
+                fullWidth
               >
                 <Text style={st.ctaText}>{featureCtaLabel}</Text>
-              </TouchableOpacity>
+              </StitchedButton>
               <TouchableOpacity testID="unlock-later" onPress={advance} style={st.secondary}>
                 <Text style={st.secondaryText}>Stay on results</Text>
               </TouchableOpacity>
             </>
           ) : (
-            <TouchableOpacity testID="unlock-primary" onPress={() => { sfx('confirm'); advance(); }} style={st.cta} activeOpacity={0.85}>
+            <StitchedButton testID="unlock-primary" onPress={() => { sfx('confirm'); advance(); }} variant="gold" size={isShortLandscape ? 'md' : 'lg'} fullWidth>
               <Text style={st.ctaText}>{last ? 'Awesome!' : 'Continue'}</Text>
-            </TouchableOpacity>
+            </StitchedButton>
           )
         )}
         {path && (
           last && onShowPath ? (
             <>
-              <TouchableOpacity
+              <StitchedButton
                 testID="unlock-primary"
                 onPress={() => { sfx('confirm'); finishAndNavigate(() => onShowPath(path.id)); }}
-                style={st.cta}
-                activeOpacity={0.85}
+                variant="gold"
+                size={isShortLandscape ? 'md' : 'lg'}
+                fullWidth
               >
                 <Text style={st.ctaText}>Show me on the map</Text>
-              </TouchableOpacity>
+              </StitchedButton>
               <TouchableOpacity testID="unlock-later" onPress={advance} style={st.secondary}>
                 <Text style={st.secondaryText}>Back to Results</Text>
               </TouchableOpacity>
             </>
           ) : (
-            <TouchableOpacity testID="unlock-primary" onPress={() => { sfx('confirm'); advance(); }} style={st.cta} activeOpacity={0.85}>
+            <StitchedButton testID="unlock-primary" onPress={() => { sfx('confirm'); advance(); }} variant="gold" size={isShortLandscape ? 'md' : 'lg'} fullWidth>
               <Text style={st.ctaText}>Continue</Text>
-            </TouchableOpacity>
+            </StitchedButton>
           )
         )}
             </Rise>
@@ -1211,42 +1271,76 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
 const st = StyleSheet.create({
   overlay: { flex: 1 },
   scrollView: { flex: 1, minHeight: 0 },
-  backdrop: { backgroundColor: '#0B0B0C' },
   topActions: { position: 'absolute', right: 14, zIndex: 20 },
   claimAllBtn: {
+    position: 'relative',
     minHeight: 44,
-    paddingHorizontal: 14,
-    borderRadius: 22,
-    borderWidth: 1.5,
-    borderColor: DARK.goldEdge(0.5),
-    backgroundColor: 'rgba(28,27,25,0.9)',
+    paddingHorizontal: 15,
+    borderRadius: 12,
+    borderWidth: 2,
+    borderBottomWidth: 3.5,
+    borderColor: PAPER.goldEdge,
+    backgroundColor: PAPER.gold,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  claimAllText: { color: GOLD, fontWeight: '800', fontSize: 13, letterSpacing: 0.4 },
-  scroll: { flexGrow: 1, alignItems: 'center', justifyContent: 'flex-start', padding: 20, paddingTop: 54, paddingBottom: 24, gap: 12, maxWidth: 460, width: '100%', alignSelf: 'center' },
-  scrollCompactPortrait: { padding: 16, paddingTop: 46, paddingBottom: 24, gap: 8 },
-  scrollCompactPortraitNoTopBtn: { paddingTop: 22 },
-  scrollCompact: { paddingTop: 10, paddingBottom: 16, paddingHorizontal: 16, gap: 6, maxWidth: 640 },
-  footer: { alignSelf: 'center', width: '100%', maxWidth: 460, minHeight: 74, paddingHorizontal: 20, paddingTop: 10, paddingBottom: 18, borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.1)' },
+  claimAllStitch: {
+    position: 'absolute',
+    top: 3,
+    right: 3,
+    bottom: 3,
+    left: 3,
+    borderRadius: 8,
+    borderWidth: 1.25,
+    borderStyle: 'dashed',
+    borderColor: 'rgba(116, 79, 14, 0.5)',
+  },
+  claimAllText: { fontFamily: DISPLAY_FONT, color: PAPER.ink, fontWeight: '900', fontSize: 13, letterSpacing: 0.4 },
+  scroll: { flexGrow: 1, alignItems: 'center', justifyContent: 'flex-start', padding: 18, paddingTop: 52, paddingBottom: 22, gap: 10, maxWidth: 460, width: '100%', alignSelf: 'center' },
+  scrollCompactPortrait: { padding: 14, paddingTop: 46, paddingBottom: 20, gap: 8 },
+  scrollCompactPortraitNoTopBtn: { paddingTop: 18 },
+  scrollCompact: { paddingTop: 10, paddingBottom: 14, paddingHorizontal: 16, gap: 6, maxWidth: 640 },
+  footer: { alignSelf: 'center', width: '100%', maxWidth: 460, minHeight: 74, paddingHorizontal: 18, paddingTop: 10, paddingBottom: 18, borderTopWidth: 1, borderTopColor: 'rgba(249, 223, 123, 0.22)' },
   footerCompact: { maxWidth: 640, minHeight: 48, paddingTop: 6, paddingHorizontal: 16 },
   footerInner: { alignSelf: 'stretch', gap: 4, alignItems: 'center' },
-  heads: { alignItems: 'center', gap: 8 },
+  headsHost: { alignSelf: 'stretch', alignItems: 'center' },
+  heads: { alignItems: 'center', gap: 6, maxWidth: '100%' },
+  eyebrowRibbon: { alignSelf: 'center', marginHorizontal: 18, maxWidth: '90%' },
   revealRing: { position: 'absolute', width: 150, height: 150, borderRadius: 75, borderWidth: 4 },
   revealRingCompactPortrait: { width: 118, height: 118, borderRadius: 59 },
-  eyebrow: { color: GOLD, fontWeight: '800', letterSpacing: 2.5, fontSize: 12, textTransform: 'uppercase' },
-  headline: { color: COLORS.canvasWhite, fontWeight: '900', fontSize: 28, textAlign: 'center' },
-  headlineCompactPortrait: { fontSize: 22 },
-  headlineCompact: { fontSize: 19 },
-  heroWrap: { width: 210, height: 200, alignItems: 'center', justifyContent: 'center', marginVertical: 2 },
-  heroWrapCompactPortrait: { width: 152, height: 142, marginVertical: 0 },
-  heroWrapCompact: { width: 96, height: 90, marginVertical: 0 },
+  eyebrow: { flexShrink: 1, fontFamily: DISPLAY_FONT, color: PAPER.ink, fontWeight: '900', letterSpacing: 1.2, fontSize: 11, textTransform: 'uppercase', textAlign: 'center' },
+  heroStageWrap: { alignItems: 'center', justifyContent: 'center', marginBottom: 4 },
+  heroPedestal: { marginTop: -42, zIndex: -1 },
+  heroPedestalCompactPortrait: { marginTop: -32 },
+  heroPedestalCompact: { marginTop: -23 },
+  heroWrap: { width: 200, height: 158, alignItems: 'center', justifyContent: 'center', marginVertical: 2 },
+  heroWrapCompactPortrait: { width: 146, height: 122, marginVertical: 0 },
+  heroWrapCompact: { width: 96, height: 88, marginVertical: 0 },
   rays: { position: 'absolute', width: 240, height: 240, alignItems: 'center', justifyContent: 'center' },
-  ray: { position: 'absolute', width: 5, height: 240, opacity: 0.16, borderRadius: 3 },
-  hero: { width: 150, height: 150, borderRadius: 75, borderWidth: 4, alignItems: 'center', justifyContent: 'center' },
-  heroCompactPortrait: { width: 118, height: 118, borderRadius: 59 },
-  heroCompact: { width: 84, height: 84, borderRadius: 42 },
-  heroQ: { position: 'absolute', color: GOLD, fontSize: 64, fontWeight: '900' },
+  ray: { position: 'absolute', width: 5, height: 240, opacity: 0.18, borderRadius: 3 },
+  hero: { width: 140, height: 140, borderRadius: 70, borderWidth: 4, alignItems: 'center', justifyContent: 'center' },
+  heroFeatureSticker: {
+    width: 122,
+    height: 122,
+    borderRadius: 61,
+    borderWidth: 3.5,
+    borderColor: PAPER.stickerWhite,
+    backgroundColor: PAPER.cream,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  heroStandee: {
+    width: 152,
+    height: 152,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'transparent',
+  },
+  heroStandeeCompactPortrait: { width: 120, height: 120 },
+  heroStandeeCompact: { width: 86, height: 86 },
+  heroCompactPortrait: { width: 112, height: 112, borderRadius: 56 },
+  heroCompact: { width: 80, height: 80, borderRadius: 40 },
+  heroQ: { position: 'absolute', color: PAPER.gold, fontSize: 64, fontWeight: '900' },
   evoHeroWrap: { position: 'relative', alignItems: 'center', justifyContent: 'center' },
   evoMedallion: {
     position: 'absolute',
@@ -1260,34 +1354,55 @@ const st = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  tease: { color: MUTED, fontSize: 16, textAlign: 'center' },
-  name: { color: COLORS.canvasWhite, fontWeight: '900', fontSize: 30, textAlign: 'center' },
-  nameCompactPortrait: { fontSize: 24 },
-  rarity: { fontWeight: '900', letterSpacing: 2, fontSize: 12, textAlign: 'center' },
-  card: { alignSelf: 'stretch', backgroundColor: DARK.panel, borderRadius: 12, borderWidth: 1, borderColor: DARK.goldEdge(0.3), padding: 14, gap: 12 },
-  cardTitle: { color: GOLD, fontWeight: '800', letterSpacing: 2, fontSize: 11, textTransform: 'uppercase' },
+  tease: { fontFamily: BODY_FONT, color: '#E2D8C8', fontSize: 15.5, fontWeight: '700', textAlign: 'center' },
+  name: { fontFamily: DISPLAY_FONT, color: PAPER.stickerWhite, fontWeight: '900', fontSize: 28, textAlign: 'center' },
+  nameCompactPortrait: { fontSize: 23 },
+  rarity: { fontFamily: DISPLAY_FONT, fontWeight: '900', letterSpacing: 2, fontSize: 12, textAlign: 'center' },
+  card: {
+    position: 'relative',
+    alignSelf: 'stretch',
+    backgroundColor: PAPER.navySurface,
+    borderRadius: 14,
+    borderWidth: 2,
+    borderColor: PAPER.stickerWhite,
+    padding: 14,
+    gap: 11,
+    overflow: 'hidden',
+  },
+  cardStitch: {
+    position: 'absolute',
+    top: 4,
+    right: 4,
+    bottom: 4,
+    left: 4,
+    borderRadius: 10,
+    borderWidth: 1.25,
+    borderStyle: 'dashed',
+    borderColor: 'rgba(249, 223, 123, 0.32)',
+  },
+  cardTitle: { fontFamily: DISPLAY_FONT, color: PAPER.goldLight, fontWeight: '900', letterSpacing: 1.6, fontSize: 11, textTransform: 'uppercase' },
   row: { flexDirection: 'row', gap: 10, alignItems: 'flex-start' },
-  rowIcon: { width: 40, height: 40, borderRadius: 8, backgroundColor: COLORS.paperBeige, alignItems: 'center', justifyContent: 'center' },
-  rowTitle: { color: COLORS.canvasWhite, fontWeight: '900', fontSize: 16, flexShrink: 1 },
-  rowTag: { color: MUTED, fontSize: 10, fontWeight: '800', letterSpacing: 1 },
-  rowBody: { color: TEXT, fontSize: 15, lineHeight: 21, flexShrink: 1 },
-  note: { color: MUTED, fontSize: 13, fontStyle: 'italic', flexShrink: 1 },
+  rowIcon: { width: 40, height: 40, borderRadius: 9, backgroundColor: PAPER.cream, borderWidth: 1.5, borderColor: PAPER.kraftDark, alignItems: 'center', justifyContent: 'center' },
+  rowTitle: { fontFamily: DISPLAY_FONT, color: PAPER.stickerWhite, fontWeight: '900', fontSize: 15.5, flexShrink: 1 },
+  rowTag: { color: PAPER.goldLight, fontSize: 10, fontWeight: '800', letterSpacing: 1 },
+  rowBody: { fontFamily: BODY_FONT, color: TEXT, fontSize: 14.5, lineHeight: 20, flexShrink: 1 },
+  note: { fontFamily: BODY_FONT, color: MUTED, fontSize: 13, fontStyle: 'italic', flexShrink: 1 },
   bountyInfoRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
     alignSelf: 'stretch',
     borderTopWidth: 1,
-    borderTopColor: 'rgba(255,255,255,0.12)',
+    borderTopColor: 'rgba(255, 250, 238, 0.14)',
     paddingTop: 8,
   },
-  bountyInfoText: { flex: 1, flexShrink: 1, color: MUTED, fontWeight: '700', fontSize: 13 },
+  bountyInfoText: { flex: 1, flexShrink: 1, color: '#E2D8C8', fontWeight: '700', fontSize: 13 },
   evoMetaRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   evoPill: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    backgroundColor: 'rgba(22, 170, 152, 0.18)',
+    backgroundColor: 'rgba(22, 170, 152, 0.22)',
     borderRadius: 999,
     borderWidth: 1,
     borderColor: '#5EEAD4',
@@ -1300,14 +1415,14 @@ const st = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: 'rgba(245, 184, 0, 0.16)',
+    backgroundColor: 'rgba(242, 199, 68, 0.18)',
     borderRadius: 999,
     borderWidth: 1,
-    borderColor: GOLD,
+    borderColor: PAPER.gold,
     paddingHorizontal: 9,
     paddingVertical: 3,
   },
-  evoPillGoldText: { color: GOLD, fontSize: 12, fontWeight: '800' },
+  evoPillGoldText: { color: PAPER.goldLight, fontSize: 12, fontWeight: '800' },
   slotStrip: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1320,27 +1435,26 @@ const st = StyleSheet.create({
     height: 46,
     borderRadius: 10,
     borderWidth: 2,
-    borderColor: 'rgba(255,255,255,0.28)',
-    backgroundColor: 'rgba(255,255,255,0.08)',
+    borderColor: 'rgba(255, 250, 238, 0.34)',
+    backgroundColor: 'rgba(255, 250, 238, 0.08)',
     alignItems: 'center',
     justifyContent: 'center',
   },
   slotBoxNew: {
-    backgroundColor: COLORS.actionYellow,
-    borderColor: COLORS.canvasWhite,
+    backgroundColor: PAPER.gold,
+    borderColor: PAPER.stickerWhite,
     borderWidth: 2.5,
     gap: 1,
   },
   slotIdxText: { color: MUTED, fontSize: 14, fontWeight: '900' },
   slotNewTag: { color: INK, fontSize: 8.5, fontWeight: '900', letterSpacing: 0.5 },
-  charmBox: { borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.12)', paddingTop: 10, gap: 6 },
+  charmBox: { borderTopWidth: 1, borderTopColor: 'rgba(255, 250, 238, 0.14)', paddingTop: 10, gap: 6 },
   swapRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  swapBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: 'rgba(255,255,255,0.1)', borderWidth: 1.5, borderColor: DARK.goldEdge(0.5), borderRadius: 8, paddingHorizontal: 10, paddingVertical: 6, maxWidth: '100%' },
-  swapBtnText: { color: COLORS.canvasWhite, fontWeight: '800', fontSize: 13, flexShrink: 1 },
-  cta: { alignSelf: 'stretch', backgroundColor: GOLD, borderRadius: 8, paddingVertical: 15, paddingHorizontal: 12, alignItems: 'center' },
-  ctaText: { color: INK, fontWeight: '900', fontSize: 15, letterSpacing: 1.2, textTransform: 'uppercase', textAlign: 'center' },
+  swapBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: 'rgba(255, 250, 238, 0.1)', borderWidth: 1.5, borderColor: DARK.goldEdge(0.55), borderRadius: 8, paddingHorizontal: 10, paddingVertical: 6, maxWidth: '100%' },
+  swapBtnText: { color: PAPER.stickerWhite, fontWeight: '800', fontSize: 13, flexShrink: 1 },
+  ctaText: { flexShrink: 1, fontFamily: DISPLAY_FONT, color: PAPER.ink, fontWeight: '900', fontSize: 15.5, letterSpacing: 1.1, textTransform: 'uppercase', textAlign: 'center' },
   secondary: { paddingVertical: 8 },
-  secondaryText: { color: MUTED, fontWeight: '700', textDecorationLine: 'underline' },
+  secondaryText: { fontFamily: BODY_FONT, color: '#D8CEBF', fontWeight: '700', textDecorationLine: 'underline' },
   batchContainer: { alignSelf: 'stretch', gap: 12 },
   batchList: { alignSelf: 'stretch', gap: 12 },
   batchEquipBtn: {
@@ -1348,14 +1462,14 @@ const st = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    backgroundColor: GOLD,
+    backgroundColor: PAPER.gold,
     borderRadius: 999,
     borderWidth: 1.5,
-    borderColor: INK,
+    borderColor: PAPER.goldEdge,
     paddingHorizontal: 12,
     paddingVertical: 6,
   },
-  batchEquipBtnText: { color: INK, fontWeight: '900', fontSize: 12.5 },
+  batchEquipBtnText: { color: PAPER.ink, fontWeight: '900', fontSize: 12.5 },
 });
 
 export default UnlockReveal;

@@ -23,6 +23,7 @@ import {
   Svg,
 } from 'react-native-svg';
 import Icon from '@/components/Icon';
+import { PaperSticker } from '@/components/papercraft/PaperSticker';
 import { MANNEQUIN, MOCHI_INK } from '@/rig/mannequin';
 import type {
   CharacterSockets,
@@ -47,6 +48,8 @@ export interface CosmeticThumbProps {
   sockets?: CharacterSockets;
   /** Pixel width & height of the thumbnail (default 52) */
   size?: number;
+  /** Wrap cosmetic SVG in a crisp `2px` `#FBF8F1` die-cut sticker border (default `true`). */
+  paperCutout?: boolean;
   /** Optional testID */
   testID?: string;
 }
@@ -288,6 +291,7 @@ export const CosmeticThumb: React.FC<CosmeticThumbProps> = memo(function Cosmeti
   characterId = 'orange_tabby',
   sockets = MANNEQUIN.defaultSockets,
   size = 52,
+  paperCutout = true,
   testID,
 }) {
   const effectiveColors = colors ?? item?.defaultColors;
@@ -385,53 +389,55 @@ export const CosmeticThumb: React.FC<CosmeticThumbProps> = memo(function Cosmeti
       testID={testID ?? `cosmetic-thumb-${item.id}`}
       style={[styles.wrap, { width: size, height: size }]}
     >
-      <Svg width={size} height={size} viewBox={viewBox}>
-        {grads.length > 0 && (
-          <Defs>
-            {grads.map((g) =>
-              g.kind === 'radial' ? (
-                <RadialGradient
-                  key={g.id}
-                  id={g.id}
-                  cx={g.cx}
-                  cy={g.cy}
-                  r={g.r}
-                  fx={g.fx ?? g.cx}
-                  fy={g.fy ?? g.cy}
-                >
-                  {g.stops.map((st, idx) => (
-                    <Stop
-                      key={idx}
-                      offset={st.offset}
-                      stopColor={st.color}
-                      stopOpacity={st.opacity ?? 1}
-                    />
-                  ))}
-                </RadialGradient>
-              ) : (
-                <LinearGradient
-                  key={g.id}
-                  id={g.id}
-                  x1={g.x1}
-                  y1={g.y1}
-                  x2={g.x2}
-                  y2={g.y2}
-                >
-                  {g.stops.map((st, idx) => (
-                    <Stop
-                      key={idx}
-                      offset={st.offset}
-                      stopColor={st.color}
-                      stopOpacity={st.opacity ?? 1}
-                    />
-                  ))}
-                </LinearGradient>
-              )
-            )}
-          </Defs>
-        )}
-        {nodes}
-      </Svg>
+      <PaperSticker borderPx={2} enabled={paperCutout}>
+        <Svg width={size} height={size} viewBox={viewBox}>
+          {grads.length > 0 && (
+            <Defs>
+              {grads.map((g) =>
+                g.kind === 'radial' ? (
+                  <RadialGradient
+                    key={g.id}
+                    id={g.id}
+                    cx={g.cx}
+                    cy={g.cy}
+                    r={g.r}
+                    fx={g.fx ?? g.cx}
+                    fy={g.fy ?? g.cy}
+                  >
+                    {g.stops.map((st, idx) => (
+                      <Stop
+                        key={idx}
+                        offset={st.offset}
+                        stopColor={st.color}
+                        stopOpacity={st.opacity ?? 1}
+                      />
+                    ))}
+                  </RadialGradient>
+                ) : (
+                  <LinearGradient
+                    key={g.id}
+                    id={g.id}
+                    x1={g.x1}
+                    y1={g.y1}
+                    x2={g.x2}
+                    y2={g.y2}
+                  >
+                    {g.stops.map((st, idx) => (
+                      <Stop
+                        key={idx}
+                        offset={st.offset}
+                        stopColor={st.color}
+                        stopOpacity={st.opacity ?? 1}
+                      />
+                    ))}
+                  </LinearGradient>
+                )
+              )}
+            </Defs>
+          )}
+          {nodes}
+        </Svg>
+      </PaperSticker>
     </View>
   );
 });
@@ -440,7 +446,7 @@ const styles = StyleSheet.create({
   wrap: {
     alignItems: 'center',
     justifyContent: 'center',
-    overflow: 'hidden',
+    overflow: 'visible',
   },
   emptyWrap: {
     alignItems: 'center',

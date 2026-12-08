@@ -26,12 +26,19 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import Icon from '@/components/Icon';
+import {
+  PaperRibbon,
+  PaperSticker,
+  PaperTextureLayer,
+  TheaterPedestal,
+} from '@/components/papercraft';
 import { useWardrobe } from '@/context/WardrobeContext';
 import { useAppActive } from '@/hooks/useAppActive';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { sfx } from '@/audio';
 import { triggerHaptic } from '@/utils/haptics';
-import { COLORS } from '@/utils/colors';
+import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
+import { BODY_FONT, DISPLAY_FONT } from '@/utils/fonts';
 import { EASE, MS, SPRING } from '@/utils/motion';
 import type { CharacterName } from '@/types';
 import {
@@ -424,21 +431,28 @@ export const WardrobeUnlockView: React.FC<WardrobeUnlockViewProps> = ({
   );
 
   const heroSize = compact ? 104 : 138;
+  const pedestalW = compact ? 176 : 228;
+  const heroHeadroom = Math.max(16, heroSize - Math.round(pedestalW * 0.42 * 0.48) + 6);
 
   return (
     <View style={st.root} testID={testID}>
-      {/* Live Interactive Character Showcase Stage */}
+      {/* Live Interactive Character Paper Theater Showcase Stage */}
       <View style={[st.stageCard, compact && st.stageCardCompact]} testID="wardrobe-unlock-stage">
         <View style={st.stageTopRow}>
           <View style={st.charBadge}>
-            <Icon name="delapouite/sparkles" size={12} color={GOLD} noShadow />
+            <View pointerEvents="none" style={st.charBadgeStitch} />
+            <Icon name="delapouite/sparkles" size={12} color={PAPER.goldLight} noShadow />
             <Text style={st.charBadgeText} numberOfLines={1}>
               {`Wearing on ${charDef.name}`}
             </Text>
           </View>
           {hasSameSlotPair && (
-            <View style={st.choiceBadge} testID="wardrobe-unlock-same-slot-badge">
-              <Text style={st.choiceBadgeText}>
+            <View
+              style={[st.choiceBadge, pairPicked && st.choiceBadgePicked]}
+              testID="wardrobe-unlock-same-slot-badge"
+            >
+              <View pointerEvents="none" style={st.choiceBadgeStitch} />
+              <Text style={[st.choiceBadgeText, pairPicked && st.choiceBadgeTextPicked]}>
                 {pairPicked ? 'Picked ✓' : `Pick 1 ${pairCategoryLabel}`}
               </Text>
             </View>
@@ -450,17 +464,15 @@ export const WardrobeUnlockView: React.FC<WardrobeUnlockViewProps> = ({
               activeOpacity={0.85}
               accessibilityRole="button"
               accessibilityLabel={`Equip ${hasSameSlotPair ? bucketMap.size : items.length} new wardrobe items on ${charDef.name}`}
-              style={[st.equipAllBtn, allEquipped && st.equipAllBtnDone]}
+              style={st.equipAllTouch}
             >
-              <Icon
-                name={allEquipped ? 'lorc/checked-shield' : 'delapouite/jester-hat'}
-                size={13}
-                color={allEquipped ? '#ECFDF5' : INK}
-                noShadow
+              <PaperRibbon
+                tone={allEquipped ? 'teal' : 'gold'}
+                notches="right"
+                size="sm"
+                icon={allEquipped ? 'lorc/checked-shield' : 'delapouite/jester-hat'}
+                label={allEquipped ? 'All Equipped ✓' : 'Equip All'}
               />
-              <Text style={[st.equipAllText, allEquipped && st.equipAllTextDone]}>
-                {allEquipped ? 'All Equipped ✓' : 'Equip All'}
-              </Text>
             </TouchableOpacity>
           )}
         </View>
@@ -474,29 +486,40 @@ export const WardrobeUnlockView: React.FC<WardrobeUnlockViewProps> = ({
           }}
           accessibilityRole="button"
           accessibilityLabel={`Preview ${charDef.name} wearing unlocked items`}
-          style={st.stageCenter}
+          style={[st.stageCenter, { paddingTop: heroHeadroom }]}
         >
-          <Animated.View style={[st.pedestal, compact && st.pedestalCompact, stagePopStyle]}>
-            <SkeletalRigRenderer
-              character={charDef}
-              equipped={resolved.equipped}
-              colorOverrides={resolved.colorOverrides}
-              eyeStyle={resolved.eyeStyle}
-              emote={activeEmote}
-              emotePlayId={emotePlayId}
-              reaction={reaction}
-              emotion={inspectingEyes ? 'neutral' : undefined}
-              blinkStageOverride={inspectingEyes ? 0 : undefined}
-              mood="idle"
-              size={heroSize}
-              animate={!IS_TEST_ENV && appActive && !reduced}
-            />
-          </Animated.View>
+          <TheaterPedestal width={pedestalW}>
+            <Animated.View style={[st.standeeWrap, stagePopStyle]}>
+              <PaperSticker borderPx={3} showShadow>
+                <SkeletalRigRenderer
+                  character={charDef}
+                  equipped={resolved.equipped}
+                  colorOverrides={resolved.colorOverrides}
+                  eyeStyle={resolved.eyeStyle}
+                  emote={activeEmote}
+                  emotePlayId={emotePlayId}
+                  reaction={reaction}
+                  emotion={inspectingEyes ? 'neutral' : undefined}
+                  blinkStageOverride={inspectingEyes ? 0 : undefined}
+                  mood="idle"
+                  size={heroSize}
+                  animate={!IS_TEST_ENV && appActive && !reduced}
+                />
+              </PaperSticker>
+            </Animated.View>
+          </TheaterPedestal>
         </Pressable>
 
-        <Text style={st.caption} testID="wardrobe-unlock-caption" numberOfLines={2}>
-          {caption}
-        </Text>
+        <PaperRibbon
+          tone="cream"
+          foldedTails
+          size="sm"
+          style={st.captionRibbon}
+        >
+          <Text style={st.caption} testID="wardrobe-unlock-caption" numberOfLines={2}>
+            {caption}
+          </Text>
+        </PaperRibbon>
       </View>
 
       {/* Batched Unlock Cards — tap any item to equip immediately & see live on stage */}
@@ -522,10 +545,16 @@ export const WardrobeUnlockView: React.FC<WardrobeUnlockViewProps> = ({
               key={item.key}
               style={[
                 st.itemCard,
+                PAPER_SHADOW.md,
                 items.length === 1 && st.itemCardSingle,
                 worn && st.itemCardWorn,
               ]}
             >
+              <PaperTextureLayer tone="navy" opacity={0.45} borderRadius={12} />
+              <View
+                pointerEvents="none"
+                style={[st.itemCardStitch, worn && st.itemCardStitchWorn]}
+              />
               <TouchableOpacity
                 testID={`wardrobe-unlock-card-${item.id}`}
                 onPress={() => handleToggleItem(item)}
@@ -629,126 +658,133 @@ const st = StyleSheet.create({
   },
   stageCard: {
     alignSelf: 'stretch',
-    backgroundColor: DARK.panel,
-    borderRadius: 16,
-    borderWidth: 2,
-    borderColor: DARK.goldEdge(0.5),
-    padding: 12,
+    paddingHorizontal: 4,
+    paddingVertical: 2,
     gap: 8,
     alignItems: 'center',
   },
   stageCardCompact: {
-    padding: 8,
     gap: 4,
   },
   stageTopRow: {
     alignSelf: 'stretch',
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    justifyContent: 'center',
     gap: 8,
     flexWrap: 'wrap',
   },
   charBadge: {
+    position: 'relative',
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
-    backgroundColor: 'rgba(255,255,255,0.08)',
+    gap: 6,
+    backgroundColor: PAPER.navySurface,
+    borderRadius: 999,
+    borderWidth: 1.5,
+    borderColor: 'rgba(249, 223, 123, 0.52)',
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    maxWidth: '100%',
+  },
+  charBadgeStitch: {
+    position: 'absolute',
+    top: 2,
+    right: 2,
+    bottom: 2,
+    left: 2,
     borderRadius: 999,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.16)',
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    maxWidth: '100%',
+    borderStyle: 'dashed',
+    borderColor: 'rgba(255, 250, 238, 0.35)',
   },
   charBadgeText: {
     flexShrink: 1,
-    color: COLORS.canvasWhite,
+    fontFamily: BODY_FONT,
+    color: PAPER.cream,
     fontSize: 12,
     fontWeight: '800',
   },
-  equipAllBtn: {
+  choiceBadge: {
+    position: 'relative',
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
-    backgroundColor: GOLD,
+    backgroundColor: '#C59A38',
     borderRadius: 999,
     borderWidth: 1.5,
-    borderColor: INK,
-    paddingHorizontal: 11,
+    borderColor: PAPER.goldLight,
+    paddingHorizontal: 12,
     paddingVertical: 5,
   },
-  choiceBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: 'rgba(255, 224, 102, 0.16)',
-    borderRadius: 999,
-    borderWidth: 1,
-    borderColor: DARK.goldEdge(0.55),
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-  },
-  choiceBadgeText: {
-    color: GOLD,
-    fontSize: 11,
-    fontWeight: '900',
-    letterSpacing: 0.3,
-  },
-  equipAllBtnDone: {
-    backgroundColor: '#0F766E',
+  choiceBadgePicked: {
+    backgroundColor: PAPER.teal,
     borderColor: '#5EEAD4',
   },
-  equipAllText: {
-    color: INK,
-    fontSize: 12,
+  choiceBadgeStitch: {
+    position: 'absolute',
+    top: 2,
+    right: 2,
+    bottom: 2,
+    left: 2,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: 'rgba(255, 250, 238, 0.42)',
+  },
+  choiceBadgeText: {
+    fontFamily: BODY_FONT,
+    color: '#FFFDF7',
+    fontSize: 11.5,
     fontWeight: '900',
     letterSpacing: 0.3,
   },
-  equipAllTextDone: {
+  choiceBadgeTextPicked: {
     color: '#ECFDF5',
+  },
+  equipAllTouch: {
+    alignSelf: 'center',
   },
   stageCenter: {
     alignItems: 'center',
-    justifyContent: 'center',
+    justifyContent: 'flex-end',
   },
-  pedestal: {
-    width: 158,
-    height: 150,
-    borderRadius: 79,
-    backgroundColor: COLORS.canvasWhite,
-    borderWidth: 3.5,
-    borderColor: GOLD,
+  standeeWrap: {
     alignItems: 'center',
     justifyContent: 'center',
   },
-  pedestalCompact: {
-    width: 118,
-    height: 112,
-    borderRadius: 59,
+  captionRibbon: {
+    alignSelf: 'center',
+    marginHorizontal: 18,
+    maxWidth: '90%',
   },
   caption: {
-    color: '#FDE68A',
-    fontSize: 13,
-    fontWeight: '700',
+    flexShrink: 1,
+    fontFamily: BODY_FONT,
+    color: PAPER.ink,
+    fontSize: 12.5,
+    fontWeight: '800',
     textAlign: 'center',
+    lineHeight: 16,
   },
   grid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 10,
-    justifyContent: 'space-between',
+    justifyContent: 'center',
   },
   gridSingle: {
     justifyContent: 'center',
   },
   itemCard: {
+    position: 'relative',
     width: '48%',
-    backgroundColor: DARK.panel,
-    borderRadius: 13,
-    borderWidth: 2,
-    borderColor: 'rgba(255,255,255,0.18)',
+    backgroundColor: PAPER.navySurface,
+    borderRadius: 14,
+    borderWidth: 2.5,
+    borderColor: PAPER.stickerWhite,
     padding: 10,
     gap: 6,
+    overflow: 'hidden',
   },
   itemCardSingle: {
     width: '100%',
@@ -756,9 +792,26 @@ const st = StyleSheet.create({
   },
   itemCardWorn: {
     borderColor: '#5EEAD4',
-    backgroundColor: 'rgba(15, 118, 110, 0.24)',
+    backgroundColor: '#1E4148',
+  },
+  itemCardStitch: {
+    position: 'absolute',
+    top: 3,
+    right: 3,
+    bottom: 3,
+    left: 3,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: 'rgba(255, 250, 238, 0.22)',
+    zIndex: 1,
+  },
+  itemCardStitchWorn: {
+    borderColor: 'rgba(94, 234, 212, 0.45)',
   },
   itemCardBody: {
+    position: 'relative',
+    zIndex: 2,
     alignItems: 'center',
     gap: 5,
   },
@@ -771,22 +824,27 @@ const st = StyleSheet.create({
   },
   catTag: {
     flexShrink: 1,
-    color: DARK.muted,
+    fontFamily: BODY_FONT,
+    color: '#D5DEE8',
     fontSize: 9.5,
     fontWeight: '900',
-    letterSpacing: 0.8,
+    letterSpacing: 0.7,
   },
   statusPill: {
-    backgroundColor: GOLD,
+    backgroundColor: PAPER.gold,
     borderRadius: 999,
+    borderWidth: 1,
+    borderColor: PAPER.goldEdge,
     paddingHorizontal: 7,
     paddingVertical: 2,
   },
   statusPillWorn: {
-    backgroundColor: '#10B981',
+    backgroundColor: PAPER.teal,
+    borderColor: '#5EEAD4',
   },
   statusPillText: {
-    color: INK,
+    fontFamily: DISPLAY_FONT,
+    color: PAPER.ink,
     fontSize: 9.5,
     fontWeight: '900',
     letterSpacing: 0.4,
@@ -795,7 +853,7 @@ const st = StyleSheet.create({
     color: COLORS.canvasWhite,
   },
   thumbWrap: {
-    marginVertical: 2,
+    marginVertical: 3,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -803,9 +861,9 @@ const st = StyleSheet.create({
     width: 54,
     height: 54,
     borderRadius: 27,
-    backgroundColor: COLORS.canvasWhite,
-    borderWidth: 2,
-    borderColor: INK,
+    backgroundColor: PAPER.cream,
+    borderWidth: 2.5,
+    borderColor: PAPER.stickerWhite,
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
@@ -814,40 +872,44 @@ const st = StyleSheet.create({
     width: 54,
     height: 54,
     borderRadius: 27,
-    backgroundColor: COLORS.actionYellow,
-    borderWidth: 2,
-    borderColor: INK,
+    backgroundColor: PAPER.gold,
+    borderWidth: 2.5,
+    borderColor: PAPER.stickerWhite,
     alignItems: 'center',
     justifyContent: 'center',
   },
   itemName: {
-    color: COLORS.canvasWhite,
+    fontFamily: DISPLAY_FONT,
+    color: PAPER.stickerWhite,
     fontSize: 13.5,
     fontWeight: '900',
     textAlign: 'center',
   },
   itemTagline: {
-    color: DARK.muted,
-    fontSize: 11.5,
+    fontFamily: BODY_FONT,
+    color: '#C7D3DF',
+    fontSize: 11,
     lineHeight: 15,
     textAlign: 'center',
   },
   swatchRow: {
+    position: 'relative',
+    zIndex: 2,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     flexWrap: 'wrap',
     gap: 6,
-    paddingTop: 4,
+    paddingTop: 5,
     borderTopWidth: 1,
-    borderTopColor: 'rgba(255,255,255,0.12)',
+    borderTopColor: 'rgba(255, 250, 238, 0.16)',
   },
   swatchDot: {
     width: 18,
     height: 18,
     borderRadius: 9,
     borderWidth: 2,
-    borderColor: 'rgba(255,255,255,0.45)',
+    borderColor: 'rgba(255, 250, 238, 0.55)',
   },
   swatchDotActive: {
     borderColor: GOLD,

@@ -4,7 +4,6 @@ import { Card as CardType, PlayerStats, CardReward, AttributeName, Weapon, Board
 import Card from './Card';
 import CardMotion, { CARD_MOTION, CardLeaving } from './CardMotion';
 import RewardReveal from './RewardReveal';
-import { COLORS } from '@/utils/colors';
 import { recordComponentRender } from '@/utils/perfWatchdog';
 import type { WeaponEffectResult } from '@/utils/weaponEffects';
 import type { ProcAccumulatorState } from '@/adventure/engine/entropy';
@@ -920,15 +919,17 @@ const styles = StyleSheet.create({
   board: {
     flex: 1,
     flexDirection: 'column',
-    padding: 5,
-    gap: 5,
-    backgroundColor: COLORS.paperBeige,
+    paddingHorizontal: 6,
+    paddingTop: 10,
+    paddingBottom: 9,
+    gap: 7,
+    backgroundColor: 'transparent',
     minHeight: 0,
   },
   row: {
     flex: 1,
     flexDirection: 'row',
-    gap: 5,
+    gap: 7,
     minHeight: 0,
   },
   cardWrapper: {
@@ -939,11 +940,14 @@ const styles = StyleSheet.create({
     maxHeight: '100%',
     position: 'relative',
   },
-  // Where a matched card was, until the next one is dealt (quietRewards)
+  // Recessed kraft-paper card outline shown while a matched card is mid-flight
   emptiedSlot: {
     flex: 1,
     borderRadius: 12,
-    backgroundColor: 'rgba(56, 56, 56, 0.05)',
+    backgroundColor: 'rgba(181, 148, 102, 0.14)',
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+    borderColor: 'rgba(140, 108, 68, 0.28)',
   },
   enemyOverlay: {
     position: 'absolute',

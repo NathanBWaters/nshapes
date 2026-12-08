@@ -8,12 +8,14 @@ import { ScrollView, StyleSheet, Text, TouchableOpacity, useWindowDimensions, Vi
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import Icon from '@/components/Icon';
 import { MotionModal } from '@/components/MotionModal';
+import { CorrugatedFrame, PaperTextureLayer, StitchedButton } from '@/components/papercraft';
 import { EnemyAvatar } from '@/components/enemies';
 import { FighterAvatar } from '@/components/fighters';
 import { WeaponAvatar } from '@/components/weapons';
 import { useAppActive } from '@/hooks/useAppActive';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
-import { COLORS, RADIUS, concentricRadius } from '@/utils/colors';
+import { COLORS, PAPER, RADIUS, concentricRadius } from '@/utils/colors';
+import { DISPLAY_FONT } from '@/utils/fonts';
 import { formatChallengeText, useColorblind } from '@/utils/cardColors';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import { formatMultiplier } from '@/utils/bigNumber';
@@ -36,7 +38,7 @@ import MatchBreakdownReceipt, {
 import ParryPreviewCard from './ParryPreviewCard';
 import { FoeAbilityCard, HazardNotices } from './SharedCards';
 import { computePrimedEquation } from '../fx/MultiplierIgnition';
-import { Btn, Eyebrow, INK, PopIn, type PopInOrigin, TONE } from './ui';
+import { Eyebrow, INK, PopIn, type PopInOrigin, TONE } from './ui';
 
 export type HudInspectTarget =
   | { kind: 'foe' }
@@ -644,17 +646,35 @@ const HudInspector: React.FC<Props> = ({
           onPress={onClose}
           accessibilityLabel="Close details"
         />
-        <PopIn origin={popOrigin} style={[st.panel, { maxHeight: modalMaxH }]}>
-          <ScrollView style={st.scroll} contentContainerStyle={{ gap: 10 }} bounces={false} showsVerticalScrollIndicator={false}>
-            {renderBody()}
-          </ScrollView>
-          {showGuardTip && (
-            <View style={st.guardTip} testID="hud-inspect-guard-tip">
-              <Icon name="lorc/light-bulb" size={14} color="#92400E" />
-              <Text style={st.guardTipText}>Tip: Hold any chip or tap ? on the Score bar to inspect mid-Match.</Text>
-            </View>
-          )}
-          <Btn testID="hud-inspector-close" label="Back to the fight" onPress={onClose} />
+        <PopIn origin={popOrigin} style={[st.panelWrap, { maxHeight: modalMaxH }]}>
+          <CorrugatedFrame
+            innerTone="cream"
+            stitched
+            showStackedPages={false}
+            framePadding={7}
+            corrugatedDepth={6}
+            style={st.frameOuter}
+            innerStyle={[st.panel, { maxHeight: modalMaxH - 16 }]}
+          >
+            <PaperTextureLayer tone="cream" opacity={0.4} />
+            <ScrollView style={st.scroll} contentContainerStyle={st.scrollContent} bounces={false} showsVerticalScrollIndicator={false}>
+              {renderBody()}
+            </ScrollView>
+            {showGuardTip && (
+              <View style={st.guardTip} testID="hud-inspect-guard-tip">
+                <Icon name="lorc/light-bulb" size={14} color="#92400E" />
+                <Text style={st.guardTipText}>Tip: Hold any chip or tap ? on the Score bar to inspect mid-Match.</Text>
+              </View>
+            )}
+            <StitchedButton
+              testID="hud-inspector-close"
+              variant="gold"
+              size="md"
+              fullWidth
+              label="Back to the fight"
+              onPress={onClose}
+            />
+          </CorrugatedFrame>
         </PopIn>
       </View>
     </MotionModal>
@@ -662,13 +682,16 @@ const HudInspector: React.FC<Props> = ({
 };
 
 const st = StyleSheet.create({
-  overlay: { flex: 1, backgroundColor: 'rgba(18,18,18,0.6)', alignItems: 'center', justifyContent: 'center', padding: 12 },
-  panel: { width: '100%', maxWidth: 420, maxHeight: '92%', backgroundColor: COLORS.canvasWhite, borderRadius: PANEL_RADIUS, borderWidth: 3, borderBottomWidth: 7, borderColor: INK, padding: PANEL_PADDING, gap: 12, overflow: 'hidden' },
-  scroll: { flexShrink: 1, minHeight: 0 },
+  overlay: { flex: 1, backgroundColor: 'rgba(34, 24, 16, 0.62)', alignItems: 'center', justifyContent: 'center', padding: 12 },
+  panelWrap: { width: '100%', maxWidth: 424, flexShrink: 1 },
+  frameOuter: { width: '100%' },
+  panel: { width: '100%', padding: PANEL_PADDING, gap: 12 },
+  scroll: { flexShrink: 1, minHeight: 0, zIndex: 2 },
+  scrollContent: { gap: 10 },
   headerRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   rowCenter: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  iconBadge: { width: 46, height: 46, borderRadius: INNER_CARD_RADIUS, borderWidth: 2, borderColor: INK, backgroundColor: COLORS.paperBeige, alignItems: 'center', justifyContent: 'center' },
-  title: { flexShrink: 1, fontSize: 19, fontWeight: '900', color: INK },
+  iconBadge: { width: 46, height: 46, borderRadius: INNER_CARD_RADIUS, borderWidth: 1.5, borderBottomWidth: 2.5, borderColor: PAPER.kraftRim, backgroundColor: PAPER.creamDeep, alignItems: 'center', justifyContent: 'center' },
+  title: { flexShrink: 1, fontFamily: DISPLAY_FONT, fontSize: 19, fontWeight: '900', color: INK },
   meta: { flexShrink: 1, fontSize: 12, fontWeight: '700', color: INK, opacity: 0.75 },
   section: { flexShrink: 1, fontSize: 11, fontWeight: '900', letterSpacing: 1.2, color: INK, opacity: 0.7 },
   body: { fontSize: 14, lineHeight: 20, color: INK },

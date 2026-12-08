@@ -163,6 +163,10 @@ export interface FighterAvatarProps {
   framed?: boolean;
   /** Framing mode: `'full'` renders the whole hero; `'face'` zooms tightly onto the hero's face for portrait badges. */
   closeup?: 'full' | 'face';
+  /** Wrap fighter in a crisp off-white die-cut paper sticker border (`#FBF8F1`, default `true`; auto-disabled in silhouette mode). */
+  paperCutout?: boolean;
+  /** Render the folded cardstock standee foot tab beneath the fighter (defaults to `true` on unframed stage/map/shadowbox sizes >= 40px). */
+  showStandeeBase?: boolean;
   /** Render the rig in solid-black `#121212` Silhouette Audit mode */
   silhouette?: boolean;
   /** Optional testID */
@@ -801,6 +805,8 @@ export const FighterAvatar: React.FC<FighterAvatarProps> = memo(function Fighter
   onPet,
   framed = false,
   closeup = 'full',
+  paperCutout = true,
+  showStandeeBase,
   silhouette = false,
   testID,
 }) {
@@ -1112,6 +1118,9 @@ export const FighterAvatar: React.FC<FighterAvatarProps> = memo(function Fighter
   }));
 
   const frameRadius = Math.max(10, Math.round(size * 0.24));
+  const resolvedPaperCutout = paperCutout && !silhouette && closeup !== 'face';
+  const resolvedStandeeBase =
+    resolvedPaperCutout && (showStandeeBase ?? (!framed && size >= 40));
 
   return (
     <CreatureStage
@@ -1128,6 +1137,9 @@ export const FighterAvatar: React.FC<FighterAvatarProps> = memo(function Fighter
       accessibilityLabel={`${characterName} fighter (${healthState})`}
       interactive={interactive}
       onPress={motion.handlePress}
+      paperCutout={resolvedPaperCutout}
+      showStandeeBase={resolvedStandeeBase}
+      silhouetteMode={silhouette}
       shadow={
         lightweight || silhouette || closeup === 'face'
           ? undefined

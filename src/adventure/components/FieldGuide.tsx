@@ -19,9 +19,19 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Icon from '@/components/Icon';
+import {
+  ManilaTabs,
+  PaperRibbon,
+  PaperSticker,
+  PaperSurface,
+  PaperTextureLayer,
+  WashiTape,
+  type ManilaTabItem,
+} from '@/components/papercraft';
 import { WeaponAvatar } from '@/components/weapons';
 import { useColorblind } from '@/utils/cardColors';
-import { COLORS } from '@/utils/colors';
+import { PAPER, PAPER_SHADOW } from '@/utils/colors';
+import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
 import { sfx } from '@/audio';
 import type { AdventureSave, MechanicDef, UnlockableFeature } from '../types';
 import { ALL_ARMORY_WEAPON_IDS, armoryBaseWeapon } from '../data/armory';
@@ -219,74 +229,74 @@ const FieldGuide: React.FC<Props> = ({ save, onClose, onReplayWalkthrough, onJum
     });
   }, [evoQuery, evoFilter, save, unlockedEvoSet, discoveredEvoSet, ownedWeaponSet, colorblind, labTier]);
 
+  const guideTabs = useMemo<ManilaTabItem[]>(() => {
+    const items: ManilaTabItem[] = [
+      { key: 'mechanics', label: 'RULES', icon: 'lorc/open-book', testID: 'guide-tab-mechanics' },
+      { key: 'fighters', label: 'FIGHTERS', icon: 'lorc/tree-branch', testID: 'guide-tab-fighters' },
+    ];
+    if (evoKnown) {
+      items.push({
+        key: 'evolutions',
+        label: 'EVOLUTIONS',
+        icon: 'lorc/crystal-shine',
+        testID: 'guide-tab-evolutions',
+      });
+    }
+    items.push({ key: 'critters', label: 'CRITTERS', icon: 'lorc/cat', testID: 'guide-tab-critters' });
+    return items;
+  }, [evoKnown]);
+
+  const countLabel =
+    tab === 'mechanics'
+      ? `${known}/${entries.length}`
+      : tab === 'fighters'
+        ? `${save.unlockedFighters.length}/${FIGHTERS.length}`
+        : tab === 'critters'
+          ? `${discoveredCritters}/${totalCritters}`
+          : `${unlockedEvoCount}/${totalEvoCount}`;
+
   return (
     <View style={[st.root, { paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right }]}>
-      <View style={st.top}>
-        <TouchableOpacity onPress={onClose} style={st.back} accessibilityLabel="Back to map">
-          <Icon name="ui/back-arrow" size={20} color={INK} noShadow />
-        </TouchableOpacity>
-        <Icon name={TAB_META[tab].icon} size={22} color={INK} />
-        <Text style={st.title} numberOfLines={1}>{TAB_META[tab].title}</Text>
-        <View style={{ flex: 1 }} />
-        <Text style={st.count}>
-          {tab === 'mechanics'
-            ? `${known}/${entries.length}`
-            : tab === 'fighters'
-              ? `${save.unlockedFighters.length}/${FIGHTERS.length}`
-              : tab === 'critters'
-                ? `${discoveredCritters}/${totalCritters}`
-                : `${unlockedEvoCount}/${totalEvoCount}`}
-        </Text>
-      </View>
+      <PaperTextureLayer tone="cream" opacity={0.62} />
 
-      <View style={st.tabsBar}>
-        <View style={st.tabs}>
-          <TouchableOpacity
-            testID="guide-tab-mechanics"
-            disabled={tab === 'mechanics'}
-            onPress={() => { sfx('click'); setTab('mechanics'); }}
-            accessibilityRole="tab"
-            accessibilityState={{ selected: tab === 'mechanics' }}
-            style={[st.tab, tab === 'mechanics' && st.tabOn]}
-          >
-            <Icon name="lorc/open-book" size={14} color={INK} />
-            <Text style={[st.tabText, tab === 'mechanics' && st.tabTextOn]} numberOfLines={1}>RULES</Text>
+      {/* Warm walnut-kraft handbook header + physical Manila folder tabs */}
+      <View style={st.headerChrome}>
+        <PaperTextureLayer tone="walnut" opacity={0.8} />
+        <View pointerEvents="none" style={st.headerStitch} />
+        <View style={st.top}>
+          <TouchableOpacity onPress={onClose} style={st.back} accessibilityLabel="Back to map">
+            <View pointerEvents="none" style={st.backStitch} />
+            <Icon name="ui/back-arrow" size={20} color={INK} noShadow />
           </TouchableOpacity>
-          <TouchableOpacity
-            testID="guide-tab-fighters"
-            disabled={tab === 'fighters'}
-            onPress={() => { sfx('click'); setTab('fighters'); }}
-            accessibilityRole="tab"
-            accessibilityState={{ selected: tab === 'fighters' }}
-            style={[st.tab, tab === 'fighters' && st.tabOn]}
+          <View style={st.titleIconPlate}>
+            <Icon name={TAB_META[tab].icon} size={18} color={INK} noShadow />
+          </View>
+          <Text style={st.title} numberOfLines={1}>{TAB_META[tab].title}</Text>
+          <View style={{ flex: 1 }} />
+          <View style={st.countPill}>
+            <Text style={st.count} numberOfLines={1}>{countLabel}</Text>
+          </View>
+        </View>
+
+        <View style={st.tabsBar}>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={st.tabsScrollContent}
           >
-            <Icon name="lorc/tree-branch" size={14} color={INK} />
-            <Text style={[st.tabText, tab === 'fighters' && st.tabTextOn]} numberOfLines={1}>FIGHTERS</Text>
-          </TouchableOpacity>
-          {evoKnown && (
-            <TouchableOpacity
-              testID="guide-tab-evolutions"
-              disabled={tab === 'evolutions'}
-              onPress={() => { sfx('click'); setTab('evolutions'); }}
-              accessibilityRole="tab"
-              accessibilityState={{ selected: tab === 'evolutions' }}
-              style={[st.tab, tab === 'evolutions' && st.tabOn]}
-            >
-              <Icon name="lorc/crystal-shine" size={14} color={INK} />
-              <Text style={[st.tabText, tab === 'evolutions' && st.tabTextOn]} numberOfLines={1}>EVOLUTIONS</Text>
-            </TouchableOpacity>
-          )}
-          <TouchableOpacity
-            testID="guide-tab-critters"
-            disabled={tab === 'critters'}
-            onPress={() => { sfx('click'); setTab('critters'); }}
-            accessibilityRole="tab"
-            accessibilityState={{ selected: tab === 'critters' }}
-            style={[st.tab, tab === 'critters' && st.tabOn]}
-          >
-            <Icon name="lorc/cat" size={14} color={INK} />
-            <Text style={[st.tabText, tab === 'critters' && st.tabTextOn]} numberOfLines={1}>CRITTERS</Text>
-          </TouchableOpacity>
+            <ManilaTabs
+              tabs={guideTabs}
+              activeKey={tab}
+              variant="cream"
+              compact
+              onSelect={key => {
+                if (key === tab) return;
+                sfx('click');
+                setTab(key as GuideTab);
+              }}
+              style={[st.manilaTabs, { minWidth: evoKnown ? 388 : 296 }]}
+            />
+          </ScrollView>
         </View>
       </View>
 
@@ -301,18 +311,33 @@ const FieldGuide: React.FC<Props> = ({ save, onClose, onReplayWalkthrough, onJum
                 sfx('confirm');
                 onReplayWalkthrough();
               }}
-              style={st.walkthroughCard}
+              style={st.walkthroughWrap}
               activeOpacity={0.85}
             >
-              <View style={st.walkthroughIcon}>
-                <Icon name="lorc/crossed-swords" size={22} color={INK} />
-              </View>
-              <View style={st.walkthroughTextWrap}>
-                <Text style={st.walkthroughTitle}>Replay How to Play</Text>
-                <Text style={st.walkthroughSub}>
-                  Practice matching shapes and colors with step-by-step hints.
-                </Text>
-              </View>
+              <WashiTape variant="cream" angle={-10} width={44} height={12} opacity={0.85} style={st.walkthroughTape} />
+              <PaperSurface
+                tone="gold"
+                stitched
+                stitchInset={4}
+                elevation="sm"
+                radius={12}
+                borderWidth={1.75}
+                borderColor={PAPER.goldEdge}
+                style={st.walkthroughSurface}
+                contentStyle={st.walkthroughCard}
+              >
+                <View style={st.walkthroughIcon}>
+                  <PaperSticker borderPx={1.4} showShadow={false}>
+                    <Icon name="lorc/crossed-swords" size={21} color={INK} />
+                  </PaperSticker>
+                </View>
+                <View style={st.walkthroughTextWrap}>
+                  <Text style={st.walkthroughTitle}>Replay How to Play</Text>
+                  <Text style={st.walkthroughSub}>
+                    Practice matching shapes and colors with step-by-step hints.
+                  </Text>
+                </View>
+              </PaperSurface>
             </TouchableOpacity>
           )}
           {entries.map(({ m, where, known: k }) => (
@@ -320,106 +345,181 @@ const FieldGuide: React.FC<Props> = ({ save, onClose, onReplayWalkthrough, onJum
               key={m.id}
               disabled={!k}
               onPress={() => setOpen(m)}
-              style={[st.entry, !k && st.entryLocked]}
+              style={st.entryTap}
               activeOpacity={0.85}
             >
-              <View style={st.icon}>
-                <Icon name={k ? m.icon : 'lorc/uncertainty'} size={28} color={k ? INK : '#A69F95'} />
-              </View>
-              <Text style={st.name} numberOfLines={2}>{k ? m.title : '???'}</Text>
-              <Text style={st.where}>{where}</Text>
+              <PaperSurface
+                tone={k ? 'cream' : 'creamMuted'}
+                stitched={k}
+                stitchInset={3}
+                elevation={k ? 'sm' : 'none'}
+                radius={11}
+                borderWidth={1.5}
+                borderColor={k ? PAPER.kraftRim : TONE.spentEdge}
+                style={k ? st.entrySurface : st.entrySurfaceLocked}
+                contentStyle={st.entry}
+              >
+                <View style={[st.icon, !k && st.iconLocked]}>
+                  {k ? (
+                    <PaperSticker borderPx={1.3} showShadow={false}>
+                      <Icon name={m.icon} size={26} color={INK} />
+                    </PaperSticker>
+                  ) : (
+                    <Icon name="lorc/uncertainty" size={26} color={PAPER.inkSoft} />
+                  )}
+                </View>
+                <Text style={st.name} numberOfLines={2}>{k ? m.title : '???'}</Text>
+                <Text style={st.where} numberOfLines={1}>{where}</Text>
+              </PaperSurface>
             </TouchableOpacity>
           ))}
           {(hazardsSeen.timeBombs || hazardsSeen.snares) && (
-            <View style={[st.howCard, { width: '100%' }]} testID="guide-hazards">
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                <Icon name="lorc/wolf-trap" size={20} color={TONE.tradeoff} />
-                <Text style={st.howTitle}>Hazards</Text>
-              </View>
-              {hazardsSeen.timeBombs && (
-                <Text style={st.howBody}>
-                  Time Bomb: a card with a fuse counts down. Match it before it reaches 0, or lose 1 Heart. Defusing under 8s scores a Hot bonus (+14 base), and under 5s scores a Clutch bonus (+24 base)!
-                </Text>
-              )}
-              {hazardsSeen.snares && (
-                <Text style={st.howBody}>
-                  Snare: an arrow in the corner points at a neighbor. Matching the snared card costs a heart; matching the card it points at defuses it for +8 base damage.
-                </Text>
-              )}
+            <View style={st.noteHost} testID="guide-hazards">
+              <WashiTape variant="kraft" angle={10} width={44} height={12} opacity={0.8} style={st.noteTape} />
+              <PaperSurface
+                tone="cream"
+                stitched
+                stitchInset={4}
+                elevation="sm"
+                radius={12}
+                borderWidth={1.75}
+                borderColor={PAPER.kraftRim}
+                style={st.cardLedge}
+                contentStyle={st.howCard}
+              >
+                <PaperRibbon tone="terracotta" size="xs" notches="right" stitched icon="lorc/wolf-trap" label="Hazards" />
+                {hazardsSeen.timeBombs && (
+                  <Text style={st.howBody}>
+                    Time Bomb: a card with a fuse counts down. Match it before it reaches 0, or lose 1 Heart. Defusing under 8s scores a Hot bonus (+14 base), and under 5s scores a Clutch bonus (+24 base)!
+                  </Text>
+                )}
+                {hazardsSeen.snares && (
+                  <Text style={st.howBody}>
+                    Snare: an arrow in the corner points at a neighbor. Matching the snared card costs a heart; matching the card it points at defuses it for +8 base damage.
+                  </Text>
+                )}
+              </PaperSurface>
             </View>
           )}
-          <View style={[st.howCard, { width: '100%' }]} testID="guide-combat-tips">
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-              <Icon name="lorc/crossed-swords" size={20} color={TONE.combo} />
-              <Text style={st.howTitle}>Combat &amp; Belt Rules</Text>
-            </View>
-            {(() => {
-              const woodsOpen = isBiomeOpen(save, 'woods') || (save.stars['1-10'] ?? 0) >= 1;
-              const parryKnown = isMechanicKnown(save, 'set_parry') || (save.stars['1-6'] ?? 0) >= 1;
-              const sacrificeUnlocked = (save.stars['2-5'] ?? 0) >= 1 || (save.stars['2-6'] ?? 0) >= 1;
-              const hasUnderstudy = save.armory.includes('understudy');
-              const tips: string[] = [
-                woodsOpen
-                  ? '• Belt Synergies & Clashes: weapons sharing Synergy tags (Burn, Blast, Holo, Echoes, Marks, etc.) boost each other’s base damage. Some foes resist a tag (marked on your belt as a Clash) — swap in unresisted weapons for full power.'
-                  : '• Belt Synergies: weapons sharing Synergy tags (like Blasts or Marks) boost each other’s power when carried together on your belt.',
-              ];
-              if (hasUnderstudy) {
-                tips.push('• Understudy order: place Understudy directly to the right of the weapon you want it to copy (it does nothing in Slot 1).');
-              }
-              if (sacrificeUnlocked) {
-                tips.push('• Swap 1♥ (2-6+): spend 1 Heart to redraw 3 clogged cards and blast the foe for 18 shockwave damage (needs 2+ Hearts).');
-              }
-              if (save.coinsUnlocked) {
-                tips.push('• Retreat & Coins: retreating after 5+ Matches lets you keep 50% of the coins you earned in that fight.');
-              }
-              tips.push(
-                woodsOpen
-                  ? '• Friendly Tailwind & Starfall Cauldron: after 2+ losses on a level, toggle Friendly Tailwind for +2 ♥, +20% clock/matches, and 25% slower Parries (1★ cap). In World 2+, wager coins in the Starfall Cauldron for tougher foes and up to 2× battle coins.'
-                  : parryKnown
-                    ? '• Friendly Tailwind: after 2+ losses on a level, toggle Friendly Tailwind for +2 ♥, +20% extra matches, and slower enemy attacks (1★ cap).'
-                    : '• Friendly Tailwind: after 2+ losses on a level, toggle Friendly Tailwind for +2 ♥ and +20% extra matches (1★ cap).'
-              );
-              return <Text style={st.howBody}>{tips.join('\n')}</Text>;
-            })()}
+          <View style={st.noteHost} testID="guide-combat-tips">
+            <WashiTape variant="mint" angle={-8} width={46} height={12} opacity={0.82} style={st.noteTapeLeft} />
+            <PaperSurface
+              tone="cream"
+              stitched
+              stitchInset={4}
+              elevation="sm"
+              radius={12}
+              borderWidth={1.75}
+              borderColor={PAPER.kraftRim}
+              style={st.cardLedge}
+              contentStyle={st.howCard}
+            >
+              <PaperRibbon tone="teal" size="xs" notches="right" stitched icon="lorc/crossed-swords" label="Combat & Belt Rules" />
+              {(() => {
+                const woodsOpen = isBiomeOpen(save, 'woods') || (save.stars['1-10'] ?? 0) >= 1;
+                const parryKnown = isMechanicKnown(save, 'set_parry') || (save.stars['1-6'] ?? 0) >= 1;
+                const sacrificeUnlocked = (save.stars['2-5'] ?? 0) >= 1 || (save.stars['2-6'] ?? 0) >= 1;
+                const hasUnderstudy = save.armory.includes('understudy');
+                const tips: string[] = [
+                  woodsOpen
+                    ? '• Belt Synergies & Clashes: weapons sharing Synergy tags (Burn, Blast, Holo, Echoes, Marks, etc.) boost each other’s base damage. Some foes resist a tag (marked on your belt as a Clash) — swap in unresisted weapons for full power.'
+                    : '• Belt Synergies: weapons sharing Synergy tags (like Blasts or Marks) boost each other’s power when carried together on your belt.',
+                ];
+                if (hasUnderstudy) {
+                  tips.push('• Understudy order: place Understudy directly to the right of the weapon you want it to copy (it does nothing in Slot 1).');
+                }
+                if (sacrificeUnlocked) {
+                  tips.push('• Swap 1♥ (2-6+): spend 1 Heart to redraw 3 clogged cards and blast the foe for 18 shockwave damage (needs 2+ Hearts).');
+                }
+                if (save.coinsUnlocked) {
+                  tips.push('• Retreat & Coins: retreating after 5+ Matches lets you keep 50% of the coins you earned in that fight.');
+                }
+                tips.push(
+                  woodsOpen
+                    ? '• Friendly Tailwind & Starfall Cauldron: after 2+ losses on a level, toggle Friendly Tailwind for +2 ♥, +20% clock/matches, and 25% slower Parries (1★ cap). In World 2+, wager coins in the Starfall Cauldron for tougher foes and up to 2× battle coins.'
+                    : parryKnown
+                      ? '• Friendly Tailwind: after 2+ losses on a level, toggle Friendly Tailwind for +2 ♥, +20% extra matches, and slower enemy attacks (1★ cap).'
+                      : '• Friendly Tailwind: after 2+ losses on a level, toggle Friendly Tailwind for +2 ♥ and +20% extra matches (1★ cap).'
+                );
+                return <Text style={st.howBody}>{tips.join('\n')}</Text>;
+              })()}
+            </PaperSurface>
           </View>
         </ScrollView>
       )}
 
       {tab === 'fighters' && (
         <ScrollView contentContainerStyle={[st.recipesWrap, { paddingBottom: insets.bottom + 24 }]}>
-          <View style={st.howCard} testID="guide-skill-trees">
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-              <Icon name="lorc/tree-branch" size={20} color={TONE.combo} />
-              <Text style={st.howTitle}>Passives &amp; Skill Trees</Text>
-            </View>
-            <Text style={st.howBody}>
-              Every fighter has built-in main power(s) that are always on. Their skill tree grows out from those main power(s).{'\n'}
-              Each fighter gets their own pool of all your earned stars (spending never takes stars from other fighters or re-locks a world), up to a 65% Skill Limit per tree. Some Big Upgrades come in mutually exclusive pairs — choose one per pair.{'\n'}
-              A node opens once something it links to is owned, and every star refunds 100% free anytime.
-            </Text>
+          <View style={st.noteHost} testID="guide-skill-trees">
+            <WashiTape variant="cream" angle={-6} width={50} height={13} opacity={0.84} style={st.noteTape} />
+            <PaperSurface
+              tone="lavender"
+              stitched
+              stitchInset={4}
+              elevation="sm"
+              radius={12}
+              borderWidth={1.75}
+              borderColor="#C3B0DF"
+              style={st.cardLedge}
+              contentStyle={st.howCard}
+            >
+              <PaperRibbon tone="purple" size="xs" notches="right" stitched icon="lorc/tree-branch" label="Passives & Skill Trees" />
+              <Text style={st.howBody}>
+                Every fighter has built-in main power(s) that are always on. Their skill tree grows out from those main power(s).{'\n'}
+                Each fighter gets their own pool of all your earned stars (spending never takes stars from other fighters or re-locks a world), up to a 65% Skill Limit per tree. Some Big Upgrades come in mutually exclusive pairs — choose one per pair.{'\n'}
+                A node opens once something it links to is owned, and every star refunds 100% free anytime.
+              </Text>
+            </PaperSurface>
           </View>
           {FIGHTERS.map(f => {
             const met = save.unlockedFighters.includes(f.name);
             return (
-              <View key={f.name} style={[st.recipeCard, met && st.recipeCardDiscovered]} testID={`guide-fighter-${f.name}`}>
-                <View style={st.recipeHead}>
-                  <View style={st.recipeAvatar}>
-                    {met ? <Icon name={f.icon} size={30} color={INK} /> : <Silhouette icon={f.icon} size={22} light />}
-                  </View>
-                  <View style={{ flex: 1, minWidth: 0 }}>
-                    <Text style={st.recipeName}>{met ? f.name : '??? Fighter'}</Text>
-                    <Text style={st.recipeBadge}>{met ? f.blurb : unlockHint({ kind: 'fighter', id: f.name }, save) ?? ''}</Text>
-                  </View>
-                </View>
-                {met && f.passives.map(id => {
-                  const p = getPassive(id);
-                  return (
-                    <View key={id} style={st.reqRow}>
-                      <Icon name={p.icon} size={16} color={INK} />
-                      <Text style={st.reqText}><Text style={{ fontWeight: '900' }}>{p.name}: </Text>{p.text}</Text>
+              <View key={f.name} style={st.noteHost} testID={`guide-fighter-${f.name}`}>
+                {met && (
+                  <WashiTape variant="gold" angle={12} width={40} height={11} opacity={0.82} style={st.noteTape} />
+                )}
+                <PaperSurface
+                  tone={met ? 'cream' : 'creamMuted'}
+                  stitched={met}
+                  stitchInset={4}
+                  elevation={met ? 'sm' : 'none'}
+                  radius={12}
+                  borderWidth={1.75}
+                  borderColor={met ? PAPER.kraftRim : '#C6B79E'}
+                  style={st.cardLedge}
+                  contentStyle={st.recipeCard}
+                >
+                  <View style={st.recipeHead}>
+                    <View style={[st.recipeAvatar, !met && st.recipeAvatarLocked]}>
+                      {met ? (
+                        <PaperSticker borderPx={1.5} showShadow={false}>
+                          <Icon name={f.icon} size={30} color={INK} />
+                        </PaperSticker>
+                      ) : (
+                        <Silhouette icon={f.icon} size={22} light />
+                      )}
                     </View>
-                  );
-                })}
+                    <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+                      <Text style={st.recipeName} numberOfLines={1}>{met ? f.name : '??? Fighter'}</Text>
+                      <Text style={st.recipeBadge}>{met ? f.blurb : unlockHint({ kind: 'fighter', id: f.name }, save) ?? ''}</Text>
+                    </View>
+                  </View>
+                  {met && (
+                    <View style={st.passiveDivider}>
+                      {f.passives.map(id => {
+                        const p = getPassive(id);
+                        return (
+                          <View key={id} style={st.reqRow}>
+                            <View style={st.reqIconDot}>
+                              <Icon name={p.icon} size={14} color={INK} />
+                            </View>
+                            <Text style={st.reqText}><Text style={st.reqBold}>{p.name}: </Text>{p.text}</Text>
+                          </View>
+                        );
+                      })}
+                    </View>
+                  )}
+                </PaperSurface>
               </View>
             );
           })}
@@ -437,27 +537,54 @@ const FieldGuide: React.FC<Props> = ({ save, onClose, onReplayWalkthrough, onJum
           contentContainerStyle={[st.recipesWrap, { paddingBottom: insets.bottom + 24 }]}
           ListHeaderComponent={
             <View style={{ gap: 10 }}>
-              <View style={st.howCard} testID="guide-evolutions-how">
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                  <Icon name="lorc/crystal-shine" size={20} color={TONE.combo} />
-                  <Text style={st.howTitle}>Weapon Evolutions ({unlockedEvoCount}/{totalEvoCount})</Text>
-                </View>
-                <Text style={st.howBody}>
-                  1. Unlock Weapon Evolutions through Weapon Bounties &amp; milestones ({unlockedEvoCount} unlocked · {discoveredEvoCount} triggered).{'\n'}
-                  2. Equip 1 Evolution per weapon in the Armory or Level Preview.{'\n'}
-                  3. Hit that weapon’s in-fight trigger to awaken it — Permanent evolutions stay active all fight and power up again when re-triggered, while One-Shot evolutions unleash a single huge finisher!
-                </Text>
+              <View style={st.noteHost} testID="guide-evolutions-how">
+                <WashiTape variant="lavender" angle={-8} width={48} height={12} opacity={0.85} style={st.noteTape} />
+                <PaperSurface
+                  tone="lavender"
+                  stitched
+                  stitchInset={4}
+                  elevation="sm"
+                  radius={12}
+                  borderWidth={1.75}
+                  borderColor="#C3B0DF"
+                  style={st.cardLedge}
+                  contentStyle={st.howCard}
+                >
+                  <PaperRibbon
+                    tone="purple"
+                    size="xs"
+                    notches="right"
+                    stitched
+                    icon="lorc/crystal-shine"
+                    label={`Weapon Evolutions (${unlockedEvoCount}/${totalEvoCount})`}
+                  />
+                  <Text style={st.howBody}>
+                    1. Unlock Weapon Evolutions through Weapon Bounties &amp; milestones ({unlockedEvoCount} unlocked · {discoveredEvoCount} triggered).{'\n'}
+                    2. Equip 1 Evolution per weapon in the Armory or Level Preview.{'\n'}
+                    3. Hit that weapon’s in-fight trigger to awaken it — Permanent evolutions stay active all fight and power up again when re-triggered, while One-Shot evolutions unleash a single huge finisher!
+                  </Text>
+                </PaperSurface>
               </View>
 
-              <View style={st.filterCard}>
+              <PaperSurface
+                tone="cream"
+                stitched
+                stitchInset={3}
+                elevation="sm"
+                radius={12}
+                borderWidth={1.75}
+                borderColor={PAPER.kraftRim}
+                style={st.cardLedge}
+                contentStyle={st.filterCard}
+              >
                 <View style={st.searchRow}>
-                  <Icon name="lorc/magnifying-glass" size={14} color={INK} />
+                  <Icon name="lorc/magnifying-glass" size={14} color={PAPER.inkMuted} noShadow />
                   <TextInput
                     testID="guide-evo-search"
                     value={evoQuery}
                     onChangeText={setEvoQuery}
                     placeholder="Search weapon, evolution, or bounty..."
-                    placeholderTextColor="rgba(56,56,56,0.5)"
+                    placeholderTextColor={PAPER.inkSoft}
                     style={st.searchInput}
                     accessibilityLabel="Search Evolutions"
                   />
@@ -486,7 +613,7 @@ const FieldGuide: React.FC<Props> = ({ save, onClose, onReplayWalkthrough, onJum
                     </TouchableOpacity>
                   ))}
                 </View>
-              </View>
+              </PaperSurface>
             </View>
           }
           ListEmptyComponent={
@@ -497,9 +624,26 @@ const FieldGuide: React.FC<Props> = ({ save, onClose, onReplayWalkthrough, onJum
           renderItem={({ item: group }) => {
             const w = armoryBaseWeapon(group.weaponId);
             return (
-              <View style={[st.recipeCard, group.unlockedCount > 0 && st.recipeCardDiscovered]} testID={`guide-evo-weapon-${group.weaponId}`}>
+              <PaperSurface
+                testID={`guide-evo-weapon-${group.weaponId}`}
+                tone="cream"
+                stitched
+                stitchInset={4}
+                elevation="sm"
+                radius={12}
+                borderWidth={1.75}
+                borderColor={group.unlockedCount > 0 ? PAPER.kraftRim : '#C6B79E'}
+                style={st.cardLedge}
+                contentStyle={st.recipeCard}
+              >
                 <View style={st.weaponGroupHead}>
-                  {w && <WeaponAvatar weapon={w} size={32} />}
+                  {w && (
+                    <View style={st.weaponAvatarPlate}>
+                      <PaperSticker borderPx={1.5}>
+                        <WeaponAvatar weapon={w} size={28} />
+                      </PaperSticker>
+                    </View>
+                  )}
                   <View style={{ flex: 1, minWidth: 0 }}>
                     <Text style={st.weaponGroupName} numberOfLines={1}>{group.weaponName}</Text>
                     <Text style={st.weaponGroupSub}>
@@ -516,7 +660,7 @@ const FieldGuide: React.FC<Props> = ({ save, onClose, onReplayWalkthrough, onJum
                   </View>
                 </View>
 
-                <View style={{ gap: 6 }}>
+                <View style={{ gap: 7 }}>
                   {group.items.map(({ vm, unlocked, discovered, equipped }) =>
                     unlocked ? (
                       <View
@@ -527,7 +671,7 @@ const FieldGuide: React.FC<Props> = ({ save, onClose, onReplayWalkthrough, onJum
                           equipped && st.evoItemEquipped,
                         ]}
                       >
-                        <View style={[st.evoMiniIcon, { backgroundColor: '#F3E8FF', borderColor: INK }]}>
+                        <View style={st.evoMiniIcon}>
                           <Icon
                             name={vm.icon}
                             size={15}
@@ -591,7 +735,7 @@ const FieldGuide: React.FC<Props> = ({ save, onClose, onReplayWalkthrough, onJum
                     )
                   )}
                 </View>
-              </View>
+              </PaperSurface>
             );
           }}
         />
@@ -607,74 +751,277 @@ const FieldGuide: React.FC<Props> = ({ save, onClose, onReplayWalkthrough, onJum
 };
 
 const st = StyleSheet.create({
-  root: { flex: 1, backgroundColor: COLORS.paperBeige },
-  top: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 12, backgroundColor: COLORS.canvasWhite, borderBottomWidth: 2, borderBottomColor: INK },
-  back: { width: 36, height: 36, borderRadius: 18, borderWidth: 2, borderColor: INK, alignItems: 'center', justifyContent: 'center', backgroundColor: COLORS.paperBeige },
-  title: { flexShrink: 1, fontWeight: '900', letterSpacing: 2, color: INK, fontSize: 16 },
-  count: { fontWeight: '900', color: INK, fontVariant: ['tabular-nums'] },
-  tabsBar: { backgroundColor: '#E5DDD0', borderBottomWidth: 2, borderBottomColor: INK, paddingTop: 8 },
-  tabs: { flexDirection: 'row', alignItems: 'flex-end', gap: 4, paddingHorizontal: 8, maxWidth: 620, width: '100%', alignSelf: 'center' },
-  tab: { flex: 1, flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 2, paddingVertical: 6, paddingHorizontal: 2, borderTopLeftRadius: 8, borderTopRightRadius: 8, borderBottomLeftRadius: 0, borderBottomRightRadius: 0, borderWidth: 1.5, borderBottomWidth: 0, borderColor: '#B8B0A4', backgroundColor: '#EFE9DE', marginTop: 3 },
-  tabOn: { backgroundColor: COLORS.paperBeige, borderColor: INK, borderWidth: 2, borderBottomWidth: 0, marginTop: 0, marginBottom: -2, paddingVertical: 8 },
-  tabText: { flexShrink: 1, fontSize: 9.5, fontWeight: '800', letterSpacing: 0.2, color: INK, opacity: 0.72 },
-  tabTextOn: { fontWeight: '900', opacity: 1 },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, padding: 12, justifyContent: 'center', maxWidth: 620, alignSelf: 'center' },
-  walkthroughCard: { width: '100%', flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: COLORS.actionYellow, borderRadius: 10, borderWidth: 2, borderBottomWidth: 4, borderColor: INK, padding: 12, minHeight: 56 },
-  walkthroughIcon: { width: 40, height: 40, borderRadius: 20, backgroundColor: COLORS.canvasWhite, borderWidth: 1.5, borderColor: INK, alignItems: 'center', justifyContent: 'center' },
+  root: { flex: 1, backgroundColor: PAPER.creamDeep, position: 'relative' },
+  headerChrome: {
+    position: 'relative',
+    backgroundColor: PAPER.walnut,
+    borderBottomWidth: 1.5,
+    borderBottomColor: '#CBB89A',
+    overflow: 'visible',
+    zIndex: 4,
+  },
+  headerStitch: {
+    position: 'absolute',
+    top: 4,
+    left: 6,
+    right: 6,
+    height: 0,
+    borderTopWidth: 1.1,
+    borderStyle: 'dashed',
+    borderColor: 'rgba(255, 250, 238, 0.18)',
+  },
+  top: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingTop: 10,
+    paddingBottom: 8,
+  },
+  back: {
+    position: 'relative',
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    borderWidth: 1.75,
+    borderBottomWidth: 3,
+    borderColor: PAPER.kraftRim,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: PAPER.cream,
+    ...PAPER_SHADOW.sm,
+  },
+  backStitch: {
+    position: 'absolute',
+    top: 2.5,
+    right: 2.5,
+    bottom: 2.5,
+    left: 2.5,
+    borderRadius: 15,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: PAPER.stitchDark,
+  },
+  titleIconPlate: {
+    width: 32,
+    height: 32,
+    borderRadius: 9,
+    backgroundColor: PAPER.gold,
+    borderWidth: 1.5,
+    borderColor: PAPER.goldEdge,
+    alignItems: 'center',
+    justifyContent: 'center',
+    ...PAPER_SHADOW.sm,
+  },
+  title: {
+    flexShrink: 1,
+    fontFamily: DISPLAY_FONT,
+    fontWeight: '900',
+    letterSpacing: 1.2,
+    color: PAPER.goldLight,
+    fontSize: 16,
+  },
+  countPill: {
+    backgroundColor: PAPER.cream,
+    borderRadius: 999,
+    borderWidth: 1.5,
+    borderBottomWidth: 2.5,
+    borderColor: PAPER.kraftRim,
+    paddingHorizontal: 9,
+    paddingVertical: 3,
+  },
+  count: {
+    fontFamily: MONO_FONT,
+    fontWeight: '900',
+    fontSize: 12,
+    color: INK,
+    fontVariant: ['tabular-nums'],
+  },
+  tabsBar: {
+    paddingTop: 2,
+  },
+  tabsScrollContent: {
+    flexGrow: 1,
+    minWidth: '100%',
+    justifyContent: 'center',
+  },
+  manilaTabs: {
+    maxWidth: 620,
+    width: '100%',
+    alignSelf: 'center',
+  },
+  grid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 10,
+    padding: 12,
+    justifyContent: 'center',
+    maxWidth: 620,
+    width: '100%',
+    alignSelf: 'center',
+  },
+  walkthroughWrap: { position: 'relative', width: '100%' },
+  walkthroughTape: { position: 'absolute', top: -4, right: 16, zIndex: 20 },
+  walkthroughSurface: { borderBottomWidth: 3.5, borderBottomColor: '#9B7012' },
+  walkthroughCard: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, minHeight: 58 },
+  walkthroughIcon: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    backgroundColor: PAPER.cream,
+    borderWidth: 1.5,
+    borderColor: PAPER.goldEdge,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   walkthroughTextWrap: { flex: 1, minWidth: 0, gap: 2 },
-  walkthroughTitle: { fontSize: 14, fontWeight: '900', color: INK, flexShrink: 1 },
-  walkthroughSub: { fontSize: 12, lineHeight: 16, fontWeight: '600', color: INK, opacity: 0.85, flexShrink: 1 },
-  entry: { width: 104, alignItems: 'center', gap: 4, backgroundColor: COLORS.canvasWhite, borderRadius: 10, borderWidth: 2, borderBottomWidth: 4, borderColor: INK, padding: 8 },
-  entryLocked: { borderColor: TONE.spentEdge, backgroundColor: '#EFEAE2' },
-  icon: { width: 48, height: 48, borderRadius: 24, backgroundColor: COLORS.paperBeige, alignItems: 'center', justifyContent: 'center' },
-  name: { fontSize: 12, fontWeight: '800', color: INK, textAlign: 'center' },
-  where: { fontSize: 10, fontWeight: '700', color: INK, opacity: 0.6 },
-  recipesWrap: { padding: 12, gap: 10, maxWidth: 560, width: '100%', alignSelf: 'center' },
-  howCard: { backgroundColor: TONE.comboPale, borderRadius: 10, borderWidth: 2, borderColor: INK, padding: 12, gap: 6 },
-  howTitle: { fontWeight: '900', fontSize: 14, color: INK },
-  howBody: { fontSize: 12, lineHeight: 18, color: INK },
-  filterCard: { backgroundColor: COLORS.canvasWhite, borderRadius: 10, borderWidth: 2, borderColor: INK, padding: 8, gap: 7 },
-  searchRow: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: COLORS.paperBeige, borderRadius: 8, borderWidth: 1.5, borderColor: '#C5BCB0', paddingHorizontal: 8, paddingVertical: 4 },
-  searchInput: { flex: 1, fontSize: 13, fontWeight: '600', color: INK, paddingVertical: 3 },
+  walkthroughTitle: { fontFamily: DISPLAY_FONT, fontSize: 14.5, fontWeight: '900', color: INK, flexShrink: 1 },
+  walkthroughSub: { fontFamily: BODY_FONT, fontSize: 12, lineHeight: 16, fontWeight: '600', color: PAPER.inkMuted, flexShrink: 1 },
+  entryTap: { width: 102 },
+  entrySurface: { borderBottomWidth: 3, borderBottomColor: PAPER.kraftRim },
+  entrySurfaceLocked: { borderBottomWidth: 2, borderBottomColor: TONE.spentEdge },
+  entry: { alignItems: 'center', gap: 4, padding: 9, minHeight: 104 },
+  icon: {
+    width: 46,
+    height: 46,
+    borderRadius: 23,
+    backgroundColor: PAPER.creamDeep,
+    borderWidth: 1.25,
+    borderColor: '#D6C4A6',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  iconLocked: { backgroundColor: PAPER.creamMuted, borderColor: TONE.spentEdge },
+  name: { fontFamily: DISPLAY_FONT, fontSize: 12, fontWeight: '800', color: INK, textAlign: 'center', flexShrink: 1 },
+  where: { fontFamily: MONO_FONT, fontSize: 10, fontWeight: '700', color: PAPER.inkSoft },
+  noteHost: { position: 'relative', width: '100%' },
+  noteTape: { position: 'absolute', top: -5, right: 14, zIndex: 20 },
+  noteTapeLeft: { position: 'absolute', top: -5, left: 16, zIndex: 20 },
+  cardLedge: { borderBottomWidth: 3.5, borderBottomColor: PAPER.kraftRim },
+  recipesWrap: { padding: 12, gap: 11, maxWidth: 560, width: '100%', alignSelf: 'center' },
+  howCard: { padding: 13, gap: 8 },
+  howBody: { fontFamily: BODY_FONT, fontSize: 12.5, lineHeight: 18, color: INK },
+  filterCard: { padding: 10, gap: 8 },
+  searchRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: PAPER.creamDeep,
+    borderRadius: 9,
+    borderWidth: 1.5,
+    borderColor: '#CBB89A',
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+  },
+  searchInput: { flex: 1, fontFamily: BODY_FONT, fontSize: 13, fontWeight: '600', color: INK, paddingVertical: 2 },
   filterRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 5 },
-  filterPill: { paddingHorizontal: 9, paddingVertical: 5, borderRadius: 999, borderWidth: 1.5, borderColor: '#B8B0A4', backgroundColor: COLORS.paperBeige },
-  filterPillOn: { backgroundColor: COLORS.actionYellow, borderColor: INK },
-  filterPillText: { fontSize: 11, fontWeight: '800', color: INK },
+  filterPill: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 9,
+    borderWidth: 1.5,
+    borderBottomWidth: 2.5,
+    borderColor: '#CBB89A',
+    backgroundColor: PAPER.creamDeep,
+  },
+  filterPillOn: { backgroundColor: PAPER.gold, borderColor: PAPER.goldEdge, borderBottomColor: '#9B7012' },
+  filterPillText: { fontFamily: DISPLAY_FONT, fontSize: 11, fontWeight: '800', color: PAPER.inkMuted },
   filterPillTextOn: { fontWeight: '900', color: INK },
   emptyBox: { padding: 20, alignItems: 'center' },
-  recipeCard: { backgroundColor: COLORS.canvasWhite, borderRadius: 12, borderWidth: 2, borderBottomWidth: 4, borderColor: '#B8B0A4', padding: 12, gap: 8 },
-  recipeCardDiscovered: { borderColor: INK, backgroundColor: '#FFFDF7' },
+  recipeCard: { padding: 13, gap: 9 },
   recipeHead: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  recipeAvatar: { width: 54, height: 54, borderRadius: 12, borderWidth: 2, borderColor: INK, backgroundColor: COLORS.paperBeige, alignItems: 'center', justifyContent: 'center' },
-  recipeName: { fontWeight: '900', fontSize: 16, color: INK },
-  recipeBadge: { fontSize: 10, fontWeight: '900', letterSpacing: 1 },
-  reqRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  reqText: { flex: 1, fontSize: 12, color: INK },
-  weaponGroupHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  weaponGroupName: { flexShrink: 1, fontWeight: '900', fontSize: 15, color: INK },
-  weaponGroupSub: { fontSize: 11, fontWeight: '700', color: INK, opacity: 0.68 },
+  recipeAvatar: {
+    width: 54,
+    height: 54,
+    borderRadius: 12,
+    borderWidth: 1.75,
+    borderColor: PAPER.kraftRim,
+    backgroundColor: PAPER.creamDeep,
+    alignItems: 'center',
+    justifyContent: 'center',
+    ...PAPER_SHADOW.sm,
+  },
+  recipeAvatarLocked: { backgroundColor: PAPER.creamMuted, borderColor: TONE.spentEdge },
+  recipeName: { fontFamily: DISPLAY_FONT, fontWeight: '900', fontSize: 16, color: INK, flexShrink: 1 },
+  recipeBadge: { fontFamily: BODY_FONT, fontSize: 11, fontWeight: '700', color: PAPER.inkMuted, lineHeight: 15 },
+  passiveDivider: {
+    gap: 6,
+    borderTopWidth: 1,
+    borderStyle: 'dashed',
+    borderTopColor: '#D6C4A6',
+    paddingTop: 8,
+  },
+  reqRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 7 },
+  reqIconDot: {
+    width: 22,
+    height: 22,
+    borderRadius: 6,
+    backgroundColor: PAPER.creamDeep,
+    borderWidth: 1,
+    borderColor: '#D6C4A6',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 1,
+  },
+  reqText: { flex: 1, flexShrink: 1, fontFamily: BODY_FONT, fontSize: 12, color: INK, lineHeight: 17 },
+  reqBold: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: INK },
+  weaponGroupHead: { flexDirection: 'row', alignItems: 'center', gap: 9 },
+  weaponAvatarPlate: {
+    width: 38,
+    height: 38,
+    borderRadius: 9,
+    backgroundColor: PAPER.creamDeep,
+    borderWidth: 1.25,
+    borderColor: '#D6C4A6',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  weaponGroupName: { flexShrink: 1, fontFamily: DISPLAY_FONT, fontWeight: '900', fontSize: 15, color: INK },
+  weaponGroupSub: { fontFamily: BODY_FONT, fontSize: 11, fontWeight: '700', color: PAPER.inkMuted },
   pipsRow: { flexDirection: 'row', gap: 3 },
-  evoPip: { width: 9, height: 9, borderRadius: 4.5, borderWidth: 1.5, borderColor: '#A8A29E', backgroundColor: COLORS.paperBeige },
+  evoPip: { width: 9, height: 9, borderRadius: 4.5, borderWidth: 1.25, borderColor: PAPER.kraftRim, backgroundColor: PAPER.creamDeep },
   evoPipOn: { backgroundColor: '#7C3AED', borderColor: INK },
-  evoItemRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, backgroundColor: COLORS.paperBeige, borderRadius: 8, borderWidth: 1.5, borderColor: '#C5BCB0', padding: 8 },
-  evoItemEquipped: { backgroundColor: '#FFFBEB', borderColor: INK },
-  evoItemLocked: { opacity: 0.82, borderStyle: 'dashed' },
-  evoMiniIcon: { width: 28, height: 28, borderRadius: 7, borderWidth: 1.5, borderColor: '#A8A29E', backgroundColor: '#EAE4DA', alignItems: 'center', justifyContent: 'center' },
+  evoItemRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
+    backgroundColor: PAPER.creamDeep,
+    borderRadius: 10,
+    borderWidth: 1.25,
+    borderStyle: 'dashed',
+    borderColor: '#CBB89A',
+    padding: 9,
+  },
+  evoItemEquipped: {
+    backgroundColor: '#FFF9E4',
+    borderStyle: 'solid',
+    borderWidth: 1.5,
+    borderColor: PAPER.goldEdge,
+  },
+  evoMiniIcon: {
+    width: 30,
+    height: 30,
+    borderRadius: 8,
+    borderWidth: 1.5,
+    borderColor: PAPER.kraftRim,
+    backgroundColor: PAPER.lavenderBanner,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   evoItemTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6 },
   evoItemBadges: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  evoOneShotPill: { backgroundColor: '#FEE2E2', borderRadius: 999, borderWidth: 1, borderColor: '#DC2626', paddingHorizontal: 5.5, paddingVertical: 1 },
-  evoOneShotText: { fontSize: 9.5, fontWeight: '900', color: '#991B1B', letterSpacing: 0.3 },
-  evoPermPill: { backgroundColor: '#F3E8FF', borderRadius: 999, borderWidth: 1, borderColor: '#C4B5FD', paddingHorizontal: 5.5, paddingVertical: 1 },
-  evoPermText: { fontSize: 9.5, fontWeight: '900', color: '#5B21B6', letterSpacing: 0.3 },
-  evoItemName: { flex: 1, flexShrink: 1, fontSize: 13, fontWeight: '900', color: INK },
-  evoItemTag: { fontSize: 9.5, fontWeight: '900', letterSpacing: 0.5, color: '#6D28D9' },
-  evoItemCond: { fontSize: 11.5, fontWeight: '800', color: '#4C1D95' },
-  evoItemDesc: { fontSize: 12, color: INK, lineHeight: 16 },
+  evoOneShotPill: { backgroundColor: '#FEE2E2', borderRadius: 999, borderWidth: 1, borderColor: PAPER.crimson, paddingHorizontal: 5.5, paddingVertical: 1 },
+  evoOneShotText: { fontFamily: DISPLAY_FONT, fontSize: 9.5, fontWeight: '900', color: '#991B1B', letterSpacing: 0.3 },
+  evoPermPill: { backgroundColor: PAPER.lavenderBanner, borderRadius: 999, borderWidth: 1, borderColor: '#B8A6D6', paddingHorizontal: 5.5, paddingVertical: 1 },
+  evoPermText: { fontFamily: DISPLAY_FONT, fontSize: 9.5, fontWeight: '900', color: '#5B21B6', letterSpacing: 0.3 },
+  evoItemName: { flex: 1, flexShrink: 1, fontFamily: DISPLAY_FONT, fontSize: 13, fontWeight: '900', color: INK },
+  evoItemTag: { fontFamily: DISPLAY_FONT, fontSize: 9.5, fontWeight: '900', letterSpacing: 0.5, color: '#6D28D9' },
+  evoItemCond: { fontFamily: BODY_FONT, fontSize: 11.5, fontWeight: '800', color: '#4C1D95' },
+  evoItemDesc: { fontFamily: BODY_FONT, fontSize: 12, color: INK, lineHeight: 16.5 },
   evoSynRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 4, marginTop: 2 },
   evoSynPill: { flexDirection: 'row', alignItems: 'center', gap: 3, borderRadius: 999, borderWidth: 1, paddingHorizontal: 5.5, paddingVertical: 1 },
   evoSynPillAnti: { borderStyle: 'dashed' },
-  evoSynText: { fontSize: 9.5, fontWeight: '800', color: INK },
-  evoItemHint: { fontSize: 11, fontWeight: '700', color: '#92400E', marginTop: 2 },
+  evoSynText: { fontFamily: DISPLAY_FONT, fontSize: 9.5, fontWeight: '800', color: INK },
 });
 
 export default FieldGuide;

@@ -9,8 +9,16 @@ import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { useColorblind } from '@/utils/cardColors';
 import Icon from '@/components/Icon';
 import { EnemyAvatar } from '@/components/enemies';
+import {
+  PaperRibbon,
+  PaperSticker,
+  PaperSurface,
+  StitchedButton,
+  WashiTape,
+} from '@/components/papercraft';
 import { WeaponAvatar } from '@/components/weapons';
-import { COLORS } from '@/utils/colors';
+import { COLORS, PAPER, PAPER_RIM, PAPER_SHADOW, RADIUS } from '@/utils/colors';
+import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
 import { triggerRankSealHaptic, triggerStarStampHaptic } from '@/utils/haptics';
 import { formatRemainingTimeLeft } from '@/utils/timeFormat';
 import { storage } from '@/utils/storage';
@@ -32,7 +40,7 @@ import { STORY_BOSS_CALLBACKS } from '../data/story';
 import { shouldShowDamageNumbers, companionResultsLine, diagnoseResultTip } from '../coach';
 import CompanionBubble from './CompanionBubble';
 import { explainStarBreakdown } from '../engine/challenges';
-import { Btn, INK, starLandMs, starPopDelayMs, StarRow, TONE } from './ui';
+import { INK, starLandMs, starPopDelayMs, StarRow, TONE } from './ui';
 import {
   BATTLE_RESULTS_BODY_STYLE,
   BattleOutcomeChecklist,
@@ -583,8 +591,12 @@ const LevelResults: React.FC<Props> = ({
           accessibilityRole="button"
           accessibilityLabel={`Next: ${formatBattleShort(nextLevel.id)}, ${formatVsFoe(nextFoe.name)}`}
         >
+          <View pointerEvents="none" style={st.ctaTopRim} />
+          <View pointerEvents="none" style={st.ctaStitchGold} />
           <View style={st.nextFoe}>
-            <EnemyAvatar enemy={nextFoe} size={34} mood="menacing" lightweight />
+            <PaperSticker borderPx={1.5} showShadow={false}>
+              <EnemyAvatar enemy={nextFoe} size={32} mood="menacing" lightweight />
+            </PaperSticker>
           </View>
           <View style={{ flex: 1, minWidth: 0 }}>
             <Text style={st.nextLabel} numberOfLines={2}>
@@ -599,25 +611,51 @@ const LevelResults: React.FC<Props> = ({
           <Icon name="lorc/crossed-swords" size={19} color={INK} />
         </TouchableOpacity>
       ) : (
-        <Btn testID="results-retry" label={practice ? 'Practice again' : won ? 'Play again' : 'Try again'} onPress={handleRetryPress} />
+        <StitchedButton
+          testID="results-retry"
+          variant="gold"
+          size="md"
+          fullWidth
+          label={practice ? 'Practice again' : won ? 'Play again' : 'Try again'}
+          onPress={handleRetryPress}
+        />
       )}
       <View style={st.footerRow}>
         {canGoOn && (
-          <Btn
+          <StitchedButton
             testID="results-retry"
-            small
+            variant="cream"
+            size="sm"
+            fullWidth
             label={stars >= 3 ? 'Replay' : 'Try Again'}
-            variant="secondary"
             icon="lorc/cycle"
             onPress={handleRetryPress}
             style={{ flex: 1 }}
           />
         )}
         {mapUnlocked && (
-          <Btn testID="results-map" small label="Map" variant="secondary" icon="lorc/field" onPress={handleMapPress} style={{ flex: 1 }} />
+          <StitchedButton
+            testID="results-map"
+            variant="cream"
+            size="sm"
+            fullWidth
+            label="Map"
+            icon="lorc/field"
+            onPress={handleMapPress}
+            style={{ flex: 1 }}
+          />
         )}
         {campUnlocked && (
-          <Btn testID="results-camp" small label="Camp" variant="secondary" icon="lorc/campfire" onPress={() => handleCampPress()} style={{ flex: 1 }} />
+          <StitchedButton
+            testID="results-camp"
+            variant="cream"
+            size="sm"
+            fullWidth
+            label="Camp"
+            icon="lorc/campfire"
+            onPress={() => handleCampPress()}
+            style={{ flex: 1 }}
+          />
         )}
       </View>
     </>
@@ -743,43 +781,54 @@ const LevelResults: React.FC<Props> = ({
       <View style={BATTLE_RESULTS_BODY_STYLE}>
           {/* Gentle, dismissible Username onboarding pill when score posts under a default name */}
           {showClaimUsernamePill && (
-            <View style={st.claimUsernameCard} testID="results-claim-username-pill">
-              <Icon name="delapouite/scroll-quill" size={16} color="#92400E" noShadow />
-              <View style={{ flex: 1, minWidth: 0 }}>
-                <Text style={st.claimUsernameTitle} numberOfLines={1}>
-                  Put your name on the leaderboard
-                </Text>
-                <Text style={st.claimUsernameSub} numberOfLines={1}>
-                  Currently posted as {selfProfile?.displayName ?? 'Trail Critter'}
-                </Text>
-              </View>
-              <TouchableOpacity
-                testID="results-set-username-btn"
-                onPress={() => {
-                  sfx('click');
-                  setUsernameModalOpen(true);
-                }}
-                hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
-                style={st.claimUsernameBtn}
-                activeOpacity={0.85}
-                accessibilityRole="button"
-                accessibilityLabel="Set your leaderboard username"
+            <View style={st.claimUsernameWrap} testID="results-claim-username-pill">
+              <WashiTape variant="gold" angle={-3} width={38} height={11} style={st.claimTape} />
+              <PaperSurface
+                tone="cream"
+                stitched
+                stitchInset={3}
+                radius={RADIUS.module}
+                borderColor={PAPER.goldDark}
+                elevation="sm"
+                contentStyle={st.claimUsernameCard}
               >
-                <Text style={st.claimUsernameBtnText}>Set Name</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                testID="results-dismiss-username-btn"
-                onPress={() => {
-                  sfx('click');
-                  setUsernameNudgeDismissed(true);
-                }}
-                hitSlop={{ top: 10, bottom: 10, left: 8, right: 8 }}
-                style={st.claimUsernameDismiss}
-                accessibilityRole="button"
-                accessibilityLabel="Dismiss username suggestion"
-              >
-                <Icon name="lorc/cross-mark" size={13} color="#78716C" noShadow />
-              </TouchableOpacity>
+                <Icon name="delapouite/scroll-quill" size={16} color="#92400E" noShadow />
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <Text style={st.claimUsernameTitle} numberOfLines={1}>
+                    Put your name on the leaderboard
+                  </Text>
+                  <Text style={st.claimUsernameSub} numberOfLines={1}>
+                    Currently posted as {selfProfile?.displayName ?? 'Trail Critter'}
+                  </Text>
+                </View>
+                <TouchableOpacity
+                  testID="results-set-username-btn"
+                  onPress={() => {
+                    sfx('click');
+                    setUsernameModalOpen(true);
+                  }}
+                  hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
+                  style={st.claimUsernameBtn}
+                  activeOpacity={0.85}
+                  accessibilityRole="button"
+                  accessibilityLabel="Set your leaderboard username"
+                >
+                  <Text style={st.claimUsernameBtnText}>Set Name</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  testID="results-dismiss-username-btn"
+                  onPress={() => {
+                    sfx('click');
+                    setUsernameNudgeDismissed(true);
+                  }}
+                  hitSlop={{ top: 10, bottom: 10, left: 8, right: 8 }}
+                  style={st.claimUsernameDismiss}
+                  accessibilityRole="button"
+                  accessibilityLabel="Dismiss username suggestion"
+                >
+                  <Icon name="lorc/cross-mark" size={13} color={PAPER.inkMuted} noShadow />
+                </TouchableOpacity>
+              </PaperSurface>
             </View>
           )}
 
@@ -815,10 +864,11 @@ const LevelResults: React.FC<Props> = ({
             style={{ alignSelf: 'stretch' }}
           />
           {diagnostic?.quickAction && (
-            <Btn
+            <StitchedButton
               testID="results-quick-action"
-              small
-              variant="primary"
+              size="sm"
+              variant="gold"
+              fullWidth
               icon={
                 diagnostic.quickAction.kind === 'open_armory'
                   ? 'lorc/crystal-shine'
@@ -837,7 +887,6 @@ const LevelResults: React.FC<Props> = ({
                   onCamp('workshop');
                 }
               }}
-              style={{ alignSelf: 'stretch' }}
             />
           )}
 
@@ -854,6 +903,8 @@ const LevelResults: React.FC<Props> = ({
               accessibilityRole="button"
               accessibilityLabel={`Open ${pendingUnlocksCount} new ${pendingUnlocksCount === 1 ? 'reward' : 'rewards'}`}
             >
+              <View pointerEvents="none" style={st.ctaTopRim} />
+              <View pointerEvents="none" style={st.ctaStitchGold} />
               <Icon name="delapouite/party-popper" size={18} color={INK} />
               <View style={{ flex: 1, minWidth: 0 }}>
                 <Text style={st.claimRewardsTitle}>
@@ -879,9 +930,19 @@ const LevelResults: React.FC<Props> = ({
 
           {/* First-time <3-star friendly Retry nudge so new players immediately know retries are free */}
           {showFirstSub3RetryNudge && (
-            <View style={st.retryNudgeCard} testID="results-retry-nudge">
+            <PaperSurface
+              tone="creamDeep"
+              stitched
+              stitchInset={3}
+              radius={RADIUS.module}
+              borderColor={PAPER.goldDark}
+              elevation="sm"
+              style={{ alignSelf: 'stretch' }}
+              contentStyle={st.retryNudgeCard}
+              testID="results-retry-nudge"
+            >
               <View style={st.retryNudgeTop}>
-                <Icon name="lorc/flat-star" size={18} color="#D97706" />
+                <Icon name="lorc/flat-star" size={18} color={PAPER.goldEdge} />
                 <View style={{ flex: 1, minWidth: 0 }}>
                   <Text style={st.retryNudgeTitle}>Want all 3 Stars? You can retry anytime!</Text>
                   <Text style={st.retryNudgeBody}>
@@ -889,21 +950,20 @@ const LevelResults: React.FC<Props> = ({
                   </Text>
                 </View>
               </View>
-              <TouchableOpacity
+              <StitchedButton
                 testID="results-retry-nudge-btn"
+                variant="cream"
+                size="sm"
+                fullWidth
+                icon="lorc/cycle"
+                label="Try Again for 3 ★"
+                accessibilityLabel="Try again for 3 stars"
                 onPress={() => {
                   sfx('confirm');
                   handleRetryPress();
                 }}
-                style={st.retryNudgeCta}
-                activeOpacity={0.85}
-                accessibilityRole="button"
-                accessibilityLabel="Try again for 3 stars"
-              >
-                <Icon name="lorc/cycle" size={14} color={INK} noShadow />
-                <Text style={st.retryNudgeCtaText}>Try Again for 3 ★</Text>
-              </TouchableOpacity>
-            </View>
+              />
+            </PaperSurface>
           )}
 
           {/* Prominent Damage Breakdown graph — expanded by default right below Star Breakdown */}
@@ -925,6 +985,8 @@ const LevelResults: React.FC<Props> = ({
 
           {slotUnlocks.map(su => (
             <View key={su.slotNumber} style={st.slotBanner} testID={`results-slot-unlock-${su.slotNumber}`}>
+              <View pointerEvents="none" style={st.ctaTopRim} />
+              <View pointerEvents="none" style={st.ctaStitchGold} />
               <Icon name="lorc/belt-buckles" size={20} color={INK} />
               <View style={{ flex: 1, minWidth: 0 }}>
                 <Text style={st.slotBannerTitle} numberOfLines={1}>
@@ -947,7 +1009,7 @@ const LevelResults: React.FC<Props> = ({
 
           {starUnlocks.length > 0 && (
             <View style={{ gap: 6, alignSelf: 'stretch' }}>
-              <Text style={st.section}>UNLOCKED</Text>
+              <PaperRibbon label="UNLOCKED" tone="gold" size="xs" notches="right" stitched />
               {starUnlocks.map(({ star, unlock }, k) => (
                 <TurnOver
                   key={k}
@@ -958,9 +1020,10 @@ const LevelResults: React.FC<Props> = ({
                   testID={`results-unlocked-${k}`}
                   face={shown => (
                     <>
+                      <View pointerEvents="none" style={st.darkCardStitch} />
                       <StarRow stars={star} max={star} size={14} />
                       {shown ? (
-                        <UnlockableAvatar display={unlock} size={24} fighterMood="victory" iconSize={22} iconColor={COLORS.actionYellow} interactive />
+                        <UnlockableAvatar display={unlock} size={24} fighterMood="victory" iconSize={22} iconColor={PAPER.goldLight} interactive />
                       ) : (
                         <Silhouette icon={unlock.icon} size={16} />
                       )}
@@ -982,7 +1045,8 @@ const LevelResults: React.FC<Props> = ({
               testID="results-secret-path"
               face={shown => (
                 <>
-                  <Icon name="lorc/treasure-map" size={20} color={COLORS.actionYellow} />
+                  <View pointerEvents="none" style={st.darkCardStitch} />
+                  <Icon name="lorc/treasure-map" size={20} color={PAPER.goldLight} />
                   <View style={{ flex: 1 }}>
                     <Text style={st.pathFoundTitle}>SECRET PATH FOUND</Text>
                     <Text style={st.pathFoundText}>{shown ? `${path.revealed}. It is on the map now.` : 'Something new is on the map…'}</Text>
@@ -1018,7 +1082,7 @@ const LevelResults: React.FC<Props> = ({
 
           {result.completedBounties.length > 0 && (
             <View style={st.bountyDoneBox} testID="results-bounties-completed">
-              <Text style={st.section}>BOUNTIES COMPLETED</Text>
+              <PaperRibbon label="BOUNTIES COMPLETED" tone="terracotta" size="xs" notches="right" stitched />
               {result.completedBounties.map(b => {
                 const reqW = b.requiresWeapon ? getArmoryWeapon(b.requiresWeapon) : undefined;
                 const rewardW = b.rewardWeaponId ? getArmoryWeapon(b.rewardWeaponId) : undefined;
@@ -1026,11 +1090,12 @@ const LevelResults: React.FC<Props> = ({
                 const evoParentW = rewardEvo ? getArmoryWeapon(rewardEvo.weaponId) : undefined;
                 return (
                   <View key={b.id} style={st.bountyDoneCard}>
+                    <View pointerEvents="none" style={st.darkCardStitch} />
                     <View style={st.bountyDoneRow}>
                       {reqW ? (
                         <WeaponAvatar weapon={reqW} size={22} />
                       ) : (
-                        <Icon name={b.icon} size={18} color={COLORS.actionYellow} />
+                        <Icon name={b.icon} size={18} color={PAPER.goldLight} />
                       )}
                       <Text style={st.rewardText} numberOfLines={1}>{b.name}</Text>
                       <Text style={st.bountyCoinTag}>+{b.reward.coins}¢</Text>
@@ -1069,7 +1134,8 @@ const LevelResults: React.FC<Props> = ({
               activeOpacity={0.85}
               accessibilityRole="button"
             >
-              <Icon name="lorc/trophy" size={18} color={COLORS.canvasWhite} />
+              <View pointerEvents="none" style={st.darkCardStitch} />
+              <Icon name="lorc/trophy" size={18} color={PAPER.goldLight} />
               <View style={{ flex: 1, minWidth: 0 }}>
                 <Text style={st.newBountiesTitle} numberOfLines={1}>
                   +{newlyOpenedBountyTotal} new Bounties opened for {newlyUnlockedWeapons.map(w => w.name).join(', ')}!
@@ -1082,13 +1148,22 @@ const LevelResults: React.FC<Props> = ({
           )}
 
           {activeBountyHooks.length > 0 && (
-            <View style={st.bountyHookBox} testID="results-bounty-progress">
-              <Text style={st.bountyHookHeader}>CROSS-RUN BOUNTY PROGRESS</Text>
-              {activeBountyHooks.map(b => {
+            <PaperSurface
+              tone="creamDeep"
+              stitched
+              stitchInset={3}
+              radius={RADIUS.module}
+              elevation="sm"
+              style={{ alignSelf: 'stretch' }}
+              contentStyle={st.bountyHookBox}
+              testID="results-bounty-progress"
+            >
+              <PaperRibbon label="CROSS-RUN BOUNTY PROGRESS" tone="cream" size="xs" notches="right" stitched textStyle={st.bountyHookHeader} />
+              {activeBountyHooks.map((b, idx) => {
                 const cur = Math.min(b.target, b.progress(result.save));
                 const reqW = b.requiresWeapon ? getArmoryWeapon(b.requiresWeapon) : undefined;
                 return (
-                  <View key={b.id} style={st.bountyHookRow}>
+                  <View key={b.id} style={[st.bountyHookRow, idx > 0 && st.bountyHookRowDivider]}>
                     {reqW ? (
                       <WeaponAvatar weapon={reqW} size={18} />
                     ) : (
@@ -1099,11 +1174,13 @@ const LevelResults: React.FC<Props> = ({
                   </View>
                 );
               })}
-            </View>
+            </PaperSurface>
           )}
 
           {won && level.isBoss && !practice && (
             <View testID="results-boss-clear" style={st.bossClear}>
+              <View pointerEvents="none" style={st.ctaTopRim} />
+              <View pointerEvents="none" style={st.ctaStitchGold} />
               <Icon name="lorc/crown" size={20} color={INK} />
               <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
                 <Text style={st.bossClearTitle}>{biome.name.toUpperCase()} GUARDIAN DEFEATED!</Text>
@@ -1127,24 +1204,25 @@ const LevelResults: React.FC<Props> = ({
 
           {newlyReachableBiome && (
             <View style={st.biomeOpen}>
-              <Icon name="lorc/padlock" size={18} color={COLORS.canvasWhite} />
+              <View pointerEvents="none" style={st.darkCardStitch} />
+              <Icon name="lorc/padlock" size={18} color={PAPER.goldLight} />
               <Text style={st.biomeOpenText}>New region unlocked: {getBiome(newlyReachableBiome as LevelDef['biome']).name}!</Text>
             </View>
           )}
 
           {run.log.length > 1 && (practice || mainIndexOf(level) >= mainIndexOf(getLevel('1-4'))) && (
-            <Btn
+            <StitchedButton
               testID="results-replay"
               label="Detailed Game View"
-              variant="secondary"
+              variant="cream"
               icon="lorc/magnifying-glass"
-              small
+              size="sm"
+              fullWidth
               onPress={() => {
                 onUserInspecting?.();
                 onReplayOpened?.();
                 setReplayOpen(true);
               }}
-              style={{ alignSelf: 'stretch' }}
             />
           )}
 
@@ -1160,17 +1238,42 @@ const LevelResults: React.FC<Props> = ({
 const st = StyleSheet.create({
   breakdownStarsWrap: { minWidth: 42, flexShrink: 0 },
   breakdownStars: { fontSize: 12, fontWeight: '900', letterSpacing: 0.5 },
-  breakdownStarsOn: { color: '#E0A800' },
-  breakdownStarsOff: { color: '#B8B0A4' },
+  breakdownStarsOn: { color: PAPER.goldDark },
+  breakdownStarsOff: { color: '#C5B8A5' },
+  ctaTopRim: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 1.5,
+    backgroundColor: PAPER_RIM.light,
+  },
+  ctaStitchGold: {
+    position: 'absolute',
+    top: 3,
+    right: 3,
+    bottom: 3,
+    left: 3,
+    borderRadius: 7,
+    borderWidth: 1.2,
+    borderStyle: 'dashed',
+    borderColor: 'rgba(116, 79, 14, 0.45)',
+  },
+  darkCardStitch: {
+    position: 'absolute',
+    top: 3,
+    right: 3,
+    bottom: 3,
+    left: 3,
+    borderRadius: 7,
+    borderWidth: 1.1,
+    borderStyle: 'dashed',
+    borderColor: PAPER.stitchLight,
+  },
   retryNudgeCard: {
-    alignSelf: 'stretch',
-    backgroundColor: '#FAF6EE',
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: '#E5D5B5',
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-    gap: 6,
+    paddingHorizontal: 11,
+    paddingVertical: 9,
+    gap: 7,
   },
   retryNudgeTop: {
     flexDirection: 'row',
@@ -1178,113 +1281,140 @@ const st = StyleSheet.create({
     gap: 8,
   },
   retryNudgeTitle: {
+    fontFamily: DISPLAY_FONT,
     fontSize: 12.5,
     fontWeight: '900',
     color: INK,
   },
   retryNudgeBody: {
+    fontFamily: BODY_FONT,
     fontSize: 11.5,
     fontWeight: '700',
-    color: '#57534E',
+    color: PAPER.inkMuted,
     lineHeight: 16,
     marginTop: 1,
   },
-  retryNudgeCta: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    backgroundColor: COLORS.canvasWhite,
-    borderRadius: 8,
-    borderWidth: 1.5,
-    borderColor: '#C5BCB0',
-    paddingVertical: 6.5,
-    paddingHorizontal: 12,
-  },
-  retryNudgeCtaText: {
-    fontSize: 12,
-    fontWeight: '900',
-    color: INK,
-    letterSpacing: 0.3,
-  },
   claimRewardsBanner: {
+    position: 'relative',
     alignSelf: 'stretch',
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    backgroundColor: COLORS.actionYellow,
-    borderRadius: 10,
-    borderWidth: 2,
+    backgroundColor: PAPER.gold,
+    borderRadius: 11,
+    borderWidth: 1.5,
     borderBottomWidth: 4,
-    borderColor: INK,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
+    borderColor: PAPER.goldEdge,
+    borderBottomColor: '#9B7012',
+    paddingHorizontal: 11,
+    paddingVertical: 9,
+    overflow: 'hidden',
+    ...PAPER_SHADOW.sm,
   },
   claimRewardsTitle: {
+    fontFamily: DISPLAY_FONT,
     fontWeight: '900',
     fontSize: 12,
     letterSpacing: 0.6,
     color: INK,
   },
   claimRewardsSub: {
+    fontFamily: BODY_FONT,
     fontSize: 11,
     lineHeight: 15,
     fontWeight: '700',
     color: INK,
-    opacity: 0.84,
+    opacity: 0.86,
   },
   claimRewardsBtn: {
-    backgroundColor: COLORS.deepOnyx,
+    backgroundColor: PAPER.walnut,
     borderRadius: 7,
+    borderWidth: 1,
+    borderColor: PAPER.ink,
     paddingHorizontal: 10,
     paddingVertical: 5,
   },
   claimRewardsBtnText: {
-    color: COLORS.actionYellow,
+    fontFamily: DISPLAY_FONT,
+    color: PAPER.goldLight,
     fontSize: 11.5,
     fontWeight: '900',
   },
   slotBanner: {
+    position: 'relative',
     alignSelf: 'stretch',
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    backgroundColor: COLORS.actionYellow,
-    borderRadius: 10,
-    borderWidth: 2,
-    borderColor: INK,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
+    backgroundColor: PAPER.gold,
+    borderRadius: 11,
+    borderWidth: 1.5,
+    borderBottomWidth: 3.5,
+    borderColor: PAPER.goldEdge,
+    borderBottomColor: '#9B7012',
+    paddingHorizontal: 11,
+    paddingVertical: 9,
+    overflow: 'hidden',
+    ...PAPER_SHADOW.sm,
   },
-  slotBannerTitle: { fontWeight: '900', fontSize: 12.5, letterSpacing: 0.8, color: INK, flexShrink: 1 },
-  slotBannerSub: { fontSize: 11.5, fontWeight: '700', color: INK, opacity: 0.85, flexShrink: 1 },
+  slotBannerTitle: { fontFamily: DISPLAY_FONT, fontWeight: '900', fontSize: 12.5, letterSpacing: 0.7, color: INK, flexShrink: 1 },
+  slotBannerSub: { fontFamily: BODY_FONT, fontSize: 11.5, fontWeight: '700', color: INK, opacity: 0.85, flexShrink: 1 },
   slotBannerBtn: {
-    backgroundColor: COLORS.deepOnyx,
-    borderRadius: 6,
+    backgroundColor: PAPER.walnut,
+    borderRadius: 7,
+    borderWidth: 1,
+    borderColor: PAPER.ink,
     paddingHorizontal: 10,
     paddingVertical: 6,
     flexShrink: 0,
   },
-  slotBannerBtnText: { color: COLORS.actionYellow, fontWeight: '900', fontSize: 11, letterSpacing: 0.5 },
-  section: { fontWeight: '900', letterSpacing: 2, fontSize: 12, color: INK },
-  reward: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: COLORS.deepOnyx, borderRadius: 8, padding: 8 },
-  rewardText: { flex: 1, flexShrink: 1, fontWeight: '900', color: COLORS.actionYellow, fontSize: 14 },
+  slotBannerBtnText: { fontFamily: DISPLAY_FONT, color: PAPER.goldLight, fontWeight: '900', fontSize: 11, letterSpacing: 0.5 },
+  reward: {
+    position: 'relative',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: PAPER.walnut,
+    borderRadius: 10,
+    borderWidth: 1.5,
+    borderBottomWidth: 3,
+    borderColor: PAPER.kraftRim,
+    borderBottomColor: PAPER.ink,
+    padding: 9,
+    overflow: 'hidden',
+    ...PAPER_SHADOW.sm,
+  },
+  rewardText: { flex: 1, flexShrink: 1, fontFamily: DISPLAY_FONT, fontWeight: '900', color: PAPER.goldLight, fontSize: 14 },
   bountyDoneBox: { alignSelf: 'stretch', gap: 6 },
-  bountyDoneCard: { backgroundColor: COLORS.deepOnyx, borderRadius: 8, padding: 8, gap: 6 },
+  bountyDoneCard: {
+    position: 'relative',
+    backgroundColor: PAPER.walnut,
+    borderRadius: 10,
+    borderWidth: 1.5,
+    borderBottomWidth: 3,
+    borderColor: PAPER.kraftRim,
+    borderBottomColor: PAPER.ink,
+    padding: 9,
+    gap: 6,
+    overflow: 'hidden',
+    ...PAPER_SHADOW.sm,
+  },
   bountyDoneRow: { flexDirection: 'row', alignItems: 'center', gap: 8, minWidth: 0 },
-  bountyCoinTag: { fontWeight: '900', color: '#FDE68A', fontSize: 12, flexShrink: 0, fontVariant: ['tabular-nums'] },
+  bountyCoinTag: { fontFamily: MONO_FONT, fontWeight: '900', color: PAPER.goldLight, fontSize: 12, flexShrink: 0, fontVariant: ['tabular-nums'] },
   bountyRewardPills: { flexDirection: 'row', flexWrap: 'wrap', gap: 5 },
   bountyWeaponPill: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: COLORS.actionYellow,
+    backgroundColor: PAPER.gold,
+    borderWidth: 1,
+    borderColor: PAPER.goldEdge,
     borderRadius: 999,
     paddingHorizontal: 8,
     paddingVertical: 2,
     maxWidth: '100%',
   },
-  bountyWeaponPillText: { flexShrink: 1, fontSize: 10.5, fontWeight: '900', color: INK },
+  bountyWeaponPillText: { flexShrink: 1, fontFamily: DISPLAY_FONT, fontSize: 10.5, fontWeight: '900', color: INK },
   bountyEvoPill: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1295,63 +1425,118 @@ const st = StyleSheet.create({
     paddingVertical: 2,
     maxWidth: '100%',
   },
-  bountyEvoPillText: { flexShrink: 1, fontSize: 10.5, fontWeight: '900', color: '#F3E8FF' },
+  bountyEvoPillText: { flexShrink: 1, fontFamily: DISPLAY_FONT, fontSize: 10.5, fontWeight: '900', color: '#F3E8FF' },
   newBountiesBanner: {
+    position: 'relative',
     alignSelf: 'stretch',
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    backgroundColor: COLORS.tealSurface,
-    borderRadius: 9,
+    backgroundColor: PAPER.teal,
+    borderRadius: 10,
     borderWidth: 1.5,
-    borderColor: INK,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
+    borderBottomWidth: 3.5,
+    borderColor: PAPER.tealDark,
+    borderBottomColor: '#113A34',
+    paddingHorizontal: 11,
+    paddingVertical: 9,
+    overflow: 'hidden',
+    ...PAPER_SHADOW.sm,
   },
-  newBountiesTitle: { flexShrink: 1, fontSize: 12, fontWeight: '900', color: COLORS.canvasWhite },
-  newBountiesSub: { flexShrink: 1, fontSize: 10.5, fontWeight: '700', color: '#CCFBF1' },
-  bountyHookBox: { alignSelf: 'stretch', backgroundColor: COLORS.paperBeige, borderRadius: 8, borderWidth: 1.5, borderColor: INK, paddingHorizontal: 10, paddingVertical: 8, gap: 5 },
-  bountyHookHeader: { fontSize: 10, fontWeight: '900', letterSpacing: 1.5, color: INK, opacity: 0.7 },
-  bountyHookRow: { flexDirection: 'row', alignItems: 'center', gap: 6, minWidth: 0 },
-  bountyHookName: { flex: 1, flexShrink: 1, fontSize: 12, fontWeight: '800', color: INK },
-  bountyHookFrac: { fontSize: 12, fontWeight: '900', color: TONE.upside, fontVariant: ['tabular-nums'], flexShrink: 0 },
-  biomeOpen: { alignSelf: 'stretch', flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: INK, borderRadius: 8, padding: 10 },
-  biomeOpenText: { flex: 1, flexShrink: 1, color: COLORS.canvasWhite, fontWeight: '800' },
-  bossClear: { flexDirection: 'row', alignItems: 'center', gap: 10, alignSelf: 'stretch', backgroundColor: COLORS.actionYellow, borderRadius: 10, borderWidth: 2, borderColor: INK, padding: 10 },
-  bossClearTitle: { fontWeight: '900', fontSize: 13, letterSpacing: 1, color: INK, flexShrink: 1 },
-  bossClearSub: { fontSize: 12, fontWeight: '700', color: INK, flexShrink: 1 },
-  endingBtn: { alignSelf: 'flex-start', marginTop: 4, backgroundColor: COLORS.deepOnyx, borderRadius: 6, paddingHorizontal: 10, paddingVertical: 5 },
-  endingBtnText: { color: COLORS.actionYellow, fontSize: 11, fontWeight: '900', letterSpacing: 0.6 },
-  pathFound: { alignSelf: 'stretch', flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: COLORS.deepOnyx, borderRadius: 8, padding: 10 },
-  pathFoundTitle: { color: COLORS.actionYellow, fontWeight: '900', letterSpacing: 2, fontSize: 11 },
-  pathFoundText: { color: COLORS.canvasWhite, fontWeight: '700', fontSize: 13 },
-  shards: { fontSize: 12, fontWeight: '800', color: '#E9DFD2', opacity: 0.9, marginTop: -2, fontVariant: ['tabular-nums'] },
-  heroScoreBlock: { alignSelf: 'stretch', gap: 5, marginTop: 3 },
-  claimUsernameCard: {
+  newBountiesTitle: { flexShrink: 1, fontFamily: DISPLAY_FONT, fontSize: 12, fontWeight: '900', color: COLORS.canvasWhite },
+  newBountiesSub: { flexShrink: 1, fontFamily: BODY_FONT, fontSize: 10.5, fontWeight: '700', color: '#DDF2EE' },
+  bountyHookBox: { paddingHorizontal: 10, paddingVertical: 9, gap: 6 },
+  bountyHookHeader: { fontFamily: DISPLAY_FONT, fontSize: 9.5, fontWeight: '900', letterSpacing: 1, color: INK },
+  bountyHookRow: { flexDirection: 'row', alignItems: 'center', gap: 6, minWidth: 0, paddingTop: 2 },
+  bountyHookRowDivider: { borderTopWidth: 1, borderStyle: 'dashed', borderTopColor: '#D6C4A6', paddingTop: 6 },
+  bountyHookName: { flex: 1, flexShrink: 1, fontFamily: BODY_FONT, fontSize: 12, fontWeight: '800', color: INK },
+  bountyHookFrac: { fontFamily: MONO_FONT, fontSize: 12, fontWeight: '900', color: TONE.upside, fontVariant: ['tabular-nums'], flexShrink: 0 },
+  biomeOpen: {
+    position: 'relative',
     alignSelf: 'stretch',
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    backgroundColor: '#FFFBEB',
-    borderRadius: 11,
+    backgroundColor: PAPER.navy,
+    borderRadius: 10,
     borderWidth: 1.5,
     borderBottomWidth: 3,
-    borderColor: '#D97706',
-    paddingHorizontal: 10,
-    paddingVertical: 8,
+    borderColor: PAPER.navyBorder,
+    padding: 10,
+    overflow: 'hidden',
+    ...PAPER_SHADOW.sm,
   },
-  claimUsernameTitle: { fontSize: 12.5, fontWeight: '900', color: INK },
-  claimUsernameSub: { fontSize: 11, fontWeight: '700', color: '#78350F' },
+  biomeOpenText: { flex: 1, flexShrink: 1, fontFamily: DISPLAY_FONT, color: PAPER.cream, fontWeight: '800' },
+  bossClear: {
+    position: 'relative',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    alignSelf: 'stretch',
+    backgroundColor: PAPER.gold,
+    borderRadius: 11,
+    borderWidth: 1.5,
+    borderBottomWidth: 4,
+    borderColor: PAPER.goldEdge,
+    borderBottomColor: '#9B7012',
+    padding: 11,
+    overflow: 'hidden',
+    ...PAPER_SHADOW.sm,
+  },
+  bossClearTitle: { fontFamily: DISPLAY_FONT, fontWeight: '900', fontSize: 13, letterSpacing: 0.9, color: INK, flexShrink: 1 },
+  bossClearSub: { fontFamily: BODY_FONT, fontSize: 12, fontWeight: '700', color: INK, flexShrink: 1 },
+  endingBtn: { alignSelf: 'flex-start', marginTop: 4, backgroundColor: PAPER.walnut, borderRadius: 7, borderWidth: 1, borderColor: PAPER.ink, paddingHorizontal: 10, paddingVertical: 5 },
+  endingBtnText: { fontFamily: DISPLAY_FONT, color: PAPER.goldLight, fontSize: 11, fontWeight: '900', letterSpacing: 0.6 },
+  pathFound: {
+    position: 'relative',
+    alignSelf: 'stretch',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: PAPER.navy,
+    borderRadius: 10,
+    borderWidth: 1.5,
+    borderBottomWidth: 3,
+    borderColor: PAPER.navyBorder,
+    padding: 10,
+    overflow: 'hidden',
+    ...PAPER_SHADOW.sm,
+  },
+  pathFoundTitle: { fontFamily: DISPLAY_FONT, color: PAPER.goldLight, fontWeight: '900', letterSpacing: 1.6, fontSize: 11 },
+  pathFoundText: { fontFamily: BODY_FONT, color: PAPER.cream, fontWeight: '700', fontSize: 13 },
+  shards: { fontFamily: DISPLAY_FONT, fontSize: 12, fontWeight: '800', color: PAPER.goldLight, opacity: 0.94, marginTop: -2, fontVariant: ['tabular-nums'] },
+  heroScoreBlock: { alignSelf: 'stretch', gap: 5, marginTop: 3 },
+  claimUsernameWrap: {
+    position: 'relative',
+    alignSelf: 'stretch',
+    marginTop: 4,
+  },
+  claimTape: {
+    position: 'absolute',
+    top: -6,
+    alignSelf: 'center',
+    zIndex: 8,
+  },
+  claimUsernameCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 9,
+  },
+  claimUsernameTitle: { fontFamily: DISPLAY_FONT, fontSize: 12.5, fontWeight: '900', color: INK },
+  claimUsernameSub: { fontFamily: BODY_FONT, fontSize: 11, fontWeight: '700', color: PAPER.inkMuted },
   claimUsernameBtn: {
     paddingHorizontal: 10,
     paddingVertical: 6,
     borderRadius: 8,
     borderWidth: 1.5,
     borderBottomWidth: 2.5,
-    borderColor: INK,
-    backgroundColor: COLORS.actionYellow,
+    borderColor: PAPER.goldEdge,
+    borderBottomColor: '#9B7012',
+    backgroundColor: PAPER.gold,
   },
-  claimUsernameBtnText: { fontSize: 11.5, fontWeight: '900', color: INK },
+  claimUsernameBtnText: { fontFamily: DISPLAY_FONT, fontSize: 11.5, fontWeight: '900', color: INK },
   claimUsernameDismiss: {
     width: 24,
     height: 24,
@@ -1359,10 +1544,38 @@ const st = StyleSheet.create({
     justifyContent: 'center',
   },
   footerRow: { flexDirection: 'row', gap: 7, alignSelf: 'stretch', maxWidth: 440, width: '100%' },
-  nextBtn: { alignSelf: 'stretch', maxWidth: 440, width: '100%', flexDirection: 'row', alignItems: 'center', gap: 9, backgroundColor: COLORS.actionYellow, borderWidth: 2, borderBottomWidth: 4, borderColor: INK, borderRadius: 11, paddingVertical: 6.5, paddingHorizontal: 10 },
-  nextFoe: { width: 38, height: 38, borderRadius: 19, borderWidth: 1.5, borderColor: INK, backgroundColor: COLORS.canvasWhite, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
-  nextLabel: { flexShrink: 1, fontWeight: '900', fontSize: 14.5, letterSpacing: 0.4, color: INK, textTransform: 'uppercase' },
-  nextSub: { flexShrink: 1, fontSize: 11.5, fontWeight: '700', color: INK, opacity: 0.85 },
+  nextBtn: {
+    position: 'relative',
+    alignSelf: 'stretch',
+    maxWidth: 440,
+    width: '100%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 9,
+    backgroundColor: PAPER.gold,
+    borderWidth: 1.5,
+    borderBottomWidth: 4,
+    borderColor: PAPER.goldEdge,
+    borderBottomColor: '#9B7012',
+    borderRadius: 11,
+    paddingVertical: 7,
+    paddingHorizontal: 10,
+    overflow: 'hidden',
+    ...PAPER_SHADOW.sm,
+  },
+  nextFoe: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    borderWidth: 1.5,
+    borderColor: PAPER.kraftRim,
+    backgroundColor: PAPER.stickerWhite,
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  nextLabel: { flexShrink: 1, fontFamily: DISPLAY_FONT, fontWeight: '900', fontSize: 14, letterSpacing: 0.4, color: INK, textTransform: 'uppercase' },
+  nextSub: { flexShrink: 1, fontFamily: BODY_FONT, fontSize: 11.5, fontWeight: '700', color: INK, opacity: 0.85 },
 });
 
 export default LevelResults;

@@ -46,7 +46,8 @@ import { useAndroidBackHandler } from '@/hooks/useAndroidBackHandler';
 import { useAppActive } from '@/hooks/useAppActive';
 import { KEY_PRIORITY, useKeyboardNav } from '@/hooks/useKeyboardNav';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
-import { COLORS } from '@/utils/colors';
+import { PAPER } from '@/utils/colors';
+import { PaperTextureLayer } from '@/components/papercraft';
 import { ACCESSIBLE, EASE, MS, OVERLAP, SCALE, SPRING, STAYS, exitMs, reducedMs } from '@/utils/motion';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import PointingHand from './PointingHand';
@@ -62,16 +63,16 @@ import {
 } from './geometry';
 import type { TargetRect } from './types';
 
-const COMBAT_SCRIM_COLOR = 'rgba(11, 11, 15, 0.78)';
-const MENU_SCRIM_COLOR = 'rgba(11, 11, 15, 0.56)';
+const COMBAT_SCRIM_COLOR = 'rgba(18, 22, 32, 0.76)';
+const MENU_SCRIM_COLOR = 'rgba(18, 22, 32, 0.56)';
 const SCRIM_TAP_DEBOUNCE_MS = 280;
-const CARD_BG = '#1D1A17';
-const CARD_BORDER = '#121212';
-const GOLD = COLORS.actionYellow;
+const CARD_BG = PAPER.navy;
+const CARD_BORDER = '#131D2B';
+const GOLD = PAPER.gold;
 const TEXT_MAIN = '#FFFDF7';
-const TEXT_BODY = '#F3EDE2';
-const TEXT_MUTED = '#B5ADA1';
-const TEXT_EXIT = '#E3DACB';
+const TEXT_BODY = '#EDE6D6';
+const TEXT_MUTED = '#B8C4D4';
+const TEXT_EXIT = PAPER.ink;
 
 const SHORT_SPEAKER_NAME: Record<string, string> = Object.fromEntries(
   FIGHTERS.map(f => [f.name, f.shortName])
@@ -495,8 +496,8 @@ export const SpotlightOverlay: React.FC = () => {
   const bodyFontSize = scaleText(isShortLandscape ? 12 : 13.5, textScale);
   const compactPhone = screen.width < 350;
   const compactFooter = compactPhone || isShortLandscape || Boolean(dock.maxWidth && dock.maxWidth < 340);
-  const avatarSize = isShortLandscape ? 40 : compactPhone ? 48 : 56;
-  const avatarFrameSize = avatarSize + 4;
+  const avatarSize = isShortLandscape ? 44 : compactPhone ? 52 : 64;
+  const avatarFrameSize = avatarSize + 6;
   const maxCardHeight = Math.max(110, screen.height - insets.top - insets.bottom - 16);
 
   const avatarNode = (
@@ -520,10 +521,18 @@ export const SpotlightOverlay: React.FC = () => {
             animate={false}
             lightweight
             closeup="face"
+            paperCutout
+            showStandeeBase={false}
           />
         </LivingBreath>
       </View>
-      <View style={[st.speakerTag, isShortLandscape && st.speakerTagCompact]}>
+      <View
+        style={[
+          st.speakerTag,
+          dock.avatarSide === 'right' ? st.speakerTagTiltLeft : st.speakerTagTiltRight,
+          isShortLandscape && st.speakerTagCompact,
+        ]}
+      >
         <Text style={st.speakerTagText} numberOfLines={1}>
           {speakerShort}
         </Text>
@@ -623,131 +632,141 @@ export const SpotlightOverlay: React.FC = () => {
         >
           {dock.avatarSide === 'left' ? avatarNode : null}
 
-          <View style={[st.card, { maxHeight: maxCardHeight }]}>
-            <View style={st.goldTopRule} />
-            <View style={[st.cardInner, isShortLandscape && st.cardInnerCompact]}>
-              {/* Header row: badge + step counter + Skip */}
-              <View style={st.headerRow}>
-                <View style={st.badgeGroup}>
-                  {step.icon ? (
-                    <Icon name={step.icon} size={14} color={GOLD} noShadow />
-                  ) : null}
-                  <Text style={st.eyebrow} numberOfLines={1}>
-                    {step.badge ?? (isTapTarget ? 'YOUR TURN' : 'GUIDE')}
-                  </Text>
-                  {totalSteps > 1 ? (
-                    <Text style={st.stepCounter}>
-                      {stepIndex + 1}/{totalSteps}
+          <View style={[st.cardOuter, { maxHeight: maxCardHeight }]}>
+            {/* Tiny brass paper pins / staples accenting the navy placard */}
+            <View pointerEvents="none" style={st.brassPinTopLeft} />
+            <View pointerEvents="none" style={st.brassPinBottomRight} />
+
+            <View style={[st.card, { maxHeight: maxCardHeight }]}>
+              <PaperTextureLayer tone="navy" opacity={0.85} />
+              <View pointerEvents="none" style={st.cardStitch} />
+              <View style={[st.cardInner, isShortLandscape && st.cardInnerCompact]}>
+                {/* Header row: badge + step counter + Skip */}
+                <View style={st.headerRow}>
+                  <View style={st.badgeGroup}>
+                    {step.icon ? (
+                      <Icon name={step.icon} size={14} color={GOLD} noShadow />
+                    ) : null}
+                    <Text style={st.eyebrow} numberOfLines={1}>
+                      {step.badge ?? (isTapTarget ? 'YOUR TURN' : 'GUIDE')}
                     </Text>
-                  ) : null}
-                </View>
+                    {totalSteps > 1 ? (
+                      <Text style={st.stepCounter}>
+                        {stepIndex + 1}/{totalSteps}
+                      </Text>
+                    ) : null}
+                  </View>
 
-                <TouchableOpacity
-                  testID="spotlight-skip"
-                  onPress={spotlight.skip}
-                  hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-                  style={st.skipPill}
-                  activeOpacity={0.8}
-                  accessibilityRole="button"
-                  accessibilityLabel="Skip this guide"
-                >
-                  <Text style={st.skipPillText}>Skip</Text>
-                </TouchableOpacity>
-              </View>
-
-              {/* Title + Character-voiced explanation */}
-              <ScrollView style={st.copyScroll} bounces={false}>
-                <Animated.View style={[st.copyWrap, textAnim]}>
-                  <Text style={[st.title, { fontSize: titleFontSize, lineHeight: Math.round(titleFontSize * 1.25) }]}>
-                    {step.title}
-                  </Text>
-                  <Text
-                    style={[
-                      st.body,
-                      { fontSize: bodyFontSize, lineHeight: Math.round(bodyFontSize * 1.35) },
-                    ]}
+                  <TouchableOpacity
+                    testID="spotlight-skip"
+                    onPress={spotlight.skip}
+                    hitSlop={{ top: 8, bottom: 8, left: 10, right: 10 }}
+                    style={st.skipPillTouch}
+                    activeOpacity={0.8}
+                    accessibilityRole="button"
+                    accessibilityLabel="Skip this guide"
                   >
-                    {step.body}
-                  </Text>
-                </Animated.View>
-              </ScrollView>
-
-              {/* Step progress dots (multi-step guides) */}
-              {totalSteps > 1 ? (
-                <View style={st.dotsRow}>
-                  {Array.from({ length: totalSteps }).map((_, idx) => (
-                    <View
-                      key={idx}
-                      style={[
-                        st.dot,
-                        idx === stepIndex && st.dotActive,
-                        idx < stepIndex && st.dotDone,
-                      ]}
-                    />
-                  ))}
-                </View>
-              ) : null}
-
-              {/* Footer controls */}
-              <View style={[st.footerRow, compactFooter && st.footerRowCompact]}>
-                <TouchableOpacity
-                  testID="spotlight-exit-all"
-                  onPress={spotlight.exitAllTutorials}
-                  hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
-                  style={[st.exitAllBtn, compactFooter && st.exitAllBtnCompact]}
-                  activeOpacity={0.75}
-                  accessibilityRole="button"
-                  accessibilityLabel="Turn off all tips — re-enable anytime in Settings"
-                >
-                  <Text style={[st.exitAllText, compactFooter && st.exitAllTextCompact]} numberOfLines={1}>
-                    Turn off tips
-                  </Text>
-                </TouchableOpacity>
-
-                <View style={st.ctaGroup}>
-                  {!isFirst ? (
-                    <TouchableOpacity
-                      testID="spotlight-back"
-                      onPress={handleBack}
-                      style={[st.backBtn, compactFooter && st.backBtnCompact]}
-                      activeOpacity={0.8}
-                      accessibilityRole="button"
-                      accessibilityLabel="Previous step"
-                    >
-                      <Text style={st.backBtnText} numberOfLines={1}>
-                        Back
-                      </Text>
-                    </TouchableOpacity>
-                  ) : null}
-
-                  {isTapTarget ? (
-                    <View
-                      testID="spotlight-tap-prompt"
-                      style={[
-                        st.tapPromptPill,
-                        compactFooter && st.tapPromptPillCompact,
-                        nudgeTap && st.tapPromptNudge,
-                      ]}
-                    >
-                      <Icon name="lorc/archery-target" size={12} color={GOLD} noShadow />
-                      <Text style={st.tapPromptText} numberOfLines={1}>
-                        {nudgeTap ? 'Tap lit spot!' : 'Tap it!'}
-                      </Text>
+                    <View style={st.skipPillVisual}>
+                      <Text style={st.skipPillText}>Skip</Text>
                     </View>
-                  ) : (
-                    <TouchableOpacity
-                      testID="spotlight-next"
-                      onPress={handleNext}
-                      style={[st.nextBtn, compactFooter && st.nextBtnCompact]}
-                      activeOpacity={0.85}
-                      accessibilityRole="button"
-                      accessibilityLabel={ctaLabel}
+                  </TouchableOpacity>
+                </View>
+
+                {/* Title + Character-voiced explanation */}
+                <ScrollView style={st.copyScroll} bounces={false}>
+                  <Animated.View style={[st.copyWrap, textAnim]}>
+                    <Text style={[st.title, { fontSize: titleFontSize, lineHeight: Math.round(titleFontSize * 1.25) }]}>
+                      {step.title}
+                    </Text>
+                    <Text
+                      style={[
+                        st.body,
+                        { fontSize: bodyFontSize, lineHeight: Math.round(bodyFontSize * 1.35) },
+                      ]}
                     >
-                      <Text style={st.nextBtnText} numberOfLines={1}>
-                        {ctaLabel}
-                      </Text>
-                    </TouchableOpacity>
-                  )}
+                      {step.body}
+                    </Text>
+                  </Animated.View>
+                </ScrollView>
+
+                {/* Step progress dots (multi-step guides) */}
+                {totalSteps > 1 ? (
+                  <View style={st.dotsRow}>
+                    {Array.from({ length: totalSteps }).map((_, idx) => (
+                      <View
+                        key={idx}
+                        style={[
+                          st.dot,
+                          idx === stepIndex && st.dotActive,
+                          idx < stepIndex && st.dotDone,
+                        ]}
+                      />
+                    ))}
+                  </View>
+                ) : null}
+
+                {/* Footer controls */}
+                <View style={[st.footerRow, compactFooter && st.footerRowCompact]}>
+                  <TouchableOpacity
+                    testID="spotlight-exit-all"
+                    onPress={spotlight.exitAllTutorials}
+                    hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
+                    style={[st.exitAllBtn, compactFooter && st.exitAllBtnCompact]}
+                    activeOpacity={0.78}
+                    accessibilityRole="button"
+                    accessibilityLabel="Turn off all tips — re-enable anytime in Settings"
+                  >
+                    <Text style={[st.exitAllText, compactFooter && st.exitAllTextCompact]} numberOfLines={1}>
+                      Turn off tips
+                    </Text>
+                  </TouchableOpacity>
+
+                  <View style={st.ctaGroup}>
+                    {!isFirst ? (
+                      <TouchableOpacity
+                        testID="spotlight-back"
+                        onPress={handleBack}
+                        style={[st.backBtn, compactFooter && st.backBtnCompact]}
+                        activeOpacity={0.8}
+                        accessibilityRole="button"
+                        accessibilityLabel="Previous step"
+                      >
+                        <Text style={st.backBtnText} numberOfLines={1}>
+                          Back
+                        </Text>
+                      </TouchableOpacity>
+                    ) : null}
+
+                    {isTapTarget ? (
+                      <View
+                        testID="spotlight-tap-prompt"
+                        style={[
+                          st.tapPromptPill,
+                          compactFooter && st.tapPromptPillCompact,
+                          nudgeTap && st.tapPromptNudge,
+                        ]}
+                      >
+                        <Icon name="lorc/archery-target" size={12} color={GOLD} noShadow />
+                        <Text style={st.tapPromptText} numberOfLines={1}>
+                          {nudgeTap ? 'Tap lit spot!' : 'Tap it!'}
+                        </Text>
+                      </View>
+                    ) : (
+                      <TouchableOpacity
+                        testID="spotlight-next"
+                        onPress={handleNext}
+                        style={[st.nextBtn, compactFooter && st.nextBtnCompact]}
+                        activeOpacity={0.85}
+                        accessibilityRole="button"
+                        accessibilityLabel={ctaLabel}
+                      >
+                        <View pointerEvents="none" style={st.nextBtnStitch} />
+                        <Text style={st.nextBtnText} numberOfLines={1}>
+                          {ctaLabel}
+                        </Text>
+                      </TouchableOpacity>
+                    )}
+                  </View>
                 </View>
               </View>
             </View>
@@ -817,7 +836,7 @@ export const SpotlightHelpButton: React.FC<{
       <Icon
         name="lorc/uncertainty"
         size={compact ? 14 : 15}
-        color={dark ? GOLD : '#383838'}
+        color={dark ? GOLD : PAPER.ink}
         noShadow
       />
       {!compact && label ? (
@@ -871,62 +890,113 @@ const st = StyleSheet.create({
   avatarWrap: {
     alignItems: 'center',
     flexShrink: 0,
-    gap: 3,
+    gap: 0,
     paddingBottom: 2,
   },
   avatarFrame: {
-    borderRadius: 999,
-    borderWidth: 2.5,
-    borderColor: GOLD,
-    backgroundColor: COLORS.paperBeige,
-    overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
   },
   speakerTag: {
-    minWidth: 64,
-    paddingHorizontal: 7,
-    paddingVertical: 2,
-    borderRadius: 999,
-    backgroundColor: CARD_BG,
-    borderWidth: 1.5,
-    borderColor: GOLD,
+    minWidth: 58,
+    marginTop: -4,
+    paddingHorizontal: 9,
+    paddingVertical: 3,
+    borderRadius: 5,
+    backgroundColor: PAPER.cream,
+    borderWidth: 1.2,
+    borderColor: PAPER.kraftDark,
+    shadowColor: '#1B140F',
+    shadowOpacity: 0.24,
+    shadowRadius: 4,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 4,
+  },
+  speakerTagTiltLeft: {
+    transform: [{ rotate: '-2.5deg' }],
+  },
+  speakerTagTiltRight: {
+    transform: [{ rotate: '2.5deg' }],
   },
   speakerTagCompact: {
-    minWidth: 48,
-    paddingHorizontal: 5,
-    paddingVertical: 1,
+    minWidth: 46,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
   },
   speakerTagText: {
-    fontSize: 9.5,
+    fontSize: 10.5,
     fontWeight: '900',
-    color: GOLD,
+    color: PAPER.ink,
     textAlign: 'center',
   },
-  card: {
+  cardOuter: {
     flex: 1,
     minWidth: 0,
+    position: 'relative',
+  },
+  brassPinTopLeft: {
+    position: 'absolute',
+    left: -3,
+    top: 34,
+    width: 11,
+    height: 3.5,
+    borderRadius: 2,
+    backgroundColor: '#D9A74A',
+    borderWidth: 0.75,
+    borderColor: '#7C5318',
+    transform: [{ rotate: '16deg' }],
+    zIndex: 4,
+  },
+  brassPinBottomRight: {
+    position: 'absolute',
+    right: -3,
+    bottom: 24,
+    width: 11,
+    height: 3.5,
+    borderRadius: 2,
+    backgroundColor: '#D9A74A',
+    borderWidth: 0.75,
+    borderColor: '#7C5318',
+    transform: [{ rotate: '12deg' }],
+    zIndex: 4,
+  },
+  card: {
+    position: 'relative',
+    flexShrink: 1,
+    minWidth: 0,
     backgroundColor: CARD_BG,
-    borderRadius: 16,
-    borderWidth: 2.5,
+    borderRadius: 17,
+    borderWidth: 2,
     borderBottomWidth: 4,
     borderColor: CARD_BORDER,
     overflow: 'hidden',
+    shadowColor: '#0E1520',
+    shadowOpacity: 0.42,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 10,
   },
-  goldTopRule: {
-    height: 4,
-    backgroundColor: GOLD,
+  cardStitch: {
+    position: 'absolute',
+    top: 4,
+    right: 4,
+    bottom: 4,
+    left: 4,
+    borderRadius: 12,
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+    borderColor: 'rgba(242, 199, 68, 0.74)',
   },
   cardInner: {
     flexShrink: 1,
     minHeight: 0,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
     gap: 7,
   },
   cardInnerCompact: {
-    paddingHorizontal: 9,
-    paddingVertical: 7,
+    paddingHorizontal: 11,
+    paddingVertical: 8,
     gap: 4,
   },
   copyScroll: {
@@ -950,7 +1020,7 @@ const st = StyleSheet.create({
     flexShrink: 1,
     fontSize: 10.5,
     fontWeight: '900',
-    letterSpacing: 1.2,
+    letterSpacing: 1.1,
     color: GOLD,
     textTransform: 'uppercase',
   },
@@ -960,20 +1030,28 @@ const st = StyleSheet.create({
     color: TEXT_MUTED,
     fontVariant: ['tabular-nums'],
   },
-  skipPill: {
-    minHeight: 26,
+  skipPillTouch: {
+    minHeight: 44,
+    minWidth: 54,
+    marginVertical: -6,
+    alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 10,
+  },
+  skipPillVisual: {
+    minHeight: 28,
+    justifyContent: 'center',
+    paddingHorizontal: 13,
     paddingVertical: 4,
     borderRadius: 999,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.24)',
-    backgroundColor: 'rgba(255,255,255,0.08)',
+    borderWidth: 1.5,
+    borderBottomWidth: 2.5,
+    borderColor: PAPER.kraftDark,
+    backgroundColor: PAPER.cream,
   },
   skipPillText: {
-    fontSize: 11,
-    fontWeight: '800',
-    color: TEXT_BODY,
+    fontSize: 11.5,
+    fontWeight: '900',
+    color: PAPER.ink,
   },
   copyWrap: {
     gap: 3,
@@ -997,14 +1075,14 @@ const st = StyleSheet.create({
     width: 6,
     height: 6,
     borderRadius: 3,
-    backgroundColor: 'rgba(255,255,255,0.2)',
+    backgroundColor: 'rgba(247, 240, 225, 0.24)',
   },
   dotActive: {
     width: 16,
     backgroundColor: GOLD,
   },
   dotDone: {
-    backgroundColor: 'rgba(255, 222, 0, 0.5)',
+    backgroundColor: 'rgba(242, 199, 68, 0.55)',
   },
   footerRow: {
     flexDirection: 'row',
@@ -1019,20 +1097,24 @@ const st = StyleSheet.create({
   },
   exitAllBtn: {
     flexShrink: 1,
+    minHeight: 32,
+    justifyContent: 'center',
     paddingVertical: 5,
-    paddingHorizontal: 7,
+    paddingHorizontal: 11,
     borderRadius: 999,
-    borderWidth: 1,
-    borderColor: 'rgba(246, 243, 234, 0.24)',
-    backgroundColor: 'rgba(255, 255, 255, 0.05)',
+    borderWidth: 1.5,
+    borderBottomWidth: 2.5,
+    borderColor: PAPER.kraftDark,
+    backgroundColor: PAPER.cream,
   },
   exitAllBtnCompact: {
-    paddingHorizontal: 6,
+    minHeight: 28,
+    paddingHorizontal: 8,
     paddingVertical: 4,
   },
   exitAllText: {
     fontSize: 10.5,
-    fontWeight: '800',
+    fontWeight: '900',
     color: TEXT_EXIT,
   },
   exitAllTextCompact: {
@@ -1041,20 +1123,24 @@ const st = StyleSheet.create({
   ctaGroup: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
+    gap: 6,
     flexShrink: 0,
   },
   backBtn: {
-    paddingHorizontal: 9,
-    paddingVertical: 7,
-    borderRadius: 8,
+    minHeight: 34,
+    justifyContent: 'center',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 10,
     borderWidth: 1.5,
-    borderColor: 'rgba(255,255,255,0.25)',
-    backgroundColor: 'rgba(255,255,255,0.06)',
+    borderBottomWidth: 2.5,
+    borderColor: 'rgba(247, 240, 225, 0.36)',
+    backgroundColor: 'rgba(247, 240, 225, 0.12)',
   },
   backBtnCompact: {
-    paddingHorizontal: 7,
-    paddingVertical: 6,
+    minHeight: 30,
+    paddingHorizontal: 8,
+    paddingVertical: 5,
   },
   backBtnText: {
     fontSize: 11.5,
@@ -1062,42 +1148,58 @@ const st = StyleSheet.create({
     color: TEXT_MAIN,
   },
   nextBtn: {
-    paddingHorizontal: 13,
+    position: 'relative',
+    minHeight: 36,
+    justifyContent: 'center',
+    paddingHorizontal: 15,
     paddingVertical: 7,
-    borderRadius: 9,
-    borderWidth: 2,
-    borderBottomWidth: 3,
-    borderColor: CARD_BORDER,
+    borderRadius: 11,
+    borderWidth: 1.5,
+    borderBottomWidth: 3.5,
+    borderColor: PAPER.goldDark,
     backgroundColor: GOLD,
+    overflow: 'hidden',
+  },
+  nextBtnStitch: {
+    position: 'absolute',
+    top: 2.5,
+    right: 2.5,
+    bottom: 2.5,
+    left: 2.5,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: 'rgba(92, 61, 20, 0.45)',
   },
   nextBtnCompact: {
-    paddingHorizontal: 10,
-    paddingVertical: 6,
+    minHeight: 32,
+    paddingHorizontal: 11,
+    paddingVertical: 5,
   },
   nextBtnText: {
-    fontSize: 12,
+    fontSize: 12.5,
     fontWeight: '900',
-    color: CARD_BORDER,
-    letterSpacing: 0.3,
+    color: PAPER.ink,
+    letterSpacing: 0.25,
   },
   tapPromptPill: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    paddingHorizontal: 9,
+    paddingHorizontal: 10,
     paddingVertical: 5,
     borderRadius: 999,
-    backgroundColor: 'rgba(255, 222, 0, 0.12)',
+    backgroundColor: 'rgba(242, 199, 68, 0.16)',
     borderWidth: 1.5,
     borderStyle: 'dashed',
-    borderColor: 'rgba(255, 222, 0, 0.72)',
+    borderColor: 'rgba(242, 199, 68, 0.8)',
   },
   tapPromptPillCompact: {
     paddingHorizontal: 7,
     paddingVertical: 4,
   },
   tapPromptNudge: {
-    backgroundColor: 'rgba(255, 222, 0, 0.24)',
+    backgroundColor: 'rgba(242, 199, 68, 0.28)',
     borderColor: GOLD,
     transform: [{ scale: SCALE.pop }],
   },
@@ -1119,8 +1221,8 @@ const st = StyleSheet.create({
     borderRadius: 999,
     borderWidth: 1.5,
     borderBottomWidth: 2.5,
-    borderColor: '#383838',
-    backgroundColor: COLORS.ivoryCard,
+    borderColor: PAPER.kraftDark,
+    backgroundColor: PAPER.cream,
   },
   helpBtnCompact: {
     minWidth: 28,
@@ -1129,14 +1231,14 @@ const st = StyleSheet.create({
     paddingVertical: 4,
   },
   helpBtnDark: {
-    backgroundColor: '#2B2622',
+    backgroundColor: PAPER.navy,
     borderColor: GOLD,
   },
   helpBtnText: {
     flexShrink: 1,
     fontSize: 11,
     fontWeight: '900',
-    color: '#383838',
+    color: PAPER.ink,
   },
   helpBtnTextDark: {
     color: GOLD,

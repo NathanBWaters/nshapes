@@ -19,10 +19,12 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import Card from '@/components/Card';
+import { PaperRibbon, PaperSurface, WashiTape } from '@/components/papercraft';
 import { SCREEN_INSTANT } from '@/components/ScreenTransition';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import type { Card as CardType, Weapon } from '@/types';
-import { COLORS, RADIUS, concentricRadius } from '@/utils/colors';
+import { PAPER, PAPER_SHADOW, RADIUS, concentricRadius } from '@/utils/colors';
+import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
 import { EASE, MS, STAYS } from '@/utils/motion';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import { sfx } from '@/audio';
@@ -47,7 +49,7 @@ import WeaponExplainer, { type EvolutionUnlockContext } from './WeaponExplainer'
 
 const CARD_RADIUS = concentricRadius(RADIUS.sheet, 8);
 const CHIP_RADIUS = concentricRadius(CARD_RADIUS, 4);
-const MUTED = 'rgba(56,56,56,0.64)';
+const MUTED = PAPER.inkMuted;
 
 const fmtN = (n: number): string => {
   const r = Math.round(n * 10) / 10;
@@ -529,105 +531,137 @@ const MatchBreakdownReceipt: React.FC<MatchBreakdownReceiptProps> = ({
   const showCards = !hideCards && Boolean(cards && cards.length > 0);
 
   return (
-    <View style={st.root} testID={testID}>
-      {showCards && cards && (
-        <View style={st.cardsWrap}>
-          <View style={st.cardsRow}>
-            {cards.map((c, i) => {
-              const cardPts = loggedCardPoints(c);
-              const isCardOpen = openCard === i;
-              return (
-                <TouchableOpacity
-                  key={i}
-                  testID={`${cardTestIdPrefix}-${i}`}
-                  activeOpacity={0.8}
-                  accessibilityRole="button"
-                  accessibilityState={{ expanded: isCardOpen }}
-                  onPress={() => {
-                    sfx('click');
-                    setOpenCard(isCardOpen ? null : i);
-                  }}
-                  style={[st.cardPick, isCardOpen && st.cardPickActive]}
-                >
-                  <View style={[st.cardSlot, compactCards && st.cardSlotCompact]}>
-                    <Card card={toCard(c, i)} onClick={() => {}} disabled isPaused />
-                  </View>
-                  <Text style={[st.cardDmg, cardPts > 2 && st.cardDmgHot]} numberOfLines={1}>
-                    {cardPts} dmg
-                  </Text>
-                  {c.tags.length > 0 && (
-                    <View style={st.cardTagsWrap}>
-                      {c.tags.slice(0, 2).map(tag => (
-                        <View key={tag} style={st.cardTagPill}>
-                          <Text style={st.cardTag} numberOfLines={1}>
-                            {tag}
-                          </Text>
-                        </View>
-                      ))}
+    <View style={st.receiptHost} testID={testID}>
+      <WashiTape variant="cream" angle={-2} width={48} height={12} style={st.receiptTape} />
+      <PaperSurface
+        tone="cream"
+        stitched
+        stitchInset={4}
+        radius={RADIUS.module}
+        elevation="sm"
+        borderColor={PAPER.kraftDark}
+        contentStyle={st.root}
+      >
+        {showCards && cards && (
+          <View style={st.cardsWrap}>
+            <View style={st.cardsRow}>
+              {cards.map((c, i) => {
+                const cardPts = loggedCardPoints(c);
+                const isCardOpen = openCard === i;
+                return (
+                  <TouchableOpacity
+                    key={i}
+                    testID={`${cardTestIdPrefix}-${i}`}
+                    activeOpacity={0.8}
+                    accessibilityRole="button"
+                    accessibilityState={{ expanded: isCardOpen }}
+                    onPress={() => {
+                      sfx('click');
+                      setOpenCard(isCardOpen ? null : i);
+                    }}
+                    style={[st.cardPick, isCardOpen && st.cardPickActive]}
+                  >
+                    <View style={[st.cardSlot, compactCards && st.cardSlotCompact]}>
+                      <Card card={toCard(c, i)} onClick={() => {}} disabled isPaused />
                     </View>
-                  )}
-                </TouchableOpacity>
-              );
-            })}
-          </View>
-          <Text style={st.cardTapHint}>
-            {openCard !== null
-              ? 'Tap card again to hide details'
-              : 'Tap any card to see why it scored that damage'}
-          </Text>
-          {openCard !== null && cards[openCard] && (() => {
-            const info = explainLogCard(cards[openCard]);
-            return (
-              <DropdownReveal
-                revealKey={`${context.scopeKey ?? ignition.id}-card-${openCard}`}
-                testID={`${cardTestIdPrefix}-detail-${openCard}`}
-              >
-                <View style={st.cardExplainBox}>
-                  <Text style={st.cardExplainTitle}>
-                    {info.title} · {info.points} damage
-                  </Text>
-                  <Text style={st.cardExplainText}>{info.summary}</Text>
-                  {info.notes.map((n, ni) => (
-                    <Text key={ni} style={st.cardExplainBullet}>
-                      • {n}
+                    <Text style={[st.cardDmg, cardPts > 2 && st.cardDmgHot]} numberOfLines={1}>
+                      {cardPts} dmg
                     </Text>
-                  ))}
-                </View>
-              </DropdownReveal>
-            );
-          })()}
+                    {c.tags.length > 0 && (
+                      <View style={st.cardTagsWrap}>
+                        {c.tags.slice(0, 2).map(tag => (
+                          <View key={tag} style={st.cardTagPill}>
+                            <Text style={st.cardTag} numberOfLines={1}>
+                              {tag}
+                            </Text>
+                          </View>
+                        ))}
+                      </View>
+                    )}
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+            <Text style={st.cardTapHint}>
+              {openCard !== null
+                ? 'Tap card again to hide details'
+                : 'Tap any card to see why it scored that damage'}
+            </Text>
+            {openCard !== null && cards[openCard] && (() => {
+              const info = explainLogCard(cards[openCard]);
+              return (
+                <DropdownReveal
+                  revealKey={`${context.scopeKey ?? ignition.id}-card-${openCard}`}
+                  testID={`${cardTestIdPrefix}-detail-${openCard}`}
+                >
+                  <View style={st.cardExplainBox}>
+                    <Text style={st.cardExplainTitle}>
+                      {info.title} · {info.points} damage
+                    </Text>
+                    <Text style={st.cardExplainText}>{info.summary}</Text>
+                    {info.notes.map((n, ni) => (
+                      <Text key={ni} style={st.cardExplainBullet}>
+                        • {n}
+                      </Text>
+                    ))}
+                  </View>
+                </DropdownReveal>
+              );
+            })()}
+            <View style={st.ledgerDivider} />
+          </View>
+        )}
+
+        <View style={st.headRow}>
+          <PaperRibbon
+            label={title}
+            tone="cream"
+            size="xs"
+            notches="right"
+            stitched
+            style={st.titleRibbon}
+            textStyle={st.sectionTitle}
+          />
+          <Text style={st.tapHint} numberOfLines={1}>
+            tap any item for details
+          </Text>
         </View>
-      )}
 
-      <View style={st.headRow}>
-        <Text style={st.sectionTitle} numberOfLines={1}>
-          {title}
-        </Text>
-        <Text style={st.tapHint} numberOfLines={1}>
-          tap any item for details
-        </Text>
-      </View>
+        <MatchEquationBar
+          base={breakdown.finalBase}
+          mult={breakdown.finalMult}
+          bonus={breakdown.finalBonus}
+          total={breakdown.finalTotal}
+          testID={testID ? `${testID}-equation` : undefined}
+        />
 
-      <MatchEquationBar
-        base={breakdown.finalBase}
-        mult={breakdown.finalMult}
-        bonus={breakdown.finalBonus}
-        total={breakdown.finalTotal}
-        testID={testID ? `${testID}-equation` : undefined}
-      />
-
-      <MatchBreakdownRowList
-        items={rows}
-        context={context}
-        scopeLabel="THIS MATCH"
-        rowTestIdPrefix={rowTestIdPrefix}
-      />
+        <MatchBreakdownRowList
+          items={rows}
+          context={context}
+          scopeLabel="THIS MATCH"
+          rowTestIdPrefix={rowTestIdPrefix}
+        />
+      </PaperSurface>
     </View>
   );
 };
 
 const st = StyleSheet.create({
-  root: { gap: 8 },
+  receiptHost: {
+    position: 'relative',
+    marginTop: 5,
+    alignSelf: 'stretch',
+  },
+  receiptTape: {
+    position: 'absolute',
+    top: -6,
+    alignSelf: 'center',
+    zIndex: 10,
+  },
+  root: {
+    padding: 10,
+    gap: 8,
+  },
   cardsWrap: { gap: 5 },
   cardsRow: {
     flexDirection: 'row',
@@ -642,24 +676,25 @@ const st = StyleSheet.create({
     alignItems: 'center',
     gap: 3,
     padding: 4,
-    borderRadius: 8,
+    borderRadius: 9,
     borderWidth: 1.5,
     borderColor: 'transparent',
   },
   cardPickActive: {
-    borderColor: INK,
+    borderColor: PAPER.kraftRim,
     backgroundColor: TONE.selected,
   },
   cardSlot: { width: 56, height: 75 },
   cardSlotCompact: { width: 50, height: 66 },
   cardDmg: {
+    fontFamily: MONO_FONT,
     fontSize: 11,
     fontWeight: '900',
     color: INK,
     fontVariant: ['tabular-nums'],
     flexShrink: 1,
   },
-  cardDmgHot: { color: TONE.upside },
+  cardDmgHot: { color: PAPER.teal },
   cardTagsWrap: {
     alignItems: 'center',
     gap: 2,
@@ -667,66 +702,82 @@ const st = StyleSheet.create({
   },
   cardTagPill: {
     backgroundColor: TONE.coinPale,
-    borderRadius: 4,
+    borderRadius: 5,
     paddingHorizontal: 5,
     paddingVertical: 1,
     borderWidth: 1,
-    borderColor: '#E0C770',
+    borderColor: PAPER.goldDark,
     maxWidth: '100%',
   },
   cardTag: {
+    fontFamily: BODY_FONT,
     fontSize: 9,
     fontWeight: '800',
     color: INK,
     flexShrink: 1,
   },
   cardTapHint: {
+    fontFamily: BODY_FONT,
     fontSize: 10.5,
     color: MUTED,
     textAlign: 'center',
   },
   cardExplainBox: {
-    backgroundColor: '#FFFDF7',
-    borderRadius: 8,
-    borderWidth: 1.5,
-    borderColor: INK,
+    backgroundColor: PAPER.creamDeep,
+    borderRadius: 9,
+    borderWidth: 1.25,
+    borderStyle: 'dashed',
+    borderColor: PAPER.kraftRim,
     padding: 9,
     gap: 4,
   },
   cardExplainTitle: {
+    fontFamily: DISPLAY_FONT,
     fontSize: 12,
     fontWeight: '900',
     color: INK,
     fontVariant: ['tabular-nums'],
   },
   cardExplainText: {
+    fontFamily: BODY_FONT,
     fontSize: 12,
     lineHeight: 17,
     color: INK,
   },
   cardExplainBullet: {
+    fontFamily: BODY_FONT,
     fontSize: 11.5,
     lineHeight: 16,
-    color: INK,
-    opacity: 0.88,
+    color: PAPER.inkMuted,
+  },
+  ledgerDivider: {
+    borderTopWidth: 1.2,
+    borderStyle: 'dashed',
+    borderTopColor: '#D6C4A6',
+    marginTop: 4,
   },
   headRow: {
     flexDirection: 'row',
-    alignItems: 'baseline',
+    alignItems: 'center',
     justifyContent: 'space-between',
     gap: 6,
     minWidth: 0,
   },
+  titleRibbon: {
+    flexShrink: 1,
+    maxWidth: '64%',
+  },
   sectionTitle: {
     flexShrink: 1,
-    fontSize: 11,
+    fontFamily: DISPLAY_FONT,
+    fontSize: 10,
     fontWeight: '900',
-    letterSpacing: 1.2,
+    letterSpacing: 1,
     color: INK,
-    opacity: 0.72,
   },
   tapHint: {
     flexShrink: 1,
+    fontFamily: BODY_FONT,
     fontSize: 10.5,
     fontWeight: '700',
     color: MUTED,
@@ -736,35 +787,38 @@ const st = StyleSheet.create({
     flexWrap: 'wrap',
     alignItems: 'center',
     gap: 5,
-    backgroundColor: '#FAF7F0',
+    backgroundColor: PAPER.creamDeep,
     borderRadius: CARD_RADIUS,
-    borderWidth: 1.5,
-    borderColor: '#D6CFC4',
-    paddingHorizontal: 8,
-    paddingVertical: 6,
+    borderWidth: 1.25,
+    borderStyle: 'dashed',
+    borderColor: PAPER.kraftDark,
+    paddingHorizontal: 9,
+    paddingVertical: 6.5,
   },
   eqPill: {
     borderRadius: CHIP_RADIUS,
-    borderWidth: 1.5,
-    borderColor: INK,
+    borderWidth: 1.25,
+    borderColor: PAPER.ink,
     paddingHorizontal: 6,
-    paddingVertical: 1.5,
+    paddingVertical: 2,
     alignItems: 'center',
   },
   eqPillText: {
+    fontFamily: MONO_FONT,
     fontSize: 11,
     fontWeight: '900',
     color: '#FFFFFF',
     fontVariant: ['tabular-nums'],
   },
   eqOp: {
+    fontFamily: MONO_FONT,
     fontSize: 12,
     fontWeight: '900',
-    color: INK,
-    opacity: 0.72,
+    color: PAPER.inkMuted,
   },
   eqTotal: {
-    fontSize: 13,
+    fontFamily: MONO_FONT,
+    fontSize: 13.5,
     fontWeight: '900',
     color: INK,
     fontVariant: ['tabular-nums'],
@@ -775,34 +829,36 @@ const st = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    backgroundColor: COLORS.paperBeige,
+    backgroundColor: PAPER.creamDeep,
     borderRadius: CARD_RADIUS,
-    borderWidth: 1.5,
-    borderColor: TONE.spentEdge,
+    borderWidth: 1.25,
+    borderColor: '#D6C4A6',
     paddingHorizontal: 8,
-    paddingVertical: 6,
+    paddingVertical: 6.5,
     minWidth: 0,
+    ...PAPER_SHADOW.sm,
   },
   scoreRowOpen: {
-    backgroundColor: '#FFFBEB',
-    borderColor: INK,
+    backgroundColor: TONE.selected,
+    borderColor: PAPER.kraftRim,
   },
   scoreChip: {
     minWidth: 46,
-    maxWidth: 80,
+    maxWidth: 82,
     borderRadius: CHIP_RADIUS,
-    borderWidth: 1.5,
-    borderColor: INK,
+    borderWidth: 1.25,
+    borderColor: PAPER.ink,
     paddingHorizontal: 6,
     paddingVertical: 2,
     alignItems: 'center',
     flexShrink: 0,
   },
-  scoreChipBase: { backgroundColor: '#0E7490' },
-  scoreChipMult: { backgroundColor: COLORS.redSurface },
-  scoreChipBonus: { backgroundColor: COLORS.orangeSurface },
+  scoreChipBase: { backgroundColor: PAPER.teal },
+  scoreChipMult: { backgroundColor: PAPER.crimson },
+  scoreChipBonus: { backgroundColor: '#C24E1A' },
   scoreChipText: {
     flexShrink: 1,
+    fontFamily: MONO_FONT,
     fontSize: 11,
     fontWeight: '900',
     color: '#FFFFFF',
@@ -815,37 +871,41 @@ const st = StyleSheet.create({
   },
   scoreLabel: {
     flexShrink: 1,
+    fontFamily: BODY_FONT,
     fontSize: 13,
-    fontWeight: '900',
+    fontWeight: '800',
     color: INK,
   },
   scoreNote: {
     flexShrink: 1,
+    fontFamily: BODY_FONT,
     fontSize: 11.5,
-    fontWeight: '700',
-    color: INK,
-    opacity: 0.72,
+    fontWeight: '600',
+    color: PAPER.inkMuted,
   },
   caretPill: {
     width: 22,
     height: 22,
     borderRadius: 6,
-    backgroundColor: 'rgba(18, 18, 18, 0.08)',
+    backgroundColor: PAPER.creamMuted,
+    borderWidth: 1,
+    borderColor: '#D4C3A8',
     alignItems: 'center',
     justifyContent: 'center',
     flexShrink: 0,
   },
   caretPillOpen: {
-    backgroundColor: INK,
+    backgroundColor: PAPER.walnut,
+    borderColor: PAPER.ink,
   },
   caretText: {
     fontSize: 9,
     fontWeight: '900',
     color: INK,
-    opacity: 0.75,
+    opacity: 0.78,
   },
   caretTextOpen: {
-    color: COLORS.canvasWhite,
+    color: PAPER.cream,
     opacity: 1,
   },
   dropdownWrap: {

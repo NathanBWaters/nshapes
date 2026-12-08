@@ -26,10 +26,12 @@ import Svg, { Circle, Path, Polygon } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Card from '@/components/Card';
 import Icon from '@/components/Icon';
+import { PaperRibbon, StitchedButton, TheaterCurtain } from '@/components/papercraft';
 import { EnemyAvatar } from '@/components/enemies';
 import { FighterAvatar } from '@/components/fighters';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
-import { COLORS } from '@/utils/colors';
+import { PAPER, PAPER_SHADOW } from '@/utils/colors';
+import { BODY_FONT, DISPLAY_FONT } from '@/utils/fonts';
 import {
   ARC,
   CREATURE_FX,
@@ -52,9 +54,9 @@ import { LivingBreath } from './CompanionBubble';
 import { CageBarsSvg, CagePadlockSvg, GoldenKeyArt } from './RescueArt';
 import { INK } from './ui';
 
-const NIGHT = '#141B33';
-const DUSK = '#27305A';
-const GOLD = COLORS.actionYellow;
+const NIGHT = PAPER.navy;
+const DUSK = '#2A4056';
+const GOLD = PAPER.gold;
 /** The scene is as tall as the screen can spare (a short phone or landscape viewport still has room for the words) */
 const sceneHeightFor = (windowHeight: number): number => {
   if (windowHeight > 0 && windowHeight < 520) {
@@ -266,6 +268,17 @@ const StoryIntro: React.FC<Props> = ({ fighter, onDone }) => {
         },
       ]}
     >
+      {/* Full-bleed deep-navy Paper Theater stage curtains & subtle spotlight */}
+      <View pointerEvents="none" style={StyleSheet.absoluteFillObject}>
+        <TheaterCurtain
+          curtainIntensity="compact"
+          showPedestal={false}
+          showSpotlight
+          showStars={!isShortLandscape}
+          style={StyleSheet.absoluteFillObject}
+        />
+      </View>
+
       <View style={[st.topRow, isShortLandscape && st.topRowCompact]}>
         <TouchableOpacity
           testID="story-pause"
@@ -275,6 +288,7 @@ const StoryIntro: React.FC<Props> = ({ fighter, onDone }) => {
           accessibilityRole="button"
           accessibilityLabel={paused ? 'Resume story' : 'Pause story'}
         >
+          <View pointerEvents="none" style={st.pauseBtnStitch} />
           <Text style={st.pauseText}>{paused ? '▶' : 'II'}</Text>
         </TouchableOpacity>
         <View style={st.dots}>
@@ -288,6 +302,7 @@ const StoryIntro: React.FC<Props> = ({ fighter, onDone }) => {
           accessibilityRole="button"
           accessibilityLabel="Skip the story"
         >
+          <View pointerEvents="none" style={st.skipStitch} />
           <Text style={st.skipText}>Skip</Text>
         </TouchableOpacity>
       </View>
@@ -364,9 +379,17 @@ const StoryIntro: React.FC<Props> = ({ fighter, onDone }) => {
       </Animated.View>
 
       <View style={[st.footer, isShortLandscape && st.footerCompact]}>
-        <TouchableOpacity testID="story-next" onPress={next} style={[st.cta, isShortLandscape && st.ctaCompact]} activeOpacity={0.85} accessibilityRole="button">
-          <Text style={[st.ctaText, isShortLandscape && st.ctaTextCompact]}>{last ? 'Let’s go!' : 'Next'}</Text>
-        </TouchableOpacity>
+        <View style={st.ctaHost}>
+          <StitchedButton
+            testID="story-next"
+            onPress={next}
+            variant="gold"
+            size={isShortLandscape ? 'sm' : 'lg'}
+            fullWidth
+            label={last ? 'Let’s go!' : 'Next'}
+            textStyle={[st.ctaText, isShortLandscape && st.ctaTextCompact]}
+          />
+        </View>
       </View>
     </View>
   );
@@ -398,7 +421,16 @@ const Words: React.FC<{ beat: StoryBeat; fighter: CharacterName; settled: boolea
   }));
   return (
     <Animated.View style={[st.words, compact && st.wordsCompact, tight && st.wordsTight, style]}>
-      {beat.spoken && <Text style={st.speaker}>YOUR HERO · {fighter}</Text>}
+      {beat.spoken && (
+        <PaperRibbon
+          tone="gold"
+          size="xs"
+          stitched
+          label={`YOUR HERO · ${fighter.toUpperCase()}`}
+          style={st.speakerRibbon}
+          textStyle={st.speakerRibbonText}
+        />
+      )}
       <Text style={[st.title, compact && st.titleCompact, tight && st.titleTight]}>{beat.spoken ? `“${beat.title}”` : beat.title}</Text>
       <Text style={[st.text, compact && st.textCompact, tight && st.textTight]}>{beat.body}</Text>
     </Animated.View>
@@ -430,21 +462,61 @@ const Scene: React.FC<SceneSize & { beat: StoryBeat; fighter: CharacterName }> =
 const Sky: React.FC<{ width: number; height: number }> = ({ width, height }) => (
   <>
     {SKY.map(([x, y, s], k) => (
-      <View key={k} style={[st.skyStar, { left: x * width, top: y * height, width: s, height: s, borderRadius: s / 2 }]} />
+      <View
+        key={k}
+        style={[
+          st.skyStar,
+          {
+            left: x * width,
+            top: y * height,
+            width: s + 1,
+            height: s + 1,
+            borderRadius: (s + 1) / 2,
+            backgroundColor: k % 2 === 0 ? PAPER.goldLight : PAPER.cream,
+          },
+        ]}
+      />
     ))}
   </>
 );
 
-/** Distant valley silhouettes behind the meadow stage. */
+/** Distant layered cut-paper valley silhouettes behind the meadow stage. */
 const ValleyBackdrop: React.FC<{ width: number; height: number }> = ({ width, height: h }) => {
   const base = h;
   return (
     <Svg width={width} height={h} style={StyleSheet.absoluteFill} pointerEvents="none">
-      <Polygon points={`0,${base} ${width * 0.24},${h * 0.44} ${width * 0.5},${base}`} fill="#1D2547" />
-      <Polygon points={`${width * 0.48},${base} ${width * 0.78},${h * 0.38} ${width},${base}`} fill="#1D2547" />
-      <Polygon points={`${width * 0.28},${base} ${width * 0.52},${h * 0.48} ${width * 0.78},${base}`} fill={DUSK} />
-      <Polygon points={`0,${base} ${width * 0.32},${h * 0.72} ${width * 0.68},${base}`} fill="#1B3038" />
-      <Polygon points={`${width * 0.35},${base} ${width * 0.75},${h * 0.74} ${width},${base}`} fill="#1E353A" />
+      {/* Far twilight cut-paper peaks with subtle parchment edge highlights */}
+      <Polygon
+        points={`0,${base} ${width * 0.24},${h * 0.43} ${width * 0.52},${base}`}
+        fill="#223549"
+        stroke="#46637B"
+        strokeWidth={1.5}
+      />
+      <Polygon
+        points={`${width * 0.46},${base} ${width * 0.78},${h * 0.37} ${width},${base}`}
+        fill="#223549"
+        stroke="#46637B"
+        strokeWidth={1.5}
+      />
+      <Polygon
+        points={`${width * 0.26},${base} ${width * 0.52},${h * 0.48} ${width * 0.8},${base}`}
+        fill={DUSK}
+        stroke="#57758C"
+        strokeWidth={1.4}
+      />
+      {/* Closer layered forest-teal paper hills */}
+      <Path
+        d={`M -10 ${base} Q ${width * 0.26} ${h * 0.64} ${width * 0.66} ${base} Z`}
+        fill="#1D4B46"
+        stroke="#4A867C"
+        strokeWidth={1.5}
+      />
+      <Path
+        d={`M ${width * 0.32} ${base} Q ${width * 0.72} ${h * 0.66} ${width + 10} ${base} Z`}
+        fill={PAPER.teal}
+        stroke="#62A397"
+        strokeWidth={1.5}
+      />
     </Svg>
   );
 };
@@ -495,7 +567,7 @@ const Abduction: React.FC<SceneSize> = ({ width, height: h, settled, paused }) =
     <>
       <Sky width={width} height={h} />
       <ValleyBackdrop width={width} height={h} />
-      <View style={[st.ground, { backgroundColor: '#213B40' }]} />
+      <View style={[st.ground, { backgroundColor: PAPER.tealDark }]} />
 
       {/* Gleaming fallen Star crest high above the valley */}
       <View style={st.shardCrest} pointerEvents="none">
@@ -821,17 +893,26 @@ const KeysRoad: React.FC<SceneSize> = ({ width, height: h, settled, paused }) =>
   return (
     <>
       <Sky width={width} height={h} />
-      <View style={[st.ground, { backgroundColor: '#1E3A3F' }]} />
+      <ValleyBackdrop width={width} height={h} />
+      <View style={[st.ground, { backgroundColor: PAPER.tealDark }]} />
 
-      {/* Winding road between two level stones with the Golden Key right in between */}
+      {/* Winding cut-paper road between two level stones with the Golden Key right in between */}
       <Svg width={width} height={h} style={StyleSheet.absoluteFill} pointerEvents="none">
         <Path
           d={`M ${leftX - 24} ${roadY + 12} Q ${midX} ${roadY - 22} ${rightX + 24} ${roadY + 12}`}
-          stroke="#FFFFFF"
-          strokeWidth={14}
+          stroke={PAPER.ink}
+          strokeWidth={18}
           fill="none"
           strokeLinecap="round"
-          opacity={0.9}
+          opacity={0.45}
+        />
+        <Path
+          d={`M ${leftX - 24} ${roadY + 12} Q ${midX} ${roadY - 22} ${rightX + 24} ${roadY + 12}`}
+          stroke={PAPER.cream}
+          strokeWidth={13}
+          fill="none"
+          strokeLinecap="round"
+          opacity={0.95}
         />
         <Path
           d={`M ${leftX - 24} ${roadY + 12} Q ${midX} ${roadY - 22} ${midX} ${roadY - 5}`}
@@ -840,13 +921,14 @@ const KeysRoad: React.FC<SceneSize> = ({ width, height: h, settled, paused }) =>
           fill="none"
           strokeLinecap="round"
         />
-        <Circle cx={leftX} cy={roadY + 5} r={isCompactScene ? 12 : 16} fill={GOLD} stroke={INK} strokeWidth={3} />
-        <Circle cx={rightX} cy={roadY + 5} r={isCompactScene ? 12 : 16} fill="#FFFFFF" stroke={INK} strokeWidth={3} />
+        <Circle cx={leftX} cy={roadY + 5} r={isCompactScene ? 12 : 16} fill={GOLD} stroke={INK} strokeWidth={2.5} />
+        <Circle cx={rightX} cy={roadY + 5} r={isCompactScene ? 12 : 16} fill={PAPER.cream} stroke={INK} strokeWidth={2.5} />
       </Svg>
 
       {/* Freed friend preview glowing above the road key */}
       <View style={[st.keysPreviewStage, { top: isCompactScene ? 4 : Math.max(12, Math.round(h * 0.1)) }]} pointerEvents="none">
         <View style={[st.keysMedallion, { width: medallionSize, height: medallionSize, borderRadius: medallionSize / 2 }]}>
+          <View pointerEvents="none" style={[st.medallionStitch, { borderRadius: medallionSize / 2 }]} />
           <Animated.View style={friendStyle}>
             <LivingBreath seedKey="story-keys-corgi" size={friendAvatarSize} active={!paused && !reduced}>
               <FighterAvatar character="Corgi" size={friendAvatarSize} mood="victory" animate={false} />
@@ -859,9 +941,14 @@ const KeysRoad: React.FC<SceneSize> = ({ width, height: h, settled, paused }) =>
             <CageBarsSvg width={barsSize} height={barsSize} side="right" />
           </Animated.View>
         </View>
-        <View style={st.miniSetBadge}>
-          <Text style={st.miniSetBadgeText}>YOUR CHOICE · FREE ANY FRIEND!</Text>
-        </View>
+        <PaperRibbon
+          tone="teal"
+          size="xs"
+          stitched
+          label="YOUR CHOICE · FREE ANY FRIEND!"
+          style={st.choiceRibbon}
+          textStyle={st.choiceRibbonText}
+        />
       </View>
 
       {/* Gleaming Golden Key sitting directly on the map path */}
@@ -909,7 +996,8 @@ const Hero: React.FC<SceneSize & { fighter: CharacterName; completed: boolean }>
   return (
     <>
       <Sky width={width} height={height} />
-      <View style={[st.ground, { backgroundColor: '#1B3038' }]} />
+      <ValleyBackdrop width={width} height={height} />
+      <View style={[st.ground, { backgroundColor: PAPER.tealDark }]} />
       <View style={st.heroWrap}>
         <Rise delay={0} settled={settled}>
           <View style={st.heroPortraitCol}>
@@ -921,6 +1009,7 @@ const Hero: React.FC<SceneSize & { fighter: CharacterName; completed: boolean }>
                 reaction={completed ? { type: 'ecstatic', id: 2 } : { type: 'entrance', id: 1 }}
               />
               <View style={st.heroKeyMedallion}>
+                <View pointerEvents="none" style={st.keyMedallionStitch} />
                 <GoldenKeyArt size={34} />
               </View>
             </View>
@@ -1019,8 +1108,8 @@ const Rise: React.FC<{ delay: number; settled: boolean; children: React.ReactNod
 };
 
 const st = StyleSheet.create({
-  root: { flex: 1, backgroundColor: NIGHT, alignItems: 'center' },
-  topRow: { alignSelf: 'stretch', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', minHeight: 44, paddingHorizontal: 12, zIndex: 2 },
+  root: { flex: 1, backgroundColor: NIGHT, alignItems: 'center', position: 'relative' },
+  topRow: { alignSelf: 'stretch', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', minHeight: 44, paddingHorizontal: 12, zIndex: 3 },
   topRowCompact: { minHeight: 40 },
   pauseBtn: {
     position: 'absolute',
@@ -1029,29 +1118,72 @@ const st = StyleSheet.create({
     minHeight: 44,
     borderRadius: 22,
     borderWidth: 1.5,
-    borderColor: 'rgba(255,255,255,0.22)',
-    backgroundColor: 'rgba(255,255,255,0.08)',
+    borderBottomWidth: 3,
+    borderColor: PAPER.kraft,
+    borderBottomColor: PAPER.corrugated,
+    backgroundColor: PAPER.navySurface,
     alignItems: 'center',
     justifyContent: 'center',
+    ...PAPER_SHADOW.sm,
   },
-  pauseText: { color: '#E8ECFF', fontWeight: '900', fontSize: 13, letterSpacing: -0.5 },
-  dots: { flexDirection: 'row', gap: 6 },
-  dot: { width: 7, height: 7, borderRadius: 4, backgroundColor: 'rgba(255,255,255,0.22)' },
-  dotOn: { width: 20, backgroundColor: GOLD },
-  dotDone: { backgroundColor: 'rgba(255,222,0,0.55)' },
-  skip: { position: 'absolute', right: 10, minWidth: 44, minHeight: 44, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center' },
-  skipText: { color: '#B9C0E0', fontWeight: '800', fontSize: 14 },
+  pauseBtnStitch: {
+    position: 'absolute',
+    top: 3,
+    right: 3,
+    bottom: 3,
+    left: 3,
+    borderRadius: 19,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: PAPER.stitchLight,
+  },
+  pauseText: { fontFamily: DISPLAY_FONT, color: PAPER.cream, fontWeight: '900', fontSize: 13, letterSpacing: -0.5 },
+  dots: { flexDirection: 'row', gap: 6, alignItems: 'center' },
+  dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: 'rgba(251, 246, 234, 0.26)', borderWidth: 1, borderColor: 'rgba(251, 246, 234, 0.14)' },
+  dotOn: { width: 22, backgroundColor: GOLD, borderColor: PAPER.goldEdge },
+  dotDone: { backgroundColor: PAPER.goldDark, borderColor: PAPER.goldEdge },
+  skip: {
+    position: 'absolute',
+    right: 10,
+    minWidth: 52,
+    minHeight: 44,
+    paddingHorizontal: 14,
+    borderRadius: 22,
+    borderWidth: 1.5,
+    borderBottomWidth: 3,
+    borderColor: PAPER.navyBorder,
+    borderBottomColor: '#121B24',
+    backgroundColor: PAPER.navySurface,
+    alignItems: 'center',
+    justifyContent: 'center',
+    ...PAPER_SHADOW.sm,
+  },
+  skipStitch: {
+    position: 'absolute',
+    top: 3,
+    right: 3,
+    bottom: 3,
+    left: 3,
+    borderRadius: 18,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: PAPER.stitchLight,
+  },
+  skipText: { fontFamily: DISPLAY_FONT, color: PAPER.cream, fontWeight: '800', fontSize: 13.5, letterSpacing: 0.4 },
   pausedPill: {
     marginTop: 4,
-    backgroundColor: 'rgba(255,222,0,0.16)',
+    backgroundColor: PAPER.navySurface,
     borderWidth: 1.5,
+    borderBottomWidth: 3,
     borderColor: GOLD,
     borderRadius: 999,
     paddingHorizontal: 14,
     paddingVertical: 6,
+    zIndex: 3,
+    ...PAPER_SHADOW.sm,
   },
-  pausedPillText: { color: GOLD, fontWeight: '900', fontSize: 12, letterSpacing: 1 },
-  stageClip: { flex: 1, width: '100%', overflow: 'hidden' },
+  pausedPillText: { fontFamily: DISPLAY_FONT, color: PAPER.goldLight, fontWeight: '900', fontSize: 12, letterSpacing: 1 },
+  stageClip: { flex: 1, width: '100%', overflow: 'hidden', zIndex: 2 },
   bodyScroll: { flex: 1, width: '100%' },
   bodyScrollContent: { flexGrow: 1, justifyContent: 'center', alignItems: 'center', paddingVertical: 4 },
   bodyScrollContentCompact: { paddingVertical: 2 },
@@ -1061,9 +1193,18 @@ const st = StyleSheet.create({
   heroBodyCompact: { flex: 0, gap: 5 },
   wordsTap: { alignSelf: 'stretch', alignItems: 'center' },
   scene: { overflow: 'hidden' },
-  skyStar: { position: 'absolute', backgroundColor: '#E8ECFF', opacity: 0.8 },
-  ground: { position: 'absolute', left: -40, right: -40, bottom: -70, height: 150, borderRadius: 300 },
-  shardCrest: { position: 'absolute', top: 6, alignSelf: 'center', opacity: 0.92 },
+  skyStar: { position: 'absolute', backgroundColor: PAPER.goldLight, opacity: 0.85 },
+  ground: {
+    position: 'absolute',
+    left: -40,
+    right: -40,
+    bottom: -70,
+    height: 150,
+    borderRadius: 300,
+    borderTopWidth: 2,
+    borderTopColor: '#66A89B',
+  },
+  shardCrest: { position: 'absolute', top: 6, alignSelf: 'center', opacity: 0.94 },
   // Beat 1: Abduction
   raiderRow: { position: 'absolute', left: 0, right: 0, top: 14, flexDirection: 'row', justifyContent: 'space-around', paddingHorizontal: 32 },
   captiveBackRow: { position: 'absolute', left: 0, right: 0, flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'center', gap: 48 },
@@ -1079,22 +1220,37 @@ const st = StyleSheet.create({
     backgroundColor: GOLD,
     borderWidth: 2,
     borderBottomWidth: 4,
-    borderColor: INK,
+    borderColor: PAPER.goldEdge,
+    borderBottomColor: '#9B7012',
     alignItems: 'center',
     justifyContent: 'center',
+    ...PAPER_SHADOW.sm,
   },
   // Beat 2: Keys road
-  keysPreviewStage: { position: 'absolute', left: 0, right: 0, alignItems: 'center', gap: 6 },
+  keysPreviewStage: { position: 'absolute', left: 0, right: 0, alignItems: 'center', gap: 6, paddingHorizontal: 10 },
   keysMedallion: {
     width: 96,
     height: 96,
     borderRadius: 48,
-    backgroundColor: '#2B3354',
+    backgroundColor: PAPER.navySurface,
     borderWidth: 3,
     borderColor: GOLD,
     alignItems: 'center',
     justifyContent: 'center',
+    ...PAPER_SHADOW.md,
   },
+  medallionStitch: {
+    position: 'absolute',
+    top: 4,
+    right: 4,
+    bottom: 4,
+    left: 4,
+    borderWidth: 1.2,
+    borderStyle: 'dashed',
+    borderColor: 'rgba(249, 223, 123, 0.55)',
+  },
+  choiceRibbon: { alignSelf: 'center', maxWidth: '100%' },
+  choiceRibbonText: { fontSize: 10.5, letterSpacing: 0.6 },
   centerAbs: { alignItems: 'center', justifyContent: 'center' },
   roadKeyMedallion: {
     position: 'absolute',
@@ -1102,59 +1258,103 @@ const st = StyleSheet.create({
     height: 52,
     borderRadius: 26,
     backgroundColor: GOLD,
-    borderWidth: 2.5,
+    borderWidth: 2,
     borderBottomWidth: 5,
-    borderColor: INK,
+    borderColor: PAPER.goldEdge,
+    borderBottomColor: '#9B7012',
     alignItems: 'center',
     justifyContent: 'center',
+    ...PAPER_SHADOW.md,
   },
   // Beat 3: Hero portrait + interactive micro-Set below words
   heroWrap: { position: 'absolute', left: 0, right: 0, bottom: 8, alignItems: 'center', gap: 6 },
   heroPortraitCol: { alignItems: 'center', gap: 4 },
   heroRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  heroYouBadge: {
-    backgroundColor: 'rgba(255, 222, 0, 0.18)',
-    borderWidth: 1.5,
-    borderColor: GOLD,
-    borderRadius: 999,
-    paddingHorizontal: 10,
-    paddingVertical: 2,
-  },
-  heroYouBadgeText: { color: GOLD, fontSize: 10.5, fontWeight: '900', letterSpacing: 1.2 },
   heroKeyMedallion: {
     width: 48,
     height: 48,
     borderRadius: 24,
     backgroundColor: GOLD,
-    borderWidth: 2.5,
+    borderWidth: 2,
     borderBottomWidth: 5,
-    borderColor: INK,
+    borderColor: PAPER.goldEdge,
+    borderBottomColor: '#9B7012',
     alignItems: 'center',
     justifyContent: 'center',
+    ...PAPER_SHADOW.sm,
   },
-  miniSetCol: { alignItems: 'center', gap: 7, paddingHorizontal: 16 },
+  keyMedallionStitch: {
+    position: 'absolute',
+    top: 3,
+    right: 3,
+    bottom: 3,
+    left: 3,
+    borderRadius: 21,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: 'rgba(116, 79, 14, 0.48)',
+  },
+  miniSetCol: {
+    alignItems: 'center',
+    gap: 7,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 14,
+    backgroundColor: 'rgba(24, 38, 52, 0.72)',
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+    borderColor: PAPER.navyBorder,
+  },
   miniCardsRow: { flexDirection: 'row', gap: 10, alignItems: 'center', justifyContent: 'center' },
   heroCardBtn: { transform: [{ translateY: 0 }] },
   heroCardSelected: { transform: [{ translateY: -6 }] },
-  miniSetBadge: { backgroundColor: COLORS.tealSurface, borderRadius: 999, borderWidth: 1.5, borderColor: '#FFF6C2', paddingHorizontal: 12, paddingVertical: 4 },
-  miniSetBadgeDone: { backgroundColor: '#15803D', borderColor: GOLD },
-  miniSetBadgeText: { color: COLORS.canvasWhite, fontSize: 11, fontWeight: '900', letterSpacing: 0.6 },
+  miniSetBadge: {
+    backgroundColor: PAPER.teal,
+    borderRadius: 999,
+    borderWidth: 1.5,
+    borderColor: PAPER.goldLight,
+    paddingHorizontal: 12,
+    paddingVertical: 4,
+    ...PAPER_SHADOW.sm,
+  },
+  miniSetBadgeDone: { backgroundColor: '#1E7A55', borderColor: GOLD },
+  miniSetBadgeText: { fontFamily: DISPLAY_FONT, color: PAPER.cream, fontSize: 11, fontWeight: '900', letterSpacing: 0.6 },
   words: { alignSelf: 'stretch', alignItems: 'center', gap: 8, paddingHorizontal: 24, minHeight: 112 },
   wordsCompact: { gap: 5, paddingHorizontal: 20, minHeight: 0 },
   wordsTight: { gap: 2, paddingHorizontal: 16, minHeight: 0 },
-  speaker: { flexShrink: 1, color: GOLD, fontWeight: '900', letterSpacing: 2, fontSize: 11, textTransform: 'uppercase' },
-  title: { flexShrink: 1, color: COLORS.canvasWhite, fontWeight: '900', fontSize: 24, lineHeight: 29, textAlign: 'center' },
+  speakerRibbon: { alignSelf: 'center', maxWidth: '100%' },
+  speakerRibbonText: { fontSize: 10.5, letterSpacing: 1 },
+  title: {
+    flexShrink: 1,
+    fontFamily: DISPLAY_FONT,
+    color: PAPER.cream,
+    fontWeight: '900',
+    fontSize: 24,
+    lineHeight: 29,
+    textAlign: 'center',
+    textShadowColor: 'rgba(14, 20, 28, 0.65)',
+    textShadowOffset: { width: 0, height: 2 },
+    textShadowRadius: 3,
+  },
   titleCompact: { fontSize: 21, lineHeight: 25 },
   titleTight: { fontSize: 18, lineHeight: 22 },
-  text: { flexShrink: 1, color: '#D5DAF2', fontSize: 15, lineHeight: 21, textAlign: 'center', maxWidth: 380 },
+  text: { flexShrink: 1, fontFamily: BODY_FONT, color: PAPER.creamMuted, fontSize: 15, lineHeight: 21, textAlign: 'center', maxWidth: 380 },
   textCompact: { fontSize: 14, lineHeight: 19 },
   textTight: { fontSize: 13, lineHeight: 17, maxWidth: 460 },
-  footer: { alignSelf: 'stretch', paddingHorizontal: 20, alignItems: 'center', paddingTop: 6, backgroundColor: NIGHT, zIndex: 2 },
+  footer: {
+    alignSelf: 'stretch',
+    paddingHorizontal: 20,
+    alignItems: 'center',
+    paddingTop: 8,
+    backgroundColor: 'rgba(30, 44, 58, 0.92)',
+    borderTopWidth: 1,
+    borderTopColor: 'rgba(242, 199, 68, 0.16)',
+    zIndex: 3,
+  },
   footerCompact: { paddingTop: 4 },
-  cta: { alignSelf: 'stretch', maxWidth: 440, width: '100%', backgroundColor: GOLD, borderRadius: 10, borderWidth: 2, borderBottomWidth: 5, borderColor: INK, paddingVertical: 14, alignItems: 'center' },
-  ctaCompact: { paddingVertical: 10 },
-  ctaText: { color: INK, fontWeight: '900', fontSize: 17, letterSpacing: 1.5, textTransform: 'uppercase' },
-  ctaTextCompact: { fontSize: 15 },
+  ctaHost: { width: '100%', maxWidth: 440 },
+  ctaText: { fontFamily: DISPLAY_FONT, color: PAPER.ink, fontWeight: '900', fontSize: 17, letterSpacing: 1.5, textTransform: 'uppercase' },
+  ctaTextCompact: { fontSize: 14.5 },
 });
 
 export default StoryIntro;

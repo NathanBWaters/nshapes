@@ -19,8 +19,18 @@ import Icon from '@/components/Icon';
 import RoundFunPrompt from '@/components/RoundFunPrompt';
 import type { FunRating, FunTag } from '@/analytics/fightEvent';
 import { FighterAvatar } from '@/components/fighters';
-import { COLORS } from '@/utils/colors';
-import { MONO_FONT } from '@/utils/fonts';
+import {
+  PaperRibbon,
+  PaperSticker,
+  PaperSurface,
+  PaperTitle,
+  StitchedButton,
+  TheaterCurtain,
+  TheaterPedestal,
+  WashiTape,
+} from '@/components/papercraft';
+import { PAPER, PAPER_SHADOW } from '@/utils/colors';
+import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
 import { EASE, MS, OVERLAP, SCALE, SPRING, STAGGER } from '@/utils/motion';
 import { useCharacterLoadout } from '@/context/WardrobeContext';
 import { getEmoteById } from '@/rig/emotes';
@@ -35,7 +45,7 @@ import {
 import BattleDamageStory from '@/adventure/components/BattleDamageStory';
 import FightReplay from '@/adventure/components/FightReplay';
 import { WeaponChip } from '@/adventure/components/SharedCards';
-import { Btn, INK, TONE } from '@/adventure/components/ui';
+import { TONE } from '@/adventure/components/ui';
 import { sfx } from '@/audio';
 import { MAX_ASCENSION } from '../data/ascensions';
 import { buildSpireWeaponBuilds, spireHeldWeapons } from '../engine/bridge';
@@ -387,7 +397,7 @@ const SpireEndScreen: React.FC<Props> = ({
 
   return (
     <BattleResultsShell
-      backgroundColor="#2B2118"
+      backgroundColor={victory ? PAPER.navy : PAPER.walnut}
       cardMaxWidth={480}
       reduced={motionReduced}
       stampStars={victory ? 3 : 0}
@@ -461,126 +471,252 @@ const SpireEndScreen: React.FC<Props> = ({
         }
         crestSlot={
           recap.isCoop && crestCrew.length >= 2 ? (
-            <View style={st.crewCrestWrap} testID="spire-end-crew-crest">
-              <Animated.View
-                style={[st.crewBannerPill, !victory && st.crewDefeatBannerPill, crestAnim]}
-                testID="spire-end-crest"
-              >
-                <Icon
-                  name={victory ? 'lorc/trophy' : 'lorc/daemon-skull'}
-                  size={13}
-                  color={victory ? INK : '#FCA5A5'}
-                  noShadow
-                />
-                <Text
-                  style={[st.crewBannerText, !victory && st.crewDefeatBannerText]}
-                  numberOfLines={1}
+            victory ? (
+              <View style={st.victoryTheaterWrap} testID="spire-end-crew-crest">
+                <TheaterCurtain
+                  curtainIntensity="compact"
+                  showPedestal={false}
+                  showSpotlight
+                  showStars
+                  style={st.victoryTheaterCurtain}
                 >
-                  {victory ? 'ALL-STAR CREW' : 'CREW CLIMB'}
-                </Text>
-              </Animated.View>
-              <View style={crestRows.length > 1 ? st.crewCrestGrid : undefined}>
-                {crestRows.map((row, rowIdx) => (
-                  <View
-                    key={`crest-row-${rowIdx}`}
-                    style={[st.crewCrestRow, crestCrew.length >= 5 && st.crewCrestRowCompact]}
+                  <View style={st.victoryTheaterInner}>
+                    <Animated.View style={[st.crewBannerRibbonWrap, crestAnim]} testID="spire-end-crest">
+                      <PaperRibbon
+                        tone="gold"
+                        size="xs"
+                        foldedTails
+                        stitched
+                        icon="lorc/trophy"
+                        label="ALL-STAR CREW"
+                      />
+                    </Animated.View>
+                    <View style={crestRows.length > 1 ? st.crewCrestGrid : undefined}>
+                      {crestRows.map((row, rowIdx) => (
+                        <View
+                          key={`crest-row-${rowIdx}`}
+                          style={[st.crewCrestRow, crestCrew.length >= 5 && st.crewCrestRowCompact]}
+                        >
+                          {row.map(member => {
+                            const isLargeCrew = crestCrew.length >= 5;
+                            const isMegaCrew = crestCrew.length >= 7;
+                            const isQuad = crestCrew.length >= 4;
+                            const rigSize = isMegaCrew
+                              ? 46
+                              : isLargeCrew
+                                ? 52
+                                : isQuad
+                                  ? 66
+                                  : 78;
+                            return (
+                              <View
+                                key={member.id}
+                                style={[st.crewCrestSlot, isLargeCrew && st.crewCrestSlotCompact]}
+                              >
+                                <View
+                                  style={[
+                                    st.crewAvatarHalo,
+                                    isLargeCrew && st.crewAvatarHaloCompact,
+                                    {
+                                      borderColor: member.color,
+                                      backgroundColor: 'rgba(251, 246, 234, 0.1)',
+                                    },
+                                  ]}
+                                >
+                                  <PaperSticker borderPx={1.5}>
+                                    <FighterAvatar
+                                      character={member.fighter}
+                                      size={rigSize}
+                                      closeup="full"
+                                      loadoutOverride={member.wardrobe}
+                                      health={run.hearts}
+                                      maxHealth={run.maxHearts}
+                                      mood="victory"
+                                      emote={getEmoteById(member.suggestedEmoteId)}
+                                      emotePlayId={Math.max(1, heroReactionId)}
+                                      emotion={member.suggestedEmotion}
+                                      animate={animateEndAvatars}
+                                      interactive
+                                    />
+                                  </PaperSticker>
+                                </View>
+                                <View
+                                  style={[
+                                    st.crewNamePlate,
+                                    isLargeCrew && st.crewNamePlateCompact,
+                                    { borderColor: member.color },
+                                  ]}
+                                >
+                                  <View style={[st.crewNameDot, { backgroundColor: member.color }]} />
+                                  <Text
+                                    style={[st.crewNameText, isLargeCrew && st.crewNameTextCompact]}
+                                    numberOfLines={1}
+                                  >
+                                    {member.playerName}
+                                  </Text>
+                                </View>
+                              </View>
+                            );
+                          })}
+                        </View>
+                      ))}
+                    </View>
+                  </View>
+                </TheaterCurtain>
+              </View>
+            ) : (
+              <View style={st.crewCrestWrap} testID="spire-end-crew-crest">
+                <Animated.View
+                  style={[st.crewBannerPill, st.crewDefeatBannerPill, crestAnim]}
+                  testID="spire-end-crest"
+                >
+                  <Icon
+                    name="lorc/daemon-skull"
+                    size={13}
+                    color={PAPER.roseBanner}
+                    noShadow
+                  />
+                  <Text
+                    style={[st.crewBannerText, st.crewDefeatBannerText]}
+                    numberOfLines={1}
                   >
-                    {row.map(member => {
-                      const isLargeCrew = crestCrew.length >= 5;
-                      const isMegaCrew = crestCrew.length >= 7;
-                      const isQuad = crestCrew.length >= 4;
-                      const rigSize = victory
-                        ? isMegaCrew
-                          ? 48
-                          : isLargeCrew
-                            ? 54
-                            : isQuad
-                              ? 68
-                              : 80
-                        : isMegaCrew
+                    CREW CLIMB
+                  </Text>
+                </Animated.View>
+                <View style={crestRows.length > 1 ? st.crewCrestGrid : undefined}>
+                  {crestRows.map((row, rowIdx) => (
+                    <View
+                      key={`crest-row-${rowIdx}`}
+                      style={[st.crewCrestRow, crestCrew.length >= 5 && st.crewCrestRowCompact]}
+                    >
+                      {row.map(member => {
+                        const isLargeCrew = crestCrew.length >= 5;
+                        const isMegaCrew = crestCrew.length >= 7;
+                        const isQuad = crestCrew.length >= 4;
+                        const rigSize = isMegaCrew
                           ? 42
                           : isLargeCrew
                             ? 48
                             : isQuad
                               ? 58
                               : 68;
-                      return (
-                        <View
-                          key={member.id}
-                          style={[st.crewCrestSlot, isLargeCrew && st.crewCrestSlotCompact]}
-                        >
+                        return (
                           <View
-                            style={[
-                              st.crewAvatarHalo,
-                              isLargeCrew && st.crewAvatarHaloCompact,
-                              victory && {
-                                borderColor: member.color,
-                                backgroundColor: 'rgba(255, 255, 255, 0.08)',
-                              },
-                            ]}
+                            key={member.id}
+                            style={[st.crewCrestSlot, isLargeCrew && st.crewCrestSlotCompact]}
                           >
-                            <FighterAvatar
-                              character={member.fighter}
-                              size={rigSize}
-                              closeup="full"
-                              loadoutOverride={member.wardrobe}
-                              health={victory ? run.hearts : 0}
-                              maxHealth={run.maxHearts}
-                              mood={victory ? 'victory' : 'defeat'}
-                              emote={victory ? getEmoteById(member.suggestedEmoteId) : undefined}
-                              emotePlayId={victory ? Math.max(1, heroReactionId) : 0}
-                              emotion={victory ? member.suggestedEmotion : undefined}
-                              animate={animateEndAvatars}
-                              interactive
-                            />
-                          </View>
-                          <View
-                            style={[
-                              st.crewNamePlate,
-                              isLargeCrew && st.crewNamePlateCompact,
-                              { borderColor: member.color },
-                            ]}
-                          >
-                            <View style={[st.crewNameDot, { backgroundColor: member.color }]} />
-                            <Text
-                              style={[st.crewNameText, isLargeCrew && st.crewNameTextCompact]}
-                              numberOfLines={1}
+                            <View
+                              style={[
+                                st.crewAvatarHalo,
+                                isLargeCrew && st.crewAvatarHaloCompact,
+                              ]}
                             >
-                              {member.playerName}
-                            </Text>
+                              <PaperSticker borderPx={1.5}>
+                                <FighterAvatar
+                                  character={member.fighter}
+                                  size={rigSize}
+                                  closeup="full"
+                                  loadoutOverride={member.wardrobe}
+                                  health={0}
+                                  maxHealth={run.maxHearts}
+                                  mood="defeat"
+                                  animate={animateEndAvatars}
+                                  interactive
+                                />
+                              </PaperSticker>
+                            </View>
+                            <View
+                              style={[
+                                st.crewNamePlate,
+                                isLargeCrew && st.crewNamePlateCompact,
+                                { borderColor: member.color },
+                              ]}
+                            >
+                              <View style={[st.crewNameDot, { backgroundColor: member.color }]} />
+                              <Text
+                                style={[st.crewNameText, isLargeCrew && st.crewNameTextCompact]}
+                                numberOfLines={1}
+                              >
+                                {member.playerName}
+                              </Text>
+                            </View>
                           </View>
-                        </View>
-                      );
-                    })}
-                  </View>
-                ))}
+                        );
+                      })}
+                    </View>
+                  ))}
+                </View>
               </View>
+            )
+          ) : victory ? (
+            <View style={st.victoryTheaterWrap} testID="spire-end-solo-crest">
+              <TheaterCurtain
+                curtainIntensity="compact"
+                showPedestal={false}
+                showSpotlight
+                showStars
+                style={st.victoryTheaterCurtain}
+              >
+                <View style={st.victoryTheaterInner}>
+                  <Animated.View style={[st.soloCrestEmblem, crestAnim]} testID="spire-end-crest">
+                    <Icon
+                      name="lorc/trophy"
+                      size={32}
+                      color={PAPER.goldLight}
+                    />
+                  </Animated.View>
+                  <TheaterPedestal width={196} style={st.soloPedestal}>
+                    <PaperSticker borderPx={2}>
+                      <FighterAvatar
+                        character={run.fighter}
+                        size={106}
+                        closeup="full"
+                        loadoutOverride={leadMember?.wardrobe ?? resolvedLocalWardrobe}
+                        health={run.hearts}
+                        maxHealth={run.maxHearts}
+                        mood="victory"
+                        emote={getEmoteById('victory_boogie')}
+                        emotePlayId={Math.max(1, heroReactionId)}
+                        emotion="victory_proud"
+                        reaction={heroReactionId > 0 ? { type: 'ecstatic', id: heroReactionId } : null}
+                        animate={animateEndAvatars}
+                        interactive
+                      />
+                    </PaperSticker>
+                  </TheaterPedestal>
+                  <PaperTitle
+                    text={run.fighter.toUpperCase()}
+                    color={PAPER.goldLight}
+                    outlineColor={PAPER.ink}
+                    extrudeColor="#0D151D"
+                    size={17}
+                  />
+                </View>
+              </TheaterCurtain>
             </View>
           ) : (
             <View style={st.soloCrestWrap} testID="spire-end-solo-crest">
               <Animated.View style={[st.soloCrestEmblem, crestAnim]} testID="spire-end-crest">
                 <Icon
-                  name={victory ? 'lorc/trophy' : 'lorc/daemon-skull'}
-                  size={victory ? 36 : 34}
-                  color={victory ? COLORS.actionYellow : '#FCA5A5'}
+                  name="lorc/daemon-skull"
+                  size={34}
+                  color={PAPER.roseBanner}
                 />
               </Animated.View>
-              <View style={[st.soloHeroStage, victory && st.soloHeroStageVictory]}>
-                <FighterAvatar
-                  character={run.fighter}
-                  size={victory ? 114 : 88}
-                  closeup="full"
-                  loadoutOverride={leadMember?.wardrobe ?? resolvedLocalWardrobe}
-                  health={victory ? run.hearts : 0}
-                  maxHealth={run.maxHearts}
-                  mood={victory ? 'victory' : 'defeat'}
-                  emote={victory ? getEmoteById('victory_boogie') : undefined}
-                  emotePlayId={victory ? Math.max(1, heroReactionId) : 0}
-                  emotion={victory ? 'victory_proud' : undefined}
-                  reaction={victory && heroReactionId > 0 ? { type: 'ecstatic', id: heroReactionId } : null}
-                  animate={animateEndAvatars}
-                  interactive
-                />
+              <View style={st.soloHeroStage}>
+                <PaperSticker borderPx={2}>
+                  <FighterAvatar
+                    character={run.fighter}
+                    size={88}
+                    closeup="full"
+                    loadoutOverride={leadMember?.wardrobe ?? resolvedLocalWardrobe}
+                    health={0}
+                    maxHealth={run.maxHearts}
+                    mood="defeat"
+                    animate={animateEndAvatars}
+                    interactive
+                  />
+                </PaperSticker>
               </View>
             </View>
           )
@@ -680,19 +816,26 @@ const SpireEndScreen: React.FC<Props> = ({
 
         {/* Crew Honors Card (Equal Badass Titles + Personalized Compliments) + Highlight Reel & Crew Photo CTAs */}
         <SpireStaggerItem index={0} count={5} baseDelayMs={MS.feedback} gapMs={STAGGER.item}>
-          <View
-            style={[st.awardsCard, !victory && st.awardsCardDefeat]}
+          <PaperSurface
             testID="spire-end-awards-card"
+            tone={victory ? 'navy' : 'walnut'}
+            stitched
+            elevation="md"
+            radius={14}
+            borderWidth={2}
+            borderColor={victory ? PAPER.goldDark : PAPER.walnutBorder}
+            contentStyle={st.awardsCardInner}
           >
             <View style={st.awardsHeaderRow}>
-              <View style={st.awardsHeaderTag}>
-                <Icon name="lorc/trophy" size={13} color={INK} noShadow />
-                <Text style={st.awardsHeaderTagText} numberOfLines={1}>
-                  {recap.isCoop ? 'CREW HONORS' : 'CLIMB HONORS'}
-                </Text>
-              </View>
+              <PaperRibbon
+                tone="gold"
+                size="xs"
+                notches="right"
+                icon="lorc/trophy"
+                label={recap.isCoop ? 'CREW HONORS' : 'CLIMB HONORS'}
+              />
               <View style={st.awardsSummaryChip}>
-                <Icon name="delapouite/falling-star" size={12} color={COLORS.actionYellow} noShadow />
+                <Icon name="delapouite/falling-star" size={12} color={PAPER.goldLight} noShadow />
                 <Text style={st.awardsSummaryChipText} numberOfLines={1}>
                   {recap.isCoop ? `${recap.crew.length} HEROES` : (leadMember?.title ?? 'STARFALL ACE')}
                 </Text>
@@ -729,7 +872,7 @@ const SpireEndScreen: React.FC<Props> = ({
                         color={member.color}
                         noShadow
                       />
-                      <Text style={[st.awardTitleText, { color: '#FFE033' }]} numberOfLines={1}>
+                      <Text style={[st.awardTitleText, { color: PAPER.goldLight }]} numberOfLines={1}>
                         {member.title}
                       </Text>
                     </View>
@@ -750,48 +893,52 @@ const SpireEndScreen: React.FC<Props> = ({
             </View>
 
             <View style={st.recapCtaRow}>
-              <TouchableOpacity
+              <StitchedButton
                 testID="spire-open-highlight-reel"
+                variant="gold"
+                size="sm"
+                fullWidth
+                icon="delapouite/theater"
+                label="Highlight Reel"
+                accessibilityLabel="Watch Summit Highlight Reel"
                 onPress={() => {
                   sfx('confirm');
                   setShowGroupPhoto(false);
                   setShowSummitReel(true);
                 }}
-                activeOpacity={0.85}
-                style={st.reelCtaBtn}
-                accessibilityRole="button"
-                accessibilityLabel="Watch Summit Highlight Reel"
-              >
-                <Icon name="delapouite/theater" size={14} color={INK} noShadow />
-                <Text style={st.reelCtaText} numberOfLines={1}>
-                  Highlight Reel
-                </Text>
-              </TouchableOpacity>
+                style={{ flex: 1.15 }}
+              />
 
-              <TouchableOpacity
+              <StitchedButton
                 testID="spire-open-group-photo"
+                variant="teal"
+                size="sm"
+                fullWidth
+                icon="delapouite/sparkles"
+                label="Crew Photo"
+                accessibilityLabel="Open Summit Crew Photo Studio"
                 onPress={() => {
                   sfx('confirm');
                   setShowSummitReel(false);
                   setShowGroupPhoto(true);
                 }}
-                activeOpacity={0.85}
-                style={st.photoCtaBtn}
-                accessibilityRole="button"
-                accessibilityLabel="Open Summit Crew Photo Studio"
-              >
-                <Icon name="delapouite/sparkles" size={14} color={COLORS.canvasWhite} noShadow />
-                <Text style={st.photoCtaText} numberOfLines={1}>
-                  Crew Photo
-                </Text>
-              </TouchableOpacity>
+                style={{ flex: 1 }}
+              />
             </View>
-          </View>
+          </PaperSurface>
         </SpireStaggerItem>
 
         {/* Beat 3: Summit Rating & GPU Percentile Bar */}
         <SpireStaggerItem index={1} count={5} baseDelayMs={MS.quick} gapMs={STAGGER.item}>
-          <View style={st.ratingCard} testID="spire-end-rating">
+          <PaperSurface
+            testID="spire-end-rating"
+            tone={victory ? 'navy' : 'walnut'}
+            stitched
+            elevation="sm"
+            radius={14}
+            borderColor={victory ? PAPER.navyBorder : PAPER.walnutBorder}
+            contentStyle={st.ratingCardInner}
+          >
             <View style={st.ratingTop}>
               <View style={[st.tierPill, { backgroundColor: rating.tierColor }]}>
                 <Text style={st.tierPillText}>{rating.tierName.toUpperCase()} TIER</Text>
@@ -827,7 +974,7 @@ const SpireEndScreen: React.FC<Props> = ({
                 <Text style={st.breakdownChip}>×{rating.ascensionMultiplier} Ascension</Text>
               )}
             </View>
-          </View>
+          </PaperSurface>
         </SpireStaggerItem>
 
         {/* Side-by-side Co-Op Duo Damage Comparison */}
@@ -896,10 +1043,11 @@ const SpireEndScreen: React.FC<Props> = ({
                 {selectedCoopPlayer.name}&apos;s detailed breakdown wasn&apos;t synced (disconnected or still uploading).
               </Text>
               {localComparisonPlayer && (
-                <Btn
+                <StitchedButton
                   testID="spire-end-ally-fallback-mine"
-                  small
-                  variant="secondary"
+                  variant="cream"
+                  size="sm"
+                  fullWidth
                   label="View Your Breakdown"
                   onPress={() => {
                     sfx('click');
@@ -948,8 +1096,20 @@ const SpireEndScreen: React.FC<Props> = ({
 
         {/* Beat 4: Staggered Run Stats Grid with Count-Up */}
         <SpireStaggerItem index={2} count={5} baseDelayMs={MS.move} gapMs={STAGGER.item}>
-          <View style={st.statsCard}>
-            <Text style={st.sec}>RUN SUMMARY · SEED #{run.seed}</Text>
+          <PaperSurface
+            tone="cream"
+            stitched
+            elevation="sm"
+            radius={13}
+            borderColor={PAPER.kraftRim}
+            contentStyle={st.statsCardInner}
+          >
+            <PaperRibbon
+              tone={victory ? 'gold' : 'crimson'}
+              size="xs"
+              notches="right"
+              label={`RUN SUMMARY · SEED #${run.seed}`}
+            />
             <View style={st.statGrid}>
               <Metric index={0} label="Floors" numericValue={run.stats.floorsCleared} />
               <Metric index={1} label="Peak Damage/Min" numericValue={Math.round(run.stats.peakDpm)} />
@@ -975,30 +1135,43 @@ const SpireEndScreen: React.FC<Props> = ({
             </View>
 
             {lastFight && (
-              <Btn
-                small
-                variant="secondary"
+              <StitchedButton
+                variant="cream"
+                size="sm"
+                fullWidth
                 label="See Final Fight Replay"
                 icon="delapouite/scroll-quill"
                 onPress={() => { sfx('click'); onReplayOpened?.(); setReplayOpen(true); }}
               />
             )}
-          </View>
+          </PaperSurface>
         </SpireStaggerItem>
 
         {/* Spoiler-Free Share Card + Seed URL */}
         <SpireStaggerItem index={3} count={5} baseDelayMs={MS.move} gapMs={STAGGER.item}>
-          <View style={st.statsCard} testID="spire-end-share-card">
-            <Text style={st.sec}>SPOILER-FREE SHARE CARD</Text>
-            <Text style={st.sharePreview}>{shareCard}</Text>
-            <Btn
-              testID="spire-end-copy-share"
-              small
-              variant="secondary"
-              label={copiedShare ? 'Copied Share Card ✓' : 'Copy Share Card & Seed Link'}
-              icon="lorc/scroll-unfurled"
-              onPress={handleCopyShare}
-            />
+          <View style={st.shareTapeHost}>
+            <WashiTape variant="cream" angle={-2} width={54} height={13} style={st.shareTape} />
+            <PaperSurface
+              testID="spire-end-share-card"
+              tone="cream"
+              stitched
+              elevation="sm"
+              radius={13}
+              borderColor={PAPER.kraftRim}
+              contentStyle={st.statsCardInner}
+            >
+              <PaperRibbon tone="cream" size="xs" notches="right" label="SPOILER-FREE SHARE CARD" />
+              <Text style={st.sharePreview}>{shareCard}</Text>
+              <StitchedButton
+                testID="spire-end-copy-share"
+                variant="cream"
+                size="sm"
+                fullWidth
+                label={copiedShare ? 'Copied Share Card ✓' : 'Copy Share Card & Seed Link'}
+                icon="lorc/scroll-unfurled"
+                onPress={() => void handleCopyShare()}
+              />
+            </PaperSurface>
           </View>
         </SpireStaggerItem>
 
@@ -1017,23 +1190,32 @@ const SpireEndScreen: React.FC<Props> = ({
         <SpireStaggerItem index={4} count={5} baseDelayMs={MS.move + STAGGER.item} gapMs={STAGGER.item}>
           <View style={st.actions}>
             {victory && onEnterEndless && (
-              <Btn
+              <StitchedButton
                 testID="spire-enter-endless"
+                variant="gold"
+                size="md"
+                fullWidth
+                staples
                 label="Enter Endless Starfall (Act 2+)"
                 icon="various-artists/infinity"
                 onPress={() => { sfx('confirm'); onEnterEndless(); }}
               />
             )}
-            <Btn
+            <StitchedButton
               testID="spire-play-again"
-              variant={victory ? 'secondary' : 'primary'}
+              variant={victory ? 'teal' : 'gold'}
+              size="md"
+              fullWidth
+              staples={!victory}
               label={victory ? 'Claim Victory & New Setup' : 'Climb Again'}
               icon="lorc/mountaintop"
               onPress={() => { sfx('confirm'); onNewRun(); }}
             />
-            <Btn
+            <StitchedButton
               testID="spire-end-menu"
-              variant="secondary"
+              variant="cream"
+              size="md"
+              fullWidth
               label="Return to Main Menu"
               onPress={() => { sfx('click'); onExitToMenu(); }}
             />
@@ -1076,6 +1258,33 @@ const Metric: React.FC<{
 );
 
 const st = StyleSheet.create({
+  victoryTheaterWrap: {
+    width: '100%',
+    borderRadius: 14,
+    overflow: 'hidden',
+    borderWidth: 2,
+    borderColor: PAPER.goldDark,
+    marginTop: 2,
+    ...PAPER_SHADOW.md,
+  },
+  victoryTheaterCurtain: {
+    borderRadius: 12,
+  },
+  victoryTheaterInner: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingTop: 12,
+    paddingBottom: 10,
+    paddingHorizontal: 10,
+    gap: 5,
+  },
+  soloPedestal: {
+    marginTop: 20,
+  },
+  crewBannerRibbonWrap: {
+    alignItems: 'center',
+    marginBottom: 4,
+  },
   soloCrestWrap: {
     alignItems: 'center',
     justifyContent: 'center',
@@ -1083,7 +1292,7 @@ const st = StyleSheet.create({
     gap: 2,
   },
   soloCrestEmblem: {
-    marginBottom: -10,
+    marginBottom: -8,
     zIndex: 2,
   },
   soloHeroStage: {
@@ -1092,14 +1301,10 @@ const st = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 6,
     borderRadius: 999,
-    backgroundColor: 'rgba(255, 255, 255, 0.06)',
+    backgroundColor: 'rgba(251, 246, 234, 0.08)',
     borderWidth: 1.5,
-    borderColor: 'rgba(255, 255, 255, 0.14)',
-  },
-  soloHeroStageVictory: {
-    backgroundColor: 'rgba(245, 184, 0, 0.14)',
-    borderWidth: 2,
-    borderColor: 'rgba(255, 224, 51, 0.65)',
+    borderStyle: 'dashed',
+    borderColor: 'rgba(251, 246, 234, 0.22)',
   },
   crewCrestWrap: {
     alignItems: 'center',
@@ -1112,26 +1317,27 @@ const st = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: COLORS.actionYellow,
+    backgroundColor: PAPER.gold,
     borderRadius: 999,
     borderWidth: 1.5,
-    borderColor: INK,
+    borderColor: PAPER.goldEdge,
     paddingHorizontal: 10,
     paddingVertical: 2.5,
   },
   crewDefeatBannerPill: {
-    backgroundColor: '#3B1E24',
-    borderColor: '#FCA5A5',
+    backgroundColor: '#3B2320',
+    borderColor: PAPER.crimson,
   },
   crewBannerText: {
+    fontFamily: DISPLAY_FONT,
     fontSize: 9.5,
     fontWeight: '900',
-    color: INK,
+    color: PAPER.ink,
     letterSpacing: 0.9,
     flexShrink: 1,
   },
   crewDefeatBannerText: {
-    color: '#FCA5A5',
+    color: PAPER.roseBanner,
   },
   crewCrestGrid: {
     width: '100%',
@@ -1168,7 +1374,7 @@ const st = StyleSheet.create({
     justifyContent: 'center',
     borderRadius: 999,
     borderWidth: 1.5,
-    borderColor: 'rgba(255, 255, 255, 0.2)',
+    borderColor: 'rgba(251, 246, 234, 0.25)',
     padding: 3,
   },
   crewAvatarHaloCompact: {
@@ -1178,10 +1384,10 @@ const st = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: 'rgba(15, 23, 42, 0.85)',
+    backgroundColor: 'rgba(30, 44, 58, 0.88)',
     borderRadius: 999,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.2)',
+    borderColor: 'rgba(251, 246, 234, 0.24)',
     paddingHorizontal: 7,
     paddingVertical: 2,
     maxWidth: '100%',
@@ -1197,25 +1403,18 @@ const st = StyleSheet.create({
     borderRadius: 3,
   },
   crewNameText: {
+    fontFamily: BODY_FONT,
     fontSize: 10,
     fontWeight: '900',
-    color: COLORS.canvasWhite,
+    color: PAPER.cream,
     flexShrink: 1,
   },
   crewNameTextCompact: {
     fontSize: 9,
   },
-  awardsCard: {
-    backgroundColor: '#131A2C',
-    borderRadius: 14,
-    borderWidth: 2,
-    borderColor: '#F5B800',
-    padding: 12,
+  awardsCardInner: {
+    padding: 13,
     gap: 9,
-  },
-  awardsCardDefeat: {
-    backgroundColor: '#1D181A',
-    borderColor: '#64748B',
   },
   awardsHeaderRow: {
     flexDirection: 'row',
@@ -1224,47 +1423,32 @@ const st = StyleSheet.create({
     gap: 8,
     flexWrap: 'wrap',
   },
-  awardsHeaderTag: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    backgroundColor: COLORS.actionYellow,
-    borderRadius: 999,
-    borderWidth: 1.5,
-    borderColor: INK,
-    paddingHorizontal: 9,
-    paddingVertical: 3,
-  },
-  awardsHeaderTagText: {
-    fontSize: 10,
-    fontWeight: '900',
-    color: INK,
-    letterSpacing: 0.9,
-    flexShrink: 1,
-  },
   awardsSummaryChip: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    backgroundColor: 'rgba(245, 184, 0, 0.14)',
+    backgroundColor: 'rgba(242, 199, 68, 0.16)',
     borderRadius: 999,
     borderWidth: 1,
-    borderColor: 'rgba(255, 224, 51, 0.45)',
+    borderStyle: 'dashed',
+    borderColor: 'rgba(249, 223, 123, 0.5)',
     paddingHorizontal: 9,
     paddingVertical: 3,
     maxWidth: '64%',
   },
   awardsSummaryChipText: {
+    fontFamily: DISPLAY_FONT,
     fontSize: 10.5,
     fontWeight: '900',
-    color: '#FFE033',
+    color: PAPER.goldLight,
     letterSpacing: 0.6,
     flexShrink: 1,
   },
   crewTaglineText: {
+    fontFamily: BODY_FONT,
     fontSize: 12.5,
     fontWeight: '800',
-    color: '#E2E8F0',
+    color: PAPER.creamDeep,
     lineHeight: 17,
   },
   awardList: {
@@ -1273,10 +1457,11 @@ const st = StyleSheet.create({
   awardRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(255, 255, 255, 0.06)',
+    backgroundColor: 'rgba(251, 246, 234, 0.08)',
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.12)',
+    borderStyle: 'dashed',
+    borderColor: 'rgba(251, 246, 234, 0.18)',
     overflow: 'hidden',
     paddingVertical: 7,
     paddingRight: 10,
@@ -1298,15 +1483,17 @@ const st = StyleSheet.create({
     gap: 4,
   },
   awardPlayerName: {
+    fontFamily: DISPLAY_FONT,
     fontSize: 12.5,
     fontWeight: '900',
-    color: COLORS.canvasWhite,
+    color: PAPER.cream,
     flexShrink: 1,
   },
   awardFighterTag: {
+    fontFamily: BODY_FONT,
     fontSize: 10.5,
     fontWeight: '700',
-    color: '#94A3B8',
+    color: '#C8BDAE',
     flexShrink: 1,
   },
   awardTitleLine: {
@@ -1315,16 +1502,18 @@ const st = StyleSheet.create({
     gap: 4,
   },
   awardTitleText: {
+    fontFamily: DISPLAY_FONT,
     fontSize: 10.5,
     fontWeight: '900',
-    color: '#FFE033',
+    color: PAPER.goldLight,
     letterSpacing: 0.4,
     flexShrink: 1,
   },
   awardComplimentText: {
+    fontFamily: BODY_FONT,
     fontSize: 11,
     fontWeight: '700',
-    color: '#CBD5E1',
+    color: '#DED4C4',
     lineHeight: 14.5,
   },
   awardHitCol: {
@@ -1333,15 +1522,17 @@ const st = StyleSheet.create({
     maxWidth: '42%',
   },
   awardHitLabel: {
+    fontFamily: BODY_FONT,
     fontSize: 9,
     fontWeight: '800',
-    color: '#94A3B8',
+    color: '#C8BDAE',
     letterSpacing: 0.5,
   },
   awardHitValue: {
+    fontFamily: MONO_FONT,
     fontSize: 13.5,
     fontWeight: '900',
-    color: COLORS.canvasWhite,
+    color: PAPER.cream,
     fontVariant: ['tabular-nums'],
   },
   recapCtaRow: {
@@ -1349,73 +1540,66 @@ const st = StyleSheet.create({
     gap: 8,
     marginTop: 2,
   },
-  reelCtaBtn: {
-    flex: 1.15,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 5,
-    backgroundColor: COLORS.actionYellow,
-    borderRadius: 11,
-    borderWidth: 2,
-    borderBottomWidth: 4,
-    borderColor: INK,
-    paddingVertical: 10,
-    paddingHorizontal: 6,
-  },
-  reelCtaText: {
-    fontSize: 12,
-    fontWeight: '900',
-    color: INK,
-    letterSpacing: 0.1,
-    flexShrink: 1,
-  },
-  photoCtaBtn: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 5,
-    backgroundColor: COLORS.logicTeal,
-    borderRadius: 11,
-    borderWidth: 2,
-    borderBottomWidth: 4,
-    borderColor: INK,
-    paddingVertical: 10,
-    paddingHorizontal: 6,
-  },
-  photoCtaText: {
-    fontSize: 12,
-    fontWeight: '900',
-    color: COLORS.canvasWhite,
-    letterSpacing: 0.1,
-    flexShrink: 1,
-  },
-  ratingCard: { backgroundColor: '#1E293B', borderRadius: 14, padding: 14, gap: 6, alignItems: 'center' },
+  ratingCardInner: { padding: 14, gap: 6, alignItems: 'center' },
   ratingTop: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   tierPill: { borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3 },
-  tierPillText: { fontSize: 10.5, fontWeight: '900', color: COLORS.canvasWhite, letterSpacing: 0.9 },
-  dailyTag: { fontSize: 10.5, fontWeight: '900', color: COLORS.actionYellow, letterSpacing: 0.7 },
-  ratingValue: { fontSize: 22, fontWeight: '900', color: COLORS.canvasWhite, fontVariant: ['tabular-nums'] },
-  ratingPercentile: { fontSize: 13, fontWeight: '800', color: '#99F6E4' },
-  ratingTrack: { width: '100%', height: 7, borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.16)', overflow: 'hidden', marginTop: 2 },
-  ratingFill: { width: '100%', height: '100%', backgroundColor: COLORS.actionYellow, borderRadius: 999 },
+  tierPillText: { fontFamily: DISPLAY_FONT, fontSize: 10.5, fontWeight: '900', color: '#FFFFFF', letterSpacing: 0.9 },
+  dailyTag: { fontFamily: DISPLAY_FONT, fontSize: 10.5, fontWeight: '900', color: PAPER.goldLight, letterSpacing: 0.7 },
+  ratingValue: { fontFamily: DISPLAY_FONT, fontSize: 22, fontWeight: '900', color: PAPER.cream, fontVariant: ['tabular-nums'] },
+  ratingPercentile: { fontFamily: BODY_FONT, fontSize: 13, fontWeight: '800', color: PAPER.sageHeader },
+  ratingTrack: { width: '100%', height: 7, borderRadius: 999, backgroundColor: 'rgba(251,246,234,0.16)', overflow: 'hidden', marginTop: 2 },
+  ratingFill: { width: '100%', height: '100%', backgroundColor: PAPER.gold, borderRadius: 999 },
   breakdownRow: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 5, marginTop: 3 },
-  breakdownChip: { fontSize: 11, fontWeight: '800', color: '#E2E8F0', backgroundColor: 'rgba(255,255,255,0.1)', borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2, fontVariant: ['tabular-nums'] },
-  sharePreview: { backgroundColor: COLORS.canvasWhite, borderRadius: 8, padding: 10, fontSize: 11, lineHeight: 16, color: INK, fontFamily: MONO_FONT },
-  statsCard: { backgroundColor: COLORS.paperBeige, borderRadius: 12, padding: 12, gap: 10 },
-  sec: { fontSize: 11, fontWeight: '900', letterSpacing: 1.1, color: TONE.spent },
+  breakdownChip: {
+    fontFamily: BODY_FONT,
+    fontSize: 11,
+    fontWeight: '800',
+    color: PAPER.creamDeep,
+    backgroundColor: 'rgba(251,246,234,0.12)',
+    borderRadius: 999,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    fontVariant: ['tabular-nums'],
+  },
+  shareTapeHost: { position: 'relative', paddingTop: 5 },
+  shareTape: { position: 'absolute', top: -1, alignSelf: 'center', zIndex: 8 },
+  sharePreview: {
+    backgroundColor: PAPER.creamDeep,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: PAPER.kraftDark,
+    borderRadius: 8,
+    padding: 10,
+    fontSize: 11,
+    lineHeight: 16,
+    color: PAPER.ink,
+    fontFamily: MONO_FONT,
+  },
+  statsCardInner: { padding: 13, gap: 10 },
+  sec: { fontFamily: DISPLAY_FONT, fontSize: 11, fontWeight: '900', letterSpacing: 1.1, color: PAPER.inkMuted },
   statGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  metric: { width: '30%', flexGrow: 1, minWidth: 92, backgroundColor: COLORS.canvasWhite, borderRadius: 8, paddingVertical: 8, paddingHorizontal: 6, alignItems: 'center' },
-  metricVal: { fontSize: 15, fontWeight: '900', color: INK, fontVariant: ['tabular-nums'] },
-  metricLabel: { fontSize: 11, fontWeight: '800', color: TONE.spent },
+  metric: {
+    width: '30%',
+    flexGrow: 1,
+    minWidth: 92,
+    backgroundColor: PAPER.creamDeep,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: PAPER.kraftDark,
+    borderRadius: 9,
+    paddingVertical: 8,
+    paddingHorizontal: 6,
+    alignItems: 'center',
+  },
+  metricVal: { fontFamily: MONO_FONT, fontSize: 15, fontWeight: '900', color: PAPER.ink, fontVariant: ['tabular-nums'] },
+  metricLabel: { fontFamily: BODY_FONT, fontSize: 11, fontWeight: '800', color: PAPER.inkMuted },
   gearWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   scopeToggle: {
     flexDirection: 'row',
-    backgroundColor: COLORS.paperBeige,
+    backgroundColor: PAPER.creamDeep,
     borderRadius: 999,
     borderWidth: 1,
-    borderColor: '#C9C2B8',
+    borderColor: PAPER.kraftDark,
     padding: 1.5,
     gap: 2,
   },
@@ -1425,15 +1609,16 @@ const st = StyleSheet.create({
     paddingVertical: 2.5,
   },
   scopeBtnActive: {
-    backgroundColor: INK,
+    backgroundColor: PAPER.ink,
   },
   scopeBtnText: {
+    fontFamily: BODY_FONT,
     fontSize: 10.5,
     fontWeight: '900',
-    color: INK,
+    color: PAPER.ink,
   },
   scopeBtnTextActive: {
-    color: COLORS.actionYellow,
+    color: PAPER.goldLight,
   },
   allyScopeRow: {
     flexDirection: 'row',
@@ -1441,34 +1626,37 @@ const st = StyleSheet.create({
     gap: 5,
   },
   allyScopePill: {
-    backgroundColor: '#CCFBF1',
+    backgroundColor: PAPER.sageHeader,
     borderRadius: 999,
     borderWidth: 1.5,
-    borderColor: '#0F766E',
+    borderColor: PAPER.teal,
     paddingHorizontal: 7,
     paddingVertical: 2,
   },
   allyScopePillText: {
+    fontFamily: BODY_FONT,
     fontSize: 9.5,
     fontWeight: '900',
-    color: '#115E59',
+    color: PAPER.tealDark,
   },
   allyBackBtn: {
-    backgroundColor: INK,
+    backgroundColor: PAPER.ink,
     borderRadius: 999,
     paddingHorizontal: 8,
     paddingVertical: 2.5,
   },
   allyBackBtnText: {
+    fontFamily: BODY_FONT,
     fontSize: 9.5,
     fontWeight: '900',
-    color: COLORS.actionYellow,
+    color: PAPER.goldLight,
   },
   allyFallbackCard: {
-    backgroundColor: COLORS.paperBeige,
+    backgroundColor: PAPER.creamDeep,
     borderRadius: 12,
     borderWidth: 2,
-    borderColor: INK,
+    borderStyle: 'dashed',
+    borderColor: PAPER.kraftRim,
     padding: 12,
     gap: 8,
   },
@@ -1479,40 +1667,44 @@ const st = StyleSheet.create({
   },
   allyFallbackTitle: {
     flex: 1,
+    fontFamily: DISPLAY_FONT,
     fontSize: 12.5,
     fontWeight: '900',
-    color: INK,
+    color: PAPER.ink,
   },
   allyFallbackSub: {
+    fontFamily: BODY_FONT,
     fontSize: 11.5,
     lineHeight: 16,
-    color: TONE.spent,
+    color: PAPER.inkMuted,
   },
   claimUsernameCard: {
     alignSelf: 'stretch',
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    backgroundColor: '#FFFBEB',
+    backgroundColor: '#FBF2D6',
     borderRadius: 11,
     borderWidth: 1.5,
     borderBottomWidth: 3,
-    borderColor: '#D97706',
+    borderColor: PAPER.goldDark,
+    borderBottomColor: PAPER.goldEdge,
     paddingHorizontal: 10,
     paddingVertical: 8,
+    ...PAPER_SHADOW.sm,
   },
-  claimUsernameTitle: { fontSize: 12.5, fontWeight: '900', color: INK },
-  claimUsernameSub: { fontSize: 11, fontWeight: '700', color: '#78350F' },
+  claimUsernameTitle: { fontFamily: DISPLAY_FONT, fontSize: 12.5, fontWeight: '900', color: PAPER.ink },
+  claimUsernameSub: { fontFamily: BODY_FONT, fontSize: 11, fontWeight: '700', color: '#7C4B0C' },
   claimUsernameBtn: {
     paddingHorizontal: 10,
     paddingVertical: 6,
     borderRadius: 8,
     borderWidth: 1.5,
     borderBottomWidth: 2.5,
-    borderColor: INK,
-    backgroundColor: COLORS.actionYellow,
+    borderColor: PAPER.goldEdge,
+    backgroundColor: PAPER.gold,
   },
-  claimUsernameBtnText: { fontSize: 11.5, fontWeight: '900', color: INK },
+  claimUsernameBtnText: { fontFamily: DISPLAY_FONT, fontSize: 11.5, fontWeight: '900', color: PAPER.ink },
   claimUsernameDismiss: {
     width: 24,
     height: 24,

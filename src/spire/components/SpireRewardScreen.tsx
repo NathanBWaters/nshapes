@@ -20,10 +20,19 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import Icon from '@/components/Icon';
+import {
+  PaperRibbon,
+  PaperSticker,
+  PaperSurface,
+  StitchedButton,
+  TornBanner,
+  WashiTape,
+} from '@/components/papercraft';
 import { WeaponAvatar } from '@/components/weapons';
 import RoundFunPrompt from '@/components/RoundFunPrompt';
 import type { FunRating, FunTag } from '@/analytics/fightEvent';
-import { COLORS } from '@/utils/colors';
+import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
+import { BODY_FONT, DISPLAY_FONT } from '@/utils/fonts';
 import { useColorblind } from '@/utils/cardColors';
 import { SCALE, SPRING } from '@/utils/motion';
 import { formatRemainingTimeLeft } from '@/utils/timeFormat';
@@ -64,7 +73,7 @@ import {
   WeaponOfferRow,
   type OfferBadge,
 } from '@/adventure/components/SharedCards';
-import { Btn, INK, TONE } from '@/adventure/components/ui';
+import { INK, TONE } from '@/adventure/components/ui';
 import { band, sfx } from '@/audio';
 import type { WardrobeLoadout } from '@/rig/types';
 import type { Weapon } from '@/types';
@@ -533,13 +542,12 @@ const SpireRewardScreen: React.FC<Props> = ({
   const footerNode = (
     <>
       {coopReady && (coopReady.localReady || coopReady.allyReady) && (
-        <View style={st.coopReadyStrip} testID="spire-reward-coop-status">
-          <Icon
-            name={coopReady.localReady && !coopReady.allyReady ? 'lorc/hourglass' : 'lorc/checked-shield'}
-            size={14}
-            color="#0F766E"
-            noShadow
-          />
+        <TornBanner
+          tone="sage"
+          icon={coopReady.localReady && !coopReady.allyReady ? 'lorc/hourglass' : 'lorc/checked-shield'}
+          testID="spire-reward-coop-status"
+          contentStyle={st.coopBannerInner}
+        >
           <Text style={st.coopReadyText}>
             {coopReady.localReady && !coopReady.allyReady
               ? (coopReady.totalPlayers ?? 2) > 2
@@ -549,19 +557,28 @@ const SpireRewardScreen: React.FC<Props> = ({
                 ? 'All allies ready ✓'
                 : `${coopReady.allyName} is ready ✓`}
           </Text>
-        </View>
+        </TornBanner>
       )}
 
       {confirmSkip && unclaimedStages.length > 0 && (
-        <View style={st.confirmSkipBox} testID="spire-reward-confirm-skip">
+        <PaperSurface
+          testID="spire-reward-confirm-skip"
+          tone="creamDeep"
+          stitched
+          borderColor={PAPER.goldDark}
+          radius={11}
+          elevation="sm"
+          contentStyle={st.confirmSkipInner}
+        >
           <Text style={st.confirmSkipText}>
             You still have unclaimed rewards ({unclaimedStages.map(s => STAGE_LABELS[s]).join(', ')}). Leave without claiming?
           </Text>
           <View style={{ flexDirection: 'row', gap: 8 }}>
-            <Btn
+            <StitchedButton
               testID="spire-reward-cancel-skip"
-              small
-              variant="secondary"
+              variant="cream"
+              size="sm"
+              fullWidth
               label="Review Rewards"
               onPress={() => {
                 sfx('click');
@@ -570,9 +587,11 @@ const SpireRewardScreen: React.FC<Props> = ({
               }}
               style={{ flex: 1 }}
             />
-            <Btn
+            <StitchedButton
               testID="spire-reward-continue"
-              small
+              variant="gold"
+              size="sm"
+              fullWidth
               label={continueLabel}
               icon={continueIcon}
               disabled={continueDisabled}
@@ -583,16 +602,16 @@ const SpireRewardScreen: React.FC<Props> = ({
               style={{ flex: 1 }}
             />
           </View>
-        </View>
+        </PaperSurface>
       )}
 
       {!confirmSkip && (
         <View style={st.footerRow}>
           {stage !== 'results' && (
-            <Btn
+            <StitchedButton
               testID="spire-reward-back-results"
-              small
-              variant="secondary"
+              variant="cream"
+              size="sm"
               label="← Results"
               onPress={() => {
                 sfx('click');
@@ -601,8 +620,11 @@ const SpireRewardScreen: React.FC<Props> = ({
             />
           )}
           {nextUnclaimedStage && stage !== nextUnclaimedStage ? (
-            <Btn
+            <StitchedButton
               testID="spire-reward-next-stage"
+              variant="gold"
+              size="md"
+              fullWidth
               label={nextStageLabel(nextUnclaimedStage)}
               icon="lorc/crystal-shine"
               onPress={() => {
@@ -612,8 +634,12 @@ const SpireRewardScreen: React.FC<Props> = ({
               style={{ flex: 1 }}
             />
           ) : (
-            <Btn
+            <StitchedButton
               testID="spire-reward-continue"
+              variant="gold"
+              size="md"
+              fullWidth
+              staples={isFinalAct3Win}
               label={continueLabel}
               icon={continueIcon}
               disabled={continueDisabled}
@@ -768,12 +794,11 @@ const SpireRewardScreen: React.FC<Props> = ({
                   defaultExpanded
                 />
               ) : (
-                <View style={st.claimedStrip} testID="spire-reward-ally-breakdown-pending">
-                  <Icon name="lorc/hourglass" size={16} color="#0F766E" noShadow />
+                <TornBanner tone="sage" icon="lorc/hourglass" testID="spire-reward-ally-breakdown-pending">
                   <Text style={st.claimedStripText}>
                     Waiting for {selectedComparisonPlayer.name}&apos;s Damage Breakdown…
                   </Text>
-                </View>
+                </TornBanner>
               )
             ) : damageStory ? (
               <BattleDamageStory
@@ -788,10 +813,11 @@ const SpireRewardScreen: React.FC<Props> = ({
             ) : null}
 
             {lastFight && (
-              <Btn
+              <StitchedButton
                 testID="spire-reward-replay-btn"
-                small
-                variant="secondary"
+                variant="cream"
+                size="sm"
+                fullWidth
                 icon="lorc/scroll-unfurled"
                 label="Watch Fight Replay"
                 onPress={() => {
@@ -817,256 +843,275 @@ const SpireRewardScreen: React.FC<Props> = ({
 
         {/* PAGE 2: WEAPON DRAFT */}
         {stage === 'weapon' && (
-          <View style={st.sectionCard} testID="spire-weapon-draft">
-            <View style={st.secHead}>
-              <View style={st.secTitleRow}>
-                <Text style={st.secTitle}>CHOOSE 1 WEAPON</Text>
-                {beltFull && (
-                  <View style={st.fullPill} testID="spire-draft-belt-full">
-                    <Text style={st.fullPillText}>
-                      {`BELT ${run.weapons.length}/${MAX_SUMMIT_WEAPONS}`}
-                    </Text>
+          <View style={st.draftTapeHost}>
+            <WashiTape variant="gold" angle={-2} width={52} height={13} style={st.draftTape} />
+            <PaperSurface
+              testID="spire-weapon-draft"
+              tone="creamDeep"
+              stitched
+              elevation="sm"
+              radius={13}
+              borderColor={PAPER.kraftDark}
+              contentStyle={st.sectionCardInner}
+            >
+              <View style={st.secHead}>
+                <View style={st.secTitleRow}>
+                  <PaperRibbon tone="gold" size="xs" notches="right" label="CHOOSE 1 WEAPON" />
+                  {beltFull && (
+                    <View style={st.fullPill} testID="spire-draft-belt-full">
+                      <Text style={st.fullPillText}>
+                        {`BELT ${run.weapons.length}/${MAX_SUMMIT_WEAPONS}`}
+                      </Text>
+                    </View>
+                  )}
+                </View>
+                {!reward.weaponClaimed && (
+                  <View style={st.secHeadActions}>
+                    {!coopReady && (
+                      <SpotlightHelpButton tourId="spire_reward_draft" compact testID="spire-reward-help-btn" />
+                    )}
+                    <SpireTactilePressable
+                      testID="spire-draft-reroll"
+                      small
+                      disabled={!canReroll}
+                      onPress={() => {
+                        band.cue('reelSpin');
+                        setSwapIdx(null);
+                        setInspectWeaponId(null);
+                        setConfirmSkip(false);
+                        onRerollWeapons();
+                      }}
+                      style={[
+                        st.rerollBtn,
+                        rerollCost === 0 && st.freeRerollBtn,
+                        !canReroll && { opacity: 0.4 },
+                      ]}
+                    >
+                      <Icon name="lorc/cycle" size={13} color={PAPER.ink} />
+                      <Text style={st.rerollText}>
+                        {rerollCost === 0 ? 'Free Reroll!' : `Reroll (${rerollCost}¢)`}
+                      </Text>
+                    </SpireTactilePressable>
                   </View>
                 )}
               </View>
-              {!reward.weaponClaimed && (
-                <View style={st.secHeadActions}>
-                  {!coopReady && (
-                    <SpotlightHelpButton tourId="spire_reward_draft" compact testID="spire-reward-help-btn" />
-                  )}
-                  <SpireTactilePressable
-                    testID="spire-draft-reroll"
-                    small
-                    disabled={!canReroll}
-                    onPress={() => {
-                      band.cue('reelSpin');
-                      setSwapIdx(null);
-                      setInspectWeaponId(null);
-                      setConfirmSkip(false);
-                      onRerollWeapons();
-                    }}
-                    style={[
-                      st.rerollBtn,
-                      rerollCost === 0 && st.freeRerollBtn,
-                      !canReroll && { opacity: 0.4 },
-                    ]}
-                  >
-                    <Icon name="lorc/cycle" size={13} color={INK} />
-                    <Text style={st.rerollText}>
-                      {rerollCost === 0 ? 'Free Reroll!' : `Reroll (${rerollCost}¢)`}
-                    </Text>
-                  </SpireTactilePressable>
-                </View>
-              )}
-            </View>
 
-            {reward.weaponClaimed ? (
-              claimedUpgrade ? (
-                <View testID="spire-weapon-claimed-banner">
-                  <WeaponUpgradeCelebration
-                    weapon={armoryBaseWeapon(claimedUpgrade.weaponId) ?? getArmoryWeapon(claimedUpgrade.weaponId)!}
-                    fromLevel={claimedUpgrade.fromLevel}
-                    toLevel={claimedUpgrade.toLevel}
-                    sourceLabel="WEAPON UPGRADED!"
-                    testID="spire-reward-upgrade-celebration"
-                  />
-                </View>
+              {reward.weaponClaimed ? (
+                claimedUpgrade ? (
+                  <View testID="spire-weapon-claimed-banner">
+                    <WeaponUpgradeCelebration
+                      weapon={armoryBaseWeapon(claimedUpgrade.weaponId) ?? getArmoryWeapon(claimedUpgrade.weaponId)!}
+                      fromLevel={claimedUpgrade.fromLevel}
+                      toLevel={claimedUpgrade.toLevel}
+                      sourceLabel="WEAPON UPGRADED!"
+                      testID="spire-reward-upgrade-celebration"
+                    />
+                  </View>
+                ) : (
+                  <ClaimedWeaponBanner name={claimedWeaponNameRef.current} />
+                )
               ) : (
-                <ClaimedWeaponBanner name={claimedWeaponNameRef.current} />
-              )
-            ) : (
-              <SpotlightTarget id="spire:reward-weapons" scrollRef={scrollRef}>
-                <SpireCrossfadeSwap swapKey={`draft-${reward.weaponRerolls ?? 0}`}>
-                  <View style={{ gap: 8 }}>
-                    {reward.weaponOptions.map((opt, i) => {
-                      const w = offerWeapons[opt.weaponId];
-                      if (!w) return null;
-                      const heldLv = run.weapons.includes(opt.weaponId)
-                        ? run.weaponLevels[opt.weaponId]
-                        : undefined;
-                      const isUpgrade = heldLv !== undefined && heldLv < MAX_WEAPON_LEVEL;
-                      const nextLv =
-                        heldLv !== undefined
-                          ? Math.min(MAX_WEAPON_LEVEL, Math.max(heldLv + 1, opt.level))
-                          : opt.level;
-                      const needsSwap = beltFull && heldLv === undefined;
-                      const synergyAttrs = isUpgrade ? [] : spireWeaponSynergyOverlap(run, opt.weaponId);
-                      const clashes = isUpgrade ? [] : clashesWithBelt(run.weapons, opt.weaponId);
-                      const badges: OfferBadge[] = [];
-                      if (isUpgrade && heldLv !== undefined) {
-                        badges.push({
-                          icon: 'delapouite/upgrade',
-                          text: `Level ${heldLv} → ${nextLv}`,
-                          bg: '#D97706',
-                        });
-                      }
-                      if (clashes.length > 0) {
-                        badges.push({
-                          icon: 'lorc/laser-warning',
-                          text:
-                            clashes.length > 1
-                              ? `CLASHES WITH ${clashes[0].partnerName.toUpperCase()} +${clashes.length - 1}`
-                              : `CLASHES WITH ${clashes[0].partnerName.toUpperCase()}`,
-                          bg: '#B45309',
-                        });
-                      }
+                <SpotlightTarget id="spire:reward-weapons" scrollRef={scrollRef}>
+                  <SpireCrossfadeSwap swapKey={`draft-${reward.weaponRerolls ?? 0}`}>
+                    <View style={{ gap: 8 }}>
+                      {reward.weaponOptions.map((opt, i) => {
+                        const w = offerWeapons[opt.weaponId];
+                        if (!w) return null;
+                        const heldLv = run.weapons.includes(opt.weaponId)
+                          ? run.weaponLevels[opt.weaponId]
+                          : undefined;
+                        const isUpgrade = heldLv !== undefined && heldLv < MAX_WEAPON_LEVEL;
+                        const nextLv =
+                          heldLv !== undefined
+                            ? Math.min(MAX_WEAPON_LEVEL, Math.max(heldLv + 1, opt.level))
+                            : opt.level;
+                        const needsSwap = beltFull && heldLv === undefined;
+                        const synergyAttrs = isUpgrade ? [] : spireWeaponSynergyOverlap(run, opt.weaponId);
+                        const clashes = isUpgrade ? [] : clashesWithBelt(run.weapons, opt.weaponId);
+                        const badges: OfferBadge[] = [];
+                        if (isUpgrade && heldLv !== undefined) {
+                          badges.push({
+                            icon: 'delapouite/upgrade',
+                            text: `Level ${heldLv} → ${nextLv}`,
+                            bg: '#D97706',
+                          });
+                        }
+                        if (clashes.length > 0) {
+                          badges.push({
+                            icon: 'lorc/laser-warning',
+                            text:
+                              clashes.length > 1
+                                ? `CLASHES WITH ${clashes[0].partnerName.toUpperCase()} +${clashes.length - 1}`
+                                : `CLASHES WITH ${clashes[0].partnerName.toUpperCase()}`,
+                            bg: '#B45309',
+                          });
+                        }
 
-                      return (
-                        <View key={`${opt.weaponId}-${i}`} style={{ gap: 5 }}>
-                          <WeaponOfferRow
-                            weapon={w}
-                            level={opt.level}
-                            badges={badges}
-                            focused={inspectWeaponId === opt.weaponId}
-                            onPress={() => {
-                              sfx('click');
-                              setInspectWeaponId(prev => (prev === opt.weaponId ? null : opt.weaponId));
-                            }}
-                            right={
-                              <SpireTactilePressable
-                                testID={`spire-draft-pick-${i}`}
-                                small
-                                onPress={() => {
-                                  if (needsSwap) {
-                                    sfx('click');
-                                    setInspectWeaponId(opt.weaponId);
-                                    setSwapIdx(prev => (prev === i ? null : i));
-                                    return;
-                                  }
+                        return (
+                          <View key={`${opt.weaponId}-${i}`} style={{ gap: 5 }}>
+                            <WeaponOfferRow
+                              weapon={w}
+                              level={opt.level}
+                              badges={badges}
+                              focused={inspectWeaponId === opt.weaponId}
+                              onPress={() => {
+                                sfx('click');
+                                setInspectWeaponId(prev => (prev === opt.weaponId ? null : opt.weaponId));
+                              }}
+                              right={
+                                <SpireTactilePressable
+                                  testID={`spire-draft-pick-${i}`}
+                                  small
+                                  onPress={() => {
+                                    if (needsSwap) {
+                                      sfx('click');
+                                      setInspectWeaponId(opt.weaponId);
+                                      setSwapIdx(prev => (prev === i ? null : i));
+                                      return;
+                                    }
+                                    claimSeqRef.current += 1;
+                                    claimedWeaponNameRef.current = w.name;
+                                    setClaimedUpgrade(
+                                      isUpgrade && heldLv !== undefined
+                                        ? { weaponId: opt.weaponId, fromLevel: heldLv, toLevel: nextLv }
+                                        : null
+                                    );
+                                    band.cue(isUpgrade ? 'levelUp' : 'register');
+                                    band.fire(w.id, 4);
+                                    setSwapIdx(null);
+                                    setConfirmSkip(false);
+                                    onClaimWeapon(i);
+                                  }}
+                                  style={st.pickBtn}
+                                >
+                                  <Text style={st.pickBtnText}>
+                                    {needsSwap ? 'Swap' : isUpgrade ? 'Upgrade' : 'Select'}
+                                  </Text>
+                                </SpireTactilePressable>
+                              }
+                            />
+
+                            {isUpgrade && heldLv !== undefined && (
+                              <WeaponUpgradePreviewStrip
+                                weapon={armoryBaseWeapon(opt.weaponId) ?? w}
+                                fromLevel={heldLv}
+                                toLevel={nextLv}
+                                compact
+                                testID={`spire-draft-upgrade-preview-${i}`}
+                              />
+                            )}
+
+                            {synergyAttrs.length > 0 && (() => {
+                              const primary = getSynergyAttrMeta(synergyAttrs[0]);
+                              const labelList = synergyAttrs
+                                .slice(0, 3)
+                                .map(attr => getSynergyAttrMeta(attr).label)
+                                .join(' · ');
+                              return (
+                                <View style={st.synergyStrip} testID={`spire-draft-synergy-${i}`}>
+                                  <Icon name={primary.icon} size={11} color={primary.color} noShadow />
+                                  <Text style={[st.synergyText, { color: primary.color }]} numberOfLines={1}>
+                                    {`Synergy: ${labelList}`}
+                                  </Text>
+                                </View>
+                              );
+                            })()}
+
+                            {clashes.length > 0 && (
+                              <View style={st.clashBox} testID={`spire-draft-clash-${i}`}>
+                                {clashes.map(c => (
+                                  <Text key={c.partnerId} style={st.clashText}>
+                                    Caution vs {c.partnerName}: {c.reason}
+                                  </Text>
+                                ))}
+                              </View>
+                            )}
+
+                            {needsSwap && (
+                              <SpireSwapPicker
+                                visible={swapIdx === i}
+                                run={run}
+                                incomingWeaponId={opt.weaponId}
+                                incomingLevel={opt.level}
+                                testIDPrefix="spire-draft-swap"
+                                onConfirmSwap={dropId => {
                                   claimSeqRef.current += 1;
                                   claimedWeaponNameRef.current = w.name;
-                                  setClaimedUpgrade(
-                                    isUpgrade && heldLv !== undefined
-                                      ? { weaponId: opt.weaponId, fromLevel: heldLv, toLevel: nextLv }
-                                      : null
-                                  );
-                                  band.cue(isUpgrade ? 'levelUp' : 'register');
+                                  band.cue('register');
                                   band.fire(w.id, 4);
                                   setSwapIdx(null);
                                   setConfirmSkip(false);
-                                  onClaimWeapon(i);
+                                  onClaimWeapon(i, dropId);
                                 }}
-                                style={st.pickBtn}
-                              >
-                                <Text style={st.pickBtnText}>
-                                  {needsSwap ? 'Swap' : isUpgrade ? 'Upgrade' : 'Select'}
-                                </Text>
-                              </SpireTactilePressable>
-                            }
-                          />
+                                onCancel={() => {
+                                  sfx('click');
+                                  setSwapIdx(null);
+                                }}
+                              />
+                            )}
+                          </View>
+                        );
+                      })}
 
-                          {isUpgrade && heldLv !== undefined && (
-                            <WeaponUpgradePreviewStrip
-                              weapon={armoryBaseWeapon(opt.weaponId) ?? w}
-                              fromLevel={heldLv}
-                              toLevel={nextLv}
-                              compact
-                              testID={`spire-draft-upgrade-preview-${i}`}
-                            />
-                          )}
+                      <StitchedButton
+                        testID="spire-draft-skip"
+                        variant="cream"
+                        size="sm"
+                        fullWidth
+                        label={`Skip Weapon (+${SKIP_WEAPON_COINS}¢)`}
+                        onPress={() => {
+                          sfx('click');
+                          setSwapIdx(null);
+                          setConfirmSkip(false);
+                          onSkipWeapon();
+                        }}
+                      />
+                    </View>
+                  </SpireCrossfadeSwap>
+                </SpotlightTarget>
+              )}
 
-                          {synergyAttrs.length > 0 && (() => {
-                            const primary = getSynergyAttrMeta(synergyAttrs[0]);
-                            const labelList = synergyAttrs
-                              .slice(0, 3)
-                              .map(attr => getSynergyAttrMeta(attr).label)
-                              .join(' · ');
-                            return (
-                              <View style={st.synergyStrip} testID={`spire-draft-synergy-${i}`}>
-                                <Icon name={primary.icon} size={11} color={primary.color} noShadow />
-                                <Text style={[st.synergyText, { color: primary.color }]} numberOfLines={1}>
-                                  {`Synergy: ${labelList}`}
-                                </Text>
-                              </View>
-                            );
-                          })()}
-
-                          {clashes.length > 0 && (
-                            <View style={st.clashBox} testID={`spire-draft-clash-${i}`}>
-                              {clashes.map(c => (
-                                <Text key={c.partnerId} style={st.clashText}>
-                                  Caution vs {c.partnerName}: {c.reason}
-                                </Text>
-                              ))}
-                            </View>
-                          )}
-
-                          {needsSwap && (
-                            <SpireSwapPicker
-                              visible={swapIdx === i}
-                              run={run}
-                              incomingWeaponId={opt.weaponId}
-                              incomingLevel={opt.level}
-                              testIDPrefix="spire-draft-swap"
-                              onConfirmSwap={dropId => {
-                                claimSeqRef.current += 1;
-                                claimedWeaponNameRef.current = w.name;
-                                band.cue('register');
-                                band.fire(w.id, 4);
-                                setSwapIdx(null);
-                                setConfirmSkip(false);
-                                onClaimWeapon(i, dropId);
-                              }}
-                              onCancel={() => {
-                                sfx('click');
-                                setSwapIdx(null);
-                              }}
-                            />
-                          )}
-                        </View>
-                      );
-                    })}
-
-                    <Btn
-                      testID="spire-draft-skip"
-                      small
-                      variant="ghost"
-                      label={`Skip Weapon (+${SKIP_WEAPON_COINS}¢)`}
-                      onPress={() => {
-                        sfx('click');
-                        setSwapIdx(null);
-                        setConfirmSkip(false);
-                        onSkipWeapon();
-                      }}
-                    />
-                  </View>
-                </SpireCrossfadeSwap>
-              </SpotlightTarget>
-            )}
-
-            {inspectedWeapon && (
-              <WeaponExplainer
-                weapon={inspectedWeapon}
-                build={{
-                  level: inspectedIsUpgrade && inspectedHeldLv !== undefined ? inspectedHeldLv : (inspectedOffer?.level ?? 1),
-                  tuning: {},
-                }}
-                upgradeToLevel={inspectedUpgradeToLevel}
-                badge={inspectedIsUpgrade ? 'Upgrade Preview' : 'Preview'}
-                defaultOpen
-                evolutionMode="preview"
-                unlockedEvolutionIds={run.unlockedEvolutions}
-                allEvolutionsUnlocked={run.unlockedEvolutions === undefined}
-                evolutionUnlockContext="summit"
-                beltSynergyIds={beltSynergyAttrSet(run.weapons, inspectedWeapon.id)}
-              />
-            )}
+              {inspectedWeapon && (
+                <WeaponExplainer
+                  weapon={inspectedWeapon}
+                  build={{
+                    level: inspectedIsUpgrade && inspectedHeldLv !== undefined ? inspectedHeldLv : (inspectedOffer?.level ?? 1),
+                    tuning: {},
+                  }}
+                  upgradeToLevel={inspectedUpgradeToLevel}
+                  badge={inspectedIsUpgrade ? 'Upgrade Preview' : 'Preview'}
+                  defaultOpen
+                  evolutionMode="preview"
+                  unlockedEvolutionIds={run.unlockedEvolutions}
+                  allEvolutionsUnlocked={run.unlockedEvolutions === undefined}
+                  evolutionUnlockContext="summit"
+                  beltSynergyIds={beltSynergyAttrSet(run.weapons, inspectedWeapon.id)}
+                />
+              )}
+            </PaperSurface>
           </View>
         )}
 
         {/* PAGE 3: PASSIVE SKILL DRAFT */}
         {stage === 'skill' && (
-          <View style={st.sectionCard} testID="spire-skill-draft">
-            <Text style={st.secTitle}>CHOOSE 1 PASSIVE SKILL</Text>
+          <PaperSurface
+            testID="spire-skill-draft"
+            tone="creamDeep"
+            stitched
+            elevation="sm"
+            radius={13}
+            borderColor={PAPER.teal}
+            contentStyle={st.sectionCardInner}
+          >
+            <PaperRibbon tone="teal" size="xs" notches="right" label="CHOOSE 1 PASSIVE SKILL" />
             {reward.skillClaimed ? (
-              <View style={st.claimedStrip} testID="spire-skill-claimed-banner">
-                <Icon name="lorc/checked-shield" size={16} color="#0F766E" noShadow />
+              <TornBanner tone="sage" icon="lorc/checked-shield" testID="spire-skill-claimed-banner">
                 <Text style={st.claimedStripText}>
                   {claimedSkillNameRef.current
                     ? `Mastered ${claimedSkillNameRef.current}!`
                     : 'Skill choice resolved.'}
                 </Text>
-              </View>
+              </TornBanner>
             ) : (
               <View style={{ gap: 8 }}>
                 {reward.skillOptions.map((nodeId, i) => (
@@ -1083,10 +1128,11 @@ const SpireRewardScreen: React.FC<Props> = ({
                     }}
                   />
                 ))}
-                <Btn
+                <StitchedButton
                   testID="spire-skill-skip"
-                  small
-                  variant="ghost"
+                  variant="cream"
+                  size="sm"
+                  fullWidth
                   label="Skip Passive"
                   onPress={() => {
                     sfx('click');
@@ -1096,14 +1142,22 @@ const SpireRewardScreen: React.FC<Props> = ({
                 />
               </View>
             )}
-          </View>
+          </PaperSurface>
         )}
 
         {/* PAGE 4: ELITE WEAPON EVOLUTION DRAFT (1 OF 3) */}
         {stage === 'evolution' && (
-          <View style={st.sectionCard} testID="spire-evo-draft">
+          <PaperSurface
+            testID="spire-evo-draft"
+            tone="creamDeep"
+            stitched
+            elevation="sm"
+            radius={13}
+            borderColor="#8E62B8"
+            contentStyle={st.sectionCardInner}
+          >
             <View style={st.secHead}>
-              <Text style={st.secTitle}>AWAKEN A WEAPON EVOLUTION (PICK 1 OF 3)</Text>
+              <PaperRibbon tone="purple" size="xs" notches="right" label="AWAKEN A WEAPON EVOLUTION" />
               {!reward.evolutionClaimed && onRerollEvolutions && (
                 <SpireTactilePressable
                   testID="spire-evo-reroll"
@@ -1116,7 +1170,7 @@ const SpireRewardScreen: React.FC<Props> = ({
                   }}
                   style={[st.rerollBtn, !canRerollEvos && { opacity: 0.4 }]}
                 >
-                  <Icon name="lorc/cycle" size={13} color={INK} />
+                  <Icon name="lorc/cycle" size={13} color={PAPER.ink} />
                   <Text style={st.rerollText}>{`Reroll (${EVOLUTION_REROLL_COST}¢)`}</Text>
                 </SpireTactilePressable>
               )}
@@ -1125,10 +1179,9 @@ const SpireRewardScreen: React.FC<Props> = ({
               Awaken 1 Evolution on your belt — or reroll for {EVOLUTION_REROLL_COST}¢.
             </Text>
             {reward.evolutionClaimed ? (
-              <View style={st.claimedStrip} testID="spire-evo-claimed-banner">
-                <Icon name="lorc/crystal-shine" size={16} color="#0F766E" noShadow />
+              <TornBanner tone="sage" icon="lorc/crystal-shine" testID="spire-evo-claimed-banner">
                 <Text style={st.claimedStripText}>Evolution awakened on your belt!</Text>
-              </View>
+              </TornBanner>
             ) : (
               <View style={{ gap: 8 }}>
                 {evolutionChoices.map(({ def, parentWeapon }, i) => {
@@ -1154,9 +1207,12 @@ const SpireRewardScreen: React.FC<Props> = ({
                       }}
                       style={st.evoCard}
                     >
+                      <View pointerEvents="none" style={st.evoCardStitch} />
                       <View style={st.evoCardHead}>
                         {parentWeapon ? (
-                          <WeaponAvatar weapon={parentWeapon} size={28} />
+                          <PaperSticker borderPx={1.5}>
+                            <WeaponAvatar weapon={parentWeapon} size={28} />
+                          </PaperSticker>
                         ) : (
                           <Icon name={def.icon} size={22} color="#6D28D9" noShadow />
                         )}
@@ -1180,10 +1236,11 @@ const SpireRewardScreen: React.FC<Props> = ({
                   );
                 })}
                 {onSkipEvolution && (
-                  <Btn
+                  <StitchedButton
                     testID="spire-evo-skip"
-                    small
-                    variant="ghost"
+                    variant="cream"
+                    size="sm"
+                    fullWidth
                     label="Skip Evolution"
                     onPress={() => {
                       sfx('click');
@@ -1194,33 +1251,45 @@ const SpireRewardScreen: React.FC<Props> = ({
                 )}
               </View>
             )}
-          </View>
+          </PaperSurface>
         )}
 
         {/* PAGE 5: SCALING PASSIVE REWARD (PICK 1 OF 3) */}
         {stage === 'passive' && (
-          <View style={st.sectionCard} testID="spire-boss-passive-draft">
-            <Text style={st.secTitle}>
-              {reward.isActBoss
-                ? `ACT ${run.act} BOSS REWARD · PICK 1 PASSIVE`
-                : 'ELITE PASSIVE REWARD · PICK 1 PASSIVE'}
-            </Text>
+          <PaperSurface
+            testID="spire-boss-passive-draft"
+            tone="creamDeep"
+            stitched
+            elevation="sm"
+            radius={13}
+            borderColor={PAPER.goldDark}
+            contentStyle={st.sectionCardInner}
+          >
+            <PaperRibbon
+              tone="gold"
+              size="xs"
+              notches="right"
+              label={
+                reward.isActBoss
+                  ? `ACT ${run.act} BOSS REWARD · PICK 1 PASSIVE`
+                  : 'ELITE PASSIVE REWARD · PICK 1 PASSIVE'
+              }
+            />
             <Text style={st.evoSub}>
               Pick 1 scaling passive for your {run.fighter} build for the rest of your climb. You can only hold one!
             </Text>
             {reward.passiveClaimed ? (
-              <View style={st.claimedStrip} testID="spire-boss-passive-claimed-banner">
-                <Icon name="lorc/checked-shield" size={16} color="#0F766E" noShadow />
+              <TornBanner tone="sage" icon="lorc/checked-shield" testID="spire-boss-passive-claimed-banner">
                 <Text style={st.claimedStripText}>
                   {run.scalingPassive
                     ? `${getScalingPassive(run.scalingPassive)?.name ?? 'Passive'} equipped for the rest of your climb!`
                     : 'Scaling passive skipped.'}
                 </Text>
-              </View>
+              </TornBanner>
             ) : (
               <View style={{ gap: 8 }}>
                 {passiveChoices.map((def, i) => {
-                  const accent = def.accent ?? '#0F766E';
+                  const accent = def.accent ?? PAPER.teal;
                   const matchingCount = def.synergyTags.filter(t => beltAttrSet.has(t)).length;
                   return (
                     <SpireTactilePressable
@@ -1234,6 +1303,7 @@ const SpireRewardScreen: React.FC<Props> = ({
                       }}
                       style={[st.passiveChoiceCard, { borderColor: accent }]}
                     >
+                      <View pointerEvents="none" style={st.passiveCardStitch} />
                       <View style={st.evoCardHead}>
                         <View style={[st.passiveChoiceIcon, { backgroundColor: accent }]}>
                           <Icon name={def.icon} size={18} color={COLORS.canvasWhite} noShadow />
@@ -1252,12 +1322,12 @@ const SpireRewardScreen: React.FC<Props> = ({
                                   style={[
                                     st.synergyPill,
                                     {
-                                      backgroundColor: matched ? meta.paleBg : '#F3F4F6',
-                                      borderColor: matched ? meta.color : '#CBD5E1',
+                                      backgroundColor: matched ? meta.paleBg : PAPER.creamMuted,
+                                      borderColor: matched ? meta.color : PAPER.kraftDark,
                                     },
                                   ]}
                                 >
-                                  <Icon name={meta.icon} size={10} color={matched ? meta.color : TONE.spent} noShadow />
+                                  <Icon name={meta.icon} size={10} color={matched ? meta.color : PAPER.inkMuted} noShadow />
                                   <Text style={st.synergyPillText}>
                                     {matched ? `${meta.label} ✓` : meta.label}
                                   </Text>
@@ -1278,10 +1348,11 @@ const SpireRewardScreen: React.FC<Props> = ({
                   );
                 })}
                 {onSkipPassive && (
-                  <Btn
+                  <StitchedButton
                     testID="spire-boss-passive-skip"
-                    small
-                    variant="ghost"
+                    variant="cream"
+                    size="sm"
+                    fullWidth
                     label="Skip Passive"
                     onPress={() => {
                       sfx('click');
@@ -1292,7 +1363,7 @@ const SpireRewardScreen: React.FC<Props> = ({
                 )}
               </View>
             )}
-          </View>
+          </PaperSurface>
         )}
 
         {/* Belt bar (visible on weapon / skill / evolution / passive pages so player sees live belt changes) */}
@@ -1325,11 +1396,12 @@ const ClaimedWeaponBanner: React.FC<{ name: string | null }> = ({ name }) => {
   }, [reduced, s]);
   const anim = useAnimatedStyle(() => ({ transform: [{ scale: s.value }] }));
   return (
-    <Animated.View style={[st.claimedWeaponCard, anim]} testID="spire-weapon-claimed-banner">
-      <Icon name="lorc/checked-shield" size={18} color="#0F766E" noShadow />
-      <Text style={st.claimedStripText}>
-        {name ? `${name} added to your belt!` : 'Weapon choice resolved.'}
-      </Text>
+    <Animated.View style={anim} testID="spire-weapon-claimed-banner">
+      <TornBanner tone="sage" icon="lorc/checked-shield">
+        <Text style={st.claimedStripText}>
+          {name ? `${name} added to your belt!` : 'Weapon choice resolved.'}
+        </Text>
+      </TornBanner>
     </Animated.View>
   );
 };
@@ -1345,24 +1417,26 @@ const st = StyleSheet.create({
   },
   stagePill: {
     borderRadius: 999,
-    borderWidth: 1,
-    borderColor: 'rgba(255, 253, 245, 0.25)',
-    backgroundColor: 'rgba(255, 253, 245, 0.1)',
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+    borderColor: 'rgba(255, 250, 238, 0.3)',
+    backgroundColor: 'rgba(86, 69, 55, 0.55)',
     paddingHorizontal: 10,
-    paddingVertical: 4,
+    paddingVertical: 4.5,
   },
   stagePillActive: {
-    backgroundColor: COLORS.actionYellow,
-    borderColor: INK,
+    borderStyle: 'solid',
+    backgroundColor: PAPER.gold,
+    borderColor: PAPER.goldEdge,
   },
-  stagePillDone: { backgroundColor: '#CCFBF1', borderColor: '#0F766E' },
-  stagePillText: { fontSize: 11, fontWeight: '900', color: '#E9DFD2' },
-  stagePillTextActive: { color: INK },
-  stagePillTextDone: { color: '#0F766E' },
-  sectionCard: {
-    backgroundColor: COLORS.paperBeige,
-    borderRadius: 12,
-    padding: 12,
+  stagePillDone: { backgroundColor: PAPER.sageHeader, borderColor: PAPER.teal, borderStyle: 'solid' },
+  stagePillText: { fontFamily: DISPLAY_FONT, fontSize: 11, fontWeight: '900', color: PAPER.creamDeep },
+  stagePillTextActive: { color: PAPER.ink },
+  stagePillTextDone: { color: PAPER.tealDark },
+  draftTapeHost: { position: 'relative', paddingTop: 5 },
+  draftTape: { position: 'absolute', top: -1, alignSelf: 'center', zIndex: 8 },
+  sectionCardInner: {
+    padding: 13,
     gap: 10,
   },
   secHead: {
@@ -1385,51 +1459,52 @@ const st = StyleSheet.create({
     alignItems: 'center',
     gap: 6,
   },
-  secTitle: {
-    flexShrink: 1,
-    fontSize: 11,
-    fontWeight: '900',
-    letterSpacing: 1.2,
-    color: TONE.spent,
-  },
   fullPill: {
-    backgroundColor: '#FEF3C7',
-    borderRadius: 5,
+    backgroundColor: PAPER.goldBanner,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: PAPER.goldDark,
+    borderRadius: 6,
     paddingHorizontal: 6,
     paddingVertical: 1.5,
   },
-  fullPillText: { fontSize: 10, fontWeight: '900', letterSpacing: 0.5, color: '#92400E' },
+  fullPillText: { fontFamily: DISPLAY_FONT, fontSize: 10, fontWeight: '900', letterSpacing: 0.5, color: '#6D460A' },
   rerollBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: COLORS.canvasWhite,
+    backgroundColor: PAPER.cream,
     borderRadius: 8,
     borderWidth: 1.5,
     borderBottomWidth: 2.5,
-    borderColor: INK,
+    borderColor: PAPER.kraftRim,
+    borderBottomColor: PAPER.kraftDark,
     paddingHorizontal: 9,
     paddingVertical: 5,
+    ...PAPER_SHADOW.sm,
   },
   freeRerollBtn: {
-    backgroundColor: '#FEF3C7',
-    borderColor: '#B45309',
+    backgroundColor: PAPER.goldBanner,
+    borderColor: PAPER.goldDark,
+    borderBottomColor: PAPER.goldEdge,
   },
-  rerollText: { fontSize: 11.5, fontWeight: '900', color: INK, fontVariant: ['tabular-nums'] },
+  rerollText: { fontFamily: BODY_FONT, fontSize: 11.5, fontWeight: '900', color: PAPER.ink, fontVariant: ['tabular-nums'] },
   pickBtn: {
-    backgroundColor: COLORS.actionYellow,
+    backgroundColor: PAPER.gold,
     borderRadius: 8,
     borderWidth: 1.5,
     borderBottomWidth: 3.5,
-    borderColor: INK,
+    borderColor: PAPER.goldEdge,
+    borderBottomColor: '#9B7012',
     paddingHorizontal: 11,
     paddingVertical: 7,
     minWidth: 64,
     alignItems: 'center',
+    ...PAPER_SHADOW.sm,
   },
-  pickBtnText: { fontSize: 12, fontWeight: '900', color: INK },
+  pickBtnText: { fontFamily: DISPLAY_FONT, fontSize: 12, fontWeight: '900', color: PAPER.ink },
   synergyStrip: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingLeft: 6, paddingVertical: 1 },
-  synergyText: { flexShrink: 1, fontSize: 11, fontWeight: '800' },
+  synergyText: { flexShrink: 1, fontFamily: BODY_FONT, fontSize: 11, fontWeight: '800' },
   synergyPill: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1439,63 +1514,75 @@ const st = StyleSheet.create({
     paddingHorizontal: 7,
     paddingVertical: 2,
   },
-  synergyPillText: { fontSize: 10.5, fontWeight: '800', color: INK },
+  synergyPillText: { fontFamily: BODY_FONT, fontSize: 10.5, fontWeight: '800', color: INK },
   clashBox: {
-    backgroundColor: '#FFFBEB',
+    backgroundColor: '#FBF2D6',
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: PAPER.goldDark,
     borderRadius: 8,
     paddingHorizontal: 9,
     paddingVertical: 6,
     gap: 2,
   },
-  clashText: { fontSize: 11.5, fontWeight: '800', color: '#92400E', lineHeight: 16 },
-  claimedStrip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 7,
-    backgroundColor: '#CCFBF1',
-    borderRadius: 10,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-  },
-  claimedWeaponCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    backgroundColor: '#CCFBF1',
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-  },
-  claimedStripText: { flex: 1, fontSize: 12.5, fontWeight: '900', color: '#115E59' },
-  evoSub: { fontSize: 12, color: TONE.spent, lineHeight: 16 },
+  clashText: { fontFamily: BODY_FONT, fontSize: 11.5, fontWeight: '800', color: '#7C4B0C', lineHeight: 16 },
+  claimedStripText: { flex: 1, fontFamily: BODY_FONT, fontSize: 12.5, fontWeight: '900', color: PAPER.tealDark },
+  evoSub: { fontFamily: BODY_FONT, fontSize: 12, color: PAPER.inkMuted, lineHeight: 16 },
   evoCard: {
-    backgroundColor: '#F5F3FF',
+    position: 'relative',
+    backgroundColor: '#F4EEFB',
     borderRadius: 12,
     borderWidth: 1.5,
     borderBottomWidth: 3.5,
-    borderColor: '#6D28D9',
-    padding: 10,
+    borderColor: '#7C4DB3',
+    borderBottomColor: '#5B328A',
+    padding: 11,
     gap: 5,
+    ...PAPER_SHADOW.sm,
+  },
+  evoCardStitch: {
+    position: 'absolute',
+    top: 3.5,
+    right: 3.5,
+    bottom: 3.5,
+    left: 3.5,
+    borderRadius: 8,
+    borderWidth: 1.1,
+    borderStyle: 'dashed',
+    borderColor: 'rgba(109, 40, 217, 0.28)',
   },
   evoCardHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  evoCardTitle: { fontSize: 14, fontWeight: '900', color: INK },
-  evoCardParent: { fontSize: 11.5, fontWeight: '800', color: '#5B21B6' },
+  evoCardTitle: { fontFamily: DISPLAY_FONT, fontSize: 14, fontWeight: '900', color: PAPER.ink },
+  evoCardParent: { fontFamily: BODY_FONT, fontSize: 11.5, fontWeight: '800', color: '#5B21B6' },
   awakenPill: {
     backgroundColor: '#6D28D9',
     borderRadius: 7,
     paddingHorizontal: 10,
     paddingVertical: 5,
   },
-  awakenPillText: { fontSize: 11.5, fontWeight: '900', color: COLORS.canvasWhite },
-  evoCardCond: { fontSize: 11.5, fontWeight: '800', color: '#4C1D95' },
-  evoCardTagline: { fontSize: 12, color: INK, opacity: 0.88, lineHeight: 16 },
+  awakenPillText: { fontFamily: DISPLAY_FONT, fontSize: 11.5, fontWeight: '900', color: COLORS.canvasWhite },
+  evoCardCond: { fontFamily: BODY_FONT, fontSize: 11.5, fontWeight: '800', color: '#4C1D95' },
+  evoCardTagline: { fontFamily: BODY_FONT, fontSize: 12, color: PAPER.inkMuted, lineHeight: 16 },
   passiveChoiceCard: {
-    backgroundColor: '#FFFDF8',
+    position: 'relative',
+    backgroundColor: PAPER.cream,
     borderRadius: 12,
     borderWidth: 1.5,
     borderBottomWidth: 3.5,
-    padding: 10,
+    padding: 11,
     gap: 6,
+    ...PAPER_SHADOW.sm,
+  },
+  passiveCardStitch: {
+    position: 'absolute',
+    top: 3.5,
+    right: 3.5,
+    bottom: 3.5,
+    left: 3.5,
+    borderRadius: 8,
+    borderWidth: 1.1,
+    borderStyle: 'dashed',
+    borderColor: PAPER.stitchDark,
   },
   passiveChoiceIcon: {
     width: 32,
@@ -1511,30 +1598,18 @@ const st = StyleSheet.create({
     gap: 4,
   },
   passiveMatchNote: {
+    fontFamily: BODY_FONT,
     fontSize: 11,
     fontWeight: '900',
     color: TONE.upside,
   },
-  coopReadyStrip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    backgroundColor: '#CCFBF1',
-    borderRadius: 8,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-  },
-  coopReadyText: { fontSize: 11.5, fontWeight: '900', color: '#115E59' },
-  confirmSkipBox: {
-    backgroundColor: '#FFFBEB',
-    borderRadius: 10,
-    borderWidth: 1.5,
-    borderColor: '#D97706',
-    padding: 10,
+  coopBannerInner: { justifyContent: 'center', paddingVertical: 4 },
+  coopReadyText: { fontFamily: BODY_FONT, fontSize: 11.5, fontWeight: '900', color: PAPER.tealDark },
+  confirmSkipInner: {
+    padding: 11,
     gap: 8,
   },
-  confirmSkipText: { fontSize: 12, fontWeight: '800', color: '#92400E', lineHeight: 17 },
+  confirmSkipText: { fontFamily: BODY_FONT, fontSize: 12, fontWeight: '800', color: '#7C4B0C', lineHeight: 17 },
   footerRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
 });
 

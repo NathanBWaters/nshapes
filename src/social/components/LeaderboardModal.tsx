@@ -22,16 +22,25 @@ import {
   TextInput,
   TouchableOpacity,
   View,
+  useWindowDimensions,
 } from 'react-native';
 import Animated from 'react-native-reanimated';
+import { Path, Svg } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { CharacterName, Weapon } from '@/types';
 import Icon, { type IconName } from '@/components/Icon';
 import { FighterAvatar } from '@/components/fighters';
 import { WeaponAvatar } from '@/components/weapons';
 import { MotionModal } from '@/components/MotionModal';
+import {
+  CorrugatedFrame,
+  PaperSticker,
+  PaperTextureLayer,
+  ScallopedHeader,
+  WashiTape,
+} from '@/components/papercraft';
 import { useModalMotion } from '@/components/ScreenTransition';
-import { COLORS } from '@/utils/colors';
+import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { copyToClipboard } from '@/utils/clipboard';
 import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
 import { sfx } from '@/audio';
@@ -124,6 +133,9 @@ function podiumStyleForRank(rank: number) {
   return null;
 }
 
+const TORN_BOTTOM_PATH =
+  'M 0 0 L 320 0 L 320 4.5 L 304 6.2 L 288 3.9 L 272 6.5 L 254 4.2 L 236 6.1 L 218 4.0 L 200 6.4 L 182 4.3 L 164 6.2 L 146 3.8 L 128 6.5 L 110 4.2 L 92 6.1 L 74 3.9 L 56 6.4 L 38 4.4 L 20 6.0 L 0 4.5 Z';
+
 const LeaderboardModal: React.FC<Props> = ({
   visible,
   initialScope,
@@ -139,6 +151,12 @@ const LeaderboardModal: React.FC<Props> = ({
   testID = 'leaderboard-modal',
 }) => {
   const insets = useSafeAreaInsets();
+  const { width: winW, height: winH } = useWindowDimensions();
+  const sheetInnerHeight = Math.max(
+    320,
+    Math.min(750, Math.floor((winH - insets.top - insets.bottom - 16) * 0.9) - 18),
+  );
+  const headerTitleMaxW = Math.max(106, Math.min(220, winW - 216));
   const todayUtc = useMemo(() => getTodayUtcDate(), []);
   const defaultScope = initialScope || adventureLeaderboardScope('1-1');
 
@@ -491,133 +509,172 @@ const LeaderboardModal: React.FC<Props> = ({
         pointerEvents={closing ? 'none' : 'auto'}
       >
         <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, st.backdropScrim, backdropStyle]} />
-        <Animated.View style={[st.sheet, panelStyle]}>
-          {/* Tactile Gold Header */}
-          <View style={st.header}>
-            <View style={st.headerTrophyBadge}>
-              <Icon name="lorc/trophy" size={18} color="#92400E" noShadow />
-            </View>
-            <View style={{ flex: 1, minWidth: 0 }}>
-              <Text style={st.eyebrow} numberOfLines={1}>
-                {scopeLocked ? lockedScopeMeta.eyebrow : 'ALL MODES & LEVELS'}
-              </Text>
-              <Text style={st.title} numberOfLines={1} testID="leaderboard-modal-title">
-                {scopeLocked ? lockedScopeMeta.title : 'Leaderboards'}
-              </Text>
-            </View>
-            <TouchableOpacity
-              testID="leaderboard-friends-btn"
-              onPress={() => {
-                sfx('click');
-                setFriendsDrawerOpen(o => !o);
-              }}
-              hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
-              style={[st.headerPill, friendsDrawerOpen && st.headerPillActive]}
-              activeOpacity={0.85}
-              accessibilityRole="button"
-              accessibilityLabel={`Friends list (${friendCount})`}
-            >
-              <Icon name="lorc/two-shadows" size={14} color={friendsDrawerOpen ? COLORS.canvasWhite : INK} noShadow />
-              <Text style={[st.headerPillText, friendsDrawerOpen && st.headerPillTextActive]}>
-                Friends ({friendCount})
-              </Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              testID="leaderboard-close"
-              onPress={() => {
+        <Animated.View style={[st.sheetWrap, panelStyle]}>
+          <CorrugatedFrame
+            framePadding={7}
+            corrugatedDepth={6}
+            innerTone="creamDeep"
+            showStackedPages={false}
+            style={st.frameOuter}
+            innerStyle={[st.frameInner, { height: sheetInnerHeight }]}
+          >
+            <PaperTextureLayer tone="cream" opacity={0.55} />
+
+            {/* Scalloped Sunny-Gold Construction-Paper Header */}
+            <ScallopedHeader
+              tone="gold"
+              title=""
+              closeTestID="leaderboard-close"
+              onClose={() => {
                 sfx('click');
                 onClose();
               }}
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-              style={st.closeBtn}
-              accessibilityRole="button"
-              accessibilityLabel="Close leaderboards"
-            >
-              <Icon name="lorc/cross-mark" size={15} color={INK} noShadow />
-            </TouchableOpacity>
-          </View>
+              leftSlot={
+                <View style={[st.headerLeftGroup, { maxWidth: headerTitleMaxW }]}>
+                  <PaperSticker borderPx={2} showShadow>
+                    <Icon name="lorc/trophy" size={24} color="#C48812" noShadow />
+                  </PaperSticker>
+                  <View style={st.headerTitleCol}>
+                    <Text style={st.eyebrow} numberOfLines={1}>
+                      {scopeLocked ? lockedScopeMeta.eyebrow : 'ALL MODES & LEVELS'}
+                    </Text>
+                    <Text style={st.title} numberOfLines={1} testID="leaderboard-modal-title">
+                      {scopeLocked ? lockedScopeMeta.title : 'Leaderboards'}
+                    </Text>
+                  </View>
+                </View>
+              }
+              rightSlot={
+                <TouchableOpacity
+                  testID="leaderboard-friends-btn"
+                  onPress={() => {
+                    sfx('click');
+                    setFriendsDrawerOpen(o => !o);
+                  }}
+                  hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
+                  style={[st.headerPill, PAPER_SHADOW.sm, friendsDrawerOpen && st.headerPillActive]}
+                  activeOpacity={0.85}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Friends list (${friendCount})`}
+                >
+                  <View
+                    pointerEvents="none"
+                    style={[st.pillStitch, friendsDrawerOpen && st.pillStitchLight]}
+                  />
+                  <Icon
+                    name="lorc/two-shadows"
+                    size={13}
+                    color={friendsDrawerOpen ? COLORS.canvasWhite : PAPER.ink}
+                    noShadow
+                  />
+                  <Text style={[st.headerPillText, friendsDrawerOpen && st.headerPillTextActive]}>
+                    Friends ({friendCount})
+                  </Text>
+                </TouchableOpacity>
+              }
+            />
 
           <Animated.View style={[{ flex: 1, minHeight: 0 }, contentStyle]}>
-            {/* Slim Profile & Username Onboarding / Quick-Edit Bar */}
+            {/* Torn-Edge Cream Player Identity Strip + Kraft Washi-Taped Friend Code */}
             {!hasCustomName ? (
-              <View style={st.usernamePromptBar} testID="leaderboard-username-prompt">
-                <TouchableOpacity
-                  testID="social-name-edit-trigger"
-                  onPress={() => {
-                    sfx('click');
-                    setUsernameModalOpen(true);
-                  }}
-                  style={st.promptIdentityBtn}
-                  activeOpacity={0.85}
-                  hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
-                  accessibilityRole="button"
-                  accessibilityLabel="Set your custom leaderboard username"
-                >
-                  <FighterAvatar
-                    character={selfFighter}
-                    size={30}
-                    framed
-                    animate={false}
-                    closeup="face"
-                  />
-                  <View style={st.promptTextCol}>
-                    <Text style={st.promptHeadline} numberOfLines={1}>
-                      Playing as {selfNameSafe}
-                    </Text>
-                    <Text style={st.promptSub} numberOfLines={1}>
-                      Set a username for all your scores
-                    </Text>
-                  </View>
-                  <View style={st.setNameChip}>
-                    <Icon name="delapouite/scroll-quill" size={13} color={INK} noShadow />
-                    <Text style={st.setNameChipText}>Set Name</Text>
-                  </View>
-                </TouchableOpacity>
+              <View style={st.identityStripWrap}>
+                <View style={st.usernamePromptBar} testID="leaderboard-username-prompt">
+                  <TouchableOpacity
+                    testID="social-name-edit-trigger"
+                    onPress={() => {
+                      sfx('click');
+                      setUsernameModalOpen(true);
+                    }}
+                    style={st.promptIdentityBtn}
+                    activeOpacity={0.85}
+                    hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
+                    accessibilityRole="button"
+                    accessibilityLabel="Set your custom leaderboard username"
+                  >
+                    <FighterAvatar
+                      character={selfFighter}
+                      size={32}
+                      animate={false}
+                      closeup="face"
+                      showStandeeBase={false}
+                    />
+                    <View style={st.promptTextCol}>
+                      <Text style={st.promptHeadline} numberOfLines={1}>
+                        Playing as {selfNameSafe}
+                      </Text>
+                      <Text style={st.promptSub} numberOfLines={1}>
+                        Set a username for all your scores
+                      </Text>
+                    </View>
+                    <View style={st.setNameChip}>
+                      <View pointerEvents="none" style={st.pillStitch} />
+                      <Icon name="delapouite/scroll-quill" size={12} color={PAPER.ink} noShadow />
+                      <Text style={st.setNameChipText}>Set Name</Text>
+                    </View>
+                  </TouchableOpacity>
+                </View>
+                <View pointerEvents="none" style={st.tornEdgeStrip}>
+                  <Svg width="100%" height={7} viewBox="0 0 320 8" preserveAspectRatio="none">
+                    <Path d={TORN_BOTTOM_PATH} fill={PAPER.cream} />
+                  </Svg>
+                </View>
               </View>
             ) : (
-              <View style={st.profileBar}>
-                <TouchableOpacity
-                  testID="social-name-edit-trigger"
-                  onPress={() => {
-                    sfx('click');
-                    setUsernameModalOpen(true);
-                  }}
-                  style={st.profileIdentity}
-                  activeOpacity={0.8}
-                  hitSlop={{ top: 8, bottom: 8, left: 4, right: 6 }}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Edit username ${selfNameSafe}`}
-                >
-                  <FighterAvatar
-                    character={selfFighter}
-                    size={30}
-                    framed
-                    animate={false}
-                    closeup="face"
-                  />
-                  <Text style={st.profileName} numberOfLines={1}>
-                    {selfNameSafe}
-                  </Text>
-                  <View style={st.editPill}>
-                    <Icon name="delapouite/scroll-quill" size={12} color={COLORS.tealSurface} noShadow />
-                    <Text style={st.editHint}>Edit</Text>
-                  </View>
-                </TouchableOpacity>
-
-                {profile && (
+              <View style={st.identityStripWrap}>
+                <View style={st.profileBar}>
                   <TouchableOpacity
-                    testID="social-invite-top"
-                    onPress={handleInviteFriend}
-                    style={st.codeChip}
-                    activeOpacity={0.85}
-                    hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
+                    testID="social-name-edit-trigger"
+                    onPress={() => {
+                      sfx('click');
+                      setUsernameModalOpen(true);
+                    }}
+                    style={st.profileIdentity}
+                    activeOpacity={0.8}
+                    hitSlop={{ top: 8, bottom: 8, left: 4, right: 6 }}
                     accessibilityRole="button"
-                    accessibilityLabel={`Share friend code ${formatFriendCodeDisplay(profile.friendCode)}`}
+                    accessibilityLabel={`Edit username ${selfNameSafe}`}
                   >
-                    <Text style={st.codeChipLabel}>CODE {formatFriendCodeDisplay(profile.friendCode)}</Text>
-                    <Icon name="lorc/star-swirl" size={12} color={INK} noShadow />
+                    <FighterAvatar
+                      character={selfFighter}
+                      size={32}
+                      animate={false}
+                      closeup="face"
+                      showStandeeBase={false}
+                    />
+                    <Text style={st.profileName} numberOfLines={1}>
+                      {selfNameSafe}
+                    </Text>
+                    <View style={st.editPill}>
+                      <View pointerEvents="none" style={st.pillStitchLight} />
+                      <Icon name="delapouite/scroll-quill" size={11} color={COLORS.canvasWhite} noShadow />
+                      <Text style={st.editHint}>Edit</Text>
+                    </View>
                   </TouchableOpacity>
-                )}
+
+                  {profile && (
+                    <View style={st.tapedCodeWrap}>
+                      <WashiTape variant="cream" angle={-42} width={22} height={11} style={st.codeTapeLeft} />
+                      <TouchableOpacity
+                        testID="social-invite-top"
+                        onPress={handleInviteFriend}
+                        style={st.codeChip}
+                        activeOpacity={0.85}
+                        hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Share friend code ${formatFriendCodeDisplay(profile.friendCode)}`}
+                      >
+                        <Text style={st.codeChipLabel}>CODE {formatFriendCodeDisplay(profile.friendCode)}</Text>
+                        <Icon name="delapouite/ticket" size={12} color={PAPER.ink} noShadow />
+                      </TouchableOpacity>
+                      <WashiTape variant="cream" angle={42} width={22} height={11} style={st.codeTapeRight} />
+                    </View>
+                  )}
+                </View>
+                <View pointerEvents="none" style={st.tornEdgeStrip}>
+                  <Svg width="100%" height={7} viewBox="0 0 320 8" preserveAspectRatio="none">
+                    <Path d={TORN_BOTTOM_PATH} fill={PAPER.cream} />
+                  </Svg>
+                </View>
               </View>
             )}
 
@@ -761,6 +818,10 @@ const LeaderboardModal: React.FC<Props> = ({
                     style={[st.scopeBtn, scopeMode === 'adventure' && st.scopeBtnOn]}
                     hitSlop={{ top: 4, bottom: 4, left: 2, right: 2 }}
                   >
+                    <View
+                      pointerEvents="none"
+                      style={[st.scopeStitch, scopeMode === 'adventure' && st.scopeStitchOn]}
+                    />
                     <Text style={[st.scopeText, scopeMode === 'adventure' && st.scopeTextOn]} numberOfLines={1}>
                       Adventure
                     </Text>
@@ -774,6 +835,10 @@ const LeaderboardModal: React.FC<Props> = ({
                     style={[st.scopeBtn, scopeMode === 'daily_summit' && st.scopeBtnOn]}
                     hitSlop={{ top: 4, bottom: 4, left: 2, right: 2 }}
                   >
+                    <View
+                      pointerEvents="none"
+                      style={[st.scopeStitch, scopeMode === 'daily_summit' && st.scopeStitchOn]}
+                    />
                     <Text style={[st.scopeText, scopeMode === 'daily_summit' && st.scopeTextOn]} numberOfLines={1}>
                       Daily Summit
                     </Text>
@@ -787,6 +852,10 @@ const LeaderboardModal: React.FC<Props> = ({
                     style={[st.scopeBtn, scopeMode === 'summit' && st.scopeBtnOn]}
                     hitSlop={{ top: 4, bottom: 4, left: 2, right: 2 }}
                   >
+                    <View
+                      pointerEvents="none"
+                      style={[st.scopeStitch, scopeMode === 'summit' && st.scopeStitchOn]}
+                    />
                     <Text style={[st.scopeText, scopeMode === 'summit' && st.scopeTextOn]} numberOfLines={1}>
                       Starfall Summit
                     </Text>
@@ -979,26 +1048,29 @@ const LeaderboardModal: React.FC<Props> = ({
                       testID={`leaderboard-row-${entry.rank}`}
                       style={[
                         st.entryCard,
+                        PAPER_SHADOW.sm,
                         entry.rank === 1 && st.entryCardFirst,
                         entry.isSelf && st.entryCardSelf,
                       ]}
                     >
+                      <View pointerEvents="none" style={st.entryCardStitch} />
                       <View style={st.entryTop}>
-                        {/* Distinct Podium Rank Medallion */}
+                        {/* Stitched Gold/Silver/Bronze Podium Rank Medallion */}
                         <View style={[st.rankBadge, podiumStyle]}>
+                          <View pointerEvents="none" style={st.rankBadgeStitch} />
                           {entry.rank === 1 && (
                             <Icon name="lorc/crown" size={11} color="#78350F" noShadow />
                           )}
                           <Text style={st.rankText}>#{entry.rank}</Text>
                         </View>
 
-                        {/* Frozen Run Appearance Avatar (never leaks viewer cosmetics!) */}
+                        {/* Frozen Run Appearance Die-Cut Sticker Avatar (never leaks viewer cosmetics!) */}
                         <FighterAvatar
                           character={entry.fighter as CharacterName}
-                          size={38}
-                          framed
+                          size={40}
                           animate={false}
                           closeup="face"
+                          showStandeeBase={false}
                           loadoutOverride={frozenWardrobe}
                         />
 
@@ -1058,7 +1130,7 @@ const LeaderboardModal: React.FC<Props> = ({
 
                       {/* Player Build Strip (weapons tappable -> single WeaponExplainer.tsx) */}
                       {weapons.length > 0 && (
-                        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={st.buildStrip}>
+                        <View style={st.buildStrip}>
                           {weapons.map((bw, idx) => {
                             const weapon = getArmoryWeapon(bw.id);
                             if (!weapon) return null;
@@ -1075,24 +1147,24 @@ const LeaderboardModal: React.FC<Props> = ({
                                 accessibilityRole="button"
                                 accessibilityLabel={`Inspect ${weapon.name}`}
                               >
-                                <WeaponAvatar weapon={weapon} size={18} />
+                                <WeaponAvatar weapon={weapon} size={16} />
                                 <Text style={st.weaponBadgeText} numberOfLines={1}>
                                   {weapon.name}
                                   {bw.level > 1 ? ` L${bw.level}` : ''}
                                 </Text>
                                 {bw.evolutionId && (
-                                  <Icon name="delapouite/sparkles" size={11} color="#7C3AED" noShadow />
+                                  <Icon name="delapouite/sparkles" size={10} color="#B45309" noShadow />
                                 )}
                               </TouchableOpacity>
                             );
                           })}
                           {skillCount > 0 && (
                             <View style={st.skillCountPill}>
-                              <Icon name="lorc/flat-star" size={11} color={INK} noShadow />
+                              <Icon name="lorc/flat-star" size={10} color={INK} noShadow />
                               <Text style={st.skillCountText}>{skillCount} skills</Text>
                             </View>
                           )}
-                        </ScrollView>
+                        </View>
                       )}
 
                       {/* Unified 1-Tap Actions: Watch Replay & Clip · Copy Build · Challenge · Moderate */}
@@ -1104,6 +1176,7 @@ const LeaderboardModal: React.FC<Props> = ({
                             onPress={() => handleWatchEntry(entry)}
                             style={[
                               st.rowBtn,
+                              st.rowBtnWatch,
                               entry.hasRecording && st.rowBtnTeal,
                               (!entry.hasRecording || loadingReplayId === entry.replayId) && st.rowBtnDisabled,
                             ]}
@@ -1114,7 +1187,7 @@ const LeaderboardModal: React.FC<Props> = ({
                           >
                             <Icon
                               name="delapouite/eye-target"
-                              size={14}
+                              size={12}
                               color={entry.hasRecording ? COLORS.canvasWhite : INK}
                               noShadow
                             />
@@ -1123,6 +1196,7 @@ const LeaderboardModal: React.FC<Props> = ({
                                 st.rowBtnText,
                                 entry.hasRecording && st.rowBtnTextLight,
                               ]}
+                              numberOfLines={1}
                             >
                               {loadingReplayId === entry.replayId ? 'Loading…' : 'Watch'}
                             </Text>
@@ -1132,14 +1206,14 @@ const LeaderboardModal: React.FC<Props> = ({
                           <TouchableOpacity
                             testID={`leaderboard-copy-${entry.rank}`}
                             onPress={() => handleCopyBuild(entry)}
-                            style={st.rowBtn}
+                            style={[st.rowBtn, st.rowBtnCopy]}
                             hitSlop={{ top: 4, bottom: 4, left: 2, right: 2 }}
                             activeOpacity={0.85}
                             accessibilityRole="button"
                             accessibilityLabel={`Copy ${safeName}'s build`}
                           >
-                            <Icon name="lorc/belt-buckles" size={13} color={INK} noShadow />
-                            <Text style={st.rowBtnText}>Copy Build</Text>
+                            <Icon name="lorc/belt-buckles" size={12} color={INK} noShadow />
+                            <Text style={st.rowBtnText} numberOfLines={1}>Copy Build</Text>
                           </TouchableOpacity>
                         )}
                         {onChallengeEntry && !entry.isSelf && (
@@ -1149,14 +1223,14 @@ const LeaderboardModal: React.FC<Props> = ({
                               sfx('confirm');
                               onChallengeEntry(entry);
                             }}
-                            style={[st.rowBtn, st.rowBtnGold]}
+                            style={[st.rowBtn, st.rowBtnChallenge, st.rowBtnGold]}
                             hitSlop={{ top: 4, bottom: 4, left: 2, right: 2 }}
                             activeOpacity={0.85}
                             accessibilityRole="button"
                             accessibilityLabel={`Challenge ${safeName}`}
                           >
-                            <Icon name="lorc/crossed-swords" size={13} color={INK} noShadow />
-                            <Text style={st.rowBtnText}>Challenge</Text>
+                            <Icon name="lorc/crossed-swords" size={12} color={INK} noShadow />
+                            <Text style={st.rowBtnText} numberOfLines={1}>Challenge</Text>
                           </TouchableOpacity>
                         )}
                         {!entry.isSelf && (
@@ -1172,7 +1246,7 @@ const LeaderboardModal: React.FC<Props> = ({
                             accessibilityRole="button"
                             accessibilityLabel={`Hide or report ${safeName}`}
                           >
-                            <Icon name="lorc/laser-warning" size={14} color="#78716C" noShadow />
+                            <Icon name="lorc/laser-warning" size={13} color="#78716C" noShadow />
                           </TouchableOpacity>
                         )}
                       </View>
@@ -1182,16 +1256,21 @@ const LeaderboardModal: React.FC<Props> = ({
               )}
             </ScrollView>
 
-            {/* Sticky Self-Rank Bar when ranked below visible slice */}
+            {/* Sticky Riveted Charcoal Self-Rank Banner when ranked below visible slice */}
             {resolvedSelfEntry &&
               !resolvedVisibleEntries.some(e => e.playerId === resolvedSelfEntry.playerId) && (
                 <View style={st.selfBar} testID="leaderboard-self-bar">
+                  <View pointerEvents="none" style={st.selfBarStitch} />
+                  <View pointerEvents="none" style={[st.brassRivet, st.rivetTL]} />
+                  <View pointerEvents="none" style={[st.brassRivet, st.rivetTR]} />
+                  <View pointerEvents="none" style={[st.brassRivet, st.rivetBL]} />
+                  <View pointerEvents="none" style={[st.brassRivet, st.rivetBR]} />
                   <FighterAvatar
                     character={resolvedSelfEntry.fighter as CharacterName}
-                    size={28}
-                    framed
+                    size={30}
                     animate={false}
                     closeup="face"
+                    showStandeeBase={false}
                     loadoutOverride={resolveFrozenWardrobe(resolvedSelfEntry.appearance)}
                   />
                   <View style={{ flex: 1, minWidth: 0 }}>
@@ -1214,12 +1293,14 @@ const LeaderboardModal: React.FC<Props> = ({
                     accessibilityRole="button"
                     accessibilityLabel="Edit your username"
                   >
-                    <Icon name="delapouite/scroll-quill" size={13} color={INK} noShadow />
+                    <View pointerEvents="none" style={st.pillStitch} />
+                    <Icon name="delapouite/scroll-quill" size={12} color={PAPER.ink} noShadow />
                     <Text style={st.selfBarEditText}>Edit Name</Text>
                   </TouchableOpacity>
                 </View>
               )}
           </Animated.View>
+          </CorrugatedFrame>
         </Animated.View>
       </View>
 
@@ -1389,55 +1470,43 @@ const st = StyleSheet.create({
     paddingHorizontal: 10,
   },
   backdropScrim: {
-    backgroundColor: 'rgba(18,18,18,0.74)',
+    backgroundColor: 'rgba(24, 18, 14, 0.74)',
   },
-  sheet: {
+  sheetWrap: {
     width: '100%',
-    maxWidth: 488,
-    height: '90%',
-    maxHeight: 760,
-    backgroundColor: COLORS.paperBeige,
-    borderRadius: 18,
-    borderWidth: 3,
-    borderBottomWidth: 6,
-    borderColor: INK,
+    maxWidth: 496,
+  },
+  frameOuter: {
+    width: '100%',
+  },
+  frameInner: {
     overflow: 'hidden',
   },
-  header: {
+  headerLeftGroup: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    backgroundColor: COLORS.actionYellow,
-    borderBottomWidth: 2,
-    borderColor: INK,
+    minWidth: 0,
   },
-  headerTrophyBadge: {
-    width: 34,
-    height: 34,
-    borderRadius: 10,
-    borderWidth: 2,
-    borderColor: INK,
-    backgroundColor: COLORS.ivoryCard,
-    alignItems: 'center',
-    justifyContent: 'center',
+  headerTitleCol: {
+    flexShrink: 1,
+    minWidth: 0,
   },
   eyebrow: {
-    fontFamily: BODY_FONT,
-    fontSize: 11,
+    fontFamily: DISPLAY_FONT,
+    fontSize: 10.5,
     fontWeight: '800',
-    letterSpacing: 0.8,
-    color: INK,
-    opacity: 0.78,
+    letterSpacing: 0.9,
+    color: '#6E5015',
   },
   title: {
     fontFamily: DISPLAY_FONT,
-    fontSize: 17,
+    fontSize: 18,
     fontWeight: '900',
-    color: INK,
+    color: PAPER.ink,
   },
   headerPill: {
+    position: 'relative',
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
@@ -1446,38 +1515,61 @@ const st = StyleSheet.create({
     paddingVertical: 5,
     borderRadius: 999,
     borderWidth: 1.5,
-    borderBottomWidth: 3,
-    borderColor: INK,
-    backgroundColor: COLORS.canvasWhite,
+    borderBottomWidth: 2.5,
+    borderColor: PAPER.goldEdge,
+    backgroundColor: PAPER.cream,
   },
   headerPillActive: {
-    backgroundColor: COLORS.tealSurface,
+    backgroundColor: PAPER.teal,
+    borderColor: PAPER.tealDark,
   },
   headerPillText: {
-    fontFamily: BODY_FONT,
+    fontFamily: DISPLAY_FONT,
     fontSize: 11.5,
-    fontWeight: '900',
-    color: INK,
+    fontWeight: '800',
+    color: PAPER.ink,
   },
   headerPillTextActive: {
     color: COLORS.canvasWhite,
   },
-  closeBtn: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    borderWidth: 2,
-    borderColor: INK,
-    backgroundColor: COLORS.canvasWhite,
-    alignItems: 'center',
-    justifyContent: 'center',
+  pillStitch: {
+    position: 'absolute',
+    top: 2.5,
+    right: 2.5,
+    bottom: 2.5,
+    left: 2.5,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: PAPER.stitchDark,
+  },
+  pillStitchLight: {
+    position: 'absolute',
+    top: 2.5,
+    right: 2.5,
+    bottom: 2.5,
+    left: 2.5,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: PAPER.stitchLight,
+  },
+  identityStripWrap: {
+    position: 'relative',
+    marginTop: -6,
+    zIndex: 4,
+  },
+  tornEdgeStrip: {
+    width: '100%',
+    height: 7,
+    marginTop: -0.5,
+    overflow: 'hidden',
   },
   usernamePromptBar: {
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-    backgroundColor: '#FFFBEB',
-    borderBottomWidth: 1.5,
-    borderColor: '#E5C453',
+    paddingHorizontal: 12,
+    paddingTop: 10,
+    paddingBottom: 6,
+    backgroundColor: PAPER.cream,
   },
   promptIdentityBtn: {
     flexDirection: 'row',
@@ -1490,45 +1582,45 @@ const st = StyleSheet.create({
     minWidth: 0,
   },
   promptHeadline: {
-    fontFamily: BODY_FONT,
-    fontSize: 12.5,
+    fontFamily: DISPLAY_FONT,
+    fontSize: 13,
     fontWeight: '900',
-    color: INK,
+    color: PAPER.ink,
   },
   promptSub: {
     fontFamily: BODY_FONT,
     fontSize: 11,
     fontWeight: '700',
-    color: '#78350F',
+    color: '#7A5416',
   },
   setNameChip: {
+    position: 'relative',
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    paddingHorizontal: 10,
+    paddingHorizontal: 11,
     paddingVertical: 6,
-    borderRadius: 9,
+    borderRadius: 999,
     borderWidth: 1.5,
     borderBottomWidth: 3,
-    borderColor: INK,
-    backgroundColor: COLORS.actionYellow,
+    borderColor: PAPER.goldEdge,
+    backgroundColor: PAPER.gold,
   },
   setNameChipText: {
-    fontFamily: BODY_FONT,
+    fontFamily: DISPLAY_FONT,
     fontSize: 11.5,
     fontWeight: '900',
-    color: INK,
+    color: PAPER.ink,
   },
   profileBar: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 8,
-    paddingHorizontal: 10,
-    paddingVertical: 7,
-    backgroundColor: COLORS.ivoryCard,
-    borderBottomWidth: 1.5,
-    borderColor: '#DDD6CA',
+    paddingHorizontal: 12,
+    paddingTop: 10,
+    paddingBottom: 5,
+    backgroundColor: PAPER.cream,
   },
   profileIdentity: {
     flex: 1,
@@ -1539,46 +1631,69 @@ const st = StyleSheet.create({
     minHeight: 34,
   },
   profileName: {
-    fontFamily: BODY_FONT,
-    fontSize: 13.5,
+    fontFamily: DISPLAY_FONT,
+    fontSize: 15,
     fontWeight: '900',
-    color: INK,
+    color: PAPER.ink,
     flexShrink: 1,
   },
   editPill: {
+    position: 'relative',
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 3,
-    paddingHorizontal: 7,
-    paddingVertical: 3,
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
     borderRadius: 999,
     borderWidth: 1.5,
-    borderColor: '#99F6E4',
-    backgroundColor: '#F0FDFA',
+    borderBottomWidth: 2.5,
+    borderColor: PAPER.tealDark,
+    backgroundColor: PAPER.teal,
+    ...PAPER_SHADOW.sm,
   },
   editHint: {
-    fontFamily: BODY_FONT,
+    fontFamily: DISPLAY_FONT,
     fontSize: 11,
     fontWeight: '900',
-    color: COLORS.tealSurface,
+    color: COLORS.canvasWhite,
+  },
+  tapedCodeWrap: {
+    position: 'relative',
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 6,
+  },
+  codeTapeLeft: {
+    position: 'absolute',
+    left: -5,
+    top: '50%',
+    marginTop: -6,
+    zIndex: 4,
+  },
+  codeTapeRight: {
+    position: 'absolute',
+    right: -5,
+    top: '50%',
+    marginTop: -6,
+    zIndex: 4,
   },
   codeChip: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
-    backgroundColor: '#FEF3C7',
-    borderWidth: 1.5,
-    borderBottomWidth: 2.5,
-    borderColor: INK,
-    borderRadius: 8,
-    paddingHorizontal: 8,
+    gap: 5,
+    backgroundColor: PAPER.kraftLight,
+    borderWidth: 1.25,
+    borderColor: PAPER.kraftDark,
+    borderRadius: 4,
+    paddingHorizontal: 10,
     paddingVertical: 5,
+    ...PAPER_SHADOW.sm,
   },
   codeChipLabel: {
     fontFamily: MONO_FONT,
     fontSize: 11,
     fontWeight: '900',
-    color: INK,
+    color: PAPER.ink,
     fontVariant: ['tabular-nums'],
   },
   banner: {
@@ -1722,67 +1837,98 @@ const st = StyleSheet.create({
   },
   scopeRow: {
     flexDirection: 'row',
-    gap: 6,
+    alignItems: 'flex-end',
+    gap: 5,
     paddingHorizontal: 10,
-    paddingTop: 8,
+    paddingTop: 6,
+    borderBottomWidth: 2,
+    borderBottomColor: '#36312C',
   },
   scopeBtn: {
+    position: 'relative',
     flex: 1,
-    minHeight: 34,
+    minHeight: 36,
     paddingHorizontal: 6,
-    paddingVertical: 6,
-    borderRadius: 8,
+    paddingVertical: 7,
+    borderTopLeftRadius: 10,
+    borderTopRightRadius: 10,
+    borderBottomLeftRadius: 0,
+    borderBottomRightRadius: 0,
     borderWidth: 1.5,
-    borderBottomWidth: 3,
-    borderColor: INK,
-    backgroundColor: COLORS.canvasWhite,
+    borderBottomWidth: 0,
+    borderColor: '#D0C0A4',
+    backgroundColor: PAPER.cream,
     alignItems: 'center',
     justifyContent: 'center',
   },
   scopeBtnOn: {
-    backgroundColor: INK,
+    backgroundColor: '#36312C',
+    borderColor: '#25211D',
+    paddingVertical: 8,
+    marginBottom: -2,
+    zIndex: 2,
+  },
+  scopeStitch: {
+    position: 'absolute',
+    top: 3,
+    left: 3,
+    right: 3,
+    bottom: 2,
+    borderTopLeftRadius: 7,
+    borderTopRightRadius: 7,
+    borderTopWidth: 1,
+    borderLeftWidth: 1,
+    borderRightWidth: 1,
+    borderBottomWidth: 0,
+    borderStyle: 'dashed',
+    borderColor: PAPER.stitchDark,
+  },
+  scopeStitchOn: {
+    borderColor: 'rgba(249, 223, 123, 0.45)',
   },
   scopeText: {
-    fontFamily: BODY_FONT,
+    fontFamily: DISPLAY_FONT,
     fontSize: 11.5,
     fontWeight: '900',
-    color: INK,
+    color: PAPER.ink,
   },
   scopeTextOn: {
-    color: COLORS.actionYellow,
+    color: PAPER.goldLight,
   },
   levelStrip: {
-    maxHeight: 38,
-    marginTop: 6,
+    maxHeight: 40,
+    marginTop: 7,
   },
   levelStripContent: {
     paddingHorizontal: 10,
-    gap: 5,
+    gap: 6,
     alignItems: 'center',
   },
   levelChip: {
     minHeight: 30,
-    paddingHorizontal: 10,
+    paddingHorizontal: 11,
     paddingVertical: 4,
     borderRadius: 999,
     borderWidth: 1.5,
-    borderColor: '#B8B0A4',
-    backgroundColor: COLORS.canvasWhite,
+    borderStyle: 'dashed',
+    borderColor: '#C4B193',
+    backgroundColor: PAPER.cream,
     justifyContent: 'center',
+    ...PAPER_SHADOW.sm,
   },
   levelChipOn: {
-    borderColor: INK,
-    backgroundColor: COLORS.actionYellow,
+    borderColor: PAPER.goldEdge,
+    backgroundColor: PAPER.gold,
   },
   levelChipText: {
     fontFamily: MONO_FONT,
     fontSize: 11.5,
     fontWeight: '800',
-    color: '#57534E',
+    color: PAPER.inkMuted,
     fontVariant: ['tabular-nums'],
   },
   levelChipTextOn: {
-    color: INK,
+    color: PAPER.ink,
     fontWeight: '900',
   },
   filterRow: {
@@ -1796,11 +1942,12 @@ const st = StyleSheet.create({
   },
   segmented: {
     flexDirection: 'row',
-    borderRadius: 8,
+    borderRadius: 9,
     borderWidth: 1.5,
-    borderColor: INK,
+    borderColor: '#CBB89A',
     overflow: 'hidden',
-    backgroundColor: COLORS.canvasWhite,
+    backgroundColor: PAPER.cream,
+    ...PAPER_SHADOW.sm,
   },
   segBtn: {
     minHeight: 32,
@@ -1809,13 +1956,13 @@ const st = StyleSheet.create({
     justifyContent: 'center',
   },
   segBtnOn: {
-    backgroundColor: COLORS.tealSurface,
+    backgroundColor: PAPER.teal,
   },
   segText: {
-    fontFamily: BODY_FONT,
+    fontFamily: DISPLAY_FONT,
     fontSize: 11.5,
     fontWeight: '900',
-    color: INK,
+    color: PAPER.ink,
   },
   segTextOn: {
     color: COLORS.canvasWhite,
@@ -1823,29 +1970,32 @@ const st = StyleSheet.create({
   metricRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 4,
+    gap: 5,
   },
   metricPill: {
     minHeight: 32,
-    paddingHorizontal: 8,
+    paddingHorizontal: 9,
     paddingVertical: 5,
-    borderRadius: 8,
+    borderRadius: 9,
     borderWidth: 1.5,
-    borderColor: INK,
-    backgroundColor: COLORS.canvasWhite,
+    borderStyle: 'dashed',
+    borderColor: '#C4B193',
+    backgroundColor: PAPER.cream,
     justifyContent: 'center',
+    ...PAPER_SHADOW.sm,
   },
   metricPillOn: {
-    backgroundColor: COLORS.actionYellow,
+    borderColor: PAPER.goldEdge,
+    backgroundColor: PAPER.gold,
   },
   metricText: {
-    fontFamily: BODY_FONT,
+    fontFamily: DISPLAY_FONT,
     fontSize: 11,
     fontWeight: '900',
-    color: INK,
+    color: PAPER.ink,
   },
   metricTextOn: {
-    color: INK,
+    color: PAPER.ink,
   },
   listContent: {
     paddingHorizontal: 10,
@@ -1972,49 +2122,76 @@ const st = StyleSheet.create({
     color: INK,
   },
   entryCard: {
-    backgroundColor: COLORS.canvasWhite,
+    position: 'relative',
+    backgroundColor: PAPER.cream,
     borderRadius: 13,
-    borderWidth: 2,
-    borderBottomWidth: 4,
-    borderColor: INK,
-    padding: 9,
+    borderWidth: 1.5,
+    borderBottomWidth: 3,
+    borderColor: '#D1C0A5',
+    padding: 10,
     gap: 8,
   },
+  entryCardStitch: {
+    position: 'absolute',
+    top: 3.5,
+    right: 3.5,
+    bottom: 3.5,
+    left: 3.5,
+    borderRadius: 9.5,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: 'rgba(92, 68, 44, 0.25)',
+  },
   entryCardFirst: {
-    backgroundColor: '#FFFDF5',
-    borderColor: INK,
+    backgroundColor: '#FFFBF0',
+    borderColor: PAPER.goldDark,
   },
   entryCardSelf: {
-    backgroundColor: '#F0FDFA',
-    borderColor: COLORS.tealSurface,
+    backgroundColor: '#EAF7F4',
+    borderColor: PAPER.teal,
   },
   entryTop: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: 7,
   },
   rankBadge: {
-    minWidth: 30,
-    minHeight: 28,
-    borderRadius: 8,
+    position: 'relative',
+    minWidth: 34,
+    minHeight: 32,
+    borderRadius: 9,
     borderWidth: 1.5,
     borderBottomWidth: 2.5,
-    borderColor: INK,
-    backgroundColor: COLORS.paperBeige,
+    borderColor: '#C5B49A',
+    backgroundColor: PAPER.creamDeep,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 4,
+    paddingHorizontal: 5,
     paddingVertical: 2,
     gap: 1,
   },
+  rankBadgeStitch: {
+    position: 'absolute',
+    top: 2,
+    right: 2,
+    bottom: 2,
+    left: 2,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: PAPER.stitchDark,
+  },
   rankBadgeGold: {
-    backgroundColor: COLORS.actionYellow,
+    backgroundColor: PAPER.gold,
+    borderColor: PAPER.goldEdge,
   },
   rankBadgeSilver: {
-    backgroundColor: '#E2E8F0',
+    backgroundColor: '#E5E1D8',
+    borderColor: '#A8A298',
   },
   rankBadgeBronze: {
-    backgroundColor: '#FDBA74',
+    backgroundColor: '#E2B07E',
+    borderColor: '#A87443',
   },
   rankText: {
     fontFamily: MONO_FONT,
@@ -2104,97 +2281,117 @@ const st = StyleSheet.create({
   },
   buildStrip: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
-    gap: 5,
+    gap: 4,
   },
   weaponBadge: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    minHeight: 28,
-    paddingHorizontal: 7,
-    paddingVertical: 3,
-    borderRadius: 8,
+    minHeight: 24,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 999,
     borderWidth: 1.25,
-    borderColor: '#C4BCB0',
-    backgroundColor: COLORS.paperBeige,
+    borderStyle: 'dashed',
+    borderColor: PAPER.kraftDark,
+    backgroundColor: PAPER.creamDeep,
   },
   weaponBadgeEvo: {
-    borderColor: '#7C3AED',
-    backgroundColor: '#F5F3FF',
+    borderColor: PAPER.kraftDark,
+    backgroundColor: '#FAF2DF',
   },
   weaponBadgeText: {
+    flexShrink: 1,
     fontFamily: BODY_FONT,
     fontSize: 11,
     fontWeight: '800',
-    color: INK,
-    maxWidth: 108,
+    color: PAPER.ink,
+    maxWidth: 152,
   },
   skillCountPill: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 3,
-    minHeight: 28,
-    paddingHorizontal: 7,
-    paddingVertical: 3,
-    borderRadius: 8,
+    minHeight: 24,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 999,
     backgroundColor: '#FEF3C7',
     borderWidth: 1.25,
-    borderColor: '#D97706',
+    borderStyle: 'dashed',
+    borderColor: PAPER.goldDark,
   },
   skillCountText: {
     fontFamily: BODY_FONT,
     fontSize: 11,
     fontWeight: '900',
-    color: INK,
+    color: PAPER.ink,
   },
   entryActions: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: 4,
   },
   rowBtn: {
     flex: 1,
-    minHeight: 36,
+    minWidth: 0,
+    minHeight: 34,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 5,
-    paddingHorizontal: 8,
-    paddingVertical: 6,
+    gap: 3.5,
+    paddingHorizontal: 5,
+    paddingVertical: 5,
     borderRadius: 9,
     borderWidth: 1.5,
     borderBottomWidth: 3,
-    borderColor: INK,
-    backgroundColor: COLORS.paperBeige,
+    borderColor: PAPER.kraftDark,
+    backgroundColor: PAPER.creamDeep,
+    ...PAPER_SHADOW.sm,
+  },
+  rowBtnWatch: {
+    flex: 0.9,
+  },
+  rowBtnCopy: {
+    flex: 1.24,
+  },
+  rowBtnChallenge: {
+    flex: 1.12,
   },
   rowBtnTeal: {
-    backgroundColor: COLORS.tealSurface,
+    backgroundColor: PAPER.teal,
+    borderColor: PAPER.tealDark,
   },
   rowBtnGold: {
-    backgroundColor: COLORS.actionYellow,
+    backgroundColor: PAPER.gold,
+    borderColor: PAPER.goldEdge,
   },
   rowBtnDisabled: {
     opacity: 0.45,
   },
   rowBtnText: {
-    fontFamily: BODY_FONT,
-    fontSize: 11.5,
+    flexShrink: 1,
+    fontFamily: DISPLAY_FONT,
+    fontSize: 11,
     fontWeight: '900',
-    color: INK,
+    color: PAPER.ink,
   },
   rowBtnTextLight: {
     color: COLORS.canvasWhite,
   },
   moderateBtn: {
-    width: 36,
-    height: 36,
+    width: 32,
+    height: 34,
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: 9,
     borderWidth: 1.5,
-    borderColor: '#D6CFC4',
-    backgroundColor: COLORS.paperBeige,
+    borderStyle: 'dashed',
+    borderColor: '#C5B397',
+    backgroundColor: PAPER.creamDeep,
+    flexShrink: 0,
   },
   blockedSection: {
     marginTop: 4,
@@ -2229,49 +2426,76 @@ const st = StyleSheet.create({
     backgroundColor: COLORS.paperBeige,
   },
   selfBar: {
+    position: 'relative',
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    backgroundColor: COLORS.walnutFrame,
+    gap: 9,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    backgroundColor: '#2B2622',
     borderTopWidth: 2,
-    borderColor: INK,
+    borderColor: '#1B1714',
   },
+  selfBarStitch: {
+    position: 'absolute',
+    top: 4,
+    right: 4,
+    bottom: 4,
+    left: 4,
+    borderRadius: 4,
+    borderWidth: 1.25,
+    borderStyle: 'dashed',
+    borderColor: 'rgba(242, 199, 68, 0.5)',
+  },
+  brassRivet: {
+    position: 'absolute',
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: '#D8A94B',
+    borderWidth: 1,
+    borderColor: '#7A5817',
+    zIndex: 4,
+  },
+  rivetTL: { top: 6, left: 6 },
+  rivetTR: { top: 6, right: 6 },
+  rivetBL: { bottom: 6, left: 6 },
+  rivetBR: { bottom: 6, right: 6 },
   selfBarName: {
-    fontFamily: BODY_FONT,
-    fontSize: 12.5,
+    fontFamily: DISPLAY_FONT,
+    fontSize: 13,
     fontWeight: '900',
-    color: COLORS.canvasWhite,
+    color: PAPER.cream,
   },
   selfBarStat: {
     fontFamily: MONO_FONT,
     fontSize: 11.5,
     fontWeight: '800',
-    color: COLORS.actionYellow,
+    color: PAPER.goldLight,
     fontVariant: ['tabular-nums'],
   },
   selfBarEditBtn: {
+    position: 'relative',
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 8,
+    paddingHorizontal: 11,
+    paddingVertical: 7,
+    borderRadius: 9,
     borderWidth: 1.5,
     borderBottomWidth: 3,
-    borderColor: INK,
-    backgroundColor: COLORS.actionYellow,
+    borderColor: PAPER.goldEdge,
+    backgroundColor: PAPER.gold,
   },
   selfBarEditText: {
-    fontFamily: BODY_FONT,
+    fontFamily: DISPLAY_FONT,
     fontSize: 11.5,
     fontWeight: '900',
-    color: INK,
+    color: PAPER.ink,
   },
   subOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(18,18,18,0.72)',
+    backgroundColor: 'rgba(24, 18, 14, 0.72)',
     alignItems: 'center',
     justifyContent: 'center',
     padding: 16,
@@ -2280,13 +2504,15 @@ const st = StyleSheet.create({
     width: '100%',
     maxWidth: 400,
     maxHeight: '90%',
-    backgroundColor: COLORS.ivoryCard,
+    backgroundColor: PAPER.cream,
     borderRadius: 16,
     borderWidth: 3,
-    borderColor: INK,
+    borderBottomWidth: 5,
+    borderColor: PAPER.kraftRim,
     padding: 14,
     gap: 10,
     overflow: 'hidden',
+    ...PAPER_SHADOW.lg,
   },
   subScroll: {
     flexShrink: 1,

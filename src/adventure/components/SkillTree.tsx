@@ -23,10 +23,17 @@ import Icon from '@/components/Icon';
 import { AnimatedInkLine } from '@/components/InkStrokeDraw';
 import { FighterAvatar } from '@/components/fighters';
 import { MotionModal } from '@/components/MotionModal';
+import {
+  PaperRibbon,
+  PaperSurface,
+  PaperTextureLayer,
+  StitchedButton,
+  WashiTape,
+} from '@/components/papercraft';
 import { useModalMotion } from '@/components/ScreenTransition';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
-import { COLORS, RADIUS } from '@/utils/colors';
-import { MONO_FONT } from '@/utils/fonts';
+import { COLORS, PAPER, PAPER_SHADOW, RADIUS } from '@/utils/colors';
+import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
 import { BTN_PRESS, EASE, MS, OVERLAP, SCALE, SPRING, STAYS } from '@/utils/motion';
 import { sfx } from '@/audio';
 import type { CharacterName } from '@/types';
@@ -57,17 +64,17 @@ import {
   type NodeStatus,
 } from '../progress';
 import { LivingBreath } from './CompanionBubble';
-import { Btn, INK, TONE } from './ui';
+import { INK, TONE } from './ui';
 import { SpotlightHelpButton, SpotlightPortalHost, SpotlightTarget, useSpotlightOptional, useSpotlightTarget } from '@/spotlight';
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
-const STAR = '#E0A800';
+const STAR = PAPER.gold;
 const COLS = 7;
 /** Map width before the first layout pass (and in tests, where layout never runs) */
 const DEFAULT_WIDTH = 340;
-const LINE = '#8A7B6B';
-const LINE_OWNED = COLORS.actionYellow;
+const LINE = '#9C866E';
+const LINE_OWNED = PAPER.gold;
 
 interface Props {
   save: AdventureSave;
@@ -103,6 +110,7 @@ export const StarPool: React.FC<{ save: AdventureSave; fighter?: CharacterName; 
   const label = fighter ? `${value} of ${of} stars left for ${fighter}` : `${value} of ${of} stars earned`;
   return (
     <View testID={testID} style={st.pool} accessibilityLabel={label}>
+      <View pointerEvents="none" style={st.poolStitch} />
       <Text style={st.poolGlyph}>★</Text>
       <Text style={st.poolText}>{value}</Text>
       <Text style={st.poolSub}>/ {of}</Text>
@@ -259,8 +267,19 @@ const SkillTree: React.FC<Props> = ({ save, fighter, onChange, onBack, scrollRef
   return (
     <View style={st.root} testID={`skill-tree-${fighter}`}>
       {!hideHeader && (
-        <View style={st.head}>
+        <PaperSurface
+          tone="cream"
+          stitched
+          stitchInset={3}
+          elevation="sm"
+          radius={12}
+          borderWidth={1.75}
+          borderColor={PAPER.kraftRim}
+          style={st.headSurface}
+          contentStyle={st.head}
+        >
           <TouchableOpacity testID="skill-tree-back" onPress={() => { sfx('back'); onBack(); }} style={st.back} accessibilityLabel="Back to fighters">
+            <View pointerEvents="none" style={st.backStitch} />
             <Icon name="ui/back-arrow" size={18} color={INK} noShadow />
           </TouchableOpacity>
           <LivingBreath seedKey={`skill-head-${fighter}`} size={36}>
@@ -276,7 +295,7 @@ const SkillTree: React.FC<Props> = ({ save, fighter, onChange, onBack, scrollRef
           <SpotlightTarget id="skill:stars">
             <StarPool save={save} fighter={fighter} testID="skill-tree-stars" />
           </SpotlightTarget>
-        </View>
+        </PaperSurface>
       )}
 
       {spentHere > 0 && (
@@ -284,37 +303,55 @@ const SkillTree: React.FC<Props> = ({ save, fighter, onChange, onBack, scrollRef
           <Text style={st.respecHint} numberOfLines={1}>
             {spentHere}/{ACTIVE_TREE_CAP}★ spent · free refunds
           </Text>
-          <TouchableOpacity
+          <StitchedButton
             testID="skill-respec-top"
+            variant="cream"
+            size="sm"
+            icon="lorc/recycle"
+            label={`Respec +${spentHere}★`}
+            accessibilityLabel={`Free Respec: refund all ${spentHere} stars on ${fighter}`}
             onPress={() => {
               sfx('coin');
               setSelectedId(null);
               setLastBuy(null);
               onChange(refundFighter(save, fighter));
             }}
-            style={st.respecTopBtn}
-            activeOpacity={0.85}
-            accessibilityRole="button"
-            accessibilityLabel={`Free Respec: refund all ${spentHere} stars on ${fighter}`}
-          >
-            <Icon name="lorc/recycle" size={12} color={INK} noShadow />
-            <Text style={st.respecTopText}>Respec +{spentHere}★</Text>
-          </TouchableOpacity>
+          />
         </View>
       )}
 
       {spentHere >= Math.ceil(ACTIVE_TREE_CAP * 0.5) && (
-        <View style={st.capacityBox} testID="skill-tree-capacity">
+        <PaperSurface
+          testID="skill-tree-capacity"
+          tone="cream"
+          stitched
+          stitchInset={3}
+          elevation="sm"
+          radius={12}
+          borderWidth={1.75}
+          borderColor={PAPER.kraftRim}
+          contentStyle={st.capacityBox}
+        >
           <View style={st.capacityHead}>
             <Text style={st.capacityLabel}>SKILL LIMIT</Text>
             <Text style={st.capacityValue}>{spentHere} / {ACTIVE_TREE_CAP}★</Text>
           </View>
           <CapacityBar ratio={capRatio} atCap={spentHere >= ACTIVE_TREE_CAP} reduced={reduced} />
-        </View>
+        </PaperSurface>
       )}
 
       {archetypes.length > 0 && (
         <View style={st.archWrap} testID="skill-archetypes">
+          <View style={st.archHeaderRow}>
+            <PaperRibbon
+              tone="gold"
+              size="xs"
+              notches="both"
+              stitched
+              icon="lorc/tree-branch"
+              label="BUILD BRANCHES"
+            />
+          </View>
           <View style={st.archRow}>
             {archetypes.map(a => {
               const on = a.id === activeArchetypeId;
@@ -332,10 +369,11 @@ const SkillTree: React.FC<Props> = ({ save, fighter, onChange, onBack, scrollRef
                   accessibilityState={{ selected: on }}
                   style={[
                     st.archPill,
-                    { borderColor: on ? a.color : 'rgba(233, 223, 210, 0.28)' },
+                    { borderColor: on ? PAPER.ink : PAPER.walnutBorder },
                     on && { backgroundColor: a.color },
                   ]}
                 >
+                  {on && <View pointerEvents="none" style={st.archPillStitch} />}
                   <View style={[st.archDot, { backgroundColor: on ? COLORS.canvasWhite : a.color }]} />
                   <Text style={[st.archPillText, on && st.archPillTextOn]} numberOfLines={1}>{a.label}</Text>
                   {ownedInArch > 0 && (
@@ -357,21 +395,30 @@ const SkillTree: React.FC<Props> = ({ save, fighter, onChange, onBack, scrollRef
             )}
           </View>
           {activeArchetype && (
-            <View
+            <PaperSurface
               testID="skill-archetype-summary"
-              style={st.archSummary}
+              tone="cream"
+              stitched
+              stitchInset={3}
+              elevation="sm"
+              radius={11}
+              borderWidth={1.75}
+              borderColor={activeArchetype.color}
+              contentStyle={st.archSummary}
             >
               <View style={[st.archSummaryDot, { backgroundColor: activeArchetype.color }]} />
               <Text style={st.archSummaryText}>
                 <Text style={st.archSummaryTitle}>{activeArchetype.label}: </Text>
                 {activeArchetype.summary}
               </Text>
-            </View>
+            </PaperSurface>
           )}
         </View>
       )}
 
       <View style={[st.map, { height: g.height }]} onLayout={onLayout} testID="skill-map">
+        <PaperTextureLayer tone="walnut" opacity={0.82} borderRadius={12} />
+        <View pointerEvents="none" style={st.mapStitch} />
         <Svg width={width} height={g.height} style={StyleSheet.absoluteFill}>
           {lines.map(l => {
             const a = g.center(l.a), b = g.center(l.b);
@@ -385,7 +432,7 @@ const SkillTree: React.FC<Props> = ({ save, fighter, onChange, onBack, scrollRef
               : l.lit
                 ? LINE_OWNED
                 : l.frontier
-                  ? '#E9DFD2'
+                  ? PAPER.creamDeep
                   : LINE;
             return (
               <Line
@@ -445,6 +492,10 @@ const SkillTree: React.FC<Props> = ({ save, fighter, onChange, onBack, scrollRef
                 accessibilityLabel={`${p.name}, passive, free. Tap to read`}
                 style={[st.rootNode, { width: g.root, height: g.root, borderRadius: g.root / 2 }]}
               >
+                <View
+                  pointerEvents="none"
+                  style={[st.rootNodeStitch, { borderRadius: Math.max(4, g.root / 2 - 4) }]}
+                />
                 <Icon name={p.icon} size={Math.round(g.root * 0.5)} color={INK} />
               </TouchableOpacity>
               <View style={st.rootLabelPill} pointerEvents="none">
@@ -486,23 +537,24 @@ const SkillTree: React.FC<Props> = ({ save, fighter, onChange, onBack, scrollRef
       </View>
 
       <View style={st.legend}>
-        <Legend color={COLORS.logicTeal} label="Owned" />
-        <Legend color={COLORS.actionYellow} label="Can buy" />
-        <Legend color="#7A6B5D" label="Locked" />
-        <Legend color="#DC2626" label="1♥ Glass" />
+        <Legend color={PAPER.teal} label="Owned" />
+        <Legend color={PAPER.gold} label="Can buy" />
+        <Legend color="#8C7762" label="Locked" />
+        <Legend color={PAPER.crimson} label="1♥ Glass" />
         <Legend color={INK} label="◆ Big Upgrade" diamond />
       </View>
 
       {spentHere > 0 && (
-        <Btn
-          testID="skill-refund-fighter"
-          small
-          variant="secondary"
-          icon="lorc/recycle"
-          label={`Refund all ${spentHere}★`}
-          onPress={() => { sfx('coin'); setSelectedId(null); setLastBuy(null); onChange(refundFighter(save, fighter)); }}
-          style={{ alignSelf: 'center' }}
-        />
+        <View style={{ alignSelf: 'center' }}>
+          <StitchedButton
+            testID="skill-refund-fighter"
+            size="sm"
+            variant="cream"
+            icon="lorc/recycle"
+            label={`Refund all ${spentHere}★`}
+            onPress={() => { sfx('coin'); setSelectedId(null); setLastBuy(null); onChange(refundFighter(save, fighter)); }}
+          />
+        </View>
       )}
 
       {detailNode && (
@@ -684,22 +736,36 @@ const PassiveDetail: React.FC<{
       >
         <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, st.sheetBackdrop, backdropStyle]} />
         <TouchableOpacity style={StyleSheet.absoluteFill} disabled={closing} onPress={onClose} accessibilityLabel="Close passive details" />
-        <Animated.View style={[st.detail, panelStyle]} testID="skill-passive-detail">
-          <Animated.View style={[st.detailBodyWrap, contentStyle]}>
-            <View style={st.detailHead}>
-              <View style={[st.passiveIcon, { backgroundColor: COLORS.actionYellow }]}>
-                <Icon name={passive.icon} size={18} color={INK} />
+        <Animated.View style={[st.detailHost, panelStyle]} testID="skill-passive-detail">
+          <WashiTape variant="gold" angle={-6} width={52} height={14} opacity={0.86} style={st.detailTape} />
+          <PaperSurface
+            tone="cream"
+            stitched
+            stitchInset={5}
+            elevation="lg"
+            radius={DETAIL_OUTER_RADIUS}
+            borderWidth={2}
+            borderColor={PAPER.kraftRim}
+            style={st.detailCardSurface}
+            contentStyle={st.detailCardContent}
+          >
+            <Animated.View style={[st.detailBodyWrap, contentStyle]}>
+              <View style={st.detailHead}>
+                <View style={[st.passiveIcon, { backgroundColor: PAPER.gold, borderColor: PAPER.goldEdge }]}>
+                  <Icon name={passive.icon} size={18} color={INK} />
+                </View>
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <Text style={st.detailName} numberOfLines={1}>{passive.name}</Text>
+                  <Text style={st.detailMeta}>Innate passive · Always active</Text>
+                </View>
+                <TouchableOpacity onPress={onClose} style={st.back} accessibilityLabel="Close passive details">
+                  <View pointerEvents="none" style={st.backStitch} />
+                  <Text style={st.closeGlyph}>✕</Text>
+                </TouchableOpacity>
               </View>
-              <View style={{ flex: 1, minWidth: 0 }}>
-                <Text style={st.detailName} numberOfLines={1}>{passive.name}</Text>
-                <Text style={st.detailMeta}>Innate passive · Always active</Text>
-              </View>
-              <TouchableOpacity onPress={onClose} style={st.back} accessibilityLabel="Close passive details">
-                <Text style={{ fontWeight: '900', color: INK }}>✕</Text>
-              </TouchableOpacity>
-            </View>
-            <Text style={st.detailText}>{passive.text}</Text>
-          </Animated.View>
+              <Text style={st.detailText}>{passive.text}</Text>
+            </Animated.View>
+          </PaperSurface>
         </Animated.View>
       </View>
     </MotionModal>
@@ -922,88 +988,115 @@ const NodeDetail: React.FC<{
       >
         <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, st.sheetBackdrop, backdropStyle]} />
         <TouchableOpacity style={StyleSheet.absoluteFill} disabled={closing} onPress={onClose} accessibilityLabel="Close details" />
-        <Animated.View style={[st.detail, panelStyle]} testID="skill-detail">
-          <Animated.View style={[st.detailBodyWrap, contentStyle]}>
-            <View style={st.detailHead}>
-              <View style={st.passiveIcon}><Icon name={node.icon} size={18} color={INK} /></View>
-              <View style={{ flex: 1 }}>
-                <Text style={st.detailName}>{node.name}</Text>
-                <Text style={st.detailMeta}>★{node.cost}{node.requires ? ` · sealed until ${node.requires.starsEarned}★ earned` : ''}</Text>
+        <Animated.View style={[st.detailHost, panelStyle]} testID="skill-detail">
+          <WashiTape variant={glass ? 'lavender' : 'cream'} angle={-5} width={54} height={14} opacity={0.86} style={st.detailTape} />
+          <PaperSurface
+            tone="cream"
+            stitched
+            stitchInset={5}
+            elevation="lg"
+            radius={DETAIL_OUTER_RADIUS}
+            borderWidth={2}
+            borderColor={PAPER.kraftRim}
+            style={st.detailCardSurface}
+            contentStyle={st.detailCardContent}
+          >
+            <Animated.View style={[st.detailBodyWrap, contentStyle]}>
+              <View style={st.detailHead}>
+                <View style={st.passiveIcon}><Icon name={node.icon} size={18} color={INK} /></View>
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <Text style={st.detailName} numberOfLines={2}>{node.name}</Text>
+                  <Text style={st.detailMeta}>★{node.cost}{node.requires ? ` · sealed until ${node.requires.starsEarned}★ earned` : ''}</Text>
+                </View>
+                <TouchableOpacity onPress={onClose} style={st.back} accessibilityLabel="Close details">
+                  <View pointerEvents="none" style={st.backStitch} />
+                  <Text style={st.closeGlyph}>✕</Text>
+                </TouchableOpacity>
               </View>
-              <TouchableOpacity onPress={onClose} style={st.back} accessibilityLabel="Close details">
-                <Text style={{ fontWeight: '900', color: INK }}>✕</Text>
-              </TouchableOpacity>
-            </View>
-            <ScrollView style={st.detailScroll} contentContainerStyle={st.detailScrollContent} bounces={false}>
-              {nodeArchetypes.length > 0 && (
-                <View style={st.detailArchRow}>
-                  {nodeArchetypes.map(a => (
-                    <View key={a.id} style={[st.detailArchPill, { borderColor: a.color }]}>
-                      <View style={[st.archDot, { backgroundColor: a.color }]} />
-                      <Text style={st.detailArchText}>{a.label}</Text>
-                    </View>
-                  ))}
-                </View>
-              )}
-              {glass && (
-                <View style={st.glassBanner} testID="skill-glass-warning">
-                  <Text style={st.glassBannerTitle}>DANGER — 1 HEART ONLY</Text>
-                  <Text style={st.glassBannerSub}>
-                    Locks your health to 1 Heart all fight (can&apos;t be raised by heals or upgrades) in exchange for huge damage!
+              <ScrollView style={st.detailScroll} contentContainerStyle={st.detailScrollContent} bounces={false}>
+                {nodeArchetypes.length > 0 && (
+                  <View style={st.detailArchRow}>
+                    {nodeArchetypes.map(a => (
+                      <View key={a.id} style={[st.detailArchPill, { borderColor: a.color }]}>
+                        <View style={[st.archDot, { backgroundColor: a.color }]} />
+                        <Text style={st.detailArchText}>{a.label}</Text>
+                      </View>
+                    ))}
+                  </View>
+                )}
+                {glass && (
+                  <View style={st.glassBanner} testID="skill-glass-warning">
+                    <PaperRibbon tone="crimson" size="xs" notches="right" stitched label="DANGER — 1 HEART ONLY" />
+                    <Text style={st.glassBannerSub}>
+                      Locks your health to 1 Heart all fight (can&apos;t be raised by heals or upgrades) in exchange for huge damage!
+                    </Text>
+                  </View>
+                )}
+                <Text style={st.detailText}>{node.text}</Text>
+                {exclusivePeers.length > 0 && (
+                  <Text style={st.detailExclusive}>
+                    {`⇄ Pick 1 of ${exclusivePeers.length + 1} ${node.scalingPassiveId ? 'passives' : 'upgrades'} (cannot combine with ${exclusivePeers.map(p => p.name).join(' or ')})`}
                   </Text>
-                </View>
-              )}
-              <Text style={st.detailText}>{node.text}</Text>
-              {exclusivePeers.length > 0 && (
-                <Text style={st.detailExclusive}>
-                  {`⇄ Pick 1 of ${exclusivePeers.length + 1} ${node.scalingPassiveId ? 'passives' : 'upgrades'} (cannot combine with ${exclusivePeers.map(p => p.name).join(' or ')})`}
-                </Text>
-              )}
-              <Text style={st.detailLinks}>Links to: {neighbours.join(', ')}</Text>
+                )}
+                <Text style={st.detailLinks}>Links to: {neighbours.join(', ')}</Text>
+                {status === 'owned' ? (
+                  <Text style={st.detailNote}>
+                    {blockers.length > 0
+                      ? `Owned. Refund ${blockers.map(b => b.name).join(', ')} first: ${blockers.length === 1 ? 'it hangs' : 'they hang'} off this node.`
+                      : 'Owned. It is on in every fight with this fighter.'}
+                  </Text>
+                ) : status === 'exclusive' && activeConflict ? (
+                  <Text style={st.detailNote}>Locked by {activeConflict.name}. Refund {activeConflict.name} first to swap to this {node.scalingPassiveId ? 'passive' : 'upgrade'} (refunds are free).</Text>
+                ) : status === 'atCapacity' ? (
+                  <Text style={st.detailNote}>Skill limit reached ({spentHere}/{ACTIVE_TREE_CAP}★). Refund {spentHere + node.cost - ACTIVE_TREE_CAP}★ elsewhere to slot {node.name} — refunds are free.</Text>
+                ) : status === 'needsLink' ? (
+                  <Text style={st.detailNote}>Buy a node it links to first.</Text>
+                ) : status === 'sealed' ? (
+                  <Text style={st.detailNote}>Sealed until you have earned {node.requires?.starsEarned}★ in all (you have {totalStarsEarned(save)}★).</Text>
+                ) : status === 'needsStars' ? (
+                  <Text style={st.detailNote}>Needs {node.cost}★, {node.fighter} has {availableStars(save, node.fighter)}★ left. Earn more stars on the map or refund some of {node.fighter}'s nodes.</Text>
+                ) : status === 'fighterLocked' ? (
+                  <Text style={st.detailNote}>Unlock this fighter first.</Text>
+                ) : null}
+              </ScrollView>
               {status === 'owned' ? (
-                <Text style={st.detailNote}>
-                  {blockers.length > 0
-                    ? `Owned. Refund ${blockers.map(b => b.name).join(', ')} first: ${blockers.length === 1 ? 'it hangs' : 'they hang'} off this node.`
-                    : 'Owned. It is on in every fight with this fighter.'}
-                </Text>
-              ) : status === 'exclusive' && activeConflict ? (
-                <Text style={st.detailNote}>Locked by {activeConflict.name}. Refund {activeConflict.name} first to swap to this {node.scalingPassiveId ? 'passive' : 'upgrade'} (refunds are free).</Text>
-              ) : status === 'atCapacity' ? (
-                <Text style={st.detailNote}>Skill limit reached ({spentHere}/{ACTIVE_TREE_CAP}★). Refund {spentHere + node.cost - ACTIVE_TREE_CAP}★ elsewhere to slot {node.name} — refunds are free.</Text>
-              ) : status === 'needsLink' ? (
-                <Text style={st.detailNote}>Buy a node it links to first.</Text>
-              ) : status === 'sealed' ? (
-                <Text style={st.detailNote}>Sealed until you have earned {node.requires?.starsEarned}★ in all (you have {totalStarsEarned(save)}★).</Text>
-              ) : status === 'needsStars' ? (
-                <Text style={st.detailNote}>Needs {node.cost}★, {node.fighter} has {availableStars(save, node.fighter)}★ left. Earn more stars on the map or refund some of {node.fighter}'s nodes.</Text>
-              ) : status === 'fighterLocked' ? (
-                <Text style={st.detailNote}>Unlock this fighter first.</Text>
-              ) : null}
-            </ScrollView>
-            {status === 'owned' ? (
-              <Btn testID="skill-refund-node" variant="secondary" icon="lorc/recycle" label={`Refund +${node.cost}★`} disabled={blockers.length > 0} onPress={onRefund} style={{ borderRadius: DETAIL_INNER_RADIUS }} />
-            ) : canQuickSwap && activeConflict ? (
-              <Btn
-                testID="skill-swap-exclusive"
-                icon="lorc/recycle"
-                label={`Swap from ${activeConflict.name} (free)`}
-                style={{ borderRadius: DETAIL_INNER_RADIUS }}
-                onPress={() => onSwapExclusive(activeConflict.id)}
-              />
-            ) : (
-              <SpotlightTarget id="skill:buy-btn" enabled={status === 'buyable'}>
-                <Btn
-                  testID="skill-buy"
-                  label={`Buy for ${node.cost}★`}
-                  disabled={status !== 'buyable'}
-                  style={{ borderRadius: DETAIL_INNER_RADIUS }}
-                  onPress={() => {
-                    onBuy();
-                  }}
+                <StitchedButton
+                  testID="skill-refund-node"
+                  variant="cream"
+                  size="md"
+                  fullWidth
+                  icon="lorc/recycle"
+                  label={`Refund +${node.cost}★`}
+                  disabled={blockers.length > 0}
+                  onPress={onRefund}
                 />
-              </SpotlightTarget>
-            )}
-          </Animated.View>
+              ) : canQuickSwap && activeConflict ? (
+                <StitchedButton
+                  testID="skill-swap-exclusive"
+                  variant="gold"
+                  size="md"
+                  fullWidth
+                  icon="lorc/recycle"
+                  label={`Swap from ${activeConflict.name} (free)`}
+                  onPress={() => onSwapExclusive(activeConflict.id)}
+                />
+              ) : (
+                <SpotlightTarget id="skill:buy-btn" enabled={status === 'buyable'}>
+                  <StitchedButton
+                    testID="skill-buy"
+                    variant="gold"
+                    size="md"
+                    fullWidth
+                    label={`Buy for ${node.cost}★`}
+                    disabled={status !== 'buyable'}
+                    onPress={() => {
+                      onBuy();
+                    }}
+                  />
+                </SpotlightTarget>
+              )}
+            </Animated.View>
+          </PaperSurface>
         </Animated.View>
         <SpotlightPortalHost active={visible && !closing} />
       </View>
@@ -1012,85 +1105,271 @@ const NodeDetail: React.FC<{
 };
 
 const st = StyleSheet.create({
-  root: { gap: 8 },
-  head: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: COLORS.ivoryCard, borderRadius: 10, borderBottomWidth: 2, borderColor: INK, paddingHorizontal: 10, paddingVertical: 8 },
-  back: { width: 32, height: 32, borderRadius: 16, borderWidth: 2, borderColor: INK, alignItems: 'center', justifyContent: 'center', backgroundColor: COLORS.paperBeige },
-  title: { fontWeight: '900', fontSize: 15, color: INK, flexShrink: 1 },
-  sub: { fontFamily: MONO_FONT, fontSize: 11, fontWeight: '700', color: INK, opacity: 0.65, fontVariant: ['tabular-nums'] },
-  pool: { flexDirection: 'row', alignItems: 'baseline', gap: 2, backgroundColor: COLORS.deepOnyx, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },
+  root: { gap: 9 },
+  headSurface: { borderBottomWidth: 3, borderBottomColor: PAPER.kraftRim },
+  head: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 11, paddingVertical: 9 },
+  back: {
+    position: 'relative',
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    borderWidth: 1.75,
+    borderBottomWidth: 3,
+    borderColor: PAPER.kraftRim,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: PAPER.creamDeep,
+  },
+  backStitch: {
+    position: 'absolute',
+    top: 2.5,
+    right: 2.5,
+    bottom: 2.5,
+    left: 2.5,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: PAPER.stitchDark,
+  },
+  closeGlyph: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: INK, fontSize: 13 },
+  title: { fontFamily: DISPLAY_FONT, fontWeight: '900', fontSize: 15.5, color: INK, flexShrink: 1 },
+  sub: { fontFamily: MONO_FONT, fontSize: 11, fontWeight: '700', color: PAPER.inkMuted, fontVariant: ['tabular-nums'] },
+  pool: {
+    position: 'relative',
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    gap: 2,
+    backgroundColor: PAPER.walnut,
+    borderRadius: 999,
+    borderWidth: 1.5,
+    borderBottomWidth: 2.5,
+    borderColor: PAPER.goldDark,
+    paddingHorizontal: 11,
+    paddingVertical: 4,
+    ...PAPER_SHADOW.sm,
+  },
+  poolStitch: {
+    position: 'absolute',
+    top: 2,
+    right: 3,
+    bottom: 2,
+    left: 3,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: 'rgba(249, 223, 123, 0.35)',
+  },
   poolGlyph: { color: STAR, fontSize: 15, fontWeight: '900' },
-  poolText: { fontFamily: MONO_FONT, color: COLORS.canvasWhite, fontWeight: '900', fontSize: 15, fontVariant: ['tabular-nums'] },
-  poolSub: { fontFamily: MONO_FONT, color: '#B9B1A5', fontWeight: '700', fontSize: 11, fontVariant: ['tabular-nums'] },
-  passiveIcon: { width: 30, height: 30, borderRadius: 15, borderWidth: 2, borderColor: INK, backgroundColor: COLORS.canvasWhite, alignItems: 'center', justifyContent: 'center' },
-  map: { width: '100%', backgroundColor: '#3A2F27', borderRadius: 14, borderWidth: 2, borderColor: INK, overflow: 'hidden' },
+  poolText: { fontFamily: MONO_FONT, color: PAPER.cream, fontWeight: '900', fontSize: 15, fontVariant: ['tabular-nums'] },
+  poolSub: { fontFamily: MONO_FONT, color: PAPER.kraftLight, fontWeight: '700', fontSize: 11, fontVariant: ['tabular-nums'] },
+  passiveIcon: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    borderWidth: 1.75,
+    borderColor: PAPER.kraftRim,
+    backgroundColor: PAPER.creamDeep,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  map: {
+    position: 'relative',
+    width: '100%',
+    backgroundColor: '#3B2F25',
+    borderRadius: 14,
+    borderWidth: 2,
+    borderBottomWidth: 4,
+    borderColor: PAPER.kraftRim,
+    overflow: 'hidden',
+    ...PAPER_SHADOW.md,
+  },
+  mapStitch: {
+    position: 'absolute',
+    top: 5,
+    right: 5,
+    bottom: 5,
+    left: 5,
+    borderRadius: 10,
+    borderWidth: 1.25,
+    borderStyle: 'dashed',
+    borderColor: 'rgba(255, 250, 238, 0.2)',
+    zIndex: 1,
+  },
   linkBeamWrap: {
     position: 'absolute',
   },
   burstRing: {
     position: 'absolute',
     borderWidth: 3.5,
-    borderColor: COLORS.actionYellow,
+    borderColor: PAPER.gold,
   },
-  rootWrap: { position: 'absolute', alignItems: 'center', gap: 1.5, zIndex: 2 },
-  rootNode: { backgroundColor: COLORS.actionYellow, borderWidth: 2.5, borderColor: INK, alignItems: 'center', justifyContent: 'center' },
-  rootLabelPill: { backgroundColor: '#241F1C', borderRadius: 6, paddingHorizontal: 6, paddingVertical: 1, maxWidth: '100%' },
-  rootLabel: { fontSize: 11, lineHeight: 13, fontWeight: '900', color: COLORS.actionYellow, textAlign: 'center', flexShrink: 1 },
+  rootWrap: { position: 'absolute', alignItems: 'center', gap: 2, zIndex: 2 },
+  rootNode: {
+    position: 'relative',
+    backgroundColor: PAPER.gold,
+    borderWidth: 2.5,
+    borderColor: PAPER.ink,
+    alignItems: 'center',
+    justifyContent: 'center',
+    ...PAPER_SHADOW.sm,
+  },
+  rootNodeStitch: {
+    position: 'absolute',
+    top: 3,
+    right: 3,
+    bottom: 3,
+    left: 3,
+    borderWidth: 1.1,
+    borderStyle: 'dashed',
+    borderColor: 'rgba(116, 79, 14, 0.5)',
+  },
+  rootLabelPill: {
+    backgroundColor: PAPER.walnut,
+    borderRadius: 7,
+    borderWidth: 1.25,
+    borderColor: PAPER.goldDark,
+    paddingHorizontal: 7,
+    paddingVertical: 1.5,
+    maxWidth: '100%',
+  },
+  rootLabel: { fontFamily: DISPLAY_FONT, fontSize: 11, lineHeight: 13, fontWeight: '900', color: PAPER.goldLight, textAlign: 'center', flexShrink: 1 },
   nodeWrap: { position: 'absolute', alignItems: 'center' },
-  node: { alignItems: 'center', justifyContent: 'center', backgroundColor: COLORS.paperBeige, borderWidth: 2, borderColor: TONE.lockedEdge },
-  nodeOwned: { backgroundColor: COLORS.logicTeal, borderColor: COLORS.canvasWhite },
-  nodeBuyable: { backgroundColor: COLORS.canvasWhite, borderColor: COLORS.actionYellow, borderWidth: 3.5 },
-  nodeNeedsStars: { backgroundColor: COLORS.canvasWhite, borderColor: '#A89A8B' },
-  nodeLocked: { backgroundColor: '#5B4E43', borderColor: '#7A6B5D' },
-  nodeGlass: { backgroundColor: '#451A1A', borderColor: '#F87171', borderWidth: 3 },
-  nodeGlassBuyable: { backgroundColor: '#991B1B', borderColor: COLORS.actionYellow, borderWidth: 3.5 },
-  nodeGlassOwned: { backgroundColor: '#B91C1C', borderColor: '#FDE047', borderWidth: 3.5 },
-  nodeSelected: { borderColor: COLORS.canvasWhite, borderWidth: 4 },
-  respecStrip: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingHorizontal: 2 },
-  respecHint: { flex: 1, flexShrink: 1, fontSize: 11.5, fontWeight: '700', color: '#D6CBC0', fontVariant: ['tabular-nums'] },
-  respecTopBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: COLORS.paperBeige, borderRadius: 8, borderWidth: 1.5, borderBottomWidth: 3, borderColor: INK, paddingHorizontal: 9, paddingVertical: 4 },
-  respecTopText: { fontSize: 11, fontWeight: '900', color: INK, fontVariant: ['tabular-nums'] },
-  archWrap: { gap: 6 },
-  archClearBtn: { backgroundColor: 'rgba(255,255,255,0.12)', borderRadius: 999, paddingHorizontal: 8, paddingVertical: 4 },
-  archClearText: { fontSize: 11, fontWeight: '800', color: COLORS.canvasWhite },
+  node: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: PAPER.creamDeep,
+    borderWidth: 2,
+    borderColor: TONE.lockedEdge,
+    ...PAPER_SHADOW.sm,
+  },
+  nodeOwned: { backgroundColor: PAPER.teal, borderColor: PAPER.stickerWhite },
+  nodeBuyable: { backgroundColor: PAPER.cream, borderColor: PAPER.gold, borderWidth: 3.5 },
+  nodeNeedsStars: { backgroundColor: PAPER.cream, borderColor: PAPER.kraftDark },
+  nodeLocked: { backgroundColor: '#5C4B3D', borderColor: '#8C7762' },
+  nodeGlass: { backgroundColor: '#4A1D1B', borderColor: '#F87171', borderWidth: 3 },
+  nodeGlassBuyable: { backgroundColor: PAPER.crimsonDark, borderColor: PAPER.gold, borderWidth: 3.5 },
+  nodeGlassOwned: { backgroundColor: PAPER.crimson, borderColor: PAPER.goldLight, borderWidth: 3.5 },
+  nodeSelected: { borderColor: PAPER.stickerWhite, borderWidth: 4 },
+  respecStrip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 11,
+    borderWidth: 1.25,
+    borderStyle: 'dashed',
+    borderColor: PAPER.walnutBorder,
+    backgroundColor: 'rgba(86, 69, 55, 0.72)',
+  },
+  respecHint: { flex: 1, flexShrink: 1, fontFamily: MONO_FONT, fontSize: 11.5, fontWeight: '700', color: PAPER.creamDeep, fontVariant: ['tabular-nums'] },
+  archWrap: { gap: 7 },
+  archHeaderRow: { alignItems: 'center' },
+  archClearBtn: {
+    backgroundColor: PAPER.creamDeep,
+    borderRadius: 999,
+    borderWidth: 1.25,
+    borderColor: PAPER.kraftRim,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+  },
+  archClearText: { fontFamily: DISPLAY_FONT, fontSize: 11, fontWeight: '800', color: INK },
   archRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: 6 },
-  archPill: { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: 'rgba(255,255,255,0.06)', borderRadius: 999, borderWidth: 1, paddingHorizontal: 10, paddingVertical: 5 },
+  archPill: {
+    position: 'relative',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: PAPER.walnutSurface,
+    borderRadius: 10,
+    borderWidth: 1.25,
+    borderBottomWidth: 2.5,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+  },
+  archPillStitch: {
+    position: 'absolute',
+    top: 2,
+    right: 2,
+    bottom: 2,
+    left: 2,
+    borderRadius: 7,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: 'rgba(255, 250, 238, 0.5)',
+  },
   archDot: { width: 7, height: 7, borderRadius: 3.5 },
-  archPillText: { fontSize: 11.5, fontWeight: '800', color: '#F3ECE2', flexShrink: 1 },
+  archPillText: { fontFamily: DISPLAY_FONT, fontSize: 11.5, fontWeight: '800', color: PAPER.cream, flexShrink: 1 },
   archPillTextOn: { color: COLORS.canvasWhite, fontWeight: '900' },
-  archPillCount: { fontFamily: MONO_FONT, fontSize: 11, fontWeight: '800', color: '#D6CBC0', fontVariant: ['tabular-nums'] },
-  archSummary: { flexDirection: 'row', alignItems: 'flex-start', gap: 7, backgroundColor: 'rgba(255,255,255,0.07)', borderRadius: 8, paddingHorizontal: 10, paddingVertical: 7 },
-  archSummaryDot: { width: 7, height: 7, borderRadius: 3.5, marginTop: 4, flexShrink: 0 },
-  archSummaryTitle: { fontSize: 11.5, fontWeight: '900', color: COLORS.canvasWhite },
-  archSummaryText: { flex: 1, flexShrink: 1, fontSize: 11.5, fontWeight: '600', color: '#E9DFD2', lineHeight: 16 },
+  archPillCount: { fontFamily: MONO_FONT, fontSize: 11, fontWeight: '800', color: PAPER.kraftLight, fontVariant: ['tabular-nums'] },
+  archSummary: { flexDirection: 'row', alignItems: 'flex-start', gap: 7, paddingHorizontal: 11, paddingVertical: 8 },
+  archSummaryDot: { width: 8, height: 8, borderRadius: 4, marginTop: 4, flexShrink: 0 },
+  archSummaryTitle: { fontFamily: DISPLAY_FONT, fontSize: 12, fontWeight: '900', color: INK },
+  archSummaryText: { flex: 1, flexShrink: 1, fontFamily: BODY_FONT, fontSize: 12, fontWeight: '600', color: PAPER.inkMuted, lineHeight: 17 },
   detailArchRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 5 },
-  detailArchPill: { flexDirection: 'row', alignItems: 'center', gap: 4, borderRadius: 999, borderWidth: 1.5, backgroundColor: COLORS.paperBeige, paddingHorizontal: 7, paddingVertical: 2 },
-  detailArchText: { fontSize: 10.5, fontWeight: '800', color: INK },
-  glassBanner: { backgroundColor: '#FEF2F2', borderRadius: 8, borderWidth: 1.5, borderColor: '#DC2626', paddingHorizontal: 9, paddingVertical: 6, gap: 2 },
-  glassBannerTitle: { fontSize: 10.5, fontWeight: '900', letterSpacing: 0.9, color: '#B91C1C' },
-  glassBannerSub: { fontSize: 11.5, fontWeight: '700', color: '#7F1D1D', lineHeight: 16 },
-  cost: { marginTop: 1, fontFamily: MONO_FONT, fontSize: 9, fontWeight: '900', color: '#D9CFC2', fontVariant: ['tabular-nums'] },
-  legend: { flexDirection: 'row', justifyContent: 'center', flexWrap: 'wrap', gap: 12 },
+  detailArchPill: { flexDirection: 'row', alignItems: 'center', gap: 4, borderRadius: 999, borderWidth: 1.5, backgroundColor: PAPER.creamDeep, paddingHorizontal: 8, paddingVertical: 2.5 },
+  detailArchText: { fontFamily: DISPLAY_FONT, fontSize: 10.5, fontWeight: '800', color: INK },
+  glassBanner: { backgroundColor: '#FDF0EE', borderRadius: 10, borderWidth: 1.5, borderStyle: 'dashed', borderColor: PAPER.crimson, paddingHorizontal: 10, paddingVertical: 8, gap: 5 },
+  glassBannerSub: { fontFamily: BODY_FONT, fontSize: 11.5, fontWeight: '700', color: '#7F1D1D', lineHeight: 16 },
+  cost: { marginTop: 1, fontFamily: MONO_FONT, fontSize: 9, fontWeight: '900', color: PAPER.creamDeep, fontVariant: ['tabular-nums'] },
+  legend: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    flexWrap: 'wrap',
+    gap: 11,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: PAPER.walnutBorder,
+    backgroundColor: 'rgba(86, 69, 55, 0.52)',
+  },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  legendDot: { width: 12, height: 12, borderRadius: 6, borderWidth: 3, backgroundColor: COLORS.canvasWhite },
-  legendText: { fontSize: 10, fontWeight: '700', color: TONE.onDusk },
+  legendDot: { width: 12, height: 12, borderRadius: 6, borderWidth: 3, backgroundColor: PAPER.cream },
+  legendText: { fontFamily: BODY_FONT, fontSize: 10.5, fontWeight: '700', color: TONE.onDusk },
   sheetWrap: { flex: 1, justifyContent: 'flex-end', alignItems: 'center', padding: 12 },
-  sheetBackdrop: { backgroundColor: 'rgba(18,18,18,0.48)' },
-  detail: { width: '100%', maxWidth: 520, maxHeight: '92%', flexShrink: 1, overflow: 'hidden', backgroundColor: COLORS.canvasWhite, borderRadius: DETAIL_OUTER_RADIUS, borderWidth: 2.5, borderBottomWidth: 5, borderColor: INK, padding: DETAIL_PADDING, gap: 8 },
+  sheetBackdrop: { backgroundColor: 'rgba(30, 22, 16, 0.56)' },
+  detailHost: {
+    position: 'relative',
+    width: '100%',
+    maxWidth: 520,
+    maxHeight: '92%',
+    flexShrink: 1,
+  },
+  detailTape: {
+    position: 'absolute',
+    top: -6,
+    alignSelf: 'center',
+    zIndex: 20,
+  },
+  detailCardSurface: {
+    width: '100%',
+    flexShrink: 1,
+    borderBottomWidth: 4,
+    borderBottomColor: PAPER.kraftRim,
+  },
+  detailCardContent: {
+    padding: DETAIL_PADDING + 2,
+    gap: 8,
+    flexShrink: 1,
+  },
   detailBodyWrap: { flexShrink: 1, minHeight: 0, gap: 8 },
   detailScroll: { flexShrink: 1, minHeight: 0, borderRadius: DETAIL_INNER_RADIUS },
   detailScrollContent: { gap: 8 },
   detailHead: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  detailName: { fontWeight: '900', fontSize: 16, color: INK },
-  detailMeta: { fontFamily: MONO_FONT, fontSize: 11, fontWeight: '700', color: INK, opacity: 0.7, fontVariant: ['tabular-nums'] },
-  detailText: { fontSize: 14, color: INK, lineHeight: 20 },
-  detailLinks: { fontSize: 11, color: INK, opacity: 0.75 },
-  detailExclusive: { fontSize: 11.5, fontWeight: '800', color: TONE.violet },
-  detailNote: { fontSize: 12, color: TONE.tradeoff, fontWeight: '700' },
-  capacityBox: { backgroundColor: COLORS.canvasWhite, borderRadius: 10, borderWidth: 2, borderColor: INK, paddingHorizontal: 10, paddingVertical: 7, gap: 5 },
+  detailName: { fontFamily: DISPLAY_FONT, fontWeight: '900', fontSize: 16.5, color: INK, flexShrink: 1 },
+  detailMeta: { fontFamily: MONO_FONT, fontSize: 11, fontWeight: '700', color: PAPER.inkMuted, fontVariant: ['tabular-nums'] },
+  detailText: { fontFamily: BODY_FONT, fontSize: 14, color: INK, lineHeight: 20 },
+  detailLinks: { fontFamily: BODY_FONT, fontSize: 11.5, color: PAPER.inkMuted },
+  detailExclusive: { fontFamily: BODY_FONT, fontSize: 11.5, fontWeight: '800', color: TONE.violet },
+  detailNote: { fontFamily: BODY_FONT, fontSize: 12, color: TONE.tradeoff, fontWeight: '700' },
+  capacityBox: { paddingHorizontal: 11, paddingVertical: 8, gap: 5 },
   capacityHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  capacityLabel: { fontSize: 10, fontWeight: '900', letterSpacing: 0.9, color: INK, opacity: 0.78 },
-  capacityValue: { fontFamily: MONO_FONT, fontSize: 11, fontWeight: '900', color: INK, fontVariant: ['tabular-nums'] },
-  capacityTrack: { height: 7, borderRadius: 4, backgroundColor: '#E5DDD0', overflow: 'hidden', borderWidth: 1, borderColor: INK },
+  capacityLabel: { fontFamily: DISPLAY_FONT, fontSize: 10.5, fontWeight: '900', letterSpacing: 0.9, color: PAPER.inkMuted },
+  capacityValue: { fontFamily: MONO_FONT, fontSize: 11.5, fontWeight: '900', color: INK, fontVariant: ['tabular-nums'] },
+  capacityTrack: { height: 8, borderRadius: 4, backgroundColor: PAPER.creamMuted, overflow: 'hidden', borderWidth: 1, borderColor: PAPER.kraftRim },
   capacityFill: { width: '100%', height: '100%', borderRadius: 3, transformOrigin: 'left center' },
 });
 

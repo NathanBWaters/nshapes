@@ -30,7 +30,8 @@ import Animated, {
 } from 'react-native-reanimated';
 import Svg, { Polygon } from 'react-native-svg';
 import { band } from '@/audio';
-import { COLORS } from '@/utils/colors';
+import { PAPER, PAPER_SHADOW } from '@/utils/colors';
+import { DISPLAY_FONT } from '@/utils/fonts';
 import {
   FINISHER_BANNER_DELAY_OFF,
   FINISHER_DEFAULT_BANNER_DELAY_MS,
@@ -235,12 +236,24 @@ const ChromaShard: React.FC<{
 
   return (
     <Animated.View pointerEvents="none" style={[st.shardWrap, { width: size, height: size }, anim]}>
-      <Svg width={size} height={size} viewBox="0 0 20 20">
+      <Svg width={size} height={size} viewBox="0 0 22 22">
         <Polygon
-          points="10,0.6 12.6,7.4 19.4,10 12.6,12.6 10,19.4 7.4,12.6 0.6,10 7.4,7.4"
+          points="11.8,1.8 14.4,8.6 21.2,11.8 14.4,14.4 11.8,21.2 8.6,14.4 1.8,11.8 8.6,8.6"
+          fill="rgba(44, 28, 18, 0.32)"
+        />
+        <Polygon
+          points="11,0.8 13.8,8.0 21.2,11 13.8,14.0 11,21.2 8.2,14.0 0.8,11 8.2,8.0"
+          fill={PAPER.stickerWhite}
+          stroke={PAPER.stickerWhite}
+          strokeWidth="1.6"
+          strokeLinejoin="round"
+        />
+        <Polygon
+          points="11,2.2 13.2,8.4 19.6,11 13.2,13.6 11,19.8 8.8,13.6 2.4,11 8.8,8.4"
           fill={color}
           stroke="#161412"
-          strokeWidth="1.8"
+          strokeWidth="1.4"
+          strokeLinejoin="round"
         />
       </Svg>
     </Animated.View>
@@ -772,6 +785,7 @@ const KillCamOverlay: React.FC<Props> = ({
         <View pointerEvents="none" style={st.bannerCenter}>
           <Animated.View style={[st.goldRule, ruleStyle]} />
           <Animated.View style={[st.banner, isBriskCinema && st.bannerBrisk, bannerStyle]}>
+            <View pointerEvents="none" style={st.bannerStitch} />
             <Text testID="kill-cam-eyebrow" style={st.eyebrowText} numberOfLines={1}>
               {eyebrow}
             </Text>
@@ -806,9 +820,9 @@ const st = StyleSheet.create({
   },
   noirWash: {
     ...StyleSheet.absoluteFillObject,
-    backgroundColor: Platform.OS === 'web' ? 'rgba(12, 9, 8, 0.14)' : 'rgba(14, 11, 10, 0.24)',
+    backgroundColor: Platform.OS === 'web' ? 'rgba(28, 19, 14, 0.14)' : 'rgba(28, 19, 14, 0.24)',
     borderWidth: 6,
-    borderColor: 'rgba(245, 184, 0, 0.24)',
+    borderColor: 'rgba(242, 199, 68, 0.28)',
   },
   letterboxTop: {
     position: 'absolute',
@@ -816,9 +830,9 @@ const st = StyleSheet.create({
     left: 0,
     right: 0,
     height: LETTERBOX_H,
-    backgroundColor: '#0D0C0B',
-    borderBottomWidth: 2,
-    borderBottomColor: '#F5B800',
+    backgroundColor: '#221914',
+    borderBottomWidth: 3,
+    borderBottomColor: PAPER.gold,
   },
   letterboxBottom: {
     position: 'absolute',
@@ -826,36 +840,37 @@ const st = StyleSheet.create({
     left: 0,
     right: 0,
     height: LETTERBOX_H,
-    backgroundColor: '#0D0C0B',
-    borderTopWidth: 2,
-    borderTopColor: '#F5B800',
+    backgroundColor: '#221914',
+    borderTopWidth: 3,
+    borderTopColor: PAPER.gold,
   },
   slashWrap: {
     position: 'absolute',
     width: 220,
-    height: 8,
+    height: 9,
     alignItems: 'center',
     justifyContent: 'center',
   },
   slashOuter: {
     width: 220,
-    height: 7,
+    height: 8,
     borderRadius: 999,
-    backgroundColor: '#F5B800',
-    borderWidth: 1.5,
-    borderColor: '#161412',
+    backgroundColor: PAPER.gold,
+    borderWidth: 1.8,
+    borderColor: PAPER.stickerWhite,
     alignItems: 'center',
     justifyContent: 'center',
+    ...PAPER_SHADOW.sm,
   },
   slashOuterBoss: {
-    backgroundColor: '#FFE84D',
-    borderColor: '#991B1B',
+    backgroundColor: '#F6C844',
+    borderColor: PAPER.crimson,
   },
   slashCore: {
     width: 190,
     height: 2.5,
     borderRadius: 999,
-    backgroundColor: '#FFFDF5',
+    backgroundColor: PAPER.stickerWhite,
   },
   bannerCenter: {
     position: 'absolute',
@@ -867,39 +882,57 @@ const st = StyleSheet.create({
   },
   goldRule: {
     width: '74%',
-    height: 2,
-    backgroundColor: '#F5B800',
+    height: 2.5,
+    backgroundColor: PAPER.gold,
     borderRadius: 2,
   },
   banner: {
-    backgroundColor: 'rgba(16, 14, 13, 0.92)',
-    borderWidth: 2,
-    borderColor: '#F5B800',
-    borderRadius: 10,
-    paddingHorizontal: 18,
-    paddingVertical: 10,
+    position: 'relative',
+    backgroundColor: PAPER.navy,
+    borderWidth: 2.5,
+    borderBottomWidth: 5,
+    borderColor: PAPER.gold,
+    borderRadius: 13,
+    paddingHorizontal: 22,
+    paddingVertical: 11,
     alignItems: 'center',
     gap: 2,
-    maxWidth: 356,
+    maxWidth: 364,
+    ...PAPER_SHADOW.lg,
+  },
+  bannerStitch: {
+    position: 'absolute',
+    top: 4,
+    left: 4,
+    right: 4,
+    bottom: 4,
+    borderRadius: 9,
+    borderWidth: 1.2,
+    borderStyle: 'dashed',
+    borderColor: 'rgba(242, 199, 68, 0.5)',
   },
   bannerBrisk: {
-    paddingHorizontal: 16,
-    paddingVertical: 7,
+    paddingHorizontal: 18,
+    paddingVertical: 8,
   },
   eyebrowText: {
-    fontSize: 10,
+    fontSize: 10.5,
     fontWeight: '900',
-    color: '#FFE84D',
-    letterSpacing: 1.4,
+    color: PAPER.gold,
+    letterSpacing: 1.6,
     textTransform: 'uppercase',
   },
   bannerText: {
-    fontSize: 24,
+    fontFamily: DISPLAY_FONT,
+    fontSize: 25,
     fontWeight: '900',
-    color: COLORS.canvasWhite,
+    color: PAPER.stickerWhite,
     letterSpacing: 2,
     textTransform: 'uppercase',
     textAlign: 'center',
+    textShadowColor: '#1B120C',
+    textShadowRadius: 0,
+    textShadowOffset: { width: 1.5, height: 2.5 },
   },
   bannerTextCompact: {
     fontSize: 21,
@@ -914,17 +947,19 @@ const st = StyleSheet.create({
     position: 'absolute',
     right: 14,
     bottom: LETTERBOX_H + 10,
-    backgroundColor: 'rgba(16, 14, 13, 0.78)',
-    borderWidth: 1,
-    borderColor: 'rgba(245, 184, 0, 0.65)',
+    backgroundColor: PAPER.cream,
+    borderWidth: 1.5,
+    borderBottomWidth: 3,
+    borderColor: PAPER.kraftDark,
     borderRadius: 999,
-    paddingHorizontal: 10,
+    paddingHorizontal: 12,
     paddingVertical: 4,
+    ...PAPER_SHADOW.sm,
   },
   skipHintText: {
     fontSize: 10.5,
     fontWeight: '800',
-    color: '#F5F0E8',
+    color: PAPER.ink,
     letterSpacing: 0.4,
   },
 });

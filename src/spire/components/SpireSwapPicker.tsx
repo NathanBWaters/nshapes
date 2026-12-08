@@ -8,15 +8,16 @@
  */
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { COLORS } from '@/utils/colors';
+import { PaperSurface, StitchedButton, WashiTape } from '@/components/papercraft';
+import { PAPER } from '@/utils/colors';
+import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
 import { STAGGER } from '@/utils/motion';
 import { getArmoryWeapon } from '@/adventure/data/armory';
 import { WeaponChip } from '@/adventure/components/SharedCards';
-import { INK, TONE } from '@/adventure/components/ui';
 import { spireHeldWeapons } from '../engine/bridge';
 import { MAX_SUMMIT_WEAPONS } from '../engine/runState';
 import type { SpireRun } from '../types';
-import { SpireInlineDrawer, SpireStaggerItem, SpireTactilePressable } from './SpireMotion';
+import { SpireInlineDrawer, SpireStaggerItem } from './SpireMotion';
 
 interface Props {
   visible?: boolean;
@@ -43,70 +44,87 @@ const SpireSwapPicker: React.FC<Props> = ({
   const incomingName = getArmoryWeapon(incomingWeaponId)?.name ?? incomingWeaponId;
 
   return (
-    <SpireInlineDrawer visible={visible} style={st.panel} testID={`${testIDPrefix}-panel`}>
-      <View style={st.panelInner}>
-        <View style={st.headRow}>
-          <Text style={st.title}>
-            {`Belt Full (${run.weapons.length}/${MAX_SUMMIT_WEAPONS}) — Swap out which weapon?`}
+    <SpireInlineDrawer visible={visible} style={st.drawerWrap} testID={`${testIDPrefix}-panel`}>
+      <View style={st.tapeHost}>
+        <WashiTape variant="gold" angle={-2} width={54} height={14} style={st.topTape} />
+        <PaperSurface
+          tone="creamDeep"
+          stitched
+          stitchColor="rgba(169, 125, 22, 0.36)"
+          borderColor={PAPER.goldDark}
+          borderWidth={2}
+          radius={12}
+          elevation="sm"
+          contentStyle={st.panelInner}
+        >
+          <View style={st.headRow}>
+            <Text style={st.title}>
+              {`Belt Full (${run.weapons.length}/${MAX_SUMMIT_WEAPONS}) — Swap out which weapon?`}
+            </Text>
+            <StitchedButton
+              testID={`${testIDPrefix}-cancel`}
+              variant="cream"
+              size="sm"
+              label="Cancel"
+              onPress={onCancel}
+              accessibilityLabel="Cancel weapon swap"
+            />
+          </View>
+
+          <Text style={st.sub}>
+            Equipping {incomingName} (Lv {incomingLevel})
+            {price !== undefined ? ` for ${price}¢` : ''} · Keeps slot order
           </Text>
-          <SpireTactilePressable
-            testID={`${testIDPrefix}-cancel`}
-            small
-            onPress={onCancel}
-            style={st.cancelBtn}
-            accessibilityRole="button"
-            accessibilityLabel="Cancel weapon swap"
-          >
-            <Text style={st.cancelText}>Cancel</Text>
-          </SpireTactilePressable>
-        </View>
 
-        <Text style={st.sub}>
-          Equipping {incomingName} (Lv {incomingLevel})
-          {price !== undefined ? ` for ${price}¢` : ''} · Keeps slot order
-        </Text>
-
-        <View style={st.list}>
-          {held.map((w, i) => {
-            const lv = run.weaponLevels[w.id] ?? 1;
-            return (
-              <SpireStaggerItem key={`${w.id}-${i}`} index={i} count={held.length} gapMs={STAGGER.card} distance={8}>
-                <View style={st.row}>
-                  <Text style={st.slotNum}>{i + 1}</Text>
-                  <View style={st.chipWrap}>
-                    <WeaponChip weapon={w} level={lv} />
+          <View style={st.list}>
+            {held.map((w, i) => {
+              const lv = run.weaponLevels[w.id] ?? 1;
+              return (
+                <SpireStaggerItem key={`${w.id}-${i}`} index={i} count={held.length} gapMs={STAGGER.card} distance={8}>
+                  <View style={st.row}>
+                    <View style={st.slotPill}>
+                      <Text style={st.slotNum}>{i + 1}</Text>
+                    </View>
+                    <View style={st.chipWrap}>
+                      <WeaponChip weapon={w} level={lv} />
+                    </View>
+                    <StitchedButton
+                      testID={`${testIDPrefix}-drop-${w.id}`}
+                      variant="gold"
+                      size="sm"
+                      label="Swap"
+                      onPress={() => onConfirmSwap(w.id)}
+                      accessibilityLabel={`Swap out ${w.name} for ${incomingName}`}
+                    />
                   </View>
-                  <SpireTactilePressable
-                    testID={`${testIDPrefix}-drop-${w.id}`}
-                    small
-                    onPress={() => onConfirmSwap(w.id)}
-                    style={st.swapBtn}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Swap out ${w.name} for ${incomingName}`}
-                  >
-                    <Text style={st.swapBtnText}>Swap</Text>
-                  </SpireTactilePressable>
-                </View>
-              </SpireStaggerItem>
-            );
-          })}
-        </View>
+                </SpireStaggerItem>
+              );
+            })}
+          </View>
+        </PaperSurface>
       </View>
     </SpireInlineDrawer>
   );
 };
 
 const st = StyleSheet.create({
-  panel: {
+  drawerWrap: {
     width: '100%',
     maxWidth: '100%',
-    backgroundColor: '#FFFBEB',
-    borderRadius: 10,
-    borderWidth: 2,
-    borderColor: '#D97706',
-    padding: 10,
+  },
+  tapeHost: {
+    position: 'relative',
+    paddingTop: 6,
+    width: '100%',
+  },
+  topTape: {
+    position: 'absolute',
+    top: 0,
+    alignSelf: 'center',
+    zIndex: 8,
   },
   panelInner: {
+    padding: 11,
     gap: 8,
   },
   headRow: {
@@ -119,30 +137,19 @@ const st = StyleSheet.create({
     flex: 1,
     flexShrink: 1,
     minWidth: 0,
-    fontSize: 12,
+    fontFamily: DISPLAY_FONT,
+    fontSize: 12.5,
     fontWeight: '900',
-    color: INK,
+    color: PAPER.ink,
     lineHeight: 16,
   },
   sub: {
     flexShrink: 1,
+    fontFamily: BODY_FONT,
     fontSize: 11,
     fontWeight: '700',
-    color: TONE.spent,
+    color: PAPER.inkMuted,
     lineHeight: 15,
-  },
-  cancelBtn: {
-    backgroundColor: COLORS.canvasWhite,
-    borderRadius: 6,
-    borderWidth: 1.5,
-    borderColor: INK,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-  },
-  cancelText: {
-    fontSize: 11,
-    fontWeight: '900',
-    color: INK,
   },
   list: {
     gap: 6,
@@ -151,38 +158,34 @@ const st = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    backgroundColor: COLORS.canvasWhite,
-    borderRadius: 8,
+    backgroundColor: PAPER.cream,
+    borderRadius: 9,
     borderWidth: 1.5,
-    borderColor: '#E5D5A3',
-    paddingHorizontal: 6,
-    paddingVertical: 5,
+    borderStyle: 'dashed',
+    borderColor: PAPER.kraftDark,
+    paddingHorizontal: 7,
+    paddingVertical: 6,
+  },
+  slotPill: {
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    backgroundColor: PAPER.kraftLight,
+    borderWidth: 1,
+    borderColor: PAPER.kraftRim,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   slotNum: {
-    width: 16,
-    textAlign: 'center',
-    fontSize: 11,
+    fontFamily: MONO_FONT,
+    fontSize: 10.5,
     fontWeight: '900',
-    color: TONE.spent,
+    color: PAPER.ink,
     fontVariant: ['tabular-nums'],
   },
   chipWrap: {
     flex: 1,
     minWidth: 0,
-  },
-  swapBtn: {
-    backgroundColor: COLORS.actionYellow,
-    borderRadius: 7,
-    borderWidth: 2,
-    borderBottomWidth: 3,
-    borderColor: INK,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-  },
-  swapBtnText: {
-    fontSize: 11,
-    fontWeight: '900',
-    color: INK,
   },
 });
 

@@ -10,11 +10,11 @@ import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import Svg, { Circle, Line, Path, Polyline, Text as SvgText } from 'react-native-svg';
 import Icon, { type IconName } from '@/components/Icon';
 import { FighterAvatar } from '@/components/fighters';
+import { PaperRibbon, PaperSticker, PaperSurface } from '@/components/papercraft';
 import type { DamageStory } from '@/adventure/engine/damageStory';
 import { COOP_MAX_PLAYERS, type CoopPlayerDamageBreakdown } from '@/coop/protocol';
-import { INK, TONE } from '@/adventure/components/ui';
-import { COLORS } from '@/utils/colors';
-import { MONO_FONT } from '@/utils/fonts';
+import { PAPER, PAPER_SHADOW } from '@/utils/colors';
+import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
 import { sfx } from '@/audio';
 import type { CoopDamageComparison } from '../types';
 
@@ -235,16 +235,28 @@ export const CoopDamageComparisonCard: React.FC<CoopDamageComparisonCardProps> =
         : 'DUO DAMAGE OUTPUT OVER TIME');
 
   return (
-    <View style={st.card} testID={testID}>
+    <PaperSurface
+      testID={testID}
+      tone="cream"
+      stitched
+      elevation="md"
+      radius={14}
+      borderWidth={2}
+      borderColor={PAPER.kraftRim}
+      contentStyle={st.cardInner}
+    >
       <View style={st.headerRow}>
         <View style={st.titleRow}>
-          <Icon name="lorc/crossed-swords" size={16} color={COLORS.actionYellow} noShadow />
+          <Icon name="lorc/crossed-swords" size={16} color={PAPER.goldDark} noShadow />
           <Text style={st.title}>{heading}</Text>
         </View>
-        <View style={st.leaderBadge}>
-          <Icon name="lorc/crown" size={12} color="#92400E" noShadow />
-          <Text style={st.leaderText}>{leaderText}</Text>
-        </View>
+        <PaperRibbon
+          tone="gold"
+          size="xs"
+          notches="both"
+          icon="lorc/crown"
+          label={leaderText}
+        />
       </View>
 
       {/* Side-by-side player summary cards (2–8 players; tap any player to inspect their breakdown) */}
@@ -269,14 +281,16 @@ export const CoopDamageComparisonCard: React.FC<CoopDamageComparisonCardProps> =
             st.playerBox,
             players.length > 2 && st.playerBoxGrid,
             isLargeParty && st.playerBoxCompact,
-            { borderColor: isSelected ? INK : p.color },
+            { borderColor: isSelected ? PAPER.goldEdge : p.color },
             isLeader && st.playerBoxLeader,
             isSelected && st.playerBoxSelected,
           ];
           const inner = (
             <>
               <View style={[st.playerTop, isLargeParty && st.playerTopCompact]}>
-                <FighterAvatar character={p.fighter} size={isLargeParty ? 28 : 34} animate={false} />
+                <PaperSticker borderPx={1.5}>
+                  <FighterAvatar character={p.fighter} size={isLargeParty ? 28 : 34} animate={false} />
+                </PaperSticker>
                 <View style={{ flex: 1, minWidth: 0 }}>
                   <View style={st.nameRow}>
                     <Text style={[st.playerName, isLargeParty && st.playerNameCompact]} numberOfLines={1}>
@@ -363,7 +377,7 @@ export const CoopDamageComparisonCard: React.FC<CoopDamageComparisonCardProps> =
             y1={PAD_T}
             x2={CHART_W - PAD_R}
             y2={PAD_T}
-            stroke="rgba(255,255,255,0.12)"
+            stroke="rgba(251,246,234,0.14)"
             strokeWidth={1}
           />
           <Line
@@ -371,7 +385,7 @@ export const CoopDamageComparisonCard: React.FC<CoopDamageComparisonCardProps> =
             y1={PAD_T + PLOT_H / 2}
             x2={CHART_W - PAD_R}
             y2={PAD_T + PLOT_H / 2}
-            stroke="rgba(255,255,255,0.10)"
+            stroke="rgba(251,246,234,0.12)"
             strokeDasharray="3 3"
             strokeWidth={1}
           />
@@ -380,18 +394,18 @@ export const CoopDamageComparisonCard: React.FC<CoopDamageComparisonCardProps> =
             y1={PAD_T + PLOT_H}
             x2={CHART_W - PAD_R}
             y2={PAD_T + PLOT_H}
-            stroke="rgba(255,255,255,0.22)"
+            stroke="rgba(251,246,234,0.24)"
             strokeWidth={1}
           />
 
           {/* Y-axis labels */}
-          <SvgText x={PAD_L - 4} y={PAD_T + 4} fontSize={8.5} fill="#A8A29E" textAnchor="end">
+          <SvgText x={PAD_L - 4} y={PAD_T + 4} fontSize={8.5} fill="#C8BDAE" textAnchor="end">
             {fmtCompact(chart.yCeiling)}
           </SvgText>
-          <SvgText x={PAD_L - 4} y={PAD_T + PLOT_H / 2 + 3} fontSize={8.5} fill="#A8A29E" textAnchor="end">
+          <SvgText x={PAD_L - 4} y={PAD_T + PLOT_H / 2 + 3} fontSize={8.5} fill="#C8BDAE" textAnchor="end">
             {fmtCompact(chart.midCeiling)}
           </SvgText>
-          <SvgText x={PAD_L - 4} y={PAD_T + PLOT_H + 3} fontSize={8.5} fill="#A8A29E" textAnchor="end">
+          <SvgText x={PAD_L - 4} y={PAD_T + PLOT_H + 3} fontSize={8.5} fill="#C8BDAE" textAnchor="end">
             0
           </SvgText>
 
@@ -402,7 +416,7 @@ export const CoopDamageComparisonCard: React.FC<CoopDamageComparisonCardProps> =
                 key={`area-${track.playerId}`}
                 d={track.areaPath}
                 fill={track.color}
-                fillOpacity={isLargeParty ? 0.08 : 0.14}
+                fillOpacity={isLargeParty ? 0.1 : 0.16}
               />
             ) : null
           )}
@@ -425,14 +439,14 @@ export const CoopDamageComparisonCard: React.FC<CoopDamageComparisonCardProps> =
                 cy={track.lastCoord.y}
                 r={isLargeParty ? 2.8 : 3.5}
                 fill={track.color}
-                stroke="#18181B"
-                strokeWidth={1.2}
+                stroke={PAPER.navy}
+                strokeWidth={1.3}
               />
             </React.Fragment>
           ))}
 
           {/* X-axis labels */}
-          <SvgText x={PAD_L} y={CHART_H - 5} fontSize={8.5} fill="#D6CFC4" textAnchor="start">
+          <SvgText x={PAD_L} y={CHART_H - 5} fontSize={8.5} fill={PAPER.creamDeep} textAnchor="start">
             {chart.startLabel}
           </SvgText>
           {chart.midLabel ? (
@@ -440,29 +454,24 @@ export const CoopDamageComparisonCard: React.FC<CoopDamageComparisonCardProps> =
               x={PAD_L + PLOT_W / 2}
               y={CHART_H - 5}
               fontSize={8.5}
-              fill="#D6CFC4"
+              fill={PAPER.creamDeep}
               textAnchor="middle"
             >
               {chart.midLabel}
             </SvgText>
           ) : null}
-          <SvgText x={CHART_W - PAD_R} y={CHART_H - 5} fontSize={8.5} fill="#D6CFC4" textAnchor="end">
+          <SvgText x={CHART_W - PAD_R} y={CHART_H - 5} fontSize={8.5} fill={PAPER.creamDeep} textAnchor="end">
             {chart.endLabel}
           </SvgText>
         </Svg>
       </View>
-    </View>
+    </PaperSurface>
   );
 };
 
 const st = StyleSheet.create({
-  card: {
-    backgroundColor: COLORS.canvasWhite,
-    borderRadius: 14,
-    borderWidth: 2.5,
-    borderBottomWidth: 5,
-    borderColor: INK,
-    padding: 12,
+  cardInner: {
+    padding: 13,
     gap: 10,
   },
   headerRow: {
@@ -480,26 +489,12 @@ const st = StyleSheet.create({
     minWidth: 0,
   },
   title: {
-    fontSize: 11,
+    flexShrink: 1,
+    fontFamily: DISPLAY_FONT,
+    fontSize: 11.5,
     fontWeight: '900',
-    letterSpacing: 1.1,
-    color: INK,
-  },
-  leaderBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    backgroundColor: '#FEF3C7',
-    borderRadius: 999,
-    borderWidth: 1.5,
-    borderColor: '#D97706',
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-  },
-  leaderText: {
-    fontSize: 10,
-    fontWeight: '900',
-    color: '#92400E',
+    letterSpacing: 1,
+    color: PAPER.ink,
   },
   playersRow: {
     flexDirection: 'row',
@@ -512,11 +507,13 @@ const st = StyleSheet.create({
   playerBox: {
     flex: 1,
     minWidth: 0,
-    backgroundColor: COLORS.paperBeige,
-    borderRadius: 10,
+    backgroundColor: PAPER.creamDeep,
+    borderRadius: 11,
     borderWidth: 2,
+    borderBottomWidth: 3,
     padding: 8,
     gap: 6,
+    ...PAPER_SHADOW.sm,
   },
   playerBoxGrid: {
     flexBasis: '47%',
@@ -529,27 +526,29 @@ const st = StyleSheet.create({
     gap: 4,
   },
   playerBoxLeader: {
-    backgroundColor: '#FFFBEB',
+    backgroundColor: '#FBF3DA',
   },
   playerBoxSelected: {
     borderWidth: 2.5,
     borderBottomWidth: 4,
-    backgroundColor: '#FEF9C3',
+    backgroundColor: '#FBF0C9',
   },
   inspectHint: {
+    fontFamily: BODY_FONT,
     fontSize: 10.5,
     fontWeight: '800',
-    color: TONE.spent,
+    color: PAPER.inkMuted,
     marginTop: -4,
   },
   selectBadge: {
+    fontFamily: BODY_FONT,
     fontSize: 9.5,
     fontWeight: '900',
-    color: '#0F766E',
+    color: PAPER.teal,
     marginTop: 2,
   },
   selectBadgeActive: {
-    color: INK,
+    color: PAPER.ink,
   },
   playerTop: {
     flexDirection: 'row',
@@ -566,26 +565,29 @@ const st = StyleSheet.create({
   },
   playerName: {
     flexShrink: 1,
+    fontFamily: DISPLAY_FONT,
     fontSize: 12.5,
     fontWeight: '900',
-    color: INK,
+    color: PAPER.ink,
   },
   playerNameCompact: {
     fontSize: 11.5,
   },
   youTag: {
+    fontFamily: BODY_FONT,
     fontSize: 8.5,
     fontWeight: '900',
-    color: '#92400E',
-    backgroundColor: '#FEF3C7',
+    color: '#6D460A',
+    backgroundColor: PAPER.goldBanner,
     borderRadius: 4,
     paddingHorizontal: 4,
     paddingVertical: 1,
   },
   fighterSub: {
+    fontFamily: BODY_FONT,
     fontSize: 10.5,
     fontWeight: '700',
-    color: TONE.spent,
+    color: PAPER.inkMuted,
   },
   fighterSubCompact: {
     fontSize: 9.5,
@@ -603,9 +605,10 @@ const st = StyleSheet.create({
     fontSize: 13.5,
   },
   metaLine: {
+    fontFamily: BODY_FONT,
     fontSize: 10.5,
     fontWeight: '800',
-    color: INK,
+    color: PAPER.ink,
     opacity: 0.78,
     fontVariant: ['tabular-nums'],
   },
@@ -617,23 +620,25 @@ const st = StyleSheet.create({
   },
   shareTrack: {
     flexDirection: 'row',
-    height: 8,
+    height: 9,
     borderRadius: 999,
     overflow: 'hidden',
     borderWidth: 1.5,
-    borderColor: INK,
+    borderColor: PAPER.kraftRim,
+    backgroundColor: PAPER.creamMuted,
   },
   shareSegment: {
     height: '100%',
   },
   chartBox: {
-    backgroundColor: '#18181B',
-    borderRadius: 10,
+    backgroundColor: PAPER.navy,
+    borderRadius: 11,
     borderWidth: 2,
-    borderColor: INK,
+    borderColor: PAPER.navyBorder,
     paddingHorizontal: 6,
-    paddingVertical: 4,
+    paddingVertical: 5,
     overflow: 'hidden',
+    ...PAPER_SHADOW.sm,
   },
 });
 

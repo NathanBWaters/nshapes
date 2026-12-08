@@ -80,6 +80,8 @@ export interface ToonStyleConfig {
   showSockets: boolean;
   showGroundShadow: boolean;
   backgroundHex: string;
+  /** Render via OrthographicCamera -> 512x512 FBO + 12-tap GLSL die-cut cardstock border, paper grain & 12 FPS stepped animation. */
+  paperCutout?: boolean;
 }
 
 export const DEFAULT_TOON_STYLE: ToonStyleConfig = {
@@ -89,7 +91,12 @@ export const DEFAULT_TOON_STYLE: ToonStyleConfig = {
   showSockets: false,
   showGroundShadow: true,
   backgroundHex: '#F4ECDA',
+  paperCutout: false,
 };
+
+/** 12 FPS stepped skeletal animation cadence when `paperCutout` is enabled (camera orbit stays 60 FPS!). */
+const PAPER_ANIM_STEP_SEC = 1 / 12;
+const PAPER_FBO_SIZE = 512;
 
 export interface AxolotlTelemetry {
   triangles: number;
@@ -372,6 +379,131 @@ const OUTLINE_FRAG = /* glsl */ `
 
   void main() {
     gl_FragColor = vec4(uOutlineColor, 1.0);
+    #include <colorspace_fragment>
+  }
+`;
+
+// ============================================================================
+// ORTHOGRAPHIC FBO DIE-CUT PAPER IMPOSTOR & MATTE CARDSTOCK COMPOSITE SHADER
+// ============================================================================
+
+const PAPER_CUTOUT_VERT = /* glsl */ `
+  varying vec2 vUv;
+  void main() {
+    vUv = uv;
+    gl_Position = vec4(position.xy, 0.0, 1.0);
+  }
+`;
+
+const PAPER_CUTOUT_FRAG = /* glsl */ `
+  uniform sampler2D uSceneTex;
+  uniform float uOutlineRadius;
+  uniform float uAspect;
+  uniform vec3 uPaperColor;
+  uniform vec3 uRimEdgeColor;
+  uniform vec3 uShadowColor;
+  uniform float uShadowAlpha;
+  uniform vec2 uShadowOffset;
+  uniform vec3 uBgColor;
+  uniform float uHasOpaqueBg;
+  uniform float uGrainStrength;
+
+  varying vec2 vUv;
+
+  float hash21(vec2 p) {
+    p = fract(p * vec2(123.34, 456.21));
+    p += dot(p, p + 45.32);
+    return fract(p.x * p.y);
+  }
+
+  float valueNoise(vec2 p) {
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    vec2 u = f * f * (3.0 - 2.0 * f);
+    float a = hash21(i);
+    float b = hash21(i + vec2(1.0, 0.0));
+    float c = hash21(i + vec2(0.0, 1.0));
+    float d = hash21(i + vec2(1.0, 1.0));
+    return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+  }
+
+  // Subtle organic matte cardstock paper-fiber luminance variation (~3.5%)
+  float paperFiberGrain(vec2 uv) {
+    float pulp = valueNoise(uv * 220.0) * 0.55 + valueNoise(uv * 95.0) * 0.45;
+    float fiberA = valueNoise(vec2(uv.x * 160.0 + uv.y * 28.0, uv.y * 36.0));
+    float fiberB = valueNoise(vec2(uv.x * 38.0, uv.y * 155.0 - uv.x * 24.0));
+    float combined = pulp * 0.55 + (fiberA + fiberB) * 0.225;
+    return (combined - 0.5) * 2.0;
+  }
+
+  void main() {
+    vec4 center = texture2D(uSceneTex, vUv);
+    float grain = paperFiberGrain(vUv);
+
+    // Subtle matte cardstock fiber modulation over opaque 3D cel pixels
+    vec3 charCol = clamp(
+      center.rgb * (vec3(1.0) + vec3(1.0, 0.96, 0.88) * (grain * uGrainStrength)),
+      0.0,
+      1.0
+    );
+    float charA = clamp(center.a, 0.0, 1.0);
+
+    vec2 aspectScale = vec2(1.0 / max(uAspect, 0.25), 1.0);
+
+    // Sample 12 neighboring texels in a circle of radius uOutlineRadius (+ inner half-ring guard)
+    // to generate a crisp uniform off-white #FBF8F1 die-cut sticker border around the outer silhouette
+    float maxNeighborA = 0.0;
+    float outerRingSum = 0.0;
+    for (int i = 0; i < 12; i++) {
+      float ang = float(i) * 0.52359878;
+      vec2 dir = vec2(cos(ang), sin(ang)) * aspectScale;
+      vec2 uvOuter = clamp(vUv + dir * uOutlineRadius, vec2(0.0), vec2(1.0));
+      vec2 uvInner = clamp(vUv + dir * (uOutlineRadius * 0.52), vec2(0.0), vec2(1.0));
+      float aOuter = texture2D(uSceneTex, uvOuter).a;
+      float aInner = texture2D(uSceneTex, uvInner).a;
+      maxNeighborA = max(maxNeighborA, max(aOuter, aInner));
+      outerRingSum += aOuter;
+    }
+
+    // Crisp anti-aliased die-cut cardstock threshold centered at alpha > 0.35
+    float borderMask = smoothstep(0.28, 0.42, maxNeighborA);
+    float outerEdgeTint = (1.0 - smoothstep(1.2, 4.2, outerRingSum)) * 0.16;
+    vec3 paperCol = mix(uPaperColor, uRimEdgeColor, outerEdgeTint);
+    paperCol = clamp(
+      paperCol * (vec3(1.0) + vec3(1.0, 0.97, 0.90) * (grain * uGrainStrength * 0.65)),
+      0.0,
+      1.0
+    );
+
+    // Soft warm paper elevation drop shadow shifted down-right behind the die-cut silhouette
+    vec2 shadowUv = vUv + uShadowOffset * aspectScale;
+    float shadowSum = texture2D(uSceneTex, clamp(shadowUv, vec2(0.0), vec2(1.0))).a * 0.30;
+    float shadowR = uOutlineRadius * 1.18;
+    for (int j = 0; j < 6; j++) {
+      float ang = float(j) * 1.04719755 + 0.26;
+      vec2 sUv = clamp(shadowUv + vec2(cos(ang), sin(ang)) * aspectScale * shadowR, vec2(0.0), vec2(1.0));
+      shadowSum += texture2D(uSceneTex, sUv).a * (0.70 / 6.0);
+    }
+    float dropShadowA = smoothstep(0.04, 0.58, shadowSum) * uShadowAlpha;
+
+    // Composite: Character OVER Die-Cut Cardstock Border OVER Soft Paper Drop Shadow
+    float fgA = borderMask + dropShadowA * (1.0 - borderMask);
+    vec3 fgCol = fgA > 0.0001
+      ? (paperCol * borderMask + uShadowColor * dropShadowA * (1.0 - borderMask)) / fgA
+      : vec3(0.0);
+
+    float outA = charA + fgA * (1.0 - charA);
+    vec3 outCol = outA > 0.0001
+      ? (charCol * charA + fgCol * fgA * (1.0 - charA)) / outA
+      : vec3(0.0);
+
+    if (uHasOpaqueBg > 0.5) {
+      vec3 finalCol = mix(uBgColor, outCol, outA);
+      gl_FragColor = vec4(finalCol, 1.0);
+    } else {
+      if (outA < 0.002) discard;
+      gl_FragColor = vec4(outCol, outA);
+    }
     #include <colorspace_fragment>
   }
 `;
@@ -789,12 +921,26 @@ export class AxolotlToonController {
   private readonly maxAnisotropy: number;
   private readonly fallbackWhiteTexture: THREE.DataTexture;
 
+  // Orthographic FBO paper cutout impostor resources (lazily allocated when `paperCutout` is enabled)
+  private paperFbo: THREE.WebGLRenderTarget | null = null;
+  private orthoCamera: THREE.OrthographicCamera | null = null;
+  private paperPostScene: THREE.Scene | null = null;
+  private paperPostCamera: THREE.OrthographicCamera | null = null;
+  private paperPostQuadGeo: THREE.PlaneGeometry | null = null;
+  private paperPostMat: THREE.ShaderMaterial | null = null;
+  private paperPostMesh: THREE.Mesh | null = null;
+  private mixerAccumSec = 0;
+  private mixerNeedsImmediateStep = true;
+
   // Reusable scratch math objects (zero per-frame heap allocations!)
   private readonly tmpEuler = new THREE.Euler(0, 0, 0, 'XYZ');
   private readonly tmpQuat = new THREE.Quaternion();
   private readonly tmpVec = new THREE.Vector3();
   private readonly tmpParentQ = new THREE.Quaternion();
   private readonly tmpInvParentQ = new THREE.Quaternion();
+  private readonly tmpClearColor = new THREE.Color();
+  private readonly tmpFboRes = new THREE.Vector2(PAPER_FBO_SIZE, PAPER_FBO_SIZE);
+  private readonly tmpScreenRes = new THREE.Vector2(PAPER_FBO_SIZE, PAPER_FBO_SIZE);
 
   public telemetry: AxolotlTelemetry = {
     triangles: 0,
@@ -995,12 +1141,88 @@ export class AxolotlToonController {
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
+    this.syncOrthoCamera();
 
     const resVec = new THREE.Vector2(w * safeDpr, h * safeDpr);
     for (const om of this.outlineMaterials) {
       om.uniforms.uResolution.value.copy(resVec);
     }
     this.cosmetics.resize(resVec);
+  }
+
+  private ensurePaperCutoutResources(): void {
+    if (this.paperFbo) return;
+    this.paperFbo = new THREE.WebGLRenderTarget(PAPER_FBO_SIZE, PAPER_FBO_SIZE, {
+      format: THREE.RGBAFormat,
+      type: THREE.UnsignedByteType,
+      minFilter: THREE.LinearFilter,
+      magFilter: THREE.LinearFilter,
+      depthBuffer: true,
+      stencilBuffer: this.hasStencil,
+    });
+    this.orthoCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 40);
+    this.syncOrthoCamera();
+
+    this.paperPostScene = new THREE.Scene();
+    this.paperPostCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+    this.paperPostQuadGeo = new THREE.PlaneGeometry(2, 2);
+    this.paperPostMat = new THREE.ShaderMaterial({
+      vertexShader: PAPER_CUTOUT_VERT,
+      fragmentShader: PAPER_CUTOUT_FRAG,
+      transparent: true,
+      depthTest: false,
+      depthWrite: false,
+      uniforms: {
+        uSceneTex: { value: this.paperFbo.texture },
+        uOutlineRadius: { value: 0.022 },
+        uAspect: { value: Math.max(0.25, this.camera.aspect || 1) },
+        uPaperColor: { value: new THREE.Color('#FBF8F1') },
+        uRimEdgeColor: { value: new THREE.Color('#DFD3BE') },
+        uShadowColor: { value: new THREE.Color('#2C1E12') },
+        uShadowAlpha: { value: 0.24 },
+        uShadowOffset: { value: new THREE.Vector2(-0.009, 0.017) },
+        uBgColor: { value: new THREE.Color('#F4ECDA') },
+        uHasOpaqueBg: { value: 0.0 },
+        uGrainStrength: { value: 0.035 },
+      },
+    });
+    this.paperPostMesh = new THREE.Mesh(this.paperPostQuadGeo, this.paperPostMat);
+    this.paperPostMesh.frustumCulled = false;
+    this.paperPostScene.add(this.paperPostMesh);
+  }
+
+  private syncOrthoCamera(): void {
+    if (!this.orthoCamera) return;
+    const aspect = Math.max(0.25, this.camera.aspect || 1);
+    const d = 6.74 / Math.max(0.42, this.zoom || 1);
+    // Match 18° telephoto perspective framing with ~7% breathing room for tall hats & die-cut border
+    const halfH = d * Math.tan(THREE.MathUtils.degToRad(9)) * 1.07;
+    this.orthoCamera.left = -halfH * aspect;
+    this.orthoCamera.right = halfH * aspect;
+    this.orthoCamera.top = halfH;
+    this.orthoCamera.bottom = -halfH;
+    this.orthoCamera.position.set(0, 0.77, 6.74);
+    this.orthoCamera.lookAt(0, 0.76, 0);
+    this.orthoCamera.updateProjectionMatrix();
+  }
+
+  private disposePaperCutoutResources(): void {
+    if (this.paperFbo) {
+      this.paperFbo.dispose();
+      this.paperFbo = null;
+    }
+    if (this.paperPostQuadGeo) {
+      this.paperPostQuadGeo.dispose();
+      this.paperPostQuadGeo = null;
+    }
+    if (this.paperPostMat) {
+      this.paperPostMat.dispose();
+      this.paperPostMat = null;
+    }
+    this.paperPostMesh = null;
+    this.paperPostScene = null;
+    this.paperPostCamera = null;
+    this.orthoCamera = null;
   }
 
   public async loadGlb(
@@ -1346,6 +1568,7 @@ export class AxolotlToonController {
     this.rootGroup.rotation.set(this.pitchRad, this.yawRad, 0);
     this.camera.position.set(0, 0.77, 6.74 / this.zoom);
     this.camera.lookAt(0, 0.76, 0);
+    this.syncOrthoCamera();
     this.applyTailDynamics();
   }
 
@@ -1368,7 +1591,13 @@ export class AxolotlToonController {
   }
 
   public setStyle(patch: Partial<ToonStyleConfig>): void {
+    const prevPaper = Boolean(this.style.paperCutout);
     this.style = { ...this.style, ...patch };
+    const nextPaper = Boolean(this.style.paperCutout);
+    if (nextPaper !== prevPaper) {
+      this.mixerAccumSec = 0;
+      this.mixerNeedsImmediateStep = true;
+    }
     this.applyBackground();
     this.groundShadow.visible = this.style.showGroundShadow;
     for (const om of this.outlineMeshes) om.visible = this.style.showOutlines;
@@ -1411,6 +1640,8 @@ export class AxolotlToonController {
     } else {
       next.reset().play();
     }
+    this.mixerAccumSec = 0;
+    this.mixerNeedsImmediateStep = true;
     this.applyActiveExpression(0);
   }
 
@@ -1467,18 +1698,44 @@ export class AxolotlToonController {
     }
 
     if (this.mixer) {
-      // Restore pre-overlay bone & tail transforms BEFORE mixer.update so unkeyframed clips
-      // (such as `neutral`) never compound multiplicative scales/rotations across frames!
-      this.restoreProceduralOverlays();
-      this.mixer.update(safeDt);
-      this.applyEmotionBodyOverlay();
-      this.captureTailBasePose();
-      const normT = this.getNormalizedTime();
-      this.applyTailDynamics();
-      this.syncMorphOverrides();
-      this.applyActiveExpression(normT);
+      if (this.style?.paperCutout) {
+        // Step skeletal AnimationMixer at 12 FPS ("on twos") while camera orbit stays smooth 60 FPS!
+        this.mixerAccumSec = (this.mixerAccumSec ?? 0) + safeDt;
+        const immediate = this.mixerNeedsImmediateStep === true;
+        if (immediate || this.mixerAccumSec >= PAPER_ANIM_STEP_SEC) {
+          const stepDt = immediate
+            ? Math.max(0, this.mixerAccumSec)
+            : Math.floor(this.mixerAccumSec / PAPER_ANIM_STEP_SEC) * PAPER_ANIM_STEP_SEC;
+          this.mixerAccumSec = immediate ? 0 : this.mixerAccumSec - stepDt;
+          this.mixerNeedsImmediateStep = false;
+          this.restoreProceduralOverlays();
+          this.mixer.update(stepDt);
+          this.applyEmotionBodyOverlay();
+          this.captureTailBasePose();
+          const normT = this.getNormalizedTime();
+          this.applyTailDynamics();
+          this.syncMorphOverrides();
+          this.applyActiveExpression(normT);
+          this.cosmetics.update(stepDt);
+        } else {
+          this.applyTailDynamics();
+        }
+      } else {
+        // Restore pre-overlay bone & tail transforms BEFORE mixer.update so unkeyframed clips
+        // (such as `neutral`) never compound multiplicative scales/rotations across frames!
+        this.restoreProceduralOverlays();
+        this.mixer.update(safeDt);
+        this.applyEmotionBodyOverlay();
+        this.captureTailBasePose();
+        const normT = this.getNormalizedTime();
+        this.applyTailDynamics();
+        this.syncMorphOverrides();
+        this.applyActiveExpression(normT);
+        this.cosmetics.update(safeDt);
+      }
+    } else {
+      this.cosmetics.update(safeDt);
     }
-    this.cosmetics.update(safeDt);
     this.renderOnce();
   }
 
@@ -1573,6 +1830,74 @@ export class AxolotlToonController {
 
   public renderOnce(): void {
     if (this.disposed || this.contextLost) return;
+    if (this.style?.paperCutout && typeof this.renderer.setRenderTarget === 'function') {
+      this.ensurePaperCutoutResources();
+      if (
+        this.paperFbo &&
+        this.orthoCamera &&
+        this.paperPostScene &&
+        this.paperPostCamera &&
+        this.paperPostMat
+      ) {
+        this.syncOrthoCamera();
+        const prevBg = this.scene.background;
+        const prevShadowVis = this.groundShadow.visible;
+        const prevClearAlpha = this.renderer.getClearAlpha();
+        this.renderer.getClearColor(this.tmpClearColor);
+
+        const aspect = Math.max(0.25, this.camera.aspect || 1);
+        this.tmpFboRes.set(PAPER_FBO_SIZE * aspect, PAPER_FBO_SIZE);
+        this.renderer.getDrawingBufferSize(this.tmpScreenRes);
+        if (this.tmpScreenRes.x < 1 || this.tmpScreenRes.y < 1) {
+          this.tmpScreenRes.set(PAPER_FBO_SIZE, PAPER_FBO_SIZE);
+        }
+        for (const om of this.outlineMaterials) {
+          om.uniforms.uResolution.value.copy(this.tmpFboRes);
+        }
+        this.cosmetics.resize(this.tmpFboRes);
+
+        // Pass 1: Render character + 3D cosmetics via OrthographicCamera into transparent 512x512 RGBA FBO
+        this.scene.background = null;
+        this.groundShadow.visible = false;
+        this.renderer.setRenderTarget(this.paperFbo);
+        this.renderer.setClearColor(0x000000, 0);
+        this.renderer.clear(true, true, true);
+        this.renderer.render(this.scene, this.orthoCamera);
+        const pass1Calls = this.renderer.info.render.calls;
+
+        // Restore scene & screen outline resolution
+        this.scene.background = prevBg;
+        this.groundShadow.visible = prevShadowVis;
+        for (const om of this.outlineMaterials) {
+          om.uniforms.uResolution.value.copy(this.tmpScreenRes);
+        }
+        this.cosmetics.resize(this.tmpScreenRes);
+
+        // Pass 2: Composite onto full-viewport quad with 12-tap #FBF8F1 die-cut outline + matte paper grain
+        const isTransparentCanvas = this.style.backgroundHex === 'transparent' && this.hasAlpha;
+        this.paperPostMat.uniforms.uSceneTex.value = this.paperFbo.texture;
+        this.paperPostMat.uniforms.uAspect.value = aspect;
+        this.paperPostMat.uniforms.uHasOpaqueBg.value = isTransparentCanvas ? 0.0 : 1.0;
+        this.paperPostMat.uniforms.uShadowAlpha.value = this.style.showGroundShadow ? 0.24 : 0.16;
+        if (!isTransparentCanvas) {
+          const bgHex =
+            this.style.backgroundHex === 'transparent' ? '#F5EEE0' : this.style.backgroundHex;
+          (this.paperPostMat.uniforms.uBgColor.value as THREE.Color).set(bgHex);
+        }
+
+        this.renderer.setRenderTarget(null);
+        if (isTransparentCanvas) {
+          this.renderer.setClearColor(0x000000, 0);
+        } else {
+          this.renderer.setClearColor(this.tmpClearColor, 1);
+        }
+        this.renderer.clear(true, true, true);
+        this.renderer.render(this.paperPostScene, this.paperPostCamera);
+        this.telemetry.drawCalls = pass1Calls + this.renderer.info.render.calls;
+        this.renderer.setClearColor(this.tmpClearColor, prevClearAlpha);
+        return;
+      }
+    }
     this.renderer.render(this.scene, this.camera);
     this.telemetry.drawCalls = this.renderer.info.render.calls;
   }
@@ -1738,6 +2063,7 @@ export class AxolotlToonController {
   public dispose(): void {
     this.disposed = true;
     this.clearActiveModel();
+    this.disposePaperCutoutResources();
     this.cosmetics.dispose();
     this.faceCache.dispose();
     this.fallbackWhiteTexture.dispose();

@@ -2,7 +2,8 @@ import React from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { BODY_FONT, MONO_FONT } from '@/utils/fonts';
 import { Character, PlayerStats } from '@/types';
-import { COLORS } from '@/utils/colors';
+import { PAPER, PAPER_SHADOW } from '@/utils/colors';
+import { PaperTextureLayer } from '@/components/papercraft';
 import { FighterAmbientMood } from '@/utils/fighterAnimations';
 import { FighterAvatar } from './fighters';
 import type { FighterAvatarReactionEvent } from './fighters/FighterAvatar';
@@ -50,6 +51,8 @@ const FreePlayHeader: React.FC<FreePlayHeaderProps> = ({
   onRateFun,
 }) => (
   <View style={styles.header}>
+    <PaperTextureLayer tone="cream" opacity={0.55} />
+    <View pointerEvents="none" style={styles.bottomStitch} />
     <View style={styles.statsRow}>
       <TouchableOpacity
         testID="freeplay-menu-btn"
@@ -59,7 +62,8 @@ const FreePlayHeader: React.FC<FreePlayHeaderProps> = ({
         accessibilityRole="button"
         accessibilityLabel="Back to Main Menu"
       >
-        <Icon name="ui/back-arrow" size={16} color={COLORS.deepOnyx} noShadow />
+        <View pointerEvents="none" style={styles.exitButtonStitch} />
+        <Icon name="ui/back-arrow" size={16} color={PAPER.ink} noShadow />
       </TouchableOpacity>
 
       <FighterAvatar
@@ -103,7 +107,7 @@ const FreePlayHeader: React.FC<FreePlayHeaderProps> = ({
             <Icon
               name="delapouite/thumb-up"
               size={13}
-              color={funRating === 'up' ? COLORS.canvasWhite : COLORS.slateCharcoal}
+              color={funRating === 'up' ? PAPER.cream : PAPER.ink}
               noShadow
             />
           </TouchableOpacity>
@@ -119,7 +123,7 @@ const FreePlayHeader: React.FC<FreePlayHeaderProps> = ({
             <Icon
               name="delapouite/thumb-down"
               size={13}
-              color={funRating === 'down' ? COLORS.canvasWhite : COLORS.slateCharcoal}
+              color={funRating === 'down' ? PAPER.cream : PAPER.ink}
               noShadow
             />
           </TouchableOpacity>
@@ -144,28 +148,58 @@ const FreePlayHeader: React.FC<FreePlayHeaderProps> = ({
 
 const styles = StyleSheet.create({
   header: {
-    backgroundColor: COLORS.ivoryCard,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: 'rgba(56, 56, 56, 0.18)',
+    position: 'relative',
+    backgroundColor: PAPER.cream,
+    borderBottomWidth: 1.5,
+    borderBottomColor: PAPER.kraftDark,
     paddingHorizontal: 10,
     paddingVertical: 6,
     minHeight: 48,
     justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  bottomStitch: {
+    position: 'absolute',
+    left: 6,
+    right: 6,
+    bottom: 2.5,
+    height: 0,
+    borderBottomWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: PAPER.stitchDark,
   },
   statsRow: {
     flexDirection: 'row',
     alignItems: 'center',
     flexWrap: 'nowrap',
     gap: 8,
+    zIndex: 2,
   },
   exitButton: {
+    position: 'relative',
     width: 34,
     height: 34,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: COLORS.paperBeige,
+    backgroundColor: PAPER.creamDeep,
     borderRadius: 9,
+    borderWidth: 1.5,
+    borderBottomWidth: 3,
+    borderColor: PAPER.kraftRim,
+    borderBottomColor: PAPER.corrugated,
     flexShrink: 0,
+    ...PAPER_SHADOW.sm,
+  },
+  exitButtonStitch: {
+    position: 'absolute',
+    top: 2.5,
+    right: 2.5,
+    bottom: 2.5,
+    left: 2.5,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: PAPER.stitchDark,
   },
   inlineMetrics: {
     flex: 1,
@@ -175,28 +209,26 @@ const styles = StyleSheet.create({
   metricLine: {
     fontFamily: BODY_FONT,
     fontSize: 12.5,
-    color: COLORS.slateCharcoal,
+    color: PAPER.ink,
   },
   metricLabel: {
     fontFamily: BODY_FONT,
     fontSize: 12,
-    fontWeight: '600',
-    color: COLORS.slateCharcoal,
-    opacity: 0.72,
+    fontWeight: '700',
+    color: PAPER.inkMuted,
   },
   metricNum: {
     fontFamily: MONO_FONT,
     fontVariant: ['tabular-nums'],
     fontSize: 13,
     fontWeight: '900',
-    color: COLORS.deepOnyx,
+    color: PAPER.ink,
   },
   metricSep: {
     fontFamily: BODY_FONT,
     fontSize: 12,
     fontWeight: '700',
-    color: COLORS.slateCharcoal,
-    opacity: 0.35,
+    color: PAPER.kraftDark,
   },
   funGroup: {
     flexDirection: 'row',
@@ -208,15 +240,20 @@ const styles = StyleSheet.create({
     width: 28,
     height: 28,
     borderRadius: 8,
-    backgroundColor: COLORS.paperBeige,
+    backgroundColor: PAPER.creamDeep,
+    borderWidth: 1.25,
+    borderBottomWidth: 2,
+    borderColor: PAPER.kraftDark,
     alignItems: 'center',
     justifyContent: 'center',
   },
   funBtnUp: {
-    backgroundColor: COLORS.tealSurface,
+    backgroundColor: PAPER.teal,
+    borderColor: PAPER.tealDark,
   },
   funBtnDown: {
-    backgroundColor: COLORS.orangeSurface,
+    backgroundColor: PAPER.terracotta,
+    borderColor: '#8E350E',
   },
 });
 

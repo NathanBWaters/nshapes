@@ -23,9 +23,18 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Icon from '@/components/Icon';
+import {
+  PaperRibbon,
+  PaperSticker,
+  PaperSurface,
+  PaperTextureLayer,
+  StitchedButton,
+  WashiTape,
+} from '@/components/papercraft';
 import { WeaponAvatar } from '@/components/weapons';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
-import { COLORS } from '@/utils/colors';
+import { PAPER, PAPER_RIM, PAPER_SHADOW } from '@/utils/colors';
+import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
 import { STAGGER, staggerDelay } from '@/utils/motion';
 import { sfx } from '@/audio';
 import type { AdventureSave, BountyDef } from '../types';
@@ -365,10 +374,14 @@ const BountyBoard: React.FC<BountyBoardProps> = ({
       return (
         <View style={st.heroRail} testID="bounty-focused-rail">
           <View style={st.focusedRailHead}>
-            <View style={st.heroRailHead}>
-              <Icon name="lorc/trophy" size={13} color={COLORS.actionYellow} />
-              <Text style={st.heroRailTitle}>LINKED BOUNTY</Text>
-            </View>
+            <PaperRibbon
+              tone="gold"
+              size="sm"
+              notches="right"
+              stitched
+              icon="lorc/trophy"
+              label="LINKED BOUNTY"
+            />
             <TouchableOpacity
               testID="bounty-focused-clear"
               onPress={() => {
@@ -395,8 +408,14 @@ const BountyBoard: React.FC<BountyBoardProps> = ({
     return (
       <View style={st.heroRail} testID="bounty-hero-rail">
         <View style={st.heroRailHead}>
-          <Icon name="delapouite/sparkles" size={13} color={COLORS.actionYellow} />
-          <Text style={st.heroRailTitle}>TRY NEXT & ALMOST DONE</Text>
+          <PaperRibbon
+            tone="gold"
+            size="sm"
+            notches="right"
+            stitched
+            icon="delapouite/sparkles"
+            label="TRY NEXT & ALMOST DONE"
+          />
         </View>
         {heroBounties.map((b, idx) => (
           <SpotlightTarget
@@ -415,49 +434,61 @@ const BountyBoard: React.FC<BountyBoardProps> = ({
   const listFooter = useMemo(() => {
     if (tab === 'done' || hiddenCount === 0) return null;
     return (
-      <View style={st.hiddenWrap} testID="bounty-hidden-footer">
-        <TouchableOpacity
-          testID="bounty-hidden-toggle"
-          onPress={() => { sfx('click'); setHiddenOpen(v => !v); }}
-          style={st.hiddenHead}
-          activeOpacity={0.82}
-          accessibilityRole="button"
-          accessibilityState={{ expanded: hiddenOpen }}
-        >
-          <Icon name="lorc/padlock" size={16} color={TONE.onDusk} />
-          <View style={{ flex: 1, minWidth: 0 }}>
-            <Text style={st.hiddenTitle} numberOfLines={1}>
-              +{hiddenCount} More Bounties Hidden
-            </Text>
-            <Text style={st.hiddenSub} numberOfLines={2}>
-              Unlock more Armory weapons to open their Bounty chains!
-            </Text>
-          </View>
-          <Text style={st.hiddenCaret}>{hiddenOpen ? '▲' : '▼'}</Text>
-        </TouchableOpacity>
+      <View style={st.hiddenOuter} testID="bounty-hidden-footer">
+        <WashiTape
+          variant="kraft"
+          angle={12}
+          width={48}
+          height={13}
+          opacity={0.78}
+          style={st.hiddenTape}
+        />
+        <View style={st.hiddenWrap}>
+          <TouchableOpacity
+            testID="bounty-hidden-toggle"
+            onPress={() => { sfx('click'); setHiddenOpen(v => !v); }}
+            style={st.hiddenHead}
+            activeOpacity={0.82}
+            accessibilityRole="button"
+            accessibilityState={{ expanded: hiddenOpen }}
+          >
+            <View style={st.hiddenLockPlate}>
+              <Icon name="lorc/padlock" size={15} color={PAPER.goldLight} />
+            </View>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text style={st.hiddenTitle} numberOfLines={1}>
+                +{hiddenCount} More Bounties Hidden
+              </Text>
+              <Text style={st.hiddenSub} numberOfLines={2}>
+                Unlock more Armory weapons to open their Bounty chains!
+              </Text>
+            </View>
+            <Text style={st.hiddenCaret}>{hiddenOpen ? '▲' : '▼'}</Text>
+          </TouchableOpacity>
 
-        {hiddenOpen && (
-          <View style={st.hiddenList}>
-            {hiddenByLockedWeapon.map(({ weaponId, list }) => {
-              const w = getArmoryWeapon(weaponId);
-              const hint = unlockHint({ kind: 'weapon', id: weaponId }, save);
-              const hasFocused = Boolean(focusedId && list.some(b => b.id === focusedId));
-              return (
-                <View key={weaponId} style={[st.hiddenRow, hasFocused && st.hiddenRowFocused]}>
-                  <Icon name={w?.icon ?? 'lorc/padlock'} size={16} color={TONE.onDusk} />
-                  <View style={{ flex: 1, minWidth: 0 }}>
-                    <Text style={st.hiddenRowName} numberOfLines={1}>
-                      {w?.name ?? weaponId} (+{list.length} Bounties)
-                    </Text>
-                    {!!hint && (
-                      <Text style={st.hiddenRowHint} numberOfLines={2}>{hint}</Text>
-                    )}
+          {hiddenOpen && (
+            <View style={st.hiddenList}>
+              {hiddenByLockedWeapon.map(({ weaponId, list }) => {
+                const w = getArmoryWeapon(weaponId);
+                const hint = unlockHint({ kind: 'weapon', id: weaponId }, save);
+                const hasFocused = Boolean(focusedId && list.some(b => b.id === focusedId));
+                return (
+                  <View key={weaponId} style={[st.hiddenRow, hasFocused && st.hiddenRowFocused]}>
+                    <Icon name={w?.icon ?? 'lorc/padlock'} size={16} color={TONE.onDusk} />
+                    <View style={{ flex: 1, minWidth: 0 }}>
+                      <Text style={st.hiddenRowName} numberOfLines={1}>
+                        {w?.name ?? weaponId} (+{list.length} Bounties)
+                      </Text>
+                      {!!hint && (
+                        <Text style={st.hiddenRowHint} numberOfLines={2}>{hint}</Text>
+                      )}
+                    </View>
                   </View>
-                </View>
-              );
-            })}
-          </View>
-        )}
+                );
+              })}
+            </View>
+          )}
+        </View>
       </View>
     );
   }, [tab, hiddenCount, hiddenOpen, hiddenByLockedWeapon, save, focusedId]);
@@ -466,19 +497,31 @@ const BountyBoard: React.FC<BountyBoardProps> = ({
 
   return (
     <View style={[st.root, { paddingTop: insets.top }]}>
+      <PaperTextureLayer tone="walnut" opacity={0.78} />
+      <View pointerEvents="none" style={st.walnutOuterStitch} />
+
       {/* Layer 1: Sticky Command Bar */}
       <View style={st.top}>
+        <PaperTextureLayer tone="cream" opacity={0.55} />
+        <View pointerEvents="none" style={st.topStitchLine} />
         <TouchableOpacity
           onPress={() => { sfx('back'); onClose(); }}
           hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
           style={st.back}
           accessibilityLabel={backLabel}
         >
+          <View pointerEvents="none" style={st.backStitch} />
           <Icon name="ui/back-arrow" size={18} color={INK} noShadow />
         </TouchableOpacity>
-        <Icon name="lorc/trophy" size={18} color="#D97706" />
+        <View style={st.titleTrophyPlate}>
+          <Icon name="lorc/trophy" size={16} color={PAPER.goldDark} noShadow />
+        </View>
         <Text style={st.title} numberOfLines={1}>BOUNTIES</Text>
-        <Text style={st.count} testID="bounty-total-count" numberOfLines={1}>{completedCount}/{BOUNTIES.length}</Text>
+        <View style={st.countPill}>
+          <Text style={st.count} testID="bounty-total-count" numberOfLines={1}>
+            {completedCount}/{BOUNTIES.length}
+          </Text>
+        </View>
         <View style={{ flex: 1 }} />
         {showBountyHelp && (
           <SpotlightHelpButton tourId="adv_bounty_board" compact testID="bounty-help-btn" />
@@ -506,6 +549,7 @@ const BountyBoard: React.FC<BountyBoardProps> = ({
                       accessibilityRole="tab"
                       accessibilityState={{ selected: active }}
                     >
+                      {active && <View pointerEvents="none" style={st.filterBtnStitch} />}
                       <Text style={[st.filterText, active && st.filterTextOn]} numberOfLines={1}>
                         {t.label.toUpperCase()} ({tabCounts[t.id]})
                       </Text>
@@ -550,7 +594,7 @@ const BountyBoard: React.FC<BountyBoardProps> = ({
               value={query}
               onChangeText={setQuery}
               placeholder="Search weapon, evolution, or goal..."
-              placeholderTextColor="#8B8174"
+              placeholderTextColor={PAPER.inkSoft}
               style={st.searchInput}
               returnKeyType="search"
               autoCorrect={false}
@@ -593,7 +637,16 @@ const BountyBoard: React.FC<BountyBoardProps> = ({
             const doneCount = item.bounties.filter(b => doneSet.has(b.id)).length;
             const onBelt = beltSet.has(item.weaponId);
             return (
-              <View style={st.groupCard}>
+              <PaperSurface
+                tone="cream"
+                stitched
+                stitchInset={4}
+                elevation="sm"
+                radius={12}
+                borderWidth={1.75}
+                borderColor={PAPER.kraftRim}
+                style={st.groupCard}
+              >
                 <TouchableOpacity
                   testID={`bounty-weapon-group-${item.weaponId}`}
                   onPress={() => {
@@ -605,7 +658,11 @@ const BountyBoard: React.FC<BountyBoardProps> = ({
                   accessibilityRole="button"
                   accessibilityState={{ expanded: isExpanded }}
                 >
-                  <WeaponAvatar weapon={w} size={30} />
+                  <View style={st.groupAvatarPlate}>
+                    <PaperSticker borderPx={1.6}>
+                      <WeaponAvatar weapon={w} size={28} />
+                    </PaperSticker>
+                  </View>
                   <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
                     <Text style={st.groupName} numberOfLines={1}>{w.name}</Text>
                     <View style={st.pipRow}>
@@ -623,15 +680,12 @@ const BountyBoard: React.FC<BountyBoardProps> = ({
                       <Text style={st.onBeltText}>✓</Text>
                     </View>
                   ) : (onEquipWeapon || onSwapWeapon) ? (
-                    <TouchableOpacity
+                    <StitchedButton
                       onPress={() => handleEquipTap(`grp-${item.weaponId}`, item.weaponId)}
-                      hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-                      style={st.equipBtn}
-                      activeOpacity={0.82}
-                      accessibilityRole="button"
-                    >
-                      <Text style={st.equipBtnText}>Equip</Text>
-                    </TouchableOpacity>
+                      variant="gold"
+                      size="sm"
+                      label="Equip"
+                    />
                   ) : null}
                   <Text style={st.groupCaret}>{isExpanded ? '▲' : '▼'}</Text>
                 </TouchableOpacity>
@@ -670,7 +724,7 @@ const BountyBoard: React.FC<BountyBoardProps> = ({
                     ))}
                   </View>
                 )}
-              </View>
+              </PaperSurface>
             );
           }}
         />
@@ -717,15 +771,104 @@ const BountyBoard: React.FC<BountyBoardProps> = ({
 };
 
 const st = StyleSheet.create({
-  root: { flex: 1, backgroundColor: COLORS.walnutFrame },
-  top: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10, paddingVertical: 8, backgroundColor: COLORS.ivoryCard, borderBottomWidth: 2, borderBottomColor: INK },
-  back: { width: 32, height: 32, borderRadius: 16, borderWidth: 2, borderColor: INK, alignItems: 'center', justifyContent: 'center', backgroundColor: COLORS.paperBeige },
-  title: { fontWeight: '900', letterSpacing: 0.6, color: INK, fontSize: 14.5, flexShrink: 1 },
-  count: { fontWeight: '900', fontSize: 12, color: TONE.spent, fontVariant: ['tabular-nums'], flexShrink: 1 },
+  root: { flex: 1, backgroundColor: PAPER.walnut, position: 'relative' },
+  walnutOuterStitch: {
+    position: 'absolute',
+    top: 4,
+    right: 4,
+    bottom: 4,
+    left: 4,
+    borderRadius: 12,
+    borderWidth: 1.25,
+    borderStyle: 'dashed',
+    borderColor: 'rgba(255, 250, 238, 0.16)',
+    zIndex: 0,
+  },
+  top: {
+    position: 'relative',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    backgroundColor: PAPER.cream,
+    borderBottomWidth: 2,
+    borderBottomColor: PAPER.kraftRim,
+    overflow: 'hidden',
+    ...PAPER_SHADOW.sm,
+  },
+  topStitchLine: {
+    position: 'absolute',
+    left: 8,
+    right: 8,
+    bottom: 3,
+    height: 0,
+    borderTopWidth: 1.2,
+    borderStyle: 'dashed',
+    borderColor: PAPER.stitchDark,
+  },
+  back: {
+    position: 'relative',
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    borderWidth: 1.75,
+    borderBottomWidth: 3,
+    borderColor: PAPER.kraftRim,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: PAPER.creamDeep,
+  },
+  backStitch: {
+    position: 'absolute',
+    top: 2.5,
+    right: 2.5,
+    bottom: 2.5,
+    left: 2.5,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: PAPER.stitchDark,
+  },
+  titleTrophyPlate: {
+    width: 28,
+    height: 28,
+    borderRadius: 8,
+    backgroundColor: '#FBF0C9',
+    borderWidth: 1.25,
+    borderColor: PAPER.goldDark,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  title: {
+    fontFamily: DISPLAY_FONT,
+    fontWeight: '900',
+    letterSpacing: 0.7,
+    color: INK,
+    fontSize: 15,
+    flexShrink: 1,
+  },
+  countPill: {
+    backgroundColor: PAPER.creamDeep,
+    borderRadius: 999,
+    borderWidth: 1.25,
+    borderColor: '#D6C4A6',
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    flexShrink: 0,
+  },
+  count: {
+    fontFamily: MONO_FONT,
+    fontWeight: '800',
+    fontSize: 11.5,
+    color: PAPER.inkMuted,
+    fontVariant: ['tabular-nums'],
+    flexShrink: 1,
+  },
   commandBar: {
     paddingHorizontal: 14,
     paddingTop: 10,
-    paddingBottom: 4,
+    paddingBottom: 6,
     gap: 8,
     maxWidth: 560,
     width: '100%',
@@ -741,31 +884,35 @@ const st = StyleSheet.create({
     width: 34,
     height: 34,
     borderRadius: 17,
-    backgroundColor: 'rgba(255,255,255,0.08)',
-    borderWidth: 1,
-    borderColor: 'rgba(233, 223, 210, 0.25)',
+    backgroundColor: PAPER.walnutSurface,
+    borderWidth: 1.5,
+    borderColor: PAPER.walnutBorder,
     alignItems: 'center',
     justifyContent: 'center',
     flexShrink: 0,
   },
   searchToggleBtnOn: {
-    backgroundColor: COLORS.actionYellow,
-    borderColor: INK,
+    backgroundColor: PAPER.gold,
+    borderColor: PAPER.goldEdge,
     borderWidth: 1.5,
+    borderBottomWidth: 2.5,
   },
   searchRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 7,
     height: 38,
-    backgroundColor: COLORS.canvasWhite,
+    backgroundColor: PAPER.cream,
     borderRadius: 10,
-    borderWidth: 2,
-    borderColor: INK,
+    borderWidth: 1.75,
+    borderBottomWidth: 3,
+    borderColor: PAPER.kraftRim,
     paddingHorizontal: 10,
+    ...PAPER_SHADOW.sm,
   },
   searchInput: {
     flex: 1,
+    fontFamily: BODY_FONT,
     fontSize: 13,
     fontWeight: '700',
     color: INK,
@@ -775,110 +922,186 @@ const st = StyleSheet.create({
     width: 24,
     height: 24,
     borderRadius: 12,
-    backgroundColor: COLORS.paperBeige,
+    backgroundColor: PAPER.creamDeep,
+    borderWidth: 1,
+    borderColor: '#D6C4A6',
     alignItems: 'center',
     justifyContent: 'center',
   },
   tabsRow: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingRight: 10 },
   filterBtn: {
-    paddingHorizontal: 10,
+    position: 'relative',
+    paddingHorizontal: 11,
     paddingVertical: 6,
-    borderRadius: 999,
-    borderWidth: 1,
-    borderColor: 'rgba(233, 223, 210, 0.28)',
-    backgroundColor: 'rgba(255,255,255,0.06)',
+    borderRadius: 10,
+    borderWidth: 1.25,
+    borderBottomWidth: 2.5,
+    borderColor: PAPER.walnutBorder,
+    backgroundColor: PAPER.walnutSurface,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  filterBtnOn: { backgroundColor: COLORS.actionYellow, borderColor: INK, borderWidth: 1.5 },
-  filterText: { fontSize: 11, fontWeight: '800', letterSpacing: 0.4, color: TONE.onDusk, flexShrink: 1 },
+  filterBtnOn: {
+    backgroundColor: PAPER.gold,
+    borderColor: PAPER.goldEdge,
+    borderBottomColor: '#9B7012',
+    borderWidth: 1.5,
+    borderBottomWidth: 3,
+    ...PAPER_SHADOW.sm,
+  },
+  filterBtnStitch: {
+    position: 'absolute',
+    top: 2.5,
+    right: 2.5,
+    bottom: 2.5,
+    left: 2.5,
+    borderRadius: 7,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: 'rgba(116, 79, 14, 0.45)',
+  },
+  filterText: {
+    fontFamily: DISPLAY_FONT,
+    fontSize: 11,
+    fontWeight: '800',
+    letterSpacing: 0.4,
+    color: TONE.onDusk,
+    flexShrink: 1,
+  },
   filterTextOn: { color: INK, fontWeight: '900' },
   body: { paddingHorizontal: 14, paddingTop: 8, gap: 10, maxWidth: 560, width: '100%', alignSelf: 'center' },
   heroRail: {
     gap: 10,
     marginBottom: 8,
   },
-  heroRailHead: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 2 },
-  heroRailTitle: { fontSize: 11, fontWeight: '900', letterSpacing: 1.3, color: COLORS.actionYellow },
+  heroRailHead: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 2 },
   focusedRailHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   focusedClearBtn: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    backgroundColor: 'rgba(255,255,255,0.12)',
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    backgroundColor: PAPER.walnutSurface,
+    borderWidth: 1.25,
+    borderColor: PAPER.walnutBorder,
     alignItems: 'center',
     justifyContent: 'center',
   },
   onBeltMark: {
-    width: 26,
-    height: 26,
-    borderRadius: 13,
-    backgroundColor: '#E6F8F4',
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: '#E1F3EE',
+    borderWidth: 1.5,
+    borderColor: PAPER.teal,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  onBeltText: { fontSize: 13, fontWeight: '900', color: '#0F766E' },
-  equipBtn: { backgroundColor: COLORS.actionYellow, borderRadius: 7, borderWidth: 1.5, borderBottomWidth: 3, borderColor: INK, paddingHorizontal: 9, paddingVertical: 4 },
-  equipBtnText: { fontSize: 11, fontWeight: '900', color: INK },
+  onBeltText: { fontFamily: DISPLAY_FONT, fontSize: 13, fontWeight: '900', color: PAPER.teal },
   swapStrip: {
-    backgroundColor: '#FFFBEB',
+    backgroundColor: '#FFF9E4',
     borderRadius: 8,
-    borderWidth: 1.5,
-    borderColor: '#D97706',
-    padding: 7,
-    gap: 5,
+    borderWidth: 1.25,
+    borderStyle: 'dashed',
+    borderColor: PAPER.goldDark,
+    marginHorizontal: 10,
+    marginBottom: 8,
+    padding: 8,
+    gap: 6,
   },
-  swapPrompt: { fontSize: 10.5, fontWeight: '900', color: '#92400E' },
+  swapPrompt: { fontFamily: DISPLAY_FONT, fontSize: 10.5, fontWeight: '900', color: TONE.tradeoff },
   swapBtns: { flexDirection: 'row', flexWrap: 'wrap', gap: 5 },
   swapChip: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: COLORS.canvasWhite,
-    borderRadius: 6,
+    backgroundColor: PAPER.cream,
+    borderRadius: 7,
     borderWidth: 1.5,
-    borderColor: INK,
+    borderBottomWidth: 2.5,
+    borderColor: PAPER.kraftRim,
     paddingHorizontal: 7,
     paddingVertical: 3,
     maxWidth: '100%',
   },
-  swapChipText: { flexShrink: 1, fontSize: 11, fontWeight: '800', color: INK },
+  swapChipText: { flexShrink: 1, fontFamily: DISPLAY_FONT, fontSize: 11, fontWeight: '800', color: INK },
   groupCard: {
-    backgroundColor: COLORS.canvasWhite,
-    borderRadius: 12,
-    borderWidth: 2,
-    borderBottomWidth: 4,
-    borderColor: INK,
-    overflow: 'hidden',
+    borderBottomWidth: 3.5,
+    borderBottomColor: PAPER.kraftRim,
   },
-  groupHead: { flexDirection: 'row', alignItems: 'center', gap: 9, padding: 10 },
-  groupName: { flexShrink: 1, fontSize: 14, fontWeight: '900', color: INK },
+  groupHead: { flexDirection: 'row', alignItems: 'center', gap: 9, padding: 11 },
+  groupAvatarPlate: {
+    width: 38,
+    height: 38,
+    borderRadius: 9,
+    backgroundColor: PAPER.creamDeep,
+    borderWidth: 1.25,
+    borderColor: '#D6C4A6',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  groupName: { flexShrink: 1, fontFamily: DISPLAY_FONT, fontSize: 14, fontWeight: '900', color: INK },
   pipRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  pip: { width: 10, height: 10, borderRadius: 5, borderWidth: 1.5, borderColor: INK },
-  pipDone: { backgroundColor: COLORS.logicTeal },
-  pipOpen: { backgroundColor: COLORS.paperBeige },
-  pipCount: { fontSize: 10.5, fontWeight: '900', color: TONE.spent, marginLeft: 3, fontVariant: ['tabular-nums'] },
+  pip: { width: 10, height: 10, borderRadius: 5, borderWidth: 1.25, borderColor: PAPER.kraftRim },
+  pipDone: { backgroundColor: PAPER.teal, borderColor: PAPER.tealDark },
+  pipOpen: { backgroundColor: PAPER.creamDeep },
+  pipCount: { fontFamily: MONO_FONT, fontSize: 10.5, fontWeight: '800', color: TONE.spent, marginLeft: 3, fontVariant: ['tabular-nums'] },
   groupCaret: { fontSize: 11, fontWeight: '900', color: TONE.spent, paddingHorizontal: 4 },
-  groupBody: { padding: 8, paddingTop: 0, gap: 8, backgroundColor: COLORS.paperBeige },
+  groupBody: {
+    padding: 9,
+    paddingTop: 6,
+    gap: 8,
+    backgroundColor: PAPER.creamDeep,
+    borderTopWidth: 1,
+    borderStyle: 'dashed',
+    borderTopColor: '#D6C4A6',
+  },
+  hiddenOuter: {
+    position: 'relative',
+    marginTop: 8,
+  },
+  hiddenTape: {
+    position: 'absolute',
+    top: -5,
+    right: 14,
+    zIndex: 10,
+  },
   hiddenWrap: {
-    marginTop: 6,
     borderRadius: 12,
     borderWidth: 1.5,
     borderStyle: 'dashed',
-    borderColor: COLORS.walnutBorder,
-    backgroundColor: 'rgba(28, 25, 23, 0.45)',
+    borderColor: PAPER.walnutBorder,
+    backgroundColor: 'rgba(86, 69, 55, 0.72)',
     overflow: 'hidden',
   },
-  hiddenHead: { flexDirection: 'row', alignItems: 'center', gap: 9, padding: 12 },
-  hiddenTitle: { flexShrink: 1, fontSize: 13, fontWeight: '900', color: TONE.onDusk },
-  hiddenSub: { flexShrink: 1, fontSize: 11, color: TONE.onDusk, opacity: 0.78 },
-  hiddenCaret: { fontSize: 11, fontWeight: '900', color: TONE.onDusk },
-  hiddenList: { borderTopWidth: 1, borderTopColor: COLORS.walnutBorder, padding: 10, gap: 8 },
-  hiddenRow: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 6, borderRadius: 8, backgroundColor: 'rgba(255,255,255,0.06)' },
-  hiddenRowFocused: { borderWidth: 1.5, borderColor: COLORS.actionYellow },
-  hiddenRowName: { flexShrink: 1, fontSize: 12, fontWeight: '900', color: TONE.onDusk },
-  hiddenRowHint: { flexShrink: 1, fontSize: 11, color: TONE.onDusk, opacity: 0.78 },
-  emptyText: { color: TONE.onDusk, fontSize: 13, fontWeight: '700', textAlign: 'center', paddingVertical: 24 },
+  hiddenHead: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12 },
+  hiddenLockPlate: {
+    width: 30,
+    height: 30,
+    borderRadius: 8,
+    backgroundColor: PAPER.walnut,
+    borderWidth: 1,
+    borderColor: PAPER.walnutBorder,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  hiddenTitle: { flexShrink: 1, fontFamily: DISPLAY_FONT, fontSize: 13, fontWeight: '900', color: PAPER.cream },
+  hiddenSub: { flexShrink: 1, fontFamily: BODY_FONT, fontSize: 11, color: TONE.onDusk, opacity: 0.84 },
+  hiddenCaret: { fontSize: 11, fontWeight: '900', color: PAPER.goldLight },
+  hiddenList: { borderTopWidth: 1, borderStyle: 'dashed', borderTopColor: PAPER.walnutBorder, padding: 10, gap: 8 },
+  hiddenRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    padding: 8,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: PAPER_RIM.dark,
+    backgroundColor: 'rgba(54, 41, 32, 0.45)',
+  },
+  hiddenRowFocused: { borderWidth: 1.5, borderColor: PAPER.gold },
+  hiddenRowName: { flexShrink: 1, fontFamily: DISPLAY_FONT, fontSize: 12, fontWeight: '900', color: PAPER.cream },
+  hiddenRowHint: { flexShrink: 1, fontFamily: BODY_FONT, fontSize: 11, color: TONE.onDusk, opacity: 0.82 },
+  emptyText: { fontFamily: BODY_FONT, color: TONE.onDusk, fontSize: 13, fontWeight: '700', textAlign: 'center', paddingVertical: 24 },
 });
 
 export default BountyBoard;

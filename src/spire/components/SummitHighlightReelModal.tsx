@@ -36,6 +36,7 @@ import { band, sfx } from '@/audio';
 import { FighterAvatar } from '@/components/fighters';
 import Icon from '@/components/Icon';
 import { MotionModal } from '@/components/MotionModal';
+import { PaperTextureLayer, StitchedButton } from '@/components/papercraft';
 import { useModalMotion } from '@/components/ScreenTransition';
 import { useAppActive } from '@/hooks/useAppActive';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
@@ -52,7 +53,7 @@ import {
 } from '@/social/videoCapture';
 import { COOP_MAX_PLAYERS } from '@/coop/protocol';
 import { formatBigNumber } from '@/utils/bigNumber';
-import { COLORS } from '@/utils/colors';
+import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
 import { EASE, MS, SCALE, SPRING, STAGGER, STAYS, staggerDelay } from '@/utils/motion';
 import {
@@ -105,10 +106,10 @@ const SPOTLIGHT_MS = 3200;
 const FINALE_RECORD_HOLD_MS = 1500;
 const HIT_SLOP = { top: 8, bottom: 8, left: 8, right: 8 } as const;
 
-const INK = COLORS.deepOnyx;
-const STAGE_BG = '#0B1020';
-const CARD_DARK = '#151B2E';
-const CARD_LIGHT = COLORS.ivoryCard;
+const INK = PAPER.ink;
+const STAGE_BG = PAPER.navy;
+const CARD_DARK = PAPER.navySurface;
+const CARD_LIGHT = PAPER.cream;
 
 /** Build the ordered 3-act equal-badass broadcast beat sequence from a `SummitRecapBundle`. */
 export function buildSummitReelBeats(recap: SummitRecapBundle): SummitReelBeat[] {
@@ -1428,7 +1429,7 @@ export function SummitHighlightReelModal({
   }, [beats, clearScheduledTimers, recap.seed]);
 
   // Responsive 9:16 stage scaling (fits 375×667 mobile AND desktop web without clipping!)
-  const chromeHeight = 204;
+  const chromeHeight = 216;
   const availW = Math.max(220, winW - Math.max(insets.left, insets.right) * 2 - 24);
   const availH = Math.max(300, winH - insets.top - insets.bottom - chromeHeight);
   const stageScale = Math.min(1, availW / STAGE_W, availH / STAGE_H);
@@ -1540,7 +1541,9 @@ export function SummitHighlightReelModal({
         <Animated.View
           pointerEvents="none"
           style={[StyleSheet.absoluteFill, st.backdropScrim, backdropStyle]}
-        />
+        >
+          <PaperTextureLayer tone="walnut" opacity={0.35} />
+        </Animated.View>
 
         <Animated.View style={[st.modalShell, panelStyle]}>
           {/* Top Modal Header */}
@@ -2324,55 +2327,44 @@ export function SummitHighlightReelModal({
 
             {/* Viral Action Bar */}
             <View style={st.actionBar}>
-              <TouchableOpacity
+              <StitchedButton
                 testID="summit-reel-open-photo"
+                variant="gold"
+                size="md"
+                fullWidth
+                staples
+                icon="delapouite/sparkles"
+                label="Take Crew Photo"
                 onPress={handleOpenPhoto}
-                style={st.primaryPhotoBtn}
-                activeOpacity={0.86}
-                accessibilityRole="button"
                 accessibilityLabel="Take Crew Photo"
-              >
-                <Icon name="delapouite/sparkles" size={16} color={INK} />
-                <Text style={st.primaryPhotoBtnText} numberOfLines={1}>
-                  Take Crew Photo
-                </Text>
-              </TouchableOpacity>
+              />
 
               <View style={st.secondaryBtnRow}>
-                <TouchableOpacity
+                <StitchedButton
                   testID="summit-reel-save-video"
+                  variant={!capability.canRecordVideo && Platform.OS === 'web' ? 'dark' : 'teal'}
+                  size="sm"
+                  fullWidth
                   disabled={recording}
+                  icon="delapouite/theater"
+                  label={recording ? `Recording ${beatIndex + 1}/${beats.length}…` : 'Save Video'}
                   onPress={() => void handleSaveVideo()}
-                  style={[
-                    st.secondaryBtn,
-                    st.videoBtn,
-                    (!capability.canRecordVideo && Platform.OS === 'web') && st.mutedSecondaryBtn,
-                    recording && st.disabledBtn,
-                  ]}
-                  activeOpacity={0.85}
-                  accessibilityRole="button"
                   accessibilityLabel="Save Video"
-                >
-                  <Icon name="delapouite/theater" size={14} color={COLORS.canvasWhite} />
-                  <Text style={st.secondaryBtnTextLight} numberOfLines={1}>
-                    {recording ? `Recording ${beatIndex + 1}/${beats.length}…` : 'Save Video'}
-                  </Text>
-                </TouchableOpacity>
+                  style={{ flex: 1 }}
+                />
 
-                <TouchableOpacity
+                <StitchedButton
                   testID="summit-reel-share-card"
+                  variant="cream"
+                  size="sm"
+                  fullWidth
                   disabled={sharingPng || recording}
+                  icon="delapouite/post-stamp"
+                  label={sharingPng ? 'Capturing…' : 'Share Card'}
                   onPress={() => void handleShareCard()}
-                  style={[st.secondaryBtn, st.shareCardBtn, (sharingPng || recording) && st.disabledBtn]}
-                  activeOpacity={0.85}
-                  accessibilityRole="button"
                   accessibilityLabel="Share Card"
-                >
-                  <Icon name="delapouite/post-stamp" size={14} color={INK} />
-                  <Text style={st.secondaryBtnTextDark} numberOfLines={1}>
-                    {sharingPng ? 'Capturing…' : 'Share Card'}
-                  </Text>
-                </TouchableOpacity>
+                  style={{ flex: 1 }}
+                />
               </View>
             </View>
           </Animated.View>
@@ -2395,7 +2387,7 @@ const st = StyleSheet.create({
     justifyContent: 'center',
   },
   backdropScrim: {
-    backgroundColor: 'rgba(8, 10, 18, 0.95)',
+    backgroundColor: 'rgba(26, 20, 15, 0.94)',
   },
   modalShell: {
     width: '100%',
@@ -2428,9 +2420,9 @@ const st = StyleSheet.create({
     width: 26,
     height: 26,
     borderRadius: 8,
-    backgroundColor: COLORS.actionYellow,
-    borderWidth: 2,
-    borderColor: INK,
+    backgroundColor: PAPER.gold,
+    borderWidth: 1.5,
+    borderColor: PAPER.goldEdge,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -2440,38 +2432,40 @@ const st = StyleSheet.create({
     fontSize: 13,
     fontWeight: '900',
     letterSpacing: 1,
-    color: COLORS.canvasWhite,
+    color: PAPER.cream,
   },
   soundBtn: {
     width: 30,
     height: 30,
     borderRadius: 9,
-    backgroundColor: COLORS.actionYellow,
-    borderWidth: 2,
-    borderColor: INK,
+    backgroundColor: PAPER.gold,
+    borderWidth: 1.5,
+    borderBottomWidth: 2.5,
+    borderColor: PAPER.goldEdge,
     alignItems: 'center',
     justifyContent: 'center',
     position: 'relative',
   },
   soundBtnMuted: {
-    backgroundColor: '#1E2538',
-    borderColor: '#475569',
+    backgroundColor: PAPER.walnutSurface,
+    borderColor: PAPER.walnutBorder,
   },
   soundMuteSlash: {
     position: 'absolute',
     width: 18,
     height: 2.5,
     borderRadius: 2,
-    backgroundColor: COLORS.impactRed,
+    backgroundColor: PAPER.crimson,
     transform: [{ rotate: '-45deg' }],
   },
   closeBtn: {
     width: 30,
     height: 30,
     borderRadius: 9,
-    backgroundColor: CARD_LIGHT,
-    borderWidth: 2,
-    borderColor: INK,
+    backgroundColor: PAPER.cream,
+    borderWidth: 1.5,
+    borderBottomWidth: 2.5,
+    borderColor: PAPER.kraftRim,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -2486,9 +2480,10 @@ const st = StyleSheet.create({
     borderRadius: 20,
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 2.5,
-    borderColor: '#2E3650',
+    borderWidth: 3,
+    borderColor: PAPER.goldDark,
     backgroundColor: STAGE_BG,
+    ...PAPER_SHADOW.lg,
   },
   stageScaleHost: {
     width: STAGE_W,
@@ -3480,9 +3475,10 @@ const st = StyleSheet.create({
     minWidth: 34,
     paddingHorizontal: 8,
     borderRadius: 9,
-    backgroundColor: '#1E2538',
+    backgroundColor: PAPER.walnutSurface,
     borderWidth: 1.5,
-    borderColor: '#394362',
+    borderBottomWidth: 2.5,
+    borderColor: PAPER.walnutBorder,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -3490,9 +3486,10 @@ const st = StyleSheet.create({
     height: 32,
     paddingHorizontal: 12,
     borderRadius: 9,
-    backgroundColor: '#1E2538',
+    backgroundColor: PAPER.walnutSurface,
     borderWidth: 1.5,
-    borderColor: '#394362',
+    borderBottomWidth: 2.5,
+    borderColor: PAPER.walnutBorder,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -3501,7 +3498,7 @@ const st = StyleSheet.create({
     fontFamily: BODY_FONT,
     fontSize: 12,
     fontWeight: '800',
-    color: COLORS.canvasWhite,
+    color: PAPER.cream,
   },
   jumpPill: {
     height: 32,
@@ -3510,23 +3507,24 @@ const st = StyleSheet.create({
     gap: 4,
     paddingHorizontal: 10,
     borderRadius: 9,
-    backgroundColor: '#1E2538',
+    backgroundColor: PAPER.walnutSurface,
     borderWidth: 1.5,
-    borderColor: '#394362',
+    borderBottomWidth: 2.5,
+    borderColor: PAPER.walnutBorder,
   },
   jumpPillActive: {
-    backgroundColor: COLORS.actionYellow,
-    borderColor: INK,
+    backgroundColor: PAPER.gold,
+    borderColor: PAPER.goldEdge,
   },
   jumpPillText: {
     flexShrink: 1,
     fontFamily: MONO_FONT,
     fontSize: 11,
     fontWeight: '800',
-    color: '#E2E8F0',
+    color: PAPER.creamDeep,
   },
   jumpPillTextActive: {
-    color: INK,
+    color: PAPER.ink,
   },
 
   statusNote: {
@@ -3534,7 +3532,7 @@ const st = StyleSheet.create({
     fontFamily: BODY_FONT,
     fontSize: 11.5,
     fontWeight: '700',
-    color: '#FDE68A',
+    color: PAPER.goldLight,
     textAlign: 'center',
     paddingHorizontal: 8,
   },
@@ -3545,65 +3543,10 @@ const st = StyleSheet.create({
     gap: 7,
     marginTop: 8,
   },
-  primaryPhotoBtn: {
-    width: '100%',
-    height: 44,
-    borderRadius: 12,
-    backgroundColor: COLORS.actionYellow,
-    borderWidth: 2.5,
-    borderColor: INK,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-  },
-  primaryPhotoBtnText: {
-    flexShrink: 1,
-    fontFamily: DISPLAY_FONT,
-    fontSize: 15,
-    fontWeight: '900',
-    letterSpacing: 0.5,
-    color: INK,
-  },
   secondaryBtnRow: {
     width: '100%',
     flexDirection: 'row',
     gap: 8,
-  },
-  secondaryBtn: {
-    flex: 1,
-    height: 38,
-    borderRadius: 11,
-    borderWidth: 2,
-    borderColor: INK,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    paddingHorizontal: 10,
-  },
-  videoBtn: {
-    backgroundColor: COLORS.tealSurface,
-  },
-  mutedSecondaryBtn: {
-    backgroundColor: '#334155',
-  },
-  shareCardBtn: {
-    backgroundColor: CARD_LIGHT,
-  },
-  secondaryBtnTextLight: {
-    flexShrink: 1,
-    fontFamily: BODY_FONT,
-    fontSize: 13,
-    fontWeight: '800',
-    color: COLORS.canvasWhite,
-  },
-  secondaryBtnTextDark: {
-    flexShrink: 1,
-    fontFamily: BODY_FONT,
-    fontSize: 13,
-    fontWeight: '800',
-    color: INK,
   },
   disabledBtn: {
     opacity: 0.55,
