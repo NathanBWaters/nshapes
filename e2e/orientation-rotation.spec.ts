@@ -557,7 +557,7 @@ test.describe('Orientation Rotation & Viewport Resilience E2E', () => {
     await assertBoardCardsNonOverlappingAndClickable(page, 5, 3, 'Adv 3-3 15-card @ 390x844');
   });
 
-  test('2. Adventure In-Fight Modals (Pause, WeaponInspect) & Blocking Evolution Tip work after rotation', async ({
+  test('2. Adventure In-Fight Modals (Pause, WeaponInspect) & Combat Spotlight Overlay work after rotation', async ({
     page,
   }) => {
     test.setTimeout(90_000);
@@ -627,7 +627,7 @@ test.describe('Orientation Rotation & Viewport Resilience E2E', () => {
     await page.getByTestId('inspect-close').click();
     await expect(page.getByTestId('weapon-inspect-modal')).toBeHidden({ timeout: 5_000 });
 
-    // ── Part C: Blocking Evolution Tip (`tip-ok`) at 915x412 & 667x375 ──
+    // ── Part C: Live Combat Spotlight Overlay (`spotlight-next` / `spotlight-skip`) at 915x412 & 667x375 ──
     await page.setViewportSize({ width: VP.androidL.width, height: VP.androidL.height });
     await page.goto(
       '/dev/adventure?save=before:2-4&level=2-4&weapons=blast-powder&intro=false&autoplay=true&seed=4242',
@@ -635,7 +635,7 @@ test.describe('Orientation Rotation & Viewport Resilience E2E', () => {
     );
     await expect(page.getByTestId('run-pause')).toBeVisible({ timeout: 20_000 });
 
-    // Open Pause -> turn Effects off so Evolution awakening triggers blocking Tip instead of cut-in
+    // Open Pause -> verify toggle-effects is reachable in landscape & launch live Combat Spotlight guide
     await page.getByTestId('run-pause').click();
     const toggleEffects = page.getByTestId('toggle-effects');
     await scrollReachableAndAssertHittable(page, toggleEffects, 'Pause toggle-effects @ 915x412');
@@ -643,24 +643,28 @@ test.describe('Orientation Rotation & Viewport Resilience E2E', () => {
     if (/Effects:\s*on/i.test(effectsLabel)) {
       await toggleEffects.click();
     }
-    await scrollReachableAndAssertHittable(page, resumeBtn, 'Pause Resume before tip @ 915x412');
-    await (await resolveVisible(resumeBtn)).click();
+    const pauseGuideBtn = page.getByTestId('pause-spotlight-guide');
+    await scrollReachableAndAssertHittable(page, pauseGuideBtn, 'Pause spotlight guide @ 915x412');
+    await pauseGuideBtn.click();
 
-    const tipOk = page.getByTestId('tip-ok');
-    await expect(tipOk, 'Blocking evolution tip should appear during autoplay with Effects off').toBeVisible({
-      timeout: 35_000,
+    const spotlightOverlay = page.getByTestId('spotlight-overlay');
+    const spotlightNext = page.getByTestId('spotlight-next');
+    const spotlightSkip = page.getByTestId('spotlight-skip');
+    await expect(spotlightOverlay, 'Combat spotlight overlay should appear from Pause guide button').toBeVisible({
+      timeout: 10_000,
     });
 
     // Must be inside viewport & hittable at 915x412 (never offscreen soft-lock)
-    await scrollReachableAndAssertHittable(page, tipOk, 'Blocking tip-ok @ 915x412');
+    await scrollReachableAndAssertHittable(page, spotlightNext, 'Spotlight next @ 915x412');
 
-    // Rotate while tip is open to 667x375 — still reachable & hittable!
-    await rotateAndSettle(page, VP.seL.width, VP.seL.height, errors, 'Blocking tip @ 667x375');
-    await scrollReachableAndAssertHittable(page, tipOk, 'Blocking tip-ok @ 667x375');
+    // Rotate while spotlight is open to 667x375 — still reachable & hittable!
+    await rotateAndSettle(page, VP.seL.width, VP.seL.height, errors, 'Combat spotlight @ 667x375');
+    await scrollReachableAndAssertHittable(page, spotlightNext, 'Spotlight next @ 667x375');
+    await scrollReachableAndAssertHittable(page, spotlightSkip, 'Spotlight skip @ 667x375');
 
-    // Real non-forced click dismisses the blocking tip cleanly
-    await tipOk.click();
-    await expect(tipOk, 'Blocking tip should dismiss after real click on tip-ok').toBeHidden({
+    // Real non-forced click dismisses the combat spotlight cleanly
+    await spotlightSkip.click();
+    await expect(spotlightOverlay, 'Combat spotlight should dismiss after real click on spotlight-skip').toBeHidden({
       timeout: 5_000,
     });
   });

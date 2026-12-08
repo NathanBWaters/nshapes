@@ -961,6 +961,8 @@ const st = StyleSheet.create({
     fontVariant: ['tabular-nums'],
   },
   skipPill: {
+    minHeight: 26,
+    justifyContent: 'center',
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 999,
