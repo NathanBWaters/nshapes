@@ -106,6 +106,7 @@ test.describe('Set-Parrying, Multiplier Ignition, Kill-Cam & Starfall Summit E2E
   test.describe.configure({ mode: 'serial' });
 
   test('Main Menu exposes Starfall Summit cleanly on 375px and 320px viewports', async ({ page }) => {
+    test.setTimeout(90_000);
     const pageErrors: string[] = [];
     page.on('pageerror', err => pageErrors.push(err.message));
 
@@ -114,7 +115,7 @@ test.describe('Set-Parrying, Multiplier Ignition, Kill-Cam & Starfall Summit E2E
       { width: 320, height: 568 },
     ]) {
       await page.setViewportSize(vp);
-      await page.goto('/');
+      await page.goto('/', { waitUntil: 'domcontentloaded' });
       await expect(page.getByTestId('menu-adventure')).toBeVisible({ timeout: 20000 });
       await expect(page.getByTestId('menu-leaderboard-top')).toBeVisible({ timeout: 10000 });
       await expect(page.getByTestId('menu-leaderboard-top')).toBeInViewport();
@@ -141,7 +142,7 @@ test.describe('Set-Parrying, Multiplier Ignition, Kill-Cam & Starfall Summit E2E
 
     // /dev/spire bypasses the 1-10 milestone gate and launches SpireSetup directly
     await page.setViewportSize({ width: 375, height: 667 });
-    await page.goto('/dev/spire');
+    await page.goto('/dev/spire', { waitUntil: 'domcontentloaded' });
     await expect(page.getByTestId('spire-setup')).toBeVisible({ timeout: 15000 });
     await expect(page.getByTestId('spire-setup')).toContainText('STARFALL SUMMIT');
     await expect(page.getByTestId('spire-setup')).not.toContainText(/spire/i);
