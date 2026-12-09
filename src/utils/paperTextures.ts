@@ -53,15 +53,15 @@ export const PAPER_TEXTURE_ASSETS: Readonly<Record<PaperTextureKey, ImageSourceP
 
 /** Exact mean base hex color for each procedural paper stock texture. */
 export const PAPER_TEXTURE_BASE_HEX: Readonly<Record<PaperTextureTone, string>> = {
-  cream: '#F6EDDC',
-  kraft: '#D7BE96',
-  walnut: '#47392E',
-  navy: '#1E2C3A',
-  felt: '#173934',
+  cream: '#FAF5E8',
+  kraft: '#D4B88C',
+  walnut: '#44362B',
+  navy: '#23303E',
+  felt: '#29696A',
 };
 
 const CORRUGATED_ASPECT_RATIO = 4; // 128px / 32px
-const DEFAULT_TILE_SIZE = 192;
+const DEFAULT_TILE_SIZE = 196;
 
 /**
  * Synchronously extracts a CSS-usable URI from a Metro/Expo static `require(...)`
@@ -253,9 +253,9 @@ function renderCorrugatedSvg({
         width: '100%',
         height: totalH,
         opacity,
-        backgroundColor: '#54391E',
+        backgroundColor: '#765634',
         borderTopWidth: Math.max(1.5, Math.round(height * 0.2)),
-        borderTopColor: '#D8BD92',
+        borderTopColor: '#DFC59A',
         borderBottomWidth: Math.max(1.5, Math.round(height * 0.2)),
         borderBottomColor: '#C5A270',
       },
@@ -350,37 +350,37 @@ function renderCorrugatedSvg({
     defsEl,
     React.createElement(Path, {
       d: bandPath,
-      fill: '#4D341B',
+      fill: '#745332',
     }),
     React.createElement(Path, {
       d: fluteWavePath,
       fill: 'none',
-      stroke: '#36210F',
-      strokeWidth: Math.max(1.4, height * 0.24),
+      stroke: '#593D21',
+      strokeWidth: Math.max(1.5, height * 0.24),
       strokeLinecap: 'round',
     }),
     React.createElement(Path, {
       d: fluteWavePath,
       fill: 'none',
       stroke: '#CFAF7E',
-      strokeWidth: Math.max(1.1, height * 0.16),
+      strokeWidth: Math.max(1.15, height * 0.16),
       strokeLinecap: 'round',
     }),
     React.createElement(Path, {
       d: fluteWavePath,
       fill: 'none',
       stroke: '#EBD5AE',
-      strokeWidth: Math.max(0.55, height * 0.06),
+      strokeWidth: Math.max(0.55, height * 0.065),
       strokeLinecap: 'round',
-      opacity: 0.75,
+      opacity: 0.72,
     }),
     React.createElement(Path, {
       d: topLinerPath,
-      fill: hasGradients ? `url(#${topGradId})` : '#D8BD92',
+      fill: hasGradients ? `url(#${topGradId})` : '#DFC59A',
     }),
     React.createElement(Path, {
       d: botLinerPath,
-      fill: hasGradients ? `url(#${botGradId})` : '#C5A270',
+      fill: hasGradients ? `url(#${botGradId})` : '#C8A676',
     })
   );
 }
@@ -405,9 +405,9 @@ function renderCorrugatedVerticalSvg({
         width: safeW,
         height: '100%',
         opacity,
-        backgroundColor: '#54391E',
+        backgroundColor: '#765634',
         borderLeftWidth: Math.max(1.2, Math.round(safeW * 0.2)),
-        borderLeftColor: '#D8BD92',
+        borderLeftColor: '#DFC59A',
         borderRightWidth: Math.max(1.2, Math.round(safeW * 0.2)),
         borderRightColor: '#C5A270',
       },
@@ -478,37 +478,37 @@ function renderCorrugatedVerticalSvg({
     defsEl,
     React.createElement(Path, {
       d: `M 0 0 H ${safeW} V ${viewH} H 0 Z`,
-      fill: '#4D341B',
+      fill: '#745332',
     }),
     React.createElement(Path, {
       d: fluteWavePath,
       fill: 'none',
-      stroke: '#36210F',
-      strokeWidth: Math.max(1.3, safeW * 0.24),
+      stroke: '#593D21',
+      strokeWidth: Math.max(1.4, safeW * 0.24),
       strokeLinecap: 'round',
     }),
     React.createElement(Path, {
       d: fluteWavePath,
       fill: 'none',
       stroke: '#CFAF7E',
-      strokeWidth: Math.max(1.0, safeW * 0.16),
+      strokeWidth: Math.max(1.05, safeW * 0.16),
       strokeLinecap: 'round',
     }),
     React.createElement(Path, {
       d: fluteWavePath,
       fill: 'none',
       stroke: '#EBD5AE',
-      strokeWidth: Math.max(0.5, safeW * 0.06),
+      strokeWidth: Math.max(0.5, safeW * 0.065),
       strokeLinecap: 'round',
-      opacity: 0.75,
+      opacity: 0.72,
     }),
     React.createElement(Path, {
       d: `M 0 0 H ${linerW} V ${viewH} H 0 Z`,
-      fill: hasGradients ? `url(#${leftGradId})` : '#D8BD92',
+      fill: hasGradients ? `url(#${leftGradId})` : '#DFC59A',
     }),
     React.createElement(Path, {
       d: `M ${safeW - linerW} 0 H ${safeW} V ${viewH} H ${safeW - linerW} Z`,
-      fill: hasGradients ? `url(#${rightGradId})` : '#C5A270',
+      fill: hasGradients ? `url(#${rightGradId})` : '#C8A676',
     })
   );
 }
@@ -778,6 +778,6 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   corrugatedFallbackBg: {
-    backgroundColor: '#7A5A36',
+    backgroundColor: '#825F3A',
   },
 });

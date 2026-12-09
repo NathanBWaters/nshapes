@@ -9,7 +9,6 @@ export const ADVENTURE_TRICK_WEAPON_RELICS: Record<string, WeaponRelic> = {
     tapStyle: 'vitality',
     art: (trim) => (
     <Svg width="100%" height="100%" viewBox="0 0 100 100">
-      <Circle cx={50} cy={52} r={38} fill="#E11D48" opacity={0.16} />
       {/* Parchment contract sheet */}
       <Rect x={27} y={20} width={46} height={58} fill="#FFF7ED" stroke={STROKE} strokeWidth={3} strokeLinejoin="round" />
       <Rect x={63} y={21.5} width={8.5} height={55} fill="#FED7AA" />
@@ -57,7 +56,6 @@ export const ADVENTURE_TRICK_WEAPON_RELICS: Record<string, WeaponRelic> = {
     tapStyle: 'tome',
     art: (trim) => (
     <Svg width="100%" height="100%" viewBox="0 0 100 100">
-      <Circle cx={50} cy={54} r={38} fill={COLORS.logicTeal} opacity={0.16} />
       {/* Teal album cover behind the spread */}
       <Path
         d="M 6 30 L 6 82 C 22 78, 38 79, 50 85 C 62 79, 78 78, 94 82 L 94 30 Z"
@@ -109,7 +107,6 @@ export const ADVENTURE_TRICK_WEAPON_RELICS: Record<string, WeaponRelic> = {
     tapStyle: 'coin',
     art: (trim) => (
     <Svg width="100%" height="100%" viewBox="0 0 100 100">
-      <Circle cx={50} cy={56} r={38} fill="#C084FC" opacity={0.18} />
       {/* Playing card */}
       <Rect x={26} y={32} width={48} height={60} rx={7} fill="#FFFFFF" stroke={STROKE} strokeWidth={3.2} />
       <Path d="M 66 34 L 70 34 C 71.5 34, 72 35, 72 37 L 72 86 C 72 88, 71 90, 68 90 L 66 90 Z" fill="#E2E8F0" />
@@ -179,7 +176,6 @@ export const ADVENTURE_TRICK_WEAPON_RELICS: Record<string, WeaponRelic> = {
     tapStyle: 'connector',
     art: (trim) => (
     <Svg width="100%" height="100%" viewBox="0 0 100 100">
-      <Circle cx={50} cy={54} r={37} fill="#22C55E" opacity={0.16} />
       {/* Twin sprout stems (outlined-line trick) */}
       <Path d="M 36 42 C 34 36, 31 31, 27 25" fill="none" stroke={STROKE} strokeWidth={6.4} strokeLinecap="round" />
       <Path d="M 64 42 C 66 36, 69 31, 73 25" fill="none" stroke={STROKE} strokeWidth={6.4} strokeLinecap="round" />
@@ -227,7 +223,6 @@ export const ADVENTURE_TRICK_WEAPON_RELICS: Record<string, WeaponRelic> = {
     tapStyle: 'laser',
     art: (trim) => (
     <Svg width="100%" height="100%" viewBox="0 0 100 100">
-      <Circle cx={50} cy={50} r={38} fill="#22D3EE" opacity={0.18} />
       <G transform="rotate(42 50 50)">
         {/* Translucent crystal blade */}
         <Polygon
@@ -277,7 +272,6 @@ export const ADVENTURE_TRICK_WEAPON_RELICS: Record<string, WeaponRelic> = {
     tapStyle: 'arcane',
     art: (trim) => (
     <Svg width="100%" height="100%" viewBox="0 0 100 100">
-      <Circle cx={50} cy={46} r={34} fill={COLORS.actionYellow} opacity={0.2} />
       {/* Hanging ring */}
       <Circle cx={50} cy={11} r={5} fill="none" stroke={STROKE} strokeWidth={6.2} />
       <Circle cx={50} cy={11} r={5} fill="none" stroke={trim.metal} strokeWidth={2.6} />
@@ -373,7 +367,6 @@ export const ADVENTURE_TRICK_WEAPON_RELICS: Record<string, WeaponRelic> = {
     tapStyle: 'chrono',
     art: (trim) => (
     <Svg width="100%" height="100%" viewBox="0 0 100 100">
-      <Circle cx={50} cy={52} r={38} fill="#E11D48" opacity={0.16} />
       {/* Red stage curtains */}
       <Path d="M 6 10 L 28 10 C 24 40, 22 66, 32 92 L 6 92 Z" fill="#E11D48" stroke={STROKE} strokeWidth={3} strokeLinejoin="round" />
       <Path d="M 94 10 L 72 10 C 76 40, 78 66, 68 92 L 94 92 Z" fill="#E11D48" stroke={STROKE} strokeWidth={3} strokeLinejoin="round" />
@@ -426,7 +419,6 @@ export const ADVENTURE_TRICK_WEAPON_RELICS: Record<string, WeaponRelic> = {
     tapStyle: 'arcane',
     art: (trim) => (
     <Svg width="100%" height="100%" viewBox="0 0 100 100">
-      <Circle cx={48} cy={52} r={38} fill="#7E22CE" opacity={0.18} />
       {/* Curse wisp rising */}
       <Path d="M 60 15 C 63 5, 78 2, 83 10 C 87 17, 79 22, 76 17" fill="none" stroke={STROKE} strokeWidth={6.4} strokeLinecap="round" />
       <Path d="M 60 15 C 63 5, 78 2, 83 10 C 87 17, 79 22, 76 17" fill="none" stroke="#A855F7" strokeWidth={3} strokeLinecap="round" />
@@ -475,7 +467,6 @@ export const ADVENTURE_TRICK_WEAPON_RELICS: Record<string, WeaponRelic> = {
     tapStyle: 'connector',
     art: (trim) => (
     <Svg width="100%" height="100%" viewBox="0 0 100 100">
-      <Circle cx={50} cy={52} r={38} fill="#64748B" opacity={0.16} />
       {/* Left card */}
       <G transform="rotate(-14 27 42)">
         <Rect x={12} y={20} width={30} height={44} rx={5} fill="#FFFFFF" stroke={STROKE} strokeWidth={3} />

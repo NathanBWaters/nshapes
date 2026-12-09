@@ -1,6 +1,6 @@
 import React from 'react';
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import Icon from '@/components/Icon';
+import { PaperTextureLayer } from '@/components/papercraft';
 import { sfx } from '@/audio';
 import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { DISPLAY_FONT } from '@/utils/fonts';
@@ -12,6 +12,7 @@ import {
   type SynergyFilterGroupId,
 } from '../../data/synergy';
 import { isSynergyGroupActive, type SynergyFilterToken } from '../../loadout';
+import { PassiveCraftIcon } from '../SharedCards';
 import { INK } from '../ui';
 
 export interface SynergyFilterBarProps {
@@ -76,7 +77,7 @@ export const SynergyFilterBar: React.FC<SynergyFilterBarProps> = ({
               ],
             ]}
           >
-            <Icon name={group.icon} size={11} color={active ? group.color : INK} noShadow />
+            <PassiveCraftIcon icon={group.icon} size={11} color={active ? group.color : INK} />
             <Text style={[st.synergyFilterChipText, active && st.synergyFilterChipTextOn]} numberOfLines={1}>
               {group.label}
               {subSelectedCount > 0 ? ` (${subSelectedCount})` : ''}
@@ -99,6 +100,7 @@ export const SynergyFilterBar: React.FC<SynergyFilterBarProps> = ({
           style={st.synergySubRow}
           testID={`${testIdPrefix}-synergy-subrow-${group.id}`}
         >
+          <PaperTextureLayer tone="cream" opacity={0.34} blendMode="multiply" borderRadius={8} />
           <Text style={st.synergySubLabel}>{group.label}:</Text>
           <TouchableOpacity
             testID={`${testIdPrefix}-synergy-suball-${group.id}`}
@@ -136,7 +138,7 @@ export const SynergyFilterBar: React.FC<SynergyFilterBarProps> = ({
                   ],
                 ]}
               >
-                <Icon name={meta.icon} size={10} color={on ? meta.color : INK} noShadow />
+                <PassiveCraftIcon icon={meta.icon} size={10} color={on ? meta.color : INK} />
                 <Text style={[st.synergySubChipText, on && st.synergySubChipTextOn]}>
                   {meta.label}
                 </Text>
@@ -231,6 +233,7 @@ const st = StyleSheet.create({
   synergyFilterChipTextOn: { fontWeight: '900', color: PAPER.ink },
   synergyChevron: { fontSize: 11, fontWeight: '900', color: PAPER.inkSoft },
   synergySubRow: {
+    position: 'relative',
     flexDirection: 'row',
     alignItems: 'center',
     flexWrap: 'wrap',
@@ -242,6 +245,7 @@ const st = StyleSheet.create({
     borderColor: '#CEBC9E',
     paddingHorizontal: 8,
     paddingVertical: 6,
+    overflow: 'hidden',
   },
   synergySubLabel: { fontFamily: DISPLAY_FONT, fontSize: 11, fontWeight: '900', color: PAPER.inkMuted, letterSpacing: 0.4, textTransform: 'uppercase' },
   synergySubChip: {

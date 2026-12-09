@@ -9,8 +9,6 @@ export const ADVENTURE_UTILITY_WEAPON_RELICS: Record<string, WeaponRelic> = {
     tapStyle: 'arcane',
     art: (trim) => (
     <Svg width="100%" height="100%" viewBox="0 0 100 100">
-      {/* Soft prismatic halo behind the pendant */}
-      <Circle cx={50} cy={56} r={35} fill="#F5B800" opacity={0.16} />
       {/* Charm bail ring at top */}
       <Circle cx={50} cy={17} r={7.5} fill="none" stroke={STROKE} strokeWidth={5.2} />
       <Circle cx={50} cy={17} r={7.5} fill="none" stroke={trim.metal} strokeWidth={2.6} />
@@ -56,7 +54,6 @@ export const ADVENTURE_UTILITY_WEAPON_RELICS: Record<string, WeaponRelic> = {
     tapStyle: 'arcane',
     art: (trim) => (
     <Svg width="100%" height="100%" viewBox="0 0 100 100">
-      <Circle cx={46} cy={46} r={36} fill="#22D3EE" opacity={0.18} />
       {/* Wooden handle (outlined-line trick) */}
       <Line x1={62} y1={62} x2={84} y2={84} stroke={STROKE} strokeWidth={14} strokeLinecap="round" />
       <Line x1={62} y1={62} x2={84} y2={84} stroke="#92400E" strokeWidth={8.4} strokeLinecap="round" />
@@ -99,7 +96,6 @@ export const ADVENTURE_UTILITY_WEAPON_RELICS: Record<string, WeaponRelic> = {
     tapStyle: 'vitality',
     art: (trim) => (
     <Svg width="100%" height="100%" viewBox="0 0 100 100">
-      <Circle cx={50} cy={56} r={36} fill="#E11D48" opacity={0.15} />
       {/* Drum shell */}
       <Path
         d="M 19 44 L 19 76 A 31 10 0 0 0 81 76 L 81 44 Z"
@@ -161,7 +157,6 @@ export const ADVENTURE_UTILITY_WEAPON_RELICS: Record<string, WeaponRelic> = {
     tapStyle: 'laser',
     art: (trim) => (
     <Svg width="100%" height="100%" viewBox="0 0 100 100">
-      <Circle cx={50} cy={46} r={36} fill="#22D3EE" opacity={0.18} />
       {/* Base plinth */}
       <Rect x={24} y={76} width={52} height={12} rx={3.5} fill="#475569" stroke={STROKE} strokeWidth={3.1} />
       <Rect x={27} y={83} width={46} height={3} fill="#334155" />
@@ -201,64 +196,93 @@ export const ADVENTURE_UTILITY_WEAPON_RELICS: Record<string, WeaponRelic> = {
 
   'Piñata': {
     tapStyle: 'explosive',
-    art: (trim) => (
+    art: (trim) => {
+      const warmInk = '#3A2B1F';
+      return (
     <Svg width="100%" height="100%" viewBox="0 0 100 100">
-      <Circle cx={50} cy={54} r={36} fill="#FF7169" opacity={0.16} />
-      {/* Hanging string and ring */}
-      <Line x1={58} y1={12} x2={58} y2={44} stroke={STROKE} strokeWidth={4.6} strokeLinecap="round" />
-      <Line x1={58} y1={12} x2={58} y2={44} stroke="#FFF7ED" strokeWidth={2} strokeLinecap="round" />
-      <Circle cx={58} cy={9} r={4.5} fill="none" stroke={STROKE} strokeWidth={5} />
-      <Circle cx={58} cy={9} r={4.5} fill="none" stroke={trim.metal} strokeWidth={2.4} />
-      {/* Legs */}
-      <Rect x={34} y={62} width={8} height={22} rx={2.5} fill={COLORS.logicTeal} stroke={STROKE} strokeWidth={2.6} />
-      <Rect x={45} y={62} width={8} height={20} rx={2.5} fill={COLORS.actionYellow} stroke={STROKE} strokeWidth={2.6} />
-      <Rect x={62} y={62} width={8} height={20} rx={2.5} fill={COLORS.actionYellow} stroke={STROKE} strokeWidth={2.6} />
-      <Rect x={73} y={62} width={8} height={22} rx={2.5} fill={COLORS.logicTeal} stroke={STROKE} strokeWidth={2.6} />
-      {/* Fringe tail */}
+      {/* Hanging string & rarity loop ring */}
+      <Line x1={58} y1={11} x2={58} y2={42} stroke={warmInk} strokeWidth={4} strokeLinecap="round" />
+      <Line x1={58} y1={11} x2={58} y2={42} stroke="#FFF9ED" strokeWidth={2} strokeLinecap="round" />
+      <Circle cx={58} cy={8.5} r={4.2} fill="none" stroke={warmInk} strokeWidth={4.4} />
+      <Circle cx={58} cy={8.5} r={4.2} fill="none" stroke={trim.metal} strokeWidth={2.2} />
+      {/* Multi-color crepe-paper fringe tail */}
       <G strokeLinecap="round">
-        <Line x1={83} y1={50} x2={91} y2={64} stroke={STROKE} strokeWidth={6} />
-        <Line x1={83} y1={50} x2={91} y2={64} stroke="#C084FC" strokeWidth={2.8} />
-        <Line x1={83} y1={50} x2={85} y2={66} stroke={STROKE} strokeWidth={6} />
-        <Line x1={83} y1={50} x2={85} y2={66} stroke={COLORS.actionYellow} strokeWidth={2.8} />
+        <Line x1={82} y1={48} x2={93} y2={62} stroke={warmInk} strokeWidth={5.6} />
+        <Line x1={82} y1={48} x2={93} y2={62} stroke="#B166FA" strokeWidth={3} />
+        <Line x1={82} y1={50} x2={89} y2={67} stroke={warmInk} strokeWidth={5.4} />
+        <Line x1={82} y1={50} x2={89} y2={67} stroke="#FFE454" strokeWidth={2.8} />
+        <Line x1={80} y1={52} x2={84} y2={69} stroke={warmInk} strokeWidth={5.1} />
+        <Line x1={80} y1={52} x2={84} y2={69} stroke="#44D4EE" strokeWidth={2.6} />
       </G>
-      {/* Striped body: teal base, yellow band, red top */}
-      <Rect x={30} y={44} width={54} height={26} rx={9} fill={COLORS.logicTeal} />
-      <Rect x={30} y={53} width={54} height={8.5} fill={COLORS.actionYellow} />
-      <Path d="M 30 53 Q 30 44 39 44 L 75 44 Q 84 44 84 53 Z" fill="#FF7169" />
-      <Path d="M 30 53 L 33 55.5 L 36 53 L 39 55.5 L 42 53 L 45 55.5 L 48 53 L 51 55.5 L 54 53 L 57 55.5 L 60 53 L 63 55.5 L 66 53 L 69 55.5 L 72 53 L 75 55.5 L 78 53 L 81 55.5 L 84 53" fill="none" stroke={STROKE} strokeWidth={1.6} strokeLinejoin="round" />
-      <Path d="M 30 61.5 L 33 64 L 36 61.5 L 39 64 L 42 61.5 L 45 64 L 48 61.5 L 51 64 L 54 61.5 L 57 64 L 60 61.5 L 63 64 L 66 61.5 L 69 64 L 72 61.5 L 75 64 L 78 61.5 L 81 64 L 84 61.5" fill="none" stroke={STROKE} strokeWidth={1.6} strokeLinejoin="round" />
-      <Rect x={30} y={44} width={54} height={26} rx={9} fill="none" stroke={STROKE} strokeWidth={3.1} />
-      <Path d="M 40 48.5 L 58 48.5" stroke="#FFFFFF" strokeWidth={2.6} strokeLinecap="round" />
-      {/* Ears */}
-      <Polygon points="21,22 18,6 28,19" fill="#FF7169" stroke={STROKE} strokeWidth={2.6} strokeLinejoin="round" />
-      <Polygon points="27,21 30,5 35,22" fill="#FF7169" stroke={STROKE} strokeWidth={2.6} strokeLinejoin="round" />
-      {/* Neck and head */}
+      {/* Sturdy fiesta striped legs */}
+      <Rect x={43} y={64} width={9.5} height={22} rx={3} fill="#FFE454" stroke={warmInk} strokeWidth={2.4} />
+      <Rect x={43} y={74} width={9.5} height={6} fill="#F9689A" />
+      <Rect x={43} y={64} width={9.5} height={22} rx={3} fill="none" stroke={warmInk} strokeWidth={2.4} />
+      <Rect x={62} y={64} width={9.5} height={22} rx={3} fill="#FFE454" stroke={warmInk} strokeWidth={2.4} />
+      <Rect x={62} y={74} width={9.5} height={6} fill="#B166FA" />
+      <Rect x={62} y={64} width={9.5} height={22} rx={3} fill="none" stroke={warmInk} strokeWidth={2.4} />
+      <Rect x={31} y={63} width={10.5} height={26} rx={3.2} fill="#44D4EE" stroke={warmInk} strokeWidth={2.5} />
+      <Rect x={31} y={71} width={10.5} height={7} fill="#F9689A" />
+      <Rect x={31} y={78} width={10.5} height={6} fill="#A062FA" />
+      <Rect x={31} y={63} width={10.5} height={26} rx={3.2} fill="none" stroke={warmInk} strokeWidth={2.5} />
+      <Rect x={72} y={63} width={10.5} height={26} rx={3.2} fill="#44D4EE" stroke={warmInk} strokeWidth={2.5} />
+      <Rect x={72} y={71} width={10.5} height={7} fill="#F9689A" />
+      <Rect x={72} y={78} width={10.5} height={6} fill="#A062FA" />
+      <Rect x={72} y={63} width={10.5} height={26} rx={3.2} fill="none" stroke={warmInk} strokeWidth={2.5} />
+      {/* Plump fiesta striped donkey torso */}
+      <Rect x={28} y={40} width={57} height={30} rx={10.5} fill="#44D4EE" />
+      <Rect x={28} y={55} width={57} height={7.5} fill="#FFE454" />
+      <Rect x={28} y={47.5} width={57} height={7.5} fill="#F9689A" />
+      <Path d="M 28 48.5 Q 28 40 38.5 40 L 74.5 40 Q 85 40 85 48.5 Z" fill="#A062FA" />
+      {/* Delicate scalloped crepe-paper fringe seams */}
+      <Path d="M 28.5 48 L 32 50.8 L 35.5 48 L 39 50.8 L 42.5 48 L 46 50.8 L 49.5 48 L 53 50.8 L 56.5 48 L 60 50.8 L 63.5 48 L 67 50.8 L 70.5 48 L 74 50.8 L 77.5 48 L 81 50.8 L 84.5 48" fill="none" stroke={warmInk} strokeWidth={1.35} strokeLinejoin="round" />
+      <Path d="M 28.5 55.5 L 32 58.3 L 35.5 55.5 L 39 58.3 L 42.5 55.5 L 46 58.3 L 49.5 55.5 L 53 58.3 L 56.5 55.5 L 60 58.3 L 63.5 55.5 L 67 58.3 L 70.5 55.5 L 74 58.3 L 77.5 55.5 L 81 58.3 L 84.5 55.5" fill="none" stroke={warmInk} strokeWidth={1.35} strokeLinejoin="round" />
+      <Path d="M 28.5 62.5 L 32 65.3 L 35.5 62.5 L 39 65.3 L 42.5 62.5 L 46 65.3 L 49.5 62.5 L 53 65.3 L 56.5 62.5 L 60 65.3 L 63.5 62.5 L 67 65.3 L 70.5 62.5 L 74 65.3 L 77.5 62.5 L 81 65.3 L 84.5 62.5" fill="none" stroke={warmInk} strokeWidth={1.35} strokeLinejoin="round" />
+      <Rect x={28} y={40} width={57} height={30} rx={10.5} fill="none" stroke={warmInk} strokeWidth={2.75} />
+      <Path d="M 43 43.5 L 68 43.5" stroke="#F0E0FF" strokeWidth={2.5} strokeLinecap="round" />
+      {/* Tall striped fiesta ears */}
+      <Polygon points="20,21 15,4 28,18" fill="#F9689A" stroke={warmInk} strokeWidth={2.4} strokeLinejoin="round" />
+      <Polygon points="17.5,11 15,4 22,12" fill="#FFE454" />
+      <Polygon points="20,21 15,4 28,18" fill="none" stroke={warmInk} strokeWidth={2.4} strokeLinejoin="round" />
+      <Polygon points="27,20 31,4 37,22" fill="#44D4EE" stroke={warmInk} strokeWidth={2.4} strokeLinejoin="round" />
+      <Polygon points="29.5,10 31,4 34,11" fill="#F9689A" />
+      <Polygon points="27,20 31,4 37,22" fill="none" stroke={warmInk} strokeWidth={2.4} strokeLinejoin="round" />
+      {/* Striped donkey neck & cheerful head */}
       <Path
-        d="M 32 58 L 24 37 L 13 38 Q 7 38 7 32 Q 7 27 12 25 L 25 19 Q 34 17 36 25 L 44 48 Z"
-        fill="#FF7169"
-        stroke={STROKE}
-        strokeWidth={3.1}
+        d="M 32 58 L 22 36 L 11 37 Q 5 37 5 30.5 Q 5 24.5 11 22.5 L 25 16.5 Q 35 14.5 38 23.5 L 46 47 Z"
+        fill="#F9689A"
+        stroke={warmInk}
+        strokeWidth={2.75}
         strokeLinejoin="round"
       />
-      {/* Neck fringe band */}
-      <Path d="M 27 44 L 40 38 L 42.5 45 L 29.5 51 Z" fill={COLORS.actionYellow} stroke={STROKE} strokeWidth={1.8} strokeLinejoin="round" />
-      {/* Mane */}
-      <Path d="M 33 22 L 38 24 L 36 28 L 41 30 L 39 34 L 44 36" fill="none" stroke={STROKE} strokeWidth={5} strokeLinejoin="round" strokeLinecap="round" />
-      <Path d="M 33 22 L 38 24 L 36 28 L 41 30 L 39 34 L 44 36" fill="none" stroke="#C084FC" strokeWidth={2.2} strokeLinejoin="round" strokeLinecap="round" />
-      {/* Eye and snout */}
-      <Circle cx={21} cy={27} r={2.6} fill={STROKE} />
-      <Circle cx={20.2} cy={26.2} r={0.9} fill="#FFFFFF" />
-      <Circle cx={11} cy={32} r={1.3} fill={STROKE} />
-      <Path d="M 14 23.5 L 18 21.8" stroke="#FFFFFF" strokeWidth={2.4} strokeLinecap="round" />
+      <Path d="M 25.5 41 L 40.5 35 L 43 41.5 L 28 47.5 Z" fill="#FFE454" stroke={warmInk} strokeWidth={1.5} strokeLinejoin="round" />
+      <Path d="M 28.5 47.5 L 43 41.5 L 45.5 48 L 31 54 Z" fill="#44D4EE" stroke={warmInk} strokeWidth={1.5} strokeLinejoin="round" />
+      <Path d="M 12 36 Q 6 36 6 30.5 Q 6 25.5 12 24 L 15 24 Q 17 30 14 36 Z" fill="#FFB2CA" />
+      <Path
+        d="M 32 58 L 22 36 L 11 37 Q 5 37 5 30.5 Q 5 24.5 11 22.5 L 25 16.5 Q 35 14.5 38 23.5 L 46 47 Z"
+        fill="none"
+        stroke={warmInk}
+        strokeWidth={2.75}
+        strokeLinejoin="round"
+      />
+      {/* Colorful tufted paper mane */}
+      <Path d="M 35 20 L 41 22 L 38 27 L 44 29 L 41 34 L 47 36" fill="none" stroke={warmInk} strokeWidth={4.7} strokeLinejoin="round" strokeLinecap="round" />
+      <Path d="M 35 20 L 41 22 L 38 27 L 44 29 L 41 34 L 47 36" fill="none" stroke="#A062FA" strokeWidth={2.4} strokeLinejoin="round" strokeLinecap="round" />
+      {/* Glossy cute eye, nostril & happy smile */}
+      <Circle cx={21.5} cy={25.5} r={2.8} fill={warmInk} />
+      <Circle cx={20.5} cy={24.5} r={1.05} fill="#FFFFFF" />
+      <Circle cx={10.5} cy={29.5} r={1.35} fill={warmInk} />
+      <Path d="M 9.5 33.2 Q 12.2 35.2 15 33.4" fill="none" stroke={warmInk} strokeWidth={1.65} strokeLinecap="round" />
+      <Path d="M 14 21.5 L 19 19.6" stroke="#FFFFFF" strokeWidth={2.5} strokeLinecap="round" />
     </Svg>
-    ),
+      );
+    },
   },
 
   'Catalyst Prism': {
     tapStyle: 'laser',
     art: (trim) => (
     <Svg width="100%" height="100%" viewBox="0 0 100 100">
-      <Circle cx={50} cy={50} r={37} fill="#C084FC" opacity={0.18} />
       {/* Incoming white beam */}
       <Line x1={6} y1={60} x2={36} y2={48} stroke={STROKE} strokeWidth={7} strokeLinecap="round" />
       <Line x1={6} y1={60} x2={36} y2={48} stroke="#FFFFFF" strokeWidth={3.4} strokeLinecap="round" />
@@ -292,7 +316,6 @@ export const ADVENTURE_UTILITY_WEAPON_RELICS: Record<string, WeaponRelic> = {
     tapStyle: 'explosive',
     art: (trim) => (
     <Svg width="100%" height="100%" viewBox="0 0 100 100">
-      <Circle cx={52} cy={52} r={36} fill="#FF9538" opacity={0.17} />
       {/* Leather strap */}
       <Path d="M 35 50 Q 44 14 56 44" fill="none" stroke={STROKE} strokeWidth={6.6} strokeLinecap="round" />
       <Path d="M 35 50 Q 44 14 56 44" fill="none" stroke="#B45309" strokeWidth={3} strokeLinecap="round" />
@@ -340,7 +363,6 @@ export const ADVENTURE_UTILITY_WEAPON_RELICS: Record<string, WeaponRelic> = {
     tapStyle: 'connector',
     art: (trim) => (
     <Svg width="100%" height="100%" viewBox="0 0 100 100">
-      <Circle cx={50} cy={48} r={37} fill="#EF4444" opacity={0.15} />
       {/* Red horseshoe */}
       <Path
         d="M 20 58 L 20 36 A 30 30 0 0 1 80 36 L 80 58 L 64 58 L 64 36 A 14 14 0 0 0 36 36 L 36 58 Z"
@@ -375,7 +397,6 @@ export const ADVENTURE_UTILITY_WEAPON_RELICS: Record<string, WeaponRelic> = {
     tapStyle: 'coin',
     art: (trim) => (
     <Svg width="100%" height="100%" viewBox="0 0 100 100">
-      <Circle cx={50} cy={50} r={37} fill={COLORS.actionYellow} opacity={0.18} />
       {/* Parchment with torn bottom edge */}
       <Path
         d="M 20 16 L 80 14 L 82 82 L 74 86 L 66 81 L 57 87 L 48 82 L 39 87 L 30 82 L 18 86 Z"
@@ -423,7 +444,6 @@ export const ADVENTURE_UTILITY_WEAPON_RELICS: Record<string, WeaponRelic> = {
     tapStyle: 'arcane',
     art: (trim) => (
     <Svg width="100%" height="100%" viewBox="0 0 100 100">
-      <Circle cx={50} cy={44} r={36} fill="#C084FC" opacity={0.18} />
       {/* Handle */}
       <Rect x={44} y={66} width={12} height={22} rx={5} fill="#7E22CE" stroke={STROKE} strokeWidth={3} />
       <Line x1={47.5} y1={72} x2={47.5} y2={83} stroke="#C084FC" strokeWidth={2.4} strokeLinecap="round" />
@@ -459,7 +479,6 @@ export const ADVENTURE_UTILITY_WEAPON_RELICS: Record<string, WeaponRelic> = {
     tapStyle: 'tome',
     art: (trim) => (
     <Svg width="100%" height="100%" viewBox="0 0 100 100">
-      <Circle cx={50} cy={50} r={37} fill={COLORS.logicTeal} opacity={0.16} />
       {/* Left card */}
       <G transform="rotate(-10 26 64)">
         <Rect x={14} y={46} width={24} height={34} rx={4} fill="#FFFFFF" stroke={STROKE} strokeWidth={3} />

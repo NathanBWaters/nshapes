@@ -15,7 +15,8 @@ import React, { useEffect, useState } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { sfx } from '@/audio';
 import Icon from '@/components/Icon';
-import { PAPER, PAPER_SHADOW } from '@/utils/colors';
+import { CraftIcon, PaperTextureLayer, type CraftIconName } from '@/components/papercraft';
+import { PAPER, PAPER_RIM, PAPER_SHADOW } from '@/utils/colors';
 import { useColorblind } from '@/utils/cardColors';
 import { BODY_FONT, DISPLAY_FONT } from '@/utils/fonts';
 import { formatParryCounterMeta } from '@/utils/cardVisuals';
@@ -49,6 +50,15 @@ const formatCounterAction = (label: string): string => {
     : `Make ${article} ${trimmed} match`;
 };
 
+const parryCraftIconFor = (iconName: string): CraftIconName | null => {
+  if (/fire|flame|ember|inferno|burn/i.test(iconName)) return 'flame';
+  if (/sword|blade|claw|slash|swipe|fang/i.test(iconName)) return 'swords';
+  if (/shield|guard|aegis/i.test(iconName)) return 'shield';
+  if (/skull|death/i.test(iconName)) return 'skull';
+  if (/eye|gaze/i.test(iconName)) return 'eye';
+  return null;
+};
+
 const ParryPreviewCard: React.FC<Props> = ({
   spec,
   compact = false,
@@ -73,6 +83,8 @@ const ParryPreviewCard: React.FC<Props> = ({
     ? `${formatCounterAction(meta.label)} during wind-up to Parry — Gold Zone stuns (+${staggerBonusPct}% & +${PARRY_RULES.staggerFlatBonus} bonus damage)!`
     : `Match inside the Gold Zone for a PERFECT Parry — stuns the enemy so your next hits deal +${staggerBonusPct}% and +${PARRY_RULES.staggerFlatBonus} bonus damage!`;
 
+  const craftIcon = parryCraftIconFor(spec.icon);
+
   return (
     <TouchableOpacity
       testID={testID}
@@ -87,10 +99,17 @@ const ParryPreviewCard: React.FC<Props> = ({
       accessibilityLabel={`${spec.attackName}, ${windupSec} seconds, ${penaltyShort}, Counter: ${meta.shortLabel}. Tap to ${expanded ? 'hide' : 'show'} parry details`}
       style={[st.card, isNew && st.cardNew, compact && st.cardCompact]}
     >
+      <PaperTextureLayer tone="cream" opacity={0.38} borderRadius={10} />
+      <View pointerEvents="none" style={st.cardTopRim} />
+      {isNew && <View pointerEvents="none" style={st.cardNewStitch} />}
       <View style={st.headerRow}>
         <View style={st.leftCol}>
           <View style={st.titleLine}>
-            <Icon name={spec.icon} size={15} color={meta.color} noShadow />
+            {craftIcon ? (
+              <CraftIcon name={craftIcon} size={16} />
+            ) : (
+              <Icon name={spec.icon} size={15} color={meta.color} noShadow />
+            )}
             {isNew && (
               <View testID="parry-new-badge" style={st.newPill}>
                 <Text style={st.newPillText}>NEW</Text>
@@ -114,11 +133,12 @@ const ParryPreviewCard: React.FC<Props> = ({
                 : st.counterPillGold,
             ]}
           >
+            <PaperTextureLayer tone="cream" opacity={0.24} borderRadius={6} />
             <View
               pointerEvents="none"
               style={[
                 st.counterPillStitch,
-                { borderColor: isSpecific ? 'rgba(92, 68, 44, 0.25)' : 'rgba(138, 96, 18, 0.48)' },
+                { borderColor: isSpecific ? 'rgba(92, 68, 44, 0.28)' : 'rgba(138, 96, 18, 0.50)' },
               ]}
             />
             <Text
@@ -149,21 +169,42 @@ const st = StyleSheet.create({
     backgroundColor: PAPER.cream,
     borderRadius: 11,
     borderWidth: 1.5,
-    borderBottomWidth: 2.5,
-    borderColor: '#D6C4A8',
-    borderBottomColor: '#C5B090',
+    borderBottomWidth: 3,
+    borderColor: '#CBB592',
+    borderBottomColor: '#AC926B',
     paddingHorizontal: 10,
     paddingVertical: 8,
     minHeight: 42,
     justifyContent: 'center',
+    overflow: 'hidden',
     ...PAPER_SHADOW.sm,
   },
+  cardTopRim: {
+    position: 'absolute',
+    top: 0,
+    left: 2,
+    right: 2,
+    height: 1.2,
+    backgroundColor: PAPER_RIM.light,
+  },
   cardNew: {
-    backgroundColor: '#FFFDF5',
+    backgroundColor: '#FFF9E4',
     borderWidth: 2,
-    borderBottomWidth: 3,
+    borderBottomWidth: 3.5,
     borderColor: PAPER.goldDark,
     borderBottomColor: PAPER.goldEdge,
+    ...PAPER_SHADOW.md,
+  },
+  cardNewStitch: {
+    position: 'absolute',
+    top: 3,
+    right: 3,
+    bottom: 3,
+    left: 3,
+    borderRadius: 7,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: 'rgba(182, 132, 24, 0.45)',
   },
   cardCompact: {
     paddingHorizontal: 8,
@@ -232,14 +273,16 @@ const st = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     maxWidth: '100%',
-    paddingHorizontal: 8,
+    paddingHorizontal: 8.5,
     paddingVertical: 3.5,
     borderRadius: 7,
     borderWidth: 1.5,
     borderBottomWidth: 2.5,
+    overflow: 'hidden',
+    ...PAPER_SHADOW.sm,
   },
   counterPillGold: {
-    backgroundColor: PAPER.goldLight,
+    backgroundColor: PAPER.gold,
     borderColor: PAPER.goldDark,
     borderBottomColor: PAPER.goldEdge,
   },

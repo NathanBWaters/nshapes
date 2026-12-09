@@ -158,7 +158,8 @@ const TraitCell: React.FC<CellProps> = ({ check, index, added, narrow, revealKey
       testID={`coach-trait-${check.attr}`}
       style={[st.cell, CELL[check.status], animStyle]}
     >
-      <PaperTextureLayer tone="cream" opacity={0.28} borderRadius={6} />
+      <PaperTextureLayer tone="cream" opacity={0.34} borderRadius={6} />
+      <View pointerEvents="none" style={st.cellCatchlight} />
       <Text style={[st.title, added === check.attr && st.titleNew]} numberOfLines={1}>
         {TITLE[check.attr]}{added === check.attr ? ' · NEW' : matchTag ? ` · ${matchTag}` : ''}
       </Text>
@@ -198,25 +199,26 @@ const TraitChecks: React.FC<Props> = ({ attributes, checks, added }) => {
         style={[st.strip, st.ribbonHost]}
         accessibilityLabel={`Match rule for ${names}: each one all the same or all different`}
       >
-        {/* Left swallowtail V-notch paper ribbon wing with cast shadow (t1_out_03.jpg) */}
+        {/* Left swallowtail V-notch paper ribbon wing with warm cast shadow (Ref 07) */}
         <View pointerEvents="none" style={st.ribbonWingLeft}>
-          <Svg width={15} height={TRAIT_CHECKS_HEIGHT} viewBox="0 0 15 38" preserveAspectRatio="none">
+          <Svg width={16} height={TRAIT_CHECKS_HEIGHT} viewBox="0 0 16 38" preserveAspectRatio="none">
             <Polygon
-              points="1.5,2.5 15,2.5 15,38 1.5,38 8.5,20.5"
-              fill="rgba(54, 41, 32, 0.14)"
+              points="1.8,3 16,3 16,38 1.8,38 9,20.5"
+              fill="rgba(54, 38, 22, 0.20)"
             />
             <Polygon
-              points="0.5,0.8 15,0.8 15,36.2 0.5,36.2 7.5,18.5"
+              points="0.6,0.8 16,0.8 16,36 0.6,36 8,18.4"
               fill={PAPER.cream}
-              stroke="#C9B799"
-              strokeWidth={1.3}
+              stroke="#C2AA88"
+              strokeWidth={1.35}
               strokeLinejoin="round"
             />
-            <Polygon points="12,1.6 15,1.6 15,35.4 12,35.4" fill={PAPER.cream} />
+            <Polygon points="12.5,1.5 16,1.5 16,35.3 12.5,35.3" fill={PAPER.cream} />
           </Svg>
         </View>
         <View style={st.ribbonCenter}>
-          <PaperTextureLayer tone="cream" opacity={0.38} />
+          <PaperTextureLayer tone="cream" opacity={0.44} />
+          <View pointerEvents="none" style={st.ribbonCatchlight} />
           <View style={st.names}>
             {traits.map((attr, i) => (
               <React.Fragment key={attr}>
@@ -229,21 +231,21 @@ const TraitChecks: React.FC<Props> = ({ attributes, checks, added }) => {
             Each one: ALL THE SAME or ALL DIFFERENT
           </Text>
         </View>
-        {/* Right swallowtail V-notch paper ribbon wing with cast shadow */}
+        {/* Right swallowtail V-notch paper ribbon wing with warm cast shadow */}
         <View pointerEvents="none" style={st.ribbonWingRight}>
-          <Svg width={15} height={TRAIT_CHECKS_HEIGHT} viewBox="0 0 15 38" preserveAspectRatio="none">
+          <Svg width={16} height={TRAIT_CHECKS_HEIGHT} viewBox="0 0 16 38" preserveAspectRatio="none">
             <Polygon
-              points="0,2.5 13.5,2.5 6.5,20.5 13.5,38 0,38"
-              fill="rgba(54, 41, 32, 0.14)"
+              points="0,3 14.2,3 7,20.5 14.2,38 0,38"
+              fill="rgba(54, 38, 22, 0.20)"
             />
             <Polygon
-              points="0,0.8 14.5,0.8 7.5,18.5 14.5,36.2 0,36.2"
+              points="0,0.8 15.4,0.8 8,18.4 15.4,36 0,36"
               fill={PAPER.cream}
-              stroke="#C9B799"
-              strokeWidth={1.3}
+              stroke="#C2AA88"
+              strokeWidth={1.35}
               strokeLinejoin="round"
             />
-            <Polygon points="0,1.6 3,1.6 3,35.4 0,35.4" fill={PAPER.cream} />
+            <Polygon points="0,1.5 3.5,1.5 3.5,35.3 0,35.3" fill={PAPER.cream} />
           </Svg>
         </View>
       </View>
@@ -272,7 +274,8 @@ const TraitChecks: React.FC<Props> = ({ attributes, checks, added }) => {
       >
         <View style={st.cellRow} testID="coach-trait-pills">
           <View testID="coach-trait-all-different" style={[st.cell, st.cellPass]}>
-            <PaperTextureLayer tone="cream" opacity={0.28} borderRadius={6} />
+            <PaperTextureLayer tone="cream" opacity={0.34} borderRadius={6} />
+            <View pointerEvents="none" style={st.cellCatchlight} />
             <Text style={st.title} numberOfLines={1}>
               ALL UNIQUE MATCH · BOTH PASS
             </Text>
@@ -281,7 +284,7 @@ const TraitChecks: React.FC<Props> = ({ attributes, checks, added }) => {
             </Text>
           </View>
         </View>
-        <WashiTape variant="cream" width={34} height={10} angle={-1.5} opacity={0.85} style={st.centerTapeTop} />
+        <WashiTape variant="cream" width={34} height={10} angle={-1.5} opacity={0.72} style={st.centerTapeTop} />
       </View>
     );
   }
@@ -323,7 +326,7 @@ const TraitChecks: React.FC<Props> = ({ attributes, checks, added }) => {
         width={live.length === 2 ? 26 : 34}
         height={10}
         angle={0}
-        opacity={0.86}
+        opacity={0.72}
         style={live.length === 2 ? st.centerTapeSeam : st.centerTapeTop}
       />
     </View>
@@ -335,25 +338,43 @@ const st = StyleSheet.create({
   ribbonHost: {
     flexDirection: 'row',
     alignItems: 'stretch',
-    ...PAPER_SHADOW.sm,
+    ...PAPER_SHADOW.md,
   },
-  ribbonWingLeft: { width: 15, height: TRAIT_CHECKS_HEIGHT, marginRight: -1 },
-  ribbonWingRight: { width: 15, height: TRAIT_CHECKS_HEIGHT, marginLeft: -1 },
+  ribbonWingLeft: { width: 16, height: TRAIT_CHECKS_HEIGHT, marginRight: -1.5 },
+  ribbonWingRight: { width: 16, height: TRAIT_CHECKS_HEIGHT, marginLeft: -1.5 },
   ribbonCenter: {
     position: 'relative',
     flex: 1,
     minWidth: 0,
     backgroundColor: PAPER.cream,
-    borderTopWidth: 1.3,
+    borderTopWidth: 1.35,
     borderBottomWidth: 2.2,
-    borderTopColor: '#C9B799',
-    borderBottomColor: '#B19A76',
+    borderTopColor: '#C2AA88',
+    borderBottomColor: '#A98E6B',
     marginTop: 0.4,
-    marginBottom: 1.2,
+    marginBottom: 1.4,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 6,
     overflow: 'hidden',
+  },
+  ribbonCatchlight: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 1.2,
+    backgroundColor: 'rgba(255, 253, 245, 0.85)',
+    zIndex: 1,
+  },
+  cellCatchlight: {
+    position: 'absolute',
+    top: 0,
+    left: 2,
+    right: 2,
+    height: 1,
+    backgroundColor: 'rgba(255, 253, 245, 0.72)',
+    zIndex: 1,
   },
   names: { position: 'relative', zIndex: 2, flexDirection: 'row', alignItems: 'center', gap: 5 },
   ruleText: { position: 'relative', zIndex: 2, flexShrink: 1, fontSize: 11.5, lineHeight: 15.5, fontWeight: '900', color: INK },

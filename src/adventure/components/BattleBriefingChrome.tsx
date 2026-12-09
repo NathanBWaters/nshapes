@@ -27,6 +27,7 @@ import {
   PaperSurface,
   PaperTextureLayer,
   WashiTape,
+  type CraftIconName,
   type ManilaTabItem,
 } from '@/components/papercraft';
 import { sfx } from '@/audio';
@@ -39,7 +40,7 @@ import { getFighter } from '../data/fighters';
 import { getPassive, getScalingPassive } from '../data/passives';
 import type { ScalingPassiveId } from '../types';
 import type { SynergyBeltLink } from '../ui/synergyMeta';
-import { SynergySummaryChips } from './SharedCards';
+import { PassiveCraftIcon, SynergySummaryChips } from './SharedCards';
 import { INK, TONE } from './ui';
 
 function isSvgEl(comp: unknown): boolean {
@@ -70,7 +71,7 @@ export const formatBattleAttributes = (attrs: readonly AttributeName[]): string 
 };
 
 export const BATTLE_BRIEFING_STYLES = StyleSheet.create({
-  bodyScroll: { flexShrink: 1, minHeight: 0, backgroundColor: PAPER.cream },
+  bodyScroll: { flexShrink: 1, minHeight: 0, backgroundColor: 'transparent' },
   body: { paddingHorizontal: 12, paddingVertical: 5, gap: 5 },
   bodyCompactLandscape: { padding: 8, gap: 5 },
   section: {
@@ -138,24 +139,25 @@ const cleanHpBadgeText = (raw: string | null | undefined, foeName: string): stri
   return trimmed;
 };
 
-/** Small swallowtail cream speech quote ribbon for enemy taunts (`t1_out_05.jpg`). */
+/** Small swallowtail cream speech quote ribbon for enemy taunts (`02-level-briefing`). */
 const TauntQuoteRibbon: React.FC<{ taunt: string; fontSize: number }> = ({ taunt, fontSize }) => (
   <View style={st.tauntRibbonRow}>
     <View style={st.tauntRibbonBody}>
+      <PaperTextureLayer tone="cream" opacity={0.44} blendMode="multiply" borderRadius={3} />
       <Text style={[BATTLE_BRIEFING_STYLES.bubbleText, st.tauntRibbonText, { fontSize }]}>
         “{taunt}”
       </Text>
     </View>
     {HAS_SVG_PATH && (
       <View pointerEvents="none" style={st.tauntRibbonNotch}>
-        <Svg width={10} height="100%" viewBox="0 0 10 22" preserveAspectRatio="none">
+        <Svg width={8} height="100%" viewBox="0 0 10 22" preserveAspectRatio="none">
           <Path
             d="M 0 0 L 10 0 L 4 11 L 10 22 L 0 22 Z"
             fill={PAPER.cream}
-            stroke="#D4C5AA"
+            stroke="#CFC0A4"
             strokeWidth={1}
           />
-          <Path d="M 0 1 L 2 1 L 2 21 L 0 21 Z" fill={PAPER.cream} />
+          <Path d="M 0 1 L 2.2 1 L 2.2 21 L 0 21 Z" fill={PAPER.cream} />
         </Svg>
       </View>
     )}
@@ -250,7 +252,7 @@ export const BattleBriefingHeader: React.FC<BattleBriefingHeaderProps> = ({
                 <EnemyAvatar
                   testID={enemyTestID}
                   enemy={foe}
-                  size={floating ? 54 : 50}
+                  size={floating ? 60 : 52}
                   mood={foeMood}
                   reaction={reaction}
                   lightweight={foeLightweight}
@@ -301,20 +303,20 @@ export const BattleBriefingHeader: React.FC<BattleBriefingHeaderProps> = ({
 
   const useMeadowHeaderStage = !biomeSky || !biomeSky.startsWith('rgba(251');
   const resolvedHeaderBg = useMeadowHeaderStage
-    ? biomeSky === '#EEF8EA' || biomeSky === '#F1F8E9' || !biomeSky
-      ? '#D6E8CE'
+    ? biomeSky === '#E8F6E3' || biomeSky === '#EEF8EA' || biomeSky === '#F1F8E9' || !biomeSky
+      ? '#CFE3C6'
       : biomeSky
     : biomeSky;
 
   return (
     <View style={st.headerOuter}>
-      {/* Subtle peeking cream paper card edge tucked beneath the sunlit header */}
+      {/* Subtle peeking cream paper card edge tucked beneath the sunlit sage header */}
       <View pointerEvents="none" style={st.headerPeekingEdge} />
 
       <View style={[st.header, { backgroundColor: resolvedHeaderBg }]}>
         <View pointerEvents="none" style={st.headerBgClip}>
-          <PaperTextureLayer tone="cream" opacity={0.38} blendMode="multiply" />
-          {/* Warm sunlit meadow sky-to-sage layered ground backdrop (`t1_out_05.jpg`) */}
+          <PaperTextureLayer tone="cream" opacity={0.42} blendMode="multiply" />
+          {/* Soft matte pastel sage paper wash & grounded contact shadow (`02-level-briefing`) */}
           {useMeadowHeaderStage && HAS_SVG_PATH && (
             <Svg
               width="100%"
@@ -325,32 +327,27 @@ export const BattleBriefingHeader: React.FC<BattleBriefingHeaderProps> = ({
             >
               {HAS_SVG_GRAD && (
                 <Defs>
-                  <LinearGradient id={sunGradId} x1="0" y1="0" x2="0" y2="1">
-                    <Stop offset="0" stopColor="#FFF7DC" stopOpacity="0.46" />
-                    <Stop offset="0.58" stopColor="#D7E8CF" stopOpacity="0.1" />
-                    <Stop offset="1" stopColor="#94B684" stopOpacity="0.28" />
+                  <LinearGradient id={sunGradId} x1="0" y1="0" x2="0.4" y2="1">
+                    <Stop offset="0" stopColor="#ECF5E7" stopOpacity="0.16" />
+                    <Stop offset="0.55" stopColor="#CFE3C6" stopOpacity="0.04" />
+                    <Stop offset="1" stopColor="#A9C59E" stopOpacity="0.2" />
                   </LinearGradient>
                 </Defs>
               )}
               <Path
                 d="M 0 0 H 360 V 112 H 0 Z"
-                fill={HAS_SVG_GRAD ? `url(#${sunGradId})` : '#D7E8CF'}
-                fillOpacity={HAS_SVG_GRAD ? 1 : 0.28}
+                fill={HAS_SVG_GRAD ? `url(#${sunGradId})` : '#CFE3C6'}
+                fillOpacity={HAS_SVG_GRAD ? 1 : 0.2}
               />
-              {/* Layered sunlit sage meadow hills grounding the hero foe standee */}
+              {/* Subtle soft pastel meadow curve grounding the hero foe standee */}
               <Path
-                d="M 0 82 Q 86 64 176 78 T 360 72 V 112 H 0 Z"
-                fill="#A8C894"
-                fillOpacity={0.38}
-              />
-              <Path
-                d="M 0 94 Q 108 78 214 91 T 360 86 V 112 H 0 Z"
-                fill="#89B074"
-                fillOpacity={0.34}
+                d="M 0 90 Q 92 78 188 88 T 360 82 V 112 H 0 Z"
+                fill="#B1CCA5"
+                fillOpacity={0.22}
               />
               {/* Grounded contact shadow beneath the left hero enemy standee */}
               {HAS_SVG_ELLIPSE && (
-                <Ellipse cx={54} cy={95} rx={36} ry={7.5} fill={PAPER.ink} fillOpacity={0.22} />
+                <Ellipse cx={50} cy={96} rx={34} ry={6.8} fill={PAPER.ink} fillOpacity={0.18} />
               )}
             </Svg>
           )}
@@ -371,7 +368,7 @@ export const BattleBriefingHeader: React.FC<BattleBriefingHeaderProps> = ({
             <EnemyAvatar
               testID={enemyTestID}
               enemy={foe}
-              size={foeTone === 'boss' ? 112 : 104}
+              size={foeTone === 'boss' ? 114 : 108}
               mood={foeMood}
               reaction={reaction}
               lightweight={foeLightweight}
@@ -426,18 +423,19 @@ export const BattleBriefingHeader: React.FC<BattleBriefingHeaderProps> = ({
               {metaExtra}
             </View>
             {taunt ? (
-              <TauntQuoteRibbon taunt={taunt} fontSize={scaleText(11, textScale)} />
+              <TauntQuoteRibbon taunt={taunt} fontSize={scaleText(9.6, textScale)} />
             ) : null}
           </View>
         </View>
       </View>
 
-      {/* Diagonal pastel plaid washi tape pinning top-left corner (`t1_out_05.jpg`) */}
+      {/* Diagonal translucent pastel plaid washi tape pinning top-left corner (`02-level-briefing`) */}
       <WashiTape
         variant="plaid"
-        angle={-28}
-        width={62}
-        height={16}
+        angle={-26}
+        width={70}
+        height={18}
+        opacity={0.82}
         style={st.headerCornerTape}
       />
     </View>
@@ -447,7 +445,12 @@ export const BattleBriefingHeader: React.FC<BattleBriefingHeaderProps> = ({
 export interface BriefingTabItem<T extends string> {
   id: T;
   label: string;
-  icon: IconName;
+  /** Optional cel-shaded CraftIcon (preferred over monochrome `icon`). */
+  craftIcon?: CraftIconName;
+  /** Optional size override for `craftIcon`. */
+  craftIconSize?: number;
+  /** Legacy registered monochrome icon (backward-compatible). */
+  icon?: IconName;
   testID?: string;
 }
 
@@ -469,6 +472,8 @@ export function BattleBriefingTabs<T extends string>({
   const manilaItems: ManilaTabItem[] = tabs.map(t => ({
     key: t.id,
     label: t.label,
+    craftIcon: t.craftIcon,
+    craftIconSize: t.craftIconSize,
     icon: t.icon,
     testID: t.testID,
   }));
@@ -543,7 +548,9 @@ export const BattleRulesStrip: React.FC<{
         <View style={st.rulesInner}>
           <View style={st.ruleItem}>
             {primaryIcon === 'lorc/archery-target' ? (
-              <CraftIcon name="target" size={15} />
+              <CraftIcon name="target" size={16} />
+            ) : primaryIcon === 'lorc/stopwatch' ? (
+              <CraftIcon name="stopwatch" size={16} />
             ) : (
               <Icon name={primaryIcon} size={13} color={PAPER.ink} noShadow />
             )}
@@ -551,16 +558,12 @@ export const BattleRulesStrip: React.FC<{
           </View>
           <Text style={st.ruleDot}>•</Text>
           <View style={st.ruleItem}>
-            <CraftIcon name="heart" size={14} />
+            <CraftIcon name="heart" size={15} />
             <Text style={st.ruleText} numberOfLines={1}>{shortHearts}</Text>
           </View>
           <Text style={st.ruleDot}>•</Text>
           <View style={st.ruleItem}>
-            <View style={st.attrIconRow}>
-              {attributes.map(a => (
-                <Icon key={a} name={BATTLE_ATTR_ICONS[a]} size={11} color={PAPER.ink} noShadow />
-              ))}
-            </View>
+            <CraftIcon name="shapes-trio" size={16} />
             <Text style={st.ruleText} numberOfLines={1}>{`${attributes.length} traits`}</Text>
           </View>
           {extraPills}
@@ -592,7 +595,15 @@ export const BattleGoalCard: React.FC<{
   footer?: React.ReactNode;
   testID?: string;
 }> = ({ leading, text, subtext, trailing, done = false, footer, testID }) => (
-  <View style={[st.goal, !done && PAPER_SHADOW.sm, done && st.goalDone]} testID={testID}>
+  <PaperSurface
+    testID={testID}
+    tone={done ? 'creamDeep' : 'cream'}
+    elevation={done ? 'none' : 'sm'}
+    radius={10}
+    borderWidth={1}
+    borderColor={done ? '#D8CAB4' : '#E0D2BA'}
+    contentStyle={st.goal}
+  >
     <View style={st.goalTop}>
       {leading}
       <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
@@ -602,7 +613,7 @@ export const BattleGoalCard: React.FC<{
       {trailing}
     </View>
     {footer ? <View style={st.goalRewards}>{footer}</View> : null}
-  </View>
+  </PaperSurface>
 );
 
 export interface LoadoutSummarySlot {
@@ -691,7 +702,7 @@ export const BattleLoadoutSummaryCard: React.FC<{
             const p = getPassive(id);
             return (
               <View key={id} style={st.summaryPassiveChip}>
-                <Icon name={p.icon} size={13} color={PAPER.ink} />
+                <PassiveCraftIcon icon={p.icon} size={13} color={PAPER.ink} />
                 <Text style={st.summaryPassiveText} numberOfLines={1}>
                   {p.name}
                 </Text>
@@ -703,7 +714,7 @@ export const BattleLoadoutSummaryCard: React.FC<{
               testID={`preview-scaling-passive-${stance.id}`}
               style={[st.summaryPassiveChip, st.summaryScalingChip, { borderColor: stance.accent ?? '#7C3AED' }]}
             >
-              <Icon name={stance.icon} size={13} color={stance.accent ?? '#7C3AED'} />
+              <PassiveCraftIcon icon={stance.icon} size={13} color={stance.accent ?? '#7C3AED'} />
               <Text style={[st.summaryPassiveText, { color: stance.accent ?? '#5B21B6' }]} numberOfLines={1}>
                 {stance.name}
               </Text>
@@ -724,7 +735,7 @@ export const BattleLoadoutSummaryCard: React.FC<{
                 style={[st.slot, st.slotSmall, st.slotEquippedBase]}
                 accessibilityLabel={`${slot.weapon.name} equipped`}
               >
-                <WeaponAvatar weapon={slot.weapon} size={24} />
+                <WeaponAvatar weapon={slot.weapon} size={28} />
               </TouchableOpacity>
             ) : (
               <TouchableOpacity
@@ -765,6 +776,7 @@ export const BattleBriefingFooter: React.FC<{
   children: React.ReactNode;
 }> = ({ statusBanner, compactLandscape = false, style, children }) => (
   <View style={[st.footer, compactLandscape && st.footerCompactLandscape, style]}>
+    <PaperTextureLayer tone="kraft" opacity={0.4} blendMode="multiply" />
     <View pointerEvents="none" style={st.footerStitchTop} />
     {statusBanner}
     <View style={st.footerActions}>{children}</View>
@@ -790,14 +802,14 @@ const st = StyleSheet.create({
   },
   header: {
     position: 'relative',
-    paddingHorizontal: 11,
+    paddingHorizontal: 9,
     paddingTop: 8,
     paddingBottom: 7,
     borderRadius: 12,
     borderWidth: 1.5,
-    borderColor: 'rgba(122, 98, 70, 0.36)',
+    borderColor: 'rgba(116, 134, 102, 0.42)',
     borderBottomWidth: 2.5,
-    borderBottomColor: 'rgba(110, 86, 58, 0.44)',
+    borderBottomColor: 'rgba(102, 118, 88, 0.48)',
     overflow: 'visible',
     zIndex: 6,
     ...PAPER_SHADOW.sm,
@@ -818,8 +830,8 @@ const st = StyleSheet.create({
   },
   headerCornerTape: {
     position: 'absolute',
-    top: -4,
-    left: -12,
+    top: -6,
+    left: -14,
     zIndex: 12,
   },
   compactHeaderOuter: {
@@ -898,10 +910,10 @@ const st = StyleSheet.create({
   },
   headerRightRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 6, flexShrink: 0 },
   headerRightRowCompact: { alignItems: 'center' },
-  foeRow: { flexDirection: 'row', alignItems: 'center', gap: 8, zIndex: 3 },
+  foeRow: { flexDirection: 'row', alignItems: 'center', gap: 5, zIndex: 3 },
   foeStandeeWrap: {
-    width: 90,
-    height: 90,
+    width: 78,
+    height: 88,
     alignItems: 'center',
     justifyContent: 'center',
     flexShrink: 0,
@@ -996,28 +1008,33 @@ const st = StyleSheet.create({
     ...PAPER_SHADOW.sm,
   },
   tauntRibbonBody: {
+    position: 'relative',
     flexShrink: 1,
     minWidth: 0,
     backgroundColor: PAPER.cream,
     borderTopWidth: 1,
     borderBottomWidth: 1.5,
     borderLeftWidth: 1,
-    borderColor: '#D4C5AA',
+    borderColor: '#CFC0A4',
     borderTopLeftRadius: 3,
     borderBottomLeftRadius: 3,
-    paddingLeft: 8,
-    paddingRight: 18,
-    paddingVertical: 2.5,
+    paddingLeft: 5.5,
+    paddingRight: 4,
+    paddingVertical: 2,
+    overflow: 'hidden',
   },
   tauntRibbonText: {
+    position: 'relative',
+    zIndex: 2,
     color: PAPER.ink,
     fontWeight: '600',
-    opacity: 0.9,
+    letterSpacing: -0.2,
+    lineHeight: 13.5,
+    opacity: 0.92,
     flexShrink: 1,
-    paddingRight: 6,
   },
   tauntRibbonNotch: {
-    width: 9,
+    width: 8,
     justifyContent: 'center',
     marginLeft: -0.5,
     flexShrink: 0,
@@ -1032,10 +1049,10 @@ const st = StyleSheet.create({
 
   tabBarWrap: {
     paddingTop: 2,
-    paddingHorizontal: 4,
-    marginBottom: -1.5,
+    paddingHorizontal: 3,
+    marginBottom: -2,
     backgroundColor: 'transparent',
-    zIndex: 12,
+    zIndex: 14,
   },
   tabBarCompactLandscape: {
     paddingTop: 2,
@@ -1045,9 +1062,9 @@ const st = StyleSheet.create({
   },
 
   rulesRibbonWrap: {
-    alignItems: 'center',
+    alignItems: 'stretch',
     justifyContent: 'center',
-    paddingVertical: 0,
+    paddingVertical: 1,
   },
   rulesRibbon: {
     alignSelf: 'center',
@@ -1058,8 +1075,9 @@ const st = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     flexWrap: 'wrap',
-    gap: 5,
+    gap: 13,
     paddingVertical: 0,
+    paddingHorizontal: 16,
   },
   ruleItem: {
     flexDirection: 'row',
@@ -1109,20 +1127,9 @@ const st = StyleSheet.create({
   },
   cumulativeHint: { fontSize: 11, fontWeight: '700', color: PAPER.teal },
   goal: {
-    gap: 3,
+    gap: 3.5,
     paddingHorizontal: 10,
-    paddingVertical: 4.5,
-    borderRadius: 10,
-    borderWidth: 1.25,
-    borderBottomWidth: 2,
-    borderColor: '#D8C9AE',
-    borderBottomColor: '#C5B090',
-    backgroundColor: PAPER.cream,
-  },
-  goalDone: {
-    backgroundColor: PAPER.creamDeep,
-    borderColor: '#D6C8B2',
-    borderBottomWidth: 1.5,
+    paddingVertical: 5.5,
   },
   goalTop: { flexDirection: 'row', alignItems: 'center', gap: 7 },
   goalText: { fontFamily: BODY_FONT, fontWeight: '800', color: PAPER.ink, fontSize: 12.5 },
@@ -1216,11 +1223,12 @@ const st = StyleSheet.create({
   footer: {
     position: 'relative',
     paddingHorizontal: 12,
-    paddingVertical: 7,
+    paddingVertical: 8,
     gap: 6,
     borderTopWidth: 1.5,
-    borderTopColor: '#D6C4A5',
-    backgroundColor: PAPER.creamDeep,
+    borderTopColor: '#D2BC99',
+    backgroundColor: '#ECDFC7',
+    overflow: 'visible',
   },
   footerStitchTop: {
     position: 'absolute',
@@ -1229,8 +1237,9 @@ const st = StyleSheet.create({
     right: 10,
     borderTopWidth: 1,
     borderStyle: 'dashed',
-    borderColor: 'rgba(92, 68, 44, 0.24)',
+    borderColor: 'rgba(116, 86, 52, 0.34)',
+    zIndex: 2,
   },
   footerCompactLandscape: { paddingHorizontal: 12, paddingVertical: 7 },
-  footerActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  footerActions: { position: 'relative', zIndex: 3, flexDirection: 'row', alignItems: 'center', gap: 8 },
 });

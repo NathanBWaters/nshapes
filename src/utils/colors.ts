@@ -2,96 +2,132 @@
 // Warm kraft-cream cardstock, warm sepia ink (#362920), corrugated cardboard depth,
 // stitched seams, pastel washi accents, and WCAG-AA interactive surfaces.
 
+import type { ViewStyle } from 'react-native';
 import type { WeaponRarity } from '../types';
 
 /**
  * Papercraft × Cel-Shaded Anime palette tokens.
- * Mirrors the TrioEvo Style Guide & Asset Kit (`PAPER` surfaces, kraft cardboard,
- * stitched seams, construction-paper banners, and navy theater backdrops).
+ * Mirrors the TrioEvo Style Guide & Asset Kit (`PAPER` surfaces, sunlit ivory cream,
+ * warm kraft cardboard, Sunny Yellow CTAs, spruce teal, espresso walnut, matte
+ * slate-navy theater, stitched seams, and construction-paper banners).
  */
 export const PAPER = {
-  // Aged Warm Cream Cardstock (stepped hierarchy, never stark #FFFFFF)
-  cream: '#F6EDDC',
+  // Sunlit Warm Ivory Cream Cardstock (stepped hierarchy, crisp contrast against kraft)
+  cream: '#FAF5E8',
   creamDeep: '#EFE4CE',
-  creamMuted: '#E6D8BE',
-  kraftTray: '#EADAC0',
+  creamMuted: '#E2D3B8',
+  kraftTray: '#E8D6B9',
 
-  // Kraft & Corrugated Cardboard
-  kraft: '#D7BE96',
-  kraftLight: '#E5D2B2',
-  kraftDark: '#B59466',
-  kraftRim: '#8C6C44',
-  corrugated: '#7A5A36',
-  corrugatedDark: '#543C22',
+  // Warm Kraft & Fluted Corrugated Cardboard
+  kraft: '#D4B88C',
+  kraftLight: '#E5D1B0',
+  kraftDark: '#B69362',
+  kraftRim: '#8C7254',
+  corrugated: '#805E3A',
+  corrugatedDark: '#5C4024',
 
-  // Warm Sepia Ink
+  // Warm Sepia & Soft Ink Borders (never harsh pure black boxes)
   ink: '#362920',
   inkMuted: '#665648',
   inkSoft: '#8C7A68',
+  borderWarm: '#B89C7A',
+  borderInk: '#4A3B2C',
 
-  // Matte Honey-Gold Paper CTAs
-  gold: '#E8B84A',
-  goldLight: '#F4CE6A',
-  goldDark: '#CE9524',
-  goldEdge: '#9E6C16',
+  // Sunlit Sunny Yellow Paper CTAs (luminous #F6CA32, never muddy ochre)
+  gold: '#F6CA32',
+  goldLight: '#FFE46B',
+  goldDark: '#D49C1C',
+  goldEdge: '#9C6B10',
 
-  // Forest Teal Construction Paper
-  teal: '#246960',
-  tealLight: '#2F7F74',
-  tealDark: '#194D46',
+  // Rich Spruce / Forest Teal Construction Paper
+  teal: '#29696A',
+  tealLight: '#358081',
+  tealDark: '#1A4E50',
 
-  // Evening Walnut Craft Table
-  walnut: '#46382C',
-  walnutSurface: '#564537',
+  // Rich Espresso Walnut Craft Journal
+  walnut: '#44362B',
+  walnutSurface: '#544335',
   walnutBorder: '#7A6653',
 
-  // Deep Navy Theater Construction Paper
-  navy: '#1E2C3A',
-  navySurface: '#26384A',
-  navyBorder: '#485E74',
+  // Deep Matte Slate-Navy Theater Construction Paper (never bright royal blue)
+  navy: '#23303E',
+  navySurface: '#2E3E50',
+  navyBorder: '#4A5E73',
 
-  // Warm Paper Accents
-  crimson: '#C93B36',
-  crimsonDark: '#992925',
+  // Warm Coral-Red HP & Paper Accents (WCAG-AA >= 4.5:1 with #FFFFFF)
+  crimson: '#CA443E',
+  crimsonDark: '#9A2E29',
   terracotta: '#D96B2B',
 
   // Torn-Edge & Folder Header Construction Paper Tones
   skyBanner: '#CFE6F7',
-  goldBanner: '#F7C96B',
+  goldBanner: '#F8D46B',
   lavenderBanner: '#E6DCF5',
-  sageHeader: '#D7E8CF',
+  sageHeader: '#D6E7CE',
   roseBanner: '#F6D2D0',
 
   // Die-Cut Sticker & Stitched Thread Tokens
-  stickerWhite: '#FBF8F1',
-  stitchLight: 'rgba(255, 250, 238, 0.55)',
-  stitchDark: 'rgba(92, 68, 44, 0.38)',
+  stickerWhite: '#FFFDF8',
+  stitchLight: 'rgba(255, 250, 238, 0.58)',
+  stitchDark: 'rgba(92, 68, 44, 0.40)',
 } as const;
 
-/** Warm tabletop shadow primitives for cross-platform papercraft elevation. */
+// Keep colors.ts free of runtime `react-native` imports so Node-side CLI scripts
+// (`validate:balance-eras`, `validate:synergies`, balance bots) can import it safely.
+const IS_WEB_RUNTIME =
+  typeof document !== 'undefined' ||
+  (typeof window !== 'undefined' &&
+    (window as { navigator?: { product?: string } }).navigator?.product !== 'ReactNative');
+
+/** Cross-platform papercraft shadow token compatible with ViewStyle, TextStyle, and Web CSS boxShadow. */
+export type PaperShadowStyle = Pick<
+  ViewStyle,
+  'shadowColor' | 'shadowOffset' | 'shadowOpacity' | 'shadowRadius' | 'elevation'
+> & {
+  boxShadow?: string;
+};
+
+const webShadow = (boxShadow: string): Pick<PaperShadowStyle, 'boxShadow'> =>
+  IS_WEB_RUNTIME ? { boxShadow } : {};
+
+/** Warm dual-layer tabletop shadow primitives for cross-platform papercraft elevation. */
 export const PAPER_SHADOW = {
   color: '#362920',
   sm: {
     shadowColor: '#362920',
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.14,
-    shadowRadius: 3,
+    shadowOpacity: 0.16,
+    shadowRadius: 3.5,
     elevation: 2,
-  },
+    ...webShadow('0 1px 2px rgba(54, 36, 18, 0.22), 0 3px 7px rgba(54, 36, 18, 0.12)'),
+  } as PaperShadowStyle,
   md: {
     shadowColor: '#362920',
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.18,
-    shadowRadius: 6,
+    shadowOpacity: 0.2,
+    shadowRadius: 7,
     elevation: 4,
-  },
+    ...webShadow('0 1px 2px rgba(54, 36, 18, 0.22), 0 6px 14px rgba(54, 36, 18, 0.14)'),
+  } as PaperShadowStyle,
   lg: {
     shadowColor: '#362920',
     shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.24,
-    shadowRadius: 12,
+    shadowOpacity: 0.25,
+    shadowRadius: 14,
     elevation: 8,
-  },
+    ...webShadow('0 2px 4px rgba(54, 36, 18, 0.26), 0 10px 24px rgba(54, 36, 18, 0.20)'),
+  } as PaperShadowStyle,
+  pressed: {
+    shadowColor: '#362920',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.18,
+    shadowRadius: 2,
+    elevation: 1,
+    ...webShadow('0 1px 1px rgba(54, 36, 18, 0.22), 0 2px 3px rgba(54, 36, 18, 0.12)'),
+  } as PaperShadowStyle,
+  inset: {
+    ...webShadow('inset 0 1px 3px rgba(54, 36, 18, 0.18)'),
+  } as PaperShadowStyle,
 } as const;
 
 export const COLORS = {

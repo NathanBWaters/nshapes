@@ -7,7 +7,8 @@
 import React from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import Icon, { type IconName } from '@/components/Icon';
-import { COLORS } from '@/utils/colors';
+import { PaperTextureLayer } from '@/components/papercraft';
+import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { cardBgPatternMeta, cardColorCode, cardColorHex, cardColorLabel, useColorblind } from '@/utils/cardColors';
 import { formatShapeName } from '@/utils/cardVisuals';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
@@ -92,8 +93,14 @@ export const GearChips: React.FC<{
     : { top: 10, bottom: 10, left: 6, right: 6 };
   const scaledText = { fontSize: scaleText(11, textScale) };
 
-  const wrap = (weaponId: string, testID: string, style: object, children: React.ReactNode, accessibilityLabel?: string) =>
-    onInspectWeapon ? (
+  const wrap = (weaponId: string, testID: string, style: object, children: React.ReactNode, accessibilityLabel?: string) => {
+    const content = (
+      <>
+        <PaperTextureLayer tone="cream" opacity={0.28} borderRadius={999} />
+        {children}
+      </>
+    );
+    return onInspectWeapon ? (
       <TouchableOpacity
         testID={testID}
         onPress={guardPress ? NOOP_CHIP_PRESS : () => onInspectWeapon(weaponId)}
@@ -105,11 +112,12 @@ export const GearChips: React.FC<{
         accessibilityLabel={accessibilityLabel}
         style={style}
       >
-        {children}
+        {content}
       </TouchableOpacity>
     ) : (
-      <View testID={testID} accessibilityLabel={accessibilityLabel} style={style}>{children}</View>
+      <View testID={testID} accessibilityLabel={accessibilityLabel} style={style}>{content}</View>
     );
+  };
   const bountyText = g.bounty ? wantedLabel(g.bounty.attribute, g.bounty.value, colorblind) : '';
   const bountyColorHex = g.bounty?.attribute === 'color' ? cardColorHex(String(g.bounty.value), 'white', colorblind) : INK;
   const collectedNames = pages.filter(a => g.album.includes(a)).map(a => ALBUM_TRAIT_META[a]?.label ?? a);
@@ -120,7 +128,7 @@ export const GearChips: React.FC<{
         'run-bounty-chip',
         [st.chip, st.wanted],
         <>
-          <Icon name="delapouite/wanted-reward" size={12} color="#991B1B" />
+          <Icon name="delapouite/wanted-reward" size={12} color="#991B1B" noShadow />
           {g.bounty.attribute === 'color' && (
             <View testID="run-bounty-color-dot" style={[st.dot, { backgroundColor: bountyColorHex }]} />
           )}
@@ -137,7 +145,7 @@ export const GearChips: React.FC<{
         'run-snowball-chip',
         [st.chip, g.snowball > 0 && st.cold],
         <>
-          <Icon name="lorc/snowman" size={12} color={INK} />
+          <Icon name="lorc/snowman" size={12} color={INK} noShadow />
           <Text style={[st.text, scaledText]} numberOfLines={1}>+{g.snowball * (m.snowballStep ?? 0)}/{Math.round(m.snowballMax ?? 0)}</Text>
         </>,
         `Snowball bonus +${g.snowball * (m.snowballStep ?? 0)} of ${Math.round(m.snowballMax ?? 0)}`
@@ -147,7 +155,7 @@ export const GearChips: React.FC<{
         'run-album-chip',
         st.chip,
         <>
-          <Icon name="delapouite/post-stamp" size={12} color={INK} />
+          <Icon name="delapouite/post-stamp" size={12} color={INK} noShadow />
           {pages.map(a => {
             const meta = ALBUM_TRAIT_META[a];
             const done = g.album.includes(a);
@@ -158,7 +166,7 @@ export const GearChips: React.FC<{
                 accessibilityLabel={`${meta?.label ?? a}${done ? ' collected' : ''}`}
                 style={[st.page, done && st.pageDone]}
               >
-                <Icon name={meta?.icon ?? 'lorc/diamond-hard'} size={11} color={done ? INK : '#6B7280'} />
+                <Icon name={meta?.icon ?? 'lorc/diamond-hard'} size={11} color={done ? INK : '#6B7280'} noShadow />
                 {done && <Text style={st.pageCheck}>✓</Text>}
               </View>
             );
@@ -171,7 +179,7 @@ export const GearChips: React.FC<{
         'run-glass-chip',
         [st.chip, g.glassBroken ? st.broken : glassLeft <= 2 ? st.danger : st.glass],
         <>
-          <Icon name="lorc/shard-sword" size={12} color={g.glassBroken ? '#6B7280' : INK} />
+          <Icon name="lorc/shard-sword" size={12} color={g.glassBroken ? '#6B7280' : INK} noShadow />
           <Text style={[st.text, scaledText, g.glassBroken && st.brokenText]} numberOfLines={1}>
             {g.glassBroken
               ? ((g.glassReforgeStreak ?? 0) > 0 ? `Broken ${g.glassReforgeStreak}/3` : 'Broken')
@@ -189,17 +197,34 @@ export const GearChips: React.FC<{
 const NOOP_CHIP_PRESS = () => {};
 
 const st = StyleSheet.create({
-  chip: { flexDirection: 'row', alignItems: 'center', gap: 3.5, minHeight: 22, maxWidth: '100%', backgroundColor: COLORS.paperBeige, borderRadius: 999, borderWidth: 1.5, borderColor: INK, paddingHorizontal: 6.5, paddingVertical: 1.5 },
+  chip: {
+    position: 'relative',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3.5,
+    minHeight: 23,
+    maxWidth: '100%',
+    backgroundColor: PAPER.cream,
+    borderRadius: 999,
+    borderWidth: 1.4,
+    borderBottomWidth: 2.2,
+    borderColor: PAPER.borderWarm,
+    borderBottomColor: PAPER.kraftRim,
+    paddingHorizontal: 7,
+    paddingVertical: 1.5,
+    overflow: 'hidden',
+    ...PAPER_SHADOW.sm,
+  },
   text: { flexShrink: 1, fontSize: 11, fontWeight: '800', color: INK, fontVariant: ['tabular-nums'] },
-  wanted: { backgroundColor: '#FEE2E2', borderColor: '#DC2626' },
+  wanted: { backgroundColor: '#FCE6E4', borderColor: PAPER.crimson, borderBottomColor: PAPER.crimsonDark },
   wantedText: { color: '#7F1D1D' },
-  cold: { backgroundColor: '#DBEAFE' },
-  glass: { backgroundColor: '#E0F2FE' },
-  danger: { backgroundColor: '#FECACA' },
-  broken: { backgroundColor: '#F3F4F6', borderColor: '#9CA3AF' },
-  brokenText: { color: '#6B7280', textDecorationLine: 'line-through' },
+  cold: { backgroundColor: '#E1EFFA', borderColor: '#7AA7CC', borderBottomColor: '#5685AD' },
+  glass: { backgroundColor: '#E4F3FA', borderColor: '#76ACC9', borderBottomColor: '#528AA8' },
+  danger: { backgroundColor: '#FADAD7', borderColor: PAPER.crimson, borderBottomColor: PAPER.crimsonDark },
+  broken: { backgroundColor: PAPER.creamMuted, borderColor: '#B5A894', borderBottomColor: '#91836F' },
+  brokenText: { color: '#6B6258', textDecorationLine: 'line-through' },
   dot: { width: 9, height: 9, borderRadius: 4.5, borderWidth: 1, borderColor: INK },
-  page: { flexDirection: 'row', alignItems: 'center', gap: 1, borderRadius: 4, borderWidth: 1, borderColor: '#9CA3AF', borderStyle: 'dashed', paddingHorizontal: 3, paddingVertical: 1 },
-  pageDone: { backgroundColor: '#BBF7D0', borderColor: INK, borderStyle: 'solid' },
-  pageCheck: { fontSize: 11, lineHeight: 12, fontWeight: '900', color: INK },
+  page: { flexDirection: 'row', alignItems: 'center', gap: 1, borderRadius: 4, borderWidth: 1, borderColor: '#A8967B', borderStyle: 'dashed', paddingHorizontal: 3, paddingVertical: 1 },
+  pageDone: { backgroundColor: '#D2EFE3', borderColor: PAPER.teal, borderStyle: 'solid' },
+  pageCheck: { fontSize: 11, lineHeight: 12, fontWeight: '900', color: PAPER.tealDark },
 });

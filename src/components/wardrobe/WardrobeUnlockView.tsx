@@ -433,57 +433,62 @@ export const WardrobeUnlockView: React.FC<WardrobeUnlockViewProps> = ({
   );
 
   const { width: winW } = useWindowDimensions();
-  const useThreeCol = items.length === 3 && winW >= 368;
-  const heroSize = compact ? 116 : 204;
-  const pedestalW = compact ? 186 : 248;
-  const heroHeadroom = Math.max(24, heroSize - Math.round(pedestalW * 0.44 * 0.56) + 8);
-  const cosmeticSize = compact ? 52 : useThreeCol ? 64 : 68;
+  const useThreeCol = items.length === 3 && winW >= 360;
+  const heroSize = compact ? 104 : 174;
+  const pedestalW = compact ? 176 : 244;
+  const heroHeadroom = Math.max(16, heroSize - Math.round(pedestalW * 0.44 * 0.52) + 2);
+  const cosmeticSize = compact ? 58 : useThreeCol ? 84 : 86;
+  const captionSingleLine = caption.length <= 58;
 
   return (
     <View style={st.root} testID={testID}>
       {/* Live Interactive Character Paper Theater Showcase Stage */}
       <View style={[st.stageCard, compact && st.stageCardCompact]} testID="wardrobe-unlock-stage">
-        <View style={st.stageTopRow}>
-          <View style={st.charBadge}>
-            <View pointerEvents="none" style={st.charBadgeStitch} />
-            <Icon name="delapouite/sparkles" size={12} color={PAPER.goldLight} noShadow />
-            <Text style={st.charBadgeText} numberOfLines={1}>
-              {`Wearing on ${charDef.name}`}
-            </Text>
-          </View>
-          {hasSameSlotPair && (
-            <View
-              style={[st.choiceBadge, pairPicked && st.choiceBadgePicked]}
-              testID="wardrobe-unlock-same-slot-badge"
-            >
-              <View pointerEvents="none" style={st.choiceBadgeStitch} />
-              <Text style={[st.choiceBadgeText, pairPicked && st.choiceBadgeTextPicked]}>
-                {pairPicked ? 'Picked ✓' : `Pick 1 ${pairCategoryLabel}`}
+        <View style={st.stageTopStack}>
+          <View style={st.stageTopRow}>
+            <View style={[st.charBadge, PAPER_SHADOW.sm]}>
+              <View pointerEvents="none" style={st.charBadgeStitch} />
+              <CraftIcon name="sparkles" size={14} />
+              <Text style={st.charBadgeText} numberOfLines={1}>
+                {`Wearing on ${charDef.name}`}
               </Text>
             </View>
-          )}
-          {items.length > 1 && !isPureSameSlotChoice && (
-            <TouchableOpacity
-              testID="wardrobe-unlock-equip-all"
-              onPress={handleEquipAll}
-              activeOpacity={0.85}
-              accessibilityRole="button"
-              accessibilityLabel={`Equip ${hasSameSlotPair ? bucketMap.size : items.length} new wardrobe items on ${charDef.name}`}
-              style={st.equipAllTouch}
-            >
-              <PaperRibbon
-                tone={allEquipped ? 'teal' : 'gold'}
-                notches="right"
-                size="sm"
+            {hasSameSlotPair && (
+              <View
+                style={[st.choiceBadge, PAPER_SHADOW.sm, pairPicked && st.choiceBadgePicked]}
+                testID="wardrobe-unlock-same-slot-badge"
               >
-                <View style={st.equipAllInner}>
-                  <CraftIcon name={allEquipped ? 'shield' : 'jester'} size={15} />
-                  <Text style={[st.equipAllLabel, allEquipped && st.equipAllLabelOn]}>
-                    {allEquipped ? 'All Equipped ✓' : 'Equip All'}
-                  </Text>
-                </View>
-              </PaperRibbon>
-            </TouchableOpacity>
+                <View pointerEvents="none" style={st.choiceBadgeStitch} />
+                <Text style={[st.choiceBadgeText, pairPicked && st.choiceBadgeTextPicked]}>
+                  {pairPicked ? 'Picked ✓' : `Pick 1 ${pairCategoryLabel}`}
+                </Text>
+              </View>
+            )}
+          </View>
+          {items.length > 1 && !isPureSameSlotChoice && (
+            <View style={st.equipAllRow}>
+              <TouchableOpacity
+                testID="wardrobe-unlock-equip-all"
+                onPress={handleEquipAll}
+                activeOpacity={0.85}
+                accessibilityRole="button"
+                accessibilityLabel={`Equip ${hasSameSlotPair ? bucketMap.size : items.length} new wardrobe items on ${charDef.name}`}
+                style={st.equipAllTouch}
+              >
+                <PaperRibbon
+                  tone={allEquipped ? 'teal' : 'gold'}
+                  notches="right"
+                  size="sm"
+                >
+                  <View style={st.equipAllInner}>
+                    <CraftIcon name={allEquipped ? 'check-badge' : 'jester'} size={15} />
+                    <Text style={[st.equipAllLabel, allEquipped && st.equipAllLabelOn]}>
+                      {allEquipped ? 'All Equipped ✓' : 'Equip All'}
+                    </Text>
+                  </View>
+                </PaperRibbon>
+              </TouchableOpacity>
+            </View>
           )}
         </View>
 
@@ -500,7 +505,7 @@ export const WardrobeUnlockView: React.FC<WardrobeUnlockViewProps> = ({
         >
           <TheaterPedestal width={pedestalW}>
             <Animated.View style={[st.standeeWrap, stagePopStyle]}>
-              <PaperSticker borderPx={3} showShadow>
+              <PaperSticker borderPx={3.4} showShadow>
                 <SkeletalRigRenderer
                   character={charDef}
                   equipped={resolved.equipped}
@@ -522,12 +527,17 @@ export const WardrobeUnlockView: React.FC<WardrobeUnlockViewProps> = ({
 
         <PaperRibbon
           tone="cream"
-          arched
-          foldedTails
+          curved="down"
           size="sm"
           style={st.captionRibbon}
         >
-          <Text style={st.caption} testID="wardrobe-unlock-caption" numberOfLines={2}>
+          <Text
+            style={st.caption}
+            testID="wardrobe-unlock-caption"
+            numberOfLines={captionSingleLine ? 1 : 2}
+            adjustsFontSizeToFit={captionSingleLine}
+            minimumFontScale={0.82}
+          >
             {caption}
           </Text>
         </PaperRibbon>
@@ -551,6 +561,11 @@ export const WardrobeUnlockView: React.FC<WardrobeUnlockViewProps> = ({
           const swatchOptions = item.cosmetic ? getCosmeticSwatchOptions(item.cosmetic) : [];
           const hasSwatches = swatchOptions.length > 1;
 
+          const rawCat = item.categoryLabel.toUpperCase();
+          const compactCat = useThreeCol && rawCat.length > 7 ? rawCat.slice(0, 4) : rawCat;
+          const cardCatLabel =
+            isPairItem && !isPureSameSlotChoice ? `${compactCat} · PICK 1` : rawCat;
+
           return (
             <View
               key={item.key}
@@ -562,7 +577,7 @@ export const WardrobeUnlockView: React.FC<WardrobeUnlockViewProps> = ({
                 worn && st.itemCardWorn,
               ]}
             >
-              <PaperTextureLayer tone="navy" opacity={0.55} borderRadius={12} />
+              <PaperTextureLayer tone="navy" opacity={0.46} borderRadius={13} />
               <TouchableOpacity
                 testID={`wardrobe-unlock-card-${item.id}`}
                 onPress={() => handleToggleItem(item)}
@@ -573,10 +588,13 @@ export const WardrobeUnlockView: React.FC<WardrobeUnlockViewProps> = ({
                 style={st.itemCardBody}
               >
                 <View style={st.cardTopMeta}>
-                  <Text style={[st.catTag, useThreeCol && st.catTagThreeCol]} numberOfLines={1}>
-                    {isPairItem && !isPureSameSlotChoice
-                      ? `${item.categoryLabel.toUpperCase()} · PICK 1`
-                      : item.categoryLabel.toUpperCase()}
+                  <Text
+                    style={[st.catTag, useThreeCol && st.catTagThreeCol]}
+                    numberOfLines={1}
+                    adjustsFontSizeToFit={useThreeCol}
+                    minimumFontScale={0.8}
+                  >
+                    {cardCatLabel}
                   </Text>
                   <View style={[st.statusPill, useThreeCol && st.statusPillThreeCol, worn && st.statusPillWorn]}>
                     <Text style={[st.statusPillText, useThreeCol && st.statusPillTextThreeCol, worn && st.statusPillTextWorn]}>
@@ -591,7 +609,7 @@ export const WardrobeUnlockView: React.FC<WardrobeUnlockViewProps> = ({
                   </View>
                 </View>
 
-                <View style={st.thumbWrap}>
+                <View style={[st.thumbWrap, compact && st.thumbWrapCompact]}>
                   {item.cosmetic ? (
                     <CosmeticThumb
                       item={item.cosmetic}
@@ -622,7 +640,7 @@ export const WardrobeUnlockView: React.FC<WardrobeUnlockViewProps> = ({
                 <Text style={[st.itemName, useThreeCol && st.itemNameThreeCol]} numberOfLines={2}>
                   {item.name}
                 </Text>
-                <Text style={[st.itemTagline, useThreeCol && st.itemTaglineThreeCol]} numberOfLines={2}>
+                <Text style={[st.itemTagline, useThreeCol && st.itemTaglineThreeCol]} numberOfLines={useThreeCol ? 3 : 2}>
                   {item.tagline}
                 </Text>
               </TouchableOpacity>
@@ -662,17 +680,22 @@ export const WardrobeUnlockView: React.FC<WardrobeUnlockViewProps> = ({
 const st = StyleSheet.create({
   root: {
     alignSelf: 'stretch',
-    gap: 12,
+    gap: 10,
   },
   stageCard: {
     alignSelf: 'stretch',
-    paddingHorizontal: 4,
-    paddingVertical: 2,
-    gap: 8,
+    paddingHorizontal: 2,
+    paddingVertical: 0,
+    gap: 4,
     alignItems: 'center',
   },
   stageCardCompact: {
-    gap: 4,
+    gap: 3,
+  },
+  stageTopStack: {
+    alignSelf: 'stretch',
+    alignItems: 'center',
+    gap: 5,
   },
   stageTopRow: {
     alignSelf: 'stretch',
@@ -682,15 +705,23 @@ const st = StyleSheet.create({
     gap: 8,
     flexWrap: 'wrap',
   },
+  equipAllRow: {
+    alignSelf: 'stretch',
+    maxWidth: 300,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-start',
+    paddingLeft: 8,
+  },
   charBadge: {
     position: 'relative',
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    backgroundColor: PAPER.navySurface,
+    backgroundColor: '#293747',
     borderRadius: 999,
     borderWidth: 1.5,
-    borderColor: 'rgba(249, 223, 123, 0.52)',
+    borderColor: 'rgba(246, 202, 50, 0.45)',
     paddingHorizontal: 12,
     paddingVertical: 5,
     maxWidth: '100%',
@@ -704,7 +735,7 @@ const st = StyleSheet.create({
     borderRadius: 999,
     borderWidth: 1,
     borderStyle: 'dashed',
-    borderColor: 'rgba(255, 250, 238, 0.35)',
+    borderColor: 'rgba(255, 250, 238, 0.34)',
   },
   charBadgeText: {
     flexShrink: 1,
@@ -717,10 +748,10 @@ const st = StyleSheet.create({
     position: 'relative',
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#C59A38',
+    backgroundColor: '#C99A3B',
     borderRadius: 999,
     borderWidth: 1.5,
-    borderColor: PAPER.goldLight,
+    borderColor: '#F8DA78',
     paddingHorizontal: 12,
     paddingVertical: 5,
   },
@@ -737,20 +768,20 @@ const st = StyleSheet.create({
     borderRadius: 999,
     borderWidth: 1,
     borderStyle: 'dashed',
-    borderColor: 'rgba(255, 250, 238, 0.42)',
+    borderColor: 'rgba(255, 250, 238, 0.45)',
   },
   choiceBadgeText: {
     fontFamily: BODY_FONT,
     color: '#FFFDF7',
     fontSize: 11.5,
     fontWeight: '900',
-    letterSpacing: 0.3,
+    letterSpacing: 0.25,
   },
   choiceBadgeTextPicked: {
     color: '#ECFDF5',
   },
   equipAllTouch: {
-    alignSelf: 'center',
+    alignSelf: 'flex-start',
   },
   equipAllInner: {
     flexDirection: 'row',
@@ -762,7 +793,7 @@ const st = StyleSheet.create({
     color: PAPER.ink,
     fontSize: 12,
     fontWeight: '900',
-    letterSpacing: 0.4,
+    letterSpacing: 0.35,
   },
   equipAllLabelOn: {
     color: '#FFFFFF',
@@ -770,6 +801,7 @@ const st = StyleSheet.create({
   stageCenter: {
     alignItems: 'center',
     justifyContent: 'flex-end',
+    marginTop: -8,
   },
   standeeWrap: {
     alignItems: 'center',
@@ -778,17 +810,18 @@ const st = StyleSheet.create({
   captionRibbon: {
     alignSelf: 'stretch',
     width: '100%',
-    maxWidth: 420,
-    marginTop: -8,
+    maxWidth: 430,
+    marginTop: -12,
   },
   caption: {
     flexShrink: 1,
     fontFamily: BODY_FONT,
     color: PAPER.ink,
-    fontSize: 12,
+    fontSize: 10.8,
     fontWeight: '800',
+    letterSpacing: -0.15,
     textAlign: 'center',
-    lineHeight: 15.5,
+    lineHeight: 14,
   },
   grid: {
     flexDirection: 'row',
@@ -797,7 +830,9 @@ const st = StyleSheet.create({
     justifyContent: 'center',
   },
   gridThreeCol: {
+    flexWrap: 'nowrap',
     gap: 7,
+    alignItems: 'stretch',
   },
   gridSingle: {
     justifyContent: 'center',
@@ -805,18 +840,23 @@ const st = StyleSheet.create({
   itemCard: {
     position: 'relative',
     width: '48%',
-    backgroundColor: '#223344',
+    backgroundColor: '#253445',
     borderRadius: 15,
-    borderWidth: 2.5,
-    borderColor: PAPER.stickerWhite,
+    borderWidth: 2,
+    borderBottomWidth: 3.5,
+    borderColor: '#F0EAE0',
+    borderBottomColor: '#C9BFA8',
     padding: 10,
     gap: 6,
     overflow: 'hidden',
   },
   itemCardThreeCol: {
-    width: '31.5%',
-    paddingHorizontal: 7,
-    paddingVertical: 9,
+    flex: 1,
+    width: undefined,
+    minHeight: 174,
+    paddingHorizontal: 5.5,
+    paddingTop: 7,
+    paddingBottom: 9,
   },
   itemCardSingle: {
     width: '100%',
@@ -824,34 +864,38 @@ const st = StyleSheet.create({
   },
   itemCardWorn: {
     borderColor: '#5EEAD4',
+    borderBottomColor: '#2B8E82',
     backgroundColor: '#1E4148',
   },
   itemCardBody: {
     position: 'relative',
     zIndex: 2,
+    flex: 1,
     alignItems: 'center',
-    gap: 5,
+    justifyContent: 'space-between',
+    gap: 4,
   },
   cardTopMeta: {
     alignSelf: 'stretch',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 3,
+    gap: 2,
   },
   catTag: {
     flexShrink: 1,
     fontFamily: BODY_FONT,
-    color: '#D5DEE8',
+    color: '#D8E2EC',
     fontSize: 9.5,
-    fontWeight: '900',
-    letterSpacing: 0.6,
+    fontWeight: '800',
+    letterSpacing: 0.45,
   },
   catTagThreeCol: {
-    fontSize: 8.5,
-    letterSpacing: 0.2,
+    fontSize: 7.5,
+    letterSpacing: 0.05,
   },
   statusPill: {
+    flexShrink: 0,
     backgroundColor: PAPER.gold,
     borderRadius: 999,
     borderWidth: 1,
@@ -861,7 +905,7 @@ const st = StyleSheet.create({
     paddingVertical: 2,
   },
   statusPillThreeCol: {
-    paddingHorizontal: 5.5,
+    paddingHorizontal: 5,
     paddingVertical: 1.5,
   },
   statusPillWorn: {
@@ -873,19 +917,24 @@ const st = StyleSheet.create({
     color: PAPER.ink,
     fontSize: 9.5,
     fontWeight: '900',
-    letterSpacing: 0.4,
+    letterSpacing: 0.35,
   },
   statusPillTextThreeCol: {
-    fontSize: 8.5,
-    letterSpacing: 0.2,
+    fontSize: 7.5,
+    letterSpacing: 0.15,
   },
   statusPillTextWorn: {
     color: COLORS.canvasWhite,
   },
   thumbWrap: {
-    marginVertical: 4,
+    minHeight: 74,
+    marginVertical: 2,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  thumbWrapCompact: {
+    minHeight: 50,
+    marginVertical: 2,
   },
   eyeThumbCircle: {
     width: 60,
@@ -910,24 +959,25 @@ const st = StyleSheet.create({
   },
   itemName: {
     fontFamily: DISPLAY_FONT,
-    color: PAPER.stickerWhite,
+    color: '#FFFFFF',
     fontSize: 13.5,
     fontWeight: '900',
     textAlign: 'center',
   },
   itemNameThreeCol: {
-    fontSize: 12,
+    fontSize: 12.2,
   },
   itemTagline: {
     fontFamily: BODY_FONT,
-    color: '#C7D3DF',
+    color: '#C2CFDE',
     fontSize: 11,
-    lineHeight: 15,
+    lineHeight: 14.5,
     textAlign: 'center',
   },
   itemTaglineThreeCol: {
-    fontSize: 10,
-    lineHeight: 13.5,
+    fontSize: 9.4,
+    lineHeight: 12.2,
+    letterSpacing: -0.15,
   },
   swatchRow: {
     position: 'relative',

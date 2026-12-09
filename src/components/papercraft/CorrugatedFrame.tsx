@@ -1,7 +1,7 @@
 import React from 'react';
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { PAPER, PAPER_SHADOW, RADIUS, concentricRadius } from '@/utils/colors';
-import { PaperTextureLayer } from '@/utils/paperTextures';
+import { CorrugatedStrip, PaperTextureLayer } from '@/utils/paperTextures';
 
 export interface CorrugatedFrameProps {
   children: React.ReactNode;
@@ -9,11 +9,17 @@ export interface CorrugatedFrameProps {
   radius?: number;
   /** Visible kraft board frame rim around the inner sheet. Defaults to `8`. */
   framePadding?: number;
-  /** Show 2 subtly tilted (`±0.8°`) cream/kraft backing pages tucked neatly along the left/right/bottom margins. Defaults to `true`. */
+  /** Show 2 gently fanned/skewed (`±1.2°`) cream & kraft backing pages peeking cleanly along left/right/bottom margins. Defaults to `true`. */
   showStackedPages?: boolean;
-  /** Subtle warm kraft bottom bevel lip thickness in px. Defaults to `6`. */
+  /**
+   * Toggle corrugated cardboard flute strips (`true`, default) vs smooth warm
+   * textured kraft clipboard backing (`false`, ideal for Adventure Briefing &
+   * Weapon Belt modals with fanned skewed sheets and zero bottom zigzags).
+   */
+  corrugated?: boolean;
+  /** Visible warm fluted corrugated cardboard bottom edge thickness in px (`0` disables). Defaults to `6`. */
   corrugatedDepth?: number;
-  /** Accepted for backwards-compatibility; renders subtle textured warm-kraft side rim bevels instead of high-contrast zigzag rails. */
+  /** Render visible warm fluted vertical corrugated cardboard strips along left & right binder walls (requires `corrugated !== false`). Defaults to `false`. */
   verticalCorrugatedSides?: boolean;
   /** Inner backing surface tone (`'none'` skips inner sheet when using custom sheets/ManilaTabs). Defaults to `'cream'`. */
   innerTone?: 'cream' | 'creamDeep' | 'walnut' | 'navy' | 'none';
@@ -43,16 +49,19 @@ const INNER_TEX_TONE = {
 } as const;
 
 /**
- * Clean warm matte kraft scrapbook board modal frame (`#C9AE8B` / `#D6BC96`)
- * with tactile kraft paper grain, 1.5px warm top-left catchlight, 2.5px warm
- * `#9E7F56` bottom bevel lip, subtly tucked stacked pages, and fine 1px dashed
- * inner stitching.
+ * Tactile warm toasted kraft clipboard & corrugated cardboard modal binder (`#C7A57A`)
+ * supporting both:
+ * - `corrugated={true}` (default): visible warm brown horizontal & vertical fluted
+ *   corrugated cardboard edges (Summit Gear / Briefing binders)
+ * - `corrugated={false}`: smooth warm textured kraft cardboard clipboard with fanned
+ *   skewed cream & kraft peeking pages and zero bottom zigzags (Adventure modals)
  */
 export const CorrugatedFrame: React.FC<CorrugatedFrameProps> = ({
   children,
   radius = RADIUS.sheet,
   framePadding = 8,
   showStackedPages = true,
+  corrugated = true,
   corrugatedDepth = 6,
   verticalCorrugatedSides = false,
   innerTone = 'cream',
@@ -65,18 +74,22 @@ export const CorrugatedFrame: React.FC<CorrugatedFrameProps> = ({
 }) => {
   const innerRadius = concentricRadius(radius, framePadding, 8);
   const isDarkInner = innerTone === 'walnut' || innerTone === 'navy';
-  const bevelLipH = corrugatedDepth > 0 ? Math.min(4, Math.max(2, Math.round(corrugatedDepth * 0.45))) : 0;
+  const showVerticalFlutes = corrugated && verticalCorrugatedSides;
+  const showBottomFlutes = corrugated && corrugatedDepth > 0;
+  const bottomFluteH = showBottomFlutes ? Math.max(6, Math.min(10, corrugatedDepth)) : 0;
+  const sideFluteW = showVerticalFlutes ? Math.max(6, Math.min(7, framePadding)) : 0;
 
   return (
     <View testID={testID} style={[styles.host, style]}>
-      {/* Subtly rotated (±0.8°) cream & kraft backing pages tucked cleanly along left/right/bottom without top-corner protrusion */}
+      {/* Gently fanned/skewed (±1.2°) warm cream & kraft backing pages peeking cleanly along left/right/bottom margins */}
       {showStackedPages && (
         <>
           <View
             pointerEvents="none"
             style={[
               styles.peekingPage,
-              styles.peekingPageBack,
+              corrugated ? styles.peekingPageBack : styles.peekingPageBackSmooth,
+              PAPER_SHADOW.sm,
               { borderRadius: radius },
             ]}
           />
@@ -84,45 +97,76 @@ export const CorrugatedFrame: React.FC<CorrugatedFrameProps> = ({
             pointerEvents="none"
             style={[
               styles.peekingPage,
-              styles.peekingPageMid,
+              corrugated ? styles.peekingPageMid : styles.peekingPageMidSmooth,
+              PAPER_SHADOW.sm,
               { borderRadius: radius },
             ]}
           />
         </>
       )}
 
-      {/* Main matte warm kraft scrapbook board */}
+      {/* Main matte warm kraft clipboard board */}
       <View
         style={[
           styles.board,
+          !corrugated && styles.boardSmooth,
           PAPER_SHADOW.lg,
           {
             borderRadius: radius,
             paddingTop: framePadding,
-            paddingHorizontal: framePadding,
-            paddingBottom: framePadding,
+            paddingHorizontal: showVerticalFlutes ? Math.max(framePadding, sideFluteW + 2) : framePadding,
+            paddingBottom: showBottomFlutes ? Math.max(framePadding, bottomFluteH + 2) : framePadding,
           },
         ]}
       >
-        {/* Clipped matte kraft texture, top-left catchlight, and refined warm kraft bevel edges */}
+        {/* Clipped matte kraft texture, sunlit catchlights, and optional corrugated cardboard flutes */}
         <View
           pointerEvents="none"
-          style={[StyleSheet.absoluteFillObject, styles.boardBgClip, { borderRadius: Math.max(2, radius - 1.5) }]}
+          style={[
+            StyleSheet.absoluteFillObject,
+            styles.boardBgClip,
+            { borderRadius: Math.max(2, radius - 1.5) },
+          ]}
         >
-          {textureOverlay ?? (textured ? <PaperTextureLayer tone="kraft" opacity={0.68} /> : null)}
+          {textureOverlay ?? (textured ? <PaperTextureLayer tone="kraft" opacity={0.74} /> : null)}
           <View style={styles.topCatchlight} />
           <View style={styles.leftCatchlight} />
 
-          {verticalCorrugatedSides && (
+          {/* Authentic warm brown vertical corrugated cardboard spines along left & right binder walls */}
+          {showVerticalFlutes && (
             <>
-              <View style={styles.sideKraftBevelLeft} />
-              <View style={styles.sideKraftBevelRight} />
+              <View style={[styles.sideFluteLeft, { width: sideFluteW }]}>
+                <CorrugatedStrip
+                  orientation="vertical"
+                  width={sideFluteW}
+                  length="100%"
+                  opacity={0.94}
+                />
+              </View>
+              <View style={[styles.sideFluteRight, { width: sideFluteW }]}>
+                <CorrugatedStrip
+                  orientation="vertical"
+                  width={sideFluteW}
+                  length="100%"
+                  opacity={0.94}
+                />
+              </View>
             </>
           )}
 
-          {bevelLipH > 0 && (
-            <View style={[styles.kraftBottomBevel, { height: bevelLipH }]} />
+          {/* Warm brown fluted corrugated cardboard bottom edge (omitted in smooth kraft clipboard mode) */}
+          {showBottomFlutes && (
+            <View style={[styles.bottomFluteStrip, { height: bottomFluteH }]}>
+              <CorrugatedStrip
+                orientation="horizontal"
+                height={bottomFluteH}
+                opacity={0.9}
+              />
+            </View>
           )}
+
+          {/* Smooth kraft clipboard subtle warm bottom bevel shadow when corrugated={false} */}
+          {!corrugated && <View style={styles.smoothBottomBevel} />}
         </View>
 
         {/* Inner cardstock sheet or direct passthrough */}
@@ -136,7 +180,7 @@ export const CorrugatedFrame: React.FC<CorrugatedFrameProps> = ({
               {
                 borderRadius: innerRadius,
                 backgroundColor: INNER_BG[innerTone],
-                borderColor: isDarkInner ? PAPER.walnutBorder : '#CBB696',
+                borderColor: isDarkInner ? PAPER.walnutBorder : '#C6AF8D',
               },
               innerStyle,
             ]}
@@ -144,7 +188,7 @@ export const CorrugatedFrame: React.FC<CorrugatedFrameProps> = ({
             {textured && (
               <PaperTextureLayer
                 tone={INNER_TEX_TONE[innerTone]}
-                opacity={isDarkInner ? 0.62 : 0.56}
+                opacity={isDarkInner ? 0.68 : 0.62}
                 borderRadius={innerRadius}
               />
             )}
@@ -156,7 +200,7 @@ export const CorrugatedFrame: React.FC<CorrugatedFrameProps> = ({
                   styles.innerStitch,
                   {
                     borderRadius: concentricRadius(innerRadius, 5, 6),
-                    borderColor: isDarkInner ? PAPER.stitchLight : '#BEA889',
+                    borderColor: isDarkInner ? PAPER.stitchLight : '#B89E7A',
                   },
                 ]}
               />
@@ -177,30 +221,54 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   peekingPageBack: {
-    top: 12,
-    left: -3,
-    right: -3,
-    bottom: -3,
-    backgroundColor: PAPER.creamDeep,
-    borderColor: '#C4AE8B',
-    transform: [{ rotate: '-0.8deg' }],
+    top: 10,
+    left: -5,
+    right: -5,
+    bottom: -4.5,
+    backgroundColor: PAPER.cream,
+    borderColor: '#C5AF8C',
+    transform: [{ rotate: '-1.05deg' }],
   },
   peekingPageMid: {
-    top: 10,
-    left: -2,
-    right: -2,
-    bottom: -2,
-    backgroundColor: PAPER.kraftTray,
-    borderColor: '#BC9F76',
-    transform: [{ rotate: '0.75deg' }],
+    top: 8,
+    left: -3.5,
+    right: -3.5,
+    bottom: -3,
+    backgroundColor: PAPER.kraftLight,
+    borderColor: '#BA9B70',
+    transform: [{ rotate: '0.9deg' }],
+  },
+  peekingPageBackSmooth: {
+    top: 12,
+    left: -6.5,
+    right: -6.5,
+    bottom: -5.5,
+    backgroundColor: PAPER.cream,
+    borderColor: '#C6AF8B',
+    transform: [{ rotate: '-1.35deg' }],
+  },
+  peekingPageMidSmooth: {
+    top: 9,
+    left: -4.5,
+    right: -4.5,
+    bottom: -3.5,
+    backgroundColor: PAPER.kraftLight,
+    borderColor: '#B8976B',
+    transform: [{ rotate: '1.15deg' }],
   },
   board: {
     position: 'relative',
-    backgroundColor: '#C9AE8B',
+    backgroundColor: '#C7A377',
     borderWidth: 1.5,
-    borderColor: '#A98A61',
+    borderColor: '#A38056',
     borderBottomWidth: 3,
-    borderBottomColor: '#9E7F56',
+    borderBottomColor: '#8B6941',
+  },
+  boardSmooth: {
+    backgroundColor: '#C8A880',
+    borderColor: '#A6865C',
+    borderBottomWidth: 3.5,
+    borderBottomColor: '#8D6C44',
   },
   boardBgClip: {
     overflow: 'hidden',
@@ -211,8 +279,8 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     height: 1.5,
-    backgroundColor: 'rgba(255, 249, 234, 0.56)',
-    zIndex: 4,
+    backgroundColor: 'rgba(255, 250, 236, 0.64)',
+    zIndex: 5,
   },
   leftCatchlight: {
     position: 'absolute',
@@ -220,39 +288,45 @@ const styles = StyleSheet.create({
     bottom: 0,
     left: 0,
     width: 1.5,
-    backgroundColor: 'rgba(255, 249, 234, 0.32)',
-    zIndex: 4,
+    backgroundColor: 'rgba(255, 250, 236, 0.36)',
+    zIndex: 5,
   },
-  sideKraftBevelLeft: {
+  sideFluteLeft: {
     position: 'absolute',
-    top: 2,
-    bottom: 2,
+    top: 0,
+    bottom: 0,
     left: 0,
-    width: 3,
-    backgroundColor: 'rgba(136, 102, 62, 0.2)',
     borderRightWidth: 1,
-    borderRightColor: 'rgba(255, 248, 232, 0.22)',
-    zIndex: 2,
+    borderRightColor: 'rgba(102, 71, 40, 0.48)',
+    zIndex: 3,
   },
-  sideKraftBevelRight: {
+  sideFluteRight: {
     position: 'absolute',
-    top: 2,
-    bottom: 2,
+    top: 0,
+    bottom: 0,
     right: 0,
-    width: 3,
-    backgroundColor: 'rgba(136, 102, 62, 0.24)',
     borderLeftWidth: 1,
-    borderLeftColor: 'rgba(255, 248, 232, 0.18)',
-    zIndex: 2,
+    borderLeftColor: 'rgba(102, 71, 40, 0.48)',
+    zIndex: 3,
   },
-  kraftBottomBevel: {
+  bottomFluteStrip: {
     position: 'absolute',
     left: 0,
     right: 0,
     bottom: 0,
-    backgroundColor: 'rgba(128, 96, 58, 0.24)',
     borderTopWidth: 1,
-    borderTopColor: 'rgba(255, 248, 232, 0.2)',
+    borderTopColor: 'rgba(102, 71, 40, 0.44)',
+    zIndex: 4,
+  },
+  smoothBottomBevel: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    height: 4,
+    backgroundColor: 'rgba(116, 82, 46, 0.16)',
+    borderTopWidth: 1,
+    borderTopColor: 'rgba(255, 248, 232, 0.24)',
     zIndex: 3,
   },
   innerPassthrough: {

@@ -20,8 +20,8 @@ import Animated, {
   withDelay,
   withTiming,
 } from 'react-native-reanimated';
-import { Polygon, Svg } from 'react-native-svg';
-import { WashiTape } from '@/components/papercraft';
+import { Path, Polygon, Svg } from 'react-native-svg';
+import { PaperTextureLayer, WashiTape } from '@/components/papercraft';
 import { useAppActive } from '@/hooks/useAppActive';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { PAPER, PAPER_SHADOW } from '@/utils/colors';
@@ -31,18 +31,19 @@ import { INK } from './ui';
 
 const HAS_SVG =
   (typeof Svg === 'function' || (typeof Svg === 'object' && Svg !== null)) &&
-  (typeof Polygon === 'function' || (typeof Polygon === 'object' && Polygon !== null));
+  (typeof Polygon === 'function' || (typeof Polygon === 'object' && Polygon !== null)) &&
+  (typeof Path === 'function' || (typeof Path === 'object' && Path !== null));
 
 /** How each kind of line looks: [paperBg, kraftEdge, speakerTabBg, speakerText] */
 const TONE: Record<GuidanceKind | 'event' | 'foe', [string, string, string, string]> = {
-  lesson: [PAPER.cream, PAPER.kraftRim, PAPER.teal, '#FFFFFF'],
-  opening: [PAPER.cream, PAPER.kraftRim, PAPER.teal, '#FFFFFF'],
-  pair: [PAPER.cream, PAPER.kraftRim, PAPER.teal, '#FFFFFF'],
+  lesson: [PAPER.cream, '#B39570', PAPER.teal, '#FFFFFF'],
+  opening: [PAPER.cream, '#B39570', PAPER.teal, '#FFFFFF'],
+  pair: [PAPER.cream, '#B39570', PAPER.teal, '#FFFFFF'],
   cheer: ['#F3FAF5', PAPER.teal, PAPER.teal, '#FFFFFF'],
   rescue: ['#EFF7FD', '#4A7CA5', '#285F8E', '#FFFFFF'],
   mistake: ['#FDF3EE', '#C24E1A', '#C24E1A', '#FFFFFF'],
-  event: [PAPER.cream, PAPER.kraftRim, '#B4691E', '#FFFFFF'],
-  foe: [PAPER.cream, PAPER.kraftRim, PAPER.crimson, '#FFFFFF'],
+  event: [PAPER.cream, '#B39570', '#B4691E', '#FFFFFF'],
+  foe: [PAPER.cream, '#B39570', PAPER.crimson, '#FFFFFF'],
 };
 
 interface Props {
@@ -166,20 +167,29 @@ const StageBubble: React.FC<Props> = ({
     }
     const pts =
       tail === 'down-right'
-        ? `1,0 ${w - 1},0 ${Math.round(w * 0.72)},${h - 1}`
+        ? `1,0 ${w - 1},0 ${Math.round(w * 0.78)},${h - 1}`
         : tail === 'down'
-          ? `1,0 ${w - 1},0 ${Math.round(w * 0.28)},${h - 1}`
+          ? `1,0 ${w - 1},0 ${Math.round(w * 0.22)},${h - 1}`
           : tail === 'right'
             ? `0,1 ${w - 1},${Math.round(h * 0.5)} 0,${h - 1}`
             : `${w},1 1,${Math.round(h * 0.5)} ${w},${h - 1}`;
+    // Stroke ONLY the two outer cut-paper edges so the tail fuses seamlessly into the balloon with zero seam line
+    const edgePath =
+      tail === 'down-right'
+        ? `M 1.2 1 L ${Math.round(w * 0.78)} ${h - 1} L ${w - 1.2} 1`
+        : tail === 'down'
+          ? `M 1.2 1 L ${Math.round(w * 0.22)} ${h - 1} L ${w - 1.2} 1`
+          : tail === 'right'
+            ? `M 1 1.2 L ${w - 1} ${Math.round(h * 0.5)} L 1 ${h - 1.2}`
+            : `M ${w - 1} 1.2 L 1 ${Math.round(h * 0.5)} L ${w - 1} ${h - 1.2}`;
     const shadowPts =
       tail === 'down-right'
-        ? `2,1 ${w},1 ${Math.round(w * 0.76)},${h}`
+        ? `2.2,1.5 ${w},1.5 ${Math.round(w * 0.82)},${h}`
         : tail === 'down'
-          ? `2,1 ${w},1 ${Math.round(w * 0.34)},${h}`
+          ? `2.2,1.5 ${w},1.5 ${Math.round(w * 0.28)},${h}`
           : tail === 'right'
-            ? `1,2 ${w},${Math.round(h * 0.54)} 1,${h}`
-            : `${w},2 2,${Math.round(h * 0.54)} ${w},${h}`;
+            ? `1,2.2 ${w},${Math.round(h * 0.54)} 1,${h}`
+            : `${w},2.2 2,${Math.round(h * 0.54)} ${w},${h}`;
     return (
       <View
         testID="stage-bubble-tail"
@@ -191,8 +201,9 @@ const StageBubble: React.FC<Props> = ({
         ]}
       >
         <Svg width={w} height={h} viewBox={`0 0 ${w} ${h}`}>
-          <Polygon points={shadowPts} fill="rgba(54, 41, 32, 0.22)" />
-          <Polygon points={pts} fill={bg} stroke={edge} strokeWidth={1.5} strokeLinejoin="round" />
+          <Polygon points={shadowPts} fill="rgba(54, 41, 32, 0.20)" />
+          <Polygon points={pts} fill={bg} />
+          <Path d={edgePath} fill="none" stroke={edge} strokeWidth={1.65} strokeLinejoin="round" strokeLinecap="round" />
         </Svg>
       </View>
     );
@@ -200,37 +211,44 @@ const StageBubble: React.FC<Props> = ({
 
   const body = (
     <>
-      {/* Chamfered octagonal cut-paper speech placard backing (t1_out_03.jpg / t1_out_04.jpg) */}
+      {/* Chamfered octagonal cut-paper comic speech balloon with warm paper shadow & sunlit top bevel (Ref 07) */}
       {HAS_SVG && (
         <View pointerEvents="none" style={st.octagonBacking}>
           <Svg width="100%" height="100%" viewBox="0 0 200 60" preserveAspectRatio="none">
             <Polygon
-              points="10,4 195,4 200,10 200,55 195,60 10,60 4,55 4,10"
-              fill="rgba(54, 41, 32, 0.18)"
+              points="10,4.5 194,4.5 200,11 200,54.5 194,60 10,60 4,54.5 4,11"
+              fill="rgba(54, 38, 22, 0.20)"
             />
             <Polygon
               points="7,1.5 192,1.5 198,8 198,50.5 192,57 7,57 1.5,50.5 1.5,8"
               fill={bg}
               stroke={edge}
-              strokeWidth={1.8}
+              strokeWidth={1.75}
               strokeLinejoin="round"
             />
             <Polygon
               points="9,3.2 190,3.2 195.8,9 195.8,11 190,5.2 9,5.2 3.2,11 3.2,9"
-              fill="rgba(255, 253, 245, 0.58)"
+              fill="rgba(255, 253, 245, 0.72)"
+            />
+            <Polygon
+              points="9,54.8 190,54.8 195.4,49.4 195.4,51.2 190,56 9,56 3.6,51.2 3.6,49.4"
+              fill="rgba(164, 134, 96, 0.22)"
             />
           </Svg>
+          <View style={st.paperGrainInset}>
+            <PaperTextureLayer tone="cream" opacity={0.34} borderRadius={6} />
+          </View>
         </View>
       )}
       {renderPointedTail()}
-      {/* Subtle translucent cream/kraft washi tape pinning roomy speech placards */}
+      {/* Subtle translucent cream/kraft washi tape pinning roomy speech placards cleanly away from speaker tab */}
       {!compact && (
         <WashiTape
           variant={foeSide ? 'cream' : 'kraft'}
-          width={30}
-          height={9}
-          angle={foeSide ? -26 : 24}
-          opacity={0.78}
+          width={26}
+          height={8}
+          angle={foeSide ? -24 : 22}
+          opacity={0.68}
           style={foeSide ? st.tapeTopLeft : st.tapeTopRight}
         />
       )}
@@ -343,7 +361,16 @@ const st = StyleSheet.create({
     ...StyleSheet.absoluteFillObject,
     zIndex: 0,
   },
-  tailSvgWrap: { position: 'absolute', zIndex: 1 },
+  paperGrainInset: {
+    position: 'absolute',
+    top: 3,
+    right: 4,
+    bottom: 5,
+    left: 4,
+    overflow: 'hidden',
+    borderRadius: 6,
+  },
+  tailSvgWrap: { position: 'absolute', zIndex: 2 },
   tailFallback: { position: 'absolute', width: 10, height: 10, transform: [{ rotate: '45deg' }] },
   tailCompact: { width: 7, height: 7 },
   tailLeft: { left: -6, top: 12, borderLeftWidth: 1.5, borderBottomWidth: 1.5 },
@@ -354,29 +381,31 @@ const st = StyleSheet.create({
   tailCompactDown: { left: 14, bottom: -5, borderRightWidth: 1.5, borderBottomWidth: 2 },
   tailCompactRight: { right: -4.5, top: 9, borderRightWidth: 1.5, borderTopWidth: 1.5 },
   tailCompactDownRight: { right: 16, bottom: -5, borderRightWidth: 1.5, borderBottomWidth: 2 },
-  tailSvgLeft: { left: -8, top: 10 },
-  tailSvgDown: { left: 20, bottom: -9 },
-  tailSvgRight: { right: -8, top: 10 },
-  tailSvgDownRight: { right: 22, bottom: -9 },
-  tailSvgCompactLeft: { left: -6, top: 7 },
-  tailSvgCompactDown: { left: 14, bottom: -7 },
-  tailSvgCompactRight: { right: -6, top: 7 },
-  tailSvgCompactDownRight: { right: 16, bottom: -7 },
-  tapeTopLeft: { position: 'absolute', top: -4, left: -7, zIndex: 4 },
-  tapeTopRight: { position: 'absolute', top: -4, right: -7, zIndex: 4 },
+  tailSvgLeft: { left: -7, top: 10 },
+  tailSvgDown: { left: 22, bottom: -8 },
+  tailSvgRight: { right: -7, top: 10 },
+  tailSvgDownRight: { right: 24, bottom: -8 },
+  tailSvgCompactLeft: { left: -5, top: 7 },
+  tailSvgCompactDown: { left: 14, bottom: -6 },
+  tailSvgCompactRight: { right: -5, top: 7 },
+  tailSvgCompactDownRight: { right: 16, bottom: -6 },
+  tapeTopLeft: { position: 'absolute', top: -4, left: -5, zIndex: 4 },
+  tapeTopRight: { position: 'absolute', top: -4, right: -5, zIndex: 4 },
   speakerTab: {
     position: 'relative',
     zIndex: 3,
     alignSelf: 'flex-start',
-    borderRadius: 4,
-    paddingHorizontal: 7,
-    paddingVertical: 1.5,
+    borderRadius: 6,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
     marginTop: -12,
-    marginBottom: 1,
+    marginBottom: 1.5,
     borderWidth: 1,
-    borderBottomWidth: 2,
-    borderColor: 'rgba(54, 41, 32, 0.24)',
-    borderBottomColor: 'rgba(42, 24, 14, 0.36)',
+    borderTopColor: 'rgba(255, 253, 245, 0.36)',
+    borderLeftColor: 'rgba(54, 41, 32, 0.22)',
+    borderRightColor: 'rgba(54, 41, 32, 0.22)',
+    borderBottomWidth: 2.2,
+    borderBottomColor: 'rgba(42, 24, 14, 0.38)',
     ...PAPER_SHADOW.sm,
   },
   speakerTabCompact: {

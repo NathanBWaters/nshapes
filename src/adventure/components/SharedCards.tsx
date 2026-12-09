@@ -10,7 +10,7 @@ import { StyleSheet, Text, TouchableOpacity, View, type StyleProp, type ViewStyl
 import Icon, { type IconName } from '@/components/Icon';
 import { EnemyAvatar } from '@/components/enemies';
 import { WeaponAvatar } from '@/components/weapons';
-import { CraftIcon, TornBanner } from '@/components/papercraft';
+import { CraftIcon, PaperTextureLayer, TornBanner, type CraftIconName } from '@/components/papercraft';
 import { useItemFeedback } from '@/feedback/FeedbackContext';
 import { sfx } from '@/audio';
 import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
@@ -26,6 +26,51 @@ import { getSkillNode } from '../data/skillTrees';
 import { resolveEvolutionLifecycle } from '../ui/evolutionViewModel';
 import type { SynergyBeltLink } from '../ui/synergyMeta';
 import { INK, TONE } from './ui';
+
+/** Maps common monochrome IconNames onto cohesive cel-shaded CraftIcons (zero harsh silhouettes). */
+export const ICON_TO_CRAFT_ICON: Readonly<Partial<Record<IconName, CraftIconName>>> = {
+  'lorc/cat': 'paw',
+  'lorc/fist': 'fist',
+  'lorc/fireball': 'flame',
+  'lorc/flame-spin': 'flame',
+  'lorc/turtle-shell': 'shield',
+  'lorc/checked-shield': 'shield',
+  'lorc/hourglass': 'stopwatch',
+  'lorc/stopwatch': 'stopwatch',
+  'delapouite/speedometer': 'stopwatch',
+  'lorc/rainbow-star': 'sparkles',
+  'delapouite/sparkles': 'sparkles',
+  'lorc/crystal-shine': 'sparkles',
+  'lorc/drama-masks': 'jester',
+  'lorc/crown': 'crown',
+  'lorc/shining-heart': 'heart',
+  'lorc/archery-target': 'target',
+  'lorc/padlock': 'lock',
+  'lorc/linked-rings': 'chain-link',
+  'lorc/two-shadows': 'people',
+  'lorc/campfire': 'campfire',
+  'lorc/light-bulb': 'lightbulb',
+  'lorc/open-book': 'book',
+  'lorc/gems': 'briefcase',
+  'lorc/gear-hammer': 'gear',
+  'lorc/crossed-swords': 'swords',
+  'lorc/flat-star': 'star',
+  'lorc/trophy': 'trophy',
+  'delapouite/sound-on': 'speaker',
+};
+
+/** Renders a cel-shaded CraftIcon when available for `icon`, falling back to clean `noShadow` Icon. */
+export const PassiveCraftIcon: React.FC<{
+  icon: IconName;
+  size: number;
+  color?: string;
+}> = ({ icon, size, color = INK }) => {
+  const craftName = ICON_TO_CRAFT_ICON[icon];
+  if (craftName) {
+    return <CraftIcon name={craftName} size={Math.round(size + 2)} />;
+  }
+  return <Icon name={icon} size={size} color={color} noShadow />;
+};
 
 const evoLifecycleSubLabel = (evolution: WeaponEvolutionDef, labTier = 0): string => {
   const lc = resolveEvolutionLifecycle(evolution);
@@ -63,7 +108,7 @@ export const FighterPassivesList: React.FC<{
         const p = getPassive(pid);
         return (
           <View key={pid} testID={itemTestIdPrefix ? `${itemTestIdPrefix}-${pid}` : undefined} style={st.passiveLine}>
-            <Icon name={p.icon} size={compact ? 14 : 15} color={INK} />
+            <PassiveCraftIcon icon={p.icon} size={compact ? 14 : 15} color={INK} />
             <View style={{ flex: 1, minWidth: 0 }}>
               <Text style={st.passiveName}>{p.name}</Text>
               <Text style={st.passiveText}>{p.text}</Text>
@@ -82,7 +127,7 @@ export const FighterPassivesList: React.FC<{
           activeOpacity={0.9}
           style={[st.passiveLine, st.scalingPassiveRow]}
         >
-          <Icon name={stance.icon} size={compact ? 14 : 15} color={stance.accent ?? '#7C3AED'} />
+          <PassiveCraftIcon icon={stance.icon} size={compact ? 14 : 15} color={stance.accent ?? '#7C3AED'} />
           <View style={{ flex: 1, minWidth: 0 }}>
             <View style={st.scalingNameRow}>
               <Text style={st.passiveName}>{stance.name}</Text>
@@ -108,8 +153,9 @@ export const SkillNodeRow: React.FC<{
 
   const content = (
     <>
+      <PaperTextureLayer tone="cream" opacity={0.34} blendMode="multiply" borderRadius={10} />
       <View style={[st.iconBox, st.skillIconBox]}>
-        <Icon name={node.icon} size={22} color={TONE.upside} />
+        <PassiveCraftIcon icon={node.icon} size={22} color={TONE.upside} />
       </View>
       <View style={{ flex: 1, minWidth: 0 }}>
         <Text style={st.cardTitle}>{node.name}</Text>
@@ -158,9 +204,9 @@ export const WeaponEvolutionChip: React.FC<{
   const inner = (
     <>
       {owner ? (
-        <WeaponAvatar weapon={owner} size={20} />
+        <WeaponAvatar weapon={owner} size={24} />
       ) : (
-        <Icon name={evolution.icon} size={14} color={TONE.evoReady} noShadow />
+        <CraftIcon name="sparkles" size={16} />
       )}
       <View style={{ flexShrink: 1, minWidth: 0 }}>
         <Text style={st.evoChipName} numberOfLines={1}>{evolution.name}</Text>
@@ -216,7 +262,8 @@ export const WeaponEvolutionRow: React.FC<{
   };
   const body = (
     <>
-      <Icon name={evolution.icon} size={18} color={TONE.evoReady} />
+      <PaperTextureLayer tone="cream" opacity={0.32} blendMode="multiply" borderRadius={9} />
+      <PassiveCraftIcon icon={evolution.icon} size={18} color={TONE.evoReady} />
       <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
         <Text style={st.evoName} numberOfLines={1}>
           {evolution.name}{owner ? ` · ${owner.name}` : ''}
@@ -348,7 +395,7 @@ export const HazardNotices: React.FC<{
         >
           <View style={st.modifierHead}>
             <View style={st.modifierLeft}>
-              <Icon name="lorc/time-bomb" size={14} color="#B45309" noShadow />
+              <CraftIcon name="stopwatch" size={16} />
               <Text style={st.modifierTitle} numberOfLines={1}>Time Bombs</Text>
               <Text style={st.modifierMeta} numberOfLines={1}>· {hazards.timeBombs.seconds}s</Text>
             </View>
@@ -385,7 +432,7 @@ export const HazardNotices: React.FC<{
         >
           <View style={st.modifierHead}>
             <View style={st.modifierLeft}>
-              <Icon name="lorc/wolf-trap" size={14} color="#B45309" noShadow />
+              <CraftIcon name="target" size={16} />
               <Text style={st.modifierTitle} numberOfLines={1}>Snares</Text>
               <Text style={st.modifierMeta} numberOfLines={1}>· Match arrow</Text>
             </View>
@@ -433,7 +480,7 @@ export const ShadingSurgeNotice: React.FC<{
     >
       <View style={st.modifierHead}>
         <View style={st.modifierLeft}>
-          <Icon name="lorc/stone-block" size={14} color={TONE.surge} noShadow />
+          <CraftIcon name="shapes-trio" size={16} />
           <Text style={st.modifierTitle} numberOfLines={1}>Shading Surge</Text>
           <Text style={st.modifierMeta} numberOfLines={1}>· 45s</Text>
         </View>
@@ -504,8 +551,9 @@ export const WeaponOfferRow: React.FC<{
   const label = `${weapon.name}${weaponLevelSuffix(level)}`;
   const inner = (
     <>
+      <PaperTextureLayer tone="cream" opacity={0.36} blendMode="multiply" borderRadius={10} />
       <View style={st.iconBox}>
-        <WeaponAvatar weapon={weapon} size={30} triggerKey={triggerKey} />
+        <WeaponAvatar weapon={weapon} size={34} triggerKey={triggerKey} />
       </View>
       <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
         <View style={st.nameRow}>
@@ -606,7 +654,8 @@ export const WeaponChip: React.FC<{
   const text = label ?? `${weapon.name}${weaponLevelSuffix(level)}`;
   const body = (
     <>
-      <WeaponAvatar weapon={weapon} size={22} />
+      <PaperTextureLayer tone="cream" opacity={0.34} blendMode="multiply" borderRadius={8} />
+      <WeaponAvatar weapon={weapon} size={24} />
       <Text style={st.weaponChipText} numberOfLines={1}>{text}</Text>
     </>
   );
@@ -647,9 +696,10 @@ export const UpgradeOfferRow: React.FC<{
   style?: StyleProp<ViewStyle>;
 }> = ({ icon, name, description, right, dimmed, style }) => (
   <View style={[st.weaponRow, dimmed && { opacity: 0.45 }, style]}>
+    <PaperTextureLayer tone="cream" opacity={0.34} blendMode="multiply" borderRadius={10} />
     <View style={st.weaponLeft}>
       <View style={st.iconBox}>
-        <Icon name={icon} size={22} color={INK} />
+        <PassiveCraftIcon icon={icon} size={22} color={INK} />
       </View>
       <View style={{ flex: 1, minWidth: 0 }}>
         <Text style={st.cardTitle}>{name}</Text>
@@ -700,6 +750,7 @@ const st = StyleSheet.create({
   passiveText: { fontFamily: BODY_FONT, fontSize: 12, lineHeight: 16.5, color: PAPER.inkMuted },
 
   rowCard: {
+    position: 'relative',
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
@@ -714,9 +765,9 @@ const st = StyleSheet.create({
   },
   rowInteractive: { borderBottomWidth: 3.5 },
   iconBox: {
-    width: 42,
-    height: 42,
-    borderRadius: 9,
+    width: 44,
+    height: 44,
+    borderRadius: 10,
     borderWidth: 1.5,
     borderColor: '#D2C0A4',
     backgroundColor: PAPER.creamDeep,
@@ -727,6 +778,7 @@ const st = StyleSheet.create({
   cardDesc: { fontFamily: BODY_FONT, fontSize: 12, color: PAPER.inkMuted, lineHeight: 16.5 },
 
   skillCard: {
+    position: 'relative',
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
@@ -741,6 +793,7 @@ const st = StyleSheet.create({
   skillIconBox: { backgroundColor: '#D2EFE6', borderColor: PAPER.teal },
 
   evoRow: {
+    position: 'relative',
     flexDirection: 'row',
     alignItems: 'flex-start',
     gap: 8,
@@ -895,6 +948,7 @@ const st = StyleSheet.create({
   },
 
   weaponRow: {
+    position: 'relative',
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
@@ -917,6 +971,7 @@ const st = StyleSheet.create({
   badge: { flexDirection: 'row', alignItems: 'center', gap: 3, borderRadius: 5, paddingHorizontal: 5, paddingVertical: 1.5 },
   badgeText: { fontSize: 8.5, fontWeight: '900', color: COLORS.canvasWhite, letterSpacing: 0.4 },
   weaponChip: {
+    position: 'relative',
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,

@@ -20,7 +20,6 @@ import {
   Stop,
   Svg,
 } from 'react-native-svg';
-import Icon from '@/components/Icon';
 import { EnemyAvatar } from '@/components/enemies';
 import { FighterAvatar } from '@/components/fighters';
 import {
@@ -30,6 +29,7 @@ import {
   PaperSticker,
   PaperTextureLayer,
   StitchedButton,
+  WashiTape,
   type CraftIconName,
 } from '@/components/papercraft';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
@@ -78,6 +78,23 @@ const HAS_LINE = isSvgEl(Line);
 const HAS_G = isSvgEl(G);
 const HAS_GRADIENT = isSvgEl(Defs) && isSvgEl(LinearGradient) && isSvgEl(Stop);
 
+const KRAFT_TILE_RIM = '#C49D6A';
+
+/** Builds an 8-vertex corner-notched cardstock plaque polygon matching CorrugatedPedestal. */
+function notchedRimPoints(x: number, y: number, w: number, h: number, cut: number): string {
+  const c = Math.max(3, Math.min(cut, Math.min(w, h) * 0.28));
+  return [
+    `${(x + c).toFixed(1)},${y.toFixed(1)}`,
+    `${(x + w - c).toFixed(1)},${y.toFixed(1)}`,
+    `${(x + w).toFixed(1)},${(y + c).toFixed(1)}`,
+    `${(x + w).toFixed(1)},${(y + h - c).toFixed(1)}`,
+    `${(x + w - c).toFixed(1)},${(y + h).toFixed(1)}`,
+    `${(x + c).toFixed(1)},${(y + h).toFixed(1)}`,
+    `${x.toFixed(1)},${(y + h - c).toFixed(1)}`,
+    `${x.toFixed(1)},${(y + c).toFixed(1)}`,
+  ].join(' ');
+}
+
 const NODE_STYLE: Record<
   SpireNodeKind,
   { label: string; craftIcon: CraftIconName; craftSize: number; top: string; rim: string; fg: string }
@@ -85,57 +102,57 @@ const NODE_STYLE: Record<
   skirmish: {
     label: 'Battle',
     craftIcon: 'swords',
-    craftSize: 23,
-    top: '#F2E6CD',
-    rim: '#CEB892',
+    craftSize: 29,
+    top: '#F7EEDB',
+    rim: KRAFT_TILE_RIM,
     fg: '#2A1E15',
   },
   elite: {
     label: 'Elite',
     craftIcon: 'skull',
-    craftSize: 24,
-    top: '#D4625A',
-    rim: '#AD4840',
-    fg: '#210C0B',
+    craftSize: 30,
+    top: '#D9564E',
+    rim: KRAFT_TILE_RIM,
+    fg: '#230A09',
   },
   shop: {
     label: 'Shop',
     craftIcon: 'coin',
-    craftSize: 23,
-    top: '#E3B44C',
-    rim: '#BA8B28',
+    craftSize: 29,
+    top: '#F0C042',
+    rim: KRAFT_TILE_RIM,
     fg: '#2A1E15',
   },
   campfire: {
     label: 'Campfire',
     craftIcon: 'campfire',
-    craftSize: 23,
-    top: '#DC8A50',
-    rim: '#B4642C',
+    craftSize: 30,
+    top: '#E68542',
+    rim: KRAFT_TILE_RIM,
     fg: '#291509',
   },
   event: {
     label: 'Mystery',
     craftIcon: 'question',
-    craftSize: 23,
-    top: '#7AA8C8',
-    rim: '#5482A2',
-    fg: '#142736',
+    craftSize: 29,
+    top: '#6FA8DC',
+    rim: KRAFT_TILE_RIM,
+    fg: '#122638',
   },
   treasure: {
     label: 'Vault',
     craftIcon: 'vault-chest',
-    craftSize: 23,
-    top: '#68A599',
-    rim: '#437A70',
-    fg: '#0F2925',
+    craftSize: 29,
+    top: '#52A6A0',
+    rim: KRAFT_TILE_RIM,
+    fg: '#0E2825',
   },
   boss: {
     label: 'FINAL BOSS',
     craftIcon: 'skull',
-    craftSize: 26,
-    top: '#E6B64B',
-    rim: '#A97D16',
+    craftSize: 31,
+    top: '#F6CA32',
+    rim: KRAFT_TILE_RIM,
     fg: '#2B1F16',
   },
 };
@@ -163,24 +180,24 @@ interface MapBiomePalette {
 
 const MAP_BIOME_PALETTES: Record<BiomeId, MapBiomePalette> = {
   woods: {
-    base: '#3B583C',
-    band1: '#4C6D47',
-    band2: '#628350',
-    band3: '#7C985B',
-    band4: '#8DA568',
-    band5: '#6C8B52',
-    hillShadow: '#1A2B14',
-    treeLight: '#6F935E',
-    treeMid: '#4D7249',
-    treeDark: '#335237',
-    fernLight: '#7D9E63',
-    fernDark: '#476942',
-    leafFill: '#B3C685',
-    leafStroke: '#425E36',
-    accentFlower: '#F7EFE0',
-    flowerAlt: '#F3D2CC',
-    capColor: '#C25A3B',
-    capDark: '#913C24',
+    base: '#446342',
+    band1: '#486B46',
+    band2: '#648952',
+    band3: '#83A260',
+    band4: '#98B272',
+    band5: '#729457',
+    hillShadow: '#1A2D15',
+    treeLight: '#7BA167',
+    treeMid: '#51794D',
+    treeDark: '#36583A',
+    fernLight: '#88AA6C',
+    fernDark: '#476B42',
+    leafFill: '#B9CE89',
+    leafStroke: '#436137',
+    accentFlower: '#FAF3E4',
+    flowerAlt: '#F5D5CE',
+    capColor: '#C85E3E',
+    capDark: '#953D24',
   },
   meadow: {
     base: '#4C6E48',
@@ -484,6 +501,42 @@ function renderWildflower(
   );
 }
 
+/** Dainty cut-paper sage leaf cluster accent tucked cleanly at diagonal dashed path crossings. */
+function renderCrossingLeafSprig(
+  key: string,
+  x: number,
+  y: number,
+  p: MapBiomePalette,
+): React.ReactNode {
+  if (!HAS_G || !HAS_PATH) return null;
+  return (
+    <G key={key} transform={`translate(${x.toFixed(1)}, ${y.toFixed(1)})`}>
+      {/* Tiny soft cast shadow */}
+      <Path
+        d="M 0 -2 Q -6 -8 -9 -6 Q -7 -1 0 0 M 0 -2 Q 6 -8 9 -6 Q 7 -1 0 0 M 0 2 Q -6 8 -9 6 Q -7 1 0 0 M 0 2 Q 6 8 9 6 Q 7 1 0 0"
+        fill={p.hillShadow}
+        fillOpacity={0.22}
+        transform="translate(0.8, 1.4)"
+      />
+      {/* 4 delicate paired cut-paper sage leaves */}
+      <Path
+        d="M -1 -1 Q -6.5 -7.5 -9.5 -5.5 Q -7 -0.8 -1 0 Z M 1 -1 Q 6.5 -7.5 9.5 -5.5 Q 7 -0.8 1 0 Z"
+        fill={p.leafFill}
+        stroke={p.leafStroke}
+        strokeWidth={0.75}
+        strokeLinejoin="round"
+      />
+      <Path
+        d="M -1 1 Q -6.5 7.5 -9.5 5.5 Q -7 0.8 -1 0 Z M 1 1 Q 6.5 7.5 9.5 5.5 Q 7 0.8 1 0 Z"
+        fill={p.fernLight}
+        stroke={p.leafStroke}
+        strokeWidth={0.75}
+        strokeLinejoin="round"
+      />
+    </G>
+  );
+}
+
 /** Layered Paper Mario cardstock biome hills + directional cast shadows + lush edge diorama flora. */
 const MapPaperTerrain: React.FC<{ biomeId: BiomeId }> = React.memo(function MapPaperTerrain({ biomeId }) {
   const rawId = useId();
@@ -545,31 +598,40 @@ const MapPaperTerrain: React.FC<{ biomeId: BiomeId }> = React.memo(function MapP
           {/* Deep base forest/peak cardstock */}
           {HAS_RECT && <Rect x="0" y="0" width="380" height="760" fill={p.base} />}
 
-          {/* Layered Paper Mario cardstock hills casting soft grounded shadows (no white cartoon outlines) */}
+          {/* Layered Paper Mario cardstock hills casting rich grounded shadows + subtle paper cut-edge rim */}
           {HAS_PATH &&
             hills.map((h, idx) => (
               <React.Fragment key={`hill-${idx}`}>
                 <Path
                   d={h.d}
                   fill={p.hillShadow}
-                  fillOpacity={0.14}
+                  fillOpacity={0.25}
                   transform={`translate(0, ${h.shadowY})`}
                 />
                 <Path
                   d={h.d}
                   fill={p.hillShadow}
-                  fillOpacity={0.28}
-                  transform={`translate(0, ${h.shadowY > 0 ? 2.6 : -2.6})`}
+                  fillOpacity={0.4}
+                  transform={`translate(0, ${h.shadowY > 0 ? 3.2 : -3.2})`}
                 />
                 <Path
                   d={h.d}
                   fill={h.fill}
                   stroke={p.hillShadow}
-                  strokeOpacity={0.22}
-                  strokeWidth={1.1}
+                  strokeOpacity={0.3}
+                  strokeWidth={1.15}
                 />
               </React.Fragment>
             ))}
+
+          {/* Delicate dashed craft stitching tracing sweeping forest hill crests */}
+          {HAS_PATH && (
+            <G fill="none" stroke="#FAF3DF" strokeOpacity={0.22} strokeWidth={1.1} strokeDasharray="5 4">
+              <Path d="M 8 134 Q 94 94 214 152 Q 312 198 374 128" />
+              <Path d="M 8 372 Q 112 334 220 390 Q 308 432 374 380" />
+              <Path d="M 8 590 Q 118 558 232 612 Q 316 650 374 600" />
+            </G>
+          )}
 
           {/* Tactile cardstock speckles */}
           {HAS_CIRCLE &&
@@ -578,16 +640,16 @@ const MapPaperTerrain: React.FC<{ biomeId: BiomeId }> = React.memo(function MapP
             ))}
 
           {/* Lush framing 3D origami cut-paper pine groves down BOTH left & right edges + bottom floor */}
-          {renderOrigamiPine('pine-tl', 14, 72, 0.96, p)}
-          {renderOrigamiPine('pine-tr', 366, 92, 1.08, p)}
-          {renderOrigamiPine('pine-ul', 16, 198, 1.08, p)}
-          {renderOrigamiPine('pine-mr1', 368, 224, 1.12, p)}
-          {renderOrigamiPine('pine-ml', 10, 326, 0.92, p)}
-          {renderOrigamiPine('pine-mr2', 370, 352, 0.94, p)}
-          {renderOrigamiPine('pine-ll', 12, 566, 1.02, p)}
-          {renderOrigamiPine('pine-lr', 370, 560, 0.98, p)}
-          {renderOrigamiPine('pine-bl', 16, 694, 1.18, p)}
-          {renderOrigamiPine('pine-br', 364, 692, 1.18, p)}
+          {renderOrigamiPine('pine-tl', 14, 72, 1.06, p)}
+          {renderOrigamiPine('pine-tr', 366, 92, 1.18, p)}
+          {renderOrigamiPine('pine-ul', 16, 198, 1.18, p)}
+          {renderOrigamiPine('pine-mr1', 368, 224, 1.22, p)}
+          {renderOrigamiPine('pine-ml', 10, 326, 1.02, p)}
+          {renderOrigamiPine('pine-mr2', 370, 352, 1.04, p)}
+          {renderOrigamiPine('pine-ll', 12, 566, 1.12, p)}
+          {renderOrigamiPine('pine-lr', 370, 560, 1.08, p)}
+          {renderOrigamiPine('pine-bl', 16, 694, 1.26, p)}
+          {renderOrigamiPine('pine-br', 364, 692, 1.26, p)}
 
           {/* Detailed cut-paper fern fronds framing forest edges & scenic bottom floor */}
           {renderPaperFern('fern-ul', 26, 142, 0.88, -18, p)}
@@ -630,7 +692,7 @@ const MapPaperTerrain: React.FC<{ biomeId: BiomeId }> = React.memo(function MapP
           )}
         </Svg>
       )}
-      <PaperTextureLayer tone="kraft" opacity={0.22} blendMode="multiply" />
+      <PaperTextureLayer tone="cream" opacity={0.34} blendMode="multiply" />
     </View>
   );
 });
@@ -722,20 +784,70 @@ const SpireMap: React.FC<Props> = ({ run, onSelectNode, onReorderWeapon, onSelec
   );
   const palette = MAP_BIOME_PALETTES[map.biome] ?? MAP_BIOME_PALETTES.woods;
 
+  // Precompute exact geometric X-crossings between adjacent-row diagonal edges for dainty leaf accents
+  const trailCrossings = useMemo(() => {
+    const segs: { row: number; x1: number; y1: number; x2: number; y2: number; fromCol: number; toCol: number }[] = [];
+    for (const from of map.nodes) {
+      if (from.kind === 'boss') continue;
+      for (const toId of from.next) {
+        const to = nodeById.get(toId);
+        if (!to || to.kind === 'boss' || to.row !== from.row + 1) continue;
+        if (from.col === to.col) continue;
+        segs.push({
+          row: from.row,
+          x1: centerX(from.col, false),
+          y1: centerY(from.row),
+          x2: centerX(to.col, false),
+          y2: centerY(to.row),
+          fromCol: from.col,
+          toCol: to.col,
+        });
+      }
+    }
+    const pts: { key: string; x: number; y: number }[] = [];
+    const seen = new Set<string>();
+    for (let i = 0; i < segs.length; i++) {
+      const a = segs[i];
+      for (let j = i + 1; j < segs.length; j++) {
+        const b = segs[j];
+        if (a.row !== b.row) continue;
+        if ((a.fromCol - b.fromCol) * (a.toCol - b.toCol) < 0) {
+          const ix = (a.x1 + a.x2 + b.x1 + b.x2) / 4;
+          const iy = (a.y1 + a.y2) / 2;
+          const k = `${Math.round(ix)}-${Math.round(iy)}`;
+          if (!seen.has(k)) {
+            seen.add(k);
+            pts.push({ key: k, x: ix, y: iy });
+          }
+        }
+      }
+    }
+    return pts;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [map.nodes, nodeById, canvasW, map.cols, map.rows]);
+
   return (
     <View style={[st.root, { backgroundColor: palette.base }]} testID="spire-map">
       {/* Layered Cut-Paper Biome Hills & Edge Botanicals */}
       <MapPaperTerrain biomeId={map.biome} />
 
-      {/* Top Sleek Stitched Act Subheader + Help + String-Hung Boss Tag */}
+      {/* Top Sleek Arched Stitched Act Ribbon + Help + Twine-Hung Boss Plaque */}
       <SpireStaggerItem key={`act-banner-${map.act}`} index={0} count={1} distance={10} hero>
         <View style={[st.actBanner, isNarrow && st.actBannerNarrow]}>
           <View style={st.actRibbonHost}>
+            <WashiTape
+              variant="kraft"
+              angle={-34}
+              width={40}
+              height={12}
+              opacity={0.88}
+              style={st.actRibbonTape}
+            />
             <PaperRibbon
               tone="cream"
-              notches="both"
+              curved="up"
               stitched
-              size="sm"
+              size="xs"
               style={st.actRibbon}
             >
               <Text style={[st.actTitle, isNarrow && st.actTitleNarrow]} numberOfLines={1}>
@@ -750,6 +862,39 @@ const SpireMap: React.FC<Props> = ({ run, onSelectNode, onReorderWeapon, onSelec
             )}
             {bossFoe && bossEncounter && (
               <View style={st.bossTagHost}>
+                {/* Twin braided tan hanging twine cords clearly suspending the Boss plaque from the header seam */}
+                {HAS_SVG && HAS_PATH && HAS_CIRCLE && (
+                  <>
+                    <View pointerEvents="none" style={st.bossStringLeft}>
+                      <Svg width={16} height={24} viewBox="0 0 16 24">
+                        <Path d="M 8.5 19 Q 7 10 8 0" fill="none" stroke="#1E140B" strokeOpacity={0.34} strokeWidth={3.2} strokeLinecap="round" transform="translate(1, 1)" />
+                        <Path d="M 8 19 Q 6.6 10 7.6 0" fill="none" stroke="#5A3E22" strokeWidth={3.1} strokeLinecap="round" />
+                        <Path d="M 8 19 Q 6.6 10 7.6 0" fill="none" stroke="#E0C394" strokeWidth={1.7} strokeLinecap="round" />
+                        <Circle cx={8} cy={19.2} r={3.5} fill="#C6A678" stroke="#5A3E22" strokeWidth={1.1} />
+                        <Circle cx={8} cy={19.2} r={1.7} fill="#362415" />
+                      </Svg>
+                    </View>
+                    <View pointerEvents="none" style={st.bossStringRight}>
+                      <Svg width={20} height={24} viewBox="0 0 22 24">
+                        <Path
+                          d="M 11.2 19 Q 8.6 10 9.4 0 M 12.6 19 Q 15.2 10 14.4 0"
+                          fill="none"
+                          stroke="#1E140B"
+                          strokeOpacity={0.34}
+                          strokeWidth={3.1}
+                          strokeLinecap="round"
+                          transform="translate(1, 1)"
+                        />
+                        <Path d="M 10.6 18.8 Q 8.4 10 9.2 0" fill="none" stroke="#5A3E22" strokeWidth={3.2} strokeLinecap="round" />
+                        <Path d="M 12.2 18.8 Q 14.4 10 13.6 0" fill="none" stroke="#5A3E22" strokeWidth={3.0} strokeLinecap="round" />
+                        <Path d="M 10.6 18.8 Q 8.4 10 9.2 0" fill="none" stroke="#E2C79A" strokeWidth={1.8} strokeLinecap="round" />
+                        <Path d="M 12.2 18.8 Q 14.4 10 13.6 0" fill="none" stroke="#CBA776" strokeWidth={1.6} strokeLinecap="round" />
+                        <Circle cx={11.4} cy={19.2} r={3.8} fill="#C6A678" stroke="#5A3E22" strokeWidth={1.1} />
+                        <Circle cx={11.4} cy={19.2} r={1.85} fill="#362415" />
+                      </Svg>
+                    </View>
+                  </>
+                )}
                 <SpireTactilePressable
                   testID="spire-map-boss-preview"
                   small
@@ -762,66 +907,22 @@ const SpireMap: React.FC<Props> = ({ run, onSelectNode, onReorderWeapon, onSelec
                   accessibilityLabel={`Inspect Act ${map.act} Boss: ${bossFoe.name}`}
                   style={[st.bossPreview, isNarrow && st.bossPreviewNarrow]}
                 >
+                  <PaperTextureLayer tone="cream" opacity={0.62} borderRadius={10} />
                   <View pointerEvents="none" style={st.bossTagStitch} />
                   <View style={st.bossAvatarOverlap}>
-                    <PaperSticker borderPx={2} showShadow>
-                      <EnemyAvatar enemy={bossFoe} size={isNarrow ? 26 : 32} mood="enraged" lightweight />
+                    <PaperSticker borderPx={2.2} showShadow>
+                      <EnemyAvatar enemy={bossFoe} size={isNarrow ? 28 : 34} mood="enraged" lightweight />
                     </PaperSticker>
                   </View>
                   <Text style={[st.bossPreviewText, isNarrow && st.bossPreviewTextNarrow]} numberOfLines={1}>
                     {bossFoe.name}
                   </Text>
+                  {!isNarrow && (
+                    <View pointerEvents="none" style={st.bossWeaponAccent}>
+                      <CraftIcon name="swords" size={16} sticker stickerBorderPx={1.6} />
+                    </View>
+                  )}
                 </SpireTactilePressable>
-                {/* Punched-hole eyelet + braided tan hanging string at top-right corner of Boss plaque */}
-                {HAS_SVG && HAS_PATH && HAS_CIRCLE && (
-                  <View pointerEvents="none" style={st.bossStringRig}>
-                    <Svg width={18} height={18} viewBox="0 0 22 22">
-                      {/* Cast shadow behind braided twine */}
-                      <Path
-                        d="M 11.5 16 Q 9 9 9.5 0 M 12.5 16 Q 15 9 14.5 0"
-                        fill="none"
-                        stroke="#231910"
-                        strokeOpacity={0.28}
-                        strokeWidth={2.4}
-                        strokeLinecap="round"
-                        transform="translate(1, 1)"
-                      />
-                      {/* Punched kraft eyelet ring & dark bore hole */}
-                      <Circle cx={11} cy={15.5} r={4.2} fill="#C6A678" stroke="#6E5233" strokeWidth={1.1} />
-                      <Circle cx={11} cy={15.5} r={2.2} fill="#3F2D1D" />
-                      {/* Twin braided tan hanging twine loops */}
-                      <Path
-                        d="M 10.4 15.2 Q 8.6 8.5 9.2 0"
-                        fill="none"
-                        stroke="#CBB088"
-                        strokeWidth={2.3}
-                        strokeLinecap="round"
-                      />
-                      <Path
-                        d="M 11.8 15.2 Q 13.8 8.5 13.2 0"
-                        fill="none"
-                        stroke="#B49368"
-                        strokeWidth={2.1}
-                        strokeLinecap="round"
-                      />
-                      <Path
-                        d="M 9.6 12.2 L 12.5 10.6 M 9.1 8.4 L 13 6.8 M 9.1 4.6 L 13.1 3"
-                        fill="none"
-                        stroke="#7B5D3A"
-                        strokeWidth={0.95}
-                        strokeLinecap="round"
-                      />
-                      <Path
-                        d="M 10.1 13.6 Q 8.9 7.8 9.4 1"
-                        fill="none"
-                        stroke="#EFE1C6"
-                        strokeOpacity={0.7}
-                        strokeWidth={0.75}
-                        strokeLinecap="round"
-                      />
-                    </Svg>
-                  </View>
-                )}
               </View>
             )}
           </View>
@@ -843,11 +944,9 @@ const SpireMap: React.FC<Props> = ({ run, onSelectNode, onReorderWeapon, onSelec
               !coopVotes.votesDiffer && (coopVotes.localVoteNodeId || coopVotes.allyVoteNodeId) && st.coopPromptWaiting,
             ]}
           >
-            <Icon
-              name={coopVotes.votesDiffer ? 'lorc/hourglass' : 'lorc/two-shadows'}
-              size={13}
-              color={coopVotes.votesDiffer ? '#92400E' : PAPER.ink}
-              noShadow
+            <CraftIcon
+              name={coopVotes.votesDiffer ? 'stopwatch' : 'people'}
+              size={15}
             />
             <Text style={[st.coopPromptText, coopVotes.votesDiffer && st.coopPromptMismatchText]}>
               {coopVotes.votesDiffer
@@ -882,7 +981,7 @@ const SpireMap: React.FC<Props> = ({ run, onSelectNode, onReorderWeapon, onSelec
             if (w > 100) setCanvasW(w);
           }}
         >
-          {/* Clean Warm-Tan Stitched Dashed Trails (Zero Bulky Bowtie Leaves) */}
+          {/* Crisp Stitched Cream Dashed Trails + Delicate Cut-Paper Leaf Crossings */}
           {HAS_SVG && HAS_LINE && HAS_G && (
             <Svg width={canvasW} height={totalH} style={StyleSheet.absoluteFill} pointerEvents="none">
               {map.nodes.flatMap(from =>
@@ -901,16 +1000,16 @@ const SpireMap: React.FC<Props> = ({ run, onSelectNode, onReorderWeapon, onSelec
                       {/* Soft muted ground stitch shadow */}
                       <Line
                         x1={x1}
-                        y1={y1 + 1.5}
+                        y1={y1 + 1.6}
                         x2={x2}
-                        y2={y2 + 1.5}
-                        stroke="#243418"
-                        strokeOpacity={0.22}
+                        y2={y2 + 1.6}
+                        stroke="#1E3016"
+                        strokeOpacity={0.26}
                         strokeWidth={isNextEdge ? 4.4 : 2.8}
                         strokeDasharray={isNextEdge || isVisitedEdge ? undefined : '6,5'}
                         strokeLinecap="round"
                       />
-                      {/* Clean warm-cream hand-stitched dashed trail */}
+                      {/* Clean sunlit cream hand-stitched dashed trail */}
                       <Line
                         x1={x1}
                         y1={y1}
@@ -921,9 +1020,9 @@ const SpireMap: React.FC<Props> = ({ run, onSelectNode, onReorderWeapon, onSelec
                             ? PAPER.goldLight
                             : isVisitedEdge
                               ? PAPER.cream
-                              : '#EFE2C8'
+                              : '#F4EBD6'
                         }
-                        strokeOpacity={isNextEdge || isVisitedEdge ? 0.98 : 0.92}
+                        strokeOpacity={isNextEdge || isVisitedEdge ? 0.98 : 0.94}
                         strokeWidth={isNextEdge ? 3.5 : isVisitedEdge ? 3 : 2.3}
                         strokeDasharray={isNextEdge || isVisitedEdge ? '8,5' : '6,5'}
                         strokeLinecap="round"
@@ -931,6 +1030,10 @@ const SpireMap: React.FC<Props> = ({ run, onSelectNode, onReorderWeapon, onSelec
                     </G>
                   );
                 })
+              )}
+              {/* Delicate cut-paper sage leaf sprigs tucked at diagonal path intersections */}
+              {trailCrossings.map(pt =>
+                renderCrossingLeafSprig(`cross-${pt.key}`, pt.x, pt.y, palette)
               )}
             </Svg>
           )}
@@ -1113,19 +1216,29 @@ const MapNodeButton: React.FC<{
   const foeName = node.encounter?.name;
   const liveFoe = (isReachable || isBoss) && !node.visited && foeDef ? foeDisplay(foeDef) : null;
   const anyVote = localVoted || allyVoted;
-  const w = isBoss ? 148 : liveFoe ? 94 : 84;
-  const surfaceH = isBoss ? 70 : liveFoe ? 66 : 54;
-  const depth = 4;
+  const w = isBoss ? 154 : liveFoe ? 100 : 88;
+  const surfaceH = isBoss ? 74 : liveFoe ? 74 : 54;
+  const depth = 4.5;
   const totalH = surfaceH + depth + 7;
 
-  const resolvedTop = node.visited ? '#DDD3BE' : anyVote ? '#FBEBB8' : cfg.top;
+  const isCharcoalReachable = isReachable && !anyVote && !isBoss;
+  const resolvedTop = node.visited
+    ? '#DDD3BE'
+    : anyVote
+      ? '#FBEBB8'
+      : isCharcoalReachable
+        ? '#FAF5E8'
+        : cfg.top;
   const resolvedRim = anyVote
     ? PAPER.teal
-    : isReachable
-      ? PAPER.gold
-      : isCurrent
-        ? PAPER.tealLight
-        : cfg.rim;
+    : isCharcoalReachable
+      ? '#2E241C'
+      : isReachable
+        ? PAPER.gold
+        : isCurrent
+          ? PAPER.tealLight
+          : cfg.rim;
+  const tileCut = Math.max(5, Math.min(7.5, Math.round(surfaceH * 0.16)));
 
   const inner = (
     <SpireTactilePressable
@@ -1140,11 +1253,41 @@ const MapNodeButton: React.FC<{
         {
           width: w,
           height: totalH,
-          opacity: isReachable || isCurrent || canInspectBoss ? 1 : node.visited ? 0.72 : 0.97,
+          opacity: isReachable || isCurrent || canInspectBoss ? 1 : node.visited ? 0.72 : 0.99,
         },
       ]}
     >
-      {/* Corner-Notched Stitched Cardstock Plaque (`t4_out_02.jpg`) */}
+      {/* Chunkier 2.5px Kraft / Deep-Espresso Outer Cardboard Bevel Backing Frame */}
+      {HAS_SVG && HAS_POLYGON && (
+        <View pointerEvents="none" style={[st.tileOuterBevel, { width: w + 6, height: totalH + 4 }]}>
+          <Svg width={w + 6} height={totalH + 4} viewBox={`0 0 ${w + 6} ${totalH + 4}`}>
+            {/* Grounded ambient shadow under thick cardboard plaque */}
+            <Polygon
+              points={notchedRimPoints(2, 6.5, w + 2, surfaceH + 4, tileCut + 1)}
+              fill="#182714"
+              fillOpacity={isCharcoalReachable ? 0.34 : 0.24}
+            />
+            {/* Thick bottom cardboard thickness ledge */}
+            <Polygon
+              points={notchedRimPoints(1.5, 4.5, w + 3, surfaceH + 4, tileCut + 1)}
+              fill={isCharcoalReachable ? '#1F1711' : '#805E38'}
+              stroke={isCharcoalReachable ? '#17100B' : '#5E4223'}
+              strokeWidth={1.15}
+              strokeLinejoin="round"
+            />
+            {/* Chunky outer kraft / deep-espresso bevel collar */}
+            <Polygon
+              points={notchedRimPoints(1.5, 0.5, w + 3, surfaceH + 4, tileCut + 1)}
+              fill={isCharcoalReachable ? '#2E241C' : '#C9A472'}
+              stroke={isCharcoalReachable ? '#1A130D' : '#6A4C2A'}
+              strokeWidth={1.3}
+              strokeLinejoin="round"
+            />
+          </Svg>
+        </View>
+      )}
+
+      {/* Thick Kraft-Rimmed Colored Construction-Paper Room Plaque */}
       <CorrugatedPedestal
         variant="tile"
         width={w}
@@ -1152,27 +1295,27 @@ const MapNodeButton: React.FC<{
         depth={depth}
         topColor={resolvedTop}
         accentColor={resolvedRim}
-        active={isReachable || anyVote}
+        active={anyVote || (isReachable && isBoss)}
         locked={node.visited}
         stitched
       />
 
-      {/* Contained Sticker Icon / Crisp 38px Enemy Standee + Label Cleanly Inside Inner Stitch */}
+      {/* Snugly Integrated White-Bordered Sticker Icon OR Bold 52px Die-Cut Enemy Standee + Label */}
       <View
         pointerEvents="none"
         style={[
-          liveFoe ? st.nodeFaceOverlayLive : st.nodeFaceOverlayContained,
-          { height: liveFoe ? surfaceH : surfaceH - 2 },
+          liveFoe ? st.nodeFaceOverlayLive : st.nodeFaceOverlayOverlap,
+          { height: liveFoe ? surfaceH : surfaceH + 2 },
         ]}
       >
-        <View style={st.nodeTop}>
+        <View style={[st.nodeTop, !liveFoe && st.nodeIconProtrude]}>
           {liveFoe ? (
             <View style={st.liveFoeStage}>
               <View style={st.liveFoeShadow} />
-              <PaperSticker borderPx={2} showShadow>
+              <PaperSticker borderPx={2.2} showShadow>
                 <EnemyAvatar
                   enemy={liveFoe}
-                  size={isBoss ? 44 : 38}
+                  size={isBoss ? 54 : 52}
                   mood={isBoss ? 'enraged' : 'menacing'}
                   showStandeeBase={false}
                   lightweight
@@ -1185,6 +1328,7 @@ const MapNodeButton: React.FC<{
                 name={cfg.craftIcon}
                 size={cfg.craftSize}
                 sticker
+                stickerBorderPx={2.2}
               />
             </View>
           )}
@@ -1198,16 +1342,17 @@ const MapNodeButton: React.FC<{
         </Text>
       </View>
 
-      {/* Folded Sunny-Gold "GO" Bookmark Ribbon on Reachable Nodes */}
+      {/* Folded Sunlit-Yellow "GO" Bookmark Ribbon Hanging Off Top-Right Corner */}
       {isReachable && (
         <View pointerEvents="none" style={st.goBookmarkWrap}>
+          <View style={st.goBookmarkFoldCorner} />
           <View style={st.goBookmarkTop}>
             <Text style={st.goText}>GO</Text>
           </View>
           {HAS_SVG && HAS_POLYGON && HAS_PATH && (
-            <Svg width={26} height={8} viewBox="0 0 26 8">
-              <Polygon points="0,0 26,0 26,8 13,2 0,8" fill={PAPER.gold} />
-              <Path d="M 0 8 L 13 2 L 26 8" fill="none" stroke={PAPER.goldEdge} strokeWidth={1.1} />
+            <Svg width={28} height={9} viewBox="0 0 28 9">
+              <Polygon points="0,0 28,0 28,9 14,2.5 0,9" fill={PAPER.gold} />
+              <Path d="M 0 9 L 14 2.5 L 28 9" fill="none" stroke={PAPER.goldEdge} strokeWidth={1.15} />
             </Svg>
           )}
         </View>
@@ -1272,24 +1417,31 @@ const MapNodeButton: React.FC<{
 const st = StyleSheet.create({
   root: { flex: 1, position: 'relative', overflow: 'hidden' },
   actBanner: {
-    minHeight: 44,
+    minHeight: 48,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 6,
-    paddingHorizontal: 10,
-    paddingTop: 7,
-    paddingBottom: 4,
+    gap: 5,
+    paddingHorizontal: 8,
+    paddingTop: 11,
+    paddingBottom: 3,
     zIndex: 4,
   },
   actBannerNarrow: {
-    paddingHorizontal: 5,
-    gap: 4,
+    paddingHorizontal: 4,
+    gap: 3,
   },
   actRibbonHost: {
     position: 'relative',
     flexShrink: 1,
     minWidth: 0,
+    overflow: 'visible',
+  },
+  actRibbonTape: {
+    position: 'absolute',
+    top: 2,
+    left: 2,
+    zIndex: 8,
   },
   actRibbon: {
     maxWidth: '100%',
@@ -1297,13 +1449,13 @@ const st = StyleSheet.create({
   actTitle: {
     flexShrink: 1,
     fontFamily: DISPLAY_FONT,
-    fontSize: 12.5,
+    fontSize: 12,
     fontWeight: '900',
     color: PAPER.ink,
     fontVariant: ['tabular-nums'],
   },
   actTitleNarrow: {
-    fontSize: 11,
+    fontSize: 10.5,
   },
   actRightGroup: {
     flexDirection: 'row',
@@ -1316,13 +1468,26 @@ const st = StyleSheet.create({
     alignItems: 'center',
     overflow: 'visible',
   },
-  bossStringRig: {
+  bossStringLeft: {
     position: 'absolute',
-    top: -9,
-    right: 6,
-    width: 18,
-    height: 18,
+    top: -15,
+    left: 16,
+    width: 16,
+    height: 24,
     zIndex: 8,
+  },
+  bossStringRight: {
+    position: 'absolute',
+    top: -15,
+    right: 6,
+    width: 20,
+    height: 24,
+    zIndex: 8,
+  },
+  bossWeaponAccent: {
+    marginLeft: -2,
+    marginRight: -5,
+    zIndex: 3,
   },
   bossAvatarOverlap: {
     marginVertical: -4,
@@ -1462,26 +1627,34 @@ const st = StyleSheet.create({
     justifyContent: 'flex-start',
     overflow: 'visible',
   },
-  nodeFaceOverlayContained: {
+  tileOuterBevel: {
     position: 'absolute',
-    top: 1,
-    left: 6,
-    right: 6,
+    top: -2,
+    left: -3,
+    zIndex: 0,
+  },
+  nodeFaceOverlayOverlap: {
+    position: 'absolute',
+    top: -3,
+    left: 5,
+    right: 5,
     alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 5,
-    gap: 1.5,
+    justifyContent: 'space-between',
+    paddingBottom: 6.5,
     zIndex: 5,
     overflow: 'visible',
   },
+  nodeIconProtrude: {
+    marginTop: 0,
+  },
   nodeFaceOverlayLive: {
     position: 'absolute',
-    top: 1,
-    left: 6,
-    right: 6,
+    top: 0,
+    left: 5,
+    right: 5,
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingTop: 5,
+    paddingTop: 3,
     paddingBottom: 7,
     zIndex: 5,
     overflow: 'visible',
@@ -1520,20 +1693,29 @@ const st = StyleSheet.create({
   doneCheck: { fontSize: 11, fontWeight: '900', color: PAPER.teal },
   goBookmarkWrap: {
     position: 'absolute',
-    top: -6,
-    right: -1,
+    top: -7,
+    right: -3,
     alignItems: 'center',
     zIndex: 10,
     ...PAPER_SHADOW.sm,
   },
+  goBookmarkFoldCorner: {
+    position: 'absolute',
+    top: 0,
+    left: -3,
+    width: 5,
+    height: 6,
+    backgroundColor: PAPER.goldEdge,
+    borderTopLeftRadius: 3,
+  },
   goBookmarkTop: {
-    width: 26,
-    paddingTop: 3,
-    paddingBottom: 1,
+    width: 28,
+    paddingTop: 3.5,
+    paddingBottom: 1.5,
     backgroundColor: PAPER.gold,
     borderTopLeftRadius: 4,
     borderTopRightRadius: 4,
-    borderWidth: 1.1,
+    borderWidth: 1.15,
     borderBottomWidth: 0,
     borderColor: PAPER.goldEdge,
     alignItems: 'center',
@@ -1541,10 +1723,10 @@ const st = StyleSheet.create({
   },
   goText: {
     fontFamily: DISPLAY_FONT,
-    fontSize: 9,
+    fontSize: 9.5,
     fontWeight: '900',
     color: PAPER.ink,
-    letterSpacing: 0.3,
+    letterSpacing: 0.35,
   },
   beltWrap: { width: '100%', maxWidth: 460, marginTop: 10 },
   modalOverlay: {

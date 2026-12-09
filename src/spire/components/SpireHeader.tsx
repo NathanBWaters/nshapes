@@ -5,7 +5,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Polygon, Svg } from 'react-native-svg';
-import Icon from '@/components/Icon';
 import { FighterAvatar } from '@/components/fighters';
 import { CraftIcon, PaperSticker, PaperTextureLayer } from '@/components/papercraft';
 import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
@@ -59,7 +58,7 @@ const SpireHeader: React.FC<Props> = ({
   const gearLabel = ultraNarrow
     ? `${run.weapons.length}/${MAX_SUMMIT_WEAPONS}`
     : `Gear ${run.weapons.length}/${MAX_SUMMIT_WEAPONS}`;
-  const avatarSize = ultraNarrow ? 24 : compact ? 27 : 30;
+  const avatarSize = ultraNarrow ? 26 : compact ? 30 : 32;
   const hpPct = Math.max(0, Math.min(100, (run.hearts / Math.max(1, run.maxHearts)) * 100));
   const audioAllOff = !musicOn && !sfxOn;
   const audioSfxOnly = !musicOn && sfxOn;
@@ -83,7 +82,7 @@ const SpireHeader: React.FC<Props> = ({
 
   return (
     <View style={[st.bar, ultraNarrow && st.barUltraNarrow]} testID="spire-header">
-      <PaperTextureLayer tone="cream" opacity={0.68} />
+      <PaperTextureLayer tone="cream" opacity={0.74} />
 
       <View style={[st.left, compact && st.leftCompact]}>
         {onExitToMenu && (
@@ -96,8 +95,11 @@ const SpireHeader: React.FC<Props> = ({
             accessibilityLabel="Save and return to menu"
             accessibilityRole="button"
           >
+            <PaperTextureLayer tone="cream" opacity={0.45} borderRadius={17} />
             <View pointerEvents="none" style={st.roundPaperStitch} />
-            <Icon name="ui/back-arrow" size={ultraNarrow ? 14 : 16} color={PAPER.ink} noShadow />
+            <View accessibilityLabel="icon-ui/back-arrow">
+              <CraftIcon name="back-arrow" size={ultraNarrow ? 15 : 17} />
+            </View>
           </SpireTactilePressable>
         )}
         <SpireLightweightBreath keySeed={`header-${run.fighter}`} size={avatarSize} pulseKey={portraitPulse}>
@@ -112,7 +114,10 @@ const SpireHeader: React.FC<Props> = ({
           </PaperSticker>
         </SpireLightweightBreath>
         <SpotlightTarget id="spire:header-stats" style={[st.statsGroup, compact && st.statsGroupCompact]}>
-          <View style={st.metaCol}>
+          <View style={[st.metaCol, !ultraNarrow && st.metaTicketBadge]}>
+            {!ultraNarrow && (
+              <PaperTextureLayer tone="cream" opacity={0.4} borderRadius={6} />
+            )}
             <View style={st.metaRow}>
               <SpireStatPop value={`${run.act}-${run.floor}`} style={st.actPopWrap}>
                 <Text style={[st.actText, ultraNarrow && st.actTextCompact]} numberOfLines={1}>
@@ -133,10 +138,12 @@ const SpireHeader: React.FC<Props> = ({
             <View style={st.heartsRow}>
               <SpireStatPop value={run.hearts} style={st.heartsPopWrap} testID="spire-header-hearts">
                 <View style={st.heartIconLead}>
-                  <CraftIcon name="heart" size={ultraNarrow ? 13 : 15} />
+                  <CraftIcon name="heart" size={ultraNarrow ? 14 : 16} />
                 </View>
                 <View style={[st.hpBarTrack, ultraNarrow && st.hpBarTrackCompact]}>
-                  <View style={[st.hpBarFill, { width: `${hpPct}%` }]} />
+                  <View style={[st.hpBarFill, { width: `${hpPct}%` }]}>
+                    <View pointerEvents="none" style={st.hpBarHighlight} />
+                  </View>
                   <Text style={[st.heartsText, ultraNarrow && st.heartsTextCompact]} numberOfLines={1}>
                     {run.hearts}/{run.maxHearts}
                   </Text>
@@ -144,7 +151,7 @@ const SpireHeader: React.FC<Props> = ({
               </SpireStatPop>
               {synergyCount > 0 && (
                 <SpireStatPop value={synergyCount} style={st.evoPopWrap} testID="spire-header-synergy">
-                  <Icon name="lorc/linked-rings" size={11} color={PAPER.teal} noShadow />
+                  <CraftIcon name="chain-link" size={13} />
                   <Text style={st.evoText} numberOfLines={1}>
                     {synergyCount}
                   </Text>
@@ -154,7 +161,8 @@ const SpireHeader: React.FC<Props> = ({
           </View>
           <SpireStatPop value={run.coins} testID="spire-header-coins" style={st.coinsPopWrap}>
             <View style={[st.coinPill, compact && st.coinPillCompact]}>
-              <CraftIcon name="coin" size={ultraNarrow ? 14 : 16} />
+              <PaperTextureLayer tone="cream" opacity={0.42} borderRadius={999} />
+              <CraftIcon name="coin" size={ultraNarrow ? 15 : 17} />
               <SpireCountUp
                 target={run.coins}
                 animateChanges
@@ -183,9 +191,10 @@ const SpireHeader: React.FC<Props> = ({
             accessibilityLabel={audioLabel}
             accessibilityRole="button"
           >
+            <PaperTextureLayer tone="cream" opacity={0.45} borderRadius={17} />
             <View pointerEvents="none" style={st.roundPaperStitch} />
             <View style={audioAllOff ? st.audioIconMuted : undefined}>
-              <CraftIcon name="music-note" size={ultraNarrow ? 15 : 17} />
+              <CraftIcon name="speaker" size={ultraNarrow ? 15 : 17} />
             </View>
             {audioAllOff && <View pointerEvents="none" style={st.muteSlash} />}
           </SpireTactilePressable>
@@ -202,8 +211,9 @@ const SpireHeader: React.FC<Props> = ({
               accessibilityRole="button"
             >
               <View style={[st.buildBtn, compact && st.buildBtnCompact]}>
+                <PaperTextureLayer tone="cream" opacity={0.3} blendMode="multiply" />
                 <View pointerEvents="none" style={st.buildStitch} />
-                <CraftIcon name="gear" size={ultraNarrow ? 13 : 15} />
+                <CraftIcon name="gear" size={ultraNarrow ? 14 : 16} />
                 <Text style={[st.buildText, compact && st.buildTextCompact]} numberOfLines={1}>
                   {gearLabel}
                 </Text>
@@ -215,7 +225,7 @@ const SpireHeader: React.FC<Props> = ({
                     <Polygon
                       points="0,0 10,0 5,16 10,32 0,32"
                       fill={PAPER.gold}
-                      stroke={PAPER.goldEdge}
+                      stroke={PAPER.goldDark}
                       strokeWidth={1.3}
                     />
                     <Polygon points="0,1 2,1 2,31 0,31" fill={PAPER.gold} />
@@ -276,6 +286,19 @@ const st = StyleSheet.create({
     flexShrink: 1,
     minWidth: 0,
     gap: 2,
+  },
+  metaTicketBadge: {
+    position: 'relative',
+    backgroundColor: '#F5ECDA',
+    borderRadius: 6,
+    borderWidth: 1,
+    borderBottomWidth: 1.8,
+    borderColor: '#D6C2A0',
+    borderBottomColor: '#BEA47E',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    transform: [{ rotate: '-0.8deg' }],
+    overflow: 'hidden',
   },
   actPopWrap: {
     flexShrink: 1,
@@ -402,7 +425,15 @@ const st = StyleSheet.create({
     top: 0,
     bottom: 0,
     left: 0,
-    backgroundColor: '#D24E48',
+    backgroundColor: '#D84B44',
+  },
+  hpBarHighlight: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 4,
+    backgroundColor: 'rgba(255, 255, 255, 0.24)',
   },
   evoPopWrap: {
     flexDirection: 'row',
@@ -439,17 +470,20 @@ const st = StyleSheet.create({
     gap: 4,
   },
   coinPill: {
+    position: 'relative',
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 3.5,
-    backgroundColor: PAPER.creamDeep,
+    gap: 4,
+    backgroundColor: '#F3E7CC',
     borderWidth: 1.25,
-    borderColor: '#CBB692',
-    borderBottomWidth: 2,
-    borderBottomColor: '#AE956F',
+    borderColor: '#CBB48C',
+    borderBottomWidth: 2.2,
+    borderBottomColor: '#AC9269',
     borderRadius: 999,
-    paddingHorizontal: 8,
+    paddingHorizontal: 8.5,
     paddingVertical: 3.5,
+    overflow: 'hidden',
+    ...PAPER_SHADOW.sm,
   },
   coinPillCompact: {
     paddingHorizontal: 6,
@@ -494,18 +528,19 @@ const st = StyleSheet.create({
     minHeight: 32,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
+    gap: 4.5,
     backgroundColor: PAPER.gold,
     borderWidth: 1.4,
     borderRightWidth: 0,
     borderBottomWidth: 2.5,
-    borderColor: PAPER.goldEdge,
-    borderBottomColor: '#966A10',
+    borderColor: PAPER.goldDark,
+    borderBottomColor: PAPER.goldEdge,
     borderTopLeftRadius: 8,
     borderBottomLeftRadius: 8,
     paddingLeft: 9,
     paddingRight: 7,
     paddingVertical: 4,
+    overflow: 'hidden',
   },
   buildBtnCompact: {
     minHeight: 30,

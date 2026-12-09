@@ -7,8 +7,7 @@ import Animated, {
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
-import Icon from '@/components/Icon';
-import { CraftIcon } from '@/components/papercraft';
+import { CraftIcon, PaperTextureLayer } from '@/components/papercraft';
 import { sfx } from '@/audio';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
@@ -146,9 +145,10 @@ export const WeaponBeltBanners: React.FC<WeaponBeltBannersProps> = ({
   <>
     {lockedSlotTip && (
       <View style={st.slotMilestoneTip} testID={`${testIdPrefix}-slot-milestone-tip`}>
+        <PaperTextureLayer tone="cream" opacity={0.38} blendMode="multiply" borderRadius={9} />
         <CraftIcon
           name={lockedSlotTip.lockKind === 'shop' ? 'gear' : 'swords'}
-          size={17}
+          size={18}
         />
         <Text style={st.slotMilestoneText}>{lockedSlotTip.tooltip}</Text>
         {lockedSlotTip.lockKind === 'shop' && workshopUnlocked && onOpenWorkshop && (
@@ -173,14 +173,16 @@ export const WeaponBeltBanners: React.FC<WeaponBeltBannersProps> = ({
 
     {previewUnderstudyText ? (
       <View style={[st.understudyLink, st.understudyPreview]} testID={`${testIdPrefix}-understudy-preview`}>
-        <Icon name="lorc/two-shadows" size={14} color="#0F766E" />
+        <PaperTextureLayer tone="cream" opacity={0.32} blendMode="multiply" borderRadius={8} />
+        <CraftIcon name="people" size={16} />
         <Text style={st.understudyPreviewText}>{previewUnderstudyText}</Text>
       </View>
     ) : (
       <>
         {understudyIdx === 0 && (
           <View style={st.understudyWarn} testID={`${testIdPrefix}-understudy-warning`}>
-            <Icon name="lorc/two-shadows" size={14} color="#92400E" />
+            <PaperTextureLayer tone="cream" opacity={0.34} blendMode="multiply" borderRadius={8} />
+            <CraftIcon name="people" size={16} />
             <Text style={st.understudyWarnText}>
               {understudyWarningText ?? 'Understudy is in Slot 1 — tap it and press ▶ Move right to copy a partner!'}
             </Text>
@@ -188,7 +190,8 @@ export const WeaponBeltBanners: React.FC<WeaponBeltBannersProps> = ({
         )}
         {understudyIdx > 0 && understudyTargetName && (
           <View style={st.understudyLink} testID={`${testIdPrefix}-understudy-link`}>
-            <Icon name="lorc/two-shadows" size={14} color="#0F766E" />
+            <PaperTextureLayer tone="cream" opacity={0.32} blendMode="multiply" borderRadius={8} />
+            <CraftIcon name="people" size={16} />
             <Text style={st.understudyLinkText}>
               {understudyLinkText ?? `Slot ${understudyIdx + 1} Understudy ← COPIES ${understudyTargetName}`}
             </Text>
@@ -201,6 +204,7 @@ export const WeaponBeltBanners: React.FC<WeaponBeltBannersProps> = ({
 
 const st = StyleSheet.create({
   slotMilestoneTip: {
+    position: 'relative',
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
@@ -211,6 +215,7 @@ const st = StyleSheet.create({
     borderColor: PAPER.goldEdge,
     paddingHorizontal: 10,
     paddingVertical: 7,
+    overflow: 'hidden',
     ...PAPER_SHADOW.sm,
   },
   slotMilestoneText: { flex: 1, flexShrink: 1, fontFamily: BODY_FONT, fontSize: 12, fontWeight: '800', color: PAPER.ink, lineHeight: 16 },
@@ -224,6 +229,7 @@ const st = StyleSheet.create({
   },
   slotMilestoneBtnText: { fontFamily: DISPLAY_FONT, fontSize: 11, fontWeight: '900', color: COLORS.canvasWhite },
   understudyWarn: {
+    position: 'relative',
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
@@ -234,9 +240,11 @@ const st = StyleSheet.create({
     borderColor: PAPER.goldDark,
     paddingHorizontal: 10,
     paddingVertical: 6.5,
+    overflow: 'hidden',
   },
   understudyWarnText: { flex: 1, flexShrink: 1, fontFamily: BODY_FONT, fontSize: 11.5, fontWeight: '800', color: '#7C4B08' },
   understudyLink: {
+    position: 'relative',
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
@@ -246,6 +254,7 @@ const st = StyleSheet.create({
     borderColor: PAPER.teal,
     paddingHorizontal: 10,
     paddingVertical: 6.5,
+    overflow: 'hidden',
   },
   understudyLinkText: { flex: 1, flexShrink: 1, fontFamily: BODY_FONT, fontSize: 11.5, fontWeight: '800', color: PAPER.teal },
   understudyPreview: {

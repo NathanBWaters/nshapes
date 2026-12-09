@@ -42,6 +42,7 @@ import {
   PaperRibbon,
   PaperStandee,
   PaperTextureLayer,
+  StitchedButton,
   type CraftIconName,
 } from '@/components/papercraft';
 import { BIOME_BACKDROP_ASSETS } from '@/adventure/components/StageBackdrop';
@@ -126,14 +127,14 @@ const OUTFIT_TABS: readonly StoreTabMeta[] = [
   { id: 'eyewear', label: 'Shades', icon: 'lorc/spectacles', craftIcon: 'shades' },
   { id: 'neck', label: 'Neck', icon: 'lorc/gem-pendant', craftIcon: 'scarf' },
   { id: 'outfit', label: 'Outfits', icon: 'lorc/angel-outfit', craftIcon: 'tunic' },
-  { id: 'cape', label: 'Capes', icon: 'lorc/angel-wings' },
-  { id: 'prop', label: 'Props', icon: 'lorc/crystal-wand' },
+  { id: 'cape', label: 'Capes', icon: 'lorc/angel-wings', craftIcon: 'cape' },
+  { id: 'prop', label: 'Props', icon: 'lorc/crystal-wand', craftIcon: 'wand' },
 ];
 
 const STYLE_TABS: readonly StoreTabMeta[] = [
-  { id: 'eyes', label: 'Eyes', icon: 'delapouite/sparkles' },
-  { id: 'emotes', label: 'Emotes', icon: 'delapouite/party-popper' },
-  { id: 'emotions', label: 'Faces', icon: 'lorc/drama-masks' },
+  { id: 'eyes', label: 'Eyes', icon: 'delapouite/sparkles', craftIcon: 'eye' },
+  { id: 'emotes', label: 'Emotes', icon: 'delapouite/party-popper', craftIcon: 'sparkles' },
+  { id: 'emotions', label: 'Faces', icon: 'lorc/drama-masks', craftIcon: 'jester' },
 ];
 
 const STORE_TABS: readonly StoreTabMeta[] = [...OUTFIT_TABS, ...STYLE_TABS];
@@ -282,11 +283,161 @@ const StyleHeaderScallops: React.FC = () => {
   }
   return (
     <View pointerEvents="none" style={st.headerScallopWrap}>
-      <Svg width="100%" height={8} viewBox="0 0 360 10" preserveAspectRatio="none">
-        <Path d={fillParts.join(' ')} fill="#1D140E" fillOpacity={0.32} transform="translate(0, 1.4)" />
+      <Svg width="100%" height={12} viewBox="0 0 360 14" preserveAspectRatio="none">
+        <Path d={fillParts.join(' ')} fill="#1D140E" fillOpacity={0.18} transform="translate(0, 3.0)" />
+        <Path d={fillParts.join(' ')} fill="#1D140E" fillOpacity={0.32} transform="translate(0, 1.5)" />
         <Path d={fillParts.join(' ')} fill={PAPER.gold} />
-        <Path d={edgeParts.join(' ')} fill="none" stroke={PAPER.goldEdge} strokeWidth={1.6} />
+        <Path d={edgeParts.join(' ')} fill="none" stroke={PAPER.goldEdge} strokeWidth={1.4} />
       </Svg>
+    </View>
+  );
+};
+
+/** Compact overhanging crimson swallowtail bookmark ribbon for `NEW` cosmetic tiles (Ref 10). */
+const NewBookmarkRibbon: React.FC = () => (
+  <View style={st.newBookmarkHost}>
+    {HAS_DIORAMA_SVG ? (
+      <Svg width={40} height={17} viewBox="0 0 40 17" style={StyleSheet.absoluteFillObject}>
+        {/* Soft tabletop cast shadow beneath overhanging ribbon */}
+        <Path
+          d="M 1 1.5 L 38.5 1.5 L 38.5 14 L 1 14 L 5.8 7.75 Z"
+          fill="#2E1B0E"
+          fillOpacity={0.26}
+          transform="translate(0, 1.5)"
+        />
+        {/* Folded darker crimson shadow lip wrapping past the card right edge */}
+        <Polygon points="35,13.2 38.5,13.2 35,16.5" fill="#7D1F1B" />
+        {/* Main swallowtail crimson construction-paper bookmark ribbon */}
+        <Path
+          d="M 1 1 L 38.5 1 L 38.5 13.4 L 1 13.4 L 5.8 7.2 Z"
+          fill="#D43F39"
+          stroke="#9E2A25"
+          strokeWidth={0.85}
+          strokeLinejoin="round"
+        />
+        {/* Crisp sunlit top paper highlight edge */}
+        <Path
+          d="M 3 2.2 L 37.3 2.2"
+          fill="none"
+          stroke="#F48A84"
+          strokeOpacity={0.65}
+          strokeWidth={0.8}
+        />
+      </Svg>
+    ) : (
+      <View style={st.newBookmarkFallback} />
+    )}
+    <Text style={st.newBookmarkText} numberOfLines={1}>
+      NEW
+    </Text>
+  </View>
+);
+
+/** Quiet warm taupe-stone padlock for locked cosmetic tiles & unrescued tabs (Ref 10). */
+const LockedPadlockGlyph: React.FC<{ size?: number; light?: boolean }> = ({
+  size = 13,
+  light = false,
+}) => {
+  const bodyFill = light ? '#CFC2AE' : '#7C7062';
+  const strokeCol = light ? '#3E3228' : '#5E5347';
+  const hiCol = light ? '#ECE2D2' : '#96897A';
+  const keyhole = light ? '#3E3228' : '#CFC3B0';
+  return HAS_DIORAMA_SVG ? (
+    <Svg width={size} height={size} viewBox="0 0 16 16">
+      <Path
+        d="M 5.2 7 V 5.2 C 5.2 3.3 6.45 2.1 8 2.1 C 9.55 2.1 10.8 3.3 10.8 5.2 V 7"
+        fill="none"
+        stroke={strokeCol}
+        strokeWidth={1.8}
+        strokeLinecap="round"
+      />
+      <Rect
+        x={3.4}
+        y={6.8}
+        width={9.2}
+        height={7.2}
+        rx={1.8}
+        fill={bodyFill}
+        stroke={strokeCol}
+        strokeWidth={1.1}
+      />
+      <Rect x={4.4} y={7.7} width={7.2} height={1.2} rx={0.6} fill={hiCol} fillOpacity={0.55} />
+      {HAS_DIORAMA_CIRCLE && <Circle cx={8} cy={10.4} r={1.15} fill={keyhole} />}
+    </Svg>
+  ) : (
+    <Icon name="lorc/padlock" size={size} color={bodyFill} noShadow />
+  );
+};
+
+/** Quiet warm taupe-stone 5-point star for locked earn-hint captions (`1-5 ★★★`, Ref 10). */
+const MutedTaupeStar: React.FC<{ size?: number }> = ({ size = 9.5 }) =>
+  HAS_DIORAMA_SVG ? (
+    <Svg width={size} height={size} viewBox="0 0 16 16">
+      <Polygon
+        points="8,1.5 10.05,5.6 14.6,6.25 11.3,9.45 12.1,14 8,11.85 3.9,14 4.7,9.45 1.4,6.25 5.95,5.6"
+        fill="#7C7062"
+        stroke="#62574B"
+        strokeWidth={0.85}
+        strokeLinejoin="round"
+      />
+    </Svg>
+  ) : (
+    <View style={[st.mutedStarDot, { width: size * 0.7, height: size * 0.7, borderRadius: size }]} />
+  );
+
+/** Clean spruce-teal cel-shaded shield badge for the selected `None` tile (Ref 10). */
+const TealShieldBadge: React.FC<{ size?: number }> = ({ size = 16 }) =>
+  HAS_DIORAMA_SVG ? (
+    <Svg width={size} height={Math.round(size * 1.1)} viewBox="0 0 18 20">
+      <Path
+        d="M 9 1.6 L 15.8 4.1 V 9.8 C 15.8 14.1 12.8 17 9 18.5 C 5.2 17 2.2 14.1 2.2 9.8 V 4.1 Z"
+        fill="#39857C"
+        stroke="#225750"
+        strokeWidth={1.35}
+        strokeLinejoin="round"
+      />
+      <Path
+        d="M 9 3.6 L 13.8 5.4 V 9.6 C 13.8 12.8 11.6 15.0 9 16.2 C 6.4 15.0 4.2 12.8 4.2 9.6 V 5.4 Z"
+        fill="#53A399"
+        stroke="#DCF2EE"
+        strokeOpacity={0.75}
+        strokeWidth={0.95}
+        strokeLinejoin="round"
+      />
+      <Path
+        d="M 9 3.9 V 15.9 C 11.5 14.8 13.6 12.6 13.6 9.6 V 5.5 Z"
+        fill="#2D7169"
+        fillOpacity={0.45}
+      />
+    </Svg>
+  ) : (
+    <CraftIcon name="check-badge" size={size} />
+  );
+
+/** Renders locked short unlock hints (`1-5 ★★★`, `5-5 Boss`) with quiet muted taupe stars (Ref 10). */
+const LockedHintLabel: React.FC<{ hint: string }> = ({ hint }) => {
+  const starMatch = /^(.*?)\s*(★+)$/.exec(hint.trim());
+  if (!starMatch) {
+    return (
+      <Text style={st.lockedCaptionText} numberOfLines={1}>
+        {hint}
+      </Text>
+    );
+  }
+  const prefix = starMatch[1].trim();
+  const starCount = starMatch[2].length;
+  return (
+    <View style={st.lockedHintInline}>
+      {prefix.length > 0 && (
+        <Text style={st.lockedCaptionText} numberOfLines={1}>
+          {prefix}
+        </Text>
+      )}
+      <View style={st.lockedStarsRow}>
+        {Array.from({ length: starCount }).map((_, idx) => (
+          <MutedTaupeStar key={idx} size={9.5} />
+        ))}
+      </View>
     </View>
   );
 };
@@ -901,12 +1052,10 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
       const target = CHARACTERS_BY_ID[charId];
       if (renderMode === '3d') {
         flashCaption(target ? `3D ${target.name}` : '3D Preview');
-      } else if (target) {
-        flashCaption(
-          rescuedFighterIds.has(charId)
-            ? `Styling ${target.name}`
-            : `Previewing ${target.name} · Rescue in Adventure Mode`
-        );
+      } else if (target && !rescuedFighterIds.has(charId)) {
+        flashCaption(`Previewing ${target.name} · Rescue in Adventure Mode`);
+      } else {
+        setStageCaption('');
       }
     },
     [activeTab, renderMode, rescuedFighterIds, setStoreCharacter, triggerReaction, flashCaption]
@@ -1198,16 +1347,16 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
   const mobileStageInnerW = Math.max(240, mobileContentW - 19);
   const mobilePoseChipW = Math.floor((mobileStageInnerW - 20) / 5);
 
-  const heroSize = isWide ? 192 : isCompactLandscape ? 70 : isUltraNarrow ? 70 : 84;
+  const heroSize = isWide ? 192 : isCompactLandscape ? 66 : isUltraNarrow ? 64 : 74;
   const compactHeroW = Math.min(316, Math.max(244, Math.round((viewportW - insets.left - insets.right - 28) * 0.42)));
   const thumbSize =
     activeTab === 'prop'
-      ? isWide ? 64 : isUltraNarrow ? 48 : 54
-      : isWide ? 76 : isUltraNarrow ? 60 : 70;
-  const noneThumbSize = isWide ? 54 : isUltraNarrow ? 40 : 44;
-  const eyeThumbSize = isWide ? 72 : 50;
-  const gridCardWidth = isWide ? '31.5%' : isUltraNarrow ? '47.5%' : '31.2%';
-  const charPortraitSize = isWide ? 34 : isUltraNarrow ? 18 : 20;
+      ? isWide ? 68 : isUltraNarrow ? 50 : 58
+      : isWide ? 82 : isUltraNarrow ? 64 : 76;
+  const noneThumbSize = isWide ? 56 : isUltraNarrow ? 42 : 48;
+  const eyeThumbSize = isWide ? 72 : 52;
+  const gridCardWidth = isWide ? '31.5%' : isUltraNarrow ? '47.5%' : '31.1%';
+  const charPortraitSize = isWide ? 34 : isUltraNarrow ? 18 : 22;
   const totalSlots = COSMETIC_SLOTS.length;
   const is3DMode = supports3DPreview && renderMode === '3d';
   const resetDisabled = !hasCustomStyle && !activeEmote && !selectedEmotion && !(is3DMode && threeDClip !== 'idle');
@@ -1230,8 +1379,8 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
   const showQuickEmotionBar =
     is3DMode || activeTab === 'emotions' || (viewportW >= 600 && !isCompactLandscape);
   const active3DTrackMeta = THREE_D_TRACKS.find((t) => t.id === threeDTrack) ?? THREE_D_TRACKS[0];
-  const threeDViewportSize = isWide ? 210 : isCompactLandscape ? 82 : isUltraNarrow ? 82 : 98;
-  const mobileStageHeight = isCompactLandscape ? 70 : isUltraNarrow ? 70 : 74;
+  const threeDViewportSize = isWide ? 210 : isCompactLandscape ? 82 : isUltraNarrow ? 82 : 100;
+  const mobileStageHeight = isCompactLandscape ? 72 : isUltraNarrow ? 84 : 98;
 
   const modeTogglePill = supports3DPreview ? (
     <View style={st.modeToggle} testID="style-store-render-mode-toggle">
@@ -1487,6 +1636,11 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
           isSelected && st.charPillSelected,
         ]}
       >
+        {isSelected && (
+          <View pointerEvents="none" style={st.folderTabTexClip}>
+            <PaperTextureLayer tone="cream" opacity={0.28} blendMode="multiply" />
+          </View>
+        )}
         <View
           pointerEvents="none"
           style={[st.folderTabStitch, isSelected && st.folderTabStitchActive]}
@@ -1518,12 +1672,7 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
           </View>
           {!isRescued && (
             <View style={st.charLockIcon} testID={`style-store-char-locked-${char.id}`}>
-              <Icon
-                name="lorc/padlock"
-                size={9}
-                color={isSelected ? INK : '#E9D5A1'}
-                noShadow
-              />
+              <LockedPadlockGlyph size={11} light={!isSelected} />
             </View>
           )}
         </View>
@@ -1621,10 +1770,11 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
 
         <View style={isWide ? st.wideStageBody : st.mobileStageTop}>
           <CardboardShadowbox
-            frameColor="#C8A87A"
-            innerWallColor="#A68252"
+            outerRimColor="#EDE0C9"
+            innerWallColor="#946E42"
             backdropColor={is3DMode ? '#DCEEF7' : stageBackdropSky}
-            bevelDepth={isWide ? 11 : 6}
+            bevelDepth={isWide ? 11 : 7}
+            compactBezel={!isWide}
             stageHeight={isWide ? 210 : mobileStageHeight}
             radius={12}
             style={[
@@ -1705,7 +1855,7 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
                 <Animated.View style={stagePopStyle}>
                   <PaperStandee
                     size={heroSize}
-                    borderPx={2.5}
+                    borderPx={2.6}
                     showStandeeBase
                     baseOffsetY={isWide ? -4 : -2}
                   >
@@ -1734,7 +1884,12 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
             {!isWide && (
               <View style={st.stageHeaderRow}>
                 <View style={st.stageTitleCol}>
-                  <Text style={st.stageCharNameCompact} numberOfLines={1}>
+                  <Text
+                    style={st.stageCharNameCompact}
+                    numberOfLines={1}
+                    adjustsFontSizeToFit
+                    minimumFontScale={0.86}
+                  >
                     {activeCharacter.name}
                   </Text>
                   <Text style={st.stageWornInline} numberOfLines={1}>
@@ -1770,34 +1925,19 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
             )}
 
             <View style={isWide ? st.actionRow : st.actionRowCompact}>
-              <TouchableOpacity
+              <StitchedButton
                 testID="style-store-surprise"
                 onPress={handleSurpriseMe}
-                activeOpacity={0.85}
-                hitSlop={{ top: 5, bottom: 5, left: 4, right: 4 }}
-                accessibilityRole="button"
+                variant="gold"
+                size={isWide ? 'md' : 'sm'}
+                craftIcon="dice"
+                craftIconSize={isWide ? 18 : 16}
+                label={isWide ? 'Surprise Me!' : 'Surprise'}
                 accessibilityLabel={`Surprise outfit for ${activeCharacter.name}`}
-                style={[
-                  st.surpriseBtn,
-                  PAPER_SHADOW.sm,
-                  !isWide && st.surpriseBtnCompact,
-                  !isWide && isUltraNarrow && st.compactBtnNarrow,
-                ]}
-              >
-                <View pointerEvents="none" style={st.btnStitchGold} />
-                <Icon
-                  name="delapouite/rolling-dices"
-                  size={isWide ? 16 : 15}
-                  color={INK}
-                  noShadow
-                />
-                <Text
-                  style={isWide ? st.surpriseBtnText : st.surpriseBtnTextCompact}
-                  numberOfLines={1}
-                >
-                  {isWide ? 'Surprise Me!' : 'Surprise'}
-                </Text>
-              </TouchableOpacity>
+                fullWidth
+                style={st.surpriseBtnWrap}
+                textStyle={isWide ? st.surpriseBtnText : st.surpriseBtnTextCompact}
+              />
 
               <TouchableOpacity
                 testID="style-store-reset"
@@ -1814,8 +1954,11 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
                   resetDisabled && st.resetBtnDisabled,
                 ]}
               >
+                <View pointerEvents="none" style={st.resetTexClip}>
+                  <PaperTextureLayer tone="cream" opacity={0.36} blendMode="multiply" />
+                </View>
                 <View pointerEvents="none" style={st.btnStitchCream} />
-                <Icon name="lorc/recycle" size={16} color={INK} noShadow />
+                <CraftIcon name="recycle" size={17} />
                 {isWide && <Text style={st.resetBtnText}>Reset</Text>}
               </TouchableOpacity>
             </View>
@@ -1910,25 +2053,21 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
           isOn && st.tabBtnActive,
         ]}
       >
+        {isOn && (
+          <View pointerEvents="none" style={st.folderTabTexClip}>
+            <PaperTextureLayer tone="cream" opacity={0.28} blendMode="multiply" />
+          </View>
+        )}
         <View
           pointerEvents="none"
           style={[st.folderTabStitch, isOn && st.folderTabStitchActive]}
         />
-        {t.craftIcon ? (
-          <CraftIcon
-            name={t.craftIcon}
-            size={isWide ? 22 : isUltraNarrow ? 16 : 20}
-            sticker
-            stickerBorderPx={1.2}
-          />
-        ) : (
-          <Icon
-            name={t.icon}
-            size={isWide ? 16 : isUltraNarrow ? 13 : 15}
-            color={isOn ? INK : PAPER.cream}
-            noShadow
-          />
-        )}
+        <CraftIcon
+          name={t.craftIcon ?? 'hat'}
+          size={isWide ? 22 : isUltraNarrow ? 15 : 18}
+          sticker={!isOn}
+          stickerBorderPx={0.85}
+        />
         <Text
           style={[
             st.tabBtnText,
@@ -2036,13 +2175,20 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
                 !activeLoadout?.[activeTab] && st.itemCardEquipped,
               ]}
             >
+              <View pointerEvents="none" style={st.itemCardTexClip}>
+                <PaperTextureLayer
+                  tone="cream"
+                  opacity={!activeLoadout?.[activeTab] ? 0.24 : 0.44}
+                  blendMode="multiply"
+                />
+              </View>
               <View
                 pointerEvents="none"
                 style={[st.itemCardStitch, !activeLoadout?.[activeTab] && st.itemCardStitchEquipped]}
               />
               {!activeLoadout?.[activeTab] && (
                 <View style={st.wornCornerCheck}>
-                  <Icon name="lorc/checked-shield" size={11} color={COLORS.canvasWhite} noShadow />
+                  <TealShieldBadge size={16} />
                 </View>
               )}
               <View style={!isWide ? st.thumbStageCompact : undefined}>
@@ -2120,6 +2266,13 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
                     !unlocked && st.itemCardLocked,
                   ]}
                 >
+                  <View pointerEvents="none" style={st.itemCardTexClip}>
+                    <PaperTextureLayer
+                      tone={unlocked ? 'cream' : 'kraft'}
+                      opacity={isEquipped ? 0.24 : unlocked ? 0.44 : 0.4}
+                      blendMode="multiply"
+                    />
+                  </View>
                   <View
                     pointerEvents="none"
                     style={[
@@ -2130,17 +2283,17 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
                   />
                   {!unlocked && (
                     <View pointerEvents="none" style={st.lockedCornerPadlock}>
-                      <Icon name="lorc/padlock" size={11} color="#5A4A38" noShadow />
+                      <LockedPadlockGlyph size={13} />
                     </View>
                   )}
                   {isNew && (
                     <View style={st.newCornerRibbonWrap} testID={`style-store-new-${item.id}`}>
-                      <PaperRibbon tone="crimson" notches="left" size="xs" label="NEW" textStyle={st.newCornerRibbonText} />
+                      <NewBookmarkRibbon />
                     </View>
                   )}
                   {isEquipped && !isNew && (
                     <View style={st.wornCornerCheck}>
-                      <Icon name="lorc/checked-shield" size={11} color={COLORS.canvasWhite} noShadow />
+                      <CraftIcon name="check-badge" size={18} />
                     </View>
                   )}
                   <View style={[!isWide && st.thumbStageCompact, !unlocked && st.lockedThumbWrap]}>
@@ -2167,10 +2320,7 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
                     )}
                     {!unlocked && (
                       <View style={st.lockedCaptionRow} testID={`style-store-locked-${item.id}`}>
-                        <Icon name="lorc/padlock" size={9.5} color="#5A4A38" noShadow />
-                        <Text style={st.lockedCaptionText} numberOfLines={1}>
-                          {shortHint}
-                        </Text>
+                        <LockedHintLabel hint={shortHint} />
                       </View>
                     )}
                   </View>
@@ -2199,13 +2349,20 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
                 activeEyeStyle === 'default' && st.itemCardEquipped,
               ]}
             >
+              <View pointerEvents="none" style={st.itemCardTexClip}>
+                <PaperTextureLayer
+                  tone="cream"
+                  opacity={activeEyeStyle === 'default' ? 0.24 : 0.44}
+                  blendMode="multiply"
+                />
+              </View>
               <View
                 pointerEvents="none"
                 style={[st.itemCardStitch, activeEyeStyle === 'default' && st.itemCardStitchEquipped]}
               />
               {activeEyeStyle === 'default' && (
                 <View style={st.wornCornerCheck}>
-                  <Icon name="lorc/checked-shield" size={11} color={COLORS.canvasWhite} noShadow />
+                  <CraftIcon name="check-badge" size={18} />
                 </View>
               )}
               <View style={[st.eyeThumbFrame, { width: eyeThumbSize, height: eyeThumbSize }]}>
@@ -2262,6 +2419,13 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
                     !unlocked && st.itemCardLocked,
                   ]}
                 >
+                  <View pointerEvents="none" style={st.itemCardTexClip}>
+                    <PaperTextureLayer
+                      tone={unlocked ? 'cream' : 'kraft'}
+                      opacity={isSelected ? 0.24 : unlocked ? 0.44 : 0.4}
+                      blendMode="multiply"
+                    />
+                  </View>
                   <View
                     pointerEvents="none"
                     style={[
@@ -2272,17 +2436,17 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
                   />
                   {!unlocked && (
                     <View pointerEvents="none" style={st.lockedCornerPadlock}>
-                      <Icon name="lorc/padlock" size={11} color="#6D6356" noShadow />
+                      <LockedPadlockGlyph size={13} />
                     </View>
                   )}
                   {isNew && (
                     <View style={st.newCornerRibbonWrap} testID={`style-store-new-eye-${eye.id}`}>
-                      <PaperRibbon tone="crimson" notches="left" size="xs" label="NEW" textStyle={st.newCornerRibbonText} />
+                      <NewBookmarkRibbon />
                     </View>
                   )}
                   {isSelected && !isNew && (
                     <View style={st.wornCornerCheck}>
-                      <Icon name="lorc/checked-shield" size={11} color={COLORS.canvasWhite} noShadow />
+                      <CraftIcon name="check-badge" size={18} />
                     </View>
                   )}
                   <View style={[st.eyeThumbFrame, { width: eyeThumbSize, height: eyeThumbSize }, !unlocked && st.lockedThumbWrap]}>
@@ -2312,10 +2476,7 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
                   )}
                   {!unlocked && (
                     <View style={st.lockedCaptionRow} testID={`style-store-locked-eye-${eye.id}`}>
-                      <Icon name="lorc/padlock" size={10} color="#78716C" noShadow />
-                      <Text style={st.lockedCaptionText} numberOfLines={1}>
-                        {shortHint}
-                      </Text>
+                      <LockedHintLabel hint={shortHint} />
                     </View>
                   )}
                 </TouchableOpacity>
@@ -2356,7 +2517,11 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
                     style={st.emoteCardMain}
                   >
                     <View style={[st.emoteIconBox, isPlaying && st.emoteIconBoxPlaying, !unlocked && st.lockedThumbWrap]}>
-                      <Icon name={unlocked ? emote.icon : 'lorc/padlock'} size={20} color={INK} noShadow />
+                      {unlocked ? (
+                        <Icon name={emote.icon} size={20} color={INK} noShadow />
+                      ) : (
+                        <CraftIcon name="lock" size={18} />
+                      )}
                     </View>
                     <View style={st.emoteTextCol}>
                       <View style={st.emoteTitleRow}>
@@ -2375,10 +2540,7 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
                         )}
                         {!unlocked && (
                           <View style={st.lockedCaptionRow} testID={`style-store-locked-emote-${emote.id}`}>
-                            <Icon name="lorc/padlock" size={10} color="#78716C" noShadow />
-                            <Text style={st.lockedCaptionText} numberOfLines={1}>
-                              {shortHint}
-                            </Text>
+                            <LockedHintLabel hint={shortHint} />
                           </View>
                         )}
                       </View>
@@ -2395,12 +2557,11 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
                     accessibilityLabel={isFav ? `Unpin ${emote.name}` : `Pin ${emote.name}`}
                     style={[st.favBtn, isFav && st.favBtnOn, !unlocked && st.lockedThumbWrap]}
                   >
-                    <Icon
-                      name={unlocked ? 'lorc/flat-star' : 'lorc/padlock'}
-                      size={16}
-                      color={isFav ? COLORS.actionYellow : '#94A3B8'}
-                      noShadow
-                    />
+                    {unlocked ? (
+                      <CraftIcon name={isFav ? 'star' : 'star-empty'} size={17} />
+                    ) : (
+                      <CraftIcon name="lock" size={15} />
+                    )}
                   </TouchableOpacity>
                 </View>
               );
@@ -2463,7 +2624,7 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
                   >
                     {isOn && (
                       <View style={st.wornCornerCheck}>
-                        <Icon name="lorc/checked-shield" size={11} color={COLORS.canvasWhite} noShadow />
+                        <CraftIcon name="check-badge" size={18} />
                       </View>
                     )}
                     <View style={st.emotionCardTop}>
@@ -2518,8 +2679,8 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
                 : { maxWidth: 560, height: Math.min(availSheetH, 860) },
           ]}
         >
-          {/* Textured dark walnut-kraft construction paper backdrop */}
-          <PaperTextureLayer tone="walnut" opacity={0.82} borderRadius={RADIUS.sheet} />
+          {/* Textured espresso-walnut craft paper backdrop (#3E3228) */}
+          <PaperTextureLayer tone="walnut" opacity={0.92} borderRadius={RADIUS.sheet} />
 
           {/* Stitched Sunny-Gold Header Strip: [icon] STYLE + EARN BY PLAYING 20/76 + crimson swallowtail NEW ribbon + round stitched close */}
           <View
@@ -2529,10 +2690,10 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
               isCompactLandscape && st.headerCompactLandscape,
             ]}
           >
-            <PaperTextureLayer tone="cream" opacity={0.18} blendMode="multiply" />
+            <PaperTextureLayer tone="cream" opacity={0.32} blendMode="multiply" />
             <View pointerEvents="none" style={st.headerStitchTop} />
             <View pointerEvents="none" style={st.headerStitchBottom} />
-            <CraftIcon name="jester" size={isWide ? 28 : 26} sticker />
+            <CraftIcon name="jester" size={isWide ? 28 : 25} />
             <View style={st.headerTitleRow}>
               <Text style={[st.headerTitle, !isWide && st.headerTitleCompact]}>
                 STYLE
@@ -2713,10 +2874,10 @@ const st = StyleSheet.create({
   sheet: {
     position: 'relative',
     width: '100%',
-    backgroundColor: PAPER.walnut,
+    backgroundColor: '#3E3228',
     borderRadius: RADIUS.sheet,
     borderWidth: 2,
-    borderColor: PAPER.walnutBorder,
+    borderColor: '#665341',
     overflow: 'hidden',
   },
   header: {
@@ -2731,15 +2892,15 @@ const st = StyleSheet.create({
   },
   headerScallopWrap: {
     width: '100%',
-    height: 8,
+    height: 9,
     marginTop: -1,
     zIndex: 4,
-    overflow: 'hidden',
+    overflow: 'visible',
   },
   headerCompact: {
-    gap: 8,
+    gap: 6,
     paddingHorizontal: 11,
-    paddingVertical: 6.5,
+    paddingVertical: 7,
   },
   headerCompactLandscape: {
     paddingVertical: 6,
@@ -2954,6 +3115,12 @@ const st = StyleSheet.create({
     marginTop: -1,
     borderRadius: 1,
   },
+  folderTabTexClip: {
+    ...StyleSheet.absoluteFillObject,
+    borderTopLeftRadius: 8.5,
+    borderTopRightRadius: 8.5,
+    overflow: 'hidden',
+  },
   folderTabStitch: {
     position: 'absolute',
     top: 3,
@@ -3046,12 +3213,8 @@ const st = StyleSheet.create({
   },
   charLockIcon: {
     position: 'absolute',
-    right: -3,
-    bottom: -2,
-    width: 13,
-    height: 13,
-    borderRadius: 6.5,
-    backgroundColor: '#3A2E24',
+    right: -4,
+    bottom: -3,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -3146,7 +3309,7 @@ const st = StyleSheet.create({
   mobileStageTop: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    gap: 8,
   },
   mobileStageSide: {
     flex: 1,
@@ -3157,7 +3320,7 @@ const st = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 6,
+    gap: 4,
   },
   stageTitleCol: {
     flex: 1,
@@ -3174,7 +3337,8 @@ const st = StyleSheet.create({
   stageCharNameCompact: {
     fontFamily: DISPLAY_FONT,
     flexShrink: 1,
-    fontSize: 15.5,
+    fontSize: 14.2,
+    letterSpacing: -0.2,
     fontWeight: '900',
     color: INK,
   },
@@ -3216,13 +3380,13 @@ const st = StyleSheet.create({
     minHeight: 224,
   },
   shadowboxMobile: {
-    width: 118,
+    width: 120,
   },
   shadowboxCompactLandscape: {
-    width: 98,
+    width: 100,
   },
   shadowboxUltraNarrow: {
-    width: 98,
+    width: 104,
   },
   shadowboxCavity: {
     flex: 1,
@@ -3288,39 +3452,8 @@ const st = StyleSheet.create({
     flexDirection: 'row',
     gap: 6,
   },
-  surpriseBtn: {
-    position: 'relative',
+  surpriseBtnWrap: {
     flex: 1,
-    minHeight: 38,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    backgroundColor: PAPER.gold,
-    borderRadius: 10,
-    borderWidth: 1.5,
-    borderBottomWidth: 3.5,
-    borderColor: PAPER.goldEdge,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-  },
-  surpriseBtnCompact: {
-    minHeight: 34,
-    borderBottomWidth: 3,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    gap: 5,
-  },
-  btnStitchGold: {
-    position: 'absolute',
-    top: 3,
-    right: 3,
-    bottom: 3,
-    left: 3,
-    borderRadius: 6,
-    borderWidth: 1,
-    borderStyle: 'dashed',
-    borderColor: 'rgba(116, 79, 14, 0.5)',
   },
   btnStitchCream: {
     position: 'absolute',
@@ -3336,7 +3469,7 @@ const st = StyleSheet.create({
   surpriseBtnText: {
     fontFamily: DISPLAY_FONT,
     flexShrink: 1,
-    fontSize: 13,
+    fontSize: 13.5,
     fontWeight: '900',
     letterSpacing: 0.3,
     color: INK,
@@ -3346,34 +3479,38 @@ const st = StyleSheet.create({
     flexShrink: 1,
     fontSize: 12.5,
     fontWeight: '900',
+    letterSpacing: 0.2,
     color: INK,
   },
   resetIconBtn: {
     position: 'relative',
-    width: 34,
-    height: 34,
+    width: 36,
+    height: 36,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 5,
-    backgroundColor: PAPER.creamDeep,
+    backgroundColor: '#F5ECDC',
     borderRadius: 10,
     borderWidth: 1.5,
     borderBottomWidth: 3,
-    borderColor: PAPER.kraftDark,
+    borderColor: '#C5AF8C',
+    borderBottomColor: '#A18A67',
+    overflow: 'hidden',
+  },
+  resetTexClip: {
+    ...StyleSheet.absoluteFillObject,
+    borderRadius: 8.5,
+    overflow: 'hidden',
   },
   resetBtnWide: {
     width: undefined,
     height: undefined,
-    minHeight: 38,
-    paddingHorizontal: 12,
-  },
-  compactBtnNarrow: {
-    paddingHorizontal: 8,
-    gap: 4,
+    minHeight: 44,
+    paddingHorizontal: 14,
   },
   resetBtnDisabled: {
-    opacity: 0.4,
+    opacity: 0.72,
   },
   resetBtnText: {
     fontFamily: BODY_FONT,
@@ -3523,15 +3660,39 @@ const st = StyleSheet.create({
     borderColor: PAPER.goldDark,
     backgroundColor: PAPER.cream,
   },
+  itemCardTexClip: {
+    ...StyleSheet.absoluteFillObject,
+    borderRadius: 9.5,
+    overflow: 'hidden',
+  },
   newCornerRibbonWrap: {
     position: 'absolute',
-    top: 4,
-    right: -2,
+    top: 2,
+    right: -4,
     zIndex: 6,
   },
-  newCornerRibbonText: {
-    fontSize: 8.5,
-    letterSpacing: 0.6,
+  newBookmarkHost: {
+    width: 40,
+    height: 17,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingLeft: 4,
+    paddingBottom: 2.5,
+  },
+  newBookmarkFallback: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: '#D43F39',
+    borderRadius: 3,
+  },
+  newBookmarkText: {
+    fontFamily: DISPLAY_FONT,
+    fontSize: 8.4,
+    fontWeight: '900',
+    letterSpacing: 0.45,
+    color: '#FFFFFF',
+  },
+  mutedStarDot: {
+    backgroundColor: '#7C7062',
   },
   lockedCornerPadlock: {
     position: 'absolute',
@@ -3551,7 +3712,7 @@ const st = StyleSheet.create({
     borderColor: 'rgba(92, 68, 44, 0.24)',
   },
   itemCardStitchEquipped: {
-    borderColor: 'rgba(54, 120, 111, 0.45)',
+    borderColor: 'rgba(41, 105, 106, 0.48)',
   },
   itemCardStitchLocked: {
     borderColor: 'rgba(88, 74, 56, 0.28)',
@@ -3560,13 +3721,7 @@ const st = StyleSheet.create({
     position: 'absolute',
     top: 5,
     right: 5,
-    zIndex: 4,
-    width: 19,
-    height: 19,
-    borderRadius: 10,
-    backgroundColor: '#2E7E74',
-    borderWidth: 1,
-    borderColor: PAPER.stickerWhite,
+    zIndex: 5,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -3596,8 +3751,9 @@ const st = StyleSheet.create({
     color: COLORS.canvasWhite,
   },
   thumbStageCompact: {
-    height: 48,
+    height: 58,
     width: '100%',
+    paddingTop: 3,
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'visible',
@@ -3731,6 +3887,8 @@ const st = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 8,
+    paddingTop: 2,
+    paddingRight: 4,
   },
   itemCard: {
     position: 'relative',
@@ -3748,28 +3906,28 @@ const st = StyleSheet.create({
     ...PAPER_SHADOW.md,
   },
   itemCardCompact: {
-    height: 92,
-    paddingTop: 5,
-    paddingBottom: 5,
-    paddingHorizontal: 4,
+    height: 102,
+    paddingTop: 6,
+    paddingBottom: 6,
+    paddingHorizontal: 5,
     justifyContent: 'space-between',
-    gap: 1,
+    gap: 2,
   },
   itemCardEquipped: {
-    backgroundColor: '#BCE3DE',
-    borderColor: '#4D9A90',
-    borderBottomColor: '#36786F',
+    backgroundColor: '#CDE5DF',
+    borderColor: '#3E8980',
+    borderBottomColor: '#2A6962',
     borderWidth: 2.5,
     borderBottomWidth: 3.5,
   },
   itemCardLocked: {
-    backgroundColor: '#C9BEA8',
-    borderColor: '#AE9F86',
-    borderBottomColor: '#8C7C65',
+    backgroundColor: '#CEC2AE',
+    borderColor: '#AFA088',
+    borderBottomColor: '#8E7F68',
     borderBottomWidth: 3.5,
   },
   lockedThumbWrap: {
-    opacity: 0.78,
+    opacity: 0.84,
   },
   itemNameLocked: {
     color: '#3A2E24',
@@ -3780,6 +3938,19 @@ const st = StyleSheet.create({
     justifyContent: 'center',
     gap: 3,
     maxWidth: '100%',
+  },
+  lockedHintInline: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 2.5,
+    maxWidth: '100%',
+  },
+  lockedStarsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 0.5,
+    flexShrink: 0,
   },
   lockedCaptionText: {
     fontFamily: BODY_FONT,
@@ -3974,39 +4145,41 @@ const st = StyleSheet.create({
   modeToggle: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: PAPER.creamMuted,
+    backgroundColor: '#E5D8BF',
     borderRadius: 999,
     borderWidth: 1.25,
-    borderColor: PAPER.kraftDark,
+    borderColor: '#C2AC8A',
     padding: 2,
     flexShrink: 0,
   },
   modeToggleBtn: {
-    paddingHorizontal: 9,
-    paddingVertical: 3,
+    paddingHorizontal: 7,
+    paddingVertical: 2.5,
     borderRadius: 999,
   },
   modeToggleBtnActive: {
-    backgroundColor: '#1B6B62',
+    backgroundColor: '#FFFDF8',
     borderWidth: 1,
-    borderColor: '#124D46',
+    borderColor: '#C9B493',
+    ...PAPER_SHADOW.sm,
   },
   modeToggleBtn3DActive: {
-    backgroundColor: '#1B6B62',
+    backgroundColor: '#FFFDF8',
     borderWidth: 1,
-    borderColor: '#124D46',
+    borderColor: '#C9B493',
+    ...PAPER_SHADOW.sm,
   },
   modeToggleText: {
     fontSize: 10.5,
     fontWeight: '900',
     fontFamily: MONO_FONT,
-    color: PAPER.inkMuted,
+    color: '#85725C',
   },
   modeToggleTextActive: {
-    color: COLORS.canvasWhite,
+    color: PAPER.ink,
   },
   modeToggleText3DActive: {
-    color: COLORS.canvasWhite,
+    color: PAPER.ink,
   },
   orbitCornerPill: {
     position: 'absolute',

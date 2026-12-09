@@ -17,7 +17,7 @@ import Animated, {
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
-import { Circle, Defs, LinearGradient, Polygon, Stop, Svg } from 'react-native-svg';
+import { Circle, Defs, Line, LinearGradient, Path, Polygon, Rect, Stop, Svg } from 'react-native-svg';
 import Icon, { type IconName } from '@/components/Icon';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { PAPER, PAPER_RIM, PAPER_SHADOW, RADIUS } from '@/utils/colors';
@@ -25,6 +25,7 @@ import { DISPLAY_FONT } from '@/utils/fonts';
 import { BTN_PRESS, EASE, SPRING, STAYS } from '@/utils/motion';
 import { PaperTextureLayer } from '@/utils/paperTextures';
 import { WEB_POINTER, WEB_TAP_CLEAN } from '@/utils/webStyle';
+import { CraftIcon, type CraftIconName } from './CraftIcons';
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
@@ -49,17 +50,27 @@ export interface StitchedButtonProps {
   variant?: StitchedButtonVariant;
   /** Size preset (`'sm'` adds generous `hitSlop` to keep >= 44px touch targets). Defaults to `'md'`. */
   size?: StitchedButtonSize;
-  /** Leading registered icon. */
+  /** Leading cel-shaded CraftIcon (preferred over monochrome `icon`). */
+  craftIcon?: CraftIconName;
+  /** Size override for `craftIcon` / `rightCraftIcon`. */
+  craftIconSize?: number;
+  /** Trailing cel-shaded CraftIcon (preferred over `rightIcon`). */
+  rightCraftIcon?: CraftIconName;
+  /** Alias for `rightCraftIcon`. */
+  craftIconRight?: CraftIconName;
+  /** Leading registered monochrome icon (100% backward-compatible). */
   icon?: IconName;
-  /** Trailing registered icon. */
+  /** Trailing registered monochrome icon (100% backward-compatible). */
   rightIcon?: IconName;
   /** Render fine 1px inset dashed saddle-stitching. Defaults to `true`. */
   stitched?: boolean;
-  /** Pin left & right inner margins with dimensional shaded antique-brass craft brads/pins. */
+  /** Pin left & right edges with authentic angled metallic silver wire staples & tiny paper puncture shadows. */
   staples?: boolean;
+  /** Render a folded bottom-right dog-ear corner tab (like `Unequip` in Weapon Belt). */
+  dogEar?: boolean;
   /** Add double-layered warm kraft/cream paper backing frame behind hero CTAs (like Briefing FIGHT!). */
   notched?: boolean;
-  /** Render as a sculpted notched hexagonal golden ribbon plaque with antique-brass brads (`t1_out_05.jpg`). Defaults to `false`. */
+  /** Render as a sculpted notched hexagonal Sunny Yellow ribbon plaque. Defaults to `false`. */
   notchedPlaque?: boolean;
   /** Stretch horizontally to fill parent width. */
   fullWidth?: boolean;
@@ -79,82 +90,90 @@ interface ButtonSpec {
   text: string;
   stitch: string;
   rim: string;
+  dogEarBack: string;
   isDark?: boolean;
 }
 
 const BUTTON_SPECS: Record<StitchedButtonVariant, ButtonSpec> = {
   gold: {
-    bg: '#E8B84A',
-    topSheen: 'rgba(255, 232, 162, 0.34)',
-    bottomShade: 'rgba(180, 122, 20, 0.24)',
-    border: '#B8831E',
-    ledge: '#9E6C16',
+    bg: PAPER.gold,
+    topSheen: 'rgba(255, 250, 214, 0.42)',
+    bottomShade: 'rgba(196, 134, 14, 0.22)',
+    border: PAPER.goldDark,
+    ledge: PAPER.goldEdge,
     text: PAPER.ink,
-    stitch: '#9D6E22',
-    rim: 'rgba(255, 249, 230, 0.72)',
+    stitch: '#9A6914',
+    rim: 'rgba(255, 253, 240, 0.85)',
+    dogEarBack: '#DFB022',
   },
   teal: {
     bg: PAPER.teal,
-    topSheen: 'rgba(180, 238, 228, 0.14)',
-    bottomShade: 'rgba(12, 42, 38, 0.22)',
+    topSheen: 'rgba(190, 242, 236, 0.14)',
+    bottomShade: 'rgba(10, 38, 38, 0.24)',
     border: PAPER.tealDark,
-    ledge: '#0F3630',
+    ledge: '#113839',
     text: '#FFFFFF',
     stitch: PAPER.stitchLight,
-    rim: 'rgba(196, 240, 232, 0.24)',
+    rim: 'rgba(204, 244, 238, 0.28)',
+    dogEarBack: '#1D5455',
     isDark: true,
   },
   cream: {
     bg: PAPER.cream,
-    topSheen: 'rgba(255, 253, 246, 0.35)',
-    bottomShade: 'rgba(140, 108, 68, 0.1)',
-    border: '#BCA584',
-    ledge: '#9E825B',
+    topSheen: 'rgba(255, 254, 248, 0.42)',
+    bottomShade: 'rgba(140, 108, 68, 0.11)',
+    border: '#BCA380',
+    ledge: '#9B7F58',
     text: PAPER.ink,
-    stitch: '#B59E7D',
-    rim: PAPER_RIM.light,
+    stitch: '#B29976',
+    rim: 'rgba(255, 253, 245, 0.85)',
+    dogEarBack: '#E4D4B8',
   },
   kraft: {
     bg: PAPER.kraft,
-    topSheen: 'rgba(255, 246, 224, 0.24)',
-    bottomShade: 'rgba(104, 74, 42, 0.14)',
+    topSheen: 'rgba(255, 246, 224, 0.26)',
+    bottomShade: 'rgba(104, 74, 42, 0.16)',
     border: PAPER.kraftRim,
     ledge: PAPER.corrugated,
     text: PAPER.ink,
     stitch: PAPER.stitchDark,
     rim: PAPER_RIM.light,
+    dogEarBack: '#BF9E70',
   },
   dark: {
     bg: PAPER.walnut,
-    topSheen: 'rgba(255, 244, 224, 0.08)',
-    bottomShade: 'rgba(0, 0, 0, 0.24)',
+    topSheen: 'rgba(255, 244, 224, 0.09)',
+    bottomShade: 'rgba(0, 0, 0, 0.26)',
     border: PAPER.ink,
-    ledge: '#201812',
+    ledge: '#1F1711',
     text: PAPER.cream,
     stitch: PAPER.stitchLight,
     rim: PAPER_RIM.dark,
+    dogEarBack: '#31251D',
     isDark: true,
   },
   crimson: {
     bg: PAPER.crimson,
-    topSheen: 'rgba(255, 210, 204, 0.18)',
+    topSheen: 'rgba(255, 214, 208, 0.2)',
     bottomShade: 'rgba(92, 18, 14, 0.22)',
     border: PAPER.crimsonDark,
-    ledge: '#701916',
+    ledge: '#721B17',
     text: '#FFFFFF',
     stitch: PAPER.stitchLight,
-    rim: 'rgba(255, 220, 215, 0.28)',
+    rim: 'rgba(255, 224, 220, 0.3)',
+    dogEarBack: '#A2312B',
     isDark: true,
   },
   terracotta: {
     bg: '#C24E1A',
-    topSheen: 'rgba(255, 218, 190, 0.18)',
+    topSheen: 'rgba(255, 218, 190, 0.2)',
     bottomShade: 'rgba(90, 28, 6, 0.22)',
     border: '#8E350E',
     ledge: '#662307',
     text: '#FFFFFF',
     stitch: PAPER.stitchLight,
-    rim: 'rgba(255, 225, 200, 0.28)',
+    rim: 'rgba(255, 225, 200, 0.3)',
+    dogEarBack: '#9E3C12',
     isDark: true,
   },
 };
@@ -164,8 +183,8 @@ const SIZE_SPECS: Record<
   { minH: number; padV: number; padH: number; fontSize: number; iconSize: number; ledge: number; hitSlop: number }
 > = {
   sm: { minH: 34, padV: 6, padH: 12, fontSize: 12.5, iconSize: 14, ledge: 2.5, hitSlop: 6 },
-  md: { minH: 44, padV: 10, padH: 18, fontSize: 15, iconSize: 17, ledge: 3, hitSlop: 4 },
-  lg: { minH: 52, padV: 13, padH: 24, fontSize: 18, iconSize: 20, ledge: 3.5, hitSlop: 4 },
+  md: { minH: 44, padV: 10, padH: 18, fontSize: 15, iconSize: 17, ledge: 3.5, hitSlop: 4 },
+  lg: { minH: 52, padV: 13, padH: 24, fontSize: 18, iconSize: 20, ledge: 4, hitSlop: 4 },
 };
 
 function isSvgEl(comp: unknown): boolean {
@@ -177,10 +196,11 @@ function isSvgEl(comp: unknown): boolean {
 }
 
 /**
- * Tactile stitched papercraft button with matte honey-gold shading, clean 3px
- * bottom thickness lip, fine 1px dashed saddle-stitching, interruptible spring
- * rebound, dimensional shaded brass brads, and optional sculpted hexagonal
- * `notchedPlaque` silhouette for hero `FIGHT!` ribbons.
+ * Tactile stitched papercraft button with sunlit textured cardstock fill,
+ * crisp 3.5px cardboard thickness ledge, tight dashed inner seam, interruptible
+ * spring rebound, authentic angled metallic silver wire staples (`staples`),
+ * optional folded dog-ear corner (`dogEar`), optional `craftIcon`, and sculpted
+ * hexagonal `notchedPlaque` silhouette for hero `FIGHT!` ribbons.
  */
 export const StitchedButton: React.FC<StitchedButtonProps> = ({
   label,
@@ -188,10 +208,15 @@ export const StitchedButton: React.FC<StitchedButtonProps> = ({
   onPress,
   variant = 'gold',
   size = 'md',
+  craftIcon,
+  craftIconSize,
+  rightCraftIcon,
+  craftIconRight,
   icon,
   rightIcon,
   stitched = true,
   staples = false,
+  dogEar = false,
   notched = false,
   notchedPlaque = false,
   fullWidth = false,
@@ -208,9 +233,15 @@ export const StitchedButton: React.FC<StitchedButtonProps> = ({
   const spec = BUTTON_SPECS[variant];
   const sz = SIZE_SPECS[size];
   const pushY = size === 'sm' ? BTN_PRESS.smallTranslateY : BTN_PRESS.translateY;
+  const resolvedRightCraft = rightCraftIcon ?? craftIconRight;
+  const resolvedCraftSize = craftIconSize ?? sz.iconSize + 3;
+
   const hasSvg = isSvgEl(Svg);
   const hasCircle = isSvgEl(Circle);
   const hasPolygon = isSvgEl(Polygon);
+  const hasRect = isSvgEl(Rect);
+  const hasLine = isSvgEl(Line);
+  const hasPath = isSvgEl(Path);
   const hasGradient = isSvgEl(Defs) && isSvgEl(LinearGradient) && isSvgEl(Stop);
 
   useEffect(() => {
@@ -269,24 +300,95 @@ export const StitchedButton: React.FC<StitchedButtonProps> = ({
     right: sz.hitSlop,
   };
 
-  const renderBrassBrad = (side: 'left' | 'right', inset = 8) => (
-    <View
-      pointerEvents="none"
-      style={[styles.brad, side === 'left' ? { left: inset } : { right: inset }]}
-    >
-      {hasSvg && hasCircle ? (
-        <Svg width={12} height={12} viewBox="0 0 12 12">
-          <Circle cx={6.3} cy={7.1} r={4.1} fill={PAPER.ink} fillOpacity={0.32} />
-          <Circle cx={6} cy={6} r={4.1} fill="#7B5416" />
-          <Circle cx={5.8} cy={5.8} r={3.2} fill="#D8A234" />
-          <Circle cx={5.1} cy={5.0} r={1.85} fill="#F7D87A" />
-          <Circle cx={4.6} cy={4.5} r={0.75} fill="#FFFDF4" />
-        </Svg>
-      ) : (
-        <View style={styles.bradFallback} />
-      )}
-    </View>
-  );
+  /** Authentic angled metallic silver wire staple with tiny dark paper puncture pinholes & specular gleam. */
+  const renderWireStaple = (side: 'left' | 'right', offset = -4) => {
+    const tilt = side === 'left' ? '-18deg' : '-16deg';
+    const gradId = `sb-st-${side}-${safeId}`;
+    return (
+      <View
+        pointerEvents="none"
+        style={[
+          styles.stapleHost,
+          side === 'left' ? { left: offset } : { right: offset },
+          { transform: [{ rotate: tilt }] },
+        ]}
+      >
+        {hasSvg && hasRect && hasCircle ? (
+          <Svg width={20} height={10} viewBox="0 0 20 10">
+            {hasGradient && (
+              <Defs>
+                <LinearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
+                  <Stop offset="0" stopColor="#F5F8FA" />
+                  <Stop offset="0.45" stopColor="#C3CDD4" />
+                  <Stop offset="0.82" stopColor="#859099" />
+                  <Stop offset="1" stopColor="#606A73" />
+                </LinearGradient>
+              </Defs>
+            )}
+            {/* Tiny dark paper puncture pinholes where the staple legs pierce the cardstock */}
+            <Circle cx={2.4} cy={5.1} r={1.45} fill="#3F2B16" fillOpacity={0.72} />
+            <Circle cx={17.6} cy={5.1} r={1.45} fill="#3F2B16" fillOpacity={0.72} />
+            {/* Warm cast drop shadow underneath raised steel wire bar */}
+            <Rect
+              x={2.1}
+              y={4.4}
+              width={15.8}
+              height={3.2}
+              rx={1.4}
+              fill={PAPER.ink}
+              fillOpacity={0.34}
+            />
+            {/* Brushed metallic silver wire bar */}
+            <Rect
+              x={1.8}
+              y={3.1}
+              width={16.4}
+              height={3.1}
+              rx={1.35}
+              fill={hasGradient ? `url(#${gradId})` : '#C3CDD4'}
+              stroke="#535D66"
+              strokeWidth={0.7}
+            />
+            {/* Razor-crisp top steel specular gleam */}
+            {hasLine && (
+              <Line
+                x1={3.4}
+                y1={4.0}
+                x2={16.6}
+                y2={4.0}
+                stroke="#FFFFFF"
+                strokeOpacity={0.85}
+                strokeWidth={0.75}
+                strokeLinecap="round"
+              />
+            )}
+          </Svg>
+        ) : (
+          <View style={styles.stapleFallback} />
+        )}
+      </View>
+    );
+  };
+
+  const renderLeadingIcon = () => {
+    if (craftIcon) {
+      return <CraftIcon name={craftIcon} size={resolvedCraftSize} />;
+    }
+    if (icon) {
+      return <Icon name={icon} size={sz.iconSize} color={spec.text} noShadow />;
+    }
+    return null;
+  };
+
+  const renderTrailingIcon = () => {
+    if (resolvedRightCraft) {
+      return <CraftIcon name={resolvedRightCraft} size={resolvedCraftSize} />;
+    }
+    if (rightIcon) {
+      return <Icon name={rightIcon} size={sz.iconSize} color={spec.text} noShadow />;
+    }
+    return null;
+  };
 
   // Sculpted notched hexagonal ribbon plaque mode (100% optional, default false)
   if (notchedPlaque && hasSvg && hasPolygon) {
@@ -322,15 +424,15 @@ export const StitchedButton: React.FC<StitchedButtonProps> = ({
             },
           ]}
         >
-          {/* Layered hexagonal paper mat + sculpted honey-gold ribbon face */}
+          {/* Layered hexagonal cream cut-paper mat + sunlit Sunny Yellow ribbon face */}
           <View pointerEvents="none" style={StyleSheet.absoluteFillObject}>
             <Svg width="100%" height="100%" viewBox="0 0 240 56" preserveAspectRatio="none">
               {hasGradient && (
                 <Defs>
                   <LinearGradient id={`sb-plaque-${safeId}`} x1="0" y1="0" x2="0" y2="1">
-                    <Stop offset="0" stopColor={variant === 'gold' ? '#F5CE62' : spec.bg} />
-                    <Stop offset="0.55" stopColor={spec.bg} />
-                    <Stop offset="1" stopColor={variant === 'gold' ? '#D69A26' : spec.border} />
+                    <Stop offset="0" stopColor={variant === 'gold' ? '#FFE46B' : spec.bg} />
+                    <Stop offset="0.52" stopColor={spec.bg} />
+                    <Stop offset="1" stopColor={variant === 'gold' ? '#DFA41C' : spec.border} />
                   </LinearGradient>
                 </Defs>
               )}
@@ -339,26 +441,26 @@ export const StitchedButton: React.FC<StitchedButtonProps> = ({
               <Polygon
                 points="18,6 222,6 238,29 222,52 18,52 2,29"
                 fill={PAPER.ink}
-                fillOpacity={0.22}
-                transform="translate(0, 2.5)"
+                fillOpacity={0.24}
+                transform="translate(0, 2.6)"
               />
-              {/* Outer cream-kraft notched cardstock mat */}
+              {/* Outer cream-white die-cut notched cardstock mat */}
               <Polygon
                 points="17,3 223,3 238,26.5 223,50 17,50 2,26.5"
-                fill={PAPER.cream}
-                stroke="#C5AF8E"
+                fill={PAPER.stickerWhite}
+                stroke="#C9B390"
                 strokeWidth={1.3}
                 strokeLinejoin="round"
               />
-              {/* Sculpted bottom thickness ledge */}
+              {/* Sculpted 3.5px bottom thickness ledge */}
               <Polygon
-                points="21,11 219,11 232,29.5 219,48 21,48 8,29.5"
+                points="21,11.5 219,11.5 232,29.8 219,48.5 21,48.5 8,29.8"
                 fill={spec.ledge}
                 stroke={spec.ledge}
                 strokeWidth={1}
                 strokeLinejoin="round"
               />
-              {/* Main hexagonal honey-gold face */}
+              {/* Main hexagonal Sunny Yellow face */}
               <Polygon
                 points="21,7 219,7 232,26 219,44.5 21,44.5 8,26"
                 fill={hasGradient ? `url(#sb-plaque-${safeId})` : spec.bg}
@@ -380,11 +482,15 @@ export const StitchedButton: React.FC<StitchedButtonProps> = ({
             </Svg>
           </View>
 
-          {renderBrassBrad('left', 14)}
-          {renderBrassBrad('right', 14)}
+          {staples && (
+            <>
+              {renderWireStaple('left', 4)}
+              {renderWireStaple('right', 4)}
+            </>
+          )}
 
           <View style={styles.contentRow}>
-            {icon ? <Icon name={icon} size={sz.iconSize} color={spec.text} /> : null}
+            {renderLeadingIcon()}
             {children ?? (
               <Text
                 numberOfLines={1}
@@ -400,7 +506,7 @@ export const StitchedButton: React.FC<StitchedButtonProps> = ({
                 {label}
               </Text>
             )}
-            {rightIcon ? <Icon name={rightIcon} size={sz.iconSize} color={spec.text} /> : null}
+            {renderTrailingIcon()}
           </View>
         </View>
       </AnimatedPressable>
@@ -427,7 +533,7 @@ export const StitchedButton: React.FC<StitchedButtonProps> = ({
         animStyle,
       ]}
     >
-      {/* Optional double-layered warm kraft backing mat behind notched buttons (zero white halo) */}
+      {/* Optional double-layered warm cream/kraft cut-paper backing mat behind notched hero CTAs */}
       {notched && (
         <View
           pointerEvents="none"
@@ -447,7 +553,7 @@ export const StitchedButton: React.FC<StitchedButtonProps> = ({
           {
             minHeight: sz.minH,
             paddingVertical: sz.padV,
-            paddingHorizontal: staples ? Math.max(sz.padH, 26) : sz.padH,
+            paddingHorizontal: staples ? Math.max(sz.padH, 28) : sz.padH,
             backgroundColor: spec.bg,
             borderColor: spec.border,
             borderBottomWidth: sz.ledge,
@@ -459,7 +565,7 @@ export const StitchedButton: React.FC<StitchedButtonProps> = ({
       >
         <PaperTextureLayer
           tone={variant === 'kraft' ? 'kraft' : 'cream'}
-          opacity={Platform.OS === 'web' ? (spec.isDark ? 0.18 : 0.3) : 0.14}
+          opacity={Platform.OS === 'web' ? (spec.isDark ? 0.22 : 0.32) : 0.16}
           blendMode="multiply"
         />
 
@@ -480,15 +586,25 @@ export const StitchedButton: React.FC<StitchedButtonProps> = ({
           />
         )}
 
-        {staples && (
-          <>
-            {renderBrassBrad('left', 8)}
-            {renderBrassBrad('right', 8)}
-          </>
+        {/* Optional folded bottom-right dog-ear corner (Ref 03 Unequip tab) */}
+        {dogEar && hasSvg && hasPath && (
+          <View pointerEvents="none" style={styles.dogEarWrap}>
+            <Svg width={14} height={14} viewBox="0 0 14 14">
+              <Path d="M 3 14 L 14 14 L 14 3 Z" fill={PAPER.kraftTray} />
+              <Path d="M 1 14 Q 6 9 14 1 L 14 4 L 4 14 Z" fill={PAPER.ink} fillOpacity={0.18} />
+              <Path
+                d="M 3 14 Q 4.4 7.5 4.8 4.8 Q 8.5 4.4 14 3 Z"
+                fill={spec.dogEarBack}
+                stroke={spec.border}
+                strokeWidth={0.85}
+                strokeLinejoin="round"
+              />
+            </Svg>
+          </View>
         )}
 
         <View style={styles.contentRow}>
-          {icon ? <Icon name={icon} size={sz.iconSize} color={spec.text} /> : null}
+          {renderLeadingIcon()}
           {children ?? (
             <Text
               numberOfLines={1}
@@ -504,9 +620,17 @@ export const StitchedButton: React.FC<StitchedButtonProps> = ({
               {label}
             </Text>
           )}
-          {rightIcon ? <Icon name={rightIcon} size={sz.iconSize} color={spec.text} /> : null}
+          {renderTrailingIcon()}
         </View>
       </View>
+
+      {/* Authentic angled metallic silver wire staples piercing left & right button edges */}
+      {staples && (
+        <>
+          {renderWireStaple('left', -4)}
+          {renderWireStaple('right', -4)}
+        </>
+      )}
     </AnimatedPressable>
   );
 };
@@ -515,6 +639,7 @@ const styles = StyleSheet.create({
   wrapper: {
     position: 'relative',
     alignSelf: 'flex-start',
+    overflow: 'visible',
   },
   fullWidth: {
     alignSelf: 'stretch',
@@ -524,6 +649,7 @@ const styles = StyleSheet.create({
     position: 'relative',
     alignItems: 'center',
     justifyContent: 'center',
+    overflow: 'visible',
   },
   notchedMat: {
     position: 'absolute',
@@ -531,9 +657,9 @@ const styles = StyleSheet.create({
     bottom: -3.5,
     left: -4.5,
     right: -4.5,
-    backgroundColor: PAPER.kraftTray,
+    backgroundColor: PAPER.stickerWhite,
     borderWidth: 1.25,
-    borderColor: '#B89C74',
+    borderColor: '#C5AC86',
   },
   buttonFace: {
     position: 'relative',
@@ -555,7 +681,7 @@ const styles = StyleSheet.create({
     bottom: 0,
     left: 0,
     right: 0,
-    height: '38%',
+    height: '36%',
     zIndex: 2,
   },
   topRim: {
@@ -576,6 +702,14 @@ const styles = StyleSheet.create({
     borderStyle: 'dashed',
     zIndex: 5,
   },
+  dogEarWrap: {
+    position: 'absolute',
+    right: 0,
+    bottom: 0,
+    width: 14,
+    height: 14,
+    zIndex: 7,
+  },
   contentRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -590,23 +724,23 @@ const styles = StyleSheet.create({
     fontWeight: '900',
     letterSpacing: 0.9,
   },
-  brad: {
+  stapleHost: {
     position: 'absolute',
     top: '50%',
-    marginTop: -6,
-    width: 12,
-    height: 12,
+    marginTop: -5,
+    width: 20,
+    height: 10,
     alignItems: 'center',
     justifyContent: 'center',
-    zIndex: 7,
+    zIndex: 9,
   },
-  bradFallback: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: '#D8A234',
-    borderWidth: 1,
-    borderColor: '#7B5416',
+  stapleFallback: {
+    width: 14,
+    height: 3.5,
+    borderRadius: 1.5,
+    backgroundColor: '#C3CDD4',
+    borderWidth: 0.75,
+    borderColor: '#535D66',
   },
 });
 

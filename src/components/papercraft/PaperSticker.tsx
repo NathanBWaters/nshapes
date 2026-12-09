@@ -1,25 +1,26 @@
 import React, { memo, useMemo } from 'react';
 import { Platform, StyleProp, StyleSheet, View, ViewStyle } from 'react-native';
 
-export const PAPER_STICKER_BORDER_COLOR = '#FBF8F1';
-export const PAPER_STICKER_SHADOW_COLOR = 'rgba(44, 30, 18, 0.24)';
+export const PAPER_STICKER_BORDER_COLOR = '#FFFFFF';
+export const PAPER_STICKER_SHADOW_COLOR = 'rgba(44, 30, 18, 0.30)';
 
 /**
  * Builds a mathematically balanced 8-direction alpha-contour CSS `filter: drop-shadow(...)`
- * string whose Minkowski sum forms a crisp, uniform octagonal die-cut border of exact
- * radius `borderPx` (avoiding the ~2.4x corner bloat of naive chained drop-shadows),
- * followed by a warm paper elevation drop shadow behind the die-cut silhouette.
+ * string whose Minkowski sum forms a crisp, uniform octagonal pure-white die-cut border
+ * of exact radius `borderPx` (so small badges & climber portraits stay razor-clean with
+ * zero puffy halo bloat), followed by a warm umber tabletop elevation drop shadow.
  */
 export function buildPaperStickerWebFilter(
-  borderPx = 2.5,
+  borderPx = 2.6,
   borderColor = PAPER_STICKER_BORDER_COLOR,
   shadowColor = PAPER_STICKER_SHADOW_COLOR,
   showShadow = true
 ): string {
   const safeBorder = Math.max(0.5, Math.min(8, borderPx));
   // Regular octagon via Minkowski sum of 4 centered segments (cardinal + 45° diagonals):
-  // reach along all 8 principal directions = s * (1 + sqrt(2)) = 2.41421356 * s.
-  const s = Number((safeBorder / 2.41421356).toFixed(2));
+  // exact reach along all 8 directions = s * (1 + sqrt(2)) = 2.41421356 * s.
+  // Keeping small-sticker steps proportional prevents puffy halos on <=54px portraits & tab icons!
+  const s = Math.max(0.45, Number((safeBorder / 2.41421356).toFixed(2)));
   const d = Number((s * 0.70710678).toFixed(2));
 
   const outline =
@@ -36,18 +37,18 @@ export function buildPaperStickerWebFilter(
     return outline;
   }
 
-  const shadowY = Math.max(1.5, Number((safeBorder * 0.95).toFixed(2)));
-  const shadowBlur = Math.max(2, Number((safeBorder * 1.4).toFixed(2)));
+  const shadowY = Math.max(1.4, Number((safeBorder * 0.8).toFixed(2)));
+  const shadowBlur = Math.max(1.8, Number((safeBorder * 1.1).toFixed(2)));
   return `${outline} drop-shadow(0px ${shadowY}px ${shadowBlur}px ${shadowColor})`;
 }
 
 export interface PaperStickerProps {
   children: React.ReactNode;
-  /** Uniform off-white die-cut border thickness in px (default `2.5`). */
+  /** Uniform pure-white die-cut border thickness in px (default `3.0`). */
   borderPx?: number;
-  /** Die-cut cardstock rim color (default `'#FBF8F1'`). */
+  /** Die-cut cardstock rim color (default `'#FFFFFF'`). */
   borderColor?: string;
-  /** Soft warm paper elevation drop-shadow color (default `'rgba(44, 30, 18, 0.24)'`). */
+  /** Warm paper elevation drop-shadow color (default `'rgba(44, 30, 18, 0.34)'`). */
   shadowColor?: string;
   /** Include warm elevation shadow behind the die-cut border (default `true`). */
   showShadow?: boolean;
@@ -68,12 +69,12 @@ export interface PaperStickerProps {
 
 /**
  * Wraps any 2D artwork (SVG fighters, SVG/WebP enemies, weapons, cosmetics, badges)
- * in a crisp uniform off-white die-cut sticker border (`#FBF8F1`) with warm tabletop
+ * in a crisp uniform pure-white die-cut sticker border (`#FFFFFF`) with warm tabletop
  * elevation shadow and zero internal seams across overlapping cosmetic layers.
  */
 export const PaperSticker: React.FC<PaperStickerProps> = memo(function PaperSticker({
   children,
-  borderPx = 2.5,
+  borderPx = 2.6,
   borderColor = PAPER_STICKER_BORDER_COLOR,
   shadowColor = PAPER_STICKER_SHADOW_COLOR,
   showShadow = true,
@@ -105,7 +106,7 @@ export const PaperSticker: React.FC<PaperStickerProps> = memo(function PaperStic
   if (Platform.OS === 'web') {
     // Transparent bleed around all 4 sides prevents Safari/Chromium filter clipping
     // while keeping the outer layout box pixel-for-pixel identical to the wrapped child.
-    const pad = Math.ceil(borderPx + (showShadow ? 6 : 3));
+    const pad = Math.ceil(borderPx * 1.35 + (showShadow ? 8 : 4));
 
     if (fill) {
       return (
@@ -209,9 +210,9 @@ const styles = StyleSheet.create({
   },
   nativePaperShadow: {
     shadowColor: '#2C1E12',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.24,
-    shadowRadius: 3.2,
+    shadowOffset: { width: 0, height: 2.2 },
+    shadowOpacity: 0.3,
+    shadowRadius: 3.6,
   },
 });
 

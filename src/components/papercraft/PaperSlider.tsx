@@ -9,8 +9,9 @@ import {
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
-import { PAPER, PAPER_SHADOW } from '@/utils/colors';
+import { PAPER, PAPER_RIM, PAPER_SHADOW } from '@/utils/colors';
 import { BODY_FONT, MONO_FONT } from '@/utils/fonts';
+import { PaperTextureLayer } from '@/utils/paperTextures';
 import { WEB_POINTER, WEB_TAP_CLEAN } from '@/utils/webStyle';
 
 export interface PaperSliderProps {
@@ -154,6 +155,7 @@ export const PaperSlider: React.FC<PaperSliderProps> = ({
             pressed && styles.stepBtnPressed,
           ]}
         >
+          <View pointerEvents="none" style={styles.stepTopRim} />
           <View pointerEvents="none" style={styles.stepStitch} />
           <View style={styles.minusBar} />
         </Pressable>
@@ -167,6 +169,7 @@ export const PaperSlider: React.FC<PaperSliderProps> = ({
         style={[!disabled && WEB_POINTER, styles.trackTouchArea]}
       >
         <View style={styles.trackOuter}>
+          <PaperTextureLayer tone="kraft" opacity={0.28} blendMode="multiply" borderRadius={999} />
           {/* Recessed inner track */}
           <View style={styles.trackSlot}>
             <View style={[styles.trackFill, { width: `${Math.round(ratio * 100)}%` }]} />
@@ -212,6 +215,7 @@ export const PaperSlider: React.FC<PaperSliderProps> = ({
             pressed && styles.stepBtnPressed,
           ]}
         >
+          <View pointerEvents="none" style={styles.stepTopRim} />
           <View pointerEvents="none" style={styles.stepStitch} />
           <View style={styles.plusWrap}>
             <View style={styles.minusBar} />
@@ -222,6 +226,7 @@ export const PaperSlider: React.FC<PaperSliderProps> = ({
 
       {showValueBadge && (
         <View style={styles.valueBadge}>
+          <PaperTextureLayer tone="cream" opacity={0.34} blendMode="multiply" borderRadius={6} />
           <Text numberOfLines={1} style={styles.valueText}>
             {displayValue}
           </Text>
@@ -256,9 +261,20 @@ const styles = StyleSheet.create({
     backgroundColor: PAPER.cream,
     borderWidth: 1.5,
     borderColor: PAPER.kraftDark,
+    borderBottomWidth: 2.5,
+    borderBottomColor: PAPER.kraftRim,
     alignItems: 'center',
     justifyContent: 'center',
     position: 'relative',
+    overflow: 'hidden',
+  },
+  stepTopRim: {
+    position: 'absolute',
+    top: 0,
+    left: 2,
+    right: 2,
+    height: 1,
+    backgroundColor: PAPER_RIM.light,
   },
   stepBtnDisabled: {
     opacity: 0.45,
@@ -321,7 +337,7 @@ const styles = StyleSheet.create({
   trackFill: {
     height: '100%',
     borderRadius: 999,
-    backgroundColor: PAPER.kraft,
+    backgroundColor: PAPER.gold,
   },
   trackStitch: {
     position: 'absolute',
@@ -359,13 +375,15 @@ const styles = StyleSheet.create({
     backgroundColor: PAPER.cream,
   },
   valueBadge: {
+    position: 'relative',
+    overflow: 'hidden',
     minWidth: 46,
     paddingHorizontal: 6,
     paddingVertical: 4,
     borderRadius: 6,
     backgroundColor: PAPER.creamDeep,
     borderWidth: 1,
-    borderColor: '#D6C6AC',
+    borderColor: '#CBB694',
     alignItems: 'center',
     justifyContent: 'center',
   },

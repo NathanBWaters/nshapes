@@ -9,7 +9,6 @@ export const ADVENTURE_GAMBLE_WEAPON_RELICS: Record<string, WeaponRelic> = {
     tapStyle: 'vitality',
     art: (trim) => (
     <Svg width="100%" height="100%" viewBox="0 0 100 100">
-      <Circle cx={50} cy={50} r={36} fill="#16A34A" opacity={0.16} />
       {/* Thorn spikes radiating out of the bramble */}
       <G fill="#FDE68A" stroke={STROKE} strokeWidth={2.4} strokeLinejoin="round">
         <Polygon points="44,18 50,6 54,19" />
@@ -64,7 +63,6 @@ export const ADVENTURE_GAMBLE_WEAPON_RELICS: Record<string, WeaponRelic> = {
     tapStyle: 'chrono',
     art: (trim) => (
     <Svg width="100%" height="100%" viewBox="0 0 100 100">
-      <Circle cx={50} cy={50} r={36} fill="#F59E0B" opacity={0.18} />
       {/* Diagonal key shaft: rusty upper half, gold lower half */}
       <Line x1={38} y1={38} x2={84} y2={84} stroke={STROKE} strokeWidth={15} strokeLinecap="round" />
       <Line x1={40} y1={40} x2={61} y2={61} stroke="#C2410C" strokeWidth={9} strokeLinecap="round" />
@@ -120,7 +118,6 @@ export const ADVENTURE_GAMBLE_WEAPON_RELICS: Record<string, WeaponRelic> = {
     tapStyle: 'connector',
     art: (trim) => (
     <Svg width="100%" height="100%" viewBox="0 0 100 100">
-      <Circle cx={50} cy={56} r={36} fill="#7E22CE" opacity={0.14} />
       {/* Rarity-trim warning stake sinking at the edge */}
       <Line x1={18} y1={70} x2={14} y2={40} stroke={STROKE} strokeWidth={6.4} strokeLinecap="round" />
       <Line x1={18} y1={70} x2={14} y2={40} stroke="#92400E" strokeWidth={3} strokeLinecap="round" />
@@ -159,7 +156,6 @@ export const ADVENTURE_GAMBLE_WEAPON_RELICS: Record<string, WeaponRelic> = {
     tapStyle: 'arcane',
     art: (trim) => (
     <Svg width="100%" height="100%" viewBox="0 0 100 100">
-      <Circle cx={50} cy={52} r={36} fill={COLORS.actionYellow} opacity={0.2} />
       {/* Ripple under the float */}
       <Path d="M 12 84 C 30 90, 70 90, 88 84" fill="none" stroke="#3B82F6" strokeWidth={3} strokeLinecap="round" />
       {/* Wooden duck body */}
@@ -215,7 +211,6 @@ export const ADVENTURE_GAMBLE_WEAPON_RELICS: Record<string, WeaponRelic> = {
     tapStyle: 'explosive',
     art: (trim) => (
     <Svg width="100%" height="100%" viewBox="0 0 100 100">
-      <Circle cx={40} cy={60} r={32} fill={COLORS.impactRed} opacity={0.16} />
       {/* Long curling fuse (outlined-line trick) */}
       <Path
         d="M 50 30 C 54 20, 66 18, 70 26 C 74 34, 64 40, 62 32 C 60 24, 72 12, 84 16"
@@ -263,7 +258,6 @@ export const ADVENTURE_GAMBLE_WEAPON_RELICS: Record<string, WeaponRelic> = {
     tapStyle: 'chrono',
     art: (trim) => (
     <Svg width="100%" height="100%" viewBox="0 0 100 100">
-      <Circle cx={50} cy={50} r={36} fill="#22D3EE" opacity={0.18} />
       {/* Rarity-trim ice tongs gripping the top */}
       <Path d="M 34 22 C 34 10, 66 10, 66 22" fill="none" stroke={STROKE} strokeWidth={6} strokeLinecap="round" />
       <Path d="M 34 22 C 34 10, 66 10, 66 22" fill="none" stroke={trim.metal} strokeWidth={2.8} strokeLinecap="round" />
@@ -293,7 +287,6 @@ export const ADVENTURE_GAMBLE_WEAPON_RELICS: Record<string, WeaponRelic> = {
     tapStyle: 'coin',
     art: (trim) => (
     <Svg width="100%" height="100%" viewBox="0 0 100 100">
-      <Circle cx={50} cy={54} r={36} fill={COLORS.actionYellow} opacity={0.2} />
       {/* Gaping open lid */}
       <Path
         d="M 14 44 L 20 18 C 34 10, 66 10, 80 18 L 86 44 Z"
@@ -339,7 +332,6 @@ export const ADVENTURE_GAMBLE_WEAPON_RELICS: Record<string, WeaponRelic> = {
     tapStyle: 'connector',
     art: (trim) => (
     <Svg width="100%" height="100%" viewBox="0 0 100 100">
-      <Circle cx={50} cy={52} r={36} fill="#3B82F6" opacity={0.16} />
       {/* Posts */}
       <Rect x={9} y={62} width={8} height={30} rx={2} fill="#92400E" stroke={STROKE} strokeWidth={2.8} />
       <Rect x={83} y={62} width={8} height={30} rx={2} fill="#92400E" stroke={STROKE} strokeWidth={2.8} />
@@ -375,7 +367,6 @@ export const ADVENTURE_GAMBLE_WEAPON_RELICS: Record<string, WeaponRelic> = {
     tapStyle: 'explosive',
     art: (trim) => (
     <Svg width="100%" height="100%" viewBox="0 0 100 100">
-      <Circle cx={50} cy={58} r={36} fill={COLORS.impactOrange} opacity={0.18} />
       {/* Licking flames underneath */}
       <Path
         d="M 18 86 C 14 76, 20 70, 22 64 C 26 70, 28 72, 30 70 C 32 64, 36 60, 38 56 C 42 64, 44 66, 50 66 C 56 66, 58 62, 62 56 C 64 62, 68 66, 70 70 C 72 72, 76 68, 78 64 C 82 70, 86 78, 82 86 Z"

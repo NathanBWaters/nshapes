@@ -9,71 +9,82 @@ export const ELEMENTAL_COMBAT_WEAPON_RELICS: Record<string, WeaponRelic> = {
     tapStyle: 'explosive',
     art: (trim) => (
     <Svg width="100%" height="100%" viewBox="0 0 100 100">
-      {/* Soft explosive warm back-glow */}
-      <Circle cx={44} cy={58} r={30} fill="#FF9538" opacity={0.16} />
+      {/* Braided tan-gold fuse arcing up-right to blazing comic spark */}
       <Path
-        d="M 55 31 C 60 19, 71 17, 76 23"
+        d="M 55 34 C 60 22, 69 19, 76 23"
         fill="none"
         stroke={STROKE}
-        strokeWidth={5.2}
+        strokeWidth={6.8}
         strokeLinecap="round"
       />
       <Path
-        d="M 55 31 C 60 19, 71 17, 76 23"
+        d="M 55 34 C 60 22, 69 19, 76 23"
         fill="none"
-        stroke="#F59E0B"
-        strokeWidth={2.4}
-        strokeDasharray="3 2.5"
-        strokeLinecap="round"
-      />
-      {/* Flared iron bomb neck */}
-      <Path
-        d="M 46 28 L 59 33 L 55 41 L 42 36 Z"
-        fill={trim.metal}
-        stroke={STROKE}
-        strokeWidth={3.1}
-        strokeLinejoin="round"
-      />
-      {/* Round cast-iron bomb sphere */}
-      <Circle cx={44} cy={59} r={25} fill="#3F3F46" stroke={STROKE} strokeWidth={3.3} />
-      {/* Cel-shaded iron shadow crescent */}
-      <Path
-        d="M 60 40 C 68 50, 66 67, 54 76 C 44 83, 30 81, 23 73 C 33 78, 48 76, 56 67 C 63 59, 64 48, 60 40 Z"
-        fill="#27272A"
-      />
-      {/* Rarity-trimmed equatorial band + rivets */}
-      <Path
-        d="M 20 52 Q 44 63 68 53 L 67 60 Q 44 70 20 59 Z"
-        fill={trim.metal}
-        stroke={STROKE}
-        strokeWidth={2.8}
-        strokeLinejoin="round"
-      />
-      <Circle cx={31} cy={59} r={2} fill={trim.metalHighlight} />
-      <Circle cx={44} cy={62} r={2.3} fill={trim.gem} stroke={STROKE} strokeWidth={1.4} />
-      <Circle cx={57} cy={60} r={2} fill={trim.metalHighlight} />
-      {/* Specular highlight on upper-left bomb shell */}
-      <Path
-        d="M 27 48 C 29 42, 35 38, 41 38"
-        fill="none"
-        stroke="#FFFFFF"
+        stroke="#E8C688"
         strokeWidth={3.4}
         strokeLinecap="round"
       />
-      <Circle cx={25} cy={54} r={1.8} fill="#FFFFFF" />
-      {/* 8-point orange/yellow fuse spark star */}
-      <Polygon
-        points="77,9 80,18 89,15 83,23 91,27 81,28 84,37 77,30 70,37 73,28 63,27 71,23 65,15 74,18"
-        fill="#FF9538"
+      <Path
+        d="M 57 31 C 61 23, 68 20, 74 22"
+        fill="none"
+        stroke="#A16207"
+        strokeWidth={2.2}
+        strokeDasharray="2.5 3.2"
+        strokeLinecap="round"
+      />
+      {/* Riveted flared cast-iron fuse collar */}
+      <Path
+        d="M 46 27 L 62 34 L 57 44 L 41 37 Z"
+        fill="#6B7280"
         stroke={STROKE}
-        strokeWidth={2.6}
+        strokeWidth={3.2}
+        strokeLinejoin="round"
+      />
+      <Path d="M 54 31 L 61 34 L 57 43 L 50 40 Z" fill="#3F454F" />
+      <Line x1={47.5} y1={31.5} x2={52.5} y2={33.6} stroke="#E5E7EB" strokeWidth={2.2} strokeLinecap="round" />
+      {/* Plump glossy cast-iron anime bomb sphere (Style Sheet showcase!) */}
+      <Circle cx={40} cy={61} r={28} fill="#464C56" stroke={STROKE} strokeWidth={3.5} />
+      {/* Upper-left sunlit graphite sheen zone */}
+      <Ellipse cx={33} cy={51} rx={15} ry={12} fill="#5C6472" transform="rotate(-24 33 51)" />
+      {/* Deep lower-right cel-shaded iron crescent */}
+      <Path
+        d="M 60 40 C 70 52, 68 72, 54 83 C 42 91, 25 89, 17 79 C 29 85, 47 82, 56 71 C 63 62, 64 50, 60 40 Z"
+        fill="#23272F"
+      />
+      {/* Subtle bottom bounce rim light */}
+      <Path
+        d="M 38 83 C 46 83, 54 79, 59 73"
+        fill="none"
+        stroke="#525B68"
+        strokeWidth={2.4}
+        strokeLinecap="round"
+      />
+      {/* Crisp outer ink ring over cel layers */}
+      <Circle cx={40} cy={61} r={28} fill="none" stroke={STROKE} strokeWidth={3.5} />
+      {/* Iconic glossy anime upper-left crescent highlight + specular dot */}
+      <Path
+        d="M 21 52 C 22 42, 30 37, 39 37"
+        fill="none"
+        stroke="#FFFFFF"
+        strokeWidth={4.4}
+        strokeLinecap="round"
+      />
+      <Circle cx={20} cy={60} r={2.4} fill="#FFFFFF" />
+      {/* Subtle rarity-trimmed collar rivet */}
+      <Circle cx={51} cy={36} r={2.3} fill={trim.gem} stroke={STROKE} strokeWidth={1.3} />
+      {/* Blazing 8-point anime comic blast spark at fuse tip */}
+      <Polygon
+        points="78,3 82.5,15.5 95,9.5 87,21 98,26 85.5,28.5 91,41 79,32 71.5,42 73.5,29.5 61,27 71.5,21.5 64.5,11 75,15.5"
+        fill="#FA7619"
+        stroke="#36271C"
+        strokeWidth={2.5}
         strokeLinejoin="round"
       />
       <Polygon
-        points="77,14 79,21 86,23 79,25 77,32 75,25 68,23 75,21"
-        fill={COLORS.actionYellow}
+        points="78,9.5 81.5,19 91,17 83.5,24.5 90,33 79,27.5 74,36 76,25.5 67.5,24 76,20 72,12.5 77.5,18"
+        fill="#FFE44D"
       />
-      <Circle cx={77} cy={23} r={2.6} fill="#FFFFFF" />
+      <Circle cx={78} cy={23} r={4.1} fill="#FFFFFF" />
     </Svg>
     ),
   },
@@ -143,7 +154,6 @@ export const ELEMENTAL_COMBAT_WEAPON_RELICS: Record<string, WeaponRelic> = {
     tapStyle: 'explosive',
     art: (trim) => (
     <Svg width="100%" height="100%" viewBox="0 0 100 100">
-      <Circle cx={50} cy={50} r={38} fill={COLORS.actionYellow} opacity={0.2} />
       {/* Swirling outer solar flame-ring with directional tongues */}
       <Path
         d="M 50 10 L 58 18 C 72 19, 82 28, 84 42 L 92 50 L 82 58 C 81 72, 72 82, 58 84 L 50 92 L 42 82 C 28 81, 18 72, 16 58 L 8 50 L 18 42 C 19 28, 28 18, 42 16 Z"
@@ -241,46 +251,61 @@ export const ELEMENTAL_COMBAT_WEAPON_RELICS: Record<string, WeaponRelic> = {
 
   'Prismatic Ray': {
     tapStyle: 'laser',
-    art: (trim) => (
+    art: () => (
     <Svg width="100%" height="100%" viewBox="0 0 100 100">
-      {/* Incoming white ray on left */}
-      <Line x1={9} y1={58} x2={38} y2={50} stroke={STROKE} strokeWidth={8} strokeLinecap="round" />
-      <Line x1={9} y1={58} x2={38} y2={50} stroke="#FFFFFF" strokeWidth={4} strokeLinecap="round" />
-      {/* Outgoing split spectrum beams: Red, Yellow, Teal */}
-      <G strokeLinecap="round">
-        <Line x1={58} y1={43} x2={91} y2={26} stroke={STROKE} strokeWidth={7.5} />
-        <Line x1={58} y1={43} x2={91} y2={26} stroke={COLORS.impactRed} strokeWidth={3.8} />
-
-        <Line x1={61} y1={50} x2={92} y2={50} stroke={STROKE} strokeWidth={7.5} />
-        <Line x1={61} y1={50} x2={92} y2={50} stroke={COLORS.actionYellow} strokeWidth={3.8} />
-
-        <Line x1={63} y1={57} x2={91} y2={74} stroke={STROKE} strokeWidth={7.5} />
-        <Line x1={63} y1={57} x2={91} y2={74} stroke={COLORS.logicTeal} strokeWidth={3.8} />
-      </G>
-      <Path
-        d="M 22 74 L 74 74 L 70 82 L 26 82 Z"
-        fill={trim.metal}
-        stroke={STROKE}
-        strokeWidth={3}
+      {/* Incoming pure-white beam entering left crystal face (icy glass-blue contour!) */}
+      <Line x1={5} y1={59} x2={34} y2={49} stroke="#5F82A0" strokeWidth={7.4} strokeLinecap="round" />
+      <Line x1={5} y1={59} x2={34} y2={49} stroke="#FFFFFF" strokeWidth={4.5} strokeLinecap="round" />
+      {/* Vivid 6-band anime rainbow spectrum fanning cleanly out the right face (Style Sheet 12!) */}
+      <Polygon points="56,42 95,21 95,30 58,45" fill="#F44B3E" />
+      <Polygon points="58,45 95,30 95,38 60,48" fill="#FF9824" />
+      <Polygon points="60,48 95,38 95,46 62,51" fill="#FFE238" />
+      <Polygon points="62,51 95,46 95,54 64,54" fill="#32D68E" />
+      <Polygon points="64,54 95,54 95,62 66,57" fill="#3CC2FA" />
+      <Polygon points="66,57 95,62 95,69 68,60" fill="#9E62F8" />
+      <Polygon
+        points="56,42 95,21 95,69 68,60"
+        fill="none"
+        stroke="#5E7B96"
+        strokeWidth={1.85}
         strokeLinejoin="round"
       />
-      {/* Cut triangular crystal prism */}
+      {/* Sparkling 3D translucent crystalline glass prism */}
       <Polygon
-        points="48,20 24,74 72,74"
-        fill="#BAE6FD"
-        stroke={STROKE}
-        strokeWidth={3.4}
+        points="47,16 14,82 77,82"
+        fill="#F0FAFF"
+        stroke="#4A6B8A"
+        strokeWidth={2.6}
         strokeLinejoin="round"
       />
-      {/* Prism internal cel-shaded facets */}
-      <Polygon points="48,23 48,72 70,72" fill="#38BDF8" opacity={0.55} />
-      <Polygon points="48,23 35,72 48,72" fill="#E0F2FE" />
-      <Line x1={48} y1={22} x2={48} y2={73} stroke={STROKE} strokeWidth={2.2} />
+      {/* Luminous faceted crystal glass refraction planes */}
+      <Polygon points="47,19 47,74 74,80" fill="#B2E4FA" />
+      <Polygon points="47,19 20,79 47,74" fill="#E3F6FE" />
+      <Polygon points="17,80 47,74 74,80" fill="#8CD5F5" />
+      {/* Internal refracted pure-white light beam cutting through the crystal */}
+      <Polygon points="32,49 58,43 66,58 31,52" fill="#FFFFFF" opacity={0.86} />
+      {/* Crisp icy internal facet lines */}
+      <Line x1={47} y1={17} x2={47} y2={74} stroke="#6E9CB8" strokeWidth={1.9} strokeLinecap="round" />
+      <Line x1={47} y1={74} x2={16} y2={81} stroke="#6E9CB8" strokeWidth={1.7} strokeLinecap="round" />
+      <Line x1={47} y1={74} x2={75} y2={81} stroke="#6E9CB8" strokeWidth={1.7} strokeLinecap="round" />
+      {/* Crisp translucent icy-blue outer glass contour */}
       <Polygon
-        points="48,11 50.5,17.5 57,20 50.5,22.5 48,29 45.5,22.5 39,20 45.5,17.5"
+        points="47,16 14,82 77,82"
+        fill="none"
+        stroke="#4A6B8A"
+        strokeWidth={2.6}
+        strokeLinejoin="round"
+      />
+      {/* Bright pure-white specular glass streaks */}
+      <Line x1={41} y1={30} x2={25} y2={62} stroke="#FFFFFF" strokeWidth={3.6} strokeLinecap="round" />
+      <Line x1={52} y1={34} x2={61} y2={54} stroke="#FFFFFF" strokeWidth={2} strokeLinecap="round" opacity={0.7} />
+      <Circle cx={23.5} cy={68.5} r={2.3} fill="#FFFFFF" />
+      {/* Radiant 4-point anime apex sparkle */}
+      <Polygon
+        points="47,6 50,14 58,16 50,18 47,26 44,18 36,16 44,14"
         fill="#FFFFFF"
-        stroke={STROKE}
-        strokeWidth={2}
+        stroke="#4A6B8A"
+        strokeWidth={1.75}
         strokeLinejoin="round"
       />
     </Svg>

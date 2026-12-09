@@ -127,7 +127,7 @@ const SpireSetup: React.FC<SpireSetupProps> = ({
   const scrollFadeGradId = `spire-setup-fade-${rawFadeId.replace(/[^a-zA-Z0-9_-]/g, '')}`;
   const { width: viewportWidth } = useWindowDimensions();
   const isNarrow = viewportWidth < 360;
-  const titleFontSize = isNarrow ? 15 : viewportWidth < 410 ? 18 : 22;
+  const titleFontSize = isNarrow ? 16.5 : viewportWidth < 410 ? 20 : 23;
 
   const [climbMode, setClimbMode] = useState<'solo' | 'coop'>(() =>
     initialCoopCode ? 'coop' : 'solo'
@@ -258,24 +258,27 @@ const SpireSetup: React.FC<SpireSetupProps> = ({
       {
         key: 'standard',
         label: 'Solo',
-        icon: 'lorc/mountaintop' as const,
+        craftIcon: 'mountain-comet' as const,
+        craftIconSize: isNarrow ? 16 : 18,
         testID: 'spire-mode-solo',
       },
       {
         key: 'daily',
         label: 'Daily',
-        icon: 'lorc/rainbow-star' as const,
+        craftIcon: 'sparkles' as const,
+        craftIconSize: isNarrow ? 16 : 18,
         badge: dailyClearedToday ? '✓' : undefined,
         testID: 'spire-tab-daily',
       },
       {
         key: 'coop',
         label: 'Co-Op',
-        icon: 'lorc/two-shadows' as const,
+        craftIcon: 'people' as const,
+        craftIconSize: isNarrow ? 16 : 18,
         testID: 'spire-mode-coop',
       },
     ],
-    [dailyClearedToday]
+    [dailyClearedToday, isNarrow]
   );
 
   const ascStepperBlock = (
@@ -335,51 +338,51 @@ const SpireSetup: React.FC<SpireSetupProps> = ({
       ]}
       testID="spire-setup"
     >
-      {/* Textured dark walnut-kraft paper tabletop backdrop */}
-      <PaperTextureLayer tone="walnut" opacity={0.94} />
+      {/* Textured warm espresso-walnut craft journal backdrop */}
+      <PaperTextureLayer tone="walnut" opacity={0.86} />
 
-      {/* Subtle outer dashed craft stitching around the summit ledger */}
+      {/* Delicate cream-tan outer dashed craft stitching framing the journal */}
       <View pointerEvents="none" style={st.outerStitchBorder} />
 
-      {/* Layered taller dark-plum cut-paper mountain silhouettes & star sparkles behind top header */}
+      {/* Subtle layered cut-paper mountain silhouettes & warm golden sparkles behind top header */}
       {HAS_SVG_MOUNTAIN && (
         <View pointerEvents="none" style={st.mountainArtWrap}>
-          <Svg width="100%" height="100%" viewBox="0 0 380 112" preserveAspectRatio="xMidYMax slice">
-            {/* Distant soft dark plum-espresso shadow peaks */}
-            <Polygon points="132,112 224,14 314,112" fill="#1A1216" fillOpacity="0.48" transform="translate(-3, 2)" />
-            <Polygon points="228,112 312,4 392,112" fill="#150E12" fillOpacity="0.56" transform="translate(-3, 2)" />
+          <Svg width="100%" height="100%" viewBox="0 0 380 120" preserveAspectRatio="xMidYMax slice">
+            {/* Soft cast shadows behind distant cut-paper peaks */}
+            <Polygon points="146,120 226,22 308,120" fill="#1C140E" fillOpacity="0.42" transform="translate(-3, 2)" />
+            <Polygon points="222,120 308,6 396,120" fill="#18100B" fillOpacity="0.48" transform="translate(-3, 2)" />
 
-            {/* Far tall dark-plum cut-paper peaks */}
-            <Polygon points="140,112 224,14 312,112" fill="#36262F" fillOpacity="0.97" />
-            <Polygon points="234,112 312,4 390,112" fill="#2A1D24" fillOpacity="0.99" />
+            {/* Far espresso-charcoal cut-paper mountain peaks */}
+            <Polygon points="152,120 226,22 304,120" fill="#3B2E26" fillOpacity="0.96" />
+            <Polygon points="228,120 308,6 392,120" fill="#2F241D" fillOpacity="0.98" />
 
-            {/* Crisp folded plum-taupe snow/ridge facets */}
-            <Polygon points="224,14 242,42 228,36 210,44" fill="#705B65" fillOpacity="0.88" />
-            <Polygon points="224,14 210,44 202,40" fill="#4E3C45" fillOpacity="0.86" />
-            <Polygon points="312,4 334,36 317,30 296,40" fill="#7A646F" fillOpacity="0.9" />
-            <Polygon points="312,4 296,40 284,34" fill="#523E48" fillOpacity="0.88" />
+            {/* Folded sunlit taupe-brown mountain ridge facets */}
+            <Polygon points="226,22 246,52 230,44 212,54" fill="#6D5A4B" fillOpacity="0.72" />
+            <Polygon points="226,22 212,54 202,48" fill="#514034" fillOpacity="0.78" />
+            <Polygon points="308,6 334,42 314,34 290,46" fill="#776353" fillOpacity="0.76" />
+            <Polygon points="308,6 290,46 278,39" fill="#524135" fillOpacity="0.82" />
 
-            {/* Mid & foreground dark-plum cut-paper foothills with subtle paper rim */}
-            <Path d="M 180 112 L 260 44 L 334 112 Z" fill="#181014" fillOpacity="0.34" transform="translate(0, -3)" />
-            <Path d="M 180 112 L 260 44 L 334 112 Z" fill="#3E2D35" stroke="#624E58" strokeWidth="1" />
-            <Polygon points="260,44 276,62 262,58 248,64" fill="#6E5963" fillOpacity="0.82" />
+            {/* Mid & foreground layered cut-paper foothills with fine rim highlight */}
+            <Path d="M 186 120 L 260 52 L 336 120 Z" fill="#1A120D" fillOpacity="0.32" transform="translate(0, -3)" />
+            <Path d="M 186 120 L 260 52 L 336 120 Z" fill="#47382D" stroke="#6E5B4C" strokeOpacity={0.6} strokeWidth="1" />
+            <Polygon points="260,52 276,72 262,66 248,74" fill="#715E4F" fillOpacity="0.68" />
 
-            <Path d="M 272 112 L 348 40 L 398 112 Z" fill="#140D10" fillOpacity="0.36" transform="translate(0, -3)" />
-            <Path d="M 272 112 L 348 40 L 398 112 Z" fill="#23181E" stroke="#523E48" strokeWidth="1" />
+            <Path d="M 270 120 L 344 46 L 402 120 Z" fill="#160F0B" fillOpacity="0.36" transform="translate(0, -3)" />
+            <Path d="M 270 120 L 344 46 L 402 120 Z" fill="#31261F" stroke="#5E4D40" strokeOpacity={0.55} strokeWidth="1" />
 
-            {/* Subtle golden cut-paper stars */}
-            <G fill={PAPER.goldLight} fillOpacity="0.84">
-              <Polygon points="84,18 86,23 91,25 86,27 84,32 82,27 77,25 82,23" />
-              <Polygon points="222,10 224.5,17 231,19.5 224.5,22 222,29 219.5,22 213,19.5 219.5,17" />
-              <Polygon points="234,28 235.5,31.5 239,33 235.5,34.5 234,38 232.5,34.5 229,33 232.5,31.5" />
-              <Polygon points="338,14 340,19 345,21 340,23 338,28 336,23 331,21 336,19" />
-              <Polygon points="62,62 63.5,65.5 67,67 63.5,68.5 62,72 60.5,68.5 57,67 60.5,65.5" />
+            {/* Crisp subtle golden & cream cut-paper stars */}
+            <G fill={PAPER.goldLight} fillOpacity="0.86">
+              <Polygon points="54,26 55.6,30 59.6,31.6 55.6,33.2 54,37.2 52.4,33.2 48.4,31.6 52.4,30" fillOpacity="0.45" />
+              <Polygon points="218,16 220.4,22.4 226.8,24.8 220.4,27.2 218,33.6 215.6,27.2 209.2,24.8 215.6,22.4" />
+              <Polygon points="231,32 232.4,35.2 235.6,36.6 232.4,38 231,41.2 229.6,38 226.4,36.6 229.6,35.2" />
+              <Polygon points="332,20 333.8,24.6 338.4,26.4 333.8,28.2 332,32.8 330.2,28.2 325.6,26.4 330.2,24.6" fillOpacity="0.52" />
+              <Polygon points="66,68 67.6,71.8 71.4,73.4 67.6,75 66,78.8 64.4,75 60.6,73.4 64.4,71.8" />
             </G>
           </Svg>
         </View>
       )}
 
-      {/* Top Header on dark walnut paper */}
+      {/* Top Header on warm espresso-walnut journal */}
       <View style={st.topBar}>
         <SpireTactilePressable
           testID="spire-setup-back"
@@ -389,22 +392,40 @@ const SpireSetup: React.FC<SpireSetupProps> = ({
           hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
           accessibilityLabel="Back to main menu"
         >
+          <PaperTextureLayer tone="cream" opacity={0.48} borderRadius={18} />
           <View pointerEvents="none" style={st.roundPaperStitch} />
-          <Icon name="ui/back-arrow" size={17} color={PAPER.ink} noShadow />
+          <View accessibilityLabel="icon-ui/back-arrow">
+            <CraftIcon name="back-arrow" size={18} />
+          </View>
         </SpireTactilePressable>
 
         <View style={st.titleCluster}>
           <PaperTitle
             text="STARFALL SUMMIT"
             size={titleFontSize}
-            color="#FDE8B0"
-            outlineColor="#A9752B"
-            extrudeColor="#4A2E14"
-            outlineWidth={2.5}
-            extrudeDepth={2.6}
+            color="#FFF7E2"
+            outlineColor="#B67C29"
+            extrudeColor="#482C12"
+            outlineWidth={3}
+            extrudeDepth={3.2}
             align="left"
             style={st.paperTitleWrap}
           />
+          {HAS_SVG_MOUNTAIN && (
+            <>
+              <View pointerEvents="none" style={st.titleSparkTR}>
+                <Svg width={18} height={18} viewBox="0 0 18 18">
+                  <Polygon points="11,1 12.6,5.4 17,7 12.6,8.6 11,13 9.4,8.6 5,7 9.4,5.4" fill={PAPER.goldLight} />
+                  <Polygon points="3.5,11 4.4,13.4 6.8,14.3 4.4,15.2 3.5,17.6 2.6,15.2 0.2,14.3 2.6,13.4" fill={PAPER.gold} />
+                </Svg>
+              </View>
+              <View pointerEvents="none" style={st.titleSparkBL}>
+                <Svg width={14} height={14} viewBox="0 0 14 14">
+                  <Polygon points="7,1 8.3,4.7 12,6 8.3,7.3 7,11 5.7,7.3 2,6 5.7,4.7" fill={PAPER.goldLight} />
+                </Svg>
+              </View>
+            </>
+          )}
         </View>
 
         <View style={st.topRightRow}>
@@ -435,8 +456,9 @@ const SpireSetup: React.FC<SpireSetupProps> = ({
                   : 'Open Starfall Summit Leaderboard'
               }
             >
+              <PaperTextureLayer tone="cream" opacity={0.32} blendMode="multiply" borderRadius={8} />
               <View pointerEvents="none" style={st.ranksStitch} />
-              <CraftIcon name="trophy" size={16} />
+              <CraftIcon name="trophy" size={17} />
               <Text style={st.ranksText} numberOfLines={1}>Ranks</Text>
             </SpireTactilePressable>
           ) : (
@@ -503,7 +525,8 @@ const SpireSetup: React.FC<SpireSetupProps> = ({
             tone="gold"
             tape="cream"
             tapePosition="sides"
-            icon="delapouite/sparkles"
+            craftIcon="sparkles"
+            craftIconSize={18}
             text={
               tab === 'daily'
                 ? `Loaded Daily Summit · ${dailyConfig.dateKey}`
@@ -580,7 +603,7 @@ const SpireSetup: React.FC<SpireSetupProps> = ({
                     size="md"
                     variant="gold"
                     label="Resume Climb"
-                    icon="lorc/mountaintop"
+                    craftIcon="mountain-comet"
                     onPress={onResume}
                     style={st.flexOne}
                     fullWidth
@@ -676,7 +699,7 @@ const SpireSetup: React.FC<SpireSetupProps> = ({
                         testID="spire-copy-seed-link"
                         size="sm"
                         variant="cream"
-                        icon="lorc/scroll-unfurled"
+                        craftIcon="copy"
                         label={copiedLink ? 'Link Copied ✓' : 'Share Seed'}
                         onPress={handleCopySeedLink}
                       />
@@ -684,7 +707,7 @@ const SpireSetup: React.FC<SpireSetupProps> = ({
                         testID="spire-reroll-seed"
                         size="sm"
                         variant="kraft"
-                        icon="lorc/cycle"
+                        craftIcon="recycle"
                         label="New Seed"
                         onPress={() => { sfx('click'); setSeed(randomSeed()); }}
                       />
@@ -784,14 +807,14 @@ const SpireSetup: React.FC<SpireSetupProps> = ({
         </>
         )}
       </ScrollView>
-      {/* Subtle 18px warm dark-walnut bottom scroll-fade scrim above sticky footer (`t4_out_01.jpg`) */}
+      {/* Subtle 18px warm espresso-walnut bottom scroll-fade scrim above sticky footer */}
       {climbMode === 'solo' && HAS_SVG_FADE && (
         <View pointerEvents="none" style={st.scrollBottomFade}>
           <Svg width="100%" height="100%" viewBox="0 0 100 18" preserveAspectRatio="none">
             <Defs>
               <LinearGradient id={scrollFadeGradId} x1="0" y1="0" x2="0" y2="1">
-                <Stop offset="0" stopColor="#2A2018" stopOpacity="0" />
-                <Stop offset="1" stopColor="#2A2018" stopOpacity="0.92" />
+                <Stop offset="0" stopColor={PAPER.walnut} stopOpacity="0" />
+                <Stop offset="1" stopColor={PAPER.walnut} stopOpacity="0.92" />
               </LinearGradient>
             </Defs>
             <Rect x="0" y="0" width="100" height="18" fill={`url(#${scrollFadeGradId})`} />
@@ -802,6 +825,7 @@ const SpireSetup: React.FC<SpireSetupProps> = ({
 
       {climbMode === 'solo' && (
         <View style={[st.footer, { paddingBottom: Math.max(insets.bottom, 10) }]}>
+          <PaperTextureLayer tone="walnut" opacity={0.72} />
           <View style={st.footerConstrain}>
             {tab === 'daily' ? (
               <StitchedButton
@@ -811,7 +835,7 @@ const SpireSetup: React.FC<SpireSetupProps> = ({
                 notched
                 fullWidth
                 label={dailyClearedToday ? "Replay Today's Daily Climb" : 'Begin Daily Climb'}
-                icon="lorc/rainbow-star"
+                craftIcon="sparkles"
                 onPress={startDailyClimb}
               />
             ) : (
@@ -835,7 +859,7 @@ const SpireSetup: React.FC<SpireSetupProps> = ({
                     style={st.beginClimbBtn}
                   >
                     <View style={st.beginClimbContent}>
-                      <CraftIcon name="campfire" size={15} />
+                      <CraftIcon name="flame" size={16} />
                       <Text style={st.beginClimbText} numberOfLines={1}>
                         {activeRun && activeRun.phase !== 'defeat' && activeRun.phase !== 'victory'
                           ? 'Start Fresh Climb'
@@ -863,19 +887,19 @@ const StatBox: React.FC<{ label: string; value: string }> = ({ label, value }) =
 const st = StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: '#3E2F24',
+    backgroundColor: PAPER.walnut,
     position: 'relative',
   },
   outerStitchBorder: {
     position: 'absolute',
-    top: 5,
-    right: 5,
-    bottom: 5,
-    left: 5,
+    top: 6,
+    right: 6,
+    bottom: 6,
+    left: 6,
     borderRadius: 14,
     borderWidth: 1.25,
     borderStyle: 'dashed',
-    borderColor: 'rgba(225, 202, 165, 0.34)',
+    borderColor: 'rgba(235, 214, 180, 0.4)',
     zIndex: 1,
   },
   mountainArtWrap: {
@@ -883,7 +907,7 @@ const st = StyleSheet.create({
     top: 0,
     left: 0,
     right: 0,
-    height: 112,
+    height: 120,
     overflow: 'hidden',
     zIndex: 1,
   },
@@ -928,11 +952,24 @@ const st = StyleSheet.create({
   titleCluster: {
     flex: 1,
     minWidth: 0,
+    position: 'relative',
     justifyContent: 'center',
   },
   paperTitleWrap: {
     paddingHorizontal: 2,
     paddingVertical: 1,
+  },
+  titleSparkTR: {
+    position: 'absolute',
+    top: -6,
+    right: -1,
+    zIndex: 5,
+  },
+  titleSparkBL: {
+    position: 'absolute',
+    bottom: -5,
+    left: 0,
+    zIndex: 5,
   },
   topRightRow: {
     flexDirection: 'row',
@@ -945,15 +982,16 @@ const st = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    minHeight: 34,
+    minHeight: 36,
     backgroundColor: PAPER.gold,
     borderWidth: 1.5,
-    borderBottomWidth: 3,
-    borderColor: PAPER.goldEdge,
-    borderBottomColor: '#8E6410',
-    borderRadius: 9,
-    paddingHorizontal: 10,
+    borderBottomWidth: 3.5,
+    borderColor: PAPER.goldDark,
+    borderBottomColor: PAPER.goldEdge,
+    borderRadius: 10,
+    paddingHorizontal: 11,
     paddingVertical: 5,
+    overflow: 'hidden',
     ...PAPER_SHADOW.sm,
   },
   ranksStitch: {
@@ -1072,22 +1110,25 @@ const st = StyleSheet.create({
   },
   resumeBtns: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   footer: {
+    position: 'relative',
     paddingHorizontal: 9,
     paddingTop: 9,
-    backgroundColor: '#3A2E24',
+    backgroundColor: '#3E3026',
     borderTopWidth: 1.5,
-    borderTopColor: 'rgba(215, 190, 150, 0.28)',
+    borderTopColor: 'rgba(225, 202, 165, 0.32)',
+    overflow: 'hidden',
     zIndex: 5,
   },
   footerConstrain: {
     maxWidth: 540,
     width: '100%',
     alignSelf: 'center',
+    zIndex: 2,
   },
   footerStandardRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 6,
   },
   footerStandardCol: {
     flexDirection: 'column',
@@ -1095,10 +1136,10 @@ const st = StyleSheet.create({
     gap: 8,
   },
   ascBarCard: {
-    minHeight: 46,
+    minHeight: 48,
   },
   ascBarCardFlex: {
-    flex: 1.04,
+    flex: 1.0,
     minWidth: 0,
   },
   ascBarInner: {
@@ -1114,11 +1155,11 @@ const st = StyleSheet.create({
     alignItems: 'center',
   },
   stepBtn: {
-    width: 22,
+    width: 23,
     height: 28,
     borderRadius: 7,
     borderWidth: 1.25,
-    borderBottomWidth: 2,
+    borderBottomWidth: 2.2,
     borderColor: '#C5AF8E',
     borderBottomColor: '#987E5C',
     backgroundColor: PAPER.creamDeep,
@@ -1136,23 +1177,23 @@ const st = StyleSheet.create({
   },
   ascTitle: {
     fontFamily: DISPLAY_FONT,
-    fontSize: 11.5,
+    fontSize: 11.3,
     fontWeight: '900',
     color: PAPER.ink,
-    letterSpacing: 0.3,
+    letterSpacing: 0.25,
     fontVariant: ['tabular-nums'],
   },
   ascUnlockHint: {
     fontFamily: BODY_FONT,
-    fontSize: 9.2,
+    fontSize: 8.65,
     fontWeight: '700',
-    letterSpacing: -0.28,
+    letterSpacing: -0.32,
     color: PAPER.inkMuted,
     textAlign: 'center',
     fontVariant: ['tabular-nums'],
   },
   beginClimbBevelWrap: {
-    borderRadius: 9,
+    borderRadius: 10,
     borderBottomWidth: 3.5,
     borderBottomColor: '#7A5110',
     backgroundColor: '#8E6114',
@@ -1160,9 +1201,10 @@ const st = StyleSheet.create({
   },
   beginClimbBtn: {
     justifyContent: 'center',
+    minHeight: 44,
   },
   beginClimbBtnFlex: {
-    flex: 1.08,
+    flex: 1.09,
     alignSelf: 'stretch',
   },
   beginClimbContent: {
@@ -1176,9 +1218,9 @@ const st = StyleSheet.create({
   beginClimbText: {
     flexShrink: 1,
     fontFamily: DISPLAY_FONT,
-    fontSize: 11,
+    fontSize: 11.2,
     fontWeight: '900',
-    letterSpacing: 0.2,
+    letterSpacing: 0.12,
     textTransform: 'uppercase',
     color: PAPER.ink,
   },

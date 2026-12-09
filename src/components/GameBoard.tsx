@@ -320,6 +320,7 @@ const GameBoard: React.FC<GameBoardProps> = ({
 
   // Split cards into rows of 3 for flex layout
   const COLUMNS = 3;
+  const spaciousSingleBoard = !activeAttributes.includes('number');
   const rows: CardType[][] = [];
   for (let i = 0; i < cards.length; i += COLUMNS) {
     rows.push(cards.slice(i, i + COLUMNS));
@@ -865,7 +866,15 @@ const GameBoard: React.FC<GameBoardProps> = ({
                         // The stage throws a copy of this card at the foe; the card itself steps out from under it
                         <View testID="card-slot-emptied" style={styles.emptiedSlot}>
                           <CardLeaving graceSaved={card.id === graceCardId} effects={effects}>
-                            <Card card={cardWithState} onClick={stableHandleCardClick} disabled isPaused bounty={bounty} effects={effects} />
+                            <Card
+                              card={cardWithState}
+                              onClick={stableHandleCardClick}
+                              disabled
+                              isPaused
+                              bounty={bounty}
+                              effects={effects}
+                              spaciousSingle={spaciousSingleBoard}
+                            />
                           </CardLeaving>
                         </View>
                       ) : (
@@ -892,6 +901,7 @@ const GameBoard: React.FC<GameBoardProps> = ({
                           allowLockedCurseMatch={allowLockedCurseMatch}
                           hideSelectionCheck={missedCardIds.includes(card.id)}
                           selectionOrder={selectionOrder}
+                          spaciousSingle={spaciousSingleBoard}
                         />
                       </CardMotion>
                     )}
@@ -919,17 +929,17 @@ const styles = StyleSheet.create({
   board: {
     flex: 1,
     flexDirection: 'column',
-    paddingHorizontal: 8,
-    paddingTop: 6,
-    paddingBottom: 8,
-    gap: 8,
+    paddingHorizontal: 9,
+    paddingTop: 7,
+    paddingBottom: 9,
+    gap: 9,
     backgroundColor: 'transparent',
     minHeight: 0,
   },
   row: {
     flex: 1,
     flexDirection: 'row',
-    gap: 8,
+    gap: 9,
     minHeight: 0,
   },
   cardWrapper: {

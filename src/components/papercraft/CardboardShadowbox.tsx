@@ -1,6 +1,6 @@
 import React, { useId } from 'react';
-import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
-import { Defs, LinearGradient, Polygon, Rect, Stop, Svg } from 'react-native-svg';
+import { Platform, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Defs, LinearGradient, Rect, Stop, Svg } from 'react-native-svg';
 import { PAPER, PAPER_RIM, PAPER_SHADOW, RADIUS, concentricRadius } from '@/utils/colors';
 import { PaperTextureLayer } from '@/utils/paperTextures';
 
@@ -9,9 +9,11 @@ export interface CardboardShadowboxProps {
   children: React.ReactNode;
   /** Optional integrated bottom bar inside the outer corrugated rim (e.g. Home CONTINUE plate). */
   footer?: React.ReactNode;
-  /** Front mat bezel color surrounding the recessed window. Defaults to `PAPER.gold`. */
+  /** Front mat bezel color surrounding the recessed window. Defaults to `PAPER.gold` (`#F6CA32`). */
   frameColor?: string;
-  /** Inner beveled cardboard wall shade. Defaults to `'#A88454'`. */
+  /** Alias for `frameColor` — outer sunlit bezel rim color (e.g. Sunny Gold `#F6CA32` on Home, warm cream/kraft on Style). */
+  outerRimColor?: string;
+  /** Inner beveled cardboard wall shade. Defaults to `'#A68052'`. */
   innerWallColor?: string;
   /** Recessed backdrop paper color. Defaults to `PAPER.creamDeep`. */
   backdropColor?: string;
@@ -19,8 +21,14 @@ export interface CardboardShadowboxProps {
   stageHeight?: number;
   /** Outer cardboard rim corner radius. Defaults to `RADIUS.sheet` (`18`). */
   radius?: number;
-  /** Visual depth of the recessed inner cardboard walls in px. Defaults to `12`. */
+  /** Visual depth of the recessed inner cardboard tunnel in px. Defaults to `12`. */
   bevelDepth?: number;
+  /**
+   * Use sleek minimal outer bezel margins so compact landscape diorama boxes
+   * (like Style Wardrobe's `124×102` preview) preserve generous interior space
+   * for the recessed 4-ring kraft tunnel. Auto-enabled when `bevelDepth <= 9 && !footer`.
+   */
+  compactBezel?: boolean;
   style?: StyleProp<ViewStyle>;
   stageStyle?: StyleProp<ViewStyle>;
   testID?: string;
@@ -34,58 +42,83 @@ function isSvgEl(comp: unknown): boolean {
   );
 }
 
+interface TunnelRingColors {
+  top: string;
+  left: string;
+  right: string;
+  bottom: string;
+}
+
 /**
- * True 3D recessed layered cardboard diorama shadowbox:
- * - Outer warm cream-kraft rim + colored matte front mat bezel
- * - Foreground non-interactive 3D recessed cardboard frame overlay (`zIndex: 8`)
- *   featuring angled dark-tan top ceiling bevel (~12px), mitered left/right inner
- *   cardboard walls (~9px), 3 stepped cut-paper cardboard lips, and a lush top-down
- *   overhanging cast shadow (`rgba(42, 24, 8, 0.42)`) falling cleanly onto the
- *   diorama backdrop behind it.
+ * Deep 3D 4-ring nested rounded-corner recessed cardboard diorama shadowbox:
+ * - Outer warm cream-kraft die-cut card mat with fibrous texture & dual warm shadow
+ * - Sunlit colored front mat bezel (`outerRimColor` / `frameColor`, auto-slimmed in `compactBezel` mode)
+ * - 4 stepped concentric rounded-corner laser-cut kraft cardboard tunnel rings
+ *   receding smoothly inward with progressive warm-to-deep-walnut shading and ZERO
+ *   sharp 90° miter triangles inside rounded corners
+ * - Lush overhead ceiling & side-wall cast shadows giving ~15mm recessed diorama depth
  */
 export const CardboardShadowbox: React.FC<CardboardShadowboxProps> = ({
   children,
   footer,
   frameColor = PAPER.gold,
-  innerWallColor = '#A88454',
+  outerRimColor,
+  innerWallColor = '#9B7548',
   backdropColor = PAPER.creamDeep,
   stageHeight,
   radius = RADIUS.sheet,
   bevelDepth = 12,
+  compactBezel,
   style,
   stageStyle,
   testID,
 }) => {
   const rawId = useId();
   const safeId = rawId.replace(/[^a-zA-Z0-9_-]/g, '');
-  const outerPad = 5;
-  const bezelRadius = concentricRadius(radius, outerPad, 10);
-  const windowRadius = concentricRadius(bezelRadius, 7, 8);
+  const resolvedFrameColor = outerRimColor ?? frameColor;
+  const isCompact = compactBezel ?? (bevelDepth <= 9 && !footer);
+  const outerPad = isCompact ? 2.5 : 5;
+  const bezelPad = isCompact ? 3.5 : 6.5;
+  const bezelRadius = concentricRadius(radius, outerPad, 9);
+  const windowRadius = concentricRadius(bezelRadius, bezelPad, 7);
 
   const hasSvg = isSvgEl(Svg);
-  const hasPolygon = isSvgEl(Polygon);
   const hasRect = isSvgEl(Rect);
   const hasGradient = isSvgEl(Defs) && isSvgEl(LinearGradient) && isSvgEl(Stop);
 
-  // Calibrated 3-step mitered wall geometry in normalized 320×160 viewBox:
-  // Top ceiling bevel is noticeably deeper (~12-14px visual), left/right walls (~9-10px),
-  // bottom recess kept ultra-slim so foreground grass/feet sit cleanly at the front sill.
-  const topScale = Math.max(10, bevelDepth * 1.18);
-  const sideScale = Math.max(7.5, bevelDepth * 0.86);
-  const t1 = topScale * 0.36;
-  const t2 = topScale * 0.72;
-  const t3 = topScale * 1.06;
-  const l1 = sideScale * 0.36;
-  const l2 = sideScale * 0.72;
-  const l3 = sideScale * 1.06;
-  const b1 = 2.4;
-  const b2 = 4.6;
+  // Calibrated 4-ring stepped rounded-corner tunnel geometry (crisp thin laser-cut steps, deep top overhang).
+  const topTotal = Math.max(9.5, Math.round(bevelDepth * 1.24));
+  const sideTotal = Math.max(6.5, Math.round(bevelDepth * (isCompact ? 0.8 : 0.9)));
+  const botTotal = Math.max(3, Math.round(bevelDepth * (isCompact ? 0.3 : 0.36)));
+
+  const dt = topTotal / 4;
+  const ds = sideTotal / 4;
+  const db = botTotal / 4;
+
+  // High-contrast progressive 4-step warm kraft -> deep walnut recession (genuinely 15mm deep!)
+  const ringSpecs: readonly TunnelRingColors[] = [
+    { top: '#B69060', left: '#DAB98C', right: '#C9A574', bottom: '#E9D3AC' },
+    { top: '#916B3E', left: '#BC9666', right: innerWallColor, bottom: '#D6B78A' },
+    { top: '#6D4B26', left: '#9A7448', right: '#8A653B', bottom: '#BE9B6C' },
+    { top: '#4A3015', left: '#78562F', right: '#694926', bottom: '#A27F54' },
+  ];
+
+  const ringWebShadow: ViewStyle =
+    Platform.OS === 'web'
+      ? ({
+          boxShadow:
+            'inset 0 2.5px 4px rgba(34, 18, 4, 0.36), inset 1.5px 0 3px rgba(34, 18, 4, 0.18), inset -1.5px 0 3px rgba(34, 18, 4, 0.20), 0 0 0 0.75px rgba(254, 242, 214, 0.46)',
+        } as unknown as ViewStyle)
+      : {};
+
+  const innerOpeningRadius = Math.max(2, windowRadius - 7.5);
 
   return (
     <View
       testID={testID}
       style={[
         styles.corrugatedOuter,
+        isCompact && styles.corrugatedOuterCompact,
         PAPER_SHADOW.lg,
         {
           borderRadius: radius,
@@ -94,15 +127,19 @@ export const CardboardShadowbox: React.FC<CardboardShadowboxProps> = ({
         style,
       ]}
     >
-      {/* Tactile warm kraft grain on outer box mat */}
+      {/* Tactile warm kraft-cream grain on outer die-cut box mat */}
       <View
         pointerEvents="none"
-        style={[StyleSheet.absoluteFillObject, styles.rimClip, { borderRadius: Math.max(2, radius - 2) }]}
+        style={[
+          StyleSheet.absoluteFillObject,
+          styles.rimClip,
+          { borderRadius: Math.max(2, radius - 1.5) },
+        ]}
       >
-        <PaperTextureLayer tone="kraft" opacity={0.58} />
+        <PaperTextureLayer tone="kraft" opacity={0.44} />
       </View>
 
-      {/* Top warm cream-kraft catchlight */}
+      {/* Sunlit upper-left warm cream catchlight */}
       <View
         pointerEvents="none"
         style={[
@@ -116,12 +153,13 @@ export const CardboardShadowbox: React.FC<CardboardShadowboxProps> = ({
         style={[
           styles.bezel,
           {
-            backgroundColor: frameColor,
+            backgroundColor: resolvedFrameColor,
             borderRadius: bezelRadius,
+            padding: bezelPad,
           },
         ]}
       >
-        <PaperTextureLayer tone="cream" opacity={0.32} blendMode="multiply" />
+        <PaperTextureLayer tone="cream" opacity={0.34} blendMode="multiply" />
         <View
           pointerEvents="none"
           style={[
@@ -130,7 +168,7 @@ export const CardboardShadowbox: React.FC<CardboardShadowboxProps> = ({
           ]}
         />
 
-        {/* Deep recessed 3-step shadowbox cavity */}
+        {/* Deep recessed 4-ring rounded-corner shadowbox cavity */}
         <View
           style={[
             styles.cavityOuter,
@@ -142,116 +180,120 @@ export const CardboardShadowbox: React.FC<CardboardShadowboxProps> = ({
             stageStyle,
           ]}
         >
-          {/* Actual diorama content sits INSIDE the recessed box behind the angled walls */}
-          <View style={[styles.stageContent, { padding: Math.max(6, Math.round(bevelDepth * 0.75)) }]}>
+          {/* Diorama content sits INSIDE the recessed cavity behind the 4 stepped cardboard walls */}
+          <View
+            style={[
+              styles.stageContent,
+              {
+                paddingTop: Math.max(4, Math.round(topTotal * (isCompact ? 0.55 : 0.72))),
+                paddingHorizontal: Math.max(4, Math.round(sideTotal * (isCompact ? 0.6 : 0.8))),
+                paddingBottom: Math.max(3, Math.round(botTotal + 1.5)),
+              },
+            ]}
+          >
             {children}
           </View>
 
-          {/* True 3D recessed mitered inner cardboard walls + top-down overhanging cast shadow
-              rendered OVER the diorama perimeter (open transparent center!) so edge-to-edge
-              stage backdrops NEVER paint over the physical recessed walls */}
-          {hasSvg && (
-            <View pointerEvents="none" style={styles.recessedWallsOverlay}>
-              <Svg width="100%" height="100%" viewBox="0 0 320 160" preserveAspectRatio="none">
-                {hasGradient && (
+          {/* True 4-ring nested rounded-corner kraft tunnel overlay (open center, zero 90° miter triangles) */}
+          <View pointerEvents="none" style={styles.recessedWallsOverlay}>
+            {/* Deep overhanging ceiling & wall cast shadows inside innermost opening */}
+            {hasSvg && hasRect && hasGradient && (
+              <View
+                pointerEvents="none"
+                style={[
+                  styles.innerShadowClip,
+                  {
+                    top: Math.max(0, topTotal - 1),
+                    left: Math.max(0, sideTotal - 1),
+                    right: Math.max(0, sideTotal - 1),
+                    bottom: Math.max(0, botTotal - 1),
+                    borderRadius: innerOpeningRadius,
+                  },
+                ]}
+              >
+                <Svg width="100%" height="100%" viewBox="0 0 320 160" preserveAspectRatio="none">
                   <Defs>
-                    {/* Rich top-down overhanging shadow cast from the cardboard ceiling into the scene */}
                     <LinearGradient id={`cs-top-${safeId}`} x1="0" y1="0" x2="0" y2="1">
-                      <Stop offset="0" stopColor="#2A1808" stopOpacity="0.48" />
-                      <Stop offset="0.32" stopColor="#2A1808" stopOpacity="0.36" />
-                      <Stop offset="0.64" stopColor="#2A1808" stopOpacity="0.14" />
-                      <Stop offset="1" stopColor="#2A1808" stopOpacity="0" />
+                      <Stop offset="0" stopColor="#261506" stopOpacity="0.54" />
+                      <Stop offset="0.34" stopColor="#261506" stopOpacity="0.32" />
+                      <Stop offset="0.7" stopColor="#261506" stopOpacity="0.11" />
+                      <Stop offset="1" stopColor="#261506" stopOpacity="0" />
                     </LinearGradient>
                     <LinearGradient id={`cs-side-l-${safeId}`} x1="0" y1="0" x2="1" y2="0">
-                      <Stop offset="0" stopColor="#2A1808" stopOpacity="0.42" />
-                      <Stop offset="0.42" stopColor="#2A1808" stopOpacity="0.2" />
-                      <Stop offset="1" stopColor="#2A1808" stopOpacity="0" />
+                      <Stop offset="0" stopColor="#261506" stopOpacity="0.4" />
+                      <Stop offset="0.45" stopColor="#261506" stopOpacity="0.16" />
+                      <Stop offset="1" stopColor="#261506" stopOpacity="0" />
                     </LinearGradient>
                     <LinearGradient id={`cs-side-r-${safeId}`} x1="1" y1="0" x2="0" y2="0">
-                      <Stop offset="0" stopColor="#2A1808" stopOpacity="0.42" />
-                      <Stop offset="0.42" stopColor="#2A1808" stopOpacity="0.2" />
-                      <Stop offset="1" stopColor="#2A1808" stopOpacity="0" />
+                      <Stop offset="0" stopColor="#261506" stopOpacity="0.4" />
+                      <Stop offset="0.45" stopColor="#261506" stopOpacity="0.16" />
+                      <Stop offset="1" stopColor="#261506" stopOpacity="0" />
                     </LinearGradient>
                     <LinearGradient id={`cs-bot-${safeId}`} x1="0" y1="1" x2="0" y2="0">
-                      <Stop offset="0" stopColor="#2A1808" stopOpacity="0.22" />
-                      <Stop offset="1" stopColor="#2A1808" stopOpacity="0" />
+                      <Stop offset="0" stopColor="#261506" stopOpacity="0.18" />
+                      <Stop offset="1" stopColor="#261506" stopOpacity="0" />
                     </LinearGradient>
                   </Defs>
-                )}
+                  <Rect x={0} y={0} width={320} height={46} fill={`url(#cs-top-${safeId})`} />
+                  <Rect x={0} y={0} width={28} height={160} fill={`url(#cs-side-l-${safeId})`} />
+                  <Rect x={292} y={0} width={28} height={160} fill={`url(#cs-side-r-${safeId})`} />
+                  <Rect x={0} y={144} width={320} height={16} fill={`url(#cs-bot-${safeId})`} />
+                </Svg>
+              </View>
+            )}
 
-                {/* Interior overhanging shadows cast onto the diorama backdrop */}
-                {hasRect && hasGradient && (
-                  <>
-                    <Rect x={l3} y={t3 - 1} width={320 - l3 * 2} height={28} fill={`url(#cs-top-${safeId})`} />
-                    <Rect x={l3 - 1} y={t3} width={20} height={160 - t3} fill={`url(#cs-side-l-${safeId})`} />
-                    <Rect x={320 - l3 - 19} y={t3} width={20} height={160 - t3} fill={`url(#cs-side-r-${safeId})`} />
-                    <Rect x={l2} y={160 - 12} width={320 - l2 * 2} height={12} fill={`url(#cs-bot-${safeId})`} />
-                  </>
-                )}
+            {/* 4 concentric rounded-corner laser-cut kraft matboard rings stepping down into the cavity */}
+            {ringSpecs.map((ring, idx) => {
+              const insetTop = idx * dt;
+              const insetSide = idx * ds;
+              const insetBot = idx * db;
+              const ringRadius = Math.max(2.5, windowRadius - idx * 2.0);
 
-                {hasPolygon && (
-                  <>
-                    {/* STEP 1 (outermost kraft mat wall: warm tan #C8A87A) */}
-                    <Polygon points={`0,0 320,0 ${320 - l1},${t1} ${l1},${t1}`} fill="#9A764A" />
-                    <Polygon points={`0,0 ${l1},${t1} ${l1},${160 - b1} 0,160`} fill="#C6A476" />
-                    <Polygon points={`320,0 ${320 - l1},${t1} ${320 - l1},${160 - b1} 320,160`} fill="#B99667" />
-                    <Polygon points={`0,160 ${l1},${160 - b1} ${320 - l1},${160 - b1} 320,160`} fill="#D8BE94" />
+              return (
+                <View
+                  key={idx}
+                  pointerEvents="none"
+                  style={[
+                    styles.tunnelRing,
+                    ringWebShadow,
+                    {
+                      top: insetTop,
+                      left: insetSide,
+                      right: insetSide,
+                      bottom: insetBot,
+                      borderRadius: ringRadius,
+                      borderTopWidth: dt + 0.65,
+                      borderLeftWidth: ds + 0.65,
+                      borderRightWidth: ds + 0.65,
+                      borderBottomWidth: db + 0.65,
+                      borderTopColor: ring.top,
+                      borderLeftColor: ring.left,
+                      borderRightColor: ring.right,
+                      borderBottomColor: ring.bottom,
+                      zIndex: 4 - idx,
+                    },
+                  ]}
+                />
+              );
+            })}
 
-                    {/* STEP 2 (mid toasted-kraft recessed wall: #A88454) */}
-                    <Polygon points={`${l1},${t1} ${320 - l1},${t1} ${320 - l2},${t2} ${l2},${t2}`} fill="#7F5D35" />
-                    <Polygon points={`${l1},${t1} ${l2},${t2} ${l2},${160 - b2} ${l1},${160 - b1}`} fill={innerWallColor} />
-                    <Polygon points={`${320 - l1},${t1} ${320 - l2},${t2} ${320 - l2},${160 - b2} ${320 - l1},${160 - b1}`} fill="#9B7749" />
-                    <Polygon points={`${l1},${160 - b1} ${l2},${160 - b2} ${320 - l2},${160 - b2} ${320 - l1},${160 - b1}`} fill="#C4A374" />
-
-                    {/* STEP 3 (deepest umber ceiling & inner recess bevel: #684824 / #7C5B34) */}
-                    <Polygon points={`${l2},${t2} ${320 - l2},${t2} ${320 - l3},${t3} ${l3},${t3}`} fill="#614321" />
-                    <Polygon points={`${l2},${t2} ${l3},${t3} ${l3},${160 - b2} ${l2},${160 - b2}`} fill="#7C5B34" />
-                    <Polygon points={`${320 - l2},${t2} ${320 - l3},${t3} ${320 - l3},${160 - b2} ${320 - l2},${160 - b2}`} fill="#70512C" />
-                  </>
-                )}
-
-                {/* Crisp cut-cardboard step highlight lips between the 3 concentric inner walls */}
-                {hasRect && (
-                  <>
-                    <Rect
-                      x={l1}
-                      y={t1}
-                      width={320 - l1 * 2}
-                      height={160 - t1 - b1}
-                      fill="none"
-                      stroke="#EFE0C0"
-                      strokeOpacity={0.78}
-                      strokeWidth={1.25}
-                    />
-                    <Rect
-                      x={l2}
-                      y={t2}
-                      width={320 - l2 * 2}
-                      height={160 - t2 - b2}
-                      fill="none"
-                      stroke="#E2CA9E"
-                      strokeOpacity={0.72}
-                      strokeWidth={1.15}
-                    />
-                    <Rect
-                      x={l3}
-                      y={t3}
-                      width={320 - l3 * 2}
-                      height={160 - t3 - b2}
-                      fill="none"
-                      stroke="#4A3217"
-                      strokeOpacity={0.62}
-                      strokeWidth={1.1}
-                    />
-                  </>
-                )}
-              </Svg>
-            </View>
-          )}
+            {/* Crisp warm sunlit cut-edge catchlight along bottom inner sill */}
+            <View
+              pointerEvents="none"
+              style={[
+                styles.bottomSillCatchlight,
+                {
+                  left: sideTotal,
+                  right: sideTotal,
+                  bottom: Math.max(0, botTotal - 0.5),
+                },
+              ]}
+            />
+          </View>
         </View>
       </View>
 
-      {/* Optional integrated footer plaque (e.g., CONTINUE button bar) */}
+      {/* Optional integrated footer plaque (e.g., Home CONTINUE button bar) */}
       {footer ? <View style={styles.footerWrap}>{footer}</View> : null}
     </View>
   );
@@ -260,11 +302,15 @@ export const CardboardShadowbox: React.FC<CardboardShadowboxProps> = ({
 const styles = StyleSheet.create({
   corrugatedOuter: {
     position: 'relative',
-    backgroundColor: PAPER.creamDeep,
+    backgroundColor: '#F3E8D3',
     borderWidth: 1.5,
-    borderColor: '#9E7F56',
+    borderColor: '#B5966C',
     borderBottomWidth: 3.5,
-    borderBottomColor: '#84653E',
+    borderBottomColor: '#94744B',
+  },
+  corrugatedOuterCompact: {
+    borderWidth: 1.25,
+    borderBottomWidth: 2.5,
   },
   rimClip: {
     overflow: 'hidden',
@@ -280,9 +326,8 @@ const styles = StyleSheet.create({
   },
   bezel: {
     position: 'relative',
-    padding: 7,
     borderWidth: 1.25,
-    borderColor: '#9C7C52',
+    borderColor: '#B58D42',
     overflow: 'hidden',
   },
   bezelCatchlight: {
@@ -291,14 +336,14 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     height: 1.5,
-    backgroundColor: PAPER_RIM.light,
+    backgroundColor: 'rgba(255, 253, 245, 0.85)',
     zIndex: 10,
   },
   cavityOuter: {
     position: 'relative',
     overflow: 'hidden',
-    borderWidth: 1.5,
-    borderColor: '#5B4021',
+    borderWidth: 1.25,
+    borderColor: '#72512B',
   },
   stageContent: {
     position: 'relative',
@@ -308,6 +353,21 @@ const styles = StyleSheet.create({
   recessedWallsOverlay: {
     ...StyleSheet.absoluteFillObject,
     zIndex: 8,
+  },
+  innerShadowClip: {
+    position: 'absolute',
+    overflow: 'hidden',
+    zIndex: 1,
+  },
+  tunnelRing: {
+    position: 'absolute',
+    backgroundColor: 'transparent',
+  },
+  bottomSillCatchlight: {
+    position: 'absolute',
+    height: 1,
+    backgroundColor: 'rgba(255, 250, 236, 0.66)',
+    zIndex: 6,
   },
   footerWrap: {
     marginTop: 6,

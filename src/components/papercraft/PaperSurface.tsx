@@ -44,8 +44,14 @@ export interface PaperSurfaceProps {
   elevation?: PaperElevation;
   /** Render a subtle shaded curled paper corner (`true` / `'br'` bottom-right, or `'tr'` top-right). */
   foldedCorner?: boolean | 'br' | 'tr';
-  /** Render a whisper-soft vertical center fold shading (zero harsh line). */
+  /** Ergonomic alias for `foldedCorner` — dog-eared paper corner curl with curved shadow. */
+  curledCorner?: boolean | 'br' | 'tr';
+  /** Render a subtle vertical center index-card fold crease (shaded trough + sunlit crest). */
   centerCrease?: boolean;
+  /** Ergonomic alias for `centerCrease` — subtle vertical index-card center fold crease. */
+  foldCrease?: boolean;
+  /** Render 2 slightly skewed cream & kraft paper sheet edges peeking subtly behind the card. */
+  stackedSheets?: boolean;
   /** Outer corner radius. Defaults to `RADIUS.module` (`12`). */
   radius?: number;
   /** Optional custom outer hairline border width. */
@@ -74,20 +80,20 @@ interface ToneSpec {
 }
 
 const TONE_MAP: Record<PaperSurfaceTone, ToneSpec> = {
-  cream: { bg: PAPER.cream, border: '#D4C2A6', isDark: false, foldBack: '#E4D4B8', foldHighlight: '#FBF5E8', textureTone: 'cream', textureOpacityWeb: 0.66, textureOpacityNative: 0.6 },
-  creamDeep: { bg: PAPER.creamDeep, border: '#CAB697', isDark: false, foldBack: '#DCBAA0', foldHighlight: '#F7EFE0', textureTone: 'cream', textureOpacityWeb: 0.58, textureOpacityNative: 0.5, textureBlend: 'multiply' },
-  creamMuted: { bg: PAPER.creamMuted, border: '#C0AA88', isDark: false, foldBack: '#D4C0A0', foldHighlight: '#F1E6D2', textureTone: 'cream', textureOpacityWeb: 0.52, textureOpacityNative: 0.44, textureBlend: 'multiply' },
-  kraft: { bg: PAPER.kraft, border: PAPER.kraftDark, isDark: false, foldBack: '#C2A376', foldHighlight: '#EBD9B8', textureTone: 'kraft', textureOpacityWeb: 0.72, textureOpacityNative: 0.64 },
-  kraftLight: { bg: PAPER.kraftLight, border: PAPER.kraftDark, isDark: false, foldBack: '#D3BA92', foldHighlight: '#F1E3C8', textureTone: 'kraft', textureOpacityWeb: 0.58, textureOpacityNative: 0.5 },
-  gold: { bg: PAPER.gold, border: PAPER.goldDark, isDark: false, foldBack: '#D49E2A', foldHighlight: '#F8DC88', textureTone: 'cream', textureOpacityWeb: 0.36, textureOpacityNative: 0.2, textureBlend: 'multiply' },
-  teal: { bg: PAPER.teal, border: PAPER.tealDark, isDark: true, foldBack: '#1B534C', foldHighlight: '#3B8A7F', textureTone: 'felt', textureOpacityWeb: 0.56, textureOpacityNative: 0.46 },
-  walnut: { bg: PAPER.walnut, border: PAPER.walnutBorder, isDark: true, foldBack: '#362A20', foldHighlight: '#675343', textureTone: 'walnut', textureOpacityWeb: 0.68, textureOpacityNative: 0.6 },
-  navy: { bg: PAPER.navy, border: PAPER.navyBorder, isDark: true, foldBack: '#15202B', foldHighlight: '#364C62', textureTone: 'navy', textureOpacityWeb: 0.7, textureOpacityNative: 0.62 },
-  crimson: { bg: PAPER.crimson, border: PAPER.crimsonDark, isDark: true, foldBack: '#A72E2A', foldHighlight: '#E6635E', textureTone: 'cream', textureOpacityWeb: 0.32, textureOpacityNative: 0.16, textureBlend: 'multiply' },
-  sage: { bg: PAPER.sageHeader, border: '#AEBF9F', isDark: false, foldBack: '#C1D6B8', foldHighlight: '#EDF6E9', textureTone: 'cream', textureOpacityWeb: 0.44, textureOpacityNative: 0.24, textureBlend: 'multiply' },
-  sky: { bg: PAPER.skyBanner, border: '#A0C2DB', isDark: false, foldBack: '#B8D6EC', foldHighlight: '#E8F4FC', textureTone: 'cream', textureOpacityWeb: 0.44, textureOpacityNative: 0.24, textureBlend: 'multiply' },
-  lavender: { bg: PAPER.lavenderBanner, border: '#C2B0DB', isDark: false, foldBack: '#D4C6EA', foldHighlight: '#F5EFFC', textureTone: 'cream', textureOpacityWeb: 0.44, textureOpacityNative: 0.24, textureBlend: 'multiply' },
-  rose: { bg: PAPER.roseBanner, border: '#DAACA9', isDark: false, foldBack: '#EABEC0', foldHighlight: '#FCECEB', textureTone: 'cream', textureOpacityWeb: 0.44, textureOpacityNative: 0.24, textureBlend: 'multiply' },
+  cream: { bg: PAPER.cream, border: '#CAB595', isDark: false, foldBack: '#E5D5B8', foldHighlight: '#FFFDF6', textureTone: 'cream', textureOpacityWeb: 0.72, textureOpacityNative: 0.62 },
+  creamDeep: { bg: PAPER.creamDeep, border: '#C2AC8C', isDark: false, foldBack: '#DCBAA0', foldHighlight: '#FAF3E4', textureTone: 'cream', textureOpacityWeb: 0.62, textureOpacityNative: 0.52, textureBlend: 'multiply' },
+  creamMuted: { bg: PAPER.creamMuted, border: '#B89F7D', isDark: false, foldBack: '#D4C0A0', foldHighlight: '#F4E9D6', textureTone: 'cream', textureOpacityWeb: 0.56, textureOpacityNative: 0.46, textureBlend: 'multiply' },
+  kraft: { bg: PAPER.kraft, border: PAPER.kraftDark, isDark: false, foldBack: '#BE9D70', foldHighlight: '#EEDBBE', textureTone: 'kraft', textureOpacityWeb: 0.76, textureOpacityNative: 0.66 },
+  kraftLight: { bg: PAPER.kraftLight, border: PAPER.kraftDark, isDark: false, foldBack: '#D1B68C', foldHighlight: '#F4E6CB', textureTone: 'kraft', textureOpacityWeb: 0.62, textureOpacityNative: 0.52 },
+  gold: { bg: PAPER.gold, border: PAPER.goldDark, isDark: false, foldBack: '#D69E1C', foldHighlight: '#FFEC8E', textureTone: 'cream', textureOpacityWeb: 0.4, textureOpacityNative: 0.22, textureBlend: 'multiply' },
+  teal: { bg: PAPER.teal, border: PAPER.tealDark, isDark: true, foldBack: '#1B5354', foldHighlight: '#418E8F', textureTone: 'felt', textureOpacityWeb: 0.6, textureOpacityNative: 0.48 },
+  walnut: { bg: PAPER.walnut, border: PAPER.walnutBorder, isDark: true, foldBack: '#35281F', foldHighlight: '#675343', textureTone: 'walnut', textureOpacityWeb: 0.72, textureOpacityNative: 0.62 },
+  navy: { bg: PAPER.navy, border: PAPER.navyBorder, isDark: true, foldBack: '#192430', foldHighlight: '#3E5268', textureTone: 'navy', textureOpacityWeb: 0.74, textureOpacityNative: 0.64 },
+  crimson: { bg: PAPER.crimson, border: PAPER.crimsonDark, isDark: true, foldBack: '#A4322D', foldHighlight: '#E7716B', textureTone: 'cream', textureOpacityWeb: 0.36, textureOpacityNative: 0.18, textureBlend: 'multiply' },
+  sage: { bg: PAPER.sageHeader, border: '#A8BE99', isDark: false, foldBack: '#C1D6B8', foldHighlight: '#EFF7EB', textureTone: 'cream', textureOpacityWeb: 0.46, textureOpacityNative: 0.26, textureBlend: 'multiply' },
+  sky: { bg: PAPER.skyBanner, border: '#9EC0DA', isDark: false, foldBack: '#B8D6EC', foldHighlight: '#ECF6FD', textureTone: 'cream', textureOpacityWeb: 0.46, textureOpacityNative: 0.26, textureBlend: 'multiply' },
+  lavender: { bg: PAPER.lavenderBanner, border: '#BEAADB', isDark: false, foldBack: '#D4C6EA', foldHighlight: '#F7F2FD', textureTone: 'cream', textureOpacityWeb: 0.46, textureOpacityNative: 0.26, textureBlend: 'multiply' },
+  rose: { bg: PAPER.roseBanner, border: '#D8A8A5', isDark: false, foldBack: '#EABEC0', foldHighlight: '#FDF0EF', textureTone: 'cream', textureOpacityWeb: 0.46, textureOpacityNative: 0.26, textureBlend: 'multiply' },
 };
 
 const ELEVATION_STYLE: Record<PaperElevation, ViewStyle | undefined> = {
@@ -97,11 +103,40 @@ const ELEVATION_STYLE: Record<PaperElevation, ViewStyle | undefined> = {
   lg: PAPER_SHADOW.lg,
 };
 
+// Silhouette-following Web drop-shadow for `tornBottom` cards so ZERO rectangular shadow bar cuts across above the torn teeth
+const TORN_CONTOUR_SHADOW: Record<PaperElevation, ViewStyle | undefined> = {
+  none: undefined,
+  sm:
+    Platform.OS === 'web'
+      ? ({
+          filter:
+            'drop-shadow(0px 1.5px 2px rgba(54, 36, 18, 0.18)) drop-shadow(0px 3.5px 6px rgba(54, 36, 18, 0.10))',
+        } as unknown as ViewStyle)
+      : undefined,
+  md:
+    Platform.OS === 'web'
+      ? ({
+          filter:
+            'drop-shadow(0px 2px 3px rgba(54, 36, 18, 0.20)) drop-shadow(0px 6px 11px rgba(54, 36, 18, 0.12))',
+        } as unknown as ViewStyle)
+      : undefined,
+  lg:
+    Platform.OS === 'web'
+      ? ({
+          filter:
+            'drop-shadow(0px 2.5px 4px rgba(54, 36, 18, 0.22)) drop-shadow(0px 9px 18px rgba(54, 36, 18, 0.15))',
+        } as unknown as ViewStyle)
+      : undefined,
+};
+
 // Authentic irregular organic hand-torn bottom deckled paper teeth (viewBox 0 0 320 14)
 const TORN_BOTTOM_FILL =
   'M 0 0 L 320 0 L 320 5.6 L 311 8.1 L 302 5.0 L 291 8.9 L 281 6.1 L 271 8.2 L 260 4.8 L 248 8.7 L 236 6.4 L 226 4.7 L 214 8.5 L 201 5.5 L 189 9.0 L 177 6.0 L 164 8.2 L 152 4.8 L 139 8.6 L 126 5.7 L 114 8.8 L 101 5.2 L 88 8.3 L 76 4.9 L 63 8.7 L 51 5.6 L 39 8.3 L 27 5.1 L 15 8.1 L 6 5.8 L 0 7.2 Z';
 const TORN_BOTTOM_EDGE =
   'M 0 7.2 L 6 5.8 L 15 8.1 L 27 5.1 L 39 8.3 L 51 5.6 L 63 8.7 L 76 4.9 L 88 8.3 L 101 5.2 L 114 8.8 L 126 5.7 L 139 8.6 L 152 4.8 L 164 8.2 L 177 6.0 L 189 9.0 L 201 5.5 L 214 8.5 L 226 4.7 L 236 6.4 L 248 8.7 L 260 4.8 L 271 8.2 L 281 6.1 L 291 8.9 L 302 5.0 L 311 8.1 L 320 5.6';
+// Percentage polygon matching TORN_BOTTOM_FILL in 320×14 space so web PaperTextureLayer clips cleanly onto the torn teeth
+const TORN_BOTTOM_CLIP_POLYGON =
+  'polygon(0% 0%, 100% 0%, 100% 40%, 97.2% 57.9%, 94.4% 35.7%, 90.9% 63.6%, 87.8% 43.6%, 84.7% 58.6%, 81.3% 34.3%, 77.5% 62.1%, 73.8% 45.7%, 70.6% 33.6%, 66.9% 60.7%, 62.8% 39.3%, 59.1% 64.3%, 55.3% 42.9%, 51.3% 58.6%, 47.5% 34.3%, 43.4% 61.4%, 39.4% 40.7%, 35.6% 62.9%, 31.6% 37.1%, 27.5% 59.3%, 23.8% 35%, 19.7% 62.1%, 15.9% 40%, 12.2% 59.3%, 8.4% 36.4%, 4.7% 57.9%, 1.9% 41.4%, 0% 51.4%)';
 
 function isSvgEl(comp: unknown): boolean {
   return (
@@ -126,7 +161,10 @@ export const PaperSurface: React.FC<PaperSurfaceProps> = ({
   tornBottom = false,
   elevation = 'sm',
   foldedCorner = false,
+  curledCorner = false,
   centerCrease = false,
+  foldCrease = false,
+  stackedSheets = false,
   radius = RADIUS.module,
   borderWidth = 1.25,
   borderColor,
@@ -139,14 +177,16 @@ export const PaperSurface: React.FC<PaperSurfaceProps> = ({
   const rawId = useId();
   const safeId = rawId.replace(/[^a-zA-Z0-9_-]/g, '');
   const spec = TONE_MAP[tone];
-  const resolvedStitch = stitchColor ?? (spec.isDark ? PAPER.stitchLight : '#BEA889');
+  const resolvedStitch = stitchColor ?? (spec.isDark ? PAPER.stitchLight : '#B89E7A');
   const corrugatedHeight =
     !tornBottom && typeof corrugatedBottom === 'number'
       ? Math.max(4, corrugatedBottom)
       : !tornBottom && corrugatedBottom
         ? 8
         : 0;
-  const foldPosition = foldedCorner === true ? 'br' : foldedCorner;
+  const resolvedCurl = curledCorner || foldedCorner;
+  const foldPosition = resolvedCurl === true ? 'br' : resolvedCurl;
+  const showCrease = Boolean(centerCrease || foldCrease);
   const resolvedBorder = borderColor ?? spec.border;
 
   const hasSvg = isSvgEl(Svg);
@@ -162,7 +202,7 @@ export const PaperSurface: React.FC<PaperSurfaceProps> = ({
       testID={testID}
       style={[
         styles.outer,
-        !tornBottom && ELEVATION_STYLE[elevation],
+        tornBottom ? TORN_CONTOUR_SHADOW[elevation] : ELEVATION_STYLE[elevation],
         {
           borderTopLeftRadius: radius,
           borderTopRightRadius: radius,
@@ -175,10 +215,31 @@ export const PaperSurface: React.FC<PaperSurfaceProps> = ({
         style,
       ]}
     >
+      {/* Optional slightly skewed cream & kraft sheets peeking behind card */}
+      {stackedSheets && (
+        <>
+          <View
+            pointerEvents="none"
+            style={[
+              styles.stackedSheet,
+              styles.stackedSheetBack,
+              { borderRadius: radius },
+            ]}
+          />
+          <View
+            pointerEvents="none"
+            style={[
+              styles.stackedSheet,
+              styles.stackedSheetMid,
+              { borderRadius: radius },
+            ]}
+          />
+        </>
+      )}
+
       <View
         style={[
           styles.clip,
-          tornBottom && ELEVATION_STYLE[elevation],
           {
             backgroundColor: spec.bg,
             borderTopLeftRadius: tornBottom ? radius : innerTopRadius,
@@ -201,13 +262,22 @@ export const PaperSurface: React.FC<PaperSurfaceProps> = ({
             />
           ) : null)}
 
-        {/* Warm 1px top catchlight rim */}
+        {/* Crisp 1px pale sunlit upper-left catchlight rim */}
         <View
           pointerEvents="none"
           style={[
             styles.topCatchlight,
             {
-              backgroundColor: spec.isDark ? PAPER_RIM.dark : PAPER_RIM.light,
+              backgroundColor: spec.isDark ? PAPER_RIM.dark : 'rgba(255, 253, 245, 0.85)',
+            },
+          ]}
+        />
+        <View
+          pointerEvents="none"
+          style={[
+            styles.leftCatchlight,
+            {
+              backgroundColor: spec.isDark ? 'rgba(255, 253, 245, 0.08)' : 'rgba(255, 253, 245, 0.54)',
             },
           ]}
         />
@@ -220,28 +290,29 @@ export const PaperSurface: React.FC<PaperSurfaceProps> = ({
               styles.bottomBevelRim,
               {
                 backgroundColor: spec.isDark
-                  ? 'rgba(0, 0, 0, 0.22)'
-                  : 'rgba(92, 68, 44, 0.09)',
+                  ? 'rgba(0, 0, 0, 0.24)'
+                  : 'rgba(92, 68, 44, 0.11)',
               },
             ]}
           />
         )}
 
-        {/* Whisper-soft 12px translucent fold shading (zero harsh vertical seam line) */}
-        {centerCrease && (
+        {/* Tactile vertical center index-card fold crease (shaded trough + sunlit highlight crest) */}
+        {showCrease && (
           <View pointerEvents="none" style={styles.creaseWrap}>
             {hasSvg && hasRect && hasGradient ? (
-              <Svg width="100%" height="100%" viewBox="0 0 12 100" preserveAspectRatio="none">
+              <Svg width="100%" height="100%" viewBox="0 0 18 100" preserveAspectRatio="none">
                 <Defs>
                   <LinearGradient id={`ps-cr-${safeId}`} x1="0" y1="0" x2="1" y2="0">
                     <Stop offset="0" stopColor={PAPER.kraftRim} stopOpacity="0" />
-                    <Stop offset="0.38" stopColor={PAPER.ink} stopOpacity="0.025" />
-                    <Stop offset="0.5" stopColor={PAPER.ink} stopOpacity="0.04" />
-                    <Stop offset="0.65" stopColor="#FFFDF5" stopOpacity="0.08" />
+                    <Stop offset="0.34" stopColor={PAPER.ink} stopOpacity="0.035" />
+                    <Stop offset="0.49" stopColor={PAPER.ink} stopOpacity="0.075" />
+                    <Stop offset="0.56" stopColor="#FFFDF6" stopOpacity="0.22" />
+                    <Stop offset="0.72" stopColor="#FFFDF6" stopOpacity="0.06" />
                     <Stop offset="1" stopColor={PAPER.kraftRim} stopOpacity="0" />
                   </LinearGradient>
                 </Defs>
-                <Rect x="0" y="0" width="12" height="100" fill={`url(#ps-cr-${safeId})`} />
+                <Rect x="0" y="0" width="18" height="100" fill={`url(#ps-cr-${safeId})`} />
               </Svg>
             ) : (
               <View style={styles.creaseFallback} />
@@ -368,32 +439,76 @@ export const PaperSurface: React.FC<PaperSurfaceProps> = ({
         )}
       </View>
 
-      {/* Crisp organic hand-torn deckled bottom teeth casting a soft shadow onto the kraft layer beneath */}
+      {/* Crisp organic hand-torn deckled bottom teeth flowing 100% seamlessly from card body */}
       {tornBottom && hasSvg && hasPath && (
         <View pointerEvents="none" style={styles.tornBottomWrap}>
-          <Svg width="100%" height={13} viewBox="0 0 320 14" preserveAspectRatio="none">
-            {/* Soft 2-layer cast shadow following the exact irregular torn teeth */}
-            <Path d={TORN_BOTTOM_FILL} fill={PAPER.ink} fillOpacity={0.1} transform="translate(0, 3.4)" />
-            <Path d={TORN_BOTTOM_FILL} fill={PAPER.ink} fillOpacity={0.18} transform="translate(0, 1.7)" />
-            {/* Main torn paper extension */}
-            <Path d={TORN_BOTTOM_FILL} fill={spec.bg} />
-            {/* Delicate fibrous cotton highlight + crisp torn edge definition */}
-            <Path
-              d={TORN_BOTTOM_EDGE}
-              fill="none"
-              stroke={spec.isDark ? PAPER_RIM.dark : '#FFFBF0'}
-              strokeOpacity={0.72}
-              strokeWidth={1.15}
-              transform="translate(0, -0.7)"
-            />
-            <Path
-              d={TORN_BOTTOM_EDGE}
-              fill="none"
-              stroke={resolvedBorder}
-              strokeOpacity={0.82}
-              strokeWidth={1}
-            />
-          </Svg>
+          {Platform.OS === 'web' ? (
+            <>
+              {/* Same background + multiply texture inside the clipPath stacking context = zero seam! */}
+              <View
+                pointerEvents="none"
+                style={[
+                  StyleSheet.absoluteFillObject,
+                  {
+                    backgroundColor: spec.bg,
+                    clipPath: TORN_BOTTOM_CLIP_POLYGON,
+                    WebkitClipPath: TORN_BOTTOM_CLIP_POLYGON,
+                  } as unknown as ViewStyle,
+                ]}
+              >
+                {textured && !textureOverlay ? (
+                  <PaperTextureLayer
+                    tone={spec.textureTone}
+                    opacity={spec.textureOpacityWeb}
+                    blendMode={spec.textureBlend ?? 'normal'}
+                  />
+                ) : null}
+              </View>
+              <Svg
+                width="100%"
+                height={13}
+                viewBox="0 0 320 14"
+                preserveAspectRatio="none"
+                style={StyleSheet.absoluteFillObject}
+              >
+                <Path
+                  d={TORN_BOTTOM_EDGE}
+                  fill="none"
+                  stroke={spec.isDark ? PAPER_RIM.dark : '#FFFBF0'}
+                  strokeOpacity={0.78}
+                  strokeWidth={1.15}
+                  transform="translate(0, -0.7)"
+                />
+                <Path
+                  d={TORN_BOTTOM_EDGE}
+                  fill="none"
+                  stroke={resolvedBorder}
+                  strokeOpacity={0.74}
+                  strokeWidth={0.95}
+                />
+              </Svg>
+            </>
+          ) : (
+            <Svg width="100%" height={13} viewBox="0 0 320 14" preserveAspectRatio="none">
+              <Path d={TORN_BOTTOM_FILL} fill={PAPER.ink} fillOpacity={0.14} transform="translate(0, 1.8)" />
+              <Path d={TORN_BOTTOM_FILL} fill={spec.bg} />
+              <Path
+                d={TORN_BOTTOM_EDGE}
+                fill="none"
+                stroke={spec.isDark ? PAPER_RIM.dark : '#FFFBF0'}
+                strokeOpacity={0.76}
+                strokeWidth={1.15}
+                transform="translate(0, -0.7)"
+              />
+              <Path
+                d={TORN_BOTTOM_EDGE}
+                fill="none"
+                stroke={resolvedBorder}
+                strokeOpacity={0.78}
+                strokeWidth={1}
+              />
+            </Svg>
+          )}
         </View>
       )}
     </View>
@@ -404,9 +519,33 @@ const styles = StyleSheet.create({
   outer: {
     position: 'relative',
   },
+  stackedSheet: {
+    position: 'absolute',
+    borderWidth: 1,
+    zIndex: 0,
+  },
+  stackedSheetBack: {
+    top: 4,
+    left: -3.5,
+    right: -3.5,
+    bottom: -3.5,
+    backgroundColor: PAPER.kraftLight,
+    borderColor: '#BC9F76',
+    transform: [{ rotate: '-1.05deg' }],
+  },
+  stackedSheetMid: {
+    top: 3,
+    left: -2,
+    right: -2,
+    bottom: -2,
+    backgroundColor: PAPER.creamDeep,
+    borderColor: '#C9B390',
+    transform: [{ rotate: '0.85deg' }],
+  },
   clip: {
     position: 'relative',
     overflow: 'hidden',
+    zIndex: 1,
   },
   topCatchlight: {
     position: 'absolute',
@@ -414,6 +553,14 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     height: 1,
+    zIndex: 10,
+  },
+  leftCatchlight: {
+    position: 'absolute',
+    top: 1,
+    bottom: 1,
+    left: 0,
+    width: 1,
     zIndex: 10,
   },
   bottomBevelRim: {
@@ -429,8 +576,8 @@ const styles = StyleSheet.create({
     top: 0,
     bottom: 0,
     left: '50%',
-    width: 12,
-    marginLeft: -6,
+    width: 18,
+    marginLeft: -9,
     zIndex: 1,
   },
   creaseFallback: {
@@ -470,9 +617,11 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   tornBottomWrap: {
+    position: 'relative',
     width: '100%',
     height: 13,
-    marginTop: -1,
+    marginTop: -1.5,
+    zIndex: 2,
     overflow: 'visible',
   },
 });

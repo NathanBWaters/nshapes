@@ -9,15 +9,55 @@
  */
 import React from 'react';
 import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
-import Icon from '@/components/Icon';
+import { Circle, Path, Rect, Svg } from 'react-native-svg';
+import { CraftIcon, PaperSurface, PaperTextureLayer } from '@/components/papercraft';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
-import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
+import { COLORS, PAPER } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT } from '@/utils/fonts';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import type { AdventureSave } from '../types';
 import type { HintSaveContext, WeaponEvolutionVM } from '../ui/evolutionViewModel';
 import BountyCard, { BountyProgressBar } from './BountyCard';
 import { INK } from './ui';
+
+function isSvgEl(comp: unknown): boolean {
+  return (
+    typeof comp === 'function' ||
+    typeof comp === 'string' ||
+    (typeof comp === 'object' && comp !== null)
+  );
+}
+
+const HAS_SVG_LOCK = isSvgEl(Svg) && isSvgEl(Path) && isSvgEl(Rect) && isSvgEl(Circle);
+
+/** Quiet warm taupe-stone padlock matching Ref 05 so locked evolutions recede calmly behind active gold. */
+const MutedTaupePadlock: React.FC<{ size: number }> = ({ size }) =>
+  HAS_SVG_LOCK ? (
+    <Svg width={size} height={size} viewBox="0 0 24 24">
+      <Path
+        d="M 8 10.6 V 7.8 C 8 5.5 9.8 3.8 12 3.8 C 14.2 3.8 16 5.5 16 7.8 V 10.6"
+        fill="none"
+        stroke="#6B5E50"
+        strokeWidth={2.5}
+        strokeLinecap="round"
+      />
+      <Rect
+        x={5.2}
+        y={10.2}
+        width={13.6}
+        height={10.4}
+        rx={2.6}
+        fill="#9B8E7F"
+        stroke="#635648"
+        strokeWidth={1.6}
+      />
+      <Path d="M 7.2 12.1 H 16.4" stroke="#BDB1A2" strokeWidth={1.2} strokeLinecap="round" />
+      <Circle cx={12} cy={14.9} r={1.45} fill="#564A3E" />
+      <Path d="M 12 15.8 V 18.1" stroke="#564A3E" strokeWidth={1.5} strokeLinecap="round" />
+    </Svg>
+  ) : (
+    <CraftIcon name="lock" size={size} />
+  );
 
 export interface LockedEvolutionCardProps {
   option: WeaponEvolutionVM;
@@ -55,10 +95,11 @@ const LockedEvolutionCard: React.FC<LockedEvolutionCardProps> = ({
       style={[st.card, style]}
       accessibilityLabel={`Locked evolution. ${bounty ? `Bounty required: ${bounty.name}. ${bounty.description}` : option.unlockHintText ?? requirementLabel}`}
     >
+      <PaperTextureLayer tone="cream" opacity={0.48} blendMode="multiply" borderRadius={11} />
       <View pointerEvents="none" style={st.cardInnerStitch} />
       <View style={st.head}>
         <View style={st.lockIconBox} testID={`evo-lock-icon-${option.id}`}>
-          <Icon name="lorc/padlock" size={16} color={PAPER.inkMuted} noShadow />
+          <MutedTaupePadlock size={18} />
         </View>
         <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
           <Text style={[st.title, { fontSize: scaleText(13.5, textScale) }]} numberOfLines={1}>
@@ -69,7 +110,7 @@ const LockedEvolutionCard: React.FC<LockedEvolutionCardProps> = ({
           </Text>
         </View>
         <View style={st.lockedPill} testID={`evo-locked-${option.id}`}>
-          <Icon name="lorc/padlock" size={10} color={PAPER.inkMuted} noShadow />
+          <MutedTaupePadlock size={12} />
           <Text style={st.lockedPillText}>LOCKED</Text>
         </View>
       </View>
@@ -85,10 +126,17 @@ const LockedEvolutionCard: React.FC<LockedEvolutionCardProps> = ({
           jumpTestID={`evo-bounty-jump-${option.id}`}
         />
       ) : (
-        <View style={st.achBox} testID={`evo-achievement-${option.id}`}>
+        <PaperSurface
+          testID={`evo-achievement-${option.id}`}
+          tone="cream"
+          radius={10}
+          elevation="sm"
+          borderColor="#D8C6AA"
+          contentStyle={st.achBox}
+        >
           <View style={st.achTop}>
             <View style={st.achBadge}>
-              <Icon name="lorc/flat-star" size={11} color="#92400E" noShadow />
+              <CraftIcon name="star" size={13} />
               <Text style={st.achBadgeText}>ACHIEVEMENT</Text>
             </View>
             {starSource && (
@@ -116,7 +164,7 @@ const LockedEvolutionCard: React.FC<LockedEvolutionCardProps> = ({
               reduced={reduced}
             />
           )}
-        </View>
+        </PaperSurface>
       )}
     </View>
   );
@@ -148,10 +196,11 @@ export const SummitLockedEvolutionsCard: React.FC<SummitLockedEvolutionsCardProp
       style={[st.card, style]}
       accessibilityLabel={`${title}. Defeat Elites during this Starfall Summit climb to draft and unlock Evolutions.`}
     >
+      <PaperTextureLayer tone="cream" opacity={0.48} blendMode="multiply" borderRadius={11} />
       <View pointerEvents="none" style={st.cardInnerStitch} />
       <View style={st.head}>
         <View style={st.lockIconBox} testID={`evo-summit-lock-icon-${weaponId}`}>
-          <Icon name="lorc/padlock" size={16} color={PAPER.inkMuted} noShadow />
+          <MutedTaupePadlock size={18} />
         </View>
         <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
           <Text style={[st.title, { fontSize: scaleText(13.5, textScale) }]} numberOfLines={1}>
@@ -162,15 +211,22 @@ export const SummitLockedEvolutionsCard: React.FC<SummitLockedEvolutionsCardProp
           </Text>
         </View>
         <View style={st.lockedPill} testID={`evo-summit-locked-pill-${weaponId}`}>
-          <Icon name="lorc/padlock" size={10} color={PAPER.inkMuted} noShadow />
+          <MutedTaupePadlock size={12} />
           <Text style={st.lockedPillText}>LOCKED</Text>
         </View>
       </View>
 
-      <View style={st.achBox} testID={`evo-summit-unlock-${weaponId}`}>
+      <PaperSurface
+        testID={`evo-summit-unlock-${weaponId}`}
+        tone="cream"
+        radius={10}
+        elevation="sm"
+        borderColor="#D8C6AA"
+        contentStyle={st.achBox}
+      >
         <View style={st.achTop}>
           <View style={st.summitBadge}>
-            <Icon name="delapouite/sparkles" size={11} color={PAPER.ink} noShadow />
+            <CraftIcon name="sparkles" size={13} />
             <Text style={st.summitBadgeText}>ELITE REWARD</Text>
           </View>
           <Text style={st.achStageTag} numberOfLines={1}>
@@ -188,7 +244,7 @@ export const SummitLockedEvolutionsCard: React.FC<SummitLockedEvolutionsCardProp
         >
           Defeat Elites (or Act Bosses &amp; Shop Tomes) on this climb to draft and unlock Evolutions.
         </Text>
-      </View>
+      </PaperSurface>
     </View>
   );
 };
@@ -199,7 +255,7 @@ const st = StyleSheet.create({
     borderRadius: 12,
     borderWidth: 1.5,
     borderStyle: 'dashed',
-    borderColor: '#BBA78B',
+    borderColor: '#BAA486',
     backgroundColor: PAPER.creamDeep,
     padding: 11,
     gap: 9,
@@ -213,20 +269,23 @@ const st = StyleSheet.create({
     borderRadius: 8,
     borderWidth: 1,
     borderStyle: 'dashed',
-    borderColor: 'rgba(92, 68, 44, 0.2)',
+    borderColor: 'rgba(130, 102, 68, 0.34)',
+    zIndex: 2,
   },
   head: {
+    position: 'relative',
+    zIndex: 3,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
   },
   lockIconBox: {
-    width: 32,
-    height: 32,
-    borderRadius: 8,
-    borderWidth: 1.5,
-    borderColor: '#C5B59B',
-    backgroundColor: '#E8DFCE',
+    width: 34,
+    height: 34,
+    borderRadius: 9,
+    borderWidth: 1.25,
+    borderColor: '#C6B9A6',
+    backgroundColor: '#E5DDD0',
     alignItems: 'center',
     justifyContent: 'center',
     flexShrink: 0,
@@ -247,13 +306,13 @@ const st = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: PAPER.cream,
-    borderRadius: 6,
+    backgroundColor: '#F3ECE0',
+    borderRadius: 7,
     borderWidth: 1.25,
     borderStyle: 'dashed',
-    borderColor: '#A9967B',
-    paddingHorizontal: 7,
-    paddingVertical: 3,
+    borderColor: '#B5A692',
+    paddingHorizontal: 8,
+    paddingVertical: 3.5,
     flexShrink: 0,
   },
   lockedPillText: {
@@ -261,18 +320,11 @@ const st = StyleSheet.create({
     fontSize: 11,
     fontWeight: '900',
     letterSpacing: 0.6,
-    color: PAPER.inkMuted,
+    color: '#78695A',
   },
   achBox: {
-    backgroundColor: PAPER.cream,
-    borderRadius: 10,
-    borderWidth: 1.25,
-    borderBottomWidth: 2.5,
-    borderColor: '#D6C4A8',
-    borderBottomColor: '#C2AE8E',
     padding: 10,
     gap: 7,
-    ...PAPER_SHADOW.sm,
   },
   achTop: {
     flexDirection: 'row',
@@ -284,11 +336,11 @@ const st = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: '#F9DF7B',
-    borderRadius: 5,
+    backgroundColor: '#FCE48B',
+    borderRadius: 6,
     borderWidth: 1,
     borderColor: PAPER.goldDark,
-    paddingHorizontal: 7,
+    paddingHorizontal: 7.5,
     paddingVertical: 2.5,
   },
   achBadgeText: {
@@ -302,11 +354,11 @@ const st = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: '#F49B87',
-    borderRadius: 5,
+    backgroundColor: '#F6A592',
+    borderRadius: 6,
     borderWidth: 1,
-    borderColor: '#CF7460',
-    paddingHorizontal: 7,
+    borderColor: '#D47B67',
+    paddingHorizontal: 7.5,
     paddingVertical: 2.5,
   },
   summitBadgeText: {

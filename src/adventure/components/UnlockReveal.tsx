@@ -11,10 +11,9 @@
  * the card rise in after it, and only then does the new fighter act. No flash.
  * Reduced motion: the faces cross-fade, nothing turns, rays stand still.
  */
-import React, { useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
+import React, { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, StyleSheet, Pressable, ScrollView, TouchableOpacity, useWindowDimensions } from 'react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
-import { Circle, Defs, Line, Path, Polygon, RadialGradient, Rect, Stop, Svg } from 'react-native-svg';
 import Animated, { useSharedValue, useAnimatedStyle, withRepeat, withTiming, withSequence, withDelay, withSpring, Easing, cancelAnimation, runOnJS, ReduceMotion } from 'react-native-reanimated';
 import { MotionModal } from '@/components/MotionModal';
 import { EASE, exitMs, MS, SCALE, SPRING, STAGGER } from '@/utils/motion';
@@ -61,7 +60,7 @@ import { LEVELS, getLevel } from '../data/levels';
 import { levelFoe } from '../data/foes';
 import { isFighterTrial } from '../data/rewards';
 import { MECHANICS, getMechanic } from '../data/mechanics';
-import { DARK, INK } from './ui';
+import { INK } from './ui';
 import { describeUnlock } from './rewards';
 import { evolutionsMechanicId } from '../lessons';
 import { companionVoice } from '../coach';
@@ -163,139 +162,6 @@ const UnlockRevealKeyHandler: React.FC<{
   return null;
 };
 
-const GOLD = DARK.gold;
-
-function isSvgEl(comp: unknown): boolean {
-  return (
-    typeof comp === 'function' ||
-    typeof comp === 'string' ||
-    (typeof comp === 'object' && comp !== null)
-  );
-}
-
-const HAS_CONFETTI_SVG = isSvgEl(Svg) && isSvgEl(Polygon) && isSvgEl(Path) && isSvgEl(Line);
-const HAS_SKY_GRAD =
-  isSvgEl(Defs) && isSvgEl(RadialGradient) && isSvgEl(Stop) && isSvgEl(Rect) && isSvgEl(Circle);
-
-const buildStar5 = (cx: number, cy: number, rOuter: number, rInner: number): string => {
-  const pts: string[] = [];
-  for (let k = 0; k < 10; k++) {
-    const a = -Math.PI / 2 + (k * Math.PI) / 5;
-    const r = k % 2 === 0 ? rOuter : rInner;
-    pts.push(`${(cx + Math.cos(a) * r).toFixed(1)},${(cy + Math.sin(a) * r).toFixed(1)}`);
-  }
-  return pts.join(' ');
-};
-
-const buildSparkle4 = (cx: number, cy: number, r: number): string =>
-  `${cx},${(cy - r).toFixed(1)} ${(cx + r * 0.28).toFixed(1)},${(cy - r * 0.28).toFixed(1)} ${(cx + r).toFixed(1)},${cy} ${(cx + r * 0.28).toFixed(1)},${(cy + r * 0.28).toFixed(1)} ${cx},${(cy + r).toFixed(1)} ${(cx - r * 0.28).toFixed(1)},${(cy + r * 0.28).toFixed(1)} ${(cx - r).toFixed(1)},${cy} ${(cx - r * 0.28).toFixed(1)},${(cy - r * 0.28).toFixed(1)}`;
-
-/**
- * Delicate hanging paper gold stars, varied small foil diamonds, fine curled
- * gold confetti wisps, and 4-point sparkles — replaces mirrored thick squiggle
- * streamers (`showStars={false}` on `<TheaterCurtain>`) to match `t1_out_07.jpg`.
- */
-const TheaterFoilConfetti: React.FC = () => {
-  const rawId = useId();
-  const safeId = rawId.replace(/[^a-zA-Z0-9_-]/g, '');
-  if (!HAS_CONFETTI_SVG) return null;
-  return (
-    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-      <Svg
-        width="100%"
-        height="100%"
-        viewBox="0 0 360 760"
-        preserveAspectRatio="xMidYMid slice"
-      >
-        {HAS_SKY_GRAD && (
-          <>
-            <Defs>
-              {/* Rich midnight-navy starry stage backdrop tint inside center opening */}
-              <RadialGradient id={`ur-navy-${safeId}`} cx="50%" cy="32%" r="54%">
-                <Stop offset="0" stopColor="#141D33" stopOpacity={0.14} />
-                <Stop offset="0.58" stopColor="#141D33" stopOpacity={0.58} />
-                <Stop offset="1" stopColor="#0C1324" stopOpacity={0.74} />
-              </RadialGradient>
-              {/* Warm golden radial overhead spotlight glow */}
-              <RadialGradient id={`ur-spot-${safeId}`} cx="50%" cy="18%" r="44%">
-                <Stop offset="0" stopColor="#FFF0AE" stopOpacity={0.32} />
-                <Stop offset="0.46" stopColor="#F5CA5C" stopOpacity={0.14} />
-                <Stop offset="1" stopColor="#141D33" stopOpacity={0} />
-              </RadialGradient>
-            </Defs>
-            <Rect x={56} y={42} width={248} height={412} rx={12} fill={`url(#ur-navy-${safeId})`} />
-            <Rect x={48} y={24} width={264} height={428} fill={`url(#ur-spot-${safeId})`} />
-            {/* Distant twinkling starry-night pinpoints across midnight-navy sky */}
-            <Circle cx={92} cy={146} r={1.3} fill="#FFF3C4" fillOpacity={0.75} />
-            <Circle cx={136} cy={118} r={1.0} fill="#FFE99E" fillOpacity={0.62} />
-            <Circle cx={224} cy={126} r={1.2} fill="#FFF3C4" fillOpacity={0.7} />
-            <Circle cx={274} cy={156} r={1.1} fill="#FFE99E" fillOpacity={0.65} />
-            <Circle cx={80} cy={196} r={1.0} fill="#FFF3C4" fillOpacity={0.58} />
-            <Circle cx={284} cy={202} r={1.2} fill="#FFF3C4" fillOpacity={0.64} />
-            <Circle cx={102} cy={272} r={1.0} fill="#FFE99E" fillOpacity={0.55} />
-            <Circle cx={264} cy={266} r={1.1} fill="#FFF3C4" fillOpacity={0.6} />
-          </>
-        )}
-        {/* Hanging margin paper stars suspended from valance */}
-        <Line x1="26" y1="52" x2="26" y2="162" stroke="#F6D77E" strokeOpacity={0.62} strokeWidth={1} />
-        <Polygon points={buildStar5(26, 170, 12.5, 5.4)} fill="#EFC351" stroke="#8A5E14" strokeWidth={1.1} />
-        <Line x1="72" y1="34" x2="72" y2="96" stroke="#F6D77E" strokeOpacity={0.56} strokeWidth={0.95} />
-        <Polygon points={buildStar5(72, 103, 9.2, 4.0)} fill="#F8DE86" stroke="#8A5E14" strokeWidth={1} />
-        <Line x1="334" y1="50" x2="334" y2="132" stroke="#F6D77E" strokeOpacity={0.62} strokeWidth={1} />
-        <Polygon points={buildStar5(334, 140, 12, 5.2)} fill="#EFC351" stroke="#8A5E14" strokeWidth={1.1} />
-        <Line x1="292" y1="42" x2="292" y2="94" stroke="#F6D77E" strokeOpacity={0.5} strokeWidth={0.9} />
-        <Polygon points={buildStar5(292, 100, 7.2, 3.2)} fill="#F8DE86" stroke="#8A5E14" strokeWidth={0.95} />
-
-        {/* Varied delicate falling gold foil diamonds & confetti rectangles */}
-        <Polygon points="82,216 90,211 94,218 86,223" fill="#F8DD7B" fillOpacity={0.9} />
-        <Polygon points="274,204 283,200 286,207 277,211" fill="#E8B84A" fillOpacity={0.86} />
-        <Polygon points="116,184 122,180 125,186 119,190" fill="#FFF0B2" fillOpacity={0.82} />
-        <Polygon points="248,176 254,173 257,179 251,182" fill="#F5D36C" fillOpacity={0.85} />
-        <Polygon points="76,282 85,277 88,285 79,289" fill="#E0AB38" fillOpacity={0.85} />
-        <Polygon points="282,276 291,271 294,279 285,283" fill="#F8DE84" fillOpacity={0.88} />
-        <Polygon points="104,334 111,330 114,336 107,340" fill="#F2C85B" fillOpacity={0.8} />
-        <Polygon points="258,326 266,322 269,329 261,333" fill="#E2AE3C" fillOpacity={0.82} />
-
-        {/* Subtle asymmetrical hair-fine foil ribbon curls (zero thick mirrored noodles!) */}
-        <Path
-          d="M 88 242 C 94 248 82 254 90 262"
-          fill="none"
-          stroke="#F7D97A"
-          strokeOpacity={0.82}
-          strokeWidth={1.8}
-          strokeLinecap="round"
-        />
-        <Path
-          d="M 270 232 C 262 239 275 247 266 254"
-          fill="none"
-          stroke="#ECC04E"
-          strokeOpacity={0.78}
-          strokeWidth={1.65}
-          strokeLinecap="round"
-        />
-        <Path
-          d="M 294 304 C 288 309 296 316 289 321"
-          fill="none"
-          stroke="#F9E396"
-          strokeOpacity={0.72}
-          strokeWidth={1.5}
-          strokeLinecap="round"
-        />
-
-        {/* Crisp twinkling 4-point paper-gold star sparkles */}
-        <Polygon points={buildSparkle4(110, 224, 7.2)} fill="#FFF3BD" fillOpacity={0.92} />
-        <Polygon points={buildSparkle4(250, 214, 6.8)} fill="#FFF3BD" fillOpacity={0.9} />
-        <Polygon points={buildSparkle4(84, 308, 5.2)} fill="#F5D376" fillOpacity={0.84} />
-        <Polygon points={buildSparkle4(278, 302, 5.8)} fill="#F8DE86" fillOpacity={0.86} />
-        <Polygon points={buildSparkle4(138, 174, 4.4)} fill="#FFF6CF" fillOpacity={0.76} />
-        <Polygon points={buildSparkle4(226, 170, 4.6)} fill="#FFF6CF" fillOpacity={0.78} />
-        <Polygon points={buildSparkle4(58, 250, 4.0)} fill="#E8B84A" fillOpacity={0.72} />
-        <Polygon points={buildSparkle4(302, 246, 4.2)} fill="#F5D376" fillOpacity={0.74} />
-      </Svg>
-    </View>
-  );
-};
-
 /** Weapon text was written for score-based modes. In Adventure a point is a point of damage. */
 const adventureText = (t: string) => t.replace(/\+(\d+) points?/g, '+$1 damage');
 
@@ -386,7 +252,7 @@ const SlotExpansionStrip: React.FC<{
         if (isNew) {
           return (
             <Animated.View key={idx} style={[st.slotBox, st.slotBoxNew, newSlotStyle]}>
-              <Icon name="delapouite/party-popper" size={16} color={INK} />
+              <CraftIcon name="sparkles" size={16} />
               <Text style={st.slotNewTag}>NEW!</Text>
             </Animated.View>
           );
@@ -566,12 +432,12 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
         : evo
           ? `${Math.round(evo.durationMs / 1000)}s active`
           : '';
-  const evoLifecycleIcon =
+  const evoLifecycleCraftIcon =
     evoLifecycle === 'permanent'
-      ? 'lorc/crystal-shine'
+      ? 'sparkles'
       : evoLifecycle === 'one_shot'
-        ? 'lorc/power-lightning'
-        : 'lorc/stopwatch';
+        ? 'flame'
+        : 'stopwatch';
   const trial = fighter && !save.seenMechanics.includes(fighter.signature)
     ? LEVELS.find(l => l.branchOf && l.introduces === fighter.signature) ?? null
     : null;
@@ -849,14 +715,14 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
         <Animated.View style={[StyleSheet.absoluteFill, backdropStyle]} pointerEvents="none">
           <TheaterCurtain
             showPedestal={false}
-            showStars={false}
+            showSpotlight
+            showStars
             curtainIntensity={isShortLandscape ? 'compact' : 'full'}
             style={StyleSheet.absoluteFill}
           />
-          <TheaterFoilConfetti />
         </Animated.View>
         {showClaimAll && (
-          <View style={[st.topActions, { top: Math.max(insets.top, 8) + 38, right: Math.max(insets.right, 18) }]}>
+          <View style={[st.topActions, { top: Math.max(insets.top, 8) + 18, right: Math.max(insets.right, 14) }]}>
             <TouchableOpacity
               testID="unlock-claim-all"
               onPress={claimAll}
@@ -866,7 +732,7 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
               accessibilityRole="button"
               accessibilityLabel={`Claim all ${steps.length - i} remaining rewards`}
             >
-              <PaperTextureLayer tone="cream" opacity={0.22} blendMode="multiply" borderRadius={10} />
+              <PaperTextureLayer tone="cream" opacity={0.28} blendMode="multiply" borderRadius={10} />
               <View pointerEvents="none" style={st.claimAllStitch} />
               <Text style={st.claimAllText}>Claim All ({steps.length - i})</Text>
             </TouchableOpacity>
@@ -876,6 +742,7 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
           style={st.scrollView}
           contentContainerStyle={[
             st.scroll,
+            isBatchedStep && st.scrollBatched,
             isCompactPortrait && st.scrollCompactPortrait,
             isCompactPortrait && !showClaimAll && st.scrollCompactPortraitNoTopBtn,
             isShortLandscape && st.scrollCompact,
@@ -914,12 +781,13 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
             </PaperRibbon>
             <PaperTitle
               text={stepHeadline}
-              size={isShortLandscape ? 19 : isCompactPortrait ? 21 : 23.5}
-              color="#CC432D"
-              outlineColor={PAPER.stickerWhite}
-              extrudeColor="#A97416"
-              outlineWidth={isShortLandscape ? 2 : 3}
-              extrudeDepth={isShortLandscape ? 2 : 3.2}
+              size={isShortLandscape ? 21 : isCompactPortrait ? 25.5 : winW >= 380 ? 30.5 : 27.5}
+              color="#FFF0C2"
+              outlineColor="#B54F22"
+              extrudeColor="#5C260C"
+              outlineWidth={isShortLandscape ? 2.4 : 3.6}
+              extrudeDepth={isShortLandscape ? 2.2 : 3.6}
+              textStyle={st.heroTitleText}
               wrap
             />
           </Rise>
@@ -980,7 +848,7 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
                           accessibilityRole="button"
                           accessibilityLabel={`Equip ${upgraded.name} on belt`}
                         >
-                          <Icon name="lorc/belt-buckles" size={14} color={INK} noShadow />
+                          <CraftIcon name="briefcase" size={15} />
                           <Text style={st.batchEquipBtnText}>{`Equip ${upgraded.name} on Belt`}</Text>
                         </TouchableOpacity>
                       )}
@@ -1268,7 +1136,7 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
                     )}
                     {save.bountiesUnlocked && weaponBountyCount > 0 && (
                       <View style={st.bountyInfoRow} testID="unlock-opens-bounties">
-                        <Icon name="lorc/trophy" size={14} color={GOLD} />
+                        <CraftIcon name="trophy" size={15} />
                         <Text style={st.bountyInfoText}>
                           Also unlocks {weaponBountyCount} new Bounties at Camp.
                         </Text>
@@ -1308,11 +1176,11 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
                   <>
                     <View style={st.evoMetaRow}>
                       <View style={st.evoPill}>
-                        <Icon name="lorc/archery-target" size={12} color={PAPER.tealDark} />
+                        <CraftIcon name="target" size={13} />
                         <Text style={st.evoPillText} numberOfLines={1}>{evolutionConditionShort(evo, colorblind)}</Text>
                       </View>
                       <View style={st.evoPillGold} testID="unlock-evo-lifecycle">
-                        <Icon name={evoLifecycleIcon} size={12} color="#8C5D18" />
+                        <CraftIcon name={evoLifecycleCraftIcon} size={13} />
                         <Text style={st.evoPillGoldText}>{evoLifecycleLabel}</Text>
                       </View>
                     </View>
@@ -1360,9 +1228,17 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
             <Animated.View style={[st.footerInner, leaveStyle]}>
             <Rise key={`act-${i}`} delay={isBatchedStep ? STAGGER.item : detailAt(2, i > 0) - SWAP_MS} reduced={reduced} style={st.footerInner}>
         {isBatchedStep && (
-          <StitchedButton testID="unlock-primary" onPress={() => { sfx('confirm'); advance(); }} variant="gold" size={isShortLandscape ? 'md' : 'lg'} fullWidth>
-            <Text style={st.ctaText}>{last ? 'Awesome!' : 'Continue'}</Text>
-          </StitchedButton>
+          <View style={st.footerCtaWrap}>
+            <View pointerEvents="none" style={[st.footerSparkle, st.footerSparkleLeft]}>
+              <CraftIcon name="sparkles" size={16} />
+            </View>
+            <StitchedButton testID="unlock-primary" onPress={() => { sfx('confirm'); advance(); }} variant="gold" size={isShortLandscape ? 'md' : 'lg'} fullWidth>
+              <Text style={st.ctaText}>{last ? 'Awesome!' : 'Continue'}</Text>
+            </StitchedButton>
+            <View pointerEvents="none" style={[st.footerSparkle, st.footerSparkleRight]}>
+              <CraftIcon name="sparkles" size={16} />
+            </View>
+          </View>
         )}
         {fighter && (
           <>
@@ -1552,15 +1428,21 @@ const st = StyleSheet.create({
     borderColor: 'rgba(116, 79, 14, 0.5)',
   },
   claimAllText: { fontFamily: DISPLAY_FONT, color: PAPER.ink, fontWeight: '900', fontSize: 12.5, letterSpacing: 0.3 },
-  scroll: { flexGrow: 1, alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 22, paddingTop: 82, paddingBottom: 14, gap: 10, maxWidth: 460, width: '100%', alignSelf: 'center' },
-  scrollCompactPortrait: { paddingHorizontal: 18, paddingTop: 72, paddingBottom: 12, gap: 8 },
-  scrollCompactPortraitNoTopBtn: { paddingTop: 64 },
-  scrollCompact: { paddingTop: 14, paddingBottom: 12, paddingHorizontal: 18, gap: 6, maxWidth: 640 },
-  footer: { alignSelf: 'center', width: '100%', maxWidth: 460, minHeight: 74, paddingHorizontal: 20, paddingTop: 6, paddingBottom: 16 },
+  scroll: { flexGrow: 1, alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 12, paddingTop: 58, paddingBottom: 10, gap: 8, maxWidth: 460, width: '100%', alignSelf: 'center' },
+  scrollBatched: { justifyContent: 'flex-start', gap: 6 },
+  scrollCompactPortrait: { paddingHorizontal: 12, paddingTop: 52, paddingBottom: 10, gap: 6 },
+  scrollCompactPortraitNoTopBtn: { paddingTop: 48 },
+  scrollCompact: { paddingTop: 12, paddingBottom: 10, paddingHorizontal: 16, gap: 6, maxWidth: 640 },
+  footer: { alignSelf: 'center', width: '100%', maxWidth: 460, minHeight: 72, paddingHorizontal: 22, paddingTop: 4, paddingBottom: 14 },
   footerCompact: { maxWidth: 640, minHeight: 48, paddingTop: 6, paddingHorizontal: 16 },
   footerInner: { alignSelf: 'stretch', gap: 8, alignItems: 'center' },
-  headsHost: { alignSelf: 'stretch', alignItems: 'center', paddingHorizontal: 38 },
-  heads: { alignItems: 'center', gap: 12, maxWidth: '100%' },
+  footerCtaWrap: { position: 'relative', alignSelf: 'stretch', justifyContent: 'center' },
+  footerSparkle: { position: 'absolute', zIndex: 4, opacity: 0.9 },
+  footerSparkleLeft: { left: -14, bottom: 2 },
+  footerSparkleRight: { right: -14, top: -4 },
+  headsHost: { alignSelf: 'stretch', alignItems: 'center', paddingHorizontal: 6 },
+  heads: { alignItems: 'center', gap: 5, maxWidth: '100%' },
+  heroTitleText: { letterSpacing: 0.2 },
   eyebrowRibbon: { alignSelf: 'center', marginHorizontal: 16, maxWidth: '92%' },
   eyebrowContentRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, flexShrink: 1 },
   eyebrowStarsGroup: { flexDirection: 'row', alignItems: 'center', gap: 1.5, flexShrink: 0 },

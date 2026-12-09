@@ -11,7 +11,7 @@
  * Synergy scaling hooks, 2s animated `WeaponDemoClip`, play tips, numbers, and
  * instrument audition.
  */
-import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View, type ScrollView, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, {
   cancelAnimation,
@@ -21,10 +21,10 @@ import Animated, {
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
-import { Defs, LinearGradient, Path, Rect, Stop, Svg } from 'react-native-svg';
+import { Path, Svg } from 'react-native-svg';
 import Icon from '@/components/Icon';
 import { WeaponAvatar } from '@/components/weapons';
-import { CraftIcon, PaperRibbon, PaperSurface } from '@/components/papercraft';
+import { CraftIcon, PaperRibbon, PaperSurface, PaperTextureLayer } from '@/components/papercraft';
 import { band, sfx } from '@/audio';
 import { INSTRUMENT_NAMES } from '@/audio/instruments';
 import { weaponVoice } from '@/audio/voices';
@@ -94,32 +94,6 @@ function isSvgEl(comp: unknown): boolean {
 }
 
 const HAS_SVG_PATH = isSvgEl(Svg) && isSvgEl(Path);
-const HAS_SVG_FOLD =
-  isSvgEl(Svg) && isSvgEl(Rect) && isSvgEl(Defs) && isSvgEl(LinearGradient) && isSvgEl(Stop);
-
-/** Whisper-soft sunlit vertical paper-fold shading (zero sharp hairline). */
-const PaperFoldGradient: React.FC = () => {
-  const rawId = useId();
-  const foldId = `we-fold-${rawId.replace(/[^a-zA-Z0-9_-]/g, '')}`;
-  if (!HAS_SVG_FOLD) return null;
-  return (
-    <View pointerEvents="none" style={st.paperFoldWrap}>
-      <Svg width="100%" height="100%" viewBox="0 0 44 100" preserveAspectRatio="none">
-        <Defs>
-          <LinearGradient id={foldId} x1="0" y1="0" x2="1" y2="0">
-            <Stop offset="0" stopColor="#9B7D55" stopOpacity="0" />
-            <Stop offset="0.34" stopColor="#9B7D55" stopOpacity="0.025" />
-            <Stop offset="0.48" stopColor="#8E6F46" stopOpacity="0.06" />
-            <Stop offset="0.56" stopColor="#FFFDF5" stopOpacity="0.22" />
-            <Stop offset="0.78" stopColor="#FFFDF5" stopOpacity="0.04" />
-            <Stop offset="1" stopColor="#9B7D55" stopOpacity="0" />
-          </LinearGradient>
-        </Defs>
-        <Rect x="0" y="0" width="44" height="100" fill={`url(#${foldId})`} />
-      </Svg>
-    </View>
-  );
-};
 
 export interface WeaponExplainerProps {
   weapon: Weapon;
@@ -447,7 +421,7 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
         testID={`weapon-explainer-toggle-${weapon.id}`}
       >
         <View style={st.head}>
-          <WeaponAvatar weapon={weapon} size={40} />
+          <WeaponAvatar weapon={weapon} size={48} />
           <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
             <View style={st.nameRow}>
               <Text style={[st.name, { fontSize: scaleText(15.5, textScale) }]} numberOfLines={1}>
@@ -456,11 +430,9 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
               {badge && <Text style={st.badge}>{badge}</Text>}
             </View>
             <View style={st.tags}>
-              <View style={st.rolePill}>
-                <Text style={[st.role, { fontSize: scaleText(11, textScale) }]} numberOfLines={1}>
-                  {roleLabel(weapon.id)}
-                </Text>
-              </View>
+              <Text style={[st.role, { fontSize: scaleText(11.5, textScale) }]} numberOfLines={1}>
+                {roleLabel(weapon.id)}
+              </Text>
             </View>
           </View>
           <View pointerEvents="none" style={st.caretBtn}>
@@ -485,7 +457,7 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
           <View style={st.baseMatchBox} testID={`weapon-explainer-base-match-${weapon.id}`}>
             <View style={st.baseMatchHead}>
               <View style={st.baseFilterMatchPill} testID={`weapon-base-filter-match-${weapon.id}`}>
-                <Icon name="lorc/linked-rings" size={9} color={COLORS.canvasWhite} noShadow />
+                <CraftIcon name="chain-link" size={11} />
                 <Text style={st.baseFilterMatchText}>FILTER MATCH</Text>
               </View>
               <Text style={st.baseMatchLabel} numberOfLines={1}>Base weapon</Text>
@@ -617,7 +589,7 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
         <View style={st.synergyStrip} testID={`weapon-explainer-synergy-${weapon.id}`}>
           {mirrorTarget && (
             <View style={st.mirrorSourceChip} testID="weapon-understudy-mirror-chip">
-              <Icon name="lorc/two-shadows" size={11} color="#0F766E" noShadow />
+              <CraftIcon name="people" size={13} />
               <Text style={st.mirrorSourceText} numberOfLines={1}>
                 Mirrors {mirrorTarget.name}
               </Text>
@@ -625,7 +597,7 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
           )}
           {isUnlinkedUnderstudy && (
             <View style={st.mirrorWarnChip} testID="weapon-understudy-unlinked-chip">
-              <Icon name="lorc/two-shadows" size={11} color="#92400E" noShadow />
+              <CraftIcon name="people" size={13} />
               <Text style={st.mirrorWarnText} numberOfLines={1}>
                 Slot 1 · Move right to copy a partner
               </Text>
@@ -635,21 +607,33 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
             const roleStyle = EDGE_ROLE_COLORS[tag.edgeRole];
             const isFilterMatch = Boolean(activeFilterAttrs?.has(tag.id));
             const isAnti = tag.edgeRole === 'anti';
+            const usePastelChip = !useTornBottom && !isFilterMatch && !isAnti;
             const fillBg = isAnti
               ? isFilterMatch
                 ? '#CCFBF1'
                 : roleStyle.bg
               : isFilterMatch
                 ? COLORS.tealSurface
-                : solidSynergyFill(tag.id, tag.color);
+                : usePastelChip
+                  ? tag.paleBg
+                  : solidSynergyFill(tag.id, tag.color);
             const chipBorder = isFilterMatch
               ? COLORS.tealSurface
               : tag.beltMatch
                 ? COLORS.logicTeal
-                : isAnti
-                  ? roleStyle.border
-                  : solidSynergyBorder(tag.id, tag.color);
-            const chipFg = isAnti ? (isFilterMatch ? COLORS.tealSurface : '#78350F') : '#FFFFFF';
+                : usePastelChip
+                  ? '#D8C2A2'
+                  : isAnti
+                    ? roleStyle.border
+                    : solidSynergyBorder(tag.id, tag.color);
+            const chipFg = isAnti
+              ? isFilterMatch
+                ? COLORS.tealSurface
+                : '#78350F'
+              : usePastelChip
+                ? PAPER.ink
+                : '#FFFFFF';
+            const iconColor = usePastelChip ? tag.color : chipFg;
             const chipStyle = [
               st.synergyChip,
               {
@@ -663,7 +647,7 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
             ];
             const inner = (
               <>
-                <Icon name={tag.icon} size={12} color={chipFg} noShadow />
+                <Icon name={tag.icon} size={12} color={iconColor} noShadow />
                 <Text style={[st.synergyChipLabel, { color: chipFg }]} numberOfLines={1}>
                   {tag.label}
                 </Text>
@@ -671,10 +655,10 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
                   <Text style={st.synergyRoleMicro}>Tradeoff</Text>
                 )}
                 {isFilterMatch && (
-                  <Icon name="lorc/linked-rings" size={10} color={chipFg} noShadow />
+                  <CraftIcon name="chain-link" size={11} />
                 )}
                 {tag.beltMatch && !isFilterMatch && (
-                  <Icon name="delapouite/sparkles" size={10} color={isAnti ? COLORS.logicTeal : '#FFF6CC'} noShadow />
+                  <CraftIcon name="sparkles" size={12} />
                 )}
               </>
             );
@@ -728,12 +712,7 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
             ]}
             testID={`weapon-explainer-evo-summary-${weapon.id}`}
           >
-            <Icon
-              name="lorc/crystal-shine"
-              size={13}
-              color="#7C3AED"
-              noShadow
-            />
+            <CraftIcon name="sparkles" size={15} />
             <Text style={st.closedEvoText} numberOfLines={2}>
               <Text style={st.closedEvoName}>Evolution: {equippedEvo.name}</Text>
               {` · ${equippedEvo.conditionShort} · ${evoLifecycleShortLabel(equippedEvo)}`}
@@ -761,7 +740,7 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
             style={[st.closedEvoBar, st.closedEvoBarLocked]}
             testID={`weapon-explainer-evo-summary-${weapon.id}`}
           >
-            <Icon name="lorc/padlock" size={13} color="#78716C" noShadow />
+            <CraftIcon name="lock" size={15} />
             <Text style={st.closedEvoLockedText} numberOfLines={2}>
               {evolutionUnlockContext === 'summit'
                 ? `Evolutions: 0/${orderedOptions.length} unlocked · Defeat Elites to unlock`
@@ -838,7 +817,7 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
                 tone="lavender"
                 notches="right"
                 size="xs"
-                icon="lorc/crystal-shine"
+                craftIcon="sparkles"
                 label={evoSectionTitle}
                 textStyle={st.evoSectionTitle}
               />
@@ -888,7 +867,7 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
                   tone="lavender"
                   notches="right"
                   size="xs"
-                  icon="lorc/crystal-shine"
+                  craftIcon="sparkles"
                   label={evoSectionTitle}
                   textStyle={st.evoSectionTitle}
                 />
@@ -968,9 +947,23 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
           )}
 
           {!!guide.tip && (
-            <Row icon="lorc/light-bulb" title="How to play it" color="#B45309" textScale={textScale}>
-              {guide.tip}
-            </Row>
+            <View style={st.row}>
+              <View style={[st.mark, { borderColor: '#B45309' }]}>
+                <CraftIcon name="lightbulb" size={16} />
+              </View>
+              <Text
+                style={[
+                  st.rowText,
+                  {
+                    fontSize: scaleText(14, textScale),
+                    lineHeight: Math.round(scaleText(14, textScale) * 1.42),
+                  },
+                ]}
+              >
+                <Text style={st.rowTitle}>How to play it: </Text>
+                {guide.tip}
+              </Text>
+            </View>
           )}
 
           {stats.length > 0 && (
@@ -1012,7 +1005,8 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
             accessibilityLabel={`Hear ${weapon.name}`}
             testID={`weapon-explainer-sound-${weapon.id}`}
           >
-            <Icon name="delapouite/sound-on" size={16} color={INK} />
+            <PaperTextureLayer tone="cream" opacity={0.34} blendMode="multiply" borderRadius={8} />
+            <CraftIcon name="speaker" size={18} />
             <Text
               style={[
                 st.rowText,
@@ -1047,14 +1041,14 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
           tone="cream"
           stitched
           stitchInset={4}
-          stitchColor="#C7B293"
+          stitchColor="rgba(184, 158, 122, 0.44)"
+          foldCrease
           tornBottom
           elevation="lg"
           radius={14}
           borderColor="#CCB797"
           contentStyle={st.cardInnerTorn}
         >
-          <PaperFoldGradient />
           {primaryBody}
         </PaperSurface>
         {hasBelowFold && <View style={st.tornBelowFold}>{belowFoldBody}</View>}
@@ -1068,15 +1062,15 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
       tone="cream"
       stitched
       stitchInset={4}
-      stitchColor="#C7B293"
-      foldedCorner="br"
+      stitchColor="rgba(184, 158, 122, 0.36)"
+      foldCrease
+      curledCorner="br"
       elevation="md"
       radius={14}
-      borderColor="#CCB797"
+      borderColor="#CBB592"
       style={style}
       contentStyle={st.cardInner}
     >
-      <PaperFoldGradient />
       {primaryBody}
       {belowFoldBody}
     </PaperSurface>
@@ -1139,16 +1133,15 @@ const EvoOptionCard: React.FC<{
         <View
           style={[
             st.evoIconBox,
-            equipped && { backgroundColor: COLORS.actionYellow, borderColor: INK },
+            equipped && { backgroundColor: PAPER.gold, borderColor: PAPER.goldEdge },
             !unlocked && { backgroundColor: '#EAE4DA', borderColor: '#A8A29E' },
           ]}
         >
-          <Icon
-            name={unlocked ? option.icon : 'lorc/padlock'}
-            size={16}
-            color={unlocked ? INK : '#78716C'}
-            noShadow
-          />
+          {unlocked ? (
+            <Icon name={option.icon} size={16} color={INK} noShadow />
+          ) : (
+            <CraftIcon name="lock" size={17} />
+          )}
         </View>
         <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
           <View style={st.evoTitleRow}>
@@ -1160,13 +1153,13 @@ const EvoOptionCard: React.FC<{
             </Text>
             {highlighted && (
               <View style={st.evoFilterMatchPill} testID={`evo-filter-match-${option.id}`}>
-                <Icon name="lorc/linked-rings" size={9} color={COLORS.canvasWhite} noShadow />
+                <CraftIcon name="chain-link" size={11} />
                 <Text style={st.evoFilterMatchText}>FILTER MATCH</Text>
               </View>
             )}
           </View>
           <View style={st.evoMetaRow}>
-            <Icon name="lorc/archery-target" size={11} color={unlocked ? '#6D28D9' : '#78716C'} noShadow />
+            <CraftIcon name="target" size={13} />
             <Text
               style={[
                 st.evoCond,
@@ -1196,7 +1189,7 @@ const EvoOptionCard: React.FC<{
           ) : null}
           {option.oneShot ? (
             <View style={st.evoOneShotPill} testID={`evo-oneshot-${option.id}`}>
-              <Icon name="lorc/power-lightning" size={10} color="#991B1B" noShadow />
+              <CraftIcon name="flame" size={12} />
               <Text style={st.evoOneShotText}>One-Shot</Text>
             </View>
           ) : option.permanent ? (
@@ -1206,7 +1199,7 @@ const EvoOptionCard: React.FC<{
             </View>
           ) : option.durationSec !== null ? (
             <View style={st.evoDurRow}>
-              <Icon name="lorc/stopwatch" size={10} color={INK} noShadow />
+              <CraftIcon name="stopwatch" size={12} />
               <Text style={st.evoDurText}>{option.durationSec}s</Text>
             </View>
           ) : null}
@@ -1300,7 +1293,7 @@ const EvoOptionCard: React.FC<{
                   <Text style={st.evoSynAntiMicro}>Tradeoff</Text>
                 )}
                 {isFilterMatch && (
-                  <Icon name="lorc/linked-rings" size={9} color={pillFg} noShadow />
+                  <CraftIcon name="chain-link" size={11} />
                 )}
               </>
             );
@@ -1508,53 +1501,18 @@ const LiveEvolutionCard: React.FC<{
   );
 };
 
-const Row: React.FC<{
-  icon: React.ComponentProps<typeof Icon>['name'];
-  title: string;
-  color: string;
-  textScale: number;
-  children: React.ReactNode;
-}> = ({ icon, title, color, textScale, children }) => (
-  <View style={st.row}>
-    <View style={[st.mark, { borderColor: color }]}>
-      <Icon name={icon} size={16} color={color} />
-    </View>
-    <Text
-      style={[
-        st.rowText,
-        {
-          fontSize: scaleText(14, textScale),
-          lineHeight: Math.round(scaleText(14, textScale) * 1.42),
-        },
-      ]}
-    >
-      <Text style={st.rowTitle}>{title}: </Text>
-      {children}
-    </Text>
-  </View>
-);
-
 const st = StyleSheet.create({
   cardInner: {
     position: 'relative',
-    padding: 10,
+    padding: 11,
     gap: 6,
   },
   cardInnerTorn: {
     position: 'relative',
-    paddingHorizontal: 10,
-    paddingTop: 10,
-    paddingBottom: 8,
+    paddingHorizontal: 11,
+    paddingTop: 11,
+    paddingBottom: 9,
     gap: 6,
-  },
-  paperFoldWrap: {
-    position: 'absolute',
-    top: 0,
-    bottom: 0,
-    left: '50%',
-    width: 44,
-    marginLeft: -22,
-    zIndex: 0,
   },
   tornHost: {
     gap: 6,
@@ -1589,16 +1547,7 @@ const st = StyleSheet.create({
     overflow: 'hidden',
   },
   tags: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  rolePill: {
-    alignSelf: 'flex-start',
-    backgroundColor: PAPER.creamDeep,
-    borderRadius: 6,
-    borderWidth: 1,
-    borderColor: '#D6C4A8',
-    paddingHorizontal: 7,
-    paddingVertical: 1.5,
-  },
-  role: { flexShrink: 1, fontFamily: BODY_FONT, fontSize: 11, fontWeight: '700', color: PAPER.inkMuted },
+  role: { flexShrink: 1, fontFamily: BODY_FONT, fontSize: 11.5, fontWeight: '700', color: '#756454' },
   caretBtn: {
     width: 24,
     height: 24,
@@ -1987,6 +1936,7 @@ const st = StyleSheet.create({
   },
   numberLabel: { fontSize: 11, color: PAPER.inkMuted },
   sound: {
+    position: 'relative',
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
@@ -1997,6 +1947,7 @@ const st = StyleSheet.create({
     borderColor: '#CEBC9E',
     padding: 10,
     minHeight: 44,
+    overflow: 'hidden',
     ...PAPER_SHADOW.sm,
   },
 });

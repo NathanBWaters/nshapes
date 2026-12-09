@@ -56,6 +56,7 @@ export {
   TheaterCurtain,
   TheaterPedestal,
   type TheaterCurtainProps,
+  type TheaterPedestalProps,
 } from './TheaterCurtain';
 
 export { PaperSlider, type PaperSliderProps } from './PaperSlider';

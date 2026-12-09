@@ -33,7 +33,6 @@ import Animated, {
 import { BTN_PRESS, EASE, MS, SCALE, SPRING, STAGGER, STAYS, reducedMs } from '@/utils/motion';
 import Svg, { Path, Circle, Polygon, Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Icon from '@/components/Icon';
 import { AnimatedInkLine } from '@/components/InkStrokeDraw';
 import { EnemyAvatar } from '@/components/enemies';
 import { FighterAvatar } from '@/components/fighters';
@@ -230,9 +229,9 @@ const TopHorizonMist: React.FC = memo(function TopHorizonMist() {
       <Svg width="100%" height="100%" viewBox="0 0 400 22" preserveAspectRatio="none">
         <Defs>
           <LinearGradient id="map-top-mist" x1="0" y1="0" x2="0" y2="1">
-            <Stop offset="0" stopColor="#ECE5CE" stopOpacity={0.92} />
-            <Stop offset="0.48" stopColor="#DCE3BA" stopOpacity={0.52} />
-            <Stop offset="1" stopColor="#BFD386" stopOpacity={0} />
+            <Stop offset="0" stopColor="#F0E9D4" stopOpacity={0.92} />
+            <Stop offset="0.48" stopColor="#E1E8BC" stopOpacity={0.52} />
+            <Stop offset="1" stopColor="#CDE08F" stopOpacity={0} />
           </LinearGradient>
         </Defs>
         <Rect x={0} y={0} width={400} height={22} fill="url(#map-top-mist)" />
@@ -242,32 +241,58 @@ const TopHorizonMist: React.FC = memo(function TopHorizonMist() {
 });
 
 /**
- * High-contrast warm cream-tan unearned map star with crisp dark-brown outline & ground
- * shadow so all 3 stars stay unmistakably legible perched over the dark corrugated pedestal lip.
+ * Downward-notched cream swallowtail bookmark flag for map stage numbers (`1`, `2`, `3`, `4`, `5`),
+ * matching the hanging cut-paper pennant tags beneath each pedestal's star row.
  */
-const UnearnedMapStar: React.FC<{ size: number }> = memo(function UnearnedMapStar({ size }) {
-  if (!HAS_SVG_POLY) {
-    return <CraftIcon name="star-empty" size={size} />;
+const SwallowtailNumberFlag: React.FC<{ label: string; locked?: boolean }> = memo(
+  function SwallowtailNumberFlag({ label, locked = false }) {
+    const flagW = Math.max(30, label.length * 10 + 16);
+    const flagH = 24;
+    const notchY = flagH - 5.5;
+    const pts = `1.2,1.2 ${flagW - 1.2},1.2 ${flagW - 1.2},${flagH - 1.2} ${(flagW / 2).toFixed(1)},${notchY.toFixed(1)} 1.2,${flagH - 1.2}`;
+
+    return (
+      <View
+        style={[
+          s.numberFlagWrap,
+          { minWidth: flagW, height: flagH },
+          locked && s.nodeNumberRibbonLocked,
+        ]}
+        pointerEvents="none"
+      >
+        {HAS_SVG_POLY ? (
+          <View pointerEvents="none" style={StyleSheet.absoluteFillObject}>
+            <Svg width={flagW} height={flagH + 3} viewBox={`0 0 ${flagW} ${flagH + 3}`}>
+              <Polygon
+                points={pts}
+                fill={PAPER.ink}
+                fillOpacity={0.2}
+                transform="translate(0.5, 2.2)"
+              />
+              <Polygon
+                points={pts}
+                fill={locked ? PAPER.creamMuted : PAPER.cream}
+                stroke={locked ? '#B49E7E' : '#C6AF8B'}
+                strokeWidth={1.3}
+                strokeLinejoin="round"
+              />
+            </Svg>
+          </View>
+        ) : (
+          <View
+            pointerEvents="none"
+            style={[
+              StyleSheet.absoluteFillObject,
+              s.numberFlagFallback,
+              locked && { backgroundColor: PAPER.creamMuted },
+            ]}
+          />
+        )}
+        <Text style={[s.nodeLabel, locked && { color: PAPER.inkSoft }]}>{label}</Text>
+      </View>
+    );
   }
-  const starPts = '12,1.6 15.1,8.1 22.2,9.1 17.0,14.1 18.2,21.2 12,17.8 5.8,21.2 7.0,14.1 1.8,9.1 8.9,8.1';
-  return (
-    <Svg width={size} height={size} viewBox="0 0 24 24" pointerEvents="none">
-      {/* Grounded cast shadow over corrugated pedestal rim */}
-      <Polygon points={starPts} fill="#2B1C0E" fillOpacity={0.38} transform="translate(0, 1.6)" />
-      {/* Warm cream-tan cut-paper base with bold dark-brown edge */}
-      <Polygon
-        points={starPts}
-        fill="#EFE4CE"
-        stroke="#6E5233"
-        strokeWidth={1.85}
-        strokeLinejoin="round"
-      />
-      {/* Subtle sunlit upper-left bevel + soft lower cream-tan shade */}
-      <Polygon points="12,3.1 9.5,8.5 3.6,9.4 8.2,13.6 12,12.2" fill="#FAF4E6" />
-      <Polygon points="12,12.2 16.5,13.8 17.4,19.9 12,16.9" fill="#DDD0B6" />
-    </Svg>
-  );
-});
+);
 
 /** Plump 3-star cel-shaded CraftIcon row perched along the front lip of each map pedestal. */
 const MapCraftStarRow: React.FC<{ stars: number; size?: number }> = memo(
@@ -278,11 +303,7 @@ const MapCraftStarRow: React.FC<{ stars: number; size?: number }> = memo(
           const starSize = i === 1 ? size + 2 : size;
           return (
             <View key={i} style={i === 1 ? s.craftStarCenter : s.craftStarSide}>
-              {i < stars ? (
-                <CraftIcon name="star" size={starSize} />
-              ) : (
-                <UnearnedMapStar size={starSize} />
-              )}
+              <CraftIcon name={i < stars ? 'star' : 'star-empty'} size={starSize} />
             </View>
           );
         })}
@@ -618,7 +639,9 @@ const AdventureMap: React.FC<Props> = ({
           testID="map-back-menu"
         >
           <OctagonPaperBackdrop size={38} stitched />
-          <Icon name="ui/back-arrow" size={18} color="#6E5136" noShadow />
+          <View pointerEvents="none" accessibilityLabel="icon-ui/back-arrow" style={s.backArrowSlot}>
+            <CraftIcon name="back-arrow" size={20} />
+          </View>
         </TouchableOpacity>
 
         <Text style={[s.title, isNarrow && s.titleNarrow]} numberOfLines={1}>
@@ -629,8 +652,8 @@ const AdventureMap: React.FC<Props> = ({
           <View style={s.helpBadgeWrap}>
             <SpotlightHelpButton tourId="adv_map_intro" compact testID="map-help-btn" />
             <View pointerEvents="none" style={s.helpBadgeCraftOverlay}>
-              <OctagonPaperBackdrop size={34} />
-              <CraftIcon name="question" size={18} />
+              <OctagonPaperBackdrop size={34} stitched />
+              <CraftIcon name="question" size={19} />
             </View>
           </View>
         )}
@@ -643,7 +666,7 @@ const AdventureMap: React.FC<Props> = ({
               accessibilityLabel={`${stars} of ${maxStars()} stars`}
             >
               <ChamferedBadgeBackdrop />
-              <CraftIcon name="star" size={18} />
+              <CraftIcon name="star" size={19} />
               <Text style={s.resourceCount}>{stars}</Text>
             </View>
           </SpotlightTarget>
@@ -653,7 +676,7 @@ const AdventureMap: React.FC<Props> = ({
               accessibilityLabel={`${save.coins.toLocaleString()} coins`}
             >
               <ChamferedBadgeBackdrop wide />
-              <CraftIcon name="coin-stack" size={19} />
+              <CraftIcon name="coin-stack" size={20} />
               <Text style={s.resourceCount}>{save.coins.toLocaleString()}</Text>
             </View>
           )}
@@ -680,7 +703,7 @@ const AdventureMap: React.FC<Props> = ({
               text={guideMessage}
               mood={firstReadyKey || stars === 0 ? 'victory' : 'curious'}
               animate={isLive}
-              avatarSize={46}
+              avatarSize={58}
               onPress={() =>
                 firstReadyKey
                   ? handleOpenMapKey(firstReadyKey.id)
@@ -714,12 +737,13 @@ const AdventureMap: React.FC<Props> = ({
                 <BiomeScenery biome={biome} width={width} height={b.height} />
                 <View style={s.bannerWrap}>
                   <View style={[s.banner, PAPER_SHADOW.sm]}>
+                    <PaperTextureLayer tone="cream" opacity={0.5} borderRadius={11} />
                     <WashiTape
                       variant="cream"
                       angle={-3}
                       width={44}
                       height={12}
-                      opacity={0.82}
+                      opacity={0.76}
                       style={s.bannerTape}
                     />
                     <View pointerEvents="none" style={s.bannerStitch} />
@@ -734,14 +758,14 @@ const AdventureMap: React.FC<Props> = ({
                         accessibilityLabel={`${earned} of ${here.length * 3} stars in ${biome.name}`}
                       >
                         <WorldProgressBar ratio={earned / totalBiomeStars} reduced={reducedMotion} />
-                        <CraftIcon name="star" size={13} />
+                        <CraftIcon name="star" size={14} />
                         <Text style={[s.worldCount, { color: biome.colors.ink }]}>
                           {earned}/{here.length * 3}
                         </Text>
                       </View>
                     ) : (
                       <View style={s.gate}>
-                        <Icon name="lorc/padlock" size={14} color={PAPER.goldLight} />
+                        <CraftIcon name="lock" size={15} />
                         <Text style={s.gateText}>
                           {biome.starGate} ★ to enter · you have {stars}
                         </Text>
@@ -774,52 +798,62 @@ const AdventureMap: React.FC<Props> = ({
               fill="none"
               strokeLinecap="round"
             />
-            {/* Crisp die-cut cream paper road rim (matches t1_out_02 cut-paper ribbon!) */}
+            {/* Crisp die-cut sunlit cream paper road rim */}
             <Path
               d={pathFor(nodes)}
-              stroke="#F4EBD7"
-              strokeWidth={18.5}
+              stroke={PAPER.cream}
+              strokeWidth={19.5}
               fill="none"
               strokeLinecap="round"
             />
             {/* Soft warm cream-tan inner path tread */}
             <Path
               d={pathFor(nodes)}
-              stroke="#E6D5B6"
-              strokeWidth={14}
+              stroke="#E9DAC0"
+              strokeWidth={14.5}
               fill="none"
               strokeLinecap="round"
             />
-            {/* Unlocked honey-gold craft paper path overlay */}
+            {/* Unlocked sunny-gold craft paper path overlay with subtle honey rim */}
             {lastUnlocked && (
-              <Path
-                d={pathFor(unlockedNodes)}
-                stroke="#F0C647"
-                strokeWidth={14}
-                fill="none"
-                strokeLinecap="round"
-              />
+              <>
+                <Path
+                  d={pathFor(unlockedNodes)}
+                  stroke={PAPER.goldDark}
+                  strokeWidth={16.5}
+                  fill="none"
+                  strokeLinecap="round"
+                  opacity={0.55}
+                />
+                <Path
+                  d={pathFor(unlockedNodes)}
+                  stroke={PAPER.gold}
+                  strokeWidth={14.5}
+                  fill="none"
+                  strokeLinecap="round"
+                />
+              </>
             )}
             {/* Center dashed saddle-stitched thread along entire road */}
             <Path
               d={pathFor(nodes)}
               stroke="#91734B"
-              strokeWidth={1.75}
+              strokeWidth={1.85}
               fill="none"
-              strokeDasharray="6 6"
+              strokeDasharray="6.5 5.5"
               strokeLinecap="round"
-              opacity={0.58}
+              opacity={0.62}
             />
-            {/* Crisp cream stitch along unlocked honey-gold segment */}
+            {/* Crisp white-cream stitch along unlocked sunny-gold segment */}
             {lastUnlocked && (
               <Path
                 d={pathFor(unlockedNodes)}
-                stroke="#FFF9E3"
-                strokeWidth={1.9}
+                stroke="#FFFDF5"
+                strokeWidth={2.15}
                 fill="none"
-                strokeDasharray="6 6"
+                strokeDasharray="6.5 5.5"
                 strokeLinecap="round"
-                opacity={0.92}
+                opacity={0.95}
               />
             )}
             {nodes.map(n => (
@@ -1040,7 +1074,7 @@ const AdventureMap: React.FC<Props> = ({
               <View style={s.playNextAvatarSlot}>
                 <FighterAvatar
                   character={fighter.name}
-                  size={58}
+                  size={64}
                   mood="anticipation"
                   animate={isLive}
                   lightweight
@@ -1164,9 +1198,9 @@ const DockButton: React.FC<{
     >
       <View style={s.dockIconSlot}>
         {disabled ? (
-          <Icon name="lorc/padlock" size={24} color={PAPER.inkSoft} noShadow />
+          <CraftIcon name="lock" size={26} />
         ) : (
-          <CraftIcon name={craftIcon} size={34} sticker />
+          <CraftIcon name={craftIcon} size={38} sticker stickerBorderPx={3.0} />
         )}
         {badge && <View style={[s.badgeDot, PAPER_SHADOW.sm]} />}
       </View>
@@ -1343,7 +1377,7 @@ const ReadyMapKeyNode: React.FC<{
         accessibilityLabel="Golden Key ready — tap to free a caged friend"
         style={[s.keyCircle, s.keyCircleReady, PAPER_SHADOW.sm]}
       >
-        <GoldenKeyArt size={32} dimmed={false} />
+        <GoldenKeyArt size={36} dimmed={false} />
       </TouchableOpacity>
     </Animated.View>
   );
@@ -1424,7 +1458,7 @@ const MapKeyNode: React.FC<{
         accessibilityLabel={`Golden Key on ${keyDef.afterLevel} — beat this battle to unlock a friend`}
         style={s.keyDieCutSlot}
       >
-        <GoldenKeyArt size={32} dimmed />
+        <GoldenKeyArt size={36} dimmed />
       </TouchableOpacity>
       <View style={[s.keyLockedTag, PAPER_SHADOW.sm]} pointerEvents="none">
         <Text style={s.keyLockedText}>WIN KEY</Text>
@@ -1548,12 +1582,12 @@ const MapNode: React.FC<{
   const practice = !!level.rules.sandbox;
   const elite = side && !practice;
 
-  // 3D cylindrical shaded corrugated-cardboard platform & hero standees
-  const pedW = level.isBoss ? 102 : side ? 80 : 92;
-  const pedH = level.isBoss ? 38 : side ? 30 : 35;
-  const pedDepth = level.isBoss ? 13 : side ? 10 : 12;
-  const spriteSize = level.isBoss ? 74 : side ? 54 : 66;
-  const hitTopPad = level.isBoss ? 42 : side ? 28 : 36;
+  // Chunky 3D cylindrical shaded corrugated-cardboard platform & tall die-cut standees
+  const pedW = level.isBoss ? 106 : side ? 82 : 96;
+  const pedH = level.isBoss ? 40 : side ? 32 : 36;
+  const pedDepth = level.isBoss ? 14 : side ? 11 : 13;
+  const spriteSize = level.isBoss ? 78 : side ? 58 : 70;
+  const hitTopPad = level.isBoss ? 44 : side ? 30 : 38;
   const roadAnchorOffsetY = Math.round(hitTopPad + pedH / 2 + 1);
 
   const topColor = locked
@@ -1590,6 +1624,33 @@ const MapNode: React.FC<{
       accessibilityLabel={`${formatBattleShort(level.id)} ${formatVsFoe(foe.name, practice)}${locked ? ' locked' : ''}`}
       style={[s.pedestalHit, { width: pedW + 8, paddingTop: hitTopPad }]}
     >
+      {/* Rich grounded elliptical cast shadow lifting the corrugated pedestal cleanly off the sunlit meadow */}
+      <View
+        pointerEvents="none"
+        style={[
+          s.pedestalGroundShadowOuter,
+          {
+            width: Math.round(pedW * 1.14),
+            height: Math.round(pedH * 0.96),
+            borderRadius: pedW,
+            bottom: 2,
+          },
+          Platform.OS === 'web' ? ({ filter: 'blur(4px)' } as ViewStyle) : null,
+        ]}
+      />
+      <View
+        pointerEvents="none"
+        style={[
+          s.pedestalGroundShadowCore,
+          {
+            width: Math.round(pedW * 1.02),
+            height: Math.round(pedH * 0.84),
+            borderRadius: pedW,
+            bottom: 6,
+          },
+          Platform.OS === 'web' ? ({ filter: 'blur(1.8px)' } as ViewStyle) : null,
+        ]}
+      />
       <CorrugatedPedestal
         variant="round"
         width={pedW}
@@ -1610,13 +1671,13 @@ const MapNode: React.FC<{
               lightweight
               animate={false}
               paperCutout
-              showStandeeBase={false}
+              showStandeeBase
             />
           </View>
         ) : locked ? (
-          <PaperSticker borderPx={2} showShadow={false}>
+          <PaperSticker borderPx={2.4} showShadow={false}>
             <View style={s.lockedPadlockChip}>
-              <Icon name="lorc/padlock" size={24} color="#8D8274" noShadow />
+              <CraftIcon name="lock" size={24} />
             </View>
           </PaperSticker>
         ) : (
@@ -1627,36 +1688,36 @@ const MapNode: React.FC<{
             lightweight={!isFrontier || !isLive}
             animate={isFrontier && isLive}
             paperCutout
-            showStandeeBase={false}
+            showStandeeBase
           />
         )}
       </CorrugatedPedestal>
 
       {elite && (
         <View style={[s.skull, PAPER_SHADOW.sm]}>
-          <Icon name="lorc/checked-shield" size={14} color={locked ? '#A69F95' : ELITE} noShadow />
+          <CraftIcon name="shield" size={16} />
         </View>
       )}
 
       {level.isBoss && (!locked || comingUp) && (
         <View style={[s.crown, PAPER_SHADOW.sm]}>
-          <Icon name="lorc/crown-coin" size={18} color={locked ? '#A69F95' : '#D99B16'} noShadow />
+          <CraftIcon name="crown" size={19} />
         </View>
       )}
 
       {locked && comingUp && (
         <View style={[s.lockBadge, PAPER_SHADOW.sm]}>
-          <Icon name="lorc/padlock" size={12} color="#6E655A" noShadow />
+          <CraftIcon name="lock" size={14} />
         </View>
       )}
 
       {hidesLoot && (
         <View
-          style={[s.lootTag, locked && { opacity: 0.88 }]}
+          style={[s.lootTag, locked && { opacity: 0.9 }]}
           testID={`map-loot-${level.id}`}
           accessibilityLabel="A reward is still hidden here"
         >
-          <CraftIcon name="chest" size={28} sticker />
+          <CraftIcon name="chest" size={32} sticker stickerBorderPx={3.0} />
         </View>
       )}
     </TouchableOpacity>
@@ -1690,31 +1751,25 @@ const MapNode: React.FC<{
         nodeButton
       )}
 
-      {/* Plump CraftIcon stars perched on the front pedestal lip + cream swallowtail number ribbon */}
+      {/* Plump CraftIcon stars perched on the front pedestal lip + cream swallowtail number flag */}
       <View style={s.nodeMeta} pointerEvents="none">
-        {!locked && !practice && <MapCraftStarRow stars={stars} size={17} />}
-        <PaperRibbon
-          tone="cream"
-          size="xs"
-          style={[s.nodeNumberRibbon, locked && s.nodeNumberRibbonLocked]}
-          textStyle={[s.nodeLabel, locked && { color: PAPER.inkSoft }]}
-          label={formatNodeBadge(level.id)}
-        />
+        {!locked && !practice && <MapCraftStarRow stars={stars} size={18} />}
+        <SwallowtailNumberFlag label={formatNodeBadge(level.id)} locked={locked} />
       </View>
 
-      {/* Die-cut white-bordered Fighter standee grounded beside the frontier pedestal's left rim (clear above chest!) */}
+      {/* Die-cut white-bordered Fighter standee grounded on a folded paper base beside the frontier pedestal */}
       {isFrontier && !hideAvatar && (
-        <View style={[s.avatar, { top: Math.max(0, hitTopPad - 28) }]} pointerEvents="none">
+        <View style={[s.avatar, { top: Math.max(0, hitTopPad - 30) }]} pointerEvents="none">
           <View style={s.avatarGroundShadow} />
           <Bob amount={3} active={isLive} phase={Math.PI * 0.78} periodMs={1540}>
             <FighterAvatar
               character={fighterName}
-              size={58}
+              size={64}
               mood="anticipation"
               animate={isLive}
               lightweight
               paperCutout
-              showStandeeBase={false}
+              showStandeeBase
             />
           </Bob>
         </View>
@@ -1738,7 +1793,7 @@ const MapNode: React.FC<{
 const s = StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: '#A9C378',
+    backgroundColor: '#B8D27D',
     overflow: 'hidden',
     ...(Platform.OS === 'web' ? ({ contain: 'layout style' } as ViewStyle) : null),
   },
@@ -1757,9 +1812,9 @@ const s = StyleSheet.create({
     gap: 10,
     paddingHorizontal: 14,
     paddingVertical: 9,
-    backgroundColor: '#F6EFE0',
+    backgroundColor: PAPER.cream,
     borderBottomWidth: 1.5,
-    borderBottomColor: '#D2C0A4',
+    borderBottomColor: '#D0BD9F',
     zIndex: 14,
   },
   topBarStitch: {
@@ -1768,9 +1823,9 @@ const s = StyleSheet.create({
     right: 6,
     bottom: 2.5,
     height: 0,
-    borderBottomWidth: 1.3,
+    borderBottomWidth: 1.4,
     borderStyle: 'dashed',
-    borderColor: PAPER.stitchDark,
+    borderColor: '#B59B78',
     zIndex: 2,
   },
   topBarNarrow: { gap: 7, paddingHorizontal: 11 },
@@ -1821,6 +1876,10 @@ const s = StyleSheet.create({
     justifyContent: 'center',
     zIndex: 3,
   },
+  backArrowSlot: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   // The title gives way first on a narrow screen, so the stars and coins are never cut off
   title: {
     flex: 1,
@@ -1837,8 +1896,8 @@ const s = StyleSheet.create({
     top: 0,
     left: 0,
     right: 0,
-    paddingHorizontal: 14,
-    paddingTop: 6,
+    paddingHorizontal: 10,
+    paddingTop: 5,
     paddingBottom: 4,
     zIndex: 11,
   },
@@ -1951,6 +2010,16 @@ const s = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'flex-end',
   },
+  pedestalGroundShadowOuter: {
+    position: 'absolute',
+    backgroundColor: 'rgba(28, 42, 14, 0.26)',
+    zIndex: 0,
+  },
+  pedestalGroundShadowCore: {
+    position: 'absolute',
+    backgroundColor: 'rgba(22, 32, 10, 0.34)',
+    zIndex: 0,
+  },
   dash: { position: 'absolute', width: 8, height: 5, borderRadius: 2.5 },
   arrival: { width: '100%', alignItems: 'center' },
   arrivalRing: { position: 'absolute', borderWidth: 4, borderColor: PAPER.gold },
@@ -1998,29 +2067,41 @@ const s = StyleSheet.create({
   craftStarCenter: {
     marginTop: -2,
   },
-  nodeMeta: { alignItems: 'center', marginTop: -23, gap: 1, zIndex: 8 },
-  nodeNumberRibbon: {
-    alignSelf: 'center',
+  nodeMeta: { alignItems: 'center', marginTop: -24, gap: 1, zIndex: 8 },
+  numberFlagWrap: {
+    position: 'relative',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 7,
+    paddingBottom: 5,
+    marginTop: 1,
+  },
+  numberFlagFallback: {
+    backgroundColor: PAPER.cream,
+    borderWidth: 1.2,
+    borderColor: '#C6AF8B',
+    borderRadius: 4,
   },
   nodeNumberRibbonLocked: {
-    opacity: 0.86,
+    opacity: 0.88,
   },
   nodeLabel: {
     fontFamily: MONO_FONT,
     fontWeight: '900',
     color: PAPER.ink,
     fontSize: 11.5,
-    letterSpacing: 0.6,
+    letterSpacing: 0.5,
     fontVariant: ['tabular-nums'],
+    zIndex: 2,
   },
   newRibbonWrap: {
     position: 'absolute',
-    top: -36,
+    top: -38,
     alignSelf: 'center',
     zIndex: 8,
   },
   newRibbonWithKey: {
-    top: -38,
+    top: -40,
   },
   avatar: {
     position: 'absolute',
@@ -2085,14 +2166,14 @@ const s = StyleSheet.create({
     letterSpacing: 0.8,
   },
   keyLockedTag: {
-    marginTop: 1,
-    backgroundColor: PAPER.stickerWhite,
-    borderRadius: 8,
-    borderWidth: 1.2,
-    borderColor: '#D4C2A6',
-    borderBottomWidth: 2.2,
-    borderBottomColor: '#B59E7C',
-    paddingHorizontal: 8,
+    marginTop: 2,
+    backgroundColor: PAPER.cream,
+    borderRadius: 7,
+    borderWidth: 1.25,
+    borderColor: '#CBB594',
+    borderBottomWidth: 2.4,
+    borderBottomColor: '#A88E6A',
+    paddingHorizontal: 9,
     paddingVertical: 2.5,
   },
   keyLockedText: {
@@ -2144,9 +2225,9 @@ const s = StyleSheet.create({
     justifyContent: 'space-between',
     paddingHorizontal: 14,
     paddingTop: 10,
-    backgroundColor: PAPER.creamDeep,
+    backgroundColor: PAPER.cream,
     borderTopWidth: 1.5,
-    borderTopColor: '#C4AF8E',
+    borderTopColor: '#C8B290',
     gap: 10,
     zIndex: 12,
   },
@@ -2156,9 +2237,9 @@ const s = StyleSheet.create({
     left: 6,
     right: 6,
     height: 0,
-    borderTopWidth: 1,
+    borderTopWidth: 1.35,
     borderStyle: 'dashed',
-    borderColor: '#B59E7D',
+    borderColor: '#B49A76',
     zIndex: 2,
   },
   dockCompact: { paddingTop: 6 },
@@ -2166,7 +2247,7 @@ const s = StyleSheet.create({
     position: 'relative',
     alignItems: 'center',
     justifyContent: 'center',
-    minWidth: 56,
+    minWidth: 58,
     paddingHorizontal: 2,
     paddingVertical: 1,
     gap: 2,
@@ -2174,22 +2255,22 @@ const s = StyleSheet.create({
   },
   dockIconSlot: {
     position: 'relative',
-    width: 40,
-    height: 38,
+    width: 44,
+    height: 40,
     alignItems: 'center',
     justifyContent: 'center',
   },
   dockLabelPill: {
-    backgroundColor: '#F5ECDA',
+    backgroundColor: PAPER.cream,
     borderRadius: 6,
     borderWidth: 1,
-    borderColor: '#D6C4A6',
-    paddingHorizontal: 7,
+    borderColor: '#D4C1A0',
+    paddingHorizontal: 8,
     paddingVertical: 1,
   },
   dockLabel: {
     fontFamily: DISPLAY_FONT,
-    fontSize: 11,
+    fontSize: 11.5,
     fontWeight: '900',
     color: PAPER.ink,
     letterSpacing: 0.2,
@@ -2198,43 +2279,43 @@ const s = StyleSheet.create({
     position: 'absolute',
     top: -1,
     right: -1,
-    width: 11,
-    height: 11,
-    borderRadius: 5.5,
+    width: 11.5,
+    height: 11.5,
+    borderRadius: 6,
     backgroundColor: '#E04741',
-    borderWidth: 1.6,
-    borderColor: PAPER.stickerWhite,
+    borderWidth: 1.8,
+    borderColor: '#FFFFFF',
     zIndex: 6,
   },
   playNextSlot: {
     flex: 1,
-    maxWidth: 274,
+    maxWidth: 278,
     minWidth: 0,
     zIndex: 4,
   },
   playNextOuter: {
     position: 'relative',
     flex: 1,
-    borderRadius: 13,
-    padding: 2,
-    backgroundColor: '#D1B384',
-    borderWidth: 1.25,
-    borderColor: '#B29262',
-    borderBottomWidth: 3,
-    borderBottomColor: '#8D6E42',
+    borderRadius: 14,
+    padding: 2.5,
+    backgroundColor: PAPER.kraft,
+    borderWidth: 1.35,
+    borderColor: '#AE8D5E',
+    borderBottomWidth: 3.5,
+    borderBottomColor: '#8B6A3D',
   },
   playNextFace: {
     ...StyleSheet.absoluteFillObject,
-    top: 2,
-    right: 2,
-    bottom: 2,
-    left: 2,
+    top: 2.5,
+    right: 2.5,
+    bottom: 2.5,
+    left: 2.5,
     backgroundColor: PAPER.gold,
-    borderRadius: 10.5,
-    borderWidth: 1.25,
-    borderColor: '#BD8821',
-    borderBottomWidth: 2.5,
-    borderBottomColor: '#9E6C16',
+    borderRadius: 11,
+    borderWidth: 1.3,
+    borderColor: '#C5921E',
+    borderBottomWidth: 2.8,
+    borderBottomColor: PAPER.goldEdge,
     overflow: 'hidden',
   },
   playNextTopSheen: {
@@ -2243,7 +2324,7 @@ const s = StyleSheet.create({
     left: 0,
     right: 0,
     height: '44%',
-    backgroundColor: 'rgba(255, 232, 162, 0.3)',
+    backgroundColor: 'rgba(255, 240, 178, 0.34)',
     zIndex: 1,
   },
   playNextBottomShade: {
@@ -2252,7 +2333,7 @@ const s = StyleSheet.create({
     left: 0,
     right: 0,
     height: '36%',
-    backgroundColor: 'rgba(180, 122, 20, 0.2)',
+    backgroundColor: 'rgba(180, 122, 20, 0.18)',
     zIndex: 1,
   },
   playNextCatchlight: {
@@ -2260,8 +2341,8 @@ const s = StyleSheet.create({
     top: 0,
     left: 0,
     right: 0,
-    height: 1.2,
-    backgroundColor: 'rgba(255, 249, 230, 0.72)',
+    height: 1.3,
+    backgroundColor: 'rgba(255, 253, 240, 0.78)',
     zIndex: 2,
   },
   playNextStitch: {
@@ -2270,10 +2351,10 @@ const s = StyleSheet.create({
     right: 3,
     bottom: 3,
     left: 3,
-    borderRadius: 7.5,
-    borderWidth: 1,
+    borderRadius: 8,
+    borderWidth: 1.1,
     borderStyle: 'dashed',
-    borderColor: 'rgba(157, 110, 34, 0.52)',
+    borderColor: 'rgba(148, 102, 24, 0.58)',
     zIndex: 3,
   },
   playNextRow: {
@@ -2286,7 +2367,7 @@ const s = StyleSheet.create({
     zIndex: 4,
   },
   playNextAvatarSlot: {
-    marginTop: -20,
+    marginTop: -24,
     marginBottom: -4,
     marginLeft: -2,
     flexShrink: 0,
@@ -2299,8 +2380,8 @@ const s = StyleSheet.create({
   playNextLabel: {
     fontFamily: DISPLAY_FONT,
     fontWeight: '900',
-    fontSize: 17,
-    color: '#462D16',
+    fontSize: 18,
+    color: '#452C14',
     letterSpacing: 0.5,
     fontVariant: ['tabular-nums'],
     flexShrink: 1,
@@ -2308,7 +2389,7 @@ const s = StyleSheet.create({
   playNextSub: {
     fontFamily: BODY_FONT,
     flexShrink: 1,
-    fontSize: 12.5,
+    fontSize: 13,
     fontWeight: '700',
     color: '#5A3B1E',
   },

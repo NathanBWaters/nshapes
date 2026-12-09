@@ -35,7 +35,7 @@ import Animated, {
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
-import { Path, Svg } from 'react-native-svg';
+import { Circle, Defs, Line, LinearGradient, Path, Rect, Stop, Svg } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Icon, { type IconName } from '@/components/Icon';
 import { FighterAvatar } from '@/components/fighters';
@@ -46,9 +46,9 @@ import { useAndroidBackHandler } from '@/hooks/useAndroidBackHandler';
 import { useAppActive } from '@/hooks/useAppActive';
 import { KEY_PRIORITY, useKeyboardNav } from '@/hooks/useKeyboardNav';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
-import { PAPER } from '@/utils/colors';
+import { PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { DISPLAY_FONT } from '@/utils/fonts';
-import { CraftIcon, PaperTextureLayer, type CraftIconName } from '@/components/papercraft';
+import { CraftIcon, PaperSticker, PaperTextureLayer, type CraftIconName } from '@/components/papercraft';
 import { ACCESSIBLE, EASE, MS, OVERLAP, SCALE, SPRING, STAYS, exitMs, reducedMs } from '@/utils/motion';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import PointingHand from './PointingHand';
@@ -64,12 +64,12 @@ import {
 } from './geometry';
 import type { TargetRect } from './types';
 
-const COMBAT_SCRIM_COLOR = 'rgba(28, 22, 16, 0.54)';
-const MENU_SCRIM_COLOR = 'rgba(36, 25, 14, 0.34)';
+const COMBAT_SCRIM_COLOR = 'rgba(28, 22, 16, 0.46)';
+const MENU_SCRIM_COLOR = 'rgba(46, 34, 20, 0.13)';
 const SCRIM_TAP_DEBOUNCE_MS = 280;
-const CARD_BG = '#252D46';
-const CARD_BORDER = '#161C30';
-const GOLD = '#F0C048';
+const CARD_BG = '#1F2E42';
+const CARD_BORDER = '#131D2B';
+const GOLD = PAPER.gold;
 const TEXT_MAIN = '#FAF4E6';
 const TEXT_BODY = '#EDE6D6';
 const TEXT_MUTED = '#B8C4D4';
@@ -83,11 +83,13 @@ const STEP_CRAFT_ICON_MAP: Partial<Record<IconName, CraftIconName>> = {
   'lorc/shield-reflect': 'swords',
   'lorc/crossed-swords': 'swords',
   'lorc/sword-clash': 'swords',
+  'lorc/wolf-trap': 'swords',
   'lorc/trophy': 'trophy',
   'lorc/open-book': 'book',
   'lorc/campfire': 'campfire',
   'lorc/archery-target': 'target',
   'lorc/checked-shield': 'shield',
+  'lorc/turtle-shell': 'shield',
   'lorc/locked-chest': 'chest',
   'skoll/open-treasure-chest': 'chest',
   'lorc/daemon-skull': 'skull',
@@ -95,6 +97,26 @@ const STEP_CRAFT_ICON_MAP: Partial<Record<IconName, CraftIconName>> = {
   'lorc/uncertainty': 'question',
   'lorc/flat-star': 'star',
   'skoll/hearts': 'heart',
+  'lorc/heart-inside': 'heart',
+  'lorc/crown-coin': 'coin',
+  'lorc/light-bulb': 'lightbulb',
+  'lorc/clover': 'butterfly',
+  'lorc/recycle': 'recycle',
+  'lorc/stopwatch': 'stopwatch',
+  'lorc/time-bomb': 'flame',
+  'lorc/gems': 'gear',
+  'lorc/gear-hammer': 'gear',
+  'lorc/anvil': 'gear',
+  'lorc/crystal-shine': 'sparkles',
+  'lorc/crystal-bars': 'sparkles',
+  'lorc/star-swirl': 'sparkles',
+  'lorc/tree-branch': 'sparkles',
+  'delapouite/sparkles': 'sparkles',
+  'delapouite/falling-star': 'sparkles',
+  'delapouite/pinata': 'sparkles',
+  'caro-asercion/barn-owl': 'owl',
+  'delapouite/card-joker': 'jester',
+  'lorc/cross-mark': 'warning-tri',
 };
 
 function isSvgComp(comp: unknown): boolean {
@@ -106,10 +128,105 @@ function isSvgComp(comp: unknown): boolean {
 }
 
 const HAS_POINTER_SVG = isSvgComp(Svg) && isSvgComp(Path);
+const HAS_STAPLE_SVG = isSvgComp(Svg) && isSvgComp(Rect) && isSvgComp(Circle);
+const HAS_STAPLE_GRAD = isSvgComp(Defs) && isSvgComp(LinearGradient) && isSvgComp(Stop);
+const HAS_STAPLE_LINE = isSvgComp(Line);
+
+/** Gleaming golden crossed-swords-with-eye emblem matching the golden SCOUT THE FOE eyebrow on dark navy cardstock (Ref 09). */
+const GoldScoutSwordsIcon: React.FC<{ size?: number }> = ({ size = 18 }) =>
+  HAS_POINTER_SVG ? (
+    <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
+      <Svg width={size} height={size} viewBox="0 0 24 24">
+        {/* Crossed sunlit golden blades */}
+        <Path
+          d="M 4 4 L 8.5 5.2 L 19.6 16.3 L 16.8 19.1 L 5.7 8 Z"
+          fill="#FFE46B"
+          stroke="#6E4810"
+          strokeWidth={1.3}
+          strokeLinejoin="round"
+        />
+        <Path
+          d="M 20 4 L 15.5 5.2 L 4.4 16.3 L 7.2 19.1 L 18.3 8 Z"
+          fill="#F6CA32"
+          stroke="#6E4810"
+          strokeWidth={1.3}
+          strokeLinejoin="round"
+        />
+        {/* Golden crossguards & hilts */}
+        <Path d="M 3.2 14.8 L 9.2 20.8 M 20.8 14.8 L 14.8 20.8" stroke="#D49C1C" strokeWidth={2.2} strokeLinecap="round" />
+        {/* Scout eye gleam tucked on right */}
+        <Path
+          d="M 14.2 12.6 Q 17.8 9.6 21.4 12.6 Q 17.8 15.6 14.2 12.6 Z"
+          fill="#FFF7D6"
+          stroke="#6E4810"
+          strokeWidth={1.1}
+        />
+        {isSvgComp(Circle) && <Circle cx={17.8} cy={12.6} r={1.35} fill="#23303E" />}
+      </Svg>
+    </View>
+  ) : (
+    <CraftIcon name="swords" size={size} />
+  );
+
+/** Realistic angled brass/gold wire pin piercing the navy Coach card edge (Ref 09). */
+const BrassCardStaple: React.FC<{ side: 'left' | 'right'; uid: string }> = ({ side, uid }) => {
+  const gradId = `sp-brass-${side}-${uid}`;
+  return (
+    <View
+      pointerEvents="none"
+      style={[
+        st.brassStapleHost,
+        side === 'left' ? st.brassStapleLeft : st.brassStapleRight,
+      ]}
+    >
+      {HAS_STAPLE_SVG ? (
+        <Svg width={20} height={10} viewBox="0 0 20 10">
+          {HAS_STAPLE_GRAD && (
+            <Defs>
+              <LinearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
+                <Stop offset="0" stopColor="#FFF0B0" />
+                <Stop offset="0.48" stopColor="#E6B645" />
+                <Stop offset="1" stopColor="#8F6218" />
+              </LinearGradient>
+            </Defs>
+          )}
+          <Circle cx={2.4} cy={5.1} r={1.4} fill="#0A1018" fillOpacity={0.78} />
+          <Circle cx={17.6} cy={5.1} r={1.4} fill="#0A1018" fillOpacity={0.78} />
+          <Rect x={2.2} y={4.4} width={15.6} height={3.1} rx={1.3} fill="#090F17" fillOpacity={0.42} />
+          <Rect
+            x={1.8}
+            y={3.1}
+            width={16.4}
+            height={3.0}
+            rx={1.3}
+            fill={HAS_STAPLE_GRAD ? `url(#${gradId})` : '#E2B444'}
+            stroke="#6C4910"
+            strokeWidth={0.7}
+          />
+          {HAS_STAPLE_LINE && (
+            <Line
+              x1={3.5}
+              y1={3.9}
+              x2={16.5}
+              y2={3.9}
+              stroke="#FFFBE0"
+              strokeOpacity={0.85}
+              strokeWidth={0.75}
+              strokeLinecap="round"
+            />
+          )}
+        </Svg>
+      ) : (
+        <View style={st.brassStapleFallback} />
+      )}
+    </View>
+  );
+};
 
 /**
- * Hand-drawn curved dashed golden paper pointer arrow arcing smoothly from
- * the Coach placard toward the spotlighted element (matching `t4_out_03.jpg`).
+ * Hand-drawn curved dashed golden paper pointer arrow arcing cleanly through the
+ * open right/mid gutter toward the spotlighted element (never slicing across
+ * intermediate Bonus Challenge ribbons, matching Ref 09!).
  */
 const SpotlightCurvedArrow: React.FC<{
   hole: TargetRect;
@@ -117,9 +234,7 @@ const SpotlightCurvedArrow: React.FC<{
   dockVertical: 'top' | 'bottom';
   dockEdgeOffset: number;
   cardHeight: number;
-  avatarSide: 'left' | 'right';
-  cardRightX: number;
-}> = ({ hole, screen, dockVertical, dockEdgeOffset, cardHeight, avatarSide, cardRightX }) => {
+}> = ({ hole, screen, dockVertical, dockEdgeOffset, cardHeight }) => {
   if (!HAS_POINTER_SVG) return null;
 
   const estCardH = cardHeight > 40 ? cardHeight : 154;
@@ -137,33 +252,33 @@ const SpotlightCurvedArrow: React.FC<{
     const holeBottomY = hole.y + hole.height;
     const gap = cardTopY - holeBottomY;
     if (gap < 34) return null;
-    // Anchor directly to the top-right edge of the Coach placard, sweep cleanly
-    // up the open right outer margin (clear of Bonus Challenge ribbon labels!),
-    // and land touching the underside of the spotlighted Counter-Parry card.
-    x0 =
-      avatarSide === 'right'
-        ? Math.min(screen.width - 96, Math.max(120, cardRightX - 18))
-        : Math.min(screen.width - 36, Math.max(120, screen.width - 54));
-    y0 = cardTopY - 2;
-    x1 = Math.min(screen.width - 66, Math.max(48, hole.x + hole.width * 0.74));
-    y1 = holeBottomY + 4;
-    const rightBulge = Math.min(screen.width + 14, Math.max(x0 + 84, screen.width + 10));
-    c1x = rightBulge;
-    c1y = y0 - Math.min(34, gap * 0.14);
-    c2x = Math.min(screen.width + 8, rightBulge - 4);
-    c2y = y1 + Math.min(72, gap * 0.34);
+    // Cap the upward sweep cleanly inside the open upper-right gutter beneath the spotlight
+    // (above Challenge ribbons on 09-summit-briefing, and anchored cleanly near the coach card
+    // when the gap is tight) so the dashed golden shaft NEVER cuts through reward text!
+    const arrowSpan = Math.min(gap - 10, 96);
+    if (arrowSpan < 26) return null;
+    y1 = holeBottomY + 5;
+    y0 = holeBottomY + arrowSpan;
+    x0 = Math.min(screen.width - 42, Math.max(132, hole.x + hole.width * 0.85));
+    x1 = Math.min(screen.width - 60, Math.max(48, hole.x + hole.width * 0.77));
+    c1x = Math.min(screen.width - 28, x0 + 9);
+    c1y = y0 - arrowSpan * 0.42;
+    c2x = Math.min(screen.width - 32, x1 + 22);
+    c2y = y1 + arrowSpan * 0.36;
   } else {
     const cardBottomY = dockEdgeOffset + estCardH;
     const gap = hole.y - cardBottomY;
     if (gap < 34) return null;
-    x0 = Math.min(screen.width - 42, Math.max(48, hole.x + hole.width * 0.78));
-    y0 = cardBottomY + 2;
+    const arrowSpan = Math.min(gap - 10, 96);
+    if (arrowSpan < 26) return null;
+    y1 = hole.y - 5;
+    y0 = hole.y - arrowSpan;
+    x0 = Math.min(screen.width - 42, Math.max(48, hole.x + hole.width * 0.8));
     x1 = Math.min(screen.width - 54, Math.max(48, hole.x + hole.width * 0.72));
-    y1 = hole.y - 4;
-    c1x = Math.min(screen.width - 14, x0 + 26);
-    c1y = y0 + gap * 0.35;
-    c2x = Math.min(screen.width - 14, x1 + 24);
-    c2y = y1 - gap * 0.35;
+    c1x = Math.min(screen.width - 24, x0 + 14);
+    c1y = y0 + arrowSpan * 0.38;
+    c2x = Math.min(screen.width - 24, x1 + 20);
+    c2y = y1 - arrowSpan * 0.36;
   }
 
   // Exact tangent angle at end of cubic Bezier (t = 1 -> direction from c2 to p3)
@@ -332,6 +447,8 @@ const SpotlightFocusRing: React.FC<{
 
 export const SpotlightOverlay: React.FC = () => {
   const spotlight = useSpotlightOptional();
+  const rawOverlayId = useId();
+  const stapleUid = rawOverlayId.replace(/[^a-zA-Z0-9_-]/g, '');
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const reducedMotion = useReducedMotion();
@@ -656,7 +773,7 @@ export const SpotlightOverlay: React.FC = () => {
   const bodyFontSize = scaleText(isShortLandscape ? 11.5 : 12.5, textScale);
   const compactPhone = screen.width < 350;
   const compactFooter = compactPhone || isShortLandscape || Boolean(dock.maxWidth && dock.maxWidth < 340);
-  const avatarSize = isShortLandscape ? 52 : compactPhone ? 66 : 82;
+  const avatarSize = isShortLandscape ? 54 : compactPhone ? 74 : 104;
   const avatarFrameWidth = avatarSize;
   const avatarFrameHeight = Math.round(avatarSize * 0.92);
   const maxCardHeight = Math.max(110, screen.height - insets.top - insets.bottom - 16);
@@ -679,17 +796,6 @@ export const SpotlightOverlay: React.FC = () => {
     dock.vertical === 'top'
       ? { ...dockHorizontalInsets, top: dockEdgeOffset, alignItems: dockAlign as 'flex-start' | 'center' | 'flex-end' }
       : { ...dockHorizontalInsets, bottom: dockEdgeOffset, alignItems: dockAlign as 'flex-start' | 'center' | 'flex-end' };
-  const rowWidth = Math.min(460, screen.width - dockHorizontalInsets.left - dockHorizontalInsets.right);
-  const rowLeftX =
-    dockAlign === 'flex-start'
-      ? dockHorizontalInsets.left
-      : dockAlign === 'flex-end'
-        ? screen.width - dockHorizontalInsets.right - rowWidth
-        : (screen.width - rowWidth) / 2;
-  const cardRightX =
-    dock.avatarSide === 'right'
-      ? rowLeftX + rowWidth - avatarFrameWidth - 8
-      : rowLeftX + rowWidth;
   // Friendly wide-eyed smiling coach face (NEVER angry furrowed `focused` brows on `'curious'` steps!)
   const coachEmotion = !step.mood || step.mood === 'curious' ? 'aha_hint' : undefined;
 
@@ -711,17 +817,19 @@ export const SpotlightOverlay: React.FC = () => {
           size={avatarSize}
           amplitude={0.022}
         >
-          <FighterAvatar
-            character={activeSession.speaker}
-            size={avatarSize}
-            mood={coachEmotion ? 'idle' : step.mood}
-            emotion={coachEmotion}
-            animate={false}
-            lightweight
-            closeup="face"
-            paperCutout
-            showStandeeBase={false}
-          />
+          <PaperSticker borderPx={2.6} showShadow>
+            <FighterAvatar
+              character={activeSession.speaker}
+              size={avatarSize}
+              mood={coachEmotion ? 'idle' : step.mood}
+              emotion={coachEmotion}
+              animate={false}
+              lightweight
+              closeup="face"
+              paperCutout={false}
+              showStandeeBase={false}
+            />
+          </PaperSticker>
         </LivingBreath>
       </View>
       <View
@@ -813,8 +921,6 @@ export const SpotlightOverlay: React.FC = () => {
             dockVertical={dock.vertical}
             dockEdgeOffset={dockEdgeOffset}
             cardHeight={dialogueHeight}
-            avatarSide={dock.avatarSide}
-            cardRightX={cardRightX}
           />
         ) : null}
       </Animated.View>
@@ -843,8 +949,10 @@ export const SpotlightOverlay: React.FC = () => {
           {dock.avatarSide === 'left' ? avatarNode : null}
 
           <View style={[st.cardOuter, { maxHeight: maxCardHeight }]}>
+            <BrassCardStaple side="left" uid={stapleUid} />
+            <BrassCardStaple side="right" uid={stapleUid} />
             <View style={[st.card, { maxHeight: maxCardHeight }]}>
-              <PaperTextureLayer tone="navy" opacity={0.82} />
+              <PaperTextureLayer tone="navy" opacity={0.88} />
               <View pointerEvents="none" style={st.cardTopRim} />
               <View pointerEvents="none" style={st.cardStitch} />
               <View style={[st.cardInner, isShortLandscape && st.cardInnerCompact]}>
@@ -853,13 +961,16 @@ export const SpotlightOverlay: React.FC = () => {
                   <View style={st.badgeGroup}>
                     {(() => {
                       const mappedCraft = step.icon ? STEP_CRAFT_ICON_MAP[step.icon] : 'swords';
+                      if (mappedCraft === 'swords') {
+                        return <GoldScoutSwordsIcon size={18} />;
+                      }
                       if (mappedCraft) {
-                        return <CraftIcon name={mappedCraft} size={16} />;
+                        return <CraftIcon name={mappedCraft} size={17} />;
                       }
                       return step.icon ? (
                         <Icon name={step.icon} size={14} color={GOLD} noShadow />
                       ) : (
-                        <CraftIcon name="swords" size={16} />
+                        <GoldScoutSwordsIcon size={18} />
                       );
                     })()}
                     <Text style={st.eyebrow} numberOfLines={1}>
@@ -882,6 +993,7 @@ export const SpotlightOverlay: React.FC = () => {
                     accessibilityLabel="Skip this guide"
                   >
                     <View style={st.skipPillVisual}>
+                      <PaperTextureLayer tone="cream" opacity={0.44} borderRadius={999} />
                       <Text style={st.skipPillText}>Skip</Text>
                     </View>
                   </TouchableOpacity>
@@ -931,6 +1043,7 @@ export const SpotlightOverlay: React.FC = () => {
                     accessibilityRole="button"
                     accessibilityLabel="Turn off all tips — re-enable anytime in Settings"
                   >
+                    <PaperTextureLayer tone="cream" opacity={0.44} borderRadius={999} />
                     <Text style={[st.exitAllText, compactFooter && st.exitAllTextCompact]} numberOfLines={1}>
                       Turn off tips
                     </Text>
@@ -961,7 +1074,7 @@ export const SpotlightOverlay: React.FC = () => {
                           nudgeTap && st.tapPromptNudge,
                         ]}
                       >
-                        <Icon name="lorc/archery-target" size={12} color={GOLD} noShadow />
+                        <CraftIcon name="target" size={14} />
                         <Text style={st.tapPromptText} numberOfLines={1}>
                           {nudgeTap ? 'Tap lit spot!' : 'Tap it!'}
                         </Text>
@@ -975,6 +1088,7 @@ export const SpotlightOverlay: React.FC = () => {
                         accessibilityRole="button"
                         accessibilityLabel={ctaLabel}
                       >
+                        <PaperTextureLayer tone="cream" opacity={0.28} blendMode="multiply" borderRadius={9} />
                         <View pointerEvents="none" style={st.nextBtnStitch} />
                         <Text style={st.nextBtnText} numberOfLines={1}>
                           {ctaLabel}
@@ -1048,12 +1162,9 @@ export const SpotlightHelpButton: React.FC<{
         Platform.OS === 'web' && ({ cursor: 'pointer' } as object),
       ]}
     >
-      <Icon
-        name="lorc/uncertainty"
-        size={compact ? 14 : 15}
-        color={dark ? GOLD : PAPER.ink}
-        noShadow
-      />
+      <PaperTextureLayer tone={dark ? 'navy' : 'cream'} opacity={0.46} borderRadius={999} />
+      <View pointerEvents="none" style={[st.helpBtnStitch, dark && st.helpBtnStitchDark]} />
+      <CraftIcon name="question" size={compact ? 17 : 18} />
       {!compact && label ? (
         <Text style={[st.helpBtnText, dark && st.helpBtnTextDark]} numberOfLines={1}>
           {label}
@@ -1073,13 +1184,16 @@ const st = StyleSheet.create({
     zIndex: 9992,
   },
   ringOuterGlow: {
-    margin: -4,
-    borderWidth: 4,
-    borderColor: 'rgba(255, 222, 0, 0.55)',
+    margin: -5,
+    borderWidth: 2,
+    borderColor: 'rgba(248, 212, 84, 0.42)',
+    ...(Platform.OS === 'web'
+      ? ({ boxShadow: '0 0 18px rgba(248, 208, 68, 0.44), 0 0 6px rgba(255, 240, 168, 0.62)' } as object)
+      : {}),
   },
   ringInner: {
-    borderWidth: 2.5,
-    borderColor: GOLD,
+    borderWidth: 1.75,
+    borderColor: 'rgba(244, 198, 52, 0.88)',
     backgroundColor: 'transparent',
   },
   dockWrap: {
@@ -1110,12 +1224,12 @@ const st = StyleSheet.create({
     zIndex: 6,
   },
   avatarWrapRight: {
-    marginLeft: 0,
-    marginRight: 2,
+    marginLeft: -8,
+    marginRight: 0,
   },
   avatarWrapLeft: {
-    marginRight: 0,
-    marginLeft: 2,
+    marginRight: -8,
+    marginLeft: 0,
   },
   avatarFrame: {
     alignItems: 'center',
@@ -1124,10 +1238,10 @@ const st = StyleSheet.create({
   },
   speakerTag: {
     position: 'relative',
-    minWidth: 58,
-    marginTop: -10,
-    paddingHorizontal: 10,
-    paddingVertical: 3,
+    minWidth: 60,
+    marginTop: -12,
+    paddingHorizontal: 11,
+    paddingVertical: 3.5,
     borderRadius: 4,
     backgroundColor: PAPER.cream,
     borderWidth: 1.25,
@@ -1135,7 +1249,7 @@ const st = StyleSheet.create({
     borderColor: '#C9B490',
     borderBottomColor: '#A88E66',
     shadowColor: '#1B140F',
-    shadowOpacity: 0.26,
+    shadowOpacity: 0.28,
     shadowRadius: 5,
     shadowOffset: { width: 0, height: 2.5 },
     elevation: 5,
@@ -1153,10 +1267,10 @@ const st = StyleSheet.create({
     borderColor: 'rgba(122, 92, 54, 0.34)',
   },
   speakerTagTiltLeft: {
-    transform: [{ rotate: '-3deg' }],
+    transform: [{ rotate: '-3.5deg' }],
   },
   speakerTagTiltRight: {
-    transform: [{ rotate: '3deg' }],
+    transform: [{ rotate: '3.5deg' }],
   },
   speakerTagCompact: {
     minWidth: 48,
@@ -1175,6 +1289,33 @@ const st = StyleSheet.create({
     flex: 1,
     minWidth: 0,
     position: 'relative',
+    overflow: 'visible',
+  },
+  brassStapleHost: {
+    position: 'absolute',
+    width: 20,
+    height: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 12,
+  },
+  brassStapleLeft: {
+    top: 46,
+    left: -6,
+    transform: [{ rotate: '-18deg' }],
+  },
+  brassStapleRight: {
+    bottom: 20,
+    right: -6,
+    transform: [{ rotate: '14deg' }],
+  },
+  brassStapleFallback: {
+    width: 14,
+    height: 3.5,
+    borderRadius: 1.5,
+    backgroundColor: '#E2B444',
+    borderWidth: 0.75,
+    borderColor: '#6C4910',
   },
   card: {
     position: 'relative',
@@ -1186,11 +1327,7 @@ const st = StyleSheet.create({
     borderBottomWidth: 4,
     borderColor: CARD_BORDER,
     overflow: 'hidden',
-    shadowColor: '#0E1520',
-    shadowOpacity: 0.36,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 5 },
-    elevation: 10,
+    ...PAPER_SHADOW.lg,
   },
   cardTopRim: {
     position: 'absolute',
@@ -1198,7 +1335,7 @@ const st = StyleSheet.create({
     left: 0,
     right: 0,
     height: 1.5,
-    backgroundColor: 'rgba(255, 248, 225, 0.14)',
+    backgroundColor: 'rgba(255, 248, 225, 0.16)',
     zIndex: 2,
   },
   cardStitch: {
@@ -1210,7 +1347,7 @@ const st = StyleSheet.create({
     borderRadius: 11,
     borderWidth: 1.35,
     borderStyle: 'dashed',
-    borderColor: '#A8B8D8',
+    borderColor: 'rgba(246, 208, 108, 0.76)',
   },
   cardInner: {
     flexShrink: 1,
@@ -1263,6 +1400,7 @@ const st = StyleSheet.create({
     justifyContent: 'center',
   },
   skipPillVisual: {
+    position: 'relative',
     minHeight: 25,
     justifyContent: 'center',
     paddingHorizontal: 11,
@@ -1272,6 +1410,7 @@ const st = StyleSheet.create({
     borderBottomWidth: 2.5,
     borderColor: PAPER.kraftDark,
     backgroundColor: PAPER.cream,
+    overflow: 'hidden',
   },
   skipPillText: {
     fontSize: 11,
@@ -1321,6 +1460,7 @@ const st = StyleSheet.create({
     gap: 4,
   },
   exitAllBtn: {
+    position: 'relative',
     flexShrink: 1,
     minHeight: 29,
     justifyContent: 'center',
@@ -1331,6 +1471,7 @@ const st = StyleSheet.create({
     borderBottomWidth: 2.5,
     borderColor: PAPER.kraftDark,
     backgroundColor: PAPER.cream,
+    overflow: 'hidden',
   },
   exitAllBtnCompact: {
     minHeight: 27,
@@ -1435,29 +1576,50 @@ const st = StyleSheet.create({
     color: GOLD,
   },
   helpBtn: {
+    position: 'relative',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 4,
-    minWidth: 32,
-    minHeight: 32,
+    minWidth: 34,
+    minHeight: 34,
     paddingHorizontal: 9,
     paddingVertical: 5,
     borderRadius: 999,
     borderWidth: 1.5,
-    borderBottomWidth: 2.5,
-    borderColor: PAPER.kraftDark,
-    backgroundColor: PAPER.cream,
+    borderBottomWidth: 2.8,
+    borderColor: '#C5AF8E',
+    borderBottomColor: '#987E5C',
+    backgroundColor: PAPER.creamDeep,
+    overflow: 'hidden',
+    ...PAPER_SHADOW.sm,
   },
   helpBtnCompact: {
-    minWidth: 28,
-    minHeight: 28,
-    paddingHorizontal: 5,
-    paddingVertical: 4,
+    width: 34,
+    height: 34,
+    minWidth: 34,
+    minHeight: 34,
+    paddingHorizontal: 0,
+    paddingVertical: 0,
   },
   helpBtnDark: {
     backgroundColor: PAPER.navy,
     borderColor: GOLD,
+    borderBottomColor: PAPER.goldEdge,
+  },
+  helpBtnStitch: {
+    position: 'absolute',
+    top: 2.5,
+    right: 2.5,
+    bottom: 2.5,
+    left: 2.5,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: 'rgba(116, 86, 52, 0.42)',
+  },
+  helpBtnStitchDark: {
+    borderColor: 'rgba(246, 208, 108, 0.55)',
   },
   helpBtnText: {
     flexShrink: 1,

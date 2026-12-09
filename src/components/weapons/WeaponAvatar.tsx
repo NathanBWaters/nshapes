@@ -61,7 +61,7 @@ interface WeaponAvatarProps {
   triggerKey?: number;
   /** Optional callback when tapped in `interactive` mode */
   onPress?: () => void;
-  /** Wrap weapon artwork in a crisp `2px` `#FBF8F1` die-cut sticker border (default `true`). */
+  /** Wrap weapon artwork in a crisp pure-white `#FFFFFF` die-cut sticker border (default `true`). */
   paperCutout?: boolean;
   /** Optional container style */
   style?: StyleProp<ViewStyle>;
@@ -872,6 +872,8 @@ export const WeaponAvatar: React.FC<WeaponAvatarProps> = ({
     </Animated.View>
   );
 
+  const stickerBorderPx = size >= 36 ? 2.8 : size >= 24 ? 2.2 : 1.5;
+
   const stage = (
     <View
       style={[styles.stage, { width: size, height: size }, style]}
@@ -882,7 +884,7 @@ export const WeaponAvatar: React.FC<WeaponAvatarProps> = ({
       {!primaryInFront && primaryBurstNode}
 
       <Animated.View style={[StyleSheet.absoluteFill, artworkAnimatedStyle]}>
-        <PaperSticker borderPx={2} enabled={paperCutout} fill>
+        <PaperSticker borderPx={stickerBorderPx} enabled={paperCutout} fill>
           <WeaponArtwork name={weaponName} rarity={resolvedRarity} />
         </PaperSticker>
       </Animated.View>

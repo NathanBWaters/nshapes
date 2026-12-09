@@ -29,7 +29,7 @@ const HAS_SVG_CAGE =
 export const GoldenKeyArt: React.FC<{
   size?: number;
   dimmed?: boolean;
-  /** Wrap key in a crisp die-cut warm-white paper sticker border (defaults to `true`). */
+  /** Wrap key in a crisp die-cut pure-white paper sticker border (defaults to `true`). */
   paperSticker?: boolean;
 }> = ({ size = 34, dimmed = false, paperSticker = true }) => (
   <CraftIcon
@@ -37,6 +37,7 @@ export const GoldenKeyArt: React.FC<{
     size={size}
     tone={dimmed ? 'silver' : 'gold'}
     sticker={paperSticker}
+    stickerBorderPx={size >= 30 ? 3.2 : 2.4}
   />
 );
 

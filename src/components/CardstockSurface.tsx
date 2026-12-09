@@ -133,7 +133,7 @@ export const CardstockSurface: React.FC<CardstockSurfaceProps> = ({
       {textured && (
         <PaperTextureLayer
           tone={tone === 'dark' ? 'walnut' : 'cream'}
-          opacity={tone === 'dark' ? 0.22 : 0.34}
+          opacity={tone === 'dark' ? 0.3 : 0.42}
           blendMode={tone === 'dark' ? 'soft-light' : 'multiply'}
           borderRadius={borderRadius}
         />
@@ -142,6 +142,20 @@ export const CardstockSurface: React.FC<CardstockSurfaceProps> = ({
         tone={tone}
         borderRadius={borderRadius}
         testID={testID ? `${testID}-rim` : 'cardstock-rim'}
+      />
+      <View
+        pointerEvents="none"
+        style={[
+          styles.leftCatchlight,
+          {
+            backgroundColor:
+              tone === 'dark'
+                ? 'rgba(255, 253, 245, 0.09)'
+                : 'rgba(255, 253, 245, 0.56)',
+            borderTopLeftRadius: Math.max(0, borderRadius - 1),
+            borderBottomLeftRadius: Math.max(0, borderRadius - 1),
+          },
+        ]}
       />
       {stitched && (
         <View
@@ -183,6 +197,14 @@ const styles = StyleSheet.create({
     right: 0,
     height: 1,
     zIndex: 20,
+  },
+  leftCatchlight: {
+    position: 'absolute',
+    top: 1,
+    bottom: 1,
+    left: 0,
+    width: 1,
+    zIndex: 19,
   },
   stitchOverlay: {
     position: 'absolute',

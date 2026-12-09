@@ -83,7 +83,8 @@ export const WardrobeUnlockModal: React.FC<WardrobeUnlockModalProps> = ({
       <TheaterCurtain
         testID="wardrobe-unlock-modal"
         showPedestal={false}
-        showStars={false}
+        showSpotlight
+        showStars
         curtainIntensity={isShortLandscape ? 'compact' : 'full'}
         style={[
           st.overlay,
@@ -118,12 +119,13 @@ export const WardrobeUnlockModal: React.FC<WardrobeUnlockModalProps> = ({
             </PaperRibbon>
             <PaperTitle
               text={resolvedHeadline}
-              size={isShortLandscape ? 19 : 23.5}
-              color="#CC432D"
-              outlineColor={PAPER.stickerWhite}
-              extrudeColor="#A97416"
-              outlineWidth={isShortLandscape ? 2.5 : 3}
-              extrudeDepth={isShortLandscape ? 2 : 3.2}
+              size={isShortLandscape ? 21 : winW >= 380 ? 30.5 : 27.5}
+              color="#FFF0C2"
+              outlineColor="#B54F22"
+              extrudeColor="#5C260C"
+              outlineWidth={isShortLandscape ? 2.4 : 3.6}
+              extrudeDepth={isShortLandscape ? 2.2 : 3.6}
+              textStyle={st.heroTitleText}
               wrap
             />
           </View>
@@ -143,18 +145,26 @@ export const WardrobeUnlockModal: React.FC<WardrobeUnlockModalProps> = ({
             { paddingBottom: Math.max(insets.bottom, isShortLandscape ? 10 : 18) },
           ]}
         >
-          <StitchedButton
-            testID="wardrobe-unlock-continue"
-            variant="gold"
-            size={isShortLandscape ? 'md' : 'lg'}
-            fullWidth
-            label="CONTINUE"
-            accessibilityLabel="Continue"
-            onPress={() => {
-              sfx('confirm');
-              onClose();
-            }}
-          />
+          <View style={st.footerCtaWrap}>
+            <View pointerEvents="none" style={[st.footerSparkle, st.footerSparkleLeft]}>
+              <CraftIcon name="sparkles" size={16} />
+            </View>
+            <StitchedButton
+              testID="wardrobe-unlock-continue"
+              variant="gold"
+              size={isShortLandscape ? 'md' : 'lg'}
+              fullWidth
+              label="CONTINUE"
+              accessibilityLabel="Continue"
+              onPress={() => {
+                sfx('confirm');
+                onClose();
+              }}
+            />
+            <View pointerEvents="none" style={[st.footerSparkle, st.footerSparkleRight]}>
+              <CraftIcon name="sparkles" size={16} />
+            </View>
+          </View>
         </View>
       </TheaterCurtain>
     </MotionModal>
@@ -167,11 +177,11 @@ const st = StyleSheet.create({
   scroll: {
     flexGrow: 1,
     alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 22,
-    paddingTop: 80,
-    paddingBottom: 14,
-    gap: 10,
+    justifyContent: 'flex-start',
+    paddingHorizontal: 12,
+    paddingTop: 58,
+    paddingBottom: 10,
+    gap: 6,
     maxWidth: 460,
     width: '100%',
     alignSelf: 'center',
@@ -179,15 +189,18 @@ const st = StyleSheet.create({
   scrollCompact: {
     paddingTop: 8,
     paddingBottom: 8,
-    paddingHorizontal: 16,
+    paddingHorizontal: 14,
     gap: 6,
     maxWidth: 640,
   },
   heads: {
     alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 34,
+    gap: 5,
+    paddingHorizontal: 6,
     maxWidth: '100%',
+  },
+  heroTitleText: {
+    letterSpacing: 0.2,
   },
   eyebrowRibbon: {
     alignSelf: 'center',
@@ -213,8 +226,26 @@ const st = StyleSheet.create({
     width: '100%',
     maxWidth: 460,
     minHeight: 74,
-    paddingHorizontal: 18,
+    paddingHorizontal: 22,
     paddingTop: 6,
+  },
+  footerCtaWrap: {
+    position: 'relative',
+    alignSelf: 'stretch',
+    justifyContent: 'center',
+  },
+  footerSparkle: {
+    position: 'absolute',
+    zIndex: 4,
+    opacity: 0.9,
+  },
+  footerSparkleLeft: {
+    left: -14,
+    bottom: 2,
+  },
+  footerSparkleRight: {
+    right: -14,
+    top: -4,
   },
   footerCompact: { maxWidth: 640, minHeight: 48, paddingTop: 6, paddingHorizontal: 16 },
 });

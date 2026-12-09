@@ -1,5 +1,6 @@
 import React from 'react';
 import {
+  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -10,11 +11,18 @@ import {
 import Icon, { type IconName } from '@/components/Icon';
 import { PAPER, PAPER_RIM, PAPER_SHADOW } from '@/utils/colors';
 import { DISPLAY_FONT } from '@/utils/fonts';
+import { PaperTextureLayer } from '@/utils/paperTextures';
 import { WEB_POINTER, WEB_TAP_CLEAN } from '@/utils/webStyle';
+import { CraftIcon, type CraftIconName } from './CraftIcons';
 
 export interface ManilaTabItem {
   key: string;
   label: string;
+  /** Optional cel-shaded CraftIcon (preferred over monochrome `icon`). */
+  craftIcon?: CraftIconName;
+  /** Optional custom size for `craftIcon`. */
+  craftIconSize?: number;
+  /** Legacy registered monochrome icon (100% backward-compatible). */
   icon?: IconName;
   badge?: string | number;
   disabled?: boolean;
@@ -39,10 +47,9 @@ export interface ManilaTabsProps {
 const TAB_HIT_SLOP = { top: 6, bottom: 4, left: 2, right: 2 } as const;
 
 /**
- * Physical manila folder tab bar with fine 1px stitched inner dashes.
- * The active sheet tab merges seamlessly into the cream sheet below (zero
- * horizontal seam line slicing across it) while inactive toasted-kraft tabs
- * tuck subtly behind with a soft bottom recess shadow.
+ * Physical textured manila folder tab bar with fine 1px stitched inner dashes.
+ * Active cream tabs fuse seamlessly into the open folder sheet below while
+ * inactive warm kraft tabs sit visibly tucked behind with a bottom recess shadow.
  */
 export const ManilaTabs: React.FC<ManilaTabsProps> = ({
   tabs,
@@ -63,12 +70,12 @@ export const ManilaTabs: React.FC<ManilaTabsProps> = ({
           ? isDarkActive
             ? PAPER.walnut
             : PAPER.cream
-          : '#D7BF98';
+          : '#DFCFAF';
         const border = isActive
           ? isDarkActive
             ? PAPER.ink
-            : '#C9B494'
-          : '#B49A72';
+            : '#C7B18E'
+          : '#B39870';
         const textColor = isActive
           ? isDarkActive
             ? PAPER.goldLight
@@ -77,8 +84,15 @@ export const ManilaTabs: React.FC<ManilaTabsProps> = ({
         const stitchColor = isActive
           ? isDarkActive
             ? PAPER.stitchLight
-            : '#BEA889'
-          : 'rgba(92, 68, 44, 0.24)';
+            : '#B89E7A'
+          : 'rgba(92, 68, 44, 0.28)';
+
+        const texTone = isDarkActive ? 'walnut' : isActive ? 'cream' : 'kraft';
+        const texOpacity = Platform.OS === 'web'
+          ? (isDarkActive ? 0.54 : isActive ? 0.56 : 0.42)
+          : 0.24;
+
+        const resolvedCraftSize = tab.craftIconSize ?? (compact ? 15 : 17);
 
         return (
           <Pressable
@@ -103,14 +117,21 @@ export const ManilaTabs: React.FC<ManilaTabsProps> = ({
               },
             ]}
           >
-            {/* Top 1px warm paper catchlight */}
-            <View
-              pointerEvents="none"
-              style={[
-                styles.catchlight,
-                { backgroundColor: isDarkActive ? PAPER_RIM.dark : PAPER_RIM.light },
-              ]}
-            />
+            {/* Clipped paper fiber texture & top catchlight inside rounded tab corners */}
+            <View pointerEvents="none" style={styles.texClip}>
+              <PaperTextureLayer
+                tone={texTone}
+                opacity={texOpacity}
+                blendMode={isDarkActive ? 'normal' : 'multiply'}
+              />
+              <View
+                style={[
+                  styles.catchlight,
+                  { backgroundColor: isDarkActive ? PAPER_RIM.dark : 'rgba(255, 253, 245, 0.85)' },
+                ]}
+              />
+              {!isActive && <View style={styles.tuckShadow} />}
+            </View>
 
             {/* Continuous fine 1px dashed saddle-stitched thread flowing into the sheet below */}
             <View
@@ -122,20 +143,20 @@ export const ManilaTabs: React.FC<ManilaTabsProps> = ({
               ]}
             />
 
-            {/* Inactive bottom tuck shadow so toasted-kraft tabs nest behind the active folder sheet */}
-            {!isActive && <View pointerEvents="none" style={styles.tuckShadow} />}
-
             {/* Seamless bottom cover so the active cream tab fuses continuously into the sheet below */}
             {isActive && variant === 'cream' && (
               <View pointerEvents="none" style={[styles.seamBridge, { backgroundColor: bg }]} />
             )}
 
             <View style={styles.labelRow}>
-              {tab.icon ? (
+              {tab.craftIcon ? (
+                <CraftIcon name={tab.craftIcon} size={resolvedCraftSize} />
+              ) : tab.icon ? (
                 <Icon
                   name={tab.icon}
                   size={compact ? 13 : 14}
                   color={isDarkActive ? PAPER.goldLight : isActive ? PAPER.ink : '#5C4A3A'}
+                  noShadow
                 />
               ) : null}
               <Text
@@ -211,21 +232,26 @@ const styles = StyleSheet.create({
   },
   tabActive: {
     zIndex: 4,
-    marginBottom: -1.5,
-    paddingBottom: 8.5,
+    marginBottom: -2,
+    paddingBottom: 9,
   },
   tabInactive: {
     zIndex: 1,
     marginTop: 3,
   },
+  texClip: {
+    ...StyleSheet.absoluteFillObject,
+    borderTopLeftRadius: 10,
+    borderTopRightRadius: 10,
+    overflow: 'hidden',
+  },
   catchlight: {
     position: 'absolute',
     top: 0,
-    left: 2,
-    right: 2,
+    left: 0,
+    right: 0,
     height: 1,
-    borderTopLeftRadius: 9,
-    borderTopRightRadius: 9,
+    zIndex: 2,
   },
   stitchSeam: {
     position: 'absolute',
@@ -240,6 +266,7 @@ const styles = StyleSheet.create({
     borderRightWidth: 1,
     borderBottomWidth: 0,
     borderStyle: 'dashed',
+    zIndex: 2,
   },
   stitchSeamActive: {
     bottom: -2,
@@ -249,8 +276,9 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
-    height: 5,
-    backgroundColor: 'rgba(54, 41, 32, 0.16)',
+    height: 6,
+    backgroundColor: 'rgba(54, 36, 18, 0.2)',
+    zIndex: 3,
   },
   seamBridge: {
     position: 'absolute',
@@ -261,6 +289,8 @@ const styles = StyleSheet.create({
     zIndex: 5,
   },
   labelRow: {
+    position: 'relative',
+    zIndex: 6,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',

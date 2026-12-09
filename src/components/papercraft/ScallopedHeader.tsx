@@ -1,5 +1,6 @@
 import React from 'react';
 import {
+  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -13,6 +14,7 @@ import { PAPER, PAPER_RIM, PAPER_SHADOW } from '@/utils/colors';
 import { DISPLAY_FONT } from '@/utils/fonts';
 import { PaperTextureLayer, type PaperTextureTone } from '@/utils/paperTextures';
 import { WEB_POINTER, WEB_TAP_CLEAN } from '@/utils/webStyle';
+import { CraftIcon, type CraftIconName } from './CraftIcons';
 import { PaperTitle } from './PaperTitle';
 
 export type ScallopedHeaderTone = 'teal' | 'gold' | 'crimson' | 'walnut' | 'navy' | 'sage';
@@ -24,9 +26,13 @@ export interface ScallopedHeaderProps {
   eyebrow?: string;
   /** Construction-paper header tone. Defaults to `'teal'`. */
   tone?: ScallopedHeaderTone;
-  /** Optional leading registered icon badge. */
+  /** Optional leading cel-shaded CraftIcon sticker (preferred over `icon`). */
+  craftIcon?: CraftIconName;
+  /** Size for `craftIcon`. Defaults to `26`. */
+  craftIconSize?: number;
+  /** Optional leading registered monochrome icon badge (100% backward-compatible). */
   icon?: IconName;
-  /** Optional custom left artwork/sticker replacing `icon`. */
+  /** Optional custom left artwork/sticker replacing `craftIcon` / `icon`. */
   leftSlot?: React.ReactNode;
   /** Optional right-side control rendered before the close button (e.g. `Friends (0)`). */
   rightSlot?: React.ReactNode;
@@ -72,11 +78,11 @@ const HEADER_TONES: Record<ScallopedHeaderTone, HeaderToneSpec> = {
   gold: {
     bg: PAPER.gold,
     border: PAPER.goldDark,
-    stitch: 'rgba(116, 79, 14, 0.45)',
+    stitch: 'rgba(132, 86, 12, 0.48)',
     isDark: false,
     titleColor: PAPER.ink,
     extrudeColor: PAPER.goldEdge,
-    eyebrowColor: '#6E5015',
+    eyebrowColor: '#6E4C0E',
     closeBg: PAPER.cream,
     closeBorder: PAPER.goldEdge,
     closeIcon: PAPER.ink,
@@ -133,39 +139,60 @@ const HEADER_TONES: Record<ScallopedHeaderTone, HeaderToneSpec> = {
 
 const CLOSE_HIT_SLOP = { top: 8, bottom: 8, left: 8, right: 8 } as const;
 
-// Build a clean repeating semi-circle scalloped bottom edge across a 320px viewBox
+// Lush repeating semi-circle scalloped bottom edge across 320×19 viewBox (ample clearance for cast shadow!)
 const SCALLOP_COUNT = 16;
 const SCALLOP_STEP = 320 / SCALLOP_COUNT;
 const SCALLOP_FILL_PATH = (() => {
-  const parts = ['M 0 0', 'L 320 0', 'L 320 2'];
+  const parts = ['M 0 0', 'L 320 0', 'L 320 2.5'];
   for (let i = SCALLOP_COUNT - 1; i >= 0; i--) {
     const xEnd = i * SCALLOP_STEP;
     const xMid = xEnd + SCALLOP_STEP / 2;
-    parts.push(`Q ${xMid.toFixed(1)} 13 ${xEnd.toFixed(1)} 2`);
+    parts.push(`Q ${xMid.toFixed(1)} 16.5 ${xEnd.toFixed(1)} 2.5`);
   }
   parts.push('Z');
   return parts.join(' ');
 })();
 
 const SCALLOP_STROKE_PATH = (() => {
-  const parts = ['M 0 2'];
+  const parts = ['M 0 2.5'];
   for (let i = 0; i < SCALLOP_COUNT; i++) {
     const xEnd = (i + 1) * SCALLOP_STEP;
     const xMid = xEnd - SCALLOP_STEP / 2;
-    parts.push(`Q ${xMid.toFixed(1)} 13 ${xEnd.toFixed(1)} 2`);
+    parts.push(`Q ${xMid.toFixed(1)} 16.5 ${xEnd.toFixed(1)} 2.5`);
   }
   return parts.join(' ');
 })();
 
+const SCALLOP_STITCH_PATH = (() => {
+  const parts = ['M 2 1.2'];
+  for (let i = 0; i < SCALLOP_COUNT; i++) {
+    const xEnd = Math.min(318, (i + 1) * SCALLOP_STEP);
+    const xMid = i * SCALLOP_STEP + SCALLOP_STEP / 2;
+    parts.push(`Q ${xMid.toFixed(1)} 11.8 ${xEnd.toFixed(1)} 1.2`);
+  }
+  return parts.join(' ');
+})();
+
+function isSvgEl(comp: unknown): boolean {
+  return (
+    typeof comp === 'function' ||
+    typeof comp === 'string' ||
+    (typeof comp === 'object' && comp !== null)
+  );
+}
+
 /**
  * Scalloped-bottom stitched construction-paper modal header (`teal` for Settings,
- * `gold` for Leaderboards/Style) with overhanging scalloped trim and stitched
- * round close button.
+ * sunlit `#F6CA32` `gold` for Leaderboards/Style) with textured paper grain,
+ * fine dashed stitching tracing above each scallop arch, unclipped overhanging
+ * scalloped drop shadow, optional `craftIcon`, and stitched round close button.
  */
 export const ScallopedHeader: React.FC<ScallopedHeaderProps> = ({
   title,
   eyebrow,
   tone = 'teal',
+  craftIcon,
+  craftIconSize = 26,
   icon,
   leftSlot,
   rightSlot,
@@ -188,7 +215,16 @@ export const ScallopedHeader: React.FC<ScallopedHeaderProps> = ({
           ? 'navy'
           : 'cream';
   const textureOpacity =
-    tone === 'teal' ? 0.34 : tone === 'walnut' || tone === 'navy' ? 0.65 : 0.16;
+    tone === 'teal'
+      ? 0.42
+      : tone === 'walnut' || tone === 'navy'
+        ? 0.68
+        : Platform.OS === 'web'
+          ? 0.34
+          : 0.18;
+
+  const hasSvg = isSvgEl(Svg) && isSvgEl(Path);
+  const hasLine = isSvgEl(Line);
 
   return (
     <View testID={testID} style={[styles.host, style]}>
@@ -212,16 +248,16 @@ export const ScallopedHeader: React.FC<ScallopedHeaderProps> = ({
             />
           ) : null)}
 
-        {/* Warm top catchlight */}
+        {/* Sunlit upper-left warm paper catchlight */}
         <View
           pointerEvents="none"
           style={[
             styles.catchlight,
-            { backgroundColor: spec.isDark ? PAPER_RIM.dark : PAPER_RIM.light },
+            { backgroundColor: spec.isDark ? PAPER_RIM.dark : 'rgba(255, 253, 245, 0.85)' },
           ]}
         />
 
-        {/* Inset saddle-stitched border */}
+        {/* Inset saddle-stitched border (top + sides; bottom continues cleanly above scallop arches) */}
         <View
           pointerEvents="none"
           style={[
@@ -234,6 +270,10 @@ export const ScallopedHeader: React.FC<ScallopedHeaderProps> = ({
         <View style={styles.row}>
           {leftSlot ? (
             <View style={styles.leftSlot}>{leftSlot}</View>
+          ) : craftIcon ? (
+            <View style={styles.leftSlot}>
+              <CraftIcon name={craftIcon} size={craftIconSize} sticker />
+            </View>
           ) : icon ? (
             <View
               style={[
@@ -244,7 +284,7 @@ export const ScallopedHeader: React.FC<ScallopedHeaderProps> = ({
                 },
               ]}
             >
-              <Icon name={icon} size={20} color={PAPER.ink} />
+              <Icon name={icon} size={20} color={PAPER.ink} noShadow />
             </View>
           ) : null}
 
@@ -307,7 +347,7 @@ export const ScallopedHeader: React.FC<ScallopedHeaderProps> = ({
                 ]}
               />
               {/* Crisp geometric SVG close cross (zero feathered icon or raw emoji) */}
-              {Svg && Line ? (
+              {hasSvg && hasLine ? (
                 <Svg width={14} height={14} viewBox="0 0 14 14">
                   <Line
                     x1="2.5"
@@ -339,14 +379,32 @@ export const ScallopedHeader: React.FC<ScallopedHeaderProps> = ({
         </View>
       </View>
 
-      {/* Overhanging scalloped bottom edge + drop shadow */}
-      <View pointerEvents="none" style={styles.scallopWrap}>
-        <Svg width="100%" height={12} viewBox="0 0 320 14" preserveAspectRatio="none">
-          <Path d={SCALLOP_FILL_PATH} fill={PAPER.ink} fillOpacity={0.16} transform="translate(0, 2)" />
-          <Path d={SCALLOP_FILL_PATH} fill={spec.bg} />
-          <Path d={SCALLOP_STROKE_PATH} fill="none" stroke={spec.border} strokeWidth={1.2} />
-        </Svg>
-      </View>
+      {/* Overhanging scalloped bottom edge + rich unclipped 2-layer warm cast shadow & delicate stitch */}
+      {hasSvg && (
+        <View pointerEvents="none" style={styles.scallopWrap}>
+          <Svg width="100%" height={18} viewBox="0 0 320 20" preserveAspectRatio="none">
+            {/* Soft diffused + crisp contact cast shadows under every scallop arch (+15% depth for crisp pop) */}
+            <Path d={SCALLOP_FILL_PATH} fill={PAPER.ink} fillOpacity={0.14} transform="translate(0, 3.6)" />
+            <Path d={SCALLOP_FILL_PATH} fill={PAPER.ink} fillOpacity={0.27} transform="translate(0, 1.7)" />
+            {/* Main sunlit scalloped paper fill */}
+            <Path d={SCALLOP_FILL_PATH} fill={spec.bg} />
+            {/* Subtle top-to-bottom warm tint matching multiply grain seamlessly */}
+            {textured && !spec.isDark && (
+              <Path d={SCALLOP_FILL_PATH} fill="#8C6A28" fillOpacity={0.05} />
+            )}
+            {/* Delicate dashed stitch tracing right above every scallop arch */}
+            <Path
+              d={SCALLOP_STITCH_PATH}
+              fill="none"
+              stroke={spec.stitch}
+              strokeWidth={1.05}
+              strokeDasharray="3.5 3"
+            />
+            {/* Crisp outer scallop border */}
+            <Path d={SCALLOP_STROKE_PATH} fill="none" stroke={spec.border} strokeWidth={1.3} />
+          </Svg>
+        </View>
+      )}
     </View>
   );
 };
@@ -355,6 +413,7 @@ const styles = StyleSheet.create({
   host: {
     position: 'relative',
     zIndex: 6,
+    overflow: 'visible',
   },
   bar: {
     position: 'relative',
@@ -381,13 +440,13 @@ const styles = StyleSheet.create({
     top: 4,
     left: 4,
     right: 4,
-    bottom: 2,
+    bottom: 0,
     borderTopLeftRadius: 9,
     borderTopRightRadius: 9,
     borderTopWidth: 1.25,
     borderLeftWidth: 1.25,
     borderRightWidth: 1.25,
-    borderBottomWidth: 1.25,
+    borderBottomWidth: 0,
     borderStyle: 'dashed',
     zIndex: 3,
   },
@@ -476,7 +535,7 @@ const styles = StyleSheet.create({
     width: '100%',
     height: 11,
     marginTop: -1,
-    overflow: 'hidden',
+    overflow: 'visible',
   },
 });
 

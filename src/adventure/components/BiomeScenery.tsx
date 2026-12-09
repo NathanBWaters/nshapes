@@ -28,6 +28,7 @@ import {
   Svg,
 } from 'react-native-svg';
 import { PAPER } from '@/utils/colors';
+import { PaperTextureLayer } from '@/utils/paperTextures';
 import type { BiomeDef, BiomeId } from '../types';
 
 export interface BiomeSceneryProps {
@@ -57,6 +58,7 @@ interface BiomeCraftPalette {
   skyMid: string;
   skyBot: string;
   hills: readonly [string, string, string, string, string, string, string];
+  rim: string;
   stitch: string;
   shadow: string;
   tuftDark: string;
@@ -68,28 +70,30 @@ interface BiomeCraftPalette {
 
 const BIOME_PALETTES: Record<BiomeId, BiomeCraftPalette> = {
   meadow: {
-    skyTop: '#DCE3B7',
-    skyMid: '#BFD386',
-    skyBot: '#A4BF6F',
-    hills: ['#C0D584', '#A9C373', '#8AB05D', '#B2CB7A', '#739A4F', '#5E8844', '#4B7439'],
-    stitch: '#DCE8BE',
-    shadow: '#2D3A1C',
-    tuftDark: '#477038',
-    tuftLight: '#6F9C54',
-    rockLit: '#CBDAA5',
-    rockMid: '#98B275',
-    rockShade: '#69834E',
+    skyTop: '#E5ECC0',
+    skyMid: '#CDE08F',
+    skyBot: '#B4CE76',
+    hills: ['#CEE18D', '#B8D477', '#A4C565', '#C2DA82', '#92B758', '#ABC96C', '#83AA4E'],
+    rim: '#F4FBD8',
+    stitch: '#EFF8D2',
+    shadow: '#223310',
+    tuftDark: '#436D32',
+    tuftLight: '#75A557',
+    rockLit: '#E0EEB8',
+    rockMid: '#A2BD7B',
+    rockShade: '#69864C',
   },
   woods: {
     skyTop: '#B5D1BC',
     skyMid: '#92B89D',
     skyBot: '#7AA386',
     hills: ['#98BD9F', '#7FA78A', '#6A9477', '#86AF92', '#5A8568', '#4A7559', '#3B644A'],
-    stitch: '#CFE5D4',
+    rim: '#DCF0E1',
+    stitch: '#D4EAD9',
     shadow: '#1B2A20',
     tuftDark: '#365D45',
     tuftLight: '#558466',
-    rockLit: '#B7CABC',
+    rockLit: '#C1D4C6',
     rockMid: '#849E8C',
     rockShade: '#587161',
   },
@@ -98,11 +102,12 @@ const BIOME_PALETTES: Record<BiomeId, BiomeCraftPalette> = {
     skyMid: '#E3B88E',
     skyBot: '#D5A073',
     hills: ['#E7BD93', '#D89F6F', '#C98A5B', '#DDAB7D', '#BC7B4D', '#AA6A3F', '#945933'],
-    stitch: '#F5E4CE',
+    rim: '#FAECD8',
+    stitch: '#F7E7D2',
     shadow: '#42200E',
     tuftDark: '#874D28',
     tuftLight: '#B06F42',
-    rockLit: '#EFCCA9',
+    rockLit: '#F3D2B0',
     rockMid: '#CA8E5E',
     rockShade: '#965B34',
   },
@@ -111,11 +116,12 @@ const BIOME_PALETTES: Record<BiomeId, BiomeCraftPalette> = {
     skyMid: '#B5D0E9',
     skyBot: '#9CC0DF',
     hills: ['#C1D9EE', '#A5C4E0', '#8FB2D3', '#AECAE4', '#7DA2C6', '#6990B7', '#567DA5'],
-    stitch: '#E3F0FB',
+    rim: '#EEF7FF',
+    stitch: '#E6F2FC',
     shadow: '#182A3F',
     tuftDark: '#517494',
     tuftLight: '#7A9EC0',
-    rockLit: '#E4F0FB',
+    rockLit: '#E8F3FD',
     rockMid: '#A6C0D8',
     rockShade: '#6E8BA7',
   },
@@ -124,11 +130,12 @@ const BIOME_PALETTES: Record<BiomeId, BiomeCraftPalette> = {
     skyMid: '#B6A8DC',
     skyBot: '#A191CF',
     hills: ['#C1B5E2', '#A899CF', '#9483C0', '#B2A3D7', '#8371B2', '#6F5DA0', '#5D4C8D'],
-    stitch: '#E4DDF8',
+    rim: '#EFEAFB',
+    stitch: '#E8E1FA',
     shadow: '#21163F',
     tuftDark: '#564785',
     tuftLight: '#7A69AD',
-    rockLit: '#DED6F2',
+    rockLit: '#E4DDF6',
     rockMid: '#A698CE',
     rockShade: '#70609E',
   },
@@ -138,21 +145,21 @@ const BIOME_PALETTES: Record<BiomeId, BiomeCraftPalette> = {
  * Strictly hugs outer hillside margins (`<= 0.12` or `>= 0.87`) so NO prop ever collides with road nodes,
  * chests, or WIN KEY tags! Scaled proportionally across the biome band height. */
 const PROP_PATTERN: readonly [number, number, number][] = [
-  [0.07, 1.30, 0], // Foreground corner scalloped bush (wraps to bottom-left above dock!)
-  [0.89, 1.28, 3], // Multi-tree woodland grove (right)
-  [0.08, 1.32, 0], // Scalloped bush (left)
-  [0.91, 1.24, 0], // Scalloped bush (right)
-  [0.09, 1.22, 4], // Pink & white wildflowers (left)
-  [0.89, 1.24, 4], // Pink & white wildflowers (right)
-  [0.06, 1.06, 3], // Soft upper-left woodland trees below Tabby portrait (zero signpost collision!)
-  [0.88, 1.24, 3], // Upper-right woodland tree grove (matches t1_out_02!)
-  [0.07, 1.26, 0], // Scalloped 3-tier bush left of Stage 5 (matches t1_out_02!)
-  [0.89, 1.20, 4], // Wildflower meadow cluster right of Stage 4 (matches t1_out_02!)
-  [0.08, 1.24, 1], // Crooked woodgrain trail signpost mid-left Stage 3–4 flank (matches t1_out_02!)
-  [0.92, 1.24, 0], // Scalloped 3-tier bush right of Stage 3 (matches t1_out_02!)
-  [0.10, 1.44, 2], // Large lower-left hero daisy bush Stage 2–3 flank (matches t1_out_02!)
-  [0.89, 1.28, 4], // Coral/white wildflower cluster lower-right Stage 1–2 flank (matches t1_out_02!)
-  [0.08, 1.32, 0], // Lower-left scalloped bush beside Stage 1 (matches t1_out_02!)
+  [0.07, 1.38, 0], // Foreground corner scalloped bush (wraps to bottom-left above dock!)
+  [0.89, 1.36, 3], // Multi-tree woodland grove (right)
+  [0.08, 1.40, 0], // Scalloped bush (left)
+  [0.91, 1.32, 0], // Scalloped bush (right)
+  [0.09, 1.30, 4], // Pink & white wildflowers (left)
+  [0.89, 1.34, 4], // Pink & white wildflowers (right)
+  [0.06, 1.14, 3], // Soft upper-left woodland trees below Tabby portrait (zero signpost collision!)
+  [0.88, 1.34, 3], // Upper-right woodland tree grove (matches Ref 11!)
+  [0.07, 1.34, 0], // Scalloped 3-tier bush left of Stage 5 (matches Ref 11!)
+  [0.89, 1.28, 4], // Wildflower meadow cluster right of Stage 4 (matches Ref 11!)
+  [0.08, 1.32, 1], // Crooked woodgrain trail signpost mid-left Stage 3–4 flank (matches Ref 11!)
+  [0.92, 1.32, 0], // Scalloped 3-tier bush right of Stage 3 (matches Ref 11!)
+  [0.10, 1.54, 2], // Large lower-left hero daisy bush Stage 2–3 flank (matches Ref 11!)
+  [0.89, 1.36, 4], // Coral/white wildflower cluster lower-right Stage 1–2 flank (matches Ref 11!)
+  [0.08, 1.40, 0], // Lower-left scalloped bush beside Stage 1 (matches Ref 11!)
 ];
 
 /** Deterministic hillside accent rhythm [xFraction, kind, scale] tiled proportionally to height. */
@@ -177,7 +184,7 @@ function renderPaperFlower(
   cy: number,
   r: number,
   ink: string,
-  petalFill: string = PAPER.stickerWhite,
+  petalFill: string = '#FFFFFF',
   petalStroke = '#D7C8AE',
   petalCount = 7
 ): React.ReactNode {
@@ -185,22 +192,22 @@ function renderPaperFlower(
   const angles = Array.from({ length: petalCount }, (_, i) => (i * 360) / petalCount);
   return (
     <G>
-      <Circle cx={cx + 0.8} cy={cy + 2.3} r={r * 1.46} fill={ink} fillOpacity={0.2} />
+      <Circle cx={cx + 0.9} cy={cy + 2.4} r={r * 1.48} fill={ink} fillOpacity={0.22} />
       {angles.map(deg => {
         const rad = (deg * Math.PI) / 180;
-        const px = cx + Math.cos(rad) * r * 0.94;
-        const py = cy + Math.sin(rad) * r * 0.94;
+        const px = cx + Math.cos(rad) * r * 0.95;
+        const py = cy + Math.sin(rad) * r * 0.95;
         return HAS_ELLIPSE ? (
           <Ellipse
             key={deg}
             cx={px}
             cy={py}
-            rx={r * 0.62}
-            ry={r * 0.43}
+            rx={r * 0.64}
+            ry={r * 0.44}
             fill={petalFill}
             stroke={petalStroke}
-            strokeOpacity={0.42}
-            strokeWidth={0.45}
+            strokeOpacity={0.48}
+            strokeWidth={0.5}
             transform={`rotate(${deg} ${px} ${py})`}
           />
         ) : (
@@ -208,24 +215,24 @@ function renderPaperFlower(
             key={deg}
             cx={px}
             cy={py}
-            r={r * 0.52}
+            r={r * 0.54}
             fill={petalFill}
             stroke={petalStroke}
-            strokeOpacity={0.42}
-            strokeWidth={0.45}
+            strokeOpacity={0.48}
+            strokeWidth={0.5}
           />
         );
       })}
-      <Circle cx={cx + 0.4} cy={cy + 0.7} r={r * 0.55} fill={ink} fillOpacity={0.14} />
-      <Circle cx={cx} cy={cy} r={r * 0.53} fill="#F4C744" stroke="#C5901E" strokeOpacity={0.55} strokeWidth={0.5} />
-      <Circle cx={cx - r * 0.14} cy={cy - r * 0.14} r={r * 0.2} fill="#FFF7C8" />
+      <Circle cx={cx + 0.4} cy={cy + 0.7} r={r * 0.56} fill={ink} fillOpacity={0.16} />
+      <Circle cx={cx} cy={cy} r={r * 0.55} fill={PAPER.gold} stroke="#B68014" strokeOpacity={0.62} strokeWidth={0.55} />
+      <Circle cx={cx - r * 0.14} cy={cy - r * 0.14} r={r * 0.21} fill="#FFFAD2" />
     </G>
   );
 }
 
 /**
- * Borderless 3-tier matte cut-paper bush relying purely on layered colored cardstock
- * and directional inter-layer cast shadows (zero dark cartoon ink outlines!).
+ * Multi-tier matte cut-paper bush with protruding paper leaf blades, sunlit top
+ * cut-edge catchlights, and directional inter-layer cast shadows.
  */
 function renderLayeredBush(
   ink: string,
@@ -239,8 +246,15 @@ function renderLayeredBush(
     <G>
       {HAS_ELLIPSE && (
         <>
-          <Ellipse cx={29} cy={49.5} rx={25} ry={5.8} fill={ink} fillOpacity={0.16} />
-          <Ellipse cx={29} cy={48} rx={21.5} ry={4.4} fill={ink} fillOpacity={0.25} />
+          <Ellipse cx={29} cy={49.8} rx={26} ry={6} fill={ink} fillOpacity={0.18} />
+          <Ellipse cx={29} cy={48.2} rx={22} ry={4.6} fill={ink} fillOpacity={0.28} />
+        </>
+      )}
+      {/* Protruding cut-paper leaf blades tucked behind bush flanks */}
+      {HAS_POLYGON && (
+        <>
+          <Polygon points="5,46 -1,35 10,41 3,28 14,37 12,46" fill={backFill} />
+          <Polygon points="52,46 58,34 48,40 55,27 44,36 46,46" fill={backFill} />
         </>
       )}
       {/* Back deep moss scalloped cardstock sheet */}
@@ -248,37 +262,62 @@ function renderLayeredBush(
         d="M 3 47 C 2 31, 11 21, 19.5 24 C 23 11, 39 11, 42 24 C 51 22, 56 33, 53 47 Z"
         fill={backFill}
       />
+      {/* Sunlit cut-paper top edge catchlight on back sheet */}
+      <Path
+        d="M 5 34 C 7 25, 13 21.5, 19.5 24 C 23 12, 37.5 11.5, 41.5 23.5"
+        fill="none"
+        stroke={leafFill}
+        strokeOpacity={0.55}
+        strokeWidth={1.1}
+        strokeLinecap="round"
+      />
       {/* Shadow thrown by middle sheet onto back sheet */}
       <Path
         d="M 8 47 C 7 35, 15 27, 23 30 C 26 20, 39 20, 42 30 C 48 29, 52 38, 49 47 Z"
         fill={ink}
-        fillOpacity={0.22}
-        transform="translate(0, -2.2)"
+        fillOpacity={0.25}
+        transform="translate(0, -2.4)"
       />
       {/* Middle warm olive scalloped cardstock sheet */}
       <Path
         d="M 8 47 C 7 35, 15 27, 23 30 C 26 20, 39 20, 42 30 C 48 29, 52 38, 49 47 Z"
         fill={middleShade}
       />
+      <Path
+        d="M 10 38 C 12 30, 17 28, 23 30 C 26 21, 38 21, 41.5 29.5"
+        fill="none"
+        stroke={leafFill}
+        strokeOpacity={0.62}
+        strokeWidth={1.05}
+        strokeLinecap="round"
+      />
       {/* Shadow thrown by sunlit front sheet onto middle sheet */}
       <Path
         d="M 13 47 C 13 39, 19 34, 25 36 C 28 29, 38 29, 40 36 C 45 36, 47 41, 45 47 Z"
         fill={ink}
-        fillOpacity={0.18}
-        transform="translate(0, -1.8)"
+        fillOpacity={0.22}
+        transform="translate(0, -2)"
       />
       {/* Sunlit front spring-green scalloped cut-paper sheet */}
       <Path
         d="M 13 47 C 13 39, 19 34, 25 36 C 28 29, 38 29, 40 36 C 45 36, 47 41, 45 47 Z"
         fill={frontFill}
       />
+      <Path
+        d="M 15 41 C 17 36, 21 35, 25 36 C 28 30, 37 30, 39.5 35.5"
+        fill="none"
+        stroke="#E4F2C8"
+        strokeOpacity={0.55}
+        strokeWidth={0.95}
+        strokeLinecap="round"
+      />
       {/* Soft sunlit cut-paper leaf highlights */}
       {HAS_ELLIPSE && (
         <>
-          <Ellipse cx={18} cy={35} rx={3.5} ry={1.6} fill={leafFill} fillOpacity={0.85} transform="rotate(-28 18 35)" />
-          <Ellipse cx={29} cy={26} rx={3.3} ry={1.5} fill={leafFill} fillOpacity={0.82} transform="rotate(-12 29 26)" />
-          <Ellipse cx={39} cy={34} rx={3.1} ry={1.5} fill={leafFill} fillOpacity={0.82} transform="rotate(24 39 34)" />
-          <Ellipse cx={43} cy={41} rx={2.5} ry={1.25} fill={leafFill} fillOpacity={0.78} transform="rotate(-18 43 41)" />
+          <Ellipse cx={18} cy={35} rx={3.8} ry={1.7} fill={leafFill} fillOpacity={0.88} transform="rotate(-28 18 35)" />
+          <Ellipse cx={29} cy={26} rx={3.6} ry={1.6} fill={leafFill} fillOpacity={0.86} transform="rotate(-12 29 26)" />
+          <Ellipse cx={39} cy={34} rx={3.3} ry={1.5} fill={leafFill} fillOpacity={0.84} transform="rotate(24 39 34)" />
+          <Ellipse cx={43} cy={41} rx={2.7} ry={1.3} fill={leafFill} fillOpacity={0.8} transform="rotate(-18 43 41)" />
         </>
       )}
     </G>
@@ -372,9 +411,9 @@ function renderBiomeProp(biomeId: BiomeId, variant: number, ink: string): React.
                 <Ellipse cx={43} cy={39} rx={3.8} ry={1.7} fill="#6D9B52" transform="rotate(-22 43 39)" />
               </>
             )}
-            {renderPaperFlower(25, 21, 6.6, ink, PAPER.stickerWhite, '#D7C8AE', 8)}
-            {renderPaperFlower(41, 30, 4.7, ink, PAPER.stickerWhite, '#D7C8AE', 7)}
-            {renderPaperFlower(11, 32, 3.6, ink, '#F4ACA0', '#D08074', 6)}
+            {renderPaperFlower(25, 20, 7.2, ink, '#FFFFFF', '#D5C6AB', 8)}
+            {renderPaperFlower(41, 29, 5.2, ink, '#FFFFFF', '#D5C6AB', 7)}
+            {renderPaperFlower(11, 31, 4.0, ink, '#F6ACA0', '#D07E72', 6)}
             {HAS_CIRCLE && (
               <Circle cx={17.5} cy={36.5} r={2.3} fill="#F6B8AC" />
             )}
@@ -891,7 +930,7 @@ export const BiomeScenery: React.FC<BiomeSceneryProps> = memo(function BiomeScen
           />
         </G>
 
-        {/* Overlapping borderless matte cut-paper rolling hills with deep directional cast shadows & whisper-soft contour stitching */}
+        {/* Overlapping cut-paper rolling hills with rich dark-sage cast shadows, crisp sunlit top cut edges & stitched hillside seams */}
         {hillConfigs.map((h, idx) => {
           const y0 = Math.round(h.yStart);
           const c1x = Math.round(safeW * 0.27);
@@ -904,16 +943,16 @@ export const BiomeScenery: React.FC<BiomeSceneryProps> = memo(function BiomeScen
 
           const crestD = `M -10 ${y0} Q ${c1x} ${c1y}, ${midX} ${midY} Q ${c2x} ${c2y}, ${safeW + 10} ${endY}`;
           const fillD = `${crestD} L ${safeW + 10} ${safeH + 10} L -10 ${safeH + 10} Z`;
-          const stitchD = `M -6 ${y0 + 6} Q ${c1x} ${c1y + 6}, ${midX} ${midY + 6} Q ${c2x} ${c2y + 6}, ${safeW + 6} ${endY + 6}`;
+          const stitchD = `M -6 ${y0 + 7.5} Q ${c1x} ${c1y + 7.5}, ${midX} ${midY + 7.5} Q ${c2x} ${c2y + 7.5}, ${safeW + 6} ${endY + 7.5}`;
 
           return (
             <G key={idx}>
-              {/* Soft multi-pass warm olive-brown cast shadow thrown onto the hill layer beneath */}
-              <Path d={fillD} fill={pal.shadow} fillOpacity={0.09} transform="translate(0, -10)" />
-              <Path d={fillD} fill={pal.shadow} fillOpacity={0.16} transform="translate(0, -5.5)" />
-              <Path d={fillD} fill={pal.shadow} fillOpacity={0.28} transform="translate(0, -2.2)" />
+              {/* Rich multi-pass dark-sage cast shadow thrown along every overlapping hill ridge */}
+              <Path d={fillD} fill={pal.shadow} fillOpacity={0.14} transform="translate(0, -10.5)" />
+              <Path d={fillD} fill={pal.shadow} fillOpacity={0.24} transform="translate(0, -5.2)" />
+              <Path d={fillD} fill={pal.shadow} fillOpacity={0.36} transform="translate(0, -2)" />
 
-              {/* Solid matte cut-paper hill sheet (zero stark white outer outline!) */}
+              {/* Solid matte cut-paper hill sheet */}
               <Path d={fillD} fill={h.fill} />
               {/* Warm sunlit top-left to shaded lower-right cardstock paper modeling */}
               {HAS_GRADIENT && (
@@ -922,14 +961,22 @@ export const BiomeScenery: React.FC<BiomeSceneryProps> = memo(function BiomeScen
                   <Path d={fillD} fill={`url(#${hillDepthId})`} />
                 </>
               )}
-              {/* Whisper-subtle low-contrast paper-stitch contour thread */}
+              {/* Crisp sunlit pale top cut-paper edge catchlight */}
+              <Path
+                d={crestD}
+                fill="none"
+                stroke={pal.rim}
+                strokeOpacity={0.84}
+                strokeWidth={1.55}
+              />
+              {/* Delicate dashed saddle-stitched hillside contour seam */}
               <Path
                 d={stitchD}
                 fill="none"
                 stroke={pal.stitch}
-                strokeOpacity={0.24}
-                strokeWidth={1.05}
-                strokeDasharray="4.5 4.8"
+                strokeOpacity={0.66}
+                strokeWidth={1.3}
+                strokeDasharray="5.2 4.6"
                 strokeLinecap="round"
               />
             </G>
@@ -1010,6 +1057,8 @@ export const BiomeScenery: React.FC<BiomeSceneryProps> = memo(function BiomeScen
           );
         })}
       </Svg>
+      {/* Tactile fibrous matte construction-paper texture grain across the cut-paper terrain */}
+      <PaperTextureLayer tone="cream" opacity={0.28} blendMode="multiply" />
     </View>
   );
 });

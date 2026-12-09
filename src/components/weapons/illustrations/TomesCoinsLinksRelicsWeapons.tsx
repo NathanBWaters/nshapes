@@ -25,6 +25,17 @@ export const TOMES_COINS_LINKS_RELICS_WEAPON_RELICS: Record<string, WeaponRelic>
         strokeWidth={3}
         strokeLinejoin="round"
       />
+      <Path
+        d="M 50 53 C 59 46, 72 43, 84 47 L 81 76 C 70 72, 59 74, 50 81 Z"
+        fill="#EDE9FE"
+      />
+      <Path
+        d="M 16 47 C 28 43, 41 46, 50 53 C 59 46, 72 43, 84 47 L 81 76 C 70 72, 59 74, 50 81 C 41 74, 30 72, 19 76 Z"
+        fill="none"
+        stroke={STROKE}
+        strokeWidth={3}
+        strokeLinejoin="round"
+      />
       <Line x1={50} y1={53} x2={50} y2={81} stroke={STROKE} strokeWidth={2.6} />
       {/* Levitating arcane star sigil above open pages */}
       <Circle cx={50} cy={29} r={18} fill="none" stroke={STROKE} strokeWidth={5.5} />

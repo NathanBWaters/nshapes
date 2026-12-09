@@ -26,6 +26,7 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import Icon from '@/components/Icon';
+import { CraftIcon, PaperTextureLayer, type CraftIconName } from '@/components/papercraft';
 import { useAppActive } from '@/hooks/useAppActive';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
@@ -296,6 +297,17 @@ const ParryIntentBar: React.FC<Props> = ({
     : fullLabel;
 
   const iconName = staggered ? 'lorc/shield-reflect' : perfect ? 'lorc/sword-clash' : parry.spec.icon;
+  const craftIconName: CraftIconName | null = staggered
+    ? 'shield'
+    : perfect
+      ? 'swords'
+      : /fire|flame|ember|inferno/i.test(parry.spec.icon)
+        ? 'flame'
+        : /sword|blade|claw|slash|swipe/i.test(parry.spec.icon)
+          ? 'swords'
+          : /skull/i.test(parry.spec.icon)
+            ? 'skull'
+            : null;
   const iconColor = staggered ? '#0F766E' : perfect ? INK : windup ? '#991B1B' : meta.color;
   const flashColor = staggered ? '#5EEAD4' : perfect ? '#FFF6C2' : windup ? '#FCA5A5' : '#FFFFFF';
 
@@ -318,6 +330,7 @@ const ParryIntentBar: React.FC<Props> = ({
           staggered && st.barStaggered,
         ]}
       >
+        <PaperTextureLayer tone="cream" opacity={0.28} borderRadius={compact ? 7 : 999} />
         {(windup || staggered) && (
           <Animated.View
             testID="parry-bar-fill"
@@ -380,7 +393,11 @@ const ParryIntentBar: React.FC<Props> = ({
           />
         )}
         <Animated.View style={iconAnimStyle}>
-          <Icon name={iconName} size={compact ? 12 : 13} color={iconColor} />
+          {craftIconName ? (
+            <CraftIcon name={craftIconName} size={compact ? 13 : 14} />
+          ) : (
+            <Icon name={iconName} size={compact ? 12 : 13} color={iconColor} noShadow />
+          )}
         </Animated.View>
         <Text
           style={[

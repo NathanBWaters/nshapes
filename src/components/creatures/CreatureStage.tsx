@@ -34,7 +34,7 @@ interface CreatureStageProps {
   rigRootStyle: PartStyle;
   /** The creature rig and anything that should move with its body */
   rig: React.ReactNode;
-  /** Wrap the rig in a crisp off-white die-cut paper sticker border (`#FBF8F1`) */
+  /** Wrap the rig in a crisp pure-white die-cut paper sticker border (`#FFFFFF`) */
   paperCutout?: boolean;
   /** Render the folded cardstock standee base tab beneath the creature (when `paperCutout` is enabled) */
   showStandeeBase?: boolean;
@@ -293,9 +293,9 @@ export const CreatureStage: React.FC<CreatureStageProps> = ({
           <PaperStandee
             size={size}
             showStandeeBase={showStandeeBase}
-            baseWidthRatio={0.5}
-            baseOffsetY={2}
-            borderPx={cutoutBorderPx ?? (size >= 96 ? 3 : size >= 44 ? 2.5 : 1.8)}
+            baseWidthRatio={0.56}
+            baseOffsetY={1}
+            borderPx={cutoutBorderPx ?? (size >= 96 ? 2.9 : size >= 64 ? 2.5 : size >= 44 ? 2.1 : 1.5)}
             silhouetteMode={silhouetteMode}
             fill
           >

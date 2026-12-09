@@ -7,7 +7,7 @@
  */
 import React, { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { PaperRibbon, PaperSurface } from '@/components/papercraft';
+import { PaperRibbon, PaperSurface, PaperTextureLayer } from '@/components/papercraft';
 import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT } from '@/utils/fonts';
 import { beltSynergyAttrSet } from '@/adventure/ui/synergyMeta';
@@ -133,6 +133,7 @@ const SpireBeltBar: React.FC<Props> = ({
           return (
             <SpireStatPop key={`${w.id}-${i}`} value={`${w.id}-${i}`}>
               <View style={[st.row, isInspected && st.rowFocused, isCopiedTarget && st.rowCopiedTarget]}>
+                <PaperTextureLayer tone="cream" opacity={isInspected ? 0.34 : 0.44} borderRadius={9} />
                 {showReorder && <Text style={st.slotNum}>{i + 1}</Text>}
                 <View style={st.chipWrap}>
                   <WeaponChip
@@ -341,21 +342,25 @@ const st = StyleSheet.create({
     gap: 6,
   },
   row: {
+    position: 'relative',
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    backgroundColor: '#EFE4CE',
+    backgroundColor: '#F3E8D3',
     borderWidth: 1.2,
+    borderBottomWidth: 2.2,
     borderColor: '#D4C1A0',
+    borderBottomColor: '#BDA37C',
     borderRadius: 10,
     paddingHorizontal: 6,
     paddingVertical: 5,
+    overflow: 'hidden',
   },
   rowFocused: {
     borderWidth: 1.5,
     borderStyle: 'dashed',
     borderColor: PAPER.goldEdge,
-    backgroundColor: '#FFF5D1',
+    backgroundColor: '#FFF3C2',
   },
   rowCopiedTarget: {
     borderWidth: 1.5,

@@ -244,6 +244,7 @@ export const MYSTIC_NATURE_CHRONO_WEAPON_RELICS: Record<string, WeaponRelic> = {
       />
       {/* Beveled lighter stone face */}
       <Polygon points="31,82 28,31 38,21 62,22 69,32 66,82" fill="#94A3B8" />
+      <Path d="M 30 33 L 39 23 L 58 24" fill="none" stroke="#E2E8F0" strokeWidth={2.6} strokeLinecap="round" />
       {/* Glowing 3x3 card-grid glyph */}
       <G fill={COLORS.logicTeal} stroke={STROKE} strokeWidth={1.8}>
         <Rect x={35} y={33} width={8} height={10} rx={1.5} />
@@ -572,13 +573,15 @@ export const MYSTIC_NATURE_CHRONO_WEAPON_RELICS: Record<string, WeaponRelic> = {
         d="M 72 37 C 81 49, 77 69, 63 79 C 49 88, 32 85, 24 74 C 37 81, 55 78, 65 66 C 72 57, 75 46, 72 37 Z"
         fill="#7DD3FC"
       />
+      <Circle cx={50} cy={56} r={30} fill="none" stroke={STROKE} strokeWidth={3.4} />
       {/* Crisp 6-point snowflake emblem */}
       <G stroke="#0284C7" strokeWidth={2.8} strokeLinecap="round">
         <Line x1={50} y1={42} x2={50} y2={66} />
         <Line x1={39} y1={48} x2={61} y2={60} />
         <Line x1={61} y1={48} x2={39} y2={60} />
       </G>
-      <Circle cx={36} cy={40} r={3.5} fill="#FFFFFF" />
+      <Path d="M 28 48 C 30 40, 37 34, 45 33" fill="none" stroke="#FFFFFF" strokeWidth={3.6} strokeLinecap="round" />
+      <Circle cx={27} cy={55} r={2.2} fill="#FFFFFF" />
     </Svg>
     ),
   },

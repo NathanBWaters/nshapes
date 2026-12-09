@@ -2144,7 +2144,7 @@ const AdventureRun: React.FC<Props> = ({
   const roomyStage = (isWide && !isShortLandscape) || stageH >= STAGE.roomy;
   const compactStage = !roomyStage;
   const portraitHeroCap = stageH >= 155 ? (effectiveLevel.isBoss ? 76 : 94) : (effectiveLevel.isBoss ? 64 : 76);
-  const portraitFoeCap = stageH >= 155 ? 94 : 78;
+  const portraitFoeCap = stageH >= 155 ? 108 : 88;
   const fighterSize = roomyStage
     ? Math.round(
         Math.max(
@@ -2158,12 +2158,13 @@ const AdventureRun: React.FC<Props> = ({
     : isShortLandscape
       ? Math.round(Math.max(36, Math.min(44, stageH - (run.hearts !== null ? 24 : 10))))
       : Math.round(Math.max(40, Math.min(effectiveLevel.isBoss ? 44 : 50, stageH - 6)));
-  // Amplify Boss foeSize differential (>=1.4x fighterSize on all viewports) & Elite boost (1.2x).
+  // Amplify Boss foeSize differential (>=1.4x fighterSize on all viewports) & Elite boost (1.2x),
+  // and give regular foes (~14% visual boost) strong parity opposite Orange Tabby (Ref 07).
   const baseFoeSize = roomyStage
-    ? Math.round(Math.min(isWide ? 108 : portraitFoeCap, stageH - 18))
+    ? Math.round(Math.min(isWide ? 116 : portraitFoeCap, stageH - 8))
     : isShortLandscape
-      ? Math.round(Math.max(36, Math.min(46, stageH - 12)))
-      : Math.round(Math.max(40, Math.min(50, stageH - 6)));
+      ? Math.round(Math.max(36, Math.min(48, stageH - 10)))
+      : Math.round(Math.max(42, Math.min(54, stageH - 4)));
   const foeSize = effectiveLevel.isBoss
     ? Math.max(
         Math.ceil(fighterSize * 1.4),
@@ -2442,7 +2443,7 @@ const AdventureRun: React.FC<Props> = ({
           accessibilityRole="button"
           accessibilityLabel={`Purity chain times ${Math.max(1, run.purityChain)}, next needs ${run.lastDiffCount + 1} or more varied traits`}
         >
-          <Icon name="lorc/lightning-branches" size={12} color={run.purityChain >= 2 ? TONE.upside : INK} />
+          <Icon name="lorc/lightning-branches" size={12} color={run.purityChain >= 2 ? TONE.upside : INK} noShadow />
           <Text style={[st.purityChipText, { fontSize: scaleText(11, textScale) }]} numberOfLines={1}>
             Purity ×{Math.max(1, run.purityChain)} · {run.lastDiffCount + 1}+ varied
           </Text>
@@ -2507,7 +2508,7 @@ const AdventureRun: React.FC<Props> = ({
           activeOpacity={thumbZoneGuarded ? 1 : 0.75}
           accessibilityRole="button"
         >
-          <Icon name="lorc/third-eye" size={12} color={TONE.upside} />
+          <CraftIcon name="eye" size={13} />
           <Text style={[st.purityChipText, { fontSize: scaleText(11, textScale) }]} numberOfLines={1}>
             All {run.simplified.attribute} {formatCardTraitValue(run.simplified.attribute, run.simplified.value, colorblind)}{run.simplified.also ? ` + ${run.simplified.also.attribute} ${formatCardTraitValue(run.simplified.also.attribute, run.simplified.also.value, colorblind)}` : ''} · {Math.ceil(run.simplified.remainingMs / 1000)}s
           </Text>
@@ -2585,13 +2586,14 @@ const AdventureRun: React.FC<Props> = ({
             <TouchableOpacity
               testID="run-pause"
               onPress={() => setPaused(true)}
-              hitSlop={hitSlopFor(34, 34)}
+              hitSlop={hitSlopFor(36, 36)}
               style={st.pauseBtn}
               accessibilityRole="button"
               accessibilityLabel="Pause"
             >
+              <PaperTextureLayer tone="cream" opacity={0.38} borderRadius={8} />
               <View pointerEvents="none" style={st.pauseStitch} />
-              <Text style={st.pauseText}>II</Text>
+              <CraftIcon name="pause" size={16} />
             </TouchableOpacity>
           )}
           <SpotlightTarget id="combat:foe-bar" style={{ flex: 1, minWidth: 0 }}>
@@ -2674,7 +2676,7 @@ const AdventureRun: React.FC<Props> = ({
                           }
                         >
                           <Text style={st.challengeStar}>★★★</Text>
-                          {allGoalsMet && <Icon name="lorc/checked-shield" size={12} color={COLORS.tealSurface} />}
+                          {allGoalsMet && <CraftIcon name="check-badge" size={13} />}
                         </TouchableOpacity>
                       </SpotlightTarget>
                     )}
@@ -2691,7 +2693,7 @@ const AdventureRun: React.FC<Props> = ({
                     {usePortrait4Band && practice && (
                       <Anchor name="clock">
                         <View testID="run-no-clock" style={st.topClockPill} accessibilityLabel="No clock">
-                          <Icon name="lorc/stopwatch" size={12} color={INK} />
+                          <CraftIcon name="stopwatch" size={13} />
                           <Text style={st.topClockText}>∞</Text>
                         </View>
                       </Anchor>
@@ -2708,11 +2710,7 @@ const AdventureRun: React.FC<Props> = ({
                             clockHeld && st.statHeld,
                           ]}
                         >
-                          <Icon
-                            name="lorc/stopwatch"
-                            size={12}
-                            color={clockHeld ? COLORS.logicTeal : secondsLeft <= 10 ? '#B91C1C' : INK}
-                          />
+                          <CraftIcon name="stopwatch" size={13} />
                           <Text style={[st.topClockText, secondsLeft <= 10 && st.topClockTextWarn]}>
                             {secondsLeft}s
                           </Text>
@@ -2811,7 +2809,7 @@ const AdventureRun: React.FC<Props> = ({
                       </View>
                     ) : chrome?.statusBanner ? (
                       <View style={st.statusPill} testID={chrome.statusBanner.testID}>
-                        <Icon name={chrome.statusBanner.icon} size={11} color={TONE.upside} />
+                        <Icon name={chrome.statusBanner.icon} size={11} color={TONE.upside} noShadow />
                         <Text style={st.statusPillText} numberOfLines={1}>{chrome.statusBanner.text}</Text>
                       </View>
                     ) : null}
@@ -2827,7 +2825,7 @@ const AdventureRun: React.FC<Props> = ({
                     {usePortrait4Band && practice && (
                       <Anchor name="clock">
                         <View testID="run-no-clock" style={st.topClockPill} accessibilityLabel="No clock">
-                          <Icon name="lorc/stopwatch" size={12} color={INK} />
+                          <CraftIcon name="stopwatch" size={13} />
                           <Text style={st.topClockText}>∞</Text>
                         </View>
                       </Anchor>
@@ -2844,11 +2842,7 @@ const AdventureRun: React.FC<Props> = ({
                             clockHeld && st.statHeld,
                           ]}
                         >
-                          <Icon
-                            name="lorc/stopwatch"
-                            size={12}
-                            color={clockHeld ? COLORS.logicTeal : secondsLeft <= 10 ? '#B91C1C' : INK}
-                          />
+                          <CraftIcon name="stopwatch" size={13} />
                           <Text style={[st.topClockText, secondsLeft <= 10 && st.topClockTextWarn]}>
                             {secondsLeft}s
                           </Text>
@@ -2896,7 +2890,7 @@ const AdventureRun: React.FC<Props> = ({
       style={[
         st.root,
         {
-          backgroundColor: PAPER.kraftTray,
+          backgroundColor: '#EFE6D5',
           paddingTop: insets.top,
           paddingLeft: insets.left,
           paddingRight: insets.right,
@@ -2905,7 +2899,7 @@ const AdventureRun: React.FC<Props> = ({
       ]}
       onLayout={e => setStage({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}
     >
-      <PaperTextureLayer tone="cream" opacity={0.32} />
+      <PaperTextureLayer tone="cream" opacity={0.46} />
       {/* What every anchor is measured against: the stage's own top-left corner */}
       <View ref={attachStageRootRef} collapsable={false} pointerEvents="none" style={StyleSheet.absoluteFill} />
       {/* Band 1: Pinned Untransformed Top Perimeter Bar on portrait so combat shakes & KillCam never clip or cover Pause / Foe Name / Moves / HP */}
@@ -2914,7 +2908,7 @@ const AdventureRun: React.FC<Props> = ({
           style={st.hudTopPinned}
           onLayout={e => setTopBarHeight(e.nativeEvent.layout.height)}
         >
-          <PaperTextureLayer tone="cream" opacity={0.46} />
+          <PaperTextureLayer tone="cream" opacity={0.52} />
           {hudTopBar}
         </View>
       )}
@@ -2929,7 +2923,7 @@ const AdventureRun: React.FC<Props> = ({
         ]}
         onLayout={e => setHudHeight(e.nativeEvent.layout.height)}
       >
-        <PaperTextureLayer tone="cream" opacity={0.45} />
+        <PaperTextureLayer tone={usePortrait4Band ? 'kraft' : 'cream'} opacity={usePortrait4Band ? 0.44 : 0.45} />
         {!usePortrait4Band && hudTopBar}
 
         {/* Battle stage (full-bleed painted paper-cut tabletop diorama on portrait) */}
@@ -3069,7 +3063,7 @@ const AdventureRun: React.FC<Props> = ({
                                 accessibilityRole="button"
                                 accessibilityLabel={`${run.stats.graces} Graces (forgive off-by-1 trait)`}
                               >
-                                <Icon name="lorc/clover" size={12} color={COLORS.tealSurface} />
+                                <CraftIcon name="butterfly" size={14} />
                                 <Text style={st.statText}>{run.stats.graces}</Text>
                               </TouchableOpacity>
                             </Anchor>
@@ -3199,18 +3193,22 @@ const AdventureRun: React.FC<Props> = ({
           </View>
         </View>
 
-        {/* Band 3 (Portrait): Hoisted outside ScrollView so 52px weapon tiles & trigger badges straddle the corrugated ridge with ZERO overflow clipping (`t1_out_03.jpg`) */}
+        {/* Band 3 (Portrait): Hoisted outside ScrollView so chunky stitched weapon tiles & trigger badges straddle ONE seamless warm corrugated lip (Ref 07) */}
         {usePortrait4Band && (
           showPortraitActionDock ? (
             <View style={st.stageApron}>
               <View pointerEvents="none" style={st.stageApronBg}>
-                <PaperTextureLayer tone="kraft" opacity={0.46} />
+                <PaperTextureLayer tone="kraft" opacity={0.54} />
+                <View style={st.stageApronLipShadowDeep} />
+                <View style={st.stageApronLipShadow} />
                 <View style={st.stageApronSeamLeft} />
+                <View style={st.stageApronSeamMid} />
                 <View style={st.stageApronSeamRight} />
                 <View style={st.stageApronStitchLine} />
               </View>
               <View pointerEvents="none" style={st.stageApronCorrugatedTop}>
-                <CorrugatedStrip height={9} />
+                <CorrugatedStrip height={10} />
+                <View style={st.stageApronCorrugatedDepth} />
                 <View style={st.stageApronCatchlight} />
               </View>
               <View style={[st.actionDockRow, compactStage ? st.actionDockOverlapCompact : st.actionDockOverlap]}>
@@ -3279,7 +3277,7 @@ const AdventureRun: React.FC<Props> = ({
                               : 'Sacrifice 1 heart to redraw 3 cards and deal 18 shockwave damage'
                         }
                       >
-                        <Icon name="lorc/recycle" size={12} color="#991B1B" />
+                        <CraftIcon name="recycle" size={13} />
                         <Text style={st.sacrificeText} numberOfLines={1}>
                           {sacrificeOnCooldown ? (sacrificeTimed ? `${sacrificeCdSec}s` : 'USED') : 'SWAP 1♥'}
                         </Text>
@@ -3359,7 +3357,7 @@ const AdventureRun: React.FC<Props> = ({
                       accessibilityRole="button"
                       accessibilityLabel={`${run.stats.graces} Graces (forgive off-by-1 trait)`}
                     >
-                      <Icon name="lorc/clover" size={13} color={COLORS.tealSurface} />
+                      <CraftIcon name="butterfly" size={14} />
                       <Text style={st.statText}>{run.stats.graces}</Text>
                     </TouchableOpacity>
                   </Anchor>
@@ -3534,7 +3532,7 @@ const AdventureRun: React.FC<Props> = ({
             {practice && (
               <Anchor name="clock">
                 <View testID="run-no-clock" style={st.stat} accessibilityLabel="No clock">
-                  <Icon name="lorc/stopwatch" size={13} color={INK} />
+                  <CraftIcon name="stopwatch" size={13} />
                   <Text style={st.statText}>∞</Text>
                 </View>
               </Anchor>
@@ -3546,7 +3544,7 @@ const AdventureRun: React.FC<Props> = ({
                   accessibilityLabel={`${secondsLeft} seconds left${clockHeld ? ', waiting for effects' : ''}`}
                   style={[st.stat, secondsLeft <= 10 && st.statWarn, ui.timerSpeedMultiplier && ui.timerSpeedMultiplier > 1 ? { borderColor: COLORS.impactOrange } : null, clockHeld && st.statHeld]}
                 >
-                  <Icon name="lorc/stopwatch" size={13} color={clockHeld ? COLORS.logicTeal : INK} />
+                  <CraftIcon name="stopwatch" size={13} />
                   <Text style={st.statText}>{secondsLeft}s</Text>
                 </View>
               </Anchor>
@@ -3579,7 +3577,7 @@ const AdventureRun: React.FC<Props> = ({
                   {practice && (
                     <Anchor name="clock">
                       <View testID="run-no-clock" style={st.stat} accessibilityLabel="No clock">
-                        <Icon name="lorc/stopwatch" size={13} color={INK} />
+                        <CraftIcon name="stopwatch" size={13} />
                         <Text style={st.statText}>∞</Text>
                       </View>
                     </Anchor>
@@ -3591,7 +3589,7 @@ const AdventureRun: React.FC<Props> = ({
                         accessibilityLabel={`${secondsLeft} seconds left${clockHeld ? ', waiting for effects' : ''}`}
                         style={[st.stat, secondsLeft <= 10 && st.statWarn, ui.timerSpeedMultiplier && ui.timerSpeedMultiplier > 1 ? { borderColor: COLORS.impactOrange } : null, clockHeld && st.statHeld]}
                       >
-                        <Icon name="lorc/stopwatch" size={13} color={clockHeld ? COLORS.logicTeal : INK} />
+                        <CraftIcon name="stopwatch" size={13} />
                         <Text style={st.statText}>{secondsLeft}s</Text>
                       </View>
                     </Anchor>
@@ -3684,7 +3682,7 @@ const AdventureRun: React.FC<Props> = ({
                             : 'Swap 1 heart to redraw 3 cards and deal 18 shockwave damage'
                       }
                     >
-                      <Icon name="lorc/recycle" size={12} color="#991B1B" />
+                      <CraftIcon name="recycle" size={13} />
                       <Text style={st.sacrificeText} numberOfLines={1}>
                         {sacrificeOnCooldown
                           ? (sacrificeTimed ? `${sacrificeCdSec}s` : 'USED')
@@ -3961,7 +3959,7 @@ const AdventureRun: React.FC<Props> = ({
           {(run.surge?.active || selfShadingActive) && <SurgeGlow active={playing && appActive} effects={effects} />}
           {run.frozenMs > 0 && (
             <View style={st.frozen} pointerEvents="none">
-              <Icon name="lorc/snowflake-1" size={18} color="#1D4ED8" />
+              <Icon name="lorc/snowflake-1" size={18} color="#1D4ED8" noShadow />
               <Text style={st.frozenText}>FROZEN {Math.ceil(run.frozenMs / 1000)}s</Text>
             </View>
           )}
@@ -4284,7 +4282,7 @@ const AdventureRun: React.FC<Props> = ({
               {showDamageHud && (run.totalDamage > 0 || run.biggestHit > 0 || run.matches > 0) && (
                 <View style={st.pauseStatsRow} testID="pause-battle-summary">
                   <View style={st.pauseStatPill} testID="pause-total-damage">
-                    <Icon name="lorc/crossed-swords" size={14} color={INK} />
+                    <CraftIcon name="swords" size={14} />
                     <Text style={st.pauseStatText}>{run.totalDamage} damage</Text>
                   </View>
                   {run.biggestHit > 0 && (
@@ -4506,7 +4504,7 @@ const AdventureRun: React.FC<Props> = ({
                 })()}
                 {showInspectGuardTip && (
                   <View style={st.inspectGuardTip} testID="hud-inspect-guard-tip">
-                    <Icon name="lorc/light-bulb" size={14} color="#92400E" />
+                    <CraftIcon name="lightbulb" size={14} />
                     <Text style={st.inspectGuardTipText}>Tip: Hold any chip or tap ? on the Score bar to inspect mid-Match.</Text>
                   </View>
                 )}
@@ -4549,16 +4547,16 @@ const st = StyleSheet.create({
   rootWide: { flexDirection: 'row' },
   hudTopPinned: {
     position: 'relative',
-    backgroundColor: PAPER.cream,
+    backgroundColor: '#FAF4E6',
     borderBottomWidth: 1.5,
-    borderBottomColor: PAPER.kraftDark,
-    paddingTop: 3,
-    paddingBottom: 3,
+    borderBottomColor: '#C8B08E',
+    paddingTop: 4,
+    paddingBottom: 4,
     zIndex: 256,
     ...PAPER_SHADOW.sm,
   },
-  hud: { position: 'relative', backgroundColor: PAPER.cream, borderBottomWidth: 1.5, borderBottomColor: PAPER.kraftDark, paddingHorizontal: 8, paddingTop: 3, paddingBottom: 4, gap: 3, zIndex: 20, ...PAPER_SHADOW.sm },
-  hudPortrait: { paddingHorizontal: 0, paddingTop: 0, gap: 0 },
+  hud: { position: 'relative', backgroundColor: PAPER.cream, borderBottomWidth: 1.5, borderBottomColor: '#C2A67E', paddingHorizontal: 8, paddingTop: 3, paddingBottom: 4, gap: 3, zIndex: 20, ...PAPER_SHADOW.sm },
+  hudPortrait: { backgroundColor: '#DFCCB0', paddingHorizontal: 0, paddingTop: 0, paddingBottom: 6, gap: 0, borderBottomWidth: 1.75, borderBottomColor: '#BDA078', ...PAPER_SHADOW.md },
   hudCompact: { paddingTop: 2.5, paddingBottom: 2.5, gap: 2 },
   hudWide: { borderBottomWidth: 0, borderRightWidth: 2, borderRightColor: PAPER.kraftRim, paddingHorizontal: 12, paddingTop: 12, paddingBottom: 12, gap: 8, justifyContent: 'flex-start', minHeight: 0, overflow: 'hidden' },
   hudWideShort: { paddingHorizontal: 8, paddingTop: 6, paddingBottom: 6, gap: 5 },
@@ -4629,18 +4627,18 @@ const st = StyleSheet.create({
   stageCompact: { borderRadius: 9, paddingHorizontal: 7, paddingTop: 2, paddingBottom: 6 },
   stageFullBleed: { borderRadius: 0, borderLeftWidth: 0, borderRightWidth: 0, borderTopWidth: 1.5, borderBottomWidth: 0, paddingHorizontal: 10, paddingBottom: 14 },
   stageClipFullBleed: { borderRadius: 0 },
-  // Sleek compact warm walnut-brown corrugated cardboard theater apron cradling overlapping 52px weapon tiles (`t1_out_03.jpg`)
+  // Warm walnut-kraft wooden tabletop theater apron cradling overlapping stitched weapon tiles over ONE seamless corrugated lip (Ref 07)
   stageApron: {
     position: 'relative',
     zIndex: 25,
-    backgroundColor: '#785633',
+    backgroundColor: '#8E6A43',
     borderBottomWidth: 2.5,
-    borderBottomColor: '#543A1F',
+    borderBottomColor: '#634628',
     paddingHorizontal: 10,
     paddingTop: 0,
-    paddingBottom: 2,
+    paddingBottom: 3,
     overflow: 'visible',
-    ...PAPER_SHADOW.sm,
+    ...PAPER_SHADOW.md,
   },
   stageApronBg: {
     ...StyleSheet.absoluteFillObject,
@@ -4651,13 +4649,37 @@ const st = StyleSheet.create({
     top: 0,
     left: 0,
     right: 0,
-    height: 9,
+    height: 10,
     overflow: 'hidden',
-    borderTopWidth: 1.5,
-    borderTopColor: 'rgba(54, 34, 16, 0.72)',
-    borderBottomWidth: 1.5,
-    borderBottomColor: 'rgba(46, 28, 12, 0.65)',
+    borderTopWidth: 1.35,
+    borderTopColor: 'rgba(64, 42, 22, 0.62)',
+    borderBottomWidth: 1.6,
+    borderBottomColor: 'rgba(44, 26, 12, 0.72)',
     zIndex: 1,
+  },
+  stageApronCorrugatedDepth: {
+    position: 'absolute',
+    top: 2,
+    bottom: 1.5,
+    left: 0,
+    right: 0,
+    backgroundColor: 'rgba(54, 32, 14, 0.14)',
+  },
+  stageApronLipShadowDeep: {
+    position: 'absolute',
+    top: 10,
+    left: 0,
+    right: 0,
+    height: 6,
+    backgroundColor: 'rgba(36, 20, 8, 0.34)',
+  },
+  stageApronLipShadow: {
+    position: 'absolute',
+    top: 10,
+    left: 0,
+    right: 0,
+    height: 15,
+    backgroundColor: 'rgba(36, 20, 8, 0.18)',
   },
   stageApronCatchlight: {
     position: 'absolute',
@@ -4665,23 +4687,31 @@ const st = StyleSheet.create({
     left: 0,
     right: 0,
     height: 1,
-    backgroundColor: 'rgba(255, 244, 218, 0.34)',
+    backgroundColor: 'rgba(255, 246, 224, 0.42)',
   },
   stageApronSeamLeft: {
     position: 'absolute',
-    top: 9,
+    top: 10,
     bottom: 0,
-    left: '31%',
-    width: 1,
-    backgroundColor: 'rgba(44, 28, 14, 0.22)',
+    left: '24%',
+    width: 1.2,
+    backgroundColor: 'rgba(44, 28, 14, 0.24)',
+  },
+  stageApronSeamMid: {
+    position: 'absolute',
+    top: 10,
+    bottom: 0,
+    left: '58%',
+    width: 1.2,
+    backgroundColor: 'rgba(44, 28, 14, 0.18)',
   },
   stageApronSeamRight: {
     position: 'absolute',
-    top: 9,
+    top: 10,
     bottom: 0,
-    right: '31%',
-    width: 1,
-    backgroundColor: 'rgba(44, 28, 14, 0.22)',
+    right: '18%',
+    width: 1.2,
+    backgroundColor: 'rgba(44, 28, 14, 0.24)',
   },
   stageApronStitchLine: {
     position: 'absolute',
@@ -4691,18 +4721,18 @@ const st = StyleSheet.create({
     height: 0,
     borderBottomWidth: 1,
     borderStyle: 'dashed',
-    borderColor: 'rgba(222, 192, 148, 0.42)',
+    borderColor: 'rgba(232, 206, 166, 0.36)',
   },
   portraitLowerBands: {
     position: 'relative',
     zIndex: 35,
     paddingHorizontal: 8,
-    paddingTop: 4,
-    gap: 3,
+    paddingTop: 5,
+    gap: 4,
   },
   portraitLowerBandsCompact: {
-    paddingTop: 3,
-    gap: 2.5,
+    paddingTop: 3.5,
+    gap: 3,
   },
   heroStageMeta: { flexDirection: 'column', alignItems: 'flex-start', justifyContent: 'flex-end', gap: 2.5, paddingBottom: 2, flexShrink: 1 },
   heroStageChips: { flexDirection: 'row', alignItems: 'center', gap: 3, flexWrap: 'nowrap' },
@@ -4721,8 +4751,8 @@ const st = StyleSheet.create({
   },
   // (the sky gradient, horizon silhouette, and ground are clipped cleanly to the stage's rounded corners)
   stageClip: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, borderRadius: 10, overflow: 'hidden' },
-  stageSpeechOverlay: { position: 'absolute', top: 16, left: 8, right: 8, zIndex: 20 },
-  stageSpeechOverlayClearSun: { left: 72, right: 10 },
+  stageSpeechOverlay: { position: 'absolute', top: 14, left: 8, right: 8, zIndex: 20 },
+  stageSpeechOverlayClearSun: { left: 96, right: 10 },
   compactBubbleOverlay: { position: 'absolute', top: 2, bottom: 2, zIndex: 25, justifyContent: 'center', alignItems: 'center' },
   coopToastWrap: { position: 'absolute', top: -10, left: 10, right: 10, alignItems: 'center', zIndex: 40 },
   coopToastPill: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: '#F0FDFA', borderRadius: 999, borderWidth: 1.5, borderColor: '#0F766E', paddingHorizontal: 8, paddingVertical: 1.5, maxWidth: '84%' },
@@ -4738,11 +4768,10 @@ const st = StyleSheet.create({
   stageMiddleCompactBubble: { justifyContent: 'center', paddingTop: 1, paddingBottom: 2 },
   compactBubbleSlot: { width: '100%', zIndex: 25, alignItems: 'center', justifyContent: 'center' },
   foeStageWrap: { position: 'relative', alignItems: 'center', justifyContent: 'flex-end' },
-  foeStageWrapRoomy: { marginRight: 84 },
+  foeStageWrapRoomy: { marginRight: 52 },
   bossShadowHalo: { position: 'absolute', bottom: -1, backgroundColor: 'rgba(18, 18, 18, 0.32)' },
-  pauseBtn: { position: 'relative', width: 35, height: 35, borderRadius: 9, borderWidth: 1.5, borderBottomWidth: 3, borderColor: '#B89668', borderBottomColor: PAPER.kraftRim, alignItems: 'center', justifyContent: 'center', backgroundColor: '#F5EBD6', ...PAPER_SHADOW.sm },
-  pauseStitch: { position: 'absolute', top: 2.5, right: 2.5, bottom: 2.5, left: 2.5, borderRadius: 6, borderWidth: 1.1, borderStyle: 'dashed', borderColor: PAPER.stitchDark },
-  pauseText: { fontWeight: '900', fontSize: 12.5, color: INK, letterSpacing: -1 },
+  pauseBtn: { position: 'relative', width: 36, height: 36, borderRadius: 9, borderWidth: 1.5, borderBottomWidth: 3, borderColor: '#BFA27B', borderBottomColor: '#9A7D58', alignItems: 'center', justifyContent: 'center', backgroundColor: '#F7EEDB', overflow: 'hidden', ...PAPER_SHADOW.sm },
+  pauseStitch: { position: 'absolute', top: 3, right: 3, bottom: 3, left: 3, borderRadius: 6, borderWidth: 1.15, borderStyle: 'dashed', borderColor: 'rgba(130, 96, 58, 0.56)' },
   heartsPill: { flexDirection: 'row', alignItems: 'center', gap: 2.5, paddingHorizontal: 6.5, paddingVertical: 1.5, borderRadius: 999, borderWidth: 1.5, borderBottomWidth: 2, borderColor: '#D4C2A6', backgroundColor: PAPER.stickerWhite, ...PAPER_SHADOW.sm },
   heartsPillCompact: { paddingHorizontal: 4.5, paddingVertical: 0.5 },
   heartsPillInline: { marginBottom: 3, marginLeft: 2 },
@@ -4774,8 +4803,8 @@ const st = StyleSheet.create({
   bannerWrap: { position: 'absolute', left: 0, right: 0, zIndex: 250 },
   openingLayer: { ...StyleSheet.absoluteFillObject, zIndex: 245 },
   actionDockRow: { position: 'relative', zIndex: 2, flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', gap: 6 },
-  actionDockOverlap: { marginTop: -12 },
-  actionDockOverlapCompact: { marginTop: -6 },
+  actionDockOverlap: { marginTop: -15 },
+  actionDockOverlapCompact: { marginTop: -7 },
   actionDockRight: { flexDirection: 'row', alignItems: 'center', gap: 4, flexShrink: 0, paddingBottom: 2 },
   coinChipQuiet: { flexDirection: 'row', alignItems: 'center', gap: 3, paddingHorizontal: 6.5, paddingVertical: 2, borderRadius: 999, backgroundColor: PAPER.stickerWhite, borderWidth: 1.35, borderBottomWidth: 2, borderColor: '#C9B189', ...PAPER_SHADOW.sm },
   coinAnchorGhost: { width: 1, height: 1 },
@@ -4799,8 +4828,8 @@ const st = StyleSheet.create({
   statText: { flexShrink: 1, fontWeight: '900', color: INK, fontSize: 11, fontVariant: ['tabular-nums'] },
   coinChip: { flexDirection: 'row', alignItems: 'center', gap: 3, minHeight: 24, paddingHorizontal: 6, paddingVertical: 1.5, borderRadius: 999, borderWidth: 1.5, borderColor: INK, backgroundColor: COLORS.canvasWhite },
   coinChipText: { flexShrink: 1, fontFamily: MONO_FONT, fontWeight: '900', color: INK, fontSize: 11, fontVariant: ['tabular-nums'] },
-  sacrificeBtn: { flexDirection: 'row', alignItems: 'center', gap: 2.5, minHeight: 30, paddingHorizontal: 7, paddingVertical: 2, borderRadius: 6, borderWidth: 1.5, borderBottomWidth: 2.5, borderColor: '#991B1B', backgroundColor: '#FEE2E2' },
-  sacrificeBtnArmed: { backgroundColor: '#FECACA', borderColor: '#7F1D1D' },
+  sacrificeBtn: { flexDirection: 'row', alignItems: 'center', gap: 3, minHeight: 30, paddingHorizontal: 7.5, paddingVertical: 2, borderRadius: 8, borderWidth: 1.5, borderBottomWidth: 2.8, borderColor: '#B55B54', borderBottomColor: '#8B352F', backgroundColor: '#FCE9E6', ...PAPER_SHADOW.sm },
+  sacrificeBtnArmed: { backgroundColor: '#FAD4CE', borderColor: PAPER.crimson, borderBottomColor: PAPER.crimsonDark },
   sacrificeText: { flexShrink: 1, fontWeight: '900', color: '#991B1B', fontSize: 11, fontVariant: ['tabular-nums'] },
   synergyRow: { flexDirection: 'row', alignItems: 'center', gap: 3.5, flexWrap: 'wrap' },
   purityChip: { flexDirection: 'row', alignItems: 'center', gap: 3, minHeight: 22, maxWidth: '100%', backgroundColor: COLORS.paperBeige, borderRadius: 999, borderWidth: 1.5, borderColor: INK, paddingHorizontal: 6.5, paddingVertical: 1.5 },
@@ -4850,8 +4879,8 @@ const st = StyleSheet.create({
   wideEvoTextCooldown: { color: '#4B5563' },
   wideEvoTrack: { height: 3, borderRadius: 1.5, backgroundColor: 'rgba(18, 18, 18, 0.14)', overflow: 'hidden' },
   wideEvoFill: { width: '100%', height: '100%', borderRadius: 1.5, transformOrigin: 'left center' },
-  // Warm kraft-parchment board tabletop tray (`#EADAC0`) with 10px non-interactive dead-zone buffer below st.hud (`t1_out_03.jpg`)
-  boardWrap: { flex: 1, minWidth: 0, minHeight: 0, paddingHorizontal: 4, paddingTop: 10, paddingBottom: 4, backgroundColor: PAPER.kraftTray },
+  // Sunlit cream-parchment board tabletop desk (`#EFE6D5`) contrasting cleanly below the warm kraft lower HUD tray (Ref 07)
+  boardWrap: { flex: 1, minWidth: 0, minHeight: 0, paddingHorizontal: 4, paddingTop: 10, paddingBottom: 4, backgroundColor: 'transparent' },
   boardWrapWide: { padding: 12, alignItems: 'center', justifyContent: 'center' },
   boardWrapShortLandscape: { padding: 6 },
   boardWrapCompact: { justifyContent: 'flex-start', alignItems: 'center' },

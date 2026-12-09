@@ -9,9 +9,10 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import Icon from '@/components/Icon';
+import { CraftIcon, PaperTextureLayer, type CraftIconName } from '@/components/papercraft';
 import { useAppActive } from '@/hooks/useAppActive';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
-import { COLORS } from '@/utils/colors';
+import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { EASE } from '@/utils/motion';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import { formatMultiplier } from '@/utils/bigNumber';
@@ -99,6 +100,20 @@ const plainMonkeyWord = (weight: number): string => {
 
 type PassiveChipTone = 'default' | 'lit' | 'hot' | 'safe' | 'warn' | 'danger';
 
+/** Map common fighter passives to cel-shaded papercraft CraftIcons for cohesive battle HUD craft. */
+const PASSIVE_CRAFT_ICON: Partial<Record<PassiveId, CraftIconName>> = {
+  nine_lives: 'paw',
+  scrappy: 'fist',
+  third_card_crown: 'crown',
+  crucible_blaze: 'flame',
+  patience: 'stopwatch',
+  thick_hide: 'shield',
+  tidal_counter: 'swords',
+  hot_streak: 'flame',
+  counterfeit_stamp: 'butterfly',
+  chromatic_ladder: 'sparkles',
+};
+
 /**
  * Crafty Platypus live `Shell Game` HUD chip:
  * Shows active face-down `SHELLS: N` count plus a live `CHAIN ×1.3` / `×1.6` badge
@@ -167,7 +182,8 @@ export const ShellChip: React.FC<{
       }. Matching a face-down card gives ×${fmtPlainMult(firstMult)} damage and +${stepPct}% per consecutive face-down match.`}
       style={[st.stat, chipToneStyle, !lit && { opacity: 0.88 }]}
     >
-      <Icon name={def.icon} size={13} color={iconColor} />
+      <PaperTextureLayer tone="cream" opacity={0.28} borderRadius={999} />
+      <Icon name={def.icon} size={13} color={iconColor} noShadow />
       <Text
         style={[st.statText, { fontSize: scaleText(11, textScale), color: iconColor }]}
         numberOfLines={1}
@@ -214,7 +230,6 @@ export const MonkeyCrownChip: React.FC<{
   onPress?: () => void;
 }> = ({ run, guardPress = false, noBottomBleed = false, onPress }) => {
   const textScale = useTextScale();
-  const def = getPassive('third_card_crown');
   const { earlyW, thirdW } = monkeyTapWeightsOf(run);
   const earlyStr = formatMonkeyWeightFraction(earlyW);
   const thirdStr = formatMonkeyTapMult(thirdW);
@@ -233,7 +248,8 @@ export const MonkeyCrownChip: React.FC<{
       accessibilityLabel={`Third-Card Crown: ${earlyStr} · ${earlyStr} · ${thirdStr}. Your 1st and 2nd selected cards are worth ${plainMonkeyWord(earlyW)}, and your 3rd selected card is worth ${plainMonkeyWord(thirdW)}.`}
       style={[st.stat, st.monkeyCrownTone]}
     >
-      <Icon name={def.icon} size={13} color="#B45309" />
+      <PaperTextureLayer tone="cream" opacity={0.28} borderRadius={999} />
+      <CraftIcon name="crown" size={14} />
       <Text
         style={[st.statText, { fontSize: scaleText(11, textScale), color: '#78350F' }]}
         numberOfLines={1}
@@ -352,18 +368,19 @@ export const HareBeatChip: React.FC<{
       style={[st.stat, st.hareBeatChip, chipStyle]}
       accessibilityLabel={`${def.name}: ${zoneLabel}, Harmony ${p.hareHarmony} of ${maxStacks}${p.hareFermataShield ? ', Fermata shield ready' : ''}`}
     >
+      <PaperTextureLayer tone="cream" opacity={0.28} borderRadius={11} />
       <Animated.View
         testID="run-hare-beat-pip"
         style={[st.hareBeatPip, { backgroundColor: pipColor }, beatPipStyle]}
       />
-      <Icon name={def.icon} size={15} color={textColor} />
+      <Icon name={def.icon} size={15} color={textColor} noShadow />
       <View style={st.hareBeatCol}>
         <View style={st.hareBeatHeaderRow}>
           <Text style={[st.hareBeatLabel, { fontSize: scaleText(11.5, textScale), color: textColor }]} numberOfLines={1}>
             {label}
           </Text>
           {p.hareFermataShield && (
-            <Icon name="lorc/checked-shield" size={12} color="#0F766E" noShadow />
+            <CraftIcon name="check-badge" size={13} />
           )}
         </View>
         <View testID="run-hare-beat-track" style={st.harePocketTrack} pointerEvents="none">
@@ -683,6 +700,7 @@ export const PassiveChip: React.FC<{
         : tone === 'safe'
           ? '#065F46'
           : INK;
+  const craftIcon = PASSIVE_CRAFT_ICON[id];
   return (
     <TouchableOpacity
       testID={`run-passive-${id}`}
@@ -698,11 +716,16 @@ export const PassiveChip: React.FC<{
         st.stat,
         toneStyle,
         compactIdle && st.passiveIdlePip,
-        !lit && !compactIdle && { opacity: alwaysExpanded ? 0.88 : 0.6 },
+        !lit && !compactIdle && { opacity: alwaysExpanded ? 0.88 : 0.65 },
       ]}
       accessibilityLabel={`${def.name}: ${label}`}
     >
-      <Icon name={def.icon} size={13} color={iconAndTextColor} />
+      {tone !== 'danger' && <PaperTextureLayer tone="cream" opacity={0.28} borderRadius={999} />}
+      {craftIcon ? (
+        <CraftIcon name={craftIcon} size={14} />
+      ) : (
+        <Icon name={def.icon} size={13} color={iconAndTextColor} noShadow />
+      )}
       {!compactIdle && (
         <Text
           style={[st.statText, { fontSize: scaleText(11, textScale), color: iconAndTextColor }]}
@@ -753,7 +776,8 @@ export const ScalingPassiveChip: React.FC<{
         !lit && !compactIdle && { opacity: 0.72 },
       ]}
     >
-      <Icon name={def.icon} size={13} color={lit ? accent : INK} />
+      <PaperTextureLayer tone="cream" opacity={0.28} borderRadius={999} />
+      <Icon name={def.icon} size={13} color={lit ? accent : INK} noShadow />
       {!compactIdle && (
         <Text
           style={[st.statText, { fontSize: scaleText(11, textScale), color: lit ? accent : INK }]}
@@ -768,36 +792,43 @@ export const ScalingPassiveChip: React.FC<{
 
 const st = StyleSheet.create({
   stat: {
+    position: 'relative',
     flexDirection: 'row',
     alignItems: 'center',
     gap: 3,
     minHeight: 22,
-    paddingHorizontal: 5.5,
-    paddingVertical: 1,
+    paddingHorizontal: 6,
+    paddingVertical: 1.5,
     borderRadius: 999,
-    borderWidth: 1.5,
-    borderColor: '#6B655D',
-    backgroundColor: 'rgba(255, 253, 245, 0.94)',
+    borderWidth: 1.4,
+    borderBottomWidth: 2.2,
+    borderColor: PAPER.borderWarm,
+    borderBottomColor: PAPER.kraftRim,
+    backgroundColor: PAPER.stickerWhite,
     flexShrink: 1,
+    overflow: 'hidden',
+    ...PAPER_SHADOW.sm,
   },
   passiveIdlePip: {
     width: 22,
     height: 22,
     paddingHorizontal: 0,
     justifyContent: 'center',
-    opacity: 0.65,
-    borderWidth: 1,
-    borderColor: '#B8B0A4',
-    backgroundColor: 'rgba(255, 253, 245, 0.88)',
+    opacity: 0.75,
+    borderWidth: 1.25,
+    borderBottomWidth: 2,
+    borderColor: '#C8B494',
+    borderBottomColor: '#A68E6B',
+    backgroundColor: PAPER.cream,
     flexShrink: 0,
   },
-  passiveToneLit: { backgroundColor: '#FFF1C7', borderColor: INK },
-  passiveToneHot: { backgroundColor: '#FEF08A', borderColor: '#B45309' },
-  passiveToneSafe: { backgroundColor: '#D1FAE5', borderColor: '#047857' },
-  passiveToneWarn: { backgroundColor: '#FEE2E2', borderColor: '#DC2626' },
-  passiveToneDanger: { backgroundColor: COLORS.redSurface, borderColor: '#7F1D1D' },
-  scalingToneLit: { backgroundColor: '#FFFBEB' },
-  shellVeiledTone: { backgroundColor: '#FAF5FF', borderColor: '#7E22CE' },
+  passiveToneLit: { backgroundColor: '#FFF2C6', borderColor: PAPER.goldDark, borderBottomColor: PAPER.goldEdge },
+  passiveToneHot: { backgroundColor: PAPER.goldLight, borderColor: PAPER.goldDark, borderBottomColor: PAPER.goldEdge },
+  passiveToneSafe: { backgroundColor: '#D6F0E6', borderColor: PAPER.teal, borderBottomColor: PAPER.tealDark },
+  passiveToneWarn: { backgroundColor: '#FCE2DF', borderColor: PAPER.crimson, borderBottomColor: PAPER.crimsonDark },
+  passiveToneDanger: { backgroundColor: COLORS.redSurface, borderColor: '#7F1D1D', borderBottomColor: '#5C1111' },
+  scalingToneLit: { backgroundColor: '#FFF8E2' },
+  shellVeiledTone: { backgroundColor: '#F5ECFD', borderColor: '#8B4BC9', borderBottomColor: '#6B2FA6' },
   shellChainPlum: { backgroundColor: '#F3E8FF', borderColor: '#7C3AED' },
   shellChainPlumGold: { backgroundColor: '#FEF3C7', borderColor: '#9333EA' },
   shellChainGold: { backgroundColor: '#FEF08A', borderColor: '#B45309' },

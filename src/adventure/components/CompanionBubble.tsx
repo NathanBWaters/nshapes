@@ -11,7 +11,7 @@
  * `cancelAnimation`) so living Fighter portraits breathe organically on
  * menus, modals, pickers, and celebrations without breaking battery budgets.
  */
-import React, { useEffect, useId, useRef } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { Platform, View, Text, StyleSheet, TouchableOpacity, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, {
   cancelAnimation,
@@ -23,9 +23,8 @@ import Animated, {
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
-import { Defs, LinearGradient, Rect, Stop, Svg } from 'react-native-svg';
 import { FighterAvatar } from '@/components/fighters';
-import { PaperTextureLayer, WashiTape } from '@/components/papercraft';
+import { PaperSurface, WashiTape } from '@/components/papercraft';
 import { useAppActive } from '@/hooks/useAppActive';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { PAPER, PAPER_SHADOW } from '@/utils/colors';
@@ -213,8 +212,6 @@ const CompanionBubble: React.FC<Props> = ({
   testID,
   style,
 }) => {
-  const rawId = useId();
-  const safeId = rawId.replace(/[^a-zA-Z0-9_-]/g, '');
   const reducedMotion = useReducedMotion();
   const isDark = tone === 'dark';
   const isWarn = tone === 'warn';
@@ -295,12 +292,20 @@ const CompanionBubble: React.FC<Props> = ({
   }));
 
   const bubbleBg = isDark
-    ? PAPER.navySurface
+    ? PAPER.navy
     : isWarn
-      ? '#FFF3EE'
+      ? PAPER.roseBanner
       : isCheer
-        ? '#EEF8F2'
+        ? PAPER.sageHeader
         : PAPER.cream;
+
+  const surfaceTone = isDark
+    ? 'navy'
+    : isWarn
+      ? 'rose'
+      : isCheer
+        ? 'sage'
+        : 'cream';
 
   const bubbleBorder = isDark
     ? 'rgba(242, 199, 68, 0.55)'
@@ -308,7 +313,7 @@ const CompanionBubble: React.FC<Props> = ({
       ? PAPER.terracotta
       : isCheer
         ? PAPER.teal
-        : '#D4C3A6';
+        : '#CEBC9D';
 
   const bubbleBottomBorder = isDark
     ? '#141E28'
@@ -316,9 +321,9 @@ const CompanionBubble: React.FC<Props> = ({
       ? '#B44F1E'
       : isCheer
         ? PAPER.tealDark
-        : '#BCA582';
+        : '#B59B76';
 
-  const cutoutSize = Math.max(46, avatarSize + 8);
+  const cutoutSize = Math.max(58, avatarSize + 14);
 
   const content = (
     <>
@@ -348,29 +353,6 @@ const CompanionBubble: React.FC<Props> = ({
           bubbleAnimStyle,
         ]}
       >
-        {/* Clipped matte paper texture & subtle vertical fold crease */}
-        <View pointerEvents="none" style={st.paperClip}>
-          <PaperTextureLayer
-            tone={isDark ? 'navy' : 'cream'}
-            opacity={isDark ? 0.5 : 0.48}
-          />
-          {!isDark && Svg && Defs && LinearGradient && Stop && Rect && (
-            <View pointerEvents="none" style={st.foldCrease}>
-              <Svg width="100%" height="100%" viewBox="0 0 24 100" preserveAspectRatio="none">
-                <Defs>
-                  <LinearGradient id={`cb-fold-${safeId}`} x1="0" y1="0" x2="1" y2="0">
-                    <Stop offset="0" stopColor={PAPER.ink} stopOpacity="0" />
-                    <Stop offset="0.44" stopColor={PAPER.ink} stopOpacity="0.065" />
-                    <Stop offset="0.52" stopColor="#FFFFFF" stopOpacity="0.34" />
-                    <Stop offset="1" stopColor={PAPER.ink} stopOpacity="0" />
-                  </LinearGradient>
-                </Defs>
-                <Rect x="0" y="0" width="24" height="100" fill={`url(#cb-fold-${safeId})`} />
-              </Svg>
-            </View>
-          )}
-        </View>
-
         {/* Left folded paper speech pointer */}
         <View
           pointerEvents="none"
@@ -380,53 +362,64 @@ const CompanionBubble: React.FC<Props> = ({
           ]}
         />
 
-        {/* Translucent cream washi tape pinning BOTH top-right AND bottom-right corners */}
+        {/* Translucent rice-paper masking tape pinning top-right & bottom-right corners */}
         <WashiTape
           variant={isDark ? 'gold' : 'cream'}
-          angle={42}
+          angle={40}
           width={42}
-          height={13}
-          opacity={isDark ? 0.65 : 0.86}
+          height={12}
+          opacity={isDark ? 0.66 : 0.84}
           style={st.cornerTapeTop}
         />
         <WashiTape
           variant={isDark ? 'gold' : 'cream'}
           angle={-42}
-          width={38}
-          height={12}
-          opacity={isDark ? 0.58 : 0.82}
+          width={36}
+          height={11}
+          opacity={isDark ? 0.6 : 0.78}
           style={st.cornerTapeBottom}
         />
 
-        <View style={st.speakerRow}>
-          <Text style={[st.speaker, isDark && { color: PAPER.goldLight }]} numberOfLines={1}>
-            {character}
-          </Text>
-          {badge ? (
-            <View style={[st.badgePill, isDark && { backgroundColor: 'rgba(242,199,68,0.2)', borderColor: PAPER.gold }]}>
-              <Text style={[st.badgeText, isDark && { color: PAPER.goldLight }]}>{badge}</Text>
-            </View>
-          ) : null}
-        </View>
-        <Animated.View style={[st.bodySlot, textAnimStyle]}>
-          {title ? (
-            <Text style={[st.title, isDark && { color: PAPER.cream }]}>{title}</Text>
-          ) : null}
-          <Text style={[st.text, isDark && { color: PAPER.creamDeep }]}>{text}</Text>
-        </Animated.View>
-        {pills && pills.length > 0 && (
-          <View style={st.pillsRow} testID="coach-trait-pills">
-            {pills.map((pill, idx) => (
-              <StaggeredTraitPill
-                key={pill.attr}
-                pill={pill}
-                index={idx}
-                total={pills.length}
-                reduced={reducedMotion}
-              />
-            ))}
+        {/* Fibrous matte PaperSurface wrapping the note content with sunlit catchlight & subtle center fold crease */}
+        <PaperSurface
+          tone={surfaceTone}
+          foldCrease={!isDark}
+          elevation="none"
+          radius={10.5}
+          borderWidth={0}
+          style={st.paperSurfaceOuter}
+          contentStyle={st.paperSurfaceContent}
+        >
+          <View style={st.speakerRow}>
+            <Text style={[st.speaker, isDark && { color: PAPER.goldLight }]} numberOfLines={1}>
+              {character}
+            </Text>
+            {badge ? (
+              <View style={[st.badgePill, isDark && { backgroundColor: 'rgba(242,199,68,0.2)', borderColor: PAPER.gold }]}>
+                <Text style={[st.badgeText, isDark && { color: PAPER.goldLight }]}>{badge}</Text>
+              </View>
+            ) : null}
           </View>
-        )}
+          <Animated.View style={[st.bodySlot, textAnimStyle]}>
+            {title ? (
+              <Text style={[st.title, isDark && { color: PAPER.cream }]}>{title}</Text>
+            ) : null}
+            <Text style={[st.text, isDark && { color: PAPER.creamDeep }]}>{text}</Text>
+          </Animated.View>
+          {pills && pills.length > 0 && (
+            <View style={st.pillsRow} testID="coach-trait-pills">
+              {pills.map((pill, idx) => (
+                <StaggeredTraitPill
+                  key={pill.attr}
+                  pill={pill}
+                  index={idx}
+                  total={pills.length}
+                  reduced={reducedMotion}
+                />
+              ))}
+            </View>
+          )}
+        </PaperSurface>
       </Animated.View>
     </>
   );
@@ -455,11 +448,12 @@ const st = StyleSheet.create({
     maxWidth: '100%',
     flexShrink: 1,
     minWidth: 0,
-    gap: 10,
+    gap: 8,
   },
   avatarWrap: {
     alignSelf: 'center',
     flexShrink: 0,
+    marginVertical: -4,
     zIndex: 3,
   },
   bubble: {
@@ -467,37 +461,28 @@ const st = StyleSheet.create({
     flexShrink: 1,
     minWidth: 0,
     maxWidth: '100%',
-    borderWidth: 1.5,
+    borderWidth: 1.4,
     borderBottomWidth: 3,
     borderRadius: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    paddingRight: 18,
-    gap: 3,
     position: 'relative',
   },
-  paperClip: {
-    ...StyleSheet.absoluteFillObject,
-    borderRadius: 10.5,
-    overflow: 'hidden',
+  paperSurfaceOuter: {
+    width: '100%',
   },
-  foldCrease: {
-    position: 'absolute',
-    top: 0,
-    bottom: 0,
-    left: '50%',
-    width: 14,
-    marginLeft: -7,
-    opacity: 0.92,
+  paperSurfaceContent: {
+    paddingLeft: 11,
+    paddingRight: 13,
+    paddingVertical: 6,
+    gap: 2,
   },
   tail: {
     position: 'absolute',
-    left: -6,
-    top: 17,
-    width: 11,
-    height: 11,
-    borderLeftWidth: 1.5,
-    borderBottomWidth: 1.5,
+    left: -6.5,
+    top: 20,
+    width: 12,
+    height: 12,
+    borderLeftWidth: 1.4,
+    borderBottomWidth: 1.4,
     transform: [{ rotate: '45deg' }],
   },
   cornerTapeTop: {
@@ -524,11 +509,11 @@ const st = StyleSheet.create({
   speaker: {
     flexShrink: 1,
     fontFamily: DISPLAY_FONT,
-    fontSize: 10.5,
+    fontSize: 10,
     fontWeight: '900',
-    letterSpacing: 0.9,
+    letterSpacing: 0.85,
     textTransform: 'uppercase',
-    color: '#A9591A',
+    color: '#BF621D',
   },
   badgePill: {
     flexShrink: 1,
@@ -562,10 +547,11 @@ const st = StyleSheet.create({
   text: {
     flexShrink: 1,
     fontFamily: BODY_FONT,
-    fontSize: 12.5,
-    fontWeight: '800',
+    fontSize: 11.7,
+    fontWeight: '700',
+    letterSpacing: -0.1,
     color: INK,
-    lineHeight: 17.5,
+    lineHeight: 15.5,
   },
   pillsRow: {
     flexDirection: 'row',
