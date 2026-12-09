@@ -10,10 +10,11 @@ import type { WeaponRarity } from '../types';
  * stitched seams, construction-paper banners, and navy theater backdrops).
  */
 export const PAPER = {
-  // Warm Cream Cardstock
-  cream: '#FBF6EA',
-  creamDeep: '#F3EAD8',
-  creamMuted: '#EAE0CA',
+  // Aged Warm Cream Cardstock (stepped hierarchy, never stark #FFFFFF)
+  cream: '#F6EDDC',
+  creamDeep: '#EFE4CE',
+  creamMuted: '#E6D8BE',
+  kraftTray: '#EADAC0',
 
   // Kraft & Corrugated Cardboard
   kraft: '#D7BE96',
@@ -28,11 +29,11 @@ export const PAPER = {
   inkMuted: '#665648',
   inkSoft: '#8C7A68',
 
-  // Sunny Paper Gold
-  gold: '#F2C744',
-  goldLight: '#F9DF7B',
-  goldDark: '#C89B22',
-  goldEdge: '#A97D16',
+  // Matte Honey-Gold Paper CTAs
+  gold: '#E8B84A',
+  goldLight: '#F4CE6A',
+  goldDark: '#CE9524',
+  goldEdge: '#9E6C16',
 
   // Forest Teal Construction Paper
   teal: '#246960',

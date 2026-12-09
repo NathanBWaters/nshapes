@@ -23,18 +23,18 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import Icon from '@/components/Icon';
-import { RollingNumber } from '@/components/RollingNumber';
+import { CraftIcon, PaperTextureLayer } from '@/components/papercraft';
 import { band } from '@/audio';
 import { useAppActive } from '@/hooks/useAppActive';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
-import { COLORS, PAPER, PAPER_RIM, PAPER_SHADOW } from '@/utils/colors';
+import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
 import { EASE, MS, SPRING } from '@/utils/motion';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import type { ChallengeProgress } from '../engine/challenges';
 import { fxClock, fxMs } from '../fx/clock';
 import { hitSlopFor, NOOP } from './PassiveChips';
-import { Heart, INK } from './ui';
+import { INK } from './ui';
 
 /**
  * The foe's HP bar: GPU-composited `scaleX` fill + delayed pale damage trail
@@ -125,7 +125,7 @@ export const HpBar: React.FC<{
     }
 
     const rising = pct > prevTarget;
-    fill.value = withTiming(pct, { duration: fxMs(MS.feedback), easing: EASE.enter });
+    fill.value = withTiming(pct, { duration: fxMs(60), easing: EASE.enter });
     if (rising) {
       if (trailTimerRef.current) {
         clearTimeout(trailTimerRef.current);
@@ -169,6 +169,7 @@ export const HpBar: React.FC<{
       style={battleHudStyles.hpTrack}
       accessibilityLabel={endless ? 'Foe health: endless' : `Foe health ${shownHp} of ${shownMax}`}
     >
+      <PaperTextureLayer tone="kraft" opacity={0.38} />
       <Animated.View testID="run-foe-hp-trail" style={[battleHudStyles.hpFill, battleHudStyles.hpTrail, trailStyle]} />
       <Animated.View
         testID="run-foe-hp-fill"
@@ -185,7 +186,9 @@ export const HpBar: React.FC<{
           },
           fillStyle,
         ]}
-      />
+      >
+        <PaperTextureLayer tone="cream" opacity={0.14} />
+      </Animated.View>
       <View pointerEvents="none" style={battleHudStyles.hpTopCatchlight} />
       {!endless && rivalPacePct !== null && (
         <View
@@ -202,12 +205,9 @@ export const HpBar: React.FC<{
         <Text style={[battleHudStyles.hpText, battleHudStyles.hpEndless]}>∞</Text>
       ) : (
         <View style={battleHudStyles.hpTextPill} pointerEvents="none">
-          <RollingNumber
-            value={shownHp}
-            format={n => `${Math.round(n)} / ${shownMax}${hpSuffix}`}
-            durationMs={fxMs(MS.feedback)}
-            style={battleHudStyles.hpText}
-          />
+          <Text style={battleHudStyles.hpText} numberOfLines={1}>
+            {`${shownHp} / ${shownMax}${hpSuffix}`}
+          </Text>
         </View>
       )}
     </View>
@@ -319,7 +319,7 @@ export const ChallengeStrip: React.FC<{
       accessibilityLabel={a11yLabel}
     >
       <Animated.View style={[battleHudStyles.challenge, met && battleHudStyles.challengeMet, failed && { opacity: 0.55 }, style]}>
-        <Text style={battleHudStyles.challengeStar}>★★★</Text>
+        <CraftIcon name={failed ? 'star-empty' : 'star'} size={13} />
         <Text style={[battleHudStyles.challengeText, { fontSize: scaleText(11, textScale) }, failed && { textDecorationLine: 'line-through' }]} numberOfLines={1}>{text}</Text>
         {met && <Icon name="lorc/checked-shield" size={14} color={COLORS.tealSurface} />}
       </Animated.View>
@@ -341,6 +341,7 @@ export const Hearts: React.FC<{
   showYouLabel = false,
   inlineCompact = compact,
 }) => {
+  const iconSize = compact ? 13 : 15;
   if (max > 5 || (compact && max > 3)) {
     return (
       <View
@@ -352,7 +353,7 @@ export const Hearts: React.FC<{
         accessibilityLabel={`Your hearts: ${hearts} of ${max}`}
       >
         {showYouLabel && <Text style={battleHudStyles.heartsYouTag}>YOU</Text>}
-        <Heart size={compact ? 11 : 13} />
+        <CraftIcon name="heart" size={iconSize} />
         <Text style={[battleHudStyles.heartsText, compact && battleHudStyles.heartsTextCompact]}>{hearts}/{max}</Text>
       </View>
     );
@@ -368,7 +369,9 @@ export const Hearts: React.FC<{
     >
       {showYouLabel && <Text style={battleHudStyles.heartsYouTag}>YOU</Text>}
       {Array.from({ length: max }).map((_, i) => (
-        <Heart key={i} size={compact ? 11 : 13} filled={i < hearts} />
+        <View key={i} style={i < hearts ? undefined : battleHudStyles.heartEmpty}>
+          <CraftIcon name="heart" size={iconSize} />
+        </View>
       ))}
     </View>
   );
@@ -445,7 +448,11 @@ export const CompactChallengePill: React.FC<{
           style,
         ]}
       >
-        <Text style={battleHudStyles.challengeStar}>★★★</Text>
+        <View style={battleHudStyles.compactChallengeStars}>
+          <CraftIcon name={failed ? 'star-empty' : 'star'} size={tall ? 12 : 10.5} />
+          <CraftIcon name={failed ? 'star-empty' : 'star'} size={tall ? 12 : 10.5} />
+          <CraftIcon name={failed ? 'star-empty' : 'star'} size={tall ? 12 : 10.5} />
+        </View>
         <Text
           style={[
             battleHudStyles.compactChallengeVal,
@@ -640,13 +647,15 @@ export const battleHudStyles = StyleSheet.create({
   },
   topClockTextWarn: { color: PAPER.crimsonDark },
   hpTrack: {
-    height: 17,
+    height: 18,
     borderRadius: 6,
     borderWidth: 1.75,
-    borderBottomWidth: 2.5,
-    borderColor: '#B89668',
-    borderBottomColor: PAPER.kraftRim,
-    backgroundColor: PAPER.kraft,
+    borderTopWidth: 2.5,
+    borderBottomWidth: 2,
+    borderColor: '#694A28',
+    borderTopColor: '#52381C',
+    borderBottomColor: '#C2A378',
+    backgroundColor: '#785836',
     overflow: 'hidden',
     justifyContent: 'center',
     alignItems: 'center',
@@ -657,8 +666,8 @@ export const battleHudStyles = StyleSheet.create({
     top: 0,
     left: 0,
     right: 0,
-    height: 1.5,
-    backgroundColor: PAPER_RIM.dark,
+    height: 2.5,
+    backgroundColor: 'rgba(38, 22, 10, 0.24)',
   },
   hpFill: {
     position: 'absolute',
@@ -666,6 +675,7 @@ export const battleHudStyles = StyleSheet.create({
     right: 0,
     top: 0,
     bottom: 0,
+    overflow: 'hidden',
     transformOrigin: 'left center',
   },
   rivalPacePip: {
@@ -682,17 +692,19 @@ export const battleHudStyles = StyleSheet.create({
   },
   hpTrail: { backgroundColor: PAPER.goldLight },
   hpTextPill: {
-    backgroundColor: 'rgba(54, 41, 32, 0.44)',
     paddingHorizontal: 7,
     paddingVertical: 0.5,
-    borderRadius: 999,
+    zIndex: 5,
   },
   hpText: {
     textAlign: 'center',
     fontWeight: '900',
-    fontSize: 11,
+    fontSize: 11.5,
     color: '#FFFDF7',
     fontVariant: ['tabular-nums'],
+    textShadowColor: 'rgba(44, 22, 12, 0.62)',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 1.5,
   },
   hpEndless: {
     fontSize: 15,
@@ -818,18 +830,20 @@ export const battleHudStyles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 2.5,
-    paddingHorizontal: 6.5,
-    paddingVertical: 1.5,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
     borderRadius: 999,
     borderWidth: 1.5,
-    borderBottomWidth: 2,
+    borderBottomWidth: 2.5,
     borderColor: '#D4C2A6',
+    borderBottomColor: '#AE9676',
     backgroundColor: PAPER.stickerWhite,
     ...PAPER_SHADOW.sm,
   },
+  heartEmpty: { opacity: 0.24 },
   heartsPillCompact: {
-    paddingHorizontal: 4.5,
-    paddingVertical: 0.5,
+    paddingHorizontal: 5,
+    paddingVertical: 1,
   },
   heartsPillInline: {
     marginBottom: 3,
@@ -892,10 +906,11 @@ export const battleHudStyles = StyleSheet.create({
     borderColor: COLORS.impactRed,
   },
   shieldChip: {
-    backgroundColor: '#DBEAFE',
-    borderColor: '#1D4ED8',
+    backgroundColor: PAPER.stickerWhite,
+    borderColor: '#D2C0A4',
+    borderBottomColor: '#AE9676',
   },
-  shieldChipText: { color: '#1E3A8A' },
+  shieldChipText: { color: INK },
   synergyRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -999,29 +1014,36 @@ export const battleHudStyles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 3,
-    height: 21,
-    paddingHorizontal: 6,
+    gap: 3.5,
+    height: 22,
+    paddingHorizontal: 6.5,
     borderRadius: 999,
-    backgroundColor: PAPER.cream,
-    borderWidth: 1.25,
-    borderBottomWidth: 2,
-    borderColor: PAPER.kraftDark,
+    backgroundColor: PAPER.stickerWhite,
+    borderWidth: 1.5,
+    borderBottomWidth: 2.2,
+    borderColor: '#D0BC9A',
+    borderBottomColor: '#A98F6B',
     flexShrink: 0,
     ...PAPER_SHADOW.sm,
   },
+  compactChallengeStars: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 0.5,
+  },
   compactChallengePillTall: {
-    height: 29,
-    borderRadius: 8,
-    paddingHorizontal: 8,
+    height: 30,
+    borderRadius: 9,
+    paddingHorizontal: 7.5,
     borderWidth: 1.5,
     borderBottomWidth: 2.5,
-    borderColor: PAPER.kraftDark,
-    backgroundColor: PAPER.cream,
+    borderColor: '#D0BC9A',
+    borderBottomColor: '#A98F6B',
+    backgroundColor: PAPER.stickerWhite,
   },
   compactChallengeVal: {
     flexShrink: 1,
-    fontSize: 11,
+    fontSize: 11.5,
     fontWeight: '900',
     color: INK,
     fontVariant: ['tabular-nums'],
@@ -1037,45 +1059,52 @@ export const battleHudStyles = StyleSheet.create({
     paddingVertical: 2,
     borderRadius: 999,
     borderWidth: 1.75,
-    borderBottomWidth: 3,
-    borderColor: '#B89668',
-    borderBottomColor: PAPER.kraftRim,
-    backgroundColor: '#F5EBD6',
+    borderTopWidth: 2,
+    borderBottomWidth: 2.5,
+    borderColor: '#BFA176',
+    borderTopColor: '#9E7F56',
+    borderBottomColor: '#8E6E46',
+    backgroundColor: '#F3E8D0',
     flexShrink: 0,
     ...PAPER_SHADOW.sm,
   },
   movesBadgeCompact: {
     gap: 4,
-    minHeight: 21,
+    minHeight: 22,
     paddingLeft: 2.5,
-    paddingRight: 7,
+    paddingRight: 7.5,
     paddingVertical: 1,
     borderWidth: 1.5,
+    borderTopWidth: 1.75,
     borderBottomWidth: 2,
   },
   movesBadgeLow: {
     backgroundColor: '#FCE6CE',
     borderColor: PAPER.terracotta,
+    borderTopColor: '#B8501A',
     borderBottomColor: '#9E4A19',
   },
   movesBadgeCritical: {
     backgroundColor: PAPER.crimson,
     borderColor: PAPER.crimsonDark,
+    borderTopColor: '#6E1A18',
     borderBottomColor: '#6E1A18',
   },
   movesCountPill: {
     minWidth: 22,
-    height: 20,
-    borderRadius: 10,
+    height: 22,
+    borderRadius: 11,
     paddingHorizontal: 5,
-    backgroundColor: '#A8895E',
+    backgroundColor: '#6B4E2E',
+    borderWidth: 1,
+    borderColor: '#4D361E',
     alignItems: 'center',
     justifyContent: 'center',
   },
   movesCountPillCompact: {
     minWidth: 18,
-    height: 16,
-    borderRadius: 8,
+    height: 18,
+    borderRadius: 9,
     paddingHorizontal: 4,
   },
   movesCountPillLow: { backgroundColor: PAPER.terracotta },
@@ -1123,7 +1152,7 @@ export const battleHudStyles = StyleSheet.create({
     flexDirection: 'column',
     padding: 5,
     gap: 5,
-    backgroundColor: PAPER.creamDeep,
+    backgroundColor: PAPER.kraftTray,
     minHeight: 0,
   },
   boardRow: {

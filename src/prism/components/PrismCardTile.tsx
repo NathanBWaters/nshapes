@@ -6,7 +6,7 @@ import Animated, {
   useSharedValue,
   withSpring,
 } from 'react-native-reanimated';
-import Svg, { Circle, Polygon } from 'react-native-svg';
+import Svg, { Circle, Path, Polygon } from 'react-native-svg';
 import Icon from '@/components/Icon';
 import { PaperTextureLayer } from '@/components/papercraft';
 import {
@@ -78,12 +78,27 @@ const canHoverWeb = (): boolean => {
   }
 };
 
+function isSvgEl(comp: unknown): boolean {
+  return (
+    typeof comp === 'function' ||
+    typeof comp === 'string' ||
+    (typeof comp === 'object' && comp !== null)
+  );
+}
+
+const HAS_SVG = isSvgEl(Svg);
+const HAS_CIRCLE = isSvgEl(Circle);
+const HAS_POLYGON = isSvgEl(Polygon);
+const HAS_PATH = isSvgEl(Path);
+
 // Compact 24x30 (1:1.25) viewBox matching src/components/Card.tsx (Circle / Triangle / Bolt)
-// with subtle cut-paper drop shadow & die-cut sticker halo (padded viewBox so shadow never clips).
+// with directional cut-paper drop shadow (+1.2, +1.8), die-cut sticker halo, & upper-left sheen.
 const SVG_WIDTH = CARD_SVG_WIDTH;
 const SVG_HEIGHT = CARD_SVG_HEIGHT;
 const STROKE_WIDTH = CARD_STROKE_WIDTH;
-const PAPER_VIEWBOX = `-1.8 -1.2 ${SVG_WIDTH + 3.6} ${SVG_HEIGHT + 4}`;
+const PAPER_VIEWBOX = `-2.0 -1.4 ${SVG_WIDTH + 4.4} ${SVG_HEIGHT + 4.8}`;
+const CUT_PAPER_SHADOW = 'rgba(44, 28, 16, 0.28)';
+const UPPER_LEFT_SHEEN = 'rgba(255, 253, 245, 0.28)';
 
 const PrismShapeSvg: React.FC<{
   shape: PrismShape;
@@ -93,46 +108,63 @@ const PrismShapeSvg: React.FC<{
   const fill = getPrismShapeColor(color, colorblind);
   const stroke = fill;
 
+  if (!HAS_SVG) {
+    return <View style={{ width: '100%', height: '100%', borderRadius: 6, backgroundColor: fill }} />;
+  }
+
   if (shape === 'oval') {
     const { cx, cy, r } = CARD_SHAPE_GEOMETRY.circle;
     return (
       <Svg width="100%" height="100%" viewBox={PAPER_VIEWBOX} preserveAspectRatio="xMidYMid meet">
-        {/* Soft warm sepia cut-paper drop shadow */}
-        <Circle
-          cx={cx}
-          cy={cy + 1.5}
-          r={r + 0.6}
-          fill={PAPER.ink}
-          fillOpacity={0.2}
-        />
-        {/* Die-cut warm cream paper edge */}
-        <Circle
-          cx={cx}
-          cy={cy}
-          r={r}
-          fill={PAPER.stickerWhite}
-          stroke={PAPER.stickerWhite}
-          strokeWidth={STROKE_WIDTH + 2}
-        />
-        {/* Crisp CVD-safe cut-paper shape */}
-        <Circle
-          cx={cx}
-          cy={cy}
-          r={r}
-          fill={fill}
-          stroke={stroke}
-          strokeWidth={STROKE_WIDTH}
-        />
-        {/* Subtle embossed inner paper ring */}
-        <Circle
-          cx={cx}
-          cy={cy}
-          r={r * 0.68}
-          fill="none"
-          stroke="#FFFFFF"
-          strokeOpacity={0.24}
-          strokeWidth={1.1}
-        />
+        {HAS_CIRCLE && (
+          <>
+            {/* Directional warm sepia cut-paper drop shadow (+1.2, +1.8) matching Card.tsx */}
+            <Circle
+              cx={cx + 1.2}
+              cy={cy + 1.8}
+              r={r + 0.75}
+              fill={CUT_PAPER_SHADOW}
+            />
+            {/* Die-cut warm cream paper edge */}
+            <Circle
+              cx={cx}
+              cy={cy}
+              r={r}
+              fill={PAPER.stickerWhite}
+              stroke={PAPER.stickerWhite}
+              strokeWidth={STROKE_WIDTH + 2.1}
+            />
+            {/* Crisp CVD-safe cut-paper shape */}
+            <Circle
+              cx={cx}
+              cy={cy}
+              r={r}
+              fill={fill}
+              stroke={stroke}
+              strokeWidth={STROKE_WIDTH}
+            />
+            {/* Subtle embossed inner paper ring */}
+            <Circle
+              cx={cx}
+              cy={cy}
+              r={r * 0.7}
+              fill="none"
+              stroke="#FFFFFF"
+              strokeOpacity={0.18}
+              strokeWidth={1.0}
+            />
+          </>
+        )}
+        {/* Delicate upper-left highlight sheen */}
+        {HAS_PATH && (
+          <Path
+            d="M 6.0 13.8 A 6.6 6.6 0 0 1 13.6 8.3"
+            fill="none"
+            stroke={UPPER_LEFT_SHEEN}
+            strokeWidth={2.0}
+            strokeLinecap="round"
+          />
+        )}
       </Svg>
     );
   }
@@ -140,66 +172,101 @@ const PrismShapeSvg: React.FC<{
   if (shape === 'diamond') {
     return (
       <Svg width="100%" height="100%" viewBox={PAPER_VIEWBOX} preserveAspectRatio="xMidYMid meet">
-        <Polygon
-          points={CARD_SHAPE_GEOMETRY.trianglePoints}
-          transform="translate(0, 1.5)"
-          fill={PAPER.ink}
-          fillOpacity={0.2}
-          stroke={PAPER.ink}
-          strokeOpacity={0.18}
-          strokeWidth={STROKE_WIDTH + 1.4}
-          strokeLinejoin="round"
-          strokeLinecap="round"
-        />
-        <Polygon
-          points={CARD_SHAPE_GEOMETRY.trianglePoints}
-          fill={PAPER.stickerWhite}
-          stroke={PAPER.stickerWhite}
-          strokeWidth={STROKE_WIDTH + 2}
-          strokeLinejoin="round"
-          strokeLinecap="round"
-        />
-        <Polygon
-          points={CARD_SHAPE_GEOMETRY.trianglePoints}
-          fill={fill}
-          stroke={stroke}
-          strokeWidth={STROKE_WIDTH}
-          strokeLinejoin="round"
-          strokeLinecap="round"
-        />
+        {HAS_POLYGON && (
+          <>
+            {/* Directional warm sepia cut-paper drop shadow (+1.2, +1.8) */}
+            <Polygon
+              points={CARD_SHAPE_GEOMETRY.trianglePoints}
+              transform="translate(1.2, 1.8)"
+              fill={CUT_PAPER_SHADOW}
+              stroke={CUT_PAPER_SHADOW}
+              strokeWidth={STROKE_WIDTH + 1.5}
+              strokeLinejoin="round"
+              strokeLinecap="round"
+            />
+            {/* Die-cut warm cream paper edge */}
+            <Polygon
+              points={CARD_SHAPE_GEOMETRY.trianglePoints}
+              fill={PAPER.stickerWhite}
+              stroke={PAPER.stickerWhite}
+              strokeWidth={STROKE_WIDTH + 2.1}
+              strokeLinejoin="round"
+              strokeLinecap="round"
+            />
+            {/* Crisp CVD-safe cut-paper triangle */}
+            <Polygon
+              points={CARD_SHAPE_GEOMETRY.trianglePoints}
+              fill={fill}
+              stroke={stroke}
+              strokeWidth={STROKE_WIDTH}
+              strokeLinejoin="round"
+              strokeLinecap="round"
+            />
+            {/* Subtle upper-left bevel facet highlight */}
+            <Polygon
+              points="12,4.4 12,17.2 4.6,24.8"
+              fill={UPPER_LEFT_SHEEN}
+              fillOpacity={0.55}
+            />
+          </>
+        )}
+        {HAS_PATH && (
+          <Path
+            d="M 11.4 5.8 L 5.4 22.4"
+            fill="none"
+            stroke={UPPER_LEFT_SHEEN}
+            strokeWidth={1.6}
+            strokeLinecap="round"
+          />
+        )}
       </Svg>
     );
   }
 
   return (
     <Svg width="100%" height="100%" viewBox={PAPER_VIEWBOX} preserveAspectRatio="xMidYMid meet">
-      <Polygon
-        points={CARD_SHAPE_GEOMETRY.boltPoints}
-        transform="translate(0, 1.5)"
-        fill={PAPER.ink}
-        fillOpacity={0.2}
-        stroke={PAPER.ink}
-        strokeOpacity={0.18}
-        strokeWidth={STROKE_WIDTH + 1.2}
-        strokeLinejoin="round"
-        strokeLinecap="round"
-      />
-      <Polygon
-        points={CARD_SHAPE_GEOMETRY.boltPoints}
-        fill={PAPER.stickerWhite}
-        stroke={PAPER.stickerWhite}
-        strokeWidth={STROKE_WIDTH + 1.9}
-        strokeLinejoin="round"
-        strokeLinecap="round"
-      />
-      <Polygon
-        points={CARD_SHAPE_GEOMETRY.boltPoints}
-        fill={fill}
-        stroke={stroke}
-        strokeWidth={STROKE_WIDTH}
-        strokeLinejoin="round"
-        strokeLinecap="round"
-      />
+      {HAS_POLYGON && (
+        <>
+          {/* Directional warm sepia cut-paper drop shadow (+1.2, +1.8) */}
+          <Polygon
+            points={CARD_SHAPE_GEOMETRY.boltPoints}
+            transform="translate(1.2, 1.8)"
+            fill={CUT_PAPER_SHADOW}
+            stroke={CUT_PAPER_SHADOW}
+            strokeWidth={STROKE_WIDTH + 1.4}
+            strokeLinejoin="round"
+            strokeLinecap="round"
+          />
+          {/* Die-cut warm cream paper edge */}
+          <Polygon
+            points={CARD_SHAPE_GEOMETRY.boltPoints}
+            fill={PAPER.stickerWhite}
+            stroke={PAPER.stickerWhite}
+            strokeWidth={STROKE_WIDTH + 2.0}
+            strokeLinejoin="round"
+            strokeLinecap="round"
+          />
+          {/* Crisp CVD-safe cut-paper bolt */}
+          <Polygon
+            points={CARD_SHAPE_GEOMETRY.boltPoints}
+            fill={fill}
+            stroke={stroke}
+            strokeWidth={STROKE_WIDTH}
+            strokeLinejoin="round"
+            strokeLinecap="round"
+          />
+        </>
+      )}
+      {/* Delicate upper-left highlight sheen along lightning ridges */}
+      {HAS_PATH && (
+        <Path
+          d="M 13.8 4.6 L 11.6 11.6 M 4.4 19.6 L 10.6 17.8"
+          fill="none"
+          stroke={UPPER_LEFT_SHEEN}
+          strokeWidth={1.5}
+          strokeLinecap="round"
+        />
+      )}
     </Svg>
   );
 });
@@ -401,9 +468,55 @@ const PrismCardTile: React.FC<PrismCardTileProps> = memo(function PrismCardTile(
     ? 'Hidden card'
     : `${wild ? 'Wild' : `${card.number} ${formatColorName(card.color)} ${formatShapeName(card.shape, card.number !== 1)}`}${effectiveEdition !== 'none' ? `, ${edMeta.label}` : ''}${debuffed ? ', debuffed' : ''}${selected ? ', selected' : ''}`;
 
-  // Exact 24:30 aspect slots sized cleanly for 320px iPhone SE without clipping (76px <= 79.3px)
-  const shapeWidth = compact ? 15 : dense ? 20 : spaciousShapes ? 26 : 22;
-  const shapeHeight = compact ? 19 : dense ? 25 : spaciousShapes ? 33 : 28;
+  // Bigger, bolder embossed 24:30 shapes on 1- & 2-symbol cards while staying zero-clip on 320px 3-symbol cards
+  const shapeWidth =
+    card.number === 1
+      ? compact
+        ? 20
+        : dense
+          ? 26
+          : spaciousShapes
+            ? 33
+            : 29
+      : card.number === 2
+        ? compact
+          ? 17
+          : dense
+            ? 22
+            : spaciousShapes
+              ? 29
+              : 25
+        : compact
+          ? 15
+          : dense
+            ? 20
+            : spaciousShapes
+              ? 26
+              : 22;
+  const shapeHeight =
+    card.number === 1
+      ? compact
+        ? 25
+        : dense
+          ? 33
+          : spaciousShapes
+            ? 41
+            : 36
+      : card.number === 2
+        ? compact
+          ? 21
+          : dense
+            ? 28
+            : spaciousShapes
+              ? 36
+              : 31
+        : compact
+          ? 19
+          : dense
+            ? 25
+            : spaciousShapes
+              ? 33
+              : 28;
 
   return (
     <Animated.View style={[styles.outerWrap, animStyle]}>
@@ -526,7 +639,14 @@ const PrismCardTile: React.FC<PrismCardTileProps> = memo(function PrismCardTile(
             </View>
 
             {/* Center: 1/2/3 Shapes or Wild Emblem */}
-            <View style={[styles.shapesRow, debuffed && styles.shapesDebuffed]} pointerEvents="none">
+            <View
+              style={[
+                styles.shapesRow,
+                card.number === 3 && styles.shapesRowTriple,
+                debuffed && styles.shapesDebuffed,
+              ]}
+              pointerEvents="none"
+            >
               {wild ? (
                 <View style={styles.wildWrap}>
                   <Icon
@@ -832,6 +952,9 @@ const styles = StyleSheet.create({
     gap: 5,
     paddingVertical: 4,
     zIndex: 5,
+  },
+  shapesRowTriple: {
+    gap: 3.5,
   },
   shapesDebuffed: {
     opacity: 0.35,

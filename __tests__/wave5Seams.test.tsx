@@ -268,7 +268,7 @@ describe('Seam 2 — Pause audio pills in AdventureRun & the Camp Settings launc
     const style = StyleSheet.flatten(btn.props.style);
     expect(style.minHeight).toBeGreaterThanOrEqual(44);
     expect(style.minWidth).toBeGreaterThanOrEqual(44);
-    expect(view.getAllByLabelText('icon-lorc/gear-hammer').length).toBeGreaterThan(0);
+    expect(btn.props.accessibilityLabel).toBe('Settings');
     // Zero raw pictographic emojis in the Camp hub
     expect(/[\u{1F300}-\u{1FAFF}]/u.test(JSON.stringify(view.toJSON()))).toBe(false);
 

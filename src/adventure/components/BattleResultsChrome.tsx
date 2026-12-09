@@ -27,11 +27,13 @@ import { EnemyAvatar } from '@/components/enemies';
 import { FighterAvatar } from '@/components/fighters';
 import {
   CorrugatedFrame,
+  CraftIcon,
   PaperRibbon,
   PaperSticker,
   PaperSurface,
   PaperTextureLayer,
   PaperTitle,
+  type CraftIconName,
 } from '@/components/papercraft';
 import { band, sfx } from '@/audio';
 import { useCharacterLoadout } from '@/context/WardrobeContext';
@@ -162,6 +164,7 @@ export const BattleResultsShell: React.FC<BattleResultsShellProps> = ({
       radius={RADIUS.sheet}
       framePadding={7}
       corrugatedDepth={Platform.OS === 'web' ? 6 : 0}
+      verticalCorrugatedSides
       innerTone="none"
       showStackedPages
       style={st.corrugatedHost}
@@ -546,6 +549,7 @@ export interface ResultsScoreTile {
   key: string;
   label: string;
   value: string;
+  craftIcon?: CraftIconName;
   subLabel?: string;
   subTestID?: string;
   hotTag?: string;
@@ -568,9 +572,12 @@ export const BattleResultsScoreStrip: React.FC<{
         style={[st.heroScoreTile, tile.hot && st.heroScoreTileHot]}
       >
         <View testID={tile.testID} style={{ alignItems: 'center' }}>
-          <Text style={st.heroScoreLbl} numberOfLines={1}>
-            {tile.label}
-          </Text>
+          <View style={st.heroScoreLblRow}>
+            {tile.craftIcon ? <CraftIcon name={tile.craftIcon} size={12} /> : null}
+            <Text style={st.heroScoreLbl} numberOfLines={1}>
+              {tile.label}
+            </Text>
+          </View>
           <Text style={[st.heroScoreVal, tile.hot && st.heroScoreValHot]} numberOfLines={1}>
             {tile.value}
           </Text>
@@ -625,7 +632,7 @@ export const BattleResultsSocialBar: React.FC<{
           activeOpacity={0.85}
           accessibilityRole="button"
         >
-          <Icon name="lorc/star-swirl" size={13} color={PAPER.cream} />
+          <CraftIcon name="star" size={14} />
           <Text style={st.heroActionTextLight}>{shareLabel}</Text>
         </TouchableOpacity>
       )}
@@ -655,7 +662,7 @@ export const BattleResultsSocialBar: React.FC<{
           activeOpacity={0.85}
           accessibilityRole="button"
         >
-          <Icon name="lorc/trophy" size={13} color={PAPER.goldLight} />
+          <CraftIcon name="trophy" size={15} />
           <Text style={st.heroActionTextLight}>{leaderboardLabel}</Text>
         </TouchableOpacity>
       )}
@@ -821,16 +828,21 @@ export const BattleStatsRow: React.FC<{
 
 export const BattleStatTile: React.FC<{
   icon: IconName;
+  craftIcon?: CraftIconName;
   label: string;
   value: string;
   testID?: string;
   hot?: boolean;
   note?: string;
   onPress?: () => void;
-}> = ({ icon, label, value, testID, hot, note, onPress }) => {
+}> = ({ icon, craftIcon, label, value, testID, hot, note, onPress }) => {
   const inner = (
     <>
-      <Icon name={icon} size={18} color={INK} />
+      {craftIcon ? (
+        <CraftIcon name={craftIcon} size={20} />
+      ) : (
+        <Icon name={icon} size={18} color={INK} />
+      )}
       <Text style={st.statValue}>{value}</Text>
       <Text style={st.statLabel}>{label}</Text>
       {note ? <Text style={st.statNote}>{note}</Text> : null}
@@ -1190,7 +1202,14 @@ const st = StyleSheet.create({
     backgroundColor: 'rgba(242, 199, 68, 0.18)',
     borderColor: 'rgba(242, 199, 68, 0.65)',
   },
+  heroScoreLblRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 3,
+  },
   heroScoreLbl: {
+    flexShrink: 1,
     fontFamily: DISPLAY_FONT,
     fontSize: 8.5,
     fontWeight: '800',

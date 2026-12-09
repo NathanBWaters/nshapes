@@ -7,6 +7,13 @@
  */
 
 export {
+  CRAFT_ICON_NAMES,
+  CraftIcon,
+  type CraftIconName,
+  type CraftIconProps,
+} from './CraftIcons';
+
+export {
   PaperSurface,
   type PaperElevation,
   type PaperSurfaceProps,

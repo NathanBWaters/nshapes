@@ -8,6 +8,7 @@
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Path, Svg } from 'react-native-svg';
 import Animated, {
   cancelAnimation,
   useAnimatedStyle,
@@ -19,6 +20,7 @@ import Animated, {
 import Icon from '@/components/Icon';
 import { FighterAvatar } from '@/components/fighters';
 import {
+  CraftIcon,
   PaperRibbon,
   PaperSticker,
   PaperSurface,
@@ -28,13 +30,12 @@ import {
 import { WeaponAvatar } from '@/components/weapons';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import type { CharacterName } from '@/types';
-import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
+import { PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT } from '@/utils/fonts';
 import { EASE, MS, SCALE, SPRING } from '@/utils/motion';
 import { FIGHTERS, getFighter } from '@/adventure/data/fighters';
 import { getArmoryWeapon } from '@/adventure/data/armory';
 import { getPassive } from '@/adventure/data/passives';
-import { Heart, TONE } from '@/adventure/components/ui';
 import { STARTER_KITS } from '../data/encounters';
 import {
   SPIRE_MOTION_INSTANT,
@@ -42,6 +43,43 @@ import {
   SpireLightweightBreath,
   SpireTactilePressable,
 } from './SpireMotion';
+
+function isSvgEl(comp: unknown): boolean {
+  return (
+    typeof comp === 'function' ||
+    typeof comp === 'string' ||
+    (typeof comp === 'object' && comp !== null)
+  );
+}
+
+const HAS_SVG_PATH = isSvgEl(Svg) && isSvgEl(Path);
+
+/** Crisp sky-blue cut-paper butterfly grace icon matching `t4_out_01.jpg`. */
+const GraceButterflyIcon: React.FC<{ size?: number }> = ({ size = 15 }) =>
+  HAS_SVG_PATH ? (
+    <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
+      <Svg width={size} height={size} viewBox="0 0 24 24">
+        <Path
+          d="M 12 11 C 9.2 5.4 3.4 4.2 3.2 8.8 C 3 11.4 5.8 13 8.4 13.4 C 5.8 14.2 4.6 16.8 6.4 18.8 C 8.4 20.8 11.2 18.4 12 15.6 C 12.8 18.4 15.6 20.8 17.6 18.8 C 19.4 16.8 18.2 14.2 15.6 13.4 C 18.2 13 21 11.4 20.8 8.8 C 20.6 4.2 14.8 5.4 12 11 Z"
+          fill="#55AAD8"
+          stroke="#2E5E7E"
+          strokeWidth={1.4}
+          strokeLinejoin="round"
+        />
+        <Path
+          d="M 11.4 11 C 9.2 6.8 5 6.1 4.9 9.1 C 4.8 10.6 6.6 11.8 8.8 12.2 Z"
+          fill="#93D2F2"
+        />
+        <Path
+          d="M 12.6 11 C 14.8 6.8 19 6.1 19.1 9.1 C 19.2 10.6 17.4 11.8 15.2 12.2 Z"
+          fill="#78C2EA"
+        />
+        <Path d="M 12 8.2 V 17.4" stroke="#2B4960" strokeWidth={2.1} strokeLinecap="round" />
+      </Svg>
+    </View>
+  ) : (
+    <Icon name="lorc/angel-wings" size={size - 1} color="#3B82B6" noShadow />
+  );
 
 export interface SpireFighterTileProps {
   name: CharacterName;
@@ -94,7 +132,7 @@ export const SpireFighterTile: React.FC<SpireFighterTileProps> = ({
     transform: [{ translateY: liftY.value }, { scale: popScale.value }],
   }));
 
-  const avatarSize = compact ? 30 : 38;
+  const avatarSize = compact ? 33 : 43;
 
   return (
     <Animated.View style={[compact ? st.tileSlotCompact : st.tileSlot, hopStyle]}>
@@ -168,30 +206,30 @@ export const SpireFighterKitCard: React.FC<SpireFighterKitCardProps> = ({
 
   return (
     <View style={st.dossierHost} testID={testID}>
-      {/* Diagonal translucent washi tape pinning both top corners onto the walnut craft board */}
+      {/* Delicate translucent cream corner masking tape seated flush on sharp dossier corners */}
       <WashiTape
         variant="cream"
-        angle={-36}
-        width={48}
-        height={15}
-        opacity={0.9}
+        angle={-38}
+        width={40}
+        height={12}
+        opacity={0.76}
         style={st.tapeTopLeft}
       />
       <WashiTape
         variant="cream"
-        angle={36}
-        width={48}
-        height={15}
-        opacity={0.9}
+        angle={38}
+        width={40}
+        height={12}
+        opacity={0.76}
         style={st.tapeTopRight}
       />
 
       <PaperSurface
         tone="cream"
         elevation="md"
-        radius={14}
-        borderWidth={1.5}
-        borderColor="#D6C4A4"
+        radius={6}
+        borderWidth={1.25}
+        borderColor="#D4BE9A"
         style={st.kitCard}
         contentStyle={st.kitCardContent}
       >
@@ -201,12 +239,12 @@ export const SpireFighterKitCard: React.FC<SpireFighterKitCardProps> = ({
               <Text style={st.kitTitle} numberOfLines={1}>{fighter}</Text>
               <View style={st.kitStats}>
                 <View style={st.statItem} accessibilityLabel={`${kit.maxHearts} Max Hearts`}>
-                  <Heart size={13} />
+                  <CraftIcon name="heart" size={15} />
                   <Text style={st.kitStatText}>{kit.maxHearts} HP</Text>
                 </View>
                 <Text style={st.statDot}>·</Text>
                 <View style={st.statItem} accessibilityLabel={`${kit.startingCoins} Starting Coins`}>
-                  <Icon name="lorc/crown-coin" size={13} color={TONE.coinBright} noShadow />
+                  <CraftIcon name="coin" size={15} />
                   <Text style={st.kitStatText}>{kit.startingCoins}¢</Text>
                 </View>
                 <Text style={st.statDot}>·</Text>
@@ -216,31 +254,29 @@ export const SpireFighterKitCard: React.FC<SpireFighterKitCardProps> = ({
                 </View>
                 <Text style={st.statDot}>·</Text>
                 <View style={st.statItem} accessibilityLabel={`${kit.startingGraces} Starting Graces`}>
-                  <Icon name="lorc/clover" size={13} color={COLORS.tealSurface} noShadow />
+                  <GraceButterflyIcon size={15} />
                   <Text style={st.kitStatText}>{kit.startingGraces} Graces</Text>
                 </View>
               </View>
             </View>
 
-            {/* Dashed-stitched passive callout boxes */}
+            {/* Fine 1px dashed-stitched passive callout boxes with clean inline icons (zero grey pill gutters) */}
             <View style={st.passivesStack}>
               {fighterDef.passives.map(pid => {
                 const passive = getPassive(pid);
                 return (
                   <View key={pid} style={st.passiveCard}>
-                    <View style={st.passiveIconWrap}>
-                      <Icon name={passive.icon} size={15} color={PAPER.walnut} noShadow />
-                    </View>
-                    <View style={st.passiveCopy}>
+                    <View style={st.passiveHeadRow}>
+                      <Icon name={passive.icon} size={14} color={PAPER.walnut} noShadow />
                       <Text style={st.passiveName}>{passive.name}</Text>
-                      <Text style={st.passiveText}>{passive.text}</Text>
                     </View>
+                    <Text style={st.passiveText}>{passive.text}</Text>
                   </View>
                 );
               })}
             </View>
 
-            {/* Starter Weapon section with notched cream ribbon */}
+            {/* Integrated STARTER WEAPON well: flush top cream ribbon tab overlapping stitched warm kraft tray */}
             <View style={st.starterSection}>
               <PaperRibbon
                 label="STARTER WEAPON (LEVEL 2)"
@@ -253,9 +289,8 @@ export const SpireFighterKitCard: React.FC<SpireFighterKitCardProps> = ({
               />
               {w1 ? (
                 <View key={w1.id} style={st.starterStrip}>
-                  <PaperSticker borderPx={2} showShadow>
-                    <WeaponAvatar weapon={w1} size={32} />
-                  </PaperSticker>
+                  <View pointerEvents="none" style={st.starterStripStitch} />
+                  <WeaponAvatar weapon={w1} size={36} />
                   <View style={st.starterCopy}>
                     <Text style={st.starterName} numberOfLines={1}>{w1.name}</Text>
                     <Text style={st.starterDesc} numberOfLines={2}>{w1.shortDescription}</Text>
@@ -266,16 +301,43 @@ export const SpireFighterKitCard: React.FC<SpireFighterKitCardProps> = ({
 
             {showSummitBonus && (
               <View style={st.summitBonusWrap}>
+                {/* Delicate translucent outer-corner masking tape strips clear of icon & single-line text */}
+                <WashiTape
+                  variant="cream"
+                  angle={-42}
+                  width={24}
+                  height={9}
+                  opacity={0.62}
+                  style={st.bonusTapeTL}
+                />
+                <WashiTape
+                  variant="cream"
+                  angle={-42}
+                  width={24}
+                  height={9}
+                  opacity={0.62}
+                  style={st.bonusTapeBR}
+                />
                 <TornBanner
                   testID="spire-setup-evo-bonus"
                   tone="lavender"
-                  tape="cream"
-                  tapePosition="sides"
-                  icon="lorc/crystal-shine"
-                  text="Elites unlock Weapon Evolutions (1 of 3) · Evolutions last +2s longer"
+                  tape={false}
                   contentStyle={st.summitBonusContent}
-                  textStyle={st.summitBonusText}
-                />
+                >
+                  <View style={st.summitBonusStitchBox}>
+                    <View style={st.summitBonusRow}>
+                      <Icon name="lorc/crystal-shine" size={11} color="#5B398C" noShadow />
+                      <Text
+                        style={st.summitBonusText}
+                        numberOfLines={1}
+                        adjustsFontSizeToFit
+                        minimumFontScale={0.78}
+                      >
+                        Elites unlock Weapon Evolutions (1 of 3) · Evolutions last +2s longer
+                      </Text>
+                    </View>
+                  </View>
+                </TornBanner>
               </View>
             )}
           </View>
@@ -443,44 +505,44 @@ const st = StyleSheet.create({
     fontVariant: ['tabular-nums'],
   },
   railScroll: { width: '100%' },
-  railContent: { flexDirection: 'row', gap: 8, paddingVertical: 3, paddingRight: 4 },
+  railContent: { flexDirection: 'row', gap: 7, paddingVertical: 2, paddingRight: 4 },
   railContentCompact: { gap: 6 },
-  railCol: { gap: 8 },
+  railCol: { gap: 7 },
   railColCompact: { gap: 6 },
   tileSlot: { width: 108 },
-  tileSlotCompact: { width: 102 },
+  tileSlotCompact: { width: 98 },
   tileBtn: {
     position: 'relative',
     width: '100%',
-    height: 80,
+    height: 78,
     justifyContent: 'center',
     alignItems: 'center',
-    gap: 3,
-    borderRadius: 12,
-    paddingVertical: 6,
-    paddingHorizontal: 6,
+    gap: 1.5,
+    borderRadius: 10,
+    paddingVertical: 4,
+    paddingHorizontal: 7,
     ...PAPER_SHADOW.sm,
   },
   tileBtnCompact: {
     borderRadius: 10,
-    height: 70,
+    height: 68,
     gap: 2,
     paddingVertical: 4,
     paddingHorizontal: 5,
   },
   tileBtnIdle: {
-    backgroundColor: '#EFE4CE',
-    borderWidth: 1.5,
-    borderBottomWidth: 3.5,
+    backgroundColor: PAPER.cream,
+    borderWidth: 1.4,
+    borderBottomWidth: 3,
     borderColor: '#C5AF8E',
     borderBottomColor: '#9E825D',
   },
   tileBtnSel: {
-    backgroundColor: '#FFF3C4',
+    backgroundColor: '#FBEBB8',
     borderColor: PAPER.gold,
     borderBottomColor: PAPER.goldEdge,
-    borderWidth: 2.5,
-    borderBottomWidth: 4.5,
+    borderWidth: 2.2,
+    borderBottomWidth: 4,
     ...PAPER_SHADOW.md,
   },
   tileInnerRim: {
@@ -489,24 +551,25 @@ const st = StyleSheet.create({
     right: 3.5,
     bottom: 3.5,
     left: 3.5,
-    borderRadius: 8,
-    borderWidth: 1.1,
+    borderRadius: 7.5,
+    borderWidth: 1,
     borderStyle: 'dashed',
   },
   tileInnerRimIdle: {
-    borderColor: 'rgba(138, 108, 72, 0.34)',
+    borderColor: '#BEA889',
   },
   tileInnerRimSel: {
-    borderColor: 'rgba(176, 122, 18, 0.62)',
+    borderColor: '#C08B22',
   },
   tileName: {
     fontFamily: DISPLAY_FONT,
-    fontSize: 11.5,
+    fontSize: 10.8,
     fontWeight: '800',
-    lineHeight: 13.5,
-    letterSpacing: -0.1,
+    lineHeight: 13,
+    letterSpacing: -0.15,
     color: PAPER.ink,
     textAlign: 'center',
+    paddingHorizontal: 2,
     width: '100%',
   },
   tileNameCompact: { fontSize: 11, lineHeight: 13 },
@@ -542,26 +605,26 @@ const st = StyleSheet.create({
   },
   tapeTopLeft: {
     position: 'absolute',
-    top: -6,
-    left: -8,
+    top: -4,
+    left: -7,
     zIndex: 16,
   },
   tapeTopRight: {
     position: 'absolute',
-    top: -6,
-    right: -8,
+    top: -4,
+    right: -7,
     zIndex: 16,
   },
   kitCard: {
     borderBottomWidth: 3.5,
-    borderBottomColor: '#B89F7A',
+    borderBottomColor: '#B2966D',
   },
   kitCardContent: {
-    paddingHorizontal: 14,
-    paddingVertical: 14,
+    paddingHorizontal: 11,
+    paddingVertical: 9.5,
   },
-  kitInner: { gap: 9 },
-  kitTop: { gap: 4 },
+  kitInner: { gap: 6 },
+  kitTop: { gap: 3.5 },
   kitTitle: {
     fontFamily: DISPLAY_FONT,
     fontSize: 20,
@@ -589,70 +652,77 @@ const st = StyleSheet.create({
     fontVariant: ['tabular-nums'],
   },
   passivesStack: {
-    gap: 7,
+    gap: 5,
   },
   passiveCard: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 9,
-    backgroundColor: '#F5ECDC',
-    borderRadius: 10,
-    borderWidth: 1.25,
-    borderStyle: 'dashed',
-    borderColor: '#C5B091',
-    paddingVertical: 8,
-    paddingHorizontal: 10,
-  },
-  passiveIconWrap: {
-    width: 24,
-    height: 24,
+    gap: 1,
+    backgroundColor: PAPER.creamDeep,
     borderRadius: 7,
-    backgroundColor: '#EAE0CA',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: 1,
-    flexShrink: 0,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: '#BEA889',
+    paddingVertical: 5,
+    paddingHorizontal: 8,
   },
-  passiveCopy: {
-    flex: 1,
-    minWidth: 0,
-    gap: 1.5,
+  passiveHeadRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5.5,
   },
   passiveName: {
     fontFamily: DISPLAY_FONT,
-    fontSize: 13,
+    fontSize: 12.2,
     fontWeight: '900',
     color: PAPER.ink,
+    flexShrink: 1,
   },
   passiveText: {
     fontFamily: BODY_FONT,
-    fontSize: 11.5,
+    fontSize: 10.6,
     fontWeight: '600',
+    letterSpacing: -0.15,
     color: PAPER.inkMuted,
-    lineHeight: 16,
+    lineHeight: 14,
+    paddingLeft: 18,
   },
   starterSection: {
-    gap: 5,
-    marginTop: 2,
+    marginTop: 1,
   },
   starterRibbon: {
     alignSelf: 'flex-start',
+    marginBottom: -11,
+    marginLeft: -12,
+    zIndex: 6,
   },
   starterRibbonText: {
-    fontSize: 10.5,
-    letterSpacing: 0.9,
+    fontSize: 10,
+    letterSpacing: 0.8,
     color: PAPER.ink,
   },
   starterStrip: {
+    position: 'relative',
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    backgroundColor: '#EFE3CE',
-    borderRadius: 10,
+    backgroundColor: PAPER.kraftTray,
+    borderRadius: 6,
+    borderTopLeftRadius: 2,
     borderWidth: 1.25,
-    borderColor: '#D5C09F',
+    borderColor: '#CEB692',
+    paddingTop: 14,
+    paddingBottom: 7,
     paddingHorizontal: 10,
-    paddingVertical: 8,
+  },
+  starterStripStitch: {
+    position: 'absolute',
+    top: 3,
+    right: 3,
+    bottom: 3,
+    left: 3,
+    borderRadius: 4,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: 'rgba(158, 127, 86, 0.36)',
   },
   starterCopy: {
     flex: 1,
@@ -670,23 +740,56 @@ const st = StyleSheet.create({
     fontSize: 11.5,
     fontWeight: '600',
     color: PAPER.inkMuted,
-    lineHeight: 15.5,
+    lineHeight: 15,
   },
   summitBonusWrap: {
-    paddingHorizontal: 6,
+    position: 'relative',
     marginTop: 2,
+    marginHorizontal: -4,
+    overflow: 'visible',
+  },
+  bonusTapeTL: {
+    position: 'absolute',
+    top: -1,
+    left: -8,
+    zIndex: 10,
+  },
+  bonusTapeBR: {
+    position: 'absolute',
+    bottom: -1,
+    right: -8,
+    zIndex: 10,
   },
   summitBonusContent: {
-    paddingVertical: 5,
-    paddingHorizontal: 10,
-    gap: 7,
+    paddingVertical: 1.5,
+    paddingHorizontal: 6,
+    justifyContent: 'center',
+  },
+  summitBonusStitchBox: {
+    width: '100%',
+    borderTopWidth: 1,
+    borderBottomWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: '#B29AD6',
+    paddingVertical: 3,
+    paddingHorizontal: 4,
+  },
+  summitBonusRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+    width: '100%',
   },
   summitBonusText: {
+    flexShrink: 1,
     fontFamily: BODY_FONT,
-    fontSize: 11,
-    fontWeight: '800',
+    fontSize: 9.2,
+    fontWeight: '700',
+    letterSpacing: -0.35,
     color: '#3F2768',
-    lineHeight: 15,
+    lineHeight: 13,
+    textAlign: 'center',
   },
 });
 

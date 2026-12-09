@@ -16,6 +16,7 @@ import {
   Text,
   TouchableOpacity,
   View,
+  useWindowDimensions,
 } from 'react-native';
 import Animated, {
   cancelAnimation,
@@ -27,6 +28,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import Icon from '@/components/Icon';
 import {
+  CraftIcon,
   PaperRibbon,
   PaperSticker,
   PaperTextureLayer,
@@ -430,9 +432,12 @@ export const WardrobeUnlockView: React.FC<WardrobeUnlockViewProps> = ({
     [rigId, setSwatch, pulseStage]
   );
 
-  const heroSize = compact ? 104 : 138;
-  const pedestalW = compact ? 176 : 228;
-  const heroHeadroom = Math.max(16, heroSize - Math.round(pedestalW * 0.42 * 0.48) + 6);
+  const { width: winW } = useWindowDimensions();
+  const useThreeCol = items.length === 3 && winW >= 368;
+  const heroSize = compact ? 116 : 204;
+  const pedestalW = compact ? 186 : 248;
+  const heroHeadroom = Math.max(24, heroSize - Math.round(pedestalW * 0.44 * 0.56) + 8);
+  const cosmeticSize = compact ? 52 : useThreeCol ? 64 : 68;
 
   return (
     <View style={st.root} testID={testID}>
@@ -470,9 +475,14 @@ export const WardrobeUnlockView: React.FC<WardrobeUnlockViewProps> = ({
                 tone={allEquipped ? 'teal' : 'gold'}
                 notches="right"
                 size="sm"
-                icon={allEquipped ? 'lorc/checked-shield' : 'delapouite/jester-hat'}
-                label={allEquipped ? 'All Equipped ✓' : 'Equip All'}
-              />
+              >
+                <View style={st.equipAllInner}>
+                  <CraftIcon name={allEquipped ? 'shield' : 'jester'} size={15} />
+                  <Text style={[st.equipAllLabel, allEquipped && st.equipAllLabelOn]}>
+                    {allEquipped ? 'All Equipped ✓' : 'Equip All'}
+                  </Text>
+                </View>
+              </PaperRibbon>
             </TouchableOpacity>
           )}
         </View>
@@ -512,6 +522,7 @@ export const WardrobeUnlockView: React.FC<WardrobeUnlockViewProps> = ({
 
         <PaperRibbon
           tone="cream"
+          arched
           foldedTails
           size="sm"
           style={st.captionRibbon}
@@ -524,7 +535,7 @@ export const WardrobeUnlockView: React.FC<WardrobeUnlockViewProps> = ({
 
       {/* Batched Unlock Cards — tap any item to equip immediately & see live on stage */}
       <View
-        style={[st.grid, items.length === 1 && st.gridSingle]}
+        style={[st.grid, useThreeCol && st.gridThreeCol, items.length === 1 && st.gridSingle]}
         testID="wardrobe-unlock-grid"
       >
         {items.map((item) => {
@@ -545,16 +556,13 @@ export const WardrobeUnlockView: React.FC<WardrobeUnlockViewProps> = ({
               key={item.key}
               style={[
                 st.itemCard,
-                PAPER_SHADOW.md,
+                PAPER_SHADOW.lg,
+                useThreeCol && st.itemCardThreeCol,
                 items.length === 1 && st.itemCardSingle,
                 worn && st.itemCardWorn,
               ]}
             >
-              <PaperTextureLayer tone="navy" opacity={0.45} borderRadius={12} />
-              <View
-                pointerEvents="none"
-                style={[st.itemCardStitch, worn && st.itemCardStitchWorn]}
-              />
+              <PaperTextureLayer tone="navy" opacity={0.55} borderRadius={12} />
               <TouchableOpacity
                 testID={`wardrobe-unlock-card-${item.id}`}
                 onPress={() => handleToggleItem(item)}
@@ -565,13 +573,13 @@ export const WardrobeUnlockView: React.FC<WardrobeUnlockViewProps> = ({
                 style={st.itemCardBody}
               >
                 <View style={st.cardTopMeta}>
-                  <Text style={st.catTag} numberOfLines={1}>
+                  <Text style={[st.catTag, useThreeCol && st.catTagThreeCol]} numberOfLines={1}>
                     {isPairItem && !isPureSameSlotChoice
                       ? `${item.categoryLabel.toUpperCase()} · PICK 1`
                       : item.categoryLabel.toUpperCase()}
                   </Text>
-                  <View style={[st.statusPill, worn && st.statusPillWorn]}>
-                    <Text style={[st.statusPillText, worn && st.statusPillTextWorn]}>
+                  <View style={[st.statusPill, useThreeCol && st.statusPillThreeCol, worn && st.statusPillWorn]}>
+                    <Text style={[st.statusPillText, useThreeCol && st.statusPillTextThreeCol, worn && st.statusPillTextWorn]}>
                       {item.kind === 'emote'
                         ? worn
                           ? '★ PINNED'
@@ -589,7 +597,7 @@ export const WardrobeUnlockView: React.FC<WardrobeUnlockViewProps> = ({
                       item={item.cosmetic}
                       colors={thumbColors}
                       characterId={rigId}
-                      size={compact ? 44 : 54}
+                      size={cosmeticSize}
                     />
                   ) : item.eyeStyle ? (
                     <View style={st.eyeThumbCircle}>
@@ -597,7 +605,7 @@ export const WardrobeUnlockView: React.FC<WardrobeUnlockViewProps> = ({
                         character={charDef}
                         eyeStyle={item.eyeStyle.id}
                         emotion="neutral"
-                        size={compact ? 42 : 50}
+                        size={compact ? 46 : 56}
                         animate={false}
                         lightweight
                         closeup="face"
@@ -606,15 +614,15 @@ export const WardrobeUnlockView: React.FC<WardrobeUnlockViewProps> = ({
                     </View>
                   ) : (
                     <View style={st.emoteThumbBadge}>
-                      <Icon name={item.icon} size={26} color={INK} noShadow />
+                      <Icon name={item.icon} size={28} color={INK} noShadow />
                     </View>
                   )}
                 </View>
 
-                <Text style={st.itemName} numberOfLines={2}>
+                <Text style={[st.itemName, useThreeCol && st.itemNameThreeCol]} numberOfLines={2}>
                   {item.name}
                 </Text>
-                <Text style={st.itemTagline} numberOfLines={2}>
+                <Text style={[st.itemTagline, useThreeCol && st.itemTaglineThreeCol]} numberOfLines={2}>
                   {item.tagline}
                 </Text>
               </TouchableOpacity>
@@ -744,6 +752,21 @@ const st = StyleSheet.create({
   equipAllTouch: {
     alignSelf: 'center',
   },
+  equipAllInner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  equipAllLabel: {
+    fontFamily: DISPLAY_FONT,
+    color: PAPER.ink,
+    fontSize: 12,
+    fontWeight: '900',
+    letterSpacing: 0.4,
+  },
+  equipAllLabelOn: {
+    color: '#FFFFFF',
+  },
   stageCenter: {
     alignItems: 'center',
     justifyContent: 'flex-end',
@@ -753,18 +776,19 @@ const st = StyleSheet.create({
     justifyContent: 'center',
   },
   captionRibbon: {
-    alignSelf: 'center',
-    marginHorizontal: 18,
-    maxWidth: '90%',
+    alignSelf: 'stretch',
+    width: '100%',
+    maxWidth: 420,
+    marginTop: -8,
   },
   caption: {
     flexShrink: 1,
     fontFamily: BODY_FONT,
     color: PAPER.ink,
-    fontSize: 12.5,
+    fontSize: 12,
     fontWeight: '800',
     textAlign: 'center',
-    lineHeight: 16,
+    lineHeight: 15.5,
   },
   grid: {
     flexDirection: 'row',
@@ -772,19 +796,27 @@ const st = StyleSheet.create({
     gap: 10,
     justifyContent: 'center',
   },
+  gridThreeCol: {
+    gap: 7,
+  },
   gridSingle: {
     justifyContent: 'center',
   },
   itemCard: {
     position: 'relative',
     width: '48%',
-    backgroundColor: PAPER.navySurface,
-    borderRadius: 14,
+    backgroundColor: '#223344',
+    borderRadius: 15,
     borderWidth: 2.5,
     borderColor: PAPER.stickerWhite,
     padding: 10,
     gap: 6,
     overflow: 'hidden',
+  },
+  itemCardThreeCol: {
+    width: '31.5%',
+    paddingHorizontal: 7,
+    paddingVertical: 9,
   },
   itemCardSingle: {
     width: '100%',
@@ -793,21 +825,6 @@ const st = StyleSheet.create({
   itemCardWorn: {
     borderColor: '#5EEAD4',
     backgroundColor: '#1E4148',
-  },
-  itemCardStitch: {
-    position: 'absolute',
-    top: 3,
-    right: 3,
-    bottom: 3,
-    left: 3,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderStyle: 'dashed',
-    borderColor: 'rgba(255, 250, 238, 0.22)',
-    zIndex: 1,
-  },
-  itemCardStitchWorn: {
-    borderColor: 'rgba(94, 234, 212, 0.45)',
   },
   itemCardBody: {
     position: 'relative',
@@ -820,7 +837,7 @@ const st = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 4,
+    gap: 3,
   },
   catTag: {
     flexShrink: 1,
@@ -828,15 +845,24 @@ const st = StyleSheet.create({
     color: '#D5DEE8',
     fontSize: 9.5,
     fontWeight: '900',
-    letterSpacing: 0.7,
+    letterSpacing: 0.6,
+  },
+  catTagThreeCol: {
+    fontSize: 8.5,
+    letterSpacing: 0.2,
   },
   statusPill: {
     backgroundColor: PAPER.gold,
     borderRadius: 999,
     borderWidth: 1,
+    borderBottomWidth: 2,
     borderColor: PAPER.goldEdge,
-    paddingHorizontal: 7,
+    paddingHorizontal: 7.5,
     paddingVertical: 2,
+  },
+  statusPillThreeCol: {
+    paddingHorizontal: 5.5,
+    paddingVertical: 1.5,
   },
   statusPillWorn: {
     backgroundColor: PAPER.teal,
@@ -849,18 +875,22 @@ const st = StyleSheet.create({
     fontWeight: '900',
     letterSpacing: 0.4,
   },
+  statusPillTextThreeCol: {
+    fontSize: 8.5,
+    letterSpacing: 0.2,
+  },
   statusPillTextWorn: {
     color: COLORS.canvasWhite,
   },
   thumbWrap: {
-    marginVertical: 3,
+    marginVertical: 4,
     alignItems: 'center',
     justifyContent: 'center',
   },
   eyeThumbCircle: {
-    width: 54,
-    height: 54,
-    borderRadius: 27,
+    width: 60,
+    height: 60,
+    borderRadius: 30,
     backgroundColor: PAPER.cream,
     borderWidth: 2.5,
     borderColor: PAPER.stickerWhite,
@@ -869,9 +899,9 @@ const st = StyleSheet.create({
     overflow: 'hidden',
   },
   emoteThumbBadge: {
-    width: 54,
-    height: 54,
-    borderRadius: 27,
+    width: 60,
+    height: 60,
+    borderRadius: 30,
     backgroundColor: PAPER.gold,
     borderWidth: 2.5,
     borderColor: PAPER.stickerWhite,
@@ -885,12 +915,19 @@ const st = StyleSheet.create({
     fontWeight: '900',
     textAlign: 'center',
   },
+  itemNameThreeCol: {
+    fontSize: 12,
+  },
   itemTagline: {
     fontFamily: BODY_FONT,
     color: '#C7D3DF',
     fontSize: 11,
     lineHeight: 15,
     textAlign: 'center',
+  },
+  itemTaglineThreeCol: {
+    fontSize: 10,
+    lineHeight: 13.5,
   },
   swatchRow: {
     position: 'relative',

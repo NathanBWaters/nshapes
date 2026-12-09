@@ -8,13 +8,13 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import Icon from '@/components/Icon';
+import { CraftIcon } from '@/components/papercraft';
 import { sfx } from '@/audio';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT } from '@/utils/fonts';
 import { BTN_PRESS, EASE, SPRING, STAYS } from '@/utils/motion';
 import type { BeltSlotDescriptor } from '../../ui/evolutionViewModel';
-import { INK } from '../ui';
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
@@ -146,11 +146,9 @@ export const WeaponBeltBanners: React.FC<WeaponBeltBannersProps> = ({
   <>
     {lockedSlotTip && (
       <View style={st.slotMilestoneTip} testID={`${testIdPrefix}-slot-milestone-tip`}>
-        <Icon
-          name={lockedSlotTip.lockKind === 'shop' ? 'lorc/gear-hammer' : 'lorc/belt-buckles'}
-          size={15}
-          color={INK}
-          noShadow
+        <CraftIcon
+          name={lockedSlotTip.lockKind === 'shop' ? 'gear' : 'swords'}
+          size={17}
         />
         <Text style={st.slotMilestoneText}>{lockedSlotTip.tooltip}</Text>
         {lockedSlotTip.lockKind === 'shop' && workshopUnlocked && onOpenWorkshop && (

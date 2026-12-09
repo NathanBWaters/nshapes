@@ -20,6 +20,7 @@ import Animated, {
   withDelay,
   withTiming,
 } from 'react-native-reanimated';
+import { Polygon, Svg } from 'react-native-svg';
 import { WashiTape } from '@/components/papercraft';
 import { useAppActive } from '@/hooks/useAppActive';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
@@ -27,6 +28,10 @@ import { PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { ACCESSIBLE, EASE, MS, STAYS } from '@/utils/motion';
 import type { GuidanceKind } from '../coach';
 import { INK } from './ui';
+
+const HAS_SVG =
+  (typeof Svg === 'function' || (typeof Svg === 'object' && Svg !== null)) &&
+  (typeof Polygon === 'function' || (typeof Polygon === 'object' && Polygon !== null));
 
 /** How each kind of line looks: [paperBg, kraftEdge, speakerTabBg, speakerText] */
 const TONE: Record<GuidanceKind | 'event' | 'foe', [string, string, string, string]> = {
@@ -57,6 +62,8 @@ interface Props {
   compact?: boolean;
   /** Optional line clamp for tight short-landscape stages so bubbles stay strictly inside stage bounds */
   maxTextLines?: number;
+  /** Constrain roomy portrait speech bubble width so the paper sun & sky stay unobstructed */
+  constrained?: boolean;
   /** Optional entrance delay (ms) so opening taunts cleanly trail creature/banner staging */
   enterDelayMs?: number;
   testID?: string;
@@ -70,6 +77,7 @@ const StageBubble: React.FC<Props> = ({
   tail = 'left',
   compact = false,
   maxTextLines,
+  constrained = false,
   enterDelayMs = 0,
   testID,
 }) => {
@@ -139,24 +147,89 @@ const StageBubble: React.FC<Props> = ({
     ],
   }));
 
-  const body = (
-    <>
+  const renderPointedTail = () => {
+    const isVertical = tail === 'down' || tail === 'down-right';
+    const w = compact ? (isVertical ? 12 : 8) : (isVertical ? 16 : 10);
+    const h = compact ? (isVertical ? 9 : 11) : (isVertical ? 12 : 14);
+    if (!HAS_SVG) {
+      return (
+        <View
+          testID="stage-bubble-tail"
+          style={[
+            st.tailFallback,
+            compact && st.tailCompact,
+            compact ? TAIL_COMPACT_STYLE[tail] : TAIL_STYLE[tail],
+            { backgroundColor: bg, borderColor: edge },
+          ]}
+        />
+      );
+    }
+    const pts =
+      tail === 'down-right'
+        ? `1,0 ${w - 1},0 ${Math.round(w * 0.72)},${h - 1}`
+        : tail === 'down'
+          ? `1,0 ${w - 1},0 ${Math.round(w * 0.28)},${h - 1}`
+          : tail === 'right'
+            ? `0,1 ${w - 1},${Math.round(h * 0.5)} 0,${h - 1}`
+            : `${w},1 1,${Math.round(h * 0.5)} ${w},${h - 1}`;
+    const shadowPts =
+      tail === 'down-right'
+        ? `2,1 ${w},1 ${Math.round(w * 0.76)},${h}`
+        : tail === 'down'
+          ? `2,1 ${w},1 ${Math.round(w * 0.34)},${h}`
+          : tail === 'right'
+            ? `1,2 ${w},${Math.round(h * 0.54)} 1,${h}`
+            : `${w},2 2,${Math.round(h * 0.54)} ${w},${h}`;
+    return (
       <View
         testID="stage-bubble-tail"
+        pointerEvents="none"
         style={[
-          st.tail,
-          compact && st.tailCompact,
-          compact ? TAIL_COMPACT_STYLE[tail] : TAIL_STYLE[tail],
-          { backgroundColor: bg, borderColor: edge },
+          st.tailSvgWrap,
+          compact ? TAIL_SVG_COMPACT_POS[tail] : TAIL_SVG_POS[tail],
+          { width: w, height: h },
         ]}
-      />
-      {/* Translucent kraft/cream washi tape pinning roomy speech placards (matching t1_out_04.jpg) */}
+      >
+        <Svg width={w} height={h} viewBox={`0 0 ${w} ${h}`}>
+          <Polygon points={shadowPts} fill="rgba(54, 41, 32, 0.22)" />
+          <Polygon points={pts} fill={bg} stroke={edge} strokeWidth={1.5} strokeLinejoin="round" />
+        </Svg>
+      </View>
+    );
+  };
+
+  const body = (
+    <>
+      {/* Chamfered octagonal cut-paper speech placard backing (t1_out_03.jpg / t1_out_04.jpg) */}
+      {HAS_SVG && (
+        <View pointerEvents="none" style={st.octagonBacking}>
+          <Svg width="100%" height="100%" viewBox="0 0 200 60" preserveAspectRatio="none">
+            <Polygon
+              points="10,4 195,4 200,10 200,55 195,60 10,60 4,55 4,10"
+              fill="rgba(54, 41, 32, 0.18)"
+            />
+            <Polygon
+              points="7,1.5 192,1.5 198,8 198,50.5 192,57 7,57 1.5,50.5 1.5,8"
+              fill={bg}
+              stroke={edge}
+              strokeWidth={1.8}
+              strokeLinejoin="round"
+            />
+            <Polygon
+              points="9,3.2 190,3.2 195.8,9 195.8,11 190,5.2 9,5.2 3.2,11 3.2,9"
+              fill="rgba(255, 253, 245, 0.58)"
+            />
+          </Svg>
+        </View>
+      )}
+      {renderPointedTail()}
+      {/* Subtle translucent cream/kraft washi tape pinning roomy speech placards */}
       {!compact && (
         <WashiTape
           variant={foeSide ? 'cream' : 'kraft'}
-          width={32}
-          height={10}
-          angle={foeSide ? -28 : 26}
+          width={30}
+          height={9}
+          angle={foeSide ? -26 : 24}
           opacity={0.78}
           style={foeSide ? st.tapeTopLeft : st.tapeTopRight}
         />
@@ -186,6 +259,17 @@ const StageBubble: React.FC<Props> = ({
   );
 
   const spokenA11y = speaker ? `${speaker} says: ${text}` : text;
+  const bubbleSurfaceStyle = HAS_SVG
+    ? st.bubbleOctagon
+    : { backgroundColor: bg, borderColor: edge };
+
+  const bubbleStyleList = [
+    st.bubble,
+    compact && st.bubbleCompact,
+    constrained && !compact && (foeSide ? st.bubbleConstrainedFoe : st.bubbleConstrainedHero),
+    foeSide && st.bubbleRight,
+    bubbleSurfaceStyle,
+  ];
 
   return (
     <Animated.View style={[st.wrap, animStyle]}>
@@ -194,7 +278,7 @@ const StageBubble: React.FC<Props> = ({
           testID={testID}
           onPress={onPress}
           activeOpacity={0.85}
-          style={[st.bubble, compact && st.bubbleCompact, foeSide && st.bubbleRight, { backgroundColor: bg, borderColor: edge }]}
+          style={bubbleStyleList}
           accessibilityRole="button"
           accessibilityLabel={`${spokenA11y} Tap to dismiss`}
         >
@@ -203,7 +287,7 @@ const StageBubble: React.FC<Props> = ({
       ) : (
         <View
           testID={testID}
-          style={[st.bubble, compact && st.bubbleCompact, foeSide && st.bubbleRight, { backgroundColor: bg, borderColor: edge }]}
+          style={bubbleStyleList}
           accessibilityLabel={spokenA11y}
         >
           {body}
@@ -216,6 +300,7 @@ const StageBubble: React.FC<Props> = ({
 const st = StyleSheet.create({
   wrap: { alignSelf: 'stretch', flexShrink: 1, minWidth: 0, maxWidth: '100%' },
   bubble: {
+    position: 'relative',
     alignSelf: 'flex-start',
     flexShrink: 1,
     minWidth: 0,
@@ -223,24 +308,43 @@ const st = StyleSheet.create({
     borderWidth: 1.5,
     borderBottomWidth: 3,
     borderRadius: 10,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
+    paddingHorizontal: 13,
+    paddingVertical: 6.5,
     gap: 2,
     overflow: 'visible',
     ...PAPER_SHADOW.sm,
+  },
+  bubbleOctagon: {
+    backgroundColor: 'transparent',
+    borderWidth: 0,
+    borderBottomWidth: 0,
+    borderRadius: 0,
+    shadowOpacity: 0,
+    elevation: 0,
   },
   bubbleCompact: {
     alignSelf: 'flex-start',
     borderWidth: 1.5,
     borderBottomWidth: 2,
     borderRadius: 8,
-    paddingHorizontal: 7,
-    paddingVertical: 2.5,
+    paddingHorizontal: 9,
+    paddingVertical: 3.5,
     marginLeft: 4,
     gap: 1,
   },
+  bubbleConstrainedHero: {
+    maxWidth: '58%',
+  },
+  bubbleConstrainedFoe: {
+    maxWidth: '58%',
+  },
   bubbleRight: { alignSelf: 'flex-end', marginLeft: 0, marginRight: 4 },
-  tail: { position: 'absolute', width: 10, height: 10, transform: [{ rotate: '45deg' }] },
+  octagonBacking: {
+    ...StyleSheet.absoluteFillObject,
+    zIndex: 0,
+  },
+  tailSvgWrap: { position: 'absolute', zIndex: 1 },
+  tailFallback: { position: 'absolute', width: 10, height: 10, transform: [{ rotate: '45deg' }] },
   tailCompact: { width: 7, height: 7 },
   tailLeft: { left: -6, top: 12, borderLeftWidth: 1.5, borderBottomWidth: 1.5 },
   tailDown: { left: 22, bottom: -6.5, borderRightWidth: 1.5, borderBottomWidth: 3 },
@@ -250,23 +354,35 @@ const st = StyleSheet.create({
   tailCompactDown: { left: 14, bottom: -5, borderRightWidth: 1.5, borderBottomWidth: 2 },
   tailCompactRight: { right: -4.5, top: 9, borderRightWidth: 1.5, borderTopWidth: 1.5 },
   tailCompactDownRight: { right: 16, bottom: -5, borderRightWidth: 1.5, borderBottomWidth: 2 },
-  tapeTopLeft: { position: 'absolute', top: -5, left: -8, zIndex: 4 },
-  tapeTopRight: { position: 'absolute', top: -5, right: -8, zIndex: 4 },
+  tailSvgLeft: { left: -8, top: 10 },
+  tailSvgDown: { left: 20, bottom: -9 },
+  tailSvgRight: { right: -8, top: 10 },
+  tailSvgDownRight: { right: 22, bottom: -9 },
+  tailSvgCompactLeft: { left: -6, top: 7 },
+  tailSvgCompactDown: { left: 14, bottom: -7 },
+  tailSvgCompactRight: { right: -6, top: 7 },
+  tailSvgCompactDownRight: { right: 16, bottom: -7 },
+  tapeTopLeft: { position: 'absolute', top: -4, left: -7, zIndex: 4 },
+  tapeTopRight: { position: 'absolute', top: -4, right: -7, zIndex: 4 },
   speakerTab: {
+    position: 'relative',
+    zIndex: 3,
     alignSelf: 'flex-start',
-    borderRadius: 5,
-    paddingHorizontal: 6,
+    borderRadius: 4,
+    paddingHorizontal: 7,
     paddingVertical: 1.5,
-    marginTop: -11,
+    marginTop: -12,
     marginBottom: 1,
     borderWidth: 1,
-    borderColor: 'rgba(54, 41, 32, 0.25)',
+    borderBottomWidth: 2,
+    borderColor: 'rgba(54, 41, 32, 0.24)',
+    borderBottomColor: 'rgba(42, 24, 14, 0.36)',
     ...PAPER_SHADOW.sm,
   },
   speakerTabCompact: {
     marginTop: 0,
     marginBottom: 0.5,
-    paddingHorizontal: 4.5,
+    paddingHorizontal: 5,
     paddingVertical: 0.5,
     borderRadius: 4,
   },
@@ -281,7 +397,7 @@ const st = StyleSheet.create({
     textTransform: 'uppercase',
   },
   speakerCompact: { fontSize: 8, lineHeight: 9.5, letterSpacing: 0.45 },
-  text: { flexShrink: 1, fontSize: 12.5, lineHeight: 15.5, fontWeight: '800', color: INK },
+  text: { position: 'relative', zIndex: 2, flexShrink: 1, fontSize: 12.5, lineHeight: 15.5, fontWeight: '800', color: INK },
   textWithTab: { paddingTop: 0.5 },
   textCompact: { fontSize: 10, lineHeight: 12, fontWeight: '800' },
 });
@@ -298,6 +414,20 @@ const TAIL_COMPACT_STYLE = {
   down: st.tailCompactDown,
   right: st.tailCompactRight,
   'down-right': st.tailCompactDownRight,
+} as const;
+
+const TAIL_SVG_POS = {
+  left: st.tailSvgLeft,
+  down: st.tailSvgDown,
+  right: st.tailSvgRight,
+  'down-right': st.tailSvgDownRight,
+} as const;
+
+const TAIL_SVG_COMPACT_POS = {
+  left: st.tailSvgCompactLeft,
+  down: st.tailSvgCompactDown,
+  right: st.tailSvgCompactRight,
+  'down-right': st.tailSvgCompactDownRight,
 } as const;
 
 export default StageBubble;

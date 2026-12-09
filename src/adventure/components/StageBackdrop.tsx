@@ -30,6 +30,8 @@ export interface StageBackdropProps {
   groundColor: string;
   inkColor?: string;
   compact?: boolean;
+  /** Hide the inner bottom corrugated lip when the adjacent `stageApron` renders the shared corrugated seam behind overlapping weapon tiles. */
+  hideBottomLip?: boolean;
 }
 
 /**
@@ -50,6 +52,7 @@ const StageBackdrop: React.FC<StageBackdropProps> = ({
   skyColor,
   inkColor = PAPER.ink,
   compact = false,
+  hideBottomLip = false,
 }) => {
   const source = BIOME_BACKDROP_ASSETS[biomeId] ?? BIOME_BACKDROP_ASSETS.meadow;
   const tune = BIOME_VEIL_TUNE[biomeId] ?? BIOME_VEIL_TUNE.meadow;
@@ -57,7 +60,7 @@ const StageBackdrop: React.FC<StageBackdropProps> = ({
   const gradSunId = `stageDioramaSun-${biomeId}`;
   const gradSideId = `stageDioramaSide-${biomeId}`;
   const sunKiss = compact ? tune.sunKiss + 0.02 : tune.sunKiss;
-  const lipHeight = compact ? 5 : 7;
+  const lipHeight = compact ? 7 : 10;
 
   return (
     <View
@@ -105,10 +108,13 @@ const StageBackdrop: React.FC<StageBackdropProps> = ({
         <Rect x="0" y="0" width="400" height="100" fill={`url(#${gradSideId})`} />
       </Svg>
 
-      {/* Crisp bottom corrugated-cardboard diorama stage lip separating stage from board */}
-      <View style={[st.corrugatedEdge, { height: lipHeight }]}>
-        <CorrugatedStrip height={lipHeight} />
-      </View>
+      {/* Crisp thick corrugated-cardboard diorama stage lip separating planks from theater apron */}
+      {!hideBottomLip && (
+        <View style={[st.corrugatedEdge, { height: lipHeight }]}>
+          <CorrugatedStrip height={lipHeight} />
+          <View pointerEvents="none" style={st.corrugatedCatchlight} />
+        </View>
+      )}
     </View>
   );
 };
@@ -125,8 +131,18 @@ const st = StyleSheet.create({
     right: 0,
     bottom: 0,
     overflow: 'hidden',
-    borderTopWidth: 1,
-    borderTopColor: 'rgba(84, 60, 34, 0.55)',
+    borderTopWidth: 1.5,
+    borderTopColor: 'rgba(66, 42, 20, 0.72)',
+    borderBottomWidth: 1.5,
+    borderBottomColor: 'rgba(46, 28, 12, 0.65)',
+  },
+  corrugatedCatchlight: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 1,
+    backgroundColor: 'rgba(255, 244, 218, 0.34)',
   },
 });
 

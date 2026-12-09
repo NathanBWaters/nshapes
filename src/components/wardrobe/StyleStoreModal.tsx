@@ -12,7 +12,7 @@
  *  - Strict guardrails: registered IconName keys only, zero PostHog calls,
  *    zero raw OS emojis, zero active frame loops when closed.
  */
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   Image,
   Platform,
@@ -33,14 +33,16 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Circle, Path, Svg } from 'react-native-svg';
+import { Circle, Defs, Ellipse, LinearGradient, Path, Polygon, RadialGradient, Rect, Stop, Svg } from 'react-native-svg';
 import Icon, { type IconName } from '@/components/Icon';
 import { MotionModal } from '@/components/MotionModal';
 import {
   CardboardShadowbox,
+  CraftIcon,
   PaperRibbon,
   PaperStandee,
   PaperTextureLayer,
+  type CraftIconName,
 } from '@/components/papercraft';
 import { BIOME_BACKDROP_ASSETS } from '@/adventure/components/StageBackdrop';
 import type { BiomeId } from '@/adventure/types';
@@ -116,13 +118,14 @@ interface StoreTabMeta {
   id: StoreTabId;
   label: string;
   icon: IconName;
+  craftIcon?: CraftIconName;
 }
 
 const OUTFIT_TABS: readonly StoreTabMeta[] = [
-  { id: 'hat', label: 'Hats', icon: 'delapouite/jester-hat' },
-  { id: 'eyewear', label: 'Shades', icon: 'lorc/spectacles' },
-  { id: 'neck', label: 'Neck', icon: 'lorc/gem-pendant' },
-  { id: 'outfit', label: 'Outfits', icon: 'lorc/angel-outfit' },
+  { id: 'hat', label: 'Hats', icon: 'delapouite/jester-hat', craftIcon: 'hat' },
+  { id: 'eyewear', label: 'Shades', icon: 'lorc/spectacles', craftIcon: 'shades' },
+  { id: 'neck', label: 'Neck', icon: 'lorc/gem-pendant', craftIcon: 'scarf' },
+  { id: 'outfit', label: 'Outfits', icon: 'lorc/angel-outfit', craftIcon: 'tunic' },
   { id: 'cape', label: 'Capes', icon: 'lorc/angel-wings' },
   { id: 'prop', label: 'Props', icon: 'lorc/crystal-wand' },
 ];
@@ -191,6 +194,25 @@ const THREE_D_TAP_CYCLE: readonly AxolotlClipId[] = [
   'sleepy',
 ];
 
+const THREE_D_PRIMARY_POSE_IDS: readonly {
+  id: AxolotlClipId;
+  label: string;
+}[] = [
+  { id: 'idle', label: 'Idle' },
+  { id: 'cheer', label: 'Happy' },
+  { id: 'hurt', label: 'Hit' },
+  { id: 'victory_boogie', label: 'Win' },
+];
+
+const THREE_D_PRIMARY_CLIP_SET = new Set<AxolotlClipId>(
+  THREE_D_PRIMARY_POSE_IDS.map((p) => p.id)
+);
+
+const THREE_D_SECONDARY_CLIPS = THREE_D_CLIPS.filter((c) => !THREE_D_PRIMARY_CLIP_SET.has(c.id));
+const THREE_D_SECONDARY_EMOTES = THREE_D_EMOTE_CLIPS.filter(
+  (c) => !THREE_D_PRIMARY_CLIP_SET.has(c.id)
+);
+
 const INK = PAPER.ink;
 
 /** Biome paper-cut diorama backdrop paired with each playable fighter inside the shadowbox stage. */
@@ -218,6 +240,368 @@ const BIOME_BACKDROP_SKY: Readonly<Record<BiomeId, string>> = {
   canyon: '#F3DFC8',
   peaks: '#DCEAF5',
   summit: '#CFD8EA',
+};
+
+function isSvgComp(comp: unknown): boolean {
+  return (
+    typeof comp === 'function' ||
+    typeof comp === 'string' ||
+    (typeof comp === 'object' && comp !== null)
+  );
+}
+
+const HAS_DIORAMA_SVG =
+  isSvgComp(Svg) && isSvgComp(Path) && isSvgComp(Polygon) && isSvgComp(Rect);
+const HAS_DIORAMA_CIRCLE = isSvgComp(Circle);
+const HAS_DIORAMA_ELLIPSE = isSvgComp(Ellipse);
+const HAS_DIORAMA_GRAD =
+  isSvgComp(Defs) && isSvgComp(LinearGradient) && isSvgComp(RadialGradient) && isSvgComp(Stop);
+
+/**
+ * Tactile scalloped gold lower awning edge tucked directly beneath the `STYLE`
+ * header banner (`t4_out_07.jpg`).
+ */
+const StyleHeaderScallops: React.FC = () => {
+  if (!HAS_DIORAMA_SVG) return null;
+  const count = 20;
+  const step = 360 / count;
+  const fillParts: string[] = ['M 0 0 L 360 0 L 360 2'];
+  const edgeParts: string[] = [];
+  for (let idx = count - 1; idx >= 0; idx--) {
+    const x1 = idx * step;
+    const xm = x1 + step * 0.5;
+    fillParts.push(`Q ${xm.toFixed(1)} 9.5 ${x1.toFixed(1)} 2`);
+  }
+  fillParts.push('Z');
+  for (let idx = 0; idx < count; idx++) {
+    const x0 = idx * step;
+    const x1 = (idx + 1) * step;
+    const xm = x0 + step * 0.5;
+    if (idx === 0) edgeParts.push(`M ${x0.toFixed(1)} 2`);
+    edgeParts.push(`Q ${xm.toFixed(1)} 9.5 ${x1.toFixed(1)} 2`);
+  }
+  return (
+    <View pointerEvents="none" style={st.headerScallopWrap}>
+      <Svg width="100%" height={8} viewBox="0 0 360 10" preserveAspectRatio="none">
+        <Path d={fillParts.join(' ')} fill="#1D140E" fillOpacity={0.32} transform="translate(0, 1.4)" />
+        <Path d={fillParts.join(' ')} fill={PAPER.gold} />
+        <Path d={edgeParts.join(' ')} fill="none" stroke={PAPER.goldEdge} strokeWidth={1.6} />
+      </Svg>
+    </View>
+  );
+};
+
+/**
+ * Tactile 3D tabletop studio turntable plinth rendered inside the recessed
+ * shadowbox when 3D mode is active (Plate 14b), giving the 3D figurine a
+ * layered wooden/cardboard pedestal, warm studio vignette, and ground shadow.
+ */
+const ThreeDTurntablePlinth: React.FC = () => {
+  const rawId = useId();
+  const safeId = rawId.replace(/[^a-zA-Z0-9_-]/g, '');
+  if (!HAS_DIORAMA_SVG) return null;
+  return (
+    <View pointerEvents="none" style={st.scenerySvgWrap}>
+      <Svg width="100%" height="100%" viewBox="0 0 180 120" preserveAspectRatio="xMidYMid slice">
+        {HAS_DIORAMA_GRAD && (
+          <Defs>
+            <LinearGradient id={`tt-sky-${safeId}`} x1="0" y1="0" x2="0" y2="1">
+              <Stop offset="0" stopColor="#DCEEF8" />
+              <Stop offset="0.62" stopColor="#EAF2E6" />
+              <Stop offset="1" stopColor="#DFD0B5" />
+            </LinearGradient>
+            <RadialGradient id={`tt-vig-${safeId}`} cx="50%" cy="46%" r="68%">
+              <Stop offset="0" stopColor="#FFF8E8" stopOpacity={0.18} />
+              <Stop offset="0.65" stopColor="#D6C09E" stopOpacity={0.12} />
+              <Stop offset="1" stopColor="#947855" stopOpacity={0.34} />
+            </RadialGradient>
+            <LinearGradient id={`tt-rim-${safeId}`} x1="0" y1="0" x2="1" y2="0">
+              <Stop offset="0" stopColor="#7A562E" />
+              <Stop offset="0.25" stopColor="#C4965C" />
+              <Stop offset="0.52" stopColor="#E2B980" />
+              <Stop offset="0.82" stopColor="#9E7340" />
+              <Stop offset="1" stopColor="#6D4B26" />
+            </LinearGradient>
+            <LinearGradient id={`tt-top-${safeId}`} x1="0" y1="0" x2="0" y2="1">
+              <Stop offset="0" stopColor="#F5E5C6" />
+              <Stop offset="1" stopColor="#D7B47F" />
+            </LinearGradient>
+          </Defs>
+        )}
+        {/* Soft Paper Mario pastel-sky + sage hill diorama backdrop behind turntable */}
+        <Rect
+          x={0}
+          y={0}
+          width={180}
+          height={120}
+          fill={HAS_DIORAMA_GRAD ? `url(#tt-sky-${safeId})` : '#DCEEF7'}
+        />
+        {/* Puffy distant cut-paper studio clouds */}
+        <Path
+          d="M 16 26 Q 16 18 25 18 Q 30 12 40 15 Q 48 15 51 21 Q 58 21 58 26 Z"
+          fill="#FAF8F2"
+          fillOpacity={0.86}
+        />
+        <Path
+          d="M 124 24 Q 124 17 132 17 Q 137 12 146 14 Q 154 14 157 20 Q 164 20 164 24 Z"
+          fill="#FAF8F2"
+          fillOpacity={0.82}
+        />
+        {/* Soft layered sage paper hills behind studio shelf */}
+        <Path d="M -8 78 Q 48 52 106 72 Q 148 56 188 74 L 188 94 L -8 94 Z" fill="#B5CFA0" />
+        <Path d="M -8 86 Q 62 68 128 84 Q 158 76 188 86 L 188 102 L -8 102 Z" fill="#9BBD86" />
+        {/* Warm tabletop studio floor shelf */}
+        <Rect x={0} y={84} width={180} height={36} fill="#DECAA9" />
+        <Path d="M 0 84 H 180" stroke="#B79E79" strokeOpacity={0.65} strokeWidth={1.1} />
+        {/* Soft studio vignette frame */}
+        {HAS_DIORAMA_GRAD && <Rect x={0} y={0} width={180} height={120} fill={`url(#tt-vig-${safeId})`} />}
+        {/* Deep floor shadow under turntable */}
+        {HAS_DIORAMA_ELLIPSE && (
+          <Ellipse cx={90} cy={104} rx={64} ry={12} fill="#362413" fillOpacity={0.34} />
+        )}
+        {/* Cylindrical layered cardboard/wood turntable wall */}
+        <Path
+          d="M 32 90 L 32 100 A 58 11 0 0 0 148 100 L 148 90 Z"
+          fill={HAS_DIORAMA_GRAD ? `url(#tt-rim-${safeId})` : '#A87D49'}
+          stroke="#5C3D1E"
+          strokeWidth={1.3}
+        />
+        {/* Subtle 360-degree turntable rim tick notches */}
+        <Path
+          d="M 52 94 V 100 M 70 97 V 103 M 90 98 V 104 M 110 97 V 103 M 128 94 V 100"
+          stroke="#5C3D1E"
+          strokeOpacity={0.42}
+          strokeWidth={1.2}
+          strokeLinecap="round"
+        />
+        {/* Wooden/cardboard turntable top deck + stitched rim + figurine ground contact shadow */}
+        {HAS_DIORAMA_ELLIPSE && (
+          <>
+            <Ellipse
+              cx={90}
+              cy={90}
+              rx={58}
+              ry={11}
+              fill={HAS_DIORAMA_GRAD ? `url(#tt-top-${safeId})` : '#E5C694'}
+              stroke="#6E4B24"
+              strokeWidth={1.3}
+            />
+            <Ellipse
+              cx={90}
+              cy={90}
+              rx={50}
+              ry={8.2}
+              fill="none"
+              stroke="#8E6638"
+              strokeOpacity={0.55}
+              strokeWidth={1}
+              strokeDasharray="4 3"
+            />
+            <Ellipse cx={90} cy={90.5} rx={30} ry={5.6} fill="#3B2612" fillOpacity={0.32} />
+          </>
+        )}
+      </Svg>
+    </View>
+  );
+};
+
+/**
+ * Rich layered cut-paper diorama scenery rendered inside the 3-step recessed
+ * `<CardboardShadowbox>` so each fighter stands in a tactile paper-cut world
+ * (Penguin = layered icebergs + drifting ice floes + puffy paper clouds,
+ * Tabby = sunlit meadow hills + origami pines + sun, Axolotl = pastel coral pond, etc.).
+ */
+const ShadowboxBiomeScenery: React.FC<{ biome: BiomeId }> = ({ biome }) => {
+  if (!HAS_DIORAMA_SVG) return null;
+
+  return (
+    <View pointerEvents="none" style={st.scenerySvgWrap}>
+      <Svg width="100%" height="100%" viewBox="0 0 180 140" preserveAspectRatio="xMidYMid slice">
+        {biome === 'peaks' && (
+          <>
+            {/* Crisp pale-arctic sky */}
+            <Rect x={0} y={0} width={180} height={140} fill="#DCECF6" />
+            {/* Puffy cut-paper clouds with cast shadow */}
+            <Path
+              d="M 10 30 Q 10 20 20 20 Q 25 11 36 14 Q 44 13 48 21 Q 56 21 56 30 Z"
+              fill="#9EBBD0"
+              fillOpacity={0.36}
+              transform="translate(1.5, 2.5)"
+            />
+            <Path
+              d="M 10 30 Q 10 20 20 20 Q 25 11 36 14 Q 44 13 48 21 Q 56 21 56 30 Z"
+              fill="#FAF9F5"
+              stroke="#C5D9E6"
+              strokeWidth={1}
+            />
+            <Path
+              d="M 122 28 Q 122 19 132 19 Q 138 11 149 14 Q 158 14 162 21 Q 170 22 170 28 Z"
+              fill="#9EBBD0"
+              fillOpacity={0.36}
+              transform="translate(1.5, 2.5)"
+            />
+            <Path
+              d="M 122 28 Q 122 19 132 19 Q 138 11 149 14 Q 158 14 162 21 Q 170 22 170 28 Z"
+              fill="#FAF9F5"
+              stroke="#C5D9E6"
+              strokeWidth={1}
+            />
+            {/* Distant pale glacial peaks */}
+            <Polygon points="-6,94 26,48 56,94" fill="#BDD8EA" />
+            <Polygon points="26,48 42,94 56,94" fill="#9DC0D7" />
+            <Polygon points="114,94 148,42 186,94" fill="#BDD8EA" />
+            <Polygon points="148,42 168,94 186,94" fill="#9DC0D7" />
+            {/* Mid-ground sculpted origami icebergs */}
+            <Polygon points="-4,98 18,58 46,98" fill="#EFF7FC" stroke="#B6D1E2" strokeWidth={1} />
+            <Polygon points="18,58 32,98 46,98" fill="#B5D4E7" />
+            <Polygon points="132,98 160,54 186,98" fill="#EFF7FC" stroke="#B6D1E2" strokeWidth={1} />
+            <Polygon points="160,54 174,98 186,98" fill="#B5D4E7" />
+            {/* Cool arctic water band + soft wave ridge */}
+            <Rect x={0} y={92} width={180} height={48} fill="#89BDD6" />
+            <Path d="M 0 104 Q 45 99 90 104 Q 135 109 180 104 L 180 140 L 0 140 Z" fill="#A5D2E6" />
+            {/* Drifting left & right cut-paper ice floes with crisp thickness edge */}
+            <Path d="M -6 112 L 38 109 L 44 117 L -6 119 Z" fill="#6D9FB8" />
+            <Path d="M -6 108 L 37 105 L 43 112 L -6 114 Z" fill="#F5FAFD" stroke="#BED8E7" strokeWidth={1} />
+            <Path d="M 136 111 L 186 108 L 186 118 L 132 117 Z" fill="#6D9FB8" />
+            <Path d="M 137 107 L 186 104 L 186 113 L 133 112 Z" fill="#F5FAFD" stroke="#BED8E7" strokeWidth={1} />
+            {/* Center foreground arctic ice floe stage beneath fighter */}
+            <Path d="M 28 128 Q 90 119 152 128 L 146 138 Q 90 141 34 138 Z" fill="#6E9FB8" />
+            <Path
+              d="M 26 124 Q 90 115 154 124 L 146 133 Q 90 137 34 133 Z"
+              fill="#F8FCFE"
+              stroke="#BBD6E6"
+              strokeWidth={1.1}
+            />
+          </>
+        )}
+
+        {biome === 'meadow' && (
+          <>
+            <Rect x={0} y={0} width={180} height={140} fill="#DCEEF7" />
+            {/* Warm sunlit cut-paper sun */}
+            {HAS_DIORAMA_CIRCLE && (
+              <>
+                <Circle cx={32} cy={28} r={16} fill="#FEF3C7" fillOpacity={0.75} />
+                <Circle cx={32} cy={28} r={11} fill="#F9D56E" stroke="#E0A930" strokeWidth={1.1} />
+              </>
+            )}
+            {/* Puffy white paper cloud */}
+            <Path
+              d="M 114 30 Q 114 21 124 21 Q 130 13 141 16 Q 150 16 154 22 Q 163 23 163 30 Z"
+              fill="#9DB9CC"
+              fillOpacity={0.34}
+              transform="translate(1.5, 2.5)"
+            />
+            <Path
+              d="M 114 30 Q 114 21 124 21 Q 130 13 141 16 Q 150 16 154 22 Q 163 23 163 30 Z"
+              fill="#FBF8F0"
+              stroke="#C9DCE8"
+              strokeWidth={1}
+            />
+            {/* Layered cut-paper rolling hills with soft shadows */}
+            <Path d="M -8 98 Q 48 64 106 90 Q 146 72 188 94 L 188 140 L -8 140 Z" fill="#A4C995" />
+            <Path d="M -8 104 Q 62 82 126 102 Q 158 92 188 104 L 188 140 L -8 140 Z" fill="#7CA672" fillOpacity={0.38} transform="translate(0, -2.5)" />
+            <Path d="M -8 104 Q 62 82 126 102 Q 158 92 188 104 L 188 140 L -8 140 Z" fill="#89B67B" />
+            {/* Left & right origami paper pines */}
+            <Rect x={19} y={92} width={5} height={15} fill="#7A5230" />
+            <Polygon points="21.5,56 7,94 36,94" fill="#4E7E51" stroke="#365A38" strokeWidth={0.9} />
+            <Polygon points="21.5,56 21.5,94 36,94" fill="#3B663E" />
+            <Rect x={154} y={90} width={5} height={16} fill="#7A5230" />
+            <Polygon points="156.5,50 140,92 173,92" fill="#4E7E51" stroke="#365A38" strokeWidth={0.9} />
+            <Polygon points="156.5,50 156.5,92 173,92" fill="#3B663E" />
+            {/* Foreground sunlit clover meadow hill */}
+            <Path d="M -6 116 Q 90 103 186 116 L 186 140 L -6 140 Z" fill="#BBD8A2" stroke="#9EC084" strokeWidth={1.1} />
+          </>
+        )}
+
+        {biome === 'woods' && (
+          <>
+            <Rect x={0} y={0} width={180} height={140} fill="#D8EAE0" />
+            <Path
+              d="M 22 28 Q 22 19 32 19 Q 38 12 49 15 Q 58 15 62 22 Q 69 22 69 28 Z"
+              fill="#FBF8F0"
+              stroke="#BDD4C6"
+              strokeWidth={1}
+            />
+            {/* Misty pine silhouette ridge */}
+            <Path d="M -6 96 Q 54 68 118 88 Q 152 72 186 92 L 186 140 L -6 140 Z" fill="#8CB393" />
+            {/* Multi-tiered origami woodland evergreens */}
+            <Rect x={18} y={92} width={5} height={18} fill="#6B4628" />
+            <Polygon points="20.5,42 5,78 36,78" fill="#467652" />
+            <Polygon points="20.5,60 3,96 38,96" fill="#3B6846" />
+            <Polygon points="20.5,42 20.5,96 38,96" fill="#2D5237" fillOpacity={0.55} />
+            <Rect x={153} y={90} width={5} height={18} fill="#6B4628" />
+            <Polygon points="155.5,38 140,74 171,74" fill="#467652" />
+            <Polygon points="155.5,58 138,94 173,94" fill="#3B6846" />
+            <Polygon points="155.5,38 155.5,94 173,94" fill="#2D5237" fillOpacity={0.55} />
+            {/* Layered mossy clearing */}
+            <Path d="M -6 112 Q 90 100 186 112 L 186 140 L -6 140 Z" fill="#8FB37E" stroke="#6E935E" strokeWidth={1.1} />
+            <Path d="M -6 124 Q 90 116 186 124 L 186 140 L -6 140 Z" fill="#A5C694" />
+          </>
+        )}
+
+        {biome === 'canyon' && (
+          <>
+            <Rect x={0} y={0} width={180} height={140} fill="#F5E2C9" />
+            {HAS_DIORAMA_CIRCLE && (
+              <>
+                <Circle cx={142} cy={28} r={16} fill="#FDE68A" fillOpacity={0.65} />
+                <Circle cx={142} cy={28} r={11} fill="#F7BE4F" stroke="#D18824" strokeWidth={1.1} />
+              </>
+            )}
+            <Path
+              d="M 16 32 Q 16 24 25 24 Q 31 17 42 20 Q 50 20 53 26 Q 60 27 60 32 Z"
+              fill="#FFF9EE"
+              stroke="#E3CAA8"
+              strokeWidth={1}
+            />
+            {/* Layered sandstone mesas */}
+            <Polygon points="-6,104 12,60 44,60 58,104" fill="#D5865E" />
+            <Polygon points="34,60 44,60 58,104 42,104" fill="#B2623E" />
+            <Polygon points="124,104 138,54 168,54 186,104" fill="#CC764C" />
+            <Polygon points="156,54 168,54 186,104 166,104" fill="#A35432" />
+            {/* Warm layered ochre canyon shelves */}
+            <Path d="M -6 106 Q 90 96 186 106 L 186 140 L -6 140 Z" fill="#E3B17C" stroke="#C58B55" strokeWidth={1.1} />
+            <Path d="M -6 122 Q 90 114 186 122 L 186 140 L -6 140 Z" fill="#EECA9D" />
+          </>
+        )}
+
+        {biome === 'summit' && (
+          <>
+            {/* Pastel coral pond & twilight sky for Axolotl / Platypus / Capybara */}
+            <Rect x={0} y={0} width={180} height={140} fill="#D5E3F2" />
+            <Path
+              d="M 14 28 Q 14 20 24 20 Q 30 13 40 16 Q 48 16 52 22 Q 59 23 59 28 Z"
+              fill="#FAF7F2"
+              stroke="#C5D4E6"
+              strokeWidth={1}
+            />
+            <Path
+              d="M 122 25 Q 122 18 131 18 Q 136 12 146 14 Q 154 15 158 21 Q 166 21 166 25 Z"
+              fill="#FAF7F2"
+              stroke="#C5D4E6"
+              strokeWidth={1}
+            />
+            {/* Soft distant pastel mountains */}
+            <Path d="M -6 94 Q 44 62 92 86 Q 136 62 186 90 L 186 140 L -6 140 Z" fill="#B7C6DF" />
+            {/* Pastel turquoise pond water */}
+            <Rect x={0} y={88} width={180} height={52} fill="#8AC7D1" />
+            <Path d="M 0 104 Q 45 98 90 104 Q 135 110 180 104 L 180 140 L 0 140 Z" fill="#A9DCE3" />
+            {/* Cute layered pastel coral paper fans left & right */}
+            <Path d="M 14 106 C 8 92 10 80 17 78 C 19 86 22 82 26 76 C 32 82 30 96 24 106 Z" fill="#F2A4B2" stroke="#D87D8F" strokeWidth={1} />
+            <Path d="M 156 106 C 150 94 152 80 158 76 C 162 84 166 80 170 78 C 175 86 172 96 166 106 Z" fill="#F2A4B2" stroke="#D87D8F" strokeWidth={1} />
+            {/* Floating lily-pad stage disc beneath fighter */}
+            {HAS_DIORAMA_ELLIPSE && (
+              <>
+                <Ellipse cx={90} cy={127} rx={58} ry={11} fill="#6BA482" />
+                <Ellipse cx={90} cy={124} rx={56} ry={10} fill="#95CCA4" stroke="#6BA482" strokeWidth={1.1} />
+              </>
+            )}
+          </>
+        )}
+      </Svg>
+    </View>
+  );
 };
 
 export interface StyleStoreModalProps {
@@ -516,9 +900,7 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
       }
       const target = CHARACTERS_BY_ID[charId];
       if (renderMode === '3d') {
-        flashCaption(
-          target ? `3D ${target.name} · Drag to orbit or tap!` : '3D Preview · Drag to orbit or tap!'
-        );
+        flashCaption(target ? `3D ${target.name}` : '3D Preview');
       } else if (target) {
         flashCaption(
           rescuedFighterIds.has(charId)
@@ -701,14 +1083,14 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
         setThreeDYaw(0);
         setThreeDPitch(0);
         setThreeDAutoSpin(false);
-        flashCaption(`3D ${activeCharacter.name} · Drag to orbit or play animations!`);
+        setStageCaption('');
       } else {
         // Clear any locked 3D-preview emote when returning to 2D so locked emotes never leak into 2D mode
         setActiveEmote((prev) => (prev && !isEmoteUnlocked(prev.id) ? null : prev));
-        flashCaption('Back to 2D Style Store');
+        setStageCaption('');
       }
     },
-    [supports3DPreview, renderMode, activeCharacter.name, isEmoteUnlocked, flashCaption]
+    [supports3DPreview, renderMode, isEmoteUnlocked]
   );
 
   const handleSelect3DClip = useCallback(
@@ -805,12 +1187,27 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
 
   if (!visible) return null;
 
-  const heroSize = isWide ? 192 : isCompactLandscape ? 74 : isUltraNarrow ? 74 : 84;
+  const padTop = Math.max(insets.top, 6);
+  const padBottom = Math.max(insets.bottom, 6);
+  const padLeft = Math.max(insets.left, 8);
+  const padRight = Math.max(insets.right, 8);
+  const availSheetH = Math.max(240, viewportH - padTop - padBottom - (isWide ? 16 : 0));
+  const isMobilePortrait = !isWide && !isCompactLandscape;
+  const mobileContentW = Math.max(272, Math.min(560, viewportW - padLeft - padRight) - 24);
+  const mobileTabW = Math.floor((mobileContentW - 15) / 4);
+  const mobileStageInnerW = Math.max(240, mobileContentW - 19);
+  const mobilePoseChipW = Math.floor((mobileStageInnerW - 20) / 5);
+
+  const heroSize = isWide ? 192 : isCompactLandscape ? 70 : isUltraNarrow ? 70 : 84;
   const compactHeroW = Math.min(316, Math.max(244, Math.round((viewportW - insets.left - insets.right - 28) * 0.42)));
-  const thumbSize = isWide ? 54 : 44;
-  const eyeThumbSize = isWide ? 64 : 48;
+  const thumbSize =
+    activeTab === 'prop'
+      ? isWide ? 64 : isUltraNarrow ? 48 : 54
+      : isWide ? 76 : isUltraNarrow ? 60 : 70;
+  const noneThumbSize = isWide ? 54 : isUltraNarrow ? 40 : 44;
+  const eyeThumbSize = isWide ? 72 : 50;
   const gridCardWidth = isWide ? '31.5%' : isUltraNarrow ? '47.5%' : '31.2%';
-  const charPortraitSize = isWide ? 34 : 26;
+  const charPortraitSize = isWide ? 34 : isUltraNarrow ? 18 : 20;
   const totalSlots = COSMETIC_SLOTS.length;
   const is3DMode = supports3DPreview && renderMode === '3d';
   const resetDisabled = !hasCustomStyle && !activeEmote && !selectedEmotion && !(is3DMode && threeDClip !== 'idle');
@@ -822,10 +1219,19 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
   // equip/preview reaction never hides the chosen eyeStyle behind temporary stars or scowls!
   const heroEmotion: RigEmotionId | null =
     selectedEmotion ?? (preferNeutralEyes && !activeEmote ? 'neutral' : null);
+  // Greet players on the Outfit/Hat tabs with cheerful open shiny eyes rather than squinting slits
+  const stageEyeStyle: EyeStyleSelection =
+    activeEyeStyle === 'default' &&
+    !preferNeutralEyes &&
+    activeTab !== 'eyes' &&
+    activeCharacter.defaultEyeStyle === 'chill_lines'
+      ? 'cozy_dots'
+      : activeEyeStyle;
   const showQuickEmotionBar =
     is3DMode || activeTab === 'emotions' || (viewportW >= 600 && !isCompactLandscape);
   const active3DTrackMeta = THREE_D_TRACKS.find((t) => t.id === threeDTrack) ?? THREE_D_TRACKS[0];
-  const threeDViewportSize = isWide ? 216 : isCompactLandscape ? 74 : isUltraNarrow ? 74 : 84;
+  const threeDViewportSize = isWide ? 210 : isCompactLandscape ? 82 : isUltraNarrow ? 82 : 98;
+  const mobileStageHeight = isCompactLandscape ? 70 : isUltraNarrow ? 70 : 74;
 
   const modeTogglePill = supports3DPreview ? (
     <View style={st.modeToggle} testID="style-store-render-mode-toggle">
@@ -859,32 +1265,78 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
       horizontal
       showsHorizontalScrollIndicator={false}
       style={st.quickEmotionScroll}
-      contentContainerStyle={st.quickEmotionRow}
+      contentContainerStyle={st.threeDPoseRow}
       testID="style-store-3d-anim-bar"
     >
-      {THREE_D_CLIPS.map((c) => {
+      {THREE_D_PRIMARY_POSE_IDS.map((p) => {
+        const isOn = threeDClip === p.id && !selectedEmotion;
+        return (
+          <TouchableOpacity
+            key={p.id}
+            testID={`style-store-3d-clip-${p.id}`}
+            onPress={() => handleSelect3DClip(p.id)}
+            hitSlop={{ top: 8, bottom: 8, left: 2, right: 2 }}
+            style={[
+              st.threeDPoseChip,
+              isMobilePortrait && { width: mobilePoseChipW },
+              isOn && st.threeDClipChipActive,
+            ]}
+          >
+            <Text style={[st.threeDPoseText, isOn && st.threeDPoseTextActive]} numberOfLines={1}>
+              {p.label}
+            </Text>
+          </TouchableOpacity>
+        );
+      })}
+      <TouchableOpacity
+        testID="style-store-3d-spin"
+        onPress={() => {
+          sfx('click');
+          setThreeDAutoSpin((v) => !v);
+        }}
+        hitSlop={{ top: 8, bottom: 8, left: 2, right: 2 }}
+        style={[
+          st.threeDPoseChip,
+          isMobilePortrait && { width: mobilePoseChipW },
+          threeDAutoSpin && st.threeDClipChipActive,
+        ]}
+      >
+        <Text
+          style={[st.threeDPoseText, threeDAutoSpin && st.threeDPoseTextActive]}
+          numberOfLines={1}
+        >
+          {threeDAutoSpin ? 'Spinning' : 'Spin'}
+        </Text>
+      </TouchableOpacity>
+      {THREE_D_SECONDARY_CLIPS.map((c) => {
         const isOn = threeDClip === c.id && !selectedEmotion;
         return (
           <TouchableOpacity
             key={c.id}
             testID={`style-store-3d-clip-${c.id}`}
             onPress={() => handleSelect3DClip(c.id)}
-            style={[st.quickEmoChip, isOn && st.threeDClipChipActive]}
+            hitSlop={{ top: 8, bottom: 8, left: 2, right: 2 }}
+            style={[st.threeDPoseChip, isOn && st.threeDClipChipActive]}
           >
-            <Text style={[st.quickEmoText, isOn && st.quickEmoTextActive]}>{c.label}</Text>
+            <Text style={[st.threeDPoseText, isOn && st.threeDPoseTextActive]} numberOfLines={1}>
+              {c.label}
+            </Text>
           </TouchableOpacity>
         );
       })}
-      {THREE_D_EMOTE_CLIPS.map((c) => {
+      {THREE_D_SECONDARY_EMOTES.map((c) => {
         const isOn = threeDClip === c.id;
         return (
           <TouchableOpacity
             key={c.id}
             testID={`style-store-3d-clip-${c.id}`}
             onPress={() => handleSelect3DClip(c.id)}
-            style={[st.quickEmoChip, isOn && st.threeDClipChipActive]}
+            hitSlop={{ top: 8, bottom: 8, left: 2, right: 2 }}
+            style={[st.threeDPoseChip, isOn && st.threeDClipChipActive]}
           >
-            <Text style={[st.quickEmoText, isOn && st.quickEmoTextActive]}>{c.label}</Text>
+            <Text style={[st.threeDPoseText, isOn && st.threeDPoseTextActive]} numberOfLines={1}>
+              {c.label}
+            </Text>
           </TouchableOpacity>
         );
       })}
@@ -900,24 +1352,15 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
               setThreeDYaw(ang.yaw);
               setThreeDPitch(0);
             }}
-            style={[st.quickEmoChip, isOn && st.quickEmoChipActive]}
+            hitSlop={{ top: 8, bottom: 8, left: 2, right: 2 }}
+            style={[st.threeDPoseChip, isOn && st.threeDClipChipActive]}
           >
-            <Text style={[st.quickEmoText, isOn && st.quickEmoTextActive]}>{ang.label}</Text>
+            <Text style={[st.threeDPoseText, isOn && st.threeDPoseTextActive]} numberOfLines={1}>
+              {ang.label}
+            </Text>
           </TouchableOpacity>
         );
       })}
-      <TouchableOpacity
-        testID="style-store-3d-spin"
-        onPress={() => {
-          sfx('click');
-          setThreeDAutoSpin((v) => !v);
-        }}
-        style={[st.quickEmoChip, threeDAutoSpin && st.quickEmoChipActive]}
-      >
-        <Text style={[st.quickEmoText, threeDAutoSpin && st.quickEmoTextActive]}>
-          {threeDAutoSpin ? 'Spinning' : 'Spin'}
-        </Text>
-      </TouchableOpacity>
       {__DEV__ && (
         <TouchableOpacity
           testID="style-store-3d-sockets"
@@ -925,9 +1368,13 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
             sfx('click');
             setThreeDShowSockets((v) => !v);
           }}
-          style={[st.quickEmoChip, threeDShowSockets && st.quickEmoChipActive]}
+          hitSlop={{ top: 8, bottom: 8, left: 2, right: 2 }}
+          style={[st.threeDPoseChip, threeDShowSockets && st.threeDClipChipActive]}
         >
-          <Text style={[st.quickEmoText, threeDShowSockets && st.quickEmoTextActive]}>
+          <Text
+            style={[st.threeDPoseText, threeDShowSockets && st.threeDPoseTextActive]}
+            numberOfLines={1}
+          >
             Sockets
           </Text>
         </TouchableOpacity>
@@ -1035,6 +1482,7 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
         style={[
           st.charPill,
           isWide ? st.charPillWide : st.charPillCompact,
+          isMobilePortrait && { width: mobileTabW, justifyContent: 'center' },
           hideUnrescuedIdentity && st.charPillUnrescued,
           isSelected && st.charPillSelected,
         ]}
@@ -1043,44 +1491,47 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
           pointerEvents="none"
           style={[st.folderTabStitch, isSelected && st.folderTabStitchActive]}
         />
-        <View
-          style={[
-            st.charPortraitRing,
-            {
-              width: charPortraitSize,
-              height: charPortraitSize,
-              borderRadius: charPortraitSize / 2,
-            },
-            hideUnrescuedIdentity && st.charPortraitRingUnrescued,
-            isSelected && st.charPortraitRingSelected,
-          ]}
-        >
-          <SkeletalRigRenderer
-            character={char}
-            equipped={charResolved.equipped}
-            colorOverrides={charResolved.colorOverrides}
-            eyeStyle={charResolved.eyeStyle}
-            silhouette={hideUnrescuedIdentity}
-            size={charPortraitSize}
-            animate={false}
-            lightweight
-            closeup="face"
-          />
-        </View>
-        {!isRescued && (
-          <View style={st.charLockIcon} testID={`style-store-char-locked-${char.id}`}>
-            <Icon
-              name="lorc/padlock"
-              size={10}
-              color={isSelected ? INK : '#E9D5A1'}
-              noShadow
+        <View style={st.charPortraitWrap}>
+          <View
+            style={[
+              st.charPortraitRing,
+              {
+                width: charPortraitSize,
+                height: charPortraitSize,
+                borderRadius: charPortraitSize / 2,
+              },
+              hideUnrescuedIdentity && st.charPortraitRingUnrescued,
+              isSelected && st.charPortraitRingSelected,
+            ]}
+          >
+            <SkeletalRigRenderer
+              character={char}
+              equipped={charResolved.equipped}
+              colorOverrides={charResolved.colorOverrides}
+              eyeStyle={charResolved.eyeStyle}
+              silhouette={hideUnrescuedIdentity}
+              size={charPortraitSize}
+              animate={false}
+              lightweight
+              closeup="face"
             />
           </View>
-        )}
+          {!isRescued && (
+            <View style={st.charLockIcon} testID={`style-store-char-locked-${char.id}`}>
+              <Icon
+                name="lorc/padlock"
+                size={9}
+                color={isSelected ? INK : '#E9D5A1'}
+                noShadow
+              />
+            </View>
+          )}
+        </View>
         <Text
           style={[
             st.charPillName,
             isWide && st.charPillNameWide,
+            isUltraNarrow && st.charPillNameUltraNarrow,
             hideUnrescuedIdentity && st.charPillNameUnrescued,
             isSelected && st.charPillNameSelected,
           ]}
@@ -1170,12 +1621,12 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
 
         <View style={isWide ? st.wideStageBody : st.mobileStageTop}>
           <CardboardShadowbox
-            frameColor={PAPER.kraftLight}
-            innerWallColor="#B09068"
-            backdropColor={stageBackdropSky}
-            bevelDepth={isWide ? 10 : 6}
-            stageHeight={isWide ? 224 : isCompactLandscape ? 86 : isUltraNarrow ? 86 : 100}
-            radius={14}
+            frameColor="#C8A87A"
+            innerWallColor="#A68252"
+            backdropColor={is3DMode ? '#DCEEF7' : stageBackdropSky}
+            bevelDepth={isWide ? 11 : 6}
+            stageHeight={isWide ? 210 : mobileStageHeight}
+            radius={12}
             style={[
               st.shadowboxOuter,
               isWide
@@ -1186,25 +1637,31 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
                     ? st.shadowboxUltraNarrow
                     : st.shadowboxMobile,
             ]}
-            stageStyle={st.shadowboxCavity}
+            stageStyle={[st.shadowboxCavity, !isWide && { height: mobileStageHeight }]}
           >
-            <Image
-              source={stageBackdropSource}
-              resizeMode="cover"
-              accessibilityIgnoresInvertColors
-              style={st.stageBiomeImage}
-            />
-            <View pointerEvents="none" style={st.stageBiomeVeil} />
+            {is3DMode ? (
+              <ThreeDTurntablePlinth />
+            ) : (
+              <>
+                <Image
+                  source={stageBackdropSource}
+                  resizeMode="cover"
+                  accessibilityIgnoresInvertColors
+                  style={st.stageBiomeImage}
+                />
+                <ShadowboxBiomeScenery biome={stageBiome} />
+              </>
+            )}
 
             {is3DMode ? (
-              <View testID="style-store-hero-3d-stage" style={st.stageInnerFill}>
+              <View testID="style-store-hero-3d-stage" style={[st.stageInnerFill, st.stage3DPerch]}>
                 <Style3DAxolotlPreview
                   characterId={activeCharId}
                   equipped={previewBare ? undefined : equipped}
                   colorOverrides={previewBare ? undefined : colorOverrides}
                   clip={threeDClip}
                   emotion={selectedEmotion}
-                  eyeStyle={resolveEyeStyle(activeCharacter, activeEyeStyle)}
+                  eyeStyle={resolveEyeStyle(activeCharacter, stageEyeStyle)}
                   track={threeDTrack}
                   active={visible && appActive}
                   yawDeg={threeDYaw}
@@ -1256,7 +1713,7 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
                       character={activeCharacter}
                       equipped={previewBare ? undefined : equipped}
                       colorOverrides={previewBare ? undefined : colorOverrides}
-                      eyeStyle={activeEyeStyle}
+                      eyeStyle={stageEyeStyle}
                       size={heroSize}
                       emotion={heroEmotion}
                       mood="idle"
@@ -1448,6 +1905,7 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
         style={[
           st.tabBtn,
           !isWide && st.tabBtnCompact,
+          isMobilePortrait && { width: mobileTabW, justifyContent: 'center' },
           isUltraNarrow && st.tabBtnUltraNarrow,
           isOn && st.tabBtnActive,
         ]}
@@ -1456,18 +1914,29 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
           pointerEvents="none"
           style={[st.folderTabStitch, isOn && st.folderTabStitchActive]}
         />
-        <Icon
-          name={t.icon}
-          size={isWide ? 13 : 12}
-          color={isOn ? INK : PAPER.cream}
-          noShadow
-        />
+        {t.craftIcon ? (
+          <CraftIcon
+            name={t.craftIcon}
+            size={isWide ? 22 : isUltraNarrow ? 16 : 20}
+            sticker
+            stickerBorderPx={1.2}
+          />
+        ) : (
+          <Icon
+            name={t.icon}
+            size={isWide ? 16 : isUltraNarrow ? 13 : 15}
+            color={isOn ? INK : PAPER.cream}
+            noShadow
+          />
+        )}
         <Text
           style={[
             st.tabBtnText,
             !isWide && st.tabBtnTextCompact,
+            isUltraNarrow && st.tabBtnTextUltraNarrow,
             isOn && st.tabBtnTextActive,
           ]}
+          numberOfLines={1}
         >
           {t.label}
         </Text>
@@ -1576,19 +2045,41 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
                   <Icon name="lorc/checked-shield" size={11} color={COLORS.canvasWhite} noShadow />
                 </View>
               )}
-              <View style={[st.noneThumbBadge, { width: thumbSize, height: thumbSize, borderRadius: thumbSize / 2 }]}>
-                {Svg && Circle && Path ? (
-                  <Svg width={Math.round(thumbSize * 0.56)} height={Math.round(thumbSize * 0.56)} viewBox="0 0 24 24">
-                    <Circle cx={12} cy={12} r={9} fill="none" stroke="#6E6256" strokeWidth={2.2} />
-                    <Path d="M6.2 17.8L17.8 6.2" stroke="#6E6256" strokeWidth={2.2} strokeLinecap="round" />
-                  </Svg>
-                ) : (
-                  <Text style={st.noneFallbackGlyph}>/</Text>
-                )}
+              <View style={!isWide ? st.thumbStageCompact : undefined}>
+                <View
+                  style={[
+                    st.noneThumbBadge,
+                    { width: noneThumbSize, height: noneThumbSize, borderRadius: noneThumbSize / 2 },
+                    !activeLoadout?.[activeTab] && st.noneThumbBadgeActive,
+                  ]}
+                >
+                  {Svg && Circle && Path ? (
+                    <Svg width={Math.round(noneThumbSize * 0.62)} height={Math.round(noneThumbSize * 0.62)} viewBox="0 0 24 24">
+                      <Circle
+                        cx={12}
+                        cy={12}
+                        r={9}
+                        fill="none"
+                        stroke={!activeLoadout?.[activeTab] ? PAPER.teal : '#6E6256'}
+                        strokeWidth={2.4}
+                      />
+                      <Path
+                        d="M6.2 17.8L17.8 6.2"
+                        stroke={!activeLoadout?.[activeTab] ? PAPER.teal : '#6E6256'}
+                        strokeWidth={2.4}
+                        strokeLinecap="round"
+                      />
+                    </Svg>
+                  ) : (
+                    <Text style={st.noneFallbackGlyph}>/</Text>
+                  )}
+                </View>
               </View>
-              <Text style={[st.itemName, !isWide && st.itemNameCompact]} numberOfLines={1}>
-                None
-              </Text>
+              <View style={st.itemLabelBlock}>
+                <Text style={[st.itemName, !isWide && st.itemNameCompact]} numberOfLines={1}>
+                  None
+                </Text>
+              </View>
               {isWide && (
                 <Text style={st.itemTagline} numberOfLines={2}>
                   Natural look
@@ -1639,7 +2130,7 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
                   />
                   {!unlocked && (
                     <View pointerEvents="none" style={st.lockedCornerPadlock}>
-                      <Icon name="lorc/padlock" size={11} color="#6D6356" noShadow />
+                      <Icon name="lorc/padlock" size={11} color="#5A4A38" noShadow />
                     </View>
                   )}
                   {isNew && (
@@ -1652,7 +2143,7 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
                       <Icon name="lorc/checked-shield" size={11} color={COLORS.canvasWhite} noShadow />
                     </View>
                   )}
-                  <View style={!unlocked ? st.lockedThumbWrap : undefined}>
+                  <View style={[!isWide && st.thumbStageCompact, !unlocked && st.lockedThumbWrap]}>
                     <CosmeticThumb
                       item={item}
                       colors={thumbColors}
@@ -1660,25 +2151,29 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
                       size={thumbSize}
                     />
                   </View>
-                  <Text
-                    style={[st.itemName, !isWide && st.itemNameCompact, !unlocked && st.itemNameLocked]}
-                    numberOfLines={isWide ? 1 : 2}
-                  >
-                    {item.name}
-                  </Text>
-                  {isWide && (
-                    <Text style={st.itemTagline} numberOfLines={2}>
-                      {unlocked ? item.tagline : formatWardrobeUnlockHint(source)}
+                  <View style={st.itemLabelBlock}>
+                    <Text
+                      style={[st.itemName, !isWide && st.itemNameCompact, !unlocked && st.itemNameLocked]}
+                      numberOfLines={1}
+                      adjustsFontSizeToFit={!isWide}
+                      minimumFontScale={0.82}
+                    >
+                      {item.name}
                     </Text>
-                  )}
-                  {!unlocked && (
-                    <View style={st.lockedCaptionRow} testID={`style-store-locked-${item.id}`}>
-                      <Icon name="lorc/padlock" size={10} color="#78716C" noShadow />
-                      <Text style={st.lockedCaptionText} numberOfLines={1}>
-                        {shortHint}
+                    {isWide && (
+                      <Text style={st.itemTagline} numberOfLines={2}>
+                        {unlocked ? item.tagline : formatWardrobeUnlockHint(source)}
                       </Text>
-                    </View>
-                  )}
+                    )}
+                    {!unlocked && (
+                      <View style={st.lockedCaptionRow} testID={`style-store-locked-${item.id}`}>
+                        <Icon name="lorc/padlock" size={9.5} color="#5A4A38" noShadow />
+                        <Text style={st.lockedCaptionText} numberOfLines={1}>
+                          {shortHint}
+                        </Text>
+                      </View>
+                    )}
+                  </View>
                 </TouchableOpacity>
               );
             })}
@@ -1992,12 +2487,6 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
     </View>
   );
 
-  const padTop = Math.max(insets.top, 6);
-  const padBottom = Math.max(insets.bottom, 6);
-  const padLeft = Math.max(insets.left, 8);
-  const padRight = Math.max(insets.right, 8);
-  const availSheetH = Math.max(240, viewportH - padTop - padBottom - (isWide ? 16 : 0));
-
   return (
     <MotionModal
       visible={visible}
@@ -2043,7 +2532,7 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
             <PaperTextureLayer tone="cream" opacity={0.18} blendMode="multiply" />
             <View pointerEvents="none" style={st.headerStitchTop} />
             <View pointerEvents="none" style={st.headerStitchBottom} />
-            <Icon name="delapouite/jester-hat" size={isWide ? 22 : 18} color={INK} noShadow />
+            <CraftIcon name="jester" size={isWide ? 28 : 26} sticker />
             <View style={st.headerTitleRow}>
               <Text style={[st.headerTitle, !isWide && st.headerTitleCompact]}>
                 STYLE
@@ -2114,6 +2603,7 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
               )}
             </TouchableOpacity>
           </View>
+          <StyleHeaderScallops />
 
           {/* Smooth single-row scrollable Character Switcher Strip on Wide Desktop (scales cleanly to 14+ critters without crushing hero preview) */}
           {isWide && (
@@ -2235,16 +2725,21 @@ const st = StyleSheet.create({
     alignItems: 'center',
     gap: 10,
     backgroundColor: PAPER.gold,
-    borderBottomWidth: 2,
-    borderBottomColor: PAPER.goldEdge,
     paddingHorizontal: 14,
-    paddingVertical: 11,
+    paddingVertical: 10,
+    overflow: 'hidden',
+  },
+  headerScallopWrap: {
+    width: '100%',
+    height: 8,
+    marginTop: -1,
+    zIndex: 4,
     overflow: 'hidden',
   },
   headerCompact: {
     gap: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 9,
+    paddingHorizontal: 11,
+    paddingVertical: 6.5,
   },
   headerCompactLandscape: {
     paddingVertical: 6,
@@ -2314,9 +2809,9 @@ const st = StyleSheet.create({
     flexShrink: 0,
   },
   closeBtnCompact: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
+    width: 30,
+    height: 30,
+    borderRadius: 15,
   },
   closeBtnStitch: {
     position: 'absolute',
@@ -2336,11 +2831,15 @@ const st = StyleSheet.create({
     color: INK,
   },
   noneThumbBadge: {
-    backgroundColor: 'rgba(54, 41, 32, 0.08)',
+    backgroundColor: 'rgba(54, 41, 32, 0.06)',
     borderWidth: 1.5,
     borderColor: PAPER.stickerWhite,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  noneThumbBadgeActive: {
+    backgroundColor: 'rgba(43, 122, 114, 0.12)',
+    borderColor: 'rgba(255, 255, 255, 0.65)',
   },
   noneFallbackGlyph: {
     fontFamily: DISPLAY_FONT,
@@ -2370,7 +2869,8 @@ const st = StyleSheet.create({
     alignItems: 'flex-end',
     gap: 6,
     paddingHorizontal: 2,
-    paddingTop: 2,
+    paddingTop: 8,
+    paddingRight: 8,
   },
   wideCharBarCentered: {
     flexGrow: 1,
@@ -2413,9 +2913,9 @@ const st = StyleSheet.create({
   mobileBody: {
     flex: 1,
     flexDirection: 'column',
-    gap: 8,
+    gap: 6,
     padding: 10,
-    paddingTop: 8,
+    paddingTop: 6,
     minHeight: 0,
   },
   heroCol: {
@@ -2423,7 +2923,7 @@ const st = StyleSheet.create({
     flexShrink: 0,
   },
   heroColContent: {
-    gap: 8,
+    gap: 6,
   },
   heroColWide: {
     width: 384,
@@ -2480,31 +2980,33 @@ const st = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'flex-end',
     gap: 5,
-    paddingTop: 2,
+    paddingTop: 6,
+    paddingRight: 4,
   },
   charPill: {
     position: 'relative',
     flexDirection: 'row',
     alignItems: 'center',
     alignSelf: 'flex-end',
-    gap: 5,
-    backgroundColor: PAPER.walnutSurface,
-    borderTopLeftRadius: 11,
-    borderTopRightRadius: 11,
+    gap: 4,
+    backgroundColor: '#524337',
+    borderTopLeftRadius: 10,
+    borderTopRightRadius: 10,
     borderBottomLeftRadius: 0,
     borderBottomRightRadius: 0,
     borderWidth: 1.5,
     borderBottomWidth: 0,
-    borderColor: PAPER.walnutBorder,
-    paddingLeft: 5,
-    paddingRight: 10,
-    paddingVertical: 5,
+    borderColor: '#705E4C',
+    paddingLeft: 4,
+    paddingRight: 7,
+    paddingVertical: 4,
+    overflow: 'visible',
   },
   charPillCompact: {
     paddingLeft: 4,
-    paddingRight: 9,
+    paddingRight: 5,
     paddingVertical: 4,
-    gap: 5,
+    gap: 4,
   },
   charPillWide: {
     paddingLeft: 6,
@@ -2515,12 +3017,16 @@ const st = StyleSheet.create({
   charPillSelected: {
     backgroundColor: PAPER.gold,
     borderColor: PAPER.goldEdge,
-    paddingVertical: 6,
+    paddingVertical: 5.5,
     zIndex: 2,
   },
   charPillUnrescued: {
-    opacity: 0.82,
-    backgroundColor: '#3C3026',
+    opacity: 0.92,
+    backgroundColor: '#43362B',
+  },
+  charPortraitWrap: {
+    position: 'relative',
+    flexShrink: 0,
   },
   charPortraitRing: {
     backgroundColor: PAPER.stickerWhite,
@@ -2531,28 +3037,37 @@ const st = StyleSheet.create({
     justifyContent: 'center',
   },
   charPortraitRingUnrescued: {
-    backgroundColor: '#A89B8B',
-    borderColor: '#7A6D5E',
+    backgroundColor: '#9C8F7F',
+    borderColor: '#6E6050',
   },
   charPortraitRingSelected: {
     backgroundColor: PAPER.stickerWhite,
     borderColor: PAPER.stickerWhite,
   },
   charLockIcon: {
+    position: 'absolute',
+    right: -3,
+    bottom: -2,
+    width: 13,
+    height: 13,
+    borderRadius: 6.5,
+    backgroundColor: '#3A2E24',
     alignItems: 'center',
     justifyContent: 'center',
-    marginRight: -2,
   },
   charPillName: {
     fontFamily: DISPLAY_FONT,
     flexShrink: 1,
-    fontSize: 11.5,
+    fontSize: 10.5,
     fontWeight: '800',
     color: PAPER.cream,
-    maxWidth: 74,
+    maxWidth: 68,
+  },
+  charPillNameUltraNarrow: {
+    fontSize: 9.5,
   },
   charPillNameUnrescued: {
-    color: '#D5C7B6',
+    color: '#D7C9B8',
   },
   charPillNameWide: {
     fontSize: 12,
@@ -2563,15 +3078,20 @@ const st = StyleSheet.create({
     fontWeight: '900',
   },
   charWornDot: {
+    position: 'absolute',
+    top: -7,
+    right: -5,
+    zIndex: 8,
     backgroundColor: PAPER.teal,
     borderRadius: 999,
-    borderWidth: 1,
+    borderWidth: 1.5,
     borderColor: PAPER.stickerWhite,
-    minWidth: 16,
-    height: 16,
+    minWidth: 18,
+    height: 18,
     paddingHorizontal: 4,
     alignItems: 'center',
     justifyContent: 'center',
+    ...PAPER_SHADOW.sm,
   },
   charWornDotText: {
     fontSize: 9.5,
@@ -2585,7 +3105,9 @@ const st = StyleSheet.create({
     backgroundColor: PAPER.cream,
     borderRadius: 14,
     borderWidth: 1.5,
-    borderColor: '#D6C6AC',
+    borderBottomWidth: 3,
+    borderColor: '#D2C0A4',
+    borderBottomColor: '#AF9774',
     padding: 10,
     gap: 8,
     overflow: 'hidden',
@@ -2606,8 +3128,8 @@ const st = StyleSheet.create({
     justifyContent: 'space-between',
   },
   stageCardCompact: {
-    padding: 9,
-    gap: 6,
+    padding: 8,
+    gap: 5,
   },
   stageCardCompactLandscape: {
     padding: 7,
@@ -2697,28 +3219,31 @@ const st = StyleSheet.create({
     width: 118,
   },
   shadowboxCompactLandscape: {
-    width: 100,
+    width: 98,
   },
   shadowboxUltraNarrow: {
     width: 98,
   },
   shadowboxCavity: {
     flex: 1,
+    overflow: 'hidden',
   },
   stageBiomeImage: {
     ...StyleSheet.absoluteFillObject,
     width: '100%',
     height: '100%',
-    opacity: 0.92,
+    opacity: 0.18,
   },
-  stageBiomeVeil: {
+  scenerySvgWrap: {
     ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(255, 252, 245, 0.14)',
   },
   stageInnerFill: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  stage3DPerch: {
+    paddingTop: 10,
   },
   captionRow: {
     flexDirection: 'row',
@@ -2780,8 +3305,8 @@ const st = StyleSheet.create({
     paddingVertical: 6,
   },
   surpriseBtnCompact: {
-    minHeight: 36,
-    borderBottomWidth: 3.5,
+    minHeight: 34,
+    borderBottomWidth: 3,
     paddingHorizontal: 10,
     paddingVertical: 5,
     gap: 5,
@@ -2825,8 +3350,8 @@ const st = StyleSheet.create({
   },
   resetIconBtn: {
     position: 'relative',
-    width: 38,
-    height: 38,
+    width: 34,
+    height: 34,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -2839,6 +3364,7 @@ const st = StyleSheet.create({
   },
   resetBtnWide: {
     width: undefined,
+    height: undefined,
     minHeight: 38,
     paddingHorizontal: 12,
   },
@@ -2863,10 +3389,10 @@ const st = StyleSheet.create({
     paddingTop: 6,
   },
   quickEmotionWrapCompact: {
-    marginTop: 8,
+    marginTop: 5,
     borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: 'rgba(56, 56, 56, 0.14)',
-    paddingTop: 6,
+    borderTopColor: 'rgba(92, 68, 44, 0.2)',
+    paddingTop: 5,
   },
   quickEmotionScroll: {
     flexGrow: 0,
@@ -2934,7 +3460,7 @@ const st = StyleSheet.create({
   catalogCol: {
     flex: 1,
     minHeight: 0,
-    gap: 8,
+    gap: 6,
   },
   catalogColWide: {
     flex: 1,
@@ -2948,7 +3474,8 @@ const st = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'flex-end',
     gap: 5,
-    paddingTop: 6,
+    paddingTop: 8,
+    paddingRight: 4,
   },
   tabGroupInline: {
     flexDirection: 'row',
@@ -2963,15 +3490,20 @@ const st = StyleSheet.create({
     marginHorizontal: 2,
   },
   tabNewPill: {
+    position: 'absolute',
+    top: -6,
+    right: -2,
+    zIndex: 8,
     minWidth: 16,
     height: 16,
     borderRadius: 8,
     backgroundColor: PAPER.crimson,
-    borderWidth: 1,
+    borderWidth: 1.5,
     borderColor: PAPER.stickerWhite,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 3,
+    ...PAPER_SHADOW.sm,
   },
   tabNewPillText: {
     fontFamily: MONO_FONT,
@@ -3019,10 +3551,10 @@ const st = StyleSheet.create({
     borderColor: 'rgba(92, 68, 44, 0.24)',
   },
   itemCardStitchEquipped: {
-    borderColor: 'rgba(36, 105, 96, 0.35)',
+    borderColor: 'rgba(54, 120, 111, 0.45)',
   },
   itemCardStitchLocked: {
-    borderColor: 'rgba(92, 68, 44, 0.22)',
+    borderColor: 'rgba(88, 74, 56, 0.28)',
   },
   wornCornerCheck: {
     position: 'absolute',
@@ -3032,7 +3564,7 @@ const st = StyleSheet.create({
     width: 19,
     height: 19,
     borderRadius: 10,
-    backgroundColor: PAPER.teal,
+    backgroundColor: '#2E7E74',
     borderWidth: 1,
     borderColor: PAPER.stickerWhite,
     alignItems: 'center',
@@ -3063,51 +3595,68 @@ const st = StyleSheet.create({
     letterSpacing: 0.5,
     color: COLORS.canvasWhite,
   },
+  thumbStageCompact: {
+    height: 48,
+    width: '100%',
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'visible',
+  },
+  itemLabelBlock: {
+    width: '100%',
+    alignItems: 'center',
+    gap: 1,
+  },
   itemNameCompact: {
-    fontSize: 11,
-    lineHeight: 14,
+    fontSize: 10,
+    lineHeight: 11.5,
   },
   tabBtn: {
     position: 'relative',
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
+    gap: 4,
     minHeight: 34,
-    backgroundColor: PAPER.walnutSurface,
-    borderTopLeftRadius: 11,
-    borderTopRightRadius: 11,
+    backgroundColor: '#524337',
+    borderTopLeftRadius: 10,
+    borderTopRightRadius: 10,
     borderBottomLeftRadius: 0,
     borderBottomRightRadius: 0,
     borderWidth: 1.5,
     borderBottomWidth: 0,
-    borderColor: PAPER.walnutBorder,
-    paddingHorizontal: 11,
-    paddingVertical: 6,
-  },
-  tabBtnCompact: {
-    minHeight: 32,
+    borderColor: '#705E4C',
     paddingHorizontal: 10,
     paddingVertical: 5,
-    gap: 4,
+    overflow: 'visible',
+  },
+  tabBtnCompact: {
+    minHeight: 31,
+    paddingHorizontal: 3.5,
+    paddingVertical: 4,
+    gap: 3,
   },
   tabBtnUltraNarrow: {
-    paddingHorizontal: 8,
-    gap: 3,
+    paddingHorizontal: 2.5,
+    gap: 2,
   },
   tabBtnActive: {
     backgroundColor: PAPER.gold,
     borderColor: PAPER.goldEdge,
-    paddingVertical: 7,
+    paddingVertical: 5.5,
     zIndex: 2,
   },
   tabBtnText: {
     fontFamily: DISPLAY_FONT,
+    flexShrink: 1,
     fontSize: 12,
     fontWeight: '800',
     color: PAPER.cream,
   },
   tabBtnTextCompact: {
-    fontSize: 11.5,
+    fontSize: 10.5,
+  },
+  tabBtnTextUltraNarrow: {
+    fontSize: 9.5,
   },
   tabBtnTextActive: {
     color: INK,
@@ -3186,34 +3735,44 @@ const st = StyleSheet.create({
   itemCard: {
     position: 'relative',
     backgroundColor: PAPER.cream,
-    borderRadius: 12,
+    borderRadius: 11,
     borderWidth: 1.5,
+    borderBottomWidth: 3.5,
     borderColor: '#D6C6AC',
-    paddingVertical: 10,
-    paddingHorizontal: 8,
+    borderBottomColor: '#B39B78',
+    paddingVertical: 9,
+    paddingHorizontal: 7,
     alignItems: 'center',
     gap: 5,
     overflow: 'visible',
+    ...PAPER_SHADOW.md,
   },
   itemCardCompact: {
-    paddingVertical: 9,
-    paddingHorizontal: 6,
-    gap: 4,
+    height: 92,
+    paddingTop: 5,
+    paddingBottom: 5,
+    paddingHorizontal: 4,
+    justifyContent: 'space-between',
+    gap: 1,
   },
   itemCardEquipped: {
-    backgroundColor: '#D7EDE9',
-    borderColor: PAPER.tealLight,
+    backgroundColor: '#BCE3DE',
+    borderColor: '#4D9A90',
+    borderBottomColor: '#36786F',
     borderWidth: 2.5,
+    borderBottomWidth: 3.5,
   },
   itemCardLocked: {
-    backgroundColor: '#CFC4B2',
-    borderColor: '#B5A791',
+    backgroundColor: '#C9BEA8',
+    borderColor: '#AE9F86',
+    borderBottomColor: '#8C7C65',
+    borderBottomWidth: 3.5,
   },
   lockedThumbWrap: {
-    opacity: 0.42,
+    opacity: 0.78,
   },
   itemNameLocked: {
-    color: '#57534E',
+    color: '#3A2E24',
   },
   lockedCaptionRow: {
     flexDirection: 'row',
@@ -3226,8 +3785,8 @@ const st = StyleSheet.create({
     fontFamily: BODY_FONT,
     flexShrink: 1,
     fontSize: 9.5,
-    fontWeight: '700',
-    color: '#78716C',
+    fontWeight: '800',
+    color: '#5A4A38',
   },
   unlockCountText: {
     flexShrink: 1,
@@ -3428,12 +3987,14 @@ const st = StyleSheet.create({
     borderRadius: 999,
   },
   modeToggleBtnActive: {
-    backgroundColor: PAPER.cream,
+    backgroundColor: '#1B6B62',
     borderWidth: 1,
-    borderColor: PAPER.kraftRim,
+    borderColor: '#124D46',
   },
   modeToggleBtn3DActive: {
-    backgroundColor: PAPER.teal,
+    backgroundColor: '#1B6B62',
+    borderWidth: 1,
+    borderColor: '#124D46',
   },
   modeToggleText: {
     fontSize: 10.5,
@@ -3442,7 +4003,7 @@ const st = StyleSheet.create({
     color: PAPER.inkMuted,
   },
   modeToggleTextActive: {
-    color: INK,
+    color: COLORS.canvasWhite,
   },
   modeToggleText3DActive: {
     color: COLORS.canvasWhite,
@@ -3490,8 +4051,38 @@ const st = StyleSheet.create({
   trackMiniTextActive: {
     color: COLORS.canvasWhite,
   },
+  threeDPoseRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingVertical: 1,
+    paddingRight: 4,
+  },
+  threeDPoseChip: {
+    height: 26,
+    paddingHorizontal: 8,
+    borderRadius: 13,
+    backgroundColor: '#EFE4CE',
+    borderWidth: 1,
+    borderBottomWidth: 2,
+    borderColor: '#C9B594',
+    borderBottomColor: '#B19975',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   threeDClipChipActive: {
-    backgroundColor: '#DA6D78',
+    backgroundColor: '#3A2B20',
+    borderColor: '#241911',
+    borderBottomColor: '#19110B',
+  },
+  threeDPoseText: {
+    fontFamily: BODY_FONT,
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#3A2B20',
+  },
+  threeDPoseTextActive: {
+    color: '#FAF2E1',
   },
 });
 

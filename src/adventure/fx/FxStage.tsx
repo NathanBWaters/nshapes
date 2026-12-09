@@ -34,7 +34,6 @@ import {
   Sparkles,
   Stamp,
   Starburst,
-  STARBURST_DEFAULT_MS,
   Sweep,
   SwishRibbon,
   Tag,
@@ -76,10 +75,22 @@ export const leadStarburstSize = (targetRect: Rect, tier: HitTier): number =>
  * on it, and the rest fan out to its left in two columns. Elsewhere they
  * stack under the chip.
  */
-const labelPoint = (to: AnchorName, r: Rect, lane: number, lead: boolean): Point => {
+const labelPoint = (to: AnchorName, r: Rect, lane: number, lead: boolean, maxX = 0): Point => {
+  // Keep hero / hearts / shield stamps cleanly ABOVE the stage chips so they NEVER collide into the weapon belt!
+  if (to === 'hearts' || to === 'fighter' || to === 'graces') {
+    return { x: r.x + r.w * 0.5 + 10, y: Math.max(12, r.y - 18 - (lane % 2) * 18) };
+  }
+  // Float coin gain stamps (`+3¢` / `+1¢`) cleanly LEFT of the coin pill along the open corrugated apron (never overlapping TraitChecks!)
+  if (to === 'coins') {
+    return { x: Math.max(48, r.x - 28 - (lane % 3) * 44), y: r.y + r.h * 0.52 };
+  }
   if (to !== 'foe') return { x: r.x + r.w / 2, y: r.y + r.h + 13 + (lane % 3) * 18 };
-  // (a long word is kept on screen by the stamp itself)
-  if (lead) return { x: r.x + r.w * 0.5, y: r.y + r.h * 0.4 };
+  // Offset lead damage stamp (`-10`) cleanly inside the open right stage pocket clear of Sunny Gecko's cheek AND x = maxX (`t1_out_04.jpg`)
+  if (lead) {
+    const rawX = r.x + r.w + 30;
+    const x = maxX > 0 ? Math.min(maxX - 48, rawX) : rawX;
+    return { x, y: r.y + r.h * 0.38 };
+  }
   // Non-lead foe labels fan out cleanly to the left BELOW `fx-lead-word` (r.y + 4) in two non-overlapping columns
   const n = Math.max(0, lane - 1);
   return { x: r.x - 48 - (n % 2) * 108, y: r.y + 26 + (Math.floor(n / 2) % 3) * 26 };
@@ -107,7 +118,7 @@ const BeatView: React.FC<{ beat: Beat; anchors: Anchors; size: Size; hideWeaponN
 
   if (beat.quiet) {
     const foe = anchors.rect('foe');
-    const at = foe ? labelPoint('foe', foe, beat.lane, beat.lead) : { x: middle.x + 20, y: middle.y + beat.lane * 20 };
+    const at = foe ? labelPoint('foe', foe, beat.lane, beat.lead, size.w) : { x: middle.x + 20, y: middle.y + beat.lane * 20 };
     // (the Set's own number looks as it does with effects on: white with an ink edge, on the foe; it just does not fly)
     return beat.label ? <Stamp at={at} text={beat.label} color={labelColor} tier={beat.tier} bigTier={bigTier} sticker={!beat.lead} lead={beat.lead && !!foe} sour={beat.sour} maxX={size.w} /> : null;
   }
@@ -150,7 +161,7 @@ const BeatView: React.FC<{ beat: Beat; anchors: Anchors; size: Size; hideWeaponN
   const label = beat.label;
   const sticker = !beat.lead;
   let labelAt: Point;
-  if (end && targetRect && row.to && !inbound) labelAt = labelPoint(row.to, targetRect, beat.lane, beat.lead);
+  if (end && targetRect && row.to && !inbound) labelAt = labelPoint(row.to, targetRect, beat.lane, beat.lead, size.w);
   else if (places.length) labelAt = { x: places[0].x + places[0].w / 2, y: places[0].y + places[0].h * 0.34 + (beat.lane % 3) * 20 };
   else if (row.sweep && board) labelAt = { x: board.x + board.w / 2, y: board.y + board.h * 0.3 + (beat.lane % 3) * 30 };
   // (the fighter stands at the left of the battle stage: their words start beside them)
@@ -277,8 +288,8 @@ const BeatView: React.FC<{ beat: Beat; anchors: Anchors; size: Size; hideWeaponN
         </>
       )}
 
-      {/* Under Dopamine Max, foe-bound weapon beats fire weapon-specific Canvas2D homing particle volleys instead of generic round DOM dots */}
-      {end && !thrown && !(dopamineActive && row.to === 'foe' && !isFoeOrSourBeat(beat)) && starts.map((from, i) => (
+      {/* Under Dopamine Max, foe/coin beats render board-contained Canvas2D bursts so zero orbs float over TraitChecks or the Formula Bar */}
+      {end && !thrown && !(dopamineActive && (row.to === 'foe' || row.to === 'coins') && !isFoeOrSourBeat(beat)) && starts.map((from, i) => (
         <Comet
           key={`${beat.key}-o${i}`}
           from={from}
@@ -293,24 +304,24 @@ const BeatView: React.FC<{ beat: Beat; anchors: Anchors; size: Size; hideWeaponN
       ))}
       {lands && beat.landed && impactAt && (
         <>
-          {/* Proportional contracting Starburst on the foe's impact edge so the face stays clear */}
+          {/* Proportional contracting Starburst behind `-10` to the foe's right so the recoiling face stays 100% unobstructed */}
           {beat.lead && beat.damage > 0 && targetRect && (
             <Starburst
-              at={impactAt}
+              at={labelAt}
               size={leadStarburstSize(targetRect, beat.tier)}
               color={color}
-              ms={STARBURST_DEFAULT_MS}
+              ms={860}
               bigTier={bigTier}
               testID="fx-lead-starburst"
             />
           )}
-          {/* Under Dopamine Max, Act 3's weapon-colored Canvas2D enemy impact burst owns non-lead foe hits on arrival */}
-          {!(dopamineActive && row.to === 'foe' && !beat.lead && !isFoeOrSourBeat(beat)) && (
+          {/* Under Dopamine Max or lead damage hits, layered cut-paper Starburst + Ticks own the foe impact without a wireframe circle */}
+          {!(beat.lead && beat.damage > 0) && !(dopamineActive && row.to === 'foe' && !beat.lead && !isFoeOrSourBeat(beat)) && (
             <Ring
               at={end}
-              size={36 + beat.tier * 14 + (beat.lead ? 22 : 0)}
+              size={36 + beat.tier * 14}
               color={bigAccent.ringColor ?? color}
-              width={beat.lead ? 4 : 3}
+              width={3}
             />
           )}
           {/* Parallel double shockwave for ULTRA (500+) & STARFALL/COSMIC (5K+) hits — 0 ms added to FX_BUDGET */}
@@ -325,7 +336,7 @@ const BeatView: React.FC<{ beat: Beat; anchors: Anchors; size: Size; hideWeaponN
             />
           )}
           {beat.damage > 0 && !(dopamineActive && row.to === 'foe' && !beat.lead && !isFoeOrSourBeat(beat)) && (
-            <Ticks at={impactAt} size={48 + beat.tier * 14 + (beat.lead ? 22 : 0)} color={bigAccent.ringColor ?? color} tier={beat.tier} />
+            <Ticks at={beat.lead ? labelAt : impactAt} size={48 + beat.tier * 14 + (beat.lead ? 22 : 0)} color={bigAccent.ringColor ?? color} tier={beat.tier} />
           )}
         </>
       )}

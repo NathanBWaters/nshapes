@@ -18,7 +18,7 @@ import GameBoard from '@/components/GameBoard';
 import HintButton from '@/components/HintButton';
 import Icon, { type IconName } from '@/components/Icon';
 import { MotionModal } from '@/components/MotionModal';
-import { CorrugatedFrame, PaperTextureLayer, PaperTitle } from '@/components/papercraft';
+import { CorrugatedFrame, CorrugatedStrip, CraftIcon, PaperTextureLayer, PaperTitle } from '@/components/papercraft';
 import { RollingNumber } from '@/components/RollingNumber';
 import { PauseAudioPills, SettingsSheet } from '@/components/SettingsSheet';
 import { SongSwitcherPill } from '@/components/SongSwitcherPill';
@@ -186,7 +186,7 @@ export interface RecordedDefeat {
 }
 
 /** How long the checks of the Set just made stay up (they also go as soon as the next card is picked) */
-const LAST_SET_MS = 3200;
+const LAST_SET_MS = 4800;
 
 /**
  * The battle stage (fighter on the left, foe on the right) takes whatever
@@ -206,11 +206,11 @@ const WIDE_STAGE_PASSIVES = new Set<PassiveId>(['four_four_pocket']);
 const STAGE = {
   minShort: 48,
   min: 54,
-  minMid: 62,
+  minMid: 66,
   wideH: 156,
   wideFrom: 560,
-  maxGuide: 142,
-  maxSparse: 138,
+  maxGuide: 248,
+  maxSparse: 242,
   chromePx: 96,
   roomy: 94,
   speechPx: 38,
@@ -467,6 +467,7 @@ const AdventureRun: React.FC<Props> = ({
   const [keyCardSlot, setKeyCardSlot] = useState<{ index: number; seq: number } | null>(null);
   const [clearSelectionTrigger, setClearSelectionTrigger] = useState(0);
   const [hudHeight, setHudHeight] = useState(150);
+  const [topBarHeight, setTopBarHeight] = useState(0);
   const [hintTrigger, setHintTrigger] = useState(0);
   const [megaFlash, setMegaFlash] = useState(0);
   const [stage, setStage] = useState({ w: 0, h: 0 });
@@ -1001,7 +1002,7 @@ const AdventureRun: React.FC<Props> = ({
   // Where everything is on screen can change with the board, the belt and the chips
   useEffect(() => {
     anchors.measure();
-  }, [anchors, run.board.length, run.weapons.length, activeEvoCount, run.status, stage.w, stage.h, hudHeight]);
+  }, [anchors, run.board.length, run.weapons.length, activeEvoCount, run.status, stage.w, stage.h, hudHeight, topBarHeight]);
   const slotRef = useCallback((index: number) => anchors.ref(`slot:${index}`), [anchors]);
 
   // End of run → Tarantino 0.1× bullet-time finisher on EVERY battle win (KillCamOverlay) and loss (DefeatFreezeOverlay)
@@ -1035,15 +1036,15 @@ const AdventureRun: React.FC<Props> = ({
     if (!slowMoCinema || killCamMode !== 'full') return;
     triggerCombatShake(level.isBoss ? 'large' : 'medium', stageWidthRef.current);
     victoryZoom.value = withSequence(
-      withTiming(1.06, { duration: MS.hero * 0.72, easing: EASE.enterSoft }),
+      withTiming(1.018, { duration: MS.hero * 0.72, easing: EASE.enterSoft }),
       withDelay(killCamHoldMs - MS.hero * 0.72, withTiming(1, { duration: SLOWMO_RELEASE_MS, easing: EASE.exitSoft }))
     );
     victoryPanY.value = withSequence(
-      withTiming(10, { duration: MS.hero * 0.72, easing: EASE.enterSoft }),
+      withTiming(0, { duration: MS.hero * 0.72, easing: EASE.enterSoft }),
       withDelay(killCamHoldMs - MS.hero * 0.72, withTiming(0, { duration: SLOWMO_RELEASE_MS, easing: EASE.exitSoft }))
     );
     victoryTiltDeg.value = withSequence(
-      withTiming(-0.9, { duration: MS.hero * 0.72, easing: EASE.enterSoft }),
+      withTiming(0, { duration: MS.hero * 0.72, easing: EASE.enterSoft }),
       withDelay(killCamHoldMs - MS.hero * 0.72, withTiming(0, { duration: SLOWMO_RELEASE_MS, easing: EASE.exitSoft }))
     );
     if (finaleTimerRef.current) clearTimeout(finaleTimerRef.current);
@@ -1142,21 +1143,21 @@ const AdventureRun: React.FC<Props> = ({
         triggerCombatShake('medium', stageWidthRef.current);
         const holdMs = defeatBulletTimeMs;
         victoryZoom.value = withSequence(
-          withTiming(1.045, { duration: MS.hero * 0.65, easing: EASE.enterSoft }),
+          withTiming(1.015, { duration: MS.hero * 0.65, easing: EASE.enterSoft }),
           withDelay(
             Math.max(120, holdMs - MS.hero * 0.65 - SLOWMO_RELEASE_MS),
             withTiming(1, { duration: SLOWMO_RELEASE_MS, easing: EASE.exitSoft })
           )
         );
         victoryPanY.value = withSequence(
-          withTiming(6, { duration: MS.hero * 0.65, easing: EASE.enterSoft }),
+          withTiming(0, { duration: MS.hero * 0.65, easing: EASE.enterSoft }),
           withDelay(
             Math.max(120, holdMs - MS.hero * 0.65 - SLOWMO_RELEASE_MS),
             withTiming(0, { duration: SLOWMO_RELEASE_MS, easing: EASE.exitSoft })
           )
         );
         victoryTiltDeg.value = withSequence(
-          withTiming(1.2, { duration: MS.hero * 0.65, easing: EASE.enterSoft }),
+          withTiming(0, { duration: MS.hero * 0.65, easing: EASE.enterSoft }),
           withDelay(
             Math.max(120, holdMs - MS.hero * 0.65 - SLOWMO_RELEASE_MS),
             withTiming(0, { duration: SLOWMO_RELEASE_MS, easing: EASE.exitSoft })
@@ -1414,7 +1415,7 @@ const AdventureRun: React.FC<Props> = ({
         later(() => dispatch({ type: 'REPLACE', ids: collateralIds }), REPLACE_COLLATERAL_DELAY_MS);
       }
       setLastSet(picked);
-      later(() => setLastSet(cur => (cur === picked ? null : cur)), LAST_SET_MS);
+      later(() => setLastSet(cur => (cur === picked ? null : cur)), fxMs(LAST_SET_MS));
     },
     [dispatch, triggerMatch, later, markSurgeGuidedProgress],
   );
@@ -1544,7 +1545,7 @@ const AdventureRun: React.FC<Props> = ({
         later(() => dispatch({ type: 'REPLACE', ids: collateralIds }), REPLACE_COLLATERAL_DELAY_MS);
       }
       setLastSet(picked);
-      later(() => setLastSet(cur => (cur === picked ? null : cur)), LAST_SET_MS);
+      later(() => setLastSet(cur => (cur === picked ? null : cur)), fxMs(LAST_SET_MS));
       return;
     }
 
@@ -2085,7 +2086,7 @@ const AdventureRun: React.FC<Props> = ({
     liveGuidance?.pills ??
     (boardSelectedCount === 1 && boardSelectedCards[0]
       ? describeSingleCardTraits(boardSelectedCards[0], run.attributes, colorblind)
-      : boardSelectedCount === 0
+      : boardSelectedCount === 0 || (lastSet && (fx.busy || fx.beats.length > 0))
         ? checksOfSet(lastSet, run.attributes, colorblind)
         : undefined);
   // Responsive layout: on landscape viewports (>= 560px wide) dock HUD in a left rail so the board gets full height
@@ -2110,7 +2111,12 @@ const AdventureRun: React.FC<Props> = ({
   const stageLayoutRows = Math.max(maxStageBoardRows, boardRows);
   const compactBoardRows = !isWide && stageLayoutRows >= 5;
   const isCompactGrid = run.board.length <= 9;
-  const idealCardH = stage.w > 0 ? (Math.min(stage.w, 560) - 36) / 3 / 0.82 : 140;
+  const idealCardH =
+    stage.w > 0
+      ? stageLayoutRows <= 3
+        ? ((Math.min(stage.w, 560) - 36) / 3) * 1.06
+        : (Math.min(stage.w, 560) - 36) / 3 / 0.82
+      : 126;
   const chromePx =
     STAGE.chromePx +
     (traitChecks ? TRAIT_CHECKS_HEIGHT + 4 : 0) +
@@ -2123,26 +2129,28 @@ const AdventureRun: React.FC<Props> = ({
     : stageLayoutRows >= 5
       ? (isShortPhone ? STAGE.minShort : STAGE.min)
       : stageLayoutRows === 4
-        ? (isShortPhone ? 58 : STAGE.minMid)
+        ? (isShortPhone ? 58 : stage.h >= 780 ? 114 : STAGE.minMid)
         : stage.h > 0
           ? Math.round(
               Math.max(
-                76,
+                86,
                 Math.min(
                   effectiveLevel.id === '1-1' ? STAGE.maxGuide : STAGE.maxSparse,
-                  stage.h - insets.top - chromePx - stageLayoutRows * (idealCardH + 5)
+                  stage.h - insets.top - chromePx - stageLayoutRows * (idealCardH + 6)
                 )
               )
             )
-          : 96;
+          : 112;
   const roomyStage = (isWide && !isShortLandscape) || stageH >= STAGE.roomy;
   const compactStage = !roomyStage;
+  const portraitHeroCap = stageH >= 155 ? (effectiveLevel.isBoss ? 76 : 94) : (effectiveLevel.isBoss ? 64 : 76);
+  const portraitFoeCap = stageH >= 155 ? 94 : 78;
   const fighterSize = roomyStage
     ? Math.round(
         Math.max(
           58,
           Math.min(
-            isWide ? (effectiveLevel.isBoss ? 90 : 104) : (effectiveLevel.isBoss ? 64 : 70),
+            isWide ? (effectiveLevel.isBoss ? 90 : 104) : portraitHeroCap,
             stageH - (run.hearts !== null ? 24 : 14)
           )
         )
@@ -2152,14 +2160,16 @@ const AdventureRun: React.FC<Props> = ({
       : Math.round(Math.max(40, Math.min(effectiveLevel.isBoss ? 44 : 50, stageH - 6)));
   // Amplify Boss foeSize differential (>=1.4x fighterSize on all viewports) & Elite boost (1.2x).
   const baseFoeSize = roomyStage
-    ? Math.round(Math.min(isWide ? 108 : 74, stageH - 18))
+    ? Math.round(Math.min(isWide ? 108 : portraitFoeCap, stageH - 18))
     : isShortLandscape
       ? Math.round(Math.max(36, Math.min(46, stageH - 12)))
       : Math.round(Math.max(40, Math.min(50, stageH - 6)));
   const foeSize = effectiveLevel.isBoss
     ? Math.max(
         Math.ceil(fighterSize * 1.4),
-        roomyStage ? Math.round(Math.min(isWide ? 124 : 96, stageH - 4)) : Math.round(Math.min(62, stageH + 8))
+        roomyStage
+          ? Math.round(Math.min(isWide ? 124 : stageH >= 155 ? 116 : 96, stageH - 4))
+          : Math.round(Math.min(62, stageH + 8))
       )
     : isEliteFight
       ? Math.max(Math.ceil(fighterSize * 1.2), baseFoeSize)
@@ -2202,6 +2212,7 @@ const AdventureRun: React.FC<Props> = ({
         kind={coachKind}
         tail={roomyStage ? 'down' : 'left'}
         compact={compactStage}
+        constrained={roomyStage && !isWide}
         maxTextLines={isShortLandscape ? 3 : undefined}
         onPress={
           // A lesson stays up; anything else can be tapped away
@@ -2227,6 +2238,7 @@ const AdventureRun: React.FC<Props> = ({
       kind="foe"
       tail={roomyStage ? 'down-right' : 'right'}
       compact={compactStage}
+      constrained={roomyStage && !isWide}
       maxTextLines={isShortLandscape ? 3 : undefined}
       enterDelayMs={opening && !isRetry && taunting && effects ? 200 : 0}
     />
@@ -2382,15 +2394,16 @@ const AdventureRun: React.FC<Props> = ({
       ? Math.min(boardRows <= 2 ? 480 : 640, Math.max(320, Math.round((stage.h - 12) * (boardRows >= 5 ? 1.18 : 1.1))))
       : Math.min(boardRows <= 2 ? 560 : 760, Math.max(460, Math.round((stage.h - 20) * (boardRows <= 2 ? 0.86 : 0.94))))
     : undefined;
-  // Cap vertical stretch on 6-card (2×3) and 9-card (3×3) compact boards so cards stay balanced & centered with zero clipped hitboxes
+  // Cap vertical stretch on 6-card (2×3) and 9-card (3×3) compact boards so cards stay crisp true 1:1 squares (`t1_out_03.jpg`)
   const compactBoardMaxHeight = useMemo(() => {
     if (!isCompactGrid || stage.w <= 0) return undefined;
+    const sidePad = isWide ? 24 : 18;
     const availW = isWide
-      ? Math.min(boardMaxWidth ?? 560, Math.max(260, stage.w - hudPanelW - 24))
-      : Math.min(stage.w - 8, 560);
-    const colW = Math.max(72, (availW - 20) / 3);
-    const aspect = boardRows <= 2 ? 1.32 : 1.38;
-    return Math.round(boardRows * (colW * aspect) + Math.max(0, boardRows - 1) * 5 + 10);
+      ? Math.min(boardMaxWidth ?? 560, Math.max(260, stage.w - hudPanelW - sidePad))
+      : Math.min(stage.w - sidePad, 560);
+    const colW = Math.max(72, (availW - 32) / 3);
+    const aspect = boardRows <= 2 ? 1.06 : 1.05;
+    return Math.round(boardRows * (colW * aspect) + Math.max(0, boardRows - 1) * 8 + 14);
   }, [isCompactGrid, stage.w, isWide, boardMaxWidth, hudPanelW, boardRows]);
   const handleSelectedCount = useCallback((c: number) => {
     setBoardSelectedCount(c);
@@ -2564,38 +2577,10 @@ const AdventureRun: React.FC<Props> = ({
     </View>
   ) : null;
 
-  return (
-    <AnchorsProvider value={anchors} quiet={!effects} skipFoeJump>
-    <Animated.View
-      style={[
-        st.root,
-        isWide && st.rootWide,
-        {
-          backgroundColor: PAPER.creamDeep,
-          paddingTop: insets.top,
-          paddingLeft: insets.left,
-          paddingRight: insets.right,
-          paddingBottom: insets.bottom,
-        },
-        screenStyle,
-      ]}
-      onLayout={e => setStage({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}
-    >
-      <PaperTextureLayer tone="cream" opacity={0.58} />
-      {/* What every anchor is measured against: the stage's own top-left corner */}
-      <View ref={attachStageRootRef} collapsable={false} pointerEvents="none" style={StyleSheet.absoluteFill} />
-      {/* ── HUD ─────────────────────────────────────────── */}
-      <View
-        style={[
-          st.hud,
-          (isShortPhone || compactBoardRows) && st.hudCompact,
-          isWide && [st.hudWide, isShortLandscape && st.hudWideShort, { width: hudPanelW }],
-        ]}
-        onLayout={e => setHudHeight(e.nativeEvent.layout.height)}
-      >
-        <PaperTextureLayer tone="cream" opacity={0.45} />
-        {/* Band 1: Top Perimeter Bar — Pause, Foe Name, Goal/Clock, and sleek HP bar */}
-        <View style={st.hudTop}>
+  const effectiveHudHeight = (usePortrait4Band ? topBarHeight : 0) + hudHeight;
+
+  const hudTopBar = (
+        <View style={[st.hudTop, usePortrait4Band && st.hudTopPortrait]}>
           {!isReplayClean && (
             <TouchableOpacity
               testID="run-pause"
@@ -2903,16 +2888,68 @@ const AdventureRun: React.FC<Props> = ({
             )}
           </SpotlightTarget>
         </View>
+  );
 
-        {/* Battle stage (painted paper-cut tabletop diorama backdrop) */}
-        <View testID="run-stage" style={[st.stage, compactStage && st.stageCompact, { height: stageH, backgroundColor: biome.colors.sky }]}>
-          <View pointerEvents="none" style={st.stageClip}>
+  return (
+    <AnchorsProvider value={anchors} quiet={!effects} skipFoeJump>
+    <View
+      style={[
+        st.root,
+        {
+          backgroundColor: PAPER.kraftTray,
+          paddingTop: insets.top,
+          paddingLeft: insets.left,
+          paddingRight: insets.right,
+          paddingBottom: insets.bottom,
+        },
+      ]}
+      onLayout={e => setStage({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}
+    >
+      <PaperTextureLayer tone="cream" opacity={0.32} />
+      {/* What every anchor is measured against: the stage's own top-left corner */}
+      <View ref={attachStageRootRef} collapsable={false} pointerEvents="none" style={StyleSheet.absoluteFill} />
+      {/* Band 1: Pinned Untransformed Top Perimeter Bar on portrait so combat shakes & KillCam never clip or cover Pause / Foe Name / Moves / HP */}
+      {usePortrait4Band && (
+        <View
+          style={st.hudTopPinned}
+          onLayout={e => setTopBarHeight(e.nativeEvent.layout.height)}
+        >
+          <PaperTextureLayer tone="cream" opacity={0.46} />
+          {hudTopBar}
+        </View>
+      )}
+      <Animated.View style={[st.combatCanvas, isWide && st.rootWide, screenStyle]}>
+      {/* ── HUD ─────────────────────────────────────────── */}
+      <View
+        style={[
+          st.hud,
+          usePortrait4Band && st.hudPortrait,
+          (isShortPhone || compactBoardRows) && st.hudCompact,
+          isWide && [st.hudWide, isShortLandscape && st.hudWideShort, { width: hudPanelW }],
+        ]}
+        onLayout={e => setHudHeight(e.nativeEvent.layout.height)}
+      >
+        <PaperTextureLayer tone="cream" opacity={0.45} />
+        {!usePortrait4Band && hudTopBar}
+
+        {/* Battle stage (full-bleed painted paper-cut tabletop diorama on portrait) */}
+        <View
+          testID="run-stage"
+          style={[
+            st.stage,
+            compactStage && st.stageCompact,
+            usePortrait4Band && st.stageFullBleed,
+            { height: stageH, backgroundColor: biome.colors.sky },
+          ]}
+        >
+          <View pointerEvents="none" style={[st.stageClip, usePortrait4Band && st.stageClipFullBleed]}>
             <StageBackdrop
               biomeId={effectiveLevel.biome}
               skyColor={biome.colors.sky}
               groundColor={biome.colors.ground}
               inkColor={biome.colors.ink}
               compact={compactStage}
+              hideBottomLip={usePortrait4Band && showPortraitActionDock}
             />
           </View>
           {/* Co-Op inbound callout toast anchored cleanly at top-center edge below Boss HP bar */}
@@ -2926,8 +2963,18 @@ const AdventureRun: React.FC<Props> = ({
               </View>
             </View>
           )}
-          {/* On roomy stages, speech bubble floats cleanly near the top without reserving blank sky when silent */}
-          {roomyStage && coachBubble && <View style={st.stageSpeechOverlay} pointerEvents="box-none">{coachBubble}</View>}
+          {/* On roomy stages, speech bubble floats cleanly near the top without slicing across the left paper sun */}
+          {roomyStage && coachBubble && (
+            <View
+              style={[
+                st.stageSpeechOverlay,
+                !isWide && !foeTalking && st.stageSpeechOverlayClearSun,
+              ]}
+              pointerEvents="box-none"
+            >
+              {coachBubble}
+            </View>
+          )}
           {/* On compact portrait stages, float speech bubble cleanly between Hero & Foe so hero-side passive chips never squeeze speaker text */}
           {compactStage && usePortrait4Band && coachBubble && (
             <View
@@ -3039,7 +3086,7 @@ const AdventureRun: React.FC<Props> = ({
                               accessibilityRole="button"
                               accessibilityLabel={`${totalOvershields} Overshield${totalOvershields === 1 ? '' : 's'} (blocks any 1 heart loss)`}
                             >
-                              <Icon name="lorc/checked-shield" size={12} color="#1D4ED8" />
+                              <CraftIcon name="shield" size={14} />
                               <Text style={[st.statText, st.shieldChipText]}>{totalOvershields}</Text>
                             </TouchableOpacity>
                           )}
@@ -3117,7 +3164,7 @@ const AdventureRun: React.FC<Props> = ({
             </View>
 
             <Anchor name="foe" skipFoeJump>
-              <View style={st.foeStageWrap}>
+              <View style={[st.foeStageWrap, !isWide && roomyStage && st.foeStageWrapRoomy]}>
                 {effectiveLevel.isBoss && (
                   <View
                     testID="run-boss-aura"
@@ -3152,24 +3199,21 @@ const AdventureRun: React.FC<Props> = ({
           </View>
         </View>
 
-        {/* Scrollable lower HUD body in landscape left-rail (unified ScrollView prevents SpotlightTarget remounts on rotation) */}
-        <ScrollView
-          style={isWide ? st.hudWideScroll : st.hudPortraitBody}
-          contentContainerStyle={[
-            st.hudBodyContent,
-            (isShortPhone || compactBoardRows) && st.hudBodyCompact,
-            isWide && st.hudWideBodyContent,
-            isShortLandscape && st.hudShortLandscapeBodyContent,
-          ]}
-          scrollEnabled={isWide}
-          showsVerticalScrollIndicator={false}
-          bounces={false}
-        >
-        {usePortrait4Band ? (
-          <>
-            {/* Band 3: Action Dock — GearBelt inline with compact Coins (> 0), Swap 1♥, and Hint */}
-            {showPortraitActionDock ? (
-              <View style={st.actionDockRow}>
+        {/* Band 3 (Portrait): Hoisted outside ScrollView so 52px weapon tiles & trigger badges straddle the corrugated ridge with ZERO overflow clipping (`t1_out_03.jpg`) */}
+        {usePortrait4Band && (
+          showPortraitActionDock ? (
+            <View style={st.stageApron}>
+              <View pointerEvents="none" style={st.stageApronBg}>
+                <PaperTextureLayer tone="kraft" opacity={0.46} />
+                <View style={st.stageApronSeamLeft} />
+                <View style={st.stageApronSeamRight} />
+                <View style={st.stageApronStitchLine} />
+              </View>
+              <View pointerEvents="none" style={st.stageApronCorrugatedTop}>
+                <CorrugatedStrip height={9} />
+                <View style={st.stageApronCatchlight} />
+              </View>
+              <View style={[st.actionDockRow, compactStage ? st.actionDockOverlapCompact : st.actionDockOverlap]}>
                 {hasBeltDock ? (
                   <SpotlightTarget id="combat:weapon-belt" enabled={run.weapons.length > 0} style={{ flexShrink: 1 }}>
                     <GearBelt
@@ -3197,7 +3241,7 @@ const AdventureRun: React.FC<Props> = ({
                     <Anchor name="coins">
                       {run.coins > 0 ? (
                         <View style={st.coinChipQuiet} accessibilityLabel={`${run.coins.toLocaleString()} coins`}>
-                          <Icon name="lorc/crown-coin" size={13} color="#D97706" />
+                          <CraftIcon name="coin" size={14} />
                           <RollingNumber
                             testID="run-coins"
                             value={run.coins}
@@ -3260,12 +3304,31 @@ const AdventureRun: React.FC<Props> = ({
                   )}
                 </View>
               </View>
-            ) : showCoinsHud ? (
-              <Anchor name="coins">
-                <View style={st.coinAnchorGhost} pointerEvents="none" />
-              </Anchor>
-            ) : null}
+            </View>
+          ) : showCoinsHud ? (
+            <Anchor name="coins">
+              <View style={st.coinAnchorGhost} pointerEvents="none" />
+            </Anchor>
+          ) : null
+        )}
 
+        {/* Scrollable lower HUD body in landscape left-rail (unified ScrollView prevents SpotlightTarget remounts on rotation) */}
+        <ScrollView
+          style={isWide ? st.hudWideScroll : st.hudPortraitBody}
+          contentContainerStyle={[
+            st.hudBodyContent,
+            usePortrait4Band && st.hudBodyPortrait,
+            (isShortPhone || compactBoardRows) && st.hudBodyCompact,
+            isWide && st.hudWideBodyContent,
+            isShortLandscape && st.hudShortLandscapeBodyContent,
+          ]}
+          scrollEnabled={isWide}
+          showsVerticalScrollIndicator={false}
+          bounces={false}
+        >
+        {usePortrait4Band ? (
+          <>
+            <View style={[st.portraitLowerBands, (isShortPhone || compactBoardRows) && st.portraitLowerBandsCompact]}>
             {/* Situational wide-passive / Co-Op passive / live synergy chips (hidden in standard fights) */}
             {showPortraitOverflowRow && (
               <View style={st.synergyRow}>
@@ -3313,7 +3376,7 @@ const AdventureRun: React.FC<Props> = ({
                     accessibilityRole="button"
                     accessibilityLabel={`${totalOvershields} Overshield${totalOvershields === 1 ? '' : 's'} (blocks any 1 heart loss)`}
                   >
-                    <Icon name="lorc/checked-shield" size={13} color="#1D4ED8" />
+                    <CraftIcon name="shield" size={14} />
                     <Text style={[st.statText, st.shieldChipText]}>{totalOvershields}</Text>
                   </TouchableOpacity>
                 )}
@@ -3460,6 +3523,7 @@ const AdventureRun: React.FC<Props> = ({
                 {threatRail}
               </>
             )}
+            </View>
           </>
         ) : (
           <>
@@ -3576,7 +3640,7 @@ const AdventureRun: React.FC<Props> = ({
                       accessibilityRole="button"
                       accessibilityLabel={`${totalOvershields} Overshield${totalOvershields === 1 ? '' : 's'} (blocks any 1 heart loss)`}
                     >
-                      <Icon name="lorc/checked-shield" size={13} color="#1D4ED8" />
+                      <CraftIcon name="shield" size={14} />
                       <Text style={[st.statText, st.shieldChipText]}>{totalOvershields}</Text>
                     </TouchableOpacity>
                   )}
@@ -3585,7 +3649,7 @@ const AdventureRun: React.FC<Props> = ({
                   {showCoinsHud && (
                     <Anchor name="coins">
                       <View style={st.coinChip} accessibilityLabel={`${run.coins.toLocaleString()} coins`}>
-                        <Icon name="lorc/crown-coin" size={13} color="#E0A800" />
+                        <CraftIcon name="coin" size={14} />
                         <RollingNumber
                           testID="run-coins"
                           value={run.coins}
@@ -3877,6 +3941,7 @@ const AdventureRun: React.FC<Props> = ({
           isWide && st.boardWrapWide,
           isShortLandscape && st.boardWrapShortLandscape,
           isCompactGrid && st.boardWrapCompact,
+          isCompactGrid && !isWide && st.boardWrapCompactPortrait,
         ]}
       >
         <View
@@ -3973,6 +4038,7 @@ const AdventureRun: React.FC<Props> = ({
           )}
         </View>
       </View>
+      </Animated.View>
 
       {/* Everything that is playing right now */}
       {!(isDevBuild && devOverrides.layers.hideFx) && (
@@ -4092,7 +4158,7 @@ const AdventureRun: React.FC<Props> = ({
         }
         if (entries.length === 0) return null;
         return (
-          <View style={[st.bannerWrap, { top: insets.top + hudHeight / 2 }]} pointerEvents="none">
+          <View style={[st.bannerWrap, { top: insets.top + effectiveHudHeight / 2 }]} pointerEvents="none">
             <EvolutionBanner entries={entries} seq={fx.banner.key} />
           </View>
         );
@@ -4101,7 +4167,7 @@ const AdventureRun: React.FC<Props> = ({
 
       {/* Tip: pauses the fight until accepted. The part it talks about stays lit. */}
       {tip && !ended && (() => {
-        const hudBottom = insets.top + hudHeight;
+        const hudBottom = insets.top + effectiveHudHeight;
         const aboutHud = tip.anchor !== 'bottom';
         const availBelowHud = stage.h > 0 ? stage.h - hudBottom - insets.bottom : 400;
         const centerTip = isWide || (aboutHud && availBelowHud < 240);
@@ -4472,25 +4538,39 @@ const AdventureRun: React.FC<Props> = ({
         showGuardTip={showInspectGuardTip}
         onClose={() => setHudInspect(null)}
       />
-    </Animated.View>
+    </View>
     </AnchorsProvider>
   );
 };
 
 const st = StyleSheet.create({
-  root: { flex: 1 },
+  root: { flex: 1, overflow: 'hidden' },
+  combatCanvas: { flex: 1, minHeight: 0 },
   rootWide: { flexDirection: 'row' },
+  hudTopPinned: {
+    position: 'relative',
+    backgroundColor: PAPER.cream,
+    borderBottomWidth: 1.5,
+    borderBottomColor: PAPER.kraftDark,
+    paddingTop: 3,
+    paddingBottom: 3,
+    zIndex: 256,
+    ...PAPER_SHADOW.sm,
+  },
   hud: { position: 'relative', backgroundColor: PAPER.cream, borderBottomWidth: 1.5, borderBottomColor: PAPER.kraftDark, paddingHorizontal: 8, paddingTop: 3, paddingBottom: 4, gap: 3, zIndex: 20, ...PAPER_SHADOW.sm },
+  hudPortrait: { paddingHorizontal: 0, paddingTop: 0, gap: 0 },
   hudCompact: { paddingTop: 2.5, paddingBottom: 2.5, gap: 2 },
   hudWide: { borderBottomWidth: 0, borderRightWidth: 2, borderRightColor: PAPER.kraftRim, paddingHorizontal: 12, paddingTop: 12, paddingBottom: 12, gap: 8, justifyContent: 'flex-start', minHeight: 0, overflow: 'hidden' },
   hudWideShort: { paddingHorizontal: 8, paddingTop: 6, paddingBottom: 6, gap: 5 },
   hudPortraitBody: { flexGrow: 0, flexShrink: 0, overflow: 'visible' },
   hudWideScroll: { flex: 1, minHeight: 0 },
   hudBodyContent: { gap: 3 },
+  hudBodyPortrait: { gap: 0 },
   hudBodyCompact: { gap: 2 },
   hudWideBodyContent: { gap: 7, flexGrow: 1 },
   hudShortLandscapeBodyContent: { gap: 4 },
   hudTop: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  hudTopPortrait: { paddingHorizontal: 8, paddingBottom: 3 },
   foeInspectFull: { flex: 1, minWidth: 0, minHeight: 36, gap: 2, justifyContent: 'center' },
   foeNameRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 5 },
   foeNameGroup: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 4 },
@@ -4544,9 +4624,86 @@ const st = StyleSheet.create({
   compactChallengeValMet: { color: PAPER.teal },
   statusPill: { marginLeft: 'auto', flexDirection: 'row', alignItems: 'center', gap: 3, maxWidth: '58%', backgroundColor: PAPER.cream, borderRadius: 999, borderWidth: 1.2, borderBottomWidth: 2, borderColor: PAPER.kraftDark, paddingHorizontal: 6, paddingVertical: 1 },
   statusPillText: { flexShrink: 1, fontSize: 11, fontWeight: '800', color: INK, fontVariant: ['tabular-nums'] },
-  // The battle stage: a 3D papercraft-diorama shadowbox window
-  stage: { borderRadius: 11, borderWidth: 2, borderBottomWidth: 3, borderColor: PAPER.kraftRim, borderBottomColor: PAPER.corrugated, paddingHorizontal: 8, paddingTop: 3, paddingBottom: 5, overflow: 'visible', ...PAPER_SHADOW.sm },
-  stageCompact: { borderRadius: 9, paddingHorizontal: 7, paddingTop: 2, paddingBottom: 4 },
+  // The battle stage: a 3D papercraft-diorama shadowbox window (full-bleed horizontally on portrait!)
+  stage: { borderRadius: 11, borderWidth: 2, borderBottomWidth: 3, borderColor: PAPER.kraftRim, borderBottomColor: PAPER.corrugated, paddingHorizontal: 8, paddingTop: 3, paddingBottom: 7, overflow: 'visible', ...PAPER_SHADOW.sm },
+  stageCompact: { borderRadius: 9, paddingHorizontal: 7, paddingTop: 2, paddingBottom: 6 },
+  stageFullBleed: { borderRadius: 0, borderLeftWidth: 0, borderRightWidth: 0, borderTopWidth: 1.5, borderBottomWidth: 0, paddingHorizontal: 10, paddingBottom: 14 },
+  stageClipFullBleed: { borderRadius: 0 },
+  // Sleek compact warm walnut-brown corrugated cardboard theater apron cradling overlapping 52px weapon tiles (`t1_out_03.jpg`)
+  stageApron: {
+    position: 'relative',
+    zIndex: 25,
+    backgroundColor: '#785633',
+    borderBottomWidth: 2.5,
+    borderBottomColor: '#543A1F',
+    paddingHorizontal: 10,
+    paddingTop: 0,
+    paddingBottom: 2,
+    overflow: 'visible',
+    ...PAPER_SHADOW.sm,
+  },
+  stageApronBg: {
+    ...StyleSheet.absoluteFillObject,
+    overflow: 'hidden',
+  },
+  stageApronCorrugatedTop: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 9,
+    overflow: 'hidden',
+    borderTopWidth: 1.5,
+    borderTopColor: 'rgba(54, 34, 16, 0.72)',
+    borderBottomWidth: 1.5,
+    borderBottomColor: 'rgba(46, 28, 12, 0.65)',
+    zIndex: 1,
+  },
+  stageApronCatchlight: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 1,
+    backgroundColor: 'rgba(255, 244, 218, 0.34)',
+  },
+  stageApronSeamLeft: {
+    position: 'absolute',
+    top: 9,
+    bottom: 0,
+    left: '31%',
+    width: 1,
+    backgroundColor: 'rgba(44, 28, 14, 0.22)',
+  },
+  stageApronSeamRight: {
+    position: 'absolute',
+    top: 9,
+    bottom: 0,
+    right: '31%',
+    width: 1,
+    backgroundColor: 'rgba(44, 28, 14, 0.22)',
+  },
+  stageApronStitchLine: {
+    position: 'absolute',
+    left: 6,
+    right: 6,
+    bottom: 1.5,
+    height: 0,
+    borderBottomWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: 'rgba(222, 192, 148, 0.42)',
+  },
+  portraitLowerBands: {
+    position: 'relative',
+    zIndex: 35,
+    paddingHorizontal: 8,
+    paddingTop: 4,
+    gap: 3,
+  },
+  portraitLowerBandsCompact: {
+    paddingTop: 3,
+    gap: 2.5,
+  },
   heroStageMeta: { flexDirection: 'column', alignItems: 'flex-start', justifyContent: 'flex-end', gap: 2.5, paddingBottom: 2, flexShrink: 1 },
   heroStageChips: { flexDirection: 'row', alignItems: 'center', gap: 3, flexWrap: 'nowrap' },
   stageMicroChip: {
@@ -4564,7 +4721,8 @@ const st = StyleSheet.create({
   },
   // (the sky gradient, horizon silhouette, and ground are clipped cleanly to the stage's rounded corners)
   stageClip: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, borderRadius: 10, overflow: 'hidden' },
-  stageSpeechOverlay: { position: 'absolute', top: 4, left: 8, right: 8, zIndex: 20 },
+  stageSpeechOverlay: { position: 'absolute', top: 16, left: 8, right: 8, zIndex: 20 },
+  stageSpeechOverlayClearSun: { left: 72, right: 10 },
   compactBubbleOverlay: { position: 'absolute', top: 2, bottom: 2, zIndex: 25, justifyContent: 'center', alignItems: 'center' },
   coopToastWrap: { position: 'absolute', top: -10, left: 10, right: 10, alignItems: 'center', zIndex: 40 },
   coopToastPill: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: '#F0FDFA', borderRadius: 999, borderWidth: 1.5, borderColor: '#0F766E', paddingHorizontal: 8, paddingVertical: 1.5, maxWidth: '84%' },
@@ -4580,6 +4738,7 @@ const st = StyleSheet.create({
   stageMiddleCompactBubble: { justifyContent: 'center', paddingTop: 1, paddingBottom: 2 },
   compactBubbleSlot: { width: '100%', zIndex: 25, alignItems: 'center', justifyContent: 'center' },
   foeStageWrap: { position: 'relative', alignItems: 'center', justifyContent: 'flex-end' },
+  foeStageWrapRoomy: { marginRight: 84 },
   bossShadowHalo: { position: 'absolute', bottom: -1, backgroundColor: 'rgba(18, 18, 18, 0.32)' },
   pauseBtn: { position: 'relative', width: 35, height: 35, borderRadius: 9, borderWidth: 1.5, borderBottomWidth: 3, borderColor: '#B89668', borderBottomColor: PAPER.kraftRim, alignItems: 'center', justifyContent: 'center', backgroundColor: '#F5EBD6', ...PAPER_SHADOW.sm },
   pauseStitch: { position: 'absolute', top: 2.5, right: 2.5, bottom: 2.5, left: 2.5, borderRadius: 6, borderWidth: 1.1, borderStyle: 'dashed', borderColor: PAPER.stitchDark },
@@ -4614,9 +4773,11 @@ const st = StyleSheet.create({
   glow: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, borderRadius: 14, backgroundColor: '#FDE68A' },
   bannerWrap: { position: 'absolute', left: 0, right: 0, zIndex: 250 },
   openingLayer: { ...StyleSheet.absoluteFillObject, zIndex: 245 },
-  actionDockRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6 },
-  actionDockRight: { flexDirection: 'row', alignItems: 'center', gap: 4, flexShrink: 0 },
-  coinChipQuiet: { flexDirection: 'row', alignItems: 'center', gap: 2.5, paddingHorizontal: 3 },
+  actionDockRow: { position: 'relative', zIndex: 2, flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', gap: 6 },
+  actionDockOverlap: { marginTop: -12 },
+  actionDockOverlapCompact: { marginTop: -6 },
+  actionDockRight: { flexDirection: 'row', alignItems: 'center', gap: 4, flexShrink: 0, paddingBottom: 2 },
+  coinChipQuiet: { flexDirection: 'row', alignItems: 'center', gap: 3, paddingHorizontal: 6.5, paddingVertical: 2, borderRadius: 999, backgroundColor: PAPER.stickerWhite, borderWidth: 1.35, borderBottomWidth: 2, borderColor: '#C9B189', ...PAPER_SHADOW.sm },
   coinAnchorGhost: { width: 1, height: 1 },
   statusParryRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   sparseRow: { flexDirection: 'row', alignItems: 'center', gap: 5, flexWrap: 'nowrap' },
@@ -4633,8 +4794,8 @@ const st = StyleSheet.create({
   stat: { flexDirection: 'row', alignItems: 'center', gap: 3, minHeight: 24, paddingHorizontal: 6, paddingVertical: 1.5, borderRadius: 999, borderWidth: 1.5, borderColor: INK, backgroundColor: COLORS.canvasWhite, flexShrink: 1 },
   statWarn: { backgroundColor: '#FFE1DE', borderColor: COLORS.impactRed },
   statHeld: { backgroundColor: '#D4F4EE', borderColor: COLORS.logicTeal },
-  shieldChip: { backgroundColor: '#DBEAFE', borderColor: '#1D4ED8' },
-  shieldChipText: { color: '#1E3A8A' },
+  shieldChip: { backgroundColor: PAPER.stickerWhite, borderColor: '#D2C0A4', borderBottomColor: '#AE9676' },
+  shieldChipText: { color: INK },
   statText: { flexShrink: 1, fontWeight: '900', color: INK, fontSize: 11, fontVariant: ['tabular-nums'] },
   coinChip: { flexDirection: 'row', alignItems: 'center', gap: 3, minHeight: 24, paddingHorizontal: 6, paddingVertical: 1.5, borderRadius: 999, borderWidth: 1.5, borderColor: INK, backgroundColor: COLORS.canvasWhite },
   coinChipText: { flexShrink: 1, fontFamily: MONO_FONT, fontWeight: '900', color: INK, fontSize: 11, fontVariant: ['tabular-nums'] },
@@ -4689,11 +4850,12 @@ const st = StyleSheet.create({
   wideEvoTextCooldown: { color: '#4B5563' },
   wideEvoTrack: { height: 3, borderRadius: 1.5, backgroundColor: 'rgba(18, 18, 18, 0.14)', overflow: 'hidden' },
   wideEvoFill: { width: '100%', height: '100%', borderRadius: 1.5, transformOrigin: 'left center' },
-  // 8px non-interactive dead-zone buffer below st.hud on mobile portrait + top clip on boardInner
-  boardWrap: { flex: 1, minWidth: 0, minHeight: 0, paddingHorizontal: 4, paddingTop: 8, paddingBottom: 4 },
+  // Warm kraft-parchment board tabletop tray (`#EADAC0`) with 10px non-interactive dead-zone buffer below st.hud (`t1_out_03.jpg`)
+  boardWrap: { flex: 1, minWidth: 0, minHeight: 0, paddingHorizontal: 4, paddingTop: 10, paddingBottom: 4, backgroundColor: PAPER.kraftTray },
   boardWrapWide: { padding: 12, alignItems: 'center', justifyContent: 'center' },
   boardWrapShortLandscape: { padding: 6 },
-  boardWrapCompact: { justifyContent: 'center', alignItems: 'center' },
+  boardWrapCompact: { justifyContent: 'flex-start', alignItems: 'center' },
+  boardWrapCompactPortrait: { paddingHorizontal: 9 },
   boardInner: { flex: 1, width: '100%', minHeight: 0, position: 'relative' },
   boardInnerPortraitClip: { overflow: 'hidden' },
   tipDim: { position: 'absolute', left: 0, right: 0, zIndex: 299, backgroundColor: 'rgba(10,10,10,0.5)' },

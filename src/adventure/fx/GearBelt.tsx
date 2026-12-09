@@ -24,6 +24,7 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import Icon from '@/components/Icon';
+import { PaperTextureLayer } from '@/components/papercraft';
 import { WeaponAvatar } from '@/components/weapons';
 import { useAppActive } from '@/hooks/useAppActive';
 import type { Weapon } from '@/types';
@@ -39,7 +40,7 @@ import { Anchor, useBump } from './anchors';
 
 export type { EvolutionLiveStateVM };
 
-const GAP = 4;
+const GAP = 6;
 const BADGE_HOLD_MS = 1350;
 const URGENT_SEC = 5;
 export const FEEDBACK_HOLD_MS = 2000;
@@ -63,10 +64,10 @@ const SPECIAL_EFFECT_COUNTER: Partial<Record<NonNullable<Weapon['specialEffect']
 
 /** Responsive target slot box size (px) fitting 3–6 slots cleanly on 375px portrait. */
 const targetSlotBoxForCount = (count: number): number => {
-  if (count <= 3) return 46;
-  if (count === 4) return 42;
-  if (count === 5) return 38;
-  return 34;
+  if (count <= 3) return 54;
+  if (count === 4) return 46;
+  if (count === 5) return 40;
+  return 36;
 };
 
 /** Returns the active enemy counter dampening this weapon, if any. */
@@ -516,7 +517,8 @@ const BeltItem: React.FC<BeltItemProps> = ({
           accessibilityLabel={`${a11yParts.join(', ')}: ${guardPress ? 'hold to inspect' : 'what it does'}`}
           testID={`belt-${weapon.id}`}
         >
-          {/* Warm top catchlight & stitched dashed inner kraft border (t1_out_03.jpg) */}
+          {/* Warm double-layered kraft-cream cardstock grain, bevel catchlight & dashed inner stitching (t1_out_03.jpg) */}
+          <PaperTextureLayer tone="cream" opacity={0.34} borderRadius={8} />
           <View pointerEvents="none" style={st.tileTopRim} />
           <View
             pointerEvents="none"
@@ -766,7 +768,7 @@ export const GearBelt: React.FC<GearBeltProps> = ({
   const avail = Math.max(120, (width > 0 ? width : 360) - 20 - reservedRightPx);
   const maxRoomBox = Math.floor((avail - GAP * (weapons.length - 1)) / weapons.length);
   const boxSize = Math.max(28, Math.min(targetSlotBoxForCount(weapons.length), maxRoomBox));
-  const iconSize = Math.max(16, Math.min(26, boxSize - 13));
+  const iconSize = Math.max(16, Math.min(35, boxSize - 11));
   const fxEnabled = effects ?? !reduced;
 
   return (
@@ -804,41 +806,42 @@ const st = StyleSheet.create({
     gap: GAP,
     flexWrap: 'wrap',
     overflow: 'visible',
-    paddingTop: 3,
-    paddingBottom: 4,
+    paddingTop: 1,
+    paddingBottom: 2,
   },
   item: {
     alignItems: 'center',
     justifyContent: 'center',
     paddingBottom: 5,
-    borderRadius: 9,
-    borderWidth: 1.5,
-    borderBottomWidth: 3,
-    borderColor: PAPER.kraftDark,
-    borderBottomColor: PAPER.kraftRim,
-    backgroundColor: PAPER.cream,
+    borderRadius: 10,
+    borderWidth: 2,
+    borderBottomWidth: 4,
+    borderColor: '#D6BF99',
+    borderBottomColor: '#8B6A42',
+    backgroundColor: '#FAF3E3',
     overflow: 'visible',
-    ...PAPER_SHADOW.sm,
+    ...PAPER_SHADOW.md,
   },
   tileTopRim: {
     position: 'absolute',
     top: 0,
     left: 2,
     right: 2,
-    height: 1,
+    height: 1.5,
     backgroundColor: PAPER_RIM.light,
     borderRadius: 8,
+    zIndex: 1,
   },
   stitchFrame: {
     position: 'absolute',
-    top: 2.5,
-    right: 2.5,
-    bottom: 2.5,
-    left: 2.5,
+    top: 3,
+    right: 3,
+    bottom: 3,
+    left: 3,
     borderRadius: 6,
-    borderWidth: 1.1,
+    borderWidth: 1.2,
     borderStyle: 'dashed',
-    borderColor: PAPER.stitchDark,
+    borderColor: 'rgba(136, 102, 64, 0.62)',
     zIndex: 1,
   },
   stitchFrameEvolved: {
@@ -1060,14 +1063,16 @@ const st = StyleSheet.create({
   },
   triggerBadge: {
     position: 'absolute',
-    top: -12,
+    top: -18,
     alignSelf: 'center',
-    borderRadius: 5,
+    borderRadius: 7,
     borderWidth: 1.5,
-    borderColor: COLORS.slateCharcoal,
-    paddingHorizontal: 4,
-    paddingVertical: 0.5,
-    zIndex: 14,
+    borderBottomWidth: 2,
+    borderColor: PAPER.stickerWhite,
+    paddingHorizontal: 5.5,
+    paddingVertical: 1,
+    zIndex: 30,
+    ...PAPER_SHADOW.sm,
   },
   triggerBadgeText: {
     fontSize: 11,

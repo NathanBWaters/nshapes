@@ -11,9 +11,10 @@
  * the card rise in after it, and only then does the new fighter act. No flash.
  * Reduced motion: the faces cross-fade, nothing turns, rays stand still.
  */
-import React, { useContext, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { View, Text, StyleSheet, Pressable, ScrollView, TouchableOpacity, useWindowDimensions } from 'react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
+import { Circle, Defs, Line, Path, Polygon, RadialGradient, Rect, Stop, Svg } from 'react-native-svg';
 import Animated, { useSharedValue, useAnimatedStyle, withRepeat, withTiming, withSequence, withDelay, withSpring, Easing, cancelAnimation, runOnJS, ReduceMotion } from 'react-native-reanimated';
 import { MotionModal } from '@/components/MotionModal';
 import { EASE, exitMs, MS, SCALE, SPRING, STAGGER } from '@/utils/motion';
@@ -21,6 +22,7 @@ import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { useColorblind } from '@/utils/cardColors';
 import Icon from '@/components/Icon';
 import {
+  CraftIcon,
   PaperRibbon,
   PaperTextureLayer,
   PaperTitle,
@@ -162,8 +164,137 @@ const UnlockRevealKeyHandler: React.FC<{
 };
 
 const GOLD = DARK.gold;
-const TEXT = DARK.text;
-const MUTED = DARK.muted;
+
+function isSvgEl(comp: unknown): boolean {
+  return (
+    typeof comp === 'function' ||
+    typeof comp === 'string' ||
+    (typeof comp === 'object' && comp !== null)
+  );
+}
+
+const HAS_CONFETTI_SVG = isSvgEl(Svg) && isSvgEl(Polygon) && isSvgEl(Path) && isSvgEl(Line);
+const HAS_SKY_GRAD =
+  isSvgEl(Defs) && isSvgEl(RadialGradient) && isSvgEl(Stop) && isSvgEl(Rect) && isSvgEl(Circle);
+
+const buildStar5 = (cx: number, cy: number, rOuter: number, rInner: number): string => {
+  const pts: string[] = [];
+  for (let k = 0; k < 10; k++) {
+    const a = -Math.PI / 2 + (k * Math.PI) / 5;
+    const r = k % 2 === 0 ? rOuter : rInner;
+    pts.push(`${(cx + Math.cos(a) * r).toFixed(1)},${(cy + Math.sin(a) * r).toFixed(1)}`);
+  }
+  return pts.join(' ');
+};
+
+const buildSparkle4 = (cx: number, cy: number, r: number): string =>
+  `${cx},${(cy - r).toFixed(1)} ${(cx + r * 0.28).toFixed(1)},${(cy - r * 0.28).toFixed(1)} ${(cx + r).toFixed(1)},${cy} ${(cx + r * 0.28).toFixed(1)},${(cy + r * 0.28).toFixed(1)} ${cx},${(cy + r).toFixed(1)} ${(cx - r * 0.28).toFixed(1)},${(cy + r * 0.28).toFixed(1)} ${(cx - r).toFixed(1)},${cy} ${(cx - r * 0.28).toFixed(1)},${(cy - r * 0.28).toFixed(1)}`;
+
+/**
+ * Delicate hanging paper gold stars, varied small foil diamonds, fine curled
+ * gold confetti wisps, and 4-point sparkles — replaces mirrored thick squiggle
+ * streamers (`showStars={false}` on `<TheaterCurtain>`) to match `t1_out_07.jpg`.
+ */
+const TheaterFoilConfetti: React.FC = () => {
+  const rawId = useId();
+  const safeId = rawId.replace(/[^a-zA-Z0-9_-]/g, '');
+  if (!HAS_CONFETTI_SVG) return null;
+  return (
+    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+      <Svg
+        width="100%"
+        height="100%"
+        viewBox="0 0 360 760"
+        preserveAspectRatio="xMidYMid slice"
+      >
+        {HAS_SKY_GRAD && (
+          <>
+            <Defs>
+              {/* Rich midnight-navy starry stage backdrop tint inside center opening */}
+              <RadialGradient id={`ur-navy-${safeId}`} cx="50%" cy="32%" r="54%">
+                <Stop offset="0" stopColor="#141D33" stopOpacity={0.14} />
+                <Stop offset="0.58" stopColor="#141D33" stopOpacity={0.58} />
+                <Stop offset="1" stopColor="#0C1324" stopOpacity={0.74} />
+              </RadialGradient>
+              {/* Warm golden radial overhead spotlight glow */}
+              <RadialGradient id={`ur-spot-${safeId}`} cx="50%" cy="18%" r="44%">
+                <Stop offset="0" stopColor="#FFF0AE" stopOpacity={0.32} />
+                <Stop offset="0.46" stopColor="#F5CA5C" stopOpacity={0.14} />
+                <Stop offset="1" stopColor="#141D33" stopOpacity={0} />
+              </RadialGradient>
+            </Defs>
+            <Rect x={56} y={42} width={248} height={412} rx={12} fill={`url(#ur-navy-${safeId})`} />
+            <Rect x={48} y={24} width={264} height={428} fill={`url(#ur-spot-${safeId})`} />
+            {/* Distant twinkling starry-night pinpoints across midnight-navy sky */}
+            <Circle cx={92} cy={146} r={1.3} fill="#FFF3C4" fillOpacity={0.75} />
+            <Circle cx={136} cy={118} r={1.0} fill="#FFE99E" fillOpacity={0.62} />
+            <Circle cx={224} cy={126} r={1.2} fill="#FFF3C4" fillOpacity={0.7} />
+            <Circle cx={274} cy={156} r={1.1} fill="#FFE99E" fillOpacity={0.65} />
+            <Circle cx={80} cy={196} r={1.0} fill="#FFF3C4" fillOpacity={0.58} />
+            <Circle cx={284} cy={202} r={1.2} fill="#FFF3C4" fillOpacity={0.64} />
+            <Circle cx={102} cy={272} r={1.0} fill="#FFE99E" fillOpacity={0.55} />
+            <Circle cx={264} cy={266} r={1.1} fill="#FFF3C4" fillOpacity={0.6} />
+          </>
+        )}
+        {/* Hanging margin paper stars suspended from valance */}
+        <Line x1="26" y1="52" x2="26" y2="162" stroke="#F6D77E" strokeOpacity={0.62} strokeWidth={1} />
+        <Polygon points={buildStar5(26, 170, 12.5, 5.4)} fill="#EFC351" stroke="#8A5E14" strokeWidth={1.1} />
+        <Line x1="72" y1="34" x2="72" y2="96" stroke="#F6D77E" strokeOpacity={0.56} strokeWidth={0.95} />
+        <Polygon points={buildStar5(72, 103, 9.2, 4.0)} fill="#F8DE86" stroke="#8A5E14" strokeWidth={1} />
+        <Line x1="334" y1="50" x2="334" y2="132" stroke="#F6D77E" strokeOpacity={0.62} strokeWidth={1} />
+        <Polygon points={buildStar5(334, 140, 12, 5.2)} fill="#EFC351" stroke="#8A5E14" strokeWidth={1.1} />
+        <Line x1="292" y1="42" x2="292" y2="94" stroke="#F6D77E" strokeOpacity={0.5} strokeWidth={0.9} />
+        <Polygon points={buildStar5(292, 100, 7.2, 3.2)} fill="#F8DE86" stroke="#8A5E14" strokeWidth={0.95} />
+
+        {/* Varied delicate falling gold foil diamonds & confetti rectangles */}
+        <Polygon points="82,216 90,211 94,218 86,223" fill="#F8DD7B" fillOpacity={0.9} />
+        <Polygon points="274,204 283,200 286,207 277,211" fill="#E8B84A" fillOpacity={0.86} />
+        <Polygon points="116,184 122,180 125,186 119,190" fill="#FFF0B2" fillOpacity={0.82} />
+        <Polygon points="248,176 254,173 257,179 251,182" fill="#F5D36C" fillOpacity={0.85} />
+        <Polygon points="76,282 85,277 88,285 79,289" fill="#E0AB38" fillOpacity={0.85} />
+        <Polygon points="282,276 291,271 294,279 285,283" fill="#F8DE84" fillOpacity={0.88} />
+        <Polygon points="104,334 111,330 114,336 107,340" fill="#F2C85B" fillOpacity={0.8} />
+        <Polygon points="258,326 266,322 269,329 261,333" fill="#E2AE3C" fillOpacity={0.82} />
+
+        {/* Subtle asymmetrical hair-fine foil ribbon curls (zero thick mirrored noodles!) */}
+        <Path
+          d="M 88 242 C 94 248 82 254 90 262"
+          fill="none"
+          stroke="#F7D97A"
+          strokeOpacity={0.82}
+          strokeWidth={1.8}
+          strokeLinecap="round"
+        />
+        <Path
+          d="M 270 232 C 262 239 275 247 266 254"
+          fill="none"
+          stroke="#ECC04E"
+          strokeOpacity={0.78}
+          strokeWidth={1.65}
+          strokeLinecap="round"
+        />
+        <Path
+          d="M 294 304 C 288 309 296 316 289 321"
+          fill="none"
+          stroke="#F9E396"
+          strokeOpacity={0.72}
+          strokeWidth={1.5}
+          strokeLinecap="round"
+        />
+
+        {/* Crisp twinkling 4-point paper-gold star sparkles */}
+        <Polygon points={buildSparkle4(110, 224, 7.2)} fill="#FFF3BD" fillOpacity={0.92} />
+        <Polygon points={buildSparkle4(250, 214, 6.8)} fill="#FFF3BD" fillOpacity={0.9} />
+        <Polygon points={buildSparkle4(84, 308, 5.2)} fill="#F5D376" fillOpacity={0.84} />
+        <Polygon points={buildSparkle4(278, 302, 5.8)} fill="#F8DE86" fillOpacity={0.86} />
+        <Polygon points={buildSparkle4(138, 174, 4.4)} fill="#FFF6CF" fillOpacity={0.76} />
+        <Polygon points={buildSparkle4(226, 170, 4.6)} fill="#FFF6CF" fillOpacity={0.78} />
+        <Polygon points={buildSparkle4(58, 250, 4.0)} fill="#E8B84A" fillOpacity={0.72} />
+        <Polygon points={buildSparkle4(302, 246, 4.2)} fill="#F5D376" fillOpacity={0.74} />
+      </Svg>
+    </View>
+  );
+};
 
 /** Weapon text was written for score-based modes. In Adventure a point is a point of damage. */
 const adventureText = (t: string) => t.replace(/\+(\d+) points?/g, '+$1 damage');
@@ -596,17 +727,39 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
   const evoWeaponOwned = Boolean(evoWeapon && save.armory.includes(evoWeapon.id));
   const evoWeaponOnBelt = Boolean(evoWeapon && belt.includes(evoWeapon.id));
   const evoAlreadyEquipped = Boolean(evo && evoWeapon && equippedEvolutionOf(save, evoWeapon.id) === evo.id);
-  const sourceLabel = levelUpStep
-    ? formatBatchSourceLabel(levelUpStep.stars)
-    : cosmeticsStep
-      ? formatBatchSourceLabel(cosmeticsStep.stars)
-      : path
-        ? 'Secret'
-        : slotUnlock
-          ? `Boss milestone · ${slotUnlock.levelId}`
-          : (u?.star ?? 0) === 0
-            ? 'Bounty reward'
-            : `${'★'.repeat(u!.star)} reward`;
+  const sourceStarsMeta = (() => {
+    const resolveBatch = (stars: readonly number[]) => {
+      const positive = stars.filter(s => s > 0).sort((a, b) => a - b);
+      const hasBounty = stars.includes(0);
+      if (positive.length === 0) {
+        return { minStars: 1, maxStars: 1, range: false, suffix: 'BOUNTY REWARD' };
+      }
+      const minS = positive[0];
+      const maxS = positive[positive.length - 1];
+      return {
+        minStars: minS,
+        maxStars: maxS,
+        range: minS !== maxS,
+        suffix: hasBounty ? '& BOUNTY REWARDS' : 'REWARD',
+      };
+    };
+    if (levelUpStep) return resolveBatch(levelUpStep.stars);
+    if (cosmeticsStep) return resolveBatch(cosmeticsStep.stars);
+    if (path) return { minStars: 1, maxStars: 1, range: false, suffix: 'SECRET' };
+    if (slotUnlock) {
+      return {
+        minStars: 1,
+        maxStars: 1,
+        range: false,
+        suffix: `BOSS MILESTONE · ${slotUnlock.levelId}`,
+      };
+    }
+    const starCount = u?.star ?? 0;
+    if (starCount <= 0) {
+      return { minStars: 1, maxStars: 1, range: false, suffix: 'BOUNTY REWARD' };
+    }
+    return { minStars: starCount, maxStars: starCount, range: false, suffix: 'REWARD' };
+  })();
 
   const stepHeadline = levelUpStep
     ? levelUpStep.items.length === 1
@@ -696,20 +849,24 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
         <Animated.View style={[StyleSheet.absoluteFill, backdropStyle]} pointerEvents="none">
           <TheaterCurtain
             showPedestal={false}
+            showStars={false}
             curtainIntensity={isShortLandscape ? 'compact' : 'full'}
             style={StyleSheet.absoluteFill}
           />
+          <TheaterFoilConfetti />
         </Animated.View>
         {showClaimAll && (
-          <View style={[st.topActions, { top: Math.max(insets.top, 8) + 6, right: Math.max(insets.right, 14) }]}>
+          <View style={[st.topActions, { top: Math.max(insets.top, 8) + 38, right: Math.max(insets.right, 18) }]}>
             <TouchableOpacity
               testID="unlock-claim-all"
               onPress={claimAll}
+              hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
               style={[st.claimAllBtn, PAPER_SHADOW.sm]}
               activeOpacity={0.85}
               accessibilityRole="button"
               accessibilityLabel={`Claim all ${steps.length - i} remaining rewards`}
             >
+              <PaperTextureLayer tone="cream" opacity={0.22} blendMode="multiply" borderRadius={10} />
               <View pointerEvents="none" style={st.claimAllStitch} />
               <Text style={st.claimAllText}>Claim All ({steps.length - i})</Text>
             </TouchableOpacity>
@@ -736,18 +893,33 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
               size="sm"
               style={st.eyebrowRibbon}
             >
-              <Text style={st.eyebrow}>
-                {sourceLabel}{steps.length > 1 ? `  ·  ${i + 1} of ${steps.length}` : ''}
-              </Text>
+              <View style={st.eyebrowContentRow}>
+                <View style={st.eyebrowStarsGroup}>
+                  {Array.from({ length: sourceStarsMeta.minStars }).map((_, sIdx) => (
+                    <CraftIcon key={`smin-${sIdx}`} name="star" size={13} />
+                  ))}
+                  {sourceStarsMeta.range ? (
+                    <>
+                      <Text style={st.eyebrowDash}>–</Text>
+                      {Array.from({ length: sourceStarsMeta.maxStars }).map((_, sIdx) => (
+                        <CraftIcon key={`smax-${sIdx}`} name="star" size={13} />
+                      ))}
+                    </>
+                  ) : null}
+                </View>
+                <Text style={st.eyebrow} numberOfLines={1}>
+                  {sourceStarsMeta.suffix}{steps.length > 1 ? `  ·  ${i + 1} OF ${steps.length}` : ''}
+                </Text>
+              </View>
             </PaperRibbon>
             <PaperTitle
               text={stepHeadline}
-              size={isShortLandscape ? 19 : isCompactPortrait ? 21 : 25}
-              color="#D84A32"
+              size={isShortLandscape ? 19 : isCompactPortrait ? 21 : 23.5}
+              color="#CC432D"
               outlineColor={PAPER.stickerWhite}
-              extrudeColor={PAPER.goldDark}
+              extrudeColor="#A97416"
               outlineWidth={isShortLandscape ? 2 : 3}
-              extrudeDepth={isShortLandscape ? 2 : 3}
+              extrudeDepth={isShortLandscape ? 2 : 3.2}
               wrap
             />
           </Rise>
@@ -830,69 +1002,124 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
           ) : (
           <>
           <Animated.View style={[st.heroStageWrap, openStyle]}>
-            <View style={[st.heroWrap, isCompactPortrait && st.heroWrapCompactPortrait, isShortLandscape && st.heroWrapCompact]}>
-              <Rays color={accent} still={reduced} />
-              <Animated.View pointerEvents="none" style={[st.revealRing, isCompactPortrait && st.revealRingCompactPortrait, { borderColor: accent }, ringStyle]} />
-              {revealed ? (
-                <Animated.View
-                  style={[
-                    fighter || w || evo || path ? st.heroStandee : st.heroFeatureSticker,
-                    isCompactPortrait && (fighter || w || evo || path ? st.heroStandeeCompactPortrait : st.heroCompactPortrait),
-                    isShortLandscape && (fighter || w || evo || path ? st.heroStandeeCompact : st.heroCompact),
-                    heroStyle,
-                  ]}
-                >
-                  {fighter ? (
-                    <FighterAvatar
-                      testID="unlock-revealed-fighter"
-                      character={fighter.name}
-                      size={isShortLandscape ? 78 : isCompactPortrait ? 104 : 128}
-                      mood="victory"
-                      reaction={acting ? { type: 'ecstatic', id: i + 1 } : null}
-                      showStandeeBase={false}
-                      interactive
-                    />
-                  ) : w ? (
-                    <WeaponAvatar
-                      testID="unlock-revealed-weapon"
-                      weapon={w}
-                      size={isShortLandscape ? 72 : isCompactPortrait ? 94 : 118}
-                      interactive
-                    />
-                  ) : evo && evoWeapon ? (
-                    <View style={st.evoHeroWrap} testID="unlock-revealed-evolution">
-                      <WeaponAvatar weapon={evoWeapon} size={isShortLandscape ? 64 : isCompactPortrait ? 80 : 98} interactive />
-                      <View style={[st.evoMedallion, { borderColor: accent }]}>
-                        <Icon name={evo.icon} size={isShortLandscape ? 18 : 24} color={COLORS.actionYellow} />
-                      </View>
-                    </View>
-                  ) : path ? (
-                    <EnemyAvatar testID="unlock-revealed-path" enemy={levelFoe(path)} size={isShortLandscape ? 72 : isCompactPortrait ? 94 : 118} mood="idle" reaction={acting ? { type: 'entrance', id: i + 1 } : null} interactive />
-                  ) : (
-                    <Icon name={icon} size={isShortLandscape ? 52 : isCompactPortrait ? 66 : 84} color={INK} />
-                  )}
-                </Animated.View>
-              ) : (
-                <Pressable
-                  onPress={reveal}
-                  accessibilityRole="button"
-                  accessibilityLabel="Reveal reward"
-                >
-                  <Animated.View style={[st.hero, isCompactPortrait && st.heroCompactPortrait, isShortLandscape && st.heroCompact, { borderColor: PAPER.gold, backgroundColor: PAPER.navySurface }, heroStyle]}>
-                    <Icon name={icon} size={isShortLandscape ? 56 : isCompactPortrait ? 72 : 92} color="#121C26" />
-                    <Text style={st.heroQ}>?</Text>
-                  </Animated.View>
-                </Pressable>
-              )}
-            </View>
-            <TheaterPedestal
-              width={isShortLandscape ? 136 : isCompactPortrait ? 174 : 210}
+            <View
               style={[
-                st.heroPedestal,
-                isCompactPortrait && st.heroPedestalCompactPortrait,
-                isShortLandscape && st.heroPedestalCompact,
+                st.pedestalStageSlot,
+                {
+                  paddingTop: isShortLandscape
+                    ? 72
+                    : isCompactPortrait
+                      ? 124
+                      : 162,
+                },
               ]}
-            />
+            >
+              {!revealed && <Rays color={accent} still={reduced} />}
+              <Animated.View
+                pointerEvents="none"
+                style={[
+                  st.revealRing,
+                  isCompactPortrait && st.revealRingCompactPortrait,
+                  { borderColor: accent },
+                  ringStyle,
+                ]}
+              />
+              <TheaterPedestal
+                width={isShortLandscape ? 168 : isCompactPortrait ? 214 : 256}
+              >
+                {revealed ? (
+                  <Animated.View
+                    style={[
+                      fighter || w || evo || path ? st.heroStandee : st.heroFeatureSticker,
+                      isCompactPortrait &&
+                        (fighter || w || evo || path
+                          ? st.heroStandeeCompactPortrait
+                          : st.heroCompactPortrait),
+                      isShortLandscape &&
+                        (fighter || w || evo || path
+                          ? st.heroStandeeCompact
+                          : st.heroCompact),
+                      heroStyle,
+                    ]}
+                  >
+                    {fighter ? (
+                      <View style={st.heroGroundedWrap}>
+                        <View pointerEvents="none" style={st.heroPawShadow} />
+                        <FighterAvatar
+                          testID="unlock-revealed-fighter"
+                          character={fighter.name}
+                          size={isShortLandscape ? 116 : isCompactPortrait ? 186 : 238}
+                          mood="victory"
+                          reaction={null}
+                          showStandeeBase={false}
+                          interactive
+                        />
+                      </View>
+                    ) : w ? (
+                      <WeaponAvatar
+                        testID="unlock-revealed-weapon"
+                        weapon={w}
+                        size={isShortLandscape ? 92 : isCompactPortrait ? 124 : 158}
+                        interactive
+                      />
+                    ) : evo && evoWeapon ? (
+                      <View style={st.evoHeroWrap} testID="unlock-revealed-evolution">
+                        <WeaponAvatar
+                          weapon={evoWeapon}
+                          size={isShortLandscape ? 78 : isCompactPortrait ? 104 : 132}
+                          interactive
+                        />
+                        <View style={[st.evoMedallion, { borderColor: accent }]}>
+                          <Icon
+                            name={evo.icon}
+                            size={isShortLandscape ? 18 : 24}
+                            color={COLORS.actionYellow}
+                          />
+                        </View>
+                      </View>
+                    ) : path ? (
+                      <EnemyAvatar
+                        testID="unlock-revealed-path"
+                        enemy={levelFoe(path)}
+                        size={isShortLandscape ? 98 : isCompactPortrait ? 140 : 180}
+                        mood="idle"
+                        reaction={acting ? { type: 'entrance', id: i + 1 } : null}
+                        interactive
+                      />
+                    ) : (
+                      <Icon
+                        name={icon}
+                        size={isShortLandscape ? 52 : isCompactPortrait ? 66 : 84}
+                        color={INK}
+                      />
+                    )}
+                  </Animated.View>
+                ) : (
+                  <Pressable
+                    onPress={reveal}
+                    accessibilityRole="button"
+                    accessibilityLabel="Reveal reward"
+                  >
+                    <Animated.View
+                      style={[
+                        st.hero,
+                        isCompactPortrait && st.heroCompactPortrait,
+                        isShortLandscape && st.heroCompact,
+                        { borderColor: PAPER.gold, backgroundColor: PAPER.navySurface },
+                        heroStyle,
+                      ]}
+                    >
+                      <Icon
+                        name={icon}
+                        size={isShortLandscape ? 56 : isCompactPortrait ? 72 : 92}
+                        color="#121C26"
+                      />
+                      <Text style={st.heroQ}>?</Text>
+                    </Animated.View>
+                  </Pressable>
+                )}
+              </TheaterPedestal>
+            </View>
           </Animated.View>
 
           {!revealed ? (
@@ -900,39 +1127,67 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
               <Text style={st.tease}>{mysteryTease}</Text>
             </Rise>
           ) : (
-            <Animated.View key={`detail-${i}`} style={[{ alignSelf: 'stretch', gap: isCompactPortrait ? 8 : 12, alignItems: 'center' }, leaveStyle]}>
-              <Rise delay={detailAt(0, i > 0) - SWAP_MS} reduced={reduced} style={{ alignItems: 'center', gap: 4 }}>
-                <Text style={[st.name, isCompactPortrait && st.nameCompactPortrait]}>{display?.name}</Text>
-                {display?.badge && <Text style={[st.rarity, { color: accent }]}>{display.badge}</Text>}
+            <Animated.View key={`detail-${i}`} style={[{ alignSelf: 'stretch', gap: isCompactPortrait ? 8 : 10, alignItems: 'center' }, leaveStyle]}>
+              <Rise delay={detailAt(0, i > 0) - SWAP_MS} reduced={reduced} style={st.nameRibbonWrap}>
+                <PaperRibbon
+                  tone="cream"
+                  arched
+                  foldedTails
+                  size="md"
+                  style={st.nameRibbon}
+                >
+                  <View style={st.nameRibbonInner}>
+                    <Text style={[st.name, isCompactPortrait && st.nameCompactPortrait]} numberOfLines={1}>
+                      {display?.name}
+                    </Text>
+                    {display?.badge ? (
+                      <View style={st.rarityBadge}>
+                        <Text style={st.rarity}>{display.badge}</Text>
+                      </View>
+                    ) : null}
+                  </View>
+                </PaperRibbon>
               </Rise>
 
               <Rise delay={detailAt(1, i > 0) - SWAP_MS} reduced={reduced} style={{ alignSelf: 'stretch' }}>
-              <CompanionBubble
-                character={fighter ? fighter.name : save.selectedFighter}
-                tone="dark"
-                mood="victory"
-                avatarSize={38}
-                text={
-                  fighter
-                    ? `${companionVoice(fighter.name).hello} I’m ${fighter.name}. Pick me whenever you like!`
-                    : slotUnlock
-                      ? slotUnlock.slotNumber === 4
-                        ? `${companionVoice(save.selectedFighter).cheer} 4th weapon slot unlocked — add a new Synergy partner!`
-                        : `${companionVoice(save.selectedFighter).cheer} 5th weapon slot unlocked — unleash a full-belt engine!`
-                      : evo && evoWeapon
-                        ? `${companionVoice(save.selectedFighter).cheer} ${evo.name} awakened for ${evoWeapon.name} — hit its goal mid-fight!`
-                        : u && u.kind === 'weapon' && u.firstWeapon
-                          ? `${companionVoice(save.selectedFighter).cheer} Our first weapon! I clipped it on. It fires by itself.`
-                          : `${companionVoice(save.selectedFighter).cheer} Look what we won!`
-                }
-                style={{ alignSelf: 'stretch' }}
-              />
-              </Rise>
-
-              <Rise delay={detailAt(2, i > 0) - SWAP_MS} reduced={reduced} style={{ alignSelf: 'stretch' }}>
-              <View style={[st.card, PAPER_SHADOW.md]}>
-                <PaperTextureLayer tone="navy" opacity={0.45} borderRadius={12} />
+              <View style={[st.card, PAPER_SHADOW.lg]}>
+                <PaperTextureLayer tone="cream" opacity={0.58} borderRadius={14} />
                 <View pointerEvents="none" style={st.cardStitch} />
+
+                {/* Integrated character quote row inside the warm aged-cream theater program card */}
+                <View style={st.programQuoteRow}>
+                  <View style={st.programQuoteAvatar}>
+                    <FighterAvatar
+                      character={fighter ? fighter.name : save.selectedFighter}
+                      size={38}
+                      mood="victory"
+                      animate={false}
+                      lightweight
+                      showStandeeBase={false}
+                    />
+                  </View>
+                  <View style={st.programQuoteBody}>
+                    <Text style={st.programQuoteSpeaker} numberOfLines={1}>
+                      {(fighter ? fighter.name : save.selectedFighter).toUpperCase()}
+                    </Text>
+                    <Text style={st.programQuoteText}>
+                      {fighter
+                        ? `${companionVoice(fighter.name).hello} I’m ${fighter.name}. Pick me whenever you like!`
+                        : slotUnlock
+                          ? slotUnlock.slotNumber === 4
+                            ? `${companionVoice(save.selectedFighter).cheer} 4th weapon slot unlocked — add a new Synergy partner!`
+                            : `${companionVoice(save.selectedFighter).cheer} 5th weapon slot unlocked — unleash a full-belt engine!`
+                          : evo && evoWeapon
+                            ? `${companionVoice(save.selectedFighter).cheer} ${evo.name} awakened for ${evoWeapon.name} — hit its goal mid-fight!`
+                            : u && u.kind === 'weapon' && u.firstWeapon
+                              ? `${companionVoice(save.selectedFighter).cheer} Our first weapon! I clipped it on. It fires by itself.`
+                              : `${companionVoice(save.selectedFighter).cheer} Look what we won!`}
+                    </Text>
+                  </View>
+                </View>
+
+                <View style={st.programDivider} />
+
                 <Text style={st.cardTitle}>
                   {path ? 'What is it?' : slotUnlock ? 'Belt expansion' : 'How it works'}
                 </Text>
@@ -995,7 +1250,7 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
                 {w && u && (
                   <>
                     {u.kind === 'weapon' && u.level !== undefined && (
-                      <Text style={[st.rowBody, { color: '#5EEAD4' }]}>
+                      <Text style={[st.rowBody, { color: PAPER.tealDark, fontWeight: '800' }]}>
                         Level {u.level}: {w.shortDescription}
                       </Text>
                     )}
@@ -1053,15 +1308,15 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
                   <>
                     <View style={st.evoMetaRow}>
                       <View style={st.evoPill}>
-                        <Icon name="lorc/archery-target" size={12} color="#5EEAD4" />
+                        <Icon name="lorc/archery-target" size={12} color={PAPER.tealDark} />
                         <Text style={st.evoPillText} numberOfLines={1}>{evolutionConditionShort(evo, colorblind)}</Text>
                       </View>
                       <View style={st.evoPillGold} testID="unlock-evo-lifecycle">
-                        <Icon name={evoLifecycleIcon} size={12} color={GOLD} />
+                        <Icon name={evoLifecycleIcon} size={12} color="#8C5D18" />
                         <Text style={st.evoPillGoldText}>{evoLifecycleLabel}</Text>
                       </View>
                     </View>
-                    <Text style={[st.rowBody, { color: '#5EEAD4' }]}>
+                    <Text style={[st.rowBody, { color: PAPER.tealDark, fontWeight: '800' }]}>
                       Trigger: {evolutionConditionText(evo, colorblind)}
                     </Text>
                     <Text style={st.rowBody}>{evo.tagline}</Text>
@@ -1082,7 +1337,7 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
                   <Text key={k} style={st.rowBody}>{p}</Text>
                 ))}
                 {feature?.id === 'coins' && (
-                  <Text style={[st.rowBody, { color: '#FCD34D', fontWeight: '800' }]}>
+                  <Text style={[st.rowBody, { color: '#8C5D18', fontWeight: '800' }]}>
                     Your purse already holds {save.coins.toLocaleString()}¢ from your Stars!
                   </Text>
                 )}
@@ -1274,11 +1529,12 @@ const st = StyleSheet.create({
   topActions: { position: 'absolute', right: 14, zIndex: 20 },
   claimAllBtn: {
     position: 'relative',
-    minHeight: 44,
-    paddingHorizontal: 15,
-    borderRadius: 12,
-    borderWidth: 2,
-    borderBottomWidth: 3.5,
+    minHeight: 34,
+    paddingHorizontal: 13,
+    paddingVertical: 6,
+    borderRadius: 10,
+    borderWidth: 1.5,
+    borderBottomWidth: 3,
     borderColor: PAPER.goldEdge,
     backgroundColor: PAPER.gold,
     alignItems: 'center',
@@ -1290,34 +1546,32 @@ const st = StyleSheet.create({
     right: 3,
     bottom: 3,
     left: 3,
-    borderRadius: 8,
-    borderWidth: 1.25,
+    borderRadius: 7,
+    borderWidth: 1,
     borderStyle: 'dashed',
     borderColor: 'rgba(116, 79, 14, 0.5)',
   },
-  claimAllText: { fontFamily: DISPLAY_FONT, color: PAPER.ink, fontWeight: '900', fontSize: 13, letterSpacing: 0.4 },
-  scroll: { flexGrow: 1, alignItems: 'center', justifyContent: 'flex-start', padding: 18, paddingTop: 52, paddingBottom: 22, gap: 10, maxWidth: 460, width: '100%', alignSelf: 'center' },
-  scrollCompactPortrait: { padding: 14, paddingTop: 46, paddingBottom: 20, gap: 8 },
-  scrollCompactPortraitNoTopBtn: { paddingTop: 18 },
-  scrollCompact: { paddingTop: 10, paddingBottom: 14, paddingHorizontal: 16, gap: 6, maxWidth: 640 },
-  footer: { alignSelf: 'center', width: '100%', maxWidth: 460, minHeight: 74, paddingHorizontal: 18, paddingTop: 10, paddingBottom: 18, borderTopWidth: 1, borderTopColor: 'rgba(249, 223, 123, 0.22)' },
+  claimAllText: { fontFamily: DISPLAY_FONT, color: PAPER.ink, fontWeight: '900', fontSize: 12.5, letterSpacing: 0.3 },
+  scroll: { flexGrow: 1, alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 22, paddingTop: 82, paddingBottom: 14, gap: 10, maxWidth: 460, width: '100%', alignSelf: 'center' },
+  scrollCompactPortrait: { paddingHorizontal: 18, paddingTop: 72, paddingBottom: 12, gap: 8 },
+  scrollCompactPortraitNoTopBtn: { paddingTop: 64 },
+  scrollCompact: { paddingTop: 14, paddingBottom: 12, paddingHorizontal: 18, gap: 6, maxWidth: 640 },
+  footer: { alignSelf: 'center', width: '100%', maxWidth: 460, minHeight: 74, paddingHorizontal: 20, paddingTop: 6, paddingBottom: 16 },
   footerCompact: { maxWidth: 640, minHeight: 48, paddingTop: 6, paddingHorizontal: 16 },
-  footerInner: { alignSelf: 'stretch', gap: 4, alignItems: 'center' },
-  headsHost: { alignSelf: 'stretch', alignItems: 'center' },
-  heads: { alignItems: 'center', gap: 6, maxWidth: '100%' },
-  eyebrowRibbon: { alignSelf: 'center', marginHorizontal: 18, maxWidth: '90%' },
-  revealRing: { position: 'absolute', width: 150, height: 150, borderRadius: 75, borderWidth: 4 },
-  revealRingCompactPortrait: { width: 118, height: 118, borderRadius: 59 },
-  eyebrow: { flexShrink: 1, fontFamily: DISPLAY_FONT, color: PAPER.ink, fontWeight: '900', letterSpacing: 1.2, fontSize: 11, textTransform: 'uppercase', textAlign: 'center' },
-  heroStageWrap: { alignItems: 'center', justifyContent: 'center', marginBottom: 4 },
-  heroPedestal: { marginTop: -42, zIndex: -1 },
-  heroPedestalCompactPortrait: { marginTop: -32 },
-  heroPedestalCompact: { marginTop: -23 },
-  heroWrap: { width: 200, height: 158, alignItems: 'center', justifyContent: 'center', marginVertical: 2 },
-  heroWrapCompactPortrait: { width: 146, height: 122, marginVertical: 0 },
-  heroWrapCompact: { width: 96, height: 88, marginVertical: 0 },
-  rays: { position: 'absolute', width: 240, height: 240, alignItems: 'center', justifyContent: 'center' },
-  ray: { position: 'absolute', width: 5, height: 240, opacity: 0.18, borderRadius: 3 },
+  footerInner: { alignSelf: 'stretch', gap: 8, alignItems: 'center' },
+  headsHost: { alignSelf: 'stretch', alignItems: 'center', paddingHorizontal: 38 },
+  heads: { alignItems: 'center', gap: 12, maxWidth: '100%' },
+  eyebrowRibbon: { alignSelf: 'center', marginHorizontal: 16, maxWidth: '92%' },
+  eyebrowContentRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, flexShrink: 1 },
+  eyebrowStarsGroup: { flexDirection: 'row', alignItems: 'center', gap: 1.5, flexShrink: 0 },
+  eyebrowDash: { fontFamily: DISPLAY_FONT, color: '#8C6220', fontWeight: '900', fontSize: 11, marginHorizontal: 1 },
+  revealRing: { position: 'absolute', width: 170, height: 170, borderRadius: 85, borderWidth: 3.5, top: 24 },
+  revealRingCompactPortrait: { width: 136, height: 136, borderRadius: 68 },
+  eyebrow: { flexShrink: 1, fontFamily: DISPLAY_FONT, color: PAPER.ink, fontWeight: '900', letterSpacing: 1.1, fontSize: 11, textTransform: 'uppercase', textAlign: 'center' },
+  heroStageWrap: { flexGrow: 1, alignItems: 'center', justifyContent: 'flex-end', marginTop: 4, marginBottom: 2 },
+  pedestalStageSlot: { position: 'relative', alignItems: 'center', justifyContent: 'flex-end' },
+  rays: { position: 'absolute', width: 240, height: 240, alignItems: 'center', justifyContent: 'center', top: 0 },
+  ray: { position: 'absolute', width: 5, height: 240, opacity: 0.14, borderRadius: 3 },
   hero: { width: 140, height: 140, borderRadius: 70, borderWidth: 4, alignItems: 'center', justifyContent: 'center' },
   heroFeatureSticker: {
     width: 122,
@@ -1330,14 +1584,25 @@ const st = StyleSheet.create({
     justifyContent: 'center',
   },
   heroStandee: {
-    width: 152,
-    height: 152,
     alignItems: 'center',
-    justifyContent: 'center',
+    justifyContent: 'flex-end',
     backgroundColor: 'transparent',
   },
-  heroStandeeCompactPortrait: { width: 120, height: 120 },
-  heroStandeeCompact: { width: 86, height: 86 },
+  heroGroundedWrap: {
+    position: 'relative',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+  },
+  heroPawShadow: {
+    position: 'absolute',
+    bottom: 6,
+    width: 108,
+    height: 15,
+    borderRadius: 54,
+    backgroundColor: 'rgba(84, 52, 8, 0.42)',
+  },
+  heroStandeeCompactPortrait: { alignItems: 'center', justifyContent: 'flex-end' },
+  heroStandeeCompact: { alignItems: 'center', justifyContent: 'flex-end' },
   heroCompactPortrait: { width: 112, height: 112, borderRadius: 56 },
   heroCompact: { width: 80, height: 80, borderRadius: 40 },
   heroQ: { position: 'absolute', color: PAPER.gold, fontSize: 64, fontWeight: '900' },
@@ -1354,75 +1619,130 @@ const st = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  tease: { fontFamily: BODY_FONT, color: '#E2D8C8', fontSize: 15.5, fontWeight: '700', textAlign: 'center' },
-  name: { fontFamily: DISPLAY_FONT, color: PAPER.stickerWhite, fontWeight: '900', fontSize: 28, textAlign: 'center' },
-  nameCompactPortrait: { fontSize: 23 },
-  rarity: { fontFamily: DISPLAY_FONT, fontWeight: '900', letterSpacing: 2, fontSize: 12, textAlign: 'center' },
+  tease: { fontFamily: BODY_FONT, color: '#EFE4CE', fontSize: 15.5, fontWeight: '700', textAlign: 'center' },
+  nameRibbonWrap: { alignSelf: 'stretch', alignItems: 'center', marginTop: -8 },
+  nameRibbon: { alignSelf: 'stretch', width: '100%', maxWidth: 370 },
+  nameRibbonInner: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  name: { fontFamily: DISPLAY_FONT, color: PAPER.ink, fontWeight: '900', fontSize: 18, textAlign: 'center', flexShrink: 1 },
+  nameCompactPortrait: { fontSize: 16 },
+  rarityBadge: {
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 999,
+    backgroundColor: PAPER.gold,
+    borderWidth: 1,
+    borderColor: PAPER.goldEdge,
+  },
+  rarity: { fontFamily: DISPLAY_FONT, color: PAPER.ink, fontWeight: '900', letterSpacing: 1.1, fontSize: 9.5, textAlign: 'center', textTransform: 'uppercase' },
   card: {
     position: 'relative',
     alignSelf: 'stretch',
-    backgroundColor: PAPER.navySurface,
-    borderRadius: 14,
-    borderWidth: 2,
-    borderColor: PAPER.stickerWhite,
-    padding: 14,
-    gap: 11,
+    backgroundColor: PAPER.cream,
+    borderRadius: 15,
+    borderWidth: 1.5,
+    borderBottomWidth: 3.5,
+    borderColor: '#C5AD89',
+    borderBottomColor: '#9E7F56',
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    gap: 8,
     overflow: 'hidden',
   },
   cardStitch: {
     position: 'absolute',
-    top: 4,
-    right: 4,
-    bottom: 4,
-    left: 4,
-    borderRadius: 10,
-    borderWidth: 1.25,
+    top: 4.5,
+    right: 4.5,
+    bottom: 4.5,
+    left: 4.5,
+    borderRadius: 10.5,
+    borderWidth: 1,
     borderStyle: 'dashed',
-    borderColor: 'rgba(249, 223, 123, 0.32)',
+    borderColor: '#BFA786',
   },
-  cardTitle: { fontFamily: DISPLAY_FONT, color: PAPER.goldLight, fontWeight: '900', letterSpacing: 1.6, fontSize: 11, textTransform: 'uppercase' },
+  programQuoteRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  programQuoteAvatar: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: PAPER.creamDeep,
+    borderWidth: 1.5,
+    borderColor: '#C9B390',
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  programQuoteBody: {
+    flex: 1,
+    minWidth: 0,
+    gap: 1,
+  },
+  programQuoteSpeaker: {
+    fontFamily: DISPLAY_FONT,
+    fontSize: 10,
+    fontWeight: '900',
+    letterSpacing: 1,
+    color: '#8C5D18',
+  },
+  programQuoteText: {
+    fontFamily: BODY_FONT,
+    fontSize: 13.5,
+    lineHeight: 18,
+    fontWeight: '700',
+    color: PAPER.ink,
+    flexShrink: 1,
+  },
+  programDivider: {
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: '#D2C0A2',
+    marginVertical: 1,
+  },
+  cardTitle: { fontFamily: DISPLAY_FONT, color: '#8C5D18', fontWeight: '900', letterSpacing: 1.4, fontSize: 10.5, textTransform: 'uppercase' },
   row: { flexDirection: 'row', gap: 10, alignItems: 'flex-start' },
-  rowIcon: { width: 40, height: 40, borderRadius: 9, backgroundColor: PAPER.cream, borderWidth: 1.5, borderColor: PAPER.kraftDark, alignItems: 'center', justifyContent: 'center' },
-  rowTitle: { fontFamily: DISPLAY_FONT, color: PAPER.stickerWhite, fontWeight: '900', fontSize: 15.5, flexShrink: 1 },
-  rowTag: { color: PAPER.goldLight, fontSize: 10, fontWeight: '800', letterSpacing: 1 },
-  rowBody: { fontFamily: BODY_FONT, color: TEXT, fontSize: 14.5, lineHeight: 20, flexShrink: 1 },
-  note: { fontFamily: BODY_FONT, color: MUTED, fontSize: 13, fontStyle: 'italic', flexShrink: 1 },
+  rowIcon: { width: 40, height: 40, borderRadius: 9, backgroundColor: PAPER.creamDeep, borderWidth: 1.5, borderColor: PAPER.kraftDark, alignItems: 'center', justifyContent: 'center' },
+  rowTitle: { fontFamily: DISPLAY_FONT, color: PAPER.ink, fontWeight: '900', fontSize: 14.5, flexShrink: 1 },
+  rowTag: { color: '#8C5D18', fontSize: 10, fontWeight: '800', letterSpacing: 1 },
+  rowBody: { fontFamily: BODY_FONT, color: PAPER.ink, fontSize: 13.5, lineHeight: 19, flexShrink: 1, fontWeight: '600' },
+  note: { fontFamily: BODY_FONT, color: '#665240', fontSize: 12.5, lineHeight: 17, fontStyle: 'italic', flexShrink: 1 },
   bountyInfoRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
     alignSelf: 'stretch',
     borderTopWidth: 1,
-    borderTopColor: 'rgba(255, 250, 238, 0.14)',
-    paddingTop: 8,
+    borderTopColor: '#D8C7AB',
+    paddingTop: 7,
   },
-  bountyInfoText: { flex: 1, flexShrink: 1, color: '#E2D8C8', fontWeight: '700', fontSize: 13 },
+  bountyInfoText: { flex: 1, flexShrink: 1, color: PAPER.ink, fontWeight: '700', fontSize: 12.5 },
   evoMetaRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   evoPill: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    backgroundColor: 'rgba(22, 170, 152, 0.22)',
+    backgroundColor: '#DCF0EC',
     borderRadius: 999,
     borderWidth: 1,
-    borderColor: '#5EEAD4',
+    borderColor: '#7CBAB2',
     paddingHorizontal: 9,
     paddingVertical: 3,
     maxWidth: '100%',
   },
-  evoPillText: { flexShrink: 1, color: '#5EEAD4', fontSize: 12, fontWeight: '800' },
+  evoPillText: { flexShrink: 1, color: PAPER.tealDark, fontSize: 12, fontWeight: '800' },
   evoPillGold: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: 'rgba(242, 199, 68, 0.18)',
+    backgroundColor: '#F7E7BE',
     borderRadius: 999,
     borderWidth: 1,
-    borderColor: PAPER.gold,
+    borderColor: PAPER.goldDark,
     paddingHorizontal: 9,
     paddingVertical: 3,
   },
-  evoPillGoldText: { color: PAPER.goldLight, fontSize: 12, fontWeight: '800' },
+  evoPillGoldText: { color: '#784E10', fontSize: 12, fontWeight: '800' },
   slotStrip: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1435,26 +1755,38 @@ const st = StyleSheet.create({
     height: 46,
     borderRadius: 10,
     borderWidth: 2,
-    borderColor: 'rgba(255, 250, 238, 0.34)',
-    backgroundColor: 'rgba(255, 250, 238, 0.08)',
+    borderColor: '#C5AD89',
+    backgroundColor: PAPER.creamDeep,
     alignItems: 'center',
     justifyContent: 'center',
   },
   slotBoxNew: {
     backgroundColor: PAPER.gold,
-    borderColor: PAPER.stickerWhite,
+    borderColor: PAPER.goldEdge,
     borderWidth: 2.5,
     gap: 1,
   },
-  slotIdxText: { color: MUTED, fontSize: 14, fontWeight: '900' },
+  slotIdxText: { color: '#7A644E', fontSize: 14, fontWeight: '900' },
   slotNewTag: { color: INK, fontSize: 8.5, fontWeight: '900', letterSpacing: 0.5 },
-  charmBox: { borderTopWidth: 1, borderTopColor: 'rgba(255, 250, 238, 0.14)', paddingTop: 10, gap: 6 },
+  charmBox: { borderTopWidth: 1, borderTopColor: '#D8C7AB', paddingTop: 8, gap: 5 },
   swapRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  swapBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: 'rgba(255, 250, 238, 0.1)', borderWidth: 1.5, borderColor: DARK.goldEdge(0.55), borderRadius: 8, paddingHorizontal: 10, paddingVertical: 6, maxWidth: '100%' },
-  swapBtnText: { color: PAPER.stickerWhite, fontWeight: '800', fontSize: 13, flexShrink: 1 },
+  swapBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: PAPER.creamDeep, borderWidth: 1.5, borderColor: PAPER.kraftDark, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 6, maxWidth: '100%' },
+  swapBtnText: { color: PAPER.ink, fontWeight: '800', fontSize: 13, flexShrink: 1 },
   ctaText: { flexShrink: 1, fontFamily: DISPLAY_FONT, color: PAPER.ink, fontWeight: '900', fontSize: 15.5, letterSpacing: 1.1, textTransform: 'uppercase', textAlign: 'center' },
-  secondary: { paddingVertical: 8 },
-  secondaryText: { fontFamily: BODY_FONT, color: '#D8CEBF', fontWeight: '700', textDecorationLine: 'underline' },
+  secondary: {
+    minHeight: 36,
+    paddingHorizontal: 18,
+    paddingVertical: 7,
+    borderRadius: 11,
+    backgroundColor: '#EFE4CE',
+    borderWidth: 1.5,
+    borderBottomWidth: 2.5,
+    borderColor: '#C5AD89',
+    borderBottomColor: '#9E7F56',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  secondaryText: { fontFamily: DISPLAY_FONT, color: PAPER.ink, fontWeight: '800', fontSize: 13, letterSpacing: 0.2 },
   batchContainer: { alignSelf: 'stretch', gap: 12 },
   batchList: { alignSelf: 'stretch', gap: 12 },
   batchEquipBtn: {

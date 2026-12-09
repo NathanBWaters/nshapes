@@ -143,7 +143,7 @@ export const ENEMY_SPRITE_ATLAS_SPECS: Readonly<Record<string, EnemySpriteAtlasS
   // 10 World 1 Meadow foes (+ `Bramble Frog` alias)
   'Dozy Bunny': spec('dozy-bunny', {
     displayOffsetX: -0.035,
-    displayScale: 1.08,
+    displayScale: 1.26,
   }),
   Prickle: spec('prickle', {
     displayOffsetX: -0.048,
@@ -152,8 +152,8 @@ export const ENEMY_SPRITE_ATLAS_SPECS: Readonly<Record<string, EnemySpriteAtlasS
   'Clover Frog': CLOVER_FROG_SPEC,
   'Bramble Frog': CLOVER_FROG_SPEC,
   'Sunny Gecko': spec('sunny-gecko', {
-    displayOffsetX: 0.038,
-    displayScale: 1.24,
+    displayOffsetX: 0.02,
+    displayScale: 1.68,
   }),
   Nutkin: spec('nutkin', {
     windupStepMs: NIMBLE_WINDUP_STEP_MS,
@@ -181,8 +181,8 @@ export const ENEMY_SPRITE_ATLAS_SPECS: Readonly<Record<string, EnemySpriteAtlasS
     displayScale: 1.0,
   }),
   'Stalking Wolf': spec('stalking-wolf', {
-    displayOffsetX: -0.012,
-    displayScale: 1.09,
+    displayOffsetX: -0.025,
+    displayScale: 1.52,
   }),
 };
 

@@ -919,17 +919,17 @@ const styles = StyleSheet.create({
   board: {
     flex: 1,
     flexDirection: 'column',
-    paddingHorizontal: 6,
-    paddingTop: 10,
-    paddingBottom: 9,
-    gap: 7,
+    paddingHorizontal: 8,
+    paddingTop: 6,
+    paddingBottom: 8,
+    gap: 8,
     backgroundColor: 'transparent',
     minHeight: 0,
   },
   row: {
     flex: 1,
     flexDirection: 'row',
-    gap: 7,
+    gap: 8,
     minHeight: 0,
   },
   cardWrapper: {

@@ -8,6 +8,7 @@ import {
   Platform,
   Linking,
   useWindowDimensions,
+  type TextStyle,
 } from 'react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import Animated, {
@@ -58,6 +59,7 @@ import {
 import { LivingBreath } from '@/adventure/components/CompanionBubble';
 import {
   CardboardShadowbox,
+  CraftIcon,
   PaperRibbon,
   PaperSticker,
   PaperTextureLayer,
@@ -126,8 +128,8 @@ export const resolveDojoUrl = (pathname?: string): string =>
 const NO_INSETS = { top: 0, bottom: 0, left: 0, right: 0 };
 
 const TITLE_SEGMENTS = [
-  { text: 'TRIO', color: '#2A3746' },
-  { text: 'EVO', color: '#DF5A18' },
+  { text: 'TRIO', color: '#2B3E52' },
+  { text: 'EVO', color: '#E56622' },
 ] as const;
 
 const isRenderableSvg = (comp: unknown): boolean =>
@@ -162,267 +164,372 @@ interface MainMenuProps {
 }
 
 /**
- * Full-bleed cut-paper sky clouds, layered pine trees, stitched sage hills,
- * and white paper daisies rising behind the logo & Hero Shadowbox (zero frame loops).
+ * Full-bleed cut-paper sky clouds, folded origami pine trees, 4 overlapping
+ * shaded olive/sage/moss rolling hills with real cast drop shadows, scalloped
+ * paper bushes, cut-paper daisies with stems, and grass tufts (zero frame loops).
  */
 const HomePaperScenery: React.FC = React.memo(function HomePaperScenery() {
   const rawId = useId();
   const uid = rawId.replace(/[^a-zA-Z0-9_-]/g, '');
   if (!HAS_SVG_CORE) return null;
 
-  const renderDaisy = (cx: number, cy: number, r: number) => (
-    <G key={`d-${cx}-${cy}`}>
-      <Circle cx={cx} cy={cy + 2} r={r * 1.45} fill={PAPER.ink} fillOpacity={0.12} />
-      {[0, 60, 120, 180, 240, 300].map(deg => {
-        const rad = (deg * Math.PI) / 180;
-        const px = cx + Math.cos(rad) * r * 0.92;
-        const py = cy + Math.sin(rad) * r * 0.92;
-        return (
-          <Circle
-            key={deg}
-            cx={px}
-            cy={py}
-            r={r * 0.56}
-            fill={PAPER.stickerWhite}
-            stroke="#DDD2BC"
-            strokeWidth={0.6}
-          />
-        );
-      })}
-      <Circle cx={cx} cy={cy} r={r * 0.52} fill={PAPER.gold} stroke={PAPER.goldDark} strokeWidth={0.6} />
+  const renderCloud = (key: string, d: string, tx = 0, ty = 0, scale = 1) => (
+    <G key={key} transform={`translate(${tx}, ${ty}) scale(${scale})`}>
+      <Path d={d} fill={PAPER.ink} fillOpacity={0.07} transform="translate(0, 5)" />
+      <Path d={d} fill={PAPER.ink} fillOpacity={0.11} transform="translate(1.2, 2.8)" />
+      <Path d={d} fill="#FDFBF6" stroke="#E5DAC6" strokeWidth={1.05} strokeLinejoin="round" />
+      <Path d={d} fill="#FFFFFF" fillOpacity={0.42} transform="translate(0, -1) scale(0.985)" />
     </G>
   );
 
-  const renderPine = (cx: number, baseY: number, scale: number, shade: 'dark' | 'mid' | 'light') => {
-    const c1 = shade === 'dark' ? '#497446' : shade === 'mid' ? '#588753' : '#6D9C63';
-    const c2 = shade === 'dark' ? '#568552' : shade === 'mid' ? '#679860' : '#7DAD72';
-    const c3 = shade === 'dark' ? '#669861' : shade === 'mid' ? '#79AA70' : '#8FBE82';
+  const renderDaisy = (
+    key: string,
+    cx: number,
+    cy: number,
+    r: number,
+    stemH = 14,
+    lean = 0
+  ) => (
+    <G key={key}>
+      {/* Stem & tiny cut-paper leaves */}
+      {stemH > 0 && (
+        <>
+          <Path
+            d={`M ${cx + lean} ${cy + stemH} Q ${cx + lean * 0.4} ${cy + stemH * 0.55} ${cx} ${cy + r * 0.6}`}
+            fill="none"
+            stroke="#466B39"
+            strokeWidth={Math.max(1.3, r * 0.3)}
+            strokeLinecap="round"
+          />
+          <Ellipse
+            cx={cx - r * 0.72 + lean * 0.5}
+            cy={cy + stemH * 0.68}
+            rx={r * 0.68}
+            ry={r * 0.28}
+            fill="#5C8649"
+            transform={`rotate(-28 ${cx - r * 0.72 + lean * 0.5} ${cy + stemH * 0.68})`}
+          />
+          <Ellipse
+            cx={cx + r * 0.68 + lean * 0.5}
+            cy={cy + stemH * 0.72}
+            rx={r * 0.64}
+            ry={r * 0.26}
+            fill="#4E773E"
+            transform={`rotate(24 ${cx + r * 0.68 + lean * 0.5} ${cy + stemH * 0.72})`}
+          />
+        </>
+      )}
+      {/* Soft flower shadow */}
+      <Circle cx={cx + 0.8} cy={cy + 2.2} r={r * 1.48} fill={PAPER.ink} fillOpacity={0.14} />
+      {/* 7 crisp rounded white cut-paper petals */}
+      {[0, 51, 102, 154, 205, 257, 308].map(deg => {
+        const rad = (deg * Math.PI) / 180;
+        const px = cx + Math.cos(rad) * r * 0.94;
+        const py = cy + Math.sin(rad) * r * 0.94;
+        return (
+          <Ellipse
+            key={deg}
+            cx={px}
+            cy={py}
+            rx={r * 0.58}
+            ry={r * 0.42}
+            fill="#FCF9F2"
+            stroke="#D9CCB4"
+            strokeWidth={0.55}
+            transform={`rotate(${deg} ${px} ${py})`}
+          />
+        );
+      })}
+      {/* Sunny yellow center */}
+      <Circle cx={cx} cy={cy} r={r * 0.56} fill="#F4C744" stroke="#B68317" strokeWidth={0.65} />
+      <Circle cx={cx - r * 0.14} cy={cy - r * 0.14} r={r * 0.18} fill="#FFF7C8" />
+    </G>
+  );
+
+  const renderGrassTuft = (key: string, x: number, y: number, scale = 1, fill = '#5C8447') => (
+    <G key={key} transform={`translate(${x}, ${y}) scale(${scale})`}>
+      <Ellipse cx={0} cy={1.8} rx={9} ry={2.2} fill={PAPER.ink} fillOpacity={0.14} />
+      <Polygon points="-7,1 -10,-7 -3,1 -4,-10 0,1 3,-11 4,1 9,-6 7,1" fill={fill} />
+      <Polygon points="-3,1 -1,-8 2,1 6,-5 5,1" fill="#77A35D" />
+    </G>
+  );
+
+  const renderOrigamiPine = (
+    key: string,
+    cx: number,
+    baseY: number,
+    scale: number,
+    palette: 'deep' | 'mid' | 'sage'
+  ) => {
+    const lit1 = palette === 'deep' ? '#4C7A4C' : palette === 'mid' ? '#5E8E57' : '#73A268';
+    const shd1 = palette === 'deep' ? '#365D38' : palette === 'mid' ? '#466F42' : '#588250';
+    const lit2 = palette === 'deep' ? '#598A56' : palette === 'mid' ? '#6D9F62' : '#82B174';
+    const shd2 = palette === 'deep' ? '#406A40' : palette === 'mid' ? '#517D4B' : '#639059';
+    const lit3 = palette === 'deep' ? '#6A9C64' : palette === 'mid' ? '#7DB06F' : '#92C182';
+    const shd3 = palette === 'deep' ? '#4E7B4C' : palette === 'mid' ? '#5E8D56' : '#719F66';
     return (
-      <G key={`p-${cx}-${baseY}`} transform={`translate(${cx}, ${baseY}) scale(${scale})`}>
-        {/* Ground cast shadow */}
-        <Ellipse cx={2} cy={4} rx={20} ry={4.5} fill={PAPER.ink} fillOpacity={0.18} />
-        {/* Kraft trunk */}
-        <Rect x={-4.5} y={-14} width={9} height={17} rx={2} fill="#7B5538" stroke="#533722" strokeWidth={1.1} />
-        {/* 3 layered cut-paper pine tiers */}
-        <Polygon points="0,-38 -22,-11 22,-11" fill={PAPER.ink} fillOpacity={0.14} transform="translate(2, 3)" />
-        <Polygon points="0,-40 -22,-12 22,-12" fill={c1} stroke="#3D613B" strokeWidth={1} strokeLinejoin="round" />
-        <Polygon points="0,-58 -17,-30 17,-30" fill={PAPER.ink} fillOpacity={0.13} transform="translate(1.5, 2.5)" />
-        <Polygon points="0,-59 -17,-31 17,-31" fill={c2} stroke="#497346" strokeWidth={1} strokeLinejoin="round" />
-        <Polygon points="0,-74 -12,-50 12,-50" fill={PAPER.ink} fillOpacity={0.12} transform="translate(1.2, 2)" />
-        <Polygon points="0,-75 -12,-51 12,-51" fill={c3} stroke="#578453" strokeWidth={1} strokeLinejoin="round" />
-        {/* Crisp left highlight bevel */}
-        <Line x1={-1} y1={-72} x2={-10} y2={-53} stroke="#DCECD0" strokeOpacity={0.55} strokeWidth={1.2} strokeLinecap="round" />
+      <G key={key} transform={`translate(${cx}, ${baseY}) scale(${scale})`}>
+        {/* Soft grounded shadow */}
+        <Ellipse cx={3} cy={3.5} rx={22} ry={5} fill={PAPER.ink} fillOpacity={0.2} />
+        {/* Shaded wooden trunk */}
+        <Rect x={-5} y={-15} width={10} height={18} rx={2} fill="#7E5536" stroke="#4D321D" strokeWidth={1.1} />
+        <Rect x={0} y={-15} width={5} height={18} rx={1.2} fill="#5C3B22" />
+        {/* Bottom folded paper cone + overhang shadow */}
+        <Polygon points="0,-40 -24,-10 24,-10" fill={PAPER.ink} fillOpacity={0.18} transform="translate(2.2, 3.2)" />
+        <Polygon points="0,-42 -24,-12 0,-12" fill={lit1} />
+        <Polygon points="0,-42 24,-12 0,-12" fill={shd1} />
+        <Polygon points="0,-42 -24,-12 24,-12" fill="none" stroke="#2F5131" strokeWidth={0.95} strokeLinejoin="round" />
+        {/* Middle folded paper cone + overhang shadow */}
+        <Polygon points="0,-60 -19,-30 19,-30" fill={PAPER.ink} fillOpacity={0.17} transform="translate(1.8, 2.8)" />
+        <Polygon points="0,-62 -19,-31 0,-31" fill={lit2} />
+        <Polygon points="0,-62 19,-31 0,-31" fill={shd2} />
+        <Polygon points="0,-62 -19,-31 19,-31" fill="none" stroke="#3B613C" strokeWidth={0.95} strokeLinejoin="round" />
+        {/* Top folded paper cone */}
+        <Polygon points="0,-78 -13,-50 13,-50" fill={PAPER.ink} fillOpacity={0.16} transform="translate(1.4, 2.4)" />
+        <Polygon points="0,-80 -13,-51 0,-51" fill={lit3} />
+        <Polygon points="0,-80 13,-51 0,-51" fill={shd3} />
+        <Polygon points="0,-80 -13,-51 13,-51" fill="none" stroke="#476F46" strokeWidth={0.95} strokeLinejoin="round" />
+        {/* Subtle sunlit origami center-crease highlight */}
+        <Line x1={-0.6} y1={-77} x2={-0.6} y2={-13} stroke="#E4F2D7" strokeOpacity={0.34} strokeWidth={1.1} />
       </G>
     );
   };
 
+  const renderScallopedBush = (key: string, dBack: string, dFront: string, backFill = '#4E7745', frontFill = '#669355') => (
+    <G key={key}>
+      <Path d={dBack} fill="#2C3A1C" fillOpacity={0.2} transform="translate(1, 3)" />
+      <Path d={dBack} fill={backFill} />
+      <Path d={dFront} fill="#2C3A1C" fillOpacity={0.14} transform="translate(0, -1.2)" />
+      <Path d={dFront} fill={frontFill} />
+    </G>
+  );
+
   return (
     <View pointerEvents="none" style={styles.sceneryBackdrop}>
-      <Svg width="100%" height={410} viewBox="0 0 400 410" preserveAspectRatio="xMidYMin slice">
+      <Svg width="100%" height={430} viewBox="0 0 400 430" preserveAspectRatio="xMidYMin slice">
         {HAS_SVG_GRADIENT && (
           <Defs>
+            <LinearGradient id={`hm-hill1-${uid}`} x1="0" y1="0" x2="0" y2="1">
+              <Stop offset="0" stopColor="#CFDDC2" />
+              <Stop offset="1" stopColor="#BACCA9" />
+            </LinearGradient>
+            <LinearGradient id={`hm-hill2-${uid}`} x1="0" y1="0" x2="0" y2="1">
+              <Stop offset="0" stopColor="#B6CCA0" />
+              <Stop offset="1" stopColor="#9AB582" />
+            </LinearGradient>
+            <LinearGradient id={`hm-hill3-${uid}`} x1="0.1" y1="0" x2="0.9" y2="1">
+              <Stop offset="0" stopColor="#A9C386" />
+              <Stop offset="0.55" stopColor="#94B274" />
+              <Stop offset="1" stopColor="#81A162" />
+            </LinearGradient>
+            <LinearGradient id={`hm-hill4-${uid}`} x1="0" y1="0" x2="0" y2="1">
+              <Stop offset="0" stopColor="#83A564" />
+              <Stop offset="0.6" stopColor="#709254" />
+              <Stop offset="1" stopColor="#628448" />
+            </LinearGradient>
             <LinearGradient id={`hm-fade-${uid}`} x1="0" y1="0" x2="0" y2="1">
               <Stop offset="0" stopColor={PAPER.creamDeep} stopOpacity="0" />
-              <Stop offset="0.58" stopColor={PAPER.creamDeep} stopOpacity="0" />
-              <Stop offset="0.88" stopColor={PAPER.creamDeep} stopOpacity="0.82" />
+              <Stop offset="0.62" stopColor={PAPER.creamDeep} stopOpacity="0" />
+              <Stop offset="0.88" stopColor={PAPER.creamDeep} stopOpacity="0.84" />
               <Stop offset="1" stopColor={PAPER.creamDeep} stopOpacity="1" />
             </LinearGradient>
           </Defs>
         )}
 
-        {/* Floating cut-paper clouds with soft drop shadows */}
-        <G>
-          {/* Upper-right cloud near Style tile */}
-          <Path
-            d="M 244 80 C 244 71, 255 68, 261 72 C 266 61, 284 61, 288 72 C 296 70, 304 75, 303 82 Z"
-            fill={PAPER.ink}
-            fillOpacity={0.11}
-            transform="translate(1.5, 3)"
-          />
-          <Path
-            d="M 244 80 C 244 71, 255 68, 261 72 C 266 61, 284 61, 288 72 C 296 70, 304 75, 303 82 Z"
-            fill={PAPER.stickerWhite}
-            stroke="#E4D9C4"
-            strokeWidth={1}
-          />
-          {/* Small center-left cloud above logo */}
-          <Path
-            d="M 114 96 C 114 88, 124 85, 130 89 C 136 79, 154 79, 159 89 C 166 88, 172 93, 170 98 Z"
-            fill={PAPER.ink}
-            fillOpacity={0.11}
-            transform="translate(1.5, 3)"
-          />
-          <Path
-            d="M 114 96 C 114 88, 124 85, 130 89 C 136 79, 154 79, 159 89 C 166 88, 172 93, 170 98 Z"
-            fill={PAPER.stickerWhite}
-            stroke="#E4D9C4"
-            strokeWidth={1}
-          />
-          {/* Left edge cloud */}
-          <Path
-            d="M -6 142 C -6 126, 12 120, 24 128 C 32 114, 52 118, 56 131 C 66 130, 74 136, 72 145 L -6 145 Z"
-            fill={PAPER.ink}
-            fillOpacity={0.1}
-            transform="translate(1.5, 3)"
-          />
-          <Path
-            d="M -6 142 C -6 126, 12 120, 24 128 C 32 114, 52 118, 56 131 C 66 130, 74 136, 72 145 L -6 145 Z"
-            fill={PAPER.stickerWhite}
-            stroke="#E4D9C4"
-            strokeWidth={1}
-          />
-          {/* Right edge cloud */}
-          <Path
-            d="M 342 152 C 342 142, 353 139, 360 143 C 367 132, 386 132, 393 142 C 400 142, 408 148, 408 156 L 342 156 Z"
-            fill={PAPER.ink}
-            fillOpacity={0.1}
-            transform="translate(1.5, 3)"
-          />
-          <Path
-            d="M 342 152 C 342 142, 353 139, 360 143 C 367 132, 386 132, 393 142 C 400 142, 408 148, 408 156 L 342 156 Z"
-            fill={PAPER.stickerWhite}
-            stroke="#E4D9C4"
-            strokeWidth={1}
-          />
-        </G>
+        {/* Embossed puffy cut-paper clouds matching t1_out_01 */}
+        {renderCloud(
+          'c-top-right',
+          'M 234 74 C 234 65, 245 62, 252 66 C 258 55, 278 55, 283 66 C 292 64, 300 70, 298 76 Z'
+        )}
+        {renderCloud(
+          'c-top-mid',
+          'M 110 92 C 110 83, 121 80, 128 84 C 134 73, 152 73, 158 84 C 166 83, 173 88, 171 95 Z'
+        )}
+        {renderCloud(
+          'c-left',
+          'M -10 132 C -8 114, 12 108, 25 117 C 34 102, 56 106, 61 120 C 71 119, 80 126, 78 136 L -10 136 Z'
+        )}
+        {renderCloud(
+          'c-right',
+          'M 340 144 C 340 133, 353 129, 361 134 C 368 122, 389 122, 396 133 C 405 133, 412 139, 412 148 L 340 148 Z'
+        )}
 
-        {/* Distant muted sage-cream paper mountain hills */}
+        {/* HILL LAYER 1: Far misty sage-cream rolling ridges */}
         <Path
-          d="M -10 218 Q 78 176 168 208 Q 266 172 410 206 L 410 390 L -10 390 Z"
-          fill="#D3DFC8"
-          fillOpacity={0.78}
+          d="M -12 224 Q 74 178 164 212 Q 258 174 346 204 Q 380 192 412 206 L 412 400 L -12 400 Z"
+          fill={HAS_SVG_GRADIENT ? `url(#hm-hill1-${uid})` : '#C9D8BC'}
         />
 
-        {/* Back pine cluster flanking left & right */}
-        {renderPine(46, 224, 0.72, 'light')}
-        {renderPine(22, 228, 0.92, 'dark')}
-        {renderPine(358, 224, 0.78, 'mid')}
-        {renderPine(386, 232, 0.95, 'dark')}
+        {/* Distant scalloped bushes perched along the far hill horizon (soft borderless cardstock) */}
+        {renderScallopedBush(
+          'b-far-mid',
+          'M 228 228 C 230 218, 242 216, 248 221 C 254 212, 270 214, 274 222 C 281 221, 286 226, 285 230 L 228 230 Z',
+          'M 234 229 C 236 223, 245 221, 250 225 C 256 218, 268 220, 271 226 C 276 226, 279 228, 279 230 L 234 230 Z',
+          '#6A905E',
+          '#7EA570'
+        )}
+        {renderScallopedBush(
+          'b-far-l',
+          'M 94 232 C 96 223, 108 221, 114 226 C 120 218, 134 219, 138 227 C 145 227, 149 231, 148 234 L 94 234 Z',
+          'M 100 233 C 102 227, 111 225, 116 229 C 121 223, 132 224, 135 230 L 100 233 Z',
+          '#6A905E',
+          '#7EA570'
+        )}
 
-        {/* Mid sage-green rolling paper hill with drop shadow & dashed stitched crest */}
+        {/* HILL LAYER 2: Cool sage rolling hill casting soft olive-brown drop shadow onto Hill 1 */}
         <Path
-          d="M -10 232 Q 112 204 214 236 Q 312 204 410 230 L 410 400 L -10 400 Z"
-          fill={PAPER.ink}
-          fillOpacity={0.12}
-          transform="translate(0, -3)"
+          d="M -12 234 Q 108 200 206 236 Q 308 198 412 228 L 412 410 L -12 410 Z"
+          fill="#2C3A1C"
+          fillOpacity={0.09}
+          transform="translate(0, -6.5)"
         />
         <Path
-          d="M -10 234 Q 112 206 214 238 Q 312 206 410 232 L 410 400 L -10 400 Z"
-          fill="#ABC396"
+          d="M -12 234 Q 108 200 206 236 Q 308 198 412 228 L 412 410 L -12 410 Z"
+          fill="#2C3A1C"
+          fillOpacity={0.2}
+          transform="translate(0, -2.5)"
         />
         <Path
-          d="M -4 240 Q 112 212 214 244 Q 312 212 406 238"
-          fill="none"
-          stroke="#EAF2DE"
-          strokeOpacity={0.72}
-          strokeWidth={1.3}
-          strokeDasharray="4.5 3.5"
-        />
-
-        {/* Foreground darker sage-meadow cut-paper ridge */}
-        <Path
-          d="M -10 264 Q 96 230 202 272 Q 304 232 410 262 L 410 410 L -10 410 Z"
-          fill={PAPER.ink}
-          fillOpacity={0.14}
-          transform="translate(0, -3)"
-        />
-        <Path
-          d="M -10 266 Q 96 232 202 274 Q 304 234 410 264 L 410 410 L -10 410 Z"
-          fill="#92B07A"
-        />
-        <Path
-          d="M -4 272 Q 96 239 202 280 Q 304 240 406 270"
-          fill="none"
-          stroke="#DCE9CB"
-          strokeOpacity={0.74}
-          strokeWidth={1.3}
-          strokeDasharray="4.5 3.5"
+          d="M -12 234 Q 108 200 206 236 Q 308 198 412 228 L 412 410 L -12 410 Z"
+          fill={HAS_SVG_GRADIENT ? `url(#hm-hill2-${uid})` : '#AAC295'}
         />
 
-        {/* Cut-paper bushes & white meadow daisies */}
-        <Path
-          d="M 10 260 C 12 248, 26 246, 32 252 C 38 242, 54 244, 58 254 C 66 254, 70 260, 68 264 L 10 264 Z"
-          fill="#73955E"
-        />
-        <Path
-          d="M 332 260 C 334 250, 346 246, 354 252 C 362 242, 378 245, 382 254 C 390 254, 396 260, 394 264 L 332 264 Z"
-          fill="#73955E"
-        />
-        {renderDaisy(42, 268, 6.2)}
-        {renderDaisy(70, 276, 4.8)}
-        {renderDaisy(98, 256, 3.6)}
-        {renderDaisy(346, 272, 5.8)}
-        {renderDaisy(292, 252, 3.8)}
+        {/* Softly framed Left & Right Origami Folded Pine Tree Clusters tucked cleanly outside ribbon ends */}
+        {renderOrigamiPine('pl-back', 40, 234, 0.68, 'sage')}
+        {renderOrigamiPine('pl-mid', 15, 240, 0.92, 'mid')}
+        {renderOrigamiPine('pl-edge', -8, 244, 0.82, 'deep')}
+        {renderOrigamiPine('pr-back', 360, 234, 0.68, 'sage')}
+        {renderOrigamiPine('pr-mid', 385, 240, 0.92, 'mid')}
+        {renderOrigamiPine('pr-edge', 408, 244, 0.82, 'deep')}
 
-        {/* Tiny cut-paper grass tufts */}
+        {/* HILL LAYER 3: Sunlit olive-meadow cut-paper hill with warm directional cast shadow */}
         <Path
-          d="M 134 270 L 138 262 L 141 270 M 142 270 L 146 264 L 148 270"
-          fill="none"
-          stroke="#5B7D48"
-          strokeWidth={1.7}
-          strokeLinecap="round"
+          d="M -12 256 Q 94 220 206 260 Q 312 218 412 250 L 412 420 L -12 420 Z"
+          fill="#2C3A1C"
+          fillOpacity={0.1}
+          transform="translate(0, -6.5)"
         />
         <Path
-          d="M 266 266 L 270 258 L 273 266 M 274 266 L 278 260 L 280 266"
-          fill="none"
-          stroke="#5B7D48"
-          strokeWidth={1.7}
-          strokeLinecap="round"
+          d="M -12 256 Q 94 220 206 260 Q 312 218 412 250 L 412 420 L -12 420 Z"
+          fill="#2C3A1C"
+          fillOpacity={0.24}
+          transform="translate(0, -2.5)"
         />
+        <Path
+          d="M -12 256 Q 94 220 206 260 Q 312 218 412 250 L 412 420 L -12 420 Z"
+          fill={HAS_SVG_GRADIENT ? `url(#hm-hill3-${uid})` : '#9BB87F'}
+        />
+
+        {/* HILL LAYER 4: Deep mossy olive foreground flanks sweeping around the Hero Shadowbox */}
+        <Path
+          d="M -12 280 Q 88 244 184 284 Q 292 240 412 274 L 412 430 L -12 430 Z"
+          fill="#2C3A1C"
+          fillOpacity={0.11}
+          transform="translate(0, -6.5)"
+        />
+        <Path
+          d="M -12 280 Q 88 244 184 284 Q 292 240 412 274 L 412 430 L -12 430 Z"
+          fill="#2C3A1C"
+          fillOpacity={0.24}
+          transform="translate(0, -2.5)"
+        />
+        <Path
+          d="M -12 280 Q 88 244 184 284 Q 292 240 412 274 L 412 430 L -12 430 Z"
+          fill={HAS_SVG_GRADIENT ? `url(#hm-hill4-${uid})` : '#7B9D5E'}
+        />
+
+        {/* Foreground scalloped dark-green cut-paper bushes */}
+        {renderScallopedBush(
+          'b-fg-l',
+          'M -6 272 C -2 256, 16 254, 24 261 C 32 248, 52 250, 56 263 C 66 263, 72 271, 70 278 L -6 278 Z',
+          'M 2 276 C 6 265, 19 262, 26 267 C 33 257, 48 259, 52 269 C 59 269, 63 273, 62 278 L 2 278 Z'
+        )}
+        {renderScallopedBush(
+          'b-fg-r',
+          'M 332 274 C 334 261, 348 257, 356 263 C 364 251, 384 253, 389 264 C 398 264, 406 271, 406 278 L 332 278 Z',
+          'M 340 276 C 343 267, 354 264, 360 269 C 367 259, 382 261, 386 270 C 393 270, 398 274, 398 278 L 340 278 Z'
+        )}
+
+        {/* Detailed cut-paper white daisies with stems & sunlit centers */}
+        {renderDaisy('d-l1', 42, 260, 6.4, 15, -2)}
+        {renderDaisy('d-l2', 71, 270, 5.1, 12, 1.5)}
+        {renderDaisy('d-l3', 100, 256, 3.8, 9, -1)}
+        {renderDaisy('d-r1', 348, 264, 6.0, 14, 1.5)}
+        {renderDaisy('d-r2', 318, 274, 4.4, 10, -1)}
+        {renderDaisy('d-r3', 284, 256, 3.6, 8, 1)}
+
+        {/* Plump filled cut-paper grass tufts scattered across olive slopes */}
+        {renderGrassTuft('gt-1', 128, 264, 0.92, '#577E44')}
+        {renderGrassTuft('gt-2', 176, 254, 0.72, '#628A4E')}
+        {renderGrassTuft('gt-3', 248, 260, 0.85, '#577E44')}
+        {renderGrassTuft('gt-4', 302, 266, 0.96, '#4D733C')}
+        {renderGrassTuft('gt-5', 22, 286, 0.88, '#466A36')}
+        {renderGrassTuft('gt-6', 376, 286, 0.88, '#466A36')}
 
         {/* Soft fade into warm cream paper behind lower half of Hero shadowbox */}
         {HAS_SVG_GRADIENT && (
-          <Rect x="0" y="0" width="400" height="410" fill={`url(#hm-fade-${uid})`} />
+          <Rect x="0" y="0" width="400" height="430" fill={`url(#hm-fade-${uid})`} />
         )}
       </Svg>
     </View>
   );
 });
 
-/** Cut-paper gold stars & confetti scraps orbiting the extruded TRIOEVO logo. */
+/** Cut-paper gold stars & confetti scraps orbiting TRIOEVO with >= 12px clear gutter from T and O. */
 const LogoSparkles: React.FC = React.memo(function LogoSparkles() {
   if (!HAS_SVG_CORE) return null;
   return (
     <View pointerEvents="none" style={styles.logoSparklesLayer}>
-      <Svg width="100%" height={84} viewBox="0 0 340 84" preserveAspectRatio="xMidYMid meet">
-        {/* Left 4-point gold sparkle + confetti */}
+      <Svg width="100%" height={86} viewBox="0 0 364 86" preserveAspectRatio="xMidYMid meet">
+        {/* Left compact 16px warm-gold 4-point sparkle + paper confetti cleanly clear of T */}
         <Polygon
-          points="32,42 36,52 46,56 36,60 32,70 28,60 18,56 28,52"
-          fill={PAPER.gold}
-          stroke={PAPER.goldDark}
-          strokeWidth={0.9}
-        />
-        <Rect x={21} y={36} width={11} height={4} rx={2} fill={PAPER.goldLight} transform="rotate(18 26 38)" />
-        <Rect x={42} y={20} width={8} height={5} rx={1.2} fill="#88B685" transform="rotate(-24 46 22)" />
-        <Rect x={14} y={48} width={6} height={4} rx={1} fill="#88C0CE" transform="rotate(32 17 50)" />
-        <Rect x={39} y={67} width={9} height={3.5} rx={1.5} fill="#E08B67" transform="rotate(-40 43 68)" />
-
-        {/* Right cut-paper gold 5-point star + confetti */}
-        <Polygon
-          points="296,12 300,23 312,23 302,30 306,42 296,35 286,42 290,30 280,23 292,23"
+          points="20,42 22.8,49.2 30,52 22.8,54.8 20,62 17.2,54.8 10,52 17.2,49.2"
           fill={PAPER.ink}
           fillOpacity={0.14}
-          transform="translate(1.5, 2.5)"
+          transform="translate(1, 2)"
         />
         <Polygon
-          points="296,12 300,23 312,23 302,30 306,42 296,35 286,42 290,30 280,23 292,23"
+          points="20,42 22.8,49.2 30,52 22.8,54.8 20,62 17.2,54.8 10,52 17.2,49.2"
           fill={PAPER.gold}
-          stroke={PAPER.goldDark}
-          strokeWidth={1}
+          stroke={PAPER.goldEdge}
+          strokeWidth={0.85}
           strokeLinejoin="round"
         />
+        <Polygon points="20,42 22.8,49.2 30,52 20,52" fill="#FFE885" />
+        <Rect x={14} y={32} width={9} height={3.2} rx={1.5} fill="#F9DF7B" transform="rotate(20 18 33)" />
+        <Rect x={34} y={14} width={7.5} height={4.4} rx={1.2} fill="#88B685" transform="rotate(-24 38 16)" />
+        <Rect x={6} y={44} width={5.5} height={3.6} rx={1} fill="#86C0CE" transform="rotate(30 9 46)" />
+        <Rect x={30} y={64} width={8.5} height={3.2} rx={1.4} fill="#E48864" transform="rotate(-40 34 65)" />
+
+        {/* Right compact 18px warm-gold 5-point star + paper scraps cleanly clear of O */}
         <Polygon
-          points="262,18 264.5,24 270.5,26.5 264.5,29 262,35 259.5,29 253.5,26.5 259.5,24"
+          points="332,12 335.2,20.2 344,20.2 337,25.5 339.6,34 332,28.8 324.4,34 327,25.5 320,20.2 328.8,20.2"
+          fill={PAPER.ink}
+          fillOpacity={0.15}
+          transform="translate(1.2, 2.2)"
+        />
+        <Polygon
+          points="332,12 335.2,20.2 344,20.2 337,25.5 339.6,34 332,28.8 324.4,34 327,25.5 320,20.2 328.8,20.2"
           fill={PAPER.gold}
+          stroke={PAPER.goldEdge}
+          strokeWidth={0.95}
+          strokeLinejoin="round"
+        />
+        <Polygon points="332,12 335.2,20.2 344,20.2 332,23" fill="#FFE885" />
+        <Polygon
+          points="302,8 304,13 309,15 304,17 302,22 300,17 295,15 300,13"
+          fill={PAPER.gold}
+          stroke={PAPER.goldDark}
+          strokeWidth={0.55}
         />
         <Polygon
-          points="244,8 245.5,12 249.5,13.5 245.5,15 244,19 242.5,15 238.5,13.5 242.5,12"
-          fill={PAPER.goldLight}
+          points="284,4 285.4,7.5 289,9 285.4,10.5 284,14 282.6,10.5 279,9 282.6,7.5"
+          fill="#F9DF7B"
         />
-        <Rect x={278} y={14} width={3.5} height={11} rx={1.5} fill={PAPER.goldDark} transform="rotate(14 280 19)" />
-        <Rect x={315} y={17} width={8} height={4.5} rx={1.2} fill="#7CAEB8" transform="rotate(-28 319 19)" />
-        <Rect x={300} y={53} width={6} height={6} rx={1.2} fill="#DF6E4B" transform="rotate(24 303 56)" />
-        <Rect x={304} y={39} width={11} height={3.5} rx={1.5} fill={PAPER.goldDark} transform="rotate(-20 309 40)" />
+        <Rect x={316} y={10} width={3.2} height={10} rx={1.4} fill={PAPER.goldDark} transform="rotate(14 318 15)" />
+        <Rect x={348} y={16} width={7.5} height={4.2} rx={1.2} fill="#7DB1BC" transform="rotate(-26 352 18)" />
+        <Rect x={336} y={48} width={5.8} height={5.6} rx={1.2} fill="#E36D48" transform="rotate(24 339 51)" />
+        <Rect x={338} y={36} width={10} height={3.2} rx={1.4} fill={PAPER.goldDark} transform="rotate(-20 343 38)" />
       </Svg>
     </View>
   );
@@ -430,119 +537,250 @@ const LogoSparkles: React.FC = React.memo(function LogoSparkles() {
 
 /** Miniature layered cut-paper meadow diorama inside the recessed Hero CardboardShadowbox. */
 const HeroDioramaBackdrop: React.FC = React.memo(function HeroDioramaBackdrop() {
+  const rawId = useId();
+  const uid = rawId.replace(/[^a-zA-Z0-9_-]/g, '');
   if (!HAS_SVG_CORE) return null;
+
+  const renderMiniPine = (key: string, cx: number, baseY: number, scale: number) => (
+    <G key={key} transform={`translate(${cx}, ${baseY}) scale(${scale})`}>
+      <Ellipse cx={1.5} cy={2.5} rx={15} ry={3.5} fill={PAPER.ink} fillOpacity={0.18} />
+      <Rect x={-3.2} y={-11} width={6.4} height={13} rx={1.2} fill="#6E4A2F" />
+      <Polygon points="0,-33 -17,-8 17,-8" fill={PAPER.ink} fillOpacity={0.14} transform="translate(1.4, 2)" />
+      <Polygon points="0,-34 -17,-9 0,-9" fill="#527F50" />
+      <Polygon points="0,-34 17,-9 0,-9" fill="#3E653E" />
+      <Polygon points="0,-49 -13,-23 13,-23" fill={PAPER.ink} fillOpacity={0.13} transform="translate(1.2, 1.8)" />
+      <Polygon points="0,-50 -13,-24 0,-24" fill="#63935E" />
+      <Polygon points="0,-50 13,-24 0,-24" fill="#4C774A" />
+      <Polygon points="0,-62 -9,-38 0,-38" fill="#76A76F" />
+      <Polygon points="0,-62 9,-38 0,-38" fill="#5B8957" />
+    </G>
+  );
+
   return (
     <View pointerEvents="none" style={StyleSheet.absoluteFillObject}>
-      <Svg width="100%" height="100%" viewBox="0 0 320 140" preserveAspectRatio="xMidYMax slice">
-        {/* Warm recessed clouds */}
+      <Svg width="100%" height="100%" viewBox="0 0 320 150" preserveAspectRatio="xMidYMax slice">
+        {HAS_SVG_GRADIENT && (
+          <Defs>
+            <LinearGradient id={`hd-sky-${uid}`} x1="0" y1="0" x2="0" y2="1">
+              <Stop offset="0" stopColor="#ECE1C9" />
+              <Stop offset="0.68" stopColor="#E6D7BA" />
+              <Stop offset="1" stopColor="#D9C7A6" />
+            </LinearGradient>
+            <LinearGradient id={`hd-hill-${uid}`} x1="0" y1="0" x2="0" y2="1">
+              <Stop offset="0" stopColor="#A1BE85" />
+              <Stop offset="1" stopColor="#7FA064" />
+            </LinearGradient>
+            <LinearGradient id={`hd-ray-${uid}`} x1="0.5" y1="0" x2="0.5" y2="1">
+              <Stop offset="0" stopColor="#FFF5CC" stopOpacity="0.46" />
+              <Stop offset="1" stopColor="#F4C744" stopOpacity="0" />
+            </LinearGradient>
+          </Defs>
+        )}
+
+        <Rect x="0" y="0" width="320" height="150" fill={HAS_SVG_GRADIENT ? `url(#hd-sky-${uid})` : '#E8DBC2'} />
+
+        {/* Subtle warm golden radial starburst rays + 3 small warm-gold sparkles behind center matchup */}
+        <G opacity={0.78}>
+          <Polygon points="160,82 118,0 144,0" fill={HAS_SVG_GRADIENT ? `url(#hd-ray-${uid})` : '#FFF4C4'} />
+          <Polygon points="160,82 176,0 202,0" fill={HAS_SVG_GRADIENT ? `url(#hd-ray-${uid})` : '#FFF4C4'} />
+          <Polygon points="160,82 48,14 78,0" fill={HAS_SVG_GRADIENT ? `url(#hd-ray-${uid})` : '#FFF4C4'} />
+          <Polygon points="160,82 242,0 272,14" fill={HAS_SVG_GRADIENT ? `url(#hd-ray-${uid})` : '#FFF4C4'} />
+          <Polygon points="160,22 162,27 167,29 162,31 160,36 158,31 153,29 158,27" fill={PAPER.gold} fillOpacity={0.85} />
+          <Polygon points="122,42 123.5,46 127.5,47.5 123.5,49 122,53 120.5,49 116.5,47.5 120.5,46" fill="#F9DF7B" fillOpacity={0.9} />
+          <Polygon points="198,38 199.5,42 203.5,43.5 199.5,45 198,49 196.5,45 192.5,43.5 196.5,42" fill="#F9DF7B" fillOpacity={0.9} />
+        </G>
+
+        {/* Warm recessed cut-paper clouds with soft drop shadows */}
+        <G>
+          <Path
+            d="M 68 42 C 68 35, 78 32, 84 36 C 89 27, 106 27, 111 36 C 118 35, 124 40, 122 44 L 68 44 Z"
+            fill={PAPER.ink}
+            fillOpacity={0.1}
+            transform="translate(1, 2.2)"
+          />
+          <Path
+            d="M 68 42 C 68 35, 78 32, 84 36 C 89 27, 106 27, 111 36 C 118 35, 124 40, 122 44 L 68 44 Z"
+            fill="#F7F1E3"
+            stroke="#DFD2BA"
+            strokeWidth={0.8}
+          />
+          <Path
+            d="M 186 35 C 186 29, 195 27, 200 30 C 205 22, 218 22, 222 30 C 229 29, 233 33, 232 37 L 186 37 Z"
+            fill={PAPER.ink}
+            fillOpacity={0.09}
+            transform="translate(1, 2)"
+          />
+          <Path
+            d="M 186 35 C 186 29, 195 27, 200 30 C 205 22, 218 22, 222 30 C 229 29, 233 33, 232 37 L 186 37 Z"
+            fill="#F6EFE0"
+            stroke="#DFD2BA"
+            strokeWidth={0.8}
+          />
+          <Path
+            d="M 248 48 C 248 41, 258 38, 264 42 C 270 33, 287 33, 292 42 C 300 41, 306 46, 305 51 L 248 51 Z"
+            fill={PAPER.ink}
+            fillOpacity={0.09}
+            transform="translate(1, 2.2)"
+          />
+          <Path
+            d="M 248 48 C 248 41, 258 38, 264 42 C 270 33, 287 33, 292 42 C 300 41, 306 46, 305 51 L 248 51 Z"
+            fill="#F6EFE0"
+            stroke="#DFD2BA"
+            strokeWidth={0.8}
+          />
+        </G>
+
+        {/* Distant muted sage hills inside shadowbox */}
         <Path
-          d="M 80 42 C 80 35, 90 32, 95 36 C 100 28, 116 28, 120 36 C 127 35, 132 40, 130 44 L 80 44 Z"
-          fill="#F5EEE0"
-          fillOpacity={0.92}
-        />
-        <Path
-          d="M 184 34 C 184 28, 193 26, 198 29 C 202 22, 214 22, 218 29 C 224 28, 228 32, 227 36 L 184 36 Z"
-          fill="#F5EEE0"
-          fillOpacity={0.9}
-        />
-        <Path
-          d="M 248 48 C 248 41, 258 38, 264 42 C 270 33, 286 33, 291 42 C 299 41, 305 46, 304 51 L 248 51 Z"
-          fill="#F5EEE0"
-          fillOpacity={0.9}
+          d="M -6 112 Q 68 78 156 102 Q 246 74 326 104 L 326 154 L -6 154 Z"
+          fill="#B6C4AC"
         />
 
-        {/* Soft distant sage-beige hills inside box */}
-        <Path
-          d="M -6 104 Q 76 74 162 98 Q 248 72 326 98 L 326 144 L -6 144 Z"
-          fill="#B7C4AE"
-        />
+        {/* Folded origami miniature pine trees flanking both sides */}
+        {renderMiniPine('mp-l2', 44, 114, 0.72)}
+        {renderMiniPine('mp-l1', 20, 120, 0.96)}
+        {renderMiniPine('mp-r2', 274, 114, 0.74)}
+        {renderMiniPine('mp-r1', 298, 120, 0.95)}
 
-        {/* Miniature cut-paper pine trees flanking left & right */}
-        <G transform="translate(26, 108)">
-          <Rect x={-3} y={-10} width={6} height={12} fill="#6F4C32" />
-          <Polygon points="0,-32 -16,-8 16,-8" fill="#527B52" />
-          <Polygon points="0,-46 -12,-22 12,-22" fill="#638F60" />
-          <Polygon points="0,-58 -8,-36 8,-36" fill="#76A472" />
-        </G>
-        <G transform="translate(290, 108)">
-          <Rect x={-3} y={-10} width={6} height={12} fill="#6F4C32" />
-          <Polygon points="0,-30 -15,-8 15,-8" fill="#527B52" />
-          <Polygon points="0,-44 -11,-22 11,-22" fill="#638F60" />
-          <Polygon points="0,-55 -7.5,-35 7.5,-35" fill="#76A472" />
-        </G>
+        {/* Mid sage-green rolling paper ridge with cast shadow */}
+        <Path
+          d="M -6 120 Q 82 95 162 118 Q 244 92 326 118 L 326 154 L -6 154 Z"
+          fill={PAPER.ink}
+          fillOpacity={0.14}
+          transform="translate(0, -2.8)"
+        />
+        <Path
+          d="M -6 120 Q 82 95 162 118 Q 244 92 326 118 L 326 154 L -6 154 Z"
+          fill={HAS_SVG_GRADIENT ? `url(#hd-hill-${uid})` : '#96B57E'}
+        />
 
         {/* Warm sandy kraft-meadow floor strip */}
         <Path
-          d="M -6 112 Q 90 100 164 114 Q 246 102 326 112 L 326 144 L -6 144 Z"
-          fill="#DFD0B1"
-        />
-        {/* Left & right sage cut-paper hill mounds + grass blades */}
-        <Path
-          d="M -6 122 Q 46 98 118 124 L 118 144 L -6 144 Z"
-          fill="#8FAF7A"
+          d="M -6 125 Q 96 116 164 126 Q 246 117 326 125 L 326 154 L -6 154 Z"
+          fill={PAPER.ink}
+          fillOpacity={0.12}
+          transform="translate(0, -2)"
         />
         <Path
-          d="M 192 126 Q 254 96 326 120 L 326 144 L 192 144 Z"
-          fill="#8FAF7A"
+          d="M -6 125 Q 96 116 164 126 Q 246 117 326 125 L 326 154 L -6 154 Z"
+          fill="#DFCFAD"
         />
-        {/* Foreground cut-paper grass tufts */}
-        <Polygon points="0,144 4,114 14,132 22,110 30,134 38,118 46,144" fill="#668955" />
-        <Polygon points="266,144 274,118 282,134 292,108 302,132 312,112 322,144" fill="#668955" />
+
+        {/* Left & right overlapping sage cut-paper foreground hill mounds */}
         <Path
-          d="M 122 134 L 126 125 L 129 134 M 131 134 L 135 127 L 137 134"
-          fill="none"
-          stroke="#6A8C58"
-          strokeWidth={1.8}
-          strokeLinecap="round"
+          d="M -6 132 Q 50 105 128 136 L 128 154 L -6 154 Z"
+          fill={PAPER.ink}
+          fillOpacity={0.14}
+          transform="translate(0, -2.2)"
         />
         <Path
-          d="M 186 128 L 190 120 L 193 128 M 195 128 L 199 122 L 201 128"
-          fill="none"
-          stroke="#6A8C58"
-          strokeWidth={1.8}
-          strokeLinecap="round"
+          d="M -6 132 Q 50 105 128 136 L 128 154 L -6 154 Z"
+          fill="#85A96F"
         />
+        <Path
+          d="M 188 137 Q 252 103 326 130 L 326 154 L 188 154 Z"
+          fill={PAPER.ink}
+          fillOpacity={0.14}
+          transform="translate(0, -2.2)"
+        />
+        <Path
+          d="M 188 137 Q 252 103 326 130 L 326 154 L 188 154 Z"
+          fill="#85A96F"
+        />
+
+        {/* Miniature cut-paper grass tufts on center stage floor */}
+        <Polygon points="122,145 120,136 126,145 128,133 131,145 135,137 136,145" fill="#63894E" />
+        <Polygon points="184,139 182,131 187,139 189,129 192,139 196,132 197,139" fill="#63894E" />
+        <Polygon points="156,146 155,140 159,146 161,139 163,146" fill="#759B5E" />
       </Svg>
     </View>
   );
 });
 
-/** Cel-shaded cut-paper crossed swords die-cut sticker between Hero & Foe. */
-const CrossedSwordsSticker: React.FC = React.memo(function CrossedSwordsSticker() {
+/**
+ * Lush multi-layered die-cut sage/olive paper grass tufts & tiny meadow wildflowers
+ * anchored flush along the bottom-left and bottom-right interior corners, physically
+ * overlapping BOTH the characters' feet AND the bottom inner bevel lip of the shadowbox!
+ */
+const HeroDioramaForegroundGrass: React.FC = React.memo(function HeroDioramaForegroundGrass() {
   if (!HAS_SVG_CORE) return null;
   return (
-    <PaperSticker borderPx={3} showShadow>
-      <Svg width={44} height={44} viewBox="0 0 48 48" pointerEvents="none">
-        {/* Back sword (bottom-left to top-right) */}
-        <G transform="rotate(45 24 24)">
-          <Path
-            d="M 21 5 L 24 1.5 L 27 5 L 27 31 L 21 31 Z"
-            fill="#CBD5E1"
-            stroke={PAPER.ink}
-            strokeWidth={2}
-            strokeLinejoin="round"
-          />
-          <Line x1={24} y1={5} x2={24} y2={29} stroke="#FFFFFF" strokeWidth={1.4} />
-          <Rect x={16} y={30} width={16} height={4.5} rx={2} fill="#D7B26A" stroke={PAPER.ink} strokeWidth={1.8} />
-          <Rect x={21.5} y={34.5} width={5} height={8} rx={1.5} fill="#8D5A36" stroke={PAPER.ink} strokeWidth={1.8} />
-          <Circle cx={24} cy={43.5} r={2.8} fill="#E6B84C" stroke={PAPER.ink} strokeWidth={1.6} />
-        </G>
-        {/* Front sword (bottom-right to top-left) */}
-        <G transform="rotate(-45 24 24)">
-          <Path
-            d="M 21 5 L 24 1.5 L 27 5 L 27 31 L 21 31 Z"
-            fill="#E2E8F0"
-            stroke={PAPER.ink}
-            strokeWidth={2}
-            strokeLinejoin="round"
-          />
-          <Line x1={24} y1={5} x2={24} y2={29} stroke="#FFFFFF" strokeWidth={1.5} />
-          <Rect x={16} y={30} width={16} height={4.5} rx={2} fill="#E6B84C" stroke={PAPER.ink} strokeWidth={1.8} />
-          <Rect x={21.5} y={34.5} width={5} height={8} rx={1.5} fill="#9C643C" stroke={PAPER.ink} strokeWidth={1.8} />
-          <Circle cx={24} cy={43.5} r={2.8} fill="#F2C744" stroke={PAPER.ink} strokeWidth={1.6} />
-        </G>
+    <View pointerEvents="none" style={styles.heroForegroundGrass}>
+      <Svg width="100%" height={54} viewBox="0 0 320 54" preserveAspectRatio="none">
+        {/* Bottom-left layered die-cut bush + grass blades physically overlapping inner bevel lip */}
+        <Path
+          d="M -6 54 C -4 34, 14 27, 25 34 C 32 22, 50 24, 55 37 C 64 36, 72 44, 70 54 Z"
+          fill="#26381A"
+          fillOpacity={0.22}
+          transform="translate(1.8, -1.8)"
+        />
+        <Path
+          d="M -6 54 C -4 34, 14 27, 25 34 C 32 22, 50 24, 55 37 C 64 36, 72 44, 70 54 Z"
+          fill="#527B43"
+        />
+        <Polygon points="-4,54 2,16 14,40 23,11 33,41 43,21 53,42 61,28 69,54" fill="#689553" />
+        <Polygon points="4,54 12,28 21,45 30,24 40,46 49,33 57,54" fill="#84AF69" />
+        {/* Tiny meadow wildflower nestled in bottom-left grass */}
+        <Circle cx={16} cy={43} r={3.6} fill="#FCF9F2" />
+        <Circle cx={16} cy={43} r={1.8} fill="#F5C745" />
+
+        {/* Bottom-right layered die-cut bush + grass blades physically overlapping inner bevel lip */}
+        <Path
+          d="M 250 54 C 250 43, 258 36, 267 38 C 274 24, 292 22, 300 33 C 310 27, 324 34, 326 54 Z"
+          fill="#26381A"
+          fillOpacity={0.22}
+          transform="translate(-1.8, -1.8)"
+        />
+        <Path
+          d="M 250 54 C 250 43, 258 36, 267 38 C 274 24, 292 22, 300 33 C 310 27, 324 34, 326 54 Z"
+          fill="#527B43"
+        />
+        <Polygon points="251,54 259,28 268,43 279,20 289,42 299,11 309,40 318,17 326,54" fill="#689553" />
+        <Polygon points="262,54 271,32 281,46 292,24 302,45 312,29 321,54" fill="#84AF69" />
+        {/* Tiny meadow wildflower nestled in bottom-right grass */}
+        <Circle cx={302} cy={44} r={3.4} fill="#FCF9F2" />
+        <Circle cx={302} cy={44} r={1.7} fill="#F5C745" />
       </Svg>
-    </PaperSticker>
+    </View>
+  );
+});
+
+/** Unmistakable SOLID FILLED luminous 3D gold 5-point star sticker (zero hollow-star outline illusion). */
+const HeroSolidStarIcon: React.FC<{ size?: number }> = React.memo(function HeroSolidStarIcon({
+  size = 19,
+}) {
+  if (!HAS_SVG_CORE) return <CraftIcon name="star" size={size} />;
+  return (
+    <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }} pointerEvents="none">
+      <Svg width={size} height={size} viewBox="0 0 28 28">
+        {/* Soft warm cast shadow lifting solid star off the honey-gold plate */}
+        <Polygon
+          points="14,1.8 17.6,9.2 25.8,10.4 19.9,16.1 21.3,24.2 14,20.4 6.7,24.2 8.1,16.1 2.2,10.4 10.4,9.2"
+          fill="#5D3B0B"
+          fillOpacity={0.34}
+          transform="translate(0.5, 1.8)"
+        />
+        {/* Luminous bright buttercup-gold solid body (NO dark brown outline that reads hollow!) */}
+        <Polygon
+          points="14,1.8 17.6,9.2 25.8,10.4 19.9,16.1 21.3,24.2 14,20.4 6.7,24.2 8.1,16.1 2.2,10.4 10.4,9.2"
+          fill="#FFF482"
+          stroke="#C28612"
+          strokeWidth={0.9}
+          strokeLinejoin="round"
+        />
+        {/* Warm golden right & bottom facets for plump 3D bevel */}
+        <Polygon
+          points="14,1.8 17.6,9.2 25.8,10.4 19.9,16.1 21.3,24.2 14,20.4 14,13.6"
+          fill="#F5C745"
+        />
+        <Polygon
+          points="14,13.6 19.9,16.1 21.3,24.2 14,20.4"
+          fill="#DFA016"
+        />
+        {/* Crisp white top-left gleam */}
+        <Line x1={11.2} y1={10.4} x2={13.4} y2={5.2} stroke="#FFFFFF" strokeWidth={1.6} strokeLinecap="round" />
+      </Svg>
+    </View>
   );
 });
 
@@ -550,50 +788,32 @@ const CrossedSwordsSticker: React.FC = React.memo(function CrossedSwordsSticker(
 const SummitMedallion: React.FC = React.memo(function SummitMedallion() {
   if (!HAS_SVG_CORE) return null;
   return (
-    <PaperSticker borderPx={2.5} showShadow>
-      <Svg width={48} height={48} viewBox="0 0 52 52" pointerEvents="none">
-        <Circle cx={26} cy={26} r={23} fill="#25364A" stroke={PAPER.stickerWhite} strokeWidth={2.6} />
-        {/* Tiny night sky stars */}
-        <Circle cx={15} cy={14} r={1.3} fill="#FBF6EA" />
-        <Circle cx={23} cy={11} r={1.1} fill="#F9DF7B" />
-        <Circle cx={12} cy={22} r={1} fill="#FBF6EA" fillOpacity={0.8} />
-        {/* Layered cut-paper snowy peaks */}
-        <Polygon points="8,41 21,19 34,41" fill="#8FB1BC" />
-        <Polygon points="21,19 15,29 21,26 26,29" fill="#FBF8F1" />
-        <Polygon points="20,43 32,23 44,43" fill="#6F94A2" />
-        <Polygon points="32,23 27,31 32,29 37,31" fill="#FBF8F1" />
-        {/* Curved circle mask edge */}
-        <Circle cx={26} cy={26} r={22.4} fill="none" stroke={PAPER.stickerWhite} strokeWidth={2.4} />
-        {/* Golden shooting star + tail */}
-        <Path d="M 38 11 Q 44 8 48 6" stroke={PAPER.goldLight} strokeWidth={2.2} strokeLinecap="round" />
-        <Path d="M 38 14 Q 44 12 49 11" stroke={PAPER.gold} strokeWidth={1.4} strokeLinecap="round" />
+    <PaperSticker borderPx={2.6} showShadow>
+      <Svg width={50} height={50} viewBox="0 0 54 54" pointerEvents="none">
+        <Circle cx={27} cy={27} r={24} fill="#25364C" stroke={PAPER.stickerWhite} strokeWidth={2.8} />
+        {/* Tiny twilight night sky stars */}
+        <Circle cx={15} cy={15} r={1.4} fill="#FBF6EA" />
+        <Circle cx={24} cy={11} r={1.2} fill="#F9DF7B" />
+        <Circle cx={12} cy={23} r={1.1} fill="#FBF6EA" fillOpacity={0.85} />
+        {/* Layered 2-tone faceted cut-paper snowy peaks */}
+        <Polygon points="7,43 21,18 35,43" fill="#9AC0CC" />
+        <Polygon points="21,18 21,43 35,43" fill="#7A9FAD" />
+        <Polygon points="21,18 14.5,30 21,26.5 27,30" fill="#FBF8F1" />
+        <Polygon points="21,45 34,23 47,45" fill="#769CAA" />
+        <Polygon points="34,23 34,45 47,45" fill="#587E8E" />
+        <Polygon points="34,23 28.5,32 34,29.5 39.5,32" fill="#FBF8F1" />
+        {/* Crisp outer circular die-cut mask rim */}
+        <Circle cx={27} cy={27} r={23.2} fill="none" stroke={PAPER.stickerWhite} strokeWidth={2.6} />
+        {/* Golden shooting star + curved warm glow trails */}
+        <Path d="M 40 12 Q 46 8 51 5" stroke="#FFF2A6" strokeWidth={2.6} strokeLinecap="round" />
+        <Path d="M 40 15 Q 46 13 51 11" stroke={PAPER.gold} strokeWidth={1.6} strokeLinecap="round" />
         <Polygon
-          points="36,8 38.2,13 43.5,13 39.2,16.2 40.8,21.2 36,18 31.2,21.2 32.8,16.2 28.5,13 33.8,13"
-          fill={PAPER.gold}
-          stroke="#B57F15"
-          strokeWidth={0.9}
+          points="38,8 40.4,13.5 46,13.5 41.5,17 43.2,22.4 38,19 32.8,22.4 34.5,17 30,13.5 35.6,13.5"
+          fill="#FFE066"
+          stroke="#9E6E10"
+          strokeWidth={0.95}
           strokeLinejoin="round"
         />
-      </Svg>
-    </PaperSticker>
-  );
-});
-
-/** Die-cut circular concentric bullseye target sticker for Free Play. */
-const FreePlayTargetMedallion: React.FC = React.memo(function FreePlayTargetMedallion() {
-  if (!HAS_SVG_CORE) return null;
-  return (
-    <PaperSticker borderPx={2.5} showShadow>
-      <Svg width={46} height={46} viewBox="0 0 50 50" pointerEvents="none">
-        <Circle cx={24} cy={26} r={19} fill={PAPER.creamDeep} stroke="#D5C5AA" strokeWidth={1.4} />
-        <Circle cx={24} cy={26} r={15.5} fill="none" stroke="#2A3746" strokeWidth={3.6} />
-        <Circle cx={24} cy={26} r={9.5} fill="none" stroke="#2A3746" strokeWidth={3.4} />
-        <Circle cx={24} cy={26} r={4.2} fill="#2A3746" />
-        {/* Crisp arrow piercing center */}
-        <Line x1={25} y1={25} x2={41} y2={9} stroke="#2A3746" strokeWidth={3} strokeLinecap="round" />
-        <Polygon points="37,9 44,5 41,12" fill="#2A3746" />
-        <Polygon points="34,12 40,12 37,16" fill="#2A3746" />
-        <Polygon points="38,8 38,14 34,11" fill="#2A3746" />
       </Svg>
     </PaperSticker>
   );
@@ -604,16 +824,33 @@ const SummitCardSparkles: React.FC = React.memo(function SummitCardSparkles() {
   if (!HAS_SVG_CORE) return null;
   return (
     <View pointerEvents="none" style={styles.summitSparkles}>
-      <Svg width={20} height={40} viewBox="0 0 24 44">
+      <Svg width={24} height={44} viewBox="0 0 26 46">
         <Polygon
-          points="13,4 15.5,10.5 22,13 15.5,15.5 13,22 10.5,15.5 4,13 10.5,10.5"
-          fill={PAPER.goldLight}
-          stroke={PAPER.goldDark}
-          strokeWidth={0.6}
+          points="14,3 16.8,10.2 24,13 16.8,15.8 14,23 11.2,15.8 4,13 11.2,10.2"
+          fill="#FFE47A"
+          stroke="#B7851A"
+          strokeWidth={0.7}
+          strokeLinejoin="round"
         />
         <Polygon
-          points="18,27 19.6,30.8 23.4,32.4 19.6,34 18,37.8 16.4,34 12.6,32.4 16.4,30.8"
-          fill={PAPER.gold}
+          points="19,28 20.8,32.2 25,34 20.8,35.8 19,40 17.2,35.8 13,34 17.2,32.2"
+          fill="#F4C744"
+        />
+      </Svg>
+    </View>
+  );
+});
+
+/** Tiny bottom-left corner sparkle inside the Starfall Summit teal card. */
+const SummitCornerSparkle: React.FC = React.memo(function SummitCornerSparkle() {
+  if (!HAS_SVG_CORE) return null;
+  return (
+    <View pointerEvents="none" style={styles.summitCornerSparkle}>
+      <Svg width={14} height={14} viewBox="0 0 16 16">
+        <Polygon
+          points="8,1 9.8,6.2 15,8 9.8,9.8 8,15 6.2,9.8 1,8 6.2,6.2"
+          fill="#F9DF7B"
+          fillOpacity={0.92}
         />
       </Svg>
     </View>
@@ -702,7 +939,7 @@ function ModeCard({
         testID={`menu-${variant}`}
         style={[
           styles.modeCardOuter,
-          isDarkCard ? styles.modeCardOuterFramed : styles.modeCardOuterCream,
+          styles.modeCardOuterFramed,
           PAPER_SHADOW.md,
           !disabled && WEB_POINTER,
           pressStyle,
@@ -714,7 +951,7 @@ function ModeCard({
           testID={`menu-${variant}-rim`}
           style={[
             styles.modeCardTopRim,
-            { backgroundColor: isDarkCard ? PAPER_RIM.light : PAPER_RIM.light },
+            { backgroundColor: PAPER_RIM.light },
           ]}
         />
 
@@ -731,26 +968,30 @@ function ModeCard({
           {/* Matte tactile paper grain overlay */}
           <PaperTextureLayer
             tone={isDarkCard ? 'felt' : 'cream'}
-            opacity={isDarkCard ? 0.44 : 0.58}
+            opacity={isDarkCard ? 0.5 : 0.58}
           />
 
-          {/* Subtle saddle-stitch inset on dark construction-paper cards */}
-          {isDarkCard && (
-            <View
-              pointerEvents="none"
-              style={[
-                styles.modeCardStitch,
-                { borderColor: variant === 'spire' ? 'rgba(255, 250, 238, 0.24)' : 'rgba(249, 223, 123, 0.26)' },
-              ]}
-            />
-          )}
+          {/* Subtle fine 1px inner cardstock saddle-stitch */}
+          <View
+            pointerEvents="none"
+            style={[
+              styles.modeCardSubtleStitch,
+              {
+                borderColor: isDarkCard
+                  ? 'rgba(246, 237, 220, 0.22)'
+                  : 'rgba(184, 157, 122, 0.36)',
+              },
+            ]}
+          />
+
+          {variant === 'spire' && <SummitCornerSparkle />}
 
           {/* Left die-cut sticker medallion */}
           <View style={styles.modeMedallionSlot}>
             {variant === 'spire' ? (
               <SummitMedallion />
             ) : variant === 'freeplay' ? (
-              <FreePlayTargetMedallion />
+              <CraftIcon name="target" size={44} sticker />
             ) : (
               <PaperSticker borderPx={2.5} showShadow>
                 <View style={styles.prismMedallion}>
@@ -825,8 +1066,9 @@ const MainMenu: React.FC<MainMenuProps> = ({
   onSelectOptions,
   onSelectLeaderboard,
 }) => {
-  const { width: winW } = useWindowDimensions();
+  const { width: winW, height: winH } = useWindowDimensions();
   const isNarrow = winW < 365;
+  const isShort = winH <= 600;
   const reducedMotion = useReducedMotion();
   const { openStyleStore, getLoadout } = useWardrobe();
   const heroTilt = usePointerTilt({ maxDeg: 2.5, liftPx: 2 });
@@ -1279,7 +1521,7 @@ const MainMenu: React.FC<MainMenuProps> = ({
       testID="menu-adventure"
       style={[styles.heroFooterPlaque, WEB_POINTER]}
     >
-      <PaperTextureLayer tone="cream" opacity={0.22} blendMode="multiply" borderRadius={12} />
+      <PaperTextureLayer tone="cream" opacity={0.28} blendMode="multiply" borderRadius={12} />
       <View pointerEvents="none" style={styles.heroFooterCatchlight} />
       <View pointerEvents="none" style={styles.heroFooterStitch} />
 
@@ -1300,18 +1542,29 @@ const MainMenu: React.FC<MainMenuProps> = ({
           </View>
         )}
       </View>
-      <Text style={[styles.heroSubtitle, WEB_TEXT_PRETTY]} numberOfLines={2}>
-        {'subtitlePrefix' in adventure && adventure.subtitlePrefix ? (
-          <>
+      {'subtitlePrefix' in adventure && adventure.subtitlePrefix ? (
+        <View style={styles.heroSubtitleRow}>
+          <Text style={styles.srOnlyText}>
+            {`${adventure.subtitlePrefix}   ★ ${adventure.stars}`}
+          </Text>
+          <Text
+            accessible={false}
+            importantForAccessibility="no"
+            style={[styles.heroSubtitle, WEB_TEXT_PRETTY]}
+            numberOfLines={2}
+          >
             {adventure.subtitlePrefix}
-            {'   '}
-            <Text style={styles.heroStarGlyph}>★</Text>
-            {` ${adventure.stars}`}
-          </>
-        ) : (
-          adventure.subtitle
-        )}
-      </Text>
+          </Text>
+          <View style={styles.heroStarGroup} accessible={false} importantForAccessibility="no-hide-descendants">
+            <HeroSolidStarIcon size={18} />
+            <Text style={styles.heroSubtitleCount}>{adventure.stars}</Text>
+          </View>
+        </View>
+      ) : (
+        <Text style={[styles.heroSubtitle, WEB_TEXT_PRETTY]} numberOfLines={2}>
+          {adventure.subtitle}
+        </Text>
+      )}
     </Pressable>
   );
 
@@ -1332,13 +1585,13 @@ const MainMenu: React.FC<MainMenuProps> = ({
 
       <ScrollView
         style={styles.scroll}
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[styles.content, isShort && styles.contentShort]}
         showsVerticalScrollIndicator={false}
       >
         {/* Cut-paper clouds, pines, stitched sage hills & white paper daisies */}
         <HomePaperScenery />
 
-        {/* Single-Row Top Perimeter Bar: stitched warm-kraft/cream square paper tiles */}
+        {/* Single-Row Top Perimeter Bar: thick double-bevel kraft/gold craft tiles */}
         <View style={styles.topUtilityBar}>
           <View style={styles.utilityLeftGroup}>
             {onSelectLeaderboard && (
@@ -1354,15 +1607,14 @@ const MainMenu: React.FC<MainMenuProps> = ({
                 accessibilityLabel="Open Leaderboards and Friends"
                 style={({ pressed }) => [
                   styles.utilityTile,
-                  styles.utilityTileGold,
-                  PAPER_SHADOW.sm,
+                  PAPER_SHADOW.md,
                   pressed && styles.menuButtonPressed,
                   WEB_POINTER,
                 ]}
               >
-                <View style={[styles.utilityTileInner, styles.utilityTileInnerGold]}>
-                  <View pointerEvents="none" style={styles.utilityTileStitch} />
-                  <Icon name="lorc/trophy" size={19} color="#B47C12" noShadow />
+                <View pointerEvents="none" style={styles.utilityTileCatchlight} />
+                <View style={styles.utilityTileInner}>
+                  <CraftIcon name="trophy" size={26} />
                 </View>
               </Pressable>
             )}
@@ -1375,14 +1627,14 @@ const MainMenu: React.FC<MainMenuProps> = ({
                 accessibilityLabel="Open TrioEvo Guide"
                 style={({ pressed }) => [
                   styles.utilityTile,
-                  PAPER_SHADOW.sm,
+                  PAPER_SHADOW.md,
                   pressed && styles.menuButtonPressed,
                   WEB_POINTER,
                 ]}
               >
+                <View pointerEvents="none" style={styles.utilityTileCatchlight} />
                 <View style={styles.utilityTileInner}>
-                  <View pointerEvents="none" style={styles.utilityTileStitch} />
-                  <Icon name="lorc/open-book" size={19} color="#A64B2A" noShadow />
+                  <CraftIcon name="book" size={26} />
                 </View>
               </Pressable>
             )}
@@ -1410,7 +1662,7 @@ const MainMenu: React.FC<MainMenuProps> = ({
                 WEB_POINTER,
               ]}
             >
-              <Icon name="delapouite/sound-on" size={13} color={PAPER.ink} noShadow />
+              <CraftIcon name="music-note" size={14} />
               <Text style={styles.musicUnlockPillText} numberOfLines={1}>
                 Play music
               </Text>
@@ -1430,17 +1682,17 @@ const MainMenu: React.FC<MainMenuProps> = ({
               accessibilityLabel={`Open Free Style Store for ${mascotCharacter.name}`}
               style={({ pressed }) => [
                 styles.utilityTile,
-                PAPER_SHADOW.sm,
+                PAPER_SHADOW.md,
                 pressed && styles.menuButtonPressed,
                 WEB_POINTER,
               ]}
             >
+              <View pointerEvents="none" style={styles.utilityTileCatchlight} />
               <View style={styles.utilityTileInner}>
-                <View pointerEvents="none" style={styles.utilityTileStitch} />
-                <Icon name="delapouite/jester-hat" size={19} color="#9E3A2E" noShadow />
+                <CraftIcon name="jester" size={26} />
               </View>
               {mascotEquippedCount > 0 && (
-                <View style={styles.styleCountDot}>
+                <View style={[styles.styleCountDot, PAPER_SHADOW.sm]}>
                   <Text style={styles.styleCountDotText}>{mascotEquippedCount}</Text>
                 </View>
               )}
@@ -1458,41 +1710,52 @@ const MainMenu: React.FC<MainMenuProps> = ({
               testID="menu-options"
               style={({ pressed }) => [
                 styles.utilityTile,
-                PAPER_SHADOW.sm,
+                PAPER_SHADOW.md,
                 pressed && styles.menuButtonPressed,
                 WEB_POINTER,
               ]}
             >
+              <View pointerEvents="none" style={styles.utilityTileCatchlight} />
               <View style={styles.utilityTileInner}>
-                <View pointerEvents="none" style={styles.utilityTileStitch} />
-                <Icon name="lorc/gear-hammer" size={19} color="#4A5564" noShadow />
+                <CraftIcon name="gear" size={26} />
               </View>
             </Pressable>
           </View>
         </View>
 
-        {/* Center Extruded Cut-Paper TRIOEVO Logo + Swallowtail Subtitle Ribbon */}
+        {/* Center Extruded Cut-Paper TRIOEVO Logo + Arched Swallowtail Subtitle Ribbon */}
         <Animated.View style={[styles.titleSection, titleStyle]}>
           <View style={styles.logoFrame} accessibilityLabel="TrioEvo">
             <LogoSparkles />
             <PaperTitle
               segments={TITLE_SEGMENTS}
-              size={isNarrow ? 42 : 52}
+              size={isShort ? 34 : isNarrow ? 41 : 49}
               outlineColor={PAPER.stickerWhite}
-              extrudeColor={PAPER.kraftRim}
-              outlineWidth={isNarrow ? 4.5 : 5.5}
-              extrudeDepth={4}
+              extrudeColor="#8E6A43"
+              outlineWidth={isShort ? 4 : isNarrow ? 4.8 : 5.8}
+              extrudeDepth={isShort ? 3.8 : 5.2}
               textStyle={styles.logoPaperText}
             />
           </View>
 
           <PaperRibbon
             tone="cream"
+            arched
             foldedTails
             size="md"
             style={styles.subtitleRibbon}
           >
-            <Text style={[styles.pitch, WEB_TEXT_PRETTY]} testID="menu-pitch">
+            <Text
+              style={[
+                styles.pitch,
+                isNarrow && styles.pitchNarrow,
+                Platform.OS === 'web' ? ({ whiteSpace: 'nowrap' } as unknown as TextStyle) : null,
+              ]}
+              testID="menu-pitch"
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.78}
+            >
               {UNIFIED_ELEVATOR_PITCH}
             </Text>
           </PaperRibbon>
@@ -1545,16 +1808,16 @@ const MainMenu: React.FC<MainMenuProps> = ({
               <CardboardShadowbox
                 testID="menu-hero-surface"
                 frameColor={PAPER.gold}
-                innerWallColor="#A68559"
-                backdropColor="#EDE0C7"
-                stageHeight={130}
+                innerWallColor="#A88454"
+                backdropColor="#EAE0C9"
+                stageHeight={isShort ? 88 : 148}
                 radius={20}
-                bevelDepth={10}
+                bevelDepth={isShort ? 8 : 11}
                 style={styles.heroShadowboxClip}
                 footer={heroFooter}
               >
-              {/* Recessed miniature cut-paper meadow diorama stage */}
-              <View style={styles.heroStage} testID="menu-hero-stage">
+              {/* Recessed miniature cut-paper meadow diorama stage filling edge-to-edge */}
+              <View style={[styles.heroStage, isShort && styles.heroStageShort]} testID="menu-hero-stage">
                 <HeroDioramaBackdrop />
 
                 <Pressable
@@ -1564,14 +1827,15 @@ const MainMenu: React.FC<MainMenuProps> = ({
                   accessibilityLabel={`Cheer ${mascotCharacter.name} and preview next companion`}
                   style={[styles.heroAvatarBadge, WEB_POINTER]}
                 >
+                  <View pointerEvents="none" style={styles.heroStandeeShadow} />
                   <Animated.View
                     pointerEvents="none"
                     style={[
                       {
                         position: 'absolute',
-                        width: 82,
-                        height: 82,
-                        borderRadius: 41,
+                        width: 96,
+                        height: 96,
+                        borderRadius: 48,
                         borderWidth: 3.5,
                         borderColor: PAPER.gold,
                       },
@@ -1587,12 +1851,12 @@ const MainMenu: React.FC<MainMenuProps> = ({
                       <FighterAvatar
                         key={`out-${outgoingMascotCharacter.name}`}
                         character={outgoingMascotCharacter}
-                        size={78}
+                        size={96}
                         mood="idle"
                         animate={false}
                         lightweight
                         paperCutout
-                        showStandeeBase
+                        showStandeeBase={false}
                         testID="main-menu-mascot-prev"
                       />
                     </Animated.View>
@@ -1601,11 +1865,11 @@ const MainMenu: React.FC<MainMenuProps> = ({
                     <FighterAvatar
                       key={mascotCharacter.name}
                       character={mascotCharacter}
-                      size={78}
+                      size={96}
                       mood={heroPressed ? 'anticipation' : 'idle'}
                       reaction={mascotReaction}
                       paperCutout
-                      showStandeeBase
+                      showStandeeBase={false}
                       testID="main-menu-mascot"
                     />
                   </Animated.View>
@@ -1620,23 +1884,27 @@ const MainMenu: React.FC<MainMenuProps> = ({
                   style={[styles.heroStageRight, WEB_POINTER]}
                 >
                   <View style={styles.heroVsCenter}>
-                    <CrossedSwordsSticker />
+                    <CraftIcon name="swords" size={48} sticker />
                   </View>
 
                   <View style={styles.heroFoeBadge} testID="menu-frontier-foe">
-                    <LivingBreath seedKey={`menu-foe-${adventure.frontierFoe.name}`} size={60} amplitude={0.036}>
+                    <View pointerEvents="none" style={styles.heroFoeShadow} />
+                    <LivingBreath seedKey={`menu-foe-${adventure.frontierFoe.name}`} size={76} amplitude={0.036}>
                       <EnemyAvatar
                         enemy={adventure.frontierFoe}
-                        size={60}
+                        size={76}
                         mood="idle"
                         animate={false}
                         lightweight
                         paperCutout
-                        showStandeeBase
+                        showStandeeBase={false}
                       />
                     </LivingBreath>
                   </View>
                 </Pressable>
+
+                {/* Layered foreground cut-paper grass tufts overlapping bottom-left & bottom-right corners */}
+                <HeroDioramaForegroundGrass />
               </View>
             </CardboardShadowbox>
             </View>
@@ -1805,12 +2073,16 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     gap: 14,
   },
+  contentShort: {
+    paddingVertical: 6,
+    gap: 6,
+  },
   sceneryBackdrop: {
     position: 'absolute',
     top: 0,
     left: 0,
     right: 0,
-    height: 410,
+    height: 430,
     zIndex: 0,
     overflow: 'hidden',
   },
@@ -1830,52 +2102,50 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'nowrap',
     alignItems: 'center',
-    gap: 8,
+    gap: 10,
   },
   utilityRightGroup: {
     flexDirection: 'row',
     flexWrap: 'nowrap',
     alignItems: 'center',
-    gap: 8,
+    gap: 10,
   },
   utilityTile: {
     position: 'relative',
-    width: 44,
-    height: 44,
-    borderRadius: 12,
-    padding: 3,
-    backgroundColor: PAPER.kraft,
+    width: 48,
+    height: 48,
+    borderRadius: 13,
+    padding: 3.5,
+    backgroundColor: '#DECBA9',
     borderWidth: 1.5,
-    borderBottomWidth: 3.5,
-    borderColor: PAPER.kraftRim,
-    borderBottomColor: PAPER.corrugated,
+    borderTopColor: '#EFE4CE',
+    borderLeftColor: '#CEB48C',
+    borderRightColor: '#B5966C',
+    borderBottomWidth: 3.8,
+    borderBottomColor: '#8F714B',
   },
-  utilityTileGold: {
-    backgroundColor: PAPER.gold,
-    borderColor: PAPER.goldEdge,
-    borderBottomColor: '#A17415',
+  utilityTileCatchlight: {
+    position: 'absolute',
+    top: 0.5,
+    left: 8,
+    right: 8,
+    height: 1.4,
+    backgroundColor: 'rgba(255, 253, 245, 0.78)',
+    borderRadius: 1,
+    zIndex: 3,
   },
   utilityTileInner: {
     flex: 1,
-    borderRadius: 8.5,
-    backgroundColor: PAPER.cream,
+    borderRadius: 9,
+    backgroundColor: '#F6EDDC',
+    borderWidth: 1.4,
+    borderTopColor: '#A88A62',
+    borderLeftColor: '#B89B73',
+    borderRightColor: '#D4BE9B',
+    borderBottomColor: '#E5D5B8',
     alignItems: 'center',
     justifyContent: 'center',
     position: 'relative',
-  },
-  utilityTileInnerGold: {
-    backgroundColor: '#FFF7D9',
-  },
-  utilityTileStitch: {
-    position: 'absolute',
-    top: 2,
-    right: 2,
-    bottom: 2,
-    left: 2,
-    borderRadius: 6.5,
-    borderWidth: 1,
-    borderStyle: 'dashed',
-    borderColor: PAPER.stitchDark,
   },
   musicUnlockPill: {
     flexDirection: 'row',
@@ -1946,20 +2216,26 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   logoPaperText: {
-    letterSpacing: 2.2,
+    letterSpacing: 1.5,
   },
   subtitleRibbon: {
     alignSelf: 'center',
-    maxWidth: '94%',
+    width: '100%',
+    maxWidth: 382,
+    marginTop: -2,
   },
   pitch: {
     fontFamily: BODY_FONT,
-    fontSize: 12.5,
-    lineHeight: 16.5,
+    fontSize: 12,
+    lineHeight: 16,
     fontWeight: '800',
     color: PAPER.ink,
     textAlign: 'center',
+    letterSpacing: 0.05,
     flexShrink: 1,
+  },
+  pitchNarrow: {
+    fontSize: 10.8,
   },
   menuSection: {
     position: 'relative',
@@ -2053,30 +2329,53 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'flex-end',
     justifyContent: 'space-between',
-    minHeight: 114,
-    paddingHorizontal: 12,
-    paddingTop: 10,
-    paddingBottom: 8,
-    gap: 8,
+    margin: -9,
+    minHeight: 146,
+    paddingHorizontal: 22,
+    paddingTop: 22,
+    paddingBottom: 10,
+    gap: 6,
+    borderRadius: 4,
     overflow: 'hidden',
-    borderRadius: 8,
+  },
+  heroStageShort: {
+    minHeight: 88,
+    paddingTop: 6,
+    paddingBottom: 4,
+  },
+  heroForegroundGrass: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    height: 52,
+    zIndex: 8,
   },
   heroStageRight: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'flex-end',
     justifyContent: 'space-between',
-    minHeight: 82,
-    gap: 8,
-    zIndex: 3,
+    minHeight: 96,
+    gap: 6,
+    zIndex: 4,
   },
   heroAvatarBadge: {
     position: 'relative',
-    minWidth: 78,
-    minHeight: 82,
+    width: 96,
+    minHeight: 98,
     alignItems: 'center',
     justifyContent: 'flex-end',
-    zIndex: 3,
+    zIndex: 4,
+  },
+  heroStandeeShadow: {
+    position: 'absolute',
+    bottom: 1,
+    width: 66,
+    height: 11,
+    borderRadius: 33,
+    backgroundColor: 'rgba(42, 30, 18, 0.24)',
+    zIndex: 0,
   },
   mascotOutLayer: {
     ...StyleSheet.absoluteFillObject,
@@ -2088,26 +2387,37 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     alignSelf: 'center',
+    marginBottom: 8,
   },
   heroFoeBadge: {
+    position: 'relative',
     alignItems: 'center',
     justifyContent: 'flex-end',
-    minWidth: 64,
-    minHeight: 74,
+    width: 96,
+    minHeight: 92,
+  },
+  heroFoeShadow: {
+    position: 'absolute',
+    bottom: 2,
+    width: 56,
+    height: 10,
+    borderRadius: 28,
+    backgroundColor: 'rgba(42, 30, 18, 0.24)',
+    zIndex: 0,
   },
   heroFooterPlaque: {
     position: 'relative',
     backgroundColor: PAPER.gold,
     borderRadius: 13,
     borderWidth: 1.5,
-    borderColor: PAPER.goldEdge,
-    borderBottomWidth: 4,
-    borderBottomColor: '#A17415',
+    borderColor: '#B8831E',
+    borderBottomWidth: 3.5,
+    borderBottomColor: '#9E6C16',
     paddingHorizontal: 14,
-    paddingVertical: 10,
+    paddingVertical: 11,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 2,
+    gap: 3,
     overflow: 'hidden',
   },
   heroFooterCatchlight: {
@@ -2115,8 +2425,8 @@ const styles = StyleSheet.create({
     top: 0,
     left: 0,
     right: 0,
-    height: 1.5,
-    backgroundColor: PAPER_RIM.light,
+    height: 1.6,
+    backgroundColor: 'rgba(255, 250, 232, 0.72)',
     zIndex: 3,
   },
   heroFooterStitch: {
@@ -2126,9 +2436,9 @@ const styles = StyleSheet.create({
     bottom: 3.5,
     left: 3.5,
     borderRadius: 9,
-    borderWidth: 1.2,
+    borderWidth: 1,
     borderStyle: 'dashed',
-    borderColor: 'rgba(116, 79, 14, 0.36)',
+    borderColor: 'rgba(157, 110, 34, 0.52)',
     zIndex: 3,
   },
   heroTitleRow: {
@@ -2147,9 +2457,9 @@ const styles = StyleSheet.create({
   heroTitle: {
     fontFamily: DISPLAY_FONT,
     flexShrink: 1,
-    fontSize: 25,
+    fontSize: 26,
     fontWeight: '900',
-    color: '#462D16',
+    color: '#472E16',
     textTransform: 'uppercase',
     letterSpacing: 1.3,
     textAlign: 'center',
@@ -2181,6 +2491,29 @@ const styles = StyleSheet.create({
     fontFamily: MONO_FONT,
     color: PAPER.ink,
   },
+  heroSubtitleRow: {
+    position: 'relative',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexWrap: 'wrap',
+    gap: 8,
+    zIndex: 4,
+    maxWidth: '100%',
+  },
+  heroStarGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+  },
+  srOnlyText: {
+    position: 'absolute',
+    width: 1,
+    height: 1,
+    opacity: 0,
+    overflow: 'hidden',
+    flexShrink: 1,
+  },
   heroSubtitle: {
     fontFamily: BODY_FONT,
     fontSize: 13.5,
@@ -2191,11 +2524,14 @@ const styles = StyleSheet.create({
     zIndex: 4,
     flexShrink: 1,
   },
-  heroStarGlyph: {
-    color: '#FFF6B8',
-    textShadowColor: '#8A5C0C',
-    textShadowOffset: { width: 0, height: 1 },
-    textShadowRadius: 1.2,
+  heroSubtitleCount: {
+    fontFamily: MONO_FONT,
+    fontVariant: ['tabular-nums'],
+    fontSize: 14,
+    lineHeight: 18,
+    fontWeight: '900',
+    color: '#4E341B',
+    flexShrink: 1,
   },
   secondaryShelf: {
     gap: 10,
@@ -2205,73 +2541,72 @@ const styles = StyleSheet.create({
   },
   modeCardOuter: {
     position: 'relative',
-    borderRadius: 16,
+    borderRadius: 17,
   },
   modeCardOuterFramed: {
     backgroundColor: PAPER.cream,
-    padding: 4,
-    borderWidth: 1.5,
-    borderColor: '#DACBB0',
+    padding: 4.5,
+    borderWidth: 1.25,
+    borderColor: '#E3D5BC',
     borderBottomWidth: 3.5,
-    borderBottomColor: '#BDA988',
-  },
-  modeCardOuterCream: {
-    backgroundColor: PAPER.cream,
-    padding: 0,
-    borderWidth: 1.5,
-    borderColor: '#D8C9AE',
-    borderBottomWidth: 4,
-    borderBottomColor: '#BFA988',
-    overflow: 'hidden',
+    borderBottomColor: '#C5B190',
   },
   modeCardTopRim: {
     position: 'absolute',
     top: 0,
     left: 10,
     right: 10,
-    height: 1.2,
+    height: 1.4,
     zIndex: 8,
   },
   modeCardInner: {
     position: 'relative',
-    minHeight: 68,
+    minHeight: 70,
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 10,
+    paddingHorizontal: 11,
     paddingVertical: 11,
-    gap: 10,
+    gap: 11,
     overflow: 'hidden',
   },
   spireInner: {
-    backgroundColor: PAPER.teal,
-    borderRadius: 12,
+    backgroundColor: '#255B60',
+    borderRadius: 12.5,
     borderWidth: 1,
-    borderColor: PAPER.tealDark,
+    borderColor: '#194247',
   },
   prismInner: {
     backgroundColor: '#193D3B',
-    borderRadius: 12,
+    borderRadius: 12.5,
     borderWidth: 1,
     borderColor: '#102A28',
   },
   freeplayInner: {
-    backgroundColor: PAPER.cream,
-    borderRadius: 14,
+    backgroundColor: '#EFE6D5',
+    borderRadius: 12.5,
+    borderWidth: 1,
+    borderColor: '#D9C8AD',
   },
-  modeCardStitch: {
+  modeCardSubtleStitch: {
     position: 'absolute',
     top: 3.5,
     right: 3.5,
     bottom: 3.5,
     left: 3.5,
     borderRadius: 9,
-    borderWidth: 1.2,
+    borderWidth: 1,
     borderStyle: 'dashed',
     zIndex: 3,
   },
+  summitCornerSparkle: {
+    position: 'absolute',
+    left: 8,
+    bottom: 6,
+    zIndex: 4,
+  },
   modeMedallionSlot: {
-    width: 48,
-    height: 48,
+    width: 50,
+    height: 50,
     alignItems: 'center',
     justifyContent: 'center',
     flexShrink: 0,

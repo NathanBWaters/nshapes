@@ -25,6 +25,7 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import { band } from '@/audio';
+import { Polygon, Svg } from 'react-native-svg';
 import { useAppActive } from '@/hooks/useAppActive';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { PaperTextureLayer } from '@/components/papercraft';
@@ -54,6 +55,10 @@ import type { FightLogEntry, FightLogLine, FightLogMathItem, RunEventType, RunSt
 import { INK } from '../ui/theme';
 import { fxMs } from './clock';
 import { FX_TIMING } from './script';
+
+const HAS_SVG =
+  (typeof Svg === 'function' || (typeof Svg === 'object' && Svg !== null)) &&
+  (typeof Polygon === 'function' || (typeof Polygon === 'object' && Polygon !== null));
 
 export type HeatTier = 0 | 1 | 2 | 3;
 
@@ -1880,8 +1885,9 @@ const MultiplierIgnition: React.FC<Props> = ({
     : (!showingSet ? 'NEXT HIT' : phase === 'tally' ? 'HIT' : 'LAST HIT');
   const totalUnitText = isCompactBar ? 'dmg' : 'damage';
   const hasFinalBonus = showingSet && !!breakdown && breakdown.finalBonus > 0;
-  const pillValFont = { fontSize: scaleText(11.5, textScale) };
-  const totalFont = { fontSize: scaleText(12.5, textScale) };
+  const isCompactBonus = isCompactBar && hasFinalBonus;
+  const pillValFont = { fontSize: scaleText(isCompactBonus ? 11 : 11.5, textScale) };
+  const totalFont = { fontSize: scaleText(isCompactBonus ? 11.5 : 12.5, textScale) };
 
   const barHitSlop = wide
     ? { top: 8, bottom: 8, left: 4, right: 4 }
@@ -1890,9 +1896,12 @@ const MultiplierIgnition: React.FC<Props> = ({
     ? { top: 12, bottom: 12, left: 12, right: 12 }
     : { top: 20, bottom: 0, left: 12, right: 12 };
 
+  const tagBgFill = phase === 'tally' ? PAPER.gold : PAPER.cream;
+  const tagStrokeColor = phase === 'tally' ? PAPER.goldEdge : '#BFA377';
+
   const eqRowContent = (
     <View
-      style={[st.eqRow, isCompactBar && st.eqRowCompact]}
+      style={[st.eqRow, isCompactBar && st.eqRowCompact, isCompactBonus && st.eqRowCompactBonus]}
       onLayout={e => {
         const { x, y, width, height } = e.nativeEvent.layout;
         setEqRowBox(prev =>
@@ -1905,34 +1914,78 @@ const MultiplierIgnition: React.FC<Props> = ({
       <View
         style={[
           st.tagPill,
+          HAS_SVG && st.tagPillChevron,
           isCompactBar && st.tagPillCompact,
-          phase === 'tally' && st.tagPillLive,
-          showingSet && phase === 'settled' && st.tagPillLast,
+          isCompactBonus && st.tagPillCompactBonus,
+          !HAS_SVG && phase === 'tally' && st.tagPillLive,
+          !HAS_SVG && showingSet && phase === 'settled' && st.tagPillLast,
         ]}
       >
+        {HAS_SVG && (
+          <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+            <Svg width="100%" height="100%" viewBox="0 0 64 24" preserveAspectRatio="none">
+              <Polygon
+                points="2,2 55,2 63,12 55,23 2,23"
+                fill="rgba(54, 41, 32, 0.16)"
+              />
+              <Polygon
+                points="1,1 54,1 62,12 54,22 1,22"
+                fill={tagBgFill}
+                stroke={tagStrokeColor}
+                strokeWidth={1.6}
+                strokeLinejoin="round"
+              />
+            </Svg>
+          </View>
+        )}
         <Text style={[st.tagText, phase === 'tally' && st.tagTextLive, showingSet && phase === 'settled' && st.tagTextLast]} numberOfLines={1}>
           {tagText}
         </Text>
       </View>
 
-      <View style={[st.eqMath, isCompactBar && st.eqMathCompact]}>
-        <Animated.View style={[st.basePill, isCompactBar && st.pillCompact, baseAnim]} testID="score-base-pill">
-          {!isUltraCompactBar && <Text style={st.pillCap}>BASE</Text>}
-          <Text style={[st.pillVal, pillValFont]} numberOfLines={1}>{fmt(shownBase)}</Text>
+      <View style={[st.eqMath, isCompactBar && st.eqMathCompact, isCompactBonus && st.eqMathCompactBonus]}>
+        <Animated.View
+          style={[
+            st.basePill,
+            !showingSet && st.primedEqPill,
+            isCompactBar && st.pillCompact,
+            isCompactBonus && st.pillCompactBonus,
+            baseAnim,
+          ]}
+          testID="score-base-pill"
+        >
+          {!isUltraCompactBar && <Text style={[st.pillCap, !showingSet && st.primedEqCap]}>BASE</Text>}
+          <Text style={[st.pillVal, !showingSet && st.primedEqVal, pillValFont]} numberOfLines={1}>{fmt(shownBase)}</Text>
         </Animated.View>
 
-        <Text style={st.op}>×</Text>
+        <Text style={[st.op, !showingSet && st.opPrimed, isCompactBonus && st.opCompactBonus]}>×</Text>
 
-        <Animated.View style={[st.multPill, isCompactBar && st.pillCompact, shownMult > 1.01 && st.multPillHot, multAnim]} testID="score-mult-pill">
-          {!isUltraCompactBar && <Text style={st.pillCap}>MULT</Text>}
-          <Text style={[st.pillVal, pillValFont]} numberOfLines={1}>{fmt(shownMult)}×</Text>
+        <Animated.View
+          style={[
+            st.multPill,
+            !showingSet && st.primedEqPill,
+            isCompactBar && st.pillCompact,
+            isCompactBonus && st.pillCompactBonus,
+            showingSet && shownMult > 1.01 && st.multPillHot,
+            multAnim,
+          ]}
+          testID="score-mult-pill"
+        >
+          {!isUltraCompactBar && <Text style={[st.pillCap, !showingSet && st.primedEqCap]}>MULT</Text>}
+          <Text style={[st.pillVal, !showingSet && st.primedEqVal, pillValFont]} numberOfLines={1}>{fmt(shownMult)}×</Text>
         </Animated.View>
 
         {hasFinalBonus && (
           <>
-            <Text style={[st.op, shownBonus <= 0 && { opacity: 0.3 }]}>+</Text>
+            <Text style={[st.op, !showingSet && st.opPrimed, isCompactBonus && st.opCompactBonus, shownBonus <= 0 && { opacity: 0.3 }]}>+</Text>
             <Animated.View
-              style={[st.bonusPill, isCompactBar && st.pillCompact, shownBonus <= 0 && { opacity: 0.3 }, bonusAnim]}
+              style={[
+                st.bonusPill,
+                isCompactBar && st.pillCompact,
+                isCompactBonus && st.pillCompactBonus,
+                shownBonus <= 0 && { opacity: 0.3 },
+                bonusAnim,
+              ]}
               testID="score-bonus-pill"
             >
               <Text style={[st.pillVal, pillValFont]} numberOfLines={1}>{fmt(shownBonus)}</Text>
@@ -1940,7 +1993,7 @@ const MultiplierIgnition: React.FC<Props> = ({
           </>
         )}
 
-        <Text style={st.op}>=</Text>
+        <Text style={[st.op, !showingSet && st.opPrimed, isCompactBonus && st.opCompactBonus]}>=</Text>
 
         <Animated.View style={[st.totalWrap, totalAnim]}>
           {isBlazing && (
@@ -1953,7 +2006,9 @@ const MultiplierIgnition: React.FC<Props> = ({
           <View
             style={[
               st.totalBadge,
+              !showingSet && st.totalBadgePrimed,
               isCompactBar && st.totalBadgeCompact,
+              isCompactBonus && st.totalBadgeCompactBonus,
               showingSet && heatTier === 1 && st.totalHot,
               showingSet && heatTier === 2 && st.totalBlazing,
               showingSet && heatTier === 3 && st.totalNuclear,
@@ -1982,7 +2037,7 @@ const MultiplierIgnition: React.FC<Props> = ({
 
       {/* Reserved slot for the `?` dot: the real button floats over it as a SIBLING of the bar button
           (a button inside a button is invalid HTML and React-DOM errors on it) */}
-      <View style={st.infoSpacer} />
+      <View style={[st.infoSpacer, isCompactBonus && st.infoSpacerCompactBonus]} />
     </View>
   );
 
@@ -1992,6 +2047,7 @@ const MultiplierIgnition: React.FC<Props> = ({
         st.bar,
         !showingSet && st.barPrimed,
         isCompactBar && st.barCompact,
+        isCompactBonus && st.barCompactBonus,
         showingSet && heatTier === 1 && st.barHot,
         showingSet && heatTier === 2 && st.barBlazing,
         showingSet && heatTier === 3 && st.barNuclear,
@@ -1999,6 +2055,7 @@ const MultiplierIgnition: React.FC<Props> = ({
     >
       <PaperTextureLayer tone="kraft" opacity={showingSet && heatTier >= 2 ? 0.22 : 0.35} />
       <View pointerEvents="none" style={st.barTopRim} />
+      {!showingSet && <View pointerEvents="none" style={st.barPrimedStitch} />}
       {/* Single crisp 3-zone fixed-geometry Balatro Equation — ZERO horizontal reflow */}
       {eqRowContent}
     </View>
@@ -2032,8 +2089,14 @@ const MultiplierIgnition: React.FC<Props> = ({
           activeOpacity={0.75}
           accessibilityRole="button"
           accessibilityLabel="Inspect damage breakdown"
-          style={[st.infoDot, st.infoDotFloat, { top: rowY + (rowH - 20) / 2, right: rowX }]}
+          style={[
+            st.infoDot,
+            isCompactBonus && st.infoDotCompactBonus,
+            st.infoDotFloat,
+            { top: rowY + (rowH - (isCompactBonus ? 19 : 21)) / 2, right: rowX },
+          ]}
         >
+          <View pointerEvents="none" style={st.infoDotStitch} />
           <Text style={st.infoText}>?</Text>
         </TouchableOpacity>
       </View>
@@ -2062,32 +2125,46 @@ const st = StyleSheet.create({
   },
   bar: {
     position: 'relative',
-    backgroundColor: '#AE8D5E',
-    borderRadius: 8,
+    backgroundColor: '#AC8B5C',
+    borderRadius: 9,
     borderWidth: 1.5,
     borderBottomWidth: 2.5,
-    borderColor: PAPER.kraftRim,
+    borderColor: '#8A6A42',
     borderBottomColor: PAPER.corrugated,
     paddingHorizontal: 6,
-    paddingVertical: 2.5,
+    paddingVertical: 3,
     overflow: 'hidden',
     ...PAPER_SHADOW.sm,
   },
   barPrimed: {
-    backgroundColor: '#D6A83F',
-    borderColor: PAPER.goldEdge,
-    borderBottomColor: '#7F5C10',
+    backgroundColor: PAPER.gold,
+    borderColor: PAPER.goldDark,
+    borderBottomColor: PAPER.goldEdge,
   },
   barTopRim: {
     position: 'absolute',
     top: 0,
     left: 0,
     right: 0,
-    height: 1.2,
+    height: 1.4,
     backgroundColor: PAPER_RIM.light,
+  },
+  barPrimedStitch: {
+    position: 'absolute',
+    top: 2,
+    right: 2.5,
+    bottom: 2,
+    left: 2.5,
+    borderRadius: 6.5,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: 'rgba(130, 88, 12, 0.36)',
   },
   barCompact: {
     paddingHorizontal: 4,
+  },
+  barCompactBonus: {
+    paddingHorizontal: 2.5,
   },
   barHot: {
     borderColor: '#B86314',
@@ -2108,10 +2185,13 @@ const st = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 3,
-    minHeight: 22,
+    minHeight: 23,
   },
   eqRowCompact: {
     gap: 2,
+  },
+  eqRowCompactBonus: {
+    gap: 1.5,
   },
   eqMath: {
     flex: 1,
@@ -2126,20 +2206,37 @@ const st = StyleSheet.create({
   eqMathCompact: {
     gap: 2,
   },
+  eqMathCompactBonus: {
+    gap: 1,
+  },
   tagPill: {
-    minWidth: 50,
+    position: 'relative',
+    minWidth: 54,
     flexShrink: 0,
     alignItems: 'center',
+    justifyContent: 'center',
     backgroundColor: PAPER.cream,
     borderRadius: 5,
     borderWidth: 1.2,
     borderColor: PAPER.kraftRim,
-    paddingHorizontal: 5.5,
-    paddingVertical: 1.5,
+    paddingLeft: 5.5,
+    paddingRight: 10,
+    paddingVertical: 2,
+  },
+  tagPillChevron: {
+    backgroundColor: 'transparent',
+    borderWidth: 0,
+    borderRadius: 0,
   },
   tagPillCompact: {
-    minWidth: 34,
-    paddingHorizontal: 4,
+    minWidth: 42,
+    paddingLeft: 4.5,
+    paddingRight: 9,
+  },
+  tagPillCompactBonus: {
+    minWidth: 35,
+    paddingLeft: 3.5,
+    paddingRight: 7,
   },
   tagPillLast: {
     backgroundColor: PAPER.cream,
@@ -2151,9 +2248,11 @@ const st = StyleSheet.create({
     borderColor: PAPER.goldEdge,
   },
   tagText: {
+    position: 'relative',
+    zIndex: 2,
     fontSize: 11,
     fontWeight: '900',
-    letterSpacing: 0.35,
+    letterSpacing: 0.3,
     color: INK,
   },
   tagTextLast: {
@@ -2209,6 +2308,25 @@ const st = StyleSheet.create({
     paddingHorizontal: 4,
     gap: 2,
   },
+  pillCompactBonus: {
+    minWidth: 0,
+    paddingHorizontal: 2.5,
+    gap: 1.5,
+  },
+  // One cohesive warm honey-gold stitched ribbon in idle NEXT mode (`t1_out_03.jpg` — zero fragmented mini-boxes)
+  primedEqPill: {
+    backgroundColor: 'transparent',
+    borderWidth: 0,
+    borderBottomWidth: 0,
+    paddingHorizontal: 1.5,
+    minWidth: 0,
+  },
+  primedEqCap: {
+    color: '#5C3D12',
+  },
+  primedEqVal: {
+    color: INK,
+  },
   pillCap: {
     fontSize: 11,
     fontWeight: '900',
@@ -2226,6 +2344,12 @@ const st = StyleSheet.create({
     fontSize: 11.5,
     fontWeight: '900',
     color: '#FFFDF7',
+  },
+  opCompactBonus: {
+    fontSize: 11,
+  },
+  opPrimed: {
+    color: '#5C3D12',
   },
   totalWrap: {
     position: 'relative',
@@ -2262,6 +2386,18 @@ const st = StyleSheet.create({
     paddingHorizontal: 5,
     gap: 2,
   },
+  totalBadgeCompactBonus: {
+    minWidth: 0,
+    paddingHorizontal: 3,
+    gap: 1.5,
+  },
+  totalBadgePrimed: {
+    backgroundColor: 'transparent',
+    borderWidth: 0,
+    borderBottomWidth: 0,
+    paddingHorizontal: 2,
+    minWidth: 0,
+  },
   totalHot: {
     backgroundColor: '#F3B42D',
   },
@@ -2288,19 +2424,39 @@ const st = StyleSheet.create({
     color: INK,
   },
   infoSpacer: {
-    width: 22,
+    width: 23,
     flexShrink: 0,
   },
-  infoDot: {
+  infoSpacerCompactBonus: {
     width: 20,
-    height: 20,
+  },
+  infoDot: {
+    width: 21,
+    height: 21,
     borderRadius: 6,
     backgroundColor: PAPER.cream,
-    borderWidth: 1.25,
-    borderBottomWidth: 2,
-    borderColor: PAPER.kraftRim,
+    borderWidth: 1.35,
+    borderBottomWidth: 2.2,
+    borderColor: '#B89B6E',
+    borderBottomColor: '#8B6B40',
     alignItems: 'center',
     justifyContent: 'center',
+    ...PAPER_SHADOW.sm,
+  },
+  infoDotCompactBonus: {
+    width: 19,
+    height: 19,
+  },
+  infoDotStitch: {
+    position: 'absolute',
+    top: 2,
+    right: 2,
+    bottom: 2,
+    left: 2,
+    borderRadius: 3.5,
+    borderWidth: 0.9,
+    borderStyle: 'dashed',
+    borderColor: 'rgba(136, 102, 64, 0.55)',
   },
   infoDotFloat: {
     position: 'absolute',

@@ -40,7 +40,7 @@ const INK = COLORS.slateCharcoal;
 const CHARCOAL_INK = '#161412';
 const SEPIA_INK = PAPER.ink;
 const WHITE = PAPER.stickerWhite;
-const PAPER_CAST = 'rgba(54, 41, 32, 0.28)';
+const PAPER_CAST = 'rgba(55, 32, 12, 0.34)';
 
 /** Web-safe thick die-cut cream sticker outline + warm sepia-red comic paper shadow for bold impact numbers. */
 const WEB_PAPER_STAMP_SHADOW: TextStyle | undefined =
@@ -298,11 +298,11 @@ export const Ticks: React.FC<{ at: Point; delay?: number; size: number; color: s
             `${(outX - nx * halfBase + 1.5).toFixed(1)},${(outY - ny * halfBase + 2).toFixed(1)}`,
             `${(tipX - nx * halfTip + 1.5).toFixed(1)},${(tipY - ny * halfTip + 2).toFixed(1)}`,
           ].join(' ');
+          const wedgeFill = idx % 3 === 0 ? '#EE6C29' : idx % 3 === 1 ? '#F7C942' : color;
           return (
             <React.Fragment key={idx}>
               <Polygon points={shadowPts} fill={PAPER_CAST} />
-              <Polygon points={pts} fill={WHITE} stroke={WHITE} strokeWidth={3.2} strokeLinejoin="round" />
-              <Polygon points={pts} fill={idx % 2 === 0 ? color : PAPER.gold} stroke={SEPIA_INK} strokeWidth={1.2} strokeLinejoin="round" />
+              <Polygon points={pts} fill={wedgeFill} />
             </React.Fragment>
           );
         })}
@@ -349,18 +349,19 @@ export const Starburst: React.FC<{ at: Point; delay?: number; size: number; colo
   const style = useAnimatedStyle(() => {
     const t = p.value;
     return {
-      opacity: t <= 0 ? 0 : seg(t, [0, 0.48, 1], [1, 1, 0]),
+      opacity: t <= 0 ? 0 : seg(t, [0, 0.76, 1], [1, 1, 0]),
       transform: [
-        { scale: seg(t, [0, 0.18, 0.48, 1], [0.76, bigTier >= 5 ? 1.2 : 1.12, 1.02, 0.72]) },
-        { rotate: `${seg(t, [0, 1], [-12, 8])}deg` },
+        { scale: seg(t, [0, 0.14, 0.76, 1], [0.82, bigTier >= 5 ? 1.24 : 1.16, 1.06, 0.74]) },
+        { rotate: `${seg(t, [0, 1], [-10, 6])}deg` },
       ],
     };
   });
   const c = size / 2;
   const spikes = bigTier >= 4 ? 13 : 11;
-  const outerFill = bigTier >= 5 ? '#E8A825' : bigTier === 4 ? '#9A5AC4' : color;
-  const midFill = bigTier >= 5 ? PAPER.crimson : '#E86B24';
-  const coreFill = '#F6C844';
+  const tier1Crimson = bigTier >= 5 ? '#C98A1A' : bigTier === 4 ? '#8A48B8' : '#C93B36';
+  const tier2Orange = bigTier >= 5 ? '#E8AE28' : '#EE832B';
+  const tier3Yellow = '#FCE172';
+  const tierShadow = 'rgba(55, 32, 12, 0.32)';
   return (
     <Animated.View
       pointerEvents="none"
@@ -368,36 +369,19 @@ export const Starburst: React.FC<{ at: Point; delay?: number; size: number; colo
       style={[st.abs, { left: at.x - c, top: at.y - c, width: size, height: size }, style]}
     >
       <Svg width={size} height={size}>
-        {/* Cast cut-paper shadow */}
-        <Polygon points={starPoints(spikes, c - 3, c * 0.56, c + 2.2, c + 3)} fill={PAPER_CAST} />
-        {/* Warm cream die-cut outer paper edge */}
-        <Polygon
-          points={starPoints(spikes, c - 2.5, c * 0.56, c, c)}
-          fill={WHITE}
-          stroke={WHITE}
-          strokeWidth={4.5}
-          strokeLinejoin="round"
-        />
-        {/* Outer crimson / accent cut-paper starburst */}
-        <Polygon
-          points={starPoints(spikes, c - 3.5, c * 0.54, c, c)}
-          fill={outerFill}
-          stroke={SEPIA_INK}
-          strokeWidth={1.6}
-          strokeLinejoin="round"
-        />
-        {/* Offset flame-orange paper layer */}
-        <Polygon
-          points={starPoints(9, c * 0.72, c * 0.36, c, c, 0.19)}
-          fill={midFill}
-          stroke={SEPIA_INK}
-          strokeWidth={1.1}
-          strokeLinejoin="round"
-        />
-        {/* Sunny yellow paper inner star */}
-        <Polygon points={starPoints(8, c * 0.48, c * 0.24, c, c, -0.14)} fill={coreFill} />
-        {/* Crisp cream paper core */}
-        <Polygon points={starPoints(6, c * 0.25, c * 0.12, c, c)} fill={WHITE} />
+        {/* Tier 1: Outer cream die-cut paper spike rim + bold offset sepia drop shadow + crisp warm-ink edge */}
+        <Polygon points={starPoints(spikes, c - 2.5, c * 0.56, c + 3.0, c + 4.0)} fill="rgba(48, 28, 12, 0.36)" />
+        <Polygon points={starPoints(spikes, c - 2.5, c * 0.56, c, c)} fill={WHITE} stroke="#4A2C16" strokeWidth={1.6} strokeLinejoin="round" />
+        {/* Tier 2: Deep crimson layered construction paper burst + cast shadow + crisp cut edge */}
+        <Polygon points={starPoints(spikes, c * 0.88, c * 0.49, c + 2.0, c + 2.8)} fill={tierShadow} />
+        <Polygon points={starPoints(spikes, c * 0.88, c * 0.49, c, c)} fill={tier1Crimson} stroke="#4A2C16" strokeWidth={1.5} strokeLinejoin="round" />
+        {/* Tier 3: Burnt-orange offset construction paper burst + cast shadow + crisp cut edge */}
+        <Polygon points={starPoints(9, c * 0.7, c * 0.35, c + 1.5, c + 2.1, 0.2)} fill={tierShadow} />
+        <Polygon points={starPoints(9, c * 0.7, c * 0.35, c, c, 0.2)} fill={tier2Orange} stroke="#4A2C16" strokeWidth={1.3} strokeLinejoin="round" />
+        {/* Tier 4: Sunny-yellow inner paper burst + cast shadow + cream core */}
+        <Polygon points={starPoints(8, c * 0.48, c * 0.23, c + 1.0, c + 1.5, -0.14)} fill={tierShadow} />
+        <Polygon points={starPoints(8, c * 0.48, c * 0.23, c, c, -0.14)} fill={tier3Yellow} stroke="#4A2C16" strokeWidth={1.1} strokeLinejoin="round" />
+        <Polygon points={starPoints(6, c * 0.24, c * 0.12, c, c)} fill={WHITE} />
       </Svg>
     </Animated.View>
   );
@@ -477,13 +461,9 @@ const ExplosionFlashStage: React.FC<{ at: Point; size: number; delay: number }> 
       style={[st.abs, { left: at.x - c, top: at.y - c, width: size, height: size }, style]}
     >
       <Svg width={size} height={size}>
-        <Polygon
-          points={starPoints(10, c - 2, c * 0.66, c, c)}
-          fill="#FFF8D6"
-          stroke={SEPIA_INK}
-          strokeWidth={2}
-          strokeLinejoin="round"
-        />
+        <Polygon points={starPoints(10, c - 2, c * 0.66, c + 1.8, c + 2.6)} fill={PAPER_CAST} />
+        <Polygon points={starPoints(10, c - 2, c * 0.66, c, c)} fill="#FFF8D6" />
+        <Polygon points={starPoints(8, c * 0.64, c * 0.38, c, c, 0.2)} fill={WHITE} />
       </Svg>
     </Animated.View>
   );
@@ -502,6 +482,7 @@ const ExplosionFireballStage: React.FC<{ at: Point; size: number; color: string;
     };
   });
   const c = size / 2;
+  const tierShadow = 'rgba(44, 28, 16, 0.22)';
   return (
     <Animated.View
       pointerEvents="none"
@@ -509,16 +490,15 @@ const ExplosionFireballStage: React.FC<{ at: Point; size: number; color: string;
       style={[st.abs, { left: at.x - c, top: at.y - c, width: size, height: size }, style]}
     >
       <Svg width={size} height={size}>
-        {/* Cut-paper drop shadow */}
-        <Polygon points={starPoints(11, c - 3, c * 0.56, c + 2, c + 3)} fill={PAPER_CAST} />
-        {/* Warm cream die-cut rim */}
-        <Polygon points={starPoints(11, c - 2.5, c * 0.56, c, c)} fill={WHITE} stroke={WHITE} strokeWidth={4} strokeLinejoin="round" />
-        {/* Crimson outer jagged paper burst */}
-        <Polygon points={starPoints(11, c - 3.5, c * 0.54, c, c)} fill={PAPER.crimson} stroke={SEPIA_INK} strokeWidth={1.6} strokeLinejoin="round" />
-        {/* Accent / flame-orange secondary burst */}
-        <Polygon points={starPoints(9, c * 0.72, c * 0.38, c, c, 0.2)} fill={color} stroke={SEPIA_INK} strokeWidth={1.1} strokeLinejoin="round" />
-        {/* Sunny yellow inner burst + cream highlight */}
-        <Polygon points={starPoints(8, c * 0.5, c * 0.25, c, c, -0.15)} fill="#F6C844" />
+        {/* 4-tier layered matte construction paper starburst — zero wireframe outlines (t1_out_04.jpg) */}
+        <Polygon points={starPoints(11, c - 2.5, c * 0.56, c + 2.2, c + 3.2)} fill={PAPER_CAST} />
+        <Polygon points={starPoints(11, c - 2.5, c * 0.56, c, c)} fill={WHITE} />
+        <Polygon points={starPoints(11, c * 0.88, c * 0.49, c + 1.6, c + 2.4)} fill={tierShadow} />
+        <Polygon points={starPoints(11, c * 0.88, c * 0.49, c, c)} fill="#D13B32" />
+        <Polygon points={starPoints(9, c * 0.72, c * 0.37, c + 1.4, c + 2.0, 0.2)} fill={tierShadow} />
+        <Polygon points={starPoints(9, c * 0.72, c * 0.37, c, c, 0.2)} fill={color || '#EE6C29'} />
+        <Polygon points={starPoints(8, c * 0.5, c * 0.24, c + 1.0, c + 1.5, -0.15)} fill={tierShadow} />
+        <Polygon points={starPoints(8, c * 0.5, c * 0.24, c, c, -0.15)} fill="#FBD444" />
         <Polygon points={starPoints(6, c * 0.25, c * 0.12, c, c)} fill={WHITE} />
       </Svg>
     </Animated.View>
@@ -555,24 +535,34 @@ const ExplosionSmokeCloud: React.FC<{ at: Point; u: number; dx: number; dy: numb
       testID="fx-explosion-smoke"
       style={[st.abs, { left: at.x - half, top: at.y - half, width: size, height: size }, style]}
     >
-      {/* Layered scalloped cut-paper puff cloud */}
+      {/* 3-tier layered matte cream/ivory scalloped paper puff cloud with soft cast shadows (zero outlines) */}
       <Svg width={size} height={size} viewBox="0 0 40 40">
         <Path
           d="M11 31 C6 31 4 25 8 21 C6 15 12 10 18 12 C22 7 31 9 32 16 C37 18 37 27 31 29 C29 33 17 33 11 31 Z"
-          fill={PAPER_CAST}
-          transform="translate(1.5, 2.2)"
+          fill="rgba(44, 28, 16, 0.2)"
+          transform="translate(1.8, 2.5)"
         />
         <Path
           d="M11 31 C6 31 4 25 8 21 C6 15 12 10 18 12 C22 7 31 9 32 16 C37 18 37 27 31 29 C29 33 17 33 11 31 Z"
-          fill={fill}
-          stroke={SEPIA_INK}
-          strokeWidth={1.5}
-          strokeLinejoin="round"
+          fill={shade}
         />
         <Path
-          d="M11 28 C16 30 26 29 31 26 C29 31 17 31 11 28 Z"
-          fill={shade}
-          opacity={0.75}
+          d="M12 29 C8 29 7 24 10 20.5 C9 16 14 12 19 13.5 C22.5 9.5 30 11 30.5 17 C34.5 19 34 26 29.5 27.5 C27.5 30.5 17 30.5 12 29 Z"
+          fill="rgba(44, 28, 16, 0.14)"
+          transform="translate(1.2, 1.6)"
+        />
+        <Path
+          d="M12 29 C8 29 7 24 10 20.5 C9 16 14 12 19 13.5 C22.5 9.5 30 11 30.5 17 C34.5 19 34 26 29.5 27.5 C27.5 30.5 17 30.5 12 29 Z"
+          fill={fill}
+        />
+        <Path
+          d="M14 25.5 C11.5 25.5 11 22 13.5 19.5 C13 16.5 16.5 14 20 15 C22.5 12.5 27.5 13.5 28 17.5 C30.5 19 30 23.5 27 24.5 C25.5 26.5 17.5 26.5 14 25.5 Z"
+          fill="rgba(44, 28, 16, 0.1)"
+          transform="translate(0.9, 1.2)"
+        />
+        <Path
+          d="M14 25.5 C11.5 25.5 11 22 13.5 19.5 C13 16.5 16.5 14 20 15 C22.5 12.5 27.5 13.5 28 17.5 C30.5 19 30 23.5 27 24.5 C25.5 26.5 17.5 26.5 14 25.5 Z"
+          fill="#FFFDF7"
         />
       </Svg>
     </Animated.View>
@@ -613,10 +603,11 @@ const ExplosionEmberShard: React.FC<{ at: Point; deg: number; dist: number; size
       testID="fx-explosion-ember"
       style={[st.abs, { left: at.x - half, top: at.y - half, width: size, height: size }, style]}
     >
-      {/* Folded origami paper diamond scrap with colored inner diamond */}
+      {/* Folded origami paper diamond scrap with bright colored inner diamond & soft cast shadow (zero black outline) */}
       <Svg width={size} height={size} viewBox="0 0 18 18">
-        <Polygon points="9.8,2.2 15.8,9.8 9.8,17.2 3.8,9.8" fill={PAPER_CAST} />
-        <Polygon points="9,1 15.5,9 9,17 2.5,9" fill={WHITE} stroke={SEPIA_INK} strokeWidth={1.2} strokeLinejoin="round" />
+        <Polygon points="10.2,2.4 16.4,10.0 10.2,17.4 4.0,10.0" fill={PAPER_CAST} />
+        <Polygon points="9,1 15.5,9 9,17 2.5,9" fill={WHITE} />
+        <Polygon points="9,9 15.5,9 9,17 2.5,9" fill="rgba(182, 160, 128, 0.22)" />
         <Polygon points="9,4.2 12.6,9 9,13.8 5.4,9" fill={fill} />
       </Svg>
     </Animated.View>
@@ -646,7 +637,9 @@ const ExplosionReduced: React.FC<{ at: Point; size: number; color: string; delay
       style={[st.abs, { left: at.x - c, top: at.y - c, width: size, height: size }, style]}
     >
       <Svg width={size} height={size}>
-        <Polygon points={starPoints(10, c - 2, c * 0.62, c)} fill={color} stroke={CHARCOAL_INK} strokeWidth={2.5} strokeLinejoin="round" />
+        <Polygon points={starPoints(10, c - 2, c * 0.62, c + 1.8, c + 2.4)} fill={PAPER_CAST} />
+        <Polygon points={starPoints(10, c - 2, c * 0.62, c)} fill={WHITE} />
+        <Polygon points={starPoints(10, c * 0.84, c * 0.5, c)} fill={color} />
       </Svg>
     </Animated.View>
   );
@@ -905,7 +898,9 @@ const Twinkle: React.FC<{ at: Point; delay: number; size: number; color: string;
       style={[st.abs, { left: at.x - c, top: at.y - c, width: size, height: size }, style]}
     >
       <Svg width={size} height={size}>
-        <Polygon points={starPoints(4, c - 1.5, c * 0.26, c)} fill={color} stroke={INK} strokeWidth={1.5} strokeLinejoin="round" />
+        <Polygon points={starPoints(4, c - 1.5, c * 0.28, c + 1.4, c + 2.0)} fill={PAPER_CAST} />
+        <Polygon points={starPoints(4, c - 1.5, c * 0.28, c, c)} fill={WHITE} />
+        <Polygon points={starPoints(4, c * 0.78, c * 0.2, c, c)} fill={color} />
       </Svg>
     </Animated.View>
   );
@@ -942,15 +937,16 @@ const Cloud: React.FC<{ at: Point; delay: number; size: number; color: string; d
       <Svg width={size} height={size} viewBox="0 0 40 40">
         <Path
           d="M11 31 C6 31 4 25 8 21 C6 15 12 10 18 12 C22 7 31 9 32 16 C37 18 37 27 31 29 C29 33 17 33 11 31 Z"
-          fill={PAPER_CAST}
-          transform="translate(1.5, 2)"
+          fill="rgba(44, 28, 16, 0.2)"
+          transform="translate(1.8, 2.4)"
         />
         <Path
           d="M11 31 C6 31 4 25 8 21 C6 15 12 10 18 12 C22 7 31 9 32 16 C37 18 37 27 31 29 C29 33 17 33 11 31 Z"
           fill={color}
-          stroke={SEPIA_INK}
-          strokeWidth={1.4}
-          strokeLinejoin="round"
+        />
+        <Path
+          d="M13 28 C9.5 28 9 23.5 11.5 20.5 C11 16.5 15 13 19.5 14.5 C22.5 11 29 12.5 29.5 17.5 C33 19.5 32.5 25.5 28.5 27 C26.5 29.5 17.5 29.5 13 28 Z"
+          fill="rgba(255, 253, 247, 0.42)"
         />
       </Svg>
     </Animated.View>
@@ -1046,7 +1042,7 @@ export const Sweep: React.FC<{ rect: Rect; kind: SweepKind; delay?: number; ms?:
 
 const STAMP_SIZE: Record<HitTier, number> = { 0: 19, 1: 27, 2: 35, 3: 44 };
 /** The Set's own number, on the foe: the one the player is waiting for */
-const LEAD_STAMP_SIZE: Record<HitTier, number> = { 0: 30, 1: 36, 2: 42, 3: 50 };
+const LEAD_STAMP_SIZE: Record<HitTier, number> = { 0: 34, 1: 38, 2: 44, 3: 52 };
 /** A tag on a card is smaller: it should not hide the card */
 const STICKER_SIZE = 13;
 
@@ -1061,7 +1057,7 @@ const STAMP_LAND = { lead: 1.6, other: 1.3 } as const;
  */
 export const Stamp: React.FC<{ at: Point; text: string; color: string; tier?: HitTier; bigTier?: BigHitTier; delay?: number; sticker?: boolean; sour?: boolean; fromLeft?: boolean; lead?: boolean; maxX: number; testID?: string }> = ({ at, text, color, tier = 0, bigTier, delay = 0, sticker, sour, fromLeft, lead, maxX, testID }) => {
   const effBigTier: BigHitTier = bigTier ?? tier;
-  const hold = 520 + tier * 200;
+  const hold = lead ? Math.max(1020, 860 + tier * 200) : 520 + tier * 200;
   // (leaving is not the news: out in two thirds of a small part's change, about as quick as it slammed in)
   const out = exitMs(MS.quick);
   const total = hold + out;
@@ -1110,9 +1106,13 @@ export const Stamp: React.FC<{ at: Point; text: string; color: string; tier?: Hi
   const room = lead ? Math.min(maxX * 0.66, maxUnscaledWidth) : maxUnscaledWidth;
   const textRoom = Math.max(24, room - chrome - text.length * letterSpacing);
   const size = Math.max(sticker ? 11 : 14, Math.min(wanted, Math.floor(textRoom / Math.max(1, text.length * em))));
-  // keep the whole word on screen across its full slam scale (center-scaled) and sour shake
+  // keep the whole word (and its lead comic starburst!) 100% inside [4, maxX - 4] with zero right-edge spike clipping
   const width = Math.min(maxUnscaledWidth, Math.ceil(text.length * size * em + text.length * letterSpacing + chrome));
-  const overhang = (sour ? 6 : Math.ceil(((big - 1) * width) / 2)) + 4;
+  const showLeadBurst = !sticker && Boolean(lead) && !sour;
+  const burstW = Math.max(76, Math.round(width * 1.46));
+  const burstH = Math.max(58, Math.round(size * 1.82));
+  const leadBurstHalfPad = showLeadBurst ? Math.ceil((burstW - width) / 2) + 4 : 6;
+  const overhang = sour ? 6 : lead ? leadBurstHalfPad : Math.ceil(((big - 1) * width) / 2) + 4;
   const minLeft = Math.max(4, Math.min(overhang, Math.floor((maxX - width) / 2)));
   const maxLeft = Math.max(minLeft, maxX - width - overhang);
   // `fromLeft`: the word starts at the point instead of being centred on it (a long word next to a small target)
@@ -1131,9 +1131,45 @@ export const Stamp: React.FC<{ at: Point; text: string; color: string; tier?: Hi
       ],
     };
   });
+  const bcx = burstW / 2;
+  const bcy = burstH / 2;
+  const br = Math.min(bcx, bcy) - 2;
   return (
-    <Animated.View pointerEvents="none" style={[st.abs, { left, top: at.y - size * 0.7, width, alignItems: 'center' }, style]} testID={testID ?? `floater-tier-${tier}`}>
-      <View style={sticker ? st.sticker : undefined}>
+    <Animated.View
+      pointerEvents="none"
+      style={[
+        st.abs,
+        { left, top: at.y - size * 0.7, width, alignItems: 'center', justifyContent: 'center', zIndex: lead ? 50 : 30 },
+        style,
+      ]}
+      testID={testID ?? `floater-tier-${tier}`}
+    >
+      {/* Comic jagged red/orange/gold layered cut-paper starburst behind lead damage stamps (t1_out_04.jpg) */}
+      {showLeadBurst && (
+        <View
+          pointerEvents="none"
+          style={[
+            st.stampBurstWrap,
+            {
+              width: burstW,
+              height: burstH,
+              left: (width - burstW) / 2,
+              top: (size * 1.15 - burstH) / 2,
+            },
+          ]}
+        >
+          <Svg width={burstW} height={burstH}>
+            <Polygon points={starPoints(11, br, br * 0.56, bcx + 3.0, bcy + 4.0)} fill="rgba(48, 28, 12, 0.36)" />
+            <Polygon points={starPoints(11, br, br * 0.56, bcx, bcy)} fill="#FFF8E4" stroke="#4A2C16" strokeWidth={1.6} strokeLinejoin="round" />
+            <Polygon points={starPoints(11, br * 0.88, br * 0.48, bcx + 2.0, bcy + 2.8)} fill="rgba(48, 28, 12, 0.34)" />
+            <Polygon points={starPoints(11, br * 0.88, br * 0.48, bcx, bcy)} fill={effBigTier >= 5 ? '#C98A1A' : '#C93B36'} stroke="#4A2C16" strokeWidth={1.5} strokeLinejoin="round" />
+            <Polygon points={starPoints(9, br * 0.68, br * 0.36, bcx + 1.4, bcy + 2.0, 0.22)} fill="rgba(48, 28, 12, 0.3)" />
+            <Polygon points={starPoints(9, br * 0.68, br * 0.36, bcx, bcy, 0.22)} fill="#EE832B" stroke="#4A2C16" strokeWidth={1.3} strokeLinejoin="round" />
+            <Polygon points={starPoints(8, br * 0.48, br * 0.25, bcx, bcy, -0.15)} fill="#FCE172" stroke="#4A2C16" strokeWidth={1.1} strokeLinejoin="round" />
+          </Svg>
+        </View>
+      )}
+      <View style={[st.stampTextLayer, sticker && st.sticker]}>
         <Text
           numberOfLines={1}
           // Bold comic cut-paper damage stamps with thick warm-white die-cut outline & sepia cast shadow
@@ -1403,9 +1439,10 @@ export const SwishRibbon: React.FC<{
   // Matches Ghost's sideways normal `(uy, -ux)` so the ribbon traces the exact flight arc
   const ux = dx / len;
   const uy = dy / len;
+  // Generous curved stage-side paper-wind arrival arc (avoids slicing straight across TraitChecks / Formula Ribbon)
   const ctrl: Point = {
-    x: (from.x + to.x) / 2 + uy * bend * 1.4,
-    y: (from.y + to.y) / 2 - ux * bend * 1.4,
+    x: (from.x + to.x) / 2 + uy * bend * 2.4,
+    y: (from.y + to.y) / 2 - ux * bend * 2.4,
   };
 
   const pad = 28;
@@ -1418,9 +1455,9 @@ export const SwishRibbon: React.FC<{
   const lctrl: Point = { x: ctrl.x - minX, y: ctrl.y - minY };
   const lp2: Point = { x: to.x - minX, y: to.y - minY };
 
-  const segTail = subCurvePath(lp0, lctrl, lp2, 0.04, 0.38);
-  const segMid = subCurvePath(lp0, lctrl, lp2, 0.3, 0.7);
-  const segHead = subCurvePath(lp0, lctrl, lp2, 0.62, 0.99);
+  const segTail = subCurvePath(lp0, lctrl, lp2, 0.72, 0.84);
+  const segMid = subCurvePath(lp0, lctrl, lp2, 0.8, 0.92);
+  const segHead = subCurvePath(lp0, lctrl, lp2, 0.88, 0.99);
 
   // Each segment reveals strictly BEHIND the accelerating thrown Ghost card
   // with smooth cubic-out scale whip (zero hard-stop or fade-only artifacts).
@@ -1465,21 +1502,20 @@ export const SwishRibbon: React.FC<{
     >
       <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, tailStyle]}>
         <Svg width={w} height={h}>
-          <Path d={segTail} fill="none" stroke={SEPIA_INK} strokeWidth={4} strokeLinecap="round" opacity={0.38} />
-          <Path d={segTail} fill="none" stroke={color} strokeWidth={2.2} strokeLinecap="round" opacity={0.55} />
+          <Path d={segTail} fill="none" stroke={PAPER_CAST} strokeWidth={3.0} strokeLinecap="round" opacity={0.28} />
+          <Path d={segTail} fill="none" stroke={color} strokeWidth={1.8} strokeLinecap="round" opacity={0.42} />
         </Svg>
       </Animated.View>
       <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, midStyle]}>
         <Svg width={w} height={h}>
-          <Path d={segMid} fill="none" stroke={SEPIA_INK} strokeWidth={6.8} strokeLinecap="round" opacity={0.6} />
-          <Path d={segMid} fill="none" stroke={color} strokeWidth={4.8} strokeLinecap="round" opacity={0.82} />
+          <Path d={segMid} fill="none" stroke={PAPER_CAST} strokeWidth={4.4} strokeLinecap="round" opacity={0.34} />
+          <Path d={segMid} fill="none" stroke={color} strokeWidth={3.0} strokeLinecap="round" opacity={0.54} />
         </Svg>
       </Animated.View>
       <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, headStyle]}>
         <Svg width={w} height={h}>
-          <Path d={segHead} fill="none" stroke={SEPIA_INK} strokeWidth={9.5} strokeLinecap="round" opacity={0.76} />
-          <Path d={segHead} fill="none" stroke={color} strokeWidth={7.5} strokeLinecap="round" opacity={0.92} />
-          <Path d={segHead} fill="none" stroke="#FFFDF5" strokeWidth={2.2} strokeLinecap="round" opacity={0.8} />
+          <Path d={segHead} fill="none" stroke={PAPER_CAST} strokeWidth={5.8} strokeLinecap="round" opacity={0.38} />
+          <Path d={segHead} fill="none" stroke={color} strokeWidth={4.2} strokeLinecap="round" opacity={0.64} />
         </Svg>
       </Animated.View>
     </View>
@@ -1836,7 +1872,7 @@ export const Ghost: React.FC<{
 
 const st = StyleSheet.create({
   abs: { position: 'absolute', left: 0, top: 0 },
-  inked: { borderWidth: 1.8, borderColor: SEPIA_INK },
+  inked: { borderWidth: 1.6, borderColor: WHITE, ...PAPER_SHADOW.sm },
   paperOrbHead: {
     borderWidth: 2,
     borderColor: WHITE,
@@ -1847,6 +1883,8 @@ const st = StyleSheet.create({
     borderColor: WHITE,
   },
   core: { position: 'absolute', left: '18%', top: '16%', backgroundColor: WHITE, opacity: 0.92 },
+  stampBurstWrap: { position: 'absolute', zIndex: 0 },
+  stampTextLayer: { position: 'relative', zIndex: 1 },
   stamp: { fontFamily: DISPLAY_FONT, fontWeight: '900', textAlign: 'center' },
   stampGlow: { textShadowColor: WHITE, textShadowRadius: 4, textShadowOffset: { width: 0, height: 1 } },
   stampLead: { textShadowColor: WHITE, textShadowRadius: 5, textShadowOffset: { width: 1.5, height: 2.5 } },

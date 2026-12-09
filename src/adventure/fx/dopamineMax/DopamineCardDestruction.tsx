@@ -47,8 +47,8 @@ import {
 import { WeaponIconStamp } from './WeaponIconStamp';
 
 const DEFAULT_INK = '#161412';
-const WHITE_HOT = '#FBF8F1';
-const PAPER_SHADOW = 'rgba(54, 41, 32, 0.28)';
+const WHITE_HOT = '#FFF8E4';
+const PAPER_SHADOW = 'rgba(44, 28, 16, 0.26)';
 const noop = () => {};
 
 /**
@@ -212,403 +212,282 @@ const DestructionOverlaySvg: React.FC<OverlaySvgProps> = ({
   primaryColor,
   secondaryColor,
   coreColor,
-  inkColor,
+  inkColor: _inkColor,
 }) => {
   switch (overlay) {
     case 'slash-line':
-      // Razor diagonal anime katana slash aligned with cutAngleDeg = -38° (bottom-left -> top-right)
+      // Razor diagonal layered cut-paper anime katana slash (soft shadow + cream rim + primary + core)
       return (
         <Svg width={width} height={height} viewBox="0 0 120 140" pointerEvents="none">
-          <Polygon
-            points="4,114 58,64 116,26 62,76"
-            fill={inkColor}
-            stroke={inkColor}
-            strokeWidth="5"
-            strokeLinejoin="round"
-          />
+          <Polygon points="6,117 60,67 118,29 64,79" fill={PAPER_SHADOW} />
+          <Polygon points="4,114 58,64 116,26 62,76" fill={WHITE_HOT} />
           <Line x1="6" y1="112" x2="114" y2="28" stroke={primaryColor} strokeWidth="7.5" strokeLinecap="round" />
           <Line x1="8" y1="110" x2="112" y2="30" stroke={WHITE_HOT} strokeWidth="3.5" strokeLinecap="round" />
-          {/* Midpoint anime impact glint cross */}
-          <Polygon
-            points="60,46 64,65 82,70 64,75 60,94 56,75 38,70 56,65"
-            fill={WHITE_HOT}
-            stroke={inkColor}
-            strokeWidth="2.5"
-            strokeLinejoin="round"
-          />
+          <Polygon points="62,48 66,67 84,72 66,77 62,96 58,77 40,72 58,67" fill={PAPER_SHADOW} />
+          <Polygon points="60,46 64,65 82,70 64,75 60,94 56,75 38,70 56,65" fill={WHITE_HOT} />
         </Svg>
       );
 
     case 'blast-fracture':
-      // Jagged radial fracture web + layered die-cut cream-rimmed cut-paper anime blast starburst
+      // Bold 4-tier layered matte cut-paper anime blast starburst with deep warm sepia inter-layer shadows (`t1_out_04.jpg`, zero crosshairs!)
       return (
         <Svg width={width} height={height} viewBox="0 0 120 140" pointerEvents="none">
-          {/* Jagged fracture lines radiating to all 4 edges */}
-          <Path d="M60 70 L54 44 L63 24 L59 4" fill="none" stroke={inkColor} strokeWidth="4.5" strokeLinecap="round" strokeLinejoin="round" />
-          <Path d="M60 70 L66 96 L56 116 L61 136" fill="none" stroke={inkColor} strokeWidth="4.5" strokeLinecap="round" strokeLinejoin="round" />
-          <Path d="M60 70 L36 65 L18 75 L4 69" fill="none" stroke={inkColor} strokeWidth="4.5" strokeLinecap="round" strokeLinejoin="round" />
-          <Path d="M60 70 L84 74 L102 64 L116 71" fill="none" stroke={inkColor} strokeWidth="4.5" strokeLinecap="round" strokeLinejoin="round" />
-          <Path d="M60 70 L32 38 L16 20 M60 70 L88 102 L106 122" fill="none" stroke={inkColor} strokeWidth="3" strokeLinecap="round" />
-          {/* Cast paper drop shadow + cream die-cut outer paper edge */}
-          <Polygon
-            points="62,29 70,55 96,47 78,69 102,83 75,85 80,115 62,91 44,115 49,85 22,83 46,69 28,47 54,55"
-            fill={PAPER_SHADOW}
-          />
-          <Polygon
-            points="60,26 68,52 94,44 76,66 100,80 73,82 78,112 60,88 42,112 47,82 20,80 44,66 26,44 52,52"
-            fill={WHITE_HOT}
-            stroke={WHITE_HOT}
-            strokeWidth="7"
-            strokeLinejoin="round"
-          />
-          {/* Layered crimson -> flame orange -> sunny yellow cut-paper burst */}
-          <Polygon
-            points="60,26 68,52 94,44 76,66 100,80 73,82 78,112 60,88 42,112 47,82 20,80 44,66 26,44 52,52"
-            fill="#C93B36"
-            stroke={inkColor}
-            strokeWidth="2.8"
-            strokeLinejoin="round"
-          />
-          <Polygon
-            points="60,36 67,57 88,52 73,68 90,82 69,80 72,102 60,84 48,102 51,80 30,82 47,68 32,52 53,57"
-            fill={primaryColor}
-          />
-          <Polygon
-            points="60,46 65,61 80,58 69,70 78,83 64,78 60,94 56,78 42,83 51,70 40,58 55,61"
-            fill={coreColor}
-          />
-          <Circle cx="60" cy="70" r="7.5" fill={WHITE_HOT} />
+          {/* Tier 1: Outer cream die-cut paper spike rim + cast drop shadow */}
+          <Polygon points="63.5,16 73.5,48 105.5,38 83.5,67 112.5,84 80.5,88 86.5,124 63.5,95 40.5,124 46.5,88 14.5,84 43.5,67 21.5,38 53.5,48" fill="rgba(55, 32, 12, 0.34)" />
+          <Polygon points="60,12 70,44 102,34 80,63 109,80 77,84 83,120 60,91 37,120 43,84 11,80 40,63 18,34 50,44" fill={WHITE_HOT} />
+          {/* Tier 2: Deep crimson layered construction paper burst + cast shadow */}
+          <Polygon points="62.5,24 71,51 98,43 79,67 103,82 75,85 80,115 62.5,91 45,115 50,85 22,82 46,67 27,43 54,51" fill="rgba(55, 32, 12, 0.34)" />
+          <Polygon points="60,21 68.5,48 95.5,40 76.5,64 100.5,79 72.5,82 77.5,112 60,88 42.5,112 47.5,82 19.5,79 43.5,64 24.5,40 51.5,48" fill="#C93B36" />
+          {/* Tier 3: Burnt tangerine construction paper burst + cast shadow */}
+          <Polygon points="62,36 69,58 91,53 75,70 93,85 71,83 74,106 62,87 50,106 53,83 31,85 49,70 33,53 55,58" fill="rgba(55, 32, 12, 0.32)" />
+          <Polygon points="60,34 67,56 89,51 73,68 91,83 69,81 72,104 60,85 48,104 51,81 29,83 47,68 31,51 53,56" fill="#EE832B" />
+          {/* Tier 4: Sunny-yellow inner paper burst + cast shadow + cream paper core */}
+          <Polygon points="61.4,48 66.4,63 81.4,60 70.4,72 79.4,85 65.4,80 61.4,96 57.4,80 43.4,85 52.4,72 41.4,60 56.4,63" fill="rgba(55, 32, 12, 0.28)" />
+          <Polygon points="60,46 65,61 80,58 69,70 78,83 64,78 60,94 56,78 42,83 51,70 40,58 55,61" fill="#FCE172" />
+          <Circle cx="60" cy="70" r="8" fill={WHITE_HOT} />
         </Svg>
       );
 
     case 'laser-seam':
-      // Blazing chromatic RGB horizontal laser seam (cyan / white-hot / magenta)
+      // Layered chromatic cut-paper horizontal laser seam (soft sepia shadow + cream rim, zero black casing)
       return (
         <Svg width={width} height={height} viewBox="0 0 120 140" pointerEvents="none">
-          <Line x1="0" y1="62" x2="120" y2="62" stroke="#22D3EE" strokeWidth="6" opacity={0.9} />
-          <Line x1="0" y1="78" x2="120" y2="78" stroke="#F472B6" strokeWidth="6" opacity={0.9} />
-          <Line x1="0" y1="70" x2="120" y2="70" stroke={inkColor} strokeWidth="11" />
-          <Line x1="0" y1="70" x2="120" y2="70" stroke={primaryColor} strokeWidth="6.5" />
-          <Line x1="0" y1="70" x2="120" y2="70" stroke={WHITE_HOT} strokeWidth="3.2" />
-          <Polygon
-            points="60,42 67,64 98,70 67,76 60,98 53,76 22,70 53,64"
-            fill={WHITE_HOT}
-            stroke={inkColor}
-            strokeWidth="2.4"
-            strokeLinejoin="round"
-          />
+          <Line x1="0" y1="62" x2="120" y2="62" stroke="#2BA8D9" strokeWidth="5.5" opacity={0.9} />
+          <Line x1="0" y1="78" x2="120" y2="78" stroke="#D94826" strokeWidth="5.5" opacity={0.9} />
+          <Line x1="0" y1="72.5" x2="120" y2="72.5" stroke={PAPER_SHADOW} strokeWidth="10" />
+          <Line x1="0" y1="70" x2="120" y2="70" stroke={WHITE_HOT} strokeWidth="9" />
+          <Line x1="0" y1="70" x2="120" y2="70" stroke={primaryColor} strokeWidth="6" />
+          <Line x1="0" y1="70" x2="120" y2="70" stroke={WHITE_HOT} strokeWidth="2.8" />
+          <Polygon points="62,44 69,66 100,72 69,78 62,100 55,78 24,72 55,66" fill={PAPER_SHADOW} />
+          <Polygon points="60,42 67,64 98,70 67,76 60,98 53,76 22,70 53,64" fill={WHITE_HOT} />
         </Svg>
       );
 
     case 'flame-char':
-      // Rising 3-layer comic-inked SVG flame silhouette + scorching ember flecks
+      // Rising 3-layer matte cut-paper flame silhouette with soft cast shadows (zero black wireframes)
       return (
         <Svg width={width} height={height} viewBox="0 0 120 140" pointerEvents="none">
           <Path
+            d="M62 14 C82 36 104 60 98 92 C94 116 78 130 62 130 C40 130 22 112 24 84 C26 62 42 50 42 32 C51 40 56 26 62 14 Z"
+            fill={PAPER_SHADOW}
+          />
+          <Path
             d="M60 12 C80 34 102 58 96 90 C92 114 76 128 60 128 C38 128 20 110 22 82 C24 60 40 48 40 30 C49 38 54 24 60 12 Z"
             fill={primaryColor}
-            stroke={inkColor}
-            strokeWidth="5"
-            strokeLinejoin="round"
           />
           <Path
             d="M62 40 C75 56 84 74 79 96 C75 110 67 118 59 118 C46 118 36 106 38 88 C40 72 52 58 62 40 Z"
             fill={secondaryColor}
-            stroke={inkColor}
-            strokeWidth="2.8"
-            strokeLinejoin="round"
           />
           <Path
             d="M60 72 C68 82 71 94 66 106 C63 111 56 111 52 106 C47 97 50 84 60 72 Z"
             fill={coreColor}
           />
-          <Circle cx="26" cy="36" r="4.5" fill={secondaryColor} stroke={inkColor} strokeWidth="2" />
-          <Circle cx="96" cy="28" r="3.8" fill={coreColor} stroke={inkColor} strokeWidth="2" />
+          <Circle cx="26" cy="36" r="4.5" fill={secondaryColor} />
+          <Circle cx="96" cy="28" r="3.8" fill={coreColor} />
           <Circle cx="88" cy="18" r="2.6" fill={WHITE_HOT} />
         </Svg>
       );
 
     case 'bumper-ring':
-      // High-voltage arcade neon vector bumper ring + angled ricochet chevrons
+      // Zero wireframe circles! Layered matte cut-paper ricochet starburst + impulse chevrons
       return (
         <Svg width={width} height={height} viewBox="0 0 120 140" pointerEvents="none">
-          <Circle cx="60" cy="70" r="46" fill="none" stroke={inkColor} strokeWidth="9" />
-          <Circle cx="60" cy="70" r="46" fill="none" stroke={primaryColor} strokeWidth="4.5" />
-          <Circle cx="60" cy="70" r="34" fill="none" stroke={inkColor} strokeWidth="6" />
-          <Circle cx="60" cy="70" r="34" fill="none" stroke={secondaryColor} strokeWidth="3" />
-          {/* Ricochet directional impulse chevrons */}
-          <Path d="M72 34 L98 22 L92 48" fill="none" stroke={inkColor} strokeWidth="6.5" strokeLinecap="round" strokeLinejoin="round" />
-          <Path d="M72 34 L98 22 L92 48" fill="none" stroke={WHITE_HOT} strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
-          <Polygon points="60,54 66,66 78,70 66,74 60,86 54,74 42,70 54,66" fill={coreColor} stroke={inkColor} strokeWidth="2.5" />
+          <Polygon points="62,25 71,52 99,43 79,67 104,81 76,84 81,115 62,90 43,115 48,84 20,81 45,67 25,43 53,52" fill={PAPER_SHADOW} />
+          <Polygon points="60,23 69,50 97,41 77,65 102,79 74,82 79,113 60,88 41,113 46,82 18,79 43,65 23,41 51,50" fill={WHITE_HOT} />
+          <Polygon points="60,31 67,54 90,47 74,66 94,78 70,80 74,105 60,85 46,105 50,80 26,78 46,66 30,47 53,54" fill={primaryColor} />
+          <Polygon points="60,44 65,60 80,57 69,69 78,82 64,77 60,92 56,77 42,82 51,69 40,57 55,60" fill={secondaryColor} />
+          <Path d="M74 36 L100 24 L94 50" fill="none" stroke={PAPER_SHADOW} strokeWidth="6" strokeLinecap="round" strokeLinejoin="round" />
+          <Path d="M72 34 L98 22 L92 48" fill="none" stroke={WHITE_HOT} strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" />
+          <Circle cx="60" cy="70" r="8" fill={coreColor} />
         </Svg>
       );
 
     case 'frost-hex':
-      // Crisp white-cyan hexagonal ice crack web + crystalline sparkles
+      // Layered frosted cut-paper snowflake burst & crystalline sparkles (zero black hexagons!)
       return (
         <Svg width={width} height={height} viewBox="0 0 120 140" pointerEvents="none">
-          {/* Outer hexagonal ice lattice */}
-          <Polygon
-            points="60,26 94,48 94,92 60,114 26,92 26,48"
-            fill="rgba(224, 242, 254, 0.34)"
-            stroke={inkColor}
-            strokeWidth="5.5"
-            strokeLinejoin="round"
-          />
-          <Polygon
-            points="60,26 94,48 94,92 60,114 26,92 26,48"
-            fill="none"
-            stroke={WHITE_HOT}
-            strokeWidth="2.8"
-            strokeLinejoin="round"
-          />
-          {/* Inner facet hexagon */}
-          <Polygon
-            points="60,46 78,58 78,82 60,94 42,82 42,58"
-            fill="none"
-            stroke={secondaryColor}
-            strokeWidth="3"
-          />
-          {/* 6 crystalline fracture spokes */}
-          <Line x1="60" y1="6" x2="60" y2="134" stroke={inkColor} strokeWidth="4.2" strokeLinecap="round" />
-          <Line x1="60" y1="6" x2="60" y2="134" stroke={WHITE_HOT} strokeWidth="2" strokeLinecap="round" />
-          <Line x1="12" y1="40" x2="108" y2="100" stroke={inkColor} strokeWidth="4.2" strokeLinecap="round" />
-          <Line x1="12" y1="40" x2="108" y2="100" stroke={WHITE_HOT} strokeWidth="2" strokeLinecap="round" />
-          <Line x1="108" y1="40" x2="12" y2="100" stroke={inkColor} strokeWidth="4.2" strokeLinecap="round" />
-          <Line x1="108" y1="40" x2="12" y2="100" stroke={WHITE_HOT} strokeWidth="2" strokeLinecap="round" />
-          {/* Crystalline 4-point sparkles */}
-          <Polygon points="24,22 27,29 34,32 27,35 24,42 21,35 14,32 21,29" fill={WHITE_HOT} stroke={primaryColor} strokeWidth="1.5" />
-          <Polygon points="96,98 99,105 106,108 99,111 96,118 93,111 86,108 93,105" fill={WHITE_HOT} stroke={primaryColor} strokeWidth="1.5" />
+          <Polygon points="62,26 70,54 98,46 78,70 98,94 70,86 62,114 54,86 26,94 46,70 26,46 54,54" fill={PAPER_SHADOW} />
+          <Polygon points="60,24 68,52 96,44 76,68 96,92 68,84 60,112 52,84 24,92 44,68 24,44 52,52" fill={WHITE_HOT} />
+          <Polygon points="60,34 66,56 88,50 72,68 88,86 66,80 60,102 54,80 32,86 48,68 32,50 54,56" fill={secondaryColor} />
+          <Line x1="60" y1="10" x2="60" y2="130" stroke={WHITE_HOT} strokeWidth="3.2" strokeLinecap="round" />
+          <Line x1="14" y1="42" x2="106" y2="98" stroke={WHITE_HOT} strokeWidth="3.2" strokeLinecap="round" />
+          <Line x1="106" y1="42" x2="14" y2="98" stroke={WHITE_HOT} strokeWidth="3.2" strokeLinecap="round" />
+          <Polygon points="24,22 27,29 34,32 27,35 24,42 21,35 14,32 21,29" fill={WHITE_HOT} />
+          <Polygon points="96,98 99,105 106,108 99,111 96,118 93,111 86,108 93,105" fill={WHITE_HOT} />
         </Svg>
       );
 
     case 'confetti-pop':
-      // Festive cut-paper piñata burst + folded origami diamond scraps with colored inner diamonds
+      // Festive 4-tier layered matte cut-paper piñata burst + zero-outline folded origami diamond scraps
       return (
         <Svg width={width} height={height} viewBox="0 0 120 140" pointerEvents="none">
-          <Polygon
-            points="62,21 72,51 104,41 82,67 112,79 80,87 94,119 62,97 30,119 44,87 12,79 42,67 20,41 52,51"
-            fill={PAPER_SHADOW}
-          />
-          <Polygon
-            points="60,18 70,48 102,38 80,64 110,76 78,84 92,116 60,94 28,116 42,84 10,76 40,64 18,38 50,48"
-            fill={WHITE_HOT}
-            stroke={WHITE_HOT}
-            strokeWidth="6.5"
-            strokeLinejoin="round"
-          />
-          <Polygon
-            points="60,18 70,48 102,38 80,64 110,76 78,84 92,116 60,94 28,116 42,84 10,76 40,64 18,38 50,48"
-            fill={primaryColor}
-            stroke={inkColor}
-            strokeWidth="3"
-            strokeLinejoin="round"
-          />
-          <Polygon
-            points="60,36 67,58 90,56 72,72 82,94 60,82 38,94 48,72 30,56 53,58"
-            fill={secondaryColor}
-            stroke={inkColor}
-            strokeWidth="2"
-          />
-          {/* Folded origami paper diamond scraps with colored inner diamonds */}
-          <Polygon points="20,12 30,22 20,32 10,22" fill={WHITE_HOT} stroke={inkColor} strokeWidth="1.6" />
+          <Polygon points="62.5,20.5 72.5,50.5 104.5,40.5 82.5,66.5 112.5,78.5 80.5,86.5 94.5,118.5 62.5,96.5 30.5,118.5 44.5,86.5 12.5,78.5 42.5,66.5 20.5,40.5 52.5,50.5" fill={PAPER_SHADOW} />
+          <Polygon points="60,18 70,48 102,38 80,64 110,76 78,84 92,116 60,94 28,116 42,84 10,76 40,64 18,38 50,48" fill={WHITE_HOT} />
+          <Polygon points="61.5,26.5 70,51.5 96,43.5 77.5,65.5 101.5,76.5 75.5,83.5 86.5,108.5 61.5,90.5 36.5,108.5 47.5,83.5 21.5,76.5 45.5,65.5 27,43.5 53,51.5" fill="rgba(44, 28, 16, 0.2)" />
+          <Polygon points="60,24 68.5,49 94.5,41 76,63 100,74 74,81 85,106 60,88 35,106 46,81 20,74 44,63 25.5,41 51.5,49" fill={primaryColor} />
+          <Polygon points="61,37.5 68,59.5 91,57.5 73,73.5 83,95.5 61,83.5 39,95.5 49,73.5 31,57.5 54,59.5" fill="rgba(44, 28, 16, 0.18)" />
+          <Polygon points="60,36 67,58 90,56 72,72 82,94 60,82 38,94 48,72 30,56 53,58" fill={secondaryColor} />
+          <Polygon points="21.5,14 31.5,24 21.5,34 11.5,24" fill={PAPER_SHADOW} />
+          <Polygon points="20,12 30,22 20,32 10,22" fill={WHITE_HOT} />
           <Polygon points="20,16.5 25.5,22 20,27.5 14.5,22" fill="#246960" />
-          <Polygon points="100,14 110,24 100,34 90,24" fill={WHITE_HOT} stroke={inkColor} strokeWidth="1.6" />
-          <Polygon points="100,18.5 105.5,24 100,29.5 94.5,24" fill="#F2C744" />
-          <Polygon points="18,98 28,108 18,118 8,108" fill={WHITE_HOT} stroke={inkColor} strokeWidth="1.6" />
-          <Polygon points="18,102.5 23.5,108 18,113.5 12.5,108" fill="#C93B36" />
-          <Polygon points="100,96 110,106 100,116 90,106" fill={WHITE_HOT} stroke={inkColor} strokeWidth="1.6" />
-          <Polygon points="100,100.5 105.5,106 100,111.5 94.5,106" fill="#E86B24" />
+          <Polygon points="101.5,16 111.5,26 101.5,36 91.5,26" fill={PAPER_SHADOW} />
+          <Polygon points="100,14 110,24 100,34 90,24" fill={WHITE_HOT} />
+          <Polygon points="100,18.5 105.5,24 100,29.5 94.5,24" fill="#FAD54A" />
+          <Polygon points="19.5,100 29.5,110 19.5,120 9.5,110" fill={PAPER_SHADOW} />
+          <Polygon points="18,98 28,108 18,118 8,108" fill={WHITE_HOT} />
+          <Polygon points="18,102.5 23.5,108 18,113.5 12.5,108" fill="#D94826" />
+          <Polygon points="101.5,98 111.5,108 101.5,118 91.5,108" fill={PAPER_SHADOW} />
+          <Polygon points="100,96 110,106 100,116 90,106" fill={WHITE_HOT} />
+          <Polygon points="100,100.5 105.5,106 100,111.5 94.5,106" fill="#F29D2E" />
           <Circle cx="60" cy="70" r="8" fill={WHITE_HOT} />
         </Svg>
       );
 
     case 'x-chains':
-      // Inked metallic diagonal X-chains clamping tightly across the card
+      // Soft-shadowed metallic cut-paper X-chains clamping across the card (zero black wireframes)
       return (
         <Svg width={width} height={height} viewBox="0 0 120 140" pointerEvents="none">
-          {/* Diagonal chain A (top-left -> bottom-right) */}
           <G transform="rotate(48 60 70)">
-            <SvgRect x="-8" y="61" width="28" height="18" rx="9" fill="none" stroke={inkColor} strokeWidth="8" />
-            <SvgRect x="-8" y="61" width="28" height="18" rx="9" fill="none" stroke="#CBD5E1" strokeWidth="3.5" />
-            <SvgRect x="18" y="61" width="28" height="18" rx="9" fill="none" stroke={inkColor} strokeWidth="8" />
-            <SvgRect x="18" y="61" width="28" height="18" rx="9" fill="none" stroke={primaryColor} strokeWidth="3.5" />
-            <SvgRect x="46" y="61" width="28" height="18" rx="9" fill="none" stroke={inkColor} strokeWidth="8" />
-            <SvgRect x="46" y="61" width="28" height="18" rx="9" fill="none" stroke="#CBD5E1" strokeWidth="3.5" />
-            <SvgRect x="74" y="61" width="28" height="18" rx="9" fill="none" stroke={inkColor} strokeWidth="8" />
-            <SvgRect x="74" y="61" width="28" height="18" rx="9" fill="none" stroke={primaryColor} strokeWidth="3.5" />
-            <SvgRect x="100" y="61" width="28" height="18" rx="9" fill="none" stroke={inkColor} strokeWidth="8" />
-            <SvgRect x="100" y="61" width="28" height="18" rx="9" fill="none" stroke="#CBD5E1" strokeWidth="3.5" />
+            <SvgRect x="-6" y="63" width="28" height="18" rx="9" fill="none" stroke={PAPER_SHADOW} strokeWidth="6" />
+            <SvgRect x="-8" y="61" width="28" height="18" rx="9" fill="none" stroke="#D8D2C5" strokeWidth="4" />
+            <SvgRect x="20" y="63" width="28" height="18" rx="9" fill="none" stroke={PAPER_SHADOW} strokeWidth="6" />
+            <SvgRect x="18" y="61" width="28" height="18" rx="9" fill="none" stroke={primaryColor} strokeWidth="4" />
+            <SvgRect x="48" y="63" width="28" height="18" rx="9" fill="none" stroke={PAPER_SHADOW} strokeWidth="6" />
+            <SvgRect x="46" y="61" width="28" height="18" rx="9" fill="none" stroke="#D8D2C5" strokeWidth="4" />
+            <SvgRect x="76" y="63" width="28" height="18" rx="9" fill="none" stroke={PAPER_SHADOW} strokeWidth="6" />
+            <SvgRect x="74" y="61" width="28" height="18" rx="9" fill="none" stroke={primaryColor} strokeWidth="4" />
+            <SvgRect x="102" y="63" width="28" height="18" rx="9" fill="none" stroke={PAPER_SHADOW} strokeWidth="6" />
+            <SvgRect x="100" y="61" width="28" height="18" rx="9" fill="none" stroke="#D8D2C5" strokeWidth="4" />
           </G>
-          {/* Diagonal chain B (top-right -> bottom-left) */}
           <G transform="rotate(-48 60 70)">
-            <SvgRect x="-8" y="61" width="28" height="18" rx="9" fill="none" stroke={inkColor} strokeWidth="8" />
-            <SvgRect x="-8" y="61" width="28" height="18" rx="9" fill="none" stroke={primaryColor} strokeWidth="3.5" />
-            <SvgRect x="18" y="61" width="28" height="18" rx="9" fill="none" stroke={inkColor} strokeWidth="8" />
-            <SvgRect x="18" y="61" width="28" height="18" rx="9" fill="none" stroke="#CBD5E1" strokeWidth="3.5" />
-            <SvgRect x="46" y="61" width="28" height="18" rx="9" fill="none" stroke={inkColor} strokeWidth="8" />
-            <SvgRect x="46" y="61" width="28" height="18" rx="9" fill="none" stroke={primaryColor} strokeWidth="3.5" />
-            <SvgRect x="74" y="61" width="28" height="18" rx="9" fill="none" stroke={inkColor} strokeWidth="8" />
-            <SvgRect x="74" y="61" width="28" height="18" rx="9" fill="none" stroke="#CBD5E1" strokeWidth="3.5" />
-            <SvgRect x="100" y="61" width="28" height="18" rx="9" fill="none" stroke={inkColor} strokeWidth="8" />
-            <SvgRect x="100" y="61" width="28" height="18" rx="9" fill="none" stroke={primaryColor} strokeWidth="3.5" />
+            <SvgRect x="-6" y="63" width="28" height="18" rx="9" fill="none" stroke={PAPER_SHADOW} strokeWidth="6" />
+            <SvgRect x="-8" y="61" width="28" height="18" rx="9" fill="none" stroke={primaryColor} strokeWidth="4" />
+            <SvgRect x="20" y="63" width="28" height="18" rx="9" fill="none" stroke={PAPER_SHADOW} strokeWidth="6" />
+            <SvgRect x="18" y="61" width="28" height="18" rx="9" fill="none" stroke="#D8D2C5" strokeWidth="4" />
+            <SvgRect x="48" y="63" width="28" height="18" rx="9" fill="none" stroke={PAPER_SHADOW} strokeWidth="6" />
+            <SvgRect x="46" y="61" width="28" height="18" rx="9" fill="none" stroke={primaryColor} strokeWidth="4" />
+            <SvgRect x="76" y="63" width="28" height="18" rx="9" fill="none" stroke={PAPER_SHADOW} strokeWidth="6" />
+            <SvgRect x="74" y="61" width="28" height="18" rx="9" fill="none" stroke="#D8D2C5" strokeWidth="4" />
+            <SvgRect x="102" y="63" width="28" height="18" rx="9" fill="none" stroke={PAPER_SHADOW} strokeWidth="6" />
+            <SvgRect x="100" y="61" width="28" height="18" rx="9" fill="none" stroke={primaryColor} strokeWidth="4" />
           </G>
-          {/* Clamp impact weld spark */}
-          <Polygon points="60,52 64,66 78,70 64,74 60,88 56,74 42,70 56,66" fill={WHITE_HOT} stroke={inkColor} strokeWidth="2.5" />
+          <Polygon points="62,54 66,68 80,72 66,76 62,90 58,76 44,72 58,68" fill={PAPER_SHADOW} />
+          <Polygon points="60,52 64,66 78,70 64,74 60,88 56,74 42,70 56,66" fill={WHITE_HOT} />
         </Svg>
       );
 
     case 'dipole-brackets':
-      // Red/Blue N-S magnetic brackets pulling inward + electric white singularity snap
+      // Red/Blue N-S cut-paper magnetic brackets with soft sepia shadow + cream snap starburst
       return (
         <Svg width={width} height={height} viewBox="0 0 120 140" pointerEvents="none">
-          {/* Left Red North Bracket `[` */}
-          <Path d="M40 24 L16 24 L16 116 L40 116" fill="none" stroke={inkColor} strokeWidth="12" strokeLinecap="round" strokeLinejoin="round" />
-          <Path d="M40 24 L16 24 L16 116 L40 116" fill="none" stroke="#EF4444" strokeWidth="6" strokeLinecap="round" strokeLinejoin="round" />
-          {/* Right Blue South Bracket `]` */}
-          <Path d="M80 24 L104 24 L104 116 L80 116" fill="none" stroke={inkColor} strokeWidth="12" strokeLinecap="round" strokeLinejoin="round" />
-          <Path d="M80 24 L104 24 L104 116 L80 116" fill="none" stroke="#2563EB" strokeWidth="6" strokeLinecap="round" strokeLinejoin="round" />
-          {/* Curved dipole flux field lines */}
+          <Path d="M42 26 L18 26 L18 118 L42 118" fill="none" stroke={PAPER_SHADOW} strokeWidth="10" strokeLinecap="round" strokeLinejoin="round" />
+          <Path d="M40 24 L16 24 L16 116 L40 116" fill="none" stroke="#D94826" strokeWidth="6.5" strokeLinecap="round" strokeLinejoin="round" />
+          <Path d="M82 26 L106 26 L106 118 L82 118" fill="none" stroke={PAPER_SHADOW} strokeWidth="10" strokeLinecap="round" strokeLinejoin="round" />
+          <Path d="M80 24 L104 24 L104 116 L80 116" fill="none" stroke="#2B79B8" strokeWidth="6.5" strokeLinecap="round" strokeLinejoin="round" />
           <Path d="M26 48 Q60 28 94 48" fill="none" stroke={WHITE_HOT} strokeWidth="2.8" strokeDasharray="6 4" />
           <Path d="M26 92 Q60 112 94 92" fill="none" stroke={WHITE_HOT} strokeWidth="2.8" strokeDasharray="6 4" />
-          {/* Central electric white singularity snap */}
-          <Polygon
-            points="60,42 66,64 88,70 66,76 60,98 54,76 32,70 54,64"
-            fill={WHITE_HOT}
-            stroke={inkColor}
-            strokeWidth="3"
-            strokeLinejoin="round"
-          />
+          <Polygon points="62,44 68,66 90,72 68,78 62,100 56,78 34,72 56,66" fill={PAPER_SHADOW} />
+          <Polygon points="60,42 66,64 88,70 66,76 60,98 54,76 32,70 54,64" fill={WHITE_HOT} />
         </Svg>
       );
 
     case 'mirror-seam':
-      // Vertical silvered mirror seam + holographic diagonal sheen
+      // Vertical silvered cut-paper mirror seam with soft sepia shadow (zero black strokes)
       return (
         <Svg width={width} height={height} viewBox="0 0 120 140" pointerEvents="none">
-          {/* Diagonal holographic sheen ribbons */}
           <Polygon points="14,18 36,18 18,122 4,122" fill="#E0F2FE" opacity={0.45} />
           <Polygon points="92,18 110,18 96,122 78,122" fill="#F3E8FF" opacity={0.45} />
-          {/* Vertical silvered seam */}
-          <Line x1="60" y1="4" x2="60" y2="136" stroke={inkColor} strokeWidth="10" strokeLinecap="round" />
-          <Line x1="60" y1="4" x2="60" y2="136" stroke="#CBD5E1" strokeWidth="5.5" strokeLinecap="round" />
-          <Line x1="60" y1="6" x2="60" y2="134" stroke={WHITE_HOT} strokeWidth="2.4" strokeLinecap="round" />
-          {/* Subtle glass fracture ticks along seam */}
-          <Path d="M60 44 L44 34 M60 72 L78 62 M60 98 L46 108" fill="none" stroke={inkColor} strokeWidth="3.5" strokeLinecap="round" />
-          <Path d="M60 44 L44 34 M60 72 L78 62 M60 98 L46 108" fill="none" stroke={WHITE_HOT} strokeWidth="1.6" strokeLinecap="round" />
-          <Polygon points="60,54 64,66 76,70 64,74 60,86 56,74 44,70 56,66" fill={WHITE_HOT} stroke={inkColor} strokeWidth="2.2" />
+          <Line x1="62" y1="6" x2="62" y2="138" stroke={PAPER_SHADOW} strokeWidth="8.5" strokeLinecap="round" />
+          <Line x1="60" y1="4" x2="60" y2="136" stroke="#CBD5E1" strokeWidth="6" strokeLinecap="round" />
+          <Line x1="60" y1="6" x2="60" y2="134" stroke={WHITE_HOT} strokeWidth="2.6" strokeLinecap="round" />
+          <Path d="M60 44 L44 34 M60 72 L78 62 M60 98 L46 108" fill="none" stroke={WHITE_HOT} strokeWidth="2.2" strokeLinecap="round" />
+          <Polygon points="62,56 66,68 78,72 66,76 62,88 58,76 46,72 58,68" fill={PAPER_SHADOW} />
+          <Polygon points="60,54 64,66 76,70 64,74 60,86 56,74 44,70 56,66" fill={WHITE_HOT} />
         </Svg>
       );
 
     case 'occult-seal':
-      // Deep crimson-violet swirling occult hex seal + vortex spiral arms
+      // Layered matte crimson-violet cut-paper occult starburst (zero harsh black wireframes)
       return (
         <Svg width={width} height={height} viewBox="0 0 120 140" pointerEvents="none">
-          <Circle cx="60" cy="70" r="46" fill="rgba(22, 20, 18, 0.35)" stroke={inkColor} strokeWidth="7" />
-          <Circle cx="60" cy="70" r="46" fill="none" stroke={secondaryColor} strokeWidth="3.2" />
-          {/* Inscribed occult 6-point hexagram */}
-          <Polygon points="60,26 96,90 24,90" fill="none" stroke={inkColor} strokeWidth="5.5" strokeLinejoin="round" />
-          <Polygon points="60,26 96,90 24,90" fill="none" stroke={primaryColor} strokeWidth="2.5" strokeLinejoin="round" />
-          <Polygon points="60,114 96,50 24,50" fill="none" stroke={inkColor} strokeWidth="5.5" strokeLinejoin="round" />
-          <Polygon points="60,114 96,50 24,50" fill="none" stroke={primaryColor} strokeWidth="2.5" strokeLinejoin="round" />
-          {/* Swirling vortex center eye */}
-          <Circle cx="60" cy="70" r="14" fill={inkColor} stroke={coreColor} strokeWidth="3" />
-          <Circle cx="60" cy="70" r="5" fill={WHITE_HOT} />
+          <Circle cx="62" cy="72" r="44" fill={PAPER_SHADOW} />
+          <Circle cx="60" cy="70" r="44" fill="rgba(54, 41, 32, 0.24)" stroke={secondaryColor} strokeWidth="4" />
+          <Polygon points="60,26 96,90 24,90" fill="none" stroke={primaryColor} strokeWidth="3.5" strokeLinejoin="round" />
+          <Polygon points="60,114 96,50 24,50" fill="none" stroke={primaryColor} strokeWidth="3.5" strokeLinejoin="round" />
+          <Circle cx="60" cy="70" r="14" fill={primaryColor} />
+          <Circle cx="60" cy="70" r="6" fill={WHITE_HOT} />
         </Svg>
       );
 
     case 'gold-coin':
-      // Gleaming comic-inked 3D golden coin medallion
+      // Layered matte 3D golden cut-paper medallion with soft sepia drop shadow (zero black ring!)
       return (
         <Svg width={width} height={height} viewBox="0 0 120 140" pointerEvents="none">
-          <Circle cx="60" cy="70" r="46" fill="#D97706" stroke={inkColor} strokeWidth="6" />
-          <Circle cx="60" cy="70" r="39" fill="#F5B800" stroke="#92400E" strokeWidth="3" />
-          <Circle cx="60" cy="70" r="30" fill="#FFE033" stroke="#B45309" strokeWidth="2.5" />
-          {/* Embossed star emblem */}
-          <Polygon
-            points="60,46 66,62 84,64 70,74 75,92 60,82 45,92 50,74 36,64 54,62"
-            fill="#F59E0B"
-            stroke="#92400E"
-            strokeWidth="2.5"
-            strokeLinejoin="round"
-          />
-          {/* Specular metallic glare slashes */}
-          <Line x1="34" y1="42" x2="48" y2="28" stroke={WHITE_HOT} strokeWidth="5" strokeLinecap="round" />
+          <Circle cx="62.5" cy="73.5" r="46" fill={PAPER_SHADOW} />
+          <Circle cx="60" cy="70" r="46" fill="#C98A1A" />
+          <Circle cx="60" cy="70" r="39" fill="#F2B93B" />
+          <Circle cx="60" cy="70" r="30" fill="#FAD54A" />
+          <Polygon points="60,46 66,62 84,64 70,74 75,92 60,82 45,92 50,74 36,64 54,62" fill="#D4941A" />
+          <Line x1="34" y1="42" x2="48" y2="28" stroke={WHITE_HOT} strokeWidth="4.5" strokeLinecap="round" />
           <Line x1="42" y1="50" x2="54" y2="38" stroke={WHITE_HOT} strokeWidth="2.5" strokeLinecap="round" opacity={0.85} />
         </Svg>
       );
 
     case 'clock-dial':
-      // Translucent cyan clock-hand SVG dial with tick marks & counter-clockwise rewind arrow
+      // Layered sky-paper clock dial with soft cast shadow (zero thick black strokes)
       return (
         <Svg width={width} height={height} viewBox="0 0 120 140" pointerEvents="none">
-          <Circle cx="60" cy="70" r="44" fill="rgba(56, 189, 248, 0.24)" stroke={inkColor} strokeWidth="7" />
-          <Circle cx="60" cy="70" r="44" fill="none" stroke={primaryColor} strokeWidth="3.5" />
-          {/* 8 crisp radial clock ticks */}
-          <Line x1="60" y1="30" x2="60" y2="38" stroke={inkColor} strokeWidth="4" strokeLinecap="round" />
-          <Line x1="60" y1="102" x2="60" y2="110" stroke={inkColor} strokeWidth="4" strokeLinecap="round" />
-          <Line x1="20" y1="70" x2="28" y2="70" stroke={inkColor} strokeWidth="4" strokeLinecap="round" />
-          <Line x1="92" y1="70" x2="100" y2="70" stroke={inkColor} strokeWidth="4" strokeLinecap="round" />
-          <Line x1="33" y1="43" x2="39" y2="49" stroke={secondaryColor} strokeWidth="3" strokeLinecap="round" />
-          <Line x1="87" y1="43" x2="81" y2="49" stroke={secondaryColor} strokeWidth="3" strokeLinecap="round" />
-          <Line x1="33" y1="97" x2="39" y2="91" stroke={secondaryColor} strokeWidth="3" strokeLinecap="round" />
-          <Line x1="87" y1="97" x2="81" y2="91" stroke={secondaryColor} strokeWidth="3" strokeLinecap="round" />
-          {/* Sweeping clock hands */}
-          <Line x1="60" y1="70" x2="60" y2="40" stroke={inkColor} strokeWidth="6.5" strokeLinecap="round" />
-          <Line x1="60" y1="70" x2="60" y2="40" stroke={WHITE_HOT} strokeWidth="2.8" strokeLinecap="round" />
-          <Line x1="60" y1="70" x2="38" y2="58" stroke={inkColor} strokeWidth="6" strokeLinecap="round" />
-          <Line x1="60" y1="70" x2="38" y2="58" stroke={secondaryColor} strokeWidth="2.6" strokeLinecap="round" />
-          <Circle cx="60" cy="70" r="5.5" fill={WHITE_HOT} stroke={inkColor} strokeWidth="2.5" />
+          <Circle cx="62" cy="72" r="44" fill="none" stroke={PAPER_SHADOW} strokeWidth="6" />
+          <Circle cx="60" cy="70" r="44" fill="rgba(207, 230, 247, 0.34)" stroke={primaryColor} strokeWidth="4.2" />
+          <Line x1="60" y1="30" x2="60" y2="38" stroke={WHITE_HOT} strokeWidth="3.2" strokeLinecap="round" />
+          <Line x1="60" y1="102" x2="60" y2="110" stroke={WHITE_HOT} strokeWidth="3.2" strokeLinecap="round" />
+          <Line x1="20" y1="70" x2="28" y2="70" stroke={WHITE_HOT} strokeWidth="3.2" strokeLinecap="round" />
+          <Line x1="92" y1="70" x2="100" y2="70" stroke={WHITE_HOT} strokeWidth="3.2" strokeLinecap="round" />
+          <Line x1="60" y1="70" x2="60" y2="40" stroke={WHITE_HOT} strokeWidth="4" strokeLinecap="round" />
+          <Line x1="60" y1="70" x2="38" y2="58" stroke={secondaryColor} strokeWidth="3.6" strokeLinecap="round" />
+          <Circle cx="60" cy="70" r="5.5" fill={WHITE_HOT} />
         </Svg>
       );
 
     case 'echo-rings':
-      // Concentric neon reverberation pulse rings
+      // Layered jagged cut-paper echo starburst (zero hollow concentric circles!)
       return (
         <Svg width={width} height={height} viewBox="0 0 120 140" pointerEvents="none">
-          <Circle cx="60" cy="70" r="46" fill="none" stroke={inkColor} strokeWidth="6.5" opacity={0.7} />
-          <Circle cx="60" cy="70" r="46" fill="none" stroke={secondaryColor} strokeWidth="3.2" />
-          <Circle cx="60" cy="70" r="30" fill="none" stroke={inkColor} strokeWidth="6.5" />
-          <Circle cx="60" cy="70" r="30" fill="none" stroke={primaryColor} strokeWidth="3.5" />
-          <Circle cx="60" cy="70" r="12" fill={WHITE_HOT} stroke={inkColor} strokeWidth="3" />
+          <Polygon points="62.5,24 71,52 99,44 79,68 104,82 76,86 81,116 62.5,91 44,116 49,86 21,82 46,68 26,44 54,52" fill="rgba(55, 32, 12, 0.32)" />
+          <Polygon points="60,21 68.5,49 96.5,41 76.5,65 101.5,79 73.5,83 78.5,113 60,88 41.5,113 46.5,83 18.5,79 43.5,65 23.5,41 51.5,49" fill={WHITE_HOT} />
+          <Polygon points="60,30 67,54 90,48 74,67 94,79 70,81 74,105 60,86 46,105 50,81 26,79 46,67 30,48 53,54" fill={secondaryColor} />
+          <Polygon points="60,44 65,61 80,58 69,70 78,82 64,78 60,92 56,78 42,82 51,70 40,58 55,61" fill={primaryColor} />
+          <Circle cx="60" cy="70" r="9" fill={WHITE_HOT} />
         </Svg>
       );
 
     case 'bass-ring':
-      // Concentric golden shock ring + comic bass-drop sub-woofer impact ticks
+      // Layered golden cut-paper shockwave starburst (zero hollow concentric circles!)
       return (
         <Svg width={width} height={height} viewBox="0 0 120 140" pointerEvents="none">
-          <Circle cx="60" cy="70" r="48" fill="none" stroke={inkColor} strokeWidth="9" />
-          <Circle cx="60" cy="70" r="48" fill="none" stroke={primaryColor} strokeWidth="4.8" />
-          <Circle cx="60" cy="70" r="32" fill="none" stroke={inkColor} strokeWidth="7" />
-          <Circle cx="60" cy="70" r="32" fill="none" stroke={secondaryColor} strokeWidth="3.5" />
-          {/* 8 bold comic bass impact ticks */}
-          <Line x1="60" y1="6" x2="60" y2="18" stroke={inkColor} strokeWidth="5.5" strokeLinecap="round" />
-          <Line x1="60" y1="122" x2="60" y2="134" stroke={inkColor} strokeWidth="5.5" strokeLinecap="round" />
-          <Line x1="4" y1="70" x2="14" y2="70" stroke={inkColor} strokeWidth="5.5" strokeLinecap="round" />
-          <Line x1="106" y1="70" x2="116" y2="70" stroke={inkColor} strokeWidth="5.5" strokeLinecap="round" />
-          <Line x1="60" y1="7" x2="60" y2="17" stroke={coreColor} strokeWidth="2.6" strokeLinecap="round" />
-          <Line x1="60" y1="123" x2="60" y2="133" stroke={coreColor} strokeWidth="2.6" strokeLinecap="round" />
-          <Line x1="5" y1="70" x2="13" y2="70" stroke={coreColor} strokeWidth="2.6" strokeLinecap="round" />
-          <Line x1="107" y1="70" x2="115" y2="70" stroke={coreColor} strokeWidth="2.6" strokeLinecap="round" />
+          <Polygon points="62.5,18 72,49 102,40 80,66 108,82 78,86 84,118 62.5,92 41,118 47,86 17,82 45,66 23,40 53,49" fill="rgba(55, 32, 12, 0.34)" />
+          <Polygon points="60,15 69.5,46 99.5,37 77.5,63 105.5,79 75.5,83 81.5,115 60,89 38.5,115 44.5,83 14.5,79 42.5,63 20.5,37 50.5,46" fill={WHITE_HOT} />
+          <Polygon points="60,26 68,52 93,45 75,66 98,79 72,82 76,108 60,87 44,108 48,82 22,79 45,66 27,45 52,52" fill={primaryColor} />
+          <Polygon points="60,40 66,59 84,55 71,69 81,84 65,79 60,96 55,79 39,84 49,69 36,55 54,59" fill={secondaryColor} />
+          <Circle cx="60" cy="70" r="9" fill={coreColor} />
         </Svg>
       );
 
     case 'petal-halo':
     default:
-      // Radiant comic-inked 4-petal botanical halo unfurling around the card
+      // Layered matte cut-paper 4-petal botanical halo with soft cast shadows (zero black wireframes)
       return (
         <Svg width={width} height={height} viewBox="0 0 120 140" pointerEvents="none">
-          {/* Top petal */}
-          <Path d="M60 66 C42 46 42 18 60 6 C78 18 78 46 60 66 Z" fill={primaryColor} stroke={inkColor} strokeWidth="4" strokeLinejoin="round" />
-          {/* Bottom petal */}
-          <Path d="M60 74 C42 94 42 122 60 134 C78 122 78 94 60 74 Z" fill={primaryColor} stroke={inkColor} strokeWidth="4" strokeLinejoin="round" />
-          {/* Left petal */}
-          <Path d="M56 70 C38 52 16 52 6 70 C16 88 38 88 56 70 Z" fill={secondaryColor} stroke={inkColor} strokeWidth="4" strokeLinejoin="round" />
-          {/* Right petal */}
-          <Path d="M64 70 C82 52 104 52 114 70 C104 88 82 88 64 70 Z" fill={secondaryColor} stroke={inkColor} strokeWidth="4" strokeLinejoin="round" />
-          {/* Luminous center blossom core */}
-          <Circle cx="60" cy="70" r="14" fill={coreColor} stroke={inkColor} strokeWidth="3.5" />
+          <Path d="M62 68 C44 48 44 20 62 8 C80 20 80 48 62 68 Z" fill={PAPER_SHADOW} />
+          <Path d="M62 76 C44 96 44 124 62 136 C80 124 80 96 62 76 Z" fill={PAPER_SHADOW} />
+          <Path d="M58 72 C40 54 18 54 8 72 C18 90 40 90 58 72 Z" fill={PAPER_SHADOW} />
+          <Path d="M66 72 C84 54 106 54 116 72 C106 90 84 90 66 72 Z" fill={PAPER_SHADOW} />
+          <Path d="M60 66 C42 46 42 18 60 6 C78 18 78 46 60 66 Z" fill={primaryColor} />
+          <Path d="M60 74 C42 94 42 122 60 134 C78 122 78 94 60 74 Z" fill={primaryColor} />
+          <Path d="M56 70 C38 52 16 52 6 70 C16 88 38 88 56 70 Z" fill={secondaryColor} />
+          <Path d="M64 70 C82 52 104 52 114 70 C104 88 82 88 64 70 Z" fill={secondaryColor} />
+          <Circle cx="60" cy="70" r="14" fill={coreColor} />
           <Circle cx="60" cy="70" r="6" fill={WHITE_HOT} />
         </Svg>
       );
@@ -1319,15 +1198,19 @@ const QuadShatterDestruction: React.FC<SubDestructionProps> = ({
       : isBloom
         ? 'rgba(74, 222, 128, 0.26)'
         : 'rgba(255, 224, 51, 0.20)';
-  const shardBorder = isFrost ? '#38BDF8' : isBloom ? '#16A34A' : inkColor;
+  const isBigBurst = spec.overlay === 'blast-fracture' || spec.overlay === 'confetti-pop';
+  const ovW = isBigBurst ? w * 1.46 : w * 1.32;
+  const ovH = isBigBurst ? h * 1.42 : h * 1.28;
+  const ovLeft = (w - ovW) * 0.5;
+  const ovTop = (h - ovH) * 0.5;
 
   return (
     <>
       <Animated.View pointerEvents="none" style={[st.absFill, swellWrapperStyle]}>
-        {/* TL Quadrant */}
+        {/* TL Quadrant (zero dark seam borders — eliminates black `+` crosshairs!) */}
         <Animated.View
           pointerEvents="none"
-          style={[st.quadClip, { left: 0, top: 0, width: hw, height: hh, borderColor: shardBorder }, q0Style]}
+          style={[st.quadClip, { left: 0, top: 0, width: hw, height: hh }, q0Style]}
         >
           <View pointerEvents="none" style={{ position: 'absolute', left: 0, top: 0, width: w, height: h }}>
             <Card card={ghostCard} onClick={noop} disabled={false} effects={false} isPaused />
@@ -1338,7 +1221,7 @@ const QuadShatterDestruction: React.FC<SubDestructionProps> = ({
         {/* TR Quadrant */}
         <Animated.View
           pointerEvents="none"
-          style={[st.quadClip, { left: hw, top: 0, width: w - hw, height: hh, borderColor: shardBorder }, q1Style]}
+          style={[st.quadClip, { left: hw, top: 0, width: w - hw, height: hh }, q1Style]}
         >
           <View pointerEvents="none" style={{ position: 'absolute', left: -hw, top: 0, width: w, height: h }}>
             <Card card={ghostCard} onClick={noop} disabled={false} effects={false} isPaused />
@@ -1349,7 +1232,7 @@ const QuadShatterDestruction: React.FC<SubDestructionProps> = ({
         {/* BL Quadrant */}
         <Animated.View
           pointerEvents="none"
-          style={[st.quadClip, { left: 0, top: hh, width: hw, height: h - hh, borderColor: shardBorder }, q2Style]}
+          style={[st.quadClip, { left: 0, top: hh, width: hw, height: h - hh }, q2Style]}
         >
           <View pointerEvents="none" style={{ position: 'absolute', left: 0, top: -hh, width: w, height: h }}>
             <Card card={ghostCard} onClick={noop} disabled={false} effects={false} isPaused />
@@ -1360,7 +1243,7 @@ const QuadShatterDestruction: React.FC<SubDestructionProps> = ({
         {/* BR Quadrant */}
         <Animated.View
           pointerEvents="none"
-          style={[st.quadClip, { left: hw, top: hh, width: w - hw, height: h - hh, borderColor: shardBorder }, q3Style]}
+          style={[st.quadClip, { left: hw, top: hh, width: w - hw, height: h - hh }, q3Style]}
         >
           <View pointerEvents="none" style={{ position: 'absolute', left: -hw, top: -hh, width: w, height: h }}>
             <Card card={ghostCard} onClick={noop} disabled={false} effects={false} isPaused />
@@ -1370,11 +1253,11 @@ const QuadShatterDestruction: React.FC<SubDestructionProps> = ({
       </Animated.View>
 
       {/* Signature fracture / frost hex / confetti pop / botanical petal halo */}
-      <Animated.View pointerEvents="none" style={[st.overlayBox, { width: w * 1.32, height: h * 1.28, left: -w * 0.16, top: -h * 0.14 }, overlayStyle]}>
+      <Animated.View pointerEvents="none" style={[st.overlayBox, { width: ovW, height: ovH, left: ovLeft, top: ovTop }, overlayStyle]}>
         <DestructionOverlaySvg
           overlay={spec.overlay}
-          width={w * 1.32}
-          height={h * 1.28}
+          width={ovW}
+          height={ovH}
           primaryColor={primaryColor}
           secondaryColor={secondaryColor}
           coreColor={coreColor}
@@ -2490,8 +2373,8 @@ const st = StyleSheet.create({
   quadClip: {
     position: 'absolute',
     overflow: 'hidden',
-    borderRadius: 4,
-    borderWidth: 1,
+    borderRadius: 0,
+    borderWidth: 0,
   },
   bandClip: {
     position: 'absolute',

@@ -1,18 +1,16 @@
 /**
  * Layered Cut-Paper Biome Scenery for AdventureMap.
  *
- * Renders matte, tactile cut-paper rolling hills with subtle dashed stitched hill
- * crests, soft cast drop shadows separating hill planes, paper-cut trees, bushes,
- * daisies/wildflowers, grass tufts, origami faceted rocks, and wooden signposts
- * across all 5 campaign biomes:
- *   1. Sunny Meadow — stitched sage/pistachio hills, daisies, bushes, wooden signpost
- *   2. Whispering Woods — mossy pine hills, layered paper conifers, lantern posts, mossy logs
- *   3. Ember Canyon — layered terracotta mesas, sandstone arches, ember cairns
- *   4. Frozen Peaks — alpine snow-capped paper ridges, frosted pines, ice crystal shards
- *   5. Starfall Summit — twilight lavender paper ridges, star-stones, stone arches & comet
+ * Renders rich matte, tactile cut-paper diorama terrain across all 5 campaign biomes:
+ *   - 7 asymmetric sweeping rolling hills with multi-pass directional cast shadows,
+ *     overhead sunlight gradients, and fine saddle-stitched dashed contour seams
+ *   - Lush 2-tier scalloped bushes crowned with white & pink cut-paper daisies
+ *   - Multi-tree cut-paper woodland clusters with center-folded sunlit/shaded facets
+ *   - Woodgrain-textured crooked wooden trail signposts
+ *   - Faceted 3D origami rocks/pebbles & plump multi-blade cut-paper grass tufts
  *
- * Desaturated ~35-45% quieter than foreground road nodes & standees per Sakurai
- * Ep. #030 & #129. 100% static SVG layers (zero frame loops, zero runtime battery cost).
+ * 100% static SVG layers (zero frame loops, zero runtime battery cost) with full
+ * partial-mock guards for Jest test environments.
  */
 import React, { memo, useId } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -38,318 +36,584 @@ export interface BiomeSceneryProps {
   height: number;
 }
 
+function isSvgEl(comp: unknown): boolean {
+  return (
+    typeof comp === 'function' ||
+    typeof comp === 'string' ||
+    (typeof comp === 'object' && comp !== null)
+  );
+}
+
+const HAS_SVG = isSvgEl(Svg) && isSvgEl(Path) && isSvgEl(G);
+const HAS_GRADIENT = isSvgEl(Defs) && isSvgEl(LinearGradient) && isSvgEl(Stop);
+const HAS_CIRCLE = isSvgEl(Circle);
+const HAS_ELLIPSE = isSvgEl(Ellipse);
+const HAS_POLYGON = isSvgEl(Polygon);
+const HAS_RECT = isSvgEl(Rect);
+const HAS_LINE = isSvgEl(Line);
+
 interface BiomeCraftPalette {
   skyTop: string;
   skyMid: string;
   skyBot: string;
-  hills: readonly [string, string, string, string, string];
+  hills: readonly [string, string, string, string, string, string, string];
   stitch: string;
   shadow: string;
-  tuft: string;
-  rockLight: string;
-  rockDark: string;
+  tuftDark: string;
+  tuftLight: string;
+  rockLit: string;
+  rockMid: string;
+  rockShade: string;
 }
 
 const BIOME_PALETTES: Record<BiomeId, BiomeCraftPalette> = {
   meadow: {
-    skyTop: '#C9DFB0',
-    skyMid: '#BDD7A2',
-    skyBot: '#B2CF95',
-    hills: ['#BBD49D', '#A4C585', '#B2CE92', '#95B977', '#83AA67'],
-    stitch: '#EAF3DE',
-    shadow: '#362920',
-    tuft: '#6A8F55',
-    rockLight: '#C2D4AD',
-    rockDark: '#92AC7C',
+    skyTop: '#DCE3B7',
+    skyMid: '#BFD386',
+    skyBot: '#A4BF6F',
+    hills: ['#C0D584', '#A9C373', '#8AB05D', '#B2CB7A', '#739A4F', '#5E8844', '#4B7439'],
+    stitch: '#DCE8BE',
+    shadow: '#2D3A1C',
+    tuftDark: '#477038',
+    tuftLight: '#6F9C54',
+    rockLit: '#CBDAA5',
+    rockMid: '#98B275',
+    rockShade: '#69834E',
   },
   woods: {
-    skyTop: '#BDD6C2',
-    skyMid: '#AECBB5',
-    skyBot: '#A0C0A8',
-    hills: ['#A7C5AE', '#8FB498', '#9CBE9F', '#7CA487', '#699276'],
-    stitch: '#E2F0E4',
-    shadow: '#233027',
-    tuft: '#4E755B',
-    rockLight: '#AFC3B5',
-    rockDark: '#7C9584',
+    skyTop: '#B5D1BC',
+    skyMid: '#92B89D',
+    skyBot: '#7AA386',
+    hills: ['#98BD9F', '#7FA78A', '#6A9477', '#86AF92', '#5A8568', '#4A7559', '#3B644A'],
+    stitch: '#CFE5D4',
+    shadow: '#1B2A20',
+    tuftDark: '#365D45',
+    tuftLight: '#558466',
+    rockLit: '#B7CABC',
+    rockMid: '#849E8C',
+    rockShade: '#587161',
   },
   canyon: {
-    skyTop: '#F3DAC0',
-    skyMid: '#EDCCA9',
-    skyBot: '#E6BD94',
-    hills: ['#E7BD95', '#D9A477', '#E1B084', '#CC9264', '#BA7F54'],
-    stitch: '#FBF0E2',
-    shadow: '#4E2914',
-    tuft: '#9E6139',
-    rockLight: '#E8C4A0',
-    rockDark: '#B87A4F',
+    skyTop: '#F1D4B4',
+    skyMid: '#E3B88E',
+    skyBot: '#D5A073',
+    hills: ['#E7BD93', '#D89F6F', '#C98A5B', '#DDAB7D', '#BC7B4D', '#AA6A3F', '#945933'],
+    stitch: '#F5E4CE',
+    shadow: '#42200E',
+    tuftDark: '#874D28',
+    tuftLight: '#B06F42',
+    rockLit: '#EFCCA9',
+    rockMid: '#CA8E5E',
+    rockShade: '#965B34',
   },
   peaks: {
-    skyTop: '#D6E6F4',
-    skyMid: '#C7DCF0',
-    skyBot: '#B8D2EA',
-    hills: ['#C4DAEE', '#ADC8E1', '#BCD4E9', '#99B8D5', '#85A7C8'],
-    stitch: '#F5FAFE',
-    shadow: '#1E3148',
-    tuft: '#6C8FAE',
-    rockLight: '#D8E7F4',
-    rockDark: '#8DAAC4',
+    skyTop: '#D3E5F5',
+    skyMid: '#B5D0E9',
+    skyBot: '#9CC0DF',
+    hills: ['#C1D9EE', '#A5C4E0', '#8FB2D3', '#AECAE4', '#7DA2C6', '#6990B7', '#567DA5'],
+    stitch: '#E3F0FB',
+    shadow: '#182A3F',
+    tuftDark: '#517494',
+    tuftLight: '#7A9EC0',
+    rockLit: '#E4F0FB',
+    rockMid: '#A6C0D8',
+    rockShade: '#6E8BA7',
   },
   summit: {
-    skyTop: '#D8D0EE',
-    skyMid: '#CBC1E6',
-    skyBot: '#BEB1DF',
-    hills: ['#C6BCE2', '#B1A4D6', '#BEB2DE', '#9D8EC7', '#8979B6'],
-    stitch: '#F2EEFC',
-    shadow: '#271D46',
-    tuft: '#6E5E9D',
-    rockLight: '#D3CBE9',
-    rockDark: '#8E7FBC',
+    skyTop: '#D2C8EB',
+    skyMid: '#B6A8DC',
+    skyBot: '#A191CF',
+    hills: ['#C1B5E2', '#A899CF', '#9483C0', '#B2A3D7', '#8371B2', '#6F5DA0', '#5D4C8D'],
+    stitch: '#E4DDF8',
+    shadow: '#21163F',
+    tuftDark: '#564785',
+    tuftLight: '#7A69AD',
+    rockLit: '#DED6F2',
+    rockMid: '#A698CE',
+    rockShade: '#70609E',
   },
 };
 
-/** Margin prop anchor slots [xFraction, yFraction, scale, propVariantIndex]. */
-const PROP_SLOTS: readonly [number, number, number, number][] = [
-  [0.08, 0.14, 0.96, 3],
-  [0.90, 0.17, 1.02, 0],
-  [0.08, 0.28, 1.04, 0],
-  [0.89, 0.35, 0.94, 2],
-  [0.08, 0.44, 1.06, 1],
-  [0.91, 0.51, 1.04, 0],
-  [0.10, 0.62, 1.12, 2],
-  [0.89, 0.68, 0.96, 3],
-  [0.09, 0.78, 0.98, 0],
-  [0.89, 0.85, 1.04, 2],
-  [0.12, 0.92, 0.96, 0],
+/** Deterministic alternating left/right hillside prop rhythm [xFraction, scale, propVariantIndex].
+ * Strictly hugs outer hillside margins (`<= 0.12` or `>= 0.87`) so NO prop ever collides with road nodes,
+ * chests, or WIN KEY tags! Scaled proportionally across the biome band height. */
+const PROP_PATTERN: readonly [number, number, number][] = [
+  [0.07, 1.30, 0], // Foreground corner scalloped bush (wraps to bottom-left above dock!)
+  [0.89, 1.28, 3], // Multi-tree woodland grove (right)
+  [0.08, 1.32, 0], // Scalloped bush (left)
+  [0.91, 1.24, 0], // Scalloped bush (right)
+  [0.09, 1.22, 4], // Pink & white wildflowers (left)
+  [0.89, 1.24, 4], // Pink & white wildflowers (right)
+  [0.06, 1.06, 3], // Soft upper-left woodland trees below Tabby portrait (zero signpost collision!)
+  [0.88, 1.24, 3], // Upper-right woodland tree grove (matches t1_out_02!)
+  [0.07, 1.26, 0], // Scalloped 3-tier bush left of Stage 5 (matches t1_out_02!)
+  [0.89, 1.20, 4], // Wildflower meadow cluster right of Stage 4 (matches t1_out_02!)
+  [0.08, 1.24, 1], // Crooked woodgrain trail signpost mid-left Stage 3–4 flank (matches t1_out_02!)
+  [0.92, 1.24, 0], // Scalloped 3-tier bush right of Stage 3 (matches t1_out_02!)
+  [0.10, 1.44, 2], // Large lower-left hero daisy bush Stage 2–3 flank (matches t1_out_02!)
+  [0.89, 1.28, 4], // Coral/white wildflower cluster lower-right Stage 1–2 flank (matches t1_out_02!)
+  [0.08, 1.32, 0], // Lower-left scalloped bush beside Stage 1 (matches t1_out_02!)
 ];
 
-/** Small paper-cut grass tufts & origami rocks scattered gently on hill planes. */
-const ACCENT_SLOTS: readonly [number, number, 'tuft' | 'rock', number][] = [
-  [0.24, 0.21, 'tuft', 0.9],
-  [0.74, 0.24, 'rock', 0.85],
-  [0.26, 0.37, 'rock', 1.0],
-  [0.72, 0.44, 'tuft', 0.95],
-  [0.29, 0.52, 'tuft', 0.9],
-  [0.64, 0.59, 'rock', 0.85],
-  [0.25, 0.71, 'rock', 1.05],
-  [0.76, 0.76, 'tuft', 0.95],
-  [0.30, 0.84, 'rock', 0.9],
-  [0.70, 0.91, 'tuft', 0.9],
+/** Deterministic hillside accent rhythm [xFraction, kind, scale] tiled proportionally to height. */
+const ACCENT_PATTERN: readonly [number, 'tuft' | 'rock', number][] = [
+  [0.24, 'tuft', 1.02],
+  [0.74, 'rock', 0.96],
+  [0.22, 'rock', 1.12],
+  [0.72, 'tuft', 1.05],
+  [0.27, 'tuft', 0.96],
+  [0.64, 'rock', 0.98],
+  [0.21, 'rock', 1.16],
+  [0.77, 'tuft', 1.08],
+  [0.26, 'rock', 1.05],
+  [0.71, 'tuft', 1.0],
+  [0.29, 'rock', 0.88],
+  [0.68, 'tuft', 0.96],
 ];
 
-/** Helper for a crisp white cut-paper daisy with warm golden center. */
-function renderPaperDaisy(cx: number, cy: number, r: number, ink: string): React.ReactNode {
+/** Crisp multi-petal cut-paper daisy (white or blush pink) with sunlit yellow center & soft paper shadow. */
+function renderPaperFlower(
+  cx: number,
+  cy: number,
+  r: number,
+  ink: string,
+  petalFill: string = PAPER.stickerWhite,
+  petalStroke = '#D7C8AE',
+  petalCount = 7
+): React.ReactNode {
+  if (!HAS_CIRCLE) return null;
+  const angles = Array.from({ length: petalCount }, (_, i) => (i * 360) / petalCount);
   return (
     <G>
-      <Circle cx={cx + 0.8} cy={cy + 1.8} r={r * 1.45} fill={ink} fillOpacity={0.14} />
-      {[0, 60, 120, 180, 240, 300].map(deg => {
+      <Circle cx={cx + 0.8} cy={cy + 2.3} r={r * 1.46} fill={ink} fillOpacity={0.2} />
+      {angles.map(deg => {
         const rad = (deg * Math.PI) / 180;
-        return (
+        const px = cx + Math.cos(rad) * r * 0.94;
+        const py = cy + Math.sin(rad) * r * 0.94;
+        return HAS_ELLIPSE ? (
+          <Ellipse
+            key={deg}
+            cx={px}
+            cy={py}
+            rx={r * 0.62}
+            ry={r * 0.43}
+            fill={petalFill}
+            stroke={petalStroke}
+            strokeOpacity={0.42}
+            strokeWidth={0.45}
+            transform={`rotate(${deg} ${px} ${py})`}
+          />
+        ) : (
           <Circle
             key={deg}
-            cx={cx + Math.cos(rad) * r * 0.9}
-            cy={cy + Math.sin(rad) * r * 0.9}
-            r={r * 0.56}
-            fill={PAPER.stickerWhite}
-            stroke="#DDD0B8"
-            strokeWidth={0.55}
+            cx={px}
+            cy={py}
+            r={r * 0.52}
+            fill={petalFill}
+            stroke={petalStroke}
+            strokeOpacity={0.42}
+            strokeWidth={0.45}
           />
         );
       })}
-      <Circle cx={cx} cy={cy} r={r * 0.52} fill={PAPER.gold} stroke={PAPER.goldDark} strokeWidth={0.55} />
+      <Circle cx={cx + 0.4} cy={cy + 0.7} r={r * 0.55} fill={ink} fillOpacity={0.14} />
+      <Circle cx={cx} cy={cy} r={r * 0.53} fill="#F4C744" stroke="#C5901E" strokeOpacity={0.55} strokeWidth={0.5} />
+      <Circle cx={cx - r * 0.14} cy={cy - r * 0.14} r={r * 0.2} fill="#FFF7C8" />
     </G>
   );
 }
 
-/** Hand-crafted layered cut-paper prop rendered inside a 56×56 local coordinate frame. */
+/**
+ * Borderless 3-tier matte cut-paper bush relying purely on layered colored cardstock
+ * and directional inter-layer cast shadows (zero dark cartoon ink outlines!).
+ */
+function renderLayeredBush(
+  ink: string,
+  backFill: string,
+  frontFill: string,
+  leafFill: string,
+  midFill?: string
+): React.ReactNode {
+  const middleShade = midFill ?? frontFill;
+  return (
+    <G>
+      {HAS_ELLIPSE && (
+        <>
+          <Ellipse cx={29} cy={49.5} rx={25} ry={5.8} fill={ink} fillOpacity={0.16} />
+          <Ellipse cx={29} cy={48} rx={21.5} ry={4.4} fill={ink} fillOpacity={0.25} />
+        </>
+      )}
+      {/* Back deep moss scalloped cardstock sheet */}
+      <Path
+        d="M 3 47 C 2 31, 11 21, 19.5 24 C 23 11, 39 11, 42 24 C 51 22, 56 33, 53 47 Z"
+        fill={backFill}
+      />
+      {/* Shadow thrown by middle sheet onto back sheet */}
+      <Path
+        d="M 8 47 C 7 35, 15 27, 23 30 C 26 20, 39 20, 42 30 C 48 29, 52 38, 49 47 Z"
+        fill={ink}
+        fillOpacity={0.22}
+        transform="translate(0, -2.2)"
+      />
+      {/* Middle warm olive scalloped cardstock sheet */}
+      <Path
+        d="M 8 47 C 7 35, 15 27, 23 30 C 26 20, 39 20, 42 30 C 48 29, 52 38, 49 47 Z"
+        fill={middleShade}
+      />
+      {/* Shadow thrown by sunlit front sheet onto middle sheet */}
+      <Path
+        d="M 13 47 C 13 39, 19 34, 25 36 C 28 29, 38 29, 40 36 C 45 36, 47 41, 45 47 Z"
+        fill={ink}
+        fillOpacity={0.18}
+        transform="translate(0, -1.8)"
+      />
+      {/* Sunlit front spring-green scalloped cut-paper sheet */}
+      <Path
+        d="M 13 47 C 13 39, 19 34, 25 36 C 28 29, 38 29, 40 36 C 45 36, 47 41, 45 47 Z"
+        fill={frontFill}
+      />
+      {/* Soft sunlit cut-paper leaf highlights */}
+      {HAS_ELLIPSE && (
+        <>
+          <Ellipse cx={18} cy={35} rx={3.5} ry={1.6} fill={leafFill} fillOpacity={0.85} transform="rotate(-28 18 35)" />
+          <Ellipse cx={29} cy={26} rx={3.3} ry={1.5} fill={leafFill} fillOpacity={0.82} transform="rotate(-12 29 26)" />
+          <Ellipse cx={39} cy={34} rx={3.1} ry={1.5} fill={leafFill} fillOpacity={0.82} transform="rotate(24 39 34)" />
+          <Ellipse cx={43} cy={41} rx={2.5} ry={1.25} fill={leafFill} fillOpacity={0.78} transform="rotate(-18 43 41)" />
+        </>
+      )}
+    </G>
+  );
+}
+
+/** Hand-crafted layered cut-paper prop rendered inside a 60×60 local coordinate frame. */
 function renderBiomeProp(biomeId: BiomeId, variant: number, ink: string): React.ReactNode {
   switch (biomeId) {
     case 'meadow': {
       if (variant === 0) {
-        // Layered cut-paper meadow bush with leaf highlights & ground cast shadow
-        return (
-          <G>
-            <Ellipse cx={28} cy={47} rx={22} ry={5} fill={ink} fillOpacity={0.18} />
-            <Path
-              d="M 6 45 C 4 33, 12 25, 19 28 C 22 18, 35 17, 39 27 C 47 26, 52 36, 49 45 Z"
-              fill="#5A834D"
-              stroke="#46693C"
-              strokeWidth={1.1}
-              strokeLinejoin="round"
-            />
-            <Path
-              d="M 11 45 C 10 37, 17 31, 23 34 C 26 26, 36 26, 39 34 C 44 34, 47 40, 45 45 Z"
-              fill="#6F9A5E"
-            />
-            {/* Cut-paper leaf flecks */}
-            <Ellipse cx={20} cy={31} rx={2.8} ry={1.5} fill="#A3C789" transform="rotate(-24 20 31)" />
-            <Ellipse cx={33} cy={27} rx={2.6} ry={1.4} fill="#A3C789" transform="rotate(18 33 27)" />
-            <Ellipse cx={40} cy={37} rx={2.4} ry={1.3} fill="#A3C789" transform="rotate(-15 40 37)" />
-          </G>
-        );
+        return renderLayeredBush(ink, '#3A6638', '#6B9B54', '#9BC574', '#508046');
       }
       if (variant === 1) {
-        // Cut-paper wooden trail signpost with kraft wood grain & grass tuft
+        // Woodgrain-textured crooked wooden trail signpost (matches t1_out_02 mid-left!)
         return (
           <G>
-            <Ellipse cx={28} cy={48} rx={13} ry={3.8} fill={ink} fillOpacity={0.2} />
-            <Rect
-              x={24.5}
-              y={14}
-              width={7}
-              height={34}
-              rx={1.8}
-              fill="#8D633E"
-              stroke="#5E3E24"
-              strokeWidth={1.2}
-            />
-            {/* Sign plank cast shadow */}
-            <Polygon points="9,18 39,16 48,22.5 39,30 10,31" fill={ink} fillOpacity={0.18} transform="translate(1.5, 2.5)" />
-            <Polygon
-              points="9,18 39,16 48,22.5 39,30 10,31"
-              fill="#B38457"
-              stroke="#6B4728"
-              strokeWidth={1.3}
-              strokeLinejoin="round"
-            />
-            <Line x1={13} y1={21.5} x2={36} y2={20.5} stroke="#DFBD95" strokeOpacity={0.6} strokeWidth={1.3} strokeLinecap="round" />
-            <Line x1={14} y1={26.5} x2={33} y2={26} stroke="#7A5331" strokeOpacity={0.55} strokeWidth={1.1} strokeLinecap="round" />
-            {/* Grass tuft hugging base */}
-            <Path
-              d="M 16 48 L 20 40 L 24 48 M 31 48 L 35 41 L 39 48"
-              fill="none"
-              stroke="#5A834D"
-              strokeWidth={2.2}
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
+            {HAS_ELLIPSE && (
+              <Ellipse cx={29} cy={51.5} rx={16} ry={4.4} fill={ink} fillOpacity={0.26} />
+            )}
+            {/* Wooden upright post with sunlit left / shaded right cut-paper faces */}
+            {HAS_RECT && (
+              <>
+                <Rect x={25.5} y={13} width={7.5} height={37} rx={1.8} fill="#93653C" stroke="#6A4524" strokeOpacity={0.42} strokeWidth={0.85} />
+                <Rect x={29.5} y={13.5} width={3.3} height={36} rx={1} fill="#764D2A" />
+              </>
+            )}
+            {/* Sign plank cast shadow onto post */}
+            {HAS_POLYGON && (
+              <>
+                <Polygon
+                  points="8,21 41,17 51,23.5 41,31 9,33"
+                  fill={ink}
+                  fillOpacity={0.25}
+                  transform="translate(1.8, 3.4)"
+                />
+                {/* Crooked weathered arrow-plank */}
+                <Polygon
+                  points="8,21 41,17 51,23.5 41,31 9,33"
+                  fill="#B88756"
+                  stroke="#6F4927"
+                  strokeOpacity={0.44}
+                  strokeWidth={0.9}
+                  strokeLinejoin="round"
+                />
+                {/* Lower shaded wood plank bevel */}
+                <Polygon points="9,28.5 41,26.8 50,23.5 41,31 9,33" fill="#986A3E" />
+              </>
+            )}
+            {/* Subtle carved woodgrain highlights & nail pins */}
+            {HAS_LINE && (
+              <>
+                <Line x1={12} y1={23.5} x2={37} y2={20.8} stroke="#E9C9A0" strokeOpacity={0.72} strokeWidth={1.3} strokeLinecap="round" />
+                <Line x1={14} y1={27} x2={38} y2={25} stroke="#784F2B" strokeOpacity={0.46} strokeWidth={1.05} strokeLinecap="round" />
+                <Line x1={13} y1={30} x2={33} y2={28.5} stroke="#633F20" strokeOpacity={0.42} strokeWidth={0.95} strokeLinecap="round" />
+              </>
+            )}
+            {HAS_CIRCLE && (
+              <>
+                <Circle cx={28.2} cy={22.8} r={1.15} fill="#5C3B1E" />
+                <Circle cx={28.6} cy={27.8} r={1.15} fill="#5C3B1E" />
+              </>
+            )}
+            {/* Plump cut-paper grass tuft hugging base of signpost */}
+            {HAS_POLYGON && (
+              <>
+                <Polygon points="16,51 13,41 21,49 23,39 27,50 32,40 35,49 41,41 40,51" fill="#4B763D" />
+                <Polygon points="20,51 24,42 29,51 34,43 37,51" fill="#6F9D58" />
+              </>
+            )}
           </G>
         );
       }
       if (variant === 2) {
-        // Cut-paper bush + white paper daisies & peach buds (like t1_out_02 left meadow!)
+        // Hero scalloped 3D meadow bush crowned with lush layered white & blush-pink paper daisies (matches t1_out_02 lower-left!)
         return (
           <G>
-            <Ellipse cx={28} cy={48} rx={21} ry={4.6} fill={ink} fillOpacity={0.16} />
+            {renderLayeredBush(ink, '#386435', '#64934E', '#97C170', '#4C7C43')}
+            {/* Rising flower stems + broad cut-paper sage leaves */}
             <Path
-              d="M 9 46 C 8 36, 16 30, 22 33 C 25 25, 36 25, 40 33 C 46 33, 49 40, 46 46 Z"
-              fill="#628C53"
-              stroke="#4B6E3F"
-              strokeWidth={1.1}
+              d="M 24 45 Q 23 34 25 23 M 37 45 Q 39 38 41 31 M 14 45 Q 12 39 11 33"
+              fill="none"
+              stroke="#3F6B36"
+              strokeWidth={2.1}
+              strokeLinecap="round"
             />
-            <Path d="M 21 44 L 21 25 M 35 44 L 37 31 M 15 44 L 13 33" stroke="#4D7440" strokeWidth={1.8} strokeLinecap="round" />
-            {renderPaperDaisy(21, 23, 5.2, ink)}
-            {renderPaperDaisy(37, 30, 3.8, ink)}
-            <Circle cx={13} cy={31} r={2.8} fill="#EF9F88" stroke={PAPER.stickerWhite} strokeWidth={0.7} />
+            {HAS_ELLIPSE && (
+              <>
+                <Ellipse cx={20} cy={36} rx={4.6} ry={2.1} fill="#6F9F55" transform="rotate(-32 20 36)" />
+                <Ellipse cx={30} cy={35} rx={4.2} ry={1.9} fill="#81AF62" transform="rotate(26 30 35)" />
+                <Ellipse cx={43} cy={39} rx={3.8} ry={1.7} fill="#6D9B52" transform="rotate(-22 43 39)" />
+              </>
+            )}
+            {renderPaperFlower(25, 21, 6.6, ink, PAPER.stickerWhite, '#D7C8AE', 8)}
+            {renderPaperFlower(41, 30, 4.7, ink, PAPER.stickerWhite, '#D7C8AE', 7)}
+            {renderPaperFlower(11, 32, 3.6, ink, '#F4ACA0', '#D08074', 6)}
+            {HAS_CIRCLE && (
+              <Circle cx={17.5} cy={36.5} r={2.3} fill="#F6B8AC" />
+            )}
           </G>
         );
       }
-      // Paper-cut meadow trees cluster
+      if (variant === 3) {
+        // Borderless multi-tree cut-paper woodland cluster with folded sunlit/shaded canopies (matches t1_out_02 top-left/right!)
+        return (
+          <G>
+            {HAS_ELLIPSE && (
+              <Ellipse cx={30} cy={52.5} rx={23} ry={4.8} fill={ink} fillOpacity={0.24} />
+            )}
+            {/* Left mid sage tree */}
+            {HAS_RECT && (
+              <>
+                <Rect x={14.8} y={33} width={4.6} height={19} rx={1.4} fill="#8F643E" />
+                <Rect x={17.2} y={33} width={2.2} height={19} rx={1} fill="#714D2D" />
+              </>
+            )}
+            <Path
+              d="M 17 14 C 9 18, 7 34, 17 36 C 27 34, 25 18, 17 14 Z"
+              fill={ink}
+              fillOpacity={0.18}
+              transform="translate(1.4, 2.2)"
+            />
+            <Path d="M 17 14 C 9 18, 7 34, 17 36 C 27 34, 25 18, 17 14 Z" fill="#639354" />
+            <Path d="M 17 14 C 25 18, 27 34, 17 36 Z" fill="#4B7741" />
+
+            {/* Center tall woodland tree */}
+            {HAS_RECT && (
+              <>
+                <Rect x={28.2} y={28} width={5.4} height={24} rx={1.5} fill="#835935" />
+                <Rect x={31} y={28} width={2.6} height={24} rx={1} fill="#664325" />
+              </>
+            )}
+            <Path
+              d="M 30.8 6 C 20 12, 18 30, 30.8 33 C 43.6 30, 41.6 12, 30.8 6 Z"
+              fill={ink}
+              fillOpacity={0.2}
+              transform="translate(1.6, 2.5)"
+            />
+            <Path d="M 30.8 6 C 20 12, 18 30, 30.8 33 C 43.6 30, 41.6 12, 30.8 6 Z" fill="#528349" />
+            <Path d="M 30.8 6 C 41.6 12, 43.6 30, 30.8 33 Z" fill="#3E6939" />
+
+            {/* Right warm olive accent sapling */}
+            {HAS_RECT && (
+              <>
+                <Rect x={43.2} y={35} width={4.2} height={17} rx={1.2} fill="#936740" />
+                <Rect x={45.4} y={35} width={2} height={17} rx={0.9} fill="#764F2F" />
+              </>
+            )}
+            <Path
+              d="M 45.2 20 C 38.5 23, 37.5 36, 45.2 38 C 52.9 36, 51.9 23, 45.2 20 Z"
+              fill={ink}
+              fillOpacity={0.17}
+              transform="translate(1.2, 2)"
+            />
+            <Path d="M 45.2 20 C 38.5 23, 37.5 36, 45.2 38 C 52.9 36, 51.9 23, 45.2 20 Z" fill="#84AD5C" />
+            <Path d="M 45.2 20 C 51.9 23, 52.9 36, 45.2 38 Z" fill="#6A9148" />
+          </G>
+        );
+      }
+      // Variant 4: Standalone white & coral-pink meadow wildflower cluster with cut-paper leaves & grass tuft
       return (
         <G>
-          <Ellipse cx={28} cy={49} rx={16} ry={4} fill={ink} fillOpacity={0.17} />
-          <Rect x={16} y={32} width={5} height={17} rx={1.5} fill="#8C623D" />
-          <Ellipse cx={18.5} cy={27} rx={10} ry={12} fill="#6C995C" stroke="#4E7342" strokeWidth={1.1} />
-          <Rect x={33} y={29} width={5.5} height={20} rx={1.5} fill="#7B5333" />
-          <Ellipse cx={35.8} cy={22} rx={11.5} ry={14} fill="#5C874E" stroke="#44683A" strokeWidth={1.1} />
-          <Ellipse cx={33.5} cy={18} rx={4.5} ry={6.5} fill="#87B374" fillOpacity={0.55} />
+          {HAS_ELLIPSE && <Ellipse cx={30} cy={50.5} rx={17} ry={4.2} fill={ink} fillOpacity={0.22} />}
+          <Path
+            d="M 29 48 Q 25 36 20 26 M 30 48 Q 31 35 34 21 M 31 48 Q 37 39 42 32"
+            fill="none"
+            stroke="#446D38"
+            strokeWidth={2.1}
+            strokeLinecap="round"
+          />
+          {HAS_ELLIPSE && (
+            <>
+              <Ellipse cx={22} cy={40} rx={4.8} ry={2.1} fill="#6C9B52" transform="rotate(-34 22 40)" />
+              <Ellipse cx={37} cy={41} rx={4.5} ry={2.0} fill="#7EAA5E" transform="rotate(30 37 41)" />
+            </>
+          )}
+          {HAS_POLYGON && (
+            <>
+              <Polygon points="18,50 15,41 24,49 28,39 32,49 38,40 43,50" fill="#4D793F" />
+              <Polygon points="23,50 28,42 34,50 39,43 41,50" fill="#72A059" />
+            </>
+          )}
+          {renderPaperFlower(34, 20, 5.2, ink, '#F4A698', '#CF7B6E', 6)}
+          {renderPaperFlower(20, 26, 4.5, ink, PAPER.stickerWhite, '#D7C8AE', 7)}
+          {renderPaperFlower(42, 32, 3.8, ink, '#F7BCB0', '#D48376', 6)}
         </G>
       );
     }
 
     case 'woods': {
       if (variant === 0 || variant === 3) {
-        // Layered 3-tier cut-paper conifer pine
+        // Folded 3-tier origami conifer cluster (split light/shaded paper facets)
         return (
           <G>
-            <Ellipse cx={28} cy={50} rx={16} ry={4} fill={ink} fillOpacity={0.2} />
-            <Rect x={24} y={39} width={8} height={11} rx={1.5} fill="#7B563A" stroke="#533824" strokeWidth={1.2} />
-            <Polygon points="28,22 10,42 46,42" fill={ink} fillOpacity={0.14} transform="translate(1.5, 2.5)" />
-            <Polygon points="28,21 10,41 46,41" fill="#4E7C5D" stroke="#395E45" strokeWidth={1.2} strokeLinejoin="round" />
-            <Polygon points="28,12 14,31 42,31" fill={ink} fillOpacity={0.14} transform="translate(1.2, 2)" />
-            <Polygon points="28,11 14,30 42,30" fill="#5F906E" stroke="#446C51" strokeWidth={1.2} strokeLinejoin="round" />
-            <Polygon points="28,4 18,21 38,21" fill="#73A582" stroke="#527D5F" strokeWidth={1.2} strokeLinejoin="round" />
-            <Line x1={27} y1={7} x2={20} y2={19} stroke="#CDE6D2" strokeOpacity={0.6} strokeWidth={1.5} strokeLinecap="round" />
+            {HAS_ELLIPSE && <Ellipse cx={30} cy={52} rx={19} ry={4.5} fill={ink} fillOpacity={0.22} />}
+            {HAS_RECT && (
+              <>
+                <Rect x={25.5} y={40} width={9} height={12} rx={1.6} fill="#765034" stroke="#492F1C" strokeWidth={1.15} />
+                <Rect x={30} y={40.5} width={4.2} height={11} rx={1} fill="#573822" />
+              </>
+            )}
+            {HAS_POLYGON && (
+              <>
+                <Polygon points="30,22 10,43 50,43" fill={ink} fillOpacity={0.22} transform="translate(1.5, 3)" />
+                <Polygon points="30,21 10,42 30,42" fill="#528662" />
+                <Polygon points="30,21 50,42 30,42" fill="#3B6648" />
+
+                <Polygon points="30,12 14,32 46,32" fill={ink} fillOpacity={0.21} transform="translate(1.2, 2.6)" />
+                <Polygon points="30,11 14,31 30,31" fill="#669A75" />
+                <Polygon points="30,11 46,31 30,31" fill="#4B7959" />
+
+                <Polygon points="30,3 19,21 30,21" fill="#7BB08A" />
+                <Polygon points="30,3 41,21 30,21" fill="#5C8E6B" />
+              </>
+            )}
           </G>
         );
       }
       if (variant === 1) {
-        // Paper-cut woodland lantern post
+        // Woodland lantern post with warm golden glow
         return (
           <G>
-            <Ellipse cx={26} cy={50} rx={12} ry={3.5} fill={ink} fillOpacity={0.2} />
-            <Path d="M 21 50 L 21 15 L 36 15" stroke="#6B4F39" strokeWidth={4} strokeLinecap="round" strokeLinejoin="round" fill="none" />
-            <Circle cx={36} cy={25} r={10} fill={PAPER.goldLight} fillOpacity={0.34} />
-            <Rect x={31.5} y={19.5} width={9} height={11} rx={2} fill={PAPER.gold} stroke="#6E4E14" strokeWidth={1.4} />
-            <Polygon points="29,20 36,15 43,20" fill="#465466" stroke="#2D3744" strokeWidth={1.2} />
+            {HAS_ELLIPSE && <Ellipse cx={27} cy={52} rx={13} ry={3.8} fill={ink} fillOpacity={0.22} />}
+            <Path d="M 21 52 L 21 14 L 38 14" stroke="#664933" strokeWidth={4.4} strokeLinecap="round" strokeLinejoin="round" fill="none" />
+            {HAS_CIRCLE && <Circle cx={38} cy={25} r={11.5} fill={PAPER.goldLight} fillOpacity={0.38} />}
+            {HAS_RECT && <Rect x={33} y={19} width={10} height={12} rx={2.2} fill={PAPER.gold} stroke="#6E4E14" strokeWidth={1.4} />}
+            {HAS_POLYGON && <Polygon points="30,20 38,14 46,20" fill="#425161" stroke="#28323D" strokeWidth={1.2} />}
           </G>
         );
+      }
+      if (variant === 4) {
+        return renderLayeredBush(ink, '#325B41', '#5D906D', '#8DC09C', '#477657');
       }
       // Mossy kraft log + red-cap paper toadstools
       return (
         <G>
-          <Ellipse cx={28} cy={47} rx={20} ry={4.5} fill={ink} fillOpacity={0.18} />
-          <Rect x={8} y={35} width={37} height={12} rx={6} fill="#896446" stroke="#5C402B" strokeWidth={1.3} />
-          <Ellipse cx={43} cy={41} rx={4} ry={6} fill="#CEB08A" stroke="#6B4D33" strokeWidth={1.2} />
-          <Path d="M 13 36 Q 22 30 33 36" fill="#6F9F77" />
-          <Rect x={21} y={31} width={3.5} height={5} fill={PAPER.cream} />
-          <Path d="M 17 31 C 17 24, 28 24, 28 31 Z" fill="#C9523E" stroke="#7E2F23" strokeWidth={1.1} />
-          <Circle cx={21} cy={27.5} r={1.2} fill={PAPER.stickerWhite} />
-          <Circle cx={24.5} cy={29} r={1} fill={PAPER.stickerWhite} />
+          {HAS_ELLIPSE && <Ellipse cx={30} cy={49} rx={22} ry={4.8} fill={ink} fillOpacity={0.2} />}
+          {HAS_RECT && <Rect x={8} y={36} width={40} height={13} rx={6.5} fill="#845E40" stroke="#533824" strokeWidth={1.3} />}
+          {HAS_ELLIPSE && <Ellipse cx={45.5} cy={42.5} rx={4.2} ry={6.4} fill="#D4B790" stroke="#63452C" strokeWidth={1.2} />}
+          <Path d="M 13 37 Q 23 30 35 37" fill="#679A71" />
+          {HAS_RECT && <Rect x={22} y={31} width={4} height={6} fill={PAPER.cream} />}
+          <Path d="M 17 31.5 C 17 23.5, 30 23.5, 30 31.5 Z" fill="#C94C38" stroke="#7A2A1E" strokeWidth={1.15} />
+          {HAS_CIRCLE && (
+            <>
+              <Circle cx={21.5} cy={27.5} r={1.4} fill={PAPER.stickerWhite} />
+              <Circle cx={25.8} cy={29} r={1.1} fill={PAPER.stickerWhite} />
+            </>
+          )}
         </G>
       );
     }
 
     case 'canyon': {
       if (variant === 0 || variant === 3) {
-        // Stepped cut-paper sandstone mesa
+        // Faceted stepped cut-paper sandstone mesa
         return (
           <G>
-            <Ellipse cx={28} cy={48} rx={21} ry={4.5} fill={ink} fillOpacity={0.18} />
-            <Polygon points="7,47 14,19 40,19 49,47" fill="#CB7E4E" stroke="#854B29" strokeWidth={1.3} strokeLinejoin="round" />
-            <Polygon points="14,19 40,19 42,25 12,25" fill="#EAC096" />
-            <Line x1={12} y1={35} x2={44} y2={35} stroke="#A75F35" strokeWidth={2} strokeOpacity={0.65} />
+            {HAS_ELLIPSE && <Ellipse cx={30} cy={50} rx={23} ry={4.8} fill={ink} fillOpacity={0.2} />}
+            {HAS_POLYGON && (
+              <>
+                <Polygon points="6,49 14,18 44,18 53,49" fill="#C97948" stroke="#7E4322" strokeWidth={1.3} strokeLinejoin="round" />
+                <Polygon points="32,18 44,18 53,49 34,49" fill="#AA5E32" />
+                <Polygon points="14,18 44,18 46,24.5 12,24.5" fill="#F0C79C" />
+              </>
+            )}
+            {HAS_LINE && (
+              <>
+                <Line x1={12} y1={34} x2={47} y2={34} stroke="#8F4C26" strokeWidth={2} strokeOpacity={0.65} />
+                <Line x1={10} y1={41} x2={49} y2={41} stroke="#E4AF80" strokeWidth={1.4} strokeOpacity={0.55} />
+              </>
+            )}
           </G>
         );
       }
       if (variant === 1) {
-        // Cut-paper carved canyon arch
+        // Carved sandstone arch
         return (
           <G>
-            <Ellipse cx={28} cy={48} rx={20} ry={4.2} fill={ink} fillOpacity={0.18} />
+            {HAS_ELLIPSE && <Ellipse cx={30} cy={50} rx={22} ry={4.4} fill={ink} fillOpacity={0.2} />}
             <Path
-              d="M 8 47 L 11 23 C 14 13, 42 13, 45 23 L 48 47 L 37 47 L 35 31 C 34 25, 22 25, 21 31 L 19 47 Z"
-              fill="#C47444"
-              stroke="#7D4322"
-              strokeWidth={1.3}
+              d="M 8 49 L 11 23 C 14 12, 46 12, 49 23 L 52 49 L 40 49 L 38 32 C 37 25, 23 25, 22 32 L 20 49 Z"
+              fill="#C37040"
+              stroke="#7A3E1D"
+              strokeWidth={1.35}
               strokeLinejoin="round"
             />
-            <Path d="M 16 19 Q 28 14 39 19" stroke="#F6D5B0" strokeWidth={2} strokeLinecap="round" fill="none" />
+            <Path d="M 16 19 Q 30 13 43 19" stroke="#F7D8B4" strokeWidth={2.2} strokeLinecap="round" fill="none" />
+          </G>
+        );
+      }
+      if (variant === 4) {
+        // Cut-paper desert agave rosette
+        return (
+          <G>
+            {HAS_ELLIPSE && <Ellipse cx={30} cy={49} rx={16} ry={3.8} fill={ink} fillOpacity={0.18} />}
+            {HAS_POLYGON && (
+              <>
+                <Polygon points="30,48 12,33 24,42 18,22 29,39 30,17 34,39 44,23 37,42 49,33 32,48" fill="#6F8C58" stroke="#475D37" strokeWidth={1} strokeLinejoin="round" />
+                <Polygon points="30,48 24,33 30,42 36,33 31,48" fill="#8EA974" />
+              </>
+            )}
           </G>
         );
       }
       // Canyon cairn with glowing paper ember
       return (
         <G>
-          <Ellipse cx={28} cy={47} rx={17} ry={4.5} fill={ink} fillOpacity={0.18} />
-          <Polygon points="12,46 19,26 34,22 45,46" fill="#B56A3F" stroke="#733D20" strokeWidth={1.3} strokeLinejoin="round" />
-          <Polygon points="19,26 34,22 28,45" fill="#CF8356" fillOpacity={0.55} />
-          <Path d="M 26 44 L 30 36 L 27 31" stroke={PAPER.goldLight} strokeWidth={2.2} strokeLinecap="round" fill="none" />
+          {HAS_ELLIPSE && <Ellipse cx={30} cy={49} rx={18} ry={4.5} fill={ink} fillOpacity={0.2} />}
+          {HAS_POLYGON && (
+            <>
+              <Polygon points="12,48 20,25 36,21 48,48" fill="#B5663A" stroke="#71391C" strokeWidth={1.3} strokeLinejoin="round" />
+              <Polygon points="20,25 36,21 29,47" fill="#D58758" fillOpacity={0.62} />
+            </>
+          )}
+          <Path d="M 28 45 L 32 36 L 29 30" stroke={PAPER.goldLight} strokeWidth={2.4} strokeLinecap="round" fill="none" />
         </G>
       );
     }
 
     case 'peaks': {
       if (variant === 0 || variant === 3) {
-        // Origami snow-capped twin alpine peaks
+        // Twin origami snow-capped alpine peaks
         return (
           <G>
-            <Ellipse cx={28} cy={48} rx={21} ry={4.2} fill={ink} fillOpacity={0.16} />
-            <Polygon points="6,47 22,12 39,47" fill="#82A7C4" stroke="#4D6E8A" strokeWidth={1.2} strokeLinejoin="round" />
-            <Polygon points="22,12 22,47 39,47" fill="#6F94B3" />
-            <Polygon points="22,12 16,24 22,22 28,24" fill={PAPER.stickerWhite} />
-            <Polygon points="26,47 38,20 50,47" fill="#789DBD" stroke="#4A6B87" strokeWidth={1.2} strokeLinejoin="round" />
-            <Polygon points="38,20 34,28 38,26.5 42,28" fill={PAPER.stickerWhite} />
+            {HAS_ELLIPSE && <Ellipse cx={30} cy={50} rx={23} ry={4.5} fill={ink} fillOpacity={0.18} />}
+            {HAS_POLYGON && (
+              <>
+                <Polygon points="5,49 23,11 41,49" fill="#86ADC9" stroke="#486985" strokeWidth={1.25} strokeLinejoin="round" />
+                <Polygon points="23,11 23,49 41,49" fill="#6A92B2" />
+                <Polygon points="23,11 16,25 23,22 30,25" fill={PAPER.stickerWhite} />
+                <Polygon points="27,49 40,20 54,49" fill="#78A0BE" stroke="#466782" strokeWidth={1.2} strokeLinejoin="round" />
+                <Polygon points="40,20 40,49 54,49" fill="#5D84A5" />
+                <Polygon points="40,20 35,29 40,27 45,29" fill={PAPER.stickerWhite} />
+              </>
+            )}
           </G>
         );
       }
@@ -357,21 +621,34 @@ function renderBiomeProp(biomeId: BiomeId, variant: number, ink: string): React.
         // Frosted cut-paper evergreen
         return (
           <G>
-            <Ellipse cx={28} cy={49} rx={14} ry={3.8} fill={ink} fillOpacity={0.16} />
-            <Rect x={24.5} y={40} width={7} height={9} rx={1.5} fill="#768B9C" />
-            <Polygon points="28,20 11,41 45,41" fill="#698FA9" stroke="#45657D" strokeWidth={1.2} strokeLinejoin="round" />
-            <Polygon points="28,8 16,28 40,28" fill="#80A5C0" stroke="#4E718B" strokeWidth={1.2} strokeLinejoin="round" />
-            <Path d="M 22 17 L 28 9 L 34 17 Q 28 15 22 17 Z" fill={PAPER.stickerWhite} />
+            {HAS_ELLIPSE && <Ellipse cx={30} cy={51} rx={15} ry={4} fill={ink} fillOpacity={0.18} />}
+            {HAS_RECT && <Rect x={26} y={41} width={8} height={10} rx={1.6} fill="#72889A" />}
+            {HAS_POLYGON && (
+              <>
+                <Polygon points="30,20 11,42 30,42" fill="#6C95B0" />
+                <Polygon points="30,20 49,42 30,42" fill="#547B96" />
+                <Polygon points="30,20 11,42 49,42" fill="none" stroke="#3E6078" strokeWidth={1.2} strokeLinejoin="round" />
+                <Polygon points="30,7 16,28 30,28" fill="#84ACC7" />
+                <Polygon points="30,7 44,28 30,28" fill="#6790AC" />
+                <Polygon points="30,7 16,28 44,28" fill="none" stroke="#456A84" strokeWidth={1.2} strokeLinejoin="round" />
+              </>
+            )}
+            <Path d="M 23 17 L 30 8 L 37 17 Q 30 15 23 17 Z" fill={PAPER.stickerWhite} />
           </G>
         );
       }
-      // Faceted alpine paper ice crystals
+      // Faceted alpine paper ice crystal cluster
       return (
         <G>
-          <Ellipse cx={28} cy={48} rx={15} ry={3.8} fill={ink} fillOpacity={0.16} />
-          <Polygon points="22,47 18,25 27,10 35,25 32,47" fill="#9BC6E8" stroke="#537E9F" strokeWidth={1.2} strokeLinejoin="round" />
-          <Polygon points="27,10 20,25 27,45" fill="#EBF6FF" fillOpacity={0.7} />
-          <Polygon points="34,47 36,30 43,22 46,32 42,47" fill="#7DAFD6" stroke="#4C7494" strokeWidth={1.1} strokeLinejoin="round" />
+          {HAS_ELLIPSE && <Ellipse cx={30} cy={50} rx={17} ry={4} fill={ink} fillOpacity={0.18} />}
+          {HAS_POLYGON && (
+            <>
+              <Polygon points="22,49 18,24 28,9 37,24 33,49" fill="#9BC8EA" stroke="#4B779A" strokeWidth={1.25} strokeLinejoin="round" />
+              <Polygon points="28,9 20,24 28,47" fill="#EFF8FF" fillOpacity={0.76} />
+              <Polygon points="35,49 38,29 46,20 49,31 44,49" fill="#79ADD6" stroke="#476F90" strokeWidth={1.15} strokeLinejoin="round" />
+              <Polygon points="15,49 12,33 19,25 22,36 20,49" fill="#84B8E0" stroke="#476F90" strokeWidth={1.1} strokeLinejoin="round" />
+            </>
+          )}
         </G>
       );
     }
@@ -382,10 +659,14 @@ function renderBiomeProp(biomeId: BiomeId, variant: number, ink: string): React.
         // Floating star-stone origami monolith with golden paper rune
         return (
           <G>
-            <Ellipse cx={28} cy={49} rx={13} ry={3.5} fill={ink} fillOpacity={0.18} />
-            <Polygon points="28,8 40,21 36,40 28,45 20,40 16,21" fill="#8778B8" stroke="#50427E" strokeWidth={1.3} strokeLinejoin="round" />
-            <Polygon points="28,8 16,21 28,28" fill="#B5A9DE" fillOpacity={0.62} />
-            <Polygon points="28,18 31,24 28,30 25,24" fill={PAPER.goldLight} />
+            {HAS_ELLIPSE && <Ellipse cx={30} cy={51} rx={14} ry={3.8} fill={ink} fillOpacity={0.22} />}
+            {HAS_POLYGON && (
+              <>
+                <Polygon points="30,7 43,21 38,42 30,47 22,42 17,21" fill="#8574B8" stroke="#4B3C7A" strokeWidth={1.3} strokeLinejoin="round" />
+                <Polygon points="30,7 17,21 30,29" fill="#B9ADE2" fillOpacity={0.68} />
+                <Polygon points="30,18 33.5,24.5 30,31 26.5,24.5" fill={PAPER.goldLight} />
+              </>
+            )}
           </G>
         );
       }
@@ -393,30 +674,34 @@ function renderBiomeProp(biomeId: BiomeId, variant: number, ink: string): React.
         // Cut-paper stone observatory arch
         return (
           <G>
-            <Ellipse cx={28} cy={48} rx={19} ry={4} fill={ink} fillOpacity={0.18} />
+            {HAS_ELLIPSE && <Ellipse cx={30} cy={50} rx={20} ry={4.2} fill={ink} fillOpacity={0.2} />}
             <Path
-              d="M 11 47 L 11 26 A 17 17 0 0 1 45 26 L 45 47 L 36 47 L 36 27 A 8 8 0 0 0 20 27 L 20 47 Z"
-              fill="#9284C1"
-              stroke="#534680"
+              d="M 11 49 L 11 26 A 19 19 0 0 1 49 26 L 49 49 L 39 49 L 39 27 A 9 9 0 0 0 21 27 L 21 49 Z"
+              fill="#9081C2"
+              stroke="#4D407C"
               strokeWidth={1.3}
               strokeLinejoin="round"
             />
-            <Polygon points="28,20 30,25 35,27 30,29 28,34 26,29 21,27 26,25" fill={PAPER.goldLight} />
+            {HAS_POLYGON && (
+              <Polygon points="30,20 32.2,25.5 37.8,27.5 32.2,29.5 30,35 27.8,29.5 22.2,27.5 27.8,25.5" fill={PAPER.goldLight} />
+            )}
           </G>
         );
       }
       // Cut-paper gold star & sparkle burst
       return (
         <G>
-          <Circle cx={28} cy={28} r={14} fill="#E4DCF8" fillOpacity={0.42} />
-          <Polygon
-            points="28,12 31.5,22 42,25.5 31.5,29 28,39 24.5,29 14,25.5 24.5,22"
-            fill={PAPER.gold}
-            stroke={PAPER.goldEdge}
-            strokeWidth={1}
-            strokeLinejoin="round"
-          />
-          <Circle cx={41} cy={15} r={2.4} fill={PAPER.stickerWhite} />
+          {HAS_CIRCLE && <Circle cx={30} cy={29} r={15} fill="#E7DFFA" fillOpacity={0.44} />}
+          {HAS_POLYGON && (
+            <Polygon
+              points="30,11 33.8,22 45,25.8 33.8,29.6 30,40.5 26.2,29.6 15,25.8 26.2,22"
+              fill={PAPER.gold}
+              stroke={PAPER.goldEdge}
+              strokeWidth={1.1}
+              strokeLinejoin="round"
+            />
+          )}
+          {HAS_CIRCLE && <Circle cx={44} cy={15} r={2.6} fill={PAPER.stickerWhite} />}
         </G>
       );
     }
@@ -432,8 +717,12 @@ function renderSkyEmblem(biomeId: BiomeId, ink: string): React.ReactNode {
       const haloFill = biomeId === 'canyon' ? '#F9D8B5' : '#FDF0B8';
       return (
         <G>
-          <Circle cx={36} cy={30} r={22} fill={haloFill} fillOpacity={0.55} />
-          <Circle cx={36} cy={30} r={14} fill={sunFill} stroke={ink} strokeOpacity={0.28} strokeWidth={1.4} />
+          {HAS_CIRCLE && (
+            <>
+              <Circle cx={36} cy={30} r={22} fill={haloFill} fillOpacity={0.5} />
+              <Circle cx={36} cy={30} r={14} fill={sunFill} stroke={ink} strokeOpacity={0.28} strokeWidth={1.4} />
+            </>
+          )}
           <Path d="M 29 24 A 9 9 0 0 1 39 20" stroke={PAPER.stickerWhite} strokeWidth={2.2} strokeLinecap="round" fill="none" strokeOpacity={0.85} />
         </G>
       );
@@ -441,13 +730,15 @@ function renderSkyEmblem(biomeId: BiomeId, ink: string): React.ReactNode {
     case 'summit':
       return (
         <G>
-          <Path d="M 10 38 Q 25 32 39 22" stroke={PAPER.goldLight} strokeWidth={3.2} strokeLinecap="round" fill="none" strokeOpacity={0.68} />
-          <Polygon
-            points="42,11 45,19 53,22 45,25 42,33 39,25 31,22 39,19"
-            fill={PAPER.gold}
-            stroke={PAPER.goldEdge}
-            strokeWidth={1.1}
-          />
+          <Path d="M 10 38 Q 25 32 39 22" stroke={PAPER.goldLight} strokeWidth={3.2} strokeLinecap="round" fill="none" strokeOpacity={0.72} />
+          {HAS_POLYGON && (
+            <Polygon
+              points="42,11 45,19 53,22 45,25 42,33 39,25 31,22 39,19"
+              fill={PAPER.gold}
+              stroke={PAPER.goldEdge}
+              strokeWidth={1.1}
+            />
+          )}
         </G>
       );
     case 'woods':
@@ -458,7 +749,7 @@ function renderSkyEmblem(biomeId: BiomeId, ink: string): React.ReactNode {
           <Path
             d="M 14 36 C 8 36, 8 27, 15 26 C 17 19, 28 18, 32 24 C 39 23, 44 29, 41 36 Z"
             fill={ink}
-            fillOpacity={0.12}
+            fillOpacity={0.14}
             transform="translate(1.5, 2.5)"
           />
           <Path
@@ -475,7 +766,7 @@ function renderSkyEmblem(biomeId: BiomeId, ink: string): React.ReactNode {
 }
 
 /**
- * Layered cut-paper stitched-hill biome backdrop for one region of the Adventure Map.
+ * Layered cut-paper stitched-hill biome diorama backdrop for one region of the Adventure Map.
  */
 export const BiomeScenery: React.FC<BiomeSceneryProps> = memo(function BiomeScenery({
   biome,
@@ -489,15 +780,50 @@ export const BiomeScenery: React.FC<BiomeSceneryProps> = memo(function BiomeScen
   const pal = BIOME_PALETTES[biome.id] ?? BIOME_PALETTES.meadow;
   const skyGradId = `bs-sky-${biome.id}-${uid}`;
   const hillGradId = `bs-hill-${biome.id}-${uid}`;
+  const hillDepthId = `bs-depth-${biome.id}-${uid}`;
 
-  // Build 5 overlapping organic cut-paper rolling hills sweeping down the band
-  const hillConfigs: readonly { y: number; leftPeak: number; rightPeak: number; fill: string }[] = [
-    { y: safeH * 0.14, leftPeak: -26, rightPeak: 18, fill: pal.hills[0] },
-    { y: safeH * 0.31, leftPeak: 24, rightPeak: -30, fill: pal.hills[1] },
-    { y: safeH * 0.50, leftPeak: -34, rightPeak: 22, fill: pal.hills[2] },
-    { y: safeH * 0.69, leftPeak: 28, rightPeak: -26, fill: pal.hills[3] },
-    { y: safeH * 0.86, leftPeak: -22, rightPeak: 24, fill: pal.hills[4] },
-  ];
+  // Height-proportional overlapping asymmetric cut-paper hill strata (~1 ridge every 98px so every viewport shows 5-6 lush strata!)
+  const hillCount = Math.max(5, Math.min(18, Math.round(safeH / 98)));
+  const hillConfigs = Array.from({ length: hillCount }, (_, idx) => {
+    const frac = (idx + 0.55) / (hillCount + 0.35);
+    const baseY = safeH * frac;
+    const sweepRight = idx % 2 === 0;
+    const slope = Math.min(44, Math.max(24, safeW * 0.088));
+    return {
+      yStart: baseY + (sweepRight ? -slope * 0.55 : slope * 0.55),
+      yMid: baseY + (sweepRight ? slope * 0.32 : -slope * 0.32),
+      yEnd: baseY + (sweepRight ? -slope * 0.45 : slope * 0.45),
+      c1Lift: sweepRight ? -38 : 34,
+      c2Lift: sweepRight ? 34 : -38,
+      fill: pal.hills[idx % pal.hills.length],
+    };
+  });
+
+  // Height-proportional hillside props & accents so tall 10-battle biomes never look barren
+  const propCount = Math.max(8, Math.min(22, Math.round(safeH / 76)));
+  const propItems = Array.from({ length: propCount }, (_, idx) => {
+    const [xf, sc, variant] = PROP_PATTERN[idx % PROP_PATTERN.length];
+    // Pin signpost (`variant === 1`) gently away from top edge; distribute smoothly vertically
+    const yf = (idx + 0.5) / (propCount + 0.25);
+    return { xf, yf, scale: sc, variant };
+  });
+
+  const accentCount = Math.max(10, Math.min(26, Math.round(safeH / 64)));
+  const accentItems = Array.from({ length: accentCount }, (_, idx) => {
+    const [xf, kind, sc] = ACCENT_PATTERN[idx % ACCENT_PATTERN.length];
+    const yf = (idx + 0.42) / (accentCount + 0.2);
+    return { xf, yf, kind, sc };
+  });
+
+  if (!HAS_SVG) {
+    return (
+      <View
+        pointerEvents="none"
+        style={[StyleSheet.absoluteFill, { backgroundColor: pal.skyMid }]}
+        testID={`biome-scenery-${biome.id}`}
+      />
+    );
+  }
 
   return (
     <View
@@ -506,55 +832,104 @@ export const BiomeScenery: React.FC<BiomeSceneryProps> = memo(function BiomeScen
       testID={`biome-scenery-${biome.id}`}
     >
       <Svg width={safeW} height={safeH} viewBox={`0 0 ${safeW} ${safeH}`}>
-        <Defs>
-          <LinearGradient id={skyGradId} x1="0" y1="0" x2="0" y2="1">
-            <Stop offset="0" stopColor={pal.skyTop} stopOpacity={1} />
-            <Stop offset="0.55" stopColor={pal.skyMid} stopOpacity={1} />
-            <Stop offset="1" stopColor={pal.skyBot} stopOpacity={1} />
-          </LinearGradient>
-          <LinearGradient id={hillGradId} x1="0.15" y1="0" x2="0.85" y2="1">
-            <Stop offset="0" stopColor={PAPER.stickerWhite} stopOpacity={0.22} />
-            <Stop offset="0.55" stopColor={pal.hills[2]} stopOpacity={0.08} />
-            <Stop offset="1" stopColor={pal.shadow} stopOpacity={0.14} />
-          </LinearGradient>
-        </Defs>
+        {HAS_GRADIENT && (
+          <Defs>
+            <LinearGradient id={skyGradId} x1="0" y1="0" x2="0" y2="1">
+              <Stop offset="0" stopColor={pal.skyTop} stopOpacity={1} />
+              <Stop offset="0.55" stopColor={pal.skyMid} stopOpacity={1} />
+              <Stop offset="1" stopColor={pal.skyBot} stopOpacity={1} />
+            </LinearGradient>
+            <LinearGradient id={hillGradId} x1="0.1" y1="0" x2="0.85" y2="1">
+              <Stop offset="0" stopColor={PAPER.stickerWhite} stopOpacity={0.22} />
+              <Stop offset="0.48" stopColor={pal.hills[2]} stopOpacity={0.04} />
+              <Stop offset="1" stopColor={pal.shadow} stopOpacity={0.18} />
+            </LinearGradient>
+            <LinearGradient id={hillDepthId} x1="0" y1="0" x2="0" y2="1">
+              <Stop offset="0" stopColor={PAPER.stickerWhite} stopOpacity={0.18} />
+              <Stop offset="0.16" stopColor={PAPER.stickerWhite} stopOpacity={0} />
+              <Stop offset="1" stopColor={pal.shadow} stopOpacity={0.14} />
+            </LinearGradient>
+          </Defs>
+        )}
 
         {/* Matte paper backdrop wash */}
-        <Rect x={0} y={0} width={safeW} height={safeH} fill={`url(#${skyGradId})`} />
+        {HAS_RECT && (
+          <Rect
+            x={0}
+            y={0}
+            width={safeW}
+            height={safeH}
+            fill={HAS_GRADIENT ? `url(#${skyGradId})` : pal.skyMid}
+          />
+        )}
 
-        {/* Overlapping layered cut-paper rolling hills with soft cast drop shadows & stitched crests */}
+        {/* 2 soft die-cut paper clouds drifting gently in the upper biome sky */}
+        <G opacity={0.9}>
+          <Path
+            d={`M ${Math.round(safeW * 0.12)} 34 C ${Math.round(safeW * 0.12)} 25, ${Math.round(safeW * 0.17)} 22, ${Math.round(safeW * 0.21)} 26 C ${Math.round(safeW * 0.24)} 17, ${Math.round(safeW * 0.32)} 17, ${Math.round(safeW * 0.35)} 26 C ${Math.round(safeW * 0.39)} 25, ${Math.round(safeW * 0.42)} 30, ${Math.round(safeW * 0.41)} 36 Z`}
+            fill={pal.shadow}
+            fillOpacity={0.14}
+            transform="translate(1.5, 3)"
+          />
+          <Path
+            d={`M ${Math.round(safeW * 0.12)} 34 C ${Math.round(safeW * 0.12)} 25, ${Math.round(safeW * 0.17)} 22, ${Math.round(safeW * 0.21)} 26 C ${Math.round(safeW * 0.24)} 17, ${Math.round(safeW * 0.32)} 17, ${Math.round(safeW * 0.35)} 26 C ${Math.round(safeW * 0.39)} 25, ${Math.round(safeW * 0.42)} 30, ${Math.round(safeW * 0.41)} 36 Z`}
+            fill="#FBF6EA"
+            stroke="#DFD2BC"
+            strokeWidth={1}
+          />
+          <Path
+            d={`M ${Math.round(safeW * 0.56)} 46 C ${Math.round(safeW * 0.56)} 38, ${Math.round(safeW * 0.61)} 35, ${Math.round(safeW * 0.65)} 39 C ${Math.round(safeW * 0.68)} 31, ${Math.round(safeW * 0.76)} 31, ${Math.round(safeW * 0.79)} 39 C ${Math.round(safeW * 0.83)} 38, ${Math.round(safeW * 0.86)} 43, ${Math.round(safeW * 0.85)} 48 Z`}
+            fill={pal.shadow}
+            fillOpacity={0.13}
+            transform="translate(1.5, 3)"
+          />
+          <Path
+            d={`M ${Math.round(safeW * 0.56)} 46 C ${Math.round(safeW * 0.56)} 38, ${Math.round(safeW * 0.61)} 35, ${Math.round(safeW * 0.65)} 39 C ${Math.round(safeW * 0.68)} 31, ${Math.round(safeW * 0.76)} 31, ${Math.round(safeW * 0.79)} 39 C ${Math.round(safeW * 0.83)} 38, ${Math.round(safeW * 0.86)} 43, ${Math.round(safeW * 0.85)} 48 Z`}
+            fill="#FBF6EA"
+            stroke="#DFD2BC"
+            strokeWidth={1}
+          />
+        </G>
+
+        {/* Overlapping borderless matte cut-paper rolling hills with deep directional cast shadows & whisper-soft contour stitching */}
         {hillConfigs.map((h, idx) => {
-          const y0 = Math.round(h.y);
-          const c1x = Math.round(safeW * 0.28);
-          const c1y = Math.round(y0 + h.leftPeak);
+          const y0 = Math.round(h.yStart);
+          const c1x = Math.round(safeW * 0.27);
+          const c1y = Math.round(y0 + h.c1Lift);
           const midX = Math.round(safeW * 0.52);
-          const midY = Math.round(y0 + (idx % 2 === 0 ? 6 : -6));
-          const c2x = Math.round(safeW * 0.78);
-          const c2y = Math.round(y0 + h.rightPeak);
-          const endY = Math.round(y0 + (idx % 2 === 0 ? -12 : 12));
+          const midY = Math.round(h.yMid);
+          const c2x = Math.round(safeW * 0.77);
+          const c2y = Math.round(h.yEnd + h.c2Lift);
+          const endY = Math.round(h.yEnd);
 
-          const crestD = `M -8 ${y0} Q ${c1x} ${c1y}, ${midX} ${midY} Q ${c2x} ${c2y}, ${safeW + 8} ${endY}`;
-          const fillD = `${crestD} L ${safeW + 8} ${safeH + 8} L -8 ${safeH + 8} Z`;
-          const stitchD = `M -4 ${y0 + 5.5} Q ${c1x} ${c1y + 5.5}, ${midX} ${midY + 5.5} Q ${c2x} ${c2y + 5.5}, ${safeW + 4} ${endY + 5.5}`;
+          const crestD = `M -10 ${y0} Q ${c1x} ${c1y}, ${midX} ${midY} Q ${c2x} ${c2y}, ${safeW + 10} ${endY}`;
+          const fillD = `${crestD} L ${safeW + 10} ${safeH + 10} L -10 ${safeH + 10} Z`;
+          const stitchD = `M -6 ${y0 + 6} Q ${c1x} ${c1y + 6}, ${midX} ${midY + 6} Q ${c2x} ${c2y + 6}, ${safeW + 6} ${endY + 6}`;
 
           return (
             <G key={idx}>
-              {/* Soft tabletop shadow cast by this cut-paper hill onto the plane beneath */}
-              <Path d={fillD} fill={pal.shadow} fillOpacity={0.13} transform="translate(0, -3.5)" />
-              {/* Solid matte cut-paper hill sheet */}
+              {/* Soft multi-pass warm olive-brown cast shadow thrown onto the hill layer beneath */}
+              <Path d={fillD} fill={pal.shadow} fillOpacity={0.09} transform="translate(0, -10)" />
+              <Path d={fillD} fill={pal.shadow} fillOpacity={0.16} transform="translate(0, -5.5)" />
+              <Path d={fillD} fill={pal.shadow} fillOpacity={0.28} transform="translate(0, -2.2)" />
+
+              {/* Solid matte cut-paper hill sheet (zero stark white outer outline!) */}
               <Path d={fillD} fill={h.fill} />
-              {/* Warm overhead sunlight & shadow paper-plane shading */}
-              <Path d={fillD} fill={`url(#${hillGradId})`} />
-              {/* Subtle top-edge paper catchlight */}
-              <Path d={crestD} fill="none" stroke={PAPER.stickerWhite} strokeOpacity={0.34} strokeWidth={1.3} />
-              {/* Saddle-stitched dashed thread seam tracing inside the hill ridge */}
+              {/* Warm sunlit top-left to shaded lower-right cardstock paper modeling */}
+              {HAS_GRADIENT && (
+                <>
+                  <Path d={fillD} fill={`url(#${hillGradId})`} />
+                  <Path d={fillD} fill={`url(#${hillDepthId})`} />
+                </>
+              )}
+              {/* Whisper-subtle low-contrast paper-stitch contour thread */}
               <Path
                 d={stitchD}
                 fill="none"
                 stroke={pal.stitch}
-                strokeOpacity={0.68}
-                strokeWidth={1.3}
-                strokeDasharray="5 4"
+                strokeOpacity={0.24}
+                strokeWidth={1.05}
+                strokeDasharray="4.5 4.8"
                 strokeLinecap="round"
               />
             </G>
@@ -566,41 +941,68 @@ export const BiomeScenery: React.FC<BiomeSceneryProps> = memo(function BiomeScen
           {renderSkyEmblem(biome.id, pal.shadow)}
         </G>
 
-        {/* Quiet origami rocks & grass tufts giving hills tactile rhythm */}
-        {ACCENT_SLOTS.map(([xf, yf, kind, sc], idx) => {
+        {/* Faceted 3D origami rocks/pebbles & plump multi-blade cut-paper grass tufts */}
+        {accentItems.map(({ xf, yf, kind, sc }, idx) => {
           const ax = Math.round(xf * safeW);
           const ay = Math.round(yf * safeH);
           if (kind === 'rock') {
             return (
-              <G key={`acc-${idx}`} opacity={0.78} transform={`translate(${ax}, ${ay}) scale(${sc})`}>
-                <Ellipse cx={1} cy={5.5} rx={10} ry={2.8} fill={pal.shadow} fillOpacity={0.16} />
-                <Polygon points="-9,5 -3,-4 6,-2 10,5" fill={pal.rockLight} stroke={pal.shadow} strokeOpacity={0.28} strokeWidth={0.8} strokeLinejoin="round" />
-                <Polygon points="-3,-4 6,-2 2,5 -9,5" fill={pal.rockDark} fillOpacity={0.45} />
+              <G key={`acc-${idx}`} opacity={0.94} transform={`translate(${ax}, ${ay}) scale(${sc})`}>
+                {HAS_ELLIPSE && (
+                  <Ellipse cx={1.5} cy={5.8} rx={12.5} ry={3.4} fill={pal.shadow} fillOpacity={0.24} />
+                )}
+                {HAS_POLYGON && (
+                  <>
+                    {/* Base faceted origami pebble body (borderless matte folded cardstock) */}
+                    <Polygon
+                      points="-11,5 -5,-5 5,-3.5 12,4.5 3,6.5"
+                      fill={pal.rockLit}
+                      stroke={pal.shadow}
+                      strokeOpacity={0.14}
+                      strokeWidth={0.55}
+                      strokeLinejoin="round"
+                    />
+                    {/* Mid angled right facet */}
+                    <Polygon points="-5,-5 5,-3.5 12,4.5 3,6.5 -1,1" fill={pal.rockMid} />
+                    {/* Deep lower-left shaded origami crease facet */}
+                    <Polygon points="-11,5 -1,1 3,6.5" fill={pal.rockShade} />
+                  </>
+                )}
               </G>
             );
           }
           return (
-            <G key={`acc-${idx}`} opacity={0.75} transform={`translate(${ax}, ${ay}) scale(${sc})`}>
-              <Path
-                d="M -7 4 L -4 -4 L -1 4 M 0 4 L 3 -5 L 6 4 M 5 4 L 8 -2 L 10 4"
-                fill="none"
-                stroke={pal.tuft}
-                strokeWidth={1.9}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
+            <G key={`acc-${idx}`} opacity={0.92} transform={`translate(${ax}, ${ay}) scale(${sc})`}>
+              {HAS_ELLIPSE && (
+                <Ellipse cx={0.5} cy={4.6} rx={9.5} ry={2.4} fill={pal.shadow} fillOpacity={0.18} />
+              )}
+              {HAS_POLYGON ? (
+                <>
+                  <Polygon points="-8,4 -11,-4 -4,4 -5,-8 -0.5,4 3,-9 4.5,4 10,-4 8,4" fill={pal.tuftDark} />
+                  <Polygon points="-4,4 -1.5,-6 2,4 6,-4 5.5,4" fill={pal.tuftLight} />
+                </>
+              ) : (
+                <Path
+                  d="M -7 4 L -4 -4 L -1 4 M 0 4 L 3 -5 L 6 4 M 5 4 L 8 -2 L 10 4"
+                  fill="none"
+                  stroke={pal.tuftDark}
+                  strokeWidth={2}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              )}
             </G>
           );
         })}
 
-        {/* Layered cut-paper storybook props hugging the left & right margins */}
-        {PROP_SLOTS.map(([xf, yf, scale, variant], i) => {
-          const px = Math.round(xf * safeW - 28 * scale);
-          const py = Math.round(yf * safeH - 28 * scale);
+        {/* Layered 3D cut-paper diorama props hugging left & right hills (strictly clear of road nodes) */}
+        {propItems.map(({ xf, yf, scale, variant }, i) => {
+          const px = Math.round(xf * safeW - 30 * scale);
+          const py = Math.round(yf * safeH - 30 * scale);
           return (
             <G
               key={i}
-              opacity={0.86}
+              opacity={0.96}
               transform={`translate(${px}, ${py}) scale(${scale})`}
             >
               {renderBiomeProp(biome.id, variant, pal.shadow)}

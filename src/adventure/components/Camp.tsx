@@ -21,6 +21,7 @@ import Animated, {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Icon, { type IconName } from '@/components/Icon';
 import {
+  CraftIcon,
   ManilaTabs,
   PaperRibbon,
   PaperSticker,
@@ -28,6 +29,7 @@ import {
   PaperTextureLayer,
   StitchedButton,
   WashiTape,
+  type CraftIconName,
   type ManilaTabItem,
 } from '@/components/papercraft';
 import { useScreenTransition } from '@/components/ScreenTransition';
@@ -67,7 +69,7 @@ import { UNDERSTUDY_ID } from '../data/adventureWeapons';
 import { getArmoryWeapon } from '../data/armory';
 import { WEAPON_ROLES, weaponRole } from '../data/weaponRoles';
 import { unlockHint } from '../data/rewards';
-import { CageBarsSvg, CagePadlockSvg, GoldenKeyArt } from './RescueArt';
+import { CageBarsSvg, CagePadlockSvg } from './RescueArt';
 import {
   availableStars,
   fighterStarsSpent,
@@ -151,12 +153,12 @@ const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 export type CampTab = 'fighters' | 'armory' | 'workshop' | 'bounties' | 'history';
 
 /** The sections of Camp, in menu order. */
-const SECTIONS: { id: CampTab; title: string; icon: IconName }[] = [
-  { id: 'fighters', title: 'Fighters', icon: 'lorc/tree-branch' },
-  { id: 'armory', title: 'Armory', icon: 'lorc/gems' },
-  { id: 'workshop', title: 'Workshop', icon: 'lorc/gear-hammer' },
-  { id: 'bounties', title: 'Bounties', icon: 'lorc/trophy' },
-  { id: 'history', title: 'History', icon: 'delapouite/scroll-quill' },
+const SECTIONS: { id: CampTab; title: string; icon: IconName; craftIcon: CraftIconName }[] = [
+  { id: 'fighters', title: 'Fighters', icon: 'lorc/tree-branch', craftIcon: 'star' },
+  { id: 'armory', title: 'Armory', icon: 'lorc/gems', craftIcon: 'swords' },
+  { id: 'workshop', title: 'Workshop', icon: 'lorc/gear-hammer', craftIcon: 'gear' },
+  { id: 'bounties', title: 'Bounties', icon: 'lorc/trophy', craftIcon: 'trophy' },
+  { id: 'history', title: 'History', icon: 'delapouite/scroll-quill', craftIcon: 'book' },
 ];
 
 const LOADOUT_TABS: ReadonlySet<CampTab> = new Set(['fighters', 'armory', 'workshop']);
@@ -687,15 +689,17 @@ const Camp: React.FC<Props> = ({
                     size="sm"
                     variant="gold"
                     testID={`camp-buy-upgrade-${u.id}`}
-                    label={`${cost}¢`}
-                    icon="lorc/crown-coin"
+                    accessibilityLabel={`${cost}¢`}
                     disabled={!canBuyUpgrade(save, u.id)}
                     onPress={() => {
                       sfx('unlock');
                       if (isSpotlightFirstBuy) spotlight?.notifyTargetActivated('workshop:first-buyable');
                       onChange(buyUpgrade(save, u.id));
                     }}
-                  />
+                  >
+                    <CraftIcon name="coin" size={15} />
+                    <Text numberOfLines={1} style={st.buyCoinBtnText}>{cost}¢</Text>
+                  </StitchedButton>
                 </SpotlightTarget>
               ) : (
                 <View style={st.maxedBadge}>
@@ -969,7 +973,10 @@ const Camp: React.FC<Props> = ({
                 <View pointerEvents="none" style={st.backStitch} />
                 <Icon name="ui/back-arrow" size={18} color={INK} noShadow />
               </TouchableOpacity>
-              <Text style={st.title} numberOfLines={1}>{(section?.title ?? 'Camp').toUpperCase()}</Text>
+              <View style={st.titleRow}>
+                {tab === null && <CraftIcon name="campfire" size={22} sticker />}
+                <Text style={st.title} numberOfLines={1}>{(section?.title ?? 'Camp').toUpperCase()}</Text>
+              </View>
               {showTestLoadoutBtn && (
                 <TouchableOpacity
                   testID="camp-test-loadout"
@@ -980,7 +987,7 @@ const Camp: React.FC<Props> = ({
                   accessibilityRole="button"
                   accessibilityLabel="Practice in Training Arena"
                 >
-                  <Icon name="lorc/target-dummy" size={13} color={INK} noShadow />
+                  <CraftIcon name="target" size={15} />
                   <Text style={st.testLoadoutText} numberOfLines={1}>Practice</Text>
                 </TouchableOpacity>
               )}
@@ -1002,7 +1009,7 @@ const Camp: React.FC<Props> = ({
                 >
                   <View style={st.headerSettingsCircle}>
                     <View pointerEvents="none" style={st.backStitch} />
-                    <Icon name="lorc/gear-hammer" size={18} color={INK} noShadow />
+                    <CraftIcon name="gear" size={20} />
                   </View>
                 </TouchableOpacity>
               )}
@@ -1098,7 +1105,7 @@ const Camp: React.FC<Props> = ({
                     <CampMenuTile
                       id={x.id}
                       title={x.title}
-                      icon={x.icon}
+                      craftIcon={x.craftIcon}
                       status={x.status}
                       reduced={reducedMotion}
                       onPress={() => {
@@ -1130,9 +1137,7 @@ const Camp: React.FC<Props> = ({
                   <View pointerEvents="none" style={[st.hubTileStitch, { borderColor: 'rgba(169, 125, 22, 0.42)' }]} />
                   <View pointerEvents="none" style={st.hubTileRim} />
                   <View style={[st.hubIconPlate, st.styleStoreIconPlate]}>
-                    <PaperSticker borderPx={1.5} showShadow={false}>
-                      <Icon name="delapouite/jester-hat" size={24} color={INK} noShadow />
-                    </PaperSticker>
+                    <CraftIcon name="jester" size={28} sticker />
                   </View>
                   <Text style={st.hubTitle} numberOfLines={1}>Style</Text>
                   <Text style={st.hubSub} numberOfLines={2}>
@@ -1147,7 +1152,7 @@ const Camp: React.FC<Props> = ({
                 <CampMenuTile
                   id={x.id}
                   title={x.title}
-                  icon={x.icon}
+                  craftIcon={x.craftIcon}
                   status={x.status}
                   reduced={reducedMotion}
                   onPress={() => {
@@ -1194,7 +1199,7 @@ const Camp: React.FC<Props> = ({
                   style={st.goldCardLedge}
                   contentStyle={st.keyReadyBanner}
                 >
-                  <GoldenKeyArt size={26} />
+                  <CraftIcon name="key" tone="gold" size={30} sticker />
                   <View style={{ flex: 1 }}>
                     <Text style={st.keyReadyTitle}>Golden Key Ready on the Map!</Text>
                     <Text style={st.keyReadySub}>Tap the Golden Key on the map to free a caged friend.</Text>
@@ -1362,7 +1367,7 @@ const Camp: React.FC<Props> = ({
                                 }
                               >
                                 <View style={st.treeBtnInner}>
-                                  <Icon name="lorc/tree-branch" size={16} color={INK} noShadow />
+                                  <CraftIcon name="star" size={17} />
                                   <Text style={st.treeBtnText} numberOfLines={1}>Skill Tree</Text>
                                   <View style={{ flex: 1 }} />
                                   {canSpendStars ? (
@@ -1379,11 +1384,12 @@ const Camp: React.FC<Props> = ({
                               testID={`camp-style-${f.name}`}
                               variant="cream"
                               size="md"
-                              icon="delapouite/jester-hat"
-                              label="Style"
                               onPress={() => { sfx('click'); openStyleStore(f.name); }}
                               accessibilityLabel={`Open Style Store for ${f.name}`}
-                            />
+                            >
+                              <CraftIcon name="jester" size={18} />
+                              <Text numberOfLines={1} style={st.styleBtnText}>Style</Text>
+                            </StitchedButton>
                           </View>
                         </>
                       )}
@@ -2124,10 +2130,14 @@ const Camp: React.FC<Props> = ({
               size="lg"
               fullWidth
               notched
-              icon="lorc/crossed-swords"
-              label={`Ready: ${returnLevel.id} ${returnLevel.name}`}
+              accessibilityLabel={`Ready: ${returnLevel.id} ${returnLevel.name}`}
               onPress={() => onReturnToLevel(returnLevel)}
-            />
+            >
+              <CraftIcon name="swords" size={21} sticker />
+              <Text numberOfLines={1} style={st.returnBtnText}>
+                {`Ready: ${returnLevel.id} ${returnLevel.name}`}
+              </Text>
+            </StitchedButton>
           </View>
         </View>
       )}
@@ -2158,11 +2168,11 @@ const Camp: React.FC<Props> = ({
 const CampMenuTile: React.FC<{
   id: CampTab;
   title: string;
-  icon: IconName;
+  craftIcon: CraftIconName;
   status: SectionStatus;
   reduced: boolean;
   onPress: () => void;
-}> = ({ id, title, icon, status, reduced, onPress }) => {
+}> = ({ id, title, craftIcon, status, reduced, onPress }) => {
   const pressed = useSharedValue(0);
   useEffect(() => () => cancelAnimation(pressed), [pressed]);
   const animStyle = useAnimatedStyle(() =>
@@ -2206,9 +2216,7 @@ const CampMenuTile: React.FC<{
         {status.locked ? (
           <Icon name="lorc/padlock" size={20} color={TONE.onDusk} noShadow />
         ) : (
-          <PaperSticker borderPx={1.5} showShadow={false}>
-            <Icon name={icon} size={24} color={INK} noShadow />
-          </PaperSticker>
+          <CraftIcon name={craftIcon} size={28} sticker />
         )}
         {status.badge && <View style={st.menuBadge} testID={`camp-badge-${id}`} />}
       </View>
@@ -2379,15 +2387,45 @@ const st = StyleSheet.create({
     borderStyle: 'dashed',
     borderColor: PAPER.stitchDark,
   },
-  title: {
+  titleRow: {
     flex: 1,
     minWidth: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+  },
+  title: {
+    flexShrink: 1,
     fontFamily: DISPLAY_FONT,
     fontWeight: '900',
     letterSpacing: 1,
     color: PAPER.goldLight,
     fontSize: 16.5,
+  },
+  buyCoinBtnText: {
     flexShrink: 1,
+    fontFamily: DISPLAY_FONT,
+    fontWeight: '900',
+    fontSize: 12.5,
+    letterSpacing: 0.4,
+    color: PAPER.ink,
+    fontVariant: ['tabular-nums'],
+  },
+  styleBtnText: {
+    flexShrink: 1,
+    fontFamily: DISPLAY_FONT,
+    fontWeight: '900',
+    fontSize: 14.5,
+    letterSpacing: 0.6,
+    color: PAPER.ink,
+  },
+  returnBtnText: {
+    flexShrink: 1,
+    fontFamily: DISPLAY_FONT,
+    fontWeight: '900',
+    fontSize: 17,
+    letterSpacing: 0.8,
+    color: PAPER.ink,
   },
   treeHeadName: { fontFamily: DISPLAY_FONT, fontWeight: '900', fontSize: 15.5, color: INK, flexShrink: 1 },
   treeHeadSub: { fontFamily: MONO_FONT, fontSize: 11, fontWeight: '700', color: PAPER.inkMuted, fontVariant: ['tabular-nums'], flexShrink: 1 },

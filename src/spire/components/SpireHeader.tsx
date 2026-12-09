@@ -7,15 +7,24 @@ import { StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Polygon, Svg } from 'react-native-svg';
 import Icon from '@/components/Icon';
 import { FighterAvatar } from '@/components/fighters';
-import { PaperSticker, PaperTextureLayer } from '@/components/papercraft';
+import { CraftIcon, PaperSticker, PaperTextureLayer } from '@/components/papercraft';
 import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
-import { Heart, TONE } from '@/adventure/components/ui';
 import { summarizeBeltSynergies } from '@/adventure/ui/synergyMeta';
 import { MAX_SUMMIT_WEAPONS } from '../engine/runState';
 import type { SpireRun } from '../types';
 import { SpireCountUp, SpireLightweightBreath, SpireStatPop, SpireTactilePressable } from './SpireMotion';
 import { SpotlightTarget } from '@/spotlight';
+
+function isSvgEl(comp: unknown): boolean {
+  return (
+    typeof comp === 'function' ||
+    typeof comp === 'string' ||
+    (typeof comp === 'object' && comp !== null)
+  );
+}
+
+const HAS_SVG_POLY = isSvgEl(Svg) && isSvgEl(Polygon);
 
 interface Props {
   run: SpireRun;
@@ -50,7 +59,7 @@ const SpireHeader: React.FC<Props> = ({
   const gearLabel = ultraNarrow
     ? `${run.weapons.length}/${MAX_SUMMIT_WEAPONS}`
     : `Gear ${run.weapons.length}/${MAX_SUMMIT_WEAPONS}`;
-  const avatarSize = ultraNarrow ? 26 : compact ? 30 : 32;
+  const avatarSize = ultraNarrow ? 24 : compact ? 27 : 30;
   const hpPct = Math.max(0, Math.min(100, (run.hearts / Math.max(1, run.maxHearts)) * 100));
   const audioAllOff = !musicOn && !sfxOn;
   const audioSfxOnly = !musicOn && sfxOn;
@@ -124,7 +133,7 @@ const SpireHeader: React.FC<Props> = ({
             <View style={st.heartsRow}>
               <SpireStatPop value={run.hearts} style={st.heartsPopWrap} testID="spire-header-hearts">
                 <View style={st.heartIconLead}>
-                  <Heart size={ultraNarrow ? 11 : 13} />
+                  <CraftIcon name="heart" size={ultraNarrow ? 13 : 15} />
                 </View>
                 <View style={[st.hpBarTrack, ultraNarrow && st.hpBarTrackCompact]}>
                   <View style={[st.hpBarFill, { width: `${hpPct}%` }]} />
@@ -145,7 +154,7 @@ const SpireHeader: React.FC<Props> = ({
           </View>
           <SpireStatPop value={run.coins} testID="spire-header-coins" style={st.coinsPopWrap}>
             <View style={[st.coinPill, compact && st.coinPillCompact]}>
-              <Icon name="lorc/crown-coin" size={ultraNarrow ? 12 : 14} color={TONE.coinBright} />
+              <CraftIcon name="coin" size={ultraNarrow ? 14 : 16} />
               <SpireCountUp
                 target={run.coins}
                 animateChanges
@@ -175,12 +184,9 @@ const SpireHeader: React.FC<Props> = ({
             accessibilityRole="button"
           >
             <View pointerEvents="none" style={st.roundPaperStitch} />
-            <Icon
-              name={audioMusicOnly ? 'delapouite/harp' : 'delapouite/sound-on'}
-              size={ultraNarrow ? 14 : 16}
-              color={audioAllOff ? PAPER.inkSoft : audioSfxOnly ? PAPER.teal : PAPER.ink}
-              noShadow
-            />
+            <View style={audioAllOff ? st.audioIconMuted : undefined}>
+              <CraftIcon name="music-note" size={ultraNarrow ? 15 : 17} />
+            </View>
             {audioAllOff && <View pointerEvents="none" style={st.muteSlash} />}
           </SpireTactilePressable>
         )}
@@ -197,23 +203,25 @@ const SpireHeader: React.FC<Props> = ({
             >
               <View style={[st.buildBtn, compact && st.buildBtnCompact]}>
                 <View pointerEvents="none" style={st.buildStitch} />
-                <Icon name="lorc/gems" size={ultraNarrow ? 12 : 14} color={PAPER.ink} noShadow />
+                <CraftIcon name="gear" size={ultraNarrow ? 13 : 15} />
                 <Text style={[st.buildText, compact && st.buildTextCompact]} numberOfLines={1}>
                   {gearLabel}
                 </Text>
               </View>
               {/* Swallowtail ribbon end notch on right edge */}
-              <View pointerEvents="none" style={[st.ribbonTail, compact && st.ribbonTailCompact]}>
-                <Svg width={9} height={compact ? 30 : 32} viewBox="0 0 10 32" preserveAspectRatio="none">
-                  <Polygon
-                    points="0,0 10,0 5,16 10,32 0,32"
-                    fill={PAPER.gold}
-                    stroke={PAPER.goldEdge}
-                    strokeWidth={1.3}
-                  />
-                  <Polygon points="0,1 2,1 2,31 0,31" fill={PAPER.gold} />
-                </Svg>
-              </View>
+              {HAS_SVG_POLY && (
+                <View pointerEvents="none" style={[st.ribbonTail, compact && st.ribbonTailCompact]}>
+                  <Svg width={9} height={compact ? 30 : 32} viewBox="0 0 10 32" preserveAspectRatio="none">
+                    <Polygon
+                      points="0,0 10,0 5,16 10,32 0,32"
+                      fill={PAPER.gold}
+                      stroke={PAPER.goldEdge}
+                      strokeWidth={1.3}
+                    />
+                    <Polygon points="0,1 2,1 2,31 0,31" fill={PAPER.gold} />
+                  </Svg>
+                </View>
+              )}
             </SpireTactilePressable>
           </SpireStatPop>
         </SpotlightTarget>
@@ -250,7 +258,7 @@ const st = StyleSheet.create({
     zIndex: 2,
   },
   leftCompact: {
-    gap: 4,
+    gap: 6,
   },
   statsGroup: {
     flex: 1,
@@ -434,7 +442,7 @@ const st = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 3.5,
-    backgroundColor: '#EFE4CE',
+    backgroundColor: PAPER.creamDeep,
     borderWidth: 1.25,
     borderColor: '#CBB692',
     borderBottomWidth: 2,
@@ -464,6 +472,9 @@ const st = StyleSheet.create({
   audioBtnMuted: {
     backgroundColor: '#E5DCCB',
     borderColor: PAPER.kraftDark,
+  },
+  audioIconMuted: {
+    opacity: 0.45,
   },
   muteSlash: {
     position: 'absolute',
@@ -513,7 +524,7 @@ const st = StyleSheet.create({
     borderWidth: 1,
     borderRightWidth: 0,
     borderStyle: 'dashed',
-    borderColor: 'rgba(116, 79, 14, 0.5)',
+    borderColor: '#9D6E22',
   },
   ribbonTail: {
     width: 9,

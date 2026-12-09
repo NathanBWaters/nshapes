@@ -3,77 +3,42 @@
  * and iron friend cages (used across AdventureMap, StoryIntro, FriendRescueModal, and Camp).
  */
 import React from 'react';
+import { View } from 'react-native';
 import Svg, { Circle, G, Line, Path, Rect } from 'react-native-svg';
-import { PaperSticker } from '@/components/papercraft';
+import { CraftIcon } from '@/components/papercraft';
 import { PAPER } from '@/utils/colors';
 
 const INK = PAPER.ink;
 
+function isSvgEl(comp: unknown): boolean {
+  return (
+    typeof comp === 'function' ||
+    typeof comp === 'string' ||
+    (typeof comp === 'object' && comp !== null)
+  );
+}
+
+const HAS_SVG_CAGE =
+  isSvgEl(Svg) && isSvgEl(Path) && isSvgEl(Rect) && isSvgEl(Circle) && isSvgEl(Line) && isSvgEl(G);
+
 /**
- * Chunky cel-shaded papercraft Golden Rescue Key with warm sepia ink outlines
- * and optional crisp off-white die-cut sticker border.
- * Renders in rich sunny paper gold when active, or cool silver-pewter when `dimmed`.
+ * Plump cel-shaded papercraft Rescue Key sticker (`CraftIcon` key with warm sepia
+ * ink outlines and crisp off-white die-cut sticker border).
+ * Renders in sunny paper gold when active, or cool cel-shaded silver when `dimmed`.
  */
 export const GoldenKeyArt: React.FC<{
   size?: number;
   dimmed?: boolean;
   /** Wrap key in a crisp die-cut warm-white paper sticker border (defaults to `true`). */
   paperSticker?: boolean;
-}> = ({ size = 34, dimmed = false, paperSticker = true }) => {
-  const fillMain = dimmed ? '#D6D0C6' : PAPER.gold;
-  const fillMid = dimmed ? '#B9B1A5' : '#DDA92A';
-  const fillDeep = dimmed ? '#968D80' : PAPER.goldEdge;
-  const highlight = dimmed ? '#F3EFE7' : '#FFF7C8';
-  const stroke = dimmed ? '#6E6458' : INK;
-
-  const svg = (
-    <Svg width={size} height={size} viewBox="0 0 64 64" pointerEvents="none">
-      {/* Slight diagonal heroic angle inside the 64×64 box */}
-      <G transform="rotate(-38 32 32)">
-        {/* Shadow / bevel back-layer */}
-        <Rect x={26} y={29} width={29} height={9} rx={4} fill={fillDeep} stroke={stroke} strokeWidth={3.2} />
-        {/* Key teeth (ward) */}
-        <Path
-          d="M 41 36 L 41 47 L 46 47 L 46 42 L 49 42 L 49 49 L 55 49 L 55 36 Z"
-          fill={fillMid}
-          stroke={stroke}
-          strokeWidth={3.2}
-          strokeLinejoin="round"
-        />
-        {/* Main shaft */}
-        <Rect x={24} y={27} width={32} height={9} rx={4.5} fill={fillMain} stroke={stroke} strokeWidth={3.2} />
-        {/* Shaft specular gleam */}
-        <Line x1={29} y1={30} x2={51} y2={30} stroke={highlight} strokeWidth={2} strokeLinecap="round" />
-
-        {/* Collar ring where bow meets shaft */}
-        <Rect x={25} y={24} width={6} height={15} rx={2.5} fill={fillMid} stroke={stroke} strokeWidth={3} />
-
-        {/* Ornate circular bow */}
-        <Circle cx={16} cy={31.5} r={13} fill={fillMain} stroke={stroke} strokeWidth={3.4} />
-        {/* Inner shadow ring */}
-        <Circle cx={16} cy={31.5} r={8.5} fill="none" stroke={fillMid} strokeWidth={2.5} />
-        {/* Bow specular crescent */}
-        <Path
-          d="M 8 25 A 10 10 0 0 1 20 21.5"
-          fill="none"
-          stroke={highlight}
-          strokeWidth={2.4}
-          strokeLinecap="round"
-        />
-        {/* Cutout keyhole inside bow */}
-        <Circle cx={16} cy={31.5} r={5.2} fill={dimmed ? '#EDE7DD' : '#FFF7CF'} stroke={stroke} strokeWidth={2.6} />
-      </G>
-    </Svg>
-  );
-
-  if (!paperSticker) return svg;
-
-  return (
-    <PaperSticker borderPx={2.2} showShadow>
-      {svg}
-    </PaperSticker>
-  );
-};
+}> = ({ size = 34, dimmed = false, paperSticker = true }) => (
+  <CraftIcon
+    name="key"
+    size={size}
+    tone={dimmed ? 'silver' : 'gold'}
+    sticker={paperSticker}
+  />
+);
 
 /**
  * Forged iron cage overlay for trapped friends (warm papercraft ink outlines).
@@ -85,6 +50,7 @@ export const CageBarsSvg: React.FC<{
   height: number;
   side?: 'full' | 'left' | 'right';
 }> = ({ width, height, side = 'full' }) => {
+  if (!HAS_SVG_CAGE) return <View style={{ width, height }} pointerEvents="none" />;
   const barFill = '#4E5866';
   const barLight = '#9BA6B4';
   const barStroke = PAPER.ink;
@@ -164,7 +130,9 @@ export const CageBarsSvg: React.FC<{
 };
 
 /** Chunky brass cage padlock with keyhole, rendered separately so it can pop free on unlock. */
-export const CagePadlockSvg: React.FC<{ size?: number; open?: boolean }> = ({ size = 34, open = false }) => (
+export const CagePadlockSvg: React.FC<{ size?: number; open?: boolean }> = ({ size = 34, open = false }) => {
+  if (!HAS_SVG_CAGE) return <View style={{ width: size, height: size }} pointerEvents="none" />;
+  return (
   <Svg width={size} height={size} viewBox="0 0 48 48" pointerEvents="none">
     {/* Shackle */}
     <Path
@@ -188,4 +156,5 @@ export const CagePadlockSvg: React.FC<{ size?: number; open?: boolean }> = ({ si
     <Circle cx={24} cy={30} r={3.5} fill={INK} />
     <Path d="M 22 31 L 26 31 L 27 38 L 21 38 Z" fill={INK} />
   </Svg>
-);
+  );
+};

@@ -10,6 +10,7 @@ import { useColorblind } from '@/utils/cardColors';
 import Icon from '@/components/Icon';
 import { EnemyAvatar } from '@/components/enemies';
 import {
+  CraftIcon,
   PaperRibbon,
   PaperSticker,
   PaperSurface,
@@ -40,7 +41,7 @@ import { STORY_BOSS_CALLBACKS } from '../data/story';
 import { shouldShowDamageNumbers, companionResultsLine, diagnoseResultTip } from '../coach';
 import CompanionBubble from './CompanionBubble';
 import { explainStarBreakdown } from '../engine/challenges';
-import { INK, starLandMs, starPopDelayMs, StarRow, TONE } from './ui';
+import { INK, starLandMs, starPopDelayMs, TONE } from './ui';
 import {
   BATTLE_RESULTS_BODY_STYLE,
   BattleOutcomeChecklist,
@@ -513,6 +514,7 @@ const LevelResults: React.FC<Props> = ({
               key: 'coins',
               testID: 'results-bank',
               label: 'COINS',
+              craftIcon: 'coin' as const,
               value: `+${totalCoins.toLocaleString('en-US')}¢`,
               hot: true,
             },
@@ -539,6 +541,7 @@ const LevelResults: React.FC<Props> = ({
         key: 'bighit',
         testID: 'results-biggest-hit',
         label: 'BIG HIT',
+        craftIcon: 'swords' as const,
         value: run.biggestHit.toLocaleString('en-US'),
         hot: run.biggestHit >= 25,
       },
@@ -561,13 +564,17 @@ const LevelResults: React.FC<Props> = ({
               testID: `results-star-row-${row.star}`,
               completed: row.earned,
               leading: (
-                <View style={st.breakdownStarsWrap}>
-                  <Text
-                    style={[st.breakdownStars, row.earned ? st.breakdownStarsOn : st.breakdownStarsOff]}
-                    numberOfLines={1}
-                  >
-                    {'★'.repeat(row.star)}
-                  </Text>
+                <View
+                  style={st.breakdownStarsWrap}
+                  accessibilityLabel={`${row.star} ${row.star === 1 ? 'star' : 'stars'}`}
+                >
+                  {Array.from({ length: row.star }, (_, idx) => (
+                    <CraftIcon
+                      key={idx}
+                      name={row.earned ? 'star' : 'star-empty'}
+                      size={15}
+                    />
+                  ))}
                 </View>
               ),
               text: row.goal,
@@ -608,7 +615,7 @@ const LevelResults: React.FC<Props> = ({
               </Text>
             )}
           </View>
-          <Icon name="lorc/crossed-swords" size={19} color={INK} />
+          <CraftIcon name="swords" size={22} sticker />
         </TouchableOpacity>
       ) : (
         <StitchedButton
@@ -651,11 +658,13 @@ const LevelResults: React.FC<Props> = ({
             variant="cream"
             size="sm"
             fullWidth
-            label="Camp"
-            icon="lorc/campfire"
+            accessibilityLabel="Camp"
             onPress={() => handleCampPress()}
             style={{ flex: 1 }}
-          />
+          >
+            <CraftIcon name="campfire" size={15} />
+            <Text numberOfLines={1} style={st.footerCampText}>Camp</Text>
+          </StitchedButton>
         )}
       </View>
     </>
@@ -942,7 +951,7 @@ const LevelResults: React.FC<Props> = ({
               testID="results-retry-nudge"
             >
               <View style={st.retryNudgeTop}>
-                <Icon name="lorc/flat-star" size={18} color={PAPER.goldEdge} />
+                <CraftIcon name="star" size={22} sticker />
                 <View style={{ flex: 1, minWidth: 0 }}>
                   <Text style={st.retryNudgeTitle}>Want all 3 Stars? You can retry anytime!</Text>
                   <Text style={st.retryNudgeBody}>
@@ -1021,7 +1030,11 @@ const LevelResults: React.FC<Props> = ({
                   face={shown => (
                     <>
                       <View pointerEvents="none" style={st.darkCardStitch} />
-                      <StarRow stars={star} max={star} size={14} />
+                      <View style={st.unlockStarRow} accessibilityLabel={`${star} ${star === 1 ? 'star' : 'stars'}`}>
+                        {Array.from({ length: star }, (_, idx) => (
+                          <CraftIcon key={idx} name="star" size={14} />
+                        ))}
+                      </View>
                       {shown ? (
                         <UnlockableAvatar display={unlock} size={24} fighterMood="victory" iconSize={22} iconColor={PAPER.goldLight} interactive />
                       ) : (
@@ -1059,14 +1072,14 @@ const LevelResults: React.FC<Props> = ({
           {/* Compact Secondary Combat Stats Row (non-duplicated with Hero Score Strip) */}
           {(showNumbers || practice || (hasAnyEvoUnlocked && run.evolutionsTriggered > 0)) && (
             <BattleStatsRow>
-              {showNumbers && <BattleStatTile testID="results-total-damage" icon="lorc/crossed-swords" label="Total dmg" value={`${run.totalDamage}`} />}
-              {(showNumbers || practice) && <BattleStatTile testID="results-sets" icon="lorc/checked-shield" label="Matches" value={`${run.matches}`} />}
+              {showNumbers && <BattleStatTile testID="results-total-damage" icon="lorc/crossed-swords" craftIcon="swords" label="Total dmg" value={`${run.totalDamage}`} />}
+              {(showNumbers || practice) && <BattleStatTile testID="results-sets" icon="lorc/checked-shield" craftIcon="shield" label="Matches" value={`${run.matches}`} />}
               {(showNumbers || practice) && <BattleStatTile testID="results-mistakes" icon="lorc/cross-mark" label="Mistakes" value={`${run.mistakes}`} />}
               {peakBase > 0 && (showNumbers || practice) && (
                 <BattleStatTile testID="results-peak-base" icon="lorc/fist" label="Base hit" value={`${peakBase}`} hot={peakBase >= 20} />
               )}
               {practice && run.matches > 0 && (
-                <BattleStatTile testID="results-per-set" icon="lorc/target-dummy" label="Per Match" value={`${Math.round(run.totalDamage / run.matches)}`} />
+                <BattleStatTile testID="results-per-set" icon="lorc/target-dummy" craftIcon="target" label="Per Match" value={`${Math.round(run.totalDamage / run.matches)}`} />
               )}
               {hasAnyEvoUnlocked && (run.evolutionsTriggered > 0 || run.weaponEvolutions.length > 0) && (
                 <BattleStatTile
@@ -1098,7 +1111,10 @@ const LevelResults: React.FC<Props> = ({
                         <Icon name={b.icon} size={18} color={PAPER.goldLight} />
                       )}
                       <Text style={st.rewardText} numberOfLines={1}>{b.name}</Text>
-                      <Text style={st.bountyCoinTag}>+{b.reward.coins}¢</Text>
+                      <View style={st.bountyCoinRow}>
+                        <CraftIcon name="coin" size={14} />
+                        <Text style={st.bountyCoinTag}>+{b.reward.coins}¢</Text>
+                      </View>
                     </View>
                     {(rewardW || rewardEvo) && (
                       <View style={st.bountyRewardPills}>
@@ -1135,7 +1151,7 @@ const LevelResults: React.FC<Props> = ({
               accessibilityRole="button"
             >
               <View pointerEvents="none" style={st.darkCardStitch} />
-              <Icon name="lorc/trophy" size={18} color={PAPER.goldLight} />
+              <CraftIcon name="trophy" size={22} sticker />
               <View style={{ flex: 1, minWidth: 0 }}>
                 <Text style={st.newBountiesTitle} numberOfLines={1}>
                   +{newlyOpenedBountyTotal} new Bounties opened for {newlyUnlockedWeapons.map(w => w.name).join(', ')}!
@@ -1181,7 +1197,7 @@ const LevelResults: React.FC<Props> = ({
             <View testID="results-boss-clear" style={st.bossClear}>
               <View pointerEvents="none" style={st.ctaTopRim} />
               <View pointerEvents="none" style={st.ctaStitchGold} />
-              <Icon name="lorc/crown" size={20} color={INK} />
+              <CraftIcon name="trophy" size={24} sticker />
               <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
                 <Text style={st.bossClearTitle}>{biome.name.toUpperCase()} GUARDIAN DEFEATED!</Text>
                 <Text style={st.bossClearSub}>
@@ -1236,10 +1252,33 @@ const LevelResults: React.FC<Props> = ({
 };
 
 const st = StyleSheet.create({
-  breakdownStarsWrap: { minWidth: 42, flexShrink: 0 },
-  breakdownStars: { fontSize: 12, fontWeight: '900', letterSpacing: 0.5 },
-  breakdownStarsOn: { color: PAPER.goldDark },
-  breakdownStarsOff: { color: '#C5B8A5' },
+  breakdownStarsWrap: {
+    minWidth: 46,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 1.5,
+    flexShrink: 0,
+  },
+  unlockStarRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 1.5,
+    flexShrink: 0,
+  },
+  bountyCoinRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    flexShrink: 0,
+  },
+  footerCampText: {
+    flexShrink: 1,
+    fontFamily: DISPLAY_FONT,
+    fontSize: 12.5,
+    fontWeight: '900',
+    letterSpacing: 0.7,
+    color: PAPER.ink,
+  },
   ctaTopRim: {
     position: 'absolute',
     top: 0,

@@ -554,7 +554,8 @@ describe('Fighter Animation System', () => {
         const revealed = getByTestId('unlock-revealed-fighter');
         expect(revealed).toBeTruthy();
         expect(revealed.props.accessibilityLabel).toContain('Sly Fox');
-        expect(getByTestId('fighter-fx-ecstatic')).toBeTruthy();
+        // Victory-mood living rig renders cleanly on the paper theater pedestal without stray ecstatic droplets
+        expect(queryByTestId('fighter-fx-ecstatic')).toBeNull();
       } finally {
         jest.useRealTimers();
       }

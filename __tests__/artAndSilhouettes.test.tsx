@@ -21,7 +21,7 @@ import { FighterAvatar } from '@/components/fighters/FighterAvatar';
 import { SILHOUETTE_INK } from '@/components/illustration/primitives';
 import RewardReveal from '@/components/RewardReveal';
 import { PRISM_THEME } from '@/prism/components/prismTheme';
-import { COLORS } from '@/utils/colors';
+import { COLORS, PAPER } from '@/utils/colors';
 import {
   BODY_FONT,
   DISPLAY_FONT,
@@ -181,9 +181,9 @@ describe('[UI-01..UI-07] Visual Cohesion, Typography, Lighting & Silhouettes', (
       expect(campSrc).toMatch(/COLORS\.walnutFrame|PAPER\.walnut/);
       expect(bountySrc).not.toContain('#231D18');
       expect(bountySrc).toMatch(/COLORS\.walnutFrame|PAPER\.walnut/);
-      expect(PRISM_THEME.cardWhite).toBe('#FBF6EA');
-      expect(PRISM_THEME.cardBorder).toBe('#362920');
-      expect(PRISM_THEME.gold).toBe(COLORS.actionYellow);
+      expect(PRISM_THEME.cardWhite).toBe(PAPER.cream);
+      expect(PRISM_THEME.cardBorder).toBe(PAPER.ink);
+      expect(PRISM_THEME.gold).toBe(PAPER.gold);
     });
   });
 

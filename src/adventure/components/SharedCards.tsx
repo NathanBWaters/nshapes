@@ -10,7 +10,7 @@ import { StyleSheet, Text, TouchableOpacity, View, type StyleProp, type ViewStyl
 import Icon, { type IconName } from '@/components/Icon';
 import { EnemyAvatar } from '@/components/enemies';
 import { WeaponAvatar } from '@/components/weapons';
-import { TornBanner } from '@/components/papercraft';
+import { CraftIcon, TornBanner } from '@/components/papercraft';
 import { useItemFeedback } from '@/feedback/FeedbackContext';
 import { sfx } from '@/audio';
 import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
@@ -271,21 +271,25 @@ export const SynergySummaryChips: React.FC<{
   }
   return (
     <View testID={testID} style={[st.synergyRow, inline && st.synergyRowInline, style]}>
-      {links.map(link => (
-        <View
-          key={link.attr}
-          style={
-            inline
-              ? [st.synergyInlinePill, { backgroundColor: link.meta.paleBg }]
-              : [st.synergyBadge, { backgroundColor: link.meta.paleBg, borderColor: link.meta.color }]
-          }
-        >
-          <Icon name={link.meta.icon} size={inline ? 11 : 12} color={link.meta.color} noShadow />
-          <Text style={inline ? st.synergyInlineText : st.synergyBadgeText} numberOfLines={1}>
-            {link.meta.label} ×{link.count}
-          </Text>
-        </View>
-      ))}
+      {links.map(link => {
+        const solidBg = link.attr === 'destruction' ? '#E68448' : link.meta.color;
+        const solidBorder = link.attr === 'destruction' ? '#CA6B34' : link.meta.color;
+        return (
+          <View
+            key={link.attr}
+            style={
+              inline
+                ? [st.synergyInlinePill, { backgroundColor: link.meta.paleBg }]
+                : [st.synergyBadge, { backgroundColor: solidBg, borderColor: solidBorder }]
+            }
+          >
+            <Icon name={link.meta.icon} size={inline ? 11 : 12} color={inline ? link.meta.color : '#FFFFFF'} noShadow />
+            <Text style={inline ? st.synergyInlineText : st.synergyBadgeText} numberOfLines={1}>
+              {link.meta.label} ×{link.count}
+            </Text>
+          </View>
+        );
+      })}
     </View>
   );
 };
@@ -306,9 +310,9 @@ export const FoeAbilityCard: React.FC<{
       contentStyle={st.abilityBannerContent}
     >
       {showAvatar ? (
-        <EnemyAvatar enemy={foe} size={28} mood="menacing" lightweight />
+        <EnemyAvatar enemy={foe} size={30} mood="menacing" showStandeeBase={false} lightweight />
       ) : (
-        <Icon name="lorc/crossed-swords" size={14} color={PAPER.crimsonDark} noShadow />
+        <CraftIcon name="swords" size={18} />
       )}
       <Text style={st.abilityText}>
         <Text style={st.abilityLabel}>{foe.name}&apos;s Trick: </Text>
@@ -691,7 +695,7 @@ const st = StyleSheet.create({
     marginTop: 2,
   },
   scalingNameRow: { flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' },
-  scalingTag: { fontFamily: DISPLAY_FONT, fontSize: 9.5, fontWeight: '900', letterSpacing: 0.6 },
+  scalingTag: { fontFamily: DISPLAY_FONT, fontSize: 11, fontWeight: '900', letterSpacing: 0.6 },
   passiveName: { fontFamily: DISPLAY_FONT, fontSize: 12.5, fontWeight: '900', color: PAPER.ink },
   passiveText: { fontFamily: BODY_FONT, fontSize: 12, lineHeight: 16.5, color: PAPER.inkMuted },
 
@@ -778,7 +782,7 @@ const st = StyleSheet.create({
     paddingVertical: 3,
     ...PAPER_SHADOW.sm,
   },
-  synergyBadgeText: { flexShrink: 1, fontFamily: DISPLAY_FONT, fontSize: 11, fontWeight: '900', color: PAPER.ink },
+  synergyBadgeText: { flexShrink: 1, fontFamily: DISPLAY_FONT, fontSize: 11, fontWeight: '900', color: '#FFFFFF' },
   synergyInlinePill: {
     flexDirection: 'row',
     alignItems: 'center',

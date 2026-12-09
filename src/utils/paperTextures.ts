@@ -33,12 +33,13 @@ function isRenderableElementType(component: unknown): boolean {
 }
 
 export type PaperTextureTone = 'cream' | 'kraft' | 'walnut' | 'navy' | 'felt';
-export type PaperTextureKey = PaperTextureTone | 'corrugated';
+export type PaperTextureKey = PaperTextureTone | 'corrugated' | 'corrugatedVertical';
 
 /**
  * Static bundled craft textures.
  * - `cream`, `kraft`, `walnut`, `navy`, `felt`: 256×256 toroidally seamless paper stocks.
  * - `corrugated`: 128×32 horizontally seamless corrugated cardboard edge strip (4:1 aspect).
+ * - `corrugatedVertical`: 32×128 vertically seamless corrugated cardboard spine strip (1:4 aspect).
  */
 export const PAPER_TEXTURE_ASSETS: Readonly<Record<PaperTextureKey, ImageSourcePropType>> = {
   cream: require('../../assets/textures/paper-cream.png') as ImageSourcePropType,
@@ -47,11 +48,12 @@ export const PAPER_TEXTURE_ASSETS: Readonly<Record<PaperTextureKey, ImageSourceP
   navy: require('../../assets/textures/paper-navy.png') as ImageSourcePropType,
   felt: require('../../assets/textures/paper-felt.png') as ImageSourcePropType,
   corrugated: require('../../assets/textures/corrugated-edge.png') as ImageSourcePropType,
+  corrugatedVertical: require('../../assets/textures/corrugated-edge-vertical.png') as ImageSourcePropType,
 };
 
 /** Exact mean base hex color for each procedural paper stock texture. */
 export const PAPER_TEXTURE_BASE_HEX: Readonly<Record<PaperTextureTone, string>> = {
-  cream: '#FBF6EA',
+  cream: '#F6EDDC',
   kraft: '#D7BE96',
   walnut: '#47392E',
   navy: '#1E2C3A',
@@ -113,7 +115,7 @@ function escapeCssUrl(uri: string): string {
 export interface PaperTextureLayerProps {
   /** Which procedural craft paper stock to tile. Defaults to `'cream'`. */
   tone?: PaperTextureTone;
-  /** Overlay opacity (0–1). Defaults to `0.85` so matte fiber & pulp grain read cleanly. */
+  /** Overlay opacity (0–1). Defaults to `0.66` so matte cotton/kraft fiber & pulp grain read crisply. */
   opacity?: number;
   /** Logical tile size in px on Web (defaults to `192` for crisp retina supersampling). */
   tileSize?: number;
@@ -136,7 +138,7 @@ export interface PaperTextureLayerProps {
  */
 export function PaperTextureLayer({
   tone = 'cream',
-  opacity = 0.85,
+  opacity = 0.66,
   tileSize = DEFAULT_TILE_SIZE,
   borderRadius,
   blendMode = 'normal',
@@ -190,10 +192,14 @@ export function PaperTextureLayer({
 }
 
 export interface CorrugatedStripProps {
-  /** Strip thickness in logical pixels. Defaults to `10`. */
+  /** Strip orientation: `'horizontal'` (bottom/top lips) or `'vertical'` (left/right clipboard spines). Defaults to `'horizontal'`. */
+  orientation?: 'horizontal' | 'vertical';
+  /** Strip thickness in logical pixels (or vertical strip thickness when `width` is not a number). Defaults to `10`. */
   height?: number;
-  /** Optional explicit width (defaults to `'100%'`). */
+  /** Optional explicit width (`'100%'` for horizontal strips, or numeric strip thickness in px for vertical strips). */
   width?: DimensionValue;
+  /** Optional explicit length along the vertical axis when `orientation === 'vertical'`. Defaults to `'100%'`. */
+  length?: DimensionValue;
   /** Convenience bottom corner radius when `bottomRadius` is not separately specified. */
   borderRadius?: number;
   /** Top corner radius override. Defaults to `0`. */
@@ -207,10 +213,9 @@ export interface CorrugatedStripProps {
   curveDepth?: number;
   /**
    * Rendering mode:
-   * - `'auto'` (default): tiles `corrugated-edge.png` horizontally on straight strips,
-   *   and falls back to crisp SVG flutes when `curveDepth > 0` or on curved/rounded lips
-   *   where vector anti-aliasing is cleaner.
-   * - `'image'`: always uses `corrugated-edge.png` tiled horizontally.
+   * - `'auto'` (default): tiles `corrugated-edge.png` / `corrugated-edge-vertical.png` along the
+   *   strip axis on straight strips, and falls back to crisp SVG flutes when `curveDepth > 0`.
+   * - `'image'`: always uses the tiled PNG corrugated strip.
    * - `'svg'`: always uses crisp vector corrugated kraft flutes.
    */
   variant?: 'auto' | 'image' | 'svg';
@@ -381,15 +386,145 @@ function renderCorrugatedSvg({
 }
 
 /**
- * Horizontally seamless corrugated cardboard edge strip.
+ * Crisp vertical SVG corrugated-cardboard spine renderer for left/right modal edges.
+ */
+function renderCorrugatedVerticalSvg({
+  thickness,
+  opacity,
+  uid,
+}: {
+  thickness: number;
+  opacity: number;
+  uid: string;
+}): React.ReactElement {
+  const safeW = Math.max(6, thickness);
+
+  if (!isRenderableElementType(Svg) || !isRenderableElementType(Path)) {
+    return React.createElement(View, {
+      style: {
+        width: safeW,
+        height: '100%',
+        opacity,
+        backgroundColor: '#54391E',
+        borderLeftWidth: Math.max(1.2, Math.round(safeW * 0.2)),
+        borderLeftColor: '#D8BD92',
+        borderRightWidth: Math.max(1.2, Math.round(safeW * 0.2)),
+        borderRightColor: '#C5A270',
+      },
+    });
+  }
+
+  const viewH = 256;
+  const linerW = Math.max(1.5, safeW * 0.2);
+  const waveLeft = linerW + 0.5;
+  const waveRight = safeW - linerW - 0.5;
+  const midX = (waveLeft + waveRight) * 0.5;
+  const amp = Math.max(1.1, (waveRight - waveLeft) * 0.44);
+  const period = Math.max(8, Math.round(safeW * 1.15));
+  const halfP = period * 0.5;
+  const qtrP = period * 0.25;
+
+  const leftGradId = `corrugatedLeftGrad-${uid}`;
+  const rightGradId = `corrugatedRightGrad-${uid}`;
+
+  const segments: string[] = [`M ${midX.toFixed(2)} 0`];
+  for (let y = 0; y < viewH; y += period) {
+    const y1 = y + qtrP;
+    const y2 = y + halfP;
+    const y3 = y + halfP + qtrP;
+    const y4 = y + period;
+    segments.push(
+      `Q ${(midX - amp * 1.35).toFixed(2)} ${y1.toFixed(2)} ${midX.toFixed(2)} ${y2.toFixed(2)}`,
+      `Q ${(midX + amp * 1.35).toFixed(2)} ${y3.toFixed(2)} ${midX.toFixed(2)} ${y4.toFixed(2)}`
+    );
+  }
+  const fluteWavePath = segments.join(' ');
+
+  const hasGradients =
+    isRenderableElementType(Defs) &&
+    isRenderableElementType(LinearGradient) &&
+    isRenderableElementType(Stop);
+
+  const defsEl = hasGradients
+    ? React.createElement(
+        Defs,
+        null,
+        React.createElement(
+          LinearGradient,
+          { id: leftGradId, x1: '0', y1: '0', x2: '1', y2: '0' },
+          React.createElement(Stop, { offset: '0', stopColor: '#EFE0BE' }),
+          React.createElement(Stop, { offset: '0.55', stopColor: '#D8BD92' }),
+          React.createElement(Stop, { offset: '1', stopColor: '#9A774A' })
+        ),
+        React.createElement(
+          LinearGradient,
+          { id: rightGradId, x1: '0', y1: '0', x2: '1', y2: '0' },
+          React.createElement(Stop, { offset: '0', stopColor: '#DFC69B' }),
+          React.createElement(Stop, { offset: '0.6', stopColor: '#C5A270' }),
+          React.createElement(Stop, { offset: '1', stopColor: '#7B5B35' })
+        )
+      )
+    : null;
+
+  return React.createElement(
+    Svg,
+    {
+      width: safeW,
+      height: '100%',
+      viewBox: `0 0 ${safeW} ${viewH}`,
+      preserveAspectRatio: 'none',
+      style: { opacity },
+    },
+    defsEl,
+    React.createElement(Path, {
+      d: `M 0 0 H ${safeW} V ${viewH} H 0 Z`,
+      fill: '#4D341B',
+    }),
+    React.createElement(Path, {
+      d: fluteWavePath,
+      fill: 'none',
+      stroke: '#36210F',
+      strokeWidth: Math.max(1.3, safeW * 0.24),
+      strokeLinecap: 'round',
+    }),
+    React.createElement(Path, {
+      d: fluteWavePath,
+      fill: 'none',
+      stroke: '#CFAF7E',
+      strokeWidth: Math.max(1.0, safeW * 0.16),
+      strokeLinecap: 'round',
+    }),
+    React.createElement(Path, {
+      d: fluteWavePath,
+      fill: 'none',
+      stroke: '#EBD5AE',
+      strokeWidth: Math.max(0.5, safeW * 0.06),
+      strokeLinecap: 'round',
+      opacity: 0.75,
+    }),
+    React.createElement(Path, {
+      d: `M 0 0 H ${linerW} V ${viewH} H 0 Z`,
+      fill: hasGradients ? `url(#${leftGradId})` : '#D8BD92',
+    }),
+    React.createElement(Path, {
+      d: `M ${safeW - linerW} 0 H ${safeW} V ${viewH} H ${safeW - linerW} Z`,
+      fill: hasGradients ? `url(#${rightGradId})` : '#C5A270',
+    })
+  );
+}
+
+/**
+ * Seamlessly tiled corrugated cardboard edge strip (horizontal or vertical).
  *
- * Uses `assets/textures/corrugated-edge.png` tiled seamlessly along X for straight
- * stage lips and frame bottoms, with a crisp SVG fallback for curved/rounded lips
- * (e.g. cylindrical map pedestals) and non-URI test environments.
+ * Uses `assets/textures/corrugated-edge.png` (horizontal) or
+ * `assets/textures/corrugated-edge-vertical.png` (vertical) on straight strips,
+ * with a crisp SVG fallback for curved/rounded lips and non-URI test environments.
  */
 export function CorrugatedStrip({
+  orientation = 'horizontal',
   height = 10,
   width = '100%',
+  length = '100%',
   borderRadius = 0,
   topRadius = 0,
   bottomRadius,
@@ -412,6 +547,112 @@ export function CorrugatedStrip({
 
   const rawId = React.useId();
   const uid = rawId.replace(/[^a-zA-Z0-9_-]/g, '');
+
+  if (orientation === 'vertical') {
+    const stripThickness =
+      typeof width === 'number' ? Math.max(6, width) : safeHeight;
+    const stripHeight: DimensionValue = length;
+
+    if (variant === 'svg') {
+      return React.createElement(
+        View,
+        {
+          pointerEvents: 'none',
+          testID,
+          accessibilityElementsHidden: true,
+          importantForAccessibility: 'no-hide-descendants',
+          style: [
+            styles.corrugatedBase,
+            { width: stripThickness, height: stripHeight },
+            radiusStyle,
+            style,
+          ],
+        },
+        renderCorrugatedVerticalSvg({
+          thickness: stripThickness,
+          opacity,
+          uid,
+        })
+      );
+    }
+
+    const verticalSource = PAPER_TEXTURE_ASSETS.corrugatedVertical;
+
+    if (Platform.OS === 'web') {
+      const uri = resolvePaperTextureUri(verticalSource);
+      if (uri) {
+        const tileH = Math.max(24, Math.round(stripThickness * CORRUGATED_ASPECT_RATIO));
+        const webStripStyle = {
+          backgroundImage: `url("${escapeCssUrl(uri)}")`,
+          backgroundRepeat: 'repeat-y',
+          backgroundSize: `${stripThickness}px ${tileH}px`,
+          backgroundPosition: '0 0',
+        } as unknown as ViewStyle;
+
+        return React.createElement(View, {
+          pointerEvents: 'none',
+          testID,
+          accessibilityElementsHidden: true,
+          importantForAccessibility: 'no-hide-descendants',
+          style: [
+            styles.corrugatedBase,
+            styles.corrugatedFallbackBg,
+            { width: stripThickness, height: stripHeight, opacity },
+            radiusStyle,
+            webStripStyle,
+            style,
+          ],
+        });
+      }
+    }
+
+    if (variant === 'image') {
+      return React.createElement(
+        View,
+        {
+          pointerEvents: 'none',
+          testID,
+          accessibilityElementsHidden: true,
+          importantForAccessibility: 'no-hide-descendants',
+          style: [
+            styles.corrugatedBase,
+            styles.corrugatedFallbackBg,
+            { width: stripThickness, height: stripHeight },
+            radiusStyle,
+            style,
+          ],
+        },
+        React.createElement(Image, {
+          source: verticalSource,
+          resizeMode: 'repeat',
+          accessibilityIgnoresInvertColors: true,
+          style: { width: stripThickness, height: '100%', opacity },
+        })
+      );
+    }
+
+    return React.createElement(
+      View,
+      {
+        pointerEvents: 'none',
+        testID,
+        accessibilityElementsHidden: true,
+        importantForAccessibility: 'no-hide-descendants',
+        style: [
+          styles.corrugatedBase,
+          styles.corrugatedFallbackBg,
+          { width: stripThickness, height: stripHeight },
+          radiusStyle,
+          style,
+        ],
+      },
+      renderCorrugatedVerticalSvg({
+        thickness: stripThickness,
+        opacity,
+        uid,
+      })
+    );
+  }
 
   const shouldUseSvg =
     variant === 'svg' || (variant === 'auto' && safeCurve > 0);

@@ -19,7 +19,7 @@ import Animated, {
   withDelay,
   withTiming,
 } from 'react-native-reanimated';
-import { Circle, Line, Path, Polygon, Svg } from 'react-native-svg';
+import { Circle, Path, Polygon, Svg } from 'react-native-svg';
 import { useAppActive } from '@/hooks/useAppActive';
 import { EASE } from '@/utils/motion';
 import { fxMs } from '../clock';
@@ -37,9 +37,8 @@ import type { DopamineBurstPayload, DopamineCanvasProps, Point, Rect } from './t
 
 export type { DopamineCanvasProps };
 
-const DEFAULT_INK = '#161412';
-const PAPER_CREAM = '#FBF8F1';
-const PAPER_SHADOW_FILL = 'rgba(54, 41, 32, 0.26)';
+const PAPER_CREAM = '#FFF8E4';
+const PAPER_SHADOW_FILL = 'rgba(55, 32, 12, 0.34)';
 const MAX_NATIVE_SLOTS_PER_BURST = 6;
 const MAX_NATIVE_BURSTS = 8;
 const MAX_NATIVE_HOMING_TRAILS = 5;
@@ -165,8 +164,8 @@ const NativeEnemyImpactLayer: React.FC<{
     return out;
   }, [burst.profile.particles.palette, burst.profile.primaryColor, burst.profile.secondaryColor, burst.seed, target.x, target.y]);
 
-  const ink = burst.profile.inkColor || DEFAULT_INK;
-  const ringR = Math.min(ENEMY_IMPACT_MAX_RADIUS_PX, 22);
+  const tierShadow = 'rgba(55, 32, 12, 0.32)';
+  const starR = Math.min(ENEMY_IMPACT_MAX_RADIUS_PX, 21);
 
   return (
     <Animated.View
@@ -175,57 +174,49 @@ const NativeEnemyImpactLayer: React.FC<{
       style={[StyleSheet.absoluteFillObject, impactStyle]}
     >
       <Svg width={width} height={height} pointerEvents="none">
-        <Circle
-          cx={target.x}
-          cy={target.y}
-          r={ringR}
-          fill="none"
-          stroke={PAPER_CREAM}
-          strokeWidth={6}
-        />
-        <Circle
-          cx={target.x}
-          cy={target.y}
-          r={ringR}
-          fill="none"
-          stroke={ink}
-          strokeWidth={3.6}
-        />
-        <Circle
-          cx={target.x}
-          cy={target.y}
-          r={ringR}
-          fill="none"
-          stroke={burst.profile.primaryColor}
-          strokeWidth={2}
-        />
+        {/* 4-tier layered matte cut-paper starburst (zero wireframe outlines) */}
         <Polygon
-          points={starPoints(target.x + 1.5, target.y + 2, 16, 7, 8)}
+          points={starPoints(target.x + 1.8, target.y + 2.4, starR, starR * 0.5, 10)}
           fill={PAPER_SHADOW_FILL}
         />
         <Polygon
-          points={starPoints(target.x, target.y, 16, 7, 8)}
-          fill={burst.profile.primaryColor}
-          stroke={PAPER_CREAM}
-          strokeWidth={2.4}
-          strokeLinejoin="round"
+          points={starPoints(target.x, target.y, starR, starR * 0.5, 10)}
+          fill={PAPER_CREAM}
         />
         <Polygon
-          points={starPoints(target.x, target.y, 10, 4.4, 6, 0.25)}
-          fill={burst.profile.coreColor}
-          stroke={ink}
-          strokeWidth={1.2}
-          strokeLinejoin="round"
+          points={starPoints(target.x + 1.2, target.y + 1.8, starR * 0.86, starR * 0.44, 10)}
+          fill={tierShadow}
         />
-        {/* Folded origami paper diamond scraps with colored inner diamonds */}
+        <Polygon
+          points={starPoints(target.x, target.y, starR * 0.86, starR * 0.44, 10)}
+          fill="#C93B36"
+        />
+        <Polygon
+          points={starPoints(target.x + 0.9, target.y + 1.4, starR * 0.66, starR * 0.34, 8, 0.24)}
+          fill={tierShadow}
+        />
+        <Polygon
+          points={starPoints(target.x, target.y, starR * 0.66, starR * 0.34, 8, 0.24)}
+          fill="#EE832B"
+        />
+        <Polygon
+          points={starPoints(target.x, target.y, starR * 0.45, starR * 0.22, 6, -0.15)}
+          fill="#FCE172"
+        />
+        <Polygon
+          points={starPoints(target.x, target.y, starR * 0.22, starR * 0.11, 6)}
+          fill={PAPER_CREAM}
+        />
+        {/* Folded origami paper diamond scraps with soft cast drop shadows (zero black outlines) */}
         {specks.map((sp, idx) => (
           <React.Fragment key={`impact-sp-${idx}`}>
             <Polygon
+              points={diamondPoints(sp.x + 1.2, sp.y + 1.8, sp.r * 1.45)}
+              fill={PAPER_SHADOW_FILL}
+            />
+            <Polygon
               points={diamondPoints(sp.x, sp.y, sp.r * 1.45)}
               fill={PAPER_CREAM}
-              stroke={ink}
-              strokeWidth={1.1}
-              strokeLinejoin="round"
             />
             <Polygon
               points={diamondPoints(sp.x, sp.y, sp.r * 0.78)}
@@ -275,11 +266,12 @@ const NativeBurstLayer: React.FC<{
   });
 
   const { profile, sourcePoint, slotRects, isLeadSet, homingTargetPoint } = burst;
-  const ink = profile.inkColor || DEFAULT_INK;
+  const tierShadow = 'rgba(55, 32, 12, 0.32)';
+  const boardClipTop = burst.boardRect ? Math.max(0, burst.boardRect.y + 2) : 0;
   const slots = slotRects.slice(0, MAX_NATIVE_SLOTS_PER_BURST);
   const centers = useMemo(() => slots.map(centerOf), [slots]);
   const homingTrails = useMemo(
-    () => (homingTargetPoint ? buildNativeHomingTrails(centers, homingTargetPoint, burst) : []),
+    () => (homingTargetPoint && (burst.damage ?? 0) > 0 ? buildNativeHomingTrails(centers, homingTargetPoint, burst) : []),
     [burst, centers, homingTargetPoint]
   );
 
@@ -301,8 +293,8 @@ const NativeBurstLayer: React.FC<{
               <Polygon
                 points={triadPoints}
                 fill="none"
-                stroke={ink}
-                strokeWidth={6}
+                stroke={PAPER_SHADOW_FILL}
+                strokeWidth={5.2}
                 strokeLinejoin="round"
               />
               <Polygon
@@ -315,82 +307,113 @@ const NativeBurstLayer: React.FC<{
             </>
           )}
 
+          {/* Braided kraft-twine fuse ONLY on actual Bomb blasts (`blast-crater`) starting right at Bomb wick with spark, arcing leftward clear of `BASE 10` (`t1_out_04.jpg`) */}
           {sourcePoint &&
-            centers.slice(0, 3).map((pt, idx) => (
-              <React.Fragment key={`tether-${idx}`}>
-                <Line
-                  x1={sourcePoint.x}
-                  y1={sourcePoint.y}
-                  x2={pt.x}
-                  y2={pt.y}
-                  stroke={ink}
-                  strokeWidth={5.5}
-                  strokeLinecap="round"
-                />
-                <Line
-                  x1={sourcePoint.x}
-                  y1={sourcePoint.y}
-                  x2={pt.x}
-                  y2={pt.y}
-                  stroke={profile.primaryColor}
-                  strokeWidth={2.8}
-                  strokeLinecap="round"
-                />
-              </React.Fragment>
-            ))}
+            profile.signature === 'blast-crater' &&
+            !isLeadSet &&
+            !burst.isFoeOrSour &&
+            (burst.damage ?? 0) > 0 &&
+            centers.slice(0, 1).map((pt, idx) => {
+              const fromX = sourcePoint.x + 2;
+              const fromY = sourcePoint.y - 4;
+              const ctrlX = Math.max(12, Math.min(fromX, pt.x) - 24);
+              const ctrlY = fromY + (pt.y - fromY) * 0.56;
+              const curveD = `M ${fromX.toFixed(1)} ${fromY.toFixed(1)} Q ${ctrlX.toFixed(1)} ${ctrlY.toFixed(1)} ${pt.x.toFixed(1)} ${pt.y.toFixed(1)}`;
+              const shadowD = `M ${(fromX + 1.5).toFixed(1)} ${(fromY + 2.2).toFixed(1)} Q ${(ctrlX + 1.5).toFixed(1)} ${(ctrlY + 2.2).toFixed(1)} ${(pt.x + 1.5).toFixed(1)} ${(pt.y + 2.2).toFixed(1)}`;
+              return (
+                <React.Fragment key={`tether-${idx}`}>
+                  <Path
+                    d={shadowD}
+                    fill="none"
+                    stroke={PAPER_SHADOW_FILL}
+                    strokeWidth={8.2}
+                    strokeLinecap="round"
+                  />
+                  <Path
+                    d={curveD}
+                    fill="none"
+                    stroke="#5C3B1E"
+                    strokeWidth={7.2}
+                    strokeLinecap="round"
+                  />
+                  <Path
+                    d={curveD}
+                    fill="none"
+                    stroke="#D8B684"
+                    strokeWidth={5.2}
+                    strokeLinecap="round"
+                  />
+                  <Path
+                    d={curveD}
+                    fill="none"
+                    stroke="#5C3B1E"
+                    strokeWidth={3.0}
+                    strokeDasharray="3,5"
+                    strokeLinecap="round"
+                  />
+                  {/* Warm crimson/gold ignition spark starburst on the firing Bomb tile */}
+                  <Polygon
+                    points={starPoints(fromX + 1.4, fromY + 2.0, 12.5, 6.2, 8)}
+                    fill={PAPER_SHADOW_FILL}
+                  />
+                  <Polygon
+                    points={starPoints(fromX, fromY, 12.5, 6.2, 8)}
+                    fill={PAPER_CREAM}
+                  />
+                  <Polygon
+                    points={starPoints(fromX, fromY, 10.2, 5.0, 8)}
+                    fill="#C93B36"
+                  />
+                  <Polygon
+                    points={starPoints(fromX, fromY, 7.4, 3.6, 8, 0.25)}
+                    fill="#FCE172"
+                  />
+                </React.Fragment>
+              );
+            })}
 
           {slots.map((rect, idx) => {
             const c = centers[idx];
             const unit = Math.max(24, Math.min(rect.w, rect.h));
-            const ringR = unit * 0.48;
+            const outerR = Math.min(unit * 0.54, boardClipTop > 0 ? Math.max(18, c.y - boardClipTop) : unit * 0.54);
             return (
               <React.Fragment key={`slot-${idx}`}>
-                <Circle
-                  cx={c.x}
-                  cy={c.y}
-                  r={ringR}
-                  fill="none"
-                  stroke={PAPER_CREAM}
-                  strokeWidth={6}
-                />
-                <Circle
-                  cx={c.x}
-                  cy={c.y}
-                  r={ringR}
-                  fill="none"
-                  stroke={ink}
-                  strokeWidth={4}
-                />
-                <Circle
-                  cx={c.x}
-                  cy={c.y}
-                  r={ringR}
-                  fill="none"
-                  stroke={profile.primaryColor}
-                  strokeWidth={2.2}
-                />
-                {/* Layered jagged cut-paper anime starburst */}
+                {/* 4-tier layered matte cut-paper anime starburst (zero wireframe strokes) */}
                 <Polygon
-                  points={starPoints(c.x + 2, c.y + 2.8, unit * 0.42, unit * 0.2, 10)}
+                  points={starPoints(c.x + 2.2, c.y + 3.0, outerR, outerR * 0.52, 11)}
                   fill={PAPER_SHADOW_FILL}
                 />
                 <Polygon
-                  points={starPoints(c.x, c.y, unit * 0.42, unit * 0.2, 10)}
-                  fill={profile.primaryColor}
-                  stroke={PAPER_CREAM}
-                  strokeWidth={2.6}
-                  strokeLinejoin="round"
+                  points={starPoints(c.x, c.y, outerR, outerR * 0.52, 11)}
+                  fill={PAPER_CREAM}
                 />
                 <Polygon
-                  points={starPoints(c.x, c.y, unit * 0.3, unit * 0.14, 8, 0.22)}
-                  fill={profile.secondaryColor}
-                  stroke={ink}
-                  strokeWidth={1.4}
-                  strokeLinejoin="round"
+                  points={starPoints(c.x + 1.5, c.y + 2.2, outerR * 0.88, outerR * 0.46, 11)}
+                  fill={tierShadow}
                 />
                 <Polygon
-                  points={starPoints(c.x, c.y, unit * 0.17, unit * 0.08, 6)}
-                  fill={profile.coreColor}
+                  points={starPoints(c.x, c.y, outerR * 0.88, outerR * 0.46, 11)}
+                  fill="#C93B36"
+                />
+                <Polygon
+                  points={starPoints(c.x + 1.2, c.y + 1.8, outerR * 0.7, outerR * 0.35, 9, 0.22)}
+                  fill={tierShadow}
+                />
+                <Polygon
+                  points={starPoints(c.x, c.y, outerR * 0.7, outerR * 0.35, 9, 0.22)}
+                  fill="#EE832B"
+                />
+                <Polygon
+                  points={starPoints(c.x + 0.8, c.y + 1.2, outerR * 0.48, outerR * 0.24, 7, -0.16)}
+                  fill={tierShadow}
+                />
+                <Polygon
+                  points={starPoints(c.x, c.y, outerR * 0.48, outerR * 0.24, 7, -0.16)}
+                  fill="#FCE172"
+                />
+                <Polygon
+                  points={starPoints(c.x, c.y, outerR * 0.24, outerR * 0.12, 6)}
+                  fill={PAPER_CREAM}
                 />
               </React.Fragment>
             );
@@ -401,24 +424,28 @@ const NativeBurstLayer: React.FC<{
               <Path
                 d={trail.d}
                 fill="none"
-                stroke={ink}
-                strokeWidth={4.8}
+                stroke={PAPER_SHADOW_FILL}
+                strokeWidth={4.4}
                 strokeLinecap="round"
               />
               <Path
                 d={trail.d}
                 fill="none"
                 stroke={trail.color}
-                strokeWidth={2.4}
+                strokeWidth={2.6}
                 strokeLinecap="round"
+              />
+              <Circle
+                cx={trail.beadX + 1.2}
+                cy={trail.beadY + 1.8}
+                r={4.2}
+                fill={PAPER_SHADOW_FILL}
               />
               <Circle
                 cx={trail.beadX}
                 cy={trail.beadY}
                 r={4.2}
                 fill={trail.color}
-                stroke={ink}
-                strokeWidth={1.6}
               />
               <Circle
                 cx={trail.beadX}
@@ -433,7 +460,7 @@ const NativeBurstLayer: React.FC<{
 
       {homingTargetPoint && (
         <NativeEnemyImpactLayer
-          target={homingTargetPoint}
+          target={{ x: Math.min(width - 24, homingTargetPoint.x + 74), y: Math.max(24, homingTargetPoint.y - 14) }}
           burst={burst}
           delayMs={totalDelayMs + HOMING_FLIGHT_MIN_MS}
           width={width}

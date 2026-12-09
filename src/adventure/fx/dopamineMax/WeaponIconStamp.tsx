@@ -26,7 +26,7 @@ import Animated, {
   withDelay,
   withTiming,
 } from 'react-native-reanimated';
-import { Svg, Circle, Polygon } from 'react-native-svg';
+import { Svg, Circle, Path, Polygon } from 'react-native-svg';
 import Icon, { type IconName } from '@/components/Icon';
 import { WeaponArtwork, hasWeaponArtwork } from '@/components/weapons/WeaponArtwork';
 import type { WeaponRarity } from '@/types';
@@ -97,9 +97,28 @@ export interface WeaponIconStampProps {
 }
 
 const DEFAULT_INK = '#161412';
-const WHITE_HOT = '#FBF8F1';
-const PAPER_SHADOW = 'rgba(54, 41, 32, 0.34)';
+const WHITE_HOT = '#FFF8E4';
+const PAPER_SHADOW = 'rgba(55, 32, 12, 0.34)';
+const PAPER_TIER_SHADOW = 'rgba(55, 32, 12, 0.32)';
 const ON_MOUNT = 1e-4;
+
+/** Deterministic SVG polygon points for an N-spike layered cut-paper starburst inside a 64×64 viewBox. */
+const starPoints = (
+  spikes: number,
+  outerR: number,
+  innerR: number,
+  cx = 32,
+  cy = 32,
+  phaseRad = 0
+): string => {
+  const pts: string[] = [];
+  for (let i = 0; i < spikes * 2; i++) {
+    const r = i % 2 === 0 ? outerR : innerR;
+    const a = (Math.PI * i) / spikes - Math.PI / 2 + phaseRad;
+    pts.push(`${(cx + Math.cos(a) * r).toFixed(1)},${(cy + Math.sin(a) * r).toFixed(1)}`);
+  }
+  return pts.join(' ');
+};
 
 /* -------------------------------------------------------------------------- */
 /* Zero-Allocation Pure Scalar Worklet Math (shared by UI thread & unit tests) */
@@ -365,7 +384,7 @@ export const WeaponIconStamp: React.FC<WeaponIconStampProps> = ({
   primaryColor,
   secondaryColor,
   coreColor,
-  inkColor = DEFAULT_INK,
+  inkColor: _inkColor = DEFAULT_INK,
   variant = 'morph',
   ms,
   delayMs = 0,
@@ -376,6 +395,10 @@ export const WeaponIconStamp: React.FC<WeaponIconStampProps> = ({
   const isReduced = reduced ?? systemReduced;
   const isOverParticles = variant === 'over-particles';
   const showWeaponArt = hasWeaponArtwork(weaponName);
+  const isCrownMedallion =
+    !showWeaponArt &&
+    (icon === 'lorc/crown-coin' || icon === 'lorc/crown');
+  void _inkColor;
 
   const w = Math.max(1, Number.isFinite(rect.w) ? rect.w : 1);
   const h = Math.max(1, Number.isFinite(rect.h) ? rect.h : 1);
@@ -385,13 +408,18 @@ export const WeaponIconStamp: React.FC<WeaponIconStampProps> = ({
   const defaultMs = isOverParticles ? TOP_ICON_STAMP_MS : ACT1_ICON_STAMP_MS;
   const safeMs = ms !== undefined && Number.isFinite(ms) && ms > 0 ? ms : defaultMs;
   const safeDelay = Number.isFinite(delayMs) && delayMs > 0 ? delayMs : 0;
-  const effectiveMs = isReduced ? Math.min(Math.max(60, safeMs), ACCESSIBLE.fadeMs) : safeMs;
+  // Hold top-stacked die-cut Bomb & 12-ray Golden Sun-Crown medallions 100% opaque across `0..725ms` (`920ms` total) so EVERY peak explosion frame showcases bold centerpieces above canvas confetti!
+  const effectiveMs = isReduced
+    ? Math.min(Math.max(60, safeMs), ACCESSIBLE.fadeMs)
+    : isOverParticles && safeMs === TOP_ICON_STAMP_MS
+      ? 920
+      : safeMs;
 
   const unit = Math.max(28, Math.min(w, h));
   const medallionSize = Math.round(
     showWeaponArt
-      ? Math.max(44, Math.min(76, unit * 0.72))
-      : Math.max(36, Math.min(72, unit * 0.64))
+      ? Math.max(48, Math.min(82, unit * 0.78))
+      : Math.max(44, Math.min(78, unit * 0.72))
   );
   const artworkSize = Math.round(medallionSize * 0.88);
   const iconSize = Math.round(medallionSize * 0.48);
@@ -506,23 +534,16 @@ export const WeaponIconStamp: React.FC<WeaponIconStampProps> = ({
       testID={`${testID}-flash`}
       style={[st.layer, { width: medallionSize, height: medallionSize }, flashRingStyle]}
     >
-      {/* Layered jagged cut-paper anime starburst burst behind the weapon sticker (`t1_out_04.jpg`) */}
+      {/* 4-tier layered offset matte construction-paper anime starburst (`t1_out_04.jpg` — ZERO wireframe circles or black outlines!) */}
       <Svg width={medallionSize} height={medallionSize} viewBox="0 0 64 64" pointerEvents="none">
-        <Polygon
-          points="32,2 38,16 53,10 47,25 62,32 47,39 53,54 38,48 32,62 26,48 11,54 17,39 2,32 17,25 11,10 26,16"
-          fill={WHITE_HOT}
-          stroke={inkColor}
-          strokeWidth="2.4"
-          strokeLinejoin="round"
-        />
-        <Polygon
-          points="32,7 37,19 49,14 44,26 57,32 44,38 49,50 37,45 32,57 27,45 15,50 20,38 7,32 20,26 15,14 27,19"
-          fill={primaryColor}
-          stroke={inkColor}
-          strokeWidth="1.6"
-          strokeLinejoin="round"
-        />
-        <Circle cx="32" cy="32" r="22.5" fill="none" stroke={coreColor} strokeWidth="3" />
+        <Polygon points={starPoints(11, 31, 16.5, 34, 34.8)} fill={PAPER_SHADOW} />
+        <Polygon points={starPoints(11, 31, 16.5, 32, 32)} fill={WHITE_HOT} />
+        <Polygon points={starPoints(11, 27.5, 14.5, 33.4, 34.1)} fill={PAPER_TIER_SHADOW} />
+        <Polygon points={starPoints(11, 27.5, 14.5, 32, 32)} fill="#C93B36" />
+        <Polygon points={starPoints(9, 22.5, 11.2, 33, 33.5, 0.22)} fill={PAPER_TIER_SHADOW} />
+        <Polygon points={starPoints(9, 22.5, 11.2, 32, 32, 0.22)} fill="#EE832B" />
+        <Polygon points={starPoints(7, 15.8, 7.8, 32.6, 33, -0.16)} fill={PAPER_TIER_SHADOW} />
+        <Polygon points={starPoints(7, 15.8, 7.8, 32, 32, -0.16)} fill="#FCE172" />
       </Svg>
     </Animated.View>
   );
@@ -533,19 +554,27 @@ export const WeaponIconStamp: React.FC<WeaponIconStampProps> = ({
       testID={testID}
       style={[st.root, { left: x, top: y, width: w, height: h }]}
     >
-      {/* Expanding outer telegraph ring (`secondaryColor` + bold ink edge) */}
+      {/* Expanding outer anticipation cut-paper sunburst silhouette (zero hollow wireframe rings!) */}
       <Animated.View
         pointerEvents="none"
         testID={`${testID}-telegraph`}
         style={[st.layer, { width: medallionSize, height: medallionSize }, telegraphStyle]}
       >
         <Svg width={medallionSize} height={medallionSize} viewBox="0 0 64 64" pointerEvents="none">
-          <Circle cx="32" cy="32" r="28" fill="none" stroke={inkColor} strokeWidth="5" />
-          <Circle cx="32" cy="32" r="28" fill="none" stroke={secondaryColor} strokeWidth="2.6" />
+          <Polygon points={starPoints(10, 30, 18.5, 33.8, 34.6, 0.14)} fill={PAPER_SHADOW} />
+          <Polygon points={starPoints(10, 30, 18.5, 32, 32, 0.14)} fill={WHITE_HOT} />
+          <Polygon
+            points={starPoints(10, 26.2, 15.6, 32, 32, 0.14)}
+            fill={isCrownMedallion ? '#E2A826' : '#C93B36'}
+          />
+          <Polygon
+            points={starPoints(8, 20.5, 11.5, 32, 32, -0.18)}
+            fill={isCrownMedallion ? '#FCE172' : secondaryColor || '#EE832B'}
+          />
         </Svg>
       </Animated.View>
 
-      {/* Over-particles contrast halo rim sitting directly BEHIND the medallion's ink border */}
+      {/* Over-particles layered cut-paper aura starburst sitting directly BEHIND the sticker (zero concentric black circles!) */}
       {isOverParticles && (
         <Animated.View
           pointerEvents="none"
@@ -553,62 +582,86 @@ export const WeaponIconStamp: React.FC<WeaponIconStampProps> = ({
           style={[st.layer, { width: medallionSize, height: medallionSize }, haloStyle]}
         >
           <Svg width={medallionSize} height={medallionSize} viewBox="0 0 64 64" pointerEvents="none">
-            <Circle cx="32" cy="32" r="29" fill="none" stroke={inkColor} strokeWidth="7.2" opacity={0.85} />
-            <Circle cx="32" cy="32" r="28.5" fill="none" stroke={coreColor} strokeWidth="4.4" />
-            <Circle cx="32" cy="32" r="25" fill="none" stroke={WHITE_HOT} strokeWidth="2" opacity={0.9} />
+            <Polygon points={starPoints(12, 31, 18, 33.8, 34.6)} fill={PAPER_SHADOW} />
+            <Polygon points={starPoints(12, 31, 18, 32, 32)} fill={WHITE_HOT} />
+            <Polygon points={starPoints(12, 27.5, 15.5, 33.2, 33.9)} fill={PAPER_TIER_SHADOW} />
+            <Polygon
+              points={starPoints(12, 27.5, 15.5, 32, 32)}
+              fill={isCrownMedallion ? '#D4941A' : '#EE832B'}
+            />
+            <Polygon points={starPoints(9, 21.5, 11.5, 32, 32, 0.24)} fill="#FCE172" />
           </Svg>
         </Animated.View>
       )}
 
-      {/* In `'over-particles'` mode, shock ring erupts BEHIND the medallion so the icon stays uncovered */}
+      {/* In `'over-particles'` mode, 4-tier starburst erupts BEHIND the sticker so the weapon / crown stays crisp on top */}
       {isOverParticles && flashRingNode}
 
-      {/* Clean comic-sticker circular backing carrying the real `<WeaponArtwork>` SVG (or fallback `<Icon>`) */}
+      {/* Sculpted metallic golden sun-crown paper cutout OR clean cream die-cut `<WeaponArtwork>` sticker */}
       <Animated.View
         pointerEvents="none"
         testID={`${testID}-medallion`}
         style={[st.layer, { width: medallionSize, height: medallionSize }, medallionStyle]}
       >
-        <Svg width={medallionSize} height={medallionSize} viewBox="0 0 64 64" pointerEvents="none">
-          {/* Warm cast cut-paper shadow */}
-          <Circle cx="34" cy="35" r="28" fill={PAPER_SHADOW} />
-          {/* Die-cut warm cream paper sticker rim + crisp comic ink border */}
-          <Circle
-            cx="32"
-            cy="32"
-            r="28.5"
-            fill={WHITE_HOT}
-            stroke={WHITE_HOT}
-            strokeWidth="2.4"
-          />
-          <Circle
-            cx="32"
-            cy="32"
-            r="27.2"
-            fill={showWeaponArt ? WHITE_HOT : primaryColor}
-            stroke={inkColor}
-            strokeWidth={isOverParticles ? '3' : '2.4'}
-          />
-          {showWeaponArt ? (
-            <Circle
-              cx="32"
-              cy="32"
-              r="24"
-              fill={WHITE_HOT}
-              stroke={primaryColor}
-              strokeWidth="2.8"
+        {isCrownMedallion ? (
+          <Svg width={medallionSize} height={medallionSize} viewBox="0 0 64 64" pointerEvents="none">
+            {/* Deep warm sepia cast paper drop shadow */}
+            <Polygon points={starPoints(12, 30.8, 19.2, 34.6, 35.6)} fill="rgba(48, 28, 12, 0.42)" />
+            {/* Crisp die-cut cream outer rim + warm-bronze cut edge */}
+            <Polygon points={starPoints(12, 30.8, 19.2, 32, 32)} fill={WHITE_HOT} stroke="#8C5A0B" strokeWidth="1.5" strokeLinejoin="round" />
+            {/* Rich metallic burnished-gold 12-ray paper sunburst with bevel facets */}
+            <Polygon points={starPoints(12, 28.2, 17.2, 33.2, 34)} fill="rgba(78, 46, 8, 0.36)" />
+            <Polygon points={starPoints(12, 28.2, 17.2, 32, 32)} fill="#D4951C" stroke="#8C5A0B" strokeWidth="1.35" strokeLinejoin="round" />
+            <Polygon points={starPoints(12, 25.4, 15.6, 32, 32, 0.13)} fill="#FFE169" />
+            {/* Beveled metallic gold coin medallion core with crisp warm-bronze ring */}
+            <Circle cx="33.4" cy="34.2" r="16.4" fill="rgba(78, 46, 8, 0.36)" />
+            <Circle cx="32" cy="32" r="16.4" fill="#B6760E" stroke="#8C5A0B" strokeWidth="1.5" />
+            <Circle cx="32" cy="32" r="14.2" fill="#F2BE36" />
+            <Circle cx="32" cy="32" r="12.6" fill="#FFE169" opacity="0.45" />
+            <Path
+              d="M21.2 26.2 A12.4 12.4 0 0 1 39.8 21.2"
+              fill="none"
+              stroke="#FFF8D0"
+              strokeWidth="2.4"
+              strokeLinecap="round"
             />
-          ) : (
-            <Circle
-              cx="32"
-              cy="32"
-              r="21.5"
-              fill={coreColor}
-              stroke={inkColor}
-              strokeWidth={isOverParticles ? '2' : '1.6'}
+            {/* High-contrast embossed 3-point metallic golden crown cutout */}
+            <Path
+              d="M23.2 40.8 L21.2 28.2 L28 33.2 L33.2 24.8 L38.4 33.2 L45.2 28.2 L43.2 40.8 Z"
+              fill="rgba(96, 54, 6, 0.5)"
             />
-          )}
-        </Svg>
+            <Path
+              d="M22 39.2 L20 26.5 L26.8 31.6 L32 23 L37.2 31.6 L44 26.5 L42 39.2 Z"
+              fill="#FFE169"
+              stroke="#8C5A0B"
+              strokeWidth="1.4"
+              strokeLinejoin="round"
+            />
+            <Path
+              d="M23 38 L21.5 28.4 L27 32.4 L32 25.2 L37 32.4 L42.5 28.4 L41 38 Z"
+              fill="#D4951C"
+            />
+            <Path d="M22.6 36 L41.4 36 L41 39.2 L23 39.2 Z" fill="#A96B0A" />
+            <Circle cx="32" cy="33.4" r="2.2" fill="#C93B36" stroke="#8C5A0B" strokeWidth="0.9" />
+            <Circle cx="26.2" cy="34.4" r="1.45" fill="#FFF8D0" />
+            <Circle cx="37.8" cy="34.4" r="1.45" fill="#FFF8D0" />
+          </Svg>
+        ) : (
+          <Svg width={medallionSize} height={medallionSize} viewBox="0 0 64 64" pointerEvents="none">
+            {/* Deep warm sepia cast drop shadow */}
+            <Circle cx="34.4" cy="35.6" r={showWeaponArt ? '26.5' : '27'} fill="rgba(48, 28, 12, 0.42)" />
+            {/* Crisp opaque die-cut warm cream paper sticker silhouette with subtle warm-ink paper edge */}
+            <Circle cx="32" cy="32" r={showWeaponArt ? '26.5' : '27'} fill={WHITE_HOT} stroke="#6E4A24" strokeWidth="1.4" />
+            {showWeaponArt ? (
+              <Circle cx="32" cy="32" r="23.2" fill="#FAF1DE" />
+            ) : (
+              <>
+                <Circle cx="32" cy="32" r="24" fill={primaryColor} />
+                <Circle cx="32" cy="32" r="19.5" fill={coreColor || WHITE_HOT} />
+              </>
+            )}
+          </Svg>
+        )}
 
         <View pointerEvents="none" style={st.iconCenter}>
           {showWeaponArt ? (
@@ -620,20 +673,22 @@ export const WeaponIconStamp: React.FC<WeaponIconStampProps> = ({
             >
               <WeaponArtwork name={weaponName!} rarity={weaponRarity} />
             </View>
-          ) : icon ? (
+          ) : !isCrownMedallion && icon ? (
             <Icon name={icon} size={iconSize} color={DEFAULT_INK} noShadow />
           ) : null}
         </View>
 
-        {/* White-hot morph glaze flashing across the badge right before detonation / exit */}
-        <Animated.View pointerEvents="none" style={[st.absFill, morphWashStyle]}>
-          <Svg width={medallionSize} height={medallionSize} viewBox="0 0 64 64" pointerEvents="none">
-            <Circle cx="32" cy="32" r="28" fill={coreColor} stroke={WHITE_HOT} strokeWidth="2" />
-          </Svg>
-        </Animated.View>
+        {/* Morph exit glaze ONLY in `'morph'` mode — ZERO milky white veil over the jet-black Bomb or metallic Gold Sun-Crown in `'over-particles'` mode! */}
+        {!isOverParticles && (
+          <Animated.View pointerEvents="none" style={[st.absFill, morphWashStyle]}>
+            <Svg width={medallionSize} height={medallionSize} viewBox="0 0 64 64" pointerEvents="none">
+              <Polygon points={starPoints(8, 28, 16, 32, 32)} fill={coreColor || WHITE_HOT} />
+            </Svg>
+          </Animated.View>
+        )}
       </Animated.View>
 
-      {/* In `'morph'` mode, Act 1 -> Act 2 white-hot expanding morph flash ring (`scale 1.0 -> 1.9`) */}
+      {/* In `'morph'` mode, Act 1 -> Act 2 4-tier cut-paper starburst erupts behind/over the morph */}
       {!isOverParticles && flashRingNode}
     </View>
   );
@@ -644,6 +699,7 @@ export default WeaponIconStamp;
 const st = StyleSheet.create({
   root: {
     position: 'absolute',
+    zIndex: 90,
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'visible',

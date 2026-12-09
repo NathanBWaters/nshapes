@@ -318,7 +318,7 @@ const CompanionBubble: React.FC<Props> = ({
         ? PAPER.tealDark
         : '#BCA582';
 
-  const cutoutSize = Math.max(42, avatarSize + 6);
+  const cutoutSize = Math.max(46, avatarSize + 8);
 
   const content = (
     <>
@@ -339,7 +339,7 @@ const CompanionBubble: React.FC<Props> = ({
       <Animated.View
         style={[
           st.bubble,
-          PAPER_SHADOW.sm,
+          PAPER_SHADOW.md,
           {
             backgroundColor: bubbleBg,
             borderColor: bubbleBorder,
@@ -352,7 +352,7 @@ const CompanionBubble: React.FC<Props> = ({
         <View pointerEvents="none" style={st.paperClip}>
           <PaperTextureLayer
             tone={isDark ? 'navy' : 'cream'}
-            opacity={isDark ? 0.5 : 0.45}
+            opacity={isDark ? 0.5 : 0.48}
           />
           {!isDark && Svg && Defs && LinearGradient && Stop && Rect && (
             <View pointerEvents="none" style={st.foldCrease}>
@@ -360,8 +360,8 @@ const CompanionBubble: React.FC<Props> = ({
                 <Defs>
                   <LinearGradient id={`cb-fold-${safeId}`} x1="0" y1="0" x2="1" y2="0">
                     <Stop offset="0" stopColor={PAPER.ink} stopOpacity="0" />
-                    <Stop offset="0.46" stopColor={PAPER.ink} stopOpacity="0.045" />
-                    <Stop offset="0.54" stopColor="#FFFFFF" stopOpacity="0.18" />
+                    <Stop offset="0.44" stopColor={PAPER.ink} stopOpacity="0.065" />
+                    <Stop offset="0.52" stopColor="#FFFFFF" stopOpacity="0.34" />
                     <Stop offset="1" stopColor={PAPER.ink} stopOpacity="0" />
                   </LinearGradient>
                 </Defs>
@@ -380,14 +380,22 @@ const CompanionBubble: React.FC<Props> = ({
           ]}
         />
 
-        {/* Translucent washi tape pinning the upper-right note corner */}
+        {/* Translucent cream washi tape pinning BOTH top-right AND bottom-right corners */}
         <WashiTape
           variant={isDark ? 'gold' : 'cream'}
-          angle={38}
+          angle={42}
           width={42}
           height={13}
-          opacity={isDark ? 0.65 : 0.84}
-          style={st.cornerTape}
+          opacity={isDark ? 0.65 : 0.86}
+          style={st.cornerTapeTop}
+        />
+        <WashiTape
+          variant={isDark ? 'gold' : 'cream'}
+          angle={-42}
+          width={38}
+          height={12}
+          opacity={isDark ? 0.58 : 0.82}
+          style={st.cornerTapeBottom}
         />
 
         <View style={st.speakerRow}>
@@ -477,25 +485,31 @@ const st = StyleSheet.create({
     position: 'absolute',
     top: 0,
     bottom: 0,
-    left: '48%',
-    width: 10,
-    marginLeft: -5,
-    opacity: 0.85,
+    left: '50%',
+    width: 14,
+    marginLeft: -7,
+    opacity: 0.92,
   },
   tail: {
     position: 'absolute',
     left: -6,
-    top: 15,
-    width: 10,
-    height: 10,
+    top: 17,
+    width: 11,
+    height: 11,
     borderLeftWidth: 1.5,
     borderBottomWidth: 1.5,
     transform: [{ rotate: '45deg' }],
   },
-  cornerTape: {
+  cornerTapeTop: {
     position: 'absolute',
     top: -4,
     right: -12,
+    zIndex: 8,
+  },
+  cornerTapeBottom: {
+    position: 'absolute',
+    bottom: -4,
+    right: -10,
     zIndex: 8,
   },
   speakerRow: {

@@ -39,9 +39,10 @@ export interface ManilaTabsProps {
 const TAB_HIT_SLOP = { top: 6, bottom: 4, left: 2, right: 2 } as const;
 
 /**
- * Physical manila folder tab bar with stitched inner dashes.
- * The active sheet tab extends seamlessly over the bottom seam while inactive
- * kraft tabs tuck slightly behind.
+ * Physical manila folder tab bar with fine 1px stitched inner dashes.
+ * The active sheet tab merges seamlessly into the cream sheet below (zero
+ * horizontal seam line slicing across it) while inactive toasted-kraft tabs
+ * tuck subtly behind with a soft bottom recess shadow.
  */
 export const ManilaTabs: React.FC<ManilaTabsProps> = ({
   tabs,
@@ -62,22 +63,22 @@ export const ManilaTabs: React.FC<ManilaTabsProps> = ({
           ? isDarkActive
             ? PAPER.walnut
             : PAPER.cream
-          : PAPER.kraftLight;
+          : '#D7BF98';
         const border = isActive
           ? isDarkActive
             ? PAPER.ink
-            : '#CBB89A'
-          : PAPER.kraftDark;
+            : '#C9B494'
+          : '#B49A72';
         const textColor = isActive
           ? isDarkActive
             ? PAPER.goldLight
             : PAPER.ink
-          : PAPER.inkMuted;
+          : '#5C4A3A';
         const stitchColor = isActive
           ? isDarkActive
             ? PAPER.stitchLight
-            : PAPER.stitchDark
-          : 'rgba(92, 68, 44, 0.25)';
+            : '#BEA889'
+          : 'rgba(92, 68, 44, 0.24)';
 
         return (
           <Pressable
@@ -111,19 +112,20 @@ export const ManilaTabs: React.FC<ManilaTabsProps> = ({
               ]}
             />
 
-            {/* Inset saddle-stitched thread along top & side edges */}
+            {/* Continuous fine 1px dashed saddle-stitched thread flowing into the sheet below */}
             <View
               pointerEvents="none"
               style={[
                 styles.stitchSeam,
+                isActive && styles.stitchSeamActive,
                 { borderColor: stitchColor },
               ]}
             />
 
-            {/* Inactive bottom tuck shadow so it looks nested behind the folder sheet */}
+            {/* Inactive bottom tuck shadow so toasted-kraft tabs nest behind the active folder sheet */}
             {!isActive && <View pointerEvents="none" style={styles.tuckShadow} />}
 
-            {/* Active bottom seam cover so cream tab fuses cleanly into the page below */}
+            {/* Seamless bottom cover so the active cream tab fuses continuously into the sheet below */}
             {isActive && variant === 'cream' && (
               <View pointerEvents="none" style={[styles.seamBridge, { backgroundColor: bg }]} />
             )}
@@ -132,8 +134,8 @@ export const ManilaTabs: React.FC<ManilaTabsProps> = ({
               {tab.icon ? (
                 <Icon
                   name={tab.icon}
-                  size={compact ? 13 : 15}
-                  color={isDarkActive ? PAPER.goldLight : isActive ? PAPER.ink : PAPER.inkMuted}
+                  size={compact ? 13 : 14}
+                  color={isDarkActive ? PAPER.goldLight : isActive ? PAPER.ink : '#5C4A3A'}
                 />
               ) : null}
               <Text
@@ -189,32 +191,32 @@ const styles = StyleSheet.create({
   tabBase: {
     flex: 1,
     position: 'relative',
-    borderTopLeftRadius: 12,
-    borderTopRightRadius: 12,
-    borderWidth: 1.5,
+    borderTopLeftRadius: 11,
+    borderTopRightRadius: 11,
+    borderWidth: 1.25,
     borderBottomWidth: 0,
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'visible',
   },
   tabRegular: {
-    minHeight: 40,
-    paddingVertical: 9,
+    minHeight: 36,
+    paddingVertical: 7,
     paddingHorizontal: 10,
   },
   tabCompact: {
-    minHeight: 34,
-    paddingVertical: 6,
+    minHeight: 32,
+    paddingVertical: 5,
     paddingHorizontal: 8,
   },
   tabActive: {
-    zIndex: 3,
-    marginBottom: -2,
-    paddingBottom: 11,
+    zIndex: 4,
+    marginBottom: -1.5,
+    paddingBottom: 8.5,
   },
   tabInactive: {
     zIndex: 1,
-    marginTop: 4,
+    marginTop: 3,
   },
   catchlight: {
     position: 'absolute',
@@ -222,8 +224,8 @@ const styles = StyleSheet.create({
     left: 2,
     right: 2,
     height: 1,
-    borderTopLeftRadius: 10,
-    borderTopRightRadius: 10,
+    borderTopLeftRadius: 9,
+    borderTopRightRadius: 9,
   },
   stitchSeam: {
     position: 'absolute',
@@ -231,21 +233,24 @@ const styles = StyleSheet.create({
     left: 3.5,
     right: 3.5,
     bottom: 2,
-    borderTopLeftRadius: 8,
-    borderTopRightRadius: 8,
-    borderTopWidth: 1.25,
-    borderLeftWidth: 1.25,
-    borderRightWidth: 1.25,
+    borderTopLeftRadius: 7.5,
+    borderTopRightRadius: 7.5,
+    borderTopWidth: 1,
+    borderLeftWidth: 1,
+    borderRightWidth: 1,
     borderBottomWidth: 0,
     borderStyle: 'dashed',
+  },
+  stitchSeamActive: {
+    bottom: -2,
   },
   tuckShadow: {
     position: 'absolute',
     left: 0,
     right: 0,
     bottom: 0,
-    height: 4,
-    backgroundColor: 'rgba(54, 41, 32, 0.12)',
+    height: 5,
+    backgroundColor: 'rgba(54, 41, 32, 0.16)',
   },
   seamBridge: {
     position: 'absolute',
@@ -253,19 +258,19 @@ const styles = StyleSheet.create({
     right: 0,
     bottom: -3,
     height: 5,
-    zIndex: 4,
+    zIndex: 5,
   },
   labelRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
+    gap: 5,
     maxWidth: '100%',
   },
   label: {
     flexShrink: 1,
     fontFamily: DISPLAY_FONT,
-    fontSize: 13.5,
+    fontSize: 13,
     fontWeight: '800',
     letterSpacing: 0.2,
   },

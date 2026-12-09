@@ -13,7 +13,7 @@ import { View, StyleSheet, TouchableOpacity, useWindowDimensions } from 'react-n
 import Animated from 'react-native-reanimated';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import { useScreenTransition, type ScreenDirection } from '@/components/ScreenTransition';
-import Icon from '@/components/Icon';
+import { CraftIcon } from '@/components/papercraft';
 import { FightEffectsStorage } from '@/utils/fxSettingsStorage';
 import { SettingsSheet } from '@/components/SettingsSheet';
 import { SongSwitcherPill } from '@/components/SongSwitcherPill';
@@ -1324,7 +1324,7 @@ const AdventureMode: React.FC<Props> = ({
           onOpenSummit();
         } : undefined}
       />
-      {/* Quiet perimeter Soundtrack, Leaderboard & Settings controls on Adventure Map (Play Next stays the sole yellow CTA) */}
+      {/* Quiet perimeter Soundtrack, Leaderboard & Settings medallions on Adventure Map */}
       {screen.kind === 'map' && overlay.kind === 'none' && (
         isCompactMapControls ? (
           <View
@@ -1332,10 +1332,10 @@ const AdventureMode: React.FC<Props> = ({
             style={[
               st.mapUtilityRow,
               {
-                right: Math.max(8, insets.right + 6),
+                right: Math.max(12, insets.right + 10),
                 bottom: isShortLandscape
-                  ? Math.max(insets.bottom, 6) + 60
-                  : 82 + insets.bottom,
+                  ? Math.max(insets.bottom, 6) + 58
+                  : 84 + insets.bottom,
               },
             ]}
           >
@@ -1354,16 +1354,20 @@ const AdventureMode: React.FC<Props> = ({
                   { lockScope: false },
                 );
               }}
-              style={[st.mapUtilityBtn, PAPER_SHADOW.sm]}
+              style={[st.mapUtilityBtn, PAPER_SHADOW.md]}
             >
-              <View pointerEvents="none" style={st.mapUtilityStitch} />
-              <Icon name="lorc/trophy" size={16} color="#B47C12" noShadow />
+              <CraftIcon name="trophy" size={22} />
             </TouchableOpacity>
-            <SongSwitcherPill
-              iconOnly
-              testID="map-song-switcher"
-              style={[st.mapUtilityBtn, PAPER_SHADOW.sm]}
-            />
+            <View style={[st.mapUtilityMusicWrap, PAPER_SHADOW.md]}>
+              <SongSwitcherPill
+                iconOnly
+                testID="map-song-switcher"
+                style={st.mapUtilityMusicTrigger}
+              />
+              <View pointerEvents="none" style={st.mapUtilityMusicOverlay}>
+                <CraftIcon name="music-note" size={21} />
+              </View>
+            </View>
             <TouchableOpacity
               testID="adventure-settings-trigger"
               accessibilityRole="button"
@@ -1374,10 +1378,9 @@ const AdventureMode: React.FC<Props> = ({
                 sfx('click');
                 setOverlay({ kind: 'settings' });
               }}
-              style={[st.mapUtilityBtn, PAPER_SHADOW.sm]}
+              style={[st.mapUtilityBtn, PAPER_SHADOW.md]}
             >
-              <View pointerEvents="none" style={st.mapUtilityStitch} />
-              <Icon name="lorc/gear-hammer" size={16} color={PAPER.ink} noShadow />
+              <CraftIcon name="gear" size={22} />
             </TouchableOpacity>
           </View>
         ) : (
@@ -1404,7 +1407,7 @@ const AdventureMode: React.FC<Props> = ({
               style={[
                 st.mapUtilityRow,
                 {
-                  right: Math.max(12, insets.right + 8),
+                  right: Math.max(12, insets.right + 10),
                   bottom: 92 + insets.bottom,
                 },
               ]}
@@ -1424,10 +1427,9 @@ const AdventureMode: React.FC<Props> = ({
                     { lockScope: false },
                   );
                 }}
-                style={[st.mapUtilityBtn, PAPER_SHADOW.sm]}
+                style={[st.mapUtilityBtn, PAPER_SHADOW.md]}
               >
-                <View pointerEvents="none" style={st.mapUtilityStitch} />
-                <Icon name="lorc/trophy" size={17} color="#B47C12" noShadow />
+                <CraftIcon name="trophy" size={22} />
               </TouchableOpacity>
               <TouchableOpacity
                 testID="adventure-settings-trigger"
@@ -1439,10 +1441,9 @@ const AdventureMode: React.FC<Props> = ({
                   sfx('click');
                   setOverlay({ kind: 'settings' });
                 }}
-                style={[st.mapUtilityBtn, PAPER_SHADOW.sm]}
+                style={[st.mapUtilityBtn, PAPER_SHADOW.md]}
               >
-                <View pointerEvents="none" style={st.mapUtilityStitch} />
-                <Icon name="lorc/gear-hammer" size={17} color={PAPER.ink} noShadow />
+                <CraftIcon name="gear" size={22} />
               </TouchableOpacity>
             </View>
           </>
@@ -1509,32 +1510,51 @@ const st = StyleSheet.create({
     position: 'absolute',
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
+    gap: 8,
     zIndex: 40,
   },
   mapUtilityBtn: {
     position: 'relative',
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+    width: 42,
+    height: 42,
+    borderRadius: 21,
     backgroundColor: PAPER.cream,
     borderWidth: 1.5,
     borderBottomWidth: 3,
-    borderColor: PAPER.kraftDark,
-    borderBottomColor: PAPER.kraftRim,
+    borderColor: '#B89D7A',
+    borderBottomColor: '#9E825E',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  mapUtilityStitch: {
-    position: 'absolute',
-    top: 2.5,
-    right: 2.5,
-    bottom: 2.5,
-    left: 2.5,
-    borderRadius: 15,
-    borderWidth: 1,
-    borderStyle: 'dashed',
-    borderColor: PAPER.stitchDark,
+  mapUtilityMusicWrap: {
+    position: 'relative',
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  mapUtilityMusicTrigger: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    backgroundColor: PAPER.cream,
+    borderWidth: 1.5,
+    borderBottomWidth: 3,
+    borderColor: '#B89D7A',
+    borderBottomColor: '#9E825E',
+  },
+  mapUtilityMusicOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    borderRadius: 21,
+    backgroundColor: PAPER.cream,
+    borderWidth: 1.5,
+    borderBottomWidth: 3,
+    borderColor: '#B89D7A',
+    borderBottomColor: '#9E825E',
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 3,
   },
   songSwitcherCraftPill: {
     backgroundColor: PAPER.cream,

@@ -19,7 +19,7 @@ import { EVOLUTION_CUTIN_GUARD_MS, EvolutionCutIn } from '@/adventure/fx/Evoluti
 import { GearBelt, type EvolutionLiveStateVM } from '@/adventure/fx/GearBelt';
 import { EvolutionBanner, EVOLUTION_BANNER_TIMING } from '@/adventure/components/RunFx';
 import type { Weapon } from '@/types';
-import { COLORS } from '@/utils/colors';
+import { COLORS, PAPER } from '@/utils/colors';
 
 jest.mock('@/audio', () => {
   const playCutInEvolve = jest.fn();
@@ -175,7 +175,7 @@ describe('GearBelt 5-state per-weapon Evolution HUD', () => {
 
     // State 4: Permanent Evolved Active (Tier 2 + Overcharge rail, NO fake countdown or urgent red flash!)
     const activeSlotStyle = StyleSheet.flatten(view.getByTestId('belt-rainbow-charm').props.style);
-    expect(activeSlotStyle.backgroundColor).toBe(COLORS.actionYellow);
+    expect(activeSlotStyle.backgroundColor).toBe(PAPER.gold);
     expect(view.getByTestId('belt-evo-active-rainbow-charm')).toBeTruthy();
     expect(view.getByTestId('belt-evo-tier-rainbow-charm')).toHaveTextContent('Tier 2');
     expect(view.queryByTestId('belt-evo-timer-rainbow-charm')).toBeNull();
@@ -234,8 +234,8 @@ describe('GearBelt 5-state per-weapon Evolution HUD', () => {
     expect(view.queryByTestId('belt-evo-timer-rally-horn')).toBeNull();
   });
 
-  it('scales 3–6 belt slots responsively on 375px portrait (46/42/38/34px) while keeping >=44px touch targets and 0 bottom bleed', () => {
-    const expectedBoxes: Record<number, number> = { 3: 46, 4: 42, 5: 38, 6: 34 };
+  it('scales 3–6 belt slots responsively on 375px portrait (54/46/40/36px) while keeping >=44px touch targets and 0 bottom bleed', () => {
+    const expectedBoxes: Record<number, number> = { 3: 54, 4: 46, 5: 40, 6: 36 };
     for (const count of [3, 4, 5, 6] as const) {
       const weapons = SIX_WEAPON_IDS.slice(0, count).map(getWeapon);
       const view = render(

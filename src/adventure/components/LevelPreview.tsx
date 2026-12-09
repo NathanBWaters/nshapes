@@ -10,7 +10,7 @@
  *     helper), Filter/Sort (`Fuses First` default) + 1-tap `Auto-Equip for Foe`
  *     + 3 saved Loadout Presets, single focused `WeaponExplainer`, and Evolutions.
  */
-import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, useWindowDimensions } from 'react-native';
 import Animated, { ReduceMotion, cancelAnimation, runOnJS, useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 import { useAndroidBackHandler } from '@/hooks/useAndroidBackHandler';
@@ -19,12 +19,13 @@ import { SCREEN_INSTANT } from '@/components/ScreenTransition';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import { band, sfx } from '@/audio';
 import { BTN_PRESS, EASE, MS, STAYS, exitMs } from '@/utils/motion';
-import { Path, Svg } from 'react-native-svg';
+import { Circle, Defs, Ellipse, Line, LinearGradient, Path, Stop, Svg } from 'react-native-svg';
 import Icon from '@/components/Icon';
 import { FighterAvatar } from '@/components/fighters';
 import { WeaponAvatar } from '@/components/weapons';
 import {
   CorrugatedFrame,
+  CraftIcon,
   PaperRibbon,
   PaperSurface,
   StitchedButton,
@@ -43,7 +44,6 @@ import { getPassive, getScalingPassive } from '../data/passives';
 import { UNDERSTUDY_ID } from '../data/adventureWeapons';
 import { getArmoryWeapon, weaponLevelSuffix } from '../data/armory';
 import { isMapKeyClaimed, mapKeyOnLevel } from '../data/mapKeys';
-import { GoldenKeyArt } from './RescueArt';
 import WeaponExplainer from './WeaponExplainer';
 import { getWeaponEvolution } from '../data/evolutions';
 import { resolveParrySpec } from '../data/parry';
@@ -106,7 +106,7 @@ import {
 import { buildBeltSlotDescriptors, type BeltSlotDescriptor } from '../ui/evolutionViewModel';
 import { assistStepsFor, companionVoice, resolvePracticeLevel, shouldShowPassiveHud } from '../coach';
 import CompanionBubble from './CompanionBubble';
-import { Btn, INK, StarRow, TONE } from './ui';
+import { Btn, INK, TONE } from './ui';
 import {
   BATTLE_BRIEFING_STYLES,
   BattleBriefingFooter,
@@ -117,7 +117,7 @@ import {
   BattleLoadoutSummaryCard,
   BattleRulesStrip,
 } from './BattleBriefingChrome';
-import { Silhouette, UnlockableAvatar, describeRewardUnlocks } from './rewards';
+import { UnlockableAvatar, describeRewardUnlocks } from './rewards';
 import { formatBattleShort, formatVsFoe } from '../battleLabels';
 import { SpotlightTarget, useSpotlightOptional } from '@/spotlight';
 import { FocusedWeaponBar } from './armory/FocusedWeaponBar';
@@ -188,6 +188,19 @@ const SHEET_RISE = 96;
 const DOUBLE_TAP_MS = 400;
 const KEEP = { reduceMotion: ReduceMotion.Never } as const;
 const NO_INSETS = { top: 0, bottom: 0, left: 0, right: 0 };
+
+function isSvgEl(comp: unknown): boolean {
+  return (
+    typeof comp === 'function' ||
+    typeof comp === 'string' ||
+    (typeof comp === 'object' && comp !== null)
+  );
+}
+
+const HAS_SVG_PATH = isSvgEl(Svg) && isSvgEl(Path);
+const HAS_SVG_LINE = isSvgEl(Svg) && isSvgEl(Line);
+const HAS_SVG_OWL = HAS_SVG_PATH && isSvgEl(Circle) && isSvgEl(Ellipse);
+const HAS_SVG_GRAD = isSvgEl(Defs) && isSvgEl(LinearGradient) && isSvgEl(Stop);
 
 const LevelPreview: React.FC<Props> = props => {
   const { level, onClose, exit = 'slide' } = props;
@@ -307,38 +320,33 @@ const LevelPreview: React.FC<Props> = props => {
         style={[
           st.overlay,
           {
-            paddingTop: Math.max(12, insets.top + 8),
-            paddingBottom: Math.max(12, insets.bottom + 8),
-            paddingLeft: Math.max(12, insets.left),
-            paddingRight: Math.max(12, insets.right),
+            paddingTop: Math.max(isShortLandscape ? 8 : 18, insets.top + (isShortLandscape ? 6 : 14)),
+            paddingBottom: Math.max(isShortLandscape ? 8 : 20, insets.bottom + (isShortLandscape ? 6 : 16)),
+            paddingLeft: Math.max(14, insets.left),
+            paddingRight: Math.max(14, insets.right),
           },
         ]}
         pointerEvents={closing ? 'none' : 'box-none'}
       >
         <TouchableOpacity style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close" />
         <Animated.View style={[st.sheetWrap, isShortLandscape && st.sheetCompactLandscape, sheetStyle]}>
-          <CorrugatedFrame
-            showStackedPages
-            innerTone="none"
-            framePadding={8}
-            radius={20}
-            style={st.clipboardFrame}
-            innerStyle={[
-              st.clipboardInner,
-              winH > 0
-                ? { maxHeight: Math.max(320, Math.round(winH * (isShortLandscape ? 0.9 : 0.88)) - 22) }
-                : null,
-            ]}
-          >
-            <SheetContent {...props} level={shown} foeCue={foeCue} closing={closing} isShortLandscape={isShortLandscape} />
-          </CorrugatedFrame>
+          <SheetContent
+            {...props}
+            level={shown}
+            foeCue={foeCue}
+            closing={closing}
+            isShortLandscape={isShortLandscape}
+            winH={winH}
+          />
         </Animated.View>
       </View>
     </View>
   );
 };
 
-const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing: boolean; isShortLandscape: boolean }> = ({
+const SheetContent: React.FC<
+  Props & { level: LevelDef; foeCue: number; closing: boolean; isShortLandscape: boolean; winH: number }
+> = ({
   level,
   save,
   onClose,
@@ -360,6 +368,7 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
   foeCue,
   closing,
   isShortLandscape,
+  winH,
 }) => {
   const textScale = useTextScale();
   const colorblind = useColorblind();
@@ -734,6 +743,7 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
   const isLoadoutTab = effectiveTab === 'loadout';
 
   const foeTaunt = level.foes[level.foes.length - 1].taunt;
+  const useCompactScoresMedal = isLoadoutTab || isShortLandscape;
   const headerScoresBtn =
     !practice && mapAndCampOpen && onOpenLeaderboard ? (
       <TouchableOpacity
@@ -743,7 +753,7 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
           onOpenLeaderboard(adventureLeaderboardScope(level.id), undefined, undefined, { lockScope: true });
         }}
         style={[
-          isLoadoutTab || isShortLandscape ? st.scoresMedal : st.scoresBanner,
+          useCompactScoresMedal ? st.scoresMedal : st.scoresPennant,
           isShortLandscape && st.scoresBtnCompact,
         ]}
         hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
@@ -755,11 +765,52 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
             : `View high scores for ${level.id}`
         }
       >
-        <View
-          pointerEvents="none"
-          style={isLoadoutTab || isShortLandscape ? st.scoresMedalStitch : st.scoresBannerStitch}
-        />
-        <Icon name="lorc/trophy" size={isShortLandscape ? 15 : 18} color="#B47B10" noShadow />
+        {useCompactScoresMedal ? (
+          <>
+            <View pointerEvents="none" style={st.scoresMedalStitch} />
+            <CraftIcon name="trophy" size={isShortLandscape ? 16 : 20} />
+          </>
+        ) : (
+          <>
+            {HAS_SVG_PATH ? (
+              <View pointerEvents="none" style={StyleSheet.absoluteFillObject}>
+                <Svg width={42} height={50} viewBox="0 0 44 54">
+                  {/* Soft warm drop shadow behind the hanging pointed pennant */}
+                  <Path
+                    d="M 2 1 H 42 V 40 L 22 52 L 2 40 Z"
+                    fill={PAPER.ink}
+                    fillOpacity={0.2}
+                    transform="translate(0, 2)"
+                  />
+                  {/* Cream cardstock hanging pointed-bottom pennant flag */}
+                  <Path
+                    d="M 2 1 H 42 V 39.5 L 22 51 L 2 39.5 Z"
+                    fill={PAPER.cream}
+                    stroke="#C6B191"
+                    strokeWidth={1.5}
+                    strokeLinejoin="round"
+                  />
+                  {/* Subtle darker top lip where pennant folds over top edge of header */}
+                  <Path d="M 3 3.5 H 41" stroke="#DFCFAF" strokeWidth={1.6} />
+                  {/* Inner dashed saddle-stitch tracing the pointed pennant shape */}
+                  <Path
+                    d="M 5.5 5 H 38.5 V 37.5 L 22 47.2 L 5.5 37.5 Z"
+                    fill="none"
+                    stroke={PAPER.stitchDark}
+                    strokeWidth={1.2}
+                    strokeDasharray="3.5 2.8"
+                    strokeLinejoin="round"
+                  />
+                </Svg>
+              </View>
+            ) : (
+              <View pointerEvents="none" style={st.scoresPennantFallback} />
+            )}
+            <View style={st.scoresPennantIconWrap}>
+              <CraftIcon name="trophy" size={24} />
+            </View>
+          </>
+        )}
       </TouchableOpacity>
     ) : null;
 
@@ -773,7 +824,14 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
       accessibilityLabel="Close battle preview"
     >
       <View pointerEvents="none" style={st.closeStitch} />
-      <Text style={st.closeText}>✕</Text>
+      {HAS_SVG_LINE ? (
+        <Svg width={13} height={13} viewBox="0 0 14 14">
+          <Line x1="2.5" y1="2.5" x2="11.5" y2="11.5" stroke={PAPER.ink} strokeWidth={2.3} strokeLinecap="round" />
+          <Line x1="11.5" y1="2.5" x2="2.5" y2="11.5" stroke={PAPER.ink} strokeWidth={2.3} strokeLinecap="round" />
+        </Svg>
+      ) : (
+        <Text style={st.closeText}>✕</Text>
+      )}
     </TouchableOpacity>
   );
 
@@ -832,44 +890,48 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
         (level.id === '2-4' || totalEarnedStars < 45)
     : false;
 
-  return (
-    <>
-      <BattleBriefingHeader
-        biomeSky={biome.colors.sky}
-        biomeInk={biome.colors.ink}
-        eyebrow={`${level.id}${level.isBoss ? ' · BOSS' : ''}`}
-        title={level.foes.length > 1 ? `vs ${level.foes.length} Waves` : formatVsFoe(foe.name, practice)}
-        foe={foe}
-        foeTone={level.isBoss ? 'boss' : level.branchOf && !practice ? 'elite' : practice ? 'practice' : 'normal'}
-        foeMood={level.isBoss ? 'enraged' : practice ? 'idle' : 'menacing'}
-        foeCue={foeCue}
-        hpBadgeText={!practice && !accuracy ? `${totalHp.toLocaleString('en-US')} HP` : null}
-        subtitleTag={practice ? 'NO STARS · NO CLOCK · NO PRESSURE' : accuracy ? biome.name : null}
-        subtitleStyle={practice ? 'practice' : 'muted'}
-        taunt={isShortLandscape || isLoadoutTab ? null : foeTaunt}
-        headerRight={
-          <>
-            {headerScoresBtn}
-            {headerCloseBtn}
-          </>
-        }
-        compact={isLoadoutTab}
-        compactLandscape={isShortLandscape}
-      />
+  const floatCompactHeader = isLoadoutTab && !isShortLandscape;
 
-      {hasLoadoutTab && (
-        <BattleBriefingTabs
-          tabs={[
-            { id: 'briefing', label: 'Briefing', icon: 'lorc/open-book', testID: 'preview-tab-briefing' },
-            { id: 'loadout', label: `Weapon Belt (${charms.length}/${slots})`, icon: 'lorc/gems', testID: 'preview-tab-loadout' },
-          ]}
-          activeTab={effectiveTab}
-          onSelectTab={setActiveTab}
-          resetKey={`${level.id}-${initialTab}`}
-          compactLandscape={isShortLandscape}
-        />
-      )}
+  const headerEl = (
+    <BattleBriefingHeader
+      biomeSky={biome.colors.sky}
+      biomeInk={biome.colors.ink}
+      eyebrow={`${level.id}${level.isBoss ? ' · BOSS' : ''}`}
+      title={level.foes.length > 1 ? `vs ${level.foes.length} Waves` : formatVsFoe(foe.name, practice)}
+      foe={foe}
+      foeTone={level.isBoss ? 'boss' : level.branchOf && !practice ? 'elite' : practice ? 'practice' : 'normal'}
+      foeMood={level.isBoss ? 'enraged' : practice ? 'idle' : 'menacing'}
+      foeCue={foeCue}
+      hpBadgeText={!practice && !accuracy ? `${totalHp.toLocaleString('en-US')} HP` : null}
+      subtitleTag={practice ? 'NO STARS · NO CLOCK · NO PRESSURE' : accuracy ? biome.name : null}
+      subtitleStyle={practice ? 'practice' : 'muted'}
+      taunt={isShortLandscape || isLoadoutTab ? null : foeTaunt}
+      headerRight={
+        <>
+          {headerScoresBtn}
+          {headerCloseBtn}
+        </>
+      }
+      compact={isLoadoutTab}
+      floating={floatCompactHeader}
+      compactLandscape={isShortLandscape}
+    />
+  );
 
+  const tabsEl = hasLoadoutTab ? (
+    <BattleBriefingTabs
+      tabs={[
+        { id: 'briefing', label: 'Briefing', icon: 'lorc/open-book', testID: 'preview-tab-briefing' },
+        { id: 'loadout', label: `Weapon Belt (${charms.length}/${slots})`, icon: 'lorc/gems', testID: 'preview-tab-loadout' },
+      ]}
+      activeTab={effectiveTab}
+      onSelectTab={setActiveTab}
+      resetKey={`${level.id}-${initialTab}`}
+      compactLandscape={isShortLandscape}
+    />
+  ) : null;
+
+  const bodyAndFooterEl = (
       <View style={[st.sheetBodyCard, !hasLoadoutTab && st.sheetBodyCardSolo]}>
         <View pointerEvents="none" style={st.sheetBodyStitch} />
       <ScrollView
@@ -901,11 +963,9 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
             ) : practice ? null : deferCharmLesson ? (
               level.id === '1-4' ? (
                 <SpotlightTarget id="preview:lesson" enabled={!deferCharmLesson} scrollRef={previewScrollRef}>
-                  <TornBanner tone="sky" tape="plaid" testID="preview-lesson" contentStyle={st.geckoCalloutContent}>
+                  <TornBanner tone="sky" tape="plaid" testID="preview-lesson" style={st.owlBannerTight} contentStyle={st.geckoCalloutContent}>
                     <View style={st.geckoCalloutInner} testID="preview-gecko-callout">
-                      <View style={st.owlStickerBadge}>
-                        <Icon name="caro-asercion/barn-owl" size={20} color="#6D4C2D" noShadow />
-                      </View>
+                      <BriefingOwlSticker />
                       <Text style={st.geckoCalloutText}>
                         Watch out! Sunny Gecko flips 1 card face-down every 3 matches — make any match to flip it back!
                       </Text>
@@ -926,10 +986,8 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
                   />
                 </SpotlightTarget>
                 {level.id === '1-4' && (
-                  <TornBanner tone="sky" tape="plaid" testID="preview-gecko-callout" contentStyle={st.geckoCalloutContent}>
-                    <View style={st.owlStickerBadge}>
-                      <Icon name="caro-asercion/barn-owl" size={20} color="#6D4C2D" noShadow />
-                    </View>
+                  <TornBanner tone="sky" tape="plaid" testID="preview-gecko-callout" style={st.owlBannerTight} contentStyle={st.geckoCalloutContent}>
+                    <BriefingOwlSticker />
                     <Text style={st.geckoCalloutText}>
                       Watch out! Sunny Gecko flips 1 card face-down every 3 matches — make any match to flip it back!
                     </Text>
@@ -970,10 +1028,8 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
             />
 
             {visibleFoePassives.map(({ key, fd }) => (
-              <TornBanner key={key} tone="sky" tape="plaid" contentStyle={st.geckoCalloutContent}>
-                <View style={st.owlStickerBadge}>
-                  <Icon name="caro-asercion/barn-owl" size={18} color="#6D4C2D" noShadow />
-                </View>
+              <TornBanner key={key} tone="sky" tape="plaid" style={st.owlBannerTight} contentStyle={st.geckoCalloutContent}>
+                <BriefingOwlSticker />
                 <Text style={st.foePassiveText}>
                   <Text style={st.foePassiveLabel}>
                     {level.foes.length > 1 ? `${fd.name}: ` : 'Foe Trick: '}
@@ -992,9 +1048,7 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
 
             {battleKeyUnclaimed && (
               <TornBanner tone="gold" testID="preview-key-stakes" contentStyle={st.keyStakesContent}>
-                <View style={st.keyStickerBadge}>
-                  <GoldenKeyArt size={22} dimmed={false} />
-                </View>
+                <CraftIcon name="key" tone="gold" size={30} sticker />
                 <Text style={st.keyStakesText}>Win this battle to claim a Golden Key and free a new friend!</Text>
               </TornBanner>
             )}
@@ -1010,7 +1064,7 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
 
             {/* Star goals: clear, scannable checklist with zero filler hints */}
             {!practice && <BattleGoalsHeader title="STAR GOALS" />}
-            <View style={{ gap: 5 }}>
+            <View style={{ gap: 4 }}>
               {!practice && goals.map(g => {
                 const done = best >= g.star;
                 const unlocks = describeRewardUnlocks(g.reward, save);
@@ -1020,7 +1074,16 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
                   <BattleGoalCard
                     key={g.star}
                     done={done}
-                    leading={<StarRow stars={g.star} max={g.star} size={15} />}
+                    leading={
+                      <View
+                        style={st.goalStarRow}
+                        accessibilityLabel={`${g.star} ${g.star === 1 ? 'star' : 'stars'}`}
+                      >
+                        {Array.from({ length: g.star }, (_, idx) => (
+                          <CraftIcon key={idx} name="star" size={17} />
+                        ))}
+                      </View>
+                    }
                     text={g.text}
                     trailing={done ? <Text style={st.doneMark}>✓</Text> : undefined}
                     footer={
@@ -1028,13 +1091,13 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
                         <>
                           {showKeyPill && (
                             <View style={st.keyRewardPill} testID="preview-key-reward-pill">
-                              <GoldenKeyArt size={14} dimmed={false} />
+                              <CraftIcon name="key" tone="gold" size={16} />
                               <Text style={st.keyRewardPillText}>Golden Key (Free a Friend!)</Text>
                             </View>
                           )}
                           {save.coinsUnlocked && (
                             <View style={[st.coinChip, done && st.chipDone]}>
-                              <Icon name="lorc/crown-coin" size={14} color={done ? TONE.spent : TONE.coin} />
+                              <CraftIcon name="coin" size={15} style={done ? st.craftIconDim : undefined} />
                               <Text style={[st.coinChipText, done && { color: TONE.spent }]}>{g.reward.coins}</Text>
                             </View>
                           )}
@@ -1046,7 +1109,9 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
                               </View>
                             ) : (
                               <View key={k} style={st.unlockChip}>
-                                <Silhouette icon={unlock.icon} size={14} />
+                                <View pointerEvents="none" style={st.unlockMysteryBadge}>
+                                  <Text style={st.unlockMysteryQ}>?</Text>
+                                </View>
                                 <Text style={st.unlockText}>{unlock.secret}</Text>
                               </View>
                             )
@@ -1104,7 +1169,7 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
               <SpotlightTarget id="preview:cauldron" scrollRef={previewScrollRef}>
               <View style={st.cauldronBox} testID="preview-cauldron">
                 <View style={st.cauldronHead}>
-                  <Icon name="lorc/campfire" size={16} color={INK} />
+                  <CraftIcon name="campfire" size={18} />
                   <Text style={st.cauldronTitle}>STARFALL CAULDRON</Text>
                   <Text style={st.cauldronPurse}>{save.coins}¢</Text>
                 </View>
@@ -1162,48 +1227,50 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
               </View>
             )}
 
-            {/* Compact 1-row Weapon Belt summary card on Briefing (only when choices exist) */}
+            {/* Compact 1-row Weapon Belt summary card on Briefing (sits cleanly below the fold when Star Goals fill the sheet) */}
             {hasLoadoutTab && (
-              <BattleLoadoutSummaryCard
-                fighter={fighter.name}
-                scalingPassive={activeScalingPassiveFor(save, fighter.name)}
-                showPassives={showPassives}
-                onOpenLoadout={() => setActiveTab('loadout')}
-                slots={
-                  save.armory.length > 0
-                    ? beltSlots
-                        .filter(desc => desc.unlocked)
-                        .map(desc => {
-                          const i = desc.index;
-                          const id = charms[i];
-                          const w = id ? getArmoryWeapon(id, builds) : undefined;
-                          return {
-                            key: i,
-                            testID: `preview-slot-${i}`,
-                            weapon: w,
-                            onPress: w
-                              ? () => {
-                                  sfx('click');
-                                  setFocusCharm(id);
-                                  setSelectedSlot(i);
-                                  setActiveTab('loadout');
-                                }
-                              : () => setActiveTab('loadout'),
-                          };
-                        })
-                    : []
-                }
-                synergies={beltSynergyLinks}
-                showEvolutionStatus={evolutionsOn && (beltSynergyLinks.length > 0 || armedWeaponEvos.length > 0)}
-                armedEvoCount={armedWeaponEvos.length}
-              />
+              <View style={st.belowFoldSummaryWrap}>
+                <BattleLoadoutSummaryCard
+                  fighter={fighter.name}
+                  scalingPassive={activeScalingPassiveFor(save, fighter.name)}
+                  showPassives={showPassives}
+                  onOpenLoadout={() => setActiveTab('loadout')}
+                  slots={
+                    save.armory.length > 0
+                      ? beltSlots
+                          .filter(desc => desc.unlocked)
+                          .map(desc => {
+                            const i = desc.index;
+                            const id = charms[i];
+                            const w = id ? getArmoryWeapon(id, builds) : undefined;
+                            return {
+                              key: i,
+                              testID: `preview-slot-${i}`,
+                              weapon: w,
+                              onPress: w
+                                ? () => {
+                                    sfx('click');
+                                    setFocusCharm(id);
+                                    setSelectedSlot(i);
+                                    setActiveTab('loadout');
+                                  }
+                                : () => setActiveTab('loadout'),
+                            };
+                          })
+                      : []
+                  }
+                  synergies={beltSynergyLinks}
+                  showEvolutionStatus={evolutionsOn && (beltSynergyLinks.length > 0 || armedWeaponEvos.length > 0)}
+                  armedEvoCount={armedWeaponEvos.length}
+                />
+              </View>
             )}
           </>
         )}
 
         {/* ═══════════════════════ WEAPON BELT TAB ═══════════════════════ */}
         {effectiveTab === 'loadout' && gearOn && (
-          <View style={{ gap: 12 }} testID="preview-loadout-pane">
+          <View style={{ gap: 6 }} testID="preview-loadout-pane">
             {(save.unlockedFighters.length > 1 || save.seenMechanics.includes('skill_tree') || Object.keys(save.skillNodes).length > 0) && (
               <>
                 <Text style={st.section}>FIGHTER</Text>
@@ -1351,7 +1418,7 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
                             ]}
                             accessibilityLabel={`${w.name}, equipped. Tap to inspect${canDragReorder ? ', or drag sideways to reorder' : ''}`}
                           >
-                            <WeaponAvatar weapon={w} size={28} />
+                            <WeaponAvatar weapon={w} size={26} />
                             {hasEvo && (
                               <View style={st.slotEvoDot}>
                                 <Icon name="lorc/crystal-shine" size={9} color="#7C3AED" noShadow />
@@ -1419,7 +1486,7 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
                     </TouchableOpacity>
                   </View>
                 ) : (
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingTop: 6, paddingBottom: 6 }}>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 7, paddingTop: 5, paddingBottom: 3, paddingRight: 6 }}>
                   {filteredCarouselWeapons.map(w => {
                     const id = w.id;
                     const slotIdx = charms.indexOf(id);
@@ -1443,12 +1510,19 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
                         accessibilityState={{ selected: isEquipped }}
                         accessibilityLabel={`${w.name}${isEquipped ? ', equipped' : ''}${isViewing ? ', viewing details' : ''}. Tap to inspect, double-tap to ${isEquipped ? 'unequip' : 'equip'}`}
                       >
+                        {isViewing && (
+                          <View
+                            pointerEvents="none"
+                            style={st.viewingStitchFrame}
+                            testID={`charm-viewing-${id}`}
+                          />
+                        )}
                         {isEquipped && (
                           <View style={st.equippedBadge} testID={`charm-equipped-${id}`}>
                             <Text style={st.equippedBadgeText}>✓</Text>
                           </View>
                         )}
-                        <WeaponAvatar weapon={w} size={34} triggerKey={charmTapCounts[id]} />
+                        <WeaponAvatar weapon={w} size={32} triggerKey={charmTapCounts[id]} />
                         <Text style={[st.fighterName, { textAlign: 'center' }]} numberOfLines={2}>{w.name}{weaponLevelSuffix(wLevel)}</Text>
                         {evolutionsOn && evoUnlockedCount > 0 && (
                           <View style={st.evoPips}>
@@ -1465,9 +1539,6 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
                             </Text>
                           </View>
                         ) : null}
-                        {isViewing && (
-                          <View style={st.viewingBar} testID={`charm-viewing-${id}`} />
-                        )}
                       </TactileSpringPressable>
                     );
                   })}
@@ -1487,7 +1558,7 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
                       focusedIsEquipped={focusedIsEquipped}
                       onToggleEquip={handleToggleEquipFocused}
                       onSwapIntoSlot={handleSwapIntoSlot}
-                      onReorderSlot={charms.length > 1 && (onApplyLoadout || onReorderCharm) ? handleReorder : undefined}
+                      onReorderSlot={onApplyLoadout || onReorderCharm ? handleReorder : undefined}
                       beltFullNoteTestId="preview-belt-full-note"
                     />
                     <Animated.View style={explainerAnimStyle}>
@@ -1601,68 +1672,348 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
               />
             )}
             <SpotlightTarget id="preview:play-btn" style={{ flex: 2.3 }}>
-              <View style={st.fightCtaWrap}>
-                {!isLoadoutTab && !onTestLoadout && !isShortLandscape && (
+              {!isLoadoutTab && !onTestLoadout && !isShortLandscape ? (
+                <View style={[st.fightCtaWrap, st.fightCtaBriefingWrap]}>
                   <FightSparkles side="left" />
-                )}
-                <View style={st.fightCtaBtnWrap}>
-                  <StitchedButton
+                  <BriefingFightPlaque
                     testID="preview-play"
-                    variant="gold"
-                    size={isShortLandscape ? 'sm' : 'md'}
-                    notched={!isLoadoutTab}
-                    staples={isLoadoutTab}
-                    fullWidth
+                    iconName={practice ? 'target' : 'swords'}
                     label={practice ? 'Practice' : best > 0 ? 'Play again' : 'FIGHT!'}
-                    icon={practice ? 'lorc/target-dummy' : 'lorc/crossed-swords'}
                     onPress={() => {
                       spotlight?.notifyTargetActivated('preview:play-btn');
                       onPlay(level);
                     }}
                   />
-                </View>
-                {!isLoadoutTab && !onTestLoadout && !isShortLandscape && (
                   <FightSparkles side="right" />
-                )}
-              </View>
+                </View>
+              ) : (
+                <View style={st.fightCtaWrap}>
+                  <View style={st.fightCtaBtnWrap}>
+                    <StitchedButton
+                      testID="preview-play"
+                      variant="gold"
+                      size={isShortLandscape ? 'sm' : 'md'}
+                      notched={!isLoadoutTab}
+                      staples={isLoadoutTab}
+                      fullWidth
+                      accessibilityLabel={practice ? 'Practice' : best > 0 ? 'Play again' : 'FIGHT!'}
+                      onPress={() => {
+                        spotlight?.notifyTargetActivated('preview:play-btn');
+                        onPlay(level);
+                      }}
+                    >
+                      <CraftIcon name={practice ? 'target' : 'swords'} size={isShortLandscape ? 17 : 20} />
+                      <Text numberOfLines={1} style={[st.fightCtaLabel, isShortLandscape && st.fightCtaLabelCompact]}>
+                        {practice ? 'Practice' : best > 0 ? 'Play again' : 'FIGHT!'}
+                      </Text>
+                    </StitchedButton>
+                  </View>
+                </View>
+              )}
             </SpotlightTarget>
           </>
         )}
       </BattleBriefingFooter>
       </View>
-    </>
+  );
+
+  if (floatCompactHeader) {
+    return (
+      <View style={st.floatingLoadoutWrap}>
+        {headerEl}
+        <View style={st.loadoutFolderHost}>
+          <View pointerEvents="none" style={st.crookedSheetBack} />
+          <View pointerEvents="none" style={st.crookedSheetMid} />
+          <CorrugatedFrame
+            showStackedPages
+            verticalCorrugatedSides
+            innerTone="none"
+            framePadding={8}
+            radius={18}
+            style={st.clipboardFrame}
+            innerStyle={[
+              st.clipboardInner,
+              winH > 0 ? { maxHeight: Math.max(300, Math.round(winH * 0.775) - 16) } : null,
+            ]}
+          >
+            {tabsEl}
+            {bodyAndFooterEl}
+          </CorrugatedFrame>
+        </View>
+      </View>
+    );
+  }
+
+  return (
+    <CorrugatedFrame
+      showStackedPages
+      verticalCorrugatedSides
+      innerTone="none"
+      framePadding={8}
+      radius={20}
+      style={st.clipboardFrame}
+      innerStyle={[
+        st.clipboardInner,
+        winH > 0
+          ? { maxHeight: Math.max(320, Math.round(winH * (isShortLandscape ? 0.9 : 0.875)) - 16) }
+          : null,
+      ]}
+    >
+      {headerEl}
+      {tabsEl}
+      {bodyAndFooterEl}
+    </CorrugatedFrame>
   );
 };
 
-/** Cut-paper 4-point gold sparkles flanking the Briefing FIGHT! CTA (`t1_out_05.jpg`). */
-const FightSparkles: React.FC<{ side: 'left' | 'right' }> = ({ side }) => (
-  <View pointerEvents="none" style={st.sparkleCluster}>
-    <Svg width={22} height={26} viewBox="0 0 22 26">
-      <Path
-        d={
-          side === 'left'
-            ? 'M 14 2 L 16 8 L 22 10 L 16 12 L 14 18 L 12 12 L 6 10 L 12 8 Z'
-            : 'M 8 4 L 10 10 L 16 12 L 10 14 L 8 20 L 6 14 L 0 12 L 6 10 Z'
-        }
-        fill={PAPER.gold}
-        stroke={PAPER.stickerWhite}
-        strokeWidth={1.6}
-        strokeLinejoin="round"
-      />
-      <Path
-        d={
-          side === 'left'
-            ? 'M 6 16 L 7.4 19.6 L 11 21 L 7.4 22.4 L 6 26 L 4.6 22.4 L 1 21 L 4.6 19.6 Z'
-            : 'M 16 15 L 17.4 18.6 L 21 20 L 17.4 21.4 L 16 25 L 14.6 21.4 L 11 20 L 14.6 18.6 Z'
-        }
-        fill={PAPER.goldLight}
-        stroke={PAPER.goldEdge}
-        strokeWidth={1}
-        strokeLinejoin="round"
-      />
-    </Svg>
-  </View>
-);
+/** Full-body white-bordered die-cut woodland owl sticker for Briefing trick banners (`t1_out_05.jpg`). */
+const BriefingOwlSticker: React.FC = () =>
+  HAS_SVG_OWL ? (
+    <View pointerEvents="none" style={st.owlStickerWrap}>
+      <Svg width={40} height={46} viewBox="0 0 44 50">
+        {/* Soft grounded sticker shadow onto sky torn banner */}
+        <Ellipse cx={22} cy={46.5} rx={11.5} ry={2.4} fill="#254A63" fillOpacity={0.22} />
+        {/* Crisp white die-cut sticker rim tracing the full perched owl silhouette */}
+        <Path
+          d="M 14 7.5 C 12 4.8 14.5 3.6 17.5 6.4 C 20.5 5.4 23.5 5.4 26.5 6.4 C 29.5 3.6 32 4.8 30 7.5 C 33.8 10.2 35.8 15 35.4 20.8 C 37.8 25.4 37.2 33.5 33.4 38.6 C 31.6 41.2 29.4 42.6 27.6 43.2 L 28.4 45.2 L 24 45.2 L 23.8 43.5 L 20.2 43.5 L 20 45.2 L 15.6 45.2 L 16.4 43.2 C 14.6 42.6 12.4 41.2 10.6 38.6 C 6.8 33.5 6.2 25.4 8.6 20.8 C 8.2 15 10.2 10.2 14 7.5 Z"
+          fill={PAPER.stickerWhite}
+          stroke={PAPER.stickerWhite}
+          strokeWidth={4.6}
+          strokeLinejoin="round"
+          strokeLinecap="round"
+        />
+        {/* Outer shadow outline under die-cut edge */}
+        <Path
+          d="M 14 7.5 C 12 4.8 14.5 3.6 17.5 6.4 C 20.5 5.4 23.5 5.4 26.5 6.4 C 29.5 3.6 32 4.8 30 7.5 C 33.8 10.2 35.8 15 35.4 20.8 C 37.8 25.4 37.2 33.5 33.4 38.6 C 31.6 41.2 29.4 42.6 27.6 43.2 L 28.4 45.2 L 24 45.2 L 23.8 43.5 L 20.2 43.5 L 20 45.2 L 15.6 45.2 L 16.4 43.2 C 14.6 42.6 12.4 41.2 10.6 38.6 C 6.8 33.5 6.2 25.4 8.6 20.8 C 8.2 15 10.2 10.2 14 7.5 Z"
+          fill="none"
+          stroke="#B9D3E6"
+          strokeWidth={0.9}
+          strokeLinejoin="round"
+        />
+        {/* Golden perched feet */}
+        <Path
+          d="M 15.6 44.6 L 16.6 42.2 L 19.6 42.2 L 20.2 44.6 Z M 23.8 44.6 L 24.4 42.2 L 27.4 42.2 L 28.4 44.6 Z"
+          fill="#DF9A2A"
+          stroke="#432E1F"
+          strokeWidth={1.15}
+          strokeLinejoin="round"
+        />
+        {/* Tucked cocoa-brown rounded wings */}
+        <Path
+          d="M 9.6 20.6 C 6.8 25.8 7.5 33.4 11.4 38.2 C 13.2 40.3 15.2 39.2 15.4 35.2 C 15.6 30.6 14.6 24.8 12.6 20.8 Z"
+          fill="#7D5534"
+          stroke="#432E1F"
+          strokeWidth={1.3}
+          strokeLinejoin="round"
+        />
+        <Path
+          d="M 34.4 20.6 C 37.2 25.8 36.5 33.4 32.6 38.2 C 30.8 40.3 28.8 39.2 28.6 35.2 C 28.4 30.6 29.4 24.8 31.4 20.8 Z"
+          fill="#7D5534"
+          stroke="#432E1F"
+          strokeWidth={1.3}
+          strokeLinejoin="round"
+        />
+        {/* Plump warm speckled cream belly */}
+        <Ellipse
+          cx={22}
+          cy={32.2}
+          rx={10.2}
+          ry={10.8}
+          fill="#F4E7CF"
+          stroke="#432E1F"
+          strokeWidth={1.3}
+        />
+        {/* Soft woodland feather scallops on belly */}
+        <Path
+          d="M 16.4 28.2 Q 18 29.8 19.6 28.2 M 21 29.4 Q 22.5 31 24 29.4 M 25.2 28.2 Q 26.8 29.8 28.2 28.2 M 15.6 33.2 Q 17.2 34.8 18.8 33.2 M 20.5 34.2 Q 22 35.8 23.5 34.2 M 25.2 33.2 Q 26.8 34.8 28.4 33.2 M 18.6 37.8 Q 20.2 39.2 21.8 37.8 M 22.6 37.8 Q 24.2 39.2 25.8 37.8"
+          fill="none"
+          stroke="#A1774E"
+          strokeWidth={1.15}
+          strokeLinecap="round"
+        />
+        {/* Warm cocoa feathered head & ear tufts */}
+        <Path
+          d="M 13.8 8.2 C 12.2 5.4 14.8 4.4 17.6 7.0 C 20.4 6.0 23.6 6.0 26.4 7.0 C 29.2 4.4 31.8 5.4 30.2 8.2 C 33.8 10.8 35.2 15.6 34.2 20.4 C 33 24.4 28 26.8 22 26.8 C 16 26.8 11 24.4 9.8 20.4 C 8.8 15.6 10.2 10.8 13.8 8.2 Z"
+          fill="#8A5F3B"
+          stroke="#432E1F"
+          strokeWidth={1.3}
+          strokeLinejoin="round"
+        />
+        {/* Soft lighter brow crown highlight */}
+        <Path
+          d="M 16.2 9.4 Q 22 7.6 27.8 9.4"
+          fill="none"
+          stroke="#B5875A"
+          strokeWidth={1.6}
+          strokeLinecap="round"
+        />
+        {/* Heart-shaped cream facial disc */}
+        <Path
+          d="M 22 14.4 C 19.6 11.4 13.4 12 12.6 16.8 C 12 20.8 15.8 24.8 22 25.2 C 28.2 24.8 32 20.8 31.4 16.8 C 30.6 12 24.4 11.4 22 14.4 Z"
+          fill="#FBF2E1"
+          stroke="#6E4A2C"
+          strokeWidth={1}
+          strokeLinejoin="round"
+        />
+        {/* Big expressive amber owl eyes */}
+        <Circle cx={17.3} cy={17.8} r={3.8} fill="#E9A82E" stroke="#3D291C" strokeWidth={1.2} />
+        <Circle cx={26.7} cy={17.8} r={3.8} fill="#E9A82E" stroke="#3D291C" strokeWidth={1.2} />
+        <Circle cx={17.5} cy={17.9} r={2} fill="#2A1C12" />
+        <Circle cx={26.5} cy={17.9} r={2} fill="#2A1C12" />
+        <Circle cx={16.5} cy={16.8} r={0.95} fill="#FFFFFF" />
+        <Circle cx={25.5} cy={16.8} r={0.95} fill="#FFFFFF" />
+        {/* Little golden-ochre triangular beak */}
+        <Path
+          d="M 20.3 20.2 L 23.7 20.2 L 22 23.4 Z"
+          fill="#E29E26"
+          stroke="#432E1F"
+          strokeWidth={1.1}
+          strokeLinejoin="round"
+        />
+      </Svg>
+    </View>
+  ) : (
+    <CraftIcon name="owl" size={38} sticker />
+  );
+
+/** Sculpted double-bevel chamfered hexagonal golden plaque for Briefing `FIGHT!` (`t1_out_05.jpg`). */
+const BriefingFightPlaque: React.FC<{
+  testID?: string;
+  iconName: 'swords' | 'target';
+  label: string;
+  onPress: () => void;
+}> = ({ testID, iconName, label, onPress }) => {
+  const rawId = useId();
+  const goldGradId = `bf-gold-${rawId.replace(/[^a-zA-Z0-9_-]/g, '')}`;
+  return (
+    <TouchableOpacity
+      testID={testID}
+      onPress={onPress}
+      activeOpacity={0.86}
+      hitSlop={{ top: 4, bottom: 4, left: 6, right: 6 }}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      style={st.briefingPlaqueBtn}
+    >
+      {HAS_SVG_PATH ? (
+        <View pointerEvents="none" style={StyleSheet.absoluteFillObject}>
+          <Svg width="100%" height="100%" viewBox="0 0 228 54" preserveAspectRatio="none">
+            {HAS_SVG_GRAD && (
+              <Defs>
+                <LinearGradient id={goldGradId} x1="0" y1="0" x2="0" y2="1">
+                  <Stop offset="0" stopColor="#F8D668" />
+                  <Stop offset="0.52" stopColor="#ECB83A" />
+                  <Stop offset="1" stopColor="#D7971E" />
+                </LinearGradient>
+              </Defs>
+            )}
+            {/* Warm cast drop shadow */}
+            <Path
+              d="M 18 5 H 210 L 224 19 V 35 L 210 49 H 18 L 4 35 V 19 Z"
+              fill={PAPER.ink}
+              fillOpacity={0.2}
+              transform="translate(0, 2.6)"
+            />
+            {/* Outer warm cream chamfered plaque rim */}
+            <Path
+              d="M 17 2 H 211 L 226 17 V 35 L 211 50 H 17 L 2 35 V 17 Z"
+              fill="#FAF3E3"
+              stroke="#C5AF8B"
+              strokeWidth={1.5}
+              strokeLinejoin="round"
+            />
+            {/* Inner sunlit honey-gold hexagonal plaque */}
+            <Path
+              d="M 20 6 H 208 L 220 18 V 34 L 208 46 H 20 L 8 34 V 18 Z"
+              fill={HAS_SVG_GRAD ? `url(#${goldGradId})` : '#ECB83A'}
+              stroke="#A67016"
+              strokeWidth={1.5}
+              strokeLinejoin="round"
+            />
+            {/* Top sunlit inner bevel highlight */}
+            <Path
+              d="M 21 8 H 207 L 218 19"
+              fill="none"
+              stroke="#FFF3C4"
+              strokeOpacity={0.7}
+              strokeWidth={1.25}
+              strokeLinecap="round"
+            />
+            {/* Bottom 3D honey-amber thickness bevel */}
+            <Path
+              d="M 10 34 L 21 44.5 H 207 L 218 34"
+              fill="none"
+              stroke="#94600E"
+              strokeOpacity={0.52}
+              strokeWidth={1.6}
+              strokeLinejoin="round"
+            />
+            {/* Fine inset saddle-stitch trace */}
+            <Path
+              d="M 22 10.5 H 206 L 215.5 20 V 32 L 206 41.5 H 22 L 12.5 32 V 20 Z"
+              fill="none"
+              stroke="#9D6A1A"
+              strokeOpacity={0.5}
+              strokeWidth={1}
+              strokeDasharray="3.5 3"
+              strokeLinejoin="round"
+            />
+          </Svg>
+        </View>
+      ) : (
+        <View pointerEvents="none" style={st.briefingPlaqueFallback} />
+      )}
+      <View style={st.briefingPlaqueRow}>
+        <CraftIcon name={iconName} size={21} />
+        <Text numberOfLines={1} style={st.fightCtaLabel}>
+          {label}
+        </Text>
+      </View>
+    </TouchableOpacity>
+  );
+};
+
+/** Asymmetrical cut-paper 4-point gold sparkle clusters flanking Briefing FIGHT! (`t1_out_05.jpg`). */
+const FightSparkles: React.FC<{ side: 'left' | 'right' }> = ({ side }) =>
+  HAS_SVG_PATH ? (
+    <View pointerEvents="none" style={st.sparkleCluster}>
+      <Svg width={28} height={36} viewBox="0 0 28 36">
+        {/* Primary large warm-gold 4-point sparkle */}
+        <Path
+          d={
+            side === 'left'
+              ? 'M 17 5 L 19.3 12.2 L 26 14.5 L 19.3 16.8 L 17 24 L 14.7 16.8 L 8 14.5 L 14.7 12.2 Z'
+              : 'M 11 2 L 13.5 9.6 L 20.8 12 L 13.5 14.4 L 11 22 L 8.5 14.4 L 1.2 12 L 8.5 9.6 Z'
+          }
+          fill="#F6CC52"
+          stroke="#C58B16"
+          strokeWidth={1.1}
+          strokeLinejoin="round"
+        />
+        {/* Secondary lower accent sparkle */}
+        <Path
+          d={
+            side === 'left'
+              ? 'M 7.5 21 L 9 25.4 L 13.2 27 L 9 28.6 L 7.5 33 L 6 28.6 L 1.8 27 L 6 25.4 Z'
+              : 'M 19.5 19.5 L 21 24 L 25.2 25.5 L 21 27 L 19.5 31.5 L 18 27 L 13.8 25.5 L 18 24 Z'
+          }
+          fill="#FBE28A"
+          stroke="#C58B16"
+          strokeWidth={1}
+          strokeLinejoin="round"
+        />
+        {/* Tiny playful gold confetti dot */}
+        {isSvgEl(Circle) && (
+          <Circle
+            cx={side === 'left' ? 8.5 : 21.5}
+            cy={side === 'left' ? 8.5 : 8}
+            r={1.9}
+            fill="#F4C244"
+          />
+        )}
+      </Svg>
+    </View>
+  ) : null;
 
 const WHITE_FILL_ICONS = new Set<string>([
   'darkzaitzev/chameleon-glyph',
@@ -1827,10 +2178,36 @@ const LessonCard: React.FC<{
 
 const st = StyleSheet.create({
   layer: { zIndex: 100, elevation: 100 },
-  backdrop: { position: 'absolute', backgroundColor: 'rgba(34, 24, 16, 0.56)' },
+  backdrop: { position: 'absolute', backgroundColor: 'rgba(36, 26, 16, 0.52)' },
   overlay: { flex: 1, justifyContent: 'flex-end', alignItems: 'center' },
   sheetWrap: { width: '100%', maxWidth: 520 },
   sheetCompactLandscape: { maxWidth: 640 },
+  floatingLoadoutWrap: { width: '100%' },
+  loadoutFolderHost: { position: 'relative', width: '100%' },
+  crookedSheetBack: {
+    position: 'absolute',
+    top: 14,
+    left: -5,
+    right: -5,
+    bottom: -4,
+    borderRadius: 16,
+    backgroundColor: '#EFE4CE',
+    borderWidth: 1,
+    borderColor: '#C5AF8E',
+    transform: [{ rotate: '-1.55deg' }],
+  },
+  crookedSheetMid: {
+    position: 'absolute',
+    top: 11,
+    left: -4,
+    right: -4,
+    bottom: -3,
+    borderRadius: 16,
+    backgroundColor: '#E5D3B3',
+    borderWidth: 1,
+    borderColor: '#BC9F76',
+    transform: [{ rotate: '1.35deg' }],
+  },
   clipboardFrame: { width: '100%' },
   clipboardInner: { flexShrink: 1, minHeight: 0 },
   sheetBodyCard: {
@@ -1840,8 +2217,9 @@ const st = StyleSheet.create({
     backgroundColor: PAPER.cream,
     borderRadius: 12,
     borderWidth: 1.5,
-    borderColor: '#CBB89A',
+    borderColor: '#CBB696',
     overflow: 'hidden',
+    zIndex: 6,
   },
   sheetBodyCardSolo: {
     marginTop: 4,
@@ -1853,44 +2231,38 @@ const st = StyleSheet.create({
     bottom: 4,
     left: 4,
     borderRadius: 9,
-    borderWidth: 1.25,
+    borderWidth: 1,
     borderStyle: 'dashed',
-    borderColor: 'rgba(92, 68, 44, 0.24)',
-    zIndex: 8,
+    borderColor: '#C7B293',
+    zIndex: 4,
   },
-  scoresBanner: {
+  scoresPennant: {
     position: 'relative',
-    width: 36,
-    height: 40,
-    borderTopLeftRadius: 4,
-    borderTopRightRadius: 4,
+    width: 42,
+    height: 50,
+    marginTop: -17,
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 10,
+  },
+  scoresPennantFallback: {
+    ...StyleSheet.absoluteFillObject,
     borderBottomLeftRadius: 14,
     borderBottomRightRadius: 14,
     borderWidth: 1.5,
-    borderBottomWidth: 2.5,
-    borderColor: '#CBB89A',
+    borderColor: '#C6B191',
     backgroundColor: PAPER.cream,
+  },
+  scoresPennantIconWrap: {
+    marginTop: -5,
     alignItems: 'center',
     justifyContent: 'center',
-    ...PAPER_SHADOW.sm,
-  },
-  scoresBannerStitch: {
-    position: 'absolute',
-    top: 2.5,
-    right: 2.5,
-    bottom: 3,
-    left: 2.5,
-    borderBottomLeftRadius: 11,
-    borderBottomRightRadius: 11,
-    borderWidth: 1,
-    borderStyle: 'dashed',
-    borderColor: PAPER.stitchDark,
   },
   scoresMedal: {
     position: 'relative',
-    width: 34,
-    height: 34,
-    borderRadius: 17,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
     borderWidth: 2,
     borderBottomWidth: 3,
     borderColor: PAPER.goldEdge,
@@ -1956,48 +2328,36 @@ const st = StyleSheet.create({
   abilitiesSummaryLeft: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 6 },
   abilitiesSummaryText: { flexShrink: 1, fontSize: 12, fontWeight: '800', color: PAPER.ink },
   abilitiesSummaryCaret: { fontSize: 11.5, fontWeight: '800', color: PAPER.teal, flexShrink: 0 },
-  keyStakesContent: { paddingVertical: 6, paddingHorizontal: 12, gap: 10 },
-  keyStickerBadge: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: PAPER.stickerWhite,
-    borderWidth: 1.5,
-    borderColor: '#DDA743',
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexShrink: 0,
-    ...PAPER_SHADOW.sm,
-  },
-  keyStakesText: { flex: 1, fontFamily: BODY_FONT, fontSize: 12.5, fontWeight: '800', color: PAPER.ink, lineHeight: 17.5 },
+  keyStakesContent: { paddingVertical: 2, paddingHorizontal: 10, gap: 9 },
+  keyStakesText: { flex: 1, fontFamily: BODY_FONT, fontSize: 12, fontWeight: '800', color: PAPER.ink, lineHeight: 16 },
   keyRewardPill: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: '#F9DF7B',
+    backgroundColor: '#F5DA7C',
     borderRadius: 999,
     borderWidth: 1.25,
     borderStyle: 'dashed',
     borderColor: PAPER.goldDark,
-    paddingHorizontal: 9,
-    paddingVertical: 2.5,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
   },
   keyRewardPillText: { fontFamily: BODY_FONT, fontSize: 11, fontWeight: '900', color: PAPER.ink },
-  geckoCalloutContent: { paddingVertical: 6, paddingHorizontal: 12, gap: 10 },
-  geckoCalloutInner: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 },
-  owlStickerBadge: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: PAPER.stickerWhite,
-    borderWidth: 1.5,
-    borderColor: '#AECDE4',
+  owlBannerTight: { marginTop: 4 },
+  owlStickerWrap: {
+    width: 40,
+    height: 46,
+    marginVertical: -3,
     alignItems: 'center',
     justifyContent: 'center',
     flexShrink: 0,
-    ...PAPER_SHADOW.sm,
   },
-  geckoCalloutText: { flex: 1, fontFamily: BODY_FONT, fontSize: 12.5, fontWeight: '800', color: PAPER.ink, lineHeight: 17.5 },
+  geckoCalloutContent: { paddingVertical: 2, paddingHorizontal: 10, gap: 9 },
+  geckoCalloutInner: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 9 },
+  geckoCalloutText: { flex: 1, fontFamily: BODY_FONT, fontSize: 12, fontWeight: '800', color: PAPER.ink, lineHeight: 16 },
+  belowFoldSummaryWrap: { marginTop: 24 },
+  goalStarRow: { flexDirection: 'row', alignItems: 'center', gap: 1.5, flexShrink: 0 },
+  craftIconDim: { opacity: 0.48 },
   practiceBox: {
     gap: 4,
     backgroundColor: '#FBF0CC',
@@ -2079,8 +2439,8 @@ const st = StyleSheet.create({
   },
   evoMatchCarouselText: { flexShrink: 1, fontSize: 11, fontWeight: '900', color: COLORS.canvasWhite },
   lessonSpotlight: {
-    paddingHorizontal: 9,
-    paddingVertical: 7.5,
+    paddingHorizontal: 8,
+    paddingVertical: 5.5,
   },
   lessonTopRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   lessonTitleWrap: {
@@ -2190,16 +2550,34 @@ const st = StyleSheet.create({
     alignItems: 'center',
     gap: 5,
     minWidth: 0,
-    backgroundColor: PAPER.walnut,
+    backgroundColor: '#3E2F24',
     borderRadius: 999,
     borderWidth: 1,
-    borderColor: PAPER.ink,
-    paddingLeft: 4,
+    borderColor: '#624C3C',
+    paddingLeft: 3.5,
     paddingRight: 9,
-    paddingVertical: 2,
+    paddingVertical: 2.5,
     maxWidth: '100%',
   },
-  unlockText: { flexShrink: 1, fontWeight: '800', color: PAPER.cream, fontSize: 11.5 },
+  unlockMysteryBadge: {
+    width: 17,
+    height: 17,
+    borderRadius: 8.5,
+    backgroundColor: '#5D4838',
+    borderWidth: 0.75,
+    borderColor: 'rgba(250, 244, 230, 0.28)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  unlockMysteryQ: {
+    fontFamily: DISPLAY_FONT,
+    fontSize: 11,
+    fontWeight: '900',
+    color: '#FAF4E6',
+    lineHeight: 13,
+  },
+  unlockText: { flexShrink: 1, fontWeight: '800', color: '#FAF4E6', fontSize: 11 },
   chipDone: { backgroundColor: '#E7DEC9', borderColor: '#C5B59B', paddingLeft: 8 },
   section: { fontFamily: DISPLAY_FONT, fontWeight: '900', letterSpacing: 1.2, fontSize: 12, color: PAPER.ink, marginTop: 4 },
   sectionHint: { fontWeight: '700', letterSpacing: 0, fontSize: 11.5, color: PAPER.inkMuted },
@@ -2237,38 +2615,49 @@ const st = StyleSheet.create({
   },
   recText: { fontSize: 11, fontWeight: '900', color: COLORS.canvasWhite, letterSpacing: 0.4 },
   charm: {
-    width: 98,
+    width: 88,
     alignItems: 'center',
-    paddingHorizontal: 6,
-    paddingVertical: 8,
-    borderRadius: 12,
+    paddingHorizontal: 5,
+    paddingVertical: 6,
+    borderRadius: 11,
     borderWidth: 1.5,
     borderBottomWidth: 2.5,
-    borderColor: '#DDD0BA',
-    borderBottomColor: '#CBB89A',
+    borderColor: '#D6C4A6',
+    borderBottomColor: '#C1AB88',
     backgroundColor: PAPER.cream,
-    gap: 4,
+    gap: 2.5,
     position: 'relative',
     ...PAPER_SHADOW.sm,
   },
   charmEquipped: {
     backgroundColor: PAPER.cream,
-    borderColor: '#D4C3A8',
+    borderColor: '#CBB696',
     borderWidth: 1.5,
   },
   charmViewing: {
-    borderColor: PAPER.kraftRim,
-    borderWidth: 2.5,
+    borderColor: '#9E7F56',
+    borderWidth: 2.25,
     borderBottomWidth: 3.5,
-    backgroundColor: '#FFFDF7',
+    backgroundColor: '#FBF5E8',
+  },
+  viewingStitchFrame: {
+    position: 'absolute',
+    top: 3,
+    right: 3,
+    bottom: 3,
+    left: 3,
+    borderRadius: 7.5,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: '#C2AA85',
   },
   equippedBadge: {
     position: 'absolute',
     top: -5,
     right: -5,
-    width: 20,
-    height: 20,
-    borderRadius: 10,
+    width: 19,
+    height: 19,
+    borderRadius: 9.5,
     backgroundColor: '#3D8C57',
     borderWidth: 1.5,
     borderColor: PAPER.stickerWhite,
@@ -2278,8 +2667,14 @@ const st = StyleSheet.create({
     ...PAPER_SHADOW.sm,
   },
   equippedBadgeText: { fontSize: 11, fontWeight: '900', color: COLORS.canvasWhite, lineHeight: 13 },
-  viewingBar: { marginTop: 2, width: 28, height: 3.5, borderRadius: 2, backgroundColor: '#3D8C57' },
-  focusedWeaponShell: { gap: 8 },
+  focusedWeaponShell: {
+    gap: 6,
+    backgroundColor: PAPER.kraftTray,
+    borderRadius: 13,
+    borderWidth: 1,
+    borderColor: '#D5C09E',
+    padding: 6,
+  },
   trialNudge: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -2294,13 +2689,15 @@ const st = StyleSheet.create({
   },
   evoBoxWrap: {
     position: 'relative',
-    paddingTop: 10,
+    paddingTop: 9,
   },
   evoRibbonHeader: {
     position: 'absolute',
     top: 0,
     left: 4,
     zIndex: 5,
+    flexDirection: 'row',
+    alignItems: 'center',
   },
   evoRibbonText: {
     fontSize: 11,
@@ -2308,22 +2705,22 @@ const st = StyleSheet.create({
     letterSpacing: 0.7,
   },
   evoBox: {
-    gap: 7,
+    gap: 5,
     backgroundColor: '#EFEAF8',
     borderRadius: 11,
     borderWidth: 1.5,
     borderColor: '#A98CD0',
-    paddingHorizontal: 10,
-    paddingTop: 18,
-    paddingBottom: 10,
+    paddingHorizontal: 9,
+    paddingTop: 14,
+    paddingBottom: 7,
   },
   evoName: { fontFamily: DISPLAY_FONT, fontSize: 12, fontWeight: '900', color: PAPER.ink },
   passiveIcons: { flexDirection: 'row', alignItems: 'center', gap: 3 },
-  slotRow: { flexDirection: 'row', gap: 7, flexWrap: 'wrap' },
+  slotRow: { flexDirection: 'row', gap: 6, flexWrap: 'wrap' },
   slot: {
-    width: 46,
-    height: 46,
-    borderRadius: 10,
+    width: 42,
+    height: 42,
+    borderRadius: 9,
     borderWidth: 1.75,
     borderStyle: 'dashed',
     borderColor: PAPER.kraftDark,
@@ -2436,13 +2833,52 @@ const st = StyleSheet.create({
     justifyContent: 'center',
     gap: 6,
   },
+  fightCtaBriefingWrap: {
+    paddingHorizontal: 10,
+    gap: 2,
+  },
+  briefingPlaqueBtn: {
+    position: 'relative',
+    flex: 1,
+    maxWidth: 232,
+    height: 50,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  briefingPlaqueFallback: {
+    ...StyleSheet.absoluteFillObject,
+    borderRadius: 12,
+    backgroundColor: PAPER.gold,
+    borderWidth: 2,
+    borderBottomWidth: 3.5,
+    borderColor: '#A67016',
+  },
+  briefingPlaqueRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingHorizontal: 18,
+    zIndex: 2,
+  },
   fightCtaBtnWrap: {
     flex: 1,
     minWidth: 0,
   },
+  fightCtaLabel: {
+    flexShrink: 1,
+    fontFamily: DISPLAY_FONT,
+    fontSize: 17.5,
+    fontWeight: '900',
+    letterSpacing: 0.9,
+    color: PAPER.ink,
+  },
+  fightCtaLabelCompact: {
+    fontSize: 14,
+  },
   sparkleCluster: {
-    width: 22,
-    height: 26,
+    width: 28,
+    height: 36,
     alignItems: 'center',
     justifyContent: 'center',
     flexShrink: 0,

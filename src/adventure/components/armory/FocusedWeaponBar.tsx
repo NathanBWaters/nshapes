@@ -1,13 +1,12 @@
 import React from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import Icon from '@/components/Icon';
+import { CraftIcon } from '@/components/papercraft';
 import { WeaponAvatar } from '@/components/weapons';
 import { PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT } from '@/utils/fonts';
 import type { Weapon } from '@/types';
 import { getArmoryWeapon } from '../../data/armory';
 import type { WeaponBuilds } from '../../data/weaponStats';
-import { INK } from '../ui';
 
 export interface FocusedWeaponBarProps {
   testIdPrefix: 'camp' | 'preview';
@@ -60,14 +59,14 @@ export const FocusedWeaponBar: React.FC<FocusedWeaponBarProps> = ({
                 {testIdPrefix === 'camp' ? `✓ SLOT ${focusedSlotIdx + 1}` : 'Equipped ✓'}
               </Text>
             </View>
-            {charms.length > 1 && onReorderSlot && (
+            {onReorderSlot && (
               <View style={st.nudgeRow}>
                 <TouchableOpacity
                   testID={`${testIdPrefix}-slot-left-${focusedSlotIdx}`}
-                  disabled={focusedSlotIdx === 0}
+                  disabled={focusedSlotIdx <= 0}
                   hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
                   onPress={() => onReorderSlot(focusedSlotIdx, focusedSlotIdx - 1)}
-                  style={[st.nudgeBtn, focusedSlotIdx === 0 && st.nudgeBtnDisabled]}
+                  style={[st.nudgeBtn, st.nudgeBtnLeft, focusedSlotIdx <= 0 && st.nudgeBtnDisabled]}
                   accessibilityLabel={`Move ${weapon.name} left`}
                 >
                   <Text style={st.nudgeText}>◀</Text>
@@ -77,7 +76,7 @@ export const FocusedWeaponBar: React.FC<FocusedWeaponBarProps> = ({
                   disabled={focusedSlotIdx >= charms.length - 1}
                   hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
                   onPress={() => onReorderSlot(focusedSlotIdx, focusedSlotIdx + 1)}
-                  style={[st.nudgeBtn, focusedSlotIdx >= charms.length - 1 && st.nudgeBtnDisabled]}
+                  style={[st.nudgeBtn, st.nudgeBtnRight, focusedSlotIdx >= charms.length - 1 && st.nudgeBtnDisabled]}
                   accessibilityLabel={`Move ${weapon.name} right`}
                 >
                   <Text style={st.nudgeText}>▶</Text>
@@ -93,7 +92,6 @@ export const FocusedWeaponBar: React.FC<FocusedWeaponBarProps> = ({
             accessibilityRole="button"
             accessibilityLabel={`Unequip ${weapon.name}`}
           >
-            <View pointerEvents="none" style={st.unequipCurl} />
             <Text style={st.unequipText}>Unequip</Text>
           </TouchableOpacity>
         </View>
@@ -111,7 +109,7 @@ export const FocusedWeaponBar: React.FC<FocusedWeaponBarProps> = ({
             accessibilityLabel={`Equip ${weapon.name}`}
           >
             <View pointerEvents="none" style={st.equipBtnStitch} />
-            <Icon name="lorc/crossed-swords" size={14} color={INK} noShadow />
+            <CraftIcon name="swords" size={16} />
             <Text style={st.equipText}>Equip</Text>
           </TouchableOpacity>
         </View>
@@ -169,13 +167,13 @@ export const FocusedWeaponBar: React.FC<FocusedWeaponBarProps> = ({
 const st = StyleSheet.create({
   actionBar: {
     backgroundColor: PAPER.cream,
-    borderRadius: 11,
-    borderWidth: 1.5,
-    borderBottomWidth: 2.5,
-    borderColor: '#D6C4A8',
-    borderBottomColor: '#C2AE8E',
-    paddingHorizontal: 10,
-    paddingVertical: 8,
+    borderRadius: 10,
+    borderWidth: 1.25,
+    borderBottomWidth: 2,
+    borderColor: '#D2BEA0',
+    borderBottomColor: '#BDA582',
+    paddingHorizontal: 9,
+    paddingVertical: 5.5,
     ...PAPER_SHADOW.sm,
   },
   actionBarFlat: {
@@ -195,10 +193,10 @@ const st = StyleSheet.create({
   statusGroup: { flexDirection: 'row', alignItems: 'center', gap: 7 },
   equippedPill: {
     position: 'relative',
-    backgroundColor: '#C7E4C1',
+    backgroundColor: '#DFECD7',
     borderRadius: 7,
     borderWidth: 1.25,
-    borderColor: '#569E6B',
+    borderColor: '#95B487',
     paddingHorizontal: 10,
     paddingVertical: 5,
     ...PAPER_SHADOW.sm,
@@ -212,9 +210,9 @@ const st = StyleSheet.create({
     borderRadius: 4.5,
     borderWidth: 1,
     borderStyle: 'dashed',
-    borderColor: '#357949',
+    borderColor: 'rgba(116, 154, 102, 0.52)',
   },
-  equippedPillText: { fontFamily: DISPLAY_FONT, fontSize: 12, fontWeight: '900', color: '#1B5630' },
+  equippedPillText: { fontFamily: DISPLAY_FONT, fontSize: 12, fontWeight: '900', color: '#2F5936' },
   actionStatus: { flex: 1, fontFamily: BODY_FONT, fontSize: 12, fontWeight: '700', color: PAPER.inkMuted },
   equipBtn: {
     position: 'relative',
@@ -244,27 +242,17 @@ const st = StyleSheet.create({
   equipText: { fontFamily: DISPLAY_FONT, fontSize: 12.5, fontWeight: '900', color: PAPER.ink },
   unequipBtn: {
     position: 'relative',
-    backgroundColor: PAPER.creamDeep,
+    backgroundColor: '#F6EDDC',
     borderRadius: 8,
     borderWidth: 1.25,
     borderBottomWidth: 3,
-    borderColor: '#CEBC9E',
-    borderBottomColor: PAPER.kraftDark,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    overflow: 'hidden',
+    borderColor: '#C2A987',
+    borderBottomColor: '#A68D6B',
+    paddingHorizontal: 13,
+    paddingVertical: 5,
     ...PAPER_SHADOW.sm,
   },
-  unequipCurl: {
-    position: 'absolute',
-    right: 0,
-    bottom: 0,
-    width: 8,
-    height: 8,
-    backgroundColor: '#DFCFAF',
-    borderTopLeftRadius: 6,
-  },
-  unequipText: { fontFamily: DISPLAY_FONT, fontSize: 12, fontWeight: '800', color: PAPER.ink },
+  unequipText: { fontFamily: DISPLAY_FONT, fontSize: 12, fontWeight: '900', color: '#4A382B' },
   fullBadgeBtn: {
     backgroundColor: PAPER.roseBanner,
     borderRadius: 6,
@@ -293,18 +281,20 @@ const st = StyleSheet.create({
   swapChipText: { fontFamily: DISPLAY_FONT, fontSize: 11.5, fontWeight: '800', color: PAPER.ink, maxWidth: 115 },
   nudgeRow: { flexDirection: 'row', gap: 5 },
   nudgeBtn: {
-    width: 28,
-    height: 26,
+    width: 26,
+    height: 24,
     borderRadius: 6,
     borderWidth: 1.25,
     borderBottomWidth: 2.5,
-    borderColor: '#CEBC9E',
-    borderBottomColor: PAPER.kraftDark,
-    backgroundColor: PAPER.creamDeep,
+    borderColor: '#C9B491',
+    borderBottomColor: '#AE946C',
+    backgroundColor: '#EFE3CA',
     alignItems: 'center',
     justifyContent: 'center',
     ...PAPER_SHADOW.sm,
   },
-  nudgeBtnDisabled: { opacity: 0.38 },
+  nudgeBtnLeft: { transform: [{ rotate: '-2.2deg' }] },
+  nudgeBtnRight: { transform: [{ rotate: '2.2deg' }] },
+  nudgeBtnDisabled: { opacity: 0.42 },
   nudgeText: { fontSize: 11, fontWeight: '900', color: PAPER.inkMuted },
 });

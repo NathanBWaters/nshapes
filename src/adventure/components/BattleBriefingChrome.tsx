@@ -6,7 +6,7 @@
  * cards, loadout summary strip, and sticky footer so visual restyles apply
  * identically across both modes.
  */
-import React, { useCallback } from 'react';
+import React, { useCallback, useId } from 'react';
 import {
   StyleSheet,
   Text,
@@ -15,12 +15,13 @@ import {
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
-import { Path, Svg } from 'react-native-svg';
+import { Defs, Ellipse, LinearGradient, Path, Stop, Svg } from 'react-native-svg';
 import Icon, { type IconName } from '@/components/Icon';
 import { EnemyAvatar } from '@/components/enemies';
 import { FighterAvatar } from '@/components/fighters';
 import { WeaponAvatar } from '@/components/weapons';
 import {
+  CraftIcon,
   ManilaTabs,
   PaperRibbon,
   PaperSurface,
@@ -39,7 +40,19 @@ import { getPassive, getScalingPassive } from '../data/passives';
 import type { ScalingPassiveId } from '../types';
 import type { SynergyBeltLink } from '../ui/synergyMeta';
 import { SynergySummaryChips } from './SharedCards';
-import { Heart, INK, TONE } from './ui';
+import { INK, TONE } from './ui';
+
+function isSvgEl(comp: unknown): boolean {
+  return (
+    typeof comp === 'function' ||
+    typeof comp === 'string' ||
+    (typeof comp === 'object' && comp !== null)
+  );
+}
+
+const HAS_SVG_PATH = isSvgEl(Svg) && isSvgEl(Path);
+const HAS_SVG_ELLIPSE = isSvgEl(Ellipse);
+const HAS_SVG_GRAD = isSvgEl(Defs) && isSvgEl(LinearGradient) && isSvgEl(Stop);
 
 export const BATTLE_ATTR_ICONS: Record<AttributeName, IconName> = {
   shape: 'lorc/diamond-hard',
@@ -58,15 +71,15 @@ export const formatBattleAttributes = (attrs: readonly AttributeName[]): string 
 
 export const BATTLE_BRIEFING_STYLES = StyleSheet.create({
   bodyScroll: { flexShrink: 1, minHeight: 0, backgroundColor: PAPER.cream },
-  body: { paddingHorizontal: 14, paddingVertical: 8, gap: 7 },
-  bodyCompactLandscape: { padding: 10, gap: 6 },
+  body: { paddingHorizontal: 12, paddingVertical: 5, gap: 5 },
+  bodyCompactLandscape: { padding: 8, gap: 5 },
   section: {
     fontFamily: DISPLAY_FONT,
     fontWeight: '900',
     letterSpacing: 1.2,
-    fontSize: 11.5,
+    fontSize: 11,
     color: PAPER.inkMuted,
-    marginTop: 2,
+    marginTop: 0,
   },
   bubble: {
     alignSelf: 'flex-start',
@@ -78,9 +91,9 @@ export const BATTLE_BRIEFING_STYLES = StyleSheet.create({
     fontFamily: BODY_FONT,
     fontStyle: 'italic',
     color: PAPER.ink,
-    opacity: 0.86,
-    fontSize: 12,
-    lineHeight: 16,
+    opacity: 0.88,
+    fontSize: 11.5,
+    lineHeight: 15,
   },
 });
 
@@ -105,6 +118,8 @@ export interface BattleBriefingHeaderProps {
   compactLandscape?: boolean;
   /** Ultra-slim 1-row header (e.g. when viewing Loadout / Gear tab so belt sits above the fold). */
   compact?: boolean;
+  /** Render the compact header as a standalone elevated card floating above the folder frame (`t1_out_06.jpg`). */
+  floating?: boolean;
 }
 
 const cleanHpBadgeText = (raw: string | null | undefined, foeName: string): string | null => {
@@ -127,26 +142,50 @@ const cleanHpBadgeText = (raw: string | null | undefined, foeName: string): stri
 const TauntQuoteRibbon: React.FC<{ taunt: string; fontSize: number }> = ({ taunt, fontSize }) => (
   <View style={st.tauntRibbonRow}>
     <View style={st.tauntRibbonBody}>
-      <Text
-        style={[BATTLE_BRIEFING_STYLES.bubbleText, st.tauntRibbonText, { fontSize }]}
-        numberOfLines={2}
-      >
+      <Text style={[BATTLE_BRIEFING_STYLES.bubbleText, st.tauntRibbonText, { fontSize }]}>
         “{taunt}”
       </Text>
     </View>
-    <View pointerEvents="none" style={st.tauntRibbonNotch}>
-      <Svg width={10} height="100%" viewBox="0 0 10 22" preserveAspectRatio="none">
-        <Path
-          d="M 0 0 L 10 0 L 4 11 L 10 22 L 0 22 Z"
-          fill={PAPER.cream}
-          stroke="#D4C5AA"
-          strokeWidth={1}
-        />
-        <Path d="M 0 1 L 2 1 L 2 21 L 0 21 Z" fill={PAPER.cream} />
-      </Svg>
-    </View>
+    {HAS_SVG_PATH && (
+      <View pointerEvents="none" style={st.tauntRibbonNotch}>
+        <Svg width={10} height="100%" viewBox="0 0 10 22" preserveAspectRatio="none">
+          <Path
+            d="M 0 0 L 10 0 L 4 11 L 10 22 L 0 22 Z"
+            fill={PAPER.cream}
+            stroke="#D4C5AA"
+            strokeWidth={1}
+          />
+          <Path d="M 0 1 L 2 1 L 2 21 L 0 21 Z" fill={PAPER.cream} />
+        </Svg>
+      </View>
+    )}
   </View>
 );
+
+/** Cut-paper 2-sparkle golden flourish beside STAR GOALS (`t1_out_05.jpg`). */
+const GoalsSparkles: React.FC = () =>
+  HAS_SVG_PATH ? (
+    <View pointerEvents="none" style={st.goalsSparkleWrap}>
+      <Svg width={24} height={18} viewBox="0 0 24 18">
+        <Path
+          d="M 9 1 L 11.1 6.2 L 16.5 8 L 11.1 9.8 L 9 15 L 6.9 9.8 L 1.5 8 L 6.9 6.2 Z"
+          fill={PAPER.gold}
+          stroke="#C58B16"
+          strokeWidth={0.9}
+          strokeLinejoin="round"
+        />
+        <Path
+          d="M 19 8.5 L 20.1 11.3 L 23 12.4 L 20.1 13.5 L 19 16.3 L 17.9 13.5 L 15 12.4 L 17.9 11.3 Z"
+          fill={PAPER.goldLight}
+          stroke="#C58B16"
+          strokeWidth={0.8}
+          strokeLinejoin="round"
+        />
+      </Svg>
+    </View>
+  ) : (
+    <CraftIcon name="star" size={14} />
+  );
 
 export const BattleBriefingHeader: React.FC<BattleBriefingHeaderProps> = ({
   biomeSky,
@@ -168,8 +207,11 @@ export const BattleBriefingHeader: React.FC<BattleBriefingHeaderProps> = ({
   headerRight,
   compactLandscape = false,
   compact = false,
+  floating = false,
 }) => {
   const textScale = useTextScale();
+  const rawHdrId = useId();
+  const sunGradId = `b-hdr-sun-${rawHdrId.replace(/[^a-zA-Z0-9_-]/g, '')}`;
   const reaction = foeCue > 0 ? { type: 'entrance' as const, id: foeCue } : null;
   const slimMode = compactLandscape || compact;
   const displayHp = cleanHpBadgeText(hpBadgeText, foe.name);
@@ -185,15 +227,15 @@ export const BattleBriefingHeader: React.FC<BattleBriefingHeaderProps> = ({
 
   if (slimMode) {
     return (
-      <View style={st.compactHeaderOuter}>
+      <View style={[st.compactHeaderOuter, floating && st.compactHeaderFloating]}>
         <PaperSurface
           tone="cream"
           stitched
           stitchInset={3.5}
-          radius={13}
-          elevation="sm"
-          borderColor="#CEBC9E"
-          contentStyle={st.compactHeaderCard}
+          radius={floating ? 14 : 13}
+          elevation={floating ? 'lg' : 'sm'}
+          borderColor={floating ? '#C5B08E' : '#CEBC9E'}
+          contentStyle={[st.compactHeaderCard, floating && st.compactHeaderCardFloating]}
         >
           <View style={st.compactHeaderRow}>
             <View
@@ -204,16 +246,18 @@ export const BattleBriefingHeader: React.FC<BattleBriefingHeaderProps> = ({
                 foeTone === 'practice' && st.foePracticeCompact,
               ]}
             >
-              <EnemyAvatar
-                testID={enemyTestID}
-                enemy={foe}
-                size={36}
-                mood={foeMood}
-                reaction={reaction}
-                lightweight={foeLightweight}
-                showStandeeBase={false}
-                interactive
-              />
+              <View style={st.foeCompactCenter}>
+                <EnemyAvatar
+                  testID={enemyTestID}
+                  enemy={foe}
+                  size={floating ? 54 : 50}
+                  mood={foeMood}
+                  reaction={reaction}
+                  lightweight={foeLightweight}
+                  showStandeeBase={false}
+                  interactive
+                />
+              </View>
             </View>
             <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
               <View style={st.compactTitleLine}>
@@ -231,10 +275,12 @@ export const BattleBriefingHeader: React.FC<BattleBriefingHeaderProps> = ({
                     tone="crimson"
                     notches="right"
                     size="xs"
-                    icon="lorc/crossed-swords"
-                    label={displayHp}
-                    textStyle={st.hpRibbonTextCompact}
-                  />
+                  >
+                    <CraftIcon name="swords" size={13} />
+                    <Text style={st.hpRibbonTextCompact} numberOfLines={1}>
+                      {displayHp}
+                    </Text>
+                  </PaperRibbon>
                 ) : subtitleTag ? (
                   <Text
                     style={subtitleStyle === 'practice' ? st.practiceTag : st.foeName}
@@ -246,21 +292,72 @@ export const BattleBriefingHeader: React.FC<BattleBriefingHeaderProps> = ({
                 {metaExtra}
               </View>
             </View>
-            {headerRight && <View style={st.headerRightRow}>{headerRight}</View>}
+            {headerRight && <View style={[st.headerRightRow, st.headerRightRowCompact]}>{headerRight}</View>}
           </View>
         </PaperSurface>
       </View>
     );
   }
 
+  const useMeadowHeaderStage = !biomeSky || !biomeSky.startsWith('rgba(251');
+  const resolvedHeaderBg = useMeadowHeaderStage
+    ? biomeSky === '#EEF8EA' || biomeSky === '#F1F8E9' || !biomeSky
+      ? '#D6E8CE'
+      : biomeSky
+    : biomeSky;
+
   return (
     <View style={st.headerOuter}>
-      {/* Subtle peeking cream paper card edge tucked beneath the pastel header */}
+      {/* Subtle peeking cream paper card edge tucked beneath the sunlit header */}
       <View pointerEvents="none" style={st.headerPeekingEdge} />
 
-      <View style={[st.header, { backgroundColor: biomeSky || PAPER.sageHeader }]}>
-        <PaperTextureLayer tone="cream" opacity={0.34} blendMode="multiply" />
-        <View pointerEvents="none" style={st.headerTopRim} />
+      <View style={[st.header, { backgroundColor: resolvedHeaderBg }]}>
+        <View pointerEvents="none" style={st.headerBgClip}>
+          <PaperTextureLayer tone="cream" opacity={0.38} blendMode="multiply" />
+          {/* Warm sunlit meadow sky-to-sage layered ground backdrop (`t1_out_05.jpg`) */}
+          {useMeadowHeaderStage && HAS_SVG_PATH && (
+            <Svg
+              width="100%"
+              height="100%"
+              viewBox="0 0 360 112"
+              preserveAspectRatio="none"
+              style={StyleSheet.absoluteFill}
+            >
+              {HAS_SVG_GRAD && (
+                <Defs>
+                  <LinearGradient id={sunGradId} x1="0" y1="0" x2="0" y2="1">
+                    <Stop offset="0" stopColor="#FFF7DC" stopOpacity="0.46" />
+                    <Stop offset="0.58" stopColor="#D7E8CF" stopOpacity="0.1" />
+                    <Stop offset="1" stopColor="#94B684" stopOpacity="0.28" />
+                  </LinearGradient>
+                </Defs>
+              )}
+              <Path
+                d="M 0 0 H 360 V 112 H 0 Z"
+                fill={HAS_SVG_GRAD ? `url(#${sunGradId})` : '#D7E8CF'}
+                fillOpacity={HAS_SVG_GRAD ? 1 : 0.28}
+              />
+              {/* Layered sunlit sage meadow hills grounding the hero foe standee */}
+              <Path
+                d="M 0 82 Q 86 64 176 78 T 360 72 V 112 H 0 Z"
+                fill="#A8C894"
+                fillOpacity={0.38}
+              />
+              <Path
+                d="M 0 94 Q 108 78 214 91 T 360 86 V 112 H 0 Z"
+                fill="#89B074"
+                fillOpacity={0.34}
+              />
+              {/* Grounded contact shadow beneath the left hero enemy standee */}
+              {HAS_SVG_ELLIPSE && (
+                <Ellipse cx={54} cy={95} rx={36} ry={7.5} fill={PAPER.ink} fillOpacity={0.22} />
+              )}
+            </Svg>
+          )}
+          <View style={st.headerTopRim} />
+        </View>
+
+        {headerRight && <View style={st.headerRightAbsolute}>{headerRight}</View>}
 
         <View style={st.foeRow}>
           <View
@@ -274,7 +371,7 @@ export const BattleBriefingHeader: React.FC<BattleBriefingHeaderProps> = ({
             <EnemyAvatar
               testID={enemyTestID}
               enemy={foe}
-              size={foeTone === 'boss' ? 62 : 56}
+              size={foeTone === 'boss' ? 112 : 104}
               mood={foeMood}
               reaction={reaction}
               lightweight={foeLightweight}
@@ -282,8 +379,8 @@ export const BattleBriefingHeader: React.FC<BattleBriefingHeaderProps> = ({
               interactive
             />
           </View>
-          <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
-            <View style={st.topEyebrowRow}>
+          <View style={st.headerInfoCol}>
+            <View style={[st.topEyebrowRow, Boolean(headerRight) && st.topEyebrowRowWithRight]}>
               {useShortRibbonEyebrow ? (
                 <PaperRibbon
                   tone={eyebrowRibbonTone}
@@ -297,9 +394,15 @@ export const BattleBriefingHeader: React.FC<BattleBriefingHeaderProps> = ({
                   {eyebrow}
                 </Text>
               )}
-              {headerRight && <View style={st.headerRightRow}>{headerRight}</View>}
             </View>
-            <Text style={[st.levelName, { fontSize: scaleText(19, textScale) }]} numberOfLines={1}>
+            <Text
+              style={[
+                st.levelName,
+                Boolean(headerRight) && st.levelNameWithRight,
+                { fontSize: scaleText(18, textScale) },
+              ]}
+              numberOfLines={1}
+            >
               {title}
             </Text>
             <View style={st.metaRow}>
@@ -309,10 +412,12 @@ export const BattleBriefingHeader: React.FC<BattleBriefingHeaderProps> = ({
                   tone="crimson"
                   notches="right"
                   size="xs"
-                  icon="lorc/crossed-swords"
-                  label={displayHp}
-                  textStyle={st.hpRibbonText}
-                />
+                >
+                  <CraftIcon name="swords" size={14} />
+                  <Text style={st.hpRibbonText} numberOfLines={1}>
+                    {displayHp}
+                  </Text>
+                </PaperRibbon>
               ) : subtitleTag ? (
                 <Text style={subtitleStyle === 'practice' ? st.practiceTag : st.foeName} numberOfLines={1}>
                   {subtitleTag}
@@ -321,7 +426,7 @@ export const BattleBriefingHeader: React.FC<BattleBriefingHeaderProps> = ({
               {metaExtra}
             </View>
             {taunt ? (
-              <TauntQuoteRibbon taunt={taunt} fontSize={scaleText(11.5, textScale)} />
+              <TauntQuoteRibbon taunt={taunt} fontSize={scaleText(11, textScale)} />
             ) : null}
           </View>
         </View>
@@ -432,17 +537,21 @@ export const BattleRulesStrip: React.FC<{
         tone="cream"
         notches="both"
         stitched
-        size="md"
+        size="sm"
         style={st.rulesRibbon}
       >
         <View style={st.rulesInner}>
           <View style={st.ruleItem}>
-            <Icon name={primaryIcon} size={13} color={PAPER.ink} noShadow />
+            {primaryIcon === 'lorc/archery-target' ? (
+              <CraftIcon name="target" size={15} />
+            ) : (
+              <Icon name={primaryIcon} size={13} color={PAPER.ink} noShadow />
+            )}
             <Text style={st.ruleText} numberOfLines={1}>{primaryText}</Text>
           </View>
           <Text style={st.ruleDot}>•</Text>
           <View style={st.ruleItem}>
-            <Heart size={13} />
+            <CraftIcon name="heart" size={14} />
             <Text style={st.ruleText} numberOfLines={1}>{shortHearts}</Text>
           </View>
           <Text style={st.ruleDot}>•</Text>
@@ -468,7 +577,7 @@ export const BattleGoalsHeader: React.FC<{
   <View style={st.rewardsHeader}>
     <View style={st.rewardsTitleRow}>
       <Text style={BATTLE_BRIEFING_STYLES.section}>{title}</Text>
-      <Icon name="delapouite/sparkles" size={14} color={PAPER.goldDark} noShadow />
+      <GoalsSparkles />
     </View>
     {hint ? <Text style={st.cumulativeHint}>{hint}</Text> : null}
   </View>
@@ -665,32 +774,38 @@ export const BattleBriefingFooter: React.FC<{
 const st = StyleSheet.create({
   headerOuter: {
     position: 'relative',
-    marginBottom: 4,
+    marginBottom: 2,
   },
   headerPeekingEdge: {
     position: 'absolute',
     left: 6,
     right: 6,
-    bottom: -3,
-    height: 10,
+    bottom: -2.5,
+    height: 9,
     borderRadius: 6,
     backgroundColor: PAPER.cream,
     borderWidth: 1,
     borderColor: '#C9B596',
-    transform: [{ rotate: '0.7deg' }],
+    transform: [{ rotate: '0.6deg' }],
   },
   header: {
     position: 'relative',
-    paddingHorizontal: 14,
-    paddingTop: 12,
-    paddingBottom: 10,
+    paddingHorizontal: 11,
+    paddingTop: 8,
+    paddingBottom: 7,
     borderRadius: 12,
     borderWidth: 1.5,
     borderColor: 'rgba(122, 98, 70, 0.36)',
     borderBottomWidth: 2.5,
     borderBottomColor: 'rgba(110, 86, 58, 0.44)',
-    overflow: 'hidden',
+    overflow: 'visible',
+    zIndex: 6,
     ...PAPER_SHADOW.sm,
+  },
+  headerBgClip: {
+    ...StyleSheet.absoluteFillObject,
+    borderRadius: 10.5,
+    overflow: 'hidden',
   },
   headerTopRim: {
     position: 'absolute',
@@ -708,17 +823,42 @@ const st = StyleSheet.create({
     zIndex: 12,
   },
   compactHeaderOuter: {
-    marginBottom: 4,
+    marginBottom: 2,
+  },
+  compactHeaderFloating: {
+    marginBottom: 8,
+    zIndex: 20,
   },
   compactHeaderCard: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+  },
+  compactHeaderCardFloating: {
     paddingHorizontal: 11,
-    paddingVertical: 8,
+    paddingVertical: 7,
+  },
+  headerInfoCol: {
+    flex: 1,
+    minWidth: 0,
+    gap: 2.5,
   },
   topEyebrowRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 6,
+  },
+  topEyebrowRowWithRight: {
+    paddingRight: 84,
+  },
+  headerRightAbsolute: {
+    position: 'absolute',
+    top: 7,
+    right: 9,
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 6,
+    zIndex: 14,
   },
   eyebrowRibbonText: {
     fontSize: 11,
@@ -756,67 +896,77 @@ const st = StyleSheet.create({
     fontWeight: '900',
     color: PAPER.ink,
   },
-  headerRightRow: { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 0 },
-  foeRow: { flexDirection: 'row', alignItems: 'center', gap: 10, zIndex: 3 },
+  headerRightRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 6, flexShrink: 0 },
+  headerRightRowCompact: { alignItems: 'center' },
+  foeRow: { flexDirection: 'row', alignItems: 'center', gap: 8, zIndex: 3 },
   foeStandeeWrap: {
-    width: 64,
-    height: 64,
+    width: 90,
+    height: 90,
     alignItems: 'center',
     justifyContent: 'center',
     flexShrink: 0,
     overflow: 'visible',
   },
   foeBossStandee: {
-    width: 68,
-    height: 68,
-    borderRadius: 34,
+    width: 94,
+    height: 94,
+    borderRadius: 47,
     backgroundColor: 'rgba(242, 199, 68, 0.35)',
     borderWidth: 1.5,
     borderStyle: 'dashed',
     borderColor: PAPER.goldEdge,
   },
   foeEliteStandee: {
-    borderRadius: 32,
+    borderRadius: 45,
     backgroundColor: 'rgba(91, 35, 51, 0.22)',
     borderWidth: 1.5,
     borderStyle: 'dashed',
     borderColor: PAPER.crimsonDark,
   },
   foePracticeStandee: {
-    borderRadius: 32,
+    borderRadius: 45,
     backgroundColor: 'rgba(246, 227, 168, 0.45)',
   },
   foePortraitCompact: {
-    width: 40,
-    height: 40,
+    width: 56,
+    height: 48,
     alignItems: 'center',
     justifyContent: 'center',
     flexShrink: 0,
     overflow: 'visible',
   },
+  foeCompactCenter: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: -4,
+  },
   foeBossCompact: {
-    borderRadius: 20,
+    borderRadius: 23,
     backgroundColor: 'rgba(242, 199, 68, 0.35)',
   },
   foeEliteCompact: {
-    borderRadius: 20,
+    borderRadius: 23,
     backgroundColor: 'rgba(91, 35, 51, 0.18)',
   },
   foePracticeCompact: {
-    borderRadius: 20,
+    borderRadius: 23,
     backgroundColor: 'rgba(246, 227, 168, 0.4)',
   },
   metaRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 },
   hpRibbonText: {
+    fontFamily: DISPLAY_FONT,
     fontSize: 11.5,
     fontWeight: '900',
     letterSpacing: 0.4,
+    color: '#FFFFFF',
     fontVariant: ['tabular-nums'],
   },
   hpRibbonTextCompact: {
+    fontFamily: DISPLAY_FONT,
     fontSize: 11,
     fontWeight: '900',
     letterSpacing: 0.3,
+    color: '#FFFFFF',
     fontVariant: ['tabular-nums'],
   },
   practiceTag: {
@@ -829,9 +979,12 @@ const st = StyleSheet.create({
   },
   levelName: {
     fontFamily: DISPLAY_FONT,
-    fontSize: 19,
+    fontSize: 18,
     fontWeight: '900',
     color: PAPER.ink,
+  },
+  levelNameWithRight: {
+    paddingRight: 84,
   },
   foeName: { fontSize: 13, fontWeight: '700', color: PAPER.ink, opacity: 0.8 },
   tauntRibbonRow: {
@@ -839,11 +992,12 @@ const st = StyleSheet.create({
     alignItems: 'stretch',
     alignSelf: 'flex-start',
     maxWidth: '100%',
-    marginTop: 2,
+    marginTop: 1,
     ...PAPER_SHADOW.sm,
   },
   tauntRibbonBody: {
     flexShrink: 1,
+    minWidth: 0,
     backgroundColor: PAPER.cream,
     borderTopWidth: 1,
     borderBottomWidth: 1.5,
@@ -851,29 +1005,40 @@ const st = StyleSheet.create({
     borderColor: '#D4C5AA',
     borderTopLeftRadius: 3,
     borderBottomLeftRadius: 3,
-    paddingLeft: 10,
-    paddingRight: 22,
-    paddingVertical: 3.5,
+    paddingLeft: 8,
+    paddingRight: 18,
+    paddingVertical: 2.5,
   },
   tauntRibbonText: {
     color: PAPER.ink,
     fontWeight: '600',
     opacity: 0.9,
+    flexShrink: 1,
+    paddingRight: 6,
   },
   tauntRibbonNotch: {
-    width: 10,
+    width: 9,
     justifyContent: 'center',
-    marginLeft: -1,
+    marginLeft: -0.5,
+    flexShrink: 0,
+  },
+  goalsSparkleWrap: {
+    width: 24,
+    height: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
   },
 
   tabBarWrap: {
-    paddingTop: 5,
+    paddingTop: 2,
     paddingHorizontal: 4,
+    marginBottom: -1.5,
     backgroundColor: 'transparent',
-    zIndex: 5,
+    zIndex: 12,
   },
   tabBarCompactLandscape: {
-    paddingTop: 3,
+    paddingTop: 2,
   },
   manilaTabsBar: {
     paddingHorizontal: 4,
@@ -882,7 +1047,7 @@ const st = StyleSheet.create({
   rulesRibbonWrap: {
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 1,
+    paddingVertical: 0,
   },
   rulesRibbon: {
     alignSelf: 'center',
@@ -894,7 +1059,7 @@ const st = StyleSheet.create({
     justifyContent: 'center',
     flexWrap: 'wrap',
     gap: 5,
-    paddingVertical: 2,
+    paddingVertical: 0,
   },
   ruleItem: {
     flexDirection: 'row',
@@ -935,7 +1100,7 @@ const st = StyleSheet.create({
     justifyContent: 'space-between',
     flexWrap: 'wrap',
     gap: 6,
-    marginTop: 2,
+    marginTop: 0,
   },
   rewardsTitleRow: {
     flexDirection: 'row',
@@ -944,14 +1109,14 @@ const st = StyleSheet.create({
   },
   cumulativeHint: { fontSize: 11, fontWeight: '700', color: PAPER.teal },
   goal: {
-    gap: 4,
-    paddingHorizontal: 11,
-    paddingVertical: 6.5,
-    borderRadius: 11,
+    gap: 3,
+    paddingHorizontal: 10,
+    paddingVertical: 4.5,
+    borderRadius: 10,
     borderWidth: 1.25,
-    borderBottomWidth: 2.5,
-    borderColor: '#DDD0BA',
-    borderBottomColor: '#CBB89A',
+    borderBottomWidth: 2,
+    borderColor: '#D8C9AE',
+    borderBottomColor: '#C5B090',
     backgroundColor: PAPER.cream,
   },
   goalDone: {
@@ -959,11 +1124,11 @@ const st = StyleSheet.create({
     borderColor: '#D6C8B2',
     borderBottomWidth: 1.5,
   },
-  goalTop: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  goalText: { fontFamily: BODY_FONT, fontWeight: '800', color: PAPER.ink, fontSize: 13 },
+  goalTop: { flexDirection: 'row', alignItems: 'center', gap: 7 },
+  goalText: { fontFamily: BODY_FONT, fontWeight: '800', color: PAPER.ink, fontSize: 12.5 },
   goalTextDone: { opacity: 0.56 },
   goalSubtext: { fontSize: 11, fontWeight: '700', color: PAPER.teal },
-  goalRewards: { flexDirection: 'row', gap: 5, flexWrap: 'wrap' },
+  goalRewards: { flexDirection: 'row', gap: 4.5, flexWrap: 'wrap' },
 
   summaryCard: {
     padding: 11,
@@ -1050,9 +1215,9 @@ const st = StyleSheet.create({
 
   footer: {
     position: 'relative',
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    gap: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    gap: 6,
     borderTopWidth: 1.5,
     borderTopColor: '#D6C4A5',
     backgroundColor: PAPER.creamDeep,

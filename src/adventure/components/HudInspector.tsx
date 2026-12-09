@@ -696,7 +696,7 @@ const st = StyleSheet.create({
   section: { flexShrink: 1, fontSize: 11, fontWeight: '900', letterSpacing: 1.2, color: INK, opacity: 0.7 },
   body: { fontSize: 14, lineHeight: 20, color: INK },
   bold: { fontWeight: '900' },
-  note: { fontSize: 12, lineHeight: 17, color: INK, opacity: 0.75, fontStyle: 'italic' },
+  note: { fontSize: 12, lineHeight: 17, color: INK, opacity: 0.75, fontStyle: 'italic', paddingRight: 6 },
   cardWarn: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#FFE9E7', borderRadius: INNER_CARD_RADIUS, borderWidth: 1.5, borderColor: INK, padding: 10 },
   cardHazard: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#FFF3E0', borderRadius: INNER_CARD_RADIUS, borderWidth: 1.5, borderColor: TONE.tradeoff, padding: 10 },
   cardTitle: { flex: 1, flexShrink: 1, fontSize: 14, fontWeight: '900', color: INK },

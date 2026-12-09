@@ -20,6 +20,7 @@ import RoundFunPrompt from '@/components/RoundFunPrompt';
 import type { FunRating, FunTag } from '@/analytics/fightEvent';
 import { FighterAvatar } from '@/components/fighters';
 import {
+  CraftIcon,
   PaperRibbon,
   PaperSticker,
   PaperSurface,
@@ -487,9 +488,12 @@ const SpireEndScreen: React.FC<Props> = ({
                         size="xs"
                         foldedTails
                         stitched
-                        icon="lorc/trophy"
-                        label="ALL-STAR CREW"
-                      />
+                      >
+                        <View style={st.ribbonIconRow}>
+                          <CraftIcon name="trophy" size={14} />
+                          <Text style={st.ribbonDarkText} numberOfLines={1}>ALL-STAR CREW</Text>
+                        </View>
+                      </PaperRibbon>
                     </Animated.View>
                     <View style={crestRows.length > 1 ? st.crewCrestGrid : undefined}>
                       {crestRows.map((row, rowIdx) => (
@@ -570,12 +574,7 @@ const SpireEndScreen: React.FC<Props> = ({
                   style={[st.crewBannerPill, st.crewDefeatBannerPill, crestAnim]}
                   testID="spire-end-crest"
                 >
-                  <Icon
-                    name="lorc/daemon-skull"
-                    size={13}
-                    color={PAPER.roseBanner}
-                    noShadow
-                  />
+                  <CraftIcon name="skull" size={15} />
                   <Text
                     style={[st.crewBannerText, st.crewDefeatBannerText]}
                     numberOfLines={1}
@@ -658,12 +657,10 @@ const SpireEndScreen: React.FC<Props> = ({
                 style={st.victoryTheaterCurtain}
               >
                 <View style={st.victoryTheaterInner}>
-                  <Animated.View style={[st.soloCrestEmblem, crestAnim]} testID="spire-end-crest">
-                    <Icon
-                      name="lorc/trophy"
-                      size={32}
-                      color={PAPER.goldLight}
-                    />
+                  <Animated.View style={[st.soloCrestEmblem, st.soloCrestEmblemRow, crestAnim]} testID="spire-end-crest">
+                    <CraftIcon name="star" size={18} />
+                    <CraftIcon name="trophy" size={38} sticker />
+                    <CraftIcon name="star" size={18} />
                   </Animated.View>
                   <TheaterPedestal width={196} style={st.soloPedestal}>
                     <PaperSticker borderPx={2}>
@@ -697,11 +694,7 @@ const SpireEndScreen: React.FC<Props> = ({
           ) : (
             <View style={st.soloCrestWrap} testID="spire-end-solo-crest">
               <Animated.View style={[st.soloCrestEmblem, crestAnim]} testID="spire-end-crest">
-                <Icon
-                  name="lorc/daemon-skull"
-                  size={34}
-                  color={PAPER.roseBanner}
-                />
+                <CraftIcon name="skull" size={36} sticker />
               </Animated.View>
               <View style={st.soloHeroStage}>
                 <PaperSticker borderPx={2}>
@@ -831,11 +824,16 @@ const SpireEndScreen: React.FC<Props> = ({
                 tone="gold"
                 size="xs"
                 notches="right"
-                icon="lorc/trophy"
-                label={recap.isCoop ? 'CREW HONORS' : 'CLIMB HONORS'}
-              />
+              >
+                <View style={st.ribbonIconRow}>
+                  <CraftIcon name="trophy" size={13} />
+                  <Text style={st.ribbonDarkText} numberOfLines={1}>
+                    {recap.isCoop ? 'CREW HONORS' : 'CLIMB HONORS'}
+                  </Text>
+                </View>
+              </PaperRibbon>
               <View style={st.awardsSummaryChip}>
-                <Icon name="delapouite/falling-star" size={12} color={PAPER.goldLight} noShadow />
+                <CraftIcon name="star" size={14} />
                 <Text style={st.awardsSummaryChipText} numberOfLines={1}>
                   {recap.isCoop ? `${recap.crew.length} HEROES` : (leadMember?.title ?? 'STARFALL ACE')}
                 </Text>
@@ -941,6 +939,7 @@ const SpireEndScreen: React.FC<Props> = ({
           >
             <View style={st.ratingTop}>
               <View style={[st.tierPill, { backgroundColor: rating.tierColor }]}>
+                <CraftIcon name="star" size={13} />
                 <Text style={st.tierPillText}>{rating.tierName.toUpperCase()} TIER</Text>
               </View>
               {run.isDaily && run.dailyDate && (
@@ -1104,12 +1103,24 @@ const SpireEndScreen: React.FC<Props> = ({
             borderColor={PAPER.kraftRim}
             contentStyle={st.statsCardInner}
           >
-            <PaperRibbon
-              tone={victory ? 'gold' : 'crimson'}
-              size="xs"
-              notches="right"
-              label={`RUN SUMMARY · SEED #${run.seed}`}
-            />
+            <View style={st.summaryHeadRow}>
+              <PaperRibbon
+                tone={victory ? 'gold' : 'crimson'}
+                size="xs"
+                notches="right"
+              >
+                <View style={st.ribbonIconRow}>
+                  <CraftIcon name={victory ? 'trophy' : 'swords'} size={13} />
+                  <Text style={victory ? st.ribbonDarkText : st.ribbonLightText} numberOfLines={1}>
+                    {`RUN SUMMARY · SEED #${run.seed}`}
+                  </Text>
+                </View>
+              </PaperRibbon>
+              <View style={st.summaryCoinsPill}>
+                <CraftIcon name="coin" size={14} />
+                <Text style={st.summaryCoinsText}>{run.coins}¢</Text>
+              </View>
+            </View>
             <View style={st.statGrid}>
               <Metric index={0} label="Floors" numericValue={run.stats.floorsCleared} />
               <Metric index={1} label="Peak Damage/Min" numericValue={Math.round(run.stats.peakDpm)} />
@@ -1196,10 +1207,14 @@ const SpireEndScreen: React.FC<Props> = ({
                 size="md"
                 fullWidth
                 staples
-                label="Enter Endless Starfall (Act 2+)"
-                icon="various-artists/infinity"
+                accessibilityLabel="Enter Endless Starfall (Act 2+)"
                 onPress={() => { sfx('confirm'); onEnterEndless(); }}
-              />
+              >
+                <View style={st.ctaIconRow}>
+                  <CraftIcon name="star" size={17} />
+                  <Text style={st.ctaLabelDark} numberOfLines={1}>Enter Endless Starfall (Act 2+)</Text>
+                </View>
+              </StitchedButton>
             )}
             <StitchedButton
               testID="spire-play-again"
@@ -1207,10 +1222,16 @@ const SpireEndScreen: React.FC<Props> = ({
               size="md"
               fullWidth
               staples={!victory}
-              label={victory ? 'Claim Victory & New Setup' : 'Climb Again'}
-              icon="lorc/mountaintop"
+              accessibilityLabel={victory ? 'Claim Victory & New Setup' : 'Climb Again'}
               onPress={() => { sfx('confirm'); onNewRun(); }}
-            />
+            >
+              <View style={st.ctaIconRow}>
+                <CraftIcon name={victory ? 'trophy' : 'swords'} size={18} />
+                <Text style={victory ? st.ctaLabelLight : st.ctaLabelDark} numberOfLines={1}>
+                  {victory ? 'Claim Victory & New Setup' : 'Climb Again'}
+                </Text>
+              </View>
+            </StitchedButton>
             <StitchedButton
               testID="spire-end-menu"
               variant="cream"
@@ -1294,6 +1315,82 @@ const st = StyleSheet.create({
   soloCrestEmblem: {
     marginBottom: -8,
     zIndex: 2,
+  },
+  soloCrestEmblemRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  ribbonIconRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+  },
+  ribbonDarkText: {
+    flexShrink: 1,
+    fontFamily: DISPLAY_FONT,
+    fontSize: 11,
+    fontWeight: '900',
+    letterSpacing: 0.5,
+    color: PAPER.ink,
+  },
+  ribbonLightText: {
+    flexShrink: 1,
+    fontFamily: DISPLAY_FONT,
+    fontSize: 11,
+    fontWeight: '900',
+    letterSpacing: 0.5,
+    color: '#FFFFFF',
+  },
+  summaryHeadRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 6,
+    flexWrap: 'wrap',
+  },
+  summaryCoinsPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: PAPER.creamDeep,
+    borderWidth: 1.2,
+    borderColor: '#CEB995',
+    borderRadius: 999,
+    paddingHorizontal: 8,
+    paddingVertical: 2.5,
+  },
+  summaryCoinsText: {
+    fontFamily: MONO_FONT,
+    fontSize: 11.5,
+    fontWeight: '900',
+    color: PAPER.ink,
+    fontVariant: ['tabular-nums'],
+  },
+  ctaIconRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 7,
+    maxWidth: '100%',
+  },
+  ctaLabelDark: {
+    flexShrink: 1,
+    fontFamily: DISPLAY_FONT,
+    fontSize: 15,
+    fontWeight: '900',
+    letterSpacing: 0.7,
+    color: PAPER.ink,
+  },
+  ctaLabelLight: {
+    flexShrink: 1,
+    fontFamily: DISPLAY_FONT,
+    fontSize: 15,
+    fontWeight: '900',
+    letterSpacing: 0.7,
+    color: '#FFFFFF',
   },
   soloHeroStage: {
     alignItems: 'center',
@@ -1542,7 +1639,7 @@ const st = StyleSheet.create({
   },
   ratingCardInner: { padding: 14, gap: 6, alignItems: 'center' },
   ratingTop: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  tierPill: { borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3 },
+  tierPill: { flexDirection: 'row', alignItems: 'center', gap: 4, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3 },
   tierPillText: { fontFamily: DISPLAY_FONT, fontSize: 10.5, fontWeight: '900', color: '#FFFFFF', letterSpacing: 0.9 },
   dailyTag: { fontFamily: DISPLAY_FONT, fontSize: 10.5, fontWeight: '900', color: PAPER.goldLight, letterSpacing: 0.7 },
   ratingValue: { fontFamily: DISPLAY_FONT, fontSize: 22, fontWeight: '900', color: PAPER.cream, fontVariant: ['tabular-nums'] },

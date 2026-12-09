@@ -10,12 +10,14 @@ import React, { useContext, useEffect } from 'react';
 import {
   ScrollView,
   StyleSheet,
+  Text,
   View,
   useWindowDimensions,
 } from 'react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import { MotionModal } from '@/components/MotionModal';
 import {
+  CraftIcon,
   PaperRibbon,
   PaperTitle,
   StitchedButton,
@@ -25,6 +27,7 @@ import { KEY_PRIORITY, useKeyboardNav } from '@/hooks/useKeyboardNav';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { sfx } from '@/audio';
 import { PAPER } from '@/utils/colors';
+import { DISPLAY_FONT } from '@/utils/fonts';
 import type { CharacterName } from '@/types';
 import type { RigCharacterId, WardrobeAssetKey } from '@/rig';
 import { WardrobeUnlockView } from './WardrobeUnlockView';
@@ -80,6 +83,7 @@ export const WardrobeUnlockModal: React.FC<WardrobeUnlockModalProps> = ({
       <TheaterCurtain
         testID="wardrobe-unlock-modal"
         showPedestal={false}
+        showStars={false}
         curtainIntensity={isShortLandscape ? 'compact' : 'full'}
         style={[
           st.overlay,
@@ -102,19 +106,24 @@ export const WardrobeUnlockModal: React.FC<WardrobeUnlockModalProps> = ({
               foldedTails
               stitched
               size="sm"
-              icon="lorc/flat-star"
-              label={eyebrow}
               style={st.eyebrowRibbon}
-              textStyle={st.eyebrowText}
-            />
+            >
+              <View style={st.eyebrowRow}>
+                <CraftIcon name="star" size={13} />
+                <Text style={st.eyebrowText} numberOfLines={1}>
+                  {eyebrow}
+                </Text>
+                <CraftIcon name="star" size={13} />
+              </View>
+            </PaperRibbon>
             <PaperTitle
               text={resolvedHeadline}
-              size={isShortLandscape ? 19 : 25}
-              color="#D84A32"
+              size={isShortLandscape ? 19 : 23.5}
+              color="#CC432D"
               outlineColor={PAPER.stickerWhite}
-              extrudeColor={PAPER.goldDark}
+              extrudeColor="#A97416"
               outlineWidth={isShortLandscape ? 2.5 : 3}
-              extrudeDepth={isShortLandscape ? 2 : 3}
+              extrudeDepth={isShortLandscape ? 2 : 3.2}
               wrap
             />
           </View>
@@ -158,10 +167,10 @@ const st = StyleSheet.create({
   scroll: {
     flexGrow: 1,
     alignItems: 'center',
-    justifyContent: 'flex-start',
-    padding: 18,
-    paddingTop: 22,
-    paddingBottom: 12,
+    justifyContent: 'space-between',
+    paddingHorizontal: 22,
+    paddingTop: 80,
+    paddingBottom: 14,
     gap: 10,
     maxWidth: 460,
     width: '100%',
@@ -177,14 +186,25 @@ const st = StyleSheet.create({
   heads: {
     alignItems: 'center',
     gap: 6,
+    paddingHorizontal: 34,
     maxWidth: '100%',
   },
   eyebrowRibbon: {
     alignSelf: 'center',
     marginHorizontal: 18,
   },
+  eyebrowRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
   eyebrowText: {
-    letterSpacing: 1.4,
+    flexShrink: 1,
+    fontFamily: DISPLAY_FONT,
+    color: PAPER.ink,
+    fontWeight: '900',
+    letterSpacing: 1.3,
     textTransform: 'uppercase',
     fontSize: 11,
   },
@@ -194,9 +214,7 @@ const st = StyleSheet.create({
     maxWidth: 460,
     minHeight: 74,
     paddingHorizontal: 18,
-    paddingTop: 10,
-    borderTopWidth: 1,
-    borderTopColor: 'rgba(249, 223, 123, 0.22)',
+    paddingTop: 6,
   },
   footerCompact: { maxWidth: 640, minHeight: 48, paddingTop: 6, paddingHorizontal: 16 },
 });

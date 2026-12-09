@@ -40,6 +40,7 @@ import {
 import { isCardSelectable } from '@/adventure/engine/sets';
 import { CardstockRim } from './CardstockSurface';
 import Icon, { type IconName } from './Icon';
+import { PaperTextureLayer } from './papercraft';
 
 /** Board-level static visual overlays (Mirror Shard, Tightrope, Hot Potato timestamp, 5th background attribute, Wanted bounty, Crafty Platypus peek, Ember white-hot threshold, Monkey tap-order labels). */
 export interface CardBoardOverlay {
@@ -971,11 +972,40 @@ const Card: React.FC<CardProps> = ({
     }
   };
 
+  // Scale shapes generously on 1-symbol & 2-symbol cards (t1_out_03.jpg) while keeping 3-symbol cards unclipped
+  const shapeSlotStyle =
+    number === 1
+      ? styles.shapeContainerSingle
+      : number === 2
+        ? styles.shapeContainerDouble
+        : styles.shapeContainerTriple;
+  const hasBottomBadges =
+    visible &&
+    Boolean(
+      (card.bonusPoints ?? 0) > 0 ||
+        markFlavor ||
+        isSticky ||
+        hasBomb ||
+        hasCountdown ||
+        card.fuseAt !== undefined ||
+        card.thornAt !== undefined ||
+        card.cursedUntil !== undefined ||
+        isLiveEmber ||
+        card.snare ||
+        (card.frozen ?? 0) > 0 ||
+        card.onFire ||
+        (card.rust ?? 0) > 0 ||
+        card.shackle ||
+        card.twinOf ||
+        isConnected ||
+        selected
+    );
+
   // Render the appropriate number of shapes
   const shapes = [];
   for (let i = 0; i < number; i++) {
     shapes.push(
-      <View key={i} style={styles.shapeContainer}>
+      <View key={i} style={[styles.shapeContainer, shapeSlotStyle]}>
         {getShapeComponent()}
       </View>
     );
@@ -985,9 +1015,9 @@ const Card: React.FC<CardProps> = ({
     const stockBorder = card.background ? CARD_STOCK_BORDER[card.background] : undefined;
     const isWhiteStock = !card.background || card.background === 'white';
     const cardstockBg = isWhiteStock ? '#FDF9F0' : getCardBackgroundColor(card.background);
-    const cardstockRim = isWhiteStock ? '#B59C7A' : stockBorder ?? '#B59C7A';
+    const cardstockRim = isWhiteStock ? '#BBA280' : stockBorder ?? '#BBA280';
     const cardstockLedge = isWhiteStock
-      ? '#9A805D'
+      ? '#9E8360'
       : card.background === 'beige'
         ? '#587BA6'
         : '#221912';
@@ -1252,17 +1282,29 @@ const Card: React.FC<CardProps> = ({
       pushIconChip('shackle', 32, 'lorc/crossed-chains', '#334155');
     }
 
-    // Priority 4: Unified crimson Mark chip (all 7 Mark flavors collapse into 1 slot) + Twin / Connected
-    // Piñata (`bounty`) carries priority 18 so its distinctive mark is never hidden behind sticky/snare/fire overflow.
+    // Priority 4: Unified Mark chip (all 7 Mark flavors collapse into 1 slot) + Twin / Connected
+    // Piñata & Chest bounties use warm cream/terracotta parchment styling (`t1_out_03.jpg`); hostile marks stay crimson.
     if (markFlavor && !(markFlavor === 'hot' && hasHotTimer)) {
       const { icon, label } = markChipMeta(markFlavor, card);
+      const isWarmBounty = markFlavor === 'pinata' || markFlavor === 'chest';
       chips.push({
         key: 'mark',
         priority: markFlavor === 'pinata' ? 18 : 35,
         node: (
-          <View key="mark" testID="card-marked-badge" style={[styles.stateIndicator, styles.markChip]}>
-            <Icon name={icon} size={CARD_HAZARD_ICON_SIZE} color="#FFFFFF" noShadow />
-            {label && <Text style={styles.markChipLabel}>{label}</Text>}
+          <View
+            key="mark"
+            testID="card-marked-badge"
+            style={[styles.stateIndicator, styles.markChip, isWarmBounty && styles.bountyMarkBorder]}
+          >
+            {isWarmBounty && <View pointerEvents="none" style={styles.bountyMarkInner} />}
+            <View style={styles.markChipContent}>
+              <Icon name={icon} size={CARD_HAZARD_ICON_SIZE} color={isWarmBounty ? '#8C4B2B' : '#FFFFFF'} noShadow />
+              {label && (
+                <Text style={isWarmBounty ? styles.bountyMarkChipLabel : styles.markChipLabel}>
+                  {label}
+                </Text>
+              )}
+            </View>
           </View>
         ),
       });
@@ -1281,7 +1323,10 @@ const Card: React.FC<CardProps> = ({
     const overflow = chips.length - shown.length;
 
     return (
-      <View style={styles.stateIndicatorContainer} pointerEvents="none">
+      <View
+        style={[styles.stateIndicatorContainer, hasBuffStitch && styles.stateIndicatorContainerBuffed]}
+        pointerEvents="none"
+      >
         {shown.map(c => c.node)}
         {overflow > 0 && (
           <View testID="card-state-overflow" style={styles.overflowPill}>
@@ -1353,7 +1398,13 @@ const Card: React.FC<CardProps> = ({
     : `${number} ${spokenColor} ${shading} ${spokenShape}${spokenBg ? ` on ${spokenBg}` : ''}`;
 
   const shapeBody = (
-    <View nativeID="card-shapes" style={styles.shapesContainer}>
+    <View
+      nativeID="card-shapes"
+      style={[
+        styles.shapesContainer,
+        number === 1 && hasBottomBadges && styles.shapesContainerSingleWithBadges,
+      ]}
+    >
       {card.isWild ? (
         // Wild Card: no shapes of its own; it completes any Set
         <View testID="card-wild" style={styles.wildContent}>
@@ -1394,6 +1445,11 @@ const Card: React.FC<CardProps> = ({
       hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
       {...webHoverProps(handleHoverIn, handleHoverOut)}
     >
+      {/* Subtle warm cardstock fiber grain on light ivory card stock (keeps CVD contrast >= 3.75:1) */}
+      {faceVisible && (!card.background || card.background === 'white') && !card.holo && (
+        <PaperTextureLayer tone="cream" opacity={0.35} borderRadius={RADIUS.module - 2} />
+      )}
+
       {/* Crisp 1px papercraft top-edge catchlight on ivory & mist cardstock faces */}
       {faceVisible && card.background !== 'charcoal' && (
         <CardstockRim tone="light" borderRadius={RADIUS.module - 3} testID="card-paper-rim" />
@@ -1665,9 +1721,11 @@ const getFill = (color: string, shading: string, patternId: string, background?:
 };
 
 const getCutPaperShadowColor = (background?: Background): string =>
-  background === 'charcoal' ? 'rgba(0, 0, 0, 0.44)' : 'rgba(44, 30, 18, 0.22)';
+  background === 'charcoal' ? 'rgba(0, 0, 0, 0.48)' : 'rgba(44, 28, 16, 0.28)';
 
-// Slot 'oval' → Circle (smooth symmetric convex archetype with tactile cut-paper drop shadow)
+const SHAPE_VIEWBOX = `-0.6 -0.6 ${SVG_WIDTH + 2.4} ${SVG_HEIGHT + 2.8}`;
+
+// Slot 'oval' → Circle (clean matte die-cut construction paper with directional warm sepia embossing)
 const Oval: React.FC<ShapeProps> = memo(function Oval({ color, shading, background }) {
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const strokeColor = getShapeColor(color, background);
@@ -1678,13 +1736,13 @@ const Oval: React.FC<ShapeProps> = memo(function Oval({ color, shading, backgrou
     <Svg
       width="100%"
       height="100%"
-      viewBox={`0 0 ${SVG_WIDTH} ${SVG_HEIGHT}`}
+      viewBox={SHAPE_VIEWBOX}
       preserveAspectRatio="xMidYMid meet"
     >
       {shading === 'striped' && <StripesPattern id={patternId} color={strokeColor} />}
       <Circle
-        cx={cx + 0.8}
-        cy={cy + 1.1}
+        cx={cx + 1.2}
+        cy={cy + 1.8}
         r={r}
         stroke={shadowColor}
         strokeWidth={STROKE_WIDTH}
@@ -1702,7 +1760,7 @@ const Oval: React.FC<ShapeProps> = memo(function Oval({ color, shading, backgrou
   );
 });
 
-// Slot 'diamond' → Triangle (sharp straight-edge convex archetype with tactile cut-paper drop shadow)
+// Slot 'diamond' → Triangle (clean matte die-cut construction paper with directional warm sepia embossing)
 const Diamond: React.FC<ShapeProps> = memo(function Diamond({ color, shading, background }) {
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const strokeColor = getShapeColor(color, background);
@@ -1712,13 +1770,13 @@ const Diamond: React.FC<ShapeProps> = memo(function Diamond({ color, shading, ba
     <Svg
       width="100%"
       height="100%"
-      viewBox={`0 0 ${SVG_WIDTH} ${SVG_HEIGHT}`}
+      viewBox={SHAPE_VIEWBOX}
       preserveAspectRatio="xMidYMid meet"
     >
       {shading === 'striped' && <StripesPattern id={patternId} color={strokeColor} />}
       <Polygon
         points={CARD_SHAPE_GEOMETRY.trianglePoints}
-        transform="translate(0.8, 1.1)"
+        transform="translate(1.2, 1.8)"
         stroke={shadowColor}
         strokeWidth={STROKE_WIDTH}
         strokeLinejoin="round"
@@ -1737,7 +1795,7 @@ const Diamond: React.FC<ShapeProps> = memo(function Diamond({ color, shading, ba
   );
 });
 
-// Slot 'squiggle' → Pointed 6-vertex Bolt (angled zigzag silhouette with tactile cut-paper drop shadow)
+// Slot 'squiggle' → Pointed 6-vertex Bolt (clean matte die-cut construction paper with directional warm sepia embossing)
 const Squiggle: React.FC<ShapeProps> = memo(function Squiggle({ color, shading, background }) {
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const strokeColor = getShapeColor(color, background);
@@ -1747,13 +1805,13 @@ const Squiggle: React.FC<ShapeProps> = memo(function Squiggle({ color, shading, 
     <Svg
       width="100%"
       height="100%"
-      viewBox={`0 0 ${SVG_WIDTH} ${SVG_HEIGHT}`}
+      viewBox={SHAPE_VIEWBOX}
       preserveAspectRatio="xMidYMid meet"
     >
       {shading === 'striped' && <StripesPattern id={patternId} color={strokeColor} />}
       <Polygon
         points={CARD_SHAPE_GEOMETRY.boltPoints}
-        transform="translate(0.8, 1.1)"
+        transform="translate(1.2, 1.8)"
         stroke={shadowColor}
         strokeWidth={STROKE_WIDTH}
         strokeLinejoin="round"
@@ -1785,26 +1843,32 @@ const styles = StyleSheet.create({
     zIndex: 1,
   },
   powerBadge: {
-    bottom: 3,
-    right: 3,
-    backgroundColor: PAPER.creamDeep,
-    borderColor: PAPER.kraftRim,
+    bottom: 5,
+    right: 5,
+    borderRadius: 8,
+    backgroundColor: '#F5EBD6',
+    borderWidth: 1.25,
+    borderBottomWidth: 2,
+    borderColor: '#C4A87C',
+    paddingHorizontal: 5,
+    ...PAPER_SHADOW.sm,
   },
   powerBadgeText: {
     fontSize: 10,
     fontWeight: '900',
     color: PAPER.ink,
+    fontVariant: ['tabular-nums'],
   },
   buffStitchFrame: {
     position: 'absolute',
-    top: 3.5,
-    right: 3.5,
-    bottom: 3.5,
-    left: 3.5,
+    top: 4,
+    right: 4,
+    bottom: 4,
+    left: 4,
     borderRadius: RADIUS.module - 5,
     borderWidth: 1.5,
     borderStyle: 'dashed',
-    borderColor: 'rgba(217, 107, 43, 0.72)',
+    borderColor: 'rgba(196, 98, 44, 0.78)',
     zIndex: 1,
   },
   flipSheenOverlay: {
@@ -1969,21 +2033,25 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     padding: 4,
     borderRadius: RADIUS.module,
-    // Tactile 3D layered warm kraft-cardstock thickness ledge (bottom rim) with softer kraft outer rim
-    borderWidth: 2,
-    borderBottomWidth: 5,
+    // Tactile 3D layered warm cardstock thickness ledge floating cleanly on the #EADAC0 parchment tray
+    borderWidth: 1.75,
+    borderBottomWidth: 4,
     borderColor: COLORS.slateCharcoal,
-    borderTopColor: '#B59C7A',
-    borderLeftColor: '#B59C7A',
-    borderRightColor: '#B59C7A',
-    borderBottomColor: '#9A805D',
+    borderTopColor: '#CFC0A6',
+    borderLeftColor: '#CBB99C',
+    borderRightColor: '#CBB99C',
+    borderBottomColor: '#B39B76',
     backgroundColor: '#FDF9F0',
     flex: 1,
     width: '100%',
     height: '100%',
     minWidth: 0,
     minHeight: 0,
-    ...PAPER_SHADOW.sm,
+    shadowColor: PAPER_SHADOW.color,
+    shadowOffset: { width: 0, height: 3.5 },
+    shadowOpacity: 0.2,
+    shadowRadius: 5,
+    elevation: 4,
   },
   // High-contrast double-stroke selection frame: outer #121212 + inset #F2C744 ring + warm sunny paper wash + ✓ pip
   selected: {
@@ -2010,7 +2078,7 @@ const styles = StyleSheet.create({
     zIndex: 15,
   },
   selectedPaperWash: {
-    backgroundColor: 'rgba(242, 199, 68, 0.28)',
+    backgroundColor: 'rgba(251, 227, 130, 0.34)',
   },
   selectedCheckPip: {
     position: 'absolute',
@@ -2064,13 +2132,13 @@ const styles = StyleSheet.create({
     fontVariant: ['tabular-nums'],
     textAlign: 'center',
   },
-  // Pointed out: a warm sunlit cardstock fill on light cards, golden rim on dark charcoal cards
+  // Pointed out: warm buttercup-gold cardstock paper wash on light cards (t1_out_03.jpg), golden rim on dark charcoal
   hint: {
-    backgroundColor: '#FDF1B8',
-    borderTopColor: '#C99B2E',
-    borderLeftColor: '#C99B2E',
-    borderRightColor: '#C99B2E',
-    borderBottomColor: '#A97E1C',
+    backgroundColor: '#FBE382',
+    borderTopColor: '#C89B22',
+    borderLeftColor: '#C89B22',
+    borderRightColor: '#C89B22',
+    borderBottomColor: '#9E7714',
   },
   hintDark: {
     borderColor: '#FDE047',
@@ -2132,6 +2200,10 @@ const styles = StyleSheet.create({
     gap: 2,
     zIndex: 12,
   },
+  stateIndicatorContainerBuffed: {
+    bottom: 5,
+    left: 5,
+  },
   stateIndicator: {
     minWidth: 18,
     height: 18,
@@ -2152,17 +2224,42 @@ const styles = StyleSheet.create({
     paddingRight: 1,
   },
   markChip: {
+    position: 'relative',
     minWidth: 20,
     height: 20,
     borderRadius: 10,
     paddingHorizontal: 4,
     backgroundColor: COLORS.redSurface,
     borderColor: '#991B1B',
+    overflow: 'hidden',
+  },
+  markChipContent: {
+    position: 'relative',
+    zIndex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
   },
   markChipLabel: {
     fontSize: 11,
     fontWeight: '900',
     color: '#FFFFFF',
+    fontVariant: ['tabular-nums'],
+    paddingRight: 1,
+  },
+  bountyMarkBorder: {
+    borderColor: '#C4A478',
+    paddingHorizontal: 4.5,
+  },
+  bountyMarkInner: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: '#F5E9D3',
+    borderRadius: 9,
+  },
+  bountyMarkChipLabel: {
+    fontSize: 11,
+    fontWeight: '900',
+    color: '#8C4B2B',
     fontVariant: ['tabular-nums'],
     paddingRight: 1,
   },
@@ -2172,12 +2269,12 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     paddingHorizontal: 4,
     backgroundColor: '#FEF3C7',
-    borderColor: '#B45309',
+    borderColor: '#C4A87C',
   },
   stickyChipLabel: {
     fontSize: 11,
     fontWeight: '900',
-    color: '#78350F',
+    color: PAPER.ink,
     fontVariant: ['tabular-nums'],
     paddingRight: 1,
   },
@@ -2294,10 +2391,20 @@ const styles = StyleSheet.create({
     color: COLORS.canvasWhite,
   },
   shapeContainer: {
-    height: '80%',
-    width: '28%', // Sized to fit 3 shapes with spacing
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  shapeContainerSingle: {
+    height: '72%',
+    width: '64%',
+  },
+  shapeContainerDouble: {
+    height: '74%',
+    width: '43%',
+  },
+  shapeContainerTriple: {
+    height: '76%',
+    width: '30%',
   },
   shapesContainer: {
     flex: 1,
@@ -2306,6 +2413,9 @@ const styles = StyleSheet.create({
     justifyContent: 'space-evenly',
     width: '100%',
     zIndex: 2,
+  },
+  shapesContainerSingleWithBadges: {
+    paddingBottom: 14,
   },
   badge: {
     position: 'absolute',

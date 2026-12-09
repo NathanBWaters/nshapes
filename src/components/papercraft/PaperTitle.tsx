@@ -52,21 +52,37 @@ const SIZE_MAP: Record<Exclude<PaperTitleSize, number>, number> = {
   hero: 52,
 };
 
-const RADIAL_8: readonly (readonly [number, number])[] = [
+// 12-direction radial ring for smooth rounded native die-cut sticker outlines
+const RADIAL_12: readonly (readonly [number, number])[] = [
   [1, 0],
-  [-1, 0],
+  [0.866, 0.5],
+  [0.5, 0.866],
   [0, 1],
+  [-0.5, 0.866],
+  [-0.866, 0.5],
+  [-1, 0],
+  [-0.866, -0.5],
+  [-0.5, -0.866],
   [0, -1],
-  [0.72, 0.72],
-  [-0.72, 0.72],
-  [0.72, -0.72],
-  [-0.72, -0.72],
+  [0.5, -0.866],
+  [0.866, -0.5],
+];
+
+// 6-direction bottom-weighted extrusion offsets so the warm cardboard shadow matches the full chunky sticker outline
+const EXTRUDE_OFFSETS: readonly (readonly [number, number])[] = [
+  [0, 1],
+  [0.82, 0.65],
+  [-0.82, 0.65],
+  [1, 0.15],
+  [-1, 0.15],
+  [0, 0.4],
 ];
 
 /**
  * Chunky die-cut extruded paper-cut display heading (`TRIOEVO`, `SETTINGS`,
- * `3 New Looks Unlocked!`) with thick warm-white sticker border and layered
- * warm tabletop drop shadow across Web, iOS, and Android.
+ * `STARFALL SUMMIT`, `3 New Looks Unlocked!`) with unified thick warm-white
+ * sticker outline and rich warm cardboard extrusion shadow below across Web,
+ * iOS, and Android.
  */
 export const PaperTitle: React.FC<PaperTitleProps> = ({
   text = '',
@@ -84,8 +100,8 @@ export const PaperTitle: React.FC<PaperTitleProps> = ({
   testID,
 }) => {
   const fontSize = typeof size === 'number' ? size : SIZE_MAP[size];
-  const strokeW = outlineWidth ?? Math.max(2.5, Math.round(fontSize * 0.12));
-  const depthY = extrudeDepth ?? Math.max(2.5, Math.round(fontSize * 0.095));
+  const strokeW = outlineWidth ?? Math.max(3, Math.round(fontSize * 0.135));
+  const depthY = extrudeDepth ?? Math.max(3, Math.round(fontSize * 0.105));
   const lineHeight = Math.round(fontSize * 1.15);
   const letterSpacing = fontSize >= 38 ? 1.4 : 0.7;
 
@@ -113,10 +129,29 @@ export const PaperTitle: React.FC<PaperTitleProps> = ({
 
   if (Platform.OS === 'web') {
     const stroke2x = Math.round(strokeW * 2);
-    const webOutlineStyle = {
+    const hasMultiSegments = Boolean(segments && segments.length > 0);
+    // Single-color headings use a single semantic DOM node with paintOrder: 'stroke fill'
+    // so screen readers & Playwright strict-mode queries (`getByText('PAUSED')`) resolve cleanly to 1 node.
+    const webSingleFaceStyle = {
+      color,
+      WebkitTextFillColor: color,
       WebkitTextStroke: `${stroke2x}px ${outlineColor}`,
       paintOrder: 'stroke fill',
-      textShadow: `0px ${depthY}px 0px ${extrudeColor}, 0px ${depthY + 3}px 7px rgba(54, 41, 32, 0.24)`,
+      filter:
+        `drop-shadow(0px ${depthY}px 0px ${extrudeColor}) ` +
+        `drop-shadow(0px ${depthY + 3}px 6px rgba(54, 41, 32, 0.28))`,
+    } as unknown as TextStyle;
+    // Multi-color segment titles keep a unified die-cut sticker outline BEHIND letter faces so
+    // adjacent letters never bleed white stroke over neighboring colored glyphs.
+    const webStickerBackStyle = {
+      color: outlineColor,
+      WebkitTextFillColor: outlineColor,
+      WebkitTextStroke: `${stroke2x}px ${outlineColor}`,
+      paintOrder: 'stroke fill',
+      filter:
+        `drop-shadow(0px ${depthY}px 0px ${extrudeColor}) ` +
+        `drop-shadow(0px ${depthY + 3}px 6px rgba(54, 41, 32, 0.28))`,
+      userSelect: 'none',
     } as unknown as TextStyle;
 
     return (
@@ -129,22 +164,45 @@ export const PaperTitle: React.FC<PaperTitleProps> = ({
             : align === 'right'
               ? styles.alignRight
               : styles.alignCenter,
-          { paddingVertical: Math.ceil(strokeW), paddingHorizontal: Math.ceil(strokeW) },
+          {
+            paddingTop: Math.ceil(strokeW),
+            paddingBottom: Math.ceil(strokeW + depthY),
+            paddingHorizontal: Math.ceil(strokeW + 1),
+          },
           style,
         ]}
       >
-        <Text
-          accessibilityRole="header"
-          numberOfLines={wrap ? undefined : 1}
-          style={[baseTextStyle, { color }, webOutlineStyle, textStyle]}
-        >
-          {renderContent()}
-        </Text>
+        <View style={styles.stack}>
+          {hasMultiSegments && (
+            <Text
+              importantForAccessibility="no-hide-descendants"
+              accessible={false}
+              numberOfLines={wrap ? undefined : 1}
+              style={[baseTextStyle, styles.layerAbsolute, textStyle, webStickerBackStyle]}
+            >
+              {fullLabel}
+            </Text>
+          )}
+
+          {/* Crisp front display letter face */}
+          <Text
+            accessibilityRole="header"
+            numberOfLines={wrap ? undefined : 1}
+            style={[
+              baseTextStyle,
+              styles.webFace,
+              hasMultiSegments ? { color } : webSingleFaceStyle,
+              textStyle,
+            ]}
+          >
+            {renderContent()}
+          </Text>
+        </View>
       </View>
     );
   }
 
-  // Native (iOS / Android / Jest): layered extruded shadow + 8-way sticker outline + crisp face
+  // Native (iOS / Android / Jest): chunky extruded cardboard underside + smooth 12-way white sticker rim + crisp face
   return (
     <View
       testID={testID}
@@ -158,40 +216,47 @@ export const PaperTitle: React.FC<PaperTitleProps> = ({
         {
           paddingTop: Math.ceil(strokeW),
           paddingBottom: Math.ceil(strokeW + depthY),
-          paddingHorizontal: Math.ceil(strokeW),
+          paddingHorizontal: Math.ceil(strokeW + 1),
         },
         style,
       ]}
     >
-      <View style={styles.nativeStack}>
-        {/* Extruded warm paper shadow layer */}
-        <Text
-          importantForAccessibility="no-hide-descendants"
-          accessible={false}
-          numberOfLines={wrap ? undefined : 1}
-          style={[
-            baseTextStyle,
-            styles.layerAbsolute,
-            {
-              color: extrudeColor,
-              transform: [{ translateY: depthY + strokeW * 0.45 }],
-            },
-            textStyle,
-          ]}
-        >
-          {fullLabel}
-        </Text>
-
-        {/* Thick 8-direction warm-white die-cut sticker outline */}
-        {RADIAL_8.map(([dx, dy], idx) => (
+      <View style={styles.stack}>
+        {/* Chunky warm cardboard extrusion shadow underneath the full sticker width */}
+        {EXTRUDE_OFFSETS.map(([dx, dy], idx) => (
           <Text
-            key={idx}
+            key={`ext-${idx}`}
             importantForAccessibility="no-hide-descendants"
             accessible={false}
             numberOfLines={wrap ? undefined : 1}
             style={[
               baseTextStyle,
               styles.layerAbsolute,
+              textStyle,
+              {
+                color: extrudeColor,
+                transform: [
+                  { translateX: dx * strokeW },
+                  { translateY: depthY + dy * strokeW },
+                ],
+              },
+            ]}
+          >
+            {fullLabel}
+          </Text>
+        ))}
+
+        {/* Smooth 12-direction chunky warm-white die-cut sticker outline */}
+        {RADIAL_12.map(([dx, dy], idx) => (
+          <Text
+            key={`out-${idx}`}
+            importantForAccessibility="no-hide-descendants"
+            accessible={false}
+            numberOfLines={wrap ? undefined : 1}
+            style={[
+              baseTextStyle,
+              styles.layerAbsolute,
+              textStyle,
               {
                 color: outlineColor,
                 transform: [
@@ -199,7 +264,6 @@ export const PaperTitle: React.FC<PaperTitleProps> = ({
                   { translateY: dy * strokeW },
                 ],
               },
-              textStyle,
             ]}
           >
             {fullLabel}
@@ -232,7 +296,7 @@ const styles = StyleSheet.create({
   alignRight: {
     alignItems: 'flex-end',
   },
-  nativeStack: {
+  stack: {
     position: 'relative',
   },
   layerAbsolute: {
@@ -240,6 +304,10 @@ const styles = StyleSheet.create({
     top: 0,
     left: 0,
     right: 0,
+  },
+  webFace: {
+    position: 'relative',
+    zIndex: 2,
   },
 });
 

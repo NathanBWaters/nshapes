@@ -11,7 +11,7 @@
  * Synergy scaling hooks, 2s animated `WeaponDemoClip`, play tips, numbers, and
  * instrument audition.
  */
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View, type ScrollView, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, {
   cancelAnimation,
@@ -21,9 +21,10 @@ import Animated, {
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
+import { Defs, LinearGradient, Path, Rect, Stop, Svg } from 'react-native-svg';
 import Icon from '@/components/Icon';
 import { WeaponAvatar } from '@/components/weapons';
-import { PaperRibbon, PaperSurface } from '@/components/papercraft';
+import { CraftIcon, PaperRibbon, PaperSurface } from '@/components/papercraft';
 import { band, sfx } from '@/audio';
 import { INSTRUMENT_NAMES } from '@/audio/instruments';
 import { weaponVoice } from '@/audio/voices';
@@ -76,6 +77,48 @@ const EDGE_ROLE_COLORS: Readonly<Record<SynergyEdgeRole, { text: string; bg: str
   enabler: { text: '#0F766E', bg: '#CCFBF1', border: '#0F766E' },
   payoff: { text: '#4338CA', bg: '#E0E7FF', border: '#4F46E5' },
   anti: { text: '#B45309', bg: '#FEF3C7', border: '#D97706' },
+};
+
+const solidSynergyFill = (id: SynergyAttrId, fallbackColor: string): string =>
+  id === 'destruction' ? '#E68448' : fallbackColor;
+
+const solidSynergyBorder = (id: SynergyAttrId, fallbackColor: string): string =>
+  id === 'destruction' ? '#CA6B34' : fallbackColor;
+
+function isSvgEl(comp: unknown): boolean {
+  return (
+    typeof comp === 'function' ||
+    typeof comp === 'string' ||
+    (typeof comp === 'object' && comp !== null)
+  );
+}
+
+const HAS_SVG_PATH = isSvgEl(Svg) && isSvgEl(Path);
+const HAS_SVG_FOLD =
+  isSvgEl(Svg) && isSvgEl(Rect) && isSvgEl(Defs) && isSvgEl(LinearGradient) && isSvgEl(Stop);
+
+/** Whisper-soft sunlit vertical paper-fold shading (zero sharp hairline). */
+const PaperFoldGradient: React.FC = () => {
+  const rawId = useId();
+  const foldId = `we-fold-${rawId.replace(/[^a-zA-Z0-9_-]/g, '')}`;
+  if (!HAS_SVG_FOLD) return null;
+  return (
+    <View pointerEvents="none" style={st.paperFoldWrap}>
+      <Svg width="100%" height="100%" viewBox="0 0 44 100" preserveAspectRatio="none">
+        <Defs>
+          <LinearGradient id={foldId} x1="0" y1="0" x2="1" y2="0">
+            <Stop offset="0" stopColor="#9B7D55" stopOpacity="0" />
+            <Stop offset="0.34" stopColor="#9B7D55" stopOpacity="0.025" />
+            <Stop offset="0.48" stopColor="#8E6F46" stopOpacity="0.06" />
+            <Stop offset="0.56" stopColor="#FFFDF5" stopOpacity="0.22" />
+            <Stop offset="0.78" stopColor="#FFFDF5" stopOpacity="0.04" />
+            <Stop offset="1" stopColor="#9B7D55" stopOpacity="0" />
+          </LinearGradient>
+        </Defs>
+        <Rect x="0" y="0" width="44" height="100" fill={`url(#${foldId})`} />
+      </Svg>
+    </View>
+  );
 };
 
 export interface WeaponExplainerProps {
@@ -146,6 +189,8 @@ export interface WeaponExplainerProps {
   hideAutoNote?: boolean;
   /** Strip the outer card frame/border when embedded inside an already-framed bottom sheet or modal. */
   flat?: boolean;
+  /** Render an organic hand-torn bottom paper edge with soft cast shadow (defaults true in Summit context). */
+  tornBottom?: boolean;
   style?: StyleProp<ViewStyle>;
   testID?: string;
 }
@@ -242,6 +287,7 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
   disableFeedbackLongPress = false,
   hideAutoNote = false,
   flat = false,
+  tornBottom,
   style,
   testID,
 }) => {
@@ -384,7 +430,10 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
         });
       };
 
-  const cardBody = (
+  const useTornBottom = tornBottom ?? evolutionUnlockContext === 'summit';
+  const hasBelowFold = Boolean((showFullSelect && evoSummary) || open);
+
+  const primaryBody = (
     <>
       <TouchableOpacity
         onPress={() => setOpen(o => !o)}
@@ -398,10 +447,10 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
         testID={`weapon-explainer-toggle-${weapon.id}`}
       >
         <View style={st.head}>
-          <WeaponAvatar weapon={weapon} size={46} />
-          <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
+          <WeaponAvatar weapon={weapon} size={40} />
+          <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
             <View style={st.nameRow}>
-              <Text style={[st.name, { fontSize: scaleText(16.5, textScale) }]} numberOfLines={1}>
+              <Text style={[st.name, { fontSize: scaleText(15.5, textScale) }]} numberOfLines={1}>
                 {weapon.name}{weaponLevelSuffix(build.level)}
               </Text>
               {badge && <Text style={st.badge}>{badge}</Text>}
@@ -414,8 +463,21 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
               </View>
             </View>
           </View>
-          <View style={st.caretBtn}>
-            <Text style={st.caret}>{open ? '▲' : '▼'}</Text>
+          <View pointerEvents="none" style={st.caretBtn}>
+            {HAS_SVG_PATH ? (
+              <Svg width={14} height={14} viewBox="0 0 16 16">
+                <Path
+                  d={open ? 'M 3.5 10.2 L 8 5.6 L 12.5 10.2' : 'M 3.5 5.8 L 8 10.4 L 12.5 5.8'}
+                  stroke="#4A382B"
+                  strokeWidth={2.2}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  fill="none"
+                />
+              </Svg>
+            ) : (
+              <Text style={st.caret}>{open ? '▲' : '▼'}</Text>
+            )}
           </View>
         </View>
 
@@ -433,8 +495,8 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
                 st.what,
                 st.whatInMatchBox,
                 {
-                  fontSize: scaleText(15, textScale),
-                  lineHeight: Math.round(scaleText(15, textScale) * 1.4),
+                  fontSize: scaleText(13, textScale),
+                  lineHeight: Math.round(scaleText(13, textScale) * 1.35),
                 },
               ]}
               testID={`weapon-explainer-what-${weapon.id}`}
@@ -453,8 +515,8 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
               style={[
                 st.what,
                 {
-                  fontSize: scaleText(15, textScale),
-                  lineHeight: Math.round(scaleText(15, textScale) * 1.4),
+                  fontSize: scaleText(13, textScale),
+                  lineHeight: Math.round(scaleText(13, textScale) * 1.35),
                 },
               ]}
               testID={`weapon-explainer-what-${weapon.id}`}
@@ -482,8 +544,13 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
         {grows.length > 0 && (
           <View style={st.scalingBox} testID={`weapon-explainer-scaling-${weapon.id}`}>
             <View style={st.scalingHead}>
-              <Icon name="lorc/tree-branch" size={14} color="#0F766E" noShadow />
+              <Icon name="lorc/tree-branch" size={13} color="#0F766E" noShadow />
               <Text style={st.scalingTitle} numberOfLines={1}>IN-FIGHT GROWTH</Text>
+              <View style={st.growthTierDots} pointerEvents="none">
+                <View style={[st.growthTierPip, st.growthTierBronze]} />
+                <View style={[st.growthTierPip, st.growthTierSilver]} />
+                <View style={[st.growthTierPip, st.growthTierGold]} />
+              </View>
             </View>
             {grows.map((def, i) => {
               const stacks = growth?.[growthKey(weapon.id, i)]?.stacks ?? 0;
@@ -494,8 +561,8 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
                     style={[
                       st.growthText,
                       {
-                        fontSize: scaleText(12.5, textScale),
-                        lineHeight: Math.round(scaleText(12.5, textScale) * 1.38),
+                        fontSize: scaleText(11.5, textScale),
+                        lineHeight: Math.round(scaleText(11.5, textScale) * 1.34),
                       },
                     ]}
                   >
@@ -506,8 +573,8 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
                       style={[
                         st.growthActiveText,
                         {
-                          fontSize: scaleText(12, textScale),
-                          lineHeight: Math.round(scaleText(12, textScale) * 1.35),
+                          fontSize: scaleText(11.5, textScale),
+                          lineHeight: Math.round(scaleText(11.5, textScale) * 1.32),
                         },
                       ]}
                       testID={`weapon-explainer-growth-active-${weapon.id}`}
@@ -567,45 +634,47 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
           {synergyTags.map(tag => {
             const roleStyle = EDGE_ROLE_COLORS[tag.edgeRole];
             const isFilterMatch = Boolean(activeFilterAttrs?.has(tag.id));
+            const isAnti = tag.edgeRole === 'anti';
+            const fillBg = isAnti
+              ? isFilterMatch
+                ? '#CCFBF1'
+                : roleStyle.bg
+              : isFilterMatch
+                ? COLORS.tealSurface
+                : solidSynergyFill(tag.id, tag.color);
+            const chipBorder = isFilterMatch
+              ? COLORS.tealSurface
+              : tag.beltMatch
+                ? COLORS.logicTeal
+                : isAnti
+                  ? roleStyle.border
+                  : solidSynergyBorder(tag.id, tag.color);
+            const chipFg = isAnti ? (isFilterMatch ? COLORS.tealSurface : '#78350F') : '#FFFFFF';
             const chipStyle = [
               st.synergyChip,
               {
-                backgroundColor: isFilterMatch ? '#CCFBF1' : tag.paleBg,
-                borderColor: isFilterMatch
-                  ? COLORS.tealSurface
-                  : tag.beltMatch
-                    ? COLORS.logicTeal
-                    : tag.edgeRole === 'anti'
-                      ? roleStyle.border
-                      : tag.color,
+                backgroundColor: fillBg,
+                borderColor: chipBorder,
               },
-              tag.edgeRole === 'anti' && !tag.beltMatch && !isFilterMatch && st.synergyChipAnti,
+              isAnti && !tag.beltMatch && !isFilterMatch && st.synergyChipAnti,
               tag.beltMatch && st.synergyChipMatch,
               isFilterMatch && st.synergyChipFilterMatch,
               onPressSynergyTag && st.synergyChipTappable,
             ];
             const inner = (
               <>
-                <Text
-                  style={[
-                    st.synergyGlyph,
-                    { color: isFilterMatch ? COLORS.tealSurface : tag.edgeRole === 'anti' ? roleStyle.text : tag.color },
-                  ]}
-                >
-                  {tag.glyph}
-                </Text>
-                <Icon name={tag.icon} size={11} color={isFilterMatch ? COLORS.tealSurface : tag.color} noShadow />
-                <Text style={[st.synergyChipLabel, { color: INK }]} numberOfLines={1}>
+                <Icon name={tag.icon} size={12} color={chipFg} noShadow />
+                <Text style={[st.synergyChipLabel, { color: chipFg }]} numberOfLines={1}>
                   {tag.label}
                 </Text>
-                {tag.edgeRole === 'anti' && (
+                {isAnti && (
                   <Text style={st.synergyRoleMicro}>Tradeoff</Text>
                 )}
                 {isFilterMatch && (
-                  <Icon name="lorc/linked-rings" size={10} color={COLORS.tealSurface} noShadow />
+                  <Icon name="lorc/linked-rings" size={10} color={chipFg} noShadow />
                 )}
-                {tag.beltMatch && (
-                  <Icon name="delapouite/sparkles" size={10} color={COLORS.logicTeal} noShadow />
+                {tag.beltMatch && !isFilterMatch && (
+                  <Icon name="delapouite/sparkles" size={10} color={isAnti ? COLORS.logicTeal : '#FFF6CC'} noShadow />
                 )}
               </>
             );
@@ -719,7 +788,11 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
           }
         />
       )}
+    </>
+  );
 
+  const belowFoldBody = (
+    <>
       {/* Interactive 1-of-3 Evolution Selector (unlocked radio options + spoiler-free locked requirements) */}
       {showFullSelect && evoSummary && (() => {
         const renderEvoOption = (opt: WeaponEvolutionVM) => {
@@ -776,7 +849,10 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
           </View>
         );
         return (
-          <View style={st.evoSection} testID={`weapon-explainer-evo-selector-${weapon.id}`}>
+          <View
+            style={[st.evoSection, useTornBottom && !flat && st.evoSectionTorn]}
+            testID={`weapon-explainer-evo-selector-${weapon.id}`}
+          >
             {evolutionSpotlightId ? (
               <SpotlightTarget id={evolutionSpotlightId} scrollRef={evolutionScrollRef}>
                 {evoSpotlightHead}
@@ -797,10 +873,16 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
       })()}
 
       {open && (
-        <View style={st.more} testID={`weapon-explainer-more-${weapon.id}`}>
+        <View
+          style={[st.more, useTornBottom && !flat && !showFullSelect && st.moreTorn]}
+          testID={`weapon-explainer-more-${weapon.id}`}
+        >
           {/* Read-only Evolution preview inside expanded details (Spire offers / FightReplay / History) */}
           {evolutionMode === 'preview' && evoSummary && orderedOptions.length > 0 && (
-            <View style={st.evoSection} testID={`weapon-explainer-evo-preview-${weapon.id}`}>
+            <View
+              style={[st.evoSection, useTornBottom && !flat && st.evoSectionTorn]}
+              testID={`weapon-explainer-evo-preview-${weapon.id}`}
+            >
               <View style={st.evoSectionHead}>
                 <PaperRibbon
                   tone="lavender"
@@ -952,7 +1034,30 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
   if (flat) {
     return (
       <View style={[st.cardFlat, style]} testID={testID ?? `weapon-explainer-${weapon.id}`}>
-        {cardBody}
+        {primaryBody}
+        {belowFoldBody}
+      </View>
+    );
+  }
+
+  if (useTornBottom) {
+    return (
+      <View style={[st.tornHost, style]} testID={testID ?? `weapon-explainer-${weapon.id}`}>
+        <PaperSurface
+          tone="cream"
+          stitched
+          stitchInset={4}
+          stitchColor="#C7B293"
+          tornBottom
+          elevation="lg"
+          radius={14}
+          borderColor="#CCB797"
+          contentStyle={st.cardInnerTorn}
+        >
+          <PaperFoldGradient />
+          {primaryBody}
+        </PaperSurface>
+        {hasBelowFold && <View style={st.tornBelowFold}>{belowFoldBody}</View>}
       </View>
     );
   }
@@ -963,15 +1068,17 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
       tone="cream"
       stitched
       stitchInset={4}
-      centerCrease
+      stitchColor="#C7B293"
       foldedCorner="br"
       elevation="md"
       radius={14}
-      borderColor="#D4C2A6"
+      borderColor="#CCB797"
       style={style}
       contentStyle={st.cardInner}
     >
-      {cardBody}
+      <PaperFoldGradient />
+      {primaryBody}
+      {belowFoldBody}
     </PaperSurface>
   );
 };
@@ -1159,34 +1266,41 @@ const EvoOptionCard: React.FC<{
           {option.synergyEdges.map(edge => {
             const roleColors = EDGE_ROLE_COLORS[edge.edgeRole];
             const isFilterMatch = Boolean(activeFilterAttrs?.has(edge.id));
+            const isAnti = edge.edgeRole === 'anti';
+            const pillBg = isAnti
+              ? isFilterMatch
+                ? '#CCFBF1'
+                : roleColors.bg
+              : isFilterMatch
+                ? COLORS.tealSurface
+                : solidSynergyFill(edge.id, edge.color);
+            const pillBorder = isFilterMatch
+              ? COLORS.tealSurface
+              : isAnti
+                ? roleColors.border
+                : solidSynergyBorder(edge.id, edge.color);
+            const pillFg = isAnti ? (isFilterMatch ? COLORS.tealSurface : '#78350F') : '#FFFFFF';
             const pillStyle = [
               st.evoSynPill,
               {
-                backgroundColor: isFilterMatch ? '#CCFBF1' : edge.paleBg,
-                borderColor: isFilterMatch
-                  ? COLORS.tealSurface
-                  : edge.edgeRole === 'anti'
-                    ? roleColors.border
-                    : edge.color,
+                backgroundColor: pillBg,
+                borderColor: pillBorder,
               },
-              edge.edgeRole === 'anti' && !isFilterMatch && st.evoSynPillAnti,
+              isAnti && !isFilterMatch && st.evoSynPillAnti,
               isFilterMatch && st.evoSynPillFilterMatch,
               onPressSynergyTag && st.evoSynPillTappable,
             ];
             const pillInner = (
               <>
-                <Text style={[st.evoSynRoleTag, { color: isFilterMatch ? COLORS.tealSurface : roleColors.text }]}>
-                  {edge.glyph}
-                </Text>
-                <Icon name={edge.icon} size={10} color={isFilterMatch ? COLORS.tealSurface : edge.color} noShadow />
-                <Text style={[st.evoSynText, { color: INK }]} numberOfLines={1}>
+                <Icon name={edge.icon} size={11} color={pillFg} noShadow />
+                <Text style={[st.evoSynText, { color: pillFg }]} numberOfLines={1}>
                   {edge.label}
                 </Text>
-                {edge.edgeRole === 'anti' && (
+                {isAnti && (
                   <Text style={st.evoSynAntiMicro}>Tradeoff</Text>
                 )}
                 {isFilterMatch && (
-                  <Icon name="lorc/linked-rings" size={9} color={COLORS.tealSurface} noShadow />
+                  <Icon name="lorc/linked-rings" size={9} color={pillFg} noShadow />
                 )}
               </>
             );
@@ -1231,7 +1345,7 @@ const EvoOptionCard: React.FC<{
             accessibilityLabel={`View bounty to unlock ${option.name}`}
             style={st.bountyJumpPill}
           >
-            <Icon name="lorc/trophy" size={11} color="#92400E" noShadow />
+            <CraftIcon name="trophy" size={14} />
             <Text style={st.bountyJumpText} numberOfLines={1}>
               {option.unlockBountyTitle
                 ? `Unlock via Bounty: ${option.unlockBountyTitle}`
@@ -1241,7 +1355,7 @@ const EvoOptionCard: React.FC<{
           </TouchableOpacity>
         ) : (
           <View style={st.bountyHintRow}>
-            <Icon name="lorc/trophy" size={11} color="#78716C" noShadow />
+            <CraftIcon name="trophy" size={13} />
             <Text style={st.bountyHintText} numberOfLines={2}>
               {option.unlockHintText ?? `Unlock via Bounty: ${option.unlockBountyTitle}`}
             </Text>
@@ -1422,8 +1536,32 @@ const Row: React.FC<{
 
 const st = StyleSheet.create({
   cardInner: {
-    padding: 13,
-    gap: 9,
+    position: 'relative',
+    padding: 10,
+    gap: 6,
+  },
+  cardInnerTorn: {
+    position: 'relative',
+    paddingHorizontal: 10,
+    paddingTop: 10,
+    paddingBottom: 8,
+    gap: 6,
+  },
+  paperFoldWrap: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    left: '50%',
+    width: 44,
+    marginLeft: -22,
+    zIndex: 0,
+  },
+  tornHost: {
+    gap: 6,
+  },
+  tornBelowFold: {
+    gap: 7,
+    paddingTop: 1,
   },
   cardFlat: {
     backgroundColor: 'transparent',
@@ -1431,12 +1569,12 @@ const st = StyleSheet.create({
     borderWidth: 0,
     borderBottomWidth: 0,
     padding: 0,
-    gap: 8,
+    gap: 7,
   },
-  head: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  autoNote: { fontFamily: BODY_FONT, fontSize: 12, fontWeight: '800', color: PAPER.teal, marginTop: -2 },
+  head: { flexDirection: 'row', alignItems: 'center', gap: 9 },
+  autoNote: { fontFamily: BODY_FONT, fontSize: 11.5, fontWeight: '800', color: PAPER.teal, marginTop: 1 },
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  name: { flexShrink: 1, fontFamily: DISPLAY_FONT, fontSize: 16.5, fontWeight: '900', color: PAPER.ink },
+  name: { flexShrink: 1, fontFamily: DISPLAY_FONT, fontSize: 15.5, fontWeight: '900', color: PAPER.ink },
   badge: {
     fontFamily: DISPLAY_FONT,
     fontSize: 11,
@@ -1462,18 +1600,14 @@ const st = StyleSheet.create({
   },
   role: { flexShrink: 1, fontFamily: BODY_FONT, fontSize: 11, fontWeight: '700', color: PAPER.inkMuted },
   caretBtn: {
-    width: 26,
-    height: 26,
-    borderRadius: 7,
-    backgroundColor: PAPER.creamDeep,
-    borderWidth: 1,
-    borderColor: '#D6C4A8',
+    width: 24,
+    height: 24,
     alignItems: 'center',
     justifyContent: 'center',
     flexShrink: 0,
   },
-  caret: { fontSize: 11, color: PAPER.inkMuted },
-  what: { fontFamily: BODY_FONT, fontSize: 15, lineHeight: 21, fontWeight: '600', color: PAPER.ink, marginTop: 6 },
+  caret: { fontSize: 12, color: '#4A382B' },
+  what: { fontFamily: BODY_FONT, fontSize: 13, lineHeight: 17.5, fontWeight: '600', color: PAPER.ink, marginTop: 4 },
   whatInMatchBox: { marginTop: 0 },
   baseMatchBox: {
     marginTop: 6,
@@ -1503,10 +1637,10 @@ const st = StyleSheet.create({
   synergyChip: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 3.5,
+    gap: 4,
     borderRadius: 999,
     borderWidth: 1.25,
-    paddingHorizontal: 8,
+    paddingHorizontal: 9,
     paddingVertical: 2.5,
     ...PAPER_SHADOW.sm,
   },
@@ -1514,8 +1648,7 @@ const st = StyleSheet.create({
   synergyChipMatch: { borderWidth: 1.75 },
   synergyChipFilterMatch: { borderWidth: 2 },
   synergyChipTappable: { borderBottomWidth: 2.5 },
-  synergyGlyph: { fontSize: 11, fontWeight: '900' },
-  synergyChipLabel: { flexShrink: 1, fontFamily: DISPLAY_FONT, fontSize: 11, fontWeight: '800' },
+  synergyChipLabel: { flexShrink: 1, fontFamily: DISPLAY_FONT, fontSize: 11, fontWeight: '900' },
   synergyRoleMicro: { fontSize: 11, fontWeight: '900', color: '#B45309', letterSpacing: 0.2 },
   mirrorSourceChip: {
     flexDirection: 'row',
@@ -1572,13 +1705,17 @@ const st = StyleSheet.create({
 
   // 1-of-3 Evolution Selector
   evoSection: {
-    gap: 8,
+    gap: 6,
     borderTopWidth: 1,
     borderStyle: 'dashed',
     borderTopColor: '#D6C4A8',
-    paddingTop: 9,
+    paddingTop: 6,
   },
-  evoSpotlightGroup: { gap: 7 },
+  evoSectionTorn: {
+    borderTopWidth: 0,
+    paddingTop: 1,
+  },
+  evoSpotlightGroup: { gap: 5 },
   evoSectionHead: { flexDirection: 'row', alignItems: 'center' },
   evoSectionTitle: { fontSize: 11, fontWeight: '900', letterSpacing: 0.8, color: '#4C2A85' },
   evoOptionList: { gap: 8 },
@@ -1691,8 +1828,7 @@ const st = StyleSheet.create({
   evoSynPillAnti: { borderStyle: 'dashed' },
   evoSynPillFilterMatch: { borderWidth: 2 },
   evoSynPillTappable: { borderBottomWidth: 2 },
-  evoSynRoleTag: { fontSize: 11, fontWeight: '900' },
-  evoSynText: { flexShrink: 1, fontSize: 11, fontWeight: '800' },
+  evoSynText: { flexShrink: 1, fontSize: 11, fontWeight: '900' },
   evoSynAntiMicro: { fontSize: 11, fontWeight: '900', color: '#B45309', letterSpacing: 0.2 },
   bountyJumpPill: {
     flexDirection: 'row',
@@ -1754,21 +1890,26 @@ const st = StyleSheet.create({
 
   // In-Fight Growth box (always visible on weapons with growth tracks)
   scalingBox: {
-    marginTop: 8,
-    backgroundColor: '#EAF6F2',
-    borderRadius: 10,
-    borderWidth: 1.5,
+    marginTop: 4,
+    backgroundColor: '#EAF4EF',
+    borderRadius: 9,
+    borderWidth: 1.25,
     borderStyle: 'dashed',
     borderColor: PAPER.teal,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-    gap: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 5.5,
+    gap: 2.5,
   },
   scalingHead: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  scalingTitle: { flex: 1, flexShrink: 1, fontFamily: DISPLAY_FONT, fontSize: 11, fontWeight: '900', letterSpacing: 1, color: PAPER.teal },
-  growthEntry: { gap: 3 },
-  growthText: { fontFamily: BODY_FONT, fontSize: 12.5, color: PAPER.ink, opacity: 0.92 },
-  growthActiveText: { fontSize: 12, fontWeight: '800', color: PAPER.teal },
+  scalingTitle: { flex: 1, flexShrink: 1, fontFamily: DISPLAY_FONT, fontSize: 11, fontWeight: '900', letterSpacing: 0.9, color: PAPER.teal },
+  growthTierDots: { flexDirection: 'row', alignItems: 'center', gap: 3, flexShrink: 0 },
+  growthTierPip: { width: 7, height: 7, borderRadius: 3.5, borderWidth: 1, borderColor: 'rgba(54, 41, 32, 0.32)' },
+  growthTierBronze: { backgroundColor: '#CD7F32' },
+  growthTierSilver: { backgroundColor: '#CBD5E1' },
+  growthTierGold: { backgroundColor: '#E8B84A' },
+  growthEntry: { gap: 2 },
+  growthText: { fontFamily: BODY_FONT, fontSize: 11.5, color: PAPER.ink, opacity: 0.92 },
+  growthActiveText: { fontSize: 11.5, fontWeight: '800', color: PAPER.teal },
 
   counterAlert: {
     flexDirection: 'row',
@@ -1797,6 +1938,7 @@ const st = StyleSheet.create({
   track: { height: 6, borderRadius: 3, backgroundColor: '#DFD2BC', overflow: 'hidden', marginTop: 2 },
   bar: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: PAPER.terracotta, transformOrigin: 'left center' },
   more: { gap: 10, borderTopWidth: 1, borderStyle: 'dashed', borderTopColor: '#D6C4A8', paddingTop: 10 },
+  moreTorn: { borderTopWidth: 0, paddingTop: 0 },
   row: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
   mark: {
     width: 28,

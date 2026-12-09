@@ -293,11 +293,19 @@ export const CreatureStage: React.FC<CreatureStageProps> = ({
           <PaperStandee
             size={size}
             showStandeeBase={showStandeeBase}
+            baseWidthRatio={0.5}
+            baseOffsetY={2}
             borderPx={cutoutBorderPx ?? (size >= 96 ? 3 : size >= 44 ? 2.5 : 1.8)}
             silhouetteMode={silhouetteMode}
             fill
           >
-            {rig}
+            {Platform.OS === 'web' ? (
+              <View pointerEvents="box-none" style={[StyleSheet.absoluteFill, styles.webInkLift]}>
+                {rig}
+              </View>
+            ) : (
+              rig
+            )}
           </PaperStandee>
         ) : (
           rig
@@ -335,4 +343,10 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
     borderColor: 'rgba(251, 248, 241, 0.42)',
   },
+  webInkLift: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'visible',
+    filter: 'contrast(1.06) saturate(1.09)',
+  } as ViewStyle,
 });

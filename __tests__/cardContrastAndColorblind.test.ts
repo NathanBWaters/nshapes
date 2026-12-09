@@ -581,11 +581,13 @@ describe('[UI-11] [UI-12] [UI-14] Double-Stroke Selection, Zero Border Violation
     const view = render(React.createElement(SettingsSheet, { visible: true, onClose: () => {} }));
     expect(view.getByText('Adds letter labels (O/B/P) on cards to tell colors apart')).toBeTruthy();
 
-    // Verify header and ON toggles use tealSurface (#0F766E)
+    // Verify header and ON toggles use WCAG-AA emerald pine-teal (#1B6B62, 6.16:1 on white) or tealSurface (#0F766E)
     const nodes = collectNodes(view.toJSON());
-    const tealHeader = nodes.find(
-      n => n.type === 'View' && StyleSheet.flatten(n.props?.style)?.backgroundColor === COLORS.tealSurface
-    );
+    const tealHeader = nodes.find(n => {
+      if (n.type !== 'View') return false;
+      const bg = StyleSheet.flatten(n.props?.style)?.backgroundColor;
+      return bg === COLORS.tealSurface || bg === '#1B6B62';
+    });
     expect(tealHeader).toBeTruthy();
 
     // Open confirm reset -> START OVER button uses redSurface (#DC2626)

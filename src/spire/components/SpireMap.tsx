@@ -20,16 +20,17 @@ import {
   Stop,
   Svg,
 } from 'react-native-svg';
-import Icon, { type IconName } from '@/components/Icon';
+import Icon from '@/components/Icon';
 import { EnemyAvatar } from '@/components/enemies';
 import { FighterAvatar } from '@/components/fighters';
 import {
   CorrugatedPedestal,
+  CraftIcon,
   PaperRibbon,
   PaperSticker,
   PaperTextureLayer,
   StitchedButton,
-  WashiTape,
+  type CraftIconName,
 } from '@/components/papercraft';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import type { CharacterName } from '@/types';
@@ -59,65 +60,83 @@ interface Props {
   coopVotes?: SpireCoopMapVotes;
 }
 
+function isSvgEl(comp: unknown): boolean {
+  return (
+    typeof comp === 'function' ||
+    typeof comp === 'string' ||
+    (typeof comp === 'object' && comp !== null)
+  );
+}
+
+const HAS_SVG = isSvgEl(Svg);
+const HAS_PATH = isSvgEl(Path);
+const HAS_POLYGON = isSvgEl(Polygon);
+const HAS_RECT = isSvgEl(Rect);
+const HAS_CIRCLE = isSvgEl(Circle);
+const HAS_ELLIPSE = isSvgEl(Ellipse);
+const HAS_LINE = isSvgEl(Line);
+const HAS_G = isSvgEl(G);
+const HAS_GRADIENT = isSvgEl(Defs) && isSvgEl(LinearGradient) && isSvgEl(Stop);
+
 const NODE_STYLE: Record<
   SpireNodeKind,
-  { label: string; icon: IconName; top: string; rim: string; fg: string; iconColor: string }
+  { label: string; craftIcon: CraftIconName; craftSize: number; top: string; rim: string; fg: string }
 > = {
   skirmish: {
     label: 'Battle',
-    icon: 'lorc/crossed-swords',
-    top: '#F5ECDA',
-    rim: '#CBB592',
-    fg: '#2B1F16',
-    iconColor: '#4A3A2C',
+    craftIcon: 'swords',
+    craftSize: 23,
+    top: '#F2E6CD',
+    rim: '#CEB892',
+    fg: '#2A1E15',
   },
   elite: {
     label: 'Elite',
-    icon: 'lorc/daemon-skull',
-    top: '#DF5E58',
-    rim: '#A63A35',
-    fg: '#210F0D',
-    iconColor: '#4A1512',
+    craftIcon: 'skull',
+    craftSize: 24,
+    top: '#D4625A',
+    rim: '#AD4840',
+    fg: '#210C0B',
   },
   shop: {
     label: 'Shop',
-    icon: 'lorc/crown-coin',
-    top: '#EFC050',
-    rim: '#BA8B1E',
-    fg: '#2B1F16',
-    iconColor: '#7A5109',
+    craftIcon: 'coin',
+    craftSize: 23,
+    top: '#E3B44C',
+    rim: '#BA8B28',
+    fg: '#2A1E15',
   },
   campfire: {
     label: 'Campfire',
-    icon: 'lorc/campfire',
-    top: '#E58A47',
-    rim: '#B55C20',
-    fg: '#2B1609',
-    iconColor: '#8E2D0B',
+    craftIcon: 'campfire',
+    craftSize: 23,
+    top: '#DC8A50',
+    rim: '#B4642C',
+    fg: '#291509',
   },
   event: {
     label: 'Mystery',
-    icon: 'lorc/uncertainty',
-    top: '#78B2DB',
-    rim: '#4A82AA',
-    fg: '#152A3B',
-    iconColor: '#1E4668',
+    craftIcon: 'question',
+    craftSize: 23,
+    top: '#7AA8C8',
+    rim: '#5482A2',
+    fg: '#142736',
   },
   treasure: {
     label: 'Vault',
-    icon: 'skoll/open-treasure-chest',
-    top: '#58A79E',
-    rim: '#2F756D',
-    fg: '#102B28',
-    iconColor: '#194A44',
+    craftIcon: 'vault-chest',
+    craftSize: 23,
+    top: '#68A599',
+    rim: '#437A70',
+    fg: '#0F2925',
   },
   boss: {
     label: 'FINAL BOSS',
-    icon: 'lorc/crown',
-    top: '#F2C744',
+    craftIcon: 'skull',
+    craftSize: 26,
+    top: '#E6B64B',
     rim: '#A97D16',
     fg: '#2B1F16',
-    iconColor: '#7A4F07',
   },
 };
 
@@ -127,236 +146,491 @@ interface MapBiomePalette {
   band2: string;
   band3: string;
   band4: string;
-  treeDark: string;
+  band5: string;
+  hillShadow: string;
   treeLight: string;
+  treeMid: string;
+  treeDark: string;
+  fernLight: string;
+  fernDark: string;
   leafFill: string;
   leafStroke: string;
   accentFlower: string;
+  flowerAlt: string;
   capColor: string;
+  capDark: string;
 }
 
 const MAP_BIOME_PALETTES: Record<BiomeId, MapBiomePalette> = {
   woods: {
-    base: '#40634A',
-    band1: '#537754',
-    band2: '#71935E',
-    band3: '#8EA96B',
-    band4: '#9CB272',
-    treeDark: '#36583E',
-    treeLight: '#5C8256',
-    leafFill: '#B9CC8C',
-    leafStroke: '#506B42',
-    accentFlower: '#F7DF8D',
-    capColor: '#C4643E',
+    base: '#3B583C',
+    band1: '#4C6D47',
+    band2: '#628350',
+    band3: '#7C985B',
+    band4: '#8DA568',
+    band5: '#6C8B52',
+    hillShadow: '#1A2B14',
+    treeLight: '#6F935E',
+    treeMid: '#4D7249',
+    treeDark: '#335237',
+    fernLight: '#7D9E63',
+    fernDark: '#476942',
+    leafFill: '#B3C685',
+    leafStroke: '#425E36',
+    accentFlower: '#F7EFE0',
+    flowerAlt: '#F3D2CC',
+    capColor: '#C25A3B',
+    capDark: '#913C24',
   },
   meadow: {
-    base: '#5C8A5E',
-    band1: '#72A065',
-    band2: '#8EB871',
-    band3: '#A9CA7D',
-    band4: '#BAD68A',
-    treeDark: '#477249',
-    treeLight: '#76A665',
-    leafFill: '#D4E49C',
-    leafStroke: '#567846',
-    accentFlower: '#FFF2B2',
-    capColor: '#D96B4B',
+    base: '#4C6E48',
+    band1: '#5F8453',
+    band2: '#769B5E',
+    band3: '#92B271',
+    band4: '#A1BD7E',
+    band5: '#7CA063',
+    hillShadow: '#1C2F16',
+    treeLight: '#7DA568',
+    treeMid: '#588251',
+    treeDark: '#3C623F',
+    fernLight: '#8CB06E',
+    fernDark: '#4E7447',
+    leafFill: '#CCE094',
+    leafStroke: '#4A6B3C',
+    accentFlower: '#FAF2DA',
+    flowerAlt: '#F6D4DC',
+    capColor: '#C86043',
+    capDark: '#964028',
   },
   canyon: {
-    base: '#7F4D37',
-    band1: '#9C6245',
-    band2: '#BA7C56',
-    band3: '#D2986B',
-    band4: '#E0AE7D',
-    treeDark: '#5B6B46',
-    treeLight: '#7E8F5F',
-    leafFill: '#E6C68E',
-    leafStroke: '#7A4F30',
-    accentFlower: '#F9DF7B',
-    capColor: '#B54A32',
+    base: '#683C28',
+    band1: '#845036',
+    band2: '#A26846',
+    band3: '#BE8257',
+    band4: '#CF9A6A',
+    band5: '#AC734C',
+    hillShadow: '#2A140B',
+    treeLight: '#7F915B',
+    treeMid: '#5D6E44',
+    treeDark: '#404E31',
+    fernLight: '#8D9C61',
+    fernDark: '#59673E',
+    leafFill: '#E2C186',
+    leafStroke: '#6E4528',
+    accentFlower: '#FCE48F',
+    flowerAlt: '#F5C4AE',
+    capColor: '#B8472D',
+    capDark: '#872D1A',
   },
   peaks: {
-    base: '#4A647B',
-    band1: '#617F98',
-    band2: '#7D9CB5',
-    band3: '#9EB9CE',
-    band4: '#BDD3E2',
-    treeDark: '#375364',
-    treeLight: '#5A7B8C',
-    leafFill: '#E5F1F8',
-    leafStroke: '#4D6B82',
+    base: '#364F66',
+    band1: '#4C6A84',
+    band2: '#6687A2',
+    band3: '#85A4BC',
+    band4: '#A4BFD2',
+    band5: '#7494AE',
+    hillShadow: '#14202C',
+    treeLight: '#658A9B',
+    treeMid: '#436576',
+    treeDark: '#2A4454',
+    fernLight: '#7A9EAE',
+    fernDark: '#466A7A',
+    leafFill: '#DFECF5',
+    leafStroke: '#415E73',
     accentFlower: '#FBF6EA',
-    capColor: '#5B84A6',
+    flowerAlt: '#D8EBF9',
+    capColor: '#527B9D',
+    capDark: '#365674',
   },
   summit: {
-    base: '#2D2A4A',
-    band1: '#3C3761',
-    band2: '#50497A',
-    band3: '#685E93',
-    band4: '#7E72AA',
-    treeDark: '#23203C',
-    treeLight: '#433D6B',
-    leafFill: '#E7D5F9',
-    leafStroke: '#4A3F73',
-    accentFlower: '#F9DF7B',
-    capColor: '#A96AD6',
+    base: '#221F3C',
+    band1: '#312C54',
+    band2: '#443D6C',
+    band3: '#5B5186',
+    band4: '#70649C',
+    band5: '#4D4478',
+    hillShadow: '#0D0B1B',
+    treeLight: '#554D84',
+    treeMid: '#3A3363',
+    treeDark: '#211C40',
+    fernLight: '#7469A8',
+    fernDark: '#443C72',
+    leafFill: '#E3D0F7',
+    leafStroke: '#43386B',
+    accentFlower: '#F8DC74',
+    flowerAlt: '#E2C6F8',
+    capColor: '#A162CE',
+    capDark: '#743E9E',
   },
 };
 
-const ROW_H = 88;
+const ROW_H = 92;
 const TOP_PAD = 42;
-const BOSS_ROW_EXTRA = 26;
+const BOSS_ROW_EXTRA = 34;
+const SCROLL_HEADER_LEAD = 58;
+const SCROLL_PAD_BOTTOM = 62;
 
-/** Layered cut-paper biome forest/mountain/summit hills + center map crease + edge flora. */
+/** Multi-tier 3D folded origami cut-paper pine tree with vertical ridge shade & ground shadow. */
+function renderOrigamiPine(
+  key: string,
+  x: number,
+  y: number,
+  scale: number,
+  p: MapBiomePalette,
+): React.ReactNode {
+  if (!HAS_G || !HAS_POLYGON) return null;
+  return (
+    <G key={key} transform={`translate(${x}, ${y}) scale(${scale})`}>
+      {/* Soft oval ground cast shadow */}
+      {HAS_ELLIPSE && (
+        <Ellipse cx={2} cy={52} rx={20} ry={6} fill={p.hillShadow} fillOpacity={0.28} />
+      )}
+      {/* Shaded wooden paper trunk */}
+      {HAS_RECT && (
+        <>
+          <Rect x={-4} y={35} width={8} height={17} rx={1.5} fill="#7B5232" />
+          <Rect x={0} y={35} width={4} height={17} rx={1} fill="#56371F" />
+        </>
+      )}
+      {/* Tier 1 (lowest wide cone) + drop shadow */}
+      <Polygon points="2,10 24,42 -20,42" fill={p.hillShadow} fillOpacity={0.22} />
+      <Polygon points="0,7 22,39 -22,39" fill={p.treeDark} />
+      <Polygon points="0,7 0,39 -22,39" fill={p.treeMid} />
+      {/* Tier 2 (middle cone) + cast shadow onto Tier 1 */}
+      <Polygon points="2,-4 20,25 -16,25" fill={p.hillShadow} fillOpacity={0.24} />
+      <Polygon points="0,-7 18,22 -18,22" fill={p.treeMid} />
+      <Polygon points="0,-7 0,22 -18,22" fill={p.treeLight} />
+      {/* Tier 3 (crown apex) + cast shadow onto Tier 2 */}
+      <Polygon points="1.5,-17 14,6 -11,6" fill={p.hillShadow} fillOpacity={0.22} />
+      <Polygon points="0,-20 13,4 -13,4" fill={p.treeMid} />
+      <Polygon points="0,-20 0,4 -13,4" fill={p.treeLight} />
+    </G>
+  );
+}
+
+/** Detailed multi-leaflet cut-paper fern frond with subtle drop shadow. */
+function renderPaperFern(
+  key: string,
+  x: number,
+  y: number,
+  scale: number,
+  angleDeg: number,
+  p: MapBiomePalette,
+): React.ReactNode {
+  if (!HAS_G || !HAS_PATH) return null;
+  const frondD = [
+    'M 0 32 Q -2 12 0 -22',
+    'M 0 24 Q -10 21 -14 15 Q -7 16 0 20',
+    'M 0 24 Q 10 21 14 15 Q 7 16 0 20',
+    'M 0 15 Q -11 11 -15 4 Q -7 6 0 10',
+    'M 0 15 Q 11 11 15 4 Q 7 6 0 10',
+    'M 0 6 Q -10 1 -13 -6 Q -6 -3 0 1',
+    'M 0 6 Q 10 1 13 -6 Q 6 -3 0 1',
+    'M 0 -3 Q -8 -8 -10 -14 Q -4 -11 0 -7',
+    'M 0 -3 Q 8 -8 10 -14 Q 4 -11 0 -7',
+    'M 0 -11 Q -5 -16 -6 -21 Q -2 -18 0 -14',
+    'M 0 -11 Q 5 -16 6 -21 Q 2 -18 0 -14',
+  ].join(' ');
+
+  return (
+    <G key={key} transform={`translate(${x}, ${y}) rotate(${angleDeg}) scale(${scale})`}>
+      <Path
+        d={frondD}
+        fill={p.hillShadow}
+        fillOpacity={0.2}
+        stroke={p.hillShadow}
+        strokeOpacity={0.18}
+        strokeWidth={1.6}
+        transform="translate(2.2, 3)"
+      />
+      <Path d={frondD} fill={p.fernLight} stroke={p.fernDark} strokeWidth={1.3} strokeLinejoin="round" />
+      <Path d="M 0 32 Q -1.5 12 0 -21" fill="none" stroke={p.fernDark} strokeWidth={1.4} strokeLinecap="round" />
+    </G>
+  );
+}
+
+/** Red-capped white-spotted cut-paper mushroom with shaded cream stem. */
+function renderPaperMushroom(
+  key: string,
+  x: number,
+  y: number,
+  scale: number,
+  p: MapBiomePalette,
+): React.ReactNode {
+  if (!HAS_G || !HAS_PATH) return null;
+  return (
+    <G key={key} transform={`translate(${x}, ${y}) scale(${scale})`}>
+      {HAS_ELLIPSE && (
+        <Ellipse cx={1} cy={15} rx={11} ry={3.4} fill={p.hillShadow} fillOpacity={0.24} />
+      )}
+      {/* Shaded plump cream stem */}
+      <Path
+        d="M -4.2 4 C -4.6 9 -5.4 13.2 -3.4 14.8 H 3.8 C 5.4 13.2 4.6 9 4.2 4 Z"
+        fill="#F4EBD8"
+        stroke="#8B7356"
+        strokeWidth={0.9}
+      />
+      <Path d="M 0.5 4.5 H 4 C 4.5 9.2 5 13 3.5 14.4 H 0.4 Z" fill="#DAC9AA" />
+      {/* Soft cap underside shadow */}
+      {HAS_ELLIPSE && (
+        <Ellipse cx={0} cy={6.2} rx={10.5} ry={2.4} fill={p.hillShadow} fillOpacity={0.22} />
+      )}
+      {/* Red/terracotta domed paper cap */}
+      <Path
+        d="M -12 5.6 C -11.5 -5.8 -5.5 -10.5 0 -10.5 C 5.5 -10.5 11.5 -5.8 12 5.6 C 6 7.4 -6 7.4 -12 5.6 Z"
+        fill={p.capColor}
+        stroke="#5E2616"
+        strokeWidth={0.95}
+      />
+      {/* Right shaded half of cap */}
+      <Path
+        d="M 1.4 -10.2 C 6.6 -9.4 11.2 -4.8 11.7 5.4 C 7.6 6.6 3.6 6.8 1.2 6.8 C 3.4 2.2 3.8 -4.4 1.4 -10.2 Z"
+        fill={p.capDark}
+        fillOpacity={0.62}
+      />
+      {/* Crisp white-cream paper spots */}
+      {HAS_CIRCLE && (
+        <>
+          <Circle cx={-5.2} cy={-1.8} r={2.2} fill="#FFFDF6" />
+          <Circle cx={2.2} cy={-4.6} r={1.8} fill="#FFFDF6" />
+          <Circle cx={6.4} cy={1.2} r={1.55} fill="#FFFDF6" />
+          <Circle cx={-1.2} cy={2.4} r={1.25} fill="#FFFDF6" />
+        </>
+      )}
+    </G>
+  );
+}
+
+/** Faceted 3D grey origami rock with distinct sunlit, mid, and dark shaded planes. */
+function renderOrigamiRock(
+  key: string,
+  x: number,
+  y: number,
+  scale: number,
+  flip = false,
+): React.ReactNode {
+  if (!HAS_G || !HAS_POLYGON) return null;
+  const sx = flip ? -scale : scale;
+  return (
+    <G key={key} transform={`translate(${x}, ${y}) scale(${sx}, ${scale})`}>
+      {HAS_ELLIPSE && (
+        <Ellipse cx={14} cy={17} rx={14} ry={4} fill="#1A2218" fillOpacity={0.24} />
+      )}
+      {/* Main rock contour */}
+      <Polygon points="1,15 7,4 19,2 28,9 26,17 4,17" fill="#B2ACA1" stroke="#6E685E" strokeWidth={0.85} strokeLinejoin="round" />
+      {/* Sunlit upper-left facet */}
+      <Polygon points="7,4 19,2 15,10 1,15" fill="#D5D0C6" />
+      {/* Deep right shadow facet */}
+      <Polygon points="19,2 28,9 26,17 15,10" fill="#8A847A" />
+      {/* Lower beveled base shadow */}
+      <Polygon points="1,15 15,10 26,17 4,17" fill="#9E988E" />
+    </G>
+  );
+}
+
+/** Cut-paper grass tuft fan casting a crisp directional shadow. */
+function renderGrassTuft(
+  key: string,
+  x: number,
+  y: number,
+  scale: number,
+  p: MapBiomePalette,
+): React.ReactNode {
+  if (!HAS_G || !HAS_PATH) return null;
+  const bladesD =
+    'M -12 12 L -16 -2 L -7 9 L -8 -7 L -1 8 L 2 -9 L 5 8 L 12 -4 L 10 10 L 17 2 L 13 12 Z';
+  return (
+    <G key={key} transform={`translate(${x}, ${y}) scale(${scale})`}>
+      <Path d={bladesD} fill={p.hillShadow} fillOpacity={0.2} transform="translate(1.8, 2.2)" />
+      <Path d={bladesD} fill={p.treeDark} />
+      <Path
+        d="M -9 12 L -11 0 L -4 10 L -1 -5 L 2 10 L 9 -1 L 8 12 Z"
+        fill={p.fernLight}
+        fillOpacity={0.72}
+      />
+    </G>
+  );
+}
+
+/** 5-petal cream/blush cut-paper wildflower with leafy stem & golden center. */
+function renderWildflower(
+  key: string,
+  x: number,
+  y: number,
+  scale: number,
+  p: MapBiomePalette,
+  alt = false,
+): React.ReactNode {
+  if (!HAS_G || !HAS_CIRCLE || !HAS_PATH) return null;
+  const petal = alt ? p.flowerAlt : p.accentFlower;
+  return (
+    <G key={key} transform={`translate(${x}, ${y}) scale(${scale})`}>
+      {/* Curved stem + basal paper leaves */}
+      <Path d="M 0 5 Q -1 16 1 26" fill="none" stroke={p.treeDark} strokeWidth={2.2} strokeLinecap="round" />
+      <Path d="M 0 18 Q -9 14 -11 20 Q -5 23 0 21 Z" fill={p.fernLight} stroke={p.treeDark} strokeWidth={0.75} />
+      <Path d="M 0.5 16 Q 9 12 11 18 Q 5 21 0.5 19 Z" fill={p.fernDark} stroke={p.treeDark} strokeWidth={0.75} />
+      {/* Soft flower head shadow */}
+      <Circle cx={1.5} cy={1.8} r={7.2} fill={p.hillShadow} fillOpacity={0.2} />
+      {/* 5 rounded cut-paper petals */}
+      <Circle cx={0} cy={-5.2} r={3.6} fill={petal} stroke="#C7B296" strokeWidth={0.65} />
+      <Circle cx={5} cy={-1.6} r={3.6} fill={petal} stroke="#C7B296" strokeWidth={0.65} />
+      <Circle cx={3.1} cy={4.2} r={3.6} fill={petal} stroke="#C7B296" strokeWidth={0.65} />
+      <Circle cx={-3.1} cy={4.2} r={3.6} fill={petal} stroke="#C7B296" strokeWidth={0.65} />
+      <Circle cx={-5} cy={-1.6} r={3.6} fill={petal} stroke="#C7B296" strokeWidth={0.65} />
+      {/* Golden-amber stamen button */}
+      <Circle cx={0} cy={0} r={2.9} fill="#F2BA3B" stroke="#9A5B14" strokeWidth={0.85} />
+      <Circle cx={-0.7} cy={-0.8} r={0.9} fill="#FFF6C8" />
+    </G>
+  );
+}
+
+/** Layered Paper Mario cardstock biome hills + directional cast shadows + lush edge diorama flora. */
 const MapPaperTerrain: React.FC<{ biomeId: BiomeId }> = React.memo(function MapPaperTerrain({ biomeId }) {
   const rawId = useId();
   const uid = rawId.replace(/[^a-zA-Z0-9_-]/g, '');
   const p = MAP_BIOME_PALETTES[biomeId] ?? MAP_BIOME_PALETTES.woods;
 
+  // Overlapping forest-to-olive cardstock hills & protruding edge knolls (zero loud white cartoon strokes)
+  // Negative shadowY casts depth upward onto distant hills; positive shadowY casts downward from overhanging ridges!
+  const hills: readonly { d: string; fill: string; shadowY: number }[] = [
+    // Warm sunlit sage valley base sweeps
+    { d: 'M 0 38 Q 108 16 196 46 Q 292 78 380 34 L 380 760 L 0 760 Z', fill: p.band3, shadowY: -5 },
+    { d: 'M 0 128 Q 92 88 214 146 Q 312 192 380 122 L 380 760 L 0 760 Z', fill: p.band4, shadowY: -6 },
+    // Deep pine canopy ridges overhanging top-left & top-right under Act ribbon
+    { d: 'M 0 0 L 142 0 Q 98 58 0 92 Z', fill: p.band1, shadowY: 6 },
+    { d: 'M 380 0 L 222 0 Q 272 68 380 112 Z', fill: p.band1, shadowY: 6 },
+    // Protruding mid-left & mid-right deep forest cardstock knolls (`t4_out_02.jpg`)
+    { d: 'M 0 218 Q 74 198 134 268 Q 96 336 0 348 Z', fill: p.band2, shadowY: 6 },
+    { d: 'M 380 236 Q 292 216 228 296 Q 288 364 380 356 Z', fill: p.band1, shadowY: 6 },
+    // Lower sweeping layered olive & emerald meadows
+    { d: 'M 0 366 Q 112 328 220 384 Q 308 426 380 374 L 380 760 L 0 760 Z', fill: p.band5, shadowY: -5 },
+    { d: 'M 0 478 Q 96 446 210 502 Q 304 548 380 486 L 380 760 L 0 760 Z', fill: p.band4, shadowY: -5 },
+    { d: 'M 0 584 Q 118 552 232 606 Q 316 644 380 594 L 380 760 L 0 760 Z', fill: p.band3, shadowY: -5 },
+    // Foreground dark-forest framing floor mounds at bottom-left & bottom-right
+    { d: 'M 0 676 Q 108 656 178 760 L 0 760 Z', fill: p.band1, shadowY: -5 },
+    { d: 'M 380 670 Q 282 652 212 760 L 380 760 Z', fill: p.band1, shadowY: -5 },
+  ];
+
+  // Subtle matte paper fiber speckles across the cardstock surface
+  const speckles: readonly [number, number, number, string][] = [
+    [68, 92, 1.3, '#223318'],
+    [154, 138, 1.1, '#F6EDDC'],
+    [282, 114, 1.4, '#223318'],
+    [98, 242, 1.2, '#F6EDDC'],
+    [244, 218, 1.3, '#223318'],
+    [168, 344, 1.1, '#F6EDDC'],
+    [304, 392, 1.3, '#223318'],
+    [82, 466, 1.2, '#F6EDDC'],
+    [224, 526, 1.4, '#223318'],
+    [144, 628, 1.2, '#F6EDDC'],
+    [288, 654, 1.3, '#223318'],
+    [194, 718, 1.2, '#F6EDDC'],
+  ];
+
   return (
     <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-      <Svg width="100%" height="100%" viewBox="0 0 380 760" preserveAspectRatio="none">
-        <Defs>
-          <LinearGradient id={`mp-crease-${uid}`} x1="0" y1="0" x2="1" y2="0">
-            <Stop offset="0" stopColor="#1A130D" stopOpacity="0" />
-            <Stop offset="0.46" stopColor="#1A130D" stopOpacity="0.06" />
-            <Stop offset="0.52" stopColor="#FFFDF7" stopOpacity="0.07" />
-            <Stop offset="1" stopColor="#1A130D" stopOpacity="0" />
-          </LinearGradient>
-        </Defs>
+      {HAS_SVG && (
+        <Svg width="100%" height="100%" viewBox="0 0 380 760" preserveAspectRatio="none">
+          {HAS_GRADIENT && (
+            <Defs>
+              <LinearGradient id={`mp-crease-${uid}`} x1="0" y1="0" x2="1" y2="0">
+                <Stop offset="0" stopColor="#1A130D" stopOpacity="0" />
+                <Stop offset="0.46" stopColor="#1A130D" stopOpacity="0.065" />
+                <Stop offset="0.52" stopColor="#FFFDF7" stopOpacity="0.06" />
+                <Stop offset="1" stopColor="#1A130D" stopOpacity="0" />
+              </LinearGradient>
+            </Defs>
+          )}
 
-        {/* Deep base forest/peak cardstock */}
-        <Rect x="0" y="0" width="380" height="760" fill={p.base} />
+          {/* Deep base forest/peak cardstock */}
+          {HAS_RECT && <Rect x="0" y="0" width="380" height="760" fill={p.base} />}
 
-        {/* Layered undulating cut-paper hills with warm shadow cut edges */}
-        <Path
-          d="M 0 68 Q 95 22 195 72 Q 290 118 380 62 L 380 760 L 0 760 Z"
-          fill="#1B261C"
-          fillOpacity="0.18"
-          transform="translate(0, -5)"
-        />
-        <Path
-          d="M 0 68 Q 95 22 195 72 Q 290 118 380 62 L 380 760 L 0 760 Z"
-          fill={p.band1}
-        />
+          {/* Layered Paper Mario cardstock hills casting soft grounded shadows (no white cartoon outlines) */}
+          {HAS_PATH &&
+            hills.map((h, idx) => (
+              <React.Fragment key={`hill-${idx}`}>
+                <Path
+                  d={h.d}
+                  fill={p.hillShadow}
+                  fillOpacity={0.14}
+                  transform={`translate(0, ${h.shadowY})`}
+                />
+                <Path
+                  d={h.d}
+                  fill={p.hillShadow}
+                  fillOpacity={0.28}
+                  transform={`translate(0, ${h.shadowY > 0 ? 2.6 : -2.6})`}
+                />
+                <Path
+                  d={h.d}
+                  fill={h.fill}
+                  stroke={p.hillShadow}
+                  strokeOpacity={0.22}
+                  strokeWidth={1.1}
+                />
+              </React.Fragment>
+            ))}
 
-        <Path
-          d="M 0 184 Q 112 134 218 192 Q 305 238 380 176 L 380 760 L 0 760 Z"
-          fill="#1B261C"
-          fillOpacity="0.16"
-          transform="translate(0, -5)"
-        />
-        <Path
-          d="M 0 184 Q 112 134 218 192 Q 305 238 380 176 L 380 760 L 0 760 Z"
-          fill={p.band2}
-        />
+          {/* Tactile cardstock speckles */}
+          {HAS_CIRCLE &&
+            speckles.map(([cx, cy, r, fill], idx) => (
+              <Circle key={`sp-${idx}`} cx={cx} cy={cy} r={r} fill={fill} fillOpacity={0.14} />
+            ))}
 
-        <Path
-          d="M 0 338 Q 88 292 178 342 Q 282 396 380 326 L 380 760 L 0 760 Z"
-          fill="#1B261C"
-          fillOpacity="0.14"
-          transform="translate(0, -5)"
-        />
-        <Path
-          d="M 0 338 Q 88 292 178 342 Q 282 396 380 326 L 380 760 L 0 760 Z"
-          fill={p.band3}
-        />
+          {/* Lush framing 3D origami cut-paper pine groves down BOTH left & right edges + bottom floor */}
+          {renderOrigamiPine('pine-tl', 14, 72, 0.96, p)}
+          {renderOrigamiPine('pine-tr', 366, 92, 1.08, p)}
+          {renderOrigamiPine('pine-ul', 16, 198, 1.08, p)}
+          {renderOrigamiPine('pine-mr1', 368, 224, 1.12, p)}
+          {renderOrigamiPine('pine-ml', 10, 326, 0.92, p)}
+          {renderOrigamiPine('pine-mr2', 370, 352, 0.94, p)}
+          {renderOrigamiPine('pine-ll', 12, 566, 1.02, p)}
+          {renderOrigamiPine('pine-lr', 370, 560, 0.98, p)}
+          {renderOrigamiPine('pine-bl', 16, 694, 1.18, p)}
+          {renderOrigamiPine('pine-br', 364, 692, 1.18, p)}
 
-        <Path
-          d="M 0 492 Q 118 448 228 504 Q 315 546 380 486 L 380 760 L 0 760 Z"
-          fill="#1B261C"
-          fillOpacity="0.14"
-          transform="translate(0, -5)"
-        />
-        <Path
-          d="M 0 492 Q 118 448 228 504 Q 315 546 380 486 L 380 760 L 0 760 Z"
-          fill={p.band2}
-        />
+          {/* Detailed cut-paper fern fronds framing forest edges & scenic bottom floor */}
+          {renderPaperFern('fern-ul', 26, 142, 0.88, -18, p)}
+          {renderPaperFern('fern-ur', 352, 168, 0.84, 22, p)}
+          {renderPaperFern('fern-mr', 350, 294, 0.92, 24, p)}
+          {renderPaperFern('fern-ml', 24, 398, 0.88, -20, p)}
+          {renderPaperFern('fern-lr', 352, 466, 1.08, 16, p)}
+          {renderPaperFern('fern-ll', 22, 514, 1.02, -22, p)}
+          {renderPaperFern('fern-bl', 48, 722, 1.02, 24, p)}
+          {renderPaperFern('fern-br', 330, 722, 1.02, -24, p)}
 
-        <Path
-          d="M 0 618 Q 100 578 212 630 Q 300 668 380 612 L 380 760 L 0 760 Z"
-          fill="#1B261C"
-          fillOpacity="0.15"
-          transform="translate(0, -5)"
-        />
-        <Path
-          d="M 0 618 Q 100 578 212 630 Q 300 668 380 612 L 380 760 L 0 760 Z"
-          fill={p.band4}
-        />
+          {/* Cut-paper grass tuft fans perched along hills & bottom floor */}
+          {renderGrassTuft('tuft-1', 26, 118, 0.82, p)}
+          {renderGrassTuft('tuft-2', 118, 246, 0.84, p)}
+          {renderGrassTuft('tuft-3', 246, 298, 0.92, p)}
+          {renderGrassTuft('tuft-4', 24, 384, 0.94, p)}
+          {renderGrassTuft('tuft-5', 22, 616, 0.88, p)}
+          {renderGrassTuft('tuft-6', 356, 614, 0.84, p)}
+          {renderGrassTuft('tuft-7', 108, 738, 0.92, p)}
+          {renderGrassTuft('tuft-8', 292, 740, 0.86, p)}
 
-        {/* Cut-paper pine trees tucked along left & right edges */}
-        {/* Left upper pine */}
-        <G transform="translate(18, 224)">
-          <Ellipse cx="0" cy="54" rx="16" ry="5" fill="#1E241C" fillOpacity="0.22" />
-          <Rect x="-3" y="38" width="6" height="16" rx="1" fill="#704D32" />
-          <Polygon points="0,0 18,32 -18,32" fill={p.treeDark} />
-          <Polygon points="0,-16 14,14 -14,14" fill={p.treeLight} />
-        </G>
-        {/* Right upper pine */}
-        <G transform="translate(362, 134)">
-          <Ellipse cx="0" cy="54" rx="16" ry="5" fill="#1E241C" fillOpacity="0.22" />
-          <Rect x="-3" y="38" width="6" height="16" rx="1" fill="#704D32" />
-          <Polygon points="0,0 18,32 -18,32" fill={p.treeDark} />
-          <Polygon points="0,-16 14,14 -14,14" fill={p.treeLight} />
-        </G>
-        {/* Right mid pine */}
-        <G transform="translate(364, 268)">
-          <Ellipse cx="0" cy="48" rx="14" ry="4" fill="#1E241C" fillOpacity="0.2" />
-          <Rect x="-2.5" y="34" width="5" height="14" rx="1" fill="#704D32" />
-          <Polygon points="0,2 15,28 -15,28" fill={p.treeDark} />
-          <Polygon points="0,-12 12,12 -12,12" fill={p.treeLight} />
-        </G>
-        {/* Bottom-left & bottom-right corner pines */}
-        <G transform="translate(22, 686)">
-          <Rect x="-3" y="36" width="6" height="16" rx="1" fill="#704D32" />
-          <Polygon points="0,0 20,36 -20,36" fill={p.treeDark} />
-          <Polygon points="0,-18 15,14 -15,14" fill={p.treeLight} />
-        </G>
-        <G transform="translate(358, 692)">
-          <Rect x="-3" y="36" width="6" height="16" rx="1" fill="#704D32" />
-          <Polygon points="0,0 20,36 -20,36" fill={p.treeDark} />
-          <Polygon points="0,-18 15,14 -15,14" fill={p.treeLight} />
-        </G>
+          {/* Red-capped white-spotted paper mushrooms & faceted grey origami rocks */}
+          {renderPaperMushroom('mush-mr', 344, 336, 1.05, p)}
+          {renderOrigamiRock('rock-mr', 352, 340, 0.94)}
+          {renderOrigamiRock('rock-ll', 2, 496, 1.06, true)}
+          {renderOrigamiRock('rock-lr', 348, 516, 1.1)}
+          {renderOrigamiRock('rock-bl', 96, 714, 0.96)}
+          {renderOrigamiRock('rock-bl2', 118, 724, 0.64, true)}
+          {renderPaperMushroom('mush-bot-big', 252, 714, 1.0, p)}
+          {renderPaperMushroom('mush-bot-sm', 235, 724, 0.72, p)}
 
-        {/* Paper-cut mushrooms, pebbles & wildflowers tucked near borders */}
-        {/* Right mushroom & pebble */}
-        <G transform="translate(344, 376)">
-          <Ellipse cx="0" cy="14" rx="9" ry="3" fill="#1E241C" fillOpacity="0.2" />
-          <Rect x="-3" y="4" width="6" height="10" rx="2" fill="#EFE4CE" />
-          <Path d="M -11 6 Q 0 -10 11 6 Z" fill={p.capColor} />
-          <Circle cx="-4" cy="1" r="1.8" fill="#FBF6EA" />
-          <Circle cx="3" cy="-1" r="1.4" fill="#FBF6EA" />
-          <Polygon points="10,14 18,4 28,10 24,18 12,18" fill="#B6AFA4" />
-        </G>
-        {/* Bottom mushroom pair */}
-        <G transform="translate(248, 706)">
-          <Rect x="-2.5" y="4" width="5" height="10" rx="2" fill="#EFE4CE" />
-          <Path d="M -10 6 Q 0 -8 10 6 Z" fill={p.capColor} />
-          <Circle cx="-3" cy="1" r="1.5" fill="#FBF6EA" />
-          <Rect x="-14" y="8" width="4" height="7" rx="1.5" fill="#EFE4CE" />
-          <Path d="M -19 10 Q -12 1 -5 10 Z" fill={p.capColor} />
-        </G>
-        {/* Bottom-left pebble */}
-        <G transform="translate(124, 704)">
-          <Polygon points="0,12 10,2 24,6 20,16 4,16" fill="#B9B2A7" />
-          <Polygon points="18,16 26,10 34,14 30,20 20,20" fill="#9E978C" />
-        </G>
-        {/* Subtle paper wildflowers */}
-        <G transform="translate(360, 444)">
-          <Line x1="0" y1="6" x2="0" y2="24" stroke={p.treeDark} strokeWidth="2" />
-          <Circle cx="0" cy="0" r="6" fill={p.accentFlower} />
-          <Circle cx="0" cy="0" r="2.5" fill="#D97B2B" />
-        </G>
-        <G transform="translate(18, 520)">
-          <Line x1="0" y1="6" x2="0" y2="24" stroke={p.treeDark} strokeWidth="2" />
-          <Circle cx="0" cy="0" r="5.5" fill={p.accentFlower} />
-          <Circle cx="0" cy="0" r="2.2" fill="#D97B2B" />
-        </G>
+          {/* Petalled cream/blush wildflowers */}
+          {renderWildflower('flw-mr', 360, 412, 1.02, p, false)}
+          {renderWildflower('flw-ll', 16, 466, 0.96, p, true)}
+          {renderWildflower('flw-ul', 22, 266, 0.84, p, false)}
 
-        {/* Ultra-subtle vertical paper-map fold crease down center */}
-        <Rect x="183" y="0" width="14" height="760" fill={`url(#mp-crease-${uid})`} />
-      </Svg>
-      <PaperTextureLayer tone="cream" opacity={0.14} blendMode="multiply" />
+          {/* Ultra-subtle vertical paper-map fold crease down center */}
+          {HAS_RECT && HAS_GRADIENT && (
+            <Rect x="183" y="0" width="14" height="760" fill={`url(#mp-crease-${uid})`} />
+          )}
+        </Svg>
+      )}
+      <PaperTextureLayer tone="kraft" opacity={0.22} blendMode="multiply" />
     </View>
   );
 });
@@ -375,11 +649,11 @@ const SpireMap: React.FC<Props> = ({ run, onSelectNode, onReorderWeapon, onSelec
   const biome = getBiome(map.biome);
   const reachable = useMemo(() => new Set(reachableNodeIds(map, run.currentNodeId)), [map, run.currentNodeId]);
 
-  // Row 6 (Boss) sits at the top (y = TOP_PAD); Row 0 (Entrance) at the bottom
-  const totalH = TOP_PAD + BOSS_ROW_EXTRA + map.rows * ROW_H + 34;
+  // Boss sits at the top (y = TOP_PAD + 22); Row 0 (Entrance) at the bottom with scenic forest floor below
+  const totalH = TOP_PAD + BOSS_ROW_EXTRA + Math.max(0, map.rows - 1) * ROW_H + 96;
   const centerX = (col: number, isBoss: boolean) => {
     if (isBoss) return canvasW / 2;
-    const margin = Math.max(48, canvasW * 0.165);
+    const margin = Math.max(54, canvasW * 0.175);
     const span = Math.max(100, canvasW - margin * 2);
     return margin + (span * col) / Math.max(1, map.cols - 1);
   };
@@ -388,7 +662,8 @@ const SpireMap: React.FC<Props> = ({ run, onSelectNode, onReorderWeapon, onSelec
     return TOP_PAD + (inv === 0 ? 22 : BOSS_ROW_EXTRA + inv * ROW_H);
   };
 
-  // Auto-scroll to the player's next reachable row (instant on first paint / new Act, smooth climb on row advance!)
+  // Auto-scroll to the player's next reachable row, snapping cleanly onto an inter-row gap
+  // strictly below the previous row's bottom bevel so NO sliver/tan bracket ever peeks at top!
   const targetRow = useMemo(() => {
     const nextNode = map.nodes.find(n => reachable.has(n.id));
     return nextNode ? nextNode.row : 0;
@@ -396,14 +671,32 @@ const SpireMap: React.FC<Props> = ({ run, onSelectNode, onReorderWeapon, onSelec
 
   useEffect(() => {
     if (viewH <= 0) return;
-    const y = Math.max(0, centerY(targetRow) - viewH * 0.55);
+    const contentH = SCROLL_HEADER_LEAD + totalH + SCROLL_PAD_BOTTOM;
+    const maxScroll = Math.max(0, contentH - viewH);
+    const desiredBottom =
+      SCROLL_HEADER_LEAD + centerY(targetRow) + (targetRow === 0 ? 104 : Math.round(viewH * 0.35));
+    const minScrollForTarget = Math.max(0, desiredBottom - viewH);
+    let snappedY = Math.min(minScrollForTarget, maxScroll);
+    for (let r = map.rows - 1; r >= 0; r--) {
+      const isRowBoss = r === map.rows - 1;
+      const rowTileTop = SCROLL_HEADER_LEAD + centerY(r) - (isRowBoss ? 35 : 27);
+      const prevRowBottom =
+        r + 1 < map.rows
+          ? SCROLL_HEADER_LEAD + centerY(r + 1) + (r + 1 === map.rows - 1 ? 46 : 38)
+          : 0;
+      const cleanGapY = Math.max(0, rowTileTop - 16, prevRowBottom > 0 ? prevRowBottom + 12 : 0);
+      if (cleanGapY >= minScrollForTarget && cleanGapY <= maxScroll) {
+        snappedY = cleanGapY;
+        break;
+      }
+    }
     const actChanged = lastActRef.current !== map.act;
     const shouldAnimate = didInitialScrollRef.current && !actChanged && !reducedMotion;
     didInitialScrollRef.current = true;
     lastActRef.current = map.act;
-    scrollRef.current?.scrollTo({ y, animated: shouldAnimate });
+    scrollRef.current?.scrollTo({ y: snappedY, animated: shouldAnimate });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [viewH, map.act, targetRow, reducedMotion]);
+  }, [viewH, map.act, map.rows, targetRow, reducedMotion]);
 
   const nodeById = useMemo(() => new Map(map.nodes.map(n => [n.id, n])), [map.nodes]);
   const bossNode = map.nodes.find(n => n.kind === 'boss');
@@ -434,18 +727,10 @@ const SpireMap: React.FC<Props> = ({ run, onSelectNode, onReorderWeapon, onSelec
       {/* Layered Cut-Paper Biome Hills & Edge Botanicals */}
       <MapPaperTerrain biomeId={map.biome} />
 
-      {/* Top Act Ribbon + Help + String-Hung Boss Tag */}
+      {/* Top Sleek Stitched Act Subheader + Help + String-Hung Boss Tag */}
       <SpireStaggerItem key={`act-banner-${map.act}`} index={0} count={1} distance={10} hero>
         <View style={[st.actBanner, isNarrow && st.actBannerNarrow]}>
           <View style={st.actRibbonHost}>
-            <WashiTape
-              variant="cream"
-              angle={-26}
-              width={28}
-              height={11}
-              opacity={0.88}
-              style={st.actRibbonTape}
-            />
             <PaperRibbon
               tone="cream"
               notches="both"
@@ -465,8 +750,6 @@ const SpireMap: React.FC<Props> = ({ run, onSelectNode, onReorderWeapon, onSelec
             )}
             {bossFoe && bossEncounter && (
               <View style={st.bossTagHost}>
-                {/* Subtle kraft hanging string from top edge */}
-                <View pointerEvents="none" style={st.bossString} />
                 <SpireTactilePressable
                   testID="spire-map-boss-preview"
                   small
@@ -480,14 +763,65 @@ const SpireMap: React.FC<Props> = ({ run, onSelectNode, onReorderWeapon, onSelec
                   style={[st.bossPreview, isNarrow && st.bossPreviewNarrow]}
                 >
                   <View pointerEvents="none" style={st.bossTagStitch} />
-                  <PaperSticker borderPx={1.8}>
-                    <EnemyAvatar enemy={bossFoe} size={isNarrow ? 22 : 26} mood="enraged" lightweight />
-                  </PaperSticker>
+                  <View style={st.bossAvatarOverlap}>
+                    <PaperSticker borderPx={2} showShadow>
+                      <EnemyAvatar enemy={bossFoe} size={isNarrow ? 26 : 32} mood="enraged" lightweight />
+                    </PaperSticker>
+                  </View>
                   <Text style={[st.bossPreviewText, isNarrow && st.bossPreviewTextNarrow]} numberOfLines={1}>
                     {bossFoe.name}
                   </Text>
-                  <Icon name="lorc/magnifying-glass" size={11} color="#92400E" noShadow />
                 </SpireTactilePressable>
+                {/* Punched-hole eyelet + braided tan hanging string at top-right corner of Boss plaque */}
+                {HAS_SVG && HAS_PATH && HAS_CIRCLE && (
+                  <View pointerEvents="none" style={st.bossStringRig}>
+                    <Svg width={18} height={18} viewBox="0 0 22 22">
+                      {/* Cast shadow behind braided twine */}
+                      <Path
+                        d="M 11.5 16 Q 9 9 9.5 0 M 12.5 16 Q 15 9 14.5 0"
+                        fill="none"
+                        stroke="#231910"
+                        strokeOpacity={0.28}
+                        strokeWidth={2.4}
+                        strokeLinecap="round"
+                        transform="translate(1, 1)"
+                      />
+                      {/* Punched kraft eyelet ring & dark bore hole */}
+                      <Circle cx={11} cy={15.5} r={4.2} fill="#C6A678" stroke="#6E5233" strokeWidth={1.1} />
+                      <Circle cx={11} cy={15.5} r={2.2} fill="#3F2D1D" />
+                      {/* Twin braided tan hanging twine loops */}
+                      <Path
+                        d="M 10.4 15.2 Q 8.6 8.5 9.2 0"
+                        fill="none"
+                        stroke="#CBB088"
+                        strokeWidth={2.3}
+                        strokeLinecap="round"
+                      />
+                      <Path
+                        d="M 11.8 15.2 Q 13.8 8.5 13.2 0"
+                        fill="none"
+                        stroke="#B49368"
+                        strokeWidth={2.1}
+                        strokeLinecap="round"
+                      />
+                      <Path
+                        d="M 9.6 12.2 L 12.5 10.6 M 9.1 8.4 L 13 6.8 M 9.1 4.6 L 13.1 3"
+                        fill="none"
+                        stroke="#7B5D3A"
+                        strokeWidth={0.95}
+                        strokeLinecap="round"
+                      />
+                      <Path
+                        d="M 10.1 13.6 Q 8.9 7.8 9.4 1"
+                        fill="none"
+                        stroke="#EFE1C6"
+                        strokeOpacity={0.7}
+                        strokeWidth={0.75}
+                        strokeLinecap="round"
+                      />
+                    </Svg>
+                  </View>
+                )}
               </View>
             )}
           </View>
@@ -548,84 +882,58 @@ const SpireMap: React.FC<Props> = ({ run, onSelectNode, onReorderWeapon, onSelec
             if (w > 100) setCanvasW(w);
           }}
         >
-          {/* Crisp Cream Stitched Dashed Trails + Tiny Cut-Paper Leaves at Midpoints */}
-          <Svg width={canvasW} height={totalH} style={StyleSheet.absoluteFill} pointerEvents="none">
-            {map.nodes.flatMap(from =>
-              from.next.map(toId => {
-                const to = nodeById.get(toId);
-                if (!to) return null;
-                const x1 = centerX(from.col, from.kind === 'boss');
-                const y1 = centerY(from.row);
-                const x2 = centerX(to.col, to.kind === 'boss');
-                const y2 = centerY(to.row);
-                const isNextEdge = from.id === run.currentNodeId && reachable.has(to.id);
-                const isVisitedEdge = from.visited && to.visited;
-                const mx = (x1 + x2) / 2;
-                const my = (y1 + y2) / 2;
-                const isDiagonal = Math.abs(x2 - x1) > 16;
+          {/* Clean Warm-Tan Stitched Dashed Trails (Zero Bulky Bowtie Leaves) */}
+          {HAS_SVG && HAS_LINE && HAS_G && (
+            <Svg width={canvasW} height={totalH} style={StyleSheet.absoluteFill} pointerEvents="none">
+              {map.nodes.flatMap(from =>
+                from.next.map(toId => {
+                  const to = nodeById.get(toId);
+                  if (!to) return null;
+                  const x1 = centerX(from.col, from.kind === 'boss');
+                  const y1 = centerY(from.row);
+                  const x2 = centerX(to.col, to.kind === 'boss');
+                  const y2 = centerY(to.row);
+                  const isNextEdge = from.id === run.currentNodeId && reachable.has(to.id);
+                  const isVisitedEdge = from.visited && to.visited;
 
-                return (
-                  <G key={`${from.id}-${to.id}`}>
-                    {/* Soft sepia stitch shadow */}
-                    <Line
-                      x1={x1}
-                      y1={y1 + 1.5}
-                      x2={x2}
-                      y2={y2 + 1.5}
-                      stroke="#1F291E"
-                      strokeOpacity={0.3}
-                      strokeWidth={isNextEdge ? 5 : 3.2}
-                      strokeDasharray={isNextEdge || isVisitedEdge ? undefined : '7,6'}
-                      strokeLinecap="round"
-                    />
-                    {/* Main stitched thread */}
-                    <Line
-                      x1={x1}
-                      y1={y1}
-                      x2={x2}
-                      y2={y2}
-                      stroke={
-                        isNextEdge
-                          ? PAPER.goldLight
-                          : isVisitedEdge
-                            ? '#FFF9E3'
-                            : '#EFE6D2'
-                      }
-                      strokeOpacity={isNextEdge || isVisitedEdge ? 0.98 : 0.84}
-                      strokeWidth={isNextEdge ? 4 : isVisitedEdge ? 3.4 : 2.3}
-                      strokeDasharray={isNextEdge || isVisitedEdge ? '9,5' : '7,6'}
-                      strokeLinecap="round"
-                    />
-                    {/* Tiny cut-paper leaf cluster at diagonal trail crossings */}
-                    {isDiagonal && (
-                      <G transform={`translate(${mx.toFixed(1)}, ${my.toFixed(1)})`}>
-                        <Ellipse
-                          cx="-4"
-                          cy="-2"
-                          rx="4.2"
-                          ry="2.2"
-                          transform="rotate(-32 -4 -2)"
-                          fill={palette.leafFill}
-                          stroke={palette.leafStroke}
-                          strokeWidth="0.9"
-                        />
-                        <Ellipse
-                          cx="4"
-                          cy="-2"
-                          rx="4.2"
-                          ry="2.2"
-                          transform="rotate(32 4 -2)"
-                          fill={palette.leafFill}
-                          stroke={palette.leafStroke}
-                          strokeWidth="0.9"
-                        />
-                      </G>
-                    )}
-                  </G>
-                );
-              })
-            )}
-          </Svg>
+                  return (
+                    <G key={`${from.id}-${to.id}`}>
+                      {/* Soft muted ground stitch shadow */}
+                      <Line
+                        x1={x1}
+                        y1={y1 + 1.5}
+                        x2={x2}
+                        y2={y2 + 1.5}
+                        stroke="#243418"
+                        strokeOpacity={0.22}
+                        strokeWidth={isNextEdge ? 4.4 : 2.8}
+                        strokeDasharray={isNextEdge || isVisitedEdge ? undefined : '6,5'}
+                        strokeLinecap="round"
+                      />
+                      {/* Clean warm-cream hand-stitched dashed trail */}
+                      <Line
+                        x1={x1}
+                        y1={y1}
+                        x2={x2}
+                        y2={y2}
+                        stroke={
+                          isNextEdge
+                            ? PAPER.goldLight
+                            : isVisitedEdge
+                              ? PAPER.cream
+                              : '#EFE2C8'
+                        }
+                        strokeOpacity={isNextEdge || isVisitedEdge ? 0.98 : 0.92}
+                        strokeWidth={isNextEdge ? 3.5 : isVisitedEdge ? 3 : 2.3}
+                        strokeDasharray={isNextEdge || isVisitedEdge ? '8,5' : '6,5'}
+                        strokeLinecap="round"
+                      />
+                    </G>
+                  );
+                })
+              )}
+            </Svg>
+          )}
 
           {/* Interactive 3D Beveled Corrugated Room Nodes */}
           {map.nodes.map((node, nodeIdx) => {
@@ -646,8 +954,12 @@ const SpireMap: React.FC<Props> = ({ run, onSelectNode, onReorderWeapon, onSelec
                 key={node.id}
                 node={node}
                 bobActive={isReachable && !bossModalOpen && !spotlightActive}
-                bobPhase={node.col * IDLE_LOOP.triadPhaseRad + (nodeIdx % 3) * 0.45}
-                bobPeriodMs={1160 + (node.col % 3) * 180}
+                bobPhase={
+                  node.row === 0
+                    ? 0
+                    : node.col * IDLE_LOOP.triadPhaseRad + (nodeIdx % 3) * 0.45
+                }
+                bobPeriodMs={node.row === 0 ? 1240 : 1160 + (node.col % 3) * 180}
                 x={centerX(node.col, node.kind === 'boss')}
                 y={centerY(node.row)}
                 isCurrent={node.id === run.currentNodeId}
@@ -797,16 +1109,16 @@ const MapNodeButton: React.FC<{
   const targetRef = useSpotlightTarget(spotlightTargetId, { scrollRef });
   const cfg = NODE_STYLE[node.kind];
   const isBoss = node.kind === 'boss';
-  const w = isBoss ? 140 : 90;
-  const surfaceH = isBoss ? 54 : 52;
-  const depth = 8;
-  const totalH = surfaceH + depth + 8;
   const foeDef = node.encounter?.foes[0] ?? null;
   const foeName = node.encounter?.name;
   const liveFoe = (isReachable || isBoss) && !node.visited && foeDef ? foeDisplay(foeDef) : null;
   const anyVote = localVoted || allyVoted;
+  const w = isBoss ? 148 : liveFoe ? 94 : 84;
+  const surfaceH = isBoss ? 70 : liveFoe ? 66 : 54;
+  const depth = 4;
+  const totalH = surfaceH + depth + 7;
 
-  const resolvedTop = node.visited ? '#DDD3BE' : anyVote ? '#FFF3C4' : cfg.top;
+  const resolvedTop = node.visited ? '#DDD3BE' : anyVote ? '#FBEBB8' : cfg.top;
   const resolvedRim = anyVote
     ? PAPER.teal
     : isReachable
@@ -828,11 +1140,11 @@ const MapNodeButton: React.FC<{
         {
           width: w,
           height: totalH,
-          opacity: isReachable || isCurrent || canInspectBoss ? 1 : node.visited ? 0.72 : 0.9,
+          opacity: isReachable || isCurrent || canInspectBoss ? 1 : node.visited ? 0.72 : 0.97,
         },
       ]}
     >
-      {/* 3D Beveled Corrugated Cardboard Tile */}
+      {/* Corner-Notched Stitched Cardstock Plaque (`t4_out_02.jpg`) */}
       <CorrugatedPedestal
         variant="tile"
         width={w}
@@ -842,33 +1154,39 @@ const MapNodeButton: React.FC<{
         accentColor={resolvedRim}
         active={isReachable || anyVote}
         locked={node.visited}
-        stitched={false}
+        stitched
       />
 
-      {/* Centered Die-Cut Icon / Enemy Cutout + Label on Top Face */}
+      {/* Contained Sticker Icon / Crisp 38px Enemy Standee + Label Cleanly Inside Inner Stitch */}
       <View
         pointerEvents="none"
-        style={[st.nodeFaceOverlay, { height: surfaceH }]}
+        style={[
+          liveFoe ? st.nodeFaceOverlayLive : st.nodeFaceOverlayContained,
+          { height: liveFoe ? surfaceH : surfaceH - 2 },
+        ]}
       >
         <View style={st.nodeTop}>
           {liveFoe ? (
-            <PaperSticker borderPx={2.2} showShadow>
-              <EnemyAvatar
-                enemy={liveFoe}
-                size={isBoss ? 32 : 30}
-                mood={isBoss ? 'enraged' : 'menacing'}
-                lightweight
-              />
-            </PaperSticker>
+            <View style={st.liveFoeStage}>
+              <View style={st.liveFoeShadow} />
+              <PaperSticker borderPx={2} showShadow>
+                <EnemyAvatar
+                  enemy={liveFoe}
+                  size={isBoss ? 44 : 38}
+                  mood={isBoss ? 'enraged' : 'menacing'}
+                  showStandeeBase={false}
+                  lightweight
+                />
+              </PaperSticker>
+            </View>
           ) : (
-            <PaperSticker borderPx={2} showShadow>
-              <Icon
-                name={cfg.icon}
-                size={isBoss ? 22 : 20}
-                color={node.visited ? PAPER.inkSoft : cfg.iconColor}
-                noShadow
+            <View style={node.visited ? st.visitedIconDim : undefined}>
+              <CraftIcon
+                name={cfg.craftIcon}
+                size={cfg.craftSize}
+                sticker
               />
-            </PaperSticker>
+            </View>
           )}
           {node.visited && <Text style={st.doneCheck}>✓</Text>}
         </View>
@@ -886,10 +1204,12 @@ const MapNodeButton: React.FC<{
           <View style={st.goBookmarkTop}>
             <Text style={st.goText}>GO</Text>
           </View>
-          <Svg width={26} height={8} viewBox="0 0 26 8">
-            <Polygon points="0,0 26,0 26,8 13,2 0,8" fill={PAPER.gold} />
-            <Path d="M 0 8 L 13 2 L 26 8" fill="none" stroke={PAPER.goldEdge} strokeWidth={1.1} />
-          </Svg>
+          {HAS_SVG && HAS_POLYGON && HAS_PATH && (
+            <Svg width={26} height={8} viewBox="0 0 26 8">
+              <Polygon points="0,0 26,0 26,8 13,2 0,8" fill={PAPER.gold} />
+              <Path d="M 0 8 L 13 2 L 26 8" fill="none" stroke={PAPER.goldEdge} strokeWidth={1.1} />
+            </Svg>
+          )}
         </View>
       )}
 
@@ -939,7 +1259,7 @@ const MapNodeButton: React.FC<{
       style={{ position: 'absolute', left: x - w / 2, top: y - surfaceH / 2 }}
     >
       {isReachable ? (
-        <Bob active={bobActive} amount={4} phase={bobPhase} periodMs={bobPeriodMs}>
+        <Bob active={bobActive} amount={3} phase={bobPhase} periodMs={bobPeriodMs}>
           {inner}
         </Bob>
       ) : (
@@ -952,12 +1272,12 @@ const MapNodeButton: React.FC<{
 const st = StyleSheet.create({
   root: { flex: 1, position: 'relative', overflow: 'hidden' },
   actBanner: {
-    minHeight: 46,
+    minHeight: 44,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 6,
-    paddingHorizontal: 8,
+    paddingHorizontal: 10,
     paddingTop: 7,
     paddingBottom: 4,
     zIndex: 4,
@@ -970,12 +1290,6 @@ const st = StyleSheet.create({
     position: 'relative',
     flexShrink: 1,
     minWidth: 0,
-  },
-  actRibbonTape: {
-    position: 'absolute',
-    top: -5,
-    left: 6,
-    zIndex: 8,
   },
   actRibbon: {
     maxWidth: '100%',
@@ -1000,15 +1314,20 @@ const st = StyleSheet.create({
   bossTagHost: {
     position: 'relative',
     alignItems: 'center',
+    overflow: 'visible',
   },
-  bossString: {
+  bossStringRig: {
     position: 'absolute',
-    top: -10,
-    right: 18,
-    width: 2,
-    height: 12,
-    backgroundColor: '#C5AA82',
-    zIndex: 1,
+    top: -9,
+    right: 6,
+    width: 18,
+    height: 18,
+    zIndex: 8,
+  },
+  bossAvatarOverlap: {
+    marginVertical: -4,
+    marginLeft: -2,
+    zIndex: 2,
   },
   bossPreview: {
     position: 'relative',
@@ -1023,9 +1342,10 @@ const st = StyleSheet.create({
     borderColor: '#C8B08A',
     borderBottomColor: '#9E825D',
     paddingLeft: 5,
-    paddingRight: 8,
+    paddingRight: 10,
     paddingVertical: 4,
     maxWidth: 146,
+    overflow: 'visible',
     ...PAPER_SHADOW.sm,
   },
   bossPreviewNarrow: {
@@ -1056,9 +1376,9 @@ const st = StyleSheet.create({
     fontSize: 10.5,
   },
   scrollContent: {
-    paddingHorizontal: 10,
-    paddingTop: 6,
-    paddingBottom: 28,
+    paddingHorizontal: 14,
+    paddingTop: 28,
+    paddingBottom: SCROLL_PAD_BOTTOM,
     alignItems: 'center',
     width: '100%',
   },
@@ -1140,21 +1460,58 @@ const st = StyleSheet.create({
     position: 'relative',
     alignItems: 'center',
     justifyContent: 'flex-start',
+    overflow: 'visible',
   },
-  nodeFaceOverlay: {
+  nodeFaceOverlayContained: {
     position: 'absolute',
     top: 1,
     left: 6,
     right: 6,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 1,
+    paddingVertical: 5,
+    gap: 1.5,
     zIndex: 5,
+    overflow: 'visible',
   },
-  nodeTop: { flexDirection: 'row', alignItems: 'center', gap: 3 },
+  nodeFaceOverlayLive: {
+    position: 'absolute',
+    top: 1,
+    left: 6,
+    right: 6,
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingTop: 5,
+    paddingBottom: 7,
+    zIndex: 5,
+    overflow: 'visible',
+  },
+  nodeTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 3,
+  },
+  liveFoeStage: {
+    position: 'relative',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  liveFoeShadow: {
+    position: 'absolute',
+    bottom: 0,
+    width: 30,
+    height: 6,
+    borderRadius: 999,
+    backgroundColor: 'rgba(54, 41, 32, 0.22)',
+  },
+  visitedIconDim: {
+    opacity: 0.52,
+  },
   nodeLabel: {
     fontFamily: DISPLAY_FONT,
-    fontSize: 11.5,
+    fontSize: 11,
+    lineHeight: 13,
     fontWeight: '900',
     textAlign: 'center',
     width: '100%',
@@ -1163,8 +1520,8 @@ const st = StyleSheet.create({
   doneCheck: { fontSize: 11, fontWeight: '900', color: PAPER.teal },
   goBookmarkWrap: {
     position: 'absolute',
-    top: -7,
-    right: -4,
+    top: -6,
+    right: -1,
     alignItems: 'center',
     zIndex: 10,
     ...PAPER_SHADOW.sm,

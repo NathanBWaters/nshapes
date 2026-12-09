@@ -18,16 +18,19 @@
  * Also exports `<PauseAudioPills>` (`pause-toggle-music`, `pause-toggle-sfx`,
  * `pause-toggle-haptics`, `"All Settings"`) for 1-line drop-in inside AdventureRun Pause & Camp.
  */
-import React, { useCallback, useContext, useEffect, useState } from 'react';
+import React, { useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   Linking,
+  PanResponder,
   Platform,
+  Pressable,
   ScrollView,
   StyleSheet,
   Text,
   TextInput,
   TouchableOpacity,
   View,
+  type LayoutChangeEvent,
   useWindowDimensions,
 } from 'react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
@@ -75,22 +78,20 @@ import { exportFullSaveBackup, importFullSaveBackup } from '@/adventure/saveShar
 import { resetSpireStorage } from '@/spire/save';
 import { resetPrismStorage, resetPrismTutorialCompleted } from '@/prism/save';
 import { SPOTLIGHT_CATALOG, SpotlightStorage, useSpotlightOptional } from '@/spotlight';
-import SvgDefault, { Path, Svg } from 'react-native-svg';
+import { Circle, Defs, Line, LinearGradient, Path, Pattern, Polygon, Rect, Stop, Svg } from 'react-native-svg';
 import { version as BUILD_VERSION } from '../../package.json';
 import { cardBgPatternMeta, cardColorCode, cardColorHex } from '@/utils/cardColors';
-import { getCardStockBackground } from '@/utils/cardVisuals';
 import Animated from 'react-native-reanimated';
-import Card, { CardBoardProvider } from './Card';
 import Icon from './Icon';
 import KeybindingSheet from './KeybindingSheet';
 import { MotionModal } from './MotionModal';
 import {
   CorrugatedFrame,
-  PaperSlider,
+  CraftIcon,
   PaperTextureLayer,
-  ScallopedHeader,
-  StitchedButton,
+  PaperTitle,
 } from './papercraft';
+import { WEB_POINTER, WEB_TAP_CLEAN } from '@/utils/webStyle';
 import { useModalMotion } from './ScreenTransition';
 import { SongSwitcherPill } from './SongSwitcherPill';
 import { AudioStudioSheet } from './audio-studio';
@@ -105,6 +106,16 @@ const SOUNDTRACK_PAPER_TONES: readonly { bg: string; border: string }[] = [
   { bg: '#DCECF7', border: '#A8C7DF' },
 ];
 
+const SLIM_SLIDER_STEP_HIT_SLOP = { top: 10, bottom: 10, left: 6, right: 6 } as const;
+
+const clamp01 = (n: number): number => Math.min(1, Math.max(0, n));
+const snapVol = (n: number): number => Number((Math.round(clamp01(n) / 0.05) * 0.05).toFixed(4));
+
+/**
+ * Refined slim 8px stitched papercraft audio slider with compact 22px round
+ * stitched `-`/`+` step buttons, 18px concentric cream/brass circular knob,
+ * and clean unboxed tabular monospace percentage readout.
+ */
 const SettingsVolumeRow: React.FC<{
   label: string;
   value: number;
@@ -112,26 +123,125 @@ const SettingsVolumeRow: React.FC<{
   onChange: (val: number) => void;
   testID: string;
 }> = ({ label, value, disabled = false, onChange, testID }) => {
-  const ratio = Math.max(0, Math.min(1, value));
+  const [trackW, setTrackW] = useState(140);
+  const trackWRef = useRef(140);
+  const onChangeRef = useRef(onChange);
+  onChangeRef.current = onChange;
+
+  const ratio = clamp01(value);
   const pctText = `${Math.round(ratio * 100)}%`;
 
+  const handleTrackLayout = useCallback((e: LayoutChangeEvent) => {
+    const w = e.nativeEvent.layout.width;
+    if (w > 0) {
+      trackWRef.current = w;
+      setTrackW(w);
+    }
+  }, []);
+
+  const updateFromX = useCallback(
+    (localX: number) => {
+      if (disabled) return;
+      const w = Math.max(1, trackWRef.current);
+      onChangeRef.current(snapVol(localX / w));
+    },
+    [disabled]
+  );
+
+  const panResponder = useMemo(
+    () =>
+      PanResponder.create({
+        onStartShouldSetPanResponder: () => !disabled,
+        onMoveShouldSetPanResponder: () => !disabled,
+        onPanResponderGrant: (evt) => updateFromX(evt.nativeEvent.locationX),
+        onPanResponderMove: (evt) => updateFromX(evt.nativeEvent.locationX),
+      }),
+    [disabled, updateFromX]
+  );
+
+  const knobSize = 18;
+  const knobLeft = Math.min(
+    Math.max(-1, ratio * trackW - knobSize / 2),
+    Math.max(0, trackW - knobSize + 1)
+  );
+
   return (
-    <View style={[styles.slimVolRow, disabled && styles.slimVolDisabled]}>
-      <PaperSlider
-        testID={testID}
-        label={label}
-        value={value}
-        min={0}
-        max={1}
-        step={0.05}
-        disabled={disabled}
-        showStepButtons
-        showValueBadge={false}
-        accessibilityLabel={`${label} Volume`}
-        onChange={onChange}
-        style={styles.paperSliderFlex}
-      />
-      <View style={styles.volTicketBadge}>
+    <View
+      testID={testID}
+      accessibilityRole="adjustable"
+      accessibilityLabel={`${label} Volume`}
+      accessibilityValue={{ min: 0, max: 1, now: ratio, text: pctText }}
+      style={[styles.slimVolRow, disabled && styles.slimVolDisabled]}
+    >
+      <Text numberOfLines={1} style={styles.slimVolLabel}>
+        {label}
+      </Text>
+
+      <Pressable
+        testID={`${testID}-dec`}
+        accessibilityRole="button"
+        accessibilityLabel={`Decrease ${label}`}
+        disabled={disabled || ratio <= 0}
+        hitSlop={SLIM_SLIDER_STEP_HIT_SLOP}
+        onPress={() => onChange(snapVol(ratio - 0.05))}
+        style={({ pressed }) => [
+          !disabled && WEB_POINTER,
+          WEB_TAP_CLEAN,
+          styles.slimStepBtn,
+          disabled && styles.slimStepBtnDisabled,
+          pressed && styles.slimStepBtnPressed,
+        ]}
+      >
+        <View pointerEvents="none" style={styles.slimStepStitch} />
+        <View style={styles.slimMinusBar} />
+      </Pressable>
+
+      <View
+        testID={`${testID}-track`}
+        onLayout={handleTrackLayout}
+        {...panResponder.panHandlers}
+        style={[!disabled && WEB_POINTER, styles.slimTrackTouch]}
+      >
+        <View style={styles.slimTrackOuter}>
+          <View style={[styles.slimTrackFill, { width: `${Math.round(ratio * 100)}%` }]} />
+          <View pointerEvents="none" style={styles.slimTrackStitch} />
+        </View>
+        <View
+          pointerEvents="none"
+          style={[
+            styles.slimKnobOuter,
+            PAPER_SHADOW.sm,
+            { left: knobLeft, width: knobSize, height: knobSize, borderRadius: knobSize / 2 },
+          ]}
+        >
+          <View style={styles.slimKnobBrass} />
+        </View>
+      </View>
+
+      <Pressable
+        testID={`${testID}-inc`}
+        accessibilityRole="button"
+        accessibilityLabel={`Increase ${label}`}
+        disabled={disabled || ratio >= 1}
+        hitSlop={SLIM_SLIDER_STEP_HIT_SLOP}
+        onPress={() => onChange(snapVol(ratio + 0.05))}
+        style={({ pressed }) => [
+          !disabled && WEB_POINTER,
+          WEB_TAP_CLEAN,
+          styles.slimStepBtn,
+          disabled && styles.slimStepBtnDisabled,
+          pressed && styles.slimStepBtnPressed,
+        ]}
+      >
+        <View pointerEvents="none" style={styles.slimStepStitch} />
+        <View style={styles.slimPlusWrap}>
+          <View style={styles.slimMinusBar} />
+          <View style={styles.slimPlusVertBar} />
+        </View>
+      </Pressable>
+
+      <View style={styles.slimVolBadge}>
+        <View pointerEvents="none" style={styles.slimVolBadgeStitch} />
         <Text testID={`${testID}-value`} style={styles.slimVolValue} numberOfLines={1}>
           {pctText}
         </Text>
@@ -140,16 +250,154 @@ const SettingsVolumeRow: React.FC<{
   );
 };
 
-/** True whenever `react-native-svg` default export is a valid React element type (always true at runtime; guards legacy Jest mocks). */
-const CAN_RENDER_LIVE_SVG_CARD =
-  typeof SvgDefault === 'function' || typeof SvgDefault === 'string';
+function isSvgNode(comp: unknown): boolean {
+  return (
+    typeof comp === 'function' ||
+    typeof comp === 'string' ||
+    (typeof comp === 'object' && comp !== null)
+  );
+}
+
+const CAN_RENDER_PREVIEW_SVG =
+  isSvgNode(Svg) && isSvgNode(Path) && isSvgNode(Circle) && isSvgNode(Polygon);
+const CAN_RENDER_FADE_SVG =
+  isSvgNode(Svg) && isSvgNode(Defs) && isSvgNode(LinearGradient) && isSvgNode(Stop) && isSvgNode(Rect);
+
+const SoundtrackFadeMask: React.FC = () => {
+  const rawId = useId();
+  const safeId = rawId.replace(/[^a-zA-Z0-9_-]/g, '');
+  if (!CAN_RENDER_FADE_SVG) return null;
+  return (
+    <View pointerEvents="none" style={styles.soundtrackFadeMask}>
+      <Svg width="100%" height="100%" viewBox="0 0 18 32" preserveAspectRatio="none">
+        <Defs>
+          <LinearGradient id={`st-fade-${safeId}`} x1="0" y1="0" x2="1" y2="0">
+            <Stop offset="0" stopColor={PAPER.cream} stopOpacity={0} />
+            <Stop offset="1" stopColor={PAPER.cream} stopOpacity={0.96} />
+          </LinearGradient>
+        </Defs>
+        <Rect x={0} y={0} width={18} height={32} fill={`url(#st-fade-${safeId})`} />
+      </Svg>
+    </View>
+  );
+};
+const HAS_PREVIEW_PATTERN = isSvgNode(Defs) && isSvgNode(Pattern) && isSvgNode(Line) && isSvgNode(Rect);
+
+/** True-tint miniature cardstock swatch for the 3-card Colorblind Mode preview (White Ivory / Pastel Mint / Deep Charcoal). */
+const ColorblindPreviewSwatch: React.FC<{
+  kind: 'white' | 'mist' | 'charcoal';
+  shapeColor: string;
+  colorblindOn: boolean;
+  cbCode: string;
+  bgCode: string;
+  bgBadgeText: string;
+}> = ({ kind, shapeColor, colorblindOn, cbCode, bgCode, bgBadgeText }) => {
+  const palette =
+    kind === 'white'
+      ? { bg: '#FAF6EE', border: '#D4C3A6', ledge: '#BFA988', badgeBg: 'rgba(58,43,32,0.08)' }
+      : kind === 'mist'
+        ? { bg: '#D9EFE9', border: '#9CC4BA', ledge: '#7BA89D', badgeBg: 'rgba(30,78,72,0.1)' }
+        : { bg: '#383130', border: '#241F1E', ledge: '#1A1615', badgeBg: 'rgba(255,248,236,0.14)' };
+
+  return (
+    <View
+      style={[
+        styles.swatchCard,
+        {
+          backgroundColor: palette.bg,
+          borderColor: palette.border,
+          borderBottomColor: palette.ledge,
+        },
+      ]}
+    >
+      {colorblindOn && (
+        <View style={styles.swatchBadgeRow}>
+          <Text
+            testID="card-colorblind-badge"
+            style={[styles.swatchBadgeText, { color: shapeColor, backgroundColor: palette.badgeBg }]}
+          >
+            {cbCode}
+          </Text>
+          <Text
+            testID="card-bg-code-badge"
+            style={[
+              styles.swatchBadgeText,
+              { color: kind === 'charcoal' ? '#FAF4E6' : bgBadgeText, backgroundColor: palette.badgeBg },
+            ]}
+          >
+            {bgCode}
+          </Text>
+        </View>
+      )}
+      {CAN_RENDER_PREVIEW_SVG ? (
+        <Svg width={66} height={28} viewBox="0 0 66 28">
+          {kind === 'mist' && HAS_PREVIEW_PATTERN && (
+            <Defs>
+              <Pattern id="cb-mint-stripe" width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(40)">
+                <Line x1="0" y1="0" x2="0" y2="4" stroke={shapeColor} strokeWidth="1.6" />
+              </Pattern>
+            </Defs>
+          )}
+          {kind === 'white' && (
+            <Circle cx={33} cy={14} r={9.5} fill={shapeColor} stroke="#C9642A" strokeWidth={0.8} />
+          )}
+          {kind === 'mist' && (
+            <>
+              <Polygon
+                points="21,4 12,24 30,24"
+                fill={HAS_PREVIEW_PATTERN ? 'url(#cb-mint-stripe)' : shapeColor}
+                stroke={shapeColor}
+                strokeWidth={1.8}
+                strokeLinejoin="round"
+              />
+              <Polygon
+                points="45,4 36,24 54,24"
+                fill={HAS_PREVIEW_PATTERN ? 'url(#cb-mint-stripe)' : shapeColor}
+                stroke={shapeColor}
+                strokeWidth={1.8}
+                strokeLinejoin="round"
+              />
+            </>
+          )}
+          {kind === 'charcoal' && (
+            <>
+              <Path
+                d="M 15 4 L 8 15 H 14 L 11 24 L 20 13 H 14 Z"
+                fill="none"
+                stroke={shapeColor}
+                strokeWidth={1.7}
+                strokeLinejoin="round"
+              />
+              <Path
+                d="M 35 4 L 28 15 H 34 L 31 24 L 40 13 H 34 Z"
+                fill="none"
+                stroke={shapeColor}
+                strokeWidth={1.7}
+                strokeLinejoin="round"
+              />
+              <Path
+                d="M 55 4 L 48 15 H 54 L 51 24 L 60 13 H 54 Z"
+                fill="none"
+                stroke={shapeColor}
+                strokeWidth={1.7}
+                strokeLinejoin="round"
+              />
+            </>
+          )}
+        </Svg>
+      ) : (
+        <View style={[styles.previewFallbackDot, { backgroundColor: shapeColor }]} />
+      )}
+    </View>
+  );
+};
 
 export { FIGHT_EFFECTS_STORAGE_KEY, FightEffectsStorage };
 
 // ─── Live 3-Card Preview Fixtures (White / Blueprint Mist / Charcoal) ───────
 
 const PREVIEW_CARDS: readonly {
-  id: string;
+  id: 'white' | 'mist' | 'charcoal';
   card: CardType;
   stockLabel: string;
   colorLabel: string;
@@ -201,9 +449,6 @@ const PREVIEW_CARDS: readonly {
     cbTag: 'D · P',
   },
 ] as const;
-
-const PREVIEW_BOARD_OVERLAY = { backgroundAttributeActive: true } as const;
-const NOOP = () => {};
 
 // ─── Shared SettingsSheet Component ─────────────────────────────────────────
 
@@ -258,7 +503,10 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
   const osReducedMotion = useReducedMotion();
   const insets = useContext(SafeAreaInsetsContext) ?? NO_INSETS;
   const { height: winH } = useWindowDimensions();
-  const maxInnerSheetH = Math.max(260, Math.floor((winH - insets.top - insets.bottom - 20) * 0.92) - 22);
+  const maxInnerSheetH = Math.max(
+    260,
+    Math.min(626, Math.floor((winH - insets.top - insets.bottom - 24) * 0.89) - 18)
+  );
   const storeConfig = getStoreConfig();
   const displayStoreVersion = storeConfig.storeVersion;
   const displayBuildVersion = storeConfig.buildVersion ?? BUILD_VERSION;
@@ -587,12 +835,46 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
               innerStyle={[styles.frameInner, { maxHeight: maxInnerSheetH }]}
             >
               <PaperTextureLayer tone="cream" opacity={0.55} />
-              <ScallopedHeader
-                tone="teal"
-                title="SETTINGS"
-                usePaperTitle
-                icon="lorc/gear-hammer"
-                rightSlot={
+              {/* Straight stitched emerald pine-teal cloth header banner (#1B6B62) */}
+              <View style={styles.clothHeader}>
+                <PaperTextureLayer tone="felt" opacity={0.34} />
+                <View pointerEvents="none" style={styles.clothHeaderStitch} />
+                <View style={styles.headerLeftGroup}>
+                  <CraftIcon name="gear" size={26} sticker />
+                  <PaperTitle
+                    text="SETTINGS"
+                    size={22}
+                    align="left"
+                    color="#124E47"
+                    outlineColor={PAPER.stickerWhite}
+                    extrudeColor="#0A302B"
+                    outlineWidth={2.8}
+                    extrudeDepth={2}
+                    style={styles.headerTitlePaper}
+                  />
+                </View>
+                <View style={styles.closeSlotWrap}>
+                  {Svg && Path ? (
+                    <>
+                      <View pointerEvents="none" style={styles.headerSparkleTopLeft}>
+                        <Svg width={10} height={10} viewBox="0 0 12 12">
+                          <Path
+                            d="M 6 0.6 Q 6.8 5.2 11.4 6 Q 6.8 6.8 6 11.4 Q 5.2 6.8 0.6 6 Q 5.2 5.2 6 0.6 Z"
+                            fill={PAPER.stickerWhite}
+                          />
+                        </Svg>
+                      </View>
+                      <View pointerEvents="none" style={styles.headerSparkleBottomRight}>
+                        <Svg width={7} height={7} viewBox="0 0 12 12">
+                          <Path
+                            d="M 6 0.8 Q 6.9 5.1 11.2 6 Q 6.9 6.9 6 11.2 Q 5.1 6.9 0.8 6 Q 5.1 5.1 6 0.8 Z"
+                            fill={PAPER.stickerWhite}
+                            fillOpacity={0.9}
+                          />
+                        </Svg>
+                      </View>
+                    </>
+                  ) : null}
                   <TouchableOpacity
                     testID="options-close"
                     onPress={onClose}
@@ -600,22 +882,24 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
                     accessibilityLabel="Close Settings"
                     style={styles.closeButton}
                   >
-                    <View pointerEvents="none" style={styles.closeButtonStitch} />
-                    {Svg && Path ? (
-                      <Svg width={15} height={15} viewBox="0 0 16 16">
-                        <Path
-                          d="M3.5 3.5L12.5 12.5M12.5 3.5L3.5 12.5"
-                          stroke={PAPER.cream}
-                          strokeWidth={2.4}
-                          strokeLinecap="round"
-                        />
-                      </Svg>
-                    ) : (
-                      <Text style={styles.closeFallbackText}>X</Text>
-                    )}
+                    <View style={styles.closeBadgeInner}>
+                      <View pointerEvents="none" style={styles.closeButtonStitch} />
+                      {Svg && Path ? (
+                        <Svg width={12} height={12} viewBox="0 0 16 16">
+                          <Path
+                            d="M3.5 3.5L12.5 12.5M12.5 3.5L3.5 12.5"
+                            stroke={PAPER.cream}
+                            strokeWidth={2.5}
+                            strokeLinecap="round"
+                          />
+                        </Svg>
+                      ) : (
+                        <Text style={styles.closeFallbackText}>X</Text>
+                      )}
+                    </View>
                   </TouchableOpacity>
-                }
-              />
+                </View>
+              </View>
 
               <Animated.View style={[{ flexShrink: 1, minHeight: 0 }, contentStyle]}>
               <ScrollView
@@ -761,63 +1045,82 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
               {/* Compact Horizontal Soundtrack Strip */}
               <View style={styles.soundtrackSection} testID="settings-soundtrack-section">
                 <View style={styles.soundtrackHeader}>
-                  <Icon name="delapouite/harp" size={14} color={COLORS.slateCharcoal} noShadow />
+                  <Icon name="delapouite/harp" size={14} color="#176057" noShadow />
                   <Text style={styles.soundtrackHeading} numberOfLines={1}>
                     SOUNDTRACK
                   </Text>
                 </View>
-                <ScrollView
-                  horizontal
-                  showsHorizontalScrollIndicator={false}
-                  contentContainerStyle={styles.soundtrackChipRow}
-                >
-                  {SONG_IDS.map((id, idx) => {
-                    const meta = SONG_CATALOG[id];
-                    const selected = audioSnap.draft.soundtrack.activeSong === id;
-                    const paperTone = SOUNDTRACK_PAPER_TONES[idx % SOUNDTRACK_PAPER_TONES.length];
-                    return (
-                      <TouchableOpacity
-                        key={id}
-                        testID={`settings-song-${id}`}
-                        accessibilityRole="button"
-                        accessibilityState={{ selected }}
-                        accessibilityLabel={`${meta.title}, ${meta.bpm} BPM, ${meta.genre}`}
-                        onPress={() => handleSelectSong(id)}
-                        style={[
-                          styles.songChip,
-                          !selected && {
-                            backgroundColor: paperTone.bg,
-                            borderColor: paperTone.border,
-                          },
-                          selected && styles.songChipSelected,
-                        ]}
-                      >
-                        <View
-                          pointerEvents="none"
-                          style={[styles.songChipStitch, selected && styles.songChipStitchSelected]}
-                        />
-                        <View
+                <View style={styles.soundtrackScrollWrap}>
+                  <ScrollView
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    contentContainerStyle={styles.soundtrackChipRow}
+                  >
+                    {SONG_IDS.map((id, idx) => {
+                      const meta = SONG_CATALOG[id];
+                      const selected = audioSnap.draft.soundtrack.activeSong === id;
+                      const paperTone = SOUNDTRACK_PAPER_TONES[idx % SOUNDTRACK_PAPER_TONES.length];
+                      return (
+                        <TouchableOpacity
+                          key={id}
+                          testID={`settings-song-${id}`}
+                          accessibilityRole="button"
+                          accessibilityState={{ selected }}
+                          accessibilityLabel={`${meta.title}, ${meta.bpm} BPM, ${meta.genre}`}
+                          onPress={() => handleSelectSong(id)}
                           style={[
-                            styles.songDot,
-                            { backgroundColor: meta.accentHex },
-                            selected && styles.songDotSelected,
+                            styles.songChip,
+                            !selected && {
+                              backgroundColor: paperTone.bg,
+                              borderColor: paperTone.border,
+                            },
+                            selected && styles.songChipSelected,
                           ]}
-                        />
-                        <Text
-                          style={[styles.songChipTitle, selected && styles.songChipTitleSelected]}
-                          numberOfLines={1}
                         >
-                          {meta.title}
-                        </Text>
-                      </TouchableOpacity>
-                    );
-                  })}
-                </ScrollView>
+                          <View
+                            pointerEvents="none"
+                            style={[styles.songChipStitch, selected && styles.songChipStitchSelected]}
+                          />
+                          <View
+                            style={[
+                              styles.songDot,
+                              { backgroundColor: meta.accentHex },
+                              selected && styles.songDotSelected,
+                            ]}
+                          />
+                          <Text
+                            style={[styles.songChipTitle, selected && styles.songChipTitleSelected]}
+                            numberOfLines={1}
+                          >
+                            {meta.title}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </ScrollView>
+                  <SoundtrackFadeMask />
+                </View>
               </View>
 
               {/* ─── Visual Comfort & Accessibility (surfaced above the fold!) ─── */}
               <View style={styles.sectionDivider} />
-              <Text style={styles.groupHeading}>VISUAL COMFORT</Text>
+              <View style={styles.groupHeadingRow}>
+                <Text style={styles.groupHeading}>VISUAL COMFORT</Text>
+                {Svg && Path ? (
+                  <View pointerEvents="none" style={styles.headingSparkles}>
+                    <Svg width={15} height={14} viewBox="0 0 15 14">
+                      <Path
+                        d="M 5 1 Q 5.6 4.4 9 5 Q 5.6 5.6 5 9 Q 4.4 5.6 1 5 Q 4.4 4.4 5 1 Z"
+                        fill="#B9A68B"
+                      />
+                      <Path
+                        d="M 11.5 6.2 Q 11.9 8.6 14.3 9 Q 11.9 9.4 11.5 11.8 Q 11.1 9.4 8.7 9 Q 11.1 8.6 11.5 6.2 Z"
+                        fill="#CBB99F"
+                      />
+                    </Svg>
+                  </View>
+                ) : null}
+              </View>
 
               <View style={styles.settingRow}>
                 <View style={styles.settingLabel}>
@@ -841,6 +1144,10 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
                   ]}
                   onPress={handleToggleEffects}
                 >
+                  <View
+                    pointerEvents="none"
+                    style={[styles.chipStitch, effectiveEffectsOn ? styles.chipStitchLight : styles.chipStitchDark]}
+                  />
                   <Text
                     style={[
                       styles.toggleButtonText,
@@ -875,6 +1182,10 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
                   ]}
                   onPress={handleToggleDopamineMax}
                 >
+                  <View
+                    pointerEvents="none"
+                    style={[styles.chipStitch, dopamineMaxEnabled ? styles.chipStitchLight : styles.chipStitchDark]}
+                  />
                   <Text
                     style={[
                       styles.toggleButtonText,
@@ -987,49 +1298,32 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
                 </View>
 
                 <View style={styles.previewStrip} testID="settings-colorblind-preview">
-                  <CardBoardProvider overlay={PREVIEW_BOARD_OVERLAY} clockMs={null}>
-                    <View style={styles.previewCardsRow}>
-                      {PREVIEW_CARDS.map(item => {
-                        const shapeHex = cardColorHex(item.card.color, item.card.background, colorblindOn);
-                        const bgHex = getCardStockBackground(item.card.background);
-                        const bgMeta = cardBgPatternMeta(item.card.background, colorblindOn);
-                        const cbCode = cardColorCode(item.card.color, colorblindOn);
-                        return (
-                          <View key={item.id} style={styles.previewCardCol}>
-                            <View style={styles.previewCardFrame} pointerEvents="none">
-                              {CAN_RENDER_LIVE_SVG_CARD ? (
-                                <Card card={item.card} onClick={NOOP} disabled />
-                              ) : (
-                                <View
-                                  style={[
-                                    styles.previewFallbackCard,
-                                    { backgroundColor: bgHex },
-                                  ]}
-                                >
-                                  {colorblindOn && (
-                                    <View style={styles.previewFallbackBadgeRow}>
-                                      <Text style={[styles.previewFallbackBadge, { color: shapeHex }]}>
-                                        {cbCode}
-                                      </Text>
-                                      <Text style={[styles.previewFallbackBadge, { color: bgMeta.badgeText }]}>
-                                        {bgMeta.code}
-                                      </Text>
-                                    </View>
-                                  )}
-                                  <View style={[styles.previewFallbackDot, { backgroundColor: shapeHex }]} />
-                                </View>
-                              )}
-                            </View>
-                            <Text style={styles.previewCaption}>
-                              {colorblindOn
-                                ? item.cbTag
-                                : `${item.stockLabel} · ${item.colorLabel}`}
-                            </Text>
+                  <View style={styles.previewCardsRow}>
+                    {PREVIEW_CARDS.map(item => {
+                      const shapeHex = cardColorHex(item.card.color, item.card.background, colorblindOn);
+                      const bgMeta = cardBgPatternMeta(item.card.background, colorblindOn);
+                      const cbCode = cardColorCode(item.card.color, colorblindOn);
+                      return (
+                        <View key={item.id} style={styles.previewCardCol}>
+                          <View style={styles.previewCardFrame} pointerEvents="none">
+                            <ColorblindPreviewSwatch
+                              kind={item.id}
+                              shapeColor={shapeHex}
+                              colorblindOn={colorblindOn}
+                              cbCode={cbCode}
+                              bgCode={bgMeta.code}
+                              bgBadgeText={bgMeta.badgeText}
+                            />
                           </View>
-                        );
-                      })}
-                    </View>
-                  </CardBoardProvider>
+                          <Text style={styles.previewCaption} numberOfLines={1}>
+                            {colorblindOn
+                              ? item.cbTag
+                              : `${item.stockLabel} · ${item.colorLabel}`}
+                          </Text>
+                        </View>
+                      );
+                    })}
+                  </View>
                 </View>
               </View>
 
@@ -1669,14 +1963,19 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
             </ScrollView>
 
               <View style={styles.doneBar}>
-                <StitchedButton
+                <TouchableOpacity
                   testID="options-done"
-                  variant="gold"
-                  size="md"
-                  fullWidth
-                  label="DONE"
                   onPress={onClose}
-                />
+                  activeOpacity={0.86}
+                  accessibilityRole="button"
+                  accessibilityLabel="Done"
+                  style={[styles.doneSunnyBtn, PAPER_SHADOW.md]}
+                >
+                  <PaperTextureLayer tone="cream" opacity={0.18} blendMode="multiply" borderRadius={11} />
+                  <View pointerEvents="none" style={styles.doneSunnyTopRim} />
+                  <View pointerEvents="none" style={styles.doneSunnyStitch} />
+                  <Text style={styles.doneSunnyText}>DONE</Text>
+                </TouchableOpacity>
               </View>
               </Animated.View>
             </CorrugatedFrame>
@@ -1968,46 +2267,114 @@ const styles = StyleSheet.create({
     flexShrink: 1,
     minHeight: 0,
   },
-  closeButton: {
+  clothHeader: {
     position: 'relative',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+    backgroundColor: '#1B6B62',
+    borderBottomWidth: 2,
+    borderBottomColor: '#13544D',
+    overflow: 'hidden',
+  },
+  clothHeaderStitch: {
+    position: 'absolute',
+    top: 4,
+    right: 4,
+    bottom: 4,
+    left: 4,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: '#B5DFD9',
+    zIndex: 2,
+  },
+  headerLeftGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    zIndex: 4,
+  },
+  headerTitlePaper: {
+    paddingVertical: 0,
+    paddingHorizontal: 0,
+  },
+  closeSlotWrap: {
+    position: 'relative',
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 4,
+  },
+  headerSparkleTopLeft: {
+    position: 'absolute',
+    top: -3,
+    left: -12,
+    zIndex: 4,
+  },
+  headerSparkleBottomRight: {
+    position: 'absolute',
+    bottom: -3,
+    right: -4,
+    zIndex: 4,
+  },
+  closeButton: {
     minWidth: 44,
     minHeight: 44,
-    borderRadius: 22,
-    backgroundColor: PAPER.walnut,
-    borderWidth: 2,
-    borderColor: PAPER.cream,
+    margin: -7,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  closeBadgeInner: {
+    position: 'relative',
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: '#383130',
+    borderWidth: 1.5,
+    borderColor: '#ECE2D0',
     justifyContent: 'center',
     alignItems: 'center',
     ...PAPER_SHADOW.sm,
   },
   closeButtonStitch: {
     position: 'absolute',
-    top: 3,
-    right: 3,
-    bottom: 3,
-    left: 3,
-    borderRadius: 19,
+    top: 2.5,
+    right: 2.5,
+    bottom: 2.5,
+    left: 2.5,
+    borderRadius: 12.5,
     borderWidth: 1,
     borderStyle: 'dashed',
-    borderColor: PAPER.stitchLight,
+    borderColor: 'rgba(250, 244, 230, 0.55)',
   },
   closeFallbackText: {
     fontFamily: DISPLAY_FONT,
-    fontSize: 14,
+    fontSize: 13,
     fontWeight: '900',
     color: PAPER.cream,
   },
   content: {
-    paddingHorizontal: 15,
-    paddingVertical: 7,
+    paddingHorizontal: 14,
+    paddingTop: 6,
+    paddingBottom: 10,
+  },
+  groupHeadingRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  headingSparkles: {
+    marginTop: 2,
   },
   groupHeading: {
     fontFamily: DISPLAY_FONT,
-    fontSize: 11,
+    fontSize: 10.5,
     fontWeight: '900',
     letterSpacing: 1.1,
-    color: PAPER.teal,
-    marginTop: 6,
+    color: '#176057',
+    marginTop: 5,
     marginBottom: 4,
   },
   groupHeadingFirst: {
@@ -2020,22 +2387,22 @@ const styles = StyleSheet.create({
   },
   quickToggleGrid: {
     flexDirection: 'row',
-    gap: 8,
-    marginBottom: 5,
+    gap: 7,
+    marginBottom: 4,
   },
   quickToggleChip: {
     position: 'relative',
     flex: 1,
-    minHeight: 34,
+    minHeight: 32,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
-    borderRadius: 10,
+    gap: 5,
+    borderRadius: 9,
     borderWidth: 1.5,
     borderBottomWidth: 3,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
+    paddingHorizontal: 7,
+    paddingVertical: 3,
     ...PAPER_SHADOW.sm,
   },
   chipStitch: {
@@ -2057,7 +2424,7 @@ const styles = StyleSheet.create({
   quickToggleLabel: {
     flexShrink: 1,
     fontFamily: DISPLAY_FONT,
-    fontSize: 12.5,
+    fontSize: 12,
     fontWeight: '800',
   },
   volumeSection: {
@@ -2068,36 +2435,148 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    minHeight: 30,
+    minHeight: 26,
   },
   slimVolDisabled: {
     opacity: 0.45,
   },
-  paperSliderFlex: {
-    flex: 1,
-    minWidth: 0,
+  slimVolLabel: {
+    width: 68,
+    flexShrink: 0,
+    fontFamily: BODY_FONT,
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: PAPER.ink,
   },
-  volTicketBadge: {
-    minWidth: 44,
-    paddingHorizontal: 6,
-    paddingVertical: 4,
-    borderRadius: 6,
-    backgroundColor: PAPER.creamDeep,
-    borderWidth: 1,
-    borderColor: '#D6C6AC',
+  slimStepBtn: {
+    position: 'relative',
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: PAPER.cream,
+    borderWidth: 1.25,
+    borderColor: '#BCA37F',
+    alignItems: 'center',
+    justifyContent: 'center',
+    ...PAPER_SHADOW.sm,
+  },
+  slimStepBtnDisabled: {
+    opacity: 0.42,
+  },
+  slimStepBtnPressed: {
+    transform: [{ scale: 0.93 }],
+  },
+  slimStepStitch: {
+    position: 'absolute',
+    top: 2,
+    right: 2,
+    bottom: 2,
+    left: 2,
+    borderRadius: 9,
+    borderWidth: 0.9,
+    borderStyle: 'dashed',
+    borderColor: 'rgba(122, 92, 54, 0.35)',
+  },
+  slimMinusBar: {
+    width: 8,
+    height: 1.8,
+    borderRadius: 1,
+    backgroundColor: PAPER.ink,
+  },
+  slimPlusWrap: {
+    width: 8,
+    height: 8,
     alignItems: 'center',
     justifyContent: 'center',
   },
+  slimPlusVertBar: {
+    position: 'absolute',
+    width: 1.8,
+    height: 8,
+    borderRadius: 1,
+    backgroundColor: PAPER.ink,
+  },
+  slimTrackTouch: {
+    flex: 1,
+    height: 24,
+    justifyContent: 'center',
+    position: 'relative',
+  },
+  slimTrackOuter: {
+    height: 6,
+    borderRadius: 999,
+    backgroundColor: '#E6DAC4',
+    borderWidth: 1,
+    borderColor: '#C5B08F',
+    overflow: 'hidden',
+    position: 'relative',
+  },
+  slimTrackFill: {
+    height: '100%',
+    borderRadius: 999,
+    backgroundColor: '#C9A777',
+  },
+  slimTrackStitch: {
+    position: 'absolute',
+    top: 1,
+    right: 2,
+    bottom: 1,
+    left: 2,
+    borderRadius: 999,
+    borderWidth: 0.75,
+    borderStyle: 'dashed',
+    borderColor: 'rgba(92, 68, 44, 0.36)',
+  },
+  slimKnobOuter: {
+    position: 'absolute',
+    backgroundColor: PAPER.cream,
+    borderWidth: 1.5,
+    borderColor: '#9E7F56',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  slimKnobBrass: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: '#D6A445',
+    borderWidth: 1,
+    borderColor: '#9A6F1C',
+  },
+  slimVolBadge: {
+    position: 'relative',
+    minWidth: 42,
+    paddingHorizontal: 5,
+    paddingVertical: 2,
+    borderRadius: 6,
+    backgroundColor: '#EFE4CE',
+    borderWidth: 1,
+    borderColor: '#CCB696',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  slimVolBadgeStitch: {
+    position: 'absolute',
+    top: 1.5,
+    right: 1.5,
+    bottom: 1.5,
+    left: 1.5,
+    borderRadius: 4.5,
+    borderWidth: 0.7,
+    borderStyle: 'dashed',
+    borderColor: 'rgba(122, 92, 54, 0.3)',
+  },
   slimVolValue: {
+    flexShrink: 1,
     textAlign: 'center',
-    fontFamily: MONO_FONT,
+    fontFamily: BODY_FONT,
     fontVariant: ['tabular-nums'],
-    fontSize: 11.5,
+    fontSize: 11,
     fontWeight: '800',
     color: PAPER.ink,
   },
   soundtrackSection: {
-    marginTop: 5,
+    marginTop: 4,
     gap: 3,
   },
   soundtrackHeader: {
@@ -2108,43 +2587,54 @@ const styles = StyleSheet.create({
   soundtrackHeading: {
     flexShrink: 1,
     fontFamily: DISPLAY_FONT,
-    fontSize: 11,
+    fontSize: 10.5,
     fontWeight: '900',
     letterSpacing: 0.9,
-    color: PAPER.teal,
+    color: '#176057',
+  },
+  soundtrackScrollWrap: {
+    position: 'relative',
+  },
+  soundtrackFadeMask: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    width: 18,
   },
   soundtrackChipRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: 5,
     paddingVertical: 1,
+    paddingRight: 16,
   },
   songChip: {
     position: 'relative',
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    minHeight: 31,
-    paddingHorizontal: 11,
-    paddingVertical: 4,
+    gap: 5,
+    minHeight: 27,
+    paddingHorizontal: 9,
+    paddingVertical: 3,
     borderRadius: 999,
-    borderWidth: 1.5,
+    borderWidth: 1.25,
     borderColor: '#D4C3A8',
     backgroundColor: PAPER.cream,
     ...PAPER_SHADOW.sm,
   },
   songChipSelected: {
-    backgroundColor: PAPER.teal,
-    borderColor: PAPER.tealDark,
+    backgroundColor: '#1B6B62',
+    borderColor: '#124D46',
   },
   songChipStitch: {
     position: 'absolute',
-    top: 2.5,
-    right: 2.5,
-    bottom: 2.5,
-    left: 2.5,
+    top: 2,
+    right: 2,
+    bottom: 2,
+    left: 2,
     borderRadius: 999,
-    borderWidth: 1,
+    borderWidth: 0.9,
     borderStyle: 'dashed',
     borderColor: PAPER.stitchDark,
   },
@@ -2152,9 +2642,9 @@ const styles = StyleSheet.create({
     borderColor: PAPER.stitchLight,
   },
   songDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
+    width: 7,
+    height: 7,
+    borderRadius: 3.5,
     flexShrink: 0,
   },
   songDotSelected: {
@@ -2164,7 +2654,7 @@ const styles = StyleSheet.create({
   songChipTitle: {
     flexShrink: 1,
     fontFamily: BODY_FONT,
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: '800',
     color: PAPER.ink,
   },
@@ -2173,7 +2663,7 @@ const styles = StyleSheet.create({
   },
   comfortChipsRow: {
     flexDirection: 'row',
-    gap: 8,
+    gap: 7,
     paddingVertical: 4,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: 'rgba(92, 68, 44, 0.2)',
@@ -2181,16 +2671,16 @@ const styles = StyleSheet.create({
   comfortHalfChip: {
     position: 'relative',
     flex: 1,
-    minHeight: 33,
+    minHeight: 32,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
-    borderRadius: 10,
+    gap: 5,
+    borderRadius: 9,
     borderWidth: 1.5,
     borderBottomWidth: 3,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
     ...PAPER_SHADOW.sm,
   },
   settingRow: {
@@ -2207,7 +2697,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     gap: 10,
-    paddingVertical: 3,
+    paddingVertical: 2,
   },
   studioLaunchButton: {
     backgroundColor: PAPER.creamDeep,
@@ -2225,7 +2715,7 @@ const styles = StyleSheet.create({
     minWidth: 0,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    gap: 9,
   },
   labelCol: {
     flex: 1,
@@ -2234,73 +2724,85 @@ const styles = StyleSheet.create({
   settingText: {
     fontFamily: DISPLAY_FONT,
     flexShrink: 1,
-    fontSize: 14,
+    fontSize: 13.5,
     fontWeight: '800',
     color: PAPER.ink,
   },
   settingSubtext: {
     fontFamily: BODY_FONT,
     flexShrink: 1,
-    fontSize: 11,
-    fontWeight: '500',
-    color: PAPER.inkMuted,
+    fontSize: 10.5,
+    fontWeight: '600',
+    color: '#4A382B',
     marginTop: 1,
   },
   colorblindBlock: {
-    paddingVertical: 4,
+    paddingTop: 4,
+    paddingBottom: 14,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: 'rgba(92, 68, 44, 0.2)',
-    gap: 4,
+    gap: 5,
   },
   previewStrip: {
-    backgroundColor: PAPER.creamDeep,
-    borderRadius: 12,
+    backgroundColor: '#EADAC0',
+    borderRadius: 11,
     borderWidth: 1.25,
-    borderColor: '#D6C6AC',
-    padding: 5,
+    borderColor: '#CEB896',
+    paddingHorizontal: 7,
+    paddingVertical: 6,
   },
   previewCardsRow: {
     flexDirection: 'row',
-    gap: 8,
+    gap: 7,
   },
   previewCardCol: {
     flex: 1,
     minWidth: 0,
     alignItems: 'center',
-    gap: 2,
+    gap: 4,
   },
   previewCardFrame: {
     width: '100%',
-    height: 46,
+    height: 44,
   },
-  previewFallbackCard: {
+  swatchCard: {
+    position: 'relative',
     flex: 1,
-    borderRadius: RADIUS.module,
+    borderRadius: 9,
     borderWidth: 1.5,
-    borderColor: COLORS.slateCharcoal,
+    borderBottomWidth: 4,
     alignItems: 'center',
     justifyContent: 'center',
-    padding: 4,
-    gap: 4,
+    paddingHorizontal: 4,
+    ...PAPER_SHADOW.md,
   },
-  previewFallbackBadgeRow: {
+  swatchBadgeRow: {
+    position: 'absolute',
+    top: 2,
+    left: 3,
+    right: 3,
     flexDirection: 'row',
-    gap: 4,
+    justifyContent: 'space-between',
+    zIndex: 3,
   },
-  previewFallbackBadge: {
-    fontSize: 11,
+  swatchBadgeText: {
+    fontFamily: DISPLAY_FONT,
+    fontSize: 9,
     fontWeight: '900',
+    paddingHorizontal: 3,
+    borderRadius: 3,
+    overflow: 'hidden',
   },
   previewFallbackDot: {
-    width: 20,
-    height: 20,
-    borderRadius: 10,
+    width: 18,
+    height: 18,
+    borderRadius: 9,
   },
   previewCaption: {
     fontFamily: BODY_FONT,
     fontSize: 11,
-    fontWeight: '700',
-    color: COLORS.slateCharcoal,
+    fontWeight: '800',
+    color: PAPER.ink,
     textAlign: 'center',
   },
   segmentedGroup: {
@@ -2319,7 +2821,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   segmentBtnOn: {
-    backgroundColor: COLORS.tealSurface,
+    backgroundColor: '#1B6B62',
   },
   segmentBtnOff: {
     backgroundColor: 'transparent',
@@ -2330,10 +2832,11 @@ const styles = StyleSheet.create({
     fontWeight: '800',
   },
   toggleButton: {
-    paddingHorizontal: 14,
-    minHeight: 34,
-    minWidth: 64,
-    borderRadius: 10,
+    position: 'relative',
+    paddingHorizontal: 13,
+    minHeight: 30,
+    minWidth: 58,
+    borderRadius: 9,
     borderWidth: 1.5,
     borderBottomWidth: 3,
     alignItems: 'center',
@@ -2341,8 +2844,8 @@ const styles = StyleSheet.create({
     ...PAPER_SHADOW.sm,
   },
   toggleButtonOn: {
-    backgroundColor: PAPER.teal,
-    borderColor: PAPER.tealDark,
+    backgroundColor: '#1B6B62',
+    borderColor: '#124D46',
   },
   toggleButtonOff: {
     backgroundColor: PAPER.creamDeep,
@@ -2563,8 +3066,50 @@ const styles = StyleSheet.create({
   },
   doneBar: {
     paddingHorizontal: 14,
-    paddingTop: 6,
-    paddingBottom: 12,
+    paddingTop: 8,
+    paddingBottom: 10,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: 'rgba(92, 68, 44, 0.16)',
+  },
+  doneSunnyBtn: {
+    position: 'relative',
+    width: '100%',
+    minHeight: 44,
+    borderRadius: 11,
+    backgroundColor: '#F2C547',
+    borderWidth: 1.75,
+    borderBottomWidth: 3.5,
+    borderColor: '#C5921E',
+    borderBottomColor: '#9E7012',
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  doneSunnyTopRim: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 1.5,
+    backgroundColor: 'rgba(255, 248, 212, 0.55)',
+  },
+  doneSunnyStitch: {
+    position: 'absolute',
+    top: 3.5,
+    right: 3.5,
+    bottom: 3.5,
+    left: 3.5,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: 'rgba(116, 79, 14, 0.52)',
+  },
+  doneSunnyText: {
+    fontFamily: DISPLAY_FONT,
+    fontSize: 15,
+    fontWeight: '900',
+    letterSpacing: 1.1,
+    color: PAPER.ink,
   },
 });
 
