@@ -28,6 +28,13 @@ import { formatParryCounterMeta, formatShapeName } from '@/utils/cardVisuals';
 import { isValidCombination } from '@/utils/gameUtils';
 import type { AdventureSave, FeatureFlag, LevelDef, ParryState, RunState } from './types';
 import { allSets, countDifferentAttributes, isAllUniqueMatch, isRainbowMatch, isSelectable } from './engine/sets';
+import { isCardCrackedSticky } from './engine/cardPredicates';
+import {
+  matchesTutorialPattern,
+  OPENING_TUTORIAL_TARGETS,
+  tutorialMissingPattern,
+  type TutorialPattern,
+} from './engine/openingTutorial';
 import { isInPerfectWindow } from './engine/parry';
 import { mainIndexOf, getLevel, MAIN_LEVELS } from './data/levels';
 import { worldNumber } from './data/biomes';
@@ -442,7 +449,7 @@ export const predictThirdCard = (
     pills.push({ attr, status: 'hint', label: `${ATTR_TITLE[attr]}: ${how} → ${shownTarget}`, detail: `${shownTarget} (${how})`, brief: `${shownTarget}` });
   }
 
-  // "an orange bolt", "2 blue circles"
+  // "an orange bolt", "2 blue circles", "an orange circle" (on 1-feature color board)
   const num = needed.number as CardNumber | undefined;
   const shade = needed.shading as Shading | undefined;
   const col = needed.color as Color | undefined;
@@ -451,6 +458,7 @@ export const predictThirdCard = (
   if (shade) words.push(shade);
   if (col) words.push(cardColorLabel(col, colorblind));
   if (shp) words.push(shapeWord(shp, Boolean(num && num > 1)));
+  else if (col && a.shape === b.shape) words.push(shapeWord(a.shape, Boolean(num && num > 1)));
   const core = words.join(' ') || 'matching card';
   const neededSummary = num ? `${num} ${core}` : /^[aeiou]/i.test(core) ? `an ${core}` : `a ${core}`;
 
@@ -754,9 +762,10 @@ export const computeLiveGuidance = (
     const missing = !pred.existsOnBoard;
     let message: string;
     if (missing) {
-      message = pred.identicalPair
-        ? 'Identical pair! Swap one card.'
-        : `No ${pred.neededSummary.replace(/^an? /, '')} out there. Swap one!`;
+      message =
+        pred.identicalPair && run.attributes.length > 1
+          ? 'Identical pair! Swap one card.'
+          : `No ${pred.neededSummary.replace(/^an? /, '')} out there. Swap one!`;
     } else if (run.level.introduces === 'rainbow' && pred.pills.some(p => p.attr === 'color' && p.label.includes('different'))) {
       const rainbowMsg = `Rainbow Match! Find ${pred.neededSummary}!`;
       message = rainbowMsg.length <= 60 ? rainbowMsg : `Find ${pred.neededSummary}!`;
@@ -775,7 +784,246 @@ export const computeLiveGuidance = (
     };
   };
 
-  // ── 1-1: the walk-through ────────────────────────────────────────────────
+  // ── 1-1: guided 4-phase live tutorial (Color -> Shape -> Combine -> Blast Powder) ──
+  if (first && run.openingTutorial) {
+    const t = run.openingTutorial;
+    const findPatternSet = (pattern: TutorialPattern | null): Card[] | null =>
+      pattern ? (sets.find(s => matchesTutorialPattern(s, run.attributes, pattern)) ?? null) : null;
+
+    if (run.replacing.length > 0 && run.matches > 0) {
+      const leaving = run.board.filter(c => run.replacing.includes(c.id));
+      let cheerMsg = voice.cheer;
+      if (t.pendingPhase === 'shape') {
+        cheerMsg = 'Awesome! You got Color — now let’s try Shape!';
+      } else if (t.pendingPhase === 'combine') {
+        cheerMsg = 'Great! You got Shape — now let’s combine both!';
+      } else if (t.pendingPhase === 'weapon') {
+        cheerMsg = 'You’ve got it! Time for your first weapon!';
+      } else if (t.phase === 'color') {
+        const same = leaving.length === 3 && new Set(leaving.map(c => c.color)).size === 1;
+        cheerMsg = same ? 'Nice! All the same color!' : 'Nice! All different colors!';
+      } else if (t.phase === 'shape') {
+        const same = leaving.length === 3 && new Set(leaving.map(c => c.shape)).size === 1;
+        cheerMsg = same ? 'Nice! All the same shape!' : 'Nice! All different shapes!';
+      } else if (t.phase === 'combine') {
+        const look = lookOf(leaving, run.attributes);
+        cheerMsg =
+          look === 'different'
+            ? 'All different colors & shapes — both pass!'
+            : look === 'shape'
+              ? 'Same shape, all different colors — both pass!'
+              : look === 'color'
+                ? 'Same color, all different shapes — both pass!'
+                : 'Great match!';
+      } else if (t.phase === 'weapon') {
+        if (t.firstBlastLanded && !t.breakdownInspected && run.lastSetIgnition) {
+          cheerMsg = `BOOM! ${run.lastSetIgnition.turnDamage} damage instead of 6!`;
+        } else {
+          cheerMsg = `${voice.cheer}`;
+        }
+      }
+      return {
+        glowIds: [],
+        dimIds: [],
+        dimOpacity: 1,
+        message: cheerMsg,
+        mood: 'victory',
+        kind: 'cheer',
+        pills: checksOfSet(leaving, run.attributes, colorblind),
+      };
+    }
+
+    if (sets.length === 0) return null;
+
+    if (mistakeNote && selectedCount === 0) {
+      const missing = tutorialMissingPattern(t);
+      const target = findPatternSet(missing) ?? helpfulSet(run, sets, []) ?? sets[0];
+      return {
+        glowIds: target.map(c => c.id),
+        dimIds: [],
+        dimOpacity: 1,
+        message: `${mistakeNote} Try these!`,
+        mood: 'anticipation',
+        kind: 'mistake',
+        pills: mistakePills,
+      };
+    }
+
+    const pair = pairHelp(true);
+    if (pair) return pair;
+
+    const missing = tutorialMissingPattern(t);
+    if (assist > 0) {
+      const target = findPatternSet(missing) ?? helpfulSet(run, sets, selectedCards) ?? sets[0];
+      if (target) {
+        const glowIds = target.map(c => c.id);
+        return {
+          glowIds,
+          dimIds: [],
+          dimOpacity: 1,
+          message: RESCUE_LINES[2],
+          mood: 'curious',
+          kind: 'rescue',
+          pills: evaluateTripleTraits(target, run.attributes, colorblind),
+        };
+      }
+      return rescue(3);
+    }
+
+    if (t.phase === 'color') {
+      if (t.phaseMatches === 0) {
+        return {
+          glowIds: [],
+          dimIds: [],
+          dimOpacity: 1,
+          message: 'Pick 3 circles: all the same color, or all different!',
+          mood: 'curious',
+          kind: 'lesson',
+        };
+      }
+      if (t.phaseMatches >= 2 && missing) {
+        const target = t.phaseMatches >= OPENING_TUTORIAL_TARGETS.colorMinMatches ? findPatternSet(missing) : null;
+        return {
+          glowIds: target ? target.map(c => c.id) : [],
+          dimIds: [],
+          dimOpacity: 1,
+          message: missing === 'diff' ? 'Now try 3 all different colors!' : 'Now try 3 all the same color!',
+          mood: 'curious',
+          kind: 'lesson',
+          pills: target ? evaluateTripleTraits(target, run.attributes, colorblind) : undefined,
+        };
+      }
+      const left = Math.max(1, OPENING_TUTORIAL_TARGETS.colorMinMatches - t.phaseMatches);
+      return {
+        glowIds: [],
+        dimIds: [],
+        dimOpacity: 1,
+        message:
+          t.colorSame && t.colorDiff
+            ? `You did both! ${left === 1 ? '1 more color match!' : `${left} more color matches!`}`
+            : 'Great! Match 3 more — all same or all different!',
+        mood: 'victory',
+        kind: 'lesson',
+      };
+    }
+
+    if (t.phase === 'shape') {
+      if (t.phaseMatches === 0) {
+        return {
+          glowIds: [],
+          dimIds: [],
+          dimOpacity: 1,
+          message: 'New feature: Shape! All the same shape, or all different.',
+          mood: 'curious',
+          kind: 'lesson',
+        };
+      }
+      if (t.phaseMatches >= 2 && missing) {
+        const target = t.phaseMatches >= OPENING_TUTORIAL_TARGETS.shapeMinMatches ? findPatternSet(missing) : null;
+        return {
+          glowIds: target ? target.map(c => c.id) : [],
+          dimIds: [],
+          dimOpacity: 1,
+          message: missing === 'diff' ? 'Now try 3 all different shapes!' : 'Now try 3 all the same shape!',
+          mood: 'curious',
+          kind: 'lesson',
+          pills: target ? evaluateTripleTraits(target, run.attributes, colorblind) : undefined,
+        };
+      }
+      const left = Math.max(1, OPENING_TUTORIAL_TARGETS.shapeMinMatches - t.phaseMatches);
+      return {
+        glowIds: [],
+        dimIds: [],
+        dimOpacity: 1,
+        message:
+          t.shapeSame && t.shapeDiff
+            ? `You got both! ${left === 1 ? '1 more shape match!' : `${left} more shape matches!`}`
+            : 'Awesome! Match 3 shapes — all same or all different.',
+        mood: 'victory',
+        kind: 'lesson',
+      };
+    }
+
+    if (t.phase === 'combine') {
+      if (t.phaseMatches === 0) {
+        return {
+          glowIds: [],
+          dimIds: [],
+          dimOpacity: 1,
+          message: 'Combine both! Color AND Shape: all same or all different.',
+          mood: 'curious',
+          kind: 'lesson',
+        };
+      }
+      if (t.phaseMatches >= 4 && missing) {
+        const target = t.phaseMatches >= OPENING_TUTORIAL_TARGETS.combineMinMatches - 1 ? findPatternSet(missing) : null;
+        const nudge =
+          missing === 'all_diff'
+            ? 'Don’t forget: all different colors AND shapes works too!'
+            : missing === 'same_shape'
+              ? 'Try all the same shape with all different colors!'
+              : 'Try all the same color with all different shapes!';
+        return {
+          glowIds: target ? target.map(c => c.id) : [],
+          dimIds: [],
+          dimOpacity: 1,
+          message: nudge,
+          mood: 'curious',
+          kind: 'lesson',
+          pills: target ? evaluateTripleTraits(target, run.attributes, colorblind) : undefined,
+        };
+      }
+      const left = Math.max(1, OPENING_TUTORIAL_TARGETS.combineMinMatches - t.phaseMatches);
+      return {
+        glowIds: [],
+        dimIds: [],
+        dimOpacity: 1,
+        message:
+          !missing
+            ? left === 1
+              ? 'You tried all 3 combos! 1 more match!'
+              : `You tried all 3 combos! ${left} more to go!`
+            : `Nice! Keep finding Color + Shape matches! (${t.phaseMatches}/${OPENING_TUTORIAL_TARGETS.combineMinMatches})`,
+        mood: 'victory',
+        kind: 'lesson',
+      };
+    }
+
+    // Phase 4: Blast Powder + Damage Bar + Knock out Dozy Bunny
+    if (t.forceNextBlast) {
+      return {
+        glowIds: [],
+        dimIds: [],
+        dimOpacity: 1,
+        message: 'Blast Powder! Every match did 6 damage — match now to boom!',
+        mood: 'victory',
+        kind: 'lesson',
+      };
+    }
+    if (t.firstBlastLanded && !t.breakdownInspected) {
+      return {
+        glowIds: [],
+        dimIds: [],
+        dimOpacity: 1,
+        message: 'Tap the damage bar above to see what caused that hit!',
+        mood: 'victory',
+        kind: 'lesson',
+      };
+    }
+    return {
+      glowIds: [],
+      dimIds: [],
+      dimOpacity: 1,
+      message:
+        run.foeHp <= BASE_SET_DAMAGE
+          ? `${voice.cheer} One more match knocks out ${run.foeName}!`
+          : `${voice.cheer} Keep matching to knock out ${run.foeName}!`,
+      mood: 'victory',
+      kind: 'cheer',
+    };
+  }
+
+  // ── 1-1: fallback when replaying outside guided tutorial ─────────────────
   if (first) {
     // The Set just made is still leaving the board: praise it with its checks, and point at nothing until the next cards are dealt
     if (run.replacing.length > 0 && run.matches > 0) {
@@ -951,6 +1199,13 @@ export const fightRemarks = (run: RunState, challengeMet: boolean): { key: strin
   const voice = companionVoice(run.fighter);
   const out: { key: string; text: string }[] = [];
   if (run.hearts === 1 && (run.maxHearts ?? 0) > 1) out.push({ key: 'last-heart', text: voice.lowHeart });
+  if (run.level.id === '1-2') {
+    if ((run.fightMetrics?.pinatasBroken ?? 0) >= 1) {
+      out.push({ key: 'pinata-broken-1-2', text: `${voice.cheer} Piñata busted for huge bonus damage!` });
+    } else if (run.board.some(c => (c.bounty ?? 0) > 0 && isCardCrackedSticky(c))) {
+      out.push({ key: 'pinata-cracked-1-2', text: 'Piñata cracked! Match it once more to burst it open!' });
+    }
+  }
   if (challengeMet && run.level.challenge.kind !== 'enemy') out.push({ key: 'goal', text: `${voice.cheer} Three-star goal: done!` });
   const share = run.foeMaxHp > 0 ? run.foeHp / run.foeMaxHp : 1;
   if (run.foeHp > BASE_SET_DAMAGE && share <= 0.25) {

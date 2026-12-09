@@ -191,9 +191,9 @@ describe('Wave 3B: [OB-05] & [OB-19] StoryIntro interactive Beat-3, snap-to-sett
     fireEvent.press(screen.getByTestId('story-body'));
     expect(screen.getByText(STORY.welcome[0].title)).toBeTruthy();
 
-    // Second body tap advances cleanly to Beat 2
+    // Second body tap advances cleanly to Beat 2 (spoken Hero beat, rendered in smart quotes)
     fireEvent.press(screen.getByTestId('story-body'));
-    expect(screen.getByText(STORY.welcome[1].title)).toBeTruthy();
+    expect(screen.getByText(`“${STORY.welcome[1].title}”`)).toBeTruthy();
 
     // Pause toggles cleanly and shows the paused pill
     fireEvent.press(screen.getByTestId('story-pause'));
@@ -202,25 +202,19 @@ describe('Wave 3B: [OB-05] & [OB-19] StoryIntro interactive Beat-3, snap-to-sett
     expect(screen.queryByTestId('story-paused-pill')).toBeNull();
   });
 
-  it('lets players tap all 3 Beat-3 Orange cards to complete the micro-Set and keeps Skip visible on Beat 3', () => {
+  it('launches straight into 1-1 from Beat 2 Let’s go! without premature 2-trait cards and keeps Skip visible', () => {
     const onDone = jest.fn();
     const screen = render(wrap(<StoryIntro fighter="Orange Tabby" onDone={onDone} />));
 
-    fireEvent.press(screen.getByTestId('story-next')); // Beat 2
-    fireEvent.press(screen.getByTestId('story-next')); // Beat 3
+    fireEvent.press(screen.getByTestId('story-next')); // Beat 2 (Hero)
 
-    // Skip stays visible on Beat 3 too
+    // Skip stays visible on the final Hero beat too, and there is no premature 2-trait card tray
     expect(screen.getByTestId('story-skip')).toBeTruthy();
-
-    // Tap all 3 live cards (Orange Triangle, Orange Circle, Orange Bolt)
-    fireEvent.press(screen.getByTestId('story-hero-card-0'));
-    fireEvent.press(screen.getByTestId('story-hero-card-1'));
+    expect(screen.queryByTestId('story-hero-card-0')).toBeNull();
+    expect(screen.getByText('Let’s go!')).toBeTruthy();
     expect(onDone).not.toHaveBeenCalled();
-    fireEvent.press(screen.getByTestId('story-hero-card-2'));
 
-    expect(screen.getByTestId('story-hero-set-complete')).toBeTruthy();
-    expect(mockSfx).toHaveBeenCalledWith('match');
-    act(() => { jest.advanceTimersByTime(300); });
+    fireEvent.press(screen.getByTestId('story-next'));
     expect(onDone).toHaveBeenCalledTimes(1);
   });
 });

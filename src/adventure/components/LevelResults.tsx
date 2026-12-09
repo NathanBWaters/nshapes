@@ -490,7 +490,7 @@ const LevelResults: React.FC<Props> = ({
   const peakBase = Math.round(run.fightMetrics?.maxBaseDamage ?? 0);
   const damageStory = useMemo(() => buildDamageStory(run), [run]);
   const showDamageStory =
-    !isFirstTimeNoGear &&
+    (!isFirstTimeNoGear || Boolean(run.openingTutorial?.damageBarUnlocked)) &&
     damageStory.totalDamage > 0 &&
     (showNumbers || practice || run.weapons.length > 0 || damageStory.sources.length >= 2);
   const storyStartDelayMs = revealedAtStart.current
@@ -609,11 +609,15 @@ const LevelResults: React.FC<Props> = ({
             <Text style={st.nextLabel} numberOfLines={2}>
               NEXT: {formatBattleShort(nextLevel.id)} · {formatVsFoe(nextFoe.name)}
             </Text>
-            {nextIsNew && (
+            {level.id === '1-1' && nextLevel.id === '1-2' ? (
+              <Text style={st.nextSub} numberOfLines={1}>
+                Bring Blast Powder &amp; Piñata!
+              </Text>
+            ) : nextIsNew ? (
               <Text style={st.nextSub} numberOfLines={1}>
                 New: {getMechanic(nextLevel.introduces).title}
               </Text>
-            )}
+            ) : null}
           </View>
           <CraftIcon name="swords" size={22} sticker />
         </TouchableOpacity>
@@ -628,7 +632,7 @@ const LevelResults: React.FC<Props> = ({
         />
       )}
       <View style={st.footerRow}>
-        {canGoOn && (
+        {canGoOn && level.id !== '1-1' && (
           <StitchedButton
             testID="results-retry"
             variant="cream"

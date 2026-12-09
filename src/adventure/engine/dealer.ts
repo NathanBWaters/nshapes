@@ -33,17 +33,19 @@ export const kindOf = (c: Card, attrs: readonly AttributeName[]): string => attr
  * level's traits can make would fit on its board at once (two traits make nine
  * cards, and the board is nine).
  */
-export const deckCopies = (level: LevelDef): number => {
-  const traits = level.rules.attributes.length;
+export const deckCopies = (level: LevelDef, attrsOverride?: readonly AttributeName[]): number => {
+  const traits = (attrsOverride ?? level.rules.attributes).length;
   const board = level.rules.boardSize ?? getBoardSizeForAttributes(traits);
+  if (traits === 1) return 6;
   return 3 ** traits <= board ? DECK_RULES.copies : 1;
 };
 
 /** A level's deck, in order (the fight shuffles it). */
-export const buildDeck = (level: LevelDef): Card[] => {
-  const cards = createDeck(level.rules.attributes);
+export const buildDeck = (level: LevelDef, attrsOverride?: readonly AttributeName[]): Card[] => {
+  const attrs = attrsOverride ? [...attrsOverride] : level.rules.attributes;
+  const cards = createDeck(attrs);
   const deck = [...cards];
-  for (let n = 2; n <= deckCopies(level); n++) deck.push(...cards.map(c => ({ ...c, id: `${c.id}-copy${n}` })));
+  for (let n = 2; n <= deckCopies(level, attrs); n++) deck.push(...cards.map(c => ({ ...c, id: `${c.id}-copy${n}` })));
   return deck;
 };
 

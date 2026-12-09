@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "currentEraId": "E52",
-  "currentAppVersion": "0.1.323",
+  "currentEraId": "E53",
+  "currentAppVersion": "0.1.340",
   "eras": [
     {
       "id": "E0",
@@ -1060,13 +1060,34 @@
           "levels"
         ]
       }
+    },
+    {
+      "id": "E53",
+      "minVersion": "0.1.340",
+      "date": "2026-12-09",
+      "commit": "099d3fc6",
+      "summary": "Redesign World 1-1 as 4-phase live tutorial (Color -> Shape -> Combine -> Blast Powder) and streamline 1-2 Piñata handoff",
+      "scope": "global",
+      "invalidated": {
+        "global": true,
+        "modes": [
+          "adventure",
+          "spire"
+        ],
+        "categories": [
+          "weapons",
+          "evolutions",
+          "fighters",
+          "levels"
+        ]
+      }
     }
   ],
   "fingerprints": {
     "engineFiles": {
       "virtual:globalConstants": "99822dc06414c072",
-      "src/adventure/engine/run.ts": "4de503074d727c98",
-      "src/adventure/engine/fight.ts": "305cf69744f4342d",
+      "src/adventure/engine/run.ts": "d1eb56c57f7ef754",
+      "src/adventure/engine/fight.ts": "6a22e5a5310d64ae",
       "src/adventure/engine/gear.ts": "50c646ebb774a1e3",
       "src/adventure/engine/evolutions.ts": "040cd5127e05517f",
       "src/adventure/engine/growth.ts": "90074cad01b02533",
@@ -1075,7 +1096,7 @@
       "src/adventure/engine/passives.ts": "a715c0ede3a8cf93",
       "src/adventure/engine/sets.ts": "2defaa712c409d5e",
       "src/adventure/engine/sources.ts": "1f5195cef253fc58",
-      "src/adventure/engine/dealer.ts": "5a6f2962e13c36e3",
+      "src/adventure/engine/dealer.ts": "9cd73b40fc0a3977",
       "src/adventure/engine/surge.ts": "ddc0d3bb80b52804",
       "src/adventure/rules/engine.ts": "f6395dd568552c9d",
       "src/adventure/loadout.ts": "371dba4bc56cf1e2",
@@ -1361,7 +1382,7 @@
         "Sly Fox": "374cf67698c78289"
       },
       "levels": {
-        "1-1": "ed3a66903905ff73",
+        "1-1": "840f7bff98b07e5f",
         "1-10": "3864cf5cfe7c75a6",
         "1-2": "e75de54e87c908a1",
         "1-3": "f62b2b1043b2ed8b",

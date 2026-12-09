@@ -143,10 +143,10 @@ test.describe('Mobile Text Visibility & Zero-Clipping Guardrails', () => {
     ]) {
       await page.setViewportSize(vp);
 
-      // A brand-new player: the story (three beats), then straight onto the guided 1-1 board
+      // A brand-new player: the story (two crisp beats), then straight onto the guided 1-1 board
       await page.goto('/dev/adventure?save=fresh');
       await expect(page.getByTestId('story-intro')).toBeVisible({ timeout: 20000 });
-      for (let beat = 1; beat <= 3; beat++) {
+      for (let beat = 1; beat <= 2; beat++) {
         // (the words of a beat rise in a moment after its scene starts)
         await page.waitForTimeout(beat === 1 ? 1500 : 700);
         await assertAllTextVisible(page, `Story beat ${beat} (${vp.width}x${vp.height})`);
@@ -195,6 +195,14 @@ test.describe('Mobile Text Visibility & Zero-Clipping Guardrails', () => {
     await expect(page.getByTestId('unlock-primary')).toBeInViewport();
 
     await page.getByTestId('unlock-primary').click();
+    // Dismiss any follow-up reveal (e.g., 1-1's 2-hat Wardrobe choice) after auditing its text too
+    await page.waitForTimeout(350);
+    if (await page.getByTestId('unlock-primary').isVisible()) {
+      await assertAllTextVisible(page, 'UnlockReveal Follow-up Card (375x667)');
+      await page.getByTestId('unlock-primary').click();
+      await page.waitForTimeout(300);
+    }
+    await expect(page.getByTestId('unlock-modal')).toHaveCount(0);
     await expect(page.getByTestId('results-companion-bubble')).toBeVisible({ timeout: 10000 });
     await expect(page.getByTestId('results-star-breakdown')).toBeVisible();
     // What to do next is pinned under the results: on screen without scrolling

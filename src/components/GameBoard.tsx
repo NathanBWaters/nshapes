@@ -62,6 +62,8 @@ interface GameBoardProps {
   manualHintCardIds?: string[];
   /** Strictly cosmetic onboarding/tutorial glow IDs — visually glows cards WITHOUT setting `hinted: true` in `onMatch` */
   tutorialGlowCardIds?: string[];
+  /** Optional preferred 3-card Set IDs for autoPlayer (e.g. guided 1-1 tutorial phase coverage) */
+  autoPlayerPreferredCardIds?: string[];
   /** True when `Blood Curse` (`matchLockedCursesWithHeart` + >= 2 hearts) allows tapping and matching locked Cursed cards */
   allowLockedCurseMatch?: boolean;
   /** Non-highlighted cards dimmed gently during guided onboarding (still tappable) */
@@ -125,6 +127,7 @@ const GameBoard: React.FC<GameBoardProps> = ({
   glowingCardIds,
   manualHintCardIds,
   tutorialGlowCardIds,
+  autoPlayerPreferredCardIds,
   allowLockedCurseMatch = false,
   dimmedCardIds,
   dimmedOpacity = 0.4,
@@ -808,6 +811,7 @@ const GameBoard: React.FC<GameBoardProps> = ({
     activeAttributes,
     matchedCardIds,
     graces: playerStats.graces ?? 0,
+    preferredCardIds: autoPlayerPreferredCardIds,
     onSelectCard: stableHandleCardClick,
   });
 

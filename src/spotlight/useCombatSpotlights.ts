@@ -601,6 +601,23 @@ export function useCombatSpotlights({
       if (fireUrgent('combat_first_battle')) return;
     }
 
+    // 8b. Guided 1-1 Phase 4: Blast Powder arrives mid-fight, then forced explosion spotlights Damage Bar breakdown!
+    const tut = run.openingTutorial;
+    if (tut && tut.phase === 'weapon') {
+      if (tut.weaponGiven && !tut.firstBlastLanded && run.weapons.length > 0 && !seen('combat_weapon_belt')) {
+        if (fireUrgent('combat_weapon_belt')) return;
+      }
+      if (
+        tut.firstBlastLanded &&
+        !tut.breakdownInspected &&
+        showDamageHud &&
+        Boolean(run.lastSetIgnition) &&
+        !seen('combat_score_equation')
+      ) {
+        if (fireUrgent('combat_score_equation')) return;
+      }
+    }
+
     // ── NON-URGENT HUD INTRODUCTIONS (paced to at most 1 per match & 2 per fight!) ──
     if (hudIntrosShownRef.current >= MAX_HUD_INTROS_PER_FIGHT) return;
     if (run.matches <= lastHudIntroMatchRef.current) return;
@@ -687,6 +704,7 @@ export function useCombatSpotlights({
     run.stats.hints,
     run.stats.graces,
     run.lastSetIgnition,
+    run.openingTutorial,
     showDamageHud,
     sacrificeUnlocked,
     showInactivityBar,

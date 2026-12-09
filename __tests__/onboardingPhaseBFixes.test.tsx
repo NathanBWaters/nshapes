@@ -816,13 +816,13 @@ describe('Phase-B Onboarding: Campaign, Lessons, Coach, Mechanics, FieldGuide & 
     expect(guideMaxText).not.toMatch(/\+1 ♥|\bSets?\b|two passives/);
     guideMax.unmount();
 
-    // StoryIntro uses FIRST MATCH (never FIRST SET) and MainMenu uses Summit Roguelike (never 3-Act Roguelike)
+    // StoryIntro uses plain-English 2-beat hero handoff ("Let’s go!", never "FIRST SET") and MainMenu uses Summit Roguelike
     const intro = render(wrap(<StoryIntro fighter="Orange Tabby" onDone={jest.fn()} />));
     fireEvent.press(intro.getByTestId('story-next'));
-    fireEvent.press(intro.getByTestId('story-next'));
     const introText = collectAllText(intro.toJSON());
-    expect(introText).toContain('FIRST MATCH');
+    expect(introText).toContain('Let’s go!');
     expect(introText).not.toContain('FIRST SET');
+    expect(introText).not.toMatch(/\bSets?\b/);
     intro.unmount();
 
     const mainMenuSrc = fs.readFileSync(path.join(process.cwd(), 'src/components/MainMenu.tsx'), 'utf8');

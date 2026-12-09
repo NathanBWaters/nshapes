@@ -14,6 +14,7 @@ import { createRng, type Rng } from './rng';
 import { computeStars, createRun, runReducer, type RunOverrides } from './run';
 import { setMatchesCounter } from './parry';
 import { allSets, canMatchLockedCurse, countDifferentAttributes, isAllUniqueMatch, isCardSelectable, isRainbowMatch, isSelectable } from './sets';
+import { matchesTutorialPattern, tutorialMissingPattern } from './openingTutorial';
 import { albumPageOf } from './gear';
 import type { Modifiers } from '../rules/types';
 import { growthModifiers } from '../data/weaponGrowth';
@@ -181,6 +182,13 @@ const botBeatPocketMs = (s: RunState, pt?: Readonly<Record<string, number>>): { 
  *     Rainbow & Growth payoffs.
  */
 export const chooseSet = (s: RunState, sets: Card[][], bot: BotProfile, rng: Rng, m: Modifiers): Card[] => {
+  if (s.openingTutorial) {
+    const missing = tutorialMissingPattern(s.openingTutorial);
+    if (missing) {
+      const targetSets = sets.filter(set => matchesTutorialPattern(set, s.attributes, missing));
+      if (targetSets.length > 0) return orderSetForFighter(s, rng.pick(targetSets));
+    }
+  }
   const care = bot.searchCare ?? (bot.huntsRainbows ? 0.6 : 0.3);
   const focus = bot.parryFocus ?? (bot.name === 'expert' ? 0.96 : bot.huntsRainbows ? 0.85 : 0.6);
   const { defusers, snared, bombs } = trapCards(s);

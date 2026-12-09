@@ -105,7 +105,7 @@ type Screen =
   /** The cold open: the story, then straight into the first fight */
   | { kind: 'story' }
   | { kind: 'map'; highlight?: string | null }
-  | { kind: 'run'; levelId: string; seed: number; isRetry?: boolean; sandboxReturn?: SandboxReturn }
+  | { kind: 'run'; levelId: string; seed: number; isRetry?: boolean; forceOpeningTutorial?: boolean; sandboxReturn?: SandboxReturn }
   /** `bestDpm`: the best damage per minute on this level before this battle (null: first time) */
   | {
       kind: 'results';
@@ -480,9 +480,18 @@ const AdventureMode: React.FC<Props> = ({
     clearPendingTimers();
   }, [clearPendingTimers]);
 
-  const startRun = useCallback((level: LevelDef, opts?: { also?: () => void; isRetry?: boolean }) => {
+  const startRun = useCallback((level: LevelDef, opts?: { also?: () => void; isRetry?: boolean; forceOpeningTutorial?: boolean }) => {
     setUnlocksRevealed(true);
-    setScreen({ kind: 'run', levelId: level.id, seed: randomSeed(), ...(opts?.isRetry ? { isRetry: true } : {}) }, opts?.also);
+    setScreen(
+      {
+        kind: 'run',
+        levelId: level.id,
+        seed: randomSeed(),
+        ...(opts?.isRetry ? { isRetry: true } : {}),
+        ...(opts?.forceOpeningTutorial ? { forceOpeningTutorial: true } : {}),
+      },
+      opts?.also
+    );
   }, [setScreen]);
 
   const handlePlay = (level: LevelDef) => {
@@ -844,6 +853,10 @@ const AdventureMode: React.FC<Props> = ({
         } else if (justUnlockedMapAndWorkshop) {
           // Right after beating 1-3, bring the player onto the newly unlocked Adventure Map for the Map -> Camp -> Workshop walkthrough
           setScreen({ kind: 'map', highlight: nxt.id });
+        } else if (lvl.id === '1-1' && nxt.id === '1-2') {
+          // Seamless 1-1 -> 1-2 launch: skip preview menu churn since 1-2 teaches Hearts & Piñata live on the board!
+          setSave(s => markMechanicSeen(s, LESSON_KEYS.mechanic(nxt.introduces)));
+          startRun(nxt);
         } else {
           const nextIsNew = !save.seenMechanics.includes(nxt.introduces);
           if (!nextIsNew && !nxt.isBoss && !hasUnspentStars(save)) {
@@ -943,6 +956,7 @@ const AdventureMode: React.FC<Props> = ({
         save={save}
         seed={screen.seed}
         relief={relief}
+        runOverrides={screen.forceOpeningTutorial ? { forceOpeningTutorial: true } : undefined}
         initialIsRetry={screen.isRetry}
         sandboxReturnLabel={sandboxReturn ? (sandboxReturn.kind === 'preview' ? 'Back to Preview' : 'Back to Camp') : undefined}
         onSandboxReturn={handleSandboxReturn}
@@ -1065,12 +1079,18 @@ const AdventureMode: React.FC<Props> = ({
             // Right after beating 1-3, take the player onto the newly unlocked Adventure Map for the Map -> Camp -> Workshop tour
             setScreen({ kind: 'map', highlight: next?.id ?? level.id });
           } else if (next) {
-            // Keep LevelPreview for NEW mechanics, bosses, or unspent loadout/stars; fast-launch already-seen repeat levels!
-            const nextIsNew = !save.seenMechanics.includes(next.introduces);
-            if (!nextIsNew && !next.isBoss && !hasUnspentStars(save)) {
+            if (level.id === '1-1' && next.id === '1-2') {
+              // Seamless 1-1 -> 1-2 launch: jump straight onto the live 1-2 board with Blast Powder + Piñata!
+              setSave(s => markMechanicSeen(s, LESSON_KEYS.mechanic(next.introduces)));
               startRun(next);
             } else {
-              setOverlay({ kind: 'preview', level: next });
+              // Keep LevelPreview for NEW mechanics, bosses, or unspent loadout/stars; fast-launch already-seen repeat levels!
+              const nextIsNew = !save.seenMechanics.includes(next.introduces);
+              if (!nextIsNew && !next.isBoss && !hasUnspentStars(save)) {
+                startRun(next);
+              } else {
+                setOverlay({ kind: 'preview', level: next });
+              }
             }
           }
         }}
@@ -1134,7 +1154,7 @@ const AdventureMode: React.FC<Props> = ({
             : undefined
         }
         onClose={() => setScreen({ kind: 'map' })}
-        onReplayWalkthrough={() => startRun(MAIN_LEVELS[0])}
+        onReplayWalkthrough={() => startRun(MAIN_LEVELS[0], { forceOpeningTutorial: true })}
         onSaveRestored={() => {
           const reloaded = loadAdventureSave();
           setSaveState(reloaded);
@@ -1146,7 +1166,7 @@ const AdventureMode: React.FC<Props> = ({
     body = (
       <FieldGuide
         save={save}
-        onReplayWalkthrough={() => startRun(MAIN_LEVELS[0])}
+        onReplayWalkthrough={() => startRun(MAIN_LEVELS[0], { forceOpeningTutorial: true })}
         onJumpToBounty={
           save.bountiesUnlocked
             ? bountyId => setScreen({ kind: 'camp', tab: 'bounties', highlightBountyId: bountyId })

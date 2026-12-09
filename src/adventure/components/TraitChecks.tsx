@@ -73,6 +73,7 @@ interface CellProps {
   narrow: boolean;
   revealKey: string;
   allPassed?: boolean;
+  singleTrait?: boolean;
 }
 
 const MATCH_TAG_FOR_DIFF_ATTR: Partial<Record<AttributeName, string>> = {
@@ -86,7 +87,7 @@ const isTraitDiffPass = (c: TraitCheckPill): boolean =>
   (c.detail.toLowerCase().includes('different') ||
     (c.attr === 'number' && c.detail.includes('1') && c.detail.includes('2') && c.detail.includes('3')));
 
-const TraitCell: React.FC<CellProps> = ({ check, index, added, narrow, revealKey, allPassed }) => {
+const TraitCell: React.FC<CellProps> = ({ check, index, added, narrow, revealKey, allPassed, singleTrait }) => {
   const reducedMotion = useReducedMotion();
   const opacity = useSharedValue(reducedMotion ? 1 : 0.35);
   const scale = useSharedValue(reducedMotion ? 1 : 0.9);
@@ -151,7 +152,7 @@ const TraitCell: React.FC<CellProps> = ({ check, index, added, narrow, revealKey
   }));
 
   const isDiffPass = allPassed && isTraitDiffPass(check);
-  const matchTag = isDiffPass ? MATCH_TAG_FOR_DIFF_ATTR[check.attr] : undefined;
+  const matchTag = isDiffPass && !singleTrait ? MATCH_TAG_FOR_DIFF_ATTR[check.attr] : undefined;
 
   return (
     <Animated.View
@@ -228,7 +229,7 @@ const TraitChecks: React.FC<Props> = ({ attributes, checks, added }) => {
             ))}
           </View>
           <Text testID="coach-trait-rule" style={st.ruleText} numberOfLines={1}>
-            Each one: ALL THE SAME or ALL DIFFERENT
+            {traits.length === 1 ? 'ALL THE SAME or ALL DIFFERENT' : 'Each one: ALL THE SAME or ALL DIFFERENT'}
           </Text>
         </View>
         {/* Right swallowtail V-notch paper ribbon wing with warm cast shadow */}
@@ -317,6 +318,7 @@ const TraitChecks: React.FC<Props> = ({ attributes, checks, added }) => {
             narrow={narrow}
             revealKey={said}
             allPassed={allPassed}
+            singleTrait={live.length === 1}
           />
         ))}
       </View>

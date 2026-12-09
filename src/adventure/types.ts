@@ -749,8 +749,8 @@ export type Unlock = UnlockReveal;
 /** How stars are earned. Default 'combat': survive / knock out / knock out + challenge. */
 export type StarRule =
   | { kind: 'combat' }
-  /** Finish the level; stars depend on mistakes (the very first level). */
-  | { kind: 'accuracy'; threeStarMax: number; twoStarMax: number }
+  /** Finish the level; stars depend on mistakes (the very first level). `alwaysThreeStars` awards 3★ on completion for guided onboarding. */
+  | { kind: 'accuracy'; threeStarMax: number; twoStarMax: number; alwaysThreeStars?: boolean }
   /** Defeat the foe (★1), plus one star for each of two independent challenges (★2 and ★3). */
   | { kind: 'goals'; star2: ChallengeDef; star3: ChallengeDef };
 
@@ -1619,6 +1619,36 @@ export interface GearState {
   rustGoldStamped?: Record<string, number>;
 }
 
+export type OpeningTutorialPhase = 'color' | 'shape' | 'combine' | 'weapon';
+
+export interface OpeningTutorialState {
+  phase: OpeningTutorialPhase;
+  /** Matches completed inside the current tutorial phase */
+  phaseMatches: number;
+  /** Phase 1 (Color only): practiced all-same-color & all-different-colors */
+  colorSame: boolean;
+  colorDiff: boolean;
+  /** Phase 2 (Shape only): practiced all-same-shape & all-different-shapes */
+  shapeSame: boolean;
+  shapeDiff: boolean;
+  /** Phase 3 (Color + Shape): practiced all 3 valid 2-feature combos */
+  combineSameColor: boolean;
+  combineSameShape: boolean;
+  combineAllDiff: boolean;
+  /** Phase 4: Blast Powder equipped live on the Weapon Belt */
+  weaponGiven: boolean;
+  /** Phase 4: Live Damage Bar revealed */
+  damageBarUnlocked: boolean;
+  /** Phase 4: Forces Blast Powder to explode on the very first match */
+  forceNextBlast: boolean;
+  /** Phase 4: Flips true once the guaranteed Blast Powder explosion has landed */
+  firstBlastLanded: boolean;
+  /** Phase 4: Flips true once the player opens the Damage Bar breakdown */
+  breakdownInspected: boolean;
+  /** Queued next phase applied cleanly on REPLACE after matched cards clear */
+  pendingPhase?: OpeningTutorialPhase | null;
+}
+
 export interface RunState {
   level: LevelDef;
   fighter: CharacterName;
@@ -1859,6 +1889,8 @@ export interface RunState {
   isCoop?: boolean;
   /** True when trapped in the Golden Cage at 0 hearts in Co-Op mode (board locked until ally rescue) */
   caged?: boolean;
+  /** Guided 4-phase opening tutorial state on first-time World 1-1 (null/undefined on all other fights) */
+  openingTutorial?: OpeningTutorialState | null;
 }
 
 // ---------------------------------------------------------------------------
@@ -2025,6 +2057,8 @@ export type RunAction =
   | { type: 'PEEK_SHELL'; cardId: string }
   | { type: 'NEXT_WAVE' }
   | { type: 'CLEAR_EVENTS'; upTo: number }
+  /** World 1-1 Phase 4: marks that the player opened the Damage Bar breakdown inspector */
+  | { type: 'TUTORIAL_MARK_INSPECTED' }
   /** Dev/sandbox actions for FightDebugDrawer & TrainingLabBar; gated off in production non-sandbox fights */
   | { type: 'DEV_SET_FOE_HP'; hp: number }
   | { type: 'DEV_FREEZE_CLOCK'; frozen?: boolean }

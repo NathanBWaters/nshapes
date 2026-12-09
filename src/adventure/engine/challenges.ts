@@ -109,6 +109,13 @@ export const challengeProgress = (run: RunState): ChallengeProgress =>
 export const starGoals = (level: LevelDef, foeName: string): [string, string, string] => {
   const rule = level.starRule;
   if (rule?.kind === 'accuracy') {
+    if (rule.alwaysThreeStars) {
+      return [
+        'Match by Color & Shape',
+        'Combine Color & Shape',
+        `Knock out ${foeName} with Blast Powder`,
+      ];
+    }
     const mistakes = (n: number) => plural(n, 'mistake');
     return [
       `Beat ${foeName}`,
@@ -147,6 +154,13 @@ export const explainStarBreakdown = (level: LevelDef, run: RunState, stars: numb
   const goals = starGoals(level, run.foeName);
   const rule = level.starRule;
   if (rule?.kind === 'accuracy') {
+    if (rule.alwaysThreeStars) {
+      return [
+        { star: 1, earned: stars >= 1, goal: goals[0], reason: stars >= 1 ? `${run.matches} matches!` : 'Stopped early' },
+        { star: 2, earned: stars >= 2, goal: goals[1], reason: stars >= 2 ? 'Mastered!' : 'Stopped early' },
+        { star: 3, earned: stars >= 3, goal: goals[2], reason: stars >= 3 ? 'Boom!' : 'Stopped early' },
+      ];
+    }
     const m = run.mistakes;
     const mText = `${m} mistake${m === 1 ? '' : 's'}`;
     return [

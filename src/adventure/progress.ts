@@ -1046,6 +1046,7 @@ export const applyLevelResult = (
   const unlocks: Unlock[] = [];
   let starCoins = 0;
   const rewards = starRewards(level);
+  const blastAlreadyTaughtLive = Boolean(level.id === '1-1' && run?.openingTutorial?.weaponGiven);
   for (let s = previousStars + 1; s <= effectiveStars; s++) {
     const reward = rewards[s - 1];
     if (!reward) continue;
@@ -1054,7 +1055,11 @@ export const applyLevelResult = (
     next = { ...next, stars: { ...next.stars, [level.id]: s } };
     const result = grant(next, reward, s, true, earnedBefore);
     next = result.save;
-    unlocks.push(...result.unlocks);
+    // Blast Powder was already handed out & tested live in 1-1 Phase 4, so UnlockReveal spotlights Piñata cleanly!
+    const filteredUnlocks = blastAlreadyTaughtLive
+      ? result.unlocks.filter(u => !(u.kind === 'weapon' && u.id === 'blast-powder' && u.level === undefined))
+      : result.unlocks;
+    unlocks.push(...filteredUnlocks);
     starCoins += reward.coins;
     granted.push({ star: s, reward });
   }

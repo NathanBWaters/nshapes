@@ -52,6 +52,7 @@ import {
   isSelectable,
 } from './sets';
 import { buildDeck, deckCopies, mergeRefillBias, MIN_BOARD, sculptRefillCards, variedDeal } from './dealer';
+import { ensureTutorialPatternOnBoard, tutorialHpFloor } from './openingTutorial';
 import { growthModifiers } from '../data/weaponGrowth';
 import {
   activeBlastShields,
@@ -1259,12 +1260,12 @@ const takeFromDeck = (d: Draft, positions: readonly number[] = [0]): Card[] => {
   if (d.deck.length < needed) {
     const inPlay = new Set([...d.board.map(c => c.id), ...d.deck.map(c => c.id)]);
     const fresh = d._rng
-      .shuffle(buildDeck(d.level))
+      .shuffle(buildDeck(d.level, d.attributes))
       .map(toDeckCard)
       .filter(c => !inPlay.has(c.id));
     d.deck = [...d.deck, ...fresh];
     if (d.deck.length < needed) {
-      const extra = d._rng.shuffle(buildDeck(d.level)).map((c, idx) => toDeckCard({ ...c, id: `${c.id}-x${d.eventSeq}-${idx}` }));
+      const extra = d._rng.shuffle(buildDeck(d.level, d.attributes)).map((c, idx) => toDeckCard({ ...c, id: `${c.id}-x${d.eventSeq}-${idx}` }));
       d.deck = [...d.deck, ...extra];
     }
   }
@@ -1867,7 +1868,7 @@ export const refill = (d: Draft, indices: number[], opts?: RefillOptions) => {
   const liveOf = (cand: Card[]) => cand.filter(c => !d.replacing.includes(c.id));
   let candidate: Card[] = d.board;
   for (let attempt = 0; attempt < 12; attempt++) {
-    const picks = attempt === 0 && deckCopies(d.level) > 1 ? variedDeal(d.board, indices, d.deck, d.attributes, bias) : null;
+    const picks = attempt === 0 && deckCopies(d.level, d.attributes) > 1 ? variedDeal(d.board, indices, d.deck, d.attributes, bias) : null;
     const baseDrawn = picks ? takeFromDeck(d, picks) : indices.map(() => takeFromDeck(d)[0]);
     const rawDrawn = baseDrawn.map(base => dress(d, base, opts));
     let sculpted = bias
@@ -1915,6 +1916,9 @@ export const refill = (d: Draft, indices: number[], opts?: RefillOptions) => {
   }
   if (!hasAnySet(liveOf(candidate), d.attributes, allowLockedCurse)) {
     ensureBoardHasSet(d, candidate, indices, opts);
+  }
+  if (d.openingTutorial && d.openingTutorial.phase !== 'weapon') {
+    candidate = ensureTutorialPatternOnBoard(candidate, indices, d.attributes, d.openingTutorial, d._rng);
   }
   ensureParryCounterOnRefill(d, candidate, indices, opts);
   d.board = candidate;
@@ -1981,13 +1985,14 @@ export const dealDamage = (d: Draft, amount: number): number => {
     d.totalDamage += dmg;
     return dmg;
   }
+  const minHp = tutorialHpFloor(d.openingTutorial, d.foeMaxHp);
   const hpBefore = d.foeHp;
-  if (hpBefore > 0 && dmg > hpBefore) {
+  if (minHp <= 0 && hpBefore > 0 && dmg > hpBefore) {
     const overkill = dmg - hpBefore;
     d.overkillDamage = Math.max(d.overkillDamage, overkill);
     d.fightMetrics.maxOverkill = Math.max(d.fightMetrics.maxOverkill, overkill);
   }
-  d.foeHp = Math.max(0, d.foeHp - dmg);
+  d.foeHp = Math.max(minHp, d.foeHp - dmg);
   d.totalDamage += dmg;
   return dmg;
 };

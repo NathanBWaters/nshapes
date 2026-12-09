@@ -77,6 +77,8 @@ import { COOP_GIFT_CHARGE_MAX, useCoopFightSync } from '../hooks/useCoopFightSyn
 import { PassiveChip, comboWindowMs, formatMonkeyTapMult, hitSlopFor, monkeyTapWeightsOf, NOOP } from './PassiveChips';
 import { BoardCueFlash, BoardSlotOverlay, EvolutionGlow, SurgeBar, SurgeGlow } from './BoardOverlays';
 import { boardHasCounterSet } from '../engine/parry';
+import { allSets, isSelectable } from '../engine/sets';
+import { matchesTutorialPattern, tutorialMissingPattern } from '../engine/openingTutorial';
 import { PARRY_RULES } from '../data/parry';
 import { randomSeed } from '../engine/rng';
 import { FightRecorder, type FightTape } from '../engine/replay';
@@ -1805,7 +1807,8 @@ const AdventureRun: React.FC<Props> = ({
   const isFirstTimeTutorialNoGear = Boolean(level.rules.noGear) && (startSave.stars[level.id] ?? 0) === 0;
   const showDamageHud = chrome?.alwaysShowHudStats
     ? true
-    : !isFirstTimeTutorialNoGear && shouldShowDamageNumbers(level, startSave);
+    : (!isFirstTimeTutorialNoGear && shouldShowDamageNumbers(level, startSave)) ||
+      Boolean(run.openingTutorial?.damageBarUnlocked);
   const showCoinsHud =
     run.features.has('coins') &&
     (Boolean(chrome?.alwaysShowHudStats) || Boolean(startSave.coinsUnlocked)) &&
@@ -2065,6 +2068,23 @@ const AdventureRun: React.FC<Props> = ({
     () => (liveGuidance && liveGuidance.dimIds.length > 0 ? liveGuidance.dimIds : undefined),
     [liveGuidance]
   );
+  const tutorialPhase = run.openingTutorial?.phase ?? null;
+  useEffect(() => {
+    if (!tutorialPhase) return;
+    setLastSet(null);
+    setMistakeNote(null);
+    setMistakeCards(null);
+  }, [tutorialPhase]);
+
+  const autoPlayerPreferredCardIds = useMemo<string[] | undefined>(() => {
+    if (!autoPlayer || !run.openingTutorial) return undefined;
+    const missing = tutorialMissingPattern(run.openingTutorial);
+    if (!missing) return undefined;
+    const available = run.board.filter(c => isSelectable(c) && !run.replacing.includes(c.id));
+    const target = allSets(available, run.attributes).find(s => matchesTutorialPattern(s, run.attributes, missing));
+    return target ? target.map(c => c.id) : undefined;
+  }, [autoPlayer, run.openingTutorial, run.board, run.replacing, run.attributes]);
+
   // Dev only: the cards being pointed at, so browser scripts can follow a lesson
   useEffect(() => {
     if (__DEV__ && Platform.OS === 'web') (window as unknown as { __nshapesLit?: string[] }).__nshapesLit = activeGlowIds ?? [];
@@ -2321,6 +2341,12 @@ const AdventureRun: React.FC<Props> = ({
   const openHudInspect = useCallback(
     (target: HudInspectTarget) => {
       sfx('click');
+      if (target.kind === 'score') {
+        spotlight?.notifyTargetActivated('combat:score-bar');
+        if (runRef.current.openingTutorial && !runRef.current.openingTutorial.breakdownInspected) {
+          dispatch({ type: 'TUTORIAL_MARK_INSPECTED' });
+        }
+      }
       if (!isWide && !hudInspectTipShown) {
         hudInspectTipShown = true;
         setShowInspectGuardTip(true);
@@ -2329,7 +2355,7 @@ const AdventureRun: React.FC<Props> = ({
       }
       setHudInspect(target);
     },
-    [isWide]
+    [isWide, spotlight, dispatch]
   );
   const openWeaponInspect = useCallback(
     (weapon: Weapon) => {
@@ -3401,7 +3427,7 @@ const AdventureRun: React.FC<Props> = ({
             {/* The rule, one cell per trait, while it is new (early tutorial levels only) */}
             {traitChecks && (
               <SpotlightTarget id="combat:trait-checks">
-                <TraitChecks attributes={run.attributes} checks={ended ? null : checks} added={traitAddedBy(level)} />
+                <TraitChecks attributes={run.attributes} checks={ended ? null : checks} added={run.openingTutorial?.phase === 'shape' ? 'shape' : traitAddedBy(level)} />
               </SpotlightTarget>
             )}
 
@@ -3794,7 +3820,7 @@ const AdventureRun: React.FC<Props> = ({
         {/* The rule, one cell per trait, while it is new (always the same height: the board never moves) */}
         {traitChecks && (
           <SpotlightTarget id="combat:trait-checks">
-            <TraitChecks attributes={run.attributes} checks={ended ? null : checks} added={traitAddedBy(level)} />
+            <TraitChecks attributes={run.attributes} checks={ended ? null : checks} added={run.openingTutorial?.phase === 'shape' ? 'shape' : traitAddedBy(level)} />
           </SpotlightTarget>
         )}
 
@@ -4004,6 +4030,7 @@ const AdventureRun: React.FC<Props> = ({
               autoPlayer={autoPlayer}
               disableManualHint={Boolean(ui.disableManualHint)}
               tutorialGlowCardIds={activeGlowIds}
+              autoPlayerPreferredCardIds={autoPlayerPreferredCardIds}
               dimmedCardIds={activeDimIds}
               dimmedOpacity={liveGuidance?.dimOpacity}
               onSelectedCountChange={handleSelectedCount}

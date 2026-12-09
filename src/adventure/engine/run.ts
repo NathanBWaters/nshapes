@@ -55,6 +55,14 @@ import {
   primaryMatchLabel,
 } from './sets';
 import { boardVariety, buildDeck, deckCopies, kindsOfSet } from './dealer';
+import {
+  createOpeningTutorialState,
+  dealOpeningTutorialPhaseBoard,
+  OPENING_TUTORIAL_TARGETS,
+  recordOpeningTutorialMatch,
+  shouldUseOpeningTutorial,
+  tutorialAttributesForPhase,
+} from './openingTutorial';
 import { applyWeaponToStats, fighterPassives, resolveWholeStats, startingLoadout, type LoadoutOptions } from '../loadout';
 import { getArmoryWeapon, understudyOf, understudyRightCopies } from '../data/armory';
 import { ownerOfEvent } from '../data/weaponGuide';
@@ -1699,8 +1707,43 @@ const applyMatch = (
   let routedLaserHit = 0;
   let routedRicHit = 0;
   let routedFireHit = 0;
+  const shouldForceTutorialBlast =
+    !opts.auto &&
+    Boolean(d.openingTutorial && d.openingTutorial.phase === 'weapon' && d.openingTutorial.forceNextBlast);
+  if (shouldForceTutorialBlast && d.openingTutorial) {
+    const naturalSlots = fx ? slotsOf(d, fx.explosiveCards.map(c => c.id)) : [];
+    const chosen = new Set<number>(naturalSlots.filter(i => touchable(d, i)));
+    if (chosen.size < OPENING_TUTORIAL_TARGETS.forcedBlastMinCards) {
+      const adjSet = new Set<number>();
+      for (const sIdx of matchedSlots) {
+        for (const aIdx of getAdjacentIndices(sIdx, d.board.length)) {
+          if (touchable(d, aIdx) && !matchedSlots.includes(aIdx) && !chosen.has(aIdx)) {
+            adjSet.add(aIdx);
+          }
+        }
+      }
+      const adjList = d._weaponRng.shuffle([...adjSet]);
+      const targetCount = Math.min(
+        OPENING_TUTORIAL_TARGETS.forcedBlastMaxCards,
+        Math.max(OPENING_TUTORIAL_TARGETS.forcedBlastMinCards, chosen.size + adjList.length)
+      );
+      for (const aIdx of adjList) {
+        if (chosen.size >= targetCount) break;
+        chosen.add(aIdx);
+      }
+    }
+    const forcedSlots = [...chosen];
+    if (forcedSlots.length > 0) {
+      routedExpHit = destroyCards(d, forcedSlots, 'explosion');
+    }
+    d.openingTutorial = {
+      ...d.openingTutorial,
+      forceNextBlast: false,
+      firstBlastLanded: routedExpHit > 0 || d.openingTutorial.firstBlastLanded,
+    };
+  }
   if (fx) {
-    if (fx.explosiveCards.length > 0) {
+    if (!shouldForceTutorialBlast && fx.explosiveCards.length > 0) {
       routedExpHit = destroyCards(d, slotsOf(d, fx.explosiveCards.map(c => c.id)), 'explosion');
     }
     if (fx.laserCards.length > 0) {
@@ -1722,6 +1765,9 @@ const applyMatch = (
     if (fx.fireCards.length > 0) {
       routedFireHit = igniteCardSlots(d, slotsOf(d, fx.fireCards.map(c => c.id)), d._setMultiplier);
     }
+  }
+  if (!opts.auto && !graceUsed && d.openingTutorial) {
+    d.openingTutorial = recordOpeningTutorialMatch(d.openingTutorial, matched, d.attributes);
   }
 
   // Enemy board effects
@@ -1769,6 +1815,8 @@ const applyMatch = (
       { ...fx, boardGrowth: growthFired },
       { expHit: routedExpHit, laserHit: routedLaserHit, ricHit: routedRicHit, fireHit: routedFireHit }
     );
+  } else if (routedExpHit > 0) {
+    weaponFired(d, 'explosion', { do: 'explode', area: { shape: 'random', count: routedExpHit } });
   }
   if (linkTimeBonus > 0 && timeGained > 0 && !(fx && fx.bonusTime > 0)) {
     weaponFired(d, 'time', { do: 'time', seconds: linkTimeBonus });
@@ -2432,6 +2480,8 @@ export interface RunOverrides extends LoadoutOptions {
   scalingPassive?: ScalingPassiveId | null;
   /** Starfall Summit run-wide scaling bonuses (Resonance, Scaling Rate, Evo Mastery, Slot Mastery, Starforge) */
   summitScaling?: SummitRunScaling;
+  /** Force the 4-phase guided 1-1 opening tutorial even when 1-1 was already cleared (Replay Walkthrough) */
+  forceOpeningTutorial?: boolean;
 }
 
 export interface CreateRunOptions {
@@ -2452,9 +2502,10 @@ export const createRun = (level: LevelDef, save: AdventureSave, opts: CreateRunO
   const foeRng = createRng((opts.seed ^ 0x2545f491) >>> 0);
   const ov = opts.overrides;
   const relief = opts.relief;
-  const loadout = startingLoadout(level, save, opts.features, () => rng.next(), ov);
+  const forceTut = Boolean(ov?.forceOpeningTutorial);
+  const loadout = startingLoadout(level, save, forceTut ? new Set() : opts.features, () => rng.next(), ov);
   const features = loadout.features;
-  const gear = features.has('gear');
+  const gear = forceTut ? false : features.has('gear');
   const { stats, weapons, maxHearts: rawMaxHearts, timer: rawTimer, bonusDamagePerMatch, coinBonusPercent } = loadout;
   const lockOneHp = gear && (loadout.modifiers.passiveTuning?.['glass.lockOneHp'] ?? 0) > 0;
   const maxHearts =
@@ -2473,7 +2524,9 @@ export const createRun = (level: LevelDef, save: AdventureSave, opts: CreateRunO
         ? Math.max(1, Math.min(maxHearts, ov.startingHearts))
         : maxHearts
       : null;
-  const attributes = level.rules.attributes;
+  const useOpeningTutorial = forceTut || (!gear && shouldUseOpeningTutorial(level, save));
+  const openingTutorial = useOpeningTutorial ? createOpeningTutorialState() : null;
+  const attributes = openingTutorial ? tutorialAttributesForPhase(openingTutorial.phase) : level.rules.attributes;
   const baseSize = level.rules.boardSize ?? getBoardSizeForAttributes(attributes.length);
   const desiredBoardSize = Math.max(baseSize, gear ? baseSize + (stats.fieldSize - DEFAULT_PLAYER_STATS.fieldSize) : baseSize);
   const boardSize = Math.min(MAX_BOARD, desiredBoardSize);
@@ -2523,7 +2576,8 @@ export const createRun = (level: LevelDef, save: AdventureSave, opts: CreateRunO
     foeRng: foeRng.state,
     weaponRng: (opts.seed ^ 0x5bd1e995) >>> 0,
     attributes,
-    deck: rng.shuffle(buildDeck(level)).map(toDeckCard),
+    deck: rng.shuffle(buildDeck(level, attributes)).map(toDeckCard),
+    ...(openingTutorial ? { openingTutorial } : {}),
     board: [],
     connections: [],
     slotBonus: initialSlotBonus,
@@ -2654,19 +2708,25 @@ export const createRun = (level: LevelDef, save: AdventureSave, opts: CreateRunO
   refreshSources(d);
   initPassives(d);
   if (d.waveShields > 0) bumpSynergy(d, 'shields', d.waveShields);
-  const varied = deckCopies(level) > 1;
-  for (let attempt = 0; attempt < 30; attempt++) {
-    d.deck.push(...d.board.map(toDeckCard));
-    d.deck = d._rng.shuffle(d.deck);
-    const dealt: Card[] = [];
-    for (let i = 0; i < boardSize; i++) dealt.push(drawCard(d));
-    d.board = dealt;
-    if (varied ? boardVariety(d.board, attributes).kinds >= kindsOfSet(attributes) : hasAnySet(d.board, attributes)) break;
-  }
-  if (!hasAnySet(d.board, attributes)) {
-    const fixed = [...d.board];
-    ensureBoardHasSet(d, fixed, fixed.map((_, i) => i));
-    d.board = fixed;
+  if (d.openingTutorial) {
+    const dealt = dealOpeningTutorialPhaseBoard('color', d._rng, 0);
+    d.board = dealt.board;
+    d.deck = dealt.deck;
+  } else {
+    const varied = deckCopies(level, attributes) > 1;
+    for (let attempt = 0; attempt < 30; attempt++) {
+      d.deck.push(...d.board.map(toDeckCard));
+      d.deck = d._rng.shuffle(d.deck);
+      const dealt: Card[] = [];
+      for (let i = 0; i < boardSize; i++) dealt.push(drawCard(d));
+      d.board = dealt;
+      if (varied ? boardVariety(d.board, attributes).kinds >= kindsOfSet(attributes) : hasAnySet(d.board, attributes)) break;
+    }
+    if (!hasAnySet(d.board, attributes)) {
+      const fixed = [...d.board];
+      ensureBoardHasSet(d, fixed, fixed.map((_, i) => i));
+      d.board = fixed;
+    }
   }
   d.events = [];
   d._lines = [];
@@ -3093,6 +3153,13 @@ export const runReducer = (state: RunState, action: RunAction): RunState => {
   if (action.type === 'CLEAR_EVENTS') {
     return { ...state, events: state.events.filter(e => e.id > action.upTo) };
   }
+  if (action.type === 'TUTORIAL_MARK_INSPECTED') {
+    if (!state.openingTutorial || state.openingTutorial.breakdownInspected) return state;
+    return {
+      ...state,
+      openingTutorial: { ...state.openingTutorial, breakdownInspected: true },
+    };
+  }
   const ended = state.status === 'won' || state.status === 'lost';
   if (ended && action.type !== 'REPLACE') return state;
 
@@ -3370,8 +3437,51 @@ export const runReducer = (state: RunState, action: RunAction): RunState => {
       if (ended) {
         return finish(d, state);
       }
-      refill(d, indices, { scope: 'matched_slots' });
-      onRefillPassives(d, indices, 'matched_slots');
+      const nextTutPhase = d.replacing.length === 0 ? d.openingTutorial?.pendingPhase ?? null : null;
+      if (nextTutPhase && d.openingTutorial) {
+        if (nextTutPhase === 'shape' || nextTutPhase === 'combine') {
+          const dealt = dealOpeningTutorialPhaseBoard(nextTutPhase, d._rng, d.eventSeq + 1);
+          d.attributes = tutorialAttributesForPhase(nextTutPhase);
+          d.board = dealt.board;
+          d.deck = dealt.deck;
+          d.openingTutorial = {
+            ...d.openingTutorial,
+            phase: nextTutPhase,
+            phaseMatches: 0,
+            pendingPhase: null,
+          };
+          emit(
+            d,
+            'rule',
+            undefined,
+            nextTutPhase === 'shape' ? 'New Feature: Shape!' : 'Color + Shape!'
+          );
+        } else if (nextTutPhase === 'weapon') {
+          refill(d, indices, { scope: 'matched_slots' });
+          onRefillPassives(d, indices, 'matched_slots');
+          const blastPowder = getArmoryWeapon('blast-powder', d.weaponBuilds);
+          if (blastPowder && !d.weapons.some(w => w.id === 'blast-powder')) {
+            d.weapons = [...d.weapons, blastPowder];
+            d.stats = applyWeaponToStats(d.stats, blastPowder);
+            d.baseChances = chanceStatsOf(d.stats);
+            refreshSources(d);
+            seedGrowth(d);
+          }
+          d.openingTutorial = {
+            ...d.openingTutorial,
+            phase: 'weapon',
+            phaseMatches: 0,
+            pendingPhase: null,
+            weaponGiven: true,
+            damageBarUnlocked: true,
+            forceNextBlast: true,
+          };
+          emit(d, 'rule', undefined, 'Blast Powder!');
+        }
+      } else {
+        refill(d, indices, { scope: 'matched_slots' });
+        onRefillPassives(d, indices, 'matched_slots');
+      }
       d._lastMatchedNumber = null;
       d._lastReusedSlots = undefined;
       syncLiveSynergy(d);
@@ -4241,11 +4351,13 @@ export const computeStars = (s: RunState): number => {
   const rule = s.level.starRule;
   const raw =
     rule?.kind === 'accuracy'
-      ? s.mistakes <= rule.threeStarMax
+      ? rule.alwaysThreeStars
         ? 3
-        : s.mistakes <= rule.twoStarMax
-          ? 2
-          : 1
+        : s.mistakes <= rule.threeStarMax
+          ? 3
+          : s.mistakes <= rule.twoStarMax
+            ? 2
+            : 1
       : rule?.kind === 'goals'
         ? s.endReason === 'defeated'
           ? 1 + (evaluateChallenge(s, rule.star2).met ? 1 : 0) + (evaluateChallenge(s, rule.star3).met ? 1 : 0)

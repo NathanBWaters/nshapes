@@ -11,6 +11,8 @@ interface UseAutoPlayerOptions {
   activeAttributes: AttributeName[];
   matchedCardIds: string[];
   graces: number;
+  /** Optional preferred valid Set card IDs (e.g. guided 1-1 missing pattern) */
+  preferredCardIds?: string[];
   onSelectCard: (card: Card) => void;
 }
 
@@ -30,6 +32,7 @@ export function useAutoPlayer({
   activeAttributes,
   matchedCardIds,
   graces,
+  preferredCardIds,
   onSelectCard,
 }: UseAutoPlayerOptions): void {
   const appActive = useAppActive();
@@ -69,8 +72,11 @@ export function useAutoPlayer({
     let targetSet: Card[];
 
     if (validSets.length > 0) {
-      // Select the first valid set
-      targetSet = validSets[0];
+      const preferredMatch =
+        preferredCardIds && preferredCardIds.length === 3
+          ? validSets.find(set => preferredCardIds.every(id => set.some(c => c.id === id)))
+          : undefined;
+      targetSet = preferredMatch ?? validSets[0];
     } else {
       // No valid set available - pick 3 random cards
       // This will either use a grace (if available and only 1 attribute wrong)
@@ -99,7 +105,7 @@ export function useAutoPlayer({
     };
 
     selectWithDelay(0);
-  }, [cards, activeAttributes, matchedCardIds]);
+  }, [cards, activeAttributes, matchedCardIds, preferredCardIds]);
 
   // Main effect - check for sets periodically
   useEffect(() => {

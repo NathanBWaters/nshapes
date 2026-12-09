@@ -512,33 +512,40 @@ describe('Adventure Mode full-game E2E', () => {
     const world1 = MAIN_LEVELS.filter(l => l.biome === 'meadow');
     const first = world1[0];
 
-    // ── Cold open: the story, then straight onto the guided 1-1 board ─────
+    // ── Cold open: two crisp story beats, then straight onto the guided 1-1 board ─────
     // (no map of padlocks, no preview sheet and no lesson card before the first card is tapped)
     expect(screen.getByTestId('story-intro')).toBeTruthy();
     expect(screen.queryByTestId('lesson-modal')).toBeNull();
     expect(screen.queryByTestId('map-guide-banner')).toBeNull();
     fireEvent.press(screen.getByTestId('story-next'));
     fireEvent.press(screen.getByTestId('story-next'));
-    fireEvent.press(screen.getByTestId('story-next'));
     expect(screen.queryByTestId('preview-play')).toBeNull();
 
-    // Zero pre-fight modals on 1-1: jumps straight onto the guided board
+    // Zero pre-fight modals on 1-1: jumps straight onto the guided 1-trait Color board
     expect(screen.queryByTestId('lesson-modal')).toBeNull();
     // [OB-15]/[OB-19] Coaching-first opening: no foe taunt on 1-1, the fighter says what to do straight away
     expect(screen.queryByTestId('run-foe-taunt')).toBeNull();
     expect(screen.getByTestId('run-coach-banner')).toBeTruthy();
-    // Bare level: no passives, no hint button, no evolution chip, no cluttering damage counters
+    // Bare level: no passives, no hint button, no evolution chip, no cluttering damage bar until Phase 4
     expect(screen.queryAllByTestId(/^run-passive-/)).toHaveLength(0);
     expect(screen.queryByTestId('run-hint')).toBeNull();
     expect(screen.queryByTestId('run-evo-chip')).toBeNull();
+    expect(screen.queryByTestId('multiplier-ignition')).toBeNull();
     const fight1 = playFight(screen, first.rules.attributes);
     expect(fight1.sawTotalDamage).toBe(false);
+    // Phase 4 unlocks Blast Powder & the live Damage Bar mid-fight!
+    expect(fight1.sawDamageEquation).toBe(true);
     expect(screen.getByTestId('results-star-breakdown')).toBeTruthy();
     expect(screen.getByTestId('results-star-row-1')).toBeTruthy();
     expect(screen.getByTestId('results-star-row-2')).toBeTruthy();
     expect(screen.getByTestId('results-star-row-3')).toBeTruthy();
     expect(screen.getByTestId('results-total-damage')).toBeTruthy();
-    stepThroughReveals(screen);
+    // No Replay button cluttering 1-1 victory results
+    expect(screen.queryByTestId('results-retry')).toBeNull();
+    // Option A: Blast Powder was already handed out live in Phase 4, so UnlockReveal spotlights Piñata!
+    const reveal1Texts = stepThroughReveals(screen);
+    expect(reveal1Texts.some(t => /Piñata/i.test(t))).toBe(true);
+    expect(reveal1Texts.every(t => !/Blast Powder/i.test(t))).toBe(true);
 
     let save = loadAdventureSave();
     const firstWeapons = starRewards(first).slice(0, save.stars[first.id]).flatMap(r => r.weapons ?? []);
@@ -549,16 +556,21 @@ describe('Adventure Mode full-game E2E', () => {
     expect(save.coinsUnlocked).toBe(false);
     expect(save.workshopUnlocked).toBe(false);
 
-    // ── Levels 1-2 & 1-3: flow straight via Next before Map & Camp unlock after 1-3 ──
-    for (const early of world1.slice(1, 3)) {
-      fireEvent.press(screen.getByTestId('results-next'));
-      save = loadAdventureSave();
-      expect(screen.getByTestId('preview-bringing')).toBeTruthy();
-      expect(screen.queryByTestId('preview-charm-slots')).toBeNull();
-      expect(screen.getByTestId('preview-lesson')).toBeTruthy();
-      const { lessons } = playOpenPreview(screen, early, { stayOnResults: true });
-      expect(lessons.every(txt => /Weapon Belt/i.test(txt))).toBe(true);
-    }
+    // ── Level 1-2 launches seamlessly from 1-1 Results (zero preview detour!), then 1-3 via preview ──
+    const level12 = world1[1];
+    fireEvent.press(screen.getByTestId('results-next'));
+    expect(screen.queryByTestId('preview-play')).toBeNull();
+    playFight(screen, level12.rules.attributes);
+    stepThroughReveals(screen, { stayOnResults: true });
+
+    const level13 = world1[2];
+    fireEvent.press(screen.getByTestId('results-next'));
+    save = loadAdventureSave();
+    expect(screen.getByTestId('preview-bringing')).toBeTruthy();
+    expect(screen.queryByTestId('preview-charm-slots')).toBeNull();
+    expect(screen.getByTestId('preview-lesson')).toBeTruthy();
+    const { lessons: lessons13 } = playOpenPreview(screen, level13, { stayOnResults: true });
+    expect(lessons13.every(txt => /Weapon Belt/i.test(txt))).toBe(true);
 
     // Beating 1-3 unlocks Adventure Map, Camp, Coins, and the Workshop!
     save = loadAdventureSave();
@@ -817,7 +829,7 @@ describe('Adventure Mode full-game E2E', () => {
     fireEvent.press(screen.getByTestId(`map-node-${late.id}`));
     expect(screen.getByTestId('preview-slot-5')).toBeTruthy();
     expect(screen.queryByTestId('preview-slot-6')).toBeNull();
-    fireEvent.press(screen.getByText('✕'));
+    fireEvent.press(screen.getByTestId('preview-close'));
 
     // ── Branches that chain off branches are on the map ──────────────────
     const chained = LEVELS.find(l => l.branchOf && getLevel(l.branchOf).branchOf);

@@ -84,11 +84,12 @@ const RAW_LEVELS: LevelInput[] = [
   // ════════════════════ 1 · SUNNY MEADOW — gentle flow, early powers, bite-sized goals (no clock) ════════════════════
   {
     id: '1-1', biome: 'meadow', name: 'First Light', introduces: 'set_rule',
-    // First-time play can't be lost (5 matches = 30 HP); ★1 grants BOTH Blast Powder and Piñata right away!
-    // Replaying 1-1 after clearing it lets you bring your equipped gear (see `isBareTutorialRun` in loadout.ts).
+    // Guided 4-phase live opening (~18–20 matches, cannot be lost):
+    // Color only -> Shape only -> Color + Shape -> Blast Powder + Damage Breakdown -> KO!
+    // Clearing awards Blast Powder (kept from Phase 4) + Piñata (the big prize heading into 1-2).
     rules: { attributes: A2, boardSize: 9, hearts: 0, noGear: true },
-    foes: [{ name: 'Dozy Bunny', icon: 'delapouite/rabbit', hp: 30, taunt: 'Zzz… huh? A challenger?' }],
-    challenge: { kind: 'noMistakes' }, starRule: { kind: 'accuracy', threeStarMax: 0, twoStarMax: 2 },
+    foes: [{ name: 'Dozy Bunny', icon: 'delapouite/rabbit', hp: 140, taunt: 'Zzz… huh? A challenger?' }],
+    challenge: { kind: 'noMistakes' }, starRule: { kind: 'accuracy', threeStarMax: 0, twoStarMax: 2, alwaysThreeStars: true },
     coinMultiplier: 1, difficulty: 1,
     rewards: {
       star1: { coins: 20, weapons: ['blast-powder', 'pinata'] },

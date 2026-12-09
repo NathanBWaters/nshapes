@@ -42,14 +42,9 @@ export const STORY: Record<'welcome', StoryBeat[]> = {
       body: 'The wild critters stole the fallen Stars, locked your friends in cages, and dropped Golden Keys.',
     },
     {
-      scene: 'keys',
-      title: 'Collect keys to free your friends!',
-      body: 'Beat a Golden Key level to unlock a cage and choose which friend to rescue first.',
-    },
-    {
       scene: 'hero',
       title: 'I’m Orange Tabby—let’s rescue our friends!',
-      body: 'Match 3 cards by shape and color! Tap the 3 cards below — each trait all the same or all different.',
+      body: 'Dozy Bunny is blocking the road. Let’s jump in and learn right on the board!',
       spoken: true,
     },
   ],

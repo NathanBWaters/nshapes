@@ -925,7 +925,7 @@ describe('Spotlight Coach System', () => {
         </SafeAreaProvider>
       );
       await waitFor(() => {
-        expect(uPinata.getByText('Match This Piñata Twice!')).toBeTruthy();
+        expect(uPinata.getByText('Party Time: Crack the Piñata!')).toBeTruthy();
       });
       uPinata.unmount();
 

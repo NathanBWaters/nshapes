@@ -218,73 +218,49 @@ describe('Adventure first minutes: show, then say', () => {
     expect(threeTrait!.pills).toHaveLength(3);
   });
 
-  it('walks 1-1 by highlighting Set 1 immediately, then stepping back on Sets 2–3 unless 15s quiet', () => {
+  it('walks 1-1 through guided 1-trait Color -> Shape -> Combine -> Blast Powder phases with 15s stuck rescue', () => {
     const level = getLevel('1-1');
     let run = createRun(level, createNewSave(), { seed: 42 });
-    const lit = (g: ReturnType<typeof computeLiveGuidance>) => run.board.filter(c => g!.glowIds.includes(c.id));
 
-    // Step 1: three cards of one colour are lit, the rest dimmed, and the words name BOTH features plainly
+    // Phase 1 opens on 1-trait Color Circles with free exploration (zero dimmed lock-in)
+    expect(run.attributes).toEqual(['color']);
+    expect(run.board.every(c => c.shape === 'oval')).toBe(true);
     const step1 = computeLiveGuidance(run)!;
     expect(step1.kind).toBe('lesson');
-    expect(step1.glowIds).toHaveLength(3);
-    expect(step1.dimIds).toHaveLength(6);
-    const color = lit(step1)[0].color;
-    const colorWord = color === 'red' ? 'orange' : color === 'green' ? 'blue' : 'pink';
-    expect(lit(step1).every(c => c.color === color)).toBe(true);
-    expect(step1.message).toBe(`Meow! Tap these 3: all ${colorWord}, all different shapes!`);
-    // (as they tap, the line counts down)
-    expect(computeLiveGuidance(run, { selectedCount: 2 })!.message).toBe('One more!');
+    expect(step1.glowIds).toHaveLength(0);
+    expect(step1.dimIds).toHaveLength(0);
+    expect(step1.message).toMatch(/all the same color, or all different/i);
 
-    // The Set lands: praise names damage clearly, and nothing is pointed at until the next cards are dealt
-    const first = lit(step1);
-    const landing = runReducer(run, { type: 'MATCH', cards: first, rewards: first.map(baseCardReward) });
+    // Match 1 (all-same color): praise celebrates all-same color, nothing highlighted while leaving
+    const sameColorSet = allSets(run.board, run.attributes).find(s => new Set(s.map(c => c.color)).size === 1)!;
+    const landing = runReducer(run, { type: 'MATCH', cards: sameColorSet, rewards: sameColorSet.map(baseCardReward) });
     const praise = computeLiveGuidance(landing)!;
-    expect(praise.message).toBe('That is a match! Every match deals damage!');
+    expect(praise.message).toMatch(/all the same color/i);
     expect(praise.glowIds).toHaveLength(0);
-    run = runReducer(landing, { type: 'REPLACE', ids: first.map(c => c.id) });
+    run = runReducer(landing, { type: 'REPLACE', ids: sameColorSet.map(c => c.id) });
 
-    // Step 2: player's turn! No automatic highlight at 0s quiet; plain-English rule prompt only
-    const step2 = computeLiveGuidance(run)!;
-    expect(step2.glowIds).toHaveLength(0);
-    expect(step2.dimIds).toHaveLength(0);
-    expect(step2.message).toBe('Your turn! Match 3 cards: each trait all same or all different.');
-    // After 14s quiet still no auto-highlight; at 15s rescue brings back a 3-card highlight
+    // After 14s quiet still no auto-highlight; at 15s rescue lights a 3-card match
     expect(computeLiveGuidance(wait(run, 14))!.glowIds).toHaveLength(0);
     const step2Rescue = computeLiveGuidance(wait(run, 15))!;
     expect(step2Rescue.kind).toBe('rescue');
     expect(step2Rescue.glowIds).toHaveLength(3);
-    run = score(run, allSets(run.board, run.attributes)[0]);
 
-    // Step 3: still no automatic highlight immediately; encourages all-different Sets too
-    const step3 = computeLiveGuidance(run)!;
-    expect(step3.glowIds).toHaveLength(0);
-    expect(step3.message).toBe('All Unique Match (all different) works too — find another!');
-    run = score(run, allSets(run.board, run.attributes)[0]);
-
-    // Step 4: their turn with cheers
-    const turn = computeLiveGuidance(run)!;
-    expect(turn.glowIds).toHaveLength(0);
-    expect(turn.dimIds).toHaveLength(0);
-    expect(turn.kind).toBe('cheer');
-
-    // Two cards held: the companion names the card that finishes the Set
+    // Two cards held on 1-trait Color board: companion names the completing circle cleanly
     const triple = allSets(run.board, run.attributes)[0];
     const held = computeLiveGuidance(run, { selectedCount: 2, selectedCards: [triple[0], triple[1]] })!;
     expect(held.kind).toBe('pair');
-    expect(held.message).toMatch(/^Find an? (orange|blue|pink) (triangle|circle|bolt)!$/);
+    expect(held.message).toMatch(/^Find an? (orange|blue|pink) circle!$/);
 
-    // A wrong pick: why, in the cards' words, the checks per feature, and a Set to try
-    const wrong = [triple[0], triple[1], run.board.find(c => !triple.includes(c))!];
+    // A wrong pick (2 alike + 1 odd): explains why and lights a valid Set to try
+    const pairSameColor = run.board.filter(c => c.color === run.board[0].color).slice(0, 2);
+    const oddColor = run.board.find(c => c.color !== run.board[0].color)!;
+    const wrong = [pairSameColor[0], pairSameColor[1], oddColor];
     const note = explainInvalidPick(wrong, run.attributes, run.fighter);
     const mistake = computeLiveGuidance(run, { mistakeNote: note, mistakeCards: wrong })!;
     expect(mistake.kind).toBe('mistake');
     expect(mistake.message).toBe(`${note} Try these!`);
     expect(mistake.glowIds).toHaveLength(3);
     expect(mistake.pills!.some(p => p.status === 'fail')).toBe(true);
-
-    // The last Set: cheering
-    run = score(run, triple);
-    expect(computeLiveGuidance(run)!.message).toBe('Purr-fect! One more match wins it!');
   });
 
   it('helps beginners on 1-1..1-4 (15s on 1-1, max 2 assists on 1-4) and stops automatic stuck-hints from 1-5 onward', () => {
@@ -509,8 +485,8 @@ describe('Adventure first minutes: show, then say', () => {
     expect(shouldShowPassiveHud(getLevel('1-5'), save)).toBe(true);
   });
 
-  it('tells the story in three short plain-English beats and greets the map in one line', () => {
-    expect(STORY.welcome.map(b => b.scene)).toEqual(['abduction', 'keys', 'hero']);
+  it('tells the story in two crisp plain-English beats and greets the map in one line', () => {
+    expect(STORY.welcome.map(b => b.scene)).toEqual(['abduction', 'hero']);
     for (const beat of STORY.welcome) {
       expect(beat.title.length).toBeLessThanOrEqual(45);
       expect(beat.body.length).toBeLessThanOrEqual(110);
@@ -548,18 +524,17 @@ describe('Adventure first minutes: the screens', () => {
     expect(screen.getByText(STORY.welcome[0].title)).toBeTruthy();
 
     fireEvent.press(screen.getByTestId('story-next'));
-    expect(screen.getByText(STORY.welcome[1].title)).toBeTruthy();
-    fireEvent.press(screen.getByTestId('story-next'));
+    expect(screen.getByText(`“${STORY.welcome[1].title}”`)).toBeTruthy();
     fireEvent.press(screen.getByTestId('story-next'));
 
-    // Straight onto the guided board, with Orange Tabby talking immediately at 0ms ([OB-15] suppresses 1-1 taunt!)
+    // Straight onto the guided 1-trait Color board, with Orange Tabby talking immediately at 0ms ([OB-15] suppresses 1-1 taunt!)
     expect(screen.queryByTestId('story-intro')).toBeNull();
     expect(screen.queryByTestId('lesson-modal')).toBeNull();
     expect(screen.queryByTestId('preview-play')).toBeNull();
     expect(screen.getByTestId('run-stage')).toBeTruthy();
     expect(screen.queryByTestId('run-foe-taunt')).toBeNull();
     expect(screen.getByTestId('run-coach-banner')).toBeTruthy();
-    expect(screen.getByText(/^Meow! Tap these 3: all (orange|blue|pink), all different shapes!$/)).toBeTruthy();
+    expect(screen.getByText('Pick 3 circles: all the same color, or all different!')).toBeTruthy();
   });
 
   it('Skip jumps from the story to the first fight', () => {

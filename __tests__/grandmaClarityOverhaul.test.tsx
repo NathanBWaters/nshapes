@@ -192,10 +192,11 @@ describe('Grandma-Friendly UX & Clarity Overhaul invariants', () => {
     expect(gecko.onTick(10_000, withHidden).cardsToFlip ?? []).toEqual([]);
     expect(gecko.onValidMatch(withHidden.slice(0, 3), withHidden).cardsToFlip).toContain(hiddenId);
 
-    // 1-1: Set 1 highlighted immediately; Set 2 unhighlighted until 15s quiet
+    // 1-1: opens unhighlighted on 1-trait Color Circles so players explore freely, then rescues after 15s quiet
     expect(ASSIST_RULES.firstLevel[0]).toBe(15);
     const run11 = createRun(getLevel('1-1'), createNewSave(), { seed: 42 });
-    expect(computeLiveGuidance(run11)!.glowIds).toHaveLength(3);
+    expect(run11.attributes).toEqual(['color']);
+    expect(computeLiveGuidance(run11)!.glowIds).toHaveLength(0);
     const set2Quiet0 = { ...run11, matches: 1, elapsedMs: 1000, lastMatchAtMs: 1000 };
     expect(computeLiveGuidance(set2Quiet0)!.glowIds).toHaveLength(0);
     const set2Quiet15 = { ...run11, matches: 1, elapsedMs: 16_000, lastMatchAtMs: 1000 };

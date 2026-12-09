@@ -194,9 +194,9 @@ export const WardrobeUnlockView: React.FC<WardrobeUnlockViewProps> = ({
 
   const [caption, setCaption] = useState<string>(
     isPureSameSlotChoice
-      ? `Two ${pairCategoryLabel.toLowerCase()} choices unlocked — tap to try on ${charDef.name}!`
+      ? `Tap a ${pairCategoryLabel.toLowerCase()} to try on ${charDef.name}!`
       : hasSameSlotPair
-        ? `Pick 1 ${pairCategoryLabel.toLowerCase()} + try your bonus look on ${charDef.name}!`
+        ? `Pick a ${pairCategoryLabel.toLowerCase()} to try on ${charDef.name}!`
         : items.length > 1
           ? `Tap any item to try it on ${charDef.name}!`
           : `Tap below to equip on ${charDef.name}!`

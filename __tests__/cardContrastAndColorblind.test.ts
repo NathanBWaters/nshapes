@@ -351,7 +351,9 @@ describe('[UI-10] End-to-End 1:1 Colorblind Propagation (Orange (O) / Blue (B) /
     const run = createRun(getLevel('1-1'), createNewSave(), { seed: 42 });
     const step = computeLiveGuidance(run, { colorblind: true })!;
     expect(step.message).not.toMatch(/\b(red|green|purple)\b/i);
-    expect(step.message).toMatch(/\b(orange|blue|pink)\b/i);
+    const twoPicked = computeLiveGuidance(run, { colorblind: true, selectedCount: 2, selectedCards: run.board.slice(0, 2) })!;
+    expect(twoPicked.message).not.toMatch(/\b(red|green|purple)\b/i);
+    expect(twoPicked.message).toMatch(/\b(orange|blue|pink)\b/i);
   });
 
   it('renders Card O/B/P badge, Colorblind accessibilityLabel, 5th-attribute W/M/D tags, and hue-neutral locked overlays', () => {
