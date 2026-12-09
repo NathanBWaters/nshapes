@@ -972,40 +972,11 @@ const Card: React.FC<CardProps> = ({
     }
   };
 
-  // Scale shapes generously on 1-symbol & 2-symbol cards (t1_out_03.jpg) while keeping 3-symbol cards unclipped
-  const shapeSlotStyle =
-    number === 1
-      ? styles.shapeContainerSingle
-      : number === 2
-        ? styles.shapeContainerDouble
-        : styles.shapeContainerTriple;
-  const hasBottomBadges =
-    visible &&
-    Boolean(
-      (card.bonusPoints ?? 0) > 0 ||
-        markFlavor ||
-        isSticky ||
-        hasBomb ||
-        hasCountdown ||
-        card.fuseAt !== undefined ||
-        card.thornAt !== undefined ||
-        card.cursedUntil !== undefined ||
-        isLiveEmber ||
-        card.snare ||
-        (card.frozen ?? 0) > 0 ||
-        card.onFire ||
-        (card.rust ?? 0) > 0 ||
-        card.shackle ||
-        card.twinOf ||
-        isConnected ||
-        selected
-    );
-
-  // Render the appropriate number of shapes
+  // Render the appropriate number of shapes at uniform equal sizing regardless of count (1, 2, or 3)
   const shapes = [];
   for (let i = 0; i < number; i++) {
     shapes.push(
-      <View key={i} style={[styles.shapeContainer, shapeSlotStyle]}>
+      <View key={i} style={styles.shapeContainer}>
         {getShapeComponent()}
       </View>
     );
@@ -1398,13 +1369,7 @@ const Card: React.FC<CardProps> = ({
     : `${number} ${spokenColor} ${shading} ${spokenShape}${spokenBg ? ` on ${spokenBg}` : ''}`;
 
   const shapeBody = (
-    <View
-      nativeID="card-shapes"
-      style={[
-        styles.shapesContainer,
-        number === 1 && hasBottomBadges && styles.shapesContainerSingleWithBadges,
-      ]}
-    >
+    <View nativeID="card-shapes" style={styles.shapesContainer}>
       {card.isWild ? (
         // Wild Card: no shapes of its own; it completes any Set
         <View testID="card-wild" style={styles.wildContent}>
@@ -2391,20 +2356,10 @@ const styles = StyleSheet.create({
     color: COLORS.canvasWhite,
   },
   shapeContainer: {
+    height: '80%',
+    width: '28%', // Uniform equal sizing across 1-, 2-, and 3-shape cards
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  shapeContainerSingle: {
-    height: '72%',
-    width: '64%',
-  },
-  shapeContainerDouble: {
-    height: '74%',
-    width: '43%',
-  },
-  shapeContainerTriple: {
-    height: '76%',
-    width: '30%',
   },
   shapesContainer: {
     flex: 1,
@@ -2413,9 +2368,6 @@ const styles = StyleSheet.create({
     justifyContent: 'space-evenly',
     width: '100%',
     zIndex: 2,
-  },
-  shapesContainerSingleWithBadges: {
-    paddingBottom: 14,
   },
   badge: {
     position: 'absolute',

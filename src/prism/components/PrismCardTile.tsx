@@ -468,55 +468,9 @@ const PrismCardTile: React.FC<PrismCardTileProps> = memo(function PrismCardTile(
     ? 'Hidden card'
     : `${wild ? 'Wild' : `${card.number} ${formatColorName(card.color)} ${formatShapeName(card.shape, card.number !== 1)}`}${effectiveEdition !== 'none' ? `, ${edMeta.label}` : ''}${debuffed ? ', debuffed' : ''}${selected ? ', selected' : ''}`;
 
-  // Bigger, bolder embossed 24:30 shapes on 1- & 2-symbol cards while staying zero-clip on 320px 3-symbol cards
-  const shapeWidth =
-    card.number === 1
-      ? compact
-        ? 20
-        : dense
-          ? 26
-          : spaciousShapes
-            ? 33
-            : 29
-      : card.number === 2
-        ? compact
-          ? 17
-          : dense
-            ? 22
-            : spaciousShapes
-              ? 29
-              : 25
-        : compact
-          ? 15
-          : dense
-            ? 20
-            : spaciousShapes
-              ? 26
-              : 22;
-  const shapeHeight =
-    card.number === 1
-      ? compact
-        ? 25
-        : dense
-          ? 33
-          : spaciousShapes
-            ? 41
-            : 36
-      : card.number === 2
-        ? compact
-          ? 21
-          : dense
-            ? 28
-            : spaciousShapes
-              ? 36
-              : 31
-        : compact
-          ? 19
-          : dense
-            ? 25
-            : spaciousShapes
-              ? 33
-              : 28;
+  // Uniform 24:30 aspect slots sized equally across 1-, 2-, and 3-shape cards (fits 320px iPhone SE without clipping)
+  const shapeWidth = compact ? 15 : dense ? 20 : spaciousShapes ? 26 : 22;
+  const shapeHeight = compact ? 19 : dense ? 25 : spaciousShapes ? 33 : 28;
 
   return (
     <Animated.View style={[styles.outerWrap, animStyle]}>
@@ -642,7 +596,6 @@ const PrismCardTile: React.FC<PrismCardTileProps> = memo(function PrismCardTile(
             <View
               style={[
                 styles.shapesRow,
-                card.number === 3 && styles.shapesRowTriple,
                 debuffed && styles.shapesDebuffed,
               ]}
               pointerEvents="none"
@@ -952,9 +905,6 @@ const styles = StyleSheet.create({
     gap: 5,
     paddingVertical: 4,
     zIndex: 5,
-  },
-  shapesRowTriple: {
-    gap: 3.5,
   },
   shapesDebuffed: {
     opacity: 0.35,
